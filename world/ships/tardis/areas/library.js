@@ -728,7 +728,7 @@ function spines() {
 
 // A wall of shelves along `run` ({ at: [x, z], n: [x, z], length }: from `at`, facing n, running
 // to the right as it is faced), from y0 to y1 in `rows`, leaving `gaps` ([from, to] along it).
-function shelving(pile, books, wood, run, y0, y1, rows, gaps) {
+function shelving(pile, books, wood, run, y0, y1, rows, gaps, bay = BAY) {
   const { at, n, length } = run;
   const t = [n[1], -n[0]];
   const turn = [0, Math.atan2(n[0], n[1]), 0];
@@ -745,7 +745,7 @@ function shelving(pile, books, wood, run, y0, y1, rows, gaps) {
   for (const [a, b] of spans) {
     const long = b - a;
     if (long < 0.3) continue;
-    const bays = Math.max(1, Math.ceil(long / BAY));
+    const bays = Math.max(1, Math.ceil(long / bay - 1e-6));
     const wide = long / bays;
     const mid = (a + b) / 2;
     pile.put(wood, CUBE, spot(mid, DEEP / 2 + 0.01, y0 + plinth / 2), turn, [long, plinth, DEEP + 0.02]);
@@ -1308,6 +1308,7 @@ function encyclopedia(room, pile, m) {
 
 // The three stacks down the aisle to the pool: shelves both sides, an end panel with a brass
 // plate saying what is shelved there, and a small brass lamp over the plate.
+const STACK_BAYS = 3;                               // each run of a stack is three bays long, however long the stack
 function stacks(room, pile, books, m) {
   const names = ['EARTH', 'GALLIFREY', 'EVERYWHERE ELSE'];
   STACKS.forEach((block, i) => {
@@ -1316,7 +1317,7 @@ function stacks(room, pile, books, m) {
     const tall = 2.7;
     const top = LEVEL + tall;
     for (const side of [-1, 1]) {
-      shelving(pile, books, m.wood, { at: [sx + side * (hx - DEEP), sz + side * hz], n: [side, 0], length: hz * 2 }, LEVEL, top, 7, []);
+      shelving(pile, books, m.wood, { at: [sx + side * (hx - DEEP), sz + side * hz], n: [side, 0], length: hz * 2 }, LEVEL, top, 7, [], (hz * 2) / STACK_BAYS);
     }
     pile.put(m.wood, CUBE, [sx, LEVEL + tall / 2, sz], [0, 0, 0], [0.04, tall, hz * 2]);
     for (const end of [-1, 1]) pile.put(m.wood, CUBE, [sx, LEVEL + tall / 2, sz + end * (hz + 0.02)], [0, 0, 0], [hx * 2 + 0.06, tall, 0.06]);
