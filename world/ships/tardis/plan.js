@@ -734,7 +734,7 @@ export const AREAS = [
     name: 'Console room',
     zone: 'console',
     origin: [0, 0, 0],
-    budget: 126000,                                 // 120,000 before the room grew 1.24 times wider (owner, 2026-11-30)
+    budget: 132000,                                 // 120,000 before the room grew 1.24 times wider (owner, 2026-11-30); 126,000 until the check counted every instanced copy, some 5,600 triangles the room always drew
     lights: 9,
     spawn: { at: [0, 0, SEAT.eye[2]], facing: 0 },
     shapes: [
