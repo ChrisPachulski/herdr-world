@@ -2425,9 +2425,9 @@ export function build({ zones, mats: kit }) {
   const room = zones.wardrobe;
   // The room's own copies of the ship's metals, worn here without wearing them in other rooms.
   const mats = { ...kit, brass: kit.brass.clone(), bronze: kit.bronze.clone(), drum: kit.drum.clone(), iron: kit.iron.clone() };
-  // The room's cast bronze (brackets, bands, fronts' backs, lamp rims) is gilt here, gold-bronze
-  // mottled with verdigris, not the ship's dark bronze.
-  mats.bronze.color.set(LOW ? '#9A7438' : '#FFE868');
+  // The room's cast bronze (the column's lamp frames, the piers' bands, the fronts' backs, the
+  // cornice) is gilt here, gold-bronze mottled with verdigris, not the ship's dark bronze; its colour
+  // is set once, below with the drum's.
   mats.bronze.roughness = 0.38;
   mats.bronze.metalness = 0.5;
   if (!LOW) {
