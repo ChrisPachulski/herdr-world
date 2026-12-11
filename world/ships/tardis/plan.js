@@ -265,7 +265,7 @@ export const SCARF_STAND = { a: Math.atan2(-3.8, 2.4), r: WARDROBE.r - 1.0 };
 // distance out from the middle: the chaise longue along the wall (`half` its length and depth), the
 // trunks stacked beside it, two dressed mannequins and a hat stand.
 export const PARLOUR = {
-  chaise: { a: -0.376, r: 4.624, half: [1.15, 0.38], turn: -0.574 }, // to the far side of its rolled arm; turned side on to the landing
+  chaise: { a: -0.376, r: 4.624, half: [1.23, 0.41], turn: -0.574, grow: [1.07, 1.5] }, // to the far side of its rolled arm; turned side on to the landing, and grown past a real one's size to read as the target's from there
   trunks: { a: -0.147, r: 2.729, half: [0.45, 0.3], turn: -1.053 }, // stacked under the stair's head, before the chaise's right half as the landing sees it, a way left between them
   forms: [{ a: -0.76, r: 4.95 }, { a: -0.96, r: 4.95 }],
   hatstand: { a: Math.PI + 0.42, r: 5.0 },                        // by the dressing screen
