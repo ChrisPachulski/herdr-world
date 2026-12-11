@@ -1015,7 +1015,7 @@ export const AREAS = [
     origin: [LIBRARY.at[0], LEVEL, LIBRARY.at[1]],
     budget: 96000,                                  // three storeys under a fan-ribbed vault of round coffers, the great chandelier and the further aisle
     lights: 3,
-    spawn: { at: [LIBRARY.at[0] - 5.6, LEVEL, LIBRARY.at[1] + 1.9], facing: -1.82, pitch: 0.1 },  // out from under the galleries: the vault at the top, the table end on left of the middle, the ladder and the north wall's shelves running away on the right
+    spawn: { at: [LIBRARY.at[0] - 5.625, LEVEL, LIBRARY.at[1] - 1.4], facing: -2.05, pitch: 0.3 },  // just out from under the west gallery, looking up the room on the diagonal: of the spots swept, the one with the least gallery underside in frame (12%) and the most vault in its top third (44%), the ladder in the right third, the table in the middle third
     shapes: [
       {
         kind: 'rect', at: LIBRARY.at, half: [LIBRARY.half[0] - KEEP, LIBRARY.half[1] - KEEP], y: LEVEL,
