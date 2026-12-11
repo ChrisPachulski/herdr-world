@@ -1759,6 +1759,25 @@ function drawGilt(pen, w, h) {
   }
 }
 
+// The same gilt as the piers' for the brackets and rims: mottled light and deep, every colour with
+// next to no blue, a touch of verdigris.
+function drawCast(pen, w, h) {
+  pen.fillStyle = '#946A2C';
+  pen.fillRect(0, 0, w, h);
+  for (let k = 0; k < 60; k += 1) {
+    pen.fillStyle = k % 3 ? 'rgba(216,160,56,0.4)' : 'rgba(110,64,22,0.35)';
+    pen.beginPath();
+    pen.ellipse(hash(k * 2.1) * w, hash(k * 3.7) * h, 3 + 12 * hash(k * 5.3), 2 + 8 * hash(k * 7.1), hash(k) * 3, 0, TAU);
+    pen.fill();
+  }
+  for (let k = 0; k < 8; k += 1) {
+    pen.fillStyle = 'rgba(70,130,100,0.15)';
+    pen.beginPath();
+    pen.ellipse(hash(k * 1.7) * w, hash(k * 2.9) * h, 1 + 4 * hash(k * 5.1), 1 + 3 * hash(k * 6.7), 0, 0, TAU);
+    pen.fill();
+  }
+}
+
 function drawPier(pen, w, h) {
   // Gilt bronze, bright where it stands proud: lit edges, a sunk middle a shade darker (not so dark
   // that the room's fill greys it) set with cast bosses and leaves, a touch of verdigris in its
@@ -2236,7 +2255,7 @@ function bracket(pile, mats, a, r, top, size) {
     shape.closePath();
     BRACKETS.set(size, new THREE.ExtrudeGeometry(shape, { depth: 0.11, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 1, curveSegments: 8 }).translate(0, 0, -0.055).rotateY(Math.PI / 2));
   }
-  pile.put(mats.bronze, BRACKETS.get(size), at(a, r, top - size), [0, a, 0]);
+  pile.put(mats.cast, BRACKETS.get(size), at(a, r, top - size), [0, a, 0]);
   pile.put(mats.gilt, new THREE.TorusGeometry(0.045 * size / 0.8 + 0.02, 0.012, 3, 10), at(a, r - 0.05, top - size * 1.05), [0, a + Math.PI / 2, 0]);
 }
 
@@ -2469,9 +2488,9 @@ export function build({ zones, mats: kit }) {
   if (!LOW) {
     pilasterMat.map = pier;
     // Gilt: it gives back the lanterns' warmth, so the piers read gold against the dark bays.
-    pilasterMat.emissive = new THREE.Color('#FFC060');
+    pilasterMat.emissive = new THREE.Color('#FFF090');
     pilasterMat.emissiveMap = pier;
-    pilasterMat.emissiveIntensity = 0;
+    pilasterMat.emissiveIntensity = 0.1;
   }
   const pierBumps = relief(pier.image, { strength: 4, wrap: true });
   if (pierBumps) {
@@ -2511,6 +2530,8 @@ export function build({ zones, mats: kit }) {
     fascia: fasciaMat,
     column: columnMat,
     pilaster: pilasterMat,
+    // The brackets and the portholes' rims: gilt as the piers are, mottled, with no blue in it.
+    cast: std(LOW ? '#9A7438' : '#F0D810', { rough: 0.55, metal: 0.65, flat: false }),
     vine: std('#6A4A20', { rough: 0.45, metal: 0.6, flat: false, side: THREE.DoubleSide }),
     roundel: new THREE.MeshBasicMaterial({ map: canvasTex(64, 64, drawRoundelFace), toneMapped: false }),
     lantern: basic('#FFB050'),
@@ -2562,8 +2583,8 @@ export function build({ zones, mats: kit }) {
     // 1.2 m apart.
     const step = 1.2 / R;
     for (let a = a0 + ((a1 - a0) % step) / 2 + step / 2; a < a1; a += step) {
-      pile.put(mats.bronze, HEX, at(a, R - 0.03, LEVEL + 2.95), [0, a + Math.PI, 0], [0.25, 0.25, 0.04]);
-      pile.put(mats.bronze, new THREE.TorusGeometry(0.15, 0.035, 5, 18), at(a, R - 0.06, LEVEL + 2.95), [0, a + Math.PI, 0]);
+      pile.put(mats.cast, HEX, at(a, R - 0.03, LEVEL + 2.95), [0, a + Math.PI, 0], [0.25, 0.25, 0.04]);
+      pile.put(mats.cast, new THREE.TorusGeometry(0.15, 0.035, 5, 18), at(a, R - 0.06, LEVEL + 2.95), [0, a + Math.PI, 0]);
       pile.put(mats.roundel, DISC, at(a, R - 0.055, LEVEL + 2.95), [0, a + Math.PI, 0], [0.13, 0.13, 1]);
       // Its light falling down the shoulders of the clothes under it.
       mats.pools.put(at(a, R - 0.47, LEVEL + 1.5), [-Math.sin(a), 0, -Math.cos(a)], 1.5, 1.6, 'fall', 0.5);
@@ -2650,6 +2671,16 @@ export function build({ zones, mats: kit }) {
   for (const material of [mats.brass, gilt]) worn(material, { grime: 0.2, mirror: 0.75, relief: 0.1, low: 0 });
   worn(mats.bronze, { grime: 0.15, mirror: 0.12, relief: 0.25, low: 0, tint: '#FFC880' });
   worn(mats.pilaster, { grime: 0.05, mirror: 0, relief: 0.1, low: 0, fill: 0 });
+  if (!LOW) {
+    mats.cast.map = canvasTex(128, 128, drawCast);
+    mats.cast.map.wrapS = mats.cast.map.wrapT = THREE.RepeatWrapping;
+    // In the galleries' shade, with no fill, the brackets went black: a little warm light of their
+    // own, the gilt's colour, keeps them gold.
+    mats.cast.emissive = new THREE.Color('#FFE8C8');
+    mats.cast.emissiveMap = mats.cast.map;
+    mats.cast.emissiveIntensity = 0.3;
+  }
+  worn(mats.cast, { grime: 0.05, mirror: 0, relief: 0.1, low: 0, fill: 0.35 });
   worn(columnMat, { grime: 0.35, mirror: 0.6, relief: 0, low: 0 });
   worn(mats.vine, { grime: 0.5, mirror: 0.5, relief: 0.2, low: 0 });
   worn(fasciaMat, { grime: 0.2, mirror: 0.1, relief: 0, low: 0, tint: '#FFDCB0' });
