@@ -76,7 +76,7 @@ function drawDeck(pen, w, h) {
     for (let c = 0; c < 4; c += 1) {
       const x = c * s + 1;
       const y = r * s + 1;
-      pen.fillStyle = '#E4D2B6';
+      pen.fillStyle = '#E6D6BC';
       pen.fillRect(x, y, s - 2, s - 2);
       pen.save();
       pen.beginPath();
@@ -1105,7 +1105,7 @@ export function build({ zones, mats }) {
     pilaster: std('#E4DCCA', { rough: 0.6, emissive: '#16120C', ei: 1 }),   // the wall's own cream, shaded by the room's light (the target)     // cream stone, lit by the lamp on it (the target)
     nose: std('#E8D8BC', { rough: 0.2, emissive: '#3A3020', ei: 1 }),
     coping: new THREE.MeshStandardMaterial({ map: canvasTex(256, 128, drawCoping), roughness: 0.12, metalness: 0.05 }),
-    mosaic: new THREE.MeshStandardMaterial({ map: canvasTex(64, 64, tiles(1, ['#1E5E68'], '#123C44', 41)), roughness: 0.12, emissive: '#0C3038', emissiveIntensity: 1 }),   // one even dark teal, in the deck's quarter-metre tiles
+    mosaic: new THREE.MeshStandardMaterial({ map: canvasTex(64, 64, tiles(1, ['#3E6E74'], '#2C5056', 41)), roughness: 0.12, emissive: '#142A2E', emissiveIntensity: 1 }),   // one even muted teal, in the deck's quarter-metre tiles (the target)
     plaster: std('#84948A', { rough: 0.9, flat: false, emissive: '#22302A', ei: 1 }),   // teal-green all over, never black between the light off the water (the target)
     reveal: std('#E2D8C2', { rough: 0.5, side: THREE.DoubleSide }),
     green: std('#1E5A50', { rough: 0.3 }),
@@ -1143,11 +1143,13 @@ export function build({ zones, mats }) {
   // grout and dry patches duller; the tiled walls and the stone a little grimed, the plaster vault
   // stained. Worn, the room's shade takes them all.
   m.deck.roughness = 0.14;
-  m.deck.color.set('#E2E4E2');                     // pale cream stone (its warmth is the tiles' own)
-  m.deck.emissive.set('#2E2618');                  // and the warm light it holds from the lamps, so the deck reads light (the target)
+  m.coping.color.set('#E4ECF2');                   // the coping's stone as the deck's: cream, not orange, under the warm lamps (the target)
+  m.deck.color.set('#D6DEEA');                     // pale cream stone (its warmth is the tiles' own)
+  m.deck.emissive.set('#46423A');                  // and the warm light it holds from the lamps, so the deck reads light (the target)
   metal(m.deck, { scale: 1.4, grime: 0.2, chips: 0, relief: 0, spread: 0.35, dirt: '#8A806E', mirror: 0.0, room: 'room' });   // pale cream tile, wet
   m.tile.roughness = 0.22;
-  m.tile.color.set('#E6ECEE');                     // a touch cool, so the warm lamps leave it cream, not orange (the target)
+  m.tile.color.set('#ECF6FC');                     // a touch cool, so the warm lamps leave it cream, not orange (the target)
+  m.tile.emissive.set('#2C2A26');                  // and lifted to the target's lightness
   metal(m.tile, { scale: 1.6, grime: 0.45, chips: 0, relief: 0.15, spread: 0.2, dirt: '#5A4A30', mirror: 0.25, room: 'room' });
   metal(m.stone, { scale: 2, grime: 0.5, chips: 0.01, relief: 0.2, bare: '#F0E8D8', dirt: '#5A4A30' });
   metal(m.plaster, { scale: 0.8, grime: 0.3, chips: 0, relief: 0.2, dirt: '#4A3E2A' });
