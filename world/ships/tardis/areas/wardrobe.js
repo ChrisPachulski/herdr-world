@@ -1174,7 +1174,7 @@ function chaise(shared, mats) {
     }
   }
   // The deep-buttoned seat: a soft cushion rounded at its edges, swelling between its buttons.
-  pile.put(mats.velvet, tufted(hu * 2 - 0.08, 0.14, hv * 2 - 0.06, 8, 2, 0.022), p(0, 0.42, -0.02), [0, a, 0]);
+  pile.put(mats.velvet, tufted(hu * 2 - 0.08, 0.14, hv * 2 - 0.06, 8, 2, 0.032), p(0, 0.42, -0.02), [0, a, 0]);
   // The one scrolled arm, rolling over and sweeping down to the seat.
   const depth = hv * 2 - 0.12;
   const arm = new THREE.Shape();
@@ -1207,6 +1207,50 @@ function chaise(shared, mats) {
   back.lineTo(hu - 0.26, 0);
   back.closePath();
   pile.put(mats.velvet, new THREE.ExtrudeGeometry(back, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.03, bevelSegments: 3, curveSegments: 12 }).translate(0, 0.48, hv - 0.15), p(0, 0, 0), [0, a, 0]);
+  // Its face deep-buttoned: a padded skin over the back's front that swells between buttons set in
+  // a diamond, four rows up its rise, sinking to each button and rolling in at its edges.
+  const rise = new THREE.CubicBezierCurve(new THREE.Vector2(-hu + 0.06, 0.14), new THREE.Vector2(-hu * 0.3, 0.16), new THREE.Vector2(hu * 0.2, 0.46), new THREE.Vector2(hu - 0.32, 0.44));
+  const rimTop = rise.getPoints(40);
+  const backTop = (u) => {
+    for (let k = 1; k < rimTop.length; k += 1) if (rimTop[k].x >= u) {
+      const [q0, q1] = [rimTop[k - 1], rimTop[k]];
+      return q0.y + ((u - q0.x) / (q1.x - q0.x)) * (q1.y - q0.y);
+    }
+    return rimTop[rimTop.length - 1].y;
+  };
+  const [bu0, bu1, bf] = [-hu + 0.09, hu - 0.34, hv - 0.15 - 0.036];
+  const [cols, rows] = [44, 10];
+  const skin = [];
+  const skinUv = [];
+  const skinIndex = [];
+  const buttons = [];
+  for (let j = 0; j <= rows; j += 1) for (let i = 0; i <= cols; i += 1) {
+    const u = bu0 + ((bu1 - bu0) * i) / cols;
+    const h = backTop(u) - 0.025;
+    const y = 0.02 + ((h - 0.02) * j) / rows;
+    // Buttons every 18 cm along, four rows up, alternate rows offset half a step: a diamond.
+    const along = (u - bu0) / 0.18;
+    const up = ((y - 0.02) / Math.max(0.05, h - 0.02)) * 4;
+    const swell = Math.abs(Math.sin(Math.PI * (along + 0.5 * (Math.floor(up) % 2)))) * Math.abs(Math.sin(Math.PI * up));
+    const edge = Math.max(Math.abs((u - (bu0 + bu1) / 2) / ((bu1 - bu0) / 2)), Math.abs((j / rows) * 2 - 1)) ** 8;
+    skin.push(u, 0.48 + y, bf - (0.008 + 0.024 * swell) * (1 - edge));
+    skinUv.push(i / cols, j / rows);
+  }
+  for (let j = 0; j < rows; j += 1) for (let i = 0; i < cols; i += 1) {
+    const [s0, t0] = [j * (cols + 1) + i, (j + 1) * (cols + 1) + i];
+    skinIndex.push(s0, s0 + 1, t0, s0 + 1, t0 + 1, t0);
+  }
+  const face = new THREE.BufferGeometry();
+  face.setAttribute('position', new THREE.Float32BufferAttribute(skin, 3));
+  face.setAttribute('uv', new THREE.Float32BufferAttribute(skinUv, 2));
+  face.setIndex(skinIndex);
+  face.computeVertexNormals();
+  pile.put(mats.velvet, face, p(0, 0, 0), [0, a, 0]);
+  for (let r = 1; r < 4; r += 1) for (let u = bu0 + 0.18 * (r % 2 ? 0.5 : 1); u < bu1 - 0.05; u += 0.18) {
+    const h = backTop(u) - 0.025;
+    if (h < 0.12) continue;
+    pile.put(mats.button, BUTTON, p(u, 0.48 + 0.02 + ((h - 0.02) * r) / 4, bf - 0.006), [0, 0, 0], [0.014, 0.014, 0.01]);
+  }
   // Buttons sunk where the seat's swells meet.
   const [sw, sd] = [hu * 2 - 0.08, hv * 2 - 0.06];
   for (let i = 1; i < 8; i += 1) pile.put(mats.button, BUTTON, p(-sw / 2 + (i * sw) / 8, 0.49, -0.02), [0, 0, 0], [0.016, 0.01, 0.016]);
@@ -1257,18 +1301,30 @@ function chaise(shared, mats) {
   fringe(overArm);
   // And its end, falling from over the roll down the front of the arm to the floor at the head end,
   // spreading as it falls, in folds standing forward of it, its hem uneven and fringed.
+  // The arm's top over a point `x` along it (in its shape's own metres), read off its outline.
+  const outline = arm.getPoints(24);
+  const armTop = (x) => {
+    let best = 0;
+    for (let k = 1; k < outline.length; k += 1) {
+      const [q0, q1] = [outline[k - 1], outline[k]];
+      if ((q0.x - x) * (q1.x - x) <= 0 && q0.x !== q1.x) best = Math.max(best, q0.y + ((x - q0.x) / (q1.x - q0.x)) * (q1.y - q0.y));
+    }
+    return best;
+  };
   const hanging = (s, c) => {
     const spread = 0.11 + 0.08 * s;
     const fold = Math.sin(c * 12 + 0.5 + s * 2.5);
     const u = ax - 0.14 + (c - 0.5) * spread * 2 + 0.03 * s * Math.sin(c * 5 + 1);
+    // Its top edge lies over the arm's curve, low by the seat and higher up the roll.
+    const top = 0.48 + Math.max(0.03, armTop(ax - 0.14 + (c - 0.5) * 0.22 - ax)) + 0.03;
     if (s < 0.12) {
-      // Over the roll's top and its front edge.
+      // Over the roll and its front edge.
       const t = s / 0.12;
-      return [u, 0.48 + 0.4 - 0.08 * t * t + 0.01, -hv + 0.12 - t * (0.12 + 0.035 + 0.02)];
+      return [u, top - 0.06 * t * t, -hv + 0.12 - t * (0.12 + 0.035 + 0.02)];
     }
     const t = (s - 0.12) / 0.88;
     const hem = s > 0.96 ? 0.035 * Math.sin(c * 11 + 2) : 0;
-    return [u, 0.48 + 0.32 - t * 0.74 + hem, front - 0.01 - 0.03 * t * (0.5 + 0.5 * fold)];
+    return [u, top - 0.06 - t * (top - 0.06 - 0.06) + hem, front - 0.01 - 0.03 * t * (0.5 + 0.5 * fold)];
   };
   drape(22, 16, hanging);
   fringe(hanging);
@@ -2214,9 +2270,9 @@ function pilasters(room, pile, mats) {
       }
       glow(room, '#FFA840', 1.2, ...at(p, R - 0.42, lamp), 0.75);
       // Its light on the gilt pier round it.
-      mats.pools.put(at(p, R - 0.235, lamp - 0.1), [-Math.sin(p), 0, -Math.cos(p)], 0.8, 1.6, 'round', 0.15);
+      mats.pools.put(at(p, R - 0.235, lamp - 0.1), [-Math.sin(p), 0, -Math.cos(p)], 0.8, 1.6, 'round', 0.05);
       // The lantern's light on the clothes either side of it and under it, and on the floor below.
-      mats.pools.put(at(p, R - 0.8, lamp - 0.55), [-Math.sin(p), 0, -Math.cos(p)], 2.4, 2.0, 'fall', y === LEVEL ? 0.08 : 0.22);
+      mats.pools.put(at(p, R - 0.8, lamp - 0.55), [-Math.sin(p), 0, -Math.cos(p)], 2.4, 2.0, 'fall', y === LEVEL ? 0.08 : 0.15);
       mats.pools.put(at(p, R - 1.5, y + 0.015), [0, 1, 0], 2.4, 2.4, 'round', 0.3);
     }
   }
@@ -2346,7 +2402,7 @@ export function build({ zones, mats: kit }) {
   const mats = { ...kit, brass: kit.brass.clone(), bronze: kit.bronze.clone(), drum: kit.drum.clone(), iron: kit.iron.clone() };
   // The room's cast bronze (brackets, bands, fronts' backs, lamp rims) is gilt here, gold-bronze
   // mottled with verdigris, not the ship's dark bronze.
-  mats.bronze.color.set(LOW ? '#9A7438' : '#FFC078');
+  mats.bronze.color.set(LOW ? '#9A7438' : '#FFE868');
   mats.bronze.roughness = 0.38;
   mats.bronze.metalness = 0.5;
   if (!LOW) {
@@ -2403,7 +2459,7 @@ export function build({ zones, mats: kit }) {
   const pier = canvasTex(64, 512, drawPier);
   pier.wrapT = THREE.RepeatWrapping;
   pier.repeat.set(1, 8);
-  const pilasterMat = std(LOW ? '#8A6A38' : '#FFD090', { rough: 0.42, metal: 0.35, flat: false });
+  const pilasterMat = std(LOW ? '#8A6A38' : '#FFF040', { rough: 0.5, metal: 0.25, flat: false });
   if (!LOW) {
     pilasterMat.map = pier;
     // Gilt: it gives back the lanterns' warmth, so the piers read gold against the dark bays.
@@ -2587,7 +2643,7 @@ export function build({ zones, mats: kit }) {
   for (const material of [wood, floor, mats.drum, mats.soffit, iron, mats.iron, mats.oak, mats.trunk, mats.strap, mats.form, mats.cushion, mats.throw, mats.domeWood, ground.material]) worn(material);
   for (const material of [mats.brass, gilt]) worn(material, { grime: 0.2, mirror: 0.75, relief: 0.1, low: 0 });
   worn(mats.bronze, { grime: 0.15, mirror: 0.12, relief: 0.25, low: 0, tint: '#FFC880' });
-  worn(mats.pilaster, { grime: 0.1, mirror: 0.08, relief: 0.2, low: 0, tint: '#FFD898' });
+  worn(mats.pilaster, { grime: 0.1, mirror: 0.04, relief: 0.2, low: 0 });
   worn(columnMat, { grime: 0.35, mirror: 0.6, relief: 0, low: 0 });
   worn(mats.vine, { grime: 0.5, mirror: 0.5, relief: 0.2, low: 0 });
   worn(fasciaMat, { grime: 0.2, mirror: 0.1, relief: 0, low: 0, tint: '#FFDCB0' });

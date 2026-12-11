@@ -966,7 +966,11 @@ export const AREAS = [
     origin: [WARDROBE.at[0], LEVEL, WARDROBE.at[1]],
     budget: 115000,                                 // the wardrobe file's 97,000, the scarf, the hat, what the dress form holds, and the ground rail's coats packed shoulder to shoulder (every instanced copy counted)
     lights: 3,
-    spawn: { at: [WARDROBE.at[0] + WARDROBE.r - 1.7, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2, pitch: 0.1 },  // nearly level: the ground rail across the frame, the parlour below it, the first gallery above
+    // Swept 2026-12-10 (crops/round5/wardrobe-landing-sweep.jpg): eight spots, nearer ones overshoot
+    // the target's coat height and push the column right; this one, a step back by the doors and a
+    // little toward the parlour, sets the column's left edge at 44% across, the chaise at 2-27%, the
+    // ground rail's coats at 22% of the frame's height.
+    spawn: { at: [WARDROBE.at[0] + 5.25 * Math.sin(1.6), LEVEL, WARDROBE.at[1] + 5.25 * Math.cos(1.6)], facing: Math.PI / 2, pitch: 0.1 },  // nearly level: the ground rail across the frame, the parlour below it, the first gallery above
     shapes: [
       // The stair between its column (and the collar round it at the gallery) and its handrail, the
       // bridge from its head between the bridge's rails, and the gallery between its railing and the
