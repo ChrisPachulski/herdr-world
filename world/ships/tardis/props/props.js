@@ -24,6 +24,15 @@ export const PROPS = {
   trunks: { file: 'trunks.glb', triangles: 2500, bytes: 700000, turn: Math.PI / 2 },
   mannequin: { file: 'mannequin.glb', triangles: 8000, bytes: 700000, turn: Math.PI },
   mannequin2: { file: 'mannequin2.glb', triangles: 8000, bytes: 700000, turn: Math.PI },
+  // The library's (library.js furnish): the table turned so its length runs along +x, the chair
+  // and the armchair so their backs are to -z and they face +z; the globe, the reading lamp and
+  // the stack of books as they come.
+  table: { file: 'table.glb', triangles: 4000, bytes: 700000, turn: Math.PI / 2 },
+  chair: { file: 'chair.glb', triangles: 2500, bytes: 400000, turn: -Math.PI / 2 },
+  armchair: { file: 'armchair.glb', triangles: 5000, bytes: 700000, turn: -Math.PI / 2 },
+  globe: { file: 'globe.glb', triangles: 4000, bytes: 700000, turn: 0 },
+  lamp: { file: 'lamp.glb', triangles: 2500, bytes: 400000, turn: 0 },
+  books: { file: 'books.glb', triangles: 1500, bytes: 400000, turn: 0 },
 };
 
 const JSON_CHUNK = 0x4e4f534a;
