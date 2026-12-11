@@ -651,10 +651,13 @@ function drawBay(pen, w, h) {
     const waist = top + 0.42 * my;
     const hem = top + long;
     const flare = kind === 'gown' ? 1.35 : 1.08;
+    // The cream gowns painted at under half the others' lift, so they read as the target's
+    // do in the gallery's shade and not as lit panels.
+    const lift = kind === 'gown' ? 0.38 : 1;
     const body = pen.createLinearGradient(0, top, 0, hem);
-    body.addColorStop(0, shadeOf(paint, 1.5));
-    body.addColorStop(0.3, shadeOf(paint, 1.2));
-    body.addColorStop(1, shadeOf(paint, 0.72));
+    body.addColorStop(0, shadeOf(paint, 1.5 * lift));
+    body.addColorStop(0.3, shadeOf(paint, 1.2 * lift));
+    body.addColorStop(1, shadeOf(paint, 0.72 * lift));
     pen.fillStyle = body;
     pen.beginPath();
     pen.moveTo(x - half * 0.95, top + 0.06 * my);
@@ -1192,13 +1195,21 @@ const square = (a, r) => (u, y, v) => [CX + r * Math.sin(a) + u * Math.cos(a) + 
 const turned = (at, r, a) => (u, y, v) => [CX + r * Math.sin(at) + u * Math.cos(a) + v * Math.sin(a), LEVEL + y, CZ + r * Math.cos(at) - u * Math.sin(a) + v * Math.cos(a)];
 
 // A chaise longue in buttoned red velvet on gilt legs, its back to the wall, its raised end rolled.
-function chaise(pile, mats) {
-  const { a: place, r, half, turn = 0 } = PARLOUR.chaise;
-  const a = place + turn;
-  const p = turned(place, r, a);
+// Drawn in its own frame and grown by PARLOUR.chaise's `grow` ([along and across, up]): larger than
+// a real one, as the target shows it from the landing.
+function chaise(room, mats) {
+  const { a: place, r, half, turn = 0, grow = [1, 1] } = PARLOUR.chaise;
+  const group = new THREE.Group();
+  group.position.set(...turned(place, r, place + turn)(0, 0, 0));
+  group.rotation.y = place + turn;
+  group.scale.set(grow[0], grow[1], grow[0]);
+  room.add(group);
+  const pile = heap(group);
+  const a = 0;
+  const p = (u, y, v) => [u, y, v];
   // Its block reaches 5 cm past its rolled arm, and 3 cm past its front and back, so the throw
   // falling down its front stays inside it.
-  const [hu, hv] = [half[0] - 0.05, half[1] - 0.03];
+  const [hu, hv] = [half[0] / grow[0] - 0.05, half[1] / grow[0] - 0.03];
   // A carved dark frame with a gilt line, on four cabriole legs ending in gilt pads.
   pile.put(mats.oak, CUBE, p(0, 0.29, 0), [0, a, 0], [hu * 2 - 0.04, 0.12, hv * 2]);
   for (const y of [0.235, 0.345]) pile.put(mats.gilt, CUBE, p(0, y, -hv - 0.004), [0, a, 0], [hu * 2 - 0.06, 0.012, 0.01]);
@@ -1245,6 +1256,7 @@ function chaise(pile, mats) {
   pile.put(mats.throw, CUBE, p(hu - 0.55, 0.5, -0.06), [0, a + 0.06, 0], [0.55, 0.02, hv * 2 - 0.08]);
   pile.put(mats.throw, CUBE, p(hu - 0.55, 0.3, -hv - 0.015), [0, a + 0.06, 0.04], [0.55, 0.4, 0.02]);
   pile.put(mats.throw, CUBE, p(hu - 0.36, 0.66, 0.06), [0.15, a + 0.25, -0.35], [0.36, 0.3, 0.1]);
+  pile.done();
 }
 
 // Two steamer trunks one on another, in brown leather with brass corners and leather straps.
@@ -2253,7 +2265,7 @@ export function build({ zones, mats: kit }) {
     mats.vest.map = canvasTex(64, 64, drawBrocade('#8A6A30', '#B89048'));
     mats.throw.map = canvasTex(128, 128, drawThrowCloth);
   }
-  chaise(pile, mats);
+  chaise(room, mats);
   trunks(pile, mats);
   mannequin(pile, mats, PARLOUR.forms[0], mats.teal, 1.05, gilt, 0.25, mats.vest);
   mannequin(pile, mats, PARLOUR.forms[1], mats.claret, 1.6, gilt, -0.2);
