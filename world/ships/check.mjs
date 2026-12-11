@@ -529,6 +529,7 @@ async function check(spec) {
       const within = new THREE.Scene();
       try {
         const built = room.build(within, paint) ?? {};
+        await within.userData.ready;                // what a room reads after it is built (its models) is in place before it is counted
         const made = measure(within);
         const limit = room.plan ? Object.entries(room.plan.budget ?? {}).filter(([name]) => !['seen', 'entry'].includes(name)).reduce((sum, [, most]) => sum + most, 0) || LIMIT.room : LIMIT.room;
         const rich = room.plan ? 8 * room.plan.areas.length : 40;

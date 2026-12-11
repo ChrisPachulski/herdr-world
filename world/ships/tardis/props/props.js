@@ -1,0 +1,145 @@
+// The wardrobe's parlour pieces modelled elsewhere and kept here as .glb files (PROVENANCE says
+// where each came from): a chaise longue, a stack of two steamer trunks and a frock coat on a
+// mannequin; and two pictures made to tile, its carpet's field and its piers' bronze. Each file is one mesh with one material lit as a real surface is: a colour map, a
+// metal-and-roughness map and a normal map, each at most 1024 px. It is in metres, Y up, with its
+// origin at the centre of its footprint on the floor. A file is read once and every copy shares
+// its geometry and its material. The room reads them after it is built, and never at the lowest
+// graphics level; until a file is read, and if it cannot be, the room shows its own hand-built
+// piece in its place (wardrobe.js).
+//
+// The bytes are fetched from the bridge in the browser and read from disk under node (hullglb.js
+// read); the geometry is the ships' own reader's (glb.js parse); the maps are decoded where there
+// is a page to decode them (createImageBitmap). Under node a mesh has no maps, which is all the
+// triangle check asks of it.
+import { THREE } from '../../../../storyboard/rig.js';
+import { parse } from '../../glb.js';
+import { read } from '../../hullglb.js';
+
+// Each file, the most triangles and bytes it may have (props.test.mjs holds the files to them), and
+// the turn about its upright that brings it into a piece's own frame as wardrobe.js draws one:
+// along +x (its scrolled end, for the chaise), its back to +z and its front to -z, toward the room.
+export const PROPS = {
+  chaise: { file: 'chaise.glb', triangles: 5500, bytes: 700000, turn: Math.PI / 2 },
+  trunks: { file: 'trunks.glb', triangles: 2500, bytes: 700000, turn: Math.PI / 2 },
+  mannequin: { file: 'mannequin.glb', triangles: 5000, bytes: 700000, turn: Math.PI },
+};
+
+const JSON_CHUNK = 0x4e4f534a;
+const BIN_CHUNK = 0x004e4942;
+
+// A .glb's JSON and its binary chunk.
+function chunks(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let json = null;
+  let bin = null;
+  for (let at = 12; at < bytes.byteLength;) {
+    const length = view.getUint32(at, true);
+    const kind = view.getUint32(at + 4, true);
+    const body = bytes.subarray(at + 8, at + 8 + length);
+    if (kind === JSON_CHUNK) json = JSON.parse(new TextDecoder().decode(body));
+    else if (kind === BIN_CHUNK) bin = body;
+    at += 8 + length;
+  }
+  return { json, bin };
+}
+
+// A texture of the file as a picture's bytes and its kind, by the texture's index.
+function picture({ json, bin }, index) {
+  const image = json.images[json.textures[index].source];
+  const view = json.bufferViews[image.bufferView];
+  const start = view.byteOffset ?? 0;
+  return { type: image.mimeType, data: bin.subarray(start, start + view.byteLength) };
+}
+
+// A map from a picture, or null where there is no page to decode it. The file's own up and down:
+// glTF counts v from the picture's top, as the uv here do (made()).
+async function mapOf(file, index, colour) {
+  if (index === undefined || typeof createImageBitmap === 'undefined') return null;
+  const { type, data } = picture(file, index);
+  const bitmap = await createImageBitmap(new Blob([data], { type }), { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const map = new THREE.Texture(bitmap);
+  map.flipY = false;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  map.anisotropy = 4;
+  map.needsUpdate = true;
+  return map;
+}
+
+// One file read: its geometry, its material with its maps, its triangles and its box.
+async function made(prop) {
+  const bytes = await read(new URL('./' + prop.file, import.meta.url));
+  const file = chunks(bytes);
+  const meshes = [];
+  for (const node of parse(bytes, () => null)) node.traverse((child) => child.isMesh && meshes.push(child));
+  if (meshes.length !== 1) throw new Error(prop.file + ' has ' + meshes.length + ' meshes, not one');
+  const geometry = meshes[0].geometry;
+  // glb.js turns v over for the canvases drawn here; these maps are the file's own, so back again.
+  const uv = geometry.attributes.uv;
+  for (let i = 1; i < uv.array.length; i += 2) uv.array[i] = 1 - uv.array[i];
+  geometry.computeBoundingBox();
+  const spec = file.json.materials?.[0] ?? {};
+  const pbr = spec.pbrMetallicRoughness ?? {};
+  const [map, worn, bumps] = await Promise.all([
+    mapOf(file, pbr.baseColorTexture?.index, true),
+    mapOf(file, pbr.metallicRoughnessTexture?.index, false),
+    mapOf(file, spec.normalTexture?.index, false),
+  ]);
+  const material = new THREE.MeshStandardMaterial({ roughness: pbr.roughnessFactor ?? 1, metalness: pbr.metallicFactor ?? 1 });
+  if (map) material.map = map;
+  if (worn) material.roughnessMap = material.metalnessMap = worn;
+  if (bumps) {
+    material.normalMap = bumps;
+    material.normalScale.set(1, -1);                // as three's own reader does for a mesh with no tangents
+  }
+  const index = geometry.index;
+  return { geometry, material, triangles: (index ? index.count : geometry.attributes.position.count) / 3, box: geometry.boundingBox.clone(), turn: prop.turn };
+}
+
+// A picture beside this file (carpet.jpg, bronze.jpg), read once: a promise of an ImageBitmap, or of
+// null where there is no page to decode it.
+const PICTURES = new Map();
+export function loadPicture(name) {
+  if (!PICTURES.has(name)) {
+    PICTURES.set(name, read(new URL('./' + name, import.meta.url)).then((bytes) => (typeof createImageBitmap === 'undefined' ? null : createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })))));
+  }
+  return PICTURES.get(name);
+}
+
+const READ = new Map();
+// A prop by name, read once: a promise of { geometry, material, triangles, box, turn }.
+export function loadProp(name) {
+  if (!READ.has(name)) READ.set(name, made(PROPS[name]));
+  return READ.get(name);
+}
+
+// The prop drawn at each of `frames` (each a Matrix4 taking the file's own frame into the room's),
+// with its own material or `material`: one mesh for one frame, an instanced one for more, so
+// copies cost one draw.
+export function placed(prop, frames, material = prop.material) {
+  if (frames.length === 1) {
+    const mesh = new THREE.Mesh(prop.geometry, material);
+    frames[0].decompose(mesh.position, mesh.quaternion, mesh.scale);
+    return mesh;
+  }
+  const mesh = new THREE.InstancedMesh(prop.geometry, material, frames.length);
+  frames.forEach((frame, i) => mesh.setMatrixAt(i, frame));
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
+// A copy of a material whose blue cloth is dyed wine: where a colour is half as blue again as it is
+// red it takes claret's hue at its own brightness, so navy goes to wine and gold and cream stay as they are.
+export function dyed(material) {
+  const out = material.clone();
+  // The same for the colour laid on again as its own light (an emissive map), if it has one.
+  const dye = (v) => `${v} = mix(${v}, max(${v}.r, max(${v}.g, ${v}.b)) * vec3(1.2, 0.26, 0.28), smoothstep(1.1, 1.5, ${v}.b / max(${v}.r, 0.0001)));`;
+  out.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + dye('diffuseColor.rgb'))
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + dye('totalEmissiveRadiance'));
+  };
+  out.customProgramCacheKey = () => 'dyed';
+  return out;
+}
