@@ -55,8 +55,8 @@ const LEAF_SHAPE = (() => {
 // A brass figure carrying each pilaster's band at every storey: a turned body under a crowned head.
 const FIGURE = new THREE.LatheGeometry([[0.001, 0], [0.085, 0], [0.065, 0.06], [0.05, 0.22], [0.062, 0.36], [0.075, 0.44], [0.08, 0.48], [0.04, 0.51], [0.05, 0.56], [0.052, 0.6], [0.07, 0.64], [0.075, 0.68], [0.001, 0.69]].map(([r, y]) => new THREE.Vector2(r, y)), 8);
 const FASCIA = 0.5;
-const GROUND_RAIL = LEVEL + 2.25;                   // the ground floor's coat rail, at head height
-const FAN = Math.PI / 2 - 0.2;                                    // how far the ground rail's coats turn to face the room
+const GROUND_RAIL = LEVEL + 2.5;                    // the ground floor's coat rail, high under the portholes
+const FAN = Math.PI / 2 - 0.4;                                    // how far the ground rail's coats turn to face the room
 const BAY_RAIL = 2.3;                                // a gallery bay's rail over its floor                                  // the galleries' fronts, deep
 const PILASTERS = Array.from({ length: 8 }, (_, k) => DOOR + Math.PI / 8 + (k * Math.PI) / 4);
 // Slimmer piers halfway between them up the galleries' walls, so each gallery bay is about the
@@ -115,10 +115,10 @@ function panelling() {
   const texture = canvasTex(256, 256, (pen) => {
     // Dark cast bronze with no joints: mottled, a faint cast ornament of scrolls in low relief, and
     // runs of verdigris.
-    pen.fillStyle = '#3A2812';
+    pen.fillStyle = '#26140A';
     pen.fillRect(0, 0, 256, 256);
     for (let k = 0; k < 90; k += 1) {
-      pen.fillStyle = k % 2 ? 'rgba(20,12,4,0.14)' : 'rgba(120,88,40,0.1)';
+      pen.fillStyle = k % 2 ? 'rgba(12,6,2,0.16)' : 'rgba(96,56,26,0.1)';
       pen.beginPath();
       pen.ellipse(hash(k * 2.3) * 256, hash(k * 4.1) * 256, 8 + 34 * hash(k * 7.7), 6 + 24 * hash(k * 3.9), hash(k) * 3, 0, TAU);
       pen.fill();
@@ -156,7 +156,7 @@ function panelling() {
   });
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  const wall = std('#F0D0A0', { rough: 0.5, metal: 0.2, flat: false });
+  const wall = std('#A87458', { rough: 0.6, metal: 0.1, flat: false });
   wall.map = texture;
   return wall;
 }
@@ -470,10 +470,10 @@ function coatShape({ long, wide, flare, sleeve }) {
   // edge and a little in front of it.
   for (const side of [-1, 1]) {
     const sz = side * (wide / 2) * 0.9;
-    grid(5, 3, (k, s) => {
-      const t = (k / 5) * TAU;
-      const r = 0.05 - 0.012 * (s / 3);
-      return [[0.05 + Math.cos(t) * r, -0.1 - (s / 3) * sleeve, sz + side * 0.01 * (s / 3) + Math.sin(t) * r * 0.8], [0.02 + 0.1 * (k / 5), 0.92 - 0.55 * (s / 3)]];
+    grid(4, 2, (k, s) => {
+      const t = (k / 4) * TAU;
+      const r = 0.05 - 0.012 * (s / 2);
+      return [[0.05 + Math.cos(t) * r, -0.1 - (s / 2) * sleeve, sz + side * 0.01 * (s / 2) + Math.sin(t) * r * 0.8], [0.02 + 0.1 * (k / 4), 0.92 - 0.55 * (s / 2)]];
     });
   }
   const geometry = new THREE.BufferGeometry();
@@ -539,7 +539,7 @@ function hangerShape() {
     parts.push(bar);
   }
   const neck = new THREE.CylinderGeometry(0.0025, 0.0025, 0.05, 3, 1, true).translate(0, -0.02, 0);
-  const hook = new THREE.TorusGeometry(0.022, 0.0025, 3, 5, Math.PI * 1.3).rotateY(Math.PI / 2).translate(0, 0.022, 0.0);
+  const hook = new THREE.TorusGeometry(0.022, 0.0025, 3, 3, Math.PI * 1.3).rotateY(Math.PI / 2).translate(0, 0.022, 0.0);
   parts.push(neck, hook);
   const position = [];
   for (const part of parts) {
@@ -558,19 +558,20 @@ function frontRow(room, arcs, y) {
   const wire = std('#8A7450', { rough: 0.5 });
   const spots = [];
   // Greens, ochres, creams and browns, as the target's ground rail.
-  const GROUND = ['#34482C', '#3E4E26', '#2A3A2A', '#8A6A2A', '#9A7A3A', '#7A5A24', '#5A3A22', '#4A2E1C', '#6A4A2C', '#6E3A24', '#3A2A1E'];
+  const GROUND = ['#34482C', '#3E4E26', '#2A3A2A', '#405A34', '#8A6A2A', '#9A7A3A', '#7A5A24', '#5A3A22', '#4A2E1C', '#6A4A2C', '#6E3A24', '#3A2A1E', '#6A2A24'];
   const CREAM = ['#D8CCB0', '#C8B890', '#E0D4B8'];
   for (const [a0, a1] of arcs) {
-    for (let a = a0 + 0.1, k = Math.round(a0 * 1000); a < a1 - 0.08; k += 1) {
+    // Packed shoulder to shoulder from pier to pier, about one to every 11 cm.
+    for (let a = a0 + 0.03, k = Math.round(a0 * 1000); a < a1 - 0.03; k += 1) {
       const pale = hash(k * 4.7 + 1) < 0.22;
       const paint = pale ? CREAM[k % CREAM.length] : GROUND[Math.floor(hash(k * 2.3) * GROUND.length)];
-      spots.push({ a, k, paint, cut: hash(k * 8.3) < 0.25 ? 2 : Math.floor(hash(k * 3.1) * 4) });
-      a += (0.18 + 0.03 * hash(k * 9.1)) / RAIL;
+      spots.push({ a, k, paint, cut: hash(k * 8.3) < 0.08 ? 2 : [0, 1, 3][Math.floor(hash(k * 3.1) * 3)] });
+      a += (0.1 + 0.025 * hash(k * 9.1)) / RAIL;
     }
   }
-  // Each facing the room on its hanger, turned a little so the next one's hem lies over it, its
-  // shoulders narrower than the spacing so a little dark shows between them; its length its own.
-  const hung = (a, k) => place(a, RAIL - 0.04 * (k % 2), y, a + FAN + (hash(k * 4.1) - 0.5) * 0.2);
+  // Each facing the room on its hanger, turned so the next one lies over it like a shingle, its
+  // shoulder showing over its neighbour's; its length its own, long, nearly to the floor.
+  const hung = (a, k) => place(a, RAIL - 0.03 * (k % 3), y, a + FAN + (hash(k * 4.1) - 0.5) * 0.2);
   const made = [];
   const turn = new THREE.Matrix4();
   const tone = new THREE.Color();
@@ -580,8 +581,8 @@ function frontRow(room, arcs, y) {
     const coats = new THREE.InstancedMesh(coatShape(cut), cloth, these.length);
     these.forEach(({ a, k, paint }, i) => {
       // Each turned a little on its hook and a little longer or shorter than the cut.
-      const length = cut.long < 1 ? 0.9 + 0.15 * hash(k * 1.3) : 1.45 + 0.43 * hash(k * 1.3);
-      const m = hung(a, k).multiply(turn.makeScale(1, length / cut.long, 0.64));
+      const length = cut.long < 1 ? 1.1 + 0.2 * hash(k * 1.3) : 1.8 + 0.5 * hash(k * 1.3);
+      const m = hung(a, k).multiply(turn.makeScale(1, length / cut.long, 0.72));
       coats.setMatrixAt(i, m);
       coats.setColorAt(i, tone.set(paint).multiplyScalar(2.3 * (0.8 + 0.4 * hash(k * 5.9))));
     });
@@ -596,8 +597,7 @@ function frontRow(room, arcs, y) {
   return made;
 }
 
-// An upper bay's rail, the clothes facing the room, 45 cm across, a dark gap between each:
-// frock coats with lapels and two rows of buttons, belted white gowns, braided uniform coats.
+// An upper bay's rail, the clothes facing the room, painted.
 function drawBay(pen, w, h) {
   pen.clearRect(0, 0, w, h);
   const mx = w / SPAN;
@@ -609,9 +609,10 @@ function drawBay(pen, w, h) {
   // browns, one cream in ten; the light from the pier lanterns catching the shoulders.
   const n = 16;
   const pitch = SPAN / n;
-  const MUTED = ['#6A3030', '#3A5250', '#6E5034', '#744034', '#465248', '#7A6044', '#5E3830', '#544432', '#80603E', '#3E4C58'];
+  // The target bay's mix: browns, slate, teal-grey, olive, rust, a plum and one dark red.
+  const MUTED = ['#6A4A34', '#7E5E40', '#4A5868', '#4E6662', '#66663E', '#8A5434', '#5A3A48', '#6E2E2C', '#5E4A36', '#46525E'];
   for (let k = 0; k < n; k += 1) {
-    const cx = ((k + 0.5) * pitch + (hash(k * 1.3) - 0.5) * 0.02) * mx;
+    const cx = ((k + 0.5) * pitch + (hash(k * 1.3) - 0.5) * 0.012) * mx;
     const cream = k % 10 === 6;
     const paint = cream ? '#B8A888' : MUTED[Math.floor(hash(k * 3.7 + 1) * MUTED.length)];
     const short = !cream && hash(k * 6.1) < 0.2;
@@ -620,26 +621,27 @@ function drawBay(pen, w, h) {
     const X = (m) => cx + m * mx;
     const top = rail + 0.07 * my;
     const Y = (m) => top + m * my;
-    const S = 0.078 + 0.01 * hash(k * 7.9);                // half the shoulders
+    const S = 0.098 + 0.012 * hash(k * 7.9);               // half the shoulders
     const H = S + 0.045 + 0.035 * hash(k * 8.7);           // half the hem, wider
     const waist = fitted ? S - 0.012 : S + 0.005;
     // The body: neck, sloped shoulders, under the arms, the waist, out to the hem.
     const body = pen.createLinearGradient(0, Y(0), 0, Y(long));
-    body.addColorStop(0, shadeOf(paint, 1.25));
+    body.addColorStop(0, shadeOf(paint, 1.15));
     body.addColorStop(0.3, shadeOf(paint, 1.0));
-    body.addColorStop(1, shadeOf(paint, 0.6));
+    body.addColorStop(1, shadeOf(paint, 0.65));
     pen.fillStyle = body;
     pen.beginPath();
-    pen.moveTo(X(-0.022), Y(-0.02));
-    pen.lineTo(X(-S), Y(0.075));
+    // Rounded shoulders: the cloth rises from the neck over each shoulder's curve.
+    pen.moveTo(X(-0.03), Y(-0.015));
+    pen.bezierCurveTo(X(-S * 0.7), Y(-0.01), X(-S * 1.02), Y(0.01), X(-S), Y(0.07));
     pen.lineTo(X(-S + 0.004), Y(0.24));
     pen.quadraticCurveTo(X(-waist), Y(0.45), X(-waist - 0.005), Y(0.5));
     pen.quadraticCurveTo(X(-H * 0.9), Y(long * 0.75), X(-H), Y(long));
     pen.quadraticCurveTo(X(0), Y(long + 0.015 * (hash(k) - 0.5)), X(H), Y(long + 0.01 * hash(k + 4)));
     pen.quadraticCurveTo(X(H * 0.9), Y(long * 0.75), X(waist + 0.005), Y(0.5));
     pen.quadraticCurveTo(X(waist), Y(0.45), X(S - 0.004), Y(0.24));
-    pen.lineTo(X(S), Y(0.075));
-    pen.lineTo(X(0.022), Y(-0.02));
+    pen.lineTo(X(S), Y(0.07));
+    pen.bezierCurveTo(X(S * 1.02), Y(0.01), X(S * 0.7), Y(-0.01), X(0.03), Y(-0.015));
     pen.closePath();
     pen.fill();
     pen.strokeStyle = 'rgba(0,0,0,0.5)';
@@ -672,7 +674,7 @@ function drawBay(pen, w, h) {
     // The lanterns' light on the shoulders.
     for (const s of [-1, 1]) {
       const sheen = pen.createRadialGradient(X(s * S * 0.6), Y(0.04), 0, X(s * S * 0.6), Y(0.04), S * 0.9 * mx);
-      sheen.addColorStop(0, 'rgba(255,214,150,0.35)');
+      sheen.addColorStop(0, 'rgba(255,214,150,0.12)');
       sheen.addColorStop(1, 'rgba(255,214,150,0)');
       pen.fillStyle = sheen;
       pen.fillRect(X(s * S * 0.6 - S), Y(-0.05), S * 2 * mx, S * 2 * mx);
@@ -682,12 +684,12 @@ function drawBay(pen, w, h) {
     // a line of shade.
     for (const s of [-1, 1]) {
       const sleeve = pen.createLinearGradient(0, Y(0.05), 0, Y(0.64));
-      sleeve.addColorStop(0, shadeOf(paint, 0.95));
-      sleeve.addColorStop(1, shadeOf(paint, 0.55));
+      sleeve.addColorStop(0, shadeOf(paint, 1.05));
+      sleeve.addColorStop(1, shadeOf(paint, 0.6));
       pen.fillStyle = sleeve;
       pen.beginPath();
-      pen.moveTo(X(s * (S - 0.008)), Y(0.068));
-      pen.quadraticCurveTo(X(s * (S + 0.025)), Y(0.075), X(s * (S + 0.034)), Y(0.16));
+      pen.moveTo(X(s * (S - 0.012)), Y(0.04));
+      pen.bezierCurveTo(X(s * (S + 0.012)), Y(0.035), X(s * (S + 0.03)), Y(0.07), X(s * (S + 0.034)), Y(0.16));
       pen.lineTo(X(s * (S + 0.03)), Y(0.64));
       pen.lineTo(X(s * (S - 0.012)), Y(0.64));
       pen.lineTo(X(s * (S - 0.008)), Y(0.16));
@@ -706,9 +708,8 @@ function drawBay(pen, w, h) {
     pen.strokeStyle = '#8A7048';
     pen.lineWidth = Math.max(2, mx * 0.005);
     pen.beginPath();
-    pen.moveTo(X(-S * 0.95), Y(0.06));
-    pen.lineTo(X(0), Y(-0.03));
-    pen.lineTo(X(S * 0.95), Y(0.06));
+    pen.moveTo(X(-S * 0.9), Y(0.03));
+    pen.quadraticCurveTo(X(0), Y(-0.05), X(S * 0.9), Y(0.03));
     pen.moveTo(X(0), Y(-0.025));
     pen.lineTo(X(0), rail + my * 0.005);
     pen.stroke();
@@ -1212,10 +1213,10 @@ function chaise(shared, mats) {
       pile.put(mats.button, BUTTON, p(u, 0.495, -hv * 0.5 + j * hv * 0.6), [0, 0, 0], [0.016, 0.012, 0.016]);
     }
   }
-  // An ochre throw draped over the scrolled arm: laid on the seat by it, up over the roll and down
-  // its outer side, its front edge falling in folds down the chaise's front nearly to the floor.
+  // An ochre throw draped over the scrolled arm: laid on the seat by it, up over the roll and a
+  // little down its outer side in folds, fringed; its end tucked under it.
   const ax = hu - 0.22;                                // the arm's shape, from its foot on the seat
-  const over = [[-0.5, 0.03], [-0.3, 0.04], [-0.12, 0.13], [0.0, 0.36], [0.08, 0.55], [0.17, 0.63], [0.27, 0.56], [0.29, 0.4], [0.29, 0.18], [0.285, -0.05], [0.285, -0.22], [0.285, -0.36]];
+  const over = [[-0.5, 0.03], [-0.3, 0.04], [-0.12, 0.13], [0.0, 0.36], [0.08, 0.55], [0.17, 0.63], [0.27, 0.56], [0.29, 0.4], [0.29, 0.22], [0.27, 0.08]];
   const path = new THREE.CatmullRomCurve3(over.map(([s, t]) => new THREE.Vector3(ax + s, 0.48 + t, 0)));
   const drape = (rows, cols, point) => {
     const position = [];
@@ -1250,31 +1251,14 @@ function chaise(shared, mats) {
     const q = path.getPoint(s);
     const fall = Math.max(0, s - 0.5) * 2;
     const v = front + c * (hv * 2 - 0.02);
-    const fold = 0.045 * fall * (0.5 + 0.5 * Math.sin(c * 14 + 0.7));
-    const corner = s > 0.6 ? 0.06 * (1 - c) * fall : 0;
+    // (It ends a little down the arm's outer side, gathered in deep folds and fringed, so it
+    // shows as cloth from the room, never a flat face.)
+    const fold = 0.05 * fall * (0.5 + 0.5 * Math.sin(c * 16 + 0.7));
+    const corner = s > 0.6 ? 0.08 * (1 - c) * fall : 0;
     return [q.x - fold, q.y + 0.016 - corner, v + 0.02 * fall * Math.sin(c * 6 + s * 4)];
   };
   drape(26, 18, overArm);
   fringe(overArm);
-  // Its end, laid on the seat by the arm, over the seat's front edge and hanging down the front in
-  // folds to a hand above the floor; folds lying back toward the chaise, never further out than
-  // its front edge's 3.5 cm.
-  const hanging = (s, c) => {
-    const spread = 0.17 + 0.07 * Math.max(0, s - 0.25);
-    const fold = Math.sin(c * 11 + 0.4 + s * 1.5);
-    const u = ax - 0.12 + (c - 0.5) * spread * 2 + 0.025 * s * Math.sin(c * 5);
-    if (s < 0.25) {
-      // On the seat and rolling over its front edge.
-      const t = s / 0.25;
-      const v = -hv + 0.14 - t * (0.14 + 0.035);
-      return [u, 0.505 + 0.02 * Math.sin(t * Math.PI) * (t < 0.5 ? 1 : 0.3) - (t > 0.8 ? (t - 0.8) * 0.15 : 0), Math.max(v, front + 0.004)];
-    }
-    const t = (s - 0.25) / 0.75;
-    const hem = s > 0.95 ? 0.04 * Math.sin(c * 11 + 2) : 0;
-    return [u, 0.47 - t * 0.33 + hem, front + 0.003 + (0.008 + 0.02 * t) * (1 + fold) / 2];
-  };
-  drape(18, 18, hanging);
-  fringe(hanging);
   // An olive-gold cushion propped in the arm's crook: a pillow, its corners rounded, plump in the
   // middle, sagging a little.
   const pillow = new THREE.BoxGeometry(1, 1, 1, 10, 10, 2);
@@ -2177,7 +2161,7 @@ function pilasters(room, pile, mats) {
       // Its light on the gilt pier round it.
       mats.pools.put(at(p, R - 0.235, lamp - 0.1), [-Math.sin(p), 0, -Math.cos(p)], 0.8, 1.6, 'round', 0.15);
       // The lantern's light on the clothes either side of it and under it, and on the floor below.
-      mats.pools.put(at(p, R - 0.8, lamp - 0.55), [-Math.sin(p), 0, -Math.cos(p)], 2.4, 2.0, 'fall', 0.22);
+      mats.pools.put(at(p, R - 0.8, lamp - 0.55), [-Math.sin(p), 0, -Math.cos(p)], 2.4, 2.0, 'fall', y === LEVEL ? 0.08 : 0.22);
       mats.pools.put(at(p, R - 1.5, y + 0.015), [0, 1, 0], 2.4, 2.4, 'round', 0.3);
     }
   }
@@ -2400,7 +2384,7 @@ export function build({ zones, mats: kit }) {
     // galleries.
     material.emissive = new THREE.Color('#FFC890');
     material.emissiveMap = material.map;
-    material.emissiveIntensity = 0.95;
+    material.emissiveIntensity = 0.4;
     return material;
   };
   Object.assign(mats, {
@@ -2448,7 +2432,7 @@ export function build({ zones, mats: kit }) {
   // gallery a rail at hand height with hats over it; between the pilasters.
   const cloth = bundle();
   // One rail all the way round from door to door, behind the dressing corner too.
-  const groundArcs = bays([[DOOR + 0.42, DOOR + TAU - 0.42]], 0.05);
+  const groundArcs = bays([[DOOR + 0.42, DOOR + TAU - 0.42]], 0.025);
   for (const [a0, a1] of groundArcs) {
     if (LOW) rack(cloth, pile, mats, a0, a1, GROUND_RAIL, 1.62, a0 * 100, 0.22, true, 0.08, 0.4);
     // (Above LOW the rail's coats are the front row's, each its own, against the dark wall.)
@@ -2458,11 +2442,11 @@ export function build({ zones, mats: kit }) {
     // 1.2 m apart.
     const step = 1.2 / R;
     for (let a = a0 + ((a1 - a0) % step) / 2 + step / 2; a < a1; a += step) {
-      pile.put(mats.bronze, HEX, at(a, R - 0.03, LEVEL + 2.72), [0, a + Math.PI, 0], [0.25, 0.25, 0.04]);
-      pile.put(mats.bronze, new THREE.TorusGeometry(0.15, 0.035, 5, 18), at(a, R - 0.06, LEVEL + 2.72), [0, a + Math.PI, 0]);
-      pile.put(mats.roundel, DISC, at(a, R - 0.055, LEVEL + 2.72), [0, a + Math.PI, 0], [0.13, 0.13, 1]);
+      pile.put(mats.bronze, HEX, at(a, R - 0.03, LEVEL + 2.95), [0, a + Math.PI, 0], [0.25, 0.25, 0.04]);
+      pile.put(mats.bronze, new THREE.TorusGeometry(0.15, 0.035, 5, 18), at(a, R - 0.06, LEVEL + 2.95), [0, a + Math.PI, 0]);
+      pile.put(mats.roundel, DISC, at(a, R - 0.055, LEVEL + 2.95), [0, a + Math.PI, 0], [0.13, 0.13, 1]);
       // Its light falling down the shoulders of the clothes under it.
-      mats.pools.put(at(a, R - 0.47, LEVEL + 1.85), [-Math.sin(a), 0, -Math.cos(a)], 1.5, 2.0, 'fall', 0.75);
+      mats.pools.put(at(a, R - 0.47, LEVEL + 1.5), [-Math.sin(a), 0, -Math.cos(a)], 1.5, 1.6, 'fall', 0.5);
     }
   }
 
@@ -2482,7 +2466,7 @@ export function build({ zones, mats: kit }) {
         rack(cloth, pile, mats, a0, a1, hang, 1.3, 900 + a0 + k * 300, 99, true, 0.08, 0.45);
       }
       // The lanterns' light on the coats' shoulders, soft, the wall behind them left dark.
-      for (let a = a0 + 0.5 / R; a < a1 - 0.3 / R; a += 1.0 / R) mats.pools.put(at(a, R - 0.52, hang - 0.4), [-Math.sin(a), 0, -Math.cos(a)], 1.2, 1.2, 'fall', 0.3);
+      for (let a = a0 + 0.5 / R; a < a1 - 0.3 / R; a += 1.0 / R) mats.pools.put(at(a, R - 0.52, hang - 0.45), [-Math.sin(a), 0, -Math.cos(a)], 1.4, 1.2, 'fall', 0.2);
     }
   });
   const hook = new THREE.TorusGeometry(0.06, 0.012, 4, 10, Math.PI);
