@@ -1,12 +1,13 @@
 // The wardrobe's parlour pieces modelled elsewhere and kept here as .glb files (PROVENANCE says
 // where each came from): a chaise longue, a stack of two steamer trunks, a navy frock coat on a
 // mannequin and a wine coat with frogging and a belt on another; and two pictures made to tile,
-// its carpet's field and its piers' bronze. Each file is one mesh with one material lit as a real
+// its carpet's field and its piers' bronze. The library's: its reading table, chair, wing
+// armchair, globe, green-shaded reading lamp and stack of books, and its rug's picture. Each file is one mesh with one material lit as a real
 // surface is: a colour map, a metal-and-roughness map and a normal map, each at most 1024 px. It is in metres, Y up, with its
 // origin at the centre of its footprint on the floor. A file is read once and every copy shares
 // its geometry and its material. The room reads them after it is built, and never at the lowest
 // graphics level; until a file is read, and if it cannot be, the room shows its own hand-built
-// piece in its place (wardrobe.js).
+// piece in its place (wardrobe.js, library.js).
 //
 // The bytes are fetched from the bridge in the browser and read from disk under node (hullglb.js
 // read); the geometry is the ships' own reader's (glb.js parse); the maps are decoded where there
