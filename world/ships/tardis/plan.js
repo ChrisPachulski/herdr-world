@@ -345,15 +345,16 @@ const galleries = () => {
     { kind: 'rect', at: [cx, cz + hz - mid], half: [hx - KEEP, half], y: LIBRARY.deck },
   ];
 };
-// The furniture the library draws from here: the three stacks down the aisle to the pool, each a
-// double run of shelves, their north ends with their plates and lamps where they always stood and
-// their south ends 30 cm off the stair's open side, so the way in from the pool's arch opens on
-// the stair's foot; the reading table; and the ladder that rolls along the gallery's north edge,
+// The furniture the library draws from here: the three stacks, each a double run of shelves,
+// standing east of the way down to the pool's arch, so from the landing they read as one stack
+// beyond the table's left end (as the target's) and not a wall of books at the eye; their north
+// ends hold their plates and lamps and their south ends stand as far south as the stair's open
+// side less 30 cm; the reading table; and the ladder that rolls along the gallery's north edge,
 // between 1 m and 4 m out from the west gallery's edge, hung 10 cm in from the north one, its foot
 // `run` out from its head.
 const STACK_N = LIBRARY.at[1] - 0.65;
 const STACK_S = SHELFSTAIR.at[1] + SHELFSTAIR.half[1] + 0.3;
-export const STACKS = [-1.5, 2, 5.5].map((x) => ({ at: [LIBRARY.at[0] + x, (STACK_N + STACK_S) / 2], half: [0.45, (STACK_N - STACK_S) / 2] }));
+export const STACKS = [2.5, 4.2, 5.9].map((x) => ({ at: [LIBRARY.at[0] + x, (STACK_N + STACK_S) / 2], half: [0.45, (STACK_N - STACK_S) / 2] }));
 // The table is turned (`turn`, as an object's rotation.y) so the landing sees its long side three
 // quarters on, running away to the right, its globe end at the left and two chairs' backs nearest; `onTable(u, v)` is a point `u` along it and `v` across.
 export const TABLE = { at: [LIBRARY.at[0] + 0.775, LIBRARY.at[1] + 2.9], half: [2.2, 0.8], turn: -1.1 };
