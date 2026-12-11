@@ -14,7 +14,7 @@ import { pools, LOW } from './glowing.js';
 import { TAU, heap, tube as bend } from '../kit.js';
 import { LEVEL, WARDROBE, VALET, DRESSING, SCARF_STAND, PARLOUR, PLAN, ARCH, tollAt } from '../plan.js';
 import { outline, standing } from './corridors.js';
-import { loadProp, loadPicture, placed, dyed } from '../props/props.js';
+import { loadProp, loadPicture, placed } from '../props/props.js';
 
 const [CX, CZ] = WARDROBE.at;
 const R = WARDROBE.r;
@@ -471,10 +471,11 @@ function coatShape({ long, wide, flare, sleeve }) {
   // edge and a little in front of it.
   for (const side of [-1, 1]) {
     const sz = side * (wide / 2) * 0.9;
-    grid(4, 2, (k, s) => {
+    // (One row down it: every measure of it runs straight from shoulder to cuff.)
+    grid(4, 1, (k, s) => {
       const t = (k / 4) * TAU;
-      const r = 0.05 - 0.012 * (s / 2);
-      return [[0.05 + Math.cos(t) * r, -0.1 - (s / 2) * sleeve, sz + side * 0.01 * (s / 2) + Math.sin(t) * r * 0.8], [0.02 + 0.1 * (k / 4), 0.92 - 0.55 * (s / 2)]];
+      const r = 0.05 - 0.012 * s;
+      return [[0.05 + Math.cos(t) * r, -0.1 - s * sleeve, sz + side * 0.01 * s + Math.sin(t) * r * 0.8], [0.02 + 0.1 * (k / 4), 0.92 - 0.55 * s]];
     });
   }
   const geometry = new THREE.BufferGeometry();
@@ -1479,22 +1480,26 @@ function furnish(scene, room, stands, mats) {
   const lit = (material, name) => {
     if (material.userData.lit) return;
     material.userData.lit = true;
-    if (material.map) {
+    if (material.map && PROP_FILL[name] > 0) {
       material.emissiveMap = material.map;
       material.emissive.setRGB(1, 1, 1);
       material.emissiveIntensity = PROP_FILL[name];
+    } else if (PROP_HAZE[name]) {
+      // An even dull light instead, so a deep dye greys a little toward the target's.
+      material.emissive.set(PROP_HAZE[name]);
+      material.emissiveIntensity = 1;
     }
     if (mats.brass.envMap) {
       material.envMap = mats.brass.envMap;
       material.envMapIntensity = PROP_SHINE[name];
     }
-    material.color.set(PROP_TONE[name]);
+    material.color.setRGB(...PROP_TONE[name]);
     material.metalness = PROP_METAL[name];
     material.needsUpdate = true;
   };
-  const swap = (key, name, frames) => loadProp(name).then((prop) => {
-    lit(prop.material, name);
-    const meshes = frames(prop);
+  const swap = (key, names, frames) => Promise.all(names.map(loadProp)).then((props) => {
+    props.forEach((prop, k) => lit(prop.material, names[k]));
+    const meshes = frames(...props);
     const was = trianglesIn(stands[key].group);
     for (const [mesh, label] of meshes) {
       mesh.name = 'wardrobe-' + label;
@@ -1517,14 +1522,13 @@ function furnish(scene, room, stands, mats) {
     const s = size(prop.box);
     return [[placed(prop, [PARLOUR.trunks, PARLOUR.cases].map(({ a: place, r, half, turn = 0 }) => frameOf(prop, turned(place, r, place + turn)(0, 0, 0), place + turn, [(2 * half[1]) / s.x, TRUNKS_TALL / s.y, (2 * half[0]) / s.z]))), 'trunks']];
   };
-  const formFrames = (prop) => {
-    const s = size(prop.box);
-    return PARLOUR.forms.map(({ a, r, grow = 1 }, k) => {
-      const g = (FORM_TALL * grow) / s.y;
-      return [placed(prop, [frameOf(prop, square(a, r)(0, 0, 0), a + FORM_TURNS[k], [g, g, g])], k ? dyed(prop.material) : prop.material), 'form-' + k];
-    });
-  };
-  const ready = Promise.all([swap('chaise', 'chaise', chaiseFrames), swap('trunks', 'trunks', trunkFrames), swap('forms', 'mannequin', formFrames)]);
+  // The navy frock coat on the first form, the wine coat with its frogging and belt on the second.
+  const formFrames = (...props) => PARLOUR.forms.map(({ a, r, grow = 1 }, k) => {
+    const prop = props[k];
+    const g = (FORM_TALL * grow) / size(prop.box).y;
+    return [placed(prop, [frameOf(prop, square(a, r)(0, 0, 0), a + FORM_TURNS[k], [g, g, g])]), 'form-' + k];
+  });
+  const ready = Promise.all([swap('chaise', ['chaise'], chaiseFrames), swap('trunks', ['trunks'], trunkFrames), swap('forms', ['mannequin', 'mannequin2'], formFrames)]);
   if (scene) scene.userData.ready = Promise.all([scene.userData.ready, ready]);
 }
 // The carpet's field and the piers' bronze as pictures (props/), once read. The field is laid over
@@ -1585,10 +1589,11 @@ const CARPET_TILE = 2.9;                            // metres of floor to one ti
 const CARPET_LIGHT = [1.2, 1.4, 1.4];               // the picture's colour, lifted to the target's and its red held back
 const CARPET_HAZE = '#1C1610';                      // a little even light of its own, so its dark wine is not dyed to black
 
-const PROP_FILL = { chaise: 0.25, trunks: 0.05, mannequin: 0.15 };
-const PROP_SHINE = { chaise: 0.5, trunks: 0.3, mannequin: 0.1 };
-const PROP_TONE = { chaise: '#FFFFFF', trunks: '#A89A80', mannequin: '#FFFFFF' };
-const PROP_METAL = { chaise: 1, trunks: 1, mannequin: 0.6 };
+const PROP_FILL = { chaise: 0.25, trunks: 0, mannequin: 0.15, mannequin2: 0 };
+const PROP_SHINE = { chaise: 0.5, trunks: 0.8, mannequin: 0.5, mannequin2: 0.5 };
+const PROP_TONE = { chaise: [1, 1, 1], trunks: [1, 1, 1], mannequin: [1, 1, 1], mannequin2: [1, 1, 1] };
+const PROP_HAZE = { mannequin2: '#120C0A' };
+const PROP_METAL = { chaise: 1, trunks: 1, mannequin: 1, mannequin2: 1 };
 const TRUNKS_TALL = 0.64;                           // metres: the hand-built pair, 0.38 and 0.26 one on the other
 const FORM_TALL = 1.772;                            // metres: the hand-built form to its knob, before it is grown
 

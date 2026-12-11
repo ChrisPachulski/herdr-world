@@ -1,7 +1,8 @@
 // The wardrobe's parlour pieces modelled elsewhere and kept here as .glb files (PROVENANCE says
-// where each came from): a chaise longue, a stack of two steamer trunks and a frock coat on a
-// mannequin; and two pictures made to tile, its carpet's field and its piers' bronze. Each file is one mesh with one material lit as a real surface is: a colour map, a
-// metal-and-roughness map and a normal map, each at most 1024 px. It is in metres, Y up, with its
+// where each came from): a chaise longue, a stack of two steamer trunks, a navy frock coat on a
+// mannequin and a wine coat with frogging and a belt on another; and two pictures made to tile,
+// its carpet's field and its piers' bronze. Each file is one mesh with one material lit as a real
+// surface is: a colour map, a metal-and-roughness map and a normal map, each at most 1024 px. It is in metres, Y up, with its
 // origin at the centre of its footprint on the floor. A file is read once and every copy shares
 // its geometry and its material. The room reads them after it is built, and never at the lowest
 // graphics level; until a file is read, and if it cannot be, the room shows its own hand-built
@@ -21,7 +22,8 @@ import { read } from '../../hullglb.js';
 export const PROPS = {
   chaise: { file: 'chaise.glb', triangles: 5500, bytes: 700000, turn: Math.PI / 2 },
   trunks: { file: 'trunks.glb', triangles: 2500, bytes: 700000, turn: Math.PI / 2 },
-  mannequin: { file: 'mannequin.glb', triangles: 5000, bytes: 700000, turn: Math.PI },
+  mannequin: { file: 'mannequin.glb', triangles: 8000, bytes: 700000, turn: Math.PI },
+  mannequin2: { file: 'mannequin2.glb', triangles: 8000, bytes: 700000, turn: Math.PI },
 };
 
 const JSON_CHUNK = 0x4e4f534a;
@@ -127,19 +129,4 @@ export function placed(prop, frames, material = prop.material) {
   mesh.instanceMatrix.needsUpdate = true;
   mesh.computeBoundingSphere();
   return mesh;
-}
-
-// A copy of a material whose blue cloth is dyed wine: where a colour is half as blue again as it is
-// red it takes claret's hue at its own brightness, so navy goes to wine and gold and cream stay as they are.
-export function dyed(material) {
-  const out = material.clone();
-  // The same for the colour laid on again as its own light (an emissive map), if it has one.
-  const dye = (v) => `${v} = mix(${v}, max(${v}.r, max(${v}.g, ${v}.b)) * vec3(1.2, 0.26, 0.28), smoothstep(1.1, 1.5, ${v}.b / max(${v}.r, 0.0001)));`;
-  out.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <map_fragment>', '#include <map_fragment>\n' + dye('diffuseColor.rgb'))
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + dye('totalEmissiveRadiance'));
-  };
-  out.customProgramCacheKey = () => 'dyed';
-  return out;
 }

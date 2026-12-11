@@ -83,6 +83,13 @@ test('the hand-built pieces stand until the models are read, and then give way t
   assert.equal(scene.getObjectByName('wardrobe-trunks').count, 2, 'both trunk groups are one instanced mesh');
 });
 
+test('the second mannequin wears its own wine coat (mannequin2.glb), not a copy of the first', async () => {
+  const [first, second] = [await loadProp('mannequin'), await loadProp('mannequin2')];
+  assert.equal(scene.getObjectByName('wardrobe-form-0').geometry, first.geometry);
+  assert.equal(scene.getObjectByName('wardrobe-form-1').geometry, second.geometry);
+  assert.notEqual(first.geometry, second.geometry);
+});
+
 // The corners of a placed copy's box, in the frame of a piece standing at `at` turned to `a`
 // (u along it, v across).
 function cornersIn(mesh, k, at, a) {
