@@ -1760,34 +1760,35 @@ function drawGilt(pen, w, h) {
 }
 
 function drawPier(pen, w, h) {
-  // Gilt bronze, bright where it stands proud: lit edges, a sunk middle a shade darker set with
-  // cast bosses and leaves, a little verdigris in its hollows.
-  pen.fillStyle = '#7A5A1E';
+  // Gilt bronze, bright where it stands proud: lit edges, a sunk middle a shade darker (not so dark
+  // that the room's fill greys it) set with cast bosses and leaves, a touch of verdigris in its
+  // hollows; every colour with next to no blue, so the gold keeps its saturation.
+  pen.fillStyle = '#946A0C';
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#C09838';
+  pen.fillStyle = '#D8A01C';
   pen.fillRect(0, 0, w * 0.1, h);
   pen.fillRect(w * 0.9, 0, w * 0.1, h);
-  pen.fillStyle = '#5A4012';
+  pen.fillStyle = '#8A5C08';
   pen.fillRect(w * 0.18, 0, w * 0.64, h);
   for (let y = 0; y < h; y += w * 0.5) {
-    pen.fillStyle = '#A8822C';
+    pen.fillStyle = '#C88C14';
     pen.beginPath();
     pen.arc(w / 2, y + w * 0.12, w * 0.1, 0, TAU);
     pen.fill();
-    pen.fillStyle = '#8A6A22';
+    pen.fillStyle = '#A8740C';
     for (const side of [-1, 1]) {
       pen.beginPath();
       pen.ellipse(w / 2 + side * w * 0.14, y + w * 0.32, w * 0.12, w * 0.05, side * 0.7, 0, TAU);
       pen.fill();
     }
   }
-  for (let k = 0; k < 24; k += 1) {
+  for (let k = 0; k < 10; k += 1) {
     pen.fillStyle = 'rgba(70,130,100,' + (0.1 + 0.12 * hash(k * 3.3)) + ')';
     pen.beginPath();
     pen.ellipse(hash(k * 1.7) * w, hash(k * 2.9) * h, 1 + 4 * hash(k * 5.1), 2 + 10 * hash(k * 6.7), 0, 0, TAU);
     pen.fill();
   }
-  pit(pen, w, h, 260, 3);
+  pit(pen, w, h, 80, 3);
 }
 
 // A bentwood hat stand, its hooks hung with a top hat, a bowler and a boater.
@@ -2268,11 +2269,16 @@ function pilasters(room, pile, mats) {
         const s = at(p, R - 0.4 + dv, lamp);
         pile.put(mats.brass, CUBE, [s[0] + du * Math.cos(p), s[1], s[2] - du * Math.sin(p)], [0, p, 0], [0.014, 0.32, 0.014]);
       }
-      glow(room, '#FFA840', 1.2, ...at(p, R - 0.42, lamp), 0.75);
+      glow(room, '#FFA840', 0.9, ...at(p, R - 0.42, lamp), 0.75);
       // Its light on the gilt pier round it.
-      mats.pools.put(at(p, R - 0.235, lamp - 0.1), [-Math.sin(p), 0, -Math.cos(p)], 0.8, 1.6, 'round', 0.05);
       // The lantern's light on the clothes either side of it and under it, and on the floor below.
-      mats.pools.put(at(p, R - 0.8, lamp - 0.55), [-Math.sin(p), 0, -Math.cos(p)], 2.4, 2.0, 'fall', y === LEVEL ? 0.08 : 0.15);
+      // On the ground floor its wash spreads either side of the pier; up the galleries it falls on
+      // the bays either side of it, not on the gilt pier itself, which it greyed.
+      if (y === LEVEL) mats.pools.put(at(p, R - 0.8, lamp - 0.55), [-Math.sin(p), 0, -Math.cos(p)], 2.4, 2.0, 'fall', 0.08);
+      else for (const side of [-1, 1]) {
+        const q = p + side * 0.75 / R;
+        mats.pools.put(at(q, R - 0.8, lamp - 0.55), [-Math.sin(q), 0, -Math.cos(q)], 1.0, 2.0, 'fall', 0.25);
+      }
       mats.pools.put(at(p, R - 1.5, y + 0.015), [0, 1, 0], 2.4, 2.4, 'round', 0.3);
     }
   }
@@ -2459,7 +2465,7 @@ export function build({ zones, mats: kit }) {
   const pier = canvasTex(64, 512, drawPier);
   pier.wrapT = THREE.RepeatWrapping;
   pier.repeat.set(1, 8);
-  const pilasterMat = std(LOW ? '#8A6A38' : '#FFF040', { rough: 0.5, metal: 0.25, flat: false });
+  const pilasterMat = std(LOW ? '#8A6A38' : '#F0D810', { rough: 0.55, metal: 0.65, flat: false });
   if (!LOW) {
     pilasterMat.map = pier;
     // Gilt: it gives back the lanterns' warmth, so the piers read gold against the dark bays.
@@ -2472,7 +2478,7 @@ export function build({ zones, mats: kit }) {
     pierBumps.wrapT = THREE.RepeatWrapping;
     pierBumps.repeat.copy(pier.repeat);
     pilasterMat.normalMap = pierBumps;
-    pilasterMat.normalScale.set(0.5, 0.5);
+    pilasterMat.normalScale.set(0.3, 0.3);
   }
   const soffit = std(LOW ? '#4A3220' : '#FFFFFF', { rough: 0.45, metal: 0.3, flat: false, side: THREE.DoubleSide });
   if (!LOW) {
@@ -2643,7 +2649,7 @@ export function build({ zones, mats: kit }) {
   for (const material of [wood, floor, mats.drum, mats.soffit, iron, mats.iron, mats.oak, mats.trunk, mats.strap, mats.form, mats.cushion, mats.throw, mats.domeWood, ground.material]) worn(material);
   for (const material of [mats.brass, gilt]) worn(material, { grime: 0.2, mirror: 0.75, relief: 0.1, low: 0 });
   worn(mats.bronze, { grime: 0.15, mirror: 0.12, relief: 0.25, low: 0, tint: '#FFC880' });
-  worn(mats.pilaster, { grime: 0.1, mirror: 0.04, relief: 0.2, low: 0 });
+  worn(mats.pilaster, { grime: 0.05, mirror: 0, relief: 0.1, low: 0, fill: 0 });
   worn(columnMat, { grime: 0.35, mirror: 0.6, relief: 0, low: 0 });
   worn(mats.vine, { grime: 0.5, mirror: 0.5, relief: 0.2, low: 0 });
   worn(fasciaMat, { grime: 0.2, mirror: 0.1, relief: 0, low: 0, tint: '#FFDCB0' });
