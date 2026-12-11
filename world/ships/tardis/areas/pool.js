@@ -661,7 +661,17 @@ function causticMaterial() {
         vec3 facing = abs(normalize(cross(dFdx(seen), dFdy(seen))));
         vec2 plane = facing.y > 0.7 ? seen.xz : facing.x > facing.z ? seen.zy : seen.xy;
         vec2 q = plane * (under ? 2.9 : 0.9);
-        float lit = under ? net(q, time, 0.09) : net(q, time, 0.14) * 0.5;   // under the water cells about three or four tiles across (the target); on the vault larger and fainter
+        float lit = under ? net(q, time, 0.09) : 0.0;   // under the water cells about three or four tiles across (the target)
+        if (!under) {
+          // On the vault the same net blurred and wider: soft broad bands, uneven, brightest in the
+          // middle round the crown's bloom and fading toward the walls (the target).
+          vec2 w = vec2(plane.x * 0.6, plane.y * 1.35) + 0.5 * vec2(sin(plane.y * 0.9 + time * 0.3), sin(plane.x * 0.8 - time * 0.25));   // drawn out along the vault into wavy bands
+          vec2 c = cells(w, time * 0.5);
+          float band = 1.0 - smoothstep(0.0, 0.42, c.x);
+          float uneven = 0.35 + 0.65 * smoothstep(0.2, 0.9, (0.5 + 0.5 * sin(w.x * 2.3 + w.y * 1.4 + time * 0.2)) * (0.5 + 0.5 * sin(w.y * 1.9 - w.x * 1.1)) * 1.6);   // the bands come and go, never a closed even net
+          float middle = exp(-pow((seen.x - ${CX.toFixed(3)}) / ${(0.42 * (X1 - X0)).toFixed(3)}, 2.0)) * (0.3 + 0.7 * smoothstep(${SPRING.toFixed(3)}, ${TOP.toFixed(3)}, seen.y));
+          lit = band * band * 0.9 * uneven * (0.25 + 1.9 * middle);
+        }
         vec2 mid = (water.xy + water.zw) * 0.5;
         vec2 span = (water.zw - water.xy) * 0.5;
         float away = length(max(abs(seen.xz - mid) - span, 0.0));
