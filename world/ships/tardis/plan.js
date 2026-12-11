@@ -963,7 +963,7 @@ export const AREAS = [
     name: 'Wardrobe',
     zone: 'wardrobe',
     origin: [WARDROBE.at[0], LEVEL, WARDROBE.at[1]],
-    budget: 100000,                                 // the wardrobe file's 97,000, the scarf, the hat and what the dress form holds
+    budget: 115000,                                 // the wardrobe file's 97,000, the scarf, the hat, what the dress form holds, and the ground rail's coats packed shoulder to shoulder (every instanced copy counted)
     lights: 3,
     spawn: { at: [WARDROBE.at[0] + WARDROBE.r - 1.7, LEVEL, WARDROBE.at[1]], facing: Math.PI / 2, pitch: 0.1 },  // nearly level: the ground rail across the frame, the parlour below it, the first gallery above
     shapes: [
