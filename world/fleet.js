@@ -243,7 +243,7 @@ function spaceBanner(parent, machine, berth, x, z, y) {
 export function wanted(machine) {
   const out = new Map();
   for (const workspace of machine.workspaces) {
-    if (!workspace.ship || out.has(workspace.ship) || !SHIPS.some((ship) => ship.id === workspace.ship)) continue;
+    if (!workspace.ship || out.has(workspace.ship) || !SHIPS.some((ship) => ship.id === workspace.ship && ship.build)) continue;
     out.set(workspace.ship, Number.isInteger(workspace.slot) ? workspace.slot : out.size);
   }
   return out;

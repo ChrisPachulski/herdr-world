@@ -14,7 +14,7 @@
 //   grounded(made, ['chocks']);                                            // what stays on the berth
 //   return { ramp: made.nodes.ramp, canopy: made.nodes.canopy };
 import { THREE } from '../../storyboard/rig.js';
-import { bytesOf, modelOf, finish, seeded } from '../blender/models.js';
+import { bytesOf, modelOf, finish, seeded } from '../blender/materials.js';
 import { leg, ground } from './stock.js';
 
 let HALL = null;                                    // the hangar as polished metal mirrors it, once the deck has made it

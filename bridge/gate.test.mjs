@@ -276,3 +276,36 @@ test('a paste and a claim left on another machine are made 0600 in 0700 folders 
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('the browser can revalidate a model or script but never reuse the page and token', async () => {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const request = (url, etag) => new Promise((resolve, reject) => {
+    const headers = { host: '127.0.0.1:' + (process.env.PORT || 4180), connection: 'close' };
+    if (etag) headers['if-none-match'] = etag;
+    http.get({ host: '127.0.0.1', port, path: url, headers }, (res) => {
+      let bytes = 0;
+      res.on('data', (chunk) => { bytes += chunk.length; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, bytes }));
+    }).on('error', reject);
+  });
+  try {
+    for (const path of ['/world/main.js', '/world/ships/mule/hull.glb']) {
+      const first = await request(path);
+      assert.equal(first.status, 200);
+      assert.ok(first.headers.etag);
+      assert.match(first.headers['cache-control'], /no-cache/);
+      const same = await request(path, first.headers.etag);
+      assert.equal(same.status, 304);
+      assert.equal(same.bytes, 0);
+      assert.equal((await request(path, '"old"')).bytes, first.bytes);
+    }
+    const page = await request('/', '*');
+    assert.equal(page.status, 200);
+    assert.equal(page.headers['cache-control'], 'no-store');
+    assert.equal(page.headers.etag, undefined);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

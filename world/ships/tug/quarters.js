@@ -86,15 +86,15 @@ const nosing = (z) => DOWN + ((z - LADDER.foot) * LADDER.rise) / LADDER.going;
 // bunks' foot and the suit locker on the landing. No floor changes.
 const blockOf = (x0, x1, z0, z1) => ({ kind: 'rect', at: [(x0 + x1) / 2, (z0 + z1) / 2], half: [(x1 - x0) / 2, (z1 - z0) / 2] });
 export const AREAS = [
-  { ...MESS, blocks: [...MESS.blocks, blockOf(OUT, BENCH.x1 + 0.05, ROOM.mess.z0, ROOM.mess.z1)] },
-  { ...BUNKS, blocks: [...BUNKS.blocks, blockOf(OUT, BUNK.x1 + 0.03, BUNK.z1, ROOM.bunks.z1)] },
-  { ...STAIRHEAD, blocks: [...STAIRHEAD.blocks, blockOf(OUT, SUITS.x1 + 0.02, SUITS.z0, SUITS.z1)] },
+  { ...MESS, blocks: [...MESS.blocks, blockOf(OUT, BENCH.x1 + 0.27, ROOM.mess.z0, ROOM.mess.z1)] },
+  { ...BUNKS, blocks: [...BUNKS.blocks, blockOf(OUT, BUNK.x1 + 0.29, ROOM.bunks.z0, ROOM.bunks.z1)] },
+  { ...STAIRHEAD, blocks: [...STAIRHEAD.blocks, blockOf(OUT, SUITS.x1 + 0.26, SUITS.z0 - 0.17, SUITS.z1 + 0.17)] },
 ];
 
 // The seats: on the forward stool, facing aft over the table to the round window; on the lower
 // bunk's edge, facing the doorway to the mess.
 const STOOL_SEAT = { eye: [STOOLS[0][0], FLOOR + 1.22, STOOLS[0][1]], look: [OUT, 6.5, 4.3], stand: [-3.0, FLOOR, STOOLS[0][1]] };
-const BUNK_SEAT = { eye: [-3.74, FLOOR + 1.24, 0.7], look: [-2.2, 6.45, 2.25], stand: [-3.2, FLOOR, 0.7] };
+const BUNK_SEAT = { eye: [-3.57, FLOOR + 1.24, 0.7], look: [-2.2, 6.45, 2.25], stand: [-3.2, FLOOR, 0.7] };
 
 ///////////////
 // Pictures

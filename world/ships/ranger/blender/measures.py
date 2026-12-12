@@ -207,7 +207,7 @@ NODES = [                                   # (name, pivot, parent): parents fir
     ('petal_2', PETALS[2], 'body'),
     ('gear_l', GEAR[0], 'body'),            # port leg: the whole strut turns about the slot pivot
     ('pad_l', ANKLES[0], 'gear_l'),         # its pad stays level on the ankle pin
-    ('geardoor_l', GEAR_DOORS[0], 'body'),  # modelled open, hanging; shuts 92 degrees about z
+    ('geardoor_l', GEAR_DOORS[0], 'body'),  # open flat against the wing, shuts 180 degrees about z
     ('gear_r', GEAR[1], 'body'),
     ('pad_r', ANKLES[1], 'gear_r'),
     ('geardoor_r', GEAR_DOORS[1], 'body'),
@@ -218,7 +218,7 @@ SHARES = {'wing': 10500, 'cab': 8000, 'stern': 9500, 'fittings': 8000}  # triang
 BUDGET = 40000
 
 POSES = {  # previews only: {pose: {node: (axis, degrees[, slide])}}
-    'gear-up': {'gear_l': ('z', -148), 'gear_r': ('z', 148), 'geardoor_l': ('z', 92), 'geardoor_r': ('z', -92)},
+    'gear-up': {'gear_l': ('z', -148), 'gear_r': ('z', 148), 'geardoor_l': ('z', 180), 'geardoor_r': ('z', -180)},
     'door-open': {'door': ('y', -112), 'pressure': ('x', 76, (0, -0.96, 0.091))},
     'dock-open': {'petal_0': ('z', 84, (0.13, 0, 0)), 'dock_seal': ('y', 0, (0, 0.035, 0))},
 }

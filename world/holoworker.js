@@ -10,11 +10,13 @@ const pen = new Proxy({}, {
   },
 });
 globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
-const loading = import('./holotrace.js');
+let loading;
 
 self.onmessage = async ({ data: { id } }) => {
   try {
-    const { traceShip } = await loading;
+    loading ??= Promise.all([import('./holotrace.js'), import('./ships/index.js')]);
+    const [{ traceShip }, { loadShip }] = await loading;
+    await loadShip(id);
     const out = traceShip(id);
     self.postMessage(out, [out.faces.buffer, out.normals.buffer, out.lines.buffer]);
   } catch (error) {

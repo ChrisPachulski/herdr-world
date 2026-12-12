@@ -18,6 +18,7 @@ herdr-world is a first-person 3D view over Herdr, the terminal multiplexer for c
 ## What you get
 
 - **One hangar for the whole fleet.** Each machine is a wedge of a round hangar, each Herdr workspace a ship berthed there, each agent a session aboard it.
+- **Open a session immediately.** Search the fleet while the deck loads. Waiting sessions come first, with the oldest question at the top.
 - **Who needs you, at a glance.** A waiting session raises its question over its ship, a compass points to it, and N takes you there.
 - **Answer in place.** The session window reads the agent's screen as a conversation, shows a question's answers as buttons, and names the machine and agent before anything is sent. No single key ever approves anything.
 - **Start and close work.** New sessions and new spaces start from the page with your own launcher aliases; a new space's ship is towed out of the stores by droids.
@@ -27,7 +28,7 @@ herdr-world is a first-person 3D view over Herdr, the terminal multiplexer for c
 
 ## Quick start
 
-You need Node, [Herdr](https://herdr.dev) and a browser with WebGL 2 on the machine (tested with Node 26 and Herdr 0.9.5, on macOS). From the repository root:
+You need Node, [Herdr](https://herdr.dev) and a browser on the machine (tested with Node 26 and Herdr 0.9.5 on macOS). The 3D deck requires WebGL 2. Session search and replies also work without it. Run this from the repository root.
 
 ```sh
 node bridge/server.mjs
@@ -40,6 +41,14 @@ The first run needs no setup: without a `fleet.json` the bridge uses `fleet.exam
 The launchers are yours to change on the page: in the New space sheet, **Edit launchers** opens the list, where each one gets the engine it starts (Claude, Codex, Gemini or your own word, and the sheets group them by it), whether it skips the agent's own checks, and what it runs. A saved list is kept for that machine in `~/.config/herdr-world/launchers.json` and wins over `fleet.json`'s. A launcher is typed into the new tab's shell as it stands, so it has to be an alias or command that machine's shell knows.
 
 ## The session window
+
+Choose a session on the start screen or press **K** on the deck. **⌘K** or **Ctrl K** works while typing a reply. Search by machine, space, ship, session, folder, pane, status or question. Use the arrow keys and Enter to open a result. The list puts waiting sessions first, then finished sessions and work running for at least 30 minutes.
+
+Each session keeps its own draft. Unsent text survives reloading the same tab when session storage is available. Image attachments stay with their session as you switch and must be added again after a reload. Sending a reply clears only the text and images sent.
+
+**Y** opens Systems outside a text box. Optional desktop alerts are off by default. Enable them there to hear when a session needs you or finishes while the page is in the background. The alerts omit session names and screen text.
+
+When you pick an answer, the bridge checks the session and its visible terminal again before sending a key. If either has changed, review the current question and choose again. After updating an existing installation, restart its bridge to enable verified answers.
 
 Everything else is a way to get here. The session window reads the agent's terminal and lays it out as a conversation: what you asked, what it said, which tools it ran. A waiting agent's question comes up with its answers as buttons, and the box at the bottom talks to an agent while it works.
 
@@ -145,7 +154,15 @@ Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORL
 
 In the page's address, `?graphics=low` (or `medium`, `high`, `ultra`) draws that one visit at that graphics level without changing the one kept for the machine, to compare.
 
+The page connects to the bridge before starting the renderer. It loads ships as they get berths or previews and reads pilot files for occupied ships. A still deck targets 30 frames per second, the background behind a session targets 8, and a hidden tab suspends drawing. Moving, towing and flight use the display's available frame rate.
+
 ## Tests
+
+Use `node tests/run.mjs fast` for the bridge and session interface. Use `node tests/run.mjs all` for the full bridge and world suites, including the ship checks. Both use the example fleet with naming off.
+
+For the optional browser checks, run `node tests/browser.mjs` with Playwright and Chromium available. `PLAYWRIGHT_MODULE` can point to an existing Playwright module entry file and `CHROMIUM` to a browser executable. These tests start a loopback bridge with a temporary home, simulated panes and a stand-in CLI. No running Herdr session is needed.
+
+You can also run the tests and ship checker directly.
 
 ```sh
 node --test $(git ls-files --cached --others --exclude-standard | grep -E '\.test\.mjs$')

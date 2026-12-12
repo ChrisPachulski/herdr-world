@@ -1,10 +1,15 @@
 # The ship contract
 
-Every ship in the stable is one file in this folder. `index.js` lists them, `cabin.js`
+Every ship in the stable has an entry file in this folder. `index.js` loads them, `cabin.js`
 (one folder up) takes the owner aboard, and `check.mjs` tests that a file keeps
 this contract:
 
     node world/ships/check.mjs <id>
+
+Add the ship's `id`, `name`, `role` and `after` to `catalog.js` in fleet order.
+The bridge, session list and launch sheet read these fields without loading a model.
+The browser calls `loadShip(id)` before building a ship. The Node checks load every
+entry and verify that the catalog and the ships agree.
 
 Two finished ships show the two common shapes. Read both before writing one. Neither plays
 a boarding scene: F on either is a 0.2 s dip to dark and the owner stands just inside (see

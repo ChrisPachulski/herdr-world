@@ -67,8 +67,10 @@ for (const ship of SHIPS) {
 // Each of these drew a warning once: the Twinhull's jump seat and the TIE's seat had no floor of
 // the plan under the eye, the Rocinante's porch stood the owner 5.6 m out from its doors' plane,
 // and the Planet Express ship's fixed fins were taken for a leg left unmarked.
-test('the Twinhull, the Rocinante, the TIE and the Planet Express ship draw no warning from the contract check', () => {
-  for (const id of ['twinhull', 'rocinante', 'tie', 'planetexpress']) {
+// The Bebop sits on cradles. The Ranger's slot doors must finish closing, and the
+// plates under Serenity's stern must clear the deck with the landing gear stowed.
+test('fixed hull parts and folded landing equipment are recognised by the contract check', () => {
+  for (const id of ['twinhull', 'rocinante', 'tie', 'planetexpress', 'bebop', 'ranger', 'serenity']) {
     const lines = contract(id).stdout.split('\n');
     const from = lines.indexOf(id);
     assert.ok(from >= 0, `${id} is checked`);

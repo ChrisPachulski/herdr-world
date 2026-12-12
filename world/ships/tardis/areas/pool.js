@@ -12,6 +12,7 @@ import { TAU, FACE, heap, gallifreyan } from '../kit.js';
 import { LEVEL, POOL, DOORWAYS, BATH, BOARD, MOUNT, LADDERS, PLAN, tollAt } from '../plan.js';
 import { dice, arched, PASS } from './library.js';
 import { metal, shadeRoom, plain } from '../worn.js';
+import { loadProp, placed } from '../props/props.js';
 
 const [CX, CZ] = POOL.at;
 const X0 = CX - POOL.half[0];                       // the west end
@@ -36,6 +37,10 @@ const SKY = 1.4;                                    // half the width of the gla
 // The thermal windows in the end walls: half their width, their sill, and how far inside the
 // vault their heads keep.
 const FAN = { half: 3.2, sill: SPRING + 0.1, inset: 0.35 };
+const SHADOW = { out: 0.8, high: 1.85, wide: 2.2, tall: 2.4 };   // each crown's shadow on its two walls: metres from the trunk along the wall, its middle's height, its size
+const PALMS = [[X0 + 0.45, Z1 - 0.45], [X1 - 0.45, Z1 - 0.45], [X0 + 0.45, Z0 + 0.45], [X1 - 0.45, Z0 + 0.45]];   // in the corners, on plan.js's pots
+const CORNICE_BAND = 0.16;                          // metres: the dark band along the top of the long walls
+const CAPITAL_TOP = 0.026;                          // metres: the lit band along the top of each capital
 const CUBE = new THREE.BoxGeometry(1, 1, 1);
 const POST = new THREE.CylinderGeometry(1, 1, 1, 8);
 const vault = (z) => SPRING + Math.sqrt(Math.max(0, BEND * BEND - (z - CZ) ** 2)) - (BEND - RISE);
@@ -269,21 +274,41 @@ function plate(words) {
 function drawFrondShadow(pen, w, h) {
   pen.fillStyle = '#FFFFFF';
   pen.fillRect(0, 0, w, h);
-  pen.filter = 'blur(7px)';
+  pen.filter = 'blur(4px)';
   pen.lineCap = 'round';
-  // The fronds' shadow hangs from the crown, thrown down the wall by the lamps above.
-  for (let k = 0; k < 16; k += 1) {
-    const a = Math.PI * (-0.1 + 1.2 * (k / 15));
-    const reach = w * (0.36 + 0.1 * Math.sin(k * 2.3));
-    pen.strokeStyle = 'rgba(150,140,125,0.32)';
-    pen.lineWidth = 12;
+  pen.strokeStyle = 'rgba(115,105,90,0.42)';
+  // Each frond's own shadow hangs from the crown and droops down the wall: a midrib and a comb of
+  // leaflets either side of it, separate streaks with the lit wall between them (the target).
+  const seed = dice(17);
+  const [ox, oy] = [w / 2, h * 0.12];
+  for (let k = 0; k < 9; k += 1) {
+    const a = Math.PI * (0.04 + 0.92 * (k / 8)) + (seed() - 0.5) * 0.15;   // fanned out to both sides, all hanging
+    const reach = h * (0.5 + 0.2 * seed());
+    const end = [ox + Math.cos(a) * reach * 1.15, oy + reach * (0.25 + 0.4 * Math.sin(a))];
+    const bend = [ox + Math.cos(a) * reach * 0.6, oy + reach * 0.05];
+    const at = (t) => [(1 - t) ** 2 * ox + 2 * (1 - t) * t * bend[0] + t * t * end[0], (1 - t) ** 2 * oy + 2 * (1 - t) * t * bend[1] + t * t * end[1]];
+    pen.lineWidth = 5;
     pen.beginPath();
-    pen.moveTo(w / 2, h * 0.25);
-    pen.quadraticCurveTo(w / 2 + Math.cos(a) * reach * 0.6, h * 0.25 + Math.abs(Math.sin(a)) * reach * 0.15, w / 2 + Math.cos(a) * reach, h * 0.25 + reach * (0.35 + 0.3 * Math.abs(Math.sin(a))));
+    pen.moveTo(ox, oy);
+    pen.quadraticCurveTo(bend[0], bend[1], end[0], end[1]);
     pen.stroke();
+    pen.lineWidth = 4.5;
+    for (let t = 0.1; t < 0.98; t += 0.04) {
+      const [px, py] = at(t);
+      const [qx, qy] = at(Math.min(1, t + 0.02));
+      const along = Math.atan2(qy - py, qx - px);
+      const size = w * 0.075 * Math.sin(Math.PI * (0.15 + 0.85 * t));       // longest mid-frond, short at its base and tip
+      for (const side of [-1, 1]) {
+        const leaf = along + side * 0.75 + 0.35;                         // swept back and drooping
+        pen.beginPath();
+        pen.moveTo(px, py);
+        pen.lineTo(px + Math.cos(leaf) * size, py + Math.sin(leaf) * size);
+        pen.stroke();
+      }
+    }
   }
   pen.filter = 'none';
-  const edge = pen.createRadialGradient(w / 2, h * 0.4, Math.min(w, h) * 0.3, w / 2, h * 0.4, Math.min(w, h) * 0.55);
+  const edge = pen.createRadialGradient(ox, h * 0.42, Math.min(w, h) * 0.32, ox, h * 0.42, Math.min(w, h) * 0.62);
   edge.addColorStop(0, 'rgba(255,255,255,0)');
   edge.addColorStop(1, 'rgba(255,255,255,1)');
   pen.fillStyle = edge;
@@ -791,7 +816,7 @@ function hall(room, pile, glare, m) {
       const uv = frieze.attributes.uv;
       for (let i = 0; i < uv.count; i += 1) uv.setX(i, uv.getX(i) * ((b - a) / 0.28) / 8);
       pile.put(m.frieze, frieze, at(0.012, LEVEL + 1.35), turn);
-      pile.put(m.green, CUBE, at(0.03, SPRING - 0.08), turn, [b - a, 0.16, 0.06]);
+      pile.put(m.cornice, CUBE, at(0.03, SPRING - CORNICE_BAND / 2), turn, [b - a, CORNICE_BAND, 0.06]);   // a thin dark line over the capitals (the target)
     }
   }
   // The vault, its ribs, and the pilasters they spring from.
@@ -975,37 +1000,39 @@ function springboard(room, pile, m) {
 
 // Along the walls: a bench under the mosaic with towels on it, a palm in each corner, a life ring
 // and a clock on the west wall, and a name over the arch back to the library.
-function fittings(room, pile, m) {
+function fittings(room, pile, m, stands) {
   const seal = new THREE.Mesh(new THREE.CircleGeometry(1.2, 48), new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, drawSeal), roughness: 0.35, metalness: 0.1, emissive: '#FFFFFF', emissiveIntensity: 0.12 }));
   seal.material.emissiveMap = seal.material.map;
   seal.position.set(CX, LEVEL + 2.3, Z0 + 0.02);
   room.add(seal);
-  // The bench, slatted, on iron legs.
+  // The bench, slatted, on iron legs: the room's own at the lowest graphics level, above it a
+  // stand-in for the modelled bench (furnish()).
+  const seat = stands.bench?.pile ?? pile;
   const bench = [CX, Z0 + 0.3];
-  for (let k = 0; k < 4; k += 1) pile.put(m.board, CUBE, [bench[0], LEVEL + 0.45, bench[1] - 0.12 + k * 0.09], [0, 0, 0], [3.2, 0.035, 0.07]);
-  for (let k = 0; k < 2; k += 1) pile.put(m.board, CUBE, [bench[0], LEVEL + 0.65 + k * 0.14, Z0 + 0.09], [-0.12, 0, 0], [3.2, 0.09, 0.03]);
+  for (let k = 0; k < 4; k += 1) seat.put(m.board, CUBE, [bench[0], LEVEL + 0.45, bench[1] - 0.12 + k * 0.09], [0, 0, 0], [3.2, 0.035, 0.07]);
+  for (let k = 0; k < 2; k += 1) seat.put(m.board, CUBE, [bench[0], LEVEL + 0.65 + k * 0.14, Z0 + 0.09], [-0.12, 0, 0], [3.2, 0.09, 0.03]);
   for (const dx of [-1.4, 0, 1.4]) {
-    pile.put(m.iron, CUBE, [bench[0] + dx, LEVEL + 0.22, bench[1]], [0, 0, 0], [0.05, 0.44, 0.34]);
-    pile.put(m.iron, CUBE, [bench[0] + dx, LEVEL + 0.65, Z0 + 0.07], [0, 0, 0], [0.05, 0.5, 0.04]);
+    seat.put(m.iron, CUBE, [bench[0] + dx, LEVEL + 0.22, bench[1]], [0, 0, 0], [0.05, 0.44, 0.34]);
+    seat.put(m.iron, CUBE, [bench[0] + dx, LEVEL + 0.65, Z0 + 0.07], [0, 0, 0], [0.05, 0.5, 0.04]);
   }
   for (const [dx, count] of [[-1.15, 3], [1.2, 2]]) {
     for (let k = 0; k < count; k += 1) {
-      pile.put(k % 2 ? m.towelBlue : m.towel, CUBE, [bench[0] + dx + k * 0.02, LEVEL + 0.5 + k * 0.07, bench[1] + 0.02], [0, 0.05 * k, 0], [0.45, 0.07, 0.32]);
+      seat.put(k % 2 ? m.towelBlue : m.towel, CUBE, [bench[0] + dx + k * 0.02, LEVEL + 0.5 + k * 0.07, bench[1] + 0.02], [0, 0.05 * k, 0], [0.45, 0.07, 0.32]);
     }
   }
-  // Palms in brass pots in the corners, their crowns high enough that the fronds' tips droop to
-  // over the eye.
   // Palms in terracotta pots in the corners: a ringed trunk and a full crown of about twenty
   // fronds, each rising from the crown and arching over to droop at its tip, their tips over the
-  // eye (the target).
+  // eye (the target). The room's own at the lowest graphics level, above it stand-ins for the
+  // modelled palms (furnish()).
+  const grove = stands.palms?.pile ?? pile;
   const frond = m.frond;
   const pot = std('#A0582E', { rough: 0.8, emissive: '#2A1408', ei: 1 });   // terracotta
   const fronds = [];
-  for (const [x, z] of [[X0 + 0.45, Z1 - 0.45], [X1 - 0.45, Z1 - 0.45], [X0 + 0.45, Z0 + 0.45], [X1 - 0.45, Z0 + 0.45]]) {
-    pile.put(pot, new THREE.CylinderGeometry(0.26, 0.19, 0.46, 16), [x, LEVEL + 0.23, z]);   // within the pot's footprint in plan.js
-    pile.put(pot, new THREE.TorusGeometry(0.255, 0.025, 5, 16).rotateX(Math.PI / 2), [x, LEVEL + 0.46, z]);
-    pile.put(m.soil, new THREE.CylinderGeometry(0.24, 0.24, 0.02, 14), [x, LEVEL + 0.44, z]);
-    for (let k = 0; k < 7; k += 1) pile.put(m.trunk, new THREE.CylinderGeometry(0.065 - k * 0.003, 0.085 - k * 0.004, 0.32, 7), [x, LEVEL + 0.6 + k * 0.3, z], [0, k, 0.03 * (k % 2 ? 1 : -1)]);
+  for (const [x, z] of PALMS) {
+    grove.put(pot, new THREE.CylinderGeometry(0.26, 0.19, 0.46, 16), [x, LEVEL + 0.23, z]);   // within the pot's footprint in plan.js
+    grove.put(pot, new THREE.TorusGeometry(0.255, 0.025, 5, 16).rotateX(Math.PI / 2), [x, LEVEL + 0.46, z]);
+    grove.put(m.soil, new THREE.CylinderGeometry(0.24, 0.24, 0.02, 14), [x, LEVEL + 0.44, z]);
+    for (let k = 0; k < 7; k += 1) grove.put(m.trunk, new THREE.CylinderGeometry(0.065 - k * 0.003, 0.085 - k * 0.004, 0.32, 7), [x, LEVEL + 0.6 + k * 0.3, z], [0, k, 0.03 * (k % 2 ? 1 : -1)]);
     const crown = LEVEL + 2.6;
     const seed = dice(Math.round(x * 10 + z));
     for (let k = 0; k < 20; k += 1) {
@@ -1040,13 +1067,14 @@ function fittings(room, pile, m) {
   }
   for (const leaf of fronds) {
     leaf.computeVertexNormals();
-    pile.put(frond, leaf, [0, 0, 0]);
+    grove.put(frond, leaf, [0, 0, 0]);
   }
+  for (const stand of Object.values(stands)) stand?.pile.done();
   // The soft shadow each crown casts on the two walls of its corner, from the lamps along the walls
   // (above the lowest level): a blur of fronds, darkening the tiles it falls on.
   if (!plain) {
     const shade = basic('#FFFFFF', { opacity: 1, depthWrite: false, fog: false });
-    shade.map = canvasTex(256, 192, drawFrondShadow);
+    shade.map = canvasTex(512, 384, drawFrondShadow);
     shade.blending = THREE.CustomBlending;
     shade.blendEquation = THREE.AddEquation;
     shade.blendSrc = THREE.ZeroFactor;
@@ -1057,9 +1085,9 @@ function fittings(room, pile, m) {
     shade.transparent = true;                       // drawn after the tiles it darkens
     const crowns = [[X0 + 0.45, Z1 - 0.45, 1, -1], [X1 - 0.45, Z1 - 0.45, -1, -1], [X0 + 0.45, Z0 + 0.45, 1, 1], [X1 - 0.45, Z0 + 0.45, -1, 1]];
     for (const [x, z, sx, sz] of crowns) {
-      const y = LEVEL + 1.75;
-      pile.put(shade, new THREE.PlaneGeometry(2.6, 2.0).rotateY(sx > 0 ? Math.PI / 2 : -Math.PI / 2), [x - sx * 0.44, y, z + sz * 0.9]);   // on the end wall
-      pile.put(shade, new THREE.PlaneGeometry(2.6, 2.0).rotateY(sz > 0 ? 0 : Math.PI), [x + sx * 0.95, y, z - sz * 0.43]);                    // on the long wall
+      const y = LEVEL + SHADOW.high;                // a little above the wall's mid-height, under the crown (the target)
+      pile.put(shade, new THREE.PlaneGeometry(SHADOW.wide, SHADOW.tall).rotateY(sx > 0 ? Math.PI / 2 : -Math.PI / 2), [x - sx * 0.44, y, z + sz * SHADOW.out]);   // on the end wall, beside the crown
+      pile.put(shade, new THREE.PlaneGeometry(SHADOW.wide, SHADOW.tall).rotateY(sz > 0 ? 0 : Math.PI), [x + sx * SHADOW.out, y, z - sz * 0.43]);                    // on the long wall, past the pilaster
     }
   }
   // A life ring, red and white, on the west wall.
@@ -1093,7 +1121,7 @@ function fittings(room, pile, m) {
 // Building it
 ///////////////
 
-export function build({ zones, mats }) {
+export function build({ scene, zones, mats }) {
   const room = zones.pool;
   const m = {
     ...mats,
@@ -1102,13 +1130,14 @@ export function build({ zones, mats }) {
     deck: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, drawDeck), roughness: 0.5 }),
     frieze: new THREE.MeshStandardMaterial({ map: canvasTex(512, 64, drawFrieze), roughness: 0.3 }),
     stone: std('#E2D8C2', { rough: 0.5 }),
-    pilaster: std('#E4DCCA', { rough: 0.6, emissive: '#16120C', ei: 1 }),   // the wall's own cream, shaded by the room's light (the target)     // cream stone, lit by the lamp on it (the target)
+    pilaster: std('#ECEAE6', { rough: 0.6, emissive: '#1A1814', ei: 1 }),   // pale cream stone, lit by the lamp on it (the target)
     nose: std('#E8D8BC', { rough: 0.2, emissive: '#3A3020', ei: 1 }),
     coping: new THREE.MeshStandardMaterial({ map: canvasTex(256, 128, drawCoping), roughness: 0.12, metalness: 0.05 }),
     mosaic: new THREE.MeshStandardMaterial({ map: canvasTex(64, 64, tiles(1, ['#3E6E74'], '#2C5056', 41)), roughness: 0.12, emissive: '#142A2E', emissiveIntensity: 1 }),   // one even muted teal, in the deck's quarter-metre tiles (the target)
     plaster: std('#84948A', { rough: 0.9, flat: false, emissive: '#22302A', ei: 1 }),   // teal-green all over, never black between the light off the water (the target)
     reveal: std('#E2D8C2', { rough: 0.5, side: THREE.DoubleSide }),
     green: std('#1E5A50', { rough: 0.3 }),
+    cornice: std('#365A4C', { rough: 0.5, emissive: '#0C1C16', ei: 1 }),   // the cornice's dull dark green-grey, dark but not black under the vault (the target)
     lane: std('#14306A', { rough: 0.4 }),
     underlamp: lens(),    // warm yellow, drawn after the water so its green does not cool it (the target)
     halo: new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, drawHalo), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
@@ -1148,8 +1177,8 @@ export function build({ zones, mats }) {
   m.deck.emissive.set('#46423A');                  // and the warm light it holds from the lamps, so the deck reads light (the target)
   metal(m.deck, { scale: 1.4, grime: 0.2, chips: 0, relief: 0, spread: 0.35, dirt: '#8A806E', mirror: 0.0, room: 'room' });   // pale cream tile, wet
   m.tile.roughness = 0.22;
-  m.tile.color.set('#ECF6FC');                     // a touch cool, so the warm lamps leave it cream, not orange (the target)
-  m.tile.emissive.set('#2C2A26');                  // and lifted to the target's lightness
+  m.tile.color.set('#F4F2EE');                     // cream under the warm lamps (the target)
+  m.tile.emissive.set('#2E2820');                  // and lifted to the target's lightness
   metal(m.tile, { scale: 1.6, grime: 0.45, chips: 0, relief: 0.15, spread: 0.2, dirt: '#5A4A30', mirror: 0.25, room: 'room' });
   metal(m.stone, { scale: 2, grime: 0.5, chips: 0.01, relief: 0.2, bare: '#F0E8D8', dirt: '#5A4A30' });
   metal(m.plaster, { scale: 0.8, grime: 0.3, chips: 0, relief: 0.2, dirt: '#4A3E2A' });
@@ -1160,7 +1189,18 @@ export function build({ zones, mats }) {
   ladders(pile, m);
   steps(pile, glare, m);
   const board = springboard(room, pile, m);
-  const hands = fittings(room, pile, m);
+  // The hand-built palms and bench: above the lowest graphics level each set is its own group, a
+  // stand-in that goes once the modelled piece is read (furnish()); at it, they are the room's own
+  // and nothing is read.
+  const standIn = (name) => {
+    if (plain) return null;
+    const group = new THREE.Group();
+    group.name = 'tardis-pool-standin-' + name;
+    room.add(group);
+    return { pile: heap(group), group };
+  };
+  const stands = { palms: standIn('palms'), bench: standIn('bench') };
+  const hands = fittings(room, pile, m, stands);
   pile.done();
   glare.done();
   room.children.find((child) => child.material === m.caustic).renderOrder = 1;
@@ -1174,14 +1214,24 @@ export function build({ zones, mats }) {
   // The lamp hides in the capital's top where the rib lands: a warm lit strip along the capital
   // (plain geometry, at every level) and the glow of it (above the lowest level).
   const lampAt = (x, z, n) => [x, SPRING + 0.005, z + n * 0.2];
-  const bulbs = POSTS.map(({ x, z, n }) => new THREE.BoxGeometry(0.44, 0.012, 0.12).translate(...lampAt(x, z, n)));
-  room.add(new THREE.Mesh(mergeGeometries(bulbs), basic('#FFE0A8')));
-  if (!plain) for (const { x, z, n } of POSTS) glow(room, '#FFC070', 1.1, x, SPRING + 0.06, z + n * 0.3, 0.6);
+  const bulbs = POSTS.map(({ x, z, n }) => new THREE.BoxGeometry(0.5, CAPITAL_TOP, 0.14).translate(x, SPRING - CAPITAL_TOP / 2 + 0.002, z + n * 0.206));   // the capital's lit top, its face just proud of the capital's (the target)
+  room.add(new THREE.Mesh(mergeGeometries(bulbs), basic('#F2D4A0')));
+  if (!plain) for (const { x, z, n } of POSTS) glow(room, '#FFD49A', 0.5, x, SPRING + 0.06, z + n * 0.3, 0.45);   // a pale warm bloom, not orange (the target)
   if (!plain) {
-    const washes = POSTS.map(({ x, z, n }) => new THREE.PlaneGeometry(2.2, SPRING - LEVEL).rotateY(n > 0 ? 0 : Math.PI).translate(x, (SPRING + LEVEL) / 2, z + n * 0.02));
+    const washes = POSTS.map(({ x, z, n }) => new THREE.PlaneGeometry(WASH.wide, SPRING - LEVEL).rotateY(n > 0 ? 0 : Math.PI).translate(x, (SPRING + LEVEL) / 2, z + n * 0.02));
     const lit = new THREE.Mesh(mergeGeometries(washes), wallPool());
     lit.renderOrder = 3;
     room.add(lit);
+    // And the end walls, which have no pilasters: warm under the vault, fading down (the target).
+    const ends = [[X0 + 0.02, Math.PI / 2], [X1 - 0.02, -Math.PI / 2]].map(([x, turn]) => new THREE.PlaneGeometry(Z1 - Z0 - 0.04, SPRING - LEVEL).rotateY(turn).translate(x, (SPRING + LEVEL) / 2, CZ));
+    const warmed = new THREE.Mesh(mergeGeometries(ends), wallPool(true));
+    warmed.renderOrder = 3;
+    room.add(warmed);
+    // The long walls' top under the cornice in shade, the pools of light starting below it (the target).
+    const tops = [[Z0 + 0.021, 0], [Z1 - 0.021, Math.PI]].map(([z, turn]) => new THREE.PlaneGeometry(X1 - X0 - 0.04, CORNICE.tall).rotateY(turn).translate(CX, SPRING - CORNICE.tall / 2, z));
+    const shaded = new THREE.Mesh(mergeGeometries(tops), corniceShade());
+    shaded.renderOrder = 3;
+    room.add(shaded);
     // The wet deck mirrors every pilaster's lamp as a soft streak toward the eye, plainest on the
     // deck nearest it (the target).
     const sheen = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0, Z1 - Z0).rotateX(-Math.PI / 2), wetDeck(POSTS.map(({ x, z, n }) => new THREE.Vector3(...lampAt(x, z, n)))));
@@ -1215,8 +1265,86 @@ export function build({ zones, mats }) {
   room.add(wet);
   // The fronds cast no shade of their own on the walls: at the bake's coarse cells their cut-out
   // leaves read as solid dark blots (the target's palms throw only a soft lit shadow).
-  shadeRoom(room.parent ?? room, room, { strength: 1.2, spread: 1, cell: 0.08, skip: room.children.filter((child) => child.material === m.frond) });
+  const fronds = [];
+  room.traverse((child) => child.material === m.frond && fronds.push(child));
+  shadeRoom(room.parent ?? room, room, { strength: 1.2, spread: 1, cell: 0.08, skip: fronds });
+  if (!plain) furnish(scene, room, stands);
   return { water, caustic: m.caustic, under, board, hands, high, base: high.color.clone(), wet, bend: 0, bounce: 0 };
+}
+
+// The modelled palms and bench (props/) each in its hand-built stand-in's place once its file is
+// read; the stand-in goes then. A file that cannot be read leaves its stand-in. The scene's
+// `ready` waits for them, and its count of the pool's triangles is put right as each comes, so the
+// ship's check counts what is drawn.
+const PALM_TURNS = [0.6, 2.4, 4.3, 5.5];             // each palm turned its own way, so the four do not read as copies
+const BENCH_BACK = 0.04;                            // m from the far wall to the bench's back: the middle pilaster takes the back's middle, the seat runs on in front of it (the target)
+const PROP_FILL = { palm: 0.15, bench: 0.12 };      // each model's own colour added as light, as the room's glow lights the hand-built pieces
+function trianglesIn(object) {
+  let count = 0;
+  object.traverse((child) => {
+    if (child.isMesh) count += ((child.isInstancedMesh ? child.count : 1) * (child.geometry.index ? child.geometry.index.count : child.geometry.attributes.position.count)) / 3;
+  });
+  return Math.round(count);
+}
+// Two folded navy towels lying flat on the modelled bench's seat near its ends (the target), in the
+// bench file's own frame: each two folds of cloth and a paler line along its fold.
+const TOWELS = { at: [-1.12, 1.15], seat: 0.536, across: -0.1, long: 0.5, deep: 0.18, fold: 0.018 };
+const CLOTH = new THREE.Color('#3A5A82');
+const FOLD = new THREE.Color('#7090B0');
+function towels() {
+  const parts = [];
+  const box = (size, at, colour) => {
+    const part = new THREE.BoxGeometry(...size).translate(...at);
+    const tint = new Float32Array(part.attributes.position.count * 3);
+    for (let i = 0; i < tint.length; i += 3) colour.toArray(tint, i);
+    part.setAttribute('color', new THREE.BufferAttribute(tint, 3));
+    part.deleteAttribute('uv');
+    parts.push(part);
+  };
+  TOWELS.at.forEach((x, k) => {
+    const { seat, across, long, deep, fold } = TOWELS;
+    const lean = k ? 0.02 : -0.03;                  // not laid square, as towels are dropped
+    box([long, fold, deep], [x, seat + fold / 2, across], CLOTH);
+    box([long - 0.02, fold, deep - 0.015], [x + lean, seat + fold * 1.5, across + 0.004], CLOTH);
+    box([long - 0.03, 0.004, 0.012], [x + lean, seat + fold * 2 + 0.002, across - deep / 2 + 0.02], FOLD);
+  });
+  const mesh = new THREE.Mesh(mergeGeometries(parts, ['position', 'normal', 'color']), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, emissive: '#0E1622' }));
+  mesh.name = 'tardis-pool-towels';
+  return mesh;
+}
+function furnish(scene, room, stands) {
+  const frameOf = (prop, at, facing) => new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromAxisAngle(up, facing + prop.turn), new THREE.Vector3(1, 1, 1));
+  const lit = (material, name) => {
+    if (material.userData.lit) return;
+    material.userData.lit = true;
+    if (material.map && PROP_FILL[name] > 0) {
+      material.emissiveMap = material.map;
+      material.emissive.setRGB(1, 1, 1);
+      material.emissiveIntensity = PROP_FILL[name];
+    }
+    material.metalness = 1;                         // the files' own metal maps say where
+    material.needsUpdate = true;
+  };
+  const swap = (name, stand, frames, dress = () => {}) => loadProp(name).then((prop) => {
+    lit(prop.material, name);
+    const was = trianglesIn(stand.group);
+    const mesh = placed(prop, frames(prop));
+    mesh.name = 'tardis-pool-' + name;
+    dress(mesh);
+    room.remove(stand.group);
+    stand.group.traverse((child) => child.isMesh && child.geometry.dispose());
+    room.add(mesh);
+    const spent = scene?.userData?.spent;
+    if (spent && spent.pool !== undefined) spent.pool += trianglesIn(mesh) - was;
+  }).catch((error) => console.warn('pool: the ' + name + ' stays hand-built: ' + error.message));
+  const ready = Promise.all([
+    swap('palm', stands.palms, (prop) => PALMS.map(([x, z], i) => frameOf(prop, [x, LEVEL, z], PALM_TURNS[i]))),
+    swap('bench', stands.bench, (prop) => {
+      const deep = prop.box.max.z - prop.box.min.z;
+      return [frameOf(prop, [CX, LEVEL, Z0 + BENCH_BACK + deep / 2], Math.PI)];   // its back to the far wall
+    }, (bench) => bench.add(towels())),
+  ]);
+  if (scene) scene.userData.ready = Promise.all([scene.userData.ready, ready]);
 }
 
 // Where each pilaster's lamp hangs: at the head of every pilaster on the long walls, the arch's
@@ -1284,7 +1412,31 @@ function underStreak() {
 
 // The warm wash a pilaster's lamp throws down the pilaster and the wall beside it, multiplying the
 // tiles under it.
-function wallPool() {
+const WASH = { wide: 2.6, across: 0.045, down: 0.08, top: 0.12, rgb: [140, 128, 108] };   // each pilaster's pool of light: metres across, its spread across and down, how far under the head it is full, and how much it adds
+const END_WASH = { down: 0.25, edge: 0.06, rgb: [15, 13, 11] };   // the end walls' warm light, strongest under the vault and soft toward the corners
+const CORNICE = { tall: 0.9, least: 0.62 };   // the shade under the cornice: metres down the wall, and the light left at its top
+function corniceShade() {
+  const material = basic('#FFFFFF', { opacity: 1, depthWrite: false, fog: false });
+  material.map = canvasTex(4, 64, (pen, w, h) => {
+    const fade = pen.createLinearGradient(0, 0, 0, h);
+    const least = Math.round(255 * CORNICE.least);
+    fade.addColorStop(0, `rgb(${least},${least - 4},${least - 10})`);
+    fade.addColorStop(1, 'rgb(255,255,255)');
+    pen.fillStyle = fade;
+    pen.fillRect(0, 0, w, h);
+  });
+  material.map.colorSpace = THREE.NoColorSpace;
+  material.blending = THREE.CustomBlending;
+  material.blendEquation = THREE.AddEquation;
+  material.blendSrc = THREE.ZeroFactor;
+  material.blendDst = THREE.SrcColorFactor;
+  material.polygonOffset = true;
+  material.polygonOffsetFactor = -1;
+  material.polygonOffsetUnits = -4;
+  material.transparent = true;                      // drawn after the tiles it darkens
+  return material;
+}
+function wallPool(end = false) {
   const texture = canvasTex(64, 96, (pen, w, h) => {
     // Even down the pilaster and the wall beside it, a little stronger under the lamp, soft at its
     // sides: no edge anywhere (the target).
@@ -1292,13 +1444,17 @@ function wallPool() {
     if (!img?.data) return;                         // no canvas to draw on (Node)
     for (let y = 0; y < h; y += 1) {
       for (let x = 0; x < w; x += 1) {
-        const across = Math.exp(-(((x + 0.5) / w - 0.5) ** 2) / 0.03);
-        const down = Math.exp(-(((y + 0.5) / h) ** 2) / 0.07);   // strongest at the head, gone about a metre and a half down
+        const u = (x + 0.5) / w;
+        const across = end ? Math.min(1, u / END_WASH.edge, (1 - u) / END_WASH.edge) : Math.exp(-((u - 0.5) ** 2) / WASH.across);
+        const t = (y + 0.5) / h;
+        const under = end ? 1 : Math.min(1, t / WASH.top) ** 2;   // the wall just under the cornice in the capital's shade (the target)
+        const down = under * Math.exp(-(t ** 2) / (end ? END_WASH.down : WASH.down));   // strongest just under the head, gone about a metre and a half down
         const v = across * down;
+        const rgb = end ? END_WASH.rgb : WASH.rgb;
         const i = (y * w + x) * 4;
-        img.data[i] = Math.min(255, 160 * v);
-        img.data[i + 1] = Math.min(255, 126 * v);
-        img.data[i + 2] = Math.min(255, 82 * v);
+        img.data[i] = Math.min(255, rgb[0] * v);
+        img.data[i + 1] = Math.min(255, rgb[1] * v);
+        img.data[i + 2] = Math.min(255, rgb[2] * v);
         img.data[i + 3] = 255;
       }
     }
@@ -1316,10 +1472,10 @@ function wallPool() {
   material.polygonOffsetUnits = -4;
   return material;
 }
-const mergeGeometries = (list) => {
+const mergeGeometries = (list, names = ['position', 'normal', 'uv']) => {
   const flat = list.map((g) => g.toNonIndexed());
   const out = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'uv']) {
+  for (const name of names) {
     const size = flat[0].attributes[name].itemSize;
     const all = new Float32Array(flat.reduce((n, g) => n + g.attributes[name].count * size, 0));
     let at = 0;

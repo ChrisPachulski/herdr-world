@@ -32,7 +32,7 @@ import { known } from '../words.js';
 import { standAt, within } from '../floorplan.js';
 import { copyOf, clipsOfKind, kindOf, envelopeOf, workOnFigure, figureWork, BINS } from './figure.js';
 import { solidOf, solidBuilder, refreshSolid, poseOf, localOf, anyNear, CELL } from './solid.js';
-import { SHIPS } from '../ships/index.js';
+import { CATALOG as SHIPS } from '../ships/catalog.js';
 
 // The original-design ships, whose pilot is the one figure (pilot.glb, the astronaut): the first
 // twelve of the stable, as ships/index.js keeps them. Every other ship is a guest, modelled on a
@@ -558,7 +558,11 @@ export function createPilots(scene, figure, sources, camera) {
   const spare = new Map();                          // copies of each figure put by, for the next ship that wants one
   camera.layers.enable(PEOPLE);
   let attended = null;                              // the key of the pilot whose session's window is open
-  const crew = (key) => crewOf(key.slice(key.indexOf(':') + 1), figure);
+  const crew = (key) => {
+    const id = key.slice(key.indexOf(':') + 1);
+    figure.loadCast?.(id);
+    return crewOf(id, figure);
+  };
   const shadeMaterial = basic('#000000', { opacity: 0.34, depthWrite: false });
   const kinds = new WeakMap();                      // each figure's clips by kind, worked out once
   const ofKind = (figure, kind) => {

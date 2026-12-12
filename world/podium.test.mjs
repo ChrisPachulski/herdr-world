@@ -17,7 +17,7 @@ const pen = new Proxy({}, {
 globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
 const { SHIPS, buildShip } = await import('./ships/index.js');
 const { shipFacts, split, hullSpot, metres, GUTTER, scaleBar, evenColumns, BAR_GAP } = await import('./holofacts.js');
-const { thinness } = await import('./hologram.js');
+const { thinness, shapeOf } = await import('./hologram.js');
 const { hullParts, hullSize, traceShip } = await import('./holotrace.js');
 
 const measured = new Map(SHIPS.map((spec) => [spec.id, hullSize(hullParts(buildShip(spec.id))).size]));
@@ -220,4 +220,12 @@ test('a flat hull is drawn brighter, and one a third as tall as it is long or ta
   assert.ok(thinness(height('naboo')) > 0.9, `naboo ${height('naboo')}`);
   assert.equal(thinness(height('tie')), 0);
   assert.ok(thinness(height('razorcrest')) < 0.1, `razorcrest ${height('razorcrest')}: nearly a third as tall, barely brightened`);
+});
+
+test('the projection brings its own room information even before boarding is loaded', () => {
+  const trace = traceShip('mule');
+  const shape = shapeOf(trace);
+  assert.equal(shape.facts.name, 'Mule');
+  assert.equal(shape.facts.inside.how, 'walk');
+  assert.ok(shape.facts.inside.areas > 1);
 });

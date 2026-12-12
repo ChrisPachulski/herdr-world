@@ -1019,7 +1019,7 @@ export const AREAS = [
     name: 'Library',
     zone: 'library',
     origin: [LIBRARY.at[0], LEVEL, LIBRARY.at[1]],
-    budget: 96000,                                  // three storeys under a fan-ribbed vault of round coffers, the great chandelier and the further aisle
+    budget: 125000,                                 // three storeys under a fan-ribbed vault of round coffers, the great chandelier, the further aisle, and the modelled table, chairs, armchairs, globe, lamps and books (props/)
     lights: 3,
     spawn: { at: [LIBRARY.at[0] - 5.625, LEVEL, LIBRARY.at[1] - 1.4], facing: -2.05, pitch: 0.18 },  // just out from under the west gallery, looking up the room on the diagonal: of the spots swept, the one with the least gallery underside in frame (12%) and the most vault in its top third (44%), the ladder in the right third, the table in the middle third
     shapes: [
@@ -1073,7 +1073,7 @@ export const AREAS = [
     name: 'Swimming pool',
     zone: 'pool',
     origin: [POOL.at[0], LEVEL, POOL.at[1]],
-    budget: 22000,
+    budget: 30000,                                  // 22,000 before its palms and bench were modelled pieces read after it is built
     lights: 3,
     spawn: { at: [POOL.at[0], LEVEL, POOL.at[1] + 6], facing: 0 },
     shapes: [
@@ -1214,8 +1214,8 @@ export const BUDGET = {
   eggs: 8000,
   corridors: 60000,
   wardrobe: 97000,                                  // three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
-  library: 95000,                                   // the vault run on over the east and west galleries and fan-ribbed, the table's dressing, the shelves' lit edges, the gallery's close brass balusters
-  pool: 22000,
+  library: 125000,                                  // the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
+  pool: 31000,                                      // the hall, the water and its lamps, and the modelled palms and bench read after it is built (22,000 before; 1,000 over the zone's own 30,000 so the whole room's sum holds)
   zero: 38000,
   under: 30000,
   seen: 165000,
