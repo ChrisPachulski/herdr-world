@@ -40,6 +40,11 @@ def _close(bm):
     return bm
 
 
+def collar_scale(a):
+    """Keep the collar full height above the waist and taper it under the belly."""
+    return 1 + 0.65 * min(0.0, math.sin(a))
+
+
 def hoop(profile, segs=SEG, belly=True):
     """A ring round the tail: profile is a list of (z, out) points from one foot sunk in the skin
     over the top to the other; the ring's underside lies under the skin, where nothing sees it, so
@@ -51,7 +56,7 @@ def hoop(profile, segs=SEG, belly=True):
         ring = []
         for j in range(segs):
             a = TAU * j / segs
-            k = 1 + 0.65 * min(0.0, math.sin(a)) if (belly and out > 0) else 1.0
+            k = collar_scale(a) if belly and out > 0 else 1.0
             ring.append(bm.verts.new(P(a, z, out * k)))
         rings.append(ring)
     faces = []                                              # one winding over the whole profile: walls facing into a channel stay right
@@ -181,10 +186,13 @@ def big_ring(z, rise, h, paint, stand):
     for i in range(n):
         a0 = TAU * i / n
         a1 = TAU * (i + 1) / n
-        k = 1 + 0.65 * min(0.0, math.sin((a0 + a1) / 2))
+        # Seat the plate 4 cm into the local hoop and leave at least 8 cm proud.
+        # Using the full base here left the lower plates floating below the hoop.
+        k = collar_scale((a0 + a1) / 2)
+        support = base * k
         r = P(a0, z, 0.0)
         dg = gap / max(1.0, Vector((r.x, r.y - CY)).length)
-        blocks.append(patch(a0 + dg / 2, a1 - dg / 2, z - h + 0.10, z + h - 0.02, flat(max(rise * k, base + 0.08)), flat(base - 0.04),
+        blocks.append(patch(a0 + dg / 2, a1 - dg / 2, z - h + 0.10, z + h - 0.02, flat(max(rise * k, support + 0.08)), flat(support - 0.04),
                             nu=2, nv=1, bev=0.012, bevz=c))
     stand.add('body', paint, kit.join(*blocks))
 
