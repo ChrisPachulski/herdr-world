@@ -37,7 +37,7 @@ const SKY = 1.4;                                    // half the width of the gla
 // The thermal windows in the end walls: half their width, their sill, and how far inside the
 // vault their heads keep.
 const FAN = { half: 3.2, sill: SPRING + 0.1, inset: 0.35 };
-const SHADOW = { out: 1.7, high: 2.0, wide: 2.4, tall: 2.4 };   // each crown's shadow on its two walls: metres from the trunk along the wall, its middle's height, its size
+const SHADOW = { out: 0.8, high: 1.85, wide: 2.2, tall: 2.4 };   // each crown's shadow on its two walls: metres from the trunk along the wall, its middle's height, its size
 const PALMS = [[X0 + 0.45, Z1 - 0.45], [X1 - 0.45, Z1 - 0.45], [X0 + 0.45, Z0 + 0.45], [X1 - 0.45, Z0 + 0.45]];   // in the corners, on plan.js's pots
 const CUBE = new THREE.BoxGeometry(1, 1, 1);
 const POST = new THREE.CylinderGeometry(1, 1, 1, 8);
@@ -272,21 +272,41 @@ function plate(words) {
 function drawFrondShadow(pen, w, h) {
   pen.fillStyle = '#FFFFFF';
   pen.fillRect(0, 0, w, h);
-  pen.filter = 'blur(7px)';
+  pen.filter = 'blur(4px)';
   pen.lineCap = 'round';
-  // The fronds' shadow hangs from the crown, thrown down the wall by the lamps above.
-  for (let k = 0; k < 16; k += 1) {
-    const a = Math.PI * (-0.1 + 1.2 * (k / 15));
-    const reach = w * (0.36 + 0.1 * Math.sin(k * 2.3));
-    pen.strokeStyle = 'rgba(150,140,125,0.32)';
-    pen.lineWidth = 12;
+  pen.strokeStyle = 'rgba(115,105,90,0.42)';
+  // Each frond's own shadow hangs from the crown and droops down the wall: a midrib and a comb of
+  // leaflets either side of it, separate streaks with the lit wall between them (the target).
+  const seed = dice(17);
+  const [ox, oy] = [w / 2, h * 0.12];
+  for (let k = 0; k < 9; k += 1) {
+    const a = Math.PI * (0.04 + 0.92 * (k / 8)) + (seed() - 0.5) * 0.15;   // fanned out to both sides, all hanging
+    const reach = h * (0.5 + 0.2 * seed());
+    const end = [ox + Math.cos(a) * reach * 1.15, oy + reach * (0.25 + 0.4 * Math.sin(a))];
+    const bend = [ox + Math.cos(a) * reach * 0.6, oy + reach * 0.05];
+    const at = (t) => [(1 - t) ** 2 * ox + 2 * (1 - t) * t * bend[0] + t * t * end[0], (1 - t) ** 2 * oy + 2 * (1 - t) * t * bend[1] + t * t * end[1]];
+    pen.lineWidth = 5;
     pen.beginPath();
-    pen.moveTo(w / 2, h * 0.25);
-    pen.quadraticCurveTo(w / 2 + Math.cos(a) * reach * 0.6, h * 0.25 + Math.abs(Math.sin(a)) * reach * 0.15, w / 2 + Math.cos(a) * reach * 0.8, h * 0.25 + reach * (0.6 + 0.4 * Math.abs(Math.sin(a))));   // drooping down the wall as the target's fronds' shadows hang
+    pen.moveTo(ox, oy);
+    pen.quadraticCurveTo(bend[0], bend[1], end[0], end[1]);
     pen.stroke();
+    pen.lineWidth = 4.5;
+    for (let t = 0.1; t < 0.98; t += 0.04) {
+      const [px, py] = at(t);
+      const [qx, qy] = at(Math.min(1, t + 0.02));
+      const along = Math.atan2(qy - py, qx - px);
+      const size = w * 0.075 * Math.sin(Math.PI * (0.15 + 0.85 * t));       // longest mid-frond, short at its base and tip
+      for (const side of [-1, 1]) {
+        const leaf = along + side * 0.75 + 0.35;                         // swept back and drooping
+        pen.beginPath();
+        pen.moveTo(px, py);
+        pen.lineTo(px + Math.cos(leaf) * size, py + Math.sin(leaf) * size);
+        pen.stroke();
+      }
+    }
   }
   pen.filter = 'none';
-  const edge = pen.createRadialGradient(w / 2, h * 0.4, Math.min(w, h) * 0.3, w / 2, h * 0.4, Math.min(w, h) * 0.55);
+  const edge = pen.createRadialGradient(ox, h * 0.42, Math.min(w, h) * 0.32, ox, h * 0.42, Math.min(w, h) * 0.62);
   edge.addColorStop(0, 'rgba(255,255,255,0)');
   edge.addColorStop(1, 'rgba(255,255,255,1)');
   pen.fillStyle = edge;
@@ -1052,7 +1072,7 @@ function fittings(room, pile, m, stands) {
   // (above the lowest level): a blur of fronds, darkening the tiles it falls on.
   if (!plain) {
     const shade = basic('#FFFFFF', { opacity: 1, depthWrite: false, fog: false });
-    shade.map = canvasTex(256, 192, drawFrondShadow);
+    shade.map = canvasTex(512, 384, drawFrondShadow);
     shade.blending = THREE.CustomBlending;
     shade.blendEquation = THREE.AddEquation;
     shade.blendSrc = THREE.ZeroFactor;
