@@ -37,6 +37,7 @@ const SKY = 1.4;                                    // half the width of the gla
 // The thermal windows in the end walls: half their width, their sill, and how far inside the
 // vault their heads keep.
 const FAN = { half: 3.2, sill: SPRING + 0.1, inset: 0.35 };
+const SHADOW = { out: 1.7, high: 2.0, wide: 2.4, tall: 2.4 };   // each crown's shadow on its two walls: metres from the trunk along the wall, its middle's height, its size
 const PALMS = [[X0 + 0.45, Z1 - 0.45], [X1 - 0.45, Z1 - 0.45], [X0 + 0.45, Z0 + 0.45], [X1 - 0.45, Z0 + 0.45]];   // in the corners, on plan.js's pots
 const CUBE = new THREE.BoxGeometry(1, 1, 1);
 const POST = new THREE.CylinderGeometry(1, 1, 1, 8);
@@ -281,7 +282,7 @@ function drawFrondShadow(pen, w, h) {
     pen.lineWidth = 12;
     pen.beginPath();
     pen.moveTo(w / 2, h * 0.25);
-    pen.quadraticCurveTo(w / 2 + Math.cos(a) * reach * 0.6, h * 0.25 + Math.abs(Math.sin(a)) * reach * 0.15, w / 2 + Math.cos(a) * reach, h * 0.25 + reach * (0.35 + 0.3 * Math.abs(Math.sin(a))));
+    pen.quadraticCurveTo(w / 2 + Math.cos(a) * reach * 0.6, h * 0.25 + Math.abs(Math.sin(a)) * reach * 0.15, w / 2 + Math.cos(a) * reach * 0.8, h * 0.25 + reach * (0.6 + 0.4 * Math.abs(Math.sin(a))));   // drooping down the wall as the target's fronds' shadows hang
     pen.stroke();
   }
   pen.filter = 'none';
@@ -1062,9 +1063,9 @@ function fittings(room, pile, m, stands) {
     shade.transparent = true;                       // drawn after the tiles it darkens
     const crowns = [[X0 + 0.45, Z1 - 0.45, 1, -1], [X1 - 0.45, Z1 - 0.45, -1, -1], [X0 + 0.45, Z0 + 0.45, 1, 1], [X1 - 0.45, Z0 + 0.45, -1, 1]];
     for (const [x, z, sx, sz] of crowns) {
-      const y = LEVEL + 2.5;                        // about the modelled crown's middle
-      pile.put(shade, new THREE.PlaneGeometry(2.6, 2.0).rotateY(sx > 0 ? Math.PI / 2 : -Math.PI / 2), [x - sx * 0.44, y, z + sz * 0.9]);   // on the end wall
-      pile.put(shade, new THREE.PlaneGeometry(2.6, 2.0).rotateY(sz > 0 ? 0 : Math.PI), [x + sx * 0.95, y, z - sz * 0.43]);                    // on the long wall
+      const y = LEVEL + SHADOW.high;                // a little above the wall's mid-height, under the crown (the target)
+      pile.put(shade, new THREE.PlaneGeometry(SHADOW.wide, SHADOW.tall).rotateY(sx > 0 ? Math.PI / 2 : -Math.PI / 2), [x - sx * 0.44, y, z + sz * SHADOW.out]);   // on the end wall, beside the crown
+      pile.put(shade, new THREE.PlaneGeometry(SHADOW.wide, SHADOW.tall).rotateY(sz > 0 ? 0 : Math.PI), [x + sx * SHADOW.out, y, z - sz * 0.43]);                    // on the long wall, past the pilaster
     }
   }
   // A life ring, red and white, on the west wall.
@@ -1192,7 +1193,7 @@ export function build({ scene, zones, mats }) {
   const lampAt = (x, z, n) => [x, SPRING + 0.005, z + n * 0.2];
   const bulbs = POSTS.map(({ x, z, n }) => new THREE.BoxGeometry(0.44, 0.012, 0.12).translate(...lampAt(x, z, n)));
   room.add(new THREE.Mesh(mergeGeometries(bulbs), basic('#FFE0A8')));
-  if (!plain) for (const { x, z, n } of POSTS) glow(room, '#FFC070', 1.1, x, SPRING + 0.06, z + n * 0.3, 0.6);
+  if (!plain) for (const { x, z, n } of POSTS) glow(room, '#FFD49A', 1.1, x, SPRING + 0.06, z + n * 0.3, 0.6);   // a pale warm bloom, not orange (the target)
   if (!plain) {
     const washes = POSTS.map(({ x, z, n }) => new THREE.PlaneGeometry(WASH.wide, SPRING - LEVEL).rotateY(n > 0 ? 0 : Math.PI).translate(x, (SPRING + LEVEL) / 2, z + n * 0.02));
     const lit = new THREE.Mesh(mergeGeometries(washes), wallPool());
@@ -1356,8 +1357,8 @@ function underStreak() {
 
 // The warm wash a pilaster's lamp throws down the pilaster and the wall beside it, multiplying the
 // tiles under it.
-const WASH = { wide: 2.6, across: 0.045, down: 0.06, rgb: [210, 175, 120] };   // each pilaster's pool of light: metres across, its spread across and down, and how much it adds
-const END_WASH = { down: 0.25, edge: 0.06, rgb: [18, 16, 13] };   // the end walls' warm light, strongest under the vault and soft toward the corners
+const WASH = { wide: 2.6, across: 0.045, down: 0.06, rgb: [140, 128, 108] };   // each pilaster's pool of light: metres across, its spread across and down, and how much it adds
+const END_WASH = { down: 0.25, edge: 0.06, rgb: [15, 13, 11] };   // the end walls' warm light, strongest under the vault and soft toward the corners
 function wallPool(end = false) {
   const texture = canvasTex(64, 96, (pen, w, h) => {
     // Even down the pilaster and the wall beside it, a little stronger under the lamp, soft at its
