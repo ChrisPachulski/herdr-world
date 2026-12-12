@@ -5,7 +5,7 @@
 // armchair, globe, green-shaded reading lamp and stack of books, and its rug's picture. Each file is one mesh with one material lit as a real
 // surface is: a colour map, a metal-and-roughness map and a normal map, each at most 1024 px. It is in metres, Y up, with its
 // origin at the centre of its footprint on the floor. A file is read once and every copy shares
-// its geometry and its material. The room reads them after it is built, and never at the lowest
+// its geometry and its material. The pool's: its palm and its bench. The room reads them after it is built, and never at the lowest
 // graphics level; until a file is read, and if it cannot be, the room shows its own hand-built
 // piece in its place (wardrobe.js, library.js).
 //
@@ -34,6 +34,11 @@ export const PROPS = {
   globe: { file: 'globe.glb', triangles: 4000, bytes: 700000, turn: 0 },
   lamp: { file: 'lamp.glb', triangles: 2500, bytes: 400000, turn: 0 },
   books: { file: 'books.glb', triangles: 1500, bytes: 400000, turn: 0 },
+  // The pool's (pool.js furnish): a potted palm drawn at each of its four corners, its pot inside
+  // the plan's footprint for the pot; and the slatted bench along the far wall, its length along
+  // +x and its back to +z.
+  palm: { file: 'palm.glb', triangles: 3500, bytes: 700000, turn: 0 },
+  bench: { file: 'bench.glb', triangles: 3000, bytes: 500000, turn: 0 },
 };
 
 const JSON_CHUNK = 0x4e4f534a;
