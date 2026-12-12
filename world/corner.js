@@ -23,6 +23,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 export const ICONS = {
   systems: ['M2 4h7M12 4h2M2 12h2M7 12h7', { circle: [[10.5, 4, 1.5], [5.5, 12, 1.5]] }],
   add: ['M8 3v10M3 8h10'],
+  search: ['M10.5 10.5 14 14', { circle: [[6.6, 6.6, 4.8]] }],
   takeOff: ['M8 12V3M4.5 6.5 8 3l3.5 3.5M3 13.5h10'],
   power: ['M5.2 4.2a5 5 0 1 0 5.6 0M8 2v6'],
   exit: ['M9.5 2.5h-6v11h6M7 8h7M11.5 5.5 14 8l-2.5 2.5'],
@@ -196,7 +197,7 @@ export function createCorner({ typing }) {
   // Ahead of every other listener: Y and Esc belong to Systems while it is open, and nothing
   // else reaches the world behind it then (no walking off while reading).
   window.addEventListener('keydown', (event) => {
-    if (!screen || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (document.querySelector('dialog[open]') || !screen || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.code === 'KeyY' && !typing(event.target)) {
       event.preventDefault();
       event.stopImmediatePropagation();

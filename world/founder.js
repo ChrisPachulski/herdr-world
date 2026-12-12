@@ -10,7 +10,7 @@
 // The bridge does the rest (bridge/server.mjs, startSpace): it makes the workspace, `cd`s
 // its shell to the folder, types the launcher, and closes the workspace again if no agent
 // comes up.
-import { SHIPS } from './ships/index.js';
+import { CATALOG as SHIPS } from './ships/catalog.js';
 import { evenColumns } from './holofacts.js';
 import { LAUNCHER, byEngine, infoOf, editLaunchers } from './launchers.js';
 

@@ -150,8 +150,10 @@ export function createWalker(camera, canvas, busy, plan = () => null, open = () 
   window.addEventListener('mouseup', () => {
     dragging = false;
   });
+  let lookingUntil = 0;
   document.addEventListener('mousemove', (event) => {
     if (busy() || (document.pointerLockElement !== canvas && !dragging)) return;  // aboard or in a panel, the deck's view stays put
+    lookingUntil = performance.now() + 180;
     yaw -= event.movementX * 0.0022;
     pitch = Math.min(1.2, Math.max(-1.2, pitch - event.movementY * 0.0022));
   });
@@ -275,6 +277,7 @@ export function createWalker(camera, canvas, busy, plan = () => null, open = () 
     lift: () => (position.y - hop - feet.y - EYE > 0.05 ? position.y - hop - feet.y - EYE : 0),
     // How far a jump has the eye over walking height; 0 on the floor.
     hop: () => hop,
+    moving: () => !!glide || keys.size > 0 || speed > 0.01 || !!hop || !!climb || performance.now() < lookingUntil,
     captured: () => document.pointerLockElement === canvas,
     release() {
       clearInput();

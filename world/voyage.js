@@ -1592,6 +1592,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     craft: () => ship?.craft ?? null,
     // True while this file, not the walker, places the camera.
     flying: () => mode !== 'base' || cabin.active(),
+    travelling: () => SCENES.includes(mode),
     // A ship's room while the owner walks in it, the space's system while the view is out
     // there, and nothing while it is at the station.
     // For a ship flown from inside: the vortex in flight, and the hangar or the system while
@@ -1647,8 +1648,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       const monitor = specOf()?.interior?.monitor ?? { at: [0, 0, 0], reach: 6 };
       if (mode === 'aboard' && listing && inside() && cabin.where() && !listKept({ where: cabin.where(), feet: drive.feet, monitor })) list(false);
       if (closing) settleDeparture();
-      rushed();
-      if (mode === 'base' || mode === 'aboard') return;
+      if (mode === 'base' || mode === 'aboard') return rushed();
       if (cosmos && ship?.craft && drive.outside === 'orbit') {
         flightOf()?.orbitEffects?.(seconds, ship.craft.userData.parts, drive);
       }
@@ -1806,6 +1806,9 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         }
       }
       cosmos?.tick(dt, seconds, inside() && view === 'inside' && !watch && ship.craft ? eyeOutside() : camera);
+      // Finish a skip on the arrival frame. A return ordered before the next
+      // frame must never inherit the outgoing flight's skip.
+      rushed();
     },
     // What the trip is doing, for checking it without watching.
     // Stand still at one moment of the boarding scene, for looking at it.
