@@ -36,7 +36,7 @@ export const PROPS = {
   books: { file: 'books.glb', triangles: 1500, bytes: 400000, turn: 0 },
   // The pool's (pool.js furnish): a potted palm drawn at each of its four corners, its pot inside
   // the plan's footprint for the pot; and the slatted bench along the far wall, its length along
-  // +x and its back to +z.
+  // +x and its back to +z, bare (pool.js lays its towels on it).
   palm: { file: 'palm.glb', triangles: 3500, bytes: 700000, turn: 0 },
   bench: { file: 'bench.glb', triangles: 3000, bytes: 500000, turn: 0 },
 };
