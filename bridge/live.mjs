@@ -76,7 +76,7 @@ export function parseDialog(screen) {
 
 // A read owns its slot until another read, a state change or the pane going away
 // replaces it. A fresh check of the very same dialog keeps the owner's selection.
-export function createDialogs() {
+export function createDialogs(view = digest) {
   const entries = new Map();
   const current = (agent) => {
     const item = entries.get(agent.key);
@@ -103,12 +103,20 @@ export function createDialogs() {
         if (entries.get(agent.key) !== item) return null;
         if (!screen.trim()) throw Error('The waiting pane has an empty screen.');
         const dialog = parseDialog(screen);
-        const view = digest(screen, dialog.question);
         // The display parser truncates long lines. Bind the decision to the
         // whole unabridged visible read, retaining only its digest here.
         item.content = createHash('sha256').update(screen).digest('hex');
         const revision = item.content === before?.content ? before.dialog.revision : randomBytes(16).toString('hex');
-        item.dialog = { ...dialog, topic: topicOf(view), why: view.why, wants: view.wants, revision };
+        // What the session is on is only shown beside the question. If it cannot be worked
+        // out the question stays answerable: the receipt is bound to the whole read above.
+        let shown = {};
+        try {
+          const seen = view(screen, dialog.question);
+          shown = { topic: topicOf(seen), why: seen.why, wants: seen.wants };
+        } catch {
+          shown = { topic: null };
+        }
+        item.dialog = { ...dialog, ...shown, revision };
         return screen;
       } catch (error) {
         if (entries.get(agent.key) === item) {

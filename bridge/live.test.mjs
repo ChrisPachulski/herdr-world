@@ -95,6 +95,17 @@ test('healthy polls do not redraw the fleet, a new listener and a lost machine s
   assert.equal(first.rows.at(-1).online, false, 'no stale deduplication on reconnect');
 });
 
+test('a question whose surroundings cannot be summarised is still shown and can still be answered', async () => {
+  const dialogs = live.createDialogs(() => { throw Error('no summary'); });
+  await dialogs.read(pane, async () => question('A'));
+  const dialog = dialogs.get(pane);
+  assert.equal(dialog.error, undefined);
+  assert.equal(dialog.question, 'Read A?');
+  assert.equal(dialog.topic, null);
+  assert.ok(dialogs.matches(pane, { seq: 6, revision: dialog.revision }));
+  assert.equal(dialogs.needsRead(pane), false);
+});
+
 test('questions that differ past the displayed 200 characters still invalidate the old receipt', async () => {
   const dialogs = live.createDialogs();
   const text = 'x'.repeat(250);
