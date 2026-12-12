@@ -12,6 +12,7 @@
 import { THREE } from '../../storyboard/rig.js';
 import { GLTFLoader } from '../../vendor/three/addons/loaders/GLTFLoader.js';
 import { clone } from '../../vendor/three/addons/utils/SkeletonUtils.js';
+import { WAIT, digestOf, soundRoom, openRooms } from './reach.js';
 
 export const CLIPS = ['idle', 'walk', 'look', 'work', 'salute', 'ease'];
 
@@ -125,8 +126,12 @@ export function gait(root, clip, samples = 240) {
 }
 
 // A figure from a .glb's bytes: its tree, its clips by name, how tall it stands, how many
-// triangles it has and its walk (gait).
+// triangles it has, its walk (gait) and the digest of its bytes (digest). Its rooms kept from an
+// earlier visit (reach.js) are asked for before the file is parsed and put on it as it is read
+// (keptRooms), waiting for them WAIT milliseconds at the most.
 export async function readFigure(bytes) {
+  const digest = await digestOf(bytes).catch(() => null);
+  const asked = digest ? askRooms(reachKey(digest)) : null;
   const gltf = await new GLTFLoader().parseAsync(bytes, '');
   const root = gltf.scene;
   let triangles = 0;
@@ -147,7 +152,10 @@ export async function readFigure(bytes) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root);
   const walk = clips.get('walk');
-  return { root, clips, height: box.max.y - box.min.y, triangles, gait: walk ? gait(root, walk) : { speed: 0, slide: 0 } };
+  const figure = { root, clips, height: box.max.y - box.min.y, triangles, gait: walk ? gait(root, walk) : { speed: 0, slide: 0 } };
+  if (digest) figure.digest = digest;
+  if (asked) await keptRooms(figure, asked);
+  return figure;
 }
 
 // The room a figure takes, clip by clip, so a pilot plays a clip only where it fits beside its
@@ -170,6 +178,157 @@ export const ENVELOPE_SLABS = 16;
 const PICKS = 800;
 const worked = new WeakMap();                       // a figure's tree -> its posed copy, the vertices it reads and each clip's room
 
+// The version of how a room is worked out. Raise it with any change to what a room holds or how it
+// is worked out (here, or in how three poses a skinned mesh), so rooms kept in a browser under the
+// old one (reach.js) are never read again and are deleted. people.test.mjs pins it with a checksum
+// of the committed figures' rooms.
+export const REACH_VERSION = 1;
+
+// The key a figure's rooms are kept under, from the digest of its file: the version, three's
+// revision, the digest and everything a room is worked out with. A kept room is the key, its
+// scale and its clip's name.
+export const reachKey = (digest, version = REACH_VERSION) => ['reach', version, THREE.REVISION, digest, PICKS, ENVELOPE_STEP, ENVELOPE_SLAB, ENVELOPE_SLABS, BINS].join('|');
+
+// Where rooms are kept: by default the IndexedDB store (reach.js openRooms), in a page that has
+// IndexedDB, and none in node. keepRooms(store) gives another, a test's, and keepRooms(null) none;
+// wait is how long a figure's reading waits for its kept rooms. With no store, nothing is asked
+// for and nothing kept.
+let store;
+let wait = WAIT;
+let slow = null;                                    // the store that last let a reading go on without its answer: the next ones do not wait for it
+let warnedPut = false;
+export function keepRooms(next, { wait: ms = WAIT } = {}) {
+  store = next;
+  wait = ms;
+  slow = null;
+  warnedPut = false;
+}
+function storeOf() {
+  if (store === undefined) {
+    try {
+      store = openRooms(REACH_VERSION);
+    } catch {
+      store = null;
+    }
+  }
+  return store;
+}
+const LATE = Symbol('late');
+
+// A figure's kept rooms asked for: answer, every room kept under key (null for none, or for any
+// error), and first, the answer or LATE when wait has gone by first. A store slow for one figure
+// is not waited for again until it has answered.
+function askRooms(key) {
+  const keep = storeOf();
+  if (!keep) return null;
+  let answer;
+  try {
+    answer = Promise.resolve(keep.all(key));
+  } catch {
+    return null;
+  }
+  answer = answer.then((records) => {
+    if (slow === keep) slow = null;
+    return records;
+  }, () => null);
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(resolve, slow === keep ? 0 : wait, LATE);
+  });
+  const first = Promise.race([answer, late]).then((got) => {
+    clearTimeout(timer);
+    if (got === LATE) slow = keep;
+    return got;
+  });
+  return { key, answer, first };
+}
+
+// The kept rooms put on a figure as it is read: those that came in time at once, those that come
+// late when they come, each only where that room is not finished by then.
+async function keptRooms(figure, asked) {
+  const got = await asked.first;
+  if (got !== LATE) takeRooms(figure, asked.key, got);
+  else asked.answer.then((records) => takeRooms(figure, asked.key, records));
+}
+
+// Kept rooms put on a figure as finished, once each is sound (reach.js soundRoom) and, once a clip,
+// the figure posed in the middle of the clip lies within each of its rooms, to 1e-4 m. One room
+// failing throws every kept room of the figure away: deleted from the store and worked out again.
+// Nothing here fails the figure's reading: an error is taken for nothing kept.
+function takeRooms(figure, key, records) {
+  try {
+    if (!Array.isArray(records) || !records.length) return;
+    const found = new Map();                        // clip -> scale -> room
+    let sound = true;
+    for (const record of records) {
+      const clip = figure.clips.get(record?.clip);
+      const room = clip && record.figure === key && typeof record.scale === 'number' && record.scale > 0 ? soundRoom(record, ENVELOPE_SLABS, BINS) : null;
+      if (!room) {
+        sound = false;
+        break;
+      }
+      if (!found.has(clip)) found.set(clip, new Map());
+      found.get(clip).set(record.scale, { ...room, next: posesOf(clip), done: true, kept: true });
+    }
+    const state = sound ? stateOf(figure) : null;
+    if (sound) for (const [clip, rooms] of found) if (!fitsKept(state, clip, rooms)) {
+      sound = false;
+      break;
+    }
+    if (!sound) {
+      console.warn('The rooms kept for a pilot figure do not match it; they are thrown away and worked out again (' + key + ').');
+      try {
+        Promise.resolve(storeOf()?.delete(key)).catch(() => {});
+      } catch {
+        // deleted or not, they are not used
+      }
+      return;
+    }
+    for (const [clip, rooms] of found) {
+      if (!state.clips.has(clip)) state.clips.set(clip, new Map());
+      const own = state.clips.get(clip);
+      for (const [scale, room] of rooms) {
+        if (own.get(scale)?.done) continue;
+        own.set(scale, room);
+        state.kept += 1;
+      }
+    }
+  } catch {
+    // nothing kept
+  }
+}
+
+// Whether the figure posed in the middle of a clip (at one of the times workOnFigure poses it) has
+// every picked vertex within the clip's kept rooms, at each of their scales.
+function fitsKept(state, clip, rooms) {
+  let fits = true;
+  const at = {};
+  posed(state, clip, timeOf(clip, Math.floor((posesOf(clip) - 1) / 2)), (v) => {
+    for (const [scale, room] of rooms) {
+      placeOf(v, scale, at);
+      if (at.far > room.sectors[at.at] + 1e-4 || at.far > room.reach[at.slab] + 1e-4) fits = false;
+    }
+  });
+  state.checked += 1;
+  return fits;
+}
+
+// A room finished for a figure read from a file, kept (fire and forget): an error is said once.
+function keepRoom(figure, scale, clip, room) {
+  const keep = figure.digest ? storeOf() : null;
+  if (!keep) return;
+  const said = (error) => {
+    if (!warnedPut) console.warn('A pilot figure\'s room could not be kept; it is worked out again next time.', error);
+    warnedPut = true;
+  };
+  const record = { figure: reachKey(figure.digest), version: REACH_VERSION, scale, clip, reach: room.reach.slice(), sectors: room.sectors.slice(), most: room.most };
+  try {
+    Promise.resolve(keep.put(record)).catch(said);
+  } catch (error) {
+    said(error);
+  }
+}
+
 function stateOf(figure) {
   if (!worked.has(figure.root)) {
     const root = clone(figure.root);
@@ -186,7 +345,7 @@ function stateOf(figure) {
       for (let i = 0; i < count; i += step) out.push(i);
       return out;
     });
-    worked.set(figure.root, { root, mixer: new THREE.AnimationMixer(root), meshes, picks, clips: new Map(), playing: null, ms: 0 });
+    worked.set(figure.root, { root, mixer: new THREE.AnimationMixer(root), meshes, picks, clips: new Map(), playing: null, ms: 0, poses: 0, checked: 0, kept: 0 });
   }
   return worked.get(figure.root);
 }
@@ -199,8 +358,12 @@ export function envelopeOf(figure, name, scale) {
   return room?.done ? room : null;
 }
 
-// The figure posed at a clip's time, its picked vertices put into a room.
-function poseInto(state, clip, time, room, scale) {
+// How many poses a clip's room is worked out from, and the time of the kth.
+const posesOf = (clip) => Math.max(1, Math.ceil(clip.duration / ENVELOPE_STEP)) + 1;
+const timeOf = (clip, k, poses = posesOf(clip)) => Math.min(clip.duration, (clip.duration * k) / (poses - 1 || 1)) * 0.99999;
+
+// The figure posed at a clip's time, each picked vertex given to visit in the figure's own frame.
+function posed(state, clip, time, visit) {
   if (state.playing !== clip) {
     state.mixer.stopAllAction();
     state.mixer.clipAction(clip).reset().play();
@@ -210,22 +373,36 @@ function poseInto(state, clip, time, room, scale) {
   state.root.updateMatrixWorld(true);
   const v = new THREE.Vector3();
   state.meshes.forEach((mesh, m) => {
-    for (const i of state.picks[m]) {
-      mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
-      const x = v.x * scale;
-      const z = v.z * scale;
-      const far = Math.hypot(x, z);
-      const slab = Math.min(ENVELOPE_SLABS - 1, Math.max(0, Math.floor((v.y * scale) / ENVELOPE_SLAB)));
-      const bin = Math.min(BINS - 1, Math.floor(((Math.atan2(x, z) + Math.PI) / (2 * Math.PI)) * BINS));
-      const at = slab * BINS + bin;
-      if (far > room.sectors[at]) room.sectors[at] = far;
-      if (far > room.reach[slab]) room.reach[slab] = far;
-    }
+    for (const i of state.picks[m]) visit(mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld));
   });
 }
 
+// Where a posed vertex falls in a room at a scale, into out: far, how far its level line from the
+// axis reaches, its slab and its sector (at).
+function placeOf(v, scale, out) {
+  const x = v.x * scale;
+  const z = v.z * scale;
+  out.far = Math.hypot(x, z);
+  out.slab = Math.min(ENVELOPE_SLABS - 1, Math.max(0, Math.floor((v.y * scale) / ENVELOPE_SLAB)));
+  const bin = Math.min(BINS - 1, Math.floor(((Math.atan2(x, z) + Math.PI) / (2 * Math.PI)) * BINS));
+  out.at = out.slab * BINS + bin;
+  return out;
+}
+
+// The figure posed at a clip's time, its picked vertices put into a room.
+function poseInto(state, clip, time, room, scale) {
+  const at = {};
+  posed(state, clip, time, (v) => {
+    placeOf(v, scale, at);
+    if (at.far > room.sectors[at.at]) room.sectors[at.at] = at.far;
+    if (at.far > room.reach[at.slab]) room.reach[at.slab] = at.far;
+  });
+  state.poses += 1;
+}
+
 // Works out up to budget poses of the figure's clips at a scale, the clips named in first before
-// the rest (only those, given only); gives how many it worked out (0 when every clip is done).
+// the rest (only those, given only); gives how many it worked out (0 when every clip is done). A
+// room finished for a figure read from a file is kept (keepRoom).
 export function workOnFigure(figure, scale, budget, first = [], { only = false } = {}) {
   const state = stateOf(figure);
   const names = [...first.filter((name) => figure.clips.has(name)), ...(only ? [] : [...figure.clips.keys()].filter((name) => !first.includes(name)))];
@@ -237,14 +414,15 @@ export function workOnFigure(figure, scale, budget, first = [], { only = false }
     const rooms = state.clips.get(clip);
     if (!rooms.has(scale)) rooms.set(scale, { reach: new Float32Array(ENVELOPE_SLABS), sectors: new Float32Array(ENVELOPE_SLABS * BINS), next: 0, done: false });
     const room = rooms.get(scale);
-    const poses = Math.max(1, Math.ceil(clip.duration / ENVELOPE_STEP)) + 1;
+    const poses = posesOf(clip);
     while (!room.done && done < budget) {
-      poseInto(state, clip, Math.min(clip.duration, (clip.duration * room.next) / (poses - 1 || 1)) * 0.99999, room, scale);
+      poseInto(state, clip, timeOf(clip, room.next, poses), room, scale);
       room.next += 1;
       done += 1;
       if (room.next >= poses) {
         room.done = true;
         room.most = Math.max(...room.reach);
+        keepRoom(figure, scale, name, room);
       }
     }
     if (done >= budget) break;
@@ -255,6 +433,12 @@ export function workOnFigure(figure, scale, budget, first = [], { only = false }
 
 // How long a figure's rooms have taken to work out so far, in milliseconds.
 export const figureWork = (figure) => worked.get(figure.root)?.ms ?? 0;
+// How many poses of a figure have been worked out (poses), posed to check its kept rooms (checked),
+// and how many of its rooms were put on it from those kept (kept).
+export const figurePoses = (figure) => {
+  const state = worked.get(figure.root);
+  return { poses: state?.poses ?? 0, checked: state?.checked ?? 0, kept: state?.kept ?? 0 };
+};
 const clock = () => globalThis.performance?.now() ?? Date.now();
 
 // The figure at url; when that file is not there (the generated figure withheld), the stand-in

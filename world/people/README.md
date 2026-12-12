@@ -170,6 +170,21 @@ height at any heading, and where it reaches at one. It is worked out eight poses
 easy, walking and idling for every figure out before any figure's other clips, so the last pilot
 to come out waits behind nobody's habits; and kept on the figure for every copy of it.
 
+**Its room is kept between visits** (reach.js): a finished room depends only on the figure's file,
+the scale and this code, so the page keeps each one in the browser's IndexedDB, in the database
+`herdr-world-reach`, under its figure's key (`REACH_VERSION`, three's revision, the SHA-256 of
+the figure file's bytes, or a plain hash of them where the page has no `crypto.subtle`, and the
+constants a room is worked out with), its scale and its clip's name. Reading a figure asks for its
+kept rooms and waits for them 300 ms at the most: a missing, slow or failing database is nothing
+kept, and an answer that comes later fills only the rooms not finished by then. A kept room is
+used only when its arrays have the right lengths and hold finite values not under nought, each
+slab's reach is the most of its sectors and its most the most of its reach, and the figure, posed
+once in the middle of each kept clip, lies within it to 0.1 mm; one that fails throws away every
+kept room of its figure (deleted, worked out afresh, said once in the console). To throw them all
+away, raise `REACH_VERSION` in figure.js (rooms of an older version are deleted when the database
+is opened; `reach.test.mjs` pins the committed figures' rooms to it by checksum, and fails when
+they change without it), or delete the database `herdr-world-reach` in the browser's storage.
+
 **Its places** (`spotsOf`) are inside its ship's painted box (bowl.js `paintedOf`, the box
 deck.js draws: the hull's footprint and 1.2 m more), `LINE` (0.65 m) in from the line: a ring round
 the footprint half a metre out, or, where the figure does not fit there, the same place moved out
