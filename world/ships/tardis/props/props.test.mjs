@@ -1,4 +1,4 @@
-// The wardrobe's and the library's modelled pieces and pictures (props.js, PROVENANCE): each file is a plain glTF
+// The wardrobe's, the library's and the pool's modelled pieces and pictures (props.js, PROVENANCE): each file is a plain glTF
 // binary of one mesh within its triangles and bytes, its maps and the pictures at most 1024 px, and
 // in the room each piece stands on the plan's footprint for it in place of its hand-built stand-in.
 //
@@ -28,7 +28,7 @@ globalThis.createImageBitmap ??= async (blob) => {
 
 const { THREE } = await import('../../../../storyboard/rig.js');
 const { PROPS, loadProp, loadPicture } = await import('./props.js');
-const { PARLOUR, WARDROBE, LEVEL, LIBRARY, TABLE, HEARTH } = await import('../plan.js');
+const { PARLOUR, WARDROBE, LEVEL, LIBRARY, TABLE, HEARTH, POOL } = await import('../plan.js');
 const tardis = (await import('../../tardis.js')).default;
 
 const PICTURE_BYTES = 600000;
@@ -193,5 +193,51 @@ test('each of the library\'s models stands within the plan\'s footprint for it',
         assert.ok(p.y > BOARD - 0.02, name + ' ' + k + ' stands on the top');
       }
     }
+  }
+});
+
+// The pool's: the corners' palms and the bench under the roundel on the far wall (pool.js furnish).
+const POTS = [-1, 1].flatMap((sz) => [-1, 1].map((sx) => [POOL.at[0] + sx * (POOL.half[0] - 0.45), POOL.at[1] - sz * (POOL.half[1] - 0.45)]));
+const POT_REACH = 0.28;                             // the pot's footprint in plan.js (pots)
+const POT_TALL = 0.6;                               // metres: what of a palm is its pot
+
+test('the pool\'s hand-built palms and bench give way to their models once they are read', () => {
+  for (const name of ['palms', 'bench']) {
+    assert.ok(before.has('tardis-pool-standin-' + name), name + ' stand-in was built');
+    assert.equal(scene.getObjectByName('tardis-pool-standin-' + name), undefined, name + ' stand-in is gone');
+  }
+  for (const [name, count] of [['palm', 4], ['bench', 1]]) {
+    const mesh = scene.getObjectByName('tardis-pool-' + name);
+    assert.ok(!before.has('tardis-pool-' + name), name + ' was not built at once');
+    assert.ok(mesh?.isMesh, name + ' is in the room');
+    assert.equal(mesh.isInstancedMesh ? mesh.count : 1, count, name + ' copies, one mesh');
+  }
+});
+
+test('each of the pool\'s palms stands in its pot\'s footprint, each turned its own way, and the bench within its block against the far wall', () => {
+  const palms = scene.getObjectByName('tardis-pool-palm');
+  scene.updateMatrixWorld(true);
+  const into = zoneOf(palms).matrixWorld.clone().invert();
+  const position = palms.geometry.attributes.position;
+  const turns = new Set();
+  for (let k = 0; k < palms.count; k += 1) {
+    const matrix = new THREE.Matrix4();
+    palms.getMatrixAt(k, matrix);
+    matrix.premultiply(palms.matrixWorld).premultiply(into);
+    turns.add(new THREE.Euler().setFromRotationMatrix(matrix, 'YXZ').y.toFixed(2));
+    const feet = [];
+    for (let i = 0; i < position.count; i += 1) {
+      const p = new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(matrix);
+      if (p.y < LEVEL + POT_TALL) feet.push(p);
+    }
+    const pot = POTS.find(([x, z]) => feet.every((p) => Math.hypot(p.x - x, p.z - z) <= POT_REACH + SLACK));
+    assert.ok(pot, 'palm ' + k + ' stands within a pot\'s footprint');
+    assert.ok(Math.min(...feet.map((p) => p.y)) > LEVEL - 0.02, 'palm ' + k + ' on the floor');
+  }
+  assert.equal(turns.size, 4, 'each palm turned its own way');
+  const [cx, z0] = [POOL.at[0], POOL.at[1] - POOL.half[1]];
+  for (const p of roomCorners(scene.getObjectByName('tardis-pool-bench'), 0)) {
+    assert.ok(Math.abs(p.x - cx) <= 1.65 + SLACK && p.z >= z0 + 0.16 && p.z <= z0 + 0.86 + SLACK, 'bench reaches ' + (p.x - cx).toFixed(3) + ', ' + (p.z - z0).toFixed(3));
+    assert.ok(p.y > LEVEL - 0.02, 'bench on the floor');
   }
 });
