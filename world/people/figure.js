@@ -267,7 +267,7 @@ export const STANDIN = new URL('./standin.glb', import.meta.url);
 // original-design ships and nobody by the guest ships (pilots.js crewOf). Each of the ship's figures keeps its own height, clips and walk.
 export const CAST = new URL('./cast/cast.json', import.meta.url);
 
-async function fetchFigure(url) {
+export async function fetchFigure(url) {
   const response = await fetch(url);
   if (!response.ok) throw Object.assign(new Error('the figure ' + url + ' did not load (' + response.status + ')'), { status: response.status });
   return readFigure(await response.arrayBuffer());

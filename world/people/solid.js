@@ -62,14 +62,16 @@ function floorIn(pose, y) {
 
 // Every mesh under the hull, with its matrix relative to the hull (composed from the local
 // matrices, made afresh as it goes) and whether it is drawn: shown itself and every part between
-// it and the hull. The hull's own visible flag, and its parents', are not looked at.
-function partsOf(hull) {
+// it and the hull. The hull's own visible flag, and its parents', are not looked at. counted(object),
+// when given, says of a hidden part that it counts as shown all the same (a room's zone groups, which
+// the cabin hides and shows frame by frame as the owner's eye sees into them: aboard.js).
+function partsOf(hull, counted = null) {
   const out = [];
   const visit = (object, matrix, shown) => {
     if (object.isMesh && !object.isSkinnedMesh && !isLight(object.material)) out.push({ mesh: object, matrix, shown });
     for (const child of object.children) {
       if (child.matrixAutoUpdate) child.updateMatrix();
-      visit(child, matrix.clone().multiply(child.matrix), shown && child.visible);
+      visit(child, matrix.clone().multiply(child.matrix), shown && (child.visible || !!counted?.(child)));
     }
   };
   visit(hull, new THREE.Matrix4(), true);
@@ -278,12 +280,12 @@ function trianglesOf(part) {
 }
 
 // The map of a hull standing on a floor floorY high in the world, made now from all of it that
-// is drawn: { hull, floor, version, ox, oz, nx, nz, mask, signs, ms }.
-export function solidOf(hull, floorY) {
+// is drawn: { hull, floor, version, ox, oz, nx, nz, mask, signs, ms }. counted: as partsOf.
+export function solidOf(hull, floorY, { counted = null } = {}) {
   const started = now();
-  const solid = { hull, floor: floorIn(poseOf(hull), floorY), version: 1, ox: 0, oz: 0, nx: 0, nz: 0, mask: null, signs: new Map() };
+  const solid = { hull, floor: floorIn(poseOf(hull), floorY), version: 1, ox: 0, oz: 0, nx: 0, nz: 0, mask: null, signs: new Map(), counted };
   room(solid, [0, 0, 0, 0]);
-  for (const part of partsOf(hull)) {
+  for (const part of partsOf(hull, counted)) {
     solid.signs.set(part.mesh, signOf(part));
     if (part.shown) draw(solid, part);
   }
@@ -296,12 +298,12 @@ export function solidOf(hull, floorY) {
 // solid once the last is drawn, else null. The share is counted in triangles, never in time, so
 // how far a map has got after so many calls does not hang on how fast the machine is. Each part's signature is taken as it is drawn, so one that moves meanwhile is drawn again
 // by the next refreshSolid.
-export function solidBuilder(hull, floorY) {
+export function solidBuilder(hull, floorY, { counted = null } = {}) {
   const started = now();
   let spent = 0;
-  const solid = { hull, floor: floorIn(poseOf(hull), floorY), version: 1, ox: 0, oz: 0, nx: 0, nz: 0, mask: null, signs: new Map(), next: -1 };
+  const solid = { hull, floor: floorIn(poseOf(hull), floorY), version: 1, ox: 0, oz: 0, nx: 0, nz: 0, mask: null, signs: new Map(), next: -1, counted };
   room(solid, [0, 0, 0, 0]);
-  const parts = partsOf(hull);
+  const parts = partsOf(hull, counted);
   let at = 0;
   let from = 0;
   return {
@@ -339,13 +341,13 @@ export function solidBuilder(hull, floorY) {
 export function refreshSolid(solid, floorY) {
   const floor = floorIn(poseOf(solid.hull), floorY);
   if (Math.abs(floor - solid.floor) > 0.01) {
-    const again = solidOf(solid.hull, floorY);
+    const again = solidOf(solid.hull, floorY, { counted: solid.counted });
     Object.assign(solid, { ...again, version: solid.version + 1 });
     return true;
   }
   let changed = false;
   const seen = new Set();
-  for (const part of partsOf(solid.hull)) {
+  for (const part of partsOf(solid.hull, solid.counted)) {
     seen.add(part.mesh);
     const sign = signOf(part);
     const was = solid.signs.get(part.mesh);
