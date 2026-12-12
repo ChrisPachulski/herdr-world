@@ -847,3 +847,23 @@ test('the reworked sortie stages the water ignition and ice contact, then restor
     effect.dispose();
   }
 });
+
+test('each slot door folds from the inside of its hinge to cover the stowed leg', () => {
+  const { g, parts } = hull();
+  const bounds = (door) => {
+    g.updateMatrixWorld(true);
+    return new THREE.Box3().setFromObject(door, true);
+  };
+  for (const side of ['l', 'r']) {
+    const door = parts.made.nodes['geardoor_' + side];
+    const pivot = parts.made.nodes['gear_' + side].getWorldPosition(new THREE.Vector3());
+    const open = bounds(door);
+    assert.ok(pivot.x < open.min.x || pivot.x > open.max.x);
+    parts.poseGear(1);
+    const shut = bounds(door);
+    assert.ok(shut.min.x < pivot.x && shut.max.x > pivot.x, side + ' covers its slot');
+    assert.ok(shut.min.y > 0.5, side + ' clear of the deck');
+    parts.poseGear(0);
+    assert.ok(bounds(door).equals(open));
+  }
+});

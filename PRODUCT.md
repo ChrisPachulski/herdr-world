@@ -185,6 +185,18 @@ typed in the world goes to that pane or is refused with the reason.
   a flight seen through the windows; the dip to dark lasts under half a second. With a
   window open N is still the next that needs the owner, and in the seat it does nothing.
 
+### Finding a session
+
+- The start screen lists the fleet while the deck loads. Sessions remain usable if the
+  3D view cannot start. A click or Enter on a search result opens its window.
+- The magnifier or K opens search. Command K or Ctrl K works in a reply box too.
+  Search includes machine, space, ship, session, pane, folder, status and question.
+  The oldest waiting question comes first, then other questions, finished sessions,
+  runs of at least 30 minutes, unsure sessions, other work and idle sessions.
+- The browser tab shows the number waiting. Systems offers desktop alerts while the
+  page is hidden, off by default. They announce a new wait or finish without naming
+  the session or including terminal contents.
+
 ### The session window
 
 Its layout is a binding commitment (see Brand Commitments). Beyond that:
@@ -201,6 +213,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   the screen with its styling for this.
 - The reply box names where the reply goes. Ctrl C stops a working agent (the page sends
   it Esc). The agent's status line heads the window's Systems page.
+- Draft text belongs to its machine and pane and survives a reload in the same browser
+  tab when session storage is available. Images stay with that pane while the page
+  remains open. A late send result leaves later edits and attachments alone.
 - Images go with a reply (since 2026-11-25): pasted into the reply box or dropped on the
   window, up to four, PNG, JPEG, GIF or WebP up to 10 MB each, shown as thumbnails that
   can be taken out again. Each is written at once to the agent's own machine, under
@@ -225,6 +240,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   one stray key approved a pull request): one key must never approve anything.
 - A reply or close to a pane that has the focus on its machine is refused once, since
   someone may be typing there; sending again goes through.
+- A fresh question drops a pending keyboard choice even if the answer labels match.
+  The bridge rechecks the state sequence and visible screen before sending an answer,
+  and refuses an old choice or a simultaneous second answer for the same pane.
 
 ### Sessions and spaces
 
@@ -303,6 +321,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   first answering bridge in `fleet.json`.
 - When the bridge restarts, an open page reloads itself and comes back where the owner
   stood, unless a reply is half written.
+- The bridge keeps polling at its usual rate. While a machine is online, a change in
+  its last-seen time alone sends no new fleet picture. On disconnect the page gets
+  the last successful time.
 
 ### Not built yet
 
@@ -310,7 +331,7 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   other's pairings.
 - Time in a state counts from when the bridge first saw it ("over" when it began earlier).
 - A finished session stays marked finished until it is looked at in Herdr itself.
-- Work of over thirty minutes is not flagged, and an arriving session has no animation.
+- An arriving session has no animation.
 
 ## Brand Commitments
 

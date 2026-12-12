@@ -349,3 +349,13 @@ pilots' whole tick stayed under 9.2 ms through both layouts (load 6 to 7). Put o
 last out at frame 485 against 471); at 40 a frame the places fall behind the solids and the last
 comes 87 frames later. `report().costs` gives them (`spotsMost` the most a frame spent on places,
 `spotsAsked` the most candidates a frame asked); `resetCosts()` starts them over.
+
+## The crew aboard a ship
+
+`cast/aboard.json` (git-ignored with the rest of `cast/`) names, by ship id, the figures that live inside that ship: `{ "planetexpress": ["bender.glb", "amy.glb", "farnsworth.glb", "hermes.glb", "zoidberg.glb"] }`. A checkout without it, or a file that does not load, has nobody aboard and throws nothing. `aboard.js` puts them in the ship's room when the owner boards (`cabin.js`), moves them each frame while the owner is aboard and takes them away when the owner leaves.
+
+- Each figure has a home room by its file name (`HOME` in `aboard.js`). Where its home has no spot it can stand in clear (the Planet Express ship's game room and passage are too small and too full of doorways), it lives in the room through a doorway from it with the most floor, and a file not named there gets a room by its own stream.
+- The room is at true size, so a figure stands at its file's own height and walks at its walk clip's measured pace (`gait`), the clip played faster or slower with its speed.
+- A spot is taken only where a ring of 0.3 m round the feet is all floor the plan lets feet stand on (the plan's floors already stop short of the drawn walls); greeting and habits, which put the arms out, are played only at spots where the ring of 0.45 m (the hall's saluting elbow at true size) is clear. No spot is in a doorway's way, by where the owner arrives in a room, by an anchor, or by a control.
+- Ways are found over a 0.1 m grid of the deck's floor clear by 0.15 m round the feet, and pulled straight wherever every 5 cm of the line is clear. Only the deck's largest joined stretch is used, so no one stands where it cannot walk to the rest.
+- Figures keep 1.1 m between their spots and goals, one walks through a doorway at a time, a walker holds while the owner or another figure is close ahead and turns back after 5 s, and the crew are no obstacle to the owner's feet.

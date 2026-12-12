@@ -4,6 +4,7 @@
 // The arrays and the numbers beside them are all a worker can hand back; hologram.js makes
 // them into geometry.
 import { THREE } from '../storyboard/rig.js';
+import { shipFacts } from './holofacts.js';
 import { buildShip, hideGround } from './ships/index.js';
 
 // The meshes a ship is seen by: everything shown, the landing gear down as it stands on
@@ -96,6 +97,7 @@ export function traceShip(id) {
   });
   return {
     id,
+    facts: shipFacts(craft.userData.spec, sizes),
     faces: new Float32Array(faces),
     normals: new Float32Array(normals),
     lines: new Float32Array(lines),

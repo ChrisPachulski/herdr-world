@@ -17,6 +17,7 @@ globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContex
 
 const { THREE } = await import('../../../storyboard/rig.js');
 const { standAt, walkStep, walkThrough, porchAt, walkedHalf, doorwayOf, hullMap, floorsAt, onStorey, seenFrom } = await import('../../floorplan.js');
+const { roomProbe } = await import('../probe.mjs');
 const { missedJoins } = await import('../testkit.mjs');
 const { PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
 const roomPart = await import('./room.js');
@@ -359,44 +360,18 @@ async function inside() {
   scene.updateMatrixWorld(true);
   // Solid faces only: what writes depth and is not a faint glow.
   const solid = [];
-  const boxes = new Map();
   scene.traverse((child) => {
     const m = Array.isArray(child.material) ? child.material[0] : child.material;
     if (!child.isMesh || !m || m.visible === false || m.depthWrite === false || (m.transparent && m.opacity < 0.5)) return;
-    child.geometry.computeBoundingBox();
-    const box = child.geometry.boundingBox.clone().applyMatrix4(child.matrixWorld);
-    solid.push({ child, box });
-    boxes.set(child, box);
+    solid.push(child);
   });
-  // A 2 m bucket grid over x and z, so a ray meets only the meshes near it.
-  const cell = 2;
-  const buckets = new Map();
-  for (const entry of solid) {
-    for (let i = Math.floor(entry.box.min.x / cell); i <= Math.floor(entry.box.max.x / cell); i += 1) {
-      for (let j = Math.floor(entry.box.min.z / cell); j <= Math.floor(entry.box.max.z / cell); j += 1) {
-        const key = `${i},${j}`;
-        if (!buckets.has(key)) buckets.set(key, []);
-        buckets.get(key).push(entry.child);
-      }
-    }
-  }
-  const caster = new THREE.Raycaster();
-  const cast = (from, to, far) => {
-    caster.set(from, to);
-    caster.far = far;
-    const near = new Set();
-    const x1 = from.x + to.x * far, z1 = from.z + to.z * far;
-    for (let i = Math.floor(Math.min(from.x, x1) / cell); i <= Math.floor(Math.max(from.x, x1) / cell); i += 1) {
-      for (let j = Math.floor(Math.min(from.z, z1) / cell); j <= Math.floor(Math.max(from.z, z1) / cell); j += 1) for (const c of buckets.get(`${i},${j}`) ?? []) near.add(c);
-    }
-    return caster.intersectObjects([...near].filter((c) => caster.ray.intersectsBox(boxes.get(c)) && boxes.get(c).distanceToPoint(from) <= far), false)[0] ?? null;
-  };
+  const cast = roomProbe(solid);
   // The upward faces, binned on a 0.5 m grid, for the many rays straight down.
   const bin = 0.5;
   const tops = new Map();
   const corner = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   const edge = [new THREE.Vector3(), new THREE.Vector3()];
-  for (const { child } of solid) {
+  for (const child of solid) {
     const m = Array.isArray(child.material) ? child.material[0] : child.material;
     const position = child.geometry.attributes.position;
     const index = child.geometry.index;

@@ -8,6 +8,7 @@
 // deck's own reflection map), a grain of scuffs and grime over the paint, and the shade a droid
 // casts on itself, which Blender bakes onto every vertex (kit.py shade_in). The paints are
 // world/blender/models.js's, shared with every other model the page reads from Blender.
+import { GRAPHICS } from '../graphics.js';
 import { THREE } from '../../storyboard/rig.js';
 import { bytesOf, modelOf, finish, lamp } from '../blender/models.js';
 
@@ -25,8 +26,10 @@ export function mirrored(texture) {
 // The two models, read once as this module loads and kept to copy from. Their meshes carry only
 // their material's name until a copy is painted.
 const read = (name) => bytesOf(new URL('./' + name + '.glb', import.meta.url)).then(modelOf);
-const MODELS = { astromech: await read('astromech'), protocol: await read('protocol') };
-const model = (kind) => MODELS[kind];
+// The tow has a protocol droid at every level. Only the roaming crew needs
+// the other model. Start the independent reads together.
+const [astro, walker] = await Promise.all([GRAPHICS.crew ? read('astromech') : null, read('protocol')]);
+const model = (kind) => kind === 'astromech' ? astro : walker;
 
 // What every droid of a kind shares, made once for each reflection map.
 const COMMON = new Map();

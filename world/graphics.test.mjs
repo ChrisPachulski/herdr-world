@@ -48,3 +48,29 @@ test('in Node, with no page, the level is medium', () => {
   assert.equal(LEVEL, 'medium');
   assert.equal(GRAPHICS, SETTINGS.medium);
 });
+
+test('a still deck draws at 30 Hz and reading at 8 Hz, while movement and transitions wake it immediately', async () => {
+  const { createCadence } = await import('./graphics.js');
+  for (const hz of [60, 90, 120, 144]) {
+    const next = createCadence();
+    const sample = (offset, options) => {
+      const frames = Array.from({ length: hz }, (_, i) => next(offset + i * 1000 / hz, options));
+      return [frames.filter(Boolean).length, frames.filter((f) => f?.draw).length];
+    };
+    assert.deepEqual(sample(0, {}), [30, 30]);
+    assert.deepEqual(sample(1000, { panel: true }), [30, 8]);
+    assert.deepEqual(sample(2000, { active: true }), [hz, hz]);
+    assert.deepEqual(sample(3000, { active: true, panel: true }), [hz, hz]);
+    assert.deepEqual(sample(4000, { hidden: true }), [0, 0]);
+    assert.ok(next(5000, { panel: true }).draw, 'first visible frame');
+    assert.ok(next(5001, {}).draw, 'immediately on dismissing the panel');
+    assert.ok(next(5002, { active: true }).draw, 'first frame of a walk');
+  }
+});
+
+test('a slow device and long pauses never trigger a burst of catch-up frames', async () => {
+  const { createCadence } = await import('./graphics.js');
+  const next = createCadence();
+  for (const now of [0, 55, 110, 205, 90000]) assert.ok(next(now, {}).draw);
+  assert.equal(next(90001, {}), null);
+});

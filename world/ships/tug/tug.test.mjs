@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { walkStep, standAt } from '../../floorplan.js';
+import { roomProbe } from '../probe.mjs';
 import { missedJoins } from '../testkit.mjs';
 import { THREE } from '../../../storyboard/rig.js';
 import { kit } from '../../../storyboard/shipkit.js';
@@ -627,23 +628,18 @@ const probe = (() => {
       child.geometry.computeBoundingSphere();
       solid.push(child);
     });
-    kept = { solid, caster: new THREE.Raycaster() };
+    kept = roomProbe(solid);
     return kept;
   };
 })();
-const strike = (origin, direction, far) => {
-  const { solid, caster } = probe();
-  caster.set(new THREE.Vector3(...origin), new THREE.Vector3(...direction).normalize());
-  caster.far = far;
-  return caster.intersectObjects(solid, false)[0] ?? null;
-};
+const strike = (origin, direction, far) => probe()(new THREE.Vector3(...origin), new THREE.Vector3(...direction).normalize(), far);
 const named = (object) => { for (let at = object; at; at = at.parent) if (at.name) return at.name; return ''; };
 // Every floor the feet can reach from the cab's spawn, at `step`, with the doors open.
 const standable = (step = 0.1) => {
   const key = (x, z, y) => `${Math.round(x / step)},${Math.round(z / step)},${Math.round(y * 20)}`;
   const [sx, sy, sz] = plan.areas[0].spawn.at;
   const first = standAt(plan, sx, sz, sy, true);
-  const seen = new Map([[key(sx, sz, first.y), { x: sx, y: first.y, z: sz, area: first.area.id }]]);
+  const seen = new Map([[key(sx, sz, first.y), { x: sx, y: first.y, z: sz, area: first.area }]]);
   const queue = [...seen.values()];
   for (let head = 0; head < queue.length; head += 1) {
     const at = queue[head];
@@ -652,7 +648,7 @@ const standable = (step = 0.1) => {
       const z = at.z + oz * step;
       const found = standAt(plan, x, z, at.y, true);
       if (!found || seen.has(key(x, z, found.y))) continue;
-      const next = { x, y: found.y, z, area: found.area.id };
+      const next = { x, y: found.y, z, area: found.area };
       seen.set(key(x, z, found.y), next);
       queue.push(next);
     }
@@ -670,14 +666,18 @@ test('on a 10 cm grid over every walkable floor, a ray down from 0.5 m hits a dr
   assert.deepEqual(gaps.slice(0, 40), [], `${gaps.length} gaps`);
 });
 
-// Open: 486 faults at the last run (eye within 0.1 m of the outboard walls and bulkhead jambs, feet through
-// the door frame's far side). Run with TUGWALLS=1 to list the first 40.
-test('walking at each wall and doorway jamb stops the eye short of the near plane and the feet short of the wall', { skip: !process.env.TUGWALLS && 'wall probe open, see the comment' }, () => {
+// Find reachable starts on the fine grid first. Flooding at 40 cm directly
+// jumped over 32 cm treads and never reached the lower storey.
+test('walking at each wall and doorway jamb stops the eye short of the near plane and the feet short of the wall', () => {
   const eye = plan.eye;
   const heads = [];
   for (let k = 0; k < 8; k += 1) heads.push([Math.sin((k * Math.PI) / 4), Math.cos((k * Math.PI) / 4)]);
   const faults = [];
-  for (const start of standable(0.4)) {
+  const [sx, , sz] = plan.areas[0].spawn.at;
+  const everyFourth = (d) => Math.abs(d / 0.4 - Math.round(d / 0.4)) < 1e-6;
+  const starts = standable().filter((p) => everyFourth(p.x - sx) && everyFourth(p.z - sz));
+  assert.deepEqual(new Set(starts.map((p) => p.area)), new Set(plan.areas.map((a) => a.id)));
+  for (const start of starts) {
     for (const [hx, hz] of heads) {
       let feet = { x: start.x, y: start.y, z: start.z };
       const standing = (x, z) => standAt(plan, x, z, feet.y, true);
