@@ -469,7 +469,7 @@ const MANIFOLD = { x: TRUNK.x, z0: PART - THICK / 2 - 0.62, z1: PART - THICK / 2
 const BOARD = { x: -WALL + 0.36, z0: -7.55, z1: -4.75, y1: FLOOR + 1.85 };
 const BENCH = { x0: -WALL, x1: -3.75, z0: -4.3, z1: FORE };
 // The thrust bay's feed lines come down each side wall to head height: the feet keep off them.
-const LINES = { inset: 0.75 };
+const LINES = { inset: 0.95 };
 // The feed header across the thrust bay's deckhead.
 const HEADER = { y: TOP - 0.18, r: 0.15, z: PART - THICK / 2 - 0.42 };
 
@@ -478,7 +478,7 @@ export const AREAS = [
     ...ENGINES,
     blocks: [
       ...ENGINES.blocks,
-      { kind: 'rect', at: [-WALL + 0.3, (BOARD.z0 + BOARD.z1) / 2], half: [0.3, (BOARD.z1 - BOARD.z0) / 2] },                                    // the switchboard
+      { kind: 'rect', at: [-WALL + 0.3, (BOARD.z0 + BOARD.z1) / 2], half: [0.3, (BOARD.z1 - BOARD.z0) / 2 + 0.17] },                                    // the switchboard
       { kind: 'rect', at: [(BENCH.x0 + BENCH.x1) / 2, (BENCH.z0 + BENCH.z1) / 2], half: [(BENCH.x1 - BENCH.x0) / 2, (BENCH.z1 - BENCH.z0) / 2] },  // the workbench
     ],
   },
@@ -488,7 +488,7 @@ export const AREAS = [
       ...THRUST.blocks,
       { kind: 'rect', at: [WALL - LINES.inset / 2, (AFT + PART) / 2], half: [LINES.inset / 2, (PART - THICK / 2 - AFT) / 2] },                     // the feed lines down the port side
       { kind: 'rect', at: [-WALL + LINES.inset / 2, (AFT + PART) / 2], half: [LINES.inset / 2, (PART - THICK / 2 - AFT) / 2] },                    // and the starboard side
-      { kind: 'rect', at: [MANIFOLD.x, (MANIFOLD.z0 + MANIFOLD.z1) / 2], half: [MANIFOLD.half + 0.05, (MANIFOLD.z1 - MANIFOLD.z0) / 2 + 0.05] },  // the feed manifold under the trunk
+      { kind: 'rect', at: [MANIFOLD.x, (MANIFOLD.z0 + MANIFOLD.z1) / 2], half: [MANIFOLD.half + 0.19, (MANIFOLD.z1 - MANIFOLD.z0) / 2 + 0.16] },  // the feed manifold under the trunk
     ],
   },
 ];

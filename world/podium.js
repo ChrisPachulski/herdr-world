@@ -10,9 +10,9 @@
 // ships waiting in the stores for a space, each with its name on a board over it.
 import { THREE, sign, text, fitFont } from '../storyboard/rig.js';
 import { CZ as HUB_Z, EYE, EMIT, T, FACE } from './deck.js';
-import { SHIPS } from './ships/index.js';
+import { CATALOG as SHIPS } from './ships/catalog.js';
 import { createProjector, LIFT, POOL } from './hologram.js';
-import { shipFacts, split, hullSpot, scaleBar } from './holofacts.js';
+import { split, hullSpot, scaleBar } from './holofacts.js';
 
 const EMIT_Y = EMIT;                                // the top of the podium's emitter column
 const IDLE_SIZE = 13;                               // metres a stores ship is projected at, its length or its height, the larger
@@ -571,14 +571,13 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
       const next = [...ids];
       if (next.join() === spare.join()) return;
       spare = next;
-      projector.warm(spare);
       paintNames();
       lightNames(idleOn);
       if (idleOn && !spare.includes(idleOn)) idleAt = -Infinity;
     },
     // The sheet has opened. `onDeck` is true when the owner is walking the deck, not aboard or
     // away; then, near enough to the podium, the deck's own projection is framed. `ships` are
-    // traced while the page is idle, so a change of pick swaps without a hitch.
+    // traced on demand. Preparing just the next one keeps the other ships in the stores.
     open({ onDeck, ships = [] }) {
       place();
       const near = onDeck && Math.hypot(walker.position.x, walker.position.z - HUB_Z) < REACH;
@@ -586,7 +585,7 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
       el('founder').dataset.stage = mode;
       document.body.dataset.founder = mode;
       Object.assign(turn, { angle: -Math.PI / 2 - 0.3, speed: AUTO, tilt: 0, zoom: 1, input: -Infinity, dragging: null });
-      projector.warm(ships);
+      projector.warm(ships.slice(0, 1));
       if (near) {
         back = { stand: walker.position.clone(), yaw: walker.yaw(), pitch: camera.rotation.x, lift: walker.lift() };
         const go = frameDeck();
@@ -608,16 +607,19 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
     facts: () => facts,
     spot: () => ({ ...spot }),
     aim: () => ({ deck: deckAim, stage: stageAim }),
-    tick(seconds, dt = 1 / 60) {
+    tick(seconds, dt = 1 / 60, covered = false) {
       now = seconds;
-      // Sheet shut: the stores' ships take turns over the podium.
-      if (!mode && !shown) {
+      // The stores take turns only while the podium can be seen. Leave the
+      // current projection in place behind a session without fetching the next.
+      if (!mode && !shown && !covered && seen()) {
         if (spare.length && seconds - idleAt > IDLE_EVERY) {
           const next = spare[(spare.indexOf(idleOn) + 1) % spare.length];
           idleAt = seconds;
           if (next !== idleOn) {
             idleOn = next;
             projector.show(next, seconds);
+            const following = spare[(spare.indexOf(next) + 1) % spare.length];
+            if (following !== next) projector.warm([following]);
           }
         } else if (!spare.length && idleOn) {
           idleOn = null;
@@ -631,7 +633,7 @@ export function createPodium({ deck, renderer, camera, walker, seen = () => true
       if (on !== painted) {
         painted = on;
         const spec = SHIPS.find((ship) => ship.id === on);
-        facts = spec ? shipFacts(spec, shape().sizes) : null;
+        facts = spec ? shape().facts : null;
         el('founder-stage').dataset.empty = String(!facts);
         paintFacts();
         if (!mode && !shown) paintBoard(spec ?? null);

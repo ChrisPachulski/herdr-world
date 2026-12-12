@@ -60,6 +60,7 @@ export default {
   accent: ACCENT,
   paint: PAINT,
   build,
+  gear: 'none',                                     // the dock and cradles stay behind, the keel is fixed
   // Where Jet sits in the hull, for the view from the bridge before anyone is inside.
   hullSeat: HULL_SEAT,
   seat: { eye: HELM.eye, look: HELM.look, light: HULL_SEAT.light },

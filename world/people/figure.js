@@ -292,10 +292,28 @@ export async function readCast(manifest, load, base = CAST) {
   return out;
 }
 
-async function loadCast() {
-  const response = await fetch(CAST).catch(() => null);
-  if (!response?.ok) return new Map();
-  return readCast(await response.json(), fetchFigure);
+// Read the manifest once. The people named in it come out with their ship,
+// including a ship towed in later. Cache the promise so paired ships can
+// share one file even if they arrive in the same frame.
+export function createCast(manifest, fetch = fetchFigure) {
+  const figures = new Map(Object.keys(manifest).map((id) => [id, []]));
+  const files = new Map();
+  const ships = new Map();
+  const once = (url) => {
+    if (!files.has(url.href)) files.set(url.href, fetch(url));
+    return files.get(url.href);
+  };
+  function load(id) {
+    if (!figures.has(id)) return;
+    if (!ships.has(id)) {
+      const pending = readCast({ [id]: manifest[id] }, once).then((cast) => {
+        figures.set(id, cast.get(id));
+      });
+      ships.set(id, pending);
+    }
+    return ships.get(id);
+  }
+  return { figures, load };
 }
 
 // The one figure every ship's pilot is, with the ships' own cast on it (figure.cast).
@@ -308,7 +326,11 @@ export async function loadFigure(url, fallback = STANDIN) {
     console.warn('The figure ' + url + ' is not there; the stand-in is read instead.');
     figure = await fetchFigure(fallback);
   }
-  figure.cast = await loadCast();
+  const response = await fetch(CAST).catch(() => null);
+  const manifest = response?.ok ? await response.json().catch(() => null) : null;
+  const cast = createCast(manifest ?? {});
+  figure.cast = cast.figures;
+  figure.loadCast = cast.load;
   return figure;
 }
 

@@ -4,40 +4,27 @@
 // well-known ships the owner named.
 import { THREE } from '../../storyboard/rig.js';
 import { kit } from '../../storyboard/shipkit.js';
-import kestrel from './kestrel.js';
-import mule from './mule.js';
-import lancer from './lancer.js';
-import halo from './halo.js';
-import twinhull from './twinhull.js';
-import anvil from './anvil.js';
-import tug from './tug.js';
-import manta from './manta.js';
-import spindle from './spindle.js';
-import heron from './heron.js';
-import wasp from './wasp.js';
-import trident from './trident.js';
-import rocinante from './rocinante.js';
-import slave1 from './slave1.js';
-import ebonhawk from './ebonhawk.js';
-import falcon from './falcon.js';
-import enterprise from './enterprise.js';
-import arwing from './arwing.js';
-import milano from './milano.js';
-import naboo from './naboo.js';
-import dodgers from './dodgers.js';
-import hailmary from './hailmary.js';
-import ranger from './ranger.js';
-import endurance from './endurance.js';
-import invisiblejet from './invisiblejet.js';
-import tardis from './tardis.js';
-import irongiant from './irongiant.js';
-import serenity from './serenity.js';
-import tie from './tie.js';
-import planetexpress from './planetexpress.js';
-import razorcrest from './razorcrest.js';
-import bebop from './bebop.js';
+import { CATALOG } from './catalog.js';
 
-export const SHIPS = [kestrel, mule, lancer, halo, twinhull, anvil, tug, manta, spindle, heron, wasp, trident, rocinante, slave1, ebonhawk, falcon, enterprise, arwing, milano, naboo, dodgers, hailmary, ranger, endurance, invisiblejet, tardis, irongiant, serenity, tie, planetexpress, razorcrest, bebop];
+// The deck needs names for the whole fleet, but a ship's code and hull only
+// when it has a berth. The projector runs the same loader in its own worker.
+export const SHIPS = CATALOG.slice();
+const loading = new Map();
+export async function loadShip(id) {
+  const index = CATALOG.findIndex((ship) => ship.id === id);
+  if (index < 0) throw Error('Unknown ship ' + id);
+  if (!loading.has(id)) {
+    loading.set(id, import(`./${id}.js`).then(({ default: ship }) => {
+      if (ship.id !== id || typeof ship.build !== 'function') throw Error('Invalid ship ' + id);
+      SHIPS[index] = ship;
+      return ship;
+    }));
+  }
+  return loading.get(id);
+}
+
+// The offline contract checker, size measurements and tests build ships synchronously.
+if (import.meta.url.startsWith('file:')) await Promise.all(CATALOG.map(({ id }) => loadShip(id)));
 
 // One ship, ready to stand on a berth. The hull is a group of its own inside the craft, so it
 // can be hidden while the owner is aboard. `accent` recolours the trim, as a bay does;
@@ -45,6 +32,7 @@ export const SHIPS = [kestrel, mule, lancer, halo, twinhull, anvil, tug, manta, 
 // What build() returns (its moving parts) is kept on the craft for the boarding scene.
 export function buildShip(id, accent, { livery } = {}) {
   const spec = SHIPS.find((ship) => ship.id === id);
+  if (!spec?.build) throw Error(`Ship ${id} has not loaded yet`);
   const craft = new THREE.Group();
   const hull = new THREE.Group();
   craft.add(hull);

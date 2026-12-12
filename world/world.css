@@ -33,7 +33,8 @@ button:disabled { background: var(--rule); color: var(--sub); cursor: default; }
 #compass { position: fixed; top: 18px; left: 0; right: 0; margin-inline: auto; width: fit-content; display: flex; align-items: center; gap: 14px; padding: 10px 18px 8px 12px; background: var(--plate); border: 1px solid var(--rule); border-radius: 4px; max-width: max(min(720px, 92vw), min(960px, calc(100vw - 400px))); }
 #compass[data-state="blocked"] { border-color: var(--alert); }
 /* Over a session's window the compass rides small in the top bar's right end. */
-body[data-panel="open"] #compass { z-index: 12; top: 3px; left: auto; right: 48px; margin-inline: 0; padding: 4px 12px 2px 8px; gap: 8px; max-width: min(40rem, 50vw); }
+body[data-panel="open"] #compass { z-index: 12; top: 2px; left: auto; right: 48px; margin-inline: 0; padding: 2px 12px 1px 8px; gap: 8px; max-width: min(40rem, 45vw); }
+body[data-panel="open"] #crosshair { display: none; }
 body[data-panel="open"] #compass #needle { width: 22px; height: 22px; }
 body[data-panel="open"] #compass-count { font-size: 1rem; }
 body[data-panel="open"] #compass-who { font-size: 0.8rem; }
@@ -69,11 +70,60 @@ body:has(#cockpit:not([hidden])) #toast { left: calc(24px + var(--card) + 16px);
 body:has(#orbit:not([hidden])) #toast { right: calc(24px + var(--card) + 16px); }
 
 
-#enter { position: fixed; inset: 0; display: grid; align-content: center; justify-items: start; gap: 18px; padding: 8vh max(6vw, 24px); background: linear-gradient(90deg, rgba(2, 4, 10, 0.94) 0, rgba(2, 4, 10, 0.86) min(84rem, 78%), rgba(2, 4, 10, 0.4) 100%); }
-#enter h1 { font: 700 clamp(3rem, 7vw, 5.5rem)/0.9 var(--face); letter-spacing: 0.04em; text-transform: uppercase; }
-#enter-line { font: 500 1.35rem/1.3 var(--face); letter-spacing: 0.06em; text-transform: uppercase; color: var(--sub); max-width: min(84ch, 100%); }
-#enter-line[data-state="blocked"] { color: var(--alert); }
-#enter-go { font-size: 1.4rem; padding: 14px 26px 10px; }
+#enter { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, min(43rem, 100%)); align-content: start; justify-items: start; gap: clamp(12px, 2.2vh, 24px); padding: max(68px, 14vh) max(6vw, 24px) 5vh; overflow-y: auto; background: linear-gradient(90deg, rgb(2 4 10 / 0.96), rgb(2 4 10 / 0.78) min(34rem, 64%), rgb(2 4 10 / 0.16)); }
+#enter h1 { font: 700 clamp(3rem, min(7vw, 10vh), 5.5rem)/0.92 var(--face); letter-spacing: 0.04em; text-transform: uppercase; }
+#enter-line { font: 500 clamp(1rem, 2.6vh, 1.35rem)/1.3 var(--face); letter-spacing: 0.06em; text-transform: uppercase; color: var(--sub); }
+#enter-go { font-size: 1.22rem; padding: 13px 24px 10px; }
+body:has(#enter:not([hidden])) :is(#crosshair, #compass) { display: none; }
+
+/* The same board on arrival and over the deck. Leave the right side open to the hangar. */
+#session-home, #sessions { width: 100%; min-width: 0; min-height: 0; }
+#sessions { display: flex; flex-direction: column; max-height: min(50vh, 34rem); background: rgb(7 12 20 / 0.95); border-top: 2px solid var(--holo); border-bottom: 1px solid var(--rule); }
+.find-session { flex: none; display: flex; gap: 12px; align-items: center; padding: 0 16px; background: rgb(120 186 255 / 0.05); }
+.find-session:focus-within { box-shadow: inset 0 0 0 1px var(--holo); }
+.find-session svg, #session-dismiss svg { width: 19px; height: 19px; flex: none; fill: none; stroke: var(--holo); stroke-width: 1.6; stroke-linecap: round; }
+#session-search { padding: 14px 0; background: none; font: 1rem/1.3 var(--read); color: var(--ink); width: 100%; min-width: 0; border: 0; outline: none; }
+#session-search::placeholder { color: var(--sub); }
+#session-empty { padding: 22px 16px; color: var(--sub); border-top: 1px solid var(--rule); }
+#session-list { min-height: 0; overflow-y: auto; scroll-snap-type: y proximity; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; overscroll-behavior: contain; }
+#session-list button { scroll-snap-align: start; --signal: var(--sub); position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: auto auto; gap: 3px 16px; align-items: baseline; width: 100%; text-align: left; padding: 12px 18px 12px 36px; background: none; color: var(--ink); border-radius: 0; border-top: 1px solid var(--rule); font: 500 0.9rem/1.3 var(--read); text-transform: none; letter-spacing: normal; }
+#session-list button::before { content: ""; position: absolute; width: 8px; height: 8px; top: 19px; left: 15px; border-radius: 50%; background: var(--signal); }
+#session-list [data-status="blocked"] { --signal: var(--alert); background: rgb(255 90 54 / 0.07); }
+#session-list [data-status="done"] { --signal: var(--done); }
+#session-list [data-status="working"] { --signal: var(--holo); }
+#session-list :is([data-status="unknown"], [data-status="long"]) { --signal: var(--amber); }
+#session-list button:hover, #sessions:focus-within #session-list [aria-selected="true"] { background: rgb(124 203 255 / 0.11); box-shadow: inset 3px 0 var(--signal); }
+#session-list button:disabled { opacity: 0.62; }
+.session-name, .session-place, .session-question { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-name { font-size: 1.05rem; font-weight: 620; }
+.session-place { grid-column: 1; grid-row: 2; color: var(--sub); }
+.session-condition, .session-age, .session-draft { font: 600 0.97rem/1 var(--face); letter-spacing: 0.08em; text-transform: uppercase; }
+.session-condition { grid-area: 1 / 2; text-align: right; color: var(--signal); }
+.session-age { grid-area: 1 / 3; text-align: right; color: var(--sub); min-width: 5rem; }
+.session-question { grid-column: 1 / -1; margin-top: 4px; color: #ffcabf; }
+.session-draft { grid-area: 2 / 2 / 3 / 4; text-align: right; color: var(--holo); }
+#session-picker { margin: min(11vh, 100px) auto auto; width: min(43rem, calc(100% - 32px)); border: 1px solid var(--rule); padding: 0; background: var(--plate); color: var(--ink); }
+#session-picker::backdrop { background: rgb(1 4 9 / 0.78); }
+#session-picker #sessions { max-height: min(70vh, 36rem); }
+#session-picker header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 18px; }
+#session-heading { font: 700 1.7rem/1 var(--face); letter-spacing: 0.04em; text-transform: uppercase; }
+#session-dismiss { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; background: var(--plate); border: 1px solid var(--rule); }
+#session-dismiss:hover { border-color: var(--holo); }
+.session-alerts { display: flex; align-items: center; gap: 8px; font: 0.95rem/1.4 var(--read); }
+.session-alerts input { width: 18px; height: 18px; accent-color: var(--holo); }
+@media (max-width: 640px) {
+  #enter { padding-inline: 16px; }
+  #enter-line { font-size: 1rem; }
+  #enter h1 { font-size: min(3rem, 11.5vw); }
+  #session-list button { padding-inline: 26px 10px; column-gap: 8px; }
+  #session-list button::before { left: 9px; }
+  .session-age { min-width: 0; }
+  .session-condition, .session-age, .session-draft { font-size: 0.85rem; }
+}
+@media (max-height: 520px) {
+  #enter { grid-template-rows: auto; align-content: start; padding: 26px 16px; gap: 10px; }
+  #enter h1 { font-size: 2rem; }
+}
 
 /* A session's window (PRODUCT.md principle 5 for its buttons). It fills the screen: a plate in
    the top bar names the space, its machine and its ship; the sessions are tabs beneath it, with
@@ -152,6 +202,7 @@ body[data-skin="tardis"] {
 
 /* The plate: the space, then its machine and its ship. Hovering it offers renaming. */
 #panel-top { position: relative; display: flex; align-items: center; padding: 0 48px; background: var(--w-bar); border-bottom: 1px solid var(--w-edge); }
+#compass:not([hidden]) ~ #panel #panel-top { padding-right: calc(min(40rem, 45vw) + 64px); }
 #panel-plate { position: relative; display: flex; align-items: baseline; gap: 14px; min-width: 0; white-space: nowrap; }
 #panel-tabs-title { font: 600 1.06rem/1 var(--w-label); letter-spacing: 0.04em; color: var(--w-bone); overflow: hidden; text-overflow: ellipsis; }
 #panel-tabs-sub { font: 500 0.88rem/1 var(--w-read); color: var(--w-dim); }
@@ -370,7 +421,23 @@ body[data-skin="tardis"] #panel-fob b:nth-of-type(3) { height: 12px; }
 /* A narrow window: tighter margins, the struts and the drawer's labels give way. */
 @media (max-width: 760px) {
   #panel-top, #panel-main { padding-inline: 16px; }
+  /* Keep the destination visible beside the wait count, even on a long space name. */
+  #compass:not([hidden]) ~ #panel #panel-top { padding-right: 132px; }
+  body[data-panel="open"] #compass { top: 7px; right: 16px; padding: 5px 8px 3px; }
+  body[data-panel="open"] #compass :is(#needle, #compass-who) { display: none; }
+  #panel-plate { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 28px; gap: 2px 6px; }
+  #panel-tabs-sub { font-size: 0.75rem; }
+  #panel #panel-space-rename { grid-area: 1 / 2 / 3 / 3; }
+  #panel #panel-space-rename .tip { left: auto; right: 0; }
   #panel-tabs { margin-inline: 16px; }
+  #panel-tabs-list { flex: 1; mask-image: none; }
+  #panel-tabs-list li { flex: none; min-width: 0; max-width: 100%; }
+  #panel #panel-tabs-list button { min-width: 0; gap: 7px; padding-inline: 10px; }
+  #panel #panel-tabs-list button[aria-current] { font-size: 1.16rem; }
+  #panel-tabs-list button small { flex: none; }
+  #panel-now { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; }
+  #panel-now-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+  #panel-sent { grid-column: 2 / -1; margin-left: 0; }
   #panel-drawer { left: 16px; right: 16px; }
   #panel-new-grid { grid-template-columns: 64px 1fr 1fr; }
   #panel::before { display: none; }

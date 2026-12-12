@@ -29,16 +29,18 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { digest, topicOf, meterOf, plainOf } from '../world/screen.js';
+import { meterOf, plainOf } from '../world/screen.js';
+import { createDialogs, createStream, indexSnapshot } from './live.mjs';
+export { parseDialog } from './live.mjs';
+import { CATALOG } from '../world/ships/catalog.js';
 import { LEVELS, DEFAULT } from '../world/graphics.js';
 import { tidyName, defaultTab, defaultSpace, mayName, due, screenText, sessionPrompt, spacePrompt, findClaude, asker, RECHECK } from './names.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// The ships modelled on real ones: each ship file says what it is modelled on in `after`,
-// and an original says ''. Read from the files' text, so the bridge loads no 3D code.
-export const KNOWN = knownShips(path.join(root, 'world', 'ships'));
+// A guest goes first. Reading the names needs neither 3D code nor a scan of the ship sources.
+export const KNOWN = new Set(CATALOG.filter((ship) => ship.after).map((ship) => ship.id));
 // Each ship's size, from world/ships/sizes.json (world/ships/sizes.mjs keeps it), so a ship
 // is never berthed where it and the one in front of it or behind it cannot both be.
 export const SIZES = shipSizes(path.join(root, 'world', 'ships', 'sizes.json'));
@@ -188,11 +190,11 @@ const told = new Map();                             // machine id -> { at, kept 
 const claimed = new Map();                          // 'machine/workspace' -> { ship, at }: ships this bridge asked another for
 const claimDir = path.join(keepDir, 'claims');
 const held = new Map();                             // agent key -> { status, seq, since, approx }
-const dialogs = new Map();                          // agent key -> { seq, dialog }
+const dialogs = createDialogs();
+const sendingKeys = new Set();                     // one decision in flight per pane, across all open pages
 const meters = new Map();                           // agent key -> { at, seq, meter }: its status line, and when it was read
 const origins = new Map();                          // agent key -> { workspace, cwd }: where a new session beside it goes
-const clients = new Set();
-let lastSent = '';
+const { clients, publish, connect, disconnect } = createStream(picture);
 
 function pace() {
   return clients.size ? PACE.watched : PACE.idle;
@@ -1019,96 +1021,14 @@ function save() {
   }
 }
 
-function clean(line) {
-  return line
-    .replace(/\s{2,}[│┃┌┐└┘├┤╭╮╰╯].*$/, '')       // a box beside the text, as a preview stands beside a question's answers
-    .replace(/^\s*[│┃] ?/, '')
-    .replace(/[╭╮╰╯┌┐└┘├┤─╌━│┃]+/g, ' ')
-    .replace(/\s+$/, '');
-}
-
-// A list answered with the arrow keys: the row holding the pointer and the rows lined up
-// with it. `on` marks the row Enter would accept. One row alone is not a list.
-function pickList(lines) {
-  const pointer = /^(\s*)[❯›>]\s(\S.*)$/;
-  const from = Math.max(0, lines.length - 14);
-  let at = lines.length - 1;
-  while (at >= from && !pointer.test(lines[at])) at -= 1;
-  if (at < from) return [];
-  const row = new RegExp(`^\\s{${lines[at].match(pointer)[1].length + 2}}(\\S.*)$`);
-  let first = at;
-  while (first > from && row.test(lines[first - 1])) first -= 1;
-  let end = at;
-  while (end < lines.length - 1 && row.test(lines[end + 1])) end += 1;
-  if (end === first) return [];
-  return lines.slice(first, end + 1).map((line, i) => ({ label: (first + i === at ? line.match(pointer)[2] : line.match(row)[1]).trim().slice(0, 80), on: first + i === at }));
-}
-
-// Pull the question and its answers out of a waiting agent's screen. Numbered answers come
-// back as `options`, each pressed by its number, with its first line as `label` and the
-// lines under it (an answer's description, or the rest of a long one) as `detail`, whole;
-// an arrow-key list comes back as `choices`.
-export function parseDialog(screen) {
-  const lines = screen.split('\n').map(clean).filter((line) => line.trim());
-  const option = /^(\s*(?:[❯›>]\s*)?)(\d)\.\s+(.+)$/;
-  let last = -1;
-  for (let i = lines.length - 1; i >= Math.max(0, lines.length - 14); i -= 1) {
-    if (option.test(lines[i])) {
-      last = i;
-      break;
-    }
-  }
-  const tail = lines.slice(-16).map((line) => line.slice(0, 220));
-  if (last < 0) {
-    const asked = [...lines].reverse().slice(0, 10).find((line) => line.includes('?'));
-    return { question: (asked || lines[lines.length - 1] || '').trim().slice(0, 200), options: [], choices: pickList(lines), context: [], tail };
-  }
-  // Walk up from the last answer. A long answer wraps onto lines of its own, indented to
-  // where its text began, so those lines belong to the answer above them.
-  const found = [];
-  let first = last;
-  let carried = [];
-  for (let i = last; i >= Math.max(0, last - 24); i -= 1) {
-    const hit = lines[i].match(option);
-    if (hit) {
-      found.unshift({ key: hit[2], label: hit[3].replace(/\s+/g, ' ').trim().slice(0, 200), detail: carried.join(' ').replace(/\s+/g, ' ').trim().slice(0, 600) });
-      carried = [];
-      first = i;
-      if (hit[2] === '1') break;
-    } else if (/^\s{4,}\S/.test(lines[i]) && i > 0) {
-      carried.unshift(lines[i].trim());
-    } else {
-      break;
-    }
-  }
-  // Text after the last answer that is indented like a wrapped line belongs to it too.
-  for (let i = last + 1; i < lines.length && /^\s{4,}\S/.test(lines[i]) && !option.test(lines[i]); i += 1) {
-    const end = found[found.length - 1];
-    end.detail = `${end.detail} ${lines[i].trim()}`.trim().slice(0, 600);
-  }
-  const question = (lines[first - 1] || '').trim().slice(0, 200);
-  const context = lines.slice(Math.max(0, first - 5), Math.max(0, first - 1)).map((line) => line.trim().slice(0, 220));
-  return { question, options: found, choices: [], context, tail };
-}
-
 // One workspace's agents in the order of Herdr's tab bar, each with the tab it is in (and
 // whether other agents share it), the label on its pane if it has one, and the pane of the
 // one whose state changed last. Herdr numbers every state change on a machine, so the
 // highest number belongs to the session that was worked in last. A tab's place in Herdr's
 // list is its place in the tab bar, and a tab nobody has named is labelled with that place.
 export function sessions(snapshot, workspaceId) {
-  const tabs = (snapshot.tabs ?? []).filter((tab) => tab.workspace_id === workspaceId);
-  const here = snapshot.agents.filter((agent) => agent.workspace_id === workspaceId);
-  const list = here
-    .map((agent, i) => ({ agent, i, at: tabs.findIndex((tab) => tab.tab_id === agent.tab_id) }))
-    .sort((a, b) => (a.at < 0 ? tabs.length : a.at) - (b.at < 0 ? tabs.length : b.at) || a.i - b.i)
-    .map(({ agent, at }) => ({
-      agent,
-      label: (snapshot.panes ?? []).find((pane) => pane.pane_id === agent.pane_id)?.label || null,
-      tab: at < 0 ? null : { id: tabs[at].tab_id, place: at + 1, label: tabs[at].label || String(at + 1), named: !!tabs[at].label && tabs[at].label !== String(at + 1), shared: here.filter((other) => other.tab_id === tabs[at].tab_id).length > 1 },
-    }));
-  const last = list.reduce((best, item) => (!best || (item.agent.state_change_seq ?? 0) > (best.agent.state_change_seq ?? 0) ? item : best), null);
-  return { list, latest: last ? last.agent.pane_id : null };
+  const { list = [], latest = null } = indexSnapshot(snapshot).get(workspaceId) ?? {};
+  return { list, latest };
 }
 
 // Keep what an agent's status line said. A screen that shows no status line, as a dialog
@@ -1139,22 +1059,9 @@ async function readMeter(machine) {
   publish();
 }
 
-async function readDialog(machine, agent, seq) {
-  try {
-    const screen = await run(['agent', 'read', agent.pane, '--source', 'visible', '--lines', '120'], label(machine));
-    keepMeter(agent, screen);
-    const dialog = parseDialog(screen);
-    // What the session is on now, for the projection: its name only says how it began.
-    let topic = null;
-    try {
-      topic = topicOf(digest(screen, dialog.question));
-    } catch {
-      topic = null;
-    }
-    dialogs.set(agent.key, { seq, dialog: { ...dialog, topic } });
-  } catch (error) {
-    dialogs.set(agent.key, { seq, dialog: { question: '', options: [], choices: [], context: [], tail: [], error: reason(error) } });
-  }
+async function readDialog(machine, agent) {
+  const screen = await dialogs.read(agent, () => run(['agent', 'read', agent.pane, '--source', 'visible', '--lines', '120'], label(machine)));
+  if (screen !== null) keepMeter(agent, screen);
   publish();
 }
 
@@ -1185,12 +1092,7 @@ function entryOf(machine, snapshot, agent, tab, label, now, fresh) {
   };
   origins.set(key, { workspace: agent.workspace_id, cwd: agent.cwd || '' });
   if (entry.status === 'blocked') {
-    const known = dialogs.get(key);
-    if (known && known.seq === agent.state_change_seq) entry.dialog = known.dialog;
-    else if (!known || known.seq !== `reading:${agent.state_change_seq}`) {
-      dialogs.set(key, { seq: `reading:${agent.state_change_seq}`, dialog: null });
-      readDialog(machine, entry, agent.state_change_seq);
-    }
+    if (dialogs.needsRead(entry)) readDialog(machine, entry);
   } else {
     dialogs.delete(key);
   }
@@ -1221,20 +1123,24 @@ async function poll(machine) {
   try {
     const snapshot = JSON.parse(await run(['api', 'snapshot'], label(machine), POLL_TIMEOUT)).result.snapshot;
     const fresh = !machine.polled;
+    const index = indexSnapshot(snapshot);
     machine.workspaces = [...snapshot.workspaces].sort((a, b) => a.number - b.number).map((workspace) => {
-      const { list, latest } = sessions(snapshot, workspace.workspace_id);
+      const { list, latest, folder, shells } = index.get(workspace.workspace_id);
       return {
         id: workspace.workspace_id,
         label: workspace.label || workspace.workspace_id,
-        shells: snapshot.panes.filter((pane) => pane.workspace_id === workspace.workspace_id && !pane.agent).length,
-        folder: snapshot.panes.find((pane) => pane.workspace_id === workspace.workspace_id && pane.cwd)?.cwd ?? '',
+        shells,
+        folder,
         latest: latest ? `${machine.id}/${latest}` : null,
         agents: list.map(({ agent, tab, label }) => entryOf(machine, snapshot, agent, tab, label, now, fresh)),
       };
     });
     berth(machine);
     const live = new Set(machine.workspaces.flatMap((workspace) => workspace.agents.map((agent) => agent.key)));
-    for (const known of [held, meters, origins]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) known.delete(key);
+    for (const known of [held, meters, origins]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) {
+      known.delete(key);
+      dialogs.delete(key);
+    }
     machine.panes = snapshot.panes.length;
     machine.online = true;
     machine.polled = true;
@@ -1490,14 +1396,6 @@ function shipSizes(file) {
   }
 }
 
-function knownShips(folder) {
-  try {
-    return new Set(readdirSync(folder).filter((name) => name.endsWith('.js')).filter((name) => /\bafter:\s*(?:'[^']+'|"[^"]+")/.test(readFileSync(path.join(folder, name), 'utf8'))).map((name) => name.slice(0, -3)));
-  } catch {
-    return new Set();                               // no ship files here: every ship counts the same
-  }
-}
-
 function picture() {
   return {
     host: os.hostname().split('.')[0],
@@ -1524,7 +1422,7 @@ function picture() {
       // A machine that is not answering keeps its spaces in its bay, dark, with no sessions.
       workspaces: (machine.online ? machine.workspaces : darkSpaces(machine.workspaces, berths[machine.id]).map((workspace) => ({ ...workspace, custom: workspace.custom ?? config.systems?.[`${machine.id}/${workspace.system}`] ?? null }))).map(({ folder, ...workspace }) => ({
         ...workspace,
-        agents: workspace.agents.map((agent) => ({ ...agent, meter: meters.get(agent.key)?.meter ?? agent.meter, dialog: agent.status === 'blocked' ? dialogs.get(agent.key)?.dialog ?? agent.dialog : null })),
+        agents: workspace.agents.map((agent) => ({ ...agent, meter: meters.get(agent.key)?.meter ?? agent.meter, dialog: dialogs.get(agent) })),
       })),
     })),
   };
@@ -1597,13 +1495,6 @@ export function saveGraphics(file, body) {
 // it makes its renderer at.
 export function fillPage(html, token, level) {
   return html.replace('__HERDR_WORLD_TOKEN__', token).replace('__HERDR_WORLD_GRAPHICS__', level);
-}
-
-function publish() {
-  const body = JSON.stringify(picture());
-  if (body === lastSent) return;
-  lastSent = body;
-  for (const client of clients) client.write(`data: ${body}\n\n`);
 }
 
 function find(machineId, pane) {
@@ -1787,11 +1678,31 @@ async function api(req, res, url) {
   }
   if (url.pathname === '/api/keys') {
     const keys = Array.isArray(body.keys) ? body.keys : [];
-    if (!keys.length || keys.length > 8 || !keys.every((key) => typeof key === 'string' && KEY.test(key))) {
+    if (keys.length !== 1 || !keys.every((key) => typeof key === 'string' && KEY.test(key))) {
       send(res, 400, { error: 'Those keys are not ones this page may send.' });
       return;
     }
+    // Stop and Cancel both send Esc, but are decisions about different states.
+    const stopping = body.stop === true && keys[0] === 'esc';
+    const matches = (now) => now && (stopping
+      ? now.status === 'working' && now.seq === body.seq
+      : dialogs.matches(now, body));
+    const changed = () => {
+      machine.nextPoll = 0;
+      send(res, 409, { code: 'question_changed', error: 'The session changed. Check it again before sending.' });
+    };
+    if (sendingKeys.has(agent.key) || !matches(agent)) return changed();
+    sendingKeys.add(agent.key);
     try {
+      // A snapshot can be several seconds old. Verify the state and the actual
+      // screen again, including when a pointer has moved without changing seq.
+      const [answer] = await Promise.all([
+        run(['api', 'snapshot'], label(machine), POLL_TIMEOUT),
+        stopping ? null : readDialog(machine, agent),
+      ]);
+      const fresh = JSON.parse(answer).result.snapshot.agents.find((item) => item.pane_id === agent.pane);
+      if (!fresh || fresh.agent_status !== agent.status || (fresh.state_change_seq ?? 0) !== agent.seq || !matches(find(machine.id, agent.pane).agent)) return changed();
+      if (!stopping) dialogs.delete(agent.key);        // never accept this receipt twice
       const out = await run(['agent', 'send-keys', agent.pane, ...keys], label(machine), 20000);
       console.log(`sent keys [${keys.join(' ')}] to ${machine.id}/${agent.pane}`);
       // Look again before the page hears back. If the key answered the dialog, the agent
@@ -1801,13 +1712,15 @@ async function api(req, res, url) {
         await new Promise((resolve) => setTimeout(resolve, 350));
         if (!machine.busy) await poll(machine);
         const now = find(machine.id, agent.pane).agent;
-        const mark = held.get(agent.key);
-        if (now && now.status === 'blocked' && mark && dialogs.get(agent.key)?.seq === mark.seq) await readDialog(machine, now, mark.seq);
+        if (now?.status === 'blocked' && dialogs.needsRead(now)) await readDialog(machine, now);
       }
       machine.nextPoll = 0;
       send(res, 200, { ok: true, result: out.trim().slice(0, 400) });
     } catch (error) {
+      machine.nextPoll = 0;
       send(res, 502, { error: reason(error) });
+    } finally {
+      sendingKeys.delete(agent.key);
     }
     return;
   }
@@ -1956,11 +1869,10 @@ export const server = http.createServer(async (req, res) => {
         return;
       }
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-      res.write(`data: ${JSON.stringify(picture())}\n\n`);
       // The first page to open wakes every machine's polling at once.
       if (!clients.size) for (const machine of fleet) if (machine.online || !machine.polled) machine.nextPoll = 0;
-      clients.add(res);
-      req.on('close', () => clients.delete(res));
+      connect(res);
+      req.on('close', () => disconnect(res));
       return;
     }
     if (url.pathname.startsWith('/api/')) {
@@ -1988,8 +1900,18 @@ export const server = http.createServer(async (req, res) => {
       res.writeHead(404).end('not found');
       return;
     }
+    // Modules and models can be large and can change between visits. Validate
+    // against disk even on a warm load. The page, events and API never enter here.
+    const { size, mtimeNs, ctimeNs } = await stat(file, { bigint: true });
+    const etag = `W/"${size}-${mtimeNs}-${ctimeNs}"`;
+    res.setHeader('cache-control', 'private, no-cache');
+    res.setHeader('etag', etag);
+    if (req.headers['if-none-match']?.split(',').some((tag) => tag.trim() === etag)) {
+      res.writeHead(304).end();
+      return;
+    }
     const data = await readFile(file);
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
     res.end(data);
   } catch (error) {
     if (!res.headersSent) res.writeHead(error.code === 'ENOENT' ? 404 : 500);

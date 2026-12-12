@@ -5,19 +5,15 @@
 // Facing a docked ship, or the sign over its berth, and pressing F boards it; voyage.js
 // and cabin.js take it from there.
 // Agent names and screen text come from terminals, so they are only ever set as text.
-import { THREE } from '../storyboard/rig.js';
-import { CZ as HUB_Z, DAIS } from './deck.js';
-import { STATE_LABEL, known, nameOf, tabOf, sharedTab, ctxOf, leadOf, topicLine, waitedLine, sinceShort, strung, strand, darkLine } from './words.js';
+import { STATE_LABEL, roster, known, nameOf, tabOf, sharedTab, ctxOf, leadOf, topicLine, waitedLine, sinceShort, strung, strand, darkLine } from './words.js';
 import { digest, topicOf, meterOf, blocksOf, spansOf, unmarked } from './screen.js';
 import { createFounder, swapOf, swapAboard, startedLine } from './founder.js';
 import { createCorner } from './corner.js';
-import { SHIPS } from './ships/index.js';
-import { bayConsoles, bayLead } from './bays.js';
-import { shipReach, createSight, REACH } from './facing.js';
+import { CATALOG as SHIPS } from './ships/catalog.js';
+import { createSessions } from './sessions.js';
+import { createDrafts } from './drafts.js';
 import { guardAnswer } from './answer-keys.js';
 import { LEVEL, LEVELS } from './graphics.js';
-import { pilotOpens, takesAim } from './people/pilots.js';
-
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
 const ARROWS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below']];  // short, so the answers take two rows, not three
 const SPARE_KEYS = [...ARROWS, ['enter', 'Enter', 'Accept the highlighted answer'], ['1', '1', 'First answer'], ['2', '2', 'Second answer'], ['3', '3', 'Third answer']];
@@ -45,13 +41,21 @@ const ago = (agent, now) => {
   return since === 'NOW' ? 'just now' : since.toLowerCase();
 };
 
-export function createHud({ token, canvas, camera, walker, fleet, ships, board, helm, away, here, stale, podium, screen, pilots = () => null }) {
+export function createHud({ token, canvas, stale }) {
+  // Sessions are available before the deck, including on a machine without WebGL.
+  let walker, fleet, ships, board, helm, podium, screen, targets;
+  let away = () => false;
+  let here = () => null;
+  let pilots = () => null;
+  let urgent = [];
   const el = (id) => document.getElementById(id);
   // The key being handled now, until the browser is done with it. A key that brings up a box
   // (F at a seat or the podium, H at the helm, a control that starts a reply) must not type
   // itself into that box as well, so each box a key can bring up takes the keyboard by take().
   let keyNow = null;
   window.addEventListener('keydown', (event) => {
+    // Run before Systems and the other overlays can consume a key.
+    if (chosen && (event.key !== 'Enter' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)) choose(null);
     keyNow = event;
     setTimeout(() => keyNow === event && (keyNow = null));
   }, true);
@@ -59,11 +63,6 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     if (keyNow && !typing(keyNow.target)) keyNow.preventDefault();
     box.focus();
   };
-  const forward = new THREE.Vector3();
-  const toward = new THREE.Vector3();
-  const hit = new THREE.Vector3();
-  const ray = new THREE.Ray();
-  const struck = createSight(() => performance.now() / 1000);  // the hull of a ship whose box the owner stands in, asked a few times a second
   let state = null;
   let live = false;
   let started = false;
@@ -72,12 +71,12 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   let facingPodium = false;                         // the dot is on the ship podium: F opens the New space sheet
   let facingBay = null;                             // the dot is on a crew bay's console: F opens that machine's most urgent session
   let facingPilot = null;                           // the dot is on a ship's pilot: F opens its ship's session (openPilot)
-  // The podium as a box in the world, for the line of sight to strike.
-  const podiumBox = new THREE.Box3(new THREE.Vector3(-DAIS, 0, HUB_Z - DAIS), new THREE.Vector3(DAIS, 7.5, HUB_Z + DAIS));
   let openKey = null;
   let lastNeed = null;                              // the agent N last went to
   let visited = null;                               // the agent the view is turned aside for while its panel is open
-  let confirmFocused = false;
+  const drafts = createDrafts();
+  let draft = null;
+  const pressing = new Set();
   let keysShown = '';
   let armedAt = 0;                                  // keyboard answers are ignored until this time
   let chosen = null;                                // the answer button picked from the keyboard, not yet sent
@@ -96,12 +95,11 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   let endFocused = false;                           // the bridge said that session's pane has the focus
   let renaming = null;                              // { kind: 'space' | 'session', key }: what is being renamed
   let naming = false;                               // a new name has been sent and the bridge has not answered
-  let sending = false;                              // a reply has been sent and the bridge has not answered
-  let shots = [];                                   // images going with the reply: { url, path, state: 'up' | 'ready' }
   let stopping = false;                             // a stop has been sent and the bridge has not answered
   let pick = '';                                    // the launcher picked in the New session drawer
   const sent = new Map();                           // agent key -> the last thing this page sent it, and when
   let reader = null;
+  let readNumber = 0;
   let toastTimer = null;
   let lastFrame = 0;
 
@@ -138,9 +136,8 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
 
   // Waiting agents first, longest wait first; then the finished ones nobody has seen.
   function needing() {
-    const entries = fleet.entries();
-    const by = (status) => entries.filter((entry) => entry.status === status).sort((a, b) => a.agent.since - b.agent.since);
-    return [...by('blocked'), ...by('done')];
+    const places = new Map(fleet?.entries().map((item) => [item.key, item]));
+    return urgent.map((item) => ({ ...places.get(item.agent.key), ...item, key: item.agent.key }));
   }
 
   function toast(message) {
@@ -163,6 +160,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   const SHOTS = { max: 4, bytes: 10 * 1024 * 1024, types: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] };
   function paintShots() {
     const strip = el('panel-shots');
+    const shots = draft?.shots ?? [];
     strip.replaceChildren(...shots.map((shot, i) => {
       const item = document.createElement('figure');
       item.className = 'shot';
@@ -176,23 +174,14 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       drop.setAttribute('aria-label', `Take image ${i + 1} out of the reply`);
       drop.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
       drop.addEventListener('click', () => {
-        dropShot(shot);
+        draft.remove(shot);
+        paintShots();
         el('panel-text').focus();
       });
       item.append(image, drop);
       return item;
     }));
     strip.hidden = !shots.length;
-  }
-  function dropShot(shot) {
-    URL.revokeObjectURL(shot.url);
-    shots = shots.filter((item) => item !== shot);
-    paintShots();
-  }
-  function clearShots() {
-    for (const shot of shots) URL.revokeObjectURL(shot.url);
-    shots = [];
-    paintShots();
   }
   function addShots(files) {
     const found = lookup(openKey);
@@ -206,17 +195,17 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
         note('error', `That image is over ${SHOTS.bytes / 1024 / 1024} MB.`);
         continue;
       }
-      if (shots.length >= SHOTS.max) {
+      if (draft.shots.length >= SHOTS.max) {
         note('warn', `A reply takes up to ${SHOTS.max} images.`);
         break;
       }
       const shot = { url: URL.createObjectURL(file), path: null, state: 'up' };
-      shots.push(shot);
-      upload(shot, file, found);
+      draft.shots.push(shot);
+      upload(shot, file, found, draft);
     }
     paintShots();
   }
-  async function upload(shot, file, found) {
+  async function upload(shot, file, found, owner) {
     let out;
     try {
       const query = `machine=${encodeURIComponent(found.machine.id)}&pane=${encodeURIComponent(found.agent.pane)}`;
@@ -226,15 +215,17 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     } catch (error) {
       out = { ok: false, error: error?.name === 'TimeoutError' ? 'The image took more than a minute to send.' : 'The bridge did not answer.' };
     }
-    if (!shots.includes(shot)) return;              // taken out, or the window moved on, while it went
+    if (!owner.shots.includes(shot)) return;
     if (out.ok) {
       shot.path = out.path;
       shot.state = 'ready';
-      paintShots();
     } else {
-      dropShot(shot);
-      note('error', out.error || 'The image did not get through.');
+      owner.remove(shot);
+      const message = out.error || 'The image did not get through.';
+      if (owner === draft) note('error', message);
+      else toast(`${nameOf(found.agent)} on ${found.machine.name} · ${message}`);
     }
+    if (owner === draft) paintShots();
   }
 
   // The compass shows only while someone needs the owner (PRODUCT.md: "a compass that points to
@@ -247,7 +238,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     compass.hidden = !waiting.length;
     if (!waiting.length) return;
     const first = waiting[0];
-    const aboard = away();
+    const aboard = away() || !first.at;
     compass.dataset.state = 'blocked';
     compass.dataset.aboard = aboard ? 'yes' : 'no';
     el('compass-count').textContent = `${waiting.length} NEED${waiting.length === 1 ? 'S' : ''} YOU`;
@@ -272,108 +263,8 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     who.replaceChildren(name, `\u00a0\u00b7 ${parts.slice(1).join(' \u00b7 ')}`);  // a leading space would be dropped
   }
 
-  // What the dot in the middle of the view is on: the hull of a docked ship, the sign over
-  // its berth, or the ship podium, whichever the line of sight strikes first. A sign and its
-  // ship are the same thing to face: F boards the ship. A waiting session's projection hangs
-  // before its ship and never stops that: N answers it, and so does F with no ship behind it.
-  // Only when the line strikes nothing does the ship nearest to it count.
   function paintFacing(now) {
-    camera.getWorldDirection(forward);
-    ray.set(camera.position, forward);
-    const docked = away() ? [] : ships().filter((ship) => ship.state === 'docked');
-    let best = null;
-    let bestAt = Infinity;
-    let craft = null;
-    let nearest = Infinity;
-    let solid = Infinity;                           // the nearest struck that the owner does not stand inside: a pilot is faced before it
-    // A ship's pilot on the deck (people/pilots.js aimed), weighed against what is struck below.
-    const man = !away() ? pilots()?.aimed(camera.position, forward) : null;
-    const strike = (reach, ship) => {
-      if (reach >= nearest) return;
-      nearest = reach;
-      craft = ship;
-    };
-    for (const entry of fleet.entries()) {
-      if (!entry.sign) continue;
-      const closing = forward.dot(entry.sign.face);
-      const reach = closing ? toward.subVectors(entry.sign.at, camera.position).dot(entry.sign.face) / closing : -1;
-      if (reach <= 0 || reach >= 60) continue;
-      hit.copy(camera.position).addScaledVector(forward, reach).sub(entry.sign.at);
-      if (Math.abs(hit.dot(entry.sign.right)) < entry.sign.w / 2 + 0.3 && Math.abs(hit.y) < entry.sign.h / 2 + 0.3 && reach < bestAt) {
-        best = entry;
-        bestAt = reach;
-      }
-    }
-    for (const ship of docked) {
-      // Standing within a ship's box, just got out of it, the line leaves the box whichever way
-      // it points: there the ship is faced only when the line strikes its hull (facing.js).
-      const reach = shipReach(ray, ship, REACH, struck);
-      if (reach !== null) strike(reach, ship);
-      // A ship's box struck before a pilot, who may stand inside it under a wing or a saucer,
-      // takes the aim from the pilot only where the hull itself is struck first.
-      if (reach !== null && man && reach < man.reach) {
-        const hullAt = ship.box.containsPoint(camera.position) ? reach : struck(ray, ship.hull, REACH);
-        if (hullAt !== null) solid = Math.min(solid, hullAt);
-      }
-    }
-    for (const space of fleet.spaces()) {
-      if (!ray.intersectBox(space.box, hit)) continue;
-      const ship = docked.find((item) => item.key === space.berth);
-      const reach = hit.distanceTo(camera.position);
-      if (ship && reach < 110) strike(reach, ship);
-      if (ship && reach < 110 && !space.box.containsPoint(camera.position)) solid = Math.min(solid, reach);
-    }
-    let podiumHit = false;
-    if (!away() && ray.intersectBox(podiumBox, hit)) {
-      const reach = hit.distanceTo(camera.position);
-      if (!podiumBox.containsPoint(camera.position)) solid = Math.min(solid, reach);
-      if (reach < 48 && reach < nearest && reach < bestAt) {
-        nearest = reach;
-        best = null;
-        craft = null;
-        podiumHit = true;
-      }
-    }
-    // A crew bay's console, read from close by, comes before anything seen through the glass.
-    let bayHit = null;
-    if (!away()) {
-      for (const desk of bayConsoles()) {
-        const closing = forward.dot(desk.face);
-        if (closing >= 0 || toward.subVectors(camera.position, desk.at).dot(desk.face) <= 0) continue;
-        const reach = toward.subVectors(desk.at, camera.position).dot(desk.face) / closing;
-        if (reach <= 0 || reach > 6) continue;
-        hit.copy(camera.position).addScaledVector(forward, reach).sub(desk.at);
-        if (Math.abs(hit.dot(desk.right)) < desk.w / 2 + 0.2 && Math.abs(hit.dot(desk.up)) < desk.h / 2 + 0.2) bayHit = desk;
-      }
-    }
-    if (bayHit) {
-      best = null;
-      craft = null;
-      podiumHit = false;
-    }
-    // A ship's pilot on the deck, before anything behind it (people/pilots.js aimed): struck, or
-    // the dot near it when no sign is struck; a hull, a name or the podium struck nearer than it
-    // keeps the aim, but not a name's box or the podium's that the owner stands inside (whose
-    // reach is nought whichever way the owner looks).
-    const pilotHit = !bayHit && takesAim(man, solid, best ? bestAt : Infinity) ? man : null;
-    if (pilotHit) {
-      best = null;
-      craft = null;
-      podiumHit = false;
-    }
-    if (!best && !craft && !podiumHit && !bayHit && !pilotHit) {
-      // Nothing is under the dot. Take the ship nearest to it.
-      let closest = 0.9;
-      for (const ship of docked) {
-        toward.set(ship.home.x - camera.position.x, ship.home.y + Math.min(6, ship.tall * 0.45) - camera.position.y, ship.home.z - camera.position.z);
-        const far = toward.length();
-        const dot = toward.dot(forward) / far;
-        if (far < 110 && dot > closest) {
-          closest = dot;
-          craft = ship;
-        }
-      }
-    }
+    const { best, craft, podiumHit, bayHit, pilotHit } = targets.face();
     facing = best;
     facingShip = craft;
     facingPodium = podiumHit;
@@ -553,9 +444,12 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       el('panel-talk').replaceChildren(line('note', 'Reading its screen.'));
       el('panel-screen').textContent = '';
     }
-    const asked = openKey;
+    const asked = ++readNumber;
+    clearTimeout(reader);
+    if (document.hidden) return;
     const out = await call(`/api/read?machine=${encodeURIComponent(found.machine.id)}&pane=${encodeURIComponent(found.agent.pane)}&lines=160`);
-    if (asked !== openKey) return;
+    if (asked !== readNumber) return;
+    reader = setTimeout(() => readScreen(false), 4000);
     if (!out.ok) {
       talkShown = '';
       el('panel-talk').replaceChildren(line('note', `Its screen could not be read: ${out.error || 'no answer'}`));
@@ -569,31 +463,45 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     paintPanel();
   }
 
-  async function press(key, say) {
+  document.addEventListener('visibilitychange', () => {
+    if (!openKey) return;
+    if (document.hidden) {
+      choose(null);
+      clearTimeout(reader);
+    } else readScreen(false);
+  });
+  window.addEventListener('blur', () => choose(null));
+  window.addEventListener('pointerdown', () => { if (chosen) choose(null); }, true);
+
+  async function press(key, say, revision) {
     const found = lookup(openKey);
-    if (!found) return;
-    for (const button of el('panel-keys').children) button.disabled = true;
-    const out = await call('/api/keys', { machine: found.machine.id, pane: found.agent.pane, keys: [key] });
-    if (out.ok) sent.set(found.agent.key, { what: `\u201c${say}\u201d`, at: Date.now() });
-    toast(out.ok ? `Sent ${say} to ${found.machine.name}` : out.error || 'The bridge did not answer.');
-    setTimeout(() => {
-      for (const button of el('panel-keys').children) button.disabled = false;
+    if (!live || !found || !revision || revision !== found.agent.dialog?.revision || pressing.has(openKey)) return;
+    const { machine, agent } = found;
+    choose(null);
+    pressing.add(agent.key);
+    paintKeys(found);
+    const out = await call('/api/keys', { machine: machine.id, pane: agent.pane, keys: [key], seq: agent.seq, revision });
+    pressing.delete(agent.key);
+    if (out.ok) sent.set(agent.key, { what: `“${say}”`, at: Date.now() });
+    toast(out.ok ? `Sent ${say} to ${machine.name}` : out.error || 'The bridge did not answer.');
+    if (openKey === agent.key) {
+      paintPanel();
       readScreen(false);
-    }, 1400);
+    }
   }
 
   // Stop a working agent (Ctrl C in the window). Esc is what interrupts it in its own terminal.
   async function stop() {
     const found = lookup(openKey);
     if (!found) return;
-    if (found.agent.status !== 'working' || stopping) return;
+    if (!live || found.agent.status !== 'working' || stopping) return;
     stopping = true;
-    const out = await call('/api/keys', { machine: found.machine.id, pane: found.agent.pane, keys: ['esc'] });
+    const out = await call('/api/keys', { machine: found.machine.id, pane: found.agent.pane, keys: ['esc'], seq: found.agent.seq, stop: true });
     if (out.ok) sent.set(found.agent.key, { what: 'a stop', at: Date.now() });
     toast(out.ok ? `Stop sent to ${nameOf(found.agent)}` : out.error || 'The bridge did not answer.');
     setTimeout(() => {
       stopping = false;
-      readScreen(false);
+      if (openKey === found.agent.key) readScreen(false);
     }, 1400);
   }
 
@@ -612,12 +520,18 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   function paintKeys(found) {
     const options = found.agent.dialog?.options ?? [];
     const choices = found.agent.dialog?.choices ?? [];
-    const shown = `${found.agent.key}|${options.map((option) => `${option.key}:${option.label}:${option.detail ?? ''}`).join('|')}|${choices.map((choice) => `${choice.on ? '>' : ''}${choice.label}`).join('|')}`;
+    const revision = found.agent.dialog?.revision;
+    const disabled = !live || pressing.has(found.agent.key);
+    const shown = JSON.stringify([found.agent.key, found.agent.seq, revision, disabled, nameOf(found.agent)]);
     if (shown === keysShown) return;
     keysShown = shown;
     // The answers just changed under the owner's eyes; give them a moment before a key counts.
     armedAt = performance.now() + 600;
     choose(null);
+    if (!revision) {
+      el('panel-keys').replaceChildren();
+      return;
+    }
     const who = `${found.machine.name}, ${nameOf(found.agent)}`;
     // Numbered answers are pressed by number. An arrow-key list gets Up, Down and an Enter
     // that names the answer it would accept. Anything else gets the spare keys.
@@ -647,7 +561,8 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       // A click sends at once; Space or Enter on the button never does (see answer-keys.js), so
       // from the keyboard only the two-key rule below can send it.
       guardAnswer(button);
-      button.addEventListener('click', () => press(key, button.dataset.say));
+      button.disabled = disabled;
+      button.addEventListener('click', () => press(key, button.dataset.say, revision));
       return button;
     }));
   }
@@ -659,11 +574,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     return item;
   }
 
-  // The warning against leaving a typed reply goes once the reply is sent or cleared.
-  function replyGone() {
-    if (!el('panel-text').value.trim() && el('panel-tabs-note').textContent.startsWith('Send or clear')) tabsNote('', '');
-  }
-  el('panel-text').addEventListener('input', replyGone);
+  el('panel-text').addEventListener('input', (event) => draft?.edit(event.target.value));
 
   function tabsNote(kind, message) {
     el('panel-tabs-note').dataset.kind = kind;
@@ -813,6 +724,8 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     const found = lookup(openKey);
     const panel = el('panel');
     if (!found) {
+      choose(null);
+      keysShown = '';
       panel.dataset.status = 'gone';
       el('panel-tabs').hidden = true;
       el('panel-meter').hidden = true;
@@ -863,12 +776,16 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     el('panel-dialog').hidden = !waiting;
     el('panel-form').hidden = waiting;
     if (waiting) {
-      el('panel-question').textContent = agent.dialog ? agent.dialog.question || 'It is waiting at a question this page could not read. The foot of its screen is below: read it before you answer.' : 'Reading its question.';
-      el('panel-screen').hidden = !agent.dialog || Boolean(agent.dialog.question);
-      el('panel-why').hidden = !view?.why;
-      el('panel-why').textContent = view?.why ?? '';
-      el('panel-wants').hidden = !view?.wants;
-      el('panel-wants').textContent = view?.wants ?? '';
+      const dialog = agent.dialog;
+      el('panel-question').textContent = !dialog ? 'Reading its question.'
+        : dialog.error ? 'The question could not be read. Trying again.'
+          : !dialog.revision ? 'Restart the bridge to enable verified answers.'
+            : dialog.question || 'Read the foot of the screen before you answer.';
+      el('panel-screen').hidden = !dialog || Boolean(dialog.question);
+      el('panel-why').hidden = !dialog?.why;
+      el('panel-why').textContent = dialog?.why ?? '';
+      el('panel-wants').hidden = !dialog?.wants;
+      el('panel-wants').textContent = dialog?.wants ?? '';
       paintKeys(found);
       return;
     }
@@ -883,8 +800,10 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   // keyboard, so the next N goes on to the next agent and is not typed into a reply.
   function openPanel(key, touring = false) {
     if (!lookup(key)) return;
+    if (sessions.isOpen()) sessions.close();
+    draft?.unconfirm();
     openKey = key;
-    confirmFocused = false;
+    draft = drafts.forPane(key);
     renaming = null;
     ending = null;
     choosing = false;
@@ -893,9 +812,10 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     tabsShown = '';
     meterShown = '';
     tabsNote('', '');
-    walker.release();
-    el('panel-text').value = '';
-    clearShots();
+    walker?.release();
+    el('enter').hidden = true;
+    el('panel-text').value = draft.text;
+    paintShots();
     note('', '');
     el('panel').hidden = false;
     document.body.dataset.panel = 'open';
@@ -903,28 +823,37 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     el('target').hidden = true;
     paintPanel();
     readScreen(true);
-    clearInterval(reader);
-    reader = setInterval(() => readScreen(false), 4000);
     take(touring || lookup(key).agent.status === 'blocked' ? el('panel-talk') : el('panel-text'));
     paintPanel();
+    showCorner();
   }
 
   function closePanel() {
     pilots()?.attend(null);
-    clearShots();
+    draft?.unconfirm();
+    draft = null;
+    el('panel-text').value = '';
+    paintShots();
     choose(null);
     renaming = null;
     openKey = null;
     ending = null;
     choosing = false;
-    clearInterval(reader);
+    clearTimeout(reader);
+    readNumber++;
+    // A hidden editor can keep focus until the next paint and swallow a
+    // quick T at the helm. Release it before returning control to the deck.
+    if (el('panel').contains(document.activeElement)) document.activeElement.blur();
     el('panel').hidden = true;
+    el('enter').hidden = started;
+    sessions.paint(true);
+    showCorner();
     delete document.body.dataset.panel;
     delete document.body.dataset.skin;
     document.dispatchEvent(new Event('herdr-panel'));  // tells anything that follows the window it has closed
     // The view was turned aside to clear the panel. Turn it back onto the agent, so the
     // crosshair is on the one just looked at and not on its neighbour.
-    if (visited && !away()) walker.go(walker.position, sightOf(visited), 450, lift());
+    if (visited && !away()) walker.go(walker.position, targets.sightOf(visited), 450, lift());
     visited = null;
   }
 
@@ -936,11 +865,12 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   // The window covers the whole view and lets the deck show faintly through it, so an agent is
   // simply looked at, centred behind the window. (`from` is kept for the callers' sake.)
   function aside(from, entry) {
-    return sightOf(entry);
+    return targets.sightOf(entry);
   }
 
   // Walk to an agent and open its panel in the same move.
   function visit(entry, touring = false) {
+    if (!started || !entry.stand || away()) return openPanel(entry.key, touring);
     walker.go(entry.stand, aside(entry.stand, entry));
     openPanel(entry.key, touring);
     visited = entry;
@@ -948,7 +878,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
 
   // Turn, without walking, to the berth of the session whose panel is open.
   function turnTo(entry) {
-    if (away()) return;
+    if (!started || away()) return;
     walker.go(walker.position, aside(walker.position, entry), 400, lift());
     visited = entry;
   }
@@ -956,12 +886,8 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   // Open another session of the same workspace in the panel, and turn to its berth.
   function switchTo(key) {
     if (key === openKey || !lookup(key)) return;
-    if (el('panel-text').value.trim() || shots.length) {
-      tabsNote('warn', 'Send or clear the reply you have typed before you open another session.');
-      return;
-    }
     openPanel(key, true);
-    const entry = fleet.entries().find((item) => item.key === key);
+    const entry = fleet?.entries().find((item) => item.key === key);
     if (entry) turnTo(entry);
   }
 
@@ -1059,9 +985,9 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     const open = wanted;
     pending = null;
     wanted = false;
-    if ((!openKey && !open) || el('panel-text').value.trim() || shots.length) return;
+    if ((!openKey && !open) || el('panel-text').value.trim() || draft?.shots.length) return;
     openPanel(key);
-    const entry = fleet.entries().find((item) => item.key === key);
+    const entry = fleet?.entries().find((item) => item.key === key);
     if (entry) turnTo(entry);
   }
 
@@ -1092,6 +1018,8 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     el('panel-end-yes').disabled = false;
     if (out.ok) {
       toast(`Closed ${nameOf(found.agent)} on ${found.machine.name}`);
+      drafts.forget(found.agent.key);
+      if (openKey !== found.agent.key) return;
       // Move to what is left of the workspace, or shut the panel when that was all of it.
       const next = leadOf(found.workspace, found.workspace.agents.filter((item) => item.key !== found.agent.key));
       el('panel-text').value = '';
@@ -1099,6 +1027,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       else closePanel();
       return;
     }
+    if (ending !== found.agent.key || openKey !== found.agent.key) return;
     if (out.code === 'pane_focused') endFocused = true;
     else {
       ending = null;
@@ -1110,10 +1039,6 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   // What to look at when standing in front of a session's berth: a little under the middle of
   // its projection when it has one (so the projection sits high in the view, over the sign),
   // and otherwise the ship itself.
-  function sightOf(entry) {
-    return entry.sign ? new THREE.Vector3(entry.sign.at.x, entry.sign.at.y - 1.5, entry.sign.at.z) : entry.aim.clone();
-  }
-
   // F or a click on whatever is faced: a ship or the sign over its berth is boarded, whatever
   // hangs in front of it; a waiting session's projection with no ship behind it is walked up to
   // and answered; and the podium opens the New space sheet with its ships.
@@ -1121,7 +1046,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     // The dot may have moved since the prompt was last painted, up to a tenth of a second ago.
     paintFacing(Date.now());
     if (facingBay) {
-      const key = bayLead(state, facingBay.machine);
+      const key = targets.bayLead(state, facingBay.machine);
       if (key) {
         el('target').hidden = true;
         openPanel(key);
@@ -1143,7 +1068,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     paintFacing(Date.now());                        // the dot may have moved since the prompt was painted
     if (facing) visit(facing);
     else if (facingBay) {
-      const key = bayLead(state, facingBay.machine);
+      const key = targets.bayLead(state, facingBay.machine);
       if (key) {
         el('target').hidden = true;
         openPanel(key, true);
@@ -1158,7 +1083,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   // turned to the owner while the window is open. Opening approves nothing.
   function openPilot(man) {
     const sessions = fleet.spaces().find((item) => item.berth === man.ship)?.entries ?? [];
-    const entry = pilotOpens(man.index, sessions, shipLead(man.ship));
+    const entry = targets.pilotOpens(man.index, sessions, shipLead(man.ship));
     if (!entry) return nextNeed();
     el('target').hidden = true;
     openPanel(entry.key);
@@ -1168,13 +1093,13 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   // The session N opens on a ship: the one of its sessions that has needed the owner longest,
   // or else the first of them; null when no space is berthed with it.
   function shipLead(key) {
-    return needing().find((entry) => entry.space.berth === key) ?? fleet.spaces().find((item) => item.berth === key)?.entries[0] ?? null;
+    return needing().find((entry) => entry.space?.berth === key) ?? fleet.spaces().find((item) => item.berth === key)?.entries[0] ?? null;
   }
 
   // H: straight to the helm of the ship faced, or else of the docked ship B would board.
   function helmAboard() {
     paintFacing(Date.now());
-    const key = facingShip?.key ?? nearestDocked()?.key;
+    const key = facingShip?.key ?? targets.nearestDocked()?.key;
     if (!key) toast('No ship is docked');
     else {
       el('target').hidden = true;
@@ -1185,27 +1110,10 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   // B boards a ship without any aiming: the docked ship nearest the middle of the view, or
   // failing that the nearest one. Droids standing in front of the ships cannot get in its way.
   function boardNearest() {
-    const pick = nearestDocked();
+    const pick = targets.nearestDocked();
     if (pick) board(pick.key);
     else toast('No ship is docked');
   }
-  function nearestDocked() {
-    camera.getWorldDirection(forward);
-    let pick = null;
-    let most = -Infinity;
-    for (const ship of ships()) {
-      if (ship.state !== 'docked') continue;
-      toward.set(ship.home.x - camera.position.x, 0, ship.home.z - camera.position.z);
-      const far = toward.length() || 1;
-      const score = toward.dot(forward) / far - far / 300;
-      if (score > most) {
-        most = score;
-        pick = ship;
-      }
-    }
-    return pick;
-  }
-
   // The next agent that needs the owner, after the one that is open or was last gone to.
   function nextNeed() {
     const list = needing();
@@ -1313,7 +1221,9 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     const up = state.machines.filter((machine) => machine.online).length;
     const waiting = agents.filter((agent) => agent.status === 'blocked').length;
     line.dataset.state = waiting ? 'blocked' : 'clear';
-    line.textContent = `${agents.length} agent${agents.length === 1 ? '' : 's'} on ${up} of ${state.machines.length} machines. ${waiting ? `${waiting} need${waiting === 1 ? 's' : ''} you.` : 'All caught up.'}`;
+    const count = `${agents.length} session${agents.length === 1 ? '' : 's'}`;
+    const online = state.machines.length === 1 ? `${up} machine online` : `${up} of ${state.machines.length} machines online`;
+    line.textContent = [count, online, waiting && `${waiting} need${waiting === 1 ? 's' : ''} you`].filter(Boolean).join('  ·  ') + (live ? '' : '  ·  Reconnecting');
   }
 
   el('enter-go').addEventListener('click', () => start(true));
@@ -1400,37 +1310,39 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   el('panel-text').addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
-      el('panel-form').requestSubmit();
+      if (!event.repeat) el('panel-form').requestSubmit();
     }
   });
   el('panel-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const found = lookup(openKey);
-    const reply = el('panel-text').value;
-    if (shots.some((shot) => shot.state === 'up')) {
+    if (!found || !draft || el('panel-form').hidden || !live) return;
+    const owner = draft;
+    if (owner.shots.some((shot) => shot.state === 'up')) {
       note('', 'An image is still on its way. Send again when it shows in full.');
       return;
     }
-    const paths = shots.map((shot) => shot.path);
-    if (!found || (!reply.trim() && !paths.length) || sending) return;
-    sending = true;
+    owner.edit(el('panel-text').value);
+    const delivery = owner.begin();
+    if (!delivery) return;
     note('', 'Sending.');
-    const text = [reply.trimEnd(), ...paths].filter(Boolean).join('\n');
+    const { text, confirmFocused } = delivery;
     const out = await call('/api/prompt', { machine: found.machine.id, pane: found.agent.pane, text, confirmFocused }, 30000);
-    sending = false;
+    owner.finish(delivery, out);
+    if (out.ok) sent.set(found.agent.key, { what: 'a reply', at: Date.now() });
+    if (draft !== owner) {
+      owner.unconfirm();
+      if (!out.ok) toast(`${nameOf(found.agent)} on ${found.machine.name} · ${out.error || 'Check the reply before retrying.'}`);
+      return;
+    }
     if (out.timedOut) {
-      // Herdr may still have typed it in, so the owner looks before sending it a second time.
-      note('error', `${out.error} It may still have arrived: check ${nameOf(found.agent)}'s screen before sending it again.`);
+      note('error', `${out.error} It may still have arrived. Check ${nameOf(found.agent)}'s screen before sending it again.`);
     } else if (out.ok) {
-      el('panel-text').value = '';
-      clearShots();
-      replyGone();
-      confirmFocused = false;
-      sent.set(found.agent.key, { what: 'a reply', at: Date.now() });
+      if (el('panel-text').value !== owner.text) el('panel-text').value = owner.text;
+      paintShots();
       note('ok', `Sent to ${nameOf(found.agent)} on ${found.machine.name}.`);
-      setTimeout(() => readScreen(false), 1500);
+      setTimeout(() => { if (owner === draft) readScreen(false); }, 1500);
     } else if (out.code === 'pane_focused') {
-      confirmFocused = true;
       note('warn', `${out.error} Send again to go ahead.`);
     } else {
       note('error', out.error || 'The bridge did not answer.');
@@ -1439,7 +1351,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   });
   const founder = createFounder({
     state: () => state,
-    moving: () => fleet.moving(),
+    moving: () => fleet?.moving() ?? new Set(),
     onPick: (id) => podium?.show(id),
     // The projection on the left: the podium's own when the owner is on the deck near it.
     onOpen: () => podium?.open({ onDeck: !away() && !here(), ships: state?.free ?? [] }),
@@ -1514,6 +1426,33 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   // The deck's and the session window's are here; the seat's, orbit's and a flight's come from
   // voyage.js through `screen`.
   const corner = createCorner({ typing });
+  const sessions = createSessions({
+    open: (key) => openPanel(key),
+    release: () => walker?.release(),
+    hasDraft: (key) => drafts.has(key),
+  });
+  function findSession() {
+    if (founder.isOpen()) return;
+    choose(null);
+    corner.close();
+    sessions.show();
+  }
+  const findTool = { id: 'find-session', name: 'Find a session', key: 'K / Ctrl K / Meta K', icon: 'search', act: findSession };
+  // Capture the chord even in a reply box. A bare K there is always text.
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== 'KeyK' || event.altKey || event.shiftKey || event.isComposing || founder.isOpen()) return;
+    if (typing(event.target) && !event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!event.repeat) findSession();
+  }, true);
+
+  // Timestamps advance even when the bridge has no changes to publish.
+  setInterval(() => {
+    if (document.hidden) return;
+    sessions.paint();
+    if (openKey) paintPanel();
+  }, 5000);
 
   // The graphics level, at the head of every screen's Systems page: the four levels in a row,
   // least to most, the one drawn now marked. Picking another keeps it with the bridge and loads
@@ -1574,7 +1513,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     if (!out.ok) return settle(out.error || 'The bridge did not answer.');
     if (level === LEVEL) return settle(`Kept: ${level} is drawn now.`);
     // A reply being written would be lost: keep the level for the next load instead.
-    if (el('panel-text').value.trim()) return settle(`Kept: ${level} is drawn when the page next loads.`);
+    if (drafts.hasDrafts()) return settle(`Kept: ${level} is drawn when the page next loads.`);
     sayLevel(`Drawing the picture again at ${level}\u2026`);
     // Come back standing where the owner stood, the way main.js does when the bridge restarts,
     // and without a ?graphics= (or ?at=) that would override the kept level (or the spot).
@@ -1589,7 +1528,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   const withGraphics = (extra) => {
     const head = document.createDocumentFragment();
     if (extra) head.append(extra);
-    head.append(graphics);
+    head.append(graphics, sessions.alerts);
     return head;
   };
   // The seat's and the room's screens, which offer New space, offer Change ship just after it.
@@ -1599,7 +1538,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     if (!screen) return null;
     if (!wrapped.has(screen)) {
       const tools = screen.tools?.flatMap((tool) => (tool.id === 'new-space' ? [tool, changeAboard] : [tool]));
-      wrapped.set(screen, { ...screen, ...(tools && { tools }), head: () => withGraphics(screen.head?.()) });
+      wrapped.set(screen, { ...screen, tools: [...(tools ?? []), findTool], head: () => withGraphics(screen.head?.()) });
     }
     return wrapped.get(screen);
   };
@@ -1608,6 +1547,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   const deckScreen = {
     title: 'On the deck',
     tools: [
+      findTool,
       { id: 'to-helm', name: 'To the helm of the ship you face, or the nearest', key: 'H', icon: 'helm', act: helmAboard, when: () => started && ships().some((ship) => ship.state === 'docked') },
       { id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => started && live },
       { id: 'change-ship', name: 'Change the ship you face for another', key: 'C', icon: 'swap', act: () => changeShip(faceSwap()), when: () => Boolean(faceSwap()) && storesHold() },
@@ -1623,6 +1563,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   const sessionScreen = {
     title: 'This window',
     tools: [
+      findTool,
       { id: 'take-off', name: 'Take off', key: 'T', icon: 'takeOff', act: takeOff, when: takeOffReady },
       { id: 'close-session', name: 'Close session', key: 'X', icon: 'power', act: askEnd, power: true, when: () => Boolean(lookup(openKey)) },
     ],
@@ -1648,6 +1589,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   };
 
   window.addEventListener('keydown', (event) => {
+    if (sessions.isOpen()) return;
     if (event.code === 'Escape' && openKey) {
       // The key is used up here, so the same press does not also get the owner out of a ship.
       // It backs out one step: the drawer or the close question first, then the window.
@@ -1709,7 +1651,7 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     // agent's own pointer, so they go straight through. Esc always closes the panel.
     // None of that applies while the keyboard is on the list of sessions, the window's own
     // buttons or the raw screen: Enter there presses what it is on and must never reach the agent.
-    if (openKey && !el('panel-dialog').hidden && !typing(event.target) && !event.target.closest?.('#panel-tabs, #panel-top, #panel-drawer, #panel-end-ask') && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (openKey && !el('panel-dialog').hidden && !typing(event.target) && !event.target.closest?.('#panel-tabs, #panel-top, #panel-drawer, #panel-end-ask, #corner') && !event.metaKey && !event.ctrlKey && !event.altKey) {
       if (event.repeat) return;
       const found = lookup(openKey);
       const cap = /^(?:Digit|Numpad)\d$/.test(event.code) ? event.code.slice(-1) : { Enter: 'enter', NumpadEnter: 'enter', ArrowUp: 'up', ArrowDown: 'down' }[event.code];
@@ -1756,6 +1698,12 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       }
       return;
     }
+    if (!openKey && !started && !typing(event.target) && !event.metaKey && !event.ctrlKey && !event.altKey
+      && (event.code === 'KeyN' || (event.code === 'Tab' && event.target === document.body && urgent.length))) {
+      event.preventDefault();
+      if (!event.repeat) nextNeed();
+      return;
+    }
     if (openKey || !started || away() || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.code === 'KeyF') {
       act();
@@ -1781,15 +1729,27 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
   });
   // With the mouse captured, a click does what F does: open the agent or board the ship.
   canvas.addEventListener('mousedown', () => {
-    if (!walker.captured() || openKey || !started || away()) return;
+    if (!walker?.captured() || openKey || !started || away()) return;
     act();
   });
 
+  function showCorner() {
+    corner.show(openKey ? sessionScreen : away() ? graphicsOn(screen?.() ?? null) : deckScreen);
+  }
+  showCorner();
+
   return {
-    busy: () => openKey !== null || !started || founder.isOpen(),
+    attach(deck) {
+      ({ walker, fleet, ships, board, helm, away, here, podium, screen, targets, pilots } = deck);
+      el('enter-go').disabled = false;
+      el('enter-go').textContent = 'Walk the deck';
+    },
+    busy: () => openKey !== null || !started || founder.isOpen() || sessions.isOpen(),
+    searching: sessions.isOpen,
     // The key of the ship F would board, or null.
     faced: () => facingShip?.key ?? null,
     panelOpen: () => openKey !== null,
+    hasDrafts: drafts.hasDrafts,
     panelKey: () => openKey,
     toast,
     start,
@@ -1804,13 +1764,21 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
     newSpace,
     update(next) {
       state = next;
+      urgent = roster(next).filter(({ status }) => status === 'blocked' || status === 'done');
       paintEnter();
+      sessions.update(state, live);
+      paintCompass(Date.now());
       paintPanel();
       founder.update();
       arrive();
     },
     setLive(isLive, closed) {
+      const changed = live !== isLive;
       live = isLive;
+      if (changed) {
+        sessions.update(state, live);
+        paintPanel();
+      }
       const link = el('link');
       link.dataset.live = String(isLive);
       link.textContent = isLive ? `Live  ·  on ${state?.host ?? 'this machine'}` : closed ? 'The bridge restarted. Reload this page.' : 'Bridge lost. Retrying.';
@@ -1821,8 +1789,9 @@ export function createHud({ token, canvas, camera, walker, fleet, ships, board, 
       if (now - lastFrame < 110) return;
       lastFrame = now;
       paintCompass(Date.now());
-      paintFacing(Date.now());
-      corner.show(openKey ? sessionScreen : away() ? graphicsOn(screen?.() ?? null) : deckScreen);
+      if (started && !openKey && !away() && !founder.isOpen() && !sessions.isOpen()) paintFacing(Date.now());
+      else el('target').hidden = true;
+      showCorner();
     },
   };
 }

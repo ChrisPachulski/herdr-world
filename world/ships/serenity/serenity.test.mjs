@@ -3,8 +3,10 @@
 // across the bay, the rooms inside her lines, and the pods level at rest.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { missedJoins } from '../testkit.mjs';
 import { standAt, reachable } from '../../floorplan.js';
+import { parse } from '../glb.js';
 
 // The hull lettering is drawn on a canvas. Here a canvas that draws nothing stands in.
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (kept, key) => (key === 'measureText' ? (words) => ({ width: String(words).length * 10 }) : key in kept ? kept[key] : () => ({ addColorStop() {} })), set: (kept, key, value) => { kept[key] = value; return true; } }) }) };
@@ -18,6 +20,25 @@ const lines = await import('./lines.js');
 const PLAN = serenity.interior.plan;
 const opened = { ...PLAN, areas: PLAN.areas.map((area) => ({ ...area, shapes: area.shapes.map(({ door, ...shape }) => shape) })) };
 const { BAY, UP, GALLEY, HALL, BRIDGE } = plan;
+
+// A deck-clearance check alone would miss a plate floating off its tapered
+// support. Take one cross section through each block of the large stern ring.
+test("Serenity's 18 stern plates each overlap the iron hoop beneath them", () => {
+  const root = new THREE.Group();
+  const bytes = readFileSync(new URL('./hull.glb', import.meta.url));
+  root.add(...parse(bytes, ({ name }) => new THREE.MeshBasicMaterial({ name, side: THREE.DoubleSide })));
+  root.updateMatrixWorld(true);
+  const parts = root.getObjectByName('body').children.filter((part) => part.isMesh);
+  const centre = new THREE.Vector3(0, 3.9, -5.03);
+  for (let i = 0; i < 18; i++) {
+    const angle = (i + 0.5) * 2 * Math.PI / 18;
+    const ray = new THREE.Raycaster(centre, new THREE.Vector3(Math.cos(angle), Math.sin(angle), 0));
+    const hits = ray.intersectObjects(parts, false);
+    const plate = hits.filter((hit) => hit.object.material.name === 'plate');
+    const hoop = hits.filter((hit) => hit.object.material.name === 'iron').at(-1);
+    assert.ok(plate[0]?.distance < hoop?.distance && hoop.distance < plate.at(-1).distance, `plate ${i + 1} must straddle the surface of the hoop`);
+  }
+});
 
 test("Serenity's floors join along the way aboard and every way between her rooms", () => {
   assert.deepEqual(missedJoins([

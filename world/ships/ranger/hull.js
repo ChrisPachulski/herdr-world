@@ -473,7 +473,9 @@ function gear(made) {
       root.quaternion.setFromUnitVectors(down, moving);
       const keep = 1 - between(p, 0.30, 0.88);
       pad.quaternion.copy(root.quaternion).invert().slerp(rest, 1 - keep);
-      slotDoor.rotation.z = side * 1.61 * between(p, 0.79, 1);
+      // The model starts flat inboard of the slot. A quarter turn would
+      // leave the door dangling vertically under the wing.
+      slotDoor.rotation.z = side * Math.PI * between(p, 0.79, 1);
     };
   });
   return (p) => { for (const pose of poses) pose(p); };

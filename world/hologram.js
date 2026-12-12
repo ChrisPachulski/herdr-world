@@ -5,6 +5,7 @@
 // stage elsewhere (podium.js). Everything is in units of the ship's longest side: the
 // emitter is at the origin and the ship floats over it, turning about its own middle.
 import { THREE } from '../storyboard/rig.js';
+import { loadShip } from './ships/index.js';
 import { traceShip } from './holotrace.js';
 
 export const LIFT = 0.16;                           // how far over the emitter the ship floats, in ship lengths
@@ -159,7 +160,7 @@ export function shapeOf(data) {
   const every = Math.max(1, Math.ceil(data.faces.length / 3 / 600));
   const points = [];
   for (let i = 0; i < data.faces.length; i += 3 * every) points.push(new THREE.Vector3(data.faces[i], data.faces[i + 1], data.faces[i + 2]));
-  return { shell, edges, box, height, reach, points, toUnit, sizes: data.sizes, triangles: data.faces.length / 9 };
+  return { shell, edges, box, height, reach, points, toUnit, facts: data.facts, sizes: data.sizes, triangles: data.faces.length / 9 };
 }
 
 // How flat a ship is, 0 for one a third as tall as it is long or taller, up to 1 for one a
@@ -317,28 +318,38 @@ export function createProjector({ ready } = {}) {
     worker = new Worker(new URL('./holoworker.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
       if (data.error) {
-        console.error(`FAILED: tracing ${data.id} off the page's thread: ${data.error}`);
-        if (!traced.has(data.id)) traced.set(data.id, shapeOf(traceShip(data.id)));
-      } else {
-        traced.set(data.id, shapeOf(data));
+        failed(data.id, data.error);
+        return;
       }
+      traced.set(data.id, shapeOf(data));
       arrived(data.id);
     };
     worker.onerror = () => {
+      worker.terminate();
       worker = null;
+      for (const id of asked) if (!traced.has(id)) traceHere(id);
     };
   } catch {
-    worker = null;                                  // no module workers here: ships are traced on the page's thread
+    worker = null;
+  }
+  function failed(id, error) {
+    console.warn(`The preview of ${id} could not be drawn.`, error);
+    if (wanted === id) swap(null, clockNow);
+  }
+  async function traceHere(id) {
+    try {
+      await loadShip(id);
+      traced.set(id, shapeOf(traceShip(id)));
+      arrived(id);
+    } catch (error) {
+      failed(id, error);
+    }
   }
   function ask(id) {
     if (traced.has(id) || asked.has(id)) return;
     asked.add(id);
-    if (worker) {
-      worker.postMessage({ id });
-    } else {
-      traced.set(id, shapeOf(traceShip(id)));
-      queueMicrotask(() => arrived(id));
-    }
+    if (worker) worker.postMessage({ id });
+    else traceHere(id);
   }
   function arrived(id) {
     if (wanted === id) swap(id, clockNow);

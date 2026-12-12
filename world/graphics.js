@@ -58,3 +58,27 @@ export async function choose(level, token) {
   if (!response.ok) throw new Error(data.error || `The bridge refused the level (${response.status}).`);
   return data.level;
 }
+
+// While reading, keep the simulation at the same rate as a resting deck. Only
+// the picture behind the window slows down. Carry fractional frame times over
+// on high-refresh screens, but never make up for a pause or a hidden tab.
+export function createCadence() {
+  let rate = 0;
+  let tickAt = 0;
+  let drawAt = 0;
+  return (now, { hidden, active, panel }) => {
+    const next = hidden ? 0 : active ? Infinity : panel ? 8 : 30;
+    if (next !== rate) {
+      rate = next;
+      tickAt = drawAt = now;
+    }
+    if (!rate) return null;
+    if (active) return { draw: true };
+    if (now + 0.5 < tickAt) return null;
+    const advance = (at, step) => (at + step <= now + 0.5 ? now : at) + step;
+    tickAt = advance(tickAt, 1000 / 30);
+    const draw = now + 0.5 >= drawAt;
+    if (draw) drawAt = advance(drawAt, 1000 / rate);
+    return { draw };
+  };
+}

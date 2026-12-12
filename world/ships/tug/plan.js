@@ -205,6 +205,7 @@ export const THRESHOLD = {
   turn: 0,
   scale: 1,
   half: (DOOR.z1 - DOOR.z0) / 2,
+  walk: 0.26,                                      // the raised frame stands just inside the clear opening
   high: DOOR.head - DOOR.sill,
   hollow: { wide: 1.5, high: 2.6, deep: 2.75 },
   shut: 2.0,                                        // the door swings shut behind the owner this far into the cab or off along the catwalk
@@ -244,7 +245,10 @@ const rect = (x0, x1, z0, z1, y, more = {}) => ({ kind: 'rect', at: [(x0 + x1) /
 const REACH = 0.25;                                                           // floors keep an eye's reach from the walls
 const IN = { x0: CAB.x0 + CAB.wall + REACH, x1: CAB.x1 - CAB.wall - REACH };  // -4.6 to -2.4, cab and deckhouse alike
 const DOORX = -2.85;                                                          // the deckhouse's doorways, all on the inboard side
-const DOORHALF = 0.3;                                                         // half the strip the feet cross a doorway on
+const DOORHALF = THRESHOLD.walk;
+const JAMB = 0.21;                                   // the 0.8 m opening, less room for the eye at either jamb
+const TRIM = 0.37;                                   // lockers and frames stand proud of the deckhouse bulkheads
+const passage = (z) => rect(DOORX - JAMB, DOORX + JAMB, z - 0.5, z + 0.5, LEVEL.upper);
 
 // The cab: the helm seat, the panel under the windscreen, the grapple station at the inboard
 // side, lockers and the switchboard at the back; the door on the inboard side aft, the doorway to
@@ -262,6 +266,7 @@ export const CAB_AREA = {
   ],
   blocks: [
     ...seatBlocks(HELM.at),
+    rect(CAB.x0, -3.16, BULKHEAD.cab, BULKHEAD.cab + 0.51),                // the aft lockers and switchboard
     { kind: 'rect', at: [-4.53, 8.15], half: [0.08, 0.85] },             // the low fittings along the outboard wall
     { kind: 'rect', at: [-3.45, 9.9], half: [1.0, 0.12] },               // the foot of the desk
     { kind: 'rect', at: [-3.45, 10.25], half: [1.0, 0.18] },             // the panel under the windscreen
@@ -284,8 +289,8 @@ export const MESS = {
   lights: 2,
   spawn: { at: [-2.85, LEVEL.upper, 6.3], facing: 0 },
   shapes: [
-    rect(IN.x0, IN.x1, BULKHEAD.mess + BULKHEAD.thick / 2 + REACH, BULKHEAD.cab - BULKHEAD.thick / 2 - REACH, LEVEL.upper),
-    rect(DOORX - DOORHALF, DOORX + DOORHALF, BULKHEAD.cab - 0.5, BULKHEAD.cab + 0.5, LEVEL.upper),   // through the doorway to the cab
+    rect(IN.x0, IN.x1 - 0.13, BULKHEAD.mess + BULKHEAD.thick / 2 + TRIM, BULKHEAD.cab - BULKHEAD.thick / 2 - TRIM, LEVEL.upper),
+    passage(BULKHEAD.cab),
   ],
   blocks: [
     { at: [-3.6, 4.75], r: 0.62 },                                         // the pedestal table
@@ -311,11 +316,11 @@ export const BUNKS = {
   lights: 2,
   spawn: { at: [-2.85, LEVEL.upper, 1.9], facing: 0 },
   shapes: [
-    rect(IN.x0, IN.x1, BULKHEAD.bunks + BULKHEAD.thick / 2 + REACH, BULKHEAD.mess - BULKHEAD.thick / 2 - REACH, LEVEL.upper),
-    rect(DOORX - DOORHALF, DOORX + DOORHALF, BULKHEAD.mess - 0.5, BULKHEAD.mess + 0.5, LEVEL.upper),   // through the doorway to the mess
+    rect(IN.x0, IN.x1 - 0.17, BULKHEAD.bunks + BULKHEAD.thick / 2 + TRIM, BULKHEAD.mess - BULKHEAD.thick / 2 - TRIM, LEVEL.upper),
+    passage(BULKHEAD.mess),
   ],
   blocks: [
-    { kind: 'rect', at: [-4.35, 0.95], half: [0.5, 1.12] },               // the bunks, out to the guard rails
+    rect(-4.0, -3.23, 2.03, BULKHEAD.mess),                                 // the fan on the partition
   ],
   anchors: {
     bunks: { at: [-3.3, LEVEL.upper, 0.95], facing: Math.PI / 2 },
@@ -327,7 +332,7 @@ export const BUNKS = {
 export const LADDER = { x0: -3.25, x1: -2.45, top: -1.25, foot: -4.45, rise: 0.29, going: 0.32, risers: 10 };
 // The hatch in the working deck over the companionway's foot, aft of the deckhouse wall, so the
 // head clears the deck plate going down; a coaming round it on the deck.
-export const HATCH = { x0: LADDER.x0 - 0.1, x1: LADDER.x1 + 0.1, z0: -3.9, z1: DECKHOUSE.z0 };
+export const HATCH = { x0: LADDER.x0 - 0.1, x1: LADDER.x1 + 0.1, z0: LADDER.foot + LADDER.going, z1: DECKHOUSE.z0 };
 // The companionway tread's height at z: LEVEL.upper at its head, LEVEL.lower at its foot.
 export const ladderY = (z) => LEVEL.lower + ((LEVEL.upper - LEVEL.lower) * Math.min(LADDER.risers, Math.max(0, Math.floor((z - LADDER.foot) / LADDER.going + 1e-9)))) / LADDER.risers;
 export const STAIRHEAD = {
@@ -338,10 +343,10 @@ export const STAIRHEAD = {
   lights: 1,
   spawn: { at: [-3.9, LEVEL.upper, -1.4], facing: Math.PI / 2 },
   shapes: [
-    rect(IN.x0, LADDER.x0 - 0.2, DECKHOUSE.z0 + DECKHOUSE.wall + REACH, BULKHEAD.bunks - BULKHEAD.thick / 2 - REACH, LEVEL.upper),  // the landing beside the stair
-    rect(LADDER.x0 - 0.2, IN.x1, LADDER.top, BULKHEAD.bunks - BULKHEAD.thick / 2 - REACH, LEVEL.upper),                             // across the stair's head
-    rect(DOORX - DOORHALF, DOORX + DOORHALF, BULKHEAD.bunks - 0.5, BULKHEAD.bunks + 0.5, LEVEL.upper),                              // through the doorway to the bunks
-    { ...rect(LADDER.x0, LADDER.x1, LADDER.foot - 0.1, LADDER.top), floor: (x, z) => ladderY(z) },                                  // the stair
+    rect(IN.x0, LADDER.x0 - 0.2, DECKHOUSE.z0 + DECKHOUSE.wall + TRIM, BULKHEAD.bunks - BULKHEAD.thick / 2 - TRIM, LEVEL.upper),
+    rect(LADDER.x0 - 0.2, IN.x1 - 0.1, LADDER.top, BULKHEAD.bunks - BULKHEAD.thick / 2 - TRIM, LEVEL.upper),
+    passage(BULKHEAD.bunks),
+    { ...rect(LADDER.x0 + 0.12, LADDER.x1 - 0.12, LADDER.foot - 0.1, LADDER.top), floor: (x, z) => ladderY(z) },
   ],
   blocks: [],
   anchors: {
@@ -360,7 +365,7 @@ export const ENGINES = {
   lights: 3,
   spawn: { at: [-2.0, LEVEL.lower, -5.0], facing: 0 },
   shapes: [
-    rect(-HULL.half + 0.6, HULL.half - 0.6, -8.0 + REACH, DECKHOUSE.z0 - REACH, LEVEL.lower, { holes: [rect(LADDER.x0, LADDER.x1, LADDER.foot + LADDER.going, DECKHOUSE.z0)] }),   // less the space under the companionway
+    rect(-HULL.half + 0.6, HULL.half - 0.6, -8.0 + TRIM, DECKHOUSE.z0 - REACH, LEVEL.lower, { holes: [rect(LADDER.x0, LADDER.x1, LADDER.foot + LADDER.going, DECKHOUSE.z0)] }),   // less the space under the companionway
   ],
   blocks: [
     { kind: 'rect', at: [2.2, -5.55], half: [2.1, 2.05] },                  // the machine and the gear standing off it
@@ -383,11 +388,11 @@ export const THRUST = {
   lights: 1,
   spawn: { at: [0, LEVEL.lower, -8.6], facing: 0 },
   shapes: [
-    rect(-HULL.half + 0.6, HULL.half - 0.6, HULL.stern + 0.15 + REACH, -8.0 - REACH, LEVEL.lower),
+    rect(-HULL.half + 0.6, HULL.half - 0.6, HULL.stern + 0.15 + REACH, -8.0 - TRIM, LEVEL.lower),
     rect(-1.0, 1.0, -8.5, -7.5, LEVEL.lower),                              // through the doorway from the engine room
   ],
   blocks: [
-    { kind: 'rect', at: [0, -9.55], half: [4.4, 0.25] },                   // the mount rings and blankets along the aft bulkhead
+    { kind: 'rect', at: [0, -9.55], half: [4.4, 0.44] },                   // the mount rings and blankets along the aft bulkhead
     { kind: 'rect', at: [0, -9.15], half: [0.9, 0.35] },                   // the manifold and its drain boxes on the floor
   ],
   anchors: {
