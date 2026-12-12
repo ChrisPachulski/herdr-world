@@ -862,9 +862,16 @@ export function createPilots(scene, figure, sources, camera) {
     if ((!pilot.placed || pilot.mood !== 'free') && pilot.workAt === undefined) return null;
     if (!pilot.placed) {
       for (const spot of startOrder(pilot)) {
-        const out = wayOut(pilot, spot);
+        const out = strollOut(pilot, spot);
         if (out) return null;
-        if (out === undefined) return { a: spot, b: unknown(spot, onwardOf(pilot, spot)) };
+        if (out !== undefined) continue;
+        // The first way strollOut needs and does not know: from the spot to one of its onward
+        // spots, or, from one it has a way to, on from there.
+        for (const other of onwardOf(pilot, spot)) {
+          const way = known(pilot, spot, other);
+          if (way === undefined) return { a: spot, b: other };
+          if (way && wayOut(pilot, other) === undefined) return { a: other, b: unknown(other, onwardOf(pilot, other)) };
+        }
       }
       return null;
     }
@@ -894,14 +901,13 @@ export function createPilots(scene, figure, sources, camera) {
   }
 
   // The first spot, in their order and the work spot first, that no other pilot of its ship takes
-  // and from which the pilot has a way (clear or tight) to another spot more than 1.2 m off, as a
-  // stroll needs: of the first STARTS spots, each asked of its TRIES nearest such. Only answers
-  // already worked out count (waysWork): 'wait' while the first spot that may yet have one is not
-  // known, null for none. Only for a pilot put out for the first time: one already out is never
-  // moved for it.
+  // and from which the pilot can set off on a stroll (strollOut): of the first STARTS spots. Only
+  // answers already worked out count (waysWork): 'wait' while the first spot that may yet have one
+  // is not known, null for none. Only for a pilot put out for the first time: one already out is
+  // never moved for it.
   function startOf(pilot) {
     for (const spot of startOrder(pilot)) {
-      const out = wayOut(pilot, spot);
+      const out = strollOut(pilot, spot);
       if (out === undefined) return 'wait';
       if (out) return spot;
     }
@@ -926,6 +932,28 @@ export function createPilots(scene, figure, sources, camera) {
       const way = known(pilot, spot, other);
       if (way) return true;
       if (way === undefined) open = true;
+    }
+    return open ? undefined : false;
+  }
+
+  // Whether the pilot can set off on a stroll from a spot, by the ways already worked out: whether
+  // it has a way (clear or tight) to one of onwardOf it from which it has a way on (wayOut), which
+  // is what deciding asks of a spot before it strolls there. A way to a spot only, with no way on
+  // from that spot, is no stroll: the stand-in by the TARDIS, put where its two ways led to such
+  // spots, never walked; and the pilot of slave1, with every room of its figure kept from an earlier
+  // visit, was put at another spot than when they came a few poses a frame, its one way leading to
+  // such a spot, and stood there for good (2026-12-12). true as soon as one is known, false once
+  // all are known not to be, else undefined.
+  function strollOut(pilot, spot) {
+    let open = false;
+    for (const other of onwardOf(pilot, spot)) {
+      const way = known(pilot, spot, other);
+      if (way === undefined) open = true;
+      else if (way) {
+        const on = wayOut(pilot, other);
+        if (on) return true;
+        if (on === undefined) open = true;
+      }
     }
     return open ? undefined : false;
   }
@@ -1423,8 +1451,8 @@ export function createPilots(scene, figure, sources, camera) {
         if (!standable(source.walk, source.plan, berth, pilot.x, pilot.z, undefined, pilot.clear.place) && pilot.state !== 'walk') {
           const nearest = [...pilot.spots].sort((a, b) => Math.hypot(a.x - pilot.x, a.z - pilot.z) - Math.hypot(b.x - pilot.x, b.z - pilot.z));
           // Moved on anyway (its berth laid out again, say), a pilot with only strolling to do is put
-          // at the nearest of its TRIES nearest spots it has a way on from (wayOut), as when first put out.
-          const near = (mood === 'free' && pilot.state !== 'walk' && nearest.slice(0, TRIES).find((spot) => !taken(pilot, spot) && wayOut(pilot, spot))) || nearest[0];
+          // at the nearest of its TRIES nearest spots it can set off on a stroll from (strollOut), as when first put out.
+          const near = (mood === 'free' && pilot.state !== 'walk' && nearest.slice(0, TRIES).find((spot) => !taken(pilot, spot) && strollOut(pilot, spot))) || nearest[0];
           const way = !pilot.engaged && known(pilot, pilot, near);
           if (way) send(pilot, near, 'idle', way);
           else Object.assign(pilot, { x: near.x, z: near.z, state: pilot.engaged ? pilot.state : 'idle', until: seconds + 2, fresh: true });

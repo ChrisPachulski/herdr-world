@@ -237,11 +237,16 @@ where short ways were open, found none in its tries anywhere and never walked (2
 strolls only to a place it has a way on from: a way is not always clear back, the walk reaching
 further ahead than behind, and the TARDIS's pilot once walked into such a place and stood there
 for good. A pilot whose place no longer fits (its berth laid out again) and has only strolling to
-do is put at the nearest of its twelve nearest places it has a way on from, else the nearest. So it is not parked where it can do nothing but stand easy. A pilot with nothing to do
+do is put at the nearest of its twelve nearest places it can set off on a stroll from, else the nearest. So it is not parked where it can do nothing but stand easy. A pilot with nothing to do
 but stroll is put out, the first time, at the first of its places (where it works first) from which
-it has a way, clear or tight, to one of the twelve nearest other places more than 1.2 m off, once
-its walk is worked out; with none such among its first thirty places, where it works. A pilot
-already out is never moved for this.
+it can set off on a stroll (`strollOut`): a way, clear or tight, to one of its twelve nearest other
+places more than 1.2 m off that itself has a way on, which is what a stroll asks of where it goes;
+once its walk is worked out; with none such among its first thirty places, where it works. A way
+to a place with no way on is no start: the stand-in by the TARDIS was put where its two ways led
+only to such places and never walked, and the pilot of slave1, its figure's rooms all kept from an
+earlier visit, was put at another place than when they came a few poses a frame (where it works
+was found otherwise, all its loops known) and stood there for good (2026-12-12). A pilot already
+out is never moved for this, and one moved on anyway is put by the same rule.
 
 **Ways are worked out beside the pilots, never by them.** No decision fits a way: a pilot uses only
 the ways already worked out, and a place whose ways are not yet known is not one it goes to this

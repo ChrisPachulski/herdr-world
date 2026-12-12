@@ -1595,3 +1595,27 @@ test("the TARDIS's own pilot (the astronaut in a checkout without the cast), fre
   assert.ok(walks >= 2, 'it walked ' + walks + ' times in five minutes');
   assert.equal(deep, 0, 'skin ' + deep.toFixed(3) + ' m inside the TARDIS: ' + JSON.stringify(worst));
 });
+
+test("a pilot whose figure has every room finished before it is first put out still strolls: the stand-in by the TARDIS, put out where a stroll can start", () => {
+  const { bowl, floor, ships } = stable();
+  const { berth: b, hull } = ships.find((ship) => ship.berth.id === 'tardis');
+  for (const name of standin.clips.keys()) assert.ok(envelopeOf(standin, name, SCALE), 'every room finished before the first tick: ' + name);
+  const cast = { ...figure, cast: new Map([['tardis', [standin]]]) };
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 400);
+  const pilots = createPilots(new THREE.Scene(), cast, () => ({ spaces: [{ berth: 'a:tardis', workspaces: [{ agents: [{ status: 'idle' }] }] }], berths: [{ machine: 'a', id: 'tardis', berth: b, still: true }], flight: () => ({ state: 'docked' }), walk: floor, plan: bowl, droids: [], ships: [{ key: 'a:tardis', hull }] }), camera);
+  let walks = 0;
+  let was = null;
+  let start = null;
+  for (let i = 0; i < 60 * 120; i += 1) {
+    pilots.tick(1 / 60, i / 60);
+    const p = pilots.where()[0];
+    if (!p.copy.root.visible) continue;
+    start ??= { x: p.x, z: p.z };
+    const moving = !!was && Math.hypot(p.x - was.x, p.z - was.z) > 1e-6;
+    if (moving && !was.moving) walks += 1;
+    was = { x: p.x, z: p.z, moving };
+  }
+  assert.ok(start, 'it comes out');
+  assert.ok(walks >= 2, 'it walked ' + walks + ' times in two minutes from ' + JSON.stringify(start));
+});
