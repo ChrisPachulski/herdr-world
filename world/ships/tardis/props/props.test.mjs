@@ -214,7 +214,7 @@ test('the pool\'s hand-built palms and bench give way to their models once they 
   }
 });
 
-test('each of the pool\'s palms stands in its pot\'s footprint, each turned its own way, and the bench within its block against the far wall', () => {
+test('each of the pool\'s palms stands in its pot\'s footprint, each turned its own way, and the bench within its block, off the far wall', () => {
   const palms = scene.getObjectByName('tardis-pool-palm');
   scene.updateMatrixWorld(true);
   const into = zoneOf(palms).matrixWorld.clone().invert();
@@ -237,7 +237,7 @@ test('each of the pool\'s palms stands in its pot\'s footprint, each turned its 
   assert.equal(turns.size, 4, 'each palm turned its own way');
   const [cx, z0] = [POOL.at[0], POOL.at[1] - POOL.half[1]];
   for (const p of roomCorners(scene.getObjectByName('tardis-pool-bench'), 0)) {
-    assert.ok(Math.abs(p.x - cx) <= 1.65 + SLACK && p.z >= z0 + 0.16 && p.z <= z0 + 0.86 + SLACK, 'bench reaches ' + (p.x - cx).toFixed(3) + ', ' + (p.z - z0).toFixed(3));
+    assert.ok(Math.abs(p.x - cx) <= 1.65 + SLACK && p.z >= z0 + 0.02 && p.z <= z0 + 0.86 + SLACK, 'bench reaches ' + (p.x - cx).toFixed(3) + ', ' + (p.z - z0).toFixed(3));
     assert.ok(p.y > LEVEL - 0.02, 'bench on the floor');
   }
 });

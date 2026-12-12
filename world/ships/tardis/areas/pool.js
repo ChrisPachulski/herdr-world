@@ -1193,7 +1193,7 @@ export function build({ scene, zones, mats }) {
   const lampAt = (x, z, n) => [x, SPRING + 0.005, z + n * 0.2];
   const bulbs = POSTS.map(({ x, z, n }) => new THREE.BoxGeometry(0.44, 0.012, 0.12).translate(...lampAt(x, z, n)));
   room.add(new THREE.Mesh(mergeGeometries(bulbs), basic('#FFE0A8')));
-  if (!plain) for (const { x, z, n } of POSTS) glow(room, '#FFD49A', 1.1, x, SPRING + 0.06, z + n * 0.3, 0.6);   // a pale warm bloom, not orange (the target)
+  if (!plain) for (const { x, z, n } of POSTS) glow(room, '#FFD49A', 0.5, x, SPRING + 0.06, z + n * 0.3, 0.45);   // a pale warm bloom, not orange (the target)
   if (!plain) {
     const washes = POSTS.map(({ x, z, n }) => new THREE.PlaneGeometry(WASH.wide, SPRING - LEVEL).rotateY(n > 0 ? 0 : Math.PI).translate(x, (SPRING + LEVEL) / 2, z + n * 0.02));
     const lit = new THREE.Mesh(mergeGeometries(washes), wallPool());
@@ -1204,6 +1204,11 @@ export function build({ scene, zones, mats }) {
     const warmed = new THREE.Mesh(mergeGeometries(ends), wallPool(true));
     warmed.renderOrder = 3;
     room.add(warmed);
+    // The long walls' top under the cornice in shade, the pools of light starting below it (the target).
+    const tops = [[Z0 + 0.021, 0], [Z1 - 0.021, Math.PI]].map(([z, turn]) => new THREE.PlaneGeometry(X1 - X0 - 0.04, CORNICE.tall).rotateY(turn).translate(CX, SPRING - CORNICE.tall / 2, z));
+    const shaded = new THREE.Mesh(mergeGeometries(tops), corniceShade());
+    shaded.renderOrder = 3;
+    room.add(shaded);
     // The wet deck mirrors every pilaster's lamp as a soft streak toward the eye, plainest on the
     // deck nearest it (the target).
     const sheen = new THREE.Mesh(new THREE.PlaneGeometry(X1 - X0, Z1 - Z0).rotateX(-Math.PI / 2), wetDeck(POSTS.map(({ x, z, n }) => new THREE.Vector3(...lampAt(x, z, n)))));
@@ -1249,7 +1254,7 @@ export function build({ scene, zones, mats }) {
 // `ready` waits for them, and its count of the pool's triangles is put right as each comes, so the
 // ship's check counts what is drawn.
 const PALM_TURNS = [0.6, 2.4, 4.3, 5.5];             // each palm turned its own way, so the four do not read as copies
-const BENCH_BACK = 0.18;                            // m from the far wall to the bench's back: clear of the pilaster behind it
+const BENCH_BACK = 0.04;                            // m from the far wall to the bench's back: the middle pilaster takes the back's middle, the seat runs on in front of it (the target)
 const PROP_FILL = { palm: 0.15, bench: 0.12 };      // each model's own colour added as light, as the room's glow lights the hand-built pieces
 function trianglesIn(object) {
   let count = 0;
@@ -1257,6 +1262,32 @@ function trianglesIn(object) {
     if (child.isMesh) count += ((child.isInstancedMesh ? child.count : 1) * (child.geometry.index ? child.geometry.index.count : child.geometry.attributes.position.count)) / 3;
   });
   return Math.round(count);
+}
+// Two folded navy towels lying flat on the modelled bench's seat near its ends (the target), in the
+// bench file's own frame: each two folds of cloth and a paler line along its fold.
+const TOWELS = { at: [-1.12, 1.15], seat: 0.536, across: -0.1, long: 0.5, deep: 0.18, fold: 0.018 };
+const CLOTH = new THREE.Color('#3A5A82');
+const FOLD = new THREE.Color('#7090B0');
+function towels() {
+  const parts = [];
+  const box = (size, at, colour) => {
+    const part = new THREE.BoxGeometry(...size).translate(...at);
+    const tint = new Float32Array(part.attributes.position.count * 3);
+    for (let i = 0; i < tint.length; i += 3) colour.toArray(tint, i);
+    part.setAttribute('color', new THREE.BufferAttribute(tint, 3));
+    part.deleteAttribute('uv');
+    parts.push(part);
+  };
+  TOWELS.at.forEach((x, k) => {
+    const { seat, across, long, deep, fold } = TOWELS;
+    const lean = k ? 0.02 : -0.03;                  // not laid square, as towels are dropped
+    box([long, fold, deep], [x, seat + fold / 2, across], CLOTH);
+    box([long - 0.02, fold, deep - 0.015], [x + lean, seat + fold * 1.5, across + 0.004], CLOTH);
+    box([long - 0.03, 0.004, 0.012], [x + lean, seat + fold * 2 + 0.002, across - deep / 2 + 0.02], FOLD);
+  });
+  const mesh = new THREE.Mesh(mergeGeometries(parts, ['position', 'normal', 'color']), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, emissive: '#0E1622' }));
+  mesh.name = 'tardis-pool-towels';
+  return mesh;
 }
 function furnish(scene, room, stands) {
   const frameOf = (prop, at, facing) => new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromAxisAngle(up, facing + prop.turn), new THREE.Vector3(1, 1, 1));
@@ -1271,11 +1302,12 @@ function furnish(scene, room, stands) {
     material.metalness = 1;                         // the files' own metal maps say where
     material.needsUpdate = true;
   };
-  const swap = (name, stand, frames) => loadProp(name).then((prop) => {
+  const swap = (name, stand, frames, dress = () => {}) => loadProp(name).then((prop) => {
     lit(prop.material, name);
     const was = trianglesIn(stand.group);
     const mesh = placed(prop, frames(prop));
     mesh.name = 'tardis-pool-' + name;
+    dress(mesh);
     room.remove(stand.group);
     stand.group.traverse((child) => child.isMesh && child.geometry.dispose());
     room.add(mesh);
@@ -1287,7 +1319,7 @@ function furnish(scene, room, stands) {
     swap('bench', stands.bench, (prop) => {
       const deep = prop.box.max.z - prop.box.min.z;
       return [frameOf(prop, [CX, LEVEL, Z0 + BENCH_BACK + deep / 2], Math.PI)];   // its back to the far wall
-    }),
+    }, (bench) => bench.add(towels())),
   ]);
   if (scene) scene.userData.ready = Promise.all([scene.userData.ready, ready]);
 }
@@ -1357,8 +1389,30 @@ function underStreak() {
 
 // The warm wash a pilaster's lamp throws down the pilaster and the wall beside it, multiplying the
 // tiles under it.
-const WASH = { wide: 2.6, across: 0.045, down: 0.06, rgb: [140, 128, 108] };   // each pilaster's pool of light: metres across, its spread across and down, and how much it adds
+const WASH = { wide: 2.6, across: 0.045, down: 0.08, top: 0.12, rgb: [140, 128, 108] };   // each pilaster's pool of light: metres across, its spread across and down, how far under the head it is full, and how much it adds
 const END_WASH = { down: 0.25, edge: 0.06, rgb: [15, 13, 11] };   // the end walls' warm light, strongest under the vault and soft toward the corners
+const CORNICE = { tall: 0.9, least: 0.62 };   // the shade under the cornice: metres down the wall, and the light left at its top
+function corniceShade() {
+  const material = basic('#FFFFFF', { opacity: 1, depthWrite: false, fog: false });
+  material.map = canvasTex(4, 64, (pen, w, h) => {
+    const fade = pen.createLinearGradient(0, 0, 0, h);
+    const least = Math.round(255 * CORNICE.least);
+    fade.addColorStop(0, `rgb(${least},${least - 4},${least - 10})`);
+    fade.addColorStop(1, 'rgb(255,255,255)');
+    pen.fillStyle = fade;
+    pen.fillRect(0, 0, w, h);
+  });
+  material.map.colorSpace = THREE.NoColorSpace;
+  material.blending = THREE.CustomBlending;
+  material.blendEquation = THREE.AddEquation;
+  material.blendSrc = THREE.ZeroFactor;
+  material.blendDst = THREE.SrcColorFactor;
+  material.polygonOffset = true;
+  material.polygonOffsetFactor = -1;
+  material.polygonOffsetUnits = -4;
+  material.transparent = true;                      // drawn after the tiles it darkens
+  return material;
+}
 function wallPool(end = false) {
   const texture = canvasTex(64, 96, (pen, w, h) => {
     // Even down the pilaster and the wall beside it, a little stronger under the lamp, soft at its
@@ -1369,7 +1423,9 @@ function wallPool(end = false) {
       for (let x = 0; x < w; x += 1) {
         const u = (x + 0.5) / w;
         const across = end ? Math.min(1, u / END_WASH.edge, (1 - u) / END_WASH.edge) : Math.exp(-((u - 0.5) ** 2) / WASH.across);
-        const down = Math.exp(-(((y + 0.5) / h) ** 2) / (end ? END_WASH.down : WASH.down));   // strongest at the head, gone about a metre and a half down
+        const t = (y + 0.5) / h;
+        const under = end ? 1 : Math.min(1, t / WASH.top) ** 2;   // the wall just under the cornice in the capital's shade (the target)
+        const down = under * Math.exp(-(t ** 2) / (end ? END_WASH.down : WASH.down));   // strongest just under the head, gone about a metre and a half down
         const v = across * down;
         const rgb = end ? END_WASH.rgb : WASH.rgb;
         const i = (y * w + x) * 4;
@@ -1393,10 +1449,10 @@ function wallPool(end = false) {
   material.polygonOffsetUnits = -4;
   return material;
 }
-const mergeGeometries = (list) => {
+const mergeGeometries = (list, names = ['position', 'normal', 'uv']) => {
   const flat = list.map((g) => g.toNonIndexed());
   const out = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'uv']) {
+  for (const name of names) {
     const size = flat[0].attributes[name].itemSize;
     const all = new Float32Array(flat.reduce((n, g) => n + g.attributes[name].count * size, 0));
     let at = 0;
