@@ -39,6 +39,8 @@ const SKY = 1.4;                                    // half the width of the gla
 const FAN = { half: 3.2, sill: SPRING + 0.1, inset: 0.35 };
 const SHADOW = { out: 0.8, high: 1.85, wide: 2.2, tall: 2.4 };   // each crown's shadow on its two walls: metres from the trunk along the wall, its middle's height, its size
 const PALMS = [[X0 + 0.45, Z1 - 0.45], [X1 - 0.45, Z1 - 0.45], [X0 + 0.45, Z0 + 0.45], [X1 - 0.45, Z0 + 0.45]];   // in the corners, on plan.js's pots
+const CORNICE_BAND = 0.16;                          // metres: the dark band along the top of the long walls
+const CAPITAL_TOP = 0.026;                          // metres: the lit band along the top of each capital
 const CUBE = new THREE.BoxGeometry(1, 1, 1);
 const POST = new THREE.CylinderGeometry(1, 1, 1, 8);
 const vault = (z) => SPRING + Math.sqrt(Math.max(0, BEND * BEND - (z - CZ) ** 2)) - (BEND - RISE);
@@ -814,7 +816,7 @@ function hall(room, pile, glare, m) {
       const uv = frieze.attributes.uv;
       for (let i = 0; i < uv.count; i += 1) uv.setX(i, uv.getX(i) * ((b - a) / 0.28) / 8);
       pile.put(m.frieze, frieze, at(0.012, LEVEL + 1.35), turn);
-      pile.put(m.green, CUBE, at(0.03, SPRING - 0.08), turn, [b - a, 0.16, 0.06]);
+      pile.put(m.cornice, CUBE, at(0.03, SPRING - CORNICE_BAND / 2), turn, [b - a, CORNICE_BAND, 0.06]);   // a thin dark line over the capitals (the target)
     }
   }
   // The vault, its ribs, and the pilasters they spring from.
@@ -1135,6 +1137,7 @@ export function build({ scene, zones, mats }) {
     plaster: std('#84948A', { rough: 0.9, flat: false, emissive: '#22302A', ei: 1 }),   // teal-green all over, never black between the light off the water (the target)
     reveal: std('#E2D8C2', { rough: 0.5, side: THREE.DoubleSide }),
     green: std('#1E5A50', { rough: 0.3 }),
+    cornice: std('#365A4C', { rough: 0.5, emissive: '#0C1C16', ei: 1 }),   // the cornice's dull dark green-grey, dark but not black under the vault (the target)
     lane: std('#14306A', { rough: 0.4 }),
     underlamp: lens(),    // warm yellow, drawn after the water so its green does not cool it (the target)
     halo: new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, drawHalo), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
@@ -1211,8 +1214,8 @@ export function build({ scene, zones, mats }) {
   // The lamp hides in the capital's top where the rib lands: a warm lit strip along the capital
   // (plain geometry, at every level) and the glow of it (above the lowest level).
   const lampAt = (x, z, n) => [x, SPRING + 0.005, z + n * 0.2];
-  const bulbs = POSTS.map(({ x, z, n }) => new THREE.BoxGeometry(0.44, 0.012, 0.12).translate(...lampAt(x, z, n)));
-  room.add(new THREE.Mesh(mergeGeometries(bulbs), basic('#FFE0A8')));
+  const bulbs = POSTS.map(({ x, z, n }) => new THREE.BoxGeometry(0.5, CAPITAL_TOP, 0.14).translate(x, SPRING - CAPITAL_TOP / 2 + 0.002, z + n * 0.206));   // the capital's lit top, its face just proud of the capital's (the target)
+  room.add(new THREE.Mesh(mergeGeometries(bulbs), basic('#F2D4A0')));
   if (!plain) for (const { x, z, n } of POSTS) glow(room, '#FFD49A', 0.5, x, SPRING + 0.06, z + n * 0.3, 0.45);   // a pale warm bloom, not orange (the target)
   if (!plain) {
     const washes = POSTS.map(({ x, z, n }) => new THREE.PlaneGeometry(WASH.wide, SPRING - LEVEL).rotateY(n > 0 ? 0 : Math.PI).translate(x, (SPRING + LEVEL) / 2, z + n * 0.02));
