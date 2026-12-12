@@ -635,15 +635,29 @@ function plate(words, size = 0.5) {
   };
 }
 
-// The cover of Love's Labour's Won: gilt words on blue cloth.
+// The cover of Love's Labour's Won: dulled gilt words on worn oxblood leather, like the stack it lies on.
 function drawCover(pen, w, h) {
-  pen.fillStyle = '#1A2A44';
+  pen.fillStyle = '#3E1812';
   pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = '#C8A050';
-  pen.lineWidth = w * 0.02;
-  pen.strokeRect(w * 0.06, h * 0.05, w * 0.88, h * 0.9);
+  for (let k = 0; k < 140; k += 1) {                // the leather's wear: rubbed and darkened patches, the same each time
+    const x = ((Math.sin(k * 12.9898) * 43758.5453) % 1 + 1) % 1;
+    const y = ((Math.sin(k * 78.233) * 12543.817) % 1 + 1) % 1;
+    const r = w * (0.03 + 0.08 * (((Math.sin(k * 3.7) * 9631.3) % 1 + 1) % 1));
+    pen.fillStyle = k % 3 ? 'rgba(20,6,4,0.18)' : 'rgba(110,52,30,0.16)';
+    pen.beginPath();
+    pen.ellipse(x * w, y * h, r, r * 0.7, k, 0, Math.PI * 2);
+    pen.fill();
+  }
+  const rub = pen.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.62);
+  rub.addColorStop(0, 'rgba(0,0,0,0)');
+  rub.addColorStop(1, 'rgba(120,62,36,0.35)');      // the edges and corners rubbed to brown
+  pen.fillStyle = rub;
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = '#8A6A2E';
+  pen.lineWidth = w * 0.012;
+  pen.strokeRect(w * 0.07, h * 0.055, w * 0.86, h * 0.89);
   for (const [words, y, size] of [["LOVE'S", 0.3, 0.13], ["LABOUR'S", 0.44, 0.13], ['WON', 0.58, 0.13], ['W. SHAKESPEARE', 0.82, 0.07]]) {
-    text(pen, words, w / 2, h * y, { font: fitFont(pen, words, w * 0.8, Math.round(w * size), FACE, 600, 1), color: '#D8B060', align: 'center' });
+    text(pen, words, w / 2, h * y, { font: fitFont(pen, words, w * 0.8, Math.round(w * size), FACE, 600, 1), color: '#A8843C', align: 'center' });
   }
 }
 
@@ -2086,7 +2100,7 @@ export function build({ scene, zones, mats }) {
 
 // How each modelled piece is lit: its own colour laid on again as a little light of its own, and
 // the room's lamps in its brass and polish as the brass mirrors them. No wear over them, no lamps.
-const PROP_FILL = { table: 0.05, chair: 0.12, armchair: 0.12, globe: 0.18, lamp: 0, books: 0.12 };
+const PROP_FILL = { table: 0.05, chair: 0.12, armchair: 0.12, globe: 0.42, lamp: 0, books: 0.12 };
 const PROP_SHINE = { table: 0.3, chair: 0.3, armchair: 0.35, globe: 0.6, lamp: 0.8, books: 0.2 };
 const SHADE_GLOW = 0.7;                             // the green shade's own light at full, as the reading lamps' switch sets it
 const CHAIR_TALL = 1.0;                             // metres to the top of a chair's back, as the hand-built one
@@ -2225,7 +2239,7 @@ function furnish(scene, desk, room, stands, m, parts, cover) {
 
 // The rug's own picture (props/rug.jpg) laid on it in place of the painted one, above the lowest
 // graphics level; until it is read, and if it cannot be, the painted one stays.
-const RUG_TONE = [0.82, 0.8, 0.8];                  // the picture's colour, held a little under the target's dim wool
+const RUG_TONE = [0.52, 0.52, 0.6];                 // the picture's colour, held under the floor round it and cooled toward the target's indigo
 function pictures(scene, m) {
   const rug = loadPicture('rug.jpg').then((bitmap) => {
     if (!bitmap) return;
