@@ -24,12 +24,29 @@ export function mirrored(texture) {
 }
 
 // The two models, read once as this module loads and kept to copy from. Their meshes carry only
-// their material's name until a copy is painted.
-const read = (name) => bytesOf(new URL('./' + name + '.glb', import.meta.url)).then(modelOf);
+// their material's name until a copy is painted. Nothing waits for them as the page loads: the
+// deck is made and drawn without them, and the crew and the tow's marshal are made once ready
+// has resolved. A model that cannot be read says so once and leaves its kind out.
+const read = (name) => bytesOf(new URL('./' + name + '.glb', import.meta.url)).then(modelOf).catch((error) => {
+  console.error('FAILED: world/droids/' + name + '.glb could not be read, so there are no ' + name + ' droids.', error);
+  return null;
+});
+let astro = null;
+let walker = null;
 // The tow has a protocol droid at every level. Only the roaming crew needs
 // the other model. Start the independent reads together.
-const [astro, walker] = await Promise.all([GRAPHICS.crew ? read('astromech') : null, read('protocol')]);
-const model = (kind) => kind === 'astromech' ? astro : walker;
+export const ready = Promise.all([GRAPHICS.crew ? read('astromech') : null, read('protocol')]).then(([a, w]) => {
+  astro = a;
+  walker = w;
+});
+
+// Whether a kind's model is there now: read, once ready has resolved.
+export const has = (kind) => !!(kind === 'astromech' ? astro : kind === 'protocol' ? walker : null);
+
+function model(kind) {
+  if (!has(kind)) throw new Error('the ' + kind + ' model is not here: it is made only once world/droids/model.js ready has resolved, and only when has(\'' + kind + '\')');
+  return kind === 'astromech' ? astro : walker;
+}
 
 // What every droid of a kind shares, made once for each reflection map.
 const COMMON = new Map();
@@ -50,8 +67,8 @@ function common(shine) {
 }
 
 // A copy of a model with every mesh painted: by its material's name, or as the shell.
-function dressed(kind, paints, shell) {
-  const frame = model(kind).clone(true);
+function dressed(source, paints, shell) {
+  const frame = source.clone(true);
   frame.traverse((child) => {
     if (child.isMesh) child.material = paints[child.material.name] ?? shell;
   });
@@ -75,6 +92,7 @@ function blend(a, b, share) {
 // head), the outer legs and their feet (its right first), and the centre leg that comes out of
 // the skirt; and, as own, the paints that are this droid's alone.
 export function astromech(hull, accent, shine = HALL) {
+  const source = model('astromech');
   const dark = new THREE.Color(hull).getHSL({}).l < 0.4;
   const shell = finish(hull, shine, { rough: 0.55, mirror: 0.7, glow: 0.035 });
   const paints = {
@@ -83,7 +101,7 @@ export function astromech(hull, accent, shine = HALL) {
     accent: finish(accent, shine, { rough: 0.36, metal: 0.4, mirror: 1, glow: 0.05 }),
     dome: finish(dark ? blend('#C6CACF', hull, 0.6) : '#C6CACF', shine, { rough: 0.34, metal: 1, mirror: 1.35 }),
   };
-  const frame = dressed('astromech', paints, shell);
+  const frame = dressed(source, paints, shell);
   const root = new THREE.Group();
   root.add(frame);
   const part = (name) => named(frame, 'astromech', name);
@@ -123,11 +141,12 @@ export function stance(droid, lean) {
 // arm's shoulder and elbow (its right first), where its hands hang under the elbows, and, as own,
 // the paints that are this droid's alone.
 export function protocol(plate, accent, painted = false, shine = HALL) {
+  const source = model('protocol');
   const shell = painted
     ? finish(plate, shine, { rough: 0.45, mirror: 0.8, glow: 0.035 })
     : finish(plate, shine, { rough: 0.26, metal: 1, mirror: 1.45, glow: 0.05 });
   const paints = { ...common(shine), plate: shell, accent: finish(accent, shine, { rough: 0.3, metal: 1, mirror: 1.35, glow: 0.04 }) };
-  const frame = dressed('protocol', paints, shell);
+  const frame = dressed(source, paints, shell);
   const root = new THREE.Group();
   root.add(frame);
   const part = (name) => named(frame, 'protocol', name);
