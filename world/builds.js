@@ -50,3 +50,26 @@ export function createBuilds() {
     },
   };
 }
+
+// One state's ships made ready (hangar.js update): each ship it wants is loaded, and as each file
+// arrives its hulls are put on `builds`, one for each machine that holds it, each build asking
+// `newest()` whether its hull is still wanted (`prepare(id, state)`, fleet.js). A ship already
+// `unavailable` is not loaded again; one whose file does not load is marked so and `failed(id,
+// error)` is told once, and the rest go on. Resolves when this state's loads and builds are done.
+export async function readyShips({ state, loadShip, prepare, builds, newest, unavailable, failed }) {
+  const ids = new Set(state.machines.flatMap((m) => m.workspaces.map((w) => w.ship)).filter(Boolean));
+  await Promise.all([...ids].map(async (id) => {
+    if (unavailable.has(id)) return;
+    try {
+      await loadShip(id);
+    } catch (error) {
+      if (!unavailable.has(id)) {
+        unavailable.add(id);
+        failed(id, error);
+      }
+      return;
+    }
+    const holders = state.machines.filter((m) => m.workspaces.some((w) => w.ship === id)).length;
+    await Promise.all(Array.from({ length: holders }, () => builds.add(() => prepare(id, newest()))));
+  }));
+}
