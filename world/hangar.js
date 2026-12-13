@@ -3,7 +3,7 @@ import { THREE } from '../storyboard/rig.js';
 import { buildDeck, EYE, BOARD } from './deck.js';
 import { START, CZ } from './bowl.js';
 import { createFleet } from './fleet.js';
-import { createBuilds } from './builds.js';
+import { createBuilds, readyShips } from './builds.js';
 import { createTow } from './tow.js';
 import { createPodium } from './podium.js';
 import { createCrew } from './crew.js';
@@ -116,22 +116,13 @@ export function createHangar(hud, canvas) {
   const builds = createBuilds();
   async function update(next) {
     latest = next;
-    const ids = new Set(next.machines.flatMap((m) => m.workspaces.map((w) => w.ship)).filter(Boolean));
-    await Promise.all([...ids].map(async (id) => {
-      if (unavailable.has(id)) return;
-      try {
-        await loadShip(id);
-      } catch (error) {
-        if (!unavailable.has(id)) {
-          unavailable.add(id);
-          console.warn('The ship ' + id + ' could not be loaded.', error);
-          hud.toast('A ship could not load. Its sessions are still available.');
-        }
-        return;
-      }
-      const holders = next.machines.filter((m) => m.workspaces.some((w) => w.ship === id)).length;
-      await Promise.all(Array.from({ length: holders }, () => builds.add(() => fleet.prepare(id, latest))));
-    }));
+    await readyShips({
+      state: next, loadShip, prepare: fleet.prepare, builds, newest: () => latest, unavailable,
+      failed: (id, error) => {
+        console.warn('The ship ' + id + ' could not be loaded.', error);
+        hud.toast('A ship could not load. Its sessions are still available.');
+      },
+    });
     if (latest !== next) return;
     state = next;
     fleet.update(next);
