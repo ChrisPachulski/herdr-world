@@ -15,7 +15,7 @@
 // berth's own coordinates.
 import { THREE, basic, cyl, glow } from '../storyboard/rig.js';
 import { NEAR, CZ, KEEP, STREET, EYE } from './bowl.js';
-import { protocol } from './droids/model.js';
+import { protocol, has } from './droids/model.js';
 import { piece, paint } from './blender/models.js';
 import { hallPaints } from './blender/hall/paints.js';
 
@@ -116,8 +116,10 @@ export function createTow(scene, door) {
 
   function dock(tow) {
     tow.lifters.forEach((item) => release(item.group));
-    release(tow.marshal.group);
-    tow.marshal.own.forEach((paint) => paint.dispose());
+    if (tow.marshal) {
+      release(tow.marshal.group);
+      tow.marshal.own.forEach((paint) => paint.dispose());
+    }
     tows.delete(tow);
     if (lane === tow) lane = null;
   }
@@ -138,7 +140,7 @@ export function createTow(scene, door) {
       ring: Math.hypot(lift.x, lift.z - CZ),
       inverse: anchor.getWorldQuaternion(new THREE.Quaternion()).invert(), at: new THREE.Vector3(), yaw: stops[0].yaw,
       leg: -1, t: 0, settle: inward ? 0 : 1, door: false,
-      marshal: marshal(),
+      marshal: null,
       lifters: [-1, 1].map((sx) => {
         const item = lifter(door.shine);
         item.group.position.set(sx * (size.half + 1.5), Math.min(3.2, size.tall * 0.42), (size.fore - size.aft) / 2);
@@ -147,11 +149,20 @@ export function createTow(scene, door) {
         return item;
       }),
     };
-    scene.add(tow.marshal.group);
+    join(tow);
     craft.visible = true;
     tows.add(tow);
     place(tow, 0, 0, poseAt(tow), 0);
     return tow;
+  }
+
+  // The marshal's model is read after the deck is drawn (droids/model.js ready). A tow asked for
+  // before then sets off with its lifters alone, on time, and the marshal joins it once the model
+  // is there; if the model cannot be read, the lifters tow alone throughout.
+  function join(tow) {
+    if (tow.marshal || !has('protocol')) return;
+    tow.marshal = marshal();
+    scene.add(tow.marshal.group);
   }
 
   // Where the hull is: on a leg `t` seconds in, or waiting at the start (leg -1: in the stores
@@ -191,20 +202,22 @@ export function createTow(scene, door) {
     const keep = !inLane && r > most ? most : r < KEEP + 1.5 ? KEEP + 1.5 : r;
     if (keep !== r) spot.set(spot.x * (keep / Math.max(r, 0.1)), 0, CZ + (spot.z - CZ) * (keep / Math.max(r, 0.1)));
     const m = tow.marshal;
-    if (!m.placed) {
-      m.group.position.copy(spot);
-      m.placed = true;
-    } else {
-      m.group.position.lerp(spot, Math.min(1, dt * 4));
+    if (m) {
+      if (!m.placed) {
+        m.group.position.copy(spot);
+        m.placed = true;
+      } else {
+        m.group.position.lerp(spot, Math.min(1, dt * 4));
+      }
+      m.group.rotation.y = pose.yaw;
+      m.legs.forEach((item, i) => {
+        item.rotation.x = Math.sin(seconds * 8 + i * Math.PI) * 0.32 * (walking ? 1 : 0);
+      });
+      m.arms.forEach((item, i) => {
+        item.rotation.x = -1.2 + Math.sin(seconds * 3 + i * Math.PI) * 0.6;
+        item.rotation.z = (i ? -1 : 1) * (0.2 + 0.25 * Math.sin(seconds * 3));
+      });
     }
-    m.group.rotation.y = pose.yaw;
-    m.legs.forEach((item, i) => {
-      item.rotation.x = Math.sin(seconds * 8 + i * Math.PI) * 0.32 * (walking ? 1 : 0);
-    });
-    m.arms.forEach((item, i) => {
-      item.rotation.x = -1.2 + Math.sin(seconds * 3 + i * Math.PI) * 0.6;
-      item.rotation.z = (i ? -1 : 1) * (0.2 + 0.25 * Math.sin(seconds * 3));
-    });
     for (const item of tow.lifters) item.wash.material.opacity = 0.55 + 0.25 * Math.sin(seconds * 13 + item.group.position.x);
   }
 
@@ -249,16 +262,17 @@ export function createTow(scene, door) {
     tick(dt, seconds) {
       if (lane && !tows.has(lane)) lane = null;
       for (const tow of [...tows]) {
+        join(tow);
         // One tow at a time has the lane, the whole way.
         if (!lane) lane = tow;
         if (lane !== tow) {
           // Not its turn: one in the stores stays out of sight, one on its berth stays put.
           tow.craft.visible = !tow.inward;
-          tow.marshal.group.visible = !tow.inward;
+          if (tow.marshal) tow.marshal.group.visible = !tow.inward;
           continue;
         }
         tow.craft.visible = true;
-        tow.marshal.group.visible = true;
+        if (tow.marshal) tow.marshal.group.visible = true;
         if (tow.leg < 0) {
           // Coming in: waiting in the stores for the doors. Going out: lifting off its berth.
           if (tow.inward) {
