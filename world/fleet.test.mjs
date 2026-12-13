@@ -143,7 +143,7 @@ test('a hull built ahead is the very one its ship stands in, and is built once',
   try {
     const craft = fleet.prepare('kestrel', FIRST);
     assert.ok(craft, 'no hull was built ahead');
-    assert.equal(craft.parent, null, 'a hull built ahead stands in no scene');
+    assert.ok(craft.parent === null, 'a hull built ahead stands in no scene');
     fleet.update(FIRST);
     assert.equal(count.n, 1);
     assert.ok(fleet.berths().find((item) => item.id === 'kestrel').craft === craft, 'the ship stands in another hull');
@@ -194,7 +194,7 @@ test('a hull built ahead that the next state does not want is let go at the next
   const next = { machines: FIRST.machines.map((machine) => ({ ...machine, workspaces: machine.workspaces.filter((workspace) => workspace.ship !== 'wasp') })) };
   fleet.update(next);
   assert.ok(freed > 0, 'the hull was not let go');
-  assert.equal(craft.parent, null);
+  assert.ok(craft.parent === null);
   let found = false;
   scene.traverse((child) => { if (child === craft) found = true; });
   assert.equal(found, false, 'the hull stands in the hall');
