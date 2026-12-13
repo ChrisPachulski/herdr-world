@@ -33,6 +33,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { meterOf, plainOf } from '../world/screen.js';
 import { createDialogs, createStream, indexSnapshot } from './live.mjs';
+import { createPacked } from './packed.mjs';
 export { parseDialog } from './live.mjs';
 import { CATALOG } from '../world/ships/catalog.js';
 import { LEVELS, DEFAULT } from '../world/graphics.js';
@@ -1854,6 +1855,9 @@ export function accountNotes(any, tells) {
 // The check the server makes, and the owner's opt-out, in an object so a test can stand in for
 // another account or for a system that cannot tell.
 export const gate = { sameAccount, any: anyAccount(process.env) };
+// gzip copies of the large static files, made in the background after a raw answer and kept
+// in memory only: the first answer for a file after the bridge starts is raw, later ones gzip.
+export const packed = createPacked();
 
 export const server = http.createServer(async (req, res) => {
   for (const [name, value] of Object.entries(NO_FRAMES)) res.setHeader(name, value);
@@ -1906,13 +1910,24 @@ export const server = http.createServer(async (req, res) => {
     const etag = `W/"${size}-${mtimeNs}-${ctimeNs}"`;
     res.setHeader('cache-control', 'private, no-cache');
     res.setHeader('etag', etag);
+    res.setHeader('vary', 'accept-encoding');
     if (req.headers['if-none-match']?.split(',').some((tag) => tag.trim() === etag)) {
       res.writeHead(304).end();
       return;
     }
+    // A response never waits for compression: the gzip copy is sent only once it is ready.
+    const type = TYPES[path.extname(file)] || 'application/octet-stream';
+    const wants = packed.wants(req, file, Number(size));
+    const gz = wants ? packed.take(file, etag) : null;
+    if (gz) {
+      res.writeHead(200, { 'content-type': type, 'content-encoding': 'gzip', 'content-length': gz.length });
+      res.end(gz);
+      return;
+    }
     const data = await readFile(file);
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    res.writeHead(200, { 'content-type': type, 'content-length': data.length });
     res.end(data);
+    if (wants) packed.pack(file, etag, data);
   } catch (error) {
     if (!res.headersSent) res.writeHead(error.code === 'ENOENT' ? 404 : 500);
     res.end(error.code === 'ENOENT' ? 'not found' : 'error');
