@@ -9,8 +9,9 @@ import net from 'node:net';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
-import { NO_FRAMES, REFUSED, UNTOLD, ALONE_WARNING, ANY_WARNING, anyAccount, accountNotes, gate, server, sameAccount, lsofOwns, procOwner, procAddress, lockDown, keepFile, keepPaste, pasteCommand, claimCommand, PRIVATE_DIR, PRIVATE_FILE } from './server.mjs';
+import { NO_FRAMES, packed, REFUSED, UNTOLD, ALONE_WARNING, ANY_WARNING, anyAccount, accountNotes, gate, server, sameAccount, lsofOwns, procOwner, procAddress, lockDown, keepFile, keepPaste, pasteCommand, claimCommand, PRIVATE_DIR, PRIVATE_FILE } from './server.mjs';
 
 const modeOf = (item) => statSync(item).mode & 0o777;
 const scratch = () => mkdtempSync(path.join(tmpdir(), 'herdr-world-gate-'));
@@ -304,6 +305,46 @@ test('the browser can revalidate a model or script but never reuse the page and 
     assert.equal(page.status, 200);
     assert.equal(page.headers['cache-control'], 'no-store');
     assert.equal(page.headers.etag, undefined);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('a script is sent gzip once its packed copy is ready, raw before that and to a browser that does not ask', async () => {
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const request = (url, more = {}) => new Promise((resolve, reject) => {
+    const headers = { host: '127.0.0.1:' + (process.env.PORT || 4180), connection: 'close', ...more };
+    http.get({ host: '127.0.0.1', port, path: url, headers }, (res) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    }).on('error', reject);
+  });
+  try {
+    await packed.idle();
+    const first = await request('/world/main.js', { 'accept-encoding': 'gzip' });
+    assert.equal(first.status, 200);
+    assert.equal(first.headers['content-encoding'], undefined);
+    assert.equal(Number(first.headers['content-length']), first.body.length);
+    assert.equal(first.headers.vary, 'accept-encoding');
+    await packed.idle();
+    const later = await request('/world/main.js', { 'accept-encoding': 'gzip, deflate' });
+    assert.equal(later.status, 200);
+    assert.equal(later.headers['content-encoding'], 'gzip');
+    assert.equal(later.headers.vary, 'accept-encoding');
+    assert.equal(later.headers.etag, first.headers.etag);
+    assert.equal(Number(later.headers['content-length']), later.body.length);
+    assert.ok(later.body.length < first.body.length);
+    assert.deepEqual(gunzipSync(later.body), first.body);
+    const plain = await request('/world/main.js');
+    assert.equal(plain.headers['content-encoding'], undefined);
+    assert.deepEqual(plain.body, first.body);
+    const same = await request('/world/main.js', { 'accept-encoding': 'gzip', 'if-none-match': first.headers.etag });
+    assert.equal(same.status, 304);
+    assert.equal(same.body.length, 0);
+    assert.equal(same.headers.vary, 'accept-encoding');
   } finally {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
