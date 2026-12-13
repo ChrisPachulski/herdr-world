@@ -61,8 +61,10 @@ const SQUARE_UP = 0.08;                             // radians: on such a tight 
 const FADE_SLACK = 0.01;                             // metres a pilot may still drift while a cross-fade plays: one stopping under 0.02 m a second, slowing
 const SETTLE = 0.15;                                // radians: a one-shot starts only once the pilot is turned this near where it turns to, and fits this far either side of its heading
 const LOOK_AGAIN = 0.5;                             // seconds between two looks at whether a ship's parts have moved (solid.js refreshSolid)
-const POSES = 8;                                    // poses of the pilots' figures worked out a tick (figure.js workOnFigure), about 3 ms in the page
-const MAP_SHARE = 3000;                             // triangles of a ship's solid drawn a tick (solid.js solidBuilder), about 4 ms in the page
+const PACE = 60;                                    // ticks a second the work budgets below are set for: a slower tick does the work of the ticks it stands for
+const CATCH_UP = 4;                                 // the most a slow tick's budgets grow, so a stalled tick never does more than four ticks' work at once
+const POSES = 8;                                    // poses of the pilots' figures worked out a tick at PACE ticks a second (figure.js workOnFigure), about 3 ms in the page; grows with a slower tick, up to CATCH_UP times
+const MAP_SHARE = 3000;                             // triangles of a ship's solid drawn a tick at PACE ticks a second (solid.js solidBuilder), about 4 ms in the page; grows with a slower tick, up to CATCH_UP times
 // Both are counted in work, never in time, so what a pilot knows after so many ticks, and so where
 // it is first put, does not hang on how fast the machine is.
 const FIRST = ['ease', 'walk', 'idle'];             // the clips a figure's room is worked out for first: its places need the one, its ways the other
@@ -89,10 +91,10 @@ export const WORK_TURN = [6, 12];                   // seconds a working pilot p
 const LOOPS = new Set(['idle', 'look', 'work', 'ease']);   // the kinds of clip that loop while a pilot stands: started at a point of their own and played at its rate
 const TRIES = 12;
 const STARTS = 30;                                  // spots a pilot put out for the first time is asked to start at, for one with a way out                                   // spots a strolling pilot tries for one it can walk to straight
-const WAY_WORK = 12;                                // units of ways worked out a tick over all pilots (wayJob), under a millisecond: no decision fits a way itself
+const WAY_WORK = 12;                                // units of ways worked out a tick at PACE ticks a second over all pilots (wayJob), under a millisecond: no decision fits a way itself; grows with a slower tick, up to CATCH_UP times
 const STAND_COST = 4;                               // units a quarter metre of a way stood on costs, against an eighth of a metre walked
-const MOVES = 3;                                    // clip fits a tick over all pilots asking whether one of a pilot's loops fits at a spot (movesWork)
-export const PLACES = 60;                           // candidates for places asked a tick over all pilots (spotsJob, placesWork)
+const MOVES = 3;                                    // clip fits a tick at PACE ticks a second over all pilots asking whether one of a pilot's loops fits at a spot (movesWork); grows with a slower tick, up to CATCH_UP times
+export const PLACES = 60;                           // candidates for places asked a tick at PACE ticks a second over all pilots (spotsJob, placesWork); grows with a slower tick, up to CATCH_UP times
 const APART = 1.4;                                  // metres: a spot this near where another pilot of the same ship stands or goes is taken
 const CLIP = { idle: 'idle', look: 'look', work: 'work' };   // the clip for what a standing pilot is doing
 
@@ -581,26 +583,30 @@ export function createPilots(scene, figure, sources, camera) {
   const solids = new Map();                         // each ship's solid by its hull (solid.js), made for a ship with a pilot out
   let making = null;                                // the solid being made: { hull, ship, job, ticks }
   let turn = 0;                                     // the pilot out whose turn it is to have a way worked out (waysWork)
-  const costs = { maps: [], mapTick: 0, rooms: 0, roomTicks: 0, roomTime: 0, roomSlow: 0, looks: 0, looked: 0, look: 0, spotsMade: 0, spotsMost: 0, spotsAsked: 0, decideMost: 0, wayTick: 0, ways: 0, wayTime: 0, wayMost: 0 };   // what the solids and the rooms have taken, in milliseconds
+  const costs = { maps: [], mapTick: 0, rooms: 0, roomTicks: 0, roomTime: 0, roomSlow: 0, looks: 0, looked: 0, look: 0, spotsMade: 0, spotsMost: 0, spotsAsked: 0, decideMost: 0, wayTick: 0, wayUnits: 0, ways: 0, wayTime: 0, wayMost: 0 };   // what the solids and the rooms have taken, in milliseconds
   let placesTime = 0;                               // milliseconds spent on places this tick (spotsFor, placesWork)
+  let share = 1;                                    // this tick's share of a second over a tick at PACE, 1 to CATCH_UP: each budget is so many times its own this tick
+  const budget = (amount) => Math.round(amount * share);
   const slides = { steps: 0, total: 0, most: 0 };   // what the planted feet did on the deck, steady walking only
 
   // The rooms of the figures out, a few poses a tick (figure.js workOnFigure), standing easy and
   // walking first.
   function rooms(want) {
-    let left = POSES;
+    const most = budget(POSES);
+    const slice = budget(2);
+    let left = most;
     const started = clock();
     const figures = [...new Set(want.map((item) => item.own))];
     // Every figure out has its standing easy, its walk and its idle before any has its other clips,
     // so the last of thirty pilots to come out is not kept from its places behind the others' habits.
     for (const only of [true, false]) {
       for (const figure of figures) {
-        left -= workOnFigure(figure, SCALE, Math.min(left, 2), FIRST, { only });
+        left -= workOnFigure(figure, SCALE, Math.min(left, slice), FIRST, { only });
         if (left <= 0) break;
       }
       if (left <= 0) break;
     }
-    if (left < POSES) {
+    if (left < most) {
       const ms = clock() - started;
       costs.rooms = Math.max(costs.rooms, ms);
       costs.roomTicks += 1;
@@ -635,7 +641,7 @@ export function createPilots(scene, figure, sources, camera) {
     if (making) {
       making.ticks += 1;
       const started = clock();
-      const made = making.job.build(MAP_SHARE);
+      const made = making.job.build(budget(MAP_SHARE));
       costs.mapTick = Math.max(costs.mapTick, clock() - started);
       if (made) {
         Object.assign(made, { looked: seconds, ship: making.ship });
@@ -729,7 +735,8 @@ export function createPilots(scene, figure, sources, camera) {
   // where it works among them is found after that (movesWork).
   function placesWork() {
     const started = clock();
-    let left = PLACES;
+    const most = budget(PLACES);
+    let left = most;
     const all = [...pilots.values()].filter((pilot) => pilot.making);
     for (const pilot of [...all.filter((pilot) => !pilot.placed), ...all.filter((pilot) => pilot.placed)]) {
       if (left <= 0) break;
@@ -740,8 +747,8 @@ export function createPilots(scene, figure, sources, camera) {
       Object.assign(pilot, { spots: job.value, spotKey: key, walkSeen: walk, making: null, holds: false, workAt: undefined });
       costs.spotsMade += 1;
     }
-    if (left < PLACES || placesTime > 0) {
-      costs.spotsAsked = Math.max(costs.spotsAsked, PLACES - left);
+    if (left < most || placesTime > 0) {
+      costs.spotsAsked = Math.max(costs.spotsAsked, most - left);
       costs.spotsMost = Math.max(costs.spotsMost, placesTime + clock() - started);
     }
   }
@@ -760,7 +767,7 @@ export function createPilots(scene, figure, sources, camera) {
   // takes them). Each spot's clips at every heading and then at the heading it settles to there,
   // till one fits.
   function movesWork() {
-    let left = MOVES;
+    let left = budget(MOVES);
     const fit = (pilot, spot, names) => {
       while (spot.moves === undefined) {
         const k = spot.tried ?? 0;
@@ -815,7 +822,8 @@ export function createPilots(scene, figure, sources, camera) {
   // walking at all); for each the next way it does not know (nextWay). Counted in work, never in
   // time, so what a pilot knows after so many ticks does not hang on how fast the machine is.
   function waysWork(source) {
-    let left = WAY_WORK;
+    const most = budget(WAY_WORK);
+    let left = most;
     const started = clock();
     const all = [...pilots.values()];
     const out = all.filter((pilot) => pilot.placed);
@@ -845,7 +853,10 @@ export function createPilots(scene, figure, sources, camera) {
       }
       if (pilot.placed) turn = out.indexOf(pilot) + (through ? 1 : 0);
     }
-    if (left < WAY_WORK) costs.wayTick = Math.max(costs.wayTick, clock() - started);
+    if (left < most) {
+      costs.wayTick = Math.max(costs.wayTick, clock() - started);
+      costs.wayUnits = Math.max(costs.wayUnits, most - left);
+    }
   }
 
   // The next way a pilot will want and does not know: put out for the first time with only
@@ -1447,6 +1458,7 @@ export function createPilots(scene, figure, sources, camera) {
     tick(dt, seconds) {
       if (!dt) return;
       placesTime = 0;
+      share = Math.min(CATCH_UP, Math.max(1, dt * PACE));
       const source = sources();
       const want = wanted(source.spaces, source.berths, source.flight).flatMap((item) => crew(item.key).map((own, i) => ({ ...item, ship: item.key, key: i ? item.key + '#' + (i + 1) : item.key, own })));
       const keys = new Set(want.map((item) => item.key));
@@ -1524,7 +1536,7 @@ export function createPilots(scene, figure, sources, camera) {
       return {
         pace: Number(pace.toFixed(3)),
         slide: { steps: slides.steps, mean: slides.steps ? Number((slides.total / slides.steps).toFixed(4)) : null, most: Number(slides.most.toFixed(4)) },
-        costs: { maps: costs.maps, mapMost: Math.max(0, ...costs.maps.map((item) => item.ms)), mapTick: Number(costs.mapTick.toFixed(1)), spotsMade: costs.spotsMade, spotsMost: Number(costs.spotsMost.toFixed(1)), spotsAsked: costs.spotsAsked, decideMost: Number(costs.decideMost.toFixed(1)), wayTick: Number(costs.wayTick.toFixed(1)), ways: costs.ways, wayMean: costs.ways ? Number((costs.wayTime / costs.ways).toFixed(2)) : 0, wayMost: Number(costs.wayMost.toFixed(1)), roomsTick: Number(costs.rooms.toFixed(2)), roomTicks: costs.roomTicks, roomMean: costs.roomTicks ? Number((costs.roomTime / costs.roomTicks).toFixed(2)) : 0, roomSlow: costs.roomSlow, versions: Object.fromEntries([...solids.values()].filter((solid) => solid.version > 1).map((solid) => [solid.ship, solid.version])), rooms: Object.fromEntries([...new Set([...pilots.values()].map((pilot) => pilot.figure))].map((figure, i) => [i + ':' + [...pilots.values()].find((pilot) => pilot.figure === figure).ship, Number(figureWork(figure).toFixed(0))])), looks: costs.looks, lookMean: costs.looks ? Number((costs.looked / costs.looks).toFixed(3)) : 0, lookMost: Number(costs.look.toFixed(2)) },
+        costs: { maps: costs.maps, mapMost: Math.max(0, ...costs.maps.map((item) => item.ms)), mapTick: Number(costs.mapTick.toFixed(1)), spotsMade: costs.spotsMade, spotsMost: Number(costs.spotsMost.toFixed(1)), spotsAsked: costs.spotsAsked, decideMost: Number(costs.decideMost.toFixed(1)), wayTick: Number(costs.wayTick.toFixed(1)), wayUnits: costs.wayUnits, ways: costs.ways, wayMean: costs.ways ? Number((costs.wayTime / costs.ways).toFixed(2)) : 0, wayMost: Number(costs.wayMost.toFixed(1)), roomsTick: Number(costs.rooms.toFixed(2)), roomTicks: costs.roomTicks, roomMean: costs.roomTicks ? Number((costs.roomTime / costs.roomTicks).toFixed(2)) : 0, roomSlow: costs.roomSlow, versions: Object.fromEntries([...solids.values()].filter((solid) => solid.version > 1).map((solid) => [solid.ship, solid.version])), rooms: Object.fromEntries([...new Set([...pilots.values()].map((pilot) => pilot.figure))].map((figure, i) => [i + ':' + [...pilots.values()].find((pilot) => pilot.figure === figure).ship, Number(figureWork(figure).toFixed(0))])), looks: costs.looks, lookMean: costs.looks ? Number((costs.looked / costs.looks).toFixed(3)) : 0, lookMost: Number(costs.look.toFixed(2)) },
         pilots: [...pilots.values()].map((pilot) => ({ key: pilot.key, ship: pilot.ship, pace: Number(pilot.pace.toFixed(3)), rate: Number(pilot.rate.toFixed(3)), height: Number((pilot.figure.height * SCALE).toFixed(2)), state: pilot.state, clip: pilot.copy.playing(), mood: pilot.mood, x: Number(pilot.x.toFixed(2)), z: Number(pilot.z.toFixed(2)), y: pilot.y, speed: Number(pilot.speed.toFixed(2)), spots: pilot.spots.length, engaged: pilot.engaged, heading: Number(pilot.heading.toFixed(3)), shown: pilot.copy.root.visible, droid: Number(pilot.gaps.droid.toFixed(2)) })),
       };
     },
@@ -1539,7 +1551,7 @@ export function createPilots(scene, figure, sources, camera) {
     },
     // Starts the costs over (report().costs), to measure a stretch of ticks alone.
     resetCosts() {
-      Object.assign(costs, { maps: [], mapTick: 0, rooms: 0, roomTicks: 0, roomTime: 0, roomSlow: 0, looks: 0, looked: 0, look: 0, spotsMade: 0, spotsMost: 0, spotsAsked: 0, decideMost: 0, wayTick: 0, ways: 0, wayTime: 0, wayMost: 0 });
+      Object.assign(costs, { maps: [], mapTick: 0, rooms: 0, roomTicks: 0, roomTime: 0, roomSlow: 0, looks: 0, looked: 0, look: 0, spotsMade: 0, spotsMost: 0, spotsAsked: 0, decideMost: 0, wayTick: 0, wayUnits: 0, ways: 0, wayTime: 0, wayMost: 0 });
     },
     // The pilot whose session's window is open (null when it closes): it stays turned to the owner.
     attend(key) {

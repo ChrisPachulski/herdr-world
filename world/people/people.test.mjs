@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { THREE } from '../../storyboard/rig.js';
-import { boneName, readFigure, readCast, copyOf, CLIPS, FILL, MORE, kindOf, clipsOfKind, workOnFigure, envelopeOf } from './figure.js';
+import { boneName, readFigure, readCast, copyOf, CLIPS, FILL, MORE, kindOf, clipsOfKind, workOnFigure, envelopeOf, figurePoses } from './figure.js';
 import { WORK_TURN, CALL_CLEAR, PLACES, moodOf, wanted, spotsOf, standable, clearWay, wayOf, onBerth, createPilots, aimAt, pilotOpens, takesAim, crewOf, ORIGINALS, SCALE, LINE, hullClear, clearanceOf, easeOf, HEAVY, PEOPLE, streamOf, natureOf, pickClip, greetStart, RATE, SALUTE_GAP, GREET_DELAY, GREET_APART } from './pilots.js';
 import { solidOf, poseOf, refreshSolid, anyNear } from './solid.js';
 import { planBowl, walkPlan, rectOf, paintedOf, PAINTED } from '../bowl.js';
@@ -1655,4 +1655,111 @@ test("a pilot crosses from one clip to another with a fade only where the fade's
     assert.equal(deep, 0, key + ': skin ' + deep.toFixed(3) + ' m inside the TARDIS: ' + JSON.stringify(worst));
     assert.ok(mixed > 30, key + ': it still crosses with a fade where the fade fits (' + mixed + ' ticks mixed)');
   }
+});
+
+// The pilots' background work keeps its pace when ticks come slower: each budget is set per tick at
+// 60 ticks a second (pilots.js PACE) and a tick of dt does dt * 60 ticks' worth, up to four times
+// (CATCH_UP). WAY_WORK is 12 units a tick at that pace, and a quarter metre of a way stood on costs 4
+// units at once, so a tick may run up to 3 units past its budget.
+const SLOWER = [[1 / 30, 2], [1 / 15, 4], [0.1, 4]];   // a tick's length and how many ticks' work it does
+const WAY_WORK = 12;
+const STAND_COST = 4;
+const kestrelPilots = (f, hull = shipHull) => {
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 200);
+  return createPilots(new THREE.Scene(), f, () => ({ spaces: [space(['idle'])], berths: docked, flight: () => ({ state: 'docked' }), walk, plan, droids: [], ships: [{ key: 'm:kestrel', hull }] }), camera);
+};
+// Ticks of dt until every pilot is out (most at the outside), counting, over a tick in which no
+// pilot's spots are made again (none, or the same before and after), the most clip fits (a spot's
+// tried) one tick worked out over all of them.
+const tickOut = (pilots, dt, count = 1, most = 5000) => {
+  const tried = () => pilots.where().reduce((n, p) => n + p.spots.reduce((m, spot) => m + (spot.tried ?? 0), 0), 0);
+  let s = 0;
+  let ticks = 0;
+  let fits = 0;
+  for (; ticks < most && !(pilots.where().length === count && pilots.where().every((p) => p.copy.root.visible)); ticks += 1) {
+    const before = tried();
+    const spots = pilots.where().map((p) => p.spots);
+    pilots.tick(dt, (s += dt));
+    if (pilots.where().every((p, i) => p.spots === spots[i] || !spots[i]?.length)) fits = Math.max(fits, tried() - before);
+  }
+  return { ticks, fits };
+};
+// The first eight ships of the stable, the astronaut by each, as the page has eight pilots out.
+const eightOut = (dt) => {
+  const { bowl, floor, ships: all } = stable();
+  const ships = all.slice(0, 8);
+  const astronaut = { ...figure, cast: new Map(ships.map(({ berth: b }) => [b.id, [figure]])) };
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 2.3, 400);
+  const pilots = createPilots(new THREE.Scene(), astronaut, () => ({ spaces: ships.map(({ berth: b }) => ({ berth: 'a:' + b.id, workspaces: [{ agents: [{ status: 'idle' }] }] })), berths: ships.map(({ berth: b }) => ({ machine: 'a', id: b.id, berth: b, still: true })), flight: () => ({ state: 'docked' }), walk: floor, plan: bowl, droids: [], ships: ships.map(({ berth: b, hull }) => ({ key: 'a:' + b.id, hull })) }), camera);
+  return tickOut(pilots, dt, ships.length).ticks;
+};
+
+test('a tick of 1/30 s works out twice the poses of a tick of 1/60 s, and one of 1/15 s or 0.1 s four times, never more', async () => {
+  const posesIn = async (dt) => {
+    const fresh = await read(FILE);                 // its rooms not yet worked out
+    kestrelPilots(fresh).tick(dt, dt);
+    return figurePoses(fresh).poses;
+  };
+  const one = await posesIn(1 / 60);
+  assert.ok(one > 0, 'a tick at 1/60 s works out poses');
+  for (const [dt, times] of SLOWER) assert.equal(await posesIn(dt), one * times, 'poses in a tick of ' + dt + ' s');
+});
+
+test("a tick of 1/30 s draws twice the triangles of a ship's solid that a tick of 1/60 s does, and one of 1/15 s or 0.1 s four times, never more", () => {
+  // A hull of 36,000 triangles, twelve ticks' share at 1/60 s, so each slower tick's share divides it.
+  const ticksToMap = (dt) => {
+    const hull = new THREE.Mesh(new THREE.PlaneGeometry(4, 4, 120, 150), new THREE.MeshBasicMaterial());
+    hull.rotation.x = -Math.PI / 2;
+    hull.position.set(berth.x, berth.y + 1, berth.z);
+    hull.updateMatrixWorld(true);
+    const pilots = kestrelPilots(figure, hull);
+    for (let i = 1; i <= 100 && !pilots.report().costs.maps.length; i += 1) pilots.tick(dt, i * dt);
+    return pilots.report().costs.maps[0].ticks;
+  };
+  const one = ticksToMap(1 / 60);
+  assert.equal(one, 12, 'ticks to draw it at 1/60 s');
+  for (const [dt, times] of SLOWER) assert.equal(ticksToMap(dt), one / times, 'ticks to draw it at ' + dt + ' s');
+});
+
+test('a tick of 1/30 s asks twice the candidates for places of a tick of 1/60 s, and one of 1/15 s or 0.1 s four times, never more', () => {
+  const asked = (dt) => {
+    const pilots = kestrelPilots(figure);
+    tickOut(pilots, dt);
+    return pilots.report().costs.spotsAsked;
+  };
+  assert.equal(asked(1 / 60), PLACES);
+  for (const [dt, times] of SLOWER) assert.equal(asked(dt), PLACES * times, 'candidates a tick at ' + dt + ' s');
+});
+
+test('a tick of 1/30 s works out twice the units of ways of a tick of 1/60 s, and one of 1/15 s or 0.1 s four times, never more', () => {
+  const units = (dt) => {
+    const pilots = kestrelPilots(figure);
+    tickOut(pilots, dt);
+    return pilots.report().costs.wayUnits;
+  };
+  for (const [dt, times] of [[1 / 60, 1], ...SLOWER]) {
+    const most = units(dt);
+    assert.ok(most >= WAY_WORK * times && most < WAY_WORK * times + STAND_COST, 'the most units a tick at ' + dt + ' s: ' + most);
+  }
+});
+
+test('a tick of 1/30 s fits twice the clips at spots of a tick of 1/60 s, and one of 1/15 s or 0.1 s four times, never more', () => {
+  // A post where only standing easy fits at the first spot, so a pilot has more clips to fit than a slow tick's budget.
+  const { hull } = withPost((10 * Math.PI) / 6, 0.75);
+  const fits = (dt) => tickOut(kestrelPilots(figure, hull), dt).fits;
+  const one = fits(1 / 60);
+  assert.equal(one, 3, 'clip fits a tick at 1/60 s');
+  for (const [dt, times] of SLOWER) assert.equal(fits(dt), one * times, 'clip fits a tick at ' + dt + ' s');
+});
+
+test('eight pilots are all out in at most 60% of the ticks at 1/30 s that they need at 1/60 s', { timeout: 600000 }, () => {
+  const fast = eightOut(1 / 60);
+  const slow = eightOut(1 / 30);
+  assert.ok(slow <= 0.6 * fast, 'out in ' + slow + ' ticks at 1/30 s against ' + fast + ' at 1/60 s');
+});
+
+test('at 1/60 s the eight pilots are all out in 117 ticks, as before the budgets kept their pace', { timeout: 600000 }, () => {
+  assert.equal(eightOut(1 / 60), 117);
 });

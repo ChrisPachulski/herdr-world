@@ -365,7 +365,11 @@ pilots' whole tick stayed under 9.2 ms through both layouts (load 6 to 7). Put o
 5 to 15 frames later than when its places were made at once (the 32 ships of the tests' hall, the
 last out at frame 485 against 471); at 40 a frame the places fall behind the solids and the last
 comes 87 frames later. `report().costs` gives them (`spotsMost` the most a frame spent on places,
-`spotsAsked` the most candidates a frame asked); `resetCosts()` starts them over.
+`spotsAsked` the most candidates a frame asked, `wayUnits` the most units of ways a frame worked out); `resetCosts()` starts them over.
+Each of these budgets (eight poses, 3,000 triangles, 60 candidates, twelve units of ways, three clip
+fits) is a tick's at 60 ticks a second (`PACE`); a slower tick does as many ticks' worth as its
+length stands for, up to four (`CATCH_UP`), so the work a second stays what it was set for when the
+page ticks 30 times a second or fewer.
 
 ## The crew aboard a ship
 
