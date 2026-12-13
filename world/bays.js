@@ -292,10 +292,12 @@ function doorway(parent, line, s, mats, inside, curved, glass) {
   return { g, slides, light };
 }
 
-// A doorway's name beside it on the plaza's side, upright as every name in the hall is (upright.js):
-// a narrow banner laid on the glass itself, following its curve, from near the floor to near the
-// glass's head, on the door's `side` (1 or -1 along the line), clear of its jamb; no box, no frame.
-const DOOR_NAME = { w: 0.8, gap: 0.3, foot: 0.45, head: 0.2 };  // metres: across, off the jamb, its foot over the floor, under the glass's head
+// A doorway's name on the plaza's side (upright.js draws it): a banner laid on the glass itself
+// over the doorway, following its curve, as wide as the opening and its jambs, from 0.3 m over the
+// door's head to at most 0.9 m higher and short of the glass's head; no box, no frame. `side` is
+// not used: the callers still pass which way along the line the name once stood beside the door
+// (since 3a2ee72 it hangs over it).
+const DOOR_NAME = { w: 0.8, gap: 0.3, foot: 0.45, head: 0.2 };  // metres; only head is read (how far under the glass's head the name stops): w, gap and foot are from when it stood beside the door
 const WALL_NAME = { w: 0.9, foot: 3.65 };                         // metres: the bay's name on its back wall, across and its foot over the racks
 // Gives back its material and the size it is drawn at, for tintBays.
 function doorSign(parent, line, s, side, face) {
