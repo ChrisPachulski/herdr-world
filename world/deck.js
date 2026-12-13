@@ -14,7 +14,7 @@ import { buildSpace } from './space.js';
 import { buildStation } from './station.js';
 import { buildChart } from './chart.js';
 import { NEAR, HALL, CZ, HIGH, EYE, DOOR, DAIS, MOUTH, STREET, PLAZA, RISE, HALO, BAY, at, paintedOf } from './bowl.js';
-import { buildBays, GLASS_TOP } from './bays.js';
+import { buildBays, tintBays, GLASS_TOP } from './bays.js';
 import { hallPaints } from './blender/hall/paints.js';
 
 const GLASS = { dome: 0.12, eye: 15, bay: 6.5, ribs: 20 };   // the dome's rise as a share of its span, its open eye's radius, metres between the stores bridge's posts, ribs over the dome
@@ -328,8 +328,15 @@ export function buildDeck(scene, renderer = null) {
 
   // What moves with the fleet: the terrace, its ramps, the wedges' tints, the tow paths.
   let dressed = null;
+  let dressedFor = null;                            // the plan the terrace stands for
   let skin = null;
   let skinAt = null;
+  function light(wedges) {
+    wedges.forEach((wedge, i) => {
+      if (lamps[i]) lamps[i].intensity = wedge.lit ? 1.5 : 0.2;
+    });
+    for (let i = wedges.length; i < lamps.length; i += 1) lamps[i].intensity = 0;
+  }
   function dress(plan, wedges) {
     // The glass hall is built again only when the fleet needs it wider or lets it come in.
     if (skinAt === null || Math.abs(plan.wall - skinAt) > 0.01) {
@@ -360,18 +367,38 @@ export function buildDeck(scene, renderer = null) {
       dressed.removeFromParent();
     }
     dressed = buildTerrace(plan, wedges);
+    dressedFor = plan;
     scene.add(dressed);
     wedges.forEach((wedge, i) => {
       const lamp = lamps[i];
       if (!lamp) return;
       const [x, z] = at((wedge.arc[0] + wedge.arc[1]) / 2, (plan.r0 + plan.terrace.r0) / 2 + 6);
       lamp.position.set(x, 30, z);
-      lamp.intensity = wedge.lit ? 1.5 : 0.2;
     });
-    for (let i = wedges.length; i < lamps.length; i += 1) lamps[i].intensity = 0;
+    light(wedges);
   }
 
-  return { streaks, door: stores, podium, dress, lamps, key, space };
+  // The same layout with the machines' colours, names or states changed (a machine stops or starts
+  // answering, a session starts or stops asking): only what shows a changed machine's state is
+  // touched, each colour set on the material that stands, and only what has the state drawn into
+  // it built again. What stands is then what dress(plan, wedges) would have built. Wedges not
+  // matching the terrace's machine for machine, in its order, are dressed in full.
+  function tint(wedges) {
+    if (!dressed) return;
+    const looks = dressed.userData.looks;
+    const machines = [...looks.keys()];
+    if (wedges.length !== machines.length || wedges.some((wedge, i) => wedge.machine !== machines[i])) {
+      dress(dressedFor, wedges);
+      return;
+    }
+    let changed = false;
+    for (const wedge of wedges) if (retint(looks.get(wedge.machine), wedge)) changed = true;
+    if (!changed) return;
+    tintBays(dressed.userData.bays, wedges);
+    light(wedges);
+  }
+
+  return { streaks, door: stores, podium, dress, tint, lamps, key, space };
 }
 
 // The hall's skin for a fleet that reaches to `wall`: the floor; a skirt under the terrace's
@@ -721,8 +748,72 @@ function facade(lit) {
   });
 }
 
+// What each of a machine's parts on the terrace shows, from its colour and state: the one place
+// buildTerrace and tint read it, so a tinted terrace is the one dress would have built. A berth
+// or ramp with no wedge is shown as an unlit one's.
+function wedgeLook(wedge) {
+  const lit = !!wedge?.lit;
+  const tint = lit ? wedge.accent : '#6A6230';
+  return {
+    state: JSON.stringify([wedge?.accent, wedge?.name, lit, !!wedge?.hot]),
+    pool: lit ? wedge.accent : '#8FA6C0',
+    poolOpacity: lit ? 0.22 : 0.1,
+    lip: lit ? wedge.accent : '#4A4F5A',
+    ramp: lit ? wedge.accent : '#8FB8E0',
+    band: wedge?.hot ? T.alert : tint,
+    bandOpacity: lit ? 0.75 : 0.4,
+    dash: tint,
+  };
+}
+
+// The way up a ramp, lettered on the floor before its foot in the bay's colour.
+function rampWords(parent, accent, x, z, turn) {
+  const mark = floorWords(parent, '↑  TERRACE', 4.4, 0.85, accent, x, 0.04, z, turn);
+  mark.material.opacity = 0.9;
+  return mark;
+}
+
+// A machine's parts on the terrace shown for "wedge": colours and opacities set on the materials
+// that stand; the lettering, whose colour is drawn into it, built again in its place, the old one
+// disposed. Nothing is touched when the machine's state is what the parts already show. Gives
+// whether anything was.
+function retint(parts, wedge) {
+  const look = wedgeLook(wedge);
+  if (look.state === parts.state) return false;
+  parts.state = look.state;
+  // Each material set is marked changed, so what keeps copies by its version (gather.js) lays it anew.
+  const set = (material, color, opacity = material.opacity) => {
+    material.color.set(color);
+    material.opacity = opacity;
+    material.needsUpdate = true;
+  };
+  for (const material of parts.pools) set(material, look.pool, look.poolOpacity);
+  for (const material of parts.lips) set(material, look.lip);
+  for (const material of parts.bands) set(material, look.band, look.bandOpacity);
+  for (const material of parts.dashes) set(material, look.dash);
+  for (const ramp of parts.ramps) {
+    for (const material of ramp.lit) set(material, look.ramp);
+    if (ramp.accent === look.ramp) continue;
+    ramp.accent = look.ramp;
+    const old = ramp.words;
+    const parent = old.parent;
+    const next = rampWords(parent, look.ramp, ...ramp.at);
+    parent.children.splice(parent.children.indexOf(next), 1);
+    parent.children.splice(parent.children.indexOf(old), 1, next);   // in the old one's place in the tree
+    old.parent = null;
+    old.geometry.dispose();
+    old.material.map?.dispose();
+    old.material.dispose();
+    ramp.words = next;
+  }
+  return true;
+}
+
 function buildTerrace(plan, wedges) {
   const g = new THREE.Group();
+  // Each machine's parts whose look is its colour or state, for tint (retint).
+  const looks = new Map(wedges.map((wedge) => [wedge.machine, { state: wedgeLook(wedge).state, pools: [], lips: [], bands: [], dashes: [], ramps: [] }]));
+  g.userData.looks = looks;
   const r0 = plan.terrace.r0;
   const r1 = plan.terrace.r1 + 0.5;                 // to the foot of the glass
   const a0 = Math.asin(STREET / r0);
@@ -759,7 +850,8 @@ function buildTerrace(plan, wedges) {
   face.receiveShadow = true;
   g.add(face);
   ring(g, r0 - 0.06, GLASS_TOP + 0.12, '#9FD8FF', 0.03, 0.9, a0, TAU - 2 * a0).position.z = CZ;
-  g.add(buildBays(plan, wedges, { shine: SHINE }));
+  g.userData.bays = buildBays(plan, wedges, { shine: SHINE });
+  g.add(g.userData.bays);
   // The lane's sides, where the terrace is cut through: the same ops rooms looking onto the lane.
   const lengthOut = Math.sqrt(r1 * r1 - STREET * STREET) - Math.sqrt(r0 * r0 - STREET * STREET);
   const sideMap = facade(false);
@@ -802,7 +894,9 @@ function buildTerrace(plan, wedges) {
     const room = berth.tier ? Math.hypot(px, pz - CZ) - r0 - 0.3 : Infinity;
     const r = Math.min(room, Math.max(f.maxX - f.minX, f.maxZ - f.minZ) * 0.62 + 1.5);
     if (r < 1) continue;
-    const disc = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: pool, color: wedge?.lit ? wedge.accent : '#8FA6C0', transparent: true, opacity: wedge?.lit ? 0.22 : 0.1, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }));
+    const look = wedgeLook(wedge);
+    const disc = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ map: pool, color: look.pool, transparent: true, opacity: look.poolOpacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false }));
+    looks.get(berth.machine)?.pools.push(disc.material);
     disc.rotation.x = -Math.PI / 2;
     disc.position.set(px, berth.y + 0.045, pz);
     disc.renderOrder = 1;
@@ -826,7 +920,11 @@ function buildTerrace(plan, wedges) {
   }
   // The lip: lit in each machine's colour along its wedge, neutral between, and a rail behind it.
   ring(g, r0 + 0.08, RISE + 0.06, '#5C6C80', 0.09, 1, a0, TAU - 2 * a0).position.z = CZ;
-  for (const wedge of wedges) ring(g, r0 + 0.08, RISE + 0.07, wedge.lit ? wedge.accent : '#4A4F5A', 0.12, 1, wedge.arc[0], wedge.arc[1] - wedge.arc[0]).position.z = CZ;
+  for (const wedge of wedges) {
+    const lip = ring(g, r0 + 0.08, RISE + 0.07, wedgeLook(wedge).lip, 0.12, 1, wedge.arc[0], wedge.arc[1] - wedge.arc[0]);
+    lip.position.z = CZ;
+    looks.get(wedge.machine).lips.push(lip.material);
+  }
   const posts = [];
   const gaps = plan.ramps.map((ramp) => [ramp.phi - (ramp.half + 0.6) / r0, ramp.phi + (ramp.half + 0.6) / r0]);
   for (let a = a0 + 0.02; a < TAU - a0; a += 2.2 / r0) {
@@ -863,7 +961,9 @@ function buildTerrace(plan, wedges) {
   arrowShape.rotateX(-Math.PI / 2);
   for (const ramp of plan.ramps) {
     const wedge = wedges.find((item) => item.machine === ramp.machine);
-    const accent = wedge?.lit ? wedge.accent : '#8FB8E0';
+    const accent = wedgeLook(wedge).ramp;
+    const parts = { lit: [], accent, words: null, at: null };
+    looks.get(ramp.machine)?.ramps.push(parts);
     const run = ramp.to - ramp.from;
     const half = ramp.half;
     const slope = Math.atan2(RISE, run);
@@ -896,6 +996,7 @@ function buildTerrace(plan, wedges) {
     // The rails: a low pane of glass either side along the slope, on a dark kick strip, its top
     // edge lit in the bay's colour.
     const capMat = basic(accent, { opacity: 0.95, fog: false });
+    parts.lit.push(capMat);
     for (const side of [-1, 1]) {
       box(tilt, long, 0.14, 0.2, kick, 0, 0.07, side * (half + 0.2), false);
       const pane = box(tilt, long, 0.95, 0.03, railGlass, 0, 0.62, side * (half + 0.2), false);
@@ -905,6 +1006,7 @@ function buildTerrace(plan, wedges) {
     // Chevrons up the deck, pointing the way up: a few, lit, flush with it. The tilted frame's
     // origin is the deck's middle, so they are laid from its foot (-long / 2) to short of its top.
     const lit = basic(accent, { opacity: 0.75, fog: false });
+    parts.lit.push(lit);
     for (let s = 3.4; s < long - 2; s += 6.4) {
       const mark = new THREE.Mesh(arrowShape, lit);
       mark.name = 'ramp-chevron';
@@ -913,18 +1015,21 @@ function buildTerrace(plan, wedges) {
       tilt.add(mark);
     }
     // The threshold at the top, lit, and the landing plate it meets.
-    box(holder, 0.25, 0.03, half * 2, basic(accent, { fog: false }), run - 0.15, RISE + 0.03, 0, false);
+    parts.lit.push(box(holder, 0.25, 0.03, half * 2, basic(accent, { fog: false }), run - 0.15, RISE + 0.03, 0, false).material);
     g.add(holder);
     // The floor before its foot: the way up. The bay's name stands upright over its wedge (fleet.js).
     const [mx, mz] = at(ramp.phi, ramp.from - 2);
-    const mark = floorWords(g, '↑  TERRACE', 4.4, 0.85, accent, mx, 0.04, mz, ramp.phi + Math.PI);
-    mark.material.opacity = 0.9;
+    parts.at = [mx, mz, ramp.phi + Math.PI];
+    parts.words = rampWords(g, accent, ...parts.at);
   }
   // Each machine's wedge: a lit line at the plaza's edge, and a tow path from the podium's ring to
   // it. Its name stands upright over the wedge (fleet.js), not on the floor.
   for (const wedge of wedges) {
-    const tint = wedge.lit ? wedge.accent : '#6A6230';
-    band(g, plan.r0 - 1.2, plan.r0 - 0.7, wedge.arc[0], wedge.arc[1], wedge.hot ? T.alert : tint, wedge.lit ? 0.75 : 0.4, 0.035).position.z = CZ;
+    const look = wedgeLook(wedge);
+    const parts = looks.get(wedge.machine);
+    const line = band(g, plan.r0 - 1.2, plan.r0 - 0.7, wedge.arc[0], wedge.arc[1], look.band, look.bandOpacity, 0.035);
+    line.position.z = CZ;
+    parts.bands.push(line.material);
     const mid = (wedge.arc[0] + wedge.arc[1]) / 2;
     const nameR = Math.max(19.6, (17.5 + plan.r0 - 2.4) / 2);   // where its tow path ends: past the ring of stores ships' names, short of the berths
     const dashes = [];
@@ -934,8 +1039,9 @@ function buildTerrace(plan, wedges) {
         dashes.push([x + Math.cos(mid) * off, 0.04, z - Math.sin(mid) * off, mid]);
       }
     }
-    const dash = many(g, new THREE.BoxGeometry(0.16, 0.01, 0.7), basic(tint, { opacity: 0.8, fog: false }), dashes);
+    const dash = many(g, new THREE.BoxGeometry(0.16, 0.01, 0.7), basic(look.dash, { opacity: 0.8, fog: false }), dashes);
     dash.renderOrder = 1;
+    parts.dashes.push(dash.material);
   }
   return g;
 }

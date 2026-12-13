@@ -3,6 +3,7 @@ import { THREE } from '../storyboard/rig.js';
 import { buildDeck, EYE, BOARD } from './deck.js';
 import { START, CZ } from './bowl.js';
 import { createFleet } from './fleet.js';
+import { createBuilds, readyShips } from './builds.js';
 import { createTow } from './tow.js';
 import { createPodium } from './podium.js';
 import { createCrew } from './crew.js';
@@ -107,23 +108,21 @@ export function createHangar(hud, canvas) {
 
   // Load just the ships with berths. A late batch must not put back an old
   // snapshot, nor should one unavailable ship keep the others out of the hall.
+  // Each ship's hulls are built as its file arrives, one build a task (builds.js), so the time
+  // between files is used and a frame can be drawn between two builds; the fleet takes them as
+  // its ships stand. Each build asks the newest state whether its hull is still wanted.
   let latest = null;
   const unavailable = new Set();
+  const builds = createBuilds();
   async function update(next) {
     latest = next;
-    const ids = new Set(next.machines.flatMap((m) => m.workspaces.map((w) => w.ship)).filter(Boolean));
-    await Promise.all([...ids].map(async (id) => {
-      if (unavailable.has(id)) return;
-      try {
-        await loadShip(id);
-      } catch (error) {
-        if (!unavailable.has(id)) {
-          unavailable.add(id);
-          console.warn('The ship ' + id + ' could not be loaded.', error);
-          hud.toast('A ship could not load. Its sessions are still available.');
-        }
-      }
-    }));
+    await readyShips({
+      state: next, loadShip, prepare: fleet.prepare, builds, newest: () => latest, unavailable,
+      failed: (id, error) => {
+        console.warn('The ship ' + id + ' could not be loaded.', error);
+        hud.toast('A ship could not load. Its sessions are still available.');
+      },
+    });
     if (latest !== next) return;
     state = next;
     fleet.update(next);

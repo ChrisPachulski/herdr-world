@@ -232,9 +232,19 @@ export function createCrew(scene, fleet, camera) {
     return roll / 4294967296;
   };
   const between = ([low, high]) => low + chance() * (high - low);
+  let surveyed = null;                              // the floor the grid was last laid for, as floorKey gives it
+
+  // Everything survey reads, by content and not by object, so a layout laid out again to the
+  // same places is the same floor: the plan's radius, terrace, ramps, wedges and berths, and the
+  // fleet's blocks and haunts, which it makes from them.
+  function floorKey() {
+    const layout = fleet.plan();
+    return JSON.stringify([layout.r0, layout.terrace, layout.ramps, layout.wedges, layout.berths, fleet.blocks(), fleet.haunts()]);
+  }
 
   // Mark the floor that is taken and list the places worth stopping at.
-  function survey() {
+  function survey(key = floorKey()) {
+    surveyed = key;
     blocked.fill(0);
     const layout = fleet.plan();
     const edge = layout.terrace.r0 - 0.6 - MARGIN;  // the terrace's face, and the ramps up it, are not theirs
@@ -540,10 +550,15 @@ export function createCrew(scene, fleet, camera) {
   ready.then(spawn).catch((error) => console.error('FAILED: the roaming crew could not be made.', error));
 
   return {
-    // The floor has changed: a bay was rebuilt or a ship list changed. Look again, move
-    // anyone something was set down on, and send anyone whose way is now shut round.
+    // The fleet has changed: a bay was rebuilt, a ship list changed, or only a session's status.
+    // If the floor is as it was surveyed, nothing is done: surveying again would make new places
+    // to stop at that no one is known to hold, and drop the way of anyone a little off its line.
+    // Otherwise look again, move anyone something was set down on, and send anyone whose way is
+    // now shut round.
     refresh() {
-      survey();
+      const key = floorKey();
+      if (key === surveyed) return;
+      survey(key);
       for (const member of crew) {
         if (member.spot && !spots.some((spot) => spot.x === member.spot.x && spot.z === member.spot.z)) member.spot = null;
         if (!open(member.x, member.z)) {

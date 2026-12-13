@@ -292,11 +292,14 @@ function doorway(parent, line, s, mats, inside, curved, glass) {
   return { g, slides, light };
 }
 
-// A doorway's name beside it on the plaza's side, upright as every name in the hall is (upright.js):
-// a narrow banner laid on the glass itself, following its curve, from near the floor to near the
-// glass's head, on the door's `side` (1 or -1 along the line), clear of its jamb; no box, no frame.
-const DOOR_NAME = { w: 0.8, gap: 0.3, foot: 0.45, head: 0.2 };  // metres: across, off the jamb, its foot over the floor, under the glass's head
+// A doorway's name on the plaza's side (upright.js draws it): a banner laid on the glass itself
+// over the doorway, following its curve, as wide as the opening and its jambs, from 0.3 m over the
+// door's head to at most 0.9 m higher and short of the glass's head; no box, no frame. `side` is
+// not used: the callers still pass which way along the line the name once stood beside the door
+// (since 3a2ee72 it hangs over it).
+const DOOR_NAME = { w: 0.8, gap: 0.3, foot: 0.45, head: 0.2 };  // metres; only head is read (how far under the glass's head the name stops): w, gap and foot are from when it stood beside the door
 const WALL_NAME = { w: 0.9, foot: 3.65 };                         // metres: the bay's name on its back wall, across and its foot over the racks
+// Gives back its material and the size it is drawn at, for tintBays.
 function doorSign(parent, line, s, side, face) {
   // Level over the doorway, the width of the opening and its jambs, between its head and the glass's.
   const half = BAY.door / 2 + 0.17;
@@ -305,6 +308,7 @@ function doorSign(parent, line, s, side, face) {
   const h = Math.min(0.9, GLASS_TOP - DOOR_NAME.head - foot);
   const sign = new THREE.Mesh(band(line, a, c, foot, foot + h, { off: -0.02 }), bannerMaterial([c - a, h], 200, face, { onTop: false, side: THREE.FrontSide }));
   parent.add(sign);
+  return { material: sign.material, size: [c - a, h] };
 }
 
 // A rack of shelving against the back wall (bay.glb 'rack'), stocked shelf by shelf with the
@@ -543,21 +547,26 @@ function materials(shine) {
   };
 }
 
-// The bay's own: its colour as a lit line and as floor paint, and its plates.
+// The bay's own: its colour as a lit line and as floor paint, and its plates. Each plate and
+// readout has its colour drawn in: LABELS and READOUTS say how, so tintBays draws the same.
+const LABELS = { benchA: [':benchA', 'BENCH A'], benchB: [':benchB', 'BENCH B'], rackA: [':rackA', 'SPARES  ·  RACK 1'], rackB: [':rackB', 'SPARES  ·  RACK 2'], cradleSign: [':cradle', 'THRUSTER SERVICE  ·  KEEP CLEAR'] };
+const READOUTS = { readout: 1, readout2: 2 };
+const labelMap = (machine, key, words, accent) => plate(machine + key, 512, 96, accent, [[words, 46, '#E8F1FB']]);
 function bayMaterials(base, machine, accent, number) {
-  const label = (key, words, sub) => new THREE.MeshBasicMaterial({ map: plate(machine + key, 512, 96, accent, [[words, 46, '#E8F1FB'], ...(sub ? [[sub, 0, '#000']] : [])]), toneMapped: false, fog: false });
-  return {
+  const own = {
     ...base,
     accent: basic(accent, { fog: false }),
     accentPaint: new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1 }),
-    benchA: label(':benchA', 'BENCH A'),
-    benchB: label(':benchB', 'BENCH B'),
-    rackA: label(':rackA', 'SPARES  ·  RACK 1'),
-    rackB: label(':rackB', 'SPARES  ·  RACK 2'),
-    cradleSign: label(':cradle', 'THRUSTER SERVICE  ·  KEEP CLEAR'),
-    readout: new THREE.MeshBasicMaterial({ map: readout(accent, number * 7 + 1), toneMapped: false, fog: false }),
-    readout2: new THREE.MeshBasicMaterial({ map: readout(accent, number * 7 + 2), toneMapped: false, fog: false }),
   };
+  for (const [name, [key, words]] of Object.entries(LABELS)) own[name] = new THREE.MeshBasicMaterial({ map: labelMap(machine, key, words, accent), toneMapped: false, fog: false });
+  for (const [name, k] of Object.entries(READOUTS)) own[name] = new THREE.MeshBasicMaterial({ map: readout(accent, number * 7 + k), toneMapped: false, fog: false });
+  return own;
+}
+
+// What a machine's bay shows, from its wedge: its colour while it answers, and its name.
+function lookOf(wedges, machine) {
+  const wedge = wedges.find((item) => item.machine === machine);
+  return { accent: wedge?.lit ? wedge.accent : '#8FB8E0', name: wedge?.name ?? machine };
 }
 
 // Words lying on a floor, read from the side -z faces, "h" high.
@@ -631,10 +640,7 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
   const { r0, r1, ends } = gallery;
   const bays = baysOf(plan);
   const base = materials(shine);
-  const look = (machine) => {
-    const wedge = wedges.find((item) => item.machine === machine);
-    return { accent: wedge?.lit ? wedge.accent : '#8FB8E0', name: wedge?.name ?? machine };
-  };
+  const look = (machine) => lookOf(wedges, machine);
   const signs = new Map();
   base.plate = (words) => {
     if (!signs.has(words)) signs.set(words, new THREE.MeshBasicMaterial({ map: plate('door:' + words, 512, 96, '#8FB8E0', [[words, 46, '#E8F1FB', 'center']], { bar: 'under' }), toneMapped: false, fog: false }));
@@ -802,7 +808,7 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
     doors.push({ id: doorId(bay.machine), at: [made.g.position.x, made.g.position.z], leaves: made.slides, light: made.light, open: 0 });
     const ramp = plan.ramps.find((item) => item.machine === bay.machine);
     const away = ramp && Math.sin(bay.phi - ramp.phi) < 0 ? -1 : 1;   // along the glass, away from the ramp
-    doorSign(outside, line, s, away, { name: name.toUpperCase(), under: 'CREW BAY', accent });
+    const sign = doorSign(outside, line, s, away, { name: name.toUpperCase(), under: 'CREW BAY', accent });
 
     // What stands in it, each turned with the gallery's curve where it stands.
     const screenCanvas = document.createElement('canvas');
@@ -839,12 +845,13 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
     const wallSign = holder(all, bay, -0.1, BAY.d - 0.2);
     const tall = Math.min(0.9, BAY.h - 0.3 - WALL_NAME.foot);
     const wide = 3.4;
-    face(wallSign, wide, tall, bannerMaterial([wide, tall], 200, { name: name.toUpperCase(), under: `BAY ${String(index + 1).padStart(2, '0')}`, accent }, { onTop: false, side: THREE.FrontSide }), 0, WALL_NAME.foot + tall / 2, 0).userData.keep = true;
+    const wallName = face(wallSign, wide, tall, bannerMaterial([wide, tall], 200, { name: name.toUpperCase(), under: `BAY ${String(index + 1).padStart(2, '0')}`, accent }, { onTop: false, side: THREE.FrontSide }), 0, WALL_NAME.foot + tall / 2, 0);
+    wallName.userData.keep = true;
     box(wallSign, wide + 0.1, tall + 0.1, 0.05, base.dark, 0, WALL_NAME.foot + tall / 2, 0.03, false);
     // Where the droids work, and the walk's line past the door.
     for (const work of BAY_WORK) station(all, bay, work, mats);
     merge(things);
-    return { bay, name, accent, screen, screenCanvas, screenTex, things, door: doors[doors.length - 1] };
+    return { bay, name, accent, screen, screenCanvas, screenTex, things, door: doors[doors.length - 1], number: index + 1, mats, sign, wallName, wallSize: [wide, tall] };
   });
 
   // Along the walk between the bays: the line down the middle, the edge kept clear of the glass,
@@ -910,7 +917,13 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
   drawnFor = null;
   merge(all);
   merge(outside);
-  mirrorGlass({ meshes: glass, line, top: GLASS_TOP, hide: [clear] });
+  // Each door's name is merged into a mesh of its own material: tintBays finds it by that.
+  for (const item of built) outside.traverse((child) => {
+    if (child.isMesh && child.material === item.sign.material) item.sign.mesh = child;
+  });
+  root.userData.built = built;
+  root.userData.mirror = { meshes: glass, line, top: GLASS_TOP, hide: [clear] };
+  mirrorGlass(root.userData.mirror);
   if (!lamp) lamp = new THREE.PointLight('#E4F0FF', 0, 18, 1.2);
   root.add(lamp);
   return root;
@@ -930,6 +943,50 @@ export function drawBays(state, now = Date.now()) {
     item.screenTex.needsUpdate = true;
   }
   drawnFor = state;
+}
+
+// The bays of the gallery buildBays built ("root") shown for "wedges" on the same layout. A bay
+// whose colour or name changed has the colour set on its own materials, its plates and readouts
+// given the ones drawn in its new colour, its two names drawn again in materials of their own (the
+// old disposed), and its console drawn again on the next tick. No other bay is touched: every
+// material set here is the bay's own (bayMaterials), the lane ends' doors aside, which take the
+// nearest bay's, as buildBays gives them. And the glass takes its probes again, as for a new
+// gallery, for the hall it reflects has changed: deck.js calls this only when something has.
+export function tintBays(root, wedges) {
+  // Each material changed is marked so, so what keeps copies by its version (gather.js) lays it anew.
+  const swap = (material, map) => {
+    if (material.map === map) return;
+    material.map?.dispose();
+    material.map = map;
+    material.needsUpdate = true;
+  };
+  const redraw = (mesh, material) => {
+    mesh.material.map?.dispose();
+    mesh.material.dispose();
+    mesh.material = material;
+  };
+  const shown = { onTop: false, side: THREE.FrontSide };
+  for (const item of root?.userData.built ?? []) {
+    const { accent, name } = lookOf(wedges, item.bay.machine);
+    if (accent === item.accent && name === item.name) continue;
+    const { mats } = item;
+    if (accent !== item.accent) {
+      for (const material of [mats.accent, mats.accentPaint]) {
+        material.color.set(accent);
+        material.needsUpdate = true;
+      }
+      for (const [key, [suffix, words]] of Object.entries(LABELS)) swap(mats[key], labelMap(item.bay.machine, suffix, words, accent));
+      for (const [key, k] of Object.entries(READOUTS)) swap(mats[key], readout(accent, item.number * 7 + k));
+    }
+    redraw(item.sign.mesh, bannerMaterial(item.sign.size, 200, { name: name.toUpperCase(), under: 'CREW BAY', accent }, shown));
+    item.sign.material = item.sign.mesh.material;
+    redraw(item.wallName, bannerMaterial(item.wallSize, 200, { name: name.toUpperCase(), under: `BAY ${String(item.number).padStart(2, '0')}`, accent }, shown));
+    item.accent = accent;
+    item.name = name;
+    item.drawn = null;                              // its console is drawn again with them
+    drawnFor = null;
+  }
+  mirrorGlass(root.userData.mirror);              // its probes taken again
 }
 
 // The session a bay's console opens: the machine's most urgent, as the fleet wall ranks them.

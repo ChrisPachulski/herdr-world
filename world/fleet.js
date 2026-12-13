@@ -274,6 +274,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
   (scene ?? deck.podium.group.parent).add(root);
   const ships = new Map();                          // `${machine}:${id}` -> ship
   const feet = new Map();                           // ship id -> its footprint at rest
+  const spares = new Map();                         // ship id -> hulls built ahead of their ship (prepare), in no scene
   let latest = null;
   let plan = planBowl([], () => null);
   let walk = walkPlan(plan);
@@ -292,15 +293,24 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
   let wedgeLive = null;                             // the machines' boards and strips
   const aside = new Set();                          // ships whose berth's question stands aside while they rise off it or settle on it
   let liveKey = '';
-  let dressKey = '';
+  let dressKey = '';                                // the layout the deck is dressed for: what places its parts
+  let tintKey = '';                                 // and each machine's colour, name and state it shows
 
-  // Dress the deck for a layout (the terrace, ramps and wedges), when anything it shows has changed.
+  // Dress the deck for a layout (the terrace, ramps and wedges), when anything it shows has changed:
+  // built again when anything it places by has moved, only tinted when just the machines' colours,
+  // names or states have (a machine stops or starts answering, a session starts or stops asking).
   function redress(at, force = false) {
     const wedges = wedgesOf(at);
-    const key = JSON.stringify([at.r0, at.terrace.r0, at.ramps.map((ramp) => [ramp.phi, ramp.from, ramp.to]), wedges.map((wedge) => [wedge.arc, wedge.accent, wedge.name, wedge.lit, wedge.hot])]);
-    if (!force && key === dressKey) return;
-    dressKey = key;
-    deck.dress(at, wedges);
+    const shape = JSON.stringify([at.r0, at.terrace, at.ramps, at.wedges, at.berths]);
+    const state = JSON.stringify(wedges.map((wedge) => [wedge.machine, wedge.accent, wedge.name, wedge.lit, wedge.hot]));
+    if (force || shape !== dressKey) {
+      dressKey = shape;
+      tintKey = state;
+      deck.dress(at, wedges);
+    } else if (state !== tintKey) {
+      tintKey = state;
+      deck.tint(wedges);
+    }
   }
 
   // A ship's footprint at rest, nose toward +z, measured once from a hull built for it.
@@ -359,10 +369,20 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
     anchor.updateMatrixWorld(true);
   }
 
+  // How many hulls of a ship the state still wants built: its ships the state wants that do not
+  // stand in the hall yet, the hulls built ahead of them counted or not.
+  function owed(id, state) {
+    let count = 0;
+    for (const machine of state?.machines ?? []) {
+      if (ORDER.includes(machine.slot) && wanted(machine).has(id) && !ships.has(`${machine.id}:${id}`)) count += 1;
+    }
+    return count;
+  }
+
   function newShip(machine, id) {
     const anchor = new THREE.Group();
     root.add(anchor);
-    const craft = buildShip(id);
+    const craft = spares.get(id)?.shift() ?? buildShip(id);   // a hull built ahead for it, if there is one
     anchor.add(craft);
     footOf(id, craft);
     return { key: `${machine}:${id}`, machine, id, anchor, craft, state: 'queued', live: null };
@@ -682,6 +702,24 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
     update(state) {
       latest = state;
       refresh(Date.now());
+      // Hulls built ahead for ships this state no longer wants go, as a ship taken in does.
+      for (const [id, kept] of spares) {
+        for (const craft of kept.splice(owed(id, state))) release(craft);
+        if (!kept.length) spares.delete(id);
+      }
+    },
+    // Build one hull of a ship ahead of its standing in the hall, while nothing else is being done,
+    // if it has loaded and `state` wants one more of it than stand or are built already. The ship
+    // takes it when it stands; its foot is measured now. Gives the hull, or null when none was built.
+    prepare(id, state) {
+      if (!SHIPS.find((spec) => spec.id === id)?.build) return null;
+      const kept = spares.get(id) ?? [];
+      if (owed(id, state) <= kept.length) return null;
+      const craft = buildShip(id);
+      footOf(id, craft);
+      kept.push(craft);
+      spares.set(id, kept);
+      return craft;
     },
     // Time labels change without the state changing, so look again now and then.
     recheck() {
