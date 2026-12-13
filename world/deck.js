@@ -382,15 +382,18 @@ export function buildDeck(scene, renderer = null) {
   // answering, a session starts or stops asking): only what shows a changed machine's state is
   // touched, each colour set on the material that stands, and only what has the state drawn into
   // it built again. What stands is then what dress(plan, wedges) would have built. Wedges not
-  // matching the terrace's machine for machine are dressed in full.
+  // matching the terrace's machine for machine, in its order, are dressed in full.
   function tint(wedges) {
     if (!dressed) return;
     const looks = dressed.userData.looks;
-    if (wedges.length !== looks.size || wedges.some((wedge) => !looks.has(wedge.machine))) {
+    const machines = [...looks.keys()];
+    if (wedges.length !== machines.length || wedges.some((wedge, i) => wedge.machine !== machines[i])) {
       dress(dressedFor, wedges);
       return;
     }
-    for (const wedge of wedges) retint(looks.get(wedge.machine), wedge);
+    let changed = false;
+    for (const wedge of wedges) if (retint(looks.get(wedge.machine), wedge)) changed = true;
+    if (!changed) return;
     tintBays(dressed.userData.bays, wedges);
     light(wedges);
   }
@@ -772,23 +775,24 @@ function rampWords(parent, accent, x, z, turn) {
 
 // A machine's parts on the terrace shown for "wedge": colours and opacities set on the materials
 // that stand; the lettering, whose colour is drawn into it, built again in its place, the old one
-// disposed. Nothing is touched when the machine's state is what the parts already show.
+// disposed. Nothing is touched when the machine's state is what the parts already show. Gives
+// whether anything was.
 function retint(parts, wedge) {
   const look = wedgeLook(wedge);
-  if (look.state === parts.state) return;
+  if (look.state === parts.state) return false;
   parts.state = look.state;
-  for (const material of parts.pools) {
-    material.color.set(look.pool);
-    material.opacity = look.poolOpacity;
-  }
-  for (const material of parts.lips) material.color.set(look.lip);
-  for (const material of parts.bands) {
-    material.color.set(look.band);
-    material.opacity = look.bandOpacity;
-  }
-  for (const material of parts.dashes) material.color.set(look.dash);
+  // Each material set is marked changed, so what keeps copies by its version (gather.js) lays it anew.
+  const set = (material, color, opacity = material.opacity) => {
+    material.color.set(color);
+    material.opacity = opacity;
+    material.needsUpdate = true;
+  };
+  for (const material of parts.pools) set(material, look.pool, look.poolOpacity);
+  for (const material of parts.lips) set(material, look.lip);
+  for (const material of parts.bands) set(material, look.band, look.bandOpacity);
+  for (const material of parts.dashes) set(material, look.dash);
   for (const ramp of parts.ramps) {
-    for (const material of ramp.lit) material.color.set(look.ramp);
+    for (const material of ramp.lit) set(material, look.ramp);
     if (ramp.accent === look.ramp) continue;
     ramp.accent = look.ramp;
     const old = ramp.words;
@@ -802,6 +806,7 @@ function retint(parts, wedge) {
     old.material.dispose();
     ramp.words = next;
   }
+  return true;
 }
 
 function buildTerrace(plan, wedges) {

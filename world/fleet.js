@@ -292,7 +292,7 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
   let wedgeLive = null;                             // the machines' boards and strips
   const aside = new Set();                          // ships whose berth's question stands aside while they rise off it or settle on it
   let liveKey = '';
-  let dressKey = '';                               // the layout the deck is dressed for: what places its parts
+  let dressKey = '';                                // the layout the deck is dressed for: what places its parts
   let tintKey = '';                                 // and each machine's colour, name and state it shows
 
   // Dress the deck for a layout (the terrace, ramps and wedges), when anything it shows has changed:
