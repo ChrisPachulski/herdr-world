@@ -18,7 +18,7 @@
 // says which floor is taken (ships, their signs) and where it is worth stopping.
 import { THREE, std, basic, cyl } from '../storyboard/rig.js';
 import { NEAR, HALL, EYE, CZ as HUB_Z, STREET, START, KEEP, at as onRing, rampRect, baysOf, bayRect, inBay, galleryOf, laneDoorOf, BAY_WORK } from './bowl.js';
-import { astromech, protocol, stance } from './droids/model.js';
+import { astromech, protocol, stance, ready, has } from './droids/model.js';
 import { within } from './floorplan.js';
 
 const CELL = 1.5;                                   // metres to a grid square
@@ -369,6 +369,7 @@ export function createCrew(scene, fleet, camera) {
     survey();
     const start = spots.filter((spot) => spot.tag !== 'ship');
     CAST.forEach(([kind, hull, accent, painted], i) => {
+      if (!has(kind)) return;                       // a model that could not be read: none of its kind
       const parts = kind === 'astromech' ? astromech(hull, accent) : protocol(hull, accent, painted);
       parts.root.scale.setScalar(KINDS[kind].scale);
       shade(parts.root, KINDS[kind].disc);
@@ -399,7 +400,8 @@ export function createCrew(scene, fleet, camera) {
       place(member);
       crew.push(member);
     });
-    crew[1].leader = crew[0];                       // the blue astromech keeps the gold protocol droid company
+    const [gold, blue] = [0, 1].map((id) => crew.find((member) => member.id === id));
+    if (gold && blue) blue.leader = gold;           // the blue astromech keeps the gold protocol droid company
   }
 
   // How the droid carries itself this instant: the walk, the turn of the head, the little
@@ -532,7 +534,10 @@ export function createCrew(scene, fleet, camera) {
     return member.speed > 0.08;
   }
 
-  spawn();
+  // The droids are made once their models are read (droids/model.js ready), so the deck is
+  // drawn without waiting for them. Until then the crew has no members: tick, refresh, where,
+  // bodies and report find none.
+  ready.then(spawn).catch((error) => console.error('FAILED: the roaming crew could not be made.', error));
 
   return {
     // The floor has changed: a bay was rebuilt or a ship list changed. Look again, move
