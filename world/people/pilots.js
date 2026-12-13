@@ -65,8 +65,8 @@ const PACE = 60;                                    // ticks a second the work b
 const CATCH_UP = 4;                                 // the most a slow tick's budgets grow, so a stalled tick never does more than four ticks' work at once
 const POSES = 8;                                    // poses of the pilots' figures worked out a tick at PACE ticks a second (figure.js workOnFigure), about 3 ms in the page; grows with a slower tick, up to CATCH_UP times
 const MAP_SHARE = 3000;                             // triangles of a ship's solid drawn a tick at PACE ticks a second (solid.js solidBuilder), about 4 ms in the page; grows with a slower tick, up to CATCH_UP times
-// Both are counted in work, never in time, so what a pilot knows after so many ticks, and so where
-// it is first put, does not hang on how fast the machine is.
+// Both are counted in work for the length of the tick they are given, never in measured time, so the
+// same run of tick lengths gives the same result, and so the same first place for a pilot, on any machine.
 const FIRST = ['ease', 'walk', 'idle'];             // the clips a figure's room is worked out for first: its places need the one, its ways the other
 const BODY = 0.3;                                   // the owner's half width, kept from a pilot by the walker
 const TURN = 2.6;                                   // radians a second a pilot turns
@@ -819,8 +819,9 @@ export function createPilots(scene, figure, sources, camera) {
   // in a steady order: first the pilots not yet out, in the order they came, each till it knows
   // where to start; then the others in turn, a way each, the turn going round them so that none
   // waits on the rest (the first pilots, always with more to ask, once kept the last ten from
-  // walking at all); for each the next way it does not know (nextWay). Counted in work, never in
-  // time, so what a pilot knows after so many ticks does not hang on how fast the machine is.
+  // walking at all); for each the next way it does not know (nextWay). Counted in work for the
+  // length of the tick it is given, never in measured time, so the same run of tick lengths gives
+  // the same result on any machine.
   function waysWork(source) {
     const most = budget(WAY_WORK);
     let left = most;
