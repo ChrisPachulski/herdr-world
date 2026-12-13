@@ -170,6 +170,21 @@ height at any heading, and where it reaches at one. It is worked out eight poses
 easy, walking and idling for every figure out before any figure's other clips, so the last pilot
 to come out waits behind nobody's habits; and kept on the figure for every copy of it.
 
+**Its room is kept between visits** (reach.js): a finished room depends only on the figure's file,
+the scale and this code, so the page keeps each one in the browser's IndexedDB, in the database
+`herdr-world-reach`, under its figure's key (`REACH_VERSION`, three's revision, the SHA-256 of
+the figure file's bytes, or a plain hash of them where the page has no `crypto.subtle`, and the
+constants a room is worked out with), its scale and its clip's name. Reading a figure asks for its
+kept rooms and waits for them 300 ms at the most: a missing, slow or failing database is nothing
+kept, and an answer that comes later fills only the rooms not finished by then. A kept room is
+used only when its arrays have the right lengths and hold finite values not under nought, each
+slab's reach is the most of its sectors and its most the most of its reach, and the figure, posed
+once in the middle of each kept clip, lies within it to 0.1 mm; one that fails throws away every
+kept room of its figure (deleted, worked out afresh, said once in the console). To throw them all
+away, raise `REACH_VERSION` in figure.js (rooms of an older version are deleted when the database
+is opened; `reach.test.mjs` pins the committed figures' rooms to it by checksum, and fails when
+they change without it), or delete the database `herdr-world-reach` in the browser's storage.
+
 **Its places** (`spotsOf`) are inside its ship's painted box (bowl.js `paintedOf`, the box
 deck.js draws: the hull's footprint and 1.2 m more), `LINE` (0.65 m) in from the line: a ring round
 the footprint half a metre out, or, where the figure does not fit there, the same place moved out
@@ -211,6 +226,18 @@ has come to not fit (the pilot turned on with the owner past that, or a part of 
 let go, back to standing easy. Every answer is only ever too strict: a square counts from its
 nearest point and over every bearing it spans.
 
+**Crossing from one clip to another** mixes them, and a mixed pose is neither clip's: by the
+TARDIS the Doctor, its walk fading out where its walk and its idle each fitted, half one and half
+the other put a foot 3.5 cm into the hull (2026-12-12, 21 times in 6,000 s of a node scan on main,
+up to 6.9 cm; once in the page). So a pilot crosses with a fade only from one clip played alone,
+and only where the fade's own poses fit: figure.js `fadeRoomOf` poses the figure as three mixes
+the two over the fade (the one clip's weight going down as the other's comes up, each clip going on
+at its rate), every twentieth of a second, into a room as a clip's poses are, and the clearance's
+`fades` fits that room at the pilot's place and heading. While a fade plays the pilot neither
+turns nor steps (it may still drift 1 cm, stopping); setting off, its walk fades in where it stands
+before its first step, as it fades out where it stops. Where the fade does not fit, or another fade
+is still playing, it goes to the new clip at once, whose own room fits there.
+
 **Where it works and idles.** A pilot works at the first of its places, in their order (the middle
 of the nose first), where one of its idles, looks or work clips fits, by either rule above, and at
 the first of all only where none fits anywhere. That is found beside the pilots, a fit at a time
@@ -222,11 +249,16 @@ where short ways were open, found none in its tries anywhere and never walked (2
 strolls only to a place it has a way on from: a way is not always clear back, the walk reaching
 further ahead than behind, and the TARDIS's pilot once walked into such a place and stood there
 for good. A pilot whose place no longer fits (its berth laid out again) and has only strolling to
-do is put at the nearest of its twelve nearest places it has a way on from, else the nearest. So it is not parked where it can do nothing but stand easy. A pilot with nothing to do
+do is put at the nearest of its twelve nearest places it can set off on a stroll from, else the nearest. So it is not parked where it can do nothing but stand easy. A pilot with nothing to do
 but stroll is put out, the first time, at the first of its places (where it works first) from which
-it has a way, clear or tight, to one of the twelve nearest other places more than 1.2 m off, once
-its walk is worked out; with none such among its first thirty places, where it works. A pilot
-already out is never moved for this.
+it can set off on a stroll (`strollOut`): a way, clear or tight, to one of its twelve nearest other
+places more than 1.2 m off that itself has a way on, which is what a stroll asks of where it goes;
+once its walk is worked out; with none such among its first thirty places, where it works. A way
+to a place with no way on is no start: the stand-in by the TARDIS was put where its two ways led
+only to such places and never walked, and the pilot of slave1, its figure's rooms all kept from an
+earlier visit, was put at another place than when they came a few poses a frame (where it works
+was found otherwise, all its loops known) and stood there for good (2026-12-12). A pilot already
+out is never moved for this, and one moved on anyway is put by the same rule.
 
 **Ways are worked out beside the pilots, never by them.** No decision fits a way: a pilot uses only
 the ways already worked out, and a place whose ways are not yet known is not one it goes to this

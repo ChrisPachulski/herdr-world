@@ -30,7 +30,7 @@ import { THREE, basic } from '../../storyboard/rig.js';
 import { EYE, rampRect, foreOf, rectOf, PAINTED } from '../bowl.js';
 import { known } from '../words.js';
 import { standAt, within } from '../floorplan.js';
-import { copyOf, clipsOfKind, kindOf, envelopeOf, workOnFigure, figureWork, BINS } from './figure.js';
+import { copyOf, clipsOfKind, kindOf, envelopeOf, workOnFigure, figureWork, fadeRoomOf, BINS } from './figure.js';
 import { solidOf, solidBuilder, refreshSolid, poseOf, localOf, anyNear, CELL } from './solid.js';
 import { CATALOG as SHIPS } from '../ships/catalog.js';
 
@@ -58,6 +58,7 @@ const STRIDE = 0.125;                               // metres: a way is fitted f
 const SWAY = 0.3;                                   // radians either side of a way's heading its walk is fitted at
 const TIGHT = 0.1;                                  // radians either side of its heading a way's walk is fitted at when it does not fit SWAY either side (two of the room's 3-degree bearings)
 const SQUARE_UP = 0.08;                             // radians: on such a tight way the pilot turns on the spot until it faces the way this nearly before its first step
+const FADE_SLACK = 0.01;                             // metres a pilot may still drift while a cross-fade plays: one stopping under 0.02 m a second, slowing
 const SETTLE = 0.15;                                // radians: a one-shot starts only once the pilot is turned this near where it turns to, and fits this far either side of its heading
 const LOOK_AGAIN = 0.5;                             // seconds between two looks at whether a ship's parts have moved (solid.js refreshSolid)
 const POSES = 8;                                    // poses of the pilots' figures worked out a tick (figure.js workOnFigure), about 3 ms in the page
@@ -263,8 +264,10 @@ export const easeOf = (figure) => (figure.clips.has('ease') ? 'ease' : 'idle');
 // loops(name, x, z), whether a looping clip fits there at every heading; once(name, x, z, heading),
 // whether a one-shot fits there at that heading, SETTLE either side; loopsAt(name, x, z, heading),
 // whether a looping clip fits there at that heading (to the hundredth of a radian), SETTLE either
-// side. A clip whose room is not worked out yet does not fit. ready says whether its place can be
-// asked yet. stride takes a narrower sway for a tight way (wayOf).
+// side; fades(room, x, z, heading), whether a cross-fade's room (figure.js fadeRoomOf) fits there at
+// that heading, the pilot neither turning nor stepping while it fades but for FADE_SLACK. A clip
+// whose room is not worked out yet does not fit. ready says whether its place can be asked yet.
+// stride takes a narrower sway for a tight way (wayOf).
 export function clearanceOf(solid, pose, figure) {
   const ease = envelopeOf(figure, easeOf(figure), SCALE);
   const places = new Map();
@@ -302,6 +305,9 @@ export function clearanceOf(solid, pose, figure) {
     once(name, x, z, heading) {
       const room = envelopeOf(figure, name, SCALE);
       return !!room && roomFits(solid, pose, room, x, z, heading, { spread: SETTLE });
+    },
+    fades(room, x, z, heading) {
+      return !!room && roomFits(solid, pose, room, x, z, heading, { spread: 0, slack: FADE_SLACK });
     },
   };
 }
@@ -862,9 +868,16 @@ export function createPilots(scene, figure, sources, camera) {
     if ((!pilot.placed || pilot.mood !== 'free') && pilot.workAt === undefined) return null;
     if (!pilot.placed) {
       for (const spot of startOrder(pilot)) {
-        const out = wayOut(pilot, spot);
+        const out = strollOut(pilot, spot);
         if (out) return null;
-        if (out === undefined) return { a: spot, b: unknown(spot, onwardOf(pilot, spot)) };
+        if (out !== undefined) continue;
+        // The first way strollOut needs and does not know: from the spot to one of its onward
+        // spots, or, from one it has a way to, on from there.
+        for (const other of onwardOf(pilot, spot)) {
+          const way = known(pilot, spot, other);
+          if (way === undefined) return { a: spot, b: other };
+          if (way && wayOut(pilot, other) === undefined) return { a: other, b: unknown(other, onwardOf(pilot, other)) };
+        }
       }
       return null;
     }
@@ -894,14 +907,13 @@ export function createPilots(scene, figure, sources, camera) {
   }
 
   // The first spot, in their order and the work spot first, that no other pilot of its ship takes
-  // and from which the pilot has a way (clear or tight) to another spot more than 1.2 m off, as a
-  // stroll needs: of the first STARTS spots, each asked of its TRIES nearest such. Only answers
-  // already worked out count (waysWork): 'wait' while the first spot that may yet have one is not
-  // known, null for none. Only for a pilot put out for the first time: one already out is never
-  // moved for it.
+  // and from which the pilot can set off on a stroll (strollOut): of the first STARTS spots. Only
+  // answers already worked out count (waysWork): 'wait' while the first spot that may yet have one
+  // is not known, null for none. Only for a pilot put out for the first time: one already out is
+  // never moved for it.
   function startOf(pilot) {
     for (const spot of startOrder(pilot)) {
-      const out = wayOut(pilot, spot);
+      const out = strollOut(pilot, spot);
       if (out === undefined) return 'wait';
       if (out) return spot;
     }
@@ -926,6 +938,28 @@ export function createPilots(scene, figure, sources, camera) {
       const way = known(pilot, spot, other);
       if (way) return true;
       if (way === undefined) open = true;
+    }
+    return open ? undefined : false;
+  }
+
+  // Whether the pilot can set off on a stroll from a spot, by the ways already worked out: whether
+  // it has a way (clear or tight) to one of onwardOf it from which it has a way on (wayOut), which
+  // is what deciding asks of a spot before it strolls there. A way to a spot only, with no way on
+  // from that spot, is no stroll: the stand-in by the TARDIS, put where its two ways led to such
+  // spots, never walked; and the pilot of slave1, with every room of its figure kept from an earlier
+  // visit, was put at another spot than when they came a few poses a frame, its one way leading to
+  // such a spot, and stood there for good (2026-12-12). true as soon as one is known, false once
+  // all are known not to be, else undefined.
+  function strollOut(pilot, spot) {
+    let open = false;
+    for (const other of onwardOf(pilot, spot)) {
+      const way = known(pilot, spot, other);
+      if (way === undefined) open = true;
+      else if (way) {
+        const on = wayOut(pilot, other);
+        if (on) return true;
+        if (on === undefined) open = true;
+      }
     }
     return open ? undefined : false;
   }
@@ -1073,6 +1107,7 @@ export function createPilots(scene, figure, sources, camera) {
   }
 
   function step(pilot, berth, dt, seconds, source, owner) {
+    pilot.starting = false;
     // The owner near, on the pilot's floor: noticed (a pilot whose ship needs them already faces
     // and salutes them, from any distance). Its session open: attended.
     const onFloor = Math.abs(owner.y - EYE - pilot.y) < 2;
@@ -1085,7 +1120,7 @@ export function createPilots(scene, figure, sources, camera) {
     if (pilot.engaged) {
       pilot.speed = 0;
       pilot.aim = Math.atan2(owner.x - pilot.x, owner.z - pilot.z);
-      pilot.heading = turnTo(pilot.heading, pilot.aim, TURN * dt * free(pilot));
+      pilot.heading = turnTo(pilot.heading, pilot.aim, TURN * dt * turns(pilot));
       return;
     }
     const droids = pilot.y < 1 ? source.droids : [];
@@ -1115,13 +1150,20 @@ export function createPilots(scene, figure, sources, camera) {
       } else {
         const want = Math.atan2(dx, dz);
         pilot.aim = want;
-        pilot.heading = turnTo(pilot.heading, want, TURN * dt * free(pilot));
+        pilot.heading = turnTo(pilot.heading, want, TURN * dt * turns(pilot));
         const off = Math.abs(Math.atan2(Math.sin(want - pilot.heading), Math.cos(want - pilot.heading)));
         const hold = blockedAhead(pilot, owner, droids);
         pilot.held = hold ? pilot.held + dt : 0;
         // It steps off only when faced along the way, SQUARE_UP nearly on a tight one, and not
         // while a clip that fits at its heading alone fades out (free).
-        const top = hold || !free(pilot) || (off > (pilot.tight ? SQUARE_UP : SQUARE) && pilot.speed < 0.05) ? 0 : pilot.pace * Math.min(1, Math.max(0.3, far / 0.8));
+        // A walk already fading in (starting) goes on fading in whatever free says: what it fades
+        // from was fitted mixed with it where it stands (crossable).
+        let top = hold || !(free(pilot) || pilot.copy.playing() === 'walk') || (off > (pilot.tight ? SQUARE_UP : SQUARE) && pilot.speed < 0.05) ? 0 : pilot.pace * Math.min(1, Math.max(0.3, far / 0.8));
+        // Setting off, it steps only once its walk is all it plays: the walk fades in where it
+        // stands (starting), as it fades out where it stops, so the poses mixed from it and what it
+        // stood in are fitted where they are played (crossable).
+        pilot.starting = top > 0 && !walkAlone(pilot.copy);
+        if (pilot.starting) top = 0;
         pilot.speed += (top - pilot.speed) * Math.min(1, dt * 4);
         const move = Math.min(far, pilot.speed * dt);
         pilot.x += (dx / far) * move;                 // along the line that was found clear, whatever way the body faces
@@ -1139,7 +1181,7 @@ export function createPilots(scene, figure, sources, camera) {
       if (pilot.state === 'ask' && seconds > pilot.greetUntil + pilot.gap) greet(pilot, seconds, 'call', seconds - pilot.greetUntil - pilot.gap > 0.5);
       const look = pilot.state === 'ask' ? { x: owner.x, z: owner.z } : pilot.goal?.look ?? pilot.spots[0]?.look;
       pilot.aim = look ? Math.atan2(look.x - pilot.x, look.z - pilot.z) : null;
-      if (look) pilot.heading = turnTo(pilot.heading, pilot.aim, TURN * 0.6 * dt * free(pilot));
+      if (look) pilot.heading = turnTo(pilot.heading, pilot.aim, TURN * 0.6 * dt * turns(pilot));
       const moodChanged = (pilot.mood === 'free') !== (pilot.state === 'idle' || pilot.state === 'look') || (pilot.mood !== 'free' && pilot.state !== pilot.mood);
       if (seconds > pilot.until || moodChanged) decide(pilot, berth, seconds, source);
     }
@@ -1314,10 +1356,43 @@ export function createPilots(scene, figure, sources, camera) {
     return 1;
   }
 
+  // Whether a copy plays one clip alone, at full weight, nothing else fading.
+  function alone(copy) {
+    const now = copy.actions.get(copy.playing());
+    if (!now || now.getEffectiveWeight() < 0.999) return false;
+    for (const action of copy.actions.values()) if (action !== now && action.enabled && action.isRunning() && action.getEffectiveWeight() > 1e-3) return false;
+    return true;
+  }
+  const walkAlone = (copy) => !copy.actions.has('walk') || (copy.playing() === 'walk' && alone(copy));
+
+  // How much the pilot may turn: none while a cross-fade plays (its room is fitted at the heading
+  // it started at, crossable), else as free says.
+  const turns = (pilot) => (alone(pilot.copy) ? free(pilot) : 0);
+
+  // The rate a clip plays at on the pilot's copy: its standing loops at the pilot's own rate, the
+  // walk at 1 while it is not stepping (fading in as it sets off, out as it stops), the rest at 1.
+  const rateOf = (pilot, name) => (LOOPS.has(kindOf(name)) ? pilot.rate : 1);
+
+  // Whether the pilot may cross from the clip it plays to name over fade seconds, name starting at
+  // at of its length: only from one clip played alone, and only where the cross-fade's own poses
+  // (figure.js fadeRoomOf) fit at its place and heading, which hold while it plays (turns,
+  // starting). A mixed pose is neither clip's, and each fitting is no warrant for the mix. Else
+  // the pilot goes to the clip at once, which is fitted where it is played.
+  function crossable(pilot, name, fade, at) {
+    const copy = pilot.copy;
+    const was = copy.playing();
+    if (!pilot.clear || !was || !alone(copy)) return false;
+    const from = copy.actions.get(was);
+    const clip = pilot.figure.clips.get(name);
+    if (!clip) return false;
+    const room = fadeRoomOf(pilot.figure, SCALE, { name: was, time: from.time, rate: was === 'walk' ? 1 : rateOf(pilot, was) }, { name, time: at * clip.duration, rate: rateOf(pilot, name) }, fade);
+    return pilot.clear.fades(room, pilot.x, pilot.z, pilot.heading);
+  }
+
   // The clip for what the pilot is doing; the walk's rate follows the speed, so stride and speed agree.
   function animate(pilot, dt, seconds) {
     const copy = pilot.copy;
-    const walking = pilot.speed > 0.02;
+    const walking = pilot.speed > 0.02 || !!pilot.starting;
     // Facing the owner (greeting them, called by its ship, or its window open) it salutes, then
     // stands easy: square to them, feet together. The library's idle stands with one foot well
     // ahead of the other and turns the shoulders 30 to 60 degrees each way, so a pilot standing in
@@ -1336,10 +1411,16 @@ export function createPilots(scene, figure, sources, camera) {
     // Just shown, or put where it stands, it starts the clip there at once: nothing it played
     // elsewhere fades out over the place, since only the clip it plays here was fitted to it.
     if (pilot.fresh) copy.start(name, LOOPS.has(kindOf(name)) ? pilot.chance() : 0);
-    else if (name !== copy.playing()) copy.play(name, walking ? 0.25 : 0.4, LOOPS.has(kindOf(name)) ? pilot.chance() : 0);
+    else if (name !== copy.playing()) {
+      // Crossed to with a fade only where the fade's poses fit (crossable); else at once.
+      const fade = walking ? 0.25 : 0.4;
+      const at = LOOPS.has(kindOf(name)) ? pilot.chance() : 0;
+      if (crossable(pilot, name, fade, at)) copy.play(name, fade, at);
+      else copy.start(name, at);
+    }
     pilot.fresh = false;
     const walk = copy.actions.get('walk');
-    if (walk) walk.timeScale = walking ? pilot.speed / pilot.pace : 1;
+    if (walk) walk.timeScale = walking && !pilot.starting ? pilot.speed / pilot.pace : 1;
     copy.mixer.update(dt);
     copy.root.position.set(pilot.x, pilot.y, pilot.z);
     copy.root.rotation.y = pilot.heading;
@@ -1423,8 +1504,8 @@ export function createPilots(scene, figure, sources, camera) {
         if (!standable(source.walk, source.plan, berth, pilot.x, pilot.z, undefined, pilot.clear.place) && pilot.state !== 'walk') {
           const nearest = [...pilot.spots].sort((a, b) => Math.hypot(a.x - pilot.x, a.z - pilot.z) - Math.hypot(b.x - pilot.x, b.z - pilot.z));
           // Moved on anyway (its berth laid out again, say), a pilot with only strolling to do is put
-          // at the nearest of its TRIES nearest spots it has a way on from (wayOut), as when first put out.
-          const near = (mood === 'free' && pilot.state !== 'walk' && nearest.slice(0, TRIES).find((spot) => !taken(pilot, spot) && wayOut(pilot, spot))) || nearest[0];
+          // at the nearest of its TRIES nearest spots it can set off on a stroll from (strollOut), as when first put out.
+          const near = (mood === 'free' && pilot.state !== 'walk' && nearest.slice(0, TRIES).find((spot) => !taken(pilot, spot) && strollOut(pilot, spot))) || nearest[0];
           const way = !pilot.engaged && known(pilot, pilot, near);
           if (way) send(pilot, near, 'idle', way);
           else Object.assign(pilot, { x: near.x, z: near.z, state: pilot.engaged ? pilot.state : 'idle', until: seconds + 2, fresh: true });
