@@ -920,7 +920,8 @@ export function buildBays(plan, wedges, { shine = null } = {}) {
     if (child.isMesh && child.material === item.sign.material) item.sign.mesh = child;
   });
   root.userData.built = built;
-  mirrorGlass({ meshes: glass, line, top: GLASS_TOP, hide: [clear] });
+  root.userData.mirror = { meshes: glass, line, top: GLASS_TOP, hide: [clear] };
+  mirrorGlass(root.userData.mirror);
   if (!lamp) lamp = new THREE.PointLight('#E4F0FF', 0, 18, 1.2);
   root.add(lamp);
   return root;
@@ -947,12 +948,15 @@ export function drawBays(state, now = Date.now()) {
 // given the ones drawn in its new colour, its two names drawn again in materials of their own (the
 // old disposed), and its console drawn again on the next tick. No other bay is touched: every
 // material set here is the bay's own (bayMaterials), the lane ends' doors aside, which take the
-// nearest bay's, as buildBays gives them.
+// nearest bay's, as buildBays gives them. And the glass takes its probes again, as for a new
+// gallery, for the hall it reflects has changed: deck.js calls this only when something has.
 export function tintBays(root, wedges) {
+  // Each material changed is marked so, so what keeps copies by its version (gather.js) lays it anew.
   const swap = (material, map) => {
     if (material.map === map) return;
     material.map?.dispose();
     material.map = map;
+    material.needsUpdate = true;
   };
   const redraw = (mesh, material) => {
     mesh.material.map?.dispose();
@@ -965,8 +969,10 @@ export function tintBays(root, wedges) {
     if (accent === item.accent && name === item.name) continue;
     const { mats } = item;
     if (accent !== item.accent) {
-      mats.accent.color.set(accent);
-      mats.accentPaint.color.set(accent);
+      for (const material of [mats.accent, mats.accentPaint]) {
+        material.color.set(accent);
+        material.needsUpdate = true;
+      }
       for (const [key, [suffix, words]] of Object.entries(LABELS)) swap(mats[key], labelMap(item.bay.machine, suffix, words, accent));
       for (const [key, k] of Object.entries(READOUTS)) swap(mats[key], readout(accent, item.number * 7 + k));
     }
@@ -978,6 +984,7 @@ export function tintBays(root, wedges) {
     item.drawn = null;                              // its console is drawn again with them
     drawnFor = null;
   }
+  mirrorGlass(root.userData.mirror);              // its probes taken again
 }
 
 // The session a bay's console opens: the machine's most urgent, as the fleet wall ranks them.
