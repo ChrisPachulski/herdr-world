@@ -1738,6 +1738,8 @@ async function api(req, res, url) {
 export const ALONE_WARNING = 'WARNING: this system gives the bridge no way to tell its accounts apart, so the page is refused to everyone. HERDR_WORLD_ANY_ACCOUNT=1 gives it to any account on this machine.';
 export const ANY_WARNING = 'WARNING: HERDR_WORLD_ANY_ACCOUNT=1: any account on this machine can open the page and drive your agents';
 export const REFUSED = 'This page is only given to the account that runs the bridge.\n';
+export const LATE = 'late';
+export const BUSY = '<!doctype html>\n<meta charset="utf-8">\n<meta http-equiv="refresh" content="2">\n<title>herdr-world</title>\n<p>This machine is busy, so the bridge could not yet check which account is asking. It tries again by itself in a moment.</p>\n';
 export const UNTOLD = 'This system gives the bridge no way to tell its accounts apart, so the page is not given out. Start the bridge with HERDR_WORLD_ANY_ACCOUNT=1 to give it to any account on this machine.\n';
 const LSOF = ['/usr/sbin/lsof', '/usr/bin/lsof'].find((file) => existsSync(file)) ?? null;
 
@@ -1801,8 +1803,10 @@ export function lsofOwns(text, client, bridge, uid) {
 
 // Whether the client on `socket` runs as this account: true or false, or null when this system
 // gives no way to ask (another platform, no /proc, no lsof). A check that ran and found no such
-// connection is false; so is an lsof that did not finish in time.
-export async function sameAccount(socket, platform = process.platform) {
+// connection is false; so is an lsof that failed. An lsof that did not finish within `limit` is
+// LATE: the server asks once more, then tells the browser to try again shortly. The page is only
+// given after a check that finished and said yes. `lsof` and `limit` are for tests.
+export async function sameAccount(socket, platform = process.platform, { lsof = LSOF, limit = 3000 } = {}) {
   const plain = (address) => address?.replace(/^::ffff:(?=\d+\.)/i, '');
   const client = { address: plain(socket.remoteAddress), port: socket.remotePort };
   const bridge = { address: plain(socket.localAddress), port: socket.localPort };
@@ -1819,11 +1823,12 @@ export async function sameAccount(socket, platform = process.platform) {
     return false;
   }
   if (platform === 'darwin') {
-    if (!LSOF) return null;
+    if (!lsof) return null;
     const hostPort = ({ address, port }) => (address.includes(':') ? `[${address}]:${port}` : `${address}:${port}`);
     return new Promise((resolve) => {
-      execFile(LSOF, ['-nP', '-a', `-iTCP@${hostPort(bridge)}`, '-sTCP:ESTABLISHED', '-Fpun'], { timeout: 3000 }, (error, stdout) => {
+      execFile(lsof, ['-nP', '-a', `-iTCP@${hostPort(bridge)}`, '-sTCP:ESTABLISHED', '-Fpun'], { timeout: limit }, (error, stdout) => {
         if (error?.code === 'ENOENT') resolve(null);
+        else if (error?.killed && error.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') resolve(LATE);
         else resolve(lsofOwns(stdout || '', hostPort(client), hostPort(bridge), uid));
       });
     });
@@ -1888,7 +1893,12 @@ export const server = http.createServer(async (req, res) => {
       return;
     }
     if (url.pathname === '/') {
-      const same = gate.any || (await gate.sameAccount(req.socket));
+      let same = gate.any || (await gate.sameAccount(req.socket));
+      if (same === LATE) same = await gate.sameAccount(req.socket);
+      if (same === LATE) {
+        res.writeHead(503, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '2' }).end(BUSY);
+        return;
+      }
       if (same !== true) {
         res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(same === null ? UNTOLD : REFUSED);
         return;

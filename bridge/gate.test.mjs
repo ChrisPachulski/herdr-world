@@ -11,7 +11,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
-import { NO_FRAMES, packed, REFUSED, UNTOLD, ALONE_WARNING, ANY_WARNING, anyAccount, accountNotes, gate, server, sameAccount, lsofOwns, procOwner, procAddress, lockDown, keepFile, keepPaste, pasteCommand, claimCommand, PRIVATE_DIR, PRIVATE_FILE } from './server.mjs';
+import { NO_FRAMES, packed, REFUSED, UNTOLD, LATE, BUSY, ALONE_WARNING, ANY_WARNING, anyAccount, accountNotes, gate, server, sameAccount, lsofOwns, procOwner, procAddress, lockDown, keepFile, keepPaste, pasteCommand, claimCommand, PRIVATE_DIR, PRIVATE_FILE } from './server.mjs';
 
 const modeOf = (item) => statSync(item).mode & 0o777;
 const scratch = () => mkdtempSync(path.join(tmpdir(), 'herdr-world-gate-'));
@@ -207,6 +207,131 @@ test('a connection from this account is let in, and one nobody holds is refused'
 
 test('a system with no way to tell its accounts apart is not asked', async () => {
   assert.equal(await sameAccount({ remoteAddress: '127.0.0.1', remotePort: 1, localAddress: '127.0.0.1', localPort: 2 }, 'win32'), null);
+});
+
+// ---- a late check ----
+
+// A stand-in for lsof in a scratch folder: an executable script with the given body.
+function standIn(dir, body) {
+  const file = path.join(dir, 'lsof');
+  writeFileSync(file, '#!/bin/sh\n' + body + '\n');
+  chmodSync(file, 0o755);
+  return file;
+}
+const ASKER = { remoteAddress: '127.0.0.1', remotePort: 62332, localAddress: '127.0.0.1', localPort: 4180 };
+const listing = (uid) => `printf 'p2180\\nu${uid}\\nf32\\nn127.0.0.1:62332->127.0.0.1:4180\\n'`;
+
+test('an lsof that does not finish within the limit is late', { skip: typeof process.getuid !== 'function' }, async () => {
+  const dir = scratch();
+  try {
+    assert.equal(await sameAccount(ASKER, 'darwin', { lsof: standIn(dir, 'exec sleep 5'), limit: 200 }), LATE);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an lsof that lists the connection under this account says yes', { skip: typeof process.getuid !== 'function' }, async () => {
+  const dir = scratch();
+  try {
+    assert.equal(await sameAccount(ASKER, 'darwin', { lsof: standIn(dir, listing(process.getuid())), limit: 5000 }), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an lsof that lists the connection under another account says no', { skip: typeof process.getuid !== 'function' }, async () => {
+  const dir = scratch();
+  try {
+    assert.equal(await sameAccount(ASKER, 'darwin', { lsof: standIn(dir, listing(process.getuid() + 1)), limit: 5000 }), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an lsof that is not there cannot tell', { skip: typeof process.getuid !== 'function' }, async () => {
+  const dir = scratch();
+  try {
+    assert.equal(await sameAccount(ASKER, 'darwin', { lsof: path.join(dir, 'no-such-lsof'), limit: 5000 }), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The server with the check stood in for by `answers`, one per ask; `run` gets the port and
+// the list of asks made so far.
+async function withAnswers(answers, run) {
+  const real = { sameAccount: gate.sameAccount, any: gate.any };
+  const asked = [];
+  gate.sameAccount = async () => {
+    asked.push(answers[asked.length]);
+    return asked.at(-1);
+  };
+  gate.any = false;
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    await run(server.address().port, asked);
+  } finally {
+    Object.assign(gate, real);
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+const TOKEN_IN_PAGE = /herdr-world-token" content="([0-9a-f]{48})"/;
+
+test('a late check that is yes when asked again gives the page', async () => {
+  await withAnswers([LATE, true], async (port, asked) => {
+    const page = await ask(port, '/');
+    assert.equal(page.status, 200);
+    assert.match(page.body, TOKEN_IN_PAGE);
+    assert.equal(asked.length, 2);
+  });
+});
+
+test('a late check that is no when asked again is refused', async () => {
+  await withAnswers([LATE, false], async (port, asked) => {
+    const page = await ask(port, '/');
+    assert.equal(page.status, 403);
+    assert.equal(page.body, REFUSED);
+    assert.equal(asked.length, 2);
+  });
+});
+
+test('a check late twice tells the browser to try again shortly, without the token', async () => {
+  let token = null;
+  await withAnswers([true], async (port) => {
+    token = (await ask(port, '/')).body.match(TOKEN_IN_PAGE)[1];
+  });
+  await withAnswers([LATE, LATE], async (port, asked) => {
+    const page = await ask(port, '/');
+    assert.equal(page.status, 503);
+    assert.equal(page.headers['retry-after'], '2');
+    assert.equal(page.headers['cache-control'], 'no-store');
+    assert.equal(page.headers['content-type'], 'text/html; charset=utf-8');
+    assert.equal(page.body, BUSY);
+    assert.match(page.body, /<meta http-equiv="refresh" content="2">/);
+    assert.match(page.body, /<title>herdr-world<\/title>/);
+    assert.equal(page.body.includes(token), false, 'no token');
+    assert.equal(page.body.includes('<script'), false, 'no script');
+    assert.doesNotMatch(page.body, /[0-9a-f]{48}/);
+    assert.equal(asked.length, 2);
+  });
+});
+
+test('a check that says yes at once is asked only once', async () => {
+  await withAnswers([true, true], async (port, asked) => {
+    const page = await ask(port, '/');
+    assert.equal(page.status, 200);
+    assert.match(page.body, TOKEN_IN_PAGE);
+    assert.equal(asked.length, 1);
+  });
+});
+
+test('the try-again answer forbids framing', async () => {
+  await withAnswers([LATE, LATE], async (port) => {
+    const page = await ask(port, '/');
+    assert.equal(page.status, 503);
+    for (const [name, value] of Object.entries(NO_FRAMES)) assert.equal(page.headers[name], value, name);
+  });
 });
 
 // ---- files ----
