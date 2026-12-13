@@ -345,7 +345,7 @@ function stateOf(figure) {
       for (let i = 0; i < count; i += step) out.push(i);
       return out;
     });
-    worked.set(figure.root, { root, mixer: new THREE.AnimationMixer(root), meshes, picks, clips: new Map(), playing: null, ms: 0, poses: 0, checked: 0, kept: 0 });
+    worked.set(figure.root, { root, mixer: new THREE.AnimationMixer(root), meshes, picks, clips: new Map(), playing: null, ms: 0, poses: 0, checked: 0, kept: 0, fades: 0, fadeMs: 0 });
   }
   return worked.get(figure.root);
 }
@@ -431,13 +431,60 @@ export function workOnFigure(figure, scale, budget, first = [], { only = false }
   return done;
 }
 
+// The room a cross-fade takes, as three plays it on a copy (figure.js copyOf play): from (a clip's
+// name, its time and the rate it plays at) fading out from full weight while to fades in from
+// nought, each weight going straight to the other over fade seconds and each clip's time going on
+// at its rate, posed every ENVELOPE_STEP seconds of the fade and at its end and put into a room as a
+// clip's poses are. A mixed pose is not either clip's: the Doctor, its walk fading out at a spot by
+// the TARDIS where its walk and its idle each fit, put a foot 3.5 cm into the hull with the two
+// half and half (2026-12-12). So a pilot crosses from one clip to another only where this room fits
+// (pilots.js crossable).
+export function fadeRoomOf(figure, scale, from, to, fade) {
+  const state = stateOf(figure);
+  const room = { reach: new Float32Array(ENVELOPE_SLABS), sectors: new Float32Array(ENVELOPE_SLABS * BINS) };
+  const clips = [from, to].map((side) => figure.clips.get(side.name));
+  if (clips.some((clip) => !clip)) return null;
+  state.mixer.stopAllAction();
+  state.playing = null;
+  const actions = clips.map((clip) => state.mixer.clipAction(clip).reset().play());
+  const steps = Math.max(1, Math.ceil(fade / ENVELOPE_STEP));
+  const at = {};
+  const v = new THREE.Vector3();
+  const started = clock();
+  for (let k = 0; k <= steps; k += 1) {
+    const t = (fade * k) / steps;
+    [from, to].forEach((side, i) => {
+      const length = clips[i].duration || 1;
+      actions[i].time = (((side.time + side.rate * t) % length) + length) % length;
+      actions[i].setEffectiveWeight(i ? k / steps : 1 - k / steps);
+    });
+    state.mixer.update(0);
+    state.root.updateMatrixWorld(true);
+    state.meshes.forEach((mesh, m) => {
+      for (const i of state.picks[m]) {
+        mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
+        placeOf(v, scale, at);
+        if (at.far > room.sectors[at.at]) room.sectors[at.at] = at.far;
+        if (at.far > room.reach[at.slab]) room.reach[at.slab] = at.far;
+      }
+    });
+  }
+  for (const action of actions) action.setEffectiveWeight(1);   // as every other posing of this copy plays a clip alone
+  state.mixer.stopAllAction();
+  state.fades += 1;
+  state.fadeMs += clock() - started;
+  room.most = Math.max(...room.reach);
+  return room;
+}
+
 // How long a figure's rooms have taken to work out so far, in milliseconds.
 export const figureWork = (figure) => worked.get(figure.root)?.ms ?? 0;
 // How many poses of a figure have been worked out (poses), posed to check its kept rooms (checked),
-// and how many of its rooms were put on it from those kept (kept).
+// how many of its rooms were put on it from those kept (kept), and how many cross-fades have been
+// fitted (fades, fadeRoomOf) and in how many milliseconds (fadeMs).
 export const figurePoses = (figure) => {
   const state = worked.get(figure.root);
-  return { poses: state?.poses ?? 0, checked: state?.checked ?? 0, kept: state?.kept ?? 0 };
+  return { poses: state?.poses ?? 0, checked: state?.checked ?? 0, kept: state?.kept ?? 0, fades: state?.fades ?? 0, fadeMs: state?.fadeMs ?? 0 };
 };
 const clock = () => globalThis.performance?.now() ?? Date.now();
 

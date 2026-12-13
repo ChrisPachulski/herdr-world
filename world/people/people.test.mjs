@@ -1406,7 +1406,7 @@ test('a looping clip that fits only at the heading the pilot is settled to is le
   let faded = false;
   for (let i = 0; i < 120; i += 1) {
     const weight = p.copy.actions.get(headed).getEffectiveWeight();
-    if (p.copy.actions.get(headed).enabled && weight > 1e-3) assert.ok(Math.abs(p.heading - h0) < 1e-9, 'it turned while ' + headed + ' still showed, weight ' + weight);
+    if (p.copy.actions.get(headed).enabled && p.copy.actions.get(headed).isRunning() && weight > 1e-3) assert.ok(Math.abs(p.heading - h0) < 1e-9, 'it turned while ' + headed + ' still showed, weight ' + weight);
     else faded = true;
     pilots.tick(1 / 60, (s += 1 / 60));
   }
@@ -1618,4 +1618,41 @@ test("a pilot whose figure has every room finished before it is first put out st
   }
   assert.ok(start, 'it comes out');
   assert.ok(walks >= 2, 'it walked ' + walks + ' times in two minutes from ' + JSON.stringify(start));
+});
+
+test("a pilot crosses from one clip to another with a fade only where the fade's mixed poses fit: by the TARDIS the astronaut, stopping where its walk and its idle each fit, puts no skin inside the hull, and still fades elsewhere", () => {
+  // Without it, half its walk and half its idle, as it stopped at a spot by the TARDIS, put a foot
+  // 3 cm into the hull 8.4 s and 38.5 s in for these two pilots (the Doctor 6.9 cm, 2026-12-12).
+  const { bowl, floor, ships } = stable();
+  const { berth: b, hull } = ships.find((ship) => ship.berth.id === 'tardis');
+  const grid = hullTriangles(hull);
+  const v = new THREE.Vector3();
+  for (const machine of ['m3', 'm7']) {
+    const astronaut = { ...figure, cast: new Map([['tardis', [figure]]]) };
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 2.3, 400);
+    const key = machine + ':tardis';
+    const pilots = createPilots(new THREE.Scene(), astronaut, () => ({ spaces: [{ berth: key, workspaces: [{ agents: [{ status: 'idle' }] }] }], berths: [{ machine, id: 'tardis', berth: b, still: true }], flight: () => ({ state: 'docked' }), walk: floor, plan: bowl, droids: [], ships: [{ key, hull }] }), camera);
+    let deep = 0;
+    let worst = null;
+    let mixed = 0;
+    for (let i = 0; i < 30 * 60; i += 1) {
+      pilots.tick(1 / 30, i / 30);
+      const p = pilots.where()[0];
+      if (!p.copy.root.visible) continue;
+      const playing = [...p.copy.actions].filter(([, a]) => a.enabled && a.isRunning() && a.getEffectiveWeight() > 1e-3);
+      if (playing.length > 1) mixed += 1;
+      p.copy.root.updateMatrixWorld(true);
+      p.copy.root.traverse((mesh) => {
+        if (!mesh.isSkinnedMesh) return;
+        for (let k = i % 4; k < mesh.geometry.attributes.position.count; k += 4) {
+          mesh.getVertexPosition(k, v).applyMatrix4(mesh.matrixWorld);
+          const d = strikeDepth(grid, p.x, v.y, p.z, v.x, v.z, b.y);
+          if (d > deep) [deep, worst] = [d, { t: +(i / 30).toFixed(3), state: p.state, clips: playing.map(([name, a]) => name + '@' + a.getEffectiveWeight().toFixed(2)).join(' ') }];
+        }
+      });
+    }
+    assert.equal(deep, 0, key + ': skin ' + deep.toFixed(3) + ' m inside the TARDIS: ' + JSON.stringify(worst));
+    assert.ok(mixed > 30, key + ': it still crosses with a fade where the fade fits (' + mixed + ' ticks mixed)');
+  }
 });

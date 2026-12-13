@@ -226,6 +226,18 @@ has come to not fit (the pilot turned on with the owner past that, or a part of 
 let go, back to standing easy. Every answer is only ever too strict: a square counts from its
 nearest point and over every bearing it spans.
 
+**Crossing from one clip to another** mixes them, and a mixed pose is neither clip's: by the
+TARDIS the Doctor, its walk fading out where its walk and its idle each fitted, half one and half
+the other put a foot 3.5 cm into the hull (2026-12-12, 21 times in 6,000 s of a node scan on main,
+up to 6.9 cm; once in the page). So a pilot crosses with a fade only from one clip played alone,
+and only where the fade's own poses fit: figure.js `fadeRoomOf` poses the figure as three mixes
+the two over the fade (the one clip's weight going down as the other's comes up, each clip going on
+at its rate), every twentieth of a second, into a room as a clip's poses are, and the clearance's
+`fades` fits that room at the pilot's place and heading. While a fade plays the pilot neither
+turns nor steps (it may still drift 1 cm, stopping); setting off, its walk fades in where it stands
+before its first step, as it fades out where it stops. Where the fade does not fit, or another fade
+is still playing, it goes to the new clip at once, whose own room fits there.
+
 **Where it works and idles.** A pilot works at the first of its places, in their order (the middle
 of the nose first), where one of its idles, looks or work clips fits, by either rule above, and at
 the first of all only where none fits anywhere. That is found beside the pilots, a fit at a time
