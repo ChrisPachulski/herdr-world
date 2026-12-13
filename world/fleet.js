@@ -292,15 +292,24 @@ export function createFleet(deck, onChange, { tow, scene } = {}) {
   let wedgeLive = null;                             // the machines' boards and strips
   const aside = new Set();                          // ships whose berth's question stands aside while they rise off it or settle on it
   let liveKey = '';
-  let dressKey = '';
+  let dressKey = '';                               // the layout the deck is dressed for: what places its parts
+  let tintKey = '';                                 // and each machine's colour, name and state it shows
 
-  // Dress the deck for a layout (the terrace, ramps and wedges), when anything it shows has changed.
+  // Dress the deck for a layout (the terrace, ramps and wedges), when anything it shows has changed:
+  // built again when anything it places by has moved, only tinted when just the machines' colours,
+  // names or states have (a machine stops or starts answering, a session starts or stops asking).
   function redress(at, force = false) {
     const wedges = wedgesOf(at);
-    const key = JSON.stringify([at.r0, at.terrace.r0, at.ramps.map((ramp) => [ramp.phi, ramp.from, ramp.to]), wedges.map((wedge) => [wedge.arc, wedge.accent, wedge.name, wedge.lit, wedge.hot])]);
-    if (!force && key === dressKey) return;
-    dressKey = key;
-    deck.dress(at, wedges);
+    const shape = JSON.stringify([at.r0, at.terrace, at.ramps, at.wedges, at.berths]);
+    const state = JSON.stringify(wedges.map((wedge) => [wedge.machine, wedge.accent, wedge.name, wedge.lit, wedge.hot]));
+    if (force || shape !== dressKey) {
+      dressKey = shape;
+      tintKey = state;
+      deck.dress(at, wedges);
+    } else if (state !== tintKey) {
+      tintKey = state;
+      deck.tint(wedges);
+    }
   }
 
   // A ship's footprint at rest, nose toward +z, measured once from a hull built for it.
