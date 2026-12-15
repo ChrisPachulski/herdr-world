@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sessions, pair, reship, reshipped, unsentMove, realChoice, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, fillPage, KEPT as KEPT_FILES } from './server.mjs';
+import { liveNameKeys, sessions, pair, reship, reshipped, unsentMove, realChoice, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, fillPage, KEPT as KEPT_FILES } from './server.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -966,4 +966,13 @@ test('a move worked out for a claim leaves the pairings as they are, and gives w
 test('a move whose claim could not be sent tells the page whose bridge did not answer, and why', () => {
   assert.equal(unsentMove("tower's own bridge", 'ssh: connect to host tower port 22: Operation timed out\n'), "The space stays on its ship: tower's own bridge could not be reached (ssh: connect to host tower port 22: Operation timed out). Try again once it answers.");
   assert.equal(unsentMove("studio's bridge, which berths it", ''), "The space stays on its ship: studio's bridge, which berths it could not be reached. Try again once it answers.");
+});
+
+test('a tab or pane keeps its name while Herdr still has it, agent seen or not', () => {
+  const keys = liveNameKeys('buildbox', [{ id: 'wEJ' }], ['wEJ:t1', 'wEJ:t3'], ['wEJ:p1', 'wEJ:p3']);
+  assert.ok(keys.has('buildbox/space/wEJ'));
+  assert.ok(keys.has('buildbox/tab/wEJ:t3'));             // its pane shows no agent just now
+  assert.ok(keys.has('buildbox/pane/wEJ:p3'));
+  assert.ok(!keys.has('buildbox/tab/wEJ:t9'));            // closed: forgotten
+  assert.ok(!keys.has('homelab/tab/wEJ:t1'));             // another machine's
 });
