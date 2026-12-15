@@ -45,11 +45,15 @@ export function defaultTab(label) {
   return !label || /^\d+$/.test(String(label).trim());
 }
 
-// Herdr's own label for a workspace is its folder's name, or ~ for the home folder.
+// Herdr's own label for a workspace is its folder's name, or ~ for the home folder; for a
+// folder inside a git repository it is the repository's folder name (~/src/repo/Python is
+// labelled repo). The repository is not looked up, since the folder may be on another
+// machine: any folder on the path counts as Herdr's label.
 export function defaultSpace(label, folder) {
-  if (String(label ?? '').trim() === '~') return true;
-  const leaf = folder === '~' || !folder ? '' : String(folder).replace(/\/+$/, '').split('/').pop();
-  return !label || (leaf !== '' && String(label).trim().toLowerCase() === leaf.toLowerCase());
+  const said = String(label ?? '').trim().toLowerCase();
+  if (!said || said === '~') return true;
+  const folders = folder === '~' || !folder ? [] : String(folder).split('/').filter(Boolean);
+  return folders.some((name) => name.toLowerCase() === said);
 }
 
 // Whether the bridge may name what carries `label`: Herdr's default, or the name the bridge

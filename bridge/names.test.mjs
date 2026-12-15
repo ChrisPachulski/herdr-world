@@ -27,6 +27,9 @@ test("Herdr's own labels count as no name", () => {
   assert.ok(defaultSpace('', '/x'));
   assert.ok(defaultSpace('~', '/Users/someone'));
   assert.ok(!defaultSpace('Ship Bay', '/Users/someone/herdr-world'));
+  assert.ok(defaultSpace('analytics-repo', '~/src/analytics-repo/Python/projects'));
+  assert.ok(defaultSpace('analytics-repo', '/Users/someone/src/analytics-repo/Python'));
+  assert.ok(!defaultSpace('Ship Bay', '~/src/analytics-repo/Python'));
 });
 
 test("a name the owner gave is never the bridge's to change", () => {
