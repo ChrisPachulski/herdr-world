@@ -1143,6 +1143,8 @@ async function poll(machine) {
       dialogs.delete(key);
     }
     machine.panes = snapshot.panes.length;
+    machine.tabIds = (snapshot.tabs ?? []).map((tab) => tab.tab_id);
+    machine.paneIds = snapshot.panes.map((pane) => pane.pane_id);
     machine.online = true;
     machine.polled = true;
     machine.lastSeen = now;
@@ -2042,9 +2044,20 @@ function nextToName(now) {
   return null;
 }
 
+// The ledger keys of what a machine still has: its spaces, and every tab and pane Herdr
+// reports, whether or not an agent is seen in it just now (a session restarting, or one
+// Herdr briefly cannot place, keeps the name the bridge gave it).
+export function liveNameKeys(machineId, workspaces, tabIds, paneIds) {
+  return new Set([
+    ...workspaces.map((workspace) => `${machineId}/space/${workspace.id}`),
+    ...tabIds.map((id) => `${machineId}/tab/${id}`),
+    ...paneIds.map((id) => `${machineId}/pane/${id}`),
+  ]);
+}
+
 // Forget names for tabs, panes and spaces a machine no longer has.
 function pruneNames(machine) {
-  const here = new Set(machine.workspaces.flatMap((workspace) => [`${machine.id}/space/${workspace.id}`, ...workspace.agents.filter((agent) => agent.tab?.id).map((agent) => `${machine.id}/tab/${agent.tab.id}`), ...workspace.agents.map((agent) => `${machine.id}/pane/${agent.pane}`)]));
+  const here = liveNameKeys(machine.id, machine.workspaces, machine.tabIds ?? [], machine.paneIds ?? []);
   let changed = false;
   for (const key of given.keys()) {
     if (key.startsWith(`${machine.id}/`) && !here.has(key)) {
