@@ -1,4 +1,5 @@
-// Quick feedback for bridge and session changes, or the full geometry and flight suite.
+// Quick feedback for bridge and session changes, or the full geometry and flight suite, with the
+// pilots' clearance against their ships' real hulls (tests/clearance.test.mjs).
 // Keep the test fleet independent of any machine's saved configuration.
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
@@ -17,7 +18,7 @@ if (!['fast', 'all'].includes(suite)) {
   console.error('Usage: node tests/run.mjs [fast|all]');
   process.exitCode = 1;
 } else {
-  const files = [...tests('bridge'), ...tests('world')].sort();
+  const files = [...tests('bridge'), ...tests('world'), ...tests('tests')].sort();
   console.log(`${suite} · ${files.length} test files`);
   const run = spawnSync(process.execPath, ['--test', ...files], {
     cwd: root, stdio: 'inherit',
