@@ -4,6 +4,7 @@
 // normals, first and second UVs, indices and, where a model carries them, its vertex colours. Materials are the ship's own: `paint` is handed each glTF
 // material (its name above all) and gives back the three material to draw it with.
 import { THREE } from '../../storyboard/rig.js';
+import { MeshoptDecoder } from '../../vendor/three/addons/libs/meshopt_decoder.module.js';
 
 const MAGIC = 0x46546c67;                           // "glTF"
 const JSON_CHUNK = 0x4e4f534a;
@@ -26,6 +27,58 @@ function chunks(bytes) {
     at += 8 + length;
   }
   return { json, bin };
+}
+
+// The same model with its meshopt-compressed parts (EXT_meshopt_compression, as gltfpack -c writes
+// them) unpacked, as a plain .glb that parse() reads; a .glb with none, and anything that is not
+// a .glb (read() also reads the pictures a ship hangs), is given back as it is.
+// Asynchronous only because the decoder's WebAssembly is made once, before its first use.
+export async function unpack(bytes) {
+  if (bytes.byteLength < 20 || new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true) !== MAGIC) return bytes;
+  const { json, bin } = chunks(bytes);
+  const NAME = 'EXT_meshopt_compression';
+  if (!json.extensionsUsed?.includes(NAME)) return bytes;
+  await MeshoptDecoder.ready;
+  const places = [];
+  let size = 0;
+  for (const view of json.bufferViews) {
+    places.push(size);
+    size += Math.ceil(view.byteLength / 4) * 4;
+  }
+  const out = new Uint8Array(size);
+  json.bufferViews.forEach((view, i) => {
+    const packed = view.extensions?.[NAME];
+    if (packed) {
+      const from = packed.byteOffset ?? 0;
+      const target = out.subarray(places[i], places[i] + packed.count * packed.byteStride);
+      MeshoptDecoder.decodeGltfBuffer(target, packed.count, packed.byteStride, bin.subarray(from, from + packed.byteLength), packed.mode, packed.filter ?? 'NONE');
+      delete view.extensions[NAME];
+    } else {
+      const from = view.byteOffset ?? 0;
+      out.set(bin.subarray(from, from + view.byteLength), places[i]);
+    }
+    view.buffer = 0;
+    view.byteOffset = places[i];
+  });
+  json.buffers = [{ byteLength: size }];
+  json.extensionsUsed = json.extensionsUsed.filter((name) => name !== NAME);
+  if (json.extensionsRequired) json.extensionsRequired = json.extensionsRequired.filter((name) => name !== NAME);
+  let text = new TextEncoder().encode(JSON.stringify(json));
+  const padded = new Uint8Array(Math.ceil(text.length / 4) * 4).fill(0x20);
+  padded.set(text);
+  text = padded;
+  const glb = new Uint8Array(12 + 8 + text.length + 8 + size);
+  const view = new DataView(glb.buffer);
+  view.setUint32(0, MAGIC, true);
+  view.setUint32(4, 2, true);
+  view.setUint32(8, glb.length, true);
+  view.setUint32(12, text.length, true);
+  view.setUint32(16, JSON_CHUNK, true);
+  glb.set(text, 20);
+  view.setUint32(20 + text.length, size, true);
+  view.setUint32(24 + text.length, BIN_CHUNK, true);
+  glb.set(out, 28 + text.length);
+  return glb;
 }
 
 // The scene's top nodes as three objects: a node with a mesh of one primitive is that Mesh, of
