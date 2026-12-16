@@ -158,7 +158,9 @@ The bridge sends its scripts, styles and models gzip-compressed to a browser tha
 
 ## Tests
 
-Use `node tests/run.mjs fast` for the bridge and session interface. Use `node tests/run.mjs all` for the full bridge and world suites, including the ship checks. Both use the example fleet with naming off.
+Use `node tests/run.mjs fast` for the bridge and session interface. Use `node tests/run.mjs all` for the full bridge and world suites, including the ship checks and `tests/*.test.mjs`. Both use the example fleet with naming off.
+
+`tests/clearance.test.mjs` checks that no pilot's skin enters its ship, against each ship's real hull. Its check of the TARDIS pilot's fade needs the cast: set `HERDR_WORLD_CAST` to the cast's `cast.json`, or that test is skipped.
 
 For the optional browser checks, run `node tests/browser.mjs` with Playwright and Chromium available. `PLAYWRIGHT_MODULE` can point to an existing Playwright module entry file and `CHROMIUM` to a browser executable. These tests start a loopback bridge with a temporary home, simulated panes and a stand-in CLI. No running Herdr session is needed.
 
