@@ -30,9 +30,11 @@ function chunks(bytes) {
 }
 
 // The same model with its meshopt-compressed parts (EXT_meshopt_compression, as gltfpack -c writes
-// them) unpacked, as a plain .glb that parse() reads; a .glb with none is given back as it is.
+// them) unpacked, as a plain .glb that parse() reads; a .glb with none, and anything that is not
+// a .glb (read() also reads the pictures a ship hangs), is given back as it is.
 // Asynchronous only because the decoder's WebAssembly is made once, before its first use.
 export async function unpack(bytes) {
+  if (bytes.byteLength < 20 || new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true) !== MAGIC) return bytes;
   const { json, bin } = chunks(bytes);
   const NAME = 'EXT_meshopt_compression';
   if (!json.extensionsUsed?.includes(NAME)) return bytes;
