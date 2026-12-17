@@ -1457,10 +1457,14 @@ export function build({ zones }) {
     grille: copy('grille', { chips: 0, relief: 0.3 }), cable: copy('cable', { chips: 0, relief: 0.2 }),
   };
   // The canopy's arches and the shell a step darker, as the films' sooted gunmetal is.
-  metal.frame.color.multiplyScalar(0.72);
+  metal.frame.color.multiplyScalar(0.62);
   look.shell.color.multiplyScalar(0.8);
   for (const name of ['shell', 'seatMetal', 'navMetal', 'recess']) worn(look[name]);
-  worn(look.edge, { chips: 0.035, bare: '#9C9890' });
+  // The bevels of the canopy's arches and bars (and the consoles' trim) are the edge: sooted
+  // gunmetal, its paint worn through at the corners.
+  look.edge.color.set('#3C3E3C');
+  look.edge.emissiveIntensity = 0.08;
+  worn(look.edge, { grime: 1, chips: 0.06, relief: 0.8, contrast: 1.8, bare: '#A09C94', dirt: '#2A2018' });
   for (const name of ['pad', 'strap']) worn(look[name], { grime: 0.55, chips: 0, relief: 0.15, spread: 0.15 });
   for (const [into, material] of [
     [b.wall, look.shell], [b.dark, metal.charcoal], [b.raised, metal.raised], [b.frame, metal.frame], [b.deck, metal.deck], [b.pad, look.pad],
