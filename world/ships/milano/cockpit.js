@@ -5,6 +5,7 @@ import { THREE, basic, canvasTex, std, text, fitFont } from '../../../storyboard
 import { AREAS as ALL_AREAS, DOORWAYS as ALL_DOORWAYS, CANOPY, BAR, CANOPY_FRAME, COCKPIT, SEATS, HELM, LAYOUT, canopyAt, canopyPoint as onCanopy, arch, frontFrameAt, rowAt } from './plan.js';
 import { LAMP, FACE, lit, materials, bin, quad, block, cube, rod, pipe, mesh, dot, hash, unit, ringFrame, squareLamp } from './kit.js';
 import { SECONDS as JUMP, shine } from './flight.js';
+import { wear, occlude } from '../../../storyboard/shipkit.js';
 
 export const AREAS = ALL_AREAS.cockpit;
 export const DOORWAYS = ALL_DOORWAYS.cockpit;
@@ -1381,7 +1382,7 @@ export function build({ zones }) {
   const own = { now: 0, jumpAt: null, homeAt: -99, openAt: -99, bank: { on: false, thrown: 0 }, rows: [] };
   M.pale.color.set('#9CA4AC');
   M.pale.emissive.set('#24272B');
-  M.plate.color.set('#7C858B');
+  M.plate.color.set('#5F676D');
   M.plate.emissive.set('#23282B');
   M.frame.color.set('#414A53');
   M.frame.emissive.set('#191D20');
@@ -1390,7 +1391,7 @@ export function build({ zones }) {
   M.machinery.color.set('#717C81');
   M.machinery.emissive.set('#20262A');
   M.quilt.map = quilting();
-  M.quilt.color.set('#5B646F');
+  M.quilt.color.set('#343940');
   M.leather.color.set('#9D6949');
   M.leather.roughness = 0.52;
   M.harness.color.set('#536883');
@@ -1422,7 +1423,7 @@ export function build({ zones }) {
     return { lamp, colour: new THREE.Color(colour), power };
   };
   own.lights = { fore: light('#EBF2F6', 3.7, 6.5, [0.22, 6.82, 8.2]), aft: light('#FFE9CF', 3.7, 5.5, [-0.34, 6.42, 5.23]) };
-  const sky = new THREE.HemisphereLight('#D8E5EF', '#504943', 1.03);
+  const sky = new THREE.HemisphereLight('#D8E5EF', '#504943', 0.62);
   g.add(sky);
   own.sky = { light: sky, colour: sky.color.clone(), power: sky.intensity };
 
@@ -1454,6 +1455,20 @@ export function build({ zones }) {
   helmPanels(g, fixed, M, own);
 
   for (const [name, material] of Object.entries(fittings)) mesh(g, fixed[name], material, `milano-cockpit-${name}`);
+  // The cockpit's metal and padding are worn (wear.js): grime in the quilting and over the pale
+  // shell, paint chipped to bare metal on the floor plates and the frames, the leather a little
+  // soiled. Glass, screens and lamps are left clean. Then the room's own shade (shade.js), less
+  // the levers, the scanner's sweep and the floor hatch, which move.
+  const worn = (material, o = {}) => wear(material, { scale: 2.2, grime: 0.85, chips: 0.03, relief: 0.45, bare: '#A9ACAE', dirt: '#2E2A26', contrast: 1.4, mirror: 0.4, ...o });
+  worn(M.pale);
+  worn(M.plate, { scale: 1.6, grime: 0.95, chips: 0.045, relief: 0.55, mirror: 0.5 });
+  for (const material of [M.frame, M.dark, M.machinery]) worn(material, { chips: 0.045 });
+  worn(M.chrome, { grime: 0.5, chips: 0, relief: 0.2, mirror: 0.7 });
+  worn(M.quilt, { scale: 1.8, grime: 0.7, chips: 0, relief: 0.3, spread: 0.15, mirror: 0 });
+  for (const material of [M.leather, M.harness, fittings.grip]) worn(material, { grime: 0.2, chips: 0, relief: 0.2, spread: 0.15, mirror: 0 });
+  // The rolls cast the shade but do not take it: between them it reads as dark blotches.
+  const padding = new Set([M.leather, M.harness, fittings.grip]);
+  occlude(g, { skip: [own.levers, own.sweep, g.getObjectByName('milano-floor-hatch')].filter(Boolean), only: (part) => !padding.has(part.material), wide: 0.16, strength: 0.75 });
   return own;
 }
 
