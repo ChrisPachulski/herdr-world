@@ -21,7 +21,8 @@ import { wear, occlude } from '../../../storyboard/shipkit.js';
 // The bebop's metal worn as the Falcon's rooms are (storyboard/wear): every mesh of the zone drawn
 // in a material `how` names (material to options) takes a worn copy of it, so the materials the
 // rooms share stay as they are elsewhere. Nothing is done where there is no page (Node, the tests).
-// A material's `rough` sets its copy's roughness: the decks take the lamps' gloss.
+// A material's `rough` and `metal` set its copy's roughness and metalness (the decks take the
+// lamps' gloss), and `warm` multiplies its copy's colour.
 const BEBOP_WEAR = { room: 'room', ahead: 0, tint: '#FFE8D0', dirt: '#4A2C16', scale: 2, grime: 0.8, chips: 0.025, relief: 0.45, bare: '#9A948C', contrast: 1.4, mirror: 0.3, fill: 0.8 };
 function wearZone(zone, how) {
   if (typeof globalThis.document?.createElementNS !== 'function') return;
@@ -29,9 +30,11 @@ function wearZone(zone, how) {
   zone.traverse((o) => {
     if (!o.isMesh || Array.isArray(o.material) || !how.has(o.material)) return;
     if (!made.has(o.material)) {
-      const { rough, ...with_ } = how.get(o.material);
+      const { rough, metal, warm, ...with_ } = how.get(o.material);
       const copy = o.material.clone();
       if (rough !== undefined) copy.roughness = rough;
+      if (metal !== undefined) copy.metalness = metal;
+      if (warm) copy.color.multiply(new THREE.Color(warm));
       made.set(o.material, wear(copy, { ...BEBOP_WEAR, ...with_ }));
     }
     o.material = made.get(o.material);
@@ -1672,8 +1675,8 @@ export function build(context) {
   // they are. Then the room's shade (shade.js), cast only by the fixed shell, not by what moves.
   const fixed = new Set(Object.keys(MATS).map((name) => `bebop-bridge-${name}`));
   wearZone(zone, new Map([
-    [look.wall, { scale: 1.8, grime: 0.9, chips: 0.02, relief: 0.5, tint: '#FFE0C0', contrast: 1.6, mirror: 0.45 }],
-    [look.floor, { scale: 1.6, grime: 0.95, chips: 0.03, relief: 0.4, mirror: 0.85, low: 0.3, rough: 0.42 }],
+    [look.wall, { scale: 1.8, grime: 0.9, chips: 0.025, relief: 0.5, tint: '#FFD0A0', dirt: '#5C2A12', bare: '#8C7460', contrast: 2, mirror: 0.45, warm: '#FFD8B0' }],
+    [look.floor, { scale: 1.6, grime: 0.95, chips: 0.03, relief: 0.4, mirror: 1.2, low: 0.3, rough: 0.2, metal: 0.5, tint: '#FFDDB8', warm: '#F0D8C0' }],
     [look.mustard, { grime: 0.75, chips: 0.04, bare: '#A39A8C' }],
     [look.rib, { chips: 0.03 }], [look.frame, { chips: 0.04, mirror: 0.4 }], [look.wheel, { chips: 0.05, mirror: 0.4 }],
     [look.hatch, { chips: 0.05 }], [look.shell, { grime: 0.85, chips: 0.035 }], [look.console, { chips: 0.03 }], [look.crtCase, { chips: 0.02 }],
