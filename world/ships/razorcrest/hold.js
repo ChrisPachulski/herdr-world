@@ -5,6 +5,7 @@
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
 import { between } from '../stock.js';
 import { HOLD, FRAME, FIT, ALCOVE, STERN, AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, alcoveWall } from './plan.js';
+import { wear, occlude } from '../../../storyboard/shipkit.js';
 import { LAMPS, bin, block, cube, rod, quad, mesh, hitBox, portal, painted, surfaces, stencil, blink, hash, unit } from './kit.js';
 
 const X = [1, 0, 0];
@@ -1303,6 +1304,19 @@ export function build({ zones }) {
     statusAmber: basic('#D59441'),
     stencil: stencils(),
   };
+  // The hold's metal is worn (wear.js): olive-grey plate grimed brown, darkest low down, paint
+  // chipped through to bare steel on the frames, the deck and what hands reach. The shared
+  // surfaces are worn as copies, so the other rooms keep their own; lamps and glow are left alone.
+  const hold = { room: 'room', ahead: 0, tint: '#FFF0DC', dirt: '#3A2C1E', scale: 1.8, grime: 0.85, chips: 0.03, relief: 0.5, bare: '#A39E92', contrast: 1.5, mirror: 0.7, fill: 2.6 };
+  const worn = (material, o = {}) => wear(material, { ...hold, ...o });
+  for (const name of ['wall', 'panel', 'rib', 'worn', 'pipe', 'copper', 'crate']) if (s[name]) materials[name] = worn(s[name].clone(), name === 'pipe' || name === 'copper' ? { chips: 0.015, mirror: 0.6 } : {});
+  if (s.deck) materials.deck = worn(s.deck.clone(), { scale: 1.4, grime: 0.95, chips: 0.04, low: 0.3 });
+  for (const name of ['wallSteel', 'ceilingSteel', 'slat', 'cargoDark', 'cargoLight', 'cabinetSteel', 'cast', 'lockerMount']) worn(materials[name]);
+  worn(materials.ribFace, { grime: 0.95, chips: 0.05, relief: 0.7, contrast: 1.8 });
+  worn(materials.deckSteel, { scale: 1.4, grime: 0.9, chips: 0.045, relief: 0.6, low: 0.3, mirror: 0.8 });
+  worn(materials.caseRed, { chips: 0.05, bare: '#9A8E80' });
+  for (const name of ['rubRail', 'edge', 'castRim', 'gunSteel', 'gunEdge', 'gunGrip']) worn(materials[name], { chips: 0.04, mirror: 0.5 });
+  for (const name of ['cloth', 'wad']) worn(materials[name], { grime: 0.5, chips: 0, relief: 0.15, spread: 0.15 });
 
   const { all, of } = heaps();
   // The frames, the walls, ceiling and deck between them, and the forward bulkhead.
@@ -1344,7 +1358,7 @@ export function build({ zones }) {
   lockerPart.add(hinge);
   const leaf = { plate: bin(), rim: bin(), pipe: bin(), detail: bin(), stencil: bin() };
   door(leaf);
-  const leafMats = { plate: materials.cabinetSteel, rim: materials.rubRail, pipe: s.pipe, detail: materials.edge, stencil: materials.stencil };
+  const leafMats = { plate: materials.cabinetSteel, rim: materials.rubRail, pipe: materials.pipe, detail: materials.edge, stencil: materials.stencil };
   for (const [name, into] of Object.entries(leaf)) mesh(hinge, into, leafMats[name], `razorcrest-locker-door-${name}`);
   hitBox(lockerPart, 'razorcrest-locker-reach', 0.12, LK.high, LK.to - LK.from, LK.x + 0.06, LK.high / 2, (LK.from + LK.to) / 2);
 
@@ -1398,6 +1412,9 @@ export function build({ zones }) {
     freeze: { at: 0, want: false, seconds: 6.0 },
     last: null, phase: 'docked', dipAt: -10,
   };
+  // The hold's own shade (shade.js): the locker door swings, the chamber's lever and the fresh
+  // slab move, and the nets sway.
+  occlude(zone, { skip: [lockerPart, chamberPart, fresh, made.rope, made.webStitch].filter(Boolean) });
   chamberPart.userData.freeze = parts.freeze;         // for a test to read and set how far the freeze stands
   lockerPart.userData.open = parts.locker;
   pose(parts);
