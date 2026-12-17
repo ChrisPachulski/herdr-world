@@ -16,6 +16,27 @@ import { THREE, std, basic, canvasTex, text, fitFont } from '../../../storyboard
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, HELM, LAYOUT, BAY, BAY_NOTCH, PANES, BRIDGE, MONITOR } from './plan.js';
 import { COLOURS, LAMPS, FACE, hash, unit, surfaces, bin, quad, block, cube, rod, pipe, mesh, hitBox, plate, wall, painted, wallPlate, gauge, toggles, panes, lamp, fill as fillLight, gate, blink, sessionKey, ranked, STATE, WORD, EMPTY, grime } from './kit.js';
 import { SECONDS as JUMP, shine } from './gate.js';
+import { wear, occlude } from '../../../storyboard/shipkit.js';
+
+// The bebop's metal worn as the Falcon's rooms are (storyboard/wear): every mesh of the zone drawn
+// in a material `how` names (material to options) takes a worn copy of it, so the materials the
+// rooms share stay as they are elsewhere. Nothing is done where there is no page (Node, the tests).
+// A material's `rough` sets its copy's roughness: the decks take the lamps' gloss.
+const BEBOP_WEAR = { room: 'room', ahead: 0, tint: '#FFE8D0', dirt: '#4A2C16', scale: 2, grime: 0.8, chips: 0.025, relief: 0.45, bare: '#9A948C', contrast: 1.4, mirror: 0.3, fill: 0.8 };
+function wearZone(zone, how) {
+  if (typeof globalThis.document?.createElementNS !== 'function') return;
+  const made = new Map();
+  zone.traverse((o) => {
+    if (!o.isMesh || Array.isArray(o.material) || !how.has(o.material)) return;
+    if (!made.has(o.material)) {
+      const { rough, ...with_ } = how.get(o.material);
+      const copy = o.material.clone();
+      if (rough !== undefined) copy.roughness = rough;
+      made.set(o.material, wear(copy, { ...BEBOP_WEAR, ...with_ }));
+    }
+    o.material = made.get(o.material);
+  });
+}
 
 export const AREAS = PLAN_AREAS.bridge;
 export const DOORWAYS = PLAN_DOORWAYS.bridge;
@@ -1646,6 +1667,22 @@ export function build(context) {
   const working = instruments(zone, { helm: own.helmFace, over, keypadFace: low.keypadFace });
   for (const [name, into] of Object.entries(b)) mesh(zone, into, MATS[name], `bebop-bridge-${name}`);
   panes(zone);
+  // The bridge's metal worn (wear.js): grime over the walls and deck, paint chipped on the frames,
+  // wheel and rails, the seat's leather only soiled; screens, lamps and the printed faces left as
+  // they are. Then the room's shade (shade.js), cast only by the fixed shell, not by what moves.
+  const fixed = new Set(Object.keys(MATS).map((name) => `bebop-bridge-${name}`));
+  wearZone(zone, new Map([
+    [look.wall, { scale: 1.8, grime: 0.9, chips: 0.02, relief: 0.5, tint: '#FFE0C0', contrast: 1.6, mirror: 0.45 }],
+    [look.floor, { scale: 1.6, grime: 0.95, chips: 0.03, relief: 0.4, mirror: 0.85, low: 0.3, rough: 0.42 }],
+    [look.mustard, { grime: 0.75, chips: 0.04, bare: '#A39A8C' }],
+    [look.rib, { chips: 0.03 }], [look.frame, { chips: 0.04, mirror: 0.4 }], [look.wheel, { chips: 0.05, mirror: 0.4 }],
+    [look.hatch, { chips: 0.05 }], [look.shell, { grime: 0.85, chips: 0.035 }], [look.console, { chips: 0.03 }], [look.crtCase, { chips: 0.02 }],
+    [look.pipe, { chips: 0.03, mirror: 0.5 }], [look.sleeve, { chips: 0.04, mirror: 0.5 }],
+    [s.panel, {}], [s.steel, { chips: 0.03, mirror: 0.5 }], [s.clamp, { chips: 0.04 }], [s.railGrey, { chips: 0.05, mirror: 0.4 }],
+    [s.tread, { grime: 0.9, chips: 0.04 }], [s.hose, { chips: 0, relief: 0.25 }],
+    [look.seat, { grime: 0.5, chips: 0, relief: 0.15, spread: 0.15, mirror: 0 }], [look.seatUpper, { grime: 0.5, chips: 0, relief: 0.15, spread: 0.15, mirror: 0 }],
+  ]));
+  occlude(zone, { skip: zone.children.filter((o) => !fixed.has(o.name)) });
   // The helm, scan grid and hatch each have one point source.
   const [helmLamp, , doorLamp] = LAYOUT.bridgeLamps;
   const lights = [
