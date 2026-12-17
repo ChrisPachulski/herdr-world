@@ -1307,13 +1307,19 @@ export function build({ zones }) {
   // The hold's metal is worn (wear.js): olive-grey plate grimed brown, darkest low down, paint
   // chipped through to bare steel on the frames, the deck and what hands reach. The shared
   // surfaces are worn as copies, so the other rooms keep their own; lamps and glow are left alone.
-  const hold = { room: 'room', ahead: 0, tint: '#FFF0DC', dirt: '#3A2C1E', scale: 1.8, grime: 0.85, chips: 0.03, relief: 0.5, bare: '#A39E92', contrast: 1.5, mirror: 0.7, fill: 2.6 };
+  const hold = { room: 'room', ahead: 0, tint: '#FFF0DC', dirt: '#3A2C1E', scale: 1.8, grime: 0.85, chips: 0.03, relief: 0.5, bare: '#A39E92', contrast: 1.5, mirror: 0.7, fill: 3.2 };
   const worn = (material, o = {}) => wear(material, { ...hold, ...o });
   for (const name of ['wall', 'panel', 'rib', 'worn', 'pipe', 'copper', 'crate']) if (s[name]) materials[name] = worn(s[name].clone(), name === 'pipe' || name === 'copper' ? { chips: 0.015, mirror: 0.6 } : {});
-  if (s.deck) materials.deck = worn(s.deck.clone(), { scale: 1.4, grime: 0.95, chips: 0.04, low: 0.3 });
+  if (s.deck) {
+    materials.deck = s.deck.clone();
+    materials.deck.roughness = 0.35;
+    worn(materials.deck, { scale: 1.4, grime: 0.9, chips: 0.04, low: 0.3, mirror: 0.45, spread: 0.25 });
+  }
   for (const name of ['wallSteel', 'ceilingSteel', 'slat', 'cargoDark', 'cargoLight', 'cabinetSteel', 'cast', 'lockerMount']) worn(materials[name]);
   worn(materials.ribFace, { grime: 0.95, chips: 0.05, relief: 0.7, contrast: 1.8 });
-  worn(materials.deckSteel, { scale: 1.4, grime: 0.9, chips: 0.045, relief: 0.6, low: 0.3, mirror: 0.8 });
+  // The deck is wet-dark steel: smoother, so the lamps' pools shine on it.
+  materials.deckSteel.roughness = 0.32;
+  worn(materials.deckSteel, { scale: 1.4, grime: 0.85, chips: 0.045, relief: 0.6, low: 0.3, mirror: 0.45, spread: 0.25 });
   worn(materials.caseRed, { chips: 0.05, bare: '#9A8E80' });
   for (const name of ['rubRail', 'edge', 'castRim', 'gunSteel', 'gunEdge', 'gunGrip']) worn(materials[name], { chips: 0.04, mirror: 0.5 });
   for (const name of ['cloth', 'wad']) worn(materials[name], { grime: 0.5, chips: 0, relief: 0.15, spread: 0.15 });
