@@ -2,6 +2,7 @@
 import { THREE, std, basic, box, cyl, glow, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
 import { ENGINEERING, SHUTTLEBAY } from './plan.js';
 import { alarm, alertPanel, flash, found, findable, hitBox } from './kit.js';
+import { occlude, palette, wear } from '../../../storyboard/shipkit.js';
 
 const { X, Y, Z, FORE, PORT, STARBOARD, RAIL, HATCH, TUBE, LANDING, DOOR, UNIT, GALLERY, LADDER, OUT, ALONE, UP, FOOT, STAND_IN, PLANT, galleries } = ENGINEERING;
 export const { AREAS, DOORWAYS } = ENGINEERING;
@@ -1060,7 +1061,45 @@ export function build({ zones }) {
   alertPanel(plant, own.alert, 1.2, 0.1, X, Y + DOOR.high + 0.85, FORE - 0.17, Math.PI);
   lamp(service, '#F5BC82', 9, 5.8, [LANDING.at[0] - 0.8, LANDING.at[1] + LANDING.tall - 0.28, LANDING.at[2]]);
   zone.add(new THREE.HemisphereLight('#A2B7B4', '#455451', 0.55));
+  worn(zone, own);
   return own;
+}
+
+// The plant's metal is worn as the Falcon's rooms are (wear.js): grime gone dark and green-grey in
+// the seams of the plates, paint chipped through on the rails and flanges, the deck and the walls
+// left nearly black where nothing lights them. Then the room's own shade (shade.js), leaving out
+// what moves: the hatch, the lift's doors, the crystals' covers, the drawer, the lever, the needles.
+// Glass, screens, lamps and anything lit from within are left as they are.
+function worn(zone, own) {
+  const ship = 'enterprise-engineering';
+  palette(ship, {
+    sky: new THREE.Color('#2C4448').multiplyScalar(0.5),
+    ground: new THREE.Color('#1A2224').multiplyScalar(0.35),
+    ahead: new THREE.Color('#7FB4BA').multiplyScalar(0.4),
+  });
+  const base = { ship, room: 'room', ahead: 0, tint: '#E6F2F0', dirt: '#1C2422', scale: 2, grime: 0.9, chips: 0.025, relief: 0.5, bare: '#9AA6A8', contrast: 1.5, mirror: 0.25, fill: 1 };
+  const tuned = new Map([
+    [steel, { grime: 1, chips: 0.03, relief: 0.6, contrast: 1.7, mirror: 0.35 }],
+    [blackSteel, { grime: 0.95, chips: 0.02, relief: 0.6, bare: '#6E7A7C', mirror: 0.3 }],
+    [edgeSteel, { chips: 0.05, mirror: 0.45, bare: '#B4BEC0' }],
+    [tealPipe, { grime: 0.75, chips: 0.03, relief: 0.35, bare: '#A8B4B2', mirror: 0.4 }],
+    [paleTank, { grime: 0.85, chips: 0.02, relief: 0.4, mirror: 0.35 }],
+    [yellow, { grime: 0.95, chips: 0.07, bare: '#8E8A80', dirt: '#2A2418' }],
+    [flange, { grime: 0.9, chips: 0.06, bare: '#9A8E80', dirt: '#3A2418' }],
+  ]);
+  const done = new Set();
+  zone.traverse((mesh) => {
+    const m = mesh.material;
+    if (!mesh.isMesh || !m?.isMeshStandardMaterial || done.has(m)) return;
+    done.add(m);
+    if (m.transparent || m.emissiveMap || m.userData.wear || m.emissiveIntensity >= 0.35) return;
+    // Less of the glow from within, so the lamps and the grime model the metal; the deck wet and glossy.
+    m.emissiveIntensity *= 0.55;
+    if (m === steel || m === blackSteel) m.roughness = 0.24;
+    wear(m, { ...base, ...tuned.get(m) });
+  });
+  const skip = [own.hatch, own.drawer, own.lever, ...(own.leaves ?? []), ...(own.covers ?? []), ...(own.swung ?? []).map(({ needle }) => needle)].filter(Boolean);
+  occlude(zone, { skip });
 }
 
 ///////////////
