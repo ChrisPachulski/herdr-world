@@ -5,6 +5,7 @@ import { BRIDGE, TURBOLIFT } from './plan.js';
 import { factor, SECONDS as WARP_SECONDS } from './warp.js';
 import { warpTelemetry } from './flight.js';
 import { EMPTY, FACE, STATE, WORD, findable, found, keep, kelvinMaterials, ranked, recall, sessionKey } from './kit.js';
+import { occlude, palette, wear } from '../../../storyboard/shipkit.js';
 
 const { CY, CZ, WALL, TAU, KEYS, kelvin: { platform, viewer, helm, tier, bearing, stations, seat } } = BRIDGE;
 export const { AREAS, DOORWAYS } = BRIDGE;
@@ -1242,6 +1243,8 @@ let current = null;
 
 export function build({ zones, mats }) {
   const m = colors(mats?.kelvin ?? kelvinMaterials());
+  // The bridge's own copies of the ship's shared finishes, so its wear stays on the bridge.
+  for (const name of ['porcelain', 'alloy', 'graphite', 'deck', 'wood']) if (m[name]?.isMeshStandardMaterial) m[name] = m[name].clone();
   const room = group(zones.bridge, 'enterprise-kelvin-bridge', 0, CY, CZ);
   const commandArea = group(room, 'enterprise-bridge-command-platform');
   const helmArea = group(room, 'enterprise-bridge-helm-area');
@@ -1263,6 +1266,7 @@ export function build({ zones, mats }) {
   fluff.scale.set(1.15, 0.7, 1);
 
   for (const area of room.children) bake(area);
+  worn(room, m, [...flight.throttles, ...flight.keys, ...picture.phasers, tribble]);
   const own = {
     ...flight, ...picture, ...displays, ...lighting,
     tribble, fluff, nest,
@@ -1274,6 +1278,46 @@ export function build({ zones, mats }) {
   };
   current = own;
   return own;
+}
+
+// The bridge is kept, not grimy: its enamel and alloy take only a little wear (wear.js), a faint
+// film in the seams, a few bright scuffs on the rails and the deck, the deck and the chrome
+// mirroring the room. The ceiling goes a step darker so its lamps pool. Then the room's own shade
+// (shade.js): the creases where consoles meet the wall and deck, and the corners falling off,
+// leaving out what moves (the throttles, the keys, the phaser beams, the tribble). Screens, glass,
+// lamps and anything lit from within are left as they are.
+function worn(room, m, moving) {
+  const ship = 'enterprise-bridge';
+  palette(ship, {
+    sky: new THREE.Color('#34414A').multiplyScalar(0.5),
+    ground: new THREE.Color('#3A2420').multiplyScalar(0.35),
+    ahead: new THREE.Color('#9FC8D0').multiplyScalar(0.45),
+  });
+  m.ceiling.color.multiplyScalar(0.62);
+  m.ceiling.emissiveIntensity *= 0.5;
+  // The deck polished, so the lamps stand in it; the walls glow less from within, so creases read.
+  for (const name of ['floor', 'wood']) m[name].roughness = 0.16;
+  m.deck.roughness = 0.2;
+  for (const name of ['shell', 'helmShell', 'wall', 'trim', 'edge']) m[name].emissiveIntensity *= 0.6;
+  const base = { ship, room: 'room', ahead: 0, tint: '#FBFAF6', dirt: '#3A3634', scale: 2.4, grime: 0.4, chips: 0.006, relief: 0.2, bare: '#D4D8DA', contrast: 1.2, mirror: 0, fill: 0.9 };
+  const tuned = {
+    floor: { grime: 0.5, chips: 0.004, relief: 0.15, mirror: 0.5, dirt: '#2A1614', bare: '#8A5A50' },
+    wood: { grime: 0.45, chips: 0, relief: 0.15, mirror: 0.55, dirt: '#2A1614' },
+    deck: { grime: 0.45, chips: 0.004, relief: 0.15, mirror: 0.4 },
+    chrome: { grime: 0.3, chips: 0, relief: 0.1, mirror: 0.7 },
+    alloy: { grime: 0.35, chips: 0, relief: 0.15, mirror: 0.55 },
+    trim: { grime: 0.45, mirror: 0.35 },
+    leather: { grime: 0.35, chips: 0, relief: 0.2, spread: 0.2, dirt: '#2A1210' },
+    cushion: { grime: 0.35, chips: 0, relief: 0.2 },
+    ceiling: { grime: 0.55, chips: 0, relief: 0.2, fill: 0.7 },
+    wall: { grime: 0.5, chips: 0.004 },
+  };
+  for (const name of ['shell', 'helmShell', 'wall', 'ceiling', 'trim', 'chrome', 'black', 'edge', 'leather', 'cushion', 'seam', 'floor', 'wood', 'porcelain', 'alloy', 'graphite', 'deck']) {
+    const material = m[name];
+    if (!material?.isMeshStandardMaterial || material.transparent || material.map) continue;
+    wear(material, { ...base, ...tuned[name] });
+  }
+  occlude(room, { skip: moving.filter(Boolean) });
 }
 
 function pilotSeat(side) {
