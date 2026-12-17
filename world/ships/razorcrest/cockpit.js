@@ -21,6 +21,7 @@ import { glyphRow } from '../../../storyboard/looks/kit.js';
 import { COCKPIT, CANOPY, LADDER, PILOT, FIT, DASH_FACE, PORT_CONSOLE as PORT, THROTTLE_BANK as BANK, STARBOARD_CONSOLE as STAR, HYPERDRIVE } from './plan.js';
 import { LAMPS, DISPLAY, FACE, sessionList, sessionKey, blink, hash, unit, surfaces, painted, wallPlate, bin, quad, block, cube, rod, mesh, hitBox } from './kit.js';
 import { reading, readout, word } from '../../hyperdrive.js';
+import { wear, occlude } from '../../../storyboard/shipkit.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -1443,10 +1444,28 @@ export function build({ zones }) {
   for (const [id, glass] of Object.entries(b.glass)) {
     mesh(panes, glass, look.glass, `razorcrest-canopy-${id}`).userData.outside = 'window';
   }
+  // The cockpit's metal is worn (wear.js): gunmetal grimed brown, paint chipped through to bare
+  // steel on the frames and the deck, the pads and straps only soiled. The shared materials are
+  // worn as copies, so the rooms behind keep their own; glass, screens and lamps are left alone.
+  const cabin = { room: 'room', ahead: 0.3, tint: '#E8DCCC', dirt: '#2E241A', scale: 2.2, grime: 0.9, chips: 0.02, relief: 0.6, bare: '#8E8A84', contrast: 1.6, mirror: 0.2, fill: 0.45 };
+  const worn = (material, o = {}) => wear(material, { ...cabin, ...o });
+  const copy = (name, o) => worn(s[name].clone(), o);
+  const metal = {
+    charcoal: copy('charcoal', { grime: 0.9 }), raised: copy('raised'), frame: copy('frame', { grime: 1, chips: 0.025, relief: 0.8, contrast: 1.8, dirt: '#3A281A' }),
+    deck: copy('deck', { scale: 1.4, grime: 0.95, chips: 0.045, relief: 0.6, low: 0.3 }), maroon: copy('maroon', { chips: 0.02 }),
+    greyPad: copy('greyPad', { chips: 0, relief: 0.2, spread: 0.15 }), pipe: copy('pipe', { chips: 0.015, mirror: 0.6 }),
+    grille: copy('grille', { chips: 0, relief: 0.3 }), cable: copy('cable', { chips: 0, relief: 0.2 }),
+  };
+  // The canopy's arches and the shell a step darker, as the films' sooted gunmetal is.
+  metal.frame.color.multiplyScalar(0.72);
+  look.shell.color.multiplyScalar(0.8);
+  for (const name of ['shell', 'seatMetal', 'navMetal', 'recess']) worn(look[name]);
+  worn(look.edge, { chips: 0.035, bare: '#9C9890' });
+  for (const name of ['pad', 'strap']) worn(look[name], { grime: 0.55, chips: 0, relief: 0.15, spread: 0.15 });
   for (const [into, material] of [
-    [b.wall, look.shell], [b.dark, s.charcoal], [b.raised, s.raised], [b.frame, s.frame], [b.deck, s.deck], [b.pad, look.pad],
-    [b.maroon, s.maroon], [b.grey, s.greyPad], [b.strap, look.strap], [b.chrome, s.chrome], [b.pipe, s.pipe], [b.grille, s.grille],
-    [b.cable, s.cable], [b.panel, look.panel], [b.amber, s.amberLamp], [b.white, s.whiteKey], [b.red, s.redKey], [b.strip, s.whiteStrip],
+    [b.wall, look.shell], [b.dark, metal.charcoal], [b.raised, metal.raised], [b.frame, metal.frame], [b.deck, metal.deck], [b.pad, look.pad],
+    [b.maroon, metal.maroon], [b.grey, metal.greyPad], [b.strap, look.strap], [b.chrome, s.chrome], [b.pipe, metal.pipe], [b.grille, metal.grille],
+    [b.cable, metal.cable], [b.panel, look.panel], [b.amber, s.amberLamp], [b.white, s.whiteKey], [b.red, s.redKey], [b.strip, s.whiteStrip],
     [b.edge, look.edge], [b.seatMetal, look.seatMetal], [b.seam, look.seam], [b.cableDark, look.cableDark], [b.service, look.recess], [b.warmBack, look.warmBack],
   ]) mesh(zone, into, material);
 
@@ -1471,6 +1490,9 @@ export function build({ zones }) {
   for (const lever of consoles.levers) lever.rotation.x = LEVER.rest;
   cover.rotation.z = OPEN;
   consoles.knob.position.set(...knobAt(0));
+  // The cockpit's own shade (shade.js): the levers, the pram, the ball knob, the roof switches and
+  // the hatch's cover move, and the glass is no surface.
+  occlude(zone, { skip: [...consoles.levers, pram, consoles.knob, consoles.switches, cover, panes].filter(Boolean) });
   return own;
 }
 
