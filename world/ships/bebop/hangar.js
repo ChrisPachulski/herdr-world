@@ -29,6 +29,27 @@ import {
   bin, quad, block, cube, rod, pipe, mesh, meshes, hitBox, plate, wall, ring, rail, stair, lamp, fill, painted,
   spokes, deckPlate, wallPlate, gate as gateFills, surfaces, unit, hash, grime, gauge, toggles, COLOURS, LAMPS, FACE,
 } from './kit.js';
+import { wear, occlude } from '../../../storyboard/shipkit.js';
+
+// The bebop's metal worn as the Falcon's rooms are (storyboard/wear): every mesh of the zone drawn
+// in a material `how` names (material to options) takes a worn copy of it, so the materials the
+// rooms share stay as they are elsewhere. Nothing is done where there is no page (Node, the tests).
+// A material's `rough` sets its copy's roughness: the decks take the lamps' gloss.
+const BEBOP_WEAR = { room: 'room', ahead: 0, tint: '#FFE8D0', dirt: '#4A2C16', scale: 2, grime: 0.8, chips: 0.025, relief: 0.45, bare: '#9A948C', contrast: 1.4, mirror: 0.3, fill: 0.8 };
+function wearZone(zone, how) {
+  if (typeof globalThis.document?.createElementNS !== 'function') return;
+  const made = new Map();
+  zone.traverse((o) => {
+    if (!o.isMesh || Array.isArray(o.material) || !how.has(o.material)) return;
+    if (!made.has(o.material)) {
+      const { rough, ...with_ } = how.get(o.material);
+      const copy = o.material.clone();
+      if (rough !== undefined) copy.roughness = rough;
+      made.set(o.material, wear(copy, { ...BEBOP_WEAR, ...with_ }));
+    }
+    o.material = made.get(o.material);
+  });
+}
 
 export const AREAS = PLAN_AREAS.hangar;
 export const DOORWAYS = PLAN_DOORWAYS.hangar;
@@ -2042,6 +2063,26 @@ export function build({ zones }) {
   const arm = clawArm(zone);
   const dog = shipDog(zone);
   const hanging = hangingLamp(zone);
+
+  // The hangar's metal and the craft's paint worn (wear.js): grime over the vault, deck and walls,
+  // paint chipped on the craft, ribs, rails and stair; glass, lamps, labels and the net left as
+  // they are. The airlock keeps its plain metal. Then the room's shade (shade.js), cast by all but
+  // what moves: the gate's slats, its box, the canopy, the claw, the dog and the hanging lamp.
+  const craft = { grime: 0.6, chips: 0.03, relief: 0.3, scale: 2.4, mirror: 0.35, bare: '#A8A49C' };
+  wearZone(zone, new Map([
+    [shared.plating, { scale: 1.6, grime: 0.9, relief: 0.5, tint: '#FFE6C8', contrast: 1.6 }], [shared.bulkhead, { grime: 0.9 }], [shared.hangarWall, { grime: 0.9 }],
+    [FLOORING.plate, { scale: 1.4, grime: 1, chips: 0.035, relief: 0.4, mirror: 0.9, low: 0.4, tint: '#FFE0C0', rough: 0.4 }], [shared.deck, { scale: 1.4, grime: 1, mirror: 0.5 }],
+    [CATWALK.deck, { grime: 0.9, chips: 0.04 }], [CATWALK.rail, { chips: 0.05, mirror: 0.4 }],
+    [shared.rib, { chips: 0.03 }], [shared.vaultRib ?? null, { chips: 0.03 }], [shared.steel, { chips: 0.03, mirror: 0.5 }], [shared.pipe, { mirror: 0.5 }],
+    [shared.clamp, { chips: 0.04 }], [shared.panel, {}], [shared.jamb, { chips: 0.05 }], [shared.tread, { grime: 0.9, chips: 0.05 }],
+    [shared.stringer, {}], [shared.rail, { chips: 0.05, mirror: 0.4 }], [shared.hazard, { grime: 0.95, chips: 0.04 }], [shared.nosing, { chips: 0.05 }],
+    [shared.hatchGrey ?? null, {}], [shared.hatchFace, {}], [shared.hatchStripe, { chips: 0.04 }], [shared.hose, { chips: 0, relief: 0.25 }],
+    [shared.swordfish, craft], [shared.cream, craft], [shared.khaki, craft], [shared.grey, craft], [shared.hhBody, craft], [shared.hhYellow, craft],
+    [shared.hhUnder, craft], [shared.engine, { ...craft, mirror: 0.5 }], [shared.aircraft, craft], [shared.drum, { grime: 0.9, chips: 0.05 }],
+    [paintKind(true), craft], [paintKind(false), craft],
+  ].filter(([m]) => m)));
+  const moving = [gateSlats, box, fighter.lid, arm, dog, hanging].flat().map((x) => (x?.isObject3D ? x : x?.root ?? x?.turret ?? x?.pivot ?? x?.group)).filter((x) => x?.isObject3D);
+  occlude(zone, { skip: moving });
 
   // The bank lights the parked fighter. A lower lamp reaches the tug and the
   // catwalk rail, while the blue work lights carry through the open gate.
