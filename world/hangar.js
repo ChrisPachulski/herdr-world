@@ -180,12 +180,7 @@ export function createHangar(hud, canvas) {
     if (!key || now - rested.since < REST) return;
     rested.since = Infinity;
     const within = voyage.ready(key);
-    if (within) {
-      renderer.compileAsync(within, camera).then(() => readying.set(within, 'ready'), (error) => {
-        console.error('FAILED: the room ahead did not compile.', error);
-        readying.set(within, 'ready');
-      });
-    }
+    if (within) renderer.compileAsync(within, camera).catch((error) => console.error('FAILED: the room ahead did not compile.', error));
   }
 
   // Every ship in the hangar is compiled once it is in place, not on first sight: a part first
@@ -206,11 +201,13 @@ export function createHangar(hud, canvas) {
 
   // A ship's room is drawn only once its shaders are compiled and first used, a few milliseconds a
   // frame: drawn at once, the first picture compiled them all in one frame and held the page up
-  // for seconds on boarding a big room (Enterprise engineering, the Bebop's hangar). The room's
-  // things are handed to compileAsync a slice a frame (off the page's thread where the browser
-  // can), then each program is first used (its uniforms looked up, three's onFirstUse) a slice a
-  // frame. Until then the picture before it stays on screen; a room not done in COMPILE_WAIT
-  // milliseconds is drawn all the same.
+  // for seconds on boarding a big room (Enterprise engineering, the Bebop's hangar). From the
+  // moment of boarding, the room's things are handed to compileAsync a slice a frame (off the
+  // page's thread where the browser can), then each program is first used (its uniforms looked up,
+  // three's onFirstUse) a slice a frame. Once the owner is in the room and until that is done, the
+  // picture before it stays on screen; a room not done in COMPILE_WAIT milliseconds is drawn all
+  // the same. A room compiled ahead (readyFaced) is readied again all the same, as its lamps may
+  // have changed since: what is already made is only looked up.
   const COMPILE_WAIT = 6000;
   const COMPILE_SLICE = 4;                            // milliseconds a frame of it
   const readying = new WeakMap();                     // room scene -> its readying, or 'ready'
@@ -248,7 +245,7 @@ export function createHangar(hud, canvas) {
       program.getUniforms();
     }
   }
-  function roomHeld(room, now) {
+  function roomHeld(room, now, inside) {
     if (!room) return false;
     let held = readying.get(room);
     if (held === 'ready') return false;
@@ -267,7 +264,7 @@ export function createHangar(hud, canvas) {
       readying.set(room, 'ready');
       return false;
     }
-    return true;
+    return inside;
   }
 
   renderer.info.autoReset = false;                    // counted over the whole frame: the world, then the podium's projection and its glow
@@ -333,7 +330,8 @@ export function createHangar(hud, canvas) {
     if (!step.draw) return;
     if (GRAPHICS.views) readyFaced(now);               // without, a ship's rooms are built and compiled as it is boarded
     readyHangar(now);
-    if (roomHeld(voyage.room(), now)) return;
+    const room = voyage.room();
+    if (roomHeld(room, now, !!room && voyage.scene() === room)) return;
     voyage.prerender(renderer);                         // every level: it bakes the system's sky and draws what the cabin's windows show, which a flight needs
     if (overlay) camera.layers.disable(LABELS);
     else camera.layers.enable(LABELS);
