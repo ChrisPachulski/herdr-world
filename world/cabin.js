@@ -1469,6 +1469,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     where: () => (mode === 'seated' ? ship.where : null),
     // The room being walked in, to be drawn in place of the hangar, or nothing.
     scene: () => (ship?.inRoom ? ship.room.scene : null),
+    // The boarded ship's room, whether the owner is in it yet or still on its porch or in its seat.
+    roomScene: () => ship?.room?.scene ?? null,
     // What lies outside the doors now: { scene, craft, step, depth, kind }.
     // Nothing puts it back to the hangar the ship stands in.
     setOutside(next) {
