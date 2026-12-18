@@ -21,12 +21,16 @@ export const DEFAULT = 'off';
 export const KINDS = ['cabin', 'engine', 'launch', 'jump', 'board'];
 
 // The sounds there are, ship by ship: each one heard by the owner against its film or show and kept.
-// Falcon, TIE and Enterprise engines were made with ElevenLabs; the TARDIS's wheeze is made by
+// The engines were made with ElevenLabs from what the film clips sound like; the TARDIS's wheeze is made by
 // ~/herdr-ships/ship-sounds-2/tardis-own/wheeze2.py from nothing but numbers.
 export const SOUNDS = {
   falcon: ['engine'],
   tie: ['engine'],
   enterprise: ['engine'],
+  slave1: ['engine'],
+  naboo: ['engine'],
+  serenity: ['engine'],
+  milano: ['engine'],
   tardis: ['launch', 'jump'],                       // it fades from its berth, so its launch is heard both ways
 };
 export const has = (id, kind, sounds = SOUNDS) => sounds[id]?.includes(kind) ?? false;
