@@ -7,6 +7,7 @@ import { glyphRow } from './looks/kit.js';
 // baked from a room's own surfaces. A ship's files may import only this kit, so they come through it.
 export { wear, relief, cheaperLamps, fill, palette, surroundings, FILL } from './wear/wear.js';
 export { occlude, bake, baking } from './wear/shade.js';
+export { reflect } from './wear/probe.js';
 
 const HULL = '#B9C1CC';
 const PLATE = '#8D96A3';
