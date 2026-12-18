@@ -590,12 +590,15 @@ export function build({ zones }) {
   // chipped to bare metal on the beams, the ribs and the deck, the cushions a little soiled. The
   // lamps, the screen, the window and the glazing are left clean. Then the room's own shade
   // (shade.js), less the hex door, Groot and the puzzle cube, which move.
-  const room = { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', contrast: 1.4, fill: 1 };
+  const room = { room: 'room', ahead: 0, tint: '#FFD8A8', dirt: '#3A2C20', contrast: 1.4, fill: 1 };
   const worn = (material, o = {}) => wear(material, { ...room, scale: 2, grime: 0.85, chips: 0.035, relief: 0.45, bare: '#A39F98', mirror: 0.35, ...o });
   for (const key of ['metal', 'pale', 'machinery', 'dark', 'black', 'wall', 'ceiling', 'ring']) worn(M[key]);
-  worn(M.floor, { scale: 1.6, grime: 0.95, chips: 0.04, relief: 0.5, mirror: 0.5 });
+  M.floor.roughness = 0.45;
+  worn(M.floor, { scale: 1.6, grime: 0.9, chips: 0.04, relief: 0.5, mirror: 0.7, spread: 0.12 });
   for (const key of ['drum', 'chrome', 'copper']) worn(M[key], { chips: 0.015, mirror: 0.6 });
-  for (const key of ['white', 'cream']) worn(M[key], { grime: 0.75, chips: 0.02, mirror: 0.2, bare: '#B8B4AC' });
+  M.pale.color.set('#8E8474');
+  M.white.color.set('#C2B29A');
+  for (const key of ['white', 'cream']) worn(M[key], { grime: 0.85, chips: 0.02, mirror: 0.2, bare: '#B8B4AC' });
   for (const key of ['cushion', 'roll']) worn(M[key], { grime: 0.25, chips: 0, relief: 0.2, spread: 0.15, mirror: 0 });
   const padding = new Set([M.cushion, M.roll]);
   const moving = [g.getObjectByName('milano-hex-door'), own.groot?.root, g.getObjectByName('milano-cube')];
@@ -1551,7 +1554,7 @@ function lights(g, own) {
   add('#FFCC90', 4.65, 3.0, [0.21, 3.61, 2.9]);
   add('#EEC594', 3.7, 3.9, [0.42, 3.78, -3.96]);
   add('#FFD3A5', 5.2, 3.3, [-2.20, ROOF - 0.52, 2.84]);
-  g.add(new THREE.HemisphereLight('#B8C1C5', '#61554A', 0.30));
+  g.add(new THREE.HemisphereLight('#C9B79E', '#61503E', 0.30));
 }
 
 ///////////////
