@@ -27,9 +27,10 @@ const WAIT = 700;                                   // milliseconds after the ro
 // and every light in the scene `dim` times as strong then, so the lamps stand out of the room they
 // light; `sharp` scales the roughness the probe is read at, `streak` draws what it mirrors out
 // toward the eye by that many radians either way, `contrast` a power on what it mirrors about
-// `pivot` (above it brighter, below darker). Returns the probe's state
+// `pivot` (above it brighter, below darker); `fill` the share of the room's fill the materials then
+// take (wear's `fill`), as the room's own light round them is darker than a painted room's. Returns the probe's state
 // ({ materials, done, ms }), or null where there is nothing to do.
-export function reflect(zone, { at = null, box = null, only = null, size = 256, near = 0.05, far = 40, mirror = null, rough = null, lamps = [], glow = 1, bulbs = 0, warm = '#FFFFFF', dim = 1, sharp = 1, streak = 0, contrast = 1, pivot = 1, patience = 4000 } = {}) {
+export function reflect(zone, { at = null, box = null, only = null, size = 256, near = 0.05, far = 40, mirror = null, rough = null, lamps = [], glow = 1, bulbs = 0, warm = '#FFFFFF', dim = 1, sharp = 1, streak = 0, contrast = 1, pivot = 1, patience = 4000, fill = null } = {}) {
   if (typeof globalThis.document?.createElementNS !== 'function' || LEVEL === 'low') return null;
   const meshes = [];
   zone.traverse((o) => {
@@ -106,6 +107,7 @@ export function reflect(zone, { at = null, box = null, only = null, size = 256, 
       Object.assign(material.userData.wear, probe);
       if (mirror !== null) material.envMapIntensity = mirror;
       if (rough !== null) material.roughness = rough;
+      if (fill !== null) material.userData.wear.wearFinish.value.w = fill;
       material.needsUpdate = true;
     }
     Object.assign(state, { done: true, ms: performance.now() - begun, texture: blurred.texture });

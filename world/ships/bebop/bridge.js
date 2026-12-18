@@ -16,13 +16,13 @@ import { THREE, std, basic, canvasTex, text, fitFont } from '../../../storyboard
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, HELM, LAYOUT, BAY, BAY_NOTCH, PANES, BRIDGE, MONITOR } from './plan.js';
 import { COLOURS, LAMPS, FACE, hash, unit, surfaces, bin, quad, block, cube, rod, pipe, mesh, hitBox, plate, wall, painted, wallPlate, gauge, toggles, panes, lamp, fill as fillLight, gate, blink, sessionKey, ranked, STATE, WORD, EMPTY, grime } from './kit.js';
 import { SECONDS as JUMP, shine } from './gate.js';
-import { wear, occlude } from '../../../storyboard/shipkit.js';
+import { wear, occlude, reflect } from '../../../storyboard/shipkit.js';
 
 // The bebop's metal worn as the Falcon's rooms are (storyboard/wear): every mesh of the zone drawn
 // in a material `how` names (material to options) takes a worn copy of it, so the materials the
 // rooms share stay as they are elsewhere. Nothing is done where there is no page (Node, the tests).
 // A material's `rough` and `metal` set its copy's roughness and metalness (the decks take the
-// lamps' gloss), and `warm` multiplies its copy's colour.
+// lamps' gloss), and `warm` multiplies its copy's colour. Returns each material's worn copy.
 const BEBOP_WEAR = { room: 'room', ahead: 0, tint: '#FFE8D0', dirt: '#4A2C16', scale: 2, grime: 0.8, chips: 0.025, relief: 0.45, bare: '#9A948C', contrast: 1.4, mirror: 0.3, fill: 0.8 };
 function wearZone(zone, how) {
   if (typeof globalThis.document?.createElementNS !== 'function') return;
@@ -39,6 +39,7 @@ function wearZone(zone, how) {
     }
     o.material = made.get(o.material);
   });
+  return made;
 }
 
 export const AREAS = PLAN_AREAS.bridge;
@@ -1674,7 +1675,7 @@ export function build(context) {
   // wheel and rails, the seat's leather only soiled; screens, lamps and the printed faces left as
   // they are. Then the room's shade (shade.js), cast only by the fixed shell, not by what moves.
   const fixed = new Set(Object.keys(MATS).map((name) => `bebop-bridge-${name}`));
-  wearZone(zone, new Map([
+  const worn = wearZone(zone, new Map([
     [look.wall, { scale: 1.8, grime: 0.9, chips: 0.025, relief: 0.5, tint: '#FFD0A0', dirt: '#5C2A12', bare: '#8C7460', contrast: 2, mirror: 0.45, warm: '#FFD8B0' }],
     [look.floor, { scale: 1.6, grime: 0.95, chips: 0.03, relief: 0.4, mirror: 4, low: 0.3, rough: 0.1, metal: 0.5, tint: '#FFDDB8', warm: '#F0D8C0' }],
     [look.mustard, { grime: 0.75, chips: 0.04, bare: '#A39A8C' }],
@@ -1686,6 +1687,9 @@ export function build(context) {
     [look.seat, { grime: 0.5, chips: 0, relief: 0.15, spread: 0.15, mirror: 0 }], [look.seatUpper, { grime: 0.5, chips: 0, relief: 0.15, spread: 0.15, mirror: 0 }],
   ]));
   occlude(zone, { skip: zone.children.filter((o) => !fixed.has(o.name)) });
+  // The deck mirrors the bridge itself (probe.js): its lamps and lit screens where they stand.
+  const deck = worn?.get(look.floor);
+  if (deck) reflect(zone, { only: (o) => o.material === deck, mirror: 6, bulbs: 0.07, glow: 40, warm: '#FFC890', dim: 1, sharp: 0.8, streak: 0.1 });
   // The helm, scan grid and hatch each have one point source.
   const [helmLamp, , doorLamp] = LAYOUT.bridgeLamps;
   const lights = [
