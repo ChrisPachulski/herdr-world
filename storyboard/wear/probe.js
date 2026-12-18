@@ -76,6 +76,8 @@ export function reflect(zone, { at = null, box = null, only = null, size = 256, 
   };
   const capture = async () => {
     const begun = performance.now();
+    const programs = () => renderer.info.programs?.length ?? 0;
+    state.programs = { before: programs() };
     state.steps = [];
     zone.updateWorldMatrix(true, true);
     const target = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: false });
@@ -101,24 +103,25 @@ export function reflect(zone, { at = null, box = null, only = null, size = 256, 
     const drawnThings = [];
     scene.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) drawnThings.push(o); });
     const some = (list) => ({ traverse: (fn) => list.forEach(fn), traverseVisible: () => {} });
-    const compiling = [];
+    // A slice a frame, and each slice's programs ready before the next is begun, so the driver's
+    // compiling is spread too.
     for (let i = 0; i < drawnThings.length;) {
-      await step('compile', () => {
-        const until = performance.now() + 8;
+      const ready = await step('compile', () => {
+        const until = performance.now() + 4;
         const slice = [];
-        while (i < drawnThings.length && (performance.now() < until || !slice.length)) {
+        while (i < drawnThings.length && (performance.now() < until || !slice.length) && slice.length < 12) {
           slice.push(drawnThings[i]);
           i += 1;
-          if (slice.length % 8 === 0 || i === drawnThings.length) {
-            const was = renderer.getRenderTarget();
-            renderer.setRenderTarget(target, 0);
-            compiling.push(renderer.compileAsync(some(slice.splice(0)), camera.children[0], scene));
-            renderer.setRenderTarget(was);
-          }
         }
+        const was = renderer.getRenderTarget();
+        renderer.setRenderTarget(target, 0);
+        const made = renderer.compileAsync(some(slice), camera.children[0], scene);
+        renderer.setRenderTarget(was);
+        return { made };
       });
+      await ready.made;
     }
-    await Promise.all(compiling);
+    state.programs.compiled = programs();
     // The cube, a face a frame, the lamps brighter and the room's light dimmer only while each is drawn.
     for (let face = 0; face < 6; face += 1) {
       await step(`face ${face}`, () => {
@@ -135,8 +138,12 @@ export function reflect(zone, { at = null, box = null, only = null, size = 256, 
         const xr = renderer.xr.enabled;
         renderer.xr.enabled = false;
         target.texture.mipmapsAutoUpdate = false;
+        // The shadows as the page last drew them, not drawn again for each face.
+        const shadows = renderer.shadowMap.autoUpdate;
+        renderer.shadowMap.autoUpdate = false;
         renderer.setRenderTarget(target, face, 0);
         renderer.render(scene, camera.children[face]);
+        renderer.shadowMap.autoUpdate = shadows;
         renderer.setRenderTarget(...was);
         renderer.xr.enabled = xr;
         for (const ball of balls) ball.visible = false;
@@ -147,6 +154,7 @@ export function reflect(zone, { at = null, box = null, only = null, size = 256, 
         }
       });
     }
+    state.programs.drawn = programs();
     for (const ball of balls) { ball.removeFromParent(); ball.geometry.dispose(); ball.material.dispose(); }
     // ?probeshow in the page's address: the cube laid out flat, as globalThis.__probeShot (a PNG's
     // data URL), to see what a room mirrors. Nothing is done without it.
@@ -193,9 +201,10 @@ export function reflect(zone, { at = null, box = null, only = null, size = 256, 
       for (const mesh of meshes) mesh.material = copies.get(mesh.material) ?? mesh.material;
     });
     state.materials = [...copies.values()];
+    state.programs.after = programs();
     const longest = Math.max(...state.steps.map(([, ms]) => ms));
     Object.assign(state, { done: true, ms: longest, wall: performance.now() - begun, texture: blurred.texture });
-    console.info(`reflect: ${zone.name || 'room'} taken over ${state.wall.toFixed(0)} ms in ${state.steps.length} steps, the longest ${longest.toFixed(1)} ms (${state.steps.find(([, ms]) => ms === longest)[0]}), ${materials.length} materials`);
+    console.info(`reflect: ${zone.name || 'room'} taken over ${state.wall.toFixed(0)} ms in ${state.steps.length} steps, the longest ${longest.toFixed(1)} ms (${state.steps.find(([, ms]) => ms === longest)[0]}), ${materials.length} materials, programs ${JSON.stringify(state.programs)}`);
     console.debug(`reflect steps: ${JSON.stringify(state.steps.map(([name, ms, t]) => [name, Math.round(t), Math.round(ms)]))}`);
   };
   // Every bake in the zone in, and a moment for its shade to come on, before the room is taken; or,
