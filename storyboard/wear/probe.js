@@ -29,7 +29,7 @@ const WAIT = 700;                                   // milliseconds after the ro
 // toward the eye by that many radians either way, `contrast` a power on what it mirrors about
 // `pivot` (above it brighter, below darker). Returns the probe's state
 // ({ materials, done, ms }), or null where there is nothing to do.
-export function reflect(zone, { at = null, box = null, only = null, size = 256, near = 0.05, far = 40, mirror = null, rough = null, lamps = [], glow = 1, bulbs = 0, warm = '#FFFFFF', dim = 1, sharp = 1, streak = 0, contrast = 1, pivot = 1 } = {}) {
+export function reflect(zone, { at = null, box = null, only = null, size = 256, near = 0.05, far = 40, mirror = null, rough = null, lamps = [], glow = 1, bulbs = 0, warm = '#FFFFFF', dim = 1, sharp = 1, streak = 0, contrast = 1, pivot = 1, patience = 4000 } = {}) {
   if (typeof globalThis.document?.createElementNS !== 'function' || LEVEL === 'low') return null;
   const meshes = [];
   zone.traverse((o) => {
@@ -56,6 +56,7 @@ export function reflect(zone, { at = null, box = null, only = null, size = 256, 
   let renderer = null;
   let scene = null;
   let asked = 0;
+  let drawn = 0;
   const follow = () => probe.wearProbeFrame.value.copy(zone.matrixWorld).invert();
   const capture = () => {
     const begun = performance.now();
@@ -108,28 +109,32 @@ export function reflect(zone, { at = null, box = null, only = null, size = 256, 
       material.needsUpdate = true;
     }
     Object.assign(state, { done: true, ms: performance.now() - begun, texture: blurred.texture });
-    console.info(`reflect: ${zone.name || 'room'} taken in ${state.ms.toFixed(1)} ms, ${materials.length} materials`);
+    console.info(`reflect: ${zone.name || 'room'} taken in ${state.ms.toFixed(1)} ms, ${materials.length} materials, at ${point.toArray().map((v) => v.toFixed(2))}, box ${bounds.min.toArray().map((v) => v.toFixed(2))} to ${bounds.max.toArray().map((v) => v.toFixed(2))}`);
   };
-  // Every bake in the zone in, and a moment for its shade to come on, before the room is taken.
+  // Every bake in the zone in, and a moment for its shade to come on, before the room is taken; or,
+  // where a bake runs long, `patience` milliseconds after the room was first drawn.
   const ready = () => (zone.userData.shades ?? []).every((shade) => shade.done);
   const wait = () => {
     if (state.done) return;
-    if (!ready()) { asked = 0; setTimeout(wait, 100); return; }
+    if (!ready() && performance.now() - drawn < patience) { asked = 0; setTimeout(wait, 100); return; }
     if (!asked) asked = performance.now();
     if (performance.now() - asked < WAIT) { setTimeout(wait, 100); return; }
     capture();
   };
   // The renderer and the scene come from the first time one of the meshes is drawn.
-  const first = meshes[0];
-  const before = first.onBeforeRender;
-  first.onBeforeRender = function onBeforeRender(r, s, ...rest) {
-    if (!renderer) {
-      renderer = r;
-      scene = s;
-      setTimeout(wait, 0);
-    }
-    if (state.done) follow();
-    before.call(this, r, s, ...rest);
-  };
+  // Any of them: one may be out of sight, hidden or never drawn.
+  for (const mesh of meshes) {
+    const before = mesh.onBeforeRender;
+    mesh.onBeforeRender = function onBeforeRender(r, s, ...rest) {
+      if (!renderer) {
+        renderer = r;
+        scene = s;
+        drawn = performance.now();
+        setTimeout(wait, 0);
+      }
+      if (state.done) follow();
+      before.call(this, r, s, ...rest);
+    };
+  }
   return state;
 }

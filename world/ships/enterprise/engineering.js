@@ -2,7 +2,7 @@
 import { THREE, std, basic, box, cyl, glow, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
 import { ENGINEERING, SHUTTLEBAY } from './plan.js';
 import { alarm, alertPanel, flash, found, findable, hitBox, mirrorRoom } from './kit.js';
-import { occlude, palette, surroundings, wear } from '../../../storyboard/shipkit.js';
+import { occlude, palette, reflect, surroundings, wear } from '../../../storyboard/shipkit.js';
 
 const { X, Y, Z, FORE, PORT, STARBOARD, RAIL, HATCH, TUBE, LANDING, DOOR, UNIT, GALLERY, LADDER, OUT, ALONE, UP, FOOT, STAND_IN, PLANT, galleries } = ENGINEERING;
 export const { AREAS, DOORWAYS } = ENGINEERING;
@@ -1098,7 +1098,7 @@ function worn(zone, own) {
   ]);
   // The deck wet, mirroring the teal and red lamps; the gallery's grating and its iron the grimiest.
   const finishes = {
-    deck: { scale: 1.4, grime: 0.5, chips: 0.01, relief: 0.3, mirror: 4, spread: 0.08, contrast: 1.6, fill: 0.9 },
+    deck: { scale: 1.4, grime: 0.5, chips: 0.01, relief: 0.3, mirror: 0.3, spread: 0.08, contrast: 1.6, fill: 0.5 },
     gallery: { grime: 1, chips: 0.06, relief: 0.8, contrast: 1.9, bare: '#B0B8B8', mirror: 0.5 },
   };
   const done = new Set();
@@ -1106,7 +1106,8 @@ function worn(zone, own) {
     const m = mesh.material;
     if (!mesh.isMesh || !m?.isMeshStandardMaterial || done.has(m)) return;
     done.add(m);
-    if (m.transparent || m.emissiveMap || m.userData.wear || m.emissiveIntensity >= 0.35) return;
+    // The deck is worn whatever its glow reads (a black glow at full strength is none).
+    if (m.transparent || m.emissiveMap || m.userData.wear || (m.emissiveIntensity >= 0.35 && m.userData.finish !== 'deck')) return;
     // Less of the glow from within, so the lamps and the grime model the metal; the deck wet and glossy.
     m.emissiveIntensity *= 0.75;
     if (m === steel || m === blackSteel) m.roughness = 0.24;
@@ -1115,6 +1116,8 @@ function worn(zone, own) {
   });
   const skip = [own.hatch, own.drawer, own.lever, ...(own.leaves ?? []), ...(own.covers ?? []), ...(own.swung ?? []).map(({ needle }) => needle)].filter(Boolean);
   occlude(zone, { skip });
+  // The wet deck mirrors the hall itself (probe.js): its teal and red lamps where they hang.
+  reflect(zone, { only: (o) => o.material?.userData?.finish === 'deck', mirror: 1.2, bulbs: 0.1, glow: 40, dim: 0.6, sharp: 1, streak: 0.14, contrast: 1.3, pivot: 0.15 });
 }
 
 ///////////////
