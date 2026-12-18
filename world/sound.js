@@ -21,16 +21,17 @@ export const DEFAULT = 'off';
 export const KINDS = ['cabin', 'engine', 'launch', 'jump', 'board'];
 
 // The sounds there are, ship by ship: each one heard by the owner against its film or show and kept.
-// The engines were made with ElevenLabs from what the film clips sound like; the TARDIS's wheeze is made by
+// The engines were made with ElevenLabs, each picked against its ship's film or show where the
+// library has one, and otherwise against what the ship is; the TARDIS's wheeze is made by
 // ~/herdr-ships/ship-sounds-2/tardis-own/wheeze2.py from nothing but numbers.
+const ENGINES = [                                   // every ship but the TARDIS, which fades instead of flying
+  'falcon', 'tie', 'enterprise', 'slave1', 'naboo', 'serenity', 'milano', 'ranger', 'invisiblejet',
+  'irongiant', 'razorcrest', 'rocinante', 'planetexpress', 'bebop', 'dodgers', 'hailmary',
+  'endurance', 'kestrel', 'mule', 'lancer', 'halo', 'twinhull', 'anvil', 'tug', 'manta', 'spindle',
+  'heron', 'wasp', 'trident', 'arwing', 'ebonhawk',
+];
 export const SOUNDS = {
-  falcon: ['engine'],
-  tie: ['engine'],
-  enterprise: ['engine'],
-  slave1: ['engine'],
-  naboo: ['engine'],
-  serenity: ['engine'],
-  milano: ['engine'],
+  ...Object.fromEntries(ENGINES.map((id) => [id, ['engine']])),
   tardis: ['launch', 'jump'],                       // it fades from its berth, so its launch is heard both ways
 };
 export const has = (id, kind, sounds = SOUNDS) => sounds[id]?.includes(kind) ?? false;

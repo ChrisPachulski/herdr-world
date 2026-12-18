@@ -24,7 +24,7 @@ herdr-world is a first-person 3D view over Herdr, the terminal multiplexer for c
 - **Start and close work.** New sessions and new spaces start from the page with your own launcher aliases; a new space's ship is towed out of the stores by droids.
 - **Fly to a space.** Every space has its own solar system: its first session is the planet, the rest are moons.
 - **Thirty-two ships, walked or beamed into.** Twelve original designs and twenty guests built as likenesses of the ships they are named for, each with rooms of its own. The TARDIS is bigger on the inside.
-- **Ship sounds.** Ships can have sounds of their own, each kept only after it was heard against the ship's film or show: so far the engines of the Falcon, TIE fighter, Enterprise, Slave I, Naboo starship, Serenity and Milano, and the TARDIS's wheeze. Sound is off until you turn it on: **M** turns it on and off, and **Y** (Systems) sets it to quiet or full. Nothing plays before your first click or key.
+- **Ship sounds.** Every ship has an engine sound of its own, picked against the ship's film or show where there is one, and the TARDIS has its wheeze. Sound is off until you turn it on: **M** turns it on and off, and **Y** (Systems) sets it to quiet or full. Nothing plays before your first click or key.
 - **Plain JavaScript.** A Node bridge with no dependencies and a page of ES modules with three.js kept in `vendor/`. No build step.
 
 ## Quick start
