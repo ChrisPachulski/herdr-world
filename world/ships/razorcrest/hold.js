@@ -5,7 +5,7 @@
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
 import { between } from '../stock.js';
 import { HOLD, FRAME, FIT, ALCOVE, STERN, AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, alcoveWall } from './plan.js';
-import { wear, occlude } from '../../../storyboard/shipkit.js';
+import { wear, occlude, reflect } from '../../../storyboard/shipkit.js';
 import { LAMPS, bin, block, cube, rod, quad, mesh, hitBox, portal, painted, surfaces, stencil, blink, hash, unit } from './kit.js';
 
 const X = [1, 0, 0];
@@ -1421,6 +1421,14 @@ export function build({ zones }) {
   // The hold's own shade (shade.js): the locker door swings, the chamber's lever and the fresh
   // slab move, and the nets sway.
   occlude(zone, { skip: [lockerPart, chamberPart, fresh, made.rope, made.webStitch].filter(Boolean) });
+  // The deck mirrors the hold itself (probe.js), its lamps pooled down the aisle, not a painted room.
+  const mirrored = new Set([materials.deck, materials.deckSteel].filter(Boolean));
+  zone.userData.reflect = reflect(zone, {
+    at: [0, 1.3, (HOLD.aft + HOLD.fore) / 2],
+    box: [[-HOLD.panel, 0, HOLD.aft], [HOLD.panel, HOLD.head, HOLD.fore]],
+    only: (o) => mirrored.has(o.material),
+    mirror: 1.3, rough: 0.24, lamps: [own.lens, materials.warmLens], glow: 24,
+  });
   chamberPart.userData.freeze = parts.freeze;         // for a test to read and set how far the freeze stands
   lockerPart.userData.open = parts.locker;
   pose(parts);

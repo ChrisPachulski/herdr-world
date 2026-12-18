@@ -17,7 +17,7 @@ import { THREE } from '../rig.js';
 
 // The page's graphics level, read as graphics.js reads it (a ship may not import that file): the
 // query's, else the one the bridge wrote into the page's meta tag. Only 'low' matters here.
-const LEVEL = (() => {
+export const LEVEL = (() => {
   const asked = new URLSearchParams(globalThis.location?.search ?? '').get('graphics');
   const levels = ['low', 'medium', 'high', 'ultra'];
   if (levels.includes(asked)) return asked;
@@ -108,6 +108,10 @@ uniform vec3 wearAoExtent;
 varying vec3 vWearAoAt;
 varying vec3 vWearAoN;
 varying float vWearAoSide;
+#endif
+#ifdef WEAR_PROBE
+uniform mat4 wearProbeFrame;
+varying vec3 vWearProbeAt;
 #endif`;
 
 const VERTEX = `
@@ -129,6 +133,14 @@ wearAoWN = mat3( modelMatrix ) * wearAoWN;
 vWearAoSide = dot( wearAoWN, cameraPosition - wearAoW.xyz );
 vWearAoAt = ( ( wearAoFrame * wearAoW ).xyz - wearAoBox.xyz ) / wearAoExtent;
 vWearAoN = normalize( mat3( wearAoFrame ) * wearAoWN ) / wearAoExtent;
+#endif
+#ifdef WEAR_PROBE
+// Where the point lies in the room's probe box (probe.js), in the zone's metres.
+vec4 wearProbeW = vec4( transformed, 1.0 );
+#ifdef USE_INSTANCING
+wearProbeW = instanceMatrix * wearProbeW;
+#endif
+vWearProbeAt = ( wearProbeFrame * modelMatrix * wearProbeW ).xyz;
 #endif`;
 
 const FRAGMENT_PARS = `
@@ -242,6 +254,35 @@ reflectedLight.indirectSpecular *= wearAo;
 float wearAoLamps = mix( 1.0, wearAo, wearAoTune.w );
 reflectedLight.directDiffuse *= wearAoLamps;
 reflectedLight.directSpecular *= wearAoLamps;
+#endif`;
+
+// A room's own reflections (probe.js), where it has taken them: the way a point reflects is followed
+// out to the room's box, in the zone's metres, and the probe's cube read toward where it meets the
+// box from the probe's point, so what is mirrored lands where it stands in the room. Three's own
+// chunk otherwise, untouched.
+const PROBE_LOOKUP = 'textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) )';
+const PROBE = `#ifdef WEAR_PROBE
+uniform mat4 wearProbeFrame;
+uniform vec3 wearProbeAt;
+uniform vec3 wearProbeMin;
+uniform vec3 wearProbeMax;
+uniform mat3 wearProbeBack;
+varying vec3 vWearProbeAt;
+vec3 wearProbeDir( const in vec3 way ) {
+  vec3 d = normalize( mat3( wearProbeFrame ) * way );
+  d = mix( d, vec3( 1e-5 ), vec3( lessThan( abs( d ), vec3( 1e-5 ) ) ) );
+  vec3 wall = mix( wearProbeMin, wearProbeMax, step( 0.0, d ) );
+  vec3 t = ( wall - vWearProbeAt ) / d;
+  float k = max( min( min( t.x, t.y ), t.z ), 0.0 );
+  return wearProbeBack * ( vWearProbeAt + d * k - wearProbeAt );
+}
+${(() => {
+  const chunk = THREE.ShaderChunk.envmap_physical_pars_fragment;
+  if (!chunk.includes(PROBE_LOOKUP)) return '#include <envmap_physical_pars_fragment>';
+  return chunk.replace(PROBE_LOOKUP, 'textureLod( envMap, envMapRotation * wearProbeDir( reflectVec ), roughnessToMip( roughness ) )');
+})()}
+#else
+#include <envmap_physical_pars_fragment>
 #endif`;
 
 const SHADE_SHOW = `
@@ -471,6 +512,7 @@ export function wear(material, how = {}) {
     v = after(v, 'project_vertex', VERTEX);
     let f = shader.fragmentShader;
     f = after(f, 'common', FRAGMENT_PARS);
+    f = f.replace('#include <envmap_physical_pars_fragment>', PROBE);
     f = after(f, 'color_fragment', COLOUR);
     f = after(f, 'roughnessmap_fragment', ROUGH);
     f = after(f, 'metalnessmap_fragment', METAL);
