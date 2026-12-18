@@ -79,7 +79,6 @@ const TYPES = {
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
-  '.mp3': 'audio/mpeg',
 };
 const KEY = /^(?:[0-9a-z]|enter|esc|tab|space|up|down|left|right|backspace)$/;
 const PANE = /^[A-Za-z0-9]+:p[0-9A-Za-z]+$/;

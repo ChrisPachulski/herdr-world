@@ -22,7 +22,6 @@ import { seeBanners, renderBanners, LABELS } from './upright.js';
 import { cutTransmission, dropTransmission } from './transmission.js';
 import { FRAME } from './floorplan.js';
 import { GRAPHICS, createCadence } from './graphics.js';
-import { createSound, NEAR } from './sound.js';
 
 export function createHangar(hud, canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: GRAPHICS.antialias, powerPreference: 'high-performance' });
@@ -84,29 +83,6 @@ export function createHangar(hud, canvas) {
     const flight = sorties.track(key);
     return (flight && flight.state !== 'docked' && flight.state !== 'away') || voyage.holding() === key;
   });
-
-  // What is so now, for the ships' sounds (sound.js): where the eye is and which way its right
-  // hand points, the ships off their berths, the docked one the owner stands by, and the trip.
-  const sound = createSound();
-  hud.hearing(sound);
-  const ear = { eye: new THREE.Vector3(), right: new THREE.Vector3() };
-  function listen() {
-    camera.getWorldPosition(ear.eye);
-    ear.right.setFromMatrixColumn(camera.matrixWorld, 0);
-    const trip = voyage.heard();
-    const flights = [];
-    let beside = null;
-    for (const ship of sorties.list()) {
-      if (ship.state === 'docked') {
-        const off = trip.aboard || !ship.box ? Infinity : ship.box.distanceToPoint(ear.eye);
-        if (off < NEAR && (!beside || off < beside.off)) beside = { id: ship.id, at: ship.home, off };
-      } else if (ship.state !== 'away') {
-        const { t, at, vanish } = sorties.track(ship.key);
-        flights.push({ key: ship.key, id: ship.id, state: ship.state, t, at, fades: vanish });
-      }
-    }
-    sound.tick({ ...ear, ...trip, flights, beside, reading: hud.panelOpen() });
-  }
 
   const query = new URLSearchParams(window.location.search);
   const numbers = (name) => (query.get(name) || '').split(',').map(Number);
@@ -341,7 +317,6 @@ export function createHangar(hud, canvas) {
   renderer.info.autoReset = false;                    // counted over the whole frame: the world, then the podium's projection and its glow
   const cadence = createCadence();
   let last = performance.now();
-  let hearing = true;
   function frame(now) {
     requestAnimationFrame(frame);                     // asked for first, so a frame that fails cannot stop the next one
     const panel = hud.panelOpen() || hud.searching() || !!document.body.dataset.systems;
@@ -379,16 +354,6 @@ export function createHangar(hud, canvas) {
       toDrop = null;
     }
     voyage.tick(dt, now / 1000);
-    if (hearing) {
-      // Scenery to the ear: if it ever fails it goes quiet, and says so once.
-      try {
-        listen();
-      } catch (error) {
-        console.error('FAILED: the ships\' sounds stopped.', error);
-        hearing = false;
-        sound.choose('off');
-      }
-    }
     deck.streaks.aim(camera);
     if (deck.space.tick(now / 1000, renderer.getPixelRatio())) renderer.shadowMap.needsUpdate = true;   // the sun has moved on round the hangar
     if (!voyage.scene()) wall.fit(camera.getWorldPosition(eyeAt));
@@ -435,7 +400,7 @@ export function createHangar(hud, canvas) {
   }, 5000);
   resize();
   requestAnimationFrame(frame);
-  window.herdrWorld = { renderer, scene, camera, fleet, walker, sorties, voyage, crew, tow, podium, sound, pilots: () => pilots };
+  window.herdrWorld = { renderer, scene, camera, fleet, walker, sorties, voyage, crew, tow, podium, pilots: () => pilots };
   if (GRAPHICS.crew && query.get('pilots') !== '0') {
     loadFigure(new URL('./people/pilot.glb', import.meta.url)).then((figure) => {
       pilots = createPilots(scene, figure, () => ({ spaces: fleet.spaces(), berths: fleet.berths(), flight: (key) => sorties.track(key), walk: fleet.walk(), plan: fleet.plan(), droids: crew?.where() ?? [], ships: sorties.list() }), camera);

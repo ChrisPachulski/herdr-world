@@ -376,12 +376,6 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   the picture again. Ultra is everything, the curved glass's reflections included; each
   level below leaves out more. Medium until the owner picks one; the bridge keeps the pick
   for that machine, and the page loads again where the owner stood.
-- **Ship sounds** (2026-12-17). Every ship has five sounds of its own, in
-  `world/ships/<id>/sound/`: the way in, the cabin, the engine, the launch and the jump.
-  `world/sound.js` plays them from what the ships and the owner are doing; a docked ship is
-  heard faintly from 16 m, and everything drops back while a session window is open. Off,
-  quiet or full is picked in Systems' head, beside the graphics level, and kept in the
-  browser; quiet until the owner picks. A hidden page is silent.
 - **The full-screen window** (binding, 2026-11-22). The session window fills the screen:
   a plate in the top bar naming the space, its machine and its ship, with renaming (Shift
   F2); the sessions as tabs under it, a waiting one red with how long it has waited, the

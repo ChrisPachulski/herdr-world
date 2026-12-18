@@ -1586,13 +1586,6 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     here: () => (mode === 'aboard' && ship ? { machine: ship.machine, ship: ship.id, empty: berthed().length === 0, docked: sorties.track(ship.key)?.state === 'docked', leave: setDown } : null),
     // True whenever the owner is not simply walking the deck.
     busy: () => mode !== 'base',
-    // What sound.js needs to know of the trip: the ship the owner is in, whether it is watched from
-    // outside, whether it is out in another system, and whether it is in its jump just now.
-    heard: () => (mode === 'base' || !ship ? { aboard: null, orbit: false, leaving: false } : {
-      aboard: { id: ship.id, key: ship.key, outside: !!watch || !!vortex || view === 'outside' || ['launch', 'warp', 'arrive', 'back'].includes(mode) || (mode === 'orbit' && !inside()) },
-      orbit: !!cosmos,
-      leaving: ['jump', 'warp', 'vortex'].includes(mode),
-    }),
     // The ship the owner is in, boarding or flying, by its key; null on the deck.
     holding: () => (mode !== 'base' && ship ? ship.key : null),
     // The hull flown out in space (the system, or the jump), for the walks to read; null at the station.
