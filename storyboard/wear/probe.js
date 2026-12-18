@@ -17,8 +17,8 @@ import { LEVEL } from './wear.js';
 const WAIT = 700;                                   // milliseconds after the room's bakes are in (their fade is 500)
 
 // `zone` the room's group; `at` the probe's point and `box` [[x, y, z], [x, y, z]] the room's
-// walls, deck and ceiling, both in the zone's metres (the box defaults to the mirroring meshes'
-// bounds, the point to the box's middle); `only` picks the meshes that take it; `size` the
+// walls, deck and ceiling, both in the zone's metres (the box defaults to the bounds of every worn
+// mesh in the zone, the point to the box's middle); `only` picks the meshes that take it; `size` the
 // cube's side in pixels; `near` and `far` the cube camera's range; `mirror` and `rough` the
 // materials' envMapIntensity and roughness once the probe is in (as they were until then);
 // `lamps` the materials of the lamps' faces, drawn `glow` times brighter while the room is taken
@@ -40,7 +40,7 @@ export function reflect(zone, { at = null, box = null, only = null, size = 256, 
   const into = zone.matrixWorld.clone().invert();
   const bounds = new THREE.Box3();
   if (box) bounds.set(new THREE.Vector3(...box[0]), new THREE.Vector3(...box[1]));
-  else for (const mesh of meshes) bounds.union(new THREE.Box3().setFromObject(mesh).applyMatrix4(into));
+  else zone.traverse((o) => { if (o.isMesh && o.material?.userData?.wear) bounds.union(new THREE.Box3().setFromObject(o).applyMatrix4(into)); });
   const point = at ? new THREE.Vector3(...at) : bounds.getCenter(new THREE.Vector3());
   const probe = {
     wearProbeFrame: { value: new THREE.Matrix4() },

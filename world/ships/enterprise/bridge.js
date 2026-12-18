@@ -5,7 +5,7 @@ import { BRIDGE, TURBOLIFT } from './plan.js';
 import { factor, SECONDS as WARP_SECONDS } from './warp.js';
 import { warpTelemetry } from './flight.js';
 import { EMPTY, FACE, STATE, WORD, findable, found, keep, kelvinMaterials, ranked, recall, sessionKey, mirrorRoom } from './kit.js';
-import { occlude, palette, surroundings, wear } from '../../../storyboard/shipkit.js';
+import { occlude, palette, reflect, surroundings, wear } from '../../../storyboard/shipkit.js';
 
 const { CY, CZ, WALL, TAU, KEYS, kelvin: { platform, viewer, helm, tier, bearing, stations, seat } } = BRIDGE;
 export const { AREAS, DOORWAYS } = BRIDGE;
@@ -1327,6 +1327,9 @@ function worn(room, m, moving) {
     wear(material, { ...base, ...tuned[name] });
   }
   occlude(room, { skip: moving.filter(Boolean) });
+  // The deck mirrors the bridge itself (probe.js): its lamps and lit consoles where they stand.
+  const deck = new Set(['floor', 'floorFinish', 'deck', 'deckLens'].map((name) => m[name]).filter(Boolean));
+  reflect(room, { only: (o) => deck.has(o.material), mirror: 1.2, bulbs: 0.08, glow: 20, dim: 0.6, sharp: 0.6, streak: 0.1, contrast: 1.2, pivot: 0.3 });
 }
 
 function pilotSeat(side) {
