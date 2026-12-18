@@ -380,9 +380,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   in `world/ships/<id>/sound/`: the way in, the cabin, the engine, the launch and the jump.
   Only sounds the owner has heard against the ship's film or show and kept go in; `SOUNDS` in
   `world/sound.js` lists them, and anything not listed is silent. The first round (160 files)
-  was taken out the day it went in: every ship sounded like a car. Kept so far: the Falcon,
-  TIE and Enterprise engines, and the TARDIS's wheeze for its launch and jump, made from
-  nothing but numbers. `world/sound.js` plays them from what the ships and the owner are doing;
+  was taken out the day it went in: every ship sounded like a car. Kept so far: the engines of
+  the Falcon, TIE, Enterprise, Slave I, Naboo starship, Serenity and Milano, and the TARDIS's
+  wheeze for its launch and jump, made from nothing but numbers. `world/sound.js` plays them from what the ships and the owner are doing;
   a docked ship is heard faintly from 16 m, and everything drops back while a session window is
   open. Sound is off until the owner turns it on: M turns it on and off on any screen, and
   off, quiet or full is picked in Systems' head, beside the graphics level, and kept in the
