@@ -1427,7 +1427,7 @@ export function build({ zones }) {
     at: [0, 1.3, (HOLD.aft + HOLD.fore) / 2],
     box: [[-HOLD.panel, 0, HOLD.aft], [HOLD.panel, HOLD.head, HOLD.fore]],
     only: (o) => mirrored.has(o.material),
-    mirror: 1.1, rough: 0.32, lamps: [own.lens, materials.warmLens], glow: 60, bulbs: 0.06, dim: 0.45, sharp: 0.55, streak: 0.18, contrast: 1.3, pivot: 0.2,
+    mirror: 0.7, rough: 0.32, lamps: [own.lens, materials.warmLens], glow: 40, bulbs: 0.06, warm: '#FFB060', dim: 0.45, sharp: 0.55, streak: 0.18, contrast: 1.3, pivot: 0.2,
   });
   chamberPart.userData.freeze = parts.freeze;         // for a test to read and set how far the freeze stands
   lockerPart.userData.open = parts.locker;

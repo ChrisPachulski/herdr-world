@@ -22,13 +22,14 @@ const WAIT = 700;                                   // milliseconds after the ro
 // cube's side in pixels; `near` and `far` the cube camera's range; `mirror` and `rough` the
 // materials' envMapIntensity and roughness once the probe is in (as they were until then);
 // `lamps` the materials of the lamps' faces, drawn `glow` times brighter while the room is taken
-// (and with `bulbs`, a ball that many metres across at each of the zone's point lights, as bright),
+// (and with `bulbs`, a ball that many metres across at each of the zone's point lights, as bright
+// and tinted `warm`),
 // and every light in the scene `dim` times as strong then, so the lamps stand out of the room they
 // light; `sharp` scales the roughness the probe is read at, `streak` draws what it mirrors out
 // toward the eye by that many radians either way, `contrast` a power on what it mirrors about
 // `pivot` (above it brighter, below darker). Returns the probe's state
 // ({ materials, done, ms }), or null where there is nothing to do.
-export function reflect(zone, { at = null, box = null, only = null, size = 256, near = 0.05, far = 40, mirror = null, rough = null, lamps = [], glow = 1, bulbs = 0, dim = 1, sharp = 1, streak = 0, contrast = 1, pivot = 1 } = {}) {
+export function reflect(zone, { at = null, box = null, only = null, size = 256, near = 0.05, far = 40, mirror = null, rough = null, lamps = [], glow = 1, bulbs = 0, warm = '#FFFFFF', dim = 1, sharp = 1, streak = 0, contrast = 1, pivot = 1 } = {}) {
   if (typeof globalThis.document?.createElementNS !== 'function' || LEVEL === 'low') return null;
   const meshes = [];
   zone.traverse((o) => {
@@ -75,7 +76,7 @@ export function reflect(zone, { at = null, box = null, only = null, size = 256, 
     const balls = [];
     if (bulbs > 0) zone.traverse((o) => {
       if (!o.isPointLight) return;
-      const ball = new THREE.Mesh(new THREE.SphereGeometry(bulbs, 12, 8), new THREE.MeshBasicMaterial({ color: o.color.clone().multiplyScalar(glow) }));
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(bulbs, 12, 8), new THREE.MeshBasicMaterial({ color: o.color.clone().multiply(new THREE.Color(warm)).multiplyScalar(glow) }));
       ball.position.copy(o.position);
       o.parent.add(ball);
       balls.push(ball);
