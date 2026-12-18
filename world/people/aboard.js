@@ -117,6 +117,7 @@ export function* spotsSteps(plan, kept = keptOf(plan), deck = deckOf(plan)) {
     if (!box) continue;
     for (let i = Math.ceil(box[0] / GRID); i * GRID <= box[2]; i += 1) {
       for (let k = Math.ceil(box[1] / GRID); k * GRID <= box[3]; k += 1) {
+        if (k % CELLS === 0) yield;
         const x = +(i * GRID).toFixed(3);
         const z = +(k * GRID).toFixed(3);
         const zone = clearAt(plan, x, z, STAND, deck);
@@ -194,7 +195,10 @@ export function* gridSteps(plan, deck = deckOf(plan)) {
   const rows = Math.round((box[3] - z0) / GRID) + 2;
   const free = new Uint8Array(cols * rows);
   for (let i = 0; i < cols; i += 1) {
-    for (let k = 0; k < rows; k += 1) free[k * cols + i] = clearAt(plan, x0 + i * GRID, z0 + k * GRID, BODY, deck) ? 1 : 0;
+    for (let k = 0; k < rows; k += 1) {
+      free[k * cols + i] = clearAt(plan, x0 + i * GRID, z0 + k * GRID, BODY, deck) ? 1 : 0;
+      if (k % CELLS === CELLS - 1) yield;
+    }
     yield;
   }
   // the cells joined to the most others: the deck's one walkable whole, so no figure is left where it
@@ -411,6 +415,7 @@ export const TIGHT = 0.1;                           // radians either side, wher
 export const SETTLE = 0.15;                         // radians either side of its heading a standing clip is fitted at (pilots.js)
 const SQUARE_UP = 0.05;                             // radians: a figure turns on the spot until it faces its way this nearly, and walks the way at its heading
 const POSES = 8;                                    // poses of the crew's clips worked out a tick (figure.js workOnFigure), as the hall's pilots
+const CELLS = 8;                                    // points of the grid worked out between hand-backs (spotsSteps, gridSteps)
 const PREP = 4;                                     // milliseconds a tick of working out the room's spots and grid (spotsSteps), until they are done
 const clock = () => globalThis.performance?.now?.() ?? Date.now();
 const MAP_SHARE = 3000;                             // triangles of the room's solid drawn a tick (solid.js solidBuilder), as the hall's pilots
