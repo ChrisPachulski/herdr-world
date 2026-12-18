@@ -103,9 +103,14 @@ export function keptOf(plan, more = []) {
 
 // The spots a figure may stand at, by zone: a grid over each area of the deck, each with the ring of
 // STAND standable (and `wide` where the ring of REACH is too), joined to the rest of the deck (gridOf), off every doorway and every kept place. Map of zone to [{ x, z }].
+// spotsOf works it out at once; spotsSteps is the same work a row of the grid at a time, yielding between rows.
 export function spotsOf(plan, kept = keptOf(plan), deck = deckOf(plan)) {
+  return finish(spotsSteps(plan, kept, deck));
+}
+
+export function* spotsSteps(plan, kept = keptOf(plan), deck = deckOf(plan)) {
   const out = new Map();
-  const grid = gridOf(plan, deck);
+  const grid = yield* gridSteps(plan, deck);
   for (const area of plan.areas) {
     if (Math.abs((area.spawn?.at?.[1] ?? deck) - deck) > 0.05) continue;
     const box = boundsOf(area);
@@ -123,9 +128,18 @@ export function spotsOf(plan, kept = keptOf(plan), deck = deckOf(plan)) {
         if (!out.has(zone)) out.set(zone, []);
         out.get(zone).push({ x, z, zone, wide });
       }
+      yield;
     }
   }
   return out;
+}
+
+// A generator's steps all taken at once; its value.
+function finish(steps) {
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
 }
 
 function boundsOf(area) {
@@ -159,8 +173,13 @@ export function clearWay(plan, a, b, deck = 0) {
 
 // The deck as a grid of cells GRID apart, each true where feet may be there with BODY all round:
 // { at(x, z) -> cell index or -1, free: Uint8Array, cols, rows, x0, z0 }. Read once a plan.
+// gridOf works it out at once; gridSteps is the same work a column at a time, yielding between columns.
 const grids = new WeakMap();
 export function gridOf(plan, deck = deckOf(plan)) {
+  return finish(gridSteps(plan, deck));
+}
+
+export function* gridSteps(plan, deck = deckOf(plan)) {
   if (grids.has(plan)) return grids.get(plan);
   let box = null;
   for (const area of plan.areas) {
@@ -174,7 +193,10 @@ export function gridOf(plan, deck = deckOf(plan)) {
   const cols = Math.round((box[2] - x0) / GRID) + 2;
   const rows = Math.round((box[3] - z0) / GRID) + 2;
   const free = new Uint8Array(cols * rows);
-  for (let i = 0; i < cols; i += 1) for (let k = 0; k < rows; k += 1) free[k * cols + i] = clearAt(plan, x0 + i * GRID, z0 + k * GRID, BODY, deck) ? 1 : 0;
+  for (let i = 0; i < cols; i += 1) {
+    for (let k = 0; k < rows; k += 1) free[k * cols + i] = clearAt(plan, x0 + i * GRID, z0 + k * GRID, BODY, deck) ? 1 : 0;
+    yield;
+  }
   // the cells joined to the most others: the deck's one walkable whole, so no figure is left where it
   // cannot walk to the rest (a corner cut off by furniture at the body's width)
   const part = new Int32Array(free.length).fill(-1);
@@ -389,6 +411,8 @@ export const TIGHT = 0.1;                           // radians either side, wher
 export const SETTLE = 0.15;                         // radians either side of its heading a standing clip is fitted at (pilots.js)
 const SQUARE_UP = 0.05;                             // radians: a figure turns on the spot until it faces its way this nearly, and walks the way at its heading
 const POSES = 8;                                    // poses of the crew's clips worked out a tick (figure.js workOnFigure), as the hall's pilots
+const PREP = 4;                                     // milliseconds a tick of working out the room's spots and grid (spotsSteps), until they are done
+const clock = () => globalThis.performance?.now?.() ?? Date.now();
 const MAP_SHARE = 3000;                             // triangles of the room's solid drawn a tick (solid.js solidBuilder), as the hall's pilots
 export function fitOf(solid, pose, figure) {
   const room = (name) => envelopeOf(figure, name, 1);
@@ -450,8 +474,16 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
   let gone = false;
   if (!plan?.areas) return { tick() {}, where: () => [], dispose() {}, ready: Promise.resolve([]) };
   const deck = deckOf(plan);
-  const candidates = spotsOf(plan, keptOf(plan, keep), deck);
-  const grid = gridOf(plan, deck);
+  // The spots and the deck's grid, worked out only once there is someone to place, and then
+  // PREP milliseconds a tick (spotsSteps), so boarding a big room is not held up by them.
+  let candidates = null;
+  let grid = null;
+  let preparing = null;
+  const prepare = function* prepare() {
+    const found = yield* spotsSteps(plan, keptOf(plan, keep), deck);
+    grid = gridOf(plan, deck);
+    candidates = found;
+  };
   const groups = new Set(zones.values());
   const builder = solidBuilder(scene, deck, { counted: (object) => groups.has(object) || !!object.userData?.zone });
   let solid = null;
@@ -672,8 +704,14 @@ export function createAboard({ scene, zones = new Map(), plan, ship, keep = [], 
     ready,
     tick(dt, seconds, owner = null) {
       if (gone) return;
+      if (!waiting.length && !crew.length) return;
+      if (waiting.length && !candidates) {
+        preparing ??= prepare();
+        const until = clock() + PREP;
+        while (!candidates && clock() < until) preparing.next();
+      }
       if (!solid) solid = builder.build(MAP_SHARE);
-      if (solid && waiting.length) {
+      if (solid && candidates && waiting.length) {
         let budget = POSES;
         for (const entry of waiting) {
           if (budget <= 0) break;
