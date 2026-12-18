@@ -1676,7 +1676,7 @@ export function build(context) {
   const fixed = new Set(Object.keys(MATS).map((name) => `bebop-bridge-${name}`));
   wearZone(zone, new Map([
     [look.wall, { scale: 1.8, grime: 0.9, chips: 0.025, relief: 0.5, tint: '#FFD0A0', dirt: '#5C2A12', bare: '#8C7460', contrast: 2, mirror: 0.45, warm: '#FFD8B0' }],
-    [look.floor, { scale: 1.6, grime: 0.95, chips: 0.03, relief: 0.4, mirror: 1.2, low: 0.3, rough: 0.2, metal: 0.5, tint: '#FFDDB8', warm: '#F0D8C0' }],
+    [look.floor, { scale: 1.6, grime: 0.95, chips: 0.03, relief: 0.4, mirror: 4, low: 0.3, rough: 0.1, metal: 0.5, tint: '#FFDDB8', warm: '#F0D8C0' }],
     [look.mustard, { grime: 0.75, chips: 0.04, bare: '#A39A8C' }],
     [look.rib, { chips: 0.03 }], [look.frame, { chips: 0.04, mirror: 0.4 }], [look.wheel, { chips: 0.05, mirror: 0.4 }],
     [look.hatch, { chips: 0.05 }], [look.shell, { grime: 0.85, chips: 0.035 }], [look.console, { chips: 0.03 }], [look.crtCase, { chips: 0.02 }],
