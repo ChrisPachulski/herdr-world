@@ -1614,6 +1614,8 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     },
     // The boarded ship's room, from the moment of boarding (cabin.roomScene), else null.
     room: () => cabin.roomScene(),
+    // What that room shows of the world outside (cabin.outsideView), else null.
+    outside: () => cabin.outsideView(),
     // Draw what is seen through a room's open doors. Called just before each frame is drawn.
     prerender(renderer) {
       cosmos?.prerender(renderer);                   // the system's sky, baked the first time it is drawn
