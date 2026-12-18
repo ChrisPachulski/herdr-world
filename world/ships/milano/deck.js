@@ -26,7 +26,7 @@ import { THREE, basic, std, sign, text, fitFont, canvasTex } from '../../../stor
 import { AREAS as ALL_AREAS, DOORWAYS as ALL_DOORWAYS, AFT_WINDOW, DECK, ROOF, WAIST, WALL, STERN, RING, FORE, LAYOUT, LINING, wallAt } from './plan.js';
 import { LAMP, FACE, lit, materials, hash, dot, bin, quad, block, cube, rod, pipe, mesh, squareLamp } from './kit.js';
 import { SECONDS as JUMP, shine } from './jump.js';
-import { wear, occlude } from '../../../storyboard/shipkit.js';
+import { wear, occlude, reflect } from '../../../storyboard/shipkit.js';
 
 export const AREAS = ALL_AREAS.deck;
 export const DOORWAYS = ALL_DOORWAYS.deck;
@@ -603,6 +603,8 @@ export function build({ zones }) {
   const padding = new Set([M.cushion, M.roll]);
   const moving = [g.getObjectByName('milano-hex-door'), own.groot?.root, g.getObjectByName('milano-cube')];
   occlude(g, { skip: moving.filter(Boolean), only: (part) => !padding.has(part.material), wide: 0.18, strength: 0.85 });
+  // The floor mirrors the deck itself (probe.js): its amber lamps and the corridor's light.
+  reflect(g, { only: (o) => o.material === M.floor, mirror: 3.5, bulbs: 0.06, glow: 40, warm: '#FFC890', sharp: 0.7, streak: 0.12 });
   return own;
 }
 
