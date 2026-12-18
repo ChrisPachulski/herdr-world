@@ -1471,6 +1471,14 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     scene: () => (ship?.inRoom ? ship.room.scene : null),
     // The boarded ship's room, whether the owner is in it yet or still on its porch or in its seat.
     roomScene: () => ship?.room?.scene ?? null,
+    // What the boarded ship's room shows of the world outside, through its windows or its open
+    // doorway, to be compiled ahead: { scene, hull }, the hull being the one put out of sight
+    // while it is drawn (null where the ship keeps it on show), or null for a room that shows none.
+    outsideView() {
+      if (!ship?.room || !outside?.scene || (!ship.room.windows && !walkIn())) return null;
+      const kept = ship.spec.interior.flight?.hull || ship.spec.interior.hullInView || ship.spec.interior.keepHull;
+      return { scene: outside.scene, hull: kept ? null : outside.craft?.userData?.hull ?? null };
+    },
     // What lies outside the doors now: { scene, craft, step, depth, kind }.
     // Nothing puts it back to the hangar the ship stands in.
     setOutside(next) {

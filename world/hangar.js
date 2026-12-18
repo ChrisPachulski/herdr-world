@@ -214,6 +214,12 @@ export function createHangar(hud, canvas) {
   function* readyRoom(room) {
     const things = [];
     room.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) things.push(o); });
+    yield* readyThings(things, camera, room);
+  }
+  // `things` compiled for `scene` as `eye` sees it, a slice a frame, then first used; `bind`, when
+  // given, is called round each compile to set the renderer and scene up as they will be drawn,
+  // and returns what puts them back.
+  function* readyThings(things, eye, scene, bind = null) {
     const some = (list) => ({ traverse: (fn) => list.forEach(fn), traverseVisible: () => {} });
     const materials = new Set();
     const waits = [];
@@ -224,7 +230,12 @@ export function createHangar(hud, canvas) {
         const slice = things.slice(i, i + 12);
         i += slice.length;
         for (const o of slice) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m) materials.add(m);
-        waits.push(renderer.compileAsync(some(slice), camera, room));
+        const back = bind?.();
+        try {
+          waits.push(renderer.compileAsync(some(slice), eye, scene));
+        } finally {
+          back?.();
+        }
       } while (i < things.length && performance.now() < until);
       yield;
     }
@@ -245,12 +256,72 @@ export function createHangar(hud, canvas) {
       program.getUniforms();
     }
   }
+  // What the room shows of the world outside through its windows and doorway (world/outside.js,
+  // world/portal.js) is the hangar drawn into a picture of its own, untoned and in linear colour,
+  // so every material in it needs a program of its own for that: drawn at once, the first picture
+  // through the windows compiled them all in one frame (1.4 s on the Planet Express). They are
+  // readied the same way, after the room's own, from a picture's target and with the boarded hull
+  // put out of sight as the windows put it.
+  const PICTURE_TARGET = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+  const pictureEye = new THREE.PerspectiveCamera();
+  function* readyOutside(view) {
+    const { scene: outside, hull } = view;
+    const things = [];
+    const seen = new Set();
+    const shown = hull?.visible;
+    if (hull) hull.visible = false;
+    outside.traverseVisible((o) => {
+      if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
+      const key = [o.type, ...[o.material].flat().map((m) => m?.id), ...Object.keys(o.geometry?.attributes ?? {}), ...Object.keys(o.geometry?.morphAttributes ?? {})].join();
+      if (seen.has(key)) return;
+      seen.add(key);
+      things.push(o);
+    });
+    if (hull) hull.visible = shown;
+    yield* readyThings(things, pictureEye, outside, () => {
+      const was = [renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel(), hull?.visible];
+      renderer.setRenderTarget(PICTURE_TARGET);
+      if (hull) hull.visible = false;
+      return () => {
+        renderer.setRenderTarget(was[0], was[1], was[2]);
+        if (hull) hull.visible = was[3];
+      };
+    });
+  }
+  // The hangar as the pictures show it is readied once the ships are in place (readyHangar), a
+  // slice a frame and holding nothing up, so that boarding seldom has to wait for it: then only a
+  // hull with a lamp of its own, put out of sight, changes what the programs are made for.
+  const pictures = { ships: '', steps: null, done: '' };
+  function readyPictures() {
+    if (pictures.ships !== hangar.done) {
+      pictures.ships = hangar.done;
+      pictures.steps = hangar.done ? readyOutside({ scene, hull: null }) : null;
+    }
+    if (!pictures.steps) return;
+    let finished = false;
+    try {
+      finished = pictures.steps.next().done;
+    } catch (error) {
+      console.error('FAILED: the hangar did not compile ahead for the pictures.', error);
+      finished = true;
+    }
+    if (finished) {
+      pictures.steps = null;
+      pictures.done = pictures.ships;
+    }
+  }
+  function* readyBoth(room) {
+    yield* readyRoom(room);
+    const view = voyage.outside();
+    const lit = !!view?.hull?.getObjectByProperty('isLight', true);
+    if (view && (pictures.done !== hangar.done || !hangar.done || lit)) yield* readyOutside(view);
+  }
   function roomHeld(room, now, inside) {
     if (!room) return false;
     let held = readying.get(room);
     if (held === 'ready') return false;
     if (!held) {
-      held = { since: now, steps: readyRoom(room) };
+      held = { since: now, steps: readyBoth(room) };
       readying.set(room, held);
     }
     let finished = false;
@@ -331,7 +402,9 @@ export function createHangar(hud, canvas) {
     if (GRAPHICS.views) readyFaced(now);               // without, a ship's rooms are built and compiled as it is boarded
     readyHangar(now);
     const room = voyage.room();
-    if (roomHeld(room, now, !!room && voyage.scene() === room)) return;
+    const holding = roomHeld(room, now, !!room && voyage.scene() === room);
+    if (!room || readying.get(room) === 'ready') readyPictures();
+    if (holding) return;
     voyage.prerender(renderer);                         // every level: it bakes the system's sky and draws what the cabin's windows show, which a flight needs
     if (overlay) camera.layers.disable(LABELS);
     else camera.layers.enable(LABELS);
