@@ -21,9 +21,14 @@ const WAIT = 700;                                   // milliseconds after the ro
 // bounds, the point to the box's middle); `only` picks the meshes that take it; `size` the
 // cube's side in pixels; `near` and `far` the cube camera's range; `mirror` and `rough` the
 // materials' envMapIntensity and roughness once the probe is in (as they were until then);
-// `lamps` the materials of the lamps' faces, drawn `glow` times brighter while the room is taken. Returns the probe's state
+// `lamps` the materials of the lamps' faces, drawn `glow` times brighter while the room is taken
+// (and with `bulbs`, a ball that many metres across at each of the zone's point lights, as bright),
+// and every light in the scene `dim` times as strong then, so the lamps stand out of the room they
+// light; `sharp` scales the roughness the probe is read at, `streak` draws what it mirrors out
+// toward the eye by that many radians either way, `contrast` a power on what it mirrors about
+// `pivot` (above it brighter, below darker). Returns the probe's state
 // ({ materials, done, ms }), or null where there is nothing to do.
-export function reflect(zone, { at = null, box = null, only = null, size = 256, near = 0.05, far = 40, mirror = null, rough = null, lamps = [], glow = 1 } = {}) {
+export function reflect(zone, { at = null, box = null, only = null, size = 256, near = 0.05, far = 40, mirror = null, rough = null, lamps = [], glow = 1, bulbs = 0, dim = 1, sharp = 1, streak = 0, contrast = 1, pivot = 1 } = {}) {
   if (typeof globalThis.document?.createElementNS !== 'function' || LEVEL === 'low') return null;
   const meshes = [];
   zone.traverse((o) => {
@@ -42,6 +47,7 @@ export function reflect(zone, { at = null, box = null, only = null, size = 256, 
     wearProbeMin: { value: bounds.min.clone() },
     wearProbeMax: { value: bounds.max.clone() },
     wearProbeBack: { value: new THREE.Matrix3() },
+    wearProbeLook: { value: new THREE.Vector4(sharp, streak, contrast, pivot) },
   };
   const materials = [...new Set(meshes.map((mesh) => mesh.material))];
   const state = { materials, done: false, ms: null, size };
@@ -64,7 +70,22 @@ export function reflect(zone, { at = null, box = null, only = null, size = 256, 
       material.color?.multiplyScalar(glow);
       if (material.emissiveIntensity !== undefined) material.emissiveIntensity *= glow;
     }
+    // Each of the zone's point lamps as a bright ball of `bulbs` metres while the room is taken, for
+    // lamps whose faces are drawn small or not at all.
+    const balls = [];
+    if (bulbs > 0) zone.traverse((o) => {
+      if (!o.isPointLight) return;
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(bulbs, 12, 8), new THREE.MeshBasicMaterial({ color: o.color.clone().multiplyScalar(glow) }));
+      ball.position.copy(o.position);
+      o.parent.add(ball);
+      balls.push(ball);
+    });
+    const lights = [];
+    scene.traverse((o) => { if (o.isLight) lights.push([o, o.intensity]); });
+    for (const [light, power] of lights) light.intensity = power * dim;
     camera.update(renderer, scene);
+    for (const [light, power] of lights) light.intensity = power;
+    for (const ball of balls) { ball.removeFromParent(); ball.geometry.dispose(); ball.material.dispose(); }
     for (const [material, color, emissive] of kept) {
       if (color) material.color.copy(color);
       if (emissive !== undefined) material.emissiveIntensity = emissive;

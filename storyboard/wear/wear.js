@@ -260,13 +260,14 @@ reflectedLight.directSpecular *= wearAoLamps;
 // out to the room's box, in the zone's metres, and the probe's cube read toward where it meets the
 // box from the probe's point, so what is mirrored lands where it stands in the room. Three's own
 // chunk otherwise, untouched.
-const PROBE_LOOKUP = 'textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) )';
+const PROBE_LOOKUP = 'reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );\n\t\t\tvec4 envMapColor = textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) );';
 const PROBE = `#ifdef WEAR_PROBE
 uniform mat4 wearProbeFrame;
 uniform vec3 wearProbeAt;
 uniform vec3 wearProbeMin;
 uniform vec3 wearProbeMax;
 uniform mat3 wearProbeBack;
+uniform vec4 wearProbeLook;
 varying vec3 vWearProbeAt;
 vec3 wearProbeDir( const in vec3 way ) {
   vec3 d = normalize( mat3( wearProbeFrame ) * way );
@@ -276,10 +277,32 @@ vec3 wearProbeDir( const in vec3 way ) {
   float k = max( min( min( t.x, t.y ), t.z ), 0.0 );
   return wearProbeBack * ( vWearProbeAt + d * k - wearProbeAt );
 }
+// The probe read for a reflected way (in the world): sharper than the surface's own roughness by
+// wearProbeLook.x, drawn out along the way the eye looks over the surface by wearProbeLook.y
+// radians (a wet deck's lamps run down it in streaks), and its darks pressed down by the power
+// wearProbeLook.z about wearProbeLook.w, so the lamps stand out of the room they hang in.
+vec4 wearProbeRead( const in vec3 viewDir, const in vec3 normal, const in vec3 way, const in float roughness ) {
+  float mip = roughnessToMip( roughness * wearProbeLook.x );
+  vec3 axis = cross( viewDir, normal );
+  float across = length( axis );
+  axis = across > 1e-4 ? transformDirectionByInverseViewMatrix( axis / across, viewMatrix ) : vec3( 0.0 );
+  vec3 sum = vec3( 0.0 );
+  float weights = 0.0;
+  for ( int i = -3; i <= 3; i ++ ) {
+    float a = float( i ) / 3.0 * wearProbeLook.y;
+    float w = exp( - 2.0 * float( i * i ) / 9.0 );
+    vec3 r = way * cos( a ) + cross( axis, way ) * sin( a ) + axis * dot( axis, way ) * ( 1.0 - cos( a ) );
+    sum += w * textureLod( envMap, envMapRotation * wearProbeDir( r ), mip ).rgb;
+    weights += w;
+  }
+  vec3 c = sum / weights;
+  c = wearProbeLook.w * pow( c / wearProbeLook.w, vec3( wearProbeLook.z ) );
+  return vec4( c, 1.0 );
+}
 ${(() => {
   const chunk = THREE.ShaderChunk.envmap_physical_pars_fragment;
   if (!chunk.includes(PROBE_LOOKUP)) return '#include <envmap_physical_pars_fragment>';
-  return chunk.replace(PROBE_LOOKUP, 'textureLod( envMap, envMapRotation * wearProbeDir( reflectVec ), roughnessToMip( roughness ) )');
+  return chunk.replace(PROBE_LOOKUP, 'reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );\n\t\t\tvec4 envMapColor = wearProbeRead( viewDir, normal, reflectVec, roughness );');
 })()}
 #else
 #include <envmap_physical_pars_fragment>
