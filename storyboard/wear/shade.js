@@ -19,6 +19,7 @@ import { wear } from './wear.js';
 
 const ROUNDS = 2;                                   // times round the three axes the nearest points are handed on
 const SLICE = 10;                                   // milliseconds of bake between frames
+const WORK = 40000;                                 // points laid or cells handed on between hand-backs
 const FADE = 500;                                   // milliseconds the shade takes to come on once baked
 
 // The room's surroundings, baked: `zone` the room's group; `skip` the parts that move or come
@@ -64,7 +65,13 @@ export function* baking(zone, { skip = [], cell = 0.06, reach = 0.32, around = n
   const tris = [];
   const v = new THREE.Vector3();
   const m = new THREE.Matrix4();
+  let read = 0;
   for (const part of parts) {
+    read += part.geometry.attributes.position.count;
+    if (read > WORK) {
+      read = 0;
+      yield* pause();
+    }
     m.multiplyMatrices(into, part.matrixWorld);
     const pos = part.geometry.attributes.position;
     const index = part.geometry.index;
@@ -97,14 +104,15 @@ export function* baking(zone, { skip = [], cell = 0.06, reach = 0.32, around = n
   const [ox, oy, oz] = [lo.x, lo.y, lo.z];
   // Each triangle as points (the parallelogram on two of its sides, folded onto it).
   const step = cell * 0.45;
+  // Hands back every WORK points or cells or so, however big one triangle or one row of the grid is.
   let laid = 0;
   for (const at of tris) {
-    laid += at.length;
-    if (laid > 60000) {
-      laid = 0;
-      yield* pause();
-    }
     for (let t = 0; t + 8 < at.length; t += 9) {
+      laid += 9;
+      if (laid > WORK) {
+        laid = 0;
+        yield* pause();
+      }
       // From the corner facing the longest side, so a sliver is not sampled along two long sides.
       const e0 = (at[t + 3] - at[t + 6]) ** 2 + (at[t + 4] - at[t + 7]) ** 2 + (at[t + 5] - at[t + 8]) ** 2;
       const e1 = (at[t] - at[t + 6]) ** 2 + (at[t + 1] - at[t + 7]) ** 2 + (at[t + 2] - at[t + 8]) ** 2;
@@ -117,6 +125,11 @@ export function* baking(zone, { skip = [], cell = 0.06, reach = 0.32, around = n
       const su = Math.max(1, Math.ceil(Math.hypot(ux, uy, uz) / step));
       const sw = Math.max(1, Math.ceil(Math.hypot(wx, wy, wz) / step));
       for (let i = 0; i <= su; i += 1) {
+        laid += sw + 1;
+        if (laid > WORK) {
+          laid = 0;
+          yield* pause();
+        }
         for (let j = 0; j <= sw; j += 1) {
           let a = i / su, b = j / sw;
           if (a + b > 1) { a = 1 - a; b = 1 - b; }
@@ -139,10 +152,16 @@ export function* baking(zone, { skip = [], cell = 0.06, reach = 0.32, around = n
     const count = size[a];
     const stride = back ? -strides[a] : strides[a];
     const along = middles[a];
+    let worked = 0;
     for (let kc = 0; kc < size[c]; kc += 1) {
       const fc = middles[c][kc];
       for (let kb = 0; kb < size[b]; kb += 1) {
         const fb = middles[b][kb];
+        worked += count;
+        if (worked > WORK) {
+          worked = 0;
+          yield* pause();
+        }
         let j = kb * strides[b] + kc * strides[c] + (back ? (count - 1) * strides[a] : 0);
         for (let s = 1; s < count; s += 1) {
           const i = j + stride;
@@ -156,12 +175,14 @@ export function* baking(zone, { skip = [], cell = 0.06, reach = 0.32, around = n
           j = i;
         }
       }
-      if (kc % 16 === 15) yield* pause();
     }
   };
   for (let round = 0; round < ROUNDS; round += 1) for (const a of [0, 1, 2]) for (const back of [false, true]) yield* hand(a, back);
   const data = new Uint8Array(n);
-  for (let i = 0; i < n; i += 1) data[i] = Math.round(Math.sqrt(best[i]) / reach * 255);
+  for (let i = 0; i < n; i += 1) {
+    data[i] = Math.round(Math.sqrt(best[i]) / reach * 255);
+    if (i % (WORK * 4) === 0) yield* pause();
+  }
   const texture = new THREE.Data3DTexture(data, nx, ny, nz);
   texture.format = THREE.RedFormat;
   texture.type = THREE.UnsignedByteType;
