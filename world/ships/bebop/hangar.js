@@ -2078,7 +2078,7 @@ export function build({ zones }) {
   wearZone(zone, new Map([
     [shared.plating, { scale: 1.6, grime: 0.9, relief: 0.5, tint: '#FFDDB0', contrast: 1.6 }],
     [shared.underside, { grime: 0.7, chips: 0, relief: 0, mirror: 0 }], [shared.bulkhead, { grime: 0.9 }], [shared.hangarWall, { grime: 0.9 }],
-    [FLOORING.plate, { scale: 1.4, grime: 1, chips: 0.035, relief: 0.4, mirror: 1.2, low: 0.4, tint: '#FFD8B0', rough: 0.2, metal: 0.5, warm: '#F0DCC4' }], [shared.deck, { scale: 1.4, grime: 1, mirror: 0.5 }],
+    [FLOORING.plate, { scale: 1.4, grime: 1, chips: 0.035, relief: 0.4, mirror: 4, low: 0.4, tint: '#FFD8B0', rough: 0.1, metal: 0.5, warm: '#F0DCC4' }], [shared.deck, { scale: 1.4, grime: 1, mirror: 0.5 }],
     [CATWALK.deck, { grime: 0.9, chips: 0.04 }], [CATWALK.rail, { chips: 0.05, mirror: 0.4 }],
     [shared.rib, { chips: 0.03 }], [shared.vaultRib ?? null, { chips: 0.03 }], [shared.steel, { chips: 0.03, mirror: 0.5 }], [shared.pipe, { mirror: 0.5 }],
     [shared.clamp, { chips: 0.04 }], [shared.panel, {}], [shared.jamb, { chips: 0.05 }], [shared.tread, { grime: 0.9, chips: 0.05 }],
