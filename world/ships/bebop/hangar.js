@@ -29,7 +29,7 @@ import {
   bin, quad, block, cube, rod, pipe, mesh, meshes, hitBox, plate, wall, ring, rail, stair, lamp, fill, painted,
   spokes, deckPlate, wallPlate, gate as gateFills, surfaces, unit, hash, grime, gauge, toggles, COLOURS, LAMPS, FACE,
 } from './kit.js';
-import { wear, occlude } from '../../../storyboard/shipkit.js';
+import { wear, occlude, reflect } from '../../../storyboard/shipkit.js';
 
 // The bebop's metal worn as the Falcon's rooms are (storyboard/wear): every mesh of the zone drawn
 // in a material `how` names (material to options) takes a worn copy of it, so the materials the
@@ -37,6 +37,7 @@ import { wear, occlude } from '../../../storyboard/shipkit.js';
 // A material's `rough` and `metal` set its copy's roughness and metalness (the decks take the
 // lamps' gloss), and `warm` multiplies its copy's colour.
 const BEBOP_WEAR = { room: 'room', ahead: 0, tint: '#FFE0BC', dirt: '#4A2C16', scale: 2, grime: 0.8, chips: 0.025, relief: 0.45, bare: '#9A948C', contrast: 1.4, mirror: 0.3, fill: 0.8 };
+// Returns each material's worn copy.
 function wearZone(zone, how) {
   if (typeof globalThis.document?.createElementNS !== 'function') return;
   const made = new Map();
@@ -52,6 +53,7 @@ function wearZone(zone, how) {
     }
     o.material = made.get(o.material);
   });
+  return made;
 }
 
 export const AREAS = PLAN_AREAS.hangar;
@@ -2075,7 +2077,7 @@ export function build({ zones }) {
   // they are. The airlock keeps its plain metal. Then the room's shade (shade.js), cast by all but
   // what moves: the gate's slats, its box, the canopy, the claw, the dog and the hanging lamp.
   const craft = { grime: 0.6, chips: 0.03, relief: 0.3, scale: 2.4, mirror: 0.35, bare: '#A8A49C' };
-  wearZone(zone, new Map([
+  const worn = wearZone(zone, new Map([
     [shared.plating, { scale: 1.6, grime: 0.9, relief: 0.5, tint: '#FFDDB0', contrast: 1.6 }],
     [shared.underside, { grime: 0.7, chips: 0, relief: 0, mirror: 0 }], [shared.bulkhead, { grime: 0.9 }], [shared.hangarWall, { grime: 0.9 }],
     [FLOORING.plate, { scale: 1.4, grime: 1, chips: 0.035, relief: 0.4, mirror: 1.2, low: 0.4, tint: '#FFD8B0', rough: 0.2, metal: 0.5, warm: '#F0DCC4' }], [shared.deck, { scale: 1.4, grime: 1, mirror: 0.5 }],
@@ -2090,6 +2092,9 @@ export function build({ zones }) {
   ].filter(([m]) => m)));
   const moving = [gateSlats, box, fighter.lid, arm, dog, hanging].flat().map((x) => (x?.isObject3D ? x : x?.root ?? x?.turret ?? x?.pivot ?? x?.group)).filter((x) => x?.isObject3D);
   occlude(zone, { skip: moving });
+  // The deck mirrors the hangar itself (probe.js): its lamp bank, the craft and the open gate.
+  const decks = new Set([worn?.get(FLOORING.plate), worn?.get(shared.deck)].filter(Boolean));
+  if (decks.size) reflect(zone, { only: (o) => decks.has(o.material), mirror: 3, bulbs: 0.1, glow: 40, warm: '#FFC890', dim: 1, sharp: 0.8, streak: 0.12 });
 
   // The bank lights the parked fighter. A lower lamp reaches the tug and the
   // catwalk rail, while the blue work lights carry through the open gate.
