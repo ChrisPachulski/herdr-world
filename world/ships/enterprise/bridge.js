@@ -4,8 +4,8 @@ import { THREE, basic, box, canvasTex, cyl, fitFont, glow, sign, std, text } fro
 import { BRIDGE, TURBOLIFT } from './plan.js';
 import { factor, SECONDS as WARP_SECONDS } from './warp.js';
 import { warpTelemetry } from './flight.js';
-import { EMPTY, FACE, STATE, WORD, findable, found, keep, kelvinMaterials, ranked, recall, sessionKey } from './kit.js';
-import { occlude, palette, wear } from '../../../storyboard/shipkit.js';
+import { EMPTY, FACE, STATE, WORD, findable, found, keep, kelvinMaterials, ranked, recall, sessionKey, mirrorRoom } from './kit.js';
+import { occlude, palette, surroundings, wear } from '../../../storyboard/shipkit.js';
 
 const { CY, CZ, WALL, TAU, KEYS, kelvin: { platform, viewer, helm, tier, bearing, stations, seat } } = BRIDGE;
 export const { AREAS, DOORWAYS } = BRIDGE;
@@ -621,6 +621,7 @@ function bridgeDeck(g, m) {
     return [WALL * Math.sin(a), WALL * Math.cos(a)];
   });
   const floor = deckFinish(m.floor);
+  m.floorFinish = floor;
   deckUV(deckShape(g, floor, outline, -0.008), true);
   const rise = tier.y - CY;
   // Draw the tier up to the three straight edges of the lift apron.
@@ -1293,28 +1294,36 @@ function worn(room, m, moving) {
     ground: new THREE.Color('#3A2420').multiplyScalar(0.35),
     ahead: new THREE.Color('#9FC8D0').multiplyScalar(0.45),
   });
-  m.ceiling.color.multiplyScalar(0.62);
+  m.ceiling.color.multiplyScalar(0.5);
   m.ceiling.emissiveIntensity *= 0.5;
   // The deck polished, so the lamps stand in it; the walls glow less from within, so creases read.
-  for (const name of ['floor', 'wood']) m[name].roughness = 0.16;
-  m.deck.roughness = 0.2;
+  for (const name of ['floor', 'wood', 'floorFinish', 'deck']) if (m[name]) m[name].roughness = 0.1;
   for (const name of ['shell', 'helmShell', 'wall', 'trim', 'edge']) m[name].emissiveIntensity *= 0.6;
-  const base = { ship, room: 'room', ahead: 0, tint: '#FBFAF6', dirt: '#3A3634', scale: 2.4, grime: 0.4, chips: 0.006, relief: 0.2, bare: '#D4D8DA', contrast: 1.2, mirror: 0, fill: 0.9 };
+  // What its polished deck and chrome mirror: a near-black ceiling crossed by warm light bars,
+  // the ring of white lit consoles at eye height, and the lamps over the stations.
+  surroundings(ship, mirrorRoom({
+    ceiling: [0.02, 0.02, 0.024], floor: [0.02, 0.008, 0.006], walls: [0.06, 0.055, 0.05], bays: 9,
+    lamps: [[[5, 4, 3], 0.9, 6, 0.004], [[5, 4.2, 3.2], 0.42, 14, 0.0015], [[6, 5.4, 4.6], 0.1, 22, 0.0012], [[0.4, 1.6, 1.8], 1.4, 1, 0.08]],
+  }));
+  const base = { ship, room: ship, ahead: 0, tint: '#FBFAF6', dirt: '#3A3634', scale: 2.4, grime: 0.4, chips: 0.006, relief: 0.2, bare: '#D4D8DA', contrast: 1.2, mirror: 0, fill: 0.9 };
   const tuned = {
-    floor: { grime: 0.5, chips: 0.004, relief: 0.15, mirror: 0.5, dirt: '#2A1614', bare: '#8A5A50' },
-    wood: { grime: 0.45, chips: 0, relief: 0.15, mirror: 0.55, dirt: '#2A1614' },
-    deck: { grime: 0.45, chips: 0.004, relief: 0.15, mirror: 0.4 },
+    floor: { grime: 0.25, chips: 0, relief: 0.1, mirror: 3.6, spread: 0.12, dirt: '#2A1614', bare: '#8A5A50' },
+    floorFinish: { grime: 0.2, chips: 0, relief: 0.1, mirror: 3.6, spread: 0.12, dirt: '#2A1614', bare: '#8A5A50' },
+    wood: { grime: 0.25, chips: 0, relief: 0.1, mirror: 0.8, spread: 0.12, dirt: '#2A1614' },
+    deck: { grime: 0.2, chips: 0, relief: 0.1, mirror: 4, spread: 0.12 },
     chrome: { grime: 0.3, chips: 0, relief: 0.1, mirror: 0.7 },
     alloy: { grime: 0.35, chips: 0, relief: 0.15, mirror: 0.55 },
     trim: { grime: 0.45, mirror: 0.35 },
     leather: { grime: 0.35, chips: 0, relief: 0.2, spread: 0.2, dirt: '#2A1210' },
     cushion: { grime: 0.35, chips: 0, relief: 0.2 },
-    ceiling: { grime: 0.55, chips: 0, relief: 0.2, fill: 0.7 },
+    deckLens: { grime: 0.05, chips: 0, relief: 0, spread: 0, mirror: 3, fill: 0.6 },
     wall: { grime: 0.5, chips: 0.004 },
   };
-  for (const name of ['shell', 'helmShell', 'wall', 'ceiling', 'trim', 'chrome', 'black', 'edge', 'leather', 'cushion', 'seam', 'floor', 'wood', 'porcelain', 'alloy', 'graphite', 'deck']) {
+  // The ceiling is left unworn, smooth and dark; the white deck tiles mirror the lamps.
+  m.deckLens.roughness = 0.1;
+  for (const name of ['shell', 'helmShell', 'wall', 'deckLens', 'trim', 'chrome', 'black', 'edge', 'leather', 'cushion', 'seam', 'floor', 'floorFinish', 'wood', 'porcelain', 'alloy', 'graphite', 'deck']) {
     const material = m[name];
-    if (!material?.isMeshStandardMaterial || material.transparent || material.map) continue;
+    if (!material?.isMeshStandardMaterial || material.transparent || (material.map && name !== 'floorFinish')) continue;
     wear(material, { ...base, ...tuned[name] });
   }
   occlude(room, { skip: moving.filter(Boolean) });

@@ -181,3 +181,41 @@ export function lightBar(parent, mats, at, length, turn = 0) {
   box(fitting, 0.063, length, 0.01, mats.white, 0, 0, 0.03, false);
   return fitting;
 }
+
+// What a room's polished metal mirrors (wear.js surroundings): an equirectangular picture of a
+// room, a base colour falling from `ceiling` above to `floor` below, a band of lit walls round
+// the horizon (`walls`, with `bays` bright panels round it), and lamps as bright spots, each
+// [colour as rgb, latitude, longitude count round the room, size]. Made the first time a worn
+// material asks for it, so never under Node.
+export function mirrorRoom({ ceiling = [0.02, 0.02, 0.02], floor = [0.01, 0.01, 0.01], walls = [0.2, 0.2, 0.2], bays = 8, lamps = [] }) {
+  return () => {
+    const [w, h] = [256, 128];
+    const data = new Uint16Array(w * h * 4);
+    const spots = lamps.flatMap(([ink, lat, count, size]) => Array.from({ length: count }, (_, i) => {
+      const lon = ((i + 0.5) / count) * 2 * Math.PI;
+      return { ink, size, d: [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)] };
+    }));
+    for (let j = 0; j < h; j += 1) {
+      const lat = ((j + 0.5) / h - 0.5) * Math.PI;
+      for (let i = 0; i < w; i += 1) {
+        const lon = ((i + 0.5) / w - 0.5) * 2 * Math.PI;
+        const d = [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)];
+        const k = 0.5 + 0.5 * d[1];
+        const band = Math.exp(-(((d[1] - 0.12) / 0.18) ** 2)) * (0.35 + 0.65 * Math.max(0, Math.sin(lon * bays)) ** 4);
+        const rgb = [0, 1, 2].map((c) => floor[c] + (ceiling[c] - floor[c]) * k + walls[c] * band);
+        for (const { ink, size, d: l } of spots) {
+          const s = Math.exp(-((d[0] - l[0]) ** 2 + (d[1] - l[1]) ** 2 + (d[2] - l[2]) ** 2) / size);
+          for (let c = 0; c < 3; c += 1) rgb[c] += ink[c] * s;
+        }
+        rgb.forEach((v, c) => { data[(j * w + i) * 4 + c] = THREE.DataUtils.toHalfFloat(v); });
+        data[(j * w + i) * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+      }
+    }
+    const texture = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+    texture.mapping = THREE.EquirectangularReflectionMapping;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearFilter;
+    texture.needsUpdate = true;
+    return texture;
+  };
+}
