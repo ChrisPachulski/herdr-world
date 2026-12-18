@@ -1380,7 +1380,7 @@ export function build({ zones }) {
   const g = zones.cockpit;
   const M = materials();
   const own = { now: 0, jumpAt: null, homeAt: -99, openAt: -99, bank: { on: false, thrown: 0 }, rows: [] };
-  M.pale.color.set('#9CA4AC');
+  M.pale.color.set('#7A8188');
   M.pale.emissive.set('#24272B');
   M.plate.color.set('#5F676D');
   M.plate.emissive.set('#23282B');
@@ -1391,7 +1391,8 @@ export function build({ zones }) {
   M.machinery.color.set('#717C81');
   M.machinery.emissive.set('#20262A');
   M.quilt.map = quilting();
-  M.quilt.color.set('#343940');
+  M.quilt.color.set('#1E2124');
+  M.quilt.roughness = 0.5;
   M.leather.color.set('#9D6949');
   M.leather.roughness = 0.52;
   M.harness.color.set('#536883');
@@ -1460,14 +1461,18 @@ export function build({ zones }) {
   // soiled. Glass, screens and lamps are left clean. Then the room's own shade (shade.js), less
   // the levers, the scanner's sweep and the floor hatch, which move.
   const worn = (material, o = {}) => wear(material, { scale: 2.2, grime: 0.85, chips: 0.03, relief: 0.45, bare: '#A9ACAE', dirt: '#2E2A26', contrast: 1.4, mirror: 0.4, ...o });
-  worn(M.pale);
+  worn(M.pale, { grime: 1, chips: 0.04, contrast: 1.7 });
   worn(M.plate, { scale: 1.6, grime: 0.95, chips: 0.045, relief: 0.55, mirror: 0.5 });
   for (const material of [M.frame, M.dark, M.machinery]) worn(material, { chips: 0.045 });
   worn(M.chrome, { grime: 0.5, chips: 0, relief: 0.2, mirror: 0.7 });
-  worn(M.quilt, { scale: 1.8, grime: 0.7, chips: 0, relief: 0.3, spread: 0.15, mirror: 0 });
+  worn(M.quilt, { scale: 1.8, grime: 0.6, chips: 0, relief: 0.5, spread: 0.15, mirror: 0, ahead: 0.35, tint: '#E8E4DE', fill: 0.6 });
+  // The etched floor plates and their perforations, grimed dark as the deck is.
+  fittings.etched.color.set('#8A8E92');
+  worn(fittings.etched, { scale: 1.6, grime: 1, chips: 0.03, relief: 0.4, mirror: 0.45 });
   for (const material of [M.leather, M.harness, fittings.grip]) worn(material, { grime: 0.2, chips: 0, relief: 0.2, spread: 0.15, mirror: 0 });
-  // The rolls cast the shade but do not take it: between them it reads as dark blotches.
-  const padding = new Set([M.leather, M.harness, fittings.grip]);
+  // The rolls and the quilting cast the shade but do not take it: between them it reads as dark blotches.
+  // The quilting is left out too, or its join with the walls reads as smudges.
+  const padding = new Set([M.leather, M.harness, fittings.grip, M.quilt]);
   occlude(g, { skip: [own.levers, own.sweep, g.getObjectByName('milano-floor-hatch')].filter(Boolean), only: (part) => !padding.has(part.material), wide: 0.16, strength: 0.75 });
   return own;
 }
