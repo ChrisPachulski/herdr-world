@@ -376,6 +376,17 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   the picture again. Ultra is everything, the curved glass's reflections included; each
   level below leaves out more. Medium until the owner picks one; the bridge keeps the pick
   for that machine, and the page loads again where the owner stood.
+- **Ship sounds** (2026-12-17, redone 2026-12-18). A ship may have up to five sounds of its own,
+  in `world/ships/<id>/sound/`: the way in, the cabin, the engine, the launch and the jump.
+  Only sounds the owner has heard against the ship's film or show and kept go in; `SOUNDS` in
+  `world/sound.js` lists them, and anything not listed is silent. The first round (160 files)
+  was taken out the day it went in: every ship sounded like a car. Kept so far: the Falcon,
+  TIE and Enterprise engines, and the TARDIS's wheeze for its launch and jump, made from
+  nothing but numbers. `world/sound.js` plays them from what the ships and the owner are doing;
+  a docked ship is heard faintly from 16 m, and everything drops back while a session window is
+  open. Sound is off until the owner turns it on: M turns it on and off on any screen, and
+  off, quiet or full is picked in Systems' head, beside the graphics level, and kept in the
+  browser. A hidden page is silent.
 - **The full-screen window** (binding, 2026-11-22). The session window fills the screen:
   a plate in the top bar naming the space, its machine and its ship, with renaming (Shift
   F2); the sessions as tabs under it, a waiting one red with how long it has waited, the

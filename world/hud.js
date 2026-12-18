@@ -14,6 +14,7 @@ import { createSessions } from './sessions.js';
 import { createDrafts } from './drafts.js';
 import { guardAnswer } from './answer-keys.js';
 import { LEVEL, LEVELS } from './graphics.js';
+import { LEVELS as LOUDNESS } from './sound.js';
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
 const ARROWS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below']];  // short, so the answers take two rows, not three
 const SPARE_KEYS = [...ARROWS, ['enter', 'Enter', 'Accept the highlighted answer'], ['1', '1', 'First answer'], ['2', '2', 'Second answer'], ['3', '3', 'Third answer']];
@@ -1498,6 +1499,40 @@ export function createHud({ token, canvas, stale }) {
   }
   graphics.append(graphicsName, levels, graphicsLine);
 
+  // How loud the ships are (sound.js), beside the graphics level and drawn as it is. It is heard
+  // at once and kept in this browser, so there is nothing to wait for. Without the deck there is
+  // nothing to hear, and the row is left out.
+  const loudness = document.createElement('div');
+  loudness.className = 'graphics';
+  loudness.hidden = true;
+  loudness.setAttribute('role', 'group');
+  loudness.setAttribute('aria-label', 'Ship sounds');
+  let heard = null;                                 // the ships' sounds, once the deck hands them over
+  function showHeard() {
+    for (const each of loudness.querySelectorAll('button')) each.setAttribute('aria-pressed', String(each.textContent === heard?.level()));
+  }
+  function hearing(sound) {
+    heard = sound;
+    const name = document.createElement('span');
+    name.className = 'graphics-name';
+    name.textContent = 'Ship sounds';
+    const picks = document.createElement('div');
+    picks.className = 'graphics-levels';
+    picks.append(...LOUDNESS.map((level) => {
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.textContent = level;
+      pick.setAttribute('aria-pressed', String(level === sound.level()));
+      pick.addEventListener('click', () => {
+        sound.choose(level);
+        showHeard();
+      });
+      return pick;
+    }));
+    loudness.replaceChildren(name, picks);
+    loudness.hidden = false;
+  }
+
   async function pickLevel(level) {
     if (graphicsBusy) return;
     graphicsBusy = true;
@@ -1528,7 +1563,7 @@ export function createHud({ token, canvas, stale }) {
   const withGraphics = (extra) => {
     const head = document.createDocumentFragment();
     if (extra) head.append(extra);
-    head.append(graphics, sessions.alerts);
+    head.append(graphics, loudness, sessions.alerts);
     return head;
   };
   // The seat's and the room's screens, which offer New space, offer Change ship just after it.
@@ -1556,6 +1591,7 @@ export function createHud({ token, canvas, stale }) {
     keys: [
       { title: 'Moving', rows: [['W A S D / ↑ ↓', 'Walk'], ['Shift', 'Run while held'], ['Space', 'Jump'], ['Q E / ← →', 'Turn'], ['Mouse', 'Look around, once the deck is clicked or a step taken'], ['Esc', 'Let the mouse go'], ['G', 'Glide to where you aim']] },
       { title: 'Going places', rows: [['N', 'Open the waiting agent, ship or crew bay console you face, or else the next that needs you'], ['Tab', 'Go to the next that needs you'], ['1 – 5', "Look over a machine's ships"], ['F / Click', 'Board the ship you face'], ['F / Click', "Open the session of the ship's pilot you face"], ['B', 'Board the nearest ship'], ['Space / Enter', 'While droids tow ships in or out: skip to the end']] },
+      { title: 'Sound', rows: [['M', 'Ship sounds off, or back on (off to begin with)']] },
     ],
     meta: () => [['Fleet', fleetLine()], ['Bridge', bridgeLine()]],
     head: () => withGraphics(),
@@ -1569,6 +1605,7 @@ export function createHud({ token, canvas, stale }) {
     ],
     keys: [
       { title: 'The session', rows: [['Enter', 'Send the reply'], ['Shift Enter', 'New line'], ['R', 'Start a reply'], ['Ctrl C', 'Stop it while it works'], ['\u2190 / \u2192  or  [ / ]', 'The session beside it'], ['↑ ↓ / Page Up, Down', 'Scroll the conversation'], ['N', 'The next one that needs you'], ['A', 'New session in this space'], ['F2', 'Rename the session'], ['Shift F2', 'Rename the space'], ['Esc', 'Close the window']] },
+      { title: 'Sound', rows: [['M', 'Ship sounds off, or back on']] },
       { title: 'Answering a question', rows: [['1 – 9', 'Pick an answer'], ['Enter', 'Then send it'], ['↑ / ↓', 'Move its own pointer'], ['Esc', 'Close the window without answering']] },
       { title: 'New session', rows: [['← → ↑ ↓', 'Pick a launcher'], ['Enter', 'Start it'], ['Any letter', 'Type another launcher'], ['Esc', 'Put the drawer away']] },
       { title: 'Renaming', rows: [['Enter', 'Save the new name'], ['Esc', 'Keep the old name']] },
@@ -1623,6 +1660,14 @@ export function createHud({ token, canvas, stale }) {
         act();
         return;
       }
+    }
+    // M turns the ships' sounds off, or back on to the level they were last on, on any screen.
+    if (event.code === 'KeyM' && heard && !typing(event.target) && !event.metaKey && !event.ctrlKey && !event.altKey && !event.repeat) {
+      event.preventDefault();
+      heard.toggle();
+      showHeard();
+      toast(`Ship sounds ${heard.level()}`);
+      return;
     }
     // R starts a reply when the reply box is on show and does not have the keyboard.
     if (event.code === 'KeyR' && openKey && !el('panel-form').hidden && !typing(event.target) && !el('panel-text').disabled && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -1739,6 +1784,7 @@ export function createHud({ token, canvas, stale }) {
   showCorner();
 
   return {
+    hearing,
     attach(deck) {
       ({ walker, fleet, ships, board, helm, away, here, podium, screen, targets, pilots } = deck);
       el('enter-go').disabled = false;

@@ -24,6 +24,7 @@ herdr-world is a first-person 3D view over Herdr, the terminal multiplexer for c
 - **Start and close work.** New sessions and new spaces start from the page with your own launcher aliases; a new space's ship is towed out of the stores by droids.
 - **Fly to a space.** Every space has its own solar system: its first session is the planet, the rest are moons.
 - **Thirty-two ships, walked or beamed into.** Twelve original designs and twenty guests built as likenesses of the ships they are named for, each with rooms of its own. The TARDIS is bigger on the inside.
+- **Ship sounds.** Ships can have sounds of their own, each kept only after it was heard against the ship's film or show: so far the Falcon, TIE fighter and Enterprise engines and the TARDIS's wheeze. Sound is off until you turn it on: **M** turns it on and off, and **Y** (Systems) sets it to quiet or full. Nothing plays before your first click or key.
 - **Plain JavaScript.** A Node bridge with no dependencies and a page of ES modules with three.js kept in `vendor/`. No build step.
 
 ## Quick start
@@ -192,4 +193,5 @@ herdr-world's own code and original designs are under the [MIT licence](LICENSE)
 
 - three.js, in `vendor/three/`, is under the MIT licence (`vendor/three/LICENSE`); the copy of Mapbox Earcut inside it is under the ISC licence (`vendor/three/LICENSE-earcut`).
 - The fonts in `world/fonts/` are under the SIL Open Font License 1.1; each family's notice and licence text is in `world/fonts/licenses/`.
+- The Falcon, TIE fighter and Enterprise engine sounds in `world/ships/*/sound/` were generated for this project with ElevenLabs from written descriptions; none is taken from a film, series or game. They are not under the MIT licence: ElevenLabs' terms let them be used only as part of herdr-world, not taken out and used or passed on as sound files on their own. The TARDIS's sounds were synthesised for this project from scratch and are under the MIT licence like the code.
 - This is a fan-made project. The twenty guest ships and the crew's two droids are likenesses built by hand for it, in code and in Blender, after the films, series and games they come from, down to the markings their originals carry. Their names, designs and marks belong to their owners. herdr-world is not affiliated with, sponsored by or endorsed by any of them, and the MIT licence does not cover those names, designs and marks.

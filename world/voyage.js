@@ -1419,6 +1419,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   // flight. hud.js asks for it each frame while the owner is not simply walking the deck.
   const SKIP = { id: 'skip', name: 'Skip to the end', key: 'Space', icon: 'skip', act: () => skipAhead() };
   const LOOK = ['Q E / ← →', 'Look around'];
+  const SOUND = ['M', 'Ship sounds off, or back on'];   // hud.js handles it on every screen
   const MOUSE = ['Drag / Edge', 'Look around with the mouse: drag, or rest the cursor at an edge'];
   const screens = {
     porch: {
@@ -1427,7 +1428,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         { id: 'to-helm', name: 'To the helm', key: 'N / H', icon: 'helm', act: toHelm, when: canHelm },
         { id: 'get-out', name: 'Back to the deck', key: 'Esc', icon: 'exit', act: () => cabin.leave(), power: true },
       ],
-      keys: [{ title: 'Outside the doors', rows: [['W A S D', 'Walk: in through the doors, or away'], ['Space', 'Jump'], LOOK, MOUSE, ['F / Click', 'Open the doors, or beam from the pad'], ['Esc', 'Back to the deck']] }],
+      keys: [{ title: 'Outside the doors', rows: [['W A S D', 'Walk: in through the doors, or away'], ['Space', 'Jump'], LOOK, MOUSE, ['F / Click', 'Open the doors, or beam from the pad'], SOUND, ['Esc', 'Back to the deck']] }],
     },
     seat: {
       title: 'In the seat',
@@ -1437,7 +1438,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         { id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => !panelOpen() },
         { id: 'get-out', name: 'Get out', key: 'Esc', icon: 'exit', act: getOut, power: true },
       ],
-      keys: [{ title: 'The seat', rows: [['1 – 9', 'Open that session'], LOOK, MOUSE, ['Esc', 'Stand up where there is a room, or else get out']] }],
+      keys: [{ title: 'The seat', rows: [['1 – 9', 'Open that session'], LOOK, MOUSE, SOUND, ['Esc', 'Stand up where there is a room, or else get out']] }],
     },
     room: {
       title: 'On foot aboard',
@@ -1447,7 +1448,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         { id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => !panelOpen() },
         { id: 'get-out', name: 'Step outside', key: 'Esc', icon: 'exit', act: () => cabin.leave(), power: true },
       ],
-      keys: [{ title: 'On foot aboard', rows: [['W A S D', 'Walk'], ['Space', 'Jump'], LOOK, MOUSE, ['F / Click', 'Use the control the dot is on'], ['Esc', 'Step outside']] }],
+      keys: [{ title: 'On foot aboard', rows: [['W A S D', 'Walk'], ['Space', 'Jump'], LOOK, MOUSE, ['F / Click', 'Use the control the dot is on'], SOUND, ['Esc', 'Step outside']] }],
     },
     orbit: {
       title: 'In orbit',
@@ -1456,9 +1457,9 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         { id: 'look-out', name: 'Look out, or back in', key: 'V', icon: 'eye', act: () => lookOut(view === 'inside'), when: inside },
         { id: 'home', name: 'Back to base', key: 'B', icon: 'home', act: () => home(), power: true },
       ],
-      keys: [{ title: 'In orbit', rows: [['1 – 9', 'Fly to that session: the planet is the first, the moons the rest'], LOOK, MOUSE, ['Backspace / Home', 'Back to base, as B does'], ['Esc', 'Get up from the seat, in a ship with a room']] }],
+      keys: [{ title: 'In orbit', rows: [['1 – 9', 'Fly to that session: the planet is the first, the moons the rest'], LOOK, MOUSE, ['Backspace / Home', 'Back to base, as B does'], SOUND, ['Esc', 'Get up from the seat, in a ship with a room']] }],
     },
-    flight: { title: 'In flight', tools: [{ ...SKIP, when: skippable }, { id: 'to-helm', name: 'To the helm', key: 'N / H', icon: 'helm', act: toHelm, when: canHelm }], keys: [{ title: 'In flight', rows: [['Space / Enter', 'Skip to the end: in orbit, or home on the berth'], ['Esc', 'Skip to the end, or get up from a seat in a ship with a room']] }] },
+    flight: { title: 'In flight', tools: [{ ...SKIP, when: skippable }, { id: 'to-helm', name: 'To the helm', key: 'N / H', icon: 'helm', act: toHelm, when: canHelm }], keys: [{ title: 'In flight', rows: [['Space / Enter', 'Skip to the end: in orbit, or home on the berth'], SOUND, ['Esc', 'Skip to the end, or get up from a seat in a ship with a room']] }] },
   };
   function screen() {
     if (mode === 'base') return null;
@@ -1586,6 +1587,13 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     here: () => (mode === 'aboard' && ship ? { machine: ship.machine, ship: ship.id, empty: berthed().length === 0, docked: sorties.track(ship.key)?.state === 'docked', leave: setDown } : null),
     // True whenever the owner is not simply walking the deck.
     busy: () => mode !== 'base',
+    // What sound.js needs to know of the trip: the ship the owner is in, whether it is watched from
+    // outside, whether it is out in another system, and whether it is in its jump just now.
+    heard: () => (mode === 'base' || !ship ? { aboard: null, orbit: false, leaving: false } : {
+      aboard: { id: ship.id, key: ship.key, outside: !!watch || !!vortex || view === 'outside' || ['launch', 'warp', 'arrive', 'back'].includes(mode) || (mode === 'orbit' && !inside()) },
+      orbit: !!cosmos,
+      leaving: ['jump', 'warp', 'vortex'].includes(mode),
+    }),
     // The ship the owner is in, boarding or flying, by its key; null on the deck.
     holding: () => (mode !== 'base' && ship ? ship.key : null),
     // The hull flown out in space (the system, or the jump), for the walks to read; null at the station.

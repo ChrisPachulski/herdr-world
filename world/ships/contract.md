@@ -708,3 +708,15 @@ any other ship is shown.
 - `herdrWorld.voyage.drop('tardis', 'pool')` does the same from the console, and
   `herdrWorld.voyage.goTo('wardrobe')` or `goTo([x, y, z], facing)` moves the owner once
   inside. `herdrWorld.voyage.press('flight')` works a control by its id.
+
+## What it sounds like
+
+A ship may have a folder `sound/` in its own folder with up to five mp3 files, 44.1 kHz at a
+constant rate, and no two ships share one: `cabin` (all round while aboard), `engine` (from the
+ship itself), `launch`, `jump` and `board` (the way in and out). `SOUNDS` in `world/sound.js`
+lists the ones there are; a sound goes in only once the owner has heard it against the ship's
+film or show and kept it, and a ship or kind not listed is silent. `world/sound.js` plays them; a
+ship's own files never do. `cabin` and `engine` run on without a seam: the file holds the sound
+once round (`ROUND` in `world/sound.js`) with `MARGIN` more of it before and after. A ship that
+fades from its berth is heard by its `launch` alone, both ways. `world/sound.test.mjs` checks that
+every listed file is there and its own, and that no file is there unlisted.
