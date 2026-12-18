@@ -27,6 +27,10 @@ function secondsOf(bytes) {
   return (frames * 1152) / 44100;
 }
 
+test('every ship but the TARDIS has an engine', () => {
+  for (const { id } of CATALOG) assert.equal(has(id, 'engine'), id !== 'tardis', id);
+});
+
 test('every sound SOUNDS names is there, its own, of a length it can be played at, and no file is there unnamed', () => {
   const ids = new Set(CATALOG.map(({ id }) => id));
   const seen = new Map();
@@ -56,7 +60,7 @@ test('every sound SOUNDS names is there, its own, of a length it can be played a
 });
 
 test('a ship or kind not in SOUNDS is never asked for', () => {
-  assert.equal(hear({ ...still, beside: { id: 'mule', at: EYE, off: 1 } }).engine, null);
+  assert.equal(hear({ ...still, beside: { id: 'tardis', at: EYE, off: 1 } }).engine, null);
   assert.deepEqual(cues(still, { ...still, aboard: { id: 'mule', key: 'a:mule', outside: false } }), []);
   assert.equal(hear({ ...still, beside: { id: 'falcon', at: EYE, off: 1 } }).engine.id, 'falcon');
 });
