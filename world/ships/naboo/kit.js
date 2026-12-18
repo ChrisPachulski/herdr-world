@@ -165,22 +165,53 @@ function horizon(sky) {
 // on the first picture the hull is drawn in and every `every` pictures after; until then the
 // materials keep the painted hall. Hang what this returns on one mesh of the hull as its
 // onBeforeRender, with the material that mesh draws in as `watch`.
+//
+// The cube is caught a step a frame, so no frame is held up by it: the first time a scene is caught
+// (and again with the land round it), the programs it is drawn with into the cube (untoned, in
+// linear colour, so every material needs a program of its own for it) are compiled a few
+// milliseconds' worth at a time and off the page's thread where the browser can
+// (renderer.compileAsync), as storyboard/wear/probe.js does for a room; then one face of the cube a
+// frame; then, the first time only, the hull's materials compiled with the cube in them before it is
+// swapped in (set in place at once, they would compile on the frame they are next drawn).
 export function liveSurroundings(g, materials, watch, centre, every = 90) {
   const target = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
   const camera = new THREE.CubeCamera(0.3, 6000, target);
   const spot = new THREE.Vector3();
+  const compiled = new WeakMap();                     // scene -> Set of 'land' / 'bare' it is compiled for
   let count = 0;
   let busy = false;
+  let swapped = false;
   let background;
   let stage;
-  const capture = (renderer, scene) => {
+  let view = null;
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  // Each step's milliseconds, for the line logged once the cube is first in.
+  const steps = [];
+  const tick = (name, t) => { if (!swapped) steps.push([name, performance.now() - t]); };
+  const some = (list) => ({ traverse: (fn) => list.forEach(fn), traverseVisible: () => {} });
+  const firstUse = async (renderer, list) => {
+    const programs = new Set();
+    for (const m of list) for (const program of renderer.properties.get(m).programs?.values() ?? []) programs.add(program);
+    let until = 0;
+    for (const program of programs) {
+      if (performance.now() > until) {
+        await frame();
+        until = performance.now() + 4;
+      }
+      program.getUniforms();
+    }
+  };
+  // The scene as the cube sees it: the hull hidden, the land round the point where the sky is daylit.
+  const stand = (renderer, scene) => {
     const shown = g.visible;
-    const shadows = renderer.shadowMap.autoUpdate;
     g.visible = false;
-    renderer.shadowMap.autoUpdate = false;
     g.localToWorld(spot.set(...centre));
     camera.position.copy(spot);
     camera.updateMatrixWorld();
+    if (camera.coordinateSystem !== renderer.coordinateSystem) {
+      camera.coordinateSystem = renderer.coordinateSystem;
+      camera.updateCoordinateSystem();
+    }
     // Under a daylit sky the cube also catches the land the ship climbs from: dark green hills
     // below a bright horizon, so the belly goes dark olive-bronze and the back carries the sky (frame 10).
     const land = daylit(scene.background) ? horizon(scene.background) : null;
@@ -189,20 +220,112 @@ export function liveSurroundings(g, materials, watch, centre, every = 90) {
       land.updateMatrixWorld();
       scene.add(land);
     }
-    try {
-      camera.update(renderer, scene);
-    } finally {
+    return () => {
       if (land) scene.remove(land);
-      renderer.shadowMap.autoUpdate = shadows;
       g.visible = shown;
-      busy = false;
+    };
+  };
+  const capture = async (renderer, scene) => {
+    // The programs for the cube, a slice a frame, the cube's target bound and the scene stood as the
+    // cube sees it while they are made; each slice's ready before the next is begun.
+    const kind = daylit(scene.background) ? 'land' : 'bare';
+    const known = compiled.get(scene) ?? new Set();
+    compiled.set(scene, known);
+    if (!known.has(kind)) {
+      // What is shown, but the hull; one of each material on a like geometry (more would only look
+      // up the same program).
+      const things = [];
+      const hull = new Set();
+      const seen = new Set();
+      g.traverse((o) => hull.add(o));
+      scene.traverseVisible((o) => {
+        if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || hull.has(o)) return;
+        const key = [o.type, ...[o.material].flat().map((m) => m?.id), ...Object.keys(o.geometry?.attributes ?? {}), ...Object.keys(o.geometry?.morphAttributes ?? {})].join();
+        if (seen.has(key)) return;
+        seen.add(key);
+        things.push(o);
+      });
+      if (kind === 'land') things.push(horizon(scene.background));
+      for (let i = 0; i < things.length;) {
+        await frame();
+        const until = performance.now() + 4;
+        const slice = [];
+        while (i < things.length && (performance.now() < until || !slice.length) && slice.length < 12) slice.push(things[i++]);
+        const t = performance.now();
+        const back = stand(renderer, scene);
+        const was = [renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel()];
+        let made;
+        try {
+          renderer.setRenderTarget(target, 0);
+          made = renderer.compileAsync(some(slice), camera.children[0], scene);
+        } finally {
+          renderer.setRenderTarget(...was);
+          back();
+        }
+        tick('compile', t);
+        await made;
+      }
+      // Each program first used (its uniforms looked up, three's onFirstUse), a slice a frame.
+      await firstUse(renderer, things.flatMap((o) => [o.material].flat()));
+      known.add(kind);
     }
+    // The cube, a face a frame, the shadows as the page last drew them; mipmaps made with the last.
+    for (let face = 0; face < 6; face += 1) {
+      await frame();
+      const t = performance.now();
+      const back = stand(renderer, scene);
+      const shadows = renderer.shadowMap.autoUpdate;
+      const xr = renderer.xr.enabled;
+      const was = [renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel()];
+      const mipmaps = target.texture.mipmapsAutoUpdate;
+      try {
+        renderer.shadowMap.autoUpdate = false;
+        renderer.xr.enabled = false;
+        if (face < 5) target.texture.mipmapsAutoUpdate = false;
+        renderer.setRenderTarget(target, face, 0);
+        if (renderer.state.buffers.depth.getReversed() && renderer.autoClear === false) renderer.clearDepth();
+        renderer.render(scene, camera.children[face]);
+      } finally {
+        target.texture.mipmapsAutoUpdate = mipmaps;
+        renderer.setRenderTarget(...was);
+        renderer.xr.enabled = xr;
+        renderer.shadowMap.autoUpdate = shadows;
+        back();
+      }
+      tick('face', t);
+    }
+    target.texture.needsPMREMUpdate = true;
+    if (swapped) return;
+    // The hull's materials with the cube in them, compiled for the page while they still show the
+    // painted hall: each is given the cube only while compileAsync makes its program, which three
+    // keeps for the material, so the swap after finds it made.
+    await frame();
+    const meshes = [];
+    g.traverse((o) => { if (o.isMesh && materials.includes(o.material)) meshes.push(o); });
+    const kept = materials.map((m) => [m, m.envMap]);
+    let made;
+    const t = performance.now();
+    try {
+      for (const m of materials) m.envMap = target.texture;
+      made = renderer.compileAsync(some(meshes), view, scene);
+    } finally {
+      for (const [m, envMap] of kept) m.envMap = envMap;
+    }
+    tick('hull compile', t);
+    await made;
+    await firstUse(renderer, materials);
+    await frame();
+    const t2 = performance.now();
     for (const m of materials) {
       if (m.envMap === target.texture) continue;
       m.envMap = target.texture;
       m.envMapIntensity *= 1.8;
       m.needsUpdate = true;
     }
+    tick('swap', t2);
+    swapped = true;
+    const [name, ms] = steps.reduce((a, b) => (b[1] > a[1] ? b : a));
+    console.info(`naboo cube: first caught over ${steps.length} steps, the longest ${ms.toFixed(1)} ms (${name}), programs ${renderer.info.programs?.length}`);
   };
   // The cube is caught after the picture being drawn is finished, never in the middle of it, and
   // only from a picture drawn straight to the screen.
@@ -211,9 +334,10 @@ export function liveSurroundings(g, materials, watch, centre, every = 90) {
     if (stage === scene && background === scene.background && count++ % every !== 0) return;
     stage = scene;
     background = scene.background;
+    view = eye;
     count = count || 1;
     busy = true;
-    queueMicrotask(() => capture(renderer, scene));
+    capture(renderer, scene).catch((error) => console.error('FAILED: the Naboo\'s chrome did not catch its surroundings.', error)).finally(() => { busy = false; });
   };
 }
 
