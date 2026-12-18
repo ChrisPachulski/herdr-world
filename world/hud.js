@@ -14,6 +14,7 @@ import { createSessions } from './sessions.js';
 import { createDrafts } from './drafts.js';
 import { guardAnswer } from './answer-keys.js';
 import { LEVEL, LEVELS } from './graphics.js';
+import { LEVELS as LOUDNESS } from './sound.js';
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
 const ARROWS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below']];  // short, so the answers take two rows, not three
 const SPARE_KEYS = [...ARROWS, ['enter', 'Enter', 'Accept the highlighted answer'], ['1', '1', 'First answer'], ['2', '2', 'Second answer'], ['3', '3', 'Third answer']];
@@ -1498,6 +1499,35 @@ export function createHud({ token, canvas, stale }) {
   }
   graphics.append(graphicsName, levels, graphicsLine);
 
+  // How loud the ships are (sound.js), beside the graphics level and drawn as it is. It is heard
+  // at once and kept in this browser, so there is nothing to wait for. Without the deck there is
+  // nothing to hear, and the row is left out.
+  const loudness = document.createElement('div');
+  loudness.className = 'graphics';
+  loudness.hidden = true;
+  loudness.setAttribute('role', 'group');
+  loudness.setAttribute('aria-label', 'Ship sounds');
+  function hearing(sound) {
+    const name = document.createElement('span');
+    name.className = 'graphics-name';
+    name.textContent = 'Ship sounds';
+    const picks = document.createElement('div');
+    picks.className = 'graphics-levels';
+    picks.append(...LOUDNESS.map((level) => {
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.textContent = level;
+      pick.setAttribute('aria-pressed', String(level === sound.level()));
+      pick.addEventListener('click', () => {
+        sound.choose(level);
+        for (const each of picks.children) each.setAttribute('aria-pressed', String(each === pick));
+      });
+      return pick;
+    }));
+    loudness.replaceChildren(name, picks);
+    loudness.hidden = false;
+  }
+
   async function pickLevel(level) {
     if (graphicsBusy) return;
     graphicsBusy = true;
@@ -1528,7 +1558,7 @@ export function createHud({ token, canvas, stale }) {
   const withGraphics = (extra) => {
     const head = document.createDocumentFragment();
     if (extra) head.append(extra);
-    head.append(graphics, sessions.alerts);
+    head.append(graphics, loudness, sessions.alerts);
     return head;
   };
   // The seat's and the room's screens, which offer New space, offer Change ship just after it.
@@ -1739,6 +1769,7 @@ export function createHud({ token, canvas, stale }) {
   showCorner();
 
   return {
+    hearing,
     attach(deck) {
       ({ walker, fleet, ships, board, helm, away, here, podium, screen, targets, pilots } = deck);
       el('enter-go').disabled = false;
