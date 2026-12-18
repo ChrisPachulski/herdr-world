@@ -1,7 +1,8 @@
 // Kelvin engineering plant and the service crawlway. Static machinery is batched by finish.
 import { THREE, std, basic, box, cyl, glow, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
 import { ENGINEERING, SHUTTLEBAY } from './plan.js';
-import { alarm, alertPanel, flash, found, findable, hitBox } from './kit.js';
+import { alarm, alertPanel, flash, found, findable, hitBox, mirrorRoom } from './kit.js';
+import { occlude, palette, surroundings, wear } from '../../../storyboard/shipkit.js';
 
 const { X, Y, Z, FORE, PORT, STARBOARD, RAIL, HATCH, TUBE, LANDING, DOOR, UNIT, GALLERY, LADDER, OUT, ALONE, UP, FOOT, STAND_IN, PLANT, galleries } = ENGINEERING;
 export const { AREAS, DOORWAYS } = ENGINEERING;
@@ -379,6 +380,7 @@ function rail(heap, from, to, material = yellow, posts = 3) {
 function shell(zone) {
   const heap = pile(zone);
   const deck = painted('#A7B1AD', plates, 7, 6, { rough: 0.55, metal: 0.18 });
+  deck.userData.finish = 'deck';
   const liner = painted('#718588', plates, 3, 1.3, { rough: 0.6, emissive: '#263B3C', ei: 0.28 });
   const tray = painted('#606966', grate, 1, 8, { rough: 0.49, metal: 0.26, emissive: '#2D3430', ei: 0.17 });
   heap.box(deck, PLANT.half * 2, 0.18, span + 0.04, [0, Y - 0.09, middle]);
@@ -923,6 +925,8 @@ function gallery(zone) {
   const { stair } = PLANT;
   const material = painted('#C9D0C7', grate, 3, 1.25, { rough: 0.57, metal: 0.21, emissive: '#303C3B', ei: 0.26 });
   const iron = painted('#A7B3AE', grate, 1, 1, { rough: 0.57, metal: 0.21, emissive: '#293938', ei: 0.25 });
+  material.userData.finish = 'gallery';
+  iron.userData.finish = 'gallery';
   const y = GALLERY.y;
   const [z0, z1] = GALLERY.z;
   const west = STARBOARD + 0.16;
@@ -1059,8 +1063,58 @@ export function build({ zones }) {
   own.alert = alarm(lamps);
   alertPanel(plant, own.alert, 1.2, 0.1, X, Y + DOOR.high + 0.85, FORE - 0.17, Math.PI);
   lamp(service, '#F5BC82', 9, 5.8, [LANDING.at[0] - 0.8, LANDING.at[1] + LANDING.tall - 0.28, LANDING.at[2]]);
-  zone.add(new THREE.HemisphereLight('#A2B7B4', '#455451', 0.55));
+  zone.add(new THREE.HemisphereLight('#A2B7B4', '#455451', 0.7));
+  worn(zone, own);
   return own;
+}
+
+// The plant's metal is worn as the Falcon's rooms are (wear.js): grime gone dark and green-grey in
+// the seams of the plates, paint chipped through on the rails and flanges, the deck and the walls
+// left nearly black where nothing lights them. Then the room's own shade (shade.js), leaving out
+// what moves: the hatch, the lift's doors, the crystals' covers, the drawer, the lever, the needles.
+// Glass, screens, lamps and anything lit from within are left as they are.
+function worn(zone, own) {
+  const ship = 'enterprise-engineering';
+  palette(ship, {
+    sky: new THREE.Color('#2C4448').multiplyScalar(0.5),
+    ground: new THREE.Color('#1A2224').multiplyScalar(0.35),
+    ahead: new THREE.Color('#7FB4BA').multiplyScalar(0.4),
+  });
+  // What its wet deck and steel mirror: a dark teal hall, cold white panels overhead, red warning
+  // lamps high round it, teal-lit machinery and amber wall lamps at eye height.
+  surroundings(ship, mirrorRoom({
+    ceiling: [0.02, 0.035, 0.04], floor: [0.005, 0.008, 0.009], walls: [0.05, 0.16, 0.17], bays: 6,
+    lamps: [[[5, 5.6, 6], 1.0, 4, 0.01], [[5, 0.4, 0.25], 0.5, 9, 0.004], [[6, 3.6, 1.5], 0.1, 11, 0.004], [[1.2, 4, 4.2], 0.2, 5, 0.03]],
+  }));
+  const base = { ship, room: ship, ahead: 0, tint: '#E6F2F0', dirt: '#1C2422', scale: 2, grime: 0.9, chips: 0.025, relief: 0.5, bare: '#9AA6A8', contrast: 1.5, mirror: 0.25, fill: 1 };
+  const tuned = new Map([
+    [steel, { grime: 1, chips: 0.045, relief: 0.75, contrast: 1.8, mirror: 0.35 }],
+    [blackSteel, { grime: 0.95, chips: 0.02, relief: 0.6, bare: '#6E7A7C', mirror: 0.3 }],
+    [edgeSteel, { grime: 1, chips: 0.07, relief: 0.6, contrast: 1.7, mirror: 0.45, bare: '#B4BEC0' }],
+    [tealPipe, { grime: 0.75, chips: 0.03, relief: 0.35, bare: '#A8B4B2', mirror: 0.4 }],
+    [paleTank, { grime: 0.85, chips: 0.02, relief: 0.4, mirror: 0.35 }],
+    [yellow, { grime: 0.95, chips: 0.07, bare: '#8E8A80', dirt: '#2A2418' }],
+    [flange, { grime: 0.9, chips: 0.06, bare: '#9A8E80', dirt: '#3A2418' }],
+  ]);
+  // The deck wet, mirroring the teal and red lamps; the gallery's grating and its iron the grimiest.
+  const finishes = {
+    deck: { scale: 1.4, grime: 0.5, chips: 0.01, relief: 0.3, mirror: 4, spread: 0.08, contrast: 1.6, fill: 0.9 },
+    gallery: { grime: 1, chips: 0.06, relief: 0.8, contrast: 1.9, bare: '#B0B8B8', mirror: 0.5 },
+  };
+  const done = new Set();
+  zone.traverse((mesh) => {
+    const m = mesh.material;
+    if (!mesh.isMesh || !m?.isMeshStandardMaterial || done.has(m)) return;
+    done.add(m);
+    if (m.transparent || m.emissiveMap || m.userData.wear || m.emissiveIntensity >= 0.35) return;
+    // Less of the glow from within, so the lamps and the grime model the metal; the deck wet and glossy.
+    m.emissiveIntensity *= 0.75;
+    if (m === steel || m === blackSteel) m.roughness = 0.24;
+    if (m.userData.finish === 'deck') Object.assign(m, { roughness: 0.08, metalness: 0.55 });
+    wear(m, { ...base, ...tuned.get(m), ...finishes[m.userData.finish] });
+  });
+  const skip = [own.hatch, own.drawer, own.lever, ...(own.leaves ?? []), ...(own.covers ?? []), ...(own.swung ?? []).map(({ needle }) => needle)].filter(Boolean);
+  occlude(zone, { skip });
 }
 
 ///////////////
