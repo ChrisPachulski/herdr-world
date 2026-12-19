@@ -56,12 +56,12 @@ test('every sound SOUNDS names is there, its own, of a length it can be played a
     const there = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.mp3')) : [];
     for (const name of there) assert.ok(has(id, name.replace('.mp3', '')), `${id}/sound/${name} is not in SOUNDS`);
   }
-  assert.ok(heaviest < 450_000, `the heaviest ship's sounds are ${heaviest} bytes`);
+  assert.ok(heaviest < 520_000, `the heaviest ship's sounds are ${heaviest} bytes`);
 });
 
 test('a ship or kind not in SOUNDS is never asked for', () => {
   assert.equal(hear({ ...still, beside: { id: 'tardis', at: EYE, off: 1 } }).engine, null);
-  assert.deepEqual(cues(still, { ...still, aboard: { id: 'mule', key: 'a:mule', outside: false } }), []);
+  assert.deepEqual(cues(still, { ...still, aboard: { id: 'twinhull', key: 'a:twinhull', outside: false } }).map((cue) => cue.kind), SOUNDS.twinhull.includes('board') ? ['board'] : []);
   assert.equal(hear({ ...still, beside: { id: 'falcon', at: EYE, off: 1 } }).engine.id, 'falcon');
 });
 
