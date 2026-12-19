@@ -90,7 +90,7 @@ Sit at a ship's helm and press T. Each ship leaves the hangar its own way and co
     <td width="50%"><img src="docs/media/needs-you.webp" alt="A waiting session's question projected over the Millennium Falcon"><br><sub>A waiting session raises its question over its ship. N walks you to it and opens it.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/media/falcon-cockpit.webp" alt="The Millennium Falcon's cockpit lifting off, its console listing the space's sessions"><br><sub>The Falcon's cockpit: the console lists the space's sessions and which one needs you.</sub></td>
+    <td><img src="docs/media/falcon-cockpit.webp" alt="The Millennium Falcon's cockpit on its berth, with the helm's card offering Take off and the console listing the space's sessions"><br><sub>The Falcon's helm: the card takes off or opens a session, and the console shows which one needs you.</sub></td>
     <td><img src="docs/media/tardis-console.webp" alt="The TARDIS console room"><br><sub>The TARDIS console room. Its monitor shows the space's session.</sub></td>
   </tr>
   <tr>
