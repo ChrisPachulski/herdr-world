@@ -24,15 +24,41 @@ export const KINDS = ['cabin', 'engine', 'launch', 'jump', 'board'];
 // The engines were made with ElevenLabs, each picked against its ship's film or show where the
 // library has one, and otherwise against what the ship is; the TARDIS's wheeze is made by
 // ~/herdr-ships/ship-sounds-2/tardis-own/wheeze2.py from nothing but numbers.
-const ENGINES = [                                   // every ship but the TARDIS, which fades instead of flying
-  'falcon', 'tie', 'enterprise', 'slave1', 'naboo', 'serenity', 'milano', 'ranger', 'invisiblejet',
-  'irongiant', 'razorcrest', 'rocinante', 'planetexpress', 'bebop', 'dodgers', 'hailmary',
-  'endurance', 'kestrel', 'mule', 'lancer', 'halo', 'twinhull', 'anvil', 'tug', 'manta', 'spindle',
-  'heron', 'wasp', 'trident', 'arwing', 'ebonhawk',
-];
+// Filled in as each sound is made and kept; a ship's engine always is (the TARDIS fades instead of flying,
+// so its launch is heard both ways and it has no engine).
 export const SOUNDS = {
-  ...Object.fromEntries(ENGINES.map((id) => [id, ['engine']])),
-  tardis: ['launch', 'jump'],                       // it fades from its berth, so its launch is heard both ways
+  kestrel: ['cabin', 'engine', 'launch', 'jump', 'board'],
+  mule: ['cabin', 'engine', 'jump', 'board'],
+  lancer: ['engine', 'launch', 'jump', 'board'],
+  halo: ['cabin', 'engine', 'launch', 'jump'],
+  twinhull: ['engine'],
+  anvil: ['cabin', 'engine', 'launch', 'jump', 'board'],
+  tug: ['engine'],
+  manta: ['cabin', 'engine', 'launch', 'jump', 'board'],
+  spindle: ['engine'],
+  heron: ['cabin', 'engine', 'launch', 'jump', 'board'],
+  wasp: ['engine'],
+  trident: ['engine'],
+  rocinante: ['cabin', 'engine', 'launch', 'jump', 'board'],
+  slave1: ['engine'],
+  ebonhawk: ['cabin', 'engine', 'launch', 'jump', 'board'],
+  falcon: ['engine', 'jump', 'board'],
+  enterprise: ['engine', 'launch', 'jump', 'board'],
+  arwing: ['engine', 'launch', 'jump', 'board'],
+  milano: ['cabin', 'engine', 'launch', 'jump', 'board'],
+  naboo: ['cabin', 'engine', 'launch', 'jump', 'board'],
+  dodgers: ['engine', 'launch', 'jump', 'board'],
+  hailmary: ['engine', 'launch', 'jump', 'board'],
+  ranger: ['cabin', 'engine', 'launch', 'jump', 'board'],
+  endurance: ['cabin', 'engine', 'launch', 'board'],
+  invisiblejet: ['cabin', 'engine', 'launch', 'jump', 'board'],
+  tardis: ['launch', 'jump'],
+  irongiant: ['cabin', 'engine', 'launch', 'jump', 'board'],
+  serenity: ['engine', 'board'],
+  tie: ['engine'],
+  planetexpress: ['cabin', 'engine', 'launch', 'jump', 'board'],
+  razorcrest: ['engine', 'jump', 'board'],
+  bebop: ['cabin', 'engine', 'launch', 'jump', 'board'],
 };
 export const has = (id, kind, sounds = SOUNDS) => sounds[id]?.includes(kind) ?? false;
 const LOUD = { off: 0, quiet: 0.7, full: 1.6 };
