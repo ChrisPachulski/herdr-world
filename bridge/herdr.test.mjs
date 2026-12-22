@@ -17,9 +17,9 @@ const recordings = (kind) => readdirSync(recorded).filter((name) => name.startsW
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
 test('a program is known by its name and its version, and anything else is told apart in words', () => {
-  const cases = [['herdr 0.9.5', 'herdr'], ['herdr 0.9.5\n', 'herdr'], ['herdr 0.9.12 (abc)', 'herdr'], ['herdr 0.9.5-preview.3', 'herdr'], ['hc 0.1.21', 'hc'], ['hc 0.1.23', 'hc'], ['hc 0.2.0', 'hc']];
+  const cases = [['herdr 0.9.5', 'herdr'], ['herdr 0.9.5\n', 'herdr'], ['herdr 0.9.12 (abc)', 'herdr'], ['herdr 0.9.5-preview.3', 'herdr'], ['hc 0.1.21', 'hc'], ['hc 0.1.23', 'hc'], ['hc 0.2.0', 'hc'], ['herdr-tmux (tmux in the place of Herdr)', 'tmux']];
   for (const [said, kind] of cases) assert.equal(identify(said).kind, kind, said);
-  for (const said of ['herdr 0.9.4', 'herdr 0.10.0', 'herdr 1.0.0', 'hc 0.1.20', 'hc 1.0.0', 'herdr', '', 'tmux 3.5', 'herdr 0.9', 'other herdr 0.9.5', null]) {
+  for (const said of ['herdr 0.9.4', 'herdr 0.10.0', 'herdr 1.0.0', 'hc 0.1.20', 'hc 1.0.0', 'herdr', '', 'tmux 3.5', 'herdr-tmuxes', 'herdr 0.9', 'other herdr 0.9.5', null]) {
     const { kind, problem } = identify(said);
     assert.equal(kind, undefined, String(said));
     assert.match(problem, /knows Herdr 0\.9\.5/);
@@ -179,7 +179,7 @@ test('snapshots that say their version spare a read the question, and nothing is
 });
 
 test('only the terminal Herdr has a socket to open a line to', async () => {
-  for (const [version, has] of [['herdr 0.9.5', true], ['hc 0.1.21', false], ['herdr 1.0.0', false]]) {
+  for (const [version, has] of [['herdr 0.9.5', true], ['hc 0.1.21', false], ['herdr-tmux (tmux in the place of Herdr)', false], ['herdr 1.0.0', false]]) {
     const { herdr } = rig({ version });
     assert.equal(herdr.lined(), false, 'not before it has said what it is');
     await herdr.known();

@@ -1,11 +1,13 @@
 // Every call the bridge makes to Herdr goes through here, and nowhere else.
 //
 // A caller asks in the words of Herdr 0.9.5's own command (run(['agent', 'read', pane, ...],
-// machine)) and gets what that command prints. Behind that stands one of two programs, told apart
-// by what it answers to --version:
+// machine)) and gets what that command prints. Behind that stands one of three programs, told
+// apart by what it answers to --version:
 //
 //   herdr 0.9.x   the terminal Herdr, asked as it stands
 //   hc 0.x        herdr-core, the runtime of the Herdr app, asked over hc connect (herdr-core.mjs)
+//   herdr-tmux    plain tmux in Herdr's place (herdr-tmux.mjs), which comes with this bridge and
+//                 answers in the same words
 //
 // What only reads goes over a line to that machine's Herdr where one is open (line.mjs), and the
 // command is started when the line breaks or is late. Either way the answer is held to the same
@@ -28,9 +30,10 @@ const KNOWN = 'herdr-world knows Herdr 0.9.5 to 0.9.x and herdr-core (hc) from 0
 
 const refusal = (message, code = 'herdr_not_known') => Object.assign(new Error(message), { code });
 
-// What a program says it is: { kind: 'herdr' | 'hc', version }, or { problem } in words.
+// What a program says it is: { kind: 'herdr' | 'hc' | 'tmux', version }, or { problem } in words.
 export function identify(text) {
   const said = String(text ?? '').trim().split('\n')[0].slice(0, 80);
+  if (/^herdr-tmux(?: |$)/.test(said)) return { kind: 'tmux', version: 'of this bridge' };
   const [, name, major, minor, patch] = said.match(/^(herdr|hc) v?(\d+)\.(\d+)\.(\d+)(?![\d.])/) ?? [];
   if (!name) return { problem: 'The Herdr command does not say a version herdr-world can read' + (said ? ' (it said "' + said + '")' : '') + '. ' + KNOWN + '.' };
   const version = [major, minor, patch].join('.');
@@ -147,7 +150,7 @@ export function createHerdr({ bins = ['herdr', 'hc'], say = (line) => console.er
     if (found && now() - (reads && found.kind ? Math.max(asked, heard) : asked) < (found.kind ? AGAIN : SOON)) return found;
     asking ??= look().then((next) => {
       if (next.kind && (next.kind !== found?.kind || next.bin !== found?.bin)) runtime = next.kind === 'hc' ? core({ bin: next.bin }) : null;
-      if (next.kind && next.version !== found?.version) tell('asking ' + next.bin + ', which is ' + (next.kind === 'hc' ? 'herdr-core ' : 'Herdr ') + next.version);
+      if (next.kind && next.version !== found?.version) tell('asking ' + next.bin + ', which is ' + { herdr: 'Herdr ', hc: 'herdr-core ', tmux: "plain tmux in Herdr's place, by the stand-in " }[next.kind] + next.version);
       if (next.problem) once('FAILED: ' + next.problem + ' Nothing is read from it and nothing is sent to it.');
       found = next;
       asked = now();

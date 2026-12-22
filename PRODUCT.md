@@ -391,7 +391,8 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   "over" marks a wait that began before any bridge was looking.
 - The bridge hears of changes as they happen, over a line kept open to each machine's Herdr:
   its socket on this machine, the same socket brought here by one shared ssh for another.
-  Nothing is installed there. Where a line is down or late the machine is polled at the usual
+  Nothing is installed there. Where a line is down or late, or `HERDR_BIN` puts something with no
+  such socket in Herdr's place (herdr-core, plain tmux), the machine is polled at the usual
   rate instead, so the page is never behind what polling alone would show. While a machine is
   online, a change in its last-seen time alone sends no new fleet picture. On disconnect the page gets
   the last successful time.

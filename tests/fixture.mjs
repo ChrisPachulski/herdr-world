@@ -53,7 +53,7 @@ else for await (const line of createInterface({ input: process.stdin })) {
 
 // `edit` changes the made-up state before the bridge starts, `core` puts it behind hc, and `env` is
 // more of the bridge's environment.
-export async function fixture(t, { core = false, edit = () => {}, env = {} } = {}) {
+export async function fixture(t, { core = false, edit = null, env = {} } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'world-fixture-'));
   const write = (file, body) => {
     writeFileSync(join(home, file + '.part'), JSON.stringify(body));
@@ -77,7 +77,7 @@ export async function fixture(t, { core = false, edit = () => {}, env = {} } = {
     terminals: ['blocked', 'working'].map((word, i) => ({ address: 't' + (i + 1), argv: ['claude'], cwd: '/sample', labels: {}, state: 'live', created_ms: 1, status: { app: 'claude', state: word, title: '* Task ' + i }, status_ms: 1000 + i, turn: 2, title: '', name: null, parent: null, foreground: { pid: 1, name: 'claude', argv: [], cwd: '/sample' } })),
     screens: { t1: '─'.repeat(60) + '\n Read A?\n \u{276f} 1. Yes\n   2. No\n\n esc to cancel', t2: 'Working on the sample.' },
   };
-  edit(state);
+  edit?.(state);
   const save = () => write('state.json', state);
   save();
   const log = join(home, 'input');
@@ -98,8 +98,9 @@ else if (cmd === 'rename' || group === 'agent' && ['send-keys', 'prompt'].includ
   console.log('{}');
 } else process.exitCode = 1;
 `, { mode: 0o700 });
-  // The same fleet as real panes on a private tmux server, when a run asks for it.
-  const panes = process.env.HERDR_WORLD_FIXTURE === 'tmux' && !core ? (await import('./fixture-tmux.mjs')).overTmux(t, home, state) : null;
+  // The same fleet as real panes on a private tmux server, when a run asks for it. A test that is
+  // about hc, or about a Herdr whose answers are not as they should be, has its own stand-in.
+  const panes = process.env.HERDR_WORLD_FIXTURE === 'tmux' && !core && !edit ? (await import('./fixture-tmux.mjs')).overTmux(t, home, state) : null;
   const socket = createServer();
   socket.listen(0, '127.0.0.1');
   await once(socket, 'listening');

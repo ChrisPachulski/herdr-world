@@ -43,11 +43,15 @@ test('every action of the page works on a machine that has tmux and no Herdr, ov
   writeFileSync(join(home, 'first.screen'), JSON.stringify(screenOf('done', 'Ready.')));
   run(join(bin, 'claude'), `#!/bin/sh\ncp '${home}/first.screen' "$AGENTS/$TMUX_PANE.screen"\nexec '${process.execPath}' '${home}/claude' "$AGENTS" "$TMUX_PANE"\n`);
   run(join(bin, 'ssh'), `#!/bin/sh
+echo "$*" >> '${home}/ssh.asked'
 while [ "$1" = -o ]; do shift 2; done
 target=$1; shift
 [ "$target" = gone ] && { echo 'ssh: connect to host gone: Operation timed out' >&2; exit 255; }
 ${carrier ? `exec /usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=8 '${carrier}' "export HOME='${far}'; $*"` : `exec env -i HOME='${far}' PATH=/usr/bin:/bin sh -c "$*"`}
 `);
+  // A Herdr of the far machine's own, which nothing here has any business with.
+  mkdirSync(join(far, '.local', 'bin'), { recursive: true });
+  run(join(far, '.local', 'bin', 'herdr'), `#!/bin/sh\necho "$*" >> '${home}/herdr.asked'\necho '{"server":{"socket":"${home}/none.sock"}}'\n`);
   writeFileSync(join(far, '.profile'), `PATH='${bin}':$PATH\n`);     // a new shell there is a login shell, which sets PATH anew
   const typed = (pane) => (existsSync(join(folder, `${pane}.typed`)) ? readFileSync(join(folder, `${pane}.typed`), 'utf8') : '');
 
@@ -120,11 +124,12 @@ ${carrier ? `exec /usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=8 '${carrier}'
   const { pane } = question;
   assert.equal((await post('prompt', { pane, text: 'hello' })).code, 'agent_blocked');
   assert.equal((await post('keys', { pane, keys: ['1'], seq: question.seq, revision: question.dialog.revision })).status, 200);
-  assert.equal(typed(asked), '1');
+  const took = '\x1b[B\x1b[A\r';                     // its pointer moved off the first answer, and once that was seen, back on and Enter
+  assert.equal(typed(asked), took);
   draw(asked, 'done', 'Deleted.');
   await until(({ far: there }) => there.agents[0]?.status === 'done' || there.agents[0]?.status === 'idle');
   assert.equal((await post('prompt', { pane, text: "Now it's\nthe other; one;" })).status, 200);
-  assert.equal(typed(asked), "1\x1b[200~Now it's\nthe other; one;\x1b[201~\r");
+  assert.equal(typed(asked), `${took}\x1b[200~Now it's\nthe other; one;\x1b[201~\r`);
 
   const second = await post('open', { pane, launcher: 'claude' });
   assert.equal(second.status, 200, second.error);
@@ -147,4 +152,6 @@ ${carrier ? `exec /usr/bin/ssh -o BatchMode=yes -o ConnectTimeout=8 '${carrier}'
   assert.equal((await post('rename', { workspace: made.id, name: 'Old deck' })).status, 200);
   assert.match(tmux('far.tmux', 'list-sessions', '-F', '#{session_name}'), /^Old deck$/m);
   assert.equal(tmux('near.tmux', 'list-panes', '-a').split('\n').length, 1, 'nothing was done on this machine');
+  assert.ok(!existsSync(join(home, 'herdr.asked')), 'over tmux the far machine\'s own Herdr is never asked');
+  assert.doesNotMatch(readFileSync(join(home, 'ssh.asked'), 'utf8'), /(?:^|\s)-M\s/, 'and no connection is kept open to reach one');
 });

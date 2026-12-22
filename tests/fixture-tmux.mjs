@@ -91,7 +91,7 @@ process.exitCode = run.status ?? 1;
   const inputs = () => {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);   // for a byte still on its way, or one that should not have been
     return state.agents.flatMap(({ pane_id: pane }) => {
-      const typed = existsSync(file(pane, 'typed')) ? readFileSync(file(pane, 'typed'), 'utf8') : '';
+      const typed = existsSync(file(pane, 'amounts')) ? readFileSync(file(pane, 'amounts'), 'utf8') : '';
       return [...typed.matchAll(/\x1b\[200~([\s\S]*?)\x1b\[201~\r|\x1b\[[A-D]|[\s\S]/g)].map(([all, text]) => (text === undefined ? { cmd: 'send-keys', pane, args: [KEYS[all] ?? all] } : { cmd: 'prompt', pane, args: [text] }));
     });
   };
