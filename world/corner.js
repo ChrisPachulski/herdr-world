@@ -36,6 +36,7 @@ export const ICONS = {
   helm: ['M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M3.4 3.4l2.1 2.1M10.5 10.5l2.1 2.1M12.6 3.4l-2.1 2.1M5.5 10.5l-2.1 2.1', { circle: [[8, 8, 3.5], [8, 8, 1]] }],
   desk: ['M2 9.5 3.6 3.5h8.8L14 9.5v3H2zM2 9.5h3.6l.8 1.6h3.2l.8-1.6H14'],
   rules: ['M4 2.5h8v11H4zM6 5.5h4M6 8h4M6 10.5h2.5'],
+  still: ['M4.5 4.5h7v7h-7z'],
 };
 
 const SYSTEMS = { id: 'systems', name: 'Systems', key: 'Y', icon: 'systems' };

@@ -15,6 +15,10 @@
 // owner says so, asks a model for a suggested answer and writes a standing rule into an agent
 // tool's own settings. It has no dependencies.
 //
+// It also serves the audition page at /audition (world/audition.html), where the owner hears the
+// takes the sound foundry made for the twelve original ships and keeps or bins them; keeping one
+// copies it into the ship's sound folder and names it in world/sound.js (bridge/audition.mjs).
+//
 // Every machine's spaces are berthed by the bridge on that machine, where one runs (`bridge`
 // in fleet.json). The other bridges read its pairings over ssh, the link Herdr itself uses,
 // and a ship picked for a new space on another machine's page is sent to it as a claim.
@@ -51,6 +55,7 @@ import { createLine, createLocalWay } from './line.mjs';
 import { createFarWay, hereSocket } from './far.mjs';
 import { starts } from './starts.mjs';
 import { createPacked } from './packed.mjs';
+import { act as audition, state as auditionState } from './audition.mjs';
 export { readDialog as parseDialog } from './live.mjs';
 import { CATALOG } from '../world/ships/catalog.js';
 import { LEVELS, DEFAULT } from '../world/graphics.js';
@@ -2105,6 +2110,12 @@ async function api(req, res, url) {
     await attach(req, res, url);
     return;
   }
+  // The audition page's picture: each original ship's sounds, the foundry's takes of them and
+  // what the owner has kept or binned (bridge/audition.mjs).
+  if (req.method === 'GET' && url.pathname === '/api/audition') {
+    send(res, 200, auditionState(root));
+    return;
+  }
   if (req.method !== 'POST' || !ORIGINS.has(req.headers.origin) || !(req.headers['content-type'] || '').startsWith('application/json')) {
     send(res, 403, { error: 'Not allowed.' });
     return;
@@ -2112,6 +2123,19 @@ async function api(req, res, url) {
   const body = await json(req);
   if (url.pathname === '/api/rename') {
     await rename(res, body);
+    return;
+  }
+  // Keep a take, bin it, or put a sound back: the one place a foundry sound enters the world.
+  if (url.pathname === '/api/audition') {
+    // Keeping a take writes into the repository's own sound folders and world/sound.js. The demo
+    // changes nothing outside its own folder, so it keeps none.
+    if (DEMO) {
+      send(res, 409, { error: 'The demo keeps no take. Start the bridge without --demo to audition.' });
+      return;
+    }
+    const { status, payload } = audition(root, body);
+    if (status === 200) console.log(`audition: ${body.action} ${payload.ship}/${payload.kind}${Number.isInteger(body.take) ? ` take ${body.take}` : ''}`);
+    send(res, status, payload);
     return;
   }
   if (url.pathname === '/api/launchers') {
@@ -2504,7 +2528,8 @@ export const server = http.createServer(async (req, res) => {
       res.writeHead(405).end();
       return;
     }
-    if (url.pathname === '/') {
+    // The world, and the audition page: both carry the token, so both go to this account only.
+    if (url.pathname === '/' || url.pathname === '/audition') {
       let same = gate.any || (await gate.sameAccount(req.socket));
       if (same === LATE) same = await gate.sameAccount(req.socket);
       if (same === LATE) {
@@ -2515,7 +2540,7 @@ export const server = http.createServer(async (req, res) => {
         res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(same === null ? UNTOLD : REFUSED);
         return;
       }
-      const page = fillPage(await readFile(path.join(root, 'world', 'index.html'), 'utf8'), TOKEN, readGraphics(graphicsFile));
+      const page = fillPage(await readFile(path.join(root, 'world', url.pathname === '/' ? 'index.html' : 'audition.html'), 'utf8'), TOKEN, readGraphics(graphicsFile));
       res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-store' });
       res.end(page);
       return;

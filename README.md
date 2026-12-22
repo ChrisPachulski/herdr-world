@@ -27,7 +27,7 @@ herdr-world is a first-person 3D view over Herdr, the terminal multiplexer for c
 - **Start and close work.** New sessions and new spaces start from the page with your own launcher aliases; a new space's ship is towed out of the stores by droids.
 - **Fly to a space.** Every space has its own solar system: its first session is the planet, the rest are moons.
 - **Thirty-two ships, walked or beamed into.** Twelve original designs and twenty guests built as likenesses of the ships they are named for, each with rooms of its own. The TARDIS is bigger on the inside.
-- **Ship sounds.** Every ship has an engine sound of its own, picked against the ship's film or show where there is one, and most also have their way in, cabin, launch and jump; the TARDIS has its wheeze. Sound is off until you turn it on: **M** turns it on and off, and **Y** (Systems) sets it to quiet or full. Nothing plays before your first click or key.
+- **Ship sounds.** Every ship has an engine sound of its own, picked against the ship's film or show where there is one, and most also have their way in, cabin, launch and jump; the TARDIS has its wheeze. The twelve original ships' sounds can also be made from numbers in the repository and auditioned, take by take, at `/audition`. Sound is off until you turn it on: **M** turns it on and off, and **Y** (Systems) sets it to quiet or full. Nothing plays before your first click or key.
 - **Try it without Herdr.** `node bridge/server.mjs --demo` shows a made-up fleet of five machines and twenty sessions that work, ask, finish and start again. Everything in it is labelled as made up, and your answers go to a stand-in, nowhere else.
 - **Both Herdrs.** It speaks to the terminal Herdr (`herdr`, 0.9.x) and to herdr-core (`hc`), checks which one it has at start-up, and sends nothing to a Herdr whose answers it cannot make sense of.
 - **Plain JavaScript.** A Node bridge with no dependencies and a page of ES modules with three.js kept in `vendor/`. No build step.
@@ -337,6 +337,8 @@ HERDR_REAL_BIN=$(node tests/fetch-herdr.mjs) node --test bridge/herdr.real.test.
 
 `.github/workflows/ci.yml` runs, on every push and pull request: the fast suite on Linux and macOS; the real-Herdr test and the plugin check against Herdr 0.9.5 on both; the package packed, installed from its tarball and made to answer one made-up question (`tests/first-answer.mjs`); the browser checks; and the full suite. `.github/workflows/release.yml` makes a GitHub release with the tarball when a tag `v<version>` is pushed, and publishes to npm only if the owner has turned that on. Neither workflow has run yet: they are in the repository, and GitHub has not been given them.
 
+`python3 world/ships/sound/test_foundry.py` checks the sound foundry's tools and measures (it needs numpy, and ffmpeg for one check); the foundry's takes on disk and the audition are checked by the fast suite.
+
 `tests/clearance.test.mjs` checks that no pilot's skin enters its ship, against each ship's real hull. Its check of the TARDIS pilot's fade needs the cast: set `HERDR_WORLD_CAST` to the cast's `cast.json`, or that test is skipped.
 
 `node bridge/dialog/score.mjs` scores the question readers on the 142 screens in `bridge/dialog/fixtures/` (recorded from the real tools, taken from the tools' own test snapshots, built from their rendering code, and hostile ones), beside the reader they replaced. `node bridge/dialog/fuzz.mjs` plants forged answers wherever an agent can write, 200,000 screens by default. `node bridge/dialog/sim.mjs` runs a million random timings of sending an answer against a stand-in Herdr and each tool, the old way and the new; `--seed`, `--schedules` and `--seeds file` choose them. The fast tests run a small part of each.
@@ -374,6 +376,7 @@ The first runs every `*.test.mjs` file that git tracks or would add. The second 
 - `.claude/walks/` holds the walk and shot scripts kept from ship reworks. The runner they name, `run.mjs`, is not in the repository. `node tests/prove.mjs` does not run them: it walks each ship from its plan.
 - `.claude/workflows/` holds the ship workflows: `ship-treatment.js`, `ship-reference.js`, `ship-blender.js`, `fleet-blender.js` and `fleet-verify.js`. Like the walks, they are kept as the record of how the ships were made and lean on tools that are not in the repository.
 - `python3 .claude/ship-timings.py <workflow record>` prints the minutes per stage of a finished ship-treatment run, from its saved workflow record or a task output file.
+- `python3 world/ships/sound/build.py` is the sound foundry: it makes four takes of each of the five sounds of each of the twelve original ships from the ship's own measures and nothing else (python3 with numpy, and ffmpeg), and screens them. None is in the hangar until you keep it: with the bridge running, open `http://127.0.0.1:4180/audition`, hear each take beside the sound the ship has now, and keep or bin it. [world/ships/sound/README.md](world/ships/sound/README.md) says how a ship's facts become its sounds and what the screening measures.
 
 ## Docs
 
@@ -381,6 +384,7 @@ The first runs every `*.test.mjs` file that git tracks or would add. The second 
 - [bridge/recorded/README.md](bridge/recorded/README.md): what each Herdr was checked against.
 - [docs/listing.md](docs/listing.md): draft text for the plugin marketplace, awesome-herdr and npm. Nothing in it has been submitted.
 - [world/ships/contract.md](world/ships/contract.md): the ship contract.
+- [world/ships/sound/README.md](world/ships/sound/README.md): the sound foundry and the audition.
 
 ## Licence and credits
 
@@ -390,5 +394,5 @@ herdr-world's own code and original designs are under the [MIT licence](LICENSE)
 - three.js, in `vendor/three/`, is under the MIT licence (`vendor/three/LICENSE`); the copy of Mapbox Earcut inside it is under the ISC licence (`vendor/three/LICENSE-earcut`).
 - The meshoptimizer encoder, in `vendor/meshoptimizer/`, is under the MIT licence (`vendor/meshoptimizer/LICENSE.md`). Only `world/blender/pack.mjs` uses it; neither the bridge nor the page loads it.
 - The fonts in `world/fonts/` are under the SIL Open Font License 1.1; each family's notice and licence text is in `world/fonts/licenses/`.
-- The engine sounds in `world/ships/*/sound/` were generated for this project with ElevenLabs from written descriptions; none is taken from a film, series or game. They are not under the MIT licence: ElevenLabs' terms let them be used only as part of herdr-world, not taken out and used or passed on as sound files on their own. The TARDIS's sounds were synthesised for this project from scratch and are under the MIT licence like the code.
+- The engine sounds in `world/ships/*/sound/` were generated for this project with ElevenLabs from written descriptions; none is taken from a film, series or game. They are not under the MIT licence: ElevenLabs' terms let them be used only as part of herdr-world, not taken out and used or passed on as sound files on their own. The TARDIS's sounds were synthesised for this project from scratch and are under the MIT licence like the code. So is everything the sound foundry makes (`world/ships/sound/`): its takes are worked out from the original ships' own measures with no sound library or generator, and a take kept on the audition page replaces that ship's generated sound with one under the MIT licence; `world/ships/sound/audition.json` lists the ones kept.
 - This is a fan-made project. The twenty guest ships and the crew's two droids are likenesses built by hand for it, in code and in Blender, after the films, series and games they come from, down to the markings their originals carry. Their names, designs and marks belong to their owners. herdr-world is not affiliated with, sponsored by or endorsed by any of them, and the MIT licence does not cover those names, designs and marks.

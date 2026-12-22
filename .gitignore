@@ -22,3 +22,6 @@ fleet.json
 # Python caches the Blender builds leave behind.
 __pycache__/
 *.pyc
+
+# The sound foundry: takes rebuilt in memory while they are checked.
+world/ships/sound/takes/.check/

@@ -737,6 +737,19 @@ and windows as it renames Herdr's.
   times in a row.
 - The findings kept as known have not been sorted into faults of a ship and faults of the probe.
 - Nothing runs the proving ground on every change.
+- No foundry sound is in the hangar: the owner has heard none of the 240 takes, so 0 of the 60
+  slots on the original ships are kept from the foundry and the seventeen silent ones are still
+  silent.
+- The first batch of three ships has not been judged, so nothing has been learned from what the
+  owner keeps: `learn.py` counts kept and binned readings and names a likeliest take, and has had
+  no choice to count.
+- One pair of takes is under the screening's own limit: the Kestrel's and the Lancer's jump,
+  take 4 ("more air"), 1.82 dB apart where 2 is asked. Every take passes its own checks; the
+  audition page marks these two as too alike, and `build.py` ends with that failure until one
+  is retuned.
+- That the takes on disk are byte for byte what the scripts make now has been checked
+  (`build.py --check`) for 96 of the 240 since the last tuning: every engine, and all of the
+  Kestrel's, the Lancer's and the Twinhull's. All 96 were the same.
 
 ## Brand Commitments
 
@@ -794,6 +807,37 @@ and windows as it renames Herdr's.
   open. Sound is off until the owner turns it on: M turns it on and off on any screen, and
   off, quiet or full is picked in Systems' head, beside the graphics level, and kept in the
   browser. A hidden page is silent.
+- **The sound foundry and the audition** (2026-12-22). The twelve original ships' sounds can be
+  made in the repository, from numbers alone: `python3 world/ships/sound/build.py` reads each
+  ship's engines from its Blender part scripts, its size from `sizes.json`, and the kind of drive
+  and the way in its own files describe, and makes four takes of each of its five sounds (240
+  files under `world/ships/sound/takes/`), the same bytes each time on one machine. It uses no
+  sound library and no generator, imitates no film, show or game, and makes nothing for a guest
+  ship. A screening measures every take as a browser will play it (loop seams as `world/sound.js`
+  plays them, even loudness, a difference between every pair of ships, a low score on a car
+  detector, weight no more than today's files) and says what is plainly wrong, on the audition
+  page as well; it does not judge whether a sound is good. The owner's ear does: the bridge serves an audition page at
+  `/audition`, to the account that runs it, where each take sits beside the sound the ship has
+  now, an engine can be heard at the speeds and through the muffling the hangar gives it, and
+  each take is kept or binned. Keeping a take is the only thing that puts a foundry sound in the
+  hangar: it becomes the ship's sound and its kind is named in `SOUNDS`; the sound it replaces is
+  put by and can be put back, and a silent slot can be made silent again. No key keeps or bins
+  anything. The choices are kept in the repository (`world/ships/sound/audition.json`). Until the
+  owner keeps one, every take is outside the hangar and the seventeen silent slots on the
+  originals stay silent.
+  Assumptions, not yet the owner's decisions: that a kept take replaces the present sound of its
+  slot (it is put by, not deleted); that "heard against its film or show" means, for an original
+  design, heard against what the ship is and beside its present sound; the four readings a take
+  comes in (as measured, heavier, more machine, more air); each kind's loudness (the median of
+  today's files of that kind); the screening's limits (engines at least as far apart as the closest
+  two kept today, 3.1 dB by its measure, the other four sounds 2 dB; a car score under 0.4 where a car scores 1; a loop's join
+  no more than 2.5 times the largest step inside it); that the box's volume stands for a ship's
+  mass, which `sizes.json` does not hold; that the eleven originals whose files give them no jump
+  drive leave on a hard burn and only the Spindle has a jump of its own; that the takes are kept
+  in git (about 20 MB) so the page works on a machine without Python, and may be deleted and
+  rebuilt; and that the audition page's Keep, Bin and Put back are worded buttons beside what they
+  act on, as a question's answers are, with the page's own two buttons (stop the sound, back to
+  the hangar) in the corner.
 - **The full-screen window** (binding, 2026-11-22). The session window fills the screen:
   a plate in the top bar naming the space, its machine and its ship, with renaming (Shift
   F2); the sessions as tabs under it, a waiting one red with how long it has waited, the
