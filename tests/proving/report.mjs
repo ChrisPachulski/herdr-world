@@ -46,13 +46,14 @@ export function flicker(walks) {
 export function steadiness(rows) {
   const out = [];
   let [legs, unsteady] = [0, 0];
-  for (const row of rows) {
+  const twice = rows.filter((row) => row.walks.length > 1);
+  for (const row of twice) {
     const got = flicker(row.walks);
     legs += got.legs;
     unsteady += got.flicker.length;
     for (const { leg, said } of got.flicker) out.push(`FLICKERS ${row.ship}, ${leg}: ${said.join(' / ')} (loads ${row.walks.map((walked) => walked.load).join(', ')})`);
   }
-  out.push(`${legs - unsteady} of ${legs} legs came out the same in every walk`);
+  out.push(twice.length ? `${legs - unsteady} of ${legs} legs came out the same in every walk, over ${twice.length} ships walked ${Math.min(...twice.map((row) => row.walks.length))} times or more` : 'no ship was walked twice, so nothing can be said of what differs');
   return out;
 }
 

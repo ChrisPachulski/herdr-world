@@ -149,7 +149,8 @@ test('a leg that differs from walk to walk is named with what each walk said', (
   assert.deepEqual(flicker([walked(), odd]).flicker, [{ leg: 'room aft', said: ['reached', 'reached at try 2'] }]);
   const told = steadiness([{ ship: 'sample', walks: [walked(), odd] }]);
   assert.match(told[0], /FLICKERS sample, room aft: reached \/ reached at try 2/);
-  assert.match(told[1], /2 of 3 legs/);
+  assert.match(told[1], /2 of 3 legs .* 1 ships/);
+  assert.match(steadiness([{ ship: 'sample', walks: [walked()] }])[0], /nothing can be said/);
 });
 
 test('the scoreboard has a page for each ship, and takes what is said as words', () => {
