@@ -152,7 +152,7 @@ flowchart TD
     class K,O region
 ```
 
-The bridge asks Herdr on this machine and on every other machine in `fleet.json` that has a saved Herdr profile what their agents are doing, keeps one picture of the fleet and streams it to the page. It types the owner's replies and keys into the pane they name, and refuses a typed reply to an agent waiting at a dialog.
+The bridge asks Herdr on this machine and on every other machine in `fleet.json` that has a saved Herdr profile what their agents are doing, keeps one picture of the fleet and streams it to the page. It keeps one line open to each: Herdr's own socket here, and for another machine that machine's socket, brought here by one ssh that the bridge keeps open and shares among its own ssh commands. Herdr says over it when something changes, so the bridge starts no process to look; while a line is down or late, it runs the `herdr` command every few seconds instead. Nothing is installed on the other machines, and the ssh ends with the bridge. It types the owner's replies and keys into the pane they name, and refuses a typed reply to an agent waiting at a dialog.
 
 Each machine that runs a bridge (`"bridge": true` in `fleet.json`) berths its own spaces with ships from the fleet's one pool. The other bridges read those pairings over ssh, so once they have read each other (every 20 seconds while a page is open) and any claim in flight is settled, a space stands at the same ship on every machine's page. A ship picked for a new space on another machine that runs a bridge is sent there as a claim; for a machine that runs none, the claim goes to the bridge that berths it. `node bridge/check.mjs` prints, for each machine, whose bridge gives its ships.
 
@@ -178,11 +178,12 @@ What the bridge keeps, in `~/.config/herdr-world/`:
 - `claims/`: ships other bridges have picked for new spaces on this machine, or on a machine with no bridge that this one berths.
 - `graphics.json`: the graphics level chosen on the page for this machine, low, medium, high or ultra; without it the page is drawn at medium.
 - `seen.json`: when each machine last answered, so a machine that is not answering when the bridge starts still has its ships drawn dark in its bay with the time it was last seen.
+- `reached.json`: which machines' ssh ports have answered, so one that is asleep is looked for by trying its port, not by starting ssh.
 - `origin`: where this copy came from, for `update`.
 - `waits/`: the wait log, a file a day: every time a session waited on you, what it asked, what was sent to it from a page and how that went, and when it stopped waiting. It holds the questions' own text and commands. The bridges read each other's over ssh and count a wait seen by several of them once. `node bridge/waits.mjs` prints it, with the day's figures.
 - `advice.json` and `rules.json`: whether suggested answers are on, and the standing rules you approved, with the file each was written into.
 
-Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr or hc command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
+Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr or hc command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_LINE=off` (poll only, with no line kept open), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
 
 In the page's address, `?graphics=low` (or `medium`, `high`, `ultra`) draws that one visit at that graphics level without changing the one kept for the machine, to compare.
 
@@ -212,6 +213,14 @@ node world/ships/check.mjs
 The first runs every `*.test.mjs` file that git tracks or would add. The second checks every ship against the ship contract without a browser; give it ship ids to check only those. It prints each ship's id, then its WARNING and FAIL lines and a PASS when nothing failed, and exits with status 1 on any FAIL.
 
 `tests/recorded/` holds what real versions of `herdr` and `hc` answered to each call the bridge reads, with every name, folder, time and screen made up; `bridge/herdr.test.mjs` holds the adapter against them. `node tests/record-herdr.mjs herdr` (or `hc`) records the version on your machine with calls that only read. Read the file before committing it.
+
+Three scripts try the bridge's lines on a simulated fleet, and need no running Herdr:
+
+```sh
+node tests/stream-numbers.mjs      # process starts, processor time, and how soon a blocked agent shows
+node tests/stream-faults.mjs       # sleep, stalls, half messages and restarts, beside a bridge that only polls
+node tests/stream-ssh.mjs          # the same line through a private sshd on 127.0.0.1
+```
 
 ## Ships
 

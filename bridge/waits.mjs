@@ -448,7 +448,7 @@ export function createHearing(waits) {
       if (now < item.next) return first;
       item.next = now + every;
       item.asked = now;
-      return first + ' && { ' + command(item.files, now) + '; }';
+      return first + ' && ( ' + command(item.files, now) + ' )';   // in a shell of its own: the one it is asked of may be kept open (bridge/far.mjs)
     },
     // What came back: the log's part is kept, and the rest given back.
     take(id, text) {
