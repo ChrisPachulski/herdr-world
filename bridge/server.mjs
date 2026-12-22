@@ -1403,6 +1403,7 @@ function shipSizes(file) {
 function picture() {
   return {
     host: os.hostname().split('.')[0],
+    ...(config.demo === true && { demo: true }),   // a made-up fleet (demo/start.mjs): the page says so on every screen
     launchers,
     launcherInfo,
     ships: POOL,

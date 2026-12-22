@@ -51,6 +51,11 @@ typed in the world goes to that pane or is refused with the reason.
   dark, so no saved Herdr machine or host is ever taken for one; a machine without Herdr
   starts the bridge anyway, says so, and is shown as having no Herdr.
 
+- `herdr-world demo` runs the real bridge and page on a made-up fleet of five machines and
+  twenty sessions (`demo/`), for a visitor with no Herdr. It runs on the visitor's own machine,
+  says on every screen that it is made up, and has no way to reach a real Herdr: answers go to
+  the stand-in's input log.
+
 ## Capabilities and Constraints
 
 ### The hangar

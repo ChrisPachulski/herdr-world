@@ -17,6 +17,7 @@ import { LEVEL, LEVELS } from './graphics.js';
 import { LEVELS as LOUDNESS } from './sound.js';
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
 const ARROWS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below']];  // short, so the answers take two rows, not three
+const DEMO = 'Demo  ·  a made-up fleet';            // said on every screen of a bridge started on one (demo/start.mjs)
 const SPARE_KEYS = [...ARROWS, ['enter', 'Enter', 'Accept the highlighted answer'], ['1', '1', 'First answer'], ['2', '2', 'Second answer'], ['3', '3', 'Third answer']];
 const LAUNCHER = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;   // one word: the alias or command that starts an agent
 const LAST = 'herdr-world-launcher';                // where this browser keeps the launcher used last
@@ -1224,7 +1225,7 @@ export function createHud({ token, canvas, stale }) {
     line.dataset.state = waiting ? 'blocked' : 'clear';
     const count = `${agents.length} session${agents.length === 1 ? '' : 's'}`;
     const online = state.machines.length === 1 ? `${up} machine online` : `${up} of ${state.machines.length} machines online`;
-    line.textContent = [count, online, waiting && `${waiting} need${waiting === 1 ? 's' : ''} you`].filter(Boolean).join('  ·  ') + (live ? '' : '  ·  Reconnecting');
+    line.textContent = [state.demo && DEMO, count, online, waiting && `${waiting} need${waiting === 1 ? 's' : ''} you`].filter(Boolean).join('  ·  ') + (live ? '' : '  ·  Reconnecting');
   }
 
   el('enter-go').addEventListener('click', () => start(true));
@@ -1810,6 +1811,7 @@ export function createHud({ token, canvas, stale }) {
     newSpace,
     update(next) {
       state = next;
+      if (state.demo && live) Object.assign(el('link'), { textContent: DEMO }).dataset.demo = 'true';
       urgent = roster(next).filter(({ status }) => status === 'blocked' || status === 'done');
       paintEnter();
       sessions.update(state, live);
@@ -1827,7 +1829,7 @@ export function createHud({ token, canvas, stale }) {
       }
       const link = el('link');
       link.dataset.live = String(isLive);
-      link.textContent = isLive ? `Live  ·  on ${state?.host ?? 'this machine'}` : closed ? 'The bridge restarted. Reload this page.' : 'Bridge lost. Retrying.';
+      link.textContent = isLive ? (state?.demo ? DEMO : `Live  ·  on ${state?.host ?? 'this machine'}`) : closed ? 'The bridge restarted. Reload this page.' : 'Bridge lost. Retrying.';
       paintEnter();
     },
     frame() {

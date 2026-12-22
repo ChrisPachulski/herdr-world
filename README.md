@@ -27,6 +27,14 @@ herdr-world is a first-person 3D view over Herdr, the terminal multiplexer for c
 - **Ship sounds.** Every ship has an engine sound of its own, picked against the ship's film or show where there is one, and most also have their way in, cabin, launch and jump; the TARDIS has its wheeze. Sound is off until you turn it on: **M** turns it on and off, and **Y** (Systems) sets it to quiet or full. Nothing plays before your first click or key.
 - **Plain JavaScript.** A Node bridge with no dependencies and a page of ES modules with three.js kept in `vendor/`. No build step.
 
+## Try it without Herdr
+
+```sh
+node bin/herdr-world.mjs demo
+```
+
+This opens the hangar on a made-up fleet of five machines and twenty sessions that work, stop to ask, finish and start again. It needs Node 20 or later and a browser, and nothing else. Every screen says it is a demo. The bridge it starts has no way to a real Herdr: it is given a stand-in for the `herdr` command (`demo/herdr.mjs`), a home and an empty command path of its own, and none of your shell's environment, and what you answer goes only to the input log it names when it starts. Ctrl+C stops it.
+
 ## Quick start
 
 You need Node, [Herdr](https://herdr.dev) and a browser on the machine (tested with Node 26 and Herdr 0.9.5 on macOS). The 3D deck requires WebGL 2. Session search and replies also work without it. Run this from the repository root.
@@ -162,6 +170,8 @@ The bridge sends its scripts, styles and models gzip-compressed to a browser tha
 Use `node tests/run.mjs fast` for the bridge and session interface. Use `node tests/run.mjs all` for the full bridge and world suites, including the ship checks and `tests/*.test.mjs`. Both use the example fleet with naming off.
 
 `tests/clearance.test.mjs` checks that no pilot's skin enters its ship, against each ship's real hull. Its check of the TARDIS pilot's fade needs the cast: set `HERDR_WORLD_CAST` to the cast's `cast.json`, or that test is skipped.
+
+`node tests/first-question.mjs` starts the demo as a visitor would and prints the seconds until a waiting question is drawn in the hangar; it needs Playwright, as the browser checks do.
 
 For the optional browser checks, run `node tests/browser.mjs` with Playwright and Chromium available. `PLAYWRIGHT_MODULE` can point to an existing Playwright module entry file and `CHROMIUM` to a browser executable. These tests start a loopback bridge with a temporary home, simulated panes and a stand-in CLI. No running Herdr session is needed.
 
