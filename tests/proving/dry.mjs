@@ -28,7 +28,7 @@ export function dryWorld(THREE, spec, { room, built, parts }) {
   };
   const carry = (id) => {
     const control = spec.interior.controls.find((entry) => entry.id === id);
-    if (!control) return false;
+    if (!control || (control.phase && control.phase !== drive.phase)) return false;
     if (control.act !== 'go' || !control.to?.at) {
       const hand = hands.get(id) ?? { on: false, count: 0 };
       hands.set(id, { ...hand, on: !hand.on, count: hand.count + 1, from: drive.t });

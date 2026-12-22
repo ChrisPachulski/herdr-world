@@ -49,6 +49,14 @@ export function testFaults({ code, out, err }) {
   return { ran: count('tests'), passed: count('pass'), faults };
 }
 
+// What a leg that was not walked says of the ship, from the walk's own words for it (aboard.mjs).
+export function legFault(why) {
+  if (/^no way on/.test(why)) return { kind: 'cut off', whose: 'ship' };
+  if (/^the door/.test(why)) return { kind: 'door', whose: 'ship' };
+  if (/^stopped/.test(why)) return { kind: 'stopped', whose: 'walk' };
+  return { kind: 'control', whose: 'ship' };
+}
+
 export function measuredFaults(got) {
   const faults = [];
   const fault = (kind, whose, what) => faults.push({ kind, whose, what });
@@ -71,8 +79,8 @@ export function measuredFaults(got) {
     fault('floor', 'ship', `room ${id}: ${wrong.length} of ${probed.toLocaleString('en-US')} places have no floor drawn within 5 cm of the plan's${most ? `, the furthest ${Math.abs(most[3] * 100).toFixed(0)} cm ${most[3] < 0 ? 'under' : 'over'} it` : ''}${none ? `, ${none} with none within half a metre` : ''}: ${wrong.slice(0, FALL).map((entry) => `(${entry.slice(0, 3).join(', ')})`).join(' ')}${wrong.length > FALL ? ' ...' : ''}`);
   }
   for (const { id, why } of got.dry.missed) {
-    if (/^no way on/.test(why)) fault('cut off', 'ship', `room ${id} cannot be got to over the plan: ${why}`);
-    else fault('stopped', 'walk', `room ${id} was not reached over the plan alone: ${why}`);
+    const { kind, whose } = legFault(why);
+    fault(kind, whose, `room ${id} was not got to over the plan alone: ${why}`);
   }
   return faults;
 }

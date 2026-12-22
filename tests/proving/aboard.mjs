@@ -520,10 +520,15 @@ export function aboard({ ship, eyes = true }) {
       },
       place: async (id) => { voyage.goTo(id); await rest(0.2); return here(); },
     };
+    // A leaf still shut in front of feet that have stood there ten seconds is a door that does not open.
+    function heldBy() {
+      const leaf = plan.areas.flatMap((entry) => entry.blocks ?? []).find((block) => block.low === -Infinity && block.at && Math.hypot(block.at[0] - feet.x, block.at[1] - feet.z) < 1.2);
+      return leaf ? `the door at ${leaf.at.map((v) => round(v)).join(', ')} does not open for feet at ${here().join(', ')}` : null;
+    }
     async function go(way) {
       for (const leg of way.legs) {
         if (leg.points) {
-          if (leg.points.length && !await follow(leg.points)) return `stopped at ${here().join(', ')} on the way`;
+          if (leg.points.length && !await follow(leg.points)) return heldBy() ?? `stopped at ${here().join(', ')} on the way`;
           continue;
         }
         const { link } = leg;

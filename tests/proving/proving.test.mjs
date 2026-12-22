@@ -78,7 +78,7 @@ test('the walk finds every room, opens a leaf by walking up to it, and says whic
   leaf.low = -Infinity;
   const stuck = await dryWalk(THREE, made(shut), { room: drawn(), built: {}, parts: {} });
   assert.deepEqual(stuck.missed.map((entry) => entry.id), ['aft']);
-  assert.match(stuck.missed[0].why, /^stopped at/);
+  assert.match(stuck.missed[0].why, /^the door at 0, 2 does not open/);
 });
 
 test('small ships of the fleet are measured clean, every room walked to', { timeout: 60000 }, async () => {

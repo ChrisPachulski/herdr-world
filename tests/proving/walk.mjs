@@ -13,6 +13,7 @@ import { open, errors, logged, refused, brokenPrograms } from '../rig/lib.mjs';
 import { stand } from '../rig/stand.mjs';
 import { settled, board, closePanel } from '../rig/common.mjs';
 import { aboard } from './aboard.mjs';
+import { legFault } from './still.mjs';
 
 export const RATE = 20;                             // frames timed in each room
 
@@ -118,8 +119,8 @@ export async function walk(ship, { port = null, fps = true, say = () => {} } = {
       got.rooms.push(room);
       if (!leg.ok) {
         room.why = leg.why;
-        const stuck = /^stopped/.test(leg.why);
-        fault(stuck ? 'stopped' : 'control', stuck ? 'walk' : 'ship', `room ${leg.id}: ${leg.why}`);
+        const { kind, whose } = legFault(leg.why);
+        fault(kind, whose, `room ${leg.id}: ${leg.why}`);
         await page.evaluate((id) => __tour.place(id), leg.id);
         room.placed = await page.evaluate((id) => __tour.stood(id), leg.id);
       } else {
