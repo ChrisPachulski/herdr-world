@@ -90,11 +90,19 @@ export async function survey(id) {
       const d = doorwayOf(threshold.room, outRoom, node.x, node.z);
       return d.out <= -0.03 && d.out > -0.3 && Math.abs(d.across) < walkedHalf(threshold) * map.scale - 0.05 && onStorey(threshold, node.y, map.scale) && lands(node);
     });
-    const off = (node) => {
-      const d = doorwayOf(threshold.room, outRoom, node.x, node.z);
-      return Math.abs(d.across) * 3 - d.out;
-    };
-    exit = inside.sort((a, b) => off(a) - off(b))[0] ?? null;
+    // Of those, the middle of the widest run across the doorway: the floor inside is often
+    // narrower than the opening (the Manta's is half of it), and feet at the run's end slide off it.
+    const across = (node) => doorwayOf(threshold.room, outRoom, node.x, node.z).across;
+    const nearest = Math.max(...inside.map((node) => doorwayOf(threshold.room, outRoom, node.x, node.z).out));
+    const row = inside.filter((node) => doorwayOf(threshold.room, outRoom, node.x, node.z).out > nearest - 0.06).sort((p, q) => across(p) - across(q));
+    let run = [];
+    let best = [];
+    for (const node of row) {
+      if (run.length && (across(node) - across(run[run.length - 1]) > 0.15 || Math.abs(node.y - run[run.length - 1].y) > 0.02)) run = [];
+      run.push(node);
+      if (run.length > best.length) best = run;
+    }
+    exit = best[Math.floor((best.length - 1) / 2)] ?? null;
     if (exit) {
       for (const far of RUNUP) {
         const d = far * map.scale;

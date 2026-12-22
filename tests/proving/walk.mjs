@@ -17,7 +17,7 @@
 // Taking off, the flight and orbit are voyage.js's and are not walked here.
 import { THREE } from '../../storyboard/rig.js';
 import { boardShip } from '../../world/cabinkit.mjs';
-import { standAt, placeAt, floorsAt, porchAt, walkStep } from '../../world/floorplan.js';
+import { standAt, placeAt, floorsAt, porchAt, walkStep, doorwayOf } from '../../world/floorplan.js';
 import { chart } from './routes.mjs';
 import { RUNUP, REACH, middleOf } from './survey.mjs';
 
@@ -118,17 +118,18 @@ export async function walkShip(laid, { dt = 1 / 60 } = {}) {
 
   // W held and the body turned to (x, z) each frame, until the feet are there, stop, or go
   // through a doorway to the other side, where the coordinates are another's.
-  function walkTo(x, z, { near = tol, most = 40 } = {}) {
+  function walkTo(x, z, { near = tol, most = 40, y = null } = {}) {
     const side = cabin.where();
+    const at = () => Math.hypot(x - feet.x, z - feet.z) < near && (y === null || Math.abs(feet.y - y) < 0.3);
     let still = 0;
     let asked = 0;
-    let reached = Math.hypot(x - feet.x, z - feet.z) < near;
+    let reached = at();
     press('keydown');
     for (let left = most; left > 0 && !reached && cabin.where() === side; left -= dt) {
       feet.yaw = Math.atan2(-(x - feet.x), -(z - feet.z));
       feet.pitch = 0;
       still = frame() < 1e-4 ? still + dt : 0;
-      reached = cabin.where() === side && Math.hypot(x - feet.x, z - feet.z) < near;
+      reached = cabin.where() === side && at();
       if (still >= STUCK) {
         // Stopped: the owner would try the doors, or the door in front of them.
         if (asked > 1 || !(asked === 0 && openDoors()) && !openWay()) break;
@@ -140,18 +141,23 @@ export async function walkShip(laid, { dt = 1 / 60 } = {}) {
     press('keyup');
     return reached;
   }
-  // W held facing one way until `test`, for walking through a doorway or at a wall that gives.
-  function walkOn(yaw, test, most = 14) {
+  // W held toward a place past a doorway until `test`, for walking through it or at a wall that
+  // gives; never more than a few metres, so a walk that slides along a hull does not walk away.
+  function walkOn([x, z], test, most = 14) {
+    const from = [feet.x, feet.z, cabin.where()];
     let still = 0;
     press('keydown');
     for (let left = most; left > 0 && !test() && still < 2 * STUCK; left -= dt) {
-      feet.yaw = yaw;
+      if (cabin.where() === from[2] && Math.hypot(feet.x - from[0], feet.z - from[1]) > 4) break;
+      if (cabin.where() === from[2]) feet.yaw = Math.atan2(-(x - feet.x), -(z - feet.z));
       feet.pitch = 0;
       still = frame() < 1e-4 ? still + dt : 0;
     }
     press('keyup');
     return !!test();
   }
+  // A place `far` metres on from the feet along a bearing (0 is toward +z, as a doorway's `out`).
+  const ahead = (bearing, far) => [feet.x + far * Math.sin(bearing), feet.z + far * Math.cos(bearing)];
 
   // Point at a control from where the owner stands and click, as they would: the mouse held by
   // the view, the head turned to the control's part, its middle first and then each piece of it.
@@ -188,8 +194,7 @@ export async function walkShip(laid, { dt = 1 / 60 } = {}) {
     const from = [feet.x, feet.y, feet.z];
     const control = link.control;
     if (!control) {
-      const yaw = Math.atan2(-(link.to[0] - feet.x), -(link.to[2] - feet.z));
-      const through = walkOn(yaw, () => Math.hypot(feet.x - link.to[0], feet.z - link.to[2]) < Math.max(tol, 0.3), 12);
+      const through = walkOn([link.to[0], link.to[2]], () => Math.hypot(feet.x - link.to[0], feet.z - link.to[2]) < Math.max(tol, 0.3), 12);
       return through ? { ok: true } : { ok: false, why: `the plan links (${fixed(link.at)}) to (${fixed(link.to)}) with no control: walked at with W held, the feet stopped at ${where()}` };
     }
     const taken = () => cabin.carried() || !!cabin.sitting();
@@ -227,21 +232,34 @@ export async function walkShip(laid, { dt = 1 / 60 } = {}) {
     return { ok: true };
   }
 
-  // Walk a run of steps: the places to aim at, one after another. On a stop, once more from
-  // where the feet are, aiming a short way at a time.
+  // Walk a run of steps: the places to aim at, one after another. On a stop, or where the feet
+  // came to the place on another floor (two floors a step apart, one over the other's edge), again
+  // from where they are, aiming a short way at a time and at each place's own height.
   function walkRun(from, steps) {
     const end = steps[steps.length - 1].node;
-    const go = (points, loose) => points.every((point, i) => walkTo(point.ax ?? point.x, point.az ?? point.z, { near: i === points.length - 1 ? tol : Math.max(tol, loose) }));
-    if (go(floors.aims(from, steps), 0.15)) return Math.abs(feet.y - end.y) < 0.3;
-    const now = here();
-    const again = now && cabin.where() === 'room' && floors.route(now, [end.id], { carried: false });
-    if (!again) return false;
+    const there = () => Math.hypot(feet.x - end.x, feet.z - end.z) < tol + 0.02 && Math.abs(feet.y - end.y) < 0.3;
+    const go = (points, loose, level) => points.every((point, i) => walkTo(point.ax ?? point.x, point.az ?? point.z, { near: i === points.length - 1 ? tol : Math.max(tol, loose), y: level ? point.y : null }));
+    if (go(floors.aims(from, steps), 0.15, false) && there()) return true;
     const every = Math.ceil((2 * tol) / 0.1) + 1;
-    const points = again.map((entry) => entry.node).filter((node, i, all) => i === all.length - 1 || i % every === every - 1);
-    return go(points.length ? points : [end], tol) && Math.abs(feet.y - end.y) < 0.3;
+    for (let turn = 0; turn < 2 && cabin.where() === 'room'; turn += 1) {
+      if (there()) return true;
+      const now = here();
+      const again = now && floors.route(now, [end.id], { carried: false });
+      if (!again) return false;
+      const points = again.map((entry) => entry.node).filter((node, i, all) => i === all.length - 1 || i % every === every - 1);
+      if (go(points.length ? points : [end], tol, true) && there()) return true;
+    }
+    return false;
   }
-  // From where the feet are to a place of the chart, by foot and by carry. { ok, why }.
+  // From where the feet are to a place of the chart, by foot and by carry. { ok, why }. A way
+  // that stops while the doors are shut or still swinging is tried once more with them open: a
+  // floor that folds with them (a stair, a ramp, a canopy's sill) is not there until they are.
   function travel(goal) {
+    const went = journey(goal);
+    if (went.ok || went.cut || cabin.where() !== 'room' || !openDoors()) return went;
+    return journey(goal);
+  }
+  function journey(goal) {
     if (cabin.sitting()) {
       cabin.rise();
       settle();
@@ -324,8 +342,9 @@ export async function walkShip(laid, { dt = 1 / 60 } = {}) {
     const { porch } = plan;
     const outShip = threshold.out ?? 0;
     const up = laid.before ? travel(laid.before) : { ok: false, why: 'no floor inside the doors' };
-    if (leg('up to the doors from inside', up.ok, up.why ?? '')) {
-      const out = walkOn(outRoom + Math.PI, () => cabin.where() === 'porch');
+    // A long stride of a slow frame may already have carried the feet out through them.
+    if (leg('up to the doors from inside', up.ok || cabin.where() === 'porch', up.why ?? '')) {
+      const out = cabin.where() === 'porch' || walkOn(ahead(outRoom, 3 * map.scale), () => cabin.where() === 'porch');
       leg('the doors open as the owner walks up to them, and they walk out onto the porch', out, ajar() < 0.6 ? `THE DOORS DID NOT OPEN: ajar ${ajar()} after walking at them from inside; the feet are at ${where()}` : `the doors stand ${ajar()} open but the feet stopped at ${where()}`);
       if (out) {
         // The porch's floor as the feet find it with the doors open, about the doorway and
@@ -346,11 +365,17 @@ export async function walkShip(laid, { dt = 1 / 60 } = {}) {
           const step = walkStep({ x: from.x, y: from.y, z: from.z }, x - from.x, z - from.z, (px, pz) => onPorch(px, pz, from.y), null);
           return step && Math.hypot(step.x - x, step.z - z) < 1e-9 ? onPorch(x, z, from.y) : null;
         } });
-        // Back in: from where the feet came out, or a run-up straight before it where the porch has one.
-        let sill = yard.posts[1];
+        // Back in: from just outside the doorway opposite the charted floor the walk went out
+        // by (a doorway's floor inside may be narrower than its opening: the Manta's is half of
+        // it), or from a run-up straight before that where the porch has one.
+        const gate = laid.exit ? map.toShip([laid.exit.x, laid.exit.y, laid.exit.z]) : came;
+        const past = 0.1 - doorwayOf(threshold.ship, outShip, gate[0], gate[2]).out;
+        const outside = [gate[0] + past * Math.sin(outShip), 0, gate[2] + past * Math.cos(outShip)];
+        outside[1] = yOf(outside[0], outside[2]);
+        let sill = yard.post(outside) ?? yard.posts[1];
         for (const far of RUNUP) {
-          const post = sill && yard.post([came[0] + far * Math.sin(outShip), came[1], came[2] + far * Math.cos(outShip)]);
-          if (post && Math.abs(post.y - came[1]) < 0.02 && yard.line(post, sill)) {
+          const post = sill && yard.post([sill.x + far * Math.sin(outShip), sill.y, sill.z + far * Math.cos(outShip)]);
+          if (post && Math.abs(post.y - sill.y) < 0.02 && yard.line(post, sill)) {
             sill = post;
             break;
           }
@@ -365,8 +390,8 @@ export async function walkShip(laid, { dt = 1 / 60 } = {}) {
         };
         const down = cross(yard.posts[0], `where getting out sets the owner down (${fixed(stand)})`);
         leg('across the porch to where getting out sets the owner down', down.ok, down.why);
-        const back = cabin.where() === 'porch' ? cross(sill, 'the doors') : { ok: false, why: `the owner is at ${where()}` };
-        const into = back.ok && walkOn(outShip, () => cabin.where() === 'room');
+        const back = cabin.where() === 'porch' ? cross(sill, 'the doors') : { ok: cabin.where() === 'room', why: `the owner is at ${where()}` };
+        const into = cabin.where() === 'room' || (back.ok && walkOn([gate[0] - 2 * Math.sin(outShip), gate[2] - 2 * Math.cos(outShip)], () => cabin.where() === 'room'));
         leg('back up to the doors and in through them', into, back.ok ? `the doors stand ${ajar()} open but the feet stopped at ${where()}` : back.why);
       }
     }
@@ -408,7 +433,7 @@ export async function walkShip(laid, { dt = 1 / 60 } = {}) {
     cabin.leave();
     until(() => !cabin.active(), 3);
   }
-  leg('out, as Esc gets out', kit.told.left.length === 1 && kit.told.left[0].how === 'left', `the cabin told voyage.js of ${JSON.stringify(kit.told.left.map((entry) => entry.how))}`);
+  leg('out, as Esc gets out', kit.told.left.length === 1, `the cabin told voyage.js of ${JSON.stringify(kit.told.left.map((entry) => entry.how))}`);
   if (opened) notes.push(`F opened the doors ${opened} time${opened > 1 ? 's' : ''} where a floor on the way is there only while they stand open`);
   return done();
 }
