@@ -230,19 +230,59 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 ### Answering
 
 - A waiting session's question is shown large, with the reason it asks and the command
-  it wants to run. One the page cannot read shows the foot of the screen instead.
-- The answers are one row of buttons: each numbered answer with its description (the
-  bridge keeps 200 characters of an answer, 600 of a description), or Up, Down and a named
-  Enter for an arrow-key list. The last, Cancel, sends Esc.
+  it wants to run. Since 2026-12-22 the bridge reads it with a reader for the tool that is
+  asking (`bridge/dialog/`: Claude Code, Codex CLI, Gemini CLI, OpenCode, Aider). Which
+  tool it is comes from the screen; the kind Herdr names is only a hint. A reader works
+  from the foot of the screen up and reads a question only when the foot is what that tool
+  itself draws under a live one (its line of key hints, or the bottom edge of its box).
+- An answer is an answer only where its number stands in the same column as every other
+  answer's number, with the pointer or a space two columns before it, the numbers running
+  1, 2, 3 from the top with none missing or twice, and exactly one answer highlighted.
+  Words the agent wrote itself (a description, a command, a diff, a whole forged question
+  higher up) stand in other columns or above the foot and never become a button. A second
+  check, which shares no code with the readers, must then find each answer's number and
+  the start of its label on the very row it was read from.
+- One the page cannot read shows the raw foot of the screen instead, with the reason, and
+  no answers. Its keys are Up, Down, Left, Right, Tab, Enter and Esc, each bound to that
+  very screen; no number and no letter (assumed 2026-12-22: the owner would rather open
+  the terminal than have a number sent to a screen nobody read). Not read today: a
+  question that takes several answers at once; one whose first answers or whose own words
+  have been pushed off the screen; Codex's and Gemini's ask-the-user forms; Claude Code's
+  theme list and its "Press Enter to continue" notes; and OpenCode's question when its
+  colours do not single one answer out (OpenCode marks the highlighted answer by colour
+  alone, so the bridge reads a waiting screen with its styling).
+- The answers are one row of buttons, each with its description (the bridge keeps 200
+  characters of an answer, 600 of a description). A button's cap is the number the agent
+  prints beside that answer, or its place in a list that prints none. The last, Cancel,
+  sends Esc.
 - A click on an answer sends it. From the keyboard an answer takes two keys: a number
   picks it and a line says what Enter would send and to whom; Enter sends it, any other
   key drops it. Esc closes the window and never answers. Binding rule (2026-11-14, after
   one stray key approved a pull request): one key must never approve anything.
+- The page tells the bridge which answer, never which key (since 2026-12-22;
+  `bridge/dialog/answer.mjs`). For numbered answers the bridge walks the agent's own
+  highlight to the answer with the arrow keys, one key a call, reading the screen back
+  after each, and then sends the answer's own number: by then the reader has proved the
+  number stands beside that label and the tool has shown its highlight there. A list that
+  does not answer to its numbers (on Codex's trust list "1" only moves the highlight) gets
+  Enter, but only after one more move has proved the number went through and did nothing.
+  A list with no numbers gets the moves from where it stands and Enter in one call. An
+  answer the tool itself marks "(esc)", and OpenCode's Reject, go as Esc, which approves
+  nothing in any of the five tools. For Aider the answer's first letter is typed and read
+  back, then the rest of the word and Enter go together; a new question takes the rest of
+  a word for no answer and asks again. OpenCode shows what an answer covers only while it
+  is highlighted, so a pick that is not highlighted only moves the highlight there, and
+  the owner reads it and picks again.
+- An answer is bound to the whole visible screen but for where the highlight stands (and
+  what is typed after Aider's colon): moving the highlight is not a new question, anything
+  else is. The bridge checks the state sequence and that screen afresh before every key,
+  and refuses an old choice or a simultaneous second answer for the same pane. A fresh
+  question drops a pending keyboard choice even if the answer labels match.
 - A reply or close to a pane that has the focus on its machine is refused once, since
   someone may be typing there; sending again goes through.
-- A fresh question drops a pending keyboard choice even if the answer labels match.
-  The bridge rechecks the state sequence and visible screen before sending an answer,
-  and refuses an old choice or a simultaneous second answer for the same pane.
+- A name for a session or space that Herdr would read as one of its own options (one
+  word behind a dash: `--clear`, `-h`) is refused; a name of several words that starts
+  with a dash is a name.
 
 ### Sessions and spaces
 
@@ -327,6 +367,19 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 
 ### Not built yet
 
+- An answer still races the agent in its last moment. Herdr has no "send this key only if
+  the question is still the same", so between the bridge's last look and the answering key
+  the question can be answered somewhere else (at the terminal, by the tool itself: Codex
+  shows "auto-resolves in 1m 00s" on its own questions) and replaced by the next one, which
+  then takes the key. `bridge/dialog/sim.mjs` counts it (see Evidence on Hand). Only the
+  tool can tie an answer to one question; answering through each tool's own approval hook
+  instead of its keyboard is not built.
+- Aider's questions are read and can be sent, but Herdr 0.9.5 has no manifest for Aider and
+  never reports an Aider session as waiting, so the page is never offered one.
+- The readers are proved on first-run, trust and sign-in screens recorded from the real
+  tools, on the tools' own test snapshots, and on screens built from their rendering code.
+  No permission prompt has been recorded from a real session: that needs each tool driven
+  against a stand-in model.
 - Two bridges that give out one free ship at once settle only once each has read the
   other's pairings.
 - Time in a state counts from when the bridge first saw it ("over" when it began earlier).
@@ -405,6 +458,37 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   of the likeness.
 - Agent names, folders and questions shown in any mock-up are synthetic and must be
   labelled as such.
+- The screens the readers are tested on are in `bridge/dialog/fixtures/` (its README says
+  where each came from): 30 recorded from the real tools on 2026-12-22 (Claude Code
+  2.1.356, Codex CLI 0.179.0, Gemini CLI 0.74.1, OpenCode 1.19.6, Aider 0.86.2; first-run,
+  trust-folder, sign-in and Aider's yes/no questions, at 40, 60 and 100 columns), 30 from
+  Codex's and Gemini CLI's own test snapshots, 18 built from the tools' rendering code, and
+  22 hostile ones written by hand. `node bridge/dialog/score.mjs` on those 100: no label on
+  a wrong key and no invented button; 75 read fully right, 11 real questions declined as
+  "cannot read", 14 with no question on them. Of the 25 recorded screens that hold a
+  question, 22 are read fully right and 3 are declined; none of the 25 is a permission
+  prompt. The reader it replaced, on the same 100: 9 fully right, 11 with a label on a
+  wrong key or invented buttons (one of them recorded: Claude Code's own "Security notes"
+  became two buttons), 20 shown as a one-line question with blind keys.
+- `node bridge/dialog/fuzz.mjs` plants forged answers, hints, boxes and whole questions
+  wherever the agent can write. On 200,000 screens (seed 20261222): no label on a wrong key
+  and no invented button; 150,463 still read right and 49,537 declined, 33,576 of which
+  had no question to read. The old reader on the same screens: 51,129 with a label on a
+  wrong key, 45,438 with invented buttons.
+- `node bridge/dialog/sim.mjs` runs the sending against random timings: Herdr calls that
+  take 3 ms to 4 s each way, a tool that acts on a key at once or seconds later, and other
+  hands answering the question or moving its highlight. A million schedules each way (seed
+  20261222). With nothing else touching the pane between the bridge's last look and the
+  answering key: no key gone wrong in 1,000,000, on all five tools (the old way: none in
+  1,000,002 either). With other hands free to act in that last moment too: the old way
+  had 13,191 keys gone wrong in 1,000,002 schedules on three tools (9,006 approved a
+  question the owner never saw); the new way 16,421 in 1,000,000 on five (5,763 approved
+  an unseen question, 5,178 refused one, 1,823 gave the owner's own question another
+  answer through Enter on a list without numbers, 3,576 sent text, 3,167 of those the
+  rest of a word typed into Aider's reply box), and stopped a working agent with Esc 2,881
+  times. Either way a key that arrives after the question has gone can leave a character
+  in the agent's reply box (old 16,041 times, new 14,765). These are counts in a simulator with very busy other hands, not rates in real
+  use; they show the last moment is not closed, and what lands there.
 
 ## Product Principles
 

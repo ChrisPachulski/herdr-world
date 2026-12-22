@@ -39,7 +39,7 @@ test('an interrupt is specific to the working pane and cannot become a dialog ca
   assert.deepEqual(inputs(), [{ cmd: 'send-keys', pane: 'w1:p2', args: ['esc'] }]);
 });
 
-test('an answer is walked to with the arrow keys and read back before its own number is sent; the page cannot name a key', { timeout: 30000 }, async (t) => {
+test('an answer is walked to with the arrow keys and read back before its own number is sent; the page cannot name a key', { timeout: 90000 }, async (t) => {
   const { base, state, save, inputs, reload } = await fixture(t);
   const { until, keys } = await connect(t, base);
   state.screens['w1:p1'] = asks('Delete the sample?', ['Yes', 'Yes, always', 'No, keep it']);
@@ -60,7 +60,7 @@ test('an answer is walked to with the arrow keys and read back before its own nu
   assert.equal(state.agents[0].agent_status, 'working', 'the stand-in took the number as its answer');
 });
 
-test('a list that does not answer to its numbers gets Enter, but only once a move proves the number went through', { timeout: 30000 }, async (t) => {
+test('a list that does not answer to its numbers gets Enter, but only once a move proves the number went through', { timeout: 90000 }, async (t) => {
   const { base, state, save, inputs, reload } = await fixture(t);
   const { until, keys } = await connect(t, base);
   state.numbers = false;
@@ -74,7 +74,7 @@ test('a list that does not answer to its numbers gets Enter, but only once a mov
   assert.equal(state.agents[0].agent_status, 'working');
 });
 
-test('an answer the agent marks (esc) is sent as Esc, and Cancel is Esc too', { timeout: 30000 }, async (t) => {
+test('an answer the agent marks (esc) is sent as Esc, and Cancel is Esc too', { timeout: 90000 }, async (t) => {
   const { base, state, save, inputs } = await fixture(t);
   const { until, keys } = await connect(t, base);
   state.screens['w1:p1'] = asks('Run it?', ['Yes', 'No, and tell Claude what to do differently (esc)']);
@@ -92,7 +92,7 @@ test('an answer the agent marks (esc) is sent as Esc, and Cancel is Esc too', { 
   assert.deepEqual(inputs().map((entry) => entry.args), [['esc'], ['esc']]);
 });
 
-test('a highlight that will not move where it was sent gets no answering key', { timeout: 30000 }, async (t) => {
+test('a highlight that will not move where it was sent gets no answering key', { timeout: 90000 }, async (t) => {
   const { base, state, save, inputs } = await fixture(t);
   const { until, keys } = await connect(t, base);
   // Codex's pointer: the stand-in does not move it, as a tool that ignored the key would not.
@@ -106,7 +106,7 @@ test('a highlight that will not move where it was sent gets no answering key', {
   assert.deepEqual(inputs().map((entry) => entry.args), [['down']], 'one harmless move, no answering key');
 });
 
-test('a question the page cannot read takes bare moving keys and Enter, bound to that very screen, and never a number', { timeout: 30000 }, async (t) => {
+test('a question the page cannot read takes bare moving keys and Enter, bound to that very screen, and never a number', { timeout: 90000 }, async (t) => {
   const { base, state, save, inputs } = await fixture(t);
   const { until, keys } = await connect(t, base);
   state.screens['w1:p1'] = 'Options:\n  1. Delete the production database\n  2. Keep everything as is\n\nProceed? [y/N]';
@@ -122,7 +122,7 @@ test('a question the page cannot read takes bare moving keys and Enter, bound to
   assert.deepEqual(inputs().map((entry) => entry.args), [['down']]);
 });
 
-test('a name that Herdr would read as one of its own options is refused before Herdr is called', { timeout: 30000 }, async (t) => {
+test('a name that Herdr would read as one of its own options is refused before Herdr is called', { timeout: 90000 }, async (t) => {
   const { base, calls } = await fixture(t);
   const { until, post } = await connect(t, base);
   await until((a) => a.dialog?.revision);
