@@ -23,7 +23,9 @@ export const KINDS = ['cabin', 'engine', 'launch', 'jump', 'board'];
 // The sounds there are, ship by ship: each one heard by the owner against its film or show and kept.
 // The engines were made with ElevenLabs, each picked against its ship's film or show where the
 // library has one, and otherwise against what the ship is; the TARDIS's wheeze is made by
-// ~/herdr-ships/ship-sounds-2/tardis-own/wheeze2.py from nothing but numbers.
+// ~/herdr-ships/ship-sounds-2/tardis-own/wheeze2.py from nothing but numbers. Eleven are the even take of
+// world/ships/synth (make.mjs), made from the ship's own measures: the Tug's cabin, launch and jump,
+// and the cabin, launch, jump and way in of the Twinhull and of the Wasp. The owner took those as made.
 // Filled in as each sound is made and kept; a ship's engine always is (the TARDIS fades instead of flying,
 // so its launch is heard both ways and it has no engine).
 export const SOUNDS = {
@@ -31,13 +33,13 @@ export const SOUNDS = {
   mule: ['cabin', 'engine', 'jump', 'board'],
   lancer: ['engine', 'launch', 'jump', 'board'],
   halo: ['cabin', 'engine', 'launch', 'jump'],
-  twinhull: ['engine'],
+  twinhull: ['cabin', 'engine', 'launch', 'jump', 'board'],
   anvil: ['cabin', 'engine', 'launch', 'jump', 'board'],
-  tug: ['engine', 'board'],
+  tug: ['cabin', 'engine', 'launch', 'jump', 'board'],
   manta: ['cabin', 'engine', 'launch', 'jump', 'board'],
   spindle: ['engine', 'launch', 'jump'],
   heron: ['cabin', 'engine', 'launch', 'jump', 'board'],
-  wasp: ['engine'],
+  wasp: ['cabin', 'engine', 'launch', 'jump', 'board'],
   trident: ['cabin', 'engine', 'jump', 'board'],
   rocinante: ['cabin', 'engine', 'launch', 'jump', 'board'],
   slave1: ['cabin', 'engine', 'jump', 'board'],
