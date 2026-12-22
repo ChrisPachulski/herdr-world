@@ -193,6 +193,7 @@ typed in the world goes to that pane or is refused with the reason.
   Search includes machine, space, ship, session, pane, folder, status and question.
   The oldest waiting question comes first, then other questions, finished sessions,
   runs of at least 30 minutes, unsure sessions, other work and idle sessions.
+- I opens the answering desk (below): every waiting question on one screen.
 - The browser tab shows the number waiting. Systems offers desktop alerts while the
   page is hidden, off by default. They announce a new wait or finish without naming
   the session or including terminal contents.
@@ -286,6 +287,90 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - A name for a session or space that Herdr would read as one of its own options (one
   word behind a dash: `--clear`, `-h`) is refused; a name of several words that starts
   with a dash is a name.
+
+### The answering desk
+
+Since 2026-12-22, when the owner asked for every job of that day's study to be built; this
+was its first.
+
+- I, or the desk's button in the corner of every screen, opens the answering desk over
+  whatever is on show: every waiting question in the fleet as a card, the oldest wait first.
+  The button carries the number waiting. The desk is a screen of its own under the corner
+  rule: its power button leaves it, L turns to its second page, and Systems lists its keys.
+  It works without the 3D deck.
+- A card shows the question, why the agent asks and what it wants to do, as the session
+  window does; every session the answer would go to, by name, space, machine, folder and
+  pane; what the agent has changed so far (its branch, the files changed and new, the size of
+  the change, commits not pushed), read from its folder on its own machine with git's
+  read-only commands when it stops; and how the owner answered that very question before.
+- Questions that are truly the same are one card. They are the same only when the agent
+  tool, the question, what it wants to do word for word, every answer on offer and the
+  answer under the pointer are identical; a prompt that shows nothing of what it wants to do
+  is joined only with one from the same folder on the same machine with the same lines above
+  it. A question the page could not read is never joined and offers no answers on the desk:
+  it is opened in its own window (O). A card for several sessions has a tick box for each.
+- Answering keeps the binding rules. From the keyboard an answer takes two keys, a number
+  and then Enter, and the line between them names every session it would go to. A click
+  sends at once to one session; to several it only picks, and a second press sends. Esc
+  drops a pick or leaves the desk and never answers. Each session's answer is sent on its
+  own through the same door as the window's, so the bridge checks it against that session's
+  question as it stands and refuses the one that has changed. When a card moves or its
+  question changes, picks are dropped and its answers are dead for 0.6 seconds, as in the
+  window. While a page is open the bridge reads each waiting question again every 8 seconds,
+  since a question can change without Herdr counting a change of state.
+- The log of waits: the bridge keeps every wait, every question asked during it, every
+  answer its page sent (from the desk or a window), every refusal, every suggestion and the
+  wait's end in `waits/` in its keep folder, a file a day, the owner's alone, cleared after
+  35 days. A wait is one stretch of one pane in Herdr's `blocked` state, known by its
+  machine, pane and Herdr's number for that change of state. A wait that was open when the
+  bridge stopped keeps its start when it comes back; one that ended meanwhile is closed
+  with its end marked as a floor. Every bridge logs what it sees and reads the other
+  bridges' logs over ssh; a wait several of them saw is counted once, with its earliest
+  start and earliest end. A wait nobody's page answered is counted as answered elsewhere
+  (the terminal itself), and the log does not know which answer it got.
+- The day's figures, on the desk's head and across the head of the fleet board: the median
+  wait from blocking to its end, how many waited too long (ten minutes, the hall's own
+  mark), and the agent-hours lost. Systems on the desk adds the worst wait, the share
+  answered from the desk, the answers refused because the question had changed, and the
+  same for yesterday and the week before.
+- `node bridge/report.mjs [days] [more log folders]` prints the same log as lines of words:
+  each day's waits, median, worst, waits past ten minutes, agent-hours, questions an hour,
+  share answered from the desk and answers refused; the last seven days against the seven
+  before; and the rules the last week supports with what they would have answered. It reads
+  this machine's log and any copies of other machines' logs named to it, and only reads.
+- A suggested answer with its reason, off until the owner turns it on (`"suggest": true` in
+  fleet.json, or HERDR_WORLD_SUGGEST=on): Claude Haiku, asked as naming asks it, is shown the
+  prompt's own words, the folder, what the session is on, the git facts and the owner's
+  record, at most 60 times an hour. It is advice on the card, never a send: the answer it
+  names is marked and nothing is picked. Only an answer on offer is shown; a standing
+  approval is never suggested, nor an approval of a question the owner has refused before.
+- Standing rules, the desk's second page: from the last seven days of the log, each exact
+  command in one folder on one machine that was asked at least three times and answered
+  Yes on this page every time and never refused, in plain words, with the exact line and
+  file it would go into and what the whole set would have answered over those days.
+  Writing one takes two presses. For Claude Code it is one line under `permissions.allow`
+  in that repository's `.claude/settings.local.json` on that machine (the main checkout's,
+  for a worktree), everything else in the file left as it was; so the agent itself stops
+  asking, and herdr-world still never presses a key for the owner. A file git tracks, one
+  reached through a link, or one that is not the JSON expected is left alone, with the
+  reason. Commands that delete, push, publish, deploy or reach other machines are never
+  proposed. For Codex the rule's text is shown to copy and nothing is written.
+- Assumptions, not yet the owner's decisions: the key I and the desk's button standing
+  outermost of the tools on every screen; a click sending at once to one session but only
+  picking for several; grouping across folders when the command and every answer are word
+  for word the same; 35 days of log; three Yeses in seven days before a rule is proposed,
+  and one refusal ever in that week ruling it out; a rule being for one exact command, never
+  a pattern; the list of commands never proposed; suggestions being asked only by the bridge
+  that may name that machine's sessions; 60 suggestion calls an hour; the bridge reading a
+  waiting agent's folder with git as soon as it stops, on every machine it can reach; and
+  Codex rules being shown, not written, since Codex keeps them for every project at once
+  and the page's reader was not written for Codex's prompts.
+- Another machine's log is read as the owner's own, like its `berths.json`: a machine that
+  was taken over could write lines that make a rule look supported. It could not write the
+  rule: that takes the owner's two presses on the page, with the line and file in view.
+- Not measured here: the desk has only been run against made-up fleets. How long agents
+  really wait, and what the rules would really answer, are what the log is for; it starts
+  counting on the owner's fleet the day this is run there.
 
 ### Sessions and spaces
 
@@ -389,6 +474,28 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - Two bridges that give out one free ship at once settle only once each has read the
   other's pairings.
 - Time in a state counts from when the bridge first saw it ("over" when it began earlier).
+  A wait is the exception since 2026-12-22: it keeps its start through a restart, from the
+  log of waits.
+- Between the bridge's last look at a waiting question and Herdr delivering the key there is
+  still the length of one Herdr call, and Herdr has no "send only if nothing changed". A
+  question that changes in that gap gets the answer meant for the one before it. The bridge
+  now looks at the screen last of all, so the gap is one pane's read and not a whole
+  machine's snapshot; it cannot be shut from the bridge alone.
+- The log does not know which answer a question got when it was answered in the terminal
+  itself, so those answers support no standing rule.
+- The reader takes a command from a Claude Code Bash prompt only. Rules for edits, fetches
+  and other tools, and for Codex's and Gemini's prompts, are not proposed.
+- Nothing is written for Codex or Gemini. The page can show a Codex rule's text to copy,
+  but the reader takes commands from Claude Code's Bash prompts only, so in practice no
+  rule is proposed for them.
+- A rule the bridge wrote is not taken out again from the page: the owner takes its line out
+  of the settings file.
+- The desk's targets (a median wait under two minutes, no wait past ten minutes while the
+  owner is at a machine, half of all questions answered by rules with none wrong) have not
+  been measured: no log of the owner's real fleet exists yet. Suggested answers have not
+  been scored against the owner's real answers, and the held-back scripted fleet days have
+  not been replayed against this build.
+- `bridge/report.mjs` does not fetch the other machines' logs; the page's own figures do.
 - A finished session stays marked finished until it is looked at in Herdr itself.
 - An arriving session has no animation.
 

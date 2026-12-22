@@ -16,8 +16,13 @@ export function asks(question, answers = ['Yes', 'No'], on = 0, above = '') {
   return [above, '─'.repeat(60), ` ${question}`, ...answers.map((answer, i) => ` ${i === on ? '❯' : ' '} ${i + 1}. ${answer}`), '', ' Esc to cancel'].filter((line, i) => i || line).join('\n');
 }
 
-export async function fixture(t) {
-  const home = mkdtempSync(join(tmpdir(), 'world-fixture-'));
+// `from` is an earlier fixture whose bridge has been stopped: the new bridge starts in the same
+// home, on the same fleet and with what the first one kept, as a bridge restarted does. `env`
+// adds to the bridge's environment. `seed(home)` runs before the bridge starts, to leave it
+// something it kept on an earlier day.
+export async function fixture(t, { from = null, env = {}, seed = null } = {}) {
+  const home = from?.home ?? mkdtempSync(join(tmpdir(), 'world-fixture-'));
+  seed?.(home);
   const write = (file, body) => {
     writeFileSync(join(home, file + '.part'), JSON.stringify(body));
     renameSync(join(home, file + '.part'), join(home, file));
@@ -25,7 +30,7 @@ export async function fixture(t) {
   const fleet = JSON.parse(readFileSync(new URL('fleet.example.json', root)));
   const machine = { ...fleet.machines[0], id: 'demo', name: 'DEMO', short: 'DEMO', match: [hostname().split('.')[0].toLowerCase()] };
   write('fleet.json', { ...fleet, machines: [machine], names: false, ships: ['kestrel', 'mule', 'wasp', 'anvil'] });
-  const state = {
+  const state = from?.state ?? {
     workspaces: [{ workspace_id: 'w1', label: 'Synthetic', number: 1 }],
     tabs: [1, 2].map((n) => ({ workspace_id: 'w1', tab_id: 'w1:t' + n })),
     agents: ['blocked', 'working'].map((agent_status, i) => ({
@@ -96,12 +101,15 @@ else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
   const base = 'http://127.0.0.1:' + port;
   const child = spawn(process.execPath, [fileURLToPath(new URL('bridge/server.mjs', root))], {
     env: { PATH: process.env.PATH, HOME: home, PORT: String(port), HERDR_BIN: bin, HERDR_WORLD_NAMES: 'off',
-      HERDR_WORLD_FLEET: join(home, 'fleet.json'), HERDR_WORLD_KEEP: join(home, 'keep') },
+      HERDR_WORLD_FLEET: join(home, 'fleet.json'), HERDR_WORLD_KEEP: join(home, 'keep'), ...env },
   });
   const closed = once(child, 'close');
-  t.after(async () => {
+  const stop = async () => {
     child.kill();
     await closed;
+  };
+  t.after(async () => {
+    await stop();
     rmSync(home, { recursive: true, force: true });
   });
   let logText = '';
@@ -111,7 +119,7 @@ else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
     child.once('error', reject);
     child.once('close', () => reject(new Error(logText || 'Bridge stopped at startup')));
   });
-  return { base, state, save, inputs, reload, calls };
+  return { base, state, save, inputs, reload, calls, home, keep: join(home, 'keep'), stop };
 }
 
 export async function connect(t, base) {
@@ -122,6 +130,23 @@ export async function connect(t, base) {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   t.after(() => reader.cancel().catch(() => {}));
   let buffer = '';
+  // The next picture of the whole fleet that `predicate` holds for.
+  async function frame(predicate) {
+    for (;;) {
+      const at = buffer.indexOf('\n\n');
+      if (at === -1) {
+        const { value, done } = await reader.read();
+        if (done) throw Error('Bridge stream ended');
+        buffer += value;
+        continue;
+      }
+      const text = buffer.slice(0, at);
+      buffer = buffer.slice(at + 2);
+      if (!text.startsWith('data: ')) continue;
+      const state = JSON.parse(text.slice(6));
+      if (predicate(state)) return state;
+    }
+  }
   async function until(predicate) {
     for (;;) {
       const at = buffer.indexOf('\n\n');
@@ -138,13 +163,12 @@ export async function connect(t, base) {
       if (agent && predicate(agent)) return agent;
     }
   }
-  const keys = (body) => fetch(base + '/api/keys', {
-    method: 'POST', headers: { 'x-herdr-world': token, origin: base, 'content-type': 'application/json' },
-    // By default: the first answer of the question shown. `keys` in the body sends a bare key.
-    body: JSON.stringify({ machine: 'demo', pane: 'w1:p1', ...(body.keys ? {} : { answer: 0 }), ...body }),
-  });
   const post = (path, body) => fetch(base + path, {
-    method: 'POST', headers: { 'x-herdr-world': token, origin: base, 'content-type': 'application/json' }, body: JSON.stringify(body),
+    method: 'POST', headers: { 'x-herdr-world': token, origin: base, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
   });
-  return { until, keys, post };
+  const get = (path) => fetch(base + path, { headers: { 'x-herdr-world': token } });
+  // By default: the first answer of the question shown. `keys` in the body sends a bare key.
+  const keys = (body) => post('/api/keys', { machine: 'demo', pane: 'w1:p1', ...(body.keys ? {} : { answer: 0 }), ...body });
+  return { until, frame, keys, post, get, token };
 }

@@ -1,6 +1,7 @@
 // The fleet board: a ring hung high over the ship podium, the same board on each of its four
 // faces so a whole one faces the owner from anywhere in the hall: a diagram of the machines on
-// the left and the most urgent agents on the right. One canvas, redrawn when the fleet changes,
+// the left and the most urgent agents on the right, and across its head the day's figures from
+// the log of waits. One canvas, redrawn when the fleet changes,
 // laid three times round the ring. It grows with the owner's distance from the podium, so it
 // reads about as large from the far terrace as from the plaza, its foot held where it hangs.
 import { THREE, std, basic, box, cyl, text, fitFont } from '../storyboard/rig.js';
@@ -9,6 +10,7 @@ import { T, FACE, HIGH } from './deck.js';
 
 const TAU = Math.PI * 2;
 import { STATE_LABEL, known, nameOf, sinceShort, clock, roster, darkLine } from './words.js';
+import { todayFigures, figureParts } from './figures.js';
 
 const ROWS = 6;                                    // few enough that each reads from the floor below
 const SPOTS = { hub: [0, 0], 'near-left': [-0.82, 0.34], 'near-right': [0.82, 0.34], 'far-left': [-0.62, -0.6], 'far-right': [0.62, -0.6] };
@@ -139,7 +141,7 @@ function drawList(g, state, now, x, y, w, rowH) {
 }
 
 // One face of the board, drawn into `g` at the canvas's size.
-function drawBoard(g, cw, ch, state, now, live) {
+export function drawBoard(g, cw, ch, state, now, live) {
   g.fillStyle = T.wallBg;
   g.fillRect(0, 0, cw, ch);
   g.fillStyle = T.wallScan;
@@ -158,6 +160,19 @@ function drawBoard(g, cw, ch, state, now, live) {
   }
   const stamp = live ? `LIVE  \u00b7  ${clock(now)}` : `BRIDGE LOST  \u00b7  LAST HEARD ${clock(now)}`;
   text(g, stamp, cw - 44, 74, { font: `700 40px ${FACE}`, color: live ? T.wallSub : T.alert, align: 'right', track: '4px' });
+  // The day so far, between the title and the clock: the median wait, how many waited too long
+  // and the agent-hours lost, in red once anyone has waited too long.
+  g.font = `700 40px ${FACE}`;
+  g.letterSpacing = '4px';
+  const stampWide = g.measureText(stamp).width;
+  g.letterSpacing = '0px';
+  const fig = todayFigures(state, now);
+  const [first, ...rest] = figureParts(fig);
+  const lines = [`TODAY  \u00b7  ${first}`, rest.join('  \u00b7  ')].filter(Boolean);
+  const from = 44 + tw + (waiting ? (waiting > 9 ? 100 : 72) + 18 : 0) + 60;
+  const room = cw - 44 - stampWide - 60 - from;
+  // Two short lines read from the floor where one long one would have to be set small.
+  if (room > 300) lines.forEach((line, i) => text(g, line, from + room / 2, lines.length === 1 ? 72 : 50 + i * 42, { font: fitFont(g, line, room, 36, FACE, 700, 3), color: fig.tooLong ? T.alert : T.wallSub, align: 'center', track: '3px' }));
   g.fillStyle = T.lineDim;
   g.fillRect(44, 108, cw - 88, 2);
   const R = Math.min((ch - 110) * 0.37, cw * 0.15);

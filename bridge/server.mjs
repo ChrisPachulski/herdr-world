@@ -9,7 +9,10 @@
 // starts a new session in a workspace, and closes one. It gives every workspace a ship from
 // the fleet's one pool (never one that a space on another machine holds), a berth in its
 // machine's bay, and the seed its solar system is worked out from, and keeps them in
-// ~/.config/herdr-world/berths.json. It has no dependencies.
+// ~/.config/herdr-world/berths.json. It keeps a log of every wait, question and answer in
+// waits/ beside it, reads what a waiting agent has changed in its folder, and, only when the
+// owner says so, asks a model for a suggested answer and writes a standing rule into an agent
+// tool's own settings. It has no dependencies.
 //
 // Every machine's spaces are berthed by the bridge on that machine, where one runs (`bridge`
 // in fleet.json). The other bridges read its pairings over ssh, the link Herdr itself uses,
@@ -39,6 +42,11 @@ export { readDialog as parseDialog } from './live.mjs';
 import { CATALOG } from '../world/ships/catalog.js';
 import { LEVELS, DEFAULT } from '../world/graphics.js';
 import { tidyName, defaultTab, defaultSpace, mayName, due, screenText, sessionPrompt, spacePrompt, findClaude, asker, RECHECK } from './names.mjs';
+import { createLedger, waitId, shortKey, lockLog, daysBack, parseLines, theirsCommand, WAITS } from './waits.mjs';
+import { questionKey, readable } from '../world/queue.js';
+import { readFactsHere, factsCommand, parseFacts, quoted, FACTS_SCRIPT } from './facts.mjs';
+import { propose, replay, askedSince, settingsFile, readSettings, mergeAllow, WHERE_SCRIPT, READ_SCRIPT, WRITE_SCRIPT, DAYS as RULE_DAYS, LEAST as RULE_LEAST } from './rules.mjs';
+import { adviceOn, advicePrompt, tidyAdvice, guarded, SYSTEM as ADVICE_SYSTEM, HOURLY as ADVICE_HOURLY } from './advise.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // A guest goes first. Reading the names needs neither 3D code nor a scan of the ship sources.
@@ -60,6 +68,8 @@ const PACE = {
 const SOURCES_EVERY = 60000;                        // ms between re-reads of the saved machine list
 const METER_EVERY = 45000;                          // ms before an agent's status line is read again
 const METER_GAP = 2500;                             // ms between two such reads on one machine
+const DIALOG_EVERY = 8000;                          // ms before a waiting agent's question is read again, while a page is open
+const FACTS_EVERY = 60000;                          // ms before a waiting agent's folder is read again, while a page is open
 const CALL_TIMEOUT = 10000;
 const POLL_TIMEOUT = 20000;                         // ms a machine's snapshot may take: a loaded Mac answers late, not never
 const TOKEN = crypto.randomBytes(24).toString('hex');
@@ -193,6 +203,14 @@ const told = new Map();                             // machine id -> { at, kept 
 const claimed = new Map();                          // 'machine/workspace' -> { ship, at }: ships this bridge asked another for
 const claimDir = path.join(keepDir, 'claims');
 const held = new Map();                             // agent key -> { status, seq, since, approx }
+// Every wait, question and answer, kept on disk in the keep folder's waits/ (bridge/waits.mjs),
+// so how long a pane has waited outlives a restart and the day's figures can be worked out.
+// It writes under this machine's own id in the fleet file, so each bridge's lines are told from
+// the others' when the logs are read as one; a machine the fleet file does not name, under its host name.
+const hostName = os.hostname().split('.')[0].toLowerCase();
+const ledger = createLedger({ dir: path.join(keepDir, WAITS), by: config.machines.find((machine) => machine.match?.includes(hostName))?.id ?? hostName });
+const LOG_EVERY = { watched: 30000, idle: 300000 };  // ms between reads of another bridge's log of waits
+const LOG_DAYS = 8;                                  // days of it read: today, and the week the figures and rules look back over
 const dialogs = createDialogs();
 const sendingKeys = new Set();                     // one decision in flight per pane, across all open pages
 const meters = new Map();                           // agent key -> { at, seq, meter }: its status line, and when it was read
@@ -684,7 +702,7 @@ const PASTES = ['.cache', 'herdr-world', 'pastes'];
 // the files 0600. Other bridges read berths.json over ssh as the same account, which still works.
 export const PRIVATE_DIR = 0o700;
 export const PRIVATE_FILE = 0o600;
-export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json', 'graphics.json'];
+export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json', 'graphics.json', 'rules.json'];
 
 // At start-up, shut what an older bridge left open: the keep folder, its claims and the pasted
 // images, folders and the bridge's own files in them. Anything else found there is left alone.
@@ -892,6 +910,23 @@ async function readTold(machine) {
   publish();
 }
 
+// Read another machine's own log of waits from its bridge's files, as its pairings are read: the
+// last LOG_DAYS days, whole. That bridge sees every pane this one sees, and what its own page
+// answered only it knows; bridge/waits.mjs reads the two logs as one.
+async function readTheirLog(machine) {
+  machine.logging = true;
+  try {
+    ledger.setTheirs(machine.id, parseLines(await ssh(machine.source.target, theirsCommand(daysBack(Date.now(), LOG_DAYS)), POLL_TIMEOUT)));
+    machine.logError = null;
+  } catch (error) {
+    if (machine.logError !== error.message) console.error(`WARNING: could not read ${machine.id}'s log of waits, so the figures count only what this bridge saw of it: ${error.message}`);
+    machine.logError = error.message;
+  }
+  machine.nextLog = Date.now() + (clients.size ? LOG_EVERY.watched : LOG_EVERY.idle);
+  machine.logging = false;
+  publish();
+}
+
 // Ask the bridge that berths another machine to berth a new space there with the ship the owner
 // picked, on the berth this bridge chose for it: the machine's own bridge, or for a machine
 // with none, the deputy whose pairings this bridge shows for it. `moved`, when the owner moved
@@ -1069,19 +1104,90 @@ function waitingScreen(machine, agent) {
   return read('--format', 'ansi').catch(() => read());
 }
 
-async function readDialog(machine, agent) {
-  const screen = await dialogs.read(agent, () => waitingScreen(machine, agent));
-  if (screen !== null) keepMeter(agent, screen);
+const dialogAt = new Map();                         // agent key -> when its question was last read
+const changes = new Map();                          // agent key -> { seq, at, facts }: what a waiting agent has changed so far
+
+// Read what one waiting agent has changed so far (bridge/facts.mjs): the one on this machine
+// whose folder has not been read for this wait, else, while a page is open, the one read longest
+// ago. It is read as soon as the agent stops, so the card is whole before the owner looks.
+async function readChanges(machine) {
+  const now = Date.now();
+  const due = machine.workspaces.flatMap((workspace) => workspace.agents)
+    .filter((agent) => agent.status === 'blocked')
+    .map((agent) => ({ agent, known: changes.get(agent.key) }))
+    .filter(({ agent, known }) => !known || known.seq !== agent.seq || (clients.size && now - known.at > FACTS_EVERY))
+    .sort((a, b) => (a.known?.seq === a.agent.seq ? a.known.at : 0) - (b.known?.seq === b.agent.seq ? b.known.at : 0))[0];
+  if (!due) return;
+  machine.reading = true;
+  const folder = origins.get(due.agent.key)?.cwd ?? '';
+  let found;
+  try {
+    if (!folder) found = { error: 'Herdr did not say which folder it is in' };
+    else if (machine.source.kind === 'local') found = await readFactsHere(folder);
+    else if (machine.source.kind !== 'remote' || !machine.source.target) found = { error: `${machine.name} cannot be reached to read it` };
+    else if (!factsCommand(folder)) found = { error: 'the folder has a name the bridge will not use' };
+    else found = parseFacts(await sshWrite(machine.source.target, factsCommand(folder), FACTS_SCRIPT, 15000));
+  } catch (error) {
+    found = { error: error.message };
+  }
+  changes.set(due.agent.key, { seq: due.agent.seq, at: Date.now(), facts: found });
+  machine.reading = false;
   publish();
 }
 
+async function readDialog(machine, agent) {
+  dialogAt.set(agent.key, Date.now());
+  const screen = await dialogs.read(agent, () => waitingScreen(machine, agent));
+  if (screen !== null) keepMeter(agent, screen);
+  const dialog = dialogs.get(agent);
+  if (dialog && !dialog.error) ledger.asked(waitId(machine.id, agent.pane, agent.seq), agent.kind, dialog, { machine: machine.id, folder: agent.folder }, Date.now());
+  publish();
+}
+
+// A question can change on a waiting agent's screen without Herdr counting a change of state: a
+// pointer moves down a list, or the agent draws another prompt in the same breath. So while a
+// page is open each waiting agent's question is read again every DIALOG_EVERY ms, one read at a
+// time on a machine; a read that finds the same screen leaves the owner's pick standing.
+async function rereadDialog(machine) {
+  const now = Date.now();
+  const due = machine.workspaces.flatMap((workspace) => workspace.agents)
+    .filter((agent) => agent.status === 'blocked' && !sendingKeys.has(agent.key) && now - (dialogAt.get(agent.key) ?? 0) > DIALOG_EVERY)
+    .sort((a, b) => (dialogAt.get(a.key) ?? 0) - (dialogAt.get(b.key) ?? 0))[0];
+  if (!due) return;
+  machine.asking = true;
+  try {
+    await readDialog(machine, due);
+  } finally {
+    machine.asking = false;
+  }
+}
+
 // One agent as the page is told about it. `fresh` is true on the first look at a machine,
-// when how long an agent has been in its state can only be a floor.
-function entryOf(machine, snapshot, agent, tab, label, now, fresh) {
+// when how long an agent has been in its state can only be a floor. `blind` is true on the
+// first look after the machine stopped answering: what changed meanwhile changed unseen, so
+// the log marks those times as floors too.
+function entryOf(machine, snapshot, agent, tab, label, now, fresh, blind = false) {
   const key = `${machine.id}/${agent.pane_id}`;
   const was = held.get(key);
-  if (!was) held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: fresh });
-  else if (was.status !== agent.agent_status || was.seq !== agent.state_change_seq) held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: false });
+  const waiting = agent.agent_status === 'blocked';
+  const id = waitId(machine.id, agent.pane_id, agent.state_change_seq);
+  // What the log keeps of the pane a wait began in: enough to say later whose wait it was.
+  const logged = () => ({
+    machine: machine.id, pane: agent.pane_id, seq: agent.state_change_seq ?? 0, space: agent.workspace_id,
+    spaceName: snapshot.workspaces?.find((workspace) => workspace.workspace_id === agent.workspace_id)?.label ?? '',
+    name: label || (tab?.named && !tab.shared && tab.label) || agent.name || agent.terminal_title_stripped || '',
+    kind: agent.agent || 'agent', folder: home(agent.cwd), cwd: agent.cwd || '',
+  });
+  if (!was) {
+    // A wait the log already has open, from before this bridge was restarted, keeps its start.
+    const kept = waiting ? ledger.known(id) : null;
+    held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: kept?.start ?? now, approx: kept ? kept.floor : fresh });
+    if (waiting && !kept) ledger.began(id, logged(), now, fresh);
+  } else if (was.status !== agent.agent_status || was.seq !== agent.state_change_seq) {
+    if (was.status === 'blocked') ledger.ended(waitId(machine.id, agent.pane_id, was.seq), agent.agent_status, now, blind);
+    held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: blind });
+    if (waiting) ledger.began(id, logged(), now, blind);
+  }
   const mark = held.get(key);
   const entry = {
     key,
@@ -1133,6 +1239,7 @@ async function poll(machine) {
   try {
     const snapshot = JSON.parse(await run(['api', 'snapshot'], label(machine), POLL_TIMEOUT)).result.snapshot;
     const fresh = !machine.polled;
+    const blind = !fresh && !machine.online;
     const index = indexSnapshot(snapshot);
     machine.workspaces = [...snapshot.workspaces].sort((a, b) => a.number - b.number).map((workspace) => {
       const { list, latest, folder, shells } = index.get(workspace.workspace_id);
@@ -1142,15 +1249,20 @@ async function poll(machine) {
         shells,
         folder,
         latest: latest ? `${machine.id}/${latest}` : null,
-        agents: list.map(({ agent, tab, label }) => entryOf(machine, snapshot, agent, tab, label, now, fresh)),
+        agents: list.map(({ agent, tab, label }) => entryOf(machine, snapshot, agent, tab, label, now, fresh, blind)),
       };
     });
     berth(machine);
     const live = new Set(machine.workspaces.flatMap((workspace) => workspace.agents.map((agent) => agent.key)));
-    for (const known of [held, meters, origins]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) {
+    // A pane that went away while it waited: its wait ends here, answered by nobody.
+    for (const [key, mark] of held) if (key.startsWith(`${machine.id}/`) && !live.has(key) && mark.status === 'blocked') ledger.ended(waitId(machine.id, key.slice(machine.id.length + 1), mark.seq), 'gone', now, blind);
+    for (const known of [held, meters, origins, dialogAt, changes]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) {
       known.delete(key);
       dialogs.delete(key);
     }
+    // The first reading since the bridge started: a wait the log had open that is no longer
+    // there ended while nobody was watching.
+    if (fresh) ledger.settle(machine.id, new Set(machine.workspaces.flatMap((workspace) => workspace.agents.filter((agent) => agent.status === 'blocked').map((agent) => waitId(machine.id, agent.pane, agent.seq)))), now);
     machine.panes = snapshot.panes.length;
     machine.tabIds = (snapshot.tabs ?? []).map((tab) => tab.tab_id);
     machine.paneIds = snapshot.panes.map((pane) => pane.pane_id);
@@ -1428,12 +1540,32 @@ function shipSizes(file) {
   }
 }
 
+// What a waiting agent's card shows beyond its question: what it has changed so far, how the
+// owner answered the same question before, and the suggested answer when those are on.
+function waitingFacts(machine, agent) {
+  const known = changes.get(agent.key);
+  const dialog = dialogs.get(agent);
+  const q = shortKey(questionKey(agent.kind, dialog, { machine: machine.id, folder: agent.folder }));
+  const record = ledger.record(q);
+  // This bridge's own suggestion, or the one the machine's own bridge wrote into its log.
+  const told = advice.get(`${q}|${agent.folder}`) ?? ledger.adviceFor(waitId(machine.id, agent.pane, agent.seq), q);
+  return {
+    facts: known?.seq === agent.seq ? known.facts : null,
+    record,
+    advice: told && q ? guarded({ key: told.key, reason: told.reason }, record, dialog?.options ?? []) : null,
+  };
+}
+
 function picture() {
   return {
     host: os.hostname().split('.')[0],
     launchers,
     launcherInfo,
     ships: POOL,
+    // The waits that ended today, and the figures of the days before, from the log of waits.
+    ledger: ledger.picture(),
+    // Whether this bridge asks a model for suggested answers (off until the owner turns it on).
+    suggesting: Boolean(askAdvice),
     // The ships no space holds, on any machine: the ones the podium offers for a new space.
     free: (() => {
       const { taken } = heldElsewhere(null);
@@ -1454,7 +1586,7 @@ function picture() {
       // A machine that is not answering keeps its spaces in its bay, dark, with no sessions.
       workspaces: (machine.online ? machine.workspaces : darkSpaces(machine.workspaces, berths[machine.id]).map((workspace) => ({ ...workspace, custom: workspace.custom ?? config.systems?.[`${machine.id}/${workspace.system}`] ?? null }))).map(({ folder, ...workspace }) => ({
         ...workspace,
-        agents: workspace.agents.map((agent) => ({ ...agent, meter: meters.get(agent.key)?.meter ?? agent.meter, dialog: dialogs.get(agent) })),
+        agents: workspace.agents.map((agent) => ({ ...agent, meter: meters.get(agent.key)?.meter ?? agent.meter, dialog: dialogs.get(agent), ...(agent.status === 'blocked' ? waitingFacts(machine, agent) : {}) })),
       })),
     })),
   };
@@ -1500,6 +1632,140 @@ function saveLaunchers(res, body) {
   console.log(`launchers kept: ${launchers.join(', ')}`);
   send(res, 200, { ok: true, ...cleaned });
   publish();
+}
+
+// ---- standing rules ----
+// What the log shows the owner has always answered the same way, and the rules already written
+// (bridge/rules.mjs). rules.json in the keep folder holds what this bridge wrote and what the
+// owner turned down: { written: [{ id, at, machine, folder, command, rule, file, ... }], dismissed: [id] }.
+const ruleFile = path.join(keepDir, 'rules.json');
+const ruleState = (() => {
+  const kept = readJsonOr(ruleFile, {});
+  return { written: Array.isArray(kept?.written) ? kept.written : [], dismissed: Array.isArray(kept?.dismissed) ? kept.dismissed : [] };
+})();
+const WHERE_LIFE = 600000;                          // ms a folder's settings file, once found, is taken as found
+const whereKnown = new Map();                       // `<machine>|<folder>` -> { at, file }
+
+// Run one of the bridge's own small scripts by sh on a machine, with one argument: here
+// directly, on another machine over ssh. With nothing to send, the script goes on standard
+// input; with `input`, the script is one quoted word of the command and `input` goes on it.
+function shOn(machine, script, arg, input = null, timeout = 15000) {
+  if (!quoted(arg)) return Promise.reject(new Error('that folder has a name the bridge will not use'));
+  if (machine.source.kind === 'local') {
+    return new Promise((resolve, reject) => {
+      const child = execFile('sh', ['-c', script, 'sh', arg], { timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => (error ? reject(new Error(error.killed ? 'no answer in time' : 'the script could not be run')) : resolve(stdout)));
+      child.stdin.on('error', () => {});
+      child.stdin.end(input ?? '');
+    });
+  }
+  if (machine.source.kind !== 'remote' || !machine.source.target) return Promise.reject(new Error(`${machine.name} cannot be reached`));
+  return input === null ? sshWrite(machine.source.target, `sh -s -- ${quoted(arg)}`, script, timeout) : sshWrite(machine.source.target, `sh -c '${script}' sh ${quoted(arg)}`, input, timeout);
+}
+
+// The settings file a folder's rule would go into on its machine, or null when the machine
+// cannot say just now.
+async function whereFor(machine, folder) {
+  const key = `${machine.id}|${folder}`;
+  const known = whereKnown.get(key);
+  if (known && Date.now() - known.at < WHERE_LIFE) return known.file;
+  try {
+    const file = settingsFile(await shOn(machine, WHERE_SCRIPT, folder), folder);
+    if (file) whereKnown.set(key, { at: Date.now(), file });
+    return file;
+  } catch {
+    return null;
+  }
+}
+
+// What the rules page shows: the proposals, each with the exact file its line would go into or,
+// where the bridge does not write, the text to copy; what they would have done over the log;
+// and the rules written so far with how often each has been asked since.
+async function rulesNow() {
+  const now = Date.now();
+  const period = { from: now - RULE_DAYS * 86400000, to: now + 1 };
+  const waits = ledger.waits();
+  const proposals = await Promise.all(propose(waits, { ...period, written: ruleState.written, dismissed: ruleState.dismissed }).map(async (proposal) => {
+    const machine = fleet.find((item) => item.id === proposal.machine);
+    const named = { ...proposal, machineName: machine?.name ?? proposal.machine };
+    if (proposal.kind !== 'claude') {
+      return { ...named, copy: { says: `Codex keeps its rules for every project at once, in ~/.codex/rules/default.rules on ${named.machineName}, not for one folder. herdr-world does not write there: add this line yourself if you want it.`, text: proposal.rule } };
+    }
+    const file = machine?.online ? await whereFor(machine, proposal.cwd) : null;
+    return file ? { ...named, file } : { ...named, copy: { says: `${named.machineName} is not answering, so the settings file for that folder cannot be found just now. The line would go under permissions.allow in its .claude/settings.local.json.`, text: JSON.stringify(proposal.rule) } };
+  }));
+  return {
+    days: RULE_DAYS,
+    least: RULE_LEAST,
+    proposals,
+    replay: replay(waits, proposals, period),
+    written: ruleState.written.map((rule) => ({ ...rule, machineName: fleet.find((item) => item.id === rule.machine)?.name ?? rule.machine, since: askedSince(waits, rule) })),
+  };
+}
+
+function saveRules() {
+  try {
+    mkdirSync(path.dirname(ruleFile), { recursive: true, mode: PRIVATE_DIR });
+    keepFile(ruleFile, `${JSON.stringify(ruleState, null, 2)}\n`);
+  } catch (error) {
+    console.error(`could not save ${ruleFile}: ${error.message}`);
+  }
+}
+
+// The owner's word on one proposal: turn it down, or write it. A rule is written only as the
+// owner was shown it: the same line, into the same file. The file is read on its machine, the
+// line added under permissions.allow with everything else left as it was, and the whole written
+// back by way of a file beside it. A file git tracks, one reached through a link, or one that is
+// not the JSON Claude Code documents is left alone, with the reason.
+async function decideRule(res, body) {
+  const proposal = (await rulesNow()).proposals.find((item) => item.id === body.id);
+  if (!proposal) {
+    send(res, 404, { error: 'That rule is no longer proposed. Look at the list again.' });
+    return;
+  }
+  if (body.act === 'dismiss') {
+    ruleState.dismissed.push(proposal.id);
+    saveRules();
+    send(res, 200, { ok: true });
+    return;
+  }
+  if (body.act !== 'write' || !proposal.file) {
+    send(res, 400, { error: 'herdr-world does not write that rule itself.' });
+    return;
+  }
+  if (body.rule !== proposal.rule || body.file !== proposal.file) {
+    send(res, 409, { error: 'The rule or its file is no longer the one you were shown. Look at it again.' });
+    return;
+  }
+  const machine = fleet.find((item) => item.id === proposal.machine && item.online);
+  if (!machine) {
+    send(res, 502, { error: `${proposal.machineName} is not answering.` });
+    return;
+  }
+  try {
+    const found = readSettings(await shOn(machine, READ_SCRIPT, proposal.file));
+    const refusal = !found ? 'the file could not be read'
+      : found.link ? 'the .claude folder or the file there is a link to somewhere else, so it is left alone'
+        : found.tracked ? 'git tracks that file in its repository, so the change would show there and Claude Code would hold the rule back until the folder is trusted. Add the line yourself'
+          : null;
+    const merged = refusal ? { error: refusal } : mergeAllow(found.text, proposal.rule);
+    if (merged.error) {
+      send(res, 409, { error: `Nothing was written to ${proposal.file} on ${proposal.machineName}: ${merged.error}.` });
+      return;
+    }
+    if (merged.changed && !(await shOn(machine, WRITE_SCRIPT, proposal.file, merged.text)).includes('written')) throw new Error('the file was not written');
+    const at = Date.now();
+    const { id, kind, tool, folder, cwd, command, rule, file, words } = proposal;
+    ruleState.written.push({ id, at, machine: machine.id, kind, tool, folder, cwd, command, rule, file, words });
+    saveRules();
+    ledger.note({ t: 'rule', at, machine: machine.id, folder: cwd, kind, rule, file });
+    console.log(`wrote the standing rule ${rule} into ${file} on ${machine.id}`);
+    const note = !merged.changed ? 'That line was already in the file.'
+      : found.inRepo && !found.ignored ? `Written. git does not ignore ${file} yet: Claude Code keeps it out of git when it makes the file itself, so add .claude/settings.local.json to your git ignores before you commit there.`
+        : 'Written. Claude Code reads the file again by itself. A session already waiting on this question still has to be answered this once.';
+    send(res, 200, { ok: true, note });
+  } catch (error) {
+    send(res, 502, { error: `The rule could not be written on ${proposal.machineName}: ${reason(error)}` });
+  }
 }
 
 // The graphics level kept for this machine; a missing, unreadable or unknown one is medium.
@@ -1581,6 +1847,10 @@ async function api(req, res, url) {
     }
     return;
   }
+  if (req.method === 'GET' && url.pathname === '/api/rules') {
+    send(res, 200, { ok: true, ...(await rulesNow()) });
+    return;
+  }
   if (url.pathname === '/api/attach') {
     await attach(req, res, url);
     return;
@@ -1596,6 +1866,10 @@ async function api(req, res, url) {
   }
   if (url.pathname === '/api/launchers') {
     saveLaunchers(res, body);
+    return;
+  }
+  if (url.pathname === '/api/rules') {
+    await decideRule(res, body);
     return;
   }
   if (url.pathname === '/api/graphics') {
@@ -1700,6 +1974,7 @@ async function api(req, res, url) {
       // A leading space keeps a reply that starts with a dash from being read as an option.
       const out = await run(['agent', 'prompt', agent.pane, text.startsWith('-') ? ` ${text}` : text], label(machine), 20000);
       console.log(`sent a reply to ${machine.id}/${agent.pane} (${text.length} characters)`);
+      ledger.note({ t: 'reply', at: Date.now(), machine: machine.id, pane: agent.pane, chars: text.length });
       machine.nextPoll = 0;
       send(res, 200, { ok: true, result: out.trim().slice(0, 400) });
     } catch (error) {
@@ -1724,8 +1999,12 @@ async function api(req, res, url) {
     const matches = (now) => now && (stopping
       ? now.status === 'working' && now.seq === body.seq
       : dialogs.matches(now, body));
+    // Where on the page the answer was given, for the log: the desk, or a session's own window.
+    const via = body.via === 'desk' ? 'desk' : 'window';
+    const wait = waitId(machine.id, agent.pane, agent.seq);
     const changed = (more = {}) => {
       machine.nextPoll = 0;
+      if (!stopping) ledger.refused(wait, via, Date.now());
       send(res, 409, { code: 'question_changed', error: 'The session changed. Check it again before sending.', ...more });
     };
     if (sendingKeys.has(agent.key) || !matches(agent)) return changed();
@@ -1779,6 +2058,13 @@ async function api(req, res, url) {
       }
       if (!stopping) dialogs.delete(agent.key);        // never accept this receipt twice
       console.log(`sent keys ${what} to ${machine.id}/${agent.pane} (${out.how})`);
+      // The answer in the words the owner was shown, for the log: the answer's own number and
+      // label as the bridge read them, whatever keys it took to give it.
+      if (!stopping) {
+        const picked = answering ? seen.options[body.answer] : null;
+        const said = picked ? { key: picked.key || String(body.answer + 1), label: picked.label } : { key: keys[0], label: keys[0] === 'esc' ? 'Cancel' : keys[0] };
+        ledger.answered(wait, { ...said, via, group: Number.isInteger(body.group) && body.group > 1 && body.group <= 99 ? body.group : 1 }, Date.now());
+      }
       // Look again before the page hears back. If the key answered the dialog, the agent
       // is no longer waiting and its answers must go. If it only moved the pointer, the
       // agent's state is unchanged, so the dialog is read again to show what Enter accepts.
@@ -1952,8 +2238,10 @@ export const server = http.createServer(async (req, res) => {
         return;
       }
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-      // The first page to open wakes every machine's polling at once.
+      // The first page to open wakes every machine's polling at once, and has the other
+      // bridges' logs of waits read again, so the day's figures are current when it looks.
       if (!clients.size) for (const machine of fleet) if (machine.online || !machine.polled) machine.nextPoll = 0;
+      if (!clients.size) for (const machine of fleet) machine.nextLog = 0;
       connect(res);
       req.on('close', () => disconnect(res));
       return;
@@ -2203,15 +2491,86 @@ async function nameNext() {
   naming = false;
 }
 
+// Suggested answers (bridge/advise.mjs): one model call at a time, for a waiting question on a
+// machine this bridge may show a model, once its folder has been read. Off unless the fleet
+// file says `"suggest": true` or HERDR_WORLD_SUGGEST=on.
+const ADVICE_GAP = 1000;                            // ms between two looks for a question to advise on
+const ADVICE_LIFE = 30 * 60 * 1000;                 // ms a suggestion is shown again for the same question in the same folder
+const FACTS_WAIT = 6000;                            // ms a new question waits for its folder to be read before the model is asked without it
+const adviceBin = adviceOn(config, process.env) ? findClaude() : null;
+const askAdvice = adviceBin ? asker(adviceBin, { system: ADVICE_SYSTEM, hourly: ADVICE_HOURLY, what: 'suggesting' }) : null;
+const advice = new Map();                           // `<question key>|<folder>` -> { key, reason, at }
+const advisedWaits = new Set();                     // the waits whose suggestion is in the log
+let advising = false;
+let nextAdvice = 0;
+
+// Whose questions this bridge may show a model: this machine's own, and those of a machine it
+// names sessions for (one with no bridge of its own, when this is the first bridge that answers).
+function advisesHere(machine) {
+  return machine.source.kind === 'local' || namesHere(machine);
+}
+
+async function adviseNext() {
+  const now = Date.now();
+  nextAdvice = now + ADVICE_GAP;
+  let job = null;
+  for (const machine of fleet) {
+    if (!machine.online || !machine.polled || !advisesHere(machine)) continue;
+    for (const agent of machine.workspaces.flatMap((workspace) => workspace.agents)) {
+      const dialog = agent.status === 'blocked' ? dialogs.get(agent) : null;
+      if (!readable(dialog) || !dialog.options?.length) continue;
+      const q = shortKey(questionKey(agent.kind, dialog, { machine: machine.id, folder: agent.folder }));
+      const key = `${q}|${agent.folder}`;
+      const id = waitId(machine.id, agent.pane, agent.seq);
+      const known = advice.get(key);
+      if (known && now - known.at < ADVICE_LIFE) {
+        // The same question in the same folder: the suggestion already made stands for this wait too.
+        if (!advisedWaits.has(id)) {
+          advisedWaits.add(id);
+          ledger.advised(id, q, known.key, known.reason, now);
+        }
+        continue;
+      }
+      const folder = changes.get(agent.key);
+      if (folder?.seq !== agent.seq && now - agent.since < FACTS_WAIT) continue;
+      job ??= { machine, agent, dialog, q, key, id, facts: folder?.seq === agent.seq ? folder.facts : null };
+    }
+  }
+  if (!job || askAdvice.spare() <= 0) return;
+  advising = true;
+  try {
+    const record = ledger.record(job.q);
+    const topic = job.dialog.topic?.text ?? '';
+    const said = await askAdvice(advicePrompt({ kind: job.agent.kind, folder: job.agent.folder, topic, dialog: job.dialog, facts: job.facts, record }));
+    // A reply that is not in the form asked for is no advice; the question is not asked about again.
+    const found = guarded(tidyAdvice(said, job.dialog.options), record, job.dialog.options) ?? { key: '', reason: '' };
+    advice.set(job.key, { ...found, at: Date.now() });
+    if (found.reason) {
+      advisedWaits.add(job.id);
+      ledger.advised(job.id, job.q, found.key, found.reason, Date.now());
+      console.log(`suggested ${found.key ? 'an answer' : 'no answer'} for the question at ${job.machine.id}/${job.agent.pane}`);
+    }
+    publish();
+  } catch (error) {
+    nextAdvice = Date.now() + NAME_BACKOFF;
+    console.error(`WARNING: could not get a suggestion for ${job.machine.id}/${job.agent.pane}: ${reason(error)}`);
+  }
+  advising = false;
+}
+
 async function tick() {
   const now = Date.now();
   for (const machine of fleet) {
     if (machine.source.kind !== 'none' && !machine.busy && now >= machine.nextPoll) poll(machine);
     if (ownBridge(machine) && !machine.telling && now >= (machine.nextTold ?? 0)) readTold(machine);
+    if (ownBridge(machine) && !machine.logging && now >= (machine.nextLog ?? 0)) readTheirLog(machine);
     // Status lines are only read while somebody has the world open.
     if (clients.size && machine.online && !machine.metering && now >= (machine.nextMeter ?? 0)) readMeter(machine);
+    if (clients.size && machine.online && !machine.asking) rereadDialog(machine);
+    if (machine.online && !machine.reading) readChanges(machine);
   }
   if (askModel && !naming && now >= nextNaming) nameNext();
+  if (askAdvice && !advising && now >= nextAdvice) adviseNext();
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -2219,7 +2578,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const notes = accountNotes(gate.any, canTell());
   if (notes.warning) console.error(notes.warning);
   prunePastes();
-  setInterval(() => prunePastes(), 86400000);
+  lockLog(ledger.dir);
+  ledger.prune();
+  setInterval(() => {
+    prunePastes();
+    ledger.prune();
+  }, 86400000);
   await resolveSources();
   setInterval(resolveSources, SOURCES_EVERY);
   setInterval(tick, 500);
@@ -2234,5 +2598,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (askModel) console.log(`  names sessions and spaces with ${claudeBin}: each idle session's recent screen text goes to Claude Haiku ("names": false in the fleet file turns this off)`);
     else if (!namingOn(config, process.env)) console.log('  sessions and spaces are not named ("names": true in the fleet file turns it on)');
     else console.error('WARNING: Claude Code was not found (set HERDR_WORLD_CLAUDE), so sessions and spaces are not named');
+    if (askAdvice) console.log(`  suggests answers with ${adviceBin}: each waiting question, what it wants to run and what its folder has changed go to Claude Haiku ("suggest": false in the fleet file turns this off)`);
+    else if (adviceOn(config, process.env)) console.error('WARNING: Claude Code was not found (set HERDR_WORLD_CLAUDE), so no answers are suggested');
+    else console.log('  answers are not suggested ("suggest": true in the fleet file turns it on)');
   });
 }

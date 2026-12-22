@@ -21,6 +21,9 @@ herdr-world is a first-person 3D view over Herdr, the terminal multiplexer for c
 - **Open a session immediately.** Search the fleet while the deck loads. Waiting sessions come first, with the oldest question at the top.
 - **Who needs you, at a glance.** A waiting session raises its question over its ship, a compass points to it, and N takes you there.
 - **Answer in place.** The session window reads the agent's screen as a conversation, shows a question's answers as buttons, and names the machine and agent before anything is sent. No single key ever approves anything.
+- **One desk for every waiting question.** **I** opens the answering desk: every question in the fleet on one screen, oldest first, each with the command it wants to run, what the agent has changed so far and how you answered it before. Questions that are word for word the same are one card that lists every session the answer would go to.
+- **A log of every wait.** The bridge keeps every wait, question and answer on disk, so the desk and the fleet board show the day's median wait, how many waited too long and the agent-hours lost, and a restart no longer resets how long anyone has waited.
+- **Standing rules, on your word.** From a week of that log the desk proposes rules in plain words for what you have always answered Yes to. One you approve is written into Claude Code's own settings on that machine, so the agent stops asking; herdr-world still never answers for you.
 - **Start and close work.** New sessions and new spaces start from the page with your own launcher aliases; a new space's ship is towed out of the stores by droids.
 - **Fly to a space.** Every space has its own solar system: its first session is the planet, the rest are moons.
 - **Thirty-two ships, walked or beamed into.** Twelve original designs and twenty guests built as likenesses of the ships they are named for, each with rooms of its own. The TARDIS is bigger on the inside.
@@ -64,6 +67,30 @@ Everything else is a way to get here. The session window reads the agent's termi
   </tr>
 </table>
 
+## The answering desk
+
+**I** on any screen, or the desk's button in the corner (it carries the number waiting), opens the desk over whatever is on show. It works without WebGL, like the session list.
+
+Each waiting question is a card, the oldest wait first:
+
+- **The question, what it wants to do and why**, as the session window shows them. A question the page could not read offers no answers on the desk; **O** opens its own window.
+- **Every session the answer would go to**, by name, space, machine, folder and pane. Two questions are one card only when the agent tool, the question, what it wants to do (word for word), every answer on offer and the answer under the pointer are the same; a prompt that shows nothing of what it wants to do is joined only with one from the same folder on the same machine. A card for several sessions has a tick box for each, to leave one out.
+- **What the agent has changed so far**: its branch, the files changed and new, the size of the change and the commits not pushed, read from its folder on its own machine when it stops. Only git's read-only commands are run there.
+- **How you answered this very question before**, from the log.
+- **A suggested answer with its reason**, when you have turned suggestions on (below). It marks one answer and says why. It is never sent.
+
+Answering keeps the window's rules. From the keyboard an answer takes two keys: a number picks it, a line names every session it would go to, and Enter sends it; any other key drops it. A click sends at once to one session; for several it only picks, and **Send to N sessions** or Enter sends. Each session's answer goes to the bridge on its own and is checked against that session's question as it stands, so one whose question has changed is refused and stays on the desk. Up and Down move between cards; Esc drops a pick or leaves the desk and never answers. When cards move or a question changes, picks are dropped and answers are dead for a moment.
+
+The desk's head and the fleet board over the podium show the day so far: the median wait, how many waited too long (ten minutes), and the agent-hours lost. Systems on the desk (**Y**) adds the worst wait, the share answered from the desk, answers refused because the question had changed, and the same for yesterday and the week before.
+
+**L** turns the desk to its second page, the standing rules. From the last seven days of the log it lists each command that was asked at least three times and that you answered Yes to on this page every time and never refused: one exact command, in one folder, on one machine. Each says what it would allow in plain words, the exact line, and the exact file it would go into; above them, how many of the week's questions the whole set would have answered as you did, and that none is one you refused. Writing a rule takes two presses (a number, then Enter). For Claude Code the line goes under `permissions.allow` in that repository's `.claude/settings.local.json` on that machine, with everything else in the file left as it was; Claude Code reads the file again by itself. A file that git tracks, one reached through a link, or one that is not the JSON Claude Code documents is left alone, with the reason. Commands that delete, push, publish, deploy or reach other machines are never proposed. For Codex the rule's text is shown for you to copy, and nothing is written. To undo a rule, take its line out of the file.
+
+Suggested answers are off until you turn them on: `"suggest": true` in `fleet.json`, or `HERDR_WORLD_SUGGEST=on` for one run. The bridge says which at start-up.
+
+`node bridge/report.mjs` prints the log as figures without the page: each of the last 14 days (or the number of days you give it, up to 35), the last seven days against the seven before, and the standing rules the last week supports with what they would have answered. It reads this machine's `waits/` folder and any other log folders you name after the number, such as copies of other machines' `waits/` folders; it does not fetch them itself, and it only reads.
+
+The desk has only been run against made-up fleets so far. The figures mean something once the log has days of your own fleet in it.
+
 ## What it can reach, and who can reach it
 
 The bridge acts for you: it types the replies and keys you send into your agents' panes, and starts launchers in new shells, on every machine in your fleet. So it is closed to everyone else.
@@ -71,6 +98,8 @@ The bridge acts for you: it types the replies and keys you send into your agents
 - **This machine, this account.** The bridge listens on 127.0.0.1 only. It gives the page, and with it the token that reading or driving a session needs, only to a browser running as the account that runs the bridge (macOS and Linux); another account on the same machine is refused. On a busy machine a check that does not finish in time is asked again, and then the browser is told to try again shortly; the page is still only given after a check that finished and said yes. Where the system gives it no way to tell accounts apart it refuses everyone, unless you start it with `HERDR_WORLD_ANY_ACCOUNT=1`, which gives the page to any account on the machine. Anything already running as you can drive it, as it can drive Herdr itself.
 - **No other site.** Every request must name the bridge's own Host. Reading a session's screen or the fleet's state needs the token; anything that types, starts, closes or saves also needs the bridge's own Origin. No page of the bridge can be shown in another site's frame. The code and pictures of the page itself (`world/`, `vendor/`) are served without a token.
 - **What leaves the machine: naming.** When naming is on, the bridge asks Claude Haiku, through the `claude` command, for a name for each idle session and each space, and writes the two or three words that come back into Herdr as tab, pane and space names. A session's question carries its recent screen text (up to 200 lines), its folder, the agent's own title, its current name, and the names of the other sessions in its tab and its workspace. A space's question carries its folder, the names of its sessions and the names of the other workspaces on that machine. A machine that runs a bridge is named by its own bridge, on that machine's Claude account; a machine without one is named by the bridge that berths it, on that bridge's account. The example fleet ships with naming off (`"names": false`); a `fleet.json` without that line has it on, and `HERDR_WORLD_NAMES=off` turns it off for one run. The bridge says which at start-up.
+- **What leaves the machine: suggested answers, only if you turn them on.** With `"suggest": true` the bridge asks Claude Haiku, through the `claude` command with no tools, for an answer to each waiting question on the machines it also names sessions for (this machine, and machines without a bridge that it looks after). The question carries the prompt's own words (the question, what the agent wants to do, why, and the answers on offer), the folder, what the session is on, the git facts read from the folder (branch, counts and up to twelve file names, the last commit's subject), and how you answered the same question before. At most 60 calls an hour. What comes back is shown only if it is one of the answers on offer; a standing approval is never suggested, nor an approval of a question you have refused. A suggestion made by another machine's own bridge is read from that bridge's log.
+- **What it reads and writes on your machines for the desk.** When an agent stops, the bridge reads its folder with git's read-only commands (no locks taken, none of the repository's hooks or helpers run), on another machine over ssh. A standing rule you approve is the one thing it writes outside its own folders: one line in that repository's `.claude/settings.local.json`.
 - **What leaves the machine: nothing else,** except to your own machines over Herdr's saved profiles and ssh. An image pasted into a reply is copied at once, before the reply is sent, to the machine its agent runs on, under `~/.cache/herdr-world/pastes`, and stays there for about seven days: this machine's folder is cleared at start-up and once a day, another machine's when the next image is pasted to it.
 - **What it keeps** (listed under [Running it on each machine](#running-it-on-each-machine)) is readable by your account only.
 
@@ -151,9 +180,11 @@ What the bridge keeps, in `~/.config/herdr-world/`:
 - `claims/`: ships other bridges have picked for new spaces on this machine, or on a machine with no bridge that this one berths.
 - `graphics.json`: the graphics level chosen on the page for this machine, low, medium, high or ultra; without it the page is drawn at medium.
 - `seen.json`: when each machine last answered, so a machine that is not answering when the bridge starts still has its ships drawn dark in its bay with the time it was last seen.
+- `waits/`: the log of waits, one file a day (`2026-12-22.jsonl`), a line for each wait, each question it asked (with its words, what it wanted to do and the answers on offer), each answer this page sent, each suggestion, and its end. Other bridges read it over ssh, as they read `berths.json`, and a wait several bridges saw is counted once. Files older than 35 days are cleared out.
+- `rules.json`: the standing rules this bridge wrote, and the proposals you turned down.
 - `origin`: where this copy came from, for `update`.
 
-Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
+Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_SUGGEST=on` or `off` (suggested answers for one run, whatever the fleet file says), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
 
 In the page's address, `?graphics=low` (or `medium`, `high`, `ultra`) draws that one visit at that graphics level without changing the one kept for the machine, to compare.
 
@@ -161,13 +192,13 @@ The bridge sends its scripts, styles and models gzip-compressed to a browser tha
 
 ## Tests
 
-Use `node tests/run.mjs fast` for the bridge and session interface. Use `node tests/run.mjs all` for the full bridge and world suites, including the ship checks and `tests/*.test.mjs`. Both use the example fleet with naming off.
+Use `node tests/run.mjs fast` for the bridge, the session interface and the answering desk's queue, log and rules. Use `node tests/run.mjs all` for the full bridge and world suites, including the ship checks and `tests/*.test.mjs`. Both use the example fleet with naming off.
 
 `tests/clearance.test.mjs` checks that no pilot's skin enters its ship, against each ship's real hull. Its check of the TARDIS pilot's fade needs the cast: set `HERDR_WORLD_CAST` to the cast's `cast.json`, or that test is skipped.
 
 `node bridge/dialog/score.mjs` scores the question readers on the 142 screens in `bridge/dialog/fixtures/` (recorded from the real tools, taken from the tools' own test snapshots, built from their rendering code, and hostile ones), beside the reader they replaced. `node bridge/dialog/fuzz.mjs` plants forged answers wherever an agent can write, 200,000 screens by default. `node bridge/dialog/sim.mjs` runs a million random timings of sending an answer against a stand-in Herdr and each tool, the old way and the new; `--seed`, `--schedules` and `--seeds file` choose them. The fast tests run a small part of each.
 
-For the optional browser checks, run `node tests/browser.mjs` with Playwright and Chromium available. `PLAYWRIGHT_MODULE` can point to an existing Playwright module entry file and `CHROMIUM` to a browser executable. These tests start a loopback bridge with a temporary home, simulated panes and a stand-in CLI. No running Herdr session is needed.
+For the optional browser checks, run `node tests/browser.mjs` with Playwright and Chromium available (`node --test --test-name-pattern=desk tests/browser.mjs` runs the desk's alone, which draw no 3D). `PLAYWRIGHT_MODULE` can point to an existing Playwright module entry file and `CHROMIUM` to a browser executable. These tests start a loopback bridge with a temporary home, simulated panes and a stand-in CLI. No running Herdr session is needed.
 
 You can also run the tests and ship checker directly.
 

@@ -29,6 +29,9 @@ export function createDialogs(view = digest) {
     },
     async read(agent, fetchScreen) {
       const before = current(agent);
+      // A read in flight stands in for the dialog it replaces, digest included: a second read
+      // that starts before this one ends must still find an unchanged screen unchanged, or the
+      // owner's pick would be refused for a question that never moved.
       const item = { seq: agent.seq, pending: true, dialog: before?.dialog, full: before?.full, content: before?.content };
       entries.set(agent.key, item);
       try {

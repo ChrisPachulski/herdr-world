@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const suite = process.argv[2] ?? 'fast';
-const fast = new Set(['answer-keys', 'corner', 'drafts', 'fleet', 'founder', 'graphics', 'screen', 'sessions', 'turns', 'words', 'people/cast']);
+const fast = new Set(['answer-keys', 'corner', 'desk', 'queue', 'drafts', 'fleet', 'founder', 'graphics', 'screen', 'sessions', 'turns', 'words', 'people/cast']);
 const tests = (dir) => readdirSync(join(root, dir), { recursive: true })
   .filter((file) => file.endsWith('.test.mjs'))
   .filter((file) => suite === 'all' || dir === 'bridge' || fast.has(file.slice(0, -'.test.mjs'.length)))
