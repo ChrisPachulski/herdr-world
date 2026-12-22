@@ -349,14 +349,35 @@ async function screens(host, panes, more = []) {
 
 // The kind of agent in a pane: what its owner marked it as (`tmux set -p @herdr_agent claude`;
 // `none` says it is no agent whatever runs in it), else what is found running in it.
-function kindOf(row, table) {
+//
+// One look at the processes that does not find the agent does not end it: a list of processes
+// that came back short, or an agent between one program and the next, would otherwise take a
+// session off the page and bring it back as a new one. `note` is what is kept of the pane; an
+// agent seen there before is gone once two looks in a row have not found it.
+function kindOf(row, table, note) {
   const marked = row['@herdr_agent'].trim().toLowerCase();
   if (/^(?:none|off|no)$/.test(marked)) return null;
   if (/^[a-z][a-z0-9-]{0,23}$/.test(marked)) return marked;
-  return agentUnder(table, Number(row.pane_pid));
+  const found = agentUnder(table, Number(row.pane_pid));
+  if (found || !note?.kind) {
+    if (note) delete note.missed;
+    return found;
+  }
+  const listed = table.byPid.has(Number(row.pane_pid));
+  if (listed && note.missed) return null;
+  if (listed) note.missed = 1;
+  return note.kind;
 }
 
-const strip = (title) => title.replace(/^[^\p{L}\p{N}]+\s*/u, '').trim();
+// A pane's title as Herdr gives it, without the mark an agent puts in front while it works.
+// Two things tmux shows as a title are none: the host's name, which it fills in until a
+// program sets one, and the question Claude Code 2.1 asks a terminal about its graphics
+// (Gi=31,s=1,...), which tmux 3.4 takes for a title until Claude Code sets a real one.
+export function titleOf(title, hosts = []) {
+  const text = String(title ?? '').trim();
+  if (hosts.includes(text) || /^G[A-Za-z]=[^,;]*(?:,[A-Za-z]=[^,;]*)*;/.test(text)) return '';
+  return text.replace(/^[^\p{L}\p{N}]+\s*/u, '').trim();
+}
 
 // A tmux session nobody named is called by a number. Herdr's own name for a workspace is its
 // folder's, and the bridge treats that as a name it may improve on, so such a session is
@@ -373,7 +394,7 @@ function spaceLabel(row, home) {
 async function picture(host, notes) {
   const { rows, table } = await look(host);
   adopt(notes, rows);
-  const agents = rows.map((row) => ({ row, kind: kindOf(row, table) })).filter((item) => item.kind);
+  const agents = rows.map((row) => ({ row, kind: kindOf(row, table, notes.panes[row.pane_id]) })).filter((item) => item.kind);
   const first = await screens(host, agents.map((item) => item.row.pane_id));
   for (const item of agents) {
     item.note = notes.panes[item.row.pane_id];
@@ -436,8 +457,7 @@ async function picture(host, notes) {
       state_change_seq: kind ? note.seq : null,
       label: row['@herdr_label'] || null,
       name: row['@herdr_name'] || null,
-      // A pane's title is its program's to set. Until one does, tmux fills in the host's name.
-      terminal_title_stripped: row.pane_title === row.host_short || row.pane_title === os.hostname() ? '' : strip(row.pane_title),
+      terminal_title_stripped: titleOf(row.pane_title, [row.host_short, os.hostname()]),
       cwd: row.pane_current_path,
       focused: focused(row),
     };

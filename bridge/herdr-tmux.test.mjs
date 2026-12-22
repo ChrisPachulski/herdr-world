@@ -11,7 +11,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { adopt, agentOf, agentUnder, loadNotes, machinesIn, paneRow, processTable, remoteResults, remoteScript, unvis } from './herdr-tmux.mjs';
+import { adopt, agentOf, agentUnder, loadNotes, machinesIn, paneRow, processTable, remoteResults, remoteScript, titleOf, unvis } from './herdr-tmux.mjs';
 import { indexSnapshot, parseDialog } from './live.mjs';
 import { frame, hasTmux, tmuxBackend } from '../tests/tmux-fixture.mjs';
 
@@ -77,6 +77,15 @@ test('a name with anything in it cannot break a line of fields', () => {
   assert.equal(row.pane_current_path, '/home/me/a b');
   assert.equal(paneRow('garbage'), null);
   assert.equal(paneRow(fields.map((field, i) => (i === 8 ? 'x5' : field)).join('\\037')), null, 'a pane id that is not one');
+});
+
+test("a pane's title is the agent's own, and what tmux fills in is none", () => {
+  assert.equal(titleOf('\u2733 Fix the login bug'), 'Fix the login bug');
+  assert.equal(titleOf('Fix the login bug'), 'Fix the login bug');
+  assert.equal(titleOf('vm', ['vm', 'vm.local']), '', "the host's name is tmux's own filling");
+  assert.equal(titleOf('Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA'), '', 'what Claude Code 2.1.356 left as its title in tmux 3.4, seen here');
+  assert.equal(titleOf('Git: rebase the branch'), 'Git: rebase the branch');
+  assert.equal(titleOf(undefined), '');
 });
 
 test('ids are given once, in order, and never mean another pane after tmux starts again', () => {
@@ -212,6 +221,13 @@ test('every call the bridge makes is answered in the shape Herdr answers it', { 
   now = await snapshot();
   assert.deepEqual(now.workspaces.map((space) => space.workspace_id), ['w1']);
   assert.deepEqual(now.panes.map((pane) => pane.pane_id), ['w1:p1', 'w1:p2']);
+  // A tmux session nobody named goes by a number; it is told of by its folder, as Herdr names one.
+  tmux('new-session', '-d', '-s', '7', '-c', join(home, 'sample'), 'sleep', '600');
+  tmux('new-session', '-d', '-s', '8', '-c', home, 'sleep', '600');
+  now = await snapshot();
+  assert.deepEqual(now.workspaces.map((space) => [space.workspace_id, space.label]), [['w1', 'Synthetic'], ['w4', 'sample'], ['w5', '~']]);
+  tmux('kill-session', '-t', '7');
+  tmux('kill-session', '-t', '8');
 
   // What is not there, and what is not a call, is refused as Herdr refuses: JSON on stderr.
   for (const args of [['agent', 'read', 'w2:p1', '--source', 'visible'], ['agent', 'send-keys', 'w9:p9', '1'], ['pane', 'close', 'w1:p3'], ['tab', 'close', 'w1:t3'], ['workspace', 'close', 'w3'], ['tab', 'create', '--workspace', 'w3', '--no-focus']]) {
@@ -352,7 +368,16 @@ test('the change number only goes up, and moves when what is told of an agent mo
   const keep = JSON.parse(readFileSync(join(env.HERDR_TMUX_KEEP, 'local-hangar.json'), 'utf8'));
   assert.equal(keep.seq, 5);
   tmux('kill-server');
-  tmux('new-session', '-d', '-s', 'Synthetic', 'bash', '-c', `exec -a claude "$0" "$@"`, process.execPath, AGENT, made.panes.get('w1:p2').file, join(env.HOME, 'input'), 'again');
+  // The old server takes a moment to go, and a new one cannot start on its socket until it has.
+  for (let tries = 0; ; tries += 1) {
+    await sleep(200);
+    try {
+      tmux('new-session', '-d', '-s', 'Synthetic', 'bash', '-c', `exec -a claude "$0" "$@"`, process.execPath, AGENT, made.panes.get('w1:p2').file, join(env.HOME, 'input'), 'again');
+      break;
+    } catch (error) {
+      if (tries > 10) throw error;
+    }
+  }
   await sleep(400);
   const after = await snapshot();
   assert.deepEqual(after.workspaces.map((space) => space.workspace_id), ['w2']);

@@ -40,6 +40,15 @@ test('a new space, a new session, names, a reply and a close from the page all h
     const answer = await fetch(base + path, { method: 'POST', headers: { 'x-herdr-world': token, origin: base, 'content-type': 'application/json' }, body: JSON.stringify({ machine: 'demo', ...body }) });
     return { status: answer.status, ...(await answer.json()) };
   };
+  // The bridge answers a new space or session as soon as its agent is up; its picture of the
+  // machine has it a poll later, as the page learns of it. Ask again until it is there.
+  const once = async (path, body) => {
+    for (let tries = 0; ; tries += 1) {
+      const answer = await post(path, body);
+      if (answer.status !== 404 || tries > 40) return answer;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  };
   const sessions = () => over.tmux('list-sessions', '-F', '#{session_name}').trim().split('\n');
   const panes = () => over.tmux('list-panes', '-a', '-F', '#{pane_id} #{session_name}/#{window_index} #{window_name}').trim().split('\n');
 
@@ -56,8 +65,8 @@ test('a new space, a new session, names, a reply and a close from the page all h
   assert.equal(over.tmux('display-message', '-p', '-t', paneId, '#{pane_current_path}').trim(), over.tmux('display-message', '-p', '-t', over.made.panes.get('w1:p2').id, '#{pane_current_path}').trim());
 
   // Names go to tmux: the session's, and the window's.
-  assert.equal((await post('/api/rename', { workspace: 'w2', name: 'Parser work' })).status, 200);
-  assert.equal((await post('/api/rename', { pane: 'w1:p3', name: 'Left hand' })).status, 200);
+  assert.equal((await once('/api/rename', { workspace: 'w2', name: 'Parser work' })).status, 200);
+  assert.equal((await once('/api/rename', { pane: 'w1:p3', name: 'Left hand' })).status, 200);
   assert.deepEqual(sessions(), ['Parser work', 'Synthetic']);
   assert.ok(panes().includes(`${paneId} Synthetic/2 Left hand`));
 
