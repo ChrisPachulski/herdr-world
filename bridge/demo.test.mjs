@@ -5,13 +5,10 @@
 //   node --test bridge/demo.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { createServer } from 'node:net';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { startBridge } from '../tests/fixture.mjs';
 import { createDemo, demoFleet, demoQuestions, WAITING_AT_MOST, DEMO_VERSION } from './demo.mjs';
 import { createHerdr, snapshotProblem } from './herdr.mjs';
 import { parseDialog } from './live.mjs';
@@ -200,54 +197,14 @@ test('through the adapter the stand-in is spoken to and no command is ever start
 // ever started. The mark must not be there at the end.
 async function demoBridge(t) {
   const home = mkdtempSync(join(tmpdir(), 'world-demo-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
   const trap = join(home, 'trap');
   for (const name of ['herdr', 'hc', 'ssh', 'claude']) writeFileSync(join(home, name), `#!/bin/sh\necho "${name} $*" >> "${trap}"\nexit 1\n`, { mode: 0o700 });
-  const socket = createServer();
-  socket.listen(0, '127.0.0.1');
-  await once(socket, 'listening');
-  const port = socket.address().port;
-  await new Promise((resolve) => socket.close(resolve));
-  const base = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath, [fileURLToPath(new URL('server.mjs', import.meta.url)), '--demo'], {
-    env: { PATH: `${home}:/usr/bin:/bin`, HOME: home, PORT: String(port), HERDR_BIN: join(home, 'herdr'), HERDR_WORLD_KEEP: join(home, 'keep'), HERDR_WORLD_FLEET: join(home, 'no-such-fleet.json') },
+  const bridge = await startBridge(t, {
+    args: ['--demo'], ready: 'DEMO TOWER',
+    env: { PATH: `${home}:/usr/bin:/bin`, HOME: home, HERDR_BIN: join(home, 'herdr'), HERDR_WORLD_KEEP: join(home, 'keep'), HERDR_WORLD_FLEET: join(home, 'no-such-fleet.json') },
   });
-  const closed = once(child, 'close');
-  t.after(async () => {
-    child.kill();
-    await closed;
-    rmSync(home, { recursive: true, force: true });
-  });
-  let said = '';
-  child.stderr.on('data', (chunk) => (said += chunk));
-  await new Promise((resolve, reject) => {
-    child.stdout.on('data', (chunk) => {
-      said += chunk;
-      if (said.includes('DEMO TOWER')) resolve();
-    });
-    child.once('close', () => reject(new Error(said || 'the demo bridge stopped at start-up')));
-  });
-  const token = (await (await fetch(base)).text()).match(/herdr-world-token" content="([0-9a-f]+)"/)?.[1];
-  const reader = (await fetch(`${base}/events?t=${token}`)).body.pipeThrough(new TextDecoderStream()).getReader();
-  t.after(() => reader.cancel().catch(() => {}));
-  let buffer = '';
-  // The next fleet picture for which `wanted` gives something, and what it gave.
-  async function until(wanted) {
-    for (;;) {
-      const end = buffer.indexOf('\n\n');
-      if (end === -1) {
-        const { value, done } = await reader.read();
-        if (done) throw new Error('the bridge stopped sending');
-        buffer += value;
-        continue;
-      }
-      const frame = buffer.slice(0, end);
-      buffer = buffer.slice(end + 2);
-      const found = frame.startsWith('data: ') ? wanted(JSON.parse(frame.slice(6))) : null;
-      if (found) return found;
-    }
-  }
-  const post = (path, body, more = {}) => fetch(base + path, { method: 'POST', headers: { 'x-herdr-world': token, origin: base, 'content-type': 'application/json', ...more.headers }, body: more.raw ?? JSON.stringify(body) });
-  return { base, home, trap, said: () => said, until, post, log: join(home, 'keep', 'demo-input.jsonl') };
+  return { ...bridge, home, trap, log: join(home, 'keep', 'demo-input.jsonl') };
 }
 
 test('a bridge started with --demo shows the made-up fleet, sends an answer to the stand-in only, and starts no herdr, hc, ssh or claude', async (t) => {

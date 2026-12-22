@@ -1,0 +1,397 @@
+{
+ "what": "What the released Herdr 0.9.5 binary printed for each call the bridge makes, recorded by bridge/recorded/record.mjs. The workspace, the agent and its question are made up (tests/standin/claude).",
+ "herdr": "0.9.5",
+ "platform": "linux x64",
+ "recorded": "2026-12-22",
+ "keys": [
+  "1b",
+  "5b",
+  "42",
+  "31",
+  "line: a made-up reply",
+  "line:  -a reply that starts with a dash"
+ ],
+ "calls": [
+  {
+   "call": "version",
+   "argv": [
+    "--version"
+   ],
+   "code": 0,
+   "stdout": "herdr 0.9.5\n",
+   "stderr": ""
+  },
+  {
+   "call": "machines",
+   "note": "no machine is saved in the scratch home",
+   "argv": [
+    "machine",
+    "list",
+    "--json"
+   ],
+   "code": 0,
+   "stdout": "[]\n",
+   "stderr": ""
+  },
+  {
+   "call": "snapshot",
+   "note": "before anything is open",
+   "argv": [
+    "api",
+    "snapshot"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:api:snapshot\",\"result\":{\"snapshot\":{\"agents\":[],\"layouts\":[],\"panes\":[],\"protocol\":22,\"tabs\":[],\"version\":\"0.9.5\",\"workspaces\":[]},\"type\":\"session_snapshot\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "spaceCreate",
+   "argv": [
+    "workspace",
+    "create",
+    "--label",
+    "Made Up Space",
+    "--no-focus"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:workspace:create\",\"result\":{\"root_pane\":{\"agent_status\":\"unknown\",\"cwd\":\"<home>\",\"focused\":true,\"foreground_cwd\":\"<home>\",\"pane_id\":\"w1:p1\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":40},\"tab_id\":\"w1:t1\",\"terminal_id\":\"term_663403b78e85c1\",\"workspace_id\":\"w1\"},\"tab\":{\"agent_status\":\"unknown\",\"focused\":true,\"label\":\"1\",\"number\":1,\"pane_count\":1,\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\"},\"type\":\"workspace_created\",\"workspace\":{\"active_tab_id\":\"w1:t1\",\"agent_status\":\"unknown\",\"focused\":true,\"label\":\"Made Up Space\",\"number\":1,\"pane_count\":1,\"tab_count\":1,\"workspace_id\":\"w1\"}}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "paneGet",
+   "note": "a shell: no agent in it",
+   "argv": [
+    "pane",
+    "get",
+    "w1:p1"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:pane:get\",\"result\":{\"pane\":{\"agent_status\":\"unknown\",\"cwd\":\"<home>\",\"focused\":true,\"foreground_cwd\":\"<home>\",\"pane_id\":\"w1:p1\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":40},\"tab_id\":\"w1:t1\",\"terminal_id\":\"term_663403b78e85c1\",\"workspace_id\":\"w1\"},\"type\":\"pane_info\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "paneRun",
+   "note": "starts the made-up stand-in agent",
+   "argv": [
+    "pane",
+    "run",
+    "w1:p1",
+    "STANDIN_LOG=<home>/keys.log <standin>/claude"
+   ],
+   "code": 0,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "call": "paneGet",
+   "note": "the stand-in at its made-up question: Herdr itself calls it claude and blocked",
+   "argv": [
+    "pane",
+    "get",
+    "w1:p1"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:pane:get\",\"result\":{\"pane\":{\"agent\":\"claude\",\"agent_status\":\"blocked\",\"cwd\":\"<home>\",\"focused\":true,\"foreground_cwd\":\"<home>\",\"pane_id\":\"w1:p1\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":40},\"tab_id\":\"w1:t1\",\"terminal_id\":\"term_663403b78e85c1\",\"workspace_id\":\"w1\"},\"type\":\"pane_info\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "snapshot",
+   "note": "one workspace, one agent waiting",
+   "argv": [
+    "api",
+    "snapshot"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:api:snapshot\",\"result\":{\"snapshot\":{\"agents\":[{\"agent\":\"claude\",\"agent_status\":\"blocked\",\"cwd\":\"<home>\",\"focused\":true,\"foreground_cwd\":\"<home>\",\"pane_id\":\"w1:p1\",\"revision\":0,\"state_change_seq\":1,\"tab_id\":\"w1:t1\",\"terminal_id\":\"term_663403b78e85c1\",\"workspace_id\":\"w1\"}],\"focused_pane_id\":\"w1:p1\",\"focused_tab_id\":\"w1:t1\",\"focused_workspace_id\":\"w1\",\"layouts\":[{\"area\":{\"height\":40,\"width\":120,\"x\":0,\"y\":0},\"focused_pane_id\":\"w1:p1\",\"panes\":[{\"focused\":true,\"pane_id\":\"w1:p1\",\"rect\":{\"height\":40,\"width\":120,\"x\":0,\"y\":0}}],\"splits\":[],\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"zoomed\":false}],\"panes\":[{\"agent\":\"claude\",\"agent_status\":\"blocked\",\"cwd\":\"<home>\",\"focused\":true,\"foreground_cwd\":\"<home>\",\"pane_id\":\"w1:p1\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":40},\"tab_id\":\"w1:t1\",\"terminal_id\":\"term_663403b78e85c1\",\"workspace_id\":\"w1\"}],\"protocol\":22,\"tabs\":[{\"agent_status\":\"blocked\",\"focused\":true,\"label\":\"1\",\"number\":1,\"pane_count\":1,\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\"}],\"version\":\"0.9.5\",\"workspaces\":[{\"active_tab_id\":\"w1:t1\",\"agent_status\":\"blocked\",\"focused\":true,\"label\":\"Made Up Space\",\"number\":1,\"pane_count\":1,\"tab_count\":1,\"workspace_id\":\"w1\"}]},\"type\":\"session_snapshot\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "paneRead",
+   "argv": [
+    "pane",
+    "read",
+    "w1:p1",
+    "--source",
+    "visible",
+    "--lines",
+    "8"
+   ],
+   "code": 0,
+   "stdout": "   rm -rf build/made-up\n   Remove the made-up build output\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No, and tell Claude what to do differently (esc)\n\n Esc to cancel · Tab to amend\n",
+   "stderr": ""
+  },
+  {
+   "call": "read",
+   "argv": [
+    "agent",
+    "read",
+    "w1:p1",
+    "--source",
+    "visible",
+    "--lines",
+    "120"
+   ],
+   "code": 0,
+   "stdout": "❯ tidy the made-up build folder\n\n⏺ I will remove the old made-up build output first.\n\n────────────────────────────────────────────────────────────────────────\n Bash command\n\n   rm -rf build/made-up\n   Remove the made-up build output\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No, and tell Claude what to do differently (esc)\n\n Esc to cancel · Tab to amend\n",
+   "stderr": ""
+  },
+  {
+   "call": "read",
+   "note": "with the terminal's styling",
+   "argv": [
+    "agent",
+    "read",
+    "w1:p1",
+    "--source",
+    "recent-unwrapped",
+    "--lines",
+    "60",
+    "--format",
+    "ansi"
+   ],
+   "code": 0,
+   "stdout": "❯ tidy the made-up build folder\r\n\r\n⏺ I will remove the old made-up build output first.\r\n\r\n────────────────────────────────────────────────────────────────────────\r\n Bash command\r\n\r\n   rm -rf build/made-up\r\n   Remove the made-up build output\r\n\r\n Do you want to proceed?\r\n ❯ 1. Yes\r\n   2. No, and tell Claude what to do differently (esc)\r\n\r\n Esc to cancel · Tab to amend",
+   "stderr": ""
+  },
+  {
+   "call": "prompt",
+   "note": "refused: the agent is at a dialog",
+   "argv": [
+    "agent",
+    "prompt",
+    "w1:p1",
+    "a made-up reply"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "{\"error\":{\"code\":\"agent_blocked\",\"message\":\"agent w1:p1 is blocked and requires interactive input\"},\"id\":\"cli:agent:prompt\"}\n"
+  },
+  {
+   "call": "keys",
+   "note": "moves the pointer",
+   "argv": [
+    "agent",
+    "send-keys",
+    "w1:p1",
+    "down"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:agent:send-keys\",\"result\":{\"type\":\"ok\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "keys",
+   "note": "answers the made-up question",
+   "argv": [
+    "agent",
+    "send-keys",
+    "w1:p1",
+    "1"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:agent:send-keys\",\"result\":{\"type\":\"ok\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "paneGet",
+   "note": "after the answer",
+   "argv": [
+    "pane",
+    "get",
+    "w1:p1"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:pane:get\",\"result\":{\"pane\":{\"agent\":\"claude\",\"agent_status\":\"idle\",\"cwd\":\"<home>\",\"focused\":true,\"foreground_cwd\":\"<home>\",\"pane_id\":\"w1:p1\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":40},\"tab_id\":\"w1:t1\",\"terminal_id\":\"term_663403b78e85c1\",\"workspace_id\":\"w1\"},\"type\":\"pane_info\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "prompt",
+   "note": "to the stand-in at rest",
+   "argv": [
+    "agent",
+    "prompt",
+    "w1:p1",
+    "a made-up reply"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:agent:prompt\",\"result\":{\"agent\":{\"agent\":\"claude\",\"agent_status\":\"idle\",\"cwd\":\"<home>\",\"focused\":true,\"foreground_cwd\":\"<home>\",\"pane_id\":\"w1:p1\",\"revision\":0,\"state_change_seq\":2,\"tab_id\":\"w1:t1\",\"terminal_id\":\"term_663403b78e85c1\",\"workspace_id\":\"w1\"},\"type\":\"agent_prompted\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "prompt",
+   "note": "the leading space the bridge puts before a dash",
+   "argv": [
+    "agent",
+    "prompt",
+    "w1:p1",
+    " -a reply that starts with a dash"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:agent:prompt\",\"result\":{\"agent\":{\"agent\":\"claude\",\"agent_status\":\"idle\",\"cwd\":\"<home>\",\"focused\":true,\"foreground_cwd\":\"<home>\",\"pane_id\":\"w1:p1\",\"revision\":0,\"state_change_seq\":2,\"tab_id\":\"w1:t1\",\"terminal_id\":\"term_663403b78e85c1\",\"workspace_id\":\"w1\"},\"type\":\"agent_prompted\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "tabCreate",
+   "argv": [
+    "tab",
+    "create",
+    "--workspace",
+    "w1",
+    "--cwd",
+    "<home>",
+    "--no-focus"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:tab:create\",\"result\":{\"root_pane\":{\"agent_status\":\"unknown\",\"cwd\":\"<home>\",\"focused\":false,\"foreground_cwd\":\"<home>\",\"pane_id\":\"w1:p2\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":40},\"tab_id\":\"w1:t2\",\"terminal_id\":\"term_663403bc5b8d62\",\"workspace_id\":\"w1\"},\"tab\":{\"agent_status\":\"unknown\",\"focused\":false,\"label\":\"2\",\"number\":2,\"pane_count\":1,\"tab_id\":\"w1:t2\",\"workspace_id\":\"w1\"},\"type\":\"tab_created\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "tabRename",
+   "argv": [
+    "tab",
+    "rename",
+    "w1:t2",
+    "Made Up Tab"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:tab:rename\",\"result\":{\"tab\":{\"agent_status\":\"unknown\",\"focused\":false,\"label\":\"Made Up Tab\",\"number\":2,\"pane_count\":1,\"tab_id\":\"w1:t2\",\"workspace_id\":\"w1\"},\"type\":\"tab_info\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "paneRename",
+   "argv": [
+    "pane",
+    "rename",
+    "w1:p2",
+    "Made Up Pane"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:pane:rename\",\"result\":{\"pane\":{\"agent_status\":\"unknown\",\"cwd\":\"<home>\",\"focused\":false,\"foreground_cwd\":\"<home>\",\"label\":\"Made Up Pane\",\"pane_id\":\"w1:p2\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":40},\"tab_id\":\"w1:t2\",\"terminal_id\":\"term_663403bc5b8d62\",\"workspace_id\":\"w1\"},\"type\":\"pane_info\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "paneRename",
+   "note": "hands the name back",
+   "argv": [
+    "pane",
+    "rename",
+    "w1:p2",
+    "--clear"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:pane:rename\",\"result\":{\"pane\":{\"agent_status\":\"unknown\",\"cwd\":\"<home>\",\"focused\":false,\"foreground_cwd\":\"<home>\",\"pane_id\":\"w1:p2\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":40},\"tab_id\":\"w1:t2\",\"terminal_id\":\"term_663403bc5b8d62\",\"workspace_id\":\"w1\"},\"type\":\"pane_info\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "spaceRename",
+   "argv": [
+    "workspace",
+    "rename",
+    "w1",
+    "Made Up Again"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:workspace:rename\",\"result\":{\"type\":\"workspace_info\",\"workspace\":{\"active_tab_id\":\"w1:t1\",\"agent_status\":\"idle\",\"focused\":true,\"label\":\"Made Up Again\",\"number\":1,\"pane_count\":2,\"tab_count\":2,\"workspace_id\":\"w1\"}}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "snapshot",
+   "note": "two tabs, one of them a shell",
+   "argv": [
+    "api",
+    "snapshot"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:api:snapshot\",\"result\":{\"snapshot\":{\"agents\":[{\"agent\":\"claude\",\"agent_status\":\"idle\",\"cwd\":\"<home>\",\"focused\":true,\"foreground_cwd\":\"<home>\",\"pane_id\":\"w1:p1\",\"revision\":0,\"state_change_seq\":2,\"tab_id\":\"w1:t1\",\"terminal_id\":\"term_663403b78e85c1\",\"workspace_id\":\"w1\"}],\"focused_pane_id\":\"w1:p1\",\"focused_tab_id\":\"w1:t1\",\"focused_workspace_id\":\"w1\",\"layouts\":[{\"area\":{\"height\":40,\"width\":120,\"x\":0,\"y\":0},\"focused_pane_id\":\"w1:p1\",\"panes\":[{\"focused\":true,\"pane_id\":\"w1:p1\",\"rect\":{\"height\":40,\"width\":120,\"x\":0,\"y\":0}}],\"splits\":[],\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\",\"zoomed\":false},{\"area\":{\"height\":40,\"width\":120,\"x\":0,\"y\":0},\"focused_pane_id\":\"w1:p2\",\"panes\":[{\"focused\":true,\"pane_id\":\"w1:p2\",\"rect\":{\"height\":40,\"width\":120,\"x\":0,\"y\":0}}],\"splits\":[],\"tab_id\":\"w1:t2\",\"workspace_id\":\"w1\",\"zoomed\":false}],\"panes\":[{\"agent\":\"claude\",\"agent_status\":\"idle\",\"cwd\":\"<home>\",\"focused\":true,\"foreground_cwd\":\"<home>\",\"pane_id\":\"w1:p1\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":40},\"tab_id\":\"w1:t1\",\"terminal_id\":\"term_663403b78e85c1\",\"workspace_id\":\"w1\"},{\"agent_status\":\"unknown\",\"cwd\":\"<home>\",\"focused\":false,\"foreground_cwd\":\"<home>\",\"pane_id\":\"w1:p2\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":40},\"tab_id\":\"w1:t2\",\"terminal_id\":\"term_663403bc5b8d62\",\"workspace_id\":\"w1\"}],\"protocol\":22,\"tabs\":[{\"agent_status\":\"idle\",\"focused\":true,\"label\":\"1\",\"number\":1,\"pane_count\":1,\"tab_id\":\"w1:t1\",\"workspace_id\":\"w1\"},{\"agent_status\":\"unknown\",\"focused\":false,\"label\":\"Made Up Tab\",\"number\":2,\"pane_count\":1,\"tab_id\":\"w1:t2\",\"workspace_id\":\"w1\"}],\"version\":\"0.9.5\",\"workspaces\":[{\"active_tab_id\":\"w1:t1\",\"agent_status\":\"idle\",\"focused\":true,\"label\":\"Made Up Again\",\"number\":1,\"pane_count\":2,\"tab_count\":2,\"workspace_id\":\"w1\"}]},\"type\":\"session_snapshot\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "tabClose",
+   "argv": [
+    "tab",
+    "close",
+    "w1:t2"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:tab:close\",\"result\":{\"type\":\"ok\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "paneGet",
+   "note": "a pane that is not there",
+   "argv": [
+    "pane",
+    "get",
+    "w9:p9"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "{\"error\":{\"code\":\"pane_not_found\",\"message\":\"pane w9:p9 not found\"},\"id\":\"cli:pane:get\"}\n"
+  },
+  {
+   "call": "read",
+   "note": "an agent that is not there",
+   "argv": [
+    "agent",
+    "read",
+    "w9:p9",
+    "--source",
+    "visible",
+    "--lines",
+    "5"
+   ],
+   "code": 1,
+   "stdout": "",
+   "stderr": "{\"error\":{\"code\":\"agent_not_found\",\"message\":\"agent target w9:p9 not found\"},\"id\":\"cli:agent:read\"}\n"
+  },
+  {
+   "call": "snapshot",
+   "note": "a machine that is not saved",
+   "argv": [
+    "--machine",
+    "nosuch",
+    "api",
+    "snapshot"
+   ],
+   "code": 2,
+   "stdout": "",
+   "stderr": "error: unknown machine 'nosuch'; use `herdr machine list`\n"
+  },
+  {
+   "call": "paneClose",
+   "note": "the workspace goes with its last pane",
+   "argv": [
+    "pane",
+    "close",
+    "w1:p1"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:pane:close\",\"result\":{\"type\":\"ok\"}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "spaceCreate",
+   "argv": [
+    "workspace",
+    "create",
+    "--label",
+    "Made Up Two",
+    "--no-focus"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:workspace:create\",\"result\":{\"root_pane\":{\"agent_status\":\"unknown\",\"cwd\":\"<home>\",\"focused\":true,\"foreground_cwd\":\"<home>\",\"pane_id\":\"w2:p1\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":40},\"tab_id\":\"w2:t1\",\"terminal_id\":\"term_663403bc850b33\",\"workspace_id\":\"w2\"},\"tab\":{\"agent_status\":\"unknown\",\"focused\":true,\"label\":\"1\",\"number\":1,\"pane_count\":1,\"tab_id\":\"w2:t1\",\"workspace_id\":\"w2\"},\"type\":\"workspace_created\",\"workspace\":{\"active_tab_id\":\"w2:t1\",\"agent_status\":\"unknown\",\"focused\":true,\"label\":\"Made Up Two\",\"number\":1,\"pane_count\":1,\"tab_count\":1,\"workspace_id\":\"w2\"}}}\n",
+   "stderr": ""
+  },
+  {
+   "call": "spaceClose",
+   "argv": [
+    "workspace",
+    "close",
+    "w2"
+   ],
+   "code": 0,
+   "stdout": "{\"id\":\"cli:workspace:close\",\"result\":{\"type\":\"ok\"}}\n",
+   "stderr": ""
+  }
+ ]
+}

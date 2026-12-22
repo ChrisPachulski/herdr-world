@@ -106,3 +106,56 @@ export async function connect(t, base) {
   });
   return { until, keys };
 }
+
+// Any bridge, started on a free port with the environment given and nothing else of the
+// caller's: `args` after server.mjs, `ready` the words in its output that say it is up. Gives
+// its address, what it has said, `until` (the next fleet picture `wanted` gives something
+// for) and `post` (a request as the page makes one).
+export async function startBridge(t, { args = [], env = {}, ready }) {
+  const socket = createServer();
+  socket.listen(0, '127.0.0.1');
+  await once(socket, 'listening');
+  const port = socket.address().port;
+  await new Promise((resolve) => socket.close(resolve));
+  const base = 'http://127.0.0.1:' + port;
+  const child = spawn(process.execPath, [fileURLToPath(new URL('bridge/server.mjs', root)), ...args], { env: { PATH: process.env.PATH, PORT: String(port), ...env } });
+  const closed = once(child, 'close');
+  t.after(async () => {
+    child.kill();
+    await closed;
+  });
+  let said = '';
+  child.stderr.on('data', (chunk) => { said += chunk; });
+  await new Promise((resolve, reject) => {
+    child.stdout.on('data', (chunk) => {
+      said += chunk;
+      if (said.includes(ready ?? base)) resolve();
+    });
+    child.once('error', reject);
+    child.once('close', () => reject(new Error(said || 'Bridge stopped at startup')));
+  });
+  const token = (await (await fetch(base)).text()).match(/herdr-world-token" content="([0-9a-f]+)"/)?.[1];
+  if (!token) throw Error('The bridge did not give this account its page');
+  const reader = (await fetch(base + '/events?t=' + token)).body.pipeThrough(new TextDecoderStream()).getReader();
+  t.after(() => reader.cancel().catch(() => {}));
+  let buffer = '';
+  async function until(wanted) {
+    for (;;) {
+      const end = buffer.indexOf('\n\n');
+      if (end === -1) {
+        const { value, done } = await reader.read();
+        if (done) throw Error('Bridge stream ended');
+        buffer += value;
+        continue;
+      }
+      const frame = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const found = frame.startsWith('data: ') ? wanted(JSON.parse(frame.slice(6))) : null;
+      if (found) return found;
+    }
+  }
+  const post = (path, body, more = {}) => fetch(base + path, {
+    method: 'POST', headers: { 'x-herdr-world': token, origin: base, 'content-type': 'application/json', ...more.headers }, body: more.raw ?? JSON.stringify(body),
+  });
+  return { base, token, said: () => said, until, post };
+}
