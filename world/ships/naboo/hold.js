@@ -25,6 +25,7 @@ const WELL_FORE = RAMP_WAY.slot.at[1] + RAMP_WAY.slot.half[1];
 const LEFT = RAMP_X - WELL;
 const RIGHT = RAMP_X + WELL;
 const LANDING_END = AFT + 0.82;
+const { casing: CASING } = RAMP_WAY;
 
 const fromDoor = ({ at: [x, , z], span: [wide, high] }) => ({ x, z, half: wide / 2, high });
 const ARCH = fromDoor(TARGET_DOORWAYS.corridor.find(({ id }) => id === 'hold-corridor'));
@@ -36,8 +37,8 @@ const BAY_BACK = ACCESS.x - 2.7;
 const BAY_FACE = ACCESS.x - 0.14;
 const BAY_SIDE = [ACCESS.z - 1.34, ACCESS.z + 1.05];
 const HATCH = { at: [BAY_AT[0] + 0.08, BAY_AT[1]], half: [0.46, 0.60] };
-const TABLE = { ...FIT.table, at: [-2.08, 7.28] };
-const TABLE_SEATS = [[-2.1, 8.57, -Math.PI / 2], [-2.11, 6, Math.PI / 2]];
+const TABLE = { ...FIT.table, at: [-2.34, 7.62] };                  // its rim just clear of the ramp's casing, and off the way in from the corridor's arch
+const TABLE_SEATS = [[-2.36, 8.91, -Math.PI / 2], [-2.37, 6.34, Math.PI / 2]];
 const DESKS = { depth: 0.76, top: 0.77, from: 3.35, to: 6.29 };
 const SEATS = [[2.47, 4.1], [2.47, 5.54]];
 const DESK_SEAT = { eye: [2.48, 1.15, 5.54], look: [3.55, 1.27, 5.54], stand: [1.79, 0, 5.54] };
@@ -88,7 +89,7 @@ export const AREAS = [
         ...bounds(-W + CLEAR, W - CLEAR, AFT + 0.41, FORE - CLEAR),
         holes: [
           bounds(RAMP_X - RAMP_WAY.half, RAMP_X + RAMP_WAY.half, AFT, LANDING_END),
-          bounds(LEFT - 0.21, RIGHT + 0.21, LANDING_END, RAMP_ROOM.door + 0.18),
+          bounds(LEFT - 0.21, RIGHT + 0.21, LANDING_END, CASING.end[1] + CLEAR),
         ],
       },
       bounds(-W - 0.30, -W + 0.32, ARCH.z - ARCH.half + CLEAR, ARCH.z + ARCH.half - CLEAR),
@@ -107,13 +108,13 @@ export const AREAS = [
       desks: { at: [1.79, 0, 4.9], facing: -Math.PI / 2 },
       closet: { at: [-1.86, 0, LIFT_DOOR.z], facing: Math.PI / 2 },
       corridor: { at: [-3.23, 0, ARCH.z], facing: Math.PI / 2 },
-      table: { at: [-3.3, 0, 7.3], facing: -Math.PI / 2 },
+      table: { at: [-3.25, 0, 6.75], facing: -2.33 },
     },
   },
   {
     ...HYPER_AREA,
     spawn: { at: [ACCESS.x - 0.42, 0, ACCESS.z], facing: Math.PI / 2 },
-    shapes: [bounds(BAY_BACK + 0.78, -W + 0.39, ACCESS.z - 0.42, ACCESS.z + 0.42)],
+    shapes: [bounds(BAY_BACK + 0.78, -W + 0.39, ACCESS.z - 0.39, ACCESS.z + 0.42)],
     anchors: { generator: { at: [-W - 0.29, 0, ACCESS.z], facing: 0.22 } },
   },
 ];
@@ -332,15 +333,16 @@ const BEND = Array.from({ length: 9 }, (_, k) => (k / 8) * (Math.PI / 2));
 const coveAt = (s, a) => [s * (EDGE + SWEEP * Math.cos(a)), COVE + (ROOF - COVE) * Math.sin(a)];
 const coveNormal = (s, a) => unit([-s * (ROOF - COVE) * Math.cos(a), -SWEEP * Math.sin(a), 0]);
 
-// The slate deck follows the ramp well and meets the corridor and cockpit sills.
+// The slate deck follows the ramp well and meets the corridor and cockpit sills. It stays open over
+// the ramp's tunnel to the casing's far end: the eye walking the ramp goes down through its level.
 function floor(f) {
   const flat = (a, b, c, d) => quad(f.slate, [[a, 0, c], [b, 0, c], [b, 0, d], [a, 0, d]], [0, 1, 0]);
-  flat(-W, LEFT, AFT, WELL_FORE);
-  flat(RIGHT, W, AFT, WELL_FORE);
+  flat(-W, LEFT, AFT, FORE);
+  flat(RIGHT, W, AFT, FORE);
   flat(LEFT, RAMP_X - RAMP_WAY.half, AFT, LANDING_END);
   flat(RAMP_X + RAMP_WAY.half, RIGHT, AFT, LANDING_END);
   flat(LEFT, RIGHT, RAMP_WAY.head - 0.21, RAMP_WAY.head + 0.006);
-  flat(-W, W, WELL_FORE, FORE);
+  flat(LEFT, RIGHT, CASING.end[1] - 0.04, FORE);
   flat(-W - 0.30, -W, ARCH.z - ARCH.half, ARCH.z + ARCH.half);
   for (const s of [-1, 1]) {
     const x = RAMP_X + s * (WELL + 0.21);
@@ -659,8 +661,13 @@ function worktable(f) {
   const [x, z] = TABLE.at;
   const r = TABLE.r;
   const top = TABLE.high;
+  // The rug is cut straight where it meets the ramp's casing.
+  const from = [f.rug, f.inlay].map(({ position }) => position.length);
   roundel(f.rug, [x, 0.009, z - 0.12], [0, 1, 0], 1.24, 48);
   annulus(f.inlay, [x, 0.011, z - 0.12], 1.22, 1.24, 1, 48);
+  for (const [i, { position }] of [f.rug, f.inlay].entries()) {
+    for (let k = from[i]; k < position.length; k += 3) position[k] = Math.min(position[k], RAMP_X - CASING.half);
+  }
   turned(f.silver, [x, 0, z], [[0.015, 0.48], [0.048, 0.49], [0.071, 0.46]], 40);
   turned(f.pale, [x, 0, z], [[0.07, 0.45], [0.12, 0.46], [0.26, 0.53], [0.5, 0.7], [0.68, 0.88], [0.705, 0.91]], 40);
   turned(f.dark, [x, 0, z], [[top - 0.072, r - 0.03], [top - 0.052, r], [top - 0.018, r]], 48);
