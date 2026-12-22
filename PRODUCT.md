@@ -11,7 +11,8 @@ web
 delegated: JavaScript end to end. A small Node bridge with no dependencies talks to
 Herdr; the page is plain ES modules with three.js stored in the repo (`vendor/three`); no build
 step. The owner left the choice open on 2026-11-14 with one constraint: keep the number
-of languages low.
+of languages low. It needs Node 22 or later (an assumption: 22 is the oldest Node the tests
+were run on).
 
 ## Users
 
@@ -19,6 +20,9 @@ One person: the owner of a small fleet of machines (five here) who runs many cod
 agents at once in Herdr, a terminal multiplexer. They sit at one of those machines, usually with several agents
 mid-task on the others, and need to know which agent is waiting on them and answer it
 without hunting through terminal panes.
+
+A second person, since 2026-12-22: someone who has never run it and wants to see what it is
+before installing Herdr or pointing it at their own machines. The demo fleet is for them.
 
 ## Product Purpose
 
@@ -37,8 +41,11 @@ typed in the world goes to that pane or is refused with the reason.
 
 ## Operating Context
 
-- Herdr 0.9.5 on each machine; the other machines are reached through Herdr's saved
-  machine profiles.
+- Herdr on each machine, either of two: the terminal Herdr (`herdr`, 0.9.1 to 0.9.x, checked
+  against the released 0.9.5), or herdr-core (`hc`, 0.1.17 to 0.1.x, the runtime under the
+  Herdr desktop app). The other machines are reached through Herdr's saved machine profiles.
+  The herdr-core side has not been run against a real `hc`: it is held to herdr-core's
+  published API document (`bridge/recorded/README.md`).
 - Herdr reports each agent as `idle`, `working`, `blocked`, `done` or `unknown`, with
   no timestamps, so time-in-state is tracked by the bridge.
 - The bridge refuses a typed reply to a blocked agent; a dialog is answered with keys.
@@ -325,8 +332,68 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   its last-seen time alone sends no new fleet picture. On disconnect the page gets
   the last successful time.
 
+### Which Herdr, and what is sent when unsure
+
+- Every call the bridge makes to Herdr, sixteen in all, goes through one adapter
+  (`bridge/herdr.mjs`). At start-up it asks the command what it is. A version outside the
+  two lines above, a herdr-core of another protocol generation or one missing a method the
+  bridge uses, or a version it cannot read is an error, printed at start-up and shown on the
+  machine in the page: nothing is read from that Herdr and nothing is sent to it.
+- Every picture of a machine is checked as it arrives, another machine's own version
+  included. One in a shape the bridge does not know (a missing field, a status word it has
+  not seen) is refused with what was wrong; the machine goes dark with that reason, and no
+  key, reply, close, rename or new session goes to it until a picture reads properly again.
+  The bridge never guesses a field and never sends on a guess.
+- On herdr-core a terminal the desktop app labelled stands in the space and tab the app shows
+  it in, under the app's names; any other stands in a space of its folder. herdr-core's
+  `error` state is shown as unsure.
+- Assumptions, not yet the owner's decisions: with an unknown Herdr the bridge stays up and
+  shows the reason, where it could have refused to start; a newer release of a known line
+  (0.9.6, 0.1.24) is spoken to, with a warning, its answers checked as they come; a name
+  given in herdr-world on herdr-core is kept as a label on the terminal (`herdr-world.name`,
+  `herdr-world.tab`, `herdr-world.space`) and the desktop app's own names are not written to;
+  with `HERDR_BIN` unset, `herdr` is tried before `hc`.
+
+### The demo fleet
+
+- `node bridge/server.mjs --demo` shows a made-up fleet with no Herdr on the machine: five
+  machines, fourteen spaces, twenty sessions, three waiting at the start. Sessions work, come
+  to a question, wait, finish, rest and start again; a typed reply gets a canned answer that
+  says no model read it.
+- It is labelled as made up wherever it shows: every machine is named DEMO, a strip along
+  the foot of the page says so over the hangar and over the session window alike, every
+  session's status line carries `[DEMO]`, and every conversation opens by saying its
+  project, commands and question are invented and no model is running.
+- The stand-in lives inside the bridge's own process. A demo bridge starts no `herdr`, `hc`,
+  `ssh` or `claude`, reads no `fleet.json`, names nothing with a model, and keeps its files
+  in a folder of its own under the system's temporary folder, so it cannot reach a real
+  machine or the owner's real keep folder. Keys and replies end in the stand-in and are
+  written to `demo-input.jsonl` there. Every rule of answering holds in the demo as
+  anywhere else: no single key approves anything.
+- Assumptions, not yet the owner's decisions: the demo listens on port 4181, beside a real
+  bridge on 4180; at most four sessions wait at once, so a demo left alone never stops; the
+  demo fleet uses the example fleet's layout and ships.
+
+### Installing
+
+- Ready, and none of it published or submitted: a package with one command, `herdr-world`,
+  and no dependencies (`package.json`, version 0.1.0, an assumption); a Herdr plugin
+  manifest (`herdr-plugin.toml`) whose two actions start the bridge in a Herdr tab and open
+  the page in the browser; CI for Linux and macOS and a release workflow
+  (`.github/workflows`), which have not run yet; draft listing text (`docs/listing.md`).
+- A copy installed as a package also reads `fleet.json` from the keep folder
+  (`~/.config/herdr-world/`), after the one beside the code.
+- `node docs/media/record.mjs` takes the README's pictures and films again from the demo
+  fleet. Proven so far: the three session-window pictures taken flat, and one picture of the
+  hangar at the lowest graphics level, on a machine with no GPU. The README still shows the
+  pictures and films taken by hand before it.
+
 ### Not built yet
 
+- Publishing to npm, a tagged release, submitting the listings, and a hosted demo: the
+  owner's decisions. So is the name, which another project (IvoryHeart/herdr-world) also uses.
+- herdr-core against a real `hc`, and a second real machine through `--machine`, are unchecked.
+- The Herdr desktop app has no herdr-world layout or mod: a mod may not hold a web view.
 - Two bridges that give out one free ship at once settle only once each has read the
   other's pairings.
 - Time in a state counts from when the bridge first saw it ("over" when it began earlier).

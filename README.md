@@ -25,21 +25,62 @@ herdr-world is a first-person 3D view over Herdr, the terminal multiplexer for c
 - **Fly to a space.** Every space has its own solar system: its first session is the planet, the rest are moons.
 - **Thirty-two ships, walked or beamed into.** Twelve original designs and twenty guests built as likenesses of the ships they are named for, each with rooms of its own. The TARDIS is bigger on the inside.
 - **Ship sounds.** Every ship has an engine sound of its own, picked against the ship's film or show where there is one, and most also have their way in, cabin, launch and jump; the TARDIS has its wheeze. Sound is off until you turn it on: **M** turns it on and off, and **Y** (Systems) sets it to quiet or full. Nothing plays before your first click or key.
+- **Try it without Herdr.** `node bridge/server.mjs --demo` shows a made-up fleet of five machines and twenty sessions that work, ask, finish and start again. Everything in it is labelled as made up, and your answers go to a stand-in, nowhere else.
+- **Both Herdrs.** It speaks to the terminal Herdr (`herdr`, 0.9.x) and to herdr-core (`hc`), checks which one it has at start-up, and sends nothing to a Herdr whose answers it cannot make sense of.
 - **Plain JavaScript.** A Node bridge with no dependencies and a page of ES modules with three.js kept in `vendor/`. No build step.
+
+## Look first: the demo fleet
+
+You need Node 22 or later and a browser. Herdr is not needed. From the repository root:
+
+```sh
+node bridge/server.mjs --demo
+```
+
+Then open http://127.0.0.1:4181. You are in the hangar of a made-up fleet: five machines, fourteen spaces and twenty sessions, three of them waiting on you when it starts. The sessions work, come to a question, wait for your answer, finish, rest and start again, so the hangar keeps changing while you look round it; at most four wait at once, so a demo left alone never comes to a stop.
+
+Nothing in it is real, and it says so everywhere: every machine is called DEMO, a strip along the foot of every screen says the fleet is made up, every session's status line carries `[DEMO]`, and each conversation opens by saying that its project, commands and question are invented and that no model is running. The screens are drawn the way Claude Code draws its own, so the page reads them exactly as it reads real ones.
+
+The demo is a stand-in for Herdr inside the bridge's own process (`bridge/demo.mjs`). In demo mode the bridge starts no `herdr`, no `hc`, no `ssh` and no `claude`, reads no `fleet.json`, and keeps its files in a folder of its own under the system's temporary folder, so it can run beside your real bridge and touch nothing of it. A key or a reply you send ends in the stand-in, and is written, a line of JSON each, to `demo-input.jsonl` in that folder; the bridge prints the path when it starts. A typed reply gets a canned answer that says no model read it.
+
+`node tests/first-answer.mjs` starts the demo this way, reads the first waiting question from the page's stream, sends one answer as the page does, and checks it arrived in that log: on the Linux container this was written in, under a second from the command to the answer in the log, with no browser in the way.
 
 ## Quick start
 
-You need Node, [Herdr](https://herdr.dev) and a browser on the machine (tested with Node 26 and Herdr 0.9.5 on macOS). The 3D deck requires WebGL 2. Session search and replies also work without it. Run this from the repository root.
+You need Node 22 or later, [Herdr](https://herdr.dev) and a browser on the machine. The 3D deck requires WebGL 2. Session search and replies also work without it. Run this from the repository root.
 
 ```sh
 node bridge/server.mjs
 ```
 
-Then open http://127.0.0.1:4180. The bridge serves the page on localhost only, and says in the terminal if Herdr was not found.
+Then open http://127.0.0.1:4180. The bridge serves the page on localhost only, and says in the terminal which Herdr it found, or that it found none.
+
+It was written and is used on macOS with Node 26 and Herdr 0.9.5; its tests also run on Linux with Node 22, against the released Herdr 0.9.5 binary for Linux.
 
 The first run needs no setup: without a `fleet.json` the bridge uses `fleet.example.json` and stands this machine at the hub under its own host name, beside four made-up machines that stay dark. Which machines sit where in the hangar, how many berths each bay has, the pool of ships and the launchers offered for new sessions are set in `fleet.json`: copy `fleet.example.json` to `fleet.json` and put your own machines in it. `fleet.json` stays out of git.
 
 The launchers are yours to change on the page: in the New space sheet, **Edit launchers** opens the list, where each one gets the engine it starts (Claude, Codex, Gemini or your own word, and the sheets group them by it), whether it skips the agent's own checks, and what it runs. A saved list is kept for that machine in `~/.config/herdr-world/launchers.json` and wins over `fleet.json`'s. A launcher is typed into the new tab's shell as it stands, so it has to be an alias or command that machine's shell knows.
+
+## Which Herdr it speaks to
+
+Everything the bridge asks of Herdr, sixteen calls in all, goes through one file, `bridge/herdr.mjs`. It knows two Herdrs:
+
+- **The terminal Herdr**, the `herdr` command, 0.9.1 to 0.9.x. Checked against the released 0.9.5 binary: `bridge/recorded/herdr-0.9.5.json` is that binary's own output for every call, the adapter is held to it, and `bridge/herdr.real.test.mjs` runs the adapter and then the whole bridge against a real Herdr when `HERDR_REAL_BIN` names one.
+- **herdr-core**, the `hc` command the Herdr desktop app runs on, 0.1.17 to 0.1.x, spoken to through `hc connect`. A terminal the desktop app labelled stands in the space and tab the app shows it in; any other stands in a space of its folder. A name you give in herdr-world is kept as a label on the terminal (`herdr-world.name`, `herdr-world.tab`, `herdr-world.space`), so the page shows it and the app's own names are left alone. **This side has not been run against a real `hc`.** It was checked against herdr-core's published API document only; `bridge/recorded/README.md` says exactly what was checked and what that leaves unknown.
+
+With `HERDR_BIN` unset the bridge tries `herdr`, then `hc`. At start-up it asks the command its version (and asks herdr-core which generation of its protocol it speaks and which methods it has). A Herdr of another line, 0.10 or 1.0 say, a core of another generation, or a `--version` it cannot read is an error printed at start-up: the bridge reads nothing from that Herdr and sends nothing to it, and stays up only so that the page can show the reason on the dark machine. A newer release of a known line is spoken to, with a warning. Every picture of a machine is then checked field by field as it arrives, another machine's own version included, and one in a shape the bridge does not know, a new status word say, darkens that machine with what was wrong and stops every key, reply, close, rename and new session to it until a picture reads properly again.
+
+`node bridge/herdr.mjs` says which Herdr this machine has and whether its answers are in a known shape, and exits with status 1 when they are not.
+
+## Installing it
+
+A checkout is all it needs, and three other ways in are ready. None of them has been published or submitted anywhere; [docs/listing.md](docs/listing.md) holds the drafts and what is still the owner's to decide.
+
+- **A package.** `package.json` gives one command, `herdr-world`, with no dependencies and no build step: `herdr-world demo`, `herdr-world` (the bridge), `herdr-world check`, `herdr-world doctor`, `herdr-world service install`. Once the package is published, `npx herdr-world demo` is the one line; packed, it is 55 MB, most of it the ships. A copy installed this way has no folder of its own to edit, so it also reads `fleet.json` from `~/.config/herdr-world/`.
+- **A Herdr plugin**, for the terminal Herdr: `herdr-plugin.toml` is the manifest `herdr plugin install ChrisPachulski/herdr-world` reads. It adds two actions, "Open the hangar" and "Open the hangar on a made-up demo fleet"; each starts the bridge in a Herdr tab of its own, where closing the tab stops it, and opens the page in the browser. A real Herdr 0.9.5 linked the manifest, opened the demo pane and ran the action (`node tests/plugin-link.mjs <herdr binary>`); the install from GitHub itself has not been run, since the manifest is not on GitHub yet.
+- **A login service**, from a checkout, as under [Running it on each machine](#running-it-on-each-machine).
+
+The Herdr desktop app's layouts and mods are not among them: a mod may not hold a web view or WebGL, and the hangar is a WebGL page.
 
 ## The session window
 
@@ -101,6 +142,8 @@ Sit at a ship's helm and press T. Each ship leaves the hangar its own way and co
 
 <sub>Shown with a demo fleet: the machines, spaces and sessions are made up.</sub>
 
+`node docs/media/record.mjs` takes every picture and film on this page again from the demo fleet above, into `docs/media`: it starts the demo with its clock held still and its ships set, opens the page in Chromium through Playwright, and does what a person would do to reach each view. `--stills` takes only the three session windows, flat, with no 3D behind them, on any machine in a few seconds; `--list` names what it can take. The full set needs a machine with a GPU, and the films need ffmpeg with an AV1 encoder. So far the command has taken the three session windows flat and one picture of the hangar at the lowest graphics level, on a machine with no GPU; the pictures and films on this page are still the ones taken by hand before it existed.
+
 ## How it works
 
 ```mermaid
@@ -151,7 +194,7 @@ What the bridge keeps, in `~/.config/herdr-world/`:
 - `seen.json`: when each machine last answered, so a machine that is not answering when the bridge starts still has its ships drawn dark in its bay with the time it was last seen.
 - `origin`: where this copy came from, for `update`.
 
-Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
+Environment: `PORT` (default 4180, the demo 4181), `HERDR_BIN` (the herdr or hc command; unset, `herdr` is tried, then `hc`), `HERDR_WORLD_DEMO=1` (the same as `--demo`), `HERDR_WORLD_DEMO_LOG` (another file for the demo's input log), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
 
 In the page's address, `?graphics=low` (or `medium`, `high`, `ultra`) draws that one visit at that graphics level without changing the one kept for the machine, to compare.
 
@@ -159,7 +202,17 @@ The bridge sends its scripts, styles and models gzip-compressed to a browser tha
 
 ## Tests
 
-Use `node tests/run.mjs fast` for the bridge and session interface. Use `node tests/run.mjs all` for the full bridge and world suites, including the ship checks and `tests/*.test.mjs`. Both use the example fleet with naming off.
+Use `node tests/run.mjs fast` for the bridge, the demo fleet, the Herdr adapter, the `herdr-world` command and the session interface. Use `node tests/run.mjs all` for the full bridge and world suites, including the ship checks and `tests/*.test.mjs`. Both use the example fleet with naming off.
+
+To hold the bridge to a real Herdr, with no stand-in for Herdr anywhere:
+
+```sh
+HERDR_REAL_BIN=$(node tests/fetch-herdr.mjs) node --test bridge/herdr.real.test.mjs
+```
+
+`tests/fetch-herdr.mjs` fetches the released Herdr 0.9.5 for this machine from Herdr's GitHub release and keeps it only if its SHA-256 is the one Herdr published. The test starts that Herdr headless in a scratch home; the only made-up thing is the agent, `tests/standin/claude`, a script that draws a permission prompt and writes down the keys it gets. Herdr itself lists it as an agent and reads it as waiting, the bridge reads its question and sends the answer through Herdr, and the script's own log shows the key arrived. `node bridge/recorded/record.mjs <herdr binary>` records a release's answers to every call again. Set `HERDR_WORLD_TMP` to a short folder if the system's temporary folder has a long path: a Unix socket's path is limited to about a hundred characters.
+
+`.github/workflows/ci.yml` runs, on every push and pull request: the fast suite on Linux and macOS; the real-Herdr test and the plugin check against Herdr 0.9.5 on both; the package packed, installed from its tarball and made to answer one made-up question (`tests/first-answer.mjs`); the browser checks; and the full suite. `.github/workflows/release.yml` makes a GitHub release with the tarball when a tag `v<version>` is pushed, and publishes to npm only if the owner has turned that on. Neither workflow has run yet: they are in the repository, and GitHub has not been given them.
 
 `tests/clearance.test.mjs` checks that no pilot's skin enters its ship, against each ship's real hull. Its check of the TARDIS pilot's fade needs the cast: set `HERDR_WORLD_CAST` to the cast's `cast.json`, or that test is skipped.
 
@@ -185,12 +238,15 @@ The first runs every `*.test.mjs` file that git tracks or would add. The second 
 ## Docs
 
 - [PRODUCT.md](PRODUCT.md): what the product is and does today.
+- [bridge/recorded/README.md](bridge/recorded/README.md): what each Herdr was checked against.
+- [docs/listing.md](docs/listing.md): draft text for the plugin marketplace, awesome-herdr and npm. Nothing in it has been submitted.
 - [world/ships/contract.md](world/ships/contract.md): the ship contract.
 
 ## Licence and credits
 
 herdr-world's own code and original designs are under the [MIT licence](LICENSE).
 
+- `bridge/recorded/herdr-core-0.1.23.openrpc.json` is herdr-core's own description of its API, copied unchanged from [herdrdev/herdr-core](https://github.com/herdrdev/herdr-core), and is under the Apache License 2.0 as herdr-core is. It is used by tests only and is left out of the package.
 - three.js, in `vendor/three/`, is under the MIT licence (`vendor/three/LICENSE`); the copy of Mapbox Earcut inside it is under the ISC licence (`vendor/three/LICENSE-earcut`).
 - The fonts in `world/fonts/` are under the SIL Open Font License 1.1; each family's notice and licence text is in `world/fonts/licenses/`.
 - The engine sounds in `world/ships/*/sound/` were generated for this project with ElevenLabs from written descriptions; none is taken from a film, series or game. They are not under the MIT licence: ElevenLabs' terms let them be used only as part of herdr-world, not taken out and used or passed on as sound files on their own. The TARDIS's sounds were synthesised for this project from scratch and are under the MIT licence like the code.

@@ -1,11 +1,13 @@
 // Takes the README's pictures and films again, from the demo fleet.
 //
 //   node docs/media/record.mjs                   every picture and film, into docs/media
-//   node docs/media/record.mjs --stills          the three session-window pictures only
+//   node docs/media/record.mjs --stills          the three session-window pictures only, flat
 //   node docs/media/record.mjs hangar needs-you  only the ones named
 //   node docs/media/record.mjs --list            what it can take, and what each needs
 //
-// Options: --out <folder> (default docs/media), --graphics low|medium|high|ultra (default high).
+// Options: --out <folder> (default docs/media), --graphics low|medium|high|ultra (default high),
+// --after <minutes> (wait that long before the first picture, so a waiting session has waited:
+// past ten minutes its ship says WAITING TOO LONG).
 //
 // It starts the bridge on its made-up demo fleet (bridge/demo.mjs) on a free port, with the
 // fleet's clock held still and its ships set, opens the page in Chromium through Playwright,
@@ -13,16 +15,19 @@
 // every picture carries the demo's own words that the fleet is made up. No Herdr is needed.
 //
 // It needs Playwright and Chromium, as tests/browser.mjs does (PLAYWRIGHT_MODULE and CHROMIUM
-// name them where they are not found by themselves). The session-window pictures draw no 3D
-// and are taken with WebGL off, so they come out the same on any machine in a few seconds.
-// The deck pictures and the films draw the hangar: on a machine with no graphics card Chromium
-// draws it in software at a frame every several seconds, which is enough for a still at
-// --graphics low and useless for a film. The films also need ffmpeg with an AV1 encoder.
-// A film is recorded as the page plays it, so take the films on a machine with a GPU.
+// name them where they are not found by themselves). Everything but --stills draws the
+// hangar: the deck pictures and the films, and the session windows too, which the README shows
+// with the hangar dim behind them. On a machine with no graphics card Chromium draws the hangar
+// in software at a frame every several seconds, which is enough for a still at --graphics low
+// and useless for a film; the films also need ffmpeg with an AV1 encoder, and are recorded as
+// the page plays them. So take the full set on a machine with a GPU. --stills takes the three
+// session windows flat, with WebGL off and nothing behind them: the same on any machine, in a
+// few seconds, and what CI takes.
 //
 // What was proven where this was written (software rendering, no GPU): the three
-// session-window pictures, and the deck picture `hangar` at --graphics low. The other deck
-// pictures and the four films are written from the page's own keys and have not been run.
+// session-window pictures taken flat, and the deck picture `hangar` at --graphics low. The
+// session windows over the hangar, the other deck pictures and the four films are written from
+// the page's own keys and have not been run.
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
@@ -138,7 +143,7 @@ async function flight(page, key) {
 // Which of the shots a command line asks for.
 export function wanted(args) {
   const names = args.filter((arg) => !arg.startsWith('--') && SHOTS.some((shot) => shot.name === arg));
-  const unknown = args.filter((arg) => !arg.startsWith('--') && !SHOTS.some((shot) => shot.name === arg) && args[args.indexOf(arg) - 1] !== '--out' && args[args.indexOf(arg) - 1] !== '--graphics');
+  const unknown = args.filter((arg, i) => !arg.startsWith('--') && !SHOTS.some((shot) => shot.name === arg) && !['--out', '--graphics', '--after'].includes(args[i - 1]));
   if (unknown.length) return { error: `no picture or film is called ${unknown.join(', ')}. --list names them.` };
   if (names.length) return { shots: SHOTS.filter((shot) => names.includes(shot.name)) };
   return { shots: args.includes('--stills') ? SHOTS.filter((shot) => shot.kind === 'window') : SHOTS };
@@ -201,7 +206,7 @@ async function toWebp(context, png, file) {
 
 async function main(args) {
   if (args.includes('--list')) {
-    for (const shot of SHOTS) console.log(`${shot.name.padEnd(20)} ${shot.kind === 'window' ? 'a session window: no 3D, any machine' : shot.kind === 'deck' ? 'a still of the hangar: 3D' : `a film, ${shot.seconds} s: 3D, a GPU and ffmpeg`}`);
+    for (const shot of SHOTS) console.log(`${shot.name.padEnd(20)} ${shot.kind === 'window' ? 'a session window: over the hangar (3D), or flat with --stills on any machine' : shot.kind === 'deck' ? 'a still of the hangar: 3D' : `a film, ${shot.seconds} s: 3D, a GPU and ffmpeg`}`);
     return;
   }
   const picked = wanted(args);
@@ -231,21 +236,39 @@ async function main(args) {
     console.log(`took ${path.relative(process.cwd(), file)} in ${((Date.now() - began) / 1000).toFixed(1)} s`);
   };
   try {
-    // The session windows, as the README shows them: 1120 by 630 at twice the density.
+    const slow = 600000;                              // ms a software-drawn frame may take before it is given up on
+    const flat = args.includes('--stills');
+    const after = Number(option('--after', 0)) * 60000;
+    if (after) {
+      console.log(`waiting ${after / 60000} minutes, so the made-up questions have waited`);
+      // The bridge only counts a wait while it is looking: a page's stream keeps it looking.
+      const watching = await fetch(bridge.base).then((page) => page.text()).then((page) => fetch(`${bridge.base}/events?t=${page.match(/herdr-world-token" content="([0-9a-f]+)"/)[1]}`));
+      await wait(after);
+      await watching.body.cancel().catch(() => {});
+    }
+    // The session windows, as the README shows them: 1120 by 630 at twice the density, with the
+    // hangar dim behind them unless they are taken flat.
     const windows = picked.shots.filter((shot) => shot.kind === 'window');
     if (windows.length) {
-      const browser = await launch(false);
+      const browser = await launch(!flat);
       const context = await browser.newContext({ viewport: { width: 1120, height: 630 }, deviceScaleFactor: 2 });
+      if (!flat) context.setDefaultTimeout(slow);
       for (const shot of windows) {
         const began = Date.now();
         const page = await context.newPage();
-        await page.goto(`${bridge.base}/?open=${shot.open}`, { waitUntil: 'domcontentloaded' });
-        await page.locator('#panel:not([hidden])').waitFor({ timeout: 30000 });
+        await page.goto(`${bridge.base}/?graphics=${level}&open=${shot.open}`, { waitUntil: 'domcontentloaded' });
+        await page.locator('#panel:not([hidden])').waitFor({ timeout: slow });
         await shot.ready(page);
         await page.locator('#demo-note:not([hidden])').waitFor();
+        if (!flat) {
+          // Onto the deck behind the window, and a few frames for the hangar to be drawn there.
+          await page.waitForFunction(() => !document.querySelector('#enter-go').disabled, null, { timeout: slow });
+          await page.evaluate(() => document.querySelector('#enter-go').click());
+          await frames(page, 3, slow);
+        }
         await wait(600);                              // the window's own fade-in
         const file = path.join(out, `${shot.name}.webp`);
-        await toWebp(context, await page.screenshot(), file);
+        await toWebp(context, await page.screenshot({ timeout: slow }), file);
         await page.close();
         say(shot, file, began);
       }
@@ -254,7 +277,6 @@ async function main(args) {
     // The hangar: 1600 by 900 at twice the density, every still from one visit to the deck.
     const decks = picked.shots.filter((shot) => shot.kind === 'deck');
     const films = picked.shots.filter((shot) => shot.kind === 'film');
-    const slow = 600000;                              // ms a software-drawn frame may take before it is given up on
     const onDeck = async (context) => {
       const page = await context.newPage();
       await page.goto(`${bridge.base}/?graphics=${level}`, { waitUntil: 'domcontentloaded' });
@@ -266,6 +288,8 @@ async function main(args) {
     if (decks.length) {
       const browser = await launch(true);
       const context = await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 });
+      // Drawn in software the page answers a click between frames, seconds apart: every step waits as long as a frame may take.
+      context.setDefaultTimeout(slow);
       const page = await onDeck(context);
       for (const shot of decks) {
         const began = Date.now();
