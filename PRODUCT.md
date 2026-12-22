@@ -342,8 +342,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   take 4 ("more air"), 1.82 dB apart where 2 is asked. Every take passes its own checks; the
   audition page marks these two as too alike, and `build.py` ends with that failure until one
   is retuned.
-- That the takes on disk are byte for byte what the scripts make now has been checked for some
-  takes only, not all 240, since the last tuning.
+- That the takes on disk are byte for byte what the scripts make now has been checked
+  (`build.py --check`) for 96 of the 240 since the last tuning: every engine, and all of the
+  Kestrel's, the Lancer's and the Twinhull's. All 96 were the same.
 
 ## Brand Commitments
 
