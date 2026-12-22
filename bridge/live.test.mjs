@@ -143,3 +143,26 @@ test('one snapshot preserves workspace-local tab order, ties, labels, shell coun
   assert.equal(a.latest, 'a:p1');
   assert.deepEqual(a.list.map((r) => [r.agent.pane_id, r.label, r.tab?.place]), [['a:p1', 'First', 2], ['a:p2', null, undefined]]);
 });
+
+test('a read that overtakes another still finds an unchanged question unchanged', async () => {
+  const dialogs = live.createDialogs();
+  await dialogs.read(pane, async () => question('A'));
+  const receipt = { seq: 6, revision: dialogs.get(pane).revision };
+  // A routine second look is in flight when the owner's answer arrives and the bridge reads
+  // the screen again to check it. Neither read saw anything new.
+  const slow = Promise.withResolvers();
+  const routine = dialogs.read(pane, () => slow.promise);
+  await dialogs.read(pane, async () => question('A'));
+  assert.ok(dialogs.matches(pane, receipt), 'the pick still stands');
+  slow.resolve(question('A'));
+  await routine;
+  assert.ok(dialogs.matches(pane, receipt));
+  // And a changed screen is still a changed question, whichever read finds it.
+  const late = Promise.withResolvers();
+  const stale = dialogs.read(pane, () => late.promise);
+  await dialogs.read(pane, async () => question('B'));
+  assert.equal(dialogs.matches(pane, receipt), false);
+  late.resolve(question('A'));
+  await stale;
+  assert.equal(dialogs.matches(pane, receipt), false, 'the older read does not bring the old receipt back');
+});
