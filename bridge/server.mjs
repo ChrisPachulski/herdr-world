@@ -25,7 +25,9 @@
 //
 // Environment: PORT (default 4180), HERDR_BIN (default "herdr"), HERDR_WORLD_FLEET (another
 // fleet file to read in place of fleet.json, for looking at ships that are not docked),
-// HERDR_WORLD_KEEP (another folder to keep the pairings in, so a trial leaves the real ones alone).
+// HERDR_WORLD_KEEP (another folder to keep the pairings in, so a trial leaves the real ones alone),
+// HERDR_WORLD_LINE=off (ask every machine by polling alone, as the bridge did before it had a
+// live line; `"line": false` in the fleet file does the same).
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,6 +39,9 @@ import { fileURLToPath } from 'node:url';
 import { meterOf, plainOf } from '../world/screen.js';
 import { createDialogs, createStream, indexSnapshot, readDialog as readScreen } from './live.mjs';
 import { RAW_KEYS, deliver, deliverKey } from './dialog/answer.mjs';
+import { createLine, createLocalWay } from './line.mjs';
+import { createFarWay, hereSocket } from './far.mjs';
+import { starts } from './starts.mjs';
 import { createPacked } from './packed.mjs';
 export { readDialog as parseDialog } from './live.mjs';
 import { CATALOG } from '../world/ships/catalog.js';
@@ -59,13 +64,18 @@ const OVER = 0.4;                                   // metres a towed ship is he
 const ROWS = 26;                                    // metres from a front-row berth to the back-row one behind it (slotAt in world/fleet.js)
 const PORT = Number(process.env.PORT || 4180);
 const HERDR = process.env.HERDR_BIN || 'herdr';
-// How often each machine is asked, in ms. With no page open the bridge only looks often
-// enough to keep its count of how long each agent has waited.
+// How often each machine is asked, in ms, when it has to be polled: one `herdr api snapshot`
+// each time. With no page open the bridge only looks often enough to keep its count of how
+// long each agent has waited. A machine on a live line (bridge/line.mjs) is not polled at
+// all; its line hears of each change as it happens, and reads the picture over the same
+// socket twice in each of these spans, so that what it shows should not be older than
+// polling's (on a machine under heavy load it has been: PRODUCT.md, Not built yet).
 const PACE = {
   watched: { local: 2000, remote: 4000, retry: 30000 },
   idle: { local: 20000, remote: 60000, retry: 180000 },
 };
 const SOURCES_EVERY = 60000;                        // ms between re-reads of the saved machine list
+const SOURCES_CALM = 600000;                        // the same while every machine that has a source is on a live line
 const METER_EVERY = 45000;                          // ms before an agent's status line is read again
 const METER_GAP = 2500;                             // ms between two such reads on one machine
 const DIALOG_EVERY = 8000;                          // ms before a waiting agent's question is read again, while a page is open
@@ -132,6 +142,7 @@ function readJsonOr(file, fallback) {
 const START_WAIT = 45000;                           // ms to wait for an agent to come up in a new tab
 const TOLD_EVERY = { watched: 20000, idle: 120000 };  // ms between reads of another machine's own pairings
 const TOLD_FRESH = 300000;                          // ms a reading of them is trusted for
+const TOLD_LINE = 15000;                            // ms a far loop's last word on them stands in for a read over ssh
 const CLAIM_LIFE = 600000;                          // ms a claim for a ship is kept waiting for its space
 const ID = /^[A-Za-z0-9]{1,24}$/;                   // a Herdr workspace id, or a ship's
 
@@ -224,6 +235,7 @@ function pace() {
 function run(args, label, timeout = CALL_TIMEOUT) {
   return new Promise((resolve, reject) => {
     const argv = [...(label ? ['--machine', label] : []), ...args];
+    starts.count('herdr');
     execFile(HERDR, argv, { timeout, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (!error) {
         resolve(stdout);
@@ -295,10 +307,12 @@ async function resolveSources() {
       machine.error = 'no saved Herdr machine with this name';
       machine.workspaces = [];
     } else if (JSON.stringify(machine.source) !== before) {
-      machine.nextPoll = 0;
+      soon(machine);
     }
     if (machine.source.kind === 'local' && herdrMissing && !machine.online) machine.error = NO_HERDR;
+    setLine(machine);
   }
+  lastResolved = Date.now();
 }
 
 // Where a deck machine is read from: this host when one of its match words is this host's short
@@ -306,7 +320,7 @@ async function resolveSources() {
 export function sourceFor(machine, host, saved) {
   const hit = saved.find((entry) => entry.enabled && machine.match.includes(entry.label.toLowerCase()));
   if (machine.match.includes(host)) return { kind: 'local' };
-  if (hit) return { kind: 'remote', label: hit.label, target: hit.target };
+  if (hit) return { kind: 'remote', label: hit.label, target: hit.target, ...(typeof hit.session === 'string' && { session: hit.session }) };
   return { kind: 'none' };
 }
 
@@ -678,6 +692,7 @@ function readClaims() {
 
 function ssh(target, command, timeout = 15000) {
   return new Promise((resolve, reject) => {
+    starts.count('ssh');
     execFile('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', target, command], { timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) reject(new Error((stderr || '').trim().split('\n').pop() || (error.killed ? 'no answer in time' : 'no answer')));
       else resolve(stdout);
@@ -798,6 +813,7 @@ export function keepPaste(bytes, name, folder = path.join(os.homedir(), ...PASTE
 // Run a command over ssh with `bytes` on its standard input.
 function sshWrite(target, command, bytes, timeout = 60000) {
   return new Promise((resolve, reject) => {
+    starts.count('ssh');
     const child = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', target, command], { stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '';
     let said = '';
@@ -1089,7 +1105,7 @@ async function readMeter(machine) {
   if (!due) return;
   machine.metering = true;
   try {
-    keepMeter(due.agent, await run(['agent', 'read', due.agent.pane, '--source', 'visible', '--lines', '10'], label(machine)));
+    keepMeter(due.agent, await screenOf(machine, due.agent.pane, 10));
   } catch {
     keepMeter(due.agent, '');
   }
@@ -1097,11 +1113,27 @@ async function readMeter(machine) {
   publish();
 }
 
+// What is on a pane's screen, its last `lines` lines, from `source` (visible, recent or
+// recent-unwrapped), with the terminal's styling when `format` is 'ansi': asked over the
+// machine's live line when it has one that can carry a read, and with the herdr command when
+// it has none or the line does not answer. Both are the same read by the same Herdr, so a question read one way is
+// letter for letter the question read the other way.
+async function screenOf(machine, pane, lines, source = 'visible', format = null) {
+  const entry = links.get(machine.id);
+  if (entry?.line.live() && entry.way.reads) {
+    try {
+      return await entry.line.read(pane, lines, source, format);
+    } catch {
+      // The line did not answer this once: ask the old way.
+    }
+  }
+  return run(['agent', 'read', pane, '--source', source, '--lines', String(lines), ...(format ? ['--format', format] : [])], label(machine));
+}
+
 // A waiting pane's visible screen, with its styling where Herdr gives it: OpenCode shows which
-// answer is highlighted by colour alone.
+// answer is highlighted by colour alone. Over the machine's live line when it has one.
 function waitingScreen(machine, agent) {
-  const read = (...more) => run(['agent', 'read', agent.pane, '--source', 'visible', '--lines', '120', ...more], label(machine));
-  return read('--format', 'ansi').catch(() => read());
+  return screenOf(machine, agent.pane, 120, 'visible', 'ansi').catch(() => screenOf(machine, agent.pane, 120));
 }
 
 const dialogAt = new Map();                         // agent key -> when its question was last read
@@ -1188,6 +1220,7 @@ function entryOf(machine, snapshot, agent, tab, label, now, fresh, blind = false
     held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: blind });
     if (waiting) ledger.began(id, logged(), now, blind);
   }
+  if (waiting && held.get(key) !== was) noteBlock(machine, key, agent.state_change_seq ?? 0, now);
   const mark = held.get(key);
   const entry = {
     key,
@@ -1233,49 +1266,65 @@ export function failed(machine, error, now, rate) {
   return { online: false, error, misses, workspaces, nextPoll: now + rate.retry };
 }
 
+// Take in one picture of a machine, as Herdr gave it, however it came: by a poll or over
+// the machine's live line. `now` is when the bridge learned of it.
+function take(machine, snapshot, now) {
+  const fresh = !machine.polled;
+  const blind = !fresh && !machine.online;
+  const index = indexSnapshot(snapshot);
+  machine.workspaces = [...snapshot.workspaces].sort((a, b) => a.number - b.number).map((workspace) => {
+    const { list, latest, folder, shells } = index.get(workspace.workspace_id);
+    return {
+      id: workspace.workspace_id,
+      label: workspace.label || workspace.workspace_id,
+      shells,
+      folder,
+      latest: latest ? `${machine.id}/${latest}` : null,
+      agents: list.map(({ agent, tab, label }) => entryOf(machine, snapshot, agent, tab, label, now, fresh, blind)),
+    };
+  });
+  berth(machine);
+  const live = new Set(machine.workspaces.flatMap((workspace) => workspace.agents.map((agent) => agent.key)));
+  // A pane that went away while it waited: its wait ends here, answered by nobody.
+  for (const [key, mark] of held) if (key.startsWith(`${machine.id}/`) && !live.has(key) && mark.status === 'blocked') ledger.ended(waitId(machine.id, key.slice(machine.id.length + 1), mark.seq), 'gone', now, blind);
+  for (const known of [held, meters, origins, dialogAt, changes]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) {
+    known.delete(key);
+    dialogs.delete(key);
+  }
+  // The first reading since the bridge started: a wait the log had open that is no longer
+  // there ended while nobody was watching.
+  if (fresh) ledger.settle(machine.id, new Set(machine.workspaces.flatMap((workspace) => workspace.agents.filter((agent) => agent.status === 'blocked').map((agent) => waitId(machine.id, agent.pane, agent.seq)))), now);
+  machine.panes = snapshot.panes.length;
+  machine.tabIds = (snapshot.tabs ?? []).map((tab) => tab.tab_id);
+  machine.paneIds = snapshot.panes.map((pane) => pane.pane_id);
+  machine.online = true;
+  machine.polled = true;
+  machine.lastSeen = now;
+  machine.misses = 0;
+  machine.error = null;
+  machine.settled = now;
+  if (now - (machine.seenSaved ?? 0) > SEEN_EVERY) saveSeen(machine, now);
+  machine.nextPoll = now + (machine.source.kind === 'local' ? pace().local : pace().remote);
+}
+
 async function poll(machine) {
   machine.busy = true;
   const now = Date.now();
   try {
     const snapshot = JSON.parse(await run(['api', 'snapshot'], label(machine), POLL_TIMEOUT)).result.snapshot;
-    const fresh = !machine.polled;
-    const blind = !fresh && !machine.online;
-    const index = indexSnapshot(snapshot);
-    machine.workspaces = [...snapshot.workspaces].sort((a, b) => a.number - b.number).map((workspace) => {
-      const { list, latest, folder, shells } = index.get(workspace.workspace_id);
-      return {
-        id: workspace.workspace_id,
-        label: workspace.label || workspace.workspace_id,
-        shells,
-        folder,
-        latest: latest ? `${machine.id}/${latest}` : null,
-        agents: list.map(({ agent, tab, label }) => entryOf(machine, snapshot, agent, tab, label, now, fresh, blind)),
-      };
-    });
-    berth(machine);
-    const live = new Set(machine.workspaces.flatMap((workspace) => workspace.agents.map((agent) => agent.key)));
-    // A pane that went away while it waited: its wait ends here, answered by nobody.
-    for (const [key, mark] of held) if (key.startsWith(`${machine.id}/`) && !live.has(key) && mark.status === 'blocked') ledger.ended(waitId(machine.id, key.slice(machine.id.length + 1), mark.seq), 'gone', now, blind);
-    for (const known of [held, meters, origins, dialogAt, changes]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) {
-      known.delete(key);
-      dialogs.delete(key);
+    // A poll that was on its way when the machine's line came up is older than what the line
+    // has shown since, and is let go. So is one begun before the line's last picture was asked
+    // for, when the line has fallen since: on a slow machine it can come back after that
+    // picture, and would put the page back. The machine is then polled again at once.
+    if (covered(machine)) machine.nextPoll = 0;
+    else if (now < (machine.lineAsked ?? 0)) machine.nextPoll = 0;
+    else {
+      take(machine, snapshot, now);
+      links.get(machine.id)?.line.nudge();
     }
-    // The first reading since the bridge started: a wait the log had open that is no longer
-    // there ended while nobody was watching.
-    if (fresh) ledger.settle(machine.id, new Set(machine.workspaces.flatMap((workspace) => workspace.agents.filter((agent) => agent.status === 'blocked').map((agent) => waitId(machine.id, agent.pane, agent.seq)))), now);
-    machine.panes = snapshot.panes.length;
-    machine.tabIds = (snapshot.tabs ?? []).map((tab) => tab.tab_id);
-    machine.paneIds = snapshot.panes.map((pane) => pane.pane_id);
-    machine.online = true;
-    machine.polled = true;
-    machine.lastSeen = now;
-    machine.misses = 0;
-    machine.error = null;
-    if (now - (machine.seenSaved ?? 0) > SEEN_EVERY) saveSeen(machine, now);
-    machine.nextPoll = now + (machine.source.kind === 'local' ? pace().local : pace().remote);
   } catch (error) {
     const was = machine.online;
-    Object.assign(machine, failed(machine, notInstalled(error) && machine.source.kind === 'local' ? NO_HERDR : reason(error), now, pace()));
+    if (!covered(machine)) Object.assign(machine, failed(machine, notInstalled(error) && machine.source.kind === 'local' ? NO_HERDR : reason(error), now, pace()));
     if (was && !machine.online) {
       console.error(`WARNING: ${machine.id} has not answered ${machine.misses} reads in a row since ${new Date(machine.lastSeen ?? now).toISOString()}; its ships stand dark until it does: ${machine.error}`);
       saveSeen(machine, now);
@@ -1283,6 +1332,171 @@ async function poll(machine) {
   }
   machine.busy = false;
   publish();
+}
+
+// ---- the live line ----
+// One line to each machine that has a source (bridge/line.mjs): this machine's Herdr by its
+// own socket, another machine's through one ssh that stays up (bridge/far.mjs). While a
+// machine's line is live the bridge does not poll it; the moment the line falls, polling takes
+// over where it left off, and the page is shown the same picture either way.
+export function lineOn(config, env) {
+  return config?.line !== false && env?.HERDR_WORLD_LINE !== 'off';
+}
+const LINE_ON = lineOn(config, process.env);
+const links = new Map();                           // machine id -> { line, way, key }
+const blocks = [];                                  // the last times an agent was seen to start waiting: { key, seq, at, via }
+const LINE_NOTE_EVERY = 60000;                      // ms between two warnings about one machine's line falling
+let lastResolved = 0;
+let resolving = false;
+
+function covered(machine) {
+  return links.get(machine.id)?.line.live() === true;
+}
+
+// Ask a machine again soon: at once over its line, or at the next tick by a poll.
+function soon(machine) {
+  machine.nextPoll = 0;
+  links.get(machine.id)?.line.kick();
+}
+
+// Look at a machine now and wait for the look: over its line, or by a poll when it has none.
+async function look(machine) {
+  if (await links.get(machine.id)?.line.refresh()) return;
+  if (machine.busy) machine.nextPoll = 0;
+  else await poll(machine);
+}
+
+function noteBlock(machine, key, seq, at) {
+  blocks.push({ key, seq, at, via: links.get(machine.id)?.taking ? 'line' : 'poll' });
+  if (blocks.length > 400) blocks.splice(0, blocks.length - 400);
+}
+
+// How often a machine's line reads the picture whatever it hears, and how long a read may
+// take before the line is given up for polling: half the polling span each, so that from the
+// last picture the line showed to the first poll after it fell is never longer than polling's
+// own span. A far side with no stream of changes is read on a quick beat while a page is open.
+function linePace(machine, way) {
+  const span = machine.source.kind === 'local' ? pace().local : pace().remote;
+  const quick = clients.size ? way.beat?.() : null;
+  return { every: quick ? Math.min(quick, span / 2) : span / 2, deadline: span / 2 };
+}
+
+// A picture came over a machine's line. One that is letter for letter the last one changes
+// nothing: the machine answered, and claims are looked at as often as polling looked.
+function heard(machine, snapshot, about) {
+  const now = Date.now();
+  const entry = links.get(machine.id);
+  if (!about.changed && machine.online && machine.polled) {
+    machine.lineAsked = about.asked;
+    machine.lastSeen = now;
+    machine.misses = 0;
+    if (now - (machine.seenSaved ?? 0) > SEEN_EVERY) saveSeen(machine, now);
+    if (now - (machine.settled ?? 0) < (machine.source.kind === 'local' ? pace().local : pace().remote)) return;
+    machine.settled = now;
+    berth(machine);
+    for (const agent of machine.workspaces.flatMap((workspace) => workspace.agents)) if (agent.status === 'blocked' && dialogs.needsRead(agent)) readDialog(machine, agent);
+    publish();
+    return;
+  }
+  machine.lineAsked = about.asked;
+  if (entry) entry.taking = true;
+  try {
+    take(machine, snapshot, now);
+  } finally {
+    if (entry) entry.taking = false;
+  }
+  publish();
+}
+
+function lineState(machine, state, why) {
+  const entry = links.get(machine.id);
+  if (state === 'live') {
+    entry?.way.worked?.();
+    if (entry && entry.said !== entry.line.info().via) console.log(`${machine.id} is on a live line (${entry.line.info().via}): it is no longer polled`);
+    if (entry) entry.said = entry.line.info().via;
+    return;
+  }
+  const now = Date.now();
+  if (entry && now - (entry.warned ?? 0) > LINE_NOTE_EVERY) {
+    entry.warned = now;
+    console.error(`WARNING: ${machine.id}'s live line fell (${why}); it is polled as before until the line is back`);
+  }
+  machine.nextPoll = 0;
+  if (!machine.busy && machine.source.kind !== 'none') poll(machine);
+}
+
+// Another machine's own pairings, as its far loop read them: `text` when they have changed,
+// null when a tick found them as they were.
+function toldBy(machine, text) {
+  if (!ownBridge(machine)) return;
+  const now = Date.now();
+  machine.toldLine = now;
+  if (text === null) {
+    const was = told.get(machine.id);
+    if (was && !machine.toldError) was.at = now;
+    return;
+  }
+  try {
+    const read = JSON.parse(text);
+    const was = told.get(machine.id);
+    told.set(machine.id, { at: now, kept: read[machine.id] ?? {}, all: read });
+    if (!was) console.log(`reading ${machine.id}'s pairings from its own bridge`);
+    machine.toldError = null;
+  } catch (error) {
+    const said = text.trim() ? error.message : 'no berths.json there';
+    if (machine.toldError !== said) console.error(`WARNING: could not read ${machine.id}'s pairings, so its spaces are berthed here by this bridge's rule: ${said}`);
+    machine.toldError = said;
+  }
+  if (machine.online) berth(machine);
+  publish();
+}
+
+// Give a machine the line its source calls for, and take away one it no longer has a source for.
+function setLine(machine) {
+  const key = JSON.stringify(machine.source);
+  const had = links.get(machine.id);
+  if (had?.key === key) return;
+  had?.line.stop();
+  links.delete(machine.id);
+  machine.toldLine = 0;
+  if (!LINE_ON || machine.source.kind === 'none' || (machine.source.kind === 'remote' && !machine.source.target)) return;
+  const entry = { key };
+  entry.way = machine.source.kind === 'local'
+    ? createLocalWay({ status: async () => JSON.parse(await run(['status', 'server', '--json'])) })
+    : createFarWay({
+      id: machine.id,
+      target: machine.source.target,
+      session: machine.source.session,
+      here: hereSocket(keepDir, machine.id),
+      count: starts.count,
+      onTold: (text) => toldBy(machine, text),
+      onLost: (why) => entry.line.lost(why),
+    });
+  entry.line = createLine({
+    name: machine.id,
+    way: entry.way,
+    pace: () => linePace(machine, entry.way),
+    onSnapshot: (snapshot, about) => heard(machine, snapshot, about),
+    onState: (state, why) => lineState(machine, state, why),
+  });
+  links.set(machine.id, entry);
+  entry.line.start();
+}
+
+// What `node bridge/check.mjs` and `node bridge/measure.mjs` read from the running bridge: each
+// machine's line, the programs started, the processor time used, and when each of the last
+// waits was first seen and how.
+function lineReport() {
+  return {
+    at: Date.now(),
+    on: LINE_ON,
+    up: Math.round(process.uptime()),
+    watched: clients.size,
+    cpu: process.cpuUsage(),
+    starts: starts.report(),
+    machines: fleet.map((machine) => ({ id: machine.id, source: machine.source.kind, online: machine.online, line: links.get(machine.id)?.line.info() ?? null })),
+    blocks: blocks.slice(-200),
+  };
 }
 
 // Wait for Herdr to recognise an agent in a pane a launcher was just typed into. Gives
@@ -1425,8 +1639,7 @@ async function startSpace(res, body) {
     return;
   }
   console.log(`started a space at ${machine.id}/${made.workspace.workspace_id} with ${launcher} in ${folder}, berthed with ${body.ship}`);
-  if (machine.busy) machine.nextPoll = 0;
-  else await poll(machine);
+  await look(machine);
   send(res, 200, { ok: true, key: `${machine.id}/${pane}`, waiting: came.status === 'blocked', ...(unsent && { unsent }) });
 }
 
@@ -1526,8 +1739,7 @@ async function rename(res, body) {
     saveNames();
   }
   console.log(`${blank ? 'handed back the name of' : 'renamed'} ${space ? `the space ${machine.id}/${space.id}` : `the session at ${machine.id}/${agent.pane}`}${blank ? '' : ` (${name.length} characters)`}`);
-  if (machine.busy) machine.nextPoll = 0;
-  else await poll(machine);
+  await look(machine);
   send(res, 200, { ok: true, name: name || (space ? fallback : ''), handed: blank });
 }
 
@@ -1823,6 +2035,10 @@ async function api(req, res, url) {
     send(res, 403, { error: 'This page is out of date. Reload it.' });
     return;
   }
+  if (req.method === 'GET' && url.pathname === '/api/line') {
+    send(res, 200, lineReport());
+    return;
+  }
   if (req.method === 'GET' && url.pathname === '/api/read') {
     const { machine, agent } = find(url.searchParams.get('machine'), url.searchParams.get('pane'));
     if (!agent) {
@@ -1831,11 +2047,13 @@ async function api(req, res, url) {
     }
     const lines = Math.min(200, Math.max(20, Number(url.searchParams.get('lines')) || 60));
     // Herdr cannot scroll back through a waiting agent's history, so read what is on its screen.
-    const read = (source, ...more) => run(['agent', 'read', agent.pane, '--source', source, '--lines', String(lines), ...more], label(machine));
+    // Over the machine's live line where it has one: an open session window reads every four
+    // seconds, and each of those used to start a herdr.
+    const read = (source, format = null) => screenOf(machine, agent.pane, lines, source, format);
     // With the terminal's styling where Herdr gives it, so the window can show a heading, bold,
     // code and a quotation as the terminal does; `text` is the same screen without it.
     const styled = async (source) => {
-      const ansi = await read(source, '--format', 'ansi').catch(() => null);
+      const ansi = await read(source, 'ansi').catch(() => null);
       return ansi?.includes('\x1b') ? { text: plainOf(ansi), ansi } : { text: plainOf(ansi ?? await read(source)) };
     };
     try {
@@ -1921,8 +2139,7 @@ async function api(req, res, url) {
       return;
     }
     console.log(`started a session with ${launcher} at ${machine.id}/${pane}`);
-    if (machine.busy) machine.nextPoll = 0;
-    else await poll(machine);
+    await look(machine);
     send(res, 200, { ok: true, key: `${machine.id}/${pane}`, waiting: came.status === 'blocked' });
     return;
   }
@@ -1948,8 +2165,7 @@ async function api(req, res, url) {
     try {
       await run(['pane', 'close', agent.pane], label(machine), 20000);
       console.log(`closed the session at ${machine.id}/${agent.pane}`);
-      if (machine.busy) machine.nextPoll = 0;
-      else await poll(machine);
+      await look(machine);
       send(res, 200, { ok: true });
     } catch (error) {
       send(res, 502, { error: reason(error) });
@@ -1975,7 +2191,7 @@ async function api(req, res, url) {
       const out = await run(['agent', 'prompt', agent.pane, text.startsWith('-') ? ` ${text}` : text], label(machine), 20000);
       console.log(`sent a reply to ${machine.id}/${agent.pane} (${text.length} characters)`);
       ledger.note({ t: 'reply', at: Date.now(), machine: machine.id, pane: agent.pane, chars: text.length });
-      machine.nextPoll = 0;
+      soon(machine);
       send(res, 200, { ok: true, result: out.trim().slice(0, 400) });
     } catch (error) {
       console.log(`FAILED: a reply to ${machine.id}/${agent.pane} did not go through: ${reason(error)}`);
@@ -2003,7 +2219,7 @@ async function api(req, res, url) {
     const via = body.via === 'desk' ? 'desk' : 'window';
     const wait = waitId(machine.id, agent.pane, agent.seq);
     const changed = (more = {}) => {
-      machine.nextPoll = 0;
+      soon(machine);
       if (!stopping) ledger.refused(wait, via, Date.now());
       send(res, 409, { code: 'question_changed', error: 'The session changed. Check it again before sending.', ...more });
     };
@@ -2050,7 +2266,7 @@ async function api(req, res, url) {
         if (sent.length) console.log(`moved the highlight on ${machine.id}/${agent.pane} with ${what}, then stopped: ${out.why}`);
         dialogs.delete(agent.key);
         if (out.why === 'moved') {
-          machine.nextPoll = 0;
+          soon(machine);
           send(res, 409, { code: 'highlight_moved', error: 'Its highlight is on that answer now. Read what it says, then press again to send it.', moved: sent.length, why: out.why });
           return;
         }
@@ -2070,14 +2286,15 @@ async function api(req, res, url) {
       // agent's state is unchanged, so the dialog is read again to show what Enter accepts.
       if (agent.status === 'blocked') {
         await new Promise((resolve) => setTimeout(resolve, 350));
-        if (!machine.busy) await poll(machine);
+        if (covered(machine)) await look(machine);
+        else if (!machine.busy) await poll(machine);
         const now = find(machine.id, agent.pane).agent;
         if (now?.status === 'blocked' && dialogs.needsRead(now)) await readDialog(machine, now);
       }
-      machine.nextPoll = 0;
+      soon(machine);
       send(res, 200, { ok: true, how: out.how, keys: sent });
     } catch (error) {
-      machine.nextPoll = 0;
+      soon(machine);
       dialogs.delete(agent.key);
       send(res, 502, { error: reason(error) });
     } finally {
@@ -2186,6 +2403,7 @@ export async function sameAccount(socket, platform = process.platform, { lsof = 
     if (!lsof) return null;
     const hostPort = ({ address, port }) => (address.includes(':') ? `[${address}]:${port}` : `${address}:${port}`);
     return new Promise((resolve) => {
+      starts.count('who');
       execFile(lsof, ['-nP', '-a', `-iTCP@${hostPort(bridge)}`, '-sTCP:ESTABLISHED', '-Fpun'], { timeout: limit }, (error, stdout) => {
         if (error?.code === 'ENOENT') resolve(null);
         else if (error?.killed && error.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') resolve(LATE);
@@ -2240,7 +2458,7 @@ export const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
       // The first page to open wakes every machine's polling at once, and has the other
       // bridges' logs of waits read again, so the day's figures are current when it looks.
-      if (!clients.size) for (const machine of fleet) if (machine.online || !machine.polled) machine.nextPoll = 0;
+      if (!clients.size) for (const machine of fleet) if (machine.online || !machine.polled) soon(machine);
       if (!clients.size) for (const machine of fleet) machine.nextLog = 0;
       connect(res);
       req.on('close', () => disconnect(res));
@@ -2323,7 +2541,11 @@ export function namingOn(config, env) {
   return config?.names !== false && env?.HERDR_WORLD_NAMES !== 'off';
 }
 const claudeBin = namingOn(config, process.env) ? findClaude() : null;
-const askModel = claudeBin ? asker(claudeBin) : null;
+const askClaude = claudeBin ? asker(claudeBin) : null;
+const askModel = askClaude && Object.assign((prompt) => {
+  starts.count('claude');
+  return askClaude(prompt);
+}, { spare: askClaude.spare });
 let naming = false;
 let nextNaming = 0;
 // For a trial: name only these spaces (comma-separated `<machine>/<workspace>`), and their sessions.
@@ -2456,7 +2678,7 @@ async function nameNext() {
   try {
     let prompt;
     if (job.kind !== 'space') {
-      const screen = await run(['agent', 'read', job.agent.pane, '--source', 'recent', '--lines', '200'], label(job.machine));
+      const screen = await screenOf(job.machine, job.agent.pane, 200, 'recent');
       const { mates, others } = neighbours(job.workspace, job.agent, job.kind === 'pane');
       const tab = job.agent.tab.named ? job.agent.tab.label : '';
       prompt = sessionPrompt({ folder: job.agent.folder, title: job.agent.title, others, current: entry?.name ?? '', screen: screenText(screen), mates, tab });
@@ -2480,7 +2702,7 @@ async function nameNext() {
       looked(reply);
       console.log(`named ${where} (${reply.split(' ').length} words)`);
       job.machine.namedAt = Date.now();
-      job.machine.nextPoll = 0;
+      soon(job.machine);
     }
   } catch (error) {
     // A failure is no look: the session or space is tried again once the pause is over.
@@ -2561,8 +2783,10 @@ async function adviseNext() {
 async function tick() {
   const now = Date.now();
   for (const machine of fleet) {
-    if (machine.source.kind !== 'none' && !machine.busy && now >= machine.nextPoll) poll(machine);
-    if (ownBridge(machine) && !machine.telling && now >= (machine.nextTold ?? 0)) readTold(machine);
+    // A machine on a live line is not polled, and one whose far loop reads its pairings is
+    // not asked for them over an ssh of its own.
+    if (machine.source.kind !== 'none' && !machine.busy && now >= machine.nextPoll && !covered(machine)) poll(machine);
+    if (ownBridge(machine) && !machine.telling && now >= (machine.nextTold ?? 0) && now - (machine.toldLine ?? 0) > TOLD_LINE) readTold(machine);
     if (ownBridge(machine) && !machine.logging && now >= (machine.nextLog ?? 0)) readTheirLog(machine);
     // Status lines are only read while somebody has the world open.
     if (clients.size && machine.online && !machine.metering && now >= (machine.nextMeter ?? 0)) readMeter(machine);
@@ -2571,6 +2795,16 @@ async function tick() {
   }
   if (askModel && !naming && now >= nextNaming) nameNext();
   if (askAdvice && !advising && now >= nextAdvice) adviseNext();
+  // The saved machine list is read again every minute while any machine is being polled, and
+  // every ten while every machine that has a source is on its line.
+  const sourced = fleet.filter((machine) => machine.source.kind !== 'none');
+  const calm = sourced.length > 0 && sourced.every(covered);
+  if (!resolving && now - lastResolved >= (calm ? SOURCES_CALM : SOURCES_EVERY)) {
+    resolving = true;
+    resolveSources().finally(() => {
+      resolving = false;
+    });
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -2585,7 +2819,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     ledger.prune();
   }, 86400000);
   await resolveSources();
-  setInterval(resolveSources, SOURCES_EVERY);
   setInterval(tick, 500);
   setInterval(() => {
     for (const client of clients) client.write(': still here\n\n');

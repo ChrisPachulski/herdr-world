@@ -1,5 +1,7 @@
 // An isolated bridge. Its entire fleet lives in a scratch folder, including the CLI it invokes.
-// No real profiles, ssh targets, naming calls, terminal input or saved settings.
+// No real profiles, ssh targets, naming calls, terminal input or saved settings. Its stand-in
+// CLI has no socket to subscribe to, so the bridge reads it by polling, as it does any machine
+// whose live line is down (tests/sim has a stand-in Herdr with a socket, for the line itself).
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
@@ -72,6 +74,7 @@ function move(screen, step) {
 snapshot.panes = snapshot.agents;
 if (group === 'machine' && cmd === 'list') console.log('[]');
 else if (group === 'api' && cmd === 'snapshot') console.log(JSON.stringify({ result: { snapshot } }));
+else if (group === 'status' && cmd === 'server') console.log(JSON.stringify({ running: false }));
 else if (group === 'agent' && cmd === 'read') console.log(screens[pane]);
 else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
   appendFileSync(new URL('input', import.meta.url), JSON.stringify({ cmd, pane, args }) + '\\n');
