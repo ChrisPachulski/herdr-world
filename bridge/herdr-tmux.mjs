@@ -189,7 +189,7 @@ async function locked(file, work) {
   const until = Date.now() + LOCK_WAIT;
   for (;;) {
     try {
-      mkdirSync(lock);
+      mkdirSync(lock, { mode: 0o700 });
       break;
     } catch (error) {
       if (error.code !== 'EEXIST') throw error;

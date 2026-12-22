@@ -365,8 +365,9 @@ Built 2026-12-22 as `bridge/herdr-tmux.mjs`; the bridge and the page are unchang
 - Other machines are listed in `tmux/machines.json` in the keep folder and reached over
   plain ssh, one call a question, with nothing but tmux and `ps` needed there.
 - Checked on Linux with tmux 3.4: the bridge's tests pass over a real tmux server with
-  scripted panes (`node tests/run.mjs tmux`), and so do nine of the eleven browser checks; the
-  other two ran out of time waiting for the 3D deck on a machine with no graphics card.
+  scripted panes (`node tests/run.mjs tmux`). Each of the eleven browser checks has passed
+  over tmux, nine in one run of all eleven and the other two, which ran out of time there
+  waiting for the 3D deck on a machine with no graphics card, when run alone.
   The reader gives the expected state on the 10 real Claude Code screens in the repository
   and on the Codex screens its own test suite keeps; the README's "Over plain tmux" gives the
   counts and what was not checked.
@@ -389,8 +390,9 @@ and windows as it renames Herdr's.
 - An arriving session has no animation.
 - Over tmux: the state reader has not been checked against recorded live sessions of Claude
   Code or Codex (long tool runs, permission questions, a full task), only against the screens
-  named above; Gemini's, OpenCode's and Aider's screens are not read; it has not been run on
-  macOS or over a real ssh connection.
+  named above, so how often it is right in real use is not known; Gemini's, OpenCode's and
+  Aider's screens are not read; it has not been run on macOS, over a real ssh connection or
+  as the login service; all eleven browser checks have not passed together in one run.
 
 ## Brand Commitments
 
