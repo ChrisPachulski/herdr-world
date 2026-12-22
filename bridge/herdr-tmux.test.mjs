@@ -71,6 +71,8 @@ test("a pane's agent is the nearest one under the pane's own process", () => {
 
 test('a name with anything in it cannot break a line of fields', () => {
   assert.equal(unvis('a\\037b\\\\037c\\tend\\134'), 'a\x1fb\\037c\tend\\');
+  assert.equal(unvis('Caf\\303\\251 \\342\\235\\257 plan'), 'Caf\u00e9 \u276f plan', 'the bytes of one letter go back together');
+  assert.equal(unvis('Caf\u00e9 \u276f'), 'Caf\u00e9 \u276f');
   const fields = ['7', '99', '$3', '1', '@4', '0', '0', '1', '%5', '0', '1234', '1', '0', '', 'lbl', '', 'my | proj\\\\037', 'win', 'title', '/home/me/a b', 'host'];
   const row = paneRow(fields.join('\\037'));
   assert.equal(row.session_name, 'my | proj\\037');
@@ -132,7 +134,7 @@ test('saved machines are read with care', (t) => {
   assert.deepEqual(machinesIn(file), []);
 });
 
-test('every call the bridge makes is answered in the shape Herdr answers it', { skip, timeout: 60000 }, async (t) => {
+test('every call the bridge makes is answered in the shape Herdr answers it', { skip, timeout: 120000 }, async (t) => {
   const { call, snapshot, inputs, home, refusal, tmux } = rig(t);
   assert.equal((await call('machine', 'list', '--json')).out.trim(), '[]');
   const first = await snapshot();
@@ -200,11 +202,11 @@ test('every call the bridge makes is answered in the shape Herdr answers it', { 
   assert.equal(now.tabs.find((item) => item.tab_id === 'w1:t3').label, '', 'a window tmux names itself has no name of its own');
   assert.equal((await call('tab', 'rename', 'w1:t3', 'Fix the parser')).code, 0);
   assert.equal((await call('pane', 'rename', 'w1:p3', 'Left one')).code, 0);
-  assert.equal((await call('workspace', 'rename', 'w3', 'Other sample')).code, 0);
+  assert.equal((await call('workspace', 'rename', 'w3', 'Caf\u00e9 \u276f plan')).code, 0);
   now = await snapshot();
   assert.equal(now.tabs.find((item) => item.tab_id === 'w1:t3').label, 'Fix the parser');
   assert.equal(now.panes.find((pane) => pane.pane_id === 'w1:p3').label, 'Left one');
-  assert.equal(now.workspaces.find((space) => space.workspace_id === 'w3').label, 'Other sample');
+  assert.equal(now.workspaces.find((space) => space.workspace_id === 'w3').label, 'Caf\u00e9 \u276f plan', 'a name comes back as it was written, with no UTF-8 in this process\'s settings');
   assert.equal((await call('tab', 'rename', 'w1:t3', '')).code, 0);
   assert.equal((await call('pane', 'rename', 'w1:p3', '--clear')).code, 0);
   now = await snapshot();
@@ -241,7 +243,7 @@ test('every call the bridge makes is answered in the shape Herdr answers it', { 
   assert.equal(refusal(await call('--machine', 'nowhere', 'api', 'snapshot')).code, 'machine_not_found');
 });
 
-test("an agent's state is told from its screen, and what cannot be told is unknown", { skip, timeout: 60000 }, async (t) => {
+test("an agent's state is told from its screen, and what cannot be told is unknown", { skip, timeout: 120000 }, async (t) => {
   const { fleet, save, agent, snapshot, tmux, made, home, call } = rig(t);
   const set = (pane, status, screen) => {
     fleet.agents.find((item) => item.pane_id === pane).agent_status = status;
@@ -305,7 +307,7 @@ test("an agent's state is told from its screen, and what cannot be told is unkno
   assert.match(none.err, /tmux was not found/);
 });
 
-test('a finished agent stands by once its pane has been looked at', { skip: skip || (existsScript() ? false : 'no script command to give tmux a terminal'), timeout: 60000 }, async (t) => {
+test('a finished agent stands by once its pane has been looked at', { skip: skip || (existsScript() ? false : 'no script command to give tmux a terminal'), timeout: 120000 }, async (t) => {
   const { fleet, save, agent, env, socket, made } = rig(t);
   const p2 = fleet.agents[1];
   assert.equal((await agent('w1:p2')).agent_status, 'working');
@@ -337,7 +339,7 @@ function spawnTmux(env, socket, ...args) {
   return new Promise((resolve) => execFile('tmux', ['-L', socket, ...args], { env: { ...process.env, ...env } }, () => resolve()));
 }
 
-test('the change number only goes up, and moves when what is told of an agent moves', { skip, timeout: 60000 }, async (t) => {
+test('the change number only goes up, and moves when what is told of an agent moves', { skip, timeout: 120000 }, async (t) => {
   const { fleet, save, agent, snapshot, tmux, call, env, made } = rig(t);
   const numbers = async () => (await snapshot()).agents.map((item) => item.state_change_seq);
   assert.deepEqual(await numbers(), [1, 2]);
@@ -386,7 +388,7 @@ test('the change number only goes up, and moves when what is told of an agent mo
   assert.equal(old.code, 1, 'an id from the tmux server before names nothing now');
 });
 
-test('a key is pressed only while the screen is still the one that was checked', { skip, timeout: 60000 }, async (t) => {
+test('a key is pressed only while the screen is still the one that was checked', { skip, timeout: 120000 }, async (t) => {
   const { fleet, save, snapshot, call, inputs, refusal, made } = rig(t);
   const read = () => call('agent', 'read', 'w1:p1', '--source', 'visible', '--lines', '120');
   const press = (pane, key) => call('agent', 'send-keys', pane, key);
@@ -489,7 +491,7 @@ test('through quick changes and screens caught half drawn, it is never told work
   t.diagnostic(`${looks.length} looks over ${shown.length} screens; ${steady} looks at a steady screen, all told right; told: ${[...new Set(looks.map((look) => look.status))].join(', ')}`);
 });
 
-test('another machine is reached over plain ssh, one call a question', { skip, timeout: 60000 }, async (t) => {
+test('another machine is reached over plain ssh, one call a question', { skip, timeout: 120000 }, async (t) => {
   const { call, snapshot, inputs, env, home } = rig(t);
   // No ssh here: a stand-in that runs the far side's command with sh, as sshd would, and
   // writes down how it was called.

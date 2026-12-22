@@ -112,13 +112,17 @@ export function agentUnder(table, pid) {
 
 // ---- reading what tmux prints ----
 // tmux prints a control character, a backslash and (outside UTF-8) other bytes in a name as a
-// backslash escape, so a name cannot break a line of fields. Put them back.
+// backslash escape, so a name cannot break a line of fields. Put them back, the escaped bytes
+// of one character together.
 export function unvis(text) {
-  return text.replace(/\\(\\|[0-7]{3}|[abtnvfrs0])/g, (all, code) => {
-    if (code === '\\') return '\\';
-    if (code.length === 3) return String.fromCharCode(parseInt(code, 8));
-    return { a: '\x07', b: '\b', t: '\t', n: '\n', v: '\v', f: '\f', r: '\r', s: ' ', 0: '\0' }[code];
-  });
+  const plain = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, s: 32, 0: 0, '\\': 92 };
+  const bytes = [];
+  const parts = text.split(/(\\(?:\\|[0-7]{3}|[abtnvfrs0]))/);
+  for (const [i, part] of parts.entries()) {
+    if (i % 2 === 0) bytes.push(...Buffer.from(part, 'utf8'));
+    else bytes.push(part.length === 4 ? parseInt(part.slice(1), 8) & 0xff : plain[part[1]]);
+  }
+  return Buffer.from(bytes).toString('utf8');
 }
 
 const FIELDS = ['pid', 'start_time', 'session_id', 'session_attached', 'window_id', 'window_index', 'automatic-rename', 'window_active', 'pane_id', 'pane_index', 'pane_pid', 'pane_active', 'pane_dead', '@herdr_agent', '@herdr_label', '@herdr_name', 'session_name', 'window_name', 'pane_title', 'pane_current_path', 'host_short'];
@@ -301,7 +305,9 @@ function exec(file, args, timeout = 9000) {
 }
 
 export function hostFor(env, keep, target = null) {
-  const tmux = [env.HERDR_TMUX_TMUX || 'tmux', ...(env.HERDR_TMUX_SOCKET_PATH ? ['-S', env.HERDR_TMUX_SOCKET_PATH] : env.HERDR_TMUX_SOCKET ? ['-L', env.HERDR_TMUX_SOCKET] : [])];
+  // -u: names come back as they are written whatever this process's language settings say;
+  // without it tmux prints every letter outside ASCII in a name as an underscore.
+  const tmux = [env.HERDR_TMUX_TMUX || 'tmux', '-u', ...(env.HERDR_TMUX_SOCKET_PATH ? ['-S', env.HERDR_TMUX_SOCKET_PATH] : env.HERDR_TMUX_SOCKET ? ['-L', env.HERDR_TMUX_SOCKET] : [])];
   const local = async (commands) => {
     const results = [];
     for (const words of commands) results.push(await exec(words[0], words.slice(1)));
@@ -340,7 +346,8 @@ async function look(host) {
   return { rows, table: processTable(procs.code === 0 ? procs.out : '') };
 }
 
-// The screens of several panes in one question: tmux prints each, and a line of its own after it.
+// The screens of several panes, asked for together: over ssh that is one call for all of them.
+// A pane that could not be read comes back as null.
 async function screens(host, panes, more = []) {
   if (!panes.length) return new Map();
   const results = await host.run(panes.map((pane) => [...host.tmux, 'capture-pane', '-p', ...more, '-t', pane]));
