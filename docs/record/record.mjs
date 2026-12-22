@@ -20,6 +20,12 @@ import { SHOTS } from './shots.mjs';
 
 const FPS = 30;
 const LIMIT = { timeout: 180000 };
+// The sky outside is set by the clock (world/space.js): the sun comes round about every eleven
+// minutes, and low over the hall it whites out the floor. Each shot is taken from the same moment
+// of that round, the first at least one round after the sessions stopped, so they have waited a while.
+const ROUND = 1 / (1 / (300 * (Math.hypot(780, 520, 1520) / (400 * 2.7)) ** 1.5) - 1 / 43200);   // seconds: the hangar's orbit, less the giant's year
+const GOOD = 1797920620;                            // a moment with the hall well lit, seconds since the epoch
+const skyTime = (since) => (GOOD + Math.ceil((since / 1000 + ROUND - GOOD) / ROUND) * ROUND) * 1000;
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const args = process.argv.slice(2);
 const option = (name) => (args.includes(name) ? args.splice(args.indexOf(name), 2)[1] : null);
@@ -132,7 +138,8 @@ async function visit(browser, base, view) {
         if (code) throw new Error('ffmpeg stopped with ' + code);
         films.push({ name, file });
       },
-      drop: () => encoder.kill(),
+      // Killed outright: asked politely, ffmpeg goes on waiting for the next frame.
+      drop: () => encoder.kill('SIGKILL'),
     };
   };
   return { page, context, errors, wait, settled, report, until, hide, still, film, pass, go };
@@ -150,6 +157,7 @@ try {
     const at = await visit(browser, demo.base, shot.view);
     try {
       await at.settled();
+      await at.page.clock.setSystemTime(skyTime(Date.now()));
       await shot.take(at);
       if (at.errors.length) throw new Error('the page reported: ' + at.errors.join(' | '));
     } catch (error) {
@@ -172,7 +180,7 @@ try {
   };
   const kept = (made) => made.filter(({ name }) => !only || only.includes(name));
   for (const still of kept(stills)) encode(still, '.webp', '-c:v', 'libwebp', '-quality', '92', '-compression_level', '6');
-  for (const film of kept(films)) encode(film, '.avif', '-c:v', 'libsvtav1', '-crf', '26', '-preset', '5', '-pix_fmt', 'yuv420p10le', '-svtav1-params', 'tune=0');
+  for (const film of kept(films)) encode(film, '.avif', '-c:v', 'libsvtav1', '-crf', '30', '-preset', '5', '-pix_fmt', 'yuv420p10le', '-svtav1-params', 'tune=0');
   const made = kept(stills).length + ' pictures and ' + kept(films).length + ' films in ' + out;
   if (failed.length) throw new Error(failed.join(', ') + ' failed; ' + made);
   say('PASS: ' + made);

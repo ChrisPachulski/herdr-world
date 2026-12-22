@@ -45,9 +45,12 @@ async function steady({ pass, go }, seconds) {
   await go();
 }
 
-async function aboard({ page, until }, ship) {
-  await page.evaluate((id) => window.herdrWorld.voyage.drop(id), ship);
-  await until('standing aboard ' + ship, (now) => ['porch', 'room'].includes(now.where) && !now.beaming);
+// The page says one is aboard before it has drawn a frame from there, so a few seconds of its time
+// are drawn before anything is done or kept.
+async function aboard(at, ship) {
+  await at.page.evaluate((id) => window.herdrWorld.voyage.drop(id), ship);
+  await at.until('standing aboard ' + ship, (now) => ['porch', 'room'].includes(now.where) && !now.beaming);
+  await steady(at, 3);
 }
 // Aboard `ship` and in its pilot's seat, as N takes one there.
 async function toHelm(at, ship) {
@@ -152,7 +155,7 @@ export const SHOTS = [
         if (i === glide + 6) await page.keyboard.press('Tab');
         if (i >= glide + 45 && !answer && await isOpen(page)) {
           answer = await page.evaluate(() => {
-            const box = document.querySelector('#panel-options button')?.getBoundingClientRect();
+            const box = document.querySelector('#panel-keys button')?.getBoundingClientRect();
             return box?.width ? [box.x + box.width / 2, box.y + box.height / 2] : null;
           });
         }
@@ -179,7 +182,7 @@ export const SHOTS = [
   } },
   { name: 'endurance-wormhole', stills: ['endurance-orbit'], view: FILM, async take(at) {
     await toHelm(at, 'endurance');
-    await flight(at, 'endurance-wormhole');
+    await flight(at, 'endurance-wormhole', { cuts: [{ phase: 'lift', after: 3, seconds: 2 }, { phase: 'lift', after: 13, seconds: 3 }, { phase: 'jump', after: 1, seconds: 3 }] });
     await fromOutside(at, 'endurance-orbit', 6);
   } },
   { name: 'tardis', stills: ['tardis-console'], view: FILM, async take(at) {
@@ -190,7 +193,9 @@ export const SHOTS = [
     const head = (yaw, pitch) => page.evaluate(([y, p]) => Object.assign(window.herdrWorld.voyage.drive().feet, { yaw: y, pitch: p }), [yaw, pitch]);
     await put([0, 0, 1.75], 0);
     await head(0, -0.2);
-    await wait(4000);
+    await steady(at, 3);
+    const { where } = await report();
+    if (where !== 'room') throw new Error('not in the console room but at ' + where);
     await still('tardis-console');
 
     // Out through the doors on foot, then the film: in again, and up to the console.
