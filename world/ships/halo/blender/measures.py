@@ -222,6 +222,7 @@ LIVERY = {
 # Poses and views
 ###############
 
+FAR = 0.06             # the far version (build.py --far): how many metres it may be off
 EXACT = ('POSITION',)  # packed without rounding: the page picks a side's picture by where a corner stands, and some lie on the line between two
 
 POSES = {                                                                                       # {pose: {node: (axis, degrees[, slide])}}: previews only

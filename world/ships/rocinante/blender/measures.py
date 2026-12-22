@@ -201,6 +201,7 @@ PARTS = ['armour', 'fittings', 'drive', 'gear']             # blender/armour.py,
 SHARES = {'armour': 12000, 'fittings': 9500, 'drive': 9500, 'gear': 5000}   # triangles: 36000, 4000 of headroom
 BUDGET = 40000
 
+FAR = 0.06           # the far version (build.py --far): how many metres it may be off
 EXACT = ('NORMAL',)  # packed without rounding: the page picks a side's picture by which way it faces, and some lie on the line between two
 
 POSES = {                                                   # previews only; the page moves the nodes itself

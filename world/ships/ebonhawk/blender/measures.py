@@ -171,6 +171,8 @@ SHARES = {'disc': 10000, 'drive': 8000, 'bow': 9500, 'pods': 8500}  # triangles 
 BUDGET = 40000
 
 
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {  # previews only: {node: (axis, degrees[, slide])}
     'ramp-down': {'ramp': ('x', RAMP_DOWN)},
     'gear-up': {name: ('x', 0, (0, pivot[1] + 0.1, 0)) for name, pivot in GEAR.items()},

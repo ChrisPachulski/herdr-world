@@ -136,6 +136,13 @@ def fuselage_lines(stations, segments=48, ring=0.4):
         steps = max(1, math.ceil((b['z'] - a['z']) / ring))
         zs.extend(a['z'] + (b['z'] - a['z']) * k / steps for k in range(steps))
     zs.append(ss[-1]['z'])
+    if kit.FAR is not None:                                 # the rings its outline needs, seen from above and from the side
+        segments = max(8, kit.around(segments, max(max(s['rx'], s['ry']) for s in ss)))
+        at = [station_at(ss, z) for z in zs]
+        kept = set()
+        for line in (lambda s: (s['z'], s['cx'] + s['rx'], 0), lambda s: (s['z'], s['cx'] - s['rx'], 0), lambda s: (s['z'], s['cy'] + s['ry'] * s['top'], 0), lambda s: (s['z'], s['cy'] - s['ry'] * s['bottom'], 0)):
+            kept.update(p[0] for p in kit.thinned([line(s) for s in at]))
+        zs = [z for z in zs if z in kept]
     return [TAU * j / segments for j in range(segments)], zs
 
 
@@ -149,6 +156,7 @@ def fuselage(stations, segments=48, ring=0.4, inset=0.0):
     for a pointed nose. About 2 * segments * length / ring triangles (12 m: 2900)."""
     ss = sorted(stations, key=lambda s: s['z'])
     us, zs = fuselage_lines(ss, segments, ring)
+    segments = len(us)
     bm = bmesh.new()
     rings = []
     for z in zs:
@@ -196,7 +204,10 @@ def panel(surface, u0, u1, v0, v1, depth=0.004, sink=0.02, nu=4, nv=4, closed=Tr
     go down into a solid, where nothing can see it). Given inset (how far the core under it is
     sunk under the surface), nu and nv are raised as far as needed that no face of the panel dips
     under that core. About 4 * nu * nv + 4 * (nu + nv) triangles, 2 * nu * nv + 4 * (nu + nv) open."""
-    if inset is not None:
+    if kit.FAR is not None:
+        nu, nv = kit.chords(surface, u0, u1, v0, v1, nu, nv)
+        depth += kit.proud()
+    elif inset is not None:
         room = _room(depth, inset)
         nu = max(nu, _faces_for(surface, u0, u1, [v0, (v0 + v1) / 2, v1], True, 0.0, room, 1e9))
         nv = max(nv, _faces_for(surface, v0, v1, [u0, (u0 + u1) / 2, u1], False, 0.0, room, 1e9))
@@ -380,6 +391,7 @@ def seamed(surface, u0, u1, v0, v1, grid=None, panel_size=(1.2, 1.2), width=0.00
     two triangles a grid cell; rivets 20 each (a 1 m seam with rivets both sides: 660)."""
     rng = random.Random(seed)
     periodic = abs((u1 - u0) - TAU) < 1e-6
+    unseen = kit.FAR is not None                            # a far version has the toned panels, no seams and no rivets
     half = width / 2
     gu = (lambda a, b, fixed: _lines(grid[0], a, b, True)) if grid else (lambda a, b, fixed: _fine(surface, a, b, fixed, True, height))
     gv = (lambda a, b, fixed: _lines(grid[1], a, b)) if grid else (lambda a, b, fixed: _fine(surface, a, b, fixed, False, height))
@@ -416,7 +428,7 @@ def seamed(surface, u0, u1, v0, v1, grid=None, panel_size=(1.2, 1.2), width=0.00
         for b0, b1 in zip(edges, edges[1:]):
             if rng.random() < tones:
                 out['tones'].append(_sheet(surface, gu(b0, b1, vmid), gv(a0, a1, (b0 + b1) / 2), height * 0.6))
-    if rivets:
+    if rivets and not unseen:
         for line, fixed, along_u in marks:
             at = (lambda t: surface(t, fixed, 0.0)) if along_u else (lambda t: surface(fixed, t, 0.0))
             ls, ts = _arc(at, line[0], line[-1], samples=max(16, len(line) * 4))
@@ -431,6 +443,8 @@ def seamed(surface, u0, u1, v0, v1, grid=None, panel_size=(1.2, 1.2), width=0.00
                     if rivets(q):
                         out['rivets'].append(_rivet(q, n, ahead, rivet_r, height * 0.8))
                 k += pitch
+    if unseen:
+        out.update(seams=[], rivets=[])
     return {k: kit.join(*v) if v else bmesh.new() for k, v in out.items()}
 
 

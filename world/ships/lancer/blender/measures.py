@@ -412,6 +412,8 @@ PARTS = ['body', 'surfaces', 'powerplant', 'gear']                            # 
 BUDGET = 40000                                                                # triangles, the whole hull
 SHARES = {'body': 10500, 'surfaces': 9500, 'powerplant': 8500, 'gear': 7500}  # 36000: the rest is headroom
 
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {  # {pose: {node: (axis, degrees)}}, for previews only
     'gear-up': {
         'gear_nose': ('x', -90), 'gear_l': ('z', -90), 'gear_r': ('z', 90),

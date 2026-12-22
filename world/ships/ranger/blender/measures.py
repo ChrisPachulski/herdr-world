@@ -217,6 +217,8 @@ PARTS = ['wing', 'cab', 'stern', 'fittings']                            # blende
 SHARES = {'wing': 10500, 'cab': 8000, 'stern': 9500, 'fittings': 8000}  # triangles each may spend: 36000 of the 40000
 BUDGET = 40000
 
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {  # previews only: {pose: {node: (axis, degrees[, slide])}}
     'gear-up': {'gear_l': ('z', -148), 'gear_r': ('z', 148), 'geardoor_l': ('z', 180), 'geardoor_r': ('z', -180)},
     'door-open': {'door': ('y', -112), 'pressure': ('x', 76, (0, -0.96, 0.091))},

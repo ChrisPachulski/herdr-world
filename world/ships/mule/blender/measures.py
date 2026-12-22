@@ -280,6 +280,8 @@ NODES = [                                                             # (name, p
 PARTS = ['cab', 'spine', 'drive', 'cargo']
 BUDGET = 40000
 SHARES = {'cab': 8000, 'spine': 9000, 'drive': 10000, 'cargo': 9000}  # triangles; 36000, the rest is headroom
+FAR = 0.06                                                            # the far version (build.py --far): how many metres it may be off
+
 POSES = {                                                             # {pose: {node: (axis, degrees[, slide])}}, for previews only
     'gear-up': {'leg_fp': ('x', 80), 'leg_fs': ('x', 80), 'leg_rp': ('x', -80), 'leg_rs': ('x', -80)},
     'hoist-down': {'pod_p2': ('x', 0, (0, -HOIST_DROP, 0)), 'latch_fore': ('x', -63), 'latch_aft': ('x', 63)},

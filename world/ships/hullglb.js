@@ -177,6 +177,7 @@ function materialOf(paint, tile, wear) {
         material.map = worn.tint;
         material.roughnessMap = worn.rough;
         material.roughness = Math.min(1, options.rough / 0.92);  // the shine's grain averages 0.92
+        material.userData.worn = true;
       }
     } else {
       material = finish(paint.color ?? '#9AA0A8', HALL, { ...options, tile: paint.tile ?? tile });
@@ -216,6 +217,7 @@ export function hull(g, bytes, paints, { scale = 1, tile, wear = 'clean' } = {})
     if (child !== root && child.name && !(child.name in nodes)) nodes[child.name] = child;
     if (!child.isMesh) return;
     const name = child.material.name;
+    child.userData.surface = { node: child.name, paint: name, geometry: child.geometry };   // which of the model's surfaces it is, for its far version (far.js)
     let paint = paints[name];
     if (!paint) {
       paint = other;

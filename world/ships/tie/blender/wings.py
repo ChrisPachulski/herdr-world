@@ -395,9 +395,11 @@ def build(stand):
         spar(paint, corner)
         shoe(paint, corner)
         gusset(paint, i)
-    hub(paint)
     sectors(paint)
-    for name, pieces in paint.items():
-        one = kit.join(*pieces)
-        other = kit.mirror(kit.copy(one), 'x')
-        stand.add('body', name, kit.join(one, other))
+    middle = {k: [] for k in paint}
+    hub(middle)
+    for near, pieces in [(False, paint), (True, middle)] if kit.FAR else [(False, {k: paint[k] + middle[k] for k in paint})]:
+        for name in [k for k in paint if pieces[k]]:        # the hub's thin tiers show from afar, by their edges
+            one = kit.join(*pieces[name])
+            other = kit.mirror(kit.copy(one), 'x')
+            stand.add('body', name, kit.join(one, other), near=near)

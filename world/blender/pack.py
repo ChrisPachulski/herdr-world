@@ -28,6 +28,7 @@ KINDS = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDTH = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 STEP = {'POSITION': 2 ** -12, 'NORMAL': 2 ** -11, 'TEXCOORD_0': 2 ** -13, 'TEXCOORD_1': 2 ** -13, 'KEY': 2 ** -15}  # metres and shares: no number is rounded by more than half of its step
 LEAST = {'POSITION': 16, 'NORMAL': 12, 'TEXCOORD_0': 14, 'TEXCOORD_1': 14, 'KEY': 16}  # bits, so that a small thing is rounded finer
+FAR_STEP = {'POSITION': 2 ** -10, 'NORMAL': 2 ** -6, 'TEXCOORD_0': 2 ** -8, 'TEXCOORD_1': 2 ** -8}  # a far version's: seen from 25 m and more
 PER_COMPONENT = 2                                                   # one exponent for all x, one for all y, one for all z
 SIZE, POINTER = ctypes.c_size_t, ctypes.c_void_p
 CALLS = {
@@ -95,12 +96,14 @@ def rows(data: np.ndarray) -> np.ndarray:
 
 
 def rounded(lib: ctypes.CDLL, data: np.ndarray, name: str, exact: tuple[str, ...]) -> np.ndarray:
-    """Floats in meshopt's exponential form, or as they are if their name is in exact, as bytes."""
+    """Floats in meshopt's exponential form, or as they are if their name is in exact, as bytes;
+    in a far version's coarser steps if FAR is in exact."""
     whole = np.ascontiguousarray(data, np.float32)
     if name in exact:
         return rows(whole)
     most = float(np.abs(whole).max())
-    bits = min(24, max(LEAST[name], np.frexp(most / STEP[name])[1] + 1))
+    step, least = (FAR_STEP[name], 1) if 'FAR' in exact else (STEP[name], LEAST[name])
+    bits = min(24, max(least, np.frexp(most / step)[1] + 1))
     out = np.empty((len(whole), whole.shape[1] * 4), np.uint8)
     lib.meshopt_encodeFilterExp(out.ctypes.data, len(whole), out.shape[1], bits, whole.ctypes.data, PER_COMPONENT)
     return out
@@ -249,7 +252,8 @@ def packed(lib: ctypes.CDLL, doc: dict, blob: bytes, exact: tuple[str, ...]) -> 
 
 def pack(path: str, exact: tuple[str, ...] = ()) -> str:
     """Compresses the .glb at path in place, the attributes in exact without rounding them (KEY: a
-    clip's; ORDER: no vertex shared, dropped or moved up or down the list); says what was done."""
+    clip's; ORDER: no vertex shared, dropped or moved up or down the list; FAR: all rounded as
+    a far version may be); says what was done."""
     doc, blob = opened(path)
     if PACKED in doc.get('extensionsUsed', []):
         return f'LEFT {path}: packed already'

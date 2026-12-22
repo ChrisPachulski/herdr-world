@@ -347,6 +347,8 @@ BUDGET = 40000
 
 # Previews only: the legs drawn up into their wells and the doors shut over them. She has no door
 # in this model to open: the way aboard is the airstair, which the page builds and lowers.
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {'gear-up': {**{name: ('x', 0, (0, 1.3, 0)) for name in LEGS},
                      **{name: ('z', -side * (90 + DOOR_OPEN)) for name, (hinge, side) in DOORS.items()}}}
 

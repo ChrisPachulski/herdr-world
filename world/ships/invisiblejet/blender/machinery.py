@@ -50,6 +50,8 @@ def solid(profile, segs=SIDES):
 
 def sector(profile, a0, a1, segs):
     """A closed ring section turned from angle a0 to a1 (radians) round y, its two ends capped."""
+    wide = max(abs(r) for r, _ in profile)                  # as lathe() will have them
+    profile, segs = kit.thinned(profile, True, 0.06 * wide), kit.around(segs, wide, a1 - a0)
     bm = kit.lathe(profile, segs, start=a0, sweep=a1 - a0, closed=True)
     bm.verts.ensure_lookup_table()
     n = segs + 1

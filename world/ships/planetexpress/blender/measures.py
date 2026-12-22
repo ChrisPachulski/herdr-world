@@ -434,6 +434,8 @@ PARTS = ['body', 'tail', 'fittings', 'gear']                             # blend
 SHARES = {'body': 11000, 'tail': 12000, 'fittings': 9000, 'gear': 4000}  # triangles each may spend: 36000, the rest of BUDGET is headroom
 BUDGET = 40000
 
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {  # previews only; the page moves the nodes itself
     'gear-up': {'stair': ('x', -30, (0.0, 1.1, 0.0)), 'lips': ('x', -30, (0.0, 1.1, 0.0)), 'strut_aft': ('x', 0, (0.0, 1.6, 0.0)), 'strut_fore': ('x', 0, (0.0, 1.6, 0.0))},
     'hatch-open': {'hatch': ('x', -87)},

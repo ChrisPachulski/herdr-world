@@ -324,6 +324,8 @@ def build(stand):
         print('TRIS-STEP', step.__name__, sum(len(f.verts) - 2 for v in PIECES.values() for b in v for f in b.faces) - before)
     done = {}
     for paint, shapes in PIECES.items():
+        if not shapes:                                      # a far version leaves the seams out
+            continue
         print('TRIS-SIDE', paint, sum(len(f.verts) - 2 for b in shapes for f in b.faces))
         plus = kit.join(*shapes) if len(shapes) > 1 else shapes[0]
         minus = kit.mirror(kit.copy(plus))

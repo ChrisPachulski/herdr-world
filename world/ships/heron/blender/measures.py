@@ -263,6 +263,7 @@ PARTS = ['body', 'fittings', 'fins', 'aft']                            # blender
 SHARES = {'body': 11000, 'fittings': 7500, 'fins': 9500, 'aft': 8000}  # triangles each part may spend: 36000, the rest of BUDGET is headroom
 BUDGET = 40000
 
+FAR = 0.06                      # the far version (build.py --far): how many metres it may be off
 EXACT = ('POSITION', 'NORMAL')  # packed without rounding: the page picks a side's picture by where a corner stands and which way it faces, and some lie on the line between two
 
 POSES = {                                                                                                                     # {pose: {node: (axis, degrees[, (dx, dy, dz) slide])}}
