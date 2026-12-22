@@ -425,7 +425,7 @@ async function checkSources() {
   if (mark === listed.mark && Date.now() - listed.at < SOURCES_ANYWAY) return;
   listed = { at: Date.now(), mark };
   await resolveSources();
-  if (!(await herdr.known()).kind) listed.at = 0;    // it did not say which program it is: ask again at the next look
+  if (!(await herdr.known(true)).kind) listed.at = 0;    // it did not say which program it is: ask again at the next look
 }
 
 // Match each deck machine to this host or to one of Herdr's saved machines.
