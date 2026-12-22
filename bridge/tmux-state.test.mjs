@@ -26,6 +26,12 @@ test('Claude Code: each state is read from what its screen shows', () => {
     ['unknown', ['$ ls', 'one.txt  two.txt', '$']],
     ['unknown', ['  Showing detailed transcript · ctrl+o to toggle']],
     ['unknown', ['']],
+    // The list of commands stands where the spinner would be: at work or not cannot be seen.
+    ['unknown', ['\u276f go', '', '⏺', '', '  \u276f /resume     Resume a session', '    /review     Review a change', RULE, '\u276f /re', RULE, '  ? for shortcuts']],
+    ['unknown', ['⏺ Done.', '', '\u273b Baked for 9s', '', '    + note.txt', '    * helper (agent)     Looks things up', RULE, '\u276f @', RULE, '  ? for shortcuts']],
+    ['idle', ['\u276f /model', '  ⎿  Kept the model', '                                                  a notice at the right', ...box()]],
+    ['working', ['  \u276f /resume     Resume a session', RULE, '\u276f /re', RULE, '  esc to interrupt']],
+    ['idle', ['\u276f /resume', '  ⎿  Resume cancelled', '', ...box()]],
   ];
   for (const [state, lines] of cases) assert.equal(claude(lines).state, state, lines.join('\n'));
 });
@@ -49,6 +55,10 @@ test('Codex: each state is read from what its screen shows', () => {
   assert.equal(codex(['› go', '', '• Half an answer', '', ...foot, '  ← for agents · esc to interrupt']).state, 'working');
   assert.equal(codex(['› go', '', '• Done.', '', '  Worked for 5s • 9:13 PM', '', ...foot]).state, 'idle');
   assert.equal(codex(approval('rm old.txt')).state, 'blocked');
+  const list = ['› go', '', '› /model     choose the model', '  /mcp       list the tools', RULE, '› /m', RULE, '  sample'];
+  assert.equal(codex(list).state, 'unknown');
+  assert.equal(codex(list, '⠼ sample').state, 'working');
+  assert.equal(codex(['• Done.', '', '  Worked for 5s', '', RULE, '› 1. half a reply', RULE, '  sample']).state, 'idle');
   assert.equal(codex(['$ ls', 'one.txt', '$']).state, 'unknown');
 });
 

@@ -11,12 +11,13 @@
 // as unsure.
 //
 // A reader of questions made elsewhere can stand in for one here: READERS holds one function
-// for each kind of agent, given the screen's lines and the title.
+// for each kind of agent, given the screen's lines with the empty ones left out, the title, and
+// which of those lines had no empty one over it.
 import { createHash } from 'node:crypto';
 
 const RULE = /^\s?[─━]{8,}/;                         // a full rule: the input box's edges, a dialog's top
-const POINTED = /^\s*[\u276f›]\s+\S/;                     // the row the pointer is on
-const NUMBERED = /^\s*(?:[\u276f›>]\s*)?\d\.\s+\S/;       // an answer pressed by its number
+const POINTED = /^\s*[\u276f›]\s+\S/;                // the row the pointer is on
+const NUMBERED = /^\s*(?:[\u276f›>]\s*)?\d\.\s+\S/;  // an answer pressed by its number
 const FOOT = /\b(?:esc(?:ape)?|enter|return|tab|space) to\b|↑\/↓/i;  // what a dialog's last line says of its keys
 const TURNING = /^[◐◓◑◒\u2801-\u28ff]/;              // a title that turns while its agent works
 const STOPPABLE = /\besc to interrupt\b/i;
@@ -56,7 +57,16 @@ function dialog(lines) {
 
 const nothing = { state: 'unknown' };
 
-function claude(lines, title) {
+// Whether a list hangs over the input box whose top edge is at row top: the commands, files or
+// agents offered as somebody types. It stands where the spinner and the last turn's closing line
+// would be, so neither work nor its end can be seen. An empty row is over the box otherwise;
+// close[i] says that line i had none over it. row is what a row of the list looks like.
+function covered(lines, top, close, row) {
+  for (let i = top - 1; i >= 0 && close[i + 1]; i -= 1) if (row.test(lines[i])) return true;
+  return false;
+}
+
+function claude(lines, title, close) {
   // The input box: two rules, the line under the first starting with the prompt's own mark.
   let bottom = lines.length - 1;
   while (bottom >= 0 && !RULE.test(lines[bottom])) bottom -= 1;
@@ -77,10 +87,11 @@ function claude(lines, title) {
   }
   if (turn) return turn;
   if (under.some((line) => STOPPABLE.test(line)) || TURNING.test(title)) return { state: 'working', turn: null };
+  if (covered(lines, top, close, /^ {2,4}[^\s⎿]/)) return nothing;
   return { state: 'idle', ended: ended && digest(ended) };
 }
 
-function codex(lines, title) {
+function codex(lines, title, close) {
   const asked = /^\[ . \] Action Required/.test(title);
   const found = dialog(lines);
   let prompt = lines.length - 1;
@@ -88,7 +99,8 @@ function codex(lines, title) {
   const under = lines.slice(prompt + 1);
   // Its input box starts with the mark at the edge and has only itself, a rule and a status
   // row or two under it. A message of the owner's, higher up, starts with the same mark.
-  const box = prompt >= 0 && !NUMBERED.test(lines[prompt]) && !under.some((line) => /^[•▸\u2714\u2717■\u26a0]/.test(line)) && (RULE.test(lines[prompt - 1] ?? '') || under.length <= 8);
+  const framed = RULE.test(lines[prompt - 1] ?? '') && under.some((line) => RULE.test(line));
+  const box = prompt >= 0 && (framed || !NUMBERED.test(lines[prompt])) && !under.some((line) => /^[•▸\u2714\u2717■\u26a0]/.test(line)) && (RULE.test(lines[prompt - 1] ?? '') || under.length <= 8);
   if (found && !(box && !asked)) return found;
   if (asked) return { state: 'blocked', ask: digest(lines.slice(-20).join('\n')) };
   if (!box) return nothing;
@@ -99,6 +111,7 @@ function codex(lines, title) {
     if (ended) break;
   }
   if (under.some((line) => STOPPABLE.test(line)) || TURNING.test(title)) return { state: 'working', turn: null };
+  if (RULE.test(lines[prompt - 1] ?? '') && covered(lines, prompt - 1, close, /^(?: {2}|› )\S/)) return nothing;
   return { state: 'idle', ended: ended && digest(ended) };
 }
 
@@ -123,9 +136,11 @@ export function steady(lines) {
 // the pointer is; turn is how many seconds the turn has run, when the screen says; ended stands
 // for the last finished turn's closing line, when it can be seen.
 export function readScreen({ kind, screen, title = '' }) {
-  const lines = String(screen ?? '').split('\n').map((line) => line.replace(/\u00a0/g, ' ').trimEnd()).filter(Boolean);
+  const rows = String(screen ?? '').split('\n').map((line) => line.replace(/\u00a0/g, ' ').trimEnd());
+  const lines = rows.filter(Boolean);
+  const close = rows.flatMap((row, i) => (row ? [!!rows[i - 1]] : []));
   const read = READERS[kind] ?? ((all) => dialog(all) ?? nothing);
-  return { ask: '', turn: null, ended: '', ...(lines.length ? read(lines, title) : nothing) };
+  return { ask: '', turn: null, ended: '', ...(lines.length ? read(lines, title, close) : nothing) };
 }
 
 // The memory of one pane: { seq, state, ask, start, ended, busy, fresh }. A look moves seq on
