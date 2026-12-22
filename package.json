@@ -1,0 +1,48 @@
+{
+  "name": "herdr-world",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Every coding agent on every machine in one 3D hangar, over Herdr, with the one waiting on you in plain sight",
+  "license": "SEE LICENSE IN README.md",
+  "type": "module",
+  "bin": {
+    "herdr-world": "bin/herdr-world.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "scripts": {
+    "start": "node bin/herdr-world.mjs",
+    "demo": "node bin/herdr-world.mjs demo",
+    "test": "node tests/run.mjs all"
+  },
+  "keywords": [
+    "herdr",
+    "herdr-core",
+    "herdr-plugin",
+    "coding-agents",
+    "claude-code",
+    "three.js"
+  ],
+  "files": [
+    "bin/",
+    "bridge/",
+    "!bridge/**/*.test.mjs",
+    "!bridge/screens",
+    "!bridge/race.mjs",
+    "demo/",
+    "world/",
+    "!world/**/*.test.mjs",
+    "!world/**/*.py",
+    "!world/**/__pycache__",
+    "!world/fixtures-narrow",
+    "storyboard/",
+    "vendor/",
+    "fleet.example.json",
+    "herdr-plugin.toml"
+  ]
+}

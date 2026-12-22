@@ -372,6 +372,9 @@ BUDGET = 40000
 ###############
 
 _SWING = GEAR_SWING
+FAR = 0.06             # the far version (build.py --far): how many metres it may be off
+EXACT = ('POSITION',)  # packed without rounding: the ship's code and its tests measure the model to a hair's breadth
+
 POSES = {
     'gear-up': {'gear_nose': ('x', -_SWING), 'gear_port_mid': ('z', _SWING), 'gear_star_mid': ('z', -_SWING), 'gear_port_aft': ('z', _SWING), 'gear_star_aft': ('z', -_SWING)},
     'hatch-open': {'side_hatch': ('z', -math.degrees(HATCH['drop'])), 'side_leaf': ('y', 0, (0, HATCH['slide'], 0))},

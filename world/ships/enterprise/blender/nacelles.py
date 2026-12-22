@@ -227,7 +227,7 @@ def registry(stand, skin, s, f):
     zc = sum(M.POD_REGISTRY['z']) / 2
     to_point = lambda x, y: tuple(skin(f * LETTER_U - f * y / 0.75, zc - f * x, INK_LIFT))
     facing = lambda p: Vector((p[0] - s * M.POD_X, p[1] - M.POD_Y, 0.0))
-    stand.add('body', 'ink', M.ink('NCC-1701', M.POD_REGISTRY['high'], to_point, step=0.1, facing=facing))
+    stand.add('body', 'ink', M.ink('NCC-1701', M.POD_REGISTRY['high'], to_point, step=0.1, facing=facing), near=True)
 
 
 def nacelle(stand, s):

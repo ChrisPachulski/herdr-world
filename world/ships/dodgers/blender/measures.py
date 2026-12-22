@@ -295,6 +295,8 @@ NODES = [                                                   # (name, pivot, pare
 PARTS = ['fuselage', 'tail', 'engines', 'under']            # blender/<part>.py
 SHARES = {'fuselage': 13000, 'tail': 5000, 'engines': 10500, 'under': 7500}        # triangles: 36000 of the 40000
 BUDGET = 40000
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {                                                   # {pose: {node: (axis, degrees[, (dx, dy, dz) slide])}}
     'gear-up': {'gear_n': ('x', 80), 'gear_l': ('x', -80), 'gear_r': ('x', -80)},
     'docked': {'turret_stalk': ('x', 0, (0, STROKE, 0))},   # as it stands in the hangar: the page hides the stowed stalk

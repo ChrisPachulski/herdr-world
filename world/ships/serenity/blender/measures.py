@@ -317,6 +317,8 @@ NODES = [                                                   # (name, pivot, pare
 PARTS = ['head', 'body', 'stern', 'pods_gear']              # blender/<name>.py each
 SHARES = {'head': 8500, 'body': 10500, 'stern': 8000, 'pods_gear': 9000}  # triangles: 36000 of the 40000
 BUDGET = 40000
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {                                                   # previews only; the page turns the nodes itself
     'gear-up': {'gear_fl': ('z', 80), 'gear_fr': ('z', -80), 'gear_rl': ('z', 80), 'gear_rr': ('z', -80), 'skid': ('x', 0, (0, 1.2, 0))},
     'ramp-down': {'ramp': ('x', RAMP_OPEN), 'tread': ('x', 0, (0, RAMP_REACH, 0))},

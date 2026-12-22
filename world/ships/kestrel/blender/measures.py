@@ -368,6 +368,8 @@ BERTH = {
     'door_main_l': ('z', DOOR_OPEN['main']), 'door_main_r': ('z', -DOOR_OPEN['main']),
     'kick_0': ('z', 90), 'kick_1': ('z', 90),
 }
+FAR = 0.02  # the far version (build.py --far): how many metres it may be off
+
 POSES = {  # {pose: {node: (axis, degrees[, slide])}}, previews only
     'berth': BERTH,
     'gear-up': {'gear_nose': ('x', 90), 'gear_left': ('z', -90), 'gear_right': ('z', 90), 'kick_0': ('z', 90), 'kick_1': ('z', 90)},

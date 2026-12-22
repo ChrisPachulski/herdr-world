@@ -10,6 +10,7 @@ import { createCrew } from './crew.js';
 import { loadFigure } from './people/figure.js';
 import { createPilots } from './people/pilots.js';
 import { createSorties } from './sorties.js';
+import { createFar } from './ships/far.js';
 import { createVoyage } from './voyage.js';
 import { createRing } from './wall.js';
 import { createGlow } from './glow.js';
@@ -70,6 +71,14 @@ export function createHangar(hud, canvas) {
     },
   });
   voyage = createVoyage({ canvas, camera, scene, sorties, walker, openPanel: (key) => hud.openPanel(key), panelOpen: () => hud.panelOpen(), panelKey: () => hud.panelKey(), toast: (message) => hud.toast(message), launch: (body) => hud.launch(body), reply: (key) => hud.reply(key), newSpace: (asked) => hud.newSpace(asked), hangar: { busy: () => fleet.towing() && !hud.busy(), rush: () => fleet.rush() } });
+
+  // A docked ship far off is drawn as its far version; `?far=0` draws every ship in full, to compare.
+  const far = new URLSearchParams(window.location.search).get('far') === '0' ? null : createFar(camera, {
+    ships: () => sorties.list().filter((ship) => ship.state === 'docked').map(({ key }) => ({ key, craft: sorties.craft(key).craft })),
+    held: () => voyage.holding(),
+    height: () => window.innerHeight * renderer.getPixelRatio(),
+    settled: () => hangar.done !== '',              // the ships stand in place (readyHangar)
+  });
 
   // A ship whose space has closed is not taken back to the stores while it is out flying or
   // the owner is aboard it; it goes once it is home and empty.
@@ -197,6 +206,7 @@ export function createHangar(hud, canvas) {
     if (!ships || ships === hangar.done || now - hangar.since < SETTLE || voyage.scene()) return;
     hangar.done = ships;
     renderer.compileAsync(scene, camera).catch((error) => console.error('FAILED: the hangar did not compile.', error));
+    for (const ship of sorties.list()) sorties.craft(ship.key)?.craft.userData.spec.interior?.kept?.read();   // the rooms joined ahead of time, once the hall is up (ships/fixed.js)
   }
 
   // A ship's room is drawn only once its shaders are compiled and first used, a few milliseconds a
@@ -379,6 +389,7 @@ export function createHangar(hud, canvas) {
       toDrop = null;
     }
     voyage.tick(dt, now / 1000);
+    far?.tick(now / 1000, !!voyage.scene());
     if (hearing) {
       // Scenery to the ear: if it ever fails it goes quiet, and says so once.
       try {
@@ -435,7 +446,7 @@ export function createHangar(hud, canvas) {
   }, 5000);
   resize();
   requestAnimationFrame(frame);
-  window.herdrWorld = { renderer, scene, camera, fleet, walker, sorties, voyage, crew, tow, podium, sound, pilots: () => pilots };
+  window.herdrWorld = { renderer, scene, camera, fleet, walker, sorties, voyage, crew, tow, podium, sound, far, pilots: () => pilots };
   if (GRAPHICS.crew && query.get('pilots') !== '0') {
     loadFigure(new URL('./people/pilot.glb', import.meta.url)).then((figure) => {
       pilots = createPilots(scene, figure, () => ({ spaces: fleet.spaces(), berths: fleet.berths(), flight: (key) => sorties.track(key), walk: fleet.walk(), plan: fleet.plan(), droids: crew?.where() ?? [], ships: sorties.list() }), camera);

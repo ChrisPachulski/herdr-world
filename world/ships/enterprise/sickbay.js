@@ -319,18 +319,18 @@ function doors(room, own, m) {
 
 // Treatment beds have separate upholstered leaves, with metal pivots and a tapered pedestal.
 function biobed(p, m, u, v, raised = 0.08) {
-  p.put(m.ivory, roundSolid(0.72, 1.12, 0.10, 0.14, 3), [u, 0.07, v], [-Math.PI / 2, 0, 0]);
+  p.put(m.ivory, () => roundSolid(0.72, 1.12, 0.10, 0.14, 3), [u, 0.07, v], [-Math.PI / 2, 0, 0]);
   p.cyl(m.ivory, 0.24, 0.31, 0.58, [u, 0.36, v], [0, 0, 0], 18);
   p.cyl(m.chrome, 0.25, 0.26, 0.055, [u, 0.49, v], [0, 0, 0], 18);
-  p.put(m.navy, roundSolid(BED.width + 0.03, BED.length - 0.20, 0.085, 0.12, 3), [u, 0.65, v], [-Math.PI / 2, 0, 0]);
+  p.put(m.navy, () => roundSolid(BED.width + 0.03, BED.length - 0.20, 0.085, 0.12, 3), [u, 0.65, v], [-Math.PI / 2, 0, 0]);
   for (const [offset, length, angle] of [[-0.83, 0.46, 0.17], [-0.16, 0.85, 0], [0.61, 0.76, -raised]]) {
     const y = 0.78 + (offset > 0 ? raised * 0.35 : 0);
-    p.put(m.ivory, roundSolid(BED.width, length, 0.095, 0.09), [u, y, v + offset], [-Math.PI / 2 + angle, 0, 0]);
-    p.put(m.cushion, roundSolid(BED.width - 0.08, length - 0.028, 0.054, 0.075), [u, y + 0.075, v + offset], [-Math.PI / 2 + angle, 0, 0]);
+    p.put(m.ivory, () => roundSolid(BED.width, length, 0.095, 0.09), [u, y, v + offset], [-Math.PI / 2 + angle, 0, 0]);
+    p.put(m.cushion, () => roundSolid(BED.width - 0.08, length - 0.028, 0.054, 0.075), [u, y + 0.075, v + offset], [-Math.PI / 2 + angle, 0, 0]);
   }
   for (const k of [-1, 1]) p.cyl(m.chrome, 0.052, 0.052, 0.05, [u + k * 0.4, 0.77, v + 0.22], [0, 0, Math.PI / 2], 10);
-  p.put(m.linen, roundSolid(BED.width + 0.009, 0.32, 0.036, 0.04), [u, BED.height, v - 0.46], [-Math.PI / 2, 0, 0]);
-  for (const k of [-1, 1]) p.put(m.linen, roundSolid(0.32, 0.17, 0.02, 0.035, 3), [u + k * 0.417, 0.82, v - 0.46], [0, Math.PI / 2, 0]);
+  p.put(m.linen, () => roundSolid(BED.width + 0.009, 0.32, 0.036, 0.04), [u, BED.height, v - 0.46], [-Math.PI / 2, 0, 0]);
+  for (const k of [-1, 1]) p.put(m.linen, () => roundSolid(0.32, 0.17, 0.02, 0.035, 3), [u + k * 0.417, 0.82, v - 0.46], [0, Math.PI / 2, 0]);
   p.box(m.chrome, 0.56, 0.13, 0.025, [u, 0.73, v - 1.07], [-0.17, 0, 0]);
 }
 
@@ -421,20 +421,20 @@ function diagnostic(room, own, m) {
   room.add(wall);
   const p = pile(wall);
   p.box(m.ceiling, w + 0.79, h + 0.43, 0.039, [0, -0.02, -0.015]);
-  p.put(m.walnut, roundSolid(w + 0.14, h + 0.14, 0.06, 0.10), [0, 0, 0]);
-  p.put(m.chrome, roundSolid(w, h, 0.065, 0.09), [0, 0, 0.03]);
-  p.put(m.navy, roundSolid(w - 0.07, h - 0.07, 0.025, 0.075), [0, 0, 0.068]);
+  p.put(m.walnut, () => roundSolid(w + 0.14, h + 0.14, 0.06, 0.10), [0, 0, 0]);
+  p.put(m.chrome, () => roundSolid(w, h, 0.065, 0.09), [0, 0, 0.03]);
+  p.put(m.navy, () => roundSolid(w - 0.07, h - 0.07, 0.025, 0.075), [0, 0, 0.068]);
   for (const [cy, wide, tall] of [[0.36, 1.42, 0.32], [-0.12, 1.42, 0.60]]) {
-    p.put(m.chrome, roundSolid(wide + 0.10, tall + 0.07, 0.032, 0.075), [0, cy, 0.091]);
-    p.put(m.graphite, roundSolid(wide + 0.04, tall + 0.035, 0.034, 0.06), [0, cy, 0.114]);
+    p.put(m.chrome, () => roundSolid(wide + 0.10, tall + 0.07, 0.032, 0.075), [0, cy, 0.091]);
+    p.put(m.graphite, () => roundSolid(wide + 0.04, tall + 0.035, 0.034, 0.06), [0, cy, 0.114]);
   }
   sign(wall, 1.36, 0.26, (pen, pw, ph) => signal(pen, pw, ph, 'MED03 · TELEMETRY'), { y: 0.36, z: 0.135, ppm: 380 });
   own.scanner = board(wall, 1.36, 0.54, viewer, { y: -0.12, z: 0.135, ppm: 390 });
   own.scanner.name = 'sickbay-scanner';
 
   for (const k of [-1, 1]) {
-    p.put(m.chrome, roundSolid(0.66, 0.88, 0.057, 0.095), [k * 1.16, -0.07, 0.115]);
-    p.put(m.graphite, roundSolid(0.61, 0.81, 0.023, 0.075), [k * 1.16, -0.07, 0.118]);
+    p.put(m.chrome, () => roundSolid(0.66, 0.88, 0.057, 0.095), [k * 1.16, -0.07, 0.115]);
+    p.put(m.graphite, () => roundSolid(0.61, 0.81, 0.023, 0.075), [k * 1.16, -0.07, 0.118]);
     for (let j = 0; j < 6; j += 1) {
       const cy = 0.25 - j * 0.13;
       p.box(m.navy, 0.55, 0.075, 0.026, [k * 1.16, cy, 0.143]);
@@ -442,7 +442,7 @@ function diagnostic(room, own, m) {
       p.box(m.chrome, 0.24, 0.016, 0.031, [k * 1.27, cy + 0.029, 0.179]);
       for (const dx of [-0.18, -0.068]) {
         const x = k * (1.16 + dx);
-        p.put(m.chrome, new THREE.LatheGeometry([
+        p.put(m.chrome, () => new THREE.LatheGeometry([
           [0.021, 0.008], [0.035, 0.023], [0.041, 0.018], [0.041, 0],
         ].map(([r, y]) => new THREE.Vector2(r, y)), 10), [x, cy, 0.168], [Math.PI / 2, 0, 0]);
         const light = (j + (dx === -0.18 ? 0 : 2)) % 4 ? m.amber : m.red;
@@ -465,8 +465,8 @@ function diagnostic(room, own, m) {
     monitor.rotation.set(pitch, 0.13, 0.055);
     wall.add(monitor);
     const housing = pile(monitor);
-    housing.put(m.ivory, roundSolid(0.61, 0.43, 0.12, 0.045), [0, 0, 0]);
-    housing.put(m.graphite, roundSolid(0.55, 0.36, 0.09, 0.031), [0, 0.015, 0.03]);
+    housing.put(m.ivory, () => roundSolid(0.61, 0.43, 0.12, 0.045), [0, 0, 0]);
+    housing.put(m.graphite, () => roundSolid(0.55, 0.36, 0.09, 0.031), [0, 0.015, 0.03]);
     housing.done();
     sign(monitor, 0.51, 0.32, (pen, pw, ph) => signal(pen, pw, ph, label, dy), { y: 0.016, z: 0.077, ppm: 360 });
   }
@@ -516,8 +516,8 @@ function examination(room, own, m) {
   hitBox(room, 'sickbay-table', 0.79, 0.21, 0.66, 0, 0.89, 1.97);
 
   cabinets(p, m, 0, 4.7, 3.75, 3);
-  p.put(m.ivory, roundSolid(4.7, 0.54, 0.06, 0.12), [0, 0.99, 3.70], [-Math.PI / 2, 0, 0]);
-  p.put(m.navy, roundSolid(0.51, 0.34, 0.028, 0.045), [-0.95, 1.035, 3.70], [-Math.PI / 2, 0, 0]);
+  p.put(m.ivory, () => roundSolid(4.7, 0.54, 0.06, 0.12), [0, 0.99, 3.70], [-Math.PI / 2, 0, 0]);
+  p.put(m.navy, () => roundSolid(0.51, 0.34, 0.028, 0.045), [-0.95, 1.035, 3.70], [-Math.PI / 2, 0, 0]);
   for (let i = 0; i < 4; i += 1) p.rod(m.chrome, [-1.10 + i * 0.10, 1.065, 3.58], [-1.10 + i * 0.10, 1.065, 3.82], 0.013);
   p.box(m.navy, 3.95, 1.06, 0.038, [0, 1.76, V[1] - 0.028]);
   for (const y of [1.28, 1.63, 1.99, 2.25]) {
@@ -533,7 +533,7 @@ function examination(room, own, m) {
   }
   // A low equipment cart stays within the original cabinet footprint beside the aisle.
   const cart = EXAM[0] + 0.34;
-  p.put(m.ivory, roundSolid(0.71, 0.73, 1.18, 0.08), [cart, 0.59, 1.70]);
+  p.put(m.ivory, () => roundSolid(0.71, 0.73, 1.18, 0.08), [cart, 0.59, 1.70]);
   p.box(m.navy, 0.65, 0.07, 1.10, [cart, 0.20, 1.70]);
   for (const k of [-1, 1]) {
     for (const v of [1.27, 2.13]) {
@@ -541,7 +541,7 @@ function examination(room, own, m) {
       p.cyl(m.graphite, 0.072, 0.072, 0.058, [cart + k * 0.25, 0.077, v], [0, 0, Math.PI / 2], 10);
     }
   }
-  p.put(m.chrome, roundSolid(0.73, 1.20, 0.035, 0.08), [cart, 0.956, 1.70], [-Math.PI / 2, 0, 0]);
+  p.put(m.chrome, () => roundSolid(0.73, 1.20, 0.035, 0.08), [cart, 0.956, 1.70], [-Math.PI / 2, 0, 0]);
   p.box(m.navy, 0.023, 0.29, 0.82, [cart - 0.358, 0.63, 1.70]);
   sign(room, 0.72, 0.20, (pen, w, h) => signal(pen, w, h, 'MOBILE DIAGNOSTICS'), { x: cart - 0.373, y: 0.63, z: 1.70, ry: -Math.PI / 2, ppm: 315 });
   for (let i = 0; i < 3; i += 1) {
@@ -599,8 +599,8 @@ function bedMonitor(room, m, u, i) {
   screen.rotation.set(0, Math.PI, 0);
   room.add(screen);
   const housing = pile(screen);
-  housing.put(m.ivory, roundSolid(PANEL.w + 0.14, PANEL.h + 0.15, 0.12, 0.055), [0, 0, 0]);
-  housing.put(m.navy, roundSolid(PANEL.w + 0.032, PANEL.h + 0.025, 0.025, 0.035), [0, 0, 0.066]);
+  housing.put(m.ivory, () => roundSolid(PANEL.w + 0.14, PANEL.h + 0.15, 0.12, 0.055), [0, 0, 0]);
+  housing.put(m.navy, () => roundSolid(PANEL.w + 0.032, PANEL.h + 0.025, 0.025, 0.035), [0, 0, 0.066]);
   housing.rod(m.chrome, [0.46, PANEL.h / 2 + 0.06, -0.03], [0.46, TALL - y, -0.03], 0.028);
   housing.done();
   const face = board(screen, PANEL.w, PANEL.h, readout(null, '', `BED ${i + 1}`), { z: 0.081, ppm: 340 });
@@ -635,9 +635,9 @@ function bedMonitor(room, m, u, i) {
 function swivel(p, m, u, v, turn) {
   p.cyl(m.chrome, 0.25, 0.28, 0.05, [u, 0.033, v], [0, 0, 0], 16);
   p.cyl(m.chrome, 0.039, 0.052, 0.42, [u, 0.24, v]);
-  p.put(m.ivory, roundSolid(0.57, 0.54, 0.105, 0.10), [u, 0.47, v], [-Math.PI / 2, 0, 0]);
-  p.put(m.linen, roundSolid(0.46, 0.46, 0.075, 0.09), [u, 0.53, v], [-Math.PI / 2, 0, 0]);
-  p.put(m.ivory, roundSolid(0.55, 0.47, 0.11, 0.10), [u, 0.72, v + turn * 0.24], [-turn * 0.13, 0, 0]);
+  p.put(m.ivory, () => roundSolid(0.57, 0.54, 0.105, 0.10), [u, 0.47, v], [-Math.PI / 2, 0, 0]);
+  p.put(m.linen, () => roundSolid(0.46, 0.46, 0.075, 0.09), [u, 0.53, v], [-Math.PI / 2, 0, 0]);
+  p.put(m.ivory, () => roundSolid(0.55, 0.47, 0.11, 0.10), [u, 0.72, v + turn * 0.24], [-turn * 0.13, 0, 0]);
 }
 
 function ward(room, own, m) {
@@ -679,9 +679,9 @@ function ward(room, own, m) {
   for (const u of [-9.05, -8.63, -8.21]) p.cyl(m.amber, 0.064, 0.064, 0.027, [u, 2.53, V[0] + 0.11], [Math.PI / 2, 0, 0], 14);
 
   // The low, pale console at the edge of the ward faces its swivel seat and the treatment aisle.
-  p.put(m.ivory, roundSolid(1.44, 0.74, 0.36, 0.14), [-3.65, 0.43, -3.71]);
-  p.put(m.chrome, roundSolid(1.53, 0.56, 0.039, 0.12), [-3.65, 0.81, -3.63], [-Math.PI / 2, 0, 0]);
-  p.put(m.graphite, roundSolid(1.30, 0.44, 0.031, 0.11), [-3.65, 0.842, -3.63], [-Math.PI / 2, 0, 0]);
+  p.put(m.ivory, () => roundSolid(1.44, 0.74, 0.36, 0.14), [-3.65, 0.43, -3.71]);
+  p.put(m.chrome, () => roundSolid(1.53, 0.56, 0.039, 0.12), [-3.65, 0.81, -3.63], [-Math.PI / 2, 0, 0]);
+  p.put(m.graphite, () => roundSolid(1.30, 0.44, 0.031, 0.11), [-3.65, 0.842, -3.63], [-Math.PI / 2, 0, 0]);
   sign(room, 1.16, 0.30, (pen, w, h) => signal(pen, w, h, 'WARD CONTROL'), { x: -3.65, y: 0.86, z: -3.63, rx: -Math.PI / 2, ppm: 325 });
   swivel(p, m, -3.68, -2.83, 1);
   p.box(m.navy, 0.055, 0.62, 2.15, [WARD[0] + 0.04, 1.76, -1.54]);

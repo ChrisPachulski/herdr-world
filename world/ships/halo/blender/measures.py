@@ -222,6 +222,9 @@ LIVERY = {
 # Poses and views
 ###############
 
+FAR = 0.06             # the far version (build.py --far): how many metres it may be off
+EXACT = ('POSITION',)  # packed without rounding: the page picks a side's picture by where a corner stands, and some lie on the line between two
+
 POSES = {                                                                                       # {pose: {node: (axis, degrees[, slide])}}: previews only
     'gear-up': {'gear_nose': ('x', 90), 'gear_port': ('z', -47), 'gear_starboard': ('z', 47)},  # the page shrinks each leg into its pivot; this lays them along belly and ring
     'canopy-open': {'canopy': ('x', -68.75)},                                                   # 1.2 radians up and back

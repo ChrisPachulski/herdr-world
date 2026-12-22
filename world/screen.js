@@ -296,6 +296,21 @@ function body(lines) {
   return { from: logo + 1, kept };
 }
 
+// Where a waiting agent's question starts, or -1. A narrow pane breaks it over several lines, with a
+// bar down their left, and a question may have blank lines in it.
+function askedAt(lines, question) {
+  const bare = (text) => text.replace(/[\s│]+/g, '');
+  const want = bare(question);
+  for (let end = lines.length - 1; end >= 0 && want; end -= 1) {
+    let have = '';
+    for (let at = end; at >= 0 && have.length < want.length; at -= 1) {
+      have = bare(lines[at]) + have;
+      if (have === want) return at;
+    }
+  }
+  return -1;
+}
+
 // What an agent is on now, from its digested screen: its latest recap if one is showing,
 // or else the last thing the owner typed to it. Null when the screen shows neither.
 export function topicOf(view) {
@@ -319,12 +334,16 @@ export function digest(text, question) {
   let wants = '';
   let why = '';
   if (question) {
-    let asked = lines.length - 1;
-    while (asked >= 0 && lines[asked].trim() !== question.trim()) asked -= 1;
+    const asked = askedAt(lines, question);
     if (asked >= 0) {
       let top = asked;
       while (top > 0 && asked - top < 90 && !SOLID.test(lines[top])) top -= 1;
-      const from = SOLID.test(lines[top]) ? top : asked;
+      // A plan stands in a box of its own above its question, under a thin rule along its top.
+      if (/^\s+─/.test(lines[top])) {
+        const thin = lines.findLastIndex((line, at) => at < top && /^▔{10,}$/.test(line));
+        if (thin >= 0) top = thin;
+      }
+      const from = SOLID.test(lines[top]) || lines[top].startsWith('▔') ? top : asked;
       // What it wants to do is everything in the dialog above the question, less the
       // tip the agent prints there: the line that starts "Tip:" and the line or two that
       // carry on from it in lower case. Dashed rules divide the dialog into parts.

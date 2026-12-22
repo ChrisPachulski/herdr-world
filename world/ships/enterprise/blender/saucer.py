@@ -166,7 +166,7 @@ def registry(stand):
     up = lambda p: (0, 1, 0)
     for spec in (M.SAUCER_NAME, M.SAUCER_NUMBER):
         bm = M.ink(spec['words'], spec['height'], M.on_saucer_arc(spec['radius']), spec['track'], spec['weight'], step=0.2, facing=up)
-        stand.add('body', 'ink', bm)
+        stand.add('body', 'ink', bm, near=True)
 
 
 ###############

@@ -220,6 +220,8 @@ NODES = [                                                # (name, pivot, parent)
 PARTS = ['saucer', 'engineering', 'nacelles', 'berth']
 SHARES = {'saucer': 10500, 'engineering': 11500, 'nacelles': 10500, 'berth': 3500}  # triangles each part may spend: 36000 of the 40000
 BUDGET = 40000
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {                                                   # the .glb holds both bays in place (the page shows one); previews of the stern want bay-open
     'bay-open': {'bay_closed': ('z', 0, (0.0, 0.0, 3.2))},  # the shut shell slid out of sight inside the hull
 }
@@ -293,6 +295,7 @@ def ink(words, height, to_point, track=None, weight=0.16, step=0.05, facing=None
     longest piece of ribbon (shorten it on a tight curve). facing(point) gives the outward
     direction there when the faces would otherwise come out wound the wrong way."""
     import bmesh
+    import kit
     from mathutils import Vector
     track = height * 0.3 if track is None else track
     wide = lambda glyph: height * NARROW.get(glyph, 1.21)
@@ -318,6 +321,8 @@ def ink(words, height, to_point, track=None, weight=0.16, step=0.05, facing=None
                     corners = [Vector(to_point(*c)) for c in (p - across, q - across, q + across, p + across)]
                     normal = (corners[1] - corners[0]).cross(corners[3] - corners[0])
                     out = Vector(facing(corners[0])) if facing else None
+                    if out is not None and kit.FAR:         # clear of a far version's flatter skin
+                        corners = [c + out.normalized() * kit.FAR for c in corners]
                     if out is not None and normal.dot(out) < 0:
                         corners.reverse()
                     bm.faces.new([bm.verts.new(c) for c in corners])

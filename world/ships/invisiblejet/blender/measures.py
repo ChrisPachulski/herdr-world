@@ -306,6 +306,8 @@ NODES = [                                             # (name, pivot, parent): p
     ('gear_right', (-MAIN_GEAR[0], MAIN_GEAR[1], MAIN_GEAR[2]), 'body'),
     ('chocks', (0.0, 0.0, 0.0), 'body'),              # ground equipment: stays on the berth when the jet leaves
 ]
+FAR = 0.045  # the far version (build.py --far): how many metres it may be off
+
 POSES = {                                             # {pose: {node: (axis, degrees[, (dx, dy, dz) slide])}}: previews only
     'canopy-open': {'canopy': ('x', -57.3)},
     'gear-up': {'gear_nose': ('x', 88), 'gear_left': ('x', -88), 'gear_right': ('x', -88), 'chocks': ('x', 0, (0, -3, 0))},

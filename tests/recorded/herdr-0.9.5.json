@@ -1,0 +1,1584 @@
+{
+ "of": "herdr 0.9.5",
+ "note": "Shapes only: every name, title, folder, id, time and screen is made up (tests/record-herdr.mjs).",
+ "api snapshot": {
+  "id": "id-1",
+  "result": {
+   "snapshot": {
+    "agents": [
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-2"
+      },
+      "agent_status": "idle",
+      "completion_seq": 615,
+      "cwd": "/home/demo/work/folder-3",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-3",
+      "pane_id": "w1:p1",
+      "revision": 4,
+      "state_change_seq": 615,
+      "tab_id": "w1:t1",
+      "terminal_id": "id-4",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w1"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-5"
+      },
+      "agent_status": "idle",
+      "completion_seq": 494,
+      "cwd": "/home/demo/work/folder-6",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-6",
+      "pane_id": "w1:p2",
+      "revision": 2,
+      "state_change_seq": 494,
+      "tab_id": "w1:t2",
+      "terminal_id": "id-7",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w1"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-8"
+      },
+      "agent_status": "idle",
+      "completion_seq": 550,
+      "cwd": "/home/demo/work/folder-9",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-9",
+      "pane_id": "w2:p1",
+      "revision": 1,
+      "state_change_seq": 550,
+      "tab_id": "w2:t1",
+      "terminal_id": "id-10",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w2"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-11"
+      },
+      "agent_status": "idle",
+      "completion_seq": 409,
+      "cwd": "/home/demo/work/folder-9",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-9",
+      "pane_id": "w3:p1",
+      "revision": 2,
+      "state_change_seq": 409,
+      "tab_id": "w3:t1",
+      "terminal_id": "id-12",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w3"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-13"
+      },
+      "agent_status": "idle",
+      "completion_seq": 581,
+      "cwd": "/home/demo/work/folder-14",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-14",
+      "pane_id": "w4:p1",
+      "revision": 2,
+      "state_change_seq": 581,
+      "tab_id": "w4:t1",
+      "terminal_id": "id-15",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w4"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-16"
+      },
+      "agent_status": "idle",
+      "completion_seq": 583,
+      "cwd": "/home/demo/work/folder-14",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-14",
+      "pane_id": "w4:p2",
+      "revision": 2,
+      "state_change_seq": 583,
+      "tab_id": "w4:t2",
+      "terminal_id": "id-17",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w4"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-18"
+      },
+      "agent_status": "blocked",
+      "cwd": "/home/demo/work/folder-19",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-19",
+      "pane_id": "w5:p1",
+      "revision": 1,
+      "state_change_seq": 633,
+      "tab_id": "w5:t1",
+      "terminal_id": "id-20",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w5"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-21"
+      },
+      "agent_status": "working",
+      "cwd": "/home/demo/work/folder-22",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-22",
+      "pane_id": "w6:p1",
+      "revision": 2,
+      "state_change_seq": 557,
+      "tab_id": "w6:t1",
+      "terminal_id": "id-23",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w6"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-24"
+      },
+      "agent_status": "working",
+      "cwd": "/home/demo/work/folder-25",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-25",
+      "pane_id": "w7:p1",
+      "revision": 1,
+      "state_change_seq": 560,
+      "tab_id": "w7:t1",
+      "terminal_id": "id-26",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w7"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-27"
+      },
+      "agent_status": "blocked",
+      "cwd": "/home/demo/work/folder-28",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-28",
+      "pane_id": "w8:p1",
+      "revision": 2,
+      "state_change_seq": 630,
+      "tab_id": "w8:t1",
+      "terminal_id": "id-29",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w8"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-30"
+      },
+      "agent_status": "done",
+      "completion_seq": 621,
+      "cwd": "/home/demo/work/folder-31",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-31",
+      "pane_id": "w9:p1",
+      "revision": 1,
+      "state_change_seq": 621,
+      "tab_id": "w9:t1",
+      "terminal_id": "id-32",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w9"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-33"
+      },
+      "agent_status": "done",
+      "completion_seq": 623,
+      "cwd": "/home/demo/work/folder-34",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-34",
+      "pane_id": "w10:p1",
+      "revision": 3,
+      "state_change_seq": 623,
+      "tab_id": "w10:t1",
+      "terminal_id": "id-35",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w10"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-36"
+      },
+      "agent_status": "done",
+      "completion_seq": 629,
+      "cwd": "/home/demo/work/folder-37",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-37",
+      "pane_id": "w11:p1",
+      "revision": 1,
+      "state_change_seq": 629,
+      "tab_id": "w11:t1",
+      "terminal_id": "id-38",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w11"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-39"
+      },
+      "agent_status": "done",
+      "completion_seq": 628,
+      "cwd": "/home/demo/work/folder-40",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-40",
+      "pane_id": "w12:p1",
+      "revision": 1,
+      "state_change_seq": 628,
+      "tab_id": "w12:t1",
+      "terminal_id": "id-41",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w12"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-42"
+      },
+      "agent_status": "idle",
+      "completion_seq": 625,
+      "cwd": "/home/demo/work/folder-6",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-6",
+      "pane_id": "w13:p1",
+      "revision": 1,
+      "state_change_seq": 625,
+      "tab_id": "w13:t1",
+      "terminal_id": "id-43",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w13"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-44"
+      },
+      "agent_status": "idle",
+      "cwd": "/home/demo/work/folder-9",
+      "focused": true,
+      "foreground_cwd": "/home/demo/work/folder-9",
+      "pane_id": "w14:p1",
+      "revision": 1,
+      "state_change_seq": 634,
+      "tab_id": "w14:t1",
+      "terminal_id": "id-45",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w14"
+     }
+    ],
+    "focused_pane_id": "w14:p1",
+    "focused_tab_id": "w14:t1",
+    "focused_workspace_id": "w14",
+    "layouts": [
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w1:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w1:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w1:t1",
+      "workspace_id": "w1",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w1:p2",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w1:p2",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w1:t2",
+      "workspace_id": "w1",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w2:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w2:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w2:t1",
+      "workspace_id": "w2",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w3:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w3:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w3:t1",
+      "workspace_id": "w3",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w4:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w4:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w4:t1",
+      "workspace_id": "w4",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w4:p2",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w4:p2",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w4:t2",
+      "workspace_id": "w4",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w5:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w5:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w5:t1",
+      "workspace_id": "w5",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w6:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w6:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w6:t1",
+      "workspace_id": "w6",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w7:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w7:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w7:t1",
+      "workspace_id": "w7",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w8:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w8:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w8:t1",
+      "workspace_id": "w8",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w9:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w9:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w9:t1",
+      "workspace_id": "w9",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w10:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w10:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w10:t1",
+      "workspace_id": "w10",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w11:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w11:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w11:t1",
+      "workspace_id": "w11",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w12:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w12:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w12:t1",
+      "workspace_id": "w12",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w13:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w13:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w13:t1",
+      "workspace_id": "w13",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w15:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w15:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w15:t1",
+      "workspace_id": "w15",
+      "zoomed": false
+     },
+     {
+      "area": {
+       "height": 68,
+       "width": 218,
+       "x": 0,
+       "y": 0
+      },
+      "focused_pane_id": "w14:p1",
+      "panes": [
+       {
+        "focused": true,
+        "pane_id": "w14:p1",
+        "rect": {
+         "height": 68,
+         "width": 218,
+         "x": 0,
+         "y": 0
+        }
+       }
+      ],
+      "splits": [],
+      "tab_id": "w14:t1",
+      "workspace_id": "w14",
+      "zoomed": false
+     }
+    ],
+    "panes": [
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-2"
+      },
+      "agent_status": "idle",
+      "cwd": "/home/demo/work/folder-3",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-3",
+      "pane_id": "w1:p1",
+      "revision": 4,
+      "scroll": {
+       "max_offset_from_bottom": 5160,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w1:t1",
+      "terminal_id": "id-4",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w1"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-5"
+      },
+      "agent_status": "idle",
+      "cwd": "/home/demo/work/folder-6",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-6",
+      "pane_id": "w1:p2",
+      "revision": 2,
+      "scroll": {
+       "max_offset_from_bottom": 2563,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w1:t2",
+      "terminal_id": "id-7",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w1"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-8"
+      },
+      "agent_status": "idle",
+      "cwd": "/home/demo/work/folder-9",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-9",
+      "label": "made-up text",
+      "pane_id": "w2:p1",
+      "revision": 1,
+      "scroll": {
+       "max_offset_from_bottom": 5735,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w2:t1",
+      "terminal_id": "id-10",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w2"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-11"
+      },
+      "agent_status": "idle",
+      "cwd": "/home/demo/work/folder-9",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-9",
+      "pane_id": "w3:p1",
+      "revision": 2,
+      "scroll": {
+       "max_offset_from_bottom": 462,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w3:t1",
+      "terminal_id": "id-12",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w3"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-13"
+      },
+      "agent_status": "idle",
+      "cwd": "/home/demo/work/folder-14",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-14",
+      "pane_id": "w4:p1",
+      "revision": 2,
+      "scroll": {
+       "max_offset_from_bottom": 2591,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w4:t1",
+      "terminal_id": "id-15",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w4"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-16"
+      },
+      "agent_status": "idle",
+      "cwd": "/home/demo/work/folder-14",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-14",
+      "pane_id": "w4:p2",
+      "revision": 2,
+      "scroll": {
+       "max_offset_from_bottom": 0,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w4:t2",
+      "terminal_id": "id-17",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w4"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-18"
+      },
+      "agent_status": "blocked",
+      "cwd": "/home/demo/work/folder-19",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-19",
+      "pane_id": "w5:p1",
+      "revision": 1,
+      "scroll": {
+       "max_offset_from_bottom": 626,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w5:t1",
+      "terminal_id": "id-20",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w5"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-21"
+      },
+      "agent_status": "working",
+      "cwd": "/home/demo/work/folder-22",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-22",
+      "pane_id": "w6:p1",
+      "revision": 2,
+      "scroll": {
+       "max_offset_from_bottom": 976,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w6:t1",
+      "terminal_id": "id-23",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w6"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-24"
+      },
+      "agent_status": "working",
+      "cwd": "/home/demo/work/folder-25",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-25",
+      "pane_id": "w7:p1",
+      "revision": 1,
+      "scroll": {
+       "max_offset_from_bottom": 1235,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w7:t1",
+      "terminal_id": "id-26",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w7"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-27"
+      },
+      "agent_status": "blocked",
+      "cwd": "/home/demo/work/folder-28",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-28",
+      "pane_id": "w8:p1",
+      "revision": 2,
+      "scroll": {
+       "max_offset_from_bottom": 827,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w8:t1",
+      "terminal_id": "id-29",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w8"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-30"
+      },
+      "agent_status": "done",
+      "cwd": "/home/demo/work/folder-31",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-31",
+      "pane_id": "w9:p1",
+      "revision": 1,
+      "scroll": {
+       "max_offset_from_bottom": 7,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w9:t1",
+      "terminal_id": "id-32",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w9"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-33"
+      },
+      "agent_status": "done",
+      "cwd": "/home/demo/work/folder-34",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-34",
+      "pane_id": "w10:p1",
+      "revision": 3,
+      "scroll": {
+       "max_offset_from_bottom": 6,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w10:t1",
+      "terminal_id": "id-35",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w10"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-36"
+      },
+      "agent_status": "done",
+      "cwd": "/home/demo/work/folder-37",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-37",
+      "pane_id": "w11:p1",
+      "revision": 1,
+      "scroll": {
+       "max_offset_from_bottom": 0,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w11:t1",
+      "terminal_id": "id-38",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w11"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-39"
+      },
+      "agent_status": "done",
+      "cwd": "/home/demo/work/folder-40",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-40",
+      "pane_id": "w12:p1",
+      "revision": 1,
+      "scroll": {
+       "max_offset_from_bottom": 8,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w12:t1",
+      "terminal_id": "id-41",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w12"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-42"
+      },
+      "agent_status": "idle",
+      "cwd": "/home/demo/work/folder-6",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-6",
+      "pane_id": "w13:p1",
+      "revision": 1,
+      "scroll": {
+       "max_offset_from_bottom": 16,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w13:t1",
+      "terminal_id": "id-43",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w13"
+     },
+     {
+      "agent_status": "unknown",
+      "cwd": "/home/demo/work/folder-6",
+      "focused": false,
+      "foreground_cwd": "/home/demo/work/folder-6",
+      "pane_id": "w15:p1",
+      "revision": 0,
+      "scroll": {
+       "max_offset_from_bottom": 0,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w15:t1",
+      "terminal_id": "id-46",
+      "workspace_id": "w15"
+     },
+     {
+      "agent": "claude",
+      "agent_session": {
+       "agent": "claude",
+       "kind": "id",
+       "source": "made-up text",
+       "value": "id-44"
+      },
+      "agent_status": "idle",
+      "cwd": "/home/demo/work/folder-9",
+      "focused": true,
+      "foreground_cwd": "/home/demo/work/folder-9",
+      "pane_id": "w14:p1",
+      "revision": 1,
+      "scroll": {
+       "max_offset_from_bottom": 0,
+       "offset_from_bottom": 0,
+       "viewport_rows": 68
+      },
+      "tab_id": "w14:t1",
+      "terminal_id": "id-45",
+      "terminal_title": "made-up text",
+      "terminal_title_stripped": "made-up text",
+      "workspace_id": "w14"
+     }
+    ],
+    "protocol": 22,
+    "tabs": [
+     {
+      "agent_status": "idle",
+      "focused": false,
+      "label": "made-up text",
+      "number": 2,
+      "pane_count": 1,
+      "tab_id": "w1:t1",
+      "workspace_id": "w1"
+     },
+     {
+      "agent_status": "idle",
+      "focused": false,
+      "label": "made-up text",
+      "number": 4,
+      "pane_count": 1,
+      "tab_id": "w1:t2",
+      "workspace_id": "w1"
+     },
+     {
+      "agent_status": "idle",
+      "focused": false,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 1,
+      "tab_id": "w2:t1",
+      "workspace_id": "w2"
+     },
+     {
+      "agent_status": "idle",
+      "focused": false,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 1,
+      "tab_id": "w3:t1",
+      "workspace_id": "w3"
+     },
+     {
+      "agent_status": "idle",
+      "focused": false,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 1,
+      "tab_id": "w4:t1",
+      "workspace_id": "w4"
+     },
+     {
+      "agent_status": "idle",
+      "focused": false,
+      "label": "made-up text",
+      "number": 2,
+      "pane_count": 1,
+      "tab_id": "w4:t2",
+      "workspace_id": "w4"
+     },
+     {
+      "agent_status": "blocked",
+      "focused": false,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 1,
+      "tab_id": "w5:t1",
+      "workspace_id": "w5"
+     },
+     {
+      "agent_status": "working",
+      "focused": false,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 1,
+      "tab_id": "w6:t1",
+      "workspace_id": "w6"
+     },
+     {
+      "agent_status": "working",
+      "focused": false,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 1,
+      "tab_id": "w7:t1",
+      "workspace_id": "w7"
+     },
+     {
+      "agent_status": "blocked",
+      "focused": false,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 1,
+      "tab_id": "w8:t1",
+      "workspace_id": "w8"
+     },
+     {
+      "agent_status": "done",
+      "focused": false,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 1,
+      "tab_id": "w9:t1",
+      "workspace_id": "w9"
+     },
+     {
+      "agent_status": "done",
+      "focused": false,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 1,
+      "tab_id": "w10:t1",
+      "workspace_id": "w10"
+     },
+     {
+      "agent_status": "done",
+      "focused": false,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 1,
+      "tab_id": "w11:t1",
+      "workspace_id": "w11"
+     },
+     {
+      "agent_status": "done",
+      "focused": false,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 1,
+      "tab_id": "w12:t1",
+      "workspace_id": "w12"
+     },
+     {
+      "agent_status": "idle",
+      "focused": false,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 1,
+      "tab_id": "w13:t1",
+      "workspace_id": "w13"
+     },
+     {
+      "agent_status": "unknown",
+      "focused": false,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 1,
+      "tab_id": "w15:t1",
+      "workspace_id": "w15"
+     },
+     {
+      "agent_status": "idle",
+      "focused": true,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 1,
+      "tab_id": "w14:t1",
+      "workspace_id": "w14"
+     }
+    ],
+    "version": "0.9.5",
+    "workspaces": [
+     {
+      "active_tab_id": "w1:t1",
+      "agent_status": "idle",
+      "focused": false,
+      "label": "made-up text",
+      "number": 1,
+      "pane_count": 2,
+      "tab_count": 2,
+      "workspace_id": "w1"
+     },
+     {
+      "active_tab_id": "w2:t1",
+      "agent_status": "idle",
+      "focused": false,
+      "label": "made-up text",
+      "number": 2,
+      "pane_count": 1,
+      "tab_count": 1,
+      "workspace_id": "w2"
+     },
+     {
+      "active_tab_id": "w3:t1",
+      "agent_status": "idle",
+      "focused": false,
+      "label": "made-up text",
+      "number": 3,
+      "pane_count": 1,
+      "tab_count": 1,
+      "workspace_id": "w3"
+     },
+     {
+      "active_tab_id": "w4:t1",
+      "agent_status": "idle",
+      "focused": false,
+      "label": "made-up text",
+      "number": 4,
+      "pane_count": 2,
+      "tab_count": 2,
+      "workspace_id": "w4"
+     },
+     {
+      "active_tab_id": "w5:t1",
+      "agent_status": "blocked",
+      "focused": false,
+      "label": "made-up text",
+      "number": 5,
+      "pane_count": 1,
+      "tab_count": 1,
+      "workspace_id": "w5"
+     },
+     {
+      "active_tab_id": "w6:t1",
+      "agent_status": "working",
+      "focused": false,
+      "label": "made-up text",
+      "number": 6,
+      "pane_count": 1,
+      "tab_count": 1,
+      "workspace_id": "w6"
+     },
+     {
+      "active_tab_id": "w7:t1",
+      "agent_status": "working",
+      "focused": false,
+      "label": "made-up text",
+      "number": 7,
+      "pane_count": 1,
+      "tab_count": 1,
+      "workspace_id": "w7"
+     },
+     {
+      "active_tab_id": "w8:t1",
+      "agent_status": "blocked",
+      "focused": false,
+      "label": "made-up text",
+      "number": 8,
+      "pane_count": 1,
+      "tab_count": 1,
+      "workspace_id": "w8"
+     },
+     {
+      "active_tab_id": "w9:t1",
+      "agent_status": "done",
+      "focused": false,
+      "label": "made-up text",
+      "number": 9,
+      "pane_count": 1,
+      "tab_count": 1,
+      "workspace_id": "w9"
+     },
+     {
+      "active_tab_id": "w10:t1",
+      "agent_status": "done",
+      "focused": false,
+      "label": "made-up text",
+      "number": 10,
+      "pane_count": 1,
+      "tab_count": 1,
+      "workspace_id": "w10"
+     },
+     {
+      "active_tab_id": "w11:t1",
+      "agent_status": "done",
+      "focused": false,
+      "label": "made-up text",
+      "number": 11,
+      "pane_count": 1,
+      "tab_count": 1,
+      "workspace_id": "w11"
+     },
+     {
+      "active_tab_id": "w12:t1",
+      "agent_status": "done",
+      "focused": false,
+      "label": "made-up text",
+      "number": 12,
+      "pane_count": 1,
+      "tab_count": 1,
+      "workspace_id": "w12"
+     },
+     {
+      "active_tab_id": "w13:t1",
+      "agent_status": "idle",
+      "focused": false,
+      "label": "made-up text",
+      "number": 13,
+      "pane_count": 1,
+      "tab_count": 1,
+      "workspace_id": "w13"
+     },
+     {
+      "active_tab_id": "w15:t1",
+      "agent_status": "unknown",
+      "focused": false,
+      "label": "made-up text",
+      "number": 14,
+      "pane_count": 1,
+      "tab_count": 1,
+      "workspace_id": "w15"
+     },
+     {
+      "active_tab_id": "w14:t1",
+      "agent_status": "idle",
+      "focused": true,
+      "label": "made-up text",
+      "number": 15,
+      "pane_count": 1,
+      "tab_count": 1,
+      "workspace_id": "w14"
+     }
+    ]
+   },
+   "type": "session_snapshot"
+  }
+ },
+ "machine list": [
+  {
+   "id": "id-47",
+   "label": "made-up text",
+   "target": "id-48",
+   "session": "made-up text",
+   "enabled": true,
+   "selected": false
+  },
+  {
+   "id": "id-49",
+   "label": "made-up text",
+   "target": "id-50",
+   "session": "made-up text",
+   "enabled": true,
+   "selected": false
+  },
+  {
+   "id": "id-51",
+   "label": "made-up text",
+   "target": "id-52",
+   "session": "made-up text",
+   "enabled": true,
+   "selected": false
+  },
+  {
+   "id": "id-53",
+   "label": "made-up text",
+   "target": "id-54",
+   "session": "made-up text",
+   "enabled": true,
+   "selected": false
+  }
+ ],
+ "pane get": {
+  "id": "id-55",
+  "result": {
+   "pane": {
+    "agent": "claude",
+    "agent_session": {
+     "agent": "claude",
+     "kind": "id",
+     "source": "made-up text",
+     "value": "id-2"
+    },
+    "agent_status": "idle",
+    "cwd": "/home/demo/work/folder-3",
+    "focused": false,
+    "foreground_cwd": "/home/demo/work/folder-3",
+    "pane_id": "w1:p1",
+    "revision": 4,
+    "scroll": {
+     "max_offset_from_bottom": 5160,
+     "offset_from_bottom": 0,
+     "viewport_rows": 68
+    },
+    "tab_id": "w1:t1",
+    "terminal_id": "id-4",
+    "terminal_title": "made-up text",
+    "terminal_title_stripped": "made-up text",
+    "workspace_id": "w1"
+   },
+   "type": "pane_info"
+  }
+ }
+}

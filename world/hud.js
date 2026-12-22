@@ -5,19 +5,21 @@
 // Facing a docked ship, or the sign over its berth, and pressing F boards it; voyage.js
 // and cabin.js take it from there.
 // Agent names and screen text come from terminals, so they are only ever set as text.
-import { STATE_LABEL, roster, known, nameOf, tabOf, sharedTab, ctxOf, leadOf, topicLine, waitedLine, sinceShort, strung, strand, darkLine } from './words.js';
+import { STATE_LABEL, roster, known, nameOf, tabOf, sharedTab, ctxOf, leadOf, topicLine, waitedLine, dayParts, sinceShort, strung, strand, darkLine } from './words.js';
 import { digest, topicOf, meterOf, blocksOf, spansOf, unmarked } from './screen.js';
 import { createFounder, swapOf, swapAboard, startedLine } from './founder.js';
 import { createCorner } from './corner.js';
 import { CATALOG as SHIPS } from './ships/catalog.js';
 import { createSessions } from './sessions.js';
+import { createDesk } from './desk.js';
+import { createAdvicePick } from './rules-page.js';
 import { createDrafts } from './drafts.js';
-import { guardAnswer } from './answer-keys.js';
+import { answersOf, begunLine, guardAnswer, notesOf, numbered, UNREAD } from './answer-keys.js';
 import { LEVEL, LEVELS } from './graphics.js';
 import { LEVELS as LOUDNESS } from './sound.js';
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
-const ARROWS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below']];  // short, so the answers take two rows, not three
-const SPARE_KEYS = [...ARROWS, ['enter', 'Enter', 'Accept the highlighted answer'], ['1', '1', 'First answer'], ['2', '2', 'Second answer'], ['3', '3', 'Third answer']];
+const DEMO = 'Demo  ·  a made-up fleet';            // said on every screen of a bridge started on one (demo/start.mjs)
+const EMPTY = 'Its screen is empty.';
 const LAUNCHER = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;   // one word: the alias or command that starts an agent
 const LAST = 'herdr-world-launcher';                // where this browser keeps the launcher used last
 const typing = (target) => target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement;
@@ -56,7 +58,9 @@ export function createHud({ token, canvas, stale }) {
   let keyNow = null;
   window.addEventListener('keydown', (event) => {
     // Run before Systems and the other overlays can consume a key.
-    if (chosen && (event.key !== 'Enter' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)) choose(null);
+    // A number drops the pick too, and is then the second digit of it where the answers take it so.
+    carried = /^\d$/.test(event.key) ? chosen?.dataset.key ?? begun : null;
+    if ((chosen || begun) && (event.key !== 'Enter' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)) choose(null);
     keyNow = event;
     setTimeout(() => keyNow === event && (keyNow = null));
   }, true);
@@ -81,9 +85,12 @@ export function createHud({ token, canvas, stale }) {
   let keysShown = '';
   let armedAt = 0;                                  // keyboard answers are ignored until this time
   let chosen = null;                                // the answer button picked from the keyboard, not yet sent
+  let begun = null;                                 // the first digit of an answer past the ninth, when it picks none by itself
+  let carried = null;                               // what was picked or begun when the number key being handled came
   let view = null;                                  // the open agent's screen, digested
   let gauge = null;                                 // the open agent's status line, as last read off its screen
   let talkShown = '';
+  let footShown = '';                               // the raw screen last brought to its foot
   let talkAtEnd = true;                             // the conversation is scrolled to its last line
   let pinnedAt = -1;                                // where this page last scrolled it to, not the owner
   let tabsShown = '';
@@ -411,7 +418,7 @@ export function createHud({ token, canvas, stale }) {
     talkShown = shown;
     const pinned = first || talkAtEnd;
     if (view.plain) {
-      box.replaceChildren(line('plain', view.clean || 'Its screen is empty.'));
+      box.replaceChildren(line('plain', view.clean || (el('panel-screen').textContent === EMPTY ? EMPTY : 'There is no conversation on its screen.')));
     } else {
       box.replaceChildren(...view.items.flatMap((item) => {
         if (item.kind === 'table') return [grid(item)];
@@ -456,7 +463,7 @@ export function createHud({ token, canvas, stale }) {
       el('panel-talk').replaceChildren(line('note', `Its screen could not be read: ${out.error || 'no answer'}`));
       return;
     }
-    el('panel-screen').textContent = out.text.replace(/\s+$/, '').split('\n').slice(-24).join('\n') || 'Its screen is empty.';
+    el('panel-screen').textContent = out.text.replace(/\s+$/, '').split('\n').slice(-24).join('\n') || EMPTY;
     const now = lookup(openKey);
     view = digest(out.ansi ?? out.text, now && now.agent.status === 'blocked' ? now.agent.dialog?.question ?? '' : '');
     gauge = meterOf(out.text) ?? gauge;
@@ -472,7 +479,7 @@ export function createHud({ token, canvas, stale }) {
     } else readScreen(false);
   });
   window.addEventListener('blur', () => choose(null));
-  window.addEventListener('pointerdown', () => { if (chosen) choose(null); }, true);
+  window.addEventListener('pointerdown', () => { if (chosen || begun) choose(null); }, true);
 
   async function press(key, say, revision) {
     const found = lookup(openKey);
@@ -511,6 +518,7 @@ export function createHud({ token, canvas, stale }) {
   function choose(button, found) {
     if (chosen) delete chosen.dataset.chosen;
     chosen = button;
+    begun = null;
     const line = el('panel-confirm');
     line.hidden = !button;
     if (!button) return;
@@ -519,8 +527,6 @@ export function createHud({ token, canvas, stale }) {
   }
 
   function paintKeys(found) {
-    const options = found.agent.dialog?.options ?? [];
-    const choices = found.agent.dialog?.choices ?? [];
     const revision = found.agent.dialog?.revision;
     const disabled = !live || pressing.has(found.agent.key);
     const shown = JSON.stringify([found.agent.key, found.agent.seq, revision, disabled, nameOf(found.agent)]);
@@ -534,13 +540,7 @@ export function createHud({ token, canvas, stale }) {
       return;
     }
     const who = `${found.machine.name}, ${nameOf(found.agent)}`;
-    // Numbered answers are pressed by number. An arrow-key list gets Up, Down and an Enter
-    // that names the answer it would accept. Anything else gets the spare keys.
-    const on = choices.find((choice) => choice.on);
-    const list = options.length ? options.map((option) => [option.key, option.key, option.label, option.detail ?? ''])
-      : on ? [...ARROWS, ['enter', 'Enter', `Accept “${on.label}”`]]
-        : SPARE_KEYS;
-    el('panel-keys').replaceChildren(...[...list, ['esc', 'Esc', 'Cancel']].map(([key, cap, label, detail = '']) => {
+    el('panel-keys').replaceChildren(...[...answersOf(found.agent.dialog), { key: 'esc', cap: 'Esc', label: 'Cancel', detail: '' }].map(({ key, cap, label, detail }) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.key = key;
@@ -593,7 +593,7 @@ export function createHud({ token, canvas, stale }) {
     const count = workspace.agents.length;
     const ship = SHIPS.find((entry) => entry.id === workspace.ship);
     el('panel-tabs-title').textContent = workspace.label;
-    strand(el('panel-tabs-sub'), [machine.name, ship?.name ?? '']);
+    strand(el('panel-tabs-sub'), [machine.name, ship?.name ?? '', state.demo && 'Demo']);
     if (SKINS.has(workspace.ship)) document.body.dataset.skin = workspace.ship;  // world.css: the window and its corner in that ship's skin
     else delete document.body.dataset.skin;
     el('panel-tabs-list').replaceChildren(...workspace.agents.map((item) => {
@@ -781,10 +781,15 @@ export function createHud({ token, canvas, stale }) {
       el('panel-question').textContent = !dialog ? 'Reading its question.'
         : dialog.error ? 'The question could not be read. Trying again.'
           : !dialog.revision ? 'Restart the bridge to enable verified answers.'
-            : dialog.question || 'Read the foot of the screen before you answer.';
-      el('panel-screen').hidden = !dialog || Boolean(dialog.question);
-      el('panel-why').hidden = !dialog?.why;
-      el('panel-why').textContent = dialog?.why ?? '';
+            : dialog.question || UNREAD;
+      el('panel-screen').hidden = !dialog || (Boolean(dialog.question) && !dialog.cut);
+      // The keys are at the foot of a screen, so that is what comes up; from there it is the owner's to scroll.
+      const foot = el('panel-screen').hidden ? '' : el('panel-screen').textContent;
+      if (foot && foot !== footShown) el('panel-screen').scrollTop = el('panel-screen').scrollHeight;
+      footShown = foot;
+      const beside = [dialog?.why, ...notesOf(dialog)].filter(Boolean).join(' ');
+      el('panel-why').hidden = !beside;
+      el('panel-why').textContent = beside;
       el('panel-wants').hidden = !dialog?.wants;
       el('panel-wants').textContent = dialog?.wants ?? '';
       paintKeys(found);
@@ -802,6 +807,7 @@ export function createHud({ token, canvas, stale }) {
   function openPanel(key, touring = false) {
     if (!lookup(key)) return;
     if (sessions.isOpen()) sessions.close();
+    desk.hide();
     draft?.unconfirm();
     openKey = key;
     draft = drafts.forPane(key);
@@ -1025,7 +1031,10 @@ export function createHud({ token, canvas, stale }) {
       const next = leadOf(found.workspace, found.workspace.agents.filter((item) => item.key !== found.agent.key));
       el('panel-text').value = '';
       if (next && lookup(next.key)) switchTo(next.key);
-      else closePanel();
+      else {
+        closePanel();
+        desk.returned();
+      }
       return;
     }
     if (ending !== found.agent.key || openKey !== found.agent.key) return;
@@ -1224,7 +1233,7 @@ export function createHud({ token, canvas, stale }) {
     line.dataset.state = waiting ? 'blocked' : 'clear';
     const count = `${agents.length} session${agents.length === 1 ? '' : 's'}`;
     const online = state.machines.length === 1 ? `${up} machine online` : `${up} of ${state.machines.length} machines online`;
-    line.textContent = [count, online, waiting && `${waiting} need${waiting === 1 ? 's' : ''} you`].filter(Boolean).join('  ·  ') + (live ? '' : '  ·  Reconnecting');
+    line.textContent = [state.demo && DEMO, count, online, waiting && `${waiting} need${waiting === 1 ? 's' : ''} you`].filter(Boolean).join('  ·  ') + (live ? '' : '  ·  Reconnecting');
   }
 
   el('enter-go').addEventListener('click', () => start(true));
@@ -1420,6 +1429,7 @@ export function createHud({ token, canvas, stale }) {
     const go = el('cockpit-spaces').querySelector('button.go:not(:disabled)');
     if (!go) return;
     closePanel();
+    desk.forget();
     go.click();
   }
 
@@ -1447,6 +1457,53 @@ export function createHud({ token, canvas, stale }) {
     event.stopImmediatePropagation();
     if (!event.repeat) findSession();
   }, true);
+
+  // The answering desk (desk.js), over whatever screen is up. Made after Systems and search, so
+  // their keys come before its own. It closes a session's window; opened from it, one goes back to it.
+  const desk = createDesk({
+    call, toast,
+    open: (key) => openPanel(key),
+    sent: (key, what) => sent.set(key, { what, at: Date.now() }),
+    onChange: () => showCorner(),
+  });
+  function toDesk() {
+    if (founder.isOpen() || sessions.isOpen()) return;
+    if (openKey) closePanel();
+    corner.close();
+    walker?.release();
+    desk.show();
+  }
+  const deskTool = { id: 'desk', name: 'Answering desk: every waiting question', key: 'J', icon: 'desk', act: toDesk };
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== 'KeyJ' || typing(event.target) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || founder.isOpen() || sessions.isOpen() || !el('panel-drawer').hidden && openKey) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!event.repeat) toDesk();
+  }, true);
+  const advicePick = createAdvicePick({ call });
+  const deskScreen = {
+    title: 'The answering desk',
+    tools: [
+      { id: 'leave-desk', name: 'Leave the desk', key: 'Esc', icon: 'exit', act: () => desk.hide(), power: true },
+      { id: 'rules', name: 'Standing rules drawn from your answers', key: 'R', icon: 'rules', act: () => desk.rules.show() },
+      findTool,
+    ],
+    keys: [
+      { title: 'Answering', rows: [['\u2191 / \u2193', 'The question above or below'], ['A number', 'Pick an answer, by two digits past the ninth'], ['Enter', 'Then send it'], ['O', "Open the session's window; the desk comes back when it closes"], ['J / Esc', 'Leave the desk without answering']] },
+      { title: 'Several sessions on one card', rows: [['Click', 'Untick a session to leave it out']] },
+    ],
+    meta: () => [['Today', dayParts(state?.day).join('  \u00b7  ') || 'Nothing answered yet'], ['Bridge', bridgeLine()]],
+    head: () => withGraphics(advicePick.node),
+  };
+  const rulesScreen = {
+    title: 'Standing rules',
+    tools: [
+      { id: 'leave-rules', name: 'Back to the desk', key: 'Esc', icon: 'exit', act: () => desk.rules.hide(), power: true },
+      findTool,
+    ],
+    meta: () => [['Bridge', bridgeLine()]],
+    head: () => withGraphics(advicePick.node),
+  };
 
   // Timestamps advance even when the bridge has no changes to publish.
   setInterval(() => {
@@ -1573,7 +1630,7 @@ export function createHud({ token, canvas, stale }) {
     if (!screen) return null;
     if (!wrapped.has(screen)) {
       const tools = screen.tools?.flatMap((tool) => (tool.id === 'new-space' ? [tool, changeAboard] : [tool]));
-      wrapped.set(screen, { ...screen, tools: [...(tools ?? []), findTool], head: () => withGraphics(screen.head?.()) });
+      wrapped.set(screen, { ...screen, tools: [...(tools ?? []), deskTool, findTool], head: () => withGraphics(screen.head?.()) });
     }
     return wrapped.get(screen);
   };
@@ -1582,6 +1639,7 @@ export function createHud({ token, canvas, stale }) {
   const deckScreen = {
     title: 'On the deck',
     tools: [
+      deskTool,
       findTool,
       { id: 'to-helm', name: 'To the helm of the ship you face, or the nearest', key: 'H', icon: 'helm', act: helmAboard, when: () => started && ships().some((ship) => ship.state === 'docked') },
       { id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => started && live },
@@ -1599,6 +1657,7 @@ export function createHud({ token, canvas, stale }) {
   const sessionScreen = {
     title: 'This window',
     tools: [
+      deskTool,
       findTool,
       { id: 'take-off', name: 'Take off', key: 'T', icon: 'takeOff', act: takeOff, when: takeOffReady },
       { id: 'close-session', name: 'Close session', key: 'X', icon: 'power', act: askEnd, power: true, when: () => Boolean(lookup(openKey)) },
@@ -1633,7 +1692,10 @@ export function createHud({ token, canvas, stale }) {
       event.stopImmediatePropagation();
       if (choosing) dropNew();
       else if (ending) keepIt();
-      else closePanel();
+      else {
+        closePanel();
+        desk.returned();
+      }
       return;
     }
     // The window's own keys (Systems lists them all). None of them fires while a box has the
@@ -1699,8 +1761,10 @@ export function createHud({ token, canvas, stale }) {
     if (openKey && !el('panel-dialog').hidden && !typing(event.target) && !event.target.closest?.('#panel-tabs, #panel-top, #panel-drawer, #panel-end-ask, #corner') && !event.metaKey && !event.ctrlKey && !event.altKey) {
       if (event.repeat) return;
       const found = lookup(openKey);
-      const cap = /^(?:Digit|Numpad)\d$/.test(event.code) ? event.code.slice(-1) : { Enter: 'enter', NumpadEnter: 'enter', ArrowUp: 'up', ArrowDown: 'down' }[event.code];
-      const button = cap && [...el('panel-keys').children].find((entry) => entry.dataset.key === cap && !entry.disabled);
+      const buttons = [...el('panel-keys').children].filter((entry) => !entry.disabled);
+      const number = /^(?:Digit|Numpad)\d$/.test(event.code) && performance.now() > armedAt ? numbered(buttons.map((entry) => entry.dataset.key), carried, event.code.slice(-1)) : null;
+      const cap = number ? number.key : { Enter: 'enter', NumpadEnter: 'enter', ArrowUp: 'up', ArrowDown: 'down' }[event.code];
+      const button = cap && buttons.find((entry) => entry.dataset.key === cap);
       const enter = cap === 'enter';
       if (chosen && enter) {
         event.preventDefault();
@@ -1716,6 +1780,12 @@ export function createHud({ token, canvas, stale }) {
         choose(button, found);
       } else {
         choose(null);
+        if (number?.begun && found) {
+          event.preventDefault();
+          begun = number.begun;
+          el('panel-confirm').textContent = begunLine(begun);
+          el('panel-confirm').hidden = false;
+        }
       }
       return;
     }
@@ -1779,7 +1849,7 @@ export function createHud({ token, canvas, stale }) {
   });
 
   function showCorner() {
-    corner.show(openKey ? sessionScreen : away() ? graphicsOn(screen?.() ?? null) : deckScreen);
+    corner.show(desk.rules.isOpen() ? rulesScreen : desk.isOpen() ? deskScreen : openKey ? sessionScreen : away() ? graphicsOn(screen?.() ?? null) : deckScreen);
   }
   showCorner();
 
@@ -1790,11 +1860,11 @@ export function createHud({ token, canvas, stale }) {
       el('enter-go').disabled = false;
       el('enter-go').textContent = 'Walk the deck';
     },
-    busy: () => openKey !== null || !started || founder.isOpen() || sessions.isOpen(),
+    busy: () => openKey !== null || !started || founder.isOpen() || sessions.isOpen() || desk.isOpen(),
     searching: sessions.isOpen,
     // The key of the ship F would board, or null.
     faced: () => facingShip?.key ?? null,
-    panelOpen: () => openKey !== null,
+    panelOpen: () => openKey !== null || desk.isOpen(),
     hasDrafts: drafts.hasDrafts,
     panelKey: () => openKey,
     toast,
@@ -1810,9 +1880,12 @@ export function createHud({ token, canvas, stale }) {
     newSpace,
     update(next) {
       state = next;
+      if (state.demo && live) Object.assign(el('link'), { textContent: DEMO }).dataset.demo = 'true';
       urgent = roster(next).filter(({ status }) => status === 'blocked' || status === 'done');
       paintEnter();
       sessions.update(state, live);
+      desk.update(state, live);
+      advicePick.update(state.advice);
       paintCompass(Date.now());
       paintPanel();
       founder.update();
@@ -1823,11 +1896,13 @@ export function createHud({ token, canvas, stale }) {
       live = isLive;
       if (changed) {
         sessions.update(state, live);
+        desk.update(state, live);
         paintPanel();
       }
       const link = el('link');
       link.dataset.live = String(isLive);
-      link.textContent = isLive ? `Live  ·  on ${state?.host ?? 'this machine'}` : closed ? 'The bridge restarted. Reload this page.' : 'Bridge lost. Retrying.';
+      if (state?.demo) link.dataset.demo = 'true';
+      link.textContent = isLive ? (state?.demo ? DEMO : `Live  ·  on ${state?.host ?? 'this machine'}`) : closed ? 'The bridge restarted. Reload this page.' : 'Bridge lost. Retrying.';
       paintEnter();
     },
     frame() {

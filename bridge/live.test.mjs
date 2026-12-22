@@ -2,10 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as live from './live.mjs';
+import { asks } from '../tests/asks.mjs';
 
-const pane = { key: 'hub/w1:p2', status: 'blocked', seq: 6 };
+const pane = { key: 'hub/w1:p2', kind: 'claude', status: 'blocked', seq: 6 };
 const other = { ...pane, seq: 7 };
-const question = (name) => 'Read ' + name + '?\n1. Yes\n2. No';
+const question = (name, above = '') => asks(above + 'Read ' + name + '?\n1. Yes\n2. No');
 
 test('the last read wins even if an older question finishes later, including on the same sequence', async () => {
   for (const next of [other, pane]) {
@@ -43,7 +44,7 @@ test('only a current question, sequence and pane can accept an answer, even if l
 
 test('a change of command or arrow position invalidates an answer and an unreadable dialog fails closed', async () => {
   const dialogs = live.createDialogs();
-  for (const [before, after] of [['open notes\n' + question('it'), 'open docs\n' + question('it')], ['Which?\n> One\n  Two', 'Which?\n  One\n> Two']]) {
+  for (const [before, after] of [[question('it', 'open notes\n'), question('it', 'open docs\n')], ['Which?\n> One\n  Two', 'Which?\n  One\n> Two'].map(asks)]) {
     await dialogs.read(pane, async () => before);
     const receipt = { seq: 6, revision: dialogs.get(pane).revision };
     await dialogs.read(pane, async () => after);

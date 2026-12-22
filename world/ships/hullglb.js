@@ -15,7 +15,6 @@
 //   return { ramp: made.nodes.ramp, canopy: made.nodes.canopy };
 import { THREE } from '../../storyboard/rig.js';
 import { bytesOf, modelOf, finish, seeded } from '../blender/materials.js';
-import { unpack } from './glb.js';
 import { leg, ground } from './stock.js';
 
 let HALL = null;                                    // the hangar as polished metal mirrors it, once the deck has made it
@@ -36,10 +35,10 @@ export function mirrored(texture) {
 }
 
 // A model's bytes, read once as the ship's module loads: fetched from the bridge in the browser,
-// read from disk under node, and unpacked when gltfpack compressed them (glb.js unpack).
+// read from disk under node, and kept as they came (compressed: glb.js parse() decodes them).
 // `url` is a URL, made from the ship file's own import.meta.url.
 export async function read(url) {
-  return unpack(await bytesOf(url instanceof URL ? url : new URL(url)));
+  return bytesOf(url instanceof URL ? url : new URL(url));
 }
 
 // What each kind of short description is drawn as: [rough, metal, mirror, glow, plain].
@@ -178,6 +177,7 @@ function materialOf(paint, tile, wear) {
         material.map = worn.tint;
         material.roughnessMap = worn.rough;
         material.roughness = Math.min(1, options.rough / 0.92);  // the shine's grain averages 0.92
+        material.userData.worn = true;
       }
     } else {
       material = finish(paint.color ?? '#9AA0A8', HALL, { ...options, tile: paint.tile ?? tile });
@@ -217,6 +217,7 @@ export function hull(g, bytes, paints, { scale = 1, tile, wear = 'clean' } = {})
     if (child !== root && child.name && !(child.name in nodes)) nodes[child.name] = child;
     if (!child.isMesh) return;
     const name = child.material.name;
+    child.userData.surface = { node: child.name, paint: name, geometry: child.geometry };   // which of the model's surfaces it is, for its far version (far.js)
     let paint = paints[name];
     if (!paint) {
       paint = other;

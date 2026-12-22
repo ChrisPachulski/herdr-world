@@ -29,9 +29,9 @@ const RAIL = { r: DECK - 0.08, top: 1.0, mid: 0.55, pipe: 0.025, post: 0.018 }; 
 const SECTIONS = [[Math.asin((WIDE + 0.27) / RAIL.r), 1.4], [1.9, Math.PI - Math.asin((STEPS.half - 0.02) / RAIL.r)]];  // the first starts beside the walkway's rail, the second ends at the back steps'
 // Runs of yellow foam on the top pipe: section, the bearing the run starts at, how many rolls.
 const FOAM = [[0, SECTIONS[0][0] + 0.03, 4], [0, 0.96, 5], [1, 1.98, 5], [1, 2.45, 4]];
-const TREADS = 6;                                   // the open stair's treads, 0.175 m apart
+const TREADS = 9;                                   // the open stair's treads, 0.1 m apart: no more than half that off the slope the feet walk
 // The hole in the landing the ladder comes up through: either side of the ladder, and how far in.
-export const HATCH = { half: 0.36 / (LADDER.head + 0.05), r0: LADDER.head - 0.35, r1: PERCH.r1 };  // as far in from the ladder as the eye needs to come up through it
+export const HATCH = { half: LADDER.half, r0: LADDER.hatch, r1: PERCH.r1 };  // as far in from the ladder as the eye needs to come up through it
 const HELM = [SEAT.eye[0], SEAT.eye[2]];             // where the pilot stands at the console, on the floor
 const WELL_TOP = Math.max(WELL.foot, DECK + 0.02);  // where the well's cut in the pit starts: under the platform there is no pit
 

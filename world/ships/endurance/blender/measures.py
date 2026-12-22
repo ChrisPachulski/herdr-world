@@ -288,6 +288,8 @@ BUDGET = 40000                                              # triangles for the 
 SHARES = {'ring': 12600, 'joints': 8800, 'hub': 7200, 'craft': 7400}   # 36000 in all; the rest is headroom
 assert sum(SHARES.values()) <= 36000
 
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {                                                   # {pose: {node: (axis, degrees[, (dx, dy, dz) slide])}}; no landing gear: she never lands
     'hatch-open': {'hatch': ('y', -HATCH['open'])},
     'spun': {'wheel': ('z', 40.0)},

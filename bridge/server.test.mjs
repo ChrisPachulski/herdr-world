@@ -368,19 +368,22 @@ test('the bridge knows the real ships from their files', () => {
 
 test('a long answer and its description come through whole, the description apart from the label', () => {
   const screen = [
-    ' Where should the hangar bay doors the droids bring ships out of be?',
+    '─'.repeat(100),
+    '  Ask · Bay doors',
     '',
-    ' ❯ 1. One big door, back wall (Recommended)',
-    '      One set of doors in the wall behind the entrance, wide enough for the largest ship in the',
-    '      fleet, so every ship leaves the same way.',
-    '   2. A door in each bay',
-    "      Each bay's back wall gets its own doors. The ship comes straight out of its own bay.",
-    '   3. Type something.',
+    '  Where should the hangar bay doors the droids bring ships out of be?',
     '',
-    ' Enter to select · ↑/↓ to navigate · Esc to cancel',
+    '  \u{276f} 1. One big door, back wall (Recommended)',
+    '       One set of doors in the wall behind the entrance, wide enough for the largest ship in the',
+    '       fleet, so every ship leaves the same way.',
+    '    2. A door in each bay',
+    "       Each bay's back wall gets its own doors. The ship comes straight out of its own bay.",
+    '    3. Type something else',
+    '',
+    '  Enter to select · ↑/↓ to navigate · Esc to cancel',
   ].join('\n');
-  const dialog = parseDialog(screen);
-  assert.deepEqual(dialog.options.map((option) => option.label), ['One big door, back wall (Recommended)', 'A door in each bay', 'Type something.']);
+  const dialog = parseDialog(screen, 'claude');
+  assert.deepEqual(dialog.options.map((option) => option.label), ['One big door, back wall (Recommended)', 'A door in each bay', 'Type something else']);
   assert.equal(dialog.options[0].detail, 'One set of doors in the wall behind the entrance, wide enough for the largest ship in the fleet, so every ship leaves the same way.');
   assert.equal(dialog.options[1].detail, "Each bay's back wall gets its own doors. The ship comes straight out of its own bay.");
   assert.equal(dialog.options[2].detail, '');
@@ -398,7 +401,7 @@ test('a question with a preview beside its answers keeps the preview out of the 
     ' Notes: press n to add notes',
     ' Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel',
   ].join('\n');
-  const dialog = parseDialog(screen);
+  const dialog = parseDialog(screen, 'claude');
   assert.deepEqual(dialog.options.map((option) => option.label), ['Machine first (Recommended)', 'Ships stay tied', 'Any ship, any machine']);
   assert.equal(dialog.question, 'Starting a new space: should you pick the machine first?');
 });

@@ -39,6 +39,10 @@ typed in the world goes to that pane or is refused with the reason.
 
 - Herdr 0.9.5 on each machine; the other machines are reached through Herdr's saved
   machine profiles.
+- herdr-core (`hc` from 0.1.21) in place of Herdr where only it is there, or where `HERDR_BIN`
+  names it. Every call to either goes through `bridge/herdr.mjs`, which checks the version and
+  the shape of each answer, says what it does not know, and types nothing into a Herdr it does
+  not know.
 - Herdr reports each agent as `idle`, `working`, `blocked`, `done` or `unknown`, with
   no timestamps, so time-in-state is tracked by the bridge.
 - The bridge refuses a typed reply to a blocked agent; a dialog is answered with keys.
@@ -50,6 +54,10 @@ typed in the world goes to that pane or is refused with the reason.
   under its own host name and leaves the other four as examples that match nothing and stay
   dark, so no saved Herdr machine or host is ever taken for one; a machine without Herdr
   starts the bridge anyway, says so, and is shown as having no Herdr.
+
+- `herdr-world demo` runs the real bridge and page on a made-up fleet of five machines and
+  twenty sessions (`demo/`), with no Herdr needed. It says on every screen that it is made up, and
+  has no way to reach a real Herdr: answers go to the stand-in's input log.
 
 ## Capabilities and Constraints
 
@@ -227,22 +235,72 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - The Razor Crest, the Millennium Falcon, the Enterprise and the TARDIS skin the window
   in their own look; every other ship shows the deck's colours.
 
+### The answering desk
+
+- J, or the tray in the corner, on any screen: one full-screen queue of every waiting question
+  across the fleet, oldest first. A card says on its left how long and where the answer goes
+  (session, machine, space, folder), and on its right what is asked, why, what would run and
+  the answers as buttons. It works without the 3D view. Esc leaves it and answers nothing; O opens
+  the session's own window, and the desk is back when that closes.
+- Questions that are the same to the letter share one card, which lists every session it goes
+  to; any of them can be unticked. The same means the whole dialog as the agent's screen shows
+  it, the same kind of agent and the same folder. A dialog that is not whole on its screen is
+  never put with another. Each send is checked by the bridge on its own, so a session whose
+  question has changed is refused while the rest go through, and the card says which.
+- The answers, and what is said when a question could not be read or its cursor is in a text field,
+  are the session window's own. Nothing is suggested in either of those two cases.
+- A click on an answer sends it; from the keyboard it takes a number, then Enter. An answer
+  counts only on a card that has stood still with the same words for 0.7 seconds, and an
+  answered card keeps its place while the pointer is on it, so a second click never lands on
+  the question that moves up.
+
+- **Suggested answers** are advice and are off until the owner turns them on, for that machine, in
+  Systems on the desk: off, your past answers, or those and Claude. Turned on, a line under a
+  question's answers says which one the owner has always given to the very same command, and how
+  often, and what the agent has changed in its folder so far. With Claude, a question the log
+  cannot speak to goes to Claude Haiku with what it would run, the folder and the names of the
+  changed files, at most 40 times an hour, and what the command touches comes back with it. A
+  suggestion is no button: it never picks, sends or moves an answer. A yes is never suggested to
+  what the owner has refused before, nor to a command that deletes, publishes, pushes, or reaches
+  beyond the project.
+- **Standing rules** (R on the desk) are drawn from the wait log: a command with at least three
+  yeses in one folder, on at least two different days, and not one no anywhere, put in plain words with the line it would be in the
+  agent's own settings. What deletes, publishes, pushes or reaches beyond the project is never put,
+  and only commands that check or build are put with anything after them. The page says what the
+  rules would have done to the log so far, right and wrong, what it cannot know (an answer given at
+  the terminal is not recorded), and the same with each day judged only by the days before it.
+- herdr-world writes a rule only with `"rules": true` in the fleet file, and only once the owner has
+  been shown its very line and file: Claude Code's `.claude/settings.local.json` in that
+  repository, or a rules file of its own for Codex, which holds on the whole machine. It can be
+  taken back from the same page. Then the agent itself stops asking; herdr-world still presses
+  nothing for the owner.
+
 ### Answering
 
 - A waiting session's question is shown large, with the reason it asks and the command
-  it wants to run. One the page cannot read shows the foot of the screen instead.
+  it wants to run. One the bridge is not sure it read says so and shows the foot of the screen
+  instead, with keys that name only themselves.
 - The answers are one row of buttons: each numbered answer with its description (the
-  bridge keeps 200 characters of an answer, 600 of a description), or Up, Down and a named
-  Enter for an arrow-key list. The last, Cancel, sends Esc.
+  bridge keeps 600 characters of each), or Up, Down and a named Enter for an arrow-key list. The
+  last, Cancel, sends Esc. No button carries the words of another key's answer and none is made
+  from what the agent wrote: Claude Code and Codex CLI are read by rules written against
+  recordings of the real tools (`bridge/screens`, scored by `node bridge/screens/score.mjs`).
+  A tool nobody has recorded, such as Gemini CLI, Aider or OpenCode, gets no answers to press: its
+  question is shown as one that could not be read, by the foot of its screen and plain keys.
 - A click on an answer sends it. From the keyboard an answer takes two keys: a number
-  picks it and a line says what Enter would send and to whom; Enter sends it, any other
+  (both digits of one past the ninth) picks it and a line says what Enter would send and to whom; Enter sends it, any other
   key drops it. Esc closes the window and never answers. Binding rule (2026-11-14, after
   one stray key approved a pull request): one key must never approve anything.
 - A reply or close to a pane that has the focus on its machine is refused once, since
   someone may be typing there; sending again goes through.
 - A fresh question drops a pending keyboard choice even if the answer labels match.
-  The bridge rechecks the state sequence and visible screen before sending an answer,
+  The bridge rechecks the state sequence and the dialog before sending an answer,
   and refuses an old choice or a simultaneous second answer for the same pane.
+- An answer to Claude Code or Codex CLI is sent so that losing a race is harmless
+  (`bridge/answer.mjs`): the bridge moves the tool's pointer, reads the dialog again, and takes
+  the answer with keys that on any question come up since end on its refusal or its empty text
+  field. Such a question can be refused, and is never approved. On a question that could not be read a key is
+  pressed as it is, once its screen is seen not to have changed.
 
 ### Sessions and spaces
 
@@ -321,15 +379,28 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   first answering bridge in `fleet.json`.
 - When the bridge restarts, an open page reloads itself and comes back where the owner
   stood, unless a reply is half written.
-- The bridge keeps polling at its usual rate. While a machine is online, a change in
-  its last-seen time alone sends no new fleet picture. On disconnect the page gets
-  the last successful time.
+- The bridge keeps a wait log on disk: every wait, every question and every answer sent from a
+  page, refused ones too. Time in a state counts from when the bridge first saw it ("over" when
+  it began earlier) and goes on through a restart of the bridge. A waiting question is read
+  again, since it can change while the agent's state does not: six seconds after it came up with a
+  page open, then less and less often, down to once in 45 seconds, in place of the read of that
+  session's status line. With no page open it is once in 20 seconds down to once in five minutes.
+  The other bridges' logs come behind the read of their pairings.
+- The day's figures, off that log, stand at the head of the fleet board in the hall and in Systems
+  on the desk: the median and the worst time from waiting to answered, the hours sessions have
+  stood waiting, and the share answered from the desk. An answer counts on the day it was given;
+  "over" marks a wait that began before any bridge was looking.
+- The bridge hears of changes on this machine as they happen, over a line kept open to its
+  Herdr's socket. Lines to the other machines, each that machine's socket brought here by one shared
+  ssh, are off until `"lines": true` in the fleet file. Nothing is installed there. Where there is
+  no line, or it is down or late, the machine is polled at the usual rate instead, so the page is
+  never behind what polling alone would show. While a machine is online, a change in its last-seen
+  time alone sends no new fleet picture. On disconnect the page gets the last successful time.
 
 ### Not built yet
 
 - Two bridges that give out one free ship at once settle only once each has read the
   other's pairings.
-- Time in a state counts from when the bridge first saw it ("over" when it began earlier).
 - A finished session stays marked finished until it is looked at in Herdr itself.
 - An arriving session has no animation.
 

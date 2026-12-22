@@ -3,6 +3,7 @@ import { THREE, std, basic, box, cyl, glow, sign, text, fitFont, canvasTex } fro
 import { ENGINEERING, SHUTTLEBAY } from './plan.js';
 import { alarm, alertPanel, flash, found, findable, hitBox, mirrorRoom } from './kit.js';
 import { occlude, palette, reflect, surroundings, wear } from '../../../storyboard/shipkit.js';
+import { join, made, markOf } from '../fixed.js';
 
 const { X, Y, Z, FORE, PORT, STARBOARD, RAIL, HATCH, TUBE, LANDING, DOOR, UNIT, GALLERY, LADDER, OUT, ALONE, UP, FOOT, STAND_IN, PLANT, galleries } = ENGINEERING;
 export const { AREAS, DOORWAYS } = ENGINEERING;
@@ -27,54 +28,62 @@ const dummy = new THREE.Object3D();
 export function pile(parent) {
   const piles = new Map();
   const put = (material, geometry, at = [0, 0, 0], turn = [0, 0, 0]) => {
+    if (!piles.has(material)) piles.set(material, []);
+    piles.get(material).push({ geometry, at, turn });
+  };
+  const placed = ({ geometry: given, at, turn }) => {
+    const geometry = made(given);
     dummy.position.set(...at);
     dummy.rotation.set(...turn);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     const piece = geometry.index ? geometry.toNonIndexed() : geometry;
     if (piece !== geometry) geometry.dispose();
-    piece.applyMatrix4(dummy.matrix);
-    if (!piles.has(material)) piles.set(material, []);
-    piles.get(material).push(piece);
+    return piece.applyMatrix4(dummy.matrix);
+  };
+  const joined = (list) => {
+    const pieces = list.map(placed);
+    let count = 0;
+    for (const piece of pieces) count += piece.attributes.position.count;
+    const mapped = pieces.every((piece) => piece.attributes.uv);
+    const position = new Float32Array(count * 3);
+    const normal = new Float32Array(count * 3);
+    const uv = mapped ? new Float32Array(count * 2) : null;
+    let at = 0;
+    for (const piece of pieces) {
+      position.set(piece.attributes.position.array, at * 3);
+      normal.set(piece.attributes.normal.array, at * 3);
+      if (uv) uv.set(piece.attributes.uv.array, at * 2);
+      at += piece.attributes.position.count;
+      piece.dispose();
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    if (uv) geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    return geometry;
   };
   return {
     put,
-    box: (material, w, h, d, at, turn) => put(material, new THREE.BoxGeometry(w, h, d), at, turn),
-    cyl: (material, r0, r1, h, at, turn, sides = 10) => put(material, new THREE.CylinderGeometry(r0, r1, h, sides), at, turn),
+    box: (material, w, h, d, at, turn) => put(material, () => new THREE.BoxGeometry(w, h, d), at, turn),
+    cyl: (material, r0, r1, h, at, turn, sides = 10) => put(material, () => new THREE.CylinderGeometry(r0, r1, h, sides), at, turn),
     // A round bar from a to b.
     rod(material, a, b, r, sides = 8) {
       const from = new THREE.Vector3(...a);
       const to = new THREE.Vector3(...b);
-      const geometry = new THREE.CylinderGeometry(r, r, from.distanceTo(to), sides).toNonIndexed();
-      const turn = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize()));
-      geometry.applyMatrix4(turn);
-      put(material, geometry, from.lerp(to, 0.5).toArray());
+      put(material, () => {
+        const geometry = new THREE.CylinderGeometry(r, r, from.distanceTo(to), sides).toNonIndexed();
+        const turn = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize()));
+        return geometry.applyMatrix4(turn);
+      }, from.clone().lerp(to, 0.5).toArray());
     },
     done() {
-      const meshes = [];
-      for (const [material, pieces] of piles) {
-        let count = 0;
-        for (const piece of pieces) count += piece.attributes.position.count;
-        const mapped = pieces.every((piece) => piece.attributes.uv);
-        const position = new Float32Array(count * 3);
-        const normal = new Float32Array(count * 3);
-        const uv = mapped ? new Float32Array(count * 2) : null;
-        let at = 0;
-        for (const piece of pieces) {
-          position.set(piece.attributes.position.array, at * 3);
-          normal.set(piece.attributes.normal.array, at * 3);
-          if (uv) uv.set(piece.attributes.uv.array, at * 2);
-          at += piece.attributes.position.count;
-          piece.dispose();
-        }
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-        geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-        if (uv) geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-        const mesh = new THREE.Mesh(geometry, material);
-        parent.add(mesh);
-        meshes.push(mesh);
-      }
+      const lists = [...piles.values()];
+      const pieces = lists.flat();
+      const mark = pieces.reduce((sum, { at, turn }) => markOf(turn, markOf(at, sum)), 0);
+      const geometries = join({ finishes: lists.length, pieces: pieces.length, mark }, () => lists.map(joined));
+      const meshes = [...piles.keys()].map((material, i) => new THREE.Mesh(geometries[i], material));
+      if (meshes.length) parent.add(...meshes);
       piles.clear();
       return meshes;
     },
@@ -354,7 +363,7 @@ function seamSkin(pen, w, h) {
 
 function pipe(heap, material, points, radius, turns = 18, sides = 10) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  heap.put(material, new THREE.TubeGeometry(curve, turns, radius, sides, false));
+  heap.put(material, () => new THREE.TubeGeometry(curve, turns, radius, sides, false));
 }
 
 function rail(heap, from, to, material = yellow, posts = 3) {
@@ -481,7 +490,7 @@ function pressureVessels(zone) {
     heap.cyl(skin, r, r, rimY - Y - 0.18, [x, (rimY + Y + 0.18) / 2, z], [0, 0, 0], 36);
     const profile = [[0, 0.64], [0.18, 0.63], [0.44, 0.58], [0.66, 0.48], [0.84, 0.31], [0.95, 0.14], [1, 0]]
       .reverse().map(([u, v]) => new THREE.Vector2(u * r, v));
-    heap.put(paleTank, new THREE.LatheGeometry(profile, 36), [x, rimY, z]);
+    heap.put(paleTank, () => new THREE.LatheGeometry(profile, 36), [x, rimY, z]);
     heap.cyl(edgeSteel, r + 0.035, r + 0.035, 0.08, [x, rimY + 0.02, z], [0, 0, 0], 36);
     heap.cyl(edgeSteel, 0.57, 0.67, 0.12, [x, rimY + 0.63, z], [0, 0, 0], 20);
     heap.cyl(blackSteel, 0.42, 0.51, 0.08, [x, rimY + 0.72, z], [0, 0, 0], 18);
@@ -513,7 +522,7 @@ function pressureVessels(zone) {
 
 function valve(heap, x, y, z, turn, material) {
   const radius = 0.2;
-  heap.put(material, new THREE.TorusGeometry(radius, 0.021, 6, 16), [x, y, z], [0, turn, 0]);
+  heap.put(material, () => new THREE.TorusGeometry(radius, 0.021, 6, 16), [x, y, z], [0, turn, 0]);
   for (let i = 0; i < 3; i += 1) {
     const a = TAU * i / 3;
     const h = radius * Math.cos(a);
@@ -776,9 +785,9 @@ function jefferies(zone, own) {
   const floor = std('#30363D', { rough: 0.8, side: THREE.DoubleSide });
   const z = HATCH.z;
   const run = along / 1.2;
-  heap.put(floor, quad([fx, fy, z + w], [tx, ty, z + w], [tx, ty, z - w], [fx, fy, z - w]));
-  heap.put(cards, quad([fx, fy, z - w], [tx, ty, z - w], [tx, ty + top, z], [fx, fy + top, z], [[0, 0], [run, 0], [run, 1.6], [0, 1.6]]));
-  heap.put(cards, quad([fx, fy + top, z], [tx, ty + top, z], [tx, ty, z + w], [fx, fy, z + w], [[0, 1.6], [run, 1.6], [run, 0], [0, 0]]));
+  heap.put(floor, () => quad([fx, fy, z + w], [tx, ty, z + w], [tx, ty, z - w], [fx, fy, z - w]));
+  heap.put(cards, () => quad([fx, fy, z - w], [tx, ty, z - w], [tx, ty + top, z], [fx, fy + top, z], [[0, 0], [run, 0], [run, 1.6], [0, 1.6]]));
+  heap.put(cards, () => quad([fx, fy + top, z], [tx, ty + top, z], [tx, ty, z + w], [fx, fy, z + w], [[0, 1.6], [run, 1.6], [run, 0], [0, 0]]));
   // The short level way through the wall to the foot of the tube.
   heap.box(floor, fx - PORT + 0.05, 0.06, HATCH.wide, [(PORT + fx) / 2, Y + HATCH.sill - 0.02, z]);
   for (const s of [-1, 1]) heap.box(floor, fx - PORT, HATCH.high, 0.05, [(PORT + fx) / 2, Y + HATCH.sill + HATCH.high / 2, z + s * HATCH.wide / 2]);
@@ -834,8 +843,8 @@ function jefferies(zone, own) {
   // The wall the tube comes up through, either side of its triangle.
   const wx = lx - hx;
   const edge0 = hz + 0.15;
-  room.put(cards, quad([wx, ly, lz - edge0], [wx, ly, lz - w], [wx, ly + top, lz], [wx, ly + tall, lz - edge0]));
-  room.put(cards, quad([wx, ly, lz + w], [wx, ly, lz + edge0], [wx, ly + tall, lz + edge0], [wx, ly + top, lz]));
+  room.put(cards, () => quad([wx, ly, lz - edge0], [wx, ly, lz - w], [wx, ly + top, lz], [wx, ly + tall, lz - edge0]));
+  room.put(cards, () => quad([wx, ly, lz + w], [wx, ly, lz + edge0], [wx, ly + tall, lz + edge0], [wx, ly + top, lz]));
   const benchX = lx + 0.04;
   const benchZ = lz + 0.9;
   room.box(blackSteel, 1.03, 0.82, 0.36, [benchX, ly + 0.42, benchZ]);

@@ -248,6 +248,8 @@ BUDGET = 40000
 
 # ---- the previews ----
 # Cameras in the hull's coordinates, each matching a frame of the film (the board outside the repo).
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 VIEWS = {
     'ref25-front': ((0.0, 3.0, 22.0), (0.0, 10.6, 0.0), 38),        # 25: straight front from low, crown to mid-thigh
     'ref21-quarter': ((-9.0, 6.0, 16.0), (0.0, 11.4, 0.0), 40),     # 21: three-quarter front in daylight, chest plates and collar

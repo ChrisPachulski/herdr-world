@@ -590,8 +590,9 @@ function slotGlow(pen, w, h) {
 function lowerShell(b) {
   const deck = box2(PANE + 0.05, PORT, FORE, DH.fore);
   plate(b.deck, deck, BAY);
-  const well = [[WELL.x, WELL.fore], [PORT - 0.02, WELL.fore], [PORT - 0.02, DH.fore - 0.02], [WELL.x, DH.fore - 0.02]];
-  plate(b.commonPanel, deck, CEIL, -1, [well]);
+  // The ceiling's outline goes round the stair's hole, which runs out to its aft and port edges: a
+  // hole cut to the edge or past it left a sheet of ceiling lying over the stair.
+  plate(b.commonPanel, [[PANE + 0.05, FORE], [PORT, FORE], [PORT, WELL.fore], [WELL.x, WELL.fore], [WELL.x, DH.fore], [PANE + 0.05, DH.fore]], CEIL, -1);
   // The slab's edges round the stair's hole, between the ceiling and the aft hall's floor.
   quad(b.tan, [[WELL.x, CEIL, WELL.fore], [PORT, CEIL, WELL.fore], [PORT, UP, WELL.fore], [WELL.x, UP, WELL.fore]], [0, 0, -1]);
   quad(b.tan, [[WELL.x, CEIL, WELL.fore], [WELL.x, CEIL, WELL.back], [WELL.x, UP, WELL.back], [WELL.x, UP, WELL.fore]], [1, 0, 0]);
@@ -1186,10 +1187,11 @@ function passageBay(b, lit, x, y, z, side, length) {
   card(lit.into, [x + side * 0.115, y + 0.81, z], [0, 0, -side], [0, 1, 0], 0.21, 0.21, lit.uv.fuse);
 }
 
-function passageRib(b, center, y, z, half) {
+// `end`: where a rib stops against a wall short of its port leg.
+function passageRib(b, center, y, z, half, end = null) {
   const edges = [
     [center - half, y + 1.95, z], [center - half + 0.27, y + 2.30, z],
-    [center + half - 0.27, y + 2.30, z], [center + half, y + 1.95, z],
+    ...(end === null ? [[center + half - 0.27, y + 2.30, z], [center + half, y + 1.95, z]] : [[end, y + 2.30, z]]),
   ];
   for (let i = 1; i < edges.length; i += 1) {
     const a = edges[i - 1];
@@ -1216,7 +1218,7 @@ function upperHall(b, lit) {
   wallDoor(b, 'aftPanels', fore, landing, y, roof, x0, 1, [{ wide: 1.04, high: 2.05, rim: 0.095, deep: 0.066, foot: 9, steps: 16 }, side[2]]);
   alongX(b.aftPanels, box2(fore, landing, UP - 0.09, y - 0.08), x0, -1);
   alongX(b.aftPanels, box2(fore, landing, y - 0.08, roof), x1, -1);
-  const bottom = { wide: 0.81, high: 2.10, rim: 0.088, deep: 0.10, steps: 16 };
+  const bottom = { wide: 0.83, high: 2.10, rim: 0.05, deep: 0.10, steps: 16 };
   const aperture = pressureOutline(bottom).map(([u, v]) => [turn + u, UP + v]);
   const turnWall = left + 0.03;
   const sideWall = [[landing, UP - 0.08], [end, UP - 0.08], [end, UP + 2.43], [landing, roof]];
@@ -1231,7 +1233,7 @@ function upperHall(b, lit) {
     quad(b.aftPanels, [[x0, topAt(a), a], [x1, topAt(a), a], [x1, topAt(d), d], [x0, topAt(d), d]], [0, -1, 0]);
   }
   acrossZ(b.aftPanels, box2(x0, x1, UP - 0.08, UP + 2.43), end, 1);
-  for (const z of [fore - 0.26, -9.78, -10.55, -12.07, -13.35]) passageRib(b, center, topAt(z) - 2.43, z, 0.69);
+  for (const z of [fore - 0.26, -9.78, -10.55, landing - 0.91, foot + 0.33]) passageRib(b, center, topAt(z) - 2.43, z, 0.69);
   passageBay(b, lit, x1 - 0.003, y, -9.73, -1, 0.63);
   tubeLamp(b, x1 - 0.043, y + 1.18, -9.31, -1);
   tubeLamp(b, x0 + 0.043, y + 1.18, -10.76, 1);
@@ -1298,21 +1300,30 @@ function aftHall(b, lit) {
   oval(b.aftRim, OVALS.engine.at, 0, OVALS.engine);
   oval(b.aftSteel, OVALS.engine.at, 0, { ...OVALS.engine, rim: 0.061, deep: OVALS.engine.deep + 0.016 });
   for (let z = fore - 0.42; z > aft + 0.26; z -= 0.92) {
-    passageRib(b, 0.35, y, z, 1.35);
-    cube(b.coolLens, 0.82, 0.026, 0.22, 0.28, roof - 0.025, z - 0.23);
+    // Alongside the upper passage's stair the hall's ceiling, its ribs and lamps end at its wall.
+    const stops = (at) => at < AFT_PASSAGE.landing && at > AFT_PASSAGE.foot - 0.2;
+    passageRib(b, 0.35, y, z, 1.35, stops(z) ? passageLeft - 0.02 : null);
+    const [x0, x1] = [-0.13, stops(z - 0.23) ? passageLeft - 0.02 : 0.69];
+    cube(b.coolLens, x1 - x0, 0.026, 0.22, (x0 + x1) / 2, roof - 0.025, z - 0.23);
   }
   for (const z of [-10.45, -11.63, -12.81]) passageBay(b, lit, port - 0.05, y, z, -1, 0.95);
   for (const z of [-9.85, -10.95, -12.06]) passageBay(b, lit, left - 0.146, y, z, 1, 0.64);
-  for (const [x, z, side] of [[-0.96, -10.55, 1], [1.17, -12.75, -1], [1.02, aft + 0.07, -1]]) tubeLamp(b, x, y + 1.42, z, side);
+  for (const [x, z, side] of [[-0.96, -10.55, 1], [1.02, aft + 0.07, -1]]) tubeLamp(b, x, y + 1.42, z, side);
   put(b.coolLens, new THREE.CircleGeometry(0.12, 12), [0.80, roof - 0.031, -10.0], [PI / 2, 0, 0]);
+  // The upper passage's foot from the hall's side: its end wall and its port wall, which face inward.
+  const foot = AFT_PASSAGE.foot - 0.135;
+  const side = passageRight + 0.025;
+  acrossZ(b.aftPanels, box2(passageLeft + 0.006, side, y, roof), foot, -1);
+  alongX(b.aftPanels, box2(AFT_PASSAGE.landing, foot, y, roof), side, 1);
+  cube(b.aftSteel, side - passageLeft - 0.12, 0.14, 0.02, (side + passageLeft + 0.12) / 2, y + 0.07, foot - 0.01);
   // Kept over the well so the pipes frame the approach without crossing either stair.
   const pipeWall = passageLeft + 0.03;
   alongX(b.aftPanels, box2(fore - 0.26, AFT_PASSAGE.landing, y - 0.02, roof), pipeWall, -1);
   for (const [h, r, name] of [[2.03, 0.083, 'aftDuct'], [1.68, 0.049, 'aftSteel'], [1.18, 0.066, 'pipe']]) {
-    const x = passageLeft - 0.015;
-    rod(b[name], [x, y + h, -9.77], [x, y + h, -13.03], r, 8);
+    const x = passageLeft - 0.08;                     // clear of the passage's wall, on the hall's side of it, and of the turn's door
+    rod(b[name], [x, y + h, -9.77], [x, y + h, AFT_PASSAGE.turn + 0.52], r, 8);
     put(b[name], new THREE.CircleGeometry(r, 8), [x, y + h, -9.768]);
-    for (const z of [-9.94, -11.32, -12.84]) band(b.aftRim, [x, y + h], r + 0.015, z - 0.038, z + 0.038, 8);
+    for (const z of [-9.94, -11.32, AFT_PASSAGE.turn + 0.64]) band(b.aftRim, [x, y + h], r + 0.015, z - 0.038, z + 0.038, 8);
   }
   cableRail(b.rail, [[port - 0.03, WELL.fore - 0.03], [WELL.x - 0.085, WELL.fore - 0.03], [WELL.x - 0.085, WELL.back + 0.24]], y, { every: 1.3, strands: 2 });
   for (const side of [-1, 1]) {
@@ -1321,7 +1332,7 @@ function aftHall(b, lit) {
     cube(b.aftRim, 0.14, 0.23, 0.32, side * 0.52, y + 0.115, AH.fore - 0.255);
     cube(b.aftRim, 0.12, 0.20, 0.39, side * 0.52, y + 0.100, E.fore - 0.035);
   }
-  cube(b.aftRim, 0.21, 0.22, 0.30, -0.51, y + 0.11, -14.06);
+  cube(b.aftRim, 0.21, 0.22, 0.30, -0.51, y + 0.11, aft + 0.14);
   card(lit.into, [0, y + 2.33, aft + 0.005], [1, 0, 0], [0, 1, 0], 0.63, 0.14, lit.uv.engine);
 }
 

@@ -2,6 +2,7 @@
 // default way aboard. The captain's chair flies the ship from the bridge.
 import { build as hull } from './enterprise/hull.js';
 import { rooms } from './stock.js';
+import { keptRooms } from './fixed.js';
 import {
   BRIDGE, ENGINEERING, HANGAR_BOUNDS, HELM, PADS, QUARTERS, ROOM_PLAN, SCREEN, SHUTTLEBAY, SICKBAY, TRANSPORTER, TURBOLIFT,
 } from './enterprise/plan.js';
@@ -28,6 +29,8 @@ const inside = rooms([
   part('shuttlebay', shuttlebay, shuttlebay.ready ? SHUTTLEBAY : {}),
 ], ROOM_PLAN);
 
+const kept = keptRooms(new URL('./enterprise/rooms.glb', import.meta.url));   // their fixed parts, joined ahead of time
+
 function build(g, m) {
   const parts = hull(g, m);
   buildDrive(g, parts);
@@ -46,7 +49,8 @@ export default {
   seat: { eye: HELM.eye, look: HELM.look, light: { color: '#E1EFFF', intensity: 1.1 } },
   cockpit,
   interior: {
-    build: (scene, mats) => inside.inside(scene, { ...mats, kelvin: kelvinMaterials() }),
+    build: (scene, mats) => kept.build(() => inside.inside(scene, { ...mats, kelvin: kelvinMaterials() })),
+    kept,
     entry: 'beam',
     plan: inside.plan,
     controls: inside.controls,

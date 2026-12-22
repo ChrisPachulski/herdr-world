@@ -20,6 +20,8 @@ import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import salute                                       # noqa: E402  (beside this file)
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'blender'))
+import pack                                         # noqa: E402  (world/blender/pack.py)
 from mathutils import Matrix, Quaternion, Vector
 
 FPS = 30
@@ -422,5 +424,6 @@ bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_yup=True, ex
                           export_vertex_color='MATERIAL',
                           export_animation_mode='ACTIONS', export_skins=True, export_def_bones=False, export_force_sampling=True,
                           export_frame_range=False)
+print(pack.pack(out, ('POSITION', 'NORMAL', 'WEIGHTS_0', 'KEY', 'ORDER')))   # as it was: a pilot's walking room is worked out from every few vertices of it, to a tenth of a millimetre (reach.test.mjs)
 triangles = sum(len(p.vertices) - 2 for p in body.data.polygons)
 print('PILOT', out, 'triangles', triangles, 'speed', round(SPEED * 1000) / 1000)

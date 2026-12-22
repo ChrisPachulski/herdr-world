@@ -112,7 +112,9 @@ export const CLIMB = { foot: -1.42, head: -0.8, r0: PERCH.r0, r1: PERCH.r1 };
 export const GALLERY = { y: 2.6, r0: PERCH.r0, r1: PERCH.r1, end: -0.27 };  // low enough that the eye on it sees under the bay's roof edge to the far dome
 export const climbY = (x, z) => PERCH.y + (GALLERY.y - PERCH.y) * Math.min(1, Math.max(0, (Math.atan2(x, z) - CLIMB.foot) / (CLIMB.head - CLIMB.foot)));
 export const BAY = { a0: PERCH.end - 0.06, a1: GALLERY.end + 0.06, r: PERCH.r0 - 0.1, top: GALLERY.y + 2.5, crown: CANOPY.y + 0.03 };
-export const LADDER = { a: -1.75, wall: WALL - 0.1, foot: WALL - 0.9, head: WALL - 0.6 };
+// `hatch` is how far out the hole it comes up through begins, and `head` where the climb sets the
+// owner down: on the landing before the hole, never over it.
+export const LADDER = { a: -1.75, wall: WALL - 0.1, foot: WALL - 0.9, hatch: WALL - 1.15, head: WALL - 1.45, half: 0.36 / (WALL - 0.55) };
 // The walkable band of the landing, the stair and the gallery: off the rail over the inner
 // stringer (deck.js), and off the ladder's rungs where it stands up through the landing.
 const STAIRWAY = [PERCH.r0 - 0.06 + 0.02 + CLEAR, LADDER.wall - 0.02 - 0.03 - CLEAR];
@@ -271,9 +273,11 @@ export const PARLOUR = {
   hatstand: { a: Math.PI + 0.42, r: 5.0 },                        // by the dressing screen
   cases: { a: Math.PI + 0.3, r: 5.35, half: [0.42, 0.27], turn: 0 }, // two more trunks stacked before the dressing screen, beside the hat stand
 };
-// The bridge's walk: from over the stair's top treads, 21 cm in from their walkable edge, to on over
-// the gallery's.
-const BRIDGE_WAY = [WARDROBE.stair - 0.09 - CLEAR - 0.21, WARDROBE.inner + 0.5];
+// The bridge's walk: from the inner end of its drawn floor, 26 cm in from the treads' outer edge
+// (wardrobe.js stair), to on over the gallery's. BRIDGE_STEP is the way out onto it over the stair's
+// own top treads, from inside their walkable edge to just under the bridge's end.
+const BRIDGE_WAY = [WARDROBE.stair - 0.26, WARDROBE.inner + 0.5];
+const BRIDGE_STEP = [WARDROBE.stair - 0.09 - CLEAR - 0.05, BRIDGE_WAY[0] + 0.02];
 // Past the stair's top step the bridge's drawn floor starts square across it, 26 cm in from the
 // treads' outer edge (wardrobe.js stair): the walk there keeps beyond that line out to its sides.
 const BRIDGE_FROM = Math.hypot(WARDROBE.stair - 0.26, WARDROBE.bridge - 0.02 - CLEAR) + 0.02;
@@ -765,9 +769,11 @@ export const AREAS = [
       ], y: LANDING },
       // The landing over the ladder's head, the stair round the wall from it, and the gallery: inside
       // the rail along their inner edge and across their ends, and clear of the wall and the ladder.
-      { kind: 'ring', at: [0, 0], r0: STAIRWAY[0], r1: STAIRWAY[1], a0: PERCH.end + 0.04 + (0.02 + CLEAR) / PERCH.r0, a1: CLIMB.foot + 0.02, y: PERCH.y },
+      { kind: 'ring', at: [0, 0], r0: STAIRWAY[0], r1: STAIRWAY[1], a0: PERCH.end + 0.04 + (0.02 + CLEAR) / PERCH.r0, a1: CLIMB.foot + 0.004, y: PERCH.y, holes: [
+        { kind: 'ring', at: [0, 0], r0: LADDER.hatch - 0.1, r1: WALL, a0: PERCH.end, a1: LADDER.a + LADDER.half + 0.02 },   // the ladder's hatch, open in the floor, and the strip past it
+      ] },
       { kind: 'ring', at: [0, 0], r0: STAIRWAY[0], r1: STAIRWAY[1], a0: CLIMB.foot, a1: CLIMB.head, floor: climbY },
-      { kind: 'ring', at: [0, 0], r0: STAIRWAY[0], r1: STAIRWAY[1], a0: CLIMB.head - 0.02, a1: GALLERY.end - 0.04 - (0.02 + CLEAR) / GALLERY.r0, y: GALLERY.y },
+      { kind: 'ring', at: [0, 0], r0: STAIRWAY[0], r1: STAIRWAY[1], a0: CLIMB.head - 0.004, a1: GALLERY.end - 0.04 - (0.02 + CLEAR) / GALLERY.r0, y: GALLERY.y },
       { kind: 'rect', at: [0, (STEP_HEAD + STEP_FOOT) / 2], half: [STEP_HALF, (STEP_HEAD - STEP_FOOT) / 2], floor: (x, z) => stepY(z) },
       {
         kind: 'ring', at: [0, 0], r0: DECK + 0.06 + CLEAR, r1: PIT_EDGE, y: PIT,
@@ -978,7 +984,7 @@ export const AREAS = [
       // clothes.
       { kind: 'ring', at: WARDROBE.at, r0: WARDROBE.column + 0.1 + CLEAR, r1: WARDROBE.stair - 0.09 - CLEAR, a0: WARDROBE.a0, a1: WARDROBE.a0 + WARDROBE.turn, floor: spiralY },
       // Past the stair's top step the bridge's floor is drawn only from its inner end out (BRIDGE_FROM).
-      { kind: 'rect', at: inWardrobe(topOfStair - 0.12, (BRIDGE_WAY[0] + BRIDGE_WAY[1]) / 2), half: [WARDROBE.bridge - 0.02 - CLEAR, (BRIDGE_WAY[1] - BRIDGE_WAY[0]) / 2], turn: topOfStair - 0.12, y: WARDROBE.gallery, holes: [{ kind: 'ring', at: WARDROBE.at, r0: 0, r1: BRIDGE_FROM, a0: topOfStair, a1: topOfStair + 1 }] },
+      ...[[BRIDGE_STEP, { floor: spiralY }], [BRIDGE_WAY, { y: WARDROBE.gallery }]].map(([[from, to], high]) => ({ kind: 'rect', at: inWardrobe(topOfStair - 0.12, (from + to) / 2), half: [WARDROBE.bridge - 0.02 - CLEAR, (to - from) / 2], turn: topOfStair - 0.12, ...high, holes: [{ kind: 'ring', at: WARDROBE.at, r0: 0, r1: BRIDGE_FROM, a0: topOfStair, a1: topOfStair + 1 }] })),
       { kind: 'ring', at: WARDROBE.at, r0: WARDROBE.inner + 0.08 + CLEAR, r1: HEMS - CLEAR, y: WARDROBE.gallery },
       // The floor between the clothes and, past the stair's foot, out from under its treads.
       { kind: 'circle', at: WARDROBE.at, r: HEMS - CLEAR, y: LEVEL, holes: [

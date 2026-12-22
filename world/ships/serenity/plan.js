@@ -209,7 +209,7 @@ export const LAYOUT = {
   dorms: [[1.55, 0, -13.2], [1.55, 0, -14.3], [-1.3, 0, -13.8]],            // the dorms' amber-paned doors: two shut on the port side, the open one starboard
   lowerLamps: [[-2.5, 3.4, -10.8], [0.9, 3.4, -11.0]],
   stair: { x: [2.2, 3.2], foot: -10.0, head: -13.6 },                       // the steep port stair, rising aft from the lower deck to the aft hall; its foot far enough aft of the bay's bulkhead for a floor before the door in its partition
-  aftHall: { fore: -8.95, aft: -14.2, x: [-2.4, 3.3] },
+  aftHall: { fore: -8.95, aft: -14.32, x: [-2.4, 3.3] },
   engine: { fore: -14.4, aft: -20.5, clear: 0.35 },
   core: { at: [0, 5.7, -19.7], r: 1.4, long: 0.5, rail: [1.8, 0.6] },       // the dark spoked core turning before the aft wall's disc, about the ship's long axis
   hammock: { at: [-3.1, 5.3, -17.2], ends: [-16.2, -18.2] },                // Kaylee's hammock, slung fore and aft on the starboard side
@@ -456,6 +456,38 @@ export const AREAS = {
     },
   ],
   infirmary: [
+    // First of these, so the port stair both it and the lower deck have a floor on counts as the hall's.
+    {
+      id: 'afthall',
+      name: 'The aft hall',
+      zone: 'aft',
+      budget: 3000,
+      lights: 0,
+      spawn: { at: [0.1, UP, -11.0], facing: 0 },
+      shapes: [
+        {
+          ...box(AH.x[0] + 0.1, AH.x[1], AH.fore - OFF - 0.1, AH.aft + OFF),
+          y: UP,
+          holes: [box(P.x[0] + 0.14, P.x[1] - 0.14, P.foot + 0.2, P.head + 0.15), box(GS.x[0] - 0.12, GS.x[1], AH.fore + 0.2, GS.foot + 0.12)],
+        },
+        { ...box(-0.4, 0.4, AH.fore - OFF - 0.12, AH.fore), y: UP },  // through the wall's thickness at the oval door
+        galleyConnector[0],
+        { ...box(P.x[0] + 0.1, P.x[1] - 0.1, P.foot, P.head + 0.15), floor: (x, z) => lowerStair(z) },
+        galleyConnector[1],
+      ],
+      blocks: [
+        ...aftSillLights,
+        box(P.x[0] - 0.02, P.x[0] + 0.14, P.foot + 0.2, P.head + 0.15),     // either side of the port stair's well, the floor not walked
+        box(P.x[1] - 0.14, P.x[1] + 0.12, P.foot + 0.2, P.head + 0.15),
+        galleyWellEdge,
+        rect([P.x[1] - 0.1, P.foot - 0.1], [0.12, 0.12]),                    // the port stair's foot, by its door's jamb
+      ],
+      anchors: {
+        stairHead: { at: [(P.x[0] + P.x[1]) / 2, UP, P.head - 0.3], facing: PI },
+        galleyStair: { at: [(GS.x[0] + GS.x[1]) / 2, UP, GS.foot - 0.4], facing: PI },
+        engine: { at: [0, UP, AH.aft + 0.6], facing: 0 },
+      },
+    },
     {
       id: 'lower',
       name: 'The common area',
@@ -466,6 +498,9 @@ export const AREAS = {
       shapes: [
         { ...box(-0.65, P.x[1] + 0.1, L.fore - OFF - 0.1, LAYOUT.dormHall.z[0]), y: BAY, holes: [box(P.x[0], P.x[1] + 0.2, underLower, LAYOUT.dormHall.z[0] - 0.2)] },
         { ...box(-0.3, 0.3, L.fore - OFF - 0.12, L.fore), y: BAY },  // through the wall's thickness at the small door
+        // The port stair over again, the aft hall's to walk on: it is drawn with this deck, whose door
+        // at its foot is behind the eye on the way up, and what the feet stand on must stay on show.
+        { ...box(P.x[0] + 0.14, P.x[1] - 0.14, P.foot, P.head + 0.15), floor: (x, z) => lowerStair(z) },
       ],
       blocks: [
         rect(LAYOUT.couch.at, LAYOUT.couch.half),
@@ -514,37 +549,6 @@ export const AREAS = {
         ...[[LAYOUT.dorm.door[0], LAYOUT.dorm.door[0] - 0.18], [LAYOUT.dorm.door[1] + 0.22, LAYOUT.dorm.door[1]]].map(([z0, z1]) => box(LAYOUT.dorm.x[1] - 0.05, LAYOUT.dormHall.x[0] + 0.05, z0, z1)),  // its frame's jambs
         box(-3.5, -2.6, -14.8, -12.85), rect([-1.65, -13.1], [0.3, 0.25])],  // the bunk along the hull's side, and the little table
       anchors: { dorm: { at: [-2.2, BAY, -13.8], facing: PI / 2 } },
-    },
-    {
-      id: 'afthall',
-      name: 'The aft hall',
-      zone: 'aft',
-      budget: 3000,
-      lights: 0,
-      spawn: { at: [0.1, UP, -11.0], facing: 0 },
-      shapes: [
-        {
-          ...box(AH.x[0] + 0.1, AH.x[1], AH.fore - OFF - 0.1, AH.aft + OFF),
-          y: UP,
-          holes: [box(P.x[0] + 0.14, P.x[1] - 0.14, P.foot + 0.2, P.head + 0.15), box(GS.x[0] - 0.12, GS.x[1], AH.fore + 0.2, GS.foot + 0.12)],
-        },
-        { ...box(-0.4, 0.4, AH.fore - OFF - 0.12, AH.fore), y: UP },  // through the wall's thickness at the oval door
-        galleyConnector[0],
-        { ...box(P.x[0] + 0.1, P.x[1] - 0.1, P.foot, P.head + 0.15), floor: (x, z) => lowerStair(z) },
-        galleyConnector[1],
-      ],
-      blocks: [
-        ...aftSillLights,
-        box(P.x[0] - 0.02, P.x[0] + 0.14, P.foot + 0.2, P.head + 0.15),     // either side of the port stair's well, the floor not walked
-        box(P.x[1] - 0.14, P.x[1] + 0.12, P.foot + 0.2, P.head + 0.15),
-        galleyWellEdge,
-        rect([P.x[1] - 0.1, P.foot - 0.1], [0.12, 0.12]),                    // the port stair's foot, by its door's jamb
-      ],
-      anchors: {
-        stairHead: { at: [(P.x[0] + P.x[1]) / 2, UP, P.head - 0.3], facing: PI },
-        galleyStair: { at: [(GS.x[0] + GS.x[1]) / 2, UP, GS.foot - 0.4], facing: PI },
-        engine: { at: [0, UP, AH.aft + 0.6], facing: 0 },
-      },
     },
     {
       id: 'engine',
@@ -639,15 +643,16 @@ export const AFT_PASSAGE = {
   x: [0.50, 1.86],
   center: 1.18,
   fore: LAYOUT.galley.aft,
-  landing: -11.16,
-  foot: -13.68,
-  stairFoot: -13.42,
-  turn: -13.38,
+  landing: -11.06,
+  foot: -13.58,
+  stairFoot: -13.32,
+  turn: -13.28,
+  hall: -13.89,   // how far aft its end wall and the turn's rim keep the feet in the hall behind it: the way across from the port stair
   sill: { fore: -8.8, aft: -9.02, half: 0.405, rise: 0.16 },
   side: [0.50, GALLEY, -10.02],
   serviceWall: -0.76,
   serviceChair: [-0.42, -9.77],
-  turnFore: -13.17,
+  turnFore: -13.07,
 };
 export const BERTH_ROWS = [-13.8, -15.5, -17.2, -18.9, -20.6];
 
@@ -746,7 +751,7 @@ const crew = CREW_CABINS.map(({ id, name, hatch, x, z, y }) => {
   }
   return room(id, name, 1300, 1, [side * 0.85, y, (z[0] + z[1]) / 2], -side * PI / 2, shapes, blocks);
 });
-const { center: passageX, x: [passageLeft, passageRight], sill: upperSill, fore: passageFore,
+const { center: passageX, x: [passageLeft, passageRight], sill: upperSill, fore: passageFore, hall: behind,
   landing, foot: upperFoot, stairFoot, turn: upperTurn, turnFore, serviceWall, serviceChair } = AFT_PASSAGE;
 const upperPassage = room('aft-upper', 'Aft passage from the galley', 1400, 1, [passageX, GALLEY, -9.45], 0, [
   { ...box(passageX - upperSill.half, passageX + upperSill.half, passageFore + 0.003, upperSill.aft - 0.001), y: GALLEY + upperSill.rise },
@@ -846,6 +851,8 @@ export function fittedPlan(name, fitted) {
     const blocks = area.blocks.filter((block) => block !== galleyWellEdge && !aftSillLights.includes(block));
     blocks.push(box(AFT_SCREEN.x - 0.36, AFT_SCREEN.x + 0.23, AFT_SCREEN.fore + 0.16, AFT_SCREEN.aft - 0.18));
     blocks.push(box(passageLeft - 0.24, passageLeft + 0.17, AH.fore + 0.05, turnFore));
+    blocks.push(box(passageLeft - 0.17, passageRight + 0.22, upperFoot, behind));   // the passage's end wall and the rim of its turn's door
+    blocks.push(box(passageRight, passageRight + 0.22, AFT_SCREEN.aft - 0.18, behind));                      // and its port wall
     for (const side of [-1, 1]) blocks.push(box(side * 0.34, side * 0.55, AH.fore, AH.fore - 0.20));
     return {
       ...area,

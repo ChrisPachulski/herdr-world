@@ -187,6 +187,7 @@ export function lightBar(parent, mats, at, length, turn = 0) {
 // the horizon (`walls`, with `bays` bright panels round it), and lamps as bright spots, each
 // [colour as rgb, latitude, longitude count round the room, size]. Made the first time a worn
 // material asks for it, so never under Node.
+const FAINT = 40;                                   // a lamp this many of its sizes off adds under a 10^16th of its light: nothing a half float can hold
 export function mirrorRoom({ ceiling = [0.02, 0.02, 0.02], floor = [0.01, 0.01, 0.01], walls = [0.2, 0.2, 0.2], bays = 8, lamps = [] }) {
   return () => {
     const [w, h] = [256, 128];
@@ -197,14 +198,17 @@ export function mirrorRoom({ ceiling = [0.02, 0.02, 0.02], floor = [0.01, 0.01, 
     }));
     for (let j = 0; j < h; j += 1) {
       const lat = ((j + 0.5) / h - 0.5) * Math.PI;
+      const near = spots.filter(({ size, d: l }) => (Math.sin(lat) - l[1]) ** 2 <= size * FAINT);
       for (let i = 0; i < w; i += 1) {
         const lon = ((i + 0.5) / w - 0.5) * 2 * Math.PI;
         const d = [Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon)];
         const k = 0.5 + 0.5 * d[1];
         const band = Math.exp(-(((d[1] - 0.12) / 0.18) ** 2)) * (0.35 + 0.65 * Math.max(0, Math.sin(lon * bays)) ** 4);
         const rgb = [0, 1, 2].map((c) => floor[c] + (ceiling[c] - floor[c]) * k + walls[c] * band);
-        for (const { ink, size, d: l } of spots) {
-          const s = Math.exp(-((d[0] - l[0]) ** 2 + (d[1] - l[1]) ** 2 + (d[2] - l[2]) ** 2) / size);
+        for (const { ink, size, d: l } of near) {
+          const off = (d[0] - l[0]) ** 2 + (d[1] - l[1]) ** 2 + (d[2] - l[2]) ** 2;
+          if (off > size * FAINT) continue;
+          const s = Math.exp(-off / size);
           for (let c = 0; c < 3; c += 1) rgb[c] += ink[c] * s;
         }
         rgb.forEach((v, c) => { data[(j * w + i) * 4 + c] = THREE.DataUtils.toHalfFloat(v); });

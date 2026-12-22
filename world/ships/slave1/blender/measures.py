@@ -391,6 +391,8 @@ PARTS = ['body', 'fuselage', 'wings', 'aft']                            # blende
 BUDGET = 40000                                                          # triangles for the whole hull
 SHARES = {'body': 7000, 'fuselage': 11500, 'wings': 9000, 'aft': 8500}  # 36000: the rest is headroom
 
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {  # {pose: {node: (axis, degrees[, (dx, dy, dz) slide])}}: previews only
     'gear-up': {
         'leg_fore_port': ('z', 25, (-2.2, 0.35, 0.0)),

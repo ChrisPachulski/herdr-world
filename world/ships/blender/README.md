@@ -34,7 +34,27 @@ What things cost (shipkit's own shapes at their defaults):
 | flange() | 480 |
 | blister() / hatch() / grille() / antenna() | 280 / 200 / 150 / 120 |
 
-The .glb costs about 42 bytes a triangle, so 40000 triangles is about 1.7 MB.
+The .glb costs about 42 bytes a triangle as Blender writes it and about 14 once it is packed, so
+40000 triangles is about 550 KB.
+
+## Packed
+
+The last thing an export does is hand the .glb to world/blender/pack.py, which compresses it by
+meshopt (EXT_meshopt_compression) with the meshoptimizer library Blender 5.2 carries: nothing to
+install or fetch. The page decodes it as it reads it (world/ships/glb.js). Where that library is
+not found the file is left plain and a `WARNING:` line says so; the page reads it all the same,
+but world/blender/pack.test.mjs refuses to let it in. A plain .glb is packed by hand with
+`python3 world/blender/pack.py FILE.glb`. Nothing here simplifies: that tears plates. The lighter
+model for a ship far off is built, not reduced ("Far versions", below).
+
+Packing moves no corner by more than an eighth of a millimetre along an axis, no normal by more than
+a few hundredths of a degree, no UV by more than a 16384th and no shade by more than a 512th; a
+node's surfaces are rounded on one grid, so a seam between two stays shut. Where a ship's code
+lays its own pictures over the model by comparing a corner's place or normal (`x >= 0`), a corner
+on the very line can fall the other way once rounded; such a ship names what must stay as it was in
+measures.py, `EXACT = ('POSITION',)` (`--exact=POSITION` by hand). It shares vertices that
+are the same and drops triangles that have no width. Names, tree, pivots and materials stay. `node world/blender/survives.mjs --was <commit>`
+compares every model with what it was at a commit, corner by corner, and says how far each moved.
 
 ## The skin: seamed first
 
@@ -95,6 +115,8 @@ A ship's Blender files live in world/ships/<id>/blender/: measures.py and one fi
     PARTS = ['hull', 'gear']                                # blender/hull.py, blender/gear.py
     POSES = {'gear-up': {'gear_n': ('x', 90)}}              # {pose: {node: (axis, degrees[, (dx, dy, dz) slide])}}
     VIEWS = {'engines': ((3.0, 2.4, -11.0), (0.0, 2.6, -5.5), 45)}   # {name: (camera, target, fov degrees)}
+    EXACT = ('POSITION',)                                   # optional: what packing must not round ("Packed", above)
+    FAR = 0.06                                              # optional: metres the far version may be off ("Far versions", below)
     SHADE = {}                                              # optional: rays, reach (m), floor (m); defaults scale with the hull; {'rays': 0} is no shade
     BUDGET = 40000                                          # triangles; default 40000
 
@@ -113,6 +135,28 @@ stand.add(node, material, shape, smooth=35) takes one bmesh and one paint, or a 
 {role: bmesh} with {role: paint} (or one paint for all of them). Faces meeting at under smooth
 degrees shade as one curved surface. stand.measures is the ship's measures module. A part may
 "import kit", "import shipkit" and "import measures as M"; build.py puts all three on the path.
+
+## Far versions
+
+A docked ship some way off is drawn as its far version, world/ships/<id>/far.glb: the same part
+scripts run with `--far`, where every shape takes only the sides, rings and bevels it needs to stay
+within FAR metres of itself, about half the triangles. Seams, rivets and bits under 2 FAR across are
+left out, panels stand FAR / 2 prouder so that what is under them never shows through their flatter
+faces, and no thin rod or plate is merged away. Lit paints keep their smallest bits. A small piece
+that catches the eye from afar (lettering, the TIE's hub) is kept as it is made with
+`stand.add(..., near=True)`; a part that works out its own rings asks `kit.around` and
+`kit.thinned` for how many, and may read `kit.FAR`, which is None in a full build.
+
+The page swaps the two at the ship's distance in world/ships/far.js (SWAP: 900 * FAR metres, where
+FAR is about a pixel on a view 1080 high, and 25 at the least). After any change to a hull, build both and compare:
+
+    $B --background --factory-startup --python world/ships/blender/build.py -- <id>
+    $B --background --factory-startup --python world/ships/blender/build.py -- <id> --far
+    node world/ships/outline.mjs <id>
+
+It passes when the outlines overlap by 0.98 and the colours differ by no more than 0.015 from all
+twelve sides; world/ships/far.test.mjs asks the same of every ship. If it does not, take a smaller FAR.
+`?far=0` in the page's address draws every ship in full, to compare by eye.
 
 ## Commands
 
@@ -134,6 +178,7 @@ Run from the repo's root (every path below is relative to it):
   on the left and that view's render on the right at the same height.
 - --dir PATH: take the ship's blender folder from PATH instead of world/ships/<id>/blender.
 - --out FILE: write the .glb to FILE instead of hull.glb in the folder above the blender folder.
+- --far: builds the far version, far.glb, by the measures' FAR; --by METRES tries another.
 - --views V1,V2: render only those views (and any --compare view), for a quick look.
 - --size PX (720) and --samples N (16): the previews' size and Cycles samples.
 
