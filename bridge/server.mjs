@@ -36,7 +36,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { meterOf, plainOf } from '../world/screen.js';
@@ -688,7 +688,7 @@ const pasteDir = DEMO ? path.join(keepDir, 'pastes') : path.join(os.homedir(), .
 // the files 0600. Other bridges read berths.json over ssh as the same account, which still works.
 export const PRIVATE_DIR = 0o700;
 export const PRIVATE_FILE = 0o600;
-export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json', 'graphics.json'];
+export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json', 'graphics.json', 'demo-input.jsonl'];
 
 // At start-up, shut what an older bridge left open: the keep folder, its claims and the pasted
 // images, folders and the bridge's own files in them. Anything else found there is left alone.
@@ -2157,6 +2157,15 @@ async function tick() {
 
 if (MAIN) {
   if (DEMO) mkdirSync(keepDir, { recursive: true, mode: PRIVATE_DIR });
+  // The demo's own folder has a name anyone on this machine could guess and make first, in a
+  // folder everyone may write to. One that is a link, or another account's, is not used.
+  if (DEMO && !process.env.HERDR_WORLD_KEEP) {
+    const made = lstatSync(keepDir);
+    if (!made.isDirectory() || (typeof process.getuid === 'function' && made.uid !== process.getuid())) {
+      console.error(`ERROR: ${keepDir} is not a folder of this account's own, so the demo will not keep its files there. Remove it, or set HERDR_WORLD_KEEP to a folder of yours.`);
+      process.exit(1);
+    }
+  }
   lockDown(keepDir, pasteDir);
   const notes = accountNotes(gate.any, canTell());
   if (notes.warning) console.error(notes.warning);

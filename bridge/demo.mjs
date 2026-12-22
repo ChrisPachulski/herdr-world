@@ -332,7 +332,8 @@ export function createDemo({ now = Date.now, log = null, seed = 20261222, asking
   function note(machine, cmd, pane, args) {
     const entry = { at: new Date(now()).toISOString(), machine: machine.id, cmd, pane, args };
     inputs.push(entry);
-    if (log) appendFileSync(log, `${JSON.stringify(entry)}\n`);
+    // What a person typed at the demo is theirs: the log is made for this account alone.
+    if (log) appendFileSync(log, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
   }
 
   // A key at a waiting session's dialog, as Claude Code takes it: a number picks that answer,

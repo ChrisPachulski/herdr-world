@@ -5,7 +5,7 @@
 //   node --test bridge/demo.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startBridge } from '../tests/fixture.mjs';
@@ -235,6 +235,8 @@ test('a bridge started with --demo shows the made-up fleet, sends an answer to t
   assert.equal(pasted.status, 200);
   assert.ok((await pasted.json()).path.startsWith(join(bridge.home, 'keep', 'pastes')), 'an image pasted in the demo stays in the demo\'s own folder');
   assert.equal(readFileSync(bridge.log, 'utf8').trim().split('\n').length, 2);
+  assert.equal(statSync(bridge.log).mode & 0o077, 0, 'the log of what was typed at the demo is this account\'s alone');
+  assert.equal(statSync(join(bridge.home, 'keep')).mode & 0o077, 0);
   assert.equal(existsSync(bridge.trap), false, existsSync(bridge.trap) ? `a command was started: ${readFileSync(bridge.trap, 'utf8')}` : '');
   assert.equal(existsSync(join(bridge.home, '.config')), false, 'the demo writes nothing under the home folder');
   assert.equal(existsSync(join(bridge.home, '.cache')), false);

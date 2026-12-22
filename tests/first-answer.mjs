@@ -17,11 +17,15 @@ import { fileURLToPath } from 'node:url';
 const given = process.argv[2];
 const [command, first] = given ? [given, []] : [process.execPath, [fileURLToPath(new URL('../bin/herdr-world.mjs', import.meta.url))]];
 const home = mkdtempSync(join(tmpdir(), 'world-first-'));
-const socket = createServer();
-socket.listen(0, '127.0.0.1');
-await once(socket, 'listening');
-const port = socket.address().port;
-await new Promise((resolve) => socket.close(resolve));
+// PORT names the port to use; without it, any free one on this machine.
+let port = Number(process.env.PORT) || 0;
+if (!port) {
+  const socket = createServer();
+  socket.listen(0, '127.0.0.1');
+  await once(socket, 'listening');
+  port = socket.address().port;
+  await new Promise((resolve) => socket.close(resolve));
+}
 const base = `http://127.0.0.1:${port}`;
 const began = Date.now();
 const since = () => `${((Date.now() - began) / 1000).toFixed(2)} s`;

@@ -368,7 +368,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   `ssh` or `claude`, reads no `fleet.json`, names nothing with a model, and keeps its files
   in a folder of its own under the system's temporary folder, so it cannot reach a real
   machine or the owner's real keep folder. Keys and replies end in the stand-in and are
-  written to `demo-input.jsonl` there. Every rule of answering holds in the demo as
+  written to `demo-input.jsonl` there. That folder and log are made for this account
+  alone, and a demo bridge will not start on a folder of that name that is a link or
+  another account's. Every rule of answering holds in the demo as
   anywhere else: no single key approves anything.
 - Assumptions, not yet the owner's decisions: the demo listens on port 4181, beside a real
   bridge on 4180; at most four sessions wait at once, so a demo left alone never stops; the
@@ -394,6 +396,12 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   owner's decisions. So is the name, which another project (IvoryHeart/herdr-world) also uses.
 - herdr-core against a real `hc`, and a second real machine through `--machine`, are unchecked.
 - The Herdr desktop app has no herdr-world layout or mod: a mod may not hold a web view.
+- The README's pictures and films are still the ones taken by hand: the recorder has taken
+  four of the pictures and none of the films, and none of its pictures is in the repository.
+- From one command to a question drawn in the hangar in a browser has not been timed, on
+  Linux or macOS; only the same run with no browser has, on Linux.
+- Nothing new here has been run on macOS, and neither workflow has run on GitHub. The full
+  suite (`node tests/run.mjs all`) was not run to its end on this change; the fast suite was.
 - Two bridges that give out one free ship at once settle only once each has read the
   other's pairings.
 - Time in a state counts from when the bridge first saw it ("over" when it began earlier).
