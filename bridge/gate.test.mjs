@@ -436,7 +436,7 @@ test('the browser can revalidate a model or script but never reuse the page and 
   }
 });
 
-test('a script is sent gzip once its packed copy is ready, raw before that and to a browser that does not ask', async () => {
+test('a small script is sent gzip from its first answer, a model once its packed copy is ready and raw before that, and either raw to a browser that does not ask', async () => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   const request = (url, more = {}) => new Promise((resolve, reject) => {
@@ -449,23 +449,38 @@ test('a script is sent gzip once its packed copy is ready, raw before that and t
   });
   try {
     await packed.idle();
+    // A model, or a script too large to wait for: raw first, gzip once the copy is made.
+    for (const big of ['/world/ships/mule/hull.glb', '/vendor/three/three.core.js']) {
+      const first = await request(big, { 'accept-encoding': 'gzip' });
+      assert.equal(first.status, 200);
+      assert.equal(first.headers['content-encoding'], undefined, big);
+      assert.equal(Number(first.headers['content-length']), first.body.length);
+      assert.equal(first.headers.vary, 'accept-encoding');
+      await packed.idle();
+      const later = await request(big, { 'accept-encoding': 'gzip, deflate' });
+      assert.equal(later.status, 200);
+      assert.equal(later.headers['content-encoding'], 'gzip', big);
+      assert.equal(later.headers.vary, 'accept-encoding');
+      assert.equal(later.headers.etag, first.headers.etag);
+      assert.equal(Number(later.headers['content-length']), later.body.length);
+      assert.ok(later.body.length < first.body.length);
+      assert.deepEqual(gunzipSync(later.body), first.body);
+    }
+    // A small script: gzip at once, the same bytes inside as the file sent raw.
+    const plain = await request('/world/main.js');
+    assert.equal(plain.status, 200);
+    assert.equal(plain.headers['content-encoding'], undefined);
     const first = await request('/world/main.js', { 'accept-encoding': 'gzip' });
     assert.equal(first.status, 200);
-    assert.equal(first.headers['content-encoding'], undefined);
-    assert.equal(Number(first.headers['content-length']), first.body.length);
+    assert.equal(first.headers['content-encoding'], 'gzip');
     assert.equal(first.headers.vary, 'accept-encoding');
-    await packed.idle();
+    assert.equal(first.headers.etag, plain.headers.etag);
+    assert.equal(Number(first.headers['content-length']), first.body.length);
+    assert.ok(first.body.length < plain.body.length);
+    assert.deepEqual(gunzipSync(first.body), plain.body);
     const later = await request('/world/main.js', { 'accept-encoding': 'gzip, deflate' });
-    assert.equal(later.status, 200);
-    assert.equal(later.headers['content-encoding'], 'gzip');
-    assert.equal(later.headers.vary, 'accept-encoding');
-    assert.equal(later.headers.etag, first.headers.etag);
-    assert.equal(Number(later.headers['content-length']), later.body.length);
-    assert.ok(later.body.length < first.body.length);
-    assert.deepEqual(gunzipSync(later.body), first.body);
-    const plain = await request('/world/main.js');
-    assert.equal(plain.headers['content-encoding'], undefined);
-    assert.deepEqual(plain.body, first.body);
+    assert.deepEqual(later.body, first.body);
+    assert.deepEqual((await request('/world/main.js')).body, plain.body);
     const same = await request('/world/main.js', { 'accept-encoding': 'gzip', 'if-none-match': first.headers.etag });
     assert.equal(same.status, 304);
     assert.equal(same.body.length, 0);
