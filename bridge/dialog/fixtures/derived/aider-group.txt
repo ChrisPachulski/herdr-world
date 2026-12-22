@@ -1,0 +1,3 @@
+────────────────────────────────────────────────────────────────────────────────
+src/date.js
+Add file to the chat? (Y)es/(N)o/(A)ll/(S)kip all/(D)on't ask again [Yes]:

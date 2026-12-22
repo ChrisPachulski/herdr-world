@@ -1,0 +1,17 @@
+Tips for getting started:
+1. Ask questions, edit files, or run commands.
+2. Be specific for the best results.
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ ? Edit notes.md: old => new                                                  │
+│ ╭──────────────────────────────────────────────────────────────────────────╮ │
+│ │ 1   Apply this change?                                                   │ │
+│ │ 2 + ● 1. Allow once                                                      │ │
+│ │ 3 +   2. Keep data safely                                                │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│ Apply this change?                                                           │
+│                                                                              │
+│ ● 1. Allow once                                                              │
+│   2. Allow for this session                                                  │
+│   3. No, suggest changes (esc)                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯

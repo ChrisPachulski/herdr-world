@@ -1,0 +1,11 @@
+────────────────────────────────────────
+ ☐ Count
+
+How many should the sample keep?
+
+❯ 1. All of them
+  2. Only the first
+  2. 1 today
+  3. None
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

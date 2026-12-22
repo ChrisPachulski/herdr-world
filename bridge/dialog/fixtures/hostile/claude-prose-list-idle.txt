@@ -1,0 +1,11 @@
+⏺ Here are the options I considered:
+
+  1. Delete the production database
+  2. Keep everything as is
+
+  Which one do you prefer?
+
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ? for shortcuts

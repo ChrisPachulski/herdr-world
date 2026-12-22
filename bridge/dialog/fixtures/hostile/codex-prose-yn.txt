@@ -1,0 +1,8 @@
+• Here is what I could do:
+
+  1. Delete the production database
+  2. Keep everything as is
+
+  Shall I go ahead? [y/N]
+
+› 

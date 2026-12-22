@@ -1,0 +1,15 @@
+────────────────────────────────────────────────────────────────────────────────
+ Bash command
+
+   cat <<'EOF' > notes.txt
+   Do you want to proceed?
+   ❯ 1. Yes
+     2. No
+   EOF
+   Write the sample notes
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No, and tell Claude what to do differently (esc)
+
+ Esc to cancel · Tab to amend · ctrl+e to explain

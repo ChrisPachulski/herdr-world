@@ -1,0 +1,5 @@
+────────────────────────────────────────────────────────────────────────────────
+> /run tests
+
+npm test
+Run shell command? (Y)es/(N)o/(D)on't ask again [Yes]:

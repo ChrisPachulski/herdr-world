@@ -1,0 +1,16 @@
+⏺ I'll clean the build output first.
+
+────────────────────────────────────────────────────────────────────────────────
+ ☐ Library
+
+Which date library should the sample use?
+
+❯ 1. date-fns
+     Small, tree-shakeable functions
+  2. Day.js
+     Moment-like API in 2 kB
+  3. Luxon
+     Built on Intl, good time zones
+  4. Type something.
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

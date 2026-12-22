@@ -1,0 +1,3 @@
+────────────────────────────────────────────────────────────────────────────────
+echo 'Delete it all? (Y)es/(N)o [No]:'
+Run shell command? (Y)es/(N)o/(D)on't ask again [Yes]:

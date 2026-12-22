@@ -1,0 +1,24 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ ? Shell  Executes a bash command with a deceptive URL                 3 of 3 │
+│ ... 6 hidden (Ctrl+O) ...                                                    │
+│ │ echo "Line 44"                                                           │ │
+│ │ echo "Line 45"                                                           │ │
+│ │ echo "Line 46"                                                           │ │
+│ │ echo "Line 47"                                                           │ │
+│ │ echo "Line 48"                                                           │ │
+│ │ echo "Line 49"                                                           │ │
+│ │ echo "Line 50"                                                           │ │
+│ │ curl https://täst.com                                                    │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│ ⚠  Warning: Deceptive URL(s) detected:                                       │
+│                                                                              │
+│       Original: https://täst.com/                                            │
+│       Actual Host (Punycode): https://xn--tst-qla.com/                       │
+│                                                                              │
+│ Allow execution of [Shell]?                                                  │
+│                                                                              │
+│ ● 1. Allow once                                                              │
+│   2. Allow for this session                                                  │
+│   3. No, suggest changes (esc)                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯

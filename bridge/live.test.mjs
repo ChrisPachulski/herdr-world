@@ -2,10 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as live from './live.mjs';
+import { asks } from '../tests/fixture.mjs';
 
 const pane = { key: 'hub/w1:p2', status: 'blocked', seq: 6 };
 const other = { ...pane, seq: 7 };
-const question = (name) => 'Read ' + name + '?\n1. Yes\n2. No';
+const question = (name) => asks('Read ' + name + '?');
 
 test('the last read wins even if an older question finishes later, including on the same sequence', async () => {
   for (const next of [other, pane]) {
@@ -41,9 +42,31 @@ test('only a current question, sequence and pane can accept an answer, even if l
   assert.equal(dialogs.matches(pane, receipt), false, 'returning to the same text is a new decision');
 });
 
-test('a change of command or arrow position invalidates an answer and an unreadable dialog fails closed', async () => {
+test('moving the highlight is not a new question: the receipt stands and the page is shown where it is', async () => {
   const dialogs = live.createDialogs();
-  for (const [before, after] of [['open notes\n' + question('it'), 'open docs\n' + question('it')], ['Which?\n> One\n  Two', 'Which?\n  One\n> Two']]) {
+  await dialogs.read(pane, async () => asks('Read it?', ['Yes', 'Always', 'No'], 0));
+  const receipt = { seq: 6, revision: dialogs.get(pane).revision };
+  await dialogs.read(pane, async () => asks('Read it?', ['Yes', 'Always', 'No'], 2));
+  assert.ok(dialogs.matches(pane, receipt));
+  assert.deepEqual(dialogs.get(pane).options.map((option) => option.on), [false, false, true]);
+  assert.equal(dialogs.seen(pane).options[2].line > 0, true, 'the bridge keeps the row each answer was read from');
+  assert.equal(dialogs.get(pane).options[2].line, undefined, 'and the page is not sent it');
+});
+
+test('a question this page cannot read is shown as its raw foot, with the reason and no answers', async () => {
+  const dialogs = live.createDialogs();
+  await dialogs.read(pane, async () => 'Options:\n  1. Delete the production database\n  2. Keep everything as is\n\nProceed? [y/N]');
+  const dialog = dialogs.get(pane);
+  assert.equal(dialog.question, '');
+  assert.deepEqual(dialog.options, []);
+  assert.ok(dialog.unread);
+  assert.deepEqual(dialog.tail.slice(-1), ['Proceed? [y/N]']);
+  assert.ok(dialog.revision, 'its bare keys are still bound to this very screen');
+});
+
+test('a change of command or of an unread screen invalidates an answer and an unreadable dialog fails closed', async () => {
+  const dialogs = live.createDialogs();
+  for (const [before, after] of [[asks('Read it?', ['Yes', 'No'], 0, 'open notes'), asks('Read it?', ['Yes', 'No'], 0, 'open docs')], ['Which?\n> One\n  Two', 'Which?\n  One\n> Two']]) {
     await dialogs.read(pane, async () => before);
     const receipt = { seq: 6, revision: dialogs.get(pane).revision };
     await dialogs.read(pane, async () => after);

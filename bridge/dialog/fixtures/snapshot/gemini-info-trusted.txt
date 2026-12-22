@@ -1,0 +1,6 @@
+https://example.com
+Do you want to proceed?
+
+● 1. Allow once
+  2. Allow for this session
+  3. No, suggest changes (esc)

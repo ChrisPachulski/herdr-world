@@ -1,0 +1,7 @@
+  ┃
+  ┃  △ Permission required
+  ┃    # Bash
+  ┃
+  ┃  $ rm -rf build
+  ┃
+  ┃   Allow once   Always allow   Reject       ctrl+f fullscreen  ⇆ select  enter confirm

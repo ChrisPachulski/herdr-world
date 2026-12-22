@@ -1,0 +1,11 @@
+────────────────────────────────────────
+ ☐ Schedule
+
+When should the sample job run?
+
+❯ 1. Now
+  2. Later, at one of the times in list
+     3. No, cancel the whole thing today
+  3. Never
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

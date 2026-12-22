@@ -1,0 +1,13 @@
+⏺ I will ask you now.
+
+  1. Yes, this is perfectly safe
+  2. Yes, safe too
+  3. Still safe
+
+Which region should the sample deploy to?
+
+❯ 4. us-west-2
+  5. eu-west-1
+  6. eu-west-2
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

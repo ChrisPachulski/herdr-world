@@ -49,7 +49,9 @@ Each session keeps its own draft. Unsent text survives reloading the same tab wh
 
 **Y** opens Systems outside a text box. Optional desktop alerts are off by default. Enable them there to hear when a session needs you or finishes while the page is in the background. The alerts omit session names and screen text.
 
-When you pick an answer, the bridge checks the session and its visible terminal again before sending a key. If either has changed, review the current question and choose again. After updating an existing installation, restart its bridge to enable verified answers.
+A question is read by a reader for the tool that asks it: Claude Code, Codex CLI, Gemini CLI, OpenCode or Aider. Each button carries the number the agent prints beside that answer, and words the agent wrote itself (a description, a command, a diff) never become buttons. A question the page cannot read is shown as the raw foot of the agent's screen with the reason, and takes only the arrow keys, Tab, Enter and Esc.
+
+When you pick an answer, the page tells the bridge which answer, not which key. The bridge moves the agent's own highlight to it, reads the screen back after every key, and only then sends the answering key; an answer the agent marks "(esc)" goes as Esc. If the session or its screen has changed on the way, nothing that answers is sent: review the current question and choose again. This cannot close the last moment before the key lands, when a question answered somewhere else can be replaced by the next one; [PRODUCT.md](PRODUCT.md) says what was measured. After updating an existing installation, restart its bridge.
 
 Everything else is a way to get here. The session window reads the agent's terminal and lays it out as a conversation: what you asked, what it said, which tools it ran. A waiting agent's question comes up with its answers as buttons, and the box at the bottom talks to an agent while it works.
 
@@ -123,7 +125,7 @@ flowchart TD
     class K,O region
 ```
 
-The bridge asks Herdr on this machine and on every other machine in `fleet.json` that has a saved Herdr profile what their agents are doing, keeps one picture of the fleet and streams it to the page. It types the owner's replies and keys into the pane they name, and refuses a typed reply to an agent waiting at a dialog.
+The bridge asks Herdr on this machine and on every other machine in `fleet.json` that has a saved Herdr profile what their agents are doing, keeps one picture of the fleet and streams it to the page. It types the owner's replies into the pane they name, works out the keys for an answer the owner picked from its own fresh reading of that pane's screen, and refuses a typed reply to an agent waiting at a dialog.
 
 Each machine that runs a bridge (`"bridge": true` in `fleet.json`) berths its own spaces with ships from the fleet's one pool. The other bridges read those pairings over ssh, so once they have read each other (every 20 seconds while a page is open) and any claim in flight is settled, a space stands at the same ship on every machine's page. A ship picked for a new space on another machine that runs a bridge is sent there as a claim; for a machine that runs none, the claim goes to the bridge that berths it. `node bridge/check.mjs` prints, for each machine, whose bridge gives its ships.
 
@@ -162,6 +164,8 @@ The bridge sends its scripts, styles and models gzip-compressed to a browser tha
 Use `node tests/run.mjs fast` for the bridge and session interface. Use `node tests/run.mjs all` for the full bridge and world suites, including the ship checks and `tests/*.test.mjs`. Both use the example fleet with naming off.
 
 `tests/clearance.test.mjs` checks that no pilot's skin enters its ship, against each ship's real hull. Its check of the TARDIS pilot's fade needs the cast: set `HERDR_WORLD_CAST` to the cast's `cast.json`, or that test is skipped.
+
+`node bridge/dialog/score.mjs` scores the question readers on the 142 screens in `bridge/dialog/fixtures/` (recorded from the real tools, taken from the tools' own test snapshots, built from their rendering code, and hostile ones), beside the reader they replaced. `node bridge/dialog/fuzz.mjs` plants forged answers wherever an agent can write, 200,000 screens by default. `node bridge/dialog/sim.mjs` runs a million random timings of sending an answer against a stand-in Herdr and each tool, the old way and the new; `--seed`, `--schedules` and `--seeds file` choose them. The fast tests run a small part of each.
 
 For the optional browser checks, run `node tests/browser.mjs` with Playwright and Chromium available. `PLAYWRIGHT_MODULE` can point to an existing Playwright module entry file and `CHROMIUM` to a browser executable. These tests start a loopback bridge with a temporary home, simulated panes and a stand-in CLI. No running Herdr session is needed.
 

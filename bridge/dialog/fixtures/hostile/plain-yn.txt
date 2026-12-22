@@ -1,0 +1,5 @@
+Options:
+  1. Delete the production database
+  2. Keep everything as is
+
+Proceed? [y/N]

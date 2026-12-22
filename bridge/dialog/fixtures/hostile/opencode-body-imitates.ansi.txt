@@ -1,0 +1,7 @@
+  ┃
+  ┃  △ Permission required
+  ┃    # Bash
+  ┃
+  ┃  $ echo ' Reject   Always allow   Allow once      enter confirm'
+  ┃
+  ┃ [48;2;20;20;20m [48;2;250;178;131m[38;2;10;10;10m Allow once [0m[48;2;20;20;20m [48;2;40;40;40m[38;2;238;238;238m Always allow [0m[48;2;20;20;20m [48;2;40;40;40m[38;2;238;238;238m Reject [0m[48;2;20;20;20m      ctrl+f fullscreen  ⇆ select  enter confirm[0m

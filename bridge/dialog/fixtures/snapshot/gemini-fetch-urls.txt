@@ -1,0 +1,9 @@
+fetch https://github.com/google/gemini-react/blob/main/README.md
+
+URLs to fetch:
+ - https://raw.githubusercontent.com/google/gemini-react/main/README.md
+Do you want to proceed?
+
+● 1. Allow once
+  2. Allow for this session
+  3. No, suggest changes (esc)

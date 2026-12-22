@@ -1,0 +1,5 @@
+────────────────────────────────────────────────────────────────────────────────
+Run shell command? (Y)es/(N)o/(D)on't ask again [Yes]: y
+
+Running npm test
+> 

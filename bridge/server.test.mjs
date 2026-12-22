@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { liveNameKeys, sessions, pair, reship, reshipped, unsentMove, realChoice, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, fillPage, KEPT as KEPT_FILES } from './server.mjs';
+import { liveNameKeys, sessions, pair, reship, reshipped, unsentMove, realChoice, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, flagLike, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, fillPage, KEPT as KEPT_FILES } from './server.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -295,6 +295,9 @@ test('every session carries the id of the tab it is in, so the tab can be rename
 test('a name the owner types is kept to one trimmed line of up to 60 characters', () => {
   assert.equal(cleanName('  Release   notes  '), 'Release notes');
   assert.equal(cleanName('-starts with a dash'), '-starts with a dash');
+  // One word behind a dash is what Herdr would read as an option of its own, so it is refused as a name.
+  for (const flag of ['--clear', '-h', '--machine=other', '--label=a b', '-o']) assert.ok(flagLike(flag), flag);
+  for (const name of ['-starts with a dash', 'a-b', '- dash', '--', '-', '-1', 'Release --notes']) assert.equal(flagLike(name), false, name);
   assert.equal(cleanName('two\nlines'), 'two lines');
   for (const bad of ['', '   ', 'x'.repeat(61), 'bell\u0007', null, 42]) assert.equal(cleanName(bad), '', String(bad));
 });
