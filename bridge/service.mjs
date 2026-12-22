@@ -43,7 +43,8 @@ const where = mac ? log : 'journalctl --user -u herdr-world';
 function findHerdr() {
   if (process.env.HERDR_BIN) return process.env.HERDR_BIN;
   const places = [...(process.env.PATH || '').split(path.delimiter), '/opt/homebrew/bin', '/usr/local/bin', path.join(os.homedir(), '.local', 'bin')];
-  return places.map((place) => path.join(place, 'herdr')).find((candidate) => existsSync(candidate)) || null;
+  // The terminal Herdr first, then herdr-core, as the bridge itself looks (bridge/herdr.mjs).
+  return ['herdr', 'hc'].flatMap((name) => places.map((place) => path.join(place, name))).find((candidate) => existsSync(candidate)) || null;
 }
 
 function xml(text) {
@@ -165,7 +166,7 @@ function searchPath(herdr) {
 async function install() {
   const herdr = findHerdr();
   if (!herdr) {
-    console.error('FAILED: the herdr command was not found. Set HERDR_BIN to its full path and run this again.');
+    console.error('FAILED: neither the herdr nor the hc command was found. Set HERDR_BIN to its full path and run this again.');
     process.exit(1);
   }
   const search = searchPath(herdr);

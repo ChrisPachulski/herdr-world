@@ -20,7 +20,8 @@
 // Where no such bridge answers, a bridge berths that machine's spaces by its own rule, and a
 // machine with no bridge of its own has its claims sent to the bridge that berths it instead.
 //
-// Environment: PORT (default 4180), HERDR_BIN (default "herdr"), HERDR_WORLD_FLEET (another
+// Environment: PORT (default 4180), HERDR_BIN (default "herdr", or "hc" where there is no herdr:
+// bridge/herdr.mjs says which versions of each it knows), HERDR_WORLD_FLEET (another
 // fleet file to read in place of fleet.json, for looking at ships that are not docked),
 // HERDR_WORLD_KEEP (another folder to keep the pairings in, so a trial leaves the real ones alone).
 import http from 'node:http';
@@ -33,6 +34,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { meterOf, plainOf } from '../world/screen.js';
 import { createDialogs, createStream, indexSnapshot } from './live.mjs';
+import { createHerdr, PANE } from './herdr.mjs';
 import { createPacked } from './packed.mjs';
 export { parseDialog } from './live.mjs';
 import { CATALOG } from '../world/ships/catalog.js';
@@ -49,7 +51,7 @@ const ROOF = 32 - 0.5;                              // metres a towed ship's top
 const OVER = 0.4;                                   // metres a towed ship is held over the one it is lifted over (CLEAR in world/tow.js)
 const ROWS = 26;                                    // metres from a front-row berth to the back-row one behind it (slotAt in world/fleet.js)
 const PORT = Number(process.env.PORT || 4180);
-const HERDR = process.env.HERDR_BIN || 'herdr';
+const herdr = createHerdr({ bins: process.env.HERDR_BIN ? [process.env.HERDR_BIN] : ['herdr', 'hc'] });
 // How often each machine is asked, in ms. With no page open the bridge only looks often
 // enough to keep its count of how long each agent has waited.
 const PACE = {
@@ -82,7 +84,6 @@ const TYPES = {
   '.mp3': 'audio/mpeg',
 };
 const KEY = /^(?:[0-9a-z]|enter|esc|tab|space|up|down|left|right|backspace)$/;
-const PANE = /^[A-Za-z0-9]+:p[0-9A-Za-z]+$/;
 const LAUNCHER = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;   // one word: the alias or command that starts an agent
 export const FOLDER = /^(~|~?(\/[A-Za-z0-9._ -]+)+\/?)$/;  // a folder from home or from the root, plain names only, nothing to quote
 export const NAME = /^[^\u0000-\u001f\u007f]{1,60}$/;  // a name the owner gives a space or a session: one line, up to 60 characters
@@ -203,17 +204,7 @@ function pace() {
 }
 
 function run(args, label, timeout = CALL_TIMEOUT) {
-  return new Promise((resolve, reject) => {
-    const argv = [...(label ? ['--machine', label] : []), ...args];
-    execFile(HERDR, argv, { timeout, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
-      if (!error) {
-        resolve(stdout);
-        return;
-      }
-      const said = (stderr || '').trim().split('\n').pop() || (error.killed ? 'no answer in time' : 'no answer');
-      reject(Object.assign(new Error(said.slice(0, 300)), { stderr, stdout, code: error.code }));
-    });
-  });
+  return herdr.run(args, label, timeout);
 }
 
 // Herdr reports a failure as JSON on stderr; give back its message when it parses.
@@ -265,7 +256,7 @@ async function resolveSources() {
     herdrMissing = false;
   } catch (error) {
     if (!notInstalled(error)) console.error(`WARNING: could not list saved machines: ${reason(error)}`);
-    else if (!herdrMissing) console.error(`WARNING: Herdr was not found (looked for ${HERDR}). Install it from https://herdr.dev or set HERDR_BIN.`);
+    else if (!herdrMissing) console.error(`WARNING: Herdr was not found (looked for ${process.env.HERDR_BIN || 'herdr and hc'}). Install it from https://herdr.dev or set HERDR_BIN.`);
     herdrMissing = notInstalled(error);
   }
   for (const machine of fleet) {

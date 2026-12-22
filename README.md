@@ -37,17 +37,26 @@ This opens the hangar on a made-up fleet of five machines and twenty sessions th
 
 ## Quick start
 
-You need Node, [Herdr](https://herdr.dev) and a browser on the machine (tested with Node 26 and Herdr 0.9.5 on macOS). The 3D deck requires WebGL 2. Session search and replies also work without it. Run this from the repository root.
+You need Node, [Herdr](https://herdr.dev) and a browser on the machine (tested with Node 26 and Herdr 0.9.5 on macOS). Either Herdr will do: the terminal one (`herdr` 0.9.5 to 0.9.x), or herdr-core (`hc` from 0.1.21), which the desktop app runs on; see [Which Herdr](#which-herdr). The 3D deck requires WebGL 2. Session search and replies also work without it. Run this from the repository root.
 
 ```sh
 node bridge/server.mjs
 ```
 
-Then open http://127.0.0.1:4180. The bridge serves the page on localhost only, and says in the terminal if Herdr was not found.
+Then open http://127.0.0.1:4180. The bridge serves the page on localhost only, and says in the terminal which Herdr it found, or that it found none.
 
 The first run needs no setup: without a `fleet.json` the bridge uses `fleet.example.json` and stands this machine at the hub under its own host name, beside four made-up machines that stay dark. Which machines sit where in the hangar, how many berths each bay has, the pool of ships and the launchers offered for new sessions are set in `fleet.json`: copy `fleet.example.json` to `fleet.json` and put your own machines in it. `fleet.json` stays out of git.
 
 The launchers are yours to change on the page: in the New space sheet, **Edit launchers** opens the list, where each one gets the engine it starts (Claude, Codex, Gemini or your own word, and the sheets group them by it), whether it skips the agent's own checks, and what it runs. A saved list is kept for that machine in `~/.config/herdr-world/launchers.json` and wins over `fleet.json`'s. A launcher is typed into the new tab's shell as it stands, so it has to be an alias or command that machine's shell knows.
+
+### Which Herdr
+
+The bridge uses `herdr` when it is there and `hc` when it is not. `HERDR_BIN=hc` picks herdr-core on a machine that has both. It asks for the version when it starts and once a minute after that.
+
+- **Herdr 0.9.x** is read as it stands: workspaces are spaces, tabs hold sessions, and saved machines are the other machines.
+- **herdr-core** has only terminals. A space is the desktop app's space where the app has one, and otherwise the terminal's folder. Machines are those of `hc machine add`. A session is a terminal whose program reports its state; other terminals count as shells. herdr-core gives no styling with a screen, so the session window shows its text plain. A name given on the page is kept in labels on the terminals, so the desktop app does not show it.
+
+A version it was not written for, or an answer in a shape it does not know, is said in the terminal and on the machine's bay, and nothing is typed into that Herdr: no key, no reply, no new session. It is asked again by itself, so an update that brings a known version back needs no restart.
 
 ## The session window
 
@@ -159,7 +168,7 @@ What the bridge keeps, in `~/.config/herdr-world/`:
 - `seen.json`: when each machine last answered, so a machine that is not answering when the bridge starts still has its ships drawn dark in its bay with the time it was last seen.
 - `origin`: where this copy came from, for `update`.
 
-Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
+Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr or hc command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
 
 In the page's address, `?graphics=low` (or `medium`, `high`, `ultra`) draws that one visit at that graphics level without changing the one kept for the machine, to compare.
 
@@ -183,6 +192,8 @@ node world/ships/check.mjs
 ```
 
 The first runs every `*.test.mjs` file that git tracks or would add. The second checks every ship against the ship contract without a browser; give it ship ids to check only those. It prints each ship's id, then its WARNING and FAIL lines and a PASS when nothing failed, and exits with status 1 on any FAIL.
+
+`tests/recorded/` holds what real versions of `herdr` and `hc` answered to each call the bridge reads, with every name, folder, time and screen made up; `bridge/herdr.test.mjs` holds the adapter against them. `node tests/record-herdr.mjs herdr` (or `hc`) records the version on your machine with calls that only read. Read the file before committing it.
 
 ## Ships
 

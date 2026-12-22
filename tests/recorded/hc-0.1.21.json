@@ -1,0 +1,1371 @@
+{
+ "of": "hc 0.1.21",
+ "note": "Shapes only: every name, title, folder, id, time and screen is made up (tests/record-herdr.mjs).",
+ "terminal.list": {
+  "hidden_finished": 0,
+  "machines": [],
+  "terminals": [
+   {
+    "address": "t1a",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w1:p1",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000001000,
+    "cwd": "/home/demo/work/folder-1",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w1:p1",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-1",
+     "name": "made-up text",
+     "pid": 1700000002000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w1:p1",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000003000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "idle",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000004000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 92
+   },
+   {
+    "address": "t1b",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w2:p1",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000005000,
+    "cwd": "/home/demo/work/folder-1",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w2:p1",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-1",
+     "name": "made-up text",
+     "pid": 1700000006000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w2:p1",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000007000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "idle",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000008000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 4
+   },
+   {
+    "address": "t1c",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w3:p1",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000009000,
+    "cwd": "/home/demo/work/folder-2",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w3:p1",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-2",
+     "name": "made-up text",
+     "pid": 1700000010000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w3:p1",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000011000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "idle",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000012000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 8
+   },
+   {
+    "address": "t1d",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w4:p1",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000013000,
+    "cwd": "/home/demo/work/folder-3",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w4:p1",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-3",
+     "name": "made-up text",
+     "pid": 1700000014000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w4:p1",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000015000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "idle",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000016000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 1
+   },
+   {
+    "address": "t1e",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w5:p1",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000017000,
+    "cwd": "/home/demo/work/folder-4",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w5:p1",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-4",
+     "name": "made-up text",
+     "pid": 1700000018000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w5:p1",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000019000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "blocked",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000020000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 2
+   },
+   {
+    "address": "t1f",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w6:p1",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000021000,
+    "cwd": "/home/demo/work/folder-5",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w6:p1",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-5",
+     "name": "made-up text",
+     "pid": 1700000022000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w6:p1",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000023000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "working",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000024000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 0
+   },
+   {
+    "address": "t1g",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w7:p1",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000025000,
+    "cwd": "/home/demo/work/folder-6",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w7:p1",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-6",
+     "name": "made-up text",
+     "pid": 1700000026000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w7:p1",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000027000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "working",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000028000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 0
+   },
+   {
+    "address": "t1h",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w8:p1",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000029000,
+    "cwd": "/home/demo/work/folder-7",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w8:p1",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-7",
+     "name": "made-up text",
+     "pid": 1700000030000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w8:p1",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000031000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "blocked",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000032000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 3
+   },
+   {
+    "address": "t1i",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w4:p2",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000033000,
+    "cwd": "/home/demo/work/folder-3",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w4:p2",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-3",
+     "name": "made-up text",
+     "pid": 1700000034000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w4:p2",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000035000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "idle",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000036000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 3
+   },
+   {
+    "address": "t1j",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w3:p2",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000037000,
+    "cwd": "/home/demo/work/folder-8",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w3:p2",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-8",
+     "name": "made-up text",
+     "pid": 1700000038000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w3:p2",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000039000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "idle",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000040000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 2
+   },
+   {
+    "address": "t1k",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w9:p1",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000041000,
+    "cwd": "/home/demo/work/folder-9",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w9:p1",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-9",
+     "name": "made-up text",
+     "pid": 1700000042000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w9:p1",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000043000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "done",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000044000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 3
+   },
+   {
+    "address": "t1l",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w10:p1",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000045000,
+    "cwd": "/home/demo/work/folder-10",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w10:p1",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-10",
+     "name": "made-up text",
+     "pid": 1700000046000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w10:p1",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000047000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "done",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000048000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 3
+   },
+   {
+    "address": "t1m",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w11:p1",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000049000,
+    "cwd": "/home/demo/work/folder-11",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w11:p1",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-11",
+     "name": "made-up text",
+     "pid": 1700000050000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w11:p1",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000051000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "done",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000052000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 4
+   },
+   {
+    "address": "t1n",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w12:p1",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000053000,
+    "cwd": "/home/demo/work/folder-12",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w12:p1",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-12",
+     "name": "made-up text",
+     "pid": 1700000054000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w12:p1",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000055000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "done",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000056000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 3
+   },
+   {
+    "address": "t1o",
+    "argv": [
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "w13:p1",
+     "made-up text",
+     "made-up text",
+     "made-up text",
+     "made-up text"
+    ],
+    "cols": 200,
+    "created_ms": 1700000057000,
+    "cwd": "/home/demo/work/folder-2",
+    "die_with_parent": false,
+    "exit_code": null,
+    "finished_ms": null,
+    "foreground": {
+     "argv": [
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "w13:p1",
+      "made-up text",
+      "made-up text",
+      "made-up text",
+      "made-up text"
+     ],
+     "cwd": "/home/demo/work/folder-2",
+     "name": "made-up text",
+     "pid": 1700000058000
+    },
+    "identity": "made-up text",
+    "keep": false,
+    "labels": {
+     "herdr.bridge": "made-up text",
+     "herdr.tui.pane": "w13:p1",
+     "herdr.tui.session": "made-up text"
+    },
+    "name": null,
+    "notify": false,
+    "parent": null,
+    "pid": 1700000059000,
+    "reason": null,
+    "reported": true,
+    "rm": false,
+    "rows": 120,
+    "screen": "exact",
+    "signal": null,
+    "state": "live",
+    "status": {
+     "app": "claude",
+     "state": "idle",
+     "title": "made-up text"
+    },
+    "status_ms": 1700000060000,
+    "template": null,
+    "title": "made-up text",
+    "turn": 2
+   }
+  ]
+ },
+ "doc.get": {
+  "value": {
+   "spaces": [
+    {
+     "folder": "/home/demo/work/folder-1",
+     "id": "id-13",
+     "name": "made-up text",
+     "tabs": [
+      {
+       "id": "id-14",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1p"
+          },
+          "id": "id-15",
+          "type": "block"
+         }
+        ],
+        "id": "id-14",
+        "type": "row"
+       }
+      }
+     ]
+    },
+    {
+     "folder": "/home/demo/work/folder-8",
+     "id": "id-16",
+     "name": "made-up text",
+     "tabs": [
+      {
+       "id": "id-17",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1j"
+          },
+          "id": "id-18",
+          "type": "block"
+         }
+        ],
+        "id": "id-17",
+        "type": "row"
+       }
+      },
+      {
+       "id": "id-19",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1c"
+          },
+          "id": "id-20",
+          "type": "block"
+         }
+        ],
+        "id": "id-19",
+        "type": "row"
+       }
+      }
+     ]
+    },
+    {
+     "folder": "/home/demo/work/folder-1",
+     "id": "id-21",
+     "name": "made-up text",
+     "tabs": [
+      {
+       "id": "id-22",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1a"
+          },
+          "id": "id-23",
+          "type": "block"
+         }
+        ],
+        "id": "id-22",
+        "type": "row"
+       }
+      }
+     ]
+    },
+    {
+     "folder": "/home/demo/work/folder-1",
+     "id": "id-24",
+     "name": "made-up text",
+     "tabs": [
+      {
+       "id": "id-25",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1b"
+          },
+          "id": "id-26",
+          "type": "block"
+         }
+        ],
+        "id": "id-25",
+        "type": "row"
+       }
+      }
+     ]
+    },
+    {
+     "folder": "/home/demo/work/folder-3",
+     "id": "id-27",
+     "name": "made-up text",
+     "tabs": [
+      {
+       "id": "id-28",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1d"
+          },
+          "id": "id-29",
+          "type": "block"
+         }
+        ],
+        "id": "id-28",
+        "type": "row"
+       }
+      },
+      {
+       "id": "id-30",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1i"
+          },
+          "id": "id-31",
+          "type": "block"
+         }
+        ],
+        "id": "id-30",
+        "type": "row"
+       }
+      }
+     ]
+    },
+    {
+     "folder": "/home/demo/work/folder-4",
+     "id": "id-32",
+     "name": "made-up text",
+     "tabs": [
+      {
+       "id": "id-33",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1e"
+          },
+          "id": "id-34",
+          "type": "block"
+         }
+        ],
+        "id": "id-33",
+        "type": "row"
+       }
+      }
+     ]
+    },
+    {
+     "folder": "/home/demo/work/folder-5",
+     "id": "id-35",
+     "name": "made-up text",
+     "tabs": [
+      {
+       "id": "id-36",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1f"
+          },
+          "id": "id-37",
+          "type": "block"
+         }
+        ],
+        "id": "id-36",
+        "type": "row"
+       }
+      }
+     ]
+    },
+    {
+     "folder": "/home/demo/work/folder-6",
+     "id": "id-38",
+     "name": "made-up text",
+     "tabs": [
+      {
+       "id": "id-39",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1g"
+          },
+          "id": "id-40",
+          "type": "block"
+         }
+        ],
+        "id": "id-39",
+        "type": "row"
+       }
+      }
+     ]
+    },
+    {
+     "folder": "/home/demo/work/folder-7",
+     "id": "id-41",
+     "name": "made-up text",
+     "tabs": [
+      {
+       "id": "id-42",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1h"
+          },
+          "id": "id-43",
+          "type": "block"
+         }
+        ],
+        "id": "id-42",
+        "type": "row"
+       }
+      }
+     ]
+    },
+    {
+     "folder": "/home/demo/work/folder-9",
+     "id": "id-44",
+     "name": "made-up text",
+     "tabs": [
+      {
+       "id": "id-45",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1k"
+          },
+          "id": "id-46",
+          "type": "block"
+         }
+        ],
+        "id": "id-45",
+        "type": "row"
+       }
+      }
+     ]
+    },
+    {
+     "folder": "/home/demo/work/folder-10",
+     "id": "id-47",
+     "name": "made-up text",
+     "tabs": [
+      {
+       "id": "id-48",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1l"
+          },
+          "id": "id-49",
+          "type": "block"
+         }
+        ],
+        "id": "id-48",
+        "type": "row"
+       }
+      }
+     ]
+    },
+    {
+     "folder": "/home/demo/work/folder-11",
+     "id": "id-50",
+     "name": "made-up text",
+     "tabs": [
+      {
+       "id": "id-51",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1m"
+          },
+          "id": "id-52",
+          "type": "block"
+         }
+        ],
+        "id": "id-51",
+        "type": "row"
+       }
+      }
+     ]
+    },
+    {
+     "folder": "/home/demo/work/folder-12",
+     "id": "id-53",
+     "name": "made-up text",
+     "tabs": [
+      {
+       "id": "id-54",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1n"
+          },
+          "id": "id-55",
+          "type": "block"
+         }
+        ],
+        "id": "id-54",
+        "type": "row"
+       }
+      }
+     ]
+    },
+    {
+     "folder": "/home/demo/work/folder-2",
+     "id": "id-56",
+     "name": "made-up text",
+     "tabs": [
+      {
+       "id": "id-57",
+       "name": "made-up text",
+       "root": {
+        "children": [
+         {
+          "content": {
+           "terminal": "t1o"
+          },
+          "id": "id-58",
+          "type": "block"
+         }
+        ],
+        "id": "id-57",
+        "type": "row"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "version": 1030
+ },
+ "machine.list": {
+  "machines": []
+ },
+ "terminal.get": {
+  "address": "t1a",
+  "argv": [
+   "made-up text",
+   "made-up text",
+   "made-up text",
+   "w1:p1",
+   "made-up text",
+   "made-up text",
+   "made-up text",
+   "made-up text"
+  ],
+  "cols": 200,
+  "created_ms": 1700000061000,
+  "cwd": "/home/demo/work/folder-1",
+  "die_with_parent": false,
+  "exit_code": null,
+  "finished_ms": null,
+  "foreground": {
+   "argv": [
+    "made-up text",
+    "made-up text",
+    "made-up text",
+    "w1:p1",
+    "made-up text",
+    "made-up text",
+    "made-up text",
+    "made-up text"
+   ],
+   "cwd": "/home/demo/work/folder-1",
+   "name": "made-up text",
+   "pid": 1700000062000
+  },
+  "identity": "made-up text",
+  "keep": false,
+  "labels": {
+   "herdr.bridge": "made-up text",
+   "herdr.tui.pane": "w1:p1",
+   "herdr.tui.session": "made-up text"
+  },
+  "name": null,
+  "notify": false,
+  "parent": null,
+  "pid": 1700000063000,
+  "reason": null,
+  "reported": true,
+  "rm": false,
+  "rows": 120,
+  "screen": "exact",
+  "signal": null,
+  "state": "live",
+  "status": {
+   "app": "claude",
+   "state": "idle",
+   "title": "made-up text"
+  },
+  "status_ms": 1700000064000,
+  "template": null,
+  "title": "made-up text",
+  "turn": 92
+ },
+ "terminal.read": {
+  "complete": true,
+  "how": "screen",
+  "text": "made-up text"
+ }
+}

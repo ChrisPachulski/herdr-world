@@ -11,6 +11,7 @@ import { digest, meterOf, plainOf, topicOf } from '../world/screen.js';
 import { FLEET } from '../demo/tasks.mjs';
 import { machineAt, play } from '../demo/play.mjs';
 import { startDemo } from '../demo/start.mjs';
+import { tokenOf } from './fixture.mjs';
 
 const START = Date.parse('2026-01-05T09:00:00Z');
 const sessions = FLEET.flatMap((machine) => machine.spaces.flatMap((space) => space.sessions.map((session) => ({ machine, session }))));
@@ -97,8 +98,7 @@ async function open(t, options) {
     await demo.stop();
     rmSync(demo.folder, { recursive: true, force: true });
   });
-  const html = await (await fetch(demo.base)).text();
-  const token = html.match(/herdr-world-token" content="([0-9a-f]+)"/)[1];
+  const token = await tokenOf(demo.base);
   const stream = (await fetch(demo.base + '/events?t=' + token)).body.pipeThrough(new TextDecoderStream()).getReader();
   reader.cancel = () => stream.cancel();
   let buffer = '';

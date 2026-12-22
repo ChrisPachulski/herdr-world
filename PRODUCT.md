@@ -39,6 +39,10 @@ typed in the world goes to that pane or is refused with the reason.
 
 - Herdr 0.9.5 on each machine; the other machines are reached through Herdr's saved
   machine profiles.
+- herdr-core (`hc` from 0.1.21) in place of Herdr where only it is there, or where `HERDR_BIN`
+  names it. Every call to either goes through `bridge/herdr.mjs`, which checks the version and
+  the shape of each answer, says what it does not know, and types nothing into a Herdr it does
+  not know.
 - Herdr reports each agent as `idle`, `working`, `blocked`, `done` or `unknown`, with
   no timestamps, so time-in-state is tracked by the bridge.
 - The bridge refuses a typed reply to a blocked agent; a dialog is answered with keys.
