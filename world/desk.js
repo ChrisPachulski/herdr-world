@@ -16,7 +16,7 @@ export const ARM = 700;                             // ms a card must stand as i
 const LINGER = 1600;                                // ms a card that is done with keeps its place, saying what became of it
 
 // The answers a question can be given here, the same as in the session's own window, each with
-// what the desk says of it when it is picked, and Cancel last. None while the question is unread.
+// what the desk says of it when it is picked, and Cancel last. None until its screen has been read.
 export function givenHere(dialog) {
   if (!dialog?.revision) return [];
   const answers = answersOf(dialog);
@@ -193,7 +193,7 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
       pre.setAttribute('aria-label', dialog.wants ? 'What it wants to do' : 'The foot of its screen');
       main.append(pre);
     }
-    if (dialog?.partly && !dialog.cut && dialog.sure !== false) main.append(make('p', 'Its screen does not show all of this. Open the session to see the rest.', 'desk-partly'));
+    if (dialog?.partly && dialog.sure !== false && !notesOf(dialog).length) main.append(make('p', 'Its screen does not show all of this. Open the session to see the rest.', 'desk-partly'));
     unit.keys = make('div', '', 'desk-keys');
     unit.keys.append(...card.answers.map((answer) => {
       const button = make('button');

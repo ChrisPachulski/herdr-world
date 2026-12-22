@@ -58,8 +58,9 @@ export function createHud({ token, canvas, stale }) {
   let keyNow = null;
   window.addEventListener('keydown', (event) => {
     // Run before Systems and the other overlays can consume a key.
-    // A number stays for the handler of the answers below: it may be the second digit of one.
-    if ((chosen || begun) && (!/^(?:Enter|\d)$/.test(event.key) || typing(event.target) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)) choose(null);
+    // A number drops the pick too, and is then the second digit of it where the answers take it so.
+    carried = /^\d$/.test(event.key) ? chosen?.dataset.key ?? begun : null;
+    if ((chosen || begun) && (event.key !== 'Enter' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)) choose(null);
     keyNow = event;
     setTimeout(() => keyNow === event && (keyNow = null));
   }, true);
@@ -85,6 +86,7 @@ export function createHud({ token, canvas, stale }) {
   let armedAt = 0;                                  // keyboard answers are ignored until this time
   let chosen = null;                                // the answer button picked from the keyboard, not yet sent
   let begun = null;                                 // the first digit of an answer past the ninth, when it picks none by itself
+  let carried = null;                               // what was picked or begun when the number key being handled came
   let view = null;                                  // the open agent's screen, digested
   let gauge = null;                                 // the open agent's status line, as last read off its screen
   let talkShown = '';
@@ -477,7 +479,7 @@ export function createHud({ token, canvas, stale }) {
     } else readScreen(false);
   });
   window.addEventListener('blur', () => choose(null));
-  window.addEventListener('pointerdown', () => { if (chosen) choose(null); }, true);
+  window.addEventListener('pointerdown', () => { if (chosen || begun) choose(null); }, true);
 
   async function press(key, say, revision) {
     const found = lookup(openKey);
@@ -1760,7 +1762,7 @@ export function createHud({ token, canvas, stale }) {
       if (event.repeat) return;
       const found = lookup(openKey);
       const buttons = [...el('panel-keys').children].filter((entry) => !entry.disabled);
-      const number = /^(?:Digit|Numpad)\d$/.test(event.code) && performance.now() > armedAt ? numbered(buttons.map((entry) => entry.dataset.key), chosen?.dataset.key ?? begun, event.code.slice(-1)) : null;
+      const number = /^(?:Digit|Numpad)\d$/.test(event.code) && performance.now() > armedAt ? numbered(buttons.map((entry) => entry.dataset.key), carried, event.code.slice(-1)) : null;
       const cap = number ? number.key : { Enter: 'enter', NumpadEnter: 'enter', ArrowUp: 'up', ArrowDown: 'down' }[event.code];
       const button = cap && buttons.find((entry) => entry.dataset.key === cap);
       const enter = cap === 'enter';
