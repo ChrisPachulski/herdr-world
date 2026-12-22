@@ -16,8 +16,9 @@ import { guardAnswer } from './answer-keys.js';
 import { LEVEL, LEVELS } from './graphics.js';
 import { LEVELS as LOUDNESS } from './sound.js';
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
-const ARROWS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below']];  // short, so the answers take two rows, not three
-const SPARE_KEYS = [...ARROWS, ['enter', 'Enter', 'Accept the highlighted answer'], ['1', '1', 'First answer'], ['2', '2', 'Second answer'], ['3', '3', 'Third answer']];
+// The keys for a question this page could not read. The owner reads the foot of the screen and
+// moves or accepts there; no number and no letter, which on an unread screen would be a guess.
+const RAW_KEYS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below'], ['left', 'Left', 'To the left'], ['right', 'Right', 'To the right'], ['tab', 'Tab', 'Next part'], ['enter', 'Enter', 'Accept what its screen highlights']];
 const LAUNCHER = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;   // one word: the alias or command that starts an agent
 const LAST = 'herdr-world-launcher';                // where this browser keeps the launcher used last
 const typing = (target) => target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement;
@@ -456,8 +457,9 @@ export function createHud({ token, canvas, stale }) {
       el('panel-talk').replaceChildren(line('note', `Its screen could not be read: ${out.error || 'no answer'}`));
       return;
     }
-    el('panel-screen').textContent = out.text.replace(/\s+$/, '').split('\n').slice(-24).join('\n') || 'Its screen is empty.';
     const now = lookup(openKey);
+    // A question that could not be read shows the foot of the very read its keys are bound to.
+    if (!now?.agent.dialog?.unread) el('panel-screen').textContent = out.text.replace(/\s+$/, '').split('\n').slice(-24).join('\n') || 'Its screen is empty.';
     view = digest(out.ansi ?? out.text, now && now.agent.status === 'blocked' ? now.agent.dialog?.question ?? '' : '');
     gauge = meterOf(out.text) ?? gauge;
     paintTalk(first);
@@ -474,14 +476,16 @@ export function createHud({ token, canvas, stale }) {
   window.addEventListener('blur', () => choose(null));
   window.addEventListener('pointerdown', () => { if (chosen) choose(null); }, true);
 
-  async function press(key, say, revision) {
+  // `what` is { answer: its place among the answers } for a question the bridge read, and the
+  // bridge works out the keys; or { keys: [one] } for a bare key.
+  async function press(what, say, revision) {
     const found = lookup(openKey);
     if (!live || !found || !revision || revision !== found.agent.dialog?.revision || pressing.has(openKey)) return;
     const { machine, agent } = found;
     choose(null);
     pressing.add(agent.key);
     paintKeys(found);
-    const out = await call('/api/keys', { machine: machine.id, pane: agent.pane, keys: [key], seq: agent.seq, revision });
+    const out = await call('/api/keys', { machine: machine.id, pane: agent.pane, ...what, seq: agent.seq, revision });
     pressing.delete(agent.key);
     if (out.ok) sent.set(agent.key, { what: `“${say}”`, at: Date.now() });
     toast(out.ok ? `Sent ${say} to ${machine.name}` : out.error || 'The bridge did not answer.');
@@ -520,7 +524,6 @@ export function createHud({ token, canvas, stale }) {
 
   function paintKeys(found) {
     const options = found.agent.dialog?.options ?? [];
-    const choices = found.agent.dialog?.choices ?? [];
     const revision = found.agent.dialog?.revision;
     const disabled = !live || pressing.has(found.agent.key);
     const shown = JSON.stringify([found.agent.key, found.agent.seq, revision, disabled, nameOf(found.agent)]);
@@ -534,13 +537,12 @@ export function createHud({ token, canvas, stale }) {
       return;
     }
     const who = `${found.machine.name}, ${nameOf(found.agent)}`;
-    // Numbered answers are pressed by number. An arrow-key list gets Up, Down and an Enter
-    // that names the answer it would accept. Anything else gets the spare keys.
-    const on = choices.find((choice) => choice.on);
-    const list = options.length ? options.map((option) => [option.key, option.key, option.label, option.detail ?? ''])
-      : on ? [...ARROWS, ['enter', 'Enter', `Accept “${on.label}”`]]
-        : SPARE_KEYS;
-    el('panel-keys').replaceChildren(...[...list, ['esc', 'Esc', 'Cancel']].map(([key, cap, label, detail = '']) => {
+    // Each answer the bridge read is a button. Its cap is the number printed beside it on the
+    // agent's own screen, or its place in a list that has no numbers; the bridge is told which
+    // answer, never which key. A question that could not be read gets the bare keys instead.
+    const list = options.length ? options.map((option, i) => [option.key || String(i + 1), option.key || String(i + 1), option.label, option.detail ?? '', { answer: i }])
+      : RAW_KEYS.map(([key, cap, label]) => [key, cap, label, '', { keys: [key] }]);
+    el('panel-keys').replaceChildren(...[...list, ['esc', 'Esc', 'Cancel', '', { keys: ['esc'] }]].map(([key, cap, label, detail, what]) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.key = key;
@@ -563,7 +565,7 @@ export function createHud({ token, canvas, stale }) {
       // from the keyboard only the two-key rule below can send it.
       guardAnswer(button);
       button.disabled = disabled;
-      button.addEventListener('click', () => press(key, button.dataset.say, revision));
+      button.addEventListener('click', () => press(what, button.dataset.say, revision));
       return button;
     }));
   }
@@ -781,10 +783,13 @@ export function createHud({ token, canvas, stale }) {
       el('panel-question').textContent = !dialog ? 'Reading its question.'
         : dialog.error ? 'The question could not be read. Trying again.'
           : !dialog.revision ? 'Restart the bridge to enable verified answers.'
-            : dialog.question || 'Read the foot of the screen before you answer.';
+            : dialog.question || 'This page cannot read this question. Read the foot of its screen before you answer.';
+      // The foot of the screen stands in for a question that was not read, with the reason.
       el('panel-screen').hidden = !dialog || Boolean(dialog.question);
-      el('panel-why').hidden = !dialog?.why;
-      el('panel-why').textContent = dialog?.why ?? '';
+      if (dialog?.unread) el('panel-screen').textContent = (dialog.tail ?? []).join('\n') || 'Its screen is empty.';
+      const why = dialog?.unread ? `Not read: ${dialog.unread}.` : dialog?.why ?? '';
+      el('panel-why').hidden = !why;
+      el('panel-why').textContent = why;
       el('panel-wants').hidden = !dialog?.wants;
       el('panel-wants').textContent = dialog?.wants ?? '';
       paintKeys(found);

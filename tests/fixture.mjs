@@ -10,6 +10,12 @@ import { fileURLToPath } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 
+// A made-up question laid out as Claude Code lays one out: a rule, the question, numbered answers
+// with the pointer on one of them, and its line of key hints.
+export function asks(question, answers = ['Yes', 'No'], on = 0, above = '') {
+  return [above, '─'.repeat(60), ` ${question}`, ...answers.map((answer, i) => ` ${i === on ? '❯' : ' '} ${i + 1}. ${answer}`), '', ' Esc to cancel'].filter((line, i) => i || line).join('\n');
+}
+
 export async function fixture(t) {
   const home = mkdtempSync(join(tmpdir(), 'world-fixture-'));
   const write = (file, body) => {
@@ -26,23 +32,42 @@ export async function fixture(t) {
       workspace_id: 'w1', tab_id: 'w1:t' + (i + 1), pane_id: 'w1:p' + (i + 1), agent_status,
       name: ['Alpha', 'Beta'][i], agent: 'agent', cwd: '/sample', focused: false, state_change_seq: i + 1,
     })),
-    screens: { 'w1:p1': 'Read A?\n1. Yes\n2. No', 'w1:p2': 'Working on the sample.' },
+    screens: { 'w1:p1': asks('Read A?'), 'w1:p2': 'Working on the sample.' },
   };
   const save = () => write('state.json', state);
   save();
   const log = join(home, 'input');
   const inputs = () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((s) => JSON.parse(s)) : [];
+  // The stand-in moves the pointer when it is sent Up or Down; this takes its screens back in.
+  const reload = () => Object.assign(state.screens, JSON.parse(readFileSync(join(home, 'state.json'), 'utf8')).screens);
   const bin = join(home, 'agent.mjs');
   writeFileSync(bin, `#!/usr/bin/env node
-import { readFileSync, appendFileSync } from 'node:fs';
+import { readFileSync, appendFileSync, writeFileSync, renameSync } from 'node:fs';
 const [group, cmd, pane, ...args] = process.argv.slice(2);
-const { screens, ...snapshot } = JSON.parse(readFileSync(new URL('state.json', import.meta.url)));
+const state = JSON.parse(readFileSync(new URL('state.json', import.meta.url)));
+const { screens, ...snapshot } = state;
+// Up and Down move the pointer over numbered answers and go round at the ends, as a list does.
+function move(screen, step) {
+  const lines = screen.split('\\n');
+  const rows = lines.map((line, i) => (/^ [❯ ] \\d+\\. /.test(line) ? i : -1)).filter((i) => i >= 0);
+  const at = rows.findIndex((i) => lines[i][1] === '❯');
+  if (at < 0) return screen;
+  const to = rows[(at + step + rows.length) % rows.length];
+  lines[rows[at]] = ' ' + ' ' + lines[rows[at]].slice(2);
+  lines[to] = ' ' + '❯' + lines[to].slice(2);
+  return lines.join('\\n');
+}
 snapshot.panes = snapshot.agents;
 if (group === 'machine' && cmd === 'list') console.log('[]');
 else if (group === 'api' && cmd === 'snapshot') console.log(JSON.stringify({ result: { snapshot } }));
 else if (group === 'agent' && cmd === 'read') console.log(screens[pane]);
 else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
   appendFileSync(new URL('input', import.meta.url), JSON.stringify({ cmd, pane, args }) + '\\n');
+  if (cmd === 'send-keys') {
+    for (const key of args) if (key === 'up' || key === 'down') screens[pane] = move(screens[pane], key === 'up' ? -1 : 1);
+    writeFileSync(new URL('state.json.part', import.meta.url), JSON.stringify(state));
+    renameSync(new URL('state.json.part', import.meta.url), new URL('state.json', import.meta.url));
+  }
   console.log('{}');
 } else process.exitCode = 1;
 `, { mode: 0o700 });
@@ -69,7 +94,7 @@ else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
     child.once('error', reject);
     child.once('close', () => reject(new Error(logText || 'Bridge stopped at startup')));
   });
-  return { base, state, save, inputs };
+  return { base, state, save, inputs, reload };
 }
 
 export async function connect(t, base) {
@@ -98,7 +123,8 @@ export async function connect(t, base) {
   }
   const keys = (body) => fetch(base + '/api/keys', {
     method: 'POST', headers: { 'x-herdr-world': token, origin: base, 'content-type': 'application/json' },
-    body: JSON.stringify({ machine: 'demo', pane: 'w1:p1', keys: ['1'], ...body }),
+    // By default: the first answer of the question shown. `keys` in the body sends a bare key.
+    body: JSON.stringify({ machine: 'demo', pane: 'w1:p1', ...(body.keys ? {} : { answer: 0 }), ...body }),
   });
   return { until, keys };
 }

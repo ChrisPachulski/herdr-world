@@ -19,8 +19,13 @@ const HINT = /^(?:[\w↑↓/+⏎]+(?: [\w↑↓/+]+)? to [a-z']+(?: [a-z']+){0,3
 const CLOSES = /\besc to (?:cancel|exit|go back)\b/i;
 const ACCEPTS = /\benter to (?:confirm|select|continue|submit)\b/i;
 
+// A question with a preview shows it in a box beside the answers (seen on the owner's screens,
+// bridge/server.test.mjs): what stands two or more spaces to the right of a line, from a box's
+// edge on, is that preview and no part of the answer.
+const beside = (line) => line.replace(/\s{2,}[│┃┌┐└┘├┤╭╮╰╯].*$/, '');
+
 export function read(raw) {
-  const lines = raw.map(unbox);
+  const lines = raw.map((line) => beside(unbox(line)));
   let end = lastInk(lines);
   if (end < 0) return null;
   // Under a live question stand its key hints (a narrow pane wraps them over two or three
@@ -36,6 +41,8 @@ export function read(raw) {
       break;
     }
   }
+  // With a preview, a line about notes stands between the answers and the hints.
+  if (hints && end >= 0 && /^\s*Notes: [\w ]+$/.test(lines[end])) end = lastInk(lines, end - 1);
   const inBox = end >= 0 && boxEnd(raw[end]);
   if (inBox) end = lastInk(lines, end - 1);
   else if (!CLOSES.test(hints) && !ACCEPTS.test(hints)) return claims(raw) ? { unread: 'the foot of the screen is not a question Claude Code is asking now' } : null;
@@ -90,5 +97,4 @@ export const facts = {
   // counts on either and reads the screen back after every move.
   moves: { up: 'up', down: 'down' },
   accept: 'enter',
-  squeezed: squeeze,
 };

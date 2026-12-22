@@ -2,7 +2,7 @@
 // All answers and prompts go to the disposable CLI in fixture.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connect, fixture } from './fixture.mjs';
+import { asks, connect, fixture } from './fixture.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 async function visit(t) {
@@ -37,7 +37,7 @@ test('changing the question with identical buttons disarms Enter and a new choic
   };
   await pick();
   assert.deepEqual(inputs(), []);
-  state.screens['w1:p1'] = 'Read B?\n1. Yes\n2. No';
+  state.screens['w1:p1'] = asks('Read B?');
   save();
   assert.equal((await keys({ seq: first.seq, revision: first.dialog.revision })).status, 409);
   await page.waitForFunction(() => document.querySelector('#panel-question').textContent === 'Read B?');
@@ -260,7 +260,7 @@ test('background alerts are opt-in and omit session names, paths and prompts', {
   await page.waitForFunction(() => window.notices.length > 0);
   agent.agent_status = 'blocked';
   agent.state_change_seq++;
-  state.screens['w1:p2'] = 'Open the private file?\n1. Yes\n2. No';
+  state.screens['w1:p2'] = asks('Open the private file?');
   save();
   await page.waitForFunction(() => window.notices.length >= 2);
   const notices = await page.evaluate(() => window.notices);

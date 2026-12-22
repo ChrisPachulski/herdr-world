@@ -32,9 +32,10 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { meterOf, plainOf } from '../world/screen.js';
-import { createDialogs, createStream, indexSnapshot } from './live.mjs';
+import { createDialogs, createStream, indexSnapshot, readDialog as readScreen } from './live.mjs';
+import { RAW_KEYS, deliver, deliverKey } from './dialog/answer.mjs';
 import { createPacked } from './packed.mjs';
-export { parseDialog } from './live.mjs';
+export { readDialog as parseDialog } from './live.mjs';
 import { CATALOG } from '../world/ships/catalog.js';
 import { LEVELS, DEFAULT } from '../world/graphics.js';
 import { tidyName, defaultTab, defaultSpace, mayName, due, screenText, sessionPrompt, spacePrompt, findClaude, asker, RECHECK } from './names.mjs';
@@ -1061,8 +1062,15 @@ async function readMeter(machine) {
   publish();
 }
 
+// A waiting pane's visible screen, with its styling where Herdr gives it: OpenCode shows which
+// answer is highlighted by colour alone.
+function waitingScreen(machine, agent) {
+  const read = (...more) => run(['agent', 'read', agent.pane, '--source', 'visible', '--lines', '120', ...more], label(machine));
+  return read('--format', 'ansi').catch(() => read());
+}
+
 async function readDialog(machine, agent) {
-  const screen = await dialogs.read(agent, () => run(['agent', 'read', agent.pane, '--source', 'visible', '--lines', '120'], label(machine)));
+  const screen = await dialogs.read(agent, () => waitingScreen(machine, agent));
   if (screen !== null) keepMeter(agent, screen);
   publish();
 }
@@ -1681,8 +1689,13 @@ async function api(req, res, url) {
     return;
   }
   if (url.pathname === '/api/keys') {
+    // Three things come here. An answer to a question the page read: `answer`, the place of the
+    // answer the owner picked, and the bridge works out the keys (dialog/answer.mjs). One bare key
+    // for a question the page could not read, or Esc to cancel one it could. And Stop: Esc to a
+    // working agent. The page never names a number or a letter key.
     const keys = Array.isArray(body.keys) ? body.keys : [];
-    if (keys.length !== 1 || !keys.every((key) => typeof key === 'string' && KEY.test(key))) {
+    const answering = Number.isInteger(body.answer);
+    if (answering ? keys.length || body.answer < 0 : keys.length !== 1 || typeof keys[0] !== 'string' || !KEY.test(keys[0])) {
       send(res, 400, { error: 'Those keys are not ones this page may send.' });
       return;
     }
@@ -1691,24 +1704,56 @@ async function api(req, res, url) {
     const matches = (now) => now && (stopping
       ? now.status === 'working' && now.seq === body.seq
       : dialogs.matches(now, body));
-    const changed = () => {
+    const changed = (more = {}) => {
       machine.nextPoll = 0;
-      send(res, 409, { code: 'question_changed', error: 'The session changed. Check it again before sending.' });
+      send(res, 409, { code: 'question_changed', error: 'The session changed. Check it again before sending.', ...more });
     };
     if (sendingKeys.has(agent.key) || !matches(agent)) return changed();
+    const seen = stopping ? null : dialogs.seen(agent);
+    if (!stopping) {
+      const fits = !seen ? false : answering ? !seen.unread && body.answer < seen.options.length : seen.unread ? RAW_KEYS.has(keys[0]) : keys[0] === 'esc';
+      if (!fits) {
+        send(res, 400, { error: seen && !seen.unread ? 'Pick one of the answers shown. A bare key is not sent to a question this page can read.' : 'That is not one of the answers shown.' });
+        return;
+      }
+    }
     sendingKeys.add(agent.key);
     try {
-      // A snapshot can be several seconds old. Verify the state and the actual
-      // screen again, including when a pointer has moved without changing seq.
-      const [answer] = await Promise.all([
-        run(['api', 'snapshot'], label(machine), POLL_TIMEOUT),
-        stopping ? null : readDialog(machine, agent),
-      ]);
-      const fresh = JSON.parse(answer).result.snapshot.agents.find((item) => item.pane_id === agent.pane);
-      if (!fresh || fresh.agent_status !== agent.status || (fresh.state_change_seq ?? 0) !== agent.seq || !matches(find(machine.id, agent.pane).agent)) return changed();
+      // A snapshot can be several seconds old, so every look is a fresh one: the agent's state
+      // and question number from Herdr, and the screen itself.
+      const snapshotNow = async () => JSON.parse(await run(['api', 'snapshot'], label(machine), POLL_TIMEOUT)).result.snapshot.agents.find((item) => item.pane_id === agent.pane);
+      const sent = [];
+      const io = {
+        async look() {
+          const [fresh, screen] = await Promise.all([snapshotNow(), waitingScreen(machine, agent)]);
+          if (!fresh || fresh.agent_status !== agent.status || (fresh.state_change_seq ?? 0) !== agent.seq) return null;
+          return readScreen(screen, { hint: agent.kind });
+        },
+        async send(batch) {
+          sent.push(batch);
+          await run(['agent', 'send-keys', agent.pane, ...batch], label(machine), 20000);
+        },
+        wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      };
+      let out;
+      if (stopping) {
+        const fresh = await snapshotNow();
+        if (!fresh || fresh.agent_status !== agent.status || (fresh.state_change_seq ?? 0) !== agent.seq || !matches(find(machine.id, agent.pane).agent)) return changed();
+        await io.send(keys);
+        out = { sent: true, how: 'stop' };
+      } else {
+        out = answering ? await deliver(seen, body.answer, io) : await deliverKey(seen, keys[0], io);
+      }
+      const what = sent.map((batch) => `[${batch.join(' ')}]`).join(' ');
+      if (!out.sent) {
+        // Keys that went before it stopped only moved the highlight (or typed a letter with no
+        // Enter); the page is told, and reads the question again.
+        if (sent.length) console.log(`moved the highlight on ${machine.id}/${agent.pane} with ${what}, then stopped: ${out.why}`);
+        dialogs.delete(agent.key);
+        return changed({ moved: sent.length, why: out.why });
+      }
       if (!stopping) dialogs.delete(agent.key);        // never accept this receipt twice
-      const out = await run(['agent', 'send-keys', agent.pane, ...keys], label(machine), 20000);
-      console.log(`sent keys [${keys.join(' ')}] to ${machine.id}/${agent.pane}`);
+      console.log(`sent keys ${what} to ${machine.id}/${agent.pane} (${out.how})`);
       // Look again before the page hears back. If the key answered the dialog, the agent
       // is no longer waiting and its answers must go. If it only moved the pointer, the
       // agent's state is unchanged, so the dialog is read again to show what Enter accepts.
@@ -1719,9 +1764,10 @@ async function api(req, res, url) {
         if (now?.status === 'blocked' && dialogs.needsRead(now)) await readDialog(machine, now);
       }
       machine.nextPoll = 0;
-      send(res, 200, { ok: true, result: out.trim().slice(0, 400) });
+      send(res, 200, { ok: true, how: out.how, keys: sent });
     } catch (error) {
       machine.nextPoll = 0;
+      dialogs.delete(agent.key);
       send(res, 502, { error: reason(error) });
     } finally {
       sendingKeys.delete(agent.key);
