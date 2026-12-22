@@ -105,3 +105,14 @@ test('what goes into a held page is written out whole, and nothing else is let i
   assert.equal(vm.runInNewContext(written(value)).at[2], Infinity);
   assert.throws(() => written(new Map()), /plain values/);
 });
+
+test('code that moves the page on by itself is asked without another frame beside its own', async () => {
+  const p = await page();
+  await p.steady.hold();
+  const walked = await p.steady.ask(async (count) => {
+    const from = performance.now();
+    for (let k = 0; k < count; k += 1) await window.__steady.frame(false);
+    return performance.now() - from;
+  }, 30);
+  assert.ok(Math.abs(walked - 500) < 1e-6);
+});

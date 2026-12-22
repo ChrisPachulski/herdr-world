@@ -89,19 +89,19 @@ export async function walk(ship, { port = null, fps = true, say = () => {} } = {
     await page.mouse.move(640, 400);                // the cursor in the middle of the view, where the eye looks: what it rests on is what F works
     const spec = (await import(new URL(`../../world/ships/${ship}.js`, import.meta.url).href)).default;
     const beamed = spec.interior.entry === 'beam';
-    const areas = await page.evaluate(aboard, { ship });
-    const up = await page.evaluate(() => __tour.rise());
+    const areas = await page.steady.ask(aboard, { ship });
+    const up = await page.steady.ask(() => __tour.rise());
     if (up.sitting) fault('seat', 'ship', `the owner cannot get up from ${up.sitting}, where the ship is boarded`);
     if (up.where === 'porch') fault('seat', 'ship', 'getting up from the seat put the owner outside');
-    got.doors = await page.evaluate(beamed ? () => __tour.beam() : () => __tour.doors());
+    got.doors = await page.steady.ask(beamed ? () => __tour.beam() : () => __tour.doors());
     got.faults.push(...doorFaults(got.doors, beamed));
     say(`${beamed ? 'beam' : 'doors'} ${JSON.stringify(got.doors)}`);
-    if ((await page.evaluate(() => __tour.here())).where !== 'room') await page.evaluate((id) => __tour.place(id), areas[0]);
+    if ((await page.steady.ask(() => __tour.here())).where !== 'room') await page.steady.ask((id) => __tour.place(id), areas[0]);
     let left = [...areas];
     const again = new Map();
     while (left.length) {
       const from = Date.now();
-      const leg = await page.evaluate((wanted) => __tour.next(wanted), left);
+      const leg = await page.steady.ask((wanted) => __tour.next(wanted), left);
       leg.seconds = +((Date.now() - from) / 1000).toFixed(1);
       say(`${leg.ok ? 'reached' : 'not reached'} ${JSON.stringify(leg)}`);
       if (leg.id === null) {                        // no way over the plan from here to any room left
@@ -114,7 +114,7 @@ export async function walk(ship, { port = null, fps = true, say = () => {} } = {
       if (!leg.ok && (again.get(leg.id) ?? 0) < 2) {
         again.set(leg.id, (again.get(leg.id) ?? 0) + 1);
         got.retried.push({ id: leg.id, why: leg.why });
-        if (again.get(leg.id) === 2) await page.evaluate((id) => __tour.place(id), got.rooms.findLast((room) => room.ok)?.id ?? areas[0]);
+        if (again.get(leg.id) === 2) await page.steady.ask((id) => __tour.place(id), got.rooms.findLast((room) => room.ok)?.id ?? areas[0]);
         continue;
       }
       left = left.filter((id) => id !== leg.id);
@@ -124,8 +124,8 @@ export async function walk(ship, { port = null, fps = true, say = () => {} } = {
         room.why = leg.why;
         const { kind, whose } = legFault(leg.why);
         fault(kind, whose, `room ${leg.id}: ${leg.why}`);
-        await page.evaluate((id) => __tour.place(id), leg.id);
-        room.placed = await page.evaluate((id) => __tour.stood(id), leg.id);
+        await page.steady.ask((id) => __tour.place(id), leg.id);
+        room.placed = await page.steady.ask((id) => __tour.stood(id), leg.id);
       } else {
         if (!leg.shown) fault('room', 'ship', `room ${leg.id} is not drawn with the owner standing in it`);
       }
@@ -135,7 +135,7 @@ export async function walk(ship, { port = null, fps = true, say = () => {} } = {
         got.rates.push({ id: leg.id, ms: +took[RATE / 2].toFixed(1), ...drawn });
       }
     }
-    got.strides = await page.evaluate(() => __tour.strides());
+    got.strides = await page.steady.ask(() => __tour.strides());
     got.unpointed = await page.evaluate(() => [...window.__tour.unpointed]);
     got.faults.push(...strideFaults(got.strides));
     const shaders = await brokenPrograms(page);

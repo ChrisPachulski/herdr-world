@@ -226,6 +226,9 @@ export async function steady(page) {
     async free() { held = false; await raw.evaluate('__steady.free()'); },
     held: () => held,
     now: () => walked,
+    // A question to code that moves the page on by itself, frame by frame (tests/proving): nothing else
+    // may, or the frames between two of its looks would be as many as the machine had time for.
+    ask: (fn, arg) => raw.evaluate(call(fn, arg)),
     cost: (count = 60) => raw.evaluate(`__steady.cost(${count})`),
     step,
   };
