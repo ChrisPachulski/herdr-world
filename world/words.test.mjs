@@ -4,7 +4,7 @@
 //   node --test world/words.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { strung, strand, nameOf, sharedTab, darkLine, clock } from './words.js';
+import { strung, strand, nameOf, sharedTab, darkLine, clock, dayParts } from './words.js';
 
 // 2026-11-28: a machine that is not answering keeps its ships on its berths, dark, and its signs
 // say so and when it was last seen.
@@ -61,4 +61,14 @@ test('a tab that several sessions share does not name any of them', () => {
   assert.equal(sharedTab(shared), 'Fleet Ship Merges');
   assert.equal(sharedTab(alone), '');
   assert.equal(sharedTab({ ...shared, tab: { ...shared.tab, named: false } }), '');
+});
+
+test('the day\'s figures say only what has happened, and a wait from before the bridge looked is a floor', () => {
+  const day = { answered: 7, median: 3.6, worst: 72, hours: 1.4, desk: 5 / 7, floor: false };
+  assert.deepEqual(dayParts(day), ['MEDIAN 4 MIN', 'WORST 1 H 12 MIN', '1.4 H BLOCKED', '71% FROM THE DESK']);
+  assert.equal(dayParts({ ...day, floor: true })[1], 'WORST OVER 1 H 12 MIN');
+  assert.deepEqual(dayParts({ ...day, median: 0.4, worst: 0.9, hours: 0 }), ['MEDIAN UNDER 1 MIN', 'WORST UNDER 1 MIN', '71% FROM THE DESK']);
+  assert.deepEqual(dayParts({ answered: 0, median: null, worst: null, hours: 0.3, desk: null }), ['0.3 H BLOCKED']);
+  assert.deepEqual(dayParts({ answered: 0, median: null, worst: null, hours: 0, desk: null }), []);
+  assert.deepEqual(dayParts(undefined), []);
 });

@@ -51,8 +51,9 @@ else for await (const line of createInterface({ input: process.stdin })) {
 }
 `;
 
-// `edit` changes the made-up state before the bridge starts, and `core` puts it behind hc.
-export async function fixture(t, { core = false, edit = () => {} } = {}) {
+// `edit` changes the made-up state before the bridge starts, `core` puts it behind hc, and `env` is
+// more of the bridge's environment.
+export async function fixture(t, { core = false, edit = () => {}, env = {} } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'world-fixture-'));
   const write = (file, body) => {
     writeFileSync(join(home, file + '.part'), JSON.stringify(body));
@@ -103,24 +104,37 @@ else if (cmd === 'rename' || group === 'agent' && ['send-keys', 'prompt'].includ
   const port = socket.address().port;
   await new Promise((resolve) => socket.close(resolve));
   const base = 'http://127.0.0.1:' + port;
-  const child = spawn(process.execPath, [fileURLToPath(new URL('bridge/server.mjs', root))], {
-    env: { PATH: process.env.PATH, HOME: home, PORT: String(port), HERDR_BIN: bin, HERDR_WORLD_NAMES: 'off',
-      HERDR_WORLD_FLEET: join(home, 'fleet.json'), HERDR_WORLD_KEEP: join(home, 'keep') },
-  });
-  const closed = once(child, 'close');
-  t.after(async () => {
+  let child;
+  let closed;
+  let logText = '';
+  const start = async () => {
+    child = spawn(process.execPath, [fileURLToPath(new URL('bridge/server.mjs', root))], {
+      env: { PATH: process.env.PATH, HOME: home, PORT: String(port), HERDR_BIN: bin, HERDR_WORLD_NAMES: 'off',
+        HERDR_WORLD_FLEET: join(home, 'fleet.json'), HERDR_WORLD_KEEP: join(home, 'keep'), ...env },
+    });
+    closed = once(child, 'close');
+    logText = '';
+    child.stderr.on('data', (chunk) => { logText += chunk; });
+    await new Promise((resolve, reject) => {
+      child.stdout.on('data', (chunk) => { if (chunk.toString().includes(base)) resolve(); });
+      child.once('error', reject);
+      child.once('close', () => reject(new Error(logText || 'Bridge stopped at startup')));
+    });
+  };
+  const stop = async () => {
     child.kill();
     await closed;
+  };
+  t.after(async () => {
+    await stop();
     rmSync(home, { recursive: true, force: true });
   });
-  let logText = '';
-  child.stderr.on('data', (chunk) => { logText += chunk; });
-  await new Promise((resolve, reject) => {
-    child.stdout.on('data', (chunk) => { if (chunk.toString().includes(base)) resolve(); });
-    child.once('error', reject);
-    child.once('close', () => reject(new Error(logText || 'Bridge stopped at startup')));
-  });
-  return { base, state, save, inputs, said: () => logText, bin };
+  await start();
+  const restart = async () => {
+    await stop();
+    await start();
+  };
+  return { base, state, save, inputs, home, keep: join(home, 'keep'), restart, said: () => logText, bin };
 }
 
 // The token in the page. On a loaded machine the bridge cannot tell at once whose browser is

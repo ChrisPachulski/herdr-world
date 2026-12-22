@@ -129,20 +129,20 @@ export function quietEnv(env = process.env) {
   return Object.fromEntries(Object.entries(env).filter(([key]) => !/^HERDR_(?!WORLD_)|^CLAUDECODE$|^CLAUDE_CODE_(?:ENTRYPOINT|EXPERIMENTAL_CODE_MODE)$/.test(key)));
 }
 
-// Ask the model; resolves its reply. Calls are counted against HOURLY.
-export function asker(bin) {
+// Ask the model; resolves its reply. Calls are counted against HOURLY, each asker's own.
+export function asker(bin, { system = SYSTEM, what = 'naming' } = {}) {
   const calls = [];
   const ask = (prompt) => new Promise((resolve, reject) => {
     const now = Date.now();
     while (calls.length && now - calls[0] > 3600000) calls.shift();
     if (calls.length >= HOURLY) {
-      reject(new Error('the hour\'s naming calls are used up'));
+      reject(new Error(`the hour's ${what} calls are used up`));
       return;
     }
     calls.push(now);
     // The prompt goes in on stdin: `--tools` takes a list, and some versions read a prompt
     // argument after it as one more tool.
-    const args = ['-p', '--model', 'haiku', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--system-prompt', SYSTEM, '--tools', ''];
+    const args = ['-p', '--model', 'haiku', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--system-prompt', system, '--tools', ''];
     const child = spawn(bin, args, { cwd: os.tmpdir(), env: quietEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';

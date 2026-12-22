@@ -236,6 +236,44 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - The Razor Crest, the Millennium Falcon, the Enterprise and the TARDIS skin the window
   in their own look; every other ship shows the deck's colours.
 
+### The answering desk
+
+- J, or the tray in the corner, on any screen: one full-screen queue of every waiting question
+  across the fleet, oldest first. A card says on its left how long and where the answer goes
+  (session, machine, space, folder), and on its right what is asked, why, what would run and
+  the answers as buttons. It works without the 3D view. Esc leaves it and answers nothing; O opens
+  the session's own window, and the desk is back when that closes.
+- Questions that are the same to the letter share one card, which lists every session it goes
+  to; any of them can be unticked. The same means the whole dialog as the agent's screen shows
+  it, the same kind of agent and the same folder. A dialog that is not whole on its screen is
+  never put with another. Each send is checked by the bridge on its own, so a session whose
+  question has changed is refused while the rest go through, and the card says which.
+- A click on an answer sends it; from the keyboard it takes a number, then Enter. An answer
+  counts only on a card that has stood still with the same words for 0.7 seconds, and an
+  answered card keeps its place while the pointer is on it, so a second click never lands on
+  the question that moves up.
+
+- **Suggested answers** are advice and are off until the owner turns them on, for that machine, in
+  Systems on the desk: off, your past answers, or those and Claude. Turned on, a line under a
+  question's answers says which one the owner has always given to the very same command, and how
+  often, and what the agent has changed in its folder so far. With Claude, a question the log
+  cannot speak to goes to Claude Haiku with what it would run, the folder and the names of the
+  changed files, at most 40 times an hour, and what the command touches comes back with it. A
+  suggestion is no button: it never picks, sends or moves an answer. A yes is never suggested to
+  what the owner has refused before, nor to a command that deletes, publishes, pushes, or reaches
+  beyond the project.
+- **Standing rules** (R on the desk) are drawn from the wait log: a command with at least three
+  yeses in one folder and not one no anywhere, put in plain words with the line it would be in the
+  agent's own settings. What deletes, publishes, pushes or reaches beyond the project is never put,
+  and only commands that check or build are put with anything after them. The page says what the
+  rules would have done to the log so far, right and wrong, what it cannot know (an answer given at
+  the terminal is not recorded), and the same with each day judged only by the days before it.
+- herdr-world writes a rule only with `"rules": true` in the fleet file, and only once the owner has
+  been shown its very line and file: Claude Code's `.claude/settings.local.json` in that
+  repository, or a rules file of its own for Codex, which holds on the whole machine. It can be
+  taken back from the same page. Then the agent itself stops asking; herdr-world still presses
+  nothing for the owner.
+
 ### Answering
 
 - A waiting session's question is shown large, with the reason it asks and the command
@@ -338,6 +376,17 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   first answering bridge in `fleet.json`.
 - When the bridge restarts, an open page reloads itself and comes back where the owner
   stood, unless a reply is half written.
+- The bridge keeps a wait log on disk: every wait, every question and every answer sent from a
+  page, refused ones too. Time in a state counts from when the bridge first saw it ("over" when
+  it began earlier) and goes on through a restart of the bridge. A waiting question is read
+  again, since it can change while the agent's state does not: six seconds after it came up with a
+  page open, then less and less often, down to once in 45 seconds, in place of the read of that
+  session's status line. With no page open it is once in 20 seconds down to once in five minutes.
+  The other bridges' logs come behind the read of their pairings.
+- The day's figures, off that log, stand at the head of the fleet board in the hall and in Systems
+  on the desk: the median and the worst time from waiting to answered, the hours sessions have
+  stood waiting, and the share answered from the desk. An answer counts on the day it was given;
+  "over" marks a wait that began before any bridge was looking.
 - The bridge keeps polling at its usual rate. While a machine is online, a change in
   its last-seen time alone sends no new fleet picture. On disconnect the page gets
   the last successful time.
@@ -346,7 +395,6 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 
 - Two bridges that give out one free ship at once settle only once each has read the
   other's pairings.
-- Time in a state counts from when the bridge first saw it ("over" when it began earlier).
 - A finished session stays marked finished until it is looked at in Herdr itself.
 - An arriving session has no animation.
 
