@@ -365,7 +365,8 @@ Built 2026-12-22 as `bridge/herdr-tmux.mjs`; the bridge and the page are unchang
 - Other machines are listed in `tmux/machines.json` in the keep folder and reached over
   plain ssh, one call a question, with nothing but tmux and `ps` needed there.
 - Checked on Linux with tmux 3.4: the bridge's tests pass over a real tmux server with
-  scripted panes (`node tests/run.mjs tmux`), and so do the browser checks that draw no 3D.
+  scripted panes (`node tests/run.mjs tmux`), and so do nine of the eleven browser checks; the
+  other two ran out of time waiting for the 3D deck on a machine with no graphics card.
   The reader gives the expected state on the 10 real Claude Code screens in the repository
   and on the Codex screens its own test suite keeps; the README's "Over plain tmux" gives the
   counts and what was not checked.
