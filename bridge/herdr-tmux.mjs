@@ -124,7 +124,7 @@ export function unvis(text) {
   return Buffer.from(bytes).toString('utf8');
 }
 
-const FIELDS = ['pid', 'start_time', 'session_id', 'session_attached', 'window_id', 'window_index', 'automatic-rename', 'window_active', 'pane_id', 'pane_index', 'pane_pid', 'pane_active', 'pane_dead', '@herdr_agent', '@herdr_label', '@herdr_name', 'session_name', 'window_name', 'pane_title', 'pane_current_path', 'host_short'];
+const FIELDS = ['pid', 'start_time', 'session_id', 'session_attached', 'window_id', 'window_index', 'automatic-rename', 'window_active', 'pane_id', 'pane_index', 'pane_pid', 'pane_active', 'pane_dead', '@herdr_agent', '@herdr_label', '@herdr_name', 'session_name', 'window_name', 'pane_title', 'pane_current_path', 'host_short', 'pane_current_command'];
 const FORMAT = FIELDS.map((field) => `#{${field}}`).join(SEP);
 
 // One line of `tmux list-panes -a -F FORMAT` as an object, or null for a line that is not one.
@@ -391,6 +391,17 @@ export function titleOf(title, hosts = []) {
   return text.replace(/^[^\p{L}\p{N}]+\s*/u, '').trim();
 }
 
+// A window's name, when someone gave it one. tmux names a window after the program in it and
+// keeps doing so (automatic-rename) until the window is named by hand. Where that is turned
+// off for every window, a window still carries the name of the shell it was opened with, which
+// is nobody's choice either.
+export function tabLabel(row) {
+  const name = String(row.window_name ?? '').trim();
+  if (row['automatic-rename'] !== '0') return '';
+  if (/^-?(?:sh|bash|zsh|fish|dash|ksh|tcsh|csh|nu|login|tmux)$/.test(name) || name === row.pane_current_command) return '';
+  return name;
+}
+
 // A tmux session nobody named is called by a number. Herdr's own name for a workspace is its
 // folder's, and the bridge treats that as a name it may improve on, so such a session is
 // called by its folder here.
@@ -452,8 +463,7 @@ async function picture(host, notes) {
     }
     if (!seen.windows.has(`${row.session_id}/${row.window_id}`)) {
       seen.windows.add(`${row.session_id}/${row.window_id}`);
-      // A window tmux names by itself after the program in it has no name of its own.
-      tabs.push({ tab_id: notes.windows[row.window_id], workspace_id: space.id, label: row['automatic-rename'] === '0' ? row.window_name : '' });
+      tabs.push({ tab_id: notes.windows[row.window_id], workspace_id: space.id, label: tabLabel(row) });
     }
   }
   const kinds = new Map(agents.map((item) => [item.row.pane_id, item.kind]));

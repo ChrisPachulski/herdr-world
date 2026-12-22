@@ -11,7 +11,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { adopt, agentOf, agentUnder, loadNotes, machinesIn, paneRow, processTable, remoteResults, remoteScript, titleOf, unvis } from './herdr-tmux.mjs';
+import { adopt, agentOf, agentUnder, loadNotes, machinesIn, paneRow, processTable, remoteResults, remoteScript, tabLabel, titleOf, unvis } from './herdr-tmux.mjs';
 import { indexSnapshot, parseDialog } from './live.mjs';
 import { frame, hasTmux, tmuxBackend } from '../tests/tmux-fixture.mjs';
 
@@ -73,7 +73,7 @@ test('a name with anything in it cannot break a line of fields', () => {
   assert.equal(unvis('a\\037b\\\\037c\\tend\\134'), 'a\x1fb\\037c\tend\\');
   assert.equal(unvis('Caf\\303\\251 \\342\\235\\257 plan'), 'Caf\u00e9 \u276f plan', 'the bytes of one letter go back together');
   assert.equal(unvis('Caf\u00e9 \u276f'), 'Caf\u00e9 \u276f');
-  const fields = ['7', '99', '$3', '1', '@4', '0', '0', '1', '%5', '0', '1234', '1', '0', '', 'lbl', '', 'my | proj\\\\037', 'win', 'title', '/home/me/a b', 'host'];
+  const fields = ['7', '99', '$3', '1', '@4', '0', '0', '1', '%5', '0', '1234', '1', '0', '', 'lbl', '', 'my | proj\\\\037', 'win', 'title', '/home/me/a b', 'host', 'zsh'];
   const row = paneRow(fields.join('\\037'));
   assert.equal(row.session_name, 'my | proj\\037');
   assert.equal(row.pane_current_path, '/home/me/a b');
@@ -88,6 +88,13 @@ test("a pane's title is the agent's own, and what tmux fills in is none", () => 
   assert.equal(titleOf('Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA'), '', 'what Claude Code 2.1.356 left as its title in tmux 3.4, seen here');
   assert.equal(titleOf('Git: rebase the branch'), 'Git: rebase the branch');
   assert.equal(titleOf(undefined), '');
+});
+
+test('a window has a name only when someone gave it one', () => {
+  assert.equal(tabLabel({ 'automatic-rename': '1', window_name: 'node', pane_current_command: 'node' }), '', 'tmux is still naming it after its program');
+  assert.equal(tabLabel({ 'automatic-rename': '0', window_name: 'Fix the parser', pane_current_command: 'claude' }), 'Fix the parser');
+  assert.equal(tabLabel({ 'automatic-rename': '0', window_name: 'zsh', pane_current_command: 'claude' }), '', 'the shell it was opened with, where tmux names no windows');
+  assert.equal(tabLabel({ 'automatic-rename': '0', window_name: 'claude', pane_current_command: 'claude' }), '');
 });
 
 test('ids are given once, in order, and never mean another pane after tmux starts again', () => {
