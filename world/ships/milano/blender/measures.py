@@ -444,6 +444,8 @@ SHARES = {'body': 11000, 'canopy': 5000, 'wings': 10000, 'engines': 10000}  # tr
 _FLAT = math.degrees(WING_REST)
 _LIFT = math.degrees(WING_REST - WING_LIFT)
 _DOWN = math.degrees(1.2)
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {  # previews only: {node: (axis, degrees[, slide])}
     'gear-up': {'gear_fp': ('x', 0, (-0.48, 1.6, 0)), 'gear_fs': ('x', 0, (0.48, 1.6, 0)), 'gear_rp': ('x', 0, (0, 1.4, 0)), 'gear_rs': ('x', 0, (0, 1.4, 0))},
     'hatch-open': {'hatch': ('x', 94.6)},

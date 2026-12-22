@@ -14,7 +14,7 @@
 // is a page to decode them (createImageBitmap). Under node a mesh has no maps, which is all the
 // triangle check asks of it.
 import { THREE } from '../../../../storyboard/rig.js';
-import { parse } from '../../glb.js';
+import { parse, unpack } from '../../glb.js';
 import { read } from '../../hullglb.js';
 
 // Each file, the most triangles and bytes it may have (props.test.mjs holds the files to them), and
@@ -85,7 +85,7 @@ async function mapOf(file, index, colour) {
 
 // One file read: its geometry, its material with its maps, its triangles and its box.
 async function made(prop) {
-  const bytes = await read(new URL('./' + prop.file, import.meta.url));
+  const bytes = await unpack(await read(new URL('./' + prop.file, import.meta.url)));   // plain, for picture()
   const file = chunks(bytes);
   const meshes = [];
   for (const node of parse(bytes, () => null)) node.traverse((child) => child.isMesh && meshes.push(child));

@@ -10,9 +10,13 @@
 # named for them, and the ship draws those faces itself (tardis/box-blender.js).
 import math
 import os
+import sys
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), *[os.pardir] * 4, 'blender'))
+import pack                                         # noqa: E402  (world/blender/pack.py)
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'box.glb')
 DOOR = 0.52                                                 # from the middle of a face to the post on either side
@@ -239,4 +243,5 @@ for bucket, obs in PIECES.items():
     made[bucket] = len(ob.data.polygons)
 
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_yup=True, export_apply=True, export_normals=True, export_texcoords=True, export_cameras=False, export_lights=False, export_animations=False)
+print(pack.pack(OUT))
 print('BOX', OUT, made)

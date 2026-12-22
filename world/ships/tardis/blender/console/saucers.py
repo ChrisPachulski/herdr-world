@@ -13,6 +13,9 @@ import bmesh, bpy
 import numpy as np
 from mathutils import Matrix
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), *[os.pardir] * 4, 'blender'))
+import pack                                         # noqa: E402  (world/blender/pack.py)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = json.load(open(sys.argv[sys.argv.index('--') + 1]))
 SIZE = 1024                                                 # about 1.3 mm a texel across the lower plate
@@ -161,3 +164,4 @@ for ob in plates:
 bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, 'saucers.glb'), export_format='GLB', use_selection=True, export_yup=True,
                           export_normals=True, export_texcoords=True, export_materials='NONE', export_cameras=False,
                           export_lights=False, export_animations=False)
+print(pack.pack(os.path.join(HERE, 'saucers.glb')))

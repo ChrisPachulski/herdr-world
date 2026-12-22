@@ -1,12 +1,13 @@
 # A ship's hull, built in Blender. Run headless, it writes the ship's hull.glb for the page:
 #
-#   Blender --background --factory-startup --python world/ships/blender/build.py -- ID [--only PART] [--preview DIR] [--no-write] [--pose NAME] [--compare VIEW=FILE ...] [--views V1,V2] [--dir PATH] [--out FILE] [--size PX] [--samples N]
+#   Blender --background --factory-startup --python world/ships/blender/build.py -- ID [--only PART] [--preview DIR] [--no-write] [--pose NAME] [--compare VIEW=FILE ...] [--views V1,V2] [--dir PATH] [--out FILE] [--size PX] [--samples N] [--far [--by METRES]]
 #
 # ID is a ship's folder under world/ships; its blender/measures.py names the paints, the nodes,
 # the parts and optionally SHADE, POSES, VIEWS and BUDGET, and each part is blender/<part>.py with
 # a build(stand) that adds its pieces with stand.add(node, material, shape). The shapes come from
 # world/droids/kit.py and shipkit.py beside this file. --dir takes the ship's blender folder from
 # elsewhere and --out the .glb's path (by default hull.glb in the folder above the blender folder).
+# --far builds the version seen from afar into far.glb, by the measures' FAR or METRES (kit.py).
 # With --only PART that part alone is built and nothing is written. A part that does not build is
 # a FAILED line and nothing is written; with --no-write (or --only) it is a WARNING and the rest
 # is still rendered. README.md beside this file says what every printed line means.
@@ -29,12 +30,14 @@ GLB_LIMIT = 2.5 * 1024 * 1024                               # bytes before a .gl
 
 def options():
     rest = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    found = {'id': None, 'only': None, 'preview': None, 'pose': None, 'dir': None, 'out': None, 'size': '720', 'samples': '16', 'compare': [], 'write': True, 'views': None}
+    found = {'id': None, 'only': None, 'preview': None, 'pose': None, 'dir': None, 'out': None, 'size': '720', 'samples': '16', 'far': False, 'by': None, 'compare': [], 'write': True, 'views': None}
     i = 0
     while i < len(rest):
         word = rest[i]
         if word == '--no-write':
             found['write'] = False
+        elif word == '--far':
+            found['far'] = True
         elif word == '--compare' and i + 1 < len(rest):
             found['compare'].append(rest[i + 1])
             i += 1
@@ -70,9 +73,11 @@ ID = A['id']
 FOLDER = os.path.abspath(A['dir'] or os.path.join(SHIPS, ID, 'blender'))
 if not os.path.exists(os.path.join(FOLDER, 'measures.py')):
     fail(f'no measures.py in {FOLDER}')
-OUT = os.path.abspath(A['out'] or os.path.join(FOLDER, os.pardir, 'hull.glb'))
+OUT = os.path.abspath(A['out'] or os.path.join(FOLDER, os.pardir, 'far.glb' if A['far'] else 'hull.glb'))
 sys.path.insert(0, FOLDER)                                  # so a part can "import measures as M"
 M = load('measures', os.path.join(FOLDER, 'measures.py'))
+if A['far']:
+    kit.FAR = float(A['by']) if A['by'] else M.FAR  # the ship as it is seen from afar (README.md, "Far versions")
 only = A['only']
 writing = A['write'] and not only
 if only and only not in M.PARTS:
@@ -101,13 +106,13 @@ class Stand:
     material, or {role: bmesh} (a shipkit shape of several pieces) with {role: material}."""
     measures = M
 
-    def add(self, node, material, shape, smooth=35.0):
+    def add(self, node, material, shape, smooth=35.0, near=False):
         if isinstance(shape, dict):
             for role, bm in shape.items():
                 paint = material[role] if isinstance(material, dict) else material
-                model.add(node, paint, bm, smooth)
+                model.add(node, paint, bm, smooth, near)
             return
-        model.add(node, material, shape, smooth)
+        model.add(node, material, shape, smooth, near)
 
 
 stand = Stand()
@@ -134,7 +139,7 @@ if total > budget:
     print('WARNING: over budget:', total, 'triangles against', budget)
 if writing:
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    shares = model.write(OUT)
+    shares = model.write(OUT, ('FAR',) if kit.FAR else getattr(M, 'EXACT', ()))
     size = os.path.getsize(OUT)
     print('WROTE', OUT, 'BYTES', size)
     print('BYTES', {k: v for k, v in sorted(shares.items(), key=lambda kv: -kv[1])})

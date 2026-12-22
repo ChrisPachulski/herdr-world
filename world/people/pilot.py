@@ -32,6 +32,8 @@ import numpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import salute                                       # noqa: E402  (beside this file)
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'blender'))
+import pack                                         # noqa: E402  (world/blender/pack.py)
 
 FPS = 30                                            # the generator's clips are keyed every thirtieth of a second; read at 30 a key falls on a whole frame
 TEXTURE = 1024                                      # README.md's most for the one figure's colour map (pilot.glb)
@@ -434,6 +436,7 @@ bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', use_selection=True,
                           export_image_format='JPEG', export_jpeg_quality=QUALITY, export_animations=True,
                           export_animation_mode='ACTIONS', export_skins=True, export_def_bones=False,
                           export_force_sampling=True, export_frame_range=False)
+print(pack.pack(out, ('POSITION', 'NORMAL', 'WEIGHTS_0', 'KEY', 'ORDER')))   # as it was: a pilot's walking room is worked out from every few vertices of it, to a tenth of a millimetre (reach.test.mjs)
 triangles = sum(len(p.vertices) - 2 for p in body.data.polygons)
 height = max((body.matrix_world @ v.co).z for v in body.data.vertices)
 print('PILOT', out, 'triangles', triangles, 'height', round(height, 3), 'bones', len(rig.data.bones),

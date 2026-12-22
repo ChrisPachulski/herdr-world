@@ -1523,6 +1523,7 @@ test('a strolling pilot never walks to a spot it could not walk on from, so it i
   const [p] = pilots.where();
   const same = (u, w) => Math.hypot(u.x - w.x, u.z - w.z) < 1e-6;
   p.spots = p.spots.filter((spot) => same(spot, a) || same(spot, d));
+  for (const spot of p.spots) delete spot.onward;       // which were near it before the others went
   Object.assign(p, { x: a.x, z: a.z, state: 'idle', until: s + 0.05 });
   for (let i = 0; i < 60 * 60; i += 1) {
     pilots.tick(1 / 60, (s += 1 / 60));

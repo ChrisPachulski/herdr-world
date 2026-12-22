@@ -120,10 +120,10 @@ function shuttle(zone, x, z, number, turn) {
     }
   }
   const [a, , b] = stations;
-  heap.put(smoke, quad(b[5], b[2], b[3], b[4]));
-  heap.put(shell, quad(b[0], b[1], b[2], b[5]));
-  heap.put(charcoal, quad(a[2], a[5], a[4], a[3]));
-  heap.put(charcoal, quad(a[1], a[0], a[5], a[2]));
+  heap.put(smoke, () => quad(b[5], b[2], b[3], b[4]));
+  heap.put(shell, () => quad(b[0], b[1], b[2], b[5]));
+  heap.put(charcoal, () => quad(a[2], a[5], a[4], a[3]));
+  heap.put(charcoal, () => quad(a[1], a[0], a[5], a[2]));
   for (const s of [-1, 1]) {
     heap.box(charcoal, 0.35, 0.39, 3.9, [s * 1.34, 0.62, -0.42]);
     heap.box(alloy, 0.2, 0.079, 3.66, [s * 1.43, 0.83, -0.43]);
@@ -155,13 +155,13 @@ function buildDeck(zone) {
     const [z0, z1] = ribs.slice(r, r + 2);
     const a = parameters(z0).half;
     const b = parameters(z1).half;
-    heap.put(floor, quad([-a, y, z0], [-b, y, z1], [b, y, z1], [a, y, z0]));
+    heap.put(floor, () => quad([-a, y, z0], [-b, y, z1], [b, y, z1], [a, y, z0]));
     for (let j = 0; j < 12; j += 1) {
       const p = archAt(j, z0);
       const q = archAt(j + 1, z0);
       const t = archAt(j + 1, z1);
       const u = archAt(j, z1);
-      heap.put(hullLiner, quad(q, p, u, t));
+      heap.put(hullLiner, () => quad(q, p, u, t));
     }
   }
   for (const z of ribs) {
@@ -253,7 +253,7 @@ function overheadPipe(heap, material, x, height, start, end, radius) {
   const points = [[x, y + 0.29, start + 0.28], [x, height - 0.45, start + 0.28], [x, height, start + 0.75],
     [x, height, end - 1.4], [x * 0.78, height + 0.32, end - 0.78], [x * 0.66, height + 0.32, end - 0.17]];
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  heap.put(material, new THREE.TubeGeometry(curve, 19, radius, 8, false));
+  heap.put(material, () => new THREE.TubeGeometry(curve, 19, radius, 8, false));
   for (let z = start + 2.85; z < end - 2; z += 3) {
     heap.cyl(edge, radius + 0.036, radius + 0.036, 0.09, [x, height, z], [Math.PI / 2, 0, 0], 12);
     heap.box(charcoal, 0.06, hall.height - (height - y), 0.1, [x, (y + hall.height + height) / 2, z]);

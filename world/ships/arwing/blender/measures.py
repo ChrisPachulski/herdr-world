@@ -306,6 +306,8 @@ WALKER = {
     **_stance('l'),
     **_stance('r'),
 }
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {                                                   # {pose: {node: (axis, degrees[, (dx, dy, dz) slide])}}
     'gear-up': {},                                          # the fighter, as the .glb is written
     'walker': WALKER,                                       # the stance at the berth, legs down

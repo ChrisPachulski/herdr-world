@@ -149,6 +149,8 @@ NODES = [                           # (name, pivot, parent): parents first
 
 PARTS = ['ball', 'pylons', 'wings', 'gantry', 'arm']  # blender/<part>.py, each with build(stand)
 
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {                                            # {pose: {node: (axis, degrees[, (dx, dy, dz) slide])}}
     'arm-out': {'arm': ('z', 0, (0, 0, ARM_BACK))},  # the arm over the hatch, all else shut
     'boarding': {                                    # the way in open: arm out, seal down, door down, lid up

@@ -1,11 +1,12 @@
 // The Kelvin Enterprise bridge. The film places a continuous double helm between the forward
 // viewer and the raised command chair, with equipment bays and a tier of stations behind them.
-import { THREE, basic, box, canvasTex, cyl, fitFont, glow, sign, std, text } from '../../../storyboard/rig.js';
+import { THREE, basic, canvasTex, fitFont, glow, place, sign, std, text } from '../../../storyboard/rig.js';
 import { BRIDGE, TURBOLIFT } from './plan.js';
 import { factor, SECONDS as WARP_SECONDS } from './warp.js';
 import { warpTelemetry } from './flight.js';
 import { EMPTY, FACE, STATE, WORD, findable, found, keep, kelvinMaterials, ranked, recall, sessionKey, mirrorRoom } from './kit.js';
 import { occlude, palette, reflect, surroundings, wear } from '../../../storyboard/shipkit.js';
+import { join, markOf, pending } from '../fixed.js';
 
 const { CY, CZ, WALL, TAU, KEYS, kelvin: { platform, viewer, helm, tier, bearing, stations, seat } } = BRIDGE;
 export const { AREAS, DOORWAYS } = BRIDGE;
@@ -76,14 +77,15 @@ function group(parent, name = '', x = 0, y = 0, z = 0, turn = 0) {
   return child;
 }
 
+// A mesh of a geometry, or of a function that makes it once it is needed (fixed.js).
 function mesh(parent, geometry, material) {
-  const object = new THREE.Mesh(geometry, material);
+  const object = typeof geometry === 'function' ? pending(geometry, material) : new THREE.Mesh(geometry, material);
   parent.add(object);
   return object;
 }
 
-const block = (g, m, w, h, d, x, y, z) => box(g, w, h, d, m, x, y, z, false);
-const drum = (g, m, top, base, h, x, y, z, n = 20) => cyl(g, top, base, h, m, x, y, z, n, false);
+const block = (g, m, w, h, d, x, y, z) => place(g, pending(() => new THREE.BoxGeometry(w, h, d), m), x, y, z, false);
+const drum = (g, m, top, base, h, x, y, z, n = 20) => place(g, pending(() => new THREE.CylinderGeometry(top, base, h, n), m), x, y, z, false);
 
 function roundShape(w, h, r) {
   const x = w / 2;
@@ -102,7 +104,7 @@ function roundShape(w, h, r) {
 }
 
 function solid(g, m, shape, depth, bevel = 0) {
-  return mesh(g, new THREE.ExtrudeGeometry(shape, {
+  return mesh(g, () => new THREE.ExtrudeGeometry(shape, {
     depth, curveSegments: 4, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1,
   }), m);
 }
@@ -126,7 +128,8 @@ function rim(g, m, w, h, thick, radius, x, y, z, depth = 0.025) {
   return part;
 }
 
-function surface(g, m, rows) {
+const surface = (g, m, rows) => mesh(g, () => skinOf(rows), m);
+function skinOf(rows) {
   const positions = [];
   const columns = rows[0].length;
   for (let i = 1; i < rows.length; i += 1) {
@@ -140,7 +143,7 @@ function surface(g, m, rows) {
   }
   const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.computeVertexNormals();
-  return mesh(g, geometry, m);
+  return geometry;
 }
 
 function sweep(g, m, profile, a0 = 0, a1 = TAU, n = 56, [x, z] = [0, 0]) {
@@ -152,8 +155,7 @@ function sweep(g, m, profile, a0 = 0, a1 = TAU, n = 56, [x, z] = [0, 0]) {
 }
 
 function rod(g, m, points, radius, segments = 14, sides = 6) {
-  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  return mesh(g, new THREE.TubeGeometry(curve, segments, radius, sides, false), m);
+  return mesh(g, () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), segments, radius, sides, false), m);
 }
 
 // Bake fixed, untextured fittings by finish. Named and moving fittings keep their own meshes.
@@ -170,8 +172,10 @@ function bake(parent) {
     list.push(object);
     finishes.set(object.material, list);
   });
-  for (const [material, objects] of finishes) {
-    if (objects.length === 1) continue;
+  const joints = [...finishes].filter(([, objects]) => objects.length > 1);
+  const pieces = joints.flatMap(([, objects]) => objects);
+  const mark = pieces.reduce((sum, object) => markOf(object.matrixWorld.elements, sum), 0);
+  const geometries = join({ finishes: joints.length, pieces: pieces.length, mark }, () => joints.map(([, objects]) => {
     const positions = [];
     const normals = [];
     for (const object of objects) {
@@ -179,15 +183,16 @@ function bake(parent) {
       geometry.applyMatrix4(local.clone().multiply(object.matrixWorld));
       for (const value of geometry.attributes.position.array) positions.push(value);
       for (const value of geometry.attributes.normal.array) normals.push(value);
-      object.removeFromParent();
       geometry.dispose();
       if (geometry !== object.geometry) object.geometry.dispose();
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-    mesh(parent, geometry, material);
-  }
+    return geometry;
+  }));
+  for (const object of pieces) object.removeFromParent();
+  joints.forEach(([material], i) => mesh(parent, geometries[i], material));
 }
 
 function redraw(map, draw) {

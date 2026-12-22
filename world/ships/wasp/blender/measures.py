@@ -334,6 +334,8 @@ PARTS = ['pod', 'canopy', 'airframe', 'nacelles', 'gear']
 SHARES = {'pod': 10500, 'canopy': 6500, 'airframe': 6000, 'nacelles': 10000, 'gear': 7000}  # triangles each part may spend
 BUDGET = 40000
 
+FAR = 0.035  # the far version (build.py --far): how many metres it may be off
+
 POSES = {  # {pose: {node: (axis, degrees[, (dx, dy, dz) slide])}}
     'gear-up': {
         'gear_nose': ('x', -77), 'gear_port': ('x', -69), 'gear_starboard': ('x', -69),

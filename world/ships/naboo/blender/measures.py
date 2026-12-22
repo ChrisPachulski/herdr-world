@@ -215,6 +215,8 @@ PAINTS = {                                                  # name: ((r, g, b), 
 PARTS = ['body', 'pods', 'fittings', 'gear']                # blender/body.py, pods.py, fittings.py, gear.py
 SHARES = {'body': 14000, 'pods': 8500, 'fittings': 7000, 'gear': 6500}   # triangles each part may spend: 36000, the rest of BUDGET is headroom
 BUDGET = 40000
+FAR = 0.045  # the far version (build.py --far): how many metres it may be off
+
 POSES = {                                                   # {pose: {node: (axis, degrees[, (dx, dy, dz) slide])}}; previews only
     'gear-up': {name + joint: ('x', FOLD[key]) for name in LEGS for joint, key in (('', 'upper'), ('_shin', 'shin'), ('_shoe', 'shoe'))},
     'ramp-down': {'ramp': ('x', RAMP_DOWN), 'ramp_closed': ('x', 0, (0, 0.6, 0))},   # the closing skin put away inside the hull, as the page hides it

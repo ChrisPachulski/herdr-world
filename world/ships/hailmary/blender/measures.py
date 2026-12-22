@@ -231,6 +231,8 @@ SHARES = {'tanks': 13000, 'spine': 10000, 'drive': 7500, 'yard': 5500}  # triang
 BUDGET = 40000
 
 # She has no landing gear (gear: 'none'): the cradle carries her, so there is no gear-up pose.
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {
     'gate-open': {'gate_left': ('x', 0, (0.68, 0, 0)), 'gate_right': ('x', 0, (-0.68, 0, 0))},
     'parting': {'crew': ('z', 0, (0, 4.0, 0))},    # the crew spine drawn 4 m out of the tanks: what was hidden must be closed

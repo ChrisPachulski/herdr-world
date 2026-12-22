@@ -1,7 +1,8 @@
 // Reads a binary glTF (.glb) as made by Blender's exporter into three groups, at once and with no
 // loader: a ship's build() runs synchronously, in the browser and under node's tests alike. Only
 // what the ships' models use is read: the node tree with its moves, and each mesh's positions,
-// normals, first and second UVs, indices and, where a model carries them, its vertex colours. Materials are the ship's own: `paint` is handed each glTF
+// normals, first and second UVs, indices and, where a model carries them, its vertex colours,
+// compressed by meshopt or plain. Materials are the ship's own: `paint` is handed each glTF
 // material (its name above all) and gives back the three material to draw it with.
 import { THREE } from '../../storyboard/rig.js';
 import { MeshoptDecoder } from '../../vendor/three/addons/libs/meshopt_decoder.module.js';
@@ -29,16 +30,14 @@ function chunks(bytes) {
   return { json, bin };
 }
 
-// The same model with its meshopt-compressed parts (EXT_meshopt_compression, as gltfpack -c writes
-// them) unpacked, as a plain .glb that parse() reads; a .glb with none, and anything that is not
-// a .glb (read() also reads the pictures a ship hangs), is given back as it is.
-// Asynchronous only because the decoder's WebAssembly is made once, before its first use.
-export async function unpack(bytes) {
-  if (bytes.byteLength < 20 || new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true) !== MAGIC) return bytes;
+// A .glb's JSON and binary chunk with its meshopt-compressed parts (EXT_meshopt_compression, as
+// world/blender/pack.py writes them) decoded, each part in a place of its own; a .glb
+// with none is given as it is. At once, the decoder's WebAssembly being made as this module loads.
+const PACKED = 'EXT_meshopt_compression';
+await MeshoptDecoder.ready;
+export function opened(bytes) {
   const { json, bin } = chunks(bytes);
-  const NAME = 'EXT_meshopt_compression';
-  if (!json.extensionsUsed?.includes(NAME)) return bytes;
-  await MeshoptDecoder.ready;
+  if (!json.extensionsUsed?.includes(PACKED)) return { json, bin, packed: false };
   const places = [];
   let size = 0;
   for (const view of json.bufferViews) {
@@ -47,12 +46,12 @@ export async function unpack(bytes) {
   }
   const out = new Uint8Array(size);
   json.bufferViews.forEach((view, i) => {
-    const packed = view.extensions?.[NAME];
+    const packed = view.extensions?.[PACKED];
     if (packed) {
       const from = packed.byteOffset ?? 0;
       const target = out.subarray(places[i], places[i] + packed.count * packed.byteStride);
       MeshoptDecoder.decodeGltfBuffer(target, packed.count, packed.byteStride, bin.subarray(from, from + packed.byteLength), packed.mode, packed.filter ?? 'NONE');
-      delete view.extensions[NAME];
+      delete view.extensions[PACKED];
     } else {
       const from = view.byteOffset ?? 0;
       out.set(bin.subarray(from, from + view.byteLength), places[i]);
@@ -61,8 +60,19 @@ export async function unpack(bytes) {
     view.byteOffset = places[i];
   });
   json.buffers = [{ byteLength: size }];
-  json.extensionsUsed = json.extensionsUsed.filter((name) => name !== NAME);
-  if (json.extensionsRequired) json.extensionsRequired = json.extensionsRequired.filter((name) => name !== NAME);
+  json.extensionsUsed = json.extensionsUsed.filter((name) => name !== PACKED);
+  if (json.extensionsRequired) json.extensionsRequired = json.extensionsRequired.filter((name) => name !== PACKED);
+  return { json, bin: out, packed: true };
+}
+
+// The same model as a plain .glb, for a reader that takes a file apart by itself (the TARDIS's
+// props); a .glb with nothing compressed, and anything that is not a .glb, is given back as it is.
+// parse() needs no unpacking first.
+export async function unpack(bytes) {
+  if (bytes.byteLength < 20 || new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true) !== MAGIC) return bytes;
+  const { json, bin, packed } = opened(bytes);
+  if (!packed) return bytes;
+  const size = bin.length;
   let text = new TextEncoder().encode(JSON.stringify(json));
   const padded = new Uint8Array(Math.ceil(text.length / 4) * 4).fill(0x20);
   padded.set(text);
@@ -77,14 +87,14 @@ export async function unpack(bytes) {
   glb.set(text, 20);
   view.setUint32(20 + text.length, size, true);
   view.setUint32(24 + text.length, BIN_CHUNK, true);
-  glb.set(out, 28 + text.length);
+  glb.set(bin, 28 + text.length);
   return glb;
 }
 
 // The scene's top nodes as three objects: a node with a mesh of one primitive is that Mesh, of
 // several a Group of them; each keeps the node's name, place, turn and scale.
 export function parse(bytes, paint) {
-  const { json, bin } = chunks(bytes);
+  const { json, bin } = opened(bytes);
   const attribute = (index) => {
     const accessor = json.accessors[index];
     const view = json.bufferViews[accessor.bufferView];

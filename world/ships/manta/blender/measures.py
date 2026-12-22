@@ -343,6 +343,8 @@ PARTS = ['skin', 'engines', 'canopy', 'gear']                            # blend
 SHARES = {'skin': 14000, 'engines': 9000, 'canopy': 5000, 'gear': 7000}  # triangles each part may spend: 35000, the rest of BUDGET is headroom
 BUDGET = 40000
 
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {  # previews only: {node: (axis, degrees[, slide])}
     'gear-up': {'gear_nose': ('x', 90), 'gear_port': ('x', 90), 'gear_starboard': ('x', 90)},
     'ramp-down': {'ramp': ('x', math.degrees(RAMP_DOWN - RAMP_SHUT))},

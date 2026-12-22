@@ -189,6 +189,8 @@ _STOW = {           # the arm as it stands on the berth; the rams aimed as grapp
     'ram_elbow_barrel': ('x', 97.56),
     'ram_elbow_rod': ('x', 277.56, (0.0, -0.271, 0.641)),
 }
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {           # previews only: {pose: {node: (axis, degrees[, slide])}}; the .glb is written with every joint at 0
     'stow': _STOW,  # EVERY preview of the whole ship wants --pose stow
     'gear-up': {**_STOW, 'leg_fl': ('z', 75), 'leg_rl': ('z', 75), 'leg_fr': ('z', -75), 'leg_rr': ('z', -75), 'stair_foot': ('x', -100)},

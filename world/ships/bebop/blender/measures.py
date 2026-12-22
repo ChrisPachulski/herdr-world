@@ -245,6 +245,8 @@ PARTS = ['bow', 'head', 'stern', 'outfit']
 # Previews only. flying: the ground equipment and the masts gone, as under way. berth: as she
 # stands in the hangar (the stair's gap open). drum: the drum a rib and a half round.
 AWAY = (0.0, -60.0, 0.0)
+FAR = 0.06  # the far version (build.py --far): how many metres it may be off
+
 POSES = {
     'flying': {'cradles': ('y', 0, AWAY), 'dock': ('y', 0, AWAY), 'masts': ('y', 0, AWAY)},
     'berth': {'port_rail': ('y', 0, AWAY)},

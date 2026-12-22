@@ -4,6 +4,7 @@ import { THREE, std, basic, box, sign, glow, canvasTex, text, fitFont } from '..
 import { hash, LIGHTS } from './hull.js';
 import { KELVIN, TRANSPORTER } from './plan.js';
 import { circuitBeams, roomBeams } from './boarding.js';
+import { join, made, markOf } from '../fixed.js';
 import { STATE, WORD, FACE, EMPTY, ranked, sessionKey, alarm, alertPanel, flash, found, findable, hitBox } from './kit.js';
 
 const { X, Y, Z, HX, RISE, HIGH, NOOK_HIGH, DISC, HUB, BAY, BOOTH, boothWall, DESK, DOOR, POCKET, CHAIR, LOCKER, ARMED, CIRCUITS, CASES, SIX, CORRIDOR, z1 } = TRANSPORTER;
@@ -24,36 +25,45 @@ function heap() {
   const lots = new Map();
   const at = new THREE.Matrix4();
   const turn = new THREE.Euler();
+  const placed = ({ geometry: given, to: [x, y, z, rx, ry, rz] }) => {
+    const geometry = made(given);
+    at.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(turn.set(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
+    return (geometry.index ? geometry.toNonIndexed() : geometry).applyMatrix4(at);
+  };
+  const joined = (pieces) => {
+    const parts = pieces.map(placed);
+    const total = parts.reduce((sum, g) => sum + g.attributes.position.count, 0);
+    const merged = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'uv']) {
+      const size = name === 'uv' ? 2 : 3;
+      const data = new Float32Array(total * size);
+      let offset = 0;
+      for (const g of parts) {
+        data.set(g.attributes[name].array, offset);
+        offset += g.attributes[name].count * size;
+      }
+      merged.setAttribute(name, new THREE.BufferAttribute(data, size));
+    }
+    return merged;
+  };
   return {
     add(material, geometry, x, y, z, rx = 0, ry = 0, rz = 0) {
-      at.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(turn.set(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
-      const flat = geometry.index ? geometry.toNonIndexed() : geometry;
-      flat.applyMatrix4(at);
       if (!lots.has(material)) lots.set(material, []);
-      lots.get(material).push(flat);
+      lots.get(material).push({ geometry, to: [x, y, z, rx, ry, rz] });
     },
     box(material, w, h, d, x, y, z, rx, ry, rz) {
-      this.add(material, new THREE.BoxGeometry(w, h, d), x, y, z, rx, ry, rz);
+      this.add(material, () => new THREE.BoxGeometry(w, h, d), x, y, z, rx, ry, rz);
     },
     into(zone) {
-      for (const [material, parts] of lots) {
-        const total = parts.reduce((sum, g) => sum + g.attributes.position.count, 0);
-        const merged = new THREE.BufferGeometry();
-        for (const name of ['position', 'normal', 'uv']) {
-          const size = name === 'uv' ? 2 : 3;
-          const data = new Float32Array(total * size);
-          let offset = 0;
-          for (const g of parts) {
-            data.set(g.attributes[name].array, offset);
-            offset += g.attributes[name].count * size;
-          }
-          merged.setAttribute(name, new THREE.BufferAttribute(data, size));
-        }
-        merged.computeBoundingSphere();
-        const mesh = new THREE.Mesh(merged, material);
+      const lists = [...lots.values()];
+      const pieces = lists.flat();
+      const geometries = join({ finishes: lots.size, pieces: pieces.length, mark: pieces.reduce((sum, { to }) => markOf(to, sum), 0) }, () => lists.map(joined));
+      [...lots.keys()].forEach((material, i) => {
+        geometries[i].computeBoundingSphere();
+        const mesh = new THREE.Mesh(geometries[i], material);
         mesh.matrixAutoUpdate = false;
         zone.add(mesh);
-      }
+      });
     },
   };
 }
@@ -147,11 +157,11 @@ function buildChamber(zone, pile, m) {
   const diffuser = basic('#DEEAE6');
   const daisShape = lathe([[0, 0], [DAIS - 0.06, 0], [DAIS, 0.035], [DAIS, RISE - 0.035], [DAIS - 0.025, RISE], [0, RISE]], 64);
   pile.add(deck, daisShape, X, Y, HUB);
-  pile.add(black, lathe([[DAIS - 0.02, 0.017], [DAIS + 0.045, 0.026], [DAIS + 0.072, 0.009]], 64), X, Y, HUB);
-  pile.add(floorBand, new THREE.CylinderGeometry(DAIS + 0.003, DAIS + 0.003, 0.104, 64, 1, true), X, Y + 0.084, HUB);
-  pile.add(steel, lathe([[DAIS, RISE - 0.034], [DAIS, RISE - 0.023], [DAIS - 0.025, RISE - 0.012]], 64), X, Y, HUB);
-  pile.add(floor, new THREE.CylinderGeometry(BAY.r + 0.01, BAY.r + 0.01, 0.04, 64), X, Y - 0.021, HUB);
-  pile.add(roof, new THREE.CylinderGeometry(BAY.r, BAY.r, 0.14, 64), X, Y + HIGH - 0.035, HUB);
+  pile.add(black, () => lathe([[DAIS - 0.02, 0.017], [DAIS + 0.045, 0.026], [DAIS + 0.072, 0.009]], 64), X, Y, HUB);
+  pile.add(floorBand, () => new THREE.CylinderGeometry(DAIS + 0.003, DAIS + 0.003, 0.104, 64, 1, true), X, Y + 0.084, HUB);
+  pile.add(steel, () => lathe([[DAIS, RISE - 0.034], [DAIS, RISE - 0.023], [DAIS - 0.025, RISE - 0.012]], 64), X, Y, HUB);
+  pile.add(floor, () => new THREE.CylinderGeometry(BAY.r + 0.01, BAY.r + 0.01, 0.04, 64), X, Y - 0.021, HUB);
+  pile.add(roof, () => new THREE.CylinderGeometry(BAY.r, BAY.r, 0.14, 64), X, Y + HIGH - 0.035, HUB);
 
   const bays = 13;
   const arc = TAU - 2 * BAY.opening;
@@ -171,51 +181,51 @@ function buildChamber(zone, pile, m) {
     face(steel, width * 0.78, 0.031, 0.13, -width * 0.03, 0.302, chord - 0.073);
     const [px, py, pz] = point(a, chord - 0.019, 1.38);
     const panelAcross = -width * 0.02;
-    pile.add(frost, new THREE.PlaneGeometry(width * 0.73, 2.13), px + panelAcross * Math.cos(a), py, pz - panelAcross * Math.sin(a), 0, a + Math.PI);
+    pile.add(frost, () => new THREE.PlaneGeometry(width * 0.73, 2.13), px + panelAcross * Math.cos(a), py, pz - panelAcross * Math.sin(a), 0, a + Math.PI);
     face(diffuser, width * 0.32, 1.95, 0.016, -width * 0.26, 1.38, chord - 0.032);
     face(trim, 0.032, 0.16, 0.37, width * 0.35, 2.53, chord - 0.13);
     face(m.blue, 0.034, 0.133, 0.012, width * 0.33, 0.15, chord - 0.149);
   }
 
   // The ring of cooling louvres sits between two raised shoulders of the canopy.
-  pile.add(steel, lathe([[2.48, 2.76], [2.45, 2.72], [2.3, 2.72], [2.22, 2.78], [2.16, 2.92]], 56), X, Y, HUB);
+  pile.add(steel, () => lathe([[2.48, 2.76], [2.45, 2.72], [2.3, 2.72], [2.22, 2.78], [2.16, 2.92]], 56), X, Y, HUB);
   const louvres = std('#C6CCCA', { rough: 0.7, side: THREE.DoubleSide, emissive: '#576267', ei: 0.14 });
   louvres.map = canvasTex(768, 96, crownFace);
   louvres.map.wrapS = THREE.RepeatWrapping;
   louvres.map.repeat.x = 4;
-  pile.add(louvres, lathe([[1.82, 2.91], [1.87, 2.78], [2.09, 2.78], [2.17, 2.91]], 64), X, Y, HUB);
+  pile.add(louvres, () => lathe([[1.82, 2.91], [1.87, 2.78], [2.09, 2.78], [2.17, 2.91]], 64), X, Y, HUB);
   for (let i = 0; i < 48; i += 1) {
     const a = i * TAU / 48;
     pile.box(steel, 0.032, 0.024, 0.27, ...point(a, 1.995, 2.777), 0, a);
   }
-  pile.add(roof, lathe([[1.88, 2.93], [1.71, 2.855], [0.46, 2.855], [0.42, 2.97]], 48), X, Y, HUB);
-  pile.add(black, new THREE.CylinderGeometry(0.51, 0.47, 0.07, 32), X, Y + 2.85, HUB);
-  pile.add(steel, lathe([[0.51, 2.83], [0.45, 2.79], [0.39, 2.81]], 40), X, Y, HUB);
+  pile.add(roof, () => lathe([[1.88, 2.93], [1.71, 2.855], [0.46, 2.855], [0.42, 2.97]], 48), X, Y, HUB);
+  pile.add(black, () => new THREE.CylinderGeometry(0.51, 0.47, 0.07, 32), X, Y + 2.85, HUB);
+  pile.add(steel, () => lathe([[0.51, 2.83], [0.45, 2.79], [0.39, 2.81]], 40), X, Y, HUB);
   const dome = lathe([[0.423, 0], [0.398, 0.078], [0.329, 0.15], [0.231, 0.201], [0.119, 0.227], [0, 0.235]], 32);
-  pile.add(reflector, new THREE.RingGeometry(0.23, 0.397, 32), X, Y + RISE + 0.008, HUB, -Math.PI / 2);
-  pile.add(m.blue, lathe([[0.225, 0], [0.192, 0.042], [0.105, 0.064], [0, 0.068]], 20), X, Y + RISE + 0.009, HUB);
-  pile.add(steel, new THREE.RingGeometry(0.21, 0.235, 24), X, Y + 2.813, HUB, Math.PI / 2);
-  pile.add(m.blue, lathe([[0, 0], [0.11, 0.014], [0.18, 0.038], [0.205, 0.075]], 20), X, Y + 2.74, HUB);
+  pile.add(reflector, () => new THREE.RingGeometry(0.23, 0.397, 32), X, Y + RISE + 0.008, HUB, -Math.PI / 2);
+  pile.add(m.blue, () => lathe([[0.225, 0], [0.192, 0.042], [0.105, 0.064], [0, 0.068]], 20), X, Y + RISE + 0.009, HUB);
+  pile.add(steel, () => new THREE.RingGeometry(0.21, 0.235, 24), X, Y + 2.813, HUB, Math.PI / 2);
+  pile.add(m.blue, () => lathe([[0, 0], [0.11, 0.014], [0.18, 0.038], [0.205, 0.075]], 20), X, Y + 2.74, HUB);
   pile.add(glass, dome, X, Y + RISE + 0.015, HUB);
-  pile.add(steel, lathe([[0.5, 0.002], [0.49, 0.024], [0.44, 0.029], [0.423, 0.012]], 40), X, Y + RISE, HUB);
-  pile.add(glass, lathe([[0, 0], [0.119, 0.011], [0.231, 0.037], [0.329, 0.086], [0.398, 0.158], [0.423, 0.236]], 32), X, Y + 2.592, HUB);
+  pile.add(steel, () => lathe([[0.5, 0.002], [0.49, 0.024], [0.44, 0.029], [0.423, 0.012]], 40), X, Y + RISE, HUB);
+  pile.add(glass, () => lathe([[0, 0], [0.119, 0.011], [0.231, 0.037], [0.329, 0.086], [0.398, 0.158], [0.423, 0.236]], 32), X, Y + 2.592, HUB);
 
   const mounts = [[DISC + 0.057, 0], [DISC + 0.057, 0.011], [DISC + 0.029, 0.023], [DISC, 0.014]];
   const cover = [[DISC, 0.010], [DISC * 0.93, 0.019], [DISC * 0.66, 0.030], [DISC * 0.33, 0.036], [0, 0.039]];
   const cups = [];
   const pads = SIX.map(([x, z]) => {
-    pile.add(black, new THREE.RingGeometry(DISC + 0.036, DISC + 0.080, 24), x, Y + RISE + 0.004, z, -Math.PI / 2);
-    pile.add(steel, lathe(mounts, 28), x, Y + RISE, z);
+    pile.add(black, () => new THREE.RingGeometry(DISC + 0.036, DISC + 0.080, 24), x, Y + RISE + 0.004, z, -Math.PI / 2);
+    pile.add(steel, () => lathe(mounts, 28), x, Y + RISE, z);
     const material = std('#D8ECEE', { metal: 0.1, rough: 0.28, flat: false, emissive: '#BBDDEB', ei: 0.29 });
     material.map = lensTex;
     const pad = new THREE.Mesh(lathe(cover, 24), material);
     pad.position.set(x, Y + RISE, z);
     zone.add(pad);
-    pile.add(steel, new THREE.CylinderGeometry(0.32, 0.29, 0.13, 24), x, Y + 2.825, z);
-    pile.add(cup, lathe([[0.21, 2.65], [0.263, 2.666], [0.293, 2.72], [0.29, 2.765]], 24), x, Y, z);
+    pile.add(steel, () => new THREE.CylinderGeometry(0.32, 0.29, 0.13, 24), x, Y + 2.825, z);
+    pile.add(cup, () => lathe([[0.21, 2.65], [0.263, 2.666], [0.293, 2.72], [0.29, 2.765]], 24), x, Y, z);
     const lit = basic('#CFE1E3');
     cups.push(lit);
-    pile.add(lit, new THREE.CircleGeometry(0.194, 24), x, Y + 2.65, z, Math.PI / 2);
+    pile.add(lit, () => new THREE.CircleGeometry(0.194, 24), x, Y + 2.65, z, Math.PI / 2);
     for (let k = 0; k < 3; k += 1) {
       const a = TAU * k / 3;
       pile.box(cup, 0.093, 0.074, 0.056, x + 0.277 * Math.sin(a), Y + 2.676, z + 0.277 * Math.cos(a), 0, a);
