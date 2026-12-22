@@ -80,6 +80,9 @@ function shipPage(row, told) {
   }
   walks.forEach((walked, i) => {
     body.push(`<h2>Walk ${i + 1}</h2><p>${walked.seconds} s at load ${walked.load}. ${walked.strides ? `${walked.strides.metres} m walked, the floor looked at under ${walked.strides.looked} strides.` : ''} ${walked.programs ?? 0} shader programs.</p>`);
+    const chest = (walked.strides?.through ?? []).filter(([what]) => what.startsWith('chest '));
+    if (chest.length) body.push(`<p>At chest height, 1.15 m, the owner passed through: ${chest.map(([what, at]) => `${esc(what.slice(6))} at (${at.join(', ')})`).join('; ')}. The plans are held to the eye alone, so this is a reading.</p>`);
+    if (walked.unpointed?.length) body.push(`<p>Worked by name, since the walk found no place to point at them from: ${walked.unpointed.map(esc).join(', ')}. The owner may well find one, so this is a reading.</p>`);
     body.push(table(['Room', 'Reached', '#Tries', 'By', '#Frame, ms', '#Triangles', '#Draws'], walked.rooms.map((room) => {
       const rate = walked.rates.find((entry) => entry.id === room.id);
       return [esc(room.id), room.ok ? 'yes' : esc(room.why), room.tries ?? '', esc((room.links ?? []).join(', ')), rate?.ms ?? '', rate?.triangles?.toLocaleString('en-US') ?? '', rate?.calls ?? ''];

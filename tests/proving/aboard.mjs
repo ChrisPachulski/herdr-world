@@ -26,6 +26,7 @@ export function aboard({ ship, eyes = true }) {
   let kit;                                          // floorplan.js
   let THREE;
   let links = [];
+  let relink = () => {};                            // the lifts and ladders where they are now: some move (a giant's hand)
   let step = 0.1;                                   // metres between the places a way is looked for over; wider in a ship of great rooms
   const strides = { walked: 0, frames: 0, looked: 0, off: [], through: new Map(), below: null };
 
@@ -44,7 +45,7 @@ export function aboard({ ship, eyes = true }) {
 
   // ---- what is drawn round the feet ----
   const seen = (object) => { for (let at = object; at; at = at.parent) if (!at.visible) return false; return true; };
-  const faint = (object) => [object.material].flat().every((m) => m.blending === THREE.AdditiveBlending || (m.transparent && m.opacity < 0.35) || m.colorWrite === false);
+  const faint = (object) => [object.material].flat().every((m) => m.visible === false || m.blending === THREE.AdditiveBlending || (m.transparent && m.opacity < 0.35) || m.colorWrite === false);
   let solid = { at: -1, list: [] };
   // The meshes of the room on show, gathered again every half second as doors move and zones come and go.
   function meshes() {
@@ -55,7 +56,7 @@ export function aboard({ ship, eyes = true }) {
       if (object.isMesh && !object.isSkinnedMesh && !object.userData.outside && !faint(object)) list.push(object);
       for (const child of object.children) walk(child);
     };
-    walk(voyage.scene());
+    if (voyage.scene()) walk(voyage.scene());
     solid = { at: clock.frames(), zone: report().zone, list };
     return list;
   }
@@ -97,29 +98,61 @@ export function aboard({ ship, eyes = true }) {
     }
     return best;
   }
+  // As floor.mjs allows: the end of a tread, with the floor in its place a hand's breadth off, and a
+  // stair the plan walks as a slope, off by up to a riser.
+  function allowed(off) {
+    const { x, y, z } = feet;
+    const beside = [[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]].map(([dx, dz]) => kit.standAt(plan, x + dx, z + dz, y, open()));
+    if (off !== null && Math.abs(off) <= 0.18 && beside.some((at) => at && Math.abs(at.y - y) > 0.025)) return true;
+    try {
+      return [[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]].some(([dx, dz]) => {
+        Object.assign(feet, { x: x + dx, z: z + dz });
+        const near = floorUnder();
+        return near !== null && Math.abs(near) <= 0.05;
+      });
+    } finally {
+      Object.assign(feet, { x, z });
+    }
+  }
   let last = null;
+  let walked = null;                                // where the eye and the chest were last looked along from, 20 cm back at most
+  let trail = [];                                   // and every stride since
   let since = 0;
   function look() {
     strides.frames += 1;
     if (!eyes) return;
-    if (report().where !== 'room') { last = null; return; }
-    const now = { x: feet.x, y: feet.y, z: feet.z };
+    if (report().where !== 'room') { last = null; walked = null; return; }
+    if (!last) walked = null;
+    // The eye where the camera has it: by the doorway of a room grown from its hull it stands lower or higher.
+    const now = { x: feet.x, y: feet.y, z: feet.z, eye: window.herdrWorld.camera.position.y };
     if (last) {
       const moved = Math.hypot(now.x - last.x, now.z - last.z);
       if (moved > 1e-4 && moved < 0.5) {
         strides.walked += moved;
-        for (const [part, high] of [['eye', plan.eye ?? 1.7], ['chest', 1.15]]) {
-          const hit = strike(new THREE.Vector3(last.x, last.y + high, last.z), new THREE.Vector3(now.x, now.y + high, now.z));
+        if (!walked) { walked = last; trail = [last]; }
+        trail.push(now);
+        const reached = Math.hypot(now.x - walked.x, now.z - walked.z) >= 0.2;
+        for (const part of reached ? ['eye', 'chest'] : []) {
+          // Looked along in one go, and stride by stride where that meets something: a corner turned
+          // or a stair's edge come over is not cut across.
+          const high = (at) => new THREE.Vector3(at.x, part === 'eye' ? at.eye : at.y + 1.15, at.z);
+          let hit = strike(high(walked), high(now));
+          for (let n = 1; hit; n += 1) {
+            if (n === trail.length) { hit = null; break; }
+            const met = strike(high(trail[n - 1]), high(trail[n]));
+            if (met) { hit = met; break; }
+          }
           if (!hit) continue;
           const id = `${part} ${nameOf(hit.object)}`;
           if (!strides.through.has(id)) strides.through.set(id, here());
         }
+        if (reached) { walked = now; trail = [now]; }
         since += moved;
         if (since >= 0.25) {
           since = 0;
           strides.looked += 1;
           const off = floorUnder();
-          if (off === null || Math.abs(off) > 0.05) strides.off.push([...here(), off]);
+          if ((off === null || Math.abs(off) > 0.05) && !allowed(off)) strides.off.push([...here(), off]);
         }
       }
     }
@@ -129,10 +162,18 @@ export function aboard({ ship, eyes = true }) {
   // ---- the way ----
   const open = () => (plan.sideEntry ? (door) => (door === 'side' ? false : drive.ajar > 0.6) : drive.ajar > 0.6);
   const inDoorway = (x, z, y) => plan.doorways.find((d) => Math.abs(y - d.at[1]) < 1 && Math.hypot(x - d.at[0], z - d.at[2]) <= Math.max(0.7, d.span[0] / 2 + 0.3));
+  // Past the ship's own doorway: a stride there is a step outside.
+  const abroad = (x, z, y) => {
+    const { threshold } = plan;
+    if (!threshold) return false;
+    const { out, across } = kit.doorwayOf(threshold.room, (threshold.out ?? 0) + (threshold.turn ?? 0), x, z);
+    return out > 0 && out < 1.5 && Math.abs(across) < kit.walkedHalf(threshold) * (threshold.scale ?? 1) + 0.05 && Math.abs(y - threshold.room[1]) < 1;
+  };
   // Where the feet would stand at a place, a shut leaf left out: many doors come open only for
   // whoever walks up to them, and a way over the plan goes through them all. A leaf is a block the
   // ship shuts and opens by its `low`, from minus infinity to infinity.
   function passable(x, z, y, doors) {
+    if (abroad(x, z, y)) return null;
     const at = kit.standAt(plan, x, z, y, doors);
     if (at) return at;
     const near = kit.floorsAt(plan, x, z, doors).filter((floor) => Math.abs(floor.y - y) <= plan.climb + 1e-6).sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0];
@@ -143,6 +184,7 @@ export function aboard({ ship, eyes = true }) {
   // The way from the feet to the first of `goals` ([{ id, at }]) that can be got to, by floors walked
   // and links taken: { goal, legs: [{ points } | { link }] }, or null.
   function route(goals, grid) {
+    relink();
     const doors = open();
     // Off the round numbers, which plans end their floors on: two floors that meet at 0.8 would
     // else look apart there.
@@ -242,7 +284,7 @@ export function aboard({ ship, eyes = true }) {
         const far = Math.hypot(link.at[0] - x, link.at[2] - z);
         if (far > link.reach || node.y > link.at[1] + 0.5 || node.y < link.at[1] - 2.6) continue;
         // Nearer is better: what is worked from two metres off may be hidden from three.
-        const cost = node.cost + 4 + far;
+        const cost = node.cost + 4 + far + (Math.hypot(far, link.at[1] - node.y - (plan.eye ?? 1.7)) > 3 ? 6 : 0);
         if (linkFrom.get(link) !== null && linkFrom.get(link) <= cost) continue;
         linkFrom.set(link, cost);
         enter(link.to[0], link.to[1], link.to[2], cost, node, link);
@@ -259,20 +301,35 @@ export function aboard({ ship, eyes = true }) {
       }
     }
     legs.unshift({ points });
+    for (const leg of legs) if (leg.points) leg.points = leg.points.map(centred);
     return { goal: got.goal, legs };
   }
 
   // Doorways of the plan are come up to and waited at, for whatever swings or slides in them.
   const waited = new Map();
   const doorwayNear = () => plan.doorways.find((d) => Math.hypot(d.at[0] - feet.x, d.at[2] - feet.z) < 1.3 && Math.abs(d.at[1] - feet.y) < 1.5 && !(strides.frames - (waited.get(d.id) ?? -1e9) < 600));
+  // A place of the way moved to the middle of a strip too narrow to be walked at its edge.
+  function centred([x, y, z]) {
+    const doors = open();
+    const free = (dx, dz) => {
+      let far = 0;
+      while (far < 0.15 && kit.standAt(plan, x + dx * (far + 0.01), z + dz * (far + 0.01), y, doors)) far += 0.01;
+      return far;
+    };
+    if (!kit.standAt(plan, x, z, y, doors)) return [x, y, z];
+    const at = [x + (free(1, 0) - free(-1, 0)) / 2, y, z + (free(0, 1) - free(0, -1)) / 2];
+    return abroad(at[0], at[2], y) || !kit.standAt(plan, at[0], at[2], y, doors) ? [x, y, z] : at;
+  }
   // Whether the straight line from the feet to a point is floor all the way.
   function clear(to) {
     const doors = open();
     const far = Math.hypot(to[0] - feet.x, to[2] - feet.z);
     let y = feet.y;
+    const inside = report().where === 'room' && !abroad(feet.x, feet.z, y);
+    if (inside && abroad(to[0], to[2], to[1])) return false;
     for (let s = 0.05; s < far; s += 0.05) {
       const at = kit.standAt(plan, feet.x + ((to[0] - feet.x) * s) / far, feet.z + ((to[2] - feet.z) * s) / far, y, doors);
-      if (!at) return false;
+      if (!at || (inside && abroad(feet.x + ((to[0] - feet.x) * s) / far, feet.z + ((to[2] - feet.z) * s) / far, y))) return false;
       y = at.y;
     }
     return true;
@@ -315,7 +372,7 @@ export function aboard({ ship, eyes = true }) {
     const hold = (on) => { if (on !== down) { key(on ? 'keydown' : 'keyup', 'KeyW'); down = on; } };
     const far = (at) => Math.hypot(at[0] - feet.x, at[2] - feet.z);
     try {
-      for (let n = 0; n < 60 * 120; n += 1) {
+      for (let n = 0; n < 1800 + 12 * points.length; n += 1) {
         if (far(end) < tol && Math.abs(end[1] - feet.y) < 0.6) return true;
         const door = doorwayNear();
         if (door) {
@@ -341,7 +398,7 @@ export function aboard({ ship, eyes = true }) {
         hold(true);
         await clock.frame(false);
         look();
-        idle = k > from || door ? 0 : idle + 1;
+        idle = k > from ? 0 : idle + 1;
         // A leaf that comes open for nobody has a handle: the control beside it is worked, once.
         if (idle === 90) {
           const shut = inDoorway(points[Math.min(points.length - 1, k + 3)][0], points[Math.min(points.length - 1, k + 3)][2], feet.y) ?? inDoorway(feet.x, feet.z, feet.y);
@@ -372,27 +429,88 @@ export function aboard({ ship, eyes = true }) {
   }
 
   // Work a control as the owner does: the head turned at it until the room says it is under the
-  // cursor, which rests in the middle of the view, and F. Null, or how it had to be worked instead.
+  // cursor, which rests in the middle of the view, and F. From where the feet are, and if it cannot
+  // be pointed at from there, from up to six places a step or two away. False when it had to be
+  // worked by its name instead.
+  const LOOK = 0.92;                                // how far up or down the head is turned, in radians
+  const HAND = 3.3;                                 // metres a control is worked from
+  function marks(part) {
+    const box = new THREE.Box3().setFromObject(part);
+    const at = [box.getCenter(new THREE.Vector3())];
+    part.traverse((object) => {
+      const position = object.isMesh && object.geometry.attributes.position;
+      if (!position) return;
+      const { index } = object.geometry;
+      const faces = Math.floor((index?.count ?? position.count) / 3);
+      for (let n = 0; n < Math.min(faces, 12); n += 1) {
+        const face = Math.floor((n * faces) / Math.min(faces, 12)) * 3;
+        const middle = new THREE.Vector3();
+        for (let k = 0; k < 3; k += 1) middle.add(new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(face + k) : face + k));
+        at.push(middle.divideScalar(3).applyMatrix4(object.matrixWorld));
+      }
+    });
+    return at.slice(0, 40);
+  }
+  function cursor(u, v) {
+    const box = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: box.left + ((u + 1) / 2) * box.width, clientY: box.top + ((1 - v) / 2) * box.height, bubbles: true }));
+  }
+  let met = null;                                   // the control found in the way of the last one pointed at
+  async function pointAt(id, part) {
+    met = null;
+    for (const at of marks(part)) {
+      const { position: eye } = window.herdrWorld.camera;
+      feet.yaw = Math.atan2(-(at.x - feet.x), -(at.z - feet.z));
+      feet.pitch = Math.max(-LOOK, Math.min(LOOK, Math.atan2(at.y - eye.y, Math.hypot(at.x - feet.x, at.z - feet.z))));
+      cursor(0, 0);
+      await clock.frame(false);
+      await clock.frame(false);
+      if (report().pointing === id) return true;
+      met ??= report().pointing;
+      // Too far up or down for the head alone: the cursor is moved onto it, where it is in view.
+      const spot = at.clone().project(window.herdrWorld.camera);
+      if (spot.z > 1 || Math.abs(spot.x) > 0.8 || Math.abs(spot.y) > 0.8) continue;
+      cursor(spot.x, spot.y);
+      await clock.frame(false);
+      if (report().pointing === id) return true;
+    }
+    cursor(0, 0);
+    return false;
+  }
   async function work(id) {
     const control = spec.interior.controls.find((entry) => entry.id === id);
-    const part = voyage.scene().getObjectByName(control.part);
-    let pointed = false;
-    if (part) {
-      const box = new THREE.Box3().setFromObject(part);
-      const middle = box.getCenter(new THREE.Vector3());
-      const size = box.getSize(new THREE.Vector3());
-      for (const [u, v, w] of [[0, 0, 0], [0, 0.35, 0], [0, -0.35, 0], [0.35, 0, 0], [-0.35, 0, 0], [0, 0, 0.35], [0, 0, -0.35], [0.3, 0.3, 0.3], [-0.3, 0.3, -0.3]]) {
-        const at = [middle.x + u * size.x, middle.y + v * size.y, middle.z + w * size.z];
-        const eye = window.herdrWorld.camera.position;
-        feet.yaw = Math.atan2(-(at[0] - feet.x), -(at[2] - feet.z));
-        feet.pitch = Math.max(-0.95, Math.min(0.95, Math.atan2(at[1] - eye.y, Math.hypot(at[0] - feet.x, at[2] - feet.z))));
-        await clock.frame(false);
-        await clock.frame(false);
-        if (report().pointing === id) { pointed = true; break; }
+    const part = eyes ? voyage.scene().getObjectByName(control.part) : null;
+    let pointed = part ? await pointAt(id, part) : false;
+    // A lid over it (a hatch over a ladder) is opened first.
+    const lid = met && spec.interior.controls.find((entry) => entry.id === met && !entry.act);
+    if (part && !pointed && lid && await pointAt(lid.id, voyage.scene().getObjectByName(lid.part))) {
+      await press('KeyF');
+      await rest((lid.seconds ?? 0.9) + 0.5);
+      pointed = await pointAt(id, part);
+    }
+    if (part && !pointed) {
+      const at = new THREE.Box3().setFromObject(part).getCenter(new THREE.Vector3());
+      const high = window.herdrWorld.camera.position.y - feet.y;
+      const spots = [];
+      for (const r of [0.3, 0.6, 0.9, 1.3, 1.8]) {
+        for (let n = 0; n < 12; n += 1) {
+          const spot = [feet.x + r * Math.sin((n / 6) * Math.PI), feet.y, feet.z + r * Math.cos((n / 6) * Math.PI)];
+          const flat = Math.hypot(at.x - spot[0], at.z - spot[2]);
+          const tilt = Math.abs(Math.atan2(at.y - feet.y - high, flat));
+          if (tilt < LOOK + 0.3 && Math.hypot(flat, at.y - feet.y - high) < HAND && clear(spot)) spots.push([tilt + r / 4, spot]);
+        }
+      }
+      spots.sort((a, b) => a[0] - b[0]);
+      for (let n = 0; n < 6 && n * Math.ceil(spots.length / 6) < spots.length && !pointed; n += 1) {
+        const spot = spots[n * Math.ceil(spots.length / 6)][1];
+        if (!clear(spot)) continue;
+        await follow([[feet.x, feet.y, feet.z], spot]);
+        pointed = await pointAt(id, part);
       }
     }
     if (pointed) await press('KeyF');
     else voyage.press(id);
+    if (eyes) cursor(0, 0);
     return pointed;
   }
 
@@ -411,13 +529,15 @@ export function aboard({ ship, eyes = true }) {
     ray = new THREE.Raycaster();
     const within = voyage.scene();
     plan = within.userData.floorplan ?? spec.interior.plan;
-    links = [
+    const linked = () => [
       ...(plan.links ?? []).map((link) => ({ id: 'link', at: link.at, reach: link.reach ?? 1, to: link.to })),
       ...spec.interior.controls.filter((control) => control.act === 'go' && control.to?.at).map((control) => {
-        const part = within.getObjectByName(control.part);
+        const part = voyage.scene().getObjectByName(control.part);
         return { id: control.id, control: true, at: part ? part.getWorldPosition(new THREE.Vector3()).toArray() : control.to.at, reach: 3.4, to: control.to.at };
       }),
     ];
+    relink = () => { links = linked(); };
+    relink();
     const wide = plan.areas.flatMap((entry) => entry.shapes).reduce((sum, shape) => {
       const r = shape.r ?? shape.r1;
       if (r) return sum + Math.PI * r * r;
@@ -428,9 +548,12 @@ export function aboard({ ship, eyes = true }) {
     window.__tour = {
       // Up from the seat a small ship is boarded into.
       async rise() {
-        for (let k = 0; k < 4 && (report().sitting || report().going); k += 1) {
-          if (report().sitting) await press('Escape');
-          await until(() => !report().sitting && !report().going, 12);
+        const busy = () => report().going || report().beaming;
+        for (let k = 0; k < 4; k += 1) {
+          if (!await until(() => report().sitting || busy(), 2)) break;   // nothing more to come
+          await until(() => !busy(), 15);
+          await rest(0.2);
+          if (report().sitting && !busy()) await press('Escape');
         }
         await rest(0.3);
         return { sitting: report().sitting, at: here(), where: report().where };
@@ -438,7 +561,11 @@ export function aboard({ ship, eyes = true }) {
       // A ship beamed into: to the pad, the beam worked, out onto the porch, and back.
       async beam() {
         const out = { pad: false, out: false, in: false };
-        const way = route([{ id: 'pad', at: plan.pads.room.at }], 0.1);
+        let way = null;
+        for (let n = 0; n < 4 && !way; n += 1) {
+          way = route([{ id: 'pad', at: plan.pads.room.at }], 0.1);
+          if (!way) await rest(2.5);
+        }
         if (way) out.pad = await go(way) === null;
         const control = spec.interior.controls.find((entry) => entry.act === 'beam');
         await work(control.id);
@@ -450,6 +577,7 @@ export function aboard({ ship, eyes = true }) {
         out.in = await until(() => report().where === 'room' && !report().beaming, 30);
         await rest(0.3);
         last = null;
+        await this.rise();                          // some pads carry the owner straight on to a seat
         out.back = here();
         return out;
       },
@@ -478,6 +606,12 @@ export function aboard({ ship, eyes = true }) {
         out.opened = await until(() => drive.ajar >= 0.99, 25);
         out.ajar = round(drive.ajar);
         if (!out.opened) return out;
+        // A doorway with no floor before it till it opens (a ladder's foot, a lift's plate) is come up to now.
+        for (const at of out.from ? [] : [0.5, 0.3, 0.2, 0.1].map(back)) {
+          const on = kit.placeAt(plan, at[0], at[2], at[1], true);
+          const way = on && Math.abs(on.y - at[1]) < 1 ? route([{ id: 'doors', at: [at[0], on.y, at[2]] }], 0.1) : null;
+          if (way && await go(way) === null) { out.from = here(); break; }
+        }
         // Out: at the doorway's middle and on past it.
         const past = back(-0.6);
         const walkAt = async (at, test, seconds) => {
@@ -507,6 +641,10 @@ export function aboard({ ship, eyes = true }) {
         const goals = wanted.map((id) => ({ id, at: area(id).spawn.at }));
         let way = route(goals, step);
         if (!way && step > 0.1) way = route(goals, 0.1);
+        for (let n = 0; n < 4 && !way; n += 1) {      // a way that is being brought (a hand, a lift) is waited for
+          await rest(2.5);
+          way = route(goals, 0.1);
+        }
         if (!way) return { id: null, why: `no way on from ${here().join(', ')} in ${report().zone}` };
         const id = way.goal.id;
         const why = await go(way);

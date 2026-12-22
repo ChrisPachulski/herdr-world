@@ -20,7 +20,7 @@ It ends with an exit code (0 proven, 1 a fault, 2 a wrong command, 3 something w
 
 ## In the page
 
-`walk.mjs` opens a browser on a made-up fleet with the page's clock held (`tests/rig`), boards the ship, goes out through the doors and back in (or beams), and walks to every room on the page's own keys: `aboard.mjs` finds the way over the plan, turns the head along it and holds W. Lifts and ladders are pointed at and worked with F. On the way it looks at the floor drawn under every quarter metre and at what the eye and the chest pass through, and it asks for every shader that did not compile and every error the page wrote. What a frame costs in each room is written beside what one costs in the Falcon's corridor; it is a reading, not a fault, since a busy machine changes it.
+`walk.mjs` opens a browser on a made-up fleet with the page's clock held (`tests/rig`), boards the ship, goes out through the doors and back in (or beams), and walks to every room on the page's own keys: `aboard.mjs` finds the way over the plan, turns the head along it and holds W. Lifts and ladders are pointed at and worked with F, a lid over one opened first; one the walk finds no place to point at from is worked by its name and listed on the ship's page. So is what the chest alone passed through. On the way it looks at the floor drawn under every quarter metre and at what the eye passes through, and it asks for every shader that did not compile and every error the page wrote. What a frame costs in each room is written beside what one costs in the Falcon's corridor; it is a reading, not a fault, since a busy machine changes it.
 
 No walk starts while the machine's load is over `--load` (40); such a ship is said to be not run.
 

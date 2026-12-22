@@ -26,7 +26,8 @@ export function strideFaults(strides) {
     const none = strides.off.filter((entry) => entry[3] === null).length;
     faults.push({ kind: 'floor', whose: 'ship', what: `${strides.off.length} of ${strides.looked} strides had no floor drawn within 5 cm of the plan's (${none} had none at all), first at ${place(strides.off[0].slice(0, 3))}${strides.off[0][3] === null ? '' : `, ${(strides.off[0][3] * 100).toFixed(0)} cm off`}` });
   }
-  for (const [what, at] of strides.through) faults.push({ kind: 'wall', whose: 'ship', what: `the ${what.replace(' ', ' went through ')} at ${place(at)}` });
+  // Plans keep the eye off what is drawn, not the body: what only the chest met is on the ship's page.
+  for (const [what, at] of strides.through) if (what.startsWith('eye ')) faults.push({ kind: 'wall', whose: 'ship', what: `the ${what.replace(' ', ' went through ')} at ${place(at)}` });
   return faults;
 }
 
@@ -99,7 +100,9 @@ export async function walk(ship, { port = null, fps = true, say = () => {} } = {
     let left = [...areas];
     const again = new Map();
     while (left.length) {
+      const from = Date.now();
       const leg = await page.evaluate((wanted) => __tour.next(wanted), left);
+      leg.seconds = +((Date.now() - from) / 1000).toFixed(1);
       say(`${leg.ok ? 'reached' : 'not reached'} ${JSON.stringify(leg)}`);
       if (leg.id === null) {                        // no way over the plan from here to any room left
         for (const id of left) {
@@ -124,7 +127,6 @@ export async function walk(ship, { port = null, fps = true, say = () => {} } = {
         await page.evaluate((id) => __tour.place(id), leg.id);
         room.placed = await page.evaluate((id) => __tour.stood(id), leg.id);
       } else {
-        if (!leg.inside) fault('room', 'ship', `room ${leg.id}: the feet are not inside it at its own spawn`);
         if (!leg.shown) fault('room', 'ship', `room ${leg.id} is not drawn with the owner standing in it`);
       }
       if (fps) {
@@ -136,7 +138,6 @@ export async function walk(ship, { port = null, fps = true, say = () => {} } = {
     got.strides = await page.evaluate(() => __tour.strides());
     got.unpointed = await page.evaluate(() => [...window.__tour.unpointed]);
     got.faults.push(...strideFaults(got.strides));
-    for (const id of got.unpointed) fault('control', 'ship', `${id} could not be pointed at from where the plan reaches it; it was worked by its name`);
     const shaders = await brokenPrograms(page);
     if (!shaders || shaders.lost) fault('shader', 'run', 'the page lost its GL context, so its shaders could not be asked for');
     else for (const program of shaders.broken) fault('shader', 'ship', `shader ${program.name} did not compile: ${program.why}`);

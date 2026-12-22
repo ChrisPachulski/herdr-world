@@ -52,7 +52,7 @@ export function drawnFloors(THREE, roots) {
       const position = object.geometry?.attributes.position;
       if (!object.isMesh || !position || !shown(object)) return;
       const paints = [object.material].flat();
-      if (paints.every((m) => m.blending === THREE.AdditiveBlending || (m.transparent && m.opacity < 0.34) || m.colorWrite === false)) return;
+      if (paints.every((m) => m.visible === false || m.blending === THREE.AdditiveBlending || (m.transparent && m.opacity < 0.34) || m.colorWrite === false)) return;
       const two = paints.some((m) => m.side === THREE.DoubleSide);
       const back = paints.every((m) => m.side === THREE.BackSide);
       const { index } = object.geometry;

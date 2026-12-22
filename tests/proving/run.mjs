@@ -44,7 +44,7 @@ const ships = named.length ? [...new Set(named)] : fleet;
 const load = () => +loadavg()[0].toFixed(1);
 
 const kept = path.join(asked.out, 'report.json');
-const told = { began: new Date().toISOString(), pace: null, ships: {} };
+const told = { began: new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) + ' ' + new Date().toLocaleTimeString('en-US', { timeZoneName: 'short' }).split(' ').at(-1), pace: null, ships: {} };
 if (asked.again && existsSync(kept)) Object.assign(told, JSON.parse(readFileSync(kept)));
 for (const ship of ships) told.ships[ship] ??= { ship, still: null, walks: [], held: null };
 const save = () => {

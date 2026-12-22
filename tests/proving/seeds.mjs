@@ -23,6 +23,22 @@ const inShip = (id, change) => (root) => {
 const inRoom = (id, change) => inShip(id, `const plainBuild = ship.interior.build;
 ship.interior.build = (scene, ...more) => { const made = plainBuild(scene, ...more); ${change} return made; };`);
 
+// A plate the width of a corridor stood in the doorway `id`, made of any mesh the room has.
+const wallAt = (id) => `const { at } = ship.interior.plan.doorways.find((entry) => entry.id === '${id}');
+let mesh = null;
+scene.traverse((object) => { if (!mesh && object.isMesh && !object.isInstancedMesh && !object.material.transparent && object.material.visible) mesh = object; });
+const wall = mesh.clone();
+wall.geometry = mesh.geometry.clone();
+wall.geometry.center();
+wall.geometry.computeBoundingBox();
+const { max } = wall.geometry.boundingBox;
+wall.geometry.scale(1 / Math.max(max.x, 1e-3), 2 / Math.max(max.y, 1e-3), 0.01 / Math.max(max.z, 1e-3));
+wall.rotation.set(0, 0, 0);
+wall.scale.set(1, 1, 1);
+wall.position.set(...at);
+wall.name = 'planted-wall';
+scene.add(wall);`;
+
 // A .glb with an empty chunk on its end that brings it to `bytes`.
 function heavier(bytes, to) {
   const extra = Buffer.alloc(to - bytes.length);
@@ -45,7 +61,7 @@ export const SEEDS = [
   { id: 'contract-broken', ship: 'halo', kind: 'contract', says: /depart/, plant: inShip('halo', "ship.interior.controls = ship.interior.controls.filter((control) => control.act !== 'depart');") },
   { id: 'own-test-fails', ship: 'halo', kind: 'test', says: /planted/, plant: (root) => appendFileSync(path.join(root, 'world/ships/halo/halo.test.mjs'), "\ntest('planted', () => { throw new Error('planted'); });\n") },
   { id: 'doors-stay-shut', walk: true, ship: 'trident', kind: 'door', says: /do not open/, plant: inShip('trident', 'ship.interior.plan.threshold.swing = 1e9;') },
-  { id: 'wall-in-a-doorway', walk: true, ship: 'trident', kind: 'wall', says: /planted-wall/, plant: inRoom('trident', "const way = ship.interior.plan.doorways.find((entry) => entry.id === 'aft'); let some = null; scene.traverse((object) => { some ??= object.isMesh && !object.isInstancedMesh && object.geometry.type === 'BoxGeometry' ? object : null; }); let mesh = null; scene.traverse((object) => { mesh ??= object.isMesh && !object.isInstancedMesh ? object : null; }); const wall = mesh.clone(); wall.geometry = mesh.geometry.clone(); wall.geometry.computeBoundingBox(); const size = wall.geometry.boundingBox.max.clone().sub(wall.geometry.boundingBox.min); wall.geometry.center(); wall.geometry.scale(2 / Math.max(size.x, 1e-3), 4 / Math.max(size.y, 1e-3), 0.02 / Math.max(size.z, 1e-3)); wall.material = mesh.material; wall.rotation.set(0, 0, 0); wall.position.set(way.at[0], way.at[1], way.at[2]); wall.name = 'planted-wall'; wall.visible = true; scene.add(wall);") },
+  { id: 'wall-in-a-doorway', walk: true, ship: 'trident', kind: 'wall', says: /planted-wall/, plant: inRoom('trident', wallAt('aft')) },
   { id: 'shader-broken', walk: true, ship: 'lancer', kind: 'shader', says: /did not compile/, plant: inRoom('lancer', "let done = false; scene.traverse((object) => { if (done || !object.isMesh || !object.material?.isMeshStandardMaterial) return; done = true; object.material = object.material.clone(); object.material.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'void main() { planted;'); }; object.material.customProgramCacheKey = () => 'planted'; object.frustumCulled = false; });") },
   { id: 'page-writes-an-error', walk: true, ship: 'lancer', kind: 'page', says: /planted/, plant: inShip('lancer', "const plainIdle = ship.idle; let told = false; ship.idle = (...all) => { if (!told) { told = true; console.error('planted'); } return plainIdle?.(...all); };") },
 ];
