@@ -74,7 +74,7 @@ tris = model.finish()
 print('TRIS', {k: v for k, v in tris.items() if v}, 'total', sum(tris.values()))
 if whole:
     path = os.path.join(HERE, NAME + '.glb')
-    model.write(path)
+    model.write(path)                                       # and packs it for the page (kit.Model.write)
     print('WROTE', path, os.path.getsize(path), 'bytes')
 if args['preview']:
     views = getattr(M, 'VIEWS', None)

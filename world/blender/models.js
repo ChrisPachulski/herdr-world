@@ -7,14 +7,14 @@
 // metal, a grain of scuffs and grime over the paint, and the shade a thing casts on itself, which
 // Blender bakes onto every vertex (world/droids/kit.py shade_in). The droids' own two models are
 // read by world/droids/model.js, with the paints from here.
-import { bytesOf, modelOf } from './materials.js';
-export { seeded, bytesOf, modelOf, wear, finish, lamp } from './materials.js';
+import { modelBytes, modelOf } from './materials.js';
+export { seeded, bytesOf, modelBytes, modelOf, wear, finish, lamp } from './materials.js';
 
 // The sets, read as this module loads. One that is not there yet reads as null, and asking for
 // a piece of it says so.
 const SETS = {};
 await Promise.all(['bay', 'hall', 'station', 'craft'].map(async (name) => {
-  SETS[name] = await bytesOf(new URL('./' + name + '.glb', import.meta.url)).then(modelOf, () => null);
+  SETS[name] = await modelBytes(new URL('./' + name + '.glb', import.meta.url)).then(modelOf, () => null);
 }));
 
 export const has = (set) => !!SETS[set];

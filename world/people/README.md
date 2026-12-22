@@ -11,9 +11,11 @@ figures in this folder against it. When `pilot.glb` is not there the page reads 
 
 ## What a pilot file must be
 
-- **One .glb** (glTF 2.0, binary), everything inside it. Plain glTF: no Draco, Meshopt or KTX2
-  compression, since the page carries no decoder for them. A generator that compresses must be
-  asked not to, or the file written again uncompressed (Blender reads and writes both).
+- **One .glb** (glTF 2.0, binary), everything inside it. Plain glTF, or packed by
+  `node world/blender/pack.mjs <file>` as `pilot.glb` and `standin.glb` are (meshopt, which keeps a
+  figure to the bit and in its own order): no Draco or KTX2 compression, since the page carries no
+  decoder for them. A generator that compresses must be asked not to, or the file written again
+  uncompressed (Blender reads and writes both; it does not read a file `pack.mjs` has packed).
 - **Metres, at true size.** A person 1.6 to 2.0 m to the top of the head or helmet, standing on
   y = 0, +y up, facing +z (glTF's own axes). The page scales every pilot by the hall's measure,
   2.3 / 1.7 (the hall is built to an eye 2.3 m up, as the droids' SCALE in crew.js says), so a

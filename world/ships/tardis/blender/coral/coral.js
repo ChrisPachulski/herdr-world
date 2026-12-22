@@ -5,13 +5,14 @@
 // the coral's own glow go on as before; the tendons come from the normal map, the crevices' shade
 // from the occlusion map, which darkens the coral's own glow there too.
 import { THREE } from '../../../../../storyboard/rig.js';
-import { parse } from '../../../glb.js';
+import { parse, unpack } from '../../../glb.js';
 
 const MODEL = new URL('./coral.glb', import.meta.url);
 const ONDISK = MODEL.protocol === 'file:';
-const BYTES = ONDISK
+// The file is packed as every model here is (world/blender/pack.mjs), so it is unpacked first.
+const BYTES = await unpack(ONDISK
   ? new Uint8Array((await import('node:fs')).readFileSync(MODEL))
-  : new Uint8Array(await (await fetch(MODEL)).arrayBuffer());
+  : new Uint8Array(await (await fetch(MODEL)).arrayBuffer()));
 const SKINS = ['sand', 'coral', 'dark'];            // the order coral.js adds them to the room
 
 // coral.js's three skins: the only vertex-coloured meshes whose bump it raises to 1.8.

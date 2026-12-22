@@ -209,3 +209,7 @@ for high, low in pairs:
 bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, 'coral.glb'), export_format='GLB', use_selection=True, export_yup=True,
                           export_normals=True, export_texcoords=True, export_vertex_color='ACTIVE', export_materials='NONE',
                           export_cameras=False, export_lights=False, export_animations=False)
+# Packed for the page as every model here is (world/blender/packglb.py).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, os.pardir, 'blender'))
+import packglb                                      # noqa: E402
+packglb.pack(os.path.join(HERE, 'coral.glb'))

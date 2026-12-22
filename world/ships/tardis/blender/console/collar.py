@@ -243,4 +243,9 @@ low.data.materials.clear()
 low.data.transform(TO_BLENDER)
 low.select_set(True)
 bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, 'collar.glb'), export_format='GLB', use_selection=True, export_yup=True, export_apply=True, export_normals=True, export_texcoords=True, export_materials='NONE', export_cameras=False, export_lights=False, export_animations=False)
+# Packed for the page as every model here is (world/blender/packglb.py).
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, os.pardir, 'blender'))
+import packglb                                      # noqa: E402
+packglb.pack(os.path.join(HERE, 'collar.glb'))
 print('COLLAR', len(low.data.polygons), 'faces from', len(collar.data.polygons))

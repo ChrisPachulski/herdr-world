@@ -4,13 +4,14 @@
 // place of that collar's lathe and keeps its material, so the room's light and glow fall on it as
 // before.
 import { THREE } from '../../../../../storyboard/rig.js';
-import { parse } from '../../../glb.js';
+import { parse, unpack } from '../../../glb.js';
 
 const MODEL = new URL('./collar.glb', import.meta.url);
 const ONDISK = MODEL.protocol === 'file:';
-const BYTES = ONDISK
+// The file is packed as every model here is (world/blender/pack.mjs), so it is unpacked first.
+const BYTES = await unpack(ONDISK
   ? new Uint8Array((await import('node:fs')).readFileSync(MODEL))
-  : new Uint8Array(await (await fetch(MODEL)).arrayBuffer());
+  : new Uint8Array(await (await fetch(MODEL)).arrayBuffer()));
 
 // The first collar: the lathe turned from tardis/console.js's COLLAR profile, foot [1.12, 0.66].
 const first = (o) => o.isMesh && o.geometry.type === 'LatheGeometry'

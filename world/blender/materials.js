@@ -1,7 +1,7 @@
 // Shared model reader and surface finishes. The podium worker uses these
 // without loading the hall, station, shuttles or gallery.
 import { THREE } from '../../storyboard/rig.js';
-import { parse } from '../ships/glb.js';
+import { parse, unpack } from '../ships/glb.js';
 
 const TILE = 0.7;                                   // metres of surface to one tile of the wear
 
@@ -20,6 +20,12 @@ export async function bytesOf(url) {
   const got = await fetch(url);
   if (!got.ok) throw new Error(url.pathname + ': ' + got.status);
   return new Uint8Array(await got.arrayBuffer());
+}
+
+// A model's bytes as modelOf reads them: the file's own, with whatever pack.mjs beside this file
+// compressed in it unpacked (glb.js unpack). A file that is not packed comes back as it is.
+export async function modelBytes(url) {
+  return unpack(await bytesOf(url));
 }
 
 // A model as parsed, kept to copy from. Its meshes carry only their material's name until a copy

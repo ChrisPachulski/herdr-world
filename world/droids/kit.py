@@ -20,6 +20,9 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'blender'))
+import packglb                                              # the last step of every export: pack the .glb for the page
+
 TAU = math.tau
 TO_BLENDER = Matrix.Rotation(math.radians(90), 4, 'X')      # the game's +y up to Blender's +z up
 AXES = {'x': Vector((1, 0, 0)), 'y': Vector((0, 1, 0)), 'z': Vector((0, 0, 1))}
@@ -480,12 +483,15 @@ class Model:
         self.made = made
         return count
 
-    def write(self, path):
+    def write(self, path, pack=True):
         """The .glb: the node tree, positions, normals, UVs and the baked shade. No textures, lights
-        or cameras."""
+        or cameras. It is then packed for the page (world/blender/packglb.py) unless pack is False,
+        for a caller that has more to do to the file as written first (shipkit's repack)."""
         bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_apply=True, export_normals=True, export_texcoords=True,
                                   export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_active_vertex_color_when_no_material=True,
                                   export_cameras=False, export_lights=False, export_animations=False)
+        if pack:
+            packglb.pack(path)
 
     def preview(self, outdir, size=900, samples=40, views=None, pose=None):
         """Renders the model for checking against the reference frames: front, side, back,

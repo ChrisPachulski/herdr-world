@@ -34,7 +34,8 @@ What things cost (shipkit's own shapes at their defaults):
 | flange() | 480 |
 | blister() / hatch() / grille() / antenna() | 280 / 200 / 150 / 120 |
 
-The .glb costs about 42 bytes a triangle, so 40000 triangles is about 1.7 MB.
+The .glb costs about 42 bytes a triangle as Blender writes it, so 40000 triangles is about
+1.7 MB; packed for the page (below) it is about a third of that on disk.
 
 ## The skin: seamed first
 
@@ -150,10 +151,19 @@ show hot pink: a face wound inside out or a hole in a solid.
 - TRIS {node: triangles} total N: triangles per node and in all.
 - SHADE {rays, reach, floor}: the shade bake's settings as used.
 - WARNING: over budget: N triangles against BUDGET.
-- WROTE FILE BYTES n: the .glb written and its size.
-- BYTES {attribute: bytes}: what the .glb's size is spent on. The .glb is repacked after
-  Blender writes it: the shade (COLOR_0) as normalized bytes, every accessor in a plain view.
-- WARNING: the .glb is n bytes, over 2621440: too heavy for the page; cut triangles.
+- PACK PASS FILE: ...: the .glb packed for the page, the last step of writing it
+  (world/blender/packglb.py runs `node world/blender/pack.mjs FILE`): its vertices and triangles
+  meshopt-compressed, every node, pivot, material name and vertex colour as written, places
+  rounded to 0.12 mm. The line is the proof, made before the packed file takes the written
+  one's place: every triangle found again corner for corner, and the largest differences.
+  A PACK FAIL, or a WARNING that node was not found, leaves the file as written, which the
+  page reads too. HERDR_WORLD_PACK=off leaves it as written on purpose (Blender does not
+  read a packed .glb back in).
+- WROTE FILE BYTES n PACKED m: the .glb written, its size as written and as packed.
+- BYTES {attribute: bytes}: what the .glb's size as written is spent on. The .glb is repacked
+  after Blender writes it: the shade (COLOR_0) as normalized bytes, every accessor in a plain view.
+- WARNING: the .glb is n bytes, over 2621440: too heavy for the page as written (that is
+  what the page holds once it has read it); cut triangles.
 - BUILT in s: building, baking and writing.
 - DEVICE GPU or CPU: what Cycles rendered on.
 - SHEET FILE: the contact sheet (None, with a WARNING, when ImageMagick is missing).
@@ -184,7 +194,7 @@ Size: about 42 bytes a triangle (1.26 MB for 30000); normals and positions are 2
   backs. The previews mark a back face pink only where the camera looks straight at it.
 - Paint joints and cores about 0.6 of the colour they sit in, never black.
 - Seed everything random (shipkit.plated takes seed=); the same files build the same hull.
-- Stay under BUDGET (40000 triangles) and 2.5 MB of .glb.
+- Stay under BUDGET (40000 triangles) and 2.5 MB of .glb as written (BYTES n, before packing).
 
 ## shipkit shapes
 
