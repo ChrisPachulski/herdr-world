@@ -64,12 +64,13 @@ const PACE = {
   watched: { local: 2000, remote: 4000, retry: 30000 },
   idle: { local: 20000, remote: 60000, retry: 180000 },
 };
-// The bridge hears of changes over a line to each machine's Herdr (bridge/line.mjs). While a line is
+// The bridge hears of changes over a line to a machine's Herdr (bridge/line.mjs): to this machine's
+// own, and to the others' where that is turned on (linesFor). While a line is
 // up each look goes over it, as long before it is due by PACE as the line may take to answer
 // (leadOf), so that where it does not the herdr command is started when it would have been without one.
-const LINES = process.env.HERDR_WORLD_LINE !== 'off';
 const LEAD_MOST = 0.75;                             // of a machine's pace: the longest such lead, so a slow machine still gets a pause between looks
 const SMALL_NEWS = { watched: 400, idle: 5000 };    // ms from one look to the next for news that is not a change of state
+const KNOCKS = process.env.HERDR_WORLD_LINE !== 'off';  // a machine that does not answer is knocked at, with a line to it or without
 const KNOCK_EVERY = 5000;                           // ms between knocks at a machine that does not answer (bridge/far.mjs)
 const ANYWAY = 10;                                  // a machine that does not answer a knock is asked in full after this many times its usual pause
 const SOURCES_EVERY = 60000;                        // ms between looks at whether the saved machine list has changed
@@ -378,12 +379,21 @@ function localLine(machine) {
   return line;
 }
 
-// Open a line to each machine that has a source, and close those to machines that have none now.
+// Which machines a line is kept open to. This one's own is on: it is a socket beside the bridge. Those to
+// others hold an ssh open to each all day, so they are off until the fleet file says `"lines": true`.
+// For one run HERDR_WORLD_LINE says it instead: all, own (this machine's alone) or off (none).
+export function linesFor(config, env) {
+  const word = env?.HERDR_WORLD_LINE;
+  if (word === 'off') return { here: false, others: false };
+  return { here: true, others: word === 'all' || (word !== 'own' && config?.lines === true) };
+}
+
+// Open a line to each machine that is to have one, and close those to machines that are not now.
 // Only the terminal Herdr has a socket to open one to. Over anything else in its place (hc, plain
 // tmux) every machine is polled, and no machine's own Herdr is ever asked beside it.
 function openLines() {
-  if (!LINES) return;
-  const wanted = new Map(fleet.filter(() => herdr.lined()).filter((machine) => machine.source.kind === 'local' || machine.source.target).map((machine) => [label(machine) ?? '', machine]));
+  const to = linesFor(config, process.env);
+  const wanted = new Map(fleet.filter(() => herdr.lined()).filter((machine) => (machine.source.kind === 'local' ? to.here : to.others && machine.source.target)).map((machine) => [label(machine) ?? '', machine]));
   for (const [name, line] of lines) {
     if (wanted.has(name) && line.source === JSON.stringify(wanted.get(name).source)) continue;
     lines.delete(name);
@@ -1080,7 +1090,7 @@ async function readTold(machine) {
     machine.toldMisses = (machine.toldMisses ?? 0) + 1;
   }
   const usual = clients.size ? TOLD_EVERY.watched : TOLD_EVERY.idle;
-  machine.nextTold = Date.now() + (LINES && machine.toldMisses ? Math.max(usual, Math.min(TOLD_FRESH, usual * 2 ** (machine.toldMisses - 1))) : usual);
+  machine.nextTold = Date.now() + (KNOCKS && machine.toldMisses ? Math.max(usual, Math.min(TOLD_FRESH, usual * 2 ** (machine.toldMisses - 1))) : usual);
   machine.telling = false;
   if (machine.online) berth(machine);
   publish();
@@ -1359,7 +1369,7 @@ function nudge(machine) {
 // A machine answers again: read its pairings, and see whether a knock at it can be believed.
 function backOnline(machine) {
   machine.nextTold = 0;
-  if (LINES && machine.source.target) knockOf(machine.source.target).check();
+  if (KNOCKS && machine.source.target) knockOf(machine.source.target).check();
 }
 
 // A machine that does not answer is knocked at before it is asked in full, where a knock can say
@@ -1368,7 +1378,7 @@ function backOnline(machine) {
 async function knockFirst(machine) {
   const now = Date.now();
   const full = now - (machine.looked ?? 0) > pace().retry * ANYWAY;
-  if (!LINES || full || machine.online || !machine.source.target || !knockOf(machine.source.target).right) {
+  if (!KNOCKS || full || machine.online || !machine.source.target || !knockOf(machine.source.target).right) {
     poll(machine);
     return;
   }

@@ -391,13 +391,12 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   on the desk: the median and the worst time from waiting to answered, the hours sessions have
   stood waiting, and the share answered from the desk. An answer counts on the day it was given;
   "over" marks a wait that began before any bridge was looking.
-- The bridge hears of changes as they happen, over a line kept open to each machine's Herdr:
-  its socket on this machine, the same socket brought here by one shared ssh for another.
-  Nothing is installed there. Where a line is down or late, or `HERDR_BIN` puts something with no
-  such socket in Herdr's place (herdr-core, plain tmux), the machine is polled at the usual
-  rate instead, so the page is never behind what polling alone would show. While a machine is
-  online, a change in its last-seen time alone sends no new fleet picture. On disconnect the page gets
-  the last successful time.
+- The bridge hears of changes on this machine as they happen, over a line kept open to its
+  Herdr's socket. Lines to the other machines, each that machine's socket brought here by one shared
+  ssh, are off until `"lines": true` in the fleet file. Nothing is installed there. Where there is
+  no line, or it is down or late, the machine is polled at the usual rate instead, so the page is
+  never behind what polling alone would show. While a machine is online, a change in its last-seen
+  time alone sends no new fleet picture. On disconnect the page gets the last successful time.
 
 ### Not built yet
 

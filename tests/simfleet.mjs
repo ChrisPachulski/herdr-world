@@ -261,8 +261,9 @@ const linesOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8').trim().
 
 // `remotes` machines beside this one, `agents` sessions on each; `down` names those that do not
 // answer from the start. `ssh` is a command to run in place of the simulated one. Bridges are
-// started on it with `bridge`: more than one can watch the same machines, to be compared.
-export async function simulate({ remotes = 3, agents = 4, down = [], ssh = null } = {}) {
+// started on it with `bridge`: more than one can watch the same machines, to be compared. They keep
+// lines to every machine, which the simulated fleet file turns on, unless `lines` is false.
+export async function simulate({ remotes = 3, agents = 4, down = [], ssh = null, lines = true } = {}) {
   const top = mkdtempSync(join(tmpdir(), 'hs-'));
   const names = ['ALPHA', 'BRAVO', 'CHARLIE', 'DELTA', 'ECHO'].slice(0, remotes + 1);
   const machines = names.map((name, i) => new Herdr(name, join(top, `m${i}`), agents));
@@ -284,7 +285,7 @@ export async function simulate({ remotes = 3, agents = 4, down = [], ssh = null 
   writeFileSync(join(top, 'machines.json'), JSON.stringify(names.map((label, i) => ({ label, target: `someone@m${i}`, dir: `m${i}`, port: machines[i].port }))));
   const fleet = JSON.parse(readFileSync(new URL('fleet.example.json', root)));
   const host = hostname().split('.')[0].toLowerCase();
-  writeFileSync(join(top, 'fleet.json'), JSON.stringify({ ...fleet, names: false, machines: names.map((name, i) => ({ ...fleet.machines[i], id: name.toLowerCase(), name, short: name, bridge: i > 0, match: i ? [name.toLowerCase()] : [host] })) }));
+  writeFileSync(join(top, 'fleet.json'), JSON.stringify({ ...fleet, names: false, lines, machines: names.map((name, i) => ({ ...fleet.machines[i], id: name.toLowerCase(), name, short: name, bridge: i > 0, match: i ? [name.toLowerCase()] : [host] })) }));
   names.forEach((name, i) => i && writeFileSync(join(top, `m${i}`, '.config', 'herdr-world', 'berths.json'), JSON.stringify({ [name.toLowerCase()]: {} })));
   mkdirSync(join(top, 'bin'));
   for (const [name, body] of [['herdr.mjs', HERDR], ['ssh.mjs', SSH]]) writeFileSync(join(top, name), body, { mode: 0o700 });
