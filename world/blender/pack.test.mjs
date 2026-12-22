@@ -100,7 +100,7 @@ test('a packed model keeps every node on its pivot, every material name and ever
   assert.deepEqual(report.problems, []);
   assert.equal(report.ok, true);
   assert.equal(report.triangles, 2 * (81 + 16 + 25));
-  assert.ok(report.position <= 2 ** GRID.position / 2, 'a place moved by ' + report.position);
+  assert.equal(report.position, 0, 'a place moved by ' + report.position);
   assert.ok(report.normal < 0.05, 'a normal turned by ' + report.normal + ' degrees');
   // As the page reads it: unpacked, then parsed into the same named nodes and materials.
   const read = (bytes) => parse(bytes, (material) => ({ name: material.name }));
@@ -142,7 +142,7 @@ test('the proof fails a file that is not the raw one: a moved corner, a changed 
     assert.equal(report.ok, false, told + ' passed');
     assert.ok(report.problems.length > 0);
   };
-  await fails((meshes) => { meshes[0].parts[0].positions[4] += 0.001; }, 'a corner moved a millimetre');
+  await fails((meshes) => { meshes[0].parts[0].positions[4] += 0.00001; }, 'a corner moved a hundredth of a millimetre');
   await fails((meshes) => { meshes[0].parts[1].colours[8] ^= 1; }, 'a colour off by one');
   await fails((meshes) => { meshes[1].parts[0].indices.splice(0, 3); }, 'a triangle gone');
   await fails((meshes) => { meshes[0].parts[0].indices.splice(0, 3, meshes[0].parts[0].indices[0], meshes[0].parts[0].indices[2], meshes[0].parts[0].indices[1]); }, 'a triangle turned over');
@@ -177,4 +177,24 @@ test('every model under world/ is packed and unpacks as the page reads it', asyn
     assert.ok(!plain.extensionsUsed?.includes('EXT_meshopt_compression'), file);
     assert.ok(plain.meshes.length > 0, file);
   }
+});
+
+test('places are rounded only when asked, and then to the grid asked for', async () => {
+  const raw = glbOf(model(), ['hull', 'trim']);
+  const exact = await pack(raw);
+  GRID.position = -13;
+  try {
+    const rounded = await pack(raw);
+    const report = await compare(raw, rounded);
+    assert.equal(report.ok, true, report.problems.join('; '));
+    assert.ok(report.position > 0 && report.position <= 2 ** -13 / 2, 'a place moved by ' + report.position);
+    assert.ok(rounded.length < exact.length, 'rounding places made the file no smaller');
+  } finally {
+    GRID.position = null;
+  }
+  // Against the grid as it stands, kept to the bit, the rounded file is not the raw one.
+  GRID.position = -13;
+  const rounded = await pack(raw);
+  GRID.position = null;
+  assert.equal((await compare(raw, rounded)).ok, false);
 });

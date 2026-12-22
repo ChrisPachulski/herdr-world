@@ -6,23 +6,24 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { THREE } from '../../storyboard/rig.js';
-import { parse } from '../ships/glb.js';
+import { parse, unpack } from '../ships/glb.js';
 import { astromech, protocol, stance, LEAN, ready } from './model.js';
 
 await ready;                                        // the models are read after this file loads, not before
 
 const box = (object) => new THREE.Box3().setFromObject(object, true);
-const meshes = (kind) => {
+// The file as the page reads it: unpacked first (it is packed, world/blender/pack.mjs).
+const meshes = async (kind) => {
   const found = [];
-  for (const node of parse(new Uint8Array(readFileSync(new URL('./' + kind + '.glb', import.meta.url))), (m) => ({ name: m.name }))) node.traverse((child) => child.isMesh && found.push(child));
+  for (const node of parse(await unpack(new Uint8Array(readFileSync(new URL('./' + kind + '.glb', import.meta.url)))), (m) => ({ name: m.name }))) node.traverse((child) => child.isMesh && found.push(child));
   return found;
 };
 
 // Twelve of them are drawn at once, and every surface is multiplied by its baked shade: a model
 // written without it would be drawn unshaded, and one that has grown would slow the hall.
 for (const [kind, most] of [['astromech', 40000], ['protocol', 49000]]) {
-  test('the ' + kind + ' model carries its baked shade on every surface and stays within its triangles', () => {
-    const all = meshes(kind);
+  test('the ' + kind + ' model carries its baked shade on every surface and stays within its triangles', async () => {
+    const all = await meshes(kind);
     assert.ok(all.length > 0);
     for (const mesh of all) assert.ok(mesh.geometry.attributes.color, mesh.name + ' (' + mesh.material.name + ') has no baked shade');
     const triangles = all.reduce((sum, mesh) => sum + mesh.geometry.index.count / 3, 0);

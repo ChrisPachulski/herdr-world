@@ -10,15 +10,21 @@
 //                                                       file of the same name in git revision REV
 //                                                       (HEAD if not given)
 //   node world/blender/pack.mjs --json ...              the same, with the proof lines as JSON
+//   node world/blender/pack.mjs --places 13 ...         positions rounded too, to 1/2^13 m (see below)
 //
 // What is kept exactly: the whole glTF document but for its accessors, buffer views and buffers,
 // so every node with its name, place, turn, scale and children, every mesh and material name,
-// every material, skin, clip and picture; every vertex colour, joint and weight; every clip's
-// keys; the whole of a skinned figure, in its own order. What is rounded, in every other mesh:
-// positions to a grid of 1/8192 m (0.12 mm), normals and tangents to 1/2048, texture coordinates
-// to 1/8192. What is reordered there: a mesh's triangles and vertices, for the vertex cache and
-// for a smaller file; a vertex no triangle uses is dropped. Nothing is welded, split or reduced:
-// every triangle is still there, corner for corner.
+// every material, skin, clip and picture; every vertex's place, colour, joint and weight; every
+// clip's keys; the whole of a skinned figure, in its own order. What is rounded, in every other
+// mesh: normals and tangents to a grid of 1/2048 (under 0.03 degrees), texture coordinates to
+// 1/8192. What is reordered there: a mesh's triangles and vertices, for the vertex cache and for a
+// smaller file; a vertex no triangle uses is dropped. Nothing is welded, split or reduced: every
+// triangle is still there, corner for corner.
+//
+// Places are kept to the bit because the ships' own tests hold a hull to its plan to a thousandth
+// of a millimetre (a ramp's top against the floor walked on, a plate against the hoop under it).
+// --places N rounds them to 1/2^N m as well (13 is 0.12 mm, and takes about a sixth more off a
+// hull's file); --check and --check-all take the same word to allow it.
 //
 // The proof (compare(), which --check and every pack run) does not trust the packer: it unpacks
 // the packed file with the page's own reader (world/ships/glb.js unpack), then finds for every
@@ -37,8 +43,9 @@ const NAME = 'EXT_meshopt_compression';
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
 const KINDS = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 
-// The grids the lossy parts are rounded to, as powers of two: 2^-13 m, 2^-11, 2^-13.
-export const GRID = { position: -13, normal: -11, uv: -13 };
+// The grids the rounded parts are rounded to, as powers of two: 2^-11 and 2^-13; null is kept to
+// the bit, as places are unless --places says otherwise.
+export const GRID = { position: null, normal: -11, uv: -13 };
 // What the proof allows between a raw corner and its packed one: half a grid step, and the
 // float's own rounding on top (a coordinate hundreds of metres out has few bits left under 0.1 mm).
 const SLACK = 1.0001;
@@ -311,7 +318,8 @@ export async function pack(bytes) {
   json.buffers = [{ byteLength: out.length }, { byteLength: plain, extensions: { [NAME]: { fallback: true } } }];
   json.extensionsUsed = [...new Set([...(json.extensionsUsed ?? []), NAME])];
   json.extensionsRequired = [...new Set([...(json.extensionsRequired ?? []), NAME])];
-  json.asset = { ...json.asset, extras: { ...json.asset?.extras, packed: { by: 'world/blender/pack.mjs', position: 2 ** GRID.position, normal: 2 ** GRID.normal, uv: 2 ** GRID.uv } } };
+  const stepOf = (grid) => (grid === null ? 0 : 2 ** grid);   // 0: kept to the bit
+  json.asset = { ...json.asset, extras: { ...json.asset?.extras, packed: { by: 'world/blender/pack.mjs', position: stepOf(GRID.position), normal: stepOf(GRID.normal), uv: stepOf(GRID.uv) } } };
   return glbOf(json, out);
 }
 
@@ -446,7 +454,7 @@ export async function compare(raw, packed) {
       // Raw triangles by the cell their middle falls in; a packed triangle's middle is within half
       // a step of its raw one's, so it is looked for in its own cell and the ones round it.
       const pos = [ra.attrs[posAt], rb.attrs[posAt]];
-      const cell = 2 ** GRID.position * 8;
+      const cell = 2 ** (GRID.position ?? -13) * 8;
       const mid = (side, k, out) => {
         out[0] = out[1] = out[2] = 0;
         for (let c = 0; c < corners; c += 1) {
@@ -509,6 +517,13 @@ function line(file, report, sizes) {
 async function main(argv) {
   const json = argv.includes('--json');
   const args = argv.filter((word) => word !== '--json');
+  const places = args.indexOf('--places');
+  if (places >= 0) {
+    const bits = Number(args[places + 1]);
+    if (!Number.isInteger(bits) || bits < 4 || bits > 20) throw new Error('--places N: N from 4 to 20, for a grid of 1/2^N m');
+    GRID.position = -bits;
+    args.splice(places, 2);
+  }
   const rows = [];
   const say = (file, report, sizes) => {
     rows.push({ file, ...report, bytes: sizes });

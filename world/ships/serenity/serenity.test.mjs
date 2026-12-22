@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { missedJoins } from '../testkit.mjs';
 import { standAt, reachable } from '../../floorplan.js';
-import { parse } from '../glb.js';
+import { parse, unpack } from '../glb.js';
 
 // The hull lettering is drawn on a canvas. Here a canvas that draws nothing stands in.
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (kept, key) => (key === 'measureText' ? (words) => ({ width: String(words).length * 10 }) : key in kept ? kept[key] : () => ({ addColorStop() {} })), set: (kept, key, value) => { kept[key] = value; return true; } }) }) };
@@ -23,9 +23,10 @@ const { BAY, UP, GALLEY, HALL, BRIDGE } = plan;
 
 // A deck-clearance check alone would miss a plate floating off its tapered
 // support. Take one cross section through each block of the large stern ring.
-test("Serenity's 18 stern plates each overlap the iron hoop beneath them", () => {
+test("Serenity's 18 stern plates each overlap the iron hoop beneath them", async () => {
   const root = new THREE.Group();
-  const bytes = readFileSync(new URL('./hull.glb', import.meta.url));
+  // The file as the page reads it: unpacked first (it is packed, world/blender/pack.mjs).
+  const bytes = await unpack(new Uint8Array(readFileSync(new URL('./hull.glb', import.meta.url))));
   root.add(...parse(bytes, ({ name }) => new THREE.MeshBasicMaterial({ name, side: THREE.DoubleSide })));
   root.updateMatrixWorld(true);
   const parts = root.getObjectByName('body').children.filter((part) => part.isMesh);

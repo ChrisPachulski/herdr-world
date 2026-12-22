@@ -43,7 +43,8 @@ test('each props file is one mesh with one material, within its triangles and by
     assert.equal(json.meshes.length, 1, name + ' meshes');
     assert.equal(json.meshes[0].primitives.length, 1, name + ' primitives');
     assert.equal(json.materials.length, 1, name + ' materials');
-    assert.deepEqual(json.extensionsRequired ?? [], [], name + ' asks for no extension');
+    // Packed as every model here is (world/blender/pack.mjs), which the page's own reader unpacks; nothing else.
+    assert.deepEqual((json.extensionsRequired ?? []).filter((asked) => asked !== 'EXT_meshopt_compression'), [], name + ' asks for no extension the page cannot read');
     const made = await loadProp(name);
     assert.ok(made.triangles > 0 && made.triangles <= prop.triangles, name + ' has ' + made.triangles + ' triangles');
     for (const map of [made.material.map, made.material.roughnessMap, made.material.normalMap]) {
