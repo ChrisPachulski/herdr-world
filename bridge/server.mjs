@@ -38,6 +38,7 @@ export { parseDialog } from './live.mjs';
 import { CATALOG } from '../world/ships/catalog.js';
 import { LEVELS, DEFAULT } from '../world/graphics.js';
 import { tidyName, defaultTab, defaultSpace, mayName, due, screenText, sessionPrompt, spacePrompt, findClaude, asker, RECHECK } from './names.mjs';
+import { createLedger, waitId, lockLog, daysBack, parseLines, theirsCommand, WAITS } from './waits.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // A guest goes first. Reading the names needs neither 3D code nor a scan of the ship sources.
@@ -192,6 +193,11 @@ const told = new Map();                             // machine id -> { at, kept 
 const claimed = new Map();                          // 'machine/workspace' -> { ship, at }: ships this bridge asked another for
 const claimDir = path.join(keepDir, 'claims');
 const held = new Map();                             // agent key -> { status, seq, since, approx }
+// Every wait, question and answer, kept on disk in the keep folder's waits/ (bridge/waits.mjs),
+// so how long a pane has waited outlives a restart and the day's figures can be worked out.
+const ledger = createLedger({ dir: path.join(keepDir, WAITS), by: os.hostname().split('.')[0].toLowerCase() });
+const LOG_EVERY = { watched: 30000, idle: 300000 };  // ms between reads of another bridge's log of waits
+const LOG_DAYS = 8;                                  // days of it read: today, and the week the figures and rules look back over
 const dialogs = createDialogs();
 const sendingKeys = new Set();                     // one decision in flight per pane, across all open pages
 const meters = new Map();                           // agent key -> { at, seq, meter }: its status line, and when it was read
@@ -891,6 +897,23 @@ async function readTold(machine) {
   publish();
 }
 
+// Read another machine's own log of waits from its bridge's files, as its pairings are read: the
+// last LOG_DAYS days, whole. That bridge sees every pane this one sees, and what its own page
+// answered only it knows; bridge/waits.mjs reads the two logs as one.
+async function readTheirLog(machine) {
+  machine.logging = true;
+  try {
+    ledger.setTheirs(machine.id, parseLines(await ssh(machine.source.target, theirsCommand(daysBack(Date.now(), LOG_DAYS)), POLL_TIMEOUT)));
+    machine.logError = null;
+  } catch (error) {
+    if (machine.logError !== error.message) console.error(`WARNING: could not read ${machine.id}'s log of waits, so the figures count only what this bridge saw of it: ${error.message}`);
+    machine.logError = error.message;
+  }
+  machine.nextLog = Date.now() + (clients.size ? LOG_EVERY.watched : LOG_EVERY.idle);
+  machine.logging = false;
+  publish();
+}
+
 // Ask the bridge that berths another machine to berth a new space there with the ship the owner
 // picked, on the berth this bridge chose for it: the machine's own bridge, or for a machine
 // with none, the deputy whose pairings this bridge shows for it. `moved`, when the owner moved
@@ -1064,6 +1087,8 @@ async function readMeter(machine) {
 async function readDialog(machine, agent) {
   const screen = await dialogs.read(agent, () => run(['agent', 'read', agent.pane, '--source', 'visible', '--lines', '120'], label(machine)));
   if (screen !== null) keepMeter(agent, screen);
+  const dialog = dialogs.get(agent);
+  if (dialog && !dialog.error) ledger.asked(waitId(machine.id, agent.pane, agent.seq), agent.kind, dialog, { machine: machine.id, folder: agent.folder }, Date.now());
   publish();
 }
 
@@ -1072,8 +1097,25 @@ async function readDialog(machine, agent) {
 function entryOf(machine, snapshot, agent, tab, label, now, fresh) {
   const key = `${machine.id}/${agent.pane_id}`;
   const was = held.get(key);
-  if (!was) held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: fresh });
-  else if (was.status !== agent.agent_status || was.seq !== agent.state_change_seq) held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: false });
+  const waiting = agent.agent_status === 'blocked';
+  const id = waitId(machine.id, agent.pane_id, agent.state_change_seq);
+  // What the log keeps of the pane a wait began in: enough to say later whose wait it was.
+  const logged = () => ({
+    machine: machine.id, pane: agent.pane_id, seq: agent.state_change_seq ?? 0, space: agent.workspace_id,
+    spaceName: snapshot.workspaces?.find((workspace) => workspace.workspace_id === agent.workspace_id)?.label ?? '',
+    name: label || (tab?.named && !tab.shared && tab.label) || agent.name || agent.terminal_title_stripped || '',
+    kind: agent.agent || 'agent', folder: home(agent.cwd), cwd: agent.cwd || '',
+  });
+  if (!was) {
+    // A wait the log already has open, from before this bridge was restarted, keeps its start.
+    const kept = waiting ? ledger.known(id) : null;
+    held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: kept?.start ?? now, approx: kept ? kept.floor : fresh });
+    if (waiting && !kept) ledger.began(id, logged(), now, fresh);
+  } else if (was.status !== agent.agent_status || was.seq !== agent.state_change_seq) {
+    if (was.status === 'blocked') ledger.ended(waitId(machine.id, agent.pane_id, was.seq), agent.agent_status, now);
+    held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: false });
+    if (waiting) ledger.began(id, logged(), now, false);
+  }
   const mark = held.get(key);
   const entry = {
     key,
@@ -1139,10 +1181,15 @@ async function poll(machine) {
     });
     berth(machine);
     const live = new Set(machine.workspaces.flatMap((workspace) => workspace.agents.map((agent) => agent.key)));
+    // A pane that went away while it waited: its wait ends here, answered by nobody.
+    for (const [key, mark] of held) if (key.startsWith(`${machine.id}/`) && !live.has(key) && mark.status === 'blocked') ledger.ended(waitId(machine.id, key.slice(machine.id.length + 1), mark.seq), 'gone', now);
     for (const known of [held, meters, origins]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) {
       known.delete(key);
       dialogs.delete(key);
     }
+    // The first reading since the bridge started: a wait the log had open that is no longer
+    // there ended while nobody was watching.
+    if (fresh) ledger.settle(machine.id, new Set(machine.workspaces.flatMap((workspace) => workspace.agents.filter((agent) => agent.status === 'blocked').map((agent) => waitId(machine.id, agent.pane, agent.seq)))), now);
     machine.panes = snapshot.panes.length;
     machine.tabIds = (snapshot.tabs ?? []).map((tab) => tab.tab_id);
     machine.paneIds = snapshot.panes.map((pane) => pane.pane_id);
@@ -1406,6 +1453,8 @@ function picture() {
     launchers,
     launcherInfo,
     ships: POOL,
+    // The waits that ended today, and the figures of the days before, from the log of waits.
+    ledger: ledger.picture(),
     // The ships no space holds, on any machine: the ones the podium offers for a new space.
     free: (() => {
       const { taken } = heldElsewhere(null);
@@ -1672,6 +1721,7 @@ async function api(req, res, url) {
       // A leading space keeps a reply that starts with a dash from being read as an option.
       const out = await run(['agent', 'prompt', agent.pane, text.startsWith('-') ? ` ${text}` : text], label(machine), 20000);
       console.log(`sent a reply to ${machine.id}/${agent.pane} (${text.length} characters)`);
+      ledger.note({ t: 'reply', at: Date.now(), machine: machine.id, pane: agent.pane, chars: text.length });
       machine.nextPoll = 0;
       send(res, 200, { ok: true, result: out.trim().slice(0, 400) });
     } catch (error) {
@@ -1691,8 +1741,12 @@ async function api(req, res, url) {
     const matches = (now) => now && (stopping
       ? now.status === 'working' && now.seq === body.seq
       : dialogs.matches(now, body));
+    // Where on the page the answer was given, for the log: the desk, or a session's own window.
+    const via = body.via === 'desk' ? 'desk' : 'window';
+    const wait = waitId(machine.id, agent.pane, agent.seq);
     const changed = () => {
       machine.nextPoll = 0;
+      if (!stopping) ledger.refused(wait, via, Date.now());
       send(res, 409, { code: 'question_changed', error: 'The session changed. Check it again before sending.' });
     };
     if (sendingKeys.has(agent.key) || !matches(agent)) return changed();
@@ -1706,9 +1760,14 @@ async function api(req, res, url) {
       ]);
       const fresh = JSON.parse(answer).result.snapshot.agents.find((item) => item.pane_id === agent.pane);
       if (!fresh || fresh.agent_status !== agent.status || (fresh.state_change_seq ?? 0) !== agent.seq || !matches(find(machine.id, agent.pane).agent)) return changed();
+      // The answer in the words the owner was shown, for the log, before its receipt is spent.
+      const shown = stopping ? null : dialogs.get(find(machine.id, agent.pane).agent);
+      const said = shown?.options?.find((option) => option.key === keys[0])?.label
+        ?? (keys[0] === 'enter' ? shown?.choices?.find((choice) => choice.on)?.label : null) ?? (keys[0] === 'esc' ? 'Cancel' : keys[0]);
       if (!stopping) dialogs.delete(agent.key);        // never accept this receipt twice
       const out = await run(['agent', 'send-keys', agent.pane, ...keys], label(machine), 20000);
       console.log(`sent keys [${keys.join(' ')}] to ${machine.id}/${agent.pane}`);
+      if (!stopping) ledger.answered(wait, { key: keys[0], label: said, via, group: Number.isInteger(body.group) && body.group > 1 && body.group <= 99 ? body.group : 1 }, Date.now());
       // Look again before the page hears back. If the key answered the dialog, the agent
       // is no longer waiting and its answers must go. If it only moved the pointer, the
       // agent's state is unchanged, so the dialog is read again to show what Enter accepts.
@@ -2137,6 +2196,7 @@ async function tick() {
   for (const machine of fleet) {
     if (machine.source.kind !== 'none' && !machine.busy && now >= machine.nextPoll) poll(machine);
     if (ownBridge(machine) && !machine.telling && now >= (machine.nextTold ?? 0)) readTold(machine);
+    if (ownBridge(machine) && !machine.logging && now >= (machine.nextLog ?? 0)) readTheirLog(machine);
     // Status lines are only read while somebody has the world open.
     if (clients.size && machine.online && !machine.metering && now >= (machine.nextMeter ?? 0)) readMeter(machine);
   }
@@ -2148,7 +2208,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const notes = accountNotes(gate.any, canTell());
   if (notes.warning) console.error(notes.warning);
   prunePastes();
-  setInterval(() => prunePastes(), 86400000);
+  lockLog(ledger.dir);
+  ledger.prune();
+  setInterval(() => {
+    prunePastes();
+    ledger.prune();
+  }, 86400000);
   await resolveSources();
   setInterval(resolveSources, SOURCES_EVERY);
   setInterval(tick, 500);
