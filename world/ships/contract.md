@@ -720,3 +720,9 @@ ship's own files never do. `cabin` and `engine` run on without a seam: the file 
 once round (`ROUND` in `world/sound.js`) with `MARGIN` more of it before and after. A ship that
 fades from its berth is heard by its `launch` alone, both ways. `world/sound.test.mjs` checks that
 every listed file is there and its own, and that no file is there unlisted.
+
+The twelve original designs' sounds can be made from numbers (each ship's engines as its
+`blender/measures.py` gives them, and its size): `node world/ships/synth/make.mjs --out <folder>
+[ship ...]` writes four takes of each sound, for the owner to hear, and says what the screens
+(`synth/screens.mjs`: seams, loudness, likeness to other ships' engines, likeness to a car, file size) made
+of them. It needs ffmpeg. It writes nothing into the repository.
