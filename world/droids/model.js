@@ -68,11 +68,14 @@ function common(shine) {
   return COMMON.get(shine);
 }
 
-// A copy of a model with every mesh painted: by its material's name, or as the shell.
+// A copy of a model with every mesh painted: by its material's name, or as the shell. A node of
+// several pieces (a body, a leg) is posed as one, so it is marked rigid: the owner's view draws
+// its pieces gathered into a few meshes that go wherever it goes (still.js).
 function dressed(source, paints, shell) {
   const frame = source.clone(true);
   frame.traverse((child) => {
     if (child.isMesh) child.material = paints[child.material.name] ?? shell;
+    else if (child !== frame && child.children.some((piece) => piece.isMesh)) child.userData.rigid = true;
   });
   frame.updateMatrixWorld(true);
   return frame;

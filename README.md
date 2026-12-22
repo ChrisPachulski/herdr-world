@@ -155,7 +155,13 @@ Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORL
 
 In the page's address, `?graphics=low` (or `medium`, `high`, `ultra`) draws that one visit at that graphics level without changing the one kept for the machine, to compare.
 
-The bridge sends its scripts, styles and models gzip-compressed to a browser that accepts it, from copies it makes in memory in the background after sending a file raw, so a response never waits for compression: the first answer for each file after the bridge starts is raw, and later ones are gzip. The page connects to the bridge before starting the renderer. It loads ships as they get berths or previews and reads pilot files for occupied ships. The deck is drawn without waiting for the crew's two droid models, and the droids appear once their models have arrived. A still deck targets 30 frames per second, the background behind a session targets 8, and a hidden tab suspends drawing. Moving, towing and flight use the display's available frame rate.
+The bridge sends its scripts, styles and models gzip-compressed to a browser that accepts it, from copies it keeps in memory. A script or style sheet of up to 256 KB is compressed for its first answer, which waits a millisecond or two for it. A model or a larger script is never waited for: its first answer after the bridge starts is the file as it is, and later ones are gzip.
+
+Every model the page reads (`*.glb`: the 32 hulls, the hall's Blender parts, the droids, the pilot and the TARDIS's parts and props) is stored meshopt-compressed and unpacked by the page as it reads it, with no build step. `node world/blender/pack.mjs FILE.glb` packs a model in place and proves it first: every triangle found again corner for corner, every vertex where it was to the bit, normals rounded by under 0.03 degrees. Every Blender export here ends with it (`HERDR_WORLD_PACK=off` leaves a file as written, for a model to be opened in Blender again). `node world/blender/pack.mjs --check-all REV` proves every model against the same file in git revision REV.
+
+`?still=1` in the page's address draws the hall's still meshes gathered into fewer draws (`world/still.js`). It is off unless asked for: its checks pass in Node, but it has not been looked at on a real graphics card.
+
+The page connects to the bridge before starting the renderer. It loads ships as they get berths or previews and reads pilot files for occupied ships. The deck is drawn without waiting for the crew's two droid models, and the droids appear once their models have arrived. A still deck targets 30 frames per second, the background behind a session targets 8, and a hidden tab suspends drawing. Moving, towing and flight use the display's available frame rate.
 
 ## Tests
 
@@ -192,6 +198,7 @@ The first runs every `*.test.mjs` file that git tracks or would add. The second 
 herdr-world's own code and original designs are under the [MIT licence](LICENSE).
 
 - three.js, in `vendor/three/`, is under the MIT licence (`vendor/three/LICENSE`); the copy of Mapbox Earcut inside it is under the ISC licence (`vendor/three/LICENSE-earcut`).
+- The meshoptimizer encoder, in `vendor/meshoptimizer/`, is under the MIT licence (`vendor/meshoptimizer/LICENSE.md`). Only `world/blender/pack.mjs` uses it; neither the bridge nor the page loads it.
 - The fonts in `world/fonts/` are under the SIL Open Font License 1.1; each family's notice and licence text is in `world/fonts/licenses/`.
 - The engine sounds in `world/ships/*/sound/` were generated for this project with ElevenLabs from written descriptions; none is taken from a film, series or game. They are not under the MIT licence: ElevenLabs' terms let them be used only as part of herdr-world, not taken out and used or passed on as sound files on their own. The TARDIS's sounds were synthesised for this project from scratch and are under the MIT licence like the code.
 - This is a fan-made project. The twenty guest ships and the crew's two droids are likenesses built by hand for it, in code and in Blender, after the films, series and games they come from, down to the markings their originals carry. Their names, designs and marks belong to their owners. herdr-world is not affiliated with, sponsored by or endorsed by any of them, and the MIT licence does not cover those names, designs and marks.

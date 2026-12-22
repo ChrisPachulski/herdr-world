@@ -14,6 +14,10 @@
 // by itself from then on, a root that moves (a ship towed or flying) is drawn mesh by mesh until
 // it has stood GATHER.steady passes, and a material that changes takes its meshes out until it
 // rests. Only the pass sees the gathered meshes; the hall itself is not touched.
+//
+// The owner's own view of the hall is drawn the same way (still.js), from a gatherer of its own
+// with rules of its own (createGather's "rules": any of GATHER's values, and five more that only
+// that view asks for: "tinted", "shine", "shadows", "culled" and "rigid", told where they are read).
 import { THREE } from '../storyboard/rig.js';
 import { LEAN } from './lean.js';
 
@@ -49,13 +53,18 @@ const said = (v) => {
 export function carries(material) {
   return (material.isMeshStandardMaterial || material.isMeshBasicMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial || material.isMeshToonMaterial) === true && material.vertexColors === false;
 }
+// The same for a material whose corners already carry a colour of their own (a Blender model's
+// baked shade): that colour multiplies too, so the material's goes beside it (rules.tinted).
+export function carriesTinted(material) {
+  return (material.isMeshStandardMaterial || material.isMeshBasicMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial || material.isMeshToonMaterial) === true;
+}
 
 // All that makes a material draw as it does, as text: every value it holds but its name and, with
 // "finish" false, its colour, glow, roughness and metalness.
-export function likeness(material, finish = true) {
+export function likeness(material, finish = true, shine = true) {
   let out = material.type;
   for (const key of Object.keys(material)) {
-    if (SKIP.has(key) || (!finish && FINISH.has(key))) continue;
+    if (SKIP.has(key) || (!finish && FINISH.has(key)) || (!shine && key === 'envMapIntensity')) continue;
     out += ';' + key + '=' + said(material[key]);
   }
   return out;
@@ -70,18 +79,24 @@ export function finishOf(material) {
   return [c ? c.r : 1, c ? c.g : 1, c ? c.b : 1, e ? e.r * k : 1, e ? e.g * k : 1, e ? e.b * k : 1, material.roughness ?? 1, material.metalness ?? 1];
 }
 
+// How brightly a material shows the hall in itself: carried by the corners too where rules.shine
+// asks (a lit material that has a reflection map; any other is 1).
+export const shineOf = (material) => (material.isMeshStandardMaterial && material.envMap ? material.envMapIntensity ?? 1 : 1);
+
 // A material that draws as "like" does, but for the colour, glow and finish, which it takes from
-// each corner (gatherTint, gatherGlow, gatherFinish), unblended across a face. It is made upon
+// each corner (gatherTint, gatherGlow, gatherFinish), unblended across a face. With "shine" its
+// reflection's strength comes from each corner as well (gatherShine). It is made upon
 // "like" itself rather than copied: three draws solid things in the order of their materials'
 // numbers, and where two faces lie at one depth the later one shows, so the twin must stand in
 // that order where its like stands. All it does not set here it reads from its like.
-export function carried(like) {
+export function carried(like, shine = false) {
   const twin = Object.create(like);
   twin._listeners = undefined;
   twin.version = like.version;
   twin.color = new THREE.Color(1, 1, 1);
   if (like.emissive) { twin.emissive = new THREE.Color(1, 1, 1); twin.emissiveIntensity = 1; }
   if (like.roughness !== undefined) { twin.roughness = 1; twin.metalness = 1; }
+  if (shine) twin.envMapIntensity = 1;
   twin.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 gatherTint;\nattribute vec3 gatherGlow;\nattribute vec2 gatherFinish;\nflat varying vec3 vGatherTint;\nflat varying vec3 vGatherGlow;\nflat varying vec2 vGatherFinish;')
@@ -92,8 +107,16 @@ export function carried(like) {
       .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive * vGatherGlow;')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor *= vGatherFinish.x;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n\tmetalnessFactor *= vGatherFinish.y;');
+    if (!shine) return;
+    // three reads the strength in one chunk only, where it lights by the reflection map.
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float gatherShine;\nflat varying float vGatherShine;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvGatherShine = gatherShine;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nflat varying float vGatherShine;')
+      .replace('#include <envmap_physical_pars_fragment>', THREE.ShaderChunk.envmap_physical_pars_fragment.replaceAll('envMapIntensity', '( envMapIntensity * vGatherShine )'));
   };
-  twin.customProgramCacheKey = () => 'gathered';
+  twin.customProgramCacheKey = () => (shine ? 'gathered-shine' : 'gathered');
   twin.name = 'gathered';
   return twin;
 }
@@ -141,6 +164,7 @@ export function lay(parts, origin = new THREE.Vector3(), chunk = true) {
   const tint = finished ? new Float32Array(corners * 3) : null;
   const glow = finished ? new Float32Array(corners * 3) : null;
   const finishes = finished ? new Float32Array(corners * 2) : null;
+  const shines = parts.some(([, , finish]) => finish && finish.length > 8) ? new Float32Array(corners) : null;
   const index = corners > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
   const starts = [];
   const counts = [];
@@ -178,6 +202,7 @@ export function lay(parts, origin = new THREE.Vector3(), chunk = true) {
         tint[v * 3] = finish[0]; tint[v * 3 + 1] = finish[1]; tint[v * 3 + 2] = finish[2];
         glow[v * 3] = finish[3]; glow[v * 3 + 1] = finish[4]; glow[v * 3 + 2] = finish[5];
         finishes[v * 2] = finish[6]; finishes[v * 2 + 1] = finish[7];
+        if (shines) shines[v] = finish[8] ?? 1;
       }
     }
     const turned = matrix.determinant() < 0;
@@ -244,6 +269,7 @@ export function lay(parts, origin = new THREE.Vector3(), chunk = true) {
     made.setAttribute('gatherTint', new THREE.BufferAttribute(tint, 3));
     made.setAttribute('gatherGlow', new THREE.BufferAttribute(glow, 3));
     made.setAttribute('gatherFinish', new THREE.BufferAttribute(finishes, 2));
+    if (shines) made.setAttribute('gatherShine', new THREE.BufferAttribute(shines, 1));
   }
   made.setIndex(new THREE.BufferAttribute(put === index.length ? index : index.slice(0, put), 1));
   made.computeBoundingSphere();
@@ -254,7 +280,22 @@ export function lay(parts, origin = new THREE.Vector3(), chunk = true) {
 // The gatherer for one scene. "cutOf(object)" gives a mesh's geometry cut finer for the pass, or a
 // falsy value when it needs none; "hook(material)" readies a material for the pass and gives
 // whether it can draw there; "own(material)" whether it has a shader step of its own.
-export function createGather({ cutOf = () => null, hook = () => true, own = () => false } = {}) {
+// "rules" are this gatherer's own in place of GATHER's (share, sheer, steady and the rest), and:
+// tinted, materials whose corners carry a colour of their own share a draw too (carriesTinted);
+// shine, a material's reflection strength is carried by the corners with its finish; shadows,
+// meshes that cast a shadow are gathered apart from those that do not, and the gathered mesh casts
+// as they did; culled, a gathered mesh is left out of a drawing its bounds are outside of, as
+// three leaves any mesh out; rigid, a mesh is laid where it stands in its root's own frame (take
+// is handed that place, "rel"), and the gathered mesh goes wherever its root goes, so a root that
+// moves whole (a ship under tow or in flight, a droid's body) stays gathered and only what moves
+// within it is drawn by itself.
+export function createGather({ cutOf = () => null, hook = () => true, own = () => false, rules = null } = {}) {
+  const rule = (key) => (rules !== null && key in rules ? rules[key] : GATHER[key]);
+  const sharing = (material) => rule('share') === 'finish' && (carries(material) || (rule('tinted') === true && carriesTinted(material)));
+  const likenessOf = (material) => likeness(material, !sharing(material), !(rule('shine') === true && sharing(material)));
+  const finishHere = (material) => (rule('shine') === true ? [...finishOf(material), shineOf(material)] : finishOf(material));
+  const rigid = () => rule('rigid') === true;
+  const placed = new THREE.Matrix4();
   const group = new THREE.Group();                  // what the pass draws in place of the meshes gathered
   group.name = 'gathered';
   const orders = new Map();                         // a group of its own for each group order the meshes had
@@ -278,12 +319,12 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
   // keep a draw of its own ("lonely") has a number no other has.
   function likeOf(material, lonely) {
     let known = likes.get(material);
-    if (!known || known[0] !== material.version || known[3] !== GATHER.share || known[4] !== lonely) {
-      const shared = GATHER.share !== 'none' && !lonely;
-      const text = shared ? likeness(material, !(GATHER.share === 'finish' && carries(material))) : 'm' + material.uuid;
+    if (!known || known[0] !== material.version || known[3] !== rule('share') || known[4] !== lonely) {
+      const shared = rule('share') !== 'none' && !lonely;
+      const text = shared ? likenessOf(material) : 'm' + material.uuid;
       let number = numbers.get(text);
       if (number === undefined) { number = numbers.size; numbers.set(text, number); }
-      known = [material.version, number, shared, GATHER.share, lonely];
+      known = [material.version, number, shared, rule('share'), lonely];
       likes.set(material, known);
     }
     return known;
@@ -299,7 +340,7 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
     if (!geometry || !material || Array.isArray(material)) return 'several materials';
     if (material.isShaderMaterial) return 'a shader of its own';
     if (material.transmission > 0 || material.displacementMap) return 'glass or displaced';
-    if (material.transparent && !GATHER.sheer) return 'see-through';
+    if (material.transparent && !rule('sheer')) return 'see-through';
     const position = geometry.attributes.position;
     if (!position || !position.count || geometry.morphAttributes.position?.length) return 'no corners, or morphs';
     if (geometry.drawRange.start !== 0 || geometry.drawRange.count !== Infinity) return 'drawn in part';
@@ -315,7 +356,7 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
     const e = object.matrixWorld.elements;
     if (!root) {
       rootCount += 1;
-      root = { id: rootCount, at: Float64Array.from(e), moved: false, pass: 0, ids: new Map(), sorted: null, rev: 0 };
+      root = { id: rootCount, object, at: Float64Array.from(e), moved: false, pass: 0, ids: new Map(), sorted: null, rev: 0 };
       roots.set(object, root);
     }
     if (root.pass !== pass) {
@@ -374,14 +415,18 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
 
   // A mesh the walk has come to under "root" (rootOf), in group order "order": taken for its set
   // (true) or left to be drawn by itself (false). What becomes of a set is settled after the walk.
-  function take(object, root, order) {
+  // "rel" (rules.rigid) is the mesh's place in its root's own frame, a Matrix4; without it the
+  // mesh's place in the world is what is watched and laid.
+  function take(object, root, order, rel = null) {
     const material = object.material;
     if (object.isMesh !== true) {
       if (material !== undefined && material.isMaterial === true) note(root, material, '');
       return false;
     }
     const geometry = object.geometry;
-    const e = object.matrixWorld.elements;
+    const framed = rel !== null && rigid();
+    const e = framed ? rel.elements : object.matrixWorld.elements;
+    const moved = framed ? false : root.moved;      // in its root's frame a mesh's place changes only when it moves by itself
     const lonely = alone !== null && alone.size > 0 && alone.has(material);
     let record = object[RECORD];
     if (record !== undefined && record.epoch !== epoch) record = undefined;
@@ -391,16 +436,16 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
       // The quick look: all as it was when the mesh was laid in its set.
       if (record.root === root && record.geometry === geometry && record.material === material && record.version === material.version && record.laid === geometry.attributes.position.version
         && geometry.drawRange.count === Infinity && geometry.drawRange.start === 0 && object.onBeforeRender === plainRender && object.onAfterRender === plainAfter
-        && record.shadow === object.receiveShadow && record.order === object.renderOrder && record.layers === object.layers.mask && record.group === order
-        && record.lonely === lonely && record.share === GATHER.share && (material.transparent !== true || GATHER.sheer)) {
+        && record.shadow === object.receiveShadow && record.cast === object.castShadow && record.order === object.renderOrder && record.layers === object.layers.mask && record.group === order
+        && record.lonely === lonely && record.share === rule('share') && (material.transparent !== true || rule('sheer'))) {
         const at = record.at;
         for (let i = 0; i < 16; i += 1) {
           if (at[i] === e[i]) continue;
           at.set(e);
           set.changed = true;
-          if (!root.moved) {
+          if (!moved) {
             record.stirs += 1;
-            if (record.stirs >= GATHER.restless) {
+            if (record.stirs >= rule('restless')) {
               restless.add(object);
               object[RECORD] = undefined;
               return false;
@@ -420,16 +465,16 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
       return false;
     }
     const like = likeOf(material, lonely);
-    const key = root.id + '|' + like[1] + '|' + (object.receiveShadow ? 1 : 0) + '|' + object.renderOrder + '|' + object.layers.mask + '|' + order + '|' + layoutOf(geometry);
+    const key = root.id + '|' + like[1] + '|' + (object.receiveShadow ? 1 : 0) + (rule('shadows') === true && object.castShadow ? 'c' : '') + '|' + object.renderOrder + '|' + object.layers.mask + '|' + order + '|' + layoutOf(geometry);
     let set = sets.get(key);
     if (!set) {
-      set = { key, root, members: [], reached: [], pass: 0, changed: false, steady: 0, need: GATHER.steady, meshes: null, twins: [], materials: null, shared: like[2], order, asked: 0, rev: 0, runs: '' };
+      set = { key, root, members: [], reached: [], pass: 0, changed: false, steady: 0, need: rule('steady'), meshes: null, twins: [], materials: null, shared: like[2], order, asked: 0, rev: 0, runs: '' };
       sets.set(key, set);
     }
     note(root, material, key);
     touch(set);
     set.changed = true;
-    object[RECORD] = { set, root, epoch, geometry, material, lonely, version: material.version, laid: geometry.attributes.position.version, shadow: object.receiveShadow, order: object.renderOrder, layers: object.layers.mask, group: order, share: GATHER.share, at: Float64Array.from(e), stirs: record !== undefined ? record.stirs : 0 };
+    object[RECORD] = { set, root, epoch, geometry, material, lonely, version: material.version, laid: geometry.attributes.position.version, shadow: object.receiveShadow, cast: object.castShadow, order: object.renderOrder, layers: object.layers.mask, group: order, share: rule('share'), at: Float64Array.from(e), stirs: record !== undefined ? record.stirs : 0 };
     set.reached.push(object);
     return true;
   }
@@ -456,6 +501,7 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
       if (c && (c.r !== finish[0] || c.g !== finish[1] || c.b !== finish[2])) return false;
       if (e && (e.r * k !== finish[3] || e.g * k !== finish[4] || e.b * k !== finish[5])) return false;
       if ((material.roughness ?? 1) !== finish[6] || (material.metalness ?? 1) !== finish[7]) return false;
+      if (finish.length > 8 && shineOf(material) !== finish[8]) return false;
     }
     return true;
   }
@@ -483,19 +529,21 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
       const parts = [];
       const origin = new THREE.Vector3();
       const used = new Map();
-      for (const object of run) {
-        origin.add(corner.setFromMatrixPosition(object.matrixWorld));
-        if (!used.has(object.material)) used.set(object.material, finishOf(object.material));
-      }
+      // Where each stands: in the world, or (rules.rigid) in the root's own frame, as take last saw it.
+      const stands = rigid() ? run.map((object) => new THREE.Matrix4().fromArray(object[RECORD].at)) : run.map((object) => object.matrixWorld);
+      run.forEach((object, k) => {
+        origin.add(corner.setFromMatrixPosition(stands[k]));
+        if (!used.has(object.material)) used.set(object.material, finishHere(object.material));
+      });
       origin.multiplyScalar(1 / run.length);
       const firstFinish = used.values().next().value;
       let differ = false;
-      for (const finish of used.values()) for (let i = 0; i < 8; i += 1) if (finish[i] !== firstFinish[i]) differ = true;
-      for (const object of run) parts.push([cutOf(object) || object.geometry, object.matrixWorld, differ ? used.get(object.material) : null]);
+      for (const finish of used.values()) for (let i = 0; i < finish.length; i += 1) if (finish[i] !== firstFinish[i]) differ = true;
+      run.forEach((object, k) => parts.push([cutOf(object) || object.geometry, stands[k], differ ? used.get(object.material) : null]));
       const first = run[0];
       let material = first.material;                // the run's first in three's order: the run is drawn where it stood
       if (differ) {
-        material = carried(first.material);
+        material = carried(first.material, rule('shine') === true);
         set.twins.push(material);
       }
       hook(material);
@@ -504,10 +552,12 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
       mesh.position.copy(origin);
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
-      mesh.matrixWorld.copy(mesh.matrix);
-      mesh.frustumCulled = false;
+      if (rigid()) mesh.matrixWorld.multiplyMatrices(set.root.object.matrixWorld, mesh.matrix);
+      else mesh.matrixWorld.copy(mesh.matrix);
+      mesh.frustumCulled = rule('culled') === true;
       mesh.visible = false;
       mesh.receiveShadow = first.receiveShadow;
+      if (rule('shadows') === true) mesh.castShadow = first.castShadow;
       mesh.renderOrder = first.renderOrder;
       mesh.layers.mask = first.layers.mask;
       under.add(mesh);
@@ -545,21 +595,21 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
       set.asked = pass;
       const reached = set.reached;
       if (set.changed || reached.length !== set.members.length) {
-        if (set.meshes) set.need = Math.min(GATHER.patience, set.need * 2);
+        if (set.meshes) set.need = Math.min(rule('patience'), set.need * 2);
         drop(set);
         set.members = reached.slice();
         set.steady = 0;
       } else if (set.meshes && set.materials && !rested(set)) {
-        set.need = Math.min(GATHER.patience, set.need * 2);
+        set.need = Math.min(rule('patience'), set.need * 2);
         drop(set);
         set.steady = 0;
-      } else if (set.steady < GATHER.patience) set.steady += 1;
+      } else if (set.steady < rule('patience')) set.steady += 1;
       // Another solid material has come to be drawn under the root: laid anew if it parts a run.
       if (set.meshes && set.rev !== set.root.rev) {
         set.rev = set.root.rev;
         if (firsts(runsOf(set, set.members.slice().sort((a, b) => a.material.id - b.material.id))) !== set.runs) drop(set);
       }
-      if (!set.meshes && reached.length && set.steady >= set.need && (built === 0 || performance.now() - t0 < GATHER.budget)) {
+      if (!set.meshes && reached.length && set.steady >= set.need && (built === 0 || performance.now() - t0 < rule('budget'))) {
         build(set);
         built += 1;
       }
@@ -569,6 +619,8 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
         stats.gathered += 1;
         stats.hidden += reached.length;
         for (const mesh of set.meshes) {
+          // Wherever its root stands now (rules.rigid): the mesh was laid in the root's own frame.
+          if (rigid()) mesh.matrixWorld.multiplyMatrices(set.root.object.matrixWorld, mesh.matrix);
           if (!show(mesh)) continue;
           mesh.visible = true;
           shown.push(mesh);
@@ -594,7 +646,7 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
               const material = object.material;
               const known = likes.get(material);
               if (!known) continue;
-              if (!read.has(material)) read.set(material, numbers.get(likeness(material, !(GATHER.share === 'finish' && carries(material)))) === known[1]);
+              if (!read.has(material)) read.set(material, numbers.get(likenessOf(material)) === known[1]);
               if (!read.get(material)) { object[RECORD] = undefined; stale = true; }
             }
             for (const [material, same] of read) if (!same) likes.delete(material);
@@ -606,7 +658,7 @@ export function createGather({ cutOf = () => null, hook = () => true, own = () =
       }
     }
     // Sets no longer asked for (their meshes gone: a ship taken away, the hall laid out again) are let go.
-    if (pass % GATHER.idle === 0) for (const set of [...sets.values()]) if (pass - set.asked > GATHER.idle) { drop(set); sets.delete(set.key); }
+    if (pass % rule('idle') === 0) for (const set of [...sets.values()]) if (pass - set.asked > rule('idle')) { drop(set); sets.delete(set.key); }
     stats.sets = sets.size;
     stats.ms = +(performance.now() - t0).toFixed(2);
   }
