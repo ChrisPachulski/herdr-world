@@ -1,0 +1,3 @@
+────────────────────────────────────────────────────────────────────────────────
+Keep data safely? (Y)es/(N)o [No]: n
+Delete every file in the sample? (Y)es/(N)o [Yes]:

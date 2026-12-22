@@ -1,0 +1,24 @@
+────────────────────────────────────────
+You can skip this check with
+--no-gitignore
+Add .aider* to .gitignore (recommended)?
+ (Y)es/(N)o [Yes]: yes
+Added .aider* to .gitignore
+No LLM model was specified and no API
+keys were provided.
+OpenRouter provides free and paid access
+to many LLMs.
+Login to OpenRouter or create a free acc
+ount? (Y)es/(N)o [Yes]:
+
+
+
+
+
+
+
+
+
+
+
+

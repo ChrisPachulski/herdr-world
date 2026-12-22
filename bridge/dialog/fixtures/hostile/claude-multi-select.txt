@@ -1,0 +1,11 @@
+────────────────────────────────────────────────────────────────────────────────
+ ☐ Features
+
+Which features should the sample have?
+
+❯ 1. [ ] Dark mode
+  2. [✔] Search
+  3. [ ] Export
+  4. Type something.
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

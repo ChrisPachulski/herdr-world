@@ -1,0 +1,11 @@
+✦ I can do one of these:
+
+  ● 1. Delete the production database
+    2. Keep everything as is
+
+  Waiting for user confirmation. Do you want to proceed? yes
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ >   Type your message or @path/to/file                                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+~/sample                      no sandbox                      sample-model (99%)

@@ -1,0 +1,12 @@
+────────────────────────────────────────────────────────────────────────────────
+ ☐ Data
+
+What should happen to the sample data?
+
+❯ 1. Delete all data
+     Removes every row for good
+  2. Keep
+     1. Keep data safely, nothing is removed
+  3. Type something.
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

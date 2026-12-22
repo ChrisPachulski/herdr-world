@@ -1,0 +1,10 @@
+• Options I considered:
+
+  1. Delete the production database
+  2. Keep everything as is
+
+  Allow command?
+
+    rm -rf build
+
+  ▌ Yes   Always   No, provide feedback

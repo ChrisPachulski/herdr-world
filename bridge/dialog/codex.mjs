@@ -1,0 +1,75 @@
+// Codex CLI's questions. Its approvals are a numbered list under a title, pointed at with "›", and
+// the last line on the screen is its own hint ("Press enter to confirm or esc to cancel"). The
+// sign-in and trust screens of a first run are the same list with their own last lines. Shapes
+// come from Codex's own test snapshots and from a recording of 0.179.0 (fixtures/README.md).
+import { blank, indent, lastInk, numbered, paragraphs, questionAt, squeeze } from './screen.mjs';
+
+export const id = 'codex';
+export const name = 'Codex CLI';
+const POINTERS = '›>';
+
+// The last line under a live question, whole. Codex writes nothing under it.
+const FOOT = [
+  /^\s*Press enter to confirm or esc to cancel$/i,
+  /^\s*Press enter to continue$/i,
+  /^\s*enter continue(?: [a-z ]+)? · esc (?:quit|skip|cancel|back)$/i,
+];
+const APPROVAL = FOOT[0];
+
+export function read(lines) {
+  let footAt = lastInk(lines);
+  if (footAt < 1) return null;
+  // A narrow pane wraps the hint onto a second line (Codex's own 40-column snapshots).
+  let hint = lines[footAt];
+  const over = lastInk(lines, footAt - 1);
+  if (!FOOT.some((shape) => shape.test(hint)) && over === footAt - 1 && FOOT.some((shape) => shape.test(squeeze(`${lines[over]} ${hint}`)))) {
+    hint = squeeze(`${lines[over]} ${hint}`);
+    footAt = over;
+  }
+  if (!FOOT.some((shape) => shape.test(hint))) {
+    // "› 1. Yes" with no hint under it is Codex's shape with something else at the foot.
+    return /^› \d\. /m.test(lines.slice(-30).join('\n')) ? { unread: 'the foot of the screen is not a question Codex is asking now' } : null;
+  }
+  const end = lastInk(lines, footAt - 1);
+  // The first-run screens wrap a long description to the left edge (recorded at 40 and 60
+  // columns); approvals indent what they wrap.
+  const found = numbered(lines, end, { pointers: POINTERS, loose: true, gaps: 1 });
+  if (found.why) return { unread: found.why };
+  // The body above the answers: Codex indents all of it by two, and what the agent said before
+  // starts at the left edge, so the body ends there.
+  let top = found.first - 1;
+  while (top >= 0 && found.first - top < 40 && (blank(lines[top]) || indent(lines[top]) >= 2)) top -= 1;
+  const body = lines.slice(top + 1, found.first);
+  // The question is the body's first line that asks one and is not the command or the reason.
+  // An approval whose question has been pushed off a short pane is not answered blind. A first-run
+  // screen that asks nothing in so many words is headed by its last line when that stands alone,
+  // and otherwise by its title.
+  const asks = body.findIndex((line) => line.includes('?') && !/^\s*(?:\$ |Reason:|Input:|Permission rule:|\[…)/.test(line));
+  const parts = paragraphs(body);
+  let question = asks >= 0 ? questionAt(body, asks) : '';
+  if (!question) {
+    if (APPROVAL.test(hint)) return { unread: 'the question itself is not on the screen' };
+    const lastLine = lastInk(body);
+    const alone = lastLine >= 0 && (lastLine === 0 || blank(body[lastLine - 1]));
+    question = alone && parts.length > 1 ? parts[parts.length - 1] : squeeze(body.find((line) => !blank(line)) ?? '');
+  }
+  const from = body.findIndex((line) => /^\s*\$ /.test(line));
+  let wants = '';
+  if (from >= 0) {
+    let to = from;
+    while (to + 1 < body.length && !blank(body[to + 1])) to += 1;
+    wants = body.slice(from, to + 1).map((line) => line.replace(/^ {2}/, '')).join('\n').replace(/^\$ /, '').slice(0, 600);
+  }
+  // An approval's answers have no descriptions: a line under one is the rest of a long answer
+  // (Codex's own 40-column snapshots), so it is put back on its label.
+  const whole = APPROVAL.test(hint);
+  const options = found.rows.map((row) => {
+    const label = whole && row.detail ? `${row.label} ${row.detail}` : row.label;
+    return { ...row, label, detail: whole ? '' : row.detail, esc: /\(esc\)$/i.test(label) };
+  });
+  return { kind: 'numbered', question: question.slice(0, 200), wants, options };
+}
+
+// Codex's list goes round at both ends and takes k and j as well as the arrows (its
+// list_selection_view.rs; recorded on the 0.179.0 sign-in list). The sender uses the arrows.
+export const facts = { moves: { up: 'up', down: 'down' }, accept: 'enter' };

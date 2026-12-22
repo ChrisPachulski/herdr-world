@@ -1,0 +1,11 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ echo "hello"                                                                 │
+│ for i in 1 2 3; do                                                           │
+│   echo $i                                                                    │
+│ done                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Allow execution of [Shell]?
+
+● 1. Allow once
+  2. Allow for this session
+  3. No, suggest changes (esc)
