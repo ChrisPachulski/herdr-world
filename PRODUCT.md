@@ -244,6 +244,27 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   answered card keeps its place while the pointer is on it, so a second click never lands on
   the question that moves up.
 
+- **Suggested answers** are advice and are off until the owner turns them on, for that machine, in
+  Systems on the desk: off, your past answers, or those and Claude. Turned on, a line under a
+  question's answers says which one the owner has always given to the very same command, and how
+  often, and what the agent has changed in its folder so far. With Claude, a question the log
+  cannot speak to goes to Claude Haiku with what it would run, the folder and the names of the
+  changed files, at most 40 times an hour, and what the command touches comes back with it. A
+  suggestion is no button: it never picks, sends or moves an answer. A yes is never suggested to
+  what the owner has refused before, nor to a command that deletes, publishes, pushes, or reaches
+  beyond the project.
+- **Standing rules** (R on the desk) are drawn from the wait log: a command with at least three
+  yeses in one folder and not one no anywhere, put in plain words with the line it would be in the
+  agent's own settings. What deletes, publishes, pushes or reaches beyond the project is never put,
+  and only commands that check or build are put with anything after them. The page says what the
+  rules would have done to the log so far, right and wrong, what it cannot know (an answer given at
+  the terminal is not recorded), and the same with each day judged only by the days before it.
+- herdr-world writes a rule only with `"rules": true` in the fleet file, and only once the owner has
+  been shown its very line and file: Claude Code's `.claude/settings.local.json` in that
+  repository, or a rules file of its own for Codex, which holds on the whole machine. It can be
+  taken back from the same page. Then the agent itself stops asking; herdr-world still presses
+  nothing for the owner.
+
 ### Answering
 
 - A waiting session's question is shown large, with the reason it asks and the command

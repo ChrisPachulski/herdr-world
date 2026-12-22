@@ -10,6 +10,7 @@
 // a click meant for one question must never land on the next.
 import { STALE, nameOf, roster, sinceShort } from './words.js';
 import { guardAnswer } from './answer-keys.js';
+import { adviceWords, createRules } from './rules-page.js';
 
 export const ARM = 700;                             // ms a card must stand as it is before an answer on it counts
 const LINGER = 1600;                                // ms a card that is done with keeps its place, saying what became of it
@@ -79,6 +80,7 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
   document.body.append(root);
 
   let state = null;
+  const rules = createRules({ call, toast, onChange, shortOf: (id) => state?.machines.find((machine) => machine.id === id)?.short ?? id });
   let live = false;
   let back = false;                                 // the desk stood aside for a session's window and comes back after it
   let at = null;                                    // the card the keys act on
@@ -218,11 +220,15 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
       button.addEventListener('click', () => openFrom(card.to[0].key));
       unit.keys.append(button);
     }
+    // Advice comes after the answers, so that when it arrives no button moves under a hand.
+    unit.advice = make('div', '', 'desk-advice');
+    unit.advice.hidden = true;
+    unit.advised = '';
     unit.confirm = make('p', '', 'desk-confirm');
     unit.confirm.setAttribute('role', 'status');
     unit.confirm.hidden = true;
     unit.fateLine = make('p', '', 'desk-fate');
-    main.append(unit.keys, unit.confirm, unit.fateLine);
+    main.append(unit.keys, unit.confirm, unit.fateLine, unit.advice);
     unit.node.replaceChildren(side, main);
     dress(unit);
   }
@@ -287,6 +293,12 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
         unit.armedAt = performance.now() + ARM;
         fill(unit);
       }
+      const advice = adviceWords(card);
+      if (JSON.stringify(advice) !== unit.advised) {
+        unit.advised = JSON.stringify(advice);
+        unit.advice.hidden = !advice;
+        unit.advice.replaceChildren(...(advice?.lines ?? []).map((words, i) => make('p', words, i === 0 && advice.head ? 'desk-suggested' : '')));
+      }
       unit.age.textContent = sinceShort(card.to[0].agent, now);
       for (const to of card.to) if (unit.ages[to.key]) unit.ages[to.key].textContent = sinceShort(to.agent, now);
       unit.node.dataset.late = now - card.to[0].agent.since >= STALE ? 'yes' : '';
@@ -338,6 +350,7 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
     onChange();
   }
   function hide() {
+    rules.hide();
     if (root.hidden) return;
     choose(null);
     under = null;
@@ -357,7 +370,7 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
   // While the desk is open every key is its own; only the browser's chords and Tab pass. Systems
   // and search listen ahead of it (hud.js makes them first) and take theirs.
   window.addEventListener('keydown', (event) => {
-    if (root.hidden || document.querySelector('dialog[open]')) return;
+    if (root.hidden || rules.isOpen() || document.querySelector('dialog[open]')) return;
     if (event.metaKey || event.ctrlKey || event.altKey) {
       choose(null);
       return;
@@ -378,6 +391,10 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
     choose(null);
     if (code === 'Escape' || code === 'KeyJ') {
       hide();
+      return;
+    }
+    if (code === 'KeyR') {
+      rules.show();
       return;
     }
     if (code === 'ArrowUp' || code === 'ArrowDown') {
@@ -407,6 +424,7 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
     hide,
     toggle: () => (root.hidden ? show() : hide()),
     isOpen: () => !root.hidden,
+    rules,
     // The session's window has closed: the desk it was opened from comes back.
     returned() {
       if (back) show();

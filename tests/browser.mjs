@@ -2,6 +2,8 @@
 // All answers and prompts go to the disposable CLI in fixture.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { connect, fixture } from './fixture.mjs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
@@ -436,6 +438,91 @@ test('a window opened from the desk goes back to it, and Esc on the desk answers
   await page.keyboard.press('y');
   await page.keyboard.press('Escape');
   await page.locator('#desk').waitFor({ state: 'hidden' });
+  assert.deepEqual(inputs(), []);
+  assert.deepEqual(errors, []);
+});
+
+// A bridge whose log already holds three yeses to one command, asked again now by a Claude
+// session in a folder of the scratch home; approved rules may be written, there and nowhere else.
+async function habit(t) {
+  const f = await visit(t);
+  const { page, state, save, home, keep, restart } = f;
+  const folder = join(home, 'project');
+  mkdirSync(folder);
+  Object.assign(state.agents[0], { agent: 'claude', cwd: folder });
+  const rule = '─'.repeat(80);
+  const dash = '╌'.repeat(80);
+  state.screens['w1:p1'] = [rule, ' Bash command', ' Run the tests', '', dash, ' npm test', dash, '', ' Do you want to proceed?', ' > 1. Yes', "   2. Yes, and don't ask again for npm test commands in this project", '   3. No'].join('\n');
+  save();
+  const options = [{ key: '1', label: 'Yes' }, { key: '2', label: "Yes, and don't ask again for npm test commands in this project" }, { key: '3', label: 'No' }];
+  const from = Date.now() - 3600000;
+  const lines = [0, 1, 2].flatMap((i) => {
+    const at = from + i * 60000;
+    const id = { by: 'then', m: 'demo', p: 'w8:p' + i, seq: 1 };
+    return [{ at, ...id, t: 'blocked', since: at, kind: 'claude', folder }, { at: at + 1, ...id, t: 'question', same: 's' + i, question: 'Do you want to proceed?', command: 'npm test', options },
+      { at: at + 9, ...id, t: 'answer', same: 's' + i, key: '1', label: 'Yes', via: 'desk', result: 'sent', took: 1 }, { at: at + 20, ...id, t: 'end', to: 'working', seen: at + 8 }];
+  });
+  const day = new Date(from);
+  const name = [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-');
+  writeFileSync(join(keep, 'waits', name + '.jsonl'), lines.map((line) => JSON.stringify(line) + '\n').join(''), { flag: 'a' });
+  const fleet = JSON.parse(readFileSync(join(home, 'fleet.json')));
+  writeFileSync(join(home, 'fleet.json'), JSON.stringify({ ...fleet, rules: true }));
+  await restart();
+  await page.route('**/world/hangar.js', (route) => route.abort());
+  await f.open('');
+  await page.getByRole('option').first().waitFor();
+  await page.keyboard.press('j');
+  await page.locator('.desk-card h3', { hasText: 'Do you want to proceed?' }).waitFor();
+  return { ...f, folder };
+}
+
+test('a suggested answer is off until it is picked, and then only words: it picks nothing, sends nothing and moves no answer', { timeout: 60000 }, async (t) => {
+  const { page, inputs, errors } = await habit(t);
+  assert.ok(await page.locator('.desk-advice').isHidden());
+  const before = await page.locator('.desk-keys').boundingBox();
+  await page.keyboard.press('y');
+  await page.getByRole('button', { name: 'your past answers' }).click();
+  await page.keyboard.press('y');
+  await page.locator('.desk-advice').waitFor();
+  assert.match(await page.locator('.desk-advice').innerText(), /Suggested: 1 Yes\. You have said yes to this command 3 times, and never no\./);
+  assert.deepEqual(await page.locator('.desk-keys').boundingBox(), before);
+  assert.equal(await page.locator('[data-chosen]').count(), 0);
+  await page.waitForTimeout(900);
+  await page.locator('.desk-advice').click();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  assert.deepEqual(inputs(), []);
+  assert.deepEqual(errors, []);
+});
+
+test('a standing rule is written only after its line and file have been shown, and is taken out again', { timeout: 60000 }, async (t) => {
+  const { page, inputs, errors, folder } = await habit(t);
+  const file = join(folder, '.claude', 'settings.local.json');
+  await page.keyboard.press('r');
+  const row = page.locator('#rules li');
+  await row.waitFor();
+  assert.match(await row.innerText(), /let Claude Code run npm test[\s\S]*You said yes 3 times[\s\S]*Bash\(npm test\)/);
+  assert.match(await page.locator('.rules-line').innerText(), /would have answered 3 \(100%\) as you did and 0 otherwise/);
+  await row.getByRole('button', { name: 'Approve' }).click();
+  const write = row.getByRole('button', { name: 'Write it' });
+  await write.waitFor();
+  assert.match(await row.locator('.rules-fate').innerText(), /This writes Bash\(npm test\) into .*project\/\.claude\/settings\.local\.json on DEMO/);
+  assert.equal(existsSync(file), false);
+  await page.keyboard.press('Tab');
+  await row.getByRole('button', { name: 'Approve' }).waitFor();
+  await row.getByRole('button', { name: 'Approve' }).click();
+  await write.waitFor();
+  await page.waitForTimeout(600);
+  await write.click();
+  await row.getByRole('button', { name: 'Take it back' }).waitFor();
+  assert.deepEqual(JSON.parse(readFileSync(file)), { permissions: { allow: ['Bash(npm test)'] } });
+  await row.getByRole('button', { name: 'Take it back' }).click();
+  await page.waitForTimeout(600);
+  await row.getByRole('button', { name: 'Take it out' }).click();
+  await row.getByRole('button', { name: 'Approve' }).waitFor();
+  assert.deepEqual(JSON.parse(readFileSync(file)), { permissions: { allow: [] } });
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('#desk').isVisible());
   assert.deepEqual(inputs(), []);
   assert.deepEqual(errors, []);
 });

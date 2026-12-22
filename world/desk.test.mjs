@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { answersOf, deskCards, wordsOf } from './desk.js';
+import { adviceWords, scoreWords } from './rules-page.js';
 
 const ask = (over = {}) => ({ question: 'Do you want to proceed?', wants: 'npm test', why: '', options: [{ key: '1', label: 'Yes', detail: '' }, { key: '2', label: 'No', detail: '' }], choices: [], revision: 'r', same: 'npm', alone: false, ...over });
 const agent = (key, since, dialog, over = {}) => ({ key, pane: key.split('/')[1], name: key, kind: 'claude', status: 'blocked', since, seq: 1, folder: '~/sample', dialog, ...over });
@@ -47,4 +48,25 @@ test('answers are the numbers, or a pointer and an Enter that names what it take
   assert.match(list[2].label, /Light/);
   assert.deepEqual(answersOf(ask({ options: [] })), [], 'nothing to press on a question that was not understood');
   assert.deepEqual(answersOf(null), []);
+});
+
+test('advice is said in words beside the card, and a card with none, or with advice arriving, stays the same card', () => {
+  const advice = { answer: '1', why: 'You have said yes to this command 3 times, and never no.', changed: { files: 3, names: ['a.js', 'b.js'], added: 4, removed: 1 } };
+  const [bare] = deskCards(fleet(agent('tower/w1:p1', 1, ask())));
+  const [told] = deskCards(fleet(agent('tower/w1:p1', 1, ask({ advice }))));
+  assert.equal(adviceWords(bare), null);
+  assert.equal(wordsOf(bare), wordsOf(told), 'so an answer picked before it came still stands');
+  assert.deepEqual(adviceWords(told), { head: true, lines: ['Suggested: 1 Yes. You have said yes to this command 3 times, and never no.', 'Changed in its folder so far: 3 files, 4 lines in and 1 out (a.js, b.js and 1 more).'] });
+  assert.equal(adviceWords({ ...told, dialog: ask({ advice: { answer: '7', why: '' } }) }), null, 'an answer the card does not have is not named');
+  const [two] = deskCards(fleet(agent('tower/w1:p1', 1, ask({ advice })), agent('studio/w1:p1', 2, ask({ advice }))));
+  assert.equal(adviceWords(two).lines.length, 1, 'each of several has a folder of its own');
+});
+
+test('the replay is said with what it cannot know', () => {
+  const since = new Date(2026, 0, 12, 9).getTime();
+  const sums = { asked: 20, known: 15, right: 11, wrong: 0, unseen: 2 };
+  assert.equal(scoreWords({ score: sums, ahead: { ...sums, right: 6, wrong: 1 }, rules: [{}], approved: [], since }),
+    'Of 20 questions since January 12, these rules would have answered 11 (55%) as you did and 0 otherwise. 5 of them were answered at the terminal, where the answer is not recorded. With each day judged only by the days before it: 6 (30%) as you did, 1 otherwise.');
+  assert.match(scoreWords({ score: { ...sums, asked: 0 }, rules: [], approved: [] }), /nothing to draw a rule from yet/);
+  assert.match(scoreWords({ score: sums, ahead: sums, rules: [], approved: [], since }), /no command yet with three yeses/);
 });

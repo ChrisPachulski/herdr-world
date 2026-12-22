@@ -12,6 +12,7 @@ import { createCorner } from './corner.js';
 import { CATALOG as SHIPS } from './ships/catalog.js';
 import { createSessions } from './sessions.js';
 import { createDesk } from './desk.js';
+import { createAdvicePick } from './rules-page.js';
 import { createDrafts } from './drafts.js';
 import { guardAnswer } from './answer-keys.js';
 import { LEVEL, LEVELS } from './graphics.js';
@@ -1476,10 +1477,12 @@ export function createHud({ token, canvas, stale }) {
     event.stopImmediatePropagation();
     if (!event.repeat) toDesk();
   }, true);
+  const advicePick = createAdvicePick({ call });
   const deskScreen = {
     title: 'The answering desk',
     tools: [
       { id: 'leave-desk', name: 'Leave the desk', key: 'Esc', icon: 'exit', act: () => desk.hide(), power: true },
+      { id: 'rules', name: 'Standing rules drawn from your answers', key: 'R', icon: 'rules', act: () => desk.rules.show() },
       findTool,
     ],
     keys: [
@@ -1487,7 +1490,16 @@ export function createHud({ token, canvas, stale }) {
       { title: 'Several sessions on one card', rows: [['Click', 'Untick a session to leave it out']] },
     ],
     meta: () => [['Today', dayParts(state?.day).join('  \u00b7  ') || 'Nothing answered yet'], ['Bridge', bridgeLine()]],
-    head: () => withGraphics(),
+    head: () => withGraphics(advicePick.node),
+  };
+  const rulesScreen = {
+    title: 'Standing rules',
+    tools: [
+      { id: 'leave-rules', name: 'Back to the desk', key: 'Esc', icon: 'exit', act: () => desk.rules.hide(), power: true },
+      findTool,
+    ],
+    meta: () => [['Bridge', bridgeLine()]],
+    head: () => withGraphics(advicePick.node),
   };
 
   // Timestamps advance even when the bridge has no changes to publish.
@@ -1826,7 +1838,7 @@ export function createHud({ token, canvas, stale }) {
   });
 
   function showCorner() {
-    corner.show(desk.isOpen() ? deskScreen : openKey ? sessionScreen : away() ? graphicsOn(screen?.() ?? null) : deckScreen);
+    corner.show(desk.rules.isOpen() ? rulesScreen : desk.isOpen() ? deskScreen : openKey ? sessionScreen : away() ? graphicsOn(screen?.() ?? null) : deckScreen);
   }
   showCorner();
 
@@ -1861,6 +1873,7 @@ export function createHud({ token, canvas, stale }) {
       paintEnter();
       sessions.update(state, live);
       desk.update(state, live);
+      advicePick.update(state.advice);
       paintCompass(Date.now());
       paintPanel();
       founder.update();

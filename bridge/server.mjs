@@ -35,6 +35,7 @@ import { meterOf, plainOf } from '../world/screen.js';
 import { createDialogs, createStream, indexSnapshot } from './live.mjs';
 import { createPacked } from './packed.mjs';
 import { createHearing, createWaits } from './waits.mjs';
+import { ADVISER, createAdvice } from './advice.mjs';
 export { parseDialog } from './live.mjs';
 import { CATALOG } from '../world/ships/catalog.js';
 import { LEVELS, DEFAULT } from '../world/graphics.js';
@@ -1076,6 +1077,7 @@ async function readDialog(machine, agent) {
   const screen = await dialogs.read(agent, () => run(['agent', 'read', agent.pane, '--source', 'visible', '--lines', '120'], label(machine)));
   if (screen !== null) keepMeter(agent, screen);
   waits.asked(agent, dialogs.get(agent), screen);
+  advice.look(machine.id, agent, dialogs.get(agent));
   publish();
 }
 
@@ -1092,6 +1094,7 @@ async function lookAgain(machine, agent) {
   await dialogs.read(agent, async () => screen);
   keepMeter(agent, screen);
   waits.asked(agent, dialogs.get(agent), screen);
+  advice.look(machine.id, agent, dialogs.get(agent));
   publish();
 }
 
@@ -1442,6 +1445,7 @@ function picture() {
       const { taken } = heldElsewhere(null);
       return POOL.filter((ship) => !taken.has(ship));
     })(),
+    advice: { level: advice.level(), claude: Boolean(adviser) },  // suggested answers on the desk: off, log or claude
     day: waits.today(),                             // today's waits in figures, off the wait log
     machines: fleet.map((machine) => ({
       id: machine.id,
@@ -1606,6 +1610,18 @@ async function api(req, res, url) {
   if (url.pathname === '/api/graphics') {
     const { status, payload } = saveGraphics(graphicsFile, body);
     if (status === 200) console.log(`graphics kept: ${payload.level}`);
+    send(res, status, payload);
+    return;
+  }
+  if (url.pathname === '/api/advice') {
+    const { status, payload } = advice.choose(body?.level);
+    if (status === 200) console.log(`suggested answers: ${payload.level}`);
+    send(res, status, payload);
+    publish();
+    return;
+  }
+  if (url.pathname === '/api/rules') {
+    const { status, payload } = await advice.rules(body);
     send(res, status, payload);
     return;
   }
@@ -1998,6 +2014,33 @@ export function namingOn(config, env) {
 }
 const claudeBin = namingOn(config, process.env) ? findClaude() : null;
 const askModel = claudeBin ? asker(claudeBin) : null;
+
+// ---- advice on the desk ----
+// Its own count of calls, apart from naming's; the model is asked nothing until the owner picks it.
+const adviser = findClaude();
+const advice = createAdvice({
+  dir: keepDir, waits, publish,
+  ask: adviser ? asker(adviser, { system: ADVISER, what: 'advice' }) : null,
+  writes: config.rules === true,
+  waiting: () => fleet.flatMap((machine) => (machine.online ? machine.workspaces : []).flatMap((workspace) => workspace.agents)
+    .filter((agent) => agent.status === 'blocked').map((agent) => ({ machine: machine.id, agent, dialog: dialogs.get(agent) }))),
+  shell: shellOn,
+});
+
+// Run a script in /bin/sh on a machine of the fleet, with `input` on its standard input.
+function shellOn(id, script, input) {
+  const machine = fleet.find((entry) => entry.id === id);
+  if (machine?.source.kind === 'remote' && machine.source.target) return sshWrite(machine.source.target, `/bin/sh -c '${script.replace(/'/g, "'\\''")}'`, input, 20000);
+  if (machine?.source.kind !== 'local') return Promise.reject(new Error('That machine cannot be reached from here.'));
+  return new Promise((resolve, reject) => {
+    const child = execFile('/bin/sh', ['-c', script], { timeout: 20000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+      if (error) reject(new Error((stderr.trim().split('\n').pop() || (error.killed ? 'no answer in time' : 'no answer')).slice(0, 300)));
+      else resolve(stdout);
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(input);
+  });
+}
 let naming = false;
 let nextNaming = 0;
 // For a trial: name only these spaces (comma-separated `<machine>/<workspace>`), and their sessions.

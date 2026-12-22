@@ -24,6 +24,7 @@ export const ICONS = {
   systems: ['M2 4h7M12 4h2M2 12h2M7 12h7', { circle: [[10.5, 4, 1.5], [5.5, 12, 1.5]] }],
   add: ['M8 3v10M3 8h10'],
   desk: ['M4.5 3h7l2.5 6v4H2V9zM2 9h3.5l1 1.8h3L10.5 9H14'],
+  rules: ['M2 4l1.2 1.2L5.4 3M2 9l1.2 1.2L5.4 8M8 4.5h6M8 9.5h6M2.5 13.5h11.5'],
   search: ['M10.5 10.5 14 14', { circle: [[6.6, 6.6, 4.8]] }],
   takeOff: ['M8 12V3M4.5 6.5 8 3l3.5 3.5M3 13.5h10'],
   power: ['M5.2 4.2a5 5 0 1 0 5.6 0M8 2v6'],

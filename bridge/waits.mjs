@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { commandOf } from './rules.mjs';
 
 const DAY = 86400000;
 const KEPT_DAYS = 8;                                // days of the log held in memory: today and the week before it
@@ -105,9 +106,9 @@ function account(events) {
       waits.push(wait);
       last.set(id, wait);
     } else if (wait && event.t === 'question') {
-      const { at, same, alone, question, why, wants, options, choices } = event;
+      const { at, same, alone, question, why, wants, command, options, choices } = event;
       // Written again by a bridge that was stopped before it had noted that it was written.
-      if (wait.questions.at(-1)?.same !== same) wait.questions.push({ at, same, alone: !!alone, question, why, wants, options: options ?? [], choices: choices ?? [] });
+      if (wait.questions.at(-1)?.same !== same) wait.questions.push({ at, same, alone: !!alone, question, why, wants, command, options: options ?? [], choices: choices ?? [] });
       wait.seen = Math.max(wait.seen, at);
     } else if (wait && event.t === 'end') {
       wait.end = { at: event.at, to: event.to };
@@ -351,7 +352,8 @@ export function createWaits({ dir, by }) {
       const look = read.get(agent.key);
       read.set(agent.key, { from: now, ...look, at: now });
       if (!dialog || dialog.error || screen === null) return;
-      Object.assign(dialog, sameness(agent, screen));
+      const command = commandOf(screen);
+      Object.assign(dialog, sameness(agent, screen), command && { command });
       if (look?.same !== dialog.same || look?.seq !== agent.seq) read.set(agent.key, { at: now, from: now, same: dialog.same, seq: agent.seq });
       const { same, alone, question, why, wants, options, choices, revision } = dialog;
       revisions.set(revision, { key: agent.key, seq: agent.seq, same, options, choices });
@@ -360,7 +362,7 @@ export function createWaits({ dir, by }) {
       if (!mark || mark.status !== 'blocked' || mark.seq !== agent.seq || mark.same === same) return;
       mark.same = same;
       dirty = true;
-      write({ at: now, t: 'question', ...split(agent.key), seq: agent.seq, same, ...(alone && { alone }), question, ...(why && { why: cut(why, 2000) }), ...(wants && { wants: cut(wants, 8000) }), options: options.map(({ key, label, detail }) => ({ key, label, ...(detail && { detail }) })), ...(choices.length && { choices }) });
+      write({ at: now, t: 'question', ...split(agent.key), seq: agent.seq, same, ...(alone && { alone }), question, ...(why && { why: cut(why, 2000) }), ...(wants && { wants: cut(wants, 8000) }), ...(command && { command: cut(command, 2000) }), options: options.map(({ key, label, detail }) => ({ key, label, ...(detail && { detail }) })), ...(choices.length && { choices }) });
     },
     // A send from a page, watched from outside: what was asked for is noted as it comes in and
     // written down with how it went when the answer goes back. Stopping a working agent is no

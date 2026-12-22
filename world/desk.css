@@ -50,8 +50,34 @@
 .desk-fate { margin-top: 12px; font: 1rem/1.4 var(--read); color: var(--done); overflow-wrap: anywhere; }
 .desk-fate[data-bad="yes"] { color: var(--amber); }
 .desk-card[data-over] .desk-fate { font-weight: 600; }
+.desk-advice { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--rule); display: grid; gap: 4px; max-width: 78ch; font: 1rem/1.45 var(--read); color: var(--sub); overflow-wrap: anywhere; }
+.desk-suggested { color: var(--ink); }
+
+/* Standing rules (rules-page.js), over the desk: where it holds on the left, the rule in plain
+   words on the right with the line it would write under it. */
+#rules { position: fixed; inset: 0; z-index: 13; overflow: auto; padding: 22px 32px 48px; background: #04070c; animation: systems-in 200ms var(--ease); }
+#rules[hidden] { display: none; }
+#rules > header { min-height: 44px; padding-right: 200px; margin-bottom: 20px; }
+#rules h2 { font: 700 2.6rem/1 var(--face); letter-spacing: 0.04em; text-transform: uppercase; }
+.rules-line { margin-top: 12px; max-width: 80ch; font: 1.05rem/1.5 var(--read); color: #c9d6e6; }
+#rules ol { list-style: none; margin: 0; padding: 0; outline: none; }
+#rules li { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 8px 32px; padding: 18px 20px 20px; border-top: 1px solid var(--rule); }
+#rules li:last-child { border-bottom: 1px solid var(--rule); }
+.rules-side { display: grid; align-content: start; gap: 4px; }
+.rules-side b { font: 700 1.4rem/1 var(--face); letter-spacing: 0.04em; }
+.rules-side span { font: 0.95rem/1.35 var(--read); color: var(--sub); }
+.rules-main { min-width: 0; display: grid; justify-items: start; gap: 6px; }
+.rules-main h3 { margin: 0; font: 600 1.2rem/1.35 var(--read); overflow-wrap: anywhere; }
+.rules-main p { font: 1rem/1.45 var(--read); color: var(--sub); overflow-wrap: anywhere; }
+.rules-main code { font: 14px/1.5 var(--screen); color: #dbe6f4; overflow-wrap: anywhere; user-select: all; }
+#rules .rules-main button { margin-top: 6px; min-height: 40px; padding: 7px 16px; color: var(--ink); background: rgb(124 203 255 / 0.07); border: 1px solid color-mix(in srgb, var(--holo) 30%, var(--rule)); border-radius: 4px; font: 600 1rem/1.3 var(--read); letter-spacing: normal; text-transform: none; }
+#rules .rules-main button:hover { background: rgb(124 203 255 / 0.17); border-color: var(--holo); }
+#rules .rules-main button[data-read] { border-color: var(--amber); background: rgb(255 182 39 / 0.14); }
+#rules .rules-fate:empty { display: none; }
+#rules .rules-fate { color: var(--amber); }
+@media (max-width: 860px) { #rules li { grid-template-columns: minmax(0, 1fr); } #rules { padding-inline: 16px; } }
 
 body[data-desk="open"] :is(#compass, #target, #crosshair, #control-tip) { display: none; }
 body[data-desk="open"] #toast { z-index: 14; bottom: 28px; }
 @media (max-width: 860px) { .desk-card { grid-template-columns: minmax(0, 1fr); } #desk { padding-inline: 16px; } }
-@media (prefers-reduced-motion: reduce) { #desk, .desk-card { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { #desk, #rules, .desk-card { animation: none; transition: none; } }
