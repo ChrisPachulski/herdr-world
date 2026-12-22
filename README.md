@@ -154,6 +154,7 @@ HERDR_BIN=bridge/herdr-tmux.mjs node bridge/server.mjs
 
 - Ids like `w3:p2` are the stand-in's own. They are never handed on to another pane, and all of them are new after the tmux server starts again, so a space made again under its old name gets its old ship and sky back, as it does with Herdr.
 - tmux allows one session of a name: a second space of the same name gets a number after it, and renaming a space to a name another has is refused. A tmux session that still goes by a number is shown under its folder's name.
+- tmux fills in `#{...}` and runs `#(...)` in a name or folder it is given. The stand-in gives it every name and folder as plain text, so a space called `Issue #12` is called that, and nothing in a name is ever run.
 - A new space is a detached tmux session started in your home folder. It is 80 columns by 24 lines until you attach to it, as any detached tmux session is.
 - When naming is on, the two or three words the bridge gets back are written into tmux as session and window names (`"names": false` in `fleet.json` turns naming off).
 - `HERDR_TMUX_SOCKET` (a socket name, as `tmux -L` takes it) or `HERDR_TMUX_SOCKET_PATH` (as `-S`) picks another tmux server than your default one. The stand-in keeps its notes in `~/.config/herdr-world/tmux/` (`HERDR_TMUX_KEEP` for another folder), readable by your account only.
@@ -171,7 +172,7 @@ HERDR_BIN=bridge/herdr-tmux.mjs node bridge/server.mjs
 - Every call the bridge makes is answered and tested, and the bridge's own tests run over it: `node tests/run.mjs tmux`.
 - The state reader gives the expected state for the 10 real Claude Code screens kept in the repository (five of the owner's panes from 25 to 109 columns wide, and Claude Code 2.1.356 from its first start to its prompt, its "Trust this folder?" question included). No Claude Code session was recorded while it worked or asked for a permission, so those screens are only known from the five panes and from the dialogs the bridge's tests are written against.
 - For Codex it was run over the 1,662 screens Codex's own test suite keeps (openai/codex at `acf9ff2`): the 38 that show one working line over the prompt are all read as working; of the 32 that show a question's footer, 31 are read as a question and one as unsure; none of the 274 with a pointed list of answers is read as working. Those are screens a test suite draws, not recorded sessions.
-- Other machines over ssh were tested against a stand-in for ssh that runs the far side's command in a local shell. No real ssh connection was made, and nothing was tried on macOS.
+- Other machines over ssh were tested against a stand-in for ssh that runs the far side's command in a local shell. No real ssh connection was made, and nothing was tried on macOS. Nor was the login service: `bridge/service.mjs install` keeps the `HERDR_BIN` it is run with, so giving it the stand-in's full path should be all it takes, but that was not run.
 - The scripted agents the tests put in tmux panes draw made-up screens in the layout of the real ones.
 
 herdr-world is described, here and in [PRODUCT.md](PRODUCT.md), as a view over Herdr. Whether it is also offered to people who run tmux and no Herdr is the owner's decision, and it has not been made: this section says what the code does, and nothing else in this README has been changed to say more.

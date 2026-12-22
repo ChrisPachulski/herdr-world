@@ -43,7 +43,6 @@ const SETTLE = 150;                                 // ms between the two reads 
 const LOCK_WAIT = 8000;                             // ms to wait for another call to finish with the notes
 const LOCK_STALE = 15000;                           // ms after which a lock left by a call that died is taken over
 const PASTE_GAP = 120;                              // ms between a pasted reply and the Enter that sends it
-const PANE = /^[A-Za-z0-9]+:p[0-9A-Za-z]+$/;
 const KEYS = { enter: 'Enter', esc: 'Escape', tab: 'Tab', space: 'Space', up: 'Up', down: 'Down', left: 'Left', right: 'Right', backspace: 'BSpace' };
 
 // A failure, said as Herdr says one: JSON on stderr, which the bridge reads for its message.
@@ -272,6 +271,12 @@ export function adopt(notes, rows) {
 // go as one ssh call, each word quoted for the shell on the far side, with a line after each
 // command's output saying how it ended.
 const quote = (word) => `'${String(word).replace(/'/g, `'\\''`)}'`;
+
+// tmux reads a name or a folder it is given as one of its formats: #{...} is filled in, and
+// #(...) is run as a shell command (seen with tmux 3.4 for new-session -s, rename-session,
+// rename-window and -c). A name is a name, so every # in one is doubled, which tmux reads
+// as a plain #.
+export const literal = (text) => String(text).replace(/#/g, '##');
 
 export function remoteScript(commands, token) {
   return commands.map((words) => `{ ${words.map(quote).join(' ')}; } 2>&1; printf '\\n%s %s\\n' ${token} $?`).join('\n');
@@ -714,17 +719,17 @@ export async function answer(argv, env = process.env) {
   if (call === 'tab rename') {
     // No name hands the name back: tmux names the window after its program again.
     const name = String(more[0] ?? '').trim();
-    return json(await simple(ctx, 'windows', first, (id) => (name ? ['rename-window', '-t', id, '--', name] : ['set-option', '-w', '-u', '-t', id, 'automatic-rename']), 'tmux could not name that tab'));
+    return json(await simple(ctx, 'windows', first, (id) => (name ? ['rename-window', '-t', id, '--', literal(name)] : ['set-option', '-w', '-u', '-t', id, 'automatic-rename']), 'tmux could not name that tab'));
   }
   if (call === 'tab create') {
     const session = await target(ctx, 'sessions', option(rest, '--workspace'));
     const cwd = option(rest, '--cwd');
-    const [done] = await ctx.host.run([[...tmux, 'new-window', '-d', '-t', `${session}:`, ...(cwd ? ['-c', cwd] : []), ...PRINT]]);
+    const [done] = await ctx.host.run([[...tmux, 'new-window', '-d', '-t', `${session}:`, ...(cwd ? ['-c', literal(cwd)] : []), ...PRINT]]);
     const { tab, root_pane } = await made(ctx, check(done, 'tmux could not open a window'));
     return json({ result: { tab, root_pane } });
   }
   if (call === 'workspace create') {
-    const printed = await sessionNamed(ctx, option(rest, '--label'), (name) => ['new-session', '-d', '-s', name, ...(ctx.host.home ? ['-c', ctx.host.home] : []), ...PRINT]);
+    const printed = await sessionNamed(ctx, option(rest, '--label'), (name) => ['new-session', '-d', '-s', literal(name), ...(ctx.host.home ? ['-c', literal(ctx.host.home)] : []), ...PRINT]);
     return json({ result: await made(ctx, printed) });
   }
   if (call === 'workspace close') return json(await simple(ctx, 'sessions', first, (id) => ['kill-session', '-t', id], 'tmux could not close that session'));
@@ -732,7 +737,7 @@ export async function answer(argv, env = process.env) {
     const session = await target(ctx, 'sessions', first);
     const name = String(more[0] ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
     if (!name) throw new Refusal('bad_name', 'A workspace needs a name.');
-    const [done] = await ctx.host.run([[...tmux, 'rename-session', '-t', session, '--', name]]);
+    const [done] = await ctx.host.run([[...tmux, 'rename-session', '-t', session, '--', literal(name)]]);
     if (/duplicate session/i.test(done.out)) throw new Refusal('name_taken', `Another tmux session is called ${name.slice(0, 60)} already.`);
     check(done, 'tmux could not name that session');
     return json({ result: {} });

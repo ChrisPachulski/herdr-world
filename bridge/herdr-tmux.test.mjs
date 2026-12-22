@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -216,6 +216,26 @@ test('every call the bridge makes is answered in the shape Herdr answers it', { 
   assert.equal(taken.code, 1);
   assert.equal(refusal(taken).code, 'name_taken');
 
+  // A name or a folder with tmux's own marks in it is taken as it is written: nothing in it is
+  // filled in, and nothing in it is run.
+  const marked = (file) => `Issue #12 #{pid} #(touch ${join(home, file)})`;
+  const odd = join(home, 'dir #(touch pwned-folder) #{pid}');
+  mkdirSync(odd);
+  const hash = JSON.parse((await call('workspace', 'create', '--label', marked('pwned-new'), '--no-focus')).out).result;
+  assert.equal((await call('workspace', 'rename', 'w3', marked('pwned-space'))).code, 0);
+  assert.equal((await call('tab', 'rename', 'w1:t3', marked('pwned-tab'))).code, 0);
+  const inOdd = JSON.parse((await call('tab', 'create', '--workspace', 'w1', '--cwd', odd, '--no-focus')).out).result;
+  await sleep(500);
+  now = await snapshot();
+  assert.equal(now.workspaces.find((space) => space.workspace_id === hash.workspace.workspace_id).label, marked('pwned-new'));
+  assert.equal(now.workspaces.find((space) => space.workspace_id === 'w3').label, marked('pwned-space'));
+  assert.equal(now.tabs.find((item) => item.tab_id === 'w1:t3').label, marked('pwned-tab'));
+  assert.equal(now.panes.find((pane) => pane.pane_id === inOdd.root_pane.pane_id).cwd, odd);
+  assert.deepEqual(readdirSync(home).filter((name) => name.startsWith('pwned')), []);
+  assert.ok(!existsSync('pwned-folder'));
+  assert.equal((await call('workspace', 'close', hash.workspace.workspace_id)).code, 0);
+  assert.equal((await call('tab', 'close', inOdd.tab.tab_id)).code, 0);
+
   // Closing: a tab, a pane, a workspace.
   assert.equal((await call('tab', 'close', 'w1:t3')).code, 0);
   assert.equal((await call('pane', 'close', 'w2:p1')).code, 0);
@@ -227,7 +247,7 @@ test('every call the bridge makes is answered in the shape Herdr answers it', { 
   tmux('new-session', '-d', '-s', '7', '-c', join(home, 'sample'), 'sleep', '600');
   tmux('new-session', '-d', '-s', '8', '-c', home, 'sleep', '600');
   now = await snapshot();
-  assert.deepEqual(now.workspaces.map((space) => [space.workspace_id, space.label]), [['w1', 'Synthetic'], ['w4', 'sample'], ['w5', '~']]);
+  assert.deepEqual(now.workspaces.map((space) => [space.workspace_id, space.label]), [['w1', 'Synthetic'], ['w5', 'sample'], ['w6', '~']]);
   tmux('kill-session', '-t', '7');
   tmux('kill-session', '-t', '8');
 
