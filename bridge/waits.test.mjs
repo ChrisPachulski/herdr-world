@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHearing, createWaits, dayOf, figures, parseLines, rebuild, sameness } from './waits.mjs';
@@ -202,18 +203,87 @@ test('questions are the same only when every letter of the dialog, the agent and
   assert.equal(sameness(agent, Array.from({ length: 30 }, (_, i) => '  line ' + i).join('\n') + '\n 1. Yes\n 2. No').alone, true, 'its top is off the screen');
 });
 
-test('another bridge\'s log is read on from where the last read ended, one line at a time whole', async () => {
-  const now = Date.now();
+// The command a hearing asks for, run by a real shell in a scratch home, as ssh would run it.
+function elsewhere(t) {
+  const home = folder(t);
+  const dir = join(home, '.config', 'herdr-world', 'waits');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(home, '.config', 'herdr-world', 'berths.json'), '{"hub":{"w1":{"ship":"mule"}}}\n');
+  return { dir, run: (command) => execFileSync('/bin/sh', ['-c', command], { env: { PATH: process.env.PATH, HOME: home }, encoding: 'utf8' }) };
+}
+const PAIRINGS = 'cat ~/.config/herdr-world/berths.json';
+
+test('another bridge\'s log comes behind its pairings, read on from where the last read ended, a whole line at a time', (t) => {
+  const { dir, run } = elsewhere(t);
   const heard = [];
   const hearing = createHearing({ hear: (events) => heard.push(events) });
-  const line = (p) => JSON.stringify({ at: now, by: 'b', t: 'blocked', m: 'hub', p, seq: 1, since: now });
+  const line = (p, at) => JSON.stringify({ at, by: 'b', t: 'blocked', m: 'hub', p, seq: 1, since: at });
+  const [old, now] = [NOON - 24 * 60 * MIN, NOON];
+  writeFileSync(join(dir, dayOf(old) + '.jsonl'), line('w1:p0', old) + '\n');
+  writeFileSync(join(dir, dayOf(now) + '.jsonl'), line('w1:p1', now) + '\n' + line('w1:p2', now).slice(0, 20));
   const asked = [];
-  const day = dayOf(now);
-  await hearing.read('b', async (command) => { asked.push(command); return '\n#' + day + '\n' + line('w1:p1') + '\n' + line('w1:p2').slice(0, 20); }, 0, now);
-  await hearing.read('b', async (command) => { asked.push(command); return '\n#' + day + '\n' + line('w1:p2') + '\n'; }, 0, Date.now() + 1);
-  assert.deepEqual(heard.at(-1).map((event) => event.p), ['w1:p1', 'w1:p2']);
-  assert.match(asked[0], new RegExp('tail -c \\+1 ' + day));
-  assert.ok(asked.every((command) => /^[\w ./~>|&;"'\\#%+-]+$/.test(command)));
+  const look = (at) => {
+    asked.push(hearing.behind('b', PAIRINGS, MIN, at));
+    return JSON.parse(hearing.take('b', run(asked.at(-1))));
+  };
+  assert.equal(look(now).hub.w1.ship, 'mule');
+  assert.deepEqual(heard.at(-1).map((event) => event.p).sort(), ['w1:p0', 'w1:p1']);
+  assert.equal(look(now + 1000).hub.w1.ship, 'mule', 'between two reads of the log the pairings still come');
+  assert.equal(asked[1], PAIRINGS);
+  writeFileSync(join(dir, dayOf(now) + '.jsonl'), line('w1:p1', now) + '\n' + line('w1:p2', now) + '\n');
+  look(now + MIN);
+  assert.deepEqual(heard.at(-1).map((event) => event.p).sort(), ['w1:p0', 'w1:p1', 'w1:p2']);
+  look(now + 2 * MIN);
+  assert.equal(heard.length, 2, 'nothing new is told twice');
+  assert.equal(asked.at(-1).match(/tail/g).length, 1, 'a day that is over and read whole is asked for no more');
+});
+
+test('a machine with pairings and no wait log still gives its pairings', (t) => {
+  const { dir, run } = elsewhere(t);
+  rmSync(dir, { recursive: true });
+  const hearing = createHearing({ hear: () => assert.fail('nothing was heard') });
+  assert.equal(JSON.parse(hearing.take('b', run(hearing.behind('b', PAIRINGS, 0, NOON)))).hub.w1.ship, 'mule');
+});
+
+test('a question that stands is read again less and less often, and a new one soon', (t) => {
+  for (const [every, tick, most] of [[{ least: 20000, most: 300000 }, 20000, 20], [{ least: 6000, most: 45000 }, 2000, 88]]) {
+    const waits = createWaits({ dir: folder(t), by: 'a' });
+    let reads = 0;
+    const agents = [1, 2, 3, 4, 5].map((n) => ({ key: 'hub/w1:p' + n, seq: 1, kind: 'claude', folder: '~/sample' }));
+    const ask = (agent, now, command = 'ls') => waits.asked(agent, { ...parseDialog(ASK(command)), revision: agent.key + command }, ASK(command), now);
+    for (const agent of agents) {
+      waits.saw(agent.key, { status: 'blocked', seq: 1, since: NOON, approx: false }, true, agent, NOON);
+      ask(agent, NOON);
+    }
+    for (let now = NOON; now < NOON + 60 * MIN; now += tick) for (const agent of agents) if (waits.due(agent.key, now, every)) {
+      reads += 1;
+      ask(agent, now);
+    }
+    assert.ok(reads / 5 <= most, reads + ' reads');
+    // A new question on the same state is looked at soon again.
+    const later = NOON + 61 * MIN;
+    ask(agents[0], later, 'pwd');
+    assert.ok(waits.due(agents[0].key, later + every.least, every));
+    assert.ok(!waits.due(agents[0].key, later + every.least + 1, every), 'a look that fails waits its turn');
+  }
+});
+
+test('posts that name no machine or pane go through the wait log untouched and are not in it', { timeout: 60000 }, async (t) => {
+  const { base, keep } = await fixture(t);
+  const { until } = await connect(t, base);
+  await until((a) => a.dialog?.question === 'Read A?');
+  const token = (await (await fetch(base + '/')).text()).match(/name="herdr-world-token" content="([^"]+)"/)[1];
+  const post = async (action, body) => {
+    const res = await fetch(base + action, { method: 'POST', headers: { 'content-type': 'application/json', 'x-herdr-world': token, origin: base }, body: JSON.stringify(body) });
+    return [res.status, await res.json()];
+  };
+  assert.deepEqual(await post('/api/graphics', { level: 'high' }), [200, { level: 'high' }]);
+  assert.equal((await post('/api/launchers', { launchers: [{ name: 'claude', engine: 'Claude', checks: 'reviewed', says: '', runs: 'claude' }] }))[0], 200);
+  for (const action of ['/api/keys', '/api/prompt', '/api/close']) {
+    for (const body of [{}, { keys: ['1'] }, { machine: 'demo' }, { pane: 'w1:p1' }, { machine: 7, pane: { a: 1 } }]) assert.equal((await post(action, body))[0], 404, action);
+  }
+  assert.equal((await post('/api/nothing', {}))[0], 404);
+  assert.equal(linesOf(join(keep, 'waits')).filter((event) => event.t === 'answer').length, 0);
 });
 
 test('a real bridge logs a question that changes under one state, the send and the end, and picks the wait up after a restart', { timeout: 90000 }, async (t) => {

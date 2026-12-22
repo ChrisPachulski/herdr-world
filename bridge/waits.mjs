@@ -238,7 +238,7 @@ export function createWaits({ dir, by }) {
   const heldFile = path.join(dir, 'held-' + by.replace(/[^A-Za-z0-9.-]+/g, '-') + '.json');
   let marks = new Map();                            // agent key -> { status, seq, since, approx, seen, same, gone }
   const revisions = new Map();                      // a question's receipt -> what it asked, for the sends that name it
-  const read = new Map();                           // agent key -> when its question was last read
+  const read = new Map();                           // agent key -> { at, from, same, seq }: when its question was last read, and since when it has stood
   const torn = new Set();                           // files whose last line was cut short: the next one starts on a line of its own
   const mine = [];
   let theirs = [];
@@ -336,14 +336,23 @@ export function createWaits({ dir, by }) {
       if (dirty || now - savedAt > SEEN_EVERY) saveMarks(now);
     },
     // Whether a waiting agent's question is due another look: it can change while Herdr's own
-    // number for the state does not.
-    due: (key, now, every) => now - (read.get(key) ?? now) >= every,
+    // number for the state does not. Each look starts a process, and a question that has stood
+    // for a while seldom changes, so the gap grows with how long it has stood: half of that,
+    // from least to most.
+    due(key, now, { least, most }) {
+      const look = read.get(key);
+      if (!look || now - look.at < Math.min(most, Math.max(least, (look.at - look.from) / 2))) return false;
+      look.at = now;                                // a look that fails waits its turn again too
+      return true;
+    },
     // A waiting agent's question, as just read off its whole screen. Marks it with what makes
     // it the same as another (same, alone) and writes it down when it is not the last one.
     asked(agent, dialog, screen, now = Date.now()) {
-      read.set(agent.key, now);
+      const look = read.get(agent.key);
+      read.set(agent.key, { from: now, ...look, at: now });
       if (!dialog || dialog.error || screen === null) return;
       Object.assign(dialog, sameness(agent, screen));
+      if (look?.same !== dialog.same || look?.seq !== agent.seq) read.set(agent.key, { at: now, from: now, same: dialog.same, seq: agent.seq });
       const { same, alone, question, why, wants, options, choices, revision } = dialog;
       revisions.set(revision, { key: agent.key, seq: agent.seq, same, options, choices });
       if (revisions.size > 400) revisions.delete(revisions.keys().next().value);
@@ -406,44 +415,52 @@ export function createWaits({ dir, by }) {
 }
 
 // ---- the other bridges' logs ----
-// Each reads the week's files of the others over ssh, only what is new since it last looked.
-// The command runs in the other machine's shell and holds nothing but days and numbers.
+// Each reads the week's files of the others over ssh, only what is new since it last looked. The
+// read rides behind one the bridge makes anyway (that machine's pairings, readTold in
+// bridge/server.mjs), so it starts no process of its own here. What it adds to that command holds
+// nothing but days and numbers, and a day that is over is asked for only until it is read whole.
 export function createHearing(waits) {
-  const kept = new Map();                           // machine id -> { files: day -> { at, events }, next, busy, error }
+  const kept = new Map();                           // machine id -> { files: day -> { at, events, whole }, next, asked }
   const command = (files, now) => 'cd ~/.config/herdr-world/waits 2>/dev/null || exit 0; ' + Array.from({ length: KEPT_DAYS }, (_, i) => dayOf(now - i * DAY))
+    .filter((day) => !files.get(day)?.whole)
     .map((day) => 'printf "\\n#%s\\n" ' + day + '; tail -c +' + ((files.get(day)?.at ?? 0) + 1) + ' ' + day + '.jsonl 2>/dev/null | head -c ' + PIECE).join('; ') + '; true';
   return {
     command,
-    async read(id, fetch, every, now = Date.now()) {
-      if (!kept.has(id)) kept.set(id, { files: new Map(), next: 0, busy: false, error: null });
+    // What to run for a read: the command it rides behind alone, and every so often (ms) with the log's.
+    behind(id, first, every, now = Date.now()) {
+      if (!kept.has(id)) kept.set(id, { files: new Map(), next: 0, asked: 0 });
       const item = kept.get(id);
-      if (item.busy || now < item.next) return;
-      item.busy = true;
-      try {
-        const text = await fetch(command(item.files, now));
-        let fresh = false;
-        for (const part of text.split(/\n#(?=\d{4}-\d\d-\d\d\n)/).slice(1)) {
-          const day = part.slice(0, 10);
-          // Up to the last whole line: one still being written is read next time.
-          const lines = part.slice(11).slice(0, part.slice(11).lastIndexOf('\n') + 1);
-          const file = item.files.get(day) ?? { at: 0, events: [] };
-          if (lines) {
-            file.at += Buffer.byteLength(lines);
-            file.events.push(...parseLines(lines));
-            fresh = true;
-          }
-          item.files.set(day, file);
+      item.asked = 0;
+      if (now < item.next) return first;
+      item.next = now + every;
+      item.asked = now;
+      return first + ' && { ' + command(item.files, now) + '; }';
+    },
+    // What came back: the log's part is kept, and the rest given back.
+    take(id, text) {
+      const [rest, ...parts] = text.split(/\n#(?=\d{4}-\d\d-\d\d\n)/);
+      const item = kept.get(id);
+      if (!item?.asked) return rest;
+      let fresh = false;
+      for (const part of parts) {
+        const day = part.slice(0, 10);
+        const said = part.slice(11);
+        // Up to the last whole line: one still being written is read next time.
+        const lines = said.slice(0, said.lastIndexOf('\n') + 1);
+        const file = item.files.get(day) ?? { at: 0, events: [], whole: false };
+        if (lines) {
+          file.at += Buffer.byteLength(lines);
+          file.events.push(...parseLines(lines));
+          fresh = true;
         }
-        const oldest = dayOf(now - (KEPT_DAYS - 1) * DAY);
-        for (const day of item.files.keys()) if (day < oldest) item.files.delete(day);
-        if (fresh) waits.hear([...kept.values()].flatMap((other) => [...other.files.values()].flatMap((file) => file.events)));
-        item.error = null;
-      } catch (error) {
-        if (item.error !== error.message) console.error('WARNING: could not read ' + id + "'s wait log, so today's figures leave out what only its bridge saw: " + error.message);
-        item.error = error.message;
+        // Over for ten minutes, and no whole line more in it.
+        file.whole = !lines && day < dayOf(item.asked - 10 * 60000);
+        item.files.set(day, file);
       }
-      item.next = Date.now() + every;
-      item.busy = false;
+      const oldest = dayOf(item.asked - (KEPT_DAYS - 1) * DAY);
+      for (const day of item.files.keys()) if (day < oldest) item.files.delete(day);
+      if (fresh) waits.hear([...kept.values()].flatMap((other) => [...other.files.values()].flatMap((file) => file.events)));
+      return rest;
     },
   };
 }

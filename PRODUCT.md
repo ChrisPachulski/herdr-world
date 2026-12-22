@@ -341,7 +341,10 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - The bridge keeps a wait log on disk: every wait, every question and every answer sent from a
   page, refused ones too. Time in a state counts from when the bridge first saw it ("over" when
   it began earlier) and goes on through a restart of the bridge. A waiting question is read
-  again every few seconds, since it can change while the agent's state does not.
+  again, since it can change while the agent's state does not: six seconds after it came up with a
+  page open, then less and less often, down to once in 45 seconds, in place of the read of that
+  session's status line. With no page open it is once in 20 seconds down to once in five minutes.
+  The other bridges' logs come behind the read of their pairings.
 - The bridge keeps polling at its usual rate. While a machine is online, a change in
   its last-seen time alone sends no new fleet picture. On disconnect the page gets
   the last successful time.

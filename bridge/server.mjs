@@ -197,7 +197,10 @@ const dialogs = createDialogs();
 // Every wait, question and answer, kept on disk (bridge/waits.mjs), and the other bridges' own.
 const waits = createWaits({ dir: path.join(keepDir, 'waits'), by: `${os.hostname().split('.')[0]}:${PORT}` });
 const hearing = createHearing(waits);
-const REREAD = { watched: 6000, idle: 20000 };      // ms before a waiting question is read again: it can change while the agent's state does not
+// ms before a waiting question is read again: it can change while the agent's state does not. With
+// a page open such a read stands in for the one of the status line that the session would get.
+const REREAD = { watched: { least: 6000, most: METER_EVERY }, idle: { least: 20000, most: 300000 } };
+const HEAR_EVERY = { watched: 60000, idle: 300000 };  // ms between reads of another bridge's wait log
 const sendingKeys = new Set();                     // one decision in flight per pane, across all open pages
 const looking = new Set();                         // panes whose waiting question is being read again (lookAgain)
 const meters = new Map();                           // agent key -> { at, seq, meter }: its status line, and when it was read
@@ -882,7 +885,8 @@ function deputyFor(machine) {
 async function readTold(machine) {
   machine.telling = true;
   try {
-    const read = JSON.parse(await ssh(machine.source.target, 'cat ~/.config/herdr-world/berths.json', POLL_TIMEOUT));
+    const command = hearing.behind(machine.id, 'cat ~/.config/herdr-world/berths.json', clients.size ? HEAR_EVERY.watched : HEAR_EVERY.idle);
+    const read = JSON.parse(hearing.take(machine.id, await ssh(machine.source.target, command, POLL_TIMEOUT)));
     const was = told.get(machine.id);
     told.set(machine.id, { at: Date.now(), kept: read[machine.id] ?? {}, all: read });
     if (!was) console.log(`reading ${machine.id}'s pairings from its own bridge`);
@@ -1052,6 +1056,7 @@ async function readMeter(machine) {
   const now = Date.now();
   const due = machine.workspaces
     .flatMap((workspace) => workspace.agents)
+    .filter((agent) => agent.status !== 'blocked')  // its question is read again as often, status line and all
     .map((agent) => ({ agent, known: meters.get(agent.key) }))
     .filter(({ agent, known }) => !known || now - known.at > METER_EVERY || (known.seq !== agent.seq && now - known.at > METER_GAP * 2))
     .sort((a, b) => (a.known?.at ?? 0) - (b.known?.at ?? 0))[0];
@@ -1085,6 +1090,7 @@ async function lookAgain(machine, agent) {
   looking.delete(agent.key);
   if (!screen.trim() || sendingKeys.has(agent.key) || dialogs.get(agent)?.revision !== shown) return;
   await dialogs.read(agent, async () => screen);
+  keepMeter(agent, screen);
   waits.asked(agent, dialogs.get(agent), screen);
   publish();
 }
@@ -2163,7 +2169,6 @@ async function tick() {
   for (const machine of fleet) {
     if (machine.source.kind !== 'none' && !machine.busy && now >= machine.nextPoll) poll(machine);
     if (ownBridge(machine) && !machine.telling && now >= (machine.nextTold ?? 0)) readTold(machine);
-    if (ownBridge(machine)) hearing.read(machine.id, (command) => ssh(machine.source.target, command, POLL_TIMEOUT), clients.size ? 60000 : 300000, now);
     // Status lines are only read while somebody has the world open.
     if (clients.size && machine.online && !machine.metering && now >= (machine.nextMeter ?? 0)) readMeter(machine);
   }
