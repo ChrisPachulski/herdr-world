@@ -239,4 +239,9 @@ for bucket, obs in PIECES.items():
     made[bucket] = len(ob.data.polygons)
 
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_yup=True, export_apply=True, export_normals=True, export_texcoords=True, export_cameras=False, export_lights=False, export_animations=False)
+# Packed for the page as every model here is (world/blender/packglb.py).
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, os.pardir, os.pardir, 'blender'))
+import packglb                                      # noqa: E402
+packglb.pack(OUT)
 print('BOX', OUT, made)

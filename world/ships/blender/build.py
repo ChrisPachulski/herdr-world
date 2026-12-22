@@ -24,7 +24,7 @@ sys.path.insert(0, HERE)                                      # shipkit.py
 import kit
 import shipkit
 
-GLB_LIMIT = 2.5 * 1024 * 1024                               # bytes before a .glb is too heavy for the page
+GLB_LIMIT = 2.5 * 1024 * 1024                               # bytes, as written and before packing, before a .glb is too heavy for the page
 
 
 def options():
@@ -135,8 +135,8 @@ if total > budget:
 if writing:
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     shares = model.write(OUT)
-    size = os.path.getsize(OUT)
-    print('WROTE', OUT, 'BYTES', size)
+    size = model.written                                     # as written, before it was packed: what the page holds once it has read it
+    print('WROTE', OUT, 'BYTES', size, 'PACKED', os.path.getsize(OUT))
     print('BYTES', {k: v for k, v in sorted(shares.items(), key=lambda kv: -kv[1])})
     if size > GLB_LIMIT:
         print('WARNING: the .glb is', size, 'bytes, over', int(GLB_LIMIT))

@@ -4,13 +4,14 @@
 // cracks into a normal map. The plates keep the first build's material, its glow and its flight
 // wash, with the new maps in place of the drawn one.
 import { THREE } from '../../../../../storyboard/rig.js';
-import { parse } from '../../../glb.js';
+import { parse, unpack } from '../../../glb.js';
 
 const MODEL = new URL('./saucers.glb', import.meta.url);
 const ONDISK = MODEL.protocol === 'file:';
-const BYTES = ONDISK
+// The file is packed as every model here is (world/blender/pack.mjs), so it is unpacked first.
+const BYTES = await unpack(ONDISK
   ? new Uint8Array((await import('node:fs')).readFileSync(MODEL))
-  : new Uint8Array(await (await fetch(MODEL)).arrayBuffer());
+  : new Uint8Array(await (await fetch(MODEL)).arrayBuffer()));
 
 // The first saucers: console.js's two eight-point lathes that start 2 cm out from the middle.
 const first = (o) => o.isMesh && o.geometry.type === 'LatheGeometry'

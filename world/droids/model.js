@@ -11,6 +11,7 @@
 import { GRAPHICS } from '../graphics.js';
 import { THREE } from '../../storyboard/rig.js';
 import { bytesOf, modelOf, finish, lamp } from '../blender/models.js';
+import { unpack } from '../ships/glb.js';
 
 export const LEAN = (18 * Math.PI) / 180;           // how far an astromech's body leans back when it rolls on three legs
 const TUCK = 0.2;                                   // how far its centre leg is drawn up into the skirt when it stands on two
@@ -23,11 +24,12 @@ export function mirrored(texture) {
   HALL = texture;
 }
 
-// The two models, read once as this module loads and kept to copy from. Their meshes carry only
+// The two models, read once as this module loads, unpacked (they are packed as every model here
+// is, world/blender/pack.mjs) and kept to copy from. Their meshes carry only
 // their material's name until a copy is painted. Nothing waits for them as the page loads: the
 // deck is made and drawn without them, and the crew and the tow's marshal are made once ready
 // has resolved. A model that cannot be read says so once and leaves its kind out.
-const read = (name) => bytesOf(new URL('./' + name + '.glb', import.meta.url)).then(modelOf).catch((error) => {
+const read = (name) => bytesOf(new URL('./' + name + '.glb', import.meta.url)).then(unpack).then(modelOf).catch((error) => {
   console.error('FAILED: world/droids/' + name + '.glb could not be read, so there are no ' + name + ' droids.', error);
   return null;
 });
@@ -66,11 +68,14 @@ function common(shine) {
   return COMMON.get(shine);
 }
 
-// A copy of a model with every mesh painted: by its material's name, or as the shell.
+// A copy of a model with every mesh painted: by its material's name, or as the shell. A node of
+// several pieces (a body, a leg) is posed as one, so it is marked rigid: the owner's view draws
+// its pieces gathered into a few meshes that go wherever it goes (still.js).
 function dressed(source, paints, shell) {
   const frame = source.clone(true);
   frame.traverse((child) => {
     if (child.isMesh) child.material = paints[child.material.name] ?? shell;
+    else if (child !== frame && child.children.some((piece) => piece.isMesh)) child.userData.rigid = true;
   });
   frame.updateMatrixWorld(true);
   return frame;

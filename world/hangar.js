@@ -23,6 +23,7 @@ import { cutTransmission, dropTransmission } from './transmission.js';
 import { FRAME } from './floorplan.js';
 import { GRAPHICS, createCadence } from './graphics.js';
 import { createSound, NEAR } from './sound.js';
+import { createStill, STILL } from './still.js';
 
 export function createHangar(hud, canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: GRAPHICS.antialias, powerPreference: 'high-performance' });
@@ -41,6 +42,9 @@ export function createHangar(hud, canvas) {
   // The main renderer draws world labels separately while the owner is in the open hall.
   camera.layers.enable(LABELS);
   const deck = buildDeck(scene, renderer);
+  // With `?still=1` the hall's still meshes are drawn gathered, fewer draws for the same triangles
+  // (still.js); not where the curved glass reflects, whose pass keeps a gathered hall of its own.
+  const still = STILL.on && !GRAPHICS.mirror ? createStill(scene, { labels: LABELS }) : null;
   const wall = createRing(scene, 0, BOARD.y, CZ, BOARD);
   const eyeAt = new THREE.Vector3();                // the eye's place in the world, for the ring's size
   const tow = createTow(scene, deck.door);
@@ -408,7 +412,14 @@ export function createHangar(hud, canvas) {
     voyage.prerender(renderer);                         // every level: it bakes the system's sky and draws what the cabin's windows show, which a flight needs
     if (overlay) camera.layers.disable(LABELS);
     else camera.layers.enable(LABELS);
-    renderer.render(voyage.scene() ?? scene, camera);
+    const drawn = voyage.scene() ?? scene;
+    const gathered = still !== null && drawn === scene;
+    if (gathered) still.dress();
+    try {
+      renderer.render(drawn, camera);
+    } finally {
+      if (gathered) still.undress();                 // the scene as found, for all that reads it between frames
+    }
     camera.layers.enable(LABELS);
     podium.render(voyage.here()?.ship === 'tie');
     if (overlay) renderBanners(renderer, scene, camera, [wall.object, deck.space.chart, podium.board(), ...fleet.holograms().filter((unit) => unit.solid).map((unit) => unit.root)]);
@@ -435,7 +446,7 @@ export function createHangar(hud, canvas) {
   }, 5000);
   resize();
   requestAnimationFrame(frame);
-  window.herdrWorld = { renderer, scene, camera, fleet, walker, sorties, voyage, crew, tow, podium, sound, pilots: () => pilots };
+  window.herdrWorld = { renderer, scene, camera, fleet, walker, sorties, voyage, crew, tow, podium, sound, still, pilots: () => pilots };
   if (GRAPHICS.crew && query.get('pilots') !== '0') {
     loadFigure(new URL('./people/pilot.glb', import.meta.url)).then((figure) => {
       pilots = createPilots(scene, figure, () => ({ spaces: fleet.spaces(), berths: fleet.berths(), flight: (key) => sorties.track(key), walk: fleet.walk(), plan: fleet.plan(), droids: crew?.where() ?? [], ships: sorties.list() }), camera);

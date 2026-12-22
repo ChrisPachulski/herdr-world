@@ -434,6 +434,10 @@ bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', use_selection=True,
                           export_image_format='JPEG', export_jpeg_quality=QUALITY, export_animations=True,
                           export_animation_mode='ACTIONS', export_skins=True, export_def_bones=False,
                           export_force_sampling=True, export_frame_range=False)
+# Packed for the page as every model here is (world/blender/packglb.py).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'blender'))
+import packglb                                      # noqa: E402
+packglb.pack(out)
 triangles = sum(len(p.vertices) - 2 for p in body.data.polygons)
 height = max((body.matrix_world @ v.co).z for v in body.data.vertices)
 print('PILOT', out, 'triangles', triangles, 'height', round(height, 3), 'bones', len(rig.data.bones),

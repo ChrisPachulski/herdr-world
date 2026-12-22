@@ -1,5 +1,6 @@
-// The bridge's gzip copies of its static files: made in the background, kept only while they
-// match the file, smaller than it and within the cap.
+// The bridge's gzip copies of its static files: made for a small text file's first answer and in
+// the background for the rest, kept only while they match the file, smaller than it and within
+// the cap.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -118,3 +119,40 @@ test('two pack calls for the same file and etag compress once', async () => {
   }
   assert.equal(calls.length, 1);
 });
+
+test('a first answer waits only for small text', () => {
+  const packed = createPacked({ quick: 1000, least: 10 });
+  assert.equal(packed.waits('/w/a.js', 500), true);
+  assert.equal(packed.waits('/w/a.MJS', 1000), true);
+  assert.equal(packed.waits('/w/a.css', 500), true);
+  assert.equal(packed.waits('/w/a.js', 1001), false, 'too large to wait for');
+  assert.equal(packed.waits('/w/a.js', 9), false, 'too small to be worth it');
+  assert.equal(packed.waits('/w/hull.glb', 500), false, 'a model never holds its first answer up');
+  assert.equal(packed.waits('/w/a.png', 500), false);
+});
+
+test('now gives the gzip copy at once and keeps it for later answers', () => withFiles({ 'a.js': text(50000) }, async ({ 'a.js': file }) => {
+  const packed = createPacked();
+  const data = readFileSync(file);
+  const gz = await packed.now(file, 'e1', data);
+  assert.ok(gz && gz.length < data.length);
+  assert.deepEqual(zlib.gunzipSync(gz), data);
+  assert.equal(packed.take(file, 'e1'), gz);
+  assert.equal(await packed.now(file, 'e1', data), gz, 'the kept copy, not another');
+}));
+
+test('two first answers at once share one making, and idle waits for it', () => withFiles({ 'a.js': text(50000) }, async ({ 'a.js': file }) => {
+  const packed = createPacked();
+  const data = readFileSync(file);
+  const [a, b] = [packed.now(file, 'e1', data), packed.now(file, 'e1', data)];
+  assert.equal(a, b);
+  await packed.idle();
+  assert.ok(packed.take(file, 'e1'));
+  assert.equal(await a, packed.take(file, 'e1'));
+}));
+
+test('now gives null for data that does not shrink, and stores nothing', () => withFiles({ 'r.js': crypto.randomBytes(20000) }, async ({ 'r.js': file }) => {
+  const packed = createPacked();
+  assert.equal(await packed.now(file, 'e1', readFileSync(file)), null);
+  assert.equal(packed.take(file, 'e1'), null);
+}));

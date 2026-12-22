@@ -489,6 +489,21 @@ was its first.
   `herdr` start on that machine per change and per beat, and none here.
 - While a machine is online, a change in its last-seen time alone sends no new fleet
   picture. On disconnect the page gets the last successful time.
+- Every model the page reads (56 `.glb` files) is stored meshopt-compressed, 39.2 MB where
+  they were 89.8 MB, and unpacked by the page as it reads it; nothing is built before the page
+  is served. `world/blender/pack.mjs` packs a model and proves it first: every node, pivot,
+  material and vertex colour as written, every triangle found again corner for corner. Its
+  encoder is kept in `vendor/meshoptimizer` and is used by that script only. Assumption, not
+  yet the owner's decision: every vertex stays where Blender put it, to the bit, because the
+  ships' own tests hold a hull to its plan; rounding places to 0.12 mm (`--places 13`) would
+  bring the models to 33.0 MB and break three ships' tests.
+- The bridge answers a browser that accepts gzip with gzip copies it keeps in memory. A script
+  or style sheet of up to 256 KB is compressed for its first answer; a model or a larger
+  script is answered as it is the first time and gzip after that. Assumption: the 256 KB.
+- `?still=1` draws the hall's still meshes gathered into fewer draws, each ship's or droid
+  part's meshes that are drawn alike laid into one (`world/still.js`), with the same triangles,
+  paint and shadows by its checks. Assumption: it is off unless asked for, because the view as
+  it stands has not been seen drawn on a real graphics card. It stays off at graphics ultra.
 - Assumptions about the line, not yet the owner's decisions: it is on unless turned off;
   the lines stay up with no page open (one idle ssh to each machine all day), so a page
   that opens is right at once; the saved machine list is read again every ten minutes
@@ -693,6 +708,14 @@ and windows as it renames Herdr's.
   named above, so how often it is right in real use is not known; Gemini's, OpenCode's and
   Aider's screens are not read; it has not been run on macOS, over a real ssh connection or
   as the login service; all eleven browser checks have not passed together in one run.
+- Lighter models of each hull for middle and far distance. Blender is not installed where
+  the models were packed, and a hull is not to be reduced from the full one.
+- Rooms built ahead of time: boarding still runs each ship's room code in the browser.
+- The gathered view (`?still=1`) as the hall's usual drawing: not yet looked at on a real
+  graphics card, and its draw count for a full hall there is not measured.
+- The world folder is 76.5 MiB of tracked files (from 124.8), not under 45 MB. Deck ready in
+  2 seconds, a full hall under 500 draws, boarding in one frame and full frame rate on a
+  laptop's built-in graphics are not measured on a real machine.
 
 ## Brand Commitments
 

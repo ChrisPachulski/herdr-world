@@ -2469,8 +2469,9 @@ export function accountNotes(any, tells) {
 // The check the server makes, and the owner's opt-out, in an object so a test can stand in for
 // another account or for a system that cannot tell.
 export const gate = { sameAccount, any: anyAccount(process.env) };
-// gzip copies of the large static files, made in the background after a raw answer and kept
-// in memory only: the first answer for a file after the bridge starts is raw, later ones gzip.
+// gzip copies of the static files, kept in memory only: a small script or style sheet is packed
+// for its first answer; a model or a large script is answered raw first and packed in the
+// background, so later answers for it are gzip (packed.mjs).
 export const packed = createPacked();
 
 export const server = http.createServer(async (req, res) => {
@@ -2536,16 +2537,18 @@ export const server = http.createServer(async (req, res) => {
       res.writeHead(304).end();
       return;
     }
-    // A response never waits for compression: the gzip copy is sent only once it is ready.
+    // Only a small text file's answer waits for its gzip copy, a millisecond or two; for anything
+    // larger the copy is sent only once it is ready, and the first answer is the file as it is.
     const type = TYPES[path.extname(file)] || 'application/octet-stream';
     const wants = packed.wants(req, file, Number(size));
-    const gz = wants ? packed.take(file, etag) : null;
+    let gz = wants ? packed.take(file, etag) : null;
+    const data = gz ? null : await readFile(file);
+    if (!gz && wants && packed.waits(file, data.length)) gz = await packed.now(file, etag, data);
     if (gz) {
       res.writeHead(200, { 'content-type': type, 'content-encoding': 'gzip', 'content-length': gz.length });
       res.end(gz);
       return;
     }
-    const data = await readFile(file);
     res.writeHead(200, { 'content-type': type, 'content-length': data.length });
     res.end(data);
     if (wants) packed.pack(file, etag, data);

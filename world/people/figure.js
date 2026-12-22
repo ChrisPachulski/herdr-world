@@ -11,6 +11,7 @@
 // stay put, and how far a planted foot still drifts at that pace is the slide.
 import { THREE } from '../../storyboard/rig.js';
 import { GLTFLoader } from '../../vendor/three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from '../../vendor/three/addons/libs/meshopt_decoder.module.js';
 import { clone } from '../../vendor/three/addons/utils/SkeletonUtils.js';
 import { WAIT, digestOf, soundRoom, openRooms } from './reach.js';
 
@@ -132,7 +133,7 @@ export function gait(root, clip, samples = 240) {
 export async function readFigure(bytes) {
   const digest = await digestOf(bytes).catch(() => null);
   const asked = digest ? askRooms(reachKey(digest)) : null;
-  const gltf = await new GLTFLoader().parseAsync(bytes, '');
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes, '');   // a figure's file is packed as every model here is (world/blender/pack.mjs)
   const root = gltf.scene;
   let triangles = 0;
   let skinned = 0;

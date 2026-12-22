@@ -619,9 +619,13 @@ class ShipModel(kit.Model):
 
     def write(self, path):
         """kit's .glb, then repacked: the shade as bytes (it is grey from 0.3 to 1), every accessor
-        in a plain packed view of its own. Gives {attribute: bytes}."""
-        kit.Model.write(self, path)
-        return repack(path)
+        in a plain packed view of its own. Gives {attribute: bytes} of the file as that leaves it,
+        which is what a ship's triangles and vertices cost the page once read. Last, the file is
+        packed for the page (world/blender/packglb.py); self.written is its size before that."""
+        kit.Model.write(self, path, pack=False)
+        sizes = repack(path)
+        self.written, _ = kit.packglb.pack(path)
+        return sizes
 
     def bounds(self):
         corners = [ob.matrix_world @ Vector(c) for ob in self.made.values() if ob.type == 'MESH' for c in ob.bound_box]
