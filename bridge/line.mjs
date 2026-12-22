@@ -33,6 +33,7 @@ const MAX_RETRY = 60000;                            // ms between tries at a lin
 const START_DEADLINE = 10000;                       // ms a new line may take over each of its first steps
 const READ_DEADLINE = 10000;                        // ms a read of a pane's screen may take, as the command's
 const LONGEST = 64 * 1024 * 1024;                   // bytes one line may run to before the far side is taken for broken
+const NUDGES = 6;                                   // tries a fallen line may be hurried to by polls that got through
 const DEAF_AFTER = 400;                             // ms an agent's change may stand unannounced before the subscription is taken for deaf
 
 // What is asked of Herdr to hear of every change: the lifecycle of spaces, tabs and panes, and
@@ -179,6 +180,8 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
   let lastAgents = null;
   let deaf = null;
   let heardAt = 0;                                  // events heard when the last read began
+  let carried = false;                              // the line has been live at least once
+  let triesSinceLive = 0;
   let lastGood = 0;
   let since = 0;
   let reason = 'not started';
@@ -332,6 +335,7 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
     const mine = (generation += 1);
     state = 'starting';
     stats.tries += 1;
+    triesSinceLive += 1;
     try {
       await way.ready(START_DEADLINE);
       if (mine !== generation) return;
@@ -357,6 +361,8 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
       since = clock();
       reason = null;
       wait = FIRST_RETRY;
+      carried = true;
+      triesSinceLive = 0;
       onState('live', null);
       if (dirty) pump();
       else schedule();
@@ -424,6 +430,16 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
     },
     kick() {
       if (state === 'live') kick();
+    },
+    // A poll of the machine has just got through while the line is down, so the machine is
+    // there: the line is tried now, not when its wait is over. Only a line that has carried
+    // the machine before is hurried, and only for its first few tries after falling, so a line
+    // that cannot come up costs no stream of tries.
+    nudge() {
+      if (state !== 'down' || !carried || triesSinceLive >= NUDGES) return;
+      clearTimeout(again);
+      wait = FIRST_RETRY;
+      attempt();
     },
     // True once a read of the picture begun after this call has been handed on; false if the
     // line is not carrying the machine, or falls before that.

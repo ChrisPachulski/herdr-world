@@ -1193,7 +1193,10 @@ async function poll(machine) {
     const snapshot = JSON.parse(await run(['api', 'snapshot'], label(machine), POLL_TIMEOUT)).result.snapshot;
     // A poll that was on its way when the machine's line came up is older than what the line
     // has shown since, and is let go.
-    if (!covered(machine)) take(machine, snapshot, now);
+    if (!covered(machine)) {
+      take(machine, snapshot, now);
+      links.get(machine.id)?.line.nudge();
+    }
   } catch (error) {
     const was = machine.online;
     if (!covered(machine)) Object.assign(machine, failed(machine, notInstalled(error) && machine.source.kind === 'local' ? NO_HERDR : reason(error), now, pace()));

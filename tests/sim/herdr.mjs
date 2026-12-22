@@ -33,12 +33,12 @@ export function createHerdr({ socket, version = '0.9.5' }) {
   const conns = new Set();
   const subs = new Set();
   let server = null;
-  let awake = null;
+  const waking = [];
   let counts = { connections: 0, snapshots: 0, reads: 0, subscribes: 0, events: 0 };
 
   const delayOf = () => (typeof faults.delay === 'function' ? faults.delay() : faults.delay);
   const whileAsleep = async () => {
-    while (faults.asleep) await new Promise((resolve) => (awake = resolve));
+    while (faults.asleep) await new Promise((resolve) => waking.push(resolve));
   };
 
   // What a connection is sent goes out in order, each line after the delay in force when it
@@ -229,8 +229,7 @@ export function createHerdr({ socket, version = '0.9.5' }) {
     },
     wake() {
       faults.asleep = false;
-      awake?.();
-      awake = null;
+      for (const resolve of waking.splice(0)) resolve();
     },
     // Tell every subscriber its events were lost and hang up on it, as Herdr does to a reader
     // that fell behind.
