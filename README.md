@@ -150,6 +150,8 @@ HERDR_BIN=bridge/herdr-tmux.mjs node bridge/server.mjs
 
 **Answering.** Herdr numbers every change of state, and the bridge lets an answer through only if that number and the visible screen are still the ones your page showed. tmux has no such number, so the stand-in keeps one, on disk, that only ever goes up: it moves when an agent's state changes and when the conversation over a waiting question has moved on. It also checks once more at the last moment, which Herdr gives no way to do: a key is pressed at a question only if the screen is still, to the character and the pointer's place, the one the bridge was last shown; Stop is not sent if a question has come up; and a reply is never typed into a question. In each case the page says the session changed and shows it again.
 
+A pane you have scrolled back in tmux (its copy mode) keeps the keys sent to it for itself, so an answer would never reach the agent. The stand-in brings a pane out of copy mode before it types, unless that pane is the one in front of an attached terminal: then nothing is typed and the page is told why.
+
 **What is different from Herdr.**
 
 - Ids like `w3:p2` are the stand-in's own. They are never handed on to another pane, and all of them are new after the tmux server starts again, so a space made again under its old name gets its old ship and sky back, as it does with Herdr.

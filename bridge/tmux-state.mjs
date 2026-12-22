@@ -13,9 +13,11 @@
 // reader replaces this file's stateOf and nothing else changes.
 //
 // What each agent's screen looks like was taken from: for Claude Code, the five real screens in
-// world/fixtures-narrow and the dialogs the bridge's own tests are written against; for Codex,
-// the screens Codex's own test suite keeps (openai/codex, codex-rs/tui/src/**/snapshots), a
-// few of which are in bridge/fixtures-tmux. Neither was checked against recorded live sessions.
+// world/fixtures-narrow, Claude Code 2.1.356 from its first start to its prompt (its "Trust this
+// folder?" question among them, in bridge/fixtures-tmux) and the dialogs the bridge's own tests
+// are written against; for Codex, the screens Codex's own test suite keeps (openai/codex,
+// codex-rs/tui/src/**/snapshots), a few of which are in bridge/fixtures-tmux. Neither was
+// checked against sessions recorded while an agent worked.
 import { createHash } from 'node:crypto';
 import { digest } from '../world/screen.js';
 import { parseDialog } from './live.mjs';

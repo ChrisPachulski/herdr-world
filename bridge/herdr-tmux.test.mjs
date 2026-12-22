@@ -327,8 +327,8 @@ test("an agent's state is told from its screen, and what cannot be told is unkno
   assert.match(none.err, /tmux was not found/);
 });
 
-test('a finished agent stands by once its pane has been looked at', { skip: skip || (existsScript() ? false : 'no script command to give tmux a terminal'), timeout: 120000 }, async (t) => {
-  const { fleet, save, agent, env, socket, made } = rig(t);
+test('with a terminal attached, a finished agent stands by once looked at and a pane being read is not typed into', { skip: skip || (existsScript() ? false : 'no script command to give tmux a terminal'), timeout: 120000 }, async (t) => {
+  const { fleet, save, agent, env, socket, made, call, refusal, inputs } = rig(t);
   const p2 = fleet.agents[1];
   assert.equal((await agent('w1:p2')).agent_status, 'working');
   p2.agent_status = 'idle';
@@ -348,6 +348,23 @@ test('a finished agent stands by once its pane has been looked at', { skip: skip
   await sleep(300);
   const looked = await agent('w1:p2');
   assert.deepEqual([looked.agent_status, looked.focused], ['idle', true]);
+
+  // A pane scrolled back in tmux keeps the keys sent to it for itself. The pane in front of the
+  // attached terminal is being read: nothing is typed into it, and the reason is given.
+  await spawnTmux(env, socket, 'copy-mode', '-t', made.panes.get('w1:p2').id);
+  const reading = await call('agent', 'prompt', 'w1:p2', 'are you there');
+  assert.equal(reading.code, 1);
+  assert.equal(refusal(reading).code, 'pane_in_mode');
+  assert.deepEqual(inputs(), []);
+  // A question hidden by the scrollback of a pane nobody is looking at is still a question,
+  // and its answer brings the pane back out and reaches the agent.
+  await spawnTmux(env, socket, 'copy-mode', '-t', made.panes.get('w1:p1').id);
+  await spawnTmux(env, socket, 'send-keys', '-t', made.panes.get('w1:p1').id, '-X', 'history-top');
+  assert.equal((await agent('w1:p1')).agent_status, 'blocked');
+  assert.match((await call('agent', 'read', 'w1:p1', '--source', 'visible', '--lines', '120')).out, /Read A\?/);
+  assert.equal((await call('agent', 'send-keys', 'w1:p1', '2')).code, 0);
+  await sleep(200);
+  assert.deepEqual(inputs(), [{ cmd: 'send-keys', pane: 'w1:p1', args: ['2'] }]);
 });
 
 // script(1) gives a program a terminal of its own, which tmux needs before it will attach.

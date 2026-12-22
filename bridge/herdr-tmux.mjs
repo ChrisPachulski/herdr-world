@@ -560,6 +560,21 @@ async function read(ctx, pane, args) {
   return `${rows.slice(-lines).join('\n')}\n`;
 }
 
+// A pane scrolled back in tmux (its copy mode) takes the keys sent to it for itself: seen with
+// tmux 3.4, a digit, a letter and Enter sent to such a pane never reach the program in it. So
+// before anything is typed the pane is brought out of that mode, unless it is the pane in front
+// of an attached terminal, where someone is reading: then nothing is typed and the reason is given.
+async function outOfMode(ctx, id) {
+  for (let tries = 0; tries < 3; tries += 1) {
+    const [asked] = await ctx.host.run([[...ctx.host.tmux, 'display-message', '-p', '-t', id, '#{pane_in_mode} #{pane_active} #{window_active} #{session_attached}']]);
+    const [mode, active, front, attached] = check(asked, 'tmux could not say what that pane is doing').trim().split(' ');
+    if (mode !== '1') return;
+    if (active === '1' && front === '1' && Number(attached) > 0) throw new Refusal('pane_in_mode', 'That pane is scrolled back in tmux, where keys do not reach the agent. Leave its copy mode there (q) and send again.');
+    await ctx.host.run([[...ctx.host.tmux, 'send-keys', '-t', id, '-X', 'cancel']]);
+  }
+  throw new Refusal('pane_in_mode', 'That pane would not leave tmux\'s copy mode, so nothing was sent.');
+}
+
 // What an agent pane's screen says right now, and what the last snapshot said of it.
 async function nowAt(ctx, id) {
   const note = loadNotes(ctx.file).panes[id];
@@ -590,6 +605,7 @@ async function sendKeys(ctx, pane, keys) {
     const same = asked && now.status === 'blocked' && shot === note.shot && (note.reads ?? []).flat().every((seen) => seen === shot);
     if (asked ? !same : now.status === 'blocked') throw new Refusal('state_changed', 'The session changed just before the key was sent, so it was not sent. Check it again.');
   }
+  await outOfMode(ctx, id);
   const results = await ctx.host.run(words.map((word) => [...ctx.host.tmux, 'send-keys', '-t', id, ...word]));
   for (const result of results) check(result, 'tmux could not send the key');
   return { result: { pane_id: pane, sent: keys } };
@@ -603,6 +619,7 @@ async function prompt(ctx, pane, text) {
   const id = await target(ctx, 'panes', pane);
   const { now } = await nowAt(ctx, id);
   if (now?.status === 'blocked') throw new Refusal('agent_blocked', 'This agent is waiting at a question. Answer it with a key instead.');
+  await outOfMode(ctx, id);
   const buffer = `herdr-world-${process.pid}`;
   const [set, paste] = await ctx.host.run([[...ctx.host.tmux, 'set-buffer', '-b', buffer, '--', text], [...ctx.host.tmux, 'paste-buffer', '-d', '-p', '-b', buffer, '-t', id]]);
   check(set, 'tmux could not take the reply');
@@ -617,6 +634,7 @@ async function prompt(ctx, pane, text) {
 async function runLine(ctx, pane, line) {
   if (typeof line !== 'string' || !line.trim() || /[\u0000-\u001f\u007f]/.test(line)) throw new Refusal('bad_line', 'That is not one line to run.');
   const id = await target(ctx, 'panes', pane);
+  await outOfMode(ctx, id);
   const results = await ctx.host.run([[...ctx.host.tmux, 'send-keys', '-t', id, '-l', '--', line], [...ctx.host.tmux, 'send-keys', '-t', id, 'Enter']]);
   for (const result of results) check(result, 'tmux could not type the line');
   return { result: { pane_id: pane } };

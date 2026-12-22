@@ -359,7 +359,9 @@ Built 2026-12-22 as `bridge/herdr-tmux.mjs`; the bridge and the page are unchang
 - By Principle 3 the stand-in checks once more as the key goes: at a question a key is
   pressed only if the screen is still exactly the one the bridge was last shown, pointer
   included; the bridge's Stop is not sent once a question has come up; a reply is never
-  typed into a question. An id from before tmux started again names nothing.
+  typed into a question. An id from before tmux started again names nothing. A pane scrolled
+  back in tmux's copy mode, which would keep the keys for itself, is brought out of it first,
+  or, when it is the pane in front of an attached terminal, is not typed into at all.
 - Other machines are listed in `tmux/machines.json` in the keep folder and reached over
   plain ssh, one call a question, with nothing but tmux and `ps` needed there.
 - Checked on Linux with tmux 3.4: the bridge's tests pass over a real tmux server with
