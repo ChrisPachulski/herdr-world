@@ -15,7 +15,7 @@ export const wrote = (file, lines) => ({ tool: 'Write', of: file, out: ['Wrote '
 // The three kinds of question Claude Code stops at. `then` gives the steps after each answer.
 const shell = (command, why, whole, yes, no) => ({ kind: 'command', command, why, ask: 'Do you want to proceed?', options: [['Yes'], ["Yes, and don't ask again for " + whole], ['No, and tell Claude what to do differently (esc)']], then: [yes, yes, no] });
 const change = (file, lines, yes, no) => ({ kind: 'edit', file, lines, ask: 'Do you want to make this edit to ' + file.split('/').pop() + '?', options: [['Yes'], ['Yes, allow all edits during this session (shift+tab)'], ['No, and tell Claude what to do differently (esc)']], then: [yes, yes, no] });
-const choose = (ask, ...answers) => ({ kind: 'choice', ask, options: [...answers.map(([label, detail]) => [label, detail]), ['Type something.']], then: [...answers.map(([, , steps]) => steps), null] });
+const choose = (topic, ask, ...answers) => ({ kind: 'choice', topic, ask, options: [...answers.map(([label, detail]) => [label, detail]), ['Type something else']], then: answers.map(([, , steps]) => steps) });
 const held = [[4, say('Understood, I have left it as it was. Tell me how you would like it done.')]];
 
 export const FLEET = [
@@ -77,7 +77,7 @@ export const FLEET = [
         { ask: 'Add rate limiting to the public API.', steps: [
           [7, read('src/api/router.ts', 240)],
           [15, say('One middleware chain serves every route, so the limiter can sit there. Before I write it I need one decision from you.')],
-        ], question: choose('How should the API limit requests?',
+        ], question: choose('Limits', 'How should the API limit requests?',
           ['Per API key', 'Each key gets its own budget, so a noisy customer only slows themselves.', [[6, edited('src/api/router.ts', 12, 1)], [9, wrote('src/api/limit.ts', 73)], [12, ran('npm test api', 'Tests: 52 passed, 52 total')], [4, say('Each key now has a budget of 600 requests a minute, and a refused call says when to come back.')]]],
           ['Per IP address', 'Works for anonymous calls too, but customers behind one office network share a budget.', [[6, edited('src/api/router.ts', 10, 1)], [9, wrote('src/api/limit.ts', 58)], [12, ran('npm test api', 'Tests: 50 passed, 50 total')], [4, say('Each address now has a budget of 600 requests a minute.')]]],
           ['Both, key first', 'Per key when a key is sent, per address when it is not.', [[6, edited('src/api/router.ts', 15, 1)], [9, wrote('src/api/limit.ts', 96)], [12, ran('npm test api', 'Tests: 57 passed, 57 total')], [4, say('Calls with a key are counted by the key, and the rest by address.')]]]) },

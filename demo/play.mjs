@@ -8,6 +8,7 @@ const RED = '\x1b[38;2;255;107;128m';
 const CODE = '\x1b[38;2;177;185;249m';
 const BOLD = '\x1b[1m';
 const OFF = '\x1b[0m';
+const POINTER = '\u{276f}';                        // the row a dialog's pointer is on
 // The marks are those Claude Code itself uses outside macOS, where it draws a plain round bullet.
 const WIDE = 110;                                   // columns in every made-up pane
 const REST = 45;                                    // seconds a finished session waits to be looked at
@@ -142,32 +143,44 @@ export function play(session, clock, inputs = [], clockAt = (t) => new Date(t * 
     }
     for (const key of input.keys ?? []) {
       if (now.status === 'blocked') {
-        const { options } = now.question;
-        if (/^[1-9]$/.test(key) && Number(key) <= options.length) answer(Number(key) - 1, input.t);
-        else if (key === 'enter') answer(now.pointer, input.t);
-        else if (key === 'esc') {
+        // As Claude Code takes them: Up from the first answer goes to the last, Down on the last
+        // stays, and a choice's last row is a text field, which a number goes to and Enter leaves empty.
+        const last = now.question.options.length - 1;
+        const field = fieldOf(now.question);
+        if (key === 'esc') {
           now.question = null;
           stop(input.t);
-        } else if (key === 'down' || key === 'up') now.pointer = (now.pointer + (key === 'down' ? 1 : options.length - 1)) % options.length;
+        } else if (key === 'up') now.pointer = now.pointer ? now.pointer - 1 : last;
+        else if (key === 'down') now.pointer = Math.min(last, now.pointer + 1);
+        else if (now.pointer === field) continue;
+        else if (key === 'enter') answer(now.pointer, input.t);
+        else if (/^[1-9]$/.test(key) && Number(key) - 1 === field) now.pointer = field;
+        else if (/^[1-9]$/.test(key) && Number(key) - 1 <= last) answer(Number(key) - 1, input.t);
       } else if (now.status === 'working' && key === 'esc') stop(input.t);
     }
   }
   return now;
 }
 
-// The dialog a waiting session shows in place of its input box.
+// The row of a question that is a text field, the last of a choice, or null.
+export const fieldOf = (question) => (question.kind === 'choice' ? question.options.length - 1 : null);
+
+// The dialog a waiting session shows in place of its input box, laid out as Claude Code 2.1.354
+// lays it out (bridge/screens), so the bridge reads it by the same rules.
 function dialog(question, pointer, folder) {
   const rule = CODE + '─'.repeat(WIDE) + OFF;
   const dashes = PALE + '╌'.repeat(WIDE) + OFF;
-  const head = question.kind === 'command' ? [' ' + BOLD + 'Bash command' + OFF, '', '   ' + question.command, '   ' + PALE + question.why + OFF, '']
-    : question.kind === 'edit' ? [' ' + BOLD + 'Edit file' + OFF, ' ' + question.file, dashes, ...question.lines.map((line, i) => ' ' + String(i + 11).padStart(3) + ' ' + (line[0] === '+' ? GREEN : line[0] === '-' ? RED : '') + line + OFF), dashes]
-      : [];                                         // Claude Code's tab of topics is left out: one question, one topic
+  const choice = question.kind === 'choice';
+  const edge = choice ? '  ' : ' ';
+  const head = question.kind === 'command' ? [' ' + BOLD + 'Bash command' + OFF, ' ' + PALE + question.why + OFF, '', dashes, ' ' + question.command, dashes, '']
+    : question.kind === 'edit' ? [' ' + BOLD + 'Edit file' + OFF, ' ' + PALE + question.file + OFF, '', dashes, ...question.lines.map((line, i) => ' ' + String(i + 11).padStart(3) + ' ' + (line[0] === '+' ? GREEN : line[0] === '-' ? RED : '') + line + OFF), dashes, '']
+      : ['  ' + BOLD + 'Ask' + OFF + PALE + ' · ' + OFF + question.topic, ''];
   const rows = question.options.flatMap(([label, detail], i) => [
-    (i === pointer ? CODE + ' › ' : '   ') + (i + 1) + '. ' + label.replace('~', folder) + OFF,
-    ...(detail ? wrap(detail, '      ', '      ').map((line) => PALE + line + OFF) : []),
+    edge + (i === pointer ? CODE + POINTER + OFF : ' ') + ' ' + PALE + (i + 1) + '. ' + OFF + (i === pointer ? CODE : '') + label.replace('~', folder) + OFF,
+    ...(detail ? wrap(detail, '      ', '      ').map((line) => ' ' + PALE + line + OFF) : []),
   ]);
-  const foot = question.kind === 'choice' ? ['', PALE + ' Enter to select · ↑/↓ to navigate · Esc to cancel' + OFF] : ['', PALE + ' Esc to cancel · Tab to amend' + OFF];
-  return [rule, ...head, ' ' + question.ask, ...(question.kind === 'choice' ? [''] : []), ...rows, ...foot];
+  const foot = choice ? '  ↑/↓ to navigate · enter to ' + (pointer === fieldOf(question) ? 'submit' : 'select') + ' · esc to cancel' : ' tab to amend · esc to cancel';
+  return [rule, ...head, edge + question.ask, ...rows, '', PALE + foot + OFF];
 }
 
 // The whole of a session's screen, styled, as Claude Code draws it: the conversation, then the

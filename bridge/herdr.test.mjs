@@ -295,7 +295,7 @@ test('the bridge on herdr-core: a question is shown, answered once with a key, a
   assert.equal((await keys({ ...good, revision: 'old' })).status, 409);
   assert.deepEqual(inputs(), []);
   assert.equal((await keys(good)).status, 200);
-  assert.deepEqual(inputs(), [{ cmd: 'terminal.keys', args: { terminal: 't1', keys: ['1'] } }]);
+  assert.deepEqual(inputs().map(({ cmd, args }) => [cmd, args.terminal, ...args.keys]), [['terminal.keys', 't1', 'down'], ['terminal.keys', 't1', 'up', 'enter']]);
 });
 
 test('the bridge on a Herdr it does not know stays up, says so, and sends nothing', { timeout: 60000 }, async (t) => {

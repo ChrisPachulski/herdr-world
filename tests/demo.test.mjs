@@ -9,7 +9,7 @@ import { dirname } from 'node:path';
 import { parseDialog } from '../bridge/live.mjs';
 import { digest, meterOf, plainOf, topicOf } from '../world/screen.js';
 import { FLEET } from '../demo/tasks.mjs';
-import { machineAt, play } from '../demo/play.mjs';
+import { fieldOf, machineAt, play } from '../demo/play.mjs';
 import { startDemo } from '../demo/start.mjs';
 import { tokenOf } from './fixture.mjs';
 
@@ -36,14 +36,21 @@ test('every screen of an hour of the demo is read as a real one: question, answe
         const text = plainOf(pane.screen);
         const { status, question } = pane.now;
         seen[status] += 1;
-        const dialog = status === 'blocked' ? parseDialog(text) : null;
+        const dialog = status === 'blocked' ? parseDialog(pane.screen, 'claude') : null;
         const view = digest(pane.screen, dialog?.question);
         assert.equal(view.plain, false, where + ' is not read as a conversation');
         assert.ok(topicOf(view)?.text, where + ' has no topic');
         assert.deepEqual(view.items.filter((item) => item.kind === 'other'), [], where + ' has lines the reader does not know');
         if (status === 'blocked') {
           asked.add(question.ask);
+          assert.equal(dialog.sure, true, where + ' is not read');
           assert.equal(dialog.question, question.ask, where);
+          const send = (key) => events.push({ at: START + clock * 1000, machine: machine.id, command: ['agent', 'send-keys', pane.id, key] });
+          if (pane.now.pointer === fieldOf(question)) {
+            assert.equal(dialog.typing, question.options.at(-1)[0], where);
+            send('up');
+            continue;
+          }
           assert.deepEqual(dialog.options.map((option) => option.key), question.options.map((_, i) => String(i + 1)), where);
           dialog.options.forEach((option, i) => {
             assert.equal(option.label, question.options[i][0], where);
@@ -51,7 +58,7 @@ test('every screen of an hour of the demo is read as a real one: question, answe
           });
           if (question.command) assert.ok(view.wants.includes(question.command), where + ' does not say what it wants to run');
           // Answered now and then, each answer in its turn, so every branch is walked.
-          if (clock % 2 === 0) events.push({ at: START + clock * 1000, machine: machine.id, command: ['agent', 'send-keys', pane.id, String(1 + (clock % question.options.length))] });
+          if (clock % 2 === 0) send(String(1 + (clock % question.options.length)));
         } else {
           assert.equal(Boolean(view.working), status === 'working', where + ' is ' + status + ' and reads as ' + (view.working || 'at rest'));
           const meter = meterOf(text);
@@ -71,6 +78,8 @@ test('a session answers to its keys, its words and its stop key, and each change
   assert.equal(at(5).status, 'blocked');
   assert.equal(at(5, { t: 3, keys: ['down'] }).pointer, 1);
   assert.equal(at(5, { t: 3, keys: ['up'] }).pointer, 3);
+  assert.equal(at(5, { t: 3, keys: ['down', 'down', 'down', 'down', 'down'] }).pointer, 3, 'the last row is the last');
+  assert.deepEqual([at(5, { t: 3, keys: ['4', '1', 'enter'] })].map(({ status, pointer }) => [status, pointer]), [['blocked', 3]], 'its text field takes no number for an answer');
   const second = at(60, { t: 2, keys: ['down'] }, { t: 3, keys: ['enter'] });
   assert.equal(second.status, 'done');
   assert.match(JSON.stringify(second.items), /Each address now has/);
@@ -137,7 +146,7 @@ test('the bridge shows the whole made-up fleet, and an answer goes to the input 
   assert.deepEqual(sent(), [], 'nothing refused is sent');
   const done = await post('/api/keys', { machine: asking.machine, pane: asking.pane, keys: ['1'], seq: asking.seq, revision: asking.dialog.revision });
   assert.equal(done.status, 200, done.error);
-  assert.deepEqual(sent().map(({ machine, command }) => [machine, ...command]), [[asking.machine, 'agent', 'send-keys', asking.pane, '1']]);
+  assert.deepEqual(sent().map(({ machine, command }) => [machine, ...command]), [[asking.machine, 'agent', 'send-keys', asking.pane, 'down'], [asking.machine, 'agent', 'send-keys', asking.pane, 'up', 'enter']], 'as the bridge answers Claude Code: the pointer is moved, looked at, and only then the row is taken');
   await until((state, agents) => agents.find((agent) => agent.key === asking.key)?.status === 'working');
 });
 

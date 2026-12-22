@@ -13,9 +13,19 @@ const root = new URL('../', import.meta.url);
 // herdr-core's own pipe (hc connect), as far as bridge/herdr-core.mjs asks of it: state.core holds
 // { version, generation, methods, terminals, machines, doc, screens }.
 const CORE = String.raw`#!/usr/bin/env node
-import { readFileSync, appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 const { core } = JSON.parse(readFileSync(new URL('state.json', import.meta.url)));
+const input = new URL('input', import.meta.url);
+// Claude Code's pointer, on the row the keys sent so far have put it on.
+const pointed = (address) => {
+  const screen = core.screens[address] ?? '';
+  const rows = screen.match(/^ . \d\. /gmu)?.length;
+  let at = 1;
+  const sent = existsSync(input) ? readFileSync(input, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
+  for (const { args } of rows ? sent.filter((item) => item.args.terminal === address) : []) for (const key of args.keys ?? []) at = key === 'up' ? (at === 1 ? rows : at - 1) : key === 'down' ? Math.min(rows, at + 1) : at;
+  return screen.replace(/^ . (\d)\. /gmu, (row, n) => (Number(n) === at ? ' \u{276f} ' : '   ') + n + '. ');
+};
 const log = (cmd, args) => appendFileSync(new URL('input', import.meta.url), JSON.stringify({ cmd, args }) + '\n');
 if (process.argv[2] === '--version') console.log('hc ' + core.version);
 else if (process.argv[2] !== 'connect') process.exitCode = 1;
@@ -33,7 +43,7 @@ else for await (const line of createInterface({ input: process.stdin })) {
     say({ result: { address: (params.on ? params.on + '/' : '') + 't99', argv: [], cwd: params.cwd ?? '/', labels: params.labels, state: 'live' } });
   } else if (!terminal) no('not_found', 'no terminal ' + params.terminal);
   else if (method === 'terminal.get') say({ result: terminal });
-  else if (method === 'terminal.read') say({ result: { text: core.screens[params.terminal] ?? '', complete: true, how: 'screen' } });
+  else if (method === 'terminal.read') say({ result: { text: pointed(params.terminal), complete: true, how: 'screen' } });
   else {
     log(method, params);
     say({ result: { turn: 1, removed: params.terminal } });
@@ -64,7 +74,7 @@ export async function fixture(t, { core = false, edit = () => {} } = {}) {
     version: '0.1.21', generation: 1, machines: [], doc: { spaces: [{ id: 'spc-one', name: 'Synthetic', folder: '/sample', tabs: ['Alpha', 'Beta'].map((name, i) => ({ id: 'tab-' + i, name, root: { type: 'row', children: [{ type: 'block', content: { terminal: 't' + (i + 1) } }] } })) }] },
     methods: ['terminal.list', 'terminal.get', 'terminal.read', 'terminal.keys', 'terminal.send', 'terminal.run', 'terminal.kill', 'terminal.rm', 'terminal.label', 'doc.get', 'machine.list'],
     terminals: ['blocked', 'working'].map((word, i) => ({ address: 't' + (i + 1), argv: ['claude'], cwd: '/sample', labels: {}, state: 'live', created_ms: 1, status: { app: 'claude', state: word, title: '* Task ' + i }, status_ms: 1000 + i, turn: 2, title: '', name: null, parent: null, foreground: { pid: 1, name: 'claude', argv: [], cwd: '/sample' } })),
-    screens: { t1: 'Read A?\n1. Yes\n2. No', t2: 'Working on the sample.' },
+    screens: { t1: '─'.repeat(60) + '\n Read A?\n \u{276f} 1. Yes\n   2. No\n\n esc to cancel', t2: 'Working on the sample.' },
   };
   edit(state);
   const save = () => write('state.json', state);
