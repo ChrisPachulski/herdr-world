@@ -32,6 +32,8 @@
     "bin/",
     "bridge/",
     "!bridge/**/*.test.mjs",
+    "!bridge/screens",
+    "!bridge/race.mjs",
     "demo/",
     "world/",
     "!world/**/*.test.mjs",

@@ -16,13 +16,15 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const OWNERS = 4180;                         // the port of the owner's own bridge: never the rig's
 
-// Herdr's command, as far as the bridge asks it: the list of machines, the snapshot, a session's screen.
+// Herdr's command, as far as the bridge asks it: its version, the list of machines, the snapshot, a session's screen.
 const HERDR = `#!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 const [group, cmd, pane] = process.argv.slice(2);
 const { screens, ...snapshot } = JSON.parse(readFileSync(new URL('state.json', import.meta.url)));
 snapshot.panes = snapshot.agents;
-if (group === 'machine' && cmd === 'list') console.log('[]');
+Object.assign(snapshot, { version: '0.9.5' });
+if (group === '--version') console.log('herdr 0.9.5');
+else if (group === 'machine' && cmd === 'list') console.log('[]');
 else if (group === 'api' && cmd === 'snapshot') console.log(JSON.stringify({ result: { snapshot } }));
 else if (group === 'agent' && cmd === 'read') console.log(screens[pane] ?? '');
 else process.exitCode = 1;
