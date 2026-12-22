@@ -109,3 +109,56 @@ test('with suggestions on, a waiting question gets one on its card and in the lo
   assert.deepEqual(advice.map((event) => [event.id, event.key, event.reason]), [['demo/w1:p1#1', '1', 'It only reads the made-up file A and changes nothing.']]);
   assert.deepEqual(inputs(), [], 'advice is words on a card: nothing was sent to the agent');
 });
+
+test('a rule the log supports is proposed with its exact file, written only as shown, and not proposed again', { timeout: 30000 }, async (t) => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdirSync } = await import('node:fs');
+  const { appendEvent, dayOf } = await import('./waits.mjs');
+  let repo = '';
+  // Three made-up days on which the made-up session asked to run npm test and was answered Yes
+  // from the desk, and one on which it asked to push and was answered Yes: kept by the bridge
+  // before it was last stopped.
+  const seed = (home) => {
+    repo = path.join(home, 'made-up-repo');
+    mkdirSync(repo);
+    execFileSync('git', ['-C', repo, 'init', '-q', '-b', 'main']);
+    const dir = path.join(home, 'keep', 'waits');
+    const now = Date.now();
+    [['npm test', 3], ['git push origin main', 3], ['npm run lint', 3]].forEach(([command, times], c) => {
+      for (let i = 0; i < times; i += 1) {
+        const at = now - (i + 1) * 3600000 - c * 60000;
+        const id = `demo/w1:p1#${100 + c * 10 + i}`;
+        const q = `made-up-${c}`;
+        appendEvent(dir, { t: 'wait', id, at, machine: 'demo', pane: 'w1:p1', seq: 100 + c * 10 + i, kind: 'claude', folder: repo, cwd: repo, by: 'before' });
+        appendEvent(dir, { t: 'ask', id, at: at + 1000, q, question: 'Do you want to proceed?', options: [['1', 'Yes'], ['2', 'No']], wants: `Bash command\n${command}\nA made-up reason`, by: 'before' });
+        appendEvent(dir, { t: 'answer', id, at: at + 30000, key: '1', label: 'Yes', via: 'desk', q, by: 'before' });
+        appendEvent(dir, { t: 'end', id, at: at + 31000, to: 'working', by: 'before' });
+      }
+    });
+    assert.ok(dayOf(now));
+  };
+  const { base, keep } = await fixture(t, { seed });
+  const { until, get, post } = await connect(t, base);
+  await until((agent) => agent.dialog?.question === 'Read A?');
+  const first = await (await get('/api/rules')).json();
+  const file = path.join(repo, '.claude', 'settings.local.json');
+  assert.deepEqual(first.proposals.map((rule) => [rule.command, rule.rule, rule.file, rule.machineName, rule.yes]).sort(), [['npm run lint', 'Bash(npm run lint)', file, 'DEMO', 3], ['npm test', 'Bash(npm test)', file, 'DEMO', 3]], 'the push is never proposed');
+  assert.deepEqual(first.replay, { questions: 9, covered: 6, wrong: 0, silent: 0, unknown: 0 });
+  const test = first.proposals.find((rule) => rule.command === 'npm test');
+  const lint = first.proposals.find((rule) => rule.command === 'npm run lint');
+  assert.equal((await post('/api/rules', { id: test.id, act: 'write', rule: 'Bash(npm *)', file })).status, 409, 'not the line that was shown');
+  assert.equal((await post('/api/rules', { id: test.id, act: 'write', rule: test.rule, file: path.join(repo, 'elsewhere.json') })).status, 409, 'not the file that was shown');
+  assert.equal(existsSync(file), false);
+  const wrote = await post('/api/rules', { id: test.id, act: 'write', rule: test.rule, file });
+  assert.equal(wrote.status, 200);
+  assert.match((await wrote.json()).note, /^Written\. git does not ignore/);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { permissions: { allow: ['Bash(npm test)'] } });
+  assert.equal((await post('/api/rules', { id: lint.id, act: 'dismiss' })).status, 200);
+  const after = await (await get('/api/rules')).json();
+  assert.deepEqual(after.proposals, []);
+  assert.deepEqual(after.written.map((rule) => [rule.command, rule.file, rule.since]), [['npm test', file, 0]]);
+  assert.equal(statSync(path.join(keep, 'rules.json')).mode & 0o777, 0o600);
+  assert.deepEqual(logged(keep).filter((event) => event.t === 'rule').map((event) => [event.machine, event.rule, event.file]), [['demo', 'Bash(npm test)', file]]);
+  // A file the owner has since broken is left alone, with the reason.
+  assert.equal((await post('/api/rules', { id: test.id, act: 'write', rule: test.rule, file })).status, 404, 'a rule already written is no longer proposed');
+});

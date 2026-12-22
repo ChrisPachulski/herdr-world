@@ -632,7 +632,7 @@ export function createDesk({ call, isLive, openWindow, toast, onSent, release, c
       return [
         ['Today', `${words(todayFigures(state, now))}${refused ? `  \u00b7  ${refused} answer${refused === 1 ? '' : 's'} refused because the question had changed` : ''}`],
         ['Yesterday', words(state?.ledger?.yesterday)],
-        ['The 7 days before today', words(state?.ledger?.week)],
+        ['The week before today', words(state?.ledger?.week)],
       ];
     },
   };

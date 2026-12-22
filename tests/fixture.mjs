@@ -12,9 +12,11 @@ const root = new URL('../', import.meta.url);
 
 // `from` is an earlier fixture whose bridge has been stopped: the new bridge starts in the same
 // home, on the same fleet and with what the first one kept, as a bridge restarted does. `env`
-// adds to the bridge's environment.
-export async function fixture(t, { from = null, env = {} } = {}) {
+// adds to the bridge's environment. `seed(home)` runs before the bridge starts, to leave it
+// something it kept on an earlier day.
+export async function fixture(t, { from = null, env = {}, seed = null } = {}) {
   const home = from?.home ?? mkdtempSync(join(tmpdir(), 'world-fixture-'));
+  seed?.(home);
   const write = (file, body) => {
     writeFileSync(join(home, file + '.part'), JSON.stringify(body));
     renameSync(join(home, file + '.part'), join(home, file));

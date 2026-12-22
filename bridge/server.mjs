@@ -40,7 +40,8 @@ import { LEVELS, DEFAULT } from '../world/graphics.js';
 import { tidyName, defaultTab, defaultSpace, mayName, due, screenText, sessionPrompt, spacePrompt, findClaude, asker, RECHECK } from './names.mjs';
 import { createLedger, waitId, shortKey, lockLog, daysBack, parseLines, theirsCommand, WAITS } from './waits.mjs';
 import { questionKey, readable } from '../world/queue.js';
-import { readFactsHere, factsCommand, parseFacts, FACTS_SCRIPT } from './facts.mjs';
+import { readFactsHere, factsCommand, parseFacts, quoted, FACTS_SCRIPT } from './facts.mjs';
+import { propose, replay, askedSince, settingsFile, readSettings, mergeAllow, WHERE_SCRIPT, READ_SCRIPT, WRITE_SCRIPT, DAYS as RULE_DAYS, LEAST as RULE_LEAST } from './rules.mjs';
 import { adviceOn, advicePrompt, tidyAdvice, guarded, SYSTEM as ADVICE_SYSTEM, HOURLY as ADVICE_HOURLY } from './advise.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -694,7 +695,7 @@ const PASTES = ['.cache', 'herdr-world', 'pastes'];
 // the files 0600. Other bridges read berths.json over ssh as the same account, which still works.
 export const PRIVATE_DIR = 0o700;
 export const PRIVATE_FILE = 0o600;
-export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json', 'graphics.json'];
+export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json', 'graphics.json', 'rules.json'];
 
 // At start-up, shut what an older bridge left open: the keep folder, its claims and the pasted
 // images, folders and the bridge's own files in them. Anything else found there is left alone.
@@ -1595,6 +1596,140 @@ function saveLaunchers(res, body) {
   publish();
 }
 
+// ---- standing rules ----
+// What the log shows the owner has always answered the same way, and the rules already written
+// (bridge/rules.mjs). rules.json in the keep folder holds what this bridge wrote and what the
+// owner turned down: { written: [{ id, at, machine, folder, command, rule, file, ... }], dismissed: [id] }.
+const ruleFile = path.join(keepDir, 'rules.json');
+const ruleState = (() => {
+  const kept = readJsonOr(ruleFile, {});
+  return { written: Array.isArray(kept?.written) ? kept.written : [], dismissed: Array.isArray(kept?.dismissed) ? kept.dismissed : [] };
+})();
+const WHERE_LIFE = 600000;                          // ms a folder's settings file, once found, is taken as found
+const whereKnown = new Map();                       // `<machine>|<folder>` -> { at, file }
+
+// Run one of the bridge's own small scripts by sh on a machine, with one argument: here
+// directly, on another machine over ssh. With nothing to send, the script goes on standard
+// input; with `input`, the script is one quoted word of the command and `input` goes on it.
+function shOn(machine, script, arg, input = null, timeout = 15000) {
+  if (!quoted(arg)) return Promise.reject(new Error('that folder has a name the bridge will not use'));
+  if (machine.source.kind === 'local') {
+    return new Promise((resolve, reject) => {
+      const child = execFile('sh', ['-c', script, 'sh', arg], { timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout) => (error ? reject(new Error(error.killed ? 'no answer in time' : 'the script could not be run')) : resolve(stdout)));
+      child.stdin.on('error', () => {});
+      child.stdin.end(input ?? '');
+    });
+  }
+  if (machine.source.kind !== 'remote' || !machine.source.target) return Promise.reject(new Error(`${machine.name} cannot be reached`));
+  return input === null ? sshWrite(machine.source.target, `sh -s -- ${quoted(arg)}`, script, timeout) : sshWrite(machine.source.target, `sh -c '${script}' sh ${quoted(arg)}`, input, timeout);
+}
+
+// The settings file a folder's rule would go into on its machine, or null when the machine
+// cannot say just now.
+async function whereFor(machine, folder) {
+  const key = `${machine.id}|${folder}`;
+  const known = whereKnown.get(key);
+  if (known && Date.now() - known.at < WHERE_LIFE) return known.file;
+  try {
+    const file = settingsFile(await shOn(machine, WHERE_SCRIPT, folder), folder);
+    if (file) whereKnown.set(key, { at: Date.now(), file });
+    return file;
+  } catch {
+    return null;
+  }
+}
+
+// What the rules page shows: the proposals, each with the exact file its line would go into or,
+// where the bridge does not write, the text to copy; what they would have done over the log;
+// and the rules written so far with how often each has been asked since.
+async function rulesNow() {
+  const now = Date.now();
+  const period = { from: now - RULE_DAYS * 86400000, to: now + 1 };
+  const waits = ledger.waits();
+  const proposals = await Promise.all(propose(waits, { ...period, written: ruleState.written, dismissed: ruleState.dismissed }).map(async (proposal) => {
+    const machine = fleet.find((item) => item.id === proposal.machine);
+    const named = { ...proposal, machineName: machine?.name ?? proposal.machine };
+    if (proposal.kind !== 'claude') {
+      return { ...named, copy: { says: `Codex keeps its rules for every project at once, in ~/.codex/rules/default.rules on ${named.machineName}, not for one folder. herdr-world does not write there: add this line yourself if you want it.`, text: proposal.rule } };
+    }
+    const file = machine?.online ? await whereFor(machine, proposal.cwd) : null;
+    return file ? { ...named, file } : { ...named, copy: { says: `${named.machineName} is not answering, so the settings file for that folder cannot be found just now. The line would go under permissions.allow in its .claude/settings.local.json.`, text: JSON.stringify(proposal.rule) } };
+  }));
+  return {
+    days: RULE_DAYS,
+    least: RULE_LEAST,
+    proposals,
+    replay: replay(waits, proposals, period),
+    written: ruleState.written.map((rule) => ({ ...rule, machineName: fleet.find((item) => item.id === rule.machine)?.name ?? rule.machine, since: askedSince(waits, rule) })),
+  };
+}
+
+function saveRules() {
+  try {
+    mkdirSync(path.dirname(ruleFile), { recursive: true, mode: PRIVATE_DIR });
+    keepFile(ruleFile, `${JSON.stringify(ruleState, null, 2)}\n`);
+  } catch (error) {
+    console.error(`could not save ${ruleFile}: ${error.message}`);
+  }
+}
+
+// The owner's word on one proposal: turn it down, or write it. A rule is written only as the
+// owner was shown it: the same line, into the same file. The file is read on its machine, the
+// line added under permissions.allow with everything else left as it was, and the whole written
+// back by way of a file beside it. A file git tracks, one reached through a link, or one that is
+// not the JSON Claude Code documents is left alone, with the reason.
+async function decideRule(res, body) {
+  const proposal = (await rulesNow()).proposals.find((item) => item.id === body.id);
+  if (!proposal) {
+    send(res, 404, { error: 'That rule is no longer proposed. Look at the list again.' });
+    return;
+  }
+  if (body.act === 'dismiss') {
+    ruleState.dismissed.push(proposal.id);
+    saveRules();
+    send(res, 200, { ok: true });
+    return;
+  }
+  if (body.act !== 'write' || !proposal.file) {
+    send(res, 400, { error: 'herdr-world does not write that rule itself.' });
+    return;
+  }
+  if (body.rule !== proposal.rule || body.file !== proposal.file) {
+    send(res, 409, { error: 'The rule or its file is no longer the one you were shown. Look at it again.' });
+    return;
+  }
+  const machine = fleet.find((item) => item.id === proposal.machine && item.online);
+  if (!machine) {
+    send(res, 502, { error: `${proposal.machineName} is not answering.` });
+    return;
+  }
+  try {
+    const found = readSettings(await shOn(machine, READ_SCRIPT, proposal.file));
+    const refusal = !found ? 'the file could not be read'
+      : found.link ? 'the .claude folder or the file there is a link to somewhere else, so it is left alone'
+        : found.tracked ? 'git tracks that file in its repository, so the change would show there and Claude Code would hold the rule back until the folder is trusted. Add the line yourself'
+          : null;
+    const merged = refusal ? { error: refusal } : mergeAllow(found.text, proposal.rule);
+    if (merged.error) {
+      send(res, 409, { error: `Nothing was written to ${proposal.file} on ${proposal.machineName}: ${merged.error}.` });
+      return;
+    }
+    if (merged.changed && !(await shOn(machine, WRITE_SCRIPT, proposal.file, merged.text)).includes('written')) throw new Error('the file was not written');
+    const at = Date.now();
+    const { id, kind, tool, folder, cwd, command, rule, file, words } = proposal;
+    ruleState.written.push({ id, at, machine: machine.id, kind, tool, folder, cwd, command, rule, file, words });
+    saveRules();
+    ledger.note({ t: 'rule', at, machine: machine.id, folder: cwd, kind, rule, file });
+    console.log(`wrote the standing rule ${rule} into ${file} on ${machine.id}`);
+    const note = !merged.changed ? 'That line was already in the file.'
+      : found.inRepo && !found.ignored ? `Written. git does not ignore ${file} yet: Claude Code keeps it out of git when it makes the file itself, so add .claude/settings.local.json to your git ignores before you commit there.`
+        : 'Written. Claude Code reads the file again by itself. A session already waiting on this question still has to be answered this once.';
+    send(res, 200, { ok: true, note });
+  } catch (error) {
+    send(res, 502, { error: `The rule could not be written on ${proposal.machineName}: ${reason(error)}` });
+  }
+}
+
 // The graphics level kept for this machine; a missing, unreadable or unknown one is medium.
 export function readGraphics(file) {
   const kept = existsSync(file) ? readJsonOr(file, null) : null;
@@ -1674,6 +1809,10 @@ async function api(req, res, url) {
     }
     return;
   }
+  if (req.method === 'GET' && url.pathname === '/api/rules') {
+    send(res, 200, { ok: true, ...(await rulesNow()) });
+    return;
+  }
   if (url.pathname === '/api/attach') {
     await attach(req, res, url);
     return;
@@ -1689,6 +1828,10 @@ async function api(req, res, url) {
   }
   if (url.pathname === '/api/launchers') {
     saveLaunchers(res, body);
+    return;
+  }
+  if (url.pathname === '/api/rules') {
+    await decideRule(res, body);
     return;
   }
   if (url.pathname === '/api/graphics') {
