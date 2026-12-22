@@ -392,6 +392,22 @@ puts together the plan and the scene from files that each build one part (each g
 parts of the pieces built before it, and pieces may import one another and share the ship's
 own files, such as its `plan.js` and `kit.js`. Every ship in the stable is built this way.
 
+### Rooms joined ahead of time
+
+Most of the work of building rooms is making the pieces that never move and joining each finish's
+into one mesh. A ship can have that done ahead of time, as the Enterprise does (fixed.js):
+
+- its joins (a `pile`'s `done()`, a `bake()`) take their geometry from `join(like, make)`, and pieces
+  are given as functions that make them, so that none is made for a join that is stored;
+- its file gives `interior.kept = keptRooms(new URL('./<id>/rooms.glb', import.meta.url))` and builds
+  its rooms inside `kept.build(() => ...)`;
+- `node world/ships/rooms.mjs <id>` stores the joins, and is run again after any change to the rooms:
+  world/ships/fixed.test.mjs fails until it is.
+
+Everything that moves, lights up or is written on is still made by the room's code, in the reader's
+own fonts. The page reads the file once the hall is up. A ship boarded before that, or a join that
+is not as it was stored, is made in code.
+
 ### The plan
 
 ```js

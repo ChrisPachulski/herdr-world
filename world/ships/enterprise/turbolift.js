@@ -3,6 +3,7 @@
 import { THREE, std, basic, box, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
 import { DECKS, MIDDLE, TURBOLIFT } from './plan.js';
 import { alarm, alertPanel, flash, hitBox } from './kit.js';
+import { join, made, markOf } from '../fixed.js';
 
 const { SX, SZ, CAR, HALF, R, IN, OUT, TALL, COVE, LINE, SPUR, DOOR, FACE, TAU, ARCHES, LADDER, ROUND, BITE, round, spurs, gapOf, LOBBY, LOBBY_GAPS, spans, STOPS, carPoint, CAR_DOORS, SERVICE_DOORS } = TURBOLIFT;
 export const { AREAS, DOORWAYS } = TURBOLIFT;
@@ -16,47 +17,53 @@ export const { AREAS, DOORWAYS } = TURBOLIFT;
 const dummy = new THREE.Object3D();
 function pile() {
   const by = new Map();
-  const add = (material, array, normals, uv) => {
+  const add = (material, piece) => {
     if (!by.has(material)) by.set(material, []);
-    by.get(material).push({ array, normals, uv });
+    by.get(material).push(piece);
+  };
+  const placed = ({ geometry: given, at, turn, size }) => {
+    const geometry = made(given);
+    dummy.position.set(...at);
+    dummy.rotation.set(...turn);
+    dummy.scale.set(...size);
+    dummy.updateMatrix();
+    const piece = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    piece.applyMatrix4(dummy.matrix);
+    piece.dispose();
+    return { array: piece.attributes.position.array };
+  };
+  const ORDER = [0, 1, 2, 0, 2, 3];
+  const flat = ({ corners, normals, uv }) => ({ array: ORDER.flatMap((i) => [...corners[i]]), normals: normals && ORDER.flatMap((i) => normals[i]), uv: uv && ORDER.flatMap((i) => uv[i]) });
+  const joined = ([material, pieces]) => {
+    const arrays = pieces.map((piece) => (piece.corners ? flat(piece) : placed(piece)));
+    const count = arrays.reduce((sum, { array }) => sum + array.length, 0);
+    const position = new Float32Array(count);
+    let at = 0;
+    for (const { array } of arrays) {
+      position.set(array, at);
+      at += array.length;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geometry.computeVertexNormals();
+    const coords = material.map ? new Float32Array(count / 3 * 2) : null;
+    at = 0;
+    for (const { array, normals, uv } of arrays) {
+      if (normals) geometry.attributes.normal.array.set(normals, at);
+      if (coords && uv) coords.set(uv, at / 3 * 2);
+      at += array.length;
+    }
+    if (coords) geometry.setAttribute('uv', new THREE.BufferAttribute(coords, 2));
+    return geometry;
   };
   return {
-    quad(material, a, b, c, d, normals, uv) {
-      const order = [0, 1, 2, 0, 2, 3];
-      add(material, [...a, ...b, ...c, ...a, ...c, ...d], normals && order.flatMap((i) => normals[i]), uv && order.flatMap((i) => uv[i]));
-    },
-    put(material, geometry, at, turn = [0, 0, 0], size = [1, 1, 1]) {
-      dummy.position.set(...at);
-      dummy.rotation.set(...turn);
-      dummy.scale.set(...size);
-      dummy.updateMatrix();
-      const piece = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-      piece.applyMatrix4(dummy.matrix);
-      add(material, piece.attributes.position.array);
-      piece.dispose();
-    },
+    quad: (material, a, b, c, d, normals, uv) => add(material, { corners: [a, b, c, d], normals, uv }),
+    put: (material, geometry, at, turn = [0, 0, 0], size = [1, 1, 1]) => add(material, { geometry, at, turn, size }),
     done(parent) {
-      for (const [material, arrays] of by) {
-        const count = arrays.reduce((sum, { array }) => sum + array.length, 0);
-        const position = new Float32Array(count);
-        let at = 0;
-        for (const { array } of arrays) {
-          position.set(array, at);
-          at += array.length;
-        }
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-        geometry.computeVertexNormals();
-        const coords = material.map ? new Float32Array(count / 3 * 2) : null;
-        at = 0;
-        for (const { array, normals, uv } of arrays) {
-          if (normals) geometry.attributes.normal.array.set(normals, at);
-          if (coords && uv) coords.set(uv, at / 3 * 2);
-          at += array.length;
-        }
-        if (coords) geometry.setAttribute('uv', new THREE.BufferAttribute(coords, 2));
-        parent.add(new THREE.Mesh(geometry, material));
-      }
+      const pieces = [...by.values()].flat();
+      const mark = pieces.reduce((sum, { corners, at, turn, size }) => (corners ?? [at, turn, size]).reduce((all, list) => markOf(list, all), sum), 0);
+      const geometries = join({ finishes: by.size, pieces: pieces.length, mark }, () => [...by].map(joined));
+      [...by.keys()].forEach((material, i) => parent.add(new THREE.Mesh(geometries[i], material)));
       by.clear();
     },
   };
@@ -434,7 +441,7 @@ function wallTerminal(p, m, zone, at, facing, title) {
   const part = fixtureAt(at, facing);
   const turn = [0, facing, 0];
   const outline = new THREE.Shape(corners(0.58, 0.87, 0.061).map(([x, y]) => new THREE.Vector2(x, y)));
-  p.put(m.car, new THREE.ExtrudeGeometry(outline, { depth: 0.13, bevelSize: 0.031, bevelThickness: 0.022, bevelSegments: 1 }), part(0, 0, 0.047), turn);
+  p.put(m.car, () => new THREE.ExtrudeGeometry(outline, { depth: 0.13, bevelSize: 0.031, bevelThickness: 0.022, bevelSegments: 1 }), part(0, 0, 0.047), turn);
   p.put(m.frame, BOX, part(0.197, 0, 0.192), turn, [0.077, 0.71, 0.026]);
   p.put(m.strip, BOX, part(0.197, 0, 0.214), turn, [0.047, 0.66, 0.014]);
   const [x, y, z] = part(-0.042, 0, 0.201);
@@ -794,7 +801,7 @@ function car(zone, m, stop, alerts, slats) {
   const span = TAU - 2 * open;
   const sides = 28;
   const gate = 2.1;
-  const floor = (mat, inner, outer, y) => p.put(mat, new THREE.RingGeometry(inner, outer, 32), [0, y, 0], [-Math.PI / 2, 0, 0]);
+  const floor = (mat, inner, outer, y) => p.put(mat, () => new THREE.RingGeometry(inner, outer, 32), [0, y, 0], [-Math.PI / 2, 0, 0]);
   box(g, W * 2, 0.035, W * 2, m.car, 0, -0.018, 0, false);
   box(g, DOOR, 0.038, 0.24, m.steel, 0, -0.019, -W - 0.086, false);
   box(g, W * 2, 0.04, W * 2, m.car, 0, H + 0.02, 0, false);
@@ -803,12 +810,12 @@ function car(zone, m, stop, alerts, slats) {
   floor(m.car, 0, 0.72, 0.005);
   p.put(m.trim, BOX, [0, 0.005, -W + 0.12], [0, 0, 0], [0.087, 0.009, 0.63]);
   p.put(m.round, BOX, [0, H - 0.012, 0.04], [0, 0, 0], [1.35, 0.024, 1.08]);
-  p.put(m.strip, new THREE.CircleGeometry(0.53, 24), [0, H - 0.027, 0.04], [Math.PI / 2, 0, 0]);
+  p.put(m.strip, () => new THREE.CircleGeometry(0.53, 24), [0, H - 0.027, 0.04], [Math.PI / 2, 0, 0]);
 
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(ROUND, ROUND, H - 0.14, sides, 1, true, a, span), slats);
   wall.position.y = (H + 0.10) / 2;
   g.add(wall);
-  const ring = (mat, r, y, h) => p.put(mat, new THREE.CylinderGeometry(r, r, h, sides, 1, true, a, span), [0, y, 0]);
+  const ring = (mat, r, y, h) => p.put(mat, () => new THREE.CylinderGeometry(r, r, h, sides, 1, true, a, span), [0, y, 0]);
   ring(m.base, ROUND - 0.01, 0.054, 0.11);
   ring(m.steel, ROUND - 0.017, 0.115, 0.025);
   ring(m.steel, ROUND - 0.024, H - 0.04, 0.072);

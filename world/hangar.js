@@ -205,6 +205,7 @@ export function createHangar(hud, canvas) {
     if (!ships || ships === hangar.done || now - hangar.since < SETTLE || voyage.scene()) return;
     hangar.done = ships;
     renderer.compileAsync(scene, camera).catch((error) => console.error('FAILED: the hangar did not compile.', error));
+    for (const ship of sorties.list()) sorties.craft(ship.key)?.craft.userData.spec.interior?.kept?.read();   // the rooms joined ahead of time, once the hall is up (ships/fixed.js)
   }
 
   // A ship's room is drawn only once its shaders are compiled and first used, a few milliseconds a

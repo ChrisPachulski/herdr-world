@@ -4,6 +4,7 @@ import { THREE, std, basic, box, ball, sign, text, fitFont, canvasTex } from '..
 import { QUARTERS } from './plan.js';
 import { EMPTY, WORD, ranked, alarm, alertPanel, flash, found, findable, recall, keep, hitBox } from './kit.js';
 import { port } from './turbolift.js';
+import { join, made, markOf } from '../fixed.js';
 
 const { Y, FRONT, WALL, DOOR, HEAD, TALL, FACE, TAU, QR, BR, DIVIDE, GAP, DESK, CHAIR, BED, TABLE, HEADCHAIR, BKEYS, BUNK, CHESS, TRIBBLES, DOORS } = QUARTERS;
 export const { AREAS, DOORWAYS } = QUARTERS;
@@ -16,31 +17,41 @@ export const { AREAS, DOORWAYS } = QUARTERS;
 const dummy = new THREE.Object3D();
 function pile() {
   const by = new Map();
+  const placed = ({ geometry: given, at, turn, size }) => {
+    const geometry = made(given);
+    dummy.position.set(...at);
+    dummy.rotation.set(...turn);
+    dummy.scale.set(...size);
+    dummy.updateMatrix();
+    const piece = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    piece.applyMatrix4(dummy.matrix);
+    piece.dispose();
+    return piece.attributes.position.array;
+  };
+  const joined = (pieces) => {
+    const arrays = pieces.map(placed);
+    const position = new Float32Array(arrays.reduce((sum, array) => sum + array.length, 0));
+    let at = 0;
+    for (const array of arrays) {
+      position.set(array, at);
+      at += array.length;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geometry.computeVertexNormals();
+    return geometry;
+  };
   return {
     put(material, geometry, at, turn = [0, 0, 0], size = [1, 1, 1]) {
-      dummy.position.set(...at);
-      dummy.rotation.set(...turn);
-      dummy.scale.set(...size);
-      dummy.updateMatrix();
-      const piece = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-      piece.applyMatrix4(dummy.matrix);
       if (!by.has(material)) by.set(material, []);
-      by.get(material).push(piece.attributes.position.array);
-      piece.dispose();
+      by.get(material).push({ geometry, at, turn, size });
     },
     done(parent) {
-      for (const [material, arrays] of by) {
-        const position = new Float32Array(arrays.reduce((sum, array) => sum + array.length, 0));
-        let at = 0;
-        for (const array of arrays) {
-          position.set(array, at);
-          at += array.length;
-        }
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-        geometry.computeVertexNormals();
-        parent.add(new THREE.Mesh(geometry, material));
-      }
+      const lists = [...by.values()];
+      const pieces = lists.flat();
+      const mark = pieces.reduce((sum, { at, turn, size }) => markOf(size, markOf(turn, markOf(at, sum))), 0);
+      const geometries = join({ finishes: by.size, pieces: pieces.length, mark }, () => lists.map(joined));
+      [...by.keys()].forEach((material, i) => parent.add(new THREE.Mesh(geometries[i], material)));
       by.clear();
     },
   };
@@ -221,12 +232,12 @@ function chair(p, m, at, turn, seat = m.seat, foot = m.steel) {
   const off = (dx, dz) => [at[0] + dx * c + dz * s, at[2] - dx * s + dz * c];
   p.put(foot, DISC, [at[0], Y + 0.02, at[2]], [0, 0, 0], [0.26, 0.04, 0.26]);
   p.put(foot, ROD, [at[0], Y + 0.24, at[2]], [0, 0, 0], [foot === m.steel ? 0.035 : 0.09, 0.42, foot === m.steel ? 0.035 : 0.09]);
-  p.put(foot === m.pale ? m.pale : seat, rounded(0.53, 0.51, 0.10, 0.11), [at[0], Y + 0.46, at[2]], [-Math.PI / 2, 0, turn]);
-  p.put(seat, rounded(0.47, 0.46, 0.085, 0.10), [at[0], Y + 0.505, at[2]], [-Math.PI / 2, 0, turn]);
+  p.put(foot === m.pale ? m.pale : seat, () => rounded(0.53, 0.51, 0.10, 0.11), [at[0], Y + 0.46, at[2]], [-Math.PI / 2, 0, turn]);
+  p.put(seat, () => rounded(0.47, 0.46, 0.085, 0.10), [at[0], Y + 0.505, at[2]], [-Math.PI / 2, 0, turn]);
   const [bx, bz] = off(0, -0.24);
-  p.put(foot === m.pale ? m.pale : seat, rounded(0.49, 0.57, 0.095, 0.1), [bx, Y + 0.78, bz], [-0.12, turn, 0]);
+  p.put(foot === m.pale ? m.pale : seat, () => rounded(0.49, 0.57, 0.095, 0.1), [bx, Y + 0.78, bz], [-0.12, turn, 0]);
   const [px, pz] = off(0, -0.18);
-  p.put(seat, rounded(0.42, 0.48, 0.050, 0.09), [px, Y + 0.79, pz], [-0.12, turn, 0]);
+  p.put(seat, () => rounded(0.42, 0.48, 0.050, 0.09), [px, Y + 0.79, pz], [-0.12, turn, 0]);
 }
 
 // The sessions on a viewer: one row for each of up to five, the one that needs the owner first,
@@ -342,11 +353,11 @@ function quarters(zone, m) {
   for (const z of [back + 0.04, mid, GAP - 0.04]) p.put(m.qDark, BOX, [x(DIVIDE), Y + lowTop / 2, z], [0, 0, 0], [0.24, lowTop, 0.05]);
   p.put(m.wood, BOX, [x(DIVIDE), Y + lowTop + 0.02, mid], [0, 0, 0], [0.3, 0.04, length + 0.04]);
   m.books.forEach((book, i) => p.put(book, BOX, [x(DIVIDE - 0.02), Y + 0.12 + 0.14, back + 0.3 + i * 0.065], [0, 0, i === 4 ? 0.25 : 0], [0.17, 0.25 + 0.025 * (i % 3), 0.055]));
-  p.put(m.globe, new THREE.SphereGeometry(1, 14, 10), [x(DIVIDE - 0.02), Y + 0.57, back + 0.55], [0, 0, 0], [0.07, 0.07, 0.07]);
+  p.put(m.globe, () => new THREE.SphereGeometry(1, 14, 10), [x(DIVIDE - 0.02), Y + 0.57, back + 0.55], [0, 0, 0], [0.07, 0.07, 0.07]);
   p.put(m.steel, ROD, [x(DIVIDE - 0.02), Y + 0.6, mid + 0.35], [0, 0, 0], [0.04, 0.24, 0.04]);
   p.put(m.pale, ROD, [x(DIVIDE - 0.02), Y + 0.55, mid + 0.6], [0, 0, 0], [0.06, 0.13, 0.06]);
   p.put(m.pad, BOX, [x(DIVIDE - 0.02), Y + 0.2, mid + 0.55], [0, 0.5, 0], [0.14, 0.14, 0.14]);
-  p.put(m.pale, new THREE.SphereGeometry(1, 14, 8, 0, TAU, Math.PI / 2, Math.PI / 2), [x(DIVIDE - 0.02), Y + 0.21, GAP - 0.4], [Math.PI, 0, 0], [0.09, 0.07, 0.09]);
+  p.put(m.pale, () => new THREE.SphereGeometry(1, 14, 8, 0, TAU, Math.PI / 2, Math.PI / 2), [x(DIVIDE - 0.02), Y + 0.21, GAP - 0.4], [Math.PI, 0, 0], [0.09, 0.07, 0.09]);
   p.put(m.wood, BOX, [x(DIVIDE), Y + rail, (back + GAP) / 2], [0, 0, 0], [0.12, 0.08, length]);
   p.put(m.wood, BOX, [x(DIVIDE), Y + rail / 2, GAP], [0, 0, 0], [0.12, rail, 0.1]);
   const grille = new THREE.Mesh(new THREE.PlaneGeometry(length - 0.06, rail - lowTop - 0.06), lattice());
@@ -366,21 +377,21 @@ function quarters(zone, m) {
   const bedDepth = BED.z1 - BED.z0;
   p.put(m.alcove, BOX, [x(bedU), Y + 1.23, back + 0.029], [0, 0, 0], [bedWidth + 0.02, 1.65, 0.05]);
   for (let i = 0; i < 4; i += 1) {
-    p.put(m.qDark, rounded(bedWidth - 0.10, 0.282, 0.075, 0.06), [x(bedU), Y + 0.73 + i * 0.298, back + 0.06]);
+    p.put(m.qDark, () => rounded(bedWidth - 0.10, 0.282, 0.075, 0.06), [x(bedU), Y + 0.73 + i * 0.298, back + 0.06]);
   }
-  p.put(m.qWall, rounded(bedWidth + 0.13, 0.55, bedDepth + 0.035, 0.08), [x(bedU), Y + 0.27, bedZ]);
-  p.put(m.steel, rounded(bedWidth + 0.12, 1.61, 0.062, 0.16, 0.055), [x(bedU), Y + 1.27, BED.z1 - 0.016]);
-  p.put(m.qWall, rounded(bedWidth + 0.24, 1.73, 0.075, 0.21, 0.07), [x(bedU), Y + 1.27, BED.z1 - 0.043]);
-  p.put(m.qWall, rounded(bedWidth + 0.12, bedDepth + 0.035, 0.09, 0.13), [x(bedU), Y + 2.0, bedZ], [-Math.PI / 2, 0, 0]);
+  p.put(m.qWall, () => rounded(bedWidth + 0.13, 0.55, bedDepth + 0.035, 0.08), [x(bedU), Y + 0.27, bedZ]);
+  p.put(m.steel, () => rounded(bedWidth + 0.12, 1.61, 0.062, 0.16, 0.055), [x(bedU), Y + 1.27, BED.z1 - 0.016]);
+  p.put(m.qWall, () => rounded(bedWidth + 0.24, 1.73, 0.075, 0.21, 0.07), [x(bedU), Y + 1.27, BED.z1 - 0.043]);
+  p.put(m.qWall, () => rounded(bedWidth + 0.12, bedDepth + 0.035, 0.09, 0.13), [x(bedU), Y + 2.0, bedZ], [-Math.PI / 2, 0, 0]);
   p.put(m.glow, BOX, [x(bedU), Y + 1.952, bedZ + 0.14], [0, 0, 0], [bedWidth - 0.34, 0.014, 0.062]);
-  p.put(m.sheet, rounded(bedWidth - 0.07, bedDepth - 0.095, 0.12, 0.15), [x(bedU), Y + 0.498, bedZ], [-Math.PI / 2, 0, 0]);
-  p.put(m.cover, rounded(bedWidth - 0.51, bedDepth - 0.063, 0.075, 0.095), [x(bedU + 0.22), Y + 0.566, bedZ], [-Math.PI / 2, 0, 0]);
-  p.put(m.cover, rounded(bedWidth - 0.51, 0.15, 0.025, 0.051), [x(bedU + 0.22), Y + 0.53, BED.z1 - 0.036]);
+  p.put(m.sheet, () => rounded(bedWidth - 0.07, bedDepth - 0.095, 0.12, 0.15), [x(bedU), Y + 0.498, bedZ], [-Math.PI / 2, 0, 0]);
+  p.put(m.cover, () => rounded(bedWidth - 0.51, bedDepth - 0.063, 0.075, 0.095), [x(bedU + 0.22), Y + 0.566, bedZ], [-Math.PI / 2, 0, 0]);
+  p.put(m.cover, () => rounded(bedWidth - 0.51, 0.15, 0.025, 0.051), [x(bedU + 0.22), Y + 0.53, BED.z1 - 0.036]);
   const pillow = new THREE.SphereGeometry(1, 16, 10);
   p.put(m.sheet, pillow, [x(BED.u0 + 0.31), Y + 0.63, bedZ], [0, 0, -R.side * 0.13], [0.23, 0.105, 0.39]);
-  p.put(m.pad, rounded(0.95, 0.38, 0.075, 0.11), [x(BED.u0 + 0.10), Y + 0.67, bedZ], [0, Math.PI / 2, 0]);
+  p.put(m.pad, () => rounded(0.95, 0.38, 0.075, 0.11), [x(BED.u0 + 0.10), Y + 0.67, bedZ], [0, Math.PI / 2, 0]);
   for (const du of [-0.70, 0, 0.70]) {
-    p.put(m.qDark, rounded(0.65, 0.26, 0.035, 0.046), [x(bedU + du), Y + 0.24, BED.z1 + 0.035]);
+    p.put(m.qDark, () => rounded(0.65, 0.26, 0.035, 0.046), [x(bedU + du), Y + 0.24, BED.z1 + 0.035]);
     p.put(m.frame, BOX, [x(bedU + du), Y + 0.29, BED.z1 + 0.057], [0, 0, 0], [0.16, 0.027, 0.026]);
   }
   p.put(m.steel, DISC, [x(BED.u0 + 0.26), Y + 1.29, back + 0.108], [Math.PI / 2, 0, 0], [0.079, 0.045, 0.079]);
@@ -393,7 +404,7 @@ function quarters(zone, m) {
   p.put(m.steel, DISC, [x(cab.u), Y + 0.82, cab.z1 - 0.45], [0, 0, 0], [0.12, 0.04, 0.12]);
   p.put(m.qDark, ROD, [x(cab.u), Y + 0.95, cab.z1 - 0.45], [0, 0, 0], [0.025, 0.24, 0.025]);
   // Things kept on the cabinet: a bowl, a small bronze figure on a plinth.
-  p.put(m.pale, new THREE.SphereGeometry(1, 16, 8, 0, TAU, Math.PI / 2, Math.PI / 2), [x(cab.u), Y + 0.92, cab.z0 + 1.2], [0, 0, 0], [0.16, 0.1, 0.16]);
+  p.put(m.pale, () => new THREE.SphereGeometry(1, 16, 8, 0, TAU, Math.PI / 2, Math.PI / 2), [x(cab.u), Y + 0.92, cab.z0 + 1.2], [0, 0, 0], [0.16, 0.1, 0.16]);
   p.put(m.black, BOX, [x(cab.u), Y + 0.84, cab.z0 + 1.65], [0, 0, 0], [0.14, 0.08, 0.14]);
   p.put(m.wood, ROD, [x(cab.u), Y + 1.0, cab.z0 + 1.65], [0, 0, 0.2], [0.03, 0.26, 0.03]);
   // The Saurian brandy: a tall blue bottle and a glass.
@@ -410,19 +421,19 @@ function quarters(zone, m) {
   pour.scale.y = 0.05;
   brandy.add(pour);
   // Moulded desk and lit shelf, with the live viewer inset into the back of the desk.
-  p.put(m.qWall, rounded(DESK.w + 0.08, DESK.d + 0.09, 0.11, 0.18), [x(DESK.u), Y + 0.716, DESK.z], [-Math.PI / 2, 0, 0]);
-  p.put(m.top, rounded(DESK.w - 0.10, DESK.d - 0.04, 0.029, 0.15), [x(DESK.u), Y + 0.766, DESK.z - 0.005], [-Math.PI / 2, 0, 0]);
+  p.put(m.qWall, () => rounded(DESK.w + 0.08, DESK.d + 0.09, 0.11, 0.18), [x(DESK.u), Y + 0.716, DESK.z], [-Math.PI / 2, 0, 0]);
+  p.put(m.top, () => rounded(DESK.w - 0.10, DESK.d - 0.04, 0.029, 0.15), [x(DESK.u), Y + 0.766, DESK.z - 0.005], [-Math.PI / 2, 0, 0]);
   for (const k of [-1, 1]) {
-    p.put(m.qWall, rounded(0.17, 0.68, DESK.d - 0.13, 0.065), [x(DESK.u + k * (DESK.w / 2 - 0.13)), Y + 0.34, DESK.z + 0.045]);
+    p.put(m.qWall, () => rounded(0.17, 0.68, DESK.d - 0.13, 0.065), [x(DESK.u + k * (DESK.w / 2 - 0.13)), Y + 0.34, DESK.z + 0.045]);
   }
-  p.put(m.wood, rounded(DESK.w + 0.14, 0.41, 0.10, 0.07), [x(DESK.u), Y + 1.86, fore - 0.076]);
-  for (const y of [1.63, 2.09]) p.put(m.qWall, rounded(DESK.w + 0.20, 0.08, 0.29, 0.036), [x(DESK.u), Y + y, fore - 0.14]);
+  p.put(m.wood, () => rounded(DESK.w + 0.14, 0.41, 0.10, 0.07), [x(DESK.u), Y + 1.86, fore - 0.076]);
+  for (const y of [1.63, 2.09]) p.put(m.qWall, () => rounded(DESK.w + 0.20, 0.08, 0.29, 0.036), [x(DESK.u), Y + y, fore - 0.14]);
   p.put(m.glow, BOX, [x(DESK.u), Y + 2.045, fore - 0.21], [0, 0, 0], [DESK.w - 0.25, 0.012, 0.062]);
   m.books.forEach((book, i) => p.put(book, BOX, [x(DESK.u - 0.6 + i * 0.072), Y + 1.79, fore - 0.15], [0, 0, 0], [0.06, 0.24 + 0.02 * (i % 3), 0.17]));
   const lamp = [x(DESK.u + 0.61), Y, DESK.z + 0.12];
   p.put(m.steel, DISC, [lamp[0], Y + 0.79, lamp[2]], [0, 0, 0], [0.081, 0.037, 0.081]);
   p.put(m.steel, ROD, [lamp[0], Y + 0.93, lamp[2]], [0, 0, 0], [0.018, 0.25, 0.018]);
-  p.put(m.steel, new THREE.CylinderGeometry(0.048, 0.13, 0.054, 22), [lamp[0], Y + 1.055, lamp[2]]);
+  p.put(m.steel, () => new THREE.CylinderGeometry(0.048, 0.13, 0.054, 22), [lamp[0], Y + 1.055, lamp[2]]);
   p.put(m.glow, DISC, [lamp[0], Y + 1.024, lamp[2]], [0, 0, 0], [0.104, 0.013, 0.104]);
   const view = viewer(512, 304, "CAPTAIN'S DESK");
   const holder = new THREE.Group();
@@ -430,8 +441,8 @@ function quarters(zone, m) {
   holder.rotation.set(0.05, Math.PI, 0);
   zone.add(holder);
   const recess = pile();
-  recess.put(m.steel, rounded(1.08, 0.56, 0.075, 0.075), [0, 0, 0]);
-  recess.put(m.black, rounded(0.998, 0.48, 0.036, 0.055), [0, 0, 0.039]);
+  recess.put(m.steel, () => rounded(1.08, 0.56, 0.075, 0.075), [0, 0, 0]);
+  recess.put(m.black, () => rounded(0.998, 0.48, 0.036, 0.055), [0, 0, 0.039]);
   recess.done(holder);
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.42), view.material);
   glass.position.z = 0.060;
@@ -452,7 +463,7 @@ function quarters(zone, m) {
   zone.add(seat);
   const cp = pile();
   chair(cp, m, [x(CHAIR.u), Y, CHAIR.z], 0, m.pad);
-  for (const k of [-1, 1]) cp.put(m.pad, rounded(0.09, 0.15, 0.32, 0.035), [x(CHAIR.u) + k * 0.264, Y + 0.61, CHAIR.z - 0.03]);
+  for (const k of [-1, 1]) cp.put(m.pad, () => rounded(0.09, 0.15, 0.32, 0.035), [x(CHAIR.u) + k * 0.264, Y + 0.61, CHAIR.z - 0.03]);
   cp.done(seat);
   // A table and a chair by the door, and on the table the three-level chess set: three glass
   // boards one over another on a post, the pieces on them.
@@ -527,8 +538,8 @@ function quarters(zone, m) {
   p.put(m.wood, BOX, [x((WALL + 14.3) / 2), Y + 0.82, back + 0.055], [0, 0, 0], [14.3 - WALL, 0.055, 0.032]);
   for (const k of [-1, 1]) {
     const z = R.z + k * (DOOR / 2 + 0.12);
-    p.put(m.steel, rounded(0.11, 1.78, 0.064, 0.045), [x(WALL + 0.097), Y + 1.07, z], [0, Math.PI / 2, 0]);
-    p.put(m.glow, rounded(0.046, 1.66, 0.022, 0.017), [x(WALL + 0.137), Y + 1.07, z], [0, Math.PI / 2, 0]);
+    p.put(m.steel, () => rounded(0.11, 1.78, 0.064, 0.045), [x(WALL + 0.097), Y + 1.07, z], [0, Math.PI / 2, 0]);
+    p.put(m.glow, () => rounded(0.046, 1.66, 0.022, 0.017), [x(WALL + 0.137), Y + 1.07, z], [0, Math.PI / 2, 0]);
   }
   for (const u of [13.0, 16.2, 19.1]) {
     for (const k of [-1, 1]) {
@@ -579,14 +590,14 @@ function briefing(zone, m) {
     for (const u of [13.7, 16.0, 18.3]) p.put(m.cool, BOX, [x(u), Y + TALL - 0.101, z], [0, 0, 0], [1.9, 0.017, 0.157]);
   }
   // The long table on two pedestals, with a steel edge.
-  p.put(m.table, rounded(TABLE.long, TABLE.wide, 0.064, 0.30), [x(TABLE.u), Y + TABLE.top - 0.032, TABLE.z], [-Math.PI / 2, 0, 0]);
-  p.put(m.steel, rounded(TABLE.long + 0.018, TABLE.wide + 0.02, 0.031, 0.31), [x(TABLE.u), Y + TABLE.top - 0.074, TABLE.z], [-Math.PI / 2, 0, 0]);
-  p.put(m.pale, rounded(TABLE.long - 0.12, TABLE.wide - 0.11, 0.11, 0.27), [x(TABLE.u), Y + TABLE.top - 0.144, TABLE.z], [-Math.PI / 2, 0, 0]);
+  p.put(m.table, () => rounded(TABLE.long, TABLE.wide, 0.064, 0.30), [x(TABLE.u), Y + TABLE.top - 0.032, TABLE.z], [-Math.PI / 2, 0, 0]);
+  p.put(m.steel, () => rounded(TABLE.long + 0.018, TABLE.wide + 0.02, 0.031, 0.31), [x(TABLE.u), Y + TABLE.top - 0.074, TABLE.z], [-Math.PI / 2, 0, 0]);
+  p.put(m.pale, () => rounded(TABLE.long - 0.12, TABLE.wide - 0.11, 0.11, 0.27), [x(TABLE.u), Y + TABLE.top - 0.144, TABLE.z], [-Math.PI / 2, 0, 0]);
   for (const k of [-1, 1]) {
     const xPedestal = x(TABLE.u + k * 1.3);
-    p.put(m.pale, rounded(0.31, 0.67, 0.58, 0.08), [xPedestal, Y + 0.33, TABLE.z]);
-    p.put(m.steel, rounded(0.58, 0.96, 0.06, 0.15), [xPedestal, Y + 0.036, TABLE.z], [-Math.PI / 2, 0, 0]);
-    p.put(m.bRib, rounded(0.037, 0.34, 0.034, 0.014), [xPedestal, Y + 0.30, TABLE.z + 0.295]);
+    p.put(m.pale, () => rounded(0.31, 0.67, 0.58, 0.08), [xPedestal, Y + 0.33, TABLE.z]);
+    p.put(m.steel, () => rounded(0.58, 0.96, 0.06, 0.15), [xPedestal, Y + 0.036, TABLE.z], [-Math.PI / 2, 0, 0]);
+    p.put(m.bRib, () => rounded(0.037, 0.34, 0.034, 0.014), [xPedestal, Y + 0.30, TABLE.z + 0.295]);
   }
   // The chairs round it: four down each side, and one at its head.
   for (let i = 0; i < 4; i += 1) {
@@ -631,9 +642,9 @@ function briefing(zone, m) {
     holder.add(glass);
   }
   // The case: a three-sided prism whose sides the screens lie on.
-  triPile.put(m.black, new THREE.CylinderGeometry(apothem * 2, apothem * 2, faceH + 0.02, 3), [0, 0, 0], [0, Math.PI / 6, 0]);
-  triPile.put(m.trim, new THREE.CylinderGeometry(apothem * 2.1, apothem * 2.1, 0.03, 3), [0, faceH / 2 + 0.02, 0], [0, Math.PI / 6, 0]);
-  triPile.put(m.black, new THREE.CylinderGeometry(apothem * 2.1, apothem * 1.6, 0.06, 3), [0, -faceH / 2 - 0.03, 0], [0, Math.PI / 6, 0]);
+  triPile.put(m.black, () => new THREE.CylinderGeometry(apothem * 2, apothem * 2, faceH + 0.02, 3), [0, 0, 0], [0, Math.PI / 6, 0]);
+  triPile.put(m.trim, () => new THREE.CylinderGeometry(apothem * 2.1, apothem * 2.1, 0.03, 3), [0, faceH / 2 + 0.02, 0], [0, Math.PI / 6, 0]);
+  triPile.put(m.black, () => new THREE.CylinderGeometry(apothem * 2.1, apothem * 1.6, 0.06, 3), [0, -faceH / 2 - 0.03, 0], [0, Math.PI / 6, 0]);
   triPile.done(tri);
   // The library computer's station by the far wall, the framed viewer of the sessions over it,
   // and the ship's chart on the doorway's wall.
@@ -670,8 +681,8 @@ function briefing(zone, m) {
   big.position.set(x(R.far - 0.045), Y + 1.72, R.z);
   big.rotation.y = -R.side * Math.PI / 2;
   zone.add(big);
-  p.put(m.steel, rounded(2.58, 1.16, 0.08, 0.09, 0.07), [x(R.far - 0.06), Y + 1.72, R.z], [0, -R.side * Math.PI / 2, 0]);
-  p.put(m.frame, rounded(2.48, 1.08, 0.024, 0.063, 0.038), [x(R.far - 0.091), Y + 1.72, R.z], [0, -R.side * Math.PI / 2, 0]);
+  p.put(m.steel, () => rounded(2.58, 1.16, 0.08, 0.09, 0.07), [x(R.far - 0.06), Y + 1.72, R.z], [0, -R.side * Math.PI / 2, 0]);
+  p.put(m.frame, () => rounded(2.48, 1.08, 0.024, 0.063, 0.038), [x(R.far - 0.091), Y + 1.72, R.z], [0, -R.side * Math.PI / 2, 0]);
   p.put(m.cool, BOX, [x(R.far - 0.105), Y + 2.32, R.z], [0, 0, 0], [0.016, 0.023, 2.28]);
   // The windows in the outer walls: one in the far wall beside the viewer, and two in the long wall
   // away from the ship's middle, between its ribs.
