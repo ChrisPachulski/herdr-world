@@ -66,6 +66,7 @@ else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
     await closed;
     rmSync(home, { recursive: true, force: true });
   });
+  process.once('exit', () => child.kill());
   let logText = '';
   child.stderr.on('data', (chunk) => { logText += chunk; });
   await new Promise((resolve, reject) => {
@@ -124,6 +125,8 @@ export async function startBridge(t, { args = [], env = {}, ready }) {
     child.kill();
     await closed;
   });
+  // A test run cut short never reaches its after hooks: the bridge must not outlive it.
+  process.once('exit', () => child.kill());
   let said = '';
   child.stderr.on('data', (chunk) => { said += chunk; });
   await new Promise((resolve, reject) => {

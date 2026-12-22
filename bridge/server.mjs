@@ -46,7 +46,7 @@ export { parseDialog } from './live.mjs';
 import { CATALOG } from '../world/ships/catalog.js';
 import { LEVELS, DEFAULT } from '../world/graphics.js';
 import { createHerdr, foundLines, notInstalled, reason } from './herdr.mjs';
-import { createDemo, demoFleet } from './demo.mjs';
+import { createDemo, demoFleet, demoOptions } from './demo.mjs';
 export { notInstalled } from './herdr.mjs';
 import { tidyName, defaultTab, defaultSpace, mayName, due, screenText, sessionPrompt, spacePrompt, findClaude, asker, RECHECK } from './names.mjs';
 
@@ -139,8 +139,13 @@ const TOLD_FRESH = 300000;                          // ms a reading of them is t
 const CLAIM_LIFE = 600000;                          // ms a claim for a ship is kept waiting for its space
 const ID = /^[A-Za-z0-9]{1,24}$/;                   // a Herdr workspace id, or a ship's
 
-// This machine's fleet.json (not in git), else the example fleet that ships with the code.
-const fleetFile = DEMO ? path.join(root, 'fleet.example.json') : process.env.HERDR_WORLD_FLEET || [path.join(root, 'fleet.json'), path.join(root, 'fleet.example.json')].find((f) => existsSync(f));
+// Where the bridge keeps its own files. The demo keeps its own apart, under the system's
+// temporary folder, so a look at the demo never changes what the owner's bridge has kept.
+const keepDir = process.env.HERDR_WORLD_KEEP || (DEMO ? path.join(os.tmpdir(), `herdr-world-demo-${typeof process.getuid === 'function' ? process.getuid() : 'me'}`) : path.join(os.homedir(), '.config', 'herdr-world'));
+// This machine's fleet.json: beside the code in a checkout (not in git), or in the keep folder
+// for a copy that was installed as a package and has no folder of its own to edit; else the
+// example fleet that ships with the code.
+const fleetFile = DEMO ? path.join(root, 'fleet.example.json') : process.env.HERDR_WORLD_FLEET || [path.join(root, 'fleet.json'), path.join(keepDir, 'fleet.json'), path.join(root, 'fleet.example.json')].find((f) => existsSync(f));
 const onExample = !DEMO && !process.env.HERDR_WORLD_FLEET && fleetFile === path.join(root, 'fleet.example.json');
 const config = DEMO ? demoFleet(JSON.parse(await readFile(fleetFile, 'utf8')), os.hostname().split('.')[0]) : exampleHub(JSON.parse(await readFile(fleetFile, 'utf8')), os.hostname(), onExample);
 
@@ -169,9 +174,6 @@ export function exampleHub(config, hostname, usingExample) {
 // { engine, checks: 'reviewed' | 'none', says, runs }. The list edited on the page is kept in
 // launchers.json in the keep folder and wins over fleet.json's; with neither, plain claude and
 // codex are offered.
-// Where the bridge keeps its own files. The demo keeps its own apart, under the system's
-// temporary folder, so a look at the demo never changes what the owner's bridge has kept.
-const keepDir = process.env.HERDR_WORLD_KEEP || (DEMO ? path.join(os.tmpdir(), `herdr-world-demo-${typeof process.getuid === 'function' ? process.getuid() : 'me'}`) : path.join(os.homedir(), '.config', 'herdr-world'));
 const launcherFile = path.join(keepDir, 'launchers.json');
 let { launchers, launcherInfo } = cleanLaunchers(existsSync(launcherFile) ? readJsonOr(launcherFile, config) : config);
 const fleet = config.machines.map((machine) => ({
@@ -222,7 +224,7 @@ function pace() {
 // The demo's stand-in fleet, and the one way to Herdr. In the demo every call ends in the
 // stand-in; otherwise in the herdr or hc command, checked for a version and a shape this
 // bridge knows (bridge/herdr.mjs).
-const demo = DEMO ? createDemo({ log: process.env.HERDR_WORLD_DEMO_LOG || path.join(keepDir, 'demo-input.jsonl') }) : null;
+const demo = DEMO ? createDemo({ log: process.env.HERDR_WORLD_DEMO_LOG || path.join(keepDir, 'demo-input.jsonl'), ...demoOptions(process.env) }) : null;
 const herdr = createHerdr({ bin: process.env.HERDR_BIN || null, standIn: demo });
 
 function label(machine) {
@@ -2183,7 +2185,7 @@ if (MAIN) {
       console.log(`  and is written to ${process.env.HERDR_WORLD_DEMO_LOG || path.join(keepDir, 'demo-input.jsonl')}`);
     } else if (!said.error && herdr.found.state !== 'missing') console.log(said.lines.join('\n'));
     for (const machine of fleet) console.log(`  ${machine.name}: ${machine.source.kind === 'remote' ? `saved machine ${machine.source.label}` : machine.source.kind === 'local' ? 'this machine' : 'no source'}`);
-    if (onExample) console.log(`  using fleet.example.json: this machine stands at the hub as ${fleet.find((machine) => machine.slot === 'hub')?.name}. Copy it to fleet.json to name your own machines.`);
+    if (onExample) console.log(`  using fleet.example.json: this machine stands at the hub as ${fleet.find((machine) => machine.slot === 'hub')?.name}. Copy it to fleet.json, here or in ${keepDir}, to name your own machines.`);
     if (askModel) console.log(`  names sessions and spaces with ${claudeBin}: each idle session's recent screen text goes to Claude Haiku ("names": false in the fleet file turns this off)`);
     else if (DEMO) console.log('  the demo names nothing: its names are made up already');
     else if (!namingOn(config, process.env)) console.log('  sessions and spaces are not named ("names": true in the fleet file turns it on)');

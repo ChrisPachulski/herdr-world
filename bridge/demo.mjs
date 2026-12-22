@@ -59,7 +59,7 @@ const QUESTIONS = {
   },
   cache: {
     kind: 'numbered',
-    head: ['☐ Cache'],
+    head: [],
     question: 'Which cache should the made-up search index use?',
     options: [
       ['In-memory LRU (Recommended)', 'Fastest to build. It is lost on restart, so the first query after a deploy is slow.'],
@@ -178,7 +178,19 @@ export function demoQuestions() {
   }));
 }
 
-export function createDemo({ now = Date.now, log = null, seed = 20261222 } = {}) {
+// What the environment asks of the demo, for the command that takes the README's pictures
+// (docs/media/record.mjs): HERDR_WORLD_DEMO_HOLD=1 stops the made-up fleet's clock where it
+// starts, so two pictures taken minutes apart show the same moment, and HERDR_WORLD_DEMO_ASK
+// names sessions, comma-separated, that start at their question.
+export function demoOptions(env) {
+  const began = Date.now();
+  return {
+    ...(env.HERDR_WORLD_DEMO_HOLD === '1' && { now: () => began }),
+    asking: String(env.HERDR_WORLD_DEMO_ASK ?? '').split(',').map((name) => name.trim()).filter(Boolean),
+  };
+}
+
+export function createDemo({ now = Date.now, log = null, seed = 20261222, asking = [] } = {}) {
   const roll = dice(seed);
   const between = (low, high) => Math.round((low + roll() * (high - low)) * 1000);
   const machines = new Map();                         // label -> { id, seq, spaces: [], made: 0 }
@@ -216,7 +228,7 @@ export function createDemo({ now = Date.now, log = null, seed = 20261222 } = {})
     for (const [name, folder, sessions] of spaces) {
       const space = { id: `w${(machine.made += 1)}`, label: name, folder: `${HOME}/${folder}`, sessions: [], shells: [], panes: 0, tabs: 0 };
       machine.spaces.push(space);
-      for (const [who, at] of sessions) session(machine, space, who, at);
+      for (const [who, at] of sessions) session(machine, space, who, asking.includes(who) ? 'q' : at);
     }
   }
 
@@ -268,8 +280,8 @@ export function createDemo({ now = Date.now, log = null, seed = 20261222 } = {})
     const lines = [' ▐▛███▜▌   Stand-in for Claude Code', '▝▜█████▛▘  herdr-world demo', `  ▘▘ ▝▝    ${item.cwd.replace('/home/demo', '~')}`, '', `  ${SAYS}`, '', ...item.past, ...transcript(item, at)];
     if (item.status === 'blocked') return [...lines, ...dialogLines(QUESTIONS[item.work.ask], item.pointer)];
     if (item.status === 'working') {
-      const doing = item.replying ? 'Answering as the stand-in' : item.work.task ? item.work.task.replace(/^\w/, (c) => c.toUpperCase()) : 'Working';
-      lines.push(`✶ Pondering… (${doing} · ${clock(at - item.began)} · ↓ ${(1.2 + (at - item.began) / 9000).toFixed(1)}k tokens)`, '');
+      // The spinner, as Claude Code draws it: how long it has been at it comes first.
+      lines.push(`✶ Pondering… (${clock(at - item.began)} · ↓ ${(1.2 + (at - item.began) / 9000).toFixed(1)}k tokens)`, '');
     }
     return [...lines, RULE, '❯ ', RULE, `  [DEMO] Stand-in (made up) │ ${project} │ ctx ${item.context}% ${'█'.repeat(Math.round(item.context / 10)).padEnd(10, '░')}`, '  ⏵⏵ accept edits on (shift+tab to cycle)'];
   }

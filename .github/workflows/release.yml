@@ -1,0 +1,38 @@
+# A tagged release: pushing a tag v<version> runs the tests, packs the package and attaches
+# the tarball to a GitHub release of that tag. The tag must be the version in package.json and
+# in herdr-plugin.toml.
+#
+# It does not publish to npm unless the repository variable NPM_PUBLISH is set to "yes" and the
+# secret NPM_TOKEN is there: whether to publish, and under which name, is the owner's call.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag is the package's and the plugin's version
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          test "$(node -p "require('./package.json').version")" = "$version"
+          grep -qx "version = \"$version\"" herdr-plugin.toml
+      - run: node tests/run.mjs fast
+      - name: Pack
+        run: npm pack
+      - name: A GitHub release with the tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" herdr-world-*.tgz --title "herdr-world ${GITHUB_REF_NAME#v}" --generate-notes
+      - name: Publish to npm (only when the owner has turned it on)
+        if: vars.NPM_PUBLISH == 'yes'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" > "$RUNNER_TEMP/npmrc"
+          npm publish --userconfig "$RUNNER_TEMP/npmrc" herdr-world-*.tgz
