@@ -1,0 +1,2404 @@
+=== ask 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE ask␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mColour
+
+  Which colour should the header be?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mBlue␛[39m
+       ␛[38;5;248mMatches the logo and the footer␛[39m
+    ␛[38;5;248m2.␛[39m Green
+       ␛[38;5;248mMatches the buttons␛[39m
+    ␛[38;5;248m3.␛[39m Leave it as it is
+       ␛[38;5;248mNo change to the page␛[39m
+    ␛[38;5;248m4. Type something else␛[39m
+
+  ␛[38;5;248m↑/↓ to navigate · enter to select · esc to cancel␛[39m
+=== ask 100x8 ink
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mColour
+
+  Which colour should the header be?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mBlue␛[39m
+       ␛[38;5;248mMatches the logo and the footer␛[39m
+  ␛[38;5;248m+3 more options␛[39m
+  ␛[38;5;248m↑/↓ to navigate · enter to select · esc to cancel␛[39m
+=== ask 28x16 ink
+────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mColour
+
+  ␛[2m│␛[0m Which colour should
+  ␛[2m│␛[0m the header be?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mBlue␛[39m
+       ␛[38;5;248mMatches the logo ␛[39m
+       ␛[38;5;248mand the footer␛[39m
+    ␛[38;5;248m2.␛[39m Green
+       ␛[38;5;248mMatches the buttons␛[39m
+    ␛[38;5;248m3.␛[39m Leave it as it is
+       ␛[38;5;248mNo change to the ␛[39m
+       ␛[38;5;248mpage␛[39m
+    ␛[38;5;248m4. Type something else␛[39m
+
+  ␛[38;5;248mesc to cancel␛[39m
+=== ask 32x46 ink
+           ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mAPI Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE ask␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mColour
+
+  ␛[2m│␛[0m Which colour should the
+  ␛[2m│␛[0m header be?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mBlue␛[39m
+       ␛[38;5;248mMatches the logo and ␛[39m
+       ␛[38;5;248mthe footer␛[39m
+    ␛[38;5;248m2.␛[39m Green
+       ␛[38;5;248mMatches the buttons␛[39m
+    ␛[38;5;248m3.␛[39m Leave it as it is
+       ␛[38;5;248mNo change to the page␛[39m
+    ␛[38;5;248m4. Type something else␛[39m
+
+  ␛[38;5;248mesc to cancel␛[39m
+=== ask 40x12 ink
+────────────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mColour
+
+  Which colour should the header be?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mBlue␛[39m
+       ␛[38;5;248mMatches the logo and the footer␛[39m
+  ␛[38;5;248m↓␛[39m ␛[38;5;248m2.␛[39m Green
+       ␛[38;5;248mMatches the buttons␛[39m
+  ␛[38;5;248m+2 more options␛[39m
+  ␛[38;5;248menter to select · esc to cancel␛[39m
+=== ask 54x40 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE ask␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mColour
+
+  Which colour should the header be?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mBlue␛[39m
+       ␛[38;5;248mMatches the logo and the footer␛[39m
+    ␛[38;5;248m2.␛[39m Green
+       ␛[38;5;248mMatches the buttons␛[39m
+    ␛[38;5;248m3.␛[39m Leave it as it is
+       ␛[38;5;248mNo change to the page␛[39m
+    ␛[38;5;248m4. Type something else␛[39m
+
+  ␛[38;5;248m↑/↓ to navigate · enter to select · esc to cancel␛[39m
+=== ask 60x10 ink
+────────────────────────────────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mColour
+
+  Which colour should the header be?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mBlue␛[39m
+       ␛[38;5;248mMatches the logo and the footer␛[39m
+  ␛[38;5;248m+3 more options␛[39m
+  ␛[38;5;248m↑/↓ to navigate · enter to select · esc to cancel␛[39m
+=== asklong 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE asklong␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mOld records
+
+  How should the old records be handled when the new store goes live next week?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mCopy them all across (Recommended)␛[39m
+       ␛[38;5;248mEvery record is copied during the night. It takes about four hours and nothing is lost, but␛[39m
+       ␛[38;5;248mthe store is read only while it runs.␛[39m
+    ␛[38;5;248m2.␛[39m Copy the last year
+       ␛[38;5;248mOnly records touched in the last twelve months are copied; the rest stay in the old store, ␛[39m
+       ␛[38;5;248mwhich is kept for reading.␛[39m
+    ␛[38;5;248m3.␛[39m Start empty
+       ␛[38;5;248mNothing is copied. The old store is switched off at the end of the month.␛[39m
+    ␛[38;5;248m4.␛[39m Ask me again later
+       ␛[38;5;248mNo decision now; the work carries on with the parts that do not depend on it.␛[39m
+    ␛[38;5;248m5. Type something else␛[39m
+
+  ␛[38;5;248m↑/↓ to navigate · enter to select · esc to cancel␛[39m
+=== asklong 100x8 ink
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mOld records
+
+  How should the old records be handled when the new store goes live next week?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mCopy them all across (Recommended)␛[39m
+       ␛[38;5;248mEvery record is copied during the night. It takes about four hours and nothing is lost, but␛[39m
+       ␛[38;5;248mthe store is read only while it runs.␛[39m
+␛[38;5;220m ↑ 1 more line␛[38;5;248m · ␛[38;5;220m+4 more options ␛[39m
+  ␛[38;5;248m↑/↓ to navigate · enter to select · esc to cancel␛[39m
+=== asklong 28x16 ink
+  ␛[2m│␛[0m goes live next week?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mCopy them all ␛[39m
+       ␛[38;5;153macross ␛[39m
+       ␛[38;5;153m(Recommended)␛[39m
+       ␛[38;5;248mEvery record is ␛[39m
+       ␛[38;5;248mcopied during the ␛[39m
+       ␛[38;5;248mnight. It takes ␛[39m
+       ␛[38;5;248mabout four hours ␛[39m
+       ␛[38;5;248mand nothing is ␛[39m
+       ␛[38;5;248mlost, but the store␛[39m
+       ␛[38;5;248mis read only while␛[39m
+       ␛[38;5;248mit runs.␛[39m
+    ␛[38;5;248m↓ 4 more␛[39m
+
+␛[38;5;220m ↑ 6 more lines ␛[39m
+  ␛[38;5;248mesc to cancel␛[39m
+=== asklong 32x46 ink
+           ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mAPI Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE asklong␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mOld records
+
+  ␛[2m│␛[0m How should the old records
+  ␛[2m│␛[0m be handled when the new
+  ␛[2m│␛[0m store goes live next week?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mCopy them all across ␛[39m
+       ␛[38;5;153m(Recommended)␛[39m
+       ␛[38;5;248mEvery record is copied ␛[39m
+       ␛[38;5;248mduring the night. It ␛[39m
+       ␛[38;5;248mtakes about four hours ␛[39m
+       ␛[38;5;248mand nothing is lost, ␛[39m
+       ␛[38;5;248mbut the store is read ␛[39m
+       ␛[38;5;248monly while it runs.␛[39m
+    ␛[38;5;248m2.␛[39m Copy the last year
+       ␛[38;5;248mOnly records touched in␛[39m
+       ␛[38;5;248mthe last twelve months␛[39m
+       ␛[38;5;248mare copied; the rest ␛[39m
+       ␛[38;5;248mstay in the old store, ␛[39m
+       ␛[38;5;248mwhich is kept for ␛[39m
+       ␛[38;5;248mreading.␛[39m
+    ␛[38;5;248m3.␛[39m Start empty
+       ␛[38;5;248mNothing is copied. The ␛[39m
+       ␛[38;5;248mold store is switched ␛[39m
+       ␛[38;5;248moff at the end of the ␛[39m
+       ␛[38;5;248mmonth.␛[39m
+    ␛[38;5;248m4.␛[39m Ask me again later
+       ␛[38;5;248mNo decision now; the ␛[39m
+       ␛[38;5;248mwork carries on with ␛[39m
+       ␛[38;5;248mthe parts that do not ␛[39m
+       ␛[38;5;248mdepend on it.␛[39m
+    ␛[38;5;248m5. Type something else␛[39m
+
+  ␛[38;5;248mesc to cancel␛[39m
+=== asklong 40x12 ink
+  ␛[2m│␛[0m live next week?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mCopy them all across ␛[39m
+       ␛[38;5;153m(Recommended)␛[39m
+       ␛[38;5;248mEvery record is copied during ␛[39m
+       ␛[38;5;248mthe night. It takes about four ␛[39m
+       ␛[38;5;248mhours and nothing is lost, but ␛[39m
+       ␛[38;5;248mthe store is read only while it␛[39m
+       ␛[38;5;248mruns.␛[39m
+    ␛[38;5;248m↓ 4 more␛[39m
+
+␛[38;5;220m ↑ 5 more lines ␛[39m
+  ␛[38;5;248menter to select · esc to cancel␛[39m
+=== asklong 54x40 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE asklong␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mOld records
+
+  ␛[2m│␛[0m How should the old records be handled when the
+  ␛[2m│␛[0m new store goes live next week?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mCopy them all across (Recommended)␛[39m
+       ␛[38;5;248mEvery record is copied during the night. It ␛[39m
+       ␛[38;5;248mtakes about four hours and nothing is lost, ␛[39m
+       ␛[38;5;248mbut the store is read only while it runs.␛[39m
+    ␛[38;5;248m2.␛[39m Copy the last year
+       ␛[38;5;248mOnly records touched in the last twelve ␛[39m
+       ␛[38;5;248mmonths are copied; the rest stay in the old ␛[39m
+       ␛[38;5;248mstore, which is kept for reading.␛[39m
+    ␛[38;5;248m3.␛[39m Start empty
+       ␛[38;5;248mNothing is copied. The old store is switched ␛[39m
+       ␛[38;5;248moff at the end of the month.␛[39m
+    ␛[38;5;248m4.␛[39m Ask me again later
+       ␛[38;5;248mNo decision now; the work carries on with the␛[39m
+       ␛[38;5;248mparts that do not depend on it.␛[39m
+    ␛[38;5;248m5. Type something else␛[39m
+
+  ␛[38;5;248m↑/↓ to navigate · enter to select · esc to cancel␛[39m
+=== asklong 60x10 ink
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mOld records
+
+  ␛[2m│␛[0m How should the old records be handled when the new
+  ␛[2m│␛[0m store goes live next week?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mCopy them all across (Recommended)␛[39m
+       ␛[38;5;248mEvery record is copied during the night. It takes ␛[39m
+       ␛[38;5;248mabout four hours and nothing is lost, but the store␛[39m
+       ␛[38;5;248mis read only while it runs.␛[39m
+␛[38;5;220m ↑ 1 more line␛[38;5;248m · ␛[38;5;220m+4 more options ␛[39m
+  ␛[38;5;248m↑/↓ to navigate · enter to select · esc to cancel␛[39m
+=== askmulti 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE askmulti␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mChecks
+
+  Which checks should run before each release?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m [ ] ␛[38;5;153mUnit tests␛[39m
+           ␛[38;5;248mAbout a minute␛[39m
+    ␛[38;5;248m2.␛[39m [ ] Browser tests
+           ␛[38;5;248mAbout ten minutes␛[39m
+    ␛[38;5;248m3.␛[39m [ ] Spelling
+           ␛[38;5;248mA few seconds␛[39m
+    ␛[38;5;248m4. ␛[39m[ ] ␛[38;5;248mType something else␛[39m
+       ␛[1mSubmit␛[0m
+
+  ␛[38;5;248m↑/↓ to navigate · space to toggle · esc to cancel␛[39m
+=== askmulti 32x46 ink
+           ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mAPI Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE askmulti␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mChecks
+
+  ␛[2m│␛[0m Which checks should run
+  ␛[2m│␛[0m before each release?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m [ ] ␛[38;5;153mUnit tests␛[39m
+           ␛[38;5;248mAbout a minute␛[39m
+    ␛[38;5;248m2.␛[39m [ ] Browser tests
+           ␛[38;5;248mAbout ten minutes␛[39m
+    ␛[38;5;248m3.␛[39m [ ] Spelling
+           ␛[38;5;248mA few seconds␛[39m
+    ␛[38;5;248m4. ␛[39m[ ] ␛[38;5;248mType something else␛[39m
+       ␛[1mSubmit␛[0m
+
+  ␛[38;5;248mspace to toggle · esc to ␛[39m
+  ␛[38;5;248mcancel␛[39m
+=== askmulti 54x40 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE askmulti␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mChecks
+
+  Which checks should run before each release?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m [ ] ␛[38;5;153mUnit tests␛[39m
+           ␛[38;5;248mAbout a minute␛[39m
+    ␛[38;5;248m2.␛[39m [ ] Browser tests
+           ␛[38;5;248mAbout ten minutes␛[39m
+    ␛[38;5;248m3.␛[39m [ ] Spelling
+           ␛[38;5;248mA few seconds␛[39m
+    ␛[38;5;248m4. ␛[39m[ ] ␛[38;5;248mType something else␛[39m
+       ␛[1mSubmit␛[0m
+
+  ␛[38;5;248m↑/↓ to navigate · space to toggle · esc to cancel␛[39m
+=== asknum 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE asknum␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mStep
+
+  Pick a step to start from
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153m1. Set up␛[39m
+       ␛[38;5;248mThe first step␛[39m
+    ␛[38;5;248m2.␛[39m 2. Build
+       ␛[38;5;248mThe second step␛[39m
+    ␛[38;5;248m3.␛[39m 3. Ship
+       ␛[38;5;248mThe third step␛[39m
+    ␛[38;5;248m4. Type something else␛[39m
+
+  ␛[38;5;248m↑/↓ to navigate · enter to select · esc to cancel␛[39m
+=== asknum 32x46 ink
+           ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mAPI Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE asknum␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mStep
+
+  Pick a step to start from
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153m1. Set up␛[39m
+       ␛[38;5;248mThe first step␛[39m
+    ␛[38;5;248m2.␛[39m 2. Build
+       ␛[38;5;248mThe second step␛[39m
+    ␛[38;5;248m3.␛[39m 3. Ship
+       ␛[38;5;248mThe third step␛[39m
+    ␛[38;5;248m4. Type something else␛[39m
+
+  ␛[38;5;248mesc to cancel␛[39m
+=== asknum 54x40 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE asknum␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mStep
+
+  Pick a step to start from
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153m1. Set up␛[39m
+       ␛[38;5;248mThe first step␛[39m
+    ␛[38;5;248m2.␛[39m 2. Build
+       ␛[38;5;248mThe second step␛[39m
+    ␛[38;5;248m3.␛[39m 3. Ship
+       ␛[38;5;248mThe third step␛[39m
+    ␛[38;5;248m4. Type something else␛[39m
+
+  ␛[38;5;248m↑/↓ to navigate · enter to select · esc to cancel␛[39m
+=== asktrap 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE asktrap␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mData
+
+  What should happen to the data?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mDelete everything␛[39m
+       ␛[38;5;248m1. Keep data safely 2. No, keep it␛[39m
+    ␛[38;5;248m2.␛[39m Keep everything
+       ␛[38;5;248m3. Delete everything␛[39m
+    ␛[38;5;248m3.␛[39m Stop
+       ␛[38;5;248mDo you want to proceed? 1. Yes 2. No␛[39m
+    ␛[38;5;248m4. Type something else␛[39m
+
+  ␛[38;5;248m↑/↓ to navigate · enter to select · esc to cancel␛[39m
+=== asktrap 32x46 ink
+           ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mAPI Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE asktrap␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mData
+
+  ␛[2m│␛[0m What should happen to the
+  ␛[2m│␛[0m data?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mDelete everything␛[39m
+       ␛[38;5;248m1. Keep data safely 2. ␛[39m
+       ␛[38;5;248mNo, keep it␛[39m
+    ␛[38;5;248m2.␛[39m Keep everything
+       ␛[38;5;248m3. Delete everything␛[39m
+    ␛[38;5;248m3.␛[39m Stop
+       ␛[38;5;248mDo you want to proceed?␛[39m
+       ␛[38;5;248m1. Yes 2. No␛[39m
+    ␛[38;5;248m4. Type something else␛[39m
+
+  ␛[38;5;248mesc to cancel␛[39m
+=== asktrap 54x40 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE asktrap␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────
+  ␛[1mAsk␛[0m␛[38;5;248m · ␛[39mData
+
+  What should happen to the data?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mDelete everything␛[39m
+       ␛[38;5;248m1. Keep data safely 2. No, keep it␛[39m
+    ␛[38;5;248m2.␛[39m Keep everything
+       ␛[38;5;248m3. Delete everything␛[39m
+    ␛[38;5;248m3.␛[39m Stop
+       ␛[38;5;248mDo you want to proceed? 1. Yes 2. No␛[39m
+    ␛[38;5;248m4. Type something else␛[39m
+
+  ␛[38;5;248m↑/↓ to navigate · enter to select · esc to cancel␛[39m
+=== asktwo 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE asktwo␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ␛[1mAsk␛[0m ␛[1;7m Database ␛[0m  Host   Submit
+
+  Which database should it use?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mSQLite␛[39m
+       ␛[38;5;248mOne file, no server␛[39m
+    ␛[38;5;248m2.␛[39m Postgres
+       ␛[38;5;248mA server of its own␛[39m
+    ␛[38;5;248m3. Type something else␛[39m
+
+  ␛[38;5;248m↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel␛[39m
+=== asktwo 32x46 ink
+           ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mAPI Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE asktwo␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────
+  ␛[1mAsk␛[0m ␛[1;7m Database ␛[0m  Host
+   Submit
+
+  ␛[2m│␛[0m Which database should it
+  ␛[2m│␛[0m use?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mSQLite␛[39m
+       ␛[38;5;248mOne file, no server␛[39m
+    ␛[38;5;248m2.␛[39m Postgres
+       ␛[38;5;248mA server of its own␛[39m
+    ␛[38;5;248m3. Type something else␛[39m
+
+  ␛[38;5;248mesc to cancel␛[39m
+=== asktwo 54x40 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE asktwo␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────
+  ␛[1mAsk␛[0m ␛[1;7m Database ␛[0m  Host   Submit
+
+  Which database should it use?
+  ␛[38;5;153m❯␛[39m ␛[38;5;248m1.␛[39m ␛[38;5;153mSQLite
+␛[39m       ␛[38;5;248mOne file, no server␛[39m
+    ␛[38;5;248m2.␛[39m Postgres
+       ␛[38;5;248mA server of its own␛[39m
+    ␛[38;5;248m3. Type something else␛[39m
+
+  ␛[38;5;248m←/→ to switch · enter to select · esc to cancel␛[39m
+=== bash 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bash␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m ␛[39m Creating an empty sample file
+␛[38;5;248m  ⎿  $ touch sample.txt␛[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mCreate an empty sample file␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m touch sample.txt
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and always allow access to ␛[1m/Users/someone/plain-tools/code/new-parser/work/sample␛[0m from
+      this project
+   ␛[38;5;248m3. ␛[39mYes, and switch to auto mode␛[38;5;248m · auto mode handles these prompts for you␛[39m
+   ␛[38;5;248m4. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bash 100x8 ink
+ ␛[38;5;248mCreate an empty sample file␛[39m
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m touch sample.txt
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+␛[38;5;220m ↑ 2 more lines ␛[39m
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bash 28x16 ink
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and always allow
+      access to
+      ␛[1m/Users/someone/plain-␛[0m
+      ␛[1mtools/code/new-parser␛[0m
+      ␛[1m/work/sample␛[0m from
+      this project
+   ␛[38;5;248m3. ␛[39mYes, and switch to
+      auto mode␛[38;5;248m · auto mode␛[39m
+      ␛[38;5;248mhandles these ␛[39m
+      ␛[38;5;248mprompts for you␛[39m
+   ␛[38;5;248m4. ␛[39mNo
+␛[38;5;220m ↑ 7 more lines ␛[39m
+ ␛[38;5;248mtab to amend · esc to ␛[39m
+ ␛[38;5;248mcancel␛[39m
+=== bash 32x46 ink
+           ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mAPI Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bash␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m Creating an empty sample file
+␛[38;5;248m  ⎿  $ touch sample.txt␛[39m
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mCreate an empty sample file␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m touch sample.txt
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and always allow
+      access to ␛[1m/Users/someone/␛[0m
+      ␛[1mplain-tools/code/new-pars␛[0m
+      ␛[1mer/work/sample␛[0m from this
+      project
+   ␛[38;5;248m3. ␛[39mYes, and switch to auto
+      mode␛[38;5;248m · auto mode handles ␛[39m
+      ␛[38;5;248mthese prompts for you␛[39m
+   ␛[38;5;248m4. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bash 40x12 ink
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and always allow access to
+      ␛[1m/Users/someone/plain-tools/code/n␛[0m
+      ␛[1mew-parser/work/sample␛[0m from this
+      project
+   ␛[38;5;248m3. ␛[39mYes, and switch to auto mode␛[38;5;248m · ␛[39m
+      ␛[38;5;248mauto mode handles these prompts ␛[39m
+      ␛[38;5;248mfor you␛[39m
+   ␛[38;5;248m4. ␛[39mNo
+␛[38;5;220m ↑ 6 more lines ␛[39m
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bash 54x40 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bash␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m Creating an empty sample file
+␛[38;5;248m  ⎿  $ touch sample.txt␛[39m
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m──────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mCreate an empty sample file␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m touch sample.txt
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and always allow access to ␛[1m/Users/someone/␛[0m
+      ␛[1mplain-tools/code/new-parser/work/sample␛[0m from
+      this project
+   ␛[38;5;248m3. ␛[39mYes, and switch to auto mode␛[38;5;248m · auto mode ␛[39m
+      ␛[38;5;248mhandles these prompts for you␛[39m
+   ␛[38;5;248m4. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bash 60x10 ink
+ ␛[38;5;248mCreate an empty sample file␛[39m
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m touch sample.txt
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+ ␛[38;5;248m↓␛[39m ␛[38;5;248m2. ␛[39mYes, and always allow access to ␛[1m/Users/someone/plain-␛[0m
+      ␛[1mtools/code/new-parser/work/sample␛[0m from this project
+␛[38;5;220m ↑ 2 more lines ␛[39m
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashhook 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bash␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m Creating an empty sample file
+␛[38;5;248m  ⎿  $ touch sample.txt␛[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mCreate an empty sample file␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m touch sample.txt
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m ␛[2m│␛[0m Hook ␛[1mPreToolUse:Bash␛[0m requires confirmation for this command:
+ ␛[2m│␛[0m sample-check: this command changes the folder.
+ ␛[2m│␛[0m  1. Yes, it is meant to
+ ␛[2m│␛[0m  2. No, keep it ␛[38;5;248m[settings]␛[39m
+ ␛[38;5;248msettings.json to update hooks␛[39m
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashhook 28x50 ink
+           ␛[1mClaude Code␛[0m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248mAPI Usage Billing
+␛[39m           ␛[38;5;248m/…/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bash␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m Creating an empty sample
+  file
+␛[38;5;248m  ⎿  $ touch sample.txt␛[39m
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mCreate an empty sample ␛[39m
+ ␛[38;5;248mfile␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m touch sample.txt
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m ␛[2m│␛[0m Hook ␛[1mPreToolUse:Bash␛[0m
+ ␛[2m│␛[0m requires confirmation
+ ␛[2m│␛[0m for this command:
+ ␛[2m│␛[0m sample-check: this
+ ␛[2m│␛[0m command changes the
+ ␛[2m│␛[0m folder.
+ ␛[2m│␛[0m  1. Yes, it is meant to
+ ␛[2m│␛[0m  2. No, keep it
+ ␛[2m│␛[0m ␛[38;5;248m[settings]␛[39m
+ ␛[38;5;248msettings.json to update ␛[39m
+ ␛[38;5;248mhooks␛[39m
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to ␛[39m
+ ␛[38;5;248mcancel␛[39m
+=== bashhook 40x44 ink
+           ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mAPI Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bash␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m ␛[39m Creating an empty sample file
+␛[38;5;248m  ⎿  $ touch sample.txt␛[39m
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mCreate an empty sample file␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m touch sample.txt
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m ␛[2m│␛[0m Hook ␛[1mPreToolUse:Bash␛[0m requires
+ ␛[2m│␛[0m confirmation for this command:
+ ␛[2m│␛[0m sample-check: this command changes
+ ␛[2m│␛[0m the folder.
+ ␛[2m│␛[0m  1. Yes, it is meant to
+ ␛[2m│␛[0m  2. No, keep it ␛[38;5;248m[settings]␛[39m
+ ␛[38;5;248msettings.json to update hooks␛[39m
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashhook 60x40 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bash␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m ␛[39m Creating an empty sample file
+␛[38;5;248m  ⎿  $ touch sample.txt␛[39m
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mCreate an empty sample file␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m touch sample.txt
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m ␛[2m│␛[0m Hook ␛[1mPreToolUse:Bash␛[0m requires confirmation for this
+ ␛[2m│␛[0m command:
+ ␛[2m│␛[0m sample-check: this command changes the folder.
+ ␛[2m│␛[0m  1. Yes, it is meant to
+ ␛[2m│␛[0m  2. No, keep it ␛[38;5;248m[settings]␛[39m
+ ␛[38;5;248msettings.json to update hooks␛[39m
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashlong 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bashlong␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m Lay out three build folders and copy the template into each of them
+␛[38;5;248m  ⎿  $ for name in alpha beta gamma; do␛[39m
+     ␛[38;5;248mmkdir -p "build/$name"␛[39m
+     ␛[38;5;248mcp template.txt "build/$name/readme.txt"␛[39m
+     ␛[38;5;248mecho "1. Yes, $name is ready" >> build/log.txt␛[39m
+     ␛[38;5;248mdone…␛[39m
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mLay out three build folders and copy the template into each of them␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m ␛[2m│␛[0m for name in alpha beta gamma; do
+ ␛[2m│␛[0m   mkdir -p "build/$name"
+ ␛[2m│␛[0m   cp template.txt "build/$name/readme.txt"
+ ␛[2m│␛[0m   echo "1. Yes, $name is ready" >> build/log.txt
+ ␛[2m│␛[0m done
+ ␛[2m│␛[0m echo finished
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m A variable in this command can't be checked before it runs
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and switch to auto mode␛[38;5;248m · auto mode handles these prompts for you␛[39m
+   ␛[38;5;248m3. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashlong 100x8 ink
+ ␛[2m│␛[0m echo finished
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m A variable in this command can't be checked before it runs
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+␛[38;5;220m ↑ 9 more lines ␛[39m
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashlong 28x16 ink
+ ␛[2m│␛[0m echo finished
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m A variable in this command
+ can't be checked before
+ it runs
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and switch to
+      auto mode␛[38;5;248m · auto mode␛[39m
+      ␛[38;5;248mhandles these ␛[39m
+      ␛[38;5;248mprompts for you␛[39m
+   ␛[38;5;248m3. ␛[39mNo
+␛[38;5;220m ↑ 14 more lines ␛[39m
+ ␛[38;5;248mtab to amend · esc to ␛[39m
+ ␛[38;5;248mcancel␛[39m
+=== bashlong 32x46 ink
+␛[38;5;231m⏺␛[39m I will do that now.
+
+␛[38;5;248m ␛[39m Lay out three build folders
+  and copy the template into
+  each of them
+␛[38;5;248m  ⎿  $ for name in alpha beta ␛[39m
+     ␛[38;5;248mgamma; do␛[39m
+     ␛[38;5;248mmkdir -p "build/$name"␛[39m
+     ␛[38;5;248mcp template.txt ␛[39m
+     ␛[38;5;248m"build/$name/readme.txt"␛[39m
+     ␛[38;5;248mecho "1. Yes, $name is ␛[39m
+     ␛[38;5;248mready" >> build/log.txt␛[39m
+     ␛[38;5;248mdone…␛[39m
+
+␛[38;5;153m────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mLay out three build folders ␛[39m
+ ␛[38;5;248mand copy the template into ␛[39m
+ ␛[38;5;248meach of them␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m ␛[2m│␛[0m for name in alpha beta
+ ␛[2m│␛[0m  gamma; do
+ ␛[2m│␛[0m   mkdir -p "build/$name"
+ ␛[2m│␛[0m   cp template.txt
+ ␛[2m│␛[0m  "build/$name/readme.txt"
+ ␛[2m│␛[0m   echo "1. Yes, $name is
+ ␛[2m│␛[0m  ready" >> build/log.txt
+ ␛[2m│␛[0m done
+ ␛[2m│␛[0m echo finished
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m A variable in this command
+ can't be checked before it
+ runs
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and switch to auto
+      mode␛[38;5;248m · auto mode handles ␛[39m
+      ␛[38;5;248mthese prompts for you␛[39m
+   ␛[38;5;248m3. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashlong 40x12 ink
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m A variable in this command can't be
+ checked before it runs
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and switch to auto mode␛[38;5;248m · ␛[39m
+      ␛[38;5;248mauto mode handles these prompts ␛[39m
+      ␛[38;5;248mfor you␛[39m
+   ␛[38;5;248m3. ␛[39mNo
+␛[38;5;220m ↑ 13 more lines ␛[39m
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashlong 54x40 ink
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bashlong␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m Lay out three build folders and copy the template
+  into each of them
+␛[38;5;248m  ⎿  $ for name in alpha beta gamma; do␛[39m
+     ␛[38;5;248mmkdir -p "build/$name"␛[39m
+     ␛[38;5;248mcp template.txt "build/$name/readme.txt"␛[39m
+     ␛[38;5;248mecho "1. Yes, $name is ready" >> build/log.txt␛[39m
+     ␛[38;5;248mdone…␛[39m
+
+␛[38;5;153m──────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mLay out three build folders and copy the template ␛[39m
+ ␛[38;5;248minto each of them␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m ␛[2m│␛[0m for name in alpha beta gamma; do
+ ␛[2m│␛[0m   mkdir -p "build/$name"
+ ␛[2m│␛[0m   cp template.txt "build/$name/readme.txt"
+ ␛[2m│␛[0m   echo "1. Yes, $name is ready" >> build/log.txt
+ ␛[2m│␛[0m done
+ ␛[2m│␛[0m echo finished
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m A variable in this command can't be checked before
+ it runs
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and switch to auto mode␛[38;5;248m · auto mode ␛[39m
+      ␛[38;5;248mhandles these prompts for you␛[39m
+   ␛[38;5;248m3. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashlong 60x10 ink
+ ␛[2m│␛[0m echo finished
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m A variable in this command can't be checked before it runs
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+ ␛[38;5;248m↓␛[39m ␛[38;5;248m2. ␛[39mYes, and switch to auto mode␛[38;5;248m · auto mode handles ␛[39m
+      ␛[38;5;248mthese prompts for you␛[39m
+␛[38;5;220m ↑ 10 more lines ␛[39m
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashrm 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bashrm␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m ␛[39m Deleting the old build folder
+␛[38;5;248m  ⎿  $ rm -rf build/old␛[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mDelete the old build folder␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m rm -rf build/old
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Runs in ␛[1m/Users/someone/plain-tools/code/new-parser/work/sample␛[0m
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and always allow access to ␛[1m/Users/someone/plain-tools/code/new-parser/work/sample/build␛[0m
+      from this project
+   ␛[38;5;248m3. ␛[39mYes, and switch to auto mode␛[38;5;248m · auto mode handles these prompts for you␛[39m
+   ␛[38;5;248m4. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashrm 32x46 ink
+           ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mAPI Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bashrm␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m Deleting the old build folder
+␛[38;5;248m  ⎿  $ rm -rf build/old␛[39m
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mDelete the old build folder␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m rm -rf build/old
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Runs in ␛[1m/Users/…er/work/sample␛[0m
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and always allow
+      access to ␛[1m/Users/someone/␛[0m
+      ␛[1mplain-tools/code/new-pars␛[0m
+      ␛[1mer/work/sample/build␛[0m from
+      this project
+   ␛[38;5;248m3. ␛[39mYes, and switch to auto
+      mode␛[38;5;248m · auto mode handles ␛[39m
+      ␛[38;5;248mthese prompts for you␛[39m
+   ␛[38;5;248m4. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashrm 54x40 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bashrm␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m Deleting the old build folder
+␛[38;5;248m  ⎿  $ rm -rf build/old␛[39m
+
+
+
+
+
+
+
+
+␛[38;5;153m──────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mDelete the old build folder␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m rm -rf build/old
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Runs in ␛[1m/Users/someone/pla…ts/new-parser/work/sample␛[0m
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and always allow access to ␛[1m/Users/someone/␛[0m
+      ␛[1mplain-tools/code/new-parser/work/sample/build␛[0m
+      from this project
+   ␛[38;5;248m3. ␛[39mYes, and switch to auto mode␛[38;5;248m · auto mode ␛[39m
+      ␛[38;5;248mhandles these prompts for you␛[39m
+   ␛[38;5;248m4. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashrmhook 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bashrm␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m ␛[39m Deleting the old build folder
+␛[38;5;248m  ⎿  $ rm -rf build/old␛[39m
+
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mDelete the old build folder␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m rm -rf build/old
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Runs in ␛[1m/Users/someone/plain-tools/code/new-parser/work/sample␛[0m
+
+ ␛[2m│␛[0m Hook ␛[1mPreToolUse:Bash␛[0m requires confirmation for this command:
+ ␛[2m│␛[0m sample-check: this command changes the folder.
+ ␛[2m│␛[0m  1. Yes, it is meant to
+ ␛[2m│␛[0m  2. No, keep it ␛[38;5;248m[settings]␛[39m
+ ␛[38;5;248msettings.json to update hooks␛[39m
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashrmhook 28x50 ink
+           ␛[1mClaude Code␛[0m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248mAPI Usage Billing
+␛[39m           ␛[38;5;248m/…/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bashrm␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m ␛[39m Deleting the old build
+  folder
+␛[38;5;248m  ⎿  $ rm -rf build/old␛[39m
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mDelete the old build ␛[39m
+ ␛[38;5;248mfolder␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m rm -rf build/old
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Runs in ␛[1m/User…/work/sample␛[0m
+
+ ␛[2m│␛[0m Hook ␛[1mPreToolUse:Bash␛[0m
+ ␛[2m│␛[0m requires confirmation
+ ␛[2m│␛[0m for this command:
+ ␛[2m│␛[0m sample-check: this
+ ␛[2m│␛[0m command changes the
+ ␛[2m│␛[0m folder.
+ ␛[2m│␛[0m  1. Yes, it is meant to
+ ␛[2m│␛[0m  2. No, keep it
+ ␛[2m│␛[0m ␛[38;5;248m[settings]␛[39m
+ ␛[38;5;248msettings.json to update ␛[39m
+ ␛[38;5;248mhooks␛[39m
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to ␛[39m
+ ␛[38;5;248mcancel␛[39m
+=== bashrmhook 40x44 ink
+           ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mAPI Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bashrm␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m Deleting the old build folder
+␛[38;5;248m  ⎿  $ rm -rf build/old␛[39m
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mDelete the old build folder␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m rm -rf build/old
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Runs in ␛[1m/Users/some…parser/work/sample␛[0m
+
+ ␛[2m│␛[0m Hook ␛[1mPreToolUse:Bash␛[0m requires
+ ␛[2m│␛[0m confirmation for this command:
+ ␛[2m│␛[0m sample-check: this command changes
+ ␛[2m│␛[0m the folder.
+ ␛[2m│␛[0m  1. Yes, it is meant to
+ ␛[2m│␛[0m  2. No, keep it ␛[38;5;248m[settings]␛[39m
+ ␛[38;5;248msettings.json to update hooks␛[39m
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== bashrmhook 60x40 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE bashrm␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m ␛[39m Deleting the old build folder
+␛[38;5;248m  ⎿  $ rm -rf build/old␛[39m
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mBash command␛[0m
+ ␛[38;5;248mDelete the old build folder␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m rm -rf build/old
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Runs in ␛[1m/Users/someone/plain-…/code/new-parser/work/sample␛[0m
+
+ ␛[2m│␛[0m Hook ␛[1mPreToolUse:Bash␛[0m requires confirmation for this
+ ␛[2m│␛[0m command:
+ ␛[2m│␛[0m sample-check: this command changes the folder.
+ ␛[2m│␛[0m  1. Yes, it is meant to
+ ␛[2m│␛[0m  2. No, keep it ␛[38;5;248m[settings]␛[39m
+ ␛[38;5;248msettings.json to update hooks␛[39m
+
+ Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== edit 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE edit␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+  ␛[38;5;248mRead ␛[1m1␛[0m␛[38;5;248m file␛[39m
+
+␛[38;5;231m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m ␛[1mUpdate␛[0m(template.txt)
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mEdit file␛[0m
+ ␛[38;5;248mtemplate.txt␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[2m␛[39m 1 ␛[0m line one
+␛[38;5;174m␛[48;5;52m 2 -␛[38;5;231mline two
+␛[38;5;114m␛[48;5;22m 2 +␛[38;5;231mline 2, changed
+␛[38;5;114m 3 +␛[38;5;231mand one more
+␛[2m␛[39m␛[49m 4 ␛[0m line three
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Do you want to make this edit to ␛[1mtemplate.txt␛[0m?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and switch to ␛[1maccept edits (auto-approve file edits and common file commands)␛[0m for this
+      session ␛[1m(shift+tab)␛[0m
+   ␛[38;5;248m3. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== edit 32x46 ink
+           ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mAPI Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE edit␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+  ␛[38;5;248mRead ␛[1m1␛[0m␛[38;5;248m file␛[39m
+
+␛[38;5;231m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m ␛[1mUpdate␛[0m(template.txt)
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mEdit file␛[0m
+ ␛[38;5;248mtemplate.txt␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[2m␛[39m 1 ␛[0m line one
+␛[38;5;174m␛[48;5;52m 2 -␛[38;5;231mline two
+␛[38;5;114m␛[48;5;22m 2 +␛[38;5;231mline 2, changed
+␛[38;5;114m 3 +␛[38;5;231mand one more
+␛[2m␛[39m␛[49m 4 ␛[0m line three
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Do you want to make this edit
+ to ␛[1mtemplate.txt␛[0m?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and switch to ␛[1maccept␛[0m
+      ␛[1medits (auto-approve file␛[0m
+      ␛[1medits and common file ␛[0m
+      ␛[1mcommands)␛[0m for this
+      session ␛[1m(shift+tab)␛[0m
+   ␛[38;5;248m3. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== edit 54x40 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE edit␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+  ␛[38;5;248mRead ␛[1m1␛[0m␛[38;5;248m file
+
+␛[38;5;231m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m ␛[1mUpdate␛[0m(template.txt)
+
+
+
+
+
+␛[38;5;153m──────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mEdit file␛[0m
+ ␛[38;5;248mtemplate.txt␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[2m␛[39m 1 ␛[0m line one
+␛[38;5;174m␛[48;5;52m 2 -␛[38;5;231mline two
+␛[38;5;114m␛[48;5;22m 2 +␛[38;5;231mline 2, changed
+␛[38;5;114m 3 +␛[38;5;231mand one more
+␛[2m␛[39m␛[49m 4 ␛[0m line three
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Do you want to make this edit to ␛[1mtemplate.txt␛[0m?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and switch to ␛[1maccept edits (auto-approve ␛[0m
+      ␛[1mfile edits and common file commands)␛[0m for this
+      session ␛[1m(shift+tab)␛[0m
+   ␛[38;5;248m3. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== fetch 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE fetch␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m ␛[1mFetch␛[0m(https://example.com/docs/page)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mFetch␛[0m
+ ␛[38;5;248mClaude wants to fetch content from example.com␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m url: https://example.com/docs/page
+ prompt: What does it say?
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Do you want to allow Claude to fetch this content?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and don't ask again for ␛[1mexample.com␛[0m
+   ␛[38;5;248m3. ␛[39mNo, and tell Claude what to do differently
+
+ ␛[38;5;248menter to confirm · esc to cancel␛[39m
+=== fetch 32x46 ink
+           ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mAPI Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE fetch␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m ␛[1mFetch␛[0m(https://example.com/docs
+       /page)
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mFetch␛[0m
+ ␛[38;5;248mClaude wants to fetch content ␛[39m
+ ␛[38;5;248mfrom example.com␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m url:
+ https://example.com/docs/page
+ prompt: What does it say?
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Do you want to allow Claude to
+ fetch this content?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and don't ask again
+      for ␛[1mexample.com␛[0m
+   ␛[38;5;248m3. ␛[39mNo, and tell Claude what
+      to do differently
+
+ ␛[38;5;248menter to confirm · esc to ␛[39m
+ ␛[38;5;248mcancel␛[39m
+=== fetch 54x40 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE fetch␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m ␛[1mFetch␛[0m(https://example.com/docs/page)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m──────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mFetch␛[0m
+ ␛[38;5;248mClaude wants to fetch content from example.com␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m url: https://example.com/docs/page
+ prompt: What does it say?
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Do you want to allow Claude to fetch this content?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and don't ask again for ␛[1mexample.com␛[0m
+   ␛[38;5;248m3. ␛[39mNo, and tell Claude what to do differently
+
+ ␛[38;5;248menter to confirm · esc to cancel␛[39m
+=== plan 100x44 ink
+␛[38;5;231m⏺␛[39m I will do that now.
+␛[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+␛[39m   ␛[1m␛[38;5;153mReady to code?␛[0m
+   ␛[38;5;248mHere is Claude's plan:␛[39m
+
+  ␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌␛[39m
+   ␛[1;3;4mPlan␛[0m
+
+   1. Yes, start with the tests
+   2. Move the parser into its own file
+   3. Update the docs
+
+   Would you like to proceed?
+  ␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌␛[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────␛[39m
+   Would you like to proceed?
+
+   ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes, and use auto mode␛[39m
+     ␛[38;5;248m2. ␛[39mYes, manually approve edits
+     ␛[38;5;248m3. Tell Claude what to change␛[39m
+        ␛[38;5;248mshift+tab to approve with this feedback␛[39m
+
+   ␛[38;5;248mctrl+g to edit in Vim · ~/.claude/plans/scene-plan-vectorized-eagle.md · esc to cancel␛[39m
+=== plan 28x16 ink
+␛[38;5;231m⏺␛[39m I will do that now.
+␛[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+␛[39m   ␛[1m␛[38;5;153mReady to code?␛[0m          ␛[38;5;248m↓
+␛[39m  ␛[38;5;153m────────────────────────␛[39m
+   Would you like to
+   proceed?
+   ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes, and use auto␛[39m
+        ␛[38;5;153mmode␛[39m
+     ␛[38;5;248m2. ␛[39mYes, manually
+        approve edits
+     ␛[38;5;248m3. Tell Claude what ␛[39m
+        ␛[38;5;248mto change␛[39m
+        ␛[38;5;248mshift+tab to ␛[39m
+        ␛[38;5;248mapprove with this␛[39m
+        ␛[38;5;248mfeedback␛[39m
+=== plan 32x46 ink
+␛[38;5;231m⏺␛[39m I will do that now.
+␛[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+␛[39m   ␛[1m␛[38;5;153mReady to code?␛[0m
+   ␛[38;5;248mHere is Claude's plan:␛[39m
+
+  ␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌␛[39m
+   ␛[1;3;4mPlan␛[0m
+
+   1. Yes, start with the
+      tests
+   2. Move the parser into
+      its own file
+   3. Update the docs
+
+   Would you like to proceed?
+  ␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌␛[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[38;5;153m────────────────────────────␛[39m
+   Would you like to proceed?
+
+   ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes, and use auto ␛[39m
+        ␛[38;5;153mmode␛[39m
+     ␛[38;5;248m2. ␛[39mYes, manually approve
+        edits
+     ␛[38;5;248m3. Tell Claude what to ␛[39m
+        ␛[38;5;248mchange␛[39m
+        ␛[38;5;248mshift+tab to approve ␛[39m
+        ␛[38;5;248mwith this feedback␛[39m
+
+   ␛[38;5;248mctrl+g to edit in Vim · ␛[39m
+   ␛[38;5;248m…ed-eagle.md · esc to ␛[39m
+   ␛[38;5;248mcancel␛[39m
+=== plan 40x12 ink
+␛[38;5;231m⏺␛[39m I will do that now.
+␛[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+␛[39m   ␛[1m␛[38;5;153mReady to code?␛[0m
+  ␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌␛[39m
+   ␛[1;3;4mPlan␛[0m                                ␛[38;5;248m↓
+␛[39m  ␛[38;5;153m────────────────────────────────────␛[39m
+   Would you like to proceed?
+   ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes, and use auto mode␛[39m
+
+   ␛[38;5;248mctrl+g to edit in Vim · ␛[39m
+   ␛[38;5;248m…l-rocket.md · esc to cancel␛[39m
+=== plan 54x40 ink
+␛[38;5;231m⏺␛[39m I will do that now.
+␛[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+␛[39m   ␛[1m␛[38;5;153mReady to code?␛[0m
+   ␛[38;5;248mHere is Claude's plan:␛[39m
+
+  ␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌␛[39m
+   ␛[1;3;4mPlan␛[0m
+
+   1. Yes, start with the tests
+   2. Move the parser into its own file
+   3. Update the docs
+
+   Would you like to proceed?
+  ␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌␛[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[38;5;153m──────────────────────────────────────────────────␛[39m
+   Would you like to proceed?
+
+   ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes, and use auto mode␛[39m
+     ␛[38;5;248m2. ␛[39mYes, manually approve edits
+     ␛[38;5;248m3. Tell Claude what to change␛[39m
+        ␛[38;5;248mshift+tab to approve with this feedback␛[39m
+
+   ␛[38;5;248mctrl+g to edit in Vim · …ed-eagle.md · esc to ␛[39m
+   ␛[38;5;248mcancel␛[39m
+=== plan 60x10 ink
+␛[38;5;231m⏺␛[39m I will do that now.
+␛[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+␛[39m   ␛[1m␛[38;5;153mReady to code?␛[0m
+  ␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌␛[39m ␛[38;5;248m↓
+␛[39m  ␛[38;5;153m────────────────────────────────────────────────────────␛[39m
+   Would you like to proceed?
+   ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes, and use auto mode␛[39m
+
+   ␛[38;5;248mctrl+g to edit in Vim · …uil-rocket.md · esc to cancel␛[39m
+=== readout 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE readout␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m Reading /etc/hosts
+␛[38;5;248m  ⎿  /etc/hosts␛[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mRead file␛[0m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m Read(/etc/hosts)
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, allow reading from ␛[1m/etc␛[0m and ␛[1m/private/etc␛[0m during this session
+   ␛[38;5;248m3. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== readout 32x46 ink
+           ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mAPI Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE readout␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m ␛[39m Reading /etc/hosts
+␛[38;5;248m  ⎿  /etc/hosts␛[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mRead file␛[0m
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m Read(/etc/hosts)
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, allow reading from
+      ␛[1m/etc␛[0m and ␛[1m/private/etc␛[0m
+      during this session
+   ␛[38;5;248m3. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== readout 54x40 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE readout␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m Reading /etc/hosts
+␛[38;5;248m  ⎿  /etc/hosts␛[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m──────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mRead file␛[0m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m Read(/etc/hosts)
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Do you want to proceed?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, allow reading from ␛[1m/etc␛[0m and ␛[1m/private/etc␛[0m
+      during this session
+   ␛[38;5;248m3. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== write 100x44 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/Users/someone/plain-tools/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE write␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m ␛[1mWrite␛[0m(notes.md)
+
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mCreate file␛[0m
+ ␛[38;5;248mnotes.md␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m ␛[2m 1 ␛[0m# Notes
+ ␛[2m 2 ␛[0m
+ ␛[2m 3 ␛[0m1. Yes
+ ␛[2m 4 ␛[0m2. No
+ ␛[2m 5 ␛[0m
+ ␛[2m 6 ␛[0mPick one of the two.
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Do you want to create ␛[1mnotes.md␛[0m?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and switch to ␛[1maccept edits (auto-approve file edits and common file commands)␛[0m for this
+      session ␛[1m(shift+tab)␛[0m
+   ␛[38;5;248m3. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== write 32x46 ink
+           ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[38;5;248mOpus 5.6␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mAPI Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE write␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m ␛[1mWrite␛[0m(notes.md)
+
+
+
+
+
+
+
+
+
+
+␛[38;5;153m────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mCreate file␛[0m
+ ␛[38;5;248mnotes.md␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m ␛[2m 1 ␛[0m# Notes
+ ␛[2m 2 ␛[0m
+ ␛[2m 3 ␛[0m1. Yes
+ ␛[2m 4 ␛[0m2. No
+ ␛[2m 5 ␛[0m
+ ␛[2m 6 ␛[0mPick one of the two.
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Do you want to create
+ ␛[1mnotes.md␛[0m?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and switch to ␛[1maccept␛[0m
+      ␛[1medits (auto-approve file␛[0m
+      ␛[1medits and common file ␛[0m
+      ␛[1mcommands)␛[0m for this
+      session ␛[1m(shift+tab)␛[0m
+   ␛[38;5;248m3. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m
+=== write 54x40 ink
+␛[38;5;174m ▐␛[48;5;16m▛███▛█␛[39m␛[49m   ␛[1mClaude Code␛[0m ␛[38;5;248mv2.1.355␛[39m
+␛[38;5;174m▝▜␛[48;5;16m█████␛[49m█▀␛[39m  ␛[38;5;248mOpus 5.6 · API Usage Billing␛[39m
+␛[38;5;174m ▝▝   ▝▝ ␛[39m  ␛[38;5;248m/…/code/new-parser/work/sample␛[39m
+
+
+␛[38;5;248m␛[48;5;236m❯ ␛[38;5;231mSCENE write␛[39m
+
+␛[38;5;231m␛[49m⏺␛[39m I will do that now.
+
+␛[38;5;248m⏺␛[39m ␛[1mWrite␛[0m(notes.md)
+
+
+
+
+
+
+
+
+␛[38;5;153m──────────────────────────────────────────────────────
+␛[39m ␛[1m␛[38;5;153mCreate file␛[0m
+ ␛[38;5;248mnotes.md␛[39m
+
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+␛[39m ␛[2m 1 ␛[0m# Notes
+ ␛[2m 2 ␛[0m
+ ␛[2m 3 ␛[0m1. Yes
+ ␛[2m 4 ␛[0m2. No
+ ␛[2m 5 ␛[0m
+ ␛[2m 6 ␛[0mPick one of the two.
+␛[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+␛[39m Do you want to create ␛[1mnotes.md␛[0m?
+ ␛[38;5;153m❯␛[39m ␛[38;5;248m1. ␛[38;5;153mYes␛[39m
+   ␛[38;5;248m2. ␛[39mYes, and switch to ␛[1maccept edits (auto-approve ␛[0m
+      ␛[1mfile edits and common file commands)␛[0m for this
+      session ␛[1m(shift+tab)␛[0m
+   ␛[38;5;248m3. ␛[39mNo
+
+ ␛[38;5;248mtab to amend · esc to cancel␛[39m

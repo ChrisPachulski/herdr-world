@@ -82,7 +82,7 @@ if (group === '--version') console.log('herdr 0.9.5');
 else if (group === 'machine' && cmd === 'list') console.log('[]');
 else if (group === 'api' && cmd === 'snapshot') console.log(JSON.stringify({ result: { snapshot } }));
 else if (group === 'agent' && cmd === 'read') console.log(screens[pane]);
-else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
+else if (cmd === 'rename' || group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
   appendFileSync(new URL('input', import.meta.url), JSON.stringify({ cmd, pane, args }) + '\\n');
   console.log('{}');
 } else process.exitCode = 1;
@@ -148,9 +148,10 @@ export async function connect(t, base) {
       if (agent && predicate(agent)) return agent;
     }
   }
-  const keys = (body) => fetch(base + '/api/keys', {
+  const post = (where, body) => fetch(base + where, {
     method: 'POST', headers: { 'x-herdr-world': token, origin: base, 'content-type': 'application/json' },
-    body: JSON.stringify({ machine: 'demo', pane: 'w1:p1', keys: ['1'], ...body }),
+    body: JSON.stringify({ machine: 'demo', ...body }),
   });
-  return { until, keys };
+  const keys = (body) => post('/api/keys', { pane: 'w1:p1', keys: ['1'], ...body });
+  return { until, keys, post };
 }

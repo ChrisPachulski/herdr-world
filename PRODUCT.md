@@ -239,10 +239,14 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 ### Answering
 
 - A waiting session's question is shown large, with the reason it asks and the command
-  it wants to run. One the page cannot read shows the foot of the screen instead.
+  it wants to run. One the bridge is not sure it read says so and shows the foot of the screen
+  instead, with keys that name only themselves.
 - The answers are one row of buttons: each numbered answer with its description (the
-  bridge keeps 200 characters of an answer, 600 of a description), or Up, Down and a named
-  Enter for an arrow-key list. The last, Cancel, sends Esc.
+  bridge keeps 600 characters of each), or Up, Down and a named Enter for an arrow-key list. The
+  last, Cancel, sends Esc. No button carries the words of another key's answer and none is made
+  from what the agent wrote: Claude Code and Codex CLI are read by rules written against
+  recordings of the real tools (`bridge/screens`, scored by `node bridge/screens/score.mjs`),
+  Gemini CLI and Aider by stricter ones from their source, and OpenCode is shown as it stands.
 - A click on an answer sends it. From the keyboard an answer takes two keys: a number
   picks it and a line says what Enter would send and to whom; Enter sends it, any other
   key drops it. Esc closes the window and never answers. Binding rule (2026-11-14, after
@@ -250,8 +254,12 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - A reply or close to a pane that has the focus on its machine is refused once, since
   someone may be typing there; sending again goes through.
 - A fresh question drops a pending keyboard choice even if the answer labels match.
-  The bridge rechecks the state sequence and visible screen before sending an answer,
+  The bridge rechecks the state sequence and the dialog before sending an answer,
   and refuses an old choice or a simultaneous second answer for the same pane.
+- An answer to Claude Code or Codex CLI is sent so that losing a race is harmless
+  (`bridge/answer.mjs`): the bridge moves the tool's pointer, reads the dialog again, and takes
+  the answer with keys that on any question come up since end on its refusal or its empty text
+  field. Such a question can be refused, and is never approved. The other tools have only the check.
 
 ### Sessions and spaces
 
