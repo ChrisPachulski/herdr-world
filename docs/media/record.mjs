@@ -25,9 +25,10 @@
 // few seconds, and what CI takes.
 //
 // What was proven where this was written (software rendering, no GPU): the three
-// session-window pictures taken flat, and the deck picture `hangar` at --graphics low. The
-// session windows over the hangar, the other deck pictures and the four films are written from
-// the page's own keys and have not been run.
+// session-window pictures taken flat (a few seconds), and the deck picture `hangar` at
+// --graphics low (three and a half minutes, nearly all of it Chromium drawing in software).
+// The session windows over the hangar, the other deck pictures and the four films are written
+// from the page's own keys and have not been run.
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
@@ -51,26 +52,16 @@ const SHIPS = {
 // The session that shows a question with several described answers starts at it.
 const ASKING = 'Reindex Plan';
 
-// The camera held at a view for a still, however the page would move it (after .claude/walks/shots.mjs).
-const pin = (page, view) => page.evaluate((v) => {
-  const w = window.herdrWorld;
-  w.pinned = v;
-  if (w.pinWrapped) return;
-  w.pinWrapped = true;
-  const render = w.renderer.render.bind(w.renderer);
-  w.renderer.render = (scene, camera) => {
-    if (camera === w.camera && w.pinned) {
-      camera.position.set(...w.pinned.eye);
-      camera.lookAt(...w.pinned.look);
-      camera.updateMatrixWorld(true);
-    }
-    return render(scene, camera);
-  };
-}, view);
 // Wait until the page has drawn `more` frames of the world from now.
 const frames = async (page, more, timeout) => {
   const from = await page.evaluate(() => window.herdrWorld.renderer.info.render.frame);
   await page.waitForFunction((target) => window.herdrWorld.renderer.info.render.frame >= target, from + more, { timeout });
+};
+// Wait until the owner has stopped moving (a glide runs by the clock, however slowly frames come) and the view is drawn.
+const settled = async (page, timeout) => {
+  await frames(page, 1, timeout);
+  await page.waitForFunction(() => !window.herdrWorld.walker.moving(), null, { timeout });
+  await frames(page, 3, timeout);
 };
 const docked = (page, key, timeout) => page.waitForFunction((want) => window.herdrWorld.sorties.list().some((ship) => ship.key === want && ship.state === 'docked'), key, { timeout });
 
@@ -82,23 +73,21 @@ export const SHOTS = [
   { name: 'session-choices', kind: 'window', open: 'tower/w3:p1', ready: (page) => page.locator('#panel-keys button').nth(3).waitFor() },
   { name: 'session-working', kind: 'window', open: 'tower/w1:p2', ready: (page) => page.locator('#panel-talk').getByText('refund').first().waitFor() },
   { name: 'hangar', kind: 'deck', take: async (page, slow) => {
-    await pin(page, { eye: [0, 95, 70], look: [0, 0, 0] });
-    await frames(page, 3, slow);
+    // Glide to the lookout over the hub's ships. The README's own picture was taken by hand from
+    // higher up, the whole round hall in frame; this is the nearest view the page's keys give.
+    await page.keyboard.press('1');
+    await settled(page, slow);
   } },
   { name: 'needs-you', kind: 'deck', take: async (page, slow) => {
-    await pin(page, null);
-    await page.keyboard.press('1');                   // glide to the lookout over the hub's ships
-    await wait(4000);
-    await frames(page, 3, slow);
+    await page.keyboard.press('Tab');                 // go and stand before the session that has waited longest
+    await settled(page, slow);
   } },
   { name: 'falcon-cockpit', kind: 'deck', take: async (page, slow) => {
-    await pin(page, null);
     await page.evaluate(() => window.herdrWorld.voyage.helm('tower:falcon'));
     await wait(3000);
     await frames(page, 3, slow);
   } },
   { name: 'tardis-console', kind: 'deck', take: async (page, slow) => {
-    await pin(page, null);
     await page.keyboard.press('Escape');
     await page.evaluate(() => window.herdrWorld.voyage.board('studio:tardis'));
     await wait(3000);
@@ -121,7 +110,6 @@ export const SHOTS = [
 
 // Sit at a ship's helm, take off, skip the film of the flight, and look at the system from orbit.
 async function orbit(page, key, slow) {
-  await pin(page, null);
   await page.keyboard.press('Escape');
   await page.evaluate((ship) => window.herdrWorld.voyage.helm(ship), key);
   await wait(3000);
