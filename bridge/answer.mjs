@@ -73,12 +73,10 @@ export function meaning(dialog, key, tool) {
   const { at, last } = rowsOf(dialog);
   if (key === 'enter') {
     if (dialog.sends) return { row: last };
-    if (dialog.choices.length) return Object.hasOwn(HOW, tool) ? { row: at } : { press: ['enter'] };
+    if (dialog.choices.length) return { row: at };
     return dialog.typing === undefined ? null : { press: ['enter'] };
   }
   if (!option) return null;
-  if (tool === 'aider') return { press: [key, 'enter'] };
-  if (!Object.hasOwn(HOW, tool)) return { press: [...key] };
   const row = Number(key);
   const field = tool === 'claude' && row === dialog.count && (!!dialog.sends || (dialog.kind === 'ask' && !/^Submit answers/.test(dialog.options[0]?.label)) || dialog.kind === 'plan');
   return { row, ...(field && { stop: true }), ...(dialog.sends && { marks: true }) };

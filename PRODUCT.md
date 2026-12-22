@@ -285,8 +285,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   bridge keeps 600 characters of each), or Up, Down and a named Enter for an arrow-key list. The
   last, Cancel, sends Esc. No button carries the words of another key's answer and none is made
   from what the agent wrote: Claude Code and Codex CLI are read by rules written against
-  recordings of the real tools (`bridge/screens`, scored by `node bridge/screens/score.mjs`),
-  Gemini CLI and Aider by stricter ones from their source, and OpenCode is shown as it stands.
+  recordings of the real tools (`bridge/screens`, scored by `node bridge/screens/score.mjs`).
+  A tool nobody has recorded, such as Gemini CLI, Aider or OpenCode, gets no answers to press: its
+  question is shown as one that could not be read, by the foot of its screen and plain keys.
 - A click on an answer sends it. From the keyboard an answer takes two keys: a number
   (both digits of one past the ninth) picks it and a line says what Enter would send and to whom; Enter sends it, any other
   key drops it. Esc closes the window and never answers. Binding rule (2026-11-14, after
@@ -299,7 +300,8 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - An answer to Claude Code or Codex CLI is sent so that losing a race is harmless
   (`bridge/answer.mjs`): the bridge moves the tool's pointer, reads the dialog again, and takes
   the answer with keys that on any question come up since end on its refusal or its empty text
-  field. Such a question can be refused, and is never approved. The other tools have only the check.
+  field. Such a question can be refused, and is never approved. On a question that could not be read a key is
+  pressed as it is, once its screen is seen not to have changed.
 
 ### Sessions and spaces
 

@@ -76,7 +76,7 @@ Each session keeps its own draft. Unsent text survives reloading the same tab wh
 
 **Y** opens Systems outside a text box. Optional desktop alerts are off by default. Enable them there to hear when a session needs you or finishes while the page is in the background. The alerts omit session names and screen text.
 
-When you pick an answer, the bridge checks the session and its question again before sending a key. If either has changed, review the current question and choose again. For Claude Code and Codex CLI it moves the tool's own pointer to the answer first and checks once more, so a key that arrives as a new question comes up can refuse that question and can never approve it. After updating an existing installation, restart its bridge to enable verified answers.
+When you pick an answer, the bridge checks the session and its question again before sending a key. If either has changed, review the current question and choose again. For Claude Code and Codex CLI it moves the tool's own pointer to the answer first and checks once more, so a key that arrives as a new question comes up can refuse that question and can never approve it. A question from any other tool, such as Gemini CLI or Aider, is shown by the foot of its screen with plain keys and no answers to press. After updating an existing installation, restart its bridge to enable verified answers.
 
 Everything else is a way to get here. The session window reads the agent's terminal and lays it out as a conversation: what you asked, what it said, which tools it ran. A waiting agent's question comes up with its answers as buttons, and the box at the bottom talks to an agent while it works.
 

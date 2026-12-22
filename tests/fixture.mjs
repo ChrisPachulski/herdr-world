@@ -7,6 +7,7 @@ import { hostname, tmpdir } from 'node:os';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { amounts, asks } from './asks.mjs';
 
 const root = new URL('../', import.meta.url);
 
@@ -51,9 +52,11 @@ else for await (const line of createInterface({ input: process.stdin })) {
 }
 `;
 
-// `edit` changes the made-up state before the bridge starts, `core` puts it behind hc, `plain` keeps
-// it in the stand-in command for a test of the very calls that command gets, or of a question that
-// changes while its state does not, and `env` is more of the bridge's environment.
+// A question in the state's screens is written plainly, "Read A?\n1. Yes\n2. No"; the stand-in command
+// lays a Claude session's out as Claude Code does and moves its pointer (tests/asks.mjs), and inputs() gives the
+// number of the answer that was taken. `edit` changes the made-up state before the bridge starts,
+// `core` puts it behind hc, `plain` keeps it in the stand-in command for a test of the very calls that
+// command gets, which inputs() then gives, or of a question that changes while its state does not, and `env` is more of the bridge's environment.
 export async function fixture(t, { core = false, edit = null, plain = false, env = {} } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'world-fixture-'));
   const write = (file, body) => {
@@ -68,7 +71,7 @@ export async function fixture(t, { core = false, edit = null, plain = false, env
     tabs: [1, 2].map((n) => ({ workspace_id: 'w1', tab_id: 'w1:t' + n })),
     agents: ['blocked', 'working'].map((agent_status, i) => ({
       workspace_id: 'w1', tab_id: 'w1:t' + (i + 1), pane_id: 'w1:p' + (i + 1), agent_status,
-      name: ['Alpha', 'Beta'][i], agent: 'agent', cwd: '/sample', focused: false, state_change_seq: i + 1,
+      name: ['Alpha', 'Beta'][i], agent: 'claude', cwd: '/sample', focused: false, state_change_seq: i + 1,
     })),
     screens: { 'w1:p1': 'Read A?\n1. Yes\n2. No', 'w1:p2': 'Working on the sample.' },
   };
@@ -76,26 +79,39 @@ export async function fixture(t, { core = false, edit = null, plain = false, env
     version: '0.1.21', generation: 1, machines: [], doc: { spaces: [{ id: 'spc-one', name: 'Synthetic', folder: '/sample', tabs: ['Alpha', 'Beta'].map((name, i) => ({ id: 'tab-' + i, name, root: { type: 'row', children: [{ type: 'block', content: { terminal: 't' + (i + 1) } }] } })) }] },
     methods: ['terminal.list', 'terminal.get', 'terminal.read', 'terminal.keys', 'terminal.send', 'terminal.run', 'terminal.kill', 'terminal.rm', 'terminal.label', 'doc.get', 'machine.list'],
     terminals: ['blocked', 'working'].map((word, i) => ({ address: 't' + (i + 1), argv: ['claude'], cwd: '/sample', labels: {}, state: 'live', created_ms: 1, status: { app: 'claude', state: word, title: '* Task ' + i }, status_ms: 1000 + i, turn: 2, title: '', name: null, parent: null, foreground: { pid: 1, name: 'claude', argv: [], cwd: '/sample' } })),
-    screens: { t1: '─'.repeat(60) + '\n Read A?\n \u{276f} 1. Yes\n   2. No\n\n esc to cancel', t2: 'Working on the sample.' },
+    screens: { t1: asks('Read A?\n1. Yes\n2. No'), t2: 'Working on the sample.' },
   };
   edit?.(state);
   const save = () => write('state.json', state);
   save();
   const log = join(home, 'input');
-  const inputs = () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((s) => JSON.parse(s)) : [];
+  const inputs = () => {
+    const sent = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((s) => JSON.parse(s)) : [];
+    return plain ? sent.map(({ cmd, pane, args }) => ({ cmd, pane, args })) : core ? sent : amounts(sent.map(({ of, ...entry }) => entry));
+  };
   const bin = join(home, 'agent.mjs');
   writeFileSync(bin, core ? CORE : `#!/usr/bin/env node
-import { readFileSync, appendFileSync } from 'node:fs';
+import { existsSync, readFileSync, appendFileSync } from 'node:fs';
+import { asks, listOn, pointed } from ${JSON.stringify(new URL('asks.mjs', import.meta.url))};
 const [group, cmd, pane, ...args] = process.argv.slice(2);
 const { screens, ...snapshot } = JSON.parse(readFileSync(new URL('state.json', import.meta.url)));
 snapshot.panes = snapshot.agents;
+const input = new URL('input', import.meta.url);
+// The pane's screen as the keys typed since it last changed have left it.
+const now = () => {
+  const of = screens[pane] ?? '';
+  if (snapshot.agents.find((agent) => agent.pane_id === pane)?.agent !== 'claude') return of;
+  const sent = (existsSync(input) ? readFileSync(input, 'utf8').trim().split('\\n').map((line) => JSON.parse(line)) : []).filter((item) => item.pane === pane && item.cmd === 'send-keys');
+  return pointed(asks(of), sent.slice(sent.findLastIndex((item) => item.of !== of) + 1).flatMap((item) => item.args));
+};
 Object.assign(snapshot, { version: '0.9.5', protocol: 22 });
 if (group === '--version') console.log('herdr 0.9.5');
 else if (group === 'machine' && cmd === 'list') console.log('[]');
 else if (group === 'api' && cmd === 'snapshot') console.log(JSON.stringify({ result: { snapshot } }));
-else if (group === 'agent' && cmd === 'read') console.log(screens[pane]);
+else if (group === 'agent' && cmd === 'read') console.log(now());
 else if (cmd === 'rename' || group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
-  appendFileSync(new URL('input', import.meta.url), JSON.stringify({ cmd, pane, args }) + '\\n');
+  const { rows, at, numbered } = cmd === 'send-keys' ? listOn(now()) : { rows: [], at: 0 };
+  appendFileSync(input, JSON.stringify({ cmd, pane, args, at, rows: rows.length, numbered, of: screens[pane] }) + '\\n');
   console.log('{}');
 } else process.exitCode = 1;
 `, { mode: 0o700 });

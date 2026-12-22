@@ -59,20 +59,8 @@ test('a dialog in a narrow pane is cut out of the conversation above it, its bro
 async function waiting(t, scene) {
   const it = await fixture(t, { plain: true });
   const plain = recorded(scene).replace(/\x1b\[[0-9;]*m/g, '');
-  const at = (pointer) => plain.replace(/^( *)\u{276f} (?=\d\.)/mu, '$1  ').replace(new RegExp(`^( *)  (?=${pointer}\\.)`, 'mu'), '$1\u{276f} ');
-  let pointer = 1;
-  it.state.agents[0].agent = 'claude';
-  it.state.screens['w1:p1'] = at(1);
+  it.state.screens['w1:p1'] = plain;
   it.save();
-  let heard = 0;
-  const watch = setInterval(() => {
-    for (const { args } of it.inputs().slice(heard)) {
-      heard += 1;
-      if (args.every((key) => key === 'down')) it.state.screens['w1:p1'] = at(pointer += args.length);
-      it.save();
-    }
-  }, 15);
-  t.after(() => clearInterval(watch));
   return it;
 }
 

@@ -31,7 +31,7 @@ function bridge(dir, by) {
         const was = held.get(key);
         if (!was || was.status !== status || was.seq !== seq) held.set(key, { status, seq, since: now, approx: !was });
         waits.saw(key, held.get(key), !was, { kind: 'claude', name: pane, space: 'w1', folder: '~/sample' }, now);
-        if (status === 'blocked') waits.asked({ key, seq, kind: 'claude', folder: '~/sample' }, { ...parseDialog(screen), revision: by + key + seq + screen }, screen, now);
+        if (status === 'blocked') waits.asked({ key, seq, kind: 'claude', folder: '~/sample' }, { ...parseDialog(screen, 'claude'), revision: by + key + seq + screen }, screen, now);
       }
       const live = new Set(Object.keys(agents).map((pane) => machine + '/' + pane));
       waits.polled(machine, live, now);
@@ -46,7 +46,7 @@ function bridge(dir, by) {
     },
   };
 }
-const ASK = (command) => ['─'.repeat(60), ' Bash command', '', '   ' + command, '', ' Do you want to proceed?', ' \u276f 1. Yes', '   2. No'].join('\n');
+const ASK = (command) => ['─'.repeat(60), ' Bash command', '', '   ' + command, '', ' Do you want to proceed?', ' \u276f 1. Yes', '   2. No', '', ' esc to cancel'].join('\n');
 
 test('time in a state is restored after a restart, and a state that changed meanwhile starts again', (t) => {
   const dir = folder(t);
@@ -250,7 +250,7 @@ test('a question that stands is read again less and less often, and a new one so
     const waits = createWaits({ dir: folder(t), by: 'a' });
     let reads = 0;
     const agents = [1, 2, 3, 4, 5].map((n) => ({ key: 'hub/w1:p' + n, seq: 1, kind: 'claude', folder: '~/sample' }));
-    const ask = (agent, now, command = 'ls') => waits.asked(agent, { ...parseDialog(ASK(command)), revision: agent.key + command }, ASK(command), now);
+    const ask = (agent, now, command = 'ls') => waits.asked(agent, { ...parseDialog(ASK(command), 'claude'), revision: agent.key + command }, ASK(command), now);
     for (const agent of agents) {
       waits.saw(agent.key, { status: 'blocked', seq: 1, since: NOON, approx: false }, true, agent, NOON);
       ask(agent, NOON);

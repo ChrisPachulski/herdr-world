@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { asks } from './asks.mjs';
 
 const here = (file) => fileURLToPath(new URL(file, import.meta.url));
 const RULE = '─'.repeat(100);
@@ -13,8 +14,7 @@ const RULE = '─'.repeat(100);
 export function screenOf(status, text, turn = 1) {
   const said = text.split('\n');
   if (status === 'blocked') {
-    const lines = said.map((line) => (/^1\. /.test(line) ? ` \u276f ${line}` : /^\d\. /.test(line) ? `   ${line}` : ` ${line}`));
-    return { title: '\u2733 Claude Code', lines: [RULE, ...lines, '', ' esc to cancel'] };
+    return { title: '\u{2733} Claude Code', lines: asks(text).split('\n') };
   }
   const box = [RULE, '\u276f ', RULE];
   const words = ['', ...said.map((line, i) => (i ? `  ${line}` : `⏺ ${line}`)), ''];

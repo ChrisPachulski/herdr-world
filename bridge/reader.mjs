@@ -396,110 +396,13 @@ function codex({ lines, styled }) {
   };
 }
 
-// ---- Gemini CLI (from its source, ToolConfirmationMessage and RadioButtonSelect; not recorded) ----
-// Its dialogs are boxes, their answers numbered with a dot for the pointer. Only answers in the
-// words its source holds are taken, and only a list that ends with its own refusal.
-const GEMINI_YES = /^(?:Allow (?:once|for (?:this session|this file in all future sessions|all future sessions)|this command for all future sessions|tool for (?:this session|all future sessions)|all server tools for this session)|Modify with external editor|Trust (?:parent )?folder \(.*\))$/;
-const GEMINI_NO = /^(?:No, suggest changes \(esc\)|Don't trust)$/;
+const READERS = { claude, codex };
 
-function gemini({ lines }) {
-  const none = nothing('gemini', lines);
-  const foot = lines.findLastIndex(({ text }) => /^\s*╰─+╯$/.test(text));
-  if (foot < 0 || lines.length - foot > 8 || lines.slice(foot + 1).some(({ text }) => /[│╭]|^\s*[>*] /.test(text))) return none;
-  const inside = ({ text }) => text.replace(/^\s*│/, '').replace(/\s*│$/, '').trimEnd();
-  const box = [];
-  for (let at = foot - 1; at >= 0 && /^\s*│.*│$/.test(lines[at].text); at -= 1) box.unshift(inside(lines[at]));
-  while (box.length && !box.at(-1)) box.pop();
-  const rows = [];
-  let at = box.length - 1;
-  for (; at >= 0; at -= 1) {
-    const hit = box[at].match(/^(\s+)(●| ) (\d)\. (\S.*)$/);
-    if (!hit || (rows.length && (hit[1] !== rows[0].pad || Number(hit[3]) !== rows[0].number - 1))) return none;
-    rows.unshift({ pad: hit[1], on: hit[2] === '●', number: Number(hit[3]), label: hit[4] });
-    if (rows[0].number === 1) break;
-  }
-  if (at < 0 || rows.length < 2 || rows.filter((row) => row.on).length !== 1) return none;
-  if (!GEMINI_NO.test(rows.at(-1).label) || !rows.slice(0, -1).every((row) => GEMINI_YES.test(row.label))) return none;
-  const above = box.slice(0, at);
-  const asks = above.findLastIndex((text) => /^\s*(?:Allow execution of .*\?|Apply this change\?|Do you want to proceed\?|Allow execution of MCP tool .*\?|Do you trust the files in this folder\?)$/.test(text));
-  if (asks < 0) return none;
-  const command = above.slice(0, asks).filter((text) => /^\s*│.*│?$/.test(text)).map((text) => text.replace(/^\s*│ ?/, '').replace(/\s*│?$/, '')).join('\n');
-  return { ...none, sure: true, kind: 'permission', question: above[asks].trim(), options: rows.map((row) => ({ key: String(row.number), label: row.label, detail: '' })), command, wants: command, why: '' };
-}
-
-// ---- Aider (from its source, io.confirm_ask; not recorded) ----
-// One line that ends the screen, "(Y)es/(N)o [Yes]:", answered by a letter and Enter.
-const AIDER = /^(.*\?) \(Y\)es\/\(N\)o(\/\(A\)ll)?(\/\(S\)kip all)?(\/\(D\)on't ask again)? \[(Yes|No)\]:$/;
-
-function aider({ lines }) {
-  const none = nothing('aider', lines);
-  let words = '';
-  for (let at = lines.length - 1; at >= Math.max(0, lines.length - 4) && !blank(lines[at]); at -= 1) {
-    words = `${lines[at].text.trim()} ${words}`.trim();
-    const hit = words.match(AIDER);
-    if (!hit) continue;
-    const options = [['y', 'Yes'], ['n', 'No'], hit[2] && ['a', 'All'], hit[3] && ['s', 'Skip all'], hit[4] && ['d', "Don't ask again"]].filter(Boolean).map(([key, label]) => ({ key, label, detail: '' }));
-    let from = at - 1;
-    while (from >= 0 && !blank(lines[from])) from -= 1;
-    const subject = lines.slice(from + 1, at).map(({ text }) => text).join('\n');
-    return { ...none, sure: true, kind: 'permission', question: hit[1], options, command: subject, wants: subject, why: '' };
-  }
-  return none;
-}
-
-// ---- any other tool ----
-// A numbered list that ends the screen, straight under a question, with nothing under it but a
-// line of hints: the plainest dialog there is, and the only one read without knowing the tool.
-const PLAIN_HINT = /^(?:press )?(?:[\w↑↓←→⌃+/]+(?: or [\w]+)? (?:to )?(?:select|confirm|cancel|navigate|continue|move|choose|submit|exit|quit|go back)[\w ]*)(?:[,·|•;] ?|\s{2,}|$| or | and )/i;
-
-function plain({ lines }) {
-  const none = nothing('', lines);
-  let last = lines.length - 1;
-  if (last >= 0 && PLAIN_HINT.test(lines[last].text.trim())) last -= 1;
-  while (last >= 0 && blank(lines[last])) last -= 1;
-  if (last < 0 || lines.length - last > 4) return none;
-  for (let column = 0; column <= 8; column += 1) {
-    const list = listAt(lines, last, column, '\u{276f}›>●');
-    if (!list || list.topless || list.rows.length < 2 || list.rows.some((row) => row.arrow)) continue;
-    let end = list.first - 1;
-    if (blank(lines[end])) end -= 1;
-    if (blank(lines[end]) || CODEX_PAST.test(lines[end].text)) return none;
-    let top = end;
-    while (top > 0 && !blank(lines[top - 1])) top -= 1;
-    const question = lines[end].text.trim();
-    if (!/[?:]$/.test(question)) return none;
-    return {
-      ...none, sure: true, kind: 'choice', question,
-      options: list.rows.map((row) => ({ key: row.number <= 9 ? String(row.number) : '', label: row.label, detail: join(row.under.map((at) => lines[at].text)) })),
-      wants: lines.slice(top, end).map(({ text }) => text.trim()).join('\n'), why: '',
-    };
-  }
-  const end = lines.length - 1;
-  const at = lines.findLastIndex(({ text }) => /^\s*[\u{276f}›>●] \S/u.test(text));
-  if (at < 0) return none;
-  const column = indent(lines[at].text) + 2;
-  const inRow = (n) => n >= 0 && n <= end && (n === at || (indent(lines[n].text) === column));
-  let first = at;
-  while (inRow(first - 1)) first -= 1;
-  let bottom = at;
-  while (inRow(bottom + 1)) bottom += 1;
-  const question = lines[first - 1]?.text.trim() ?? '';
-  if (bottom === first || bottom !== last || !question.endsWith('?')) return none;
-  return { ...none, sure: true, kind: 'list', question, choices: lines.slice(first, bottom + 1).map(({ text }, n) => ({ label: text.slice(column), on: first + n === at })) };
-}
-
-const READERS = { claude, codex, gemini, aider };
-
-// The dialog on `screen`, which the agent tool `tool` (as Herdr names it) drew. OpenCode shows
-// which answer is picked by its colour alone and its answers have no numbers, so its screen is
-// always shown as it is. A tool with no reader of its own is tried with each, then plainly.
+// The dialog on `screen`, which the agent tool `tool` (as Herdr names it) drew. Only a tool there are
+// recordings of is read. Any other's screen, Gemini CLI's, Aider's, OpenCode's or one nobody has heard
+// of, is always shown as it is, however much it looks like a dialog known here: a button on a guess
+// could give an answer other than the one it says.
 export function readScreen(screen, tool = '') {
   const seen = drawn(screen);
-  if (tool === 'opencode') return nothing(tool, seen.lines);
-  if (Object.hasOwn(READERS, tool)) return READERS[tool](seen);
-  for (const reader of [claude, codex, gemini, aider, plain]) {
-    const read = reader(seen);
-    if (read.sure) return read;
-  }
-  return nothing(tool, seen.lines);
+  return Object.hasOwn(READERS, tool) ? READERS[tool](seen) : nothing(tool, seen.lines);
 }

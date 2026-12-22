@@ -2,6 +2,8 @@
 //   node --test bridge/reader.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { answersOf } from '../world/answer-keys.js';
+import { meaning } from './answer.mjs';
 import { readScreen } from './reader.mjs';
 import { count, judge, score, screens } from './screens/score.mjs';
 import { truthOf } from './screens/truth.mjs';
@@ -95,29 +97,24 @@ test('words that only look like a dialog are not one: in a conversation, under o
   }
 });
 
-// Drawn from Gemini CLI's own source, not recorded: its boxes, its dot and its own words.
-const gemini = (rows) => ['╭──────────────────────────────────────╮', '│ ? Shell  Remove the old build        │', '│ ╭──────────────────────────────────╮ │', '│ │ rm -rf build/old                 │ │', '│ ╰──────────────────────────────────╯ │', '│ Allow execution of [Shell]?          │', '│                                      │', ...rows.map((row) => `│ ${row.padEnd(37)}│`), '╰──────────────────────────────────────╯'].join('\n');
+// Neither has been recorded. The first is drawn from Gemini CLI's own source and the second from Aider's.
+const GEMINI = ['╭──────────────────────────────────────╮', '│ ? Shell  Remove the old build        │', '│ Allow execution of [Shell]?          │', '│                                      │', '│ ● 1. Allow once                      │', '│   2. No, suggest changes (esc)       │', '╰──────────────────────────────────────╯'].join('\n');
+const AIDER = 'notes.md\nAdd file to the chat? (Y)es/(N)o [Yes]:';
 
-test('Gemini CLI answers are taken only in its own words, in order, ending with its refusal', () => {
-  const read = readScreen(gemini(['● 1. Allow once', '  2. Allow for this session', '  3. No, suggest changes (esc)']), 'gemini');
-  assert.equal(read.question, 'Allow execution of [Shell]?');
-  assert.equal(read.command, 'rm -rf build/old');
-  assert.deepEqual(read.options.map((option) => [option.key, option.label]), [['1', 'Allow once'], ['2', 'Allow for this session'], ['3', 'No, suggest changes (esc)']]);
-  for (const rows of [['● 1. Allow once', '  2. Allow for this session'], ['● 1. Keep it all', '  2. No, suggest changes (esc)'], ['  1. Allow once', '  2. No, suggest changes (esc)'], ['● 1. Allow once', '  3. No, suggest changes (esc)']]) {
-    assert.equal(readScreen(gemini(rows), 'gemini').sure, false, rows.join(' / '));
+test('a tool without recordings is never read, whatever is on its screen: its foot is shown, with keys that name only themselves', () => {
+  const known = screens().filter((row) => readScreen(row.screen, row.tool).sure);
+  const plain = ['Read A?\n1. Yes\n2. No', 'Which?\n> One\n  Two'];
+  let reads = 0;
+  for (const tool of ['gemini', 'aider', 'opencode', 'goose', 'agent', 'constructor', '', undefined]) {
+    for (const screen of [GEMINI, AIDER, ...plain, ...known.slice(0, 40).map((row) => row.screen)]) {
+      const read = readScreen(screen, tool);
+      assert.deepEqual([read.sure, read.question, read.options, read.choices, read.typing, read.command], [false, '', [], [], undefined, undefined], tool + '\n' + screen);
+      assert.ok(read.tail.length);
+      const buttons = answersOf(read);
+      assert.ok(buttons.length && buttons.every(({ label, cap, detail }) => label === 'Press ' + cap && !detail), JSON.stringify(buttons));
+      assert.deepEqual(meaning(read, 'enter', tool), { press: ['enter'] }, 'a key goes out as it is');
+      reads += 1;
+    }
   }
-});
-
-test("Aider's one-line question is read with its letters, at any width, until something has been typed", () => {
-  const read = readScreen('notes.md\nAdd file to the chat? (Y)es/(N)o/(A)ll/(S)kip all/(D)on\'t\nask again [Yes]:', 'aider');
-  assert.equal(read.question, 'Add file to the chat?');
-  assert.deepEqual(read.options.map((option) => `${option.key} ${option.label}`), ['y Yes', 'n No', 'a All', 's Skip all', "d Don't ask again"]);
-  assert.equal(readScreen('Add file to the chat? (Y)es/(N)o [Yes]: n', 'aider').sure, false);
-});
-
-test('a tool this bridge does not know is read only when a plain numbered list ends its screen under a question', () => {
-  const read = readScreen('Read A?\n1. Yes\n2. No');
-  assert.deepEqual([read.sure, read.question, read.options.map((option) => option.key + option.label)], [true, 'Read A?', ['1Yes', '2No']]);
-  const pick = readScreen('Which?\n> One\n  Two');
-  assert.deepEqual([pick.sure, pick.choices], [true, [{ label: 'One', on: true }, { label: 'Two', on: false }]]);
+  assert.equal(reads, 8 * 44);
 });

@@ -506,6 +506,34 @@ async function habit(t) {
   return { ...f, folder };
 }
 
+test('a question of a tool nobody has recorded has no answer to press, on the desk or in the window, only plain keys', { timeout: 60000 }, async (t) => {
+  const { page, state, save, inputs, errors, open } = await visit(t);
+  state.agents[0].agent = 'gemini';
+  state.agents[0].state_change_seq = 9;
+  state.screens['w1:p1'] = 'Remove the old build?\n1. Allow once\n2. No';
+  save();
+  await page.route('**/world/hangar.js', (route) => route.abort());
+  await open('');
+  await page.getByRole('option').first().waitFor();
+  await page.keyboard.press('j');
+  const card = page.locator('.desk-card', { hasText: 'could not be read' });
+  await card.waitFor();
+  assert.match(await card.innerText(), /Remove the old build\?\s+1\. Allow once/);
+  const said = ['Press Up', 'Press Down', 'Press Enter', 'Press 1', 'Press 2', 'Press 3', 'Cancel'];
+  const labels = (keys) => keys.locator('button').evaluateAll((buttons) => buttons.map((button) => button.innerText.replace(/\s+/g, ' ').replace(/^.*(?=Press |Cancel)/, '')));
+  assert.deepEqual(await labels(card.locator('.desk-keys')), said);
+  await page.waitForTimeout(900);                   // a card has to stand still before a key on it counts
+  await page.keyboard.press('o');
+  await page.locator('#panel-question', { hasText: 'could not be read' }).waitFor();
+  assert.deepEqual(await labels(page.locator('#panel-keys')), said);
+  assert.deepEqual(inputs(), []);
+  await page.waitForTimeout(900);
+  await page.locator('#panel-keys button', { hasText: 'Press 2' }).click();
+  for (let i = 0; i < 100 && !inputs().length; i += 1) await page.waitForTimeout(100);
+  assert.deepEqual(inputs(), [{ cmd: 'send-keys', pane: 'w1:p1', args: ['2'] }], 'the key alone, with nothing added');
+  assert.deepEqual(errors, []);
+});
+
 test('a suggested answer is off until it is picked, and then only words: it picks nothing, sends nothing and moves no answer', { timeout: 60000 }, async (t) => {
   const { page, inputs, errors } = await habit(t);
   assert.ok(await page.locator('.desk-advice').isHidden());
