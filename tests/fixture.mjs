@@ -1,5 +1,9 @@
 // An isolated bridge. Its entire fleet lives in a scratch folder, including the CLI it invokes.
 // No real profiles, ssh targets, naming calls, terminal input or saved settings.
+//
+// With HERDR_WORLD_TESTS_OVER=tmux the same fleet stands in a real tmux server of the test's own
+// and the bridge is given bridge/herdr-tmux.mjs as its herdr command (tests/tmux-fixture.mjs), so
+// the tests that use this fixture run unchanged over tmux.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
@@ -7,6 +11,7 @@ import { hostname, tmpdir } from 'node:os';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tmuxBackend } from './tmux-fixture.mjs';
 
 const root = new URL('../', import.meta.url);
 
@@ -28,12 +33,14 @@ export async function fixture(t) {
     })),
     screens: { 'w1:p1': 'Read A?\n1. Yes\n2. No', 'w1:p2': 'Working on the sample.' },
   };
-  const save = () => write('state.json', state);
+  const over = process.env.HERDR_WORLD_TESTS_OVER === 'tmux' ? tmuxBackend(home, state) : null;
+  if (over) t.after(() => over.close());
+  const save = over ? over.save : () => write('state.json', state);
   save();
   const log = join(home, 'input');
-  const inputs = () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((s) => JSON.parse(s)) : [];
-  const bin = join(home, 'agent.mjs');
-  writeFileSync(bin, `#!/usr/bin/env node
+  const inputs = over ? over.inputs : () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((s) => JSON.parse(s)) : [];
+  const bin = over ? over.bin : join(home, 'agent.mjs');
+  if (!over) writeFileSync(bin, `#!/usr/bin/env node
 import { readFileSync, appendFileSync } from 'node:fs';
 const [group, cmd, pane, ...args] = process.argv.slice(2);
 const { screens, ...snapshot } = JSON.parse(readFileSync(new URL('state.json', import.meta.url)));
@@ -54,7 +61,7 @@ else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
   const base = 'http://127.0.0.1:' + port;
   const child = spawn(process.execPath, [fileURLToPath(new URL('bridge/server.mjs', root))], {
     env: { PATH: process.env.PATH, HOME: home, PORT: String(port), HERDR_BIN: bin, HERDR_WORLD_NAMES: 'off',
-      HERDR_WORLD_FLEET: join(home, 'fleet.json'), HERDR_WORLD_KEEP: join(home, 'keep') },
+      HERDR_WORLD_FLEET: join(home, 'fleet.json'), HERDR_WORLD_KEEP: join(home, 'keep'), ...over?.env },
   });
   const closed = once(child, 'close');
   t.after(async () => {
