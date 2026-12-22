@@ -191,7 +191,7 @@ The bridge sends its scripts, styles and models gzip-compressed to a browser tha
 
 ## Over plain tmux
 
-Without Herdr, the bridge can look at a tmux server. `bridge/herdr-tmux.mjs` answers the calls the bridge makes to Herdr, and needs nothing but Node here and tmux on each machine (tested with tmux 3.6b, Claude Code 2.1.355 and Codex 0.177.1 on macOS).
+This is experimental: without Herdr, the bridge can look at a tmux server. `bridge/herdr-tmux.mjs` answers the calls the bridge makes to Herdr, and needs nothing but Node here and tmux on each machine (tested with tmux 3.6b, Claude Code 2.1.355 and Codex 0.177.1 on macOS).
 
 ```sh
 HERDR_BIN="$PWD/bridge/herdr-tmux.mjs" node bridge/server.mjs
