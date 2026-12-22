@@ -48,6 +48,6 @@ test('with the cursor in a text field there is no numbered button, and the windo
   assert.deepEqual(keys({ typing: 'Type something else' }), ['Up | Back to the answers']);
   assert.deepEqual(keys({ typing: 'use tabs' }), ['Up | Back to the answers', 'Enter | Send “use tabs”']);
   assert.match(notesOf({ typing: '' })[0], /a number would be typed/);
-  assert.deepEqual(notesOf({ more: 1, cut: true }), ['One more answer is off its screen. Up and Down bring them in.', 'The top of this question is off its screen.']);
+  assert.deepEqual(notesOf({ more: 1, cut: true }), ['One more answer is off its screen. Up and Down bring them in.', 'Part of this question is not on its screen.']);
   assert.deepEqual(notesOf({ sure: false }), []);
 });

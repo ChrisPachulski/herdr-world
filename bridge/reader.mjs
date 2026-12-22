@@ -158,8 +158,12 @@ const DASHES = /^\s*╌{10,}$/;
 
 const inset = (lines, top, end) => lines.slice(top + 1, end).every(({ text }) => !text || text[0] === ' ' || DASHES.test(text));
 
-function claude({ lines, styled }) {
-  const none = nothing('claude', lines);
+// A picture drawn beside the answers, in a box of its own, is none of their words.
+const BESIDE = /(\S)\s{2,}[│┃┌└├╭╰].*$/;
+
+function claude({ lines: all, styled }) {
+  const none = nothing('claude', all);
+  const lines = all.map((line) => (BESIDE.test(line.text) ? { ...line, text: line.text.replace(BESIDE, '$1') } : line));
   const width = Math.max(0, ...lines.map(({ text }) => text.length));
   // The login choice is the one list with no hints under it, known by its own heading.
   const hinted = hintsOf(lines, (part) => CLAUDE_HINT.test(part));
@@ -172,11 +176,12 @@ function claude({ lines, styled }) {
   let more = 0;
   while (last >= 0) {
     const text = lines[last].text.trim();
-    const above = text.match(/^↑ (\d+) more lines?$/);
-    const below = text.match(/^(?:\+(\d+) more options?|↓ (\d+) more)$/);
-    if (above) cut = Number(above[1]);
-    else if (below) more += Number(below[1] ?? below[2]);
-    else if (text) break;
+    const counts = text.split(' · ').map((part) => part.match(/^(?:↑ (\d+) more lines?|\+(\d+) more options?|↓ (\d+) more)$/));
+    if (text && !counts.every(Boolean)) break;
+    for (const hit of text ? counts : []) {
+      if (hit[1]) cut = Number(hit[1]);
+      else more += Number(hit[2] ?? hit[3]);
+    }
     last -= 1;
   }
   if (last < 0) return none;
@@ -195,7 +200,6 @@ function claude({ lines, styled }) {
   // Answers scrolled off the top of a short dialog leave a line that counts them.
   const gone = lines[list.first - 1]?.text.match(/^\s*↑ (\d+) more$/);
   if (gone) more += Number(gone[1]);
-  if (rows[0].number > 1 && !more) return none;
   let top = list.first - 1;
   while (top >= 0 && !/^[─━▔]{10,}$/.test(lines[top].text)) top -= 1;
   // All of a dialog is set in from the edge; words at the edge are the conversation's.
@@ -221,13 +225,18 @@ function claude({ lines, styled }) {
   });
   // Boxes to tick and the row that sends them come together.
   if (options.some((option) => 'checked' in option) !== !!sends || (sends && !options.every((option) => 'checked' in option))) return none;
+  // A pane too short for a permission or a plan leaves answers off without counting them. Its last
+  // one is always the same: a list that does not end with it goes on.
+  const open = !more && ((kind === 'permission' && !/^No(?:,|$)/.test(options.at(-1).label)) || (kind === 'plan' && options.length < 2));
+  if ((rows[0].number > 1 && !more && kind !== 'permission') || (more && kind !== 'ask')) return none;
+  const partial = open || (kind === 'permission' && rows[0].number > 1);
   const on = rows.findIndex((row) => row.on);
   const review = kind === 'ask' && options.length === 2 && options[0].label === 'Submit answers' && options[1].label === 'Cancel';
   // Where a number would be typed and not taken: on a question's own field, on a plan's, and on
   // an answer being added to with Tab, whose words then differ and whose hint is gone.
   const field = rows.some((row) => [row.at, ...row.under].some((at) => lines[at].cursor.length))
     || (kind === 'ask' && !review && (/enter to submit/.test(hints.words) || (on === rows.length - 1 && !more)))
-    || (kind === 'plan' && on === rows.length - 1)
+    || (kind === 'plan' && on === rows.length - 1 && !partial)
     || (kind === 'permission' && on >= 0 && !/tab to amend|enter to confirm/.test(hints.words) && /^(?:Yes|No),/.test(options[on].label) && (on === 0 || on === rows.length - 1));
   // The question: under a question's heading, everything down to the answers; otherwise the lines
   // that stand straight on the answers.
@@ -241,31 +250,32 @@ function claude({ lines, styled }) {
   } else {
     while (from >= 0 && !blank(lines[from]) && !RULE.test(lines[from].text.trim()) && !DASHES.test(lines[from].text)) from -= 1;
   }
-  const question = rows[0].number !== 1 && !(kind === 'ask' && top >= 0) ? '' : join(lines.slice(from + 1, end + 1).map(bare), width);
+  const question = rows[0].number !== 1 && !(kind === 'ask' && top >= 0) ? '' : join(all.slice(from + 1, end + 1).map(bare), width);
   if (kind !== 'ask' && login < 0 && question && !question.endsWith('?')) return none;
   return {
     ...none, sure: true, kind, question,
     options: field ? [] : options,
     pointer: sends?.on ? 'sends' : rows[on]?.number ?? 0,
-    count: rows.length + more,
-    seal: seal(lines, Math.max(0, kind === 'plan' ? top : top + 1), list.first - (gone ? 1 : 0)),
+    count: partial ? null : rows.length + more,
+    seal: seal(all, Math.max(0, kind === 'plan' ? top : top + 1), list.first - (gone ? 1 : 0)),
     ...(field && { typing: options[on]?.label ?? '' }),
     ...(sends && { sends }),
-    ...(more && { more }),
+    ...((more || partial) && { more: more || true }),
     ...((cut || !question || (!['ask', 'login'].includes(kind) && top < 0)) && { cut: cut || true }),
     wants: '',
     why: '',
-    ...(kind === 'permission' && asked(lines, top, from)),
-    ...(kind === 'plan' && { wants: planned(lines.slice(top + 1, from + 1)) }),
+    ...(kind === 'permission' && asked(all, top, from)),
+    ...(kind === 'plan' && { wants: planned(all.slice(top + 1, from + 1)) }),
   };
 }
 
 // As much of a plan as its dialog shows, without the rules round it and the arrow that says there is more.
-const planned = (part) => part.filter(({ text }) => !DASHES.test(text) && !RULE.test(text.trim())).map(({ text }) => text.replace(/^ {1,3}/, '').replace(/\s+[↑↓]$/, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+const planned = (part) => part.map(({ text }) => text.replace(/\s+[↑↓]$/, '')).filter((text) => !DASHES.test(text) && !RULE.test(text.trim())).map((text) => text.replace(/^ {1,3}/, '')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
 // What a permission is about: the lines between the dialog's top and its question, which dashed
 // rules divide into what kind of thing it is, the thing itself, and why it has to be asked.
 function asked(lines, top, end) {
+  if (end < 0) return { command: '', wants: '', why: '' };
   const rules = [];
   for (let at = top + 1; at < end + 1; at += 1) if (DASHES.test(lines[at].text)) rules.push(at);
   const words = (from, to) => lines.slice(from, to).map(({ text }) => text.replace(/^ (?:│ ?)?/, ''));
@@ -311,7 +321,8 @@ function arrowList(lines, last, hints, pointer) {
 // ---- Codex CLI (recorded: 0.177.1 and 0.179.0) ----
 // Its answers stand at the left edge, the pointer in column 0 and the numbers in column 2; a list
 // that explains its answers does so in a second column. The hints say how to confirm.
-const CODEX_HINT = /^(?:Press enter to confirm(?: or esc to (?:cancel|go back|exit|skip))?|enter\/esc confirm|enter (?:to )?(?:confirm|continue)|esc (?:to )?(?:cancel|go back|quit)|⌃c (?:to )?quit|Press enter to continue)$/i;
+const REFUSAL = /^No, and tell Codex what to do differently(?: \(esc\))?$/;
+const CODEX_HINT = /^(?:Press enter to confirm(?: or esc to (?:cancel|go back|exit|skip))?|enter\/esc confirm|(?:enter|esc|⌃c)(?: to)? (?:confirm|continue|cancel|go back|back|quit|exit|skip))$/i;
 const CODEX_PAST = /^\s*[•▸\u{2714}\u{2717}■◦]/u;
 
 function codex({ lines, styled }) {
@@ -348,20 +359,31 @@ function codex({ lines, styled }) {
   const asks = paragraphs.findIndex((part) => /^Would you like to .*\?$/.test(words(part)) && bold(part));
   if (asks < 0) {
     // A notice or a question of another kind: its heading is what it asks.
-    const said = paragraphs.filter((part) => part.length);
-    const question = said.length ? words(said.find((part) => words(part).endsWith('?')) ?? said[0]) : '';
-    return { ...none, ...frame, sure: true, kind: /enter\/esc/.test(hints.words) ? 'notice' : 'choice', question, options, wants: said.map(words).filter((text) => text !== question).join('\n\n'), why: '', ...(!question && { cut: true }) };
+    const said = paragraphs.filter((part) => part.length).map(words);
+    // An approval too tall for its pane has lost its question off the top; what is left is what it is about.
+    const approval = REFUSAL.test(options.at(-1).label);
+    const asking = said.find((text) => text.endsWith('?')) ?? said.find((text) => text.includes('? '));
+    const question = approval ? '' : (asking?.replace(/\?\s.*$/, '?') ?? said[0] ?? '');
+    const wants = said.map((text) => (text === asking ? text.slice(question.length).trim() : text)).filter((text) => text && text !== question).join('\n\n');
+    // A list shown to its end has an empty line before the hints (99 of 99 recorded); one that a short
+    // pane cut has none (8 of 8). An approval is known by its refusal, another list only by that line.
+    const whole = approval || blank(lines[hints.at - 1]);
+    return { ...none, ...frame, ...(!whole && { count: null }), sure: true, kind: approval ? 'permission' : /press/.test(hints.words) ? 'choice' : 'notice', question, options, wants, why: '', ...(!question && { cut: true }) };
   }
   const about = paragraphs.slice(asks + 1);
   const at = about.findIndex((part) => /^ {2}\$ /.test(lines[part[0]].text));
   const rest = at < 0 ? [] : lines.slice(about[at][0], list.first).map(({ text }) => text.slice(2));
   const command = rest.join('\n').replace(/^\$ /, '').trimEnd();
+  // Every approval ends with its refusal. In a short pane Codex leaves the last answers off, and cuts
+  // the one before them, without always saying so: such a list is not whole and is not read.
+  if (!REFUSAL.test(options.at(-1).label)) return none;
   const facts = (at < 0 ? about : about.slice(0, at)).map(words);
   const reason = facts.find((text) => /^Reason: /.test(text));
   // An edit is shown above the question, as the last thing Codex says it did.
   const edit = command || top < 0 || !lines[top].text.startsWith('•') ? '' : lines.slice(top, (paragraphs[asks] ?? [list.first])[0]).map(({ text }) => text).join('\n').trim();
   return {
     ...none, ...frame, sure: true, kind: 'permission', question: words(paragraphs[asks]), options, command,
+    ...(lines.slice(top + 1, list.first).some(({ text }) => /^\s*\[… \d+ lines\]/.test(text)) && { cut: true }),
     wants: [edit, ...facts.filter((text) => text !== reason && !/^Environment: local$/.test(text)), command].filter(Boolean).join('\n\n'),
     why: reason?.replace(/^Reason: /, '') ?? '',
   };

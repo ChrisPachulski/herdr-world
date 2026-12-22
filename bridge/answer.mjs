@@ -30,7 +30,9 @@ const rest = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 //   the last from the first. A space does nothing in a list; four of them before Enter make the
 //   input box take the Enter for part of a paste, which starts a new line and sends nothing. The
 //   lists it opens on, before there is a conversation, are another kind (`notice`): there the
-//   pointer goes to the row and Enter takes it.
+//   pointer goes to the row and Enter takes it. A list that may have answers its pane does not show
+//   has no known last row (count null), and its last one in sight is then not taken: the row below
+//   it is never seen.
 export const HOW = {
   claude(row, last, marks) {
     const take = marks ? 'space' : 'enter';
@@ -57,7 +59,7 @@ export function same(then, now) {
 // is the one after its last answer; a list without numbers is counted from its top.
 function rowsOf(dialog) {
   if (dialog.choices.length) return { at: dialog.choices.findIndex((row) => row.on) + 1, last: dialog.choices.length };
-  const last = (dialog.count ?? 0) + (dialog.sends ? 1 : 0);
+  const last = (dialog.count === null ? FAR : dialog.count ?? 0) + (dialog.sends ? 1 : 0);   // null: more answers than the pane shows, nobody knows how many
   return { at: dialog.pointer === 'sends' ? last : dialog.pointer ?? 0, last };
 }
 

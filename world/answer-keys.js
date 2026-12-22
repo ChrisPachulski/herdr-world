@@ -34,8 +34,8 @@ export function notesOf(dialog) {
   if (!dialog || dialog.error || dialog.sure === false) return [];
   return [
     typeof dialog.typing === 'string' && 'Its cursor is in a text field now: a number would be typed there and answer nothing.',
-    dialog.more && `${dialog.more === 1 ? 'One more answer is' : `${dialog.more} more answers are`} off its screen. Up and Down bring them in.`,
-    dialog.cut && 'The top of this question is off its screen.',
+    dialog.more && `${dialog.more === true ? 'More answers are' : dialog.more === 1 ? 'One more answer is' : `${dialog.more} more answers are`} off its screen. Up and Down bring them in.`,
+    dialog.cut && 'Part of this question is not on its screen.',
   ].filter(Boolean);
 }
 

@@ -642,6 +642,26 @@
   3. No, and tell Codex what to do differently (␛[1mesc␛[0m)
 
   ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== bash 28x20 ink
+  ␛[1mWould you like to run␛[0m
+  ␛[1mthe following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mDo you want to␛[0m
+  ␛[3mcreate an empty sample␛[0m
+  ␛[3mfile?
+␛[0m
+  $ ␛[38;2;137;180;250mtouch␛[38;2;205;214;244m sample.txt␛[39m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask
+     again for commands that
+     start with `touch
+␛[38;2;99;168;248m↓␛[39m
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or
+␛[0m  ␛[1mesc␛[0;2m to cancel
 === bash 28x50 ink
   ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.177.1)
 ␛[0m     ␛[2m/Users/…/work/codex␛[0m
@@ -692,6 +712,34 @@
 
   ␛[2mPress ␛[0;1menter␛[0;2m to confirm or
 ␛[0m  ␛[1mesc␛[0;2m to cancel
+=== bash 40x12 ink
+  ␛[1mWould you like to run the following␛[0m
+  ␛[1mcommand?
+␛[0m
+  Environment: ␛[1mlocal
+␛[0m
+  ␛[2m[… 9 lines] ␛[0;1m⌃a␛[0;2m view all             ␛[0m
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for
+     commands that start with `touch
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to
+␛[0m  ␛[2mcancel
+=== bash 40x16 ink
+  ␛[1mWould you like to run the following␛[0m
+  ␛[1mcommand?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mDo you want to create an␛[0m
+  ␛[3mempty sample file?␛[0m
+
+  $ ␛[38;2;137;180;250mtouch␛[38;2;205;214;244m sample.txt␛[39m
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for
+     commands that start with `touch
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to
+␛[0m  ␛[2mcancel
 === bash 40x44 ink
   ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.177.1)␛[0m
      ␛[2m/Users/someone/…/work/codex␛[0m
@@ -736,6 +784,20 @@
 
   ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to
 ␛[0m  ␛[2mcancel
+=== bash 60x14 ink
+  ␛[1mWould you like to run the following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mDo you want to create an empty sample file?␛[0m
+
+  $ ␛[38;2;137;180;250mtouch␛[38;2;205;214;244m sample.txt␛[39m
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for commands that start with
+     `touch sample.txt` (␛[1mp␛[0m)
+␛[38;2;99;168;248m↓␛[39m
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
 === bash 60x40 ink
   ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.177.1)␛[0m
      ␛[2m/Users/someone/plain-tools/code/new-parser/work/codex␛[0m
@@ -836,6 +898,26 @@
 ␛[0m  2. No, and tell Codex what to do differently (␛[1mesc␛[0m)
 
   ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== bashlong 28x20 ink
+  ␛[1mWould you like to run␛[0m
+  ␛[1mthe following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mLay out three␛[0m
+  ␛[3mbuild folders?› 1. Yes,␛[0m
+  ␛[3mproceed (y)  2. No␛[0m
+
+  $ ␛[38;2;203;166;247mfor␛[38;2;205;214;244m name ␛[38;2;203;166;247min␛[38;2;205;214;244m alpha beta␛[39m
+  ␛[38;2;205;214;244mgamma␛[38;2;148;226;213m;␛[38;2;205;214;244m ␛[38;2;203;166;247mdo␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mmkdir␛[38;2;147;153;178m -␛[38;2;235;160;172mp␛[38;2;205;214;244m ␛[38;2;166;227;161m"build/␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m"␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mcp␛[38;2;205;214;244m template.txt␛[39m
+  ␛[2m[… 18 lines] ␛[0;1m⌃a␛[0;2m view all␛[0m
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. No, and tell Codex what
+     to do differently (␛[1mesc␛[0m)
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or
+␛[0m  ␛[1mesc␛[0;2m to cancel
 === bashlong 28x50 ink
   ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.177.1)
 ␛[0m     ␛[2m/Users/…/work/codex␛[0m
@@ -886,6 +968,34 @@
 
   ␛[2mPress ␛[0;1menter␛[0;2m to confirm or
 ␛[0m  ␛[1mesc␛[0;2m to cancel
+=== bashlong 40x12 ink
+  ␛[1mWould you like to run the following␛[0m
+  ␛[1mcommand?
+␛[0m
+  Environment: ␛[1mlocal
+␛[0m
+  ␛[2m[… 16 lines] ␛[0;1m⌃a␛[0;2m view all            ␛[0m
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. No, and tell Codex what to do
+     differently (␛[1mesc␛[0m)
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to
+␛[0m  ␛[2mcancel
+=== bashlong 40x16 ink
+  ␛[1mWould you like to run the following␛[0m
+  ␛[1mcommand?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mLay out three build␛[0m
+  ␛[3mfolders?› 1. Yes, proceed (y)  2. No␛[0m
+
+  $ ␛[38;2;203;166;247mfor␛[38;2;205;214;244m name ␛[38;2;203;166;247min␛[38;2;205;214;244m alpha beta gamma␛[38;2;148;226;213m;␛[38;2;205;214;244m ␛[38;2;203;166;247mdo␛[39m
+  ␛[2m[… 16 lines] ␛[0;1m⌃a␛[0;2m view all            ␛[0m
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. No, and tell Codex what to do
+     differently (␛[1mesc␛[0m)
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to
+␛[0m  ␛[2mcancel
 === bashlong 40x44 ink
   ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.177.1)␛[0m
      ␛[2m/Users/someone/…/work/codex␛[0m
@@ -930,6 +1040,20 @@
 
   ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to
 ␛[0m  ␛[2mcancel
+=== bashlong 60x14 ink
+  ␛[1mWould you like to run the following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mLay out three build folders?› 1. Yes, proceed␛[0m
+  ␛[3m(y)  2. No␛[0m
+
+  $ ␛[38;2;203;166;247mfor␛[38;2;205;214;244m name ␛[38;2;203;166;247min␛[38;2;205;214;244m alpha beta gamma␛[38;2;148;226;213m;␛[38;2;205;214;244m ␛[38;2;203;166;247mdo␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mmkdir␛[38;2;147;153;178m -␛[38;2;235;160;172mp␛[38;2;205;214;244m ␛[38;2;166;227;161m"build/␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m"␛[39m
+  ␛[2m[… 13 lines] ␛[0;1m⌃a␛[0;2m view all                                ␛[0m
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. No, and tell Codex what to do differently (␛[1mesc␛[0m)
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
 === bashlong 60x40 ink
   ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.177.1)␛[0m
      ␛[2m/Users/someone/plain-tools/code/new-parser/work/codex␛[0m
@@ -1356,6 +1480,94 @@
   3. No, and tell Codex what to do differently (␛[1mesc␛[0m)
 
   ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== choose 100x44 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.177.1)␛[0m
+     ␛[2m/Users/someone/plain-tools/code/new-parser/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE choose
+
+␛[39m␛[49m
+␛[2m• ␛[0mI can go two ways. Which do you want?
+
+  ␛[38;5;12m1. ␛[39mKeep the parser as it is
+  ␛[38;5;12m2. ␛[39mMove it into its own file
+
+  Tell me the number.
+
+␛[2m  Worked for <1s • 11:17 PM
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;2;128;128;128m────────────────────────────────────────────────────────────────────────────────────────────────────
+␛[1m␛[39m›␛[0m ␛[2mAsk Codex to do anything␛[0m
+␛[38;2;128;128;128m────────────────────────────────────────────────────────────────────────────────────────────────────
+␛[39m  ␛[38;2;246;226;183mGPT-6-Sol default fast␛[39m · ␛[38;2;171;223;167m/Users/someone/plain-tools/code/new-parser/work/codex␛[39m · ␛[38;2;180;190;254mSCENE choose␛[39m
+  ␛[1m←␛[0m for agents · ␛[1m?␛[0m for shortcuts                                           ⚠ ␛[38;2;196;167;103m1 warning␛[39m · ␛[1mf2␛[0m to view
+=== choose 40x44 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.177.1)␛[0m
+     ␛[2m/Users/someone/…/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE choose
+
+␛[39m␛[49m
+␛[2m• ␛[0mI can go two ways. Which do you want?
+
+  ␛[38;5;12m1. ␛[39mKeep the parser as it is
+  ␛[38;5;12m2. ␛[39mMove it into its own file
+
+  Tell me the number.
+
+␛[2m  Worked for <1s • 11:17 PM
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;2;128;128;128m────────────────────────────────────────
+␛[1m␛[39m›␛[0m ␛[2mAsk Codex to do anything␛[0m
+␛[38;2;128;128;128m────────────────────────────────────────
+␛[39m  ␛[38;2;246;226;183mGPT-6-Sol default fast␛[39m · ␛[38;2;171;223;167m/Users/␛[39m
+  ␛[38;2;171;223;167msomeone/plain-tools/code/new-parser/␛[39m
+  ␛[38;2;171;223;167mwork/codex␛[39m · ␛[38;2;180;190;254mSCENE choose␛[39m
+  ␛[1m←␛[0m for agents ⚠ ␛[38;2;196;167;103m1 warning␛[39m · ␛[1mf2␛[0m to view
 === home 100x16
   >_ OpenAI Codex (v0.177.1)
      /Users/someone/plain-tools/code/new-parser/work/untrusted
@@ -1551,6 +1763,81 @@ Codex
   GPT-6-Sol default · /Users/someone/plain-tools/code/new-
   parser/work/untrusted
   ← for agents · ? for shortcuts   ⚠ 1 warning · f2 to view
+=== login 100x44
+                         ⢀⣀⣀⣀⣀
+                      ⣠⣴⣾⣿⣿⣿⣿⣿⣿⣷⣦⣠⣤⣤⣤⣤⣄
+                    ⢀⣾⣿⣿⡿⠛⠋⠉⠉⣹⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣶⣄
+                    ⣾⣿⣿⠋ ⢀⣤⣶⣿⣿⣿⠿⠋⠁   ⠉⠻⢿⣿⣿⣧
+                ⢀⣴⣾⣿⣿⣿⡏ ⢸⣿⣿⣿⠟⠋ ⣠⣴⣾⣿⣿⣶⣤⣀⠈⢻⣿⣿⡇
+               ⣰⣿⣿⣿⢿⣿⣿⡇ ⢸⣿⣿⢀⣠⣶⣿⣿⣿⠿⠛⠿⣿⣿⣿⣷⣮⣿⣿⡷
+              ⢰⣿⣿⡟⠁⢸⣿⣿⡇ ⢸⣿⣿⣿⣿⡿⢿⣿⣿⣷⣦⣄⡀⠉⠻⠿⣿⣿⣿⣧⡀
+              ⣾⣿⣿⠃ ⢸⣿⣿⡇ ⢸⣿⣿⠋⠁  ⠈⠙⢻⣿⣿⣿⣶⣤⡀⠈⠻⣿⣿⣷⡄
+              ⢸⣿⣿⣇ ⠸⣿⣿⣷⣦⣼⣿⣿      ⢸⣿⣿⠻⢿⣿⣿⡇ ⠘⣿⣿⣿
+              ⠈⢿⣿⣿⣦⡀⠈⠙⠿⣿⣿⣿⣿⣄⡀  ⢀⣠⣼⣿⣿  ⣿⣿⡇  ⣿⣿⣿⠇
+                ⢻⣿⣿⣿⣷⣦⣀ ⠙⠻⢿⣿⣿⣶⣶⣿⣿⣿⣿⣿  ⣿⣿⡇ ⣠⣿⣿⣿
+                ⢸⣿⣿⡟⢿⣿⣿⣿⣶⣤⣶⣿⣿⣿⡿⠟⠉⢸⣿⣿  ⣿⣿⣷⣴⣿⣿⣿⠃
+                ⠘⣿⣿⣷⡀⠈⠙⠿⣿⣿⣿⠟⠋⠁⢀⣠⣶⣿⣿⣿  ⣿⣿⣿⣿⣿⠟⠁
+                 ⠹⣿⣿⣿⣦⣀  ⠉ ⣠⣴⣾⣿⣿⣿⠿⠛⠁ ⣼⣿⣿⡟⠉
+                  ⠈⠻⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣛⠋  ⣀⣠⣾⣿⣿⡟
+                     ⠉⠙⠛⠛⠛⠛⠿⣿⣿⣿⣿⣿⣿⣿⣿⣿⠿⠋
+                             ⠉⠛⠛⠛⠛⠛⠋⠁
+
+
+
+  Welcome to Codex, OpenAI's command-line coding agent
+
+  Choose how you want to use Codex.
+
+> 1. Sign in with ChatGPT
+     Usage included with Plus, Pro, Business, and Enterprise plans
+
+  2. Sign in with Device Code
+     Sign in from another device with a one-time code
+
+  3. Sign in another way
+     Use an API key or another provider
+
+  Press enter to continue
+=== login 28x50
+  Welcome to Codex, OpenAI's
+command-line coding agent
+
+  Choose how you want to use
+Codex.
+
+> 1. Sign in with ChatGPT
+     Usage included with
+Plus, Pro, Business, and
+Enterprise plans
+
+  2. Sign in with Device
+Code
+     Sign in from another
+device with a one-time code
+
+  3. Sign in another way
+     Use an API key or
+another provider
+
+  Press enter to continue
+=== login 40x44
+  Welcome to Codex, OpenAI's
+command-line coding agent
+
+  Choose how you want to use Codex.
+
+> 1. Sign in with ChatGPT
+     Usage included with Plus, Pro,
+Business, and Enterprise plans
+
+  2. Sign in with Device Code
+     Sign in from another device with a
+one-time code
+
+  3. Sign in another way
+     Use an API key or another provider
+
+  Press enter to continue
 === newmodel 100x16
   Meet GPT-6 Sol
 
@@ -1807,3 +2094,161 @@ other/notes.md (␛[38;5;2m+4␛[39m ␛[38;5;1m-0␛[39m)
   3. No, and tell Codex what to do differently (␛[1mesc␛[0m)
 
   ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== prose 100x44 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.177.1)␛[0m
+     ␛[2m/Users/someone/plain-tools/code/new-parser/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE prose
+
+␛[39m␛[49m
+␛[2m• ␛[0mThe dialog looks like this:
+
+  Would you like to run the following command?
+
+  $ rm -rf build
+
+  › 1. Yes, proceed (y)
+  2. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel
+
+␛[2m  Worked for <1s • 11:17 PM
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;2;128;128;128m────────────────────────────────────────────────────────────────────────────────────────────────────
+␛[1m␛[39m›␛[0m ␛[2mAsk Codex to do anything␛[0m
+␛[38;2;128;128;128m────────────────────────────────────────────────────────────────────────────────────────────────────
+␛[39m  ␛[38;2;246;226;183mGPT-6-Sol default fast␛[39m · ␛[38;2;171;223;167m/Users/someone/plain-tools/code/new-parser/work/codex␛[39m · ␛[38;2;166;227;161mSCENE prose␛[39m
+  ␛[1m←␛[0m for agents · ␛[1m?␛[0m for shortcuts                                           ⚠ ␛[38;2;196;167;103m1 warning␛[39m · ␛[1mf2␛[0m to view
+=== prose 40x44 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.177.1)␛[0m
+     ␛[2m/Users/someone/…/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE prose
+
+␛[39m␛[49m
+␛[2m• ␛[0mThe dialog looks like this:
+
+  Would you like to run the following
+  command?
+
+  $ rm -rf build
+
+  › 1. Yes, proceed (y)
+  2. No, and tell Codex what to do
+  differently (esc)
+
+  Press enter to confirm or esc to
+  cancel
+
+␛[2m  Worked for <1s • 11:17 PM
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+␛[38;2;128;128;128m────────────────────────────────────────
+␛[1m␛[39m›␛[0m ␛[2mAsk Codex to do anything␛[0m
+␛[38;2;128;128;128m────────────────────────────────────────
+␛[39m  ␛[38;2;246;226;183mGPT-6-Sol default fast␛[39m · ␛[38;2;171;223;167m/Users/␛[39m
+  ␛[38;2;171;223;167msomeone/plain-tools/code/new-parser/␛[39m
+  ␛[38;2;171;223;167mwork/codex␛[39m · ␛[38;2;166;227;161mSCENE prose␛[39m
+  ␛[1m←␛[0m for agents ⚠ ␛[38;2;196;167;103m1 warning␛[39m · ␛[1mf2␛[0m to view
+=== trust 100x44
+  Folder access
+  /Users/someone/plain-tools/code/new-parser/work/newfolder
+
+  Trust this folder? Codex can read, edit, and run files here, subject to your permission
+  settings. Folder settings can run code automatically, even without a model request. Continue
+  only if you trust these files. Your trust decision will be saved.
+
+› 1. Trust and continue
+  2. Back to Agent Command Center
+
+  enter continue · esc back · ⌃c quit
+=== trust 28x50
+  Folder access
+  /Users/someone/plain-too
+  ls/code/new-parser/work/
+  newfolder
+
+  Trust this folder? Codex
+  can read, edit, and run
+  files here, subject to
+  your permission
+  settings. Folder
+  settings can run code
+  automatically, even
+  without a model request.
+  Continue only if you
+  trust these files. Your
+  trust decision will be
+  saved.
+
+› 1. Trust and continue
+  2. Back to Agent Command
+     Center
+
+  enter continue · esc
+  back
+=== trust 40x44
+  Folder access
+  /Users/someone/plain-tools/code/new-
+  parser/work/newfolder
+
+  Trust this folder? Codex can read,
+  edit, and run files here, subject to
+  your permission settings. Folder
+  settings can run code automatically,
+  even without a model request.
+  Continue only if you trust these
+  files. Your trust decision will be
+  saved.
+
+› 1. Trust and continue
+  2. Back to Agent Command Center
+
+  enter continue · esc back · ⌃c quit
+=== trust 60x40
+  Folder access
+  /Users/someone/plain-tools/code/new-parser/work/newfolde
+  r
+
+  Trust this folder? Codex can read, edit, and run files
+  here, subject to your permission settings. Folder
+  settings can run code automatically, even without a
+  model request. Continue only if you trust these files.
+  Your trust decision will be saved.
+
+› 1. Trust and continue
+  2. Back to Agent Command Center
+
+  enter continue · esc back · ⌃c quit

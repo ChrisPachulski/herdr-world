@@ -81,6 +81,18 @@ test('what each key means on real recorded dialogs', () => {
   assert.deepEqual(meaning(readScreen('nothing it knows', 'claude'), '1', 'claude'), { press: ['1'] }, 'an unread screen takes the key its owner reads off it');
 });
 
+test('a Codex list that may go on below its pane is not answered by the last row in sight', async () => {
+  const drawn = (gap) => ['  Which model should be used?', '', '\u{203a} 1. The small one', '  2. The large one', ...gap, '  Press enter to confirm or esc to cancel'].join('\n');
+  const pressed = async (gap) => {
+    const sent = [];
+    const seen = readScreen(drawn(gap), 'codex');
+    const done = await answer({ tool: 'codex', seen, key: '2', look: async () => seen, press: async (keys) => sent.push(keys.join(' ')), wait: async () => {} });
+    return [done, sent];
+  };
+  assert.deepEqual(await pressed(['']), [{ sent: true }, ['up space space space space enter']]);
+  assert.deepEqual(await pressed([]), [{ stuck: true }, ['down down']]);
+});
+
 test('a dialog stays the same one while its pointer moves and its list scrolls, and no longer', () => {
   assert.ok(same(recorded('bashdown'), recorded('bashdown.Down_Down')));
   assert.ok(same(recorded('asklongdown', '40x18'), recorded('asklongdown.Down_Down', '40x18')));

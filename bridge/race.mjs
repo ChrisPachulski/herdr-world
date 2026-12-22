@@ -37,11 +37,16 @@ export const QUESTIONS = {
     ask('Which colour?', 'Blue', 'Green', 'Red'), ask('Which colour?', 'Green', 'Blue'), ask('What about the data?', 'Delete everything', 'Keep everything'), ask('Keep it?', 'Yes', 'No'),
     { ...ask('Which checks?', 'Unit', 'Browser', 'Spelling'), kind: 'multi' }, { ...ask('Which files?', 'All of them', 'None'), kind: 'multi' },
   ],
-  codex: COMMANDS.flatMap((command) => [{ kind: 'permission', command, rows: ['Yes, proceed (y)', 'No, and tell Codex what to do differently (esc)'] }, { kind: 'permission', command, rows: ['Yes, proceed (y)', `Yes, and don't ask again for commands that start with \`${command}\` (p)`, 'No, and tell Codex what to do differently (esc)'] }]),
+  codex: [
+    // `hidden`: how many of its last answers the pane is too short to show, without a word about it.
+    { kind: 'choice', question: 'Which model should be used?', rows: ['The small one', 'The large one', 'Keep the one in use'] }, { kind: 'choice', question: 'Which model should be used?', rows: ['The small one', 'The large one', 'Another', 'Keep the one in use'], hidden: 1 },
+    ...COMMANDS.flatMap((command) => [{ kind: 'permission', command, rows: ['Yes, proceed (y)', 'No, and tell Codex what to do differently (esc)'] }, { kind: 'permission', command, rows: ['Yes, proceed (y)', `Yes, and don't ask again for commands that start with \`${command}\` (p)`, 'No, and tell Codex what to do differently (esc)'] }]),
+  ],
 };
 
 function draw(tool, question, pointer, ticks) {
   const on = (n) => pointer === n;
+  if (question.kind === 'choice') return ['• Working on it', '', `  ${question.question}`, '', ...question.rows.map((row, n) => `${on(n + 1) ? '›' : ' '} ${n + 1}. ${row}`).filter((row, n) => n < question.rows.length - (question.hidden && pointer < question.rows.length ? question.hidden : 0)), ...(question.hidden ? [] : ['']), '  Press enter to confirm or esc to cancel'].join('\n');
   if (tool === 'codex') return [`• Working on it`, '', '  Would you like to run the following command?', '', `  $ ${question.command}`, '', ...question.rows.map((row, n) => `${on(n + 1) ? '›' : ' '} ${n + 1}. ${row}`), '', '  Press enter to confirm or esc to cancel'].join('\n');
   if (question.kind === 'permission') return ['⏺ Working on it', '', RULE, ' Bash command', '', DASH, ` ${question.command}`, DASH, '', ' Do you want to proceed?', ...question.rows.map((row, n) => ` ${on(n + 1) ? POINTER : ' '} ${n + 1}. ${row}`), '', ' tab to amend · esc to cancel'].join('\n');
   const multi = question.kind === 'multi';
@@ -122,7 +127,7 @@ function agent(tool, roll, log) {
       if (now - state.since < state.dead) continue;
       const { question } = state;
       const last = question.rows.length + (question.kind === 'multi' ? 1 : 0);
-      const field = question.kind === 'permission' ? 0 : question.rows.length;
+      const field = ['permission', 'choice'].includes(question.kind) ? 0 : question.rows.length;
       if (key === 'up') state.pointer = state.pointer === 1 ? last : state.pointer - 1;
       else if (key === 'down') state.pointer = state.pointer === last ? (tool === 'codex' ? 1 : last) : state.pointer + 1;
       else if (key === 'space') {
@@ -180,7 +185,7 @@ export async function run(seed, tool, way = 'today') {
   const it = agent(tool, roll, log);
   await it.wait(500 + roll() * 2000);
   const seen = reading(tool, it.first);
-  const rows = it.first.question.rows.length;
+  const rows = it.first.question.rows.length - (it.first.question.hidden ?? 0);
   const multi = it.first.question.kind === 'multi';
   const key = multi && roll() < 0.4 ? 'enter' : String(1 + Math.floor(roll() * rows));
   const start = it.clock();
@@ -198,8 +203,8 @@ export async function run(seed, tool, way = 'today') {
   }
   it.settle();
   // The very same question asked again, word for word, is the one the owner was shown.
-  const last = (entry) => entry.question?.kind === 'permission' && entry.row === entry.question.rows.length;
-  const again = (entry) => entry.at === it.first.at && (last(entry) ? Number(key) === rows : true);
+  const last = (entry) => ['permission', 'choice'].includes(entry.question?.kind) && entry.row === entry.question.rows.length;
+  const again = (entry) => entry.at === it.first.at && (last(entry) ? Number(key) === entry.row : true);
   const own = log.filter((entry) => entry.id && (entry.id === it.first.id || again(entry)));
   const other = log.filter((entry) => entry.id && !own.includes(entry));
   return {

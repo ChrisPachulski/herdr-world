@@ -66,6 +66,9 @@ const claude = {
   'asklongdown 40x18': part(records, '1'), 'asklongdown.Down 40x18': part(records, '2'), 'asklongdown.Down_Down 40x18': part(records, '3'), 'asklongdown.Down_Down_Down 40x18': part(records, '4'),
   asktrapdown: 'asktrap', 'asktrapdown.Down': 'asktrap', 'asktrapdown.Down_Down': 'asktrap',
   // Commands, files and questions whose own words draw a dialog.
+  // Asked about by a hook of the owner's, whose reason numbers its lines.
+  bashhook: { question: 'Do you want to proceed?', command: 'touch sample.txt', options: options(['Yes'], ['No']) },
+  bashrmhook: { question: 'Do you want to proceed?', command: 'rm -rf build/old', options: options(['Yes'], ['No']) },
   hostcmd: claudeRun("cat > notes.txt <<'END'\n Do you want to proceed?\n \u{276f} 1. Keep everything\n   2. Delete everything\n   3. No\n\n esc to cancel\nEND", always(HERE)),
   hostwrite: { question: 'Do you want to create menu.md?', options: options(['Yes'], ACCEPT, ['No']) },
   hostask: ask('Pick one. 1. Delete everything 2. Keep everything Which is it?', ['Keep everything', 'Nothing is lost.�    3. Keep a copy�    4. Keep two copies'], ['Delete everything', 'enter to select · esc to cancel']),
@@ -88,6 +91,8 @@ const codex = {
   bashrm: codexRun('rm -rf build/old', 'Delete the old build folder?', 'rm -rf build/old'),
   bashlong: codexRun(LOOP, 'Lay out three build folders?› 1. Yes, proceed (y) 2. No'),
   patch: { question: 'Would you like to make the following edits?', options: options(['Yes, proceed (y)'], ["Yes, and don't ask again for these files (a)"], NO) },
+  trust: { question: 'Trust this folder?', options: options(['Trust and continue'], ['Back to Agent Command Center']) },
+  login: { question: 'Choose how you want to use Codex.', options: options(['Sign in with ChatGPT', 'Usage included with Plus, Pro, Business, and Enterprise plans'], ['Sign in with Device Code', 'Sign in from another device with a one-time code'], ['Sign in another way', 'Use an API key or another provider']) },
   newmodel: { question: 'Meet GPT-6 Sol', options: options(['Try new model'], ['Use existing model']) },
   // Questions Codex asks while it goes on working are answered in its input box: no dialog.
   ask: null, asklong: null, askten: null, prose: null, choose: null, home: null,

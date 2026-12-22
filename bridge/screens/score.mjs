@@ -34,8 +34,15 @@ export function screens() {
   return out;
 }
 
+// Whether `part` is `whole` with its top off, or with a line in place of its middle that counts what is left out.
+function cutFrom(whole, part) {
+  const [head, tail = ''] = part.split(/\[… \d+ lines\].*/);
+  return part.includes('[… ') ? flat(whole).startsWith(flat(head)) && flat(whole).endsWith(flat(tail)) : flat(whole).endsWith(flat(part));
+}
+
 export function judge(read, truth, screen) {
   const buttons = (read.options ?? []).filter((option) => option.key);
+  const drawn = screen.replace(/\x1b\[[0-9;:]*m/g, '');
   if (!truth) return buttons.length || read.choices?.length ? 'invented' : 'right';
   for (const button of buttons) {
     const real = truth.options.find((option) => option.key === button.key);
@@ -46,7 +53,9 @@ export function judge(read, truth, screen) {
   }
   if (!truth.choices && read.choices?.length) return 'invented';
   if (read.sure === false && !buttons.length && !read.choices?.length) return 'unread';
-  const rows = truth.options.length === buttons.length && buttons.every((button) => {
+  // In a pane too short for all of them, the answers that are on the screen.
+  const shown = read.more ? truth.options.filter((option) => flat(drawn).includes(flat(`${option.key}.${option.checked === undefined ? option.label.slice(0, 9) : ''}`))).length : truth.options.length;
+  const rows = shown === buttons.length && buttons.every((button) => {
     const real = truth.options.find((option) => option.key === button.key);
     return flat(button.label) === flat(real.label) && flat(button.detail) === flat(real.detail) && button.checked === real.checked;
   });
@@ -54,9 +63,9 @@ export function judge(read, truth, screen) {
   let wants = read.command;
   if (wants === undefined && truth.command) wants = flat(digest(screen, read.question).wants).includes(flat(truth.command)) ? truth.command : '';
   // A command whose top is off a short pane is read right when what is left of it is, and is said to be cut.
-  const whole = !truth.command || flat(wants) === flat(truth.command) || (!!read.cut && !!flat(wants) && flat(truth.command).endsWith(flat(wants)));
+  const whole = !truth.command || flat(wants) === flat(truth.command) || (!!read.cut && cutFrom(truth.command, wants ?? ''));
   const states = (truth.typing === undefined || flat(read.typing) === flat(truth.typing)) && (!truth.more || !!read.more) && (!truth.sends || read.sends?.label === truth.sends);
-  return rows && list && states && flat(read.question) === flat(truth.question) && whole ? 'right' : 'partly';
+  return rows && list && states && (read.cut ? flat(truth.question).endsWith(flat(read.question)) : flat(read.question) === flat(truth.question)) && whole ? 'right' : 'partly';
 }
 
 export function score(reader) {

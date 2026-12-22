@@ -8,13 +8,16 @@ import { truthOf } from './screens/truth.mjs';
 
 const named = (row) => `${row.tool} ${row.version} ${row.scene} ${row.size}${row.inks ? ' with colours' : ''}`;
 
-test('on every recorded screen no button is on a wrong key, none is invented, and with colours all but the theme picker read whole', () => {
+test('on every recorded screen no button is on a wrong key, none is invented, and with colours each is read whole or not at all', () => {
   const rows = score(readScreen);
   assert.ok(rows.length >= 600, `${rows.length} reads`);
   const all = count(rows);
   assert.deepEqual([all['wrong key'], all.invented], [0, 0]);
-  assert.deepEqual(rows.filter((row) => row.inks && row.kind !== 'right').map((row) => row.scene).filter((scene) => scene !== 'theme'), []);
-  assert.ok(all.right / rows.length >= 0.97, `${all.right} of ${rows.length} right`);
+  const inks = rows.filter((row) => row.inks);
+  assert.deepEqual(inks.filter((row) => row.kind === 'partly').map(named), []);
+  // Unread are only the first run's theme picker and panes too short to show a dialog to its end.
+  assert.deepEqual(inks.filter((row) => row.kind === 'unread' && row.scene !== 'theme' && Number(row.size.split('x')[1]) > 20).map(named), []);
+  assert.ok(count(inks).right / inks.length >= 0.97, `${count(inks).right} of ${inks.length} right`);
 });
 
 test('a screen that has lost lines off its top or its foot gives no button for a wrong key', () => {
@@ -57,6 +60,15 @@ test('a screen caught half painted, the top of one dialog over the foot of anoth
     }
   }
   assert.ok(reads > 800, `${reads} torn screens`);
+});
+
+test('a picture boxed beside the answers is none of their words, and a table in a command stays whole', () => {
+  const rule = '─'.repeat(60);
+  const pick = readScreen([rule, '  Ask · Layout', '', '  Which layout?', '  \u{276f} 1. Sidebar      ┌────┬─────┐', '    2. Top bar      │ nav│ page│', '    3. Type something else', '', '  enter to select · esc to cancel'].join('\n'), 'claude');
+  assert.deepEqual(pick.options.map((option) => option.label), ['Sidebar', 'Top bar', 'Type something else']);
+  const dash = '╌'.repeat(60);
+  const run = readScreen([rule, ' Bash command', '', dash, " echo 'one   │ two'", dash, '', ' Do you want to proceed?', ' \u{276f} 1. Yes', '   2. No', '', ' tab to amend · esc to cancel'].join('\n'), 'claude');
+  assert.equal(run.command, "echo 'one   │ two'");
 });
 
 test('a number is no answer while the cursor stands in a text field', () => {

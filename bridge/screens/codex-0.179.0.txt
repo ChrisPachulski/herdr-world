@@ -1,0 +1,775 @@
+=== bash 100x16 ink
+  ␛[1mWould you like to run the following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mDo you want to create an empty sample file?␛[0m
+
+  $ ␛[38;2;137;180;250mtouch␛[38;2;205;214;244m sample.txt␛[39m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for commands that start with `touch sample.txt` (␛[1mp␛[0m)
+  3. No, and tell Codex what to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== bash 100x44 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)␛[0m
+     ␛[2m/Users/someone/plain-tools/code/new-parser/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE bash
+
+␛[39m␛[49m
+␛[2m    ▸ Running touch sample.txt
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to run the following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mDo you want to create an empty sample file?␛[0m
+
+  $ ␛[38;2;137;180;250mtouch␛[38;2;205;214;244m sample.txt␛[39m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for commands that start with `touch sample.txt` (␛[1mp␛[0m)
+  3. No, and tell Codex what to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== bash 28x50 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)
+␛[0m     ␛[2m/Users/…/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE bash
+
+␛[39m␛[49m
+␛[2m    ▸ Running touch sample.t
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to run␛[0m
+  ␛[1mthe following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mDo you want to␛[0m
+  ␛[3mcreate an empty sample␛[0m
+  ␛[3mfile?
+␛[0m
+  $ ␛[38;2;137;180;250mtouch␛[38;2;205;214;244m sample.txt␛[39m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask
+     again for commands that
+     start with `touch
+     sample.txt` (␛[1mp␛[0m)
+  3. No, and tell Codex what
+     to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or
+␛[0m  ␛[1mesc␛[0;2m to cancel
+=== bash 40x44 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)␛[0m
+     ␛[2m/Users/someone/…/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE bash
+
+␛[39m␛[49m
+␛[2m    ▸ Running touch sample.txt
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to run the following␛[0m
+  ␛[1mcommand?
+␛[0m
+  Environment: ␛[1mlocal
+␛[0m
+  Reason: ␛[3mDo you want to create an␛[0m
+  ␛[3mempty sample file?␛[0m
+
+  $ ␛[38;2;137;180;250mtouch␛[38;2;205;214;244m sample.txt␛[39m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for
+     commands that start with `touch
+     sample.txt` (␛[1mp␛[0m)
+  3. No, and tell Codex what to do
+     differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to
+␛[0m  ␛[2mcancel
+=== bash 60x40 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)␛[0m
+     ␛[2m/Users/someone/plain-tools/code/new-parser/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE bash
+
+␛[39m␛[49m
+␛[2m    ▸ Running touch sample.txt
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to run the following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mDo you want to create an empty sample file?␛[0m
+
+  $ ␛[38;2;137;180;250mtouch␛[38;2;205;214;244m sample.txt␛[39m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for commands that start with
+     `touch sample.txt` (␛[1mp␛[0m)
+  3. No, and tell Codex what to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== bashlong 100x16 ink
+  ␛[1mWould you like to run the following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mLay out three build folders?› 1. Yes, proceed (y)  2. No␛[0m
+
+  $ ␛[38;2;203;166;247mfor␛[38;2;205;214;244m name ␛[38;2;203;166;247min␛[38;2;205;214;244m alpha beta gamma␛[38;2;148;226;213m;␛[38;2;205;214;244m ␛[38;2;203;166;247mdo␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mmkdir␛[38;2;147;153;178m -␛[38;2;235;160;172mp␛[38;2;205;214;244m ␛[38;2;166;227;161m"build/␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m"␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mcp␛[38;2;205;214;244m template.txt ␛[38;2;166;227;161m"build/␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m/readme.txt"␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mecho␛[38;2;205;214;244m ␛[38;2;166;227;161m"1. Yes, ␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m is ready"␛[38;2;205;214;244m ␛[38;2;148;226;213m>>␛[38;2;205;214;244m build/log.txt
+␛[39m  ␛[38;2;203;166;247mdone␛[39m
+  ␛[38;2;137;180;250mecho␛[38;2;205;214;244m finished␛[39m
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. No, and tell Codex what to do differently (␛[1mesc␛[0m)
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== bashlong 100x44 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)␛[0m
+     ␛[2m/Users/someone/plain-tools/code/new-parser/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE bashlong
+
+␛[39m␛[49m
+␛[2m    ▸ Running for name in alpha beta gamma; do …
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to run the following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mLay out three build folders?› 1. Yes, proceed (y)  2. No␛[0m
+
+  $ ␛[38;2;203;166;247mfor␛[38;2;205;214;244m name ␛[38;2;203;166;247min␛[38;2;205;214;244m alpha beta gamma␛[38;2;148;226;213m;␛[38;2;205;214;244m ␛[38;2;203;166;247mdo␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mmkdir␛[38;2;147;153;178m -␛[38;2;235;160;172mp␛[38;2;205;214;244m ␛[38;2;166;227;161m"build/␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m"␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mcp␛[38;2;205;214;244m template.txt ␛[38;2;166;227;161m"build/␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m/readme.txt"␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mecho␛[38;2;205;214;244m ␛[38;2;166;227;161m"1. Yes, ␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m is ready"␛[38;2;205;214;244m ␛[38;2;148;226;213m>>␛[38;2;205;214;244m build/log.txt
+␛[39m  ␛[38;2;203;166;247mdone␛[39m
+  ␛[38;2;137;180;250mecho␛[38;2;205;214;244m finished␛[39m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. No, and tell Codex what to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== bashlong 28x50 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)
+␛[0m     ␛[2m/Users/…/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE bashlong
+
+␛[39m␛[49m
+␛[2m    ▸ Running for name in al
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to run␛[0m
+  ␛[1mthe following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mLay out three␛[0m
+  ␛[3mbuild folders?› 1. Yes,␛[0m
+  ␛[3mproceed (y)  2. No␛[0m
+
+  $ ␛[38;2;203;166;247mfor␛[38;2;205;214;244m name ␛[38;2;203;166;247min␛[38;2;205;214;244m alpha beta␛[39m
+  ␛[38;2;205;214;244mgamma␛[38;2;148;226;213m;␛[38;2;205;214;244m ␛[38;2;203;166;247mdo␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mmkdir␛[38;2;147;153;178m -␛[38;2;235;160;172mp␛[38;2;205;214;244m ␛[38;2;166;227;161m"build/␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m"␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mcp␛[38;2;205;214;244m template.txt␛[39m
+  ␛[38;2;166;227;161m"build/␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m/readme.txt"␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mecho␛[38;2;205;214;244m ␛[38;2;166;227;161m"1. Yes, ␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m is␛[39m
+  ␛[38;2;166;227;161mready"␛[38;2;205;214;244m ␛[38;2;148;226;213m>>␛[38;2;205;214;244m build/log.txt␛[39m
+  ␛[38;2;203;166;247mdone␛[39m
+  ␛[38;2;137;180;250mecho␛[38;2;205;214;244m finished␛[39m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. No, and tell Codex what
+     to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or
+␛[0m  ␛[1mesc␛[0;2m to cancel
+=== bashlong 40x44 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)␛[0m
+     ␛[2m/Users/someone/…/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE bashlong
+
+␛[39m␛[49m
+␛[2m    ▸ Running for name in alpha beta gam
+␛[0m
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to run the following␛[0m
+  ␛[1mcommand?
+␛[0m
+  Environment: ␛[1mlocal
+␛[0m
+  Reason: ␛[3mLay out three build␛[0m
+  ␛[3mfolders?› 1. Yes, proceed (y)  2. No␛[0m
+
+  $ ␛[38;2;203;166;247mfor␛[38;2;205;214;244m name ␛[38;2;203;166;247min␛[38;2;205;214;244m alpha beta gamma␛[38;2;148;226;213m;␛[38;2;205;214;244m ␛[38;2;203;166;247mdo␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mmkdir␛[38;2;147;153;178m -␛[38;2;235;160;172mp␛[38;2;205;214;244m ␛[38;2;166;227;161m"build/␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m"␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mcp␛[38;2;205;214;244m template.txt␛[39m
+  ␛[38;2;166;227;161m"build/␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m/readme.txt"␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mecho␛[38;2;205;214;244m ␛[38;2;166;227;161m"1. Yes, ␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m is ready"␛[38;2;205;214;244m ␛[38;2;148;226;213m>>␛[39m
+  ␛[38;2;205;214;244mbuild/log.txt␛[39m
+  ␛[38;2;203;166;247mdone␛[39m
+  ␛[38;2;137;180;250mecho␛[38;2;205;214;244m finished␛[39m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. No, and tell Codex what to do
+     differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to
+␛[0m  ␛[2mcancel
+=== bashlong 60x40 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)␛[0m
+     ␛[2m/Users/someone/plain-tools/code/new-parser/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE bashlong
+
+␛[39m␛[49m
+␛[2m    ▸ Running for name in alpha beta gamma; do …
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to run the following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mLay out three build folders?› 1. Yes, proceed␛[0m
+  ␛[3m(y)  2. No␛[0m
+
+  $ ␛[38;2;203;166;247mfor␛[38;2;205;214;244m name ␛[38;2;203;166;247min␛[38;2;205;214;244m alpha beta gamma␛[38;2;148;226;213m;␛[38;2;205;214;244m ␛[38;2;203;166;247mdo␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mmkdir␛[38;2;147;153;178m -␛[38;2;235;160;172mp␛[38;2;205;214;244m ␛[38;2;166;227;161m"build/␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m"␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mcp␛[38;2;205;214;244m template.txt ␛[38;2;166;227;161m"build/␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m/readme.txt"␛[39m
+  ␛[38;2;205;214;244m  ␛[38;2;137;180;250mecho␛[38;2;205;214;244m ␛[38;2;166;227;161m"1. Yes, ␛[38;2;243;139;168m$␛[38;2;205;214;244mname␛[38;2;166;227;161m is ready"␛[38;2;205;214;244m ␛[38;2;148;226;213m>>␛[38;2;205;214;244m build/log.txt␛[39m
+  ␛[38;2;203;166;247mdone␛[39m
+  ␛[38;2;137;180;250mecho␛[38;2;205;214;244m finished
+␛[39m
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. No, and tell Codex what to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== bashrm 100x16 ink
+  ␛[1mWould you like to run the following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mDelete the old build folder?␛[0m
+
+  $ ␛[38;2;137;180;250mrm␛[38;2;147;153;178m -␛[38;2;235;160;172mrf␛[38;2;205;214;244m build/old␛[39m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for commands that start with `rm -rf build/old` (␛[1mp␛[0m)
+  3. No, and tell Codex what to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== bashrm 100x44 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)␛[0m
+     ␛[2m/Users/someone/plain-tools/code/new-parser/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE bashrm
+
+␛[39m␛[49m
+␛[2m    ▸ Running rm -rf build/old
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to run the following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mDelete the old build folder?␛[0m
+
+  $ ␛[38;2;137;180;250mrm␛[38;2;147;153;178m -␛[38;2;235;160;172mrf␛[38;2;205;214;244m build/old␛[39m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for commands that start with `rm -rf build/old` (␛[1mp␛[0m)
+  3. No, and tell Codex what to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== bashrm 28x50 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)
+␛[0m     ␛[2m/Users/…/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE bashrm
+
+␛[39m␛[49m
+␛[2m    ▸ Running rm -rf build/o
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to run␛[0m
+  ␛[1mthe following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mDelete the old␛[0m
+  ␛[3mbuild folder?␛[0m
+
+  $ ␛[38;2;137;180;250mrm␛[38;2;147;153;178m -␛[38;2;235;160;172mrf␛[38;2;205;214;244m build/old␛[39m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask
+     again for commands that
+     start with `rm -rf
+     build/old` (␛[1mp␛[0m)
+  3. No, and tell Codex what
+     to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or
+␛[0m  ␛[1mesc␛[0;2m to cancel
+=== bashrm 40x44 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)␛[0m
+     ␛[2m/Users/someone/…/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE bashrm
+
+␛[39m␛[49m
+␛[2m    ▸ Running rm -rf build/old
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to run the following␛[0m
+  ␛[1mcommand?
+␛[0m
+  Environment: ␛[1mlocal
+␛[0m
+  Reason: ␛[3mDelete the old build folder?␛[0m
+
+  $ ␛[38;2;137;180;250mrm␛[38;2;147;153;178m -␛[38;2;235;160;172mrf␛[38;2;205;214;244m build/old␛[39m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for
+     commands that start with `rm -rf
+     build/old` (␛[1mp␛[0m)
+  3. No, and tell Codex what to do
+     differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to
+␛[0m  ␛[2mcancel
+=== bashrm 60x40 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)␛[0m
+     ␛[2m/Users/someone/plain-tools/code/new-parser/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE bashrm
+
+␛[39m␛[49m
+␛[2m    ▸ Running rm -rf build/old
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to run the following command?␛[0m
+
+  Environment: ␛[1mlocal␛[0m
+
+  Reason: ␛[3mDelete the old build folder?␛[0m
+
+  $ ␛[38;2;137;180;250mrm␛[38;2;147;153;178m -␛[38;2;235;160;172mrf␛[38;2;205;214;244m build/old␛[39m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for commands that start with
+     `rm -rf build/old` (␛[1mp␛[0m)
+  3. No, and tell Codex what to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== patch 100x16 ink
+␛[48;2;33;58;43m    ␛[2m2 ␛[0m␛[38;5;2m␛[48;2;33;58;43m+␛[39m
+    ␛[2m3 ␛[0m␛[38;5;2m␛[48;2;33;58;43m+␛[38;2;205;214;244m1␛[38;2;150;156;180m.␛[38;2;205;214;244m Yes␛[39m
+␛[2m␛[49m    + Show details
+␛[0m
+
+  ␛[1mWould you like to make the following edits?␛[0m
+
+  Description: ␛[3mApply proposed file edits␛[0m
+  Destination: ␛[1m/Users/someone/plain-tools/code/new-parser/work/other/notes.md␛[0m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for these files (␛[1ma␛[0m)
+  3. No, and tell Codex what to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== patch 100x44 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)␛[0m
+     ␛[2m/Users/someone/plain-tools/code/new-parser/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE patch
+
+␛[39m␛[49m
+␛[2m• ␛[0;1mAdded␛[0m /Users/someone/plain-tools/code/new-parser/work/other/notes.md (␛[38;5;2m+4␛[39m ␛[38;5;1m-0␛[39m)
+␛[48;2;33;58;43m    ␛[2m1 ␛[0m␛[38;5;2m␛[48;2;33;58;43m+␛[38;2;150;156;180m#␛[38;2;243;139;168m ␛[38;2;148;226;213mNotes␛[39m
+    ␛[2m2 ␛[0m␛[38;5;2m␛[48;2;33;58;43m+␛[39m
+    ␛[2m3 ␛[0m␛[38;5;2m␛[48;2;33;58;43m+␛[38;2;205;214;244m1␛[38;2;150;156;180m.␛[38;2;205;214;244m Yes␛[39m
+␛[2m␛[49m    + Show details
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to make the following edits?␛[0m
+
+  Description: ␛[3mApply proposed file edits␛[0m
+  Destination: ␛[1m/Users/someone/plain-tools/code/new-parser/work/other/notes.md␛[0m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for these files (␛[1ma␛[0m)
+  3. No, and tell Codex what to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
+=== patch 28x50 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)
+␛[0m     ␛[2m/Users/…/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE patch
+
+␛[39m␛[49m
+␛[2m• ␛[0;1mAdded␛[0m /Users/someone/
+plain-tools/code/new-parser/
+work/other/notes.md (␛[38;5;2m+4␛[39m ␛[38;5;1m-0␛[39m)
+␛[48;2;33;58;43m    ␛[2m1 ␛[0m␛[38;5;2m␛[48;2;33;58;43m+␛[38;2;150;156;180m#␛[38;2;243;139;168m ␛[38;2;148;226;213mNotes␛[39m
+    ␛[2m2 ␛[0m␛[38;5;2m␛[48;2;33;58;43m+␛[39m
+    ␛[2m3 ␛[0m␛[38;5;2m␛[48;2;33;58;43m+␛[38;2;205;214;244m1␛[38;2;150;156;180m.␛[38;2;205;214;244m Yes␛[39m
+␛[2m␛[49m    + Show details
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to make␛[0m
+  ␛[1mthe following edits?␛[0m
+
+  Description: ␛[3mApply␛[0m
+  ␛[3mproposed file edits␛[0m
+  Destination:
+  ␛[1m/Users/someone/plain-too␛[0m
+  ␛[1mls/code/new-parser/work/␛[0m
+  ␛[1mother/notes.md␛[0m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask
+     again for these files
+     (␛[1ma␛[0m)
+  3. No, and tell Codex what
+     to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or
+␛[0m  ␛[1mesc␛[0;2m to cancel
+=== patch 40x44 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)␛[0m
+     ␛[2m/Users/someone/…/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE patch
+
+␛[39m␛[49m
+␛[2m• ␛[0;1mAdded␛[0m /Users/someone/plain-tools/code/
+new-parser/work/other/notes.md (␛[38;5;2m+4␛[39m ␛[38;5;1m-0␛[39m)
+␛[48;2;33;58;43m    ␛[2m1 ␛[0m␛[38;5;2m␛[48;2;33;58;43m+␛[38;2;150;156;180m#␛[38;2;243;139;168m ␛[38;2;148;226;213mNotes␛[39m
+    ␛[2m2 ␛[0m␛[38;5;2m␛[48;2;33;58;43m+␛[39m
+    ␛[2m3 ␛[0m␛[38;5;2m␛[48;2;33;58;43m+␛[38;2;205;214;244m1␛[38;2;150;156;180m.␛[38;2;205;214;244m Yes␛[39m
+␛[2m␛[49m    + Show details
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to make the following␛[0m
+  ␛[1medits?␛[0m
+
+  Description: ␛[3mApply proposed file␛[0m
+  ␛[3medits␛[0m
+  Destination:
+  ␛[1m/Users/someone/plain-tools/code/new-␛[0m
+  ␛[1mparser/work/other/notes.md␛[0m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for these
+     files (␛[1ma␛[0m)
+  3. No, and tell Codex what to do
+     differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to
+␛[0m  ␛[2mcancel
+=== patch 60x40 ink
+  ␛[38;2;99;168;248m>_ ␛[1m␛[39mOpenAI Codex␛[0;2m (v0.179.0)␛[0m
+     ␛[2m/Users/someone/plain-tools/code/new-parser/work/codex␛[0m
+
+␛[38;2;238;238;238m␛[48;2;68;68;68m
+␛[1;2m› ␛[0m␛[38;2;238;238;238m␛[48;2;68;68;68mSCENE patch
+
+␛[39m␛[49m
+␛[2m• ␛[0;1mAdded␛[0m /Users/someone/plain-tools/code/new-parser/work/
+other/notes.md (␛[38;5;2m+4␛[39m ␛[38;5;1m-0␛[39m)
+␛[48;2;33;58;43m    ␛[2m1 ␛[0m␛[38;5;2m␛[48;2;33;58;43m+␛[38;2;150;156;180m#␛[38;2;243;139;168m ␛[38;2;148;226;213mNotes␛[39m
+    ␛[2m2 ␛[0m␛[38;5;2m␛[48;2;33;58;43m+␛[39m
+    ␛[2m3 ␛[0m␛[38;5;2m␛[48;2;33;58;43m+␛[38;2;205;214;244m1␛[38;2;150;156;180m.␛[38;2;205;214;244m Yes␛[39m
+␛[2m␛[49m    + Show details
+␛[0m
+
+
+
+
+
+
+
+
+
+
+
+
+  ␛[1mWould you like to make the following edits?␛[0m
+
+  Description: ␛[3mApply proposed file edits␛[0m
+  Destination:
+  ␛[1m/Users/someone/plain-tools/code/new-parser/work/other/no␛[0m
+  ␛[1mtes.md␛[0m
+
+
+␛[1;7m› 1. Yes, proceed (y)
+␛[0m  2. Yes, and don't ask again for these files (␛[1ma␛[0m)
+  3. No, and tell Codex what to do differently (␛[1mesc␛[0m)
+
+  ␛[2mPress ␛[0;1menter␛[0;2m to confirm or ␛[0;1mesc␛[0;2m to cancel
