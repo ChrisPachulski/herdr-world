@@ -193,6 +193,8 @@ Use `node tests/run.mjs fast` for the bridge and session interface. Use `node te
 
 For the optional browser checks, run `node tests/browser.mjs` with Playwright and Chromium available. `PLAYWRIGHT_MODULE` can point to an existing Playwright module entry file and `CHROMIUM` to a browser executable. These tests start a loopback bridge with a temporary home, simulated panes and a stand-in CLI. No running Herdr session is needed.
 
+`node docs/record/record.mjs` takes every picture and film on this page again, from the demo fleet standing still, and puts them in a new folder; `--out docs/media` replaces the ones here, and `--only hero,hangar` takes only those. It needs Playwright and an ffmpeg with libsvtav1, libwebp and libx264 (`FFMPEG` can point to one).
+
 `node tests/package.mjs` packs herdr-world as npm would, runs the demo from the unpacked copy and asks it for every file the page names, so a file missing from the package fails there. `.github/workflows/ci.yml` runs the whole suite, the ship checker and that check on macOS and Linux.
 
 You can also run the tests and ship checker directly.
