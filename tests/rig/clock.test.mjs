@@ -72,7 +72,11 @@ test('chance falls the same way in every page, and an error in a frame is report
   const [a, b] = [await page(), await page()];
   const three = () => [Math.random(), Math.random(), Math.random()];
   assert.deepEqual([...await a.evaluate(three)], [...await b.evaluate(three)]);
+  await a.evaluate(three);
   await a.steady.hold();
+  await b.steady.hold();
+  assert.deepEqual([...await a.evaluate(three)], [...await b.evaluate(three)], 'held, chance begins again');
+  assert.equal(await a.evaluate(() => performance.now()), 60000, 'and the time is a whole minute');
   await a.evaluate(() => { window.n = 0; const frame = () => { requestAnimationFrame(frame); window.n += 1; if (window.n === 2) throw new Error('a frame failed'); }; requestAnimationFrame(frame); });
   await a.waitForTimeout(100);
   assert.equal(await a.evaluate(() => window.n), 6);

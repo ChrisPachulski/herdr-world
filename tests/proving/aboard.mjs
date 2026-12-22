@@ -321,7 +321,7 @@ export function aboard({ ship, eyes = true }) {
     return abroad(at[0], at[2], y) || !kit.standAt(plan, at[0], at[2], y, doors) ? [x, y, z] : at;
   }
   // Whether the straight line from the feet to a point is floor all the way.
-  function clear(to) {
+  function clear(to, beside = 0) {
     const doors = open();
     const far = Math.hypot(to[0] - feet.x, to[2] - feet.z);
     let y = feet.y;
@@ -331,6 +331,9 @@ export function aboard({ ship, eyes = true }) {
       const at = kit.standAt(plan, feet.x + ((to[0] - feet.x) * s) / far, feet.z + ((to[2] - feet.z) * s) / far, y, doors);
       if (!at || (inside && abroad(feet.x + ((to[0] - feet.x) * s) / far, feet.z + ((to[2] - feet.z) * s) / far, y))) return false;
       y = at.y;
+      // With a hand's breadth on either side, a corner is gone round and not aimed through.
+      const [across, along] = [((to[2] - feet.z) * beside) / far, ((to[0] - feet.x) * beside) / far];
+      if (beside && [1, -1].some((side) => !kit.standAt(plan, feet.x + along * (s / beside) + side * across, feet.z + across * (s / beside) - side * along, y, doors))) return false;
     }
     return true;
   }
@@ -390,7 +393,7 @@ export function aboard({ ship, eyes = true }) {
           off.left -= 1;
           if (off.left <= 0 || far(to) < STRIDE / 2) off = null;
         } else {
-          for (let i = Math.min(points.length - 1, k + 14); i > k && !to; i -= 1) if ((far(points[i]) < AHEAD || i === k + 1) && (far(points[i]) > STRIDE || i === points.length - 1) && clear(points[i])) to = points[i];
+          for (let i = Math.min(points.length - 1, k + 14); i > k && !to; i -= 1) if ((far(points[i]) < AHEAD || i === k + 1) && (far(points[i]) > STRIDE || i === points.length - 1) && clear(points[i], 0.03)) to = points[i];
           to ??= points[Math.min(points.length - 1, far(points[k]) < STRIDE ? k + 1 : k)];
         }
         feet.yaw = Math.atan2(-(to[0] - feet.x), -(to[2] - feet.z));

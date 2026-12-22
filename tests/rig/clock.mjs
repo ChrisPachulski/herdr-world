@@ -141,7 +141,9 @@ function install(FRAME_MS) {
     }
   }
   window.__steady = {
-    hold() { if (!held) { at = now(); owed = 0; held = true; } },
+    // From a whole minute on and with chance begun again, however long the machine took to load the
+    // page: what goes by the clock (a droid's round, a lamp's beat) is then where it was the last time.
+    hold() { if (!held) { at = Math.ceil(Math.max(1, now()) / 60000) * 60000; seed = 20261221; owed = 0; held = true; } },
     free() { if (held) { offset = real.now() - at; held = false; } },
     held: () => held,
     now,
