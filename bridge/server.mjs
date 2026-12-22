@@ -1076,20 +1076,21 @@ async function readMeter(machine) {
   publish();
 }
 
-// What is on a pane's screen, its last `lines` lines: asked over the machine's live line when
-// it has one that can carry a read, and with the herdr command when it has none or the line
-// does not answer. Both are the same read by the same Herdr, so a question read one way is
+// What is on a pane's screen, its last `lines` lines, from `source` (visible, recent or
+// recent-unwrapped), with the terminal's styling when `format` is 'ansi': asked over the
+// machine's live line when it has one that can carry a read, and with the herdr command when
+// it has none or the line does not answer. Both are the same read by the same Herdr, so a question read one way is
 // letter for letter the question read the other way.
-async function screenOf(machine, pane, lines) {
+async function screenOf(machine, pane, lines, source = 'visible', format = null) {
   const entry = links.get(machine.id);
   if (entry?.line.live() && entry.way.reads) {
     try {
-      return await entry.line.read(pane, lines);
+      return await entry.line.read(pane, lines, source, format);
     } catch {
       // The line did not answer this once: ask the old way.
     }
   }
-  return run(['agent', 'read', pane, '--source', 'visible', '--lines', String(lines)], label(machine));
+  return run(['agent', 'read', pane, '--source', source, '--lines', String(lines), ...(format ? ['--format', format] : [])], label(machine));
 }
 
 async function readDialog(machine, agent) {
@@ -1746,11 +1747,13 @@ async function api(req, res, url) {
     }
     const lines = Math.min(200, Math.max(20, Number(url.searchParams.get('lines')) || 60));
     // Herdr cannot scroll back through a waiting agent's history, so read what is on its screen.
-    const read = (source, ...more) => run(['agent', 'read', agent.pane, '--source', source, '--lines', String(lines), ...more], label(machine));
+    // Over the machine's live line where it has one: an open session window reads every four
+    // seconds, and each of those used to start a herdr.
+    const read = (source, format = null) => screenOf(machine, agent.pane, lines, source, format);
     // With the terminal's styling where Herdr gives it, so the window can show a heading, bold,
     // code and a quotation as the terminal does; `text` is the same screen without it.
     const styled = async (source) => {
-      const ansi = await read(source, '--format', 'ansi').catch(() => null);
+      const ansi = await read(source, 'ansi').catch(() => null);
       return ansi?.includes('\x1b') ? { text: plainOf(ansi), ansi } : { text: plainOf(ansi ?? await read(source)) };
     };
     try {
@@ -2310,7 +2313,7 @@ async function nameNext() {
   try {
     let prompt;
     if (job.kind !== 'space') {
-      const screen = await run(['agent', 'read', job.agent.pane, '--source', 'recent', '--lines', '200'], label(job.machine));
+      const screen = await screenOf(job.machine, job.agent.pane, 200, 'recent');
       const { mates, others } = neighbours(job.workspace, job.agent, job.kind === 'pane');
       const tab = job.agent.tab.named ? job.agent.tab.label : '';
       prompt = sessionPrompt({ folder: job.agent.folder, title: job.agent.title, others, current: entry?.name ?? '', screen: screenText(screen), mates, tab });

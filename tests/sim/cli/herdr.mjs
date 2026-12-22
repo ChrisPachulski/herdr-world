@@ -96,7 +96,7 @@ if (machine) {
 } else if (group === 'agent' && cmd === 'read') {
   const at = (flag) => rest[rest.indexOf(flag) + 1];
   try {
-    const said = JSON.parse(await ask('agent.read', { target: rest[0], source: at('--source') || 'recent', lines: Number(at('--lines')) || undefined }));
+    const said = JSON.parse(await ask('agent.read', { target: rest[0], source: (at('--source') || 'recent').replace(/-/g, '_'), lines: Number(at('--lines')) || undefined, ...(rest.includes('--format') && { format: at('--format') }) }));
     if (said.error) fail(said.error.code, said.error.message);
     process.stdout.write(said.result.read.text);
   } catch (error) {

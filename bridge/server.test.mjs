@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { liveNameKeys, sessions, pair, reship, reshipped, unsentMove, realChoice, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, fillPage, KEPT as KEPT_FILES } from './server.mjs';
+import { liveNameKeys, sessions, pair, reship, reshipped, unsentMove, realChoice, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, lineOn, sourceFor, prunePastes, readGraphics, saveGraphics, fillPage, KEPT as KEPT_FILES } from './server.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -878,6 +878,15 @@ test("a machine of the owner's own fleet is matched to this host first, then an 
   assert.deepEqual(sourceFor(machine, 'tower', saved), { kind: 'remote', label: 'STUDIO', target: 'someone@studio' });
   assert.deepEqual(sourceFor(machine, 'tower', saved.slice(0, 1)), { kind: 'none' }, 'a saved machine turned off is not used');
   assert.deepEqual(sourceFor({ id: 'x', match: [] }, 'x', saved), { kind: 'none' });
+  // The session a saved machine is kept under goes with it: its live line asks that session's Herdr.
+  assert.deepEqual(sourceFor(machine, 'tower', [{ label: 'studio', target: 'someone@studio', session: 'agents', enabled: true }]), { kind: 'remote', label: 'studio', target: 'someone@studio', session: 'agents' });
+});
+
+test('the live line is on unless the fleet file or HERDR_WORLD_LINE turns it off', () => {
+  assert.equal(lineOn({}, {}), true);
+  assert.equal(lineOn({ line: true }, {}), true);
+  assert.equal(lineOn({ line: false }, {}), false);
+  assert.equal(lineOn({}, { HERDR_WORLD_LINE: 'off' }), false);
 });
 
 test("a fleet file of the owner's own is returned untouched", () => {

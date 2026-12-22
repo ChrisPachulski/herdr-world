@@ -224,17 +224,14 @@ try {
   });
 
   await scenario('load', 'a machine at load 100: slow answers, and some with nothing in them', async () => {
-    const herdr = m('m2').herdr;
-    herdr.faults.delay = () => 200 + Math.random() * 3300;
-    herdr.faults.drop = 0.15;
+    m('m2').load(true);
     for (let round = 0; round < 5; round += 1) {
       block(m('m2'), m('m2').panes[round % 2], `under load, round ${round + 1}`);
       await pause(9000);
       unblock(m('m2'), m('m2').panes[round % 2]);
       await pause(2000);
     }
-    herdr.faults.delay = 0;
-    herdr.faults.drop = 0;
+    m('m2').load(false);
     await pause(4000);
     block(m('m2'), m('m2').panes[0], 'four seconds after the load is gone');
     await pause(6000);

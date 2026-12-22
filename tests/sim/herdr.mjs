@@ -29,7 +29,8 @@ export function createHerdr({ socket, version = '0.9.5' }) {
   //   'close' the connection ends, 'hang' it stays open and silent, 'go' the next message
   //   follows straight on with no newline between.
   // asleep: nothing is read and nothing is answered until it is set false again (wake()).
-  const faults = { delay: 0, drop: 0, half: 0, halfThen: 'close', asleep: false };
+  // known: the lifecycle changes this Herdr knows, when it is to stand in for an older one.
+  const faults = { delay: 0, drop: 0, half: 0, halfThen: 'close', asleep: false, known: null };
   const conns = new Set();
   const subs = new Set();
   let server = null;
@@ -124,11 +125,13 @@ export function createHerdr({ socket, version = '0.9.5' }) {
       counts.reads += 1;
       const id_ = params.target ?? params.pane_id;
       const pane = state.panes.find((item) => item.pane_id === id_);
-      if (!pane) no('pane_not_found', `pane ${id_} not found`);
+      // The socket names its sources with an underscore; the command's hyphen is no source here.
+      if (!['visible', 'recent', 'recent_unwrapped', 'detection'].includes(params.source ?? 'recent')) no('invalid_request', `invalid request: unknown variant \`${params.source}\`, expected one of \`visible\`, \`recent\`, \`recent_unwrapped\`, \`detection\``);
+      else if (!pane) no('pane_not_found', `pane ${id_} not found`);
       else {
         const all = (state.screens.get(pane.pane_id) ?? '').split('\n');
         const text = `${all.slice(-(params.lines ?? all.length)).join('\n')}\n`;
-        ok({ type: 'pane_read', read: { pane_id: pane.pane_id, workspace_id: pane.workspace_id, tab_id: pane.tab_id, source: params.source ?? 'recent', format: 'text', text, revision: 0, truncated: false } });
+        ok({ type: 'pane_read', read: { pane_id: pane.pane_id, workspace_id: pane.workspace_id, tab_id: pane.tab_id, source: params.source ?? 'recent', format: params.format ?? 'text', text, revision: 0, truncated: false } });
       }
     } else if (method === 'events.subscribe') {
       counts.subscribes += 1;
@@ -142,7 +145,7 @@ export function createHerdr({ socket, version = '0.9.5' }) {
             return;
           }
           panes.add(item.pane_id);
-        } else if (LIFECYCLE.has(item.type)) types.add(item.type);
+        } else if ((faults.known ?? LIFECYCLE).has(item.type)) types.add(item.type);
         else {
           no('invalid_request', `invalid request: unknown variant \`${item.type}\``);
           return;

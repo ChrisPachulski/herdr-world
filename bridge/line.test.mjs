@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { answerOf, createLine, createLocalWay, LIFECYCLE, panesOf, subscribeRequest, wire } from './line.mjs';
+import { answerOf, createLine, createLocalWay, LIFECYCLE, LIFECYCLE_EARLY, panesOf, subscribeRequest, wire } from './line.mjs';
 import { createHerdr } from '../tests/sim/herdr.mjs';
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -89,6 +89,7 @@ test('a line comes up, and a block is heard when it happens, not on the beat', a
   assert.equal(seen.at(-1).snapshot.agents.find((agent) => agent.pane_id === alpha).state_change_seq, seq);
   assert.ok(seen.length > before);
   assert.equal(await line.read(alpha, 120), 'Read A?\n1. Yes\n2. No\n', 'a read over the line is the screen as the command prints it');
+  assert.equal(await line.read(alpha, 2, 'recent-unwrapped', 'ansi'), '1. Yes\n2. No\n', 'the command\'s name for a source is put as the socket names it');
 });
 
 test('a session started later is heard too: the subscription is renewed to name its pane', async (t) => {
@@ -331,4 +332,14 @@ test('the local way asks where the socket is once, and again only when nothing a
   assert.equal(asked, 2);
   await way.ready();
   assert.equal(asked, 2, 'until asking is due again the path Herdr named is simply tried');
+});
+
+test('a Herdr that does not know every change asked for is asked for the ones it had early on', async (t) => {
+  const { herdr, line, alpha, status } = await rig(t);
+  herdr.faults.known = new Set(LIFECYCLE_EARLY);
+  line.start();
+  await until(() => line.live(), 3000);
+  assert.ok(herdr.counts().subscribes >= 2, 'the full list was turned down first');
+  herdr.set(alpha, 'blocked');
+  await until(() => status(alpha) === 'blocked', 1000);
 });

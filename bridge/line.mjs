@@ -22,11 +22,18 @@
 // or another machine's through ssh (bridge/far.mjs).
 import net from 'node:net';
 
-// The changes that need no pane named. Every one of these is accepted by Herdr 0.9.5.
+// The changes that need no pane named. Every one of these is accepted by Herdr 0.9.5, and
+// by its documents has been since 0.8.
 export const LIFECYCLE = [
   'workspace.created', 'workspace.updated', 'workspace.renamed', 'workspace.moved', 'workspace.closed', 'workspace.focused',
   'tab.created', 'tab.closed', 'tab.renamed', 'tab.moved', 'tab.focused',
   'pane.created', 'pane.closed', 'pane.updated', 'pane.focused', 'pane.moved', 'pane.exited', 'pane.agent_detected',
+];
+// The ones Herdr 0.7 already had. A Herdr that turns the full list down as unknown is asked
+// for these; what they do not announce, the beat still shows.
+export const LIFECYCLE_EARLY = [
+  'workspace.created', 'workspace.updated', 'workspace.renamed', 'workspace.closed', 'workspace.focused',
+  'tab.created', 'pane.created', 'pane.closed', 'pane.focused', 'pane.moved', 'pane.exited', 'pane.agent_detected',
 ];
 const FIRST_RETRY = 250;                            // ms before the first try at a line that fell
 const MAX_RETRY = 300000;                           // ms between tries at a line that stays down
@@ -40,11 +47,11 @@ const DEAF_AFTER = 400;                             // ms an agent's change may 
 
 // What is asked of Herdr to hear of every change: the lifecycle of spaces, tabs and panes, and
 // each pane's agent state, which Herdr only gives for panes named one by one.
-export function subscribeRequest(panes) {
+export function subscribeRequest(panes, kinds = LIFECYCLE) {
   return {
     id: 'herdr-world:events',
     method: 'events.subscribe',
-    params: { subscriptions: [...LIFECYCLE.map((type) => ({ type })), ...panes.map((pane_id) => ({ type: 'pane.agent_status_changed', pane_id }))] },
+    params: { subscriptions: [...kinds.map((type) => ({ type })), ...panes.map((pane_id) => ({ type: 'pane.agent_status_changed', pane_id }))] },
   };
 }
 
@@ -187,6 +194,7 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
   let lastGood = 0;
   let since = 0;
   let reason = 'not started';
+  let kinds = LIFECYCLE;                            // the lifecycle changes asked for
   const stats = { snapshots: 0, unchanged: 0, events: 0, falls: 0, tries: 0, renewals: 0 };
   const trips = [];                                 // ms each of the last reads of the picture took, there and back
 
@@ -229,7 +237,10 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
             return;
           }
           conn.end();
-          reject(Object.assign(new Error(said?.error?.message || 'the subscription was not taken'), { code: said?.error?.code, soft: !said || said.error?.code === 'pane_not_found' }));
+          // An older Herdr that does not know one of the changes asked for is asked for fewer next time.
+          const unknown = said?.error?.code === 'invalid_request' && kinds === LIFECYCLE;
+          if (unknown) kinds = LIFECYCLE_EARLY;
+          reject(Object.assign(new Error(said?.error?.message || 'the subscription was not taken'), { code: said?.error?.code, soft: !said || unknown || said.error?.code === 'pane_not_found' }));
           return;
         }
         if (!said) broke(conn, 'half a message', true);
@@ -244,7 +255,7 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
         if (!started) reject(new Error(why === 'closed' ? 'closed before the subscription started' : why));
         else broke(conn, why === 'closed' ? 'the event stream closed' : why, why === 'half a message');
       });
-      conn.send(JSON.stringify(subscribeRequest(panes)));
+      conn.send(JSON.stringify(subscribeRequest(panes, kinds)));
     });
   }
 
@@ -467,11 +478,14 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
       });
     },
     live: () => state === 'live',
-    // A pane's screen as `herdr agent read <pane> --source <source> --lines <lines>` prints it:
-    // the same words from the same Herdr, asked over the socket.
-    async read(pane, lines, source = 'visible') {
+    // A pane's screen as `herdr agent read <pane> --source <source> --lines <lines> [--format
+    // ansi]` prints it: the same words from the same Herdr, asked over the socket, which names
+    // its sources with an underscore where the command has a hyphen. Checked letter for letter
+    // against the command on Herdr 0.9.5, for visible, recent and recent-unwrapped, plain and ansi.
+    async read(pane, lines, source = 'visible', format = null) {
       if (state !== 'live' || !way.reads) throw new Error('no live line to read over');
-      const read = answerOf(await ask(() => way.connect(), 'agent.read', { target: pane, source, lines }, READ_DEADLINE)).read;
+      const params = { target: pane, source: source.replace(/-/g, '_'), lines, ...(format && { format }) };
+      const read = answerOf(await ask(() => way.connect(), 'agent.read', params, READ_DEADLINE)).read;
       if (typeof read?.text !== 'string') throw new Error('a read with no text');
       return read.text;
     },

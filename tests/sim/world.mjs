@@ -7,9 +7,21 @@
 // Everything here is made up, and what is measured on it says how the code behaves, not how
 // the owner's machines do: the delays are whatever the caller sets.
 //
-//   const world = await createWorld({ dir, machines: [{ id: 'm0', local: true }, { id: 'm1', bridge: true }] });
+//   const world = await createWorld({ dir, latency: 20, handshake: 250, machines: [{ id: 'm0', local: true }, { id: 'm1', bridge: true }] });
 //   const bridge = await startBridge(world, { port: 4261 });          // or { line: false } for polling alone
-//   world.machine('m1').herdr.set('w1:p1', 'blocked');                // and so on
+//   const page = await openPage(bridge.base);                         // what a browser would be sent
+//   const m1 = world.machine('m1');
+//   m1.herdr.set(m1.panes[0], 'blocked', 'A made-up question?\n1. Yes\n2. No');   // a session stops at a question
+//
+// What can be done to a machine: `sleep()` and `wake()` (the machine stops: its Herdr, its
+// far-side programs and its link); `stall(ms)` (its link carries nothing for that long, the
+// machine goes on); `load(true)` and `load(false)` (its Herdr answers late, and now and then
+// with nothing); `net.latency`, `net.handshake`, `net.noForward`, `net.unreachable`; and on its
+// `herdr`: `stop({ forget })` and `start()` (a restart), `faults.half` with `faults.halfThen`
+// (half a message, then 'close', 'go' or 'hang'), `lose()` (events lost), `set`, `session`,
+// `label`, `rename`, `close` (what its agents do). Two calls in a row with no await between
+// are two changes in one tick. A machine given `noForward: true` has an sshd that carries no
+// socket file; one given `old: true` a Herdr with no remote-api-bridge.
 //
 // Programs started are counted from starts.log, which each stand-in command writes to when it
 // starts, and from the far-side shells the network itself starts: `on` says which machine.
@@ -71,6 +83,11 @@ export async function createWorld({ dir, machines, latency = 0, handshake = 0, s
         this.net.asleep = true;
         herdr.sleep();
         for (const proc of this.procs) signal(proc, 'SIGSTOP');
+      },
+      // Load as the owner's Mac had it at 100: answers a few seconds late, some with nothing in them.
+      load(on) {
+        herdr.faults.delay = on ? () => 200 + Math.random() * 3300 : 0;
+        herdr.faults.drop = on ? 0.15 : 0;
       },
       wake() {
         this.net.asleep = false;

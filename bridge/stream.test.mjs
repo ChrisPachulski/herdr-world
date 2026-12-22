@@ -10,6 +10,10 @@ import { agentIn, createWorld, openPage, startBridge } from '../tests/sim/world.
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const QUESTION = 'Read the sample file? (a made-up question)\n1. Yes\n2. No';
 
+// The programs started that have nothing to do with one machine: m2's far loop reads with the
+// herdr command there, and its screens are still read the old way.
+const notAbout = (id, starts) => starts.filter((item) => item.on !== id && !JSON.stringify(item.argv ?? []).includes(id)).map((item) => [item.on, item.what, item.argv]);
+
 async function fleet(t, { line = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'hw-sim-'));
   const world = await createWorld({ dir, latency: 5, handshake: 20, machines: [{ id: 'm0', local: true }, { id: 'm1', bridge: true }, { id: 'm2', noForward: true }] });
@@ -56,8 +60,7 @@ test('every machine comes onto a live line, and a stop is shown with its questio
   }
   await pause(2500);
   const quiet = world.starts().all;
-  const notFar = quiet.filter((item) => item.on !== 'm2' && !(item.argv ?? []).includes('m2'));
-  assert.deepEqual(notFar.map((item) => [item.on, item.what, item.argv]), [], 'on live lines nothing is started here, nor on the machine whose socket is carried');
+  assert.deepEqual(notAbout('m2', quiet), [], 'on live lines nothing is started here, nor on the machine whose socket is carried');
   // The far loop reads the picture with the herdr command there, once on each beat and once
   // for each change, and a pane's screen on that machine is still read the old way.
   const far = world.machine('m2');
@@ -82,6 +85,25 @@ test('an answer goes to a session on a live line as before: the question read ov
     assert.equal(response.status, 200, await response.text());
     const sent = readFileSync(join(world.dir, 'input.log'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)).at(-1);
     assert.deepEqual(sent, { on: id, cmd: 'send-keys', pane, args: ['1'] });
+  }
+});
+
+test('an open session window reads its screen over the line: no program is started for it', async (t) => {
+  const { world, page, live } = await fleet(t);
+  await live(['m0', 'm1']);
+  await pause(300);
+  for (const id of ['m0', 'm1']) {
+    const machine = world.machine(id);
+    machine.herdr.screen(machine.panes[0], 'A made-up reply.\nWorking on the sample.');
+    world.clearStarts();
+    // A working session is read from its recent lines, a waiting one from what is on its screen.
+    const working = await page.get(`/api/read?machine=${id}&pane=${machine.panes[0]}&lines=160`);
+    assert.equal(working.text.trim(), 'A made-up reply.\nWorking on the sample.');
+    const seq = machine.herdr.set(machine.panes[0], 'blocked', QUESTION);
+    await page.until((picture) => agentIn(picture, `${id}/${machine.panes[0]}`)?.seq === seq, 5000, 'the stop');
+    const waiting = await page.get(`/api/read?machine=${id}&pane=${machine.panes[0]}&lines=160`);
+    assert.equal(waiting.text.trim(), QUESTION);
+    assert.deepEqual(notAbout('m2', world.starts().all), [], `${id}: reads over the line start nothing`);
   }
 });
 
