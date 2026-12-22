@@ -327,12 +327,15 @@ export async function simulate({ remotes = 3, agents = 4, down = [], ssh = null 
   };
 }
 
-// A page: it keeps the fleet as last sent and says when each picture came.
+const seqs = (state) => new Map(state.machines.flatMap((machine) => machine.workspaces.flatMap((space) => space.agents.map((agent) => [agent.key, agent.seq]))));
+
+// A page: it keeps the fleet as last sent and says when each picture came. `older` counts the
+// agents a picture showed in a state before the one already shown.
 export async function openPage(base) {
   const token = (await (await fetch(base)).text()).match(/herdr-world-token" content="([0-9a-f]+)"/)?.[1];
   const stop = new AbortController();
   const response = await fetch(`${base}/events?t=${token}`, { signal: stop.signal });
-  const page = { state: null, pictures: 0, bytes: 0, seen: [], close: () => stop.abort(), token };
+  const page = { state: null, older: 0, pictures: 0, bytes: 0, seen: [], close: () => stop.abort(), token };
   const waiting = new Set();
   (async () => {
     let text = '';
@@ -342,7 +345,9 @@ export async function openPage(base) {
         const frame = text.slice(0, at);
         text = text.slice(at + 2);
         if (!frame.startsWith('data: ')) continue;
+        const was = page.state;
         page.state = JSON.parse(frame.slice(6));
+        for (const [key, seq] of seqs(page.state)) if (seq < (was && seqs(was).get(key))) page.older += 1;
         page.pictures += 1;
         page.bytes += frame.length;
         for (const check of [...waiting]) check();

@@ -59,10 +59,10 @@ const PACE = {
   idle: { local: 20000, remote: 60000, retry: 180000 },
 };
 // The bridge hears of changes over a line to each machine's Herdr (bridge/line.mjs). While a line is
-// up each look goes over it, LEAD ms before it is due by PACE, so that where the line does not
-// answer the herdr command is started when it would have been without one.
+// up each look goes over it, as long before it is due by PACE as the line may take to answer
+// (leadOf), so that where it does not the herdr command is started when it would have been without one.
 const LINES = process.env.HERDR_WORLD_LINE !== 'off';
-const LEAD = 1000;
+const LEAD_MOST = 0.75;                             // of a machine's pace: the longest such lead, so a slow machine still gets a pause between looks
 const SMALL_NEWS = { watched: 400, idle: 5000 };    // ms from one look to the next for news that is not a change of state
 const KNOCK_EVERY = 5000;                           // ms between knocks at a machine that does not answer (bridge/far.mjs)
 const ANYWAY = 10;                                  // a machine that does not answer a knock is asked in full after this many times its usual pause
@@ -213,6 +213,13 @@ function pace() {
   return clients.size ? PACE.watched : PACE.idle;
 }
 
+// How long the line to a machine may take to answer before the herdr command is started beside it,
+// and how long before it is due a look goes over that line. 0 where there is no line.
+function leadOf(label) {
+  const line = lines.get(label ?? '');
+  return line?.up ? Math.min(line.patience(), LEAD_MOST * (label ? pace().remote : pace().local)) : 0;
+}
+
 // Run a herdr command, or ask the same over the line to that machine when it only reads and the
 // line is up. The command itself is started when the line breaks or is late, so what comes back,
 // a failure included, is what the command gives.
@@ -221,7 +228,7 @@ function run(args, label, timeout = CALL_TIMEOUT) {
   const request = line?.up ? asRequest(args) : null;
   if (!request) return start(args, label, timeout);
   const asked = line.ask(request.method, request.params, timeout).then(request.print);
-  return first(asked, line.patience(), () => start(args, label, timeout), () => line.drop('it answered too late'));
+  return first(asked, leadOf(label), () => start(args, label, timeout), () => line.drop('it answered too late'));
 }
 
 function start(args, label, timeout) {
@@ -319,7 +326,7 @@ function remoteLine(machine) {
   });
   const close = line.close;
   line.close = () => {
-    fars.delete(target);
+    if (fars.get(target) === far) fars.delete(target);
     close();
     far.close();
   };
@@ -367,9 +374,14 @@ function openLines() {
   }
   for (const [name, machine] of wanted) {
     if (lines.has(name)) continue;
-    const line = machine.source.kind === 'local' ? localLine(machine) : remoteLine(machine);
-    line.source = JSON.stringify(machine.source);
-    lines.set(name, line);
+    try {
+      const line = machine.source.kind === 'local' ? localLine(machine) : remoteLine(machine);
+      line.source = JSON.stringify(machine.source);
+      lines.set(name, line);
+    } catch (error) {
+      // No folder for the sockets, as on a full disk: this machine is polled, and tried again later.
+      console.error(`WARNING: no line to ${machine.id}, so it is polled: ${error.message}`);
+    }
   }
 }
 
@@ -385,7 +397,7 @@ function news(machine, urgent) {
     return;
   }
   const wait = (machine.looked ?? 0) + (clients.size ? SMALL_NEWS.watched : SMALL_NEWS.idle);
-  machine.nextPoll = Math.min(machine.nextPoll, wait + LEAD);
+  machine.nextPoll = Math.min(machine.nextPoll, wait + leadOf(label(machine)));
 }
 
 // Herdr's file of saved machines. When it has changed the list is asked for again.
@@ -2343,8 +2355,7 @@ async function nameNext() {
 async function tick() {
   const now = Date.now();
   for (const machine of fleet) {
-    const lead = lines.get(label(machine) ?? '')?.up ? LEAD : 0;
-    if (machine.source.kind !== 'none' && !machine.busy && now >= machine.nextPoll - lead) knockFirst(machine);
+    if (machine.source.kind !== 'none' && !machine.busy && now >= machine.nextPoll - leadOf(label(machine))) knockFirst(machine);
     if (ownBridge(machine) && !machine.telling && now >= (machine.nextTold ?? 0)) readTold(machine);
     // Status lines are only read while somebody has the world open.
     if (clients.size && machine.online && !machine.metering && now >= (machine.nextMeter ?? 0)) readMeter(machine);

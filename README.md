@@ -149,6 +149,7 @@ What the bridge keeps, in `~/.config/herdr-world/`:
 - `claims/`: ships other bridges have picked for new spaces on this machine, or on a machine with no bridge that this one berths.
 - `graphics.json`: the graphics level chosen on the page for this machine, low, medium, high or ultra; without it the page is drawn at medium.
 - `seen.json`: when each machine last answered, so a machine that is not answering when the bridge starts still has its ships drawn dark in its bay with the time it was last seen.
+- `reached.json`: which machines' ssh ports have answered, so one that is asleep is looked for by trying its port, not by starting ssh.
 - `origin`: where this copy came from, for `update`.
 
 Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_LINE=off` (poll only, with no line kept open), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
