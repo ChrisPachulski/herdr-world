@@ -13,6 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 export const nap = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// A question as Claude Code lays one out, which is what these agents say they are.
+const asks = (n) => ['─'.repeat(60), ` Read file ${n}?`, ' \u{276f} 1. Yes', '   2. No', '', ' esc to cancel'].join('\n');
 
 // One machine's Herdr. `faults`: slow (ms before each answer that needs the app, as on a loaded
 // machine), mute (events are lost, reads still answer), half (the next answers stop half way and
@@ -54,14 +56,14 @@ export class Herdr {
 
   set(pane, status, screen) {
     const agent = this.agents.find((item) => item.pane === pane);
-    Object.assign(agent, { status, seq: ++this.seq, screen: screen ?? (status === 'blocked' ? `Read file ${this.seq}?\n1. Yes\n2. No` : 'Working on the sample.') });
+    Object.assign(agent, { status, seq: ++this.seq, screen: screen ?? (status === 'blocked' ? asks(this.seq) : 'Working on the sample.') });
     this.tell('pane_agent_status_changed', { pane_id: pane, workspace_id: 'w1', agent_status: status, agent: 'claude' });
     return agent.seq;
   }
 
   add(status = 'working') {
     const n = Math.max(0, ...this.agents.map((agent) => Number(agent.pane.split('p')[1]))) + 1;
-    this.agents.push({ pane: `w1:p${n}`, tab: `w1:t${n}`, status, seq: ++this.seq, screen: `Read file ${n}?\n1. Yes\n2. No` });
+    this.agents.push({ pane: `w1:p${n}`, tab: `w1:t${n}`, status, seq: ++this.seq, screen: asks(n) });
     this.tell('pane_created', { type: 'pane_created', pane: { pane_id: `w1:p${n}` } });
     return `w1:p${n}`;
   }
