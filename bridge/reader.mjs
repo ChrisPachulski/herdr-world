@@ -174,8 +174,15 @@ function claude({ lines: all, styled }) {
   let last = hints.at - 1;
   let cut = 0;
   let more = 0;
+  // A question with a picture beside its answers takes notes, on a line under them, and has no text
+  // field at its end (from a screen of an earlier version; 2.1.354 asks none, so not recorded).
+  const pictured = /\bn to add notes\b/.test(hints.words);
   while (last >= 0) {
     const text = lines[last].text.trim();
+    if (pictured && /^Notes: /.test(text)) {
+      last -= 1;
+      continue;
+    }
     const counts = text.split(' · ').map((part) => part.match(/^(?:↑ (\d+) more lines?|\+(\d+) more options?|↓ (\d+) more)$/));
     if (text && !counts.every(Boolean)) break;
     for (const hit of text ? counts : []) {
@@ -204,10 +211,10 @@ function claude({ lines: all, styled }) {
   while (top >= 0 && !/^[─━▔]{10,}$/.test(lines[top].text)) top -= 1;
   // All of a dialog is set in from the edge; words at the edge are the conversation's.
   if (!inset(lines, login >= 0 ? login - 1 : top, list.first)) return none;
-  const kind = login >= 0 ? 'login' : column === 5 ? 'plan' : top >= 0 && /^ {2}Ask\b/.test(lines[top + 1].text) || (top < 0 && column === 4) ? 'ask' : 'permission';
-  if ((kind === 'ask') !== (column === 4)) return none;
+  const kind = login >= 0 ? 'login' : pictured ? 'pictured' : column === 5 ? 'plan' : top >= 0 && /^ {2}Ask\b/.test(lines[top + 1].text) || (top < 0 && column === 4) ? 'ask' : 'permission';
+  if (!pictured && (kind === 'ask') !== (column === 4)) return none;
   // Hints that belong to another kind of dialog: the screen was read while it was being drawn.
-  if (/\.md\b/.test(hints.words) !== (kind === 'plan') || (/tab to amend/.test(hints.words) && kind !== 'permission') || (/to (?:navigate|select|submit|toggle|switch)/.test(hints.words) && kind !== 'ask')) return none;
+  if (/\.md\b/.test(hints.words) !== (kind === 'plan') || (/tab to amend/.test(hints.words) && kind !== 'permission') || (/to (?:navigate|select|submit|toggle|switch)/.test(hints.words) && kind !== 'ask' && !pictured)) return none;
   if (login >= 0 && lines.slice(login + 1, list.first).some((line) => !blank(line))) return none;
   const quiet = styled && login < 0 ? inkAt(lines[hints.at], indent(lines[hints.at].text)) : null;
   const options = rows.map((row) => {
@@ -242,7 +249,7 @@ function claude({ lines: all, styled }) {
   // that stand straight on the answers.
   const bare = ({ text }) => text.replace(/^\s*│ ?/, '');
   let from = list.first - (gone ? 2 : 1);
-  if (kind === 'plan' || login >= 0) while (from >= 0 && blank(lines[from])) from -= 1;
+  if (kind === 'plan' || pictured || login >= 0) while (from >= 0 && blank(lines[from])) from -= 1;
   const end = from;
   if (kind === 'ask' && top >= 0) {
     from = top + 1;
@@ -261,7 +268,7 @@ function claude({ lines: all, styled }) {
     ...(field && { typing: options[on]?.label ?? '' }),
     ...(sends && { sends }),
     ...((more || partial) && { more: more || true }),
-    ...((cut || !question || (!['ask', 'login'].includes(kind) && top < 0)) && { cut: cut || true }),
+    ...((cut || !question || (!['ask', 'pictured', 'login'].includes(kind) && top < 0)) && { cut: cut || true }),
     wants: '',
     why: '',
     ...(kind === 'permission' && asked(all, top, from)),
