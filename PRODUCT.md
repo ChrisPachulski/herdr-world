@@ -321,6 +321,10 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   first answering bridge in `fleet.json`.
 - When the bridge restarts, an open page reloads itself and comes back where the owner
   stood, unless a reply is half written.
+- The bridge keeps a wait log on disk: every wait, every question and every answer sent from a
+  page, refused ones too. Time in a state counts from when the bridge first saw it ("over" when
+  it began earlier) and goes on through a restart of the bridge. A waiting question is read
+  again every few seconds, since it can change while the agent's state does not.
 - The bridge keeps polling at its usual rate. While a machine is online, a change in
   its last-seen time alone sends no new fleet picture. On disconnect the page gets
   the last successful time.
@@ -329,7 +333,6 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 
 - Two bridges that give out one free ship at once settle only once each has read the
   other's pairings.
-- Time in a state counts from when the bridge first saw it ("over" when it began earlier).
 - A finished session stays marked finished until it is looked at in Herdr itself.
 - An arriving session has no animation.
 

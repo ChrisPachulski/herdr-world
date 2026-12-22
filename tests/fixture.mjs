@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 
-export async function fixture(t) {
+export async function fixture(t, env = {}) {
   const home = mkdtempSync(join(tmpdir(), 'world-fixture-'));
   const write = (file, body) => {
     writeFileSync(join(home, file + '.part'), JSON.stringify(body));
@@ -52,24 +52,36 @@ else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
   const port = socket.address().port;
   await new Promise((resolve) => socket.close(resolve));
   const base = 'http://127.0.0.1:' + port;
-  const child = spawn(process.execPath, [fileURLToPath(new URL('bridge/server.mjs', root))], {
-    env: { PATH: process.env.PATH, HOME: home, PORT: String(port), HERDR_BIN: bin, HERDR_WORLD_NAMES: 'off',
-      HERDR_WORLD_FLEET: join(home, 'fleet.json'), HERDR_WORLD_KEEP: join(home, 'keep') },
-  });
-  const closed = once(child, 'close');
-  t.after(async () => {
+  let child;
+  let closed;
+  const start = async () => {
+    child = spawn(process.execPath, [fileURLToPath(new URL('bridge/server.mjs', root))], {
+      env: { PATH: process.env.PATH, HOME: home, PORT: String(port), HERDR_BIN: bin, HERDR_WORLD_NAMES: 'off',
+        HERDR_WORLD_FLEET: join(home, 'fleet.json'), HERDR_WORLD_KEEP: join(home, 'keep'), ...env },
+    });
+    closed = once(child, 'close');
+    let logText = '';
+    child.stderr.on('data', (chunk) => { logText += chunk; });
+    await new Promise((resolve, reject) => {
+      child.stdout.on('data', (chunk) => { if (chunk.toString().includes(base)) resolve(); });
+      child.once('error', reject);
+      child.once('close', () => reject(new Error(logText || 'Bridge stopped at startup')));
+    });
+  };
+  const stop = async () => {
     child.kill();
     await closed;
+  };
+  t.after(async () => {
+    await stop();
     rmSync(home, { recursive: true, force: true });
   });
-  let logText = '';
-  child.stderr.on('data', (chunk) => { logText += chunk; });
-  await new Promise((resolve, reject) => {
-    child.stdout.on('data', (chunk) => { if (chunk.toString().includes(base)) resolve(); });
-    child.once('error', reject);
-    child.once('close', () => reject(new Error(logText || 'Bridge stopped at startup')));
-  });
-  return { base, state, save, inputs };
+  await start();
+  const restart = async () => {
+    await stop();
+    await start();
+  };
+  return { base, state, save, inputs, home, keep: join(home, 'keep'), restart };
 }
 
 export async function connect(t, base) {

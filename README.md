@@ -150,6 +150,7 @@ What the bridge keeps, in `~/.config/herdr-world/`:
 - `graphics.json`: the graphics level chosen on the page for this machine, low, medium, high or ultra; without it the page is drawn at medium.
 - `seen.json`: when each machine last answered, so a machine that is not answering when the bridge starts still has its ships drawn dark in its bay with the time it was last seen.
 - `origin`: where this copy came from, for `update`.
+- `waits/`: the wait log, a file a day: every time a session waited on you, what it asked, what was sent to it from a page and how that went, and when it stopped waiting. It holds the questions' own text and commands. The bridges read each other's over ssh and count a wait seen by several of them once. `node bridge/waits.mjs` prints it, with the day's figures.
 
 Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
 

@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { meterOf, plainOf } from '../world/screen.js';
 import { createDialogs, createStream, indexSnapshot } from './live.mjs';
 import { createPacked } from './packed.mjs';
+import { createHearing, createWaits } from './waits.mjs';
 export { parseDialog } from './live.mjs';
 import { CATALOG } from '../world/ships/catalog.js';
 import { LEVELS, DEFAULT } from '../world/graphics.js';
@@ -193,7 +194,12 @@ const claimed = new Map();                          // 'machine/workspace' -> { 
 const claimDir = path.join(keepDir, 'claims');
 const held = new Map();                             // agent key -> { status, seq, since, approx }
 const dialogs = createDialogs();
+// Every wait, question and answer, kept on disk (bridge/waits.mjs), and the other bridges' own.
+const waits = createWaits({ dir: path.join(keepDir, 'waits'), by: `${os.hostname().split('.')[0]}:${PORT}` });
+const hearing = createHearing(waits);
+const REREAD = { watched: 6000, idle: 20000 };      // ms before a waiting question is read again: it can change while the agent's state does not
 const sendingKeys = new Set();                     // one decision in flight per pane, across all open pages
+const looking = new Set();                         // panes whose waiting question is being read again (lookAgain)
 const meters = new Map();                           // agent key -> { at, seq, meter }: its status line, and when it was read
 const origins = new Map();                          // agent key -> { workspace, cwd }: where a new session beside it goes
 const { clients, publish, connect, disconnect } = createStream(picture);
@@ -1064,6 +1070,22 @@ async function readMeter(machine) {
 async function readDialog(machine, agent) {
   const screen = await dialogs.read(agent, () => run(['agent', 'read', agent.pane, '--source', 'visible', '--lines', '120'], label(machine)));
   if (screen !== null) keepMeter(agent, screen);
+  waits.asked(agent, dialogs.get(agent), screen);
+  publish();
+}
+
+// Read a waiting question again, in case it changed while the agent's state did not. The one on
+// show stands until the new screen has come, and for good when the read fails, a key is being
+// sent to that pane, or another read got there first.
+async function lookAgain(machine, agent) {
+  const shown = dialogs.get(agent)?.revision;
+  if (!shown || looking.has(agent.key) || sendingKeys.has(agent.key)) return;
+  looking.add(agent.key);
+  const screen = await run(['agent', 'read', agent.pane, '--source', 'visible', '--lines', '120'], label(machine)).catch(() => '');
+  looking.delete(agent.key);
+  if (!screen.trim() || sendingKeys.has(agent.key) || dialogs.get(agent)?.revision !== shown) return;
+  await dialogs.read(agent, async () => screen);
+  waits.asked(agent, dialogs.get(agent), screen);
   publish();
 }
 
@@ -1075,6 +1097,7 @@ function entryOf(machine, snapshot, agent, tab, label, now, fresh) {
   if (!was) held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: fresh });
   else if (was.status !== agent.agent_status || was.seq !== agent.state_change_seq) held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: false });
   const mark = held.get(key);
+  waits.saw(key, mark, !was, { kind: agent.agent, name: label || agent.name || tab?.label, space: agent.workspace_id, folder: home(agent.cwd) }, now);
   const entry = {
     key,
     pane: agent.pane_id,
@@ -1095,6 +1118,7 @@ function entryOf(machine, snapshot, agent, tab, label, now, fresh) {
   origins.set(key, { workspace: agent.workspace_id, cwd: agent.cwd || '' });
   if (entry.status === 'blocked') {
     if (dialogs.needsRead(entry)) readDialog(machine, entry);
+    else if (waits.due(key, now, clients.size ? REREAD.watched : REREAD.idle)) lookAgain(machine, entry);
   } else {
     dialogs.delete(key);
   }
@@ -1143,6 +1167,7 @@ async function poll(machine) {
       known.delete(key);
       dialogs.delete(key);
     }
+    waits.polled(machine.id, live, now);
     machine.panes = snapshot.panes.length;
     machine.tabIds = (snapshot.tabs ?? []).map((tab) => tab.tab_id);
     machine.paneIds = snapshot.panes.map((pane) => pane.pane_id);
@@ -1562,6 +1587,7 @@ async function api(req, res, url) {
     return;
   }
   const body = await json(req);
+  waits.watch(res, url.pathname, body, find(body?.machine, body?.pane).agent);
   if (url.pathname === '/api/rename') {
     await rename(res, body);
     return;
@@ -2137,6 +2163,7 @@ async function tick() {
   for (const machine of fleet) {
     if (machine.source.kind !== 'none' && !machine.busy && now >= machine.nextPoll) poll(machine);
     if (ownBridge(machine) && !machine.telling && now >= (machine.nextTold ?? 0)) readTold(machine);
+    if (ownBridge(machine)) hearing.read(machine.id, (command) => ssh(machine.source.target, command, POLL_TIMEOUT), clients.size ? 60000 : 300000, now);
     // Status lines are only read while somebody has the world open.
     if (clients.size && machine.online && !machine.metering && now >= (machine.nextMeter ?? 0)) readMeter(machine);
   }
