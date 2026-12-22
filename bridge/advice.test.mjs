@@ -48,6 +48,8 @@ test('what a model says is kept to three short lines, one of the question\'s own
   assert.equal(adviceOf(reply('1'), ask(null, { wants: 'Bash command\nTidy up\n\nfor f in *; do\n  rm "$f"\ndone' })).answer, null);
   assert.equal(adviceOf(reply('3'), ask('git push')).answer, '3');
   assert.equal(adviceOf(reply('9'), ask('npm test')).answer, null);
+  assert.equal(adviceOf(reply('10'), ask('npm test')).answer, null, 'ten is not one');
+  assert.equal(adviceOf(reply('10'), ask(null, { wants: '', options: [{ key: '1', label: 'Red' }, { key: '10', label: 'Blue' }] })).answer, '10');
   assert.equal(adviceOf(reply('NONE'), ask('npm test')).answer, null);
   assert.equal(adviceOf('Sure! I would say yes.', ask('npm test')), null);
   assert.ok(adviceOf('TOUCHES: ' + 'x '.repeat(900) + '\nANSWER: 1\nWHY: \x1b[31mred', ask('npm test')).touches.length <= 220);

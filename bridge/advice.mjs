@@ -76,7 +76,7 @@ export function adviceOf(reply, { wants, command, options = [] }, refused) {
   const line = (name) => tidy(String(reply ?? '').match(new RegExp('^\\s*' + name + ':[ \\t]*(.+)$', 'mi'))?.[1], 220);
   const [touches, picked, why] = [line('TOUCHES'), line('ANSWER'), line('WHY')];
   if (!touches && !why) return null;
-  const option = options.find((item) => item.key === picked.match(/^\d/)?.[0]);
+  const option = options.find((item) => item.key === picked.match(/^\d+/)?.[0]);
   const runs = command ?? (/^(?:Bash command|\$ )/.test(wants ?? '') ? wants : '');
   const yes = option && verdictOf(option.key, option.label) === 'yes';
   const safe = option && (!yes || (!refused && !touchy(runs) && option.key === plainYes(options)));
