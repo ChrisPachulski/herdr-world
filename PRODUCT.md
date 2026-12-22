@@ -290,6 +290,11 @@ was its first.
   mark), and the agent-hours lost. Systems on the desk adds the worst wait, the share
   answered from the desk, the answers refused because the question had changed, and the
   same for yesterday and the week before.
+- `node bridge/report.mjs [days] [more log folders]` prints the same log as lines of words:
+  each day's waits, median, worst, waits past ten minutes, agent-hours, questions an hour,
+  share answered from the desk and answers refused; the last seven days against the seven
+  before; and the rules the last week supports with what they would have answered. It reads
+  this machine's log and any copies of other machines' logs named to it, and only reads.
 - A suggested answer with its reason, off until the owner turns it on (`"suggest": true` in
   fleet.json, or HERDR_WORLD_SUGGEST=on): Claude Haiku, asked as naming asks it, is shown the
   prompt's own words, the folder, what the session is on, the git facts and the owner's
@@ -421,6 +426,17 @@ was its first.
   itself, so those answers support no standing rule.
 - The reader takes a command from a Claude Code Bash prompt only. Rules for edits, fetches
   and other tools, and for Codex's and Gemini's prompts, are not proposed.
+- Nothing is written for Codex or Gemini. The page can show a Codex rule's text to copy,
+  but the reader takes commands from Claude Code's Bash prompts only, so in practice no
+  rule is proposed for them.
+- A rule the bridge wrote is not taken out again from the page: the owner takes its line out
+  of the settings file.
+- The desk's targets (a median wait under two minutes, no wait past ten minutes while the
+  owner is at a machine, half of all questions answered by rules with none wrong) have not
+  been measured: no log of the owner's real fleet exists yet. Suggested answers have not
+  been scored against the owner's real answers, and the held-back scripted fleet days have
+  not been replayed against this build.
+- `bridge/report.mjs` does not fetch the other machines' logs; the page's own figures do.
 - A finished session stays marked finished until it is looked at in Herdr itself.
 - An arriving session has no animation.
 

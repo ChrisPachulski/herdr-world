@@ -85,6 +85,10 @@ The desk's head and the fleet board over the podium show the day so far: the med
 
 Suggested answers are off until you turn them on: `"suggest": true` in `fleet.json`, or `HERDR_WORLD_SUGGEST=on` for one run. The bridge says which at start-up.
 
+`node bridge/report.mjs` prints the log as figures without the page: each of the last 14 days (or the number of days you give it, up to 35), the last seven days against the seven before, and the standing rules the last week supports with what they would have answered. It reads this machine's `waits/` folder and any other log folders you name after the number, such as copies of other machines' `waits/` folders; it does not fetch them itself, and it only reads.
+
+The desk has only been run against made-up fleets so far. The figures mean something once the log has days of your own fleet in it.
+
 ## What it can reach, and who can reach it
 
 The bridge acts for you: it types the replies and keys you send into your agents' panes, and starts launchers in new shells, on every machine in your fleet. So it is closed to everyone else.

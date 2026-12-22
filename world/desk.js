@@ -406,7 +406,6 @@ export function createDesk({ call, isLive, openWindow, toast, onSent, release, c
     if (proposal.file) {
       node.append(part('p', `It would add one line to ${proposal.file} on ${proposal.machineName}, under permissions.allow:`, 'desk-record'));
       node.append(part('pre', JSON.stringify(proposal.rule), 'desk-wants'));
-      if (proposal.caution) node.append(part('p', proposal.caution, 'desk-advice'));
     } else {
       node.append(part('p', proposal.copy?.says ?? 'herdr-world cannot write this rule itself.', 'desk-record'));
       if (proposal.copy?.text) node.append(part('pre', proposal.copy.text, 'desk-wants'));
