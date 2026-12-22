@@ -317,6 +317,9 @@ was its first.
   waiting agent's folder with git as soon as it stops, on every machine it can reach; and
   Codex rules being shown, not written, since Codex keeps them for every project at once
   and the page's reader was not written for Codex's prompts.
+- Another machine's log is read as the owner's own, like its `berths.json`: a machine that
+  was taken over could write lines that make a rule look supported. It could not write the
+  rule: that takes the owner's two presses on the page, with the line and file in view.
 - Not measured here: the desk has only been run against made-up fleets. How long agents
   really wait, and what the rules would really answer, are what the log is for; it starts
   counting on the owner's fleet the day this is run there.

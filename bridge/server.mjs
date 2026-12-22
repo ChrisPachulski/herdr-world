@@ -1114,7 +1114,8 @@ async function readChanges(machine) {
   const folder = origins.get(due.agent.key)?.cwd ?? '';
   let found;
   try {
-    if (machine.source.kind === 'local') found = await readFactsHere(folder);
+    if (!folder) found = { error: 'Herdr did not say which folder it is in' };
+    else if (machine.source.kind === 'local') found = await readFactsHere(folder);
     else if (machine.source.kind !== 'remote' || !machine.source.target) found = { error: `${machine.name} cannot be reached to read it` };
     else if (!factsCommand(folder)) found = { error: 'the folder has a name the bridge will not use' };
     else found = parseFacts(await sshWrite(machine.source.target, factsCommand(folder), FACTS_SCRIPT, 15000));
@@ -1154,8 +1155,10 @@ async function rereadDialog(machine) {
 }
 
 // One agent as the page is told about it. `fresh` is true on the first look at a machine,
-// when how long an agent has been in its state can only be a floor.
-function entryOf(machine, snapshot, agent, tab, label, now, fresh) {
+// when how long an agent has been in its state can only be a floor. `blind` is true on the
+// first look after the machine stopped answering: what changed meanwhile changed unseen, so
+// the log marks those times as floors too.
+function entryOf(machine, snapshot, agent, tab, label, now, fresh, blind = false) {
   const key = `${machine.id}/${agent.pane_id}`;
   const was = held.get(key);
   const waiting = agent.agent_status === 'blocked';
@@ -1173,9 +1176,9 @@ function entryOf(machine, snapshot, agent, tab, label, now, fresh) {
     held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: kept?.start ?? now, approx: kept ? kept.floor : fresh });
     if (waiting && !kept) ledger.began(id, logged(), now, fresh);
   } else if (was.status !== agent.agent_status || was.seq !== agent.state_change_seq) {
-    if (was.status === 'blocked') ledger.ended(waitId(machine.id, agent.pane_id, was.seq), agent.agent_status, now);
-    held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: false });
-    if (waiting) ledger.began(id, logged(), now, false);
+    if (was.status === 'blocked') ledger.ended(waitId(machine.id, agent.pane_id, was.seq), agent.agent_status, now, blind);
+    held.set(key, { status: agent.agent_status, seq: agent.state_change_seq, since: now, approx: blind });
+    if (waiting) ledger.began(id, logged(), now, blind);
   }
   const mark = held.get(key);
   const entry = {
@@ -1228,6 +1231,7 @@ async function poll(machine) {
   try {
     const snapshot = JSON.parse(await run(['api', 'snapshot'], label(machine), POLL_TIMEOUT)).result.snapshot;
     const fresh = !machine.polled;
+    const blind = !fresh && !machine.online;
     const index = indexSnapshot(snapshot);
     machine.workspaces = [...snapshot.workspaces].sort((a, b) => a.number - b.number).map((workspace) => {
       const { list, latest, folder, shells } = index.get(workspace.workspace_id);
@@ -1237,13 +1241,13 @@ async function poll(machine) {
         shells,
         folder,
         latest: latest ? `${machine.id}/${latest}` : null,
-        agents: list.map(({ agent, tab, label }) => entryOf(machine, snapshot, agent, tab, label, now, fresh)),
+        agents: list.map(({ agent, tab, label }) => entryOf(machine, snapshot, agent, tab, label, now, fresh, blind)),
       };
     });
     berth(machine);
     const live = new Set(machine.workspaces.flatMap((workspace) => workspace.agents.map((agent) => agent.key)));
     // A pane that went away while it waited: its wait ends here, answered by nobody.
-    for (const [key, mark] of held) if (key.startsWith(`${machine.id}/`) && !live.has(key) && mark.status === 'blocked') ledger.ended(waitId(machine.id, key.slice(machine.id.length + 1), mark.seq), 'gone', now);
+    for (const [key, mark] of held) if (key.startsWith(`${machine.id}/`) && !live.has(key) && mark.status === 'blocked') ledger.ended(waitId(machine.id, key.slice(machine.id.length + 1), mark.seq), 'gone', now, blind);
     for (const known of [held, meters, origins, dialogAt, changes]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) {
       known.delete(key);
       dialogs.delete(key);
