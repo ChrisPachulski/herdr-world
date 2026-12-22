@@ -22,8 +22,9 @@ export function answersOf(dialog) {
   }
   const on = dialog.choices?.find((choice) => choice.on);
   if (on) return [UP, DOWN, { key: 'enter', cap: 'Enter', label: `Accept “${on.label}”`, detail: '' }];
+  // The last answer of a ticked list is its text field: its number goes there and ticks nothing.
   return [
-    ...(dialog.options ?? []).filter((option) => option.key).map(({ key, label, detail = '', checked }) => ({ key, cap: key, label: checked === undefined ? label : `${checked ? 'Untick' : 'Tick'} “${label}”`, detail })),
+    ...(dialog.options ?? []).filter((option) => option.key).map(({ key, label, detail = '', checked }) => ({ key, cap: key, label: checked === undefined || (dialog.sends && Number(key) === dialog.count) ? label : `${checked ? 'Untick' : 'Tick'} “${label}”`, detail })),
     ...(dialog.sends ? [{ key: 'enter', cap: 'Enter', label: `${dialog.sends.label} the ticked answers`, detail: '' }] : []),
     ...(dialog.more ? [UP, DOWN] : []),
   ];

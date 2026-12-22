@@ -34,6 +34,7 @@ test('the buttons are the answers the bridge read, each under its own key, and n
   assert.deepEqual(keys({ options: [{ key: '10', label: 'Tenth' }, { key: '', label: 'No key reaches this' }] }), ['10 | Tenth']);
   assert.deepEqual(keys({ choices: [{ label: 'No, exit', on: true }, { label: 'Yes', on: false }] }), ['Up | Answer above', 'Down | Answer below', 'Enter | Accept “No, exit”']);
   assert.deepEqual(keys({ options: [{ key: '1', label: 'Unit tests', checked: true }, { key: '2', label: 'Spelling', checked: false }], sends: { label: 'Submit', on: false } }), ['1 | Untick “Unit tests”', '2 | Tick “Spelling”', 'Enter | Submit the ticked answers']);
+  assert.deepEqual(keys({ options: [{ key: '1', label: 'Spelling', checked: false }, { key: '2', label: 'Type something else', checked: false }], count: 2, sends: { label: 'Submit', on: false } }), ['1 | Tick “Spelling”', '2 | Type something else', 'Enter | Submit the ticked answers']);
   assert.deepEqual(keys({ options: [{ key: '2', label: 'Two' }], more: 3 }), ['2 | Two', 'Up | Answer above', 'Down | Answer below']);
 });
 
