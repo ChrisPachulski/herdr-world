@@ -4,7 +4,7 @@
 //   node --test world/answer-keys.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cancelOnAnswer, guardAnswer } from './answer-keys.js';
+import { answersOf, cancelOnAnswer, guardAnswer, notesOf } from './answer-keys.js';
 
 test('Space and Enter on an answer button are cancelled, other keys are not', () => {
   for (const key of ['Enter', ' ', 'Spacebar']) assert.equal(cancelOnAnswer({ key }), true, key);
@@ -25,4 +25,29 @@ test('a guarded button cancels the browser press on keydown and keyup and lets t
       assert.equal(stopped, false, 'the window still hears the key');
     }
   }
+});
+
+const keys = (dialog) => answersOf({ options: [], choices: [], ...dialog }).map(({ cap, label, detail }) => [cap, label, detail].filter(Boolean).join(' | '));
+
+test('the buttons are the answers the bridge read, each under its own key, and nothing else', () => {
+  assert.deepEqual(keys({ options: [{ key: '1', label: 'Blue', detail: 'As the logo' }, { key: '2', label: 'Green' }] }), ['1 | Blue | As the logo', '2 | Green']);
+  assert.deepEqual(keys({ options: [{ key: '10', label: 'Tenth' }, { key: '', label: 'No key reaches this' }] }), ['10 | Tenth']);
+  assert.deepEqual(keys({ choices: [{ label: 'No, exit', on: true }, { label: 'Yes', on: false }] }), ['Up | Answer above', 'Down | Answer below', 'Enter | Accept “No, exit”']);
+  assert.deepEqual(keys({ options: [{ key: '1', label: 'Unit tests', checked: true }, { key: '2', label: 'Spelling', checked: false }], sends: { label: 'Submit', on: false } }), ['1 | Untick “Unit tests”', '2 | Tick “Spelling”', 'Enter | Submit the ticked answers']);
+  assert.deepEqual(keys({ options: [{ key: '2', label: 'Two' }], more: 3 }), ['2 | Two', 'Up | Answer above', 'Down | Answer below']);
+});
+
+test('a screen that could not be read gives keys that say only which key they press', () => {
+  assert.deepEqual(keys({ sure: false }), ['Up | Press Up', 'Down | Press Down', 'Enter | Press Enter', '1 | Press 1', '2 | Press 2', '3 | Press 3']);
+  assert.deepEqual(keys({ sure: false, tool: 'opencode' }).slice(0, 3), ['Left | Press Left', 'Right | Press Right', 'Enter | Press Enter']);
+  assert.deepEqual(answersOf(null), []);
+  assert.deepEqual(answersOf({ error: 'no answer' }), []);
+});
+
+test('with the cursor in a text field there is no numbered button, and the window says why', () => {
+  assert.deepEqual(keys({ typing: 'Type something else' }), ['Up | Back to the answers']);
+  assert.deepEqual(keys({ typing: 'use tabs' }), ['Up | Back to the answers', 'Enter | Send “use tabs”']);
+  assert.match(notesOf({ typing: '' })[0], /a number would be typed/);
+  assert.deepEqual(notesOf({ more: 1, cut: true }), ['One more answer is off its screen. Up and Down bring them in.', 'The top of this question is off its screen.']);
+  assert.deepEqual(notesOf({ sure: false }), []);
 });

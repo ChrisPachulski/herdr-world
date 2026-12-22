@@ -12,12 +12,10 @@ import { createCorner } from './corner.js';
 import { CATALOG as SHIPS } from './ships/catalog.js';
 import { createSessions } from './sessions.js';
 import { createDrafts } from './drafts.js';
-import { guardAnswer } from './answer-keys.js';
+import { answersOf, guardAnswer, notesOf, UNREAD } from './answer-keys.js';
 import { LEVEL, LEVELS } from './graphics.js';
 import { LEVELS as LOUDNESS } from './sound.js';
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
-const ARROWS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below']];  // short, so the answers take two rows, not three
-const SPARE_KEYS = [...ARROWS, ['enter', 'Enter', 'Accept the highlighted answer'], ['1', '1', 'First answer'], ['2', '2', 'Second answer'], ['3', '3', 'Third answer']];
 const LAUNCHER = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;   // one word: the alias or command that starts an agent
 const LAST = 'herdr-world-launcher';                // where this browser keeps the launcher used last
 const typing = (target) => target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement;
@@ -519,8 +517,6 @@ export function createHud({ token, canvas, stale }) {
   }
 
   function paintKeys(found) {
-    const options = found.agent.dialog?.options ?? [];
-    const choices = found.agent.dialog?.choices ?? [];
     const revision = found.agent.dialog?.revision;
     const disabled = !live || pressing.has(found.agent.key);
     const shown = JSON.stringify([found.agent.key, found.agent.seq, revision, disabled, nameOf(found.agent)]);
@@ -534,13 +530,7 @@ export function createHud({ token, canvas, stale }) {
       return;
     }
     const who = `${found.machine.name}, ${nameOf(found.agent)}`;
-    // Numbered answers are pressed by number. An arrow-key list gets Up, Down and an Enter
-    // that names the answer it would accept. Anything else gets the spare keys.
-    const on = choices.find((choice) => choice.on);
-    const list = options.length ? options.map((option) => [option.key, option.key, option.label, option.detail ?? ''])
-      : on ? [...ARROWS, ['enter', 'Enter', `Accept “${on.label}”`]]
-        : SPARE_KEYS;
-    el('panel-keys').replaceChildren(...[...list, ['esc', 'Esc', 'Cancel']].map(([key, cap, label, detail = '']) => {
+    el('panel-keys').replaceChildren(...[...answersOf(found.agent.dialog), { key: 'esc', cap: 'Esc', label: 'Cancel', detail: '' }].map(({ key, cap, label, detail }) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.key = key;
@@ -781,10 +771,11 @@ export function createHud({ token, canvas, stale }) {
       el('panel-question').textContent = !dialog ? 'Reading its question.'
         : dialog.error ? 'The question could not be read. Trying again.'
           : !dialog.revision ? 'Restart the bridge to enable verified answers.'
-            : dialog.question || 'Read the foot of the screen before you answer.';
-      el('panel-screen').hidden = !dialog || Boolean(dialog.question);
-      el('panel-why').hidden = !dialog?.why;
-      el('panel-why').textContent = dialog?.why ?? '';
+            : dialog.question || UNREAD;
+      el('panel-screen').hidden = !dialog || (Boolean(dialog.question) && !dialog.cut);
+      const beside = [dialog?.why, ...notesOf(dialog)].filter(Boolean).join(' ');
+      el('panel-why').hidden = !beside;
+      el('panel-why').textContent = beside;
       el('panel-wants').hidden = !dialog?.wants;
       el('panel-wants').textContent = dialog?.wants ?? '';
       paintKeys(found);
