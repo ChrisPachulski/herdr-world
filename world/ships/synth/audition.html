@@ -85,6 +85,7 @@ async function play(cell) {
     source.connect(gain).connect(context.destination);
     const at = context.currentTime + 0.02;
     let long = buffer.duration;
+    source.start(at, ROUND[kind] ? MARGIN : 0);     // before any stop: one asked for first is refused
     if (ROUND[kind]) {                              // it runs on, as the hangar plays it
       source.loop = true;
       source.loopStart = MARGIN;
@@ -105,7 +106,6 @@ async function play(cell) {
       source.stop(at + from);
       long = from;
     }
-    source.start(at, ROUND[kind] ? MARGIN : 0);
     playing = { cell, source, gain, at, long };
     cell.classList.add('playing');
     trouble.textContent = '';
