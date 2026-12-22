@@ -151,6 +151,10 @@ export const RAMP_WAY = {
   slot: { at: [0, 3.9], half: [1.35, 2.3] },        // the well cut in the hold's floor, from the ramp's head to the forward wall
   arch: { z: 6.2, half: 1.3, spring: 0.31 },  // the opening in the forward wall over the well, round-headed
   tunnel: { roof: 0.77 },               // the tunnel under the cockpit's deck: its walls, and its ceiling's height
+  // What closes the tunnel off from the hold it runs through: half its width; where the arch's hood
+  // begins to slope down; its low roof, from and to; and the higher end over the doorway's top, from
+  // and to. The hold's deck is cut under all of it.
+  casing: { half: 1.37, hood: 6.5, low: [7.3, 8.8], roof: 0.8, end: [9.1, 9.68], high: 0.98 },
   control: [1.45, 1.0, 1.9],                        // the ramp control's panel, on its post at the port side of the head
   lamp: [0, 2.6, 3.6],                              // the one lamp over the ramp's head
   lamps: 5,                                         // round white lamps along each edge of the tread (frames 15, 16)

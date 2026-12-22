@@ -31,6 +31,7 @@ const ARCH = RAMP_WAY.arch;                         // the round-headed arch in 
 const TOP = ARCH.spring + ARCH.half;                // the arch's crown
 const LID = RAMP_WAY.tunnel.roof;                   // the tunnel's ceiling, under the cockpit's deck
 const MOUTH = FORE + 0.27;                          // where the tunnel's ceiling drops from the arch's head to LID
+const CASING = RAMP_WAY.casing;                     // the tunnel's outside, in the hold
 const CONTROL = RAMP_WAY.control;
 
 // Round the ramp control's post on the hold's deck, where the feet may not go.
@@ -59,7 +60,11 @@ export const AREAS = [
       // deck, so the block below keeps them off it.
       { kind: 'rect', ...POST, y: 0 },
     ],
-    blocks: [{ kind: 'rect', ...POST }],
+    blocks: [
+      { kind: 'rect', ...POST },
+      // The jambs of the way aft to the cockpit, which stand on the tread's head either side.
+      ...[-1, 1].map((s) => ({ kind: 'rect', at: [s * 0.96, 1.52], half: [0.31, 0.43] })),
+    ],
     anchors: {
       door: { at: THRESHOLD.room, facing: 0 },
       head: { at: [0, 0, HEAD - 0.3], facing: 0 },
@@ -190,6 +195,37 @@ function tunnel(into) {
   }
 }
 
+// The tunnel's outside, standing in the hold's forward deck as a companionway's casing: the hood
+// behind the arch sloping down to a low dark top, and a higher end round the top of the doorway,
+// pale sides under a white edge, a dark kick along the foot. The tunnel's own walls face inward and
+// stop at the belly's skin, so without it the hold would look down into the ramp.
+function casing(into) {
+  const { half, hood, low: [from, to], roof, end: [near, far], high } = CASING;
+  const crown = TOP + 0.11;
+  const outline = [[FORE, crown], [hood, crown], [from, roof], [to, roof], [near, high], [far, high]];
+  const rim = 0.05;
+  for (let i = 0; i < outline.length - 1; i += 1) {
+    const [[a, p], [b, q]] = [outline[i], outline[i + 1]];
+    quad(into.trim, [[-half + rim, p, a], [half - rim, p, a], [half - rim, q, b], [-half + rim, q, b]], [0, 1, 0]);
+    for (const s of [-1, 1]) {
+      quad(into.bulkhead, [[s * half, 0, a], [s * half, 0, b], [s * half, q, b], [s * half, p, a]], [s, 0, 0]);
+      quad(into.white, [[s * (half - rim), p, a], [s * half, p, a], [s * half, q, b], [s * (half - rim), q, b]], [0, 1, 0]);
+    }
+  }
+  quad(into.bulkhead, [[-half, 0, far], [half, 0, far], [half, high, far], [-half, high, far]], [0, 0, 1]);
+  cube(into.white, 2 * half, rim, 0.02, 0, high - rim / 2, far, ['-w']);
+  cube(into.trim, 2 * half + 0.02, 0.1, 0.02, 0, 0.05, far, ['-w']);
+  for (const s of [-1, 1]) {
+    cube(into.trim, 0.02, 0.1, far - FORE, s * half, 0.05, (FORE + far) / 2, [s > 0 ? '-u' : '+u']);
+    quad(into.bulkhead, [[s * WELL, 0, FORE], [s * half, 0, FORE], [s * half, crown, FORE], [s * WELL, crown, FORE]], [0, 0, -1]);
+  }
+  // Inside, the deck's cut edge and the crack between it and the walls' lower edge. It lies behind
+  // the portal's mask, so it does not show below the belly from outside.
+  const x = (WELL + half) / 2;
+  const door = RAMP_ROOM.door;
+  for (const s of [-1, 1]) quad(into.trim, [[s * x, -0.04, FORE], [s * x, -0.04, door], [s * x, liningBottom(x, door) + 0.02, door], [s * x, liningBottom(x, FORE) + 0.02, FORE]], [-s, 0, 0]);
+}
+
 // The exterior portal must stop at the opening's sides and tread. These faces write depth in
 // that projection only, leaving the real hangar visible around the plank.
 function maskPortal(zone) {
@@ -264,6 +300,7 @@ export function build({ zones }) {
   treadway(kinds);
   well(kinds);
   tunnel(kinds);
+  casing(kinds);
   forward(kinds);
   const own = control(zone, film);
   mesh(zone, kinds.tread, tread, 'naboo-ramp-tread');
