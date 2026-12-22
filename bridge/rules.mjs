@@ -11,6 +11,7 @@
 import { createHash } from 'node:crypto';
 
 const LEAST = 3;                                    // approvals before a rule is worth proposing
+const DAYS = 2;                                     // different days they must fall on: one long sitting is no habit
 const DASHED = /^\s*[╌┄]{10,}\s*$/;
 const RULED = /^\s*[─━]{10,}\s*$/;
 
@@ -124,7 +125,7 @@ function made({ machine, kind, folder, command, wide }) {
 }
 
 // The rules worth proposing from a list of cases, the ones that would have settled most first.
-// Each has at least LEAST approvals behind it and not one refusal, of that command or anything
+// Each has at least LEAST approvals behind it, on at least DAYS different days, and not one refusal, of that command or anything
 // that begins with it, by any agent anywhere in the log: a no in one place is reason enough to
 // go on asking in every other.
 export function propose(cases, least = LEAST) {
@@ -148,9 +149,10 @@ export function propose(cases, least = LEAST) {
   const rules = [...groups.values()].flatMap((rule) => {
     const mine = cases.filter((item) => covers(rule, item));
     const yes = mine.filter((item) => item.verdict === 'yes');
-    if (yes.length < least || against.some((item) => item.command.startsWith(rule.command))) return [];
+    const days = new Set(yes.map((item) => day(item.at))).size;
+    if (yes.length < least || days < DAYS || against.some((item) => item.command.startsWith(rule.command))) return [];
     if (rule.wide && rule.tool === 'claude' && new Set(yes.map((item) => item.command)).size < 2) return [];
-    return [{ ...rule, yes: yes.length, unseen: mine.length - yes.length, days: new Set(yes.map((item) => day(item.at))).size, last: yes.at(-1).at, says: saysOf(rule) }];
+    return [{ ...rule, yes: yes.length, unseen: mine.length - yes.length, days, last: yes.at(-1).at, says: saysOf(rule) }];
   });
   // One that a wider rule already holds is not put as well.
   return rules

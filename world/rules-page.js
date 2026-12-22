@@ -36,7 +36,7 @@ export function scoreWords({ score, ahead, rules, approved, since }) {
   const asked = many(score.asked, 'question') + ' since ' + from;
   const lost = score.asked - score.known;
   const unknown = lost ? ' ' + lost + ' of them ' + (lost === 1 ? 'was' : 'were') + ' answered at the terminal, where the answer is not recorded.' : '';
-  if (!rules.length && !approved.length) return asked + ', and no command yet with three yeses and not one no.' + unknown;
+  if (!rules.length && !approved.length) return asked + ', and no command yet with three yeses on two different days or more and not one no.' + unknown;
   const share = (n) => n + ' (' + Math.round(100 * n / score.asked) + '%)';
   return 'Of ' + asked + ', these rules would have answered ' + share(score.right) + ' as you did and ' + score.wrong + ' otherwise.' + unknown
     + ' With each day judged only by the days before it: ' + share(ahead.right) + ' as you did, ' + ahead.wrong + ' otherwise.';

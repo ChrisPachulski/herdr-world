@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { adviceOf, advicePrompt, changesOf, createAdvice, fromLog } from './advice.mjs';
 
 const OPTIONS = [{ key: '1', label: 'Yes' }, { key: '2', label: "Yes, and don't ask again for npm test commands" }, { key: '3', label: 'No, and tell Claude what to do differently' }];
+const DAY = 86400000;
 const agent = { key: 'tower/w1:p1', kind: 'claude', folder: '~/sample', seq: 4 };
 const past = (command, verdict, more = {}) => ({ at: 1, machine: 'tower', kind: 'claude', folder: '~/sample', same: 's', command, offered: true, verdict, key: verdict === 'no' ? '3' : '1', label: verdict === 'no' ? 'No' : 'Yes', ...more });
 const ask = (command, more = {}) => ({ revision: 'r', same: 's', command, question: 'Do you want to proceed?', wants: 'Bash command\nRun it\n\n' + command, options: OPTIONS, ...more });
@@ -60,8 +61,8 @@ function desk(t, { waits: cases = [], shell, ask: asker = null, writes = true, d
   const dir = join(home(t), 'keep');
   let n = 0;
   const others = [];
-  const book = { waits: cases.map((command, i) => ({ machine: 'tower', kind: 'claude', folder: '~/sample/deep', since: i, end: { at: i + 2, to: 'working' }, answered: i + 1, via: 'desk',
-    questions: [{ at: i, same: 'q' + i, question: '?', command, options: OPTIONS }], sends: [{ at: i + 1, same: 'q' + i, key: '1', label: 'Yes', result: 'sent' }] })) };
+  const book = { waits: cases.map((command, i) => ({ machine: 'tower', kind: 'claude', folder: '~/sample/deep', since: i * DAY, end: { at: i * DAY + 2, to: 'working' }, answered: i * DAY + 1, via: 'desk',
+    questions: [{ at: i * DAY, same: 'q' + i, question: '?', command, options: OPTIONS }], sends: [{ at: i * DAY + 1, same: 'q' + i, key: '1', label: 'Yes', result: 'sent' }] })) };
   const calls = [];
   const made = () => createAdvice({ dir, writes, ask: asker, publish: () => { n += 1; }, waits: { version: () => 1, book: () => book },
     waiting: () => [{ machine: 'tower', agent, dialog }, ...others], shell: (...args) => { calls.push(args); return shell ? shell(...args) : Promise.reject(new Error('no')); } });

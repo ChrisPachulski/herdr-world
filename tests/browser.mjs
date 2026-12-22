@@ -470,7 +470,7 @@ test('an answer past the ninth is picked by its two digits, on the desk and in t
   assert.deepEqual(errors, []);
 });
 
-// A bridge whose log already holds three yeses to one command, asked again now by a Claude
+// A bridge whose log already holds three yeses to one command on two days, asked again now by a Claude
 // session in a folder of the scratch home; approved rules may be written, there and nowhere else.
 async function habit(t) {
   const f = await visit(t);
@@ -484,15 +484,17 @@ async function habit(t) {
   save();
   const options = [{ key: '1', label: 'Yes' }, { key: '2', label: "Yes, and don't ask again for npm test commands in this project" }, { key: '3', label: 'No' }];
   const from = Date.now() - 3600000;
-  const lines = [0, 1, 2].flatMap((i) => {
-    const at = from + i * 60000;
+  const lines = [0, 1, 2].map((i) => {
+    const at = from + i * 60000 - (i ? 0 : 86400000);
     const id = { by: 'then', m: 'demo', p: 'w8:p' + i, seq: 1 };
     return [{ at, ...id, t: 'blocked', since: at, kind: 'claude', folder }, { at: at + 1, ...id, t: 'question', same: 's' + i, question: 'Do you want to proceed?', command: 'npm test', options },
       { at: at + 9, ...id, t: 'answer', same: 's' + i, key: '1', label: 'Yes', via: 'desk', result: 'sent', took: 1 }, { at: at + 20, ...id, t: 'end', to: 'working', seen: at + 8 }];
   });
-  const day = new Date(from);
-  const name = [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-');
-  writeFileSync(join(keep, 'waits', name + '.jsonl'), lines.map((line) => JSON.stringify(line) + '\n').join(''), { flag: 'a' });
+  for (const wait of lines) {
+    const day = new Date(wait[0].at);
+    const name = [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-');
+    writeFileSync(join(keep, 'waits', name + '.jsonl'), wait.map((line) => JSON.stringify(line) + '\n').join(''), { flag: 'a' });
+  }
   const fleet = JSON.parse(readFileSync(join(home, 'fleet.json')));
   writeFileSync(join(home, 'fleet.json'), JSON.stringify({ ...fleet, rules: true }));
   await restart();
@@ -529,7 +531,7 @@ test('a standing rule is written only after its line and file have been shown, a
   await page.keyboard.press('r');
   const row = page.locator('#rules li');
   await row.waitFor();
-  assert.match(await row.innerText(), /let Claude Code run npm test[\s\S]*You said yes 3 times[\s\S]*Bash\(npm test\)/);
+  assert.match(await row.innerText(), /let Claude Code run npm test[\s\S]*You said yes 3 times on 2 days[\s\S]*Bash\(npm test\)/);
   assert.match(await page.locator('.rules-line').innerText(), /Of 4 questions .* would have answered 3 \(75%\) as you did and 0 otherwise/);
   await row.getByRole('button', { name: 'Approve' }).click();
   const write = row.getByRole('button', { name: 'Write it' });

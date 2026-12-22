@@ -265,7 +265,7 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   what the owner has refused before, nor to a command that deletes, publishes, pushes, or reaches
   beyond the project.
 - **Standing rules** (R on the desk) are drawn from the wait log: a command with at least three
-  yeses in one folder and not one no anywhere, put in plain words with the line it would be in the
+  yeses in one folder, on at least two different days, and not one no anywhere, put in plain words with the line it would be in the
   agent's own settings. What deletes, publishes, pushes or reaches beyond the project is never put,
   and only commands that check or build are put with anything after them. The page says what the
   rules would have done to the log so far, right and wrong, what it cannot know (an answer given at

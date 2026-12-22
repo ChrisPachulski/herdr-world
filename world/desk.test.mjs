@@ -84,5 +84,5 @@ test('the replay is said with what it cannot know', () => {
   assert.equal(scoreWords({ score: sums, ahead: { ...sums, right: 6, wrong: 1 }, rules: [{}], approved: [], since }),
     'Of 20 questions since January 12, these rules would have answered 11 (55%) as you did and 0 otherwise. 5 of them were answered at the terminal, where the answer is not recorded. With each day judged only by the days before it: 6 (30%) as you did, 1 otherwise.');
   assert.match(scoreWords({ score: { ...sums, asked: 0 }, rules: [], approved: [] }), /nothing to draw a rule from yet/);
-  assert.match(scoreWords({ score: sums, ahead: sums, rules: [], approved: [], since }), /no command yet with three yeses/);
+  assert.match(scoreWords({ score: sums, ahead: sums, rules: [], approved: [], since }), /no command yet with three yeses on two different days/);
 });

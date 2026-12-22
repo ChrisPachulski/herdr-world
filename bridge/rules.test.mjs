@@ -48,9 +48,13 @@ function waitOf([at, folder, command, verdict, { kind = 'claude', machine = 'tow
 const log = (...list) => casesOf(list.map(waitOf));
 const rulesOf = (cases) => propose(cases).map((rule) => [rule.machine, rule.folder, rule.line]);
 
-test('three yeses to one command make a rule, two do not, and one no anywhere stops it', () => {
-  const yes = [[0, '~/a', 'npm run docs', 'yes'], [1, '~/a', 'npm run docs', 'yes'], [2, '~/a', 'npm run docs', 'yes']];
+test('three yeses to one command on two days make a rule, two do not, nor three on one day, and one no anywhere stops it', () => {
+  const yes = [[0, '~/a', 'npm run docs', 'yes'], [1, '~/a', 'npm run docs', 'yes'], [24, '~/a', 'npm run docs', 'yes']];
   assert.deepEqual(rulesOf(log(...yes)), [['tower', '~/a', 'Bash(npm run docs)']]);
+  assert.deepEqual(rulesOf(log(...[0, 1, 2, 3, 4].map((at) => [at, '~/a', 'npm run docs', 'yes']))), [], 'five in one sitting are one day');
+  assert.equal(rulesOf(log([13, '~/a', 'npm run docs', 'yes'], [14, '~/a', 'npm run docs', 'yes'], [16, '~/a', 'npm run docs', 'yes'])).length, 1, 'the night between them makes two days');
+  assert.deepEqual(rulesOf(log(...yes, [25, '~/b', 'npm run docs', 'yes', { machine: 'studio' }], [1, '~/b', 'npm run docs', 'yes', { machine: 'studio' }], [2, '~/b', 'npm run docs', 'yes', { machine: 'studio' }])).length, 2);
+  assert.deepEqual(rulesOf(log(...[0, 1, 24, 48].map((at) => [at, '~/a', 'git push', 'yes']))), [], 'git push is never put');
   assert.deepEqual(rulesOf(log(...yes.slice(1))), []);
   assert.deepEqual(rulesOf(log(...yes, [3, '~/b', 'npm run docs', 'no', { machine: 'studio' }])), []);
   assert.deepEqual(rulesOf(log(...yes, [3, '~/a', 'npm run docs && git push', 'no'])), [], 'a no to something that begins with it counts as well');
@@ -60,30 +64,30 @@ test('three yeses to one command make a rule, two do not, and one no anywhere st
 });
 
 test('only a command that checks or builds is put with anything after it, and then its exact ones are not put too', () => {
-  const cases = log([0, '~/a', 'npm test -- a', 'yes'], [1, '~/a', 'npm test -- a', 'yes'], [2, '~/a', 'npm test -- a', 'yes'], [3, '~/a', 'npm test -- b', 'yes'],
-    [4, '~/a', 'node tools/a.mjs one', 'yes'], [5, '~/a', 'node tools/a.mjs two', 'yes'], [6, '~/a', 'node tools/a.mjs three', 'yes']);
+  const cases = log([0, '~/a', 'npm test -- a', 'yes'], [1, '~/a', 'npm test -- a', 'yes'], [2, '~/a', 'npm test -- a', 'yes'], [27, '~/a', 'npm test -- b', 'yes'],
+    [4, '~/a', 'node tools/a.mjs one', 'yes'], [5, '~/a', 'node tools/a.mjs two', 'yes'], [30, '~/a', 'node tools/a.mjs three', 'yes']);
   assert.deepEqual(rulesOf(cases), [['tower', '~/a', 'Bash(npm test *)']]);
   assert.equal(propose(cases)[0].says, 'In ~/a and the rest of its repository, let Claude Code run npm test, with anything after it.');
 });
 
 test('a Codex rule is for the whole machine, and only ever one of the wide ones', () => {
   const kind = { kind: 'codex' };
-  const cases = log([0, '~/a', 'cargo test', 'yes', kind], [1, '~/b', 'cargo test', 'yes', kind], [2, '~/c', 'cargo test', 'yes', kind], [3, '~/c', 'cargo doc', 'yes', kind], [4, '~/c', 'cargo doc', 'yes', kind], [5, '~/c', 'cargo doc', 'yes', kind]);
+  const cases = log([0, '~/a', 'cargo test', 'yes', kind], [1, '~/b', 'cargo test', 'yes', kind], [26, '~/c', 'cargo test', 'yes', kind], [3, '~/c', 'cargo doc', 'yes', kind], [4, '~/c', 'cargo doc', 'yes', kind], [29, '~/c', 'cargo doc', 'yes', kind]);
   assert.deepEqual(rulesOf(cases), [['tower', null, 'prefix_rule(pattern = ["cargo", "test"], decision = "allow")']]);
   assert.match(propose(cases)[0].says, /every folder on this machine/);
 });
 
 test('the replay counts what a rule answers as the owner did, what it gets wrong and what nobody recorded', () => {
-  const cases = log([0, '~/a', 'npm test', 'yes'], [1, '~/a', 'npm test', 'yes'], [2, '~/a', 'npm test', 'yes'], [3, '~/a', 'npm test', null], [4, '~/a', 'git push', 'yes'], [5, '~/a', null, 'no'], [6, '~/a', 'ls -la', 'yes']);
+  const cases = log([0, '~/a', 'npm test', 'yes'], [1, '~/a', 'npm test', 'yes'], [24, '~/a', 'npm test', 'yes'], [25, '~/a', 'npm test', null], [26, '~/a', 'git push', 'yes'], [27, '~/a', null, 'no'], [28, '~/a', 'ls -la', 'yes']);
   assert.deepEqual(replay(cases, propose(cases)), { asked: 7, known: 6, right: 3, wrong: 0, unseen: 1 });
   const [rule] = propose(cases);
   assert.deepEqual([rule.yes, rule.unseen], [3, 1]);
-  assert.equal(replay(log([9, '~/a', 'npm test', 'no']), [rule]).wrong, 1);
+  assert.equal(replay(log([33, '~/a', 'npm test', 'no']), [rule]).wrong, 1);
 });
 
 test('looking ahead is not needed: a day is answered by the rules of the days before it', () => {
-  const cases = log([0, '~/a', 'npm test', 'yes'], [1, '~/a', 'npm test', 'yes'], [2, '~/a', 'npm test', 'yes'], [24, '~/a', 'npm test', 'yes'], [25, '~/a', 'npm test', 'no'], [48, '~/a', 'npm test', 'yes']);
-  assert.deepEqual(foretell(cases), { asked: 6, known: 6, right: 1, wrong: 1, unseen: 0 });
+  const cases = log([0, '~/a', 'npm test', 'yes'], [1, '~/a', 'npm test', 'yes'], [2, '~/a', 'npm test', 'yes'], [24, '~/a', 'npm test', 'yes'], [48, '~/a', 'npm test', 'yes'], [49, '~/a', 'npm test', 'no'], [72, '~/a', 'npm test', 'yes']);
+  assert.deepEqual(foretell(cases), { asked: 7, known: 7, right: 1, wrong: 1, unseen: 0 }, 'the second day is still answered by the owner, since the first alone gives no rule');
 });
 
 test('a question that gave way to another was answered by the key sent for it, and one still open is no case', () => {
