@@ -412,6 +412,11 @@ was its first.
 - Time in a state counts from when the bridge first saw it ("over" when it began earlier).
   A wait is the exception since 2026-12-22: it keeps its start through a restart, from the
   log of waits.
+- Between the bridge's last look at a waiting question and Herdr delivering the key there is
+  still the length of one Herdr call, and Herdr has no "send only if nothing changed". A
+  question that changes in that gap gets the answer meant for the one before it. The bridge
+  now looks at the screen last of all, so the gap is one pane's read and not a whole
+  machine's snapshot; it cannot be shut from the bridge alone.
 - The log does not know which answer a question got when it was answered in the terminal
   itself, so those answers support no standing rule.
 - The reader takes a command from a Claude Code Bash prompt only. Rules for edits, fetches

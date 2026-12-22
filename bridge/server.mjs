@@ -1979,10 +1979,11 @@ async function api(req, res, url) {
     try {
       // A snapshot can be several seconds old. Verify the state and the actual
       // screen again, including when a pointer has moved without changing seq.
-      const [answer] = await Promise.all([
-        run(['api', 'snapshot'], label(machine), POLL_TIMEOUT),
-        stopping ? null : readDialog(machine, agent),
-      ]);
+      // The state first and the screen last: between the last look at the screen and the key
+      // there is then only the reading of that one pane, however long a busy machine takes
+      // over its snapshot. Herdr has no "send if nothing changed", so that gap cannot be shut.
+      const answer = await run(['api', 'snapshot'], label(machine), POLL_TIMEOUT);
+      if (!stopping) await readDialog(machine, agent);
       const fresh = JSON.parse(answer).result.snapshot.agents.find((item) => item.pane_id === agent.pane);
       if (!fresh || fresh.agent_status !== agent.status || (fresh.state_change_seq ?? 0) !== agent.seq || !matches(find(machine.id, agent.pane).agent)) return changed();
       // The answer in the words the owner was shown, for the log, before its receipt is spent.

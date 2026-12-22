@@ -83,9 +83,12 @@ test('no model is asked for a suggestion unless the owner has turned suggestions
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const bin = standIn(home, 'ANSWER: 1\nREASON: Made up.');
   const { base } = await fixture(t, { env: { HERDR_WORLD_CLAUDE: bin } });
-  const { until, frame } = await connect(t, base);
-  await until((agent) => agent.dialog?.question === 'Read A?');
-  const told = await frame((picture) => picture.machines[0].workspaces[0].agents[0].facts);
+  const { frame } = await connect(t, base);
+  // One picture with both the question and the folder's facts: all a suggestion would wait for.
+  const told = await frame((picture) => {
+    const agent = picture.machines[0].workspaces[0]?.agents[0];
+    return agent?.dialog?.question === 'Read A?' && agent.facts;
+  });
   await new Promise((resolve) => setTimeout(resolve, 2500));
   assert.equal(told.suggesting, false);
   assert.equal(told.machines[0].workspaces[0].agents[0].advice, null);
