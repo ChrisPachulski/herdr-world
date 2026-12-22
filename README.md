@@ -61,7 +61,7 @@ The launchers are yours to change on the page: in the New space sheet, **Edit la
 
 ### Which Herdr
 
-The bridge uses `herdr` when it is there and `hc` when it is not. `HERDR_BIN=hc` picks herdr-core on a machine that has both. It asks for the version when it starts and once a minute after that.
+The bridge uses `herdr` when it is there and `hc` when it is not. `HERDR_BIN=hc` picks herdr-core on a machine that has both. It asks for the version when it starts and again before it types anything, at most once a minute; while it only reads, the version each Herdr answer carries is checked instead.
 
 - **Herdr 0.9.x** is read as it stands: workspaces are spaces, tabs hold sessions, and saved machines are the other machines.
 - **herdr-core** has only terminals. A space is the desktop app's space where the app has one, and otherwise the terminal's folder. Machines are those of `hc machine add`. A session is a terminal whose program reports its state; other terminals count as shells. herdr-core gives no styling with a screen, so the session window shows its text plain. A name given on the page is kept in labels on the terminals, so the desktop app does not show it.

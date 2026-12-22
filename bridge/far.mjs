@@ -9,6 +9,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { socketOf } from './herdr.mjs';
 
 const QUIET = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8'];
 // Two missed answers, five seconds apart, end an ssh whose other end has gone to sleep.
@@ -142,7 +143,7 @@ export function createFar({ target, session, dir, onDown = () => {} }) {
     async socket(again = false) {
       await open();
       if (brought && !again) return brought.here;
-      const there = JSON.parse(await tell(findSocket(session))).server?.socket;
+      const there = socketOf(await tell(findSocket(session)));
       if (typeof there !== 'string' || !/^\/[^:\n]+$/.test(there)) throw new Error('Herdr there did not say where its socket is');
       if (brought?.there === there) return brought.here;
       const here = path.join(dir, randomBytes(3).toString('hex'));

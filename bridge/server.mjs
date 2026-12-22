@@ -34,11 +34,11 @@ import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { meterOf, plainOf } from '../world/screen.js';
 import { createDialogs, createStream, indexSnapshot } from './live.mjs';
-import { createHerdr, PANE } from './herdr.mjs';
+import { createHerdr, PANE, socketOf } from './herdr.mjs';
 import { answer } from './answer.mjs';
 import { readScreen } from './reader.mjs';
 import { changed, createFar, createKnock, socketDir } from './far.mjs';
-import { asRequest, createLine, first } from './line.mjs';
+import { asRequest, createLine } from './line.mjs';
 import { createPacked } from './packed.mjs';
 import { createHearing, createWaits } from './waits.mjs';
 import { ADVISER, createAdvice } from './advice.mjs';
@@ -57,7 +57,7 @@ const ROOF = 32 - 0.5;                              // metres a towed ship's top
 const OVER = 0.4;                                   // metres a towed ship is held over the one it is lifted over (CLEAR in world/tow.js)
 const ROWS = 26;                                    // metres from a front-row berth to the back-row one behind it (slotAt in world/fleet.js)
 const PORT = Number(process.env.PORT || 4180);
-const herdr = createHerdr({ bins: process.env.HERDR_BIN ? [process.env.HERDR_BIN] : ['herdr', 'hc'] });
+const herdr = createHerdr({ bins: process.env.HERDR_BIN ? [process.env.HERDR_BIN] : ['herdr', 'hc'], over: overLine });
 // How often each machine is asked, in ms. With no page open the bridge only looks often
 // enough to keep its count of how long each agent has waited.
 const PACE = {
@@ -234,19 +234,17 @@ function leadOf(label) {
   return line?.up ? Math.min(line.patience(), LEAD_MOST * (label ? pace().remote : pace().local)) : 0;
 }
 
-// Run a herdr command, or ask the same over the line to that machine when it only reads and the
-// line is up. The command itself is started when the line breaks or is late, so what comes back,
-// a failure included, is what the command gives.
-function run(args, label, timeout = CALL_TIMEOUT) {
+// A herdr command that only reads, asked over the line to that machine while it is up: what
+// bridge/herdr.mjs takes in place of starting the command.
+function overLine(args, label, timeout) {
   const line = lines.get(label ?? '');
   const request = line?.up ? asRequest(args) : null;
-  if (!request) return start(args, label, timeout);
-  const asked = line.ask(request.method, request.params, timeout).then(request.print);
-  return first(asked, leadOf(label), () => start(args, label, timeout), () => line.drop('it answered too late'));
+  if (!request) return null;
+  return { asked: line.ask(request.method, request.params, timeout).then(request.print), patience: leadOf(label), late: () => line.drop('it answered too late') };
 }
 
-// The same with the command itself, line or no line.
-function start(args, label, timeout) {
+// Every call to Herdr (bridge/herdr.mjs).
+function run(args, label, timeout = CALL_TIMEOUT) {
   return herdr.run(args, label, timeout);
 }
 
@@ -367,7 +365,7 @@ function localLine(machine) {
     find: async (tries) => {
       if (!socket || (tries > 2 && Date.now() - asked > SOCKET_AGAIN)) {
         asked = Date.now();
-        socket = JSON.parse(await start(['status', '--json'], null, CALL_TIMEOUT)).server?.socket ?? socket;
+        socket = socketOf(await run(['status', '--json'], null)) ?? socket;
       }
       if (!socket) throw new Error('Herdr did not say where its socket is');
       return socket;
@@ -381,9 +379,11 @@ function localLine(machine) {
 }
 
 // Open a line to each machine that has a source, and close those to machines that have none now.
+// Only the terminal Herdr has a socket to open one to. Over anything else in its place (hc, plain
+// tmux) every machine is polled, and no machine's own Herdr is ever asked beside it.
 function openLines() {
   if (!LINES) return;
-  const wanted = new Map(fleet.filter((machine) => machine.source.kind === 'local' || machine.source.target).map((machine) => [label(machine) ?? '', machine]));
+  const wanted = new Map(fleet.filter(() => herdr.lined()).filter((machine) => machine.source.kind === 'local' || machine.source.target).map((machine) => [label(machine) ?? '', machine]));
   for (const [name, line] of lines) {
     if (wanted.has(name) && line.source === JSON.stringify(wanted.get(name).source)) continue;
     lines.delete(name);
@@ -425,6 +425,7 @@ async function checkSources() {
   if (mark === listed.mark && Date.now() - listed.at < SOURCES_ANYWAY) return;
   listed = { at: Date.now(), mark };
   await resolveSources();
+  if (!(await herdr.known()).kind) listed.at = 0;    // it did not say which program it is: ask again at the next look
 }
 
 // Match each deck machine to this host or to one of Herdr's saved machines.
@@ -1395,7 +1396,7 @@ async function poll(machine, beside = false) {
     machine.looked = now;
   }
   try {
-    const answer = beside ? lines.get(label(machine) ?? '').ask('session.snapshot', {}, POLL_TIMEOUT) : run(['api', 'snapshot'], label(machine), POLL_TIMEOUT);
+    const answer = beside ? herdr.overLine(['api', 'snapshot'], label(machine), POLL_TIMEOUT) : run(['api', 'snapshot'], label(machine), POLL_TIMEOUT);
     const snapshot = JSON.parse(await answer).result.snapshot;
     if (turn < (machine.shown ?? 0)) return;
     machine.shown = turn;

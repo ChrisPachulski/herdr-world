@@ -7,18 +7,23 @@
 //   herdr 0.9.x   the terminal Herdr, asked as it stands
 //   hc 0.x        herdr-core, the runtime of the Herdr app, asked over hc connect (herdr-core.mjs)
 //
+// What only reads goes over a line to that machine's Herdr where one is open (line.mjs), and the
+// command is started when the line breaks or is late. Either way the answer is held to the same
+// shape, and only the terminal Herdr has a socket a line can be opened to.
+//
 // What is not known is not guessed at. A version neither of these was written for, or an answer
 // that is not in the shape this file knows, is refused in words that say so, and until that
 // program or that machine gives an answer that is known again nothing is typed into it: no key, no
 // reply, no launcher, no name, no close.
 import { execFile } from 'node:child_process';
 import { createCore } from './herdr-core.mjs';
+import { first } from './line.mjs';
 
 export const PANE = /^[A-Za-z0-9]+:p[0-9A-Za-z]+$/;
 export const STATES = new Set(['idle', 'working', 'blocked', 'done', 'unknown']);
 const AGAIN = 60000;                                // ms before the version is asked again, for a Herdr updated under a running bridge
 const SOON = 5000;                                  // and when it was not known
-const READS = new Set(['machine list', 'api snapshot', 'agent read', 'pane read', 'pane get']);
+const READS = new Set(['machine list', 'status --json', 'api snapshot', 'agent read', 'pane read', 'pane get']);
 const KNOWN = 'herdr-world knows Herdr 0.9.5 to 0.9.x and herdr-core (hc) from 0.1.21';
 
 const refusal = (message, code = 'herdr_not_known') => Object.assign(new Error(message), { code });
@@ -88,11 +93,20 @@ function execute(bin, argv, timeout) {
 
 const missing = (error) => error.code === 'ENOENT' || error.code === 'EACCES';
 
-// The way to Herdr. `bins` are the commands to try, the first that is there being used: the one
+// Where a Herdr says its socket is, from what `herdr status --json` printed, or null.
+export function socketOf(text) {
+  const socket = JSON.parse(text).server?.socket;
+  return isText(socket) ? socket : null;
+}
+
+// The way to Herdr. `over` gives { asked, patience, late } for a call that reads while a line to
+// its machine is open: the answer on its way, the ms to wait for it before the command is started
+// beside it, and what to call when the command was sooner. `bins` are the commands to try, the first that is there being used: the one
 // HERDR_BIN names, or herdr and then hc. `say` is told, once each, of what is not known, and `tell` which program was found.
-export function createHerdr({ bins = ['herdr', 'hc'], say = (line) => console.error(line), tell = (line) => console.log(line), exec = execute, core = createCore, now = Date.now } = {}) {
+export function createHerdr({ bins = ['herdr', 'hc'], say = (line) => console.error(line), tell = (line) => console.log(line), exec = execute, core = createCore, now = Date.now, over = () => null } = {}) {
   let found = null;                                 // { bin, kind, version } of a program that is known, or { problem }
   let asked = 0;
+  let heard = 0;                                    // when this machine's Herdr last gave a snapshot of a version that is known
   let asking = null;
   let runtime = null;
   const doubted = new Map();                        // machine label, or '' for this one -> what was wrong with its last snapshot
@@ -127,9 +141,10 @@ export function createHerdr({ bins = ['herdr', 'hc'], say = (line) => console.er
     return { gone };
   }
 
-  // Which program this is, asked again now and then.
-  async function known() {
-    if (found && now() - asked < (found.kind ? AGAIN : SOON)) return found;
+  // Which program this is, asked again now and then. For a call that only reads, a snapshot that
+  // has just said its version will do.
+  async function known(reads = false) {
+    if (found && now() - (reads && found.kind ? Math.max(asked, heard) : asked) < (found.kind ? AGAIN : SOON)) return found;
     asking ??= look().then((next) => {
       if (next.kind && (next.kind !== found?.kind || next.bin !== found?.bin)) runtime = next.kind === 'hc' ? core({ bin: next.bin }) : null;
       if (next.kind && next.version !== found?.version) tell('asking ' + next.bin + ', which is ' + (next.kind === 'hc' ? 'herdr-core ' : 'Herdr ') + next.version);
@@ -164,6 +179,7 @@ export function createHerdr({ bins = ['herdr', 'hc'], say = (line) => console.er
     }
     if (doing !== 'api snapshot') return text;
     doubted.delete(at);
+    if (!at && answer.result.snapshot.version) heard = now();
     const odd = answer.result.snapshot.agents.filter((agent) => !STATES.has(agent.agent_status));
     strange.set(at, new Set(odd.map((agent) => agent.pane_id)));
     if (!odd.length) return text;
@@ -174,9 +190,9 @@ export function createHerdr({ bins = ['herdr', 'hc'], say = (line) => console.er
     return JSON.stringify(answer);
   }
 
-  // Run one command, on the saved machine `label` or on this one, and give what it printed.
-  async function run(argv, label = null, timeout = 10000) {
-    const program = await known();
+  // Start one command, on the saved machine `label` or on this one, and give what it printed.
+  async function command(argv, label, timeout) {
+    const program = await known(READS.has(argv[0] + ' ' + argv[1]));
     if (program.gone) throw program.gone;
     if (program.problem) throw refusal(program.problem);
     const doing = argv[0] + ' ' + argv[1];
@@ -185,9 +201,23 @@ export function createHerdr({ bins = ['herdr', 'hc'], say = (line) => console.er
       if (doubted.has(at)) throw refusal(doubted.get(at) + '. Nothing was sent.');
       if (argv[0] === 'agent' && strange.get(at)?.has(argv[2])) throw refusal('Herdr says this session is in a state herdr-world does not know, so nothing was sent. Answer it in Herdr.');
     }
-    const text = runtime ? await runtime.run(argv, label, timeout) : await exec(program.bin, [...(label ? ['--machine', label] : []), ...argv], timeout);
-    return checked(argv, label, text);
+    return runtime ? runtime.run(argv, label, timeout) : exec(program.bin, [...(label ? ['--machine', label] : []), ...argv], timeout);
   }
 
-  return { run, known, name: () => found?.bin ?? bins[0] };
+  const lineTo = (argv, label, timeout) => (READS.has(argv[0] + ' ' + argv[1]) ? over(argv, label, timeout) : null);
+
+  // The same, over the line to that machine first when it only reads and the line is open.
+  async function run(argv, label = null, timeout = 10000) {
+    const line = lineTo(argv, label, timeout);
+    return checked(argv, label, await (line ? first(line.asked, line.patience, () => command(argv, label, timeout), line.late) : command(argv, label, timeout)));
+  }
+
+  // Over the line alone, for a second look beside one that hangs: it starts nothing.
+  async function overLine(argv, label = null, timeout = 10000) {
+    const line = lineTo(argv, label, timeout);
+    if (!line) throw new Error('no line to it is open');
+    return checked(argv, label, await line.asked);
+  }
+
+  return { run, overLine, known, lined: () => found?.kind === 'herdr', name: () => found?.bin ?? bins[0] };
 }

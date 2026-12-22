@@ -168,6 +168,7 @@ async function reach(dir, patience, text, code) {
 
 const HERDR = `#!/usr/bin/env node
 const WHAT = 'herdr';${SHARED}
+if (argv[0] === '--version') { console.log('herdr 0.9.5'); process.exit(0); }
 const fleet = JSON.parse(readFileSync(join(top, 'machines.json'), 'utf8'));
 let machine = fleet.find((item) => item.dir === process.env.SIM_DIR) ?? fleet[0];
 if (argv[0] === '--machine') {

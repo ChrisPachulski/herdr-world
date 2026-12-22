@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { answerFault, createHerdr, identify, snapshotFault } from './herdr.mjs';
+import { answerFault, createHerdr, identify, snapshotFault, socketOf } from './herdr.mjs';
 import { createCore, helloFault, listFault, snapshotOf, sshTarget } from './herdr-core.mjs';
 import { indexSnapshot } from './live.mjs';
 import { connect, fixture, tokenOf } from '../tests/fixture.mjs';
@@ -107,6 +107,86 @@ test('after an answer in a shape not known nothing is typed on that machine unti
   await assert.rejects(herdr.run(['api', 'snapshot']), /no answer/);
   await herdr.run(WRITES[0]);
   assert.equal(state.lines.filter((line) => /FAILED/.test(line)).length, 1);
+});
+
+// A Herdr with a line open to it: `says` gives what the line answers, a promise or a value.
+function lined(says, options) {
+  const versions = [];
+  const { state } = rig(options);
+  const overs = [];
+  const herdr = createHerdr({
+    bins: ['herdr'], say: (line) => state.lines.push(line), tell: () => {}, now: () => state.clock,
+    exec: async (bin, argv) => {
+      if (argv[0] === '--version') {
+        versions.push(state.clock);
+        return state.version;
+      }
+      state.calls.push(argv.join(' '));
+      return argv[0] === 'api' ? JSON.stringify(state.snapshot) : '{}';
+    },
+    over: (argv) => {
+      overs.push(argv.join(' '));
+      return { asked: Promise.resolve().then(() => says(argv)), patience: 20, late: () => overs.push('late') };
+    },
+  });
+  return { state, herdr, overs, versions };
+}
+
+test('what comes over a line is held to the same shape as what the command prints', async () => {
+  let now = good();
+  const { state, herdr, overs } = lined(() => JSON.stringify(now));
+  await herdr.run(['api', 'snapshot']);
+  assert.deepEqual([state.calls, overs], [[], ['api snapshot']], 'and the command is not started');
+  await herdr.run(WRITES[0]);
+  assert.deepEqual([state.calls, overs], [[WRITES[0].join(' ')], ['api snapshot']], 'what types something never goes over it');
+  now.result.snapshot.agents[0].agent_status = 'pondering';
+  assert.equal(JSON.parse(await herdr.overLine(['api', 'snapshot'])).result.snapshot.agents[0].agent_status, 'unknown');
+  await assert.rejects(herdr.run(WRITES[0]), /does not know/);
+  now = good();
+  now.result.snapshot.version = '1.0.0';
+  await assert.rejects(herdr.run(['api', 'snapshot']), /Herdr 1\.0\.0/);
+  for (const argv of WRITES) await assert.rejects(herdr.run(argv), /Nothing was sent/, argv.join(' '));
+  assert.equal(state.calls.length, 1);
+});
+
+test('a line that breaks or is late gives way to the command, and one asked for alone does not', async () => {
+  const broken = lined(() => { throw new Error('the answer stopped half way'); });
+  await broken.herdr.run(['api', 'snapshot']);
+  assert.deepEqual(broken.state.calls, ['api snapshot']);
+  await assert.rejects(broken.herdr.overLine(['api', 'snapshot']), /half way/);
+  assert.equal(broken.state.calls.length, 1);
+  const late = lined(() => new Promise(() => {}));
+  await late.herdr.run(['api', 'snapshot']);
+  assert.deepEqual([late.state.calls, late.overs], [['api snapshot'], ['api snapshot', 'late']]);
+  await assert.rejects(rig().herdr.overLine(['api', 'snapshot']), /no line/);
+});
+
+test('snapshots that say their version spare a read the question, and nothing is typed on their word', async () => {
+  const { state, herdr, versions } = lined(() => JSON.stringify(good()));
+  await herdr.run(['machine', 'list', '--json']).catch(() => {});
+  for (state.clock = 0; state.clock <= 600000; state.clock += 30000) await herdr.run(['api', 'snapshot']);
+  await herdr.run(['machine', 'list', '--json']);
+  assert.equal(versions.length, 0, 'the line answered all of it');
+  await herdr.run(WRITES[0]);
+  assert.equal(versions.length, 1);
+  state.clock += 30000;
+  await herdr.run(WRITES[0]);
+  assert.equal(versions.length, 1, 'asked a moment ago');
+  state.clock += 60000;
+  state.version = 'herdr 0.10.0';
+  await assert.rejects(herdr.run(WRITES[0]), /was not written for/);
+  assert.equal(state.calls.filter((call) => call.startsWith('agent send-keys')).length, 2);
+});
+
+test('only the terminal Herdr has a socket to open a line to', async () => {
+  for (const [version, has] of [['herdr 0.9.5', true], ['hc 0.1.21', false], ['herdr 1.0.0', false]]) {
+    const { herdr } = rig({ version });
+    assert.equal(herdr.lined(), false, 'not before it has said what it is');
+    await herdr.known();
+    assert.equal(herdr.lined(), has, version);
+  }
+  assert.equal(socketOf('{"client":{},"server":{"running":true,"socket":"/a/b.sock"}}'), '/a/b.sock');
+  assert.deepEqual([socketOf('{"client":{},"server":null}'), socketOf('{"server":{"socket":7}}')], [null, null]);
 });
 
 test('an agent in a state with a new name is shown as unsure and is sent neither a key nor words', async () => {

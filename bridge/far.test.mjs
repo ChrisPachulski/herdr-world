@@ -9,6 +9,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { changed, createFar, createKnock, findSocket, socketDir } from './far.mjs';
+import { createHearing, dayOf } from './waits.mjs';
 
 const sh = (command, env = process.env) => new Promise((resolve) => execFile('/bin/sh', ['-c', command], { env }, (error, stdout) => resolve({ code: error?.code ?? 0, stdout })));
 
@@ -115,6 +116,30 @@ test('a file is sent when it has changed and not when it is as it was, and a mis
   assert.equal(await far.tell(changed(file, true)), 'new\n{"a": 2}\n', 'one that could not be used is sent whole when asked for again');
   writeFileSync(file, '');
   assert.equal(await far.tell(changed(file)), 'new\n\n', 'an empty file is a change, not the same');
+  far.close();
+});
+
+test('the wait log comes behind the pairings over the connection that is kept, which stays open and as it was', async (t) => {
+  const { dir, asked } = standIn(t, 'HOME="${0%/*}"; export HOME; exec sh');
+  const keep = path.join(dir, '.config', 'herdr-world');
+  const far = createFar({ target: 'someone@sample', dir });
+  await far.open();
+  const heard = [];
+  const hearing = createHearing({ hear: (events) => heard.push(events) });
+  const pairings = '~/.config/herdr-world/berths.json';
+  const look = async () => hearing.take('b', await far.tell(hearing.behind('b', changed(pairings), 0)));
+  mkdirSync(keep, { recursive: true });
+  writeFileSync(path.join(keep, 'berths.json'), '{"a":1}\n');
+  assert.equal((await look()).trim(), 'new\n{"a":1}', 'a machine with no wait log gives its pairings');
+  assert.equal(await far.tell('pwd'), `${process.cwd()}\n`, 'and the shell is where it was');
+  mkdirSync(path.join(keep, 'waits'));
+  const now = Date.now();
+  writeFileSync(path.join(keep, 'waits', `${dayOf(now)}.jsonl`), `${JSON.stringify({ at: now, by: 'b', t: 'blocked', m: 'b', p: 'w1:p1', seq: 1, since: now })}\n`);
+  assert.equal((await look()).trim(), 'same', 'what is new in the log comes with pairings that are not');
+  assert.deepEqual(heard.map((events) => events.length), [1]);
+  assert.equal((await look()).trim(), 'same');
+  assert.equal(heard.length, 1);
+  assert.equal(asked().length, 1, 'one ssh carried all of it');
   far.close();
 });
 
