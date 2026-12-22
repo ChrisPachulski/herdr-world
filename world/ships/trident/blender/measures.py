@@ -240,7 +240,8 @@ PARTS = ['block', 'topside', 'fork', 'under']                            # blend
 SHARES = {'block': 8000, 'topside': 9500, 'fork': 8500, 'under': 10000}  # triangles each may spend: 36000 of the 40000
 BUDGET = 40000
 
-FAR = 0.045  # the far version (build.py --far): how many metres it may be off
+FAR = 0.045            # the far version (build.py --far): how many metres it may be off
+EXACT = ('POSITION',)  # packed without rounding: the ship's code and its tests measure the model to a hair's breadth
 
 POSES = {          # previews only; a door that swings the wrong way is mended here, not in the model
     'berth': {     # as it stands in the hangar: wells open, the way in stowed
