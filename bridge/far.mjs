@@ -26,7 +26,7 @@ import { chmodSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import { dial, wire } from './line.mjs';
+import { ask as askHerdr, dial, wire } from './line.mjs';
 
 // The far side. `mode` and `sess` are set in a line put before it (script below). It is read
 // by /bin/sh from its standard input, so the bridge's own lines come in on descriptor 3 and
@@ -83,6 +83,10 @@ while IFS= read -r line <&3; do
   esac
 done
 `;
+
+// A saved machine's ssh target as it may be given to ssh: one word that ssh cannot take for
+// an option of its own.
+export const TARGET = /^[^-\s][^\s]{0,254}$/;
 
 // A Herdr session's name as it may go into the far side's command line.
 export const SESSION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -154,6 +158,8 @@ export function createFarWay({ id, target, session, here, onTold = () => {}, onL
   let tick = 0;
   let pending = new Map();                          // tick number -> { resolve, reject, timer, what }
   let lastSnap = null;                              // the last picture the loop sent
+  let owed = null;                                  // the tick asking for the picture that the loop has not answered yet
+  let free = [];                                    // who waits for the loop to be free to ask it for the picture
   let said = '';                                    // what ssh last wrote to its error output
   let stopped = false;
   let silent = 0;                                   // tries in a row that got no answer in time over the same ssh
@@ -225,6 +231,12 @@ export function createFarWay({ id, target, session, here, onTold = () => {}, onL
       wait.reject(new Error(why));
     }
     pending = new Map();
+    for (const waiter of free) {
+      clearTimeout(waiter.timer);
+      waiter.go();                                  // finds the ssh gone and says so
+    }
+    free = [];
+    owed = null;
     lastSnap = null;
     if (was) was.kill();
     if (mode === 'forward') {
@@ -236,21 +248,54 @@ export function createFarWay({ id, target, session, here, onTold = () => {}, onL
     }
   }
 
-  // Tick the far loop, asking for `what`, and wait for it to say the tick is done.
+  // Tick the far loop, asking for `what`, and wait for it to say the tick is done. The loop
+  // takes its ticks one at a time, and a tick that asks for the picture starts a herdr there:
+  // on a slow machine such ticks would pile up behind one another. So a new one is not sent
+  // while the loop still owes an answer to the last, however long ago the bridge stopped
+  // waiting for that answer; it is sent when the loop is free, if that is within `deadline`.
   function send(what, deadline) {
     return new Promise((resolve, reject) => {
       if (!child || !hello) {
         reject(new Error('no ssh to the far side'));
         return;
       }
-      const n = (tick += 1);
-      const timer = setTimeout(() => {
-        pending.delete(n);
-        reject(Object.assign(new Error(`no answer from the far side in ${deadline} ms`), { quiet: true }));
-      }, deadline);
-      pending.set(n, { resolve, reject, timer, what, told: false });
-      child.stdin.write(`t ${n} ${what}\n`);
+      const proc = child;
+      const late = () => reject(Object.assign(new Error(`no answer from the far side in ${deadline} ms`), { quiet: true }));
+      const go = () => {
+        if (child !== proc) {
+          reject(new Error('no ssh to the far side'));
+          return;
+        }
+        const n = (tick += 1);
+        const timer = setTimeout(() => {
+          pending.delete(n);
+          late();
+        }, Math.max(1, until - clock()));
+        pending.set(n, { resolve, reject, timer, what, told: false });
+        if (what.includes('s')) owed = n;
+        child.stdin.write(`t ${n} ${what}\n`);
+      };
+      const until = clock() + deadline;
+      if (!what.includes('s') || owed === null) {
+        go();
+        return;
+      }
+      const waiter = { go, timer: setTimeout(() => {
+        free = free.filter((item) => item !== waiter);
+        late();
+      }, deadline) };
+      free.push(waiter);
     });
+  }
+
+  // The far loop has answered the tick it owed: the next one waiting to ask for the picture goes.
+  function answered(n) {
+    if (n !== owed) return;
+    owed = null;
+    const next = free.shift();
+    if (!next) return;
+    clearTimeout(next.timer);
+    next.go();
   }
 
   // Start the ssh that stays, and wait for its far side to say it is ready.
@@ -305,6 +350,7 @@ export function createFarWay({ id, target, session, here, onTold = () => {}, onL
         } else if (tag === 'f ' || tag === 't ') {
           const n = Number(line.slice(2));
           const wait = pending.get(n);
+          answered(n);
           if (!wait) return;
           pending.delete(n);
           clearTimeout(wait.timer);
@@ -345,6 +391,7 @@ export function createFarWay({ id, target, session, here, onTold = () => {}, onL
     beat: () => (mode === 'loop' && !streams() ? QUICK_BEAT : null),
     async ready(deadline) {
       if (stopped) throw new Error('stopped');
+      if (typeof target !== 'string' || !TARGET.test(target)) throw new Error('the saved ssh target is not one the line can use');
       if (mode === 'loop' && clock() - demotedAt > DEMOTED_FOR) {
         // Long enough on the loop: see whether the socket can be carried after all.
         mode = 'forward';
@@ -389,10 +436,12 @@ export function createFarWay({ id, target, session, here, onTold = () => {}, onL
       if (mode === 'forward') return undefined;
       return (deadline) => send('s', deadline);
     },
-    // A try at the line came to nothing. When ssh is up and nothing answers at the socket it
-    // was asked to carry, the far loop is asked whether Herdr runs: if it does, at that very
-    // socket, the far sshd does not carry socket files (ssh may also have said so itself), and
-    // the loop takes over the reading. If Herdr is only away, the ssh is kept for its return.
+    // A try at the line came to nothing. When ssh says the far side refused to carry the
+    // socket, the far loop takes over the reading. When ssh is up and twice running nothing
+    // answered at the carried socket, the far loop is asked whether Herdr runs, and if it
+    // does, at that very socket, the socket is asked for the least thing there is: nobody
+    // there either means the far sshd does not carry socket files, and the loop takes over.
+    // If Herdr is only away, or only slow, the ssh and its socket are kept.
     failed(error) {
       if (error?.soft) return;                      // half a message, or a subscription Herdr turned down: nothing against the ssh
       const dead = NOT_THERE.includes(error?.message);
@@ -404,14 +453,23 @@ export function createFarWay({ id, target, session, here, onTold = () => {}, onL
         strikes += 1;
         if (strikes < 2) return;                    // ssh itself is up: it is kept, and Herdr may only be restarting
         const proc = child;
+        const still = () => child === proc && mode === 'forward';
         send('r', TICK).then(() => {
-          if (child !== proc || mode !== 'forward') return;
+          if (!still()) return;
           const status = hello.status;
           if (!status || status.running === false || typeof status.socket !== 'string') strikes = 0;
-          else if (status.socket === there) demote('the far side does not carry a socket');
-          else {
+          else if (status.socket !== there) {
             there = status.socket;
             drop('the far socket moved');
+          } else {
+            // Herdr runs, at the socket ssh was asked to carry. A Herdr under load also hangs
+            // up without a word now and then, so the carried socket is asked the least thing
+            // there is: only if that too finds nobody there is the socket not being carried.
+            askHerdr(() => dial(here), 'ping', {}, TICK).then(() => {
+              strikes = 0;
+            }, (error) => {
+              if (still() && NOT_THERE.includes(error?.message)) demote('the far side does not carry a socket');
+            });
           }
         }, () => {});
         return;

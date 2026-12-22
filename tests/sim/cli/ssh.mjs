@@ -49,7 +49,17 @@ for (const forward of forwards) {
     local.on('error', () => far.destroy());
     far.write(`${JSON.stringify({ kind: 'forward', target, path: there })}\n`);
     local.pipe(far);
-    far.pipe(local);
+    // A far sshd that will not carry a socket file: a real ssh says so on its error output,
+    // each time a connection is tried, and the connection finds nobody there.
+    far.once('data', (first) => {
+      if (first.toString() === '!refused\n') {
+        process.stderr.write('channel 2: open failed: administratively prohibited: open failed\n');
+        local.destroy();
+        return;
+      }
+      local.write(first);
+      far.pipe(local);
+    });
     local.on('close', () => far.destroy());
     far.on('close', () => local.destroy());
   });

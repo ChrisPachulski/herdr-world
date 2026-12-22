@@ -128,9 +128,9 @@ The bridge learns what the agents on this machine and on every other machine in 
 
 ### The live line
 
-The bridge used to learn of an agent by asking: it started `herdr api snapshot` for this machine every two seconds and for each other machine every four, plus a `herdr agent read` every few seconds for the status lines and an ssh every twenty seconds for each other bridge's pairings. Now it keeps one line open to each machine and is told.
+The bridge used to learn of an agent by asking: it started `herdr api snapshot` for this machine every two seconds and for each other machine every four, plus a `herdr agent read` every few seconds for the status lines, another every four seconds for a session open in the window, and an ssh every twenty seconds for each other bridge's pairings. Now it keeps one line open to each machine and is told. On its lines the bridge starts a program only to read Herdr's list of saved machines again (every ten minutes), to name sessions when naming is on, and when the owner does something.
 
-- **This machine.** Herdr has a socket of its own beside its command (the [socket API](https://herdr.dev/docs/socket-api), `events.subscribe`). The bridge subscribes to it and hears of each change as it happens. Each time it hears one, and twice in every polling span whether it hears anything or not, it reads the machine's whole picture over the same socket; questions and status lines are read over it too. None of that starts a program.
+- **This machine.** Herdr has a socket of its own beside its command (the [socket API](https://herdr.dev/docs/socket-api), `events.subscribe`). The bridge subscribes to it and hears of each change as it happens. Each time it hears one, and twice in every polling span whether it hears anything or not, it reads the machine's whole picture over the same socket. Questions, status lines, the screen of the session open in the window (read every four seconds while it is open) and the text sent for naming are read over it too. None of that starts a program.
 - **Another machine.** One ssh to it stays up and carries that machine's Herdr socket here (`ssh -L`), so the bridge speaks to the far Herdr exactly as to its own. The same ssh runs a very small loop on the far side, a few lines of `sh` sent with the command, which says where Herdr's socket is and, when ticked, reads that machine's own bridge's `berths.json` and sends it if it has changed. Nothing is installed there and nothing is left behind; the loop ends with the ssh.
 - **Where the far sshd will not carry a socket file,** the far loop also reads the picture: ticked on each change and on the beat, it runs `herdr api snapshot` there and sends the result only when it differs from the last one it sent. The changes still arrive as they happen, over a second ssh through Herdr's own `remote-api-bridge`. A Herdr too old for that is read by the loop every half second while a page is open.
 - **When a line does not answer in time** (a machine asleep, ssh stalled, Herdr restarting, half a message), the bridge polls that machine exactly as before, from that moment, and tries the line again in the background. The page sees one picture either way and is told nothing of the change. `HERDR_WORLD_LINE=off`, or `"line": false` in `fleet.json`, turns the line off altogether: the bridge then polls as it always did.
@@ -147,6 +147,8 @@ What was measured, and where:
 | A made-up fleet of five machines (`tests/sim`): see the numbers `node tests/sim/measure.mjs` prints | | |
 
 The first three rows are from Herdr's public Linux build run headless in a scratch home on a shared build machine, with sessions made to wait by `herdr pane report-agent`; the time is from before that command starts to the page being told. They are not the owner's fleet: nothing has been measured on real machines over real ssh yet. `node bridge/measure.mjs` does that (below).
+
+On the made-up fleet the fault run (`node tests/sim/faults.mjs`, below) last passed six of its eight faults. The two that put a machine at load 100 failed: the line's page was up to 7.3 s behind the polling page where 5.5 s is allowed, though no waiting session was missed. Until that is mended, a machine under heavy load may be shown later on its line than polling would show it; `HERDR_WORLD_LINE=off` turns the line off.
 
 Herdr's newer runtime, herdr-core (`hc`), has an event stream of its own with numbered events and a heartbeat. The bridge does not speak to `hc` at all, so that stream is not used.
 
@@ -168,7 +170,7 @@ node bridge/service.mjs update     # fetch this copy's code again from where it 
 
 `node bridge/check.mjs [seconds]` listens to the running bridge (8 seconds by default) and prints one line per machine: whether it answers, how many agents it has in each state, whose bridge gives its ships, and whether it is on a live line or polled (and why). Its last line is how many programs the bridge started in the last hour.
 
-`node bridge/measure.mjs [hours]` measures the live line against polling on your own fleet, 24 hours by default. It starts two bridges of its own on ports 4181 and 4182 beside the one in use, one polling alone and one with its line, each with a throwaway keep folder and naming off, holds a page open on each, and at the end (or at Ctrl-C) prints and saves: programs started an hour by each, processor time each used, for every wait both showed how much sooner the line showed it, the waits only one of them showed, and each line's state, falls and round trip. The two bridges only read; while it runs, the polling one puts the old polling load on the fleet once more.
+`node bridge/measure.mjs [hours]` measures the live line against polling on your own fleet, 24 hours by default. It starts two bridges of its own on ports 4181 and 4182 beside the one in use, one polling alone and one with its line, each with a throwaway keep folder and naming off, holds a page open on each, and at the end (or at Ctrl-C) prints and saves, in a file only your account can read: programs started an hour by each, processor time each used, for every wait both showed how much sooner the line showed it, the waits only one of them showed, and each line's state, falls and round trip. The two bridges only read; while it runs, the polling one puts the old polling load on the fleet once more.
 
 What the bridge keeps, in `~/.config/herdr-world/`:
 
@@ -197,7 +199,7 @@ For the optional browser checks, run `node tests/browser.mjs` with Playwright an
 
 ```sh
 node tests/sim/measure.mjs --dir /tmp/hw-measure --minutes 10   # how long a wait takes to show, programs started, processor time
-node tests/sim/faults.mjs --dir /tmp/hw-faults                  # a sleeping machine, a stalled ssh, half a message, a Herdr restart, two changes in one tick, load
+node tests/sim/faults.mjs --dir /tmp/hw-faults                  # a sleeping machine, a stalled ssh, half a message, a Herdr restart, two changes in one tick, load (the two load faults fail at present)
 ```
 
 Both take a folder with a short path (a socket file's path cannot be long) and ports from `--port`. What they print is about the code on made-up events with the delays given on the command line, not about any real fleet.

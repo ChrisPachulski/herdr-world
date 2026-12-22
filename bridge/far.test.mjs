@@ -20,7 +20,7 @@ echo "$*" >> "$HOME/calls"
 case "$*" in
   "remote-api-bridge --check") [ -f "$HOME/old" ] && exit 2; echo herdr-api-bridge-v1 ;;
   "status server --json") cat "$HOME/status.json" 2>/dev/null ;;
-  "api snapshot") cat "$HOME/snapshot.json" 2>/dev/null ;;
+  "api snapshot") [ -f "$HOME/slow" ] && sleep 0.4; cat "$HOME/snapshot.json" 2>/dev/null ;;
 esac
 `);
   chmodSync(join(dir, 'bin', 'herdr'), 0o755);
@@ -237,4 +237,40 @@ test('a far side that is only slow keeps its ssh; one silent try after try gets 
   assert.equal(log.length, 3, 'and the next try opens a new one, straight to the socket it already knows');
   way.failed(Object.assign(new Error('half a message'), { soft: true }));
   assert.equal(way.state().up, true, 'half a message says nothing against the ssh');
+});
+
+test('a slow far side is asked for the picture one tick at a time: none is sent while it owes an answer', async (t) => {
+  const dir = home(t);
+  const way = createFarWay({ id: 'far', target: 'someone@far', here: join(dir, 'lines', 'far.sock'), start: localSsh(dir, []) });
+  t.after(() => way.stop());
+  await way.ready(5000);
+  way.failed(new Error('ENOENT'));
+  way.failed(new Error('ENOENT'));
+  for (let i = 0; i < 300 && way.state().mode !== 'loop'; i += 1) await pause(10);
+  writeFileSync(join(dir, 'snapshot.json'), '{"id":"cli:api:snapshot","result":{"snapshot":{"agents":[],"panes":[],"workspaces":[]}}}\n');
+  await way.ready(5000);
+  await way.snapshot(3000);
+  const asked = async () => (await spawnSyncText('cat', [join(dir, 'calls')])).split('\n').filter((line) => line === 'api snapshot').length;
+  const before = await asked();
+  writeFileSync(join(dir, 'slow'), '');
+  await assert.rejects(way.snapshot(100), /no answer from the far side in 100 ms/);
+  const second = way.snapshot(3000);
+  const third = way.snapshot(3000);
+  await pause(150);
+  assert.equal(await asked(), before + 1, 'the loop is still on the first: the others have not been sent');
+  await assert.rejects(way.snapshot(50), /no answer from the far side in 50 ms/, 'one that cannot be sent in its time says so');
+  assert.equal(JSON.parse(await second).result.snapshot.agents.length, 0);
+  assert.equal(JSON.parse(await third).result.snapshot.agents.length, 0);
+  assert.equal(await asked(), before + 3);
+});
+
+test('a saved target that ssh could take for an option is never given to ssh', async (t) => {
+  const dir = home(t);
+  const log = [];
+  for (const target of ['-oProxyCommand=touch${IFS}x', 'some one@far', '', undefined]) {
+    const way = createFarWay({ id: 'far', target, here: join(dir, 'lines', 'far.sock'), start: localSsh(dir, log) });
+    await assert.rejects(way.ready(1000), /not one the line can use/);
+    way.stop();
+  }
+  assert.equal(log.length, 0, 'no ssh was started');
 });

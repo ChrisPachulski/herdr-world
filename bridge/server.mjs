@@ -59,7 +59,8 @@ const HERDR = process.env.HERDR_BIN || 'herdr';
 // each time. With no page open the bridge only looks often enough to keep its count of how
 // long each agent has waited. A machine on a live line (bridge/line.mjs) is not polled at
 // all; its line hears of each change as it happens, and reads the picture over the same
-// socket twice in each of these spans, so what it shows is never older than polling's.
+// socket twice in each of these spans, so that what it shows should not be older than
+// polling's (on a machine under heavy load it has been: PRODUCT.md, Not built yet).
 const PACE = {
   watched: { local: 2000, remote: 4000, retry: 30000 },
   idle: { local: 20000, remote: 60000, retry: 180000 },
@@ -1193,8 +1194,12 @@ async function poll(machine) {
   try {
     const snapshot = JSON.parse(await run(['api', 'snapshot'], label(machine), POLL_TIMEOUT)).result.snapshot;
     // A poll that was on its way when the machine's line came up is older than what the line
-    // has shown since, and is let go.
-    if (!covered(machine)) {
+    // has shown since, and is let go. So is one begun before the line's last picture was asked
+    // for, when the line has fallen since: on a slow machine it can come back after that
+    // picture, and would put the page back. The machine is then polled again at once.
+    if (covered(machine)) machine.nextPoll = 0;
+    else if (now < (machine.lineAsked ?? 0)) machine.nextPoll = 0;
+    else {
       take(machine, snapshot, now);
       links.get(machine.id)?.line.nudge();
     }
@@ -1263,6 +1268,7 @@ function heard(machine, snapshot, about) {
   const now = Date.now();
   const entry = links.get(machine.id);
   if (!about.changed && machine.online && machine.polled) {
+    machine.lineAsked = about.asked;
     machine.lastSeen = now;
     machine.misses = 0;
     if (now - (machine.seenSaved ?? 0) > SEEN_EVERY) saveSeen(machine, now);
@@ -1273,6 +1279,7 @@ function heard(machine, snapshot, about) {
     publish();
     return;
   }
+  machine.lineAsked = about.asked;
   if (entry) entry.taking = true;
   try {
     take(machine, snapshot, now);

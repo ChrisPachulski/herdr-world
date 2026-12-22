@@ -160,7 +160,7 @@ async function main() {
       if (began && first.polling && first.line && last.polling && last.line) {
         const report = { ...summarize(seen, first, last, Date.now() - began), ended: why, at: new Date().toISOString(), host: os.hostname() };
         say(report);
-        writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
+        writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });   // it names the sessions: the owner's alone
         console.log(`\nwritten to ${out}`);
       } else console.log('stopped before anything was measured');
     } finally {

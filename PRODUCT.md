@@ -330,8 +330,10 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   few lines of `sh` on the far side that are sent with the command and leave nothing behind.
   A change is only ever taken as a sign to read the machine's whole picture again over the
   same socket, and the picture is also read twice in every polling span whatever was heard,
-  so a line never shows a machine older than polling would. Questions and status lines are
-  read over the line too. A machine on a live line starts no program. The line only reads:
+  so that a line should not show a machine older than polling would (under heavy load it
+  has: see Not built yet). Questions, status lines, the
+  open session's screen and the text sent for naming are read over the line too. A machine
+  on a live line starts no program. The line only reads:
   everything that types or changes anything goes through the `herdr` command as before.
 - **Polling is the fallback** (binding for the line). The moment a line does not answer
   within half the polling span, the bridge polls that machine exactly as it did before
@@ -351,7 +353,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   that opens is right at once; the saved machine list is read again every ten minutes
   while every machine is on its line (every minute otherwise), so a machine newly saved in
   Herdr can take ten minutes to appear; under heavy load, when a read of the picture takes
-  longer than half the polling span, the machine is simply polled as before.
+  longer than half the polling span, the machine is polled as before. A far loop is asked
+  for the picture one tick at a time, and a slow Herdr is asked the least thing there is
+  over the carried socket before its machine is moved to the far loop.
 - Measured for the line (2026-12-22), on Herdr 0.9.5's public Linux build run headless on
   one shared machine with four panes, eight minutes each way: a session shown waiting within
   0.27 s at the 99th percentile on the line (202 waits) against 1.9 s by polling (113), and
@@ -370,7 +374,20 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   a heartbeat) would suit the line.
 - A line's ssh uses the account's own ssh settings, as the bridge's other ssh calls do. A
   machine Herdr reaches only through settings of its own (its saved host key file, say)
-  stays on polling.
+  stays on polling. So does one whose saved ssh target begins with a dash or holds a space:
+  the line never gives such a target to ssh.
+- Under heavy load the line can show a machine later than polling does. On the made-up
+  fleet (`node tests/sim/faults.mjs`, last run 2026-12-22 on a busy shared machine) six of
+  eight faults passed: a sleeping machine, a stalled ssh, half a message, a Herdr restart
+  and two changes in one tick. The two that put a machine at load 100 failed: the line's
+  page was up to 7.3 s behind the polling page where 5.5 s is allowed. No waiting session
+  was missed in that run; one was in an earlier run, before the last changes.
+  `HERDR_WORLD_LINE=off` puts every machine back on polling.
+- The line has not been measured on the owner's machines, over a real ssh, or for a day. Its
+  targets (a waiting session shown within 0.3 s at the 99th percentile, under 50 programs
+  started an hour, less processor time) were met only on one Linux machine with four panes
+  for eight minutes. A thirty-minute run on the made-up fleet was stopped before it finished
+  and gave no numbers.
 - A finished session stays marked finished until it is looked at in Herdr itself.
 - An arriving session has no animation.
 

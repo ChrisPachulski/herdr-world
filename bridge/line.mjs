@@ -10,8 +10,8 @@
 // each one the bridge reads the machine's whole picture again over the same socket, as Herdr's
 // own notes on the stream say a client must: an event and a snapshot have no order between
 // them, and some changes (a pane's new label, in 0.9.5) send no event at all. For those, and
-// so the line can never show a machine older than polling would, the picture is also read on a
-// steady beat whether or not anything was heard. Both reads cost a connection, not a program.
+// so the line should not show a machine older than polling would, the picture is also read on a
+// steady beat whether or not anything was heard (under heavy load it still can: PRODUCT.md). Both reads cost a connection, not a program.
 //
 // A line is `live` only while that beat is answered in time. The moment it is not (the far
 // side asleep, ssh stalled, Herdr restarting, half a message) the line says so and the bridge
@@ -171,7 +171,8 @@ export function answerOf(line) {
 // (it lives on the beat alone), and `failed(error)` tells the way a try came to nothing.
 // `pace()` gives `{ every, deadline }`: how often the picture is read whatever happens, and how
 // long one read may take before the line is given up for now. `onSnapshot(snapshot, about)` is
-// given every picture, `about.changed` false when it is letter for letter the one before, and
+// given every picture, `about.changed` false when it is letter for letter the one before and
+// `about.asked` when it was asked for, and
 // `onState('live' | 'down', why)` each time the line starts or stops carrying the machine.
 export function createLine({ name, way, pace, onSnapshot, onState = () => {}, clock = Date.now }) {
   let state = 'off';                                // off | starting | live | down
@@ -286,7 +287,7 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
     const changed = raw !== lastRaw;
     if (!changed) stats.unchanged += 1;
     lastRaw = raw;
-    onSnapshot(snapshot, { changed, at: lastGood });
+    onSnapshot(snapshot, { changed, at: lastGood, asked });
     settle(id, true);
     // An agent changed state and the subscription said nothing of it, neither since the read
     // before this one began nor soon after: it has gone deaf (a far side that stopped

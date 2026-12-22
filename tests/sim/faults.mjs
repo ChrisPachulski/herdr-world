@@ -25,7 +25,7 @@ const arg = (name, fallback) => {
 };
 const dir = arg('dir', null);
 if (!dir) {
-  console.error('Usage: node tests/sim/faults.mjs --dir <an empty folder> [--port 4266] [--only sleeps,stalls,half,restart,twice,load]');
+  console.error('Usage: node tests/sim/faults.mjs --dir <an empty folder> [--port 4266] [--only quiet,sleeps,stalls,half,restart,twice,load,farload]');
   process.exit(1);
 }
 const port = Number(arg('port', 4266));
@@ -234,6 +234,20 @@ try {
     m('m2').load(false);
     await pause(4000);
     block(m('m2'), m('m2').panes[0], 'four seconds after the load is gone');
+    await pause(6000);
+  });
+
+  await scenario('farload', 'the same load on the machine read by its far loop', async () => {
+    m('m4').load(true);
+    for (let round = 0; round < 5; round += 1) {
+      block(m('m4'), m('m4').panes[round % 2], `under load, round ${round + 1}`);
+      await pause(9000);
+      unblock(m('m4'), m('m4').panes[round % 2]);
+      await pause(2000);
+    }
+    m('m4').load(false);
+    await pause(4000);
+    block(m('m4'), m('m4').panes[0], 'four seconds after the load is gone');
     await pause(6000);
   });
 

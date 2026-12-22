@@ -191,7 +191,11 @@ export async function createWorld({ dir, machines, latency = 0, handshake = 0, s
     const up = lane(machine);
     await machine.clear();
     if (conn.destroyed) return;
-    if (machine.net.noForward || machine.net.unreachable || file !== machine.herdr.socket || !existsSync(file)) {
+    if (machine.net.noForward) {
+      conn.end('!refused\n');                       // the stand-in ssh turns this into what a real ssh says
+      return;
+    }
+    if (machine.net.unreachable || file !== machine.herdr.socket || !existsSync(file)) {
       conn.destroy();
       return;
     }
