@@ -57,6 +57,7 @@ def _mule(m):
         'drive': 'bell',       # flight.js: "a hauler's long burn", two big engines and the centre one last
         'mains': mains,
         'lifts': [engine(x, m.LIFT['r'], m.LIFT['bell']) for x, _, _ in m.LIFTS],
+        'pods': {'count': len(m.PODS), 'box': (m.POD['l'], m.POD['w'], m.POD['h'])},   # six hollow boxes hung under the spine
         'way_in': 'stair',     # mule.js: the crew stair swings down from the cab's belly
     }
 
@@ -113,6 +114,8 @@ def _tug(m):
         'mains': [engine(x, m.BELL_R, m.BELL_LONG) for x, _, _ in m.BELLS],
         'lifts': [engine(x, m.LIFT_R, m.DUCT[1] - m.DUCT[0], kind='rotor') for x, _ in m.LIFT],
         'rotor': {'tip': m.LIFT_R - m.DUCT[2], 'blades': 4},              # engines.js: "a four-bladed rotor on a stalk"
+        'tank': {'r': m.TANK['r'], 'long': m.TANK['z1'] - m.TANK['z0']},   # the furnace tank along the port side
+        'pump': m.POWERHEAD[1],                                           # the powerhead's radius, aft of the thrust frame's face
         'way_in': 'door',      # tug.js: the cab door swings open on its aft edge
     }
 
@@ -142,6 +145,7 @@ def _heron(m):
         'mains': [engine(0.0, m.BELL['r'][1], abs(m.BELL['throat'] - m.BELL['exit']), m.BELL['r'][0])],
         'lifts': [],           # it lifts on the same bell: a tail-sitter
         'verniers': {'count': len(m.VERNIERS['bearings']), 'r': m.VERNIERS['size'] / 2},
+        'tank_tall': m.SECTIONS['tank'][1] - m.SECTIONS['tank'][0],             # the bare-metal tank section's height
         'way_in': 'cage',      # heron.js: a lift cage let down on four falls, then the hatch door as a gangway
     }
 
@@ -161,6 +165,7 @@ def _trident(m):
         'drive': 'bell',       # flight.js: four lift jets in the belly, then the two main engines spool up
         'mains': [engine(side * m.ENGINE['x'], m.ENGINE['r'], abs(m.ENGINE['lip'] - m.ENGINE['mount']), m.ENGINE['throat']) for side in (1, -1)],
         'lifts': [engine(x, 0.32, throat=0.24) for x, _ in m.JETS],       # measures.py: "throat radius 0.24, ring 0.32"
+        'prongs': [z1 - z0 for _, _, _, z0, z1 in m.PRONGS],              # the fork: three prongs out of the front bulkhead
         'way_in': 'hatch',     # trident.js: a hatch swings open, a porch slides out, a ladder runs down
     }
 

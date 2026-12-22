@@ -42,6 +42,7 @@ MANIFEST = HERE / 'takes.json'
 # as its neighbours. CEILING is the highest sample let through, in dB under full scale.
 TARGET = {'engine': -20.4, 'cabin': -23.4, 'board': -19.5, 'launch': -17.45, 'jump': -17.45}
 CEILING = -1.5
+LEAVE = -0.8      # the highest sample a decoded file may show: an MP3 overshoots what went into it, so a take that does is made again lower
 # The most a file of each kind may weigh, in bytes: what today's files of that kind weigh.
 HEAVIEST = {'engine': 89860, 'cabin': 150046, 'board': 56841, 'launch': 96965, 'jump': 81083}
 BITRATE = 128
@@ -57,12 +58,31 @@ def rounded(x, limit, knee=0.6):
     return out
 
 
-def finished(x, kind):
+def squeezed(x, over):
+    """x with its loudest moments brought down by up to `over` dB, the rest left alone: a sound of
+    knocks and thuds is otherwise all peak and no loudness. The level is followed over 10 ms, so
+    a knock keeps its shape; only how far it stands over the rest changes."""
+    level = np.max(np.abs(x), axis=1)
+    hold = int(0.005 * RATE)
+    padded = np.pad(level, hold, mode='edge')
+    held = np.lib.stride_tricks.sliding_window_view(padded, 2 * hold + 1)[::hold // 4].max(axis=1)
+    follow = np.interp(np.arange(len(level)), np.arange(len(held)) * (hold // 4), held)
+    knee = follow.max() * 10 ** (-(over + 3) / 20)
+    gain = np.minimum(1.0, (knee / np.maximum(follow, 1e-9)) ** (over / (over + 3)))
+    return x * gain[:, None]
+
+
+def finished(x, kind, ceiling=CEILING):
     """The take at its kind's loudness with no sample over the ceiling."""
     x = x - x.mean(axis=0)
-    limit = 10 ** (CEILING / 20)
+    limit = 10 ** (ceiling / 20)
     target = TARGET[kind]
-    gain = 10 ** ((target - measure.loudness(x)) / 20)
+    for _ in range(3):                                          # a sound heard once may be far too peaky to be that loud
+        gain = 10 ** ((target - measure.loudness(x)) / 20)
+        over = 20 * math.log10(max(np.max(np.abs(gain * x)) / limit, 1e-9))
+        if kind in voices.ROUND or over <= 2.0:
+            break
+        x = squeezed(x, over)
     if np.max(np.abs(gain * x)) <= 0.6 * limit:
         return gain * x
     low, high = gain, gain * 6                                  # the bend takes a little loudness away: find the gain that gives it back
@@ -93,8 +113,8 @@ def trimmed(x, floor=-66.0, keep=0.06):
 
 
 def rendered(ship, kind, take):
-    """One take as it goes into its file: a loop with its margins round it, a sound heard once
-    without the silence after it, either at its kind's loudness."""
+    """One take as it goes into its file, at no particular loudness yet: a loop with its margins
+    round it, a sound heard once without the silence after it."""
     x = voices.make(facts(ship), kind, take)
     if kind in voices.ROUND:
         x = np.stack([looped(x[:, c], voices.MARGIN, voices.LONG[kind]) for c in range(2)], axis=1)
@@ -103,14 +123,23 @@ def rendered(ship, kind, take):
         x = trimmed(x)
         fade = int(0.03 * RATE)
         x[-fade:] *= (0.5 + 0.5 * np.cos(np.pi * np.arange(fade) / fade))[:, None]
-    return finished(x, kind)
+    return x
+
+
+def written(ship, kind, take, path):
+    """The take in its file, at its kind's loudness and under the ceiling as decoded."""
+    x = rendered(ship, kind, take)
+    for lower in (0.0, 1.0, 2.0, 3.0):
+        encode(finished(x, kind, CEILING - lower), path)
+        if measure.peak_db(measure.decode(path)) <= LEAVE:
+            break
 
 
 def build_one(job):
     ship, kind, take = job
     began = time.time()
     path = TAKES / ship / f'{kind}-{take + 1}.mp3'
-    encode(rendered(ship, kind, take), path)
+    written(ship, kind, take, path)
     data = path.read_bytes()
     return {'ship': ship, 'kind': kind, 'take': take + 1, 'reading': voices.READINGS[take]['name'], 'file': f'takes/{ship}/{kind}-{take + 1}.mp3',
             'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'took': round(time.time() - began, 2)}
@@ -133,6 +162,8 @@ def write_manifest(entries):
         'made_by': 'world/ships/sound/build.py',
         'readings': [reading['name'] for reading in voices.READINGS],
         'target_lufs': TARGET, 'ceiling_db': CEILING, 'heaviest_bytes': HEAVIEST,
+        'ships': {ship: {'drive': f['drive'], 'engines': [round(e['r'], 3) for e in f['mains']], 'lifts': len(f['lifts']),
+                         'long': round(f['long'], 2), 'bulk': round(f['bulk']), 'way_in': f['way_in']} for ship, f in ((ship, facts(ship)) for ship in ORIGINALS)},
         'takes': entries,
     }, indent=1) + '\n')
 
@@ -170,7 +201,7 @@ def main():
 def check_one(job):
     ship, kind, take = job
     scratch = TAKES / '.check' / ship / f'{kind}-{take + 1}.mp3'
-    encode(rendered(ship, kind, take), scratch)
+    written(ship, kind, take, scratch)
     again = hashlib.sha256(scratch.read_bytes()).hexdigest()
     scratch.unlink()
     path = TAKES / ship / f'{kind}-{take + 1}.mp3'
