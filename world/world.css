@@ -51,6 +51,9 @@ body[data-panel="open"] #compass-who { font-size: 0.8rem; }
 #link { position: fixed; top: 20px; right: calc(18px + var(--corner-n, 0) * 46px); font: 700 0.95rem/1 var(--face); letter-spacing: 0.14em; text-transform: uppercase; color: var(--sub); padding: 7px 10px 5px; background: var(--plate); border: 1px solid var(--rule); border-radius: 3px; }
 #link[data-live="false"] { color: var(--alert); border-color: var(--alert); }
 #link[data-live="true"] { display: none; }  /* all is well: Systems says so */
+/* The demo fleet's own word, on every screen while it is shown: nothing here is real. It rides the
+   foot of the screen, in the session window's sill too, over flights and their titles, and takes no clicks. */
+#demo-note { position: fixed; z-index: 13; left: 50%; bottom: 0; translate: -50% 0; margin: 0; padding: 3px 14px 2px; max-width: 96vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 700 0.72rem/12px var(--face); letter-spacing: 0.14em; text-transform: uppercase; color: #1b1300; background: var(--amber); border-radius: 3px 3px 0 0; pointer-events: none; }
 
 #crosshair { position: fixed; top: 50%; left: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--ink); opacity: 0.55; pointer-events: none; }
 #target { position: fixed; top: calc(50% + 26px); left: 50%; translate: -50% 0; font: 700 1.1rem/1.2 var(--face); letter-spacing: 0.08em; text-transform: uppercase; padding: 8px 12px 6px; background: var(--plate); border: 1px solid var(--rule); border-radius: 3px; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }

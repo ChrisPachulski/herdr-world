@@ -38,7 +38,11 @@ import { readFileSync, appendFileSync } from 'node:fs';
 const [group, cmd, pane, ...args] = process.argv.slice(2);
 const { screens, ...snapshot } = JSON.parse(readFileSync(new URL('state.json', import.meta.url)));
 snapshot.panes = snapshot.agents;
-if (group === 'machine' && cmd === 'list') console.log('[]');
+// As Herdr 0.9.5 does: it names its version when asked, and in every snapshot.
+snapshot.version ??= '0.9.5';
+snapshot.protocol ??= 22;
+if (group === '--version') console.log('herdr 0.9.5');
+else if (group === 'machine' && cmd === 'list') console.log('[]');
 else if (group === 'api' && cmd === 'snapshot') console.log(JSON.stringify({ result: { snapshot } }));
 else if (group === 'agent' && cmd === 'read') console.log(screens[pane]);
 else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {

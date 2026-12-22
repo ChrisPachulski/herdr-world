@@ -1810,6 +1810,9 @@ export function createHud({ token, canvas, stale }) {
     newSpace,
     update(next) {
       state = next;
+      // A bridge showing its made-up demo fleet says so, and the page repeats it on every screen.
+      el('demo-note').hidden = !next.demo;
+      el('demo-note').textContent = next.demo ?? '';
       urgent = roster(next).filter(({ status }) => status === 'blocked' || status === 'done');
       paintEnter();
       sessions.update(state, live);
