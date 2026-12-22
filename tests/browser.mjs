@@ -502,7 +502,7 @@ test('a standing rule is written only after its line and file have been shown, a
   const row = page.locator('#rules li');
   await row.waitFor();
   assert.match(await row.innerText(), /let Claude Code run npm test[\s\S]*You said yes 3 times[\s\S]*Bash\(npm test\)/);
-  assert.match(await page.locator('.rules-line').innerText(), /would have answered 3 \(100%\) as you did and 0 otherwise/);
+  assert.match(await page.locator('.rules-line').innerText(), /Of 4 questions .* would have answered 3 \(75%\) as you did and 0 otherwise/);
   await row.getByRole('button', { name: 'Approve' }).click();
   const write = row.getByRole('button', { name: 'Write it' });
   await write.waitFor();
@@ -513,8 +513,10 @@ test('a standing rule is written only after its line and file have been shown, a
   await row.getByRole('button', { name: 'Approve' }).click();
   await write.waitFor();
   await page.waitForTimeout(600);
+  const place = await write.boundingBox();
   await write.click();
   await row.getByRole('button', { name: 'Take it back' }).waitFor();
+  assert.equal((await row.getByRole('button', { name: 'Take it back' }).boundingBox()).y, place.y, 'the rule keeps its place');
   assert.deepEqual(JSON.parse(readFileSync(file)), { permissions: { allow: ['Bash(npm test)'] } });
   await row.getByRole('button', { name: 'Take it back' }).click();
   await page.waitForTimeout(600);

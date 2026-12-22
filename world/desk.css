@@ -1,9 +1,11 @@
 /* The answering desk (desk.js): the queue of waiting questions over the whole screen. Where a
    thing stands says what it is: on the left how long and where the answer goes, on the right
    what is asked, what would run, and the answers in a row under it. */
-#desk { position: fixed; inset: 0; z-index: 13; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; padding: 22px 32px 48px; background: #04070c; animation: systems-in 200ms var(--ease); }
+#desk { position: fixed; inset: 0; z-index: 13; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; scroll-padding-top: 82px; padding: 0 32px 48px; background: #04070c; animation: systems-in 200ms var(--ease); }
 #desk[hidden], #desk [hidden] { display: none; }
-#desk > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 28px; min-height: 44px; padding-right: 200px; margin-bottom: 16px; }
+#desk > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 28px; min-height: 66px; padding: 22px 200px 0 0; margin-bottom: 16px; }
+/* The head stays while the cards scroll, so none passes under the corner's buttons. */
+#desk > header, #rules > header { position: sticky; top: 0; z-index: 1; background: #04070c; }
 #desk h2 { font: 700 2.6rem/1 var(--face); letter-spacing: 0.04em; text-transform: uppercase; }
 #desk-line { font: 500 1.2rem/1.2 var(--face); letter-spacing: 0.06em; text-transform: uppercase; color: var(--sub); }
 #desk-queue { list-style: none; margin: 0; padding: 0; outline: none; }
@@ -55,9 +57,9 @@
 
 /* Standing rules (rules-page.js), over the desk: where it holds on the left, the rule in plain
    words on the right with the line it would write under it. */
-#rules { position: fixed; inset: 0; z-index: 13; overflow: auto; padding: 22px 32px 48px; background: #04070c; animation: systems-in 200ms var(--ease); }
+#rules { position: fixed; inset: 0; z-index: 13; overflow: auto; scroll-padding-top: 170px; padding: 0 32px 48px; background: #04070c; animation: systems-in 200ms var(--ease); }
 #rules[hidden] { display: none; }
-#rules > header { min-height: 44px; padding-right: 200px; margin-bottom: 20px; }
+#rules > header { min-height: 66px; padding: 22px 200px 20px 0; }
 #rules h2 { font: 700 2.6rem/1 var(--face); letter-spacing: 0.04em; text-transform: uppercase; }
 .rules-line { margin-top: 12px; max-width: 80ch; font: 1.05rem/1.5 var(--read); color: #c9d6e6; }
 #rules ol { list-style: none; margin: 0; padding: 0; outline: none; }

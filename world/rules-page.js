@@ -117,8 +117,7 @@ export function createRules({ call, toast, shortOf, onChange }) {
     side.append(make('b', shortOf(rule.machine)), make('span', rule.tool === 'codex' ? 'Codex' : 'Claude Code'));
     const main = make('div', '', 'rules-main');
     main.append(make('h3', rule.says));
-    main.append(make('p', approved ? 'Written ' + new Date(rule.approved).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) + ' into ' + rule.file
-      : 'You said yes ' + rule.yes + ' times on ' + many(rule.days, 'day') + ' and never no.' + (rule.unseen ? ' ' + rule.unseen + ' more answered at the terminal, not recorded.' : '')));
+    main.append(make('p', 'You said yes ' + rule.yes + ' times on ' + many(rule.days, 'day') + ' and never no.' + (rule.unseen ? ' ' + rule.unseen + ' more answered at the terminal, not recorded.' : '')));
     main.append(make('code', rule.line));
     const fate = make('p', '', 'rules-fate');
     fate.setAttribute('role', 'status');
@@ -149,7 +148,9 @@ export function createRules({ call, toast, shortOf, onChange }) {
         if (!out.ok) fate.textContent = out.error || 'The bridge did not answer.';
         else if (shown) {
           toast((approved ? 'Taken out of ' : 'Written into ') + out.file);
-          load();
+          // It keeps its place in the list, so no other rule's button slides under the pointer.
+          row.replaceWith(rowOf({ ...rule, file: out.file, approved: Date.now() }, writes, !approved));
+          load(false);
           return;
         } else {
           read = { file: out.file, line: out.line };
@@ -162,12 +163,15 @@ export function createRules({ call, toast, shortOf, onChange }) {
       });
       main.append(button);
     }
+    // Under the button, so that writing a rule moves no button.
+    if (approved) main.append(make('p', 'Written ' + new Date(rule.approved).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) + ' into ' + rule.file));
     main.append(fate);
     row.append(side, main);
     return row;
   }
 
-  async function load() {
+  // Read the rules; with rows false only the replay's line is written anew.
+  async function load(rows = true) {
     const mine = (asked += 1);
     const out = await call('/api/rules', { do: 'list' });
     if (mine !== asked || root.hidden) return;
@@ -176,7 +180,7 @@ export function createRules({ call, toast, shortOf, onChange }) {
       return;
     }
     line.textContent = scoreWords(out) + (out.writes || !out.rules.length ? '' : ' These are advice only: herdr-world writes them nowhere unless its fleet file says "rules": true.');
-    list.replaceChildren(...out.rules.map((rule) => rowOf(rule, out.writes, false)), ...out.approved.map((rule) => rowOf(rule, out.writes, true)));
+    if (rows) list.replaceChildren(...out.rules.map((rule) => rowOf(rule, out.writes, false)), ...out.approved.map((rule) => rowOf(rule, out.writes, true)));
   }
 
   function show() {
