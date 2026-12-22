@@ -51,9 +51,10 @@ else for await (const line of createInterface({ input: process.stdin })) {
 }
 `;
 
-// `edit` changes the made-up state before the bridge starts, `core` puts it behind hc, and `env` is
-// more of the bridge's environment.
-export async function fixture(t, { core = false, edit = null, env = {} } = {}) {
+// `edit` changes the made-up state before the bridge starts, `core` puts it behind hc, `plain` keeps
+// it in the stand-in command for a test of the very calls that command gets, or of a question that
+// changes while its state does not, and `env` is more of the bridge's environment.
+export async function fixture(t, { core = false, edit = null, plain = false, env = {} } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'world-fixture-'));
   const write = (file, body) => {
     writeFileSync(join(home, file + '.part'), JSON.stringify(body));
@@ -99,8 +100,9 @@ else if (cmd === 'rename' || group === 'agent' && ['send-keys', 'prompt'].includ
 } else process.exitCode = 1;
 `, { mode: 0o700 });
   // The same fleet as real panes on a private tmux server, when a run asks for it. A test that is
-  // about hc, or about a Herdr whose answers are not as they should be, has its own stand-in.
-  const panes = process.env.HERDR_WORLD_FIXTURE === 'tmux' && !core && !edit ? (await import('./fixture-tmux.mjs')).overTmux(t, home, state) : null;
+  // about hc, about a Herdr whose answers are not as they should be, or about the calls themselves
+  // has its own stand-in.
+  const panes = process.env.HERDR_WORLD_FIXTURE === 'tmux' && !core && !edit && !plain ? (await import('./fixture-tmux.mjs')).overTmux(t, home, state) : null;
   const socket = createServer();
   socket.listen(0, '127.0.0.1');
   await once(socket, 'listening');

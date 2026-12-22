@@ -57,7 +57,7 @@ test('a dialog in a narrow pane is cut out of the conversation above it, its bro
 // The stand-in herdr of tests/fixture.mjs, with a pane that draws Claude Code's dialog and moves its
 // pointer when the bridge moves it.
 async function waiting(t, scene) {
-  const it = await fixture(t);
+  const it = await fixture(t, { plain: true });
   const plain = recorded(scene).replace(/\x1b\[[0-9;]*m/g, '');
   const at = (pointer) => plain.replace(/^( *)\u{276f} (?=\d\.)/mu, '$1  ').replace(new RegExp(`^( *)  (?=${pointer}\\.)`, 'mu'), '$1\u{276f} ');
   let pointer = 1;
@@ -91,7 +91,7 @@ test('the bridge answers a Claude Code dialog by moving its pointer, looking aga
 
 test('a name that opens with a dash reaches herdr as a name and not as one of its options', { timeout: 20000 }, async (t) => {
   assert.deepEqual(['--clear', '-h', 'Notes', 'a - b'].map(asName), [' --clear', ' -h', 'Notes', 'a - b']);
-  const it = await fixture(t);
+  const it = await fixture(t, { plain: true });
   it.state.tabs = [{ workspace_id: 'w1', tab_id: 'w1:t1' }];
   for (const agent of it.state.agents) agent.tab_id = 'w1:t1';
   it.save();

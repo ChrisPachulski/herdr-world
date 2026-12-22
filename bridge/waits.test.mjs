@@ -287,7 +287,7 @@ test('posts that name no machine or pane go through the wait log untouched and a
 });
 
 test('a real bridge logs a question that changes under one state, the send and the end, and picks the wait up after a restart', { timeout: 90000 }, async (t) => {
-  const { base, state, save, keep, restart } = await fixture(t);
+  const { base, state, save, keep, restart } = await fixture(t, { plain: true });
   const { until, keys } = await connect(t, base);
   await until((a) => a.dialog?.question === 'Read A?');
   state.screens['w1:p1'] = 'Read B?\n1. Yes\n2. No';
