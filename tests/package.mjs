@@ -57,7 +57,7 @@ try {
   const token = await tokenOf(base);
   const reader = (await fetch(base + '/events?t=' + token)).body.pipeThrough(new TextDecoderStream()).getReader();
   let said = '';
-  while (!/"dialog":\{"question":"[^"]+/.test(said)) said = said.slice(-200000) + (await reader.read()).value;
+  while (!/"dialog":\{[^{}]*"question":"[^"]+/.test(said)) said = said.slice(-200000) + (await reader.read()).value;
   await reader.cancel();
   console.log('PASS: the demo ran from the unpacked package, gave ' + asked + ' of ' + asked + ' files the page names, and a question waits');
   if (process.argv[2] === 'keep') console.log(home);
