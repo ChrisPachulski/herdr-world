@@ -129,20 +129,23 @@ export function quietEnv(env = process.env) {
   return Object.fromEntries(Object.entries(env).filter(([key]) => !/^HERDR_(?!WORLD_)|^CLAUDECODE$|^CLAUDE_CODE_(?:ENTRYPOINT|EXPERIMENTAL_CODE_MODE)$/.test(key)));
 }
 
-// Ask the model; resolves its reply. Calls are counted against HOURLY.
-export function asker(bin) {
+// Ask the model; resolves its reply. Calls are counted against HOURLY. The suggested answers
+// (bridge/advise.mjs) ask the same way, under their own instructions and their own count:
+// `system` is what the model is told it is for, `hourly` how many calls an hour it may make,
+// and `what` names them in the one message that says the hour's calls are used up.
+export function asker(bin, { system = SYSTEM, hourly = HOURLY, what = 'naming' } = {}) {
   const calls = [];
   const ask = (prompt) => new Promise((resolve, reject) => {
     const now = Date.now();
     while (calls.length && now - calls[0] > 3600000) calls.shift();
-    if (calls.length >= HOURLY) {
-      reject(new Error('the hour\'s naming calls are used up'));
+    if (calls.length >= hourly) {
+      reject(new Error(`the hour's ${what} calls are used up`));
       return;
     }
     calls.push(now);
     // The prompt goes in on stdin: `--tools` takes a list, and some versions read a prompt
     // argument after it as one more tool.
-    const args = ['-p', '--model', 'haiku', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--system-prompt', SYSTEM, '--tools', ''];
+    const args = ['-p', '--model', 'haiku', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence', '--system-prompt', system, '--tools', ''];
     const child = spawn(bin, args, { cwd: os.tmpdir(), env: quietEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
@@ -165,7 +168,7 @@ export function asker(bin) {
   });
   ask.spare = () => {
     const now = Date.now();
-    return HOURLY - calls.filter((at) => now - at <= 3600000).length;
+    return hourly - calls.filter((at) => now - at <= 3600000).length;
   };
   return ask;
 }

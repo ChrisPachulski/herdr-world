@@ -39,8 +39,9 @@ import { CATALOG } from '../world/ships/catalog.js';
 import { LEVELS, DEFAULT } from '../world/graphics.js';
 import { tidyName, defaultTab, defaultSpace, mayName, due, screenText, sessionPrompt, spacePrompt, findClaude, asker, RECHECK } from './names.mjs';
 import { createLedger, waitId, shortKey, lockLog, daysBack, parseLines, theirsCommand, WAITS } from './waits.mjs';
-import { questionKey } from '../world/queue.js';
+import { questionKey, readable } from '../world/queue.js';
 import { readFactsHere, factsCommand, parseFacts, FACTS_SCRIPT } from './facts.mjs';
+import { adviceOn, advicePrompt, tidyAdvice, guarded, SYSTEM as ADVICE_SYSTEM, HOURLY as ADVICE_HOURLY } from './advise.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // A guest goes first. Reading the names needs neither 3D code nor a scan of the ship sources.
@@ -1504,8 +1505,16 @@ function shipSizes(file) {
 // owner answered the same question before, and the suggested answer when those are on.
 function waitingFacts(machine, agent) {
   const known = changes.get(agent.key);
-  const q = shortKey(questionKey(agent.kind, dialogs.get(agent), { machine: machine.id, folder: agent.folder }));
-  return { facts: known?.seq === agent.seq ? known.facts : null, record: ledger.record(q) };
+  const dialog = dialogs.get(agent);
+  const q = shortKey(questionKey(agent.kind, dialog, { machine: machine.id, folder: agent.folder }));
+  const record = ledger.record(q);
+  // This bridge's own suggestion, or the one the machine's own bridge wrote into its log.
+  const told = advice.get(`${q}|${agent.folder}`) ?? ledger.adviceFor(waitId(machine.id, agent.pane, agent.seq), q);
+  return {
+    facts: known?.seq === agent.seq ? known.facts : null,
+    record,
+    advice: told && q ? guarded({ key: told.key, reason: told.reason }, record, dialog?.options ?? []) : null,
+  };
 }
 
 function picture() {
@@ -1516,6 +1525,8 @@ function picture() {
     ships: POOL,
     // The waits that ended today, and the figures of the days before, from the log of waits.
     ledger: ledger.picture(),
+    // Whether this bridge asks a model for suggested answers (off until the owner turns it on).
+    suggesting: Boolean(askAdvice),
     // The ships no space holds, on any machine: the ones the podium offers for a new space.
     free: (() => {
       const { taken } = heldElsewhere(null);
@@ -2252,6 +2263,73 @@ async function nameNext() {
   naming = false;
 }
 
+// Suggested answers (bridge/advise.mjs): one model call at a time, for a waiting question on a
+// machine this bridge may show a model, once its folder has been read. Off unless the fleet
+// file says `"suggest": true` or HERDR_WORLD_SUGGEST=on.
+const ADVICE_GAP = 1000;                            // ms between two looks for a question to advise on
+const ADVICE_LIFE = 30 * 60 * 1000;                 // ms a suggestion is shown again for the same question in the same folder
+const FACTS_WAIT = 6000;                            // ms a new question waits for its folder to be read before the model is asked without it
+const adviceBin = adviceOn(config, process.env) ? findClaude() : null;
+const askAdvice = adviceBin ? asker(adviceBin, { system: ADVICE_SYSTEM, hourly: ADVICE_HOURLY, what: 'suggesting' }) : null;
+const advice = new Map();                           // `<question key>|<folder>` -> { key, reason, at }
+const advisedWaits = new Set();                     // the waits whose suggestion is in the log
+let advising = false;
+let nextAdvice = 0;
+
+// Whose questions this bridge may show a model: this machine's own, and those of a machine it
+// names sessions for (one with no bridge of its own, when this is the first bridge that answers).
+function advisesHere(machine) {
+  return machine.source.kind === 'local' || namesHere(machine);
+}
+
+async function adviseNext() {
+  const now = Date.now();
+  nextAdvice = now + ADVICE_GAP;
+  let job = null;
+  for (const machine of fleet) {
+    if (!machine.online || !machine.polled || !advisesHere(machine)) continue;
+    for (const agent of machine.workspaces.flatMap((workspace) => workspace.agents)) {
+      const dialog = agent.status === 'blocked' ? dialogs.get(agent) : null;
+      if (!readable(dialog) || !dialog.options?.length) continue;
+      const q = shortKey(questionKey(agent.kind, dialog, { machine: machine.id, folder: agent.folder }));
+      const key = `${q}|${agent.folder}`;
+      const id = waitId(machine.id, agent.pane, agent.seq);
+      const known = advice.get(key);
+      if (known && now - known.at < ADVICE_LIFE) {
+        // The same question in the same folder: the suggestion already made stands for this wait too.
+        if (!advisedWaits.has(id)) {
+          advisedWaits.add(id);
+          ledger.advised(id, q, known.key, known.reason, now);
+        }
+        continue;
+      }
+      const folder = changes.get(agent.key);
+      if (folder?.seq !== agent.seq && now - agent.since < FACTS_WAIT) continue;
+      job ??= { machine, agent, dialog, q, key, id, facts: folder?.seq === agent.seq ? folder.facts : null };
+    }
+  }
+  if (!job || askAdvice.spare() <= 0) return;
+  advising = true;
+  try {
+    const record = ledger.record(job.q);
+    const topic = job.dialog.topic?.text ?? '';
+    const said = await askAdvice(advicePrompt({ kind: job.agent.kind, folder: job.agent.folder, topic, dialog: job.dialog, facts: job.facts, record }));
+    // A reply that is not in the form asked for is no advice; the question is not asked about again.
+    const found = guarded(tidyAdvice(said, job.dialog.options), record, job.dialog.options) ?? { key: '', reason: '' };
+    advice.set(job.key, { ...found, at: Date.now() });
+    if (found.reason) {
+      advisedWaits.add(job.id);
+      ledger.advised(job.id, job.q, found.key, found.reason, Date.now());
+      console.log(`suggested ${found.key ? 'an answer' : 'no answer'} for the question at ${job.machine.id}/${job.agent.pane}`);
+    }
+    publish();
+  } catch (error) {
+    nextAdvice = Date.now() + NAME_BACKOFF;
+    console.error(`WARNING: could not get a suggestion for ${job.machine.id}/${job.agent.pane}: ${reason(error)}`);
+  }
+  advising = false;
+}
+
 async function tick() {
   const now = Date.now();
   for (const machine of fleet) {
@@ -2264,6 +2342,7 @@ async function tick() {
     if (machine.online && !machine.reading) readChanges(machine);
   }
   if (askModel && !naming && now >= nextNaming) nameNext();
+  if (askAdvice && !advising && now >= nextAdvice) adviseNext();
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -2291,5 +2370,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (askModel) console.log(`  names sessions and spaces with ${claudeBin}: each idle session's recent screen text goes to Claude Haiku ("names": false in the fleet file turns this off)`);
     else if (!namingOn(config, process.env)) console.log('  sessions and spaces are not named ("names": true in the fleet file turns it on)');
     else console.error('WARNING: Claude Code was not found (set HERDR_WORLD_CLAUDE), so sessions and spaces are not named');
+    if (askAdvice) console.log(`  suggests answers with ${adviceBin}: each waiting question, what it wants to run and what its folder has changed go to Claude Haiku ("suggest": false in the fleet file turns this off)`);
+    else if (adviceOn(config, process.env)) console.error('WARNING: Claude Code was not found (set HERDR_WORLD_CLAUDE), so no answers are suggested');
+    else console.log('  answers are not suggested ("suggest": true in the fleet file turns it on)');
   });
 }

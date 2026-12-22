@@ -2,7 +2,8 @@
 // whose one machine, two sessions and questions are made up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fixture, connect } from '../tests/fixture.mjs';
 
@@ -60,4 +61,51 @@ test('a restarted bridge goes on counting a wait from when it began, and closes 
   assert.deepEqual(events.filter((event) => event.id === 'demo/w1:p2#20').map((event) => event.t), ['wait', 'ask']);
   const closed = events.find((event) => event.t === 'end' && event.id === 'demo/w1:p1#1');
   assert.deepEqual([closed.floor, closed.at >= beta.since + 1000], [true, true]);
+});
+
+// A stand-in for the claude command: it notes that it was asked, and answers in the form asked for.
+function standIn(home, reply) {
+  const bin = path.join(home, 'claude-stand-in.mjs');
+  writeFileSync(bin, `#!/usr/bin/env node
+import { appendFileSync } from 'node:fs';
+let read = '';
+process.stdin.on('data', (chunk) => { read += chunk; });
+process.stdin.on('end', () => {
+  appendFileSync(new URL('asked', import.meta.url), JSON.stringify(read) + '\\n');
+  console.log(${JSON.stringify(reply)});
+});
+`, { mode: 0o755 });
+  return bin;
+}
+
+test('no model is asked for a suggestion unless the owner has turned suggestions on', { timeout: 30000 }, async (t) => {
+  const home = mkdtempSync(path.join(tmpdir(), 'advice-off-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const bin = standIn(home, 'ANSWER: 1\nREASON: Made up.');
+  const { base } = await fixture(t, { env: { HERDR_WORLD_CLAUDE: bin } });
+  const { until, frame } = await connect(t, base);
+  await until((agent) => agent.dialog?.question === 'Read A?');
+  const told = await frame((picture) => picture.machines[0].workspaces[0].agents[0].facts);
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  assert.equal(told.suggesting, false);
+  assert.equal(told.machines[0].workspaces[0].agents[0].advice, null);
+  assert.equal(existsSync(path.join(home, 'asked')), false, 'the claude command was never started');
+});
+
+test('with suggestions on, a waiting question gets one on its card and in the log, and it is never sent', { timeout: 30000 }, async (t) => {
+  const home = mkdtempSync(path.join(tmpdir(), 'advice-on-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const bin = standIn(home, 'ANSWER: 1\nREASON: It only reads the made-up file A and changes nothing.');
+  const { base, keep, inputs } = await fixture(t, { env: { HERDR_WORLD_CLAUDE: bin, HERDR_WORLD_SUGGEST: 'on' } });
+  const { frame } = await connect(t, base);
+  const told = await frame((picture) => picture.machines[0].workspaces[0]?.agents[0]?.advice);
+  assert.equal(told.suggesting, true);
+  assert.deepEqual(told.machines[0].workspaces[0].agents[0].advice, { key: '1', reason: 'It only reads the made-up file A and changes nothing.' });
+  const asked = readFileSync(path.join(home, 'asked'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(asked.length, 1);
+  assert.match(asked[0], /^Agent tool: agent\nFolder: \/sample\n/);
+  assert.match(asked[0], /The question: Read A\?\nThe answers on offer:\n1\. Yes\n2\. No$/);
+  const advice = logged(keep).filter((event) => event.t === 'advice');
+  assert.deepEqual(advice.map((event) => [event.id, event.key, event.reason]), [['demo/w1:p1#1', '1', 'It only reads the made-up file A and changes nothing.']]);
+  assert.deepEqual(inputs(), [], 'advice is words on a card: nothing was sent to the agent');
 });

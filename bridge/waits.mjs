@@ -233,6 +233,7 @@ export function createLedger({ dir, by, now = Date.now, days = 8, write = append
   for (const wait of foldOne(own)) if (wait.end === null) open.set(wait.id, { start: wait.start, floor: wait.floor, q: wait.asks.at(-1)?.q ?? '', machine: wait.machine });
   let version = 0;
   let folded = null;
+  let byId = { version: -1, known: new Map() };      // the latest wait under each id, for the same
   let records = { version: -1, known: new Map() };   // each question's record, worked out once for each state of the log
   let failing = false;
   function add(event) {
@@ -330,6 +331,13 @@ export function createLedger({ dir, by, now = Date.now, days = 8, write = append
       if (records.version !== version) records = { version, known: new Map() };
       if (!records.known.has(q)) records.known.set(q, recordOf(q));
       return records.known.get(q);
+    },
+    // The suggestion any bridge wrote for a wait's question `q`, or null: the machine's own bridge
+    // may have asked for one where this bridge may not.
+    adviceFor(id, q) {
+      if (!q) return null;
+      if (byId.version !== version) byId = { version, known: new Map(waits().map((wait) => [wait.id, wait])) };
+      return byId.known.get(id)?.advice.findLast((item) => item.q === q) ?? null;
     },
     // Once a day: clear out old files, and let go of what is older than this bridge reads back.
     prune(at = now()) {
