@@ -11,8 +11,10 @@
 //   - Nothing else on the screen explains a key: no key strip, legend or worded button.
 //
 // A screen is { tools, keys, meta }:
-//   tools  [{ id, name, key, icon, act, power, when }] in falling importance; `when()` says
-//          whether it is on offer now (default: always). `key` is what the owner presses.
+//   tools  [{ id, name, key, icon, act, power, when, count }] in falling importance; `when()`
+//          says whether it is on offer now (default: always). `key` is what the owner presses.
+//          `count()`, for the one button that stands for something waiting, gives how many: the
+//          figure rides on its icon in red, and is read out with its name; none shows nothing.
 //   keys   [{ title, rows: [[keys, what], ...] }]: the screen's keys that are not buttons.
 //   meta   () => [[label, value], ...]: what Systems shows at its head, read when it opens.
 //   head   () => Node, optional: more for Systems' head, such as the open agent's gauges.
@@ -32,6 +34,8 @@ export const ICONS = {
   swap: ['M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13'],
   eye: ['M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z', { circle: [[8, 8, 2]] }],
   helm: ['M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M3.4 3.4l2.1 2.1M10.5 10.5l2.1 2.1M12.6 3.4l-2.1 2.1M5.5 10.5l-2.1 2.1', { circle: [[8, 8, 3.5], [8, 8, 1]] }],
+  desk: ['M2 9.5 3.6 3.5h8.8L14 9.5v3H2zM2 9.5h3.6l.8 1.6h3.2l.8-1.6H14'],
+  rules: ['M4 2.5h8v11H4zM6 5.5h4M6 8h4M6 10.5h2.5'],
 };
 
 const SYSTEMS = { id: 'systems', name: 'Systems', key: 'Y', icon: 'systems' };
@@ -135,6 +139,18 @@ export function createCorner({ typing }) {
     document.body.style.setProperty('--corner-n', String(screen ? tools.length : 0));  // world.css keeps #link clear of the row
   }
 
+  // The figure on a button that counts something waiting, kept up as the count changes.
+  function paintCounts() {
+    for (const tool of screen?.tools ?? []) {
+      const made = tool.count && buttons.get(tool.id);
+      if (!made) continue;
+      const n = tool.count();
+      if (made.dataset.count === String(n || '')) continue;
+      made.dataset.count = n || '';
+      made.setAttribute('aria-label', n ? `${tool.name}: ${n} waiting` : tool.name);
+    }
+  }
+
   function paintSheet() {
     const head = document.createElement('header');
     const title = document.createElement('h2');
@@ -219,6 +235,7 @@ export function createCorner({ typing }) {
       if (next !== screen) close();
       screen = next;
       paintRow();
+      paintCounts();
     },
     open,
     close,

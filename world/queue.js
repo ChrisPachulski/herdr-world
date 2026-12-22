@@ -81,13 +81,14 @@ export function deskCards(state) {
   }
   return [...cards.values()].map((card) => {
     const members = card.members.sort((a, b) => a.agent.since - b.agent.since || a.agent.key.localeCompare(b.agent.key));
-    const folders = new Set(members.map((member) => `${member.machine.id}:${member.agent.folder}`));
     return {
       ...card,
       members,
       since: members[0].agent.since,
       approx: members[0].agent.approx,
-      folders: folders.size,
+      // How far apart the sessions of one card are: on how many machines, in how many folders.
+      machines: new Set(members.map((member) => member.machine.id)).size,
+      folders: new Set(members.map((member) => member.agent.folder)).size,
       answers: answersOf(card.dialog),
       sig: members.map((member) => `${member.agent.key}:${member.agent.seq}:${member.agent.dialog?.revision ?? ''}`).join('|'),
     };

@@ -333,3 +333,115 @@ test('a waiting session does not cover the destination machine at narrow widths'
   assert.equal(await page.locator('#panel-now-line').evaluate((p) => p.scrollWidth <= p.clientWidth), true);
   assert.deepEqual(errors, []);
 });
+
+// ---- the answering desk ----
+// Both made-up sessions wait on the same question in the same folder, so they are one card.
+async function atDesk(t, screens = ['Read A?\n1. Yes\n2. No', 'Read A?\n1. Yes\n2. No']) {
+  const seen = await visit(t);
+  const { page, state, save, open } = seen;
+  state.agents[1].agent_status = 'blocked';
+  state.agents[1].state_change_seq = 5;
+  [state.screens['w1:p1'], state.screens['w1:p2']] = screens;
+  save();
+  await page.route('**/world/hangar.js', (route) => route.abort());
+  await open('');
+  await page.waitForFunction(() => document.title.startsWith('(2)'));
+  await page.keyboard.press('i');
+  await page.locator('#desk .desk-card .desk-keys').first().waitFor();
+  // Keep pressing until the moment a newly shown question's answers are dead has passed.
+  const pick = async (key = '1') => {
+    for (let i = 0; i < 25 && !(await page.locator('.desk-confirm').count()); i++) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(70);
+    }
+    assert.equal(await page.locator('.desk-confirm').count(), 1);
+  };
+  return { ...seen, pick };
+}
+
+test('the desk joins the same question into one card, names every session before sending, and takes two keys', { timeout: 60000 }, async (t) => {
+  const { page, inputs, errors, pick } = await atDesk(t);
+  assert.equal(await page.locator('#desk .desk-card').count(), 1);
+  assert.deepEqual(await page.locator('#desk .desk-dest b').allInnerTexts(), ['Alpha', 'Beta']);
+  assert.match(await page.locator('#desk .desk-who').innerText(), /2 sessions ask this/);
+  await pick();
+  assert.equal(await page.locator('.desk-confirm').innerText(), 'Enter sends \u201c1 Yes\u201d to 2 sessions: Alpha in Synthetic on DEMO; Beta in Synthetic on DEMO. Any other key drops it.');
+  assert.deepEqual(inputs(), [], 'one key sends nothing');
+  await page.keyboard.press('x');
+  assert.equal(await page.locator('.desk-confirm').count(), 0, 'any other key drops the pick');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  assert.deepEqual(inputs(), [], 'Enter alone sends nothing');
+  await pick();
+  const answers = Promise.all([0, 1].map(() => page.waitForResponse((r) => r.url().endsWith('/api/keys'))));
+  await page.keyboard.press('Enter');
+  assert.deepEqual((await answers).map((r) => r.status()), [200, 200]);
+  assert.deepEqual(inputs().map((sent) => [sent.cmd, sent.pane, sent.args]).sort(), [['send-keys', 'w1:p1', ['1']], ['send-keys', 'w1:p2', ['1']]]);
+  assert.deepEqual(errors, []);
+});
+
+test('a question that changes under a pick on the desk drops it, and the two questions become two cards', { timeout: 60000 }, async (t) => {
+  const { page, state, save, inputs, errors, pick } = await atDesk(t);
+  await pick();
+  // Herdr counts no change of state here: the bridge finds the new question by reading again.
+  state.screens['w1:p2'] = 'Delete B?\n1. Yes\n2. No';
+  save();
+  await page.waitForFunction(() => document.querySelectorAll('#desk .desk-card').length === 2, null, { timeout: 20000 });
+  assert.equal(await page.locator('.desk-confirm').count(), 0);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  assert.deepEqual(inputs(), []);
+  assert.deepEqual(await page.locator('#desk .desk-question').allInnerTexts(), ['Read A?', 'Delete B?']);
+  assert.deepEqual(errors, []);
+});
+
+test('a click on a desk answer for several sessions only picks it; with one taken out it goes to the other alone', { timeout: 60000 }, async (t) => {
+  const { page, inputs, errors } = await atDesk(t);
+  await page.waitForTimeout(700);
+  await page.locator('#desk .desk-keys [data-key="1"]').click();
+  await page.locator('.desk-go').waitFor();
+  assert.equal(await page.locator('.desk-go').innerText(), 'Send to 2 sessions');
+  assert.deepEqual(inputs(), []);
+  // Space or Enter with the keyboard on an answer button must not press it.
+  await page.locator('#desk .desk-keys [data-key="2"]').focus();
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(300);
+  assert.deepEqual(inputs(), []);
+  await page.getByRole('checkbox', { name: /Beta/ }).uncheck();
+  assert.equal(await page.locator('.desk-confirm').count(), 0, 'changing who it goes to drops the pick');
+  const answer = page.waitForResponse((r) => r.url().endsWith('/api/keys'));
+  await page.locator('#desk .desk-keys [data-key="2"]').click();
+  assert.equal((await answer).status(), 200);
+  assert.deepEqual(inputs().map((sent) => [sent.pane, sent.args]), [['w1:p1', ['2']]]);
+  assert.deepEqual(errors, []);
+});
+
+test('Esc leaves the desk without answering, its button counts who waits, and a window opened from it closes back onto it', { timeout: 60000 }, async (t) => {
+  const { page, inputs, errors, pick } = await atDesk(t, ['Read A?\n1. Yes\n2. No', 'Read C?\n1. Yes\n2. No']);
+  assert.equal(await page.locator('#desk .desk-card').count(), 2);
+  await pick();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.desk-confirm').count(), 0);
+  assert.ok(await page.locator('#desk').isVisible(), 'the first Esc only drops the pick');
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('#desk').isHidden());
+  const button = page.locator('#corner button[aria-label^="Answering desk"]');
+  assert.equal(await button.getAttribute('data-count'), '2');
+  await button.click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('o');
+  await page.locator('#panel-question').waitFor();
+  assert.equal(await page.locator('#panel-question').innerText(), 'Read C?');
+  assert.ok(await page.locator('#desk').isHidden());
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('#desk').isVisible());
+  assert.ok(await page.locator('#panel').isHidden());
+  // Systems, over the desk, lists the desk's own keys and takes Esc first.
+  await page.keyboard.press('y');
+  await page.locator('#systems').waitFor();
+  assert.match(await page.locator('#systems').innerText(), /THE ANSWERING DESK/i);
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('#desk').isVisible());
+  assert.deepEqual(inputs(), []);
+  assert.deepEqual(errors, []);
+});

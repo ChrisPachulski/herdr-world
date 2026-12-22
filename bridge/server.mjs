@@ -60,6 +60,7 @@ const PACE = {
 const SOURCES_EVERY = 60000;                        // ms between re-reads of the saved machine list
 const METER_EVERY = 45000;                          // ms before an agent's status line is read again
 const METER_GAP = 2500;                             // ms between two such reads on one machine
+const DIALOG_EVERY = 8000;                          // ms before a waiting agent's question is read again, while a page is open
 const CALL_TIMEOUT = 10000;
 const POLL_TIMEOUT = 20000;                         // ms a machine's snapshot may take: a loaded Mac answers late, not never
 const TOKEN = crypto.randomBytes(24).toString('hex');
@@ -1084,12 +1085,33 @@ async function readMeter(machine) {
   publish();
 }
 
+const dialogAt = new Map();                         // agent key -> when its question was last read
+
 async function readDialog(machine, agent) {
+  dialogAt.set(agent.key, Date.now());
   const screen = await dialogs.read(agent, () => run(['agent', 'read', agent.pane, '--source', 'visible', '--lines', '120'], label(machine)));
   if (screen !== null) keepMeter(agent, screen);
   const dialog = dialogs.get(agent);
   if (dialog && !dialog.error) ledger.asked(waitId(machine.id, agent.pane, agent.seq), agent.kind, dialog, { machine: machine.id, folder: agent.folder }, Date.now());
   publish();
+}
+
+// A question can change on a waiting agent's screen without Herdr counting a change of state: a
+// pointer moves down a list, or the agent draws another prompt in the same breath. So while a
+// page is open each waiting agent's question is read again every DIALOG_EVERY ms, one read at a
+// time on a machine; a read that finds the same screen leaves the owner's pick standing.
+async function rereadDialog(machine) {
+  const now = Date.now();
+  const due = machine.workspaces.flatMap((workspace) => workspace.agents)
+    .filter((agent) => agent.status === 'blocked' && !sendingKeys.has(agent.key) && now - (dialogAt.get(agent.key) ?? 0) > DIALOG_EVERY)
+    .sort((a, b) => (dialogAt.get(a.key) ?? 0) - (dialogAt.get(b.key) ?? 0))[0];
+  if (!due) return;
+  machine.asking = true;
+  try {
+    await readDialog(machine, due);
+  } finally {
+    machine.asking = false;
+  }
 }
 
 // One agent as the page is told about it. `fresh` is true on the first look at a machine,
@@ -1183,7 +1205,7 @@ async function poll(machine) {
     const live = new Set(machine.workspaces.flatMap((workspace) => workspace.agents.map((agent) => agent.key)));
     // A pane that went away while it waited: its wait ends here, answered by nobody.
     for (const [key, mark] of held) if (key.startsWith(`${machine.id}/`) && !live.has(key) && mark.status === 'blocked') ledger.ended(waitId(machine.id, key.slice(machine.id.length + 1), mark.seq), 'gone', now);
-    for (const known of [held, meters, origins]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) {
+    for (const known of [held, meters, origins, dialogAt]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) {
       known.delete(key);
       dialogs.delete(key);
     }
@@ -2199,6 +2221,7 @@ async function tick() {
     if (ownBridge(machine) && !machine.logging && now >= (machine.nextLog ?? 0)) readTheirLog(machine);
     // Status lines are only read while somebody has the world open.
     if (clients.size && machine.online && !machine.metering && now >= (machine.nextMeter ?? 0)) readMeter(machine);
+    if (clients.size && machine.online && !machine.asking) rereadDialog(machine);
   }
   if (askModel && !naming && now >= nextNaming) nameNext();
 }
