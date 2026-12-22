@@ -159,13 +159,13 @@ The bridge sends its scripts, styles and models gzip-compressed to a browser tha
 
 ## Over plain tmux
 
-Without Herdr, the bridge can look at a tmux server. `bridge/herdr-tmux.mjs` answers the calls the bridge makes to Herdr, and needs nothing but Node here and tmux on each machine (tested with tmux 3.6b, Claude Code 2.1.354 and Codex 0.177.1 on macOS).
+Without Herdr, the bridge can look at a tmux server. `bridge/herdr-tmux.mjs` answers the calls the bridge makes to Herdr, and needs nothing but Node here and tmux on each machine (tested with tmux 3.6b, Claude Code 2.1.355 and Codex 0.177.1 on macOS).
 
 ```sh
 HERDR_BIN="$PWD/bridge/herdr-tmux.mjs" node bridge/server.mjs
 ```
 
-A tmux session is a space and its windows are the sessions aboard. A pane counts as a session when a known coding agent is in the foreground of its terminal. tmux does not say what an agent is doing, so that is read from its screen: Claude Code's and Codex's are known, and any screen that does not show its state is shown as unsure. Nothing is typed into Claude Code or Codex while its input box cannot be found, and a key meant for one question is refused once another is up.
+A tmux session is a space and its windows are the sessions aboard. A pane counts as a session when a known coding agent is in the foreground of its terminal. tmux does not say what an agent is doing, so that is read from its screen: Claude Code's and Codex's are known, and any screen that does not show its state (a transcript, or a list of commands open over the input box) is shown as unsure. Nothing is typed into Claude Code or Codex while its input box cannot be found, and a key meant for one question is refused once another is up.
 
 tmux holds what has to be remembered (when a state last changed, the names given on the page) as options named `@herdr_world_…` on its own panes and sessions. `HERDR_TMUX_SOCKET` picks another server than tmux's default: a name as for `tmux -L`, or a path as for `tmux -S`.
 
@@ -183,7 +183,7 @@ Use `node tests/run.mjs fast` for the bridge and session interface. Use `node te
 
 For the optional browser checks, run `node tests/browser.mjs` with Playwright and Chromium available. `PLAYWRIGHT_MODULE` can point to an existing Playwright module entry file and `CHROMIUM` to a browser executable. These tests start a loopback bridge with a temporary home, simulated panes and a stand-in CLI. No running Herdr session is needed.
 
-`HERDR_WORLD_FIXTURE=tmux` before either command runs the tests that use simulated panes over a real tmux server of their own, through `bridge/herdr-tmux.mjs`.
+`HERDR_WORLD_FIXTURE=tmux` before either command runs the tests that use simulated panes over a real tmux server of their own, through `bridge/herdr-tmux.mjs`. `tests/tmux-fleet.test.mjs` does every action of the page on a second machine reached by a stand-in for ssh; `HERDR_WORLD_SSH_TEST=localhost` sends it through the real one.
 
 You can also run the tests and ship checker directly.
 
