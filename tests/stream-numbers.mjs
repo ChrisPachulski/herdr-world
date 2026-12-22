@@ -7,26 +7,30 @@ import { loadavg } from 'node:os';
 import { simulate, nap, percentile } from './simfleet.mjs';
 
 const [open = 120, closed = 120, blocks = 40] = process.argv.slice(2, 5).map(Number);
-const sim = await simulate({ remotes: 4, down: [4], ...(process.argv[5] && { bridge: process.argv[5] }) });
-const cpu = () => execFileSync('ps', ['-o', 'time=', '-p', String(sim.child.pid)]).toString().trim().split(/[:-]/).reduce((sum, part) => sum * 60 + Number(part), 0);
+const sim = await simulate({ remotes: 4 });
+const bridge = await sim.bridge({ server: process.argv[5] });
+const cpu = () => execFileSync('ps', ['-o', 'time=', '-p', String(bridge.child.pid)]).toString().trim().split(/[:-]/).reduce((sum, part) => sum * 60 + Number(part), 0);
 const load = () => `load ${loadavg().map((n) => n.toFixed(0)).join(' ')}`;
 const kinds = (starts) => Object.entries(starts.reduce((sum, { file, args }) => {
-  const words = [file.split('/').pop(), ...args.filter((arg) => !/^--machine$|^[A-Z]+$|^-o$|=|^-/.test(arg)).slice(0, 2)].join(' ').slice(0, 40);
+  const words = [file.split('/').pop(), ...args.filter((arg) => /^-[GMO]$/.test(arg) || !/^[A-Z]+$|=|^-|^\//.test(arg)).slice(0, 2)].join(' ').slice(0, 40);
   return { ...sum, [words]: (sum[words] ?? 0) + 1 };
 }, {})).map(([kind, n]) => `${kind}: ${n}`).join(', ');
 async function span(name, seconds) {
   const [from, spent] = [Date.now(), cpu()];
   await nap(seconds * 1000);
-  const starts = sim.starts(from);
+  const starts = bridge.starts(from);
   console.log(`${name}: ${starts.length} process starts in ${seconds} s, ${Math.round((starts.length * 3600) / seconds)} an hour; bridge processor ${(((cpu() - spent) / seconds) * 100).toFixed(2)}% (${load()})`);
   console.log(`  ${kinds(starts)}`);
 }
 const show = (name, list) => list.length && console.log(`${name}: ${list.length} blocks, median ${percentile(list, 0.5)} ms, 99th percentile ${percentile(list, 0.99)} ms, worst ${Math.max(...list)} ms (${load()})`);
 
 try {
-  const page = await sim.page();
-  await page.until((now) => ['alpha', 'bravo', 'charlie', 'delta'].every((id) => now.machine(id)?.online), 30000);
+  const page = await bridge.page();
+  await page.until((now) => ['alpha', 'bravo', 'charlie', 'delta', 'echo'].every((id) => now.machine(id)?.online), 30000);
+  // One machine is seen, then goes to sleep for the rest of the run.
   await nap(3000);
+  sim.link(4, 'down');
+  await page.until((now) => !now.machine('echo').online, 120000);
   const delays = [[], [], [], []];
   let missed = 0;
   for (let n = 0; n < blocks; n += 1) {

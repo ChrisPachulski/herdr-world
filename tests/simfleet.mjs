@@ -6,8 +6,8 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { hostname, tmpdir } from 'node:os';
-import { createServer, connect } from 'node:net';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -138,7 +138,11 @@ export class Herdr {
         socket.write(this.faults.half ? line.slice(0, 20) : line);
       }
     }, 100);
-    socket.on('close', () => clearInterval(look));
+    this.watching = (this.watching ?? 0) + 1;
+    socket.on('close', () => {
+      clearInterval(look);
+      this.watching -= 1;
+    });
   }
 }
 
@@ -165,7 +169,7 @@ async function reach(dir, patience, text, code) {
 const HERDR = `#!/usr/bin/env node
 const WHAT = 'herdr';${SHARED}
 const fleet = JSON.parse(readFileSync(join(top, 'machines.json'), 'utf8'));
-let machine = fleet[0];
+let machine = fleet.find((item) => item.dir === process.env.SIM_DIR) ?? fleet[0];
 if (argv[0] === '--machine') {
   machine = fleet.find((item) => item.label === argv[1]);
   argv.splice(0, 2);
@@ -198,7 +202,7 @@ else fail('{"error":{"code":"unsupported","message":"the simulated herdr does no
 // connection passes through its process and is held while the link is stalled.
 const SSH = `#!/usr/bin/env node
 const WHAT = 'ssh';${SHARED}
-let control = null, master = false, order = null, forward = null;
+let settings = false, control = null, master = false, order = null, forward = null;
 const opts = {};
 while (argv[0]?.startsWith('-')) {
   const flag = argv.shift();
@@ -207,12 +211,13 @@ while (argv[0]?.startsWith('-')) {
   else if (flag === '-O') order = argv.shift();
   else if (flag === '-L') forward = argv.shift();
   else if (flag === '-o') { const [key, value] = argv.shift().split('='); opts[key] = value; }
-  else if (flag === '-G') { console.log('hostname 127.0.0.1\\nport 1'); process.exit(0); }
+  else if (flag === '-G') settings = true;
 }
 const target = argv.shift();
 const fleet = JSON.parse(readFileSync(join(top, 'machines.json'), 'utf8'));
 const machine = fleet.find((item) => item.target === target);
 if (!machine) fail('ssh: Could not resolve hostname', 255);
+if (settings) { console.log('hostname 127.0.0.1\\nport ' + machine.port); process.exit(0); }
 const held = async (chunk, to) => { while (link(machine.dir) === 'stall') await nap(20); if (link(machine.dir) === 'down') process.exit(255); to(chunk); };
 const pass = (from, to) => { let last = Promise.resolve(); from.on('data', (chunk) => { last = last.then(() => held(chunk, (c) => to.write(c))); }); from.on('end', () => { last = last.then(() => held(null, () => to.end())); }); from.on('error', () => to.destroy?.()); };
 if (order) {
@@ -231,7 +236,7 @@ if (order) {
     });
   }).listen(control);
   const home = join(top, machine.dir);
-  const child = spawn('/bin/sh', ['-c', argv.join(' ')], { env: { PATH: join(top, 'bin') + ':' + process.env.PATH, HOME: home }, stdio: ['pipe', 'pipe', 'inherit'] });
+  const child = spawn('/bin/sh', ['-c', argv.join(' ')], { env: { PATH: join(top, 'bin') + ':' + process.env.PATH, HOME: home, SIM_DIR: machine.dir }, stdio: ['pipe', 'pipe', 'inherit'] });
   child.stdin.on('error', () => {});
   pass(process.stdin, child.stdin);
   pass(child.stdout, process.stdout);
@@ -251,53 +256,72 @@ ChildProcess.prototype.spawn = function (options) {
 
 const linesOf = (file) => (existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []);
 
-// `remotes` machines beside this one, `agents` sessions on each. `bridge` is the server file to
-// run, so two versions can be compared; `env` is added to its environment.
-export async function simulate({ remotes = 3, agents = 4, bridge = fileURLToPath(new URL('bridge/server.mjs', root)), env = {}, down = [] } = {}) {
+// `remotes` machines beside this one, `agents` sessions on each; `down` names those that do not
+// answer from the start. `ssh` is a command to run in place of the simulated one. Bridges are
+// started on it with `bridge`: more than one can watch the same machines, to be compared.
+export async function simulate({ remotes = 3, agents = 4, down = [], ssh = null } = {}) {
   const top = mkdtempSync(join(tmpdir(), 'hs-'));
   const names = ['ALPHA', 'BRAVO', 'CHARLIE', 'DELTA', 'ECHO'].slice(0, remotes + 1);
   const machines = names.map((name, i) => new Herdr(name, join(top, `m${i}`), agents));
+  // A machine's ssh port takes connections while its link is up, which is what a knock asks.
+  const ports = machines.map(() => createServer((socket) => socket.on('error', () => {}).end()));
+  for (const [i, port] of ports.entries()) {
+    port.listen(0, '127.0.0.1');
+    await once(port, 'listening');
+    machines[i].port = port.address().port;
+  }
   const link = (i, state) => {
+    if (state !== 'up') ports[i].close();
+    else if (!ports[i].listening) ports[i].listen(machines[i].port, '127.0.0.1');
     writeFileSync(join(top, `m${i}`, 'link.part'), state);
     renameSync(join(top, `m${i}`, 'link.part'), join(top, `m${i}`, 'link'));
   };
   for (const i of down) link(i, 'down');
   for (const machine of machines) await machine.start();
-  writeFileSync(join(top, 'machines.json'), JSON.stringify(names.map((label, i) => ({ label, target: `someone@m${i}`, dir: `m${i}` }))));
+  writeFileSync(join(top, 'machines.json'), JSON.stringify(names.map((label, i) => ({ label, target: `someone@m${i}`, dir: `m${i}`, port: machines[i].port }))));
   const fleet = JSON.parse(readFileSync(new URL('fleet.example.json', root)));
   const host = hostname().split('.')[0].toLowerCase();
   writeFileSync(join(top, 'fleet.json'), JSON.stringify({ ...fleet, names: false, machines: names.map((name, i) => ({ ...fleet.machines[i], id: name.toLowerCase(), name, short: name, bridge: i > 0, match: i ? [name.toLowerCase()] : [host] })) }));
   names.forEach((name, i) => i && writeFileSync(join(top, `m${i}`, '.config', 'herdr-world', 'berths.json'), JSON.stringify({ [name.toLowerCase()]: {} })));
   mkdirSync(join(top, 'bin'));
   for (const [name, body] of [['herdr.mjs', HERDR], ['ssh.mjs', SSH]]) writeFileSync(join(top, name), body, { mode: 0o700 });
-  for (const name of ['herdr', 'ssh']) writeFileSync(join(top, 'bin', name), `#!/bin/sh\nexec "${process.execPath}" "${join(top, name)}.mjs" "$@"\n`, { mode: 0o700 });
+  for (const name of ['herdr', 'ssh']) writeFileSync(join(top, 'bin', name), `#!/bin/sh\nexec ${name === 'ssh' && ssh ? ssh : `"${process.execPath}" "${join(top, name)}.mjs"`} "$@"\n`, { mode: 0o700 });
   writeFileSync(join(top, 'count.mjs'), COUNT);
-  const socket = createServer();
-  socket.listen(0, '127.0.0.1');
-  await once(socket, 'listening');
-  const { port } = socket.address();
-  await new Promise((resolve) => socket.close(resolve));
-  const base = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath, ['--import', join(top, 'count.mjs'), bridge], {
-    env: { PATH: `${join(top, 'bin')}:${process.env.PATH}`, HOME: join(top, 'm0'), TMPDIR: top, PORT: String(port), HERDR_BIN: join(top, 'bin', 'herdr'), HERDR_WORLD_NAMES: 'off', HERDR_WORLD_ANY_ACCOUNT: '1', HERDR_WORLD_FLEET: join(top, 'fleet.json'), HERDR_WORLD_KEEP: join(top, 'keep'), SIM_COUNT: join(top, 'counted'), ...env },
-  });
-  const closed = once(child, 'close');
-  let log = '';
-  child.stderr.on('data', (chunk) => { log += chunk; });
-  await new Promise((resolve, reject) => {
-    child.stdout.on('data', (chunk) => { log += chunk; if (log.includes(base)) resolve(); });
-    child.once('close', () => reject(new Error(log || 'Bridge stopped at startup')));
-  });
-  return {
-    top, base, machines, child, link,
-    log: () => log,
-    // Every process the bridge itself has started since `since`.
-    starts: (since = 0) => linesOf(join(top, 'counted')).filter((entry) => entry.at >= since),
-    page: () => openPage(base),
-    async end() {
+  const running = [];
+
+  async function bridge({ server = fileURLToPath(new URL('bridge/server.mjs', root)), env = {}, keep = `keep${running.length}` } = {}) {
+    const socket = createServer();
+    socket.listen(0, '127.0.0.1');
+    await once(socket, 'listening');
+    const { port } = socket.address();
+    await new Promise((resolve) => socket.close(resolve));
+    const base = `http://127.0.0.1:${port}`;
+    const counted = join(top, `counted${port}`);
+    const child = spawn(process.execPath, ['--import', join(top, 'count.mjs'), server], {
+      env: { PATH: `${join(top, 'bin')}:${process.env.PATH}`, HOME: join(top, 'm0'), TMPDIR: top, PORT: String(port), HERDR_BIN: join(top, 'bin', 'herdr'), HERDR_WORLD_NAMES: 'off', HERDR_WORLD_ANY_ACCOUNT: '1', HERDR_WORLD_FLEET: join(top, 'fleet.json'), HERDR_WORLD_KEEP: join(top, keep), SIM_COUNT: counted, ...env },
+    });
+    const closed = once(child, 'close');
+    let log = '';
+    child.stderr.on('data', (chunk) => { log += chunk; });
+    const stop = async () => {
       child.kill();
       await closed;
+    };
+    running.push(stop);
+    await new Promise((resolve, reject) => {
+      child.stdout.on('data', (chunk) => { log += chunk; if (log.includes(base)) resolve(); });
+      child.once('close', () => reject(new Error(log || 'Bridge stopped at startup')));
+    });
+    // `starts`: every process this bridge has started itself, since `from`.
+    return { base, child, stop, log: () => log, starts: (from = 0) => linesOf(counted).filter((entry) => entry.at >= from), page: () => openPage(base) };
+  }
+
+  return {
+    top, machines, link, bridge,
+    async end() {
+      for (const stop of running) await stop();
       for (const machine of machines) await machine.stop().catch(() => {});
+      for (const port of ports) port.close();
       rmSync(top, { recursive: true, force: true });
     },
   };

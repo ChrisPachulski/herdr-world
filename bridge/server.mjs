@@ -33,6 +33,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { meterOf, plainOf } from '../world/screen.js';
 import { createDialogs, createStream, indexSnapshot } from './live.mjs';
+import { changed, createFar, createKnock, socketDir } from './far.mjs';
 import { asRequest, createLine, first } from './line.mjs';
 import { createPacked } from './packed.mjs';
 export { parseDialog } from './live.mjs';
@@ -63,6 +64,8 @@ const PACE = {
 const LINES = process.env.HERDR_WORLD_LINE !== 'off';
 const LEAD = 1000;
 const SMALL_NEWS = { watched: 400, idle: 5000 };    // ms from one look to the next for news that is not a change of state
+const KNOCK_EVERY = 5000;                           // ms between knocks at a machine that does not answer (bridge/far.mjs)
+const ANYWAY = 10;                                  // a machine that does not answer a knock is asked in full after this many times its usual pause
 const SOURCES_EVERY = 60000;                        // ms between looks at whether the saved machine list has changed
 const SOURCES_ANYWAY = 300000;                      // ms after which the list is read again though its file looks the same
 const METER_EVERY = 45000;                          // ms before an agent's status line is read again
@@ -275,39 +278,98 @@ let herdrMissing = false;                           // the herdr command could n
 
 // ---- the lines ----
 const lines = new Map();                            // a machine's label, '' for this one -> its line
+const fars = new Map();                             // an ssh target -> the ssh to it that is kept open
+const knocks = new Map();                           // an ssh target -> whether it can be reached
+const reachedFile = path.join(keepDir, 'reached.json');  // the ssh targets whose port was seen to answer
+let sockets = null;                                 // the folder of the shared connections' sockets
 
-// Where Herdr's socket on this machine is, as the herdr command says: asked once, and again after
-// five tries at that path have failed. A herdr that does not say has no line.
-function localSocket() {
-  let path = null;
-  return async (tries) => {
-    if (!path || tries % 5 === 4) {
-      path = null;
-      path = JSON.parse(await start(['status', '--json'], null, CALL_TIMEOUT)).server?.socket ?? null;
-    }
-    if (!path) throw new Error('Herdr did not say where its socket is');
-    return path;
+function knockOf(target) {
+  if (!knocks.has(target)) {
+    knocks.set(target, createKnock(target, {
+      right: readJsonOr(reachedFile, {})[target] === true,
+      remember: (right) => {
+        try {
+          mkdirSync(keepDir, { recursive: true, mode: PRIVATE_DIR });
+          keepFile(reachedFile, `${JSON.stringify({ ...readJsonOr(reachedFile, {}), [target]: right }, null, 2)}\n`);
+        } catch (error) {
+          console.error(`could not save ${reachedFile}: ${error.message}`);
+        }
+      },
+    }));
+  }
+  return knocks.get(target);
+}
+
+// The line to another machine: its Herdr's socket, brought here by the ssh that is kept open to it.
+// Opening that ssh starts a process, so where a knock cannot say whether the machine is there it
+// is tried less and less often; a try costs nothing while the ssh is open or the knock is good.
+function remoteLine(machine) {
+  const { target, session } = machine.source;
+  sockets ??= socketDir();
+  const far = createFar({ target, session, dir: sockets, onDown: (why) => lines.get(machine.source.label)?.drop(why) });
+  const knock = knockOf(target);
+  fars.set(target, far);
+  const line = createLine({
+    find: async () => {
+      if (!far.up && (await knock.knock()) === false) throw new Error('it cannot be reached');
+      return far.socket();
+    },
+    pause: (tries) => (far.up || knock.right ? Math.min(250 * 2 ** tries, KNOCK_EVERY) : Math.min(1000 * 2 ** tries, 300000)),
+    ...hearing(machine),
+  });
+  const close = line.close;
+  line.close = () => {
+    fars.delete(target);
+    close();
+    far.close();
   };
+  return line;
+}
+
+const hearing = (machine) => ({
+  onUp: () => {
+    machine.nextTold = 0;
+    poll(machine);
+  },
+  onNews: (urgent) => news(machine, urgent),
+  onDown: (why) => console.log(`the line to ${machine.id} ended (${why}); it is polled until the line is back`),
+});
+
+// Where Herdr's socket on this machine is, as the herdr command says: asked once, and again when
+// that path has not answered for a while. A herdr that does not say has no line.
+const SOCKET_AGAIN = 300000;                        // ms between such questions while the line is down
+function localLine(machine) {
+  let socket = null;
+  let asked = 0;
+  return createLine({
+    find: async (tries) => {
+      if (!socket || (tries > 2 && Date.now() - asked > SOCKET_AGAIN)) {
+        asked = Date.now();
+        socket = JSON.parse(await start(['status', '--json'], null, CALL_TIMEOUT)).server?.socket ?? socket;
+      }
+      if (!socket) throw new Error('Herdr did not say where its socket is');
+      return socket;
+    },
+    // A try at a known socket costs nothing; a herdr that does not say is asked less and less often.
+    pause: (tries) => Math.min(250 * 2 ** tries, socket ? 1000 : 300000),
+    ...hearing(machine),
+  });
 }
 
 // Open a line to each machine that has a source, and close those to machines that have none now.
 function openLines() {
   if (!LINES) return;
-  const wanted = new Map(fleet.filter((machine) => machine.source.kind === 'local').map((machine) => [label(machine) ?? '', machine]));
-  for (const [name, line] of lines) if (!wanted.has(name)) {
+  const wanted = new Map(fleet.filter((machine) => machine.source.kind === 'local' || machine.source.target).map((machine) => [label(machine) ?? '', machine]));
+  for (const [name, line] of lines) {
+    if (wanted.has(name) && line.source === JSON.stringify(wanted.get(name).source)) continue;
     lines.delete(name);
     line.close();
   }
   for (const [name, machine] of wanted) {
     if (lines.has(name)) continue;
-    lines.set(name, createLine({
-      find: localSocket(),
-      // A herdr that does not know the question is asked less and less often.
-      pause: (tries) => Math.min(250 * 2 ** tries, 300000),
-      onUp: () => poll(machine),
-      onNews: (urgent) => news(machine, urgent),
-      onDown: (why) => console.log(`the line to ${machine.id} ended (${why}); it is polled until the line is back`),
-    }));
+    const line = machine.source.kind === 'local' ? localLine(machine) : remoteLine(machine);
+    line.source = JSON.stringify(machine.source);
+    lines.set(name, line);
   }
 }
 
@@ -370,7 +432,7 @@ async function resolveSources() {
 export function sourceFor(machine, host, saved) {
   const hit = saved.find((entry) => entry.enabled && machine.match.includes(entry.label.toLowerCase()));
   if (machine.match.includes(host)) return { kind: 'local' };
-  if (hit) return { kind: 'remote', label: hit.label, target: hit.target };
+  if (hit) return { kind: 'remote', label: hit.label, target: hit.target, ...(hit.session && hit.session !== 'default' && { session: hit.session }) };
   return { kind: 'none' };
 }
 
@@ -742,7 +804,7 @@ function readClaims() {
 
 function ssh(target, command, timeout = 15000) {
   return new Promise((resolve, reject) => {
-    execFile('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', target, command], { timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile('ssh', [...(fars.get(target)?.through() ?? []), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', target, command], { timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) reject(new Error((stderr || '').trim().split('\n').pop() || (error.killed ? 'no answer in time' : 'no answer')));
       else resolve(stdout);
     });
@@ -766,7 +828,7 @@ const PASTES = ['.cache', 'herdr-world', 'pastes'];
 // the files 0600. Other bridges read berths.json over ssh as the same account, which still works.
 export const PRIVATE_DIR = 0o700;
 export const PRIVATE_FILE = 0o600;
-export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json', 'graphics.json'];
+export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json', 'graphics.json', 'reached.json'];
 
 // At start-up, shut what an older bridge left open: the keep folder, its claims and the pasted
 // images, folders and the bridge's own files in them. Anything else found there is left alone.
@@ -862,7 +924,7 @@ export function keepPaste(bytes, name, folder = path.join(os.homedir(), ...PASTE
 // Run a command over ssh with `bytes` on its standard input.
 function sshWrite(target, command, bytes, timeout = 60000) {
   return new Promise((resolve, reject) => {
-    const child = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', target, command], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn('ssh', [...(fars.get(target)?.through() ?? []), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', target, command], { stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '';
     let said = '';
     const timer = setTimeout(() => child.kill(), timeout);
@@ -955,11 +1017,28 @@ function deputyFor(machine) {
   return first && first.source.kind !== 'local' ? first : null;
 }
 
-// Read another machine's own pairings from its bridge's file.
+// The text of a machine's pairings file: over the ssh that is kept open to it, which sends it only
+// when it has changed, or else by an ssh of its own. Null when it is as it was.
+const PAIRINGS = '~/.config/herdr-world/berths.json';
+async function pairingsOf(machine) {
+  const { target } = machine.source;
+  const far = fars.get(target);
+  if (!far?.up) {
+    if (far && (await knockOf(target).knock()) === false) throw new Error('it cannot be reached');
+    return ssh(target, `cat ${PAIRINGS}`, POLL_TIMEOUT);
+  }
+  const text = await far.tell(changed(PAIRINGS, !told.has(machine.id) || machine.toldMisses > 0), POLL_TIMEOUT);
+  return text.trim() === 'same' ? null : text.slice(text.indexOf('\n') + 1);
+}
+
+// Read another machine's own pairings from its bridge's file. While it cannot be read it is tried
+// less and less often, and again at once when the machine is back.
 async function readTold(machine) {
   machine.telling = true;
   try {
-    const read = JSON.parse(await ssh(machine.source.target, 'cat ~/.config/herdr-world/berths.json', POLL_TIMEOUT));
+    const text = await pairingsOf(machine);
+    const read = text === null ? told.get(machine.id).all : JSON.parse(text);
+    machine.toldMisses = 0;
     const was = told.get(machine.id);
     told.set(machine.id, { at: Date.now(), kept: read[machine.id] ?? {}, all: read });
     if (!was) console.log(`reading ${machine.id}'s pairings from its own bridge`);
@@ -967,8 +1046,10 @@ async function readTold(machine) {
   } catch (error) {
     if (machine.toldError !== error.message) console.error(`WARNING: could not read ${machine.id}'s pairings, so its spaces are berthed here by this bridge's rule: ${error.message}`);
     machine.toldError = error.message;
+    machine.toldMisses = (machine.toldMisses ?? 0) + 1;
   }
-  machine.nextTold = Date.now() + (clients.size ? TOLD_EVERY.watched : TOLD_EVERY.idle);
+  const usual = clients.size ? TOLD_EVERY.watched : TOLD_EVERY.idle;
+  machine.nextTold = Date.now() + (LINES && machine.toldMisses ? Math.max(usual, Math.min(TOLD_FRESH, usual * 2 ** (machine.toldMisses - 1))) : usual);
   machine.telling = false;
   if (machine.online) berth(machine);
   publish();
@@ -1209,6 +1290,31 @@ export function failed(machine, error, now, rate) {
   return { online: false, error, misses, workspaces, nextPoll: now + rate.retry };
 }
 
+// A machine answers again: open its line now, not when the pause is over, read its pairings, and
+// see whether a knock at it can be believed.
+function backOnline(machine) {
+  machine.nextTold = 0;
+  lines.get(label(machine) ?? '')?.nudge();
+  if (LINES && machine.source.target) knockOf(machine.source.target).check();
+}
+
+// A machine that does not answer is knocked at before it is asked in full, where a knock can say
+// (bridge/far.mjs), so one that is asleep costs no process each time and is seen soon after it
+// wakes. It is asked in full now and then all the same.
+async function knockFirst(machine) {
+  const now = Date.now();
+  const full = now - (machine.looked ?? 0) > pace().retry * ANYWAY;
+  if (!LINES || full || machine.online || !machine.source.target || !knockOf(machine.source.target).right) {
+    poll(machine);
+    return;
+  }
+  machine.busy = true;
+  const there = await knockOf(machine.source.target).knock();
+  machine.busy = false;
+  if (there === false) machine.nextPoll = now + KNOCK_EVERY;
+  else poll(machine);
+}
+
 // Look at a machine. A line that opens starts a look of its own beside one that hangs, and then
 // the later look is the one that counts: an answer to an earlier one than was last shown is
 // dropped, and so is its failure.
@@ -1244,6 +1350,7 @@ async function poll(machine) {
     machine.panes = snapshot.panes.length;
     machine.tabIds = (snapshot.tabs ?? []).map((tab) => tab.tab_id);
     machine.paneIds = snapshot.panes.map((pane) => pane.pane_id);
+    if (!machine.online) backOnline(machine);
     machine.online = true;
     machine.polled = true;
     machine.lastSeen = now;
@@ -2237,7 +2344,7 @@ async function tick() {
   const now = Date.now();
   for (const machine of fleet) {
     const lead = lines.get(label(machine) ?? '')?.up ? LEAD : 0;
-    if (machine.source.kind !== 'none' && !machine.busy && now >= machine.nextPoll - lead) poll(machine);
+    if (machine.source.kind !== 'none' && !machine.busy && now >= machine.nextPoll - lead) knockFirst(machine);
     if (ownBridge(machine) && !machine.telling && now >= (machine.nextTold ?? 0)) readTold(machine);
     // Status lines are only read while somebody has the world open.
     if (clients.size && machine.online && !machine.metering && now >= (machine.nextMeter ?? 0)) readMeter(machine);

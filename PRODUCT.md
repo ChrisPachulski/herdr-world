@@ -321,8 +321,11 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   first answering bridge in `fleet.json`.
 - When the bridge restarts, an open page reloads itself and comes back where the owner
   stood, unless a reply is half written.
-- The bridge keeps polling at its usual rate. While a machine is online, a change in
-  its last-seen time alone sends no new fleet picture. On disconnect the page gets
+- The bridge hears of changes as they happen, over a line kept open to each machine's Herdr:
+  its socket on this machine, the same socket brought here by one shared ssh for another.
+  Nothing is installed there. Where a line is down or late the machine is polled at the usual
+  rate instead, so the page is never behind what polling alone would show. While a machine is
+  online, a change in its last-seen time alone sends no new fleet picture. On disconnect the page gets
   the last successful time.
 
 ### Not built yet
