@@ -241,6 +241,65 @@ test('a Herdr under load that drops snapshots never leaves a wrong picture stand
   }
 });
 
+test('a read that fails after the line fell and came back does not bring the new line down', async (t) => {
+  const { herdr, line, states, alpha, status } = await rig(t, { every: 5000, deadline: 600 });
+  line.start();
+  await until(() => line.live());
+  // One read is kept waiting past its deadline; meanwhile the line is told its way is gone,
+  // and comes straight back, well before that deadline passes.
+  let slow = 1;
+  herdr.faults.delay = () => (slow-- > 0 ? 1500 : 0);
+  line.kick();
+  await pause(40);
+  line.lost('the way went away');
+  await until(() => line.live(), 2000, 'the line to come back');
+  const falls = states.filter((item) => item.state === 'down').length;
+  await pause(600);                                  // the kept read's deadline passes in here
+  assert.equal(states.filter((item) => item.state === 'down').length, falls, 'the late failure belonged to the line that was');
+  assert.equal(line.live(), true);
+  herdr.set(alpha, 'blocked');
+  await until(() => status(alpha) === 'blocked', 1000);
+});
+
+test('a poll that got through hurries a fallen line back, a few times and no more', async (t) => {
+  const { herdr, line, states } = await rig(t, { every: 100, deadline: 150 });
+  line.start();
+  await until(() => line.live());
+  // Herdr goes, and stays gone long enough for the line's own tries to be far apart.
+  await herdr.stop();
+  await until(() => states.at(-1).state === 'down');
+  await pause(2200);                                 // tries so far at 0.25, 0.5 and 1 s; the next is 2 s off
+  await herdr.start();
+  const tries = line.info().tries;
+  line.nudge();
+  await until(() => line.live(), 1000, 'the hurried try to bring the line up');
+  assert.equal(line.info().tries, tries + 1);
+  // A line that keeps falling soon after it comes up is not hurried for ever.
+  for (let round = 0; round < 8; round += 1) {
+    await herdr.stop();
+    await until(() => !line.live());
+    await herdr.start();
+    line.nudge();
+    await pause(80);
+  }
+  const hurried = line.info().tries;
+  line.nudge();
+  line.nudge();
+  await pause(50);
+  assert.ok(line.info().tries <= hurried + 1, 'the hurrying is spent until the line has stood steady again');
+});
+
+test('a line that has never carried its machine is not hurried at all', async (t) => {
+  const { herdr, line } = await rig(t, { every: 100, deadline: 150 });
+  await herdr.stop();
+  line.start();
+  await pause(400);
+  const tries = line.info().tries;
+  line.nudge();
+  await pause(30);
+  assert.equal(line.info().tries, tries);
+});
+
 test('a stopped line hands nothing on and asks nothing more', async (t) => {
   const { herdr, line, seen, alpha } = await rig(t, { every: 50, deadline: 200 });
   line.start();

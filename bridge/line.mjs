@@ -29,11 +29,13 @@ export const LIFECYCLE = [
   'pane.created', 'pane.closed', 'pane.updated', 'pane.focused', 'pane.moved', 'pane.exited', 'pane.agent_detected',
 ];
 const FIRST_RETRY = 250;                            // ms before the first try at a line that fell
-const MAX_RETRY = 60000;                            // ms between tries at a line that stays down
+const MAX_RETRY = 300000;                           // ms between tries at a line that stays down
+const MAX_RETRY_NEW = 600000;                       // the same for a line that has never yet carried its machine
+const STEADY = 60000;                               // ms a line must have stood for its next fall to count as a first one
 const START_DEADLINE = 10000;                       // ms a new line may take over each of its first steps
 const READ_DEADLINE = 10000;                        // ms a read of a pane's screen may take, as the command's
 const LONGEST = 64 * 1024 * 1024;                   // bytes one line may run to before the far side is taken for broken
-const NUDGES = 6;                                   // tries a fallen line may be hurried to by polls that got through
+const NUDGES = 6;                                   // times a fallen line may be hurried by polls that got through
 const DEAF_AFTER = 400;                             // ms an agent's change may stand unannounced before the subscription is taken for deaf
 
 // What is asked of Herdr to hear of every change: the lifecycle of spaces, tabs and panes, and
@@ -181,7 +183,7 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
   let deaf = null;
   let heardAt = 0;                                  // events heard when the last read began
   let carried = false;                              // the line has been live at least once
-  let triesSinceLive = 0;
+  let nudges = 0;                                   // times it was hurried since it last stood steady
   let lastGood = 0;
   let since = 0;
   let reason = 'not started';
@@ -314,14 +316,19 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
 
   function pump() {
     if (flying || state !== 'live') return;
+    const mine = generation;
     dirty = false;
     flying = true;
+    // A read that comes back, or fails, after the line has fallen and been tried again belongs
+    // to the line that was: it must not touch the one that is.
     take().then(() => {
+      if (mine !== generation) return;
       flying = false;
       if (state !== 'live') return;
       if (dirty) pump();
       else schedule();
     }, (error) => {
+      if (mine !== generation) return;
       flying = false;
       fail(error);
     });
@@ -339,7 +346,6 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
     const mine = (generation += 1);
     state = 'starting';
     stats.tries += 1;
-    triesSinceLive += 1;
     try {
       await way.ready(START_DEADLINE);
       if (mine !== generation) return;
@@ -359,20 +365,19 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
       lastRaw = null;
       lastAgents = null;
       await take();
-      flying = false;
       if (mine !== generation) return;
+      flying = false;
       state = 'live';
       since = clock();
       reason = null;
-      wait = FIRST_RETRY;
       carried = true;
-      triesSinceLive = 0;
       onState('live', null);
       if (dirty) pump();
       else schedule();
     } catch (error) {
+      if (mine !== generation) return;
       flying = false;
-      if (mine === generation) fail(error);
+      fail(error);
     }
   }
 
@@ -389,6 +394,13 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
     subscribed = null;
     flying = false;
     dirty = false;
+    // A line that stood a while and fell is tried again at once, then less and less often. One
+    // that falls again soon after coming up (a machine under load, whose reads keep running
+    // late) goes on waiting longer each time, so it does not flap between line and polling.
+    if (was === 'live' && clock() - since >= STEADY) {
+      wait = FIRST_RETRY;
+      nudges = 0;
+    }
     state = 'down';
     reason = (error?.message || String(error)).slice(0, 300);
     since = clock();
@@ -404,7 +416,7 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
     }
     again = setTimeout(attempt, wait);
     again.unref?.();
-    wait = Math.min(wait * 2, MAX_RETRY);
+    wait = Math.min(wait * 2, carried ? MAX_RETRY : MAX_RETRY_NEW);
   }
 
   return {
@@ -437,12 +449,12 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
     },
     // A poll of the machine has just got through while the line is down, so the machine is
     // there: the line is tried now, not when its wait is over. Only a line that has carried
-    // the machine before is hurried, and only for its first few tries after falling, so a line
-    // that cannot come up costs no stream of tries.
+    // the machine before is hurried, and only a few times until it has stood steady again, so
+    // a line that cannot come up, or cannot stay up, costs no stream of tries.
     nudge() {
-      if (state !== 'down' || !carried || triesSinceLive >= NUDGES) return;
+      if (state !== 'down' || !carried || nudges >= NUDGES) return;
+      nudges += 1;
       clearTimeout(again);
-      wait = FIRST_RETRY;
       attempt();
     },
     // True once a read of the picture begun after this call has been handed on; false if the

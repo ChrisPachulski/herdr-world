@@ -132,6 +132,7 @@ export function sshArgs(target, command, forward = null) {
 
 const TICK = 5000;                                  // ms between ticks when nothing else asks for one
 const DEMOTED_FOR = 600000;                         // ms the loop does the reading before a carried socket is tried again
+const SILENT = 4;                                   // silent tries after which a new ssh is started
 const QUICK_BEAT = 500;                             // ms between pictures where the far Herdr has no stream of changes
 const SOCKET = /^\/[^\u0000-\u0020\u007f:]{1,200}$/;  // a far socket's path as ssh can be given it
 const BRIDGED = 'herdr-api-bridge-v1';              // what a Herdr that has remote-api-bridge answers to --check
@@ -155,6 +156,7 @@ export function createFarWay({ id, target, session, here, onTold = () => {}, onL
   let lastSnap = null;                              // the last picture the loop sent
   let said = '';                                    // what ssh last wrote to its error output
   let stopped = false;
+  let silent = 0;                                   // tries in a row that got no answer in time over the same ssh
   const sess = typeof session === 'string' && SESSION.test(session) && session !== 'default' ? `--session ${session} ` : '';
 
   function run(command, forward) {
@@ -415,10 +417,18 @@ export function createFarWay({ id, target, session, here, onTold = () => {}, onL
         return;
       }
       strikes = 0;
-      if (child) drop('starting again after a failed try');
+      // No answer in time says the far side is slow, asleep or cut off. ssh finds a dead link
+      // by itself within a quarter of a minute and ends; until then the same ssh is kept, so a
+      // slow machine costs no new ssh per try. One that stays silent try after try is replaced.
+      silent = error?.quiet && child && hello ? silent + 1 : SILENT;
+      if (silent >= SILENT && child) {
+        silent = 0;
+        drop('starting again after a failed try');
+      }
     },
     worked() {
       strikes = 0;
+      silent = 0;
     },
     stop() {
       stopped = true;

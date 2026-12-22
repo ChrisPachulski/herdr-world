@@ -3,7 +3,8 @@
 //   node tests/sim/faults.mjs --dir <an empty folder> [--port 4266] [--only sleeps,stalls,...]
 //
 // Two bridges watch one made-up fleet, each with a page open: the bridge as it was (polling
-// alone) and the bridge with its live line. One fault after another is put on a machine while
+// alone) and the bridge with its live line. Of the four other machines, three let ssh carry
+// their Herdr's socket and one (m4) does not, so its far loop does the reading. One fault after another is put on a machine while
 // its sessions stop at made-up questions: a machine that sleeps and wakes, an ssh that stalls
 // for thirty seconds, a far side that sends half a message, a Herdr that restarts, two changes
 // in one tick, a machine under load. The whole time, and after each fault, it checks what the
@@ -35,7 +36,7 @@ const SPAN = { local: 2000, remote: 4000 };          // the polling spans (PACE.
 const SLACK = 1500;                                 // ms on top for a poll's own round trip on a shared, busy test machine
 
 mkdirSync(dir, { recursive: true });
-const world = await createWorld({ dir, latency: 20, handshake: 250, machines: [{ id: 'm0', local: true }, { id: 'm1', bridge: true }, { id: 'm2' }, { id: 'm3' }, { id: 'm4' }] });
+const world = await createWorld({ dir, latency: 20, handshake: 250, machines: [{ id: 'm0', local: true }, { id: 'm1', bridge: true }, { id: 'm2' }, { id: 'm3' }, { id: 'm4', noForward: true }] });
 const bridges = { old: await startBridge(world, { port, line: false }), new: await startBridge(world, { port: port + 1, line: true }) };
 const pages = { old: await openPage(bridges.old.base), new: await openPage(bridges.new.base) };
 const results = [];
@@ -192,8 +193,8 @@ try {
     m('m3').herdr.faults.half = 0;
   });
 
-  await scenario('restart', 'Herdr restarts on another machine, and then on this one', async () => {
-    for (const id of ['m4', 'm0']) {
+  await scenario('restart', 'Herdr restarts: on a machine whose socket is carried, on one read by its far loop, on this one', async () => {
+    for (const id of ['m1', 'm4', 'm0']) {
       block(m(id), m(id).panes[0], 'just before Herdr quits');
       await pause(300);
       await m(id).herdr.stop({ forget: true });

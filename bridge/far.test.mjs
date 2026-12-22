@@ -219,3 +219,22 @@ test('a far Herdr that is not running is no reason to give up the carried socket
   assert.equal(way.state().mode, 'forward');
   assert.equal(way.state().up, true, 'the ssh is kept for Herdr\'s return');
 });
+
+test('a far side that is only slow keeps its ssh; one silent try after try gets a new one', async (t) => {
+  const dir = home(t);
+  const log = [];
+  const way = createFarWay({ id: 'far', target: 'someone@far', here: join(dir, 'lines', 'far.sock'), start: localSsh(dir, log) });
+  t.after(() => way.stop());
+  await way.ready(5000);
+  const quiet = Object.assign(new Error('no answer in 2000 ms'), { quiet: true });
+  for (let i = 0; i < 3; i += 1) way.failed(quiet);
+  assert.equal(way.state().up, true, 'three late answers: the same ssh stands');
+  await way.ready(5000);
+  assert.equal(log.length, 2);
+  way.failed(quiet);
+  assert.equal(way.state().up, false, 'the fourth in a row: it is let go');
+  await way.ready(5000);
+  assert.equal(log.length, 3, 'and the next try opens a new one, straight to the socket it already knows');
+  way.failed(Object.assign(new Error('half a message'), { soft: true }));
+  assert.equal(way.state().up, true, 'half a message says nothing against the ssh');
+});
