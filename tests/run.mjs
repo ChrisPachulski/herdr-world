@@ -11,14 +11,14 @@ const suite = process.argv[2] ?? 'fast';
 const fast = new Set(['answer-keys', 'corner', 'desk', 'queue', 'drafts', 'fleet', 'founder', 'graphics', 'screen', 'sessions', 'turns', 'words', 'people/cast']);
 const tests = (dir) => readdirSync(join(root, dir), { recursive: true })
   .filter((file) => file.endsWith('.test.mjs'))
-  .filter((file) => suite === 'all' || dir === 'bridge' || fast.has(file.slice(0, -'.test.mjs'.length)))
+  .filter((file) => suite === 'all' || dir === 'bridge' || dir === 'bin' || dir === 'docs' || fast.has(file.slice(0, -'.test.mjs'.length)))
   .map((file) => join(dir, file));
 
 if (!['fast', 'all'].includes(suite)) {
   console.error('Usage: node tests/run.mjs [fast|all]');
   process.exitCode = 1;
 } else {
-  const files = [...tests('bridge'), ...tests('world'), ...tests('tests')].sort();
+  const files = [...tests('bin'), ...tests('bridge'), ...tests('docs'), ...tests('world'), ...tests('tests')].sort();
   console.log(`${suite} · ${files.length} test files`);
   const run = spawnSync(process.execPath, ['--test', ...files], {
     cwd: root, stdio: 'inherit',

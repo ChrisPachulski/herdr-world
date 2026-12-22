@@ -1,6 +1,7 @@
 // herdr-world bridge.
 //
 //   node bridge/server.mjs          then open http://127.0.0.1:4180
+//   node bridge/server.mjs --demo   a made-up fleet with no Herdr, at http://127.0.0.1:4181
 //   node bridge/service.mjs install start it at every login instead
 //
 // It asks Herdr on this machine and on every saved machine what their agents are doing,
@@ -23,7 +24,14 @@
 // Where no such bridge answers, a bridge berths that machine's spaces by its own rule, and a
 // machine with no bridge of its own has its claims sent to the bridge that berths it instead.
 //
-// Environment: PORT (default 4180), HERDR_BIN (default "herdr"), HERDR_WORLD_FLEET (another
+// It speaks to Herdr through bridge/herdr.mjs alone: the terminal Herdr (`herdr`, 0.9.x) or
+// herdr-core (`hc`), whichever this machine has, and to neither when it cannot tell what
+// their answers mean. With --demo it speaks to bridge/demo.mjs, a made-up fleet inside this
+// process, and starts no herdr, ssh or claude at all.
+//
+// Environment: PORT (default 4180, the demo 4181), HERDR_BIN (default "herdr", then "hc"),
+// HERDR_WORLD_DEMO=1 (the same as --demo), HERDR_WORLD_DEMO_LOG (a file the demo also writes
+// each key and reply it was sent to, a line of JSON each), HERDR_WORLD_FLEET (another
 // fleet file to read in place of fleet.json, for looking at ships that are not docked),
 // HERDR_WORLD_KEEP (another folder to keep the pairings in, so a trial leaves the real ones alone),
 // HERDR_WORLD_LINE=off (ask every machine by polling alone, as the bridge did before it had a
@@ -33,7 +41,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { meterOf, plainOf } from '../world/screen.js';
@@ -46,6 +54,9 @@ import { createPacked } from './packed.mjs';
 export { readDialog as parseDialog } from './live.mjs';
 import { CATALOG } from '../world/ships/catalog.js';
 import { LEVELS, DEFAULT } from '../world/graphics.js';
+import { createHerdr, execOnce, foundLines, notInstalled, reason } from './herdr.mjs';
+import { createDemo, demoFleet, demoOptions } from './demo.mjs';
+export { notInstalled } from './herdr.mjs';
 import { tidyName, defaultTab, defaultSpace, mayName, due, screenText, sessionPrompt, spacePrompt, findClaude, asker, RECHECK } from './names.mjs';
 import { createLedger, waitId, shortKey, lockLog, daysBack, parseLines, theirsCommand, WAITS } from './waits.mjs';
 import { questionKey, readable } from '../world/queue.js';
@@ -62,8 +73,13 @@ export const SIZES = shipSizes(path.join(root, 'world', 'ships', 'sizes.json'));
 const ROOF = 32 - 0.5;                              // metres a towed ship's top may reach: HEIGHT in world/deck.js, less the tow's margin
 const OVER = 0.4;                                   // metres a towed ship is held over the one it is lifted over (CLEAR in world/tow.js)
 const ROWS = 26;                                    // metres from a front-row berth to the back-row one behind it (slotAt in world/fleet.js)
-const PORT = Number(process.env.PORT || 4180);
-const HERDR = process.env.HERDR_BIN || 'herdr';
+// Whether this file is the program being run, not a test reading its rules.
+const MAIN = Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+// The demo: a made-up fleet answered from inside this process (bridge/demo.mjs). It asks no
+// Herdr, runs no ssh and no claude, reads no fleet.json and keeps its files in a folder of its
+// own, so it can be started beside the owner's real bridge and touch nothing of it.
+export const DEMO = process.env.HERDR_WORLD_DEMO === '1' || (MAIN && process.argv.includes('--demo'));
+const PORT = Number(process.env.PORT || (DEMO ? 4181 : 4180));
 // How often each machine is asked, in ms, when it has to be polled: one `herdr api snapshot`
 // each time. With no page open the bridge only looks often enough to keep its count of how
 // long each agent has waited. A machine on a live line (bridge/line.mjs) is not polled at
@@ -80,7 +96,6 @@ const METER_EVERY = 45000;                          // ms before an agent's stat
 const METER_GAP = 2500;                             // ms between two such reads on one machine
 const DIALOG_EVERY = 8000;                          // ms before a waiting agent's question is read again, while a page is open
 const FACTS_EVERY = 60000;                          // ms before a waiting agent's folder is read again, while a page is open
-const CALL_TIMEOUT = 10000;
 const POLL_TIMEOUT = 20000;                         // ms a machine's snapshot may take: a loaded Mac answers late, not never
 const TOKEN = crypto.randomBytes(24).toString('hex');
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
@@ -146,10 +161,15 @@ const TOLD_LINE = 15000;                            // ms a far loop's last word
 const CLAIM_LIFE = 600000;                          // ms a claim for a ship is kept waiting for its space
 const ID = /^[A-Za-z0-9]{1,24}$/;                   // a Herdr workspace id, or a ship's
 
-// This machine's fleet.json (not in git), else the example fleet that ships with the code.
-const fleetFile = process.env.HERDR_WORLD_FLEET || [path.join(root, 'fleet.json'), path.join(root, 'fleet.example.json')].find((f) => existsSync(f));
-const onExample = !process.env.HERDR_WORLD_FLEET && fleetFile === path.join(root, 'fleet.example.json');
-const config = exampleHub(JSON.parse(await readFile(fleetFile, 'utf8')), os.hostname(), onExample);
+// Where the bridge keeps its own files. The demo keeps its own apart, under the system's
+// temporary folder, so a look at the demo never changes what the owner's bridge has kept.
+const keepDir = process.env.HERDR_WORLD_KEEP || (DEMO ? path.join(os.tmpdir(), `herdr-world-demo-${typeof process.getuid === 'function' ? process.getuid() : 'me'}`) : path.join(os.homedir(), '.config', 'herdr-world'));
+// This machine's fleet.json: beside the code in a checkout (not in git), or in the keep folder
+// for a copy that was installed as a package and has no folder of its own to edit; else the
+// example fleet that ships with the code.
+const fleetFile = DEMO ? path.join(root, 'fleet.example.json') : process.env.HERDR_WORLD_FLEET || [path.join(root, 'fleet.json'), path.join(keepDir, 'fleet.json'), path.join(root, 'fleet.example.json')].find((f) => existsSync(f));
+const onExample = !DEMO && !process.env.HERDR_WORLD_FLEET && fleetFile === path.join(root, 'fleet.example.json');
+const config = DEMO ? demoFleet(JSON.parse(await readFile(fleetFile, 'utf8')), os.hostname().split('.')[0]) : exampleHub(JSON.parse(await readFile(fleetFile, 'utf8')), os.hostname(), onExample);
 
 // On the example fleet no machine has a real host name, so a first run would draw five dark
 // machines and nothing of this one. There this machine takes the hub: its short host name,
@@ -176,7 +196,7 @@ export function exampleHub(config, hostname, usingExample) {
 // { engine, checks: 'reviewed' | 'none', says, runs }. The list edited on the page is kept in
 // launchers.json in the keep folder and wins over fleet.json's; with neither, plain claude and
 // codex are offered.
-const launcherFile = path.join(process.env.HERDR_WORLD_KEEP || path.join(os.homedir(), '.config', 'herdr-world'), 'launchers.json');
+const launcherFile = path.join(keepDir, 'launchers.json');
 let { launchers, launcherInfo } = cleanLaunchers(existsSync(launcherFile) ? readJsonOr(launcherFile, config) : config);
 const fleet = config.machines.map((machine) => ({
   ...machine,
@@ -189,7 +209,6 @@ const fleet = config.machines.map((machine) => ({
   busy: false,
   workspaces: [],
 }));
-const keepDir = process.env.HERDR_WORLD_KEEP || path.join(os.homedir(), '.config', 'herdr-world');
 const berthFile = path.join(keepDir, 'berths.json');
 // The names this bridge gave, by `<machine>/tab/<tab>` and `<machine>/space/<workspace>`:
 // { name, seq, at, sig }. A label that is not the one kept here, nor Herdr's default, is the
@@ -232,30 +251,19 @@ function pace() {
   return clients.size ? PACE.watched : PACE.idle;
 }
 
-function run(args, label, timeout = CALL_TIMEOUT) {
-  return new Promise((resolve, reject) => {
-    const argv = [...(label ? ['--machine', label] : []), ...args];
+// The demo's stand-in fleet, and the one way to Herdr. In the demo every call ends in the
+// stand-in; otherwise in the herdr or hc command, checked for a version and a shape this
+// bridge knows (bridge/herdr.mjs).
+const demo = DEMO ? createDemo({ log: process.env.HERDR_WORLD_DEMO_LOG || path.join(keepDir, 'demo-input.jsonl'), ...demoOptions(process.env) }) : null;
+const herdr = createHerdr({
+  bin: process.env.HERDR_BIN || null,
+  standIn: demo,
+  // Every herdr started is counted, for `node bridge/measure.mjs` (bridge/starts.mjs).
+  exec: (bin, argv, options) => {
     starts.count('herdr');
-    execFile(HERDR, argv, { timeout, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
-      if (!error) {
-        resolve(stdout);
-        return;
-      }
-      const said = (stderr || '').trim().split('\n').pop() || (error.killed ? 'no answer in time' : 'no answer');
-      reject(Object.assign(new Error(said.slice(0, 300)), { stderr, stdout, code: error.code }));
-    });
-  });
-}
-
-// Herdr reports a failure as JSON on stderr; give back its message when it parses.
-function reason(error) {
-  try {
-    const parsed = JSON.parse(error.stderr.trim().split('\n').pop());
-    return parsed.error?.message || parsed.error?.code || error.message;
-  } catch {
-    return error.message;
-  }
-}
+    return execOnce(bin, argv, options);
+  },
+});
 
 function label(machine) {
   return machine.source.kind === 'remote' ? machine.source.label : null;
@@ -265,13 +273,8 @@ function home(folder) {
   return (folder || '').replace(/^\/(?:Users|home)\/[^/]+/, '~');
 }
 
-// The herdr command could not be started at all: it is not installed, or not where
-// HERDR_BIN says, or not runnable. Any other failure is Herdr's own answer.
-export function notInstalled(error) {
-  return error?.code === 'ENOENT' || error?.code === 'EACCES';
-}
-
 export const NO_HERDR = 'Herdr was not found on this machine';
+export const DEMO_SAYS = 'Demo: a made-up fleet. No machine, session or question here is real, and answers go to a stand-in.';
 
 // What `herdr machine list --json` gave, as a list of saved machines with a label each.
 // Anything but a list is read as none, with a warning saying what came instead.
@@ -284,19 +287,26 @@ export function savedList(answer) {
 }
 
 let herdrMissing = false;                           // the herdr command could not be started last time it was asked
+let unsureSaid = null;                              // what start-up or the last look said is wrong with this Herdr; null before start-up has spoken
 
 // Match each deck machine to this host or to one of Herdr's saved machines.
 async function resolveSources() {
   const host = os.hostname().split('.')[0].toLowerCase();
   let saved = [];
   try {
-    const listed = savedList(JSON.parse(await run(['machine', 'list', '--json'])));
+    const listed = savedList(await herdr.machines());
     saved = listed.saved;
     if (listed.warning) console.error(`WARNING: ${listed.warning}`);
     herdrMissing = false;
+    unsureSaid = '';
   } catch (error) {
-    if (!notInstalled(error)) console.error(`WARNING: could not list saved machines: ${reason(error)}`);
-    else if (!herdrMissing) console.error(`WARNING: Herdr was not found (looked for ${HERDR}). Install it from https://herdr.dev or set HERDR_BIN.`);
+    // A Herdr this bridge cannot make sense of is said once at start-up, and once more here
+    // when what is wrong with it changes; a line a minute would bury everything else.
+    if (error.code === 'unsure') {
+      if (unsureSaid !== error.message && unsureSaid !== null) console.error(`ERROR: ${error.message}`);
+      unsureSaid = error.message;
+    } else if (!notInstalled(error)) console.error(`WARNING: could not list saved machines: ${reason(error)}`);
+    else if (!herdrMissing) console.error(foundLines(herdr.found).lines.join('\n'));
     herdrMissing = notInstalled(error);
   }
   for (const machine of fleet) {
@@ -691,6 +701,7 @@ function readClaims() {
 }
 
 function ssh(target, command, timeout = 15000) {
+  if (DEMO) return Promise.reject(new Error('the demo reaches no machine'));
   return new Promise((resolve, reject) => {
     starts.count('ssh');
     execFile('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', target, command], { timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
@@ -710,6 +721,7 @@ export const PASTE_MAX = 10 * 1024 * 1024;           // bytes in one image
 export const PASTE_DAYS = 7;
 export const PASTE_NAME = /^paste-\d{8}-\d{6}-[0-9a-f]{6}\.(png|jpg|gif|webp)$/;
 const PASTES = ['.cache', 'herdr-world', 'pastes'];
+const pasteDir = DEMO ? path.join(keepDir, 'pastes') : path.join(os.homedir(), ...PASTES);
 
 // ---- files only this account reads ----
 // The bridge's own files say which agents run where, what the owner named them and what was
@@ -717,7 +729,7 @@ const PASTES = ['.cache', 'herdr-world', 'pastes'];
 // the files 0600. Other bridges read berths.json over ssh as the same account, which still works.
 export const PRIVATE_DIR = 0o700;
 export const PRIVATE_FILE = 0o600;
-export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json', 'graphics.json', 'rules.json'];
+export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json', 'graphics.json', 'rules.json', 'demo-input.jsonl'];
 
 // At start-up, shut what an older bridge left open: the keep folder, its claims and the pasted
 // images, folders and the bridge's own files in them. Anything else found there is left alone.
@@ -812,6 +824,7 @@ export function keepPaste(bytes, name, folder = path.join(os.homedir(), ...PASTE
 
 // Run a command over ssh with `bytes` on its standard input.
 function sshWrite(target, command, bytes, timeout = 60000) {
+  if (DEMO) return Promise.reject(new Error('the demo reaches no machine'));
   return new Promise((resolve, reject) => {
     starts.count('ssh');
     const child = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', target, command], { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -836,6 +849,8 @@ function sshWrite(target, command, bytes, timeout = 60000) {
 // Leave an image on the machine `machine`: on this one directly, on another over ssh to the target
 // Herdr reaches it by. Gives the file's full path there.
 async function storePaste(machine, bytes, name) {
+  // The demo's machines are all this process, so an image pasted there stays in the demo's own folder.
+  if (DEMO) return keepPaste(bytes, name, pasteDir);
   if (machine.source.kind === 'local') return keepPaste(bytes, name);
   if (machine.source.kind !== 'remote' || !machine.source.target) throw new Error(`${machine.name} cannot be reached to leave the image there.`);
   const out = (await sshWrite(machine.source.target, pasteCommand(name), bytes)).trim().split('\n').pop();
@@ -1127,7 +1142,7 @@ async function screenOf(machine, pane, lines, source = 'visible', format = null)
       // The line did not answer this once: ask the old way.
     }
   }
-  return run(['agent', 'read', pane, '--source', source, '--lines', String(lines), ...(format ? ['--format', format] : [])], label(machine));
+  return herdr.read(pane, { source, lines, ansi: format === 'ansi' }, label(machine));
 }
 
 // A waiting pane's visible screen, with its styling where Herdr gives it: OpenCode shows which
@@ -1154,7 +1169,8 @@ async function readChanges(machine) {
   const folder = origins.get(due.agent.key)?.cwd ?? '';
   let found;
   try {
-    if (!folder) found = { error: 'Herdr did not say which folder it is in' };
+    if (DEMO) found = { error: 'the demo\'s folders are made up, so none is read' };
+    else if (!folder) found = { error: 'Herdr did not say which folder it is in' };
     else if (machine.source.kind === 'local') found = await readFactsHere(folder);
     else if (machine.source.kind !== 'remote' || !machine.source.target) found = { error: `${machine.name} cannot be reached to read it` };
     else if (!factsCommand(folder)) found = { error: 'the folder has a name the bridge will not use' };
@@ -1311,7 +1327,7 @@ async function poll(machine) {
   machine.busy = true;
   const now = Date.now();
   try {
-    const snapshot = JSON.parse(await run(['api', 'snapshot'], label(machine), POLL_TIMEOUT)).result.snapshot;
+    const snapshot = await herdr.snapshot(label(machine), POLL_TIMEOUT);
     // A poll that was on its way when the machine's line came up is older than what the line
     // has shown since, and is let go. So is one begun before the line's last picture was asked
     // for, when the line has fallen since: on a slow machine it can come back after that
@@ -1342,7 +1358,8 @@ async function poll(machine) {
 export function lineOn(config, env) {
   return config?.line !== false && env?.HERDR_WORLD_LINE !== 'off';
 }
-const LINE_ON = lineOn(config, process.env);
+// The demo's fleet is made up and answered from inside this process: it has no line.
+const LINE_ON = !DEMO && lineOn(config, process.env);
 const links = new Map();                           // machine id -> { line, way, key }
 const blocks = [];                                  // the last times an agent was seen to start waiting: { key, seq, at, via }
 const LINE_NOTE_EVERY = 60000;                      // ms between two warnings about one machine's line falling
@@ -1386,6 +1403,15 @@ function linePace(machine, way) {
 function heard(machine, snapshot, about) {
   const now = Date.now();
   const entry = links.get(machine.id);
+  // A picture from the line is held to the same checks as one the bridge asked for itself
+  // (bridge/herdr.mjs): one in a shape or from a version it does not know ends the line, and
+  // polling, which says why, takes over. Nothing is sent to that machine meanwhile.
+  try {
+    herdr.heard(label(machine), snapshot);
+  } catch (error) {
+    entry?.line.lost(error.message);
+    return;
+  }
   if (!about.changed && machine.online && machine.polled) {
     machine.lineAsked = about.asked;
     machine.lastSeen = now;
@@ -1460,9 +1486,12 @@ function setLine(machine) {
   links.delete(machine.id);
   machine.toldLine = 0;
   if (!LINE_ON || machine.source.kind === 'none' || (machine.source.kind === 'remote' && !machine.source.target)) return;
+  // Only the terminal Herdr, in a version this bridge knows (bridge/herdr.mjs), is given a line:
+  // herdr-core has no such socket, and nothing is read from a Herdr the bridge is unsure of.
+  if (!herdr.lineable()) return;
   const entry = { key };
   entry.way = machine.source.kind === 'local'
-    ? createLocalWay({ status: async () => JSON.parse(await run(['status', 'server', '--json'])) })
+    ? createLocalWay({ status: () => herdr.status() })
     : createFarWay({
       id: machine.id,
       target: machine.source.target,
@@ -1507,9 +1536,9 @@ async function agentUp(machine, pane) {
   while (Date.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     try {
-      const found = JSON.parse(await run(['pane', 'get', pane], label(machine))).result.pane;
-      if (found.agent) return { up: true, status: found.agent_status };
-      said = (await run(['pane', 'read', pane, '--source', 'visible', '--lines', '8'], label(machine))).split('\n').map((line) => line.trim()).filter(Boolean).slice(-2).join(' / ').slice(0, 240);
+      const found = await herdr.paneGet(pane, label(machine));
+      if (found.agent) return { up: true, status: found.status };
+      said = (await herdr.paneRead(pane, 8, label(machine))).split('\n').map((line) => line.trim()).filter(Boolean).slice(-2).join(' / ').slice(0, 240);
       if (/command not found|not recognized|No such file/i.test(said)) break;
     } catch {
       // The machine did not answer this once. Ask again until the time is up.
@@ -1607,12 +1636,11 @@ async function startSpace(res, body) {
     if (!made) return;
     delete kept[made.workspace.workspace_id];
     save();
-    await run(['workspace', 'close', made.workspace.workspace_id], label(machine)).catch(() => {});
+    await herdr.spaceClose(made.workspace.workspace_id, label(machine)).catch(() => {});
   };
   claims.set(body.ship, machine.id);
   try {
-    // The label is joined to its option with =, so whatever it is it stays the label's value.
-    made = JSON.parse(await run(['workspace', 'create', `--label=${name}`, '--no-focus'], label(machine), 20000)).result;
+    made = await herdr.spaceCreate({ name }, label(machine), 20000);
     for (const [id, entry] of Object.entries(kept)) if (entry?.gone && entry.ship === body.ship) delete kept[id];
     kept[made.workspace.workspace_id] = { ship: body.ship, slot, label: name.trim().toLowerCase(), ...(chosen && { chosen: true }) };
     save();
@@ -1623,7 +1651,7 @@ async function startSpace(res, body) {
       save();
       unsent = { whose: told.whose, why: String(told.why ?? '').trim().split('\n').pop().slice(0, 200) };
     }
-    await run(['pane', 'run', made.root_pane.pane_id, `${cdLine(folder)} && ${launcher}`], label(machine), 20000);
+    await herdr.paneRun(made.root_pane.pane_id, `${cdLine(folder)} && ${launcher}`, label(machine), 20000);
   } catch (error) {
     await undo();
     claims.delete(body.ship);
@@ -1727,9 +1755,10 @@ async function rename(res, body) {
   const folderName = space ? spaceName(space.folder) : '';
   const fallback = space ? (folderName && !flagLike(folderName) ? folderName : space.id) : '';
   const byPane = !space && agent.tab.shared;
-  const args = space ? ['workspace', 'rename', space.id, name || fallback] : byPane ? ['pane', 'rename', agent.pane, ...(blank ? ['--clear'] : [name])] : ['tab', 'rename', agent.tab.id, name];
   try {
-    await run(args, label(machine), 20000);
+    if (space) await herdr.spaceRename(space.id, name || fallback, label(machine), 20000);
+    else if (byPane) await herdr.paneRename(agent.pane, blank ? null : name, label(machine), 20000);
+    else await herdr.tabRename(agent.tab.id, name, label(machine), 20000);
   } catch (error) {
     send(res, 502, { error: reason(error) });
     return;
@@ -1771,6 +1800,8 @@ function waitingFacts(machine, agent) {
 function picture() {
   return {
     host: os.hostname().split('.')[0],
+    // Said on every screen of the page while it is true: nothing shown is a real machine or session.
+    ...(DEMO && { demo: DEMO_SAYS }),
     launchers,
     launcherInfo,
     ships: POOL,
@@ -1862,6 +1893,7 @@ const whereKnown = new Map();                       // `<machine>|<folder>` -> {
 // directly, on another machine over ssh. With nothing to send, the script goes on standard
 // input; with `input`, the script is one quoted word of the command and `input` goes on it.
 function shOn(machine, script, arg, input = null, timeout = 15000) {
+  if (DEMO) return Promise.reject(new Error('the demo reaches no machine'));
   if (!quoted(arg)) return Promise.reject(new Error('that folder has a name the bridge will not use'));
   if (machine.source.kind === 'local') {
     return new Promise((resolve, reject) => {
@@ -2123,10 +2155,10 @@ async function api(req, res, url) {
     }
     let made = null;
     try {
-      made = JSON.parse(await run(['tab', 'create', '--workspace', from.workspace, ...(from.cwd ? ['--cwd', from.cwd] : []), '--no-focus'], label(machine), 20000)).result;
-      await run(['pane', 'run', made.root_pane.pane_id, launcher], label(machine), 20000);
+      made = await herdr.tabCreate({ workspace: from.workspace, cwd: from.cwd }, label(machine), 20000);
+      await herdr.paneRun(made.root_pane.pane_id, launcher, label(machine), 20000);
     } catch (error) {
-      if (made) await run(['tab', 'close', made.tab.tab_id], label(machine)).catch(() => {});
+      if (made) await herdr.tabClose(made.tab.tab_id, label(machine)).catch(() => {});
       send(res, 502, { error: `The new tab could not be set up: ${reason(error)}` });
       return;
     }
@@ -2134,7 +2166,7 @@ async function api(req, res, url) {
     const came = await agentUp(machine, pane);
     if (!came.up) {
       // The tab is one this page just made, so it is closed again rather than left as a stray shell.
-      await run(['tab', 'close', made.tab.tab_id], label(machine)).catch(() => {});
+      await herdr.tabClose(made.tab.tab_id, label(machine)).catch(() => {});
       send(res, 502, { error: `No agent came up after \u201c${launcher}\u201d was typed on ${machine.name}, so the tab was closed again.${came.said ? ` Its shell said: ${came.said}` : ''}` });
       return;
     }
@@ -2163,7 +2195,7 @@ async function api(req, res, url) {
       return;
     }
     try {
-      await run(['pane', 'close', agent.pane], label(machine), 20000);
+      await herdr.paneClose(agent.pane, label(machine), 20000);
       console.log(`closed the session at ${machine.id}/${agent.pane}`);
       await look(machine);
       send(res, 200, { ok: true });
@@ -2187,8 +2219,7 @@ async function api(req, res, url) {
       return;
     }
     try {
-      // A leading space keeps a reply that starts with a dash from being read as an option.
-      const out = await run(['agent', 'prompt', agent.pane, text.startsWith('-') ? ` ${text}` : text], label(machine), 20000);
+      const out = await herdr.prompt(agent.pane, text, label(machine), 20000);
       console.log(`sent a reply to ${machine.id}/${agent.pane} (${text.length} characters)`);
       ledger.note({ t: 'reply', at: Date.now(), machine: machine.id, pane: agent.pane, chars: text.length });
       soon(machine);
@@ -2236,7 +2267,7 @@ async function api(req, res, url) {
     try {
       // A snapshot can be several seconds old, so every look is a fresh one: the agent's state
       // and question number from Herdr, and the screen itself.
-      const snapshotNow = async () => JSON.parse(await run(['api', 'snapshot'], label(machine), POLL_TIMEOUT)).result.snapshot.agents.find((item) => item.pane_id === agent.pane);
+      const snapshotNow = async () => (await herdr.snapshot(label(machine), POLL_TIMEOUT)).agents.find((item) => item.pane_id === agent.pane);
       const sent = [];
       const io = {
         async look() {
@@ -2246,7 +2277,7 @@ async function api(req, res, url) {
         },
         async send(batch) {
           sent.push(batch);
-          await run(['agent', 'send-keys', agent.pane, ...batch], label(machine), 20000);
+          await herdr.keys(agent.pane, batch, label(machine), 20000);
         },
         wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       };
@@ -2540,7 +2571,7 @@ const given = new Map(Object.entries((() => {
 export function namingOn(config, env) {
   return config?.names !== false && env?.HERDR_WORLD_NAMES !== 'off';
 }
-const claudeBin = namingOn(config, process.env) ? findClaude() : null;
+const claudeBin = !DEMO && namingOn(config, process.env) ? findClaude() : null;
 const askClaude = claudeBin ? asker(claudeBin) : null;
 const askModel = askClaude && Object.assign((prompt) => {
   starts.count('claude');
@@ -2698,7 +2729,9 @@ async function nameNext() {
     } else if (!reply || reply === 'NONE' || reply === 'KEEP' || clash || reply === now2.label) {
       looked(entry?.name ?? null);
     } else {
-      await run(job.kind === 'space' ? ['workspace', 'rename', job.workspace.id, reply] : job.kind === 'pane' ? ['pane', 'rename', job.agent.pane, reply] : ['tab', 'rename', job.agent.tab.id, reply], label(job.machine), 20000);
+      if (job.kind === 'space') await herdr.spaceRename(job.workspace.id, reply, label(job.machine), 20000);
+      else if (job.kind === 'pane') await herdr.paneRename(job.agent.pane, reply, label(job.machine), 20000);
+      else await herdr.tabRename(job.agent.tab.id, reply, label(job.machine), 20000);
       looked(reply);
       console.log(`named ${where} (${reply.split(' ').length} words)`);
       job.machine.namedAt = Date.now();
@@ -2719,7 +2752,7 @@ async function nameNext() {
 const ADVICE_GAP = 1000;                            // ms between two looks for a question to advise on
 const ADVICE_LIFE = 30 * 60 * 1000;                 // ms a suggestion is shown again for the same question in the same folder
 const FACTS_WAIT = 6000;                            // ms a new question waits for its folder to be read before the model is asked without it
-const adviceBin = adviceOn(config, process.env) ? findClaude() : null;
+const adviceBin = !DEMO && adviceOn(config, process.env) ? findClaude() : null;
 const askAdvice = adviceBin ? asker(adviceBin, { system: ADVICE_SYSTEM, hourly: ADVICE_HOURLY, what: 'suggesting' }) : null;
 const advice = new Map();                           // `<question key>|<folder>` -> { key, reason, at }
 const advisedWaits = new Set();                     // the waits whose suggestion is in the log
@@ -2807,17 +2840,34 @@ async function tick() {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  lockDown(keepDir, path.join(os.homedir(), ...PASTES));
+if (MAIN) {
+  if (DEMO) mkdirSync(keepDir, { recursive: true, mode: PRIVATE_DIR });
+  // The demo's own folder has a name anyone on this machine could guess and make first, in a
+  // folder everyone may write to. One that is a link, or another account's, is not used.
+  if (DEMO && !process.env.HERDR_WORLD_KEEP) {
+    const made = lstatSync(keepDir);
+    if (!made.isDirectory() || (typeof process.getuid === 'function' && made.uid !== process.getuid())) {
+      console.error(`ERROR: ${keepDir} is not a folder of this account's own, so the demo will not keep its files there. Remove it, or set HERDR_WORLD_KEEP to a folder of yours.`);
+      process.exit(1);
+    }
+  }
+  lockDown(keepDir, pasteDir);
   const notes = accountNotes(gate.any, canTell());
   if (notes.warning) console.error(notes.warning);
-  prunePastes();
+  prunePastes(pasteDir);
   lockLog(ledger.dir);
   ledger.prune();
   setInterval(() => {
-    prunePastes();
+    prunePastes(pasteDir);
     ledger.prune();
   }, 86400000);
+  // Which Herdr this is, said before anything is asked of it. One whose version or answers
+  // this bridge does not know is an error said here, loudly, and nothing is read from it or
+  // sent to it; the bridge still starts, so the page can show the owner the reason.
+  const said = foundLines(await herdr.probe());
+  unsureSaid = herdr.found.state === 'unknown' ? `${herdr.found.why}. Nothing is read from it or sent to it.` : '';
+  if (!DEMO && (said.error || herdr.found.state === 'missing')) console.error(said.lines.join('\n'));
+  herdrMissing = herdr.found.state === 'missing';
   await resolveSources();
   setInterval(tick, 500);
   setInterval(() => {
@@ -2826,9 +2876,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   tick();
   server.listen(PORT, '127.0.0.1', () => {
     console.log(`herdr-world is at http://127.0.0.1:${PORT} (${notes.reach})`);
+    if (DEMO) {
+      const has = demo.summary();
+      console.log(`  DEMO: a made-up fleet of ${has.machines} machines, ${has.spaces} spaces and ${has.sessions} sessions, ${has.waiting} of them waiting on you. Nothing here is real.`);
+      console.log('  No Herdr is asked, and no ssh or claude is run: every key and reply you send ends in the stand-in inside this process');
+      console.log(`  and is written to ${process.env.HERDR_WORLD_DEMO_LOG || path.join(keepDir, 'demo-input.jsonl')}`);
+    } else if (!said.error && herdr.found.state !== 'missing') console.log(said.lines.join('\n'));
     for (const machine of fleet) console.log(`  ${machine.name}: ${machine.source.kind === 'remote' ? `saved machine ${machine.source.label}` : machine.source.kind === 'local' ? 'this machine' : 'no source'}`);
-    if (onExample) console.log(`  using fleet.example.json: this machine stands at the hub as ${fleet.find((machine) => machine.slot === 'hub')?.name}. Copy it to fleet.json to name your own machines.`);
+    if (onExample) console.log(`  using fleet.example.json: this machine stands at the hub as ${fleet.find((machine) => machine.slot === 'hub')?.name}. Copy it to fleet.json, here or in ${keepDir}, to name your own machines.`);
     if (askModel) console.log(`  names sessions and spaces with ${claudeBin}: each idle session's recent screen text goes to Claude Haiku ("names": false in the fleet file turns this off)`);
+    else if (DEMO) console.log('  the demo names nothing: its names are made up already');
     else if (!namingOn(config, process.env)) console.log('  sessions and spaces are not named ("names": true in the fleet file turns it on)');
     else console.error('WARNING: Claude Code was not found (set HERDR_WORLD_CLAUDE), so sessions and spaces are not named');
     if (askAdvice) console.log(`  suggests answers with ${adviceBin}: each waiting question, what it wants to run and what its folder has changed go to Claude Haiku ("suggest": false in the fleet file turns this off)`);

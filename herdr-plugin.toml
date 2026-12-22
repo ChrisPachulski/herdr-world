@@ -1,0 +1,44 @@
+# herdr-world as a Herdr plugin (the terminal Herdr, 0.9.1 and later):
+#
+#   herdr plugin install ChrisPachulski/herdr-world
+#
+# It needs Node 22 or later on the machine and nothing else: the build step below only checks
+# that node is there, and the plugin has no dependencies to fetch. The bridge runs in a Herdr
+# pane of its own for as long as that pane is open, and serves the page on 127.0.0.1 only.
+id = "herdr-world"
+name = "herdr-world"
+version = "0.1.0"
+min_herdr_version = "0.9.1"
+description = "A first-person 3D hangar in the browser: every agent on every machine, and the one waiting on you in plain sight."
+platforms = ["linux", "macos"]
+
+[[build]]
+command = ["node", "bin/herdr-world.mjs", "--version"]
+
+[[actions]]
+id = "open"
+title = "Open the hangar"
+description = "Start the bridge in a pane if it is not running, and open http://127.0.0.1:4180 in the browser."
+contexts = ["global"]
+command = ["node", "bin/herdr-world.mjs", "open", "--start"]
+
+[[actions]]
+id = "demo"
+title = "Open the hangar on a made-up demo fleet"
+description = "A made-up fleet of 5 machines and 20 sessions. It asks nothing of Herdr and its answers go to a stand-in."
+contexts = ["global"]
+command = ["node", "bin/herdr-world.mjs", "open", "--start", "--demo"]
+
+[[panes]]
+id = "bridge"
+title = "herdr-world bridge"
+description = "The bridge over this Herdr. Closing the pane stops it."
+placement = "tab"
+command = ["node", "bin/herdr-world.mjs", "bridge"]
+
+[[panes]]
+id = "demo"
+title = "herdr-world demo"
+description = "The bridge on its made-up demo fleet. Closing the pane stops it."
+placement = "tab"
+command = ["node", "bin/herdr-world.mjs", "demo", "--no-open"]

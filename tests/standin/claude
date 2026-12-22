@@ -1,0 +1,43 @@
+#!/bin/sh
+# A stand-in for a coding agent, for holding the bridge to a real Herdr without a real agent.
+# Everything it shows is made up. It is called `claude` because Herdr tells agents apart by the
+# name of the program in the pane: started in a Herdr pane it is listed as a Claude Code agent,
+# and Herdr's own detector reads the made-up permission prompt it draws as `blocked`.
+#
+#   STANDIN_LOG=<file> tests/standin/claude
+#
+# It writes every key it is sent to STANDIN_LOG, a byte a line in hex. `1` answers its
+# question: it then draws an empty prompt, as an agent at rest does, and writes each line typed
+# to it to the log as `line: <words>`.
+log="${STANDIN_LOG:-/dev/null}"
+rule='────────────────────────────────────────────────────────────────────────'
+printf '\033[2J\033[H'
+printf '❯ tidy the made-up build folder\n\n'
+printf '⏺ I will remove the old made-up build output first.\n\n'
+printf '%s\n' "$rule"
+printf ' Bash command\n\n'
+printf '   rm -rf build/made-up\n'
+printf '   Remove the made-up build output\n\n'
+printf ' Do you want to proceed?\n'
+printf ' ❯ 1. Yes\n'
+printf '   2. No, and tell Claude what to do differently (esc)\n\n'
+printf ' Esc to cancel · Tab to amend\n'
+saved=$(stty -g 2>/dev/null)
+stty -icanon -echo 2>/dev/null
+while :; do
+  key=$(dd bs=1 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')
+  [ -z "$key" ] && exit 0
+  printf '%s\n' "$key" >> "$log"
+  [ "$key" = "31" ] && break
+done
+[ -n "$saved" ] && stty "$saved" 2>/dev/null
+printf '\033[2J\033[H'
+printf '❯ tidy the made-up build folder\n\n'
+printf '⏺ Bash(rm -rf build/made-up)\n  ⎿  Done\n\n'
+printf '⏺ The made-up build folder is tidy.\n\n'
+printf '%s\n❯ \n%s\n' "$rule" "$rule"
+printf '  ? for shortcuts\n'
+while IFS= read -r line; do
+  printf 'line: %s\n' "$line" >> "$log"
+  printf '\n⏺ Noted (a made-up reply from the stand-in).\n\n%s\n❯ \n%s\n' "$rule" "$rule"
+done

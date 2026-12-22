@@ -1,0 +1,113 @@
+# Every push and pull request: the bridge and session tests on Linux and macOS, the bridge
+# held to a real released Herdr on both, the package as it would be installed, and the browser
+# checks. Nothing here publishes anything.
+#
+# Two actions are leaned on, each pinned to a commit: the checkout (the commit Herdr's own
+# workflows pin) and setup-node (the commit its tag v7.2.0 named on 2026-12-22). herdr-world
+# has no dependencies, so nothing is installed for the tests but Node itself.
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: tests (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: The bridge, the demo fleet, the adapter and the session interface
+        run: node tests/run.mjs fast
+      - name: From one command to a waiting question
+        run: node --test --test-reporter=spec bin/herdr-world.test.mjs
+
+  real-herdr:
+    name: a real Herdr 0.9.5 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Fetch the released Herdr and check it is the one Herdr published
+        run: echo "HERDR_REAL_BIN=$(node tests/fetch-herdr.mjs "$RUNNER_TEMP/herdr")" >> "$GITHUB_ENV"
+      - name: The adapter, then the whole bridge, against it
+        # A Unix socket's path is short: the scratch home goes under /tmp, not the runner's long temp folder.
+        run: HERDR_WORLD_TMP=/tmp node --test --test-reporter=spec bridge/herdr.real.test.mjs
+      - name: Herdr accepts the plugin manifest
+        run: node tests/plugin-link.mjs "$HERDR_REAL_BIN"
+
+  package:
+    name: the package, installed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Pack it and install the tarball somewhere else
+        run: |
+          npm pack --silent
+          mkdir "$RUNNER_TEMP/installed"
+          npm install --prefix "$RUNNER_TEMP/installed" --no-audit --no-fund ./herdr-world-*.tgz
+      - name: It has no dependencies
+        run: test "$(ls "$RUNNER_TEMP/installed/node_modules" | grep -v '^\.' | tr '\n' ' ')" = "herdr-world "
+      - name: The installed command answers one made-up question through to the stand-in's input log
+        run: node tests/first-answer.mjs "$RUNNER_TEMP/installed/node_modules/.bin/herdr-world"
+
+  browser:
+    name: browser checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # Playwright is fetched for this job only; it is no dependency of herdr-world.
+      - name: Playwright and Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-audit --no-fund playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/pw/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
+      - name: The session window in a browser
+        run: node tests/browser.mjs
+      - name: The README's session-window pictures can be taken again from the demo fleet
+        run: node docs/media/record.mjs --stills --out "$RUNNER_TEMP/media"
+
+  all:
+    name: the full suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: node tests/run.mjs all
+      - run: node world/ships/check.mjs

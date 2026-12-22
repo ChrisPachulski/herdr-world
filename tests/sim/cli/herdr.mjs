@@ -63,6 +63,9 @@ if (machine) {
   conn.on('close', () => process.exit(code));
   conn.write(`${JSON.stringify({ kind: 'ssh', who, target: entry[1].target, command: `herdr ${argv.map(quote).join(' ')}` })}\n`);
   conn.write(`${JSON.stringify({ end: true })}\n`);
+} else if (group === '--version') {
+  // As Herdr 0.9.5 does: the bridge asks which Herdr this is before anything else.
+  console.log('herdr 0.9.5');
 } else if (group === 'machine' && cmd === 'list') {
   const saved = Object.entries(world.machines).filter(([id]) => id !== world.local).map(([id, item]) => ({ id: `ssh_${id}`, label: item.label, target: item.target, session: 'default', enabled: true, selected: false }));
   console.log(JSON.stringify(saved, null, 2));

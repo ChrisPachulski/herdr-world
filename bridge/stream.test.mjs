@@ -62,7 +62,10 @@ test('every machine comes onto a live line, and a stop is shown with its questio
   }
   await pause(2500);
   const quiet = world.starts().all;
-  assert.deepEqual(notAbout('m2', quiet), [], 'on live lines nothing is started here, nor on the machine whose socket is carried');
+  // The one thing still started for a stop: the answering desk reads what the waiting agent's
+  // folder has changed (bridge/facts.mjs), by sh here and over an ssh of its own on another machine.
+  const folderRead = ([, what, argv]) => what === 'sh' || (what === 'ssh' && /^sh -s -- /.test(argv?.at(-1) ?? ''));
+  assert.deepEqual(notAbout('m2', quiet).filter((item) => !folderRead(item)), [], 'on live lines nothing else is started here, nor on the machine whose socket is carried');
   // The far loop reads the picture with the herdr command there, once on each beat and once
   // for each change, and a pane's screen on that machine is still read the old way.
   const far = world.machine('m2');

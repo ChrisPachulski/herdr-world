@@ -1,0 +1,54 @@
+{
+  "name": "herdr-world",
+  "version": "0.1.0",
+  "description": "A first-person 3D hangar over Herdr: every coding agent on every machine, and the one waiting on you in plain sight.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "herdr-world": "bin/herdr-world.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node bridge/server.mjs",
+    "demo": "node bin/herdr-world.mjs demo",
+    "doctor": "node bridge/herdr.mjs",
+    "test": "node tests/run.mjs fast",
+    "test:all": "node tests/run.mjs all",
+    "media": "node docs/media/record.mjs"
+  },
+  "files": [
+    "bin/",
+    "bridge/",
+    "world/",
+    "storyboard/",
+    "vendor/",
+    "fleet.example.json",
+    "herdr-plugin.toml",
+    "PRODUCT.md",
+    "!**/*.test.mjs",
+    "!bridge/recorded/",
+    "!world/fixtures-narrow/",
+    "!world/**/*.py",
+    "!storyboard/**/*.py",
+    "!world/**/__pycache__/"
+  ],
+  "keywords": [
+    "herdr",
+    "herdr-plugin",
+    "herdr-core",
+    "coding-agents",
+    "claude-code",
+    "codex",
+    "threejs"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChrisPachulski/herdr-world.git"
+  },
+  "homepage": "https://github.com/ChrisPachulski/herdr-world#readme",
+  "bugs": {
+    "url": "https://github.com/ChrisPachulski/herdr-world/issues"
+  }
+}
