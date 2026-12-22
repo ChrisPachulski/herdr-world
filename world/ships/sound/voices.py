@@ -60,9 +60,10 @@ DRIVE = {
     'pipe': {'sv': 80, 'gas': 500, 'rise': 2.0, 'fall': 2.0, 'crackle': None, 'stir': 1.0, 'air': -34},
     'fan': {'sv': 55, 'gas': 340, 'rise': 1.5, 'fall': 1.7, 'crackle': None, 'stir': 1.0, 'air': -28},
     'hall': {'sv': 70, 'gas': 1100, 'rise': 2.0, 'fall': 1.9, 'crackle': None, 'stir': 0.8, 'air': -20},
-    'glow': {'sv': 90, 'gas': 500, 'rise': 2.0, 'fall': 2.1, 'crackle': None, 'stir': 0.8, 'air': -38},
+    'glow': {'sv': 90, 'gas': 500, 'rise': 2.0, 'fall': 2.1, 'crackle': None, 'stir': 0.8, 'air': -31},
     'core': {'sv': 70, 'gas': 1100, 'rise': 2.0, 'fall': 1.9, 'crackle': -28, 'stir': 1.2, 'air': -34},
 }
+NEAR = -0.6       # how far a roar's top is tipped up when the ship is close by, lifting off the deck or leaving: the engine heard in flight is far off and dull
 HULL = 1100.0     # a hull's hum is this over its longest measure, in Hz: 42 Hz for the Mule, 117 for the Wasp
 TIP = 240.0       # m/s a fan's blade tips move at, for its blade-pass tone
 WHINE = 950.0     # a turbine's whine is this over its exit's radius, in Hz: the smaller the engine the higher
@@ -123,7 +124,7 @@ def crackle(f, e):
     """The level of the shocks in a rocket's exhaust: the wider its bell opens from its throat,
     the faster the gas and the more it tears. Where the scripts measure no throat, a middling one."""
     base = DRIVE[f['drive']]['crackle']
-    if e.get('throat'):
+    if e.get('throat') and f['drive'] in ('bell', 'core'):                 # a burner's nozzle is no bell: it tears as it is
         return base - 6 + 1.4 * (e['r'] / e['throat']) ** 2
     return base
 
@@ -243,18 +244,23 @@ def cabin(f, take):
     # It is the least of what is heard: a cabin is known by its machinery, not by its air.
     top = 520.0 * w ** -1.2 * look['pitch']
     vent = both(band(60, top, 1), tilt(-0.8))
-    out += db(-8 + look['roar'] + 0.35 * look['air']) * wide(noise(n, rng, vent), noise(n, rng, vent), 0.9) * np.exp(0.09 * look['stir'] * slow(n, rng, 0.1, 0.6))[:, None]
+    out += db(-8 + look['roar'] + 0.2 * look['air']) * wide(noise(n, rng, vent), noise(n, rng, vent), 0.9) * np.exp(0.09 * look['stir'] * slow(n, rng, 0.1, 0.6))[:, None]
     outlet = both(band(1400 / w ** 0.5, 6500, 2), tilt(-0.6))
     out += db(-28 + look['air']) * wide(noise(n, rng, outlet), noise(n, rng, outlet), 1.0) * np.exp(0.12 * slow(n, rng, 0.1, 0.8))[:, None]
     # The hull's hum, come through the structure.
     hull = hull_hz(f) * (0.9 if look['pitch'] < 1 else 1.0)
-    out += db(-6 + look['body']) * wide(noise(n, rng, ring(hull, 30)), noise(n, rng, ring(hull, 30)), 0.7)
-    out += db(-12 + look['body']) * placed(tone(n, snap(hull, n), rng.uniform(0, 6.28), slow(n, rng, 0.1, 0.5), 0.5), 0.0)
+    out += db(-9 + look['body']) * wide(noise(n, rng, ring(hull, 9)), noise(n, rng, ring(hull, 9)), 0.7)   # broad: a narrow band swells and fades by itself
+    out += db(-9 + look['body']) * placed(tone(n, snap(hull, n), rng.uniform(0, 6.28), slow(n, rng, 0.1, 0.5), 0.5), 0.0)
     # The ship's machinery at rest, as its engine has it but through the frame: this is the cabin's own note.
     for part in machine(f):
-        far = dict(part, db=part['db'] - 5, pan=part['pan'] * 0.5)
+        far = dict(part, db=part['db'] - 5, pan=part['pan'] * 0.5, q=None if part['q'] is None else min(part['q'], 10))
         out += filtered_stereo(voiced(n, rng, far, look), band(20, 2600, 1))
     out += db(6 + look['tones']) * manner(f, n, rng, look)
+    # Each reading leans the whole room a little, so four takes are four rooms: the heavier one duller,
+    # the machine's and the airy one brighter. A filter round the loop, so it still closes.
+    lean = {'heavier': -0.18, 'more machine': 0.12, 'more air': 0.22}.get(look['name'], 0.0)
+    if lean:
+        out = filtered_stereo(out, tilt(lean, 300.0))
     return np.stack([around(out[:, 0], rng, 0.12)[:, 0], around(out[:, 1], rng, 0.12)[:, 1]], axis=1)
 
 
@@ -289,38 +295,38 @@ def manner(f, n, rng, look):
     under the air system's wash."""
     ship, w = f['id'], weight(f)
     if ship == 'kestrel':      # a courier's two seats under glass: the avionics' fans
-        fans = wide(noise(n, rng, ring(1180, 30)), noise(n, rng, ring(1215, 30)), 1.0)
+        fans = wide(noise(n, rng, ring(1180, 14)), noise(n, rng, ring(1215, 14)), 1.0)
         return db(-23) * fans
     if ship == 'mule':         # six pods on their hangers: the frame taking up, low and slow
         long, across, _ = f['pods']['box']
-        groan = noise(n, rng, plus((1, ring(340.0 / long, 20)), (0.7, ring(340.0 / across, 24)))) * np.exp(0.5 * slow(n, rng, 0.1, 0.45))
+        groan = noise(n, rng, plus((1, ring(340.0 / long, 8)), (0.7, ring(340.0 / across, 9)))) * np.exp(0.18 * slow(n, rng, 0.1, 0.45))
         return db(-13) * around(groan, rng, 0.3)
     if ship == 'lancer':       # one seat, shut in: the breathing air, coming and going
-        air = noise(n, rng, both(band(2600, 7500, 2), tilt(-0.3))) * (0.55 + 0.45 * np.sin(2 * np.pi * 2 * np.arange(n) / n)) ** 2
+        air = noise(n, rng, both(band(2600, 7500, 2), tilt(-0.3))) * (0.78 + 0.22 * np.sin(2 * np.pi * 2 * np.arange(n) / n))
         return db(-17) * around(air, rng, 0.2)
     if ship == 'halo':         # the ring standing round the seat: it hums on its spokes
         return db(-12) * placed(tone(n, snap(340.0 * 4 / (2 * math.pi * f['ring']), n), 0.0, slow(n, rng, 0.1, 0.4), 0.4), 0.0)
     if ship == 'twinhull':     # two hulls: each side's air has its own note
-        return db(-17) * np.stack([noise(n, rng, ring(310, 12)), noise(n, rng, ring(262, 12))], axis=1)
+        return db(-17) * np.stack([noise(n, rng, ring(310, 8)), noise(n, rng, ring(262, 8))], axis=1)
     if ship == 'anvil':        # a troop bay: harness and racks, never quite still
         return pings(n, rng, 5.0, 1800, 5200, 0.05, db(-25)) + db(-22) * around(noise(n, rng, ring(480, 8)), rng, 0.3)
     if ship == 'tug':          # the engine room under the working deck, and the furnace tank
-        throb = tone(n, snap(hull_hz(f) * 1.47, n)) * (1 + 0.5 * np.sin(2 * np.pi * 3 * np.arange(n) / n))
-        furnace = noise(n, rng, band(70, 210, 2)) * np.exp(0.25 * slow(n, rng, 0.1, 1.0))
+        throb = tone(n, snap(hull_hz(f) * 1.47, n)) * (1 + 0.25 * np.sin(2 * np.pi * 3 * np.arange(n) / n))
+        furnace = noise(n, rng, band(70, 210, 2)) * np.exp(0.12 * slow(n, rng, 0.1, 1.0))
         return db(-13) * placed(throb, -0.2) + db(-11) * around(furnace, rng, 0.3)
     if ship == 'manta':        # the wing all round the seat: a wide, soft hollow
         return db(-14) * wide(noise(n, rng, ring(168, 6)), noise(n, rng, ring(176, 6)), 1.0)
     if ship == 'spindle':      # the core idling with a slow pulse, the platters indexing a notch now and then
-        pulse = (0.6 + 0.4 * np.sin(2 * np.pi * 2 * np.arange(n) / n))[:, None]
+        pulse = (0.8 + 0.2 * np.sin(2 * np.pi * 2 * np.arange(n) / n))[:, None]
         chord = sum(placed(tone(n, snap(900.0 / radius / 2, n), rng.uniform(0, 6.28)), (i - 2) / 3.0) for i, radius in enumerate(f['platters']))
         return db(-21) * chord * pulse + pings(n, rng, 1.6, 700, 1500, 0.03, db(-24))
     if ship == 'heron':        # a tail-sitter's tanks under the decks, ticking as they settle
-        sings = noise(n, rng, ring(3 * 340.0 / (2 * f['tank_tall']), 35)) * np.exp(0.3 * slow(n, rng, 0.1, 0.5))   # the tank section as a pipe, at its third mode
+        sings = noise(n, rng, ring(3 * 340.0 / (2 * f['tank_tall']), 10)) * np.exp(0.12 * slow(n, rng, 0.1, 0.5))   # the tank section as a pipe, at its third mode
         return pings(n, rng, 2.2, 1500, 4200, 0.22, db(-26)) + db(-14) * around(sings, rng, 0.3)
     if ship == 'wasp':         # a tub with a lid on: one small fan close by the ear
-        return db(-15) * placed(noise(n, rng, ring(2850, 45)), 0.25) + db(-19) * placed(noise(n, rng, ring(1090, 25)), -0.3)
+        return db(-15) * placed(noise(n, rng, ring(2850, 20)), 0.25) + db(-19) * placed(noise(n, rng, ring(1090, 14)), -0.3)
     if ship == 'trident':      # a survey ship's instruments: a scanner's hum and its returns
-        return db(-17) * around(noise(n, rng, ring(415, 40)), rng, 0.2) + pings(n, rng, 1.3, 2400, 3900, 0.12, db(-26))
+        return db(-17) * around(noise(n, rng, ring(415, 14)), rng, 0.2) + pings(n, rng, 1.3, 2400, 3900, 0.12, db(-26))
     return np.zeros((n, 2))
 
 
@@ -336,10 +342,14 @@ def hiss(n, rng, at, long, lo, hi):
     return noise(n, rng, both(band(lo, hi, 2), tilt(-0.3))) * swell(n, at + 0.012, 0.012, long)
 
 
-def servo(n, rng, at, long, start, end, breath=0.5):
-    """A motor driving something: a narrow whirr and its note, gliding from `start` to `end` Hz."""
+def servo(n, rng, at, long, start, end, breath=0.7):
+    """A motor driving something: a whirr with its note in it, gliding from `start` to `end` Hz,
+    and the gear it turns a little under three times higher (never a whole number of times, so
+    it is a machine and not a whistle)."""
     hz = curve(n, [(at, start * 0.6), (at + 0.12 * long, start), (at + 0.85 * long, end), (at + long, end * 0.7)])
-    return (breath * swept_noise(n, rng, hz, start * 0.12) + (1 - breath) * sweep(n, hz)) * gate(n, at, long, 0.06, 0.12)
+    whirr = breath * swept_noise(n, rng, hz, start * 0.3) + (1 - breath) * sweep(n, hz) * np.exp(0.2 * noise(n, rng, band(8, 40, 2)))
+    gear = 0.3 * swept_noise(n, rng, hz * 2.76, start * 0.5)
+    return (whirr + gear) * gate(n, at, long, 0.06, 0.12)
 
 
 def groan(n, rng, at, long, start, end):
@@ -486,7 +496,7 @@ def launch(f, take):
         out += voiced(n, rng, dict(part, db=part['db'] + 6), look, loop=False, glide=climb) * level[:, None]
     if not parts or f['drive'] == 'bell':         # a rocket has no fan to spool: its pumps run up
         pump = swept_noise(n, rng, 140 * climb ** 1.6 / w + 60, 90) * curve(n, [(0.1, 0.0), (0.8, 0.5), (lift, 1.0), (lift + 0.5, 0.0)])
-        out += db(-12 + look['tones']) * around(pump, rng, 0.2)
+        out += db(-8 + look['tones']) * around(pump, rng, 0.2)
     # What it lifts on. Lift engines light first and die away as the mains take over.
     if f['lifts']:
         small = f['lifts'][0]
@@ -502,19 +512,19 @@ def launch(f, take):
     quiet = -6 if f['drive'] in ('hall', 'core') else 0
     for e in engines:
         level = db(20 * math.log10(e['r'] / biggest) + thrust(f, e) + look['roar'] + quiet)
-        dark, full = noise(n, rng, roar_shape(f, e, look, 0.6, 0.6)), noise(n, rng, roar_shape(f, e, look))
+        dark, full = noise(n, rng, roar_shape(f, e, look, 0.6, 0.4)), noise(n, rng, roar_shape(f, e, look, 1.0, NEAR))
         roar = (dark * (1 - opening) + full * opening) * build * np.exp(0.115 * d['stir'] * look['stir'] * noise(n, rng, band(0.3, 4, 2)))
-        out += level * (placed(roar, 0.7 * e['x'] / half) + 0.5 * around(noise(n, rng, roar_shape(f, e, look)) * build, rng, 0.3))
+        out += level * (placed(roar, 0.7 * e['x'] / half) + 0.5 * around(noise(n, rng, roar_shape(f, e, look, 1.0, NEAR)) * build, rng, 0.3))
         if d['crackle'] is not None:
             torn = clicks(n, rng, 60, torn_shape(e), loop=False) * build ** 2
-            out += level * db(crackle(f, e) + 3 + look['crackle']) * placed(torn, 0.7 * e['x'] / half)
+            out += level * db(crackle(f, e) + 8 + look['crackle']) * placed(torn, 0.7 * e['x'] / half)
     kick = sweep(n, hull_hz(f) * (0.8 + 1.4 * np.exp(-np.clip(np.arange(n) / RATE - lift, 0, None) / 0.12))) * swell(n, lift + 0.03, 0.03, 0.8 * w)
     out += db(-3 + look['body']) * placed(kick, 0.0)
     # The deck under it: the blast washing out across the hangar floor.
     wash = noise(n, rng, both(band(180, 3200, 1), tilt(-0.5))) * swell(n, lift + 0.25, 1.4, 1.5)
-    out += db(-12 + look['air']) * around(wash, rng, 0.35)
+    out += db(-7 + 0.5 * look['air']) * around(wash, rng, 0.35)
     if ship == 'heron':                           # vapour pouring off it before it lights
-        out += db(-12 + look['air']) * around(hiss(n, rng, 0.0, 2.6, 2200, 10000) * (1 - ease(n, 1.0, 2.2)), rng, 0.3)
+        out += db(-12 + look['air']) * around(hiss(n, rng, 0.06, 2.6, 2200, 10000) * (1 - ease(n, 1.0, 2.2)), rng, 0.3)
     if ship == 'halo':                            # the cathodes strike, one after another
         for i in range(4):
             out += db(-14) * placed(clack(n, rng, 0.15 + 0.13 * i, 0.35), (-0.6, 0.6, -0.4, 0.4)[i])
@@ -557,13 +567,13 @@ def jump(f, take):
     quiet = -6 if f['drive'] == 'hall' else 0
     for e in engines:
         gain = db(20 * math.log10(e['r'] / biggest) + thrust(f, e) + look['roar'] + quiet)
-        near, far = noise(n, rng, roar_shape(f, e, look, 1.15)), noise(n, rng, roar_shape(f, e, look, 0.7, 0.7))
+        near, far = noise(n, rng, roar_shape(f, e, look, 1.15, NEAR)), noise(n, rng, roar_shape(f, e, look, 0.7, 0.5))
         roar = (near * (1 - closing) + far * closing) * level * np.exp(0.115 * d['stir'] * look['stir'] * noise(n, rng, band(0.3, 5, 2)))
         pan = 0.7 * e['x'] / half
         out += gain * (placed(roar, pan) * (1 - 0.6 * closing[:, None]) + around(roar, rng, 0.4) * (0.4 + 0.5 * closing[:, None]))
         if d['crackle'] is not None:
             torn = clicks(n, rng, 70, torn_shape(e), loop=False) * level ** 2 * (1 - closing)
-            out += gain * db(crackle(f, e) + 4 + look['crackle']) * placed(torn, pan)
+            out += gain * db(crackle(f, e) + 8 + look['crackle']) * placed(torn, pan)
     # Its machinery: up with the surge, then falling away with distance.
     glide = np.exp(curve(n, [(0.0, 0.0), (kick_at, math.log(1.3)), (2.0, math.log(1.0)), (LONG['jump'], math.log(0.82))]))
     for part in machine(f):
@@ -571,7 +581,7 @@ def jump(f, take):
     thump = sweep(n, hull_hz(f) * (0.75 + 1.6 * np.exp(-np.clip(t - kick_at, 0, None) / 0.1))) * swell(n, kick_at + 0.02, 0.02, 0.9 * w)
     out += db(-2 + look['body']) * placed(thump, 0.0)
     air = noise(n, rng, both(band(1500, 9000, 2), tilt(-0.5))) * swell(n, kick_at + 0.05, 0.4, 1.2)
-    out += db(-16 + look['air']) * around(air, rng, 0.5)
+    out += db(-11 + 0.5 * look['air']) * around(air, rng, 0.5)
     tail = room(np.concatenate([out.mean(axis=1), np.zeros(samples(1.0))]), rng, 1.3, band(100, 2600, 1), 0.25)[:n]
     return faded(tipped(0.8 * out + 0.2 * around(tail, rng, 0.4), look), 0.01, 0.3)
 

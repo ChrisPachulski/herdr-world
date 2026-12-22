@@ -54,7 +54,9 @@ export function measuredLines(take, limits = {}) {
   const lines = [{ text: `${m.lufs.toFixed(1)} LUFS, ${m.seconds.toFixed(2)} s`, over: false }];
   if (m.seam_step !== undefined) lines.push({ text: `seam ${Math.max(m.seam_step, m.seam_click).toFixed(2)}, swell ${m.even_db.toFixed(1)} dB`, over: Math.max(m.seam_step, m.seam_click) > (limits.seam ?? Infinity) });
   if (m.car !== undefined) lines.push({ text: `car ${m.car.toFixed(2)}`, over: m.car > (limits.car ?? Infinity) });
-  if (m.nearest) lines.push({ text: `nearest ${m.nearest.replace(/-(\d)$/, ' take $1').replace(/\/[a-z]+ /, ' ')} at ${m.nearest_db.toFixed(1)} dB`, over: false });
+  // Too like another ship's take: under the screening's limit for two ships' sounds of this kind.
+  const least = (m.kind === 'engine' ? limits.apart : limits.others) ?? -Infinity;
+  if (m.nearest) lines.push({ text: `nearest ${m.nearest.replace(/-(\d)$/, ' take $1').replace(/\/[a-z]+ /, ' ')} at ${m.nearest_db.toFixed(1)} dB`, over: m.nearest_db < least });
   if (m.passes === false) lines.push({ text: 'fails the screening', over: true });
   return lines;
 }

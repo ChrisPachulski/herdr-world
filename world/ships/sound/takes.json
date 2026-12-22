@@ -1,0 +1,2328 @@
+{
+ "made_by": "world/ships/sound/build.py",
+ "readings": [
+  "as measured",
+  "heavier",
+  "more machine",
+  "more air"
+ ],
+ "target_lufs": {
+  "engine": -20.4,
+  "cabin": -23.4,
+  "board": -19.5,
+  "launch": -17.45,
+  "jump": -17.45
+ },
+ "ceiling_db": -1.5,
+ "heaviest_bytes": {
+  "engine": 89860,
+  "cabin": 150046,
+  "board": 56841,
+  "launch": 96965,
+  "jump": 81083
+ },
+ "ships": {
+  "kestrel": {
+   "drive": "jet",
+   "engines": [
+    0.42,
+    0.42
+   ],
+   "lifts": 4,
+   "long": 15.3,
+   "bulk": 1194,
+   "way_in": "canopy"
+  },
+  "mule": {
+   "drive": "bell",
+   "engines": [
+    1.14,
+    1.14,
+    0.665
+   ],
+   "lifts": 4,
+   "long": 26.25,
+   "bulk": 3497,
+   "way_in": "stair"
+  },
+  "lancer": {
+   "drive": "burner",
+   "engines": [
+    0.7
+   ],
+   "lifts": 0,
+   "long": 19.7,
+   "bulk": 1436,
+   "way_in": "canopy"
+  },
+  "halo": {
+   "drive": "hall",
+   "engines": [
+    0.55,
+    0.55,
+    0.55,
+    0.55,
+    0.7
+   ],
+   "lifts": 6,
+   "long": 18.45,
+   "bulk": 2512,
+   "way_in": "canopy"
+  },
+  "twinhull": {
+   "drive": "glow",
+   "engines": [
+    0.72,
+    0.72,
+    0.42,
+    0.42
+   ],
+   "lifts": 4,
+   "long": 19.55,
+   "bulk": 2087,
+   "way_in": "stair"
+  },
+  "anvil": {
+   "drive": "fan",
+   "engines": [
+    0.49,
+    0.49
+   ],
+   "lifts": 0,
+   "long": 22.58,
+   "bulk": 3298,
+   "way_in": "ramp"
+  },
+  "tug": {
+   "drive": "bell",
+   "engines": [
+    0.9,
+    0.9,
+    0.9
+   ],
+   "lifts": 2,
+   "long": 25.77,
+   "bulk": 4131,
+   "way_in": "door"
+  },
+  "manta": {
+   "drive": "pipe",
+   "engines": [
+    0.42,
+    0.42,
+    0.42,
+    0.42
+   ],
+   "lifts": 0,
+   "long": 17.7,
+   "bulk": 1788,
+   "way_in": "canopy"
+  },
+  "spindle": {
+   "drive": "core",
+   "engines": [
+    0.62,
+    0.62,
+    0.62
+   ],
+   "lifts": 4,
+   "long": 25.4,
+   "bulk": 2089,
+   "way_in": "lift"
+  },
+  "heron": {
+   "drive": "bell",
+   "engines": [
+    0.78
+   ],
+   "lifts": 0,
+   "long": 11.76,
+   "bulk": 3313,
+   "way_in": "cage"
+  },
+  "wasp": {
+   "drive": "jet",
+   "engines": [
+    0.27,
+    0.27
+   ],
+   "lifts": 0,
+   "long": 9.37,
+   "bulk": 229,
+   "way_in": "canopy"
+  },
+  "trident": {
+   "drive": "bell",
+   "engines": [
+    0.75,
+    0.75
+   ],
+   "lifts": 4,
+   "long": 23.16,
+   "bulk": 2138,
+   "way_in": "hatch"
+  }
+ },
+ "takes": [
+  {
+   "ship": "kestrel",
+   "kind": "cabin",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/kestrel/cabin-1.mp3",
+   "bytes": 150046,
+   "sha256": "5b6a374f8a68f21a9c6b2c7d3f1de6ce505ad08cb4d53edd6fca06ac670a5c68"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "cabin",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/kestrel/cabin-2.mp3",
+   "bytes": 150046,
+   "sha256": "e70ca4a00982c57a377305511c49c6d5f10df49aec91939433d423564a62af61"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "cabin",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/kestrel/cabin-3.mp3",
+   "bytes": 150046,
+   "sha256": "051789449c332842864a5e96cc57982cd694133d445edcf791b827cf17367494"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "cabin",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/kestrel/cabin-4.mp3",
+   "bytes": 150046,
+   "sha256": "1bed99bf98463c571e10f54ba695a5263ce63ad215916a835c0863a7669c5460"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "engine",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/kestrel/engine-1.mp3",
+   "bytes": 89860,
+   "sha256": "3da7f3b386fa814b4db95b4551da28d37023abcd63782d5bf05f13e5faab3a4d"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "engine",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/kestrel/engine-2.mp3",
+   "bytes": 89860,
+   "sha256": "f9c1d935236a2c0d319fb5881d5d777f89d25bfadc1f027aaf675aad7d3ab804"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "engine",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/kestrel/engine-3.mp3",
+   "bytes": 89860,
+   "sha256": "0742b0978047d7642fb9d088a8bae6f260f774b5e9370493bf3b8163e96c054c"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "engine",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/kestrel/engine-4.mp3",
+   "bytes": 89860,
+   "sha256": "8d190d333f1425f1751b8875a0b76c9efb1ca29a85dd128641b753885e56b78e"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "launch",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/kestrel/launch-1.mp3",
+   "bytes": 96965,
+   "sha256": "316add0474131a0518ac5dfe5b683647006f732d5e62f93ae80b9e8448c6dbbc"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "launch",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/kestrel/launch-2.mp3",
+   "bytes": 96965,
+   "sha256": "17d185f4a646fc0ac59c94432005f7abca6481cacbc520f886e17e443c95c05e"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "launch",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/kestrel/launch-3.mp3",
+   "bytes": 96965,
+   "sha256": "156c990f513f2af6a2ab1aea86342a9259c91012990704ccc3e9437f709a911f"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "launch",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/kestrel/launch-4.mp3",
+   "bytes": 96965,
+   "sha256": "53a9913c042228ba4c245e3e6cee602f4ed45dd1438ea74248dcb0ee1f0b7e49"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "jump",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/kestrel/jump-1.mp3",
+   "bytes": 79829,
+   "sha256": "e3bf03639ecf1357625781cb4394fb68a6c81ea6c44f12385586c16a10a6354d"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "jump",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/kestrel/jump-2.mp3",
+   "bytes": 79829,
+   "sha256": "7bd9e8a5b45762a7c0c917d8dfd1838f7ba007573db19634f999b36770a8647f"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "jump",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/kestrel/jump-3.mp3",
+   "bytes": 79411,
+   "sha256": "d65b4b6d0d5638b79f9e8966db78cada5ecb6ac327e1f46df60509e55c93cf24"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "jump",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/kestrel/jump-4.mp3",
+   "bytes": 79411,
+   "sha256": "3c5ae9f99d8aadc1a3c88965cab5e82f35c345c266dcb7e189d931006eac09d0"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "board",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/kestrel/board-1.mp3",
+   "bytes": 47646,
+   "sha256": "6f44684a1fd52473cf23a935290e5066b7c1bf9e379af8329fe217c14967c488"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "board",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/kestrel/board-2.mp3",
+   "bytes": 47646,
+   "sha256": "e4d185cdd70209319140b0d01ffbb71981f61ca67116f7047fce89a3a0b64784"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "board",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/kestrel/board-3.mp3",
+   "bytes": 47646,
+   "sha256": "d8d32365c9e6e90c25f71fd96229b7b3fe82506db1ab31f855529de4f3d53061"
+  },
+  {
+   "ship": "kestrel",
+   "kind": "board",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/kestrel/board-4.mp3",
+   "bytes": 48064,
+   "sha256": "99399139cf65659fc2a4b47ecd4888b06507e60b42ce970ef369e7e543cb9944"
+  },
+  {
+   "ship": "mule",
+   "kind": "cabin",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/mule/cabin-1.mp3",
+   "bytes": 150046,
+   "sha256": "53a1b146a36f8b24cbe22c3ef4fe21da1016972bf31287affafc3e388bf18996"
+  },
+  {
+   "ship": "mule",
+   "kind": "cabin",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/mule/cabin-2.mp3",
+   "bytes": 150046,
+   "sha256": "36806454bd84908aac0cae5407ff9da9109ad77942b47c1e6659efb754d34ca8"
+  },
+  {
+   "ship": "mule",
+   "kind": "cabin",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/mule/cabin-3.mp3",
+   "bytes": 150046,
+   "sha256": "a5ecf46f3574482b4e1e1e47360e79fb37855a08e712e5017c78fdf8340aa520"
+  },
+  {
+   "ship": "mule",
+   "kind": "cabin",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/mule/cabin-4.mp3",
+   "bytes": 150046,
+   "sha256": "c25e6eb1f029ff01a90f72ca521816b72b654fead7eb1c63311518868e9c73e1"
+  },
+  {
+   "ship": "mule",
+   "kind": "engine",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/mule/engine-1.mp3",
+   "bytes": 89860,
+   "sha256": "e15736093b6f18021f7b364792b98ff6c91ea5fd0ecf3f34daf36cf77dcc54f8"
+  },
+  {
+   "ship": "mule",
+   "kind": "engine",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/mule/engine-2.mp3",
+   "bytes": 89860,
+   "sha256": "fb0bd8ff362b0df5774ece28e38635b88fc9b979f2b2a16a1981de0d1de219b6"
+  },
+  {
+   "ship": "mule",
+   "kind": "engine",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/mule/engine-3.mp3",
+   "bytes": 89860,
+   "sha256": "c6c3f27f33ae0e0438b9650e76edb850853ae404168a29997ce83570c64829cb"
+  },
+  {
+   "ship": "mule",
+   "kind": "engine",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/mule/engine-4.mp3",
+   "bytes": 89860,
+   "sha256": "feaf5021f5aca45548c4da2aa84a67e9ec89cfc564b560d6a19124573442c0d0"
+  },
+  {
+   "ship": "mule",
+   "kind": "launch",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/mule/launch-1.mp3",
+   "bytes": 96965,
+   "sha256": "2865e42ecd4bd74b224230aa95161f3767545650b93d9b28cffe362aa8267fba"
+  },
+  {
+   "ship": "mule",
+   "kind": "launch",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/mule/launch-2.mp3",
+   "bytes": 96965,
+   "sha256": "26748cee98ec581907e8108678828ef32a358c832ceaa2971388535cae8e3fba"
+  },
+  {
+   "ship": "mule",
+   "kind": "launch",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/mule/launch-3.mp3",
+   "bytes": 96965,
+   "sha256": "6225d07c2eb803a2e792364fb3b7dfd18a19e21e17f5a839f54d39361eeb263c"
+  },
+  {
+   "ship": "mule",
+   "kind": "launch",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/mule/launch-4.mp3",
+   "bytes": 96547,
+   "sha256": "68c180b5245cff1aeaca664b992368c5b1b626c845687d45a69d3bf3d5063b4c"
+  },
+  {
+   "ship": "mule",
+   "kind": "jump",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/mule/jump-1.mp3",
+   "bytes": 79829,
+   "sha256": "e1da633e63cda5e66de063af5eb10433e00a6d0a6a505ff5ba1ad7fc23f34ac2"
+  },
+  {
+   "ship": "mule",
+   "kind": "jump",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/mule/jump-2.mp3",
+   "bytes": 79411,
+   "sha256": "b658a7f6f605d9c2f8fb24c5aff8513195a7a22ce75604cfdbe32156b48256f7"
+  },
+  {
+   "ship": "mule",
+   "kind": "jump",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/mule/jump-3.mp3",
+   "bytes": 78157,
+   "sha256": "47fb46c15e98562797a2d7dd7a63914299be767a9d8a66601cae884ab6da27d7"
+  },
+  {
+   "ship": "mule",
+   "kind": "jump",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/mule/jump-4.mp3",
+   "bytes": 78993,
+   "sha256": "b90fd442e3459259c6879841f08d574b1aaade81b4433a9637ee0d669382ba45"
+  },
+  {
+   "ship": "mule",
+   "kind": "board",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/mule/board-1.mp3",
+   "bytes": 43884,
+   "sha256": "9c22078aa8ff60f64f3ba372ea3681dc04fa273e09c2c862b65fa9c02eb2207e"
+  },
+  {
+   "ship": "mule",
+   "kind": "board",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/mule/board-2.mp3",
+   "bytes": 44302,
+   "sha256": "e9964902438f989ec250c4ed3c915dd173726a6c100614bb466133e51e7a3145"
+  },
+  {
+   "ship": "mule",
+   "kind": "board",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/mule/board-3.mp3",
+   "bytes": 41794,
+   "sha256": "1ea4c83fb86029ddffa90c84c19fbc20bec56236a4a970b82355d21f06fa424c"
+  },
+  {
+   "ship": "mule",
+   "kind": "board",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/mule/board-4.mp3",
+   "bytes": 43048,
+   "sha256": "138be364b572caa5e9951dd451800110d8d310f34829f0b548c28b7b7e0e7f17"
+  },
+  {
+   "ship": "lancer",
+   "kind": "cabin",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/lancer/cabin-1.mp3",
+   "bytes": 150046,
+   "sha256": "5cbd70d33d813cec60e9f870661589ffb4c1efd8a896085947f16671e5559bf9"
+  },
+  {
+   "ship": "lancer",
+   "kind": "cabin",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/lancer/cabin-2.mp3",
+   "bytes": 150046,
+   "sha256": "3f85b680ad491f911cf853b7e9bb663b6ddec72153adbe53591c346ebf366e17"
+  },
+  {
+   "ship": "lancer",
+   "kind": "cabin",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/lancer/cabin-3.mp3",
+   "bytes": 150046,
+   "sha256": "a7b453e16ecbad259039bc81603e6ec85e55d3c977b8f8dc113d04af1071ebd2"
+  },
+  {
+   "ship": "lancer",
+   "kind": "cabin",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/lancer/cabin-4.mp3",
+   "bytes": 150046,
+   "sha256": "067dc75627587236ad6d658b85eba04c0b1a4e1d28ab5d710c62b93c666bf4e5"
+  },
+  {
+   "ship": "lancer",
+   "kind": "engine",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/lancer/engine-1.mp3",
+   "bytes": 89860,
+   "sha256": "bc1f20378823c4828a6bff7ddd3045974f18b128daabeecea8006d28680c42ee"
+  },
+  {
+   "ship": "lancer",
+   "kind": "engine",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/lancer/engine-2.mp3",
+   "bytes": 89860,
+   "sha256": "ed71717721fbe4abaee96408e8596df7d49dce7e0c26afa3df9d8ab2c046a73b"
+  },
+  {
+   "ship": "lancer",
+   "kind": "engine",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/lancer/engine-3.mp3",
+   "bytes": 89860,
+   "sha256": "d0ac55c72095559572e4aafa716c23482ab2e5db95769da695e32ab8206481f1"
+  },
+  {
+   "ship": "lancer",
+   "kind": "engine",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/lancer/engine-4.mp3",
+   "bytes": 89860,
+   "sha256": "3aef66319e1b746f0698416e65db9ebe343e12769c3e453e23c71c71ae1288f2"
+  },
+  {
+   "ship": "lancer",
+   "kind": "launch",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/lancer/launch-1.mp3",
+   "bytes": 96965,
+   "sha256": "22f9b30188402a46ddb862fc064fad6caf033d9f9c07113eff5dcb4d5d8228e7"
+  },
+  {
+   "ship": "lancer",
+   "kind": "launch",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/lancer/launch-2.mp3",
+   "bytes": 96965,
+   "sha256": "87bb79d299883fe9d94820257be465c6470d8fcdad073b373e7ca4e9f70836c2"
+  },
+  {
+   "ship": "lancer",
+   "kind": "launch",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/lancer/launch-3.mp3",
+   "bytes": 96965,
+   "sha256": "b6188807200c74a32f9122c5c9e554303e7915ae160641f628c8662b80214e6a"
+  },
+  {
+   "ship": "lancer",
+   "kind": "launch",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/lancer/launch-4.mp3",
+   "bytes": 96965,
+   "sha256": "251499c8a0392baedb78ee3ab8e25ed885a06b1df4ffaf461dd6abb024c1801e"
+  },
+  {
+   "ship": "lancer",
+   "kind": "jump",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/lancer/jump-1.mp3",
+   "bytes": 79829,
+   "sha256": "1334a28adf931b8dc4929bfbbc907d2f3d4f4f4b3dfced4738e522d742cca1a3"
+  },
+  {
+   "ship": "lancer",
+   "kind": "jump",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/lancer/jump-2.mp3",
+   "bytes": 79829,
+   "sha256": "dd5784bf3b12bb738345aa857a2afa98f2007a3237e554e3dd97db5a98a3ecda"
+  },
+  {
+   "ship": "lancer",
+   "kind": "jump",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/lancer/jump-3.mp3",
+   "bytes": 79411,
+   "sha256": "736f1da0dc0019ae2cb50209c563cd30e18efea4069bb4d946fb752d7592b5aa"
+  },
+  {
+   "ship": "lancer",
+   "kind": "jump",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/lancer/jump-4.mp3",
+   "bytes": 78993,
+   "sha256": "cb54b9c3bee6dd52efa5199bd07d61b8b5f4988ca81ccff450e309e4a6632163"
+  },
+  {
+   "ship": "lancer",
+   "kind": "board",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/lancer/board-1.mp3",
+   "bytes": 46392,
+   "sha256": "fd6837c2452dc606a5a048e0151df42641c79d4d7c5947d3a30b7b65515111b9"
+  },
+  {
+   "ship": "lancer",
+   "kind": "board",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/lancer/board-2.mp3",
+   "bytes": 46810,
+   "sha256": "7ebc556341e61b3d88f94c52e0e700d06c8c1d5465c06c7787cb53881b47fef3"
+  },
+  {
+   "ship": "lancer",
+   "kind": "board",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/lancer/board-3.mp3",
+   "bytes": 46810,
+   "sha256": "8a28f57a318b7190a03d74a5fa213dc9053c4c9efc0e7ded38202712b90195a4"
+  },
+  {
+   "ship": "lancer",
+   "kind": "board",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/lancer/board-4.mp3",
+   "bytes": 47228,
+   "sha256": "b645515f85373d27ec6c6c5d942af5e12d1c70502f58b3cfcd18da9f452a03dc"
+  },
+  {
+   "ship": "halo",
+   "kind": "cabin",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/halo/cabin-1.mp3",
+   "bytes": 150046,
+   "sha256": "be17cb6ffcd6f258dc5b9ba880e9fa1af32c44630a350596eb2b1f685da22f41"
+  },
+  {
+   "ship": "halo",
+   "kind": "cabin",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/halo/cabin-2.mp3",
+   "bytes": 150046,
+   "sha256": "8b32bf23434331d0686c2fc0fb9633077408dda9df0a39e11d461c6d7c82a1aa"
+  },
+  {
+   "ship": "halo",
+   "kind": "cabin",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/halo/cabin-3.mp3",
+   "bytes": 150046,
+   "sha256": "164761220a837bfd5cfd97fa5ac41804d02e622a51332e742dc48afed8624c8a"
+  },
+  {
+   "ship": "halo",
+   "kind": "cabin",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/halo/cabin-4.mp3",
+   "bytes": 150046,
+   "sha256": "148fee2614ead3ff6b533b52039c99def3446003f3773bdea29fdd418ff92206"
+  },
+  {
+   "ship": "halo",
+   "kind": "engine",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/halo/engine-1.mp3",
+   "bytes": 89860,
+   "sha256": "ca8c41f4c68434bb3d688e814cea4884823175d6cdb19c426e03bdbd3d79faaa"
+  },
+  {
+   "ship": "halo",
+   "kind": "engine",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/halo/engine-2.mp3",
+   "bytes": 89860,
+   "sha256": "505a5877d9d0de52b5b22a57d5a02d1772361040e90a799deafda428422111b0"
+  },
+  {
+   "ship": "halo",
+   "kind": "engine",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/halo/engine-3.mp3",
+   "bytes": 89860,
+   "sha256": "82caa22742b53ba9ef47590f2d6cd04d9bbf82c61be37b740e15753e888fe9dd"
+  },
+  {
+   "ship": "halo",
+   "kind": "engine",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/halo/engine-4.mp3",
+   "bytes": 89860,
+   "sha256": "ad8a1254c27cb6093f196e60484596fa97747f326175e45c518e366c626450ff"
+  },
+  {
+   "ship": "halo",
+   "kind": "launch",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/halo/launch-1.mp3",
+   "bytes": 96965,
+   "sha256": "4763e8dfee64d965d9055148f7f5a9c1c88019df9a56ac5520026cb37bb3896d"
+  },
+  {
+   "ship": "halo",
+   "kind": "launch",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/halo/launch-2.mp3",
+   "bytes": 96965,
+   "sha256": "63fd5375342a46bff90e1b53fc993255bbf24cae9420b5bf830462e0a82e85cd"
+  },
+  {
+   "ship": "halo",
+   "kind": "launch",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/halo/launch-3.mp3",
+   "bytes": 96547,
+   "sha256": "03547985706af3ae2def60adcd6a0d456108d01350844c3a66a1e533a25f8db6"
+  },
+  {
+   "ship": "halo",
+   "kind": "launch",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/halo/launch-4.mp3",
+   "bytes": 96965,
+   "sha256": "66d626d4dc4d670b274cf6d360f81f06b59ba54cf1c6f2a724013f28c87d85a6"
+  },
+  {
+   "ship": "halo",
+   "kind": "jump",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/halo/jump-1.mp3",
+   "bytes": 79411,
+   "sha256": "10255130ce8f48dc951172bbb863c95d5871ce8e2f5a68a5e2d8de02c85db89e"
+  },
+  {
+   "ship": "halo",
+   "kind": "jump",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/halo/jump-2.mp3",
+   "bytes": 81083,
+   "sha256": "927b1e346181dcbbdbff053a8efbdd56de1248ec3f5b221699ee27c5dac91014"
+  },
+  {
+   "ship": "halo",
+   "kind": "jump",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/halo/jump-3.mp3",
+   "bytes": 78993,
+   "sha256": "ef2e32a4ad80b1f721b6a756398354bacf36d6d50e43413f420e90b6fcbb9077"
+  },
+  {
+   "ship": "halo",
+   "kind": "jump",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/halo/jump-4.mp3",
+   "bytes": 79411,
+   "sha256": "2659dd3707da396751bc0d48fbff9ff0513b74b06b5cc5078e3d9592b4f9384f"
+  },
+  {
+   "ship": "halo",
+   "kind": "board",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/halo/board-1.mp3",
+   "bytes": 49318,
+   "sha256": "664446e879ac66649bad5ff4c019a131346fda24c681e60b20cb1187df5754b9"
+  },
+  {
+   "ship": "halo",
+   "kind": "board",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/halo/board-2.mp3",
+   "bytes": 50154,
+   "sha256": "d7c9c576e94ca8a3323d19dc1cde906118b4db8b9f31a25956f47147bfbd15f0"
+  },
+  {
+   "ship": "halo",
+   "kind": "board",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/halo/board-3.mp3",
+   "bytes": 49736,
+   "sha256": "cbb3935e05cecb16831c6ce4cbcbba60d46eec72280629e4e923f833bf8d79e2"
+  },
+  {
+   "ship": "halo",
+   "kind": "board",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/halo/board-4.mp3",
+   "bytes": 49736,
+   "sha256": "1a5c28bd37f0991e7f44d8f926fb349de0c6337378f36f7577edd5d9ba2a00ed"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "cabin",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/twinhull/cabin-1.mp3",
+   "bytes": 150046,
+   "sha256": "fab5c62da01cc3bcf893df509c51e92827c9c368284d16037cce6d253a572acb"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "cabin",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/twinhull/cabin-2.mp3",
+   "bytes": 150046,
+   "sha256": "b0acf38823776cc154b790278a269892a5b3483a328389b3a1d039f7dd8e910f"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "cabin",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/twinhull/cabin-3.mp3",
+   "bytes": 150046,
+   "sha256": "db3ac19df343824375747ae0edb14fa89d47e95b9725c723fec34fc06b5462ff"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "cabin",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/twinhull/cabin-4.mp3",
+   "bytes": 150046,
+   "sha256": "094928497e15d7554b6f8a53a2093b7e02c375addfb70ae3cf6d5b070ae90052"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "engine",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/twinhull/engine-1.mp3",
+   "bytes": 89860,
+   "sha256": "56b3f9d2d9aac2e50e7b704a0808894e6a893a322df4f39aa442d827cf4018cb"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "engine",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/twinhull/engine-2.mp3",
+   "bytes": 89860,
+   "sha256": "a9e6b7b2405ee34b38650f67965525860587cd62941bb83a178c2e18b1b3a771"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "engine",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/twinhull/engine-3.mp3",
+   "bytes": 89860,
+   "sha256": "35b4c971f4ef7b34d40bbbf2e00591ee6721a0773e377b5fc80431e5bbf0734c"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "engine",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/twinhull/engine-4.mp3",
+   "bytes": 89860,
+   "sha256": "e0506cafa91de551ac1e0c7c7a5ab7a704b22a3afbabe4abb5da16db56691e6e"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "launch",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/twinhull/launch-1.mp3",
+   "bytes": 96965,
+   "sha256": "734bdc57b8144b14d0eb9cc026c8722e4de1f30a65a2af428939e6ff4343623b"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "launch",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/twinhull/launch-2.mp3",
+   "bytes": 96965,
+   "sha256": "2e0bf68f4e7c8010c00a33433b0e1ca114b799a2996d5ef53c39f129a53a253d"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "launch",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/twinhull/launch-3.mp3",
+   "bytes": 96965,
+   "sha256": "4789dc9afd57277114180959e13afabafe142319a64841054f23f3c23a256175"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "launch",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/twinhull/launch-4.mp3",
+   "bytes": 96965,
+   "sha256": "e8ceae8bb56248da577551f76fd2facf99a56840e75daf8bc2c1cd982a436139"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "jump",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/twinhull/jump-1.mp3",
+   "bytes": 79829,
+   "sha256": "17b28ad1f7c91abe8a6cb8b6498be8561a4b000cf6c98dcb0b0440c658f9f211"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "jump",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/twinhull/jump-2.mp3",
+   "bytes": 79829,
+   "sha256": "64533fa6c4fb06403f2e257b6d1667de2e676e23ea984a780f27c7dc5ebf55f8"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "jump",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/twinhull/jump-3.mp3",
+   "bytes": 79829,
+   "sha256": "3274c24b6c4e7dcae4a432cf060978a4e7fb0e5906a50bec9f4e5a5905b7f482"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "jump",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/twinhull/jump-4.mp3",
+   "bytes": 79829,
+   "sha256": "8cd1007a3cd27b3cd0a9833ff9c88dc9eccb023abd3e6189b3f3f6e99f642a4c"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "board",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/twinhull/board-1.mp3",
+   "bytes": 43048,
+   "sha256": "d2dfac8bf131fcd75129533fa385a7b2e5b5aac2da3f787a41bab9594369bced"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "board",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/twinhull/board-2.mp3",
+   "bytes": 43884,
+   "sha256": "b0a16a99b7e14774149633e4283fbd6c3920b29e28ef7fe838f0baf45d15aea5"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "board",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/twinhull/board-3.mp3",
+   "bytes": 43048,
+   "sha256": "efe6e98ef0040fe6b822ddf1d9b424a9312725b87c58d3f283577fe0df20509a"
+  },
+  {
+   "ship": "twinhull",
+   "kind": "board",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/twinhull/board-4.mp3",
+   "bytes": 43884,
+   "sha256": "558fda989fedc1433cdff6a46bbe86f87c8b36a180db22c80c2728688d34b40b"
+  },
+  {
+   "ship": "anvil",
+   "kind": "cabin",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/anvil/cabin-1.mp3",
+   "bytes": 150046,
+   "sha256": "ae19d71ea93bf4192d50a43def8b4f917ff00531b921787f055e408de25505c7"
+  },
+  {
+   "ship": "anvil",
+   "kind": "cabin",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/anvil/cabin-2.mp3",
+   "bytes": 150046,
+   "sha256": "9f701862ccf264e842eaddeabe6d2a4d5fdac6b5d249b6ca33dbe06a783dd40c"
+  },
+  {
+   "ship": "anvil",
+   "kind": "cabin",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/anvil/cabin-3.mp3",
+   "bytes": 150046,
+   "sha256": "07c4276cf7a0e2b06cd377c7d30c8c4403e97ab9d71a26cc6ea6ea714c6a84f4"
+  },
+  {
+   "ship": "anvil",
+   "kind": "cabin",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/anvil/cabin-4.mp3",
+   "bytes": 150046,
+   "sha256": "724ca762240eaff97d9713cd7fa149fbbd73a963a14dadecf1aad66f300d9e90"
+  },
+  {
+   "ship": "anvil",
+   "kind": "engine",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/anvil/engine-1.mp3",
+   "bytes": 89860,
+   "sha256": "f4d3b7a8ccca9c30672f47e33b9f7db34ba316d34ae34e89c1deaeb4530dabdf"
+  },
+  {
+   "ship": "anvil",
+   "kind": "engine",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/anvil/engine-2.mp3",
+   "bytes": 89860,
+   "sha256": "6d03e3be5bb1ed0c25d45e6de86398bffca94e4a04b5ecc67b99e4633bba83c6"
+  },
+  {
+   "ship": "anvil",
+   "kind": "engine",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/anvil/engine-3.mp3",
+   "bytes": 89860,
+   "sha256": "e37676a66dc6b606b8d5bf68b312854b3b154d498b5937896958204e3130a4b9"
+  },
+  {
+   "ship": "anvil",
+   "kind": "engine",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/anvil/engine-4.mp3",
+   "bytes": 89860,
+   "sha256": "257f4914de1c7c9d1d2b81e2f6d53a9c4896ad4e9b5e620428938544f359dd6d"
+  },
+  {
+   "ship": "anvil",
+   "kind": "launch",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/anvil/launch-1.mp3",
+   "bytes": 96965,
+   "sha256": "37b0cf143db606b2e427ef8a3f7ae0acf2bca04fabe6ee771b993595c4e1bfcc"
+  },
+  {
+   "ship": "anvil",
+   "kind": "launch",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/anvil/launch-2.mp3",
+   "bytes": 96965,
+   "sha256": "1e8571c1fbed8b5ea0ddfab0440da17479f876ab30e32b1aba6e02fcd8d80edc"
+  },
+  {
+   "ship": "anvil",
+   "kind": "launch",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/anvil/launch-3.mp3",
+   "bytes": 96547,
+   "sha256": "4c6b2b6c39a993b83f5cb8774a7cb3b5cc8036edfa140c46816cecbe1079991a"
+  },
+  {
+   "ship": "anvil",
+   "kind": "launch",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/anvil/launch-4.mp3",
+   "bytes": 96965,
+   "sha256": "ff7c0530e0015b8506c1f536c312aa7d93d3b23953a5dd98264d60e0ceb1af7f"
+  },
+  {
+   "ship": "anvil",
+   "kind": "jump",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/anvil/jump-1.mp3",
+   "bytes": 79411,
+   "sha256": "f3e6c8967a8adbbb6e6b1f2a0184cf247f8d4ed7e64018b94b401b13a6befabb"
+  },
+  {
+   "ship": "anvil",
+   "kind": "jump",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/anvil/jump-2.mp3",
+   "bytes": 79829,
+   "sha256": "f407d135a95872d676ba42c574ae4cf01b77a08b17716a201b60c5a7a84f8938"
+  },
+  {
+   "ship": "anvil",
+   "kind": "jump",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/anvil/jump-3.mp3",
+   "bytes": 78993,
+   "sha256": "fe3da7ae9b1c1154484d56fb51ceee36db094f0dbe6a918dabb410bdcbaf579a"
+  },
+  {
+   "ship": "anvil",
+   "kind": "jump",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/anvil/jump-4.mp3",
+   "bytes": 78993,
+   "sha256": "4974e237b957ed98ddcdf9e7e44c6bf73736e6d05176de5f7ea450aec7504f3d"
+  },
+  {
+   "ship": "anvil",
+   "kind": "board",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/anvil/board-1.mp3",
+   "bytes": 53915,
+   "sha256": "e497abfed4180277483dd7a6564fee8b3438ffe15b6a7dd4ddf2d1cdbe7f83e8"
+  },
+  {
+   "ship": "anvil",
+   "kind": "board",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/anvil/board-2.mp3",
+   "bytes": 56841,
+   "sha256": "7939aa506330c951c59d030e4e93e292c46e40122369ec0413dee731e9bc8d09"
+  },
+  {
+   "ship": "anvil",
+   "kind": "board",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/anvil/board-3.mp3",
+   "bytes": 52661,
+   "sha256": "73c307e65432f9f0c508a2e5b96ebce5a16357d719b179aceb7cbd959fa7c0cc"
+  },
+  {
+   "ship": "anvil",
+   "kind": "board",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/anvil/board-4.mp3",
+   "bytes": 52661,
+   "sha256": "656ebdf82d688a77ff91619fd4610bb7cce050ee6767eab74ea84d5d09b475f4"
+  },
+  {
+   "ship": "tug",
+   "kind": "cabin",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/tug/cabin-1.mp3",
+   "bytes": 150046,
+   "sha256": "44177e78465cff96eebe83c69b29afd3b2afc4c8aff02fbd52880409835162f3"
+  },
+  {
+   "ship": "tug",
+   "kind": "cabin",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/tug/cabin-2.mp3",
+   "bytes": 150046,
+   "sha256": "9f7501629260df2c749727d9708a09dd7ea128f92bc22d91ff9af591e35ab477"
+  },
+  {
+   "ship": "tug",
+   "kind": "cabin",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/tug/cabin-3.mp3",
+   "bytes": 150046,
+   "sha256": "6268e2fc8a8cd9a0232d12cfee4746dc60edc0e027d9b42f548298f89192c72c"
+  },
+  {
+   "ship": "tug",
+   "kind": "cabin",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/tug/cabin-4.mp3",
+   "bytes": 150046,
+   "sha256": "f969bb22232ed5eebc0bf21eb5e350caefef53c174a66deffe467ff576c8b5c2"
+  },
+  {
+   "ship": "tug",
+   "kind": "engine",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/tug/engine-1.mp3",
+   "bytes": 89860,
+   "sha256": "341e93226d1b8c7b6c100890441e79224eb0ded22019f2dea092549d2bb3581f"
+  },
+  {
+   "ship": "tug",
+   "kind": "engine",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/tug/engine-2.mp3",
+   "bytes": 89860,
+   "sha256": "bd4f6e477dd7a7eacf2f31775b7ebe4a4a2401adc428c454e5ff0d5d4e57eedc"
+  },
+  {
+   "ship": "tug",
+   "kind": "engine",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/tug/engine-3.mp3",
+   "bytes": 89860,
+   "sha256": "39e095b2e9277566377bb1ba8bf090ac840bc5b931809ce69e0b72be8db9f19d"
+  },
+  {
+   "ship": "tug",
+   "kind": "engine",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/tug/engine-4.mp3",
+   "bytes": 89860,
+   "sha256": "1447742416ad789caf70959cf688dddb79ccb0f16b8790111003d875acc54ca9"
+  },
+  {
+   "ship": "tug",
+   "kind": "launch",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/tug/launch-1.mp3",
+   "bytes": 96965,
+   "sha256": "047d1d884a6b886971539e0faa8481f07cf714b6d294544ce65f9eeb96700934"
+  },
+  {
+   "ship": "tug",
+   "kind": "launch",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/tug/launch-2.mp3",
+   "bytes": 96965,
+   "sha256": "6743b83a6de35b584a08965554937e96b36bc444df725ce7c711f9272f17d840"
+  },
+  {
+   "ship": "tug",
+   "kind": "launch",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/tug/launch-3.mp3",
+   "bytes": 96965,
+   "sha256": "8711a514dd421c180f75bf475ea459b590135d1dfb6d26ccfde00659bdcb2773"
+  },
+  {
+   "ship": "tug",
+   "kind": "launch",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/tug/launch-4.mp3",
+   "bytes": 96965,
+   "sha256": "4ea4de6eb5be37f9c6052c2d688cd22137d22eceb8dca52a2bfb212451ea43df"
+  },
+  {
+   "ship": "tug",
+   "kind": "jump",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/tug/jump-1.mp3",
+   "bytes": 79411,
+   "sha256": "11f7aa60b88ee0a6b6d4c9c845ec7c84af5142c91a485dfaa2a64cbe1208abff"
+  },
+  {
+   "ship": "tug",
+   "kind": "jump",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/tug/jump-2.mp3",
+   "bytes": 79829,
+   "sha256": "ef7e1b7330a717783deed3b985bbade24e4a41d0f9869042638072912b449995"
+  },
+  {
+   "ship": "tug",
+   "kind": "jump",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/tug/jump-3.mp3",
+   "bytes": 79411,
+   "sha256": "bc71ffe5051fd3294cd1ba892a5a9ab1ff288feae37e3e75043d91fcd6e095a8"
+  },
+  {
+   "ship": "tug",
+   "kind": "jump",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/tug/jump-4.mp3",
+   "bytes": 78993,
+   "sha256": "5309cf015f21612d2b851d54362164e25744a105f8a01619418d4868f64800e8"
+  },
+  {
+   "ship": "tug",
+   "kind": "board",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/tug/board-1.mp3",
+   "bytes": 35943,
+   "sha256": "ef28cc36f7ee03a13d1011cd1b81a1f9c6bd9cca81a7c64996bb49054b01dd38"
+  },
+  {
+   "ship": "tug",
+   "kind": "board",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/tug/board-2.mp3",
+   "bytes": 40541,
+   "sha256": "2ed51896f8ccb3b92a3de076bf05df042c06ca9eaf697e5ce203a2cdab8e6dea"
+  },
+  {
+   "ship": "tug",
+   "kind": "board",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/tug/board-3.mp3",
+   "bytes": 36779,
+   "sha256": "a71df172a25cd7f1f2498bce5fd9c576f0a515f2c1e9f815badbd39362fa54ed"
+  },
+  {
+   "ship": "tug",
+   "kind": "board",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/tug/board-4.mp3",
+   "bytes": 33435,
+   "sha256": "c961718865042b80f8ff403514b2c656266dadb8a332de02816186393f8ab314"
+  },
+  {
+   "ship": "manta",
+   "kind": "cabin",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/manta/cabin-1.mp3",
+   "bytes": 150046,
+   "sha256": "dfdaa07f9c5e6f5488fc99c977c60eb9cc7280a0dcd252fbdf1dba289544b9c6"
+  },
+  {
+   "ship": "manta",
+   "kind": "cabin",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/manta/cabin-2.mp3",
+   "bytes": 150046,
+   "sha256": "6c256313a0ebbd959c2bc7da085f11d7f03d2cdd73c2f999f319388a42ba3359"
+  },
+  {
+   "ship": "manta",
+   "kind": "cabin",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/manta/cabin-3.mp3",
+   "bytes": 150046,
+   "sha256": "16304645f44cfb193ed26801eefc02d5f98d4ab707d9c6024b6b7536b24ca82d"
+  },
+  {
+   "ship": "manta",
+   "kind": "cabin",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/manta/cabin-4.mp3",
+   "bytes": 150046,
+   "sha256": "d00e21d40f24bfd6fa21c9d1444634bedb70301cbb91fa7f0eb12dab5fddf741"
+  },
+  {
+   "ship": "manta",
+   "kind": "engine",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/manta/engine-1.mp3",
+   "bytes": 89860,
+   "sha256": "61af3dc838464a3f87e1450693cbe43ad49feee2be5471dde5a50ff9906b5e5a"
+  },
+  {
+   "ship": "manta",
+   "kind": "engine",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/manta/engine-2.mp3",
+   "bytes": 89860,
+   "sha256": "92e5699883cc6e2694bad3088592f0ddcc4279a1119427ccbc1300942a06a04c"
+  },
+  {
+   "ship": "manta",
+   "kind": "engine",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/manta/engine-3.mp3",
+   "bytes": 89860,
+   "sha256": "0f1ee1e0c09264767f00e306c2387e44d4ce498e9965483ea835ddaf04accc78"
+  },
+  {
+   "ship": "manta",
+   "kind": "engine",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/manta/engine-4.mp3",
+   "bytes": 89860,
+   "sha256": "7b69b9c3c15424c3008a1ad13c970e56dbb2efe8ff4850cec64c6a1be02d3692"
+  },
+  {
+   "ship": "manta",
+   "kind": "launch",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/manta/launch-1.mp3",
+   "bytes": 96965,
+   "sha256": "1b121b33f0ecd45b1afbf8686272d68c989f232c106e91e1065f36fd22355fc4"
+  },
+  {
+   "ship": "manta",
+   "kind": "launch",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/manta/launch-2.mp3",
+   "bytes": 96965,
+   "sha256": "19e5e6619eda9fdb0818b0acab741b5855a6489d9f1f13a345e89046699256b4"
+  },
+  {
+   "ship": "manta",
+   "kind": "launch",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/manta/launch-3.mp3",
+   "bytes": 96547,
+   "sha256": "d818b67637cfca5077a1943f286a9d5d8ab011b4506a1070118cc80ef23d416c"
+  },
+  {
+   "ship": "manta",
+   "kind": "launch",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/manta/launch-4.mp3",
+   "bytes": 96965,
+   "sha256": "d0691d7e6c6507f1c0c55168ceb7035650eeb8c2b7b437ce9810510ff14a2b77"
+  },
+  {
+   "ship": "manta",
+   "kind": "jump",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/manta/jump-1.mp3",
+   "bytes": 79829,
+   "sha256": "8dd9e92ea251dab686a896df3ecb0218b177ddb5ba38a3bfa02e040ca9709a66"
+  },
+  {
+   "ship": "manta",
+   "kind": "jump",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/manta/jump-2.mp3",
+   "bytes": 79829,
+   "sha256": "bfab3790eba6ddec5fa72a14473c3537a53082d34599b1044bcf9537cec275ee"
+  },
+  {
+   "ship": "manta",
+   "kind": "jump",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/manta/jump-3.mp3",
+   "bytes": 79411,
+   "sha256": "7821980e831ae3facc8651bd59c41e7341b1d492c64f08e875ceb9efef535cc0"
+  },
+  {
+   "ship": "manta",
+   "kind": "jump",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/manta/jump-4.mp3",
+   "bytes": 79411,
+   "sha256": "f7fe691f50a50698113b534f6e45c257df6d544634dcb17262e2714912586482"
+  },
+  {
+   "ship": "manta",
+   "kind": "board",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/manta/board-1.mp3",
+   "bytes": 50990,
+   "sha256": "b6dfe980ad189fdb750905a3cca0f60a5d6efcde955f82ef60c12db25ea61d59"
+  },
+  {
+   "ship": "manta",
+   "kind": "board",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/manta/board-2.mp3",
+   "bytes": 50572,
+   "sha256": "febd94756cfa2946045b2bdf497275dfabf2f12ad98097597c0eda043daebe4d"
+  },
+  {
+   "ship": "manta",
+   "kind": "board",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/manta/board-3.mp3",
+   "bytes": 50990,
+   "sha256": "cba41e592e368e589962d91fec7e4283ac7fed151e663ea389a77161b49ea4e9"
+  },
+  {
+   "ship": "manta",
+   "kind": "board",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/manta/board-4.mp3",
+   "bytes": 50990,
+   "sha256": "1dee6385b9c135c383ae3d930dd04e134138e2bd1751a4e8f34f23711b7f36ed"
+  },
+  {
+   "ship": "spindle",
+   "kind": "cabin",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/spindle/cabin-1.mp3",
+   "bytes": 150046,
+   "sha256": "a9fa5e0c4d7b65c733903f28aafbef64347580bdab60404d4ae31f4c99d9b727"
+  },
+  {
+   "ship": "spindle",
+   "kind": "cabin",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/spindle/cabin-2.mp3",
+   "bytes": 150046,
+   "sha256": "52a7d365ffda995149d62ce3f002fd4ba807f48f4e178d10f4294b774fa063dd"
+  },
+  {
+   "ship": "spindle",
+   "kind": "cabin",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/spindle/cabin-3.mp3",
+   "bytes": 150046,
+   "sha256": "936d236849ef7c9b38b2d2e0b4523ed620da8115e3cf2973034aab61d31acaa7"
+  },
+  {
+   "ship": "spindle",
+   "kind": "cabin",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/spindle/cabin-4.mp3",
+   "bytes": 150046,
+   "sha256": "e6fc6e602269571f2d220f05b03ec1ab7accfeb9bd644eb11d284b61eadc88e7"
+  },
+  {
+   "ship": "spindle",
+   "kind": "engine",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/spindle/engine-1.mp3",
+   "bytes": 89860,
+   "sha256": "a792d4ce4d04a1ed8215bb67180a55674ad6db8091e55a052b89b1167924a9b7"
+  },
+  {
+   "ship": "spindle",
+   "kind": "engine",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/spindle/engine-2.mp3",
+   "bytes": 89860,
+   "sha256": "e481178943306a2d48bf5f39ba48da42a7bea647ff6a8f79a920995434f32a34"
+  },
+  {
+   "ship": "spindle",
+   "kind": "engine",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/spindle/engine-3.mp3",
+   "bytes": 89860,
+   "sha256": "da936b7849180cbf484bec2903893264f051aa6af6c864d5f5939313b8c17f99"
+  },
+  {
+   "ship": "spindle",
+   "kind": "engine",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/spindle/engine-4.mp3",
+   "bytes": 89860,
+   "sha256": "ddf7a353de0e60408642fdbe4432c7cf9f91c6f2441e673580eaca059c9ba012"
+  },
+  {
+   "ship": "spindle",
+   "kind": "launch",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/spindle/launch-1.mp3",
+   "bytes": 96965,
+   "sha256": "c927a895ab9da899c8c282d63ddabc970343fe574efd9312a8f04afe6c7de669"
+  },
+  {
+   "ship": "spindle",
+   "kind": "launch",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/spindle/launch-2.mp3",
+   "bytes": 96965,
+   "sha256": "ba50e3e915cc6a297f4025ba3090a2ecf1185493851ec82118a33ec57a88634d"
+  },
+  {
+   "ship": "spindle",
+   "kind": "launch",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/spindle/launch-3.mp3",
+   "bytes": 96547,
+   "sha256": "893ad7e5cb855fd0966431a0242a8fe4d1d64e063646ceb6834d15b3442e685d"
+  },
+  {
+   "ship": "spindle",
+   "kind": "launch",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/spindle/launch-4.mp3",
+   "bytes": 96965,
+   "sha256": "f145f70d4875a9b3467e9af1cf0c5a4936a4bc12429117b7cf1da45eab652e4f"
+  },
+  {
+   "ship": "spindle",
+   "kind": "jump",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/spindle/jump-1.mp3",
+   "bytes": 72306,
+   "sha256": "a8d621a72b65d4a16fdfbb3338971ec6637cb5681b62b65eb0487f8ac50a5ba2"
+  },
+  {
+   "ship": "spindle",
+   "kind": "jump",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/spindle/jump-2.mp3",
+   "bytes": 77739,
+   "sha256": "110e59e1a7fac7def2f618e13ac8c2a83b5494fa794803072a278fdbb209bf44"
+  },
+  {
+   "ship": "spindle",
+   "kind": "jump",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/spindle/jump-3.mp3",
+   "bytes": 66036,
+   "sha256": "08ca3d545f59c5456024be3ccbaa0397e28c036c6ec4641e11f1f9238855dc04"
+  },
+  {
+   "ship": "spindle",
+   "kind": "jump",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/spindle/jump-4.mp3",
+   "bytes": 70634,
+   "sha256": "5a719e3a7b06b219d52eb0f6e10810f3147cdf0fa72b197014512d464cd19202"
+  },
+  {
+   "ship": "spindle",
+   "kind": "board",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/spindle/board-1.mp3",
+   "bytes": 56841,
+   "sha256": "1c2e930afc5a0393e20c345765ebb7542e504657b63ea1ac284943fa9e10089b"
+  },
+  {
+   "ship": "spindle",
+   "kind": "board",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/spindle/board-2.mp3",
+   "bytes": 50154,
+   "sha256": "d96a14feba3bd54ee9a16bcc4ea4a1b23540b0ee267edcac632fc7d4227a314a"
+  },
+  {
+   "ship": "spindle",
+   "kind": "board",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/spindle/board-3.mp3",
+   "bytes": 49318,
+   "sha256": "369249140a4c95c96c104bf65f7fe516c13b6ea1ee6eb0313055f5d8b78fdfa6"
+  },
+  {
+   "ship": "spindle",
+   "kind": "board",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/spindle/board-4.mp3",
+   "bytes": 48900,
+   "sha256": "91c046315bcc28a20368eb73546775658fa600bdf16f663333a2bd6022cce987"
+  },
+  {
+   "ship": "heron",
+   "kind": "cabin",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/heron/cabin-1.mp3",
+   "bytes": 150046,
+   "sha256": "2c67d3110988bba2133ac3fa6634f0b106aef7f1f48c943c4f49aa16a68772c5"
+  },
+  {
+   "ship": "heron",
+   "kind": "cabin",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/heron/cabin-2.mp3",
+   "bytes": 150046,
+   "sha256": "54a6d57180e1b5e6b06d45f976d6691dd83c7e7e6938eb17106002aa2e1613b0"
+  },
+  {
+   "ship": "heron",
+   "kind": "cabin",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/heron/cabin-3.mp3",
+   "bytes": 150046,
+   "sha256": "e5f86bb69ca80dbe44760a6df5b6d25248087ad4de591a292b0df6e7307721ac"
+  },
+  {
+   "ship": "heron",
+   "kind": "cabin",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/heron/cabin-4.mp3",
+   "bytes": 150046,
+   "sha256": "11377f1261c17240d548a728a4769f9b19658ed273332da40e0341aff613af82"
+  },
+  {
+   "ship": "heron",
+   "kind": "engine",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/heron/engine-1.mp3",
+   "bytes": 89860,
+   "sha256": "fffca01b62eadd69d823731b8f1571cdde3d96c5c0a163145163a7d17962afcc"
+  },
+  {
+   "ship": "heron",
+   "kind": "engine",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/heron/engine-2.mp3",
+   "bytes": 89860,
+   "sha256": "d72d98e1bb3d2d771f218f71ce01bca9902d2d431cec3531b761a228ad594ebb"
+  },
+  {
+   "ship": "heron",
+   "kind": "engine",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/heron/engine-3.mp3",
+   "bytes": 89860,
+   "sha256": "d448d137a6a9560aa3eecb6dc81b3b5406876ac0bfb6903fdef8724fd9b68a95"
+  },
+  {
+   "ship": "heron",
+   "kind": "engine",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/heron/engine-4.mp3",
+   "bytes": 89860,
+   "sha256": "0ea486194640e52b4d60f0a9ac2ea65ea100208f8c3db91a3cb56f9c14db062e"
+  },
+  {
+   "ship": "heron",
+   "kind": "launch",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/heron/launch-1.mp3",
+   "bytes": 96965,
+   "sha256": "9833e3dcd19b31ad7810ef0f9085454b36ced5682e4c6120ea5355778b2b85c8"
+  },
+  {
+   "ship": "heron",
+   "kind": "launch",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/heron/launch-2.mp3",
+   "bytes": 96965,
+   "sha256": "0fffe106c60e9033d82aca481b0a58d82fbdf0f22db0d848651ce60b72749a01"
+  },
+  {
+   "ship": "heron",
+   "kind": "launch",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/heron/launch-3.mp3",
+   "bytes": 96965,
+   "sha256": "b3177e2a40f50e71bca485cf481a005e928d1fa8c9f7959b2b6869dbf789b375"
+  },
+  {
+   "ship": "heron",
+   "kind": "launch",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/heron/launch-4.mp3",
+   "bytes": 96965,
+   "sha256": "005e2d40cef7a51e2d83ac577ff11fb37d3f49864a32eac8bf18c04028e5bab5"
+  },
+  {
+   "ship": "heron",
+   "kind": "jump",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/heron/jump-1.mp3",
+   "bytes": 79411,
+   "sha256": "347f224b168d3d84696e9de98c506fade9472929af8a0e890f7d492dfabd101e"
+  },
+  {
+   "ship": "heron",
+   "kind": "jump",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/heron/jump-2.mp3",
+   "bytes": 81083,
+   "sha256": "758e4417a7a55fd2ced49824f233b4adab3f8d41e7b1ae362d6061e64d610cd5"
+  },
+  {
+   "ship": "heron",
+   "kind": "jump",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/heron/jump-3.mp3",
+   "bytes": 79411,
+   "sha256": "19ff7221481f73bf14df5373b736166b1d650f88519e32d5cc1350491dd3dc22"
+  },
+  {
+   "ship": "heron",
+   "kind": "jump",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/heron/jump-4.mp3",
+   "bytes": 78575,
+   "sha256": "071ebbea685ff4de9c943d3d69672c509abf98ff821b727554b5c226f64454f0"
+  },
+  {
+   "ship": "heron",
+   "kind": "board",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/heron/board-1.mp3",
+   "bytes": 51408,
+   "sha256": "de9ebacfa43cd90bd667b757b17caa129e8feaf9510c42536195d7334783eb4f"
+  },
+  {
+   "ship": "heron",
+   "kind": "board",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/heron/board-2.mp3",
+   "bytes": 51826,
+   "sha256": "55dcf10f9136f3dc14115a61b41b799610fd212136c17bff6d25765211b83c78"
+  },
+  {
+   "ship": "heron",
+   "kind": "board",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/heron/board-3.mp3",
+   "bytes": 51408,
+   "sha256": "149641fdea9291468add7f6837a302e960e9aeb26a7453b242d3ec9d599ded59"
+  },
+  {
+   "ship": "heron",
+   "kind": "board",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/heron/board-4.mp3",
+   "bytes": 50154,
+   "sha256": "4f4ca757bfd69217cd512a3f10c317bf36fb67386213d389e9ecd0a102fd9b0a"
+  },
+  {
+   "ship": "wasp",
+   "kind": "cabin",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/wasp/cabin-1.mp3",
+   "bytes": 150046,
+   "sha256": "5c681fe695ba13b1ca702673e41bb9145d1737bdb3556e780e3aa23e964cc644"
+  },
+  {
+   "ship": "wasp",
+   "kind": "cabin",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/wasp/cabin-2.mp3",
+   "bytes": 150046,
+   "sha256": "9352ff625e8d8fcd17df1dc2e90da93dba17eae15d9086856ebf56ec4826430e"
+  },
+  {
+   "ship": "wasp",
+   "kind": "cabin",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/wasp/cabin-3.mp3",
+   "bytes": 150046,
+   "sha256": "a712d8d0d4c31766a5937a99c7fda1d03f8fe37bda96982e856c418f732ae97d"
+  },
+  {
+   "ship": "wasp",
+   "kind": "cabin",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/wasp/cabin-4.mp3",
+   "bytes": 150046,
+   "sha256": "3a7c05f7981195275cf862882bb81009cc7177e29a189ab36d14ce3e4ec8214e"
+  },
+  {
+   "ship": "wasp",
+   "kind": "engine",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/wasp/engine-1.mp3",
+   "bytes": 89860,
+   "sha256": "dd2bbee1bbb79edd265f62f9a58ed4595639afe23f4a8db8a69a28e3f818a2a9"
+  },
+  {
+   "ship": "wasp",
+   "kind": "engine",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/wasp/engine-2.mp3",
+   "bytes": 89860,
+   "sha256": "bf74be058e6180d0024e79ec85f8f3f6faba751455f9e24d15e1927d162a74f7"
+  },
+  {
+   "ship": "wasp",
+   "kind": "engine",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/wasp/engine-3.mp3",
+   "bytes": 89860,
+   "sha256": "280591193c2c7e5c4724e06654015f50c09708ec01750ee6f835042d287f4649"
+  },
+  {
+   "ship": "wasp",
+   "kind": "engine",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/wasp/engine-4.mp3",
+   "bytes": 89860,
+   "sha256": "4b5b873731291e29cb341896125fa0e2ef47ac8b0ab53cde69e320d9224e6236"
+  },
+  {
+   "ship": "wasp",
+   "kind": "launch",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/wasp/launch-1.mp3",
+   "bytes": 96965,
+   "sha256": "d79c5c3d72c6a9fcdf5078d459844e4426d32cde7e652b2054fccb9121bbb998"
+  },
+  {
+   "ship": "wasp",
+   "kind": "launch",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/wasp/launch-2.mp3",
+   "bytes": 96965,
+   "sha256": "7b209f481ebc7cdd9ef87ba6c0ef105328a4319cec9fc329561b5cfb9cb86a32"
+  },
+  {
+   "ship": "wasp",
+   "kind": "launch",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/wasp/launch-3.mp3",
+   "bytes": 96547,
+   "sha256": "98ee1a499ae7cb5236d500c25951951dc77783757986c20aa22dd23168b4eb9a"
+  },
+  {
+   "ship": "wasp",
+   "kind": "launch",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/wasp/launch-4.mp3",
+   "bytes": 96965,
+   "sha256": "075e07171afe1578c2baf5291f6ed4b55e3defd0142be3e5c8ab3a4922e23f6a"
+  },
+  {
+   "ship": "wasp",
+   "kind": "jump",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/wasp/jump-1.mp3",
+   "bytes": 79829,
+   "sha256": "be894fc3cb10ce14613d286cd58b1872954f093940558f6ca214c08348ab8004"
+  },
+  {
+   "ship": "wasp",
+   "kind": "jump",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/wasp/jump-2.mp3",
+   "bytes": 79829,
+   "sha256": "4c942a2fc518c5f2cdd6c79dc2ea3ca7ff55fcc568c26b2a8d0e73d2a9bc2f47"
+  },
+  {
+   "ship": "wasp",
+   "kind": "jump",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/wasp/jump-3.mp3",
+   "bytes": 79411,
+   "sha256": "3a30f59bd39a02f721e62e5170ff390d9a9f3264f0edb66fee882786985f2a63"
+  },
+  {
+   "ship": "wasp",
+   "kind": "jump",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/wasp/jump-4.mp3",
+   "bytes": 79411,
+   "sha256": "1b906d4d76b713be17d995e4fd1c66a0c273c38bc15f0d7b1f315a610c9c9a77"
+  },
+  {
+   "ship": "wasp",
+   "kind": "board",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/wasp/board-1.mp3",
+   "bytes": 25912,
+   "sha256": "02c581217746f4185a40918bf95367189a72d6abe17e1f89570a2d26cfe38368"
+  },
+  {
+   "ship": "wasp",
+   "kind": "board",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/wasp/board-2.mp3",
+   "bytes": 26330,
+   "sha256": "bf68210d5652c0af3d8ccc8e2aa23cd2ebd123c2d4f3ee12f2c101d5da4b6489"
+  },
+  {
+   "ship": "wasp",
+   "kind": "board",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/wasp/board-3.mp3",
+   "bytes": 25494,
+   "sha256": "8f06898f59fd20283255b3a19d811b4a3a2671f6f794cc3a9451a0f28137afbc"
+  },
+  {
+   "ship": "wasp",
+   "kind": "board",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/wasp/board-4.mp3",
+   "bytes": 25494,
+   "sha256": "d49c0803e92d00613d5ace4f470c35b7798dfa38270c4a2a1c22f5c99825b1bb"
+  },
+  {
+   "ship": "trident",
+   "kind": "cabin",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/trident/cabin-1.mp3",
+   "bytes": 150046,
+   "sha256": "1794fdaa512f2a0cc37a428600e4da530033f6f9023656c041242c2512cf5588"
+  },
+  {
+   "ship": "trident",
+   "kind": "cabin",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/trident/cabin-2.mp3",
+   "bytes": 150046,
+   "sha256": "f5ad88990e2bae581b8cf94df204c846339a0fb828840b8778e68ad6d5cbd14d"
+  },
+  {
+   "ship": "trident",
+   "kind": "cabin",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/trident/cabin-3.mp3",
+   "bytes": 150046,
+   "sha256": "59b38d0827b8d9a6c33638d244d75167f4a403bec9c3b0fc14251195e6b3ba00"
+  },
+  {
+   "ship": "trident",
+   "kind": "cabin",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/trident/cabin-4.mp3",
+   "bytes": 150046,
+   "sha256": "30d0a4f9d0bb8675cc9c4c0fa2d1c0eea37268b26cb0e9a67771a14f188ff476"
+  },
+  {
+   "ship": "trident",
+   "kind": "engine",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/trident/engine-1.mp3",
+   "bytes": 89860,
+   "sha256": "f3286f7c8de8cec82e576cedf922c4cd114ccde5e73858bedf6f6c14dd1aa943"
+  },
+  {
+   "ship": "trident",
+   "kind": "engine",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/trident/engine-2.mp3",
+   "bytes": 89860,
+   "sha256": "9c3630f64ef0f7340679f74c3b53d0376df12457801f31e1ea342bebdec61e6e"
+  },
+  {
+   "ship": "trident",
+   "kind": "engine",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/trident/engine-3.mp3",
+   "bytes": 89860,
+   "sha256": "799ff85f5c3ab43f8c370de8137db3268a68c5e3ab549a40682a6ffb8ba9668d"
+  },
+  {
+   "ship": "trident",
+   "kind": "engine",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/trident/engine-4.mp3",
+   "bytes": 89860,
+   "sha256": "af96b2915f1569e1df18bfba8835379545f6a09c9699d31284f47eee85daf42d"
+  },
+  {
+   "ship": "trident",
+   "kind": "launch",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/trident/launch-1.mp3",
+   "bytes": 96965,
+   "sha256": "8349e548ce098b705b46f0e4bd0544c467cac9224d4a4067d978c19b7f811eb1"
+  },
+  {
+   "ship": "trident",
+   "kind": "launch",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/trident/launch-2.mp3",
+   "bytes": 96965,
+   "sha256": "38e3ff2b7458bbf59357111ba6c1e337e5abbd96becc2d7f5bc56105ff81a665"
+  },
+  {
+   "ship": "trident",
+   "kind": "launch",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/trident/launch-3.mp3",
+   "bytes": 96965,
+   "sha256": "71b3ca8b9a83559111c4249cb3e29c46d726589715632467274ef4525d8706a6"
+  },
+  {
+   "ship": "trident",
+   "kind": "launch",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/trident/launch-4.mp3",
+   "bytes": 96965,
+   "sha256": "62617412db9ea15c7e693798c010ca7d2d1b9d7ce928962b26478d840bc2e1a6"
+  },
+  {
+   "ship": "trident",
+   "kind": "jump",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/trident/jump-1.mp3",
+   "bytes": 79829,
+   "sha256": "7f7b296817f0c593ca5fec71f5961d3bb7990f9794601934f9240942322396f9"
+  },
+  {
+   "ship": "trident",
+   "kind": "jump",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/trident/jump-2.mp3",
+   "bytes": 79829,
+   "sha256": "fc54f00850eaf0a0f54a5e72e05b464ea29067c159a02c45fef8f3740d774f18"
+  },
+  {
+   "ship": "trident",
+   "kind": "jump",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/trident/jump-3.mp3",
+   "bytes": 79411,
+   "sha256": "8cadde6a02b89503943f4c366e8272ea2630fc232e4955e6c9d396b6c6984805"
+  },
+  {
+   "ship": "trident",
+   "kind": "jump",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/trident/jump-4.mp3",
+   "bytes": 77739,
+   "sha256": "71ea0c5b360bd62fe7bad9c3277a6b9b21993b5ace796bf394eff750b096f2c2"
+  },
+  {
+   "ship": "trident",
+   "kind": "board",
+   "take": 1,
+   "reading": "as measured",
+   "file": "takes/trident/board-1.mp3",
+   "bytes": 46392,
+   "sha256": "30e7ed5ccc42bc5c40c99f2af72436702650924a54927f4da06aa0b49ef78e86"
+  },
+  {
+   "ship": "trident",
+   "kind": "board",
+   "take": 2,
+   "reading": "heavier",
+   "file": "takes/trident/board-2.mp3",
+   "bytes": 47228,
+   "sha256": "7a23acbb6a4e8f4302237baa06f956659bbb65e4a2b41eb6765417850a280f9f"
+  },
+  {
+   "ship": "trident",
+   "kind": "board",
+   "take": 3,
+   "reading": "more machine",
+   "file": "takes/trident/board-3.mp3",
+   "bytes": 45974,
+   "sha256": "dc6db2727a95e818ca779611131b92a61b92173a1f38a32dadbbf44cb44ec3db"
+  },
+  {
+   "ship": "trident",
+   "kind": "board",
+   "take": 4,
+   "reading": "more air",
+   "file": "takes/trident/board-4.mp3",
+   "bytes": 45138,
+   "sha256": "e91c1998b8d4df07ca879cecf2c90fe318d61d557c06a9d518fc31c63ce3717c"
+  }
+ ]
+}

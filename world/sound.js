@@ -26,6 +26,10 @@ export const KINDS = ['cabin', 'engine', 'launch', 'jump', 'board'];
 // ~/herdr-ships/ship-sounds-2/tardis-own/wheeze2.py from nothing but numbers.
 // Filled in as each sound is made and kept; a ship's engine always is (the TARDIS fades instead of flying,
 // so its launch is heard both ways and it has no engine).
+// A sound of one of the twelve original ships may instead be a take from the sound foundry
+// (world/ships/sound), made from the ship's own measures and nothing else: the owner hears the
+// takes on the audition page and keeping one writes its kind into the ship's line here
+// (bridge/audition.mjs, which reads and rewrites these lines as text: keep each ship on one line).
 export const SOUNDS = {
   kestrel: ['cabin', 'engine', 'launch', 'jump', 'board'],
   mule: ['cabin', 'engine', 'jump', 'board'],

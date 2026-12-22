@@ -42,6 +42,7 @@ MANIFEST = HERE / 'takes.json'
 # as its neighbours. CEILING is the highest sample let through, in dB under full scale.
 TARGET = {'engine': -20.4, 'cabin': -23.4, 'board': -19.5, 'launch': -17.45, 'jump': -17.45}
 CEILING = -1.5
+GIVEN_BACK = 0.44  # LU: what this encoder at this rate was found to take from every take, given back before the first try
 LEAVE = -0.8      # the highest sample a decoded file may show: an MP3 overshoots what went into it, so a take that does is made again lower
 # The most a file of each kind may weigh, in bytes: what today's files of that kind weigh.
 HEAVIEST = {'engine': 89860, 'cabin': 150046, 'board': 56841, 'launch': 96965, 'jump': 81083}
@@ -72,11 +73,11 @@ def squeezed(x, over):
     return x * gain[:, None]
 
 
-def finished(x, kind, ceiling=CEILING):
-    """The take at its kind's loudness with no sample over the ceiling."""
+def finished(x, kind, ceiling=CEILING, lift=0.0):
+    """The take at its kind's loudness (and `lift` LU over it) with no sample over the ceiling."""
     x = x - x.mean(axis=0)
     limit = 10 ** (ceiling / 20)
-    target = TARGET[kind]
+    target = TARGET[kind] + lift
     for _ in range(3):                                          # a sound heard once may be far too peaky to be that loud
         gain = 10 ** ((target - measure.loudness(x)) / 20)
         over = 20 * math.log10(max(np.max(np.abs(gain * x)) / limit, 1e-9))
@@ -86,7 +87,7 @@ def finished(x, kind, ceiling=CEILING):
     if np.max(np.abs(gain * x)) <= 0.6 * limit:
         return gain * x
     low, high = gain, gain * 6                                  # the bend takes a little loudness away: find the gain that gives it back
-    for _ in range(18):
+    for _ in range(11):
         mid = math.sqrt(low * high)
         if measure.loudness(rounded(mid * x, limit)) < target:
             low = mid
@@ -129,10 +130,16 @@ def rendered(ship, kind, take):
 def written(ship, kind, take, path):
     """The take in its file, at its kind's loudness and under the ceiling as decoded."""
     x = rendered(ship, kind, take)
-    for lower in (0.0, 1.0, 2.0, 3.0):
-        encode(finished(x, kind, CEILING - lower), path)
-        if measure.peak_db(measure.decode(path)) <= LEAVE:
+    lower, lift = 0.0, GIVEN_BACK
+    for _ in range(5):
+        encode(finished(x, kind, CEILING - lower, lift), path)
+        heard = measure.decode(path)
+        short = TARGET[kind] - measure.loudness(heard)          # the encoder gives back a little less than it is given
+        high = measure.peak_db(heard) > LEAVE
+        if abs(short) <= 0.1 and not high:
             break
+        lift += short
+        lower += 1.0 if high else 0.0
 
 
 def build_one(job):

@@ -1,7 +1,7 @@
 /* The audition page (audition.js): the foundry's takes beside each original ship's present sounds.
    It borrows the world's colours, faces and corner (world.css) and scrolls, which the world does not. */
 html, body[data-audition] { height: auto; min-height: 100%; overflow: auto; }
-#audition { max-width: 1280px; margin: 0 auto; padding: 22px 32px 80px; }
+#audition { max-width: 1460px; margin: 0 auto; padding: 22px 180px 80px 32px; }   /* the right is kept clear for the corner */
 #audition-head { padding: 4px 150px 18px 0; border-bottom: 1px solid var(--rule); }
 #audition-head h1 { font: 700 2.6rem/1 var(--face); letter-spacing: 0.04em; text-transform: uppercase; }
 #audition-count { margin-top: 8px; font: 700 1.05rem/1.2 var(--face); letter-spacing: 0.12em; text-transform: uppercase; color: var(--holo); }
@@ -50,5 +50,6 @@ html, body[data-audition] { height: auto; min-height: 100%; overflow: auto; }
 @media (max-width: 980px) {
   .audition-slot { grid-template-columns: 1fr 1fr; }
   .audition-slot > h3 { grid-column: 1 / -1; }
+  #audition { padding-right: 32px; }
   #audition-head { padding-right: 0; padding-top: 56px; }
 }
