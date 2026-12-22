@@ -189,6 +189,24 @@ In the page's address, `?graphics=low` (or `medium`, `high`, `ultra`) draws that
 
 The bridge sends its scripts, styles and models gzip-compressed to a browser that accepts it, from copies it makes in memory in the background after sending a file raw, so a response never waits for compression: the first answer for each file after the bridge starts is raw, and later ones are gzip. The page connects to the bridge before starting the renderer. It loads ships as they get berths or previews and reads pilot files for occupied ships. The deck is drawn without waiting for the crew's two droid models, and the droids appear once their models have arrived. A still deck targets 30 frames per second, the background behind a session targets 8, and a hidden tab suspends drawing. Moving, towing and flight use the display's available frame rate.
 
+## Over plain tmux
+
+Without Herdr, the bridge can look at a tmux server. `bridge/herdr-tmux.mjs` answers the calls the bridge makes to Herdr, and needs nothing but Node here and tmux on each machine (tested with tmux 3.6b, Claude Code 2.1.355 and Codex 0.177.1 on macOS).
+
+```sh
+HERDR_BIN="$PWD/bridge/herdr-tmux.mjs" node bridge/server.mjs
+```
+
+A tmux session is a space and its windows are the sessions aboard. A pane counts as a session when a known coding agent is in the foreground of its terminal. tmux does not say what an agent is doing, so that is read from its screen: Claude Code's and Codex's are known, and any screen that does not show its state (a transcript, or a list of commands open over the input box) is shown as unsure. Nothing is typed into Claude Code or Codex while its input box cannot be found, and a key meant for one question is refused once another is up.
+
+tmux holds what has to be remembered (when a state last changed, the names given on the page) as options named `@herdr_world_…` on its own panes and sessions. `HERDR_TMUX_SOCKET` picks another server than tmux's default: a name as for `tmux -L`, or a path as for `tmux -S`.
+
+Other machines are read over ssh, by key and without a prompt, and are listed in `~/.config/herdr-world/tmux-machines.json` (or the file `HERDR_TMUX_MACHINES` names). A label is matched to a machine in `fleet.json`, as a saved Herdr machine's is:
+
+```json
+[{ "label": "studio", "target": "me@studio" }]
+```
+
 ## Tests
 
 Use `node tests/run.mjs fast` for the bridge and session interface. Use `node tests/run.mjs all` for the full bridge and world suites, including the ship checks and `tests/*.test.mjs`. Both use the example fleet with naming off.
@@ -198,6 +216,8 @@ Use `node tests/run.mjs fast` for the bridge and session interface. Use `node te
 `node tests/first-question.mjs` starts the demo as a visitor would and prints the seconds until a waiting question is drawn in the hangar; it needs Playwright, as the browser checks do.
 
 For the optional browser checks, run `node tests/browser.mjs` with Playwright and Chromium available. `PLAYWRIGHT_MODULE` can point to an existing Playwright module entry file and `CHROMIUM` to a browser executable. These tests start a loopback bridge with a temporary home, simulated panes and a stand-in CLI. No running Herdr session is needed.
+
+`HERDR_WORLD_FIXTURE=tmux` before either command runs the tests that use simulated panes over a real tmux server of their own, through `bridge/herdr-tmux.mjs`. `tests/tmux-fleet.test.mjs` does every action of the page on a second machine reached by a stand-in for ssh; `HERDR_WORLD_SSH_TEST=localhost` sends it through the real one.
 
 `node docs/record/record.mjs` takes every picture and film on this page again, from the demo fleet standing still, and puts them in a new folder; `--out docs/media` replaces the ones here, and `--only hero,hangar` takes only those. It needs Playwright and an ffmpeg with libsvtav1, libwebp and libx264 (`FFMPEG` can point to one).
 

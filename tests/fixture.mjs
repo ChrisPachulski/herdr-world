@@ -98,6 +98,8 @@ else if (cmd === 'rename' || group === 'agent' && ['send-keys', 'prompt'].includ
   console.log('{}');
 } else process.exitCode = 1;
 `, { mode: 0o700 });
+  // The same fleet as real panes on a private tmux server, when a run asks for it.
+  const panes = process.env.HERDR_WORLD_FIXTURE === 'tmux' && !core ? (await import('./fixture-tmux.mjs')).overTmux(t, home, state) : null;
   const socket = createServer();
   socket.listen(0, '127.0.0.1');
   await once(socket, 'listening');
@@ -109,7 +111,7 @@ else if (cmd === 'rename' || group === 'agent' && ['send-keys', 'prompt'].includ
   let logText = '';
   const start = async () => {
     child = spawn(process.execPath, [fileURLToPath(new URL('bridge/server.mjs', root))], {
-      env: { PATH: process.env.PATH, HOME: home, PORT: String(port), HERDR_BIN: bin, HERDR_WORLD_NAMES: 'off',
+      env: { PATH: process.env.PATH, HOME: home, PORT: String(port), HERDR_BIN: panes?.bin ?? bin, ...panes?.env, HERDR_WORLD_NAMES: 'off',
         HERDR_WORLD_FLEET: join(home, 'fleet.json'), HERDR_WORLD_KEEP: join(home, 'keep'), ...env },
     });
     closed = once(child, 'close');
@@ -134,7 +136,7 @@ else if (cmd === 'rename' || group === 'agent' && ['send-keys', 'prompt'].includ
     await stop();
     await start();
   };
-  return { base, state, save, inputs, home, keep: join(home, 'keep'), restart, said: () => logText, bin };
+  return { base, state, save: panes?.save ?? save, inputs: panes?.inputs ?? inputs, home, keep: join(home, 'keep'), restart, said: () => logText, bin };
 }
 
 // The token in the page. On a loaded machine the bridge cannot tell at once whose browser is
