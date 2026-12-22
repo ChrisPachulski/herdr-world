@@ -248,6 +248,8 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   it, the same kind of agent and the same folder. A dialog that is not whole on its screen is
   never put with another. Each send is checked by the bridge on its own, so a session whose
   question has changed is refused while the rest go through, and the card says which.
+- The answers, and what is said when a question could not be read or its cursor is in a text field,
+  are the session window's own. Nothing is suggested in either of those two cases.
 - A click on an answer sends it; from the keyboard it takes a number, then Enter. An answer
   counts only on a card that has stood still with the same words for 0.7 seconds, and an
   answered card keeps its place while the pointer is on it, so a second click never lands on
@@ -286,7 +288,7 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   recordings of the real tools (`bridge/screens`, scored by `node bridge/screens/score.mjs`),
   Gemini CLI and Aider by stricter ones from their source, and OpenCode is shown as it stands.
 - A click on an answer sends it. From the keyboard an answer takes two keys: a number
-  picks it and a line says what Enter would send and to whom; Enter sends it, any other
+  (both digits of one past the ninth) picks it and a line says what Enter would send and to whom; Enter sends it, any other
   key drops it. Esc closes the window and never answers. Binding rule (2026-11-14, after
   one stray key approved a pull request): one key must never approve anything.
 - A reply or close to a pane that has the focus on its machine is refused once, since

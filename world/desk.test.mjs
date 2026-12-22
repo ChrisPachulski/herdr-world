@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { answersOf, deskCards, wordsOf } from './desk.js';
+import { deskCards, givenHere, wordsOf } from './desk.js';
 import { adviceWords, scoreWords } from './rules-page.js';
 
 const ask = (over = {}) => ({ question: 'Do you want to proceed?', wants: 'npm test', why: '', options: [{ key: '1', label: 'Yes', detail: '' }, { key: '2', label: 'No', detail: '' }], choices: [], revision: 'r', same: 'npm', alone: false, ...over });
@@ -42,12 +42,28 @@ test('a card alone keeps its place when its question changes, and its words say 
 });
 
 test('answers are the numbers, or a pointer and an Enter that names what it takes, always with a way out', () => {
-  assert.deepEqual(answersOf(ask()).map((item) => [item.key, item.say]), [['1', '1 Yes'], ['2', '2 No'], ['esc', 'Esc']]);
-  const list = answersOf(ask({ options: [], choices: [{ label: 'Dark', on: false }, { label: 'Light', on: true }] }));
+  assert.deepEqual(givenHere(ask()).map((item) => [item.key, item.say]), [['1', '1 Yes'], ['2', '2 No'], ['esc', 'Esc']]);
+  const list = givenHere(ask({ options: [], choices: [{ label: 'Dark', on: false }, { label: 'Light', on: true }] }));
   assert.deepEqual(list.map((item) => item.key), ['up', 'down', 'enter', 'esc']);
   assert.match(list[2].label, /Light/);
-  assert.deepEqual(answersOf(ask({ options: [] })), [], 'nothing to press on a question that was not understood');
-  assert.deepEqual(answersOf(null), []);
+  assert.deepEqual(givenHere(ask({ options: [] })), [], 'nothing to press on a question that was not understood');
+  assert.deepEqual(givenHere(null), []);
+});
+
+test('a question that could not be read gives keys that name only themselves, and is never put with another', () => {
+  const unread = ask({ sure: false, question: '', wants: '', options: [], tail: ['Something'] });
+  assert.deepEqual(givenHere(unread).map((item) => item.say), ['Up', 'Down', 'Enter', '1', '2', '3', 'Esc']);
+  assert.equal(deskCards(fleet(agent('tower/w1:p1', 1, unread), agent('studio/w1:p1', 2, unread))).length, 2);
+});
+
+test('with its cursor in a text field a card has no numbered answer and no advice, and its words say so', () => {
+  const field = ask({ options: [], typing: 'Type something else', advice: { answer: '1', why: 'You always say so.' } });
+  const [card] = deskCards(fleet(agent('tower/w1:p1', 1, field)));
+  assert.deepEqual(card.answers.map((item) => item.key), ['up', 'esc']);
+  assert.match(wordsOf(card), /a number would be typed there/);
+  assert.equal(adviceWords(card), null);
+  const [unread] = deskCards(fleet(agent('tower/w1:p1', 1, ask({ sure: false, options: [], advice: { answer: '1', why: 'You always say so.' } }))));
+  assert.equal(adviceWords(unread), null);
 });
 
 test('advice is said in words beside the card, and a card with none, or with advice arriving, stays the same card', () => {

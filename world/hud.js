@@ -14,7 +14,7 @@ import { createSessions } from './sessions.js';
 import { createDesk } from './desk.js';
 import { createAdvicePick } from './rules-page.js';
 import { createDrafts } from './drafts.js';
-import { answersOf, guardAnswer, notesOf, UNREAD } from './answer-keys.js';
+import { answersOf, begunLine, guardAnswer, notesOf, numbered, UNREAD } from './answer-keys.js';
 import { LEVEL, LEVELS } from './graphics.js';
 import { LEVELS as LOUDNESS } from './sound.js';
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
@@ -58,7 +58,8 @@ export function createHud({ token, canvas, stale }) {
   let keyNow = null;
   window.addEventListener('keydown', (event) => {
     // Run before Systems and the other overlays can consume a key.
-    if (chosen && (event.key !== 'Enter' || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)) choose(null);
+    // A number stays for the handler of the answers below: it may be the second digit of one.
+    if ((chosen || begun) && (!/^(?:Enter|\d)$/.test(event.key) || typing(event.target) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)) choose(null);
     keyNow = event;
     setTimeout(() => keyNow === event && (keyNow = null));
   }, true);
@@ -83,6 +84,7 @@ export function createHud({ token, canvas, stale }) {
   let keysShown = '';
   let armedAt = 0;                                  // keyboard answers are ignored until this time
   let chosen = null;                                // the answer button picked from the keyboard, not yet sent
+  let begun = null;                                 // the first digit of an answer past the ninth, when it picks none by itself
   let view = null;                                  // the open agent's screen, digested
   let gauge = null;                                 // the open agent's status line, as last read off its screen
   let talkShown = '';
@@ -514,6 +516,7 @@ export function createHud({ token, canvas, stale }) {
   function choose(button, found) {
     if (chosen) delete chosen.dataset.chosen;
     chosen = button;
+    begun = null;
     const line = el('panel-confirm');
     line.hidden = !button;
     if (!button) return;
@@ -1484,7 +1487,7 @@ export function createHud({ token, canvas, stale }) {
       findTool,
     ],
     keys: [
-      { title: 'Answering', rows: [['\u2191 / \u2193', 'The question above or below'], ['1 \u2013 9', 'Pick an answer'], ['Enter', 'Then send it'], ['O', "Open the session's window; the desk comes back when it closes"], ['J / Esc', 'Leave the desk without answering']] },
+      { title: 'Answering', rows: [['\u2191 / \u2193', 'The question above or below'], ['A number', 'Pick an answer, by two digits past the ninth'], ['Enter', 'Then send it'], ['O', "Open the session's window; the desk comes back when it closes"], ['J / Esc', 'Leave the desk without answering']] },
       { title: 'Several sessions on one card', rows: [['Click', 'Untick a session to leave it out']] },
     ],
     meta: () => [['Today', dayParts(state?.day).join('  \u00b7  ') || 'Nothing answered yet'], ['Bridge', bridgeLine()]],
@@ -1756,8 +1759,10 @@ export function createHud({ token, canvas, stale }) {
     if (openKey && !el('panel-dialog').hidden && !typing(event.target) && !event.target.closest?.('#panel-tabs, #panel-top, #panel-drawer, #panel-end-ask, #corner') && !event.metaKey && !event.ctrlKey && !event.altKey) {
       if (event.repeat) return;
       const found = lookup(openKey);
-      const cap = /^(?:Digit|Numpad)\d$/.test(event.code) ? event.code.slice(-1) : { Enter: 'enter', NumpadEnter: 'enter', ArrowUp: 'up', ArrowDown: 'down' }[event.code];
-      const button = cap && [...el('panel-keys').children].find((entry) => entry.dataset.key === cap && !entry.disabled);
+      const buttons = [...el('panel-keys').children].filter((entry) => !entry.disabled);
+      const number = /^(?:Digit|Numpad)\d$/.test(event.code) && performance.now() > armedAt ? numbered(buttons.map((entry) => entry.dataset.key), chosen?.dataset.key ?? begun, event.code.slice(-1)) : null;
+      const cap = number ? number.key : { Enter: 'enter', NumpadEnter: 'enter', ArrowUp: 'up', ArrowDown: 'down' }[event.code];
+      const button = cap && buttons.find((entry) => entry.dataset.key === cap);
       const enter = cap === 'enter';
       if (chosen && enter) {
         event.preventDefault();
@@ -1773,6 +1778,12 @@ export function createHud({ token, canvas, stale }) {
         choose(button, found);
       } else {
         choose(null);
+        if (number?.begun && found) {
+          event.preventDefault();
+          begun = number.begun;
+          el('panel-confirm').textContent = begunLine(begun);
+          el('panel-confirm').hidden = false;
+        }
       }
       return;
     }

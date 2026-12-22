@@ -40,6 +40,16 @@ export function notesOf(dialog) {
   ].filter(Boolean);
 }
 
+// What a number key does among answers with these keys, when `before` is what the last one picked or
+// began: { key } of the answer it picks, { begun } for the first digit of answers past the ninth
+// when no answer has that digit alone, or null. It only ever picks; Enter still sends.
+export function numbered(keys, before, digit) {
+  if (/^[1-9]$/.test(before ?? '') && keys.includes(before + digit)) return { key: before + digit };
+  if (keys.includes(digit)) return { key: digit };
+  return keys.some((key) => /^\d\d$/.test(key) && key[0] === digit) ? { begun: digit } : null;
+}
+export const begunLine = (digit) => `${digit}, and then its second digit. Any other key drops it.`;
+
 export const UNREAD = 'This question could not be read. The foot of its screen is below, and each key here is pressed as it is.';
 
 // Whether a keydown or keyup on an answer button is one the browser would make a click of.

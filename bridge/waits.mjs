@@ -43,8 +43,10 @@ const midnight = (ms) => new Date(ms).setHours(0, 0, 0, 0);
 // makes a different question here, which costs one more click and no more. partly says the dialog
 // is not on the screen whole, and alone that it can be the same as nothing for that.
 const SOLID = /^\s*[╭┌]?[─━]{10,}[╮┐]?\s*$/;
-const OPTION = /^\s*(?:[\u276f›>]\s*)?\d\.\s+\S/;
-const SPOKEN = /^[\u23fa\u25cf•]\s|^[\u276f›>]\s+(?!\d\.\s)\S/;
+const OPTION = /^\s*(?:[\u276f›>]\s*)?\d{1,2}\.\s+\S/;
+const POINTED = /^(\s*)[\u{276f}›>](?=\s*\d)/u;
+const TICK = /^(\s*\d{1,2}\.\s+)\[[^\]]\]/;
+const SPOKEN = /^[\u23fa\u25cf•]\s|^[\u276f›>]\s+(?!\d{1,2}\.\s)\S/;
 const SHORTENED = /…\s*(?:[│┃]\s*)?$|\+\d+ (?:more )?lines|ctrl\+[a-z] to (?:expand|see)/i;
 
 export function sameness({ kind, folder }, screen) {
@@ -62,7 +64,9 @@ export function sameness({ kind, folder }, screen) {
   }
   let end = last;
   while (end + 1 < lines.length && /^\s{4,}\S/.test(lines[end + 1])) end += 1;
-  const block = lines.slice(top, end + 1);
+  // Which answer the pointer is on, and which are ticked, is where the owner has got to with the
+  // question and not another one: the bridge itself moves the pointer to answer (bridge/answer.mjs).
+  const block = lines.slice(top, end + 1).map((line, i) => (numbered && top + i >= first && OPTION.test(line) ? line.replace(POINTED, '$1 ').replace(TICK, '$1[ ]') : line));
   while (block.length && !block[0].trim()) block.shift();
   const digest = createHash('sha256').update(JSON.stringify([kind || '', folder || '', block])).digest('hex').slice(0, 32);
   const partly = (!edge && lines.length > 12) || block.some((line) => SHORTENED.test(line));
@@ -352,11 +356,19 @@ export function createWaits({ dir, by }) {
       const look = read.get(agent.key);
       read.set(agent.key, { from: now, ...look, at: now });
       if (!dialog || dialog.error || screen === null) return;
-      const command = commandOf(screen);
-      Object.assign(dialog, sameness(agent, screen), command && { command });
+      // The reader's word on what it could not read, or not all of, stands over what is seen here.
+      // A question it could not read is one of no known words: written down once for the wait, and
+      // the same as no other.
+      const unread = dialog.sure === false;
+      const command = unread ? null : commandOf(screen);
+      const { same: whole, alone: apart, partly } = sameness(agent, screen);
+      Object.assign(dialog, {
+        same: unread ? 'unread' : whole, partly: partly || !!dialog.cut || !!dialog.more, command: command ?? undefined,
+        alone: apart || unread || dialog.typing !== undefined || !!dialog.cut || !!dialog.more,
+      });
       if (look?.same !== dialog.same || look?.seq !== agent.seq) read.set(agent.key, { at: now, from: now, same: dialog.same, seq: agent.seq });
       const { same, alone, question, why, wants, options, choices, revision } = dialog;
-      revisions.set(revision, { key: agent.key, seq: agent.seq, same, options, choices });
+      revisions.set(revision, { key: agent.key, seq: agent.seq, same, options, choices, sends: dialog.sends });
       if (revisions.size > 400) revisions.delete(revisions.keys().next().value);
       const mark = marks.get(agent.key);
       if (!mark || mark.status !== 'blocked' || mark.seq !== agent.seq || mark.same === same) return;
@@ -376,7 +388,7 @@ export function createWaits({ dir, by }) {
       const at = Date.now();
       const asked = typeof body.revision === 'string' ? revisions.get(body.revision) : null;
       const pressed = action === '/api/keys' ? cut(String(body.keys?.[0] ?? ''), 12) : 'reply';
-      const label = asked?.options.find((item) => item.key === pressed)?.label ?? (pressed === 'enter' ? asked?.choices.find((item) => item.on)?.label : null) ?? '';
+      const label = asked?.options.find((item) => item.key === pressed)?.label ?? (pressed === 'enter' ? asked?.sends?.label ?? asked?.choices.find((item) => item.on)?.label : null) ?? '';
       const end = res.end;
       res.end = (...args) => {
         let said = {};

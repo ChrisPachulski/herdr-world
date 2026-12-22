@@ -16,7 +16,7 @@ const many = (n, what) => n + ' ' + what + (n === 1 ? '' : 's');
 // agents have changed is said only on a card for one session, since each has its own folder.
 export function adviceWords(card) {
   const advice = card.dialog?.advice;
-  if (!advice) return null;
+  if (!advice || card.dialog.sure === false || card.dialog.typing !== undefined) return null;
   const answer = advice.answer && card.answers.find((item) => item.key === advice.answer);
   const { changed } = advice;
   const more = changed ? changed.files - changed.names.length : 0;

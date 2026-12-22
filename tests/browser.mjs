@@ -442,6 +442,34 @@ test('a window opened from the desk goes back to it, and Esc on the desk answers
   assert.deepEqual(errors, []);
 });
 
+test('an answer past the ninth is picked by its two digits, on the desk and in the window', { timeout: 60000 }, async (t) => {
+  const { page, open, inputs, state, save, errors } = await visit(t);
+  await page.route('**/world/hangar.js', (route) => route.abort());
+  const colours = ['Red', 'Blue', 'Green', 'Gold', 'Grey', 'Black', 'White', 'Pink', 'Brown', 'Teal', 'Plum', 'Type something else'];
+  state.agents[0].agent = 'claude';
+  state.screens['w1:p1'] = ['─'.repeat(80), '  Ask \u{b7} Colour', '', '  Which colour?', ...colours.map((name, i) => '  ' + (i ? ' ' : '\u{276f}') + ' ' + (i + 1) + '. ' + name), '', '  \u{2191}/\u{2193} to navigate \u{b7} enter to select \u{b7} esc to cancel'].join('\n');
+  save();
+  await open('');
+  await page.getByRole('option').first().waitFor();
+  await page.keyboard.press('j');
+  await page.locator('.desk-card h3', { hasText: 'Which colour?' }).waitFor();
+  await page.waitForTimeout(900);
+  await page.keyboard.press('1');
+  assert.match(await page.locator('.desk-confirm:visible').innerText(), /1 Red/);
+  await page.keyboard.press('1');
+  assert.match(await page.locator('.desk-confirm:visible').innerText(), /11 Plum/);
+  await page.keyboard.press('o');
+  await page.locator('#panel-question').waitFor();
+  await page.waitForTimeout(900);
+  await page.keyboard.press('1');
+  await page.keyboard.press('0');
+  assert.match(await page.locator('#panel-confirm').innerText(), /10 Teal/);
+  await page.keyboard.press('Escape');
+  await page.locator('#desk').waitFor();
+  assert.deepEqual(inputs(), [], 'picking sends nothing');
+  assert.deepEqual(errors, []);
+});
+
 // A bridge whose log already holds three yeses to one command, asked again now by a Claude
 // session in a folder of the scratch home; approved rules may be written, there and nowhere else.
 async function habit(t) {
@@ -452,7 +480,7 @@ async function habit(t) {
   Object.assign(state.agents[0], { agent: 'claude', cwd: folder });
   const rule = '─'.repeat(80);
   const dash = '╌'.repeat(80);
-  state.screens['w1:p1'] = [rule, ' Bash command', ' Run the tests', '', dash, ' npm test', dash, '', ' Do you want to proceed?', ' > 1. Yes', "   2. Yes, and don't ask again for npm test commands in this project", '   3. No'].join('\n');
+  state.screens['w1:p1'] = [rule, ' Bash command', ' Run the tests', '', dash, ' npm test', dash, '', ' Do you want to proceed?', ' \u{276f} 1. Yes', "   2. Yes, and don't ask again for npm test commands in this project", '   3. No', '', ' tab to amend \u{b7} esc to cancel'].join('\n');
   save();
   const options = [{ key: '1', label: 'Yes' }, { key: '2', label: "Yes, and don't ask again for npm test commands in this project" }, { key: '3', label: 'No' }];
   const from = Date.now() - 3600000;

@@ -117,7 +117,9 @@ export function createAdvice({ dir, waits, ask, shell, waiting, writes, publish 
   }
 
   const idOf = (agent, dialog) => agent.key + '#' + agent.seq + '#' + dialog.same;
-  const stands = (id) => level !== 'off' && waiting().some(({ agent, dialog }) => dialog?.same && idOf(agent, dialog) === id);
+  // Only a question that was read, and whose answers are pressed and not typed, is one to advise on.
+  const plain = (dialog) => !!dialog?.revision && !!dialog.same && dialog.sure !== false && dialog.typing === undefined;
+  const stands = (id) => level !== 'off' && waiting().some(({ agent, dialog }) => plain(dialog) && idOf(agent, dialog) === id);
 
   async function gather(machine, agent, dialog, id, shown) {
     if (FOLDER.test(agent.folder || '')) {
@@ -151,9 +153,8 @@ export function createAdvice({ dir, waits, ask, shell, waiting, writes, publish 
 
   // A waiting question as just read: its advice goes with it, worked out once.
   function look(machine, agent, dialog) {
-    if (!dialog?.revision || !dialog.same) return;
-    delete dialog.advice;
-    if (level === 'off') return;
+    if (dialog) delete dialog.advice;
+    if (level === 'off' || !plain(dialog)) return;
     const id = idOf(agent, dialog);
     if (!given.has(id)) {
       const shown = { answer: null, why: '', by: 'log', ...fromLog(cases(), agent, dialog) };

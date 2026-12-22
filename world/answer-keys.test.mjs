@@ -4,7 +4,7 @@
 //   node --test world/answer-keys.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answersOf, cancelOnAnswer, guardAnswer, notesOf } from './answer-keys.js';
+import { answersOf, cancelOnAnswer, guardAnswer, notesOf, numbered } from './answer-keys.js';
 
 test('Space and Enter on an answer button are cancelled, other keys are not', () => {
   for (const key of ['Enter', ' ', 'Spacebar']) assert.equal(cancelOnAnswer({ key }), true, key);
@@ -51,4 +51,20 @@ test('with the cursor in a text field there is no numbered button, and the windo
   assert.match(notesOf({ typing: '' })[0], /a number would be typed/);
   assert.deepEqual(notesOf({ more: 1, cut: true }), ['One more answer is off its screen. Up and Down bring them in.', 'Part of this question is not on its screen.']);
   assert.deepEqual(notesOf({ sure: false }), []);
+});
+
+test('a second digit carries the first on to an answer past the ninth, and picks by itself where there is none', () => {
+  const twelve = [...Array.from({ length: 12 }, (_, i) => String(i + 1)), 'esc'];
+  assert.deepEqual(numbered(twelve, null, '1'), { key: '1' });
+  assert.deepEqual(numbered(twelve, '1', '0'), { key: '10' });
+  assert.deepEqual(numbered(twelve, '1', '2'), { key: '12' });
+  assert.deepEqual(numbered(twelve, '1', '5'), { key: '5' }, 'there is no fifteenth');
+  assert.deepEqual(numbered(twelve, '12', '3'), { key: '3' });
+  assert.deepEqual(numbered(twelve, 'enter', '2'), { key: '2' });
+  assert.equal(numbered(twelve, '2', '0'), null);
+  assert.deepEqual(numbered(['1', '2', '3'], '1', '2'), { key: '2' }, 'a short list is as it was');
+  // A long list scrolled past its first answers.
+  assert.deepEqual(numbered(['8', '9', '10', '11'], null, '1'), { begun: '1' });
+  assert.deepEqual(numbered(['8', '9', '10', '11'], '1', '1'), { key: '11' });
+  assert.equal(numbered(['8', '9', '10', '11'], '1', '7'), null);
 });

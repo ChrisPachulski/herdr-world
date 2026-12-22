@@ -9,22 +9,18 @@
 // still, with the same words on it, for a moment (ARM): the queue changes while it is read, and
 // a click meant for one question must never land on the next.
 import { STALE, nameOf, roster, sinceShort } from './words.js';
-import { guardAnswer } from './answer-keys.js';
+import { answersOf, begunLine, guardAnswer, notesOf, numbered, UNREAD } from './answer-keys.js';
 import { adviceWords, createRules } from './rules-page.js';
 
 export const ARM = 700;                             // ms a card must stand as it is before an answer on it counts
 const LINGER = 1600;                                // ms a card that is done with keeps its place, saying what became of it
 
-// The answers a question can be given here: [{ key, cap, label, detail, say }]. A question
-// whose answers could not be read has none, and is answered in the session's own window.
-export function answersOf(dialog) {
+// The answers a question can be given here, the same as in the session's own window, each with
+// what the desk says of it when it is picked, and Cancel last. None while the question is unread.
+export function givenHere(dialog) {
   if (!dialog?.revision) return [];
-  const named = (key, cap, label, detail = '') => ({ key, cap, label, detail, say: key === 'esc' ? 'Esc' : (cap + ' ' + label).trim() });
-  const on = dialog.choices?.find((choice) => choice.on);
-  const list = dialog.options?.length ? dialog.options.map((option) => named(option.key, option.key, option.label, option.detail))
-    : on ? [named('up', 'Up', 'Answer above'), named('down', 'Down', 'Answer below'), named('enter', 'Enter', 'Accept \u201c' + on.label + '\u201d')]
-      : [];
-  return list.length ? [...list, named('esc', 'Esc', 'Cancel')] : [];
+  const answers = answersOf(dialog);
+  return answers.length ? [...answers.map((answer) => ({ ...answer, say: dialog.sure === false ? answer.cap : (answer.cap + ' ' + answer.label).trim() })), { key: 'esc', cap: 'Esc', label: 'Cancel', detail: '', say: 'Esc' }] : [];
 }
 
 // The queue: one card for each question, oldest wait first, sessions asking the very same one
@@ -39,8 +35,8 @@ export function deskCards(state, busy = new Set()) {
     if (status !== 'blocked' || !machine.online || busy.has(agent.key)) continue;
     const { dialog } = agent;
     const to = { key: agent.key, machine: machine.id, on: machine.short, space: workspace.label, folder: agent.folder || '', pane: agent.pane, name: nameOf(agent), seq: agent.seq, revision: dialog?.revision ?? null, agent };
-    const answers = answersOf(dialog);
-    const same = answers.length && dialog.same && !dialog.alone ? JSON.stringify([dialog.same, answers]) : null;
+    const answers = givenHere(dialog);
+    const same = answers.length && dialog.same && !dialog.alone && dialog.sure !== false ? JSON.stringify([dialog.same, answers]) : null;
     const found = same && shared.get(same);
     if (found) {
       found.to.push(to);
@@ -55,7 +51,7 @@ export function deskCards(state, busy = new Set()) {
 }
 
 // What the owner reads on a card, as one string: when it changes, the answer is not the same one.
-export const wordsOf = (card) => JSON.stringify([card.dialog?.question, card.dialog?.why, card.dialog?.wants, card.dialog?.error, card.answers, card.to.map((to) => [to.key, to.seq, to.revision, to.name, to.on, to.space, to.folder])]);
+export const wordsOf = (card) => JSON.stringify([card.dialog?.question, card.dialog?.why, card.dialog?.wants, card.dialog?.error, notesOf(card.dialog), card.answers, card.to.map((to) => [to.key, to.seq, to.revision, to.name, to.on, to.space, to.folder])]);
 
 const both = (names) => (names.length < 3 ? names.join(' and ') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1));
 
@@ -85,6 +81,7 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
   let back = false;                                 // the desk stood aside for a session's window and comes back after it
   let at = null;                                    // the card the keys act on
   let chosen = null;                                // { unit, answer }: picked from the keyboard, not yet sent
+  let begun = null;                                 // { unit, digit }: the first digit of an answer past the ninth, when it picks none by itself
   let under = null;                                 // the card the pointer is on
   const units = new Map();                          // card id -> what stands on the page for it
   const flying = new Set();                         // sessions an answer is on its way to
@@ -104,6 +101,8 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
       chosen.unit.confirm.hidden = true;
       chosen.unit.keys.querySelector('[data-chosen]')?.removeAttribute('data-chosen');
     }
+    if (begun) begun.unit.confirm.hidden = true;
+    begun = null;
     chosen = pick;
     if (!pick) return;
     const { unit, answer } = pick;
@@ -151,7 +150,7 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
   function fill(unit) {
     const { card } = unit;
     const { dialog } = card;
-    if (chosen?.unit === unit) choose(null);
+    if ((chosen ?? begun)?.unit === unit) choose(null);
     const where = make('ul', '', 'desk-to');
     unit.ages = {};
     for (const to of card.to) {
@@ -184,16 +183,17 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
     const side = make('div', '', 'desk-side');
     side.append(unit.age, where);
     const main = make('div', '', 'desk-main');
-    main.append(make('h3', dialog?.error ? 'Its question could not be read' : dialog?.question || 'Reading its question'));
+    main.append(make('h3', dialog?.error ? 'Its question could not be read' : dialog?.question || (dialog?.revision ? UNREAD : 'Reading its question')));
     if (dialog?.why) main.append(make('p', dialog.why, 'desk-why'));
-    const shown = dialog?.wants || (!card.answers.length && dialog?.tail?.join('\n')) || '';
+    for (const note of notesOf(dialog)) main.append(make('p', note, 'desk-partly'));
+    const shown = dialog?.wants || ((!card.answers.length || dialog.sure === false) && dialog?.tail?.join('\n')) || '';
     if (shown) {
       const pre = make('pre', shown);
       pre.tabIndex = 0;
       pre.setAttribute('aria-label', dialog.wants ? 'What it wants to do' : 'The foot of its screen');
       main.append(pre);
     }
-    if (dialog?.partly) main.append(make('p', 'Its screen does not show all of this. Open the session to see the rest.', 'desk-partly'));
+    if (dialog?.partly && !dialog.cut && dialog.sure !== false) main.append(make('p', 'Its screen does not show all of this. Open the session to see the rest.', 'desk-partly'));
     unit.keys = make('div', '', 'desk-keys');
     unit.keys.append(...card.answers.map((answer) => {
       const button = make('button');
@@ -238,7 +238,7 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
   function retire(unit) {
     if (!unit.over) {
       unit.over = performance.now();
-      if (chosen?.unit === unit) choose(null);
+      if ((chosen ?? begun)?.unit === unit) choose(null);
       unit.fate ??= { words: 'No longer waiting' };
       unit.node.dataset.over = 'yes';
       dress(unit);
@@ -258,7 +258,7 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
       if (ids.has(unit.id) || unit.sending) continue;
       // One that only joined others asking the same, or was left alone by them, has a new card.
       if (!unit.over && !unit.fate && unit.card.to.every((to) => waiting.has(to.key))) {
-        if (chosen?.unit === unit) choose(null);
+        if ((chosen ?? begun)?.unit === unit) choose(null);
         unit.node.remove();
         units.delete(unit.id);
       } else retire(unit);
@@ -376,6 +376,7 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
       return;
     }
     const pick = chosen;
+    const before = pick ? { unit: pick.unit, key: pick.answer.key } : begun && { unit: begun.unit, key: begun.digit };
     if (event.key === 'Tab' || event.key === 'Shift') {
       if (event.key === 'Tab') choose(null);
       return;
@@ -411,12 +412,18 @@ export function createDesk({ call, open: openSession, toast, sent, onChange }) {
       openFrom(unit.card.to[0].key);
       return;
     }
-    const key = /^(?:Digit|Numpad)\d$/.test(code) ? code.slice(-1) : enter ? (onAnswer?.dataset.key ?? 'enter') : null;
+    const number = /^(?:Digit|Numpad)\d$/.test(code) ? numbered(unit.card.answers.map((item) => item.key), before?.unit === unit ? before.key : null, code.slice(-1)) : null;
+    const key = number ? number.key : enter ? (onAnswer?.dataset.key ?? 'enter') : null;
     const answer = key && unit.card.answers.find((item) => item.key === key);
-    if (!answer || unit.sending || !included(unit).length) return;
+    if ((!answer && !number?.begun) || unit.sending || !included(unit).length) return;
     at = unit.id;
     paint();
-    choose({ unit, answer });
+    if (answer) choose({ unit, answer });
+    else {
+      begun = { unit, digit: number.begun };
+      unit.confirm.textContent = begunLine(begun.digit);
+      unit.confirm.hidden = false;
+    }
   }, true);
 
   return {
