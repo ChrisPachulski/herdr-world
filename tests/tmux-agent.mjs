@@ -2,22 +2,24 @@
 // writes down every key that reaches it, so a test can show that an answer went to this pane
 // and to no other.
 //
-//   node tests/tmux-agent.mjs <screen file> <log file> <pane name>
+//   node tests/tmux-agent.mjs <screen file> <log file> <pane name> [ms a line]
 //
-// The screen file's text is drawn whole whenever the file changes. Each key is added to the log
+// The screen file's text is drawn whole whenever the file changes; with `ms a line` it is drawn
+// a line at a time that far apart, so that a read of the pane can catch it half drawn. Each key is added to the log
 // file as a line of JSON in the shape tests/fixture.mjs keeps: a key press as
 // { cmd: 'send-keys', pane, args: [key] }, and text that was pasted and then sent with Enter
 // as { cmd: 'prompt', pane, args: [text] }. It asks for pasted text to be marked, as Claude
 // Code and Codex do, which is how it tells a pasted reply from keys.
 import { appendFileSync, readFileSync, watch } from 'node:fs';
 
-const [screenFile, logFile, pane] = process.argv.slice(2);
+const [screenFile, logFile, pane, slow] = process.argv.slice(2);
 const KEYS = { '\r': 'enter', '\n': 'enter', '\x1b': 'esc', '\t': 'tab', ' ': 'space', '\x7f': 'backspace', '\x1b[A': 'up', '\x1b[B': 'down', '\x1b[C': 'right', '\x1b[D': 'left', '\x1bOA': 'up', '\x1bOB': 'down', '\x1bOC': 'right', '\x1bOD': 'left' };
 const OPEN = '\x1b[200~';
 const CLOSE = '\x1b[201~';
 
 let shown = null;
-function draw() {
+let drawing = 0;                                    // which draw is under way: a newer one ends an older
+async function draw() {
   let text;
   try {
     text = readFileSync(screenFile, 'utf8');
@@ -26,7 +28,17 @@ function draw() {
   }
   if (text === shown) return;
   shown = text;
-  process.stdout.write(`\x1b[2J\x1b[H${text.replace(/\n/g, '\r\n')}`);
+  const mine = (drawing += 1);
+  if (!Number(slow)) {
+    process.stdout.write(`\x1b[2J\x1b[H${text.replace(/\n/g, '\r\n')}`);
+    return;
+  }
+  process.stdout.write('\x1b[2J\x1b[H');
+  for (const line of text.split('\n')) {
+    await new Promise((resolve) => setTimeout(resolve, Number(slow)));
+    if (mine !== drawing) return;
+    process.stdout.write(`${line}\r\n`);
+  }
 }
 
 const note = (cmd, args) => appendFileSync(logFile, `${JSON.stringify({ cmd, pane, args })}\n`);

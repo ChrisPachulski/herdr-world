@@ -154,8 +154,9 @@ export function stateOf(screen, kind) {
 // What the bridge is told, given what was told last time (`was`: { status, mark } or null) and
 // two reads of the screen a moment apart (`first`, `second`; the second is null when the first
 // said nothing new). A screen caught half drawn reads differently twice, so a change counts
-// only when both reads agree. When they do not, a read that saw a question makes it 'unknown',
-// never 'working'; otherwise what was told last stands if either read still says it.
+// only when both reads agree. When they do not, what was told last stands if either read still
+// says it, with one exception: an agent that was not at a question is never still called
+// working, or standing by, once either read has seen one. Anything else is 'unknown'.
 //
 // 'done' is not on any screen: it is an agent that was seen working and is now at its prompt,
 // and it stays 'done' until someone looks at the pane (`seen`) or it starts again. An agent
@@ -164,12 +165,10 @@ export function settle(was, first, second, seen = false) {
   const prior = was?.status ?? null;
   const base = prior === 'done' ? 'idle' : prior;     // what the screen itself said last time
   let now = first;
-  if (second) {
-    if (second.status === first.status && second.mark === first.mark) now = second;
-    else if (first.status === 'blocked' || second.status === 'blocked') now = { status: 'unknown', mark: '' };
-    else if (first.status === base) now = first;
-    else if (second.status === base) now = second;
-    else now = { status: 'unknown', mark: '' };
+  if (second && (second.status !== first.status || second.mark !== first.mark)) {
+    const still = [first, second].find((read) => read.status === base && (base !== 'blocked' || read.mark === was.mark));
+    const asked = first.status === 'blocked' || second.status === 'blocked';
+    now = still && (base === 'blocked' || !asked) ? still : { status: 'unknown', mark: '' };
   }
   if (now.status !== 'idle') return { status: now.status, mark: now.mark };
   if (prior === 'working' && !now.stopped && !seen) return { status: 'done', mark: '' };

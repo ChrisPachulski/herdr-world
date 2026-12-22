@@ -132,8 +132,14 @@ test('a change is believed only when two reads agree, and a question seen once i
   // A question in either read and no agreement: unknown, never working.
   assert.deepEqual(settle({ status: 'working', mark: '' }, asked('a'), working), { status: 'unknown', mark: '' });
   assert.deepEqual(settle({ status: 'working', mark: '' }, working, asked('a')), { status: 'unknown', mark: '' });
-  assert.deepEqual(settle({ status: 'blocked', mark: 'a' }, working, asked('a')), { status: 'unknown', mark: '' });
+  assert.deepEqual(settle({ status: 'idle', mark: '' }, idle, asked('a')), { status: 'unknown', mark: '' });
+  assert.deepEqual(settle({ status: 'done', mark: '' }, asked('a'), idle), { status: 'unknown', mark: '' });
+  // The same question in one read, and a screen in the middle of a redraw in the other: it is
+  // still that question. Being told of a question a moment too long does no harm.
+  assert.deepEqual(settle({ status: 'blocked', mark: 'a' }, unknown, asked('a')), { status: 'blocked', mark: 'a' });
+  assert.deepEqual(settle({ status: 'blocked', mark: 'a' }, asked('a'), working), { status: 'blocked', mark: 'a' });
   assert.deepEqual(settle({ status: 'blocked', mark: 'a' }, asked('b'), asked('c')), { status: 'unknown', mark: '' });
+  assert.deepEqual(settle({ status: 'blocked', mark: 'a' }, asked('b'), unknown), { status: 'unknown', mark: '' });
   // Neither read says what was said before, and they disagree.
   assert.deepEqual(settle({ status: 'blocked', mark: 'a' }, working, idle), { status: 'unknown', mark: '' });
 });

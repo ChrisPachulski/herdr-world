@@ -76,7 +76,7 @@ else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
     child.once('error', reject);
     child.once('close', () => reject(new Error(logText || 'Bridge stopped at startup')));
   });
-  return { base, state, save, inputs };
+  return { base, state, save, inputs, over };
 }
 
 export async function connect(t, base) {

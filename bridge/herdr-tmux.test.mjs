@@ -21,7 +21,7 @@ const skip = hasTmux() ? false : 'tmux is not installed here';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // A fleet like the one in tests/fixture.mjs, in a tmux server of the test's own.
-function rig(t, state = {}) {
+function rig(t, state = {}, options = {}) {
   const home = mkdtempSync(join(tmpdir(), 'herdr-tmux-'));
   const fleet = {
     workspaces: [{ workspace_id: 'w1', label: 'Synthetic', number: 1 }],
@@ -30,7 +30,7 @@ function rig(t, state = {}) {
     screens: { 'w1:p1': 'Read A?\n1. Yes\n2. No', 'w1:p2': 'Working on the sample.' },
     ...state,
   };
-  const over = tmuxBackend(home, fleet);
+  const over = tmuxBackend(home, fleet, options);
   const env = { PATH: process.env.PATH, HOME: home, HERDR_TMUX_KEEP: join(home, 'keep'), ...over.env };
   t.after(() => {
     over.close();
@@ -414,6 +414,54 @@ test('a key is pressed only while the screen is still the one that was checked',
   assert.equal((await call('agent', 'prompt', 'w1:p2', 'yes please')).code, 0);
   await sleep(200);
   assert.deepEqual(inputs().at(-1), { cmd: 'prompt', pane: 'w1:p2', args: ['yes please'] });
+});
+
+test('through quick changes and screens caught half drawn, it is never told working unless work was on the screen (made up)', { skip, timeout: 90000 }, async (t) => {
+  const one = { tabs: [{ workspace_id: 'w1', tab_id: 'w1:t1' }], agents: [{ workspace_id: 'w1', tab_id: 'w1:t1', pane_id: 'w1:p1', agent_status: 'idle', name: 'Alpha', agent: 'claude' }], screens: { 'w1:p1': 'Ready.' } };
+  const SLOW = 6;                                   // ms between the lines of a screen as it is drawn
+  const { made, snapshot } = rig(t, one, { slow: SLOW });
+  const screens = [['working', 'Working on the sample.'], ['blocked', 'Read A?\n1. Yes\n2. No'], ['blocked', 'Delete it?\n1. Yes\n2. No'], ['idle', 'All done.'], ['unknown', 'Updating 42%'], ['working', 'Still at it.\nAnd more.']];
+  // The same run every time: a small generator with a fixed start.
+  let seed = 20261222;
+  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const shown = [{ at: 0, status: 'idle' }];        // what was given to the pane to draw, and when
+  let running = true;
+  const driver = (async () => {
+    while (running) {
+      await sleep(80 + Math.floor(random() * 700));
+      const [status, text] = screens[Math.floor(random() * screens.length)];
+      shown.push({ at: Date.now(), status });
+      writeFileSync(made.panes.get('w1:p1').file, frame(status, text));
+    }
+  })();
+  // A screen may still be on its way for this long after it was given: the agent's own look
+  // at its file, a line at a time for the longest screen, and room for a loaded machine.
+  const LAG = 60 + SLOW * 12 + 150;
+  const looks = [];
+  const until = Date.now() + 14000;
+  while (Date.now() < until) {
+    const from = Date.now();
+    const agent = (await snapshot()).agents[0];
+    looks.push({ from, to: Date.now(), status: agent.agent_status, seq: agent.state_change_seq });
+  }
+  running = false;
+  await driver;
+  let steady = 0;
+  for (const [i, look] of looks.entries()) {
+    // Every state that was on the screen, or on its way to it, while this look was taken.
+    const during = shown.filter((item, n) => item.at <= look.to && (shown[n + 1]?.at ?? Infinity) + LAG >= look.from).map((item) => item.status);
+    const told = look.status === 'done' ? 'idle' : look.status;
+    if (told === 'working') assert.ok(during.includes('working'), `look ${i}: told working while the screen went ${during.join(' > ')}`);
+    if (told === 'blocked') assert.ok(during.includes('blocked'), `look ${i}: told of a question while the screen went ${during.join(' > ')}`);
+    if (during.every((status) => status === 'blocked')) assert.ok(['blocked', 'unknown'].includes(told), `look ${i}: told ${told} with a question up all through it`);
+    if (during.length === 1) {
+      steady += 1;
+      assert.equal(told, during[0], `look ${i}: the screen stood at ${during[0]} all through it`);
+    }
+    if (i) assert.ok(look.seq >= looks[i - 1].seq, 'the change number never goes back');
+  }
+  assert.ok(looks.length >= 20 && steady >= 5 && shown.length >= 15, `${looks.length} looks, ${steady} of them at a steady screen, ${shown.length} screens`);
+  t.diagnostic(`${looks.length} looks over ${shown.length} screens; ${steady} looks at a steady screen, all told right; told: ${[...new Set(looks.map((look) => look.status))].join(', ')}`);
 });
 
 test('another machine is reached over plain ssh, one call a question', { skip, timeout: 60000 }, async (t) => {

@@ -48,8 +48,9 @@ export const hasTmux = () => spawnSync('tmux', ['-V'], { encoding: 'utf8' }).sta
 // A tmux server of the caller's own under `home`, and the fleet in `state` made real in it.
 // Gives what tests/fixture.mjs needs: the herdr command and environment for the bridge,
 // save() to make the server match `state` again (it returns once every pane shows its new
-// screen), inputs() for the keys that reached the panes, and close().
-export function tmuxBackend(home, state, { socket = 'hangar' } = {}) {
+// screen), inputs() for the keys that reached the panes, and close(). With `slow`, the agents
+// draw their screens a line at a time, that many ms apart.
+export function tmuxBackend(home, state, { socket = 'hangar', slow = 0 } = {}) {
   // A socket's whole path must fit in about a hundred characters, so the server's socket has
   // a short folder of its own when the scratch home's path is long.
   const sockets = mkdtempSync(join(home.length < 50 ? home : '/tmp', 'hwt-'));
@@ -72,7 +73,7 @@ export function tmuxBackend(home, state, { socket = 'hangar' } = {}) {
   const shown = (pane) => tmux('capture-pane', '-p', '-t', pane).replace(/\s+$/, '').split('\n').map((line) => line.replace(/\s+$/, '')).join('\n');
   // The agent is started under the name its kind goes by, as the real one would be, so the
   // stand-in finds it the way it finds a real one: among the pane's processes.
-  const command = (agent, file) => ['bash', '-c', `exec -a ${agent.agent === 'codex' ? 'codex' : 'claude'} "$0" "$@"`, process.execPath, agentFile, file, log, agent.pane_id];
+  const command = (agent, file) => ['bash', '-c', `exec -a ${agent.agent === 'codex' ? 'codex' : 'claude'} "$0" "$@"`, process.execPath, agentFile, file, log, agent.pane_id, ...(slow ? [String(slow)] : [])];
   const kindOf = (agent) => (agent.agent === 'codex' ? 'codex' : 'claude');
 
   function save() {
@@ -141,7 +142,19 @@ export function tmuxBackend(home, state, { socket = 'hangar' } = {}) {
     save,
     inputs: () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []),
     close() {
+      // The shells in the panes write to the scratch home as they go, so wait until they have
+      // gone before the caller clears it away.
+      const shells = spawnSync('tmux', ['-L', socket, 'list-panes', '-a', '-F', '#{pane_pid}'], { env, encoding: 'utf8' }).stdout.split('\n').filter(Boolean).map(Number);
       spawnSync('tmux', ['-L', socket, 'kill-server'], { env });
+      const alive = (pid) => {
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      for (const until = Date.now() + 3000; shells.some(alive) && Date.now() < until;) spawnSync('sleep', ['0.03']);
       rmSync(sockets, { recursive: true, force: true });
     },
   };
