@@ -145,6 +145,7 @@ function install(FRAME_MS) {
     free() { if (held) { offset = real.now() - at; held = false; } },
     held: () => held,
     now,
+    frame,
     frames: () => frames,
     // Move the page on by ms. The last frame of a wait of a tenth of a second or more is painted, and
     // of shorter ones, a walk's looks at the feet, one in every six; so is every frame with `paint`.
