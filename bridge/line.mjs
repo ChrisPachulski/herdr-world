@@ -186,6 +186,7 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
   let since = 0;
   let reason = 'not started';
   const stats = { snapshots: 0, unchanged: 0, events: 0, falls: 0, tries: 0, renewals: 0 };
+  const trips = [];                                 // ms each of the last reads of the picture took, there and back
 
   const snapshotRaw = (deadline) => (way.snapshot ? way.snapshot(deadline) : ask(() => way.connect(), 'session.snapshot', {}, deadline));
 
@@ -260,8 +261,11 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
     // the one that announced what this read shows.
     const heardBefore = heardAt;
     heardAt = stats.events;
+    const asked = clock();
     const raw = await snapshotRaw(Math.max(1, pace().deadline));
     if (mine !== generation) return;
+    trips.push(clock() - asked);
+    if (trips.length > 200) trips.shift();
     const snapshot = answerOf(raw).snapshot;
     if (!snapshot || !Array.isArray(snapshot.agents) || !Array.isArray(snapshot.panes) || !Array.isArray(snapshot.workspaces)) throw new Error('an answer that is no snapshot');
     lastGood = clock();
@@ -459,7 +463,13 @@ export function createLine({ name, way, pace, onSnapshot, onState = () => {}, cl
       if (typeof read?.text !== 'string') throw new Error('a read with no text');
       return read.text;
     },
-    info: () => ({ state, via: way.via?.() ?? 'socket', reason, since, lastGood, ...stats }),
+    // How the line is doing. `trip` is how long a read of the picture takes there and back, over
+    // the last two hundred: what the wire and Herdr add to the time a change takes to show.
+    info() {
+      const sorted = [...trips].sort((a, b) => a - b);
+      const at = (share) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * share) - 1)] : null);
+      return { state, via: way.via?.() ?? 'socket', reason, since, lastGood, ...stats, trip: { median: at(0.5), p99: at(0.99), worst: at(1) } };
+    },
   };
 }
 

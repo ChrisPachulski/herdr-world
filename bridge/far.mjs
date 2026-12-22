@@ -133,6 +133,7 @@ export function sshArgs(target, command, forward = null) {
 const TICK = 5000;                                  // ms between ticks when nothing else asks for one
 const DEMOTED_FOR = 600000;                         // ms the loop does the reading before a carried socket is tried again
 const QUICK_BEAT = 500;                             // ms between pictures where the far Herdr has no stream of changes
+const SOCKET = /^\/[^\u0000-\u0020\u007f:]{1,200}$/;  // a far socket's path as ssh can be given it
 const BRIDGED = 'herdr-api-bridge-v1';              // what a Herdr that has remote-api-bridge answers to --check
 const REFUSED = /administratively prohibited|forwarding (?:is )?disabled|open failed: (?:unknown channel|not permitted)/i;
 const NOT_THERE = ['ECONNREFUSED', 'ENOENT', 'ECONNRESET', 'closed before answering', 'closed before the subscription started', 'closed'];
@@ -177,6 +178,9 @@ export function createFarWay({ id, target, session, here, onTold = () => {}, onL
     const status = found.status;
     if (!found.herdr) throw new Error('the far side did not say where Herdr is');
     if (!status || status.running === false || typeof status.socket !== 'string' || !status.socket.startsWith('/')) throw new Error('Herdr is not running there');
+    // The path goes to ssh as `here:there`: one that holds a colon or anything but plain
+    // printing characters cannot be carried, and is not tried.
+    if (!SOCKET.test(status.socket)) throw new Error('Herdr\'s socket there has a path ssh cannot carry');
     return status.socket;
   }
 

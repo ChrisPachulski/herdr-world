@@ -317,19 +317,60 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   picked that ship for a new space while a guest was free (the owner's call, 2026-12-08). Only when a bay or the pool runs out do spaces
   share a ship.
 - A machine's spaces are berthed by its own bridge; the others read those pairings over
-  ssh (every 20 s with a page open, two minutes without), so every page agrees. A machine that runs no bridge has its spaces berthed by the
+  ssh, so every page agrees: over the machine's live line every 5 s, sent only when they have
+  changed, and where there is no line by an ssh of their own (every 20 s with a page open, two
+  minutes without). A machine that runs no bridge has its spaces berthed by the
   first answering bridge in `fleet.json`.
 - When the bridge restarts, an open page reloads itself and comes back where the owner
   stood, unless a reply is half written.
-- The bridge keeps polling at its usual rate. While a machine is online, a change in
-  its last-seen time alone sends no new fleet picture. On disconnect the page gets
-  the last successful time.
+- **The live line** (built 2026-12-22). The bridge keeps one line open to each machine's
+  Herdr and is told of a change when it happens, in place of asking every two to four
+  seconds. On this machine that is Herdr's own socket (`events.subscribe`); for another
+  machine it is one ssh that stays up and carries that machine's Herdr socket here, with a
+  few lines of `sh` on the far side that are sent with the command and leave nothing behind.
+  A change is only ever taken as a sign to read the machine's whole picture again over the
+  same socket, and the picture is also read twice in every polling span whatever was heard,
+  so a line never shows a machine older than polling would. Questions and status lines are
+  read over the line too. A machine on a live line starts no program. The line only reads:
+  everything that types or changes anything goes through the `herdr` command as before.
+- **Polling is the fallback** (binding for the line). The moment a line does not answer
+  within half the polling span, the bridge polls that machine exactly as it did before
+  (2 s this machine, 4 s another, 30 s a dark one; 20 s, 60 s and 180 s with no page open)
+  and tries the line again in the background; a poll that gets through hurries the line
+  back. The page is told nothing of which way a picture came. A machine counts as offline
+  by the same rule as before (three failed reads and a minute), whichever way it was read.
+  `HERDR_WORLD_LINE=off` or `"line": false` in the fleet file turns the line off.
+- Where the far sshd will not carry a socket file, the far loop reads the picture with the
+  `herdr` command there and sends it only when it differs from the last one sent; the
+  changes still come as they happen through Herdr's own `remote-api-bridge`. That costs a
+  `herdr` start on that machine per change and per beat, and none here.
+- While a machine is online, a change in its last-seen time alone sends no new fleet
+  picture. On disconnect the page gets the last successful time.
+- Assumptions about the line, not yet the owner's decisions: it is on unless turned off;
+  the lines stay up with no page open (one idle ssh to each machine all day), so a page
+  that opens is right at once; the saved machine list is read again every ten minutes
+  while every machine is on its line (every minute otherwise), so a machine newly saved in
+  Herdr can take ten minutes to appear; under heavy load, when a read of the picture takes
+  longer than half the polling span, the machine is simply polled as before.
+- Measured for the line (2026-12-22), on Herdr 0.9.5's public Linux build run headless on
+  one shared machine with four panes, eight minutes each way: a session shown waiting within
+  0.27 s at the 99th percentile on the line (202 waits) against 1.9 s by polling (113), and
+  no program started in the hour against 3,549. Not yet measured on the owner's machines or
+  over a real ssh: `node bridge/measure.mjs` runs both ways side by side for a day and
+  reports.
 
 ### Not built yet
 
 - Two bridges that give out one free ship at once settle only once each has read the
   other's pairings.
 - Time in a state counts from when the bridge first saw it ("over" when it began earlier).
+  On a live line that is within a fraction of a second of the change; Herdr's events carry
+  no time of their own.
+- The bridge does not speak to herdr-core (`hc`), whose own event stream (numbered events,
+  a heartbeat) would suit the line.
+- A line's ssh uses the account's own ssh settings, as the bridge's other ssh calls do. A
+  machine Herdr reaches only through settings of its own (its saved host key file, say)
+  stays on polling.
 - A finished session stays marked finished until it is looked at in Herdr itself.
 - An arriving session has no animation.
 

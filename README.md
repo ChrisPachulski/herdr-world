@@ -69,7 +69,7 @@ The bridge acts for you: it types the replies and keys you send into your agents
 - **This machine, this account.** The bridge listens on 127.0.0.1 only. It gives the page, and with it the token that reading or driving a session needs, only to a browser running as the account that runs the bridge (macOS and Linux); another account on the same machine is refused. On a busy machine a check that does not finish in time is asked again, and then the browser is told to try again shortly; the page is still only given after a check that finished and said yes. Where the system gives it no way to tell accounts apart it refuses everyone, unless you start it with `HERDR_WORLD_ANY_ACCOUNT=1`, which gives the page to any account on the machine. Anything already running as you can drive it, as it can drive Herdr itself.
 - **No other site.** Every request must name the bridge's own Host. Reading a session's screen or the fleet's state needs the token; anything that types, starts, closes or saves also needs the bridge's own Origin. No page of the bridge can be shown in another site's frame. The code and pictures of the page itself (`world/`, `vendor/`) are served without a token.
 - **What leaves the machine: naming.** When naming is on, the bridge asks Claude Haiku, through the `claude` command, for a name for each idle session and each space, and writes the two or three words that come back into Herdr as tab, pane and space names. A session's question carries its recent screen text (up to 200 lines), its folder, the agent's own title, its current name, and the names of the other sessions in its tab and its workspace. A space's question carries its folder, the names of its sessions and the names of the other workspaces on that machine. A machine that runs a bridge is named by its own bridge, on that machine's Claude account; a machine without one is named by the bridge that berths it, on that bridge's account. The example fleet ships with naming off (`"names": false`); a `fleet.json` without that line has it on, and `HERDR_WORLD_NAMES=off` turns it off for one run. The bridge says which at start-up.
-- **What leaves the machine: nothing else,** except to your own machines over Herdr's saved profiles and ssh. An image pasted into a reply is copied at once, before the reply is sent, to the machine its agent runs on, under `~/.cache/herdr-world/pastes`, and stays there for about seven days: this machine's folder is cleared at start-up and once a day, another machine's when the next image is pasted to it.
+- **What leaves the machine: nothing else,** except to your own machines over Herdr's saved profiles and ssh. The live line to another machine is one ssh to it that stays up and carries that machine's Herdr socket to a socket file under `~/.config/herdr-world/lines/`, which only your account can open; whoever can open it can drive that Herdr, as whoever can ssh there already can. Nothing is installed or left on the other machine. An image pasted into a reply is copied at once, before the reply is sent, to the machine its agent runs on, under `~/.cache/herdr-world/pastes`, and stays there for about seven days: this machine's folder is cleared at start-up and once a day, another machine's when the next image is pasted to it.
 - **What it keeps** (listed under [Running it on each machine](#running-it-on-each-machine)) is readable by your account only.
 
 ## Flying
@@ -106,12 +106,13 @@ Sit at a ship's helm and press T. Each ship leaves the hangar its own way and co
 ```mermaid
 %%{init: {"flowchart": {"defaultRenderer": "elk"}} }%%
 flowchart TD
-    H1[("Herdr on this machine")] --> B{{"Bridge: bridge/server.mjs"}}
-    H2[("Herdr on the other machines")] -->|"saved machine profiles"| B
+    H1[("Herdr on this machine")] -->|"a live line: Herdr's own socket"| B{{"Bridge: bridge/server.mjs"}}
+    H2[("Herdr on the other machines")] -->|"a live line: one ssh each that stays up"| B
+    H2 -.->|"polling over saved machine profiles, when a line is down"| B
     B -->|"fleet state, as server-sent events"| P["Page: world/, ES modules and three.js"]
     P -->|"replies, keys, new and closed sessions"| B
     B --> K[("berths.json: each space's ship, berth and sky seed")]
-    O["Other machines' bridges"] -->|"their berths.json, read over ssh"| B
+    O["Other machines' bridges"] -->|"their berths.json, read over the same ssh"| B
     B -->|"claims for ships picked here"| O
     classDef source fill:#2a4858,stroke:#00f0ff,color:#e0e0e0
     classDef staging fill:#1a1a2a,stroke:#8888cc,color:#c0c0c0
@@ -123,9 +124,33 @@ flowchart TD
     class K,O region
 ```
 
-The bridge asks Herdr on this machine and on every other machine in `fleet.json` that has a saved Herdr profile what their agents are doing, keeps one picture of the fleet and streams it to the page. It types the owner's replies and keys into the pane they name, and refuses a typed reply to an agent waiting at a dialog.
+The bridge learns what the agents on this machine and on every other machine in `fleet.json` that has a saved Herdr profile are doing, keeps one picture of the fleet and streams it to the page. It types the owner's replies and keys into the pane they name, and refuses a typed reply to an agent waiting at a dialog.
 
-Each machine that runs a bridge (`"bridge": true` in `fleet.json`) berths its own spaces with ships from the fleet's one pool. The other bridges read those pairings over ssh, so once they have read each other (every 20 seconds while a page is open) and any claim in flight is settled, a space stands at the same ship on every machine's page. A ship picked for a new space on another machine that runs a bridge is sent there as a claim; for a machine that runs none, the claim goes to the bridge that berths it. `node bridge/check.mjs` prints, for each machine, whose bridge gives its ships.
+### The live line
+
+The bridge used to learn of an agent by asking: it started `herdr api snapshot` for this machine every two seconds and for each other machine every four, plus a `herdr agent read` every few seconds for the status lines and an ssh every twenty seconds for each other bridge's pairings. Now it keeps one line open to each machine and is told.
+
+- **This machine.** Herdr has a socket of its own beside its command (the [socket API](https://herdr.dev/docs/socket-api), `events.subscribe`). The bridge subscribes to it and hears of each change as it happens. Each time it hears one, and twice in every polling span whether it hears anything or not, it reads the machine's whole picture over the same socket; questions and status lines are read over it too. None of that starts a program.
+- **Another machine.** One ssh to it stays up and carries that machine's Herdr socket here (`ssh -L`), so the bridge speaks to the far Herdr exactly as to its own. The same ssh runs a very small loop on the far side, a few lines of `sh` sent with the command, which says where Herdr's socket is and, when ticked, reads that machine's own bridge's `berths.json` and sends it if it has changed. Nothing is installed there and nothing is left behind; the loop ends with the ssh.
+- **Where the far sshd will not carry a socket file,** the far loop also reads the picture: ticked on each change and on the beat, it runs `herdr api snapshot` there and sends the result only when it differs from the last one it sent. The changes still arrive as they happen, over a second ssh through Herdr's own `remote-api-bridge`. A Herdr too old for that is read by the loop every half second while a page is open.
+- **When a line does not answer in time** (a machine asleep, ssh stalled, Herdr restarting, half a message), the bridge polls that machine exactly as before, from that moment, and tries the line again in the background. The page sees one picture either way and is told nothing of the change. `HERDR_WORLD_LINE=off`, or `"line": false` in `fleet.json`, turns the line off altogether: the bridge then polls as it always did.
+
+The line reads only. Replies, keys, new sessions and everything else that changes anything still go through the `herdr` command, one call each, as before.
+
+What was measured, and where:
+
+| | Polling | The live line |
+| --- | --- | --- |
+| Real Herdr 0.9.5 on one Linux machine, four panes, 8 minutes each: a session shown waiting, 99th percentile | 1.9 s (113 waits) | 0.27 s (202 waits) |
+| The same: programs started an hour | 3,549 | 0 |
+| The same: processor time a minute, the bridge and the `herdr` programs it started | 271 ms | 141 ms |
+| A made-up fleet of five machines (`tests/sim`): see the numbers `node tests/sim/measure.mjs` prints | | |
+
+The first three rows are from Herdr's public Linux build run headless in a scratch home on a shared build machine, with sessions made to wait by `herdr pane report-agent`; the time is from before that command starts to the page being told. They are not the owner's fleet: nothing has been measured on real machines over real ssh yet. `node bridge/measure.mjs` does that (below).
+
+Herdr's newer runtime, herdr-core (`hc`), has an event stream of its own with numbered events and a heartbeat. The bridge does not speak to `hc` at all, so that stream is not used.
+
+Each machine that runs a bridge (`"bridge": true` in `fleet.json`) berths its own spaces with ships from the fleet's one pool. The other bridges read those pairings over the line's ssh (every five seconds, sent only when they have changed; over an ssh of their own every 20 seconds while a page is open when there is no line), so once they have read each other and any claim in flight is settled, a space stands at the same ship on every machine's page. A ship picked for a new space on another machine that runs a bridge is sent there as a claim; for a machine that runs none, the claim goes to the bridge that berths it. `node bridge/check.mjs` prints, for each machine, whose bridge gives its ships.
 
 ## Running it on each machine
 
@@ -141,17 +166,20 @@ node bridge/service.mjs update     # fetch this copy's code again from where it 
 
 `update` reads `~/.config/herdr-world/origin`, an rsync source such as `someone@host:herdr-world/`, and copies the original's last commit over ssh (`git archive`), so edits still in progress there are not copied and each machine keeps its own `fleet.json`. An original that is not a git checkout is copied as it stands, with a warning. The copy holding the original has no such file.
 
-`node bridge/check.mjs [seconds]` listens to the running bridge (8 seconds by default) and prints one line per machine: whether it answers, how many agents it has in each state, and whose bridge gives its ships.
+`node bridge/check.mjs [seconds]` listens to the running bridge (8 seconds by default) and prints one line per machine: whether it answers, how many agents it has in each state, whose bridge gives its ships, and whether it is on a live line or polled (and why). Its last line is how many programs the bridge started in the last hour.
+
+`node bridge/measure.mjs [hours]` measures the live line against polling on your own fleet, 24 hours by default. It starts two bridges of its own on ports 4181 and 4182 beside the one in use, one polling alone and one with its line, each with a throwaway keep folder and naming off, holds a page open on each, and at the end (or at Ctrl-C) prints and saves: programs started an hour by each, processor time each used, for every wait both showed how much sooner the line showed it, the waits only one of them showed, and each line's state, falls and round trip. The two bridges only read; while it runs, the polling one puts the old polling load on the fleet once more.
 
 What the bridge keeps, in `~/.config/herdr-world/`:
 
 - `berths.json`: each workspace's ship, berth and the seed its solar system is worked out from.
 - `claims/`: ships other bridges have picked for new spaces on this machine, or on a machine with no bridge that this one berths.
 - `graphics.json`: the graphics level chosen on the page for this machine, low, medium, high or ultra; without it the page is drawn at medium.
+- `lines/`: the socket files through which the live lines to other machines are reached, one per machine while its ssh is up.
 - `seen.json`: when each machine last answered, so a machine that is not answering when the bridge starts still has its ships drawn dark in its bay with the time it was last seen.
 - `origin`: where this copy came from, for `update`.
 
-Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
+Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder), `HERDR_WORLD_LINE=off` (no live line: every machine is polled, as before).
 
 In the page's address, `?graphics=low` (or `medium`, `high`, `ultra`) draws that one visit at that graphics level without changing the one kept for the machine, to compare.
 
@@ -164,6 +192,15 @@ Use `node tests/run.mjs fast` for the bridge and session interface. Use `node te
 `tests/clearance.test.mjs` checks that no pilot's skin enters its ship, against each ship's real hull. Its check of the TARDIS pilot's fade needs the cast: set `HERDR_WORLD_CAST` to the cast's `cast.json`, or that test is skipped.
 
 For the optional browser checks, run `node tests/browser.mjs` with Playwright and Chromium available. `PLAYWRIGHT_MODULE` can point to an existing Playwright module entry file and `CHROMIUM` to a browser executable. These tests start a loopback bridge with a temporary home, simulated panes and a stand-in CLI. No running Herdr session is needed.
+
+`tests/sim/` is a made-up fleet for the live line: a stand-in Herdr that answers as 0.9.5 does and can be made to answer late, with nothing, or with half a message; stand-in `herdr` and `ssh` commands; and a network between the machines that can be slow, stall, or lose a machine to sleep. The far side's script is run by `/bin/sh` as it would be over a real ssh. Two programs use it, each with two bridges on the same fleet, one polling and one on its lines:
+
+```sh
+node tests/sim/measure.mjs --dir /tmp/hw-measure --minutes 10   # how long a wait takes to show, programs started, processor time
+node tests/sim/faults.mjs --dir /tmp/hw-faults                  # a sleeping machine, a stalled ssh, half a message, a Herdr restart, two changes in one tick, load
+```
+
+Both take a folder with a short path (a socket file's path cannot be long) and ports from `--port`. What they print is about the code on made-up events with the delays given on the command line, not about any real fleet.
 
 You can also run the tests and ship checker directly.
 
