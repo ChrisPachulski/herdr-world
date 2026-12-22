@@ -17,7 +17,7 @@ export const nap = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // One machine's Herdr. `faults`: slow (ms before each answer that needs the app, as on a loaded
 // machine), mute (events are lost, reads still answer), half (the next answers stop half way and
 // hang), cut (they stop half way and the connection ends).
-class Herdr {
+export class Herdr {
   constructor(name, dir, agents) {
     Object.assign(this, { name, dir, seq: 100, events: [], count: 0, open: new Set(), faults: {}, asked: {} });
     mkdirSync(join(dir, '.config', 'herdr-world'), { recursive: true });
