@@ -96,9 +96,10 @@ export async function connect(t, base) {
       if (agent && predicate(agent)) return agent;
     }
   }
-  const keys = (body) => fetch(base + '/api/keys', {
+  const post = (where, body) => fetch(base + where, {
     method: 'POST', headers: { 'x-herdr-world': token, origin: base, 'content-type': 'application/json' },
-    body: JSON.stringify({ machine: 'demo', pane: 'w1:p1', keys: ['1'], ...body }),
+    body: JSON.stringify({ machine: 'demo', ...body }),
   });
-  return { until, keys };
+  const keys = (body) => post('/api/keys', { pane: 'w1:p1', keys: ['1'], ...body });
+  return { until, keys, post };
 }

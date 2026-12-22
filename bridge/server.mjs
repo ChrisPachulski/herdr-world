@@ -33,6 +33,8 @@ import { readFile, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { meterOf, plainOf } from '../world/screen.js';
 import { createDialogs, createStream, indexSnapshot } from './live.mjs';
+import { answer } from './answer.mjs';
+import { readScreen } from './reader.mjs';
 import { createPacked } from './packed.mjs';
 export { parseDialog } from './live.mjs';
 import { CATALOG } from '../world/ships/catalog.js';
@@ -81,7 +83,7 @@ const TYPES = {
   '.woff2': 'font/woff2',
   '.mp3': 'audio/mpeg',
 };
-const KEY = /^(?:[0-9a-z]|enter|esc|tab|space|up|down|left|right|backspace)$/;
+const KEY = /^(?:[0-9a-z]|[1-9][0-9]|enter|esc|tab|space|up|down|left|right|backspace)$/;  // two digits: an answer past the ninth
 const PANE = /^[A-Za-z0-9]+:p[0-9A-Za-z]+$/;
 const LAUNCHER = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;   // one word: the alias or command that starts an agent
 export const FOLDER = /^(~|~?(\/[A-Za-z0-9._ -]+)+\/?)$/;  // a folder from home or from the root, plain names only, nothing to quote
@@ -193,6 +195,7 @@ const claimed = new Map();                          // 'machine/workspace' -> { 
 const claimDir = path.join(keepDir, 'claims');
 const held = new Map();                             // agent key -> { status, seq, since, approx }
 const dialogs = createDialogs();
+const owedKeys = new Map();                        // agent key -> a move of its pointer not yet seen to happen (answer.mjs)
 const sendingKeys = new Set();                     // one decision in flight per pane, across all open pages
 const meters = new Map();                           // agent key -> { at, seq, meter }: its status line, and when it was read
 const origins = new Map();                          // agent key -> { workspace, cwd }: where a new session beside it goes
@@ -1061,9 +1064,11 @@ async function readMeter(machine) {
   publish();
 }
 
+// A waiting pane as it stands now, with its colours: they tell an answer's words from what is said about it.
+const screenOf = (machine, agent) => run(['agent', 'read', agent.pane, '--source', 'visible', '--lines', '120', '--format', 'ansi'], label(machine));
 async function readDialog(machine, agent) {
-  const screen = await dialogs.read(agent, () => run(['agent', 'read', agent.pane, '--source', 'visible', '--lines', '120'], label(machine)));
-  if (screen !== null) keepMeter(agent, screen);
+  const screen = await dialogs.read(agent, () => screenOf(machine, agent));
+  if (screen !== null) keepMeter(agent, plainOf(screen));
   publish();
 }
 
@@ -1139,7 +1144,7 @@ async function poll(machine) {
     });
     berth(machine);
     const live = new Set(machine.workspaces.flatMap((workspace) => workspace.agents.map((agent) => agent.key)));
-    for (const known of [held, meters, origins]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) {
+    for (const known of [held, meters, origins, owedKeys]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) {
       known.delete(key);
       dialogs.delete(key);
     }
@@ -1700,15 +1705,30 @@ async function api(req, res, url) {
     try {
       // A snapshot can be several seconds old. Verify the state and the actual
       // screen again, including when a pointer has moved without changing seq.
-      const [answer] = await Promise.all([
+      const [state] = await Promise.all([
         run(['api', 'snapshot'], label(machine), POLL_TIMEOUT),
         stopping ? null : readDialog(machine, agent),
       ]);
-      const fresh = JSON.parse(answer).result.snapshot.agents.find((item) => item.pane_id === agent.pane);
+      const fresh = JSON.parse(state).result.snapshot.agents.find((item) => item.pane_id === agent.pane);
       if (!fresh || fresh.agent_status !== agent.status || (fresh.state_change_seq ?? 0) !== agent.seq || !matches(find(machine.id, agent.pane).agent)) return changed();
-      if (!stopping) dialogs.delete(agent.key);        // never accept this receipt twice
-      const out = await run(['agent', 'send-keys', agent.pane, ...keys], label(machine), 20000);
-      console.log(`sent keys [${keys.join(' ')}] to ${machine.id}/${agent.pane}`);
+      const press = (list) => run(['agent', 'send-keys', agent.pane, ...list], label(machine), 20000);
+      if (stopping) {
+        await press(keys);
+      } else {
+        const seen = dialogs.reading(agent);
+        dialogs.delete(agent.key);                     // never accept this receipt twice
+        // The screen may still change after that check: answer.mjs takes the answer so that a key
+        // which loses that race can never approve what the owner was not shown.
+        if (!owedKeys.has(agent.key)) owedKeys.set(agent.key, {});
+        const done = await answer({ owed: owedKeys.get(agent.key), tool: agent.kind, seen, key: keys[0], press, look: async () => readScreen(await screenOf(machine, agent), agent.kind) });
+        if (done.changed) return changed();
+        if (!done.sent) {
+          machine.nextPoll = 0;
+          send(res, 409, { code: done.none ? 'no_such_answer' : 'answer_not_reached', error: done.none ? 'That key answers nothing on its screen now. Check it again.' : 'Its list did not move to that answer, so nothing was sent. Answer it in its terminal.' });
+          return;
+        }
+      }
+      console.log(`sent [${keys.join(' ')}] to ${machine.id}/${agent.pane}`);
       // Look again before the page hears back. If the key answered the dialog, the agent
       // is no longer waiting and its answers must go. If it only moved the pointer, the
       // agent's state is unchanged, so the dialog is read again to show what Enter accepts.
@@ -1719,7 +1739,7 @@ async function api(req, res, url) {
         if (now?.status === 'blocked' && dialogs.needsRead(now)) await readDialog(machine, now);
       }
       machine.nextPoll = 0;
-      send(res, 200, { ok: true, result: out.trim().slice(0, 400) });
+      send(res, 200, { ok: true, result: '' });
     } catch (error) {
       machine.nextPoll = 0;
       send(res, 502, { error: reason(error) });
