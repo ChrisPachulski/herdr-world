@@ -8,7 +8,7 @@ import { displayTexture } from './displays.js';
 import { T, FACE, HIGH } from './deck.js';
 
 const TAU = Math.PI * 2;
-import { STATE_LABEL, known, nameOf, sinceShort, clock, roster, darkLine } from './words.js';
+import { STATE_LABEL, known, nameOf, sinceShort, clock, roster, darkLine, dayParts } from './words.js';
 
 const ROWS = 6;                                    // few enough that each reads from the floor below
 const SPOTS = { hub: [0, 0], 'near-left': [-0.82, 0.34], 'near-right': [0.82, 0.34], 'far-left': [-0.62, -0.6], 'far-right': [0.62, -0.6] };
@@ -158,6 +158,17 @@ function drawBoard(g, cw, ch, state, now, live) {
   }
   const stamp = live ? `LIVE  \u00b7  ${clock(now)}` : `BRIDGE LOST  \u00b7  LAST HEARD ${clock(now)}`;
   text(g, stamp, cw - 44, 74, { font: `700 40px ${FACE}`, color: live ? T.wallSub : T.alert, align: 'right', track: '4px' });
+  // Between the title and the clock: today's waits in figures, as small as the room asks.
+  const today = dayParts(state.day);
+  if (today.length) {
+    g.font = `700 40px ${FACE}`;
+    g.letterSpacing = '4px';
+    const right = cw - 44 - g.measureText(stamp).width - 48;
+    g.letterSpacing = '0px';
+    const left = 44 + tw + (waiting ? 18 + (waiting > 9 ? 100 : 72) : 0) + 48;
+    const said = `TODAY  ${today.join('  \u00b7  ')}`;
+    text(g, said, right, 74, { font: fitFont(g, said, right - left, 40, FACE, 700), color: T.wallInk, align: 'right' });
+  }
   g.fillStyle = T.lineDim;
   g.fillRect(44, 108, cw - 88, 2);
   const R = Math.min((ch - 110) * 0.37, cw * 0.15);

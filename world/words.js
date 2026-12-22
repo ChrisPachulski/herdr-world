@@ -98,6 +98,20 @@ export function sinceShort(agent, now) {
   return `${span(ms)}${agent.approx ? '+' : ''}`;
 }
 
+// The day's waits in figures (bridge/waits.mjs), as parts of a line: how long an answer took,
+// how long agents stood waiting in all, and how many answers came from the desk. Nothing is
+// said of what has not happened yet. A wait already running when the bridge first looked makes
+// the longest a floor.
+export function dayParts(day) {
+  if (!day) return [];
+  const took = (minutes) => (minutes < 1 ? 'UNDER 1 MIN' : span(Math.round(minutes) * 60000));
+  return [
+    ...(day.answered ? [`MEDIAN ${took(day.median)}`, `WORST ${day.floor && day.worst >= 1 ? 'OVER ' : ''}${took(day.worst)}`] : []),
+    ...(day.hours >= 0.1 ? [`${day.hours} H BLOCKED`] : []),
+    ...(day.answered ? [`${Math.round(day.desk * 100)}% FROM THE DESK`] : []),
+  ];
+}
+
 export function clock(ms) {
   const date = new Date(ms);
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;

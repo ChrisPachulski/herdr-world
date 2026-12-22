@@ -345,6 +345,10 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   page open, then less and less often, down to once in 45 seconds, in place of the read of that
   session's status line. With no page open it is once in 20 seconds down to once in five minutes.
   The other bridges' logs come behind the read of their pairings.
+- The day's figures, off that log, stand at the head of the fleet board in the hall and in Systems
+  on the desk: the median and the worst time from waiting to answered, the hours sessions have
+  stood waiting, and the share answered from the desk. An answer counts on the day it was given;
+  "over" marks a wait that began before any bridge was looking.
 - The bridge keeps polling at its usual rate. While a machine is online, a change in
   its last-seen time alone sends no new fleet picture. On disconnect the page gets
   the last successful time.

@@ -1442,6 +1442,7 @@ function picture() {
       const { taken } = heldElsewhere(null);
       return POOL.filter((ship) => !taken.has(ship));
     })(),
+    day: waits.today(),                             // today's waits in figures, off the wait log
     machines: fleet.map((machine) => ({
       id: machine.id,
       name: machine.name,

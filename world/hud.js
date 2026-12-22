@@ -5,7 +5,7 @@
 // Facing a docked ship, or the sign over its berth, and pressing F boards it; voyage.js
 // and cabin.js take it from there.
 // Agent names and screen text come from terminals, so they are only ever set as text.
-import { STATE_LABEL, roster, known, nameOf, tabOf, sharedTab, ctxOf, leadOf, topicLine, waitedLine, sinceShort, strung, strand, darkLine } from './words.js';
+import { STATE_LABEL, roster, known, nameOf, tabOf, sharedTab, ctxOf, leadOf, topicLine, waitedLine, dayParts, sinceShort, strung, strand, darkLine } from './words.js';
 import { digest, topicOf, meterOf, blocksOf, spansOf, unmarked } from './screen.js';
 import { createFounder, swapOf, swapAboard, startedLine } from './founder.js';
 import { createCorner } from './corner.js';
@@ -1486,7 +1486,7 @@ export function createHud({ token, canvas, stale }) {
       { title: 'Answering', rows: [['\u2191 / \u2193', 'The question above or below'], ['1 \u2013 9', 'Pick an answer'], ['Enter', 'Then send it'], ['O', "Open the session's window; the desk comes back when it closes"], ['J / Esc', 'Leave the desk without answering']] },
       { title: 'Several sessions on one card', rows: [['Click', 'Untick a session to leave it out']] },
     ],
-    meta: () => [['Fleet', fleetLine()], ['Bridge', bridgeLine()]],
+    meta: () => [['Today', dayParts(state?.day).join('  \u00b7  ') || 'Nothing answered yet'], ['Bridge', bridgeLine()]],
     head: () => withGraphics(),
   };
 
