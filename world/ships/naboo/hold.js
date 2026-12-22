@@ -25,7 +25,7 @@ const WELL_FORE = RAMP_WAY.slot.at[1] + RAMP_WAY.slot.half[1];
 const LEFT = RAMP_X - WELL;
 const RIGHT = RAMP_X + WELL;
 const LANDING_END = AFT + 0.82;
-const { casing: CASING } = RAMP_WAY;
+const { guard: GUARD } = RAMP_WAY;
 
 const fromDoor = ({ at: [x, , z], span: [wide, high] }) => ({ x, z, half: wide / 2, high });
 const ARCH = fromDoor(TARGET_DOORWAYS.corridor.find(({ id }) => id === 'hold-corridor'));
@@ -37,7 +37,7 @@ const BAY_BACK = ACCESS.x - 2.7;
 const BAY_FACE = ACCESS.x - 0.14;
 const BAY_SIDE = [ACCESS.z - 1.34, ACCESS.z + 1.05];
 const HATCH = { at: [BAY_AT[0] + 0.08, BAY_AT[1]], half: [0.46, 0.60] };
-const TABLE = { ...FIT.table, at: [-2.34, 7.62] };                  // its rim just clear of the ramp's casing, and off the way in from the corridor's arch
+const TABLE = { ...FIT.table, at: [-2.34, 7.62] };                  // its rim just clear of the rail round the ramp's well, and off the way in from the corridor's arch
 const TABLE_SEATS = [[-2.36, 8.91, -Math.PI / 2], [-2.37, 6.34, Math.PI / 2]];
 const DESKS = { depth: 0.76, top: 0.77, from: 3.35, to: 6.29 };
 const SEATS = [[2.47, 4.1], [2.47, 5.54]];
@@ -89,7 +89,7 @@ export const AREAS = [
         ...bounds(-W + CLEAR, W - CLEAR, AFT + 0.41, FORE - CLEAR),
         holes: [
           bounds(RAMP_X - RAMP_WAY.half, RAMP_X + RAMP_WAY.half, AFT, LANDING_END),
-          bounds(LEFT - 0.21, RIGHT + 0.21, LANDING_END, CASING.end[1] + CLEAR),
+          bounds(LEFT - 0.21, RIGHT + 0.21, LANDING_END, GUARD.end + 0.04 + CLEAR),
         ],
       },
       bounds(-W - 0.30, -W + 0.32, ARCH.z - ARCH.half + CLEAR, ARCH.z + ARCH.half - CLEAR),
@@ -334,7 +334,7 @@ const coveAt = (s, a) => [s * (EDGE + SWEEP * Math.cos(a)), COVE + (ROOF - COVE)
 const coveNormal = (s, a) => unit([-s * (ROOF - COVE) * Math.cos(a), -SWEEP * Math.sin(a), 0]);
 
 // The slate deck follows the ramp well and meets the corridor and cockpit sills. It stays open over
-// the ramp's tunnel to the casing's far end: the eye walking the ramp goes down through its level.
+// the ramp as far as the doorway: the eye walking the ramp goes down through its level.
 function floor(f) {
   const flat = (a, b, c, d) => quad(f.slate, [[a, 0, c], [b, 0, c], [b, 0, d], [a, 0, d]], [0, 1, 0]);
   flat(-W, LEFT, AFT, FORE);
@@ -342,7 +342,7 @@ function floor(f) {
   flat(LEFT, RAMP_X - RAMP_WAY.half, AFT, LANDING_END);
   flat(RAMP_X + RAMP_WAY.half, RIGHT, AFT, LANDING_END);
   flat(LEFT, RIGHT, RAMP_WAY.head - 0.21, RAMP_WAY.head + 0.006);
-  flat(LEFT, RIGHT, CASING.end[1] - 0.04, FORE);
+  flat(LEFT, RIGHT, GUARD.end, FORE);
   flat(-W - 0.30, -W, ARCH.z - ARCH.half, ARCH.z + ARCH.half);
   for (const s of [-1, 1]) {
     const x = RAMP_X + s * (WELL + 0.21);
@@ -661,12 +661,12 @@ function worktable(f) {
   const [x, z] = TABLE.at;
   const r = TABLE.r;
   const top = TABLE.high;
-  // The rug is cut straight where it meets the ramp's casing.
+  // The rug is cut straight where it meets the kerb round the ramp's well.
   const from = [f.rug, f.inlay].map(({ position }) => position.length);
   roundel(f.rug, [x, 0.009, z - 0.12], [0, 1, 0], 1.24, 48);
   annulus(f.inlay, [x, 0.011, z - 0.12], 1.22, 1.24, 1, 48);
   for (const [i, { position }] of [f.rug, f.inlay].entries()) {
-    for (let k = from[i]; k < position.length; k += 3) position[k] = Math.min(position[k], RAMP_X - CASING.half);
+    for (let k = from[i]; k < position.length; k += 3) position[k] = Math.min(position[k], RAMP_X - GUARD.half);
   }
   turned(f.silver, [x, 0, z], [[0.015, 0.48], [0.048, 0.49], [0.071, 0.46]], 40);
   turned(f.pale, [x, 0, z], [[0.07, 0.45], [0.12, 0.46], [0.26, 0.53], [0.5, 0.7], [0.68, 0.88], [0.705, 0.91]], 40);

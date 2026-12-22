@@ -75,6 +75,9 @@ export const THRESHOLD = {
   scale: GROW,
   half: TREAD_HALF + 0.1,
   high: 2.3,
+  // What the room shows of the outside in its doorway: as wide as the well and up to its deck, so the
+  // picture never stands over the deck in the hold.
+  mouth: { wide: 2.72 / GROW, high: -SILL_ROOM[1] / GROW - 0.01, deep: 0.5 / GROW },
   storey: -SILL_ROOM[1] - STEP,
   far: 10,
   hollow: {
@@ -141,20 +144,18 @@ export const PORCH = {
 // is named for it and places it here, and the controls and blocks of the plan are placed by the same
 // numbers. [x, z] pairs are on the floor; [x, y, z] are points in the room.
 
-// ramp.js (the hull part): the ramp's tread carried up through its tunnel and its well in the hold's
-// floor, the round-headed arch in the hold's forward wall over it, and the ramp control at its head.
-// The tunnel runs from the hold's forward wall on down to the doorway, under the cockpit and the lift.
+// ramp.js (the hull part): the ramp's tread carried up through its well in the hold's floor, the
+// round-headed arch standing over it, and the ramp control at its head. The well is open from the
+// ramp's head down to the doorway, the hold's deck cut under all of it.
 export const RAMP_WAY = {
   head: RAMP_ROOM.head,
   door: RAMP_ROOM.door,
   half: RAMP_ROOM.half,
   slot: { at: [0, 3.9], half: [1.35, 2.3] },        // the well cut in the hold's floor, from the ramp's head to the forward wall
   arch: { z: 6.2, half: 1.3, spring: 0.31 },  // the opening in the forward wall over the well, round-headed
-  tunnel: { roof: 0.77 },               // the tunnel under the cockpit's deck: its walls, and its ceiling's height
-  // What closes the tunnel off from the hold it runs through: half its width; where the arch's hood
-  // begins to slope down; its low roof, from and to; and the higher end over the doorway's top, from
-  // and to. The hold's deck is cut under all of it.
-  casing: { half: 1.37, hood: 6.5, low: [7.3, 8.8], roof: 0.8, end: [9.1, 9.68], high: 0.98 },
+  // The kerb and the rail round the well forward of the arch: half their width outside, where they
+  // cross it over the doorway, how high the rail stands and how high the kerb.
+  guard: { half: 1.385, end: RAMP_ROOM.door + 0.03, high: 0.77, kerb: 0.2 },
   control: [1.45, 1.0, 1.9],                        // the ramp control's panel, on its post at the port side of the head
   lamp: [0, 2.6, 3.6],                              // the one lamp over the ramp's head
   lamps: 5,                                         // round white lamps along each edge of the tread (frames 15, 16)
