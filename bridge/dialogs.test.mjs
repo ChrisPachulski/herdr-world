@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDialogs, parseDialog } from './live.mjs';
+import { asName } from './server.mjs';
 import { screens } from './screens/score.mjs';
 import { digest } from '../world/screen.js';
 import { fixture, connect } from '../tests/fixture.mjs';
@@ -86,4 +87,18 @@ test('the bridge answers a Claude Code dialog by moving its pointer, looking aga
   const next = await until((entry) => entry.dialog?.revision);
   assert.equal((await keys({ seq: next.seq, revision: next.dialog.revision, keys: ['3'] })).status, 200);
   assert.deepEqual(it.inputs().map((input) => input.args), [['down', 'down'], ['up', 'down', 'enter']]);
+});
+
+test('a name that opens with a dash reaches herdr as a name and not as one of its options', { timeout: 20000 }, async (t) => {
+  assert.deepEqual(['--clear', '-h', 'Notes', 'a - b'].map(asName), [' --clear', ' -h', 'Notes', 'a - b']);
+  const it = await fixture(t);
+  it.state.tabs = [{ workspace_id: 'w1', tab_id: 'w1:t1' }];
+  for (const agent of it.state.agents) agent.tab_id = 'w1:t1';
+  it.save();
+  const { until, post } = await connect(t, it.base);
+  await until((agent) => agent.tab?.shared);
+  assert.equal((await post('/api/rename', { pane: 'w1:p1', name: '--clear' })).status, 200);
+  assert.equal((await post('/api/rename', { workspace: 'w1', name: '-h' })).status, 200);
+  assert.equal((await post('/api/rename', { pane: 'w1:p1', name: ' ' })).status, 200);
+  assert.deepEqual(it.inputs().map((input) => [input.pane, ...input.args]), [['w1:p1', ' --clear'], ['w1', ' -h'], ['w1:p1', '--clear']]);
 });

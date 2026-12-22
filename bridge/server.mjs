@@ -1201,6 +1201,11 @@ export function spaceName(folder) {
   return folder === '~' ? 'home' : folder.replace(/\/+$/, '').split('/').pop();
 }
 
+// A name as herdr's command line is given it. Its parser takes a word that opens with a dash for an
+// option wherever it stands: `--clear` as a pane's name takes the name away, and `-h` prints the
+// help and names nothing, without an error. A space before it makes it a name.
+export const asName = (name) => (name.startsWith('-') ? ` ${name}` : name);
+
 // A name the owner typed, tidied: one line, its ends trimmed. '' when it is not one Herdr
 // should be given.
 export function cleanName(text) {
@@ -1269,7 +1274,7 @@ async function startSpace(res, body) {
   };
   claims.set(body.ship, machine.id);
   try {
-    made = JSON.parse(await run(['workspace', 'create', '--label', name, '--no-focus'], label(machine), 20000)).result;
+    made = JSON.parse(await run(['workspace', 'create', '--label', asName(name), '--no-focus'], label(machine), 20000)).result;
     for (const [id, entry] of Object.entries(kept)) if (entry?.gone && entry.ship === body.ship) delete kept[id];
     kept[made.workspace.workspace_id] = { ship: body.ship, slot, label: name.trim().toLowerCase(), ...(chosen && { chosen: true }) };
     save();
@@ -1379,7 +1384,7 @@ async function rename(res, body) {
   }
   const fallback = space ? spaceName(space.folder) || space.id : '';
   const byPane = !space && agent.tab.shared;
-  const args = space ? ['workspace', 'rename', space.id, name || fallback] : byPane ? ['pane', 'rename', agent.pane, ...(blank ? ['--clear'] : [name])] : ['tab', 'rename', agent.tab.id, name];
+  const args = space ? ['workspace', 'rename', space.id, asName(name || fallback)] : byPane ? ['pane', 'rename', agent.pane, blank ? '--clear' : asName(name)] : ['tab', 'rename', agent.tab.id, asName(name)];
   try {
     await run(args, label(machine), 20000);
   } catch (error) {
@@ -2137,7 +2142,7 @@ async function nameNext() {
     } else if (!reply || reply === 'NONE' || reply === 'KEEP' || clash || reply === now2.label) {
       looked(entry?.name ?? null);
     } else {
-      await run(job.kind === 'space' ? ['workspace', 'rename', job.workspace.id, reply] : job.kind === 'pane' ? ['pane', 'rename', job.agent.pane, reply] : ['tab', 'rename', job.agent.tab.id, reply], label(job.machine), 20000);
+      await run(job.kind === 'space' ? ['workspace', 'rename', job.workspace.id, asName(reply)] : job.kind === 'pane' ? ['pane', 'rename', job.agent.pane, asName(reply)] : ['tab', 'rename', job.agent.tab.id, asName(reply)], label(job.machine), 20000);
       looked(reply);
       console.log(`named ${where} (${reply.split(' ').length} words)`);
       job.machine.namedAt = Date.now();

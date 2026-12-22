@@ -41,7 +41,7 @@ snapshot.panes = snapshot.agents;
 if (group === 'machine' && cmd === 'list') console.log('[]');
 else if (group === 'api' && cmd === 'snapshot') console.log(JSON.stringify({ result: { snapshot } }));
 else if (group === 'agent' && cmd === 'read') console.log(screens[pane]);
-else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
+else if (cmd === 'rename' || group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
   appendFileSync(new URL('input', import.meta.url), JSON.stringify({ cmd, pane, args }) + '\\n');
   console.log('{}');
 } else process.exitCode = 1;
