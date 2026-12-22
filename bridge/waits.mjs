@@ -233,6 +233,7 @@ export function createLedger({ dir, by, now = Date.now, days = 8, write = append
   for (const wait of foldOne(own)) if (wait.end === null) open.set(wait.id, { start: wait.start, floor: wait.floor, q: wait.asks.at(-1)?.q ?? '', machine: wait.machine });
   let version = 0;
   let folded = null;
+  let records = { version: -1, known: new Map() };   // each question's record, worked out once for each state of the log
   let failing = false;
   function add(event) {
     const full = { ...event, by };
@@ -326,19 +327,9 @@ export function createLedger({ dir, by, now = Date.now, days = 8, write = append
     // label, times]] } most often first, from every log this bridge has read.
     record(q) {
       if (!q) return null;
-      const counts = new Map();
-      let asked = 0;
-      for (const wait of waits()) {
-        if (!wait.asks.some((ask) => ask.q === q)) continue;
-        asked += 1;
-        for (const answer of wait.answers) {
-          if (answer.q !== q || ['up', 'down'].includes(answer.key)) continue;
-          const key = `${answer.key}\n${answer.label}`;
-          counts.set(key, (counts.get(key) ?? 0) + 1);
-        }
-      }
-      const answers = [...counts].map(([key, times]) => [...key.split('\n'), times]).sort((a, b) => b[2] - a[2]);
-      return answers.length ? { asked, answers } : null;
+      if (records.version !== version) records = { version, known: new Map() };
+      if (!records.known.has(q)) records.known.set(q, recordOf(q));
+      return records.known.get(q);
     },
     // Once a day: clear out old files, and let go of what is older than this bridge reads back.
     prune(at = now()) {
@@ -348,6 +339,21 @@ export function createLedger({ dir, by, now = Date.now, days = 8, write = append
       return pruneDays(dir, at);
     },
   };
+  function recordOf(q) {
+    const counts = new Map();
+    let asked = 0;
+    for (const wait of waits()) {
+      if (!wait.asks.some((ask) => ask.q === q)) continue;
+      asked += 1;
+      for (const answer of wait.answers) {
+        if (answer.q !== q || ['up', 'down'].includes(answer.key)) continue;
+        const key = `${answer.key}\n${answer.label}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+    }
+    const answers = [...counts].map(([key, times]) => [...key.split('\n'), times]).sort((a, b) => b[2] - a[2]);
+    return answers.length ? { asked, answers } : null;
+  }
 }
 
 // The command that prints another bridge's log for the given days, for ssh. Only day names made

@@ -38,7 +38,9 @@ export { parseDialog } from './live.mjs';
 import { CATALOG } from '../world/ships/catalog.js';
 import { LEVELS, DEFAULT } from '../world/graphics.js';
 import { tidyName, defaultTab, defaultSpace, mayName, due, screenText, sessionPrompt, spacePrompt, findClaude, asker, RECHECK } from './names.mjs';
-import { createLedger, waitId, lockLog, daysBack, parseLines, theirsCommand, WAITS } from './waits.mjs';
+import { createLedger, waitId, shortKey, lockLog, daysBack, parseLines, theirsCommand, WAITS } from './waits.mjs';
+import { questionKey } from '../world/queue.js';
+import { readFactsHere, factsCommand, parseFacts, FACTS_SCRIPT } from './facts.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // A guest goes first. Reading the names needs neither 3D code nor a scan of the ship sources.
@@ -61,6 +63,7 @@ const SOURCES_EVERY = 60000;                        // ms between re-reads of th
 const METER_EVERY = 45000;                          // ms before an agent's status line is read again
 const METER_GAP = 2500;                             // ms between two such reads on one machine
 const DIALOG_EVERY = 8000;                          // ms before a waiting agent's question is read again, while a page is open
+const FACTS_EVERY = 60000;                          // ms before a waiting agent's folder is read again, while a page is open
 const CALL_TIMEOUT = 10000;
 const POLL_TIMEOUT = 20000;                         // ms a machine's snapshot may take: a loaded Mac answers late, not never
 const TOKEN = crypto.randomBytes(24).toString('hex');
@@ -1086,6 +1089,34 @@ async function readMeter(machine) {
 }
 
 const dialogAt = new Map();                         // agent key -> when its question was last read
+const changes = new Map();                          // agent key -> { seq, at, facts }: what a waiting agent has changed so far
+
+// Read what one waiting agent has changed so far (bridge/facts.mjs): the one on this machine
+// whose folder has not been read for this wait, else, while a page is open, the one read longest
+// ago. It is read as soon as the agent stops, so the card is whole before the owner looks.
+async function readChanges(machine) {
+  const now = Date.now();
+  const due = machine.workspaces.flatMap((workspace) => workspace.agents)
+    .filter((agent) => agent.status === 'blocked')
+    .map((agent) => ({ agent, known: changes.get(agent.key) }))
+    .filter(({ agent, known }) => !known || known.seq !== agent.seq || (clients.size && now - known.at > FACTS_EVERY))
+    .sort((a, b) => (a.known?.seq === a.agent.seq ? a.known.at : 0) - (b.known?.seq === b.agent.seq ? b.known.at : 0))[0];
+  if (!due) return;
+  machine.reading = true;
+  const folder = origins.get(due.agent.key)?.cwd ?? '';
+  let found;
+  try {
+    if (machine.source.kind === 'local') found = await readFactsHere(folder);
+    else if (machine.source.kind !== 'remote' || !machine.source.target) found = { error: `${machine.name} cannot be reached to read it` };
+    else if (!factsCommand(folder)) found = { error: 'the folder has a name the bridge will not use' };
+    else found = parseFacts(await sshWrite(machine.source.target, factsCommand(folder), FACTS_SCRIPT, 15000));
+  } catch (error) {
+    found = { error: error.message };
+  }
+  changes.set(due.agent.key, { seq: due.agent.seq, at: Date.now(), facts: found });
+  machine.reading = false;
+  publish();
+}
 
 async function readDialog(machine, agent) {
   dialogAt.set(agent.key, Date.now());
@@ -1205,7 +1236,7 @@ async function poll(machine) {
     const live = new Set(machine.workspaces.flatMap((workspace) => workspace.agents.map((agent) => agent.key)));
     // A pane that went away while it waited: its wait ends here, answered by nobody.
     for (const [key, mark] of held) if (key.startsWith(`${machine.id}/`) && !live.has(key) && mark.status === 'blocked') ledger.ended(waitId(machine.id, key.slice(machine.id.length + 1), mark.seq), 'gone', now);
-    for (const known of [held, meters, origins, dialogAt]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) {
+    for (const known of [held, meters, origins, dialogAt, changes]) for (const key of known.keys()) if (key.startsWith(`${machine.id}/`) && !live.has(key)) {
       known.delete(key);
       dialogs.delete(key);
     }
@@ -1469,6 +1500,14 @@ function shipSizes(file) {
   }
 }
 
+// What a waiting agent's card shows beyond its question: what it has changed so far, how the
+// owner answered the same question before, and the suggested answer when those are on.
+function waitingFacts(machine, agent) {
+  const known = changes.get(agent.key);
+  const q = shortKey(questionKey(agent.kind, dialogs.get(agent), { machine: machine.id, folder: agent.folder }));
+  return { facts: known?.seq === agent.seq ? known.facts : null, record: ledger.record(q) };
+}
+
 function picture() {
   return {
     host: os.hostname().split('.')[0],
@@ -1497,7 +1536,7 @@ function picture() {
       // A machine that is not answering keeps its spaces in its bay, dark, with no sessions.
       workspaces: (machine.online ? machine.workspaces : darkSpaces(machine.workspaces, berths[machine.id]).map((workspace) => ({ ...workspace, custom: workspace.custom ?? config.systems?.[`${machine.id}/${workspace.system}`] ?? null }))).map(({ folder, ...workspace }) => ({
         ...workspace,
-        agents: workspace.agents.map((agent) => ({ ...agent, meter: meters.get(agent.key)?.meter ?? agent.meter, dialog: dialogs.get(agent) })),
+        agents: workspace.agents.map((agent) => ({ ...agent, meter: meters.get(agent.key)?.meter ?? agent.meter, dialog: dialogs.get(agent), ...(agent.status === 'blocked' ? waitingFacts(machine, agent) : {}) })),
       })),
     })),
   };
@@ -2222,6 +2261,7 @@ async function tick() {
     // Status lines are only read while somebody has the world open.
     if (clients.size && machine.online && !machine.metering && now >= (machine.nextMeter ?? 0)) readMeter(machine);
     if (clients.size && machine.online && !machine.asking) rereadDialog(machine);
+    if (machine.online && !machine.reading) readChanges(machine);
   }
   if (askModel && !naming && now >= nextNaming) nameNext();
 }
