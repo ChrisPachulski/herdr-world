@@ -233,7 +233,8 @@ export function createSessions({ open, release, hasDraft }) {
       live = online;
       const all = sessionRows(next, '', Date.now());
       const waiting = all.filter((r) => r.status === 'blocked').length;
-      document.title = !online ? 'Offline · herdr-world' : waiting ? '(' + waiting + ') herdr-world' : 'herdr-world';
+      const page = next.demo ? 'herdr-world demo' : 'herdr-world';
+      document.title = !online ? 'Offline · ' + page : waiting ? '(' + waiting + ') ' + page : page;
       if (online) notices.notify(arrivals(previous, all));
       previous = online ? all : null;
       paint();

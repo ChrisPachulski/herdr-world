@@ -1,0 +1,33 @@
+# herdr-world as a plugin of the terminal Herdr: herdr plugin install <owner>/herdr-world
+# The bridge runs in a Herdr tab of its own for as long as that tab is open, and the page opens in
+# the browser. Nothing is built and nothing is started by itself.
+id = "herdr-world"
+name = "herdr-world"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+description = "Every coding agent on every machine in one 3D hangar in the browser, with the one waiting on you in plain sight"
+platforms = ["linux", "macos"]
+
+[[actions]]
+id = "open"
+title = "Open the hangar"
+contexts = ["workspace"]
+command = ["node", "bin/herdr-world.mjs", "plugin", "hangar"]
+
+[[actions]]
+id = "demo"
+title = "Open the hangar on a made-up fleet"
+contexts = ["workspace"]
+command = ["node", "bin/herdr-world.mjs", "plugin", "demo"]
+
+[[panes]]
+id = "hangar"
+title = "herdr-world"
+placement = "tab"
+command = ["node", "bin/herdr-world.mjs", "start", "--open"]
+
+[[panes]]
+id = "demo"
+title = "herdr-world demo"
+placement = "tab"
+command = ["node", "bin/herdr-world.mjs", "demo"]

@@ -15,12 +15,12 @@ const tests = (dir) => readdirSync(join(root, dir), { recursive: true })
   .map((file) => join(dir, file));
 
 if (!['fast', 'all'].includes(suite)) {
-  console.error('Usage: node tests/run.mjs [fast|all]');
+  console.error('Usage: node tests/run.mjs [fast|all] [options of node --test]');
   process.exitCode = 1;
 } else {
   const files = [...tests('bridge'), ...tests('world'), ...tests('tests')].sort();
   console.log(`${suite} · ${files.length} test files`);
-  const run = spawnSync(process.execPath, ['--test', ...files], {
+  const run = spawnSync(process.execPath, ['--test', ...process.argv.slice(3), ...files], {   // such as --test-concurrency=2
     cwd: root, stdio: 'inherit',
     env: { ...process.env, HERDR_WORLD_FLEET: join(root, 'fleet.example.json'), HERDR_WORLD_NAMES: 'off', HERDR_WORLD_KEEP: join(root, '.planning', 'test-keep') },
   });
