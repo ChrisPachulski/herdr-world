@@ -37,9 +37,12 @@ export function proven(dialog, lines) {
     if (dialog.kind === 'numbered') {
       if (option.key !== String(i + 1)) return false;
       const at = row.indexOf(`${option.key}. `);
-      return at >= 0 && !/\d/.test(row.slice(0, at)) && squeeze(row.slice(at + option.key.length + 2)).startsWith(start);
+      // The row holds the label's start, or (a long label the pane wrapped) the row's words begin the label.
+      const rest = squeeze(row.slice(at + option.key.length + 2));
+      return at >= 0 && !/\d/.test(row.slice(0, at)) && (rest.startsWith(start) || rest.length >= 3 && squeeze(option.label).startsWith(rest));
     }
-    if (dialog.kind === 'line') return 'ynasd'.includes(option.key) && option.key.length === 1 && row.includes(`(${option.key.toUpperCase()})`);
+    // Aider's one line may be broken over several by a narrow pane, in the middle of a word.
+    if (dialog.kind === 'line') return 'ynasd'.includes(option.key) && option.key.length === 1 && lines.slice(option.line, option.line + option.span).join('').includes(`(${option.key.toUpperCase()})`);
     return squeeze(row).includes(start);
   });
 }
@@ -53,7 +56,7 @@ function settled(dialog, lines) {
     if (dialog.kind === 'numbered' || dialog.kind === 'list') out[option.line] = out[option.line].replace(/^((?:\s*[│┃║])*\s*)[❯›●>](?= )/, '$1 ');
   }
   if (dialog.kind === 'line' && dialog.typed) {
-    const at = dialog.options[0].line;
+    const at = dialog.options[0].line + dialog.options[0].span - 1;
     out[at] = out[at].slice(0, out[at].length - dialog.typed.length);
   }
   return out.map((line) => line.replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
@@ -104,7 +107,7 @@ export function readDialog(screen, { hint = null } = {}) {
 // What the page is given: the reading without the bookkeeping that only the bridge uses.
 export function shown(dialog) {
   const { signature, hint, ...rest } = dialog;
-  return { ...rest, options: dialog.options.map(({ line, at, word, ...option }) => option) };
+  return { ...rest, options: dialog.options.map(({ line, span, at, word, ...option }) => option) };
 }
 
 export { plain };

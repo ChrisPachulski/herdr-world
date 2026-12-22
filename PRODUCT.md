@@ -459,17 +459,20 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - Agent names, folders and questions shown in any mock-up are synthetic and must be
   labelled as such.
 - The screens the readers are tested on are in `bridge/dialog/fixtures/` (its README says
-  where each came from): 30 recorded from the real tools on 2026-12-22 (Claude Code
+  where each came from): 70 recorded from the real tools on 2026-12-22 (Claude Code
   2.1.356, Codex CLI 0.179.0, Gemini CLI 0.74.1, OpenCode 1.19.6, Aider 0.86.2; first-run,
-  trust-folder, sign-in and Aider's yes/no questions, at 40, 60 and 100 columns), 30 from
-  Codex's and Gemini CLI's own test snapshots, 18 built from the tools' rendering code, and
-  22 hostile ones written by hand. `node bridge/dialog/score.mjs` on those 100: no label on
-  a wrong key and no invented button; 75 read fully right, 11 real questions declined as
-  "cannot read", 14 with no question on them. Of the 25 recorded screens that hold a
-  question, 22 are read fully right and 3 are declined; none of the 25 is a permission
-  prompt. The reader it replaced, on the same 100: 9 fully right, 11 with a label on a
-  wrong key or invented buttons (one of them recorded: Claude Code's own "Security notes"
-  became two buttons), 20 shown as a one-line question with blind keys.
+  trust-folder, sign-in and Aider's yes/no questions, at widths from 24 to 160 columns),
+  30 from Codex's and Gemini CLI's own test snapshots, 18 built from the tools' rendering
+  code, and 22 hostile ones written by hand. `node bridge/dialog/score.mjs` on those 140:
+  no label on a wrong key and no invented button; 114 read fully right, 1 with its keys
+  right and a long label cut short, 11 real questions declined as "cannot read", 14 with
+  no question on them. Of the 65 recorded screens that hold a question, 61 are read fully
+  right, 1 has the short label and 3 are declined; none of the 65 is a permission prompt.
+  The last 24 of the recordings were made at six widths the readers had not seen and read
+  with no change after: 23 fully right, 1 short label, no wrong key. The reader it replaced,
+  on the same 140: 14 fully right, 11 with a label on a wrong key or invented buttons (one
+  of them recorded: Claude Code's own "Security notes" became two buttons), 30 shown as a
+  one-line question with blind keys.
 - `node bridge/dialog/fuzz.mjs` plants forged answers, hints, boxes and whole questions
   wherever the agent can write. On 200,000 screens (seed 20261222): no label on a wrong key
   and no invented button; 150,463 still read right and 49,537 declined, 33,576 of which

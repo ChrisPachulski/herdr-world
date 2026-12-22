@@ -19,14 +19,17 @@ export function read(lines) {
   const end = lastInk(lines);
   if (end < 0) return null;
   // The pane's width is the longest line on it; Aider rules it off from edge to edge at start-up
-  // and after each answer. A line as long as that was broken by the terminal, not by Aider.
+  // and after each answer. A line as long as that was broken by the terminal, not by Aider; so
+  // was one a single character short, whose last character was a space the screen read drops
+  // (recorded at 30 columns: "...or create" then "a free account? (Y)es/(N)o [Ye" then "s]:").
   const width = Math.max(...lines.map((line) => [...line].length));
+  const broken = (line) => !/^[─━]+$/.test(line) && [...line].length >= width - 1;
   let start = end;
-  while (start > 0 && end - start < 6 && [...lines[start - 1]].length === width && !/^[─━]+$/.test(lines[start - 1])) start -= 1;
+  while (start > 0 && end - start < 6 && broken(lines[start - 1])) start -= 1;
   // Aider itself breaks before the answers when the question fills the line (recorded at 40
   // columns: the answers start the next line with a space).
-  let text = lines.slice(start, end + 1).join('');
-  if (start === end && end > 0 && /^ \(Y\)es\/\(N\)o/.test(lines[end])) text = lines[end - 1] + lines[end];
+  if (start === end && end > 0 && /^ \(Y\)es\/\(N\)o/.test(lines[end])) start = end - 1;
+  const text = lines.slice(start, end + 1).map((line, i, all) => (i < all.length - 1 && [...line].length === width - 1 ? `${line} ` : line)).join('');
   const hit = text.match(PROMPT);
   if (!hit) return null;
   const typed = hit[4] ?? '';
@@ -39,7 +42,7 @@ export function read(lines) {
     question: squeeze(hit[1]).slice(0, 200),
     wants: '',
     typed,
-    options: offered.map((key, i) => ({ key, label: labels[i], detail: key === preset ? 'What Enter alone gives' : '', on: key === preset, esc: false, line: end, word: WORDS[key] })),
+    options: offered.map((key, i) => ({ key, label: labels[i], detail: key === preset ? 'What Enter alone gives' : '', on: key === preset, esc: false, line: start, span: end - start + 1, word: WORDS[key] })),
   };
 }
 

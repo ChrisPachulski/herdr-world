@@ -37,8 +37,10 @@ export function read(lines) {
   if (found.why) return { unread: found.why };
   // The body above the answers: Codex indents all of it by two, and what the agent said before
   // starts at the left edge, so the body ends there.
+  // A first-run screen has the pane to itself and wraps to the left edge, so all of it is body.
+  const whole = APPROVAL.test(hint);
   let top = found.first - 1;
-  while (top >= 0 && found.first - top < 40 && (blank(lines[top]) || indent(lines[top]) >= 2)) top -= 1;
+  while (top >= 0 && found.first - top < 40 && (!whole || blank(lines[top]) || indent(lines[top]) >= 2)) top -= 1;
   const body = lines.slice(top + 1, found.first);
   // The question is the body's first line that asks one and is not the command or the reason.
   // An approval whose question has been pushed off a short pane is not answered blind. A first-run
@@ -49,9 +51,10 @@ export function read(lines) {
   let question = asks >= 0 ? questionAt(body, asks) : '';
   if (!question) {
     if (APPROVAL.test(hint)) return { unread: 'the question itself is not on the screen' };
+    // Its last paragraph, when that is a line or two; otherwise its title.
     const lastLine = lastInk(body);
-    const alone = lastLine >= 0 && (lastLine === 0 || blank(body[lastLine - 1]));
-    question = alone && parts.length > 1 ? parts[parts.length - 1] : squeeze(body.find((line) => !blank(line)) ?? '');
+    const short = lastLine >= 0 && (lastLine < 2 || blank(body[lastLine - 1]) || blank(body[lastLine - 2]));
+    question = short && parts.length > 1 ? parts[parts.length - 1] : squeeze(body.find((line) => !blank(line)) ?? '');
   }
   const from = body.findIndex((line) => /^\s*\$ /.test(line));
   let wants = '';
@@ -60,12 +63,13 @@ export function read(lines) {
     while (to + 1 < body.length && !blank(body[to + 1])) to += 1;
     wants = body.slice(from, to + 1).map((line) => line.replace(/^ {2}/, '')).join('\n').replace(/^\$ /, '').slice(0, 600);
   }
-  // An approval's answers have no descriptions: a line under one is the rest of a long answer
-  // (Codex's own 40-column snapshots), so it is put back on its label.
-  const whole = APPROVAL.test(hint);
+  // Only the sign-in list describes its answers, and it leaves a blank line between them. In
+  // every other list a line under an answer is the rest of a long one (Codex's own 40-column
+  // snapshots; the trust list recorded at 30 columns), so it is put back on its label.
+  const spaced = found.rows.some((row, i) => i && lines.slice(found.rows[i - 1].line + 1, row.line).some(blank));
   const options = found.rows.map((row) => {
-    const label = whole && row.detail ? `${row.label} ${row.detail}` : row.label;
-    return { ...row, label, detail: whole ? '' : row.detail, esc: /\(esc\)$/i.test(label) };
+    const label = !spaced && row.detail ? `${row.label} ${row.detail}` : row.label;
+    return { ...row, label, detail: spaced ? row.detail : '', esc: /\(esc\)$/i.test(label) };
   });
   return { kind: 'numbered', question: question.slice(0, 200), wants, options };
 }

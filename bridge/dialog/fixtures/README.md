@@ -3,33 +3,47 @@
 Four folders, and they are not the same kind of evidence. `truth.json` says what each screen
 really asks; `node bridge/dialog/score.mjs` prints the table.
 
-## recorded (25)
+## recorded (70)
 
-The real tool, installed from npm or PyPI on 2026-12-22, run in tmux with an empty home folder
-and no account, and its pane saved with `tmux capture-pane`. Only screens a tool shows before
-any sign-in or model call: first run, trust-folder, sign-in, and Aider's own yes/no questions.
-**None is a permission prompt.** The file name gives the tool, its version and the pane's width.
+The real tool, installed from npm or PyPI on 2026-12-22, run in tmux with an empty home folder,
+no account and (but for Claude Code) no network, and its pane saved with `tmux capture-pane`.
+Only screens a tool shows before any sign-in or model call: first run, trust-folder, sign-in,
+and Aider's own yes/no questions. **None is a permission prompt.** The file name gives the tool,
+its version and the pane's width.
 
 | Tool | Version | Screens |
 |---|---|---|
-| Claude Code | 2.1.356 | theme list (two), security notes, trust this folder, "unable to connect" at 40 and 60 columns |
-| Codex CLI | 0.179.0 | sign-in list at 100, 60 and 40 columns, and with the highlight on the second answer |
-| Gemini CLI | 0.74.1 | trust-folder at 100, 60 and 40 columns and with the highlight on the second answer; sign-in |
+| Claude Code | 2.1.356 | at 100 columns: theme list (two), security notes, trust this folder; "unable to connect" at 40 and 60 |
+| Codex CLI | 0.179.0 | sign-in list and trust-folder list, each at 24, 30, 36, 40, 45, 50, 60, 70, 80, 100, 110, 132 and 160 columns, several with the highlight on the second or third answer; its Command Center (no question) |
+| Gemini CLI | 0.74.1 | trust-folder at the same thirteen widths, several with the highlight moved; sign-in at 100 |
 | OpenCode | 1.19.6 | its start screen at 100 and 60 columns (no question on it) |
-| Aider | 0.86.2 | ".gitignore" question at 100, 60 and 40 columns, after a wrong answer, with a letter typed; OpenRouter question at 100 and 40 |
+| Aider | 0.86.2 | ".gitignore" question at 100, 60 and 40 columns, after a wrong answer, and with a letter typed; OpenRouter question at twelve widths from 24 to 160, two with a letter typed |
+
+They were made in three rounds, and the second and third were a test of the readers on
+widths they had not seen. Round one: 30 screens at 40, 60 and 100 columns, which the readers
+were written against. Round two: 16 screens at 30, 50, 80 and 132 columns, read before any
+change: 12 fully right, 3 declined as "cannot read", 1 with a wrapped label split between
+label and description, none with a wrong key; the three shortfalls were then fixed. Round
+three: 24 screens at 24, 36, 45, 70, 110 and 160 columns with the highlight moved, read with
+no change after: 23 fully right, 1 with a long label cut short (Codex's sign-in at 24 columns,
+keys right, kept as it is in `truth.json`), none declined, none with a wrong key.
 
 What the keys did was watched on these real screens, and the sender is built on it:
 
 - Claude Code 2.1.356: Up on the first row of the theme list stays there; on the trust list it
   goes round to the last row. Down then Enter, sent together, took the second row.
-- Codex 0.179.0 sign-in list and Gemini 0.74.1 trust list: Up and Down go round at both ends.
-  On Gemini, Down then Enter sent together from the second row took the third ("Don't trust").
+- Codex 0.179.0: the sign-in list goes round at both ends. The trust list stops at each end;
+  "1" does nothing to be seen there (its source: it only moves the highlight, "trust always
+  requires an explicit Enter") and "2" answers at once; Backspace does nothing; Down then
+  Enter sent together took the second row.
+- Gemini 0.74.1 trust list: Up and Down go round at both ends; "3" answered at once with the
+  third answer; Down then Enter sent together from the second row took the third.
 - Aider 0.86.2: "x" then Enter is refused ("Please answer with one of: yes, no, skip, all") and
   the question is asked again; so are "es" and "o" on a question with nothing typed. "n" typed,
   then "o" and Enter, is taken as no; "y" typed, then "es" and Enter, as yes.
 
 Claude Code needs the network to start, and on the machine these were made on the network signs
-it in by itself, so it was stopped at the trust question and was not run again for narrow panes.
+it in by itself, so it was stopped at the trust question and was not run again for other widths.
 
 ## snapshot (30)
 
