@@ -99,7 +99,12 @@ export function createDesk({ call, isLive, openWindow, toast, onSent, release, c
   const results = new Map();                        // agent key -> { kind, text, sig }: how its last answer went
 
   const targetsOf = (card) => card.members.filter((member) => !unticked.get(card.key)?.has(member.agent.key));
-  const busy = (card) => card.members.some((member) => sending.has(member.agent.key));
+  // A session with an answer on its way, or one whose answer went through and whose card has
+  // not yet left: the bridge tells the page it was sent a moment before the fleet's picture
+  // shows the agent at work again, and in that moment the same question must not be answered twice.
+  const settled = (member) => sending.has(member.agent.key)
+    || (results.get(member.agent.key)?.kind === 'ok' && results.get(member.agent.key).sig === `${member.agent.seq}:${member.agent.dialog?.revision}`);
+  const busy = (card) => card.members.some(settled);
 
   function drop() {
     if (!chosen) return;

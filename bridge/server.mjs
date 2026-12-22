@@ -9,7 +9,10 @@
 // starts a new session in a workspace, and closes one. It gives every workspace a ship from
 // the fleet's one pool (never one that a space on another machine holds), a berth in its
 // machine's bay, and the seed its solar system is worked out from, and keeps them in
-// ~/.config/herdr-world/berths.json. It has no dependencies.
+// ~/.config/herdr-world/berths.json. It keeps a log of every wait, question and answer in
+// waits/ beside it, reads what a waiting agent has changed in its folder, and, only when the
+// owner says so, asks a model for a suggested answer and writes a standing rule into an agent
+// tool's own settings. It has no dependencies.
 //
 // Every machine's spaces are berthed by the bridge on that machine, where one runs (`bridge`
 // in fleet.json). The other bridges read its pairings over ssh, the link Herdr itself uses,
@@ -201,7 +204,10 @@ const claimDir = path.join(keepDir, 'claims');
 const held = new Map();                             // agent key -> { status, seq, since, approx }
 // Every wait, question and answer, kept on disk in the keep folder's waits/ (bridge/waits.mjs),
 // so how long a pane has waited outlives a restart and the day's figures can be worked out.
-const ledger = createLedger({ dir: path.join(keepDir, WAITS), by: os.hostname().split('.')[0].toLowerCase() });
+// It writes under this machine's own id in the fleet file, so each bridge's lines are told from
+// the others' when the logs are read as one; a machine the fleet file does not name, under its host name.
+const hostName = os.hostname().split('.')[0].toLowerCase();
+const ledger = createLedger({ dir: path.join(keepDir, WAITS), by: config.machines.find((machine) => machine.match?.includes(hostName))?.id ?? hostName });
 const LOG_EVERY = { watched: 30000, idle: 300000 };  // ms between reads of another bridge's log of waits
 const LOG_DAYS = 8;                                  // days of it read: today, and the week the figures and rules look back over
 const dialogs = createDialogs();
@@ -2155,8 +2161,10 @@ export const server = http.createServer(async (req, res) => {
         return;
       }
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-      // The first page to open wakes every machine's polling at once.
+      // The first page to open wakes every machine's polling at once, and has the other
+      // bridges' logs of waits read again, so the day's figures are current when it looks.
       if (!clients.size) for (const machine of fleet) if (machine.online || !machine.polled) machine.nextPoll = 0;
+      if (!clients.size) for (const machine of fleet) machine.nextLog = 0;
       connect(res);
       req.on('close', () => disconnect(res));
       return;
