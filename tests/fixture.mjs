@@ -46,6 +46,8 @@ else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
   console.log('{}');
 } else process.exitCode = 1;
 `, { mode: 0o700 });
+  // The same fleet as real panes on a private tmux server, when a run asks for it.
+  const panes = process.env.HERDR_WORLD_FIXTURE === 'tmux' ? (await import('./fixture-tmux.mjs')).overTmux(t, home, state) : null;
   const socket = createServer();
   socket.listen(0, '127.0.0.1');
   await once(socket, 'listening');
@@ -53,7 +55,7 @@ else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
   await new Promise((resolve) => socket.close(resolve));
   const base = 'http://127.0.0.1:' + port;
   const child = spawn(process.execPath, [fileURLToPath(new URL('bridge/server.mjs', root))], {
-    env: { PATH: process.env.PATH, HOME: home, PORT: String(port), HERDR_BIN: bin, HERDR_WORLD_NAMES: 'off',
+    env: { PATH: process.env.PATH, HOME: home, PORT: String(port), HERDR_BIN: panes?.bin ?? bin, ...panes?.env, HERDR_WORLD_NAMES: 'off',
       HERDR_WORLD_FLEET: join(home, 'fleet.json'), HERDR_WORLD_KEEP: join(home, 'keep') },
   });
   const closed = once(child, 'close');
@@ -69,7 +71,7 @@ else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
     child.once('error', reject);
     child.once('close', () => reject(new Error(logText || 'Bridge stopped at startup')));
   });
-  return { base, state, save, inputs };
+  return { base, state, save: panes?.save ?? save, inputs: panes?.inputs ?? inputs };
 }
 
 export async function connect(t, base) {

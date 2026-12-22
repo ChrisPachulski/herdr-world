@@ -11,7 +11,7 @@ test('the bridge refuses stale, missing and simultaneous approvals, even before 
   state.screens['w1:p1'] = 'Read B?\n1. Yes\n2. No';
   save();
   assert.equal((await keys(old)).status, 409);
-  const next = await until((a) => a.dialog?.question === 'Read B?');
+  const next = await until((a) => a.dialog?.question === 'Read B?' && a.seq === state.agents[0].state_change_seq);
   assert.equal((await keys(old)).status, 409);
   assert.deepEqual(inputs(), []);
   const current = { seq: next.seq, revision: next.dialog.revision };
@@ -29,7 +29,7 @@ test('an interrupt is specific to the working pane and cannot become a dialog ca
   const { base, state, save, inputs } = await fixture(t);
   const { until, keys } = await connect(t, base);
   await until((agent) => agent.dialog?.revision);
-  const request = { pane: 'w1:p2', seq: 2, stop: true, keys: ['esc'] };
+  const request = { pane: 'w1:p2', seq: state.agents[1].state_change_seq, stop: true, keys: ['esc'] };
   assert.equal((await keys(request)).status, 200);
   state.agents[1].agent_status = 'blocked';
   state.agents[1].state_change_seq++;
