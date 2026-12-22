@@ -64,7 +64,9 @@ export function boardShip(id, { at = [0, 0, 0], yaw = 0, area, busy = () => fals
   if (!cabin.enter(id, asked)) throw new Error(`${id} could not be boarded`);
   let seconds = 0;
   const kit = {
-    spec, craft, scene, camera, cabin, told,
+    // `canvas` is the view the cabin was given: a test that points at a control captures the
+    // mouse on it (document.pointerLockElement), as a click on the page's view does.
+    spec, craft, scene, camera, canvas, cabin, told,
     // Let `time` seconds pass, a frame of `dt` at a time.
     run(time, dt = 1 / 60) {
       for (let left = time; left > 1e-9; left -= dt) {
