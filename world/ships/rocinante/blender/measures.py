@@ -201,6 +201,8 @@ PARTS = ['armour', 'fittings', 'drive', 'gear']             # blender/armour.py,
 SHARES = {'armour': 12000, 'fittings': 9500, 'drive': 9500, 'gear': 5000}   # triangles: 36000, 4000 of headroom
 BUDGET = 40000
 
+EXACT = ('NORMAL',)  # packed without rounding: the page picks a side's picture by which way it faces, and some lie on the line between two
+
 POSES = {                                                   # previews only; the page moves the nodes itself
     'gear-up': {'gear_pd': ('z', 35), 'gear_pv': ('z', 35), 'gear_sd': ('z', -35), 'gear_sv': ('z', -35)},
     'doors-open': {'door_fore': ('z', 0, (0, 0, 0.42)), 'door_aft': ('z', 0, (0, 0, -0.42))},

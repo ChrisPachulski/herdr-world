@@ -418,6 +418,8 @@ _DOWN = math.degrees(RAMP_DOWN - RAMP_SHUT)                 # the ramp, shut to 
 _LIFT = math.degrees(UPPER_OPEN - UPPER_SHUT)               # the upper door, hanging to raised
 _TOES = math.degrees(-RAMP_DOWN - math.pi / 2)              # the toe plates, standing on the lip to flat on the deck
 _BAYS = {f'bay_{leg}_{k}': ('z', -way * BAY_OPEN) for leg in ('nose', 'port', 'starboard') for k, way in (('a', 1), ('b', -1))}
+EXACT = ('POSITION',)  # packed without rounding: the page picks a side's picture by where a corner stands, and some lie on the line between two
+
 POSES = {                                                   # {pose: {node: (axis, degrees[, (dx, dy, dz) slide])}}, for the previews
     'gear-up': {'gear_nose': ('x', 90), 'gear_port': ('x', 90), 'gear_starboard': ('x', 90), **_BAYS},
     'ramp-open': {'ramp': ('x', _DOWN), 'ramp_toes': ('x', _TOES), 'upper_door': ('x', _LIFT)},

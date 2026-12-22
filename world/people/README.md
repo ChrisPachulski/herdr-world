@@ -11,9 +11,11 @@ figures in this folder against it. When `pilot.glb` is not there the page reads 
 
 ## What a pilot file must be
 
-- **One .glb** (glTF 2.0, binary), everything inside it. Plain glTF: no Draco, Meshopt or KTX2
-  compression, since the page carries no decoder for them. A generator that compresses must be
-  asked not to, or the file written again uncompressed (Blender reads and writes both).
+- **One .glb** (glTF 2.0, binary), everything inside it. Plain, or compressed by meshopt as
+  `world/blender/pack.py --exact=POSITION,NORMAL,WEIGHTS_0,KEY,ORDER` does it to the two here
+  (nothing rounded or reordered, so the room each clip needs stays as it was); no Draco or KTX2,
+  since the page carries no decoder for them. A generator that uses those must be asked not to, or
+  the file written again without (Blender reads and writes both).
 - **Metres, at true size.** A person 1.6 to 2.0 m to the top of the head or helmet, standing on
   y = 0, +y up, facing +z (glTF's own axes). The page scales every pilot by the hall's measure,
   2.3 / 1.7 (the hall is built to an eye 2.3 m up, as the droids' SCALE in crew.js says), so a

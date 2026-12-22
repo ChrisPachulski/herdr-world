@@ -349,6 +349,8 @@ PARTS = ['fore', 'platters', 'aft', 'gear']                 # blender/fore.py, p
 SHARES = {'fore': 9500, 'platters': 13000, 'aft': 7900, 'gear': 5600}  # triangles each part may spend: 36000, the rest is headroom
 BUDGET = 40000
 
+EXACT = ('POSITION',)  # packed without rounding: the page picks a side's picture by where a corner stands, and some lie on the line between two
+
 POSES = {                                                   # previews only: {pose: {node: (axis, degrees[, slide])}}
     'gear-up': {
         'leg_l': ('x', -75), 'leg_r': ('x', -75),

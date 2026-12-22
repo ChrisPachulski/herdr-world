@@ -15,6 +15,9 @@ import bmesh, bpy
 import numpy as np
 from mathutils import Matrix
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), *[os.pardir] * 4, 'blender'))
+import pack                                         # noqa: E402  (world/blender/pack.py)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = json.load(open(sys.argv[sys.argv.index('--') + 1]))
 GROW = 0.72                                                 # the cut-back copy's faces, as a share of the first build's triangles: about 1.15 times its triangles once exported
@@ -209,3 +212,4 @@ for high, low in pairs:
 bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, 'coral.glb'), export_format='GLB', use_selection=True, export_yup=True,
                           export_normals=True, export_texcoords=True, export_vertex_color='ACTIVE', export_materials='NONE',
                           export_cameras=False, export_lights=False, export_animations=False)
+print(pack.pack(os.path.join(HERE, 'coral.glb')))

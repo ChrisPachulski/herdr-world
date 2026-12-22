@@ -617,11 +617,14 @@ class ShipModel(kit.Model):
         self.shade_used = {'rays': rays or 16, 'reach': reach or min(3.5, max(0.25, span * 0.05)), 'floor': floor if floor is not None else min(1.2, max(0.3, hi.y * 0.12))}
         kit.Model.shade_in(self, **self.shade_used)
 
-    def write(self, path):
+    def write(self, path, exact=()):
         """kit's .glb, then repacked: the shade as bytes (it is grey from 0.3 to 1), every accessor
-        in a plain packed view of its own. Gives {attribute: bytes}."""
-        kit.Model.write(self, path)
-        return repack(path)
+        in a plain packed view of its own; then compressed (world/blender/pack.py), the attributes
+        in `exact` without rounding. Gives {attribute: bytes} before the compression."""
+        self.export(path)
+        shares = repack(path)
+        print(kit.pack.pack(path, exact))
+        return shares
 
     def bounds(self):
         corners = [ob.matrix_world @ Vector(c) for ob in self.made.values() if ob.type == 'MESH' for c in ob.bound_box]

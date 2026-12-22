@@ -15,7 +15,6 @@
 //   return { ramp: made.nodes.ramp, canopy: made.nodes.canopy };
 import { THREE } from '../../storyboard/rig.js';
 import { bytesOf, modelOf, finish, seeded } from '../blender/materials.js';
-import { unpack } from './glb.js';
 import { leg, ground } from './stock.js';
 
 let HALL = null;                                    // the hangar as polished metal mirrors it, once the deck has made it
@@ -36,10 +35,10 @@ export function mirrored(texture) {
 }
 
 // A model's bytes, read once as the ship's module loads: fetched from the bridge in the browser,
-// read from disk under node, and unpacked when gltfpack compressed them (glb.js unpack).
+// read from disk under node, and kept as they came (compressed: glb.js parse() decodes them).
 // `url` is a URL, made from the ship file's own import.meta.url.
 export async function read(url) {
-  return unpack(await bytesOf(url instanceof URL ? url : new URL(url)));
+  return bytesOf(url instanceof URL ? url : new URL(url));
 }
 
 // What each kind of short description is drawn as: [rough, metal, mirror, glow, plain].

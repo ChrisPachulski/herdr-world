@@ -34,7 +34,26 @@ What things cost (shipkit's own shapes at their defaults):
 | flange() | 480 |
 | blister() / hatch() / grille() / antenna() | 280 / 200 / 150 / 120 |
 
-The .glb costs about 42 bytes a triangle, so 40000 triangles is about 1.7 MB.
+The .glb costs about 42 bytes a triangle as Blender writes it and about 14 once it is packed, so
+40000 triangles is about 550 KB.
+
+## Packed
+
+The last thing an export does is hand the .glb to world/blender/pack.py, which compresses it by
+meshopt (EXT_meshopt_compression) with the meshoptimizer library Blender 5.2 carries: nothing to
+install or fetch. The page decodes it as it reads it (world/ships/glb.js). Where that library is
+not found the file is left plain and a `WARNING:` line says so; the page reads it all the same,
+but world/blender/pack.test.mjs refuses to let it in. A plain .glb is packed by hand with
+`python3 world/blender/pack.py FILE.glb`. Nothing here simplifies: that tears plates.
+
+Packing moves no corner by more than an eighth of a millimetre along an axis, no normal by more than
+a few hundredths of a degree, no UV by more than a 16384th and no shade by more than a 512th; a
+node's surfaces are rounded on one grid, so a seam between two stays shut. Where a ship's code
+lays its own pictures over the model by comparing a corner's place or normal (`x >= 0`), a corner
+on the very line can fall the other way once rounded; such a ship names what must stay as it was in
+measures.py, `EXACT = ('POSITION',)` (`--exact=POSITION` by hand). It shares vertices that
+are the same and drops triangles that have no width. Names, tree, pivots and materials stay. `node world/blender/survives.mjs --was <commit>`
+compares every model with what it was at a commit, corner by corner, and says how far each moved.
 
 ## The skin: seamed first
 
@@ -95,6 +114,7 @@ A ship's Blender files live in world/ships/<id>/blender/: measures.py and one fi
     PARTS = ['hull', 'gear']                                # blender/hull.py, blender/gear.py
     POSES = {'gear-up': {'gear_n': ('x', 90)}}              # {pose: {node: (axis, degrees[, (dx, dy, dz) slide])}}
     VIEWS = {'engines': ((3.0, 2.4, -11.0), (0.0, 2.6, -5.5), 45)}   # {name: (camera, target, fov degrees)}
+    EXACT = ('POSITION',)                                   # optional: what packing must not round ("Packed", above)
     SHADE = {}                                              # optional: rays, reach (m), floor (m); defaults scale with the hull; {'rays': 0} is no shade
     BUDGET = 40000                                          # triangles; default 40000
 

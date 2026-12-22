@@ -6,13 +6,16 @@
 # and collar-normal.jpg beside it:
 #
 #   Blender --background --factory-startup --python world/ships/tardis/blender/console/collar.py
-import math, os
+import math, os, sys
 import bmesh, bpy
 import numpy as np
 
 def sock(sockets, ident):
     return next(s for s in sockets if s.identifier == ident)   # a Mix node's colour sockets share names with its float ones
 from mathutils import Matrix, Vector
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), *[os.pardir] * 4, 'blender'))
+import pack                                         # noqa: E402  (world/blender/pack.py)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLLAR = [(1.12, 0.66), (1.2, 0.675), (1.26, 0.7), (1.305, 0.735), (1.33, 0.775), (1.34, 0.815), (1.335, 0.855),
@@ -243,4 +246,5 @@ low.data.materials.clear()
 low.data.transform(TO_BLENDER)
 low.select_set(True)
 bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, 'collar.glb'), export_format='GLB', use_selection=True, export_yup=True, export_apply=True, export_normals=True, export_texcoords=True, export_materials='NONE', export_cameras=False, export_lights=False, export_animations=False)
+print(pack.pack(os.path.join(HERE, 'collar.glb')))
 print('COLLAR', len(low.data.polygons), 'faces from', len(collar.data.polygons))

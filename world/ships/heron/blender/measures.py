@@ -263,6 +263,8 @@ PARTS = ['body', 'fittings', 'fins', 'aft']                            # blender
 SHARES = {'body': 11000, 'fittings': 7500, 'fins': 9500, 'aft': 8000}  # triangles each part may spend: 36000, the rest of BUDGET is headroom
 BUDGET = 40000
 
+EXACT = ('POSITION', 'NORMAL')  # packed without rounding: the page picks a side's picture by where a corner stands and which way it faces, and some lie on the line between two
+
 POSES = {                                                                                                                     # {pose: {node: (axis, degrees[, (dx, dy, dz) slide])}}
     'gear-up': {'leg_a': ('y', 0, (0, -STROKE, 0)), 'leg_b': ('y', 0, (0, -STROKE, 0)), 'leg_c': ('y', 0, (0, -STROKE, 0))},  # the weight off: the pistons run out
     'radiators-open': {'radiator_aft_a': ('y', 51.6), 'radiator_aft_b': ('y', -51.6), 'radiator_dock': ('y', 51.6)},

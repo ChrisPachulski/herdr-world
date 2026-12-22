@@ -134,7 +134,7 @@ if total > budget:
     print('WARNING: over budget:', total, 'triangles against', budget)
 if writing:
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    shares = model.write(OUT)
+    shares = model.write(OUT, getattr(M, 'EXACT', ()))
     size = os.path.getsize(OUT)
     print('WROTE', OUT, 'BYTES', size)
     print('BYTES', {k: v for k, v in sorted(shares.items(), key=lambda kv: -kv[1])})

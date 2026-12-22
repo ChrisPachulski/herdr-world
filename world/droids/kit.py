@@ -20,6 +20,9 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, 'blender'))
+import pack                                                 # noqa: E402  (world/blender/pack.py)
+
 TAU = math.tau
 TO_BLENDER = Matrix.Rotation(math.radians(90), 4, 'X')      # the game's +y up to Blender's +z up
 AXES = {'x': Vector((1, 0, 0)), 'y': Vector((0, 1, 0)), 'z': Vector((0, 0, 1))}
@@ -481,6 +484,11 @@ class Model:
         return count
 
     def write(self, path):
+        """The .glb, compressed for the page."""
+        self.export(path)
+        print(pack.pack(path))
+
+    def export(self, path):
         """The .glb: the node tree, positions, normals, UVs and the baked shade. No textures, lights
         or cameras."""
         bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_apply=True, export_normals=True, export_texcoords=True,
