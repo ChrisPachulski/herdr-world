@@ -77,6 +77,7 @@ export function createHangar(hud, canvas) {
     ships: () => sorties.list().filter((ship) => ship.state === 'docked').map(({ key }) => ({ key, craft: sorties.craft(key).craft })),
     held: () => voyage.holding(),
     height: () => window.innerHeight * renderer.getPixelRatio(),
+    settled: () => hangar.done !== '',              // the ships stand in place (readyHangar)
   });
 
   // A ship whose space has closed is not taken back to the stores while it is out flying or

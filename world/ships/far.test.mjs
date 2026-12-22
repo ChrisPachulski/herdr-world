@@ -78,8 +78,8 @@ test('paints merged into one mesh each keep their own colour, glow and shine', (
 function hall() {
   const { craft, parts } = ship();
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 1000);
-  const state = { ships: [{ key: 'one', craft }], held: null };
-  const far = createFar(camera, { ships: () => state.ships, held: () => state.held, height: () => 1080 });
+  const state = { ships: [{ key: 'one', craft }], held: null, settled: true };
+  const far = createFar(camera, { ships: () => state.ships, held: () => state.held, height: () => 1080, settled: () => state.settled });
   let clock = 0;
   const run = async (seconds, each = () => {}) => {
     for (const end = clock + seconds; clock < end; clock += 0.1) {
@@ -121,6 +121,21 @@ test('a ship is swapped beyond its distance and is whole again near by, aboard, 
   await run(1);
   far.clear();
   assert.ok(isFull(), 'not whole once cleared');
+});
+
+test('no far version is fetched before the hall has settled', async () => {
+  const { camera, state, run, isFar, isFull } = hall();
+  state.settled = false;
+  camera.position.z = SWAP.wasp + 20;
+  await run(6);
+  await settle();
+  await run(6);
+  assert.ok(isFull(), 'swapped while the hall was filling');
+  state.settled = true;
+  await run(1);
+  await settle();
+  await run(6);
+  assert.ok(isFar(), 'not swapped once it had');
 });
 
 test('what turns on a ship far off goes on turning, and a ship that leaves is whole', async () => {

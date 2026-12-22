@@ -388,7 +388,8 @@ function* merging(craft, far, live = new Set()) {
 
 // ships() gives the ships docked now ({ key, craft }, each craft on its berth's group), held() the
 // key of the one the owner is aboard or null, height() how many pixels high the view is drawn.
-export function createFar(camera, { ships, held, height }) {
+// settled() says when the far hulls may be fetched: not while the hall still waits for full ones.
+export function createFar(camera, { ships, held, height, settled = () => true }) {
   const states = new Map();                         // craft -> what is known of it
   const spot = new THREE.Vector3();
   const eye = new THREE.Vector3();
@@ -470,6 +471,7 @@ export function createFar(camera, { ships, held, height }) {
         }
         if (state.live.has(craft) || state.again > RESTLESS) return;
         if (!state.merged) {
+          if (!settled()) return;
           const far = farHull(craft.userData.spec.id);
           if (busy || !(far instanceof Map) || seconds - state.since < WATCH) return;
           busy = true;
