@@ -325,6 +325,21 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   its last-seen time alone sends no new fleet picture. On disconnect the page gets
   the last successful time.
 
+### Proving the ships
+
+- `node tests/prove.mjs` proves every ship in one command with no browser and no model called:
+  the contract check, the hull against `world/ships/sizes.json`, each `hull.glb` against its
+  triangle budget and 2,621,440 bytes, a floor probe on a 10 cm grid, a walk through every area of the
+  plan by the page's own cabin code at 60 and at 20 frames a second, and the ship's own tests.
+  It writes a scoreboard page for each ship and one for the fleet, and ends with status 1 if a
+  ship fails.
+- The walk runs in Node with nothing drawn. It decides only what a computer can decide; how a
+  ship looks stays with the people and workflows that judge it.
+- Findings on today's fleet kept in `tests/proving/known.json` are shown and do not fail a
+  ship unless they grow; a ship passing only by them is marked KNOWN, never OK.
+  Assumption, not yet the owner's decision: that today's floor-probe misses and the Falcon's
+  hull over its triangle budget are kept as known rather than failing the fleet.
+
 ### Not built yet
 
 - Two bridges that give out one free ship at once settle only once each has read the
@@ -332,6 +347,12 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - Time in a state counts from when the bridge first saw it ("over" when it began earlier).
 - A finished session stays marked finished until it is looked at in Herdr itself.
 - An arriving session has no animation.
+- The proving ground does not walk a ship in a real browser and reads no frame rate.
+- The proving ground has no set of planted faults to show it catches a moved floor, a shut
+  door, a cut-off room, a hull over budget or a changed bound, and it has not been run 20
+  times in a row.
+- The findings kept as known have not been sorted into faults of a ship and faults of the probe.
+- Nothing runs the proving ground on every change.
 
 ## Brand Commitments
 

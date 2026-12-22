@@ -165,6 +165,10 @@ Use `node tests/run.mjs fast` for the bridge and session interface. Use `node te
 
 For the optional browser checks, run `node tests/browser.mjs` with Playwright and Chromium available. `PLAYWRIGHT_MODULE` can point to an existing Playwright module entry file and `CHROMIUM` to a browser executable. These tests start a loopback bridge with a temporary home, simulated panes and a stand-in CLI. No running Herdr session is needed.
 
+`node tests/prove.mjs` proves the ships in one command, with no browser and no model called; give it ship ids to prove only those. Each ship gets a process of its own, which runs `world/ships/check.mjs`, measures the hull against `world/ships/sizes.json`, reads each `hull.glb` against its model's triangle budget and the 2,621,440 bytes the Blender build allows, probes the floor on a 10 cm grid (a drawn floor within 5 cm of the plan), walks every area of the plan with the page's own cabin code at 60 and at 20 frames a second, and runs the ship's own tests. A full run also runs the tests the ships share. It prints one line a ship, writes a scoreboard page for each ship and one for the fleet to `.planning/proving/` (`--out DIR` to change it), and exits with status 1 if a ship fails. `--no-tests` leaves the tests out for a quick run, `--jobs N` sets how many ships are proved at once, and `--runs N` proves the fleet N times and says whether every run came out the same.
+
+The walk is taken in Node, not in a browser: nothing is drawn, so it reads no frame rate and cannot see what a room looks like. `tests/proving/known.json` holds findings on today's fleet that are shown on the scoreboard and do not fail a ship unless there are more of them than are kept: a ship that passes only by those is printed KNOWN, not OK. Nobody has yet gone through them to say which are faults in a ship and which are the probe being wrong. `--keep` writes that file again from a run; read the difference before committing it. `tests/proving/rig.test.mjs` tests the rig's own small parts and runs with `node tests/run.mjs all`.
+
 You can also run the tests and ship checker directly.
 
 ```sh
@@ -178,7 +182,7 @@ The first runs every `*.test.mjs` file that git tracks or would add. The second 
 
 - `world/ships/contract.md` says what a ship's file must give: hull, seat, boarding, cockpit, and the rooms of a ship walked or beamed into.
 - `node world/ships/sizes.mjs --write` rewrites `world/ships/sizes.json`, each ship's size as the tow measures it, which the bridge berths ships by. Without `--write` it checks the file is up to date.
-- `.claude/walks/` holds the walk and shot scripts kept from ship reworks. The runner they name, `run.mjs`, is not in the repository.
+- `.claude/walks/` holds the walk and shot scripts kept from ship reworks. The runner they name, `run.mjs`, is not in the repository. `node tests/prove.mjs` does not run them: it walks each ship from its plan.
 - `.claude/workflows/` holds the ship workflows: `ship-treatment.js`, `ship-reference.js`, `ship-blender.js`, `fleet-blender.js` and `fleet-verify.js`. Like the walks, they are kept as the record of how the ships were made and lean on tools that are not in the repository.
 - `python3 .claude/ship-timings.py <workflow record>` prints the minutes per stage of a finished ship-treatment run, from its saved workflow record or a task output file.
 

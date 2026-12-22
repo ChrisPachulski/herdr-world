@@ -1,0 +1,183 @@
+{
+  "about": "Findings on the fleet as it stands that the proving ground shows and does not fail a ship for, until there is more of one than is kept here. node tests/prove.mjs --keep writes it again from a run; read the difference before committing it.",
+  "ships": {
+    "halo": {
+      "floor": {
+        "cockpit": {
+          "low": 6
+        }
+      }
+    },
+    "spindle": {
+      "floor": {
+        "lift": {
+          "hole": 43
+        },
+        "core": {
+          "over": 1
+        }
+      }
+    },
+    "heron": {
+      "floor": {
+        "lift": {
+          "hole": 313
+        }
+      }
+    },
+    "falcon": {
+      "hull": {
+        "world/ships/falcon/blender/hull.glb": {
+          "triangles": 40272
+        }
+      },
+      "floor": {
+        "ramp": {
+          "over": 4
+        },
+        "hold": {
+          "over": 20
+        },
+        "turret-top": {
+          "over": 17
+        },
+        "turret-bottom": {
+          "over": 18
+        }
+      }
+    },
+    "enterprise": {
+      "floor": {
+        "transporter": {
+          "over": 2
+        },
+        "bridge": {
+          "low": 16,
+          "over": 12
+        },
+        "deck5": {
+          "low": 18
+        },
+        "deck6": {
+          "hole": 18
+        },
+        "engineering": {
+          "over": 3
+        },
+        "engineering-gallery": {
+          "over": 60
+        }
+      }
+    },
+    "naboo": {
+      "floor": {
+        "ramp": {
+          "over": 20
+        }
+      }
+    },
+    "dodgers": {
+      "floor": {
+        "transporter": {
+          "low": 4,
+          "over": 1
+        }
+      }
+    },
+    "hailmary": {
+      "floor": {
+        "lift": {
+          "hole": 166
+        },
+        "airlock": {
+          "over": 2
+        }
+      }
+    },
+    "invisiblejet": {
+      "floor": {
+        "cockpit": {
+          "low": 5
+        }
+      }
+    },
+    "tardis": {
+      "floor": {
+        "console": {
+          "low": 144,
+          "high": 270,
+          "over": 39,
+          "hole": 27
+        },
+        "under": {
+          "low": 50,
+          "high": 87,
+          "over": 260
+        },
+        "loopWest": {
+          "over": 102,
+          "high": 693
+        },
+        "wardrobe": {
+          "over": 17,
+          "high": 259,
+          "low": 48
+        },
+        "library": {
+          "over": 85,
+          "high": 240,
+          "hole": 4
+        },
+        "pool": {
+          "high": 151,
+          "low": 48,
+          "over": 14
+        },
+        "zero": {
+          "low": 300
+        }
+      }
+    },
+    "irongiant": {
+      "floor": {
+        "hand": {
+          "hole": 77
+        }
+      }
+    },
+    "serenity": {
+      "floor": {
+        "bay": {
+          "hole": 57
+        },
+        "hall": {
+          "low": 11
+        },
+        "galley": {
+          "over": 1
+        },
+        "crew-jayne": {
+          "low": 7
+        }
+      }
+    },
+    "planetexpress": {
+      "floor": {
+        "hold": {
+          "over": 72
+        }
+      }
+    },
+    "razorcrest": {
+      "floor": {
+        "ramp": {
+          "high": 21
+        },
+        "alcove": {
+          "over": 10,
+          "hole": 20
+        }
+      }
+    }
+  }
+}

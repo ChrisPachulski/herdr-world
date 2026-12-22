@@ -39,9 +39,10 @@ export async function walkShip(laid, { dt = 1 / 60 } = {}) {
   const done = (extra = {}) => {
     const areas = laid.plan ? laid.plan.areas.map((area) => area.id) : [];
     const missed = areas.filter((area) => !stood.has(area));
-    return { id, ok: legs.every((entry) => entry.ok) && !missed.length, legs, areas, missed, notes, metres: Number(metres.toFixed(1)), seconds: Number(seconds.toFixed(1)), ms: Math.round(performance.now() - started), frame: dt, ...extra };
+    return { id, ok: legs.every((entry) => entry.ok) && !missed.length, legs, areas, missed, notes, metres: Number(metres.toFixed(1)), seconds: Number(seconds.toFixed(1)), ms: Math.round(performance.now() - started), frame: dt, track, ...extra };
   };
   const stood = new Set();
+  const track = [];                                 // where the feet went in the rooms, a point every 25 cm, for the scoreboard's map
   let metres = 0;
   let seconds = 0;
   if (!laid.plan) {
@@ -68,6 +69,8 @@ export async function walkShip(laid, { dt = 1 / 60 } = {}) {
     const moved = where === was[2] ? Math.hypot(feet.x - was[0], feet.z - was[1]) : 0;
     if (where === 'room' && !cabin.carried() && !cabin.beaming() && !cabin.sitting()) {
       metres += moved;
+      const last = track[track.length - 1];
+      if (!last || Math.hypot(feet.x - last[0], feet.z - last[1]) > 0.25) track.push([Number(feet.x.toFixed(2)), Number(feet.z.toFixed(2))]);
       for (const floor of floorsAt(plan, feet.x, feet.z, true)) if (Math.abs(floor.y - feet.y) < 0.051) stood.add(floor.area.id);
     } else if (where === 'porch') {
       metres += moved;
