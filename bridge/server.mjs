@@ -308,22 +308,31 @@ function knockOf(target) {
 }
 
 // The line to another machine: its Herdr's socket, brought here by the ssh that is kept open to it.
-// Opening that ssh starts a process, so where a knock cannot say whether the machine is there it
-// is tried less and less often; a try costs nothing while the ssh is open or the knock is good.
+// Opening that ssh starts a process here, and finding the socket one there, so while either fails it
+// is tried less and less often. A try costs nothing once both are done, or while a knock says the
+// machine is away.
 function remoteLine(machine) {
   const { target, session } = machine.source;
   sockets ??= socketDir();
   const far = createFar({ target, session, dir: sockets, onDown: (why) => lines.get(machine.source.label)?.drop(why) });
   const knock = knockOf(target);
   fars.set(target, far);
+  let failures = 0;                                 // tries in a row that started a process and got no socket
+  let asked = 0;
   const line = createLine({
-    find: async () => {
+    find: async (tries) => {
       if (!far.up && (await knock.knock()) === false) throw new Error('it cannot be reached');
-      return far.socket();
+      const again = tries > 2 && Date.now() - asked > SOCKET_AGAIN;
+      if (again || !far.brought) asked = Date.now();
+      failures += far.brought ? 0 : 1;
+      const socket = await far.socket(again);
+      failures = 0;
+      return socket;
     },
-    pause: (tries) => (far.up || knock.right ? Math.min(250 * 2 ** tries, KNOCK_EVERY) : Math.min(1000 * 2 ** tries, 300000)),
+    pause: (tries) => (failures ? Math.min(1000 * 2 ** (failures - 1), 300000) : Math.min(250 * 2 ** tries, far.up ? LINE_AGAIN : KNOCK_EVERY)),
     ...hearing(machine),
   });
+  line.cheap = () => failures < 3;
   const close = line.close;
   line.close = () => {
     if (fars.get(target) === far) fars.delete(target);
@@ -345,10 +354,11 @@ const hearing = (machine) => ({
 // Where Herdr's socket on this machine is, as the herdr command says: asked once, and again when
 // that path has not answered for a while. A herdr that does not say has no line.
 const SOCKET_AGAIN = 300000;                        // ms between such questions while the line is down
+const LINE_AGAIN = 1000;                            // ms at most between tries at a socket that is known
 function localLine(machine) {
   let socket = null;
   let asked = 0;
-  return createLine({
+  const line = createLine({
     find: async (tries) => {
       if (!socket || (tries > 2 && Date.now() - asked > SOCKET_AGAIN)) {
         asked = Date.now();
@@ -358,9 +368,11 @@ function localLine(machine) {
       return socket;
     },
     // A try at a known socket costs nothing; a herdr that does not say is asked less and less often.
-    pause: (tries) => Math.min(250 * 2 ** tries, socket ? 1000 : 300000),
+    pause: (tries) => Math.min(250 * 2 ** tries, socket ? LINE_AGAIN : 300000),
     ...hearing(machine),
   });
+  line.cheap = () => Boolean(socket);
+  return line;
 }
 
 // Open a line to each machine that has a source, and close those to machines that have none now.
@@ -1302,11 +1314,16 @@ export function failed(machine, error, now, rate) {
   return { online: false, error, misses, workspaces, nextPoll: now + rate.retry };
 }
 
-// A machine answers again: open its line now, not when the pause is over, read its pairings, and
-// see whether a knock at it can be believed.
+// A machine has answered: if its line is down, try it now and not when the pause is over, unless
+// tries at it start processes and fail.
+function nudge(machine) {
+  const line = lines.get(label(machine) ?? '');
+  if (line && !line.up && line.cheap()) line.nudge();
+}
+
+// A machine answers again: read its pairings, and see whether a knock at it can be believed.
 function backOnline(machine) {
   machine.nextTold = 0;
-  lines.get(label(machine) ?? '')?.nudge();
   if (LINES && machine.source.target) knockOf(machine.source.target).check();
 }
 
@@ -1330,16 +1347,25 @@ async function knockFirst(machine) {
 // Look at a machine. A line that opens starts a look of its own beside one that hangs, and then
 // the later look is the one that counts: an answer to an earlier one than was last shown is
 // dropped, and so is its failure.
-async function poll(machine) {
-  machine.busy = true;
-  machine.again = null;
+//
+// With `beside` it is a second try at a look that hangs: over the line alone, so that it starts
+// nothing, and only its answer counts. The look it was beside is then given up.
+async function poll(machine, beside = false) {
   const turn = (machine.turn = (machine.turn ?? 0) + 1);
   const now = Date.now();
-  machine.looked = now;
+  machine.asked = now;
+  if (!beside) {
+    machine.busy = true;
+    machine.again = null;
+    machine.main = turn;
+    machine.looked = now;
+  }
   try {
-    const snapshot = JSON.parse(await run(['api', 'snapshot'], label(machine), POLL_TIMEOUT)).result.snapshot;
+    const answer = beside ? lines.get(label(machine) ?? '').ask('session.snapshot', {}, POLL_TIMEOUT) : run(['api', 'snapshot'], label(machine), POLL_TIMEOUT);
+    const snapshot = JSON.parse(await answer).result.snapshot;
     if (turn < (machine.shown ?? 0)) return;
     machine.shown = turn;
+    if (beside && machine.main < turn) machine.main = turn;
     const fresh = !machine.polled;
     const index = indexSnapshot(snapshot);
     machine.workspaces = [...snapshot.workspaces].sort((a, b) => a.number - b.number).map((workspace) => {
@@ -1363,6 +1389,7 @@ async function poll(machine) {
     machine.tabIds = (snapshot.tabs ?? []).map((tab) => tab.tab_id);
     machine.paneIds = snapshot.panes.map((pane) => pane.pane_id);
     if (!machine.online) backOnline(machine);
+    nudge(machine);
     machine.online = true;
     machine.polled = true;
     machine.lastSeen = now;
@@ -1372,7 +1399,7 @@ async function poll(machine) {
     machine.nextPoll = now + (machine.source.kind === 'local' ? pace().local : pace().remote);
     lines.get(label(machine) ?? '')?.watch(machine.paneIds);
   } catch (error) {
-    if (turn !== machine.turn) return;
+    if (turn !== machine.main) return;
     const was = machine.online;
     Object.assign(machine, failed(machine, notInstalled(error) && machine.source.kind === 'local' ? NO_HERDR : reason(error), now, pace()));
     if (was && !machine.online) {
@@ -1380,7 +1407,7 @@ async function poll(machine) {
       saveSeen(machine, now);
     }
   }
-  if (turn === machine.turn) machine.busy = false;
+  if (turn === machine.main) machine.busy = false;
   publish();
   if (!machine.busy && machine.again !== null) news(machine, machine.again);
 }
@@ -2356,6 +2383,7 @@ async function tick() {
   const now = Date.now();
   for (const machine of fleet) {
     if (machine.source.kind !== 'none' && !machine.busy && now >= machine.nextPoll - leadOf(label(machine))) knockFirst(machine);
+    else if (machine.busy && lines.get(label(machine) ?? '')?.up && now - machine.asked >= (machine.source.kind === 'local' ? pace().local : pace().remote) + leadOf(label(machine))) poll(machine, true);
     if (ownBridge(machine) && !machine.telling && now >= (machine.nextTold ?? 0)) readTold(machine);
     // Status lines are only read while somebody has the world open.
     if (clients.size && machine.online && !machine.metering && now >= (machine.nextMeter ?? 0)) readMeter(machine);

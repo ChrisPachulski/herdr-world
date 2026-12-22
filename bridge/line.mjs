@@ -18,6 +18,7 @@ export const KINDS = [
 // News that cannot wait: an agent changed state, or a pane came or went.
 const URGENT = /^pane[._](?:agent_status_changed|agent_detected|created|closed|exited|moved)$/;
 const ACK_WAIT = 5000;                              // ms Herdr may take to accept a subscription
+const REFUSED = 300000;                             // ms before a Herdr that takes no subscription is asked for one again
 const SETTLED = 30000;                              // ms a line must last for its next end to be retried at once
 export const PATIENCE = { least: 1000, most: 5000 };  // ms a read may take before the herdr command is started beside it
 
@@ -85,6 +86,7 @@ export function createLine({ find, pause = (tries) => Math.min(250 * 2 ** tries,
   let since = 0;
   let took = 0;
   let retry = null;
+  let refused = false;                              // Herdr answered, and takes no subscription
   let stream = null;                                // the subscription news comes on
   let coming = null;                                // one asked for, not yet accepted
   let watched = null;
@@ -93,12 +95,13 @@ export function createLine({ find, pause = (tries) => Math.min(250 * 2 ** tries,
   function later() {
     clearTimeout(retry);
     if (shut) return;
-    retry = setTimeout(open, pause(tries));
+    retry = setTimeout(open, refused ? REFUSED : pause(tries));
     tries += 1;
   }
 
   async function open() {
     retry = null;
+    refused = false;
     try {
       path = await find(tries);
       await ask(path, 'ping', {}, ACK_WAIT);
@@ -164,7 +167,10 @@ export function createLine({ find, pause = (tries) => Math.min(250 * 2 ** tries,
           coming = watched = null;
           from.destroy();
           if (said.error.code === 'pane_not_found') onNews(true);
-          else drop(`it takes no subscription: ${said.error.message}`);
+          else {
+            refused = true;
+            drop(`it takes no subscription: ${said.error.message}`);
+          }
           return;
         }
         const old = stream;
@@ -200,7 +206,7 @@ export function createLine({ find, pause = (tries) => Math.min(250 * 2 ** tries,
     },
     // Try now, not when the pause is over: the machine has just been heard from.
     nudge() {
-      if (up || shut || !retry) return;
+      if (up || shut || !retry || refused) return;
       tries = Math.min(tries, 1);
       later();
     },

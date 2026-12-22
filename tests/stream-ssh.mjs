@@ -107,6 +107,12 @@ try {
   say(cut !== null && cut < 6000, `the connection was cut: a block showed after ${cut} ms`);
   say(await listening(30000), 'the line came back after the cut');
 
+  signal(here().filter(({ command }) => command.includes(' -M ')), 'SIGKILL');
+  const killed = await block();
+  say(killed !== null && killed < 6000, `the ssh here was killed: a block showed after ${killed} ms`);
+  await nap(1000);
+  say(await listening(30000), 'the line came back, though the killed ssh left its socket behind');
+
   const stalled = there();
   signal(stalled, 'SIGSTOP');
   const late = await block();

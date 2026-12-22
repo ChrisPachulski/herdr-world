@@ -45,7 +45,9 @@ export function changed(file, whole = false) {
 }
 
 export function createFar({ target, session, dir, onDown = () => {} }) {
-  const control = path.join(dir, randomBytes(3).toString('hex'));
+  // The socket this connection is shared by. Each has a new one: an ssh that was killed leaves its
+  // file behind, and the next could not take the same path.
+  let control = null;
   let child = null;
   let up = false;
   let opening = null;
@@ -104,6 +106,8 @@ export function createFar({ target, session, dir, onDown = () => {} }) {
   function open() {
     if (up) return Promise.resolve();
     opening ??= (async () => {
+      if (control) rmSync(control, { force: true });
+      control = path.join(dir, randomBytes(3).toString('hex'));
       const mine = spawn('ssh', ['-M', '-S', control, ...QUIET, ...ALIVE, '-o', 'ControlPersist=no', '-T', target, 'exec sh'], { stdio: ['pipe', 'pipe', 'pipe'] });
       child = mine;
       said = '';
@@ -129,9 +133,15 @@ export function createFar({ target, session, dir, onDown = () => {} }) {
     },
     // For the bridge's other ssh commands to this machine: go through this connection.
     through: () => (up ? ['-S', control] : []),
-    // Herdr's socket there, as a socket here. Brought once: it stays good when Herdr restarts.
-    async socket() {
+    // Whether Herdr's socket there has been brought here over the connection that is open.
+    get brought() {
+      return Boolean(brought);
+    },
+    // Herdr's socket there, as a socket here. Brought once, since it stays good when Herdr restarts;
+    // `again` asks Herdr there once more where it is.
+    async socket(again = false) {
       await open();
+      if (brought && !again) return brought.here;
       const there = JSON.parse(await tell(findSocket(session))).server?.socket;
       if (typeof there !== 'string' || !/^\/[^:\n]+$/.test(there)) throw new Error('Herdr there did not say where its socket is');
       if (brought?.there === there) return brought.here;

@@ -64,6 +64,22 @@ test('a question that is not answered in time ends the connection and fails all 
   far.close();
 });
 
+test('a connection that is opened again does not use the socket of the one before', async (t) => {
+  const { dir, asked } = standIn(t);
+  const far = createFar({ target: 'someone@sample', dir });
+  const control = async () => {
+    await far.open();
+    const at = far.through()[1];
+    far.close();
+    return at;
+  };
+  const first = await control();
+  writeFileSync(first, '');
+  assert.notEqual(await control(), first);
+  assert.ok(!existsSync(first), 'what a killed ssh left is cleared');
+  assert.equal(asked().length, 2);
+});
+
 test('an ssh that is refused says why, in the last line it wrote', async (t) => {
   const { dir } = standIn(t, 'echo "a banner" >&2; echo "Permission denied (publickey)." >&2; exit 255');
   await assert.rejects(createFar({ target: 'someone@sample', dir }).open(), /Permission denied \(publickey\)\.$/);

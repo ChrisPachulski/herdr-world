@@ -81,6 +81,8 @@ async function soak(pages) {
   const until = Date.now() + SOAK;
   const older = pages.map((page) => page.older);
   const waits = [];
+  const log = [];                                   // each fault: what, where, from and to, in ms from the start
+  const start = Date.now();
   const trouble = async (machine, i) => {
     while (Date.now() < until) {
       await nap(4000 + random() * 8000);
@@ -88,7 +90,10 @@ async function soak(pages) {
       const link = kind === 'stall' || kind === 'down';
       if (link) sim.link(i, kind);
       else machine.faults = { [kind]: kind === 'slow' ? 3000 : true };
+      const entry = { kind, id: machine.name.toLowerCase(), from: Date.now() - start };
+      log.push(entry);
       await nap(1000 + random() * 7000);
+      entry.to = Date.now() - start;
       if (link) sim.link(i, 'up');
       else machine.faults = {};
     }
@@ -102,7 +107,7 @@ async function soak(pages) {
     const seq = machine.set(pane, status);
     const at = Date.now();
     const id = machine.name.toLowerCase();
-    waits.push(Promise.all(pages.map((page) => page.until((now) => now.agent(id, pane)?.seq >= seq, 90000).then((shown) => shown && shown - at))).then((took) => ({ id, status, took })));
+    waits.push(Promise.all(pages.map((page) => page.until((now) => now.agent(id, pane)?.seq >= seq, 90000).then((shown) => shown && shown - at))).then((took) => ({ id, pane, status, took, at: at - start })));
   }
   await Promise.all(troubles);
   const all = await Promise.all(waits);
@@ -110,6 +115,10 @@ async function soak(pages) {
   const missed = blocked.filter(({ took }) => took[0] === null).length;
   const late = all.filter(({ took }) => took[0] === null || (took[1] !== null && took[0] - took[1] > 4000 + 3000 + SLACK));
   const back = pages[0].older - older[0];
+  for (const { id, pane, status, took, at } of late) {
+    const near = log.filter((entry) => entry.id === id && entry.from < at + (took[0] ?? 90000) && entry.to > at - 20000).map(({ kind, from, to }) => `${kind} ${from}-${to}`);
+    console.log(`     late: ${id} ${pane} ${status} at ${at}: with the line ${took[0]} ms, polling ${took[1]} ms; faults there: ${near.join(', ') || 'none'}`);
+  }
   const spread = (list, i) => `median ${percentile(list.map(({ took }) => took[i] ?? 90000), 0.5)} ms, 99th percentile ${percentile(list.map(({ took }) => took[i] ?? 90000), 0.99)} ms`;
   const bad = missed || late.length || back;
   failed += bad ? 1 : 0;
@@ -118,6 +127,19 @@ async function soak(pages) {
 }
 
 let failed = 0;
+
+// Polling hides a line that never comes back, so that is looked for by itself: soon after a fault
+// every machine's news is listened to again.
+async function lineBack(name) {
+  if (process.env.CONTROL) return;
+  const from = Date.now();
+  const down = () => sim.machines.filter((machine) => !machine.watching && !Object.keys(machine.faults).length);
+  while (down().length && Date.now() - from < 10000) await nap(50);
+  if (!down().length) return;
+  failed += 1;
+  console.log(`FAIL ${name}: no line to ${down().map((machine) => machine.name).join(', ')} 10 s after it`);
+}
+
 try {
   const bridges = [await sim.bridge({ env: process.env.CONTROL ? { HERDR_WORLD_LINE: 'off' } : {} }), await sim.bridge({ env: { HERDR_WORLD_LINE: 'off' } })];
   const pages = await Promise.all(bridges.map((bridge) => bridge.page()));
@@ -144,9 +166,13 @@ try {
     }
     await Promise.all(made.filter((item) => !Array.isArray(item)));
     await nap(3500);
+    await lineBack(name);
     for (const machine of sim.machines) for (const agent of machine.agents) if (agent.status === 'blocked') machine.set(agent.pane, 'working');
   }
-  if (!only.length || only.includes('soak')) await soak(pages);
+  if (!only.length || only.includes('soak')) {
+    await soak(pages);
+    await lineBack('faults at random');
+  }
   if (failed) console.log(bridges[0].log());
 } finally {
   await sim.end();
