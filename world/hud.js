@@ -594,7 +594,7 @@ export function createHud({ token, canvas, stale }) {
     const count = workspace.agents.length;
     const ship = SHIPS.find((entry) => entry.id === workspace.ship);
     el('panel-tabs-title').textContent = workspace.label;
-    strand(el('panel-tabs-sub'), [machine.name, ship?.name ?? '']);
+    strand(el('panel-tabs-sub'), [machine.name, ship?.name ?? '', state.demo && 'Demo']);
     if (SKINS.has(workspace.ship)) document.body.dataset.skin = workspace.ship;  // world.css: the window and its corner in that ship's skin
     else delete document.body.dataset.skin;
     el('panel-tabs-list').replaceChildren(...workspace.agents.map((item) => {
@@ -1829,6 +1829,7 @@ export function createHud({ token, canvas, stale }) {
       }
       const link = el('link');
       link.dataset.live = String(isLive);
+      if (state?.demo) link.dataset.demo = 'true';
       link.textContent = isLive ? (state?.demo ? DEMO : `Live  ·  on ${state?.host ?? 'this machine'}`) : closed ? 'The bridge restarted. Reload this page.' : 'Bridge lost. Retrying.';
       paintEnter();
     },

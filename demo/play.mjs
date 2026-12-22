@@ -161,7 +161,7 @@ function dialog(question, pointer, folder) {
   const dashes = PALE + '╌'.repeat(WIDE) + OFF;
   const head = question.kind === 'command' ? [' ' + BOLD + 'Bash command' + OFF, '', '   ' + question.command, '   ' + PALE + question.why + OFF, '']
     : question.kind === 'edit' ? [' ' + BOLD + 'Edit file' + OFF, ' ' + question.file, dashes, ...question.lines.map((line, i) => ' ' + String(i + 11).padStart(3) + ' ' + (line[0] === '+' ? GREEN : line[0] === '-' ? RED : '') + line + OFF), dashes]
-      : [' ' + BOLD + '[ ] ' + question.head + OFF, ''];
+      : [];                                         // Claude Code's tab of topics is left out: one question, one topic
   const rows = question.options.flatMap(([label, detail], i) => [
     (i === pointer ? CODE + ' › ' : '   ') + (i + 1) + '. ' + label.replace('~', folder) + OFF,
     ...(detail ? wrap(detail, '      ', '      ').map((line) => PALE + line + OFF) : []),
