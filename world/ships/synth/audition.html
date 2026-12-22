@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ship sounds to hear</title>
+<style>
+  :root { color-scheme: dark; --ink: #e7e9ec; --soft: #98a1ab; --line: #2a3037; --back: #14171a; --cell: #1c2125; --on: #f0b35a; --keep: #6fc38a; --bin: #d9776b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--back); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px 28px; align-items: baseline; padding: 14px 28px; background: var(--back); border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 17px; font-weight: 600; }
+  header p { margin: 0; color: var(--soft); }
+  #count { margin-left: auto; font-variant-numeric: tabular-nums; }
+  main { padding: 8px 28px 60px; max-width: 1240px; margin: auto; }
+  h2 { margin: 34px 0 10px; font-size: 22px; font-weight: 600; text-transform: capitalize; }
+  .row { display: grid; grid-template-columns: 92px repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+  .row > b { align-self: center; font-weight: 500; }
+  .heads { color: var(--soft); font-size: 13px; }
+  .heads strong { display: block; color: var(--ink); font-weight: 500; font-size: 15px; }
+  .cell { background: var(--cell); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .cell.none { display: grid; place-items: center; min-height: 92px; color: var(--soft); background: none; border-style: dashed; }
+  .cell.keep { border-color: var(--keep); } .cell.bin { opacity: .55; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--on); outline-offset: -2px; }
+  .play { position: relative; display: block; width: 100%; min-height: 50px; padding: 12px; }
+  .play:hover { background: #242a2f; }
+  .playing .play { color: var(--on); }
+  .play i { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--on); }
+  .say { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+  .say button { padding: 8px; color: var(--soft); } .say button + button { border-left: 1px solid var(--line); }
+  .say button:hover { color: var(--ink); }
+  .say [aria-pressed=true][data-say=keep] { color: #10231a; background: var(--keep); } .say [aria-pressed=true][data-say=bin] { color: #2d1310; background: var(--bin); }
+  input { width: 100%; padding: 7px 10px; font: 13px system-ui, sans-serif; color: var(--ink); background: none; border: 0; border-top: 1px solid var(--line); }
+  input::placeholder { color: #7d868f; }
+  #trouble { color: var(--bin); }
+</style>
+<header>
+  <h1>Ship sounds to hear</h1>
+  <p>Arrows move, Space plays and stops, K keeps, B bins, F plays engines as in a flight<span id="flown"></span></p>
+  <p id="trouble" role="alert"></p>
+  <p id="count"></p>
+</header>
+<main></main>
+<script type="module">
+import { MARGIN, ROUND, engineOf } from './sound.js';
+
+const NAMES = { board: 'Way in', cabin: 'Cabin', engine: 'Engine', launch: 'Launch', jump: 'Jump' };
+const FLIGHT = [['winding', 4], ['lifting', 1.5], ['outbound', 2], ['charging', 2.4]];
+const main = document.querySelector('main');
+const trouble = document.querySelector('#trouble');
+const make = (tag, much = {}, ...inside) => { const made = Object.assign(document.createElement(tag), much); made.append(...inside); return made; };
+let context = null;
+let playing = null;
+let asked = 0;
+let flown = false;
+
+function stop() {
+  asked += 1;
+  if (!playing) return;
+  const { source, gain, cell } = playing;
+  playing = null;
+  cell.classList.remove('playing');
+  cell.querySelector('.play i').style.width = '0';
+  gain.gain.cancelScheduledValues(context.currentTime);
+  gain.gain.setTargetAtTime(0, context.currentTime, 0.02);
+  source.stop(context.currentTime + 0.12);
+}
+
+async function play(cell) {
+  const again = playing?.cell === cell;
+  stop();
+  if (again) return;
+  const mine = asked;
+  const { kind, sound } = cell.dataset;
+  try {
+    context ??= new AudioContext();
+    await context.resume();
+    const answer = await fetch(sound);
+    if (!answer.ok) throw Error(await answer.text());
+    const buffer = await context.decodeAudioData(await answer.arrayBuffer());
+    if (mine !== asked) return;
+    const source = context.createBufferSource();
+    const gain = context.createGain();
+    source.buffer = buffer;
+    source.connect(gain).connect(context.destination);
+    const at = context.currentTime + 0.02;
+    let long = buffer.duration;
+    if (ROUND[kind]) {                              // it runs on, as the hangar plays it
+      source.loop = true;
+      source.loopStart = MARGIN;
+      source.loopEnd = MARGIN + ROUND[kind];
+      long = ROUND[kind];
+    }
+    if (kind === 'engine' && flown) {
+      let from = 0;
+      for (const [state, seconds] of FLIGHT) {
+        for (let t = 0; t < seconds; t += 0.1) {
+          source.playbackRate.setTargetAtTime(engineOf(state, t).rate, at + from + t, 0.2);
+          gain.gain.setTargetAtTime(engineOf(state, t).gain, at + from + t, 0.1);
+        }
+        from += seconds;
+      }
+      source.playbackRate.setValueAtTime(0.75, context.currentTime);
+      gain.gain.setValueAtTime(0, context.currentTime);
+      source.stop(at + from);
+      long = from;
+    }
+    source.start(at, ROUND[kind] ? MARGIN : 0);
+    playing = { cell, source, gain, at, long };
+    cell.classList.add('playing');
+    trouble.textContent = '';
+    source.onended = () => { if (playing?.source === source) stop(); };
+    const bar = cell.querySelector('.play i');
+    const draw = () => {
+      if (playing?.source !== source) return;
+      bar.style.width = `${(100 * (Math.max(0, context.currentTime - at) % long)) / long}%`;
+      requestAnimationFrame(draw);
+    };
+    draw();
+  } catch (error) { trouble.textContent = `It could not be played: ${error.message}`; }
+}
+
+function count() {
+  const cells = [...document.querySelectorAll('.cell[data-name]')];
+  const kept = new Set(cells.filter((cell) => cell.dataset.verdict === 'keep').map((cell) => cell.dataset.slot));
+  const slots = new Set(cells.map((cell) => cell.dataset.slot));
+  document.querySelector('#count').textContent = `${cells.filter((cell) => cell.dataset.verdict).length} of ${cells.length} takes judged, ${kept.size} of ${slots.size} sounds have one kept`;
+}
+function show(cell) {
+  const { verdict } = cell.dataset;
+  cell.classList.toggle('keep', verdict === 'keep');
+  cell.classList.toggle('bin', verdict === 'bin');
+  for (const button of cell.querySelectorAll('[data-say]')) button.setAttribute('aria-pressed', String(button.dataset.say === verdict));
+  count();
+}
+let last = Promise.resolve();                       // one choice is written before the next is sent
+function save(cell, verdict) {
+  const was = cell.dataset.verdict;
+  cell.dataset.verdict = verdict;
+  show(cell);
+  last = last.then(async () => {
+    try {
+      const answer = await fetch('choose', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: cell.dataset.name, sum: cell.dataset.sum, verdict: verdict || null, note: cell.querySelector('input').value.trim() }) });
+      if (!answer.ok) throw Error(await answer.text());
+      trouble.textContent = '';
+    } catch (error) {
+      cell.dataset.verdict = was;
+      show(cell);
+      trouble.textContent = `Not saved: ${error.message}`;
+    }
+  });
+}
+const say = (cell, verdict) => save(cell, cell.dataset.verdict === verdict ? '' : verdict);
+
+const { takes, ships } = await (await fetch('list')).json();
+for (const { id, slots } of ships) {
+  const heads = make('div', { className: 'row heads' }, make('span'), make('span', {}, make('strong', { textContent: 'Today' }), 'what the ship has now'));
+  for (const { take, name, says } of takes) heads.append(make('span', {}, make('strong', { textContent: `${take.toUpperCase()} ${name}` }), says));
+  main.append(make('h2', { textContent: id }), heads);
+  for (const slot of slots) {
+    const row = make('div', { className: 'row' }, make('b', { textContent: NAMES[slot.kind] }));
+    const player = (sound, label) => {
+      const cell = make('div', { className: 'cell' }, make('button', { className: 'play', type: 'button', ariaLabel: `Play ${id} ${NAMES[slot.kind]} ${label}` }, 'Play', make('i')));
+      Object.assign(cell.dataset, { kind: slot.kind, sound });
+      cell.querySelector('.play').onclick = () => play(cell);
+      return cell;
+    };
+    row.append(slot.today ? player(slot.today, 'today') : make('div', { className: 'cell none', textContent: 'Silent' }));
+    for (const { take } of takes) {
+      const one = slot.takes.find((each) => each.take === take);
+      if (!one) { row.append(make('div', { className: 'cell none', textContent: 'Not made' })); continue; }
+      const cell = player(one.sound, take);
+      Object.assign(cell.dataset, { name: one.name, sum: one.sum, verdict: one.verdict ?? '', slot: `${id}/${slot.kind}` });
+      const buttons = ['keep', 'bin'].map((word) => { const button = make('button', { type: 'button', textContent: word === 'keep' ? 'Keep' : 'Bin' }); button.dataset.say = word; button.onclick = () => say(cell, word); return button; });
+      const note = make('input', { placeholder: 'Why, if you like', value: one.note, maxLength: 500, ariaLabel: `Note on ${one.name}` });
+      note.onchange = () => save(cell, cell.dataset.verdict);
+      cell.append(make('div', { className: 'say' }, ...buttons), note);
+      row.append(cell);
+      show(cell);
+    }
+    main.append(row);
+  }
+}
+count();
+
+document.addEventListener('keydown', (event) => {
+  if (event.target.matches('input') || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key === ' ' && event.target.matches('.say button')) return;
+  const plays = [...document.querySelectorAll('.play')];
+  const here = document.activeElement?.closest?.('.cell') ?? null;
+  const key = event.key.toLowerCase();
+  if (key === 'f') {
+    flown = !flown;
+    document.querySelector('#flown').textContent = flown ? ' (on)' : '';
+  } else if ((key === 'k' || key === 'b') && here?.dataset.name) say(here, key === 'k' ? 'keep' : 'bin');
+  else if (key === ' ') { if (here) play(here); else plays[0]?.focus(); }
+  else if (key.startsWith('arrow')) {
+    if (!here) plays[0]?.focus();
+    else {
+      const rows = [...document.querySelectorAll('.row:not(.heads)')];
+      const row = here.closest('.row');
+      const spot = [...row.children].indexOf(here);
+      const step = { arrowleft: [0, -1], arrowright: [0, 1], arrowup: [-1, 0], arrowdown: [1, 0] }[key];
+      const cells = [...(rows[rows.indexOf(row) + step[0]]?.children ?? [])];
+      const next = cells[spot + step[1]]?.querySelector('.play') ?? (step[0] ? cells.find((cell) => cell.querySelector('.play'))?.querySelector('.play') : null);
+      next?.focus();
+      next?.scrollIntoView({ block: 'nearest' });
+    }
+  } else return;
+  event.preventDefault();
+});
+// Space has played it already: letting go of the key is not another press.
+document.addEventListener('keyup', (event) => { if (event.key === ' ' && event.target.matches('.play')) event.preventDefault(); });
+</script>
+</html>
