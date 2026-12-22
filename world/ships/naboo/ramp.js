@@ -3,12 +3,12 @@
 // deck, two hydraulic rams lowering it and the grilled plates of its housing folding out either
 // side; its dark tread has two pale stripes running up it that end in a chevron near its head and a
 // row of round white lamps down each pale side band. The owner walks aft up it, under the chin,
-// through the doorway where their eye meets the belly, up the dark tunnel under the cockpit and the
-// well in the hold's floor, and in through the round-headed arch in the hold's forward wall.
+// through the doorway where their eye meets the belly, up the open well in the hold's floor, and in
+// under the round-headed arch that stands over it.
 //
 // This file builds the room's part of that: the ramp's tread carried on up into the hold, painted
-// as the hull's ramp is, its lamps lit; the dark, unlit tunnel round it and the well round it in the
-// hold's floor; the round-headed arch in the hold's forward wall over it (the ship's door language,
+// as the hull's ramp is, its lamps lit; the well round it in the hold's floor, its sides
+// dark, a low kerb and rail round it forward of the arch; the round-headed arch over it (the ship's door language,
 // no tympanum and no gold); and the plain white and grey ramp control on its post at the port side
 // of the ramp's head, which raises and lowers the ramp, its lamp amber while the ramp moves, green
 // once it is down and red in orbit, where it cannot be used. It also lowers and raises the ramp on
@@ -29,9 +29,8 @@ const AFT = RAMP_WAY.slot.at[1] - RAMP_WAY.slot.half[1];   // the well's aft end
 const FORE = RAMP_WAY.arch.z;                       // the hold's forward wall, over the tunnel's mouth
 const ARCH = RAMP_WAY.arch;                         // the round-headed arch in it
 const TOP = ARCH.spring + ARCH.half;                // the arch's crown
-const LID = RAMP_WAY.tunnel.roof;                   // the tunnel's ceiling, under the cockpit's deck
-const MOUTH = FORE + 0.27;                          // where the tunnel's ceiling drops from the arch's head to LID
-const CASING = RAMP_WAY.casing;                     // the tunnel's outside, in the hold
+const ARCH_FORE = FORE + 0.23;                      // the arch's fore face
+const GUARD = RAMP_WAY.guard;                       // the kerb and the rail round the well forward of the arch
 const CONTROL = RAMP_WAY.control;
 
 // Round the ramp control's post on the hold's deck, where the feet may not go.
@@ -107,7 +106,7 @@ function grille(pen, w, h) {
   pen.strokeRect(3, 3, w - 6, h - 6);
 }
 
-// The tunnel's walls, a metre and a half of them across the canvas: dark machinery panels in pale
+// The well's sides, a metre and a half of them across the canvas: dark machinery panels in pale
 // grey frames, a ribbed band along their foot and a row of small round lamps over it, as the bay
 // over the ramp shows its lamps in rows (frame 15). The material lights it faintly by itself, so the
 // bay reads dark but shaped from beside the ship, not as a black box.
@@ -134,6 +133,7 @@ function tunnelPaint(pen, w, h) {
 function tunnelMaterial() {
   const picture = canvasTex(256, 256, tunnelPaint);
   picture.wrapS = THREE.RepeatWrapping;
+  picture.wrapT = THREE.RepeatWrapping;
   const made = std('#FFFFFF', { rough: 0.7, metal: 0.35, flat: false });
   made.map = picture;
   made.emissive.set('#FFFFFF');
@@ -169,61 +169,65 @@ function treadway(into) {
 function well(into) {
   for (const s of [-1, 1]) {
     const x = s * WELL;
-    cube(into.trim, 0.06, 0.04, FORE - AFT, x - s * 0.03, -0.02, (AFT + FORE) / 2, ['+v']);
+    cube(into.trim, 0.06, 0.04, GUARD.end - AFT, x - s * 0.03, -0.02, (AFT + GUARD.end) / 2);
   }
   quad(into.wall, [[-WELL, 0, AFT], [WELL, 0, AFT], [WELL, rampY(AFT) - 0.08, AFT], [-WELL, rampY(AFT) - 0.08, AFT]], [0, 0, 1]);
 }
 
-// Dark machinery and ribs above the skin. The plank below the skin has open air on both sides.
+// The belly's skin over the tread's edge: the lining over the plank stops there, and below it the
+// plank has open air on both sides, seen from outside.
 const liningBottom = (x, z) => toRoom([x / GROW, under(x / GROW, z / GROW), z / GROW])[1] + 0.015;
 
-function tunnel(into) {
-  const end = RAMP_ROOM.door;                       // no further: past the doorway is open air beside the ramp
+// The well's sides from the deck down to the tread, and across its fore end the strip over the
+// doorway's top: all that is seen of the inside from the hold, and all the eye on the ramp sees up
+// to the deck, so it never looks out behind the deck's own edge. They are not drawn in the
+// doorway's picture from the hangar: from outside the plank's sides stay open (openOutside).
+function sides(into) {
+  const door = RAMP_ROOM.door + 0.03;
+  const long = (z) => (z - AFT) / 1.5;
   for (const s of [-1, 1]) {
-    const x = s * WELL;
-    const along = (end - FORE) / 1.5;
-    quad(into.dark, [[x, liningBottom(x, FORE), FORE], [x, liningBottom(x, end), end], [x, LID, end], [x, LID, FORE]], [-s, 0, 0], [[0, 0], [along, 0], [along, 1], [0, 1]]);
-    quad(into.dark, [[x, LID, FORE], [x, LID, MOUTH], [x, TOP + 0.05, MOUTH], [x, TOP + 0.05, FORE]], [-s, 0, 0]);
+    const x = s * (WELL + 0.01);
+    quad(into.side, [[x, rampY(AFT) - 0.1, AFT], [x, rampY(door) - 0.1, door], [x, 0, door], [x, 0, AFT]], [-s, 0, 0], [[0, 1 + (rampY(AFT) - 0.1) / 1.5], [long(door), 1 + (rampY(door) - 0.1) / 1.5], [long(door), 1], [0, 1]]);
   }
-  quad(into.dark, [[-WELL, LID, MOUTH], [WELL, LID, MOUTH], [WELL, LID, end], [-WELL, LID, end]], [0, -1, 0]);
-  quad(into.dark, [[-WELL, TOP + 0.05, FORE], [WELL, TOP + 0.05, FORE], [WELL, TOP + 0.05, MOUTH], [-WELL, TOP + 0.05, MOUTH]], [0, -1, 0]);
-  quad(into.dark, [[-WELL, LID, MOUTH], [WELL, LID, MOUTH], [WELL, TOP + 0.05, MOUTH], [-WELL, TOP + 0.05, MOUTH]], [0, 0, -1]);
-  for (let z = MOUTH + 0.6; z < RAMP_ROOM.door - 0.3; z += 1.5) {
-    const foot = liningBottom(WELL, z);
-    for (const s of [-1, 1]) block(into.rib, [s * (WELL - 0.05), (foot + LID) / 2, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.05, (LID - foot) / 2, 0.07], [s > 0 ? '+u' : '-u']);
-    block(into.rib, [0, LID - 0.05, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [WELL, 0.05, 0.07], ['+v']);
-  }
+  quad(into.trim, [[-WELL - 0.01, -0.03, door], [WELL + 0.01, -0.03, door], [WELL + 0.01, 0, door], [-WELL - 0.01, 0, door]], [0, 0, -1]);
 }
 
-// The tunnel's outside, standing in the hold's forward deck as a companionway's casing: the hood
-// behind the arch sloping down to a low dark top, and a higher end round the top of the doorway,
-// pale sides under a white edge, a dark kick along the foot. The tunnel's own walls face inward and
-// stop at the belly's skin, so without it the hold would look down into the ramp.
-function casing(into) {
-  const { half, hood, low: [from, to], roof, end: [near, far], high } = CASING;
-  const crown = TOP + 0.11;
-  const outline = [[FORE, crown], [hood, crown], [from, roof], [to, roof], [near, high], [far, high]];
-  const rim = 0.05;
-  for (let i = 0; i < outline.length - 1; i += 1) {
-    const [[a, p], [b, q]] = [outline[i], outline[i + 1]];
-    quad(into.trim, [[-half + rim, p, a], [half - rim, p, a], [half - rim, q, b], [-half + rim, q, b]], [0, 1, 0]);
-    for (const s of [-1, 1]) {
-      quad(into.bulkhead, [[s * half, 0, a], [s * half, 0, b], [s * half, q, b], [s * half, p, a]], [s, 0, 0]);
-      quad(into.white, [[s * (half - rim), p, a], [s * half, p, a], [s * half, q, b], [s * (half - rim), q, b]], [0, 1, 0]);
-    }
-  }
-  quad(into.bulkhead, [[-half, 0, far], [half, 0, far], [half, high, far], [-half, high, far]], [0, 0, 1]);
-  cube(into.white, 2 * half, rim, 0.02, 0, high - rim / 2, far, ['-w']);
-  cube(into.trim, 2 * half + 0.02, 0.1, 0.02, 0, 0.05, far, ['-w']);
+// A mesh left out of the picture the hangar has of the room through the doorway.
+function openOutside(made) {
+  const { material } = made;
+  made.onBeforeRender = (renderer) => {
+    const inside = renderer.getRenderTarget()?.texture.name !== 'outside-portal';
+    material.colorWrite = inside;
+    material.depthWrite = inside;
+  };
+}
+
+// Round the open well forward of the arch, where the feet go round it: a low kerb on the deck and an
+// open dark rail over it, no higher than the worktable, so the ramp and the arch are seen from every side.
+function rail(into) {
+  const { half, end, high, kerb } = GUARD;
+  const from = ARCH_FORE;
+  const inner = (x, z0, z1, s) => {
+    quad(into.trim, [[x, 0, z0], [x, 0, z1], [x, liningBottom(x, z1), z1], [x, liningBottom(x, z0), z0]], [-s, 0, 0]);
+    quad(into.dark, [[x, liningBottom(x, z0), z0], [x, liningBottom(x, z1), z1], [x, kerb, z1], [x, kerb, z0]], [-s, 0, 0], [[z0 / 1.5, 0], [z1 / 1.5, 0], [z1 / 1.5, 0.2], [z0 / 1.5, 0.2]]);
+  };
   for (const s of [-1, 1]) {
-    cube(into.trim, 0.02, 0.1, far - FORE, s * half, 0.05, (FORE + far) / 2, [s > 0 ? '-u' : '+u']);
-    quad(into.bulkhead, [[s * WELL, 0, FORE], [s * half, 0, FORE], [s * half, crown, FORE], [s * WELL, crown, FORE]], [0, 0, -1]);
+    inner(s * WELL, from, end, s);
+    quad(into.rib, [[s * half, 0, from], [s * half, 0, end + 0.04], [s * half, kerb, end + 0.04], [s * half, kerb, from]], [s, 0, 0]);
+    quad(into.rib, [[s * WELL, kerb, from], [s * half, kerb, from], [s * half, kerb, end + 0.04], [s * WELL, kerb, end + 0.04]], [0, 1, 0]);
   }
-  // Inside, the deck's cut edge and the crack between it and the walls' lower edge. It lies behind
-  // the portal's mask, so it does not show below the belly from outside.
+  quad(into.rib, [[-half, 0, end + 0.04], [half, 0, end + 0.04], [half, kerb, end + 0.04], [-half, kerb, end + 0.04]], [0, 0, 1]);
+  quad(into.rib, [[-WELL, kerb, end], [WELL, kerb, end], [WELL, kerb, end + 0.04], [-WELL, kerb, end + 0.04]], [0, 1, 0]);
+  quad(into.rib, [[-WELL, 0, end], [WELL, 0, end], [WELL, kerb, end], [-WELL, kerb, end]], [0, 0, -1]);
   const x = (WELL + half) / 2;
-  const door = RAMP_ROOM.door;
-  for (const s of [-1, 1]) quad(into.trim, [[s * x, -0.04, FORE], [s * x, -0.04, door], [s * x, liningBottom(x, door) + 0.02, door], [s * x, liningBottom(x, FORE) + 0.02, FORE]], [-s, 0, 0]);
+  const z = end + 0.02;
+  for (const [y, thick] of [[high - 0.02, 0.04], [(high + kerb) / 2, 0.02]]) {
+    for (const s of [-1, 1]) cube(into.rib, thick, thick, z - from, s * x, y, (z + from) / 2);
+    cube(into.rib, 2 * x + thick, thick, thick, 0, y, z);
+  }
+  const posts = 3;
+  for (const s of [-1, 1]) for (let k = 0; k <= posts; k += 1) cube(into.rib, 0.035, high - kerb - 0.03, 0.035, s * x, (high + kerb) / 2 - 0.015, from + 0.05 + ((z - from - 0.05) * k) / posts);
+  for (const at of [-1, 1]) cube(into.rib, 0.035, high - kerb - 0.03, 0.035, (at * x) / 3, (high + kerb) / 2 - 0.015, z);
 }
 
 // The exterior portal must stop at the opening's sides and tread. These faces write depth in
@@ -246,20 +250,31 @@ function maskPortal(zone) {
   };
 }
 
-// The hold's forward wall over the tunnel's mouth, round the round-headed arch the ramp comes up
+// The bulkhead over the well, round the round-headed arch the ramp comes up
 // through: grey-white bulkhead, the arch's reveal, and a plain white moulding standing proud round
-// its head and down its jambs. Faces aft, into the hold.
+// its head and down its jambs. The hold runs on round it, so it is a gate standing over the well,
+// finished on every side: the same face and moulding forward, and capped over the top, down the
+// sides and under its jambs.
 function forward(into) {
   openWall(into.bulkhead, { at: [0, 0, FORE], along: [1, 0, 0], facing: [0, 0, -1], half: ARCH.half, high: TOP, from: -WELL, to: WELL, top: TOP + 0.11, depth: 0.23, sides: 28 });
+  openWall(into.bulkhead, { at: [0, 0, ARCH_FORE], along: [1, 0, 0], facing: [0, 0, 1], half: ARCH.half, high: TOP, from: -WELL, to: WELL, top: TOP + 0.11, sides: 28 });
+  const crown = TOP + 0.11;
+  quad(into.bulkhead, [[-WELL, crown, FORE], [WELL, crown, FORE], [WELL, crown, ARCH_FORE], [-WELL, crown, ARCH_FORE]], [0, 1, 0]);
+  for (const s of [-1, 1]) {
+    quad(into.bulkhead, [[s * WELL, 0, FORE], [s * WELL, 0, ARCH_FORE], [s * WELL, crown, ARCH_FORE], [s * WELL, crown, FORE]], [s, 0, 0]);
+    quad(into.bulkhead, [[s * ARCH.half, 0, FORE], [s * WELL, 0, FORE], [s * WELL, 0, ARCH_FORE], [s * ARCH.half, 0, ARCH_FORE]], [0, -1, 0]);
+  }
+  for (const [f, way] of [[FORE - 0.025, -1], [ARCH_FORE + 0.025, 1]]) moulding(into, f, way);
+}
+function moulding(into, f, way) {
   const band = 0.07;
-  const f = FORE - 0.025;
   const n = 28;
   for (let k = 0; k < n; k += 1) {
     const [a, b] = [k, k + 1].map((i) => (Math.PI * i) / n);
     const p = (t, r) => [Math.cos(t) * r, ARCH.spring + Math.sin(t) * r, f];
-    quad(into.white, [p(a, ARCH.half), p(b, ARCH.half), p(b, ARCH.half + band), p(a, ARCH.half + band)], [0, 0, -1]);
+    quad(into.white, [p(a, ARCH.half), p(b, ARCH.half), p(b, ARCH.half + band), p(a, ARCH.half + band)], [0, 0, way]);
   }
-  for (const s of [-1, 1]) quad(into.white, [[s * ARCH.half, 0, f], [s * (ARCH.half + band), 0, f], [s * (ARCH.half + band), ARCH.spring, f], [s * ARCH.half, ARCH.spring, f]], [0, 0, -1]);
+  for (const s of [-1, 1]) quad(into.white, [[s * ARCH.half, 0, f], [s * (ARCH.half + band), 0, f], [s * (ARCH.half + band), ARCH.spring, f], [s * ARCH.half, ARCH.spring, f]], [0, 0, way]);
 }
 
 // The ramp control at the port side of the ramp's head: a slim white post on the hold's deck and on
@@ -296,18 +311,20 @@ export function build({ zones }) {
   const zone = zones.hold;
   const film = fabric();
   const tread = treadMaterial();
-  const kinds = { tread: bin(), lamp: bin(), trim: bin(), wall: bin(), dark: bin(), rib: bin(), bulkhead: bin(), white: bin() };
+  const kinds = { tread: bin(), lamp: bin(), trim: bin(), wall: bin(), side: bin(), dark: bin(), rib: bin(), bulkhead: bin(), white: bin() };
   treadway(kinds);
   well(kinds);
-  tunnel(kinds);
-  casing(kinds);
+  sides(kinds);
+  rail(kinds);
   forward(kinds);
   const own = control(zone, film);
   mesh(zone, kinds.tread, tread, 'naboo-ramp-tread');
   mesh(zone, kinds.lamp, film.lampWhite, 'naboo-ramp-lamps');
   mesh(zone, kinds.trim, film.machinery, 'naboo-ramp-trim');
   mesh(zone, kinds.wall, film.bulkheadPlain, 'naboo-ramp-well');
-  mesh(zone, kinds.dark, tunnelMaterial(), 'naboo-ramp-tunnel');
+  const lining = tunnelMaterial();
+  openOutside(mesh(zone, kinds.side, lining.clone(), 'naboo-ramp-well-sides'));
+  mesh(zone, kinds.dark, lining, 'naboo-ramp-tunnel');
   mesh(zone, kinds.rib, std('#777478', { rough: 0.6, metal: 0.22 }), 'naboo-ramp-ribs');
   mesh(zone, kinds.bulkhead, film.bulkhead, 'naboo-ramp-arch-wall');
   mesh(zone, kinds.white, film.white, 'naboo-ramp-arch');

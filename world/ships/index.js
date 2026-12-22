@@ -10,11 +10,27 @@ import { CATALOG } from './catalog.js';
 // when it has a berth. The projector runs the same loader in its own worker.
 export const SHIPS = CATALOG.slice();
 const loading = new Map();
+
+// A test that imports a ship by name beside this file starts that ship first, and the ship reads
+// its hull with a top-level await. Node 26.15 then answers the import below while the ship is
+// still being evaluated, and reading its default export throws. So wait for the export: at most
+// a minute, after which the ship's own failure is the news.
+async function evaluated(module) {
+  for (const until = Date.now() + 60000; ;) {
+    try {
+      return module.default;
+    } catch (error) {
+      if (!(error instanceof ReferenceError) || Date.now() > until) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }
+}
 export async function loadShip(id) {
   const index = CATALOG.findIndex((ship) => ship.id === id);
   if (index < 0) throw Error('Unknown ship ' + id);
   if (!loading.has(id)) {
-    loading.set(id, import(`./${id}.js`).then(({ default: ship }) => {
+    loading.set(id, import(`./${id}.js`).then(async (module) => {
+      const ship = await evaluated(module);
       if (ship.id !== id || typeof ship.build !== 'function') throw Error('Invalid ship ' + id);
       SHIPS[index] = ship;
       return ship;

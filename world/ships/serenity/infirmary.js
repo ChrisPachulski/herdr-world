@@ -1298,7 +1298,9 @@ function aftHall(b, lit) {
   acrossZ(b.aftPanels, box2(star, port, y - 0.055, roof), aft, 1, [hole(OVALS.engine)]);
   acrossZ(b.aftPanels, box2(-1.23, -0.69, y - 0.055, roof), aft - 0.12, 1);
   oval(b.aftRim, OVALS.engine.at, 0, OVALS.engine);
-  oval(b.aftSteel, OVALS.engine.at, 0, { ...OVALS.engine, rim: 0.061, deep: OVALS.engine.deep + 0.016 });
+  // The steel lip starts 1 cm back from the rim's opening all round: in one plane with it the two flickered.
+  const [ex, ey, ez] = OVALS.engine.at;
+  oval(b.aftSteel, [ex, ey - 0.01, ez], 0, { ...OVALS.engine, wide: OVALS.engine.wide + 0.02, high: OVALS.engine.high + 0.02, rim: 0.051, deep: OVALS.engine.deep + 0.016 });
   for (let z = fore - 0.42; z > aft + 0.26; z -= 0.92) {
     // Alongside the upper passage's stair the hall's ceiling, its ribs and lamps end at its wall.
     const stops = (at) => at < AFT_PASSAGE.landing && at > AFT_PASSAGE.foot - 0.2;
