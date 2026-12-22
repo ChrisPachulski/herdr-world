@@ -11,6 +11,7 @@ import { createFounder, swapOf, swapAboard, startedLine } from './founder.js';
 import { createCorner } from './corner.js';
 import { CATALOG as SHIPS } from './ships/catalog.js';
 import { createSessions } from './sessions.js';
+import { createDesk } from './desk.js';
 import { createDrafts } from './drafts.js';
 import { guardAnswer } from './answer-keys.js';
 import { LEVEL, LEVELS } from './graphics.js';
@@ -802,6 +803,7 @@ export function createHud({ token, canvas, stale }) {
   function openPanel(key, touring = false) {
     if (!lookup(key)) return;
     if (sessions.isOpen()) sessions.close();
+    desk.hide();
     draft?.unconfirm();
     openKey = key;
     draft = drafts.forPane(key);
@@ -1025,7 +1027,10 @@ export function createHud({ token, canvas, stale }) {
       const next = leadOf(found.workspace, found.workspace.agents.filter((item) => item.key !== found.agent.key));
       el('panel-text').value = '';
       if (next && lookup(next.key)) switchTo(next.key);
-      else closePanel();
+      else {
+        closePanel();
+        desk.returned();
+      }
       return;
     }
     if (ending !== found.agent.key || openKey !== found.agent.key) return;
@@ -1420,6 +1425,7 @@ export function createHud({ token, canvas, stale }) {
     const go = el('cockpit-spaces').querySelector('button.go:not(:disabled)');
     if (!go) return;
     closePanel();
+    desk.forget();
     go.click();
   }
 
@@ -1447,6 +1453,42 @@ export function createHud({ token, canvas, stale }) {
     event.stopImmediatePropagation();
     if (!event.repeat) findSession();
   }, true);
+
+  // The answering desk (desk.js), over whatever screen is up. Made after Systems and search, so
+  // their keys come before its own. It closes a session's window; opened from it, one goes back to it.
+  const desk = createDesk({
+    call, toast,
+    open: (key) => openPanel(key),
+    sent: (key, what) => sent.set(key, { what, at: Date.now() }),
+    onChange: () => showCorner(),
+  });
+  function toDesk() {
+    if (founder.isOpen() || sessions.isOpen()) return;
+    if (openKey) closePanel();
+    corner.close();
+    walker?.release();
+    desk.show();
+  }
+  const deskTool = { id: 'desk', name: 'Answering desk: every waiting question', key: 'J', icon: 'desk', act: toDesk };
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== 'KeyJ' || typing(event.target) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || founder.isOpen() || sessions.isOpen() || !el('panel-drawer').hidden && openKey) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!event.repeat) toDesk();
+  }, true);
+  const deskScreen = {
+    title: 'The answering desk',
+    tools: [
+      { id: 'leave-desk', name: 'Leave the desk', key: 'Esc', icon: 'exit', act: () => desk.hide(), power: true },
+      findTool,
+    ],
+    keys: [
+      { title: 'Answering', rows: [['\u2191 / \u2193', 'The question above or below'], ['1 \u2013 9', 'Pick an answer'], ['Enter', 'Then send it'], ['O', "Open the session's window; the desk comes back when it closes"], ['J / Esc', 'Leave the desk without answering']] },
+      { title: 'Several sessions on one card', rows: [['Click', 'Untick a session to leave it out']] },
+    ],
+    meta: () => [['Fleet', fleetLine()], ['Bridge', bridgeLine()]],
+    head: () => withGraphics(),
+  };
 
   // Timestamps advance even when the bridge has no changes to publish.
   setInterval(() => {
@@ -1573,7 +1615,7 @@ export function createHud({ token, canvas, stale }) {
     if (!screen) return null;
     if (!wrapped.has(screen)) {
       const tools = screen.tools?.flatMap((tool) => (tool.id === 'new-space' ? [tool, changeAboard] : [tool]));
-      wrapped.set(screen, { ...screen, tools: [...(tools ?? []), findTool], head: () => withGraphics(screen.head?.()) });
+      wrapped.set(screen, { ...screen, tools: [...(tools ?? []), deskTool, findTool], head: () => withGraphics(screen.head?.()) });
     }
     return wrapped.get(screen);
   };
@@ -1582,6 +1624,7 @@ export function createHud({ token, canvas, stale }) {
   const deckScreen = {
     title: 'On the deck',
     tools: [
+      deskTool,
       findTool,
       { id: 'to-helm', name: 'To the helm of the ship you face, or the nearest', key: 'H', icon: 'helm', act: helmAboard, when: () => started && ships().some((ship) => ship.state === 'docked') },
       { id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => started && live },
@@ -1599,6 +1642,7 @@ export function createHud({ token, canvas, stale }) {
   const sessionScreen = {
     title: 'This window',
     tools: [
+      deskTool,
       findTool,
       { id: 'take-off', name: 'Take off', key: 'T', icon: 'takeOff', act: takeOff, when: takeOffReady },
       { id: 'close-session', name: 'Close session', key: 'X', icon: 'power', act: askEnd, power: true, when: () => Boolean(lookup(openKey)) },
@@ -1633,7 +1677,10 @@ export function createHud({ token, canvas, stale }) {
       event.stopImmediatePropagation();
       if (choosing) dropNew();
       else if (ending) keepIt();
-      else closePanel();
+      else {
+        closePanel();
+        desk.returned();
+      }
       return;
     }
     // The window's own keys (Systems lists them all). None of them fires while a box has the
@@ -1779,7 +1826,7 @@ export function createHud({ token, canvas, stale }) {
   });
 
   function showCorner() {
-    corner.show(openKey ? sessionScreen : away() ? graphicsOn(screen?.() ?? null) : deckScreen);
+    corner.show(desk.isOpen() ? deskScreen : openKey ? sessionScreen : away() ? graphicsOn(screen?.() ?? null) : deckScreen);
   }
   showCorner();
 
@@ -1790,11 +1837,11 @@ export function createHud({ token, canvas, stale }) {
       el('enter-go').disabled = false;
       el('enter-go').textContent = 'Walk the deck';
     },
-    busy: () => openKey !== null || !started || founder.isOpen() || sessions.isOpen(),
+    busy: () => openKey !== null || !started || founder.isOpen() || sessions.isOpen() || desk.isOpen(),
     searching: sessions.isOpen,
     // The key of the ship F would board, or null.
     faced: () => facingShip?.key ?? null,
-    panelOpen: () => openKey !== null,
+    panelOpen: () => openKey !== null || desk.isOpen(),
     hasDrafts: drafts.hasDrafts,
     panelKey: () => openKey,
     toast,
@@ -1813,6 +1860,7 @@ export function createHud({ token, canvas, stale }) {
       urgent = roster(next).filter(({ status }) => status === 'blocked' || status === 'done');
       paintEnter();
       sessions.update(state, live);
+      desk.update(state, live);
       paintCompass(Date.now());
       paintPanel();
       founder.update();
@@ -1823,6 +1871,7 @@ export function createHud({ token, canvas, stale }) {
       live = isLive;
       if (changed) {
         sessions.update(state, live);
+        desk.update(state, live);
         paintPanel();
       }
       const link = el('link');

@@ -333,3 +333,109 @@ test('a waiting session does not cover the destination machine at narrow widths'
   assert.equal(await page.locator('#panel-now-line').evaluate((p) => p.scrollWidth <= p.clientWidth), true);
   assert.deepEqual(errors, []);
 });
+
+// Two sessions asking the very same thing and a third asking something else.
+function asking(state) {
+  const same = 'Run the checks?\n1. Yes\n2. No';
+  Object.assign(state.agents[1], { agent_status: 'blocked', state_change_seq: 5 });
+  state.agents.push({ ...state.agents[0], tab_id: 'w1:t3', pane_id: 'w1:p3', name: 'Gamma', state_change_seq: 6 });
+  state.tabs.push({ workspace_id: 'w1', tab_id: 'w1:t3' });
+  Object.assign(state.screens, { 'w1:p1': same, 'w1:p2': same, 'w1:p3': 'Delete it?\n1. Yes\n2. No' });
+}
+
+test('the desk opens without the 3D view, groups the same question, and sends to each session it lists', { timeout: 60000 }, async (t) => {
+  const { page, open, inputs, state, save, errors } = await visit(t);
+  await page.route('**/world/hangar.js', (route) => route.abort());
+  asking(state);
+  save();
+  await open('');
+  await page.getByRole('option').nth(2).waitFor();
+  await page.getByRole('button', { name: /^Answering desk/ }).click();
+  const cards = page.locator('.desk-card:not([data-over])');
+  await page.waitForFunction(() => document.querySelectorAll('.desk-card').length === 2 && document.querySelector('.desk-to').children.length === 2);
+  assert.match(await cards.first().innerText(), /Alpha[\s\S]*Beta/);
+  await page.waitForTimeout(900);
+  await page.keyboard.press('1');
+  assert.match(await page.locator('.desk-confirm:visible').innerText(), /Alpha on DEMO and Beta on DEMO/);
+  await page.waitForTimeout(200);
+  assert.deepEqual(inputs(), [], 'one key sends nothing');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /Sent 1 Yes to Alpha and Beta/.test(document.querySelector('#toast').textContent), null, { timeout: 20000 });
+  assert.deepEqual(inputs().map((item) => [item.pane, item.args[0]]).sort(), [['w1:p1', '1'], ['w1:p2', '1']]);
+  assert.deepEqual(errors, []);
+});
+
+test('on the desk a session whose question changed under the click is refused, and only it', { timeout: 60000 }, async (t) => {
+  const { page, open, inputs, state, save, errors } = await visit(t);
+  await page.route('**/world/hangar.js', (route) => route.abort());
+  asking(state);
+  save();
+  await open('');
+  await page.getByRole('option').nth(2).waitFor();
+  await page.keyboard.press('j');
+  await page.waitForFunction(() => document.querySelector('.desk-to')?.children.length === 2);
+  const yes = page.locator('.desk-card').first().getByRole('button', { name: /^Yes/ });
+  await page.waitForTimeout(900);
+  state.screens['w1:p2'] = 'Delete everything?\n1. Yes\n2. No';
+  save();
+  await yes.click();
+  await page.waitForFunction(() => /Not sent to Beta/.test(document.querySelector('#toast').textContent), null, { timeout: 20000 });
+  assert.deepEqual(inputs().map((item) => item.pane), ['w1:p1']);
+  assert.deepEqual(errors, []);
+});
+
+test('a click counts only on a card that has stood still, and a second click never lands on the next question', { timeout: 60000 }, async (t) => {
+  const { page, open, inputs, state, save, errors } = await visit(t);
+  await page.route('**/world/hangar.js', (route) => route.abort());
+  asking(state);
+  state.screens['w1:p2'] = 'Third?\n1. Yes\n2. No';
+  save();
+  await open('');
+  await page.getByRole('option').nth(2).waitFor();
+  await page.keyboard.press('j');
+  const yes = page.locator('.desk-card').first().getByRole('button', { name: /^Yes/ });
+  await page.waitForFunction(() => document.querySelector('.desk-card h3')?.textContent === 'Run the checks?');
+  await page.evaluate(() => document.querySelector('.desk-keys button').click());
+  await page.waitForTimeout(1000);
+  assert.deepEqual(inputs(), [], 'the card had only just come up');
+  const box = await yes.boundingBox();
+  await page.mouse.move(box.x + 8, box.y + 8);
+  await page.mouse.down();
+  await page.mouse.up();
+  for (let i = 0; i < 200 && !inputs().length; i += 1) await page.waitForTimeout(100);
+  state.agents[0].agent_status = 'working';
+  state.agents[0].state_change_seq = 90;
+  save();
+  // Keep pressing the same spot while the answered card goes and the rest move up.
+  for (let i = 0; i < 30; i += 1) {
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+  }
+  assert.deepEqual(inputs().map((item) => item.pane), ['w1:p1']);
+  assert.deepEqual(errors, []);
+});
+
+test('a window opened from the desk goes back to it, and Esc on the desk answers nothing', { timeout: 60000 }, async (t) => {
+  const { page, open, inputs, state, save, errors } = await visit(t);
+  await page.route('**/world/hangar.js', (route) => route.abort());
+  asking(state);
+  save();
+  await open('');
+  await page.getByRole('option').nth(2).waitFor();
+  await page.keyboard.press('j');
+  await page.waitForTimeout(900);
+  await page.keyboard.press('o');
+  await page.locator('#panel-question').waitFor();
+  assert.ok(await page.locator('#desk').isHidden());
+  await page.keyboard.press('Escape');
+  await page.locator('#desk').waitFor();
+  assert.ok(await page.locator('#panel').isHidden());
+  await page.keyboard.press('y');
+  assert.match(await page.locator('#systems').innerText(), /Leave the desk/i);
+  await page.keyboard.press('y');
+  await page.keyboard.press('Escape');
+  await page.locator('#desk').waitFor({ state: 'hidden' });
+  assert.deepEqual(inputs(), []);
+  assert.deepEqual(errors, []);
+});

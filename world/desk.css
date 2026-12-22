@@ -1,0 +1,57 @@
+/* The answering desk (desk.js): the queue of waiting questions over the whole screen. Where a
+   thing stands says what it is: on the left how long and where the answer goes, on the right
+   what is asked, what would run, and the answers in a row under it. */
+#desk { position: fixed; inset: 0; z-index: 13; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; padding: 22px 32px 48px; background: #04070c; animation: systems-in 200ms var(--ease); }
+#desk[hidden], #desk [hidden] { display: none; }
+#desk > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 28px; min-height: 44px; padding-right: 200px; margin-bottom: 16px; }
+#desk h2 { font: 700 2.6rem/1 var(--face); letter-spacing: 0.04em; text-transform: uppercase; }
+#desk-line { font: 500 1.2rem/1.2 var(--face); letter-spacing: 0.06em; text-transform: uppercase; color: var(--sub); }
+#desk-queue { list-style: none; margin: 0; padding: 0; outline: none; }
+#desk-empty { font: 700 2rem/1 var(--face); letter-spacing: 0.06em; text-transform: uppercase; color: var(--sub); padding: 14vh 0; text-align: center; }
+
+.desk-card { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 8px 32px; padding: 20px 20px 22px 17px; border-top: 1px solid var(--rule); border-left: 3px solid transparent; transition: opacity 200ms var(--ease); }
+.desk-card:last-child { border-bottom: 1px solid var(--rule); }
+.desk-card[data-at] { border-left-color: var(--holo); background: rgb(124 203 255 / 0.045); }
+.desk-card[data-over] { opacity: 0.5; }
+
+.desk-side { min-width: 0; }
+.desk-age { font: 700 2rem/1 var(--face); letter-spacing: 0.04em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.desk-card[data-late="yes"] .desk-age { color: var(--alert); }
+.desk-to { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.desk-to li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; }
+.desk-to li > :only-child { grid-column: 1 / -1; }
+.desk-to input { width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--holo); }
+#desk .desk-open { display: grid; gap: 1px; width: 100%; padding: 0; text-align: left; background: none; color: var(--ink); font: 0.95rem/1.35 var(--read); letter-spacing: normal; text-transform: none; border-radius: 2px; }
+.desk-open b { font-size: 1.05rem; font-weight: 620; overflow-wrap: anywhere; }
+.desk-open span { color: var(--sub); overflow-wrap: anywhere; }
+.desk-open em { float: right; margin-left: 10px; font: 700 1rem/1.4 var(--face); letter-spacing: 0.04em; color: var(--sub); }
+.desk-open code { font: 0.8rem/1.4 var(--screen); color: var(--sub); overflow-wrap: anywhere; }
+.desk-open:hover b { color: var(--holo); }
+
+.desk-main { min-width: 0; max-width: 78rem; }
+.desk-main h3 { margin: 0; font: 600 1.25rem/1.3 var(--read); overflow-wrap: anywhere; }
+.desk-why { margin-top: 6px; font: 1rem/1.45 var(--read); color: #c9d6e6; max-width: 75ch; overflow-wrap: anywhere; }
+.desk-partly { margin-top: 8px; font: 0.95rem/1.4 var(--read); color: var(--amber); }
+.desk-main pre { margin: 12px 0 0; max-height: 38vh; overflow: auto; padding: 12px 14px; background: #020409; border: 1px solid var(--rule); border-radius: 4px; font: 14.5px/1.5 var(--screen); color: #dbe6f4; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.desk-keys { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+#desk .desk-keys button { display: inline-flex; align-items: center; gap: 10px; min-height: 42px; max-width: 100%; padding: 7px 16px 7px 8px; text-align: left; color: var(--ink); background: rgb(124 203 255 / 0.07); border: 1px solid color-mix(in srgb, var(--holo) 30%, var(--rule)); border-radius: 4px; font: 1rem/1.3 var(--read); letter-spacing: normal; text-transform: none; }
+#desk .desk-keys button:hover { background: rgb(124 203 255 / 0.17); border-color: var(--holo); }
+#desk .desk-keys button:disabled { color: var(--sub); background: none; border-color: var(--rule); }
+#desk .desk-keys button[data-chosen] { border-color: var(--amber); background: rgb(255 182 39 / 0.14); }
+#desk .desk-keys button[data-chosen] kbd { color: var(--amber); }
+#desk .desk-keys button[data-key="esc"] { margin-left: auto; padding-left: 16px; color: var(--sub); background: none; border-color: transparent; }
+#desk .desk-keys button[data-key="esc"]:hover { color: var(--ink); border-color: var(--rule); }
+#desk .desk-keys .desk-window { padding-left: 16px; }
+.desk-keys button > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.desk-keys b { font-weight: 600; }
+.desk-keys i { font-style: normal; font-size: 0.9rem; color: var(--sub); max-width: 70ch; }
+.desk-keys kbd { flex: none; min-width: 1.7rem; text-align: center; padding: 4px 6px 2px; color: var(--holo); }
+.desk-confirm { margin-top: 12px; font: 600 1rem/1.4 var(--read); color: var(--amber); overflow-wrap: anywhere; }
+.desk-fate { margin-top: 12px; font: 1rem/1.4 var(--read); color: var(--done); overflow-wrap: anywhere; }
+.desk-fate[data-bad="yes"] { color: var(--amber); }
+.desk-card[data-over] .desk-fate { font-weight: 600; }
+
+body[data-desk="open"] :is(#compass, #target, #crosshair, #control-tip) { display: none; }
+body[data-desk="open"] #toast { z-index: 14; bottom: 28px; }
+@media (max-width: 860px) { .desk-card { grid-template-columns: minmax(0, 1fr); } #desk { padding-inline: 16px; } }
+@media (prefers-reduced-motion: reduce) { #desk, .desk-card { animation: none; transition: none; } }

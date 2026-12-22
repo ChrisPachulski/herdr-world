@@ -39,8 +39,8 @@ const midnight = (ms) => new Date(ms).setHours(0, 0, 0, 0);
 // The dialog itself as the screen shows it, from its top rule to its last answer, not a letter
 // of it cut or joined: the display's own reading shortens long lines, and two commands that part
 // company after the cut must never be taken for one. A line broken elsewhere by a narrower pane
-// makes a different question here, which costs one more click and no more. alone says the dialog
-// is not on the screen whole, so it can be the same as nothing.
+// makes a different question here, which costs one more click and no more. partly says the dialog
+// is not on the screen whole, and alone that it can be the same as nothing for that.
 const SOLID = /^\s*[╭┌]?[─━]{10,}[╮┐]?\s*$/;
 const OPTION = /^\s*(?:[\u276f›>]\s*)?\d\.\s+\S/;
 const SPOKEN = /^[\u23fa\u25cf•]\s|^[\u276f›>]\s+(?!\d\.\s)\S/;
@@ -64,7 +64,8 @@ export function sameness({ kind, folder }, screen) {
   const block = lines.slice(top, end + 1);
   while (block.length && !block[0].trim()) block.shift();
   const digest = createHash('sha256').update(JSON.stringify([kind || '', folder || '', block])).digest('hex').slice(0, 32);
-  return { same: digest, alone: !block.length || (!edge && lines.length > 12) || block.some((line) => SHORTENED.test(line)) };
+  const partly = (!edge && lines.length > 12) || block.some((line) => SHORTENED.test(line));
+  return { same: digest, alone: !block.length || partly, partly };
 }
 
 // ---- reading the log back ----

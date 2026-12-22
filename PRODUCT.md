@@ -227,6 +227,23 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - The Razor Crest, the Millennium Falcon, the Enterprise and the TARDIS skin the window
   in their own look; every other ship shows the deck's colours.
 
+### The answering desk
+
+- J, or the tray in the corner, on any screen: one full-screen queue of every waiting question
+  across the fleet, oldest first. A card says on its left how long and where the answer goes
+  (session, machine, space, folder), and on its right what is asked, why, what would run and
+  the answers as buttons. It works without the 3D view. Esc leaves it and answers nothing; O opens
+  the session's own window, and the desk is back when that closes.
+- Questions that are the same to the letter share one card, which lists every session it goes
+  to; any of them can be unticked. The same means the whole dialog as the agent's screen shows
+  it, the same kind of agent and the same folder. A dialog that is not whole on its screen is
+  never put with another. Each send is checked by the bridge on its own, so a session whose
+  question has changed is refused while the rest go through, and the card says which.
+- A click on an answer sends it; from the keyboard it takes a number, then Enter. An answer
+  counts only on a card that has stood still with the same words for 0.7 seconds, and an
+  answered card keeps its place while the pointer is on it, so a second click never lands on
+  the question that moves up.
+
 ### Answering
 
 - A waiting session's question is shown large, with the reason it asks and the command
