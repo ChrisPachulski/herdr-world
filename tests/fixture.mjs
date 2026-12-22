@@ -2,6 +2,10 @@
 // No real profiles, ssh targets, naming calls, terminal input or saved settings. Its stand-in
 // CLI has no socket to subscribe to, so the bridge reads it by polling, as it does any machine
 // whose live line is down (tests/sim has a stand-in Herdr with a socket, for the line itself).
+//
+// With HERDR_WORLD_TESTS_OVER=tmux the same fleet stands in a real tmux server of the test's own
+// and the bridge is given bridge/herdr-tmux.mjs as its herdr command (tests/tmux-fixture.mjs), so
+// the tests that use this fixture run unchanged over tmux.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
@@ -9,6 +13,7 @@ import { hostname, tmpdir } from 'node:os';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tmuxBackend } from './tmux-fixture.mjs';
 
 const root = new URL('../', import.meta.url);
 
@@ -41,10 +46,12 @@ export async function fixture(t, { from = null, env = {}, seed = null } = {}) {
     })),
     screens: { 'w1:p1': asks('Read A?'), 'w1:p2': 'Working on the sample.' },
   };
-  const save = () => write('state.json', state);
+  const over = process.env.HERDR_WORLD_TESTS_OVER === 'tmux' ? tmuxBackend(home, state) : null;
+  if (over) t.after(() => over.close());
+  const save = over ? over.save : () => write('state.json', state);
   save();
   const log = join(home, 'input');
-  const inputs = () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((s) => JSON.parse(s)) : [];
+  const inputs = over ? over.inputs : () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((s) => JSON.parse(s)) : [];
   // Every call made to the stand-in, as its arguments.
   const calls = () => existsSync(join(home, 'calls')) ? readFileSync(join(home, 'calls'), 'utf8').trim().split('\n').map((s) => JSON.parse(s)) : [];
   // The stand-in moves the pointer when it is sent Up or Down; this takes its screens back in.
@@ -53,8 +60,8 @@ export async function fixture(t, { from = null, env = {}, seed = null } = {}) {
     Object.assign(state.screens, now.screens);
     state.agents = now.agents;
   };
-  const bin = join(home, 'agent.mjs');
-  writeFileSync(bin, `#!/usr/bin/env node
+  const bin = over ? over.bin : join(home, 'agent.mjs');
+  if (!over) writeFileSync(bin, `#!/usr/bin/env node
 import { readFileSync, appendFileSync, writeFileSync, renameSync } from 'node:fs';
 const [group, cmd, pane, ...args] = process.argv.slice(2);
 appendFileSync(new URL('calls', import.meta.url), JSON.stringify(process.argv.slice(2)) + '\\n');
@@ -108,7 +115,7 @@ else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
   const base = 'http://127.0.0.1:' + port;
   const child = spawn(process.execPath, [fileURLToPath(new URL('bridge/server.mjs', root))], {
     env: { PATH: process.env.PATH, HOME: home, PORT: String(port), HERDR_BIN: bin, HERDR_WORLD_NAMES: 'off',
-      HERDR_WORLD_FLEET: join(home, 'fleet.json'), HERDR_WORLD_KEEP: join(home, 'keep'), ...env },
+      HERDR_WORLD_FLEET: join(home, 'fleet.json'), HERDR_WORLD_KEEP: join(home, 'keep'), ...over?.env, ...env },
   });
   const closed = once(child, 'close');
   const stop = async () => {
@@ -127,7 +134,7 @@ else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
     child.once('error', reject);
     child.once('close', () => reject(new Error(logText || 'Bridge stopped at startup')));
   });
-  return { base, state, save, inputs, reload, calls, home, keep: join(home, 'keep'), stop };
+  return { base, state, save, inputs, reload, calls, home, keep: join(home, 'keep'), stop, over };
 }
 
 export async function connect(t, base) {

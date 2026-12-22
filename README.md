@@ -60,6 +60,8 @@ Then open http://127.0.0.1:4180. The bridge serves the page on localhost only, a
 
 It was written and is used on macOS with Node 26 and Herdr 0.9.5; its tests also run on Linux with Node 22, against the released Herdr 0.9.5 binary for Linux.
 
+If your agents run in tmux and you have no Herdr, the same bridge and page run over a stand-in command: see [Over plain tmux](#over-plain-tmux).
+
 The first run needs no setup: without a `fleet.json` the bridge uses `fleet.example.json` and stands this machine at the hub under its own host name, beside four made-up machines that stay dark. Which machines sit where in the hangar, how many berths each bay has, the pool of ships and the launchers offered for new sessions are set in `fleet.json`: copy `fleet.example.json` to `fleet.json` and put your own machines in it. `fleet.json` stays out of git.
 
 The launchers are yours to change on the page: in the New space sheet, **Edit launchers** opens the list, where each one gets the engine it starts (Claude, Codex, Gemini or your own word, and the sheets group them by it), whether it skips the agent's own checks, and what it runs. A saved list is kept for that machine in `~/.config/herdr-world/launchers.json` and wins over `fleet.json`'s. A launcher is typed into the new tab's shell as it stands, so it has to be an alias or command that machine's shell knows.
@@ -228,6 +230,57 @@ Herdr's newer runtime, herdr-core (`hc`), has an event stream of its own with nu
 
 Each machine that runs a bridge (`"bridge": true` in `fleet.json`) berths its own spaces with ships from the fleet's one pool. The other bridges read those pairings over the line's ssh (every five seconds, sent only when they have changed; over an ssh of their own every 20 seconds while a page is open when there is no line), so once they have read each other and any claim in flight is settled, a space stands at the same ship on every machine's page. A ship picked for a new space on another machine that runs a bridge is sent there as a claim; for a machine that runs none, the claim goes to the bridge that berths it. `node bridge/check.mjs` prints, for each machine, whose bridge gives its ships.
 
+## Over plain tmux
+
+On a machine that has tmux and no Herdr, start the bridge with a stand-in for the `herdr` command:
+
+```sh
+HERDR_BIN=bridge/herdr-tmux.mjs node bridge/server.mjs
+```
+
+`bridge/herdr-tmux.mjs` answers every call the bridge makes of Herdr, in the shape Herdr answers it, from a tmux server. The bridge and the page are unchanged and do not know the difference. A tmux session is a space, a window is a session's tab, and a pane is a pane. It has no dependencies.
+
+**Which panes hold an agent.** A pane holds an agent when one runs under it: `claude`, `codex`, `gemini`, `opencode` or `aider`, by the name it was started under or the package it runs from. Where that does not find yours (an agent reached through ssh inside the pane, a wrapper of your own), say so on the pane: `tmux set -p @herdr_agent claude`. `tmux set -p @herdr_agent none` says a pane holds none. `tmux set -p @herdr_name "Parser work"` gives a session a name of its own. Every other pane is a shell.
+
+**What each agent is doing** is read from its pane's screen, since tmux does not know. Claude Code's and Codex's screens are read; any other agent is always shown as unsure.
+
+- *Working* is said only when the screen shows the agent's own prompt box with its working line over it. A question takes the prompt box away, so a question is never read as work.
+- *Needs you* is a list of answers with the pointer on one of them, where the prompt box was.
+- *Finished* is not on any screen: it is an agent that was seen working and is now at its prompt. It stays finished until its pane is the one in front of a terminal attached to tmux, or it starts work again. An agent first seen at its prompt, or one you interrupted, is standing by.
+- Anything else is *unsure*: a set-up or log-in screen, a menu you opened, a screen caught half drawn twice running, a shell where the agent was.
+
+**Answering.** Herdr numbers every change of state, and the bridge lets an answer through only if that number and the visible screen are still the ones your page showed. tmux has no such number, so the stand-in keeps one, on disk, that only ever goes up: it moves when an agent's state changes and when the conversation over a waiting question has moved on. It also checks once more at the last moment, which Herdr gives no way to do: a key is pressed at a question only if the screen is still, to the character and the pointer's place, the one the bridge was last shown; Stop is not sent if a question has come up; and a reply is never typed into a question. In each case the page says the session changed and shows it again.
+
+A pane you have scrolled back in tmux (its copy mode) keeps the keys sent to it for itself, so an answer would never reach the agent. The stand-in brings a pane out of copy mode before it types, unless that pane is the one in front of an attached terminal: then nothing is typed and the page is told why.
+
+**What is different from Herdr.**
+
+- Ids like `w3:p2` are the stand-in's own. They are never handed on to another pane, and all of them are new after the tmux server starts again, so a space made again under its old name gets its old ship and sky back, as it does with Herdr.
+- tmux allows one session of a name: a second space of the same name gets a number after it, and renaming a space to a name another has is refused. A tmux session that still goes by a number is shown under its folder's name.
+- tmux fills in `#{...}` and runs `#(...)` in a name or folder it is given. The stand-in gives it every name and folder as plain text, so a space called `Issue #12` is called that, and nothing in a name is ever run.
+- A new space is a detached tmux session started in your home folder. It is 80 columns by 24 lines until you attach to it, as any detached tmux session is.
+- When naming is on, the two or three words the bridge gets back are written into tmux as session and window names (`"names": false` in `fleet.json` turns naming off).
+- `HERDR_TMUX_SOCKET` (a socket name, as `tmux -L` takes it) or `HERDR_TMUX_SOCKET_PATH` (as `-S`) picks another tmux server than your default one. The stand-in keeps its notes in `~/.config/herdr-world/tmux/` (`HERDR_TMUX_KEEP` for another folder), readable by your account only.
+
+**Other machines** have no saved Herdr profiles to be reached by, so they are listed in `~/.config/herdr-world/tmux/machines.json` and reached over plain ssh:
+
+```json
+[{ "label": "studio", "target": "me@studio.local" }]
+```
+
+`label` is matched against a machine's `match` words in `fleet.json`, as a saved Herdr machine's label is. Only tmux and `ps` are needed on the far machine, and each question is one ssh call over a connection kept open between calls. `HERDR_TMUX_SSH` names another ssh command.
+
+**How far this has been checked.** All of it on Linux with tmux 3.4, against real tmux servers.
+
+- Every call the bridge makes is answered and tested, and the bridge's own tests pass over it: `node tests/run.mjs tmux`.
+- Each of the eleven browser checks in `tests/browser.mjs` has passed over tmux, but not all in one run. In the one run of all eleven, on a shared machine with no graphics card, nine passed and two ran past their own time limits (60 and 90 seconds) while waiting for the 3D deck. Those two then passed when run alone, in 25 and 52 seconds. One of the two ran out of time over the tests' own stand-in on that machine as well, so the limit is the machine's drawing and not tmux; a run of all eleven passing together over tmux has still to be seen.
+- The state reader gives the expected state for the 10 real Claude Code screens kept in the repository (five of the owner's panes from 25 to 109 columns wide, and Claude Code 2.1.356 from its first start to its prompt, its "Trust this folder?" question included). No Claude Code session was recorded while it worked or asked for a permission, so those screens are only known from the five panes and from the dialogs the bridge's tests are written against.
+- For Codex it was run over the 1,662 screens Codex's own test suite keeps (openai/codex at `acf9ff2`): the 38 that show one working line over the prompt are all read as working; of the 32 that show a question's footer, 31 are read as a question and one as unsure; none of the 274 with a pointed list of answers is read as working. Those are screens a test suite draws, not recorded sessions.
+- Other machines over ssh were tested against a stand-in for ssh that runs the far side's command in a local shell. No real ssh connection was made, and nothing was tried on macOS. Nor was the login service: `bridge/service.mjs install` keeps the `HERDR_BIN` it is run with, so giving it the stand-in's full path should be all it takes, but that was not run.
+- The scripted agents the tests put in tmux panes draw made-up screens in the layout of the real ones.
+
+herdr-world is described, here and in [PRODUCT.md](PRODUCT.md), as a view over Herdr. Whether it is also offered to people who run tmux and no Herdr is the owner's decision, and it has not been made: this section says what the code does, and nothing else in this README has been changed to say more.
+
 ## Running it on each machine
 
 `bridge/service.mjs` runs the bridge as a login service: a launchd agent on a Mac, a systemd user service on Linux. Where there is neither, start the bridge by hand.
@@ -257,7 +310,7 @@ What the bridge keeps, in `~/.config/herdr-world/`:
 - `rules.json`: the standing rules this bridge wrote, and the proposals you turned down.
 - `origin`: where this copy came from, for `update`.
 
-Environment: `PORT` (default 4180, the demo 4181), `HERDR_BIN` (the herdr or hc command; unset, `herdr` is tried, then `hc`), `HERDR_WORLD_DEMO=1` (the same as `--demo`), `HERDR_WORLD_DEMO_LOG` (another file for the demo's input log), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_SUGGEST=on` or `off` (suggested answers for one run, whatever the fleet file says), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder), `HERDR_WORLD_LINE=off` (no live line: every machine is polled, as before).
+Environment: `PORT` (default 4180, the demo 4181), `HERDR_BIN` (the herdr or hc command, or `bridge/herdr-tmux.mjs` for tmux; unset, `herdr` is tried, then `hc`), `HERDR_WORLD_DEMO=1` (the same as `--demo`), `HERDR_WORLD_DEMO_LOG` (another file for the demo's input log), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_SUGGEST=on` or `off` (suggested answers for one run, whatever the fleet file says), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder), `HERDR_WORLD_LINE=off` (no live line: every machine is polled, as before).
 
 In the page's address, `?graphics=low` (or `medium`, `high`, `ultra`) draws that one visit at that graphics level without changing the one kept for the machine, to compare.
 
@@ -292,6 +345,7 @@ node tests/sim/faults.mjs --dir /tmp/hw-faults                  # a sleeping mac
 ```
 
 Both take a folder with a short path (a socket file's path cannot be long) and ports from `--port`. What they print is about the code on made-up events with the delays given on the command line, not about any real fleet.
+`node tests/run.mjs tmux` runs the bridge's tests with that same test fleet stood up in a real tmux server of the tests' own, on a socket of its own, and the bridge given `bridge/herdr-tmux.mjs` as its herdr command: each simulated pane is a real tmux pane running `tests/tmux-agent.mjs`, which draws a made-up screen and writes down the keys that reach it. `HERDR_WORLD_TESTS_OVER=tmux node tests/browser.mjs` runs the browser checks the same way. Both need tmux installed. In `fast` and `all`, the stand-in's own tests need it too and are skipped where it is not installed.
 
 You can also run the tests and ship checker directly.
 

@@ -39,6 +39,12 @@ It is a view over the terminal Herdr the owner already runs, not a separate agen
 runner: every session in the world is a real pane on a real machine, and every reply
 typed in the world goes to that pane or is refused with the reason.
 
+Open, for the owner (raised 2026-12-22): since that day the same bridge and page also run
+over plain tmux, through a stand-in for the `herdr` command (see "Over plain tmux" below).
+That widens who the product could be for. Whether it is offered to people who run tmux and
+no Herdr, and how it is then described, has not been decided; the positioning above stands
+until it is.
+
 ## Operating Context
 
 - Herdr on each machine, either of two: the terminal Herdr (`herdr`, 0.9.1 to 0.9.x, checked
@@ -556,6 +562,56 @@ was its first.
   hangar at the lowest graphics level, on a machine with no GPU. The README still shows the
   pictures and films taken by hand before it.
 
+### Over plain tmux
+
+Built 2026-12-22 as `bridge/herdr-tmux.mjs`; the bridge and the page are unchanged.
+
+- Started with `HERDR_BIN=bridge/herdr-tmux.mjs`, the bridge reads a tmux server in place of
+  Herdr: a tmux session is a space, a window a session's tab, a pane a pane. The stand-in
+  answers each of the bridge's calls (the machine list, the snapshot, reading a pane, keys
+  and replies, getting, running in, naming and closing a pane, making, naming and closing a
+  tab and a workspace, and another machine by its label) in the shape Herdr answers it.
+- A pane holds an agent when Claude Code, Codex, Gemini, OpenCode or Aider runs under it,
+  or when its owner marked it (`@herdr_agent` on the pane; `none` for no agent). One look
+  that does not find the agent's process does not end the session; two in a row do.
+- An agent's state is read from its screen (`bridge/tmux-state.mjs`), by Principle 2: it is
+  `working` only when the screen shows the agent's own prompt box with its working line,
+  `blocked` when a list of answers with the pointer on one stands where the prompt box was,
+  `idle` at its prompt, and `unknown` for everything else, a half-drawn screen included (a
+  change counts only when two reads a moment apart agree, and a question seen in either read
+  is never turned into `working`). Claude Code's and Codex's screens are read; any other
+  agent is `unknown`. `done` is an agent that was seen working and is now at its prompt,
+  until its pane is the one in front of a terminal attached to tmux.
+- The change number the answer checks rest on is made by the stand-in: it only goes up, is
+  kept on disk through restarts of the bridge and of tmux, and moves when an agent's state
+  changes or the conversation over a waiting question has moved on. A pointer moved or a
+  question redrawn in place is the same state, and the bridge's own check of the whole
+  screen covers it, as it does over Herdr.
+- By Principle 3 the stand-in checks once more as the key goes: at a question a key is
+  pressed only if the screen is still exactly the one the bridge was last shown, pointer
+  included; the bridge's Stop is not sent once a question has come up; a reply is never
+  typed into a question. An id from before tmux started again names nothing. A pane scrolled
+  back in tmux's copy mode, which would keep the keys for itself, is brought out of it first,
+  or, when it is the pane in front of an attached terminal, is not typed into at all.
+- Other machines are listed in `tmux/machines.json` in the keep folder and reached over
+  plain ssh, one call a question, with nothing but tmux and `ps` needed there.
+- Checked on Linux with tmux 3.4: the bridge's tests pass over a real tmux server with
+  scripted panes (`node tests/run.mjs tmux`). Each of the eleven browser checks has passed
+  over tmux, nine in one run of all eleven and the other two, which ran out of time there
+  waiting for the 3D deck on a machine with no graphics card, when run alone.
+  The reader gives the expected state on the 10 real Claude Code screens in the repository
+  and on the Codex screens its own test suite keeps; the README's "Over plain tmux" gives the
+  counts and what was not checked.
+
+Assumptions, not yet the owner's decisions: a tmux session that still goes by a number is
+shown under its folder's name, as Herdr names a workspace; a second space of a name gets a
+number after it, since tmux allows one session of a name; a new space starts in the home
+folder as a detached session; an agent that went from a question straight to its prompt
+between two looks is standing by, not finished; one its owner interrupted is standing by;
+"looked at" means in front of an attached tmux client; an agent whose screens are not read
+is listed and shown as unsure rather than left out; naming, when on, renames tmux sessions
+and windows as it renames Herdr's.
+
 ### Not built yet
 
 - An answer still races the agent in its last moment. Herdr has no "send this key only if
@@ -632,6 +688,11 @@ was its first.
   and gave no numbers.
 - A finished session stays marked finished until it is looked at in Herdr itself.
 - An arriving session has no animation.
+- Over tmux: the state reader has not been checked against recorded live sessions of Claude
+  Code or Codex (long tool runs, permission questions, a full task), only against the screens
+  named above, so how often it is right in real use is not known; Gemini's, OpenCode's and
+  Aider's screens are not read; it has not been run on macOS, over a real ssh connection or
+  as the login service; all eleven browser checks have not passed together in one run.
 
 ## Brand Commitments
 
