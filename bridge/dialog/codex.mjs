@@ -12,7 +12,7 @@ const POINTERS = '›>';
 const FOOT = [
   /^\s*Press enter to confirm or esc to cancel$/i,
   /^\s*Press enter to continue$/i,
-  /^\s*enter continue(?: [a-z ]+)? · esc (?:quit|skip|cancel|back)$/i,
+  /^\s*enter continue(?: [a-z ]+)? · esc (?:quit|skip|cancel|back)(?: · \^c quit)?$/i,
 ];
 const APPROVAL = FOOT[0];
 
@@ -70,6 +70,9 @@ export function read(lines) {
   return { kind: 'numbered', question: question.slice(0, 200), wants, options };
 }
 
-// Codex's list goes round at both ends and takes k and j as well as the arrows (its
-// list_selection_view.rs; recorded on the 0.179.0 sign-in list). The sender uses the arrows.
+// Codex's lists differ among themselves (all recorded on 0.179.0, and in its source): the sign-in
+// list goes round at both ends; the trust list stops at each end, its "1" only moves the
+// highlight ("trust always requires an explicit Enter", onboarding/trust_directory.rs) and its "2"
+// answers at once; an approval's numbers answer (list_selection_view.rs). So the sender counts on
+// none of it: it reads the screen back after every key.
 export const facts = { moves: { up: 'up', down: 'down' }, accept: 'enter' };

@@ -1211,6 +1211,15 @@ export function cleanName(text) {
   return NAME.test(name) ? name : '';
 }
 
+// A name that Herdr's command line would take for one of its own options and not for a name:
+// one word that starts with a dash, such as --clear (which Herdr 0.9.5 reads as "clear the
+// name" when it stands where the name goes), -h or --machine=other. A name of several words
+// that starts with a dash is a name; Herdr reads it as text.
+export function flagLike(name) {
+  return /^-{1,2}[A-Za-z][A-Za-z0-9-]*(?:=.*)?$/.test(name);
+}
+const FLAG_NAME = 'Herdr would read that name as one of its own options. Put a word before the dash.';
+
 // A new space, started from the seat of a ship that has none: a workspace of its own,
 // berthed with that ship, whose shell goes to the folder and then runs the owner's
 // launcher by name. Herdr does not expand `~` and opens a folder that is not there as the
@@ -1257,6 +1266,10 @@ async function startSpace(res, body) {
     send(res, 400, { error: 'A name is one line of up to 60 characters.' });
     return;
   }
+  if (flagLike(named)) {
+    send(res, 400, { error: FLAG_NAME });
+    return;
+  }
   const name = named || spaceName(folder);
   // The berth: the one this ship last stood in here, if it is free and it still fits there,
   // or else the lowest free one it fits in (see berthFor).
@@ -1272,7 +1285,8 @@ async function startSpace(res, body) {
   };
   claims.set(body.ship, machine.id);
   try {
-    made = JSON.parse(await run(['workspace', 'create', '--label', name, '--no-focus'], label(machine), 20000)).result;
+    // The label is joined to its option with =, so whatever it is it stays the label's value.
+    made = JSON.parse(await run(['workspace', 'create', `--label=${name}`, '--no-focus'], label(machine), 20000)).result;
     for (const [id, entry] of Object.entries(kept)) if (entry?.gone && entry.ship === body.ship) delete kept[id];
     kept[made.workspace.workspace_id] = { ship: body.ship, slot, label: name.trim().toLowerCase(), ...(chosen && { chosen: true }) };
     save();
@@ -1370,6 +1384,10 @@ async function rename(res, body) {
     send(res, 400, { error: 'A name is one line of up to 60 characters.' });
     return;
   }
+  if (flagLike(name)) {
+    send(res, 400, { error: FLAG_NAME });
+    return;
+  }
   const space = machine && typeof body.workspace === 'string' ? machine.workspaces.find((workspace) => workspace.id === body.workspace) : null;
   const agent = machine && !space && typeof body.pane === 'string' ? find(machine.id, body.pane).agent : null;
   if (!space && !agent) {
@@ -1380,7 +1398,9 @@ async function rename(res, body) {
     send(res, 409, { error: 'Herdr did not say which tab that session is in, so it cannot be renamed from here.' });
     return;
   }
-  const fallback = space ? spaceName(space.folder) || space.id : '';
+  // A space handed back its name takes its folder's, unless that reads as an option to Herdr.
+  const folderName = space ? spaceName(space.folder) : '';
+  const fallback = space ? (folderName && !flagLike(folderName) ? folderName : space.id) : '';
   const byPane = !space && agent.tab.shared;
   const args = space ? ['workspace', 'rename', space.id, name || fallback] : byPane ? ['pane', 'rename', agent.pane, ...(blank ? ['--clear'] : [name])] : ['tab', 'rename', agent.tab.id, name];
   try {
@@ -1750,6 +1770,11 @@ async function api(req, res, url) {
         // Enter); the page is told, and reads the question again.
         if (sent.length) console.log(`moved the highlight on ${machine.id}/${agent.pane} with ${what}, then stopped: ${out.why}`);
         dialogs.delete(agent.key);
+        if (out.why === 'moved') {
+          machine.nextPoll = 0;
+          send(res, 409, { code: 'highlight_moved', error: 'Its highlight is on that answer now. Read what it says, then press again to send it.', moved: sent.length, why: out.why });
+          return;
+        }
         return changed({ moved: sent.length, why: out.why });
       }
       if (!stopping) dialogs.delete(agent.key);        // never accept this receipt twice

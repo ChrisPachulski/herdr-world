@@ -38,12 +38,19 @@ export async function fixture(t) {
   save();
   const log = join(home, 'input');
   const inputs = () => existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((s) => JSON.parse(s)) : [];
+  // Every call made to the stand-in, as its arguments.
+  const calls = () => existsSync(join(home, 'calls')) ? readFileSync(join(home, 'calls'), 'utf8').trim().split('\n').map((s) => JSON.parse(s)) : [];
   // The stand-in moves the pointer when it is sent Up or Down; this takes its screens back in.
-  const reload = () => Object.assign(state.screens, JSON.parse(readFileSync(join(home, 'state.json'), 'utf8')).screens);
+  const reload = () => {
+    const now = JSON.parse(readFileSync(join(home, 'state.json'), 'utf8'));
+    Object.assign(state.screens, now.screens);
+    state.agents = now.agents;
+  };
   const bin = join(home, 'agent.mjs');
   writeFileSync(bin, `#!/usr/bin/env node
 import { readFileSync, appendFileSync, writeFileSync, renameSync } from 'node:fs';
 const [group, cmd, pane, ...args] = process.argv.slice(2);
+appendFileSync(new URL('calls', import.meta.url), JSON.stringify(process.argv.slice(2)) + '\\n');
 const state = JSON.parse(readFileSync(new URL('state.json', import.meta.url)));
 const { screens, ...snapshot } = state;
 // Up and Down move the pointer over numbered answers and go round at the ends, as a list does.
@@ -64,7 +71,17 @@ else if (group === 'agent' && cmd === 'read') console.log(screens[pane]);
 else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
   appendFileSync(new URL('input', import.meta.url), JSON.stringify({ cmd, pane, args }) + '\\n');
   if (cmd === 'send-keys') {
-    for (const key of args) if (key === 'up' || key === 'down') screens[pane] = move(screens[pane], key === 'up' ? -1 : 1);
+    const agent = state.agents.find((item) => item.pane_id === pane);
+    for (const key of args) {
+      if (key === 'up' || key === 'down') screens[pane] = move(screens[pane], key === 'up' ? -1 : 1);
+      // Enter, Esc and (unless the test says this list ignores them) an answer's number answer the
+      // question: the agent goes back to work.
+      else if (agent?.agent_status === 'blocked' && (key === 'enter' || key === 'esc' || /^[1-9]$/.test(key) && state.numbers !== false && new RegExp('^ [❯ ] ' + key + '\\\\. ', 'm').test(screens[pane]))) {
+        agent.agent_status = 'working';
+        agent.state_change_seq += 1;
+        screens[pane] = 'Working on the sample.';
+      }
+    }
     writeFileSync(new URL('state.json.part', import.meta.url), JSON.stringify(state));
     renameSync(new URL('state.json.part', import.meta.url), new URL('state.json', import.meta.url));
   }
@@ -94,7 +111,7 @@ else if (group === 'agent' && ['send-keys', 'prompt'].includes(cmd)) {
     child.once('error', reject);
     child.once('close', () => reject(new Error(logText || 'Bridge stopped at startup')));
   });
-  return { base, state, save, inputs, reload };
+  return { base, state, save, inputs, reload, calls };
 }
 
 export async function connect(t, base) {
@@ -126,5 +143,8 @@ export async function connect(t, base) {
     // By default: the first answer of the question shown. `keys` in the body sends a bare key.
     body: JSON.stringify({ machine: 'demo', pane: 'w1:p1', ...(body.keys ? {} : { answer: 0 }), ...body }),
   });
-  return { until, keys };
+  const post = (path, body) => fetch(base + path, {
+    method: 'POST', headers: { 'x-herdr-world': token, origin: base, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { until, keys, post };
 }

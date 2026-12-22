@@ -17,7 +17,7 @@ test('the bridge refuses stale, missing and simultaneous approvals, even before 
   const current = { seq: next.seq, revision: next.dialog.revision };
   const both = await Promise.all([keys(current), keys(current)]);
   assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
-  assert.deepEqual(inputs(), [{ cmd: 'send-keys', pane: 'w1:p1', args: ['enter'] }]);
+  assert.deepEqual(inputs(), [{ cmd: 'send-keys', pane: 'w1:p1', args: ['1'] }]);
   state.agents[0].agent_status = 'working';
   state.agents[0].state_change_seq++;
   save();
@@ -39,7 +39,7 @@ test('an interrupt is specific to the working pane and cannot become a dialog ca
   assert.deepEqual(inputs(), [{ cmd: 'send-keys', pane: 'w1:p2', args: ['esc'] }]);
 });
 
-test('an answer is walked to with the arrow keys, read back, and only then sent as Enter; a number key is never sent', { timeout: 30000 }, async (t) => {
+test('an answer is walked to with the arrow keys and read back before its own number is sent; the page cannot name a key', { timeout: 30000 }, async (t) => {
   const { base, state, save, inputs, reload } = await fixture(t);
   const { until, keys } = await connect(t, base);
   state.screens['w1:p1'] = asks('Delete the sample?', ['Yes', 'Yes, always', 'No, keep it']);
@@ -54,10 +54,24 @@ test('an answer is walked to with the arrow keys, read back, and only then sent 
   assert.deepEqual(inputs(), []);
   const sent = await keys({ ...receipt, answer: 2 });
   assert.equal(sent.status, 200);
-  assert.deepEqual((await sent.json()).keys, [['down'], ['down'], ['enter']]);
-  assert.deepEqual(inputs().map((entry) => entry.args), [['down'], ['down'], ['enter']]);
+  assert.deepEqual((await sent.json()).keys, [['down'], ['down'], ['3']]);
+  assert.deepEqual(inputs().map((entry) => entry.args), [['down'], ['down'], ['3']]);
   reload();
-  assert.match(state.screens['w1:p1'], /❯ 3\. No, keep it/, 'the highlight stood on the owner’s answer when Enter went');
+  assert.equal(state.agents[0].agent_status, 'working', 'the stand-in took the number as its answer');
+});
+
+test('a list that does not answer to its numbers gets Enter, but only once a move proves the number went through', { timeout: 30000 }, async (t) => {
+  const { base, state, save, inputs, reload } = await fixture(t);
+  const { until, keys } = await connect(t, base);
+  state.numbers = false;
+  state.screens['w1:p1'] = asks('Trust the sample folder?', ['Trust and continue', 'Quit']);
+  save();
+  const shown = await until((a) => a.dialog?.question === 'Trust the sample folder?');
+  const sent = await keys({ seq: shown.seq, revision: shown.dialog.revision, answer: 0 });
+  assert.equal(sent.status, 200);
+  assert.deepEqual(await sent.json().then((body) => [body.how, body.keys]), ['enter', [['1'], ['down'], ['up', 'enter']]]);
+  reload();
+  assert.equal(state.agents[0].agent_status, 'working');
 });
 
 test('an answer the agent marks (esc) is sent as Esc, and Cancel is Esc too', { timeout: 30000 }, async (t) => {
@@ -68,12 +82,17 @@ test('an answer the agent marks (esc) is sent as Esc, and Cancel is Esc too', { 
   const shown = await until((a) => a.dialog?.question === 'Run it?');
   assert.equal((await keys({ seq: shown.seq, revision: shown.dialog.revision, answer: 1 })).status, 200);
   assert.deepEqual(inputs().map((entry) => entry.args), [['esc']]);
-  const again = await until((a) => a.dialog?.revision && a.dialog.revision !== shown.dialog.revision);
+  await until((a) => a.status === 'working');
+  state.agents[0].agent_status = 'blocked';
+  state.agents[0].state_change_seq = shown.seq + 2;
+  state.screens['w1:p1'] = asks('Run it again?', ['Yes', 'No']);
+  save();
+  const again = await until((a) => a.dialog?.question === 'Run it again?');
   assert.equal((await keys({ seq: again.seq, revision: again.dialog.revision, keys: ['esc'] })).status, 200);
   assert.deepEqual(inputs().map((entry) => entry.args), [['esc'], ['esc']]);
 });
 
-test('a highlight that will not move where it was sent gets no Enter', { timeout: 30000 }, async (t) => {
+test('a highlight that will not move where it was sent gets no answering key', { timeout: 30000 }, async (t) => {
   const { base, state, save, inputs } = await fixture(t);
   const { until, keys } = await connect(t, base);
   // Codex's pointer: the stand-in does not move it, as a tool that ignored the key would not.
@@ -84,7 +103,7 @@ test('a highlight that will not move where it was sent gets no Enter', { timeout
   const stuck = await keys({ seq: shown.seq, revision: shown.dialog.revision, answer: 1 });
   assert.equal(stuck.status, 409);
   assert.deepEqual(await stuck.json().then((body) => [body.why, body.moved]), ['stuck', 1]);
-  assert.deepEqual(inputs().map((entry) => entry.args), [['down']], 'one harmless move, no Enter');
+  assert.deepEqual(inputs().map((entry) => entry.args), [['down']], 'one harmless move, no answering key');
 });
 
 test('a question the page cannot read takes bare moving keys and Enter, bound to that very screen, and never a number', { timeout: 30000 }, async (t) => {
@@ -101,4 +120,20 @@ test('a question the page cannot read takes bare moving keys and Enter, bound to
   assert.equal((await keys({ ...receipt, answer: 0 })).status, 400);
   assert.equal((await keys({ ...receipt, keys: ['down'] })).status, 200);
   assert.deepEqual(inputs().map((entry) => entry.args), [['down']]);
+});
+
+test('a name that Herdr would read as one of its own options is refused before Herdr is called', { timeout: 30000 }, async (t) => {
+  const { base, calls } = await fixture(t);
+  const { until, post } = await connect(t, base);
+  await until((a) => a.dialog?.revision);
+  for (const name of ['--clear', '--machine=other', '-h']) {
+    const pane = await post('/api/rename', { machine: 'demo', pane: 'w1:p1', name });
+    assert.equal(pane.status, 400, name);
+    assert.match((await pane.json()).error, /read that name as one of its own options/);
+    assert.equal((await post('/api/rename', { machine: 'demo', workspace: 'w1', name })).status, 400, name);
+  }
+  assert.deepEqual(calls().filter((argv) => argv.includes('rename')), []);
+  // A name of several words that starts with a dash is a name, and goes to Herdr as one argument.
+  await post('/api/rename', { machine: 'demo', workspace: 'w1', name: '-starts with a dash' });
+  assert.deepEqual(calls().filter((argv) => argv.includes('rename')), [['workspace', 'rename', 'w1', '-starts with a dash']]);
 });

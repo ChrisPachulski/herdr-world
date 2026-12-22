@@ -62,5 +62,7 @@ export function read(lines, { ansi } = {}) {
   };
 }
 
-// Left and Right go round at both ends; Enter takes the highlighted one; Esc is Reject.
-export const facts = { moves: { up: 'left', down: 'right' }, accept: 'enter' };
+// Left and Right go round at both ends; Enter takes the highlighted one; Esc is Reject. What an
+// answer covers is shown only while it is highlighted (`unfolds`), so the sender moves first and
+// lets the owner read it before Enter.
+export const facts = { moves: { up: 'left', down: 'right' }, accept: 'enter', unfolds: true };
