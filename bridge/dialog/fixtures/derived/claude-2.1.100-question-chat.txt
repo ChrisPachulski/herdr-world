@@ -1,0 +1,15 @@
+────────────────────────────────────────────────────────────────────────────────
+ ☐ Library
+
+Which date library should the sample use?
+
+❯ 1. date-fns
+     Small, tree-shakeable functions
+  2. Day.js
+     Moment-like API in 2 kB
+  3. Type something.
+
+────────────────────────────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

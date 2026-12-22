@@ -65,8 +65,9 @@ const LOOKS_NUMBERED = /^\s*(?:\S\s)?\d{1,2}[.)]\s/;
 //   - exactly one answer has the pointer;
 //   - between answers stand only lines indented deeper than the numbers (an answer's own
 //     description or the rest of a long one), blank lines where the tool leaves them, and, where
-//     the tool wraps to the left edge (`loose`), the tail of a description just above.
-export function numbered(lines, end, { pointers, loose = false, gaps = 1 }) {
+//     the tool wraps to the left edge (`loose`), the tail of a description just above; and,
+//     where the tool rules off its last answers from the rest (`parted`), that rule.
+export function numbered(lines, end, { pointers, loose = false, gaps = 1, parted = false }) {
   const glyphs = [...pointers];
   const shape = new RegExp(`^( *)([${pointers} ]) (\\d{1,2})\\. +(\\S.*)$`);
   let last = end;
@@ -104,7 +105,7 @@ export function numbered(lines, end, { pointers, loose = false, gaps = 1 }) {
       carried = [];
       empty = 0;
       if (row.key === '1') break;
-    } else if (blank(line)) {
+    } else if (blank(line) || parted && /^\s*[─━]{3,}$/.test(line)) {
       empty += 1;
       if (empty > gaps) return { why: 'the answers do not start at 1 on this screen' };
     } else if (deeper(line) || tail(at)) {

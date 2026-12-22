@@ -12,13 +12,10 @@ import { createCorner } from './corner.js';
 import { CATALOG as SHIPS } from './ships/catalog.js';
 import { createSessions } from './sessions.js';
 import { createDrafts } from './drafts.js';
-import { guardAnswer } from './answer-keys.js';
+import { answerButtons, guardAnswer } from './answer-keys.js';
 import { LEVEL, LEVELS } from './graphics.js';
 import { LEVELS as LOUDNESS } from './sound.js';
 const TRAVEL = ['hub', 'near-left', 'near-right', 'far-left', 'far-right'];
-// The keys for a question this page could not read. The owner reads the foot of the screen and
-// moves or accepts there; no number and no letter, which on an unread screen would be a guess.
-const RAW_KEYS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below'], ['left', 'Left', 'To the left'], ['right', 'Right', 'To the right'], ['tab', 'Tab', 'Next part'], ['enter', 'Enter', 'Accept what its screen highlights']];
 const LAUNCHER = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;   // one word: the alias or command that starts an agent
 const LAST = 'herdr-world-launcher';                // where this browser keeps the launcher used last
 const typing = (target) => target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement;
@@ -523,7 +520,6 @@ export function createHud({ token, canvas, stale }) {
   }
 
   function paintKeys(found) {
-    const options = found.agent.dialog?.options ?? [];
     const revision = found.agent.dialog?.revision;
     const disabled = !live || pressing.has(found.agent.key);
     const shown = JSON.stringify([found.agent.key, found.agent.seq, revision, disabled, nameOf(found.agent)]);
@@ -537,12 +533,9 @@ export function createHud({ token, canvas, stale }) {
       return;
     }
     const who = `${found.machine.name}, ${nameOf(found.agent)}`;
-    // Each answer the bridge read is a button. Its cap is the number printed beside it on the
-    // agent's own screen, or its place in a list that has no numbers; the bridge is told which
-    // answer, never which key. A question that could not be read gets the bare keys instead.
-    const list = options.length ? options.map((option, i) => [option.key || String(i + 1), option.key || String(i + 1), option.label, option.detail ?? '', { answer: i }])
-      : RAW_KEYS.map(([key, cap, label]) => [key, cap, label, '', { keys: [key] }]);
-    el('panel-keys').replaceChildren(...[...list, ['esc', 'Esc', 'Cancel', '', { keys: ['esc'] }]].map(([key, cap, label, detail, what]) => {
+    // One button an answer the bridge read, or the bare keys for a question it could not read
+    // (see answerButtons).
+    el('panel-keys').replaceChildren(...answerButtons(found.agent.dialog).map(([key, cap, label, detail, what]) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.key = key;
@@ -1696,8 +1689,8 @@ export function createHud({ token, canvas, stale }) {
       if (!event.repeat) step(across);
       return;
     }
-    // With a waiting agent's question open, a number (or Enter, for a list) picks the
-    // matching answer and a second key, Enter, sends it. Up and Down only move the
+    // With a waiting agent's question open, a number (or Enter, on a question that could not
+    // be read) picks the matching button and a second key, Enter, sends it. Up and Down only move the
     // agent's own pointer, so they go straight through. Esc always closes the panel.
     // None of that applies while the keyboard is on the list of sessions, the window's own
     // buttons or the raw screen: Enter there presses what it is on and must never reach the agent.

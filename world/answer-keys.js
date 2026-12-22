@@ -17,3 +17,20 @@ export function guardAnswer(button) {
   button.addEventListener('keydown', hold);
   button.addEventListener('keyup', hold);
 }
+
+// The keys for a question this page could not read. The owner reads the foot of the screen and
+// moves or accepts there; no number and no letter, which on an unread screen would be a guess.
+const RAW_KEYS = [['up', 'Up', 'Answer above'], ['down', 'Down', 'Answer below'], ['left', 'Left', 'To the left'], ['right', 'Right', 'To the right'], ['tab', 'Tab', 'Next part'], ['enter', 'Enter', 'Accept what its screen highlights']];
+
+// The buttons for a waiting agent's question, in order: [key, cap, label, detail, what], where
+// `key` is what the keyboard picks the button by, `cap` is shown on it, and `what` is what a
+// press asks the bridge for. Each answer the bridge read is a button whose cap is the number
+// printed beside it on the agent's own screen, or its place in a list that has no numbers; the
+// bridge is told which answer, never which key. A question that could not be read gets the bare
+// keys instead. The last button, Cancel, is always Esc.
+export function answerButtons(dialog) {
+  const options = dialog?.options ?? [];
+  const list = options.length ? options.map((option, i) => [option.key || String(i + 1), option.key || String(i + 1), option.label, option.detail ?? '', { answer: i }])
+    : RAW_KEYS.map(([key, cap, label]) => [key, cap, label, '', { keys: [key] }]);
+  return [...list, ['esc', 'Esc', 'Cancel', '', { keys: ['esc'] }]];
+}

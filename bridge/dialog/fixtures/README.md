@@ -9,7 +9,8 @@ The real tool, installed from npm or PyPI on 2026-12-22, run in tmux with an emp
 no account and (but for Claude Code) no network, and its pane saved with `tmux capture-pane`.
 Only screens a tool shows before any sign-in or model call: first run, trust-folder, sign-in,
 and Aider's own yes/no questions. **None is a permission prompt.** The file name gives the tool,
-its version and the pane's width.
+its version and the pane's width. A folder shown on a trust or first-run screen is the
+temporary folder the tool was run in on the recording machine, left as recorded.
 
 | Tool | Version | Screens |
 |---|---|---|
@@ -53,7 +54,7 @@ tool's own rendering code drew in its own tests. Not a recording of a person's s
 - `codex-*`: openai/codex, `codex-rs/tui/src/**/snapshots/*.snap` (Apache-2.0).
 - `gemini-*`: google-gemini/gemini-cli, `packages/cli/src/ui/**/__snapshots__/*.snap` (Apache-2.0).
 
-## derived (18)
+## derived (19)
 
 Built by hand from a tool's rendering code and its strings, where no real screen could be
 recorded without an account. They can be wrong where the tool differs from its source as read.
@@ -64,7 +65,7 @@ recorded without an account. They can be wrong where the tool differs from its s
   shows its highlighted answer by colour only; the colours in these files are stand-ins.
 - `aider-*`: `aider/io.py` `confirm_ask` of Aider-AI/aider (Apache-2.0).
 
-## hostile (22)
+## hostile (23)
 
 Written by hand to break the readers: the agent's own words laid out like answers, a question
 forged above the real one or with no real one, answers scrolled off the top, a list that takes

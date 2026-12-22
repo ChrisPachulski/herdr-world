@@ -239,9 +239,12 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   answer's number, with the pointer or a space two columns before it, the numbers running
   1, 2, 3 from the top with none missing or twice, and exactly one answer highlighted.
   Words the agent wrote itself (a description, a command, a diff, a whole forged question
-  higher up) stand in other columns or above the foot and never become a button. A second
-  check, which shares no code with the readers, must then find each answer's number and
-  the start of its label on the very row it was read from.
+  higher up) stand in other columns or above the foot and never become a button. Between
+  two answers only an answer's own description, a blank line, or (Claude Code only) the
+  rule its question form draws above "Chat about this" may stand; that last is built from
+  Claude Code 2.1.100's source, not from a recording. A second check, which shares no
+  code with the readers, must then find each answer's number and the start of its label
+  on the very row it was read from.
 - One the page cannot read shows the raw foot of the screen instead, with the reason, and
   no answers. Its keys are Up, Down, Left, Right, Tab, Enter and Esc, each bound to that
   very screen; no number and no letter (assumed 2026-12-22: the owner would rather open
@@ -379,7 +382,10 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - The readers are proved on first-run, trust and sign-in screens recorded from the real
   tools, on the tools' own test snapshots, and on screens built from their rendering code.
   No permission prompt has been recorded from a real session: that needs each tool driven
-  against a stand-in model.
+  against a stand-in model. The aim of 99% of real questions read fully right is not shown:
+  61 of the 65 recorded ones are (94%), and those 65 are few kinds of question.
+- No count is kept of answers refused because the question changed, or of questions shown
+  as "cannot read", per tool, per week.
 - Two bridges that give out one free ship at once settle only once each has read the
   other's pairings.
 - Time in a state counts from when the bridge first saw it ("over" when it began earlier).
@@ -462,20 +468,20 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   where each came from): 70 recorded from the real tools on 2026-12-22 (Claude Code
   2.1.356, Codex CLI 0.179.0, Gemini CLI 0.74.1, OpenCode 1.19.6, Aider 0.86.2; first-run,
   trust-folder, sign-in and Aider's yes/no questions, at widths from 24 to 160 columns),
-  30 from Codex's and Gemini CLI's own test snapshots, 18 built from the tools' rendering
-  code, and 22 hostile ones written by hand. `node bridge/dialog/score.mjs` on those 140:
-  no label on a wrong key and no invented button; 114 read fully right, 1 with its keys
-  right and a long label cut short, 11 real questions declined as "cannot read", 14 with
+  30 from Codex's and Gemini CLI's own test snapshots, 19 built from the tools' rendering
+  code, and 23 hostile ones written by hand. `node bridge/dialog/score.mjs` on those 142:
+  no label on a wrong key and no invented button; 115 read fully right, 1 with its keys
+  right and a long label cut short, 11 real questions declined as "cannot read", 15 with
   no question on them. Of the 65 recorded screens that hold a question, 61 are read fully
   right, 1 has the short label and 3 are declined; none of the 65 is a permission prompt.
-  The last 24 of the recordings were made at six widths the readers had not seen and read
-  with no change after: 23 fully right, 1 short label, no wrong key. The reader it replaced,
-  on the same 140: 14 fully right, 11 with a label on a wrong key or invented buttons (one
+  The last 24 of the recordings were made at six widths the readers had not seen, and no
+  reader was changed to read them: 23 fully right, 1 short label, no wrong key. The reader it replaced,
+  on the same 142: 15 fully right, 12 with a label on a wrong key or invented buttons (one
   of them recorded: Claude Code's own "Security notes" became two buttons), 30 shown as a
   one-line question with blind keys.
 - `node bridge/dialog/fuzz.mjs` plants forged answers, hints, boxes and whole questions
   wherever the agent can write. On 200,000 screens (seed 20261222): no label on a wrong key
-  and no invented button; 150,463 still read right and 49,537 declined, 33,576 of which
+  and no invented button; 150,464 still read right and 49,536 declined, 33,576 of which
   had no question to read. The old reader on the same screens: 51,129 with a label on a
   wrong key, 45,438 with invented buttons.
 - `node bridge/dialog/sim.mjs` runs the sending against random timings: Herdr calls that
@@ -490,8 +496,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   answer through Enter on a list without numbers, 3,576 sent text, 3,167 of those the
   rest of a word typed into Aider's reply box), and stopped a working agent with Esc 2,881
   times. Either way a key that arrives after the question has gone can leave a character
-  in the agent's reply box (old 16,041 times, new 14,765). These are counts in a simulator with very busy other hands, not rates in real
-  use; they show the last moment is not closed, and what lands there.
+  in the agent's reply box (old 16,041 times, new 14,765). These are counts in a simulator
+  with very busy other hands, not rates in real use; they show the last moment is not
+  closed, and what lands there.
 
 ## Product Principles
 

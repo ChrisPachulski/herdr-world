@@ -47,7 +47,9 @@ export function read(raw) {
   if (inBox) end = lastInk(lines, end - 1);
   else if (!CLOSES.test(hints) && !ACCEPTS.test(hints)) return claims(raw) ? { unread: 'the foot of the screen is not a question Claude Code is asking now' } : null;
   if (end < 0) return null;
-  let found = numbered(lines, end, { pointers: POINTERS, gaps: 1 });
+  // Its own question form rules off "Chat about this" from the answers above it, under a blank
+  // line (2.1.100's source), so a rule may stand between two answers.
+  let found = numbered(lines, end, { pointers: POINTERS, gaps: 2, parted: true });
   let kind = 'numbered';
   if (found.why) {
     if (inBox && !claims(raw)) return null;
