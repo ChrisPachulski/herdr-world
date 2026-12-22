@@ -9,10 +9,38 @@
     "herdr-world": "bin/herdr-world.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "os": [
     "darwin",
     "linux"
+  ],
+  "scripts": {
+    "start": "node bin/herdr-world.mjs",
+    "demo": "node bin/herdr-world.mjs demo",
+    "test": "node tests/run.mjs all"
+  },
+  "keywords": [
+    "herdr",
+    "herdr-core",
+    "herdr-plugin",
+    "coding-agents",
+    "claude-code",
+    "three.js"
+  ],
+  "files": [
+    "bin/",
+    "bridge/",
+    "!bridge/**/*.test.mjs",
+    "demo/",
+    "world/",
+    "!world/**/*.test.mjs",
+    "!world/**/*.py",
+    "!world/**/__pycache__",
+    "!world/fixtures-narrow",
+    "storyboard/",
+    "vendor/",
+    "fleet.example.json",
+    "herdr-plugin.toml"
   ]
 }

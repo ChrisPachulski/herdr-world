@@ -33,17 +33,26 @@ herdr-world is a first-person 3D view over Herdr, the terminal multiplexer for c
 node bin/herdr-world.mjs demo
 ```
 
-This opens the hangar on a made-up fleet of five machines and twenty sessions that work, stop to ask, finish and start again. It needs Node 20 or later and a browser, and nothing else. Every screen says it is a demo. The bridge it starts has no way to a real Herdr: it is given a stand-in for the `herdr` command (`demo/herdr.mjs`), a home and an empty command path of its own, and none of your shell's environment, and what you answer goes only to the input log it names when it starts. Ctrl+C stops it.
+This opens the hangar on a made-up fleet of five machines and twenty sessions that work, stop to ask, finish and start again. It needs Node 22 or later and a browser, and nothing else. Every screen says it is a demo. The bridge it starts has no way to a real Herdr: it is given a stand-in for the `herdr` command (`demo/herdr.mjs`), a home and an empty command path of its own, and none of your shell's environment, and what you answer goes only to the input log it names when it starts. Ctrl+C stops it.
 
 ## Quick start
 
-You need Node, [Herdr](https://herdr.dev) and a browser on the machine (tested with Node 26 and Herdr 0.9.5 on macOS). Either Herdr will do: the terminal one (`herdr` 0.9.5 to 0.9.x), or herdr-core (`hc` from 0.1.21), which the desktop app runs on; see [Which Herdr](#which-herdr). The 3D deck requires WebGL 2. Session search and replies also work without it. Run this from the repository root.
+You need Node 22 or later, [Herdr](https://herdr.dev) and a browser on the machine (tested with Node 26 and Herdr 0.9.5 on macOS). Either Herdr will do: the terminal one (`herdr` 0.9.5 to 0.9.x), or herdr-core (`hc` from 0.1.21), which the desktop app runs on; see [Which Herdr](#which-herdr). The 3D deck requires WebGL 2. Session search and replies also work without it. Run this from the repository root.
 
 ```sh
 node bridge/server.mjs
 ```
 
-Then open http://127.0.0.1:4180. The bridge serves the page on localhost only, and says in the terminal which Herdr it found, or that it found none.
+Or let Herdr install and run it. The repository is a plugin of the terminal Herdr (`herdr-plugin.toml`), so with `<owner>` taken from this page's address:
+
+```sh
+herdr plugin install <owner>/herdr-world
+herdr plugin action invoke herdr-world.open
+```
+
+`herdr-world.open` starts the bridge in a Herdr tab of its own and opens the page; closing the tab stops it, and where a bridge is running already the page is only opened. `herdr-world.demo` does the same with the made-up fleet. Nothing is built, and nothing starts by itself. The plugin runs `node`, so Node 22 or later has to be on the path Herdr was started with.
+
+Started from the repository, open http://127.0.0.1:4180. The bridge serves the page on localhost only, and says in the terminal which Herdr it found, or that it found none.
 
 The first run needs no setup: without a `fleet.json` the bridge uses `fleet.example.json` and stands this machine at the hub under its own host name, beside four made-up machines that stay dark. Which machines sit where in the hangar, how many berths each bay has, the pool of ships and the launchers offered for new sessions are set in `fleet.json`: copy `fleet.example.json` to `fleet.json` and put your own machines in it. `fleet.json` stays out of git.
 
@@ -184,6 +193,8 @@ Use `node tests/run.mjs fast` for the bridge and session interface. Use `node te
 
 For the optional browser checks, run `node tests/browser.mjs` with Playwright and Chromium available. `PLAYWRIGHT_MODULE` can point to an existing Playwright module entry file and `CHROMIUM` to a browser executable. These tests start a loopback bridge with a temporary home, simulated panes and a stand-in CLI. No running Herdr session is needed.
 
+`node tests/package.mjs` packs herdr-world as npm would, runs the demo from the unpacked copy and asks it for every file the page names, so a file missing from the package fails there. `.github/workflows/ci.yml` runs the whole suite, the ship checker and that check on macOS and Linux.
+
 You can also run the tests and ship checker directly.
 
 ```sh
@@ -207,6 +218,7 @@ The first runs every `*.test.mjs` file that git tracks or would add. The second 
 
 - [PRODUCT.md](PRODUCT.md): what the product is and does today.
 - [world/ships/contract.md](world/ships/contract.md): the ship contract.
+- [docs/listing.md](docs/listing.md): the texts for the plugin marketplace and awesome-herdr, not yet submitted.
 
 ## Licence and credits
 

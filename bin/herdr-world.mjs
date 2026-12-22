@@ -5,7 +5,7 @@
 //   herdr-world demo         the hangar over a made-up fleet; needs no Herdr
 //   herdr-world check        what the running bridge sees, one line per machine
 //   herdr-world service ...  start it at every login: install, status, restart, remove, update
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -16,6 +16,7 @@ const HELP = [
   '  demo       start it on a made-up fleet: 5 machines, 20 sessions, no Herdr needed',
   '  check      print what the running bridge sees, one line per machine',
   '  service    run it at every login: install, status, restart, remove or update', '',
+  '  --open          start: open the browser too; one that is running already is only opened',
   '  --port <port>   the port to serve on (start: 4180; demo: the first free one from 4280)',
   '  --no-open       demo: do not open the browser',
   '  --version, --help',
@@ -36,8 +37,14 @@ if (args.includes('--port')) {
 }
 
 // The bridge and its two helpers are run as they always were, as commands of their own.
-function hand(file, rest) {
-  const child = spawn(process.execPath, [at(file), ...rest], { stdio: 'inherit', env: { ...process.env, ...(port && { PORT: String(port) }) } });
+function hand(file, rest, onLine = null) {
+  // A Herdr plugin's command is told which herdr is the one it runs in.
+  const herdr = process.env.HERDR_BIN ?? process.env.HERDR_BIN_PATH;
+  const child = spawn(process.execPath, [at(file), ...rest], { stdio: ['inherit', onLine ? 'pipe' : 'inherit', 'inherit'], env: { ...process.env, ...(herdr && { HERDR_BIN: herdr }), ...(port && { PORT: String(port) }) } });
+  child.stdout?.on('data', (chunk) => {
+    process.stdout.write(chunk);
+    onLine(String(chunk));
+  });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => child.kill(signal));
   child.on('close', (code, signal) => process.exit(signal ? 0 : code));
 }
@@ -45,6 +52,30 @@ function hand(file, rest) {
 function browse(url) {
   const [command, ...rest] = process.platform === 'darwin' ? ['open', url] : ['xdg-open', url];
   spawn(command, rest, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+}
+
+// Start the bridge and open the page, or only open it where one is running already.
+async function open() {
+  const url = 'http://127.0.0.1:' + (port ?? (Number(process.env.PORT) || 4180));
+  const page = await fetch(url, { signal: AbortSignal.timeout(5000) }).then((answer) => answer.text()).catch(() => '');
+  if (page.includes('herdr-world')) {
+    console.log('herdr-world is running already at ' + url);
+    browse(url);
+    return;
+  }
+  let opened = false;
+  hand('bridge/server.mjs', [], (line) => {
+    if (opened || !line.includes(url)) return;
+    opened = true;
+    browse(url);
+  });
+}
+
+// An action of the Herdr plugin (herdr-plugin.toml): open the pane that runs the bridge.
+function plugin(entry) {
+  if (!['hangar', 'demo'].includes(entry)) fail('the plugin has no pane ' + entry);
+  const { status } = spawnSync(process.env.HERDR_BIN_PATH ?? 'herdr', ['plugin', 'pane', 'open', '--plugin', process.env.HERDR_PLUGIN_ID ?? 'herdr-world', '--entrypoint', entry], { stdio: 'inherit' });
+  process.exitCode = status ?? 1;
 }
 
 async function demo() {
@@ -69,10 +100,12 @@ async function demo() {
 
 const major = Number(process.versions.node.split('.')[0]);
 const command = args[0]?.startsWith('-') ? args[0] : args.shift() ?? 'start';
-if (major < 20) fail('herdr-world needs Node 20 or later; this is Node ' + process.versions.node);
+if (major < 22) fail('herdr-world needs Node 22 or later; this is Node ' + process.versions.node);
 else if (command === '--help' || command === '-h' || command === 'help') console.log(HELP);
 else if (command === '--version' || command === '-V') console.log('herdr-world ' + JSON.parse(readFileSync(at('package.json'), 'utf8')).version);
 else if (command === 'demo') await demo().catch((error) => fail(error.message));
+else if (command === 'start' && flag('--open')) await open();
+else if (command === 'plugin' && args.length === 1) plugin(args[0]);
 else if (command === 'start' && !args.length) hand('bridge/server.mjs', []);
 else if (command === 'check') hand('bridge/check.mjs', args);
 else if (command === 'service') hand('bridge/service.mjs', args);
