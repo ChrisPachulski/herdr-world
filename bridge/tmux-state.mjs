@@ -85,8 +85,10 @@ function claudeState(lines, screen) {
     while (top >= 0 && !RULE.test(lines[top])) top -= 1;
     return { status: 'blocked', mark: markOf(lines.slice(0, Math.max(0, top))) };
   }
-  // A list of answers inside the box or under it is neither a prompt nor a question known here.
-  if (asksIn(lines.slice(box.over + 1, box.under)) || asksIn(lines.slice(box.under + 1))) return { status: 'unknown', mark: '' };
+  // A list of answers inside the box, under it or just over it is neither a prompt nor a
+  // question known here.
+  const near = [lines.slice(box.over + 1, box.under), lines.slice(box.under + 1), lines.slice(Math.max(0, box.over - 14), box.over)];
+  if (near.some(asksIn)) return { status: 'unknown', mark: '' };
   const working = digest(screen).working !== null || lines.slice(box.under + 1).some((line) => INTERRUPT.test(line));
   if (working) return { status: 'working', mark: '' };
   // Stopped by its owner, it says so over the box: that is standing by, not a finished turn.
@@ -95,7 +97,10 @@ function claudeState(lines, screen) {
 }
 
 // Codex: the line it draws while it works, and the line the owner types on.
-const CODEX_WORKING = /^\s?[•◦]\s.+\((?:\d+[hm] )*\d+s\b[^)]*\)/;
+// The working line is its own: a bullet at the left edge, what it is on, and how long it has
+// been at it in brackets, with what else is going on after a dot. Nothing Codex keeps in the
+// conversation ends that way.
+const CODEX_WORKING = /^\u2022 \S.*\((?:\d+h )?(?:\d+m )?\d+s(?: \u2022 [^)]*)?\)(?:\s+\u00b7.*)?$/;
 const CODEX_TYPING = /^\u203a(?:\s|$)/;
 const CODEX_ASKING = /\b(?:press enter to confirm or esc to cancel|enter to submit answer)\b/i;
 
@@ -115,9 +120,10 @@ function codexState(lines) {
     while (last >= 0 && !(/^\S/.test(lines[last]) && !POINTED.test(lines[last]) && !NUMBERED.test(lines[last]))) last -= 1;
     return { status: 'blocked', mark: markOf(lines.slice(0, last + 1)) };
   }
-  const over = lines.slice(Math.max(0, at - 8), at);
-  if (asksIn(over) || over.some((line) => CODEX_ASKING.test(line))) return { status: 'unknown', mark: '' };
-  const working = over.some((line) => CODEX_WORKING.test(line) && INTERRUPT.test(line)) || under.some((line) => INTERRUPT.test(line));
+  // Between the working line and the composer Codex lists what is queued, which can be long.
+  const over = lines.slice(Math.max(0, at - 40), at);
+  if (asksIn(lines.slice(Math.max(0, at - 8), at)) || over.some((line) => CODEX_ASKING.test(line))) return { status: 'unknown', mark: '' };
+  const working = over.some((line) => CODEX_WORKING.test(line)) || under.some((line) => INTERRUPT.test(line));
   if (working) return { status: 'working', mark: '' };
   const stopped = over.some((line) => /^■\s+Conversation interrupted\b/.test(line));
   return { status: 'idle', mark: '', stopped };
