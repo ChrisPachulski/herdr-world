@@ -1729,7 +1729,7 @@ async function api(req, res, url) {
         if (done.changed) return changed();
         if (!done.sent) {
           machine.nextPoll = 0;
-          send(res, 409, { code: done.none ? 'no_such_answer' : 'answer_not_reached', error: done.none ? 'That key answers nothing on its screen now. Check it again.' : 'Its list did not move to that answer, so nothing was sent. Answer it in its terminal.' });
+          send(res, 409, { code: done.none ? 'no_such_answer' : 'answer_not_reached', error: done.none ? 'That key answers nothing on its screen now. Check it again.' : 'Its pointer was not seen to reach that answer, so nothing was answered. Try once more, or answer it in its terminal.' });
           return;
         }
       }
