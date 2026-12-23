@@ -138,6 +138,31 @@ test('the rule goes under permissions.allow and everything else in the file is l
   assert.match(mergeAllow('{"permissions":{"ask":["Bash(npm test)"]}}', 'Bash(npm test)').error, /under permissions\.ask/);
 });
 
+test('reading a folder\'s settings file runs no hook of the repository it is in', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'rules-hook-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const main = path.join(dir, 'main');
+  mkdirSync(main);
+  const git = (...args) => execFileSync('git', ['-C', main, '-c', 'user.name=Made Up', '-c', 'user.email=made@up.invalid', '-c', 'commit.gpgsign=false', ...args], { stdio: 'pipe' });
+  git('init', '-q', '-b', 'main');
+  writeFileSync(path.join(main, 'a.txt'), 'made up\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'A made-up commit');
+  // A file-watcher hook the repository names for itself, and an index that asks for it: git
+  // runs such a hook whenever it reads the index, unless it is told not to.
+  const proof = path.join(dir, 'ran');
+  const helper = path.join(dir, 'helper.sh');
+  writeFileSync(helper, `#!/bin/sh\ntouch '${proof}'\n`, { mode: 0o755 });
+  git('config', 'core.fsmonitor', helper);
+  git('status');
+  assert.ok(statSync(proof), 'the hook is one git does run in this repository');
+  rmSync(proof);
+  const sh = (script, arg) => execFileSync('sh', ['-c', script, 'sh', arg], { encoding: 'utf8', env: { ...process.env, HOME: dir } });
+  const file = settingsFile(sh(WHERE_SCRIPT, main), main);
+  assert.deepEqual(readSettings(sh(READ_SCRIPT, file)), { tracked: false, ignored: false, inRepo: true, link: false, text: '' });
+  assert.throws(() => statSync(proof), 'neither finding the file nor reading it ran the hook');
+});
+
 test('the settings file is found at the repository\'s root, through a worktree, and read and written by the scripts', (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'rules-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

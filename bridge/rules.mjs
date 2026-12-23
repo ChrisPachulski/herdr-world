@@ -165,11 +165,14 @@ export function settingsFile(out, folder) {
 }
 
 // The file as it stands, and what git and the folder say of it, run by sh with the file as its
-// first argument. The file's own text comes last, to the end of what is printed.
+// first argument. The file's own text comes last, to the end of what is printed. git is told not
+// to run the repository's own file-watcher hook, which it would on any read of the index: a
+// folder an agent works in is not trusted to run code for the bridge (bridge/facts.mjs).
 export const READ_SCRIPT = `d=$(dirname -- "$1"); r=$(dirname -- "$d")
-echo "--tracked"; (cd -- "$r" 2>/dev/null && GIT_OPTIONAL_LOCKS=0 git ls-files --error-unmatch .claude/settings.local.json >/dev/null 2>&1 && echo yes || echo no)
-echo "--ignored"; (cd -- "$r" 2>/dev/null && GIT_OPTIONAL_LOCKS=0 git check-ignore -q .claude/settings.local.json 2>/dev/null && echo yes || echo no)
-echo "--inrepo"; (cd -- "$r" 2>/dev/null && GIT_OPTIONAL_LOCKS=0 git rev-parse --git-dir >/dev/null 2>&1 && echo yes || echo no)
+g() { GIT_OPTIONAL_LOCKS=0 git --no-optional-locks -c core.fsmonitor=false "$@"; }
+echo "--tracked"; (cd -- "$r" 2>/dev/null && g ls-files --error-unmatch .claude/settings.local.json >/dev/null 2>&1 && echo yes || echo no)
+echo "--ignored"; (cd -- "$r" 2>/dev/null && g check-ignore -q .claude/settings.local.json 2>/dev/null && echo yes || echo no)
+echo "--inrepo"; (cd -- "$r" 2>/dev/null && g rev-parse --git-dir >/dev/null 2>&1 && echo yes || echo no)
 echo "--link"; if [ -L "$d" ] || [ -L "$1" ]; then echo yes; else echo no; fi
 echo "--text"; cat -- "$1" 2>/dev/null; true
 `;
