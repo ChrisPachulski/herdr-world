@@ -216,6 +216,9 @@ function claude({ lines: all, styled }) {
   // Hints that belong to another kind of dialog: the screen was read while it was being drawn.
   if (/\.md\b/.test(hints.words) !== (kind === 'plan') || (/tab to amend/.test(hints.words) && kind !== 'permission') || (/to (?:navigate|select|submit|toggle|switch)/.test(hints.words) && kind !== 'ask' && !pictured)) return none;
   if (login >= 0 && lines.slice(login + 1, list.first).some((line) => !blank(line))) return none;
+  // Only a question has a picture beside its answers. In any other dialog what looks like one is an
+  // answer's own words, a command's with a bar in it, and the answer is not read with a hole in it.
+  if (kind !== 'ask' && !pictured && rows.some((row) => [row.at, ...row.under].some((at) => lines[at] !== all[at]))) return none;
   const quiet = styled && login < 0 ? inkAt(lines[hints.at], indent(lines[hints.at].text)) : null;
   const options = rows.map((row) => {
     let label = [lines[row.at].text];
@@ -341,16 +344,22 @@ function codex({ lines, styled }) {
   while (last >= 0 && blank(lines[last])) last -= 1;
   const list = listEnding(lines, last, [2], '›');
   if (!list || list.topless || list.rows.filter((row) => row.on).length !== 1) return none;
+  let torn = false;
   const options = list.rows.map((row) => {
     const [label, ...rest] = row.label.split(/\s{2,}/);
     const under = row.under.map((at) => lines[at].text);
     const deep = rest.length > 0 && under.every((text) => indent(text) > row.words + label.length);
+    if (rest.length > 0 && under.length > 0 && !deep) torn = true;
     return {
       key: String(row.number),
       label: join([' '.repeat(row.words) + label, ...(deep ? [] : under)], width),
       detail: join([...rest, ...(deep ? under : [])], width),
     };
   });
+  // An answer with words set apart on its row that also goes on under its own start: a second
+  // column, or an answer with two spaces in it, a command's, that the pane broke. Which words come
+  // after which cannot be told, so it is not read.
+  if (torn) return none;
   // The dialog begins under the last line of what went before, which Codex marks at its start.
   let top = list.first - 1;
   while (top >= 0 && !CODEX_PAST.test(lines[top].text) && !lines[top].text.startsWith('›')) top -= 1;
