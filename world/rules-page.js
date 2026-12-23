@@ -12,18 +12,20 @@ const make = (tag, words, kind) => {
 };
 const many = (n, what) => n + ' ' + what + (n === 1 ? '' : 's');
 
-// What stands beside a question: { head, lines }, or null when there is nothing to say. What the
-// agents have changed is said only on a card for one session, since each has its own folder.
+// What stands beside a question: { head, lines }, or null when there is nothing to say. The branch
+// an agent is on and what it has changed (bridge/facts.mjs) are said only on a card for one
+// session, since each has its own folder. They are the repository's own words, put as text.
 export function adviceWords(card) {
   const advice = card.dialog?.advice;
   if (!advice || card.dialog.sure === false || card.dialog.typing !== undefined) return null;
   const answer = advice.answer && card.answers.find((item) => item.key === advice.answer);
   const { changed } = advice;
   const more = changed ? changed.files - changed.names.length : 0;
+  const on = typeof changed?.branch === 'string' ? 'On ' + (changed.branch || 'no branch') + (changed.ahead ? ', ' + many(changed.ahead, 'commit') + ' not pushed' : '') + '. ' : '';
   const lines = [
     [answer && 'Suggested: ' + answer.say + '.', advice.why].filter(Boolean).join(' '),
     advice.touches,
-    changed && card.to.length === 1 && (changed.files ? 'Changed in its folder so far: ' + many(changed.files, 'file') + ', ' + changed.added + ' lines in and ' + changed.removed + ' out (' + changed.names.join(', ') + (more > 0 ? ' and ' + more + ' more' : '') + ').' : 'Nothing changed in its folder so far.'),
+    changed && card.to.length === 1 && on + (changed.files ? 'Changed in its folder so far: ' + (changed.atLeast ? 'at least ' : '') + many(changed.files, 'file') + ', ' + changed.added + ' lines in and ' + changed.removed + ' out (' + changed.names.join(', ') + (more > 0 ? ' and ' + more + ' more' : '') + ').' : 'Nothing changed in its folder so far.'),
     advice.thinking && 'Asking Claude',
   ].filter(Boolean);
   return lines.length ? { head: !!answer, lines } : null;
@@ -44,7 +46,7 @@ export function scoreWords({ score, ahead, rules, approved, since }) {
 
 const LEVELS = [
   ['off', 'off', 'No suggestions. Nothing is worked out or read for them.'],
-  ['log', 'your past answers', 'What you answered before to the same thing, and what the agent has changed in its folder. Nothing leaves your machines.'],
+  ['log', 'your past answers', 'What you answered before to the same thing, and the branch the agent is on and what it has changed in its folder. Nothing leaves your machines.'],
   ['claude', 'and Claude', 'For a question your past answers cannot speak to, Claude Haiku is sent the question, what it would run, the folder and the names of the changed files, on your own account, at most 40 times an hour.'],
 ];
 const PICKED = 'A suggestion is words beside a question. It never picks or sends an answer.';

@@ -257,7 +257,16 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - **Suggested answers** are advice and are off until the owner turns them on, for that machine, in
   Systems on the desk: off, your past answers, or those and Claude. Turned on, a line under a
   question's answers says which one the owner has always given to the very same command, and how
-  often, and what the agent has changed in its folder so far. With Claude, a question the log
+  often, and, on a card for one session, the branch its folder is on, the commits not pushed and
+  what the agent has changed there so far (`bridge/facts.mjs`). The folder is read once for a
+  question, while it waits, one folder of a machine at a time and for at most fifteen seconds, with
+  git alone over the path the rules use (another machine's over its ssh); a folder is never
+  trusted to run code for the bridge, so git takes no locks and runs no file-watcher hook, hook,
+  pager, external diff or text converter of the repository's, and a repository whose own settings
+  name a filter is not read at all. A read that fails says nothing, and the demo reads no folder.
+  Assumptions, not yet the owner's decisions: these facts stay part of suggested answers, so
+  with those off no folder is read; the branch and the commits not pushed are not sent to
+  Claude. With Claude, a question the log
   cannot speak to goes to Claude Haiku with what it would run, the folder and the names of the
   changed files, at most 40 times an hour, and what the command touches comes back with it. A
   suggestion is no button: it never picks, sends or moves an answer. A yes is never suggested to
