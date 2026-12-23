@@ -252,7 +252,7 @@ export const mouthUnder = (x) => (Math.abs(x) <= MOUTH.half ? 0 : Math.max(0, MO
 // to hold them; its middle stands that much further from the corridor's end.
 export const WARDROBE = (() => {
   const r = 6.5;
-  return { at: [WEST_END[0] - 0.05 - r, WEST_END[1]], r, tall: 9, gallery: LEVEL + 3.6, column: 0.42, stair: 2.45, a0: Math.PI / 2, turn: 1.6 * Math.PI, inner: 3.4, bridge: 1.1, rail: r - 0.4, door: 3.0, swing: 1.45 };
+  return { at: [WEST_END[0] - 0.05 - r, WEST_END[1]], r, tall: 9, gallery: LEVEL + 3.6, column: 0.42, stair: 2.45, a0: Math.PI / 2, turn: 1.6 * Math.PI, inner: 3.4, under: 0.7, bridge: 1.1, rail: r - 0.4, door: 3.0, swing: 1.45 };
 })();
 // How far in from the walls the clothes reach: the rails less the widest hem, a frock's.
 const HEMS = WARDROBE.rail - 0.41;
@@ -986,9 +986,10 @@ export const AREAS = [
       // Past the stair's top step the bridge's floor is drawn only from its inner end out (BRIDGE_FROM).
       ...[[BRIDGE_STEP, { floor: spiralY }], [BRIDGE_WAY, { y: WARDROBE.gallery }]].map(([[from, to], high]) => ({ kind: 'rect', at: inWardrobe(topOfStair - 0.12, (from + to) / 2), half: [WARDROBE.bridge - 0.02 - CLEAR, (to - from) / 2], turn: topOfStair - 0.12, ...high, holes: [{ kind: 'ring', at: WARDROBE.at, r0: 0, r1: BRIDGE_FROM, a0: topOfStair, a1: topOfStair + 1 }] })),
       { kind: 'ring', at: WARDROBE.at, r0: WARDROBE.inner + 0.08 + CLEAR, r1: HEMS - CLEAR, y: WARDROBE.gallery },
-      // The floor between the clothes and, past the stair's foot, out from under its treads.
+      // The floor between the clothes and, past the stair's foot, out from under its treads as far
+      // round as they stand too low to walk beneath (`under`, a share of the way up).
       { kind: 'circle', at: WARDROBE.at, r: HEMS - CLEAR, y: LEVEL, holes: [
-        { kind: 'ring', at: WARDROBE.at, r0: 0, r1: WARDROBE.stair + 0.02 + CLEAR, a0: WARDROBE.a0, a1: WARDROBE.a0 + WARDROBE.turn + 0.25 },
+        { kind: 'ring', at: WARDROBE.at, r0: 0, r1: WARDROBE.stair + 0.02 + CLEAR, a0: WARDROBE.a0, a1: WARDROBE.a0 + WARDROBE.turn * WARDROBE.under },
         { kind: 'ring', at: WARDROBE.at, r0: WARDROBE.stair - 0.09 - CLEAR, r1: WARDROBE.stair + 0.02 + CLEAR, a0: WARDROBE.a0 - 0.2, a1: WARDROBE.a0 },  // by the handrail's foot
       ] },
       // In through the doors, clear of their open leaves.
