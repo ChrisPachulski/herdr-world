@@ -74,6 +74,10 @@ test('advice is said in words beside the card, and a card with none, or with adv
   assert.equal(wordsOf(bare), wordsOf(told), 'so an answer picked before it came still stands');
   assert.deepEqual(adviceWords(told), { head: true, lines: ['Suggested: 1 Yes. You have said yes to this command 3 times, and never no.', 'Changed in its folder so far: 3 files, 4 lines in and 1 out (a.js, b.js and 1 more).'] });
   assert.equal(adviceWords({ ...told, dialog: ask({ advice: { answer: '7', why: '' } }) }), null, 'an answer the card does not have is not named');
+  const on = (changed) => adviceWords({ ...told, dialog: ask({ advice: { answer: null, why: '', changed } }) }).lines;
+  assert.deepEqual(on({ branch: 'feature/x', ahead: 2, files: 1, names: ['a.js'], added: 4, removed: 0 }), ['On feature/x, 2 commits not pushed. Changed in its folder so far: 1 file, 4 lines in and 0 out (a.js).']);
+  assert.deepEqual(on({ branch: '', ahead: 0, files: 0, names: [], added: 0, removed: 0 }), ['On no branch. Nothing changed in its folder so far.']);
+  assert.match(on({ branch: '<b>main</b>', ahead: 1, files: 400, names: ['a.js'], added: 1, removed: 1, atLeast: true })[0], /^On <b>main<\/b>, 1 commit not pushed\. Changed in its folder so far: at least 400 files, .* and 399 more\)\.$/, 'a repository\'s words stay words: the desk puts each line as text');
   const [two] = deskCards(fleet(agent('tower/w1:p1', 1, ask({ advice })), agent('studio/w1:p1', 2, ask({ advice }))));
   assert.equal(adviceWords(two).lines.length, 1, 'each of several has a folder of its own');
 });
