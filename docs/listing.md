@@ -30,3 +30,5 @@ Its pull request checklist also asks for `python3 scripts/sync-counts.py` and `n
 ## npm
 
 `package.json` has `"private": true`, so `npm publish` refuses. Before publishing: choose a name that is free on npm, remove that line, and add `repository`.
+
+The release workflow (`.github/workflows/release.yml`) publishes a tag's tarball to npm only when the repository variable `NPM_PUBLISH` is `yes` and there is a secret `NPM_TOKEN` (Settings, Secrets and variables, Actions). Until the owner sets both, a release is the GitHub release and its tarball and nothing more.

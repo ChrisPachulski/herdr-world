@@ -223,6 +223,8 @@ For the optional browser checks, run `node tests/browser.mjs` with Playwright an
 
 `node tests/package.mjs` packs herdr-world as npm would, runs the demo from the unpacked copy and asks it for every file the page names, so a file missing from the package fails there. `.github/workflows/ci.yml` runs the whole suite, the ship checker and that check on macOS and Linux.
 
+A release is cut by a tag. Give `package.json` and `herdr-plugin.toml` the new version, commit, then `git tag v0.2.0` and `git push origin v0.2.0` (the tag is `v` and that version). `.github/workflows/release.yml` refuses a tag that is not the version, runs what CI runs, packs the package and makes a GitHub release of the tag with the tarball attached and generated notes. Nothing goes to npm: that part is off until the repository variable `NPM_PUBLISH` is `yes` and there is a secret `NPM_TOKEN`, and `docs/listing.md` says what else comes first.
+
 You can also run the tests and ship checker directly.
 
 ```sh
