@@ -559,7 +559,9 @@ function drum(parent, material) {
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setAttribute('uv1', new THREE.Float32BufferAttribute(once, 2));
   geometry.setIndex(index);
-  parent.add(new THREE.Mesh(geometry, material));
+  const mesh = new THREE.Mesh(geometry, material);
+  parent.add(mesh);
+  return mesh;
 }
 
 // The dome in twelve panels that belly a little between polished ribs, a rounded cornice at its foot,
@@ -1978,7 +1980,7 @@ export function build({ scene, zones }) {
   mats.rug.map = canvasTex(LOW ? 512 : 1024, LOW ? 512 : 1024, drawRug(null));
   const pile = crew(room);
   const stands = {};
-  drum(room, mats.plaster);
+  const wall = drum(room, mats.plaster);
   roundels(pile, mats);
   floors(room, mats);
   const eye = dome(room, pile, mats);
@@ -2014,6 +2016,15 @@ export function build({ scene, zones }) {
     lamp.position.set(...spot);
     room.add(lamp);
   }
+  // What the metals mirror is made afresh the first time the wall is truly drawn: three may have made it
+  // while the room was only being got ready, when a page that skips its unseen frames (tests/rig/clock.mjs)
+  // draws nothing into it, and it would stay black.
+  let mirrored = false;
+  wall.onBeforeRender = () => {
+    if (mirrored) return;
+    mirrored = true;
+    lamped?.dispose();
+  };
   // The room's shade in its creases and corners, on all but what is thinner or closer-folded than its
   // cells (the curtains' folds are shaded in their own drawing, the dome, wall, floor and metals by
   // their light), baked from its own surfaces but for the doors' leaves, the turning oculus and what
