@@ -1,5 +1,5 @@
 // The two doors at the corridors' ends, the wardrobe's pair and the zero room's, given real leaves in
-// place of their first flat ones: the wardrobe's of dark planks with round brass push bars and ringed
+// place of their first flat ones: the wardrobe's of dark planks with round brass bars and ringed
 // lights, the zero room's of copper sheet pressed into rimmed dishes, faint lilac light between them.
 // Each keeps its own groups, so the rooms move them as before. Their surfaces are baked in
 // blender/hall/hall.py; at the lowest graphics level their surfaces and lights stay as they were.
@@ -8,17 +8,12 @@ import { merge } from '../../kit.js';
 import { WARDROBE, HALLS } from '../../plan.js';
 import { plain } from '../../worn.js';
 import { skinned, bare } from '../hall/relief.js';
-import { glowing, tintAt, lampLit, pushBar, pressed, DOOR_TILE } from '../../areas/corridors.js';
+import { glowing, tintAt, lampLit, pressed, DOOR_TILE } from '../../areas/corridors.js';
 
 const COPPER_TILE = [0.8, 0.8];                     // metres the copper's surface covers (hall.py PRESSED)
 
-// A lipped ring `r` round, standing `proud` off a face looking along +z.
-function lip(r, proud) {
-  const profile = [[r, 0], [r * 0.97, proud * 0.75], [r * 0.88, proud], [r * 0.78, proud * 0.85], [r * 0.72, proud * 0.2]];
-  return new THREE.LatheGeometry(profile.map(([a, b]) => new THREE.Vector2(a, b)), 18).rotateX(Math.PI / 2);
-}
-
-// The wardrobe's leaves: each hinge carries its slab, two brass bands and a light on either face.
+// The wardrobe's leaves: each hinge carries its slab, two brass bands and a light on either face. Its
+// room is within a few triangles of its budget, so each bar is a bare half round and each ring is drawn.
 function wardrobe(zone) {
   const hinges = new Set();
   zone?.traverse((o) => { if (o.isMesh && o.geometry.type === 'CircleGeometry' && o.material.color?.getHexString() === 'e8a858') hinges.add(o.parent); });
@@ -32,12 +27,14 @@ function wardrobe(zone) {
       lampLit(slab.geometry, tintAt(x, z), DOOR_TILE, new THREE.Color('#FFB870').multiplyScalar(0.55));
       slab.material = planks;
     }
-    const at = eyes[0].position;
-    const front = [...bands.flatMap((band) => pushBar(WARDROBE.door * 0.39, 0, band.position.y, 0.024)), lip(0.13, 0.03).translate(0, at.y, 0.024)];
-    const both = [...front.map((g) => g.clone().rotateY(Math.PI)), ...front].map((g) => g.translate(at.x, 0, 0));
+    const bars = bands.flatMap((band) => [0, Math.PI].map((turn) => new THREE.CylinderGeometry(0.026, 0.026, WARDROBE.door * 0.39, 3, 1, true, -Math.PI / 2, Math.PI).rotateZ(Math.PI / 2).translate(0, 0, 0.024).rotateY(turn).translate(band.position.x, band.position.y, 0)));
     for (const band of bands) hinge.remove(band);
-    merge(hinge, both, bands[0].material);
-    if (!plain) for (const eye of eyes) eye.material = pressed('#F0A850');
+    merge(hinge, bars, bands[0].material);
+    if (plain) continue;
+    for (const eye of eyes) {
+      eye.material = pressed('#F0A850', true);
+      eye.scale.setScalar(1.45);
+    }
   }
 }
 
@@ -48,9 +45,9 @@ function lilacs() {
     pen.fillRect(0, 0, w, h);
     pen.globalCompositeOperation = 'lighter';
     for (const [cx, cy] of [[0.5, 0], [0, 0.5], [1, 0.5], [0.5, 1]]) {
-      const g = pen.createRadialGradient(cx * w, cy * h, 0, cx * w, cy * h, w * 0.2);
-      g.addColorStop(0, 'rgba(150,104,190,0.55)');
-      g.addColorStop(0.45, 'rgba(120,80,160,0.2)');
+      const g = pen.createRadialGradient(cx * w, cy * h, 0, cx * w, cy * h, w * 0.24);
+      g.addColorStop(0, 'rgba(84,92,196,0.55)');
+      g.addColorStop(0.5, 'rgba(70,74,160,0.2)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       pen.fillStyle = g;
       pen.fillRect(0, 0, w, h);
@@ -66,9 +63,12 @@ function zero(zone) {
   zone?.traverse((o) => { if (o.userData?.k && o.userData.base) leaves.push(o); });
   if (bare || leaves.length !== 2) return;
   const [x, z] = HALLS.south.at(-1);
-  const tint = tintAt(x, z).lerp(new THREE.Color('#FFD8B0'), 0.5);
-  const copper = glowing(skinned(std('#B8B0A8', { rough: 0.36, metal: 0.25 }), 'copper'));
+  const tint = new THREE.Color('#FFEAD4').multiplyScalar(1.2);
+  const copper = glowing(skinned(std('#8E8680', { rough: 0.45, metal: 0.2 }), 'copper'));
   const lilac = lilacs();
+  const [low, high] = [[0, 1.12], [1.58, 2.5]].map(([a, b]) => new THREE.CylinderGeometry(0.034, 0.034, b - a, 10).translate(0, (a + b) / 2 - 1.25, 0).toNonIndexed());
+  const bars = new THREE.BufferGeometry();
+  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) bars.setAttribute(name, new THREE.Float32BufferAttribute([...low.attributes[name].array, ...high.attributes[name].array], size));
   for (const leaf of leaves) {
     const slab = leaf.children.find((o) => o.geometry?.type === 'ExtrudeGeometry');
     if (!slab) continue;
@@ -77,10 +77,10 @@ function zero(zone) {
     const lights = new THREE.Mesh(slab.geometry, lilac);
     lights.name = 'tardis-zero-door-lights';
     leaf.add(lights);
-    // The bar where the leaves meet, round.
+    // The bar where the leaves meet, round, and parted by the seal it runs into.
     for (const bar of leaf.children.filter((o) => o.geometry?.type === 'BoxGeometry')) {
       bar.geometry.dispose();
-      bar.geometry = new THREE.CylinderGeometry(0.034, 0.034, 2.5, 10);
+      bar.geometry = bars.clone();
     }
   }
 }
