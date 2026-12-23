@@ -327,7 +327,9 @@ was its first.
   sends at once to one session; to several it only picks, and a second press sends. Esc
   drops a pick or leaves the desk and never answers. Each session's answer is sent on its
   own through the same door as the window's, so the bridge checks it against that session's
-  question as it stands and refuses the one that has changed. When a card moves or its
+  question as it stands and refuses the one that has changed. The desk says which answer was
+  picked, never which key: the bridge reads that pane again, walks its highlight to the
+  answer and sends the answer's own number (`bridge/dialog/answer.mjs`). When a card moves or its
   question changes, picks are dropped and its answers are dead for 0.6 seconds, as in the
   window. While a page is open the bridge reads each waiting question again every 8 seconds,
   since a question can change without Herdr counting a change of state.
@@ -610,8 +612,9 @@ Built 2026-12-22 as `bridge/herdr-tmux.mjs`; the bridge and the page are unchang
   or, when it is the pane in front of an attached terminal, is not typed into at all.
 - Other machines are listed in `tmux/machines.json` in the keep folder and reached over
   plain ssh, one call a question, with nothing but tmux and `ps` needed there.
-- Checked on Linux with tmux 3.4: the bridge's tests pass over a real tmux server with
-  scripted panes (`node tests/run.mjs tmux`). Each of the eleven browser checks has passed
+- Checked on Linux with tmux 3.4: the bridge's tests passed over a real tmux server with
+  scripted panes (`node tests/run.mjs tmux`) before the new answer path was merged in; since
+  then 472 of 485 pass and the answer tests do not (see Not built yet). Each of the eleven browser checks has passed
   over tmux, nine in one run of all eleven and the other two, which ran out of time there
   waiting for the 3D deck on a machine with no graphics card, when run alone.
   The reader gives the expected state on the 10 real Claude Code screens in the repository
@@ -677,12 +680,6 @@ and windows as it renames Herdr's.
   no time of their own.
   A wait is the exception since 2026-12-22: it keeps its start through a restart, from the
   log of waits.
-- Between the bridge's last look at a waiting question and Herdr delivering the key there is
-  still the length of one Herdr call, and Herdr has no "send only if nothing changed". A
-  question that changes in that gap gets the answer meant for the one before it. The bridge
-  reads the pane back after every key and sends the answer's own number last
-  (`bridge/dialog/answer.mjs`), so the gap is one pane's read and not a whole machine's
-  snapshot; it cannot be shut from the bridge alone.
 - The log does not know which answer a question got when it was answered in the terminal
   itself, so those answers support no standing rule.
 - The reader takes a command from a Claude Code Bash prompt only. Rules for edits, fetches
@@ -750,6 +747,35 @@ and windows as it renames Herdr's.
 - That the takes on disk are byte for byte what the scripts make now has been checked
   (`build.py --check`) for 96 of the 240 since the last tuning: every engine, and all of the
   Kestrel's, the Lancer's and the Twinhull's. All 96 were the same.
+- Where the jobs of 2026-12-22 meet, since they were merged into one build on 2026-12-23:
+  - Standing rules take a command from the earlier reader's lines ("Bash command", the
+    command, what it is for). The reader the bridge now uses gives what an agent wants to do
+    as one joined line without that title, so no question logged from now on yields a rule
+    until `bridge/rules.mjs` reads the new shape. Nothing wrong is proposed meanwhile: none is.
+  - Over tmux an answer from the page is not shown to work. `node tests/run.mjs tmux` ran 485
+    tests: 472 passed, 8 failed and 2 were cancelled, all in the answer and log-of-waits
+    tests. The tests' tmux agent does not move its highlight for an arrow key, and the answer
+    path now walks the highlight and reads it back; the tmux stand-in's own last check of the
+    screen, pointer included, has not been tried against that walk on a real agent.
+  - The live line is given only to the terminal Herdr in a known version, and each picture it
+    brings is held to the adapter's checks, but it still speaks to Herdr's socket by itself
+    (`bridge/line.mjs`, `bridge/far.mjs`). On herdr-core and over tmux there is no line and
+    every machine is polled. A newer Herdr whose socket answers differently is not caught by
+    the adapter until a picture fails its checks.
+  - On a live line one program is still started when an agent stops: the desk's read of its
+    folder, by `sh` here and over an ssh of its own on another machine.
+  - In the demo the desk shows no folder facts, proposes and writes no rule, asks for no
+    suggestion and keeps no audition take. The desk on the demo fleet has not been opened in
+    a browser.
+  - When OpenCode's highlight has only been moved, the desk shows the bridge's words for it
+    on the card as a failed send; it has no words of its own for "press again".
+  - The desk's browser checks were changed for the new answer path (the bridge may send a
+    move before the number) and have not been run since. The line's fault and measure runs
+    (`tests/sim`) have not been run since either: their questions are now laid out as Claude
+    Code's, and the page says which answer.
+  - CI runs the fast and full suites and the browser checks. It does not run the bridge's
+    tests over tmux, the proving ground or the foundry's Python tests, and the package's file
+    list has not been checked against the 22 MB of takes the foundry added under `world/`.
 
 ## Brand Commitments
 
