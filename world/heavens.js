@@ -99,6 +99,46 @@ export function bakeSky(renderer, look, size = 1024) {
   return target.texture;
 }
 
+// ---- weather ----
+
+// A world's clouds, drawn once into a cube as one height a direction, 0 clear to 1 the tallest:
+// fronts drawn out by the turning and curled by the wind, broken finer and finer. `cover` is how
+// much of the world they hide, `streak` how far they are drawn out along its latitudes. The
+// shell (cloudShell) stands them up from it and the ground takes their shadow from it.
+export function bakeWeather(renderer, { seed = 0, cover = 0.7, streak = 1.6 }, size = 1024) {
+  const material = new THREE.ShaderMaterial({
+    uniforms: { seed: { value: seed }, cover: { value: cover }, streak: { value: streak } },
+    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+uniform float seed; uniform float cover; uniform float streak; varying vec3 vDir;
+${NOISE}
+void main() {
+  vec3 d = normalize(vDir);
+  vec3 s = d + seed;
+  vec3 wind = vec3(fbm(s * 2.3), fbm(s * 2.3 + 5.2), fbm(s * 2.3 + 9.7)) - 0.5;
+  vec3 curl = vec3(fbm(s * 9.0 + 1.7), fbm(s * 9.0 + 6.1), fbm(s * 9.0 + 3.3)) - 0.5;
+  vec3 q = s + 0.55 * wind + 0.07 * curl;
+  q.y *= streak;
+  float f = 0.58 * fbm(q * 3.4) + 0.27 * fbm(q * 13.0 + 4.0) + 0.15 * fbm(q * 47.0 + 8.0);
+  float low = mix(0.62, 0.36, cover);
+  gl_FragColor = vec4(smoothstep(low, low + 0.26, f), 0.0, 0.0, 1.0);
+}`,
+    side: THREE.BackSide,
+    depthWrite: false,
+  });
+  const target = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, format: THREE.RedFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const room = new THREE.Scene();
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), material);
+  room.add(ball);
+  const tone = renderer.toneMapping;
+  renderer.toneMapping = THREE.NoToneMapping;
+  new THREE.CubeCamera(0.1, 100, target).update(renderer, room);
+  renderer.toneMapping = tone;
+  ball.geometry.dispose();
+  material.dispose();
+  return target;
+}
+
 // ---- stars and suns ----
 
 // Steady stars (nothing out here makes them twinkle), each its own size, brightness and
@@ -417,8 +457,8 @@ function gasMap() {
 // with this world's own `deep`, `mid` and `pale` and `storm`; darker poles; noise finer still
 // for a ship close over it. `seed` gives each world its own face of the one picture: turned in
 // longitude, flipped north for south, its latitudes stretched. `turb` how wild the belts are;
-// `air` its rim glow.
-export function gasMaterial(light, { deep, mid, pale, storm, air, turb = 1, seed = 0, moons = 2 }) {
+// `air` its rim glow, `edge` how much of it, for a world whose air is a shell of its own.
+export function gasMaterial(light, { deep, mid, pale, storm, air, turb = 1, seed = 0, moons = 2, edge = 1 }) {
   const frac = (x) => x - Math.floor(x);
   const face = seed === 0 ? [0, 0, 1] : [frac(seed * 0.618), frac(seed * 0.37) > 0.5 ? 1 : 0, 0.8 + 0.45 * frac(seed * 0.73)];
   return new THREE.ShaderMaterial({
@@ -432,13 +472,14 @@ export function gasMaterial(light, { deep, mid, pale, storm, air, turb = 1, seed
       stormColor: { value: new THREE.Color(storm) },
       air: { value: new THREE.Color(air) },
       turb: { value: turb },
+      edge: { value: edge },
       seed: { value: seed },
     },
     vertexShader: `
 varying vec2 vUv;
 ${BODY_VERTEX.replace('void main() {', 'void main() {\n  vUv = uv;')}`,
     fragmentShader: `
-uniform vec3 deep; uniform vec3 mid; uniform vec3 pale; uniform vec3 stormColor; uniform vec3 air; uniform float turb; uniform float seed;
+uniform vec3 deep; uniform vec3 mid; uniform vec3 pale; uniform vec3 stormColor; uniform vec3 air; uniform float turb; uniform float seed; uniform float edge;
 uniform sampler2D gasMap; uniform float mapped; uniform vec3 face;
 varying vec2 vUv; varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
 ${NOISE}
@@ -477,7 +518,7 @@ void main() {
   float ndl = dot(n, sun);
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
   float behind = pow(max(dot(-v, sun), 0.0), 3.0);
-  vec3 col = cloud * (0.012 + 1.05 * lit) + air * sunColor * rim * (0.06 + 1.3 * smoothstep(-0.25, 0.6, ndl) + 1.6 * behind);
+  vec3 col = cloud * (0.012 + 1.05 * lit) + air * sunColor * rim * edge * (0.06 + 1.3 * smoothstep(-0.25, 0.6, ndl) + 1.6 * behind);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`,
@@ -513,6 +554,9 @@ export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet =
   return new THREE.ShaderMaterial({
     uniforms: {
       ...light,
+      overhead: { value: null },                     // the clouds standing over it (bakeWeather), whose shadow it takes
+      overcast: { value: 0 },                        // 1 when it has them
+      drift: { value: 0 },                           // how far they have turned past the ground, radians
       map: { value: map },
       air: { value: new THREE.Color(air) },
       thick: { value: thick },
@@ -532,15 +576,18 @@ export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet =
       dunes: { value: wear.dunes },
     },
     vertexShader: `
+uniform vec3 sun; varying vec3 vSun;
 varying vec2 vUv; varying vec3 vT1; varying vec3 vT2; varying vec3 vEast; varying vec3 vNorth;
 ${BODY_VERTEX.replace('void main() {', `void main() {
   vUv = uv;${GROUND_VERTEX}
+  vSun = transpose(mat3(modelMatrix)) * sun;
   vec3 o1 = normalize(cross(normalize(position), vec3(0.0, 1.0, 0.0) + 0.0001));
   vT1 = normalize(mat3(modelMatrix) * o1);
   vT2 = normalize(mat3(modelMatrix) * cross(normalize(position), o1));`)}`,
     fragmentShader: `
 uniform sampler2D map; uniform vec3 air; uniform float thick; uniform float wet; uniform float molten; uniform float clouds; uniform float seed;
 uniform float rough; uniform float pits; uniform float cities;
+uniform samplerCube overhead; uniform float overcast; uniform float drift; varying vec3 vSun;
 uniform vec4 wear; uniform vec3 lineTint; uniform float belts; uniform float calm; uniform float dunes;
 varying vec2 vUv; varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vT1; varying vec3 vT2;
 ${NOISE}
@@ -584,7 +631,7 @@ void main() {
   float caldera = wear.w * molten * groundMapped * smoothstep(0.025, 0.06, sunk) * smoothstep(0.45, 0.6, noise(o * 9.0 + 3.0));   // only some craters are live
   ground = mix(ground, ground * lineTint, clamp(gm.b * wear.z * land, 0.0, 1.0));
   vec3 n = normalize(vNormal);
-  vec3 nb = normalize(n - 0.05 * slope * mix(1.0, 0.6, wear.x * groundMapped) * (1.0 - 0.75 * calm * groundMapped) - wear.x * land * grad);
+  vec3 nb = normalize(n - 0.05 * slope * (1.0 - 0.6 * overcast * wet) * mix(1.0, 0.6, wear.x * groundMapped) * (1.0 - 0.75 * calm * groundMapped) - wear.x * land * grad);
   vec3 v = normalize(cameraPosition - vWorld);
   vec3 lit = daylight(n, v, vWorld, 0.22, 0.12, ${moon ? 'true' : 'false'});
   // The slope's own light against the smooth sphere's: low sun draws long relief.
@@ -594,6 +641,14 @@ void main() {
   vec3 c = vec3(o.x, o.y * 2.6, o.z);
   float weather = fbm(c * 3.2 + vec3(fbm(o * 2.0) * 2.0));
   float cover = clouds * smoothstep(0.5, 0.72, weather) * (0.75 + 0.5 * fbm(o * 20.0));
+  // The shadow of the clouds that stand over it, thrown away from the sun.
+  vec3 above = normalize(vObj + vSun * 0.016 / max(dot(vObj, normalize(vSun)), 0.25));
+  above.xz = vec2(cos(drift) * above.x - sin(drift) * above.z, sin(drift) * above.x + cos(drift) * above.z);
+  lit *= 1.0 - 0.62 * overcast * smoothstep(0.05, 0.6, textureLod(overhead, above, 1.5).r);
+  // Under real clouds a living world is seen through its air: deep seas, muted land.
+  vec3 deepSea = ground * vec3(0.2, 0.42, 0.62);
+  vec3 muted = mix(vec3(dot(ground, vec3(0.3, 0.55, 0.15))), ground, 0.55) * vec3(0.62, 0.66, 0.6);
+  ground = mix(ground, mix(muted, deepSea, sea0), overcast * wet);
   float glint = pow(max(dot(reflect(-sun, n), v), 0.0), 70.0) * sea * (1.0 - cover);
   lit = mix(lit, lit / max(0.001, clamp((0.08 + max(dot(nb, sun), 0.0)) / (0.08 + max(dot(n, sun), 0.0)), 0.0, 2.2)), cover);   // cloud tops are smooth
   ground = mix(ground, vec3(0.92, 0.94, 0.97), clamp(cover, 0.0, 0.92));
@@ -610,7 +665,7 @@ void main() {
   vec3 night = vec3(1.0, 0.68, 0.34) * cities * dark * coast * region * towns * (1.0 - 0.85 * cover) * 0.9;
   float starlight = 0.018 * (0.6 + 0.4 * max(dot(nb, normalize(v + vec3(0.0, 0.6, 0.0))), 0.0));   // the sky's own faint light on the night side
   vec3 col = ground * (starlight + 1.05 * lit) + sunColor * glint * 1.4 * length(lit)
-    + air * sunColor * rim * thick * 0.35 * (0.05 + 1.2 * smoothstep(-0.25, 0.6, ndl) + 1.5 * behind)
+    + air * sunColor * rim * thick * 0.35 * (1.0 - 0.75 * overcast) * (0.05 + 1.2 * smoothstep(-0.25, 0.6, ndl) + 1.5 * behind)
     + ground * hot * 1.3 * (1.0 - 0.7 * clamp(length(lit), 0.0, 1.0))
     + vec3(1.0, 0.42, 0.1) * (smoothstep(0.6, 0.95, gm.b) * wear.w * molten * 0.7 + caldera) * (1.0 - smoothstep(0.0, 0.35, length(lit)))   // the fissures' and calderas' own glow, plainest on the night side
     + night;
@@ -659,6 +714,89 @@ void main() {
   });
 }
 
+// ---- clouds ----
+
+// A world's clouds as a layer with depth: a shell from `inner` to `outer` (world units; `radius`
+// is the ground's), each line of sight followed through it in steps, cloud wherever the weather
+// (bakeWeather) stands taller than the step. So they hide one another, stand off the ground as
+// the ship goes over, and shade themselves away from the sun. Returns the mesh; give it its
+// weather with `material.uniforms.weather`.
+export function cloudShell(light, { radius, inner, outer, tint = '#F4F7FC', shade = '#6E7E98', thick = 1, moons = 2, steps = 18 }) {
+  const toSun = new THREE.Vector3();
+  const back = new THREE.Quaternion();
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      ...light,
+      weather: { value: null },
+      toSun: { value: toSun },
+      radius: { value: radius },
+      inner: { value: inner },
+      outer: { value: outer },
+      tint: { value: new THREE.Color(tint) },
+      shadeTint: { value: new THREE.Color(shade) },
+      thick: { value: thick },
+    },
+    vertexShader: 'varying vec3 vAt; varying vec3 vEye; varying vec3 vWorld; varying mat3 vTurn; void main() { vAt = position; vTurn = mat3(modelMatrix); vEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `
+uniform samplerCube weather; uniform vec3 toSun; uniform float radius; uniform float inner; uniform float outer; uniform vec3 tint; uniform vec3 shadeTint; uniform float thick;
+varying vec3 vAt; varying vec3 vEye; varying vec3 vWorld; varying mat3 vTurn;
+${NOISE}
+${SHADE(moons)}
+void main() {
+  vec3 rd = normalize(vAt - vEye);
+  float b = dot(vEye, rd);
+  float c = dot(vEye, vEye);
+  float d = b * b - (c - outer * outer);
+  if (d <= 0.0) discard;
+  float t0 = max(-b - sqrt(d), 0.0);
+  float di = b * b - (c - inner * inner);
+  float t1 = di > 0.0 ? -b - sqrt(di) : -b + sqrt(d);
+  if (t1 <= t0) discard;
+  float ds = (t1 - t0) / float(${steps});
+  vec3 first = normalize(vEye + rd * t0);
+  float slant = max(-dot(rd, first), 0.05);
+  float lod = clamp(log2(t0 / radius / slant) + 1.0, 0.0, 6.0);
+  float fray = (0.6 * noise(first * 260.0) + 0.4 * noise(first * 610.0) - 0.5) * exp(-lod);     // the finest wisps, near by only
+  float start = 0.5 + 0.5 * (hash(vec3(gl_FragCoord.xy, 1.0)) - 0.5);
+  float open = 1.0; vec3 sum = vec3(0.0);
+  for (int i = 0; i < ${steps}; i++) {
+    vec3 p = vEye + rd * (t0 + ds * (float(i) + start));
+    float far = length(p);
+    vec3 o = p / far;
+    float h = (far - inner) / (outer - inner);
+    float tall = textureLod(weather, o, lod).r;
+    float body = clamp((tall + 0.22 * fray * step(0.01, tall) - h) * 3.0, 0.0, 1.0);
+    if (body <= 0.0) continue;
+    float held = 1.0 - exp(-body * thick * ds / (outer - inner) * 5.0);
+    // Cloud between here and the sun, near by and further off.
+    float veiled = max(textureLod(weather, o + toSun * 0.009, lod + 0.5).r - h, 0.0) + 0.7 * max(textureLod(weather, o + toSun * 0.024, lod + 1.5).r - h - 0.15, 0.0);
+    float lift = exp(-1.7 * veiled) * (0.72 + 0.28 * h);
+    sum += open * held * mix(shadeTint, tint, lift);
+    open *= 1.0 - held;
+    if (open < 0.02) break;
+  }
+  float cover = 1.0 - open;
+  if (cover < 0.004) discard;
+  vec3 at = vTurn * first;
+  float up = dot(at, sun);
+  float edge = clamp((outer - sqrt(max(c - b * b, 0.0))) / (outer - inner), 0.0, 1.0);
+  float seen = cover * edge * edge * mix(0.45, 1.0, smoothstep(-0.2, 0.05, up));     // melting into the air at the world's edge; by night the towns show through
+  float day = smoothstep(-0.1, 0.3, up) * ringShade(vWorld) * moonsShade(vWorld);
+  float dusk = exp(-pow((up - 0.05) / 0.13, 2.0));
+  vec3 lit = sunColor * day * mix(vec3(1.0), vec3(1.15, 0.72, 0.5), dusk) + sun2Color * max(dot(at, sun2), 0.0) + 0.012;
+  gl_FragColor = vec4(sum / cover * lit * 1.05, seen);
+  #include <colorspace_fragment>
+}`,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(outer * 1.003, 128, 64), material);   // a little over, so its flat facets never cut into the layer
+  mesh.renderOrder = -1;                             // under the air and the ring
+  mesh.onBeforeRender = () => toSun.copy(light.sun.value).applyQuaternion(mesh.getWorldQuaternion(back).invert());
+  return mesh;
+}
+
 // ---- air ----
 
 // A world's air: a shell from `inner` (the ground) to `outer`, lit where the sun reaches it and
@@ -691,12 +829,12 @@ void main() {
   float di = b * b - (dot(ro, ro) - inner * inner);
   if (di > 0.0) { float hit = -b - sqrt(di); if (hit > 0.0) t1 = min(t1, hit); }
   if (t1 <= t0) discard;
-  float scale = (outer - inner) * 0.24;
-  float ds = (t1 - t0) / 12.0;
+  float ds = (t1 - t0) / 18.0;
   float day = 0.0; float dusk = 0.0;
-  for (int i = 0; i < 12; i++) {
+  for (int i = 0; i < 18; i++) {
     vec3 p = ro + rd * (t0 + ds * (float(i) + 0.5));
-    float dens = exp(-max(length(p) - inner, 0.0) / scale);
+    float x = clamp((length(p) - inner) / (outer - inner), 0.0, 1.0);
+    float dens = (0.13 * exp(-x / 0.1) + 0.27 * exp(-x / 0.34)) * (1.0 - x) * (1.0 - x);   // a bright skin on the ground, and a haze thinning a long way out to nothing
     float l = dot(normalize(p), sun);
     day += dens * smoothstep(-0.22, 0.35, l);
     dusk += dens * exp(-pow(l / 0.16, 2.0));
@@ -705,7 +843,8 @@ void main() {
   dusk *= ds / (outer - inner);
   float mu = dot(rd, sun);
   float phase = 0.7 * (1.0 + mu * mu) + 2.2 * pow(max(mu, 0.0), 10.0);
-  vec3 col = (tint * day + vec3(1.0, 0.42, 0.16) * dusk * 0.35) * sunColor * phase * power;
+  vec3 white = mix(sunColor, vec3(dot(sunColor, vec3(0.3, 0.59, 0.11))), 0.65);     // the air keeps its own colour under a red sun
+  vec3 col = (tint * white * day + vec3(1.0, 0.42, 0.16) * sunColor * dusk * 0.35) * phase * power;
   col = 1.0 - exp(-col);                            // bright where the path is long, never past white
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>

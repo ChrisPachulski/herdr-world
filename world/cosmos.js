@@ -10,7 +10,7 @@
 import { THREE, canvasTex } from '../storyboard/rig.js';
 import { dice, seedOf, moonOf, paintWorld } from './systems.js';
 import { T } from './deck.js';
-import { bakeSky, steadyStars, sunGlow, lightOf, gasMaterial, groundMaterial, airShell, ringTexture, ringGeometry, ringMaterial, rockSwarm } from './heavens.js';
+import { bakeSky, bakeWeather, steadyStars, sunGlow, lightOf, gasMaterial, groundMaterial, cloudShell, airShell, ringTexture, ringGeometry, ringMaterial, rockSwarm } from './heavens.js';
 
 const SKY = 16000;                                  // how far off the sky is drawn; nothing in a system is further
 export const DEPTH = { near: 1, far: 44000 };       // what the camera must see while it is out here
@@ -93,7 +93,7 @@ const RELIEF = { rocky: [0.8, 0.7], desert: [0.9, 0.3], ice: [0.45, 0.5], lava: 
 // A body's surface, drawn to the hangar's standard: gas worlds on the sphere itself, solid ones
 // from their painted map with finer ground worked in.
 function surfaceOf(body, light, { moon = false, wide = 2048 } = {}) {
-  if (GAS.has(body.kind)) return gasMaterial(light, { ...cloudsOf(body.kind, body.hue), air: hsl(AIR_HUE[body.kind] ?? body.hue, 0.8, 0.68), seed: (seedOf(body.seed) % 1000) / 97, moons: SHADOWS });
+  if (GAS.has(body.kind)) return gasMaterial(light, { ...cloudsOf(body.kind, body.hue), air: hsl(AIR_HUE[body.kind] ?? body.hue, 0.8, 0.68), seed: (seedOf(body.seed) % 1000) / 97, moons: SHADOWS, edge: moon ? 1 : 0.3 });
   const map = canvasTex(wide, wide / 2, (g, w, h) => paintWorld(g, w, h, body));
   return groundMaterial(light, {
     map,
@@ -101,7 +101,7 @@ function surfaceOf(body, light, { moon = false, wide = 2048 } = {}) {
     thick: moon ? THIN[body.kind] ?? 0.1 : AIR[body.kind] ?? 0.5,
     wet: body.kind === 'ocean' || body.kind === 'garden' ? 1 : 0,
     molten: body.kind === 'lava' ? 1 : 0,
-    clouds: moon ? 0 : CLOUDS[body.kind] ?? 0,
+    clouds: 0,                                     // a planet's weather is a layer of its own, over the ground
     rough: (RELIEF[body.kind] ?? [0.6, 0.4])[0] * (moon ? 0.6 : 1),
     pits: moon ? 1 : (RELIEF[body.kind] ?? [0.6, 0.4])[1],
     cities: moon ? 0 : CITIES[body.kind] ?? 0,
@@ -245,7 +245,14 @@ export function createCosmos(system) {
   axis.add(face);
   // Its air, as thick as its kind has, glowing round its edge and burning at dusk.
   const thick = AIR[planet.kind] ?? 0.5;
-  scene.add(airShell(light, { inner: planet.radius, outer: planet.radius * (1.02 + 0.05 * thick), color: hsl(AIR_HUE[planet.kind] ?? planet.hue, 0.75, 0.6), power: (0.12 + 0.7 * thick) * (GAS.has(planet.kind) ? 0.5 : 1) }));   // a gas world's clouds glow at the rim already
+  scene.add(airShell(light, { inner: planet.radius, outer: planet.radius * (1.03 + 0.08 * thick), color: hsl(AIR_HUE[planet.kind] ?? planet.hue, 0.75, 0.6), power: (0.12 + 0.7 * thick) * (GAS.has(planet.kind) ? 0.5 : 1) }));   // a gas world's clouds glow at the rim already
+  // Its weather, a layer over the ground that goes round a little faster than it.
+  const gas = GAS.has(planet.kind);
+  const cover = gas ? 0.6 : CLOUDS[planet.kind] ?? 0;
+  const paint = gas ? cloudsOf(planet.kind, planet.hue) : null;
+  const weather = cover ? cloudShell(light, { radius: planet.radius, inner: planet.radius * 1.002, outer: planet.radius * 1.013, moons: SHADOWS, thick: gas ? 0.4 : 0.8, ...(gas && { tint: paint.pale.clone().multiplyScalar(0.8), shade: paint.mid.clone().lerp(paint.deep, 0.5) }) }) : null;
+  let blown = null;
+  if (weather) axis.add(weather);
   if (ring) {
     const band = new THREE.Mesh(ringGeometry(ring.inner, ring.outer), ringMaterial(light, SHADOWS));
     band.rotation.x = -Math.PI / 2;
@@ -260,9 +267,8 @@ export function createCosmos(system) {
     if (each) moving.push(each);
   }
 
-  // A loose stream of rocks near the ship's path round the planet, in every system: some just
-  // inside it and some outside, none on it, so they drift past the windows but never into
-  // the ship. How thick it is differs from system to system.
+  // A loose stream of rocks near the ship's path round the planet, in every system: all
+  // further out than it, so they drift by overhead but never into the ship. How thick it is differs from system to system.
   {
     const r = planet.radius;
     const thick = dice(seedOf(`stream/${system.seed}`))();
@@ -270,8 +276,8 @@ export function createCosmos(system) {
       count: Math.round(70 + thick * 150),
       seed: seedOf(`stream rocks/${system.seed}`),
       ring: (rand) => {
-        const out = rand() < 0.5 ? -(0.1 + rand() * 0.3) : 0.2 + rand() * (planet.ring ? 0.08 : 0.26);   // never into a ring
-        return { far: r * (1.55 + out), lift: (rand() - 0.5) * r * 0.24, tilt: 0 };
+        const out = rand() * (planet.ring ? 0.26 : 0.4);   // over the ship's path, and never into a ring
+        return { far: r * (1.5 + out), lift: (rand() - 0.5) * r * 0.24, tilt: 0 };
       },
       size: (rand) => (rand() < 0.05 ? 7 + rand() * 9 : 0.8 + rand() * 4),
       rate: KEPLER.rate, at: r * KEPLER.at,
@@ -341,10 +347,20 @@ export function createCosmos(system) {
       if (baked) return;
       baked = bakeSky(renderer, skyLook(system), 1024);
       scene.background = baked;
+      if (!weather) return;
+      blown = bakeWeather(renderer, { seed: (seedOf(planet.seed) % 1000) / 83, cover, streak: gas ? 5 : 1.6 });
+      weather.material.uniforms.weather.value = blown.texture;
+      if (gas) return;
+      face.material.uniforms.overhead.value = blown.texture;
+      face.material.uniforms.overcast.value = 1;
     },
     tick(dt, seconds, camera) {
       sky.position.copy(camera.position);
       face.rotation.y += dt * planet.spin;
+      if (weather) {
+        weather.rotation.y += dt * planet.spin * 1.25;
+        if (!gas) face.material.uniforms.drift.value = weather.rotation.y - face.rotation.y;
+      }
       for (const each of moving) each(dt, seconds);
       bodies.forEach((body, i) => {
         if (i > 0) {
@@ -358,6 +374,7 @@ export function createCosmos(system) {
     dispose() {
       for (const swarm of keep) swarm.dispose();
       baked?.dispose();
+      blown?.dispose();
       ring?.map.dispose();
       scene.traverse((object) => {
         object.geometry?.dispose();
