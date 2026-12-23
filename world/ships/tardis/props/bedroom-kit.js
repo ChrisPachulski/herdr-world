@@ -255,23 +255,24 @@ export function curtain({ high = 2.12, tie = 1.03, reach = 0.62, pleats = 7, see
   const shade = new Float32Array((cols + 1) * (rows + 1) * 3);
   let point = 0;
   const cloth = sheet(cols, rows, (u, v) => {
-    const y = mix(high, 0.03, v);
+    const y = mix(high, 0.02, v);
     const up = clamp((y - tie) / (high - tie), 0, 1);
-    const down = clamp((tie - y) / (tie - 0.03), 0, 1);
+    const down = clamp((tie - y) / (tie - 0.02), 0, 1);
     const near = y > tie ? mix(0.05, 0.07, up) : mix(0.05, 0.02 - 0.03 * hash(seed), down);
     const far = y > tie ? 0.17 + (reach - 0.17) * (0.72 * up ** 1.15 + 0.28 * up ** 3) : 0.17 + 0.22 * Math.sin(down * Math.PI * 0.5) ** 0.8;
-    // The pleats: deep and round, narrower where the rope draws them in, wandering a little.
-    const sway = 0.35 * Math.sin(v * 5 + seed * 3) + 0.25 * Math.sin(v * 9 + seed);
+    // The pleats: one cloth in deep round folds, drawn close where the rope takes them in and standing
+    // straight to the hem.
+    const sway = 0.3 * Math.sin(v * 3 + seed * 3) * u;
     const phase = u * pleats * TAU + sway + seed * 2;
-    const wave = Math.sin(phase) + 0.28 * Math.sin(phase * 2 + 0.6 + seed) + 0.16 * Math.sin(phase * 0.5 + v * 4);
-    const deep = y > tie ? mix(0.052, 0.046, up) : mix(0.052, 0.06, down);
+    const wave = Math.sin(phase) * (0.86 + 0.14 * Math.sin(u * 5 + seed)) + 0.12 * Math.sin(phase * 0.5 + v * 2);
+    const deep = y > tie ? mix(0.046, 0.042, up) : mix(0.046, 0.05, down);
     const gather = Math.exp(-(((y - tie) / 0.09) ** 2));
-    const x = mix(near, far, u) + 0.35 * deep * Math.cos(phase) * (1 - gather) * Math.min(1, (far - near) * 2.4);
+    const x = mix(near, far, u);
     // Drawn together at the rope it is as thick as it is wide.
     const z = deep * wave * (1 - 0.15 * gather) + 0.03 * gather + 0.05 * Math.sin(Math.PI * up) * u + 0.04 * down;
     // Dark at the bottom of each fold and close under the rope, open on its crown.
-    const crown = clamp(0.5 + wave * 0.42, 0, 1);
-    const k = (0.3 + 0.8 * crown) * (1 - 0.35 * Math.exp(-(((y - tie + 0.06) / 0.1) ** 2)));
+    const crown = clamp(0.5 + wave * 0.5, 0, 1);
+    const k = (0.42 + 0.72 * crown ** 1.3) * (1 - 0.35 * Math.exp(-(((y - tie + 0.06) / 0.1) ** 2)));
     shade.set([k, k * (0.94 + 0.06 * crown), k * (0.94 + 0.06 * crown)], point);
     point += 3;
     return [x, y, z];
@@ -412,12 +413,12 @@ export function trailing(pile, { leaf, stem }, at, { heap = 90, spread = 0.24, t
       points.push([Math.sin(w) * r, y, Math.cos(w) * r]);
     }
     pile.put(stem, bar(points, 0.0025, n * 2, 3), at);
-    const leaves = Math.round(long / 0.032);
+    const leaves = Math.round(long / (size * 0.36));
     for (let i = 1; i <= leaves; i += 1) {
       const t = (i / leaves) * n;
       const j = Math.min(n - 1, Math.floor(t));
       const p = points[j].map((v, c) => mix(v, points[j + 1][c], t - j));
-      const k = seed * 100 + s * 37 + i + 1000;
+      const k = seed * 100 + s * 97 + i + 1000;
       one(p[0], p[1], p[2], a + (i % 2 ? 0.9 : -0.9) + (hash(k) - 0.5), 1.9 + 0.7 * hash(k * 3.1), size * (0.62 + 0.55 * hash(k * 5.7)) * (1 - 0.35 * (i / leaves)), k);
     }
   });
@@ -559,61 +560,94 @@ const over = (w, h, x, y, r, draw) => {
   }
 };
 
-// Sandy plaster laid with a small trowel: even in tone, its flakes and short curved ridges only just
-// lit and shaded, with a pit here and there.
-export function drawPlaster(base, light, dark, count = 1500, washes = 70, big = 1, sand = 9000) {
+// Sandy plaster laid with a small trowel: even in tone, close all over with short uneven drags of the
+// blade, small pits and grit, and a few hairline cracks wandering through it. "count" the drags to a
+// drawing, "big" their size, "cracks" how many.
+export function drawPlaster(base, light, dark, { count = 5200, big = 1, washes = 26, cracks = 3, grit = 9000 } = {}) {
   return (pen, w, h, what) => {
-    pen.fillStyle = what === 'colour' ? base : what === 'gloss' ? gloss(0.7, 0) : 'rgb(128,128,128)';
+    const colour = what === 'colour';
+    pen.fillStyle = colour ? base : what === 'gloss' ? gloss(0.7, 0) : 'rgb(128,128,128)';
     pen.fillRect(0, 0, w, h);
     for (let k = 0; k < washes; k += 1) {
-      const [x, y, r] = [hash(k * 3.1) * w, hash(k * 5.7) * h, (0.05 + 0.12 * hash(k * 7.9)) * w];
+      const [x, y, r] = [hash(k * 3.1) * w, hash(k * 5.7) * h, (0.06 + 0.16 * hash(k * 7.9)) * w];
       over(w, h, x, y, r, (px, py) => {
         const wash = pen.createRadialGradient(px, py, 0, px, py, r);
-        const ink = what === 'colour' ? (k % 2 ? light : dark) : k % 2 ? '150,150,150' : '104,104,104';
-        const a = what === 'colour' ? 0.1 : what === 'gloss' ? 0 : 0.4;
-        wash.addColorStop(0, 'rgba(' + ink + ',' + a + ')');
+        const ink = colour ? (k % 2 ? light : dark) : k % 2 ? '146,146,146' : '110,110,110';
+        wash.addColorStop(0, 'rgba(' + ink + ',' + (colour ? 0.08 : what === 'gloss' ? 0 : 0.3) + ')');
         wash.addColorStop(1, 'rgba(' + ink + ',0)');
         pen.fillStyle = wash;
         pen.fillRect(px - r, py - r, 2 * r, 2 * r);
       });
     }
-    // The trowel's flakes: each a ramp that rises to one curved edge and stops there, lit along it, a
-    // hair of shade beyond.
+    // The drags: each a crooked little ridge, shaded on one side.
+    pen.lineCap = 'round';
+    pen.lineJoin = 'round';
     for (let k = 0; k < count; k += 1) {
       const [x, y] = [hash(k * 1.31 + 3) * w, hash(k * 2.17 + 5) * h];
-      const r = (0.008 + 0.022 * hash(k * 3.7) ** 1.5) * w * big;
+      const l = (0.002 + 0.0065 * hash(k * 3.7) ** 2) * w * big;
       const a = hash(k * 4.9) * TAU;
-      const slim = 0.35 + 0.5 * hash(k * 6.1);
-      over(w, h, x, y, r * 1.3, (px, py) => {
-        pen.save();
-        pen.translate(px, py);
-        pen.rotate(a);
-        pen.scale(slim, 1);
-        const ramp = pen.createLinearGradient(-r, 0, r, 0);
-        const ink = what === 'colour' ? light : what === 'height' ? '205,205,205' : '0,110,0';
-        ramp.addColorStop(0, 'rgba(' + ink + ',0)');
-        ramp.addColorStop(1, 'rgba(' + ink + ',' + (what === 'colour' ? 0.11 : what === 'height' ? 0.46 : 0.3) + ')');
-        pen.fillStyle = ramp;
-        pen.beginPath();
-        pen.arc(0, 0, r, 0, TAU);
-        pen.fill();
-        if (what !== 'gloss') {
-          pen.strokeStyle = what === 'colour' ? 'rgba(' + dark + ',0.2)' : 'rgba(80,80,80,0.4)';
-          pen.lineWidth = Math.max(1, r * 0.09);
+      const [b, c] = [(hash(k * 6.1) - 0.5) * 1.1, (hash(k * 7.3) - 0.5) * 1.1];
+      const wide = (0.7 + 1.5 * hash(k * 8.7)) * (w / 1024) * Math.sqrt(big);
+      over(w, h, x, y, l * 3, (px, py) => {
+        for (const [ink, off] of colour ? [['rgba(' + dark + ',' + (0.12 + 0.2 * hash(k * 9.1)) + ')', wide * 0.9], ['rgba(' + light + ',' + (0.08 + 0.18 * hash(k * 5.3)) + ')', 0]] : what === 'height' ? [['rgba(66,66,66,0.6)', wide * 1.1], ['rgba(196,196,196,0.65)', 0]] : [[gloss(0.55, 0, 0.4), 0]]) {
+          pen.strokeStyle = ink;
+          pen.lineWidth = wide * 1.5;
           pen.beginPath();
-          pen.arc(r * 0.05, 0, r, -0.95, 0.95);
+          let [qx, qy] = [px, py + off];
+          pen.moveTo(qx, qy);
+          for (const t of [a, a + b, a + b + c]) { qx += Math.cos(t) * l * 0.6; qy += Math.sin(t) * l * 0.6; pen.lineTo(qx, qy); }
           pen.stroke();
         }
-        pen.restore();
       });
     }
-    // Its grain: sand, a point at a time.
-    for (let k = 0; k < sand; k += 1) {
-      const up = k % 2;
-      pen.fillStyle = what === 'colour' ? 'rgba(' + (up ? light : dark) + ',0.13)' : what === 'height' ? (up ? 'rgba(175,175,175,0.4)' : 'rgba(80,80,80,0.4)') : gloss(0.8, 0, 0.3);
-      pen.fillRect(hash(k * 1.9) * w, hash(k * 2.9) * h, 1.4, 1.4);
+    // Grit and pits.
+    for (let k = 0; k < grit; k += 1) {
+      const up = k % 3 === 0;
+      const s = (0.8 + 1.6 * hash(k * 4.3) ** 3) * (w / 1024);
+      pen.fillStyle = colour ? 'rgba(' + (up ? light : dark) + ',' + (up ? 0.16 : 0.2) + ')' : what === 'height' ? (up ? 'rgba(180,180,180,0.5)' : 'rgba(50,50,50,0.5)') : gloss(0.85, 0, 0.3);
+      pen.fillRect(hash(k * 1.9) * w, hash(k * 2.9) * h, s, s);
+    }
+    for (let k = 0; k < cracks; k += 1) {
+      let [x, y, a] = [hash(k * 11.3 + 2) * w, hash(k * 13.7 + 1) * h, hash(k * 17.1) * TAU];
+      pen.strokeStyle = colour ? 'rgba(' + dark + ',0.42)' : what === 'height' ? 'rgba(40,40,40,0.8)' : gloss(0.9, 0);
+      pen.lineWidth = 1.1 * (w / 1024);
+      pen.beginPath();
+      pen.moveTo(x, y);
+      for (let j = 0; j < 34; j += 1) {
+        a += (hash(k * 41 + j * 3.3) - 0.5) * 1.3;
+        x += Math.cos(a) * w * 0.007;
+        y += Math.sin(a) * w * 0.007;
+        pen.lineTo(x, y);
+      }
+      pen.stroke();
     }
   };
+}
+
+// Old bronze: brown in its hollows and rubbed gold in long broken streaks, which run along what it is
+// laid on (up the drawing).
+export function drawBronze(pen, w, h, what) {
+  pen.fillStyle = what === 'colour' ? '#8A5A2C' : what === 'gloss' ? gloss(0.36, 0.95) : 'rgb(128,128,128)';
+  pen.fillRect(0, 0, w, h);
+  for (let k = 0; k < 900; k += 1) {
+    const dark = k % 5 < 3;
+    const long = (0.03 + 0.16 * hash(k * 7.7) ** 2) * h;
+    const wide = (0.004 + 0.014 * hash(k * 2.9)) * w;
+    const [x, y] = [hash(k * 5.1) * w, hash(k * 6.3) * h];
+    const ink = what === 'colour' ? (dark ? '40,20,9' : '222,156,78') : what === 'gloss' ? (dark ? '0,160,230' : '0,60,255') : dark ? '96,96,96' : '156,156,156';
+    const a = what === 'colour' ? 0.14 + 0.16 * hash(k * 9.1) : 0.25;
+    over(w, h, x, y, long, (px, py) => {
+      pen.save();
+      pen.translate(px, py);
+      pen.scale(wide, long);
+      const wash = pen.createRadialGradient(0, 0, 0, 0, 0, 1);
+      wash.addColorStop(0, 'rgba(' + ink + ',' + a + ')');
+      wash.addColorStop(1, 'rgba(' + ink + ',0)');
+      pen.fillStyle = wash;
+      pen.fillRect(-1, -1, 2, 2);
+      pen.restore();
+    });
+  }
 }
 
 // Polished walnut, its grain running up the drawing: long dark and light figure, pores, a slow swirl.
@@ -688,7 +722,7 @@ export function drawDrape(pen, w, h, what) {
   }
   pen.lineCap = 'round';
   const thread = (wide, path) => {
-    const l = wide * w * 0.0062;
+    const l = wide * w * 0.0052;
     if (what === 'height') { ridge(pen, l, '225,225,225', path); return; }
     pen.strokeStyle = what === 'colour' ? 'rgba(214,158,74,0.92)' : gloss(0.42, 0.75);
     pen.lineWidth = l;
@@ -696,7 +730,7 @@ export function drawDrape(pen, w, h, what) {
     path();
     pen.stroke();
   };
-  scrolls(pen, w, h, w / 5, thread, 3);
+  scrolls(pen, w, h, w / 8, thread, 3);
   const band = w * 0.055;
   const gold = what === 'colour' ? '#9A6A2E' : what === 'gloss' ? gloss(0.45, 0.7) : 'rgb(170,170,170)';
   for (const [x, y, a, b] of [[0, 0, band, h], [w - band, 0, band, h], [0, h - band * 1.6, w, band * 1.6]]) {
@@ -738,10 +772,10 @@ export function drawQuilt(pen, w, h, what) {
     if (what === 'height') ridge(pen, step * 0.2, '40,40,40', path);
     else if (what === 'colour') { pen.strokeStyle = 'rgba(16,22,38,0.42)'; pen.lineWidth = step * 0.07; pen.beginPath(); path(); pen.stroke(); }
   }
-  scrolls(pen, w, h, w / 4, (wide, path) => {
-    if (what === 'height') { ridge(pen, step * 0.16, '30,30,30', path); pen.strokeStyle = 'rgb(200,200,200)'; pen.lineWidth = step * 0.06; pen.beginPath(); path(); pen.stroke(); return; }
+  scrolls(pen, w, h, w / 9, (wide, path) => {
+    if (what === 'height') { ridge(pen, step * 0.1, '30,30,30', path); pen.strokeStyle = 'rgb(200,200,200)'; pen.lineWidth = step * 0.06; pen.beginPath(); path(); pen.stroke(); return; }
     pen.strokeStyle = what === 'colour' ? 'rgba(206,160,86,0.95)' : gloss(0.4, 0.75);
-    pen.lineWidth = Math.max(2, w * 0.0052 * wide);
+    pen.lineWidth = Math.max(1.6, w * 0.003 * wide);
     pen.beginPath();
     path();
     pen.stroke();
@@ -751,11 +785,11 @@ export function drawQuilt(pen, w, h, what) {
 // The throw across the foot: claret silk quilted in blocks, a border of gold work down both sides.
 // One drawing to a metre along it, its width across the drawing.
 export function drawThrow(pen, w, h, what) {
-  pen.fillStyle = what === 'colour' ? '#6E2834' : what === 'gloss' ? gloss(0.6, 0) : 'rgb(190,190,190)';
+  pen.fillStyle = what === 'colour' ? '#74404A' : what === 'gloss' ? gloss(0.6, 0) : 'rgb(190,190,190)';
   pen.fillRect(0, 0, w, h);
   const side = w * 0.2;
   if (what === 'colour') {
-    pen.fillStyle = '#7C3836';
+    pen.fillStyle = '#7E4A48';
     pen.fillRect(0, 0, side, h);
     pen.fillRect(w - side, 0, side, h);
   }
@@ -769,7 +803,7 @@ export function drawThrow(pen, w, h, what) {
   for (let k = 0; k <= 6; k += 1) seam(() => { const x = mix(side, w - side, k / 6); pen.moveTo(x, 0); pen.lineTo(x, h); });
   const gold = (wide, path) => {
     if (what === 'height') { ridge(pen, w * 0.012 * wide, '235,235,235', path); return; }
-    pen.strokeStyle = what === 'colour' ? 'rgba(210,150,70,0.9)' : gloss(0.42, 0.7);
+    pen.strokeStyle = what === 'colour' ? 'rgba(196,144,78,0.8)' : gloss(0.42, 0.7);
     pen.lineWidth = w * 0.009 * wide;
     pen.beginPath();
     path();
@@ -816,16 +850,13 @@ export function drawBrocade(ground, thread) {
       pen.stroke();
     };
     const c = w / 2;
-    for (let k = 0; k < 12; k += 1) {
-      const a = (k / 12) * TAU;
-      for (const [r, s] of [[0.13, 0.05], [0.24, 0.07], [0.36, 0.08]]) {
-        const [x, y] = [c + Math.cos(a + r * 3) * r * w, c + Math.sin(a + r * 3) * r * h];
-        lay(1, () => pen.arc(x, y, s * w, a, a + 4.2));
-        lay(0.8, () => pen.arc(x, y, s * w * 0.45, a + 2, a + 7));
-      }
+    // Small scrolls close all over, round a medallion of leaves.
+    scrolls(pen, w, h, w / 7, (wide, path) => lay(0.62 * wide, path), 9);
+    for (let k = 0; k < 14; k += 1) {
+      const a = (k / 14) * TAU;
+      lay(0.7, () => { pen.moveTo(c + Math.cos(a) * w * 0.05, c + Math.sin(a) * h * 0.05); pen.quadraticCurveTo(c + Math.cos(a + 0.3) * w * 0.14, c + Math.sin(a + 0.3) * h * 0.14, c + Math.cos(a) * w * 0.22, c + Math.sin(a) * h * 0.22); pen.quadraticCurveTo(c + Math.cos(a - 0.3) * w * 0.14, c + Math.sin(a - 0.3) * h * 0.14, c + Math.cos(a) * w * 0.05, c + Math.sin(a) * h * 0.05); });
     }
-    for (const r of [0.07, 0.185, 0.3]) lay(0.9, () => pen.arc(c, c, r * w, 0, TAU));
-    for (const [x, y] of [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]]) for (const s of [0.09, 0.05]) lay(1, () => pen.arc(x * w, y * h, s * w, 0, TAU));
+    lay(0.7, () => pen.arc(c, c, 0.045 * w, 0, TAU));
     pen.strokeStyle = what === 'colour' ? '#A06A34' : what === 'gloss' ? gloss(0.5, 0.5) : 'rgb(230,230,230)';
     pen.lineWidth = w * 0.02;
     pen.strokeRect(0, 0, w, h);
@@ -834,13 +865,13 @@ export function drawBrocade(ground, thread) {
 
 // The travelling trunk's hide: near-black brown, scuffed pale at random, cracked and rubbed.
 export function drawHide(pen, w, h, what) {
-  pen.fillStyle = what === 'colour' ? '#54331F' : what === 'gloss' ? gloss(0.46, 0) : 'rgb(128,128,128)';
+  pen.fillStyle = what === 'colour' ? '#3C2316' : what === 'gloss' ? gloss(0.46, 0) : 'rgb(128,128,128)';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 120; k += 1) {
     const [x, y, r] = [hash(k * 1.7) * w, hash(k * 3.3) * h, (0.03 + 0.1 * hash(k * 5.1)) * w];
     over(w, h, x, y, r, (px, py) => {
       const wash = pen.createRadialGradient(px, py, 0, px, py, r);
-      const ink = what === 'colour' ? (k % 2 ? '96,58,30' : '18,9,5') : what === 'gloss' ? (k % 2 ? '0,90,0' : '0,170,0') : k % 2 ? '150,150,150' : '100,100,100';
+      const ink = what === 'colour' ? (k % 2 ? '70,42,24' : '12,6,4') : what === 'gloss' ? (k % 2 ? '0,90,0' : '0,170,0') : k % 2 ? '150,150,150' : '100,100,100';
       wash.addColorStop(0, 'rgba(' + ink + ',0.28)');
       wash.addColorStop(1, 'rgba(' + ink + ',0)');
       pen.fillStyle = wash;
@@ -851,7 +882,7 @@ export function drawHide(pen, w, h, what) {
   for (let k = 0; k < 90; k += 1) {
     let [x, y] = [hash(k * 7.1) * w, hash(k * 8.3) * h];
     let a = hash(k * 9.7) * TAU;
-    pen.strokeStyle = what === 'colour' ? 'rgba(146,92,50,0.35)' : what === 'gloss' ? gloss(0.75, 0, 0.6) : 'rgba(60,60,60,0.7)';
+    pen.strokeStyle = what === 'colour' ? 'rgba(140,92,56,0.42)' : what === 'gloss' ? gloss(0.75, 0, 0.6) : 'rgba(60,60,60,0.7)';
     pen.lineWidth = w * 0.0024;
     pen.beginPath();
     pen.moveTo(x, y);
@@ -867,7 +898,7 @@ export function drawHide(pen, w, h, what) {
 
 // Sixteen leather backs side by side, two rows of eight: raised bands, gilt rules and tooling, a
 // title's label, the leather rubbed pale down its joints.
-const LEATHERS = ['#7A2A20', '#8E4426', '#7A5230', '#3C4A3A', '#32445A', '#6A2424', '#A06C3A', '#52341F', '#9A4630', '#465A48', '#5A3444', '#8A6032', '#6E3222', '#3C5062', '#94602F', '#3A4038'];
+const LEATHERS = ['#5E2A22', '#70402C', '#6E5238', '#3C4234', '#2E3C50', '#582428', '#886644', '#4C3426', '#6E3E2E', '#465240', '#4A323C', '#785C3E', '#5E3426', '#36485C', '#7C5A38', '#363A3C'];
 export function drawSpines(pen, w, h, what) {
   const [cw, ch] = [w / 8, h / 2];
   for (let k = 0; k < SPINES; k += 1) {
@@ -922,19 +953,30 @@ export function drawChina(pen, w, h, what) {
   pen.fillRect(0, 0, w, h);
   if (what !== 'colour') return;
   pen.lineCap = 'round';
-  scrolls(pen, w, h, w / 5, (wide, path) => {
-    pen.strokeStyle = 'rgba(44,64,124,0.82)';
-    pen.lineWidth = w * 0.011 * wide;
+  scrolls(pen, w, h, w / 10, (wide, path) => {
+    pen.strokeStyle = 'rgba(40,66,140,0.8)';
+    pen.lineWidth = w * 0.007 * wide;
     pen.beginPath();
     path();
     pen.stroke();
   }, 5);
-  for (let k = 0; k < 22; k += 1) for (let q = 0; q < 6; q += 1) {
-    const [x, y] = [hash(k * 2.3) * w, hash(k * 4.1) * h];
-    pen.fillStyle = k % 3 ? 'rgba(60,84,150,0.8)' : 'rgba(150,72,50,0.65)';
-    pen.beginPath();
-    pen.ellipse(x + Math.cos((q / 6) * TAU) * w * 0.02, y + Math.sin((q / 6) * TAU) * w * 0.02, w * 0.016, w * 0.008, (q / 6) * TAU, 0, TAU);
-    pen.fill();
+  // Flowers set close, each ringed with leaves, and dots between.
+  for (let k = 0; k < 40; k += 1) {
+    const [x, y] = [hash(k * 2.3) * w, ((k + 0.5) / 40) * h];
+    const s = w * (0.02 + 0.016 * hash(k * 5.3));
+    over(w, h, x, y, s * 3, (px, py) => {
+      for (const [n, out, long, wide, ink] of [[7, 1.5, 0.9, 0.36, 'rgba(58,92,170,0.85)'], [6, 0.7, 0.62, 0.42, 'rgba(26,44,110,0.92)']]) for (let q = 0; q < n; q += 1) {
+        const a = (q / n) * TAU + k;
+        pen.fillStyle = ink;
+        pen.beginPath();
+        pen.ellipse(px + Math.cos(a) * s * out, py + Math.sin(a) * s * out, s * long, s * wide, a, 0, TAU);
+        pen.fill();
+      }
+      pen.fillStyle = '#EDE6DA';
+      pen.beginPath();
+      pen.arc(px, py, s * 0.3, 0, TAU);
+      pen.fill();
+    });
   }
 }
 
@@ -956,9 +998,9 @@ export function drawRope(pen, w, h, what) {
 
 // A plaid of slate blue crossed with russet, cream lines between, in a twill.
 export function drawPlaid(pen, w, h, what) {
-  pen.fillStyle = what === 'colour' ? '#56607A' : 'rgb(128,128,128)';
+  pen.fillStyle = what === 'colour' ? '#565E6C' : 'rgb(128,128,128)';
   pen.fillRect(0, 0, w, h);
-  if (what === 'colour') for (const [ink, at, wide] of [['164,76,38,0.72', 0, 0.2], ['24,26,40,0.6', 0.4, 0.1], ['164,76,38,0.5', 0.6, 0.07], ['236,214,170,0.75', 0.29, 0.022], ['236,214,170,0.65', 0.79, 0.022], ['120,44,28,0.6', 0.84, 0.09]]) {
+  if (what === 'colour') for (const [ink, at, wide] of [['142,86,56,0.6', 0, 0.2], ['34,36,46,0.5', 0.4, 0.1], ['150,112,74,0.5', 0.6, 0.09], ['214,190,150,0.6', 0.29, 0.022], ['214,190,150,0.5', 0.79, 0.022], ['110,58,42,0.5', 0.84, 0.09]]) {
     pen.fillStyle = 'rgba(' + ink + ')';
     pen.fillRect(at * w, 0, wide * w, h);
     pen.fillRect(0, at * h, w, wide * h);
@@ -983,14 +1025,14 @@ export function lampedRoom() {
     const lat = ((j + 0.5) / h - 0.5) * Math.PI;
     for (let i = 0; i < w; i += 1) {
       const lon = ((i + 0.5) / w) * TAU;
-      const rgb = lat > 0 ? [0.2 - 0.07 * lat, 0.115 - 0.035 * lat, 0.07 - 0.015 * lat] : [0.1, 0.055, 0.032];
+      const rgb = lat > 0 ? [0.075 - 0.02 * lat, 0.04 - 0.01 * lat, 0.022 - 0.003 * lat] : [0.04, 0.02, 0.011];
       for (const [row, off] of [[0.36, 0], [0.18, 0.5], [0.02, 0], [-0.13, 0.5], [-0.26, 0]]) {
         const u = (lon / TAU) * 25 + off;
         const d = Math.hypot((u - Math.round(u)) * (TAU / 25), (lat - row) * 1.1);
-        const k = d < 0.045 ? 1 : Math.exp(-(((d - 0.045) / 0.03) ** 2)) * 0.6;
-        rgb[0] += 3.6 * k;
-        rgb[1] += 2.2 * k;
-        rgb[2] += 1.15 * k;
+        const k = d < 0.045 ? 1 : Math.exp(-(((d - 0.045) / 0.018) ** 2)) * 0.6;
+        rgb[0] += 4.2 * k;
+        rgb[1] += 2.5 * k;
+        rgb[2] += 1.2 * k;
       }
       const eye = Math.exp(-(((Math.PI / 2 - lat) / 0.3) ** 2));
       rgb[0] += 1.3 * eye;

@@ -412,9 +412,9 @@ export const ZERO = { at: [0, SOUTH_END[1] - 0.05 - 5], r: 5, field: 1.17, lift:
 // The bedroom's writing desk under the round window, its chair before it, and the trunk at the bed's
 // foot: where each stands from the room's middle and half its size, the trunk's long side across the bed.
 export const BEDROOM = {
-  desk: { at: [ZERO.at[0] - 0.02, ZERO.at[1] - 4.42], half: [1.06, 0.31] },
+  desk: { at: [ZERO.at[0] - 0.02, ZERO.at[1] - 4.42], half: [1.22, 0.31] },
   seat: { at: [ZERO.at[0] - 0.02, ZERO.at[1] - 3.5], r: 0.32 },
-  trunk: { at: [ZERO.at[0] - 1.05, ZERO.at[1] - 1.5], half: [0.24, 0.48] },
+  trunk: { at: [ZERO.at[0] - 1.0, ZERO.at[1] - 1.52], half: [0.23, 0.46], turn: -0.5 },
 };
 // The zero field holds whoever walks into it up off the floor, highest at its middle.
 const fieldY = (x, z) => {
@@ -1126,7 +1126,7 @@ export const AREAS = [
     name: 'Bedroom and zero room',
     zone: 'zero',
     origin: [ZERO.at[0], LEVEL, ZERO.at[1]],
-    budget: 200000,                                 // (40,000 before its rims, posts, curtains, bedding, books and carpentry were cut in the round) the dressed bedroom, with the modelled wingback and lamp read after it is built
+    budget: 232000,                                 // (200,000 before its curtains, plants, trunk and doorway were gone over; 40,000 before its rims, posts, curtains, bedding, books and carpentry were cut in the round) the dressed bedroom, with the modelled wingback and lamp read after it is built
     lights: 4,                                      // the oculus, the bed's lamp, the tea table's and the desk's
     spawn: { at: [0, LEVEL, ZERO.at[1] + 3.5], facing: 0 },
     shapes: [
@@ -1146,13 +1146,13 @@ export const AREAS = [
       // The shelf of books round the wall, the wingback chair before it and the little table by it
       // (zero.js reading).
       { kind: 'ring', at: ZERO.at, r0: 4.42 - CLEAR, r1: ZERO.r, a0: 1.95 - 0.1, a1: 2.75 + 0.1 },
-      { at: [ZERO.at[0] + 3.25 * Math.sin(2.35), ZERO.at[1] + 3.25 * Math.cos(2.35)], r: 0.72 + CLEAR },
+      { at: [ZERO.at[0] + 3.25 * Math.sin(2.35), ZERO.at[1] + 3.25 * Math.cos(2.35)], r: 0.84 + CLEAR },
       { at: [ZERO.at[0] + 3.4 * Math.sin(1.93), ZERO.at[1] + 3.4 * Math.cos(1.93)], r: 0.31 + CLEAR },
       // The writing desk under the window and its chair, and the trunk at the bed's foot (zero.js).
       { at: BEDROOM.desk.at, half: [BEDROOM.desk.half[0] + CLEAR, BEDROOM.desk.half[1] + CLEAR] },
       { at: BEDROOM.seat.at, r: BEDROOM.seat.r + CLEAR },
-      { at: [BEDROOM.desk.at[0] - 0.98, BEDROOM.desk.at[1] + 0.04], r: 0.28 + CLEAR },     // the plant trailing over the desk's end
-      { at: BEDROOM.trunk.at, half: [BEDROOM.trunk.half[0] + CLEAR, BEDROOM.trunk.half[1] + CLEAR] },
+      { at: [BEDROOM.desk.at[0] - 1.12, BEDROOM.desk.at[1] + 0.04], r: 0.28 + CLEAR },     // the plant trailing over the desk's end
+      { at: BEDROOM.trunk.at, half: [BEDROOM.trunk.half[0] + 0.06 + CLEAR, BEDROOM.trunk.half[1] + 0.04 + CLEAR], turn: BEDROOM.trunk.turn },
     ],
     anchors: {
       door: { at: [0, LEVEL, ZERO.at[1] + ZERO.r], facing: 0 },
@@ -1222,7 +1222,7 @@ export const BUDGET = {
   wardrobe: 291000,                                 // (238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 125000,                                  // the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
   pool: 31000,                                      // the hall, the water and its lamps, and the modelled palms and bench read after it is built (22,000 before; 1,000 over the zone's own 30,000 so the whole room's sum holds)
-  zero: 200000,                                     // 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round
+  zero: 232000,                                     // (200,000 before its curtains, plants, trunk and doorway were gone over) 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round
   under: 30000,
   seen: 346000,                                     // 295,000 before the wardrobe's first gallery was packed with coats; 165,000 before the corridors' frames, coral and doors, and the wardrobe's clothes, were modelled
 };
