@@ -95,9 +95,7 @@ test('the clothes on the rails, the dress form, the hat stand and the outfits gi
   const coats = [];
   scene.traverse((child) => child.name === 'wardrobe-coats' && coats.push(child));
   assert.equal(coats.length, 8, 'one mesh for each cut');
-  const hung = coats.reduce((sum, mesh) => sum + mesh.count, 0);
-  // (Turned to face the room, fewer coats fill the same rail than did side on.)
-  assert.ok(hung > 160, 'the rails are full (' + hung + ' coats)');
+  assert.ok(coats.reduce((sum, mesh) => sum + mesh.count, 0) > 200, 'the rails are full');
   let old = 0;
   scene.traverse((child) => { if (child.name === 'tardis-wardrobe-front-row' || child.name === 'standin') old += 1; });
   assert.equal(old, 0, 'no hand-built coat or outfit is left');
