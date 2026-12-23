@@ -245,7 +245,7 @@ def frame():
         h = h - 0.005 * np.exp(-(sd / 0.0028) ** 2) + 0.0022 * step(0, -0.006, sd)
     mitre = np.minimum.reduce([np.abs(x - j) for j in JOINTS])
     h = h - 0.003 * np.exp(-(mitre / 0.0025) ** 2)
-    bite = 0.0065 + 0.006 * np.clip(0.6 * ragged + 0.6 * patchy, -0.9, 2.4)
+    bite = 0.0024 + 0.0062 * np.clip(0.75 * ragged + 0.6 * patchy, -0.4, 2.2)
     chip = step(0.8, 1.15, bite / np.maximum(bevel, 1e-4))
     chip = np.maximum(chip, step(3.2, 3.4, ragged + 0.45 * patchy))
     worn = step(0.5, 1.0, (0.0035 + 0.003 * ragged) / np.maximum(rim, 1e-4)) * step(-0.2, 0.9, patchy)
@@ -254,10 +254,10 @@ def frame():
         c = np.ones((hh, w, 3), np.float32) * lin('#9A9F8A')
         c = c * (1 + 0.06 * patchy + 0.05 * fine + 0.04 * mm(0.02, 0.2, 16))[..., None]
         c = over(c, lin('#666A56'), 0.2 * step(0.2, 2.2, mm(0.02, 0.5, 17, 1.6)))
-        c = over(c, lin('#A06E26') * (1 + 0.10 * patchy + 0.10 * fine)[..., None], 0.95 * ochre)
+        c = over(c, lin('#A67C2C') * (1 + 0.10 * patchy + 0.10 * fine)[..., None], 0.95 * ochre)
         dirt = 0.6 * np.exp(-side / 0.014) + 0.5 * np.exp(-np.clip(LONG - x, 0, 9) / 0.12) + 0.5 * np.exp(-rim / 0.007) + 0.4 * np.exp(-mitre / 0.01)
         c = over(c, lin('#2C2618'), np.clip(dirt * (0.7 + 0.35 * patchy), 0, 0.85))
-        return over(c, lin('#DCD2B2') * (1 + 0.08 * fine)[..., None], 0.85 * np.maximum(chip * (1 - 0.35 * ochre), 0.7 * worn))
+        return over(c, lin('#DCD2B2') * (1 + 0.08 * fine)[..., None], 0.72 * np.maximum(chip * (1 - 0.35 * ochre), 0.7 * worn))
     write('frame', h, size, color, (2048, 256), 0.05, extra=0.00008 * fine, wrap=(False, False))
 
 ###############
@@ -275,25 +275,26 @@ def bone():
     sway = 0.016 * np.sin(2 * math.pi * y + 0.7) + 0.007 * np.sin(4 * math.pi * y + 2.1)
     t = 2 * math.pi * (x + sway) / BONE[0]
     ridge = 0.5 * np.cos(3 * t) + 0.35 * np.cos(5 * t + 1.3) + 0.25 * np.cos(8 * t + 0.4)
-    h = 0.0042 * ridge + 0.0010 * drawn(0.03, 0.16, 22, 3) + 0.0022 * mm(0.04, 0.2, 23)
+    ridge = ridge * np.clip(0.75 + 0.45 * drawn(0.05, 0.4, 28, 2), 0, 1.8)
+    h = 0.0052 * ridge + 0.0006 * drawn(0.03, 0.16, 22, 3) + 0.0012 * mm(0.06, 0.25, 23)
     rng = np.random.default_rng(24)
     pit = np.zeros((hh, w), np.float32)
-    for k in range(210):
+    for k in range(300):
         cx, cy = rng.random() * BONE[0], rng.random() * BONE[1]
-        r = 0.0012 + 0.0062 * rng.random() ** 4
+        r = 0.0009 + 0.0070 * rng.random() ** 6
         a, long = rng.normal(math.pi / 2, 0.5), 1 + 0.9 * rng.random()
         dx = (x - cx + BONE[0] / 2) % BONE[0] - BONE[0] / 2
         dy = (y - cy + BONE[1] / 2) % BONE[1] - BONE[1] / 2
         u, v = dx * math.cos(a) + dy * math.sin(a), -dx * math.sin(a) + dy * math.cos(a)
         d = np.hypot(u / long, v) / r
-        pit = np.maximum(pit, step(1.15, 0.55, d) * min(1, r / 0.0035))
+        pit = np.maximum(pit, step(1.25, 0.3, d) * min(1, r / 0.0030) * (0.45 + 0.55 * rng.random()))
     h = h - 0.0045 * pit
     def color():
-        c = np.ones((hh, w, 3), np.float32) * lin('#B08A58')
-        c = over(c, lin('#D2B07C'), 0.45 * step(-0.1, 1.3, ridge + 0.4 * drawn(0.02, 0.12, 25, 4)))
-        c = over(c, lin('#7E5A34'), 0.45 * step(0.2, 2.2, mm(0.04, 0.3, 26, 1.2) - 0.5 * ridge))
+        c = np.ones((hh, w, 3), np.float32) * lin('#BA9C6E')
+        c = over(c, lin('#DCC698'), 0.42 * step(-0.1, 1.3, ridge + 0.4 * drawn(0.02, 0.12, 25, 4)))
+        c = over(c, lin('#8A6A46'), 0.32 * step(0.2, 2.2, mm(0.04, 0.3, 26, 1.2) - 0.5 * ridge))
         c = c * (1 + 0.07 * fine + 0.08 * mm(0.01, 0.06, 27))[..., None]
-        return over(c, lin('#2E1A0A'), 0.85 * pit)
+        return over(c, lin('#382413'), 0.8 * pit)
     write('bone', h, BONE, color, (512, 1024), 0.03, extra=0.00006 * fine)
 
 ###############
@@ -321,10 +322,10 @@ def ground():
         scratch = np.maximum(scratch, step(0.0032, 0.001, np.abs(v)) * step(long, long * 0.5, np.abs(u)) * (0.25 + 0.5 * rng.random()))
     h = 0.0002 * blotch + 0.0003 * mm(0.08, 0.4, 36) - 0.0003 * flake - 0.0004 * scratch
     def color():
-        c = np.ones((n, n, 3), np.float32) * lin('#6B6A5C')
-        c = c * (1 + 0.08 * broad + 0.07 * blotch + 0.06 * fine)[..., None]
-        c = over(c, lin('#3E3A32'), 0.4 * step(0.2, 2.4, mm(0.06, 0.7, 37, 1.3)))
-        c = over(c, lin('#A89878'), 0.34 * flake)
+        c = np.ones((n, n, 3), np.float32) * lin('#7E8176')
+        c = c * (1 + 0.08 * broad + 0.05 * blotch + 0.05 * fine)[..., None]
+        c = over(c, lin('#55534A'), 0.4 * step(0.2, 2.4, mm(0.06, 0.7, 37, 1.3)))
+        c = over(c, lin('#B0A890'), 0.2 * flake)
         return over(c, lin('#B4AA90'), 0.35 * scratch)
     write('floor', h, size, color, (1024, 1024), 0.03, extra=0.00004 * fine)
 
@@ -367,18 +368,18 @@ def copper():
     x, y = grid(n, n, *size)
     mm = lambda short, long, seed, slope=1.0: noise((n, n), size, short, long, seed, slope)
     fine, patchy, ragged = mm(0.002, 0.014, 51, 0.7), mm(0.05, 0.4, 52, 1.2), mm(0.005, 0.05, 53, 1.2)
-    r = 0.1
+    r = 0.15
     d = np.minimum.reduce([np.hypot(x - a * PRESSED, y - b * PRESSED) for a, b in ((0, 0), (1, 0), (0, 1), (1, 1), (0.5, 0.5))])
     t = np.clip((r - d) / (0.42 * r), 0, 1)
     h = 0.0005 * mm(0.05, 0.3, 54) - 0.038 * (0.72 * np.sin(t * math.pi / 2) + 0.28 * np.clip(1 - (d / (0.6 * r)) ** 2, 0, 1)) * (d < r) + 0.0045 * np.exp(-((d - r - 0.006) / 0.0055) ** 2)
     inside = step(0, 0.5, t)
     rubbed = step(0.75, 1.2, (0.005 + 0.004 * ragged) / np.maximum(np.abs(d - r - 0.005), 1e-4))
     def color():
-        c = np.ones((n, n, 3), np.float32) * lin('#B4682C')
-        c = c * (1 + 0.10 * patchy + 0.07 * fine + 0.06 * mm(0.015, 0.1, 55))[..., None]
-        c = over(c, lin('#6E3A16'), 0.45 * step(0.5, 1.9, mm(0.03, 0.3, 56, 1.2)) + 0.25 * inside)
+        c = np.ones((n, n, 3), np.float32) * lin('#A67242')
+        c = c * (1 + 0.05 * patchy + 0.04 * fine + 0.03 * mm(0.015, 0.1, 55))[..., None]
+        c = over(c, lin('#6E3A16'), 0.16 * step(0.2, 2.2, mm(0.02, 0.4, 56, 1.6)) + 0.3 * inside)
         c = over(c, lin('#3A1C0A'), 0.55 * np.exp(-np.clip(d - r - 0.014, 0, 9) / 0.008) * (d > r + 0.012) + 0.3 * np.exp(-np.abs(d - r + 0.012) / 0.01) * (d < r))
-        return over(c, lin('#E8AE70'), 0.55 * rubbed)
+        return over(c, lin('#DCA468'), 0.4 * rubbed)
     write('copper', h, size, color, (512, 512), 0.08, SUNK, PROUD, 0.00006 * fine)
 
 TILES = {'board': board, 'frame': frame, 'bone': bone, 'floor': ground, 'door': door, 'copper': copper}

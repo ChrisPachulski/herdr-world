@@ -26,9 +26,9 @@ const SKINS = {
   board: { deep: 0.117, bump: 1, light: [0.42, 1.25, 0.07, 0.36], panels: true },
   frame: { deep: 0, bump: 1, light: [0.5, 1.0, 0.08, 0.36] },
   bone: { deep: 0, bump: 1, light: [0.3, 1.25, 0.08, 0.36] },
-  floor: { deep: 0, bump: 1, light: [0.5, 0.9, 0.03, 0.3] },
+  floor: { deep: 0, bump: 1, light: [0.8, 0.35, 0.02, 0.22] },
   door: { deep: 0, bump: 1, light: [0.6, 1.3, 0.2, 0.5] },
-  copper: { deep: 0.046, bump: 1, light: [0.6, 1.3, 0.35, 0.5] },
+  copper: { deep: 0.046, bump: 1, light: [0.5, 1.0, 0.25, 0.3] },
 };
 
 const loaded = {};
@@ -72,10 +72,11 @@ hallDx = dFdx(vMapUv);
 hallDy = dFdy(vMapUv);
 vec3 hallQ0 = dFdx(-vViewPosition);
 vec3 hallQ1 = dFdy(-vViewPosition);
-vec3 hallFace = normalize(cross(hallQ0, hallQ1));
+vec3 hallFace = cross(hallQ0, hallQ1);
+hallFace /= max(length(hallFace), 1e-12);
 vec3 hallP1 = cross(hallQ1, hallFace);
 vec3 hallP0 = cross(hallFace, hallQ0);
-float hallDet = dot(hallQ0, hallP1);
+float hallDet = max(dot(hallQ0, hallP1), 1e-12);
 hallGu = (hallP1 * hallDx.x + hallP0 * hallDy.x) / hallDet;
 hallGv = (hallP1 * hallDx.y + hallP0 * hallDy.y) / hallDet;
 #ifdef HALL_DEEP
@@ -107,7 +108,10 @@ diffuseColor.rgb *= hallInk;`;
 const NORMAL = `
 vec3 hallN = textureGrad(hallNormal, hallAt, hallDx, hallDy).xyz * 2.0 - 1.0;
 hallN.xy *= HALL_BUMP;
-normal = normalize(normalize(hallGu - normal * dot(normal, hallGu)) * hallN.x + normalize(hallGv - normal * dot(normal, hallGv)) * hallN.y + normal * hallN.z);`;
+vec3 hallT = hallGu - normal * dot(normal, hallGu);
+vec3 hallB = hallGv - normal * dot(normal, hallGv);
+vec3 hallBent = hallT * (hallN.x / max(length(hallT), 1e-6)) + hallB * (hallN.y / max(length(hallB), 1e-6)) + normal * hallN.z;
+if (dot(hallBent, hallBent) > 1e-4 && dot(hallBent, hallBent) < 10.0) normal = normalize(hallBent);`;
 
 // The glow as light. hallDim is the relief's own shade, hallOpen how much of the lamp a point sees.
 const LIGHT = `
@@ -132,8 +136,9 @@ hallOpen = 1.0;
 vec3 hallUp = viewMatrix[1].xyz;
 float hallKey = max(dot(normal, hallL), 0.0) * hallOpen / (1.0 + 0.035 * hallFar * hallFar);
 float hallGlint = pow(max(dot(normal, normalize(hallL + normalize(vViewPosition))), 0.0), 28.0) * hallOpen / (1.0 + 0.035 * hallFar * hallFar);
-vec3 hallLit = hallInk * (hallLight.x * (0.86 - 0.14 * dot(normal, hallUp)) * hallDim + hallLight.y * hallKey * mix(0.72, 1.0, hallDim)) + hallLight.z * hallGlint * hallDim;
-totalEmissiveRadiance *= hallLit * hallLight.w;`;
+vec3 hallLit = hallInk * (hallLight.x * (0.9 - 0.24 * dot(normal, hallUp)) * hallDim + hallLight.y * hallKey * mix(0.72, 1.0, hallDim)) + hallLight.z * hallGlint * hallDim;
+totalEmissiveRadiance *= hallLit * hallLight.w;
+if (!(dot(totalEmissiveRadiance, vec3(1.0)) < 1e4)) totalEmissiveRadiance = vec3(0.0);`;
 
 // The rooms' real lamps, kept out of the same hollows.
 const LAMPS = `
