@@ -234,6 +234,8 @@ The first runs every `*.test.mjs` file that git tracks or would add. The second 
 
 `tests/recorded/` holds what real versions of `herdr` and `hc` answered to each call the bridge reads, with every name, folder, time and screen made up; `bridge/herdr.test.mjs` holds the adapter against them. `node tests/record-herdr.mjs herdr` (or `hc`) records the version on your machine with calls that only read. Read the file before committing it.
 
+`bridge/herdr-real.test.mjs` goes past the recordings. It starts a released Herdr as a server of its own, with a scratch folder for its home, its config and its socket, and makes the bridge's calls of it, the ones that make, name, type and close among them. One pane runs `cat` and one a made-up script that writes down what it is sent; no agent is started, and your own Herdr is not read or touched. It is skipped unless it is given a binary: `node tests/fetch-herdr.mjs` fetches Herdr 0.9.5 from Herdr's GitHub release into `.planning/herdr/` (out of git), keeping it only when its SHA-256 is the one pinned in that script, and from then on both suites run the check; or set `HERDR_WORLD_REAL` to a `herdr` binary. CI fetches nothing, so there it is skipped.
+
 Three scripts try the bridge's lines on a simulated fleet, and need no running Herdr:
 
 ```sh
