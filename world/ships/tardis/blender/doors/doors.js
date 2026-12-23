@@ -18,7 +18,7 @@ function wardrobe(zone) {
   const hinges = new Set();
   zone?.traverse((o) => { if (o.isMesh && o.geometry.type === 'CircleGeometry' && o.material.color?.getHexString() === 'e8a858') hinges.add(o.parent); });
   const [x, z] = HALLS.west.at(-1);
-  const planks = bare ? null : glowing(skinned(std('#8A8078', { rough: 0.5, metal: 0.05 }), 'door'));
+  const planks = bare ? null : glowing(skinned(std('#6A6660', { rough: 0.5, metal: 0.05 }), 'door'));
   for (const hinge of hinges) {
     const of = (type) => hinge.children.filter((o) => o.geometry?.type === type);
     const [[slab], bands, eyes] = [of('ExtrudeGeometry'), of('BoxGeometry'), of('CircleGeometry')];
