@@ -390,6 +390,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   on the desk: the median and the worst time from waiting to answered, the hours sessions have
   stood waiting, and the share answered from the desk. An answer counts on the day it was given;
   "over" marks a wait that began before any bridge was looking.
+  `node bridge/report.mjs` prints the same figures a row a day, the last seven days against the
+  seven before, and the commands that have support for a standing rule, by the desk's own rule. It
+  only reads the log.
 - The bridge hears of changes on this machine as they happen, over a line kept open to its
   Herdr's socket. Lines to the other machines, each that machine's socket brought here by one shared
   ssh, are off until `"lines": true` in the fleet file. Nothing is installed there. Where there is
