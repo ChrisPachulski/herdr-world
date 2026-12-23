@@ -348,7 +348,7 @@ def door():
     h = 0.0006 * coarse + 0.00025 * grain - 0.006 * step(0.0065, 0.002, seam) - 0.0016 * np.exp(-seam / 0.006)
     chip = step(0.8, 1.2, (0.004 + 0.006 * np.clip(0.6 * ragged + 0.7 * patchy, -0.6, 2)) / np.maximum(np.abs(seam - 0.007), 1e-4))
     def color():
-        c = np.ones((hh, w, 3), np.float32) * lin('#4A382A')
+        c = np.ones((hh, w, 3), np.float32) * lin('#463C32')
         c = c * (1 + 0.16 * coarse + 0.13 * grain + 0.10 * patchy + 0.10 * np.sin(plank * 2.3 + 1))[..., None]
         c = over(c, lin('#8C6C48'), 0.45 * chip + 0.25 * step(1.5, 2.4, ragged + 0.4 * patchy))
         return over(c, lin('#0A0705'), 0.85 * step(0.006, 0.003, seam))

@@ -21,13 +21,14 @@ const STEPS = (() => {
 
 // Each surface: its metres from the relief's lowest to its highest (0: only its slopes), how strongly
 // its slopes show, and its light: what comes from all round, what comes from the lamp, how much it
-// shines, and how strongly the glow lights it. `panels` gives each board its own tone.
+// shines, and how strongly the glow lights it. `panels` gives each board its own tone; `falls` lays the
+// hanging lamps' pools of light on the floor, as strong as corridors.js sets hallPool.
 const SKINS = {
   board: { deep: 0.117, bump: 1, light: [0.42, 1.25, 0.07, 0.36], panels: true },
   frame: { deep: 0, bump: 1, light: [0.5, 1.0, 0.08, 0.36] },
   bone: { deep: 0, bump: 1, light: [0.3, 1.25, 0.08, 0.36] },
-  floor: { deep: 0, bump: 1, light: [0.8, 0.35, 0.02, 0.22] },
-  door: { deep: 0, bump: 1, light: [0.6, 1.3, 0.2, 0.5] },
+  floor: { deep: 0, bump: 1, falls: true, light: [0.8, 0.35, 0.02, 0.22] },
+  door: { deep: 0, bump: 1, light: [0.6, 1.2, 0.14, 0.34] },
   copper: { deep: 0.046, bump: 1, light: [0.5, 1.0, 0.25, 0.3] },
 };
 
@@ -59,6 +60,9 @@ float hallDown = 0.0;
 #ifdef HALL_DEEP
 uniform sampler2D hallHeight;
 float hallUnder(vec2 at) { return (1.0 - textureGrad(hallHeight, at, hallDx, hallDy).r) * HALL_DEEP; }
+#endif
+#ifdef HALL_FALLS
+uniform vec4 hallPool;                              // its colour, and whether a crossing's own lamp throws one
 #endif
 #ifdef HALL_PANELS
 float hallHash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
@@ -138,6 +142,11 @@ float hallKey = max(dot(normal, hallL), 0.0) * hallOpen / (1.0 + 0.035 * hallFar
 float hallGlint = pow(max(dot(normal, normalize(hallL + normalize(vViewPosition))), 0.0), 28.0) * hallOpen / (1.0 + 0.035 * hallFar * hallFar);
 vec3 hallLit = hallInk * (hallLight.x * (0.9 - 0.24 * dot(normal, hallUp)) * hallDim + hallLight.y * hallKey * mix(0.72, 1.0, hallDim)) + hallLight.z * hallGlint * hallDim;
 totalEmissiveRadiance *= hallLit * hallLight.w;
+#ifdef HALL_FALLS
+vec3 hallOff = vLamp - hallUp * dot(vLamp, hallUp);
+float hallWide = vSeam.z > 50.0 ? 1.5 : 0.62;
+totalEmissiveRadiance += hallInk * hallPool.rgb * exp(-dot(hallOff, hallOff) / (hallWide * hallWide)) * (vSeam.z > 150.0 ? 0.0 : vSeam.z > 50.0 ? hallPool.w : 1.0);
+#endif
 if (!(dot(totalEmissiveRadiance, vec3(1.0)) < 1e4)) totalEmissiveRadiance = vec3(0.0);`;
 
 // The rooms' real lamps, kept out of the same hollows.
@@ -165,6 +174,10 @@ export function skinned(material, name, light = null) {
     uniforms.hallHeight = { value: map(`${name}-height`) };
   }
   if (skin.panels) material.defines.HALL_PANELS = '';
+  if (skin.falls) {
+    material.defines.HALL_FALLS = '';
+    uniforms.hallPool = { value: new THREE.Vector4() };
+  }
   cheaperLamps(material);
   material.userData.skin = uniforms;
   return material;
