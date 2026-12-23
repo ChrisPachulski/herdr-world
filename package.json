@@ -34,6 +34,7 @@
     "!bridge/**/*.test.mjs",
     "!bridge/screens",
     "!bridge/race.mjs",
+    "!bridge/fuzz.mjs",
     "demo/",
     "world/",
     "!world/**/*.test.mjs",

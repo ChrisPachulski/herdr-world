@@ -87,6 +87,43 @@ test('a repository that names a filter of its own is not read at all, since git 
   assert.equal(existsSync(proof), false, 'the filter did not run');
 });
 
+test('a filter the machine itself names is switched off for the read, so it takes no orders from the repository', async (t) => {
+  const { dir, folder } = repo(t);
+  const { proof, file } = helper(dir, 'machine-filter', 'cat\n');
+  // The machine's own settings, as git-lfs writes them: here in a made-up home folder.
+  writeFileSync(path.join(dir, '.gitconfig'), '[filter "made-up"]\n\tclean = ' + file + '\n\trequired = true\n');
+  writeFileSync(path.join(folder, '.gitattributes'), '* filter=made-up\n');
+  writeFileSync(path.join(folder, 'a.txt'), 'changed\n');
+  execFileSync('git', ['-C', folder, 'status', '--porcelain'], { stdio: 'pipe', env: { ...process.env, HOME: dir } });
+  assert.equal(existsSync(proof), true, 'the filter is a real one: git as it comes runs it');
+  rmSync(proof);
+  assert.equal(factsOf(await read(folder, dir)).files, 2);
+  assert.equal(existsSync(proof), false, 'the machine\'s filter did not run');
+});
+
+test('a repository that says it is a partial clone is not read at all, since git would fetch what is missing by a way the repository names', async (t) => {
+  const { dir, folder, git } = repo(t);
+  const { proof, file } = helper(dir, 'fetch', 'exit 1\n');
+  const blob = String(git('rev-parse', 'HEAD:a.txt')).trim();
+  writeFileSync(path.join(folder, 'a.txt'), 'changed\n');
+  // A made-up remote whose way in is the helper, and one file of the last commit gone missing.
+  git('remote', 'add', 'origin', path.join(dir, 'made-up-remote'));
+  git('config', 'remote.origin.uploadpack', file);
+  git('config', 'remote.origin.promisor', 'true');
+  git('config', 'extensions.partialClone', 'origin');
+  rmSync(path.join(folder, '.git', 'objects', blob.slice(0, 2), blob.slice(2)));
+  try { execFileSync('git', ['-C', folder, 'diff', '--shortstat', 'HEAD'], { stdio: 'pipe' }); } catch {}
+  assert.equal(existsSync(proof), true, 'the fetch is a real one: git as it comes runs the helper');
+  rmSync(proof);
+  assert.equal(await read(folder), '');
+  // And with the repository's word that it is partial taken out of the way of the first guard,
+  // git is still told not to fetch.
+  const script = FACTS.replace('extensions[.]partialclone|remote[.].*[.](promisor|partialclonefilter)', 'made-up-never');
+  assert.notEqual(script, FACTS);
+  await new Promise((resolve) => { const child = execFile('/bin/sh', ['-c', factsCommand(placeOf(folder))], { env: { ...process.env, HOME: '/nowhere' }, timeout: 20000 }, () => resolve()); child.stdin.end(script); });
+  assert.equal(existsSync(proof), false, 'nothing was fetched');
+});
+
 test('only the folder, as one quoted word, is in the command, and the script holds no quote of its own', () => {
   assert.equal(factsCommand(placeOf('/srv/app')), "sh -s -- '/srv/app'");
   assert.equal(factsCommand(placeOf('~/my app')), "sh -s -- \"$HOME\"/'my app'");
