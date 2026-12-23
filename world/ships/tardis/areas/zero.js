@@ -43,7 +43,7 @@ const TABLE = { at: at(1.93, 3.4, LEVEL), top: 0.66, r: 0.3 };      // the littl
 const CHAIR = { a: 2.35, r: 3.25 };
 const DESK = 0.8;                                   // the desk's top
 const WINDOW = [CX, LEVEL + 1.95, CZ - R + 0.11];
-const BEDLAMP = [CX - 3.85, LEVEL + 1.42, CZ - 2.45];
+const BEDLAMP = [CX - 3.42, LEVEL + 1.48, CZ - 2.56];
 const TABLELAMP = [TABLE.at[0] - 0.02, LEVEL + TABLE.top + 0.5, TABLE.at[2] - 0.06];
 const DESKLAMP = [BEDROOM.desk.at[0] + 0.72, LEVEL + DESK + 0.36, BEDROOM.desk.at[1] - 0.02];
 
@@ -78,14 +78,14 @@ function drawRim(pen, w, h, what) {
     pen.fillStyle = what === 'colour' ? colour : what === 'height' ? height : shine;
     pen.fillRect(0, v0 * h, w, (v1 - v0) * h);
   };
-  flat(0, 1, '#A27242', 'rgb(128,128,128)', 'rgb(0,110,150)');
-  flat(0.2, 0.62, '#6A4626', 'rgb(70,70,70)', 'rgb(0,150,110)');
+  flat(0, 1, '#7E5630', 'rgb(128,128,128)', 'rgb(0,105,165)');
+  flat(0.2, 0.62, '#4A2F1A', 'rgb(70,70,70)', 'rgb(0,150,110)');
   for (let k = 0; k < 18; k += 1) {
     const x = ((k + 0.5) / 18) * w;
-    pen.fillStyle = what === 'colour' ? '#A87844' : what === 'height' ? 'rgb(190,190,190)' : 'rgb(0,95,170)';
+    pen.fillStyle = what === 'colour' ? '#8A6236' : what === 'height' ? 'rgb(190,190,190)' : 'rgb(0,95,170)';
     pen.fillRect(x - w * 0.013, h * 0.24, w * 0.026, h * 0.34);
   }
-  flat(0.62, 0.7, '#B08048', 'rgb(200,200,200)', 'rgb(0,90,180)');
+  flat(0.62, 0.7, '#8E6438', 'rgb(200,200,200)', 'rgb(0,90,180)');
   flat(0.86, 1, '#5A3A1E', 'rgb(90,90,90)', 'rgb(0,120,140)');
   pen.fillStyle = what === 'colour' ? '#B8864C' : what === 'height' ? 'rgb(235,235,235)' : 'rgb(0,85,185)';
   pen.beginPath();
@@ -164,7 +164,7 @@ function drawWallLight(pen, w, h) {
   const across = (a) => (a / TAU) * w;
   const up = (y) => (1 - y / WALL) * h;
   const lay = (a, y, rx, ry, ink, k, hold) => { for (const d of [-w, 0, w]) blot(pen, across(a) + d, up(y), rx * px, ry * py, ink, k, hold); };
-  pen.fillStyle = 'rgb(60,45,37)';
+  pen.fillStyle = 'rgb(48,35,28)';
   pen.fillRect(0, 0, w, h);
   pen.globalCompositeOperation = 'lighter';
   ROUNDELS.forEach(([a, y], k) => {
@@ -177,12 +177,12 @@ function drawWallLight(pen, w, h) {
   pen.globalCompositeOperation = 'source-over';
   for (const [a, y] of ROUNDELS) lay(a, y - 0.02, 0.37, 0.38, '26,12,5', 0.85, 0.66);
   const shade = pen.createLinearGradient(0, 0, 0, h);
-  for (const [t, k] of [[0, 0.75], [0.035, 0.5], [0.11, 0], [0.55, 0], [0.76, 0.34], [0.95, 0.55], [1, 0.85]]) shade.addColorStop(t, 'rgba(20,9,4,' + k + ')');
+  for (const [t, k] of [[0, 0.75], [0.035, 0.5], [0.11, 0], [0.5, 0], [0.74, 0.42], [0.94, 0.62], [1, 0.88]]) shade.addColorStop(t, 'rgba(20,9,4,' + k + ')');
   pen.fillStyle = shade;
   pen.fillRect(0, 0, w, h);
   lay(Math.atan2(-3.9, -1.2) + TAU, 0.9, 1.5, 1.3, '16,7,3', 0.55);
-  lay(TAU - 1.75, 2.9, 2.0, 1.1, '16,7,3', 0.62);
-  lay(TAU - 0.9, 2.0, 2.8, 2.4, '16,7,3', 0.45);
+  lay(TAU - 1.75, 2.9, 2.0, 1.1, '16,7,3', 0.8);
+  lay(TAU - 0.9, 2.0, 2.8, 2.4, '16,7,3', 0.5);
   for (const a of BOOKCASE) lay(a, 1.1, 0.34, 1.7, '14,6,3', 0.8);
   lay(Math.PI, 0.3, 1.6, 0.6, '14,6,3', 0.6);
 }
@@ -268,12 +268,12 @@ function drawStone(what) {
     const c = w / 2;
     const px = c / R;
     const shine = what === 'gloss';
-    pen.fillStyle = shine ? 'rgb(0,64,90)' : '#5E4A3E';
+    pen.fillStyle = shine ? 'rgb(0,64,90)' : '#4A3830';
     pen.fillRect(0, 0, w, w);
     const joints = [];
     const flag = (r0, r1, a0, a1, k) => {
       const tone = 0.9 + 0.2 * hash(k * 1.9);
-      pen.fillStyle = shine ? 'rgb(0,' + Math.round(50 + 26 * hash(k * 2.7)) + ',90)' : 'rgb(' + [96, 76, 64].map((v, i) => Math.round(v * tone * (1 + 0.05 * (hash(k * 5 + i) - 0.5)))).join(',') + ')';
+      pen.fillStyle = shine ? 'rgb(0,' + Math.round(50 + 26 * hash(k * 2.7)) + ',90)' : 'rgb(' + [76, 58, 48].map((v, i) => Math.round(v * tone * (1 + 0.05 * (hash(k * 5 + i) - 0.5)))).join(',') + ')';
       pen.beginPath();
       pen.arc(c, c, r1 * px, a0, a1);
       pen.arc(c, c, r0 * px, a1, a0, true);
@@ -327,7 +327,7 @@ function drawInlay(what) {
     const c = w / 2;
     const px = c / DISC;
     const shine = what === 'gloss';
-    pen.fillStyle = shine ? 'rgb(0,56,80)' : '#766258';
+    pen.fillStyle = shine ? 'rgb(0,56,80)' : '#6C564A';
     pen.fillRect(0, 0, w, w);
     for (let m = 0; m < 260; m += 1) {
       const [x, y, r] = [hash(m * 1.7) * w, hash(m * 2.3) * w, (0.05 + 0.25 * hash(m * 3.1)) * px];
@@ -477,7 +477,7 @@ function sheen(room) {
         lit *= 1.0 - max(max(${things[0]}, ${things[1]}), max(${things[2]}, ${things[3]}));
         float glance = 0.12 + 0.88 * pow(1.0 - v.y, 2.6);
         float worn = 0.62 + 0.6 * soft(o.xz * 3.1 + 7.0);
-        gl_FragColor = vec4(vec3(1.0, 0.58, 0.29) * lit * glance * worn * 0.36, 1.0);
+        gl_FragColor = vec4(vec3(1.0, 0.58, 0.29) * lit * glance * worn * 0.5, 1.0);
       }
     `,
     transparent: true,
@@ -887,13 +887,8 @@ function bed(room, mats) {
   const c = (how) => cover({ half, long, top, ...how, cols: Math.round((how.cols ?? 60) * n), rows: Math.round((how.rows ?? 30) * n) });
   pile.put(mats.linen, c({ half: 0.76, top: 0.6, z0: -1.02, z1: 1.04, drop: 0.24, wave: 0.03, folds: 17, seed: 2, cols: 40, rows: 18, dome: 0.03 }));
   pile.put(mats.quilt, c({ z0: -long, z1: 0.02, drop: 0.31, foot: 0.31, lift: 0.012, wave: 0.055, folds: 13, seed: 1, tile: 1.05, cols: 60, rows: 34 }));
-  pile.put(mats.blanket, c({ z0: -0.07, z1: 0.24, drop: 0.36, lift: 0.024, wave: 0.06, folds: 26, seed: 4, rows: 14, skew: 0.02 }));
-  pile.put(mats.linen, c({ z0: 0.17, z1: 0.46, drop: 0.35, lift: 0.036, wave: 0.075, folds: 24, seed: 7, rows: 14, skew: -0.03 }));
-  // The folds rolled at the turned edges, so each cloth has a thickness where it ends.
-  for (const [z, lift, r, mat, k] of []) {
-    const line = Array.from({ length: 13 }, (_, i) => { const x = (i / 12 - 0.5) * 1.5; const q = Math.min(1, (1 - Math.abs(x) / half) * 1.6); return [x, top + lift + 0.045 * q * q * (3 - 2 * q) - 0.004, z + k * x]; });
-    pile.put(mat, bar(line, r, 30, 6));
-  }
+  pile.put(mats.blanket, c({ z0: -0.07, z1: 0.24, drop: 0.36, lift: 0.024, wave: 0.1, folds: 26, seed: 4, rows: 14, skew: 0.02 }));
+  pile.put(mats.linen, c({ z0: 0.17, z1: 0.46, drop: 0.35, lift: 0.036, wave: 0.12, folds: 24, seed: 7, rows: 14, skew: -0.03 }));
   const throwOver = c({ z0: -0.84, z1: -0.36, drop: 0.3, lift: 0.028, wave: 0.05, folds: 15, seed: 9, rows: 16, band: true, tile: 1, skew: 0.03 });
   pile.put(mats.throw, throwOver);
   const hem = throwOver.attributes.position;
@@ -964,26 +959,26 @@ function trunk(room, mats) {
   // Straps of brass-edged leather round it, and its bound edges.
   for (const dz of [-hz * 0.5, hz * 0.42]) {
     pile.put(mats.strap, block(hx * 2 + 0.026, tall + 0.006, 0.05, 0.006), [0, 0.012 + tall / 2, dz]);
-    for (let k = 0; k < 7; k += 1) pile.put(mats.brass, new THREE.SphereGeometry(0.007, 6, 4), [hx + 0.013, 0.06 + k * 0.068, dz]);
+    for (let k = 0; k < 7; k += 1) pile.put(mats.oldBrass, new THREE.SphereGeometry(0.007, 6, 4), [hx + 0.013, 0.06 + k * 0.068, dz]);
   }
   for (const sx of [-1, 1]) {
-    for (const y of [0.026, lid - 0.004, lid + 0.03, tall + 0.002]) pile.put(mats.brass, block(0.016, 0.02, hz * 2 + 0.016, 0.005), [sx * (hx + 0.002), y, 0]);
-    for (const sz of [-1, 1]) pile.put(mats.brass, block(0.022, tall, 0.022, 0.006), [sx * (hx - 0.003), 0.012 + tall / 2, sz * (hz - 0.003)]);
+    for (const y of [0.026, lid - 0.004, lid + 0.03, tall + 0.002]) pile.put(mats.oldBrass, block(0.016, 0.02, hz * 2 + 0.016, 0.005), [sx * (hx + 0.002), y, 0]);
+    for (const sz of [-1, 1]) pile.put(mats.oldBrass, block(0.022, tall, 0.022, 0.006), [sx * (hx - 0.003), 0.012 + tall / 2, sz * (hz - 0.003)]);
   }
-  for (const sz of [-1, 1]) for (const y of [0.026, lid - 0.004, lid + 0.03, tall + 0.002]) pile.put(mats.brass, block(hx * 2, 0.02, 0.016, 0.005), [0, y, sz * (hz + 0.002)]);
+  for (const sz of [-1, 1]) for (const y of [0.026, lid - 0.004, lid + 0.03, tall + 0.002]) pile.put(mats.oldBrass, block(hx * 2, 0.02, 0.016, 0.005), [0, y, sz * (hz + 0.002)]);
   // Brass caps on all its corners, each with its nails.
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [0.045, tall - 0.02]) {
-    pile.put(mats.brass, block(0.084, 0.084, 0.084, 0.016), [sx * (hx - 0.033), y, sz * (hz - 0.033)]);
-    for (const [dx, dz] of [[1, 0], [0, 1]]) for (const dy of [-0.024, 0.024]) pile.put(mats.brass, new THREE.SphereGeometry(0.007, 6, 4), [sx * (hx - 0.03 + dx * 0.041 - dz * 0.012), y + dy, sz * (hz - 0.03 + dz * 0.041 - dx * 0.012)]);
+    pile.put(mats.oldBrass, block(0.084, 0.084, 0.084, 0.016), [sx * (hx - 0.033), y, sz * (hz - 0.033)]);
+    for (const [dx, dz] of [[1, 0], [0, 1]]) for (const dy of [-0.024, 0.024]) pile.put(mats.oldBrass, new THREE.SphereGeometry(0.007, 6, 4), [sx * (hx - 0.03 + dx * 0.041 - dz * 0.012), y + dy, sz * (hz - 0.03 + dz * 0.041 - dx * 0.012)]);
   }
   for (const dz of [-0.16, 0.12]) {
-    pile.put(mats.brass, block(0.014, 0.13, 0.075, 0.005), [hx + 0.01, lid - 0.02, dz]);
-    pile.put(mats.brass, torus(0.026, 0.007, 6, 14).rotateY(Math.PI / 2), [hx + 0.024, lid - 0.05, dz]);
-    pile.put(mats.brass, block(0.02, 0.05, 0.034, 0.006), [hx + 0.018, lid + 0.03, dz]);
+    pile.put(mats.oldBrass, block(0.014, 0.13, 0.075, 0.005), [hx + 0.01, lid - 0.02, dz]);
+    pile.put(mats.oldBrass, torus(0.026, 0.007, 6, 14).rotateY(Math.PI / 2), [hx + 0.024, lid - 0.05, dz]);
+    pile.put(mats.oldBrass, block(0.02, 0.05, 0.034, 0.006), [hx + 0.018, lid + 0.03, dz]);
   }
   for (const s of [-1, 1]) {
-    pile.put(mats.brass, bar([[-0.075, 0.03, 0.012], [-0.075, 0, 0.026], [-0.05, -0.03, 0.036], [0, -0.038, 0.04], [0.05, -0.03, 0.036], [0.075, 0, 0.026], [0.075, 0.03, 0.012]].map(([a, b, c]) => [a, b, c * s]), 0.0085, 20, 7), [0, 0.26, s * hz]);
-    for (const dx of [-0.075, 0.075]) pile.put(mats.brass, block(0.034, 0.05, 0.014, 0.005), [dx, 0.285, s * (hz + 0.006)]);
+    pile.put(mats.oldBrass, bar([[-0.075, 0.03, 0.012], [-0.075, 0, 0.026], [-0.05, -0.03, 0.036], [0, -0.038, 0.04], [0.05, -0.03, 0.036], [0.075, 0, 0.026], [0.075, 0.03, 0.012]].map(([a, b, c]) => [a, b, c * s]), 0.0085, 20, 7), [0, 0.26, s * hz]);
+    for (const dx of [-0.075, 0.075]) pile.put(mats.oldBrass, block(0.034, 0.05, 0.014, 0.005), [dx, 0.285, s * (hz + 0.006)]);
   }
   // On the lid, the near end: books and a dial; over its long side, a shawl.
   const over = tall + 0.016;
@@ -1280,7 +1275,7 @@ function bookcase(room, mats) {
     // The books and the curios.
     SHELVES[b].forEach((row, s) => {
       const y = CASE.shelves[CASE.shelves.length - 1 - s];
-      const tones = (k) => { const t = 0.72 + 0.5 * hash(k * 4.9); return tint.setRGB(t * (0.95 + 0.12 * hash(k * 2.2)), t, t * (0.92 + 0.12 * hash(k * 6.6))).clone(); };
+      const tones = (k) => { const t = 0.56 + 0.44 * hash(k * 4.9); return tint.setRGB(t * (0.95 + 0.12 * hash(k * 2.2)), t, t * (0.92 + 0.12 * hash(k * 6.6))).clone(); };
       const size = (k) => [0.026 + 0.026 * hash(k * 1.7), (s === 0 ? 0.27 : 0.28) + 0.075 * hash(k * 2.3), 0.2 + 0.05 * hash(k * 3.9)];
       const kindOf = (k, set) => Math.floor(hash(set * 3.7 + b * 1.3 + s * 5.9) * SPINES + (hash(k * 9.7) > 0.72 ? 5 : 0)) % SPINES;
       // As wide as it all stands, so it is spread over the shelf with nothing left over at its end.
@@ -1749,20 +1744,19 @@ const page = () => typeof globalThis.document?.createElementNS === 'function' &&
 
 function materials() {
   const small = LOW ? 256 : 512;
-  const plain = (color, rough, metal = 0, side = THREE.FrontSide) => std(color, { rough, metal, flat: false, side });
-  const plaster = skinned(LOW ? 256 : 1024, LOW ? 256 : 1024, drawPlaster('#AE9078', '244,214,182', '52,32,22', 900, 30, 1), { rough: 0.74, strength: 2.6, tile: TAU * R / 13 });
+  // With nothing to mirror, as at the lowest graphics level, metal is drawn half as cloth is or it reads black.
+  const plain = (color, rough, metal = 0, side = THREE.FrontSide) => std(color, { rough, metal: LOW ? Math.min(metal, 0.25) : metal, flat: false, side });
+  const plaster = skinned(LOW ? 256 : 1024, LOW ? 256 : 1024, drawPlaster('#AE9078', '244,214,182', '52,32,22', 900, 30, 1, LOW ? 0 : 9000), { rough: 0.74, strength: 2.6, tile: TAU * R / 13 });
   const plasterFlat = plaster.clone();
   plaster.lightMap = canvasTex(LOW ? 1024 : 2048, LOW ? 160 : 320, drawWallLight);
   plaster.lightMap.channel = 1;
-  plaster.lightMapIntensity = 5;
-  const domed = skinned(small, small, drawPlaster('#80707A', '206,178,176', '46,34,40', 520, 0, 1), { rough: 0.55, strength: 1.5, tile: 2 });
+  plaster.lightMapIntensity = 6.6;
+  const domed = skinned(small, small, drawPlaster('#80707A', '206,178,176', '46,34,40', 520, 0, 1.3, 0), { rough: 0.55, strength: 1.3, tile: 2 });
   domed.lightMap = canvasTex(LOW ? 768 : 1536, LOW ? 128 : 256, drawDomeLight);
   domed.lightMap.channel = 1;
   domed.lightMapIntensity = 4.4;
-  const stoneGrain = LOW ? null : skinned(16, 16, () => {}, { strength: 0 });
   const stone = new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 2048, LOW ? 512 : 2048, drawStone('colour')), roughness: 0.36 });
   const inlay = new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 1024, LOW ? 512 : 1024, drawInlay('colour')), roughness: 0.34 });
-  stoneGrain?.dispose();
   if (!LOW) {
     const grain = domed.normalMap;                  // the same trowelled relief, laid finer on the stone
     for (const [material, gloss, size, repeat] of [[stone, drawStone('gloss'), 1024, 7], [inlay, drawInlay('gloss'), 1024, 2.6]]) {
@@ -1789,14 +1783,15 @@ function materials() {
   const lens = new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, drawLens), vertexColors: true, toneMapped: false });
   // The bookcase stands in its own shade, its wood a tone darker.
   const shelfWood = walnut.clone();
-  shelfWood.color.set('#A08A78');
+  shelfWood.color.set('#C09A78');
   const books = skinned(1024, 1024, drawSpines, { rough: 0.6, strength: 2, gloss: true, tinted: true });
   return {
     plaster, plasterFlat, dome: domed, stone, inlay, walnut, shelfWood, drape, linen, blanket, bronze, silk, lens, books,
-    rim: skinned(small, 64, drawRim, { rough: 0.45, metal: 0.5, strength: 2.4, gloss: true, tile: 1 }),
+    rim: skinned(small, 64, drawRim, { rough: 0.45, metal: LOW ? 0.15 : 0.5, strength: 2.4, gloss: true, tile: 1 }),
     gilt: plain('#A87434', 0.34, 0.85),
     brass: plain('#C8964A', 0.26, 0.9),
     frame: plain('#966830', 0.42, 0.7),
+    oldBrass: plain('#8E6430', 0.36, 0.88),
     dark: plain('#1E0F07', 0.7),
     night: plain('#141826', 0.2, 0.4),
     quilt: skinned(LOW ? 256 : 1024, LOW ? 256 : 1024, drawQuilt, { rough: 0.62, strength: 3.2, gloss: true, side: THREE.DoubleSide }),
@@ -1866,7 +1861,7 @@ function drawRug(picture) {
     disc(1, '#3A1218');
     disc(0.985, '#5E1C22');
     disc(0.955, '#8E6230');
-    disc(0.945, '#2C1118');
+    disc(0.945, '#34161A');
     disc(0.8, '#8E6230');
     disc(0.79, '#5A1A20');
     disc(0.755, '#8E6230');
@@ -1876,9 +1871,9 @@ function drawRug(picture) {
     pen.arc(c, c, c * 0.745, 0, TAU);
     pen.clip();
     if (picture) {
-      const s = w * 0.36;
+      const s = w * 0.47;
       for (let x = -s * 0.5; x < w; x += s) for (let y = -s * 0.5; y < w; y += s) pen.drawImage(picture, x, y, s, s);
-      pen.fillStyle = 'rgba(60,12,20,0.22)';
+      pen.fillStyle = 'rgba(96,22,30,0.12)';
       pen.fillRect(0, 0, w, w);
     } else {
       for (let k = 0; k < 420; k += 1) { pen.fillStyle = ['#B8843E', '#7A2A22', '#2C2A3A', '#8E6230'][k % 4]; pen.beginPath(); pen.ellipse(hash(k * 1.7) * w, hash(k * 2.9) * w, w * 0.012, w * 0.005, hash(k) * TAU, 0, TAU); pen.fill(); }
@@ -1895,10 +1890,10 @@ function drawRug(picture) {
       const t = ((k + 0.5) / n) * TAU;
       const r = c * (0.872 + 0.022 * (k % 2 ? 1 : -1));
       const [x, y] = [c + Math.cos(t) * r, c + Math.sin(t) * r];
-      for (const [size, petals, ink] of [[0.0125, 7, k % 2 ? '#C08A44' : '#8A3026'], [0.006, 5, k % 2 ? '#6A1E22' : '#D09A50']]) for (let q = 0; q < petals; q += 1) { pen.fillStyle = ink; pen.beginPath(); pen.arc(x + Math.cos((q / petals) * TAU) * w * size * 0.6, y + Math.sin((q / petals) * TAU) * w * size * 0.6, w * size * 0.42, 0, TAU); pen.fill(); }
-      for (const s of [-1, 1]) { pen.fillStyle = s > 0 ? '#5A5A34' : '#A0763C'; pen.beginPath(); pen.ellipse(c + Math.cos(t + s * 0.034) * r, c + Math.sin(t + s * 0.034) * r, w * 0.011, w * 0.0042, t + s * 0.9, 0, TAU); pen.fill(); }
+      for (const [size, petals, ink] of [[0.0125, 7, k % 2 ? '#94683A' : '#702A28'], [0.006, 5, k % 2 ? '#5A2022' : '#A87840']]) for (let q = 0; q < petals; q += 1) { pen.fillStyle = ink; pen.beginPath(); pen.arc(x + Math.cos((q / petals) * TAU) * w * size * 0.6, y + Math.sin((q / petals) * TAU) * w * size * 0.6, w * size * 0.42, 0, TAU); pen.fill(); }
+      for (const s of [-1, 1]) { pen.fillStyle = s > 0 ? '#54482C' : '#80602F'; pen.beginPath(); pen.ellipse(c + Math.cos(t + s * 0.034) * r, c + Math.sin(t + s * 0.034) * r, w * 0.011, w * 0.0042, t + s * 0.9, 0, TAU); pen.fill(); }
     }
-    for (const [r, m, size, a, b] of [[0.773, 150, 0.0035, '#C89A50', '#3A1218'], [0.965, 180, 0.003, '#B07C3A', '#3A1218']]) for (let k = 0; k < m; k += 1) { pen.fillStyle = k % 2 ? a : b; pen.beginPath(); pen.arc(c + Math.cos((k / m) * TAU) * c * r, c + Math.sin((k / m) * TAU) * c * r, w * size, 0, TAU); pen.fill(); }
+    for (const [r, m, size, a, b] of [[0.773, 150, 0.0035, '#94683A', '#3A1218'], [0.965, 180, 0.003, '#80582C', '#3A1218']]) for (let k = 0; k < m; k += 1) { pen.fillStyle = k % 2 ? a : b; pen.beginPath(); pen.arc(c + Math.cos((k / m) * TAU) * c * r, c + Math.sin((k / m) * TAU) * c * r, w * size, 0, TAU); pen.fill(); }
     // The pile, worn and catching the light a little at random.
     for (let k = 0; k < 5200; k += 1) { pen.fillStyle = k % 2 ? 'rgba(12,4,6,0.12)' : 'rgba(236,180,120,0.06)'; pen.fillRect(hash(k * 1.3) * w, hash(k * 2.1) * w, 2 + 5 * hash(k * 3.1), 1.5); }
   };
@@ -1917,10 +1912,10 @@ function velvetOf(material, legs) {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vChairY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvChairY = position.y;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vChairY;\nfloat velvet;')
-      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat hide = dot(diffuseColor.rgb, vec3(0.5, 0.25, 0.25));\nvelvet = smoothstep(' + (legs - 0.01).toFixed(3) + ', ' + (legs + 0.01).toFixed(3) + ', vChairY) * (1.0 - smoothstep(0.45, 0.7, texture2D(metalnessMap, vMetalnessMapUv).b));\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.058, 0.06, 0.02) * (0.3 + 1.5 * pow(clamp(hide * 3.2, 0.0, 1.0), 0.7)), velvet);')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat hide = dot(diffuseColor.rgb, vec3(0.5, 0.25, 0.25));\nvelvet = smoothstep(' + (legs - 0.01).toFixed(3) + ', ' + (legs + 0.01).toFixed(3) + ', vChairY) * (1.0 - smoothstep(0.45, 0.7, texture2D(metalnessMap, vMetalnessMapUv).b));\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04, 0.042, 0.014) * (0.25 + 1.7 * pow(clamp(hide * 3.2, 0.0, 1.0), 0.7)), velvet);')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.74, velvet);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - velvet;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat turned = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));\ntotalEmissiveRadiance = velvet * diffuseColor.rgb * (0.12 + 1.0 * turned * turned);');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat turned = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));\ntotalEmissiveRadiance = velvet * diffuseColor.rgb * (0.05 + 1.5 * turned * turned);');
   };
   material.customProgramCacheKey = () => 'tardis-zero-velvet';
 }
@@ -1967,7 +1962,9 @@ function furnish(scene, stands, mats) {
     }),
     loadPicture('carpet.jpg').then((picture) => {
       if (!picture || !page()) return;
-      mats.rug.map = canvasTex(1024, 1024, drawRug(picture));
+      mats.rug.map = mats.rug.emissiveMap = canvasTex(1024, 1024, drawRug(picture));
+      mats.rug.emissive.set('#FFE0C8');
+      mats.rug.emissiveIntensity = 0.3;
       mats.rug.needsUpdate = true;
     }).catch((error) => console.warn('zero: the rug stays painted: ' + error.message)),
   ]);
@@ -1998,8 +1995,8 @@ export function build({ scene, zones }) {
   // Worn a little and filled, and mirroring the room: each surface as much as its polish; at the lowest
   // graphics level none of it.
   const worn = (list, how = {}) => { for (const material of list) wear(material, { ship: SHIP, room: SHIP, ahead: 0, tint: '#FFF0E4', dirt: '#3A2A20', scale: 2, grime: 0.2, chips: 0, relief: 0.12, spread: 0.2, contrast: 1.1, mirror: 0.6, low: 0, ...how }); };
-  worn([mats.bronze, mats.gilt, mats.brass, mats.frame, mats.rim], { mirror: 0.85, relief: 0.05, grime: 0.3 });
-  worn([mats.walnut, mats.shelfWood, mats.leather, mats.oxblood, mats.hide, mats.strap, mats.night, ...mats.leathers], { mirror: 0.42 });
+  worn([mats.bronze, mats.gilt, mats.brass, mats.oldBrass, mats.frame, mats.rim], { mirror: 0.85, relief: 0.05, grime: 0.3 });
+  worn([mats.walnut, mats.shelfWood, mats.leather, mats.oxblood, mats.hide, mats.strap, mats.night, ...mats.leathers], { mirror: 0.6 });
   worn([mats.books, mats.painted, mats.china, mats.pot, mats.ballGlass, mats.crystal, mats.green.leaf], { mirror: 0.42, relief: 0 });
   worn([mats.drape, mats.quilt, mats.throw, mats.linen, mats.blanket, mats.brocade, mats.tawny, mats.russet, mats.plum, mats.rope, mats.tassel, mats.fringe, mats.shawl, mats.shawlThread, mats.plaid, mats.velvet, mats.tufted, mats.rug, mats.pages, mats.script], { mirror: 0.32, relief: 0, grime: 0.1 });
   worn([mats.plaster, mats.plasterFlat], { mirror: 0.16, grime: 0.12, relief: 0, low: 0.25, under: 0.5 });
@@ -2012,7 +2009,7 @@ export function build({ scene, zones }) {
   const sky = new THREE.PointLight('#FFE2CC', SKY, 13, 1);
   sky.position.set(CX, LEVEL + 3.6, CZ);
   room.add(sky);
-  for (const [spot, strength, far] of [[BEDLAMP, 2.6, 5.5], [TABLELAMP, 2.4, 5], [DESKLAMP, 1.0, 3]]) {
+  for (const [spot, strength, far] of [[BEDLAMP, 3.0, 5.5], [TABLELAMP, 3.0, 5.5], [DESKLAMP, 1.3, 3.4]]) {
     const lamp = new THREE.PointLight('#FFC18C', strength, far, 1.2);
     lamp.position.set(...spot);
     room.add(lamp);
@@ -2021,7 +2018,7 @@ export function build({ scene, zones }) {
   // cells (the curtains' folds are shaded in their own drawing, the dome, wall, floor and metals by
   // their light), baked from its own surfaces but for the doors' leaves, the turning oculus and what
   // floats in the field.
-  const open = new Set([mats.drape, mats.dome, mats.bronze, mats.rim, mats.brass, mats.gilt, mats.rope, mats.tassel, mats.green.leaf, mats.fringe, mats.quill, mats.frame, mats.plaster, mats.plasterFlat, mats.stone, mats.inlay]);
+  const open = new Set([mats.drape, mats.dome, mats.bronze, mats.rim, mats.brass, mats.oldBrass, mats.gilt, mats.rope, mats.tassel, mats.green.leaf, mats.fringe, mats.quill, mats.frame, mats.plaster, mats.plasterFlat, mats.stone, mats.inlay]);
   occlude(room, { skip: [...leaves, eye, zero.ring, zero.tube, ...gleams, ...zero.things], cell: 0.08, only: (mesh) => !open.has(mesh.material) });
   cheaperLamps(room);
   if (!LOW) furnish(scene, stands, mats);
@@ -2033,7 +2030,7 @@ export function build({ scene, zones }) {
 // rises there); the ring brightens as they rise and the things in it gather round their eyes.
 // The light from the oculus goes red with each stroke of the cloister bell.
 const RED = new THREE.Color('#FF2A18');
-const SKY = 1.9;                                    // the oculus light's strength
+const SKY = 1.35;                                    // the oculus light's strength
 export function idle(t, parts, drive = {}) {
   if (!parts?.things) return;
   const bell = drive.cloister ? tollAt(t, Math.hypot(CX, CZ)) : 0;

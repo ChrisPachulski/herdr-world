@@ -561,7 +561,7 @@ const over = (w, h, x, y, r, draw) => {
 
 // Sandy plaster laid with a small trowel: even in tone, its flakes and short curved ridges only just
 // lit and shaded, with a pit here and there.
-export function drawPlaster(base, light, dark, count = 1500, washes = 70, big = 1) {
+export function drawPlaster(base, light, dark, count = 1500, washes = 70, big = 1, sand = 9000) {
   return (pen, w, h, what) => {
     pen.fillStyle = what === 'colour' ? base : what === 'gloss' ? gloss(0.7, 0) : 'rgb(128,128,128)';
     pen.fillRect(0, 0, w, h);
@@ -608,7 +608,7 @@ export function drawPlaster(base, light, dark, count = 1500, washes = 70, big = 
       });
     }
     // Its grain: sand, a point at a time.
-    for (let k = 0; k < 9000; k += 1) {
+    for (let k = 0; k < sand; k += 1) {
       const up = k % 2;
       pen.fillStyle = what === 'colour' ? 'rgba(' + (up ? light : dark) + ',0.13)' : what === 'height' ? (up ? 'rgba(175,175,175,0.4)' : 'rgba(80,80,80,0.4)') : gloss(0.8, 0, 0.3);
       pen.fillRect(hash(k * 1.9) * w, hash(k * 2.9) * h, 1.4, 1.4);
@@ -673,7 +673,7 @@ function scrolls(pen, w, h, step, stroke, seed = 0) {
 // The bed's curtain, one drawing to the whole cloth: claret damask worked in gold scrolls, a woven
 // gold border down both edges and along its hem.
 export function drawDrape(pen, w, h, what) {
-  pen.fillStyle = what === 'colour' ? '#5E1A22' : what === 'gloss' ? gloss(0.74, 0) : 'rgb(120,120,120)';
+  pen.fillStyle = what === 'colour' ? '#5C2230' : what === 'gloss' ? gloss(0.74, 0) : 'rgb(120,120,120)';
   pen.fillRect(0, 0, w, h);
   if (what === 'colour') {
     // The damask under the gold: broad leaves a shade darker than their ground.
@@ -712,7 +712,7 @@ export function drawDrape(pen, w, h, what) {
 // The coverlet: slate-blue silk quilted small, gold rings and stems couched over it, puffed between
 // the stitches.
 export function drawQuilt(pen, w, h, what) {
-  pen.fillStyle = what === 'colour' ? '#5C7690' : what === 'gloss' ? gloss(0.58, 0) : 'rgb(190,190,190)';
+  pen.fillStyle = what === 'colour' ? '#46607E' : what === 'gloss' ? gloss(0.58, 0) : 'rgb(190,190,190)';
   pen.fillRect(0, 0, w, h);
   if (what === 'colour') for (let k = 0; k < 160; k += 1) {
     const [x, y, r] = [hash(k * 1.9) * w, hash(k * 3.1) * h, w * 0.09];
@@ -738,10 +738,10 @@ export function drawQuilt(pen, w, h, what) {
     if (what === 'height') ridge(pen, step * 0.2, '40,40,40', path);
     else if (what === 'colour') { pen.strokeStyle = 'rgba(16,22,38,0.42)'; pen.lineWidth = step * 0.07; pen.beginPath(); path(); pen.stroke(); }
   }
-  scrolls(pen, w, h, w / 3, (wide, path) => {
+  scrolls(pen, w, h, w / 4, (wide, path) => {
     if (what === 'height') { ridge(pen, step * 0.16, '30,30,30', path); pen.strokeStyle = 'rgb(200,200,200)'; pen.lineWidth = step * 0.06; pen.beginPath(); path(); pen.stroke(); return; }
     pen.strokeStyle = what === 'colour' ? 'rgba(206,160,86,0.95)' : gloss(0.4, 0.75);
-    pen.lineWidth = Math.max(2, w * 0.0045 * wide);
+    pen.lineWidth = Math.max(2, w * 0.0052 * wide);
     pen.beginPath();
     path();
     pen.stroke();
@@ -751,11 +751,11 @@ export function drawQuilt(pen, w, h, what) {
 // The throw across the foot: claret silk quilted in blocks, a border of gold work down both sides.
 // One drawing to a metre along it, its width across the drawing.
 export function drawThrow(pen, w, h, what) {
-  pen.fillStyle = what === 'colour' ? '#7E2430' : what === 'gloss' ? gloss(0.6, 0) : 'rgb(190,190,190)';
+  pen.fillStyle = what === 'colour' ? '#6E2834' : what === 'gloss' ? gloss(0.6, 0) : 'rgb(190,190,190)';
   pen.fillRect(0, 0, w, h);
   const side = w * 0.2;
   if (what === 'colour') {
-    pen.fillStyle = '#8E3A34';
+    pen.fillStyle = '#7C3836';
     pen.fillRect(0, 0, side, h);
     pen.fillRect(w - side, 0, side, h);
   }
@@ -794,7 +794,7 @@ export function drawLinen(pen, w, h, what) {
     over(w, h, x, y, l, (px, py) => {
       const path = () => { pen.moveTo(px - Math.cos(a) * l, py - Math.sin(a) * l); pen.quadraticCurveTo(px + l * 0.14, py, px + Math.cos(a) * l, py + Math.sin(a) * l); };
       if (what === 'height') ridge(pen, w * 0.012, k % 2 ? '200,200,200' : '84,84,84', path);
-      else { pen.strokeStyle = k % 2 ? 'rgba(255,250,238,0.35)' : 'rgba(120,88,60,0.12)'; pen.lineWidth = w * 0.012; pen.beginPath(); path(); pen.stroke(); }
+      else { pen.strokeStyle = k % 2 ? 'rgba(255,250,238,0.22)' : 'rgba(120,88,60,0.07)'; pen.lineWidth = w * 0.012; pen.beginPath(); path(); pen.stroke(); }
     });
   }
   pen.fillStyle = what === 'colour' ? 'rgba(110,84,60,0.07)' : 'rgba(90,90,90,0.25)';
