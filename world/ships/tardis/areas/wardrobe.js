@@ -1642,10 +1642,11 @@ function furnish(scene, room, stands, mats, clothing) {
 const DYES = ['#2E4A34', '#4A5630', '#7A5424', '#9A7638', '#6E4A2E', '#8A4A26', '#A0562C', '#5A2026', '#742C30', '#26324E', '#34405E', '#5E5244', '#7C6A52', '#2C4A4C', '#4A3A30'];
 const PALES = ['#D8CCB4', '#C4B492', '#E2D8C4'];
 const PLAIN = ['tailcoat', 'greatcoat', 'frockcoat', 'gown'];
-const OWN_CLOTH = ['duster', 'brocade', 'hussar', 'smoking'];
+const OWN_CLOTH = ['duster', 'brocade', 'hussar', 'smoking', 'navygold', 'lace', 'claret', 'paisley', 'greengold', 'tweed'];
+const OWN_SHARE = [0.03, 0.06, 0.04, 0.05, 0.1, 0.045, 0.1, 0.09, 0.09, 0.09];   // how much of a rail each of them is; the dyed plain cloths are the rest
 const COAT_GROWN = 1.3;                             // the coats grown past life size, as the forms are, to fill the rail from the landing as the target's do
-const COAT_APART = 0.185;                           // metres of rail to a coat
-const GALLERY_APART = 0.2;                          // the same on the first gallery, whose coats are smaller
+const COAT_APART = 0.193;                           // metres of rail to a coat
+const GALLERY_APART = 0.216;                        // the same on the first gallery, whose coats are smaller
 const SIDE_ON = 1.0;                                // how far a ground rail's coat turns to face the room from side on, in radians: enough that its front, both sleeves and its collar show from the middle of the room
 const PRESSED = 0.36;                               // a packed coat's depth, as its neighbours press it
 const FIT_TALL = 1.6;                               // metres: an outfit from its soles to its collar
@@ -1701,15 +1702,15 @@ function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, fi
     room.add(coats);
     return sum + trianglesIn(coats);
   }, 0);
-  // About one in four in its own cloth, the linen the rarest, so the creams stay a coat here and there.
+  // About seven in ten in their own cloth, the linen the rarest, so the creams stay a coat here and there.
   const cutOf = (k) => {
     const h = hash(k * 7.7);
-    const own = [0.07, 0.19, 0.27, 0.36].findIndex((most) => h < most);
+    const own = OWN_SHARE.findIndex((_, i) => h < OWN_SHARE.slice(0, i + 1).reduce((sum, share) => sum + share));
     return own >= 0 ? PLAIN.length + own : Math.floor(hash(k * 3.1) * PLAIN.length);
   };
   const paintOf = (k, c, lift) => {
     // (The brocade's gold deeper than its picture, to the target's ochre, and the hussar's scarlet to its claret.)
-    if (c >= PLAIN.length) return dye.set({ brocade: '#A08C70', hussar: '#A88078' }[OWN_CLOTH[c - PLAIN.length]] ?? '#FFFFFF').multiplyScalar(0.72 + 0.2 * hash(k * 1.9)).getStyle();
+    if (c >= PLAIN.length) return dye.set({ brocade: '#A08C70', hussar: '#A88078' }[OWN_CLOTH[c - PLAIN.length]] ?? '#FFFFFF').multiplyScalar((c - PLAIN.length > 3 ? 0.86 : 0.72) + 0.2 * hash(k * 1.9)).getStyle();
     const pale = hash(k * 4.7 + 1) < 0.1;
     return dye.set(pale ? PALES[k % PALES.length] : DYES[Math.floor(hash(k * 2.3) * DYES.length)]).multiplyScalar(lift).getStyle();
   };
