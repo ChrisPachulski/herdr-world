@@ -13,6 +13,7 @@
 import { THREE, std, basic, canvasTex, text, fitFont, glow } from '../../../../storyboard/rig.js';
 import { TAU, FACE, coral, merge, heap, roundel, gallifreyan, ring, disc, said } from '../kit.js';
 import { metal, plain } from '../worn.js';
+import { skinned, laySkin, bare } from '../blender/hall/relief.js';
 import { LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, mouthOver, UPPER, CLOSETS, LATCH, ROOM_HALF, DOOR_PLANE, tollAt } from '../plan.js';
 
 const R = CORRIDOR.radius;
@@ -34,6 +35,7 @@ const HEX = [[-FLOOR, 0], [-WAIST[0], WAIST[1]], [-PLANE, LINTEL], [-ROOF[0], RO
 const END = { half: R + 0.25, tall: A + R + 0.3 };    // a flat face across a corridor's end or a crossing's mouth: past the walls, over the ceiling
 const TILE = [2.4, 2.4];                              // metres of wall one board tile covers, round and along
 const G = GROWN;                                      // the corridors' first layout, grown about its hub (plan.js laid)
+const PAVED = 4;                                      // metres of floor its baked surface covers
 const EVERY = 0.8 * G;                                // metres between a corridor's rings
 
 ///////////////
@@ -44,31 +46,31 @@ const EVERY = 0.8 * G;                                // metres between a corrid
 // floor and lamp glass takes its glow from the sum of these where it stands. FIRST is given in
 // the corridors' first layout and stands where plan.js's `laid` puts it.
 const FIRST = [
-  [0, -16, '#FFC27A', 5, 0.9],                      // the hub over the shaft
+  [0, -16, '#FFB070', 5, 0.55],                      // the hub over the shaft
   [0, -25, '#FF9448', 9, 0.45],                     // the shaft
-  [-8, -18.8, '#FF9A48', 6, 0.75],                   // west: deepening orange
-  [-14, -20, '#FF9A48', 5, 0.85],                    // the west crossing: orange-gold under its lamp
+  [-8, -18.8, '#FF6C34', 6, 0.42],                   // west: deepening orange
+  [-14, -20, '#FF6E38', 5, 0.7],                    // the west crossing: orange-gold under its lamp
   [-18.6, -20, '#FFD08A', 3.5, 1.0],                // the wardrobe door: lamplight
-  [-14, -25, '#F07A34', 6, 0.95],                   // the west loop: ember
+  [-14, -25, '#F06A30', 6, 0.9],                   // the west loop: ember
   [-9, -31.5, '#D07A48', 6, 0.7],                   // and on, browner
   [-24, -33.5, '#5A9CFF', 6, 1.2],                  // the stair up: cold light from above
   [-26.5, -38.6, '#7AB4FF', 5, 1.6],
-  [7, -18.8, '#FFC860', 6, 0.9],                    // east: gold
-  [12, -20, '#FFB04A', 5, 0.9],
+  [7, -18.8, '#FFC860', 6, 0.6],                    // east: gold
+  [12, -20, '#FFB850', 5, 0.62],
   [19.4, -20, '#FFE0A0', 4, 1.0],                   // the library door: lamplight
-  [16, -12, '#3FE0CC', 6, 1.1],                     // the glass door: teal
+  [16, -12, '#5FD8B8', 6, 0.6],                     // the glass door: teal
   [26, -6.5, '#2FC8C0', 9, 0.9],                    // the corridor behind it, on and on
   [44, 4, '#2AA8C0', 12, 0.8],
-  [14, -26, '#5FE0A8', 6, 0.95],                    // the east loop: the rotor's green
-  [6, -33, '#9FE0C0', 5, 0.7],
-  [0, -34.5, '#FFB890', 4.5, 0.8],                  // the far crossing
-  [0, -40, '#D4CCFF', 4.5, 1.15],                    // toward the zero room: pale
+  [14, -26, '#9CDC94', 6, 0.42],                    // the east loop: the rotor's green
+  [6, -33, '#A8C890', 5, 0.4],
+  [0, -34.5, '#FFB890', 4.5, 0.5],                  // the far crossing
+  [0, -40, '#DCC4DC', 4.5, 0.4],                    // toward the zero room: pale
   [11.5, -42.5, '#FF3A2A', 5, 0.9],                 // the cloister room: red
 ].map(([x, z, color, reach, strength]) => [...laid(x, z), color, reach * G, strength]);
 const GLOWS = [
-  [0, -WALL, '#FFB060', 7, 1.0],                    // the mouth: the console room's amber
-  [0, -WALL - 9, '#B0C880', 8, 0.75],               // and on down the long corridor to the hub: the frames' olive green-white (46, 47, 48)
-  [0, HUB[1] + 8, '#A8C47C', 8, 0.7],
+  [0, -WALL, '#FFB060', 7, 0.3],                    // the mouth: the console room's amber
+  [0, -WALL - 9, '#C8C070', 8, 0.12],               // and on down the long corridor to the hub: the frames' olive green-white (46, 47, 48)
+  [0, HUB[1] + 8, '#C0BC6C', 8, 0.12],
   ...FIRST,
 ].map(([x, z, color, reach, strength]) => ({ x, z, color: new THREE.Color(color), reach, strength }));
 const BASE = new THREE.Color('#4E5A40').multiplyScalar(0.7);  // the corridors' own dim grey-green between the lamps (46, 49, 52)
@@ -102,21 +104,22 @@ export function lampTint(x, z) {
 export const hum = { time: { value: 0 }, surge: { value: 0.2 }, alarm: { value: 0 } };
 
 // Make a standard material take its glow from a `glow` colour on each vertex, swelling with `hum`.
-// The shade in a corridor's joins: dark where two faces of the hexagon meet and where the floor meets
-// the walls, dying a hand's breadth out, and dark on the walls either side of each frame (46, 50).
-// Left off at the lowest graphics level.
+// The shade in a corridor's joins: dark where two faces of the hexagon meet, where the floor meets
+// the walls and at the foot of each frame, and gone a hand's breadth out: shade in a corner, never a
+// band across a face (46, 50). Left off at the lowest graphics level.
 const SEAMED = plain ? '' : [
-  'float seamEdge = min(vSeam.x, 1.0 - vSeam.x) * vSeam.y;',
-  'outgoingLight *= mix(0.4, 1.0, smoothstep(0.0, 0.34, seamEdge)) * mix(0.45, 1.0, smoothstep(0.17, 0.6, vSeam.z));',
+  'outgoingLight *= (1.0 - 0.6 * exp(-max(vSeam.x, 0.0) / 0.075)) * (1.0 - 0.6 * exp(-max(vSeam.y, 0.0) / 0.075)) * (1.0 - 0.5 * exp(-max(vSeam.z - 0.18, 0.0) / 0.07));',
   '',
 ].join('\n');
 
 // What the material already does to its shader (wear's grime, worn.js) is done first.
 export function glowing(material) {
   const worn = material.onBeforeCompile;
-  const key = material.userData.wear ? 'tardis-glow-worn' : 'tardis-glow';
+  const skin = material.userData.skin;
+  const key = skin ? 'tardis-glow-skin' : material.userData.wear ? 'tardis-glow-worn' : 'tardis-glow';
   material.onBeforeCompile = (shader, renderer) => {
     worn?.call(material, shader, renderer);
+    if (skin) laySkin(shader, skin);
     shader.uniforms.humTime = hum.time;
     shader.uniforms.humSurge = hum.surge;
     shader.uniforms.humAlarm = hum.alarm;
@@ -472,7 +475,7 @@ function coneOf(color) {
       void main() {
         vec3 v = normalize(cameraPosition - seen);
         float edge = abs(dot(normalize(facing), v));
-        float a = pow(high, 1.6) * edge * edge * 0.13 * smoothstep(0.0, 0.25, high);
+        float a = pow(high, 1.6) * edge * edge * 0.09 * smoothstep(0.0, 0.25, high);
         a *= away;
         gl_FragColor = vec4(tint * a, 1.0);
       }
@@ -518,11 +521,11 @@ function sheen(lamps) {
           vec3 t = normalize(lamps[i].xyz - seen);
           float side = dot(t.xz, across);
           float up = t.y - r.y;
-          lit += tints[i] * lamps[i].w * exp(-side * side / 0.0015) * exp(-up * up / 0.02);
+          lit += tints[i] * lamps[i].w * exp(-side * side / 0.006) * exp(-up * up / 0.03);
         }
         float worn = 0.45 + 0.55 * noise(seen.xz * 2.2) * (0.6 + 0.4 * noise(seen.xz * 9.0));
         float glance = 0.3 + 0.7 * pow(1.0 - v.y, 2.0);
-        gl_FragColor = vec4(lit * worn * glance * 0.16, 1.0);
+        gl_FragColor = vec4(lit * worn * glance * 0.055, 1.0);
       }
     `,
     transparent: true,
@@ -603,8 +606,15 @@ function seals() {
     pen.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 4; i += 1) gallifreyan(pen, 128 + (i % 2) * 256, 128 + Math.floor(i / 2) * 256, 112, '#FFD8A0', 3 + i * 2);
   });
-  const material = basic('#FFFFFF', { additive: true, opacity: 0.55 });
-  material.map = texture;
+  // Worn paint let into the floor, lit as the floor is; at the lowest graphics level a faint glow.
+  const material = plain ? basic('#FFFFFF', { additive: true, opacity: 0.55 }) : basic('#FFFFFF', { opacity: 0.8, depthWrite: false });
+  if (plain) material.map = texture;
+  else {
+    material.alphaMap = texture;
+    material.polygonOffset = true;
+    material.polygonOffsetFactor = -2;
+    material.polygonOffsetUnits = -4;
+  }
   return material;
 }
 
@@ -612,14 +622,17 @@ function seals() {
 function surfaces() {
   // The board three ways, so each dish is lit from above wherever it is: on flat faces, and on a
   // corridor's left-hand and right-hand walls, whose board runs round from one foot to the other.
-  const tile = hallTile();
-  const tileLeft = hallTile([1, 0]);
-  const tileRight = hallTile([-1, 0]);
-  const ground = hallFloor();
+  // Those are the painted boards of the lowest graphics level; at the rest one baked board serves
+  // every face, its dishes truly sunk and lit from where the lamps hang (blender/hall).
+  const tile = bare ? hallTile() : null;
+  const tileLeft = bare ? hallTile([1, 0]) : null;
+  const tileRight = bare ? hallTile([-1, 0]) : null;
+  const ground = bare ? hallFloor() : null;
   // The board, the floor and the frames are made again for each zone (place), so each corridor's
   // shade (worn.js shadeRoom) is its own: worn board, grimed in its seams and round its discs; a
   // floor scuffed and grimed toward the walls; the frames' board grimed in their corners.
   const wallOf = (laid = tile) => {
+    if (!bare) return glowing(skinned(std('#9A9A9A', { rough: 0.62, metal: 0.05 }), 'board'));
     const wall = metal(std('#A8B4A6', { rough: 0.7, metal: 0.05, flat: true, emissive: '#FFFFFF', ei: 0.4 }), { scale: 1.6, grime: 0.85, chips: 0.015, relief: 0.45, bare: '#C8C4B4', bareRough: 0.6, bareMetal: 0.1, dirt: '#2E2A1E', contrast: 1.2 });
     wall.map = laid.map;
     wall.emissiveMap = laid.emissive;
@@ -628,12 +641,14 @@ function surfaces() {
     return glowing(wall);
   };
   const floorOf = () => {
+    if (!bare) return glowing(skinned(std('#A0A0A0', { rough: 0.42, metal: 0.05 }), 'floor'));
     const floor = metal(std('#9AA49A', { rough: 0.38, metal: 0.1, flat: true, emissive: '#FFFFFF', ei: 0.36 }), { scale: 1.2, grime: 0.9, chips: 0, relief: 0.2, bare: '#B8B6A8', bareRough: 0.4, bareMetal: 0.1, dirt: '#262418', contrast: 1.15 });
     floor.map = ground;
     floor.emissiveMap = ground;
     return glowing(floor);
   };
-  const frameOf = () => metal(std('#8E9A8E', { rough: 0.7, metal: 0.05, emissive: '#4C5E4E', ei: 0.4 }), { scale: 2, grime: 0.8, chips: 0.03, relief: 0.3, bare: '#C0C4B4', bareRough: 0.6, bareMetal: 0.1, dirt: '#262418' });
+  const frameOf = () => !bare ? glowing(skinned(std('#A0A0A0', { rough: 0.6, metal: 0.05 }), 'frame')) : metal(std('#8E9A8E', { rough: 0.7, metal: 0.05, emissive: '#4C5E4E', ei: 0.4 }), { scale: 2, grime: 0.8, chips: 0.03, relief: 0.3, bare: '#C0C4B4', bareRough: 0.6, bareMetal: 0.1, dirt: '#262418' });
+  const boneOf = (color) => bare ? null : glowing(skinned(std(color, { rough: 0.55 }), 'bone'));
   const wall = wallOf();
   const floor = floorOf();
   const glass = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
@@ -657,18 +672,18 @@ function surfaces() {
   poolPlain.map = poolTex();
   // The light each low wall lamp throws on the board round it: drawn over the board by multiplying
   // what is there (room.js's halo), so it lights the grime as it is.
-  const halo = haloOf('#D8FFC8', 1.5);
-  const overhead = haloOf('#FFD8A8', 1.6);         // the ceiling lamp's warm light on the board round its hood
+  const halo = haloOf('#C4FF8C', 1.7);
+  const overhead = haloOf('#FFD8A8', 0.7);         // the ceiling lamp's warm light on the board round its hood
   // The lamps' bronze frames, faceted, and their lenses: pressed glass in rings, the ceiling's
   // ribbed too; at the lowest graphics level plain glass of the lamps' colours.
   const bronze = std('#BC9850', { rough: 0.3, metal: 0.6, emissive: '#6A5826', ei: 0.55, flat: true, side: THREE.DoubleSide });
-  const lowLens = plain ? basic(GREEN) : new THREE.MeshBasicMaterial({ map: lensTex('#FAFFF4', '#B8FFB0', '#3E9A48'), toneMapped: false });
+  const lowLens = plain ? basic(GREEN) : new THREE.MeshBasicMaterial({ map: lensTex('#F4FFE4', '#B4F088', '#3F7A2C'), toneMapped: false });
   const highLens = plain ? basic(WARM) : new THREE.MeshBasicMaterial({ map: lensTex('#FFFCF0', '#FFE0A8', '#B07434', 16), toneMapped: false });
   // A wall lamp's light lying on the floor beside it, and the soft cone of the ceiling lamp's.
-  const patch = basic('#C8FFB8', { additive: true, opacity: 0.5 });
+  const patch = basic('#A8E870', { additive: true, opacity: 0.42 });
   patch.map = patchTex();
   const cone = coneOf('#FFDCA8');
-  return { tile, tileLeft, tileRight, wall, floor, glass, dark, pane, iron, oak, pale, frame, ochre, pool, poolPlain, halo, overhead, bronze, lowLens, highLens, patch, cone, plates: plates(), seals: seals(), wallOf, floorOf, frameOf };
+  return { tile, tileLeft, tileRight, wall, floor, glass, dark, pane, iron, oak, pale, frame, ochre, pool, poolPlain, halo, overhead, bronze, lowLens, highLens, patch, cone, plates: plates(), seals: seals(), wallOf, floorOf, frameOf, boneOf };
 }
 
 ///////////////
@@ -679,11 +694,15 @@ function surfaces() {
 // is the attribute the glow is written to: 'glow' for a glowing standard material, 'color' for
 // lamp glass.
 // Where a point of a corridor's walls or floor lies against its joins, for the shade glowing()
-// draws there: [how far across its face from one edge to the other (0 to 1), the face's width in
-// metres, metres along the corridor to the nearest frame]. OPEN is far from every join.
-const OPEN = [0.5, 99, 99];
-
-function sheet(name = 'glow', fixed = null) {
+// draws there, in metres: [from the join at one edge of its face, from the join at the other, along
+// the corridor to the nearest frame]. OPEN is far from every join.
+const OPEN = [99, 99, 99];
+// `tone` turns the corridor's light at a point toward the surface's own look in it. Each vertex
+// carries the way to the lamp that lights it (blender/hall/relief.js): the one it is given, or for a
+// face given none, the nearest hanging before it, found once the zone's lamps are all hung (done()).
+function sheet(name = 'glow', fixed = null, tone = null) {
+  const lamps = [];
+  const faces = [];
   const position = [];
   const normal = [];
   const uv = [];
@@ -692,13 +711,15 @@ function sheet(name = 'glow', fixed = null) {
   const index = [];
   const tint = new THREE.Color();
   return {
-    vertex(p, n, t, bright = 1, seam = OPEN) {
+    vertex(p, n, t, bright = 1, seam = OPEN, lamp = null) {
       position.push(p[0], p[1], p[2]);
+      lamps.push(lamp);
       seams.push(seam[0], seam[1], seam[2]);
       normal.push(n[0], n[1], n[2]);
       uv.push(t[0], t[1]);
       if (fixed) tint.set(fixed);
       else tintAt(p[0], p[2], tint);
+      tone?.(tint);
       glow.push(tint.r * bright, tint.g * bright, tint.b * bright);
       return position.length / 3 - 1;
     },
@@ -706,37 +727,56 @@ function sheet(name = 'glow', fixed = null) {
       index.push(a, b, c);
     },
     // A flat convex polygon, fanned from its first corner and turned to face `facing`.
-    flat(points, facing, uvOf, bright = 1) {
+    flat(points, facing, uvOf, bright = 1, lamp = null) {
       const e1 = points[1].map((v, k) => v - points[0][k]);
       const e2 = points[2].map((v, k) => v - points[0][k]);
       const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
       const flip = n[0] * facing[0] + n[1] * facing[1] + n[2] * facing[2] < 0;
-      const ids = points.map((p) => this.vertex(p, facing, uvOf(p), bright));
+      if (!lamp) faces.push([position.length / 3, points.length]);
+      const ids = points.map((p) => this.vertex(p, facing, uvOf(p), bright, OPEN, lamp));
       for (let i = 1; i < ids.length - 1; i += 1) {
         if (flip) this.tri(ids[0], ids[i + 1], ids[i]);
         else this.tri(ids[0], ids[i], ids[i + 1]);
       }
     },
     // A whole geometry moved by `matrix`, its uv scaled by `scale`.
-    add(geometry, matrix, bright = 1, scale = [1, 1]) {
+    add(geometry, matrix, bright = 1, scale = [1, 1], lamp = null) {
       geometry.applyMatrix4(matrix);
       const p = geometry.attributes.position;
       const n = geometry.attributes.normal;
       const t = geometry.attributes.uv;
       const base = position.length / 3;
-      for (let i = 0; i < p.count; i += 1) this.vertex([p.getX(i), p.getY(i), p.getZ(i)], [n.getX(i), n.getY(i), n.getZ(i)], t ? [t.getX(i) * scale[0], t.getY(i) * scale[1]] : [0, 0], bright);
+      if (!lamp) faces.push([base, p.count]);
+      for (let i = 0; i < p.count; i += 1) this.vertex([p.getX(i), p.getY(i), p.getZ(i)], [n.getX(i), n.getY(i), n.getZ(i)], t ? [t.getX(i) * scale[0], t.getY(i) * scale[1]] : [0, 0], bright, OPEN, lamp);
       if (geometry.index) for (let i = 0; i < geometry.index.count; i += 1) index.push(base + geometry.index.getX(i));
       else for (let i = 0; i < p.count; i += 1) index.push(base + i);
       geometry.dispose();
     },
-    done(parent, material) {
+    done(parent, material, hung = []) {
       if (!index.length) return null;
+      const ways = new Float32Array(position.length);
+      if (name === 'glow') {
+        for (const [from, count] of faces) {
+          const mid = [0, 1, 2].map((k) => { let sum = 0; for (let i = from; i < from + count; i += 1) sum += position[i * 3 + k]; return sum / count; });
+          let near = Infinity;
+          let best = null;
+          for (const l of hung) {
+            const way = l.map((v, k) => v - mid[k]);
+            const far = Math.hypot(...way);
+            const before = way[0] * normal[from * 3] + way[1] * normal[from * 3 + 1] + way[2] * normal[from * 3 + 2];
+            if (before > 0.05 * far && far < near) [near, best] = [far, l];
+          }
+          for (let i = from; best && i < from + count; i += 1) lamps[i] ??= best;
+        }
+        for (let i = 0; i < lamps.length; i += 1) for (let k = 0; k < 3; k += 1) ways[i * 3 + k] = lamps[i] ? lamps[i][k] - position[i * 3 + k] : normal[i * 3 + k] * 1.6 + (k === 1 ? 2.2 : 0);
+      }
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
       geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
       geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       geometry.setAttribute(name, new THREE.Float32BufferAttribute(glow, 3));
       geometry.setAttribute('seam', new THREE.Float32BufferAttribute(seams, 3));
+      if (name === 'glow' && !bare) geometry.setAttribute('lamp', new THREE.Float32BufferAttribute(ways, 3));
       geometry.setIndex(index);
       const mesh = new THREE.Mesh(geometry, material);
       parent.add(mesh);
@@ -745,10 +785,30 @@ function sheet(name = 'glow', fixed = null) {
   };
 }
 
+// A surface's own look in the corridors' light: the colour it leans to, how far, and how brightly it
+// takes the light. The frames keep a grey-green patina whatever the corridor's colour, and the coral
+// its warm bone, tan where it is lit and umber on the ribs between (the targets).
+const leaning = (color, share, bright) => {
+  const own = new THREE.Color(color);
+  own.multiplyScalar(1 / (0.3 * own.r + 0.55 * own.g + 0.15 * own.b));
+  return (tint) => {
+    const light = 0.3 * tint.r + 0.55 * tint.g + 0.15 * tint.b;
+    tint.lerp(LEAN.copy(own).multiplyScalar(light), share).multiplyScalar(bright);
+  };
+};
+const LEAN = new THREE.Color();
+const PATINA = leaning('#B0B48E', 0.62, 1.25);
+const BONY = leaning('#E8B47C', 0.75, 0.95);
+const ROOTY = leaning('#B87848', 0.6, 0.36);
+const PAVING = leaning('#D0BC98', 0.55, 0.95);
+
 // What one zone is built into: its group and a sheet or heap for each material.
 function place(group, mats, kit) {
-  const own = { ...kit, pool: kit.pool.map((lay) => lay.clone()), highLens: plain ? kit.highLens : kit.highLens.clone(), wall: kit.wallOf(), wallLeft: kit.wallOf(kit.tileLeft), wallRight: kit.wallOf(kit.tileRight), floor: kit.floorOf(), frame: kit.frameOf() };
-  return { group, mats, kit: own, walls: sheet(), lefts: sheet(), rights: sheet(), floor: sheet(), glass: sheet('color'), green: sheet('color', GREEN), warm: sheet('color', WARM), seal: [], pile: heap(group), lamps: [], shine: [], sum: [0, 0, 0] };
+  const own = { ...kit, pool: kit.pool.map((lay) => lay.clone()), highLens: plain ? kit.highLens : kit.highLens.clone(), wall: kit.wallOf(), floor: kit.floorOf(), frame: kit.frameOf(), bone: kit.boneOf('#A0988C'), root: kit.boneOf('#5E4C40') };
+  own.wallLeft = bare ? kit.wallOf(kit.tileLeft) : own.wall;
+  own.wallRight = bare ? kit.wallOf(kit.tileRight) : own.wall;
+  const walls = sheet();
+  return { group, mats, kit: own, walls, lefts: bare ? sheet() : walls, rights: bare ? sheet() : walls, floor: sheet('glow', null, bare ? null : PAVING), frames: sheet('glow', null, PATINA), bones: sheet('glow', null, BONY), roots: sheet('glow', null, ROOTY), trims: sheet(), hung: [], glass: sheet('color'), green: sheet('color', GREEN), warm: sheet('color', WARM), seal: [], pile: heap(group), lamps: [], shine: [], sum: [0, 0, 0] };
 }
 
 // Where a corridor's dark board wants its lamps' pools and far haze stronger to read as the
@@ -762,17 +822,23 @@ function finish(at) {
     const own = new THREE.Color(lampTint(x, z)).lerp(new THREE.Color('#FFF0DC'), 0.55);
     at.kit.highLens.color.copy(own);
     for (const lay of at.kit.pool) lay.color.setScalar(LIFT[at.id]?.pool ?? 0.9);
-    if (LIFT[at.id]?.floor) {
+    if (bare && LIFT[at.id]?.floor) {
       at.kit.floor.color.set(LIFT[at.id].floor);    // concrete warm brown under warm light, not olive
       at.kit.floor.emissive.set(LIFT[at.id].glow);
     }
     const haze = tintAt(x, z).lerp(new THREE.Color('#C8A878'), 0.5).multiplyScalar(LIFT[at.id]?.haze ?? 0.36);
-    for (const material of [at.kit.wall, at.kit.wallLeft, at.kit.wallRight, at.kit.floor, at.kit.frame]) hazed(material, haze);
+    for (const material of new Set([at.kit.wall, at.kit.wallLeft, at.kit.wallRight, at.kit.floor, at.kit.frame, at.kit.bone, at.kit.root])) if (material) hazed(material, haze);
   }
-  at.walls.done(at.group, at.kit.wall);
-  at.lefts.done(at.group, at.kit.wallLeft);
-  at.rights.done(at.group, at.kit.wallRight);
-  const ground = at.floor.done(at.group, at.kit.floor);
+  at.walls.done(at.group, at.kit.wall, at.hung);
+  if (at.lefts !== at.walls) {
+    at.lefts.done(at.group, at.kit.wallLeft);
+    at.rights.done(at.group, at.kit.wallRight);
+  }
+  at.frames.done(at.group, at.kit.frame, at.hung);
+  at.trims.done(at.group, at.kit.frame, at.hung);
+  at.bones.done(at.group, at.kit.bone ?? at.mats.coral);
+  at.roots.done(at.group, at.kit.root ?? at.mats.coralDark);
+  const ground = at.floor.done(at.group, at.kit.floor, at.hung);
   if (!plain && ground && at.shine.length) {
     const shine = new THREE.Mesh(ground.geometry, sheen(at.shine));
     shine.name = 'tardis-corridor-sheen';
@@ -910,6 +976,8 @@ function stations(points, breaks = [], every = EVERY) {
 // The film's bands stand further in; these keep 35 cm clear of a head at the walk's edge.
 const BAND = 0.09;
 const DEEP = 0.36;
+const FRAME_ACROSS = 0.5236;                          // its section laid flat: face, bevel, inside, bevel, face
+const HANG = 0.4;                                     // how far under a ceiling lamp's glass its light is taken to come from, so it rakes the ceiling too
 const GREEN = '#9CFF8C';                              // the lamps low in the walls (46, 47, 49): pale green
 const inward = (a, b) => {
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -935,11 +1003,64 @@ function inset(by) {
     return [p[0] + m[0] * s, p[1] + m[1] * s];
   });
 }
-const FRAME = (() => {
+// The band's section, from the wall over one face, a bevel, the inside, a bevel and the other face:
+// [in from the wall, along the corridor], the bevels rounded. In three parts, its two faces and its
+// inside, as each is lit by a lamp of its own; laid out flat for its baked surface
+// (blender/hall/hall.py frame()), the crown's middle at u 0 and each foot at 1.
+const BEVEL = 0.014;
+const [FRAME_BACK, FRAME_IN, FRAME_FORE] = (() => {
+  const c = BEVEL;
+  const section = [[[0, -DEEP / 2], [BAND - c, -DEEP / 2], [BAND, -DEEP / 2 + c]], [[BAND, -DEEP / 2 + c], [BAND, DEEP / 2 - c]], [[BAND, DEEP / 2 - c], [BAND - c, DEEP / 2], [0, DEEP / 2]]];
+  const looks = [[[0, -1], [0, -1], [1, 0]], [[1, 0], [1, 0]], [[1, 0], [0, 1], [0, 1]]];   // the way each point of the section faces
   const outer = outline('tube');
-  const inner = inset(BAND);
-  const shape = new THREE.Shape([...outer, ...inner.slice().reverse()].map(([x, y]) => new THREE.Vector2(x, y)));
-  return new THREE.ExtrudeGeometry(shape, { depth: DEEP, bevelEnabled: false, curveSegments: 1 }).translate(0, 0, -DEEP / 2);
+  const lengths = outer.slice(1).map((p, i) => Math.hypot(p[0] - outer[i][0], p[1] - outer[i][1]));
+  const half = lengths.reduce((a, b) => a + b, 0) / 2;
+  let v = 0;
+  return section.map((points, part) => {
+    const [position, normal, uv] = [[], [], []];
+    const vs = points.map((p, i) => (i ? (v += Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1])) : v));
+    let run = 0;
+    lengths.forEach((length, e) => {
+      const [a, b] = [outer[e], outer[e + 1]];
+      const d = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+      const n = inward(a, b);
+      // The ceiling's piece is parted at the crown, where its surface is mirrored.
+      const cuts = run < half && run + length > half + 0.01 ? [[0, 0.5], [0.5, 1]] : [[0, 1]];
+      for (const [from, to] of cuts) {
+        for (let i = 0; i < points.length - 1; i += 1) {
+          const corner = (k, end) => {
+            const ring = inset(points[k][0]);
+            const at = [0, 1].map((q) => ring[e][q] + (ring[e + 1][q] - ring[e][q]) * end);
+            const s = run + (at[0] - a[0]) * d[0] + (at[1] - a[1]) * d[1];
+            const [w, z] = looks[part][k];
+            return { p: [at[0], at[1], points[k][1]], n: [n[0] * w, n[1] * w, z], t: [Math.abs(s - half) / half, vs[k] / FRAME_ACROSS] };
+          };
+          const [p0, p1, q0, q1] = [corner(i, from), corner(i + 1, from), corner(i, to), corner(i + 1, to)];
+          for (const c3 of [p0, p1, q0, q0, p1, q1]) {
+            position.push(...c3.p);
+            normal.push(...c3.n);
+            uv.push(...c3.t);
+          }
+        }
+      }
+      run += length;
+    });
+    // Each triangle wound to face the way its corners do.
+    for (let i = 0; i < position.length; i += 9) {
+      const [a, b, c3] = [0, 3, 6].map((k) => new THREE.Vector3(...position.slice(i + k, i + k + 3)));
+      const facing = b.sub(a).cross(c3.sub(a));
+      if (facing.dot(new THREE.Vector3(normal[i] + normal[i + 3], normal[i + 1] + normal[i + 4], normal[i + 2] + normal[i + 5])) >= 0) continue;
+      for (const [list, size] of [[position, 3], [normal, 3], [uv, 2]]) {
+        const j = (i / 9) * 3 * size;
+        for (let k = 0; k < size; k += 1) [list[j + size + k], list[j + 2 * size + k]] = [list[j + 2 * size + k], list[j + size + k]];
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    return geometry;
+  });
 })();
 // The ochre plates on both faces of a frame, along the middle of its band: two up each upper wall,
 // two across the ceiling, one on each lower wall.
@@ -982,9 +1103,9 @@ function bezel(r, sides, proud) {
 // The ceiling's: a round lens 38 cm across in a bronze hexagon standing 4.5 cm down from it (49, 51).
 const LENS = new THREE.CircleGeometry(0.19, 20).rotateX(Math.PI / 2);
 const HOOD = bezel(0.3, 6, 0.045).rotateX(Math.PI);
-// The walls': a lens in a bronze octagon standing 3.5 cm proud, a little taller than wide (46, 47, 49).
-const LOW = new THREE.CircleGeometry(0.115, 20).translate(0, 0, 0.012).scale(1, 1.15, 1);
-const LOW_HOOD = bezel(0.18, 8, 0.035).rotateX(Math.PI / 2).scale(1, 1.15, 1);
+// The walls': a lens in a bronze hexagon standing 5 cm proud, a little taller than wide (46, 47, 49).
+const LOW = new THREE.CircleGeometry(0.11, 20).translate(0, 0, 0.012).scale(1, 1.15, 1);
+const LOW_HOOD = bezel(0.2, 6, 0.05).rotateX(Math.PI / 2).scale(1, 1.15, 1);
 const SPILL = new THREE.PlaneGeometry(1.9, 1.9).rotateX(-Math.PI / 2);
 const CEILING_POOL = new THREE.PlaneGeometry(1.8, 1.8).rotateX(Math.PI / 2);
 const PATCH = new THREE.PlaneGeometry(1.5, 0.75).rotateX(-Math.PI / 2);
@@ -1015,31 +1136,51 @@ function tube(at, points, o = {}) {
   const framed = line.map((st, i) => i > 0 && i < line.length - 1 && !st.corner && i % 2 === 0 && !bays.some((b) => Math.abs(st.along - b.at) < (b.half ?? 0.85) + 0.3));
   const frameAlong = line.filter((st, i) => framed[i]).map((st) => st.along);
   const toFrame = (st) => Math.min(9, ...frameAlong.map((f) => Math.abs(st.along - f)));
-  const ids = line.map((st) => {
+  // The points a lamp hangs at, between the frames, and the one nearest `along` the corridor, only
+  // ahead of there (1) or behind (-1) where asked.
+  const lit = line.filter((st, i) => i > 0 && i < line.length - 1 && !st.corner && !framed[i] && !bays.some((b) => Math.abs(st.along - b.at) < (b.half ?? 0.85) + 0.3));
+  const hangs = lit.map((st) => [st.x, st.y + ROOF[1] - HANG, st.z]);
+  at.hung.push(...hangs);
+  const lampBy = (along, way = 0) => {
+    let best = null;
+    lit.forEach((st, i) => {
+      const d = st.along - along;
+      if ((way === 0 || d * way > 0) && (!best || Math.abs(d) < best.d)) best = { d: Math.abs(d), at: hangs[i] };
+    });
+    return best && best.d < 6 ? best.at : null;
+  };
+  // How far a wall's edge is taken to stand from the join there: none at a door's lintel, where the
+  // wall runs straight on, and little at the waist, a wide corner.
+  const joint = (p) => (Math.abs(p[1] - LINTEL) < 0.01 ? 99 : Math.abs(p[1] - WAIST[1]) < 0.01 ? 0.07 : p[1] < 0.01 ? 0 : 0.03);
+  const ringOf = (st, lamp) => {
     const sl = Math.hypot(...st.side);
     const d = toFrame(st);
     return round.map((wall) => [wall.a, wall.b].map(([s, h], k) => {
       const p = [st.x + st.side[0] * s, st.y + h, st.z + st.side[1] * s];
       const n = [(st.side[0] / sl) * wall.n[0], wall.n[1], (st.side[1] / sl) * wall.n[0]];
-      return wall.sheet.vertex(p, n, [wall.u[k] / TILE[0], st.along / TILE[1]], bright * (0.6 + 0.4 * (h / ROOF[1])), [k, wall.u[1] - wall.u[0], d]);
+      return wall.sheet.vertex(p, n, [wall.u[k] / TILE[0], st.along / TILE[1]], bright * (bare ? 0.6 + 0.4 * (h / ROOF[1]) : 1), [(k ? wall.u[1] - wall.u[0] : 0) + joint(wall.a), (k ? 0 : wall.u[1] - wall.u[0]) + joint(wall.b), d], lamp);
     }));
-  });
+  };
   for (let i = 0; i < line.length - 1; i += 1) {
     const mid = (line[i].along + line[i + 1].along) / 2;
+    const lamp = lampBy(mid);
+    const [from, to] = [ringOf(line[i], lamp), ringOf(line[i + 1], lamp)];
     round.forEach((wall, j) => {
       const beyond = Math.min(Math.abs(wall.a[0]), Math.abs(wall.b[0])) >= PLANE - 0.01 && wall.a[0] * wall.b[0] > 0;
       if (beyond && bays.some((b) => Math.abs(mid - b.at) < (b.half ?? 0.85) && Math.sign(wall.a[0]) === b.side)) return;
-      const [p0, p1] = ids[i][j];
-      const [q0, q1] = ids[i + 1][j];
+      const [p0, p1] = from[j];
+      const [q0, q1] = to[j];
       wall.sheet.tri(p0, q0, p1);
       wall.sheet.tri(p1, q0, q1);
     });
   }
   if (o.floor !== false) {
-    const edge = line.map((st) => [-1, 1].map((k) => at.floor.vertex([st.x + st.side[0] * FLOOR * k, st.y + 0.005, st.z + st.side[1] * FLOOR * k], [0, 1, 0], [FLOOR * k, st.along], 0.9, [(k + 1) / 2, 2 * FLOOR, 9])));
+    const edge = (st, lamp) => [-1, 1].map((k) => at.floor.vertex([st.x + st.side[0] * FLOOR * k, st.y + 0.005, st.z + st.side[1] * FLOOR * k], [0, 1, 0], bare ? [FLOOR * k, st.along] : [(st.x + st.side[0] * FLOOR * k) / PAVED, (st.z + st.side[1] * FLOOR * k) / PAVED], 0.9, [(k + 1) * FLOOR, (1 - k) * FLOOR, 9], lamp));
     for (let i = 0; i < line.length - 1; i += 1) {
-      at.floor.tri(edge[i][0], edge[i][1], edge[i + 1][0]);
-      at.floor.tri(edge[i][1], edge[i + 1][1], edge[i + 1][0]);
+      const lamp = lampBy((line[i].along + line[i + 1].along) / 2);
+      const [a, b] = [edge(line[i], lamp), edge(line[i + 1], lamp)];
+      at.floor.tri(a[0], a[1], b[0]);
+      at.floor.tri(a[1], b[1], b[0]);
     }
   }
   // A frame every other point on a straight, none at a corner, where the walls simply meet in a
@@ -1051,8 +1192,12 @@ function tube(at, points, o = {}) {
     const sl = Math.hypot(...st.side);
     if (framed[i]) {
       const turn = Math.atan2(-st.side[1], st.side[0]);
-      at.pile.put(kit.frame, FRAME, [st.x, st.y, st.z], [0, turn, 0]);
-      at.pile.put(kit.ochre, PLATES, [st.x, st.y, st.z], [0, turn, 0]);
+      const m = new THREE.Matrix4().makeRotationY(turn).setPosition(st.x, st.y, st.z);
+      const ahead1 = Math.sin(turn) * st.ahead[0] + Math.cos(turn) * st.ahead[1] > 0 ? 1 : -1;   // whether its fore face looks on along the corridor
+      at.frames.add(FRAME_FORE.clone(), m, 1, [1, 1], lampBy(st.along, ahead1));
+      at.frames.add(FRAME_BACK.clone(), m, 1, [1, 1], lampBy(st.along, -ahead1));
+      at.frames.add(FRAME_IN.clone(), m, 0.85, [1, 1], [st.x, st.y + 1.9, st.z]);
+      if (bare) at.pile.put(kit.ochre, PLATES, [st.x, st.y, st.z], [0, turn, 0]);
       return;
     }
     at.pile.put(kit.highLens, LENS, [st.x, st.y + ROOF[1] - 0.03, st.z]);   // a warm ribbed lens sunk in its hood (46, 51)
@@ -1117,7 +1262,7 @@ function bay(at, line, b) {
   for (const k of [-1, 1]) {
     const c = [x + ahead[0] * half * k, y, z + ahead[1] * half * k];
     const pts = [[PLANE, 0], [FLOOR, 0], WAIST, [PLANE, LINTEL]].map(([s, h]) => [c[0] + out[0] * s, c[1] + h, c[2] + out[1] * s]);
-    at.walls.flat(pts, [ahead[0] * k, 0, ahead[1] * k], (p) => [(p[0] + p[2]) / TILE[0], p[1] / TILE[1]]);
+    at.walls.flat(pts, [ahead[0] * k, 0, ahead[1] * k], (p) => [(c[0] + c[2] + (p[0] - c[0]) * out[0] + (p[2] - c[2]) * out[1]) / TILE[0], p[1] / TILE[1]]);
   }
   door(at, where, look, w, t, b);
 }
@@ -1151,23 +1296,23 @@ function door(at, where, look, w, t, b) {
   }
   const slab = new THREE.Mesh(new THREE.ShapeGeometry(shape, 1), material);
   leaf.add(slab);
+  if (!bare) boarded(slab, where, WOOD.has(b.id) ? '#C08A5C' : '#8A8078');
   for (const pane of panes) {
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(pane[1][0] - pane[0][0], pane[2][1] - pane[0][1]), at.kit.pane);
     glass.position.set((pane[0][0] + pane[1][0]) / 2, (pane[0][1] + pane[2][1]) / 2, -0.01);
     leaf.add(glass);
   }
-  const trim = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, 0.05, 0.04), at.mats.brass);
-  for (const h of [0.35, t - w / 2 - 0.1]) {
-    const bar = trim.clone();
-    bar.position.set(0, h, 0.02);
-    leaf.add(bar);
-  }
-  const roundel = new THREE.Mesh(new THREE.CircleGeometry(b.panes ? 0.12 : 0.17, 18), basic(b.glow ?? '#FFC870'));
-  roundel.position.set(0, b.panes ? t - w / 2 + w * 0.2 : t - w / 2 - 0.05, 0.012);
-  leaf.add(roundel);
-  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.06), at.mats.brass);
-  handle.position.set(w * 0.36, 1.0, 0.04);
-  leaf.add(handle);
+  const round = b.panes ? 0.12 : 0.17;
+  const eye = b.panes ? t - w / 2 + w * 0.2 : t - w / 2 - 0.05;
+  const light = new THREE.Mesh(new THREE.CircleGeometry(round, 18), plain ? basic(b.glow ?? '#FFC870') : pressed(b.glow ?? '#FFC870'));
+  light.position.set(0, eye, 0.012);
+  leaf.add(light);
+  // Its brass: two round push bars on brackets, a lipped ring round the light, and a lock.
+  const fittings = [bezel(round * 1.32, 18, 0.03).rotateX(Math.PI / 2).translate(0, eye, 0.002)];
+  for (const h of [0.35, t - w / 2 - 0.1]) fittings.push(...pushBar(w * 0.86, 0, h, 0.002));
+  fittings.push(new THREE.BoxGeometry(0.075, 0.19, 0.014).translate(w * 0.36, 1.0, 0.007), new THREE.CylinderGeometry(0.02, 0.026, 0.034, 10).rotateX(Math.PI / 2).translate(w * 0.36, 1.03, 0.03));
+  merge(leaf, fittings, at.mats.brass);
+  architrave(at, where, look, hole);
   if (b.name) plate(leaf, at.kit, [b.name], [0, 1.5, 0.015]);
   leaf.userData.base = base;
   leaf.matrix.copy(base);
@@ -1180,6 +1325,85 @@ function door(at, where, look, w, t, b) {
   return holder;
 }
 
+// A round brass bar `wide` across a door's face at [x, y, z], held off it on a bracket near each end.
+export function pushBar(wide, x, y, z) {
+  const bar = new THREE.CylinderGeometry(0.019, 0.019, wide, 8).rotateZ(Math.PI / 2).translate(x, y, z + 0.04);
+  const knobs = [-1, 1].map((k) => new THREE.CylinderGeometry(0.026, 0.026, 0.03, 8).rotateZ(Math.PI / 2).translate(x + k * wide * 0.5, y, z + 0.04));
+  const feet = [-1, 1].map((k) => new THREE.CylinderGeometry(0.017, 0.028, 0.04, 6).rotateX(Math.PI / 2).translate(x + k * wide * 0.4, y, z + 0.02));
+  return [bar, ...knobs, ...feet];
+}
+
+// A door's light: glass pressed in rings, `color` through it.
+export function pressed(color) {
+  const c = new THREE.Color(color);
+  const toward = (share, dim = 1) => `#${c.clone().lerp(new THREE.Color('#FFFFFF'), share).multiplyScalar(dim).getHexString()}`;
+  return new THREE.MeshBasicMaterial({ map: lensTex(toward(0.65), toward(0.15), toward(0, 0.42)), toneMapped: false });
+}
+
+// Give a door's leaf what the baked surfaces read (blender/hall/relief.js), in its own coordinates,
+// its face toward +z: `tint` the light on it, from a lamp over the way before it, and `back` on its
+// other side, from one behind it. `size` the metres its surface's tile covers.
+export function lampLit(geometry, tint, size, back = tint) {
+  const p = geometry.attributes.position;
+  const n = geometry.attributes.normal;
+  const uv = geometry.attributes.uv;
+  const [glows, seams, lamps] = [0, 1, 2].map(() => new Float32Array(p.count * 3));
+  for (let i = 0; i < p.count; i += 1) {
+    const side = n.getZ(i) < -0.5 ? -1 : 1;
+    (side < 0 ? back : tint).toArray(glows, i * 3);
+    seams.fill(99, i * 3, i * 3 + 3);
+    lamps.set([-p.getX(i), 3.0 - p.getY(i), side * 1.5 - p.getZ(i)], i * 3);
+    uv.setXY(i, p.getX(i) / size[0], p.getY(i) / size[1]);
+  }
+  for (const [name, array] of [['glow', glows], ['seam', seams], ['lamp', lamps]]) geometry.setAttribute(name, new THREE.BufferAttribute(array, 3));
+  return geometry;
+}
+export const DOOR_TILE = [0.8, 1.6];                  // metres the planks' surface covers (blender/hall/hall.py PLANKS)
+
+// A leaf of dark upright planks in place of its flat colour.
+function boarded(slab, where, color) {
+  lampLit(slab.geometry, tintAt(where[0], where[2]), DOOR_TILE);
+  slab.material = glowing(skinned(std(color, { rough: 0.5, metal: 0.05 }), 'door'));
+}
+
+// The worn lip round a doorway: proud of the wall by a finger's width, bevelled down into the opening.
+function architrave(at, where, look, hole) {
+  const out = (i, by) => {
+    const [a, b] = [hole[Math.max(0, i - 1)], hole[Math.min(hole.length - 1, i + 1)]];
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [hole[i][0] - ((b[1] - a[1]) / l) * by, Math.max(0, hole[i][1] + ((b[0] - a[0]) / l) * by)];
+  };
+  // Out from the opening, proud of the wall, and v on the frames' surface, whose worn edge it wears.
+  const section = [[0.07, 0, 0.055], [0.055, 0.018, 0.08], [0.014, 0.018, 0.164], [0, 0.002, 0.2]];
+  const [position, normal, uv] = [[], [], []];
+  let run = 0;
+  for (let i = 0; i < hole.length - 1; i += 1) {
+    const long = Math.hypot(hole[i + 1][0] - hole[i][0], hole[i + 1][1] - hole[i][1]);
+    const u = [run / 4.61, (run + long) / 4.61];
+    for (let k = 0; k < section.length - 1; k += 1) {
+      const corner = (j, q) => new THREE.Vector3(...out(i + j, section[q][0]), section[q][1]);
+      const [a, b, c, d] = [corner(0, k), corner(1, k), corner(0, k + 1), corner(1, k + 1)];
+      const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      const quad = [[a, 0, k], [b, 1, k], [c, 0, k + 1], [c, 0, k + 1], [b, 1, k], [d, 1, k + 1]];
+      if (n.z < 0) {
+        n.negate();
+        [quad[1], quad[2], quad[4], quad[5]] = [quad[2], quad[1], quad[5], quad[4]];
+      }
+      for (const [p, j, q] of quad) {
+        position.push(p.x, p.y, p.z);
+        normal.push(n.x, n.y, n.z);
+        uv.push(u[j], section[q][2]);
+      }
+    }
+    run += long;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  at.trims.add(geometry, standing(where, look));
+}
+
 // Swing a door's leaf `open` (0 shut to 1 wide) about its left edge, and shake it by `rattle`.
 function swingLeaf(holder, open, rattle = 0) {
   const leaf = holder.leaf;
@@ -1188,6 +1412,59 @@ function swingLeaf(holder, open, rattle = 0) {
     .multiply(new THREE.Matrix4().makeTranslation(holder.w / 2, 0, 0));
   leaf.matrix.copy(leaf.userData.base).multiply(turn);
   leaf.matrixWorldNeedsUpdate = true;
+}
+
+// A limb of coral bone along a smooth curve through `points`, `girth` round where it climbs the
+// wall: spread wide and lobed at its foot, thinning up the vault, gently swollen and twisted on the
+// way, and round enough that its edge shows no corners. Its uv run twice round it and once a metre along
+// (blender/hall/hall.py bone()).
+function limb(points, girth, seed) {
+  const [segs, sides] = [24, 10];
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+  const fine = 8 * segs;
+  const frames = curve.computeFrenetFrames(fine, false);
+  const length = curve.getLength();
+  const position = [];
+  const uv = [];
+  const index = [];
+  const c = new THREE.Vector3();
+  for (let i = 0; i <= segs; i += 1) {
+    const k = Math.round((i / segs) ** 1.3 * fine);   // its rings closer at the foot, where it spreads
+    const u = k / fine;
+    curve.getPointAt(u, c);
+    const n = frames.normals[k];
+    const b = frames.binormals[k];
+    const up = u * length;
+    const r = girth * (1 - 0.5 * smooth(Math.min(1, u * 1.25)) + 0.95 * Math.exp(-up / 0.28)) * (1 + 0.05 * Math.sin(up * 2.1 + seed) + 0.03 * Math.sin(up * 4.7 + seed * 2));
+    for (let j = 0; j <= sides; j += 1) {
+      const a = (j / sides) * TAU;
+      const out = r * (1 + (0.05 + 0.09 * Math.exp(-up / 0.35)) * Math.sin(a * 3 + up * 0.9 + seed) + 0.04 * Math.sin(a * 2 - up * 0.6 + seed * 1.7));
+      const [cos, sin] = [Math.cos(a) * out, Math.sin(a) * out];
+      position.push(c.x + cos * n.x + sin * b.x, c.y + cos * n.y + sin * b.y, c.z + cos * n.z + sin * b.z);
+      uv.push((j / sides) * 2, up + seed);
+    }
+  }
+  for (let i = 0; i < segs; i += 1) {
+    for (let j = 0; j < sides; j += 1) {
+      const a = i * (sides + 1) + j;
+      const b = a + sides + 1;
+      index.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  // The first and last points of each ring are one place: one normal, so no seam runs up it.
+  const normal = geometry.attributes.normal;
+  for (let i = 0; i <= segs; i += 1) {
+    const [a, b] = [i * (sides + 1), i * (sides + 1) + sides];
+    const sum = [0, 1, 2].map((k) => normal.array[a * 3 + k] + normal.array[b * 3 + k]);
+    const l = Math.hypot(...sum);
+    for (const v of [a, b]) normal.setXYZ(v, sum[0] / l, sum[1] / l, sum[2] / l);
+  }
+  return geometry;
 }
 
 // A crossing where corridors meet: a polygon of flat faces, one across each corridor's mouth
@@ -1227,16 +1504,18 @@ function crossing(at, centre, entries, o = {}) {
   ring.sort((a, b) => a.at - b.at);
   const corners = ring.flatMap((entry) => entry.ends);
   const apex = [centre[0], y + tall + rise, centre[1]];
-  const world = (p) => [(p[0] + p[2]) / TILE[0], p[1] / TILE[1]];
+  const beam = [apex[0], apex[1] - 0.9, apex[2]];     // where its lamp's light is taken to come from
+  at.hung.push(beam);
   corners.forEach((c, i) => {
     const d = corners[(i + 1) % corners.length];
     const inward = [centre[0] - (c.p[0] + d.p[0]) / 2, 0, centre[1] - (c.p[1] + d.p[1]) / 2];
     const il = Math.hypot(inward[0], inward[2]);
     const facing = [inward[0] / il, 0, inward[2] / il];
     if (c.f !== d.f && Math.hypot(d.p[0] - c.p[0], d.p[1] - c.p[1]) > 0.02) {
-      at.walls.flat([[c.p[0], y, c.p[1]], [d.p[0], y, d.p[1]], [d.p[0], y + tall, d.p[1]], [c.p[0], y + tall, c.p[1]]], facing, world);
+      const run = [(d.p[0] - c.p[0]), (d.p[1] - c.p[1])].map((v) => v / Math.hypot(d.p[0] - c.p[0], d.p[1] - c.p[1]));
+      at.walls.flat([[c.p[0], y, c.p[1]], [d.p[0], y, d.p[1]], [d.p[0], y + tall, d.p[1]], [c.p[0], y + tall, c.p[1]]], facing, (p) => [(c.p[0] + c.p[1] + (p[0] - c.p[0]) * run[0] + (p[2] - c.p[1]) * run[1]) / TILE[0], p[1] / TILE[1]]);   // along the wall itself, so its dishes stay round
     }
-    at.floor.flat([[centre[0], y + 0.005, centre[1]], [c.p[0], y + 0.005, c.p[1]], [d.p[0], y + 0.005, d.p[1]]], [0, 1, 0], (p) => [p[0], p[2]], 0.9);
+    at.floor.flat([[centre[0], y + 0.005, centre[1]], [c.p[0], y + 0.005, c.p[1]], [d.p[0], y + 0.005, d.p[1]]], [0, 1, 0], (p) => (bare ? [p[0], p[2]] : [p[0] / PAVED, p[2] / PAVED]), 0.9, beam);
     // The vault: a face from each side up to the lamp, glowing less than the walls. Its roundels
     // run along its foot and up its slope, so they keep their shape on it.
     const under = [facing[0] * rise, -il, facing[2] * rise];
@@ -1249,7 +1528,7 @@ function crossing(at, centre, entries, o = {}) {
       const up = Math.hypot(w[0] - edge[0] * run, w[1], w[2] - edge[2] * run);
       return [run / TILE[0], (tall + up) / TILE[1]];
     };
-    at.walls.flat([[c.p[0], y + tall, c.p[1]], [d.p[0], y + tall, d.p[1]], apex], under.map((v) => v / ul), slope, 0.45);
+    at.walls.flat([[c.p[0], y + tall, c.p[1]], [d.p[0], y + tall, d.p[1]], apex], under.map((v) => v / ul), slope, bare ? 0.45 : 0.6, beam);
   });
   // A coral rib up each corner and over the vault to the lamp, one where two corners meet, `inset`
   // in from the corner toward the middle and `girth` round at its foot before it flares.
@@ -1259,14 +1538,28 @@ function crossing(at, centre, entries, o = {}) {
     const tl = Math.hypot(...toward);
     const k = (o.inset ?? 0.12) / tl;
     const p = [c.p[0] + toward[0] * k, c.p[1] + toward[1] * k];
+    const lean = (u, h) => [p[0] + toward[0] * u, y + tall * h, p[1] + toward[1] * u];
     const lerp = (u, lift) => [p[0] + (apex[0] - p[0]) * u, y + tall + rise * u - lift, p[1] + (apex[2] - p[1]) * u];
-    coral(at.group, [[p[0], y, p[1]], [p[0] + toward[0] * 0.02, y + tall * 0.5, p[1] + toward[1] * 0.02], [p[0], y + tall - 0.05, p[1]], lerp(0.45, 0.12), lerp(0.85, 0.1)], o.girth ?? 0.16, 0.06, i % 2 ? at.mats.coral : at.mats.coralDark, 12, 5, i * 2.3 + centre[0]);
+    const girth = o.girth ?? 0.16;
+    const bone = limb([[p[0], y - 0.03, p[1]], lean(0.008, 0.3), lean(0.014, 0.6), lean(0.016, 0.84), lerp(0.075, 0.24), lerp(0.22, 0.17), lerp(0.5, 0.13), lerp(0.78, 0.13), lerp(0.93, 0.2)], girth, i * 2.3 + centre[0]);
+    (i % 2 ? at.bones : at.roots).add(bone, new THREE.Matrix4(), 1, [1, 1], beam);
   });
   // The lamp where the ribs meet, and a seal let into the floor.
   const boss = new THREE.SphereGeometry(0.22, 10, 6);
   at.pile.put(at.mats.brass, boss, [apex[0], apex[1] - 0.2, apex[2]]);
-  at.glass.add(new THREE.CircleGeometry(0.3, 16).rotateX(Math.PI / 2), new THREE.Matrix4().setPosition(apex[0], apex[1] - 0.36, apex[2]), 2.4);
-  const seal = new THREE.Mesh(new THREE.CircleGeometry(0.85, 28).rotateX(-Math.PI / 2), at.kit.seals);
+  if (plain) at.glass.add(new THREE.CircleGeometry(0.3, 16).rotateX(Math.PI / 2), new THREE.Matrix4().setPosition(apex[0], apex[1] - 0.36, apex[2]), 2.4);
+  else {
+    // Glass pressed in rings, in a deep cast collar the ribs run into.
+    const glass = at.kit.highLens.clone();
+    glass.color.set(lampTint(centre[0], centre[1])).lerp(new THREE.Color('#FFD89A'), 0.4).multiplyScalar(1.5);
+    at.pile.put(glass, new THREE.CircleGeometry(0.31, 24).rotateX(Math.PI / 2), [apex[0], apex[1] - 0.47, apex[2]]);
+    at.pile.put(at.kit.bronze, bezel(0.46, 20, 0.12).rotateX(Math.PI), [apex[0], apex[1] - 0.4, apex[2]]);
+  }
+  const seal = new THREE.Mesh(new THREE.CircleGeometry(0.85, 28).rotateX(-Math.PI / 2), plain ? at.kit.seals : at.kit.seals.clone());
+  if (!plain) {
+    seal.material.color.set(lampTint(centre[0], centre[1])).lerp(new THREE.Color('#D8BC84'), 0.6).multiplyScalar(0.62);
+    seal.renderOrder = 3;                             // over the lamp's pool, never lit up by it
+  }
   const uv = seal.geometry.attributes.uv;
   const cell = o.seal ?? 0;
   for (let i = 0; i < uv.count; i += 1) uv.setXY(i, (uv.getX(i) + (cell % 2)) / 2, (uv.getY(i) + 1 - Math.floor(cell / 2)) / 2);
