@@ -79,6 +79,45 @@ function runs(pen, w, h, count, seed, ink) {
   }
 }
 
+// The ink to draw with for a colour to come out as [r, g, b] on screen from a surface that is its own
+// light: three's filmic curve (ACESFilmicToneMapping) at this world's exposure, undone.
+const UNGRADE = [[0.64304,0.31119,0.04578], [0.05927,0.93144,0.00929], [0.00596,0.06393,0.93012]];
+const UNMIX = [[1.76474,-0.67578,-0.08896], [-0.14703,1.16025,-0.01322], [-0.03634,-0.16244,1.19877]];
+function ink(r, g, b, alpha = 1) {
+  const times = (rows, v) => rows.map((row) => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
+  const bent = times(UNGRADE, [r, g, b].map((v) => (Math.min(250, v) / 255) ** 2.2)).map((o) => {
+    const [p, q, s] = [1 - 0.983729 * o, 0.0245786 - 0.432951 * o, -0.000090537 - 0.238081 * o];
+    return (-q + Math.sqrt(q * q - 4 * p * s)) / (2 * p);
+  });
+  const back = times(UNMIX, bent).map((v) => Math.min(255, Math.round(255 * Math.max(0, v / 2) ** (1 / 2.2))));
+  return `rgba(${back.join(',')},${alpha})`;
+}
+
+// A bloom of rust: a soft stain, and fine ragged flecks thick in the middle of it and thin at its edge.
+function bloom(pen, x, y, r, count, seed, color) {
+  const [red, green, blue, alpha] = color.slice(5, -1).split(',');
+  const soft = pen.createRadialGradient(x, y, 0, x, y, r * 1.25);
+  soft.addColorStop(0, `rgba(${red},${green},${blue},${alpha * 0.75})`);
+  soft.addColorStop(0.5, `rgba(${red},${green},${blue},${alpha * 0.4})`);
+  soft.addColorStop(1, `rgba(${red},${green},${blue},0)`);
+  pen.fillStyle = soft;
+  pen.fillRect(x - r * 1.25, y - r * 1.25, r * 2.5, r * 2.5);
+  pen.fillStyle = `rgba(${red},${green},${blue},${alpha * 0.6})`;
+  for (let k = 0; k < count * 3; k += 1) {
+    const a = jit(k, seed) * TAU;
+    const out = r * 1.2 * jit(k, seed + 1);
+    const q = Math.max(0.7, (0.02 + 0.1 * jit(k, seed + 2) ** 3) * r);
+    const [cx, cy] = [x + Math.cos(a) * out * 1.25, y + Math.sin(a) * out];
+    pen.beginPath();
+    for (let i = 0; i < 5; i += 1) {
+      const b = (i / 5) * TAU;
+      const s = q * (0.4 + 1.2 * jit(k * 5 + i, seed + 3));
+      pen.lineTo(cx + Math.cos(b) * s, cy + Math.sin(b) * s * 1.4);
+    }
+    pen.fill();
+  }
+}
+
 // A rivet's head: a lit dome in the height, a rubbed crown in its ring of grime in the colour.
 function rivet(pen, part, x, y, r) {
   if (part === 'rough') return;
@@ -201,23 +240,23 @@ function drawPlates(part) {
 function drawBulkhead(part) {
   return (pen, w, h) => {
     const p = w / 3;
-    pen.fillStyle = { map: '#1C140D', high: '#303030', rough: '#C0C0C0' }[part];
+    pen.fillStyle = { map: '#33261B', high: '#6A6A6A', rough: '#C0C0C0' }[part];
     pen.fillRect(0, 0, w, h);
     const plate = (x0, y0, x1, y1, k, up = 0.5) => {
-      const [x, y, ww, hh] = [x0 + 2, y0 + 2, x1 - x0 - 4, y1 - y0 - 4];
-      const tone = 0.82 + 0.36 * jit(k, 61);
-      const rgb = (jit(k, 62) > 0.55 ? [112, 102, 78] : jit(k, 62) > 0.25 ? [102, 90, 68] : [94, 92, 80]).map((v) => Math.round(v * tone));
-      pen.fillStyle = part === 'map' ? `rgb(${rgb.join(',')})` : part === 'high' ? `rgb(${Array(3).fill(Math.round(90 + 90 * up)).join(',')})` : `rgb(${Array(3).fill(Math.round(120 + 50 * jit(k, 63))).join(',')})`;
+      const [x, y, ww, hh] = [x0 + 1.5, y0 + 1.5, x1 - x0 - 3, y1 - y0 - 3];
+      const tone = 0.9 + 0.2 * jit(k, 61);
+      const rgb = (jit(k, 62) > 0.55 ? [108, 98, 74] : jit(k, 62) > 0.25 ? [104, 90, 66] : [98, 92, 76]).map((v) => Math.round(v * tone));
+      pen.fillStyle = part === 'map' ? `rgb(${rgb.join(',')})` : part === 'high' ? `rgb(${Array(3).fill(Math.round(118 + 34 * up)).join(',')})` : `rgb(${Array(3).fill(Math.round(120 + 50 * jit(k, 63))).join(',')})`;
       pen.fillRect(x, y, ww, hh);
       if (part === 'map') {
         const shade = pen.createLinearGradient(0, y, 0, y + hh);
-        shade.addColorStop(0, 'rgba(8,5,3,0.4)');
+        shade.addColorStop(0, 'rgba(8,5,3,0.22)');
         shade.addColorStop(0.12, 'rgba(8,5,3,0)');
         shade.addColorStop(0.75, 'rgba(8,5,3,0)');
-        shade.addColorStop(1, 'rgba(8,5,3,0.45)');
+        shade.addColorStop(1, 'rgba(8,5,3,0.25)');
         pen.fillStyle = shade;
         pen.fillRect(x, y, ww, hh);
-        pen.strokeStyle = 'rgba(206,164,104,0.42)';
+        pen.strokeStyle = 'rgba(206,164,104,0.13)';
         pen.lineWidth = 1.6;
         pen.strokeRect(x + 1.5, y + 1.5, ww - 3, hh - 3);
       }
@@ -231,42 +270,48 @@ function drawBulkhead(part) {
       if (i === 1) plate(x, h * 0.7, x + 0.46 * p, h * 0.96, i * 11 + 8, 0.6);
       plate(x, h * 0.4, x + p, h * 0.45, i * 11 + 9, 1);
       plate(x, h * 0.96, x + p, h, i * 11 + 10, 1);
-      for (let k = 0; k < 12; k += 1) {
-        rivet(pen, part, x + ((k + 0.5) * p) / 12, h * 0.145, 2.6);
-        rivet(pen, part, x + ((k + 0.5) * p) / 12, h * 0.425, 2.8);
-      }
-      for (const u of cut) for (let k = 0; k < 9; k += 1) if (u > 0 && u < 1) rivet(pen, part, x + u * p + 9, h * (0.48 + k * 0.055), 2.2);
+      pen.globalAlpha = 0.34;                       // the rivets, sunk in years of grime
+      for (let k = 0; k < 8; k += 1) rivet(pen, part, x + ((k + 0.5) * p) / 8, h * 0.425, 2.4);
+      for (const u of cut) for (let k = 0; k < 6; k += 1) if (u > 0 && u < 1) rivet(pen, part, x + u * p + 8, h * (0.49 + k * 0.085), 2);
+      pen.globalAlpha = 1;
     }
     if (part === 'map') {
       stains(pen, w, h, 70, 71, 14, 90, (k) => ['10,6,3,0.4', '138,84,38,0.26', '190,160,108,0.18', '46,60,48,0.24'][k % 4]);
       runs(pen, w, h, 90, 81, (k) => ['16,9,4,0.5', '150,104,56,0.3', '196,156,96,0.16'][k % 3]);
-      pen.fillStyle = 'rgba(220,180,120,0.2)';
-      for (let k = 0; k < 260; k += 1) pen.fillRect(jit(k, 91) * w, jit(k, 92) * h, 1 + 5 * jit(k, 93), 1);
+      for (let k = 0; k < 70; k += 1) bloom(pen, jit(k, 94) * w, h * (0.1 + 0.88 * jit(k, 95)), 16 + 52 * jit(k, 96), 60, k + 300, ['rgba(132,76,34,0.11)', 'rgba(24,14,8,0.09)', 'rgba(156,100,50,0.08)'][k % 3]);
+      pen.fillStyle = 'rgba(220,180,120,0.1)';
+      for (let k = 0; k < 160; k += 1) pen.fillRect(jit(k, 91) * w, jit(k, 92) * h, 1 + 5 * jit(k, 93), 1);
     }
-    if (part === 'high') stains(pen, w, h, 60, 75, 5, 26, (k) => (k % 2 ? '70,70,70,0.4' : '190,190,190,0.25'));
+    if (part === 'high') stains(pen, w, h, 90, 75, 4, 26, (k) => (k % 2 ? '96,96,96,0.3' : '160,160,160,0.22'));
     if (part === 'rough') stains(pen, w, h, 60, 77, 14, 80, (k) => (k % 2 ? '60,60,60,0.5' : '235,235,235,0.4'));
   };
 }
 
-// The wall lamps' light on one panel of the wall: amber, falling away below the lamp, cut off by the
-// bundle of cables over it, and dark behind the pipes and at the floor.
+// The wall lamps' light round the whole wall, a panel to each lamp: amber close about the lamp, falling
+// away below it, cut off by the bundle of cables over it, dark behind the pipes and at the floor; and
+// lower behind the stair, whose own cells are the light there.
 function drawWallLight(pen, w, h) {
-  pen.fillStyle = '#22140A';
+  pen.fillStyle = '#1C1008';
   pen.fillRect(0, 0, w, h);
   const high = (y) => ((CEIL - y) / TALL) * h;
-  const lamp = high(LAMP);
-  pen.save();
-  pen.translate(w / 2, lamp);
-  pen.scale(w * 0.62, h * 0.72);
-  const pool = pen.createRadialGradient(0, 0, 0.12, 0, 0, 1);
-  pool.addColorStop(0, '#FFD090');
-  pool.addColorStop(0.14, '#D08A40');
-  pool.addColorStop(0.42, 'rgba(120,68,26,0.75)');
-  pool.addColorStop(1, 'rgba(40,20,8,0)');
-  pen.fillStyle = pool;
-  pen.fillRect(-1, -1, 2, 2);
-  pen.restore();
-  for (const [y, thick, dark] of [[BUNDLE - 0.05, 0.16, 0.75], [UNDER + 0.42, 0.2, 0.6], [UNDER, 0.3, 0.85]]) {
+  const s = w / PANELS;
+  for (let k = -1; k <= PANELS; k += 1) {
+    const a = ((k + 0.5) / PANELS) * TAU;
+    const off = Math.abs(Math.atan2(Math.sin(a - STAIR), Math.cos(a - STAIR)));
+    const lit = 0.62 + 0.38 * Math.min(1, Math.max(0, (off - 0.6) / 0.5));
+    for (const [wide, tall, stops] of [[1.0, 0.85, [[0, 'rgba(128,72,28,0.7)'], [0.5, 'rgba(92,52,20,0.42)'], [1, 'rgba(60,32,12,0)']]], [0.4, 0.27, [[0, 'rgba(255,196,112,1)'], [0.5, 'rgba(255,170,84,0.75)'], [1, 'rgba(200,110,40,0)']]]]) {
+      pen.save();
+      pen.globalAlpha = lit;
+      pen.translate((k + 0.5) * s, high(LAMP));
+      pen.scale(s * wide, h * tall);
+      const pool = pen.createRadialGradient(0, 0, 0.1, 0, 0, 1);
+      for (const [at, tint] of stops) pool.addColorStop(at, tint);
+      pen.fillStyle = pool;
+      pen.fillRect(-1, -1, 2, 2);
+      pen.restore();
+    }
+  }
+  for (const [y, thick, dark] of [[BUNDLE - 0.05, 0.16, 0.7], [UNDER + 0.42, 0.2, 0.55], [UNDER, 0.3, 0.8]]) {
     const at = high(y);
     const r = (thick / TALL) * h;
     const shade = pen.createLinearGradient(0, at - r, 0, at + r);
@@ -292,93 +337,65 @@ function drawLamp(pen, w, h) {
   pen.fillRect(0, 0, w, h);
 }
 
-// The cables bundled round the wall, laid side by side and crossing a little as they run.
-function drawStrands(part) {
-  return (pen, w, h) => {
-    pen.fillStyle = part === 'map' ? '#0C0A08' : '#101010';
-    pen.fillRect(0, 0, w, h);
-    const n = 11;
-    for (let k = 0; k < n * 2; k += 1) {
-      const y0 = ((k * 7) % (n * 2)) * (h / (n * 2));
-      const sway = Math.round((jit(k, 23) - 0.5) * 2) * 0.05 * h;
-      const thick = h / n * (0.6 + 0.6 * jit(k, 24));
-      for (let layer = 4; layer >= 0; layer -= 1) {
-        const v = 1 - layer / 5;
-        const tone = part === 'map' ? Math.round((34 + 44 * jit(k, 25)) * (0.35 + 0.8 * v)) : Math.round(60 + 180 * v);
-        pen.strokeStyle = part === 'map' ? `rgb(${tone + 4},${tone},${tone - 5})` : `rgb(${tone},${tone},${tone})`;
-        pen.lineWidth = thick * (0.25 + 0.75 * (layer / 4));
-        for (const dy of [-h, 0, h]) {
-          pen.beginPath();
-          for (let i = 0; i <= 16; i += 1) pen.lineTo((i * w) / 16, y0 + dy + sway * Math.sin((i / 16) * TAU));
-          pen.stroke();
-        }
-      }
-    }
-    if (part === 'rough') {
-      pen.fillStyle = '#707070';
-      pen.fillRect(0, 0, w, h);
-    }
-  };
-}
-
-// The red pipe's paint, chipped to grey steel and rust, streaked along it.
+// The red pipe's paint: glossy, gone brown in patches, flaked off in small ragged chips to dull steel
+// and rust, thick in some places and hardly at all in others.
 function drawPaint(part) {
   return (pen, w, h) => {
-    pen.fillStyle = { map: '#74402E', high: '#909090', rough: '#6E6E6E' }[part];
+    pen.fillStyle = { map: '#6A3C2C', high: '#A0A0A0', rough: '#5E5E5E' }[part];
     pen.fillRect(0, 0, w, h);
-    if (part === 'map') stains(pen, w, h, 34, 101, 10, 60, (k) => (k % 2 ? '30,14,8,0.5' : '150,84,60,0.3'));
-    for (let k = 0; k < 300; k += 1) {
-      const [x, y] = [jit(k, 105) * w, jit(k, 106) * h];
-      const r = 0.7 + 5 * jit(k, 107) ** 4;
-      for (const [grow, ink] of part === 'map' ? [[1.5, '#3E1C12'], [1, k % 3 ? '#8A7E6C' : '#6A4426']] : part === 'high' ? [[1, '#585858']] : [[1, '#B0B0B0']]) {
-        pen.fillStyle = ink;
-        pen.beginPath();
-        for (let i = 0; i < 9; i += 1) {
-          const a = (i / 9) * TAU;
-          const q = r * grow * (0.6 + 0.7 * jit(k * 9 + i, 108));
-          pen.lineTo(x + Math.cos(a) * q * 1.9, y + Math.sin(a) * q);
-        }
-        pen.fill();
-      }
+    stains(pen, w, h, 46, 101, 8, 60, (k) => (part === 'map' ? ['40,16,8,0.42', '176,98,66,0.3', '74,34,20,0.4'][k % 3] : k % 2 ? '60,60,60,0.35' : '190,190,190,0.4'));
+    for (let k = 0; k < 30; k += 1) {
+      const color = part === 'map' ? ['rgba(134,112,88,0.62)', 'rgba(58,24,12,0.7)', 'rgba(120,78,46,0.6)'][k % 3] : part === 'high' ? 'rgba(96,96,96,0.8)' : 'rgba(190,190,190,0.75)';
+      bloom(pen, jit(k, 105) * w, jit(k, 106) * h, 8 + 30 * jit(k, 107) ** 2, 26, k + 400, color);
     }
   };
 }
 
-// Bone: pale and smooth, stippled all over, with pits scattered in it in drifts, most of them small
-// and long along the limb, a few wide, each dark in its hollow with a pale lip.
+// Bone: ochre and tan, finely ridged along the limb, with small dark pits in it all over, longer than
+// they are wide the way the limb runs, thick in some drifts and thin in others.
 function drawBone(part) {
   return (pen, w, h) => {
-    pen.fillStyle = { map: '#B8976A', high: '#A0A0A0', rough: '#A8A8A8' }[part];
+    const map = part === 'map';
+    pen.fillStyle = { map: '#B69A6E', high: '#B0B0B0', rough: '#A8A8A8' }[part];
     pen.fillRect(0, 0, w, h);
     if (part === 'rough') {
       stains(pen, w, h, 24, 111, 30, 100, () => '120,120,120,0.5');
       return;
     }
-    stains(pen, w, h, 40, 113, 24, 120, (k) => (part === 'map' ? ['130,102,64,0.32', '216,194,148,0.4', '104,82,52,0.24'][k % 3] : k % 2 ? '120,120,120,0.45' : '190,190,190,0.45'));
-    for (let k = 0; k < 2600; k += 1) {
-      const lift = jit(k, 121) > 0.5;
-      pen.fillStyle = part === 'map' ? (lift ? 'rgba(222,192,142,0.22)' : 'rgba(84,54,28,0.2)') : (lift ? 'rgba(205,205,205,0.3)' : 'rgba(90,90,90,0.3)');
-      const r = 1 + 2 * jit(k, 124);
-      pen.fillRect(jit(k, 122) * w, jit(k, 123) * h, r, r * 1.6);
-    }
-    for (let k = 0; k < 760; k += 1) {
-      const drift = 0.5 + 0.5 * Math.sin(jit(k, 131) * 11 + jit(k, 132) * 7);
-      if (jit(k, 136) > 0.45 + 0.55 * drift) continue;
-      const x = jit(k, 131) * w;
-      const y = jit(k, 132) * h;
-      const r = 0.9 + 2.2 * jit(k, 133) ** 2 + (k % 29 ? 0 : 3);
+    stains(pen, w, h, 60, 113, 20, 130, (k) => (map ? ['116,80,42,0.34', '206,168,112,0.3', '92,62,32,0.26'][k % 3] : k % 2 ? '130,130,130,0.4' : '196,196,196,0.4'));
+    pen.lineCap = 'round';
+    for (let k = 0; k < 1500; k += 1) {              // the ridges
+      const [x, y] = [jit(k, 121) * w, jit(k, 122) * h];
+      const long = 40 + 90 * jit(k, 123);
+      const lean = Math.sin(y * 0.0123 + x * 0.0061) * 0.35 + (jit(k, 124) - 0.5) * 0.3;
+      const lift = k % 2;
+      pen.strokeStyle = map ? (lift ? 'rgba(214,174,116,0.09)' : 'rgba(76,46,20,0.1)') : (lift ? 'rgba(206,206,206,0.13)' : 'rgba(126,126,126,0.15)');
+      pen.lineWidth = 1.5 + 4 * jit(k, 125);
       for (const [dx, dy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) {
-        if (x + dx < -14 || x + dx > w + 14 || y + dy < -14 || y + dy > h + 14) continue;
+        pen.beginPath();
+        pen.moveTo(x + dx, y + dy);
+        pen.quadraticCurveTo(x + dx + lean * long * 0.2, y + dy + long / 2, x + dx + lean * long, y + dy + long);
+        pen.stroke();
+      }
+    }
+    for (let k = 0; k < 1500; k += 1) {              // the pits
+      const [x, y] = [jit(k, 131) * w, jit(k, 132) * h];
+      const drift = 0.5 + 0.5 * Math.sin((x / w) * TAU + 1.3) * Math.cos((y / h) * TAU * 2 + 0.6);
+      if (jit(k, 136) > 0.35 + 0.65 * drift) continue;
+      const r = 1.3 + 2.6 * jit(k, 133) ** 1.6 + (k % 23 ? 0 : 1.4);
+      const lean = Math.sin(y * 0.0123 + x * 0.0061) * -0.35 + (jit(k, 134) - 0.5) * 0.5;
+      for (const [dx, dy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) {
+        if (x + dx < -24 || x + dx > w + 24 || y + dy < -24 || y + dy > h + 24) continue;
         pen.save();
         pen.translate(x + dx, y + dy);
-        pen.rotate((jit(k, 134) - 0.5) * 1.1);
-        pen.scale(1, 1.1 + 1.7 * jit(k, 135));
-        const pit = pen.createRadialGradient(0, 0, 0, 0, 0, r * 1.7);
-        for (const [at, ink] of part === 'map'
-          ? [[0, 'rgba(34,18,8,0.85)'], [0.45, 'rgba(58,34,16,0.62)'], [0.72, 'rgba(214,180,126,0.3)'], [1, 'rgba(214,180,126,0)']]
-          : [[0, 'rgb(10,10,10)'], [0.5, 'rgb(60,60,60)'], [0.75, 'rgba(200,200,200,0.5)'], [1, 'rgba(160,160,160,0)']]) pit.addColorStop(at, ink);
+        pen.rotate(lean);
+        pen.scale(1, 1.5 + 1.5 * jit(k, 135));
+        const pit = pen.createRadialGradient(0, 0, 0, 0, 0, r * 1.35);
+        for (const [at, tint] of map
+          ? [[0, 'rgba(30,14,6,0.95)'], [0.55, 'rgba(44,22,9,0.86)'], [0.8, 'rgba(84,50,22,0.4)'], [1, 'rgba(110,72,36,0)']]
+          : [[0, 'rgba(8,8,8,1)'], [0.55, 'rgba(40,40,40,0.9)'], [1, 'rgba(150,150,150,0)']]) pit.addColorStop(at, tint);
         pen.fillStyle = pit;
-        disc(pen, 0, 0, r * 1.7);
+        disc(pen, 0, 0, r * 1.35);
         pen.restore();
       }
     }
@@ -814,6 +831,13 @@ function bevelled(w, h, d, b = 0.012) {
   return geometry;
 }
 
+// A shape's picture fitted into a window of one, [from, to] across it and [from, to] up it.
+function windowed(geometry, [u0, u1, v0, v1]) {
+  const uv = geometry.attributes.uv;
+  for (let k = 0; k < uv.count; k += 1) uv.setXY(k, u0 + (u1 - u0) * uv.getX(k), v0 + (v1 - v0) * uv.getY(k));
+  return geometry;
+}
+
 // Only some of a box's six faces (right, left, top, foot, front, back), for the many small boxes seen from one side.
 function faces(box, kept) {
   box.setIndex(kept.flatMap((k) => Array.from(box.index.array.slice(k * 6, k * 6 + 6))));
@@ -824,10 +848,11 @@ function faces(box, kept) {
 const turned = (profile, sides = 28) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides);
 
 // A limb of coral along `points`: broad, smooth and round, thinning from r0 to r1, swelling and
-// wandering a little as bone does, closed over round at its end, and spread by `flare` at its start and `spread` at its end.
+// wandering a little as bone does, closed over round at its end, and spread by `flare` at its start and `spread` at its end;
+// with `lead` it grows out of nothing over that much of its length.
 // One picture of its skin covers BONE metres.
-const BONE = 0.7;
-function limb(points, r0, r1, segs, sides, seed, flare = 0, spread = 0) {
+const BONE = 0.95;
+function limb(points, r0, r1, segs, sides, seed, flare = 0, spread = 0, lead = 0) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
   const frames = curve.computeFrenetFrames(segs, false);
   const long = curve.getLength();
@@ -845,7 +870,7 @@ function limb(points, r0, r1, segs, sides, seed, flare = 0, spread = 0) {
     const near = Math.round(u * segs);
     const [n, b] = [frames.normals[near], frames.binormals[near]];
     const tip = Math.max(0.02, Math.cos(last));
-    const r = (r0 + (r1 - r0) * u) * (1 + flare * (1 - u) ** 5 + spread * u ** 7) * (1 + 0.05 * Math.sin(u * 9 + seed) + 0.03 * Math.sin(u * 21 + seed * 2)) * tip;
+    const r = (r0 + (r1 - r0) * u) * (1 + flare * (1 - u) ** 5 + spread * u ** 7) * (1 + 0.05 * Math.sin(u * 9 + seed) + 0.03 * Math.sin(u * 21 + seed * 2)) * tip * (lead && u < lead ? Math.max(0.05, Math.sin((u / lead) * (Math.PI / 2))) : 1);
     for (let j = 0; j <= sides; j += 1) {
       const a = (j / sides) * TAU;
       const k = r * (1 + 0.09 * Math.sin(a * 2 + u * 3 + seed) + 0.045 * Math.sin(a * 3 - u * 7 + seed * 2) + 0.02 * Math.sin(a * 5 + u * 17));
@@ -915,8 +940,8 @@ function stack(parent) {
       geometry.dispose();
     },
     // A limb of coral along `points` (see limb()), in the room's own coordinates.
-    grow(material, points, r0, r1, segs, sides, seed, flare = 0, spread = 0) {
-      const geometry = limb(points, r0, r1, segs, sides, seed, flare, spread);
+    grow(material, points, r0, r1, segs, sides, seed, flare = 0, spread = 0, lead = 0) {
+      const geometry = limb(points, r0, r1, segs, sides, seed, flare, spread, lead);
       keep(material, geometry.toNonIndexed());
       geometry.dispose();
     },
@@ -1064,46 +1089,203 @@ function painted(w, h, draw, o = {}) {
 // steel nosing set with lit cells, flush between blocks of steel; and behind each a solid riser,
 // stained, that catches the glow of the cells over the tread. The parts are laid out in the stair's
 // own frame, x across it and z out from the middle of the room (plan.js WELL).
-const CELLS = 28;                                   // the lit cells along a nosing, two squares of the grating to each
+const CELLS = 24;                                   // the lit cells along a nosing, two squares of the grating to each
 const NOSE = 0.062;                                 // a nosing's height
 
-// Four lit cells side by side, no two alike: five bright bars to each behind amber glass.
+// The lit cells of a nosing, four rows of a whole step's, no two cells alike: five bright bars to each
+// behind amber glass, hotter toward the middle of the step, and round each its thin recess, warm with its spill.
 function drawCells(pen, w, h) {
-  const n = 4;
-  const s = w / n;
-  for (let k = 0; k < n; k += 1) {
-    const x = k * s;
-    const ground = pen.createLinearGradient(x + s * 0.16, 0, x + s * 0.84, 0);
-    for (const [at, ink] of [[0, '#6A2C04'], [0.22, '#B85A10'], [0.5, '#D07018'], [0.78, '#B85A10'], [1, '#6A2C04']]) ground.addColorStop(at, ink);
+  const across = 2 * WELL.step;
+  const wide = 0.025;
+  const pitch = ((across - wide) / CELLS / across) * w;
+  const tall = h / 4;
+  pen.fillStyle = ink(96, 50, 16);
+  pen.fillRect(0, 0, w, h);
+  for (let row = 0; row < 4; row += 1) for (let k = 0; k < CELLS; k += 1) {
+    const x = (wide / across) * w + k * pitch + 3;
+    const s = pitch - (wide / across) * w - 6;
+    const y = row * tall + tall * 0.07;
+    const t = tall * 0.86;
+    const hot = 1.04 - 0.14 * Math.abs((2 * (k + 0.5)) / CELLS - 1) ** 1.4 - 0.08 * jit(k, row + 851);
+    const ground = pen.createLinearGradient(x, 0, x + s, 0);
+    for (const [at, rgb] of [[0, [170, 84, 20]], [0.2, [228, 132, 38]], [0.5, [240, 150, 50]], [0.8, [228, 132, 38]], [1, [170, 84, 20]]]) ground.addColorStop(at, ink(...rgb.map((v) => v * hot)));
     pen.fillStyle = ground;
-    pen.fillRect(x, 0, s, h);
+    pen.fillRect(x, y, s, t);
     for (let j = 0; j < 5; j += 1) {
-      const y = h * (0.12 + j * 0.19);
-      const bar = pen.createLinearGradient(x + s * 0.16, 0, x + s * 0.84, 0);
-      const hot = 0.86 + 0.14 * jit(k * 5 + j, 181);
-      for (const [at, ink] of [[0, 'rgba(240,140,44,0.5)'], [0.28, `rgba(255,192,88,${hot})`], [0.5, `rgba(255,220,134,${hot})`], [0.72, `rgba(255,192,88,${hot})`], [1, 'rgba(240,140,44,0.5)']]) bar.addColorStop(at, ink);
-      pen.fillStyle = 'rgba(255,150,40,0.3)';
-      pen.fillRect(x, y - h * 0.06, s, h * 0.12);
+      const at = y + t * (0.1 + j * 0.2);
+      const own = hot * (0.94 + 0.06 * jit(k * 5 + j, row + 861));
+      const bar = pen.createLinearGradient(x, 0, x + s, 0);
+      for (const [u, rgb] of [[0, [226, 136, 44]], [0.22, [252, 192, 92]], [0.5, [255, 220, 140]], [0.78, [252, 192, 92]], [1, [226, 136, 44]]]) bar.addColorStop(u, ink(...rgb.map((v) => v * own)));
       pen.fillStyle = bar;
-      pen.fillRect(x, y - h * 0.03, s, h * 0.06);
-      pen.fillStyle = 'rgba(84,32,6,0.8)';
-      pen.fillRect(x, y + h * 0.07, s, h * 0.05);
+      pen.fillRect(x, at - t * 0.055, s, t * 0.11);
+      pen.fillStyle = ink(128, 62, 16, 0.8);
+      pen.fillRect(x, at + t * 0.075, s, t * 0.05);
     }
   }
 }
 
-// The light on a riser: dark under the nosing over it, warm low down and in the middle.
-function drawRiserLight(pen, w, h) {
-  pen.fillStyle = '#000000';
-  pen.fillRect(0, 0, w, h);
-  const fall = pen.createLinearGradient(0, 0, 0, h);
-  for (const [at, ink] of [[0, '#1C0F06'], [0.35, '#4A2A10'], [0.8, '#A8642A'], [1, '#F0A050']]) fall.addColorStop(at, ink);
-  pen.fillStyle = fall;
-  pen.fillRect(0, 0, w, h);
+// The risers, one to a row from the top of the stair down: brown steel, dark under the nosing over it,
+// rust bloomed and run on it, more the lower the step; at its foot the curve into the tread, rubbed
+// and warm in the light of the cells.
+const RISERS = Math.round((PIT - UNDER) / WELL.rise);
+function drawRisers(pen, w, h) {
+  const s = h / RISERS;
+  for (let i = 0; i < RISERS; i += 1) {
+    const y = i * s;
+    const low = Math.min(1, i / 9);
+    const fall = pen.createLinearGradient(0, y, 0, y + s);
+    for (const [at, rgb] of [[0, [9, 5, 2]], [0.12, [15, 8, 4]], [0.45, [30 + 6 * low, 16 + 4 * low, 7 + 2 * low]], [0.72, [36 + 10 * low, 20 + 6 * low, 9 + 3 * low]], [0.79, [46 + 12 * low, 25 + 7 * low, 10 + 3 * low]], [0.86, [78 + 22 * low, 44 + 11 * low, 18 + 4 * low]], [0.93, [70 + 16 * low, 39 + 8 * low, 16 + 3 * low]], [1, [40, 22, 9]]]) fall.addColorStop(at, ink(...rgb));
+    pen.fillStyle = fall;
+    pen.fillRect(0, y, w, s);
+    pen.save();
+    pen.beginPath();
+    pen.rect(0, y, w, s);
+    pen.clip();
+    for (let k = 0; k < 10 + 26 * low; k += 1) {
+      const deep = 0.3 + 0.62 * jit(k, i + 501);
+      const color = k % 3 ? `rgba(${deep > 0.8 ? '150,88,44' : '112,62,30'},${0.14 + 0.2 * low})` : 'rgba(12,6,3,0.4)';
+      bloom(pen, jit(k, i + 521) * w, y + deep * s, s * (0.06 + 0.2 * jit(k, i + 541)), 26, k + i * 31, color);
+    }
+    for (let k = 0; k < 9; k += 1) {
+      const x = jit(k, i + 561) * w;
+      const run = pen.createLinearGradient(0, y + s * 0.15, 0, y + s * 0.76);
+      const tint = k % 2 ? '128,66,28' : '10,5,3';
+      run.addColorStop(0, `rgba(${tint},0)`);
+      run.addColorStop(0.5, `rgba(${tint},${0.12 + 0.16 * low})`);
+      run.addColorStop(1, `rgba(${tint},0)`);
+      pen.fillStyle = run;
+      pen.fillRect(x, y + s * 0.15, 3 + 16 * jit(k, i + 581), s * 0.61);
+    }
+    pen.restore();
+  }
   const ends = pen.createLinearGradient(0, 0, w, 0);
-  for (const [at, ink] of [[0, 'rgba(0,0,0,0.8)'], [0.3, 'rgba(0,0,0,0.25)'], [0.5, 'rgba(0,0,0,0)'], [0.7, 'rgba(0,0,0,0.25)'], [1, 'rgba(0,0,0,0.8)']]) ends.addColorStop(at, ink);
+  for (const [at, dark] of [[0, 0.55], [0.12, 0.28], [0.5, 0], [0.88, 0.28], [1, 0.55]]) ends.addColorStop(at, `rgba(0,0,0,${dark})`);
   pen.fillStyle = ends;
   pen.fillRect(0, 0, w, h);
+}
+
+// The metal of the nosings: sixteen blocks of brown steel in the upper half, each worn its own way
+// with a paler rim; in the lower, flat brown to the left and the amber the cells throw on a block's cheeks to the right.
+const FLAT = [0.05, 0.45, 0.1, 0.4];
+const CHEEK = [0.55, 0.95, 0.05, 0.45];
+function drawTrim(pen, w, h) {
+  const s = w / 16;
+  for (let k = 0; k < 16; k += 1) {
+    const warm = 0.9 + 0.25 * jit(k, 601);
+    const body = pen.createLinearGradient(k * s, 0, (k + 1) * s, 0);
+    for (const [at, rgb] of [[0, [122, 68, 26]], [0.1, [86, 48, 22]], [0.5, [72, 41, 21]], [0.9, [86, 48, 22]], [1, [122, 68, 26]]]) body.addColorStop(at, ink(...rgb.map((v) => v * warm)));
+    pen.fillStyle = body;
+    pen.fillRect(k * s, 0, s, h / 2);
+    for (let j = 0; j < 4; j += 1) bloom(pen, (k + 0.15 + 0.7 * jit(j, k + 611)) * s, h * 0.5 * jit(j, k + 621), s * 0.3, 18, k * 7 + j, j % 2 ? 'rgba(20,10,5,0.2)' : 'rgba(150,92,52,0.2)');
+  }
+  const under = pen.createLinearGradient(0, h * 0.4, 0, h / 2);   // the blocks' feet, in shade
+  under.addColorStop(0, 'rgba(0,0,0,0)');
+  under.addColorStop(1, 'rgba(0,0,0,0.4)');
+  pen.fillStyle = under;
+  pen.fillRect(0, h * 0.4, w, h * 0.1);
+  pen.fillStyle = ink(48, 28, 14);
+  pen.fillRect(0, h / 2, w / 2, h / 2);
+  pen.fillStyle = ink(112, 60, 22);
+  pen.fillRect(w / 2, h / 2, w / 2, h / 2);
+}
+
+// The nosings' lips, one to a row from the top of the stair down: steel worn silver where boots land,
+// chipped and broken along its length, brightest in the middle of the steps halfway up, brown at the sides.
+function drawEdges(pen, w, h) {
+  const s = h / RISERS;
+  for (let i = 0; i < RISERS; i += 1) {
+    let x = 0;
+    for (let k = 0; x < w; k += 1) {
+      const long = 1 + 11 * jit(k, i + 701) ** 3;
+      const u = Math.abs((x + long / 2) / w - 0.5) * 2;
+      const mid = Math.exp(-(((i - 6) / 3) ** 2));
+      const shine = Math.min(1, Math.max(0, (0.06 + 0.18 * Math.min(1, i / 4) + 0.68 * mid * Math.exp(-((u / 0.4) ** 2)) - 0.12 * u) * (jit(k, i + 731) < 0.16 ? 0.25 : 0.7 + 0.5 * jit(k, i + 721))));
+      pen.fillStyle = ink(...[[70, 252], [38, 230], [16, 200]].map(([least, most]) => least + (most - least) * shine));
+      pen.fillRect(x, i * s, long + 1, s);
+      x += long;
+    }
+  }
+}
+
+// The bars of the grating from above, four rows of a tread each from the upper steps to the lower:
+// brown steel, rust gathered where the bars cross, nicked bright, lit most in the middle.
+function drawTread(pen, w, h) {
+  const s = h / 4;
+  for (let row = 0; row < 4; row += 1) {
+    const y = row * s;
+    const fall = pen.createLinearGradient(0, y, 0, y + s);
+    const k0 = [0.95, 1.15, 1.05, 0.95][row];
+    for (const [at, rgb] of [[0, [158, 98, 50]], [0.4, [124, 73, 35]], [1, [82, 46, 21]]]) fall.addColorStop(at, ink(...rgb.map((v) => v * k0)));
+    pen.fillStyle = fall;
+    pen.fillRect(0, y, w, s);
+    for (let k = 0; k < 420; k += 1) {
+      pen.fillStyle = k % 3 ? 'rgba(74,26,9,0.5)' : 'rgba(26,12,6,0.45)';
+      const cell = w / (CELLS * 2);
+      disc(pen, Math.round(jit(k, row + 741) * CELLS * 2) * cell, y + s * (0.06 + jit(k, row + 751) * 0.94), 5 + 12 * jit(k, row + 761));
+    }
+    for (let k = 0; k < 900; k += 1) {
+      const x = 0.5 + (jit(k, row + 771) - 0.5) * (0.5 + 0.5 * jit(k, row + 781));
+      pen.fillStyle = `rgba(255,${206 + Math.round(30 * jit(k, row + 791))},150,${0.25 + 0.6 * jit(k, row + 801)})`;
+      const along = k % 2;
+      pen.fillRect(x * w, y + s * jit(k, row + 811), along ? 3 + 12 * jit(k, row + 821) : 2.5, along ? 2.5 : 2 + 9 * jit(k, row + 821));
+    }
+  }
+  const ends = pen.createLinearGradient(0, 0, w, 0);
+  for (const [at, dark] of [[0, 0.45], [0.3, 0.12], [0.5, 0], [0.7, 0.12], [1, 0.45]]) ends.addColorStop(at, `rgba(0,0,0,${dark})`);
+  pen.fillStyle = ends;
+  pen.fillRect(0, 0, w, h);
+}
+
+// The plates round the well's mouth: old brown steel, rust run faintly down it, lit from below by the
+// long panels toward the stair's foot and falling away toward its head.
+function drawCoaming(pen, w, h) {
+  const along = pen.createLinearGradient(0, 0, w, 0);
+  for (const [at, rgb] of [[0, [100, 52, 14]], [0.35, [84, 42, 10]], [0.7, [68, 34, 8]], [1, [48, 24, 7]]]) along.addColorStop(at, ink(...rgb));
+  pen.fillStyle = along;
+  pen.fillRect(0, 0, w, h);
+  stains(pen, w, h, 90, 881, 8, 70, (k) => ['20,10,4,0.3', '168,102,44,0.16', '60,30,12,0.3', '140,96,54,0.14'][k % 4]);
+  runs(pen, w, h * 1.2, 120, 884, (k) => ['16,8,3,0.5', '170,104,50,0.24', '34,18,8,0.4'][k % 3]);
+  for (let k = 0; k < 40; k += 1) bloom(pen, jit(k, 887) * w, jit(k, 888) * h, 8 + 26 * jit(k, 889), 24, k + 890, k % 2 ? 'rgba(20,10,5,0.16)' : 'rgba(150,84,36,0.14)');
+  const shade = pen.createLinearGradient(0, 0, 0, h);
+  for (const [at, dark] of [[0, 0.45], [0.2, 0.1], [0.8, 0], [0.97, 0.05], [1, 0.4]]) shade.addColorStop(at, `rgba(0,0,0,${dark})`);
+  pen.fillStyle = shade;
+  pen.fillRect(0, 0, w, h);
+}
+
+// What shows through the grating beside the well: the dark of the pit's floor, and on the left half,
+// the left side's, lamplight broken through it.
+function drawLining(pen, w, h) {
+  pen.fillStyle = ink(15, 8, 4);
+  pen.fillRect(0, 0, w, h);
+  for (let k = 0; k < 40; k += 1) bloom(pen, jit(k, 831) * w, jit(k, 832) * h, 10 + 16 * jit(k, 833), 12, k + 830, 'rgba(120,64,24,0.16)');
+  pen.globalAlpha = 0.6;
+  drawGold(pen, 0, h * 0.34, w / 2, h * 0.36);
+  pen.globalAlpha = 1;
+}
+
+// Lamplight on crumpled brass, seen in pieces: bright gold broken by dark folds.
+function drawGold(pen, x, y, w, h) {
+  pen.save();
+  pen.translate(x, y);
+  const body = pen.createLinearGradient(0, 0, 0, h);
+  for (const [at, alpha] of [[0, 0], [0.2, 0.75], [0.5, 1], [0.8, 0.75], [1, 0]]) body.addColorStop(at, ink(206, 128, 44, alpha));
+  pen.fillStyle = body;
+  pen.fillRect(w * 0.12, 0, w * 0.76, h);
+  for (let k = 0; k < 54; k += 1) {
+    const at = jit(k, 841) * h;
+    const dark = k % 3;
+    pen.fillStyle = dark ? 'rgba(20,9,3,0.6)' : 'rgba(255,214,130,0.4)';
+    pen.beginPath();
+    pen.moveTo(w * jit(k, 842), at);
+    pen.quadraticCurveTo(w * jit(k, 843), at + h * 0.05, w * jit(k, 844), at + h * (0.03 + 0.1 * jit(k, 845)));
+    pen.quadraticCurveTo(w * jit(k, 846), at + h * 0.08, w * jit(k, 842), at);
+    pen.fill();
+  }
+  const rim = pen.createLinearGradient(0, 0, w, 0);
+  for (const [at, dark] of [[0, 1], [0.12, 1], [0.34, 0], [0.66, 0], [0.88, 1], [1, 1]]) rim.addColorStop(at, `rgba(0,0,0,${dark})`);
+  pen.fillStyle = rim;
+  pen.fillRect(0, 0, w, h);
+  pen.restore();
 }
 
 function stairs(parent, mats, look) {
@@ -1119,64 +1301,78 @@ function stairs(parent, mats, look) {
   const run = (z1 - z0) / count;
   const slope = (z) => UNDER + ((z - z0) / (z1 - z0)) * (PIT - UNDER);  // the stair's line, through the middle of every tread
   const pile = stack(well);
+  const across = 2 * WELL.step;
   // The head of the well: a plate from the top step out under the grating's lip, which the feet walk on.
   const lid = run * 0.5 + 0.13;
   const lidAt = z1 + 0.065 - run * 0.25;
-  pile.put(look.stringer, new THREE.BoxGeometry(2 * WELL.step, 0.05, lid), [0, PIT - 0.035, lidAt]);
-  pile.put(look.worn, bevelled(2 * WELL.step, 0.022, 0.03, 0.006), [0, PIT - 0.017, lidAt - lid / 2 + 0.008]);
+  pile.put(look.stringer, new THREE.BoxGeometry(across, 0.05, lid), [0, PIT - 0.035, lidAt]);
+  pile.put(look.barSide, new THREE.BoxGeometry(across, 0.052, 0.006), [0, PIT - 0.036, lidAt - lid / 2 - 0.002]);
   // The treads.
-  const across = 2 * WELL.step;
   const tread = run + 0.03;
-  const wide = 0.024;                               // a block's width
+  const wide = 0.025;                               // a block's width
   const pitch = (across - wide) / CELLS;
   const thin = [0.0045, 0.022];                     // a bar's thickness, and how tall it stands on edge
+  const cove = 0.036;                               // the curve that turns a tread up into its riser
   const tops = [];
   const sides = [];
   const lit = [];
   const risers = [];
-  const flat = (list, w, d, x, y, z) => list.push(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z).toNonIndexed());
-  const block = faces(new THREE.BoxGeometry(wide, NOSE - 0.012, 0.012), [0, 1, 5]);
-  const blockTop = new THREE.BoxGeometry(across, 0.007, 0.034);
-  const blockFoot = new THREE.BoxGeometry(across, 0.006, 0.036);
-  const rail = new THREE.BoxGeometry(across, NOSE, 0.022);
-  const strip = new THREE.PlaneGeometry(across - wide, NOSE - 0.012).rotateY(Math.PI);
-  for (let k = 0; k < strip.attributes.uv.count; k += 1) strip.attributes.uv.setX(k, strip.attributes.uv.getX(k) * (CELLS / 4));
+  const deepIn = 0.009;                             // how far the cells lie back between the blocks
+  const [from, to] = [0.018, run + 0.016];          // the grating, from behind the nosing's lip to the riser, off the nosing's face
+  const flat = (w, d, x, y, z, front, i) => {
+    const bar = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z).toNonIndexed();
+    const [p, uv] = [bar.attributes.position, bar.attributes.uv];
+    const row = Math.min(3, Math.floor(i / 3.5));
+    for (let k = 0; k < p.count; k += 1) uv.setXY(k, 0.5 + p.getX(k) / across, 1 - (row + 0.03 + 0.94 * Math.min(1, Math.max(0, (p.getZ(k) - front - from) / (to - from)))) / 4);
+    tops.push(bar);
+  };
+  const face = new THREE.PlaneGeometry(wide, NOSE - 0.012).rotateY(Math.PI);
+  const cheek = new THREE.PlaneGeometry(deepIn, NOSE - 0.012);
+  const strip = new THREE.PlaneGeometry(across, NOSE - 0.008).rotateY(Math.PI);
   for (let i = 0; i < count; i += 1) {
     const y = PIT - rise * (i + 1);                 // this tread's top; the last is the floor itself, under the lowest riser
     const z = z1 - (i + 1) * run;
     const front = z - tread / 2;
-    // The riser behind this tread, up to the nosing over it, with the fold at its foot that takes the light.
+    // The riser behind this tread, up to the nosing over it, and the curve at its foot that takes the light.
     const back = front + run + 0.016;
-    const face = new THREE.PlaneGeometry(across, rise).rotateY(Math.PI).translate(0, y + rise / 2, back);
-    const uv = face.attributes.uv;
-    face.setAttribute('uv1', uv.clone());
-    for (let k = 0; k < uv.count; k += 1) uv.setXY(k, uv.getX(k) + jit(i, 183), (uv.getY(k) + i * 3) / 8);
-    risers.push(face.toNonIndexed());
+    const line = [[y + rise, back], [y + cove, back]];
+    for (let k = 1; k <= 5; k += 1) line.push([y + cove - cove * Math.sin((k / 5) * (Math.PI / 2)), back - cove + cove * Math.cos((k / 5) * (Math.PI / 2))]);
+    const long = rise - cove + (cove * Math.PI) / 2;
+    const down = (k) => (k === 0 ? 0 : (rise - cove + ((k - 1) / 5) * (cove * Math.PI) / 2) / long);
+    const [position, uv] = [[], []];
+    for (let k = 0; k + 1 < line.length; k += 1) for (const [side, q] of [[1, k], [-1, k + 1], [-1, k], [1, k], [1, k + 1], [-1, k + 1]]) {
+      position.push((side * across) / 2, line[q][0], line[q][1]);
+      uv.push(0.5 - side / 2, 1 - (i + 0.01 + 0.98 * down(q)) / count);
+    }
+    const sheetOf = new THREE.BufferGeometry();
+    sheetOf.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    sheetOf.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    sheetOf.computeVertexNormals();
+    risers.push(sheetOf);
     if (i === count - 1) break;
-    pile.put(look.foldLit, new THREE.BoxGeometry(across, 0.012, 0.016), [0, y + 0.004, back - 0.008]);
-    // The nosing: a worn lip over the lit cells and the blocks between them, on a steel bar.
-    pile.put(look.nosing, rail, [0, y - NOSE / 2, front + 0.016]);
-    pile.put(look.block, blockTop, [0, y - 0.0035, front + 0.016]);
-    pile.put(look.edge, new THREE.BoxGeometry(across, 0.0052, 0.007), [0, y - 0.002, front + 0.002]);
-    pile.put(look.nosing, blockFoot, [0, y - NOSE + 0.003, front + 0.016]);
+    // The nosing: a thin worn lip over the lit cells, which lie back between blocks of brown steel.
+    pile.put(look.trim, windowed(new THREE.BoxGeometry(across, NOSE - 0.02, 0.012), FLAT), [0, y - NOSE / 2 - 0.004, front + 0.018]);
+    pile.put(look.edge, windowed(new THREE.BoxGeometry(across, 0.006, 0.019), [0, 1, 1 - (i + 0.9) / count, 1 - (i + 0.1) / count]), [0, y - 0.003, front + 0.0095]);
+    pile.put(look.trim, windowed(new THREE.BoxGeometry(across, 0.006, 0.02), FLAT), [0, y - NOSE + 0.003, front + 0.011]);
     for (let k = 0; k <= CELLS; k += 1) {
       const x = (wide - across) / 2 + k * pitch;
-      pile.put(look.block, block, [x, y - NOSE / 2 - 0.001, front + 0.0045]);
+      const own = Math.floor(jit(k, i + 401) * 16);
+      pile.put(look.trim, windowed(face.clone(), [own / 16, (own + 1) / 16, 0.5, 1]), [x, y - NOSE / 2, front + 0.002]);
+      for (const side of [-1, 1]) pile.put(look.trim, windowed(cheek.clone(), CHEEK), [x + (side * wide) / 2, y - NOSE / 2, front + 0.002 + deepIn / 2], [0, (side * Math.PI) / 2, 0]);
     }
-    lit.push(strip.clone().translate(0, y - NOSE / 2 - 0.001, front + 0.0025).toNonIndexed());
+    lit.push(windowed(strip.clone(), [0, 1, (i % 4) / 4, (i % 4 + 1) / 4]).translate(0, y - NOSE / 2, front + 0.002 + deepIn).toNonIndexed());
     // The grating: bars from the nosing to the riser, every other one heavier, crossed by thinner
     // ones, over a dark pan.
-    const [from, to] = [front + 0.032, back];
-    const middle = (from + to) / 2;
+    const middle = front + (from + to) / 2;
     for (let k = 0; k <= CELLS * 2; k += 1) {
       const bar = k % 2 ? thin[0] : thin[0] * 2.4;
       const x = (wide - across) / 2 + (k * pitch) / 2;
-      flat(tops, bar, to - from, x, y - 0.002, middle);
+      flat(bar, to - from, x, y - 0.002, middle, front, i);
       for (const sx of [-1, 1]) sides.push(new THREE.PlaneGeometry(to - from, thin[1]).rotateY((sx * Math.PI) / 2).translate(x + (sx * bar) / 2, y - 0.002 - thin[1] / 2, middle).toNonIndexed());
     }
     for (let k = 0; k < 5; k += 1) {
-      const at = from + ((k + 0.7) * (to - from)) / 5.4;
-      flat(tops, across, thin[0], 0, y - 0.004, at);
+      const at = front + from + ((k + 0.8) * (to - from)) / 5.6;
+      flat(across, thin[0], 0, y - 0.004, at, front, i);
       sides.push(new THREE.PlaneGeometry(across, thin[1]).rotateY(Math.PI).translate(0, y - 0.004 - thin[1] / 2, at - thin[0] / 2).toNonIndexed());
     }
     pile.put(look.pan, new THREE.PlaneGeometry(across, to - from).rotateX(-Math.PI / 2), [0, y - 0.03, middle]);
@@ -1184,10 +1380,7 @@ function stairs(parent, mats, look) {
   merge(well, tops, look.barTop);
   merge(well, sides, look.barSide);
   merge(well, lit, look.cells);
-  const behind = merge(well, risers.map((piece) => piece.clone()), look.riser);
-  const light = new Float32Array(risers.length * 12);
-  risers.forEach((piece, i) => light.set(piece.attributes.uv1.array, i * 12));
-  behind.geometry.setAttribute('uv1', new THREE.BufferAttribute(light, 2));
+  merge(well, risers, look.riser);
   const fall = -Math.atan2(PIT - UNDER, z1 - z0);
   const length = Math.hypot(PIT - UNDER, z1 - z0);
   // The back of the stair, seen from the floor behind it: a plate along its line, a hand below the treads.
@@ -1200,29 +1393,31 @@ function stairs(parent, mats, look) {
   const up = [Math.sin(-fall), Math.cos(-fall)];    // square to the slope: how far back and up
   for (const side of [-1, 1]) {
     const sx = side * WELL.stringer;
-    const line = side * (WELL.stringer + 0.006);    // the handrail's line, its inner face no nearer the walker than the side plate's
+    const line = side * (WELL.stringer + 0.002);    // the handrail's line, its inner face no nearer the walker than the side plate's
     pile.put(look.stringer, new THREE.BoxGeometry(0.058, 0.3, length), [side * (WELL.stringer + 0.006), (PIT + UNDER) / 2 - 0.15, (z0 + z1) / 2], [fall, 0, 0]);
     for (const edge of [-1, 1]) {
       const lift = 0.0015;
-      pile.put(look.worn, new THREE.BoxGeometry(0.005, 0.005, length), [side * (WELL.stringer + 0.006) + edge * 0.0275, (PIT + UNDER) / 2 - 0.15 + (0.15 + lift) * up[1], (z0 + z1) / 2 - (0.15 + lift) * up[0]], [fall, 0, 0]);
+      pile.put(look.rubbed, new THREE.BoxGeometry(0.004, 0.004, length), [side * (WELL.stringer + 0.006) + edge * 0.0275, (PIT + UNDER) / 2 - 0.15 + (0.15 + lift) * up[1], (z0 + z1) / 2 - (0.15 + lift) * up[0]], [fall, 0, 0]);
     }
     for (let k = 0; k < 12; k += 1) {
       const u = (k + 0.5) / 12;
       pile.put(look.nosing, new THREE.CylinderGeometry(0.014, 0.016, 0.012, 6).rotateZ(Math.PI / 2), [side * (WELL.stringer + 0.038), UNDER + u * (PIT - UNDER) - 0.17, z0 + u * (z1 - z0)]);
     }
     const middle = [line, slope((newel + z1) / 2) + 0.95, (newel + z1) / 2];
-    const tube = new THREE.CylinderGeometry(0.032, 0.032, held, 18).rotateX(Math.PI / 2);
-    pile.put(look.copper, tube, middle, [fall, 0, 0]);
-    pile.put(look.copper, new THREE.SphereGeometry(0.0325, 14, 8), [line, slope(newel) + 0.95, newel]);
+    const copper = side > 0 ? look.copper : look.copperRight;
+    pile.put(copper, new THREE.CylinderGeometry(0.026, 0.026, held, 24, 1, true).rotateX(Math.PI / 2), middle, [fall, 0, 0]);
+    pile.put(copper, new THREE.SphereGeometry(0.026, 18, 10), [line, slope(newel) + 0.95, newel]);
+    // The rail is drawn in lengths, a slim sleeve over each joint; its posts, darker, come up into it.
+    for (const u of [0.2, 0.47, 0.74]) {
+      const z = newel + u * (z1 - newel);
+      pile.put(copper, turned([[0.0262, -0.035], [0.0276, -0.0325], [0.0276, 0.0325], [0.0262, 0.035]], 24).rotateX(Math.PI / 2), [line, slope(z) + 0.95, z], [fall, 0, 0]);
+    }
     const post = (z, r) => {
-      const [foot, head] = [slope(z) - 0.02, slope(z) + 0.95];
-      pile.bar(look.patina, [line, foot, z], [line, head, z], r, 14);
-      pile.put(look.patina, new THREE.CylinderGeometry(r * 1.28, r * 1.28, 0.05, 14), [line, head - 0.055, z]);   // the collar under the rail, and the one round it
-      pile.put(look.copper, new THREE.CylinderGeometry(0.0335, 0.0335, 0.05, 18).rotateX(Math.PI / 2), [line, head, z], [fall, 0, 0]);
-      pile.put(look.patina, new THREE.CylinderGeometry(r * 1.2, r * 1.45, 0.03, 14), [line, slope(z) + 0.012, z]);
+      const [foot, head] = [slope(z) - 0.02, slope(z) + 0.94];
+      pile.bar(look.patina, [line, foot, z], [line, head, z], r, 16);
     };
-    post(newel, 0.025);
-    for (let k = 1; k <= 4; k += 1) post(newel + k * ((z1 - 0.15 - newel) / 4), 0.021);
+    post(newel, 0.0225);
+    for (let k = 1; k <= 4; k += 1) post(newel + k * ((z1 - 0.15 - newel) / 4), 0.018);
     for (const z of [z0 + (z1 - z0) * 0.34, z0 + (z1 - z0) * 0.72]) {
       const top = UNDER + ((z - z0) / (z1 - z0)) * (PIT - UNDER) - 0.32;
       pile.put(mats.iron, bevelled(0.07, top - UNDER, 0.07, 0.008), [sx, (top + UNDER) / 2, z]);
@@ -1233,13 +1428,17 @@ function stairs(parent, mats, look) {
   const mid = (z0 + z1) / 2;
   const long = z1 - z0;
   for (const side of [-1, 1]) {
-    pile.put(look.beam, new THREE.BoxGeometry(0.02, deep, long), [side * (WELL.wall + 0.01), PIT - deep / 2, mid]);
-    pile.put(look.beam, bevelled(0.07, 0.022, long, 0.005), [side * (WELL.wall + 0.005), PIT - deep + 0.004, mid]);
-    pile.put(look.worn, new THREE.BoxGeometry(0.006, 0.006, long), [side * (WELL.wall - 0.028), PIT - deep + 0.014, mid]);
-    for (let k = 0; k < 8; k += 1) pile.put(look.block, new THREE.SphereGeometry(0.012, 7, 4), [side * (WELL.wall - 0.002), PIT - 0.06, z0 + ((k + 0.5) * long) / 8]);
+    const plate = new THREE.BoxGeometry(0.02, deep, long);
+    if (side < 0) windowed(plate, [1, 0, 0, 1]);      // lit alike on both sides: its picture runs from the foot to the head
+    pile.put(look.coaming, plate, [side * (WELL.wall + 0.01), PIT - deep / 2, mid]);
+    // The coaming in the pit's floor (deck.js) faced from below: its inner face, and over the grating beside it.
+    const lined = WELL.head - DECK + 0.05;
+    pile.put(look.coaming, new THREE.BoxGeometry(0.004, 0.21, lined), [side * (WELL.half - 0.004), PIT + 0.017, WELL.head + 0.02 - lined / 2]);
+    pile.put(look.lining, windowed(new THREE.PlaneGeometry(WELL.wall - WELL.half + 0.01, long).rotateX(Math.PI / 2), side > 0 ? [0, 0.5, 0, 1] : [0.5, 1, 0, 1]), [side * (WELL.wall + WELL.half) / 2, PIT - 0.026, mid]);
+    pile.put(look.beam, new THREE.PlaneGeometry(WELL.wall - WELL.half + 0.01, lined + 0.2).rotateX(-Math.PI / 2), [side * (WELL.wall + WELL.half) / 2, PIT - 0.084, WELL.head - 0.08 - lined / 2]);
   }
-  pile.put(look.beam, new THREE.BoxGeometry(2 * WELL.wall, deep, 0.02), [0, PIT - deep / 2, z1 + 0.012]);
-  pile.put(look.beam, bevelled(2 * WELL.wall + 0.06, deep, 0.12, 0.012), [0, PIT - deep / 2, z0 - 0.06]);
+  pile.put(look.coaming, new THREE.BoxGeometry(2 * WELL.wall, deep, 0.02), [0, PIT - deep / 2, z1 + 0.012]);
+  pile.put(look.coaming, new THREE.BoxGeometry(2 * WELL.wall + 0.06, deep, 0.12), [0, PIT - deep / 2, z0 - 0.06]);
   const studs = WELL.wall - 0.13;                   // the bolts along the foot's lintel, either side of the middle
   for (let k = 0; k < 7; k += 1) pile.put(look.nosing, new THREE.SphereGeometry(0.018, 8, 5), [-studs + (k * studs) / 3, PIT - deep / 2, z0 + 0.005]);
   // The rail along the well's two sides, from where it comes out from under the platform's drum
@@ -1269,12 +1468,12 @@ function stairs(parent, mats, look) {
 // the steel beside them; and the underside of the platform, a six-sided dish of riveted plates with
 // the rotor's column coming down out of it.
 function overhead(room, mats, pile, look) {
-  // The grating: bars both ways, cut where they meet the wall, the platform and the stairs' shaft.
+  // The grating: bars both ways, cut where they meet the wall, the platform and the opening over the stairs.
   const [sin, cos] = [Math.sin(STAIR), Math.cos(STAIR)];
   const open = (x, z) => {
     const r = Math.hypot(x, z);
     const [out, side] = [x * sin + z * cos, x * cos - z * sin];
-    return r < ROOM + 0.04 && r > 3.62 && !(out > WELL.foot && out < WELL.head + 0.02 && Math.abs(side) < WELL.wall + 0.01);
+    return r < ROOM + 0.04 && r > 3.62 && !(out > WELL.foot && out < WELL.head + 0.02 && Math.abs(side) < WELL.half);
   };
   // Half the shaft over the stair's foot is grated too, on the side the coral comes down, as the pit's
   // floor runs on there; it is drawn only to one below it (idle()), who would otherwise climb through it.
@@ -1317,6 +1516,7 @@ function overhead(room, mats, pile, look) {
   };
   room.add(new THREE.Mesh(bars(open, 0.086, [CEIL, 0.016]), look.grating));
   const hatch = new THREE.Mesh(bars(flap, 0.07, [PIT - 0.004, 0.008]), look.flap);
+  hatch.renderOrder = 5;
   room.add(hatch);
   // Radial joists, clear of the stairs' shaft, and two ring beams, open where the stairs come down.
   const web = new THREE.BoxGeometry(0.03, 0.2, ROOM - DISH);
@@ -1333,17 +1533,13 @@ function overhead(room, mats, pile, look) {
     const start = STAIR + gap;
     const arc = TAU - 2 * gap;
     for (const [side, material] of [[1, look.ring], [-1, look.ringBack]]) {
-      const hoop = new THREE.CylinderGeometry(r + side * 0.012, r + side * 0.012, 0.2, 96, 1, true, start, arc);
+      const hoop = new THREE.CylinderGeometry(r + side * 0.012, r + side * 0.012, 0.225, 96, 1, true, start, arc);
       const uv = hoop.attributes.uv;
       for (let i = 0; i < uv.count; i += 1) uv.setX(i, (start + uv.getX(i) * arc) / TAU);
-      pile.put(material, hoop, [0, CEIL - 0.11, 0]);
+      pile.put(material, hoop, [0, CEIL - 0.1175, 0]);
     }
     const lip = new THREE.RingGeometry(r - 0.065, r + 0.065, 96, 1, 0, arc).rotateX(Math.PI / 2);
-    pile.put(look.beam, lip, [0, CEIL - 0.213, 0], [0, STAIR - (Math.PI / 2 - arc - gap), 0]);
-    for (const side of [-1, 1]) {
-      const edge = new THREE.CylinderGeometry(r + side * 0.065, r + side * 0.065, 0.014, 96, 1, true, start, arc);
-      pile.put(side > 0 ? look.worn : look.wornBack, edge, [0, CEIL - 0.206, 0]);
-    }
+    pile.put(look.rust, lip, [0, CEIL - 0.23, 0], [0, STAIR - (Math.PI / 2 - arc - gap), 0]);
   }
   // The light panels: a milky diffuser set up inside a steel frame, its ends capped.
   const glass = [];
@@ -1361,6 +1557,7 @@ function overhead(room, mats, pile, look) {
   }
   soffit(pile, look, glass);
   merge(room, glass, look.diffuser);
+  const dusk = above(room, look);
   // The cans of the smaller lamps between them that shine up through the pit's floor.
   const can = new THREE.CylinderGeometry(0.15, 0.11, 0.15, 16);
   for (let i = 0; i < 18; i += 1) {
@@ -1409,7 +1606,25 @@ function overhead(room, mats, pile, look) {
   // The rotor's green, leaking round its collar through a slot between two brass lips.
   pile.put(look.rotor, new THREE.RingGeometry(0.8, 0.835, 64).rotateX(Math.PI / 2), [0, PIT - drop - 0.004, 0]);
   for (const r of [0.79, 0.85]) pile.put(mats.brass, new THREE.TorusGeometry(r, 0.012, 5, 44).rotateX(Math.PI / 2), [0, PIT - drop - 0.006, 0]);
-  return hatch;
+  return { hatch, ...dusk };
+}
+
+// What one down here sees through the opening over the stair, and only from below: the console room in
+// the level's own dusk, darker and browner than one finds it on climbing out; and lamplight on brass over the bars.
+function above(room, look) {
+  const frame = new THREE.Group();
+  frame.rotation.y = STAIR;
+  room.add(frame);
+  const long = WELL.head - WELL.foot + 0.06;
+  const veil = new THREE.Mesh(new THREE.PlaneGeometry(2 * WELL.half - 0.012, long).rotateX(Math.PI / 2), look.veil);
+  veil.position.set(0, PIT + 0.004, WELL.foot + long / 2);
+  veil.renderOrder = 3;
+  frame.add(veil);
+  const gold = [];
+  for (const [out, side, wide, deep, turn] of [[4.2, 0.9, 0.2, 1.1, 0.12], [4.2, 0.58, 0.16, 0.62, 0], [3.86, 0.22, 0.14, 0.4, -0.1]]) gold.push(new THREE.PlaneGeometry(wide, deep).rotateX(Math.PI / 2).rotateY(turn).translate(side, PIT + 0.03, out).toNonIndexed());
+  const lamplight = merge(frame, gold, look.gold);
+  lamplight.renderOrder = 4;
+  return { veil, lamplight };
 }
 
 // The underside of the trough the deck is set down in under the walkway to the doors (deck.js), which
@@ -1452,15 +1667,20 @@ function soffit(pile, look, glass) {
 }
 
 // Limbs of coral under the grating, carrying on from the foot of each strut in the room above: one
-// along the underside toward the platform, one sweeping out toward the wall to a round tip.
+// along the underside toward the platform, one sweeping out toward the wall, thinning to a tip that
+// curls up in a hook, with a second lobe down its near side that leaves a deep fold between them.
 function strutRoots(pile, look) {
   for (let i = 0; i < 6; i += 1) {
     const { a, r: R } = STRUTS[i];
     const inward = [[R, PIT + 0.02, 0], [R - 0.05, CEIL - 0.14, 0.01], [R - 0.5, CEIL - 0.3, 0.03], [R - 1.05, CEIL - 0.3, 0.06], [R - 1.7, PIT - 0.16, 0.07]];
     pile.grow(look.bone, inward.map(([r, y, s]) => polar(a + s, r, y)), 0.31, 0.08, 20, 12, i * 1.3);
-    const side = i % 2 ? 0.05 : -0.05;
-    const outward = [[R, PIT + 0.02, 0], [R + 0.08, CEIL - 0.14, side * 0.2], [R + 0.7, CEIL - 0.34, side], [R + 1.35, CEIL - 0.43, side * 2], [R + 1.9, CEIL - 0.41, side * 2.6], [R + 2.25, CEIL - 0.32, side * 3]];
-    if (Math.abs(a + side * 2 - STAIR) > 0.3) pile.grow(look.bone, outward.map(([r, y, s]) => polar(a + s, r, y)), 0.32, 0.085, 30, 14, i * 2.1);
+    const side = i % 2 ? 1 : -1;
+    if (Math.abs(a + side * 0.1 - STAIR) <= 0.3) continue;
+    const arm = [[0, 0.07, 0], [0.1, -0.12, 0], [0.55, -0.35, 0.03], [1.15, -0.42, 0.085], [1.6, -0.38, 0.125], [1.86, -0.26, 0.15], [2.0, -0.1, 0.165]];
+    const lobe = [[0.08, 0.05, 0.045], [0.2, -0.1, 0.058], [0.52, -0.27, 0.066], [1.0, -0.38, 0.086], [1.4, -0.41, 0.108]];
+    const placed = (points) => points.map(([r, y, s]) => polar(a + side * s, R + r, CEIL + y));
+    pile.grow(look.bone, placed(arm), 0.34, 0.052, 40, 16, i * 2.1);
+    pile.grow(look.bone, placed(lobe), 0.2, 0.05, 26, 12, i * 2.1 + 4);
   }
 }
 
@@ -1530,15 +1750,20 @@ function roots(room, mats, pile, look) {
   for (let k = 0; k < CAGE.roots; k += 1) {
     const a = (k / CAGE.roots) * TAU + CAGE.from;
     const twist = k % 2 ? CAGE.twist : -CAGE.twist;
-    pile.grow(look.bone, [...CAGE.path, [1.38, PIT - UNDER - 0.42, 1.05]].map(([r, h, s]) => polar(a + twist * s, r, UNDER + h)), 0.19, 0.165, 28, 12, k * 1.9, 0.7, 0.5);
+    pile.grow(look.root, [...CAGE.path, [1.38, PIT - UNDER - 0.42, 1.05]].map(([r, h, s]) => polar(a + twist * s, r, UNDER + h)), 0.19, 0.165, 28, 12, k * 1.9, 0.7, 0.5);
+    // Its toes, spread over the plates and gone down between them.
+    for (const [off, far] of [[-0.2, 0.75 + 0.2 * jit(k, 5)], [0.06, 0.95 + 0.25 * jit(k, 6)], [0.27, 0.6 + 0.2 * jit(k, 7)]]) {
+      const reach = Math.abs(a + off - STAIR) < 0.6 ? 0.45 : far;   // short of the stair's foot
+      pile.grow(look.root, [[1.5, 0.22, 0], [1.72, 0.1, off * 0.45], [1.75 + reach * 0.5, 0.035, off * 0.85], [1.75 + reach, -0.05, off]].map(([r, h, s]) => polar(a + s, r, UNDER + h)), 0.17, 0.03, 14, 9, k * 3.1 + reach);
+    }
   }
   for (let k = 0; k < 9; k += 1) {
     const a = (k / 9) * TAU + 0.5 + jit(k) * 0.3;
     const reach = 2.8 + jit(k, 2) * 1.6;
     const wander = (jit(k, 3) - 0.5) * 0.5;
-    const path = [[1.55, UNDER + 0.08, 0], [2.1, UNDER + 0.05, wander * 0.4], [reach - 0.6, UNDER + 0.05, wander], [reach, UNDER - 0.1, wander * 1.3]];
+    const path = [[1.5, UNDER - 0.12, 0], [1.85, UNDER + 0.03, wander * 0.15], [2.3, UNDER + 0.05, wander * 0.45], [reach - 0.6, UNDER + 0.05, wander], [reach, UNDER - 0.1, wander * 1.3]];
     if (Math.abs(a + wander - STAIR) < 0.25) continue;
-    pile.grow(look.bone, path.map(([r, y, s]) => polar(a + s, r, y)), 0.17, 0.05, 20, 10, k * 2.7);
+    pile.grow(look.root, path.map(([r, y, s]) => polar(a + s, r, y)), 0.16, 0.035, 24, 10, k * 2.7, 0, 0, 0.3);
   }
   return { crystals, heart, core, shell, halo, spark, gyro };
 }
@@ -1550,7 +1775,7 @@ function roots(room, mats, pile, look) {
 // Cables: hung in loops from the platform's underside to the joists, dropped from the collar to
 // the floor and run across it to the wall, and a few left dangling, one of them live. The
 // dangling ones are kept apart so they can sway.
-function cables(room, pile, look) {
+function cables(room, mats, pile, look) {
   const kinds = [look.rubber, look.flexRed, look.flexOchre, look.flexSlate];
   for (let i = 0; i < 16; i += 1) {
     const a = (i / 16) * TAU + jit(i) * 0.3;
@@ -1562,9 +1787,11 @@ function cables(room, pile, look) {
     const from = polar(a, DISH - 0.25, PIT - 0.08);
     const to = polar(b, out, CEIL - 0.2);
     const thick = 0.025 + jit(i, 4) * 0.02;
+    pile.put(mats.iron, bevelled(0.1, 0.1, 0.1, 0.01), to, [0, b, 0]);     // the box it goes into on its beam
     pile.cable(kinds[i % 4], sagging(from, to, Math.min(0.35 + jit(i, 3) * 0.3, headroom(from, to, thick))), thick);
     if (i % 3 === 0) {
       const [p, q] = [polar(a + 0.04, DISH - 0.3, PIT - 0.1), polar(b + 0.05, out, CEIL - 0.2)];
+      pile.put(mats.iron, bevelled(0.08, 0.08, 0.08, 0.008), q, [0, b + 0.05, 0]);
       pile.cable(kinds[(i + 1) % 4], sagging(p, q, Math.min(0.45 + jit(i, 5) * 0.3, headroom(p, q, 0.018))), 0.018);
     }
   }
@@ -1576,6 +1803,12 @@ function cables(room, pile, look) {
       const end = a + (j - n / 2) * 0.02 + 0.08;
       const path = [polar(a, 1.3, PIT - 0.58), polar(a + 0.04, 1.55, PIT - 1.0), polar(a + 0.08, 1.7, UNDER + 1.0), polar(a + 0.1, 2.05, UNDER + lift + 0.04), polar(a + 0.14, 4.2, UNDER + lift), polar(end, 5.9, UNDER + lift), polar(end, ROOM - 0.15, UNDER + lift), polar(end, ROOM - 0.12, UNDER + 0.9)];
       pile.cable(kinds[(j + n) % 4], path, 0.032 - j * 0.003, 34, 8);
+      // Each goes up into a junction box on the wall, through a brass gland.
+      const box = polar(end, ROOM - 0.1, UNDER + 0.98);
+      pile.put(mats.iron, bevelled(0.17, 0.2, 0.13, 0.012), box, [0, end, 0]);
+      pile.put(look.slate, bevelled(0.135, 0.165, 0.014, 0.005), polar(end, ROOM - 0.17, UNDER + 0.98), [0, end, 0]);
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pile.put(mats.brass, new THREE.SphereGeometry(0.008, 7, 4), polar(end + (sx * 0.056) / ROOM, ROOM - 0.178, UNDER + 0.98 + sy * 0.07));
+      pile.put(mats.brass, turned([[0.036, 0], [0.046, 0.006], [0.046, 0.032], [0.056, 0.038], [0.056, 0.05]], 12), polar(end, ROOM - 0.12, UNDER + 0.835));
     }
   }
   // The dangling ones: each hangs from a joist and swings about where it is hung.
@@ -1585,6 +1818,10 @@ function cables(room, pile, look) {
     const pivot = new THREE.Group();
     pivot.position.set(...at);
     room.add(pivot);
+    // It comes out of a box bolted up under the grating.
+    pile.put(mats.iron, bevelled(0.15, 0.09, 0.15, 0.012), [at[0], CEIL - 0.175, at[2]], [0, a, 0]);
+    pile.put(mats.iron, new THREE.CylinderGeometry(0.012, 0.012, 0.13, 8), [at[0], CEIL - 0.065, at[2]]);
+    pile.put(mats.brass, new THREE.CylinderGeometry(0.036, 0.031, 0.04, 12), [at[0], CEIL - 0.235, at[2]]);
     const curve = new THREE.CatmullRomCurve3([[0, 0, 0], [0.04, -drop * 0.4, 0.02], [-0.03, -drop * 0.8, 0.01], [0.02, -drop, -0.04]].map((p) => new THREE.Vector3(...p)));
     pivot.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.022, 8, false), hung.length % 2 ? look.flexRed : look.rubber));
     const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.06, 12), look.copperBright.clone());
@@ -1609,8 +1846,13 @@ function cables(room, pile, look) {
     const uv = plate.attributes.uv;
     for (let k = 0; k < uv.count; k += 1) uv.setY(k, 1 - (i + 1 - uv.getY(k)) / hung.length);
     const tag = new THREE.Mesh(plate, brass);
-    tag.position.set(0.02, -cable.drop + 0.12, -0.04);
+    tag.position.set(0.02 + 0.034 * Math.sin(cable.facing), -cable.drop + 0.16, -0.03 + 0.034 * Math.cos(cable.facing));
     tag.rotation.y = cable.facing;
+    // Held on its hose by a brass band behind it, and by two cords from a second one higher up.
+    const ties = stack(tag);
+    for (const y of [0, 0.17]) ties.put(mats.brass, new THREE.CylinderGeometry(0.03, 0.03, 0.03, 12), [0, y, -0.034]);
+    for (const side of [-1, 1]) ties.bar(look.rope, [side * 0.185, 0.02, 0.001], [side * 0.026, 0.17, -0.03], 0.0035, 5);
+    ties.done();
     tag.visible = false;
     cable.pivot.add(tag);
     cable.tag = tag;
@@ -1733,22 +1975,22 @@ function shell(room, mats, pile, look) {
     pile.put(look.rim, new THREE.TorusGeometry(0.21, 0.029, 7, 26), polar(a, ROOM - 0.022, LAMP), [0, a, 0]);
   }
   merge(room, glass, look.lamp);
-  // The bundle of black cables round the wall over the lamps, strapped, a few strays wound about it.
-  const bundle = new THREE.TorusGeometry(ROOM - 0.17, 0.082, 12, 144).rotateX(Math.PI / 2);
-  const uv = bundle.attributes.uv;
-  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * 44, uv.getY(i) * 2);
-  pile.put(look.strands, bundle, [0, BUNDLE, 0]);
-  for (let k = 0; k < 4; k += 1) {
+  // The bundle of black cables round the wall over the lamps: eleven laid up together round a dark core,
+  // each wandering a little in it, and a few strays wound about them; strapped.
+  pile.put(look.dark, new THREE.TorusGeometry(ROOM - 0.17, 0.05, 6, 96).rotateX(Math.PI / 2), [0, BUNDLE, 0]);
+  const lay = (material, thick, out, turns, from, wander, segs, sides) => {
     const points = [];
-    for (let i = 0; i <= 72; i += 1) {
-      const a = (i / 72) * TAU;
-      const b = k * 1.6 + 2.4 + 0.8 * Math.sin(a * (3 + k) + k * 2) + 0.3 * Math.sin(a * 17 + k);
-      const lift = 0.088 + 0.018 * Math.max(0, Math.sin(a * 15 + k * 1.3));
+    for (let i = 0; i <= segs; i += 1) {
+      const a = (i / segs) * TAU;
+      const b = from + turns * a + wander * Math.sin(a * 9 + from * 3) + 0.4 * wander * Math.sin(a * 23 + from * 5);
+      const lift = out + 0.007 * Math.sin(a * 17 + from * 7);
       points.push(polar(a, ROOM - 0.17 + lift * Math.cos(b), BUNDLE + lift * Math.sin(b)));
     }
-    pile.cable(k === 2 ? look.flexOchre : look.rubber, points, 0.011 + 0.003 * k, 110, 4);
-  }
-  const strap = new THREE.CylinderGeometry(0.1, 0.1, 0.045, 14, 1, true).rotateZ(Math.PI / 2);
+    pile.cable(material, points, thick, Math.round(segs * 1.1), sides);
+  };
+  for (let k = 0; k < 11; k += 1) lay(k % 4 === 3 ? look.rubber : look.cord, 0.02 + 0.006 * jit(k, 26), 0.06, 9, (k / 11) * TAU, 0.4, 170, 5);
+  for (let k = 0; k < 3; k += 1) lay(k === 2 ? look.flexOchre : look.rubber, 0.011 + 0.003 * k, 0.092, k % 2 ? 11 : -8, k * 1.6 + 2.4, 0.7, 120, 4);
+  const strap = new THREE.CylinderGeometry(0.108, 0.108, 0.05, 16, 1, true).rotateZ(Math.PI / 2);
   for (let k = 0; k < 36; k += 1) {
     const a = ((k + 0.3) / 36) * TAU;
     pile.put(mats.iron, strap, polar(a, ROOM - 0.17, BUNDLE), [0, a, 0]);
@@ -2067,7 +2309,7 @@ function spares(room, mats, pile, look) {
     const point = new THREE.CylinderGeometry(0.0, 0.045, 0.07, 6).rotateZ(Math.PI / 2).translate(-long / 2 - 0.035, 0, 0).toNonIndexed();
     for (const piece of [shard, point]) {
       piece.computeVertexNormals();
-      pile.put(look.shard, piece, [-0.55, y, z]);
+      pile.put(look.stored, piece, [-0.55, y, z]);
     }
   }
   // Spare roundels leant one on another: a finned rim round a milky glass.
@@ -2319,12 +2561,13 @@ function dust(room) {
 // What this room's metal mirrors: its own lamps on its own dark, so that gloss reads as gloss: the
 // long warm panels overhead, the ring of amber lamps round the wall, the heart's gold low in the
 // middle, a brown dusk between. Drawn once as a small map of the whole round in light, not colour,
-// and blurred by three for each roughness. `tubes` is the same round as the stair's two handrails show
-// it to one at its foot, the panels overhead drawn out in a line down the length of each. Null where nothing is worn (Node, the lowest level).
+// and blurred by three for each roughness. `seen` is 'room', or the same round as the stair's handrails
+// ('left', 'right') and their posts ('post') show it to one at its foot, one line of light down the length of each. Null where nothing is worn (Node, the lowest level).
 const dusks = {};
-function around(tubes = false) {
-  if (dusks[tubes] !== undefined) return dusks[tubes];
-  if (plain || typeof globalThis.document?.createElementNS !== 'function') return (dusks[tubes] = null);
+function around(seen = 'room') {
+  if (dusks[seen] !== undefined) return dusks[seen];
+  if (plain || typeof globalThis.document?.createElementNS !== 'function') return (dusks[seen] = null);
+  const bar = seen !== 'room';
   const [w, h] = [192, 96];
   const data = new Uint16Array(w * h * 4);
   const half = THREE.DataUtils.toHalfFloat;
@@ -2341,19 +2584,22 @@ function around(tubes = false) {
       const wall = Math.exp(-(((lat - 0.02) / 0.3) ** 2));
       const low = Math.max(0, -Math.sin(lat));
       const rgb = [0.035 + 0.05 * rise + 0.11 * wall + 0.1 * low, 0.021 + 0.03 * rise + 0.055 * wall + 0.05 * low, 0.011 + 0.016 * rise + 0.02 * wall + 0.018 * low];
-      [6.5, 3.1, 0.9].forEach((v, c) => { rgb[c] += v * lamps; });
-      [7, 5.1, 3].forEach((v, c) => { rgb[c] += v * panels; });
-      if (!tubes) [3.2, 2.2, 1.25].forEach((v, c) => { rgb[c] += v * round; });
-      if (tubes) {
+      if (!bar) {
+        [6.5, 3.1, 0.9].forEach((v, c) => { rgb[c] += v * lamps; });
+        [7, 5.1, 3].forEach((v, c) => { rgb[c] += v * panels; });
+        [3.2, 2.2, 1.25].forEach((v, c) => { rgb[c] += v * round; });
+      } else {
         const out = Math.cos(lat) * Math.cos(a - STAIR);
         const side = Math.cos(lat) * Math.sin(a - STAIR);
-        for (const way of [-1, 1]) {
-          const off = 0.59 * out - 0.52 * Math.sin(lat) + 0.62 * way * side;
-          const line = lat > -0.1 ? 22 * Math.exp(-((off / 0.055) ** 2)) + 0.9 * Math.exp(-((off / 0.24) ** 2)) : 0;
-          [1, 0.74, 0.5].forEach((v, c) => { rgb[c] += v * line; });
+        if (seen === 'post') {                      // the heart behind one at the stair's foot, tall in the posts
+          const heart = out < 0 ? 16 * Math.exp(-(((side - 0.1) / 0.13) ** 2) - (((lat + 0.05) / 0.5) ** 2)) : 0;
+          [1, 0.72, 0.42].forEach((v, c) => { rgb[c] += v * heart; });
+        } else {                                    // the panels overhead, down the length of the rail
+          const off = 0.59 * out - 0.52 * Math.sin(lat) + 0.62 * (seen === 'left' ? -1 : 1) * side;
+          const toward = -0.47 * out + 0.42 * Math.sin(lat) - 0.777 * (seen === 'left' ? 1 : -1) * side;  // back past the one who looks
+          const line = toward > 0 ? 25 * Math.exp(-((off / 0.105) ** 2)) + 0.8 * Math.exp(-((off / 0.4) ** 2)) : 0;
+          [1, 0.76, 0.5].forEach((v, c) => { rgb[c] += v * line; });
         }
-        const heart = out < 0 ? 20 * Math.exp(-((side / 0.12) ** 2) - (((lat + 0.05) / 0.45) ** 2)) : 0;   // the heart behind one at the stair's foot, tall in the posts
-        [1, 0.64, 0.28].forEach((v, c) => { rgb[c] += v * heart; });
       }
       rgb.forEach((v, c) => { data[(j * w + i) * 4 + c] = half(v * 0.13); });
       data[(j * w + i) * 4 + 3] = half(1);
@@ -2372,7 +2618,7 @@ function around(tubes = false) {
   for (let side = size; side >= 8; side /= 2) target.texture.mipmaps.push({ width: side, height: side });
   target.texture.isPMREMTexture = true;
   target.texture.name = 'tardis-under-dusk';
-  dusks[tubes] = target.texture;
+  dusks[seen] = target.texture;
   drawn.push([dusk, target]);
   return target.texture;
 }
@@ -2393,8 +2639,8 @@ function blur(mesh) {
 }
 
 // A material that mirrors the room `much`.
-function mirrors(material, much = 1, tubes = false) {
-  const room = around(tubes);
+function mirrors(material, much = 1, seen = 'room') {
+  const room = around(seen);
   if (room) {
     material.envMap = room;
     material.envMapIntensity = much;
@@ -2475,23 +2721,50 @@ function drawBeamLight(pen, w, h) {
   pen.fillRect(0, 0, w, h);
 }
 
-// The handrails' aged copper and their posts' patina, and steel rubbed bright: the stair has its own
-// of each, unshaded, and the room its own.
+// The handrails' aged copper, one for each side, and their posts' old brass, gone grey-green toward
+// the top, and steel rubbed bright: the stair has its own of each, unshaded, and the room its own.
 function rails() {
-  const copper = worked('#B08260', 0.27, 0.88, 1.4, { bare: '#FFE0B8', grime: 0.5, relief: 0.12, scale: 4, chips: 0.02, dirt: '#4A2C18' });
-  const patina = worked('#8E6C48', 0.3, 0.75, 1.2, { bare: '#F0D8A0', grime: 0.7, dirt: '#3C4A34', chips: 0.05, relief: 0.2, scale: 5 });
+  const copper = (side) => mirrors(worked('#A8764E', 0.26, 0.92, 1, { bare: '#F0C090', grime: 0.45, relief: 0.08, scale: 4, chips: 0, dirt: '#3E2212' }), 1.25, side);
+  const patina = dressed(sheet(64, 512, drawPost, 1, 1, 1), { metal: 0.72 }, { scale: 5, grime: 0.35, chips: 0, relief: 0.12, dirt: '#3A3A28' }, 1);
   return {
-    copper: mirrors(copper, 1.3, true),
-    patina: mirrors(patina, 1.6, true),
+    copper: copper('left'),
+    copperRight: copper('right'),
+    patina: mirrors(patina, 1.5, 'post'),
     worn: worked('#B8A080', 0.36, 0.7, 1.1, { bare: '#FFF0D8', grime: 0.5, chips: 0.08 }),
+    rubbed: worked('#5E5042', 0.55, 0.35, 0.4, { bare: '#8A7658', grime: 0.7, chips: 0 }),
   };
+}
+
+// A handrail's post, foot to head: brass worn golden low down, browner in the middle, a grey-green
+// tarnish thickening toward the rail.
+function drawPost(part) {
+  return (pen, w, h) => {
+    const up = pen.createLinearGradient(0, h, 0, 0);
+    for (const [at, tint] of part === 'map' ? [[0, '#8A6C46'], [0.35, '#9A7A4C'], [0.6, '#8E744C'], [0.85, '#7C7054'], [1, '#6E6A52']] : part === 'high' ? [[0, '#A0A0A0'], [1, '#A0A0A0']] : [[0, '#4C4C4C'], [0.5, '#585858'], [1, '#8C8C8C']]) up.addColorStop(at, tint);
+    pen.fillStyle = up;
+    pen.fillRect(0, 0, w, h);
+    for (let k = 0; k < 90; k += 1) {
+      const y = jit(k, 871) * h;
+      const high = 1 - y / h;
+      const color = part === 'map' ? (k % 3 ? `rgba(104,120,98,${0.05 + 0.3 * high * high})` : 'rgba(70,44,22,0.2)') : part === 'high' ? 'rgba(120,120,120,0.4)' : 'rgba(170,170,170,0.45)';
+      bloom(pen, jit(k, 872) * w, y, 5 + 12 * jit(k, 873), 14, k + 870, color);
+    }
+  };
+}
+
+// A surface whose light is drawn on it, so that it looks as drawn under any lamp: the stair's steel,
+// lit by its own cells and not by the cold light of the room above. A little gloss over it.
+function selfLit(texture, much = 0.4, rough = 0.45) {
+  const material = std('#000000', { rough, flat: false, emissive: '#FFFFFF' });
+  material.emissiveMap = texture;
+  return mirrors(material, much);
 }
 
 // The materials only this level needs; the rest come from the shared kit.
 function looks() {
   const steel = sheet(512, 512, drawSteel, 1, 1, 2);
   const board = sheet(512, 256, drawWood, 1, 1, 2);
-  const wallLight = tiled(128, 192, drawWallLight, PANELS, 1);
+  const wallLight = tiled(2048, 128, drawWallLight, 1, 1);
   const beamLight = tiled(128, 8, drawBeamLight, 24, 1);
   beamLight.offset.set(0.5 - (24 * 0.13) / TAU, 0);
   const plan = (part) => canvasTex(384, 384, drawPlan(part));
@@ -2508,45 +2781,57 @@ function looks() {
   floor.emissive.set('#FFFFFF');
   floor.emissiveMap = tiled(512, 512, drawPlates('glow'), 6, 6);
   floor.emissiveIntensity = 0.9;
-  const riserMaps = sheet(1024, 512, (part) => drawSteel(part, true), 1, 1, 1.6);
   const wear = { scale: 3, grime: 0.6, chips: 0.02, relief: 0.2 };
   const glass = pane('#9CF8E0', 0.07, 0.6);
   return {
     ...rails(),
-    wall: lamplit(dressed(sheet(1024, 512, drawBulkhead, PANELS / 3, 1, 3), { metal: 0.35, side: THREE.BackSide }, { scale: 2, grime: 0.4, chips: 0.012, relief: 0.18, bare: '#B09468' }, 0.6), wallLight, 6.5),
-    onWall: lamplit(worked('#6C5E4A', 0.55, 0.35, 0.6, wear), wallLight, 6.5),
+    wall: lamplit(dressed(sheet(1024, 512, drawBulkhead, PANELS / 3, 1, 2), { metal: 0.35, side: THREE.BackSide }, { scale: 2, grime: 0.4, chips: 0.012, relief: 0.18, bare: '#B09468' }, 0.6), wallLight, 6.5),
+    onWall: lamplit(worked('#54432F', 0.6, 0.3, 0.35, wear), wallLight, 6.5),
     floor: lamplit(floor, plan('floor'), 4),
     lamp: (() => { const m = basic('#FFFFFF', { fog: false }); m.map = canvasTex(128, 128, drawLamp); return m; })(),
     rim: worked('#7A6A50', 0.42, 0.6, 1, { bare: '#C09A62', grime: 0.5 }),
-    strands: dressed(sheet(512, 128, drawStrands, 1, 1, 4), { metal: 0.1 }, { scale: 3, grime: 0.3, chips: 0, relief: 0.05 }, 1.5),
-    redPipe: dressed(sheet(512, 256, drawPaint, 1, 1, 2), { metal: 0.25 }, { scale: 3, grime: 0.45, chips: 0.02, relief: 0.15, bare: '#B0A48E' }, 1),
+    cord: mirrors(std('#352C22', { rough: 0.36, metal: 0.15, flat: false }), 2.4),
+    redPipe: dressed(sheet(512, 256, drawPaint, 1, 1, 1.4), { metal: 0.15 }, { scale: 3, grime: 0.35, chips: 0, relief: 0.1 }, 2),
     beam: dressed(steel, { metal: 0.35, metre: 0.9, glow: '#54452E' }, wear, 0.8),
     hub: dressed(sheet(1024, 1024, drawHub, 1, 1, 2.5), { metal: 0.4, glow: '#4A3A24' }, { scale: 3, grime: 0.5, chips: 0.02, relief: 0.15 }, 1),
-    wellBeam: dressed(sheet(512, 512, (part) => drawSteel(part, true), 1, 1, 2), { color: '#A89478', metal: 0.35, metre: 1.1, glow: '#3A2A18' }, wear, 0.8),
+    wellBeam: dressed(sheet(512, 512, (part) => drawSteel(part, true), 1, 1, 2), { color: '#40342A', metal: 0.2, metre: 1.1, glow: '#160E07' }, { ...wear, chips: 0 }, 0.35),
     block: worked('#8A7A62', 0.42, 0.45, 1.2, { bare: '#C8A878', grime: 0.5 }),
-    ring: lamplit(dressed(hoop(), { metal: 0.35 }, wear, 0.7), beamLight, 5),
-    ringBack: lamplit(dressed(hoop(), { metal: 0.35, side: THREE.BackSide }, wear, 0.7), beamLight, 5),
-    grating: lamplit(mirrors(std('#7A6650', { rough: 0.42, metal: 0.45, flat: false }), 0.9), plan('ceiling'), 6),
+    ring: lamplit(dressed(hoop(), { metal: 0.25, color: '#8E5C3C' }, wear, 0.3), beamLight, 2.4),
+    ringBack: lamplit(dressed(hoop(), { metal: 0.25, color: '#8E5C3C', side: THREE.BackSide }, wear, 0.3), beamLight, 2.4),
+    grating: lamplit(mirrors(std('#5E4C38', { rough: 0.42, metal: 0.45, flat: false }), 0.9), plan('ceiling'), 6),
     flap: (() => { const m = mirrors(std('#74583A', { rough: 0.42, metal: 0.45, flat: false, emissive: '#24160A', opacity: 1 }), 0.8); m.depthWrite = false; return m; })(),
     frame: worked('#8A7C66', 0.45, 0.5, 1, { bare: '#B89868', grime: 0.5 }),
     diffuser: (() => { const m = basic('#FFFFFF', { fog: false }); m.map = canvasTex(64, 256, drawDiffuser); return m; })(),
     stringer: worked('#5E5750', 0.48, 0.4, 0.8, { bare: '#A89880', grime: 0.7, chips: 0.05, relief: 0.4 }),
     nosing: worked('#80705A', 0.42, 0.5, 1.1, { bare: '#C8A878', grime: 0.6 }),
-    wornBack: (() => { const m = worked('#C0A888', 0.34, 0.75, 1.3, { bare: '#F4E4C8', grime: 0.5, chips: 0.08 }); m.side = THREE.BackSide; return m; })(),
-    edge: (() => { const m = worked('#E8D2B0', 0.3, 0.65, 1.7, { bare: '#FFFFFF', grime: 0.75, chips: 0.1, scale: 8 }); m.emissive.set('#4E3E2A'); return m; })(),
-    foldLit: (() => { const m = worked('#857660', 0.4, 0.5, 1, { grime: 0.8 }); m.emissive.set('#22160A'); return m; })(),
-    barTop: worked('#94826A', 0.32, 0.65, 1.6, { bare: '#F0DCB8', grime: 0.7 }),
-    barSide: mirrors(std('#5A4E3E', { rough: 0.6, metal: 0.4, flat: false }), 0.6),
-    cells: (() => { const m = basic('#FFFFFF'); m.map = tiled(256, 64, drawCells, 1, 1); return m; })(),
-    riser: (() => {
-      const m = dressed(riserMaps, { metal: 0.3, color: '#9A8E7E' }, { scale: 3, grime: 0.7, chips: 0.01, relief: 0.1 }, 0.6);
-      const light = canvasTex(256, 32, drawRiserLight);
-      light.channel = 1;
-      return lamplit(m, light, 2.6);
-    })(),
+    rust: worked('#5A3A22', 0.62, 0.25, 0.3, { bare: '#7A5030', grime: 0.6 }),
+    trim: selfLit(canvasTex(1024, 128, drawTrim), 0.25),
+    coaming: (() => { const m = basic('#FFFFFF'); m.map = canvasTex(1024, 192, drawCoaming); return m; })(),
+    edge: selfLit(canvasTex(1024, 256, drawEdges), 0.3, 0.4),
+    barTop: selfLit(canvasTex(2048, 512, drawTread), 0.6, 0.35),
+    barSide: std('#000000', { rough: 0.7, flat: false, emissive: '#3A2310' }),
+    cells: (() => { const m = basic('#FFFFFF'); m.map = canvasTex(2048, 256, drawCells); return m; })(),
+    riser: selfLit(canvasTex(1024, 2048, drawRisers), 0.3, 0.6),
+    lining: (() => { const m = basic('#FFFFFF', { fog: false }); m.map = canvasTex(256, 512, drawLining); return m; })(),
+    gold: (() => { const m = basic('#FFFFFF', { opacity: 1, additive: true, fog: false }); m.map = canvasTex(64, 256, (pen, w, h) => drawGold(pen, 0, 0, w, h)); return m; })(),
+    // Darkens what is behind it to its own colour's share.
+    veil: (() => { const m = basic('#FFFFFF', { opacity: 1, depthWrite: false, fog: false }); m.toneMapped = false; m.blending = THREE.CustomBlending; m.blendSrc = THREE.ZeroFactor; m.blendDst = THREE.SrcColorFactor; return m; })(),
     pan: basic('#0A0603'),
-    bone: dressed(sheet(512, 512, drawBone, 1, 1, 4.4), { metal: 0, glow: '#2A1A0C' }, { scale: 1.5, grime: 0.25, chips: 0, relief: 0.1, dirt: '#5E4A2C' }, 1),
+    ...(() => {
+      const maps = sheet(1024, 1024, drawBone, 1, 1, 3.4);
+      const finer = {};
+      for (const [name, texture] of Object.entries(maps)) {
+        finer[name] = texture.clone();
+        finer[name].repeat.set(2, 2);
+      }
+      const how = { scale: 1.5, grime: 0.3, chips: 0, relief: 0.1, dirt: '#4A3218' };
+      return {
+        bone: dressed(maps, { metal: 0, glow: '#4A3620' }, how, 0.8),
+        root: dressed(finer, { metal: 0, color: '#A8987E', glow: '#1E140A' }, how, 0.5),  // the cage's and the floor's, close round the heart
+      };
+    })(),
     shard: pane('#3CD8B0', 0.42, 1.3),
+    stored: mirrors(std('#2A8C74', { rough: 0.1, metal: 0.35, emissive: '#0A3C30', opacity: 0.9 }), 3),  // the same, cold on their shelf
     halo: (() => {
       const material = basic('#FFB860', { opacity: 0.5, additive: true, fog: false });
       material.map = canvasTex(64, 64, drawHalo);
@@ -2652,10 +2937,10 @@ export function build({ zones, mats: shared }) {
   const look = looks();
   stairs(room, metals(shared), { ...look, ...rails(), beam: look.wellBeam });
   const pile = stack(room);
-  const hatch = overhead(room, mats, pile, look);
+  const over = overhead(room, mats, pile, look);
   strutRoots(pile, look);
   const core = roots(room, mats, pile, look);
-  const wires = cables(room, pile, look);
+  const wires = cables(room, mats, pile, look);
   shell(room, mats, pile, look);
   const bench = workbench(room, mats, pile, look);
   const chest = toolChest(room, mats, pile, look);
@@ -2668,7 +2953,7 @@ export function build({ zones, mats: shared }) {
   room.add(heartLight);
   const work = hangingLamp(room, mats, look);
   const motes = dust(room);
-  return { hatch, core, wires, bench, chest, bed, board, heartLight, work, motes, red: new THREE.Color('#FF2A1A') };
+  return { over, core, wires, bench, chest, bed, board, heartLight, work, motes, red: new THREE.Color('#FF2A1A') };
 }
 
 ///////////////
@@ -2707,6 +2992,8 @@ export const controls = [
 // While aboard
 ///////////////
 
+const DUSK = new THREE.Color('#A0743E');              // what is left of the console room's light, seen from below
+
 // The crystals in the column rise and fall with the rotor above; the heart breathes and its
 // rings turn, faster in flight; dust drifts; the dangling cables and the hanging lamp sway, more
 // so in flight; each dangling cable is wired to a session of the space and lit by how it is,
@@ -2734,8 +3021,12 @@ export function idle(t, parts, drive = {}) {
   }
   wire(t, wires, drive, stir);
   const eye = (drive.feet?.y ?? UNDER) + PLAN.eye;     // the bars over the stair's foot go as a head comes up to them
-  parts.hatch.material.opacity = Math.min(1, Math.max(0, (CEIL - 0.4 - eye) / 0.4));
-  parts.hatch.visible = parts.hatch.material.opacity > 0;
+  const { hatch, veil, lamplight } = parts.over;
+  const beneath = Math.min(1, Math.max(0, (CEIL - 0.4 - eye) / 0.4));
+  hatch.material.opacity = beneath;
+  lamplight.material.opacity = beneath;
+  veil.material.color.set('#FFFFFF').lerp(DUSK, beneath);
+  for (const part of [hatch, veil, lamplight]) part.visible = beneath > 0;
   work.pivot.rotation.x = 0.03 * Math.sin(t * 0.9) + shake * 0.3 * Math.sin(t * 3.1);
   work.pivot.rotation.z = shake * 0.22 * Math.sin(t * 2.6 + 1);
   parts.bed.sway.rotation.x = shake * 0.18 * Math.sin(t * 1.9) + 0.015 * Math.sin(t * 0.4);

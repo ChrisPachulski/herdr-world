@@ -831,7 +831,7 @@ export const AREAS = [
     name: 'Under the grating',
     zone: 'under',
     origin: [0, UNDER, 0],
-    budget: 170000,                                 // (30,000 before) its stair's grating and nosings, the bars overhead, its lamps, coral and pipes are real shapes
+    budget: 205000,                                 // (30,000 before) its stair's grating and nosings, the bars overhead, its lamps, coral and pipes are real shapes
     lights: 3,
     spawn: { at: down(WELL.foot - 0.45, UNDER), facing: STAIR + Math.PI },
     shapes: [
@@ -1224,7 +1224,7 @@ export const BUDGET = {
   library: 125000,                                  // the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
   pool: 31000,                                      // the hall, the water and its lamps, and the modelled palms and bench read after it is built (22,000 before; 1,000 over the zone's own 30,000 so the whole room's sum holds)
   zero: 38000,
-  under: 170000,                                    // (30,000 before) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps
+  under: 205000,                                    // (30,000 before) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps
   seen: 346000,                                     // 295,000 before the wardrobe's first gallery was packed with coats; 165,000 before the corridors' frames, coral and doors, and the wardrobe's clothes, were modelled
 };
 
