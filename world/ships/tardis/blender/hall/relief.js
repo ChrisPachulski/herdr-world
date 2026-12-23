@@ -47,6 +47,7 @@ const PARS = `
 uniform sampler2D hallNormal;
 uniform sampler2D hallShade;
 uniform vec4 hallLight;
+uniform vec3 hallTone;
 varying vec3 vLamp;
 vec2 hallAt;
 vec2 hallDx;
@@ -107,6 +108,7 @@ hallInk = textureGrad(map, hallAt, hallDx, hallDy).rgb;
 #ifdef HALL_PANELS
 hallInk *= 0.9 + 0.2 * hallHash(floor(vec2(hallAt.x * 2.0, hallAt.y)));
 #endif
+hallInk *= hallTone;
 diffuseColor.rgb *= hallInk;`;
 
 const NORMAL = `
@@ -145,7 +147,7 @@ totalEmissiveRadiance *= hallLit * hallLight.w;
 #ifdef HALL_FALLS
 vec3 hallOff = vLamp - hallUp * dot(vLamp, hallUp);
 float hallWide = vSeam.z > 50.0 ? 1.5 : 0.62;
-totalEmissiveRadiance += hallInk * hallPool.rgb * exp(-dot(hallOff, hallOff) / (hallWide * hallWide)) * (vSeam.z > 150.0 ? 0.0 : vSeam.z > 50.0 ? hallPool.w : 1.0);
+totalEmissiveRadiance += hallInk * hallPool.rgb * exp(-dot(hallOff, hallOff) / (hallWide * hallWide)) * (vSeam.z > 150.0 ? 0.0 : vSeam.z > 50.0 ? hallPool.w : smoothstep(10.0, 11.3, vSeam.z));
 #endif
 if (!(dot(totalEmissiveRadiance, vec3(1.0)) < 1e4)) totalEmissiveRadiance = vec3(0.0);`;
 
@@ -156,8 +158,12 @@ reflectedLight.directDiffuse *= hallDim * mix(0.45, 1.0, hallOpen);
 reflectedLight.directSpecular *= hallDim * mix(0.3, 1.0, hallOpen);
 reflectedLight.indirectDiffuse *= hallDim;`;
 
+// The floor's own maps, for the sheen corridors.js lays over it.
+export const floorMaps = () => (bare ? null : { color: map('floor-color', true), normal: map('floor-normal') });
+
 // A standard material given one of the surfaces: its maps, and the shader's lines, to be compiled by
-// corridors.js glowing() along with the glow. `light` in place of the surface's own.
+// corridors.js glowing() along with the glow. `light` in place of the surface's own;
+// `userData.skin.hallTone` is what its colour is multiplied by, each corridor's its own.
 export function skinned(material, name, light = null) {
   if (bare) return material;
   const skin = SKINS[name];
@@ -166,7 +172,7 @@ export function skinned(material, name, light = null) {
   material.emissive.set('#FFFFFF');
   material.emissiveIntensity = 1;
   material.defines = { ...material.defines, HALL_BUMP: skin.bump.toFixed(2) };
-  const uniforms = { hallNormal: { value: map(`${name}-normal`) }, hallShade: { value: map(`${name}-shade`) }, hallLight: { value: new THREE.Vector4(...(light ?? skin.light)) } };
+  const uniforms = { hallNormal: { value: map(`${name}-normal`) }, hallShade: { value: map(`${name}-shade`) }, hallLight: { value: new THREE.Vector4(...(light ?? skin.light)) }, hallTone: { value: new THREE.Vector3(1, 1, 1) } };
   if (skin.deep) {
     material.defines.HALL_DEEP = skin.deep.toFixed(4);
     material.defines.HALL_STEPS = STEPS[0];
