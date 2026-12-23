@@ -457,7 +457,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   from nothing but numbers. Most ships also have their way in, cabin, launch and jump, each picked from
   four against what the ship is; a sound not yet made and kept is silent. On 2026-12-22 the owner took,
   as made and without hearing them first, the even take of the synthesiser (`world/ships/synth/`) for the
-  eleven slots the Tug, the Twinhull and the Wasp still had silent. `world/sound.js` plays them from what the ships and the owner are doing;
+  seventeen slots the twelve original ships still had silent: eleven on the Tug, the Twinhull and the
+  Wasp, and the Mule's and the Trident's launch, the Lancer's cabin, the Halo's way in and the Spindle's
+  cabin and way in. Every original ship now has all five sounds. `world/sound.js` plays them from what the ships and the owner are doing;
   a docked ship is heard faintly from 16 m, and everything drops back while a session window is
   open. Sound is off until the owner turns it on: M turns it on and off on any screen, and
   off, quiet or full is picked in Systems' head, beside the graphics level, and kept in the
