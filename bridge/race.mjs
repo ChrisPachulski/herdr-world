@@ -1,10 +1,12 @@
 // A seeded simulator of the race between an answer and the question changing under it.
-//   node bridge/race.mjs [runs] [first seed] [today|number]
+//   node bridge/race.mjs [runs] [first seed] [today|number|hands]
 // The real answer() of answer.mjs answers a model of the agent tool, on a clock of its own. The
 // model does what the real tools were measured to do with every key used (answer.mjs, HOW), reads
 // its keys late and in order, draws its screen late, and has its question answered from elsewhere,
 // closed, replaced or its command changed at any moment. Its screens are drawn in the tools' own
 // layout and read by the real reader. `number` runs the old way instead: check, then send the digit.
+// `hands` is today's way with one thing more: somebody at the terminal presses Up or Down, which
+// moves the pointer and answers nothing. Today's way is not safe against that (see answer.test.mjs).
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { answer } from './answer.mjs';
@@ -77,7 +79,7 @@ function delay(roll, usual) {
   return kind < 0.82 ? 1 + roll() * usual : kind < 0.95 ? usual + roll() * 400 : kind < 0.99 ? 400 + roll() * 2600 : 3000 + roll() * 12000;
 }
 
-function agent(tool, roll, log) {
+function agent(tool, roll, log, hands = false) {
   let now = 0;
   let busy = 0;                                     // until when the tool is still working through its keys
   const due = [];                                   // what happens at a time: { at, run }
@@ -165,7 +167,8 @@ function agent(tool, roll, log) {
     // Something other than these keys changes the question at `time`.
     change: (time) => push(time, () => {
       const kind = roll();
-      if (kind < 0.55 || !state.question) state = pick();
+      if (hands && state.question && roll() < 0.3) keys([roll() < 0.5 ? 'up' : 'down']);
+      else if (kind < 0.55 || !state.question) state = pick();
       else if (kind < 0.8) state = box();
       else if (kind < 0.95) {
         // The next question is worded as this one is, and is about something else.
@@ -182,7 +185,7 @@ function agent(tool, roll, log) {
 export async function run(seed, tool, way = 'today') {
   const roll = dice(seed);
   const log = [];
-  const it = agent(tool, roll, log);
+  const it = agent(tool, roll, log, way === 'hands');
   await it.wait(500 + roll() * 2000);
   const seen = reading(tool, it.first);
   const rows = it.first.question.rows.length - (it.first.question.hidden ?? 0);
