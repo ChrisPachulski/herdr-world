@@ -1,0 +1,111 @@
+# A release: pushing a tag v<version> runs what CI runs, packs the package and attaches the tarball
+# to a GitHub release of that tag. The tag must be the version in package.json and in
+# herdr-plugin.toml.
+#
+# Nothing goes to npm unless the repository variable NPM_PUBLISH is "yes" and there is a secret
+# NPM_TOKEN, and npm refuses for as long as package.json says "private": true (docs/listing.md).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: The tag is the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: The tag is the package's and the plugin's version
+        run: |
+          tag=${GITHUB_REF_NAME#v}
+          package=$(node -p "require('./package.json').version")
+          plugin=$(sed -n 's/^version = "\(.*\)"$/\1/p' herdr-plugin.toml)
+          if [ "v$tag" != "$GITHUB_REF_NAME" ] || [ "$tag" != "$package" ] || [ "$tag" != "$plugin" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME is not v<version>: package.json has $package and herdr-plugin.toml has $plugin"
+            exit 1
+          fi
+
+  # The steps of .github/workflows/ci.yml, on the same machines; keep the two alike.
+  test:
+    name: ${{ matrix.os }}, Node ${{ matrix.node }}
+    needs: tag
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: [22, 26]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      # No npm install: there are no dependencies, and no Herdr on these machines.
+      - name: Bridge, world and demo tests
+        run: node tests/run.mjs all
+      - name: Every ship against the ship contract
+        run: node world/ships/check.mjs
+      - name: The package holds what it runs on
+        run: node tests/package.mjs
+
+  release:
+    name: A GitHub release with the tarball
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # The only job that may write to the repository: it runs npm pack and gh, and no script of
+      # the repository (package.json has none that npm pack would run).
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Pack
+        run: npm pack
+      - name: A release of the tag, with the tarball and generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" herdr-world-*.tgz --verify-tag --title "herdr-world ${GITHUB_REF_NAME#v}" --generate-notes
+
+  npm:
+    name: Publish to npm (only when the owner has turned it on)
+    needs: release
+    if: vars.NPM_PUBLISH == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # No checkout: what is published is the tarball the release carries.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: The tarball of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern 'herdr-world-*.tgz'
+      - name: Publish it, if there is a token
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::warning::NPM_PUBLISH is yes but there is no secret NPM_TOKEN: nothing was published"
+            exit 0
+          fi
+          npm publish ./herdr-world-*.tgz
