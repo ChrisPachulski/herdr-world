@@ -257,7 +257,19 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 - **Suggested answers** are advice and are off until the owner turns them on, for that machine, in
   Systems on the desk: off, your past answers, or those and Claude. Turned on, a line under a
   question's answers says which one the owner has always given to the very same command, and how
-  often, and what the agent has changed in its folder so far. With Claude, a question the log
+  often, and, on a card for one session, the branch its folder is on, the commits not pushed and
+  what the agent has changed there so far (`bridge/facts.mjs`). The folder is read once for a
+  question, while it waits, one folder of a machine at a time and for at most fifteen seconds, with
+  git alone over the path the rules use (another machine's over its ssh); a folder is not
+  trusted to run code for the bridge, so git takes no locks, runs no file-watcher hook, hook,
+  pager, external diff or text converter of the repository's, fetches nothing a partial clone
+  left out, and has the machine's own filters (git-lfs) switched off for the read; a repository
+  whose own settings name a filter or say it is a partial clone is not read at all. These are the
+  ways git is known to run a repository's programs, each with a test; it is not a proof that
+  there is no other. A read that fails says nothing, and the demo reads no folder.
+  Assumptions, not yet the owner's decisions: these facts stay part of suggested answers, so
+  with those off no folder is read; the branch and the commits not pushed are not sent to
+  Claude. With Claude, a question the log
   cannot speak to goes to Claude Haiku with what it would run, the folder and the names of the
   changed files, at most 40 times an hour, and what the command touches comes back with it. A
   suggestion is no button: it never picks, sends or moves an answer. A yes is never suggested to
@@ -285,6 +297,8 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   last, Cancel, sends Esc. No button carries the words of another key's answer and none is made
   from what the agent wrote: Claude Code and Codex CLI are read by rules written against
   recordings of the real tools (`bridge/screens`, scored by `node bridge/screens/score.mjs`).
+  `node bridge/fuzz.mjs` hunts for bugs in those rules on made-up screens, with look-alike answers
+  planted wherever the agent can write; what it counts is never a score.
   A tool nobody has recorded, such as Gemini CLI, Aider or OpenCode, gets no answers to press: its
   question is shown as one that could not be read, by the foot of its screen and plain keys.
 - A click on an answer sends it. From the keyboard an answer takes two keys: a number
@@ -300,7 +314,10 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   (`bridge/answer.mjs`): the bridge moves the tool's pointer, reads the dialog again, and takes
   the answer with keys that on any question come up since end on its refusal or its empty text
   field. Such a question can be refused, and is never approved. On a question that could not be read a key is
-  pressed as it is, once its screen is seen not to have changed.
+  pressed as it is, once its screen is seen not to have changed. Known and not mended: when someone
+  moves the pointer at the terminal itself while an answer is on its way, the keys take the row
+  the pointer was moved to, which can be another answer, or an approval of a question that came up
+  since (`node bridge/race.mjs 30000 1 hands`; kept as a todo test in `bridge/answer.test.mjs`).
 
 ### Sessions and spaces
 
@@ -390,6 +407,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   on the desk: the median and the worst time from waiting to answered, the hours sessions have
   stood waiting, and the share answered from the desk. An answer counts on the day it was given;
   "over" marks a wait that began before any bridge was looking.
+  `node bridge/report.mjs` prints the same figures a row a day, the last seven days against the
+  seven before, and the commands that have support for a standing rule, by the desk's own rule. It
+  only reads the log.
 - The bridge hears of changes on this machine as they happen, over a line kept open to its
   Herdr's socket. Lines to the other machines, each that machine's socket brought here by one shared
   ssh, are off until `"lines": true` in the fleet file. Nothing is installed there. Where there is
