@@ -285,6 +285,8 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   last, Cancel, sends Esc. No button carries the words of another key's answer and none is made
   from what the agent wrote: Claude Code and Codex CLI are read by rules written against
   recordings of the real tools (`bridge/screens`, scored by `node bridge/screens/score.mjs`).
+  `node bridge/fuzz.mjs` hunts for bugs in those rules on made-up screens, with look-alike answers
+  planted wherever the agent can write; what it counts is never a score.
   A tool nobody has recorded, such as Gemini CLI, Aider or OpenCode, gets no answers to press: its
   question is shown as one that could not be read, by the foot of its screen and plain keys.
 - A click on an answer sends it. From the keyboard an answer takes two keys: a number
