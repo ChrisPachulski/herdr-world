@@ -134,9 +134,9 @@ function drawPlates(part) {
             const at = x + 14 + k * wide;
             if (part === 'glow') {
               const hot = pen.createLinearGradient(0, y + 14, 0, y + s - 14);
-              hot.addColorStop(0, '#5A2A08');
-              hot.addColorStop(0.5, '#FFC070');
-              hot.addColorStop(1, '#5A2A08');
+              hot.addColorStop(0, '#4A1E04');
+              hot.addColorStop(0.5, '#F2A048');
+              hot.addColorStop(1, '#4A1E04');
               pen.fillStyle = hot;
               pen.fillRect(at + wide * 0.32, y + 14, wide * 0.52, s - 28);
             } else {
@@ -468,7 +468,8 @@ function drawSteel(part, rusty = false) {
     if (part === 'map') runs(pen, w, h, 60, 145, (k) => (k % 2 ? '24,13,6,0.42' : '146,84,36,0.24'));
     if (rusty && part === 'map') {                  // the risers': rust bloomed through and run
       stains(pen, w, h, 90, 211, 4, 34, (k) => ['14,9,5,0.6', '156,100,50,0.42', '20,13,8,0.55'][k % 3]);
-      runs(pen, w, h, 160, 215, (k) => ['158,112,64,0.4', '14,8,4,0.7'][k % 2]);
+      stains(pen, w, h, 260, 219, 1.5, 9, (k) => ['16,10,6,0.6', '170,112,58,0.45', '142,84,38,0.5'][k % 3]);
+      runs(pen, w, h, 60, 215, (k) => ['158,112,64,0.25', '14,8,4,0.4'][k % 2]);
     }
     for (let k = 0; k < 340; k += 1) {
       pen.fillStyle = part === 'map' ? (k % 2 ? 'rgba(28,16,8,0.5)' : 'rgba(206,166,112,0.3)') : (k % 2 ? 'rgba(100,100,100,0.4)' : 'rgba(190,190,190,0.3)');
@@ -2351,6 +2352,8 @@ function around(tubes = false) {
           const line = lat > -0.1 ? 22 * Math.exp(-((off / 0.055) ** 2)) + 0.9 * Math.exp(-((off / 0.24) ** 2)) : 0;
           [1, 0.74, 0.5].forEach((v, c) => { rgb[c] += v * line; });
         }
+        const heart = out < 0 ? 20 * Math.exp(-((side / 0.12) ** 2) - (((lat + 0.05) / 0.45) ** 2)) : 0;   // the heart behind one at the stair's foot, tall in the posts
+        [1, 0.64, 0.28].forEach((v, c) => { rgb[c] += v * heart; });
       }
       rgb.forEach((v, c) => { data[(j * w + i) * 4 + c] = half(v * 0.13); });
       data[(j * w + i) * 4 + 3] = half(1);
@@ -2476,10 +2479,10 @@ function drawBeamLight(pen, w, h) {
 // of each, unshaded, and the room its own.
 function rails() {
   const copper = worked('#B08260', 0.27, 0.88, 1.4, { bare: '#FFE0B8', grime: 0.5, relief: 0.12, scale: 4, chips: 0.02, dirt: '#4A2C18' });
-  const patina = worked('#90744E', 0.38, 0.65, 1.2, { bare: '#F0D8A0', grime: 0.7, dirt: '#3C4A34', chips: 0.05, relief: 0.2, scale: 5 });
+  const patina = worked('#8E6C48', 0.3, 0.75, 1.2, { bare: '#F0D8A0', grime: 0.7, dirt: '#3C4A34', chips: 0.05, relief: 0.2, scale: 5 });
   return {
     copper: mirrors(copper, 1.3, true),
-    patina: mirrors(patina, 1.3, true),
+    patina: mirrors(patina, 1.6, true),
     worn: worked('#B8A080', 0.36, 0.7, 1.1, { bare: '#FFF0D8', grime: 0.5, chips: 0.08 }),
   };
 }
@@ -2519,7 +2522,7 @@ function looks() {
     redPipe: dressed(sheet(512, 256, drawPaint, 1, 1, 2), { metal: 0.25 }, { scale: 3, grime: 0.45, chips: 0.02, relief: 0.15, bare: '#B0A48E' }, 1),
     beam: dressed(steel, { metal: 0.35, metre: 0.9, glow: '#54452E' }, wear, 0.8),
     hub: dressed(sheet(1024, 1024, drawHub, 1, 1, 2.5), { metal: 0.4, glow: '#4A3A24' }, { scale: 3, grime: 0.5, chips: 0.02, relief: 0.15 }, 1),
-    wellBeam: dressed(steel, { metal: 0.35, metre: 0.9, glow: '#4A3C28' }, wear, 0.8),
+    wellBeam: dressed(sheet(512, 512, (part) => drawSteel(part, true), 1, 1, 2), { color: '#A89478', metal: 0.35, metre: 1.1, glow: '#3A2A18' }, wear, 0.8),
     block: worked('#8A7A62', 0.42, 0.45, 1.2, { bare: '#C8A878', grime: 0.5 }),
     ring: lamplit(dressed(hoop(), { metal: 0.35 }, wear, 0.7), beamLight, 5),
     ringBack: lamplit(dressed(hoop(), { metal: 0.35, side: THREE.BackSide }, wear, 0.7), beamLight, 5),
