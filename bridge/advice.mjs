@@ -4,13 +4,15 @@
 //
 // Off until the owner turns it on, for this machine, in Systems on the desk:
 //   off      nothing is read, asked or shown
-//   log      what the owner answered before to the very same thing, off the wait log, and what
-//            the agent has changed so far, off git in its own folder; nothing leaves the fleet
+//   log      what the owner answered before to the very same thing, off the wait log, and the
+//            branch the agent is on and what it has changed so far, off git in its own folder
+//            (bridge/facts.mjs, which runs nothing of the folder's); nothing leaves the fleet
 //   claude   the same, and for a question the log cannot speak to, Claude Haiku is asked: the
 //            question, what it would run, the folder and the names of the changed files go to it
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { casesOf, foretell, keptBack, lineOf, propose, replay, touchy, verdictOf, withLine } from './rules.mjs';
+import { FACTS, FACTS_WAIT, factsCommand, factsOf } from './facts.mjs';
 
 export const ADVICE = ['off', 'log', 'claude'];
 const FOLDER = /^(?:~|(?:~|)(?:\/[A-Za-z0-9._ -]+)+)$/;  // plain names from home or the root, nothing to quote out of
@@ -86,10 +88,11 @@ export function adviceOf(reply, { wants, command, options = [] }, refused) {
 // ---- the desk's advice, kept going by the server ----
 //   waits     the wait log (createWaits)
 //   ask       asks the model, or null when this machine has none
-//   shell     runs a script on a machine of the fleet: (machine id, script, input) -> what it said
+//   shell     runs a script on a machine of the fleet: (machine id, script, input, ms to wait) -> what it said
 //   waiting   the waiting sessions now: [{ machine: id, agent, dialog }]
 //   writes    whether approved rules may be written into the agents' settings
-export function createAdvice({ dir, waits, ask, shell, waiting, writes, publish }) {
+//   folders   whether a waiting agent's folder may be read at all; not on a made-up fleet
+export function createAdvice({ dir, waits, ask, shell, waiting, writes, publish, folders = true }) {
   const levelFile = path.join(dir, 'advice.json');
   const ledgerFile = path.join(dir, 'rules.json');
   const readOr = (file, fallback) => {
@@ -109,6 +112,7 @@ export function createAdvice({ dir, waits, ask, shell, waiting, writes, publish 
   const given = new Map();                          // one question on one session -> the advice shown beside it
   const replies = new Map();                        // a question the model was asked -> its reply, for every session asking the same
   let line = Promise.resolve();                     // one question to the model at a time
+  const reading = new Map();                        // machine -> the reads of its folders, one at a time
   let book = null;
 
   function cases() {
@@ -122,13 +126,21 @@ export function createAdvice({ dir, waits, ask, shell, waiting, writes, publish 
   const stands = (id) => level !== 'off' && waiting().some(({ agent, dialog }) => plain(dialog) && idOf(agent, dialog) === id);
 
   async function gather(machine, agent, dialog, id, shown) {
-    if (FOLDER.test(agent.folder || '')) {
-      try {
-        shown.changed = changesOf(await shell(machine, 'cd ' + placeOf(agent.folder) + ' && git --no-optional-locks status --porcelain && echo "#" && git --no-optional-locks diff --shortstat HEAD', ''));
-        publish();
-      } catch {
-        // Not a repository, or out of reach: the card says nothing of it.
-      }
+    if (folders && FOLDER.test(agent.folder || '')) {
+      // Once for a question, while it still waits, and one folder of a machine at a time.
+      const turn = (reading.get(machine) ?? Promise.resolve()).then(async () => {
+        if (!stands(id)) return;
+        try {
+          const facts = factsOf(await shell(machine, factsCommand(placeOf(agent.folder)), FACTS, FACTS_WAIT));
+          if (!facts) return;
+          shown.changed = facts;
+          publish();
+        } catch {
+          // Out of reach, or too slow: the card says nothing of it, as for a folder in no repository.
+        }
+      });
+      reading.set(machine, turn);
+      await turn;
     }
     if (level !== 'claude' || !ask || shown.answer || !dialog.options?.length || dialog.partly) return;
     line = line.then(async () => {
@@ -250,11 +262,3 @@ export const readFile = (name) => 'f=' + quoted(name) + '; ' + stamp('"$f"') + '
 export const writeFile = (name, was, size) => 'f=' + quoted(name) + '; d=${f%/*}; umask 077; mkdir -p "$d" || exit 4; t="$d/.herdr-world.$$"; trap \'rm -f "$t"\' EXIT; cat > "$t" || exit 4; '
   + '[ "$(wc -c < "$t" | tr -d " ")" = ' + size + ' ] || { echo "the text did not arrive whole" >&2; exit 5; }; '
   + '[ "$(' + stamp('"$f"') + ')" = ' + quoted(was) + ' ] || { echo "the file changed meanwhile" >&2; exit 5; }; cat "$t" > "$f"';
-
-// git's own two answers as { files, names, added, removed }.
-export function changesOf(said) {
-  const [files, sums = ''] = said.split(/^#$/m);
-  const names = files.split('\n').filter((row) => row.trim()).map((row) => row.slice(3).replace(/^.* -> /, '').replace(/^"|"$/g, ''));
-  const count = (word) => Number(sums.match(new RegExp('(\\d+) ' + word))?.[1] ?? 0);
-  return { files: names.length, names: names.slice(0, 8), added: count('insertion'), removed: count('deletion') };
-}

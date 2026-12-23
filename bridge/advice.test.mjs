@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { adviceOf, advicePrompt, changesOf, createAdvice, fromLog } from './advice.mjs';
+import { adviceOf, advicePrompt, createAdvice, fromLog } from './advice.mjs';
+import { FACTS, FACTS_WAIT, factsOf } from './facts.mjs';
 
 const OPTIONS = [{ key: '1', label: 'Yes' }, { key: '2', label: "Yes, and don't ask again for npm test commands" }, { key: '3', label: 'No, and tell Claude what to do differently' }];
 const DAY = 86400000;
@@ -54,17 +55,17 @@ test('what a model says is kept to three short lines, one of the question\'s own
   assert.equal(adviceOf(reply('NONE'), ask('npm test')).answer, null);
   assert.equal(adviceOf('Sure! I would say yes.', ask('npm test')), null);
   assert.ok(adviceOf('TOUCHES: ' + 'x '.repeat(900) + '\nANSWER: 1\nWHY: \x1b[31mred', ask('npm test')).touches.length <= 220);
-  assert.match(advicePrompt(agent, ask('npm test'), { changed: changesOf(' M a.js\n?? b c.js\n#\n 1 file changed, 4 insertions(+), 2 deletions(-)\n'), past: '' }), /2 files \(a.js, b c.js\)/);
+  assert.match(advicePrompt(agent, ask('npm test'), { changed: factsOf('--status\n## side\n M a.js\n?? "b c.js"\n--stat\n 1 file changed, 4 insertions(+), 2 deletions(-)\n--end\n'), past: '' }), /Changed there so far: 2 files \(a.js, b c.js\)\n/);
 });
 
-function desk(t, { waits: cases = [], shell, ask: asker = null, writes = true, dialog = ask('npm test') } = {}) {
+function desk(t, { waits: cases = [], shell, ask: asker = null, writes = true, folders = true, dialog = ask('npm test') } = {}) {
   const dir = join(home(t), 'keep');
   let n = 0;
   const others = [];
   const book = { waits: cases.map((command, i) => ({ machine: 'tower', kind: 'claude', folder: '~/sample/deep', since: i * DAY, end: { at: i * DAY + 2, to: 'working' }, answered: i * DAY + 1, via: 'desk',
     questions: [{ at: i * DAY, same: 'q' + i, question: '?', command, options: OPTIONS }], sends: [{ at: i * DAY + 1, same: 'q' + i, key: '1', label: 'Yes', result: 'sent' }] })) };
   const calls = [];
-  const made = () => createAdvice({ dir, writes, ask: asker, publish: () => { n += 1; }, waits: { version: () => 1, book: () => book },
+  const made = () => createAdvice({ dir, writes, folders, ask: asker, publish: () => { n += 1; }, waits: { version: () => 1, book: () => book },
     waiting: () => [{ machine: 'tower', agent, dialog }, ...others], shell: (...args) => { calls.push(args); return shell ? shell(...args) : Promise.reject(new Error('no')); } });
   return { dir, dialog, calls, others, made, advice: made(), published: () => n };
 }
@@ -84,10 +85,47 @@ test('advice is off until it is turned on, and off it reads and asks nothing', a
   one.advice.look('tower', agent, one.dialog);
   await settled();
   assert.equal(one.calls.length, 1, 'the folder is read once for a question');
+  assert.deepEqual(one.calls[0], ['tower', "sh -s -- \"$HOME\"/'sample'", FACTS, FACTS_WAIT], 'by a script on standard input, with the folder its one quoted word');
   assert.equal(one.made().level(), 'log', 'kept over a restart');
   one.advice.choose('off');
   assert.equal(one.dialog.advice, undefined);
   assert.equal(desk(t).advice.choose('claude').status, 409, 'no Claude on this machine');
+});
+
+test('a folder is read only while its question waits, one at a time on a machine, never on a made-up fleet, and a failure says nothing', async (t) => {
+  let open = 0;
+  let most = 0;
+  const said = '--status\n## side...origin/side [ahead 2]\n M a.js\n--stat\n 1 file changed, 4 insertions(+), 2 deletions(-)\n--end\n';
+  const slow = async () => {
+    most = Math.max(most, open += 1);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    open -= 1;
+    return said;
+  };
+  const one = desk(t, { shell: slow });
+  const twin = ask('npm test', { same: 'other' });
+  one.others.push({ machine: 'tower', agent: { ...agent, key: 'tower/w1:p2' }, dialog: twin });
+  one.advice.choose('log');
+  await settled();
+  assert.deepEqual([one.calls.length, most], [2, 1]);
+  assert.deepEqual(one.dialog.advice.changed, { branch: 'side', ahead: 2, files: 1, names: ['a.js'], added: 4, removed: 2 });
+  assert.deepEqual(twin.advice.changed, one.dialog.advice.changed);
+  const gone = desk(t, { shell: slow });
+  gone.others.push({ machine: 'tower', agent: { ...agent, key: 'tower/w1:p2' }, dialog: ask('npm test', { same: 'other' }) });
+  gone.advice.choose('log');
+  gone.others.length = 0;
+  await settled();
+  assert.equal(gone.calls.length, 1, 'one answered meanwhile is not read');
+  for (const shell of [async () => { throw new Error('no answer in time'); }, async () => '', async () => 'fatal: not a git repository']) {
+    const none = desk(t, { shell });
+    none.advice.choose('log');
+    await settled();
+    assert.deepEqual([none.calls.length, none.dialog.advice.changed, none.dialog.advice.error], [1, undefined, undefined]);
+  }
+  const demo = desk(t, { shell: slow, folders: false });
+  demo.advice.choose('log');
+  await settled();
+  assert.deepEqual([demo.calls.length, demo.dialog.advice.changed], [0, undefined]);
 });
 
 test('Claude is asked only what the log cannot say, and its failure leaves the question as it was', async (t) => {

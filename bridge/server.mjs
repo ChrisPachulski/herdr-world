@@ -2305,15 +2305,16 @@ const advice = createAdvice({
   waiting: () => fleet.flatMap((machine) => (machine.online ? machine.workspaces : []).flatMap((workspace) => workspace.agents)
     .filter((agent) => agent.status === 'blocked').map((agent) => ({ machine: machine.id, agent, dialog: dialogs.get(agent) }))),
   shell: shellOn,
+  folders: config.demo !== true,                    // a made-up fleet's folders are made up too: none is read
 });
 
 // Run a script in /bin/sh on a machine of the fleet, with `input` on its standard input.
-function shellOn(id, script, input) {
+function shellOn(id, script, input, timeout = 20000) {
   const machine = fleet.find((entry) => entry.id === id);
-  if (machine?.source.kind === 'remote' && machine.source.target) return sshWrite(machine.source.target, `/bin/sh -c '${script.replace(/'/g, "'\\''")}'`, input, 20000);
+  if (machine?.source.kind === 'remote' && machine.source.target) return sshWrite(machine.source.target, `/bin/sh -c '${script.replace(/'/g, "'\\''")}'`, input, timeout);
   if (machine?.source.kind !== 'local') return Promise.reject(new Error('That machine cannot be reached from here.'));
   return new Promise((resolve, reject) => {
-    const child = execFile('/bin/sh', ['-c', script], { timeout: 20000, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+    const child = execFile('/bin/sh', ['-c', script], { timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) reject(new Error((stderr.trim().split('\n').pop() || (error.killed ? 'no answer in time' : 'no answer')).slice(0, 300)));
       else resolve(stdout);
     });

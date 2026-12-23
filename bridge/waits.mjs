@@ -1,6 +1,7 @@
 // The wait log: every time an agent waited on the owner, what it asked, and what was sent to it.
 //
 //   node bridge/waits.mjs [folder ...] [--day 2026-01-31] [--json]    print what the logs hold
+//   node bridge/report.mjs [folder ...] [--days 14] [--json]          the same in figures, a row a day
 //
 // One line of JSON per event, appended to <keep>/waits/<day>.jsonl (the day is this machine's
 // own). Nothing here is ever sent anywhere but to the owner's own bridges, over ssh.
@@ -238,6 +239,12 @@ export function figures({ waits, strays }, from, to) {
   };
 }
 
+// Figures as they are shown, on the page and in a report (bridge/report.mjs).
+export function rounded(sums) {
+  const tenth = (value) => (value === null ? null : Math.round(value * 10) / 10);
+  return { ...sums, median: tenth(sums.median), worst: tenth(sums.worst), hours: tenth(sums.hours), desk: sums.desk === null ? null : Math.round(sums.desk * 100) / 100 };
+}
+
 // ---- writing it ----
 export function createWaits({ dir, by }) {
   const heldFile = path.join(dir, 'held-' + by.replace(/[^A-Za-z0-9.-]+/g, '-') + '.json');
@@ -420,9 +427,7 @@ export function createWaits({ dir, by }) {
     // Today's figures as the page shows them, rounded so that they change a few times an hour.
     today(now = Date.now()) {
       const { waits, strays } = this.book();
-      const day = figures({ waits: lately(waits, marks), strays }, midnight(now), now);
-      const tenth = (value) => (value === null ? null : Math.round(value * 10) / 10);
-      return { ...day, median: tenth(day.median), worst: tenth(day.worst), hours: tenth(day.hours), desk: day.desk === null ? null : Math.round(day.desk * 100) / 100 };
+      return rounded(figures({ waits: lately(waits, marks), strays }, midnight(now), now));
     },
     flush: () => saveMarks(Date.now()),
   };
@@ -479,11 +484,11 @@ export function createHearing(waits) {
   };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2);
-  const json = args.includes('--json');
-  const day = args.includes('--day') ? args[args.indexOf('--day') + 1] : null;
-  const given = args.filter((arg, i) => !arg.startsWith('--') && args[i - 1] !== '--day');
+// ---- the command line ----
+// Every log in the folders given, each a keep folder or its waits/ itself, as waits: with none
+// given, this machine's own. An open wait gets the time it was last seen from what a bridge keeps
+// beside its log.
+export function readBook(given = []) {
   const home = process.env.HERDR_WORLD_KEEP || path.join(process.env.HOME ?? '', '.config', 'herdr-world');
   const folders = (given.length ? given : [home]).map((folder) => (existsSync(path.join(folder, 'waits')) ? path.join(folder, 'waits') : folder));
   const events = folders.flatMap((folder) => readdirSync(folder).filter((name) => name.endsWith('.jsonl')).sort().flatMap((name) => parseLines(readFileSync(path.join(folder, name), 'utf8'))));
@@ -495,6 +500,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       // Unreadable: the log's own times stand.
     }
   }
+  return book;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const json = args.includes('--json');
+  const day = args.includes('--day') ? args[args.indexOf('--day') + 1] : null;
+  const book = readBook(args.filter((arg, i) => !arg.startsWith('--') && args[i - 1] !== '--day'));
   const start = day ? new Date(day + 'T00:00:00').getTime() : midnight(Date.now());
   const sums = figures(book, start, day ? new Date(start).setHours(24, 0, 0, 0) : Date.now());
   if (json) console.log(JSON.stringify({ ...book, figures: sums }, null, 2));
