@@ -13,7 +13,7 @@
 import { THREE, std, basic, canvasTex, text, fitFont, glow } from '../../../../storyboard/rig.js';
 import { TAU, FACE, coral, merge, heap, roundel, gallifreyan, ring, disc, said } from '../kit.js';
 import { metal, plain } from '../worn.js';
-import { skinned, laySkin, bare } from '../blender/hall/relief.js';
+import { skinned, laySkin, floorMaps, bare } from '../blender/hall/relief.js';
 import { LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, mouthOver, UPPER, CLOSETS, LATCH, ROOM_HALF, DOOR_PLANE, tollAt } from '../plan.js';
 
 const R = CORRIDOR.radius;
@@ -500,45 +500,55 @@ function coneOf(color) {
   });
 }
 
-// The sealed floor's semi-gloss: each lamp of `lamps` ([x, y, z, strength, r, g, b]) lying in it as a
-// soft streak drawn out toward the eye, broken a little where the concrete is worn, added over the
-// floor it shares its faces with.
-function sheen(lamps) {
+// The sealed floor's low sheen: each lamp of `lamps` ([x, y, z, strength, r, g, b]) lying in it as a
+// soft streak drawn out toward the eye, and the lit walls as a faint film where it is looked along,
+// both broken by the floor's own scratches and dulled where its seal is worn away (blender/hall).
+// Added over the floor it shares its faces with; `film` is the walls' light in it.
+function sheen(lamps, film) {
+  const maps = floorMaps();
   return new THREE.ShaderMaterial({
-    uniforms: { lamps: { value: lamps.map(([x, y, z, w]) => new THREE.Vector4(x, y, z, w)) }, tints: { value: lamps.map(([, , , , r, g, b]) => new THREE.Vector3(r, g, b)) } },
+    uniforms: {
+      lamps: { value: lamps.map(([x, y, z, w]) => new THREE.Vector4(x, y, z, w)) },
+      tints: { value: lamps.map(([, , , , r, g, b]) => new THREE.Vector3(r, g, b)) },
+      film: { value: film },
+      worn: { value: maps?.color ?? null },
+      slopes: { value: maps?.normal ?? null },
+    },
     vertexShader: `
       varying vec3 seen;
+      varying vec2 laid;
       void main() {
         vec4 world = modelMatrix * vec4(position, 1.0);
         seen = world.xyz;
+        laid = uv;
         gl_Position = projectionMatrix * viewMatrix * world;
       }
     `,
     fragmentShader: `
       uniform vec4 lamps[${lamps.length}];
       uniform vec3 tints[${lamps.length}];
+      uniform vec3 film;
+      uniform sampler2D worn;
+      uniform sampler2D slopes;
       varying vec3 seen;
-      float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-      }
+      varying vec2 laid;
       void main() {
         vec3 v = normalize(cameraPosition - seen);
-        vec3 r = vec3(-v.x, v.y, -v.z);
-        vec2 across = normalize(vec2(-r.z, r.x));
+        vec2 tilt = texture2D(slopes, laid).xy * 2.0 - 1.0;
+        float pale = dot(texture2D(worn, laid).rgb, vec3(0.3, 0.55, 0.15));
+        float sealed = mix(1.0, 0.45, smoothstep(0.24, 0.42, pale));
+        vec2 across = normalize(vec2(v.z, -v.x) + 1e-5);
+        float bent = 1.6 * dot(tilt, across);
         vec3 lit = vec3(0.0);
         for (int i = 0; i < ${lamps.length}; i++) {
           vec3 t = normalize(lamps[i].xyz - seen);
-          float side = dot(t.xz, across);
-          float up = t.y - r.y;
-          lit += tints[i] * lamps[i].w * exp(-side * side / 0.006) * exp(-up * up / 0.03);
+          float side = dot(t.xz, across) - bent;
+          float up = t.y - v.y;
+          lit += tints[i] * lamps[i].w * exp(-side * side / 0.005) * exp(-up * up / 0.03);
         }
-        float worn = 0.45 + 0.55 * noise(seen.xz * 2.2) * (0.6 + 0.4 * noise(seen.xz * 9.0));
-        float glance = 0.3 + 0.7 * pow(1.0 - v.y, 2.0);
-        gl_FragColor = vec4(lit * worn * glance * 0.055, 1.0);
+        float glance = 0.25 + 0.75 * pow(1.0 - v.y, 2.0);
+        float edge = pow(1.0 - v.y, 2.5) * exp(-distance(cameraPosition, seen) / 7.0) * 1.6 * (1.0 + 2.5 * dot(tilt, v.xz));
+        gl_FragColor = vec4((lit * glance * 0.09 * exp(-distance(cameraPosition, seen) / 9.0) + film * max(edge, 0.0)) * sealed, 1.0);
       }
     `,
     transparent: true,
@@ -831,7 +841,17 @@ function place(group, mats, kit, id) {
 const LIFT = { loopWest: { pool: 1.7, haze: 0.55, floor: '#B09878', glow: '#FFCCA8' }, west: { floor: '#B09878', glow: '#FFD0AC' } };
 // The pools each corridor's ceiling lamps throw on the worn floor, in linear red, green and blue, and
 // how much of one its crossing's own lamp does (the targets).
-const FALLS = { hall: [0.7, 0.55, 0.26, 0], west: [1.7, 0.6, 0.18, 0.7], east: [1.3, 1.3, 0.78, 0], loopWest: [0.95, 0.42, 0.28, 0], loopEast: [0.9, 1.2, 0.62, 0], south: [2.0, 1.45, 1.0, 0] };
+const FALLS = { hall: [1.02, 0.74, 0.4, 0], west: [2.5, 1.0, 0.32, 0.8], east: [1.6, 1.4, 0.82, 0], loopWest: [1.25, 0.6, 0.42, 0], loopEast: [1.75, 1.65, 0.85, 0], south: [2.7, 2.05, 1.5, 0] };
+// Each corridor's own look over the shared surfaces, as the targets have it: what its board's and its
+// floor's colours are multiplied by, how much its frames are dimmed, its ceiling lamps' glass, and the walls' light in its floor.
+const LOOKS = {
+  hall: { wall: [0.96, 1.05, 1.06], floor: [0.52, 0.62, 0.62], film: [0.022, 0.024, 0.012] },
+  west: { wall: [0.7, 0.66, 0.64], floor: [0.68, 0.6, 0.56], film: [0.06, 0.03, 0.013] },
+  east: { wall: [0.87, 0.89, 1.02], floor: [0.86, 1.02, 1.14], film: [0.085, 0.09, 0.056] },
+  loopWest: { wall: [0.7, 0.58, 0.54], floor: [0.92, 0.8, 0.8], film: [0.06, 0.029, 0.017], glass: '#FFB4BC', frame: 0.72 },
+  loopEast: { wall: [0.68, 0.75, 0.84], floor: [0.48, 0.67, 0.78], film: [0.022, 0.034, 0.02], glass: '#A8FFD8', frame: 0.88 },
+  south: { wall: [0.63, 0.61, 0.66], floor: [0.55, 0.55, 0.62], film: [0.036, 0.03, 0.027], frame: 0.85 },
+};
 function finish(at) {
   // Far down a corridor the light thickens to a warm haze (52): over its own board, floor and frames.
   // Its ceiling lamps' glass takes the corridor's own light, half toward white (46, 51, 52).
@@ -839,6 +859,13 @@ function finish(at) {
     const [x, z] = at.sum[2] ? [at.sum[0] / at.sum[2], at.sum[1] / at.sum[2]] : [0, 0];
     const own = new THREE.Color(lampTint(x, z)).lerp(new THREE.Color('#FFF0DC'), 0.55);
     at.kit.highLens.color.copy(own);
+    const look = LOOKS[at.id];
+    if (!bare) {
+      if (look.glass) at.kit.highLens.color.set(look.glass);
+      at.kit.wall.userData.skin.hallTone.value.set(...look.wall);
+      at.kit.floor.userData.skin.hallTone.value.set(...look.floor);
+      at.kit.frame.userData.skin.hallTone.value.setScalar(look.frame ?? 1);
+    }
     if (bare) for (const lay of at.kit.pool) lay.color.setScalar(LIFT[at.id]?.pool ?? 0.9);
     else at.kit.floor.userData.skin.hallPool.value.set(...(FALLS[at.id] ?? FALLS.hall));
     if (bare && LIFT[at.id]?.floor) {
@@ -846,6 +873,7 @@ function finish(at) {
       at.kit.floor.emissive.set(LIFT[at.id].glow);
     }
     const haze = tintAt(x, z).lerp(new THREE.Color('#C8A878'), 0.5).multiplyScalar(LIFT[at.id]?.haze ?? 0.36);
+    if (!bare) haze.multiply(new THREE.Color().setRGB(...look.wall));
     for (const material of new Set([at.kit.wall, at.kit.wallLeft, at.kit.wallRight, at.kit.floor, at.kit.frame, at.kit.bone, at.kit.root])) if (material) hazed(material, haze);
   }
   at.walls.done(at.group, at.kit.wall, at.hung);
@@ -859,7 +887,7 @@ function finish(at) {
   at.roots.done(at.group, at.kit.root ?? at.mats.coralDark);
   const ground = at.floor.done(at.group, at.kit.floor, at.hung);
   if (!plain && ground && at.shine.length) {
-    const shine = new THREE.Mesh(ground.geometry, sheen(at.shine));
+    const shine = new THREE.Mesh(ground.geometry, sheen(at.shine, new THREE.Vector3(...LOOKS[at.id].film)));
     shine.name = 'tardis-corridor-sheen';
     shine.renderOrder = 2;
     at.group.add(shine);
@@ -1194,7 +1222,7 @@ function tube(at, points, o = {}) {
     });
   }
   if (o.floor !== false) {
-    const edge = (st, lamp) => [-1, 1].map((k) => at.floor.vertex([st.x + st.side[0] * FLOOR * k, st.y + 0.005, st.z + st.side[1] * FLOOR * k], [0, 1, 0], bare ? [FLOOR * k, st.along] : [(st.x + st.side[0] * FLOOR * k) / PAVED, (st.z + st.side[1] * FLOOR * k) / PAVED], 0.9, [(k + 1) * FLOOR, (1 - k) * FLOOR, lamp ? 9 : 200], lamp));   // 200: under no lamp, so no pool
+    const edge = (st, lamp) => [-1, 1].map((k) => at.floor.vertex([st.x + st.side[0] * FLOOR * k, st.y + 0.005, st.z + st.side[1] * FLOOR * k], [0, 1, 0], bare ? [FLOOR * k, st.along] : [(st.x + st.side[0] * FLOOR * k) / PAVED, (st.z + st.side[1] * FLOOR * k) / PAVED], 0.9, [(k + 1) * FLOOR, (1 - k) * FLOOR, lamp ? 10 + Math.min(20, st.along, line[line.length - 1].along - st.along) : 200], lamp));   // 10 and how far the corridor's end is, where its lamps' pools fade; 200 under no lamp
     for (let i = 0; i < line.length - 1; i += 1) {
       const lamp = lampBy((line[i].along + line[i + 1].along) / 2);
       const [a, b] = [edge(line[i], lamp), edge(line[i + 1], lamp)];

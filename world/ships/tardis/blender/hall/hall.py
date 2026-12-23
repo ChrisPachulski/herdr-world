@@ -43,6 +43,16 @@ def noise(shape, size, short, long, seed, slope=1.0):
     out = np.fft.irfft2(np.fft.rfft2(np.random.default_rng(seed).standard_normal(shape)) * band, s=shape)
     return (out / out.std()).astype(np.float32)
 
+def near(shape, size, cx, cy, reach):
+    """The pixels within reach metres of a point, wrapped round the tile, and how far each lies from it."""
+    axes = []
+    for count, wide, c in ((shape[0], size[1], cy), (shape[1], size[0], cx)):
+        px = wide / count
+        k = np.arange(int((c - reach) / px) - 1, int((c + reach) / px) + 2)
+        axes.append((k % count, (k + 0.5) * px - c))
+    dy, dx = np.meshgrid(axes[0][1], axes[1][1], indexing='ij')
+    return np.ix_(axes[0][0], axes[1][0]), dx.astype(np.float32), dy.astype(np.float32)
+
 def step(a, b, x):
     t = np.clip((x - a) / (b - a), 0, 1)
     return t * t * (3 - 2 * t)
@@ -126,11 +136,16 @@ def save(name, pixels, srgb=False, quality=90):
     bpy.data.images.remove(img)
     print('WROTE', name, w, h, os.path.getsize(os.path.join(HERE, name + '.jpg')))
 
-def write(name, h, size, color, out, reach, floor=None, top=None, extra=None, wrap=(True, True)):
-    save(name + '-color', color(), srgb=True, quality=88)
-    save(name + '-normal', slopes(h + (extra if extra is not None else 0), size, wrap) * 0.5 + 0.5, quality=90)
+def half(p):
+    return p.reshape(p.shape[0] // 2, 2, p.shape[1] // 2, 2, -1).mean((1, 3))
+
+def write(name, h, size, color, out, reach, floor=None, top=None, extra=None, wrap=(True, True), halved=()):
+    """A tile's maps; those named in halved are kept at half their size, where no eye comes near enough to tell."""
+    small = {kind: half if kind in halved else (lambda p: p) for kind in ('color', 'normal')}
+    save(name + '-color', small['color'](color()), srgb=True, quality=78)
+    save(name + '-normal', small['normal'](slopes(h + (extra if extra is not None else 0), size, wrap) * 0.5 + 0.5), quality=76)
     if 'KEEP' not in os.environ:                                        # KEEP=1: a new colour over the same relief, the slow bake left as it is
-        save(name + '-shade', np.clip(shade(h, size, reach, out), 0, 1), quality=88)
+        save(name + '-shade', np.clip(shade(h, size, reach, out), 0, 1), quality=80)
     if floor is not None:
         fine = h.shape[1] // out[0]
         low = h.reshape(out[1], fine, out[0], fine).mean((1, 3))
@@ -258,7 +273,7 @@ def frame():
         dirt = 0.6 * np.exp(-side / 0.014) + 0.5 * np.exp(-np.clip(LONG - x, 0, 9) / 0.12) + 0.5 * np.exp(-rim / 0.007) + 0.4 * np.exp(-mitre / 0.01)
         c = over(c, lin('#2C2618'), np.clip(dirt * (0.7 + 0.35 * patchy), 0, 0.85))
         return over(c, lin('#DCD2B2') * (1 + 0.08 * fine)[..., None], 0.72 * np.maximum(chip * (1 - 0.35 * ochre), 0.7 * worn))
-    write('frame', h, size, color, (2048, 256), 0.05, extra=0.00008 * fine, wrap=(False, False))
+    write('frame', h, size, color, (2048, 256), 0.05, extra=0.00008 * fine, wrap=(False, False), halved=('normal',))
 
 ###############
 # The coral's bone: u round a limb, v along it.
@@ -283,11 +298,10 @@ def bone():
         cx, cy = rng.random() * BONE[0], rng.random() * BONE[1]
         r = 0.0009 + 0.0070 * rng.random() ** 6
         a, long = rng.normal(math.pi / 2, 0.5), 1 + 0.9 * rng.random()
-        dx = (x - cx + BONE[0] / 2) % BONE[0] - BONE[0] / 2
-        dy = (y - cy + BONE[1] / 2) % BONE[1] - BONE[1] / 2
+        at, dx, dy = near((hh, w), BONE, cx, cy, 2.6 * r)
         u, v = dx * math.cos(a) + dy * math.sin(a), -dx * math.sin(a) + dy * math.cos(a)
         d = np.hypot(u / long, v) / r
-        pit = np.maximum(pit, step(1.25, 0.3, d) * min(1, r / 0.0030) * (0.45 + 0.55 * rng.random()))
+        pit[at] = np.maximum(pit[at], step(1.25, 0.3, d) * min(1, r / 0.0030) * (0.45 + 0.55 * rng.random()))
     h = h - 0.0045 * pit
     def color():
         c = np.ones((hh, w, 3), np.float32) * lin('#BA9C6E')
@@ -309,24 +323,23 @@ def ground():
     x, y = grid(n, n, *size)
     mm = lambda short, long, seed, slope=1.0: noise((n, n), size, short, long, seed, slope)
     fine, blotch, broad = mm(0.004, 0.03, 31, 0.7), mm(0.02, 0.35, 32, 1.2), mm(0.25, 2.0, 33, 1.0)
-    flake = step(0.9, 1.7, 0.75 * mm(0.008, 0.07, 34, 1.1) + 0.6 * blotch + 0.35 * broad)
+    flake = step(1.5, 2.3, 0.95 * mm(0.005, 0.05, 34, 0.9) + 0.45 * blotch + 0.35 * broad)
     scratch = np.zeros((n, n), np.float32)
     rng = np.random.default_rng(35)
-    for k in range(150):
+    for k in range(420):
         cx, cy, a = rng.random() * SPREAD, rng.random() * SPREAD, rng.random() * math.pi
-        long = 0.05 + 0.28 * rng.random() ** 2
-        dx = (x - cx + SPREAD / 2) % SPREAD - SPREAD / 2
-        dy = (y - cy + SPREAD / 2) % SPREAD - SPREAD / 2
+        long = 0.04 + 0.30 * rng.random() ** 2.5
+        at, dx, dy = near((n, n), size, cx, cy, long * 1.1)
         u, v = dx * math.cos(a) + dy * math.sin(a), -dx * math.sin(a) + dy * math.cos(a)
-        v = v - 0.6 * (rng.random() - 0.5) * u * u / long
-        scratch = np.maximum(scratch, step(0.0032, 0.001, np.abs(v)) * step(long, long * 0.5, np.abs(u)) * (0.25 + 0.5 * rng.random()))
+        v = v - 0.22 * (rng.random() - 0.5) * u * u / long
+        scratch[at] = np.maximum(scratch[at], step(0.0026, 0.0008, np.abs(v)) * step(long, long * 0.5, np.abs(u)) * (0.25 + 0.5 * rng.random()))
     h = 0.0002 * blotch + 0.0003 * mm(0.08, 0.4, 36) - 0.0003 * flake - 0.0004 * scratch
     def color():
-        c = np.ones((n, n, 3), np.float32) * lin('#7E8176')
-        c = c * (1 + 0.08 * broad + 0.05 * blotch + 0.05 * fine)[..., None]
-        c = over(c, lin('#55534A'), 0.4 * step(0.2, 2.4, mm(0.06, 0.7, 37, 1.3)))
-        c = over(c, lin('#B0A890'), 0.2 * flake)
-        return over(c, lin('#B4AA90'), 0.35 * scratch)
+        c = np.ones((n, n, 3), np.float32) * lin('#7C8177')
+        c = c * (1 + 0.07 * broad + 0.04 * blotch + 0.05 * fine)[..., None]
+        c = over(c, lin('#5A5B52'), 0.25 * step(0.2, 2.4, mm(0.06, 0.7, 37, 1.3)))
+        c = over(c, lin('#C2B898'), 0.3 * flake)
+        return over(c, lin('#C8C0A4'), 0.5 * scratch)
     write('floor', h, size, color, (1024, 1024), 0.03, extra=0.00004 * fine)
 
 ###############
@@ -352,7 +365,7 @@ def door():
         c = c * (1 + 0.16 * coarse + 0.13 * grain + 0.10 * patchy + 0.10 * np.sin(plank * 2.3 + 1))[..., None]
         c = over(c, lin('#8C6C48'), 0.45 * chip + 0.25 * step(1.5, 2.4, ragged + 0.4 * patchy))
         return over(c, lin('#0A0705'), 0.85 * step(0.006, 0.003, seam))
-    write('door', h, PLANKS, color, (512, 1024), 0.03)
+    write('door', h, PLANKS, color, (512, 1024), 0.03, halved=('color', 'normal'))
 
 ###############
 # The zero room's copper sheet, PRESSED square: a dish at each corner and one in the middle, each
@@ -380,7 +393,7 @@ def copper():
         c = over(c, lin('#6E3A16'), 0.16 * step(0.2, 2.2, mm(0.02, 0.4, 56, 1.6)) + 0.3 * inside)
         c = over(c, lin('#3A1C0A'), 0.55 * np.exp(-np.clip(d - r - 0.014, 0, 9) / 0.008) * (d > r + 0.012) + 0.3 * np.exp(-np.abs(d - r + 0.012) / 0.01) * (d < r))
         return over(c, lin('#DCA468'), 0.4 * rubbed)
-    write('copper', h, size, color, (512, 512), 0.08, SUNK, PROUD, 0.00006 * fine)
+    write('copper', h, size, color, (512, 512), 0.08, SUNK, PROUD, 0.00006 * fine, halved=('normal',))
 
 TILES = {'board': board, 'frame': frame, 'bone': bone, 'floor': ground, 'door': door, 'copper': copper}
 asked = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else list(TILES)
