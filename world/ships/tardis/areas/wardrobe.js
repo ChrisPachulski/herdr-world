@@ -744,7 +744,88 @@ function card(a0, a1, y, r, shift) {
 
 // Pairs of shoes on a low rack, from angle a0 to a1.
 const SHOES = ['#1A1410', '#3A2414', '#5A3A22', '#141414', '#7A1E1E', '#2A2A2A', '#6A4A2A'];
-function shoes(cloth, pile, mats, a0, a1, seed) {
+// A shoe, or a boot `tall` over its ankle, 27 cm long with its toe to +z: rings of ten points round
+// the foot from heel to toe, on a sole of its own with a heel under it. The sole is dark, the inside black.
+function shoeShape(tall = 0) {
+  const spots = [];
+  const tones = [];
+  const quad = (a, b, c, d, tone) => {
+    for (const p of [a, b, c, a, c, d]) {
+      spots.push(...p);
+      tones.push(tone, tone, tone);
+    }
+  };
+  // Along the foot: z, half its width, the height of its upper.
+  const along = [[-0.131, 0.001, 0.016], [-0.124, 0.027, 0.07], [-0.085, 0.037, 0.084], [-0.03, 0.036, 0.08], [0.05, 0.044, 0.056], [0.11, 0.037, 0.042], [0.137, 0.001, 0.016]];
+  const N = 6;
+  const ring = ([z, w, h]) => Array.from({ length: N + 1 }, (_, i) => {
+    const t = Math.PI * (i / N);
+    return [-w * Math.cos(t) * (1 - 0.35 * Math.sin(t) ** 2), 0.014 + (h - 0.014) * Math.sin(t) ** 0.7, z];
+  });
+  const rings = along.map(ring);
+  for (let k = 0; k < rings.length - 1; k += 1) for (let i = 0; i < N; i += 1) {
+    // The mouth of a shoe, where the foot goes in, between the heel and the instep.
+    const mouth = !tall && k === 2 && i >= 2 && i < N - 2;
+    quad(rings[k][i], rings[k + 1][i], rings[k + 1][i + 1], rings[k][i + 1], mouth ? 0.12 : 1);
+  }
+  for (let k = 0; k < along.length - 1; k += 1) {
+    const [[z0, w0], [z1, w1]] = [along[k], along[k + 1]];
+    const low = z0 < -0.04 ? 0 : 0.006;
+    for (const side of [-1, 1]) {
+      const wall = [[side * (w0 + 0.004), low, z0], [side * (w1 + 0.004), low, z1], [side * (w1 + 0.004), 0.017, z1], [side * (w0 + 0.004), 0.017, z0]];
+      quad(...(side > 0 ? wall.reverse() : wall), 0.3);
+    }
+  }
+  if (tall) {
+    const leg = [[0.06, 0.033, 0.046, -0.07], [0.12, 0.034, 0.044, -0.076], [tall, 0.042, 0.05, -0.08]].map(([y, w, d, z]) => Array.from({ length: 11 }, (_, i) => [w * Math.sin((i / 10) * TAU), y, z + d * Math.cos((i / 10) * TAU)]));
+    for (let k = 0; k < 2; k += 1) for (let i = 0; i < 10; i += 1) quad(leg[k][i], leg[k][i + 1], leg[k + 1][i + 1], leg[k + 1][i], 1);
+    for (let i = 0; i < 10; i += 1) quad(leg[2][i], leg[2][i + 1], [0, tall - 0.03, -0.08], [0, tall - 0.03, -0.08], 0.1);
+  }
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute('position', new THREE.Float32BufferAttribute(spots, 3));
+  shape.setAttribute('color', new THREE.Float32BufferAttribute(tones, 3));
+  shape.computeVertexNormals();
+  // Rounded: corners that meet in one tone share one normal.
+  const { normal } = shape.attributes;
+  const met = new Map();
+  const corner = (i) => spots.slice(i * 3, i * 3 + 3).map((v) => Math.round(v * 1e4)).join() + ':' + tones[i * 3];
+  for (let i = 0; i < normal.count; i += 1) {
+    const sum = met.get(corner(i)) ?? met.set(corner(i), new THREE.Vector3()).get(corner(i));
+    sum.add(new THREE.Vector3().fromBufferAttribute(normal, i));
+  }
+  for (const sum of met.values()) sum.normalize();
+  for (let i = 0; i < normal.count; i += 1) normal.setXYZ(i, ...met.get(corner(i)).toArray());
+  return shape;
+}
+
+const LEATHERS = ['#2A1A12', '#6A3A1C', '#8A4E24', '#1C1816', '#7A1E1E', '#A87A48', '#4A2A18', '#D8CCB0'];
+
+// The pairs the racks hold, shoes and boots each drawn as one.
+function shod(room, pairs) {
+  const leather = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide });
+  const dye = new THREE.Color();
+  // (Boots stand on the upper rack alone, where there is room over them.)
+  const boot = ({ n, y }) => y > LEVEL + 0.2 && hash(n * 5.7) < 0.3;
+  return [[shoeShape(), (pair) => !boot(pair)], [shoeShape(0.25), boot]].map(([shape, which]) => {
+    const these = pairs.filter(which);
+    const mesh = new THREE.InstancedMesh(shape, leather, these.length * 2);
+    these.forEach(({ a, y, n }, i) => {
+      const paint = dye.set(LEATHERS[Math.floor(hash(n * 2.3) * LEATHERS.length)]).getStyle();
+      for (const side of [0, 1]) {
+        const askew = (hash(n * 3.1 + side) - 0.5) * 0.16;
+        mesh.setMatrixAt(i * 2 + side, place(a + (side ? 0.058 : -0.058) / SHELF, R - 0.27, y + 0.004, a + Math.PI + askew));
+        mesh.setColorAt(i * 2 + side, dye.set(paint));
+      }
+    });
+    mesh.computeBoundingSphere();
+    mesh.name = 'wardrobe-shoes';
+    room.add(mesh);
+    return mesh;
+  });
+}
+
+// With `pairs`, where each pair stands is put there for shod(); without, each is a plain block.
+function shoes(cloth, pile, mats, a0, a1, seed, pairs = null) {
   const segs = Math.max(4, Math.round((a1 - a0) * 12));
   for (const y of [LEVEL + 0.05, LEVEL + 0.27]) {
     const shelf = new THREE.RingGeometry(R - 0.45, R, segs, 1, a0 - Math.PI / 2, a1 - a0).rotateX(-Math.PI / 2);
@@ -756,6 +837,11 @@ function shoes(cloth, pile, mats, a0, a1, seed) {
   for (let a = a0 + 0.05; a < a1 - 0.04; a += 0.3 / SHELF) {
     const y = n % 2 ? LEVEL + 0.27 : LEVEL + 0.05;
     const converse = (seed + n) % 23 === 0;
+    if (pairs) {
+      pairs.push({ a, y, n: seed + n });
+      n += 1;
+      continue;
+    }
     const paint = converse ? ((seed + n) % 2 ? '#E8E2D2' : '#9A1A1A') : SHOES[Math.floor(hash(seed + n * 2.3) * SHOES.length)];
     for (const side of [-0.055, 0.055]) {
       const m = place(a + side / SHELF, R - 0.28, y + 0.045, a);
@@ -1553,14 +1639,14 @@ function furnish(scene, room, stands, mats, clothing) {
 // dress form, the hat stand, the outfits on the rail by the mirror and the figure in it that wears
 // them; and the galleries' painted rows drawn over with a picture of the same coats. Whatever
 // cannot be read stays hand-built.
-const DYES = ['#2E4A34', '#34523A', '#4A5630', '#7A5424', '#8E6C34', '#5E3E26', '#7A4428', '#5A2026', '#742C30', '#26324E', '#3A3240', '#4E4438', '#2C4A4C'];
+const DYES = ['#2E4A34', '#4A5630', '#7A5424', '#9A7638', '#6E4A2E', '#8A4A26', '#A0562C', '#5A2026', '#742C30', '#26324E', '#34405E', '#5E5244', '#7C6A52', '#2C4A4C', '#4A3A30'];
 const PALES = ['#D8CCB4', '#C4B492', '#E2D8C4'];
 const PLAIN = ['tailcoat', 'greatcoat', 'frockcoat', 'gown'];
 const OWN_CLOTH = ['duster', 'brocade', 'hussar', 'smoking'];
 const COAT_GROWN = 1.3;                             // the coats grown past life size, as the forms are, to fill the rail from the landing as the target's do
-const COAT_APART = 0.135;                           // metres of rail to a coat
-const SIDE_ON = 0.6;                                // how far a ground rail's coat turns to face the room from side on, in radians
-const PRESSED = 0.42;                               // a packed coat's depth, as its neighbours press it
+const COAT_APART = 0.185;                           // metres of rail to a coat
+const SIDE_ON = 1.0;                                // how far a ground rail's coat turns to face the room from side on, in radians: enough that its front, both sleeves and its collar show from the middle of the room
+const PRESSED = 0.36;                               // a packed coat's depth, as its neighbours press it
 const FIT_TALL = 1.6;                               // metres: an outfit from its soles to its collar
 function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, fig, form, hats }) {
   const gone = (...parts) => parts.reduce((sum, part) => {
@@ -1617,7 +1703,7 @@ function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, fi
   // About one in four in its own cloth, the linen the rarest, so the creams stay a coat here and there.
   const cutOf = (k) => {
     const h = hash(k * 7.7);
-    const own = [0.05, 0.13, 0.18, 0.26].findIndex((most) => h < most);
+    const own = [0.07, 0.19, 0.27, 0.36].findIndex((most) => h < most);
     return own >= 0 ? PLAIN.length + own : Math.floor(hash(k * 3.1) * PLAIN.length);
   };
   const paintOf = (k, c, lift) => {
@@ -1631,7 +1717,7 @@ function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, fi
     for (const [a0, a1] of groundArcs) {
       for (let a = a0 + 0.045, k = Math.round(a0 * 1000); a < a1 - 0.045; k += 1) {
         const cut = cutOf(k);
-        const turn = a + SIDE_ON + (hash(k * 4.1) - 0.5) * 0.05;
+        const turn = a + SIDE_ON + (hash(k * 4.1) - 0.5) * 0.24;
         const grown = COAT_GROWN * (0.96 + 0.1 * hash(k * 1.3));
         const frame = place(a, RAIL, GROUND_RAIL, turn).multiply(faceOn).multiply(new THREE.Matrix4().makeScale(grown * 0.92, grown, grown * PRESSED));
         spots.push({ frame, cut, paint: paintOf(k, cut, 1.35) });
@@ -2382,36 +2468,66 @@ function pit(pen, w, h, n = 300, seed = 1) {
   }
 }
 
+// The column's ribs: six, swaying in pairs so that they part round a hollow and close again every
+// RIB_RISE metres. `t` is the way up one rise, 0 to 1; the answer is the share of the way round.
+const RIBS = 6;
+const RIB_RISE = 3;
+const ribAt = (k, t) => (k + 0.5) / RIBS + (k % 2 ? 1 : -1) * 0.042 * Math.sin(t * TAU) + 0.012 * Math.sin(t * TAU * 2 + 1);
+// How proud the casting stands at a share `u` of the way round: 1 on a rib, 0 deep in a hollow.
+const proudAt = (u, t) => {
+  let near = 1;
+  for (let k = 0; k < RIBS; k += 1) {
+    const d = Math.abs(u - ribAt(k, t));
+    near = Math.min(near, d, 1 - d);
+  }
+  const x = Math.min(1, near / 0.062);
+  return (1 - x * x) ** 1.5;
+};
+
 function drawBronze(pen, w, h) {
-  // Polished bronze: a soft sheen down it, darker at its turned edges, streaked with verdigris
-  // running down from every collar.
-  const sheen = pen.createLinearGradient(0, 0, w, 0);
-  for (const [t, c] of [[0, '#6A4A20'], [0.2, '#A07A3C'], [0.35, '#C89A50'], [0.5, '#9A7436'], [0.75, '#7A5A28'], [1, '#6A4A20']]) sheen.addColorStop(t, c);
-  pen.fillStyle = sheen;
+  // Cast bronze, its colour where its shape is (proudAt): the hollows near black and green with
+  // verdigris, the flanks brown, the ribs' backs rubbed to gold.
+  pen.fillStyle = '#3E3420';
   pen.fillRect(0, 0, w, h);
-  // Long flutes waving up it, each lit along one edge and shadowed along the other.
-  for (let k = 0; k < 5; k += 1) {
-    for (const [off, color, width] of [[0, 'rgba(40,24,8,0.45)', 0.035], [w * 0.03, 'rgba(240,200,120,0.35)', 0.02]]) {
-      pen.strokeStyle = color;
-      pen.lineWidth = w * width;
+  for (let k = 0; k < 260; k += 1) {
+    pen.fillStyle = k % 3 ? 'rgba(74,128,104,' + (0.06 + 0.12 * hash(k * 3.3)) + ')' : 'rgba(150,108,48,0.25)';
+    pen.beginPath();
+    pen.ellipse(hash(k * 1.7) * w, hash(k * 2.9) * h, w * (0.01 + 0.03 * hash(k * 5.1)), h * (0.01 + 0.05 * hash(k * 6.7)), 0, 0, TAU);
+    pen.fill();
+  }
+  pen.lineCap = 'butt';
+  // (Laid in many thin coats, so the colour climbs smoothly from the hollow to the rib's back.)
+  for (let n = 0; n < 22; n += 1) {
+    const up = n / 21;
+    pen.strokeStyle = 'rgba(' + Math.round(128 + 104 * up) + ',' + Math.round(96 + 92 * up) + ',' + Math.round(46 + 58 * up) + ',0.12)';
+    pen.lineWidth = w * (0.104 * (1 - up) + 0.006);
+    for (let k = 0; k < RIBS; k += 1) {
       pen.beginPath();
-      for (let y = 0; y <= h; y += h / 48) {
-        const x = (k / 5) * w + off + Math.sin((y / h) * TAU * 2 + k * 1.3) * w * 0.045;
-        if (y) pen.lineTo(x, y);
-        else pen.moveTo(x, y);
+      for (let i = -1; i <= 65; i += 1) {
+        const x = ribAt(k, 1 - i / 64) * w;
+        if (i < 0) pen.moveTo(x, (i / 64) * h);
+        else pen.lineTo(x, (i / 64) * h);
       }
       pen.stroke();
     }
   }
-  for (let k = 0; k < 26; k += 1) {
-    const x = hash(k * 3.3) * w;
-    const y0 = hash(k * 5.9) * h;
-    const long = h * (0.15 + 0.35 * hash(k * 7.1));
-    const streak = pen.createLinearGradient(0, y0, 0, y0 + long);
-    streak.addColorStop(0, 'rgba(60,130,100,0.55)');
-    streak.addColorStop(1, 'rgba(60,130,100,0)');
-    pen.fillStyle = streak;
-    pen.fillRect(x, y0, w * (0.01 + 0.025 * hash(k * 9.3)), long);
+  // Blotches of older, browner metal over the ribs, so none is one even gold.
+  for (let k = 0; k < 420; k += 1) {
+    pen.fillStyle = k % 4 ? 'rgba(62,40,18,0.07)' : 'rgba(236,196,120,0.06)';
+    pen.beginPath();
+    pen.ellipse(hash(k * 4.7) * w, hash(k * 7.9) * h, w * (0.008 + 0.03 * hash(k * 2.1)), h * (0.006 + 0.03 * hash(k * 8.3)), hash(k) * 3, 0, TAU);
+    pen.fill();
+  }
+  pit(pen, w, h, 260, 7);
+  // Verdigris run down from the collars, in soft tongues.
+  for (let k = 0; k < 44; k += 1) {
+    const [x, y, long] = [hash(k * 3.3) * w, hash(k * 5.9) * h, h * (0.04 + 0.12 * hash(k * 7.1))];
+    for (let j = 0; j < 4; j += 1) {
+      pen.fillStyle = 'rgba(84,146,120,0.09)';
+      pen.beginPath();
+      pen.ellipse(x, y, w * 0.016 * (1 - j * 0.2), long * (1 - j * 0.2), 0, 0, TAU);
+      pen.fill();
+    }
   }
 }
 
@@ -2517,7 +2633,23 @@ function gallery(room, pile, mats, floor, y = UP, upper = false) {
 // each gallery's eye and, low down where the stair leaves it clear, on its open side.
 function column(room, pile, mats) {
   const high = TOP + DOME.rise - 0.2;
-  pile.put(mats.column, new THREE.CylinderGeometry(WARDROBE.column, WARDROBE.column, high - LEVEL, 24, 1, true), [CX, (high + LEVEL) / 2, CZ]);
+  const shaft = new THREE.CylinderGeometry(WARDROBE.column, WARDROBE.column, high - LEVEL, LOW ? 24 : 48, LOW ? 1 : 50, true);
+  if (!LOW) {
+    // Its hollows sunk in, its ribs left at the plan's radius.
+    const { position, uv, normal } = shaft.attributes;
+    const sunk = (u, y) => WARDROBE.column - 0.075 * (1 - proudAt(((u % 1) + 1) % 1, ((((y + (high - LEVEL) / 2) / RIB_RISE) % 1) + 1) % 1));
+    for (let i = 0; i < position.count; i += 1) {
+      const [u, y] = [uv.getX(i), position.getY(i)];
+      const r = sunk(u, y);
+      const [s, c] = [Math.sin(u * TAU), Math.cos(u * TAU)];
+      position.setXYZ(i, r * s, y, r * c);
+      const round = (sunk(u + 0.004, y) - sunk(u - 0.004, y)) / (0.008 * TAU * r);
+      const up = (sunk(u, y + 0.02) - sunk(u, y - 0.02)) / 0.04;
+      const n = Math.hypot(1, round, up);
+      normal.setXYZ(i, (s - round * c) / n, -up / n, (c + round * s) / n);
+    }
+  }
+  pile.put(mats.column, shaft, [CX, (high + LEVEL) / 2, CZ]);
   // (Smooth bronze, streaked with verdigris, as the target's: no vines.)
   for (const phase of []) {
     const vine = [];
@@ -2540,9 +2672,10 @@ function column(room, pile, mats) {
   // Where each gallery meets the column, a moulded bronze collar.
   const moulding = new THREE.LatheGeometry([[0.42, -0.2], [0.47, -0.18], [0.46, -0.13], [0.51, -0.09], [0.54, -0.04], [0.54, 0.04], [0.5, 0.07], [0.52, 0.11], [0.47, 0.15], [0.42, 0.16]].map(([r, h]) => new THREE.Vector2(r, h)), 24);
   // (At the first gallery, where the stair's walkers pass close by, it stands out less.)
-  for (const s of STOREYS) pile.put(mats.bronze, moulding, [CX, s - 0.1, CZ], [0, 0, 0], s === UP ? [0.92, 1, 0.92] : [1, 1, 1]);
+  const collar = LOW ? mats.bronze : mats.gilt;
+  for (const s of STOREYS) pile.put(collar, moulding, [CX, s - 0.1, CZ], [0, 0, 0], s === UP ? [0.92, 1, 0.92] : [1, 1, 1]);
   for (const y of collars) {
-    pile.put(mats.bronze, new THREE.CylinderGeometry(0.52, 0.52, 0.16, 18), [CX, y, CZ]);
+    pile.put(collar, new THREE.CylinderGeometry(0.52, 0.52, 0.16, 36), [CX, y, CZ]);
     if (y > UP + 1.9 || y < LEVEL + 0.4) for (const dy of [-0.1, 0.1]) pile.put(mats.gilt, new THREE.TorusGeometry(0.5, 0.025, 4, 24).rotateX(Math.PI / 2), [CX, y + dy, CZ]);
   }
   // Great lit roundels in gilt rims at each gallery's eye and under the dome, smaller ones low down
@@ -2685,6 +2818,31 @@ function dome(room, pile, mats) {
   glow(room, '#FFD890', 3.4, CX, base + 0.6, CZ, 0.45);
 }
 
+// Polished dark mahogany, its grain running up the leaf; the texture's metres are the leaf's own.
+function drawMahogany(pen, w, h) {
+  pen.fillStyle = '#5A3420';
+  pen.fillRect(0, 0, w, h);
+  for (let k = 0; k < 240; k += 1) {
+    const x = hash(k * 1.9) * w;
+    pen.strokeStyle = k % 3 ? 'rgba(34,16,8,' + (0.05 + 0.14 * hash(k * 4.1)) + ')' : 'rgba(150,96,56,' + (0.05 + 0.09 * hash(k * 2.7)) + ')';
+    pen.lineWidth = 0.6 + 2.2 * hash(k * 6.1);
+    pen.beginPath();
+    for (let i = 0; i <= 16; i += 1) pen.lineTo(x + Math.sin((i / 16) * TAU + k) * w * 0.012, (i / 16) * h);
+    pen.stroke();
+  }
+}
+function doorWood() {
+  const wood = std(LOW ? '#4A2A16' : '#FFFFFF', { rough: 0.38, flat: false });
+  if (LOW) return wood;
+  wood.map = canvasTex(256, 512, drawMahogany);
+  wood.map.wrapS = wood.map.wrapT = THREE.RepeatWrapping;
+  wood.map.repeat.set(1.6, 0.8);
+  wood.emissive = new THREE.Color('#FFC890');
+  wood.emissiveMap = wood.map;
+  wood.emissiveIntensity = 0.12;
+  return wood;
+}
+
 // The double doors from the corridor, in a frame of the corridor's own round. Each leaf turns
 // into the room about its outer edge.
 function doors(room, mats, oak) {
@@ -2708,18 +2866,40 @@ function doors(room, mats, oak) {
     hinge.userData.base = standing([x - 0.06, LEVEL, CZ], look).multiply(new THREE.Matrix4().makeTranslation(k * LEAF, 0, 0));
     hinge.matrix.copy(hinge.userData.base);
     hinge.add(leaf);
-    for (const h of [0.5, 1.6]) {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.8 * LEAF, 0.04, 0.07), mats.brass);
-      band.position.set(-k * LEAF / 2, h, 0);
-      hinge.add(band);
+    // Panels on both faces, two square ones under one that follows the arch: each a moulding round a
+    // raised field. Then a long brass handle by the meeting edge, on brass plates.
+    const topAt = (p) => {
+      const r = WARDROBE.door / 2;
+      return ARCH.tall - r + Math.sqrt(Math.max(0, r * r - p * p));
+    };
+    const panel = (inset, q0, q1) => {
+      const [p0, p1] = [0.2 + inset, LEAF - 0.16 - inset];
+      const points = [[p0, q0 + inset], [p1, q0 + inset]];
+      if (q1) points.push([p1, q1 - inset], [p0, q1 - inset]);
+      else for (let i = 0; i <= 10; i += 1) {
+        const p = p1 + ((p0 - p1) * i) / 10;
+        points.push([p, Math.max(q0 + inset + 0.02, topAt(p + 0.1) - 0.14 - inset)]);
+      }
+      return points.map(([p, q]) => new THREE.Vector2(k * (p - LEAF), q));
+    };
+    const slab = (shape, deep) => hinge.add(new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: deep, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.016, bevelSegments: 1, curveSegments: 1 }).translate(0, 0, -deep / 2), oak));
+    for (const [q0, q1] of [[0.16, 0.8], [0.92, 0]]) {
+      const moulding = new THREE.Shape(panel(0, q0, q1));
+      moulding.holes.push(new THREE.Path(panel(0.055, q0, q1)));
+      slab(moulding, 0.078);
+      slab(new THREE.Shape(panel(0.12, q0, q1)), 0.062);
     }
-    const glow = new THREE.Mesh(new THREE.CircleGeometry(0.09, 14), basic('#E8A858'));
-    glow.position.set(-k * LEAF / 2, 2.0, 0.03);
-    hinge.add(glow);
-    const back = glow.clone();
-    back.position.z = -0.03;
-    back.rotation.y = Math.PI;
-    hinge.add(back);
+    const grip = k * (0.09 - LEAF);
+    for (const face of [-1, 1]) {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.5, 8), mats.brass);
+      bar.position.set(grip, 1.15, face * 0.062);
+      hinge.add(bar);
+      for (const h of [0.93, 1.37]) {
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.034, 0.05, 8).rotateX(Math.PI / 2), mats.brass);
+        foot.position.set(grip, h, face * 0.042);
+        hinge.add(foot);
+      }
+    }
     room.add(hinge);
     leaves.push({ hinge, k });
   }
@@ -2741,7 +2921,7 @@ function swing(leaves, open) {
 
 // The room's fill, warm from the lamps and the dome above and the carpet below, for the wear
 // (storyboard/wear): what the lamps do not reach is dim and brown, not black.
-palette(SHIP, { sky: new THREE.Color('#D8A868').multiplyScalar(0.52), ground: new THREE.Color('#8A5A30').multiplyScalar(0.55), ahead: new THREE.Color('#000000') });
+palette(SHIP, { sky: new THREE.Color('#E0AC64').multiplyScalar(0.72), ground: new THREE.Color('#94602E').multiplyScalar(0.72), ahead: new THREE.Color('#000000') });
 
 export function build({ scene, zones, mats: kit }) {
   const room = zones.wardrobe;
@@ -2763,18 +2943,24 @@ export function build({ scene, zones, mats: kit }) {
   mats.bronze.color.set('#9A7840');
   mats.pools = pools('#FFD4A8');
   const pile = heap(room);
+  const pairs = LOW ? null : [];
   const wood = panelling();
   const floor = boards('#5A3A22');
   const iron = std(LOW ? '#2E1C10' : '#8A5A34', { rough: 0.6, metal: 0.0 });           // the stair's treads and the bridge: dark worn oak
   if (!LOW) iron.emissive = new THREE.Color('#100804');                                    // a little warm under, never black
   if (!LOW) iron.map = canvasTex(128, 128, drawOak);
   const gilt = std('#C8A050', { rough: 0.3, metal: 0.6 });
-  const bronze = canvasTex(256, 512, drawBronze);
+  const bronze = canvasTex(LOW ? 256 : 1024, LOW ? 512 : 1024, drawBronze);
   bronze.wrapS = THREE.RepeatWrapping;
   bronze.wrapT = THREE.RepeatWrapping;
-  bronze.repeat.set(1, (TOP + DOME.rise - LEVEL) / 3);
-  const columnMat = std('#FFFFFF', { rough: 0.4, metal: 0.55, flat: false });
+  bronze.repeat.set(1, (TOP + DOME.rise - 0.2 - LEVEL) / RIB_RISE);
+  const columnMat = std('#FFFFFF', { rough: 0.42, metal: 0.45, flat: false });
   columnMat.map = bronze;
+  if (!LOW) {
+    columnMat.emissive = new THREE.Color('#FFD08A');  // a little of its own gold, so the side from the lamps is bronze and not black
+    columnMat.emissiveMap = bronze;
+    columnMat.emissiveIntensity = 0.16;
+  }
   const bumps = relief(bronze.image, { strength: 3, wrap: true });
   if (bumps) {
     bumps.wrapS = THREE.RepeatWrapping;
@@ -2900,7 +3086,7 @@ export function build({ scene, zones, mats: kit }) {
     if (LOW) rack(cloth, pile, mats, a0, a1, GROUND_RAIL, 1.62, a0 * 100, 0.22, true, 0.08, 0.4);
     // (Above LOW the rail's coats are the front row's, each its own, against the dark wall.)
     else rack(cloth, pile, mats, a0, a1, GROUND_RAIL, 1.5, a0 * 100, 99, true, 0.6, 0.42);
-    shoes(cloth, pile, mats, a0, a1, Math.round(a0 * 10));
+    shoes(cloth, pile, mats, a0, a1, Math.round(a0 * 10), pairs);
     // Just over the rail a row of round lit portholes in heavy bronze rims set in hexagons, about
     // 1.2 m apart.
     const step = 1.2 / R;
@@ -3008,7 +3194,8 @@ export function build({ scene, zones, mats: kit }) {
   // Worn and filled: the wood, the metals and the clothes a little grimed, the brass and bronze
   // polished to mirror the room's lamps, at the room's own fill; at the lowest graphics level none of it.
   const worn = (material, how = {}) => wear(material, { ship: SHIP, room: 'room', ahead: 0, tint: '#FFE8D0', dirt: '#20140A', scale: 2, grime: 0.35, chips: 0, relief: 0.2, contrast: 1.2, mirror: 0.1, low: 0.4, under: 1.0, ...how });
-  for (const material of [wood, floor, mats.drum, mats.soffit, iron, mats.iron, mats.oak, mats.trunk, mats.strap, mats.form, mats.cushion, mats.throw, mats.domeWood, ground.material]) worn(material);
+  if (!LOW) worn(wood, { fill: 1.9 });
+  for (const material of [...(LOW ? [wood] : []), floor, mats.drum, mats.soffit, iron, mats.iron, mats.oak, mats.trunk, mats.strap, mats.form, mats.cushion, mats.throw, mats.domeWood, ground.material]) worn(material);
   for (const material of [mats.brass, gilt]) worn(material, { grime: 0.2, mirror: 0.75, relief: 0.1, low: 0 });
   worn(mats.bronze, { grime: 0.15, mirror: 0.12, relief: 0.25, low: 0, tint: '#FFC880' });
   worn(mats.pilaster, { grime: 0.05, mirror: 0, relief: 0.1, low: 0, fill: 0 });
@@ -3036,10 +3223,10 @@ export function build({ scene, zones, mats: kit }) {
   const rail = valet(room, mats);
   const fig = figure(room);
   dress(fig, null);
-  const leaves = doors(room, mats, std('#4A2A16', { rough: 0.6 }));
+  const leaves = doors(room, mats, doorWood());
 
   const lamps = [
-    ['#FFD8B0', 5.2, 26, [CX, LEVEL + 6.8, CZ]],
+    ['#FFD09A', 7.0, 26, [CX, LEVEL + 6.8, CZ]],
     ['#FFD0A0', 2.2, 10, at(MIRROR, R - 2.5, LEVEL + 2.6)],
     ['#FFD4A8', 1.8, 10, at(MIRROR - Math.PI + 0.3, R - 1.3, UP + 2.4)],
   ];
@@ -3057,7 +3244,8 @@ export function build({ scene, zones, mats: kit }) {
   // The ground rail's real front row, but for at the lowest graphics level, where the rail holds
   // its plain garments instead.
   const front = LOW ? [] : frontRow(room, groundArcs, GROUND_RAIL);
-  occlude(room, { skip: [...leaves.map(({ hinge }) => hinge), mirrorGlass, ...rail, fig.body, form, hats, ...painted, hung, ...cards, ...front], cell: 0.1 });
+  const footwear = pairs ? shod(room, pairs) : [];
+  occlude(room, { skip: [...footwear, ...leaves.map(({ hinge }) => hinge), mirrorGlass, ...rail, fig.body, form, hats, ...painted, hung, ...cards, ...front], cell: 0.1 });
   cheaperLamps(room);
   const galleryArcs = bays([[scarf + 0.24 - TAU, LADDER - 0.12], [LADDER + 0.12, scarf - 0.24]], 0.032, [...PILASTERS, ...MIDPIERS]);
   if (!LOW) furnish(scene, room, stands, mats, { front, groundArcs, galleryArcs, outfits: rail, fig, form, hats });
