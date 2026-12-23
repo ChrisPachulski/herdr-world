@@ -620,7 +620,7 @@ function seals() {
     for (let i = 0; i < 4; i += 1) gallifreyan(pen, 128 + (i % 2) * 256, 128 + Math.floor(i / 2) * 256, 112, '#FFD8A0', 3 + i * 2);
   });
   // Worn paint let into the floor, lit as the floor is; at the lowest graphics level a faint glow.
-  const material = plain ? basic('#FFFFFF', { additive: true, opacity: 0.55 }) : basic('#FFFFFF', { opacity: 0.8, depthWrite: false });
+  const material = plain ? basic('#FFFFFF', { additive: true, opacity: 0.55 }) : basic('#FFFFFF', { opacity: 0.92, depthWrite: false });
   if (plain) material.map = texture;
   else {
     material.alphaMap = texture;
@@ -812,7 +812,7 @@ const leaning = (color, share, bright) => {
 };
 const LEAN = new THREE.Color();
 const PATINA = leaning('#B4B490', 0.6, 1.6);
-const BONY = leaning('#E8C898', 0.8, 1.3);
+const BONY = leaning('#E8BC84', 0.8, 1.1);
 const ROOTY = leaning('#B49878', 0.7, 0.42);
 const PAVING = leaning('#C4C8AC', 0.35, 0.95);
 const PAVED_IN = { hall: leaning('#B4C49C', 0.5, 0.95), east: leaning('#B4C49C', 0.45, 0.95), loopEast: leaning('#98C89C', 0.7, 0.95) };   // greener where the light is
@@ -831,7 +831,7 @@ function place(group, mats, kit, id) {
 const LIFT = { loopWest: { pool: 1.7, haze: 0.55, floor: '#B09878', glow: '#FFCCA8' }, west: { floor: '#B09878', glow: '#FFD0AC' } };
 // The pools each corridor's ceiling lamps throw on the worn floor, in linear red, green and blue, and
 // how much of one its crossing's own lamp does (the targets).
-const FALLS = { hall: [0.7, 0.55, 0.26, 0], west: [2.1, 0.78, 0.24, 1], east: [1.3, 1.3, 0.78, 0], loopWest: [0.95, 0.42, 0.28, 0], loopEast: [0.9, 1.2, 0.62, 0], south: [2.0, 1.45, 1.0, 0] };
+const FALLS = { hall: [0.7, 0.55, 0.26, 0], west: [1.7, 0.6, 0.18, 0.7], east: [1.3, 1.3, 0.78, 0], loopWest: [0.95, 0.42, 0.28, 0], loopEast: [0.9, 1.2, 0.62, 0], south: [2.0, 1.45, 1.0, 0] };
 function finish(at) {
   // Far down a corridor the light thickens to a warm haze (52): over its own board, floor and frames.
   // Its ceiling lamps' glass takes the corridor's own light, half toward white (46, 51, 52).
@@ -1578,7 +1578,7 @@ function crossing(at, centre, entries, o = {}) {
   }
   const seal = new THREE.Mesh(new THREE.CircleGeometry(0.85, 28).rotateX(-Math.PI / 2), plain ? at.kit.seals : at.kit.seals.clone());
   if (!plain) {
-    seal.material.color.set(lampTint(centre[0], centre[1])).lerp(new THREE.Color('#D8BC84'), 0.8).multiplyScalar(1.15);
+    seal.material.color.set(lampTint(centre[0], centre[1])).lerp(new THREE.Color('#D8BC84'), 0.8).multiplyScalar(at.id === 'west' ? 1.9 : 1.15);   // paler in the west, where the lamp's pool lies round it
     seal.renderOrder = 3;                             // over the lamp's pool, never lit up by it
   }
   const uv = seal.geometry.attributes.uv;
