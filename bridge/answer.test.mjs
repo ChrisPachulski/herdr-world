@@ -111,3 +111,13 @@ test('over 30,000 seeded timings no answer approves a question that was not show
   const before = await race(3000, 1, 'number');
   assert.ok(before.claude.approved > 50 && before.codex.approved > 50);
 });
+
+// A case the simulator of another build of this project had and this one lacked: a hand at the
+// terminal that moves the pointer. The keys that take an answer take the row the pointer is on, so a
+// pointer moved after the last look gives the owner's question another answer, and one moved on a
+// question that has just come up can approve it. Nothing mends that yet: Herdr has no way to press
+// a key only if the screen is still the one that was read.
+test('a pointer moved at the terminal while an answer is on its way gives no other answer and approves nothing unseen', { todo: 'known finding: the keys take whatever row the pointer was moved to' }, async () => {
+  const moved = await race(4000, 1, 'hands');
+  for (const [tool, sum] of Object.entries(moved)) assert.deepEqual([tool, sum.approved, sum.misplaced, sum.prompted], [tool, 0, 0, 0]);
+});
