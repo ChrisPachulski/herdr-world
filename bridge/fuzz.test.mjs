@@ -34,7 +34,7 @@ test('the fuzzer finds what it looks for: a reader that takes any numbered line 
   assert.ok(['wrong key', 'invented'].includes(verdict({ ...found[0], screen: least }, naive)));
 });
 
-// ---- found by the fuzzer in the reader (200,000 screens from seed 1: 717 wrong keys, none invented) ----
+// ---- found by the fuzzer in the reader (200,000 screens from seed 1: some 700 wrong keys, none invented) ----
 // Both are an answer that repeats the command, where the command has two spaces in it. Each was
 // read with a hole in the answer's words; each is now not read at all.
 

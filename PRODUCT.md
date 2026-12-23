@@ -260,10 +260,13 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   often, and, on a card for one session, the branch its folder is on, the commits not pushed and
   what the agent has changed there so far (`bridge/facts.mjs`). The folder is read once for a
   question, while it waits, one folder of a machine at a time and for at most fifteen seconds, with
-  git alone over the path the rules use (another machine's over its ssh); a folder is never
-  trusted to run code for the bridge, so git takes no locks and runs no file-watcher hook, hook,
-  pager, external diff or text converter of the repository's, and a repository whose own settings
-  name a filter is not read at all. A read that fails says nothing, and the demo reads no folder.
+  git alone over the path the rules use (another machine's over its ssh); a folder is not
+  trusted to run code for the bridge, so git takes no locks, runs no file-watcher hook, hook,
+  pager, external diff or text converter of the repository's, fetches nothing a partial clone
+  left out, and has the machine's own filters (git-lfs) switched off for the read; a repository
+  whose own settings name a filter or say it is a partial clone is not read at all. These are the
+  ways git is known to run a repository's programs, each with a test; it is not a proof that
+  there is no other. A read that fails says nothing, and the demo reads no folder.
   Assumptions, not yet the owner's decisions: these facts stay part of suggested answers, so
   with those off no folder is read; the branch and the commits not pushed are not sent to
   Claude. With Claude, a question the log
@@ -311,7 +314,10 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
   (`bridge/answer.mjs`): the bridge moves the tool's pointer, reads the dialog again, and takes
   the answer with keys that on any question come up since end on its refusal or its empty text
   field. Such a question can be refused, and is never approved. On a question that could not be read a key is
-  pressed as it is, once its screen is seen not to have changed.
+  pressed as it is, once its screen is seen not to have changed. Known and not mended: when someone
+  moves the pointer at the terminal itself while an answer is on its way, the keys take the row
+  the pointer was moved to, which can be another answer, or an approval of a question that came up
+  since (`node bridge/race.mjs 30000 1 hands`; kept as a todo test in `bridge/answer.test.mjs`).
 
 ### Sessions and spaces
 

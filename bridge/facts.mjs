@@ -4,12 +4,16 @@
 // here through sh and on another machine through that machine's ssh, always on sh's standard
 // input, so the only thing that is ever part of a command is the folder's name, quoted.
 //
-// It only reads, and a folder an agent works in is never trusted to run code for the bridge. git
+// It only reads, and a folder an agent works in is not trusted to run code for the bridge. git
 // takes no optional locks, so not even `git status` writes into the repository; it is told not to
 // run the repository's file-watcher hook, its hooks, a pager, an external diff or a text converter,
-// and not to look into submodules. A repository whose own settings name a filter is not read at
-// all, since git would run that filter to tell whether a file has changed. A folder that is not
-// there, is in no repository, or that git says nothing whole about gives no facts and no error.
+// not to look into submodules, and not to fetch what a partial clone has left out, which would run
+// whatever the repository names as the way to its remote. A repository whose own settings name a
+// filter, or say it is a partial clone, is not read at all. The machine's own filters (git-lfs is
+// the usual one) are switched off for the read too, since such a filter takes its orders from the
+// repository's settings; a file under one that was touched and not changed can then count as
+// changed. A folder that is not there, is in no repository, or that git says nothing whole about
+// gives no facts and no error.
 
 export const NAMES = 8;                              // changed files named; the rest are counted
 export const ROWS = 400;                             // rows of git's status read; a folder with more says "at least"
@@ -17,12 +21,18 @@ export const FACTS_WAIT = 15000;                     // ms a folder is given to 
 
 // Run by sh with the folder as its first argument. It holds no quote of its own.
 export const FACTS = `cd -- "$1" 2>/dev/null || exit 0
-g() { GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 git --no-pager --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.quotepath=off "$@" 2>/dev/null; }
+g() { LC_ALL=C GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GIT_NO_LAZY_FETCH=1 git --no-pager --no-optional-locks -c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.quotepath=off "$@" 2>/dev/null; }
 [ "$(g rev-parse --is-inside-work-tree)" = true ] || exit 0
-own=$(g config --show-scope --includes --get-regexp "^filter[.].*[.](clean|smudge|process)$") || [ $? = 1 ] || exit 0
+own=$(g config --show-scope --includes --get-regexp "^(filter[.].*[.](clean|smudge|process)|extensions[.]partialclone|remote[.].*[.](promisor|partialclonefilter))$") || [ $? = 1 ] || exit 0
 printf "%s\\n" "$own" | grep -Eq "^(local|worktree)" && exit 0
-echo "--status"; g status --porcelain=v1 --branch --untracked-files=normal --ignore-submodules=all | head -n ${ROWS + 2}
-echo "--stat"; g diff --no-ext-diff --no-textconv --ignore-submodules=all --shortstat HEAD
+set -f; set --; IFS="
+"
+for name in $(g config --includes --name-only --get-regexp "^filter[.].*[.](clean|smudge|process)$" | sed -E "s/^filter[.](.*)[.][a-z]+$/\\\\1/" | sort -u); do
+  case $name in *=*) exit 0;; esac
+  set -- "$@" -c "filter.$name.clean=" -c "filter.$name.smudge=" -c "filter.$name.process=" -c "filter.$name.required=false"
+done
+echo "--status"; g "$@" status --porcelain=v1 --branch --untracked-files=normal --ignore-submodules=all | head -n ${ROWS + 2}
+echo "--stat"; g "$@" diff --no-ext-diff --no-textconv --ignore-submodules=all --shortstat HEAD
 echo "--end"
 `;
 
