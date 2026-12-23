@@ -278,8 +278,38 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   const frame = new THREE.Matrix4();
   const lean = new THREE.Quaternion();
   const tilt = new THREE.Euler(0, 0, 0, 'YXZ');
+  // A session that waits on the owner is worth more than the opening view: while the moon it stands
+  // for is over the horizon, the camera comes round the ship, and up as far as keeps the ship in
+  // view, until the moon stands right of the middle. Not while the owner looks about themselves.
+  const heed = { turn: 0, rise: 0 };
+  const toward = new THREE.Vector3();
+  const waits = (i) => i > 0 && i !== focus && cosmos.status(i) === 'blocked';
+  function attend(dt) {
+    if (Math.abs(look.yaw) + Math.abs(look.pitch) > 0.02) return;
+    const edge = -Math.acos(Math.min(1, path.radius / path.far));
+    const half = (camera.fov * Math.PI) / 360;
+    let turn = 0;
+    let rise = 0;
+    let least = Infinity;
+    for (let i = 1; i < cosmos.count(); i += 1) {
+      if (!waits(i) || shift) continue;
+      toward.copy(cosmos.at(i)).sub(path.at).normalize();
+      const up = Math.asin(Math.min(1, Math.max(-1, toward.dot(path.out))));
+      if (up < edge + 0.05) continue;               // the body the ship goes round hides it
+      const round = Math.atan2(-toward.dot(path.n), toward.dot(path.heading));   // to the right of the way ahead
+      const swing = VIEW.round - round + 0.3;
+      const least1 = Math.abs(Math.atan2(Math.sin(swing - heed.turn), Math.cos(swing - heed.turn)));
+      if (least1 >= least) continue;
+      least = least1;
+      turn = swing;
+      rise = Math.min(0.33, Math.max(0, up - (edge - VIEW.over + half * 0.55)));
+    }
+    const k = 1 - Math.exp(-dt * 1.1);
+    heed.turn += Math.atan2(Math.sin(turn - heed.turn), Math.cos(turn - heed.turn)) * k;
+    heed.rise += (rise - heed.rise) * k;
+  }
   function stand(off, swing) {
-    level.copy(path.heading).applyAxisAngle(path.out, swing - VIEW.round);
+    level.copy(path.heading).applyAxisAngle(path.out, swing + heed.turn - VIEW.round);
     beside.crossVectors(level, path.out);
     let down = Math.acos(Math.min(1, path.radius / path.far));
     for (let i = 0; i < 3; i += 1) down = Math.acos(Math.min(1, path.radius / (path.far + off * Math.sin(down + VIEW.under))));
@@ -287,7 +317,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     camera.position.copy(path.at).add(offset);
     clear(camera.position, 2);
     lean.setFromRotationMatrix(frame.makeBasis(beside, path.out, level.negate()));
-    camera.quaternion.copy(lean).multiply(lean.setFromEuler(tilt.set(look.pitch - down - VIEW.over, look.yaw, 0)));
+    camera.quaternion.copy(lean).multiply(lean.setFromEuler(tilt.set(look.pitch + heed.rise - down - VIEW.over, look.yaw, 0)));
   }
 
   // Put the ship and the camera on the path. `late` is how much of the arrival is still to
@@ -300,7 +330,8 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     craft.quaternion.copy(banked(path.nose, ship.upright, path.roll, path.toward, path.out));
     craft.position.copy(path.at).addScaledVector(path.heading, run * late ** 2);
     if (inside() && vanishes()) {
-      tumble(craft, seconds);                       // the TARDIS hangs upright and turns slowly, as it does in space      beacon(craft.userData.parts, seconds, 0.5);   // its lamp flashing slowly
+      tumble(craft, seconds);                       // the TARDIS hangs upright and turns slowly, as it does in space
+      beacon(craft.userData.parts, seconds, 0.5);   // its lamp flashing slowly
     }
     else if (ship.spins) craft.rotateY(seconds * 1.3);
     const stretch = sublight || flightOf().stretch === false ? 1 : 1 + 14 * late ** 3;
@@ -397,11 +428,13 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   }
 
   // Stand each body's name over it on screen, wherever the camera has it in view and no
-  // other body stands in front of it.
+  // other body stands in front of it. One whose session waits on the owner is never lost: out of
+  // view or hidden, its name keeps to the side of the screen it lies on.
   const spot = new THREE.Vector3();
   const sight = new THREE.Line3();
   const nearest = new THREE.Vector3();
   function placeTags() {
+    let pinned = 0;
     camera.updateMatrixWorld();
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -410,16 +443,28 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         tag.hidden = true;
         return;
       }
-      spot.copy(cosmos.at(i)).addScaledVector(UP, cosmos.radius(i) * 1.08);
+      spot.copy(cosmos.at(i)).addScaledVector(path.out, cosmos.radius(i) * 1.08);
       sight.set(camera.position, spot);
       let behind = false;
       for (let j = 0; j < cosmos.count() && !behind; j += 1) {
         if (j !== i) behind = sight.closestPointToPoint(cosmos.at(j), true, nearest).distanceTo(cosmos.at(j)) < cosmos.radius(j);
       }
-      spot.project(camera);
-      const x = (spot.x * 0.5 + 0.5) * w;
-      const y = (-spot.y * 0.5 + 0.5) * h;
-      tag.hidden = behind || spot.z > 1 || x < 60 || x > w - 60 || y < 70 || y > h - 40;
+      spot.applyMatrix4(camera.matrixWorldInverse);
+      const back = spot.z > 0;
+      const right = spot.x >= 0;
+      spot.applyMatrix4(camera.projectionMatrix);
+      let x = (spot.x * 0.5 + 0.5) * w;
+      let y = (-spot.y * 0.5 + 0.5) * h;
+      tag.hidden = behind || back || spot.z > 1 || x < 60 || x > w - 60 || y < 70 || y > h - 40;
+      if (i === focus) tag.hidden = true;           // the one the ship goes round is below it, and named in the list
+      const kept = tag.hidden && waits(i);
+      tag.classList.toggle('pinned', kept);
+      if (kept) {
+        tag.hidden = false;
+        x = right ? w - 130 : 130;
+        y = 160 + 62 * pinned;                       // under the corner's icons and over the list of sessions
+        pinned += 1;
+      }
       if (!tag.hidden) tag.style.translate = `calc(${x.toFixed(1)}px - 50%) calc(${y.toFixed(1)}px - 100%)`;
     });
   }
@@ -743,6 +788,8 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     steer = {};
     homing = null;
     look = { yaw: 0, pitch: 0 };
+    heed.turn = 0;
+    heed.rise = 0;
     listed = '';
     paintOrbit();
     circle(0);
@@ -1795,6 +1842,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         }
         circle(dt);
         if (watching) {
+          attend(dt);
           ride(seconds);
           placeTags();
         } else if (windowed()) {
@@ -1821,6 +1869,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
           show('');
         }
       }
+      if (cosmos) cosmos.traffic(path, ship.span, !shift && mode !== 'warp', seconds);
       cosmos?.tick(dt, seconds, inside() && view === 'inside' && !watch && ship.craft ? eyeOutside() : camera);
       // Finish a skip on the arrival frame. A return ordered before the next
       // frame must never inherit the outgoing flight's skip.

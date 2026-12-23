@@ -538,6 +538,100 @@ const TERRAIN = {
   garden: { use: [0, 0, 0, 0], line: [1, 1, 1], belts: 1, calm: 0, dunes: 0 },
 };
 
+// A living world's towns from above, as light on black, laid out as its map is: hubs with ring
+// roads and avenues, thick with lamps at the heart, strung together along highways. The ground
+// shows them only on land and only by night.
+export function drawTowns(seed, wide = 4096) {
+  const canvas = document.createElement('canvas');
+  canvas.width = wide;
+  canvas.height = wide / 2;
+  const g = canvas.getContext('2d');
+  const rand = seeded(seed);
+  const px = wide / TAU;                             // pixels a radian
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.globalCompositeOperation = 'lighter';
+  const grey = (a) => `rgba(255,255,255,${a})`;
+  const hubs = [];
+  for (let k = 0; k < 60; k += 1) {                  // regions, each a city and its satellites
+    const x = rand() * TAU;
+    const y = (rand() - 0.5) * 2.0;
+    const count = 2 + Math.floor(rand() * 6);
+    for (let i = 0; i < count; i += 1) hubs.push({ x: x + (i ? (rand() - 0.5) * 0.5 : 0), y: y + (i ? (rand() - 0.5) * 0.36 : 0), r: i ? 0.008 + rand() * 0.015 : 0.024 + rand() * 0.028 });
+  }
+  // Draw round a place, its circles true on the globe, and again across the map's seam.
+  const at = (hub, draw) => {
+    for (const turn of [-TAU, 0, TAU]) {
+      const x = (hub.x + turn) * px;
+      if (x < -200 || x > wide + 200) continue;
+      g.save();
+      g.translate(x, canvas.height / 2 - hub.y * px);
+      g.scale(1 / Math.cos(hub.y), 1);
+      draw();
+      g.restore();
+    }
+  };
+  const roads = new Set();
+  hubs.forEach((hub, i) => {
+    const near = hubs.map((other, j) => ({ j, d: Math.hypot((other.x - hub.x) * Math.cos(hub.y), other.y - hub.y) })).filter(({ j }) => j !== i).sort((a, b) => a.d - b.d).slice(0, 2);
+    for (const { j, d } of near) {
+      const key = Math.min(i, j) + '/' + Math.max(i, j);
+      if (d > 0.5 || roads.has(key)) continue;
+      roads.add(key);
+      const to = hubs[j];
+      const bend = (rand() - 0.5) * d * 0.4;
+      at(hub, () => {
+        g.strokeStyle = grey(0.3);
+        g.lineWidth = 0.9;
+        g.beginPath();
+        g.moveTo(0, 0);
+        const x = (to.x - hub.x) * px * Math.cos(hub.y);
+        const y = -(to.y - hub.y) * px;
+        g.quadraticCurveTo(x / 2 - (y / Math.hypot(x, y)) * bend * px, y / 2 + (x / Math.hypot(x, y)) * bend * px, x, y);
+        g.stroke();
+      });
+    }
+    const r = hub.r * px;
+    const turn = rand() * TAU;
+    const spokes = 5 + Math.floor(rand() * 6);
+    const rings = 1 + Math.round(r / 9);
+    const lamps = Array.from({ length: Math.round(r * r * 0.5) }, () => [rand() * TAU, rand() ** 1.7 * 1.15, 0.25 + rand() * 0.6]);
+    const gaps = Array.from({ length: rings }, () => [rand() * TAU, 3.4 + rand() * 2.9]);
+    at(hub, () => {
+      const glow = g.createRadialGradient(0, 0, 0, 0, 0, r * 1.2);
+      glow.addColorStop(0, grey(0.4));
+      glow.addColorStop(0.3, grey(0.1));
+      glow.addColorStop(1, grey(0));
+      g.fillStyle = glow;
+      g.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+      g.lineWidth = 1.2;
+      gaps.forEach(([from, long], k) => {
+        g.strokeStyle = grey(0.62 - 0.3 * (k / rings));
+        g.beginPath();
+        g.arc(0, 0, (r * (k + 1)) / rings, from, from + long);
+        g.stroke();
+      });
+      g.strokeStyle = grey(0.4);
+      for (let k = 0; k < spokes; k += 1) {
+        const a = turn + (k * TAU) / spokes;
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.lineTo(Math.cos(a) * r * 1.15, Math.sin(a) * r * 1.15);
+        g.stroke();
+      }
+      for (const [a, far, bright] of lamps) {
+        g.fillStyle = grey(bright);
+        g.fillRect(Math.cos(a) * far * r, Math.sin(a) * far * r, 1.2, 1.2);
+      }
+    });
+  });
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.NoColorSpace;           // how much light, not a colour
+  texture.anisotropy = 8;
+  return texture;
+}
+
 // A solid world drawn from its painted map, its shapes roughened into coasts and its ground
 // worked over with relief so it holds up close: seas that catch the sun, weather over them as
 // heavy as `clouds` says, lava that glows on the night side, air at the rim as thick as
@@ -567,6 +661,8 @@ export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet =
       rough: { value: rough },
       pits: { value: pits },
       cities: { value: cities },
+      streets: { value: null },                      // its towns' lights as drawTowns draws them
+      charted: { value: 0 },                         // 1 when it has them; until then towns are noise
       ...groundMap(),
       face: { value: new THREE.Vector3(...faceOf(seed)) },
       wear: { value: new THREE.Vector4(...wear.use) },
@@ -586,7 +682,7 @@ ${BODY_VERTEX.replace('void main() {', `void main() {
   vT2 = normalize(mat3(modelMatrix) * cross(normalize(position), o1));`)}`,
     fragmentShader: `
 uniform sampler2D map; uniform vec3 air; uniform float thick; uniform float wet; uniform float molten; uniform float clouds; uniform float seed;
-uniform float rough; uniform float pits; uniform float cities;
+uniform float rough; uniform float pits; uniform float cities; uniform sampler2D streets; uniform float charted;
 uniform samplerCube overhead; uniform float overcast; uniform float drift; varying vec3 vSun;
 uniform vec4 wear; uniform vec3 lineTint; uniform float belts; uniform float calm; uniform float dunes;
 varying vec2 vUv; varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vT1; varying vec3 vT2;
@@ -663,6 +759,12 @@ void main() {
   float region = smoothstep(0.48, 0.62, fbm(o * 5.0 + 4.0));
   float towns = smoothstep(0.56, 0.74, fbm(o * 70.0 + 9.0)) * (0.35 + 1.4 * smoothstep(0.62, 0.86, noise(o * 420.0)));
   vec3 night = vec3(1.0, 0.68, 0.34) * cities * dark * coast * region * towns * (1.0 - 0.85 * cover) * 0.9;
+  // The map's metre-wide lines broken into single lamps, as fine as the eye can part from here.
+  vec2 stray = vec2(noise(o * 700.0), noise(o * 700.0 + 40.0)) - 0.5;
+  float apart = 1.0 - smoothstep(0.25, 1.0, length(fwidth(o)) * 1300.0);
+  float grain = mix(0.42, 1.7 * smoothstep(0.42, 0.86, noise(o * 1300.0)), apart);
+  float lamps = texture2D(streets, vUv + stray * 0.00014).r * charted;
+  night = mix(night, mix(vec3(1.0, 0.5, 0.16), vec3(1.0, 0.86, 0.62), smoothstep(0.35, 1.0, lamps)) * lamps * (0.12 + grain) * 1.15 * dark * smoothstep(0.4, 0.9, land) * min(1.0, cities * 1.25), charted);
   float starlight = 0.018 * (0.6 + 0.4 * max(dot(nb, normalize(v + vec3(0.0, 0.6, 0.0))), 0.0));   // the sky's own faint light on the night side
   vec3 col = ground * (starlight + 1.05 * lit) + sunColor * glint * 1.4 * length(lit)
     + air * sunColor * rim * thick * 0.35 * (1.0 - 0.75 * overcast) * (0.05 + 1.2 * smoothstep(-0.25, 0.6, ndl) + 1.5 * behind)

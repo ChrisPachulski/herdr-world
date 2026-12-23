@@ -10,7 +10,9 @@
 import { THREE, canvasTex } from '../storyboard/rig.js';
 import { dice, seedOf, moonOf, paintWorld } from './systems.js';
 import { T } from './deck.js';
-import { bakeSky, bakeWeather, steadyStars, sunGlow, lightOf, gasMaterial, groundMaterial, cloudShell, airShell, ringTexture, ringGeometry, ringMaterial, rockSwarm } from './heavens.js';
+import { piece, paint, has } from './blender/models.js';
+import { shuttlePaints, glowing, mergeByPaint } from './station.js';
+import { bakeSky, bakeWeather, steadyStars, sunGlow, lightOf, gasMaterial, groundMaterial, cloudShell, airShell, ringTexture, ringGeometry, ringMaterial, rockSwarm, drawTowns } from './heavens.js';
 
 const SKY = 16000;                                  // how far off the sky is drawn; nothing in a system is further
 export const DEPTH = { near: 1, far: 44000 };       // what the camera must see while it is out here
@@ -249,9 +251,10 @@ export function createCosmos(system) {
   // Its weather, a layer over the ground that goes round a little faster than it.
   const gas = GAS.has(planet.kind);
   const cover = gas ? 0.6 : CLOUDS[planet.kind] ?? 0;
-  const paint = gas ? cloudsOf(planet.kind, planet.hue) : null;
-  const weather = cover ? cloudShell(light, { radius: planet.radius, inner: planet.radius * 1.002, outer: planet.radius * 1.013, moons: SHADOWS, thick: gas ? 0.4 : 0.8, ...(gas && { tint: paint.pale.clone().multiplyScalar(0.8), shade: paint.mid.clone().lerp(paint.deep, 0.5) }) }) : null;
+  const hues = gas ? cloudsOf(planet.kind, planet.hue) : null;
+  const weather = cover ? cloudShell(light, { radius: planet.radius, inner: planet.radius * 1.002, outer: planet.radius * 1.013, moons: SHADOWS, thick: gas ? 0.4 : 0.8, ...(gas && { tint: hues.pale.clone().multiplyScalar(0.8), shade: hues.mid.clone().lerp(hues.deep, 0.5) }) }) : null;
   let blown = null;
+  let streets = null;
   if (weather) axis.add(weather);
   if (ring) {
     const band = new THREE.Mesh(ringGeometry(ring.inner, ring.outer), ringMaterial(light, SHADOWS));
@@ -287,6 +290,39 @@ export function createCosmos(system) {
     scene.add(swarm.group);
     keep.push(swarm);
     moving.push((dt, seconds) => swarm.tick(seconds));
+  }
+
+  // ---- other people's ships: shuttles about their own business, over the horizon and down again ----
+  const lanes = has('craft') ? Array.from({ length: 5 }, (_, i) => ({ craft: new THREE.Group(), period: 72 + i * 19, phase: (i * 0.37 + 0.31) % 1, way: i % 2 ? -1 : 1, aside: 26 + i * 34, lift: [-0.35, 0.12, -0.2, 0.3, -0.45][i] })) : [];
+  if (lanes.length) {
+    const shuttle = paint(piece('craft', 'shuttle'), shuttlePaints());
+    mergeByPaint(shuttle);
+    const plumeAt = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-1.5, 0.1, -6.6), new THREE.Vector3(1.5, 0.1, -6.6)]);
+    const plume = glowing(9, '#9CDCFF');
+    for (const { craft } of lanes) {
+      craft.name = 'passing shuttle';
+      craft.visible = false;
+      craft.add(shuttle.clone(true), new THREE.Points(plumeAt, plume));
+      scene.add(craft);
+    }
+  }
+  const heading = new THREE.Vector3();
+  // Each keeps to a lane of its own beside the ship's path round the body, on the side the ship is
+  // watched against and well clear of it, held to the body's curve so it rises and sets.
+  function traffic(path, span, open, seconds) {
+    for (const { craft, period, phase, way, aside, lift } of lanes) {
+      craft.visible = open;
+      if (!open) continue;
+      const s = (((seconds / period + phase) % 1) + 1) % 1;
+      const along = (way * (s - 0.5) * 1300) / path.far;
+      const over = (span * 2.2 + aside) / path.far;
+      const high = path.far + lift * (path.far - path.radius * 1.04);
+      craft.position.copy(path.out).multiplyScalar(Math.cos(along)).addScaledVector(path.heading, Math.sin(along)).multiplyScalar(Math.cos(over)).addScaledVector(path.n, -Math.sin(over));
+      craft.up.copy(craft.position);
+      craft.position.multiplyScalar(high).add(path.centre);
+      heading.copy(path.heading).multiplyScalar(Math.cos(along)).addScaledVector(path.out, -Math.sin(along)).multiplyScalar(way);
+      craft.lookAt(heading.add(craft.position));
+    }
   }
 
   // ---- the bodies a session can stand for: the planet, then one moon after another ----
@@ -336,6 +372,8 @@ export function createCosmos(system) {
     // Where body i is now, and how big it is.
     at: (i) => bodies[Math.min(i, bodies.length - 1)].at,
     radius: (i) => bodies[Math.min(i, bodies.length - 1)].radius,
+    status: (i) => bodies[i]?.status ?? null,
+    traffic,
     kind: (i) => bodies[Math.min(i, bodies.length - 1)].kind,
     // The state of the session a body stands for.
     mark(i, status) {
@@ -347,6 +385,11 @@ export function createCosmos(system) {
       if (baked) return;
       baked = bakeSky(renderer, skyLook(system), 1024);
       scene.background = baked;
+      if (CITIES[planet.kind]) {
+        streets = drawTowns(seedOf(`towns/${planet.seed}`));
+        face.material.uniforms.streets.value = streets;
+        face.material.uniforms.charted.value = 1;
+      }
       if (!weather) return;
       blown = bakeWeather(renderer, { seed: (seedOf(planet.seed) % 1000) / 83, cover, streak: gas ? 5 : 1.6 });
       weather.material.uniforms.weather.value = blown.texture;
@@ -375,6 +418,7 @@ export function createCosmos(system) {
       for (const swarm of keep) swarm.dispose();
       baked?.dispose();
       blown?.dispose();
+      streets?.dispose();
       ring?.map.dispose();
       scene.traverse((object) => {
         object.geometry?.dispose();
