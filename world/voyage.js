@@ -969,22 +969,17 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     else cutAt = performance.now();
   }
 
-  // A windowed ship on its path round the body it is with: nose along the path, its top away
-  // from the plane of the path, as any ship is flown there. One whose flight gives `dip` flies
-  // with its top away from the body instead, its nose down toward it until the body's edge stands
-  // `dip` radians over the line ahead, so the edge curves across its windows.
+  // A windowed ship on its path round the body it is with: its top away from the body, its nose
+  // along the path and down toward the body until the body's edge stands `dip` radians over the
+  // line ahead (its flight's own, or DIP), so the edge curves across its windows.
   const along = new THREE.Vector3();
+  const DIP = 0.14;
   function cruise() {
     ship.craft.position.copy(path.at);
     ship.craft.scale.set(1, 1, 1);
-    const dip = flightOf().dip;
-    if (dip === undefined || !(path.far > 0)) {
-      ship.craft.quaternion.copy(banked(path.nose, ship.upright, path.roll, path.toward));
-      return;
-    }
-    const down = Math.PI / 2 - Math.asin(Math.min(0.95, path.radius / path.far)) + dip;
-    ship.craft.up.copy(path.out);
-    ship.craft.lookAt(along.copy(path.nose).multiplyScalar(Math.cos(down)).addScaledVector(path.out, -Math.sin(down)).add(path.at));
+    const down = Math.PI / 2 - Math.asin(Math.min(0.95, path.radius / path.far)) + (flightOf().dip ?? DIP);
+    along.copy(path.nose).multiplyScalar(Math.cos(down)).addScaledVector(path.out, -Math.sin(down));
+    ship.craft.quaternion.copy(banked(along, ship.upright, path.roll, path.toward, path.out));
   }
 
   // Home: the ship is on its berth again, the owner still in the room.
