@@ -1141,7 +1141,7 @@ export const AREAS = [
       // The four-poster, its long side along x, and its posts with the drapes gathered at them.
       { at: [-2.6, ZERO.at[1] - 1.2], half: [1.28 + CLEAR, 1.08 + CLEAR] },
       // The standing lamp at the bed's head, and the round table by the bed (zero.js bedside).
-      { at: [-3.85, ZERO.at[1] - 2.45], r: 0.26 + CLEAR },
+      { at: [-3.42, ZERO.at[1] - 2.56], r: 0.26 + CLEAR },
       { at: [-1.7, ZERO.at[1] - 2.6], r: 0.3 + CLEAR },
       // The shelf of books round the wall, the wingback chair before it and the little table by it
       // (zero.js reading).
