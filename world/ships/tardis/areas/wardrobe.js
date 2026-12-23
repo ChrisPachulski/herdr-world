@@ -385,7 +385,7 @@ function rack(cloth, pile, mats, a0, a1, y, drop, seed, spacing = 0.06, gowns = 
 // The painted racks: a rail's worth of clothes painted on a card hung just behind the real rail,
 // cut out round them so the wall and the floor show below their hems. SPAN metres of rail to
 // each canvas; DROP metres from the canvas's top (TOP_OVER over the rail) to its foot.
-const SPAN = 4;
+const SPAN = 8;
 // The page's graphics level, read as graphics.js reads it: the query's, else the bridge's meta tag.
 const GRAPHICS = (() => {
   const levels = ['low', 'medium', 'high', 'ultra'];
@@ -614,9 +614,9 @@ function drawBay(pen, w, h) {
   const rail = TOP_OVER * my;
   // Each garment a silhouette on its hanger, as the target's: narrow sloped shoulders, a collar V,
   // sleeves hanging at its sides, a hem wider than its shoulders, its length its own, and a little
-  // dark between it and the next. Sixteen to four metres, ten to a bay; muted reds, teals and
+  // dark between it and the next. Four to a metre, ten to a bay; muted reds, teals and
   // browns, one cream in ten; the light from the pier lanterns catching the shoulders.
-  const n = 16;
+  const n = 32;
   const pitch = SPAN / n;
   // The target bay's mix: browns, slate, teal-grey, olive, rust, a plum and one dark red.
   const MUTED = ['#6A4A34', '#7E5E40', '#4A5868', '#4E6662', '#66663E', '#8A5434', '#5A3A48', '#6E2E2C', '#5E4A36', '#46525E'];
@@ -1645,6 +1645,7 @@ const PLAIN = ['tailcoat', 'greatcoat', 'frockcoat', 'gown'];
 const OWN_CLOTH = ['duster', 'brocade', 'hussar', 'smoking'];
 const COAT_GROWN = 1.3;                             // the coats grown past life size, as the forms are, to fill the rail from the landing as the target's do
 const COAT_APART = 0.185;                           // metres of rail to a coat
+const GALLERY_APART = 0.2;                          // the same on the first gallery, whose coats are smaller
 const SIDE_ON = 1.0;                                // how far a ground rail's coat turns to face the room from side on, in radians: enough that its front, both sleeves and its collar show from the middle of the room
 const PRESSED = 0.36;                               // a packed coat's depth, as its neighbours press it
 const FIT_TALL = 1.6;                               // metres: an outfit from its soles to its collar
@@ -1707,16 +1708,24 @@ function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, fi
     return own >= 0 ? PLAIN.length + own : Math.floor(hash(k * 3.1) * PLAIN.length);
   };
   const paintOf = (k, c, lift) => {
-    // (The brocade's gold deeper than its picture, to the target's ochre.)
-    if (c >= PLAIN.length) return dye.set(OWN_CLOTH[c - PLAIN.length] === 'brocade' ? '#A08C70' : '#FFFFFF').multiplyScalar(0.72 + 0.2 * hash(k * 1.9)).getStyle();
+    // (The brocade's gold deeper than its picture, to the target's ochre, and the hussar's scarlet to its claret.)
+    if (c >= PLAIN.length) return dye.set({ brocade: '#A08C70', hussar: '#A88078' }[OWN_CLOTH[c - PLAIN.length]] ?? '#FFFFFF').multiplyScalar(0.72 + 0.2 * hash(k * 1.9)).getStyle();
     const pale = hash(k * 4.7 + 1) < 0.1;
     return dye.set(pale ? PALES[k % PALES.length] : DYES[Math.floor(hash(k * 2.3) * DYES.length)]).multiplyScalar(lift).getStyle();
   };
   const coats = read('coats', [...PLAIN, ...OWN_CLOTH], (...props) => {
     const spots = [];
+    // Never a coat within two of another of its cut.
+    let last = [];
+    const cutAfter = (k) => {
+      let cut = cutOf(k);
+      for (let j = 1; last.includes(cut); j += 1) cut = cutOf(k + j * 31);
+      last = [last.at(-1), cut];
+      return cut;
+    };
     for (const [a0, a1] of groundArcs) {
       for (let a = a0 + 0.045, k = Math.round(a0 * 1000); a < a1 - 0.045; k += 1) {
-        const cut = cutOf(k);
+        const cut = cutAfter(k);
         const turn = a + SIDE_ON + (hash(k * 4.1) - 0.5) * 0.24;
         const grown = COAT_GROWN * (0.96 + 0.1 * hash(k * 1.3));
         const frame = place(a, RAIL, GROUND_RAIL, turn).multiply(faceOn).multiply(new THREE.Matrix4().makeScale(grown * 0.92, grown, grown * PRESSED));
@@ -1724,18 +1733,19 @@ function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, fi
         a += (COAT_APART * (0.85 + 0.3 * hash(k * 9.1))) / RAIL;
       }
     }
-    // On the first gallery, before the picture of the row: one about every 90 cm, facing the room.
+    // On the first gallery, which is walked, as close and as turned as on the ground.
     for (const [a0, a1] of galleryArcs) {
-      for (let a = a0 + 0.06, k = 5000 + Math.round(a0 * 1000); a < a1 - 0.05; k += 1) {
-        const cut = cutOf(k);
-        const grown = 1.08 + 0.08 * hash(k * 1.3);
-        const frame = place(a, RAIL - 0.06, UP + BAY_RAIL, a + Math.PI + (hash(k * 4.1) - 0.5) * 0.7).multiply(new THREE.Matrix4().makeScale(grown, grown, grown));
-        spots.push({ frame, cut, paint: paintOf(k, cut, 1.35) });
-        a += (0.75 + 0.3 * hash(k * 9.1)) / RAIL;
+      for (let a = a0 + 0.035, k = 5000 + Math.round(a0 * 1000); a < a1 - 0.02; k += 1) {
+        const cut = cutAfter(k);
+        const grown = 1.12 + 0.1 * hash(k * 1.3);
+        const turn = a + SIDE_ON + (hash(k * 4.1) - 0.5) * 0.3;
+        const frame = place(a, RAIL - 0.02, UP + BAY_RAIL, turn).multiply(faceOn).multiply(new THREE.Matrix4().makeScale(grown * 0.95, grown, grown * 0.45));
+        spots.push({ frame, cut, paint: paintOf(k, cut, 1.5) });
+        a += (GALLERY_APART * (0.85 + 0.3 * hash(k * 9.1))) / RAIL;
       }
     }
     const more = hang(props, spots, 'wardrobe-coats');
-    count(more - gone(...front));
+    count(more - gone(...front, ...room.children.filter((mesh) => mesh.isMesh && mesh.material === mats.bayFirst)));
   });
   const dressForm = read('dress form\'s clothes', ['form'], (prop) => {
     const mesh = placed(prop, [new THREE.Matrix4()]);
@@ -1777,8 +1787,8 @@ function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, fi
     map.anisotropy = 16;
     mats.bay.map.dispose();
     mats.bay.map = mats.bay.emissiveMap = map;
-    mats.bay.emissiveIntensity = 0.32;              // the picture is lit already; the painted row was flat
-    mats.bay.color.set('#C8BCB0');
+    mats.bay.emissiveIntensity = 0.42;              // the picture is lit already; the painted row was flat
+    mats.bay.color.set('#E8DCCC');
     mats.bay.needsUpdate = true;
   }).catch((error) => console.warn('wardrobe: the galleries\' rows stay painted: ' + error.message));
   return Promise.all([coats, dressForm, hatStand, ...fits, row]);
@@ -2429,29 +2439,44 @@ function drawCarpet(pen, w, h) {
 
 // The dome's glass: panes of warm amber, lit from behind, leaded in a grid.
 function drawPanes(pen, w, h) {
-  const light = pen.createLinearGradient(0, 0, 0, h);
-  light.addColorStop(0, '#FFD078');
-  light.addColorStop(1, '#D07A28');
-  pen.fillStyle = light;
+  // One of the dome's sixteen bays, from the lantern (top) to the cornice (bottom): bronze leading, a
+  // short light and over it three tall ones with round heads at the cornice, each pale gold where the
+  // lantern's light comes through and amber at its leads.
+  pen.fillStyle = '#5A3C14';
   pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 4; i += 1) {
-    for (let j = 0; j < 4; j += 1) {
-      pen.fillStyle = `rgba(${150 + ((i * 7 + j * 3) % 5) * 20}, ${80 + ((i + j * 5) % 4) * 15}, 20, ${0.12 + ((i + j) % 3) * 0.08})`;
-      pen.fillRect((i * w) / 4 + 3, (j * h) / 4 + 3, w / 4 - 6, h / 4 - 6);
+  const lead = w * 0.022;
+  const light = (x0, x1, y0, y1, round, k) => {
+    const r = round ? (x1 - x0) / 2 : 0;
+    pen.save();
+    pen.beginPath();
+    pen.moveTo(x0, y0);
+    pen.lineTo(x1, y0);
+    pen.lineTo(x1, y1 - r);
+    if (round) pen.arc((x0 + x1) / 2, y1 - r, r, 0, Math.PI);
+    else pen.lineTo(x0, y1);
+    pen.closePath();
+    pen.clip();
+    const down = pen.createLinearGradient(0, y0, 0, y1);
+    down.addColorStop(0, '#FFEFC0');
+    down.addColorStop(0.55, '#FFD488');
+    down.addColorStop(1, '#F0A444');
+    pen.fillStyle = down;
+    pen.fillRect(x0, y0, x1 - x0, y1 - y0);
+    // Darker toward its leads, and no two panes of quite one gold.
+    for (const [a, b] of [[x0, x0 + (x1 - x0) * 0.3], [x1, x1 - (x1 - x0) * 0.3]]) {
+      const edge = pen.createLinearGradient(a, 0, b, 0);
+      edge.addColorStop(0, 'rgba(170,92,24,0.6)');
+      edge.addColorStop(1, 'rgba(170,92,24,0)');
+      pen.fillStyle = edge;
+      pen.fillRect(x0, y0, x1 - x0, y1 - y0);
     }
-  }
-  pen.strokeStyle = '#5A3A14';
-  pen.lineWidth = 5;
-  for (let i = 0; i <= 4; i += 1) {
-    pen.beginPath();
-    pen.moveTo((i * w) / 4, 0);
-    pen.lineTo((i * w) / 4, h);
-    pen.stroke();
-    pen.beginPath();
-    pen.moveTo(0, (i * h) / 4);
-    pen.lineTo(w, (i * h) / 4);
-    pen.stroke();
-  }
+    pen.fillStyle = 'rgba(190,104,30,' + 0.16 * hash(k * 3.1) + ')';
+    pen.fillRect(x0, y0, x1 - x0, y1 - y0);
+    pen.restore();
+  };
+  light(w * 0.06, w * 0.5 - lead / 2, h * 0.02, h * 0.3, false, 1);
+  light(w * 0.5 + lead / 2, w * 0.94, h * 0.02, h * 0.3, false, 2);
+  for (let k = 0; k < 3; k += 1) light(w * (0.05 + 0.3 * k) + lead / 2, w * (0.05 + 0.3 * (k + 1)) - lead / 2, h * 0.33, h * 0.975, true, k + 3);
 }
 
 // The column's bronze: warm gold-brown cast in long ribs that swell, part and twist round each other
@@ -2624,7 +2649,7 @@ function gallery(room, pile, mats, floor, y = UP, upper = false) {
   // The underside in shadow, warm only in a soft pool over each pier's lantern.
   for (const a of PILASTERS) {
     const spot = at(a, R - 0.9, y - 0.225);
-    mats.pools.put([spot[0], spot[1] - 0.003, spot[2]], [0, -1, 0], 2.2, 2.2, 'round', 0.3);
+    mats.pools.put([spot[0], spot[1] - 0.003, spot[2]], [0, -1, 0], 1.7, 1.7, 'round', 0.2);
   }
 }
 
@@ -2672,7 +2697,7 @@ function column(room, pile, mats) {
   // Where each gallery meets the column, a moulded bronze collar.
   const moulding = new THREE.LatheGeometry([[0.42, -0.2], [0.47, -0.18], [0.46, -0.13], [0.51, -0.09], [0.54, -0.04], [0.54, 0.04], [0.5, 0.07], [0.52, 0.11], [0.47, 0.15], [0.42, 0.16]].map(([r, h]) => new THREE.Vector2(r, h)), 24);
   // (At the first gallery, where the stair's walkers pass close by, it stands out less.)
-  const collar = LOW ? mats.bronze : mats.gilt;
+  const { collar } = mats;
   for (const s of STOREYS) pile.put(collar, moulding, [CX, s - 0.1, CZ], [0, 0, 0], s === UP ? [0.92, 1, 0.92] : [1, 1, 1]);
   for (const y of collars) {
     pile.put(collar, new THREE.CylinderGeometry(0.52, 0.52, 0.16, 36), [CX, y, CZ]);
@@ -2751,9 +2776,10 @@ function pilasters(room, pile, mats) {
       if (y === LEVEL) mats.pools.put(at(p, R - 0.8, lamp - 0.55), [-Math.sin(p), 0, -Math.cos(p)], 2.4, 2.0, 'fall', 0.08);
       else for (const side of [-1, 1]) {
         const q = p + side * 0.75 / R;
-        mats.pools.put(at(q, R - 0.8, lamp - 0.55), [-Math.sin(q), 0, -Math.cos(q)], 1.0, 2.0, 'fall', 0.25);
+        mats.pools.put(at(q, R - 0.8, lamp - 0.55), [-Math.sin(q), 0, -Math.cos(q)], 1.0, 2.0, 'fall', 0.02);   // faint: it hangs before the clothes, and any more of it fogs them
       }
-      mats.pools.put(at(p, R - 1.5, y + 0.015), [0, 1, 0], 2.4, 2.4, 'round', 0.3);
+      // (Not on the ledges over the first gallery: it would stand out past them, a fog before the clothes.)
+      if (y <= UP) mats.pools.put(at(p, R - 1.5, y + 0.015), [0, 1, 0], 2.4, 2.4, 'round', 0.3);
     }
   }
   // The slimmer piers between, from the first gallery up, each with a caged lantern at every
@@ -2771,7 +2797,7 @@ function pilasters(room, pile, mats) {
       }
       pile.put(mats.brass, new THREE.ConeGeometry(0.1, 0.1, 6), at(p, R - 0.33, lamp + 0.16), [0, p, 0]);
       pile.put(mats.brass, CUBE, at(p, R - 0.2, lamp + 0.1), [0, p, 0], [0.025, 0.025, 0.2]);
-      mats.pools.put(at(p, R - 0.7, lamp - 0.55), [-Math.sin(p), 0, -Math.cos(p)], 2.0, 1.8, 'fall', 0.2);
+      mats.pools.put(at(p, R - 0.7, lamp - 0.55), [-Math.sin(p), 0, -Math.cos(p)], 2.0, 1.8, 'fall', 0.02);
     }
   }
   // The cornice round the wall's top, where the dome springs, set with a ring of small amber lights.
@@ -2800,7 +2826,16 @@ function dome(room, pile, mats) {
   for (let k = 0; k < 16; k += 1) {
     const a = (k / 16) * TAU;
     const line = Array.from({ length: 10 }, (_, i) => new THREE.Vector3(...onDome(a, eye + ((reach - eye) * i) / 9, 0.06)));
-    pile.put(mats.bronze, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 12, 0.06, 4), [0, 0, 0]);
+    pile.put(LOW ? mats.bronze : mats.cast, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 12, 0.07, 4), [0, 0, 0]);
+  }
+  // Lit roundels in gilt rims all round the band the glass springs from, two between each pair of ribs.
+  if (!LOW) for (let k = 0; k < 32; k += 1) {
+    const a = ((k + 0.5) / 32) * TAU;
+    const t = (glazed + reach) / 2;
+    const n = [-Math.sin(t) * Math.sin(a), -Math.cos(t), -Math.sin(t) * Math.cos(a)];
+    const turn = [Math.atan2(-n[1], n[2]), Math.asin(n[0]), 0];
+    pile.put(mats.roundel, SPOT, onDome(a, t, 0.06), turn, [0.15, 0.15, 1]);
+    pile.put(mats.cast, RIM, onDome(a, t, 0.05), turn, [0.17, 0.17, 0.2]);
   }
   for (const [t, r] of [[glazed, 0.05], [eye, 0.08], [(eye + glazed) / 2, 0.025]]) {
     const y = centre + (big - 0.06) * Math.cos(t);
@@ -2947,8 +2982,12 @@ export function build({ scene, zones, mats: kit }) {
   const wood = panelling();
   const floor = boards('#5A3A22');
   const iron = std(LOW ? '#2E1C10' : '#8A5A34', { rough: 0.6, metal: 0.0 });           // the stair's treads and the bridge: dark worn oak
-  if (!LOW) iron.emissive = new THREE.Color('#100804');                                    // a little warm under, never black
-  if (!LOW) iron.map = canvasTex(128, 128, drawOak);
+  if (!LOW) {
+    iron.map = canvasTex(128, 128, drawOak);
+    iron.emissive = new THREE.Color('#FFC890');      // a little warm under, so the treads and the landing over the walker's head read as oak, never black
+    iron.emissiveMap = iron.map;
+    iron.emissiveIntensity = 0.1;
+  }
   const gilt = std('#C8A050', { rough: 0.3, metal: 0.6 });
   const bronze = canvasTex(LOW ? 256 : 1024, LOW ? 512 : 1024, drawBronze);
   bronze.wrapS = THREE.RepeatWrapping;
@@ -2968,9 +3007,9 @@ export function build({ scene, zones, mats: kit }) {
     bumps.repeat.copy(bronze.repeat);
     columnMat.normalMap = bumps;
   }
-  const panes = canvasTex(256, 256, drawPanes);
+  const panes = canvasTex(LOW ? 256 : 512, LOW ? 256 : 512, drawPanes);
   panes.wrapS = THREE.RepeatWrapping;
-  panes.repeat.set(16, 2);
+  panes.repeat.set(16, 1);
   const cast = canvasTex(256, 128, drawFascia);
   cast.wrapS = THREE.RepeatWrapping;
   cast.repeat.set(24, 1);
@@ -2981,7 +3020,7 @@ export function build({ scene, zones, mats: kit }) {
     fasciaMat.map = cast;
     fasciaMat.emissive = new THREE.Color('#FFC070');
     fasciaMat.emissiveMap = cast;
-    fasciaMat.emissiveIntensity = 0;
+    fasciaMat.emissiveIntensity = 0.3;
   }
   const castBumps = relief(cast.image, { strength: 4, wrap: true });
   if (castBumps) {
@@ -3014,7 +3053,7 @@ export function build({ scene, zones, mats: kit }) {
     // A little warmth from the lanterns below, but in shadow, as the target's.
     soffit.emissive = new THREE.Color('#FFC890');
     soffit.emissiveMap = soffit.map;
-    soffit.emissiveIntensity = 0.03;
+    soffit.emissiveIntensity = 0.1;
   }
   // The painted racks, sampled sharp; none at the lowest graphics level, and at the default level
   // painted at half the size (a quarter of the memory).
@@ -3036,6 +3075,7 @@ export function build({ scene, zones, mats: kit }) {
     soffit,
     bay: LOW ? null : paintedRack(drawBay),
     fascia: fasciaMat,
+    collar: std('#FFFFFF', { rough: 0.4, metal: 0.5, flat: false }),
     column: columnMat,
     pilaster: pilasterMat,
     // The brackets and the portholes' rims: gilt as the piers are, mottled, with no blue in it.
@@ -3059,6 +3099,14 @@ export function build({ scene, zones, mats: kit }) {
     claret: std('#6A1420', { rough: 0.75, flat: false }),
     trousers: std('#1C2030', { rough: 0.8 }),
   });
+  // The first gallery's painted row, a stand-in that goes once its coats are read (clothe).
+  if (!LOW) mats.bayFirst = mats.bay.clone();
+  if (!LOW) {
+    mats.collar.map = mats.bronze.map;
+    mats.collar.emissive = new THREE.Color('#FFD08A');
+    mats.collar.emissiveMap = mats.collar.map;
+    mats.collar.emissiveIntensity = 0.12;
+  } else mats.collar.color.set('#A07A40');
   drum(room, wood, [0, LINTEL, 3.6, 6.5, 9.4, TOP - LEVEL]);
   const ground = new THREE.Mesh(new THREE.CircleGeometry(R, 48).rotateX(-Math.PI / 2), boards('#4A2E1A'));
   ground.position.set(CX, LEVEL + 0.003, CZ);
@@ -3095,7 +3143,7 @@ export function build({ scene, zones, mats: kit }) {
       pile.put(mats.cast, new THREE.TorusGeometry(0.15, 0.035, 5, 18), at(a, R - 0.06, LEVEL + 2.95), [0, a + Math.PI, 0]);
       pile.put(mats.roundel, DISC, at(a, R - 0.055, LEVEL + 2.95), [0, a + Math.PI, 0], [0.13, 0.13, 1]);
       // Its light falling down the shoulders of the clothes under it.
-      mats.pools.put(at(a, R - 0.47, LEVEL + 1.5), [-Math.sin(a), 0, -Math.cos(a)], 1.5, 1.6, 'fall', 0.5);
+      mats.pools.put(at(a, R - 0.47, LEVEL + 1.5), [-Math.sin(a), 0, -Math.cos(a)], 1.5, 1.6, 'fall', 0.3);
     }
   }
 
@@ -3111,11 +3159,11 @@ export function build({ scene, zones, mats: kit }) {
       if (LOW) rack(cloth, pile, mats, a0, a1, hang, 1.6, 900 + a0 + k * 300, 0.26, true, 0.08, 0.47);
       else {
         // Painted clothes facing the room on a card behind the rail.
-        pile.put(mats.bay, card(a0, a1, hang, RAIL + 0.03, hash(a0 * 7 + k) * SPAN), [CX, 0, CZ]);
+        pile.put(k ? mats.bay : mats.bayFirst, card(a0, a1, hang, RAIL + 0.03, hash(a0 * 7 + k) * SPAN), [CX, 0, CZ]);
         rack(cloth, pile, mats, a0, a1, hang, 1.3, 900 + a0 + k * 300, 99, true, 0.08, 0.45);
       }
       // The lanterns' light on the coats' shoulders, soft, the wall behind them left dark.
-      for (let a = a0 + 0.5 / R; a < a1 - 0.3 / R; a += 1.0 / R) mats.pools.put(at(a, R - 0.52, hang - 0.45), [-Math.sin(a), 0, -Math.cos(a)], 1.4, 1.4, 'fall', 0.35);
+      for (let a = a0 + 0.5 / R; a < a1 - 0.3 / R; a += 1.0 / R) mats.pools.put(at(a, R - 0.52, hang - 0.45), [-Math.sin(a), 0, -Math.cos(a)], 1.4, 1.4, 'fall', 0.02);
     }
   });
   const hook = new THREE.TorusGeometry(0.06, 0.012, 4, 10, Math.PI);
@@ -3197,7 +3245,8 @@ export function build({ scene, zones, mats: kit }) {
   if (!LOW) worn(wood, { fill: 1.9 });
   for (const material of [...(LOW ? [wood] : []), floor, mats.drum, mats.soffit, iron, mats.iron, mats.oak, mats.trunk, mats.strap, mats.form, mats.cushion, mats.throw, mats.domeWood, ground.material]) worn(material);
   for (const material of [mats.brass, gilt]) worn(material, { grime: 0.2, mirror: 0.75, relief: 0.1, low: 0 });
-  worn(mats.bronze, { grime: 0.15, mirror: 0.12, relief: 0.25, low: 0, tint: '#FFC880' });
+  worn(mats.bronze, { grime: 0.15, mirror: 0.12, relief: 0.25, low: 0, tint: '#FFDCA0' });
+  worn(mats.collar, { grime: 0.3, mirror: 0.3, relief: 0.1, low: 0 });
   worn(mats.pilaster, { grime: 0.05, mirror: 0, relief: 0.1, low: 0, fill: 0 });
   if (!LOW) {
     mats.cast.map = canvasTex(128, 128, drawCast);
@@ -3240,7 +3289,7 @@ export function build({ scene, zones, mats: kit }) {
   // leaves, the mirror, the outfits on their rail and the figure, which move.
   const painted = mats.pools.done(room);
   // The clothes, packed close, would shade each other to black; they are left out of the bake.
-  const cards = room.children.filter((mesh) => mesh.material && mesh.material === mats.bay);
+  const cards = room.children.filter((mesh) => mesh.material && (mesh.material === mats.bay || mesh.material === mats.bayFirst));
   // The ground rail's real front row, but for at the lowest graphics level, where the rail holds
   // its plain garments instead.
   const front = LOW ? [] : frontRow(room, groundArcs, GROUND_RAIL);
