@@ -90,7 +90,7 @@ const FIELDS = {
   window: 'window_id', index: 'window_index', windowName: 'window_name', auto: 'automatic-rename', windowActive: 'window_active',
   pane: 'pane_id', paneActive: 'pane_active', tty: 'pane_tty', cwd: 'pane_current_path', title: 'pane_title',
   dead: 'pane_dead', off: 'pane_input_off', together: 'pane_synchronized', alternate: 'alternate_on',
-  state: '@herdr_world_state', label: '@herdr_world_label', started: 'start_time', host: 'host',
+  state: '@herdr_world_state', label: '@herdr_world_label', started: 'start_time', host: 'host', version: 'version',
 };
 
 // The agents known by the name of their command. Which of them can be read is for
@@ -154,6 +154,14 @@ echo '${mark}to'; date +%s
   if (!('to' in parts)) throw new Refusal('no_answer', 'tmux did not finish its answer');
   const names = Object.keys(FIELDS);
   const rows = parts.panes.split('\n').map((line) => line.split(mark)).filter((cells) => cells.length === names.length).map((cells) => Object.fromEntries(cells.map((cell, i) => [names[i], cell])));
+  // tmux 3.4, and no other, puts a backslash before a $ that begins a name in what it is given to keep
+  // (an option, a window's name), and gives a window's name back with that backslash doubled. Taken
+  // out again here, so a label reads as it was given.
+  for (const row of rows) {
+    if (!/^3\.4/.test(row.version)) continue;
+    for (const key of ['name', 'label']) row[key] = row[key].replace(/\\(?=\$[A-Za-z_{])/g, '');
+    row.windowName = row.windowName.replace(/\\+(?=\$[A-Za-z_{])/g, '');
+  }
   const procs = new Map();
   for (const line of parts.procs.split('\n')) {
     const hit = line.match(/^\s*(\S+)\s+\S+\s+(.*)$/);
@@ -361,7 +369,9 @@ async function runIn(machine, id, command) {
 // tmux allows no two sessions of one name and no : or . in one. The name the owner gave is kept
 // beside it and shown for as long as the session goes by the name made from it.
 function nameSession(label, taken) {
-  const clean = label.replace(/[:.]/g, '_').replace(/^[=$@%-]+/, '_').trim() || '_';
+  // No $ and no backslash in a session's own name: tmux before 3.5 keeps such a name differently from
+  // how it was given, and a second space of one name then meets the first. The label has them still.
+  const clean = label.replace(/[:.$\\]/g, '_').replace(/^[=@%-]+/, '_').trim() || '_';
   let name = clean;
   for (let i = 2; taken.has(name); i += 1) name = `${clean}-${i}`;
   return { name, keep: (id) => [`T set-option -t ${id} @herdr_world_name ${word(label)}`, `T set-option -F -t ${id} @herdr_world_name_as '#{session_name}'`] };
