@@ -21,7 +21,7 @@ herdr-world is a first-person 3D view over Herdr, the terminal multiplexer for c
 - **Open a session immediately.** Search the fleet while the deck loads. Waiting sessions come first, with the oldest question at the top.
 - **Who needs you, at a glance.** A waiting session raises its question over its ship, a compass points to it, and N takes you there.
 - **Answer in place.** The session window reads the agent's screen as a conversation, shows a question's answers as buttons, and names the machine and agent before anything is sent. No single key ever approves anything.
-- **Answer everyone in one sitting.** **J** opens the answering desk: every waiting question across the fleet in one queue, oldest first, with what would run, where the answer goes and the answers as buttons. Sessions asking exactly the same thing share a card that lists them all. It can suggest answers from what you said before (off until you turn it on in Systems there), and **R** proposes standing rules for the commands you always allow.
+- **Answer everyone in one sitting.** **J** opens the answering desk: every waiting question across the fleet in one queue, oldest first, with what would run, where the answer goes and the answers as buttons. Sessions asking exactly the same thing share a card that lists them all. It can suggest answers from what you said before (off until you turn it on in Systems there); turned on, a card for one session also says which branch its folder is on, how many commits are not pushed and what is changed there, read with git alone, told not to run what the repository names (its file-watcher hook, hooks, filters, external diff, the fetch of a partial clone). And **R** proposes standing rules for the commands you always allow.
 - **Start and close work.** New sessions and new spaces start from the page with your own launcher aliases; a new space's ship is towed out of the stores by droids.
 - **Fly to a space.** Every space has its own solar system: its first session is the planet, the rest are moons.
 - **Thirty-two ships, walked or beamed into.** Twelve original designs and twenty guests built as likenesses of the ships they are named for, each with rooms of its own. The TARDIS is bigger on the inside.
@@ -180,7 +180,7 @@ What the bridge keeps, in `~/.config/herdr-world/`:
 - `seen.json`: when each machine last answered, so a machine that is not answering when the bridge starts still has its ships drawn dark in its bay with the time it was last seen.
 - `reached.json`: which machines' ssh ports have answered, so one that is asleep is looked for by trying its port, not by starting ssh.
 - `origin`: where this copy came from, for `update`.
-- `waits/`: the wait log, a file a day: every time a session waited on you, what it asked, what was sent to it from a page and how that went, and when it stopped waiting. It holds the questions' own text and commands. The bridges read each other's over ssh and count a wait seen by several of them once. `node bridge/waits.mjs` prints it, with the day's figures.
+- `waits/`: the wait log, a file a day: every time a session waited on you, what it asked, what was sent to it from a page and how that went, and when it stopped waiting. It holds the questions' own text and commands. The bridges read each other's over ssh and count a wait seen by several of them once. `node bridge/waits.mjs` prints it, with the day's figures. `node bridge/report.mjs` prints the last 14 days a row each (`--days` for more or fewer), the last seven days against the seven before, and the commands with support for a standing rule. Both only read.
 - `advice.json` and `rules.json`: whether suggested answers are on, and the standing rules you approved, with the file each was written into.
 
 Environment: `PORT` (default 4180), `HERDR_BIN` (the herdr or hc command), `HERDR_WORLD_CLAUDE` (the claude command that names sessions), `HERDR_WORLD_NAMES=off` (no naming), `HERDR_WORLD_LINE` (`all` for lines to the other machines too, `own` for this machine's alone, `off` to poll everything; it wins over `fleet.json`), `HERDR_WORLD_ANY_ACCOUNT=1` (give the page to any account on this machine), `HERDR_WORLD_FLEET` (another fleet file in place of `fleet.json`), `HERDR_WORLD_KEEP` (another folder in place of `~/.config/herdr-world`, so a trial leaves this machine's real pairings alone; a ship claimed for another machine still goes to that machine's real claims folder).
@@ -223,6 +223,8 @@ For the optional browser checks, run `node tests/browser.mjs` with Playwright an
 
 `node tests/package.mjs` packs herdr-world as npm would, runs the demo from the unpacked copy and asks it for every file the page names, so a file missing from the package fails there. `.github/workflows/ci.yml` runs the whole suite, the ship checker and that check on macOS and Linux.
 
+A release is cut by a tag. Give `package.json` and `herdr-plugin.toml` the new version, commit, then `git tag v0.2.0` and `git push origin v0.2.0` (the tag is `v` and that version). `.github/workflows/release.yml` refuses a tag that is not the version, runs what CI runs, packs the package and makes a GitHub release of the tag with the tarball attached and generated notes. Nothing goes to npm: that part is off until the repository variable `NPM_PUBLISH` is `yes` and there is a secret `NPM_TOKEN`, and `docs/listing.md` says what else comes first.
+
 You can also run the tests and ship checker directly.
 
 ```sh
@@ -233,6 +235,8 @@ node world/ships/check.mjs
 The first runs every `*.test.mjs` file that git tracks or would add. The second checks every ship against the ship contract without a browser; give it ship ids to check only those. It prints each ship's id, then its WARNING and FAIL lines and a PASS when nothing failed, and exits with status 1 on any FAIL.
 
 `tests/recorded/` holds what real versions of `herdr` and `hc` answered to each call the bridge reads, with every name, folder, time and screen made up; `bridge/herdr.test.mjs` holds the adapter against them. `node tests/record-herdr.mjs herdr` (or `hc`) records the version on your machine with calls that only read. Read the file before committing it.
+
+`bridge/herdr-real.test.mjs` goes past the recordings. It starts a released Herdr as a server of its own, with a scratch folder for its home, its config and its socket, and makes the bridge's calls of it, the ones that make, name, type and close among them. One pane runs `cat` and one a made-up script that writes down what it is sent; no agent is started, and your own Herdr is not read or touched. It is skipped unless it is given a binary: `node tests/fetch-herdr.mjs` fetches Herdr 0.9.5 from Herdr's GitHub release into `.planning/herdr/` (out of git), keeping it only when its SHA-256 is the one pinned in that script, and from then on both suites run the check; or set `HERDR_WORLD_REAL` to a `herdr` binary. CI fetches nothing, so there it is skipped.
 
 Three scripts try the bridge's lines on a simulated fleet, and need no running Herdr:
 
