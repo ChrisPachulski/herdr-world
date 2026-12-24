@@ -57,6 +57,7 @@ const NEAR_DOORS = 2.8;                             // metres from the doorway a
 const NEAR_PORCH = 4.2;                             // the same from outside: the first step toward them from where the owner is set down
 const PASS = 0.6;                                   // how far open the doors must be for the feet to go through
 const FAR_DOORS = 7;                                // metres from it at which they swing shut again behind the owner
+const GLOWS = 0.6;                                  // metres: the widest control, from its middle, that glows when pointed at
 const HAND = 3.4;                                   // metres the owner can reach a control from
 const POOL = 10;                                    // lamps that light a room at once; the nearest of those in view get them
 const SHELL = 0.4;                                  // how far in from the footprint of a hull walked into its inside begins
@@ -1096,9 +1097,17 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       marker.visible = false;
       return;
     }
+    // The glow lies over a small control, on the eye's side of it, where nothing the control stands on
+    // cuts across it. One as big as a door has none: spread over it, it reads as a haze with an edge.
     bounds.setFromObject(entry.object).getBoundingSphere(sphere);
-    marker.position.copy(markAt.copy(sphere.center));
-    marker.scale.setScalar(Math.max(0.25, sphere.radius * 2.6));
+    if (sphere.radius > GLOWS) {
+      marker.visible = false;
+      return;
+    }
+    const far = camera.position.distanceTo(sphere.center);
+    const near = Math.min(1, (sphere.radius * 1.2) / Math.max(far, 1e-3), 0.6);
+    marker.position.copy(markAt.copy(sphere.center).lerp(camera.position, near));
+    marker.scale.setScalar(Math.max(0.25, sphere.radius * 2.6) * (1 - near));
     marker.visible = true;
   }
 

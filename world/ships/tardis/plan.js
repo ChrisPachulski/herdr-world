@@ -643,7 +643,9 @@ export const CLOSETS = {
 export const ARCH = { tall: 3.2 };
 const FRONT = 0.5;                                  // where a room's throat ends and the room begins (corridors.js)
 const SHUT_Y = LEVEL + 40;                          // a floor no foot reaches: the room behind a shut door
-const latched = (id) => () => ((LATCH[id] ?? 0) > 0.6 ? LEVEL : SHUT_Y);
+const shutAt = (id) => (LATCH[id] ?? 0) <= 0.6;
+const latched = (id) => () => (shutAt(id) ? SHUT_Y : LEVEL);
+export const LOBBY = 1.1;                           // half the width of the passage in from a door whose room begins further in
 // The floors behind the doors off one corridor: through the doorway, then the room, or for the
 // glass door the corridor on beyond it. Each carries `latch`, its door's id.
 const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === hall).flatMap(([id, c]) => {
@@ -662,12 +664,24 @@ const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === h
       { kind: 'rect', at: on((leaf - 0.1 + c.deep - 0.02 - CLEAR) / 2), half: [c.half - 0.05 - CLEAR, (c.deep - 0.02 - CLEAR - leaf + 0.1) / 2], turn, floor, latch: id },
     ];
   }
-  // Through the throat between its jambs, clear of the open leaf along the left one, then the room
-  // clear of its walls, its trim and the roundels let into its sides.
+  // Through the throat between its jambs, clear of the open leaf along the left one; down the lobby,
+  // where the room begins further in (`front`), LOBBY either side of its middle; then the room clear
+  // of its walls, its trim and the roundels let into its sides, `shift` to the right of the door, less
+  // its `holes`; and the floors of its own (`ways`): balconies, stairs, a hall below. `main: false`
+  // leaves the room's own flat floor out.
   const reach = c.deep - 0.03 - CLEAR;
+  const front = c.front ?? FRONT;
+  const lay = (way) => {
+    const [x, d] = way.at;
+    const shape = way.r === undefined ? { kind: 'rect', half: way.half, turn: turn + (way.turn ?? 0) } : { kind: 'circle', r: way.r };
+    const rise = way.floor ?? (() => way.y ?? 0);
+    return { ...shape, at: local(c, x, d), latch: id, floor: (px, pz) => (shutAt(id) ? SHUT_Y : LEVEL + rise(...inRoom(c, px, pz))), ...(way.holes ? { holes: way.holes.map((hole) => lay({ ...hole, holes: null })) } : {}) };
+  };
   return [
     { kind: 'rect', at: on((from + FRONT + CLEAR + 0.1) / 2), half: [c.w / 2 - 0.08 - CLEAR, (FRONT + CLEAR + 0.1 - from) / 2], turn, floor, latch: id },
-    { kind: 'rect', at: on((FRONT + CLEAR + reach) / 2), half: [c.half - 0.1 - CLEAR, (reach - FRONT - CLEAR) / 2], turn, floor, latch: id },
+    ...(front > FRONT ? [{ kind: 'rect', at: on((FRONT + 2 * CLEAR + front + 0.1) / 2), half: [LOBBY - 0.1 - CLEAR, (front + 0.1 - FRONT) / 2], turn, floor, latch: id }] : []),
+    ...(c.main === false ? [] : [lay({ at: [c.shift ?? 0, (front + CLEAR + reach) / 2], half: [c.half - 0.1 - CLEAR, (reach - front - CLEAR) / 2], holes: c.holes })]),
+    ...(c.ways ?? []).map(lay),
   ];
 });
 // What stands in each room behind a door (corridors.js FILL), in the room's own coordinates: x
@@ -691,13 +705,21 @@ const FURNISHED = {
 const furnished = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === hall).flatMap(([id, c]) => {
   const turn = Math.atan2(c.in[0], c.in[1]);
   const things = [[-c.w / 2 + 0.035, c.w / 2 + 0.1, 0.04, c.w / 2], ...(FURNISHED[id] ?? [])];
-  return things.map(([x, d0, a, b]) => {
+  return things.map((thing) => {
+    // One that stands on one storey alone gives its own heights over the room's floor: { x, d, half or r, turn, low, high }.
+    if (!Array.isArray(thing)) {
+      const { x, d, half, r, low, high } = thing;
+      return { at: local(c, x, d < 0 ? c.deep + d : d), ...(r === undefined ? { half: half.map((v) => v + CLEAR), turn: turn + (thing.turn ?? 0) } : { r: r + CLEAR }), ...(low === undefined ? {} : { low: LEVEL + low }), ...(high === undefined ? {} : { high: LEVEL + high }) };
+    }
+    const [x, d0, a, b] = thing;
     const at = local(c, x, d0 < 0 ? c.deep + d0 : d0);
     return b === undefined ? { at, r: a + CLEAR } : { at, half: [a + CLEAR, b + CLEAR], turn };
   });
 });
 // A point x across a door's room, to the right going in, and d in from its leaf's line.
 const local = (c, x, d) => [c.at[0] + c.in[0] * d - c.in[1] * x, c.at[1] + c.in[1] * d + c.in[0] * x];
+// The same the other way: a point of the ship in the room's own [x, d].
+export const inRoom = (c, px, pz) => [(px - c.at[0]) * -c.in[1] + (pz - c.at[1]) * c.in[0], (px - c.at[0]) * c.in[0] + (pz - c.at[1]) * c.in[1]];
 // The flat face a door off a corridor's side is let into (corridors.js bay) stands 10 cm out from
 // its leaf's line, FACE_HALF either side of its middle along the corridor. The corridor's floor
 // stops CLEAR short of it, so the walk keeps clear of it and of a shut leaf's handle and trim, and

@@ -1,16 +1,19 @@
 // What the rooms behind the sonic doors share. Each room is built in its door's own coordinates:
 // +z back toward the corridor, the leaf's hinge line at z = 0, the throat from there to z = -FRONT,
-// and the room running off along -z to z = -deep, x from -half to half, the floor at y = 0.
-// Nothing outside lights them, so each brings its own light: light() works out up to four lamps on
+// and the room running off along -z to z = -deep, x from -half to half, the floor at y = 0. A room
+// may begin further in than the throat's end (ctx.front, a passage LOBBY either side of its middle
+// leading there from it) and stand to one side of its door (ctx.shift: x from shift - half to shift + half).
+// Nothing outside lights them, so each brings its own light: light() works out up to six lamps on
 // a material as it is drawn, with the shade that gathers in the room's corners, and costs no lamp.
 import { THREE, std, basic, canvasTex } from '../../../../../storyboard/rig.js';
 import { heap, hash } from '../../kit.js';
+import { LOBBY } from '../../plan.js';
 
 export const FRONT = 0.5;                             // where the throat ends and the room begins
 export const FLOOR_UP = 0.004;                        // the floor stands just clear of the corridor's, which runs under the throat
 export const scatter = hash;
 
-const LAMPS = 4;
+const LAMPS = 6;
 const VERTEX = `#include <project_vertex>
 {
   vec4 spot = vec4(transformed, 1.0);
@@ -51,17 +54,18 @@ const FRAGMENT = `{
 }
 #include <opaque_fragment>`;
 
-// The light of one room: `lamps` up to four of { at: [x, y, z] in the room, color, power, reach in
+// The light of one room: `lamps` up to six of { at: [x, y, z] in the room, color, power, reach in
 // metres }, `sky` and `bounce` the soft light from above and off the floor. Returns light(material),
 // which lays it on a MeshStandardMaterial and hands the material back. `lamps` on it are the lamps'
 // own colours ([k].copy(...) to change one as the room moves), so a lamp can flicker or turn on.
-export function lighting(ctx, { lamps = [], sky = '#6A6258', bounce = '#2A2420' } = {}) {
+// `low` and `high` are the corners of the space whose corners the shade gathers in, the room's own unless given (a hall below its door).
+export function lighting(ctx, { lamps = [], sky = '#6A6258', bounce = '#2A2420', low = [ctx.shift - ctx.half, 0, -ctx.deep], high = [ctx.shift + ctx.half, ctx.tall, -FRONT] } = {}) {
   const at = Array.from({ length: LAMPS }, (_, k) => new THREE.Vector3(...(lamps[k]?.at ?? [0, -99, 0])));
   const tints = Array.from({ length: LAMPS }, (_, k) => new THREE.Color(lamps[k]?.color ?? '#000000').multiplyScalar(lamps[k]?.power ?? (lamps[k] ? 1 : 0)));
   const shared = {
     toRoom: { value: ctx.toRoom },
-    roomLow: { value: new THREE.Vector3(-ctx.half, 0, -ctx.deep) },
-    roomHigh: { value: new THREE.Vector3(ctx.half, ctx.tall, -FRONT) },
+    roomLow: { value: new THREE.Vector3(...low) },
+    roomHigh: { value: new THREE.Vector3(...high) },
     lampAt: { value: at },
     lampTint: { value: tints },
     lampReach: { value: Array.from({ length: LAMPS }, (_, k) => lamps[k]?.reach ?? 1) },
@@ -103,44 +107,56 @@ export function panel(w, h) {
 // The room's shell: the throat, floor, ceiling, side walls, back wall and the wall the door is in,
 // each in its own material (uv in metres), any of them left out where given null. The throat takes
 // the front wall's material, or `throat`.
-export function shell(ctx, { floor, ceiling, sides, back = sides, front = sides, throat = front }) {
-  const { room, c, half, deep, tall } = ctx;
-  const long = deep - FRONT;
-  const mid = -(FRONT + deep) / 2;
+export function shell(ctx, { floor, ceiling, sides, back = sides, front = sides, throat = front, lobby = front }) {
+  const { room, c, half, deep, tall, front: from, shift } = ctx;
+  const long = deep - from;
+  const mid = -(from + deep) / 2;
   const w = c.w;
   const t = c.t;
   const pile = heap(room);
-  if (throat) {
-    pile.put(throat, panel(FRONT, t).rotateY(Math.PI / 2), [-w / 2, t / 2, -FRONT / 2]);
-    pile.put(throat, panel(FRONT, t).rotateY(-Math.PI / 2), [w / 2, t / 2, -FRONT / 2]);
-    pile.put(throat, panel(w, FRONT).rotateX(Math.PI / 2), [0, t, -FRONT / 2]);
+  // The floor, walls and head of a way in, w wide, from z0 to z1.
+  const passage = (material, wide, high, z0, z1) => {
+    const run = z0 - z1, z = (z0 + z1) / 2;
+    if (material) {
+      pile.put(material, panel(run, high).rotateY(Math.PI / 2), [-wide / 2, high / 2, z]);
+      pile.put(material, panel(run, high).rotateY(-Math.PI / 2), [wide / 2, high / 2, z]);
+      pile.put(material, panel(wide, run).rotateX(Math.PI / 2), [0, high, z]);
+    }
+    if (floor) pile.put(floor, panel(wide, run).rotateX(-Math.PI / 2), [0, FLOOR_UP, z]);
+  };
+  // The face at z, looking in, from x0 to x1 and `high`, with a way w by h through it at x = 0.
+  const pierced = (material, x0, x1, high, wide, h, z) => {
+    if (-wide / 2 - x0 > 1e-3) pile.put(material, panel(-wide / 2 - x0, high).rotateY(Math.PI), [(x0 - wide / 2) / 2, high / 2, z]);
+    if (x1 - wide / 2 > 1e-3) pile.put(material, panel(x1 - wide / 2, high).rotateY(Math.PI), [(x1 + wide / 2) / 2, high / 2, z]);
+    if (high - h > 1e-3) pile.put(material, panel(wide, high - h).rotateY(Math.PI), [0, (high + h) / 2, z]);
+  };
+  passage(throat, w, t, 0, -FRONT);
+  const way = from > FRONT ? [2 * LOBBY, Math.min(tall, c.lobby ?? 2.7)] : [w, t];
+  if (from > FRONT) {
+    passage(lobby, way[0], way[1], -FRONT, -from);
+    if (lobby) pierced(lobby, -LOBBY, LOBBY, way[1], w, t, -FRONT);
   }
-  if (floor) {
-    pile.put(floor, panel(w, FRONT).rotateX(-Math.PI / 2), [0, FLOOR_UP, -FRONT / 2]);
-    pile.put(floor, panel(half * 2, long).rotateX(-Math.PI / 2), [0, FLOOR_UP, mid]);
-  }
-  if (ceiling) pile.put(ceiling, panel(half * 2, long).rotateX(Math.PI / 2), [0, tall, mid]);
-  if (sides) for (const s of [-1, 1]) pile.put(sides, panel(long, tall).rotateY((-s * Math.PI) / 2), [s * half, tall / 2, mid]);
-  if (back) pile.put(back, panel(half * 2, tall), [0, tall / 2, -deep]);
-  if (front) {
-    const side = half - w / 2;
-    for (const s of [-1, 1]) pile.put(front, panel(side, tall).rotateY(Math.PI), [(s * (half + w / 2)) / 2, tall / 2, -FRONT]);
-    pile.put(front, panel(w, tall - t).rotateY(Math.PI), [0, (tall + t) / 2, -FRONT]);
-  }
+  if (floor) pile.put(floor, panel(half * 2, long).rotateX(-Math.PI / 2), [shift, FLOOR_UP, mid]);
+  if (ceiling) pile.put(ceiling, panel(half * 2, long).rotateX(Math.PI / 2), [shift, tall, mid]);
+  if (sides) for (const s of [-1, 1]) pile.put(sides, panel(long, tall).rotateY((-s * Math.PI) / 2), [shift + s * half, tall / 2, mid]);
+  if (back) pile.put(back, panel(half * 2, tall), [shift, tall / 2, -deep]);
+  if (front) pierced(front, shift - half, shift + half, tall, way[0], way[1], -from);
   pile.done();
 }
 
 // A moulding run round the room's walls at height y, `high` by `proud`, broken at the doorway when it
-// stands lower than the door's head.
+// stands lower than the way in's head.
 export function moulding(ctx, pile, material, y, high, proud) {
-  const { c, half, deep, tall } = ctx;
-  const long = deep - FRONT;
-  const mid = -(FRONT + deep) / 2;
+  const { c, half, deep, tall, front: from, shift } = ctx;
+  const long = deep - from;
+  const mid = -(from + deep) / 2;
+  const [wide, head] = from > FRONT ? [2 * LOBBY, Math.min(tall, c.lobby ?? 2.7)] : [c.w, c.t];
   const bar = (at, size) => pile.put(material, new THREE.BoxGeometry(...size), at);
-  for (const s of [-1, 1]) bar([s * (half - proud / 2), y, mid], [proud, high, long]);
-  bar([0, y, -deep + proud / 2], [half * 2, high, proud]);
-  if (y - high / 2 < c.t && tall > c.t) for (const s of [-1, 1]) bar([(s * (half + c.w / 2)) / 2, y, -FRONT - proud / 2], [half - c.w / 2, high, proud]);
-  else bar([0, y, -FRONT - proud / 2], [half * 2, high, proud]);
+  for (const s of [-1, 1]) bar([shift + s * (half - proud / 2), y, mid], [proud, high, long]);
+  bar([shift, y, -deep + proud / 2], [half * 2, high, proud]);
+  if (y - high / 2 < head && tall > head) {
+    for (const [x0, x1] of [[shift - half, -wide / 2], [wide / 2, shift + half]]) if (x1 - x0 > 1e-3) bar([(x0 + x1) / 2, y, -from - proud / 2], [x1 - x0, high, proud]);
+  } else bar([shift, y, -from - proud / 2], [half * 2, high, proud]);
 }
 
 // The soft dark under a thing that stands on the floor, or against a wall: w by d about (x, z).

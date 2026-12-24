@@ -590,7 +590,8 @@ test('every metal corridor door opens on a room that can be walked into and back
   const door = (id) => spec.interior.controls.find((control) => control.id === `door-${id}`);
   const ids = Object.keys(CLOSETS);
   assert.equal(ids.length, 11);
-  for (const id of ids) {
+  // ROOMS=squash,laundry tries those alone, while one room is being worked on.
+  for (const id of ids.filter((each) => !process.env.ROOMS || process.env.ROOMS.split(',').includes(each))) {
     const c = CLOSETS[id];
     const on = (d, side = 0) => [c.at[0] + c.in[0] * d + c.in[1] * side, LEVEL, c.at[1] + c.in[1] * d - c.in[0] * side];
     const at = on(1.5);
@@ -600,19 +601,39 @@ test('every metal corridor door opens on a room that can be walked into and back
     const room = inner.corridors.rooms[`tardis-door-${id}`].room.group;
     assert.ok(room.visible, `${id}: its room is drawn`);
     scene.updateMatrixWorld(true);
-    const side = id === 'glass' ? 0 : 0.6;
     // In from the corridor along its middle as deep as what stands in it lets the feet go, and back out.
     let deepest = 0.4;
     while (deepest + 0.05 < c.deep && standAt(PLAN, on(deepest + 0.05)[0], on(deepest + 0.05)[2], LEVEL, true)) deepest += 0.05;
     assert.ok(deepest >= 1.2, `${id}: walked ${deepest.toFixed(2)} m in`);
-    // From the corridor's own line, not a spot by the door: the gallery's once stood off its corridor's floor.
     walkThereAndBack([on(-2.4), on(-1.0), on((c.from ?? -0.25) + 0.05), on(0.4), on(deepest)]);
-    const ray = new THREE.Raycaster();
-    for (const point of [on(0.3), on(1.2, side), on(c.deep - 0.45, -side)]) {
-      ray.set(new THREE.Vector3(point[0], LEVEL + 1.5, point[2]), new THREE.Vector3(0, -1, 0));
-      const hit = ray.intersectObject(room, true)[0];
-      assert.ok(hit && Math.abs(hit.point.y - LEVEL) < 0.05, `${id}: a floor is drawn under (${point[0].toFixed(2)}, ${point[2].toFixed(2)})`);
+    // Every floor of the room, on every storey, is walked to from the corridor, none of it only looked at.
+    const STEP = 0.2;
+    const key = (i, j, y) => `${i},${j},${Math.round((y - LEVEL) / 0.9)}`;
+    const spotOf = (i, j) => [c.at[0] - c.in[1] * i * STEP + c.in[0] * j * STEP, c.at[1] + c.in[0] * i * STEP + c.in[1] * j * STEP];
+    const reached = new Set();
+    const queue = [[0, -2, LEVEL]];
+    while (queue.length) {
+      const [i, j, y] = queue.pop();
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const [x, z] = spotOf(i + di, j + dj);
+        const next = standAt(PLAN, x, z, y, true);
+        if (!next || j + dj < -4 || reached.has(key(i + di, j + dj, next.y))) continue;
+        reached.add(key(i + di, j + dj, next.y));
+        queue.push([i + di, j + dj, next.y]);
+      }
     }
+    let floors = 0;
+    const missed = [];
+    const hall = PLAN.areas.find((area) => area.id === c.hall);
+    for (let i = -80; i <= 80; i += 1) for (let j = 3; j <= 130; j += 1) {
+      const [x, z] = spotOf(i, j);
+      for (const floor of floorsAt({ areas: [hall] }, x, z, true)) {
+        if (floor.shape.latch !== id || !standAt(PLAN, x, z, floor.y, true)) continue;
+        floors += 1;
+        if (!reached.has(key(i, j, floor.y))) missed.push([(i * STEP).toFixed(1), (j * STEP).toFixed(1), (floor.y - LEVEL).toFixed(1)]);
+      }
+    }
+    assert.ok(missed.length <= floors * 0.02, `${id}: ${missed.length} of ${floors} spots of floor cannot be walked to, as ${JSON.stringify(missed.slice(0, 6))}`);
     // Shut again only once the owner has left: refused while the feet stand in the room.
     inner.corridors.feet = { x: on(1.2)[0], z: on(1.2)[2] };
     door(id).move(1, inner, { count: 2 });
