@@ -626,22 +626,21 @@ export const LATCH = {};
 const OUT = DOOR_PLANE + 0.1;
 const SPUR_U = [HALLS.eastSpur[2][0] - HALLS.eastSpur[1][0], HALLS.eastSpur[2][1] - HALLS.eastSpur[1][1]].map((v, _, all) => v / Math.hypot(...all));
 export const CLOSETS = {
-  art: { hall: 'west', at: [laid(-14, -20)[0], laid(-14, -20)[1] + 2.35 * GROWN + 0.1], in: [0, 1], w: 1.2, t: 2.2, deep: 2.6, from: -1.25 },
-  sickbay: { hall: 'west', at: laidDoor([-7.166, -16.798], [-0.433, 0.902], OUT), in: [-0.433, 0.902], w: 1.1, t: 2.2, deep: 2.6 },
-  observatory: { hall: 'west', at: laidDoor([-8.073, -20.916], [0.433, -0.902], OUT), in: [0.433, -0.902], w: 1.1, t: 2.2, deep: 2.6 },
-  bathroom: { hall: 'east', at: laidDoor([6.985, -16.712], [0.433, 0.902], OUT), in: [0.433, 0.902], w: 1.1, t: 2.2, deep: 2.6 },
-  reconfiguration: { hall: 'east', at: laidDoor([15.671, -13.733], [0.514, -0.857], OUT), in: [0.514, -0.857], w: 1.0, t: 2.2, deep: 2.6 },
-  glass: { hall: 'east', at: [HALLS.eastSpur[2][0] + SPUR_U[0] * 0.1, HALLS.eastSpur[2][1] + SPUR_U[1] * 0.1], in: [0.857, 0.514], w: 1.8, t: 2.4, deep: 6.0, from: -0.55, wide: 1.4 },
-  squash: { hall: 'loopWest', at: laidDoor([-12.34, -23.625], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, deep: 2.6 },
-  laundry: { hall: 'loopWest', at: laidDoor([-19.071, -26.723], [-0.275, 0.962], OUT), in: [-0.275, 0.962], w: 1.1, t: 2.2, deep: 2.6 },
-  greenhouse: { hall: 'loopEast', at: laidDoor([15.66, -24.35], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, deep: 2.6 },
-  kitchen: { hall: 'loopEast', at: laidDoor([5.168, -31.181], [-0.225, 0.974], OUT), in: [-0.225, 0.974], w: 1.1, t: 2.2, deep: 2.2 },
-  starcharts: { hall: 'south', at: laidDoor([9.182, -38.561], [-0.96, -0.28], OUT), in: [-0.96, -0.28], w: 1.0, t: 2.2, deep: 2.6 },
+  art: { hall: 'west', at: [laid(-14, -20)[0], laid(-14, -20)[1] + 2.35 * GROWN + 0.1], in: [0, 1], w: 1.2, t: 2.2, half: 2.4, tall: 3.6, deep: 6.4, from: -1.25 },
+  sickbay: { hall: 'west', at: laidDoor([-7.166, -16.798], [-0.433, 0.902], OUT), in: [-0.433, 0.902], w: 1.1, t: 2.2, half: 2.3, tall: 3, deep: 5 },
+  observatory: { hall: 'west', at: laidDoor([-8.073, -20.916], [0.433, -0.902], OUT), in: [0.433, -0.902], w: 1.1, t: 2.2, half: 2.4, tall: 3.8, deep: 5.2 },
+  bathroom: { hall: 'east', at: laidDoor([6.985, -16.712], [0.433, 0.902], OUT), in: [0.433, 0.902], w: 1.1, t: 2.2, half: 2.1, tall: 3, deep: 4.4 },
+  reconfiguration: { hall: 'east', at: laidDoor([15.671, -13.733], [0.514, -0.857], OUT), in: [0.514, -0.857], w: 1.0, t: 2.2, half: 2.2, tall: 3.2, deep: 4.8 },
+  glass: { hall: 'east', at: [HALLS.eastSpur[2][0] + SPUR_U[0] * 0.1, HALLS.eastSpur[2][1] + SPUR_U[1] * 0.1], in: [0.857, 0.514], w: 1.8, t: 2.4, deep: 6.0, from: -0.55, half: 1.4 },
+  squash: { hall: 'loopWest', at: laidDoor([-12.34, -23.625], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, half: 2.1, tall: 3.6, deep: 5.2 },
+  laundry: { hall: 'loopWest', at: laidDoor([-19.071, -26.723], [-0.275, 0.962], OUT), in: [-0.275, 0.962], w: 1.1, t: 2.2, half: 2, tall: 2.9, deep: 4.2 },
+  greenhouse: { hall: 'loopEast', at: laidDoor([15.66, -24.35], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, half: 2.3, tall: 3.4, deep: 4.8 },
+  kitchen: { hall: 'loopEast', at: laidDoor([5.168, -31.181], [-0.225, 0.974], OUT), in: [-0.225, 0.974], w: 1.1, t: 2.2, half: 1.8, tall: 2.8, deep: 3.8 },
+  starcharts: { hall: 'south', at: laidDoor([9.182, -38.561], [-0.96, -0.28], OUT), in: [-0.96, -0.28], w: 1.0, t: 2.2, half: 2.4, tall: 3.2, deep: 5.4 },
 };
 // The round-headed doorways from the corridors into the wardrobe, the library and the zero room: how
 // high their crowns stand, whatever the corridor's own round.
 export const ARCH = { tall: 3.2 };
-export const ROOM_HALF = 0.95;                      // a room's walls stand 30 cm further out (corridors.js)
 const FRONT = 0.5;                                  // where a room's throat ends and the room begins (corridors.js)
 const SHUT_Y = LEVEL + 40;                          // a floor no foot reaches: the room behind a shut door
 const latched = (id) => () => ((LATCH[id] ?? 0) > 0.6 ? LEVEL : SHUT_Y);
@@ -660,7 +659,7 @@ const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === h
     const leaf = c.w + 0.3;
     return [
       { kind: 'rect', at: on((from + leaf) / 2), half: [c.w / 2 - 0.08 - CLEAR, (leaf - from) / 2], turn, floor, latch: id },
-      { kind: 'rect', at: on((leaf - 0.1 + c.deep - 0.02 - CLEAR) / 2), half: [c.wide - 0.05 - CLEAR, (c.deep - 0.02 - CLEAR - leaf + 0.1) / 2], turn, floor, latch: id },
+      { kind: 'rect', at: on((leaf - 0.1 + c.deep - 0.02 - CLEAR) / 2), half: [c.half - 0.05 - CLEAR, (c.deep - 0.02 - CLEAR - leaf + 0.1) / 2], turn, floor, latch: id },
     ];
   }
   // Through the throat between its jambs, clear of the open leaf along the left one, then the room
@@ -668,7 +667,7 @@ const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === h
   const reach = c.deep - 0.03 - CLEAR;
   return [
     { kind: 'rect', at: on((from + FRONT + CLEAR + 0.1) / 2), half: [c.w / 2 - 0.08 - CLEAR, (FRONT + CLEAR + 0.1 - from) / 2], turn, floor, latch: id },
-    { kind: 'rect', at: on((FRONT + CLEAR + reach) / 2), half: [ROOM_HALF + 0.2 - CLEAR, (reach - FRONT - CLEAR) / 2], turn, floor, latch: id },
+    { kind: 'rect', at: on((FRONT + CLEAR + reach) / 2), half: [c.half - 0.1 - CLEAR, (reach - FRONT - CLEAR) / 2], turn, floor, latch: id },
   ];
 });
 // What stands in each room behind a door (corridors.js FILL), in the room's own coordinates: x
@@ -895,7 +894,7 @@ export const AREAS = [
     name: 'West corridor',
     zone: 'west',
     origin: [HALLS.west[0][0], LEVEL, HALLS.west[0][1]],
-    budget: 13000,                                  // its frames cast with bevels, its coral modelled round, its doors dressed (9,000 before)
+    budget: 13000 + 3 * 20000,                       // its 3 rooms behind sonic doors; its frames cast with bevels, its coral modelled round, its doors dressed (9,000 before)
     lights: 2,
     spawn: { at: [HALLS.west[2][0], LEVEL, HALLS.west[2][1]], facing: Math.PI / 2 },
     shapes: [...hallway(HALLS.west, true).map(facing('west')), through(HALLS.west, WARDROBE.door / 2 - 0.02 - CLEAR), ...closets('west')],
@@ -907,7 +906,7 @@ export const AREAS = [
     name: 'East corridor',
     zone: 'east',
     origin: [HALLS.east[0][0], LEVEL, HALLS.east[0][1]],
-    budget: 16000,                                  // its lamps in bevelled bronze frames (9,000 before that), then its frames cast, its coral modelled round, its doors dressed (12,000 before)
+    budget: 16000 + 3 * 20000,                       // its 3 rooms behind sonic doors; its lamps in bevelled bronze frames (9,000 before that), then its frames cast, its coral modelled round, its doors dressed (12,000 before)
     lights: 2,
     spawn: { at: [HALLS.east[2][0], LEVEL, HALLS.east[2][1]], facing: -Math.PI / 2 },
     shapes: [...hallway(HALLS.east, true).map(facing('east')), through(HALLS.east, underArch(LIBRARY.entry)), ...hallway(HALLS.eastSpur, true).map(facing('east')), ...closets('east')],
@@ -919,7 +918,7 @@ export const AREAS = [
     name: 'West loop',
     zone: 'loopWest',
     origin: [HALLS.loopWest[0][0], LEVEL, HALLS.loopWest[0][1]],
-    budget: 15000,                                  // its lamps in bevelled bronze frames (9,000 before that), then its frames cast, its coral modelled round, its doors dressed (12,000 before)
+    budget: 15000 + 2 * 20000,                       // its 2 rooms behind sonic doors; its lamps in bevelled bronze frames (9,000 before that), then its frames cast, its coral modelled round, its doors dressed (12,000 before)
     lights: 2,
     spawn: { at: [laid(-14, -25)[0], LEVEL, laid(-14, -25)[1]], facing: 0 },
     shapes: [
@@ -946,7 +945,7 @@ export const AREAS = [
     name: 'East loop',
     zone: 'loopEast',
     origin: [HALLS.loopEast[0][0], LEVEL, HALLS.loopEast[0][1]],
-    budget: 11000,                                  // its frames cast with bevels, its coral modelled round, its doors dressed (9,000 before)
+    budget: 11000 + 2 * 20000,                       // its 2 rooms behind sonic doors; its frames cast with bevels, its coral modelled round, its doors dressed (9,000 before)
     lights: 2,
     spawn: { at: [laid(14, -25)[0], LEVEL, laid(14, -25)[1]], facing: 0 },
     shapes: [...hallway(HALLS.loopEast).map(facing('loopEast')), ...closets('loopEast')],
@@ -958,7 +957,7 @@ export const AREAS = [
     name: 'South corridor',
     zone: 'south',
     origin: [HALLS.south[0][0], LEVEL, HALLS.south[0][1]],
-    budget: 11000,                                  // its frames cast with bevels, its coral modelled round, its doors dressed (9,000 before)
+    budget: 11000 + 1 * 20000,                       // its room behind sonic doors; its frames cast with bevels, its coral modelled round, its doors dressed (9,000 before)
     lights: 2,
     spawn: { at: [0, LEVEL, laid(0, -37)[1]], facing: 0 },
     shapes: [...hallway(HALLS.south, true), through(HALLS.south, ZERO.door / 2 - 0.02 - CLEAR), { kind: 'circle', at: HALLS.south[0], r: 1.65 * GROWN, y: LEVEL }, ...hallway(HALLS.southSpur, true).map(facing('south')), ...closets('south')],
@@ -970,7 +969,7 @@ export const AREAS = [
     name: 'Wardrobe',
     zone: 'wardrobe',
     origin: [WARDROBE.at[0], LEVEL, WARDROBE.at[1]],
-    budget: 312000,                                 // (262,000 before the first gallery's rail was packed as the ground's is, some 340 coats in all) some 250 modelled coats at 560 triangles each on the rails, the outfits, the dress form and the hat stand (every instanced copy counted); 117,000 before them: the wardrobe file's 97,000, the scarf, the hat, what the dress form holds, and the ground rail's coats packed shoulder to shoulder (every instanced copy counted); 117,000 since its two mannequins are modelled at 8,000 triangles each
+    budget: 312000,                                  // (262,000 before the first gallery's rail was packed as the ground's is, some 340 coats in all) some 250 modelled coats at 560 triangles each on the rails, the outfits, the dress form and the hat stand (every instanced copy counted); 117,000 before them: the wardrobe file's 97,000, the scarf, the hat, what the dress form holds, and the ground rail's coats packed shoulder to shoulder (every instanced copy counted); 117,000 since its two mannequins are modelled at 8,000 triangles each
     lights: 3,
     // Swept 2026-12-10 (crops/round5/wardrobe-landing-sweep.jpg): eight spots, nearer ones overshoot
     // the target's coat height and push the column right; this one, a step back by the doors and a
@@ -1218,13 +1217,13 @@ export const BUDGET = {
   coatstand: 2000,
   console: 42000,
   eggs: 8000,
-  corridors: 78500,                                 // 60,000 before their frames, coral and doors were modelled; they use some 63,500, the rest being what the room's whole limit, the sum of these, gave to pieces read after it is built
+  corridors: 78500 + 11 * 20000, // each room behind a sonic door up to 20,000 (tardis.test.mjs), drawn only while its door stands open; then                                 // 60,000 before their frames, coral and doors were modelled; they use some 63,500, the rest being what the room's whole limit, the sum of these, gave to pieces read after it is built
   wardrobe: 291000,                                 // (238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 125000,                                  // the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
   pool: 31000,                                      // the hall, the water and its lamps, and the modelled palms and bench read after it is built (22,000 before; 1,000 over the zone's own 30,000 so the whole room's sum holds)
   zero: 232000,                                     // (200,000 before its curtains, plants, trunk and doorway were gone over) 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round
   under: 205000,                                    // (30,000 before) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps
-  seen: 346000,                                     // 295,000 before the wardrobe's first gallery was packed with coats; 165,000 before the corridors' frames, coral and doors, and the wardrobe's clothes, were modelled
+  seen: 460000, // with every sonic door off a corridor open at once; 346,000 before their rooms were furnished in the round;                                     // 295,000 before the wardrobe's first gallery was packed with coats; 165,000 before the corridors' frames, coral and doors, and the wardrobe's clothes, were modelled
 };
 
 // The hidden way into the corridors is no floor the feet can simply walk: it is there only once
