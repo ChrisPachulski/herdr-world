@@ -2213,7 +2213,12 @@ export function build({ zones, mats }) {
   face(hall, [0, LEVEL, start], [0, -1], END.half, END.tall, outline('mouth'));
   tube(hall, [hub.s.q, ahead(hub.s.q, hub.s.u, 0.5 * G)], { bright: 0.8 });
   railing(hall, [0, LEVEL, hub.s.q[1] - 0.42], [0, 1], 1.4 * G);
-  shaft(hall);
+  // The shaft in a layer of its own, as three rooms behind sonic doors stand in the same space (settle).
+  parts.shaft = new THREE.Group();
+  parts.shaft.name = 'tardis-shaft';
+  zones.hall.add(parts.shaft);
+  const deep = { ...place(parts.shaft, mats, kit, 'hall'), id: 'hall' };
+  shaft(deep);
   parts.chart = chart(hall);
   const hallLamp = new THREE.PointLight(lampTint(0, (start + HUB[1]) / 2), 1.6, 16, 1);
   hallLamp.position.set(0, LEVEL + 3.2, (start + HUB[1]) / 2);
@@ -2387,7 +2392,7 @@ export function build({ zones, mats }) {
       if (CLOSETS[id]) closet(at, child.userData.holder, id);
     }
   }
-  for (const at of [hall, west, east, loopWest, loopEast, south]) {
+  for (const at of [hall, deep, west, east, loopWest, loopEast, south]) {
     finish(at);
     for (const lamp of at.lamps) {
       lamp.userData.base = { color: lamp.color.clone(), intensity: lamp.intensity, far: Math.hypot(lamp.position.x, lamp.position.z) };
@@ -2423,6 +2428,21 @@ function standingIn(id, feet) {
   const [across, along] = inRoom(c, feet.x, feet.z);
   if (along > (c.from ?? -0.25) - 0.1 && along < c.deep + 0.3 && Math.abs(across - (along < (c.front ?? 0.5) ? 0 : c.shift ?? 0)) < c.half + 0.15) return true;
   return AREAS.find((area) => area.id === c.hall).shapes.some((shape) => shape.latch === id && within(shape, feet.x, feet.z));
+}
+
+// Bigger on the inside: these rooms stand where the shaft does, and the two are never both there. In
+// the hub, the only place that looks into the shaft, it is drawn and the rooms are not; anywhere
+// else it gives way to whichever of them stands open.
+const THROUGH_SHAFT = ['observatory', 'kitchen', 'squash'];
+function settle(parts, zone) {
+  let gives = false;
+  for (const id of THROUGH_SHAFT) {
+    const holder = parts.rooms[`tardis-door-${id}`];
+    if (!holder?.room) continue;
+    holder.room.group.visible = holder.open > 0.001 && zone !== 'hall';
+    gives ||= holder.room.group.visible;
+  }
+  if (parts.shaft) parts.shaft.visible = !gives;
 }
 
 export const controls = SHUT.map(([id, label]) => ({
@@ -2467,6 +2487,7 @@ export const controls = SHUT.map(([id, label]) => ({
     holder.open = holder.from + (holder.to - holder.from) * smooth(p);
     swingLeaf(holder, -SWING * holder.open);
     if (holder.room) holder.room.group.visible = holder.open > 0.001;
+    settle(parts, parts.zone);
     LATCH[id] = holder.open;
   },
 }));
@@ -2482,6 +2503,8 @@ export function idle(t, parts, drive = {}, inner) {
   if (!parts?.cloisterGlow) return;
   parts.tool = inner?.eggs?.finds?.tool?.mode === 'held';
   parts.feet = drive.feet;
+  parts.zone = drive.zone;
+  settle(parts, drive.zone);
   for (const lamp of parts.lamps) {
     const base = lamp.userData.base;
     const bell = drive.cloister ? tollAt(t, base.far) : 0;
