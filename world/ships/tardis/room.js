@@ -929,7 +929,7 @@ function drapes() {
 
 // The cables and hoses.
 function fittings(room, mats) {
-  const hose = std('#FFFFFF', { rough: 0.45, metal: 0.1 });         // ribbed conduit, a sheen along each rib (17, 21, 40)
+  const hose = std(plain ? '#FFFFFF' : '#A8A49C', { rough: 0.45, metal: 0.1, flat: plain });         // ribbed conduit, a sheen along each rib (17, 21, 40)
   hose.map = canvasTex(32, 8, drawHose);
   hose.map.wrapS = THREE.RepeatWrapping;
   hose.map.repeat.set(70, 1);
