@@ -80,7 +80,8 @@ function runs(pen, w, h, count, seed, ink) {
 }
 
 // The ink to draw with for a colour to come out as [r, g, b] on screen from a surface that is its own
-// light: three's filmic curve (ACESFilmicToneMapping) at this world's exposure, undone.
+// light: three's filmic curve (ACESFilmicToneMapping) at this world's exposure, undone. What is not put through
+// that curve (the cells, the plates round the well, the lamplight over the bars) comes out paler than it is named.
 const UNGRADE = [[0.64304,0.31119,0.04578], [0.05927,0.93144,0.00929], [0.00596,0.06393,0.93012]];
 const UNMIX = [[1.76474,-0.67578,-0.08896], [-0.14703,1.16025,-0.01322], [-0.03634,-0.16244,1.19877]];
 function ink(r, g, b, alpha = 1) {
@@ -117,6 +118,41 @@ function bloom(pen, x, y, r, count, seed, color) {
     pen.lineTo(cx - lean, cy + q * 1.3);
     pen.lineTo(cx - q * 0.8, cy - lean);
   }
+  pen.fill();
+}
+
+// A patch of rust eaten into a plate: hard-edged lobes grown into one another, taller than wide, with
+// sound steel left standing in them, flecks cast off round them and a run or two drawn down from their foot.
+function blotch(pen, x, y, r, seed, tints, steel, drop) {
+  const lobe = (cx, cy, wide, tall, k) => {
+    pen.moveTo(cx + wide, cy);
+    for (let i = 0; i <= 26; i += 1) {
+      const a = (i / 26) * TAU;
+      const edge = 0.72 + 0.2 * Math.sin(a * 3 + k * 1.7) + 0.16 * Math.sin(a * 5 + k * 4.1) + 0.34 * (jit((i % 26) + k * 31, seed + 3) - 0.5);
+      pen.lineTo(cx + Math.cos(a) * wide * edge, cy + Math.sin(a) * tall * edge);
+    }
+  };
+  const lobes = 3 + Math.floor(5 * jit(seed, 901));
+  pen.fillStyle = tints[Math.floor(jit(seed, 902) * tints.length)];
+  pen.beginPath();
+  for (let k = 0; k < lobes; k += 1) {
+    const [cx, cy] = [x + (jit(k, seed) - 0.5) * 2.6 * r, y + (jit(k, seed + 1) - 0.5) * 1.5 * r];
+    const size = r * (0.28 + 0.5 * jit(k, seed + 2));
+    lobe(cx, cy, size * 0.8, size * 1.15, k);
+    if (k % 2) continue;                            // a run from its foot, thin and broken
+    const wide = r * (0.05 + 0.08 * jit(k, seed + 4));
+    const long = Math.min(drop, r * (0.5 + 1.3 * jit(k, seed + 5)));
+    pen.moveTo(cx - wide, cy);
+    pen.lineTo(cx - wide * 0.6, cy + long * 0.55);
+    pen.lineTo(cx + wide * 0.2, cy + long);
+    pen.lineTo(cx + wide * 0.8, cy + long * 0.5);
+    pen.lineTo(cx + wide, cy);
+  }
+  for (let k = 0; k < 10; k += 1) lobe(x + (jit(k, seed + 6) - 0.5) * 4 * r, y + (jit(k, seed + 7) - 0.5) * 2.4 * r, r * (0.03 + 0.08 * jit(k, seed + 8)), r * (0.04 + 0.11 * jit(k, seed + 9)), k + 11);
+  pen.fill();
+  pen.fillStyle = steel;
+  pen.beginPath();
+  for (let k = 0; k < 5; k += 1) lobe(x + (jit(k, seed + 10) - 0.5) * 2 * r, y + (jit(k, seed + 11) - 0.5) * 1.3 * r, r * (0.05 + 0.1 * jit(k, seed + 12)), r * (0.06 + 0.16 * jit(k, seed + 13)), k + 23);
   pen.fill();
 }
 
@@ -1107,7 +1143,7 @@ function drawCells(pen, w, h) {
   const wide = 0.025;
   const pitch = ((across - wide) / CELLS / across) * w;
   const tall = h / 4;
-  pen.fillStyle = ink(78, 38, 10);
+  pen.fillStyle = ink(100, 48, 12);
   pen.fillRect(0, 0, w, h);
   for (let row = 0; row < 4; row += 1) for (let k = 0; k < CELLS; k += 1) {
     const x = (wide / across) * w + k * pitch + 1.5;
@@ -1142,32 +1178,20 @@ function drawRisers(pen, w, h) {
     const y = i * s;
     const low = Math.min(1, i / 9);
     const fall = pen.createLinearGradient(0, y, 0, y + s);
-    for (const [at, rgb] of [[0, [6, 3, 1]], [0.14, [11, 5, 1]], [0.45, [23, 10, 2]], [0.72, [25 + 4 * low, 11 + 2 * low, 3]], [0.765, [18, 8, 2]], [0.785, [80, 40, 12]], [0.86, [64 + 14 * low, 31 + 7 * low, 9 + 2 * low]], [0.93, [82, 41, 12]], [1, [44, 22, 7]]]) fall.addColorStop(at, ink(...rgb));
+    for (const [at, rgb] of [[0, [6, 3, 1]], [0.14, [13, 7, 3]], [0.45, [33, 19, 8]], [0.72, [35 + 3 * low, 20 + low, 8 + low]], [0.765, [18, 8, 2]], [0.785, [80, 40, 12]], [0.86, [64 + 14 * low, 31 + 7 * low, 9 + 2 * low]], [0.93, [82, 41, 12]], [1, [44, 22, 7]]]) fall.addColorStop(at, ink(...rgb));
     pen.fillStyle = fall;
     pen.fillRect(0, y, w, s);
     pen.save();
     pen.beginPath();
     pen.rect(0, y, w, s);
     pen.clip();
-    for (let k = 0; k < 9 + 15 * low; k += 1) {
-      const deep = 0.3 + 0.62 * jit(k, i + 501);
-      pen.save();
-      pen.translate(jit(k, i + 521) * w, y + deep * s);
-      pen.scale(0.55, 1.5);
-      bloom(pen, 0, 0, s * (0.08 + 0.17 * jit(k, i + 541)), 40, k + i * 31, k % 4 ? `rgba(${deep > 0.8 ? '160,92,36' : '128,70,28'},${0.12 + 0.2 * low})` : 'rgba(16,8,3,0.22)');
-      pen.restore();
+    const rusts = [ink(50 + 8 * low, 25 + 5 * low, 10 + 2 * low), ink(44 + 6 * low, 22 + 3 * low, 9), ink(56 + 12 * low, 29 + 6 * low, 11 + 3 * low)];
+    const count = Math.round((3 + 10 * low) * (0.6 + 0.8 * jit(i, 591)));   // some steps far worse than others
+    for (let k = 0; k < count; k += 1) {
+      const deep = 0.26 + 0.36 * jit(k, i + 501);
+      blotch(pen, jit(k, i + 521) * w, y + deep * s, s * (0.05 + 0.11 * jit(k, i + 541)), 1000 + i * 40 + k, rusts, ink(35, 20, 8), (0.75 - deep) * s);
     }
-    for (let k = 0; k < 9; k += 1) {
-      const x = jit(k, i + 561) * w;
-      const run = pen.createLinearGradient(0, y + s * 0.15, 0, y + s * 0.76);
-      const tint = k % 2 ? '128,66,28' : '10,5,3';
-      run.addColorStop(0, `rgba(${tint},0)`);
-      run.addColorStop(0.5, `rgba(${tint},${0.12 + 0.16 * low})`);
-      run.addColorStop(1, `rgba(${tint},0)`);
-      pen.fillStyle = run;
-      pen.fillRect(x, y + s * 0.15, 3 + 16 * jit(k, i + 581), s * 0.61);
-    }
-    for (let k = 0; k < 16; k += 1) bloom(pen, jit(k, i + 591) * w, y + (0.8 + 0.17 * jit(k, i + 596)) * s, s * (0.1 + 0.2 * jit(k, i + 599)), 16, k + i * 17, k % 2 ? 'rgba(176,96,34,0.16)' : 'rgba(22,10,3,0.24)');
+    for (let k = 0; k < 5; k += 1) blotch(pen, jit(k, i + 561) * w, y + 0.87 * s, s * (0.03 + 0.04 * jit(k, i + 581)), 2000 + i * 40 + k, [ink(104, 54, 18), ink(48, 25, 9)], ink(74, 38, 12), s * 0.06);
     const foot = pen.createLinearGradient(0, 0, w, 0);   // the gleam along the very foot of the curve, over the brightest cells
     for (const [at, alpha] of [[0, 0], [0.25, 0.15], [0.5, 0.9], [0.75, 0.15], [1, 0]]) foot.addColorStop(at, ink(222, 136, 54, alpha * (0.35 + 0.65 * Math.exp(-(((i - 8) / 4) ** 2)))));
     pen.fillStyle = foot;
@@ -1189,19 +1213,19 @@ function drawTrim(pen, w, h) {
   for (let k = 0; k < 16; k += 1) {
     const warm = 0.9 + 0.25 * jit(k, 601);
     const body = pen.createLinearGradient(k * s, 0, (k + 1) * s, 0);
-    for (const [at, rgb] of [[0, [122, 68, 26]], [0.1, [88, 40, 11]], [0.5, [74, 33, 9]], [0.9, [88, 40, 11]], [1, [122, 68, 26]]]) body.addColorStop(at, ink(...rgb.map((v) => v * warm)));
+    for (const [at, rgb] of [[0, [152, 82, 25]], [0.1, [114, 58, 17]], [0.28, [86, 42, 13]], [0.5, [75, 36, 11]], [0.72, [86, 42, 13]], [0.9, [114, 58, 17]], [1, [152, 82, 25]]]) body.addColorStop(at, ink(...rgb.map((v) => v * warm)));
     pen.fillStyle = body;
     pen.fillRect(k * s, 0, s, h / 2);
     for (let j = 0; j < 4; j += 1) bloom(pen, (k + 0.15 + 0.7 * jit(j, k + 611)) * s, h * 0.5 * jit(j, k + 621), s * 0.3, 18, k * 7 + j, j % 2 ? 'rgba(20,10,5,0.2)' : 'rgba(150,92,52,0.2)');
   }
   const under = pen.createLinearGradient(0, h * 0.4, 0, h / 2);   // the blocks' feet, in shade
   under.addColorStop(0, 'rgba(0,0,0,0)');
-  under.addColorStop(1, 'rgba(0,0,0,0.4)');
+  under.addColorStop(1, 'rgba(0,0,0,0.2)');
   pen.fillStyle = under;
   pen.fillRect(0, h * 0.4, w, h * 0.1);
-  pen.fillStyle = ink(46, 23, 8);
+  pen.fillStyle = ink(58, 29, 10);
   pen.fillRect(0, h / 2, w / 2, h / 2);
-  pen.fillStyle = ink(112, 60, 22);
+  pen.fillStyle = ink(132, 70, 21);
   pen.fillRect(w / 2, h / 2, w / 2, h / 2);
 }
 
@@ -1242,24 +1266,28 @@ function drawTread(pen, w, h) {
   for (let row = 0; row < 4; row += 1) {
     const y = row * s;
     const fall = pen.createLinearGradient(0, y, 0, y + s);
-    const k0 = [0.95, 1.15, 1.05, 0.95][row];
-    for (const [at, rgb] of [[0, [176, 112, 62]], [0.4, [146, 90, 46]], [1, [104, 60, 28]]]) fall.addColorStop(at, ink(...rgb.map((v) => v * k0)));
+    const k0 = [0.95, 1.15, 1.2, 1.3][row];
+    for (const [at, rgb] of [[0, [168, 104, 54]], [0.4, [140, 85, 42]], [1, [112, 67, 32]]]) fall.addColorStop(at, ink(...rgb.map((v) => v * k0)));
     pen.fillStyle = fall;
     pen.fillRect(0, y, w, s);
-    for (let k = 0; k < 420; k += 1) {
-      pen.fillStyle = k % 3 ? 'rgba(96,38,14,0.32)' : 'rgba(26,12,6,0.25)';
+    for (let k = 0; k < 260; k += 1) {
+      pen.fillStyle = k % 3 ? 'rgba(112,46,18,0.3)' : 'rgba(40,18,8,0.2)';
       const cell = w / (CELLS * 2);
       disc(pen, Math.round(jit(k, row + 741) * CELLS * 2) * cell, y + s * (0.06 + jit(k, row + 751) * 0.94), 5 + 12 * jit(k, row + 761));
     }
-    for (let k = 0; k < 900; k += 1) {
+    for (let k = 0; k < 300; k += 1) {
       const x = 0.5 + (jit(k, row + 771) - 0.5) * (0.5 + 0.5 * jit(k, row + 781));
-      pen.fillStyle = `rgba(255,${206 + Math.round(30 * jit(k, row + 791))},150,${0.25 + 0.6 * jit(k, row + 801)})`;
+      pen.fillStyle = `rgba(255,${206 + Math.round(30 * jit(k, row + 791))},150,${0.45 + 0.5 * jit(k, row + 801)})`;
       const along = k % 2;
-      pen.fillRect(x * w, y + s * jit(k, row + 811), along ? 3 + 12 * jit(k, row + 821) : 2.5, along ? 2.5 : 2 + 9 * jit(k, row + 821));
+      pen.fillRect(x * w, y + s * jit(k, row + 811), along ? 6 + 20 * jit(k, row + 821) : 5, along ? 5 : 5 + 14 * jit(k, row + 821));
     }
   }
+  const sheen = pen.createLinearGradient(0, 0, w, 0);   // the warm light of the steps, lying across their middle
+  for (const [at, alpha] of [[0.24, 0], [0.4, 0.3], [0.5, 0.42], [0.6, 0.3], [0.76, 0]]) sheen.addColorStop(at, ink(236, 158, 82, alpha));
+  pen.fillStyle = sheen;
+  pen.fillRect(0, 0, w, h);
   const ends = pen.createLinearGradient(0, 0, w, 0);
-  for (const [at, dark] of [[0, 0.45], [0.3, 0.12], [0.5, 0], [0.7, 0.12], [1, 0.45]]) ends.addColorStop(at, `rgba(0,0,0,${dark})`);
+  for (const [at, dark] of [[0, 0.32], [0.3, 0.06], [0.5, 0], [0.7, 0.06], [1, 0.32]]) ends.addColorStop(at, `rgba(0,0,0,${dark})`);
   pen.fillStyle = ends;
   pen.fillRect(0, 0, w, h);
 }
@@ -1484,6 +1512,11 @@ function stairs(parent, mats, look) {
     const plate = new THREE.BoxGeometry(0.02, deep, long);
     if (side < 0) windowed(plate, [1, 0, 0, 1]);      // lit alike on both sides: its picture runs from the foot to the head
     pile.put(look.coaming, plate, [side * (WELL.wall + 0.01), PIT - deep / 2, mid]);
+    // The angle irons its bars rest in: along the plate, across the head, and along the
+    // coaming as far as where the handrail comes up past it.
+    pile.put(look.coaming, windowed(new THREE.BoxGeometry(0.075, 0.007, long), side < 0 ? [1, 0, 0.45, 0.75] : [0, 1, 0.45, 0.75]), [side * (WELL.wall - 0.037), CEIL - 0.015, mid]);
+    pile.put(look.coaming, windowed(new THREE.BoxGeometry(WELL.wall - WELL.half, 0.007, 0.06), [0.9, 1, 0.45, 0.75]), [side * (WELL.wall + WELL.half) / 2, CEIL - 0.015, z1 - 0.03]);
+    pile.put(look.coaming, windowed(new THREE.BoxGeometry(0.045, 0.007, 1.3), [0.8, 1, 0.45, 0.75]), [side * (WELL.half - 0.026), PIT - 0.018, 3.35]);
     // The coaming in the pit's floor (deck.js) faced from below: its inner face, and over the grating beside it.
     const lined = WELL.head - DECK + 0.05;
     pile.put(look.coaming, windowed(new THREE.BoxGeometry(0.004, 0.21, lined), [0.8, 1, 0, 1]), [side * (WELL.half - 0.004), PIT + 0.017, WELL.head + 0.02 - lined / 2]);
@@ -1526,13 +1559,13 @@ function overhead(room, mats, pile, look) {
   const open = (x, z) => {
     const r = Math.hypot(x, z);
     const [out, side] = [x * sin + z * cos, x * cos - z * sin];
-    return r < ROOM + 0.04 && r > 3.62 && !(out > WELL.foot && out < WELL.head + 0.02 && Math.abs(side) < WELL.half);
+    return r < ROOM + 0.04 && r > 3.62 && !(out > WELL.foot && out < WELL.head + 0.02 && (Math.abs(side) < WELL.half || (Math.abs(side) > WELL.wall - 0.012 && Math.abs(side) < WELL.wall + 0.03)));
   };
   // Half the shaft over the stair's foot is grated too, on the side the coral comes down, as the pit's
   // floor runs on there; it is drawn only to one below it (idle()), who would otherwise climb through it.
   const flap = (x, z) => {
     const [out, side] = [x * sin + z * cos, x * cos - z * sin];
-    return out > 2.7 && Math.abs(side) < WELL.wall && out < WELL.head - (WELL.half - side) * 0.7;
+    return out > 2.7 && Math.abs(side) < WELL.half - 0.012 && out < WELL.head - (WELL.half - side) * 0.7;
   };
   let blades = { position: [], normal: [], uv: [] };
   const corner = (x, y, z, n) => {
@@ -1556,9 +1589,18 @@ function overhead(room, mats, pile, look) {
       let from = null;
       for (let u = -ROOM - 0.05; u <= ROOM + 0.06; u += 0.02) {
         const here = turned ? inside(c, u) : inside(u, c);
-        if (here && from === null) from = u;
+        const edge = () => {                        // just where the opening's edge crosses it
+          let [out, into] = here ? [u - 0.02, u] : [u, u - 0.02];
+          for (let k = 0; k < 6; k += 1) {
+            const mid = (out + into) / 2;
+            if (turned ? inside(c, mid) : inside(mid, c)) into = mid;
+            else out = mid;
+          }
+          return into;
+        };
+        if (here && from === null) from = edge();
         if (!here && from !== null) {
-          blade(c, from, u, turned, at);
+          blade(c, from, edge(), turned, at);
           from = null;
         }
       }
@@ -2041,8 +2083,8 @@ function shell(room, mats, pile, look) {
     }
     pile.cable(material, points, thick, Math.round(segs * 1.1), sides);
   };
-  for (let k = 0; k < 11; k += 1) lay(k % 4 === 3 ? look.rubber : look.cord, 0.02 + 0.006 * jit(k, 26), 0.06, 9, (k / 11) * TAU, 0.4, 170, 5);
-  for (let k = 0; k < 3; k += 1) lay(k === 2 ? look.flexOchre : look.rubber, 0.011 + 0.003 * k, 0.092, k % 2 ? 11 : -8, k * 1.6 + 2.4, 0.7, 120, 4);
+  for (let k = 0; k < 11; k += 1) lay(k % 4 === 3 ? look.blackCord : look.cord, 0.02 + 0.006 * jit(k, 26), 0.06, 9, (k / 11) * TAU, 0.4, 170, 5);
+  for (let k = 0; k < 3; k += 1) lay(k === 2 ? look.flexOchre : look.blackCord, 0.011 + 0.003 * k, 0.092, k % 2 ? 11 : -8, k * 1.6 + 2.4, 0.7, 120, 4);
   const strap = new THREE.CylinderGeometry(0.108, 0.108, 0.05, 16, 1, true).rotateZ(Math.PI / 2);
   for (let k = 0; k < 36; k += 1) {
     const a = ((k + 0.3) / 36) * TAU;
@@ -2676,18 +2718,48 @@ function around(seen = 'room') {
   return target.texture;
 }
 
-// Fill the blurred maps as `mesh` is first drawn, which is where the renderer comes from.
+// Fill the blurred maps as `mesh` is drawn, which is where the renderer comes from: one a picture, so
+// that no one picture waits for them all.
 const drawn = [];
 function blur(mesh) {
+  let maker = null;
   mesh.onBeforeRender = (renderer) => {
-    const waiting = drawn.splice(0);
-    if (!waiting.length) return;
-    const maker = new THREE.PMREMGenerator(renderer);
-    for (const [dusk, target] of waiting) {
-      maker.fromEquirectangular(dusk, target);
-      dusk.dispose();
-    }
+    const next = drawn.shift();
+    if (!next) return;
+    maker ??= new THREE.PMREMGenerator(renderer);
+    maker.fromEquirectangular(next[0], next[1]);
+    next[0].dispose();
+    if (drawn.length) return;
     maker.dispose();
+    maker = null;
+  };
+}
+
+// The room's things drawn once each, seen or not, one more every picture from the first it is in: a
+// thing's shader is linked and its pictures handed to the graphics card when it is first drawn, which
+// all at once, as one turned round down here, held the page up for a third of a second.
+function firstDrawn(room) {
+  const waiting = [];
+  room.traverseVisible((part) => {
+    if ((part.isMesh || part.isPoints || part.isSprite) && part.frustumCulled) waiting.push(part);
+  });
+  let part = null;
+  let done = true;
+  const shown = (o) => !o || (o.visible && shown(o.parent));
+  return () => {
+    if (part && !done && shown(part)) return;
+    if (part) part.frustumCulled = true;
+    part = waiting.shift() ?? null;
+    if (!part) return;
+    const own = part;
+    const after = own.onAfterRender;
+    done = false;
+    own.frustumCulled = false;
+    own.onAfterRender = (...drawnBy) => {
+      own.onAfterRender = after;
+      after.apply(own, drawnBy);
+      if (own === part) done = true;
+    };
   };
 }
 
@@ -2741,6 +2813,26 @@ function pane(color, body, edge) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vEmber;\nvarying vec3 vToward;').replace('#include <color_fragment>', `#include <color_fragment>\n  float face = abs( dot( normalize( vEmber ), normalize( vToward ) ) );\n  diffuseColor.a *= ${body.toFixed(3)} + ${edge.toFixed(3)} * pow( 1.0 - face, 3.0 );`);
   };
   material.customProgramCacheKey = () => `tardis-under-pane${body}-${edge}`;
+  return material;
+}
+
+// A lamp's gleam along what runs round the wall, whichever way it is looked at from the middle: on the
+// side of it that faces in and up (`rise`; below nought, down), `sharp` across it, and `broken` along it.
+function gleam(material, color, rise, sharp, broken = 0) {
+  const [made, key] = [material.onBeforeCompile, material.customProgramCacheKey];
+  const tint = { value: new THREE.Color(color) };
+  material.onBeforeCompile = (shader, renderer) => {
+    made.call(material, shader, renderer);
+    shader.uniforms.gleamTint = tint;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGleam;').replace('#include <project_vertex>', '#include <project_vertex>\n  vGleam = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGleam;\nuniform vec3 gleamTint;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  vec2 gleamIn = - normalize( vGleam.xz );
+  float gleamAt = atan( vGleam.x, vGleam.z ) * 40.0;
+  float gleamGap = sin( gleamAt * 1.9 ) * sin( gleamAt * 4.3 + 1.0 ) + 0.5 * sin( gleamAt * 11.7 ) * sin( gleamAt * 17.3 + 2.0 );
+  float gleaming = pow( max( dot( inverseTransformDirection( normal, viewMatrix ), normalize( vec3( gleamIn.x, ${rise.toFixed(3)}, gleamIn.y ) ) ), 0.0 ), ${sharp.toFixed(1)} );
+  totalEmissiveRadiance += gleamTint * gleaming * mix( 1.0, smoothstep( -0.7, 0.8, gleamGap ), ${broken.toFixed(2)} );`);
+  };
+  material.customProgramCacheKey = () => `${key.call(material)}-gleam${rise}-${sharp}-${broken}`;
   return material;
 }
 
@@ -2809,7 +2901,7 @@ function drawPost(part) {
 // lit by its own cells and not by the cold light of the room above. A little gloss over it, unless
 // it mirrors nothing (`much` 0).
 function selfLit(texture, much = 0.4, rough = 0.45) {
-  if (!much) return Object.assign(basic('#FFFFFF'), { map: texture });
+  if (!much) return Object.assign(basic('#FFFFFF'), { map: texture, toneMapped: true });
   const material = std('#000000', { rough, flat: false, emissive: '#FFFFFF' });
   material.emissiveMap = texture;
   return mirrors(material, much);
@@ -2845,9 +2937,10 @@ function looks() {
     floor: lamplit(floor, plan('floor'), 4),
     lamp: (() => { const m = basic('#FFFFFF', { fog: false }); m.map = canvasTex(128, 128, drawLamp); return m; })(),
     rim: worked('#7A6A50', 0.42, 0.6, 1, { bare: '#C09A62', grime: 0.5 }),
-    darkPipe: worked('#3E3832', 0.3, 0.55, 3, { bare: '#6A5C4C', grime: 0.5 }),
-    cord: mirrors(std('#352C22', { rough: 0.36, metal: 0.15, flat: false }), 2.4),
-    redPipe: dressed(sheet(512, 256, drawPaint, 1, 1, 1.4), { metal: 0.4 }, { scale: 3, grime: 0.3, chips: 0, relief: 0.1 }, 4.2),
+    darkPipe: gleam(worked('#3E3832', 0.3, 0.55, 3, { bare: '#6A5C4C', grime: 0.5 }), '#6A4C30', 0.9, 60, 0.6),
+    cord: gleam(mirrors(std('#352C22', { rough: 0.36, metal: 0.15, flat: false }), 2.4), '#4E3018', -0.2, 16, 0.35),
+    blackCord: gleam(mirrors(std('#1C1815', { rough: 0.5, flat: false }), 0.9), '#3E2614', -0.2, 20, 0.35),
+    redPipe: gleam(dressed(sheet(512, 256, drawPaint, 1, 1, 1.4), { metal: 0.4 }, { scale: 3, grime: 0.3, chips: 0, relief: 0.1 }, 4.2), '#E09C60', 0.9, 80, 0.7),
     beam: dressed(steel, { metal: 0.35, metre: 0.9, glow: '#54452E' }, wear, 0.8),
     hub: dressed(sheet(1024, 1024, drawHub, 1, 1, 2.5, 0.5), { metal: 0.4, glow: '#4A3A24' }, { scale: 3, grime: 0.5, chips: 0.02, relief: 0.15 }, 1),
     wellBeam: dressed(sheet(512, 512, (part) => drawSteel(part, true), 1, 1, 2), { color: '#40342A', metal: 0.2, metre: 1.1, glow: '#160E07' }, { ...wear, chips: 0 }, 0.35),
@@ -2862,7 +2955,7 @@ function looks() {
     nosing: worked('#80705A', 0.42, 0.5, 1.1, { bare: '#C8A878', grime: 0.6 }),
     rust: worked('#5A3A22', 0.62, 0.25, 0.3, { bare: '#7A5030', grime: 0.6 }),
     trim: selfLit(canvasTex(1024, 128, drawTrim), 0),
-    coaming: selfLit(canvasTex(1024, 192, drawCoaming), 0),
+    coaming: Object.assign(selfLit(canvasTex(1024, 192, drawCoaming), 0), { toneMapped: false }),
     edge: selfLit(canvasTex(2048, 512, drawEdges), 0.3, 0.4),
     barTop: selfLit(canvasTex(2048, 512, drawTread), 0.6, 0.35),
     barSide: basic('#24150A'),
@@ -3002,7 +3095,7 @@ export function build({ zones, mats: shared }) {
   room.add(heartLight);
   const work = hangingLamp(room, mats, look);
   const motes = dust(room);
-  return { over, core, wires, bench, chest, bed, board, heartLight, work, motes, red: new THREE.Color('#FF2A1A') };
+  return { ready: firstDrawn(room), over, core, wires, bench, chest, bed, board, heartLight, work, motes, red: new THREE.Color('#FF2A1A') };
 }
 
 ///////////////
@@ -3018,7 +3111,7 @@ export const controls = [
     const lit = state.on ? 1 - p : p;
     lamp.light.intensity = lamp.full * lit;
     lamp.shine.material.opacity = 0.8 * lit;
-    lamp.bulb.material.color.setScalar(0.25 + 0.75 * lit);
+    lamp.bulb.material.color.set('#FFF2D0').multiplyScalar(0.25 + 0.75 * lit);
     lamp.head.rotation.z = -0.12 * Math.sin(p * Math.PI);
   } },
   { id: 'under-detector', part: 'tardis-under-detector', kind: 'gadget', label: 'Timey-wimey detector', seconds: 2.4, move: (p, parts) => {
@@ -3049,6 +3142,7 @@ const DUSK = new THREE.Color('#A0743E');              // what is left of the con
 // the working ones crackling; and the hanging lamp burns red while the cloister bell rings.
 export function idle(t, parts, drive = {}) {
   if (!parts?.core) return;
+  parts.ready();
   const stir = Math.max(drive.flight ?? 0, Math.max(0, 1 - (drive.kick ?? Infinity) / 1.5) * 0.6);
   const shake = drive.shake ?? 0;
   const s = Math.sin(t * 1.25);
