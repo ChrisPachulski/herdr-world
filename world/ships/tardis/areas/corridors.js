@@ -15,7 +15,8 @@ import { TAU, FACE, coral, merge, heap, roundel, gallifreyan, ring, disc, said }
 import { ROOMS as CLOSET } from './closets/index.js';
 import { metal, plain } from '../worn.js';
 import { skinned, laySkin, floorMaps, bare } from '../blender/hall/relief.js';
-import { LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, mouthOver, UPPER, CLOSETS, LATCH, DOOR_PLANE, tollAt } from '../plan.js';
+import { within } from '../../../floorplan.js';
+import { AREAS, inRoom, LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, mouthOver, UPPER, CLOSETS, LATCH, DOOR_PLANE, tollAt } from '../plan.js';
 
 const R = CORRIDOR.radius;
 const A = CORRIDOR.axis;
@@ -1502,6 +1503,11 @@ function door(at, where, look, w, t, b) {
   const holder = { group };
   group.userData.holder = holder;
   reveal(holder, where, look, hole, deep, plain ? at.mats.bronze : at.kit.jamb);
+  // A worn sill under the leaf, from the face to behind it: nothing is seen under a shut door.
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.024, deep + 0.2).translate(0, 0.006, -deep / 2), plain ? at.mats.bronze : at.kit.jamb);
+  sill.matrixAutoUpdate = false;
+  sill.matrix.copy(standing(where, look));
+  group.add(sill);
   const leaf = new THREE.Group();
   const hinge = [where[0] - look[0] * deep, where[1], where[2] - look[1] * deep];
   leaf.matrixAutoUpdate = false;
@@ -1978,7 +1984,7 @@ function closet(at, holder, id) {
   room.visible = false;
   at.group.add(room);
   // The glass way stands inside the round wall of the corridor that goes on behind its door, its roof's edges just under it.
-  const made = { group: room, deep: c.deep, half: c.half, tall: c.tall ?? A + Math.sqrt(R * R - c.half * c.half) - 0.02 };
+  const made = { group: room, deep: c.deep, half: c.half, front: c.front ?? 0.5, shift: c.shift ?? 0, tall: c.tall ?? A + Math.sqrt(R * R - c.half * c.half) - 0.02 };
   // toRoom takes a point of the ship to the room's own coordinates.
   const ctx = { ...made, room, c, mats: at.mats, plain, toRoom: holder.frame.clone().invert() };
   holder.room = Object.assign(made, CLOSET[id].build(ctx));
@@ -2420,11 +2426,9 @@ const smooth = (p) => p * p * (3 - 2 * p);
 function standingIn(id, feet) {
   const c = CLOSETS[id];
   if (!feet || !c) return false;
-  const dx = feet.x - c.at[0];
-  const dz = feet.z - c.at[1];
-  const along = dx * c.in[0] + dz * c.in[1];
-  const across = Math.abs(dx * c.in[1] - dz * c.in[0]);
-  return along > (c.from ?? -0.25) - 0.1 && along < c.deep + 0.3 && across < c.half + 0.15;
+  const [across, along] = inRoom(c, feet.x, feet.z);
+  if (along > (c.from ?? -0.25) - 0.1 && along < c.deep + 0.3 && Math.abs(across - (along < (c.front ?? 0.5) ? 0 : c.shift ?? 0)) < c.half + 0.15) return true;
+  return AREAS.find((area) => area.id === c.hall).shapes.some((shape) => shape.latch === id && within(shape, feet.x, feet.z));
 }
 
 export const controls = SHUT.map(([id, label]) => ({
