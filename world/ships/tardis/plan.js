@@ -303,11 +303,12 @@ const spiralY = (x, z) => {
 const topOfStair = WARDROBE.a0 + WARDROBE.turn;
 
 export const LIBRARY = {
-  at: [EAST_END[0] + 0.05 + 8, EAST_END[1] - 4], half: [8, 7], tall: 6.5, deck: LEVEL + 3.2, ledge: 2.27, deep: 0.42, clear: CLEAR,
+  at: [EAST_END[0] + 0.05 + 8, EAST_END[1] - 4], half: [8, 7], tall: 6.5, deck: LEVEL + 3.2, upper: LEVEL + 6.0, ledge: 2.27, deep: 0.42, clear: CLEAR,
   entry: { half: 1.5, spring: 1.45 },
   pass: { half: 2.15, spring: 0.8 },
 };
-// `ledge` is how far the gallery reaches out from the walls and `deep` how deep the shelves are;
+// `deck` and `upper` are the floors of the two galleries, one over the other, both walked;
+// `ledge` is how far each reaches out from the walls and `deep` how deep the shelves are;
 // `clear` is how far every drawn face keeps from the walker: the camera's near plane and half a
 // body's width. KEEP is how far the floor keeps from the walls: the shelves, the 2 cm their uprights
 // and the brass of the Encyclopedia's case stand proud of them, and that.
@@ -334,31 +335,28 @@ const shelfWay = () => {
   const x0 = LIBRARY.at[0] - LIBRARY.half[0] + KEEP;
   return { kind: 'rect', at: [(x0 + SHELFSTAIR.foot) / 2, (z0 + z1) / 2], half: [(SHELFSTAIR.foot - x0) / 2, (z1 - z0) / 2], floor: (x) => shelfY(x) };
 };
-// The gallery's walkable strip along each wall, KEEP out from the shelves to clear of the
+// A gallery's walkable strip along each wall, KEEP out from the shelves to clear of the
 // balustrade on its edge, whose posts and rail stand 6 cm proud of it.
-const galleries = () => {
+const galleries = (y) => {
   const [cx, cz] = LIBRARY.at;
   const [hx, hz] = LIBRARY.half;
   const inner = LIBRARY.ledge - 0.06 - LIBRARY.clear;
   const mid = (KEEP + inner) / 2;
   const half = (inner - KEEP) / 2;
   return [
-    { kind: 'rect', at: [cx - hx + mid, cz], half: [half, hz - KEEP], y: LIBRARY.deck },
-    { kind: 'rect', at: [cx + hx - mid, cz], half: [half, hz - KEEP], y: LIBRARY.deck },
-    { kind: 'rect', at: [cx, cz - hz + mid], half: [hx - KEEP, half], y: LIBRARY.deck },
-    { kind: 'rect', at: [cx, cz + hz - mid], half: [hx - KEEP, half], y: LIBRARY.deck },
+    { kind: 'rect', at: [cx - hx + mid, cz], half: [half, hz - KEEP], y },
+    { kind: 'rect', at: [cx + hx - mid, cz], half: [half, hz - KEEP], y },
+    { kind: 'rect', at: [cx, cz - hz + mid], half: [hx - KEEP, half], y },
+    { kind: 'rect', at: [cx, cz + hz - mid], half: [hx - KEEP, half], y },
   ];
 };
-// The furniture the library draws from here: the three stacks, each a double run of shelves,
-// standing east of the way down to the pool's arch, so from the landing they read as one stack
-// beyond the table's left end (as the target's) and not a wall of books at the eye; their north
-// ends hold their plates and lamps and their south ends stand as far south as the stair's open
-// side less 30 cm, each 1.1 m long; the reading table; and the ladder that rolls along the gallery's north edge,
-// between 1 m and 4 m out from the west gallery's edge, hung 10 cm in from the north one, its foot
-// `run` out from its head.
-const STACK_S = SHELFSTAIR.at[1] + SHELFSTAIR.half[1] + 0.3;
-const STACK_N = STACK_S + 1.1;                      // 1.1 m long, three bays a side: from the landing the front stack reads about 13% of the view's width, as the target's
-export const STACKS = [2.5, 4.2, 5.9].map((x) => ({ at: [LIBRARY.at[0] + x, (STACK_N + STACK_S) / 2], half: [0.45, (STACK_N - STACK_S) / 2] }));
+// The furniture the library draws from here. The three stacks, each a double run of shelves with a
+// third case across its west end, stand one behind another east of the spiral stair, side on to the
+// room, so the way in between any two is open to whoever comes down the room: 1.4 m from shelf to
+// shelf and 1.3 m from their east ends to the wall's, room to walk between them and round every one.
+// Their west ends keep off the stair, the middle one's the furthest, to let by whoever walks round it. `tall` keeps them, their cornices and
+// crests under the galleries they reach in beneath.
+export const STACKS = [[-4.88, 0.95], [-2.59, 0.65], [-0.3, 1.1]].map(([z, half]) => ({ at: [LIBRARY.at[0] + 6.28 - half, LIBRARY.at[1] + z], half: [half, 0.45], tall: 2.4 }));
 // The table is turned (`turn`, as an object's rotation.y) so the landing sees its long side three
 // quarters on, running away to the right, its globe end at the left and two chairs' backs nearest; `onTable(u, v)` is a point `u` along it and `v` across.
 export const TABLE = { at: [LIBRARY.at[0] + 0.775, LIBRARY.at[1] + 2.9], half: [2.2, 0.8], turn: -1.1 };
@@ -367,11 +365,69 @@ export const SHELFLADDER = { x: [SHELFHEAD + 1.0, SHELFHEAD + 4.0], z: LIBRARY.a
 // The fire stands in the north wall east of the table, its mouth's middle at HEARTH.x, since the arch
 // to the further aisle of books took its place in the east wall: FAR is that arch, in line with the
 // table, half its width and where its round head springs, its crown under the gallery's boards. The
-// aisle beyond it is seen and not walked. SPIRAL is the spiral stair that climbs from the floor past
-// the gallery to the storey over it, also not walked: its middle and its treads' reach.
+// aisle beyond it runs on `long` metres from the wall between shelves `wide` either side of its middle,
+// and is walked, to a round room of books at its far end: `round` is that room's middle, in metres past
+// the aisle's end, and how far out from it its shelves' backs stand.
 export const HEARTH = { x: LIBRARY.at[0] + 5.0 };
-export const FAR = { z: LIBRARY.at[1] + 3, half: 1.25, spring: 1.7 };
-export const SPIRAL = { at: [LIBRARY.at[0] + 3.75, LIBRARY.at[1] - 3.7], r: 0.85 };
+export const FAR = { z: LIBRARY.at[1] + 3, half: 1.25, spring: 1.7, long: 18, wide: 1.35, round: { past: 3.33, r: 3.6 } };
+const FAR_ROUND = [LIBRARY.at[0] + LIBRARY.half[0] + FAR.long + FAR.round.past, FAR.z];
+// Where the ladder on the upper gallery stands, against its east wall's shelves.
+export const SHELFSTEPS = [LIBRARY.at[0] + LIBRARY.half[0] - LIBRARY.deep - 0.34, LIBRARY.at[1] - 0.6];
+// The spiral stair, from the floor to the first gallery and on to the one over it, its middle `at`,
+// out from the south galleries' edge. It climbs with its bearings (atan2(x, z), as everywhere)
+// falling: `flights` are its two runs, each from the bearing of its `foot` to that of its `head`, a
+// tread to every `step` between and every riser `rise` high. The first starts at the west, open to
+// the way down the room, under the stair's own high end where that is over 2.35 m up, goes once
+// round but for a gap of 17 degrees, and lands facing the gallery; the second starts across that
+// landing and comes round over it to a landing of its own. `tread` is the treads' reach, `rail` the
+// handrail's line, `hub` the widest collar on the newel. `gates` are the ways out through the two
+// galleries' balustrades, in metres along x from its middle: the upper one ends at the column there.
+const TURNED = Math.PI / 180;
+export const SPIRAL = (() => {
+  const flight = (foot, head, treads, low, high) => ({ foot: foot * TURNED, head: head * TURNED, treads, step: ((foot - head) * TURNED) / treads, low, high, rise: (high - low) / (treads + 1) });
+  return {
+    at: [LIBRARY.at[0] + 1.8, LIBRARY.at[1] - LIBRARY.half[1] + LIBRARY.ledge + 1.86], tread: 1.7, rail: 1.64, hub: 0.13,
+    flights: [flight(583, 240, 16, LEVEL, LIBRARY.deck), flight(150, -120, 14, LIBRARY.deck, LIBRARY.upper)],
+    gates: [[-1.42, 0.82], [-1.42, 0.11]],
+  };
+})();
+// The smooth slope the feet climb under a flight's treads: half a riser under each tread's front
+// edge and half a riser over its back.
+const climbed = ({ foot, head, step, low, high, rise }) => (x, z) => {
+  let past = (((Math.atan2(x - SPIRAL.at[0], z - SPIRAL.at[1]) - head) % TAU) + TAU) % TAU;   // how far short of its head
+  if (past > (foot - head + TAU) / 2) past -= TAU;
+  return Math.min(high, Math.max(low, low + rise * ((foot - head - past) / step + 0.5)));
+};
+// Its walk: up each flight between the newel's collars and the handrail, and out over each landing
+// between its rails to the gallery. The upper flight is the steeper, and its treads close on the
+// body nearer the newel, so the feet keep a little further out there.
+const SPIRAL_IN = SPIRAL.hub + 0.05 + CLEAR;
+const SPIRAL_OUT = SPIRAL.rail - 0.05 - CLEAR;
+const spiralWays = () => {
+  const [x, z] = SPIRAL.at;
+  const [first, second] = SPIRAL.flights;
+  const [west, east] = [SPIRAL.gates[0][0] + 0.05 + CLEAR, SPIRAL.gates[0][1] - 0.05 - CLEAR];
+  const out = -(1.86 + 0.06 + CLEAR + 0.1);         // on over the gallery's own walk
+  const landing = (points, y) => ({ kind: 'poly', points: points.map(([u, v]) => [x + u, z + v]), y, holes: [{ at: SPIRAL.at, r: SPIRAL_IN }] });
+  const off = (a, r) => [r * Math.sin(a), r * Math.cos(a)];
+  // From a flight's top step onto its landing, round the post its handrail ends at.
+  const step = ({ head }) => [off(head + 0.02, SPIRAL_OUT), [west - 0.02, -0.7], [west, -0.8]];
+  const far = SPIRAL.gates[1][1] - 0.09 - CLEAR;
+  return [
+    { kind: 'ring', at: SPIRAL.at, r0: SPIRAL_IN, r1: SPIRAL_OUT, a0: first.head, a1: first.foot, floor: climbed(first) },
+    { kind: 'ring', at: SPIRAL.at, r0: SPIRAL_IN + 0.04, r1: SPIRAL_OUT, a0: second.head, a1: second.foot, floor: climbed(second) },
+    landing([[0, 0], ...step(first), [west, out], [east, out], [east, -1.3], [east + 0.09, -1.1], off(second.foot - 0.02, SPIRAL_OUT)], LIBRARY.deck),
+    landing([[0, 0], ...step(second), [west, out], [far, out], [far, 0]], LIBRARY.upper),
+  ];
+};
+// The floor cut away under its first flight, from its foot round to where its treads are high
+// enough over the floor to walk beneath.
+const SPIRAL_UNDER = (() => {
+  const { foot, head, low, high } = SPIRAL.flights[0];
+  return { kind: 'ring', at: SPIRAL.at, r0: 0, r1: SPIRAL.tread + 0.02 + CLEAR, a0: foot - ((foot - head) * 2.35) / (high - low), a1: foot - 0.03 };
+})();
+// The post its handrail starts from, at the outer end of its first tread.
+export const SPIRAL_POST = [SPIRAL.at[0] + SPIRAL.rail * Math.sin(SPIRAL.flights[0].foot), SPIRAL.at[1] + SPIRAL.rail * Math.cos(SPIRAL.flights[0].foot)];
 // What the feet keep from: each piece of furniture grown by the clearance all round.
 // Each stands on the library's floor, and keeps the feet only there, not on the gallery over it.
 const FLOOR = LEVEL + 0.5;
@@ -1046,7 +1102,7 @@ export const AREAS = [
     name: 'Library',
     zone: 'library',
     origin: [LIBRARY.at[0], LEVEL, LIBRARY.at[1]],
-    budget: 165000,                                 // (125,000 before its spiral stair, flasks and telescope were turned in the round) three storeys under a fan-ribbed vault of round coffers, the great chandelier, the further aisle, and the modelled table, chairs, armchairs, globe, lamps and books (props/)
+    budget: 200000,                                 // (165,000 before its spiral stair was built to be climbed, its stacks to be walked between and its upper gallery and further aisle opened) three storeys under a fan-ribbed vault of round coffers, the great chandelier, and the modelled table, chairs, armchairs, globe, lamps and books (props/)
     lights: 3,
     spawn: { at: [LIBRARY.at[0] - 5.625, LEVEL, LIBRARY.at[1] - 1.4], facing: -2.05, pitch: 0.18 },  // just out from under the west gallery, looking up the room on the diagonal: of the spots swept, the one with the least gallery underside in frame (12%) and the most vault in its top third (44%), the ladder in the right third, the table in the middle third
     shapes: [
@@ -1054,19 +1110,34 @@ export const AREAS = [
         kind: 'rect', at: LIBRARY.at, half: [LIBRARY.half[0] - KEEP, LIBRARY.half[1] - KEEP], y: LEVEL,
         // Cut away under the stair to its foot, and from beside its open side, whose string stands
         // 15 cm proud, out to the clearance.
-        holes: [{ kind: 'rect', at: [(LIBRARY.at[0] - LIBRARY.half[0] + SHELFSTAIR.foot) / 2, LIBRARY.at[1] - LIBRARY.half[1]], half: [(SHELFSTAIR.foot - LIBRARY.at[0] + LIBRARY.half[0]) / 2, SHELFSTAIR.at[1] + SHELFSTAIR.half[1] + 0.15 + LIBRARY.clear - LIBRARY.at[1] + LIBRARY.half[1]] }],
+        holes: [{ kind: 'rect', at: [(LIBRARY.at[0] - LIBRARY.half[0] + SHELFSTAIR.foot) / 2, LIBRARY.at[1] - LIBRARY.half[1]], half: [(SHELFSTAIR.foot - LIBRARY.at[0] + LIBRARY.half[0]) / 2, SHELFSTAIR.at[1] + SHELFSTAIR.half[1] + 0.15 + LIBRARY.clear - LIBRARY.at[1] + LIBRARY.half[1]] }, SPIRAL_UNDER],
       },
       shelfWay(),
-      ...galleries(),
+      ...spiralWays(),
+      ...galleries(LIBRARY.deck),
+      ...galleries(LIBRARY.upper),
       // The ways in from the corridor and through to the pool, clear of their arches' jambs and,
       // at the eye, of their round heads.
       { kind: 'rect', at: [LIBRARY.at[0] - LIBRARY.half[0] + (KEEP - 0.4) / 2, EAST_END[1]], half: [(KEEP + 0.6) / 2, underArch(LIBRARY.entry)], y: LEVEL },
       { kind: 'rect', at: [LIBRARY.at[0], LIBRARY.at[1] - LIBRARY.half[1]], half: [underArch(LIBRARY.pass), 1.0], y: LEVEL },
+      // Through the arch in the east wall, and on down the further aisle between its lamps.
+      { kind: 'rect', at: [LIBRARY.at[0] + LIBRARY.half[0] - KEEP / 2 + 0.2, FAR.z], half: [KEEP / 2 + 0.3, underArch(FAR)], y: LEVEL },
+      { kind: 'rect', at: [LIBRARY.at[0] + LIBRARY.half[0] + (FAR.long + 1) / 2, FAR.z], half: [(FAR.long + 1) / 2, FAR.wide - 0.14 - CLEAR], y: LEVEL },
+      { kind: 'circle', at: FAR_ROUND, r: FAR.round.r - LIBRARY.deep - 0.05 - CLEAR, y: LEVEL },
     ],
     blocks: [
-      // The stacks: their caps and end panels stand 6 to 8 cm proud, the plate and lamp on each
-      // north end 21 cm.
-      ...STACKS.map((stack) => ({ ...kept(stack, [0.06, 0.15]), at: [stack.at[0], stack.at[1] + 0.07] })),
+      // The stacks: their cornices and end panels stand 8 cm proud, the plate and lamp on each
+      // west end 20 cm.
+      // Their corners are rounded off, so that whoever cuts one slides by and is not stopped by it.
+      ...STACKS.flatMap(({ at: [x, z], half: [hx, hz] }) => {
+        const [u, v] = [hx + 0.08, hz + 0.08];
+        return [
+          { at: [x, z], half: [u + LIBRARY.clear, v], high: FLOOR },
+          { at: [x, z], half: [u, v + LIBRARY.clear], high: FLOOR },
+          { at: [x - 0.1, z], half: [hx + 0.1 + LIBRARY.clear, 0.27], high: FLOOR },
+          ...[-1, 1].flatMap((ex) => [-1, 1].map((ez) => ({ at: [x + ex * u, z + ez * v], r: LIBRARY.clear, high: FLOOR }))),
+        ];
+      }),
       // The stair's newel post.
       { at: [SHELFSTAIR.foot - 0.04, SHELFSTAIR.at[1] + SHELFSTAIR.half[1] - 0.05], half: [0.05 + LIBRARY.clear, 0.05 + LIBRARY.clear], high: FLOOR },
       // The table with its chairs, two pushed back from each long side.
@@ -1077,10 +1148,19 @@ export const AREAS = [
       { at: [HEARTH.x, LIBRARY.at[1] + LIBRARY.half[1] - 2.55], r: 0.26 + LIBRARY.clear, high: FLOOR },
       { at: [HEARTH.x, LIBRARY.at[1] + LIBRARY.half[1] - 0.375], half: [0.95 + LIBRARY.clear, 0.375 + LIBRARY.clear], high: FLOOR },
       // Beside the arch to the further aisle, the armchair south of it and the telescope on its
-      // tripod (library.js beside); and the spiral stair, all round to its handrail.
-      { at: [LIBRARY.at[0] + 6.4, LIBRARY.at[1] + 0.6], r: 0.65 + LIBRARY.clear, high: FLOOR },
+      // tripod (library.js beside).
+      { at: [LIBRARY.at[0] + 5.42, LIBRARY.at[1] + 2.02], r: 0.65 + LIBRARY.clear, high: FLOOR },
       { at: [LIBRARY.at[0] + 6.7, LIBRARY.at[1] + 1.8], r: 0.5 + LIBRARY.clear, high: FLOOR },
-      { at: SPIRAL.at, r: SPIRAL.r + 0.05 + LIBRARY.clear, high: FLOOR },
+      { at: [LIBRARY.at[0] + 6.95, LIBRARY.at[1] + 1.25], r: 0.17 + LIBRARY.clear, high: FLOOR },   // the end of its tube, at the eye's height
+      // The spiral stair's newel, where one walks beneath its high end, and the post at its foot.
+      { at: SPIRAL.at, r: SPIRAL_IN, high: FLOOR },
+      { at: SPIRAL_POST, r: 0.08 + LIBRARY.clear, high: FLOOR },
+      // The lectern in the round room at the end of the further aisle.
+      { at: FAR_ROUND, r: 0.62 + LIBRARY.clear, high: FLOOR },
+      // The ladder standing against the upper gallery's east shelves.
+      { at: [SHELFSTEPS[0] + 0.2, SHELFSTEPS[1]], half: [0.24 + LIBRARY.clear, 0.28 + LIBRARY.clear], low: LIBRARY.upper - 0.5 },
+      // The columns on the upper gallery's edge.
+      ...[0, 1, 2, 3].flatMap((k) => [-1, 1].map((side) => ({ at: [LIBRARY.at[0] + (LIBRARY.half[0] - LIBRARY.ledge) * ((k * 2) / 3 - 1), LIBRARY.at[1] + side * (LIBRARY.half[1] - LIBRARY.ledge)], r: 0.085 + LIBRARY.clear, low: LIBRARY.upper - 0.5 }))),
       // The ladder, over the stretch it rolls, foot to rail.
       { at: [(SHELFLADDER.x[0] + SHELFLADDER.x[1]) / 2, SHELFLADDER.z - SHELFLADDER.run / 2], half: [(SHELFLADDER.x[1] - SHELFLADDER.x[0]) / 2 + 0.3 + LIBRARY.clear, SHELFLADDER.run / 2 + 0.06 + LIBRARY.clear], high: FLOOR },
       // The reading stand in the gallery's far corner.
@@ -1241,7 +1321,7 @@ export const BUDGET = {
   eggs: 8000,
   corridors: 78500 + 11 * 60000, // each room behind a sonic door up to 60,000 (tardis.test.mjs), drawn only while its door stands open; then                                 // 60,000 before their frames, coral and doors were modelled; they use some 63,500, the rest being what the room's whole limit, the sum of these, gave to pieces read after it is built
   wardrobe: 291000,                                 // (238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
-  library: 165000,                                  // (125,000 before its spiral stair, flasks and telescope were turned in the round) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
+  library: 200000,                                  // (165,000 before its spiral stair, stacks, upper gallery and further aisle were built to be walked) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
   pool: 31000,                                      // the hall, the water and its lamps, and the modelled palms and bench read after it is built (22,000 before; 1,000 over the zone's own 30,000 so the whole room's sum holds)
   zero: 232000,                                     // (200,000 before its curtains, plants, trunk and doorway were gone over) 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round
   under: 205000,                                    // (30,000 before) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps
