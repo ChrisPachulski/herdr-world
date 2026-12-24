@@ -396,8 +396,7 @@ function flight({ pile, soft, f, glow }) {
     p.put(f.walnut, slab(r1 - r0, 0.045, 0.02, 0.01, 1, true), [0, -0.0225, -0.012]);
     p.put(f.worn, face2(r1 - r0 - 0.24, 0.05, 1).rotateX(-Math.PI / 2), [0, 0.003, -0.045]);
     p.put(f.dark, face2(r1 - r0, rise - 0.045, 1), [0, -0.045 - (rise - 0.045) / 2, -0.031]);
-    pile.put(f.brass, spindle(0.87), on(FLIGHT.r + 0.03, a - step * 0.3, y));
-    if (k % 2) pile.put(f.brass, spindle(0.87 - rise * 0.32), on(FLIGHT.r + 0.03, a - step * 0.8, y));
+    for (const u of k % 2 ? [0.5] : [0.17, 0.83]) pile.put(f.brass, spindle(0.865 + (u - 0.3) * rise), on(FLIGHT.r + 0.03, a - step * u, y));   // three to every two treads
   }
   // The string it is housed in, closed down to the floor, panelled, a moulding climbing over it.
   const top = (a) => Math.max(0.02, (FLIGHT.foot - a) * CLIMB + 0.1);
@@ -881,12 +880,11 @@ function desk(kit) {
   d.put(f.walnut, board(2.74, deep, 0.04, 0.014, 5), [0, top, deep / 2]);
   d.put(f.brass, slab(2.7, 0.01, 0.004, 0.002, 5, true), [0, top - 0.02, deep + 0.0005]);
   d.put(f.dark, slab(2.6, 0.08, deep - 0.06, 0.008, 5, true), [0, top - 0.08, 0]);
-  d.put(f.hide, board(1.36, 0.5, 0.004, 0.003, 3), [0, top + 0.0045, 0.44], [0, 0, 0], 1, '#1E5440');
+  d.put(f.hide, board(1.36, 0.5, 0.004, 0.003, 3), [0, top + 0.0045, 0.44], [0, 0, 0], 1, '#2C4A3E');
   // A gallery of pigeonholes along its back.
   d.put(f.walnut, board(2.6, 0.22, 0.02, 0.006, 4), [0, top + 0.29, 0.11]);
   for (let k = 0; k <= 8; k += 1) d.put(f.walnut, slab(0.016, 0.27, 0.2, 0.004), [(k - 4) * 0.32, top + 0.135, 0]);
   d.put(f.dark, slab(2.56, 0.27, 0.006, 0.001, 4), [0, top + 0.135, 0]);
-  for (let k = 0; k < 8; k += 1) for (let j = 0; j < 1 + Math.floor(hash(k * 3.3) * 3); j += 1) { const high = 0.12 + hash(k + j * 3) * 0.1; d.put(f.paper, new THREE.PlaneGeometry(0.17 + hash(k * 7 + j) * 0.06, high), [(k - 3.5) * 0.32 + (hash(k * 5 + j) - 0.5) * 0.05, top + high / 2, 0.09 + j * 0.03], [-0.16, 0, (hash(k * 9 + j) - 0.5) * 0.16], 1, ['#C8B898', '#A89468', '#94A4AC', '#B89C78'][(k + j) % 4]); }
   for (const s of [-1, 1]) {
     // A stack of drawers each side, standing proud, with drop handles and a lock plate.
     const q = d.on([s * 0.98, 0, 0]);
@@ -914,7 +912,10 @@ function desk(kit) {
     atlas.put(page, leaf, [s * 0.15, 0, 0]);
   }
   atlas.put(f.hide, slab(0.64, 0.43, 0.013, 0.005), [0, 0, -0.004], [0, 0, 0], 1, '#26386A');
-  for (let k = 0; k < 6; k += 1) d.put(f.paper, new THREE.PlaneGeometry(0.17, 0.24).rotateX(-Math.PI / 2), [0.5 + hash(k) * 0.24, top + 0.006 + k * 0.0012, 0.34 + hash(k * 3) * 0.2], [0, hash(k * 7) * 2.4, 0], 1, ['#FFFFFF', '#E8D8B8', '#CFE0E8', '#F4E6CC', '#E0CBA0', '#FFF6E0'][k]);
+  // Loose leaves, some of them written on.
+  const written = (w, h) => { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < 4; i += 1) uv.setXY(i, 0.53 + uv.getX(i) * 0.44, 0.03 + uv.getY(i) * 0.94); return g; };
+  for (let k = 0; k < 6; k += 1) d.put(k % 2 ? page : f.paper, written(0.17, 0.24).rotateX(-Math.PI / 2), [0.5 + hash(k) * 0.24, top + 0.006 + k * 0.0012, 0.34 + hash(k * 3) * 0.2], [0, hash(k * 7) * 2.4, 0], 1, ['#FFFFFF', '#E8D8B8', '#CFE0E8', '#F4E6CC', '#E0CBA0', '#FFF6E0'][k]);
+  for (let k = 0; k < 8; k += 1) for (let j = 0; j < 1 + Math.floor(hash(k * 3.3) * 3); j += 1) { const high = 0.12 + hash(k + j * 3) * 0.1; d.put((k + j) % 3 ? page : f.paper, written(0.17 + hash(k * 7 + j) * 0.06, high), [(k - 3.5) * 0.32 + (hash(k * 5 + j) - 0.5) * 0.05, top + high / 2, 0.09 + j * 0.03], [-0.16, 0, (hash(k * 9 + j) - 0.5) * 0.16], 1, ['#C8B898', '#A89468', '#94A4AC', '#B89C78'][(k + j) % 4]); }
   for (const x of [0.48, 0.36]) d.put(f.brass, bar([0.42, top + 0.016, 0.6], [x, top + 0.01, 0.46], 0.0036, 5, 0.0012));
   d.put(f.glaze, lathe([[0, 0.002], [0.036, 0.002], [0.041, 0.01], [0.041, 0.09], [0.037, 0.09], [0.036, 0.02], [0, 0.018]], 18, { fine: true }), [0.84, top, 0.5], [0, 0, 0], 1, '#7C6A56');
   d.put(f.glaze, bent([[0.038, 0.072, 0], [0.07, 0.066, 0], [0.068, 0.03, 0], [0.038, 0.024, 0]], 0.0055, 7, 5), [0.84, top, 0.5], [0, 0.7, 0], 1, '#7C6A56');
@@ -970,7 +971,7 @@ function watcher({ pile, soft, f }) {
   soft.put(x - DRUM.x, DRUM.d - d, 1.1, 1.2);
   const up = (y) => 0.27 - (y - 0.06) * 0.34;         // the back's line: how far forward it is at a height
   for (const s of [-0.24, 0.24]) {
-    for (const [a, b, w, t] of [[[s, 0.06, up(0.06)], [s, 1.5, up(1.5)], 0.034, 0.062], [[s, 0.06, -0.36], [s, 1.16, up(1.16) - 0.03], 0.03, 0.045], [[s, 0.13, up(0.13)], [s, 0.13, -0.33], 0.026, 0.04], [[s * 0.92, 0.6, 0.3], [s * 0.92, 0.36, up(0.36)], 0.026, 0.036]]) rail(c, f.walnut, a, b, w, t);
+    for (const [a, b, w, t] of [[[s, 0.06, up(0.06)], [s, 1.5, up(1.5)], 0.034, 0.062], [[s, 0.06, -0.36], [s, 1.16, up(1.16) - 0.03], 0.03, 0.045], [[s, 0.13, up(0.13)], [s, 0.13, -0.33], 0.026, 0.04], [[s * 0.92, 0.6, 0.3], [s * 0.92, 0.36, up(0.36)], 0.026, 0.036]]) for (const flip of [0, 1]) rail(c, f.walnut, flip ? b : a, flip ? a : b, w, t);
     for (const z of [up(0.06), -0.36]) c.put(f.brass, lathe([[0, 0], [0.024, 0.004], [0.03, 0.026], [0.02, 0.05], [0.012, 0.08]], 12), [s, 0, z]);
     c.put(f.brass, lathe([[0.024, -0.03], [0.024, 0.03]], 12), [s, 1.5, up(1.5)], [0, 0, Math.PI / 2]);
   }
@@ -1081,8 +1082,8 @@ function upstairs(kit) {
   const [tx, , tz] = on(5.28, STANDING.orrery), t0 = pile.on([tx, y, tz]);
   t0.put(f.walnut, lathe([[0.2, 0], [0.2, 0.03], [0.06, 0.09], [0.07, 0.36], [0.04, 0.54], [0.08, 0.66], [0.27, 0.695], [0.28, 0.72], [0.27, 0.735], [0, 0.735]], 22, { fine: true }));
   t0.put(f.brass, lathe([[0.1, 0.735], [0.1, 0.75], [0.04, 0.77], [0.016, 0.8], [0.012, 1.1]], 18));
-  t0.put(glow, lathe([[0, 1.07], [0.045, 1.085], [0.065, 1.13], [0.045, 1.175], [0, 1.19]], 20, { fine: true }));
-  const arms = [[0.11, 0.014, '#C8B8A0', 1.0], [0.155, 0.018, '#E8C890', 0.62], [0.2, 0.021, '#7AB0F0', 0.4], [0.25, 0.028, '#E0A060', 0.18]].map(([long, size, tone, speed], k) => {
+  t0.put(glow, lathe([[0, 1.07], [0.032, 1.08], [0.053, 1.1], [0.0605, 1.13], [0.053, 1.16], [0.032, 1.18], [0, 1.19]], 16, { fine: true }));
+  const arms = [[0.11, 0.014, '#6E6256', 1.0], [0.155, 0.018, '#8A6230', 0.62], [0.2, 0.021, '#1E4A86', 0.4], [0.25, 0.028, '#8A4A1C', 0.18]].map(([long, size, tone, speed], k) => {
     const g = new THREE.Group(); g.position.set(tx, y + 0.84 + k * 0.045, tz); drum.add(g);
     const p = stack(g), h = 0.29 - k * 0.045;
     p.put(f.brass, lathe([[0.02, -0.012], [0.024, 0], [0.02, 0.012]], 12));
@@ -1299,7 +1300,7 @@ function clockFace(pen, w, h) {
   pen.strokeStyle = pen.fillStyle = '#1A1410';
   for (const r of [122, 104, 34]) { pen.lineWidth = 1.6; pen.beginPath(); pen.arc(w / 2, h / 2, r, 0, TAU); pen.stroke(); }
   for (let k = 0; k < 120; k += 1) { const a = (k / 120) * TAU, q = k % 5 ? 114 : 106; pen.beginPath(); pen.moveTo(w / 2 + Math.sin(a) * q, h / 2 - Math.cos(a) * q); pen.lineTo(w / 2 + Math.sin(a) * 122, h / 2 - Math.cos(a) * 122); pen.stroke(); }
-  ['XXIV', 'II', 'IV', 'VI', 'VIII', 'X', 'XII', 'XIV', 'XVI', 'XVIII', 'XX', 'XXII'].forEach((word, k) => around(pen, word, w / 2, h / 2, 86, (k / 12) * TAU, '700 15px ' + SERIF, '#1A1410'));
+  ['XXIV', 'II', 'IV', 'VI', 'VIII', 'X', 'XII', 'XIV', 'XVI', 'XVIII', 'XX', 'XXII'].forEach((word, k) => around(pen, word, w / 2, h / 2, 86, (k / 12) * TAU, '700 12px ' + SERIF, '#1A1410'));
   engrave(pen, 'eagle', w / 2, h * 0.68, 20, { ink: '#5A4020' });
 }
 

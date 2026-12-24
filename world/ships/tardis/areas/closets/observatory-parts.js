@@ -175,7 +175,7 @@ export function finishes(light, plain) {
     enamel: made('#223C38', { map: coat, rough: 0.16 }),
     lime: made('#4A7078', { map: lime, bump: 0.35, rough: 0.6, dim: 0.35 }),
     night: made('#1C2C62', { map: lime, rough: 0.6 }),
-    hide: made('#D8CCC0', { map: dull, rough: 0.34 }),
+    hide: made('#D8CCC0', { map: dull, rough: 0.52 }),
     glaze: made('#FFFFFF', { rough: 0.14 }),
     paper: made('#E4D2A8', { rough: 0.85, own: '#0C0804' }),
   };
