@@ -606,6 +606,16 @@ test('every metal corridor door opens on a room that can be walked into and back
     while (deepest + 0.05 < c.deep && standAt(PLAN, on(deepest + 0.05)[0], on(deepest + 0.05)[2], LEVEL, true)) deepest += 0.05;
     assert.ok(deepest >= 1.2, `${id}: walked ${deepest.toFixed(2)} m in`);
     walkThereAndBack([on(-2.4), on(-1.0), on((c.from ?? -0.25) + 0.05), on(0.4), on(deepest)]);
+    // Straight ahead with W held, in from up to 35 cm to either side of the door's middle, and out again.
+    for (const side of [-0.35, -0.2, 0, 0.2, 0.35]) for (const way of [1, -1]) {
+      const from = way > 0 ? -1.4 : c.w + 0.62;
+      let feet = { x: c.at[0] + c.in[0] * from - c.in[1] * side, y: LEVEL, z: c.at[1] + c.in[1] * from + c.in[0] * side };
+      if (!standAt(PLAN, feet.x, feet.z, LEVEL, true)) continue;
+      const standing = (x, z) => standAt(PLAN, x, z, feet.y, true);
+      const along = () => (feet.x - c.at[0]) * c.in[0] + (feet.z - c.at[1]) * c.in[1];
+      for (let i = 0; i < 120 && way * along() < (way > 0 ? c.w + 0.5 : 1.2); i += 1) feet = walkStep(feet, way * c.in[0] * 5.5 / 60, way * c.in[1] * 5.5 / 60, standing, PLAN) ?? feet;
+      assert.ok(way * along() >= (way > 0 ? 1.0 : 0.9), `${id}: walking ${way > 0 ? 'in' : 'out'} ${side} m to one side stops ${along().toFixed(2)} m from the leaf's line`);
+    }
     // Every floor of the room, on every storey, is walked to from the corridor, none of it only looked at.
     const STEP = 0.2;
     const key = (i, j, y) => `${i},${j},${Math.round((y - LEVEL) / 0.9)}`;
@@ -1025,6 +1035,24 @@ test('each room behind a sonic door has at most 60,000 triangles', async () => {
     });
     assert.ok(triangles <= 60000, `${id}: ${triangles} triangles`);
   }
+});
+
+test('the shaft and the rooms that stand in its space are never drawn together', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const { controls: doors, idle } = await import('./areas/corridors.js');
+  const inner = spec.interior.build(new THREE.Scene());
+  const parts = inner.corridors;
+  parts.tool = true;
+  parts.zone = 'west';
+  const room = parts.rooms['tardis-door-observatory'].room.group;
+  assert.ok(parts.shaft.visible && !room.visible, 'shut: the shaft alone');
+  doors.find((control) => control.id === 'door-observatory').move(1, parts, { count: 1 });
+  assert.ok(!parts.shaft.visible && room.visible, 'open, from the corridor: the room alone');
+  idle(1, parts, { zone: 'hall' }, inner);
+  assert.ok(parts.shaft.visible && !room.visible, 'from the hub: the shaft alone');
+  idle(2, parts, { zone: 'west' }, inner);
+  assert.ok(!parts.shaft.visible && room.visible);
+  LATCH.observatory = 0;
 });
 
 // The brass plates over the crossings' mouths are read whole: from where one stands facing them, no
