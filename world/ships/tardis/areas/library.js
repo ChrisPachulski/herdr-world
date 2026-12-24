@@ -1008,7 +1008,7 @@ function ladder(room, m) {
   const foot = (side) => [side * 0.26, -tall, -LADDER.run];
   const head = (side) => [side * 0.22, 0.05, 0];
   for (const side of [-1, 1]) {
-    strut(pile, m.wood, foot(side), head(side), 0.055, 0.035);
+    strut(pile, m.ladder, foot(side), head(side), 0.055, 0.035);
     pile.put(m.brass, CUBE, [side * 0.22, 0.04, 0.03], [0, 0, 0], [0.03, 0.1, 0.08]);
     pile.put(m.iron, POST.clone().rotateZ(Math.PI / 2), [side * 0.27, -tall + 0.05, -LADDER.run], [0, 0, 0], [0.03, 0.05, 0.05]);
   }
@@ -1018,7 +1018,7 @@ function ladder(room, m) {
     const z = -LADDER.run * (1 - s);
     const half = 0.26 - 0.04 * s;
     pile.put(m.brass, POST.clone().rotateZ(Math.PI / 2), [0, y, z], [0, 0, 0], [half * 2, 0.016, 0.016]);
-    pile.put(m.wood, CUBE, [0, y - 0.015, z], [0, 0, 0], [half * 2, 0.012, 0.06]);
+    pile.put(m.ladder, CUBE, [0, y - 0.015, z], [0, 0, 0], [half * 2, 0.018, 0.07]);
   }
   pile.done();
   return group;
@@ -1651,17 +1651,30 @@ function spiral(pile, m) {
   const step = TAU / 14;
   const end = Math.PI;                              // the top tread points south, to the gallery over the stair
   const reach = SPIRAL.r;
-  pile.put(m.brass, POST, [x, (LEVEL + DECK2 + 1.0) / 2, z], [0, 0, 0], [0.07, DECK2 + 1.0 - LEVEL, 0.07]);
+  // The newel: a fluted bronze shaft on a stepped foot, a turned collar where every fourth
+  // tread meets it, and a ball on its head.
+  const shaft = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true);
+  const ring = shaft.attributes.position;
+  for (let i = 0; i < ring.count; i += 1) {
+    if (Math.round((Math.atan2(ring.getX(i), ring.getZ(i)) / TAU) * 24) % 2) ring.setXYZ(i, ring.getX(i) * 0.8, ring.getY(i), ring.getZ(i) * 0.8);
+  }
+  const fluted = shaft.toNonIndexed();
+  fluted.computeVertexNormals();
+  pile.put(m.newel, fluted, [x, (LEVEL + DECK2 + 1.0) / 2, z], [0, 0, 0], [0.072, DECK2 + 1.0 - LEVEL, 0.072]);
+  const collar = new THREE.LatheGeometry([[0.07, -0.08], [0.08, -0.035], [0.104, 0], [0.08, 0.035], [0.07, 0.08]].map(([r, h]) => new THREE.Vector2(r, h)), 10);
+  for (let i = 1; i < steps; i += 4) pile.put(m.brass, collar, [x, LEVEL + (i + 0.5) * rise, z]);
+  pile.put(m.brass, new THREE.CylinderGeometry(0.1, 0.17, 0.12, 10), [x, LEVEL + 0.06, z]);
+  pile.put(m.brass, BALL, [x, DECK2 + 1.08, z], [0, 0, 0], [0.11, 0.11, 0.11]);
   const rail = [];
   for (let i = 0; i < steps; i += 1) {
     const a = end - (steps - 1 - i) * step;
     const y = LEVEL + (i + 1) * rise;
     const [s, c] = [Math.sin(a), Math.cos(a)];
     pile.put(m.oak, WEDGE, [x, y - 0.03, z], [0, a, 0], [reach, 0.05, reach]);
-    pile.put(m.brass, POST, [x + s * (reach - 0.05), y + 0.45, z + c * (reach - 0.05)], [0, 0, 0], [0.012, 0.9, 0.012]);
+    pile.put(m.brass, SLIM, [x + s * (reach - 0.05), y + 0.45, z + c * (reach - 0.05)], [0, 0, 0], [0.012, 0.9, 0.012]);
     rail.push(new THREE.Vector3(x + s * (reach - 0.05), y + 0.92, z + c * (reach - 0.05)));
   }
-  pile.put(m.wood, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rail), 96, 0.03, 5), [0, 0, 0]);
+  pile.put(m.wood, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rail), 64, 0.03, 5), [0, 0, 0]);
   // The landing at the top, out to the gallery's edge.
   const edge = Z0 + LEDGE;
   pile.put(m.oak, CUBE, [x, DECK2 - 0.04, (z + edge) / 2 - 0.1], [0, 0, 0], [1.0, 0.08, z - edge + 0.2]);
@@ -1877,6 +1890,57 @@ function drawLattice(pen, w, h) {
   }
 }
 
+// The reading table's hide: green leather, mottled where hands have worn it, finely creased, with
+// a broad gold band, a fine line inside it, a run of tooled lozenges between and a fan in each corner.
+function drawHide(pen, w, h) {
+  const rand = dice(41);
+  pen.fillStyle = '#1C5234';
+  pen.fillRect(0, 0, w, h);
+  for (let k = 0; k < 150; k += 1) {
+    const [x, y, r] = [rand() * w, rand() * h, 40 + rand() * 130];
+    const patch = pen.createRadialGradient(x, y, 0, x, y, r);
+    patch.addColorStop(0, rand() < 0.5 ? 'rgba(62,122,76,0.2)' : 'rgba(6,28,16,0.24)');
+    patch.addColorStop(1, 'rgba(20,60,36,0)');
+    pen.fillStyle = patch;
+    pen.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  pen.lineWidth = 1;
+  for (let k = 0; k < 2600; k += 1) {
+    const [x, y, a] = [rand() * w, rand() * h, rand() * TAU];
+    pen.strokeStyle = rand() < 0.5 ? 'rgba(4,20,10,0.3)' : 'rgba(120,170,120,0.12)';
+    pen.beginPath();
+    pen.moveTo(x, y);
+    pen.lineTo(x + Math.cos(a) * 9, y + Math.sin(a) * 9);
+    pen.stroke();
+  }
+  const gold = '#E0B458';
+  pen.strokeStyle = gold;
+  for (const [inset, wide] of [[14, 9], [62, 4]]) {
+    pen.lineWidth = wide;
+    pen.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
+  }
+  pen.fillStyle = gold;
+  const lozenge = (x, y) => {
+    pen.beginPath();
+    pen.moveTo(x - 11, y);
+    pen.lineTo(x, y - 11);
+    pen.lineTo(x + 11, y);
+    pen.lineTo(x, y + 11);
+    pen.fill();
+  };
+  for (let x = 40; x <= w - 40; x += (w - 80) / 44) for (const y of [39, h - 39]) lozenge(x, y);
+  const down = Math.round((h - 80) / 33);
+  for (let k = 1; k < down; k += 1) for (const x of [39, w - 39]) lozenge(x, 40 + ((h - 80) * k) / down);
+  pen.lineWidth = 3;
+  for (const [x, y, from] of [[62, 62, 0], [w - 62, 62, Math.PI / 2], [w - 62, h - 62, Math.PI], [62, h - 62, -Math.PI / 2]]) {
+    for (const r of [34, 58, 82]) {
+      pen.beginPath();
+      pen.arc(x, y, r, from, from + Math.PI / 2);
+      pen.stroke();
+    }
+  }
+}
+
 // A rug's fringe: a woven band along the top, and tassels hanging from it, each a knot and its
 // strands, on nothing.
 function drawFringe(pen, w, h) {
@@ -1932,6 +1996,8 @@ export function build({ scene, zones, mats }) {
     rib: std('#7E8E5C', { rough: 0.4, metal: 0.5, flat: false, emissive: '#3A3A18', ei: 0.35 }),   // verdigris over gilt, catching the coffers' light
     oak: std('#7A4A26', { rough: 0.55 }),
     leather: std('#1E4A2C', { rough: 0.6 }),
+    ladder: std('#8A5028', { rough: 0.34, emissive: '#5A3014', ei: 0.42 }),   // waxed oak, not black against the shelves
+    newel: std('#8E6230', { rough: 0.3, metal: 0.7, flat: false }),
     chair: std(LOW ? '#5A1A14' : '#FFFFFF', { rough: 0.45, flat: false }),
     marble: std('#4A2E1A', { rough: 0.45, metal: 0.25 }),       // the fire's surround: dark polished wood with a bronze sheen, not pale stone
     soot: std('#140C08', { rough: 1 }),
@@ -2017,6 +2083,8 @@ export function build({ scene, zones, mats }) {
   worn(m.rib, { grime: 0.45, mirror: 0.35, low: 0 });
   worn(m.chair, { grime: 0.25, mirror: 0.25, relief: 0.35 });
   worn(m.leather, { grime: 0.3, mirror: 0.2 });
+  worn(m.ladder, { grime: 0.3, mirror: 0.25 });
+  worn(m.newel, { grime: 0.35, mirror: 0.75, relief: 0.1 });
   worn(m.marble, { grime: 0.2, mirror: 0.3 });
   worn(m.gilt, { grime: 0.25, mirror: 0.7, relief: 0.1 });
   worn(m.brass, { grime: 0.2, mirror: 0.8, relief: 0.1 });
@@ -2079,6 +2147,16 @@ export function build({ scene, zones, mats }) {
   rug.position.set(0, LEVEL + 0.008, 0);
   rug.name = 'tardis-library-rug';
   desk.add(rug);
+  // The table's top: green hide, mottled and creased, tooled round its edge in gold and polished.
+  if (!LOW) {
+    const hide = canvasTex(1536, Math.round((1536 * (TABLE.half[1] * 2 - 0.24)) / (TABLE.half[0] * 2 - 0.24)), drawHide);
+    hide.anisotropy = 8;
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(TABLE.half[0] * 2 - 0.24, TABLE.half[1] * 2 - 0.24).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ map: hide, emissiveMap: hide, emissive: '#FFFFFF', emissiveIntensity: 0.1, roughness: 0.32, metalness: 0.05, envMap: m.brass.envMap ?? null, envMapIntensity: 0.3 }));
+    top.position.set(0, BOARD + 0.005, 0);
+    top.name = 'tardis-library-hide';
+    desk.add(top);
+  }
   // Its fringe: knotted cream wool off both its short ends, lying on the boards.
   if (!LOW) {
     const wool = canvasTex(1024, 64, drawFringe);
