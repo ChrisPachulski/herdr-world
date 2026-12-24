@@ -5,7 +5,6 @@
 import { THREE, std, basic, canvasTex, lighting, panel, tiling, shadows, shell, heap, scatter, FLOOR_UP } from './kit.js';
 import { metal } from '../../worn.js';
 import { TAU, disc, roundel } from '../../kit.js';
-import { HALLS } from '../../plan.js';
 import { MAKES, NOISE, shoes, tallOf } from './kitchen-boots.js';
 import { furnish, turned } from './kitchen-things.js';
 
@@ -925,12 +924,6 @@ export function build(ctx) {
   blot.done();
   const eyeAt = [0, 1.7, -0.5];
   const shared = boots.done(room, eyeAt);
-  // The shaft off the hub runs up through where this hall stands. Neither is ever seen from the other,
-  // so while the feet are in here the hub's zone is not drawn, and while they are by the hub this is not.
-  const inside = new THREE.Group();
-  inside.add(...room.children);
-  room.add(inside);
-  let hub = null;
 
   // The fire gutters, the lamps breathe, the rain runs; now and then the sky over the hills lights up.
   const base = lit.lamps.map((tint) => tint.clone());
@@ -946,10 +939,7 @@ export function build(ctx) {
       const feet = drive?.feet;
       if (!feet) return;
       seen.set(feet.x, feet.y + 1.7, feet.z).applyMatrix4(ctx.toRoom);
-      if (!hub) { let top = room; while (top.parent) top = top.parent; hub = top.getObjectByName('zone:hall'); }
       const here = seen.z < 0.6 && seen.z > -D1 && seen.x > W0 && seen.x < W1;
-      if (hub && here) hub.visible = false;                                                     // the ship settles anew each frame what is drawn, so it is back at the first step outside
-      inside.visible = here || feet.z < HALLS.loopEast[0][1] + 0.4;
       facing.set(-Math.sin(feet.yaw ?? 0), 0, -Math.cos(feet.yaw ?? 0)).transformDirection(ctx.toRoom);
       if (here && (seen.distanceToSquared(was) > 0.06 || facing.dot(faced) < 0.98)) { was.copy(seen); faced.copy(facing); shared.sort(seen.toArray(), [facing.x, facing.z]); }
     },
