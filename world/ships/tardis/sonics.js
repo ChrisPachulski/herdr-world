@@ -334,7 +334,7 @@ export const SONICS = [
     voice: { loud: 0.17, wave: 'square', from: 1380, to: 1380, warble: [16, 300], chatter: [16, 0.4], band: [1700, 3] } },
   { id: 'burnt', of: 'The Tenth Doctor', what: 'first sonic, burnt out on an X-ray machine', make: () => modern({ ...closed, glaze: F.oldGlaze, metal: F.worn, cage: F.worn }), light: '#FF9A3A', glass: '#5A4632', out: [5, 5], bent: 0.05, char: 1,
     voice: { loud: 0.54, wave: 'sawtooth', from: 980, to: 520, warble: [13, 240], chatter: [23, 0.95], band: [1500, 1.6], splutter: true } },
-  { id: 'eighth', of: 'The Eighth Doctor', make: film, light: '#FF2450', glass: '#B00E2A', out: [0, 34],
+  { id: 'eighth', of: 'The Eighth Doctor', make: film, key: 0.45, light: '#FF2450', glass: '#B00E2A', out: [0, 34],
     voice: { loud: 0.33, wave: 'triangle', from: 1240, to: 1760, warble: [24, 260], chatter: [24, 0.45], band: [2200, 2.4] } },
   { id: 'third', of: 'The Third Doctor', make: () => classic(pertwee), light: '#FFB42E', glass: '#6E1224', slide: 9,
     voice: { loud: 0.17, wave: 'sine', from: 720, to: 980, warble: [9, 260], chatter: [36, 0.3], band: [1100, 1.4] } },
@@ -829,7 +829,7 @@ function sew(cloth, spec, set, thread) {
     const drape = across < ROUND ? 1 : Math.exp(-(((across - ROUND) / 0.013) ** 2));
     const held = smooth(-set.down - 0.016, -set.down - 0.003, s) * smooth(0, 0.012, edge);
     const gape = 0.003 * smooth(-0.03, 0, up) * Math.max(0, 1 - ((x - x0) / half) ** 2);
-    return Math.max(flat, (crown + 0.0012 - z) * drape * held) + gape;
+    return Math.max(flat, (crown + 0.0026 - z) * drape * held) + gape;
   };
   const lamp = (x, y) => 1 + spec.lit * (1 - smooth(0, 0.1, Math.hypot(x - x0, (y - y0) * 0.72)));
   const piles = new Map();
@@ -862,7 +862,7 @@ function sew(cloth, spec, set, thread) {
           if (piece.length < 3) continue;
           for (const p of piece = piece.map((q) => [...q])) p[1] += slant * (p[0] - x0);
           const middle = [0, 1, 2].map((k) => piece.reduce((sum, p) => sum + p[k], 0) / piece.length);
-          if (middle[2] < cloth.top(middle[0], middle[1]) - 0.009) continue;              // cloth under other cloth
+          if (middle[2] < Math.min(cloth.top(middle[0] - 0.005, middle[1]), cloth.top(middle[0], middle[1]), cloth.top(middle[0] + 0.005, middle[1])) - 0.009) continue;   // cloth under other cloth, but not beside its edge
           const out = pileOf(mesh);
           const dressed = piece.map((p) => dress(p));
           for (let k = 1; k < piece.length - 1; k += 1) for (const c of [0, k, k + 1]) corner(out, piece[c], ...dressed[c]);
@@ -1012,16 +1012,25 @@ function settle(f, item) {
   if (item.real) return;
   const { frame, meshes, real, host } = wearer(f.home, f.wardrobe, item.pocket);
   if (!real && item.sewn) return;
-  const cloth = clothAt(frame, meshes, item.pocket.at);
+  // A hand-built stand-in is narrower than the garment it stands for: there the pocket moves in from
+  // its edge until there is cloth under all of it.
+  let spec = item.pocket;
+  let cloth = clothAt(frame, meshes, spec.at);
+  for (let k = 0; !real && k < 8; k += 1) {
+    const [x, y] = spec.at;
+    if ([y, y - 0.09].every((up) => cloth.top(x + Math.sign(x) * PATCH[0] * 0.55, up) > -0.9)) break;
+    spec = { ...spec, at: [x - Math.sign(x) * 0.012, y] };
+    cloth = clothAt(frame, meshes, spec.at);
+  }
   if (!cloth.faces.length) return;
-  item.set = lie(cloth, item.pocket, { ...item.made, wide: item.sonic.slide || item.sonic.id === 'eighth' ? 14.8 : 10.4 });
+  item.set = lie(cloth, spec, { ...item.made, wide: item.sonic.slide || item.sonic.id === 'eighth' ? 14.8 : 10.4 });
   const spent = f.scene?.userData?.spent;
   if (item.sewn) {
     if (spent?.eggs !== undefined) spent.eggs -= count(item.sewn);
     item.sewn.traverse((mesh) => { if (mesh.isMesh) { mesh.geometry.dispose(); mesh.material.dispose(); } });
     item.sewn.removeFromParent();
   }
-  item.sewn = sew(cloth, item.pocket, item.set, item.pocket.thread);
+  item.sewn = sew(cloth, spec, item.set, spec.thread);
   item.sewn.name = `wardrobe-pocket-${item.sonic.id}`;
   item.sewn.matrixAutoUpdate = false;
   host.updateWorldMatrix(true, false);
@@ -1280,11 +1289,13 @@ export function carried(t, f, drive, inner) {
   f.buzz = f.held && at >= 0 && at < 1 ? smooth(0, 0.08, at) * (1 - smooth(0.75, 1, at)) * (f.fails ? 0.45 : 1) : 0;
 
   f.blend = 0;
+  let fitted = false;
   for (const item of Object.values(f.items)) {
     const { made, sonic } = item;
-    if (!item.real && !(t < (item.next ?? 0))) {
+    if (!item.real && !fitted && !(t < (item.next ?? 0))) {
       item.next = t + 0.3;
       settle(f, item);
+      fitted = item.real;                           // one to a frame, some 15 ms each
     }
     const want = f.held === item;
     if (want !== item.want) {
@@ -1310,7 +1321,7 @@ export function carried(t, f, drive, inner) {
       made.halo.visible = !far;
       if (item.sewn) item.sewn.visible = !far;
     }
-    const color = made.light(level, item.worked, 1.5 - 0.8 * item.blend);
+    const color = made.light(level, item.worked, (1.5 - 0.8 * item.blend) * (sonic.key ?? 1));
     // Carried out of the wardrobe, it goes with the owner into whatever zone they are in.
     const zone = item.blend > 0 && drive.zone ? f.zones[drive.zone] ?? f.home : f.home;
     if (made.group.parent !== zone) zone.add(made.group);
