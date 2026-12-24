@@ -948,7 +948,7 @@ const FALLS = { hall: [2.1, 1.9, 1.55, 0], west: [2.5, 1.0, 0.32, 0.8], east: [1
 // Each corridor's own look over the shared surfaces, as the targets have it: what its board's and its
 // floor's colours are multiplied by, how much its frames are dimmed, its ceiling lamps' glass, and the walls' light in its floor.
 const LOOKS = {
-  hall: { wall: [1.15, 1.05, 0.98], floor: [0.42, 0.5, 0.56], film: [0.06, 0.075, 0.06] },
+  hall: { wall: [1.2, 0.94, 1.12], floor: [0.42, 0.5, 0.56], film: [0.06, 0.075, 0.06] },
   west: { wall: [0.84, 0.74, 0.64], floor: [0.68, 0.6, 0.56], film: [0.06, 0.03, 0.013] },
   east: { wall: [1.04, 0.95, 0.88], floor: [0.86, 1.02, 1.14], film: [0.085, 0.09, 0.056] },
   loopWest: { wall: [0.84, 0.66, 0.56], floor: [0.92, 0.8, 0.8], film: [0.06, 0.029, 0.017], glass: '#FFB4BC', frame: 0.72 },
@@ -1289,7 +1289,7 @@ function dressed(at, line, round, bays, clear, frames, lampBy) {
           const side = [-st.ahead[1], st.ahead[0]];
           const k = (u - wall.u[0]) / (wall.u[1] - wall.u[0]);
           const [s, h] = [wall.a[0] + (wall.b[0] - wall.a[0]) * k, wall.a[1] + (wall.b[1] - wall.a[1]) * k];
-          if (wall.a[1] < 0.01 || wall.b[1] < 0.01) if (clear.some((c) => Math.abs(c - v) < 0.2 + 1.2 * r)) continue;
+          if (wall.a[1] < 0.01 || wall.b[1] < 0.01) if (clear[wall.a[0] < 0 ? 0 : 1].some((c) => Math.hypot(c - v, u - (wall.u[0] + wall.u[1]) / 2) < 0.29 + 1.2 * r)) continue;
           const out = new THREE.Vector3(side[0] * wall.n[0], wall.n[1], side[1] * wall.n[0]);
           const along = new THREE.Vector3(st.ahead[0], 0, st.ahead[1]);
           const m = new THREE.Matrix4().makeBasis(along, out, new THREE.Vector3().crossVectors(along, out)).setPosition(st.x + side[0] * s, st.y + h, st.z + side[1] * s);
@@ -1342,7 +1342,22 @@ function tube(at, points, o = {}) {
   // The points a lamp hangs at, between the frames, and the one nearest `along` the corridor, only
   // ahead of there (1) or behind (-1) where asked.
   const lit = line.filter((st, i) => i > 0 && i < line.length - 1 && !st.corner && !framed[i] && !bays.some((b) => Math.abs(st.along - b.at) < (b.half ?? 0.85) + 0.3));
-  const hangs = lit.map((st) => [st.x, st.y + ROOF[1] - HANG, st.z]);
+  // The lamps slide along from there, clear of the roundels' dishes on the board behind them: the
+  // ceiling's and each lower wall's, by as little as will do.
+  const slid = (st, u, r) => {
+    if (plain) return 0;
+    const gap = (d) => Math.min(...DISHES.map(([dx, dy, dish]) => {
+      const off = (a, per) => a - per * Math.round(a / per);
+      return Math.hypot(off(u - dx, TILE[0]), off(st.along + d - dy, TILE[1])) - 1.2 * dish - r;
+    }));
+    const most = EVERY - DEEP / 2 - r - 0.03;
+    let best = 0;
+    for (let k = 1; k <= 24 && gap(best) < 0.03; k += 1) for (const d of [(k / 24) * most, (-k / 24) * most]) if (gap(d) > gap(best) + 1e-6) best = d;
+    return best;
+  };
+  const middle = (wall) => (wall.u[0] + wall.u[1]) / 2;
+  const slides = new Map(lit.map((st) => [st, { top: slid(st, middle(round[3]), 0.3), low: [slid(st, middle(round[0]), 0.33), slid(st, middle(round[round.length - 1]), 0.33)] }]));
+  const hangs = lit.map((st) => [st.x + st.ahead[0] * slides.get(st).top, st.y + ROOF[1] - HANG, st.z + st.ahead[1] * slides.get(st).top]);
   at.hung.push(...hangs);
   const lampBy = (along, way = 0) => {
     let best = null;
@@ -1403,12 +1418,14 @@ function tube(at, points, o = {}) {
       if (bare) at.pile.put(kit.ochre, PLATES, [st.x, st.y, st.z], [0, turn, 0]);
       return;
     }
-    at.pile.put(kit.highLens, LENS, [st.x, st.y + ROOF[1] - 0.03, st.z]);   // a warm ribbed lens sunk in its hood (46, 51)
-    if (!plain) at.pile.put(kit.overhead, CEILING_POOL, [st.x, st.y + ROOF[1] - 0.004, st.z]);
-    at.pile.put(kit.bronze, HOOD, [st.x, st.y + ROOF[1] - 0.002, st.z]);
-    if (!plain) at.pile.put(kit.cone, CONE, [st.x, st.y + ROOF[1] - 0.05 - CONE_HIGH / 2, st.z]);
+    const slide = slides.get(st) ?? { top: 0, low: [0, 0] };
+    const [hx, hz] = [st.x + st.ahead[0] * slide.top, st.z + st.ahead[1] * slide.top];
+    at.pile.put(kit.highLens, LENS, [hx, st.y + ROOF[1] - 0.03, hz]);   // a warm ribbed lens sunk in its hood (46, 51)
+    if (!plain) at.pile.put(kit.overhead, CEILING_POOL, [hx, st.y + ROOF[1] - 0.004, hz]);
+    at.pile.put(kit.bronze, HOOD, [hx, st.y + ROOF[1] - 0.002, hz]);
+    if (!plain) at.pile.put(kit.cone, CONE, [hx, st.y + ROOF[1] - 0.05 - CONE_HIGH / 2, hz]);
     if (o.floor !== false && bare) at.pile.put(plain ? kit.poolPlain : kit.pool[i % 3], SPILL, [st.x, st.y + 0.012, st.z]);
-    at.shine.push([st.x, st.y + ROOF[1] - 0.05, st.z, 1.0, 1.0, 0.86, 0.66]);
+    at.shine.push([hx, st.y + ROOF[1] - 0.05, hz, 1.0, 1.0, 0.86, 0.66]);
     at.sum[0] += st.x;
     at.sum[1] += st.z;
     at.sum[2] += 1;
@@ -1420,18 +1437,19 @@ function tube(at, points, o = {}) {
       const up = across.clone().multiplyScalar((k * (WAIST[0] - FLOOR)) / slant).add(new THREE.Vector3(0, WAIST[1] / slant, 0));
       const side = new THREE.Vector3().crossVectors(up, face);
       const s = (k * (FLOOR + WAIST[0])) / 2;
-      const m = new THREE.Matrix4().makeBasis(side, up, face).setPosition(st.x + across.x * s + face.x * 0.01, st.y + WAIST[1] / 2 + face.y * 0.01, st.z + across.z * s + face.z * 0.01);
+      const [lx, lz] = [0, 1].map((i) => (i ? st.z : st.x) + st.ahead[i] * slide.low[k < 0 ? 0 : 1]);
+      const m = new THREE.Matrix4().makeBasis(side, up, face).setPosition(lx + across.x * s + face.x * 0.01, st.y + WAIST[1] / 2 + face.y * 0.01, lz + across.z * s + face.z * 0.01);
       at.pile.put(kit.lowLens, LOW.clone().applyMatrix4(m), [0, 0, 0]);
       if (!plain) at.pile.put(kit.halo, HALO.clone().applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.007))), [0, 0, 0]);   // on the board round the lamp, dying away within its width
       at.pile.put(kit.bronze, LOW_HOOD.clone().applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.008))), [0, 0, 0]);
       // Its light lying soft on the floor beside it, drawn out along the corridor.
-      const foot = [st.x + across.x * k * (FLOOR - 0.45), st.y + 0.014, st.z + across.z * k * (FLOOR - 0.45)];
+      const foot = [lx + across.x * k * (FLOOR - 0.45), st.y + 0.014, lz + across.z * k * (FLOOR - 0.45)];
       const along = new THREE.Vector3(-across.z, 0, across.x);
       if (!plain && o.floor !== false) at.pile.put(kit.patch, PATCH.clone().applyMatrix4(new THREE.Matrix4().makeBasis(along, new THREE.Vector3(0, 1, 0), across).setPosition(...foot)), [0, 0, 0]);
       at.shine.push([m.elements[12], m.elements[13], m.elements[14], 0.35, 0.7, 1.0, 0.62]);
     }
   });
-  if (!plain && !o.every) dressed(at, line, round, bays, lit.map((st) => st.along), frameAlong, lampBy);
+  if (!plain && !o.every) dressed(at, line, round, bays, [-1, 1].map((k) => lit.map((st) => st.along + slides.get(st).low[k < 0 ? 0 : 1])), frameAlong, lampBy);
   for (const b of bays) bay(at, line, b);
   return line;
 }

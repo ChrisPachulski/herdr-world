@@ -884,10 +884,32 @@ function waterMaterial(lamps) {
       // The tiled walls at height y, their bands of green and the roundel frieze.
       vec3 tiles(float y, float along) {
         vec3 c = vec3(0.86, 0.80, 0.68);
-        if (y < FLOOR + 0.2 || abs(y - (SPRING - 0.08)) < 0.08) c = vec3(0.10, 0.32, 0.28);
+        if (y < FLOOR + 1.2 || abs(y - (SPRING - 0.08)) < 0.08) c = vec3(0.05, 0.30, 0.28);   // the green wainscot, and the cornice
         if (abs(y - (FLOOR + 1.35)) < 0.14) c = mix(vec3(0.86, 0.80, 0.68), vec3(0.85, 0.5, 0.2), step(length(vec2(fract(along / 0.28) - 0.5, (y - FLOOR - 1.35) / 0.28)), 0.3));
         float pilaster = 1.0 - step(0.15, abs(mod(along - RIBS.x + RIBS.y * 0.5, RIBS.y) - RIBS.y * 0.5));
         return mix(c, vec3(0.88, 0.84, 0.74), pilaster * 0.8);
+      }
+
+      // A peacock arch laid over the wall c, u from the arch's middle and at height y: its panel and gilt edge.
+      vec3 arched(vec3 c, float u, float y) {
+        float up = y - FLOOR - ${f(NICHE.sill)};
+        float r = up > ${f(NICHE.spring)} ? length(vec2(u, up - ${f(NICHE.spring)})) : abs(u);
+        if (up < 0.0 || r > ${f(NICHE.half + 0.11)}) return c;
+        return r > ${f(NICHE.half)} ? vec3(0.72, 0.52, 0.22) : vec3(0.08, 0.44, 0.44);
+      }
+
+      // The vault's coffers: teal, stepped in gold, a gold star in every other one and a ring between.
+      vec3 coffers(vec3 h) {
+        vec2 at = vec2(2.0 * (h.x - RIBS.x) / RIBS.y, ${f(COFFERS)} * (asin(clamp(abs(h.z - MIDZ) / BEND, 0.0, 1.0)) - ${f(LEAN[0])}) / ${f(LEAN[1] - LEAN[0])});
+        vec2 cell = floor(at);
+        vec2 q = fract(at) - 0.5;
+        float edge = max(abs(q.x), abs(q.y));
+        vec3 c = mix(vec3(0.02, 0.20, 0.26), vec3(0.05, 0.34, 0.38), smoothstep(0.3, 0.44, edge));
+        c = mix(c, vec3(0.62, 0.44, 0.18), smoothstep(0.44, 0.47, edge) + 0.5 * (1.0 - smoothstep(0.0, 0.02, abs(edge - 0.37))));
+        float r = length(q);
+        float star = r / (0.13 + 0.12 * pow(abs(cos(atan(q.y, q.x) * 4.0)), 6.0));
+        float mark = mod(cell.x + cell.y, 2.0) < 0.5 ? 1.0 - smoothstep(0.85, 1.05, star) : 1.0 - smoothstep(0.0, 0.03, abs(r - 0.24));
+        return mix(c, vec3(0.85, 0.66, 0.30), mark);
       }
 
       // What the bounced view meets, followed from the water out to the hall.
@@ -901,14 +923,15 @@ function waterMaterial(lamps) {
         float shade = 0.75 + 0.25 * smoothstep(FLOOR, SPRING, h.y);
         if (t == tc) {
           float rib = 1.0 - smoothstep(0.05, 0.1, abs(mod(h.x - RIBS.x + RIBS.y * 0.5, RIBS.y) - RIBS.y * 0.5));
-          vec3 c = vec3(0.70, 0.67, 0.58) * (0.6 + 0.4 * smoothstep(MIDZ - ${f(POOL.half[1] - 0.5)}, MIDZ, h.z) * smoothstep(MIDZ + ${f(POOL.half[1] - 0.5)}, MIDZ, h.z));
+          vec3 c = coffers(h) * (0.6 + 0.4 * smoothstep(MIDZ - ${f(POOL.half[1] - 0.5)}, MIDZ, h.z) * smoothstep(MIDZ + ${f(POOL.half[1] - 0.5)}, MIDZ, h.z));
           if (abs(h.z - MIDZ) < SKY && h.x > RIBS.x && h.x < ROOM.z - (RIBS.x - ROOM.x)) c = stars(h.xz);
           return mix(c, vec3(0.55, 0.42, 0.22), rib);
         }
         if (t == tx) {
           float top = vault(h.z) - FAN.z;
           if (abs(h.z - MIDZ) < FAN.x && h.y > FAN.y && h.y < top) return stars(h.zy);
-          return tiles(h.y, h.z) * shade;
+          float side = abs(h.z - MIDZ);
+          return arched(tiles(h.y, h.z), abs(side - 2.9) - 1.1, h.y) * shade;
         }
         if (h.z < MIDZ) {
           float r = length(vec2(h.x - MIDX, h.y - (FLOOR + 2.3)));
@@ -917,7 +940,9 @@ function waterMaterial(lamps) {
           float x = abs(h.x - MIDX);
           if (x < ARCH.x && (h.y < ARCH.y || length(vec2(x, h.y - ARCH.y)) < ARCH.x)) return vec3(0.22, 0.12, 0.06);
         }
-        return tiles(h.y, h.x) * shade;
+        vec3 wall = tiles(h.y, h.x);
+        if (abs(h.x - MIDX) > 1.9) wall = arched(wall, mod(h.x - RIBS.x, RIBS.y) - RIBS.y * 0.5, h.y);
+        return wall * shade;
       }
 
       void main() {
@@ -1038,12 +1063,12 @@ function causticMaterial() {
         q += 0.2 * vec2(sin(q.y * 2.1 + t * 0.6), sin(q.x * 1.8 - t * 0.5)) + 0.07 * vec2(sin(q.y * 5.3 - t * 0.8), sin(q.x * 4.7 + t * 0.7));
         vec2 a = cells(q, t * 0.7);
         vec2 b = cells(q * 1.7 + 3.1, t * 0.9);
-        float line = 1.0 - smoothstep(0.0, thin, a.x);
+        float line = pow(1.0 - smoothstep(0.0, thin * 2.2, a.x), 2.0);   // soft-edged, as light out of focus is, never a drawn line
         float glow = 1.0 - smoothstep(0.0, thin * 4.0, a.x);
         float knot = 1.0 - smoothstep(0.0, thin * 3.0, a.y);
         float fine = 1.0 - smoothstep(0.0, thin * 0.8, b.x);
         float sway = 0.55 + 0.45 * sin(q.x * 1.3 + q.y * 0.9 + t * 0.4) * sin(q.y * 1.1 - q.x * 0.7 - t * 0.3);   // brighter and fainter along the lines, as the surface focuses it
-        return (line * 0.9 + glow * 0.3 + knot * line * 1.1) * sway + fine * 0.2;
+        return (line * 0.55 + glow * 0.26 + knot * line * 1.0) * sway * sway * 1.15 + fine * 0.1;
       }
 
       void main() {
@@ -1067,7 +1092,7 @@ function causticMaterial() {
         vec2 mid = (water.xy + water.zw) * 0.5;
         vec2 span = (water.zw - water.xy) * 0.5;
         float away = length(max(abs(seen.xz - mid) - span, 0.0));
-        float strength = under ? 1.1 : 0.2 * exp(-away * 0.3) * smoothstep(surface + 0.4, surface + 2.5, seen.y) * (0.15 + 0.85 * smoothstep(${(SPRING - 0.3).toFixed(3)}, ${(SPRING + 0.4).toFixed(3)}, seen.y));   // on the vault, barely on the tiled walls (the target)
+        float strength = under ? 0.85 : 0.2 * exp(-away * 0.3) * smoothstep(surface + 0.4, surface + 2.5, seen.y) * (0.15 + 0.85 * smoothstep(${(SPRING - 0.3).toFixed(3)}, ${(SPRING + 0.4).toFixed(3)}, seen.y));   // on the vault, barely on the tiled walls (the target)
         // On the tiled walls the net itself, finer, thrown up off the water: strongest low down and
         // nearest the pool, gone by the cornice.
         if (!under) {
@@ -1413,12 +1438,12 @@ function springboard(room, pile, m) {
   const plinth = new THREE.CylinderGeometry(Math.SQRT1_2, Math.SQRT1_2 * 1.25, 1, 4, 1).rotateY(Math.PI / 4);
   pile.put(m.stone, plinth, [base[0], LEVEL + 0.25, base[1]], [0, 0, 0], [0.5, 0.5, 0.72]);
   pile.put(m.brass, CUBE, [base[0], LEVEL + 0.51, base[1]], [0, 0, 0], [0.56, 0.03, 0.76]);
-  for (const side of [-1, 1]) pile.put(m.iron, CUBE, [base[0] - 1.1, LEVEL + 0.22, base[1] + side * 0.27], [0, 0, side * 0.12], [0.06, 0.46, 0.06]);
-  pile.put(m.iron, CUBE, [base[0] - 1.1, LEVEL + 0.02, base[1]], [0, 0, 0], [0.4, 0.04, 0.62]);
+  for (const side of [-1, 1]) pile.put(m.green, CUBE, [base[0] - 1.1, LEVEL + 0.22, base[1] + side * 0.27], [0, 0, side * 0.12], [0.06, 0.46, 0.06]);
+  pile.put(m.green, CUBE, [base[0] - 1.1, LEVEL + 0.02, base[1]], [0, 0, 0], [0.4, 0.04, 0.62]);
   pile.put(m.brass, POST.clone().rotateX(Math.PI / 2), [base[0] - 1.1, LEVEL + 0.47, base[1]], [0, 0, 0], [0.06, 0.06, 0.62]);
   // The handrails' posts stand forward of the step up, so it is climbed clear of them.
-  for (const side of [-1, 1]) strut(pile, m.brass, [base[0] - 0.6, LEVEL, base[1] + side * 0.45], [base[0] - 0.6, LEVEL + 1.0, base[1] + side * 0.32], 0.03, 0.03, POST);
-  for (const side of [-1, 1]) strut(pile, m.brass, [base[0] - 0.6, LEVEL + 1.0, base[1] + side * 0.32], [base[0] - 1.8, LEVEL + 0.95, base[1] + side * 0.3], 0.03, 0.03, POST);
+  for (const side of [-1, 1]) strut(pile, m.polished, [base[0] - 0.6, LEVEL, base[1] + side * 0.45], [base[0] - 0.6, LEVEL + 1.0, base[1] + side * 0.32], 0.03, 0.03, POST);
+  for (const side of [-1, 1]) strut(pile, m.polished, [base[0] - 0.6, LEVEL + 1.0, base[1] + side * 0.32], [base[0] - 1.8, LEVEL + 0.95, base[1] + side * 0.3], 0.03, 0.03, POST);
   pile.put(m.stone, CUBE, [MOUNT.at[0], LEVEL + 0.14, MOUNT.at[1]], [0, 0, 0], [MOUNT.half[0] * 2, 0.28, MOUNT.half[1] * 2]);
   pile.put(m.mat, CUBE, [MOUNT.at[0], LEVEL + 0.283, MOUNT.at[1]], [0, 0, 0], [MOUNT.half[0] * 2 - 0.06, 0.006, MOUNT.half[1] * 2 - 0.06]);
   const board = new THREE.Group();
@@ -1585,7 +1610,7 @@ export function build({ scene, zones, mats }) {
     underlamp: lens(),    // warm yellow, drawn after the water so its green does not cool it (the target)
     halo: new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, drawHalo), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
     board: std('#8A5A2E', { rough: 0.35, emissive: '#2E1C0C', ei: 1 }),
-    mat: std('#2A5A8A', { rough: 0.9 }),
+    mat: std('#2F8486', { rough: 0.8, emissive: '#164446', ei: 1 }),   // teal, as the wainscot is
     towel: std('#F4F0E6', { rough: 1 }),
     towelBlue: std('#3A6AA0', { rough: 1 }),
     red: std('#C02A1E', { rough: 0.6 }),

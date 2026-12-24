@@ -245,7 +245,7 @@ function drawPanelGlow(seed) {
       const y = hash(seed * 9 + i * 1.9) * h;
       const r = (0.04 + 0.08 * hash(seed + i * 4.3)) * w;
       const patch = pen.createRadialGradient(x, y, 0, x, y, r);
-      patch.addColorStop(0, hash(i * 7.7 + seed) > 0.35 ? 'rgba(0,0,0,0.62)' : 'rgba(180,255,235,0.45)');  // crust over the light in patches, the light breaking through between (29, 43)
+      patch.addColorStop(0, hash(i * 7.7 + seed) > 0.35 ? 'rgba(0,0,0,0.4)' : 'rgba(150,225,195,0.25)');  // crust over the light in patches, the light breaking through between (29, 43)
       patch.addColorStop(1, 'rgba(0,0,0,0)');
       pen.fillStyle = patch;
       pen.fillRect(x - r, y - r, 2 * r, 2 * r);
@@ -266,7 +266,7 @@ function drawPanelGlow(seed) {
 // insets in brass frames and a dark crust round the rim (29, 43).
 function drawPanelBed(seed) {
   return (pen, w, h) => {
-    pen.fillStyle = '#35584C';
+    pen.fillStyle = '#5C8A76';
     pen.fillRect(0, 0, w, h);
     for (let i = 0; i < 360; i += 1) {
       const x = hash(seed * 7 + i * 2.1) * w;
@@ -274,7 +274,7 @@ function drawPanelBed(seed) {
       const r = (0.012 + 0.05 * hash(seed + i * 1.7)) * w;
       const blot = pen.createRadialGradient(x, y, 0, x, y, r);
       const pick = hash(i * 9.1 + seed);
-      blot.addColorStop(0, pick < 0.4 ? 'rgba(12,58,46,0.6)' : pick < 0.6 ? 'rgba(112,190,160,0.4)' : 'rgba(92,60,28,0.6)');
+      blot.addColorStop(0, pick < 0.4 ? 'rgba(30,84,68,0.45)' : pick < 0.72 ? 'rgba(134,196,168,0.4)' : 'rgba(92,60,28,0.5)');
       blot.addColorStop(1, 'rgba(0,0,0,0)');
       pen.fillStyle = blot;
       pen.fillRect(x - r, y - r, 2 * r, 2 * r);
@@ -1271,7 +1271,7 @@ function consoleUnit(root, mats) {
   // proud of the glass (19, 29, 30).
   // The set lights it from all round, so its own paint lifts it to the pale cream the frames show
   // where the room's amber pools and the rotor's green would leave it brown.
-  const collar = std('#DDB08C', { rough: 0.5, flat: false, emissive: '#D8AE80', ei: 0.22 });
+  const collar = std('#F2B48C', { rough: 0.5, flat: false, emissive: '#E8B080', ei: 0.26 });
   metal(collar, { scale: 3, grime: 0.85, chips: 0.035, bare: '#5A4A32', bareRough: 0.8, bareMetal: 0.1, relief: 0.45, dirt: '#3A2C1A' });  // aged cream: grime in the ribs and the cracks, chips through to dark (19, 29)
   collar.map = canvasTex(1024, 256, drawCollar);
   collar.map.wrapS = THREE.RepeatWrapping;
@@ -1321,11 +1321,11 @@ function consoleUnit(root, mats) {
   for (let k = 0; k < 6; k += 1) {
     const deck = deckOf(root, k);
     decks.push(deck);
-    const face = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.4, emissive: '#FFFFFF', emissiveIntensity: 1.25 });
+    const face = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.2, emissive: '#FFFFFF', emissiveIntensity: 1.1 });
     face.map = canvasTex(384, 236, drawPanelBed(k + 1));
     face.emissiveMap = canvasTex(384, 236, drawPanelGlow(k + 1));
     face.bumpMap = crustBump;
-    face.bumpScale = 4;
+    face.bumpScale = 1.3;
     deck.add(new THREE.Mesh(panelGeometry(-0.012), face));
     deck.add(new THREE.Mesh(panelGeometry(0.002), glass));
     faces.push(face);
@@ -1896,8 +1896,8 @@ function rotorColumn(root, mats) {
   // 2 times the glass's width, over a dark ribbed neck (31, 43).
   // Their cracks are laid flat across each plate, not dragged round it, and a dark gap stands
   // between the two over the neck.
-  const crazed = std('#F0CDAE', { rough: 0.45, flat: false, emissive: '#D8C6A0', ei: 0.3 });
-  crazed.map = canvasTex(256, 256, (pen, w, h) => drawDiscs(pen, w, h, '#C4CBB2'));   // the saucers a pale green-grey, the collar cream (31, 45)
+  const crazed = std('#FFBE98', { rough: 0.5, flat: false, emissive: '#F0B484', ei: 0.4 });   // warm enough to stay cream under the rotor's green
+  crazed.map = canvasTex(256, 256, (pen, w, h) => drawDiscs(pen, w, h, '#DACBA4'));   // the saucers cream, as the collar is: the rotor's own light greens them (31, 45, the target)
   crazed.emissiveMap = crazed.map;
   const saucer = (r, y) => {
     const mesh = lathe(root, [[0.02, y - 0.042], [r * 0.5, y - 0.044], [r * 0.75, y - 0.034], [r * 0.92, y - 0.014], [r, y - 0.002], [r * 0.96, y + 0.006], [r * 0.8, y + 0.024], [0.02, y + 0.036]], crazed, 64);   // tapering to a thin edge (45)
@@ -1964,12 +1964,12 @@ function rotorColumn(root, mats) {
   root.add(under);
   // Inside: six glass tubes round a bright core, each with its pistons, all turning slowly; the
   // lower pistons fall as the upper ones rise.
-  const crystal = basic('#43F2BE', { fog: false });
+  const crystal = basic('#43F2BE', { fog: false, opacity: 0.85, depthWrite: false });   // clear discs, the tubes showing through them (the target)
   // The tubes green-cyan glass lit from within, unlit by the room so the amber never pales them:
   // glowing face on and brighter and denser at their edges, so each of the six reads as its own
   // tube and the column still burns cyan, never one solid block (20, 31, 32).
   const tubeGlass = new THREE.ShaderMaterial({
-    uniforms: { tint: { value: new THREE.Color('#1FAF88') } },
+    uniforms: { tint: { value: new THREE.Color('#25C096') } },
     vertexShader: 'varying vec3 vNormal; varying vec3 vView; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vNormal = normalMatrix * normal; vView = -p.xyz; gl_Position = projectionMatrix * p; }',
     fragmentShader: 'uniform vec3 tint; varying vec3 vNormal; varying vec3 vView; void main() { float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vView))); float edge = rim * rim * rim; gl_FragColor = vec4(tint * (0.7 + 3.2 * edge), 0.24 + 0.6 * edge); }',
     transparent: true,
@@ -1988,6 +1988,15 @@ function rotorColumn(root, mats) {
   core.position.y = BASE + tall / 2;
   core.renderOrder = 1;
   spin.add(core);
+  // The core's bloom: a soft column of light round it, brightest through its middle and gone at its edge (the target).
+  const bloom = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, tall, 10, 1, true), new THREE.ShaderMaterial({
+    vertexShader: 'varying vec3 vNormal; varying vec3 vView; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vNormal = normalMatrix * normal; vView = -p.xyz; gl_Position = projectionMatrix * p; }',
+    fragmentShader: 'varying vec3 vNormal; varying vec3 vView; void main() { vec2 n = normalize(normalize(vNormal).xz); vec2 v = normalize(vView.xz); float f = max(dot(n, v), 0.0); gl_FragColor = vec4(vec3(0.25, 1.0, 0.74) * (0.24 * f * f + 0.75 * pow(f, 24.0)), 1.0); }',
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
+  bloom.position.y = BASE + tall / 2;
+  bloom.renderOrder = 3;
+  spin.add(bloom);
   // A thin bright rod down the middle of each tube, which its discs ride on (the target).
   const rods = [];
   for (let i = 0; i < 6; i += 1) rods.push(new THREE.CylinderGeometry(0.01, 0.01, tall - 0.08, 5, 1, true).translate(0.2 * Math.sin((i / 6) * TAU), BASE + tall / 2, 0.2 * Math.cos((i / 6) * TAU)));
@@ -2340,7 +2349,7 @@ export function idle(t, parts, drive = {}) {
   parts.light.intensity = 2.7 + 0.4 * s + 3.3 * flight + 2.4 * touched;
   parts.light.distance = REACH_REST + (REACH_FLIGHT - REACH_REST) * Math.min(1, flight + touched);
   const lit = Math.min(1, flight + touched);
-  parts.crystal.color.setRGB(0.3 + 0.32 * lit, 0.86 + 0.14 * lit, 0.66 + 0.2 * lit);  // pale discs that catch the light in the dark glass
+  parts.crystal.color.setRGB(0.5 + 0.12 * lit, 0.94 + 0.06 * lit, 0.78 + 0.08 * lit);  // pale discs that catch the light in the dark glass
   parts.shell.color.setRGB(0.75 - 0.55 * lit, 0.95, 0.88 + 0.1 * lit);              // pale green at rest, cyan in flight
   parts.shell.emissive.setRGB(0.08 + 0.02 * lit, 0.42 + 0.56 * lit, 0.32 + 0.63 * lit);
   parts.shell.emissiveIntensity = 0.3 + 0.9 * lit;

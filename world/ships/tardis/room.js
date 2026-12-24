@@ -295,7 +295,7 @@ function evenLean(material) {
   };
   material.customProgramCacheKey = () => key + '-lean';
 }
-const WALL_GLOW = plain ? { color: '#A89A82', level: 1.5 } : { color: '#A68452', level: 1.9 };  // plates of rusted bronze, darker between the roundels and lit amber round each (the target); the lowest graphics level keeps its own pools in the glow map, as before (17, 33, 40)
+const WALL_GLOW = plain ? { color: '#BC7E3C', level: 1.5 } : { color: '#A68452', level: 1.9 };  // plates of rusted bronze, darker between the roundels and lit amber round each (the target); the lowest graphics level has the same bronze, with its own pools in the glow map (17, 33, 40)
 const CLAMP = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 // A rib along a line of points on the wall and dome, each with its way into the room, its
@@ -363,7 +363,7 @@ function walls(room, mats) {
     material.map = crust;
     material.bumpMap = crust;
     material.bumpScale = 2.2;
-    material.color.set(material === mats.panel ? (plain ? '#FFFFFF' : '#D2AC78') : plain ? '#8A7C62' : '#8E6E46');  // rusted bronze, the ribs darker than the panels (17, 41; the target)
+    material.color.set(material === mats.panel ? (plain ? '#DDB684' : '#D2AC78') : plain ? '#8A7C62' : '#8E6E46');  // rusted bronze, the ribs darker than the panels (17, 41; the target)
     material.needsUpdate = true;
   }
   mats.rib.emissive.set(plain ? '#2A2418' : '#2C2418');  // dim bronze-brown
