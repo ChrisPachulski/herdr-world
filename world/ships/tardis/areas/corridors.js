@@ -121,6 +121,25 @@ export function glowing(material) {
   material.onBeforeCompile = (shader, renderer) => {
     worn?.call(material, shader, renderer);
     if (skin) laySkin(shader, skin);
+    // The board's dishes are painted ochre and catch the light as the board does, and its small raised
+    // plates are a brighter ochre (48, 49, 52): told apart by how deep the eye's ray lands.
+    if (skin) shader.fragmentShader = shader.fragmentShader
+      .replace('diffuseColor.rgb *= hallInk;', [
+        '#ifdef HALL_PANELS',
+        'float hallDisc = smoothstep(0.32, 0.5, hallDown / HALL_DEEP);',
+        'float hallPlate = 1.0 - smoothstep(0.05, 0.1, hallUnder(hallAt) / HALL_DEEP);',
+        'float hallGrey = dot(hallInk, vec3(0.3, 0.55, 0.15));',
+        'hallInk = mix(hallInk, hallGrey * vec3(3.3, 1.75, 0.42), hallDisc);',
+        'hallInk = mix(hallInk, hallGrey * vec3(2.9, 1.7, 0.5), hallPlate);',
+        '#endif',
+        'diffuseColor.rgb *= hallInk;',
+      ].join('\n'))
+      .replace('vec3 hallUp = viewMatrix[1].xyz;', [
+        'vec3 hallUp = viewMatrix[1].xyz;',
+        '#ifdef HALL_PANELS',
+        'hallDim = mix(hallDim, max(hallDim, 0.7), hallDisc);',
+        '#endif',
+      ].join('\n'));
     shader.uniforms.humTime = hum.time;
     shader.uniforms.humSurge = hum.surge;
     shader.uniforms.humAlarm = hum.alarm;
@@ -456,7 +475,7 @@ function haloOf(color = '#D8FFC8', strength = 2.2) {
   material.color.multiplyScalar(strength);
   return material;
 }
-const HALO = new THREE.PlaneGeometry(1.05, 1.05);
+const HALO = new THREE.PlaneGeometry(1.6, 1.6);
 
 // The soft cone of a ceiling lamp's light down through the air (46, 51): brightest under the lens,
 // fading toward the floor and toward its own edges as seen. Added over what is behind it.
@@ -548,7 +567,7 @@ function sheen(lamps, film) {
         }
         float glance = 0.25 + 0.75 * pow(1.0 - v.y, 2.0);
         float edge = pow(1.0 - v.y, 2.5) * exp(-distance(cameraPosition, seen) / 7.0) * 1.6 * (1.0 + 2.5 * dot(tilt, v.xz));
-        gl_FragColor = vec4((lit * glance * 0.09 * exp(-distance(cameraPosition, seen) / 9.0) + film * max(edge, 0.0)) * sealed, 1.0);
+        gl_FragColor = vec4((lit * glance * 0.24 * exp(-distance(cameraPosition, seen) / 9.0) + film * max(edge, 0.0)) * sealed, 1.0);
       }
     `,
     transparent: true,
@@ -655,7 +674,7 @@ function surfaces() {
   // shade (worn.js shadeRoom) is its own: worn board, grimed in its seams and round its discs; a
   // floor scuffed and grimed toward the walls; the frames' board grimed in their corners.
   const wallOf = (laid = tile) => {
-    if (!bare) return glowing(skinned(std('#9A9A9A', { rough: 0.62, metal: 0.05 }), 'board'));
+    if (!bare) return glowing(skinned(std('#9A9A9A', { rough: 0.42, metal: 0.05 }), 'board', [0.42, 1.6, 0.3, 0.44]));
     const wall = metal(std('#A8B4A6', { rough: 0.7, metal: 0.05, flat: true, emissive: '#FFFFFF', ei: 0.4 }), { scale: 1.6, grime: 0.85, chips: 0.015, relief: 0.45, bare: '#C8C4B4', bareRough: 0.6, bareMetal: 0.1, dirt: '#2E2A1E', contrast: 1.2 });
     wall.map = laid.map;
     wall.emissiveMap = laid.emissive;
@@ -664,13 +683,13 @@ function surfaces() {
     return glowing(wall);
   };
   const floorOf = () => {
-    if (!bare) return glowing(skinned(std('#A0A0A0', { rough: 0.66, metal: 0 }), 'floor'));
+    if (!bare) return glowing(skinned(std('#A0A0A0', { rough: 0.36, metal: 0 }), 'floor'));
     const floor = metal(std('#9AA49A', { rough: 0.38, metal: 0.1, flat: true, emissive: '#FFFFFF', ei: 0.36 }), { scale: 1.2, grime: 0.9, chips: 0, relief: 0.2, bare: '#B8B6A8', bareRough: 0.4, bareMetal: 0.1, dirt: '#262418', contrast: 1.15 });
     floor.map = ground;
     floor.emissiveMap = ground;
     return glowing(floor);
   };
-  const frameOf = () => !bare ? glowing(skinned(std('#A0A0A0', { rough: 0.6, metal: 0.05 }), 'frame')) : metal(std('#8E9A8E', { rough: 0.7, metal: 0.05, emissive: '#4C5E4E', ei: 0.4 }), { scale: 2, grime: 0.8, chips: 0.03, relief: 0.3, bare: '#C0C4B4', bareRough: 0.6, bareMetal: 0.1, dirt: '#262418' });
+  const frameOf = () => !bare ? glowing(skinned(std('#A0A0A0', { rough: 0.42, metal: 0.05 }), 'frame', [0.5, 1.1, 0.25, 0.36])) : metal(std('#8E9A8E', { rough: 0.7, metal: 0.05, emissive: '#4C5E4E', ei: 0.4 }), { scale: 2, grime: 0.8, chips: 0.03, relief: 0.3, bare: '#C0C4B4', bareRough: 0.6, bareMetal: 0.1, dirt: '#262418' });
   const boneOf = (color) => bare ? null : glowing(skinned(std(color, { rough: 0.55 }), 'bone'));
   const wall = wallOf();
   const floor = floorOf();
@@ -696,7 +715,7 @@ function surfaces() {
   poolPlain.map = poolTex();
   // The light each low wall lamp throws on the board round it: drawn over the board by multiplying
   // what is there (room.js's halo), so it lights the grime as it is.
-  const halo = haloOf('#98F058', 2.0);
+  const halo = haloOf('#98F058', 3.0);
   const overhead = haloOf('#FFD8A8', 0.7);         // the ceiling lamp's warm light on the board round its hood
   // The lamps' bronze frames, faceted, and their lenses: pressed glass in rings, the ceiling's
   // ribbed too; at the lowest graphics level plain glass of the lamps' colours.
@@ -841,11 +860,11 @@ function place(group, mats, kit, id) {
 const LIFT = { loopWest: { pool: 1.7, haze: 0.55, floor: '#B09878', glow: '#FFCCA8' }, west: { floor: '#B09878', glow: '#FFD0AC' } };
 // The pools each corridor's ceiling lamps throw on the worn floor, in linear red, green and blue, and
 // how much of one its crossing's own lamp does (the targets).
-const FALLS = { hall: [1.02, 0.74, 0.4, 0], west: [2.5, 1.0, 0.32, 0.8], east: [1.6, 1.4, 0.82, 0], loopWest: [1.25, 0.6, 0.42, 0], loopEast: [1.75, 1.65, 0.85, 0], south: [2.7, 2.05, 1.5, 0] };
+const FALLS = { hall: [2.9, 2.6, 2.1, 0], west: [2.5, 1.0, 0.32, 0.8], east: [1.6, 1.4, 0.82, 0], loopWest: [1.25, 0.6, 0.42, 0], loopEast: [1.75, 1.65, 0.85, 0], south: [2.7, 2.05, 1.5, 0] };
 // Each corridor's own look over the shared surfaces, as the targets have it: what its board's and its
 // floor's colours are multiplied by, how much its frames are dimmed, its ceiling lamps' glass, and the walls' light in its floor.
 const LOOKS = {
-  hall: { wall: [0.96, 1.05, 1.06], floor: [0.52, 0.62, 0.62], film: [0.022, 0.024, 0.012] },
+  hall: { wall: [0.98, 1.16, 1.42], floor: [0.52, 0.64, 0.72], film: [0.06, 0.075, 0.06] },
   west: { wall: [0.7, 0.66, 0.64], floor: [0.68, 0.6, 0.56], film: [0.06, 0.03, 0.013] },
   east: { wall: [0.87, 0.89, 1.02], floor: [0.86, 1.02, 1.14], film: [0.085, 0.09, 0.056] },
   loopWest: { wall: [0.7, 0.58, 0.54], floor: [0.92, 0.8, 0.8], film: [0.06, 0.029, 0.017], glass: '#FFB4BC', frame: 0.72 },
