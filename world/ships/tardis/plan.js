@@ -611,8 +611,8 @@ const vaultRib = (centre, from, toward, d, half, side, inset = 0.12, girth = 0.1
 // The rooms behind the corridors' locked doors (corridors.js). For each: the corridor it opens off,
 // the middle of its leaf's line when shut, the way in, the doorway's width and height, how far
 // the room runs back from the leaf, and how far out toward the corridor its doorway's floor starts
-// (`from`, -0.25 unless said: a door set back in a mouth starts further out). The glass door has
-// no room behind it: the corridor goes on, `wide` either side of its middle. A leaf's line is
+// (`from`, -0.25 unless said: a door set back in a mouth starts further out). The glass door
+// ends its corridor, and its room runs on from there. A leaf's line is
 // where corridors.js hangs it: a door let into a corridor's side stands DOOR_PLANE out from the
 // corridor's middle; the tests check every one against the built door.
 // A room's floor is there only while its door stands open: corridors.js sets LATCH[id] from 0
@@ -631,7 +631,7 @@ export const CLOSETS = {
   observatory: { hall: 'west', at: laidDoor([-8.073, -20.916], [0.433, -0.902], OUT), in: [0.433, -0.902], w: 1.1, t: 2.2, half: 2.6, tall: 4.1, deep: 5.7 },
   bathroom: { hall: 'east', at: laidDoor([6.985, -16.712], [0.433, 0.902], OUT), in: [0.433, 0.902], w: 1.1, t: 2.2, half: 2.3, tall: 3.3, deep: 4.8 },
   reconfiguration: { hall: 'east', at: laidDoor([15.671, -13.733], [0.514, -0.857], OUT), in: [0.514, -0.857], w: 1.0, t: 2.2, half: 2.2, tall: 3.2, deep: 4.8 },
-  glass: { hall: 'east', at: [HALLS.eastSpur[2][0] + SPUR_U[0] * 0.1, HALLS.eastSpur[2][1] + SPUR_U[1] * 0.1], in: [0.857, 0.514], w: 1.8, t: 2.4, deep: 6.0, from: -0.55, half: 1.4 },
+  glass: { hall: 'east', at: [HALLS.eastSpur[2][0] + SPUR_U[0] * 0.1, HALLS.eastSpur[2][1] + SPUR_U[1] * 0.1], in: [0.857, 0.514], w: 1.8, t: 2.4, half: 2.5, tall: 6.75, deep: 22.5, front: 2, from: -0.55, main: false, ways: [{ at: [0, 2.5], half: [0.64, 0.2], y: 0 }, { at: [0, 9.5], half: [1.7, 7.0], y: 0 }, { at: [0, 17.35], half: [1.02, 1.05], y: 0 }, { at: [0, 20], r: 1.86, y: 0 }] },   // the gallery, the arch, the pavilion
   squash: { hall: 'loopWest', at: laidDoor([-12.34, -23.625], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, half: 2.3, tall: 3.95, deep: 5.5 },
   laundry: { hall: 'loopWest', at: laidDoor([-19.071, -26.723], [-0.275, 0.962], OUT), in: [-0.275, 0.962], w: 1.1, t: 2.2, half: 2.2, tall: 3.15, deep: 4.62 },
   greenhouse: { hall: 'loopEast', at: laidDoor([15.66, -24.35], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, half: 2.3, tall: 3.7, deep: 4.8 },
@@ -646,8 +646,8 @@ const SHUT_Y = LEVEL + 40;                          // a floor no foot reaches: 
 const shutAt = (id) => (LATCH[id] ?? 0) <= 0.6;
 const latched = (id) => () => (shutAt(id) ? SHUT_Y : LEVEL);
 export const LOBBY = 1.1;                           // half the width of the passage in from a door whose room begins further in
-// The floors behind the doors off one corridor: through the doorway, then the room, or for the
-// glass door the corridor on beyond it. Each carries `latch`, its door's id.
+// The floors behind the doors off one corridor: through the doorway, then the room. Each carries
+// `latch`, its door's id.
 const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === hall).flatMap(([id, c]) => {
   const turn = Math.atan2(c.in[0], c.in[1]);
   const on = (d) => [c.at[0] + c.in[0] * d, c.at[1] + c.in[1] * d];
@@ -655,15 +655,6 @@ const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === h
   // Out from the leaf's line `from`, and at least as far as the corridor's floor, which stops CLEAR
   // short of the face round the door (bayHoles).
   const from = Math.min(c.from ?? -0.25, -0.2 - CLEAR);
-  if (id === 'glass') {
-    // Through the doorway and on past the open leaf, which lies along the way's left side, then
-    // the way's full width between its brass frames, short of the lit way on at its end.
-    const leaf = c.w + 0.3;
-    return [
-      { kind: 'rect', at: on((from + leaf) / 2), half: [c.w / 2 - 0.08 - CLEAR, (leaf - from) / 2], turn, floor, latch: id },
-      { kind: 'rect', at: on((leaf - 0.1 + c.deep - 0.02 - CLEAR) / 2), half: [c.half - 0.05 - CLEAR, (c.deep - 0.02 - CLEAR - leaf + 0.1) / 2], turn, floor, latch: id },
-    ];
-  }
   // Through the throat between its jambs, clear of the open leaf along the left one; down the lobby,
   // where the room begins further in (`front`), LOBBY either side of its middle; then the room clear
   // of its walls, its trim and the roundels let into its sides, `shift` to the right of the door, less
@@ -692,7 +683,7 @@ const FURNISHED = {
   sickbay: [[0, -1.1, 0.95, 1.13], [1.2, -0.5, 0.4, 0.5], [-1.4, -0.5, 0.5, 0.5], [2.28, -1.42, 0.22, 0.72], [-2.28, -1.5, 0.24, 0.82], [-1.48, 2.62, 0.44, 0.32], [-1.5, 0.72, 0.66, 0.24], [1.42, 0.53, 0.3, 0.07]],  // the bed and its scanner, the drips, the curtain and the screen, the cabinet, the counter, the trolley, the gas bottles, the sight chart
   bathroom: [[0, -0.98, 1.16, 0.48], [2.0, 3.02, 0.35, 0.55], [-2.1, 3.0, 0.15, 0.5], [-1.62, 0.85, 0.32, 0.42], [1.55, 0.72, 0.65, 0.28], [1.88, -0.46, 0.45], [-1.85, -0.3, 0.3], [-1.8, 2.0, 0.24]],  // the bath and its taps, the basin, the towels, the throne, the hooks and stool, the fern, the geyser, the hanging ivy
   reconfiguration: [[0, -1.65, 0.95], [-1.45, 1.55, 0.52], [1.92, 1.95, 0.28, 1.0], [1.32, 0.5, 0.5, 0.06]],  // the tree and its low pods, the model's table, the workbench, the drawing's rods
-  glass: [[-1.1, -0.55, 0.3, 0.35]],                                                        // the spyglass by the gate
+  glass: [[0, 20, 0.87], [-1.88, 9.5, 0.34, 0.8], [1.92, 6.4, 0.36, 0.42]],                 // the fountain, the bench, the spyglass
   laundry: [[-1.83, 2.28, 0.37, 0.8], [-1.5, 3.98, 0.72, 0.66], [0, -0.31, 0.6, 0.35], [1.45, 3.9, 0.8, 0.74], [1.72, 2.0, 0.5, 0.95], [1.4, 0.62, 0.72, 0.17], [-1.75, 0.8, 0.45, 0.62], [-1.0, 0.62, 0.36, 0.17]],   // the machines, the boiler, the sink, the mangle, the ironing board, the linen press, the pegs and mop, the coat
   starcharts: [[0, 3.3, 0.9], [-2.3, 3.2, 0.32, 2.7], [2.3, 3.2, 0.32, 2.7], [-1.8, 2.65, 0.33, 0.32], [0, -0.24, 2.6, 0.26], [-1.6, 0.6, 1.0, 0.12], [1.6, 0.6, 1.0, 0.12]],  // the chart table, the pigeonholes, the plan chests, the ladder, the great map's chest, the roller charts
   observatory: [[1.12, 3.4, 0.5, 0.72], [1.62, 2.12, 0.4, 0.45], [-2.2, 3.1, 0.36, 1.2], [-2.05, 2.05, 0.6, 0.2], [-2.05, 4.1, 0.45, 0.2], [2.3, 4.1, 0.55, 1.1], [1.7, 5.05, 0.75, 0.35], [-2.0, 5.0, 0.42, 0.3], [-1.7, 1.15, 0.7, 0.12], [1.62, 1.1, 0.6, 0.1], [1.75, 1.6, 0.5, 0.2], [0, 5.6, 0.6, 0.02], [0.75, 0.9, 0.12, 0.1], ...[-1, 1].flatMap((s) => [-1, 1].flatMap((q) => [18, 30, 42, 54, 66].map((a) => { const x = 2.42 * Math.sin((a * Math.PI) / 180), d = 2.42 * Math.cos((a * Math.PI) / 180); return [(s * (x + 2.7)) / 2, 3.1 + (q * (d + 2.7)) / 2, (2.7 - x) / 2, (2.7 - d) / 2]; })))],  // the telescope, the chair, the desk, the bookcases, the drum's round wall
