@@ -7,7 +7,7 @@ import { TAU, heap, gallifreyan } from '../kit.js';
 import { LEVEL, TABLE } from '../plan.js';
 import { LOW } from './glowing.js';
 import { turned, plank, dice, STOCK, ATLAS } from './library.js';
-import { moulding, limb, shapeOf, smoothTop, worn, drawBoards2, bound } from './fireside.js';
+import { moulding, limb, shapeOf, smoothTop, worn, drawCovers, bound } from './fireside.js';
 
 const BOARD = LEVEL + 0.85;                         // the table's top
 const px = (n) => (LOW ? Math.round(n / 2) : n);
@@ -503,7 +503,7 @@ export function turnOrrery(t, { arms, sun }) {
 
 // The materials only the table's things are made of.
 export function deskStuff(m) {
-  m.boards = lit(canvasTex(px(1024), px(384), drawBoards2), { emissiveIntensity: 0.12, roughness: 0.55 }, { relief: 0.12, mirror: 0.12 });
+  m.boards = lit(canvasTex(px(1024), px(384), drawCovers), { emissiveIntensity: 0.12, roughness: 0.55 }, { relief: 0.12, mirror: 0.12 });
   // The table's edge, the same mahogany gone dull under hands, so the lamps lie on it softly.
   m.band = worn(new THREE.MeshStandardMaterial({ map: m.joinery.map, emissiveMap: m.joinery.map, emissive: '#FFC08A', emissiveIntensity: 0.1, color: '#9A6A54', roughness: 0.58 }), { grime: 0.35, relief: 0.1, mirror: 0.16 });
   m.ink = std('#0A0E22', { rough: 0.1, flat: false });

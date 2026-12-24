@@ -2859,7 +2859,8 @@ function farAisle(room, m) {
 // The armchairs, two at the fire and one drawn up to the telescope, and beside the arch to the
 // further aisle the ship's brass refractor on its tripod.
 function beside(room, pile, m, seats = pile) {
-  for (const { at, turn } of ARMCHAIRS) armchair(seats, m, at, turn);
+  // At the lowest graphics level these are what is seen, each in its own leather.
+  ARMCHAIRS.forEach(({ at, turn }, k) => armchair(seats, LOW ? { ...m, chair: std(['#5A1A14', '#1C3A24', '#5E3A1C'][k], { rough: 0.45, flat: false }) } : m, at, turn));
   telescope(room, pile, m, [CX + 6.7, CZ + 1.8]);
 }
 
