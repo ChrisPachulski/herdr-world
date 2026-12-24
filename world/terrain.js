@@ -313,20 +313,19 @@ export function worldMaterial(light, { air, thick = 0.5, cities = 0, molten = 0,
       overhead: { value: null },                     // the clouds standing over it (bakeWeather), whose shadow it takes
       overcast: { value: 0 },                        // 1 when it has them
       drift: { value: 0 },                           // how far they have turned past the ground, radians
-      streets: { value: null },                      // its towns' lights as drawTowns draws them
+      streets: { value: null },                      // its towns' lights (towns.js bakeTowns)
       charted: { value: 0 },                         // 1 when it has them
       seconds: { value: 0 },
     },
     vertexShader: `
-uniform vec3 sun; varying vec3 vSun; varying vec2 vUv; varying mat3 vTurn;
+uniform vec3 sun; varying vec3 vSun; varying mat3 vTurn;
 ${BODY_VERTEX.replace('void main() {', `void main() {
-  vUv = uv;
   vTurn = mat3(modelMatrix);
   vSun = transpose(mat3(modelMatrix)) * sun;`)}`,
     fragmentShader: `
 uniform samplerCube skin; uniform samplerCube lie; uniform vec3 air; uniform float thick; uniform float cities; uniform float molten; uniform float grainy; uniform float seconds;
-uniform samplerCube overhead; uniform float overcast; uniform float drift; uniform sampler2D streets; uniform float charted;
-varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vSun; varying vec2 vUv; varying mat3 vTurn;
+uniform samplerCube overhead; uniform float overcast; uniform float drift; uniform samplerCube streets; uniform float charted;
+varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vSun; varying mat3 vTurn;
 ${SHADE(moons)}
 ${DAYLIGHT}
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -387,14 +386,15 @@ void main() {
   col += vec3(1.0, 0.10, 0.015) * 0.55 * smoothstep(0.02, 0.35, ember) + vec3(1.0, 0.42, 0.05) * smoothstep(0.25, 0.75, ember) + vec3(0.5, 0.55, 0.25) * smoothstep(0.7, 1.0, ember);
   // Towns once the sun is down, their streets broken into single lamps as near as the eye can part them.
   float dark = 1.0 - smoothstep(-0.15, 0.05, up);
-  vec2 mapX = dFdx(vUv); vec2 mapY = dFdy(vUv);
   if (cities * dark * charted > 0.0) {
-    vec2 stray = vec2(hash(floor(o * 1900.0)), hash(floor(o * 1900.0) + 40.0)) - 0.5;
-    float apart = 1.0 - smoothstep(0.25, 1.0, foot * 1300.0);
-    float spark = mix(0.42, 1.7 * smoothstep(-0.16, 0.72, sloped(o * 1300.0).x), apart);
-    float lamps = min(1.0, 1.35 * textureGrad(streets, vUv + stray * 0.00014, mapX, mapY).r);
-    col += mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.82, 0.55), smoothstep(0.35, 1.0, lamps)) * lamps * (0.1 + spark) * 1.2 * dark * smoothstep(0.4, 0.9, land) * min(1.0, cities * 1.25);
+    float apart = 1.0 - smoothstep(0.25, 1.0, foot * 2600.0);
+    float spark = mix(0.6, 1.9 * smoothstep(-0.2, 0.7, sloped(o * 2600.0).x), apart);
+    float lamps = min(1.0, 1.5 * textureCube(streets, o).r);
+    col += mix(vec3(1.0, 0.24, 0.04), vec3(1.0, 0.70, 0.34), smoothstep(0.35, 1.0, lamps)) * lamps * (0.15 + spark) * 1.9 * dark * smoothstep(0.4, 0.9, land) * min(1.0, cities * 1.25);
   }
+  // Night air, violet over the dark ground and thickening toward the edge.
+  vec3 nightfall = mix(air, vec3(0.42, 0.24, 0.95), 0.75) * dot(sunColor, vec3(0.3, 0.59, 0.11)) * thick;
+  col += nightfall * (0.011 + 0.16 * pow(1.0 - facing, 3.0)) * (1.0 - smoothstep(-0.2, 0.12, up));
   // The air between: thin looking down, thick along the ground to the horizon.
   float path = thick * (0.02 + 0.98 * pow(1.0 - facing, 4.5));
   vec3 sky = air * mix(sunColor, vec3(dot(sunColor, vec3(0.3, 0.59, 0.11))), 0.65) * smoothstep(-0.18, 0.4, up) * shade;
