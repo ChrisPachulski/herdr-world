@@ -393,12 +393,12 @@ const CROSSES = 7;
 // goes right round, and where a point of it is.
 function patches(name, near, finer = null) {
   const make = MAKES[name], last = make.rows.length - 1;
-  const usual = [{ rows: 11, around: 18 }, { rows: 6, around: 12 }, { rows: 4, around: 7 }][near];
-  const { rows, around } = finer ?? usual;
+  const usual = [{ rows: 11, around: 18, welt: 26 }, { rows: 6, around: 12, welt: 18 }, { rows: 4, around: 7 }][near];
+  const { rows, around, welt = around } = finer ?? usual;                                      // the sole's edge is what one sees corners on: it has more columns
   // Rows of the grid crowd where the shape turns most: over the toe and the instep.
   const s = (i) => { const t = i / rows; return last * (last > 6 ? t * (0.72 + 0.28 * t) : t); };
   // And its columns where the plan turns, at the toe and the heel.
-  const go = (j) => { const t = j / around; return t - 0.046 * Math.sin(t * TAU * 2); };
+  const go = (j, n = around) => { const t = j / n; return t - 0.046 * Math.sin(t * TAU * 2); };
   const out = [{ rows, cols: around, part: 'upper', round: true, at: (i, j) => skin(name, s(i), go(j)), uv: (i, j) => [go(j), along(name, s(i))] }];
   const edge = (u, grow) => skin(name, 0.75, u, grow);
   const under = (p) => (p[2] < 0 ? 0 : Math.max(0, lifted(make, p[2]) - make.thick));
@@ -409,8 +409,9 @@ function patches(name, near, finer = null) {
     [(u) => foot0(edge(u, proud * 0.6), 0), (u) => top(edge(u, proud), 0.002)],
     [(u) => foot0(edge(u, 0.003), 0), (u) => top(edge(u, 0.003), 0.002)],
   ][near];
-  out.push({ rows: rims.length - 1, cols: around, part: 'sole', round: true, at: (i, j) => rims[i](go(j)) });
-  if (near < 2) out.push({ rows: 1, cols: around, part: 'sole', round: true, at: (i, j) => { const p = rims[0](go(j)); return i ? p : [p[0] * 0.02, p[1] + 0.0003, p[2]]; } });
+  out.push({ rows: rims.length - 1, cols: welt, part: 'sole', round: true, at: (i, j) => rims[i](go(j, welt)) });
+  const beneath = near ? welt / 2 : welt;
+  if (near < 2) out.push({ rows: 1, cols: beneath, part: 'sole', round: true, at: (i, j) => { const p = rims[0](go(j, beneath)); return i ? p : [p[0] * 0.02, p[1] + 0.0003, p[2]]; } });
   const open = rowAt(make.rows, last), mid = (open[1] + open[2]) / 2;
   const mouth = (u, down, inset) => { const p = skin(name, last, u), q = skin(name, last - Math.min(2.2, last * 0.4) * down, u); return [q[0] * (1 - inset), down ? q[1] : p[1], mid + (q[2] - mid) * (1 - inset)]; };
   const deep = [[[0, 0], [0.001, 0.07], [1, 0.12]], [[0, 0], [0.7, 0.35]], [[0, 0], [0.35, 0.85]]][near];
