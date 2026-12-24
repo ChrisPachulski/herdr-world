@@ -365,12 +365,12 @@ export function build(ctx) {
     for (let k = 0; k < first; k += 1) {
       const [x, y] = [LANDING.x0 - (k + 0.5) * go, -(k + 0.5) * up];
       put(tread, step(across), [x, y - 0.02, (z0 + z1) / 2], [0, Math.PI, 0]);
-      put(brass, sweep([[x + go / 2 + 0.014, y - 0.006, z0], [x + go / 2 + 0.014, y - 0.006, z1]], 0.009));
+      put(brass, sweep([[x + go / 2 + 0.014, y - 0.006, z0], [x + go / 2 + 0.014, y - 0.006, z1]], 0.009, { sides: 4 }));
     }
     for (let k = 0; k < second; k += 1) {
       const [z, y] = [z1 - (k + 0.5) * go, turn - (k + 0.5) * up];
       put(tread, step(x1 - x0), [(x0 + x1) / 2, y - 0.02, z], [0, -Math.PI / 2, 0]);
-      put(brass, sweep([[x0, y - 0.006, z + go / 2 + 0.014], [x1, y - 0.006, z + go / 2 + 0.014]], 0.009));
+      put(brass, sweep([[x0, y - 0.006, z + go / 2 + 0.014], [x1, y - 0.006, z + go / 2 + 0.014]], 0.009, { sides: 4 }));
     }
     // The corner landing, in the same iron.
     const corner = [(WELL.x0 + 0.06 + x1) / 2, (z0 + z1) / 2, x1 - WELL.x0 - 0.06, across];
@@ -414,16 +414,16 @@ export function build(ctx) {
       for (let k = 1; k < n; k += 1) {
         const u = k / n;
         put(cast, new THREE.CylinderGeometry(0.0095, 0.0095, rings ? 0.7 : 0.845, 3, 1, true), at(u, rings ? 0.45 : 0.5225));
-        if (knop && k % 2) put(brass, lathe([[0.009, -0.035], [0.024, 0], [0.009, 0.035]], 5), at(u, 0.45));
+        if (knop && k % 2) put(brass, new THREE.OctahedronGeometry(0.026, 0).scale(1, 1.4, 1), at(u, 0.45));
       }
-      if (rings) { const m = Math.round(flat / 0.29); for (let k = 0; k < m; k += 1) put(cast, new THREE.TorusGeometry(0.066, 0.009, 3, 9), at((k + 0.5) / m, 0.872), [0, Math.atan2(-dz, dx), 0]); }
+      if (rings) { const m = Math.round(flat / 0.34); for (let k = 0; k < m; k += 1) put(cast, new THREE.TorusGeometry(0.066, 0.009, 3, 14), at((k + 0.5) / m, 0.872), [0, Math.atan2(-dz, dx), 0]); }
     };
     const e = LANDING.edge + 0.05;
     const g = GALLERY.x0 + 0.05;
     run([LANDING.x0 + 0.05, 0, e], [g, 0, e], { knop: true });
     run([g, 0, e], [g, 0, GALLERY.z1 + 0.05], { knop: true });
     for (const [x, z] of [[LANDING.x0 + 0.05, e], [0.45, e], [g, e], [g, -3.3]]) post(x, 0, z, 1.06, 18);
-    run([LANDING.x0 - 0.05, -0.04, z1 + 0.03], [x1 + 0.05, turn + 0.08, z1 + 0.03]);
+    run([LANDING.x0 + 0.05, 0.02, z1 + 0.03], [x1 + 0.05, turn + 0.08, z1 + 0.03]);
     post(x1 + 0.05, turn, z1 + 0.03);
     run([WELL.x0 + 0.1, turn, z0 - 0.04], [WELL.x0 + 0.1, turn, z1]);
     post(WELL.x0 + 0.1, turn, z1 + 0.03);
@@ -987,7 +987,7 @@ export function build(ctx) {
       s(wood, roller, [0, y, 0], [0, Math.PI / 2, 0]);
     }
     const w = standing(s, [-wide / 2 - 0.14, 0.985, 0], -Math.PI / 2);
-    w(cast, new THREE.TorusGeometry(0.3, 0.022, 4, 20));
+    w(cast, new THREE.TorusGeometry(0.3, 0.022, 3, 18));
     for (let k = 0; k < 5; k += 1) w(cast, sweep([[0.03, 0, 0], [0.15, 0.045, 0], [0.295, 0, 0]], 0.012), [0, 0, 0], [0, 0, (k / 6) * TAU]);
     w(brass, facing([[0.001, -0.03], [0.045, -0.03], [0.05, 0], [0.04, 0.02], [0.02, 0.035], [0.001, 0.035]], 20));
     w(wood, facing([[0.01, 0], [0.02, 0.01], [0.017, 0.05], [0.022, 0.09], [0.018, 0.11], [0.001, 0.115]], 14), [0.21, 0.21, 0.01]);
@@ -1039,11 +1039,11 @@ export function build(ctx) {
     const g = standing(pile, [WELL.x1 - 0.12, 0, -4.28], -Math.PI / 2);
     g(cast, block(0.2, 0.5, 0.04, 0.012), [0, 1.25, -0.08]);
     g(wood, facing([[0.07, -0.03], [0.1, -0.02], [0.06, 0.0], [0.06, 0.1], [0.1, 0.12], [0.07, 0.13]], 12), [0, 1.3, 0]);
-    for (let k = 0; k < 4; k += 1) g(rope, new THREE.TorusGeometry(0.068, 0.012, 3, 10), [0, 1.3, 0.014 + k * 0.021]);
+    for (let k = 0; k < 3; k += 1) g(rope, new THREE.TorusGeometry(0.068, 0.014, 3, 9), [0, 1.3, 0.014 + k * 0.021]);
     g(brass, sweep([[0, 1.3, 0.14], [0, 1.3, 0.17], [0.13, 1.18, 0.17], [0.13, 1.18, 0.26]], 0.012, { bend: 0.02 }));
     for (const [x, y] of [[0.42, 1.45], [0.62, 1.3], [0.82, 1.45]]) {
       g(brass, sweep([[x, y + 0.08, 0.0], [x, y, 0.03], [x, y - 0.08, 0.0]], 0.012, { bend: 0.03 }));
-      for (let k = 0; k < 1; k += 1) g(rope, sweep(Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * TAU; return [x + 0.055 * Math.sin(a) * (1 + 0.1 * k), y - 0.14 - 0.17 * Math.cos(a) - 0.012 * k, 0.03 + 0.01 * k]; }), 0.0075));
+      for (let k = 0; k < 1; k += 1) g(rope, sweep(Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * TAU; return [x + 0.055 * Math.sin(a) * (1 + 0.1 * k), y - 0.14 - 0.17 * Math.cos(a) - 0.012 * k, 0.03 + 0.01 * k]; }), 0.0075, { sides: 4 }));
       g(rope, sweep([[x, y, 0.03], [x + 0.02, 3.2 + x, 0.02]], 0.0075));
     }
     for (const s of [-1, 1]) { const a = standing(pile, [s < 0 ? WELL.x0 + 0.01 : WELL.x1 - 0.01, 1.9, -3.1], (-s * Math.PI) / 2); if (s < 0) a(brass, facing([[0.07, 0], [0.07, 0.012], [0.03, 0.03], [0.02, 0.06]], 20)); }
