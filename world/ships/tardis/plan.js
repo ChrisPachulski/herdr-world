@@ -626,7 +626,7 @@ export const LATCH = {};
 const OUT = DOOR_PLANE + 0.1;
 const SPUR_U = [HALLS.eastSpur[2][0] - HALLS.eastSpur[1][0], HALLS.eastSpur[2][1] - HALLS.eastSpur[1][1]].map((v, _, all) => v / Math.hypot(...all));
 export const CLOSETS = {
-  art: { hall: 'west', at: [laid(-14, -20)[0], laid(-14, -20)[1] + 2.35 * GROWN + 0.1], in: [0, 1], w: 1.2, t: 2.2, half: 2.4, tall: 3.6, deep: 6.4, from: -1.25 },
+  art: { hall: 'west', at: [laid(-14, -20)[0], laid(-14, -20)[1] + 2.35 * GROWN + 0.1], in: [0, 1], w: 1.2, t: 2.2, half: 2.6, tall: 3.9, deep: 7, from: -1.25 },
   sickbay: { hall: 'west', at: laidDoor([-7.166, -16.798], [-0.433, 0.902], OUT), in: [-0.433, 0.902], w: 1.1, t: 2.2, half: 2.3, tall: 3, deep: 5 },
   observatory: { hall: 'west', at: laidDoor([-8.073, -20.916], [0.433, -0.902], OUT), in: [0.433, -0.902], w: 1.1, t: 2.2, half: 2.4, tall: 3.8, deep: 5.2 },
   bathroom: { hall: 'east', at: laidDoor([6.985, -16.712], [0.433, 0.902], OUT), in: [0.433, 0.902], w: 1.1, t: 2.2, half: 2.1, tall: 3, deep: 4.4 },
@@ -674,7 +674,7 @@ const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === h
 // across it, to the left going in, and d in from the doorway, or out from the back wall where it is
 // negative; then half its size across and in, or its radius alone.
 const FURNISHED = {
-  art: [[-0.55, -0.2, 0.15, 0.15], [0.55, -0.2, 0.15, 0.15]],                               // the plinths and their figures
+  art: [[0, -0.5, 2.6, 0.62], [0, 3.86, 0.27, 0.8], ...[-1, 1].map((s) => [s * 1.62, 0.5, 1, 0.1])],   // the plinths and the rope before the end wall, the bench, the frames either side of the door
   sickbay: [
     [0, -0.2, 0.75, 0.17], [0.78, -0.45, 0.12],                                             // the trolley bed, the drip stand
     ...[-1, 1].flatMap((s) => [[s * 1.11, 1.2, 0.15, 0.35], [s * 1.11, 2.0, 0.14, 0.3]]),   // the cabinets, the shelves over
