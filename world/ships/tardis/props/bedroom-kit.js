@@ -391,7 +391,7 @@ export function trailing(pile, { leaf, stem }, at, { heap = 90, spread = 0.24, t
     turn.rotation.set(tip, bearing, (hash(k * 2.7) - 0.5) * 1.1, 'YXZ');
     turn.scale.setScalar(s);
     turn.updateMatrix();
-    const g = 0.55 + 0.65 * hash(k * 9.1);
+    const g = 0.4 + 1.25 * hash(k * 9.1) ** 1.6;
     tint.setRGB(g * (0.75 + 0.4 * hash(k * 4.4)), g, g * 0.75);
     pile.lay(leaf, LEAF, turn.matrix, tint.clone());
   };
@@ -400,7 +400,7 @@ export function trailing(pile, { leaf, stem }, at, { heap = 90, spread = 0.24, t
     const a = hash(k * 1.7) * TAU;
     const r = Math.sqrt(hash(k * 3.3)) * spread;
     const y = tall * (1 - (r / spread) ** 2) * (0.35 + 0.65 * hash(k * 5.9)) - 0.03 * (r / spread);
-    one(Math.sin(a) * r, y, Math.cos(a) * r, a + (hash(k * 6.1) - 0.5) * 1.2, 1.2 + 1.0 * (r / spread) + 0.5 * hash(k * 8.3), size * (0.7 + 0.6 * hash(k * 7.7)), k);
+    one(Math.sin(a) * r, y, Math.cos(a) * r, a + (hash(k * 6.1) - 0.5) * 1.2, 0.7 + 1.3 * (r / spread) + 1.1 * hash(k * 8.3), size * (0.7 + 0.6 * hash(k * 7.7)), k);
   }
   falls.forEach(([a, long, out = spread], s) => {
     const points = [];
@@ -589,7 +589,7 @@ export function drawPlaster(base, light, dark, { count = 5200, big = 1, washes =
       const [b, c] = [(hash(k * 6.1) - 0.5) * 1.1, (hash(k * 7.3) - 0.5) * 1.1];
       const wide = (0.7 + 1.5 * hash(k * 8.7)) * (w / 1024) * Math.sqrt(big);
       over(w, h, x, y, l * 3, (px, py) => {
-        for (const [ink, off] of colour ? [['rgba(' + dark + ',' + (0.12 + 0.2 * hash(k * 9.1)) + ')', wide * 0.9], ['rgba(' + light + ',' + (0.08 + 0.18 * hash(k * 5.3)) + ')', 0]] : what === 'height' ? [['rgba(66,66,66,0.6)', wide * 1.1], ['rgba(196,196,196,0.65)', 0]] : [[gloss(0.55, 0, 0.4), 0]]) {
+        for (const [ink, off] of colour ? [['rgba(' + dark + ',' + (0.12 + 0.2 * hash(k * 9.1)) + ')', wide * 0.9], ['rgba(' + light + ',' + (0.08 + 0.18 * hash(k * 5.3)) + ')', 0]] : what === 'height' ? [['rgba(66,66,66,0.6)', wide * 1.1], ['rgba(190,190,190,0.5)', 0]] : [[gloss(0.55, 0, 0.4), 0]]) {
           pen.strokeStyle = ink;
           pen.lineWidth = wide * 1.5;
           pen.beginPath();
@@ -775,7 +775,7 @@ export function drawQuilt(pen, w, h, what) {
   scrolls(pen, w, h, w / 9, (wide, path) => {
     if (what === 'height') { ridge(pen, step * 0.1, '30,30,30', path); pen.strokeStyle = 'rgb(200,200,200)'; pen.lineWidth = step * 0.06; pen.beginPath(); path(); pen.stroke(); return; }
     pen.strokeStyle = what === 'colour' ? 'rgba(206,160,86,0.95)' : gloss(0.4, 0.75);
-    pen.lineWidth = Math.max(1.6, w * 0.003 * wide);
+    pen.lineWidth = Math.max(0.9, w * 0.003 * wide);
     pen.beginPath();
     path();
     pen.stroke();
@@ -865,13 +865,13 @@ export function drawBrocade(ground, thread) {
 
 // The travelling trunk's hide: near-black brown, scuffed pale at random, cracked and rubbed.
 export function drawHide(pen, w, h, what) {
-  pen.fillStyle = what === 'colour' ? '#3C2316' : what === 'gloss' ? gloss(0.46, 0) : 'rgb(128,128,128)';
+  pen.fillStyle = what === 'colour' ? '#321C12' : what === 'gloss' ? gloss(0.46, 0) : 'rgb(128,128,128)';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 120; k += 1) {
     const [x, y, r] = [hash(k * 1.7) * w, hash(k * 3.3) * h, (0.03 + 0.1 * hash(k * 5.1)) * w];
     over(w, h, x, y, r, (px, py) => {
       const wash = pen.createRadialGradient(px, py, 0, px, py, r);
-      const ink = what === 'colour' ? (k % 2 ? '70,42,24' : '12,6,4') : what === 'gloss' ? (k % 2 ? '0,90,0' : '0,170,0') : k % 2 ? '150,150,150' : '100,100,100';
+      const ink = what === 'colour' ? (k % 2 ? '62,36,22' : '10,5,3') : what === 'gloss' ? (k % 2 ? '0,90,0' : '0,170,0') : k % 2 ? '150,150,150' : '100,100,100';
       wash.addColorStop(0, 'rgba(' + ink + ',0.28)');
       wash.addColorStop(1, 'rgba(' + ink + ',0)');
       pen.fillStyle = wash;
