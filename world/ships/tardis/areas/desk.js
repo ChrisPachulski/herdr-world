@@ -384,13 +384,13 @@ function loose(desk, pile, m) {
     pile.put(sheets, sheet, [x, BOARD + 0.0055, z], [0, turn, 0]);
   });
   // The recorder, blue and cream, left across a letter.
-  const pipe = turned([[0.008, 0], [0.0125, 0.004], [0.0125, 0.02], [0.0092, 0.03], [0.0092, 0.075], [0.013, 0.084], [0.0098, 0.095], [0.0108, 0.23], [0.0145, 0.243], [0.0115, 0.256], [0.0085, 0.325], [0, 0.326]], 9).rotateZ(Math.PI / 2).rotateY(0.5);
+  const pipe = turned([[0.008, 0], [0.0125, 0.004], [0.0125, 0.02], [0.0092, 0.03], [0.0092, 0.075], [0.013, 0.084], [0.0098, 0.095], [0.0108, 0.23], [0.0145, 0.243], [0.0115, 0.256], [0.0085, 0.325], [0, 0.326]], 8).rotateZ(Math.PI / 2).rotateY(0.5);
   const near = [-0.1, BOARD + 0.021, -0.56];
   pile.put(m.pipe, pipe, near);
   for (let k = 0; k < 6; k += 1) { const d = 0.11 + k * 0.021; pile.put(m.soot, new THREE.CircleGeometry(0.0028, 6).rotateX(-Math.PI / 2), [near[0] - Math.cos(0.5) * d, near[1] + 0.0106, near[2] + Math.sin(0.5) * d]); }
   // The mug.
   const mug = [-0.98, BOARD + 0.005, -0.12];
-  pile.put(m.mug, turned([[0.034, 0], [0.038, 0.004], [0.0395, 0.05], [0.041, 0.092], [0.0395, 0.0945], [0.0365, 0.09], [0.0355, 0.02], [0, 0.016]], 16), mug);
+  pile.put(m.mug, turned([[0.034, 0], [0.038, 0.004], [0.0395, 0.05], [0.041, 0.092], [0.0395, 0.0945], [0.0365, 0.09], [0.0355, 0.02], [0, 0.016]], 14), mug);
   pile.put(m.mug, limb([[0.038, 0.076, 0], [0.066, 0.074, 0], [0.07, 0.048, 0], [0.058, 0.026, 0], [0.037, 0.022, 0]], 0.0052, 7, 6), mug, [0, 0.8, 0]);
   pile.put(m.tea, new THREE.CircleGeometry(0.0365, 20).rotateX(-Math.PI / 2), [mug[0], mug[1] + 0.066, mug[2]]);
 }
