@@ -10,10 +10,12 @@
 import { THREE, canvasTex } from '../storyboard/rig.js';
 import { dice, seedOf, moonOf, paintWorld } from './systems.js';
 import { T } from './deck.js';
+import { LEVEL } from './graphics.js';
 import { piece, paint, has } from './blender/models.js';
 import { shuttlePaints, glowing, mergeByPaint } from './station.js';
 import { bakeSky, bakeWeather, steadyStars, sunGlow, lightOf, gasMaterial, groundMaterial, cloudShell, airShell, ringTexture, ringGeometry, ringMaterial, rockSwarm, drawTowns } from './heavens.js';
 
+const CLOUD_STEPS = { low: 6, medium: 8, high: 12, ultra: 18 }[LEVEL];   // how finely a line of sight is followed through a world's clouds
 const SKY = 16000;                                  // how far off the sky is drawn; nothing in a system is further
 export const DEPTH = { near: 1, far: 44000 };       // what the camera must see while it is out here
 const UP = new THREE.Vector3(0, 1, 0);
@@ -252,7 +254,7 @@ export function createCosmos(system) {
   const gas = GAS.has(planet.kind);
   const cover = gas ? 0.6 : CLOUDS[planet.kind] ?? 0;
   const hues = gas ? cloudsOf(planet.kind, planet.hue) : null;
-  const weather = cover ? cloudShell(light, { radius: planet.radius, inner: planet.radius * 1.002, outer: planet.radius * 1.013, moons: SHADOWS, thick: gas ? 0.4 : 0.8, ...(gas && { tint: hues.pale.clone().multiplyScalar(0.8), shade: hues.mid.clone().lerp(hues.deep, 0.5) }) }) : null;
+  const weather = cover ? cloudShell(light, { radius: planet.radius, inner: planet.radius * 1.002, outer: planet.radius * 1.013, moons: SHADOWS, steps: CLOUD_STEPS, thick: gas ? 0.4 : 0.8, ...(gas && { tint: hues.pale.clone().multiplyScalar(0.8), shade: hues.mid.clone().lerp(hues.deep, 0.5) }) }) : null;
   let blown = null;
   let streets = null;
   if (weather) axis.add(weather);

@@ -718,9 +718,11 @@ void main() {
   ground *= mix(0.72 + 0.6 * h0 + 0.2 * fine, 0.9 + 0.1 * fine, sea0);
   ground *= mix(1.0, 0.15 + 1.7 * gm.g, wear.y * land);
   // A desert's seas of dunes: long crests across the wind, bent by it, in the lowlands.
-  float erg = dunes * smoothstep(0.5, 0.62, fbm(o * 2.4 + 6.0)) * smoothstep(0.56, 0.44, gm.r);
-  float crest = pow(0.5 + 0.5 * sin(dot(o, vec3(0.35, 1.0, 0.25)) * 260.0 + 7.0 * fbm(o * 6.0)), 3.0);
-  ground *= 1.0 - erg * (0.1 - 0.22 * crest);
+  if (dunes > 0.0) {
+    float erg = dunes * smoothstep(0.5, 0.62, fbm(o * 2.4 + 6.0)) * smoothstep(0.56, 0.44, gm.r);
+    float crest = pow(0.5 + 0.5 * sin(dot(o, vec3(0.35, 1.0, 0.25)) * 260.0 + 7.0 * fbm(o * 6.0)), 3.0);
+    ground *= 1.0 - erg * (0.1 - 0.22 * crest);
+  }
   // A lava world's calderas: the floors of its craters, where the ground stands below its
   // surroundings, hold lava lakes that glow.
   float sunk = texture2D(groundHeight, groundUv(vUv), 5.0).r - gm.r;
@@ -734,9 +736,12 @@ void main() {
   lit *= clamp((0.08 + max(dot(nb, sun), 0.0)) / (0.08 + max(dot(n, sun), 0.0)), 0.0, 2.2);
   float sea = sea0;
   // Weather: long bands of cloud drawn out by the turning, with knots of storm.
-  vec3 c = vec3(o.x, o.y * 2.6, o.z);
-  float weather = fbm(c * 3.2 + vec3(fbm(o * 2.0) * 2.0));
-  float cover = clouds * smoothstep(0.5, 0.72, weather) * (0.75 + 0.5 * fbm(o * 20.0));
+  float cover = 0.0;
+  if (clouds > 0.0) {
+    vec3 c = vec3(o.x, o.y * 2.6, o.z);
+    float weather = fbm(c * 3.2 + vec3(fbm(o * 2.0) * 2.0));
+    cover = clouds * smoothstep(0.5, 0.72, weather) * (0.75 + 0.5 * fbm(o * 20.0));
+  }
   // The shadow of the clouds that stand over it, thrown away from the sun.
   vec3 above = normalize(vObj + vSun * 0.016 / max(dot(vObj, normalize(vSun)), 0.25));
   above.xz = vec2(cos(drift) * above.x - sin(drift) * above.z, sin(drift) * above.x + cos(drift) * above.z);
@@ -756,15 +761,22 @@ void main() {
   // strung together, brightest at their hearts, dimmed by cloud over them.
   float dark = 1.0 - smoothstep(-0.15, 0.05, dot(n, sun));
   float coast = smoothstep(0.0, 0.5, land) * (1.0 - smoothstep(0.55, 1.0, h0));
-  float region = smoothstep(0.48, 0.62, fbm(o * 5.0 + 4.0));
-  float towns = smoothstep(0.56, 0.74, fbm(o * 70.0 + 9.0)) * (0.35 + 1.4 * smoothstep(0.62, 0.86, noise(o * 420.0)));
-  vec3 night = vec3(1.0, 0.68, 0.34) * cities * dark * coast * region * towns * (1.0 - 0.85 * cover) * 0.9;
+  vec3 night = vec3(0.0);
+  if (cities * dark > 0.0 && charted < 1.0) {
+    float region = smoothstep(0.48, 0.62, fbm(o * 5.0 + 4.0));
+    float towns = smoothstep(0.56, 0.74, fbm(o * 70.0 + 9.0)) * (0.35 + 1.4 * smoothstep(0.62, 0.86, noise(o * 420.0)));
+    night = vec3(1.0, 0.68, 0.34) * cities * dark * coast * region * towns * (1.0 - 0.85 * cover) * 0.9;
+  }
   // The map's metre-wide lines broken into single lamps, as fine as the eye can part from here.
-  vec2 stray = vec2(noise(o * 700.0), noise(o * 700.0 + 40.0)) - 0.5;
   float apart = 1.0 - smoothstep(0.25, 1.0, length(fwidth(o)) * 1300.0);
-  float grain = mix(0.42, 1.7 * smoothstep(0.42, 0.86, noise(o * 1300.0)), apart);
-  float lamps = texture2D(streets, vUv + stray * 0.00014).r * charted;
-  night = mix(night, mix(vec3(1.0, 0.5, 0.16), vec3(1.0, 0.86, 0.62), smoothstep(0.35, 1.0, lamps)) * lamps * (0.12 + grain) * 1.15 * dark * smoothstep(0.4, 0.9, land) * min(1.0, cities * 1.25), charted);
+  vec2 mapX = dFdx(vUv);
+  vec2 mapY = dFdy(vUv);
+  if (cities * dark * charted > 0.0) {
+    vec2 stray = vec2(noise(o * 700.0), noise(o * 700.0 + 40.0)) - 0.5;
+    float grain = mix(0.42, 1.7 * smoothstep(0.42, 0.86, noise(o * 1300.0)), apart);
+    float lamps = textureGrad(streets, vUv + stray * 0.00014, mapX, mapY).r * charted;
+    night = mix(night, mix(vec3(1.0, 0.5, 0.16), vec3(1.0, 0.86, 0.62), smoothstep(0.35, 1.0, lamps)) * lamps * (0.12 + grain) * 1.15 * dark * smoothstep(0.4, 0.9, land) * min(1.0, cities * 1.25), charted);
+  }
   float starlight = 0.018 * (0.6 + 0.4 * max(dot(nb, normalize(v + vec3(0.0, 0.6, 0.0))), 0.0));   // the sky's own faint light on the night side
   vec3 col = ground * (starlight + 1.05 * lit) + sunColor * glint * 1.4 * length(lit)
     + air * sunColor * rim * thick * 0.35 * (1.0 - 0.75 * overcast) * (0.05 + 1.2 * smoothstep(-0.25, 0.6, ndl) + 1.5 * behind)
@@ -858,7 +870,7 @@ void main() {
   vec3 first = normalize(vEye + rd * t0);
   float slant = max(-dot(rd, first), 0.05);
   float lod = clamp(log2(t0 / radius / slant) + 1.0, 0.0, 6.0);
-  float fray = (0.6 * noise(first * 260.0) + 0.4 * noise(first * 610.0) - 0.5) * exp(-lod);     // the finest wisps, near by only
+  float fray = lod > 4.0 ? 0.0 : (0.6 * noise(first * 260.0) + 0.4 * noise(first * 610.0) - 0.5) * exp(-lod);     // the finest wisps, near by only
   float start = 0.5 + 0.5 * (hash(vec3(gl_FragCoord.xy, 1.0)) - 0.5);
   float open = 1.0; vec3 sum = vec3(0.0);
   for (int i = 0; i < ${steps}; i++) {
