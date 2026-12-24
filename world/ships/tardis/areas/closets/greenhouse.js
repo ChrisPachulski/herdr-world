@@ -20,7 +20,7 @@ const SPRING = 2.6;                                   // where the vault springs
 const RISE = 3.6;
 const STAIR = { x: 3.13, half: 0.73, from: 2.2, to: 7.65, steps: 26 };
 const EDGE = { front: 2.24, wing: -2.56, end: 3.94 }; // the gallery's railings: along its front, down its wing, across the wing's end
-const CUT = 2.35;                                     // a corridor's round wall stands in the gallery's near right corner: a wall goes across it there, along x - d = CUT
+const CUT = 2.06;                                     // a corridor's round wall stands in the gallery's near right corner: a wall goes across it there, along x - d = CUT
 const POOL = { at: [0.5, 10.7], r: 1.63, y: LOW + 0.4 };
 const ROCK = { at: [-2.75, 5.12] };
 const EYE = { y: 2.35, r: 1.75 };                     // the great window's ring over the hall's girder, and the circles in it: x, y from its middle, radius, glass
@@ -46,8 +46,11 @@ const hallWalk = (x, d) => {
   for (const [cx, cd, a, b] of STANDS) s = Math.max(s, CLEAR - box(x, d, cx, cd, a, b));
   return s;
 };
-const galleryWalk = (x, d) => Math.min(Math.max(box(x, d, 0, 1.4, 3.5, 0.44), (x - d - CUT) / Math.SQRT2 + CLEAR), box(x, d, -3.23, 2.6, 0.27, 0.94));
-const stairWalk = (x, d) => box(x, d, STAIR.x, 4.675, 0.36, 2.975);
+const slantWalk = (x, d) => (x - d - CUT) / Math.SQRT2 + CLEAR;
+// The gallery's two inner corners, rounded about the railing's posts.
+const cornerWalk = (x, d, at, on, r) => Math.max(box(x, d, at + Math.sign(at) * 0.2, 2.01, 0.21, 0.22), r + CLEAR - Math.hypot(x - at, d - on));
+const galleryWalk = (x, d) => Math.min(Math.max(box(x, d, 0, 1.344, 3.5, 0.476), slantWalk(x, d)), box(x, d, -3.23, 2.6, 0.27, 0.94), cornerWalk(x, d, 2.41, 2.2, 0.02), cornerWalk(x, d, -2.55, 2.23, 0.05));
+const stairWalk = (x, d) => Math.max(box(x, d, STAIR.x - 0.01, 4.675, 0.33, 2.975), slantWalk(x, d));
 const NEED = 0.43;
 // Moves a point of a leaf out of the walker's way, and says how far it had to go.
 const FLOORS = [[hallWalk, () => LOW], [galleryWalk, () => 0], [stairWalk, stairY]];
@@ -2022,15 +2025,15 @@ export function build(ctx) {
   }
 
   // The ship shows through at the door: her roundels in the brick, her light on it.
-  for (const [x, y, d] of [[-1.42, 1.62, 0.3], [-2.35, 1.2, 0.24], [2.45, 1.75, 0.3], [0, 3.5, 0.42], [-1.3, 3.55, 0.3], [1.25, 3.2, 0.3], [-0.55, 4.6, 0.3], [0.75, 4.55, 0.26], [2.3, 2.95, 0.24]]) {
+  for (const [x, y, d] of [[-1.42, 1.62, 0.3], [-2.35, 1.2, 0.24], [2.2, 1.75, 0.3], [0, 3.5, 0.42], [-1.3, 3.55, 0.3], [1.25, 3.2, 0.3], [-0.55, 4.6, 0.3], [0.75, 4.55, 0.26], [2.1, 2.95, 0.24]]) {
     const { frame, lens } = roundel(d);
     put(mats.fins, frame, [x, y, -FRONT - 0.002], [0, Math.PI, 0]);
     put(mats.lens, lens, [x, y, -FRONT - 0.002], [0, Math.PI, 0]);
   }
   // The door's surround, cut stone.
   for (const s of [-1, 1]) {
-    beam([s * (c.w / 2 + 0.08), c.t / 2, -FRONT - 0.02], [0.16, c.t, 0.05], stone);
-    beam([s * (c.w / 2 + 0.02), c.t / 2, -FRONT - 0.035], [0.035, c.t, 0.06], stone);
+    beam([s * (c.w / 2 + 0.08), c.t / 2, -FRONT + 0.015], [0.16, c.t, 0.05], stone);
+    beam([s * (c.w / 2 + 0.02), c.t / 2, -FRONT + 0.01], [0.035, c.t, 0.06], stone);
   }
   beam([0, c.t + 0.09, -FRONT - 0.03], [c.w + 0.36, 0.18, 0.07], stone);
   put(stone, coping(c.w + 0.5, 0.2, 0.06), [0, c.t + 0.18, -FRONT - 0.02], [0, Math.PI / 2, 0]);
