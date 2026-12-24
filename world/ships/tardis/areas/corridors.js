@@ -3,8 +3,8 @@
 // the arch across from the doors to the wardrobe, the library and the zero room. They branch at
 // vaulted crossings held up by coral, loop round a shaft that drops out of sight below and climbs
 // out of sight above, and pass doors to rooms that are not there: the observatory, the squash
-// court, the cloister room. Three of them end where the corridor plainly goes on: behind a glass
-// door, up a stair through an open gate, and behind the cloister room's door. The light changes
+// court, the cloister room. Two of them end where the corridor plainly goes on: up a stair through
+// an open gate, and behind the cloister room's door; a third at a glass door, its room seen through it. The light changes
 // along the way: amber by the console room, ember on the west loop, green on the east, teal at the
 // glass door, pale toward the zero room. A slow swell runs out along every wall from the console,
 // and runs harder while the TARDIS flies; while a session waits on the owner the cloister bell
