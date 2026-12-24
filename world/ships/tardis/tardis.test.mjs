@@ -1088,6 +1088,31 @@ test('the library is walked all through: hardly a spot its plan gives cannot be 
 });
 
 // Each room behind a sonic door keeps to its share of the corridors' triangles, counting every copy.
+test('nothing that stands in a room behind a sonic door keeps the feet from a corridor or room outside it', () => {
+  const shut = Object.fromEntries(Object.keys(CLOSETS).map((id) => [id, LATCH[id]]));
+  for (const id of Object.keys(CLOSETS)) LATCH[id] = 0;
+  const near = (block, c) => { const [x, z] = block.at; const dx = x - c.at[0], dz = z - c.at[1]; return dx * c.in[0] + dz * c.in[1] > 1.9; };
+  const lost = [];
+  for (const area of PLAN.areas.filter((each) => each.blocks)) {
+    // The area's floors as they are, and with every block that lies in a room behind one of its doors taken away.
+    const rooms = Object.values(CLOSETS).filter((c) => c.hall === area.id);
+    const bare = { ...PLAN, areas: PLAN.areas.map((each) => (each === area ? { ...area, blocks: area.blocks.filter((block) => !block.at || !rooms.some((c) => near(block, c) && Math.hypot(block.at[0] - c.at[0], block.at[1] - c.at[1]) < 26)) } : each)) };
+    for (const spot of spots(0.25, [area.id], false)) if (!standAt(PLAN, spot.x, spot.z, spot.y, true)) lost.push([area.id, spot.x, spot.z]);
+    if (!rooms.length) continue;
+    for (const shape of area.shapes.filter((each) => !each.latch && each.kind === 'path')) for (let i = 0; i < shape.points.length - 1; i += 1) {
+      const [p, q] = [shape.points[i], shape.points[i + 1]];
+      const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      for (let s = 0; s <= long; s += 0.25) for (let k = -shape.half; k <= shape.half; k += 0.2) {
+        const [x, z] = [p[0] + ((q[0] - p[0]) * s - (q[1] - p[1]) * k) / long, p[1] + ((q[1] - p[1]) * s + (q[0] - p[0]) * k) / long];
+        const y = shape.floor ? shape.floor(x, z) : shape.y ?? LEVEL;
+        if (standAt(bare, x, z, y, true) && !standAt(PLAN, x, z, y, true)) lost.push([area.id, x.toFixed(1), z.toFixed(1)]);
+      }
+    }
+  }
+  Object.assign(LATCH, shut);
+  assert.deepEqual(lost.slice(0, 6), [], `${lost.length} spots of corridor are lost`);
+});
+
 test('each room behind a sonic door has at most 60,000 triangles', async () => {
   const spec = (await import('../tardis.js')).default;
   const inner = spec.interior.build(new THREE.Scene());
