@@ -1177,7 +1177,12 @@ function doorWall(at) {
   const { ctx, pile, f, own, light, soft } = at;
   const wall = fore(pile);                            // x runs the other way here
   const w = ctx.c.w, t = ctx.c.t;
-  for (const s of [-1, 1]) { wall.put(f.walnut, slab(0.15, t + 0.06, 0.055, 0.02), [s * (w / 2 + 0.075), (t + 0.06) / 2, 0]); wall.put(own.gilt, slab(0.014, t, 0.06, 0.005), [s * (w / 2 + 0.12), t / 2, 0]); }
+  // The case is thin where it meets the way through, and stands proud only out past the feet that come round it.
+  for (const s of [-1, 1]) {
+    wall.put(f.walnut, slab(0.1, t + 0.06, 0.015, 0.006), [s * (w / 2 + 0.05), (t + 0.06) / 2, 0]);
+    wall.put(own.gilt, slab(0.014, t, 0.03, 0.005), [s * (w / 2 + 0.103), t / 2, 0]);
+    wall.put(f.walnut, slab(0.06, t + 0.06, 0.045, 0.018), [s * (w / 2 + 0.14), (t + 0.06) / 2, 0]);
+  }
   wall.put(f.walnut, slab(w + 0.42, 0.16, 0.08, 0.03, 1, true), [0, t + 0.13, 0]);
   wall.put(f.brass, slab(0.46, 0.07, 0.01, 0.004), [0, t + 0.13, 0.078]);
   const strip = std('#FFFFFF', { rough: 0.6, flat: false, emissive: '#070A10', side: THREE.DoubleSide });
