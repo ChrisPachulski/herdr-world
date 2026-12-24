@@ -1932,7 +1932,7 @@ export function build({ scene, zones, mats }) {
     liquidBlue: basic('#5ADCFF'),
     liquidRose: basic('#FF8A9A'),
     books: new THREE.MeshStandardMaterial({ map: canvasTex(2048, 2048, drawBooks), roughness: 0.8, vertexColors: true }),
-    floor: tiled(drawBoards, 1024, 1024, (X1 - X0) / 1.6, (Z1 - Z0) / 1.6, { roughness: 0.42, color: '#C49C7A' }),
+    floor: tiled(drawBoards, 1024, 1024, (X1 - X0) / 1.6, (Z1 - Z0) / 1.6, { roughness: 0.3, color: '#C49C7A' }),
     rug: new THREE.MeshStandardMaterial({ map: canvasTex(480, 680, drawRug), roughness: 0.95 }),
     carpet: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1640, drawPersian), roughness: 0.95 }),
   };
@@ -1959,6 +1959,12 @@ export function build({ scene, zones, mats }) {
     m.books.emissiveMap = m.books.map;
     m.books.emissive.set('#FFC890');
     m.books.emissiveIntensity = 0.26;
+    // The rugs' dyes and the boards' grain keep their own colours away from the lamps.
+    for (const [material, tint, fill] of [[m.carpet, '#FFE0C8', 0.22], [m.rug, '#FFD8B4', 0.22], [m.floor, '#E8B080', 0.16]]) {
+      material.emissiveMap = material.map;
+      material.emissive.set(tint);
+      material.emissiveIntensity = fill;
+    }
   }
   m.aisle = {
     wood: std('#3E2414', { rough: 0.7 }),
@@ -1986,7 +1992,7 @@ export function build({ scene, zones, mats }) {
   worn(m.books, { grime: 0.2, relief: 0, mirror: 0.05, low: 0.3 });
   worn(m.rug, { grime: 0.25, relief: 0.3, mirror: 0, low: 0 });
   worn(m.carpet, { grime: 0.3, relief: 0.3, mirror: 0, low: 0 });
-  worn(m.floor, { grime: 0.3, relief: 0, mirror: 0.2, low: 0 });
+  worn(m.floor, { grime: 0.3, relief: 0, mirror: 0.35, low: 0 });
   const aisled = (material, how = {}) => worn(material, { ship: 'tardis-aisle', ...how });
   for (const name of ['wood', 'books']) aisled(m.aisle[name], { low: 0 });
   aisled(m.aisle.vault, { grime: 0.5, low: 0 });
@@ -2249,6 +2255,7 @@ function pictures(scene, m) {
     map.anisotropy = 8;
     map.needsUpdate = true;
     m.carpet.map = map;
+    if (m.carpet.emissiveMap) m.carpet.emissiveMap = map;
     m.carpet.color.setRGB(...RUG_TONE);
     m.carpet.needsUpdate = true;
   }).catch((error) => console.warn('library: the rug stays painted: ' + error.message));
