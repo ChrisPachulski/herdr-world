@@ -165,6 +165,53 @@ function tileRelief(across, size, seed, strength) {
   return normal;
 }
 
+// Every wall tile its own: no two neighbours the same shade or the same polish, one in fourteen
+// fired honey and one in twenty pale celadon, and the lamps at the pilasters' heads mirrored in the
+// glaze, broken from tile to tile because each is set a hair out of true.
+function glaze(material, lamps) {
+  if (plain) return;
+  const worn = material.onBeforeCompile;
+  const key = material.customProgramCacheKey;
+  material.onBeforeCompile = (shader, renderer) => {
+    worn?.call(material, shader, renderer);
+    shader.uniforms.glazeLamps = { value: lamps };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGlazeAt;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvGlazeAt = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vGlazeAt;
+uniform vec3 glazeLamps[${lamps.length}];
+vec3 glazeDice(vec2 c) { return fract(sin(vec3(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)))) * 43758.5453); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+vec3 glazeOwn = glazeDice(floor(vMapUv * 8.0));
+diffuseColor.rgb *= mix(0.78, 1.12, glazeOwn.x);
+diffuseColor.rgb *= glazeOwn.y > 0.93 ? vec3(1.0, 0.8, 0.54) : glazeOwn.y < 0.05 ? vec3(0.72, 0.93, 0.82) : vec3(1.0);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor *= mix(0.6, 1.9, glazeOwn.z);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance *= mix(0.78, 1.12, glazeOwn.x);
+{
+  vec2 inTile = abs(fract(vMapUv * 8.0) - 0.5);
+  float onGlaze = 1.0 - smoothstep(0.43, 0.47, max(inTile.x, inTile.y));
+  vec3 out3 = normalize(cameraPosition - vGlazeAt);
+  vec3 flat3 = normalize(cross(dFdx(vGlazeAt), dFdy(vGlazeAt)));
+  flat3 *= sign(dot(flat3, out3));
+  vec2 pillow = (fract(vMapUv * 8.0) - 0.5) * 0.05;
+  vec3 side3 = normalize(cross(vec3(0.0, 1.0, 0.0), flat3));
+  vec3 set3 = normalize(flat3 + side3 * ((glazeOwn.y - 0.5) * 0.07 + pillow.x) + vec3(0.0, (glazeOwn.z - 0.5) * 0.09 + pillow.y, 0.0));
+  vec3 off3 = reflect(-out3, set3);
+  float glint = 0.0;
+  for (int i = 0; i < ${lamps.length}; i++) {
+    float hot = max(dot(off3, normalize(glazeLamps[i] - vGlazeAt)), 0.0);
+    glint += pow(hot, 1400.0) * 1.5 + pow(hot, 140.0) * 0.16;
+  }
+  totalEmissiveRadiance += vec3(1.0, 0.84, 0.58) * min(glint, 1.6) * onGlaze * mix(1.0, 0.45, glazeOwn.z);
+}`);
+  };
+  material.customProgramCacheKey = () => `${key ? key.call(material) : ''}-pool-glaze`;
+}
+
 // The deck's tiles: half-metre squares of warm cream stone, clouded and veined, with dark grout (the target).
 function drawDeck(pen, w, h) {
   // Quarter-metre squares (four to the metre) of one even warm cream stone, mottled toward
@@ -1298,6 +1345,16 @@ export function build({ scene, zones, mats }) {
   m.tile.emissive.set('#FFF2E0');
   m.tile.emissiveIntensity = 0.13;
   metal(m.tile, { scale: 1.6, grime: 0.2, chips: 0, relief: 0.08, spread: 0.12, dirt: '#7A6648', mirror: 0.45, room: 'room' });
+  glaze(m.tile, POSTS.map(({ x, z, n }) => new THREE.Vector3(x, SPRING + 0.005, z + n * 0.2)));
+  // The frieze's roundels raised out of their band, glazed, their amber lit a little by its own colour.
+  m.frieze.roughness = 0.14;
+  m.frieze.emissiveMap = m.frieze.map;
+  m.frieze.emissive.set('#FFF0DC');
+  m.frieze.emissiveIntensity = 0.24;
+  if (!plain && m.frieze.map.image?.getContext) {
+    m.frieze.normalMap = relief(m.frieze.map.image, { strength: 1.4, wrap: true });
+    if (m.frieze.normalMap) m.frieze.normalMap.wrapS = m.frieze.normalMap.wrapT = THREE.RepeatWrapping;
+  }
   metal(m.stone, { scale: 2, grime: 0.5, chips: 0.01, relief: 0.2, bare: '#F0E8D8', dirt: '#5A4A30' });
   metal(m.plaster, { scale: 0.8, grime: 0.3, chips: 0, relief: 0.2, dirt: '#4A3E2A' });
   const pile = heap(room);
