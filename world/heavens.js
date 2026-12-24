@@ -99,6 +99,46 @@ export function bakeSky(renderer, look, size = 1024) {
   return target.texture;
 }
 
+// ---- weather ----
+
+// A world's clouds, drawn once into a cube as one height a direction, 0 clear to 1 the tallest:
+// fronts drawn out by the turning and curled by the wind, broken finer and finer. `cover` is how
+// much of the world they hide, `streak` how far they are drawn out along its latitudes. The
+// shell (cloudShell) stands them up from it and the ground takes their shadow from it.
+export function bakeWeather(renderer, { seed = 0, cover = 0.7, streak = 1.6 }, size = 1024) {
+  const material = new THREE.ShaderMaterial({
+    uniforms: { seed: { value: seed }, cover: { value: cover }, streak: { value: streak } },
+    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+uniform float seed; uniform float cover; uniform float streak; varying vec3 vDir;
+${NOISE}
+void main() {
+  vec3 d = normalize(vDir);
+  vec3 s = d + seed;
+  vec3 wind = vec3(fbm(s * 2.3), fbm(s * 2.3 + 5.2), fbm(s * 2.3 + 9.7)) - 0.5;
+  vec3 curl = vec3(fbm(s * 9.0 + 1.7), fbm(s * 9.0 + 6.1), fbm(s * 9.0 + 3.3)) - 0.5;
+  vec3 q = s + 0.55 * wind + 0.07 * curl;
+  q.y *= streak;
+  float f = 0.58 * fbm(q * 3.4) + 0.27 * fbm(q * 13.0 + 4.0) + 0.15 * fbm(q * 47.0 + 8.0);
+  float low = mix(0.62, 0.36, cover);
+  gl_FragColor = vec4(smoothstep(low, low + 0.26, f), 0.0, 0.0, 1.0);
+}`,
+    side: THREE.BackSide,
+    depthWrite: false,
+  });
+  const target = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, format: THREE.RedFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const room = new THREE.Scene();
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), material);
+  room.add(ball);
+  const tone = renderer.toneMapping;
+  renderer.toneMapping = THREE.NoToneMapping;
+  new THREE.CubeCamera(0.1, 100, target).update(renderer, room);
+  renderer.toneMapping = tone;
+  ball.geometry.dispose();
+  material.dispose();
+  return target;
+}
+
 // ---- stars and suns ----
 
 // Steady stars (nothing out here makes them twinkle), each its own size, brightness and
@@ -417,8 +457,8 @@ function gasMap() {
 // with this world's own `deep`, `mid` and `pale` and `storm`; darker poles; noise finer still
 // for a ship close over it. `seed` gives each world its own face of the one picture: turned in
 // longitude, flipped north for south, its latitudes stretched. `turb` how wild the belts are;
-// `air` its rim glow.
-export function gasMaterial(light, { deep, mid, pale, storm, air, turb = 1, seed = 0, moons = 2 }) {
+// `air` its rim glow, `edge` how much of it, for a world whose air is a shell of its own.
+export function gasMaterial(light, { deep, mid, pale, storm, air, turb = 1, seed = 0, moons = 2, edge = 1 }) {
   const frac = (x) => x - Math.floor(x);
   const face = seed === 0 ? [0, 0, 1] : [frac(seed * 0.618), frac(seed * 0.37) > 0.5 ? 1 : 0, 0.8 + 0.45 * frac(seed * 0.73)];
   return new THREE.ShaderMaterial({
@@ -432,13 +472,14 @@ export function gasMaterial(light, { deep, mid, pale, storm, air, turb = 1, seed
       stormColor: { value: new THREE.Color(storm) },
       air: { value: new THREE.Color(air) },
       turb: { value: turb },
+      edge: { value: edge },
       seed: { value: seed },
     },
     vertexShader: `
 varying vec2 vUv;
 ${BODY_VERTEX.replace('void main() {', 'void main() {\n  vUv = uv;')}`,
     fragmentShader: `
-uniform vec3 deep; uniform vec3 mid; uniform vec3 pale; uniform vec3 stormColor; uniform vec3 air; uniform float turb; uniform float seed;
+uniform vec3 deep; uniform vec3 mid; uniform vec3 pale; uniform vec3 stormColor; uniform vec3 air; uniform float turb; uniform float seed; uniform float edge;
 uniform sampler2D gasMap; uniform float mapped; uniform vec3 face;
 varying vec2 vUv; varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
 ${NOISE}
@@ -477,7 +518,7 @@ void main() {
   float ndl = dot(n, sun);
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
   float behind = pow(max(dot(-v, sun), 0.0), 3.0);
-  vec3 col = cloud * (0.012 + 1.05 * lit) + air * sunColor * rim * (0.06 + 1.3 * smoothstep(-0.25, 0.6, ndl) + 1.6 * behind);
+  vec3 col = cloud * (0.012 + 1.05 * lit) + air * sunColor * rim * edge * (0.06 + 1.3 * smoothstep(-0.25, 0.6, ndl) + 1.6 * behind);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`,
@@ -497,6 +538,100 @@ const TERRAIN = {
   garden: { use: [0, 0, 0, 0], line: [1, 1, 1], belts: 1, calm: 0, dunes: 0 },
 };
 
+// A living world's towns from above, as light on black, laid out as its map is: hubs with ring
+// roads and avenues, thick with lamps at the heart, strung together along highways. The ground
+// shows them only on land and only by night.
+export function drawTowns(seed, wide = 4096) {
+  const canvas = document.createElement('canvas');
+  canvas.width = wide;
+  canvas.height = wide / 2;
+  const g = canvas.getContext('2d');
+  const rand = seeded(seed);
+  const px = wide / TAU;                             // pixels a radian
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.globalCompositeOperation = 'lighter';
+  const grey = (a) => `rgba(255,255,255,${a})`;
+  const hubs = [];
+  for (let k = 0; k < 60; k += 1) {                  // regions, each a city and its satellites
+    const x = rand() * TAU;
+    const y = (rand() - 0.5) * 2.0;
+    const count = 2 + Math.floor(rand() * 6);
+    for (let i = 0; i < count; i += 1) hubs.push({ x: x + (i ? (rand() - 0.5) * 0.5 : 0), y: y + (i ? (rand() - 0.5) * 0.36 : 0), r: i ? 0.008 + rand() * 0.015 : 0.024 + rand() * 0.028 });
+  }
+  // Draw round a place, its circles true on the globe, and again across the map's seam.
+  const at = (hub, draw) => {
+    for (const turn of [-TAU, 0, TAU]) {
+      const x = (hub.x + turn) * px;
+      if (x < -200 || x > wide + 200) continue;
+      g.save();
+      g.translate(x, canvas.height / 2 - hub.y * px);
+      g.scale(1 / Math.cos(hub.y), 1);
+      draw();
+      g.restore();
+    }
+  };
+  const roads = new Set();
+  hubs.forEach((hub, i) => {
+    const near = hubs.map((other, j) => ({ j, d: Math.hypot((other.x - hub.x) * Math.cos(hub.y), other.y - hub.y) })).filter(({ j }) => j !== i).sort((a, b) => a.d - b.d).slice(0, 2);
+    for (const { j, d } of near) {
+      const key = Math.min(i, j) + '/' + Math.max(i, j);
+      if (d > 0.5 || roads.has(key)) continue;
+      roads.add(key);
+      const to = hubs[j];
+      const bend = (rand() - 0.5) * d * 0.4;
+      at(hub, () => {
+        g.strokeStyle = grey(0.3);
+        g.lineWidth = 0.9;
+        g.beginPath();
+        g.moveTo(0, 0);
+        const x = (to.x - hub.x) * px * Math.cos(hub.y);
+        const y = -(to.y - hub.y) * px;
+        g.quadraticCurveTo(x / 2 - (y / Math.hypot(x, y)) * bend * px, y / 2 + (x / Math.hypot(x, y)) * bend * px, x, y);
+        g.stroke();
+      });
+    }
+    const r = hub.r * px;
+    const turn = rand() * TAU;
+    const spokes = 5 + Math.floor(rand() * 6);
+    const rings = 1 + Math.round(r / 9);
+    const lamps = Array.from({ length: Math.round(r * r * 0.5) }, () => [rand() * TAU, rand() ** 1.7 * 1.15, 0.25 + rand() * 0.6]);
+    const gaps = Array.from({ length: rings }, () => [rand() * TAU, 3.4 + rand() * 2.9]);
+    at(hub, () => {
+      const glow = g.createRadialGradient(0, 0, 0, 0, 0, r * 1.2);
+      glow.addColorStop(0, grey(0.4));
+      glow.addColorStop(0.3, grey(0.1));
+      glow.addColorStop(1, grey(0));
+      g.fillStyle = glow;
+      g.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+      g.lineWidth = 1.2;
+      gaps.forEach(([from, long], k) => {
+        g.strokeStyle = grey(0.62 - 0.3 * (k / rings));
+        g.beginPath();
+        g.arc(0, 0, (r * (k + 1)) / rings, from, from + long);
+        g.stroke();
+      });
+      g.strokeStyle = grey(0.4);
+      for (let k = 0; k < spokes; k += 1) {
+        const a = turn + (k * TAU) / spokes;
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.lineTo(Math.cos(a) * r * 1.15, Math.sin(a) * r * 1.15);
+        g.stroke();
+      }
+      for (const [a, far, bright] of lamps) {
+        g.fillStyle = grey(bright);
+        g.fillRect(Math.cos(a) * far * r, Math.sin(a) * far * r, 1.2, 1.2);
+      }
+    });
+  });
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.NoColorSpace;           // how much light, not a colour
+  texture.anisotropy = 8;
+  return texture;
+}
+
 // A solid world drawn from its painted map, its shapes roughened into coasts and its ground
 // worked over with relief so it holds up close: seas that catch the sun, weather over them as
 // heavy as `clouds` says, lava that glows on the night side, air at the rim as thick as
@@ -513,6 +648,9 @@ export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet =
   return new THREE.ShaderMaterial({
     uniforms: {
       ...light,
+      overhead: { value: null },                     // the clouds standing over it (bakeWeather), whose shadow it takes
+      overcast: { value: 0 },                        // 1 when it has them
+      drift: { value: 0 },                           // how far they have turned past the ground, radians
       map: { value: map },
       air: { value: new THREE.Color(air) },
       thick: { value: thick },
@@ -523,6 +661,8 @@ export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet =
       rough: { value: rough },
       pits: { value: pits },
       cities: { value: cities },
+      streets: { value: null },                      // its towns' lights as drawTowns draws them
+      charted: { value: 0 },                         // 1 when it has them; until then towns are noise
       ...groundMap(),
       face: { value: new THREE.Vector3(...faceOf(seed)) },
       wear: { value: new THREE.Vector4(...wear.use) },
@@ -532,15 +672,18 @@ export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet =
       dunes: { value: wear.dunes },
     },
     vertexShader: `
+uniform vec3 sun; varying vec3 vSun;
 varying vec2 vUv; varying vec3 vT1; varying vec3 vT2; varying vec3 vEast; varying vec3 vNorth;
 ${BODY_VERTEX.replace('void main() {', `void main() {
   vUv = uv;${GROUND_VERTEX}
+  vSun = transpose(mat3(modelMatrix)) * sun;
   vec3 o1 = normalize(cross(normalize(position), vec3(0.0, 1.0, 0.0) + 0.0001));
   vT1 = normalize(mat3(modelMatrix) * o1);
   vT2 = normalize(mat3(modelMatrix) * cross(normalize(position), o1));`)}`,
     fragmentShader: `
 uniform sampler2D map; uniform vec3 air; uniform float thick; uniform float wet; uniform float molten; uniform float clouds; uniform float seed;
-uniform float rough; uniform float pits; uniform float cities;
+uniform float rough; uniform float pits; uniform float cities; uniform sampler2D streets; uniform float charted;
+uniform samplerCube overhead; uniform float overcast; uniform float drift; varying vec3 vSun;
 uniform vec4 wear; uniform vec3 lineTint; uniform float belts; uniform float calm; uniform float dunes;
 varying vec2 vUv; varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vT1; varying vec3 vT2;
 ${NOISE}
@@ -575,25 +718,38 @@ void main() {
   ground *= mix(0.72 + 0.6 * h0 + 0.2 * fine, 0.9 + 0.1 * fine, sea0);
   ground *= mix(1.0, 0.15 + 1.7 * gm.g, wear.y * land);
   // A desert's seas of dunes: long crests across the wind, bent by it, in the lowlands.
-  float erg = dunes * smoothstep(0.5, 0.62, fbm(o * 2.4 + 6.0)) * smoothstep(0.56, 0.44, gm.r);
-  float crest = pow(0.5 + 0.5 * sin(dot(o, vec3(0.35, 1.0, 0.25)) * 260.0 + 7.0 * fbm(o * 6.0)), 3.0);
-  ground *= 1.0 - erg * (0.1 - 0.22 * crest);
+  if (dunes > 0.0) {
+    float erg = dunes * smoothstep(0.5, 0.62, fbm(o * 2.4 + 6.0)) * smoothstep(0.56, 0.44, gm.r);
+    float crest = pow(0.5 + 0.5 * sin(dot(o, vec3(0.35, 1.0, 0.25)) * 260.0 + 7.0 * fbm(o * 6.0)), 3.0);
+    ground *= 1.0 - erg * (0.1 - 0.22 * crest);
+  }
   // A lava world's calderas: the floors of its craters, where the ground stands below its
   // surroundings, hold lava lakes that glow.
   float sunk = texture2D(groundHeight, groundUv(vUv), 5.0).r - gm.r;
   float caldera = wear.w * molten * groundMapped * smoothstep(0.025, 0.06, sunk) * smoothstep(0.45, 0.6, noise(o * 9.0 + 3.0));   // only some craters are live
   ground = mix(ground, ground * lineTint, clamp(gm.b * wear.z * land, 0.0, 1.0));
   vec3 n = normalize(vNormal);
-  vec3 nb = normalize(n - 0.05 * slope * mix(1.0, 0.6, wear.x * groundMapped) * (1.0 - 0.75 * calm * groundMapped) - wear.x * land * grad);
+  vec3 nb = normalize(n - 0.05 * slope * (1.0 - 0.6 * overcast * wet) * mix(1.0, 0.6, wear.x * groundMapped) * (1.0 - 0.75 * calm * groundMapped) - wear.x * land * grad);
   vec3 v = normalize(cameraPosition - vWorld);
   vec3 lit = daylight(n, v, vWorld, 0.22, 0.12, ${moon ? 'true' : 'false'});
   // The slope's own light against the smooth sphere's: low sun draws long relief.
   lit *= clamp((0.08 + max(dot(nb, sun), 0.0)) / (0.08 + max(dot(n, sun), 0.0)), 0.0, 2.2);
   float sea = sea0;
   // Weather: long bands of cloud drawn out by the turning, with knots of storm.
-  vec3 c = vec3(o.x, o.y * 2.6, o.z);
-  float weather = fbm(c * 3.2 + vec3(fbm(o * 2.0) * 2.0));
-  float cover = clouds * smoothstep(0.5, 0.72, weather) * (0.75 + 0.5 * fbm(o * 20.0));
+  float cover = 0.0;
+  if (clouds > 0.0) {
+    vec3 c = vec3(o.x, o.y * 2.6, o.z);
+    float weather = fbm(c * 3.2 + vec3(fbm(o * 2.0) * 2.0));
+    cover = clouds * smoothstep(0.5, 0.72, weather) * (0.75 + 0.5 * fbm(o * 20.0));
+  }
+  // The shadow of the clouds that stand over it, thrown away from the sun.
+  vec3 above = normalize(vObj + vSun * 0.016 / max(dot(vObj, normalize(vSun)), 0.25));
+  above.xz = vec2(cos(drift) * above.x - sin(drift) * above.z, sin(drift) * above.x + cos(drift) * above.z);
+  lit *= 1.0 - 0.62 * overcast * smoothstep(0.05, 0.6, textureLod(overhead, above, 1.5).r);
+  // Under real clouds a living world is seen through its air: deep seas, muted land.
+  vec3 deepSea = ground * vec3(0.2, 0.42, 0.62);
+  vec3 muted = mix(vec3(dot(ground, vec3(0.3, 0.55, 0.15))), ground, 0.55) * vec3(0.62, 0.66, 0.6);
+  ground = mix(ground, mix(muted, deepSea, sea0), overcast * wet);
   float glint = pow(max(dot(reflect(-sun, n), v), 0.0), 70.0) * sea * (1.0 - cover);
   lit = mix(lit, lit / max(0.001, clamp((0.08 + max(dot(nb, sun), 0.0)) / (0.08 + max(dot(n, sun), 0.0)), 0.0, 2.2)), cover);   // cloud tops are smooth
   ground = mix(ground, vec3(0.92, 0.94, 0.97), clamp(cover, 0.0, 0.92));
@@ -605,12 +761,25 @@ void main() {
   // strung together, brightest at their hearts, dimmed by cloud over them.
   float dark = 1.0 - smoothstep(-0.15, 0.05, dot(n, sun));
   float coast = smoothstep(0.0, 0.5, land) * (1.0 - smoothstep(0.55, 1.0, h0));
-  float region = smoothstep(0.48, 0.62, fbm(o * 5.0 + 4.0));
-  float towns = smoothstep(0.56, 0.74, fbm(o * 70.0 + 9.0)) * (0.35 + 1.4 * smoothstep(0.62, 0.86, noise(o * 420.0)));
-  vec3 night = vec3(1.0, 0.68, 0.34) * cities * dark * coast * region * towns * (1.0 - 0.85 * cover) * 0.9;
+  vec3 night = vec3(0.0);
+  if (cities * dark > 0.0 && charted < 1.0) {
+    float region = smoothstep(0.48, 0.62, fbm(o * 5.0 + 4.0));
+    float towns = smoothstep(0.56, 0.74, fbm(o * 70.0 + 9.0)) * (0.35 + 1.4 * smoothstep(0.62, 0.86, noise(o * 420.0)));
+    night = vec3(1.0, 0.68, 0.34) * cities * dark * coast * region * towns * (1.0 - 0.85 * cover) * 0.9;
+  }
+  // The map's metre-wide lines broken into single lamps, as fine as the eye can part from here.
+  float apart = 1.0 - smoothstep(0.25, 1.0, length(fwidth(o)) * 1300.0);
+  vec2 mapX = dFdx(vUv);
+  vec2 mapY = dFdy(vUv);
+  if (cities * dark * charted > 0.0) {
+    vec2 stray = vec2(noise(o * 700.0), noise(o * 700.0 + 40.0)) - 0.5;
+    float grain = mix(0.42, 1.7 * smoothstep(0.42, 0.86, noise(o * 1300.0)), apart);
+    float lamps = textureGrad(streets, vUv + stray * 0.00014, mapX, mapY).r * charted;
+    night = mix(night, mix(vec3(1.0, 0.5, 0.16), vec3(1.0, 0.86, 0.62), smoothstep(0.35, 1.0, lamps)) * lamps * (0.12 + grain) * 1.15 * dark * smoothstep(0.4, 0.9, land) * min(1.0, cities * 1.25), charted);
+  }
   float starlight = 0.018 * (0.6 + 0.4 * max(dot(nb, normalize(v + vec3(0.0, 0.6, 0.0))), 0.0));   // the sky's own faint light on the night side
   vec3 col = ground * (starlight + 1.05 * lit) + sunColor * glint * 1.4 * length(lit)
-    + air * sunColor * rim * thick * 0.35 * (0.05 + 1.2 * smoothstep(-0.25, 0.6, ndl) + 1.5 * behind)
+    + air * sunColor * rim * thick * 0.35 * (1.0 - 0.75 * overcast) * (0.05 + 1.2 * smoothstep(-0.25, 0.6, ndl) + 1.5 * behind)
     + ground * hot * 1.3 * (1.0 - 0.7 * clamp(length(lit), 0.0, 1.0))
     + vec3(1.0, 0.42, 0.1) * (smoothstep(0.6, 0.95, gm.b) * wear.w * molten * 0.7 + caldera) * (1.0 - smoothstep(0.0, 0.35, length(lit)))   // the fissures' and calderas' own glow, plainest on the night side
     + night;
@@ -659,6 +828,89 @@ void main() {
   });
 }
 
+// ---- clouds ----
+
+// A world's clouds as a layer with depth: a shell from `inner` to `outer` (world units; `radius`
+// is the ground's), each line of sight followed through it in steps, cloud wherever the weather
+// (bakeWeather) stands taller than the step. So they hide one another, stand off the ground as
+// the ship goes over, and shade themselves away from the sun. Returns the mesh; give it its
+// weather with `material.uniforms.weather`.
+export function cloudShell(light, { radius, inner, outer, tint = '#F4F7FC', shade = '#6E7E98', thick = 1, moons = 2, steps = 18 }) {
+  const toSun = new THREE.Vector3();
+  const back = new THREE.Quaternion();
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      ...light,
+      weather: { value: null },
+      toSun: { value: toSun },
+      radius: { value: radius },
+      inner: { value: inner },
+      outer: { value: outer },
+      tint: { value: new THREE.Color(tint) },
+      shadeTint: { value: new THREE.Color(shade) },
+      thick: { value: thick },
+    },
+    vertexShader: 'varying vec3 vAt; varying vec3 vEye; varying vec3 vWorld; varying mat3 vTurn; void main() { vAt = position; vTurn = mat3(modelMatrix); vEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `
+uniform samplerCube weather; uniform vec3 toSun; uniform float radius; uniform float inner; uniform float outer; uniform vec3 tint; uniform vec3 shadeTint; uniform float thick;
+varying vec3 vAt; varying vec3 vEye; varying vec3 vWorld; varying mat3 vTurn;
+${NOISE}
+${SHADE(moons)}
+void main() {
+  vec3 rd = normalize(vAt - vEye);
+  float b = dot(vEye, rd);
+  float c = dot(vEye, vEye);
+  float d = b * b - (c - outer * outer);
+  if (d <= 0.0) discard;
+  float t0 = max(-b - sqrt(d), 0.0);
+  float di = b * b - (c - inner * inner);
+  float t1 = di > 0.0 ? -b - sqrt(di) : -b + sqrt(d);
+  if (t1 <= t0) discard;
+  float ds = (t1 - t0) / float(${steps});
+  vec3 first = normalize(vEye + rd * t0);
+  float slant = max(-dot(rd, first), 0.05);
+  float lod = clamp(log2(t0 / radius / slant) + 1.0, 0.0, 6.0);
+  float fray = lod > 4.0 ? 0.0 : (0.6 * noise(first * 260.0) + 0.4 * noise(first * 610.0) - 0.5) * exp(-lod);     // the finest wisps, near by only
+  float start = 0.5 + 0.5 * (hash(vec3(gl_FragCoord.xy, 1.0)) - 0.5);
+  float open = 1.0; vec3 sum = vec3(0.0);
+  for (int i = 0; i < ${steps}; i++) {
+    vec3 p = vEye + rd * (t0 + ds * (float(i) + start));
+    float far = length(p);
+    vec3 o = p / far;
+    float h = (far - inner) / (outer - inner);
+    float tall = textureLod(weather, o, lod).r;
+    float body = clamp((tall + 0.22 * fray * step(0.01, tall) - h) * 3.0, 0.0, 1.0);
+    if (body <= 0.0) continue;
+    float held = 1.0 - exp(-body * thick * ds / (outer - inner) * 5.0);
+    // Cloud between here and the sun, near by and further off.
+    float veiled = max(textureLod(weather, o + toSun * 0.009, lod + 0.5).r - h, 0.0) + 0.7 * max(textureLod(weather, o + toSun * 0.024, lod + 1.5).r - h - 0.15, 0.0);
+    float lift = exp(-1.7 * veiled) * (0.72 + 0.28 * h);
+    sum += open * held * mix(shadeTint, tint, lift);
+    open *= 1.0 - held;
+    if (open < 0.02) break;
+  }
+  float cover = 1.0 - open;
+  if (cover < 0.004) discard;
+  vec3 at = vTurn * first;
+  float up = dot(at, sun);
+  float edge = clamp((outer - sqrt(max(c - b * b, 0.0))) / (outer - inner), 0.0, 1.0);
+  float seen = cover * edge * edge * mix(0.45, 1.0, smoothstep(-0.2, 0.05, up));     // melting into the air at the world's edge; by night the towns show through
+  float day = smoothstep(-0.1, 0.3, up) * ringShade(vWorld) * moonsShade(vWorld);
+  float dusk = exp(-pow((up - 0.05) / 0.13, 2.0));
+  vec3 lit = sunColor * day * mix(vec3(1.0), vec3(1.15, 0.72, 0.5), dusk) + sun2Color * max(dot(at, sun2), 0.0) + 0.012;
+  gl_FragColor = vec4(sum / cover * lit * 1.05, seen);
+  #include <colorspace_fragment>
+}`,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(outer * 1.003, 128, 64), material);   // a little over, so its flat facets never cut into the layer
+  mesh.renderOrder = -1;                             // under the air and the ring
+  mesh.onBeforeRender = () => toSun.copy(light.sun.value).applyQuaternion(mesh.getWorldQuaternion(back).invert());
+  return mesh;
+}
+
 // ---- air ----
 
 // A world's air: a shell from `inner` (the ground) to `outer`, lit where the sun reaches it and
@@ -691,12 +943,12 @@ void main() {
   float di = b * b - (dot(ro, ro) - inner * inner);
   if (di > 0.0) { float hit = -b - sqrt(di); if (hit > 0.0) t1 = min(t1, hit); }
   if (t1 <= t0) discard;
-  float scale = (outer - inner) * 0.24;
-  float ds = (t1 - t0) / 12.0;
+  float ds = (t1 - t0) / 18.0;
   float day = 0.0; float dusk = 0.0;
-  for (int i = 0; i < 12; i++) {
+  for (int i = 0; i < 18; i++) {
     vec3 p = ro + rd * (t0 + ds * (float(i) + 0.5));
-    float dens = exp(-max(length(p) - inner, 0.0) / scale);
+    float x = clamp((length(p) - inner) / (outer - inner), 0.0, 1.0);
+    float dens = (0.13 * exp(-x / 0.1) + 0.27 * exp(-x / 0.34)) * (1.0 - x) * (1.0 - x);   // a bright skin on the ground, and a haze thinning a long way out to nothing
     float l = dot(normalize(p), sun);
     day += dens * smoothstep(-0.22, 0.35, l);
     dusk += dens * exp(-pow(l / 0.16, 2.0));
@@ -705,7 +957,8 @@ void main() {
   dusk *= ds / (outer - inner);
   float mu = dot(rd, sun);
   float phase = 0.7 * (1.0 + mu * mu) + 2.2 * pow(max(mu, 0.0), 10.0);
-  vec3 col = (tint * day + vec3(1.0, 0.42, 0.16) * dusk * 0.35) * sunColor * phase * power;
+  vec3 white = mix(sunColor, vec3(dot(sunColor, vec3(0.3, 0.59, 0.11))), 0.65);     // the air keeps its own colour under a red sun
+  vec3 col = (tint * white * day + vec3(1.0, 0.42, 0.16) * sunColor * dusk * 0.35) * phase * power;
   col = 1.0 - exp(-col);                            // bright where the path is long, never past white
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
