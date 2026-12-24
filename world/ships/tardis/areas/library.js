@@ -1777,6 +1777,7 @@ function orrery(pile, m, [x, y, z], room = null, s = 1) {
 // for the wear (storyboard/wear): what the lamps do not reach is dim and brown, not black.
 palette(SHIP, { sky: new THREE.Color('#D0A060').multiplyScalar(0.55), ground: new THREE.Color('#8A5A30').multiplyScalar(0.4), ahead: new THREE.Color('#000000') });
 palette('tardis-aisle', { sky: new THREE.Color('#E8A868').multiplyScalar(1.3), ground: new THREE.Color('#A86838').multiplyScalar(0.9), ahead: new THREE.Color('#000000') });
+const READING = 4.2;                                // the reading lamps' light on the table and round it, when lit
 const HIGH = 6.0;                                   // the chandelier's lamp, at rest
 
 // The polish on the boards: over the floor, but for the rugs, each lamp of `lamps` ([x, y, z,
@@ -2103,7 +2104,7 @@ export function build({ scene, zones, mats }) {
   const high = new THREE.PointLight('#FFD49A', HIGH, 26, 1);
   high.position.set(...hung);
   room.add(high);
-  const reading = new THREE.PointLight('#FFE0A0', 2.6, 7, 1);
+  const reading = new THREE.PointLight('#FFE0A0', READING, 7, 1);
   reading.position.set(TABLE.at[0], BOARD + 0.9, TABLE.at[1]);
   room.add(reading);
   const hearth = new THREE.PointLight('#FF8A3A', 1.4, 9, 1);
@@ -2116,7 +2117,7 @@ export function build({ scene, zones, mats }) {
   m.pools.put([hung[0], LEVEL + 0.014, hung[2]], [0, 1, 0], 9, 9, 'round', 0.14);
   // A warm pool on the leather under each lamp, and the light round the table on the rug.
   for (const at of lampAt) m.pools.put([at.x, BOARD + 0.008, at.z], [0, 1, 0], 1.4, 1.4, 'round', 3.0);
-  m.pools.put([TABLE.at[0], LEVEL + 0.016, TABLE.at[1]], [0, 1, 0], 5.6, 5.6, 'round', 0.12);
+  m.pools.put([TABLE.at[0], LEVEL + 0.016, TABLE.at[1]], [0, 1, 0], 6.2, 6.2, 'round', 0.26);
   for (const { at: [sx, sz], half: [, hz] } of STACKS) {
     m.pools.put([sx, LEVEL + 1.55, sz + hz + 0.066], [0, 0, 1], 1.1, 1.8, 'fall', 0.35);
     m.pools.put([sx, LEVEL + 0.016, sz + hz + 0.9], [0, 1, 0], 1.8, 1.8, 'round', 0.15);
@@ -2352,7 +2353,7 @@ export const controls = [
     seconds: 0.3,
     move(p, parts, state) {
       const lit = state.on ? 1 - p : p;
-      parts.reading.intensity = 2.6 * lit;
+      parts.reading.intensity = READING * lit;
       for (const lamp of parts.lamps) {
         lamp.halo.material.opacity = (lamp.halo.userData.full ?? 0.55) * lit;
         lamp.bulb.material.color.setScalar(0.25 + 0.75 * lit);
