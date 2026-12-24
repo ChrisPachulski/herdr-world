@@ -16,6 +16,7 @@ import { ROOMS as CLOSET } from './closets/index.js';
 import { metal, plain } from '../worn.js';
 import { skinned, laySkin, floorMaps, bare } from '../blender/hall/relief.js';
 import { within } from '../../../floorplan.js';
+import { hang, surround, stirred, tend, pulse } from './doors.js';
 import { AREAS, inRoom, LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, mouthOver, UPPER, CLOSETS, LATCH, DOOR_PLANE, tollAt } from '../plan.js';
 
 const R = CORRIDOR.radius;
@@ -996,6 +997,7 @@ function finish(at) {
     const shine = new THREE.Mesh(ground.geometry, sheen(at.shine, new THREE.Vector3(...LOOKS[at.id].film)));
     shine.name = 'tardis-corridor-sheen';
     shine.renderOrder = 2;
+    at.sheen = shine.material;
     at.group.add(shine);
   }
   at.glass.done(at.group, at.kit.glass);
@@ -1010,8 +1012,9 @@ function finish(at) {
 
 // The edge of an opening in a flat face, as [across, up] from its left foot over the top to its
 // right foot: 'tube' the corridor's own hexagon, 'arch' that hexagon cut to `w` wide, 'door' a
-// round-headed door `w` wide and `t` tall, 'mouth' the way through the console room's wall.
-export function outline(kind, w = 2, t = 2.2) {
+// round-headed door `w` wide and `t` tall, its head of `sides` sides, 'mouth' the way through the
+// console room's wall.
+export function outline(kind, w = 2, t = 2.2, sides = 12) {
   const points = [];
   if (kind === 'mouth') {
     // The way through the console room's wall (plan.js MOUTH): a round-headed arch under the eave.
@@ -1029,8 +1032,8 @@ export function outline(kind, w = 2, t = 2.2) {
     points.push([w / 2, top(w / 2)], [w / 2, 0]);
   } else {
     points.push([-w / 2, 0]);
-    for (let j = 0; j <= 12; j += 1) {
-      const a = Math.PI - (Math.PI * j) / 12;
+    for (let j = 0; j <= sides; j += 1) {
+      const a = Math.PI - (Math.PI * j) / sides;
       points.push([(w / 2) * Math.cos(a), t - w / 2 + (w / 2) * Math.sin(a)]);
     }
     points.push([w / 2, 0]);
@@ -1056,6 +1059,45 @@ export function standing(at, look) {
 function face(at, where, look, half, tall, hole, bright = 1) {
   at.walls.add(new THREE.ShapeGeometry(faceShape(half, tall, hole), 1), standing(where, look), bright, [1 / TILE[0], 1 / TILE[1]]);
 }
+
+// A flat face with a doorway in its middle, the board laid out from there both ways alike: `lay` takes
+// a point ([out from the middle, up]) to its place on the board, in metres.
+function parted(at, where, look, half, tall, hole, lay, bright = 1) {
+  const crown = Math.floor(hole.length / 2);
+  for (const s of [-1, 1]) {
+    const edge = s < 0 ? hole.slice(0, crown + 1).reverse() : hole.slice(crown);
+    const shape = new THREE.Shape([[0, tall], ...edge, [s * half, 0], [s * half, tall]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const geometry = new THREE.ShapeGeometry(shape, 1);
+    const [p, uv] = [geometry.attributes.position, geometry.attributes.uv];
+    for (let i = 0; i < p.count; i += 1) uv.setXY(i, ...lay([Math.abs(p.getX(i)), p.getY(i)]).map((v, k) => v / TILE[k]));
+    at.walls.add(geometry, standing(where, look), bright);
+  }
+}
+// The same with the board laid so that the roundels either side of the doorway stand whole: none cut
+// by its frame, by the seam over its middle or by the walls that meet the face (`reach(h)` out from
+// its middle, `h` up).
+function flanked(at, where, look, half, tall, hole, w, t, reach, bright = 1) {
+  const edge = 0.15;                                  // the frame's width
+  // How far outside the framed doorway a point stands, inside it below nothing.
+  const clear = (x, y) => (y > t - w / 2 ? Math.hypot(x, y - (t - w / 2)) : x) - w / 2 - edge;
+  let best = null;
+  for (let a = 0; a < 48; a += 1) for (let b = 0; b < 48; b += 1) {
+    const [du, dv] = [(a / 48) * TILE[0], (b / 48) * TILE[1]];
+    let worth = 0;
+    for (const [dx, dy, r] of DISHES) for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 2; j += 1) {
+      const [x, y] = [dx - du + i * TILE[0], dy - dv + j * TILE[1]];
+      const out = 1.22 * r;
+      if (x < -out || y < -out || y > 3.1 + out) continue;
+      const from = Math.min(clear(x, y), reach(y) - x, y - 0.02, y > t ? Math.max(x, 0.01) : 9);
+      if (from >= out) worth += 1 + r;
+      else if (from > -out) worth -= 2.5 * (1 - Math.abs(from) / out);
+    }
+    if (!best || worth > best.worth) best = { worth, du, dv };
+  }
+  parted(at, where, look, half, tall, hole, ([x, y]) => [x + best.du, y + best.dv], bright);
+}
+// How far out a corridor's wall stands from its middle, `h` up.
+const wallAt = (h) => (h < WAIST[1] ? FLOOR + ((WAIST[0] - FLOOR) * Math.max(0, h)) / WAIST[1] : WAIST[0] - ((WAIST[0] - ROOF[0]) * (h - WAIST[1])) / (ROOF[1] - WAIST[1]));
 
 // The inside of an opening's edge, `deep` metres from a face back into it.
 function reveal(at, where, look, hole, deep, material) {
@@ -1345,21 +1387,59 @@ function tube(at, points, o = {}) {
   // The points a lamp hangs at, between the frames, and the one nearest `along` the corridor, only
   // ahead of there (1) or behind (-1) where asked.
   const lit = line.filter((st, i) => i > 0 && i < line.length - 1 && !st.corner && !framed[i] && !bays.some((b) => Math.abs(st.along - b.at) < (b.half ?? 0.85) + 0.3));
+  // Beside a door the board is slid along its wall as far as the nearest frame, which hides where it
+  // parts, so the roundels there stand whole, none cut by the door's own face.
+  const long = line[line.length - 1].along;
+  const stretches = bays.flatMap((b) => {
+    const half = b.half ?? 0.85;
+    const walls = round.filter((wall) => wall.a[0] * wall.b[0] > 0 && Math.sign(wall.a[0]) === b.side);
+    const [u0, u1] = [walls[0].u[0], walls[walls.length - 1].u[1]];
+    const stops = [0, long, ...frameAlong, ...line.filter((st) => st.corner).map((st) => st.along)];
+    return [-1, 1].map((way) => {
+      const door = b.at + way * half;
+      const stop = way > 0 ? Math.min(...stops.filter((s) => s > door + 0.05)) : Math.max(...stops.filter((s) => s < door - 0.05));
+      const framed = frameAlong.includes(stop) ? DEEP / 2 : 0;
+      let best = null;
+      for (let k = 0; k < 96; k += 1) {
+        const slide = (k / 96) * TILE[1];
+        let worth = 0;
+        for (const [dx, dy, r] of DISHES) {
+          const out = 1.22 * r;
+          let high = 0;                               // how many of it stand over one another on this wall
+          for (let u = dx; u < u1; u += TILE[0]) if (u > u0) high += 1;
+          for (let n = Math.floor((Math.min(door, stop) + slide) / TILE[1]) - 1; dy + n * TILE[1] - slide < Math.max(door, stop) + 1; n += 1) {
+            const v = dy + n * TILE[1] - slide;
+            // Far enough off that the door's face, which stands before the wall, hides none of it.
+            const [toDoor, toStop] = [(v - door) * way - 0.17, (stop - v) * way - framed];
+            if (toDoor >= out && toStop >= out) worth += high;
+            else if (toDoor > -out && toDoor < out) worth -= 3 * high * (1 - Math.abs(toDoor) / out);
+            else if (toStop > -out && toStop < out) worth -= high * (1 - Math.abs(toStop) / out);
+          }
+        }
+        if (!best || worth > best.worth + 1e-6) best = { worth, slide };
+      }
+      return { side: b.side, from: Math.min(door, stop), to: Math.max(door, stop), slide: best.slide };
+    });
+  });
+  const slideAt = (along, side) => stretches.find((s) => s.side === side && along >= s.from && along <= s.to)?.slide ?? 0;
   // The lamps slide along from there, clear of the roundels' dishes on the board behind them: the
   // ceiling's and each lower wall's, by as little as will do.
-  const slid = (st, u, r) => {
+  const slid = (st, u, r, side = 0) => {
     if (plain) return 0;
     const gap = (d) => Math.min(...DISHES.map(([dx, dy, dish]) => {
       const off = (a, per) => a - per * Math.round(a / per);
-      return Math.hypot(off(u - dx, TILE[0]), off(st.along + d - dy, TILE[1])) - 1.2 * dish - r;
+      return Math.hypot(off(u - dx, TILE[0]), off(st.along + slideAt(st.along, side) + d - dy, TILE[1])) - 1.2 * dish - r;
     }));
-    const most = EVERY - DEEP / 2 - r - 0.03;
+    const [least, most] = [-1, 1].map((way) => {
+      const beside = bays.filter((b) => side === b.side && (b.at - st.along) * way > 0).map((b) => Math.abs(b.at - st.along) - (b.half ?? 0.85) - r - 0.2);
+      return way * Math.max(0, Math.min(EVERY - DEEP / 2 - r - 0.03, ...beside));
+    });
     let best = 0;
-    for (let k = 1; k <= 24 && gap(best) < 0.03; k += 1) for (const d of [(k / 24) * most, (-k / 24) * most]) if (gap(d) > gap(best) + 1e-6) best = d;
-    return best;
+    for (let k = 1; k <= 24 && gap(best) < 0.03; k += 1) for (const d of [(k / 24) * most, (k / 24) * least]) if (gap(d) > gap(best) + 1e-6) best = d;
+    return side && gap(best) < -0.04 ? null : best;    // no room for one between a door and its roundels
   };
   const middle = (wall) => (wall.u[0] + wall.u[1]) / 2;
-  const slides = new Map(lit.map((st) => [st, { top: slid(st, middle(round[3]), 0.3), low: [slid(st, middle(round[0]), 0.33), slid(st, middle(round[round.length - 1]), 0.33)] }]));
+  const slides = new Map(lit.map((st) => [st, { top: slid(st, middle(round[3]), 0.3), low: [slid(st, middle(round[0]), 0.33, -1), slid(st, middle(round[round.length - 1]), 0.33, 1)] }]));
   const hangs = lit.map((st) => [st.x + st.ahead[0] * slides.get(st).top, st.y + ROOF[1] - HANG, st.z + st.ahead[1] * slides.get(st).top]);
   at.hung.push(...hangs);
   const lampBy = (along, way = 0) => {
@@ -1373,19 +1453,23 @@ function tube(at, points, o = {}) {
   // How far a wall's edge is taken to stand from the join there: none at a door's lintel, where the
   // wall runs straight on, and little at the waist, a wide corner.
   const joint = (p) => (Math.abs(p[1] - LINTEL) < 0.01 ? 99 : Math.abs(p[1] - WAIST[1]) < 0.01 ? 0.07 : p[1] < 0.01 ? 0 : 0.03);
-  const ringOf = (st, lamp) => {
+  const ringOf = (st, lamp, mid) => {
     const sl = Math.hypot(...st.side);
     const d = toFrame(st);
     return round.map((wall) => [wall.a, wall.b].map(([s, h], k) => {
+      const side = wall.a[0] * wall.b[0] > 0 ? Math.sign(wall.a[0]) : 0;
+      // Over a door's own face the board is plain, with no roundel for its edges to cut.
+      const door = side && bays.find((b) => b.side === side && Math.abs(mid - b.at) < (b.half ?? 0.85));
+      const laidAt = door ? [0.9 + (k === (side < 0 ? 0 : 1) ? 0 : wall.u[1] - wall.u[0]), 0.95 + st.along - door.at + (door.half ?? 0.85)] : [wall.u[k], st.along + slideAt(mid, side)];
       const p = [st.x + st.side[0] * s, st.y + h, st.z + st.side[1] * s];
       const n = [(st.side[0] / sl) * wall.n[0], wall.n[1], (st.side[1] / sl) * wall.n[0]];
-      return wall.sheet.vertex(p, n, [wall.u[k] / TILE[0], st.along / TILE[1]], bright * (bare ? 0.6 + 0.4 * (h / ROOF[1]) : 1), [(k ? wall.u[1] - wall.u[0] : 0) + joint(wall.a), (k ? 0 : wall.u[1] - wall.u[0]) + joint(wall.b), d], lamp);
+      return wall.sheet.vertex(p, n, [laidAt[0] / TILE[0], laidAt[1] / TILE[1]], bright * (bare ? 0.6 + 0.4 * (h / ROOF[1]) : 1), [(k ? wall.u[1] - wall.u[0] : 0) + joint(wall.a), (k ? 0 : wall.u[1] - wall.u[0]) + joint(wall.b), d], lamp);
     }));
   };
   for (let i = 0; i < line.length - 1; i += 1) {
     const mid = (line[i].along + line[i + 1].along) / 2;
     const lamp = lampBy(mid);
-    const [from, to] = [ringOf(line[i], lamp), ringOf(line[i + 1], lamp)];
+    const [from, to] = [ringOf(line[i], lamp, mid), ringOf(line[i + 1], lamp, mid)];
     round.forEach((wall, j) => {
       const beyond = Math.min(Math.abs(wall.a[0]), Math.abs(wall.b[0])) >= PLANE - 0.01 && wall.a[0] * wall.b[0] > 0;
       if (beyond && bays.some((b) => Math.abs(mid - b.at) < (b.half ?? 0.85) && Math.sign(wall.a[0]) === b.side)) return;
@@ -1435,6 +1519,7 @@ function tube(at, points, o = {}) {
     const across = new THREE.Vector3(st.side[0] / sl, 0, st.side[1] / sl);
     const slant = Math.hypot(WAIST[0] - FLOOR, WAIST[1]);
     for (const k of [-1, 1]) {
+      if (slide.low[k < 0 ? 0 : 1] === null) continue;
       const wall = round[k < 0 ? 0 : round.length - 1];
       const face = across.clone().multiplyScalar(wall.n[0]).add(new THREE.Vector3(0, wall.n[1], 0)).normalize();
       const up = across.clone().multiplyScalar((k * (WAIST[0] - FLOOR)) / slant).add(new THREE.Vector3(0, WAIST[1] / slant, 0));
@@ -1452,7 +1537,7 @@ function tube(at, points, o = {}) {
       at.shine.push([m.elements[12], m.elements[13], m.elements[14], 0.35, 0.7, 1.0, 0.62]);
     }
   });
-  if (!plain && !o.every) dressed(at, line, round, bays, [-1, 1].map((k) => lit.map((st) => st.along + slides.get(st).low[k < 0 ? 0 : 1])), frameAlong, lampBy);
+  if (!plain && !o.every) dressed(at, line, round, bays, [-1, 1].map((k) => lit.map((st) => st.along + (slides.get(st).low[k < 0 ? 0 : 1] ?? 99))), frameAlong, lampBy);
   for (const b of bays) bay(at, line, b);
   return line;
 }
@@ -1470,8 +1555,8 @@ function pose(line, along) {
   return null;
 }
 
-// A door let into a corridor's side: a flat face across the walls' bulge at the waist with a door in
-// it, set back in its frame, with a name plate. `kind` 'door' is shut, and rattles when tried.
+// A door let into a corridor's side: a flat face across the walls' bulge at the waist, of the walls'
+// own board with no roundel on it, edged in bronze, with a door in it (doors.js).
 function bay(at, line, b) {
   const half = b.half ?? 0.85;
   const { x, y, z, ahead } = pose(line, b.at);
@@ -1481,86 +1566,45 @@ function bay(at, line, b) {
   const look = [-out[0], -out[1]];
   const w = b.w ?? 1.1;
   const t = b.t ?? 2.2;
-  const hole = outline('door', w, t);
-  face(at, where, look, half, LINTEL, hole);
+  parted(at, where, look, half, LINTEL, outline('door', w + 0.17, t + 0.085, 32), ([s, h]) => [0.92 + half - s, h + 0.3]);
   // The ends of the bay, from its face back to the walls.
   for (const k of [-1, 1]) {
     const c = [x + ahead[0] * half * k, y, z + ahead[1] * half * k];
     const pts = [[PLANE, 0], [FLOOR, 0], WAIST, [PLANE, LINTEL]].map(([s, h]) => [c[0] + out[0] * s, c[1] + h, c[2] + out[1] * s]);
-    at.walls.flat(pts, [ahead[0] * k, 0, ahead[1] * k], (p) => [(c[0] + c[2] + (p[0] - c[0]) * out[0] + (p[2] - c[2]) * out[1]) / TILE[0], p[1] / TILE[1]]);
+    at.walls.flat(pts, [ahead[0] * k, 0, ahead[1] * k], (p) => [(0.9 + (p[0] - c[0]) * out[0] + (p[2] - c[2]) * out[1] - PLANE) / TILE[0], (p[1] - y + 0.3) / TILE[1]]);
   }
-  door(at, where, look, w, t, b);
+  door(at, where, look, w, t, { ...b, side: { half, lintel: LINTEL, roof: [PLANE - ROOF[0], ROOF[1]] } });
 }
 
-// A door in a frame: the frame's inside edge, the leaf set back `deep`, its roundel and handle,
-// and its name plate. Returns the group it is all in, named for picking.
+// The lamps that hang nearest before a face, in its own coordinates (`base`).
+function lampsBefore(at, base) {
+  const into = base.clone().invert();
+  return at.hung.map((p) => new THREE.Vector3(...p).applyMatrix4(into)).filter((p) => p.z > 0.3).sort((p, q) => p.length() - q.length()).slice(0, 2).map((p) => p.toArray());
+}
+
+// A door in its frame (doors.js), its leaf set back 10 cm from the face it is let into, all in a group
+// named for picking. Returns what swings it: its leaf, its measures, and the matrix it hangs by.
 function door(at, where, look, w, t, b) {
   const deep = b.deep ?? 0.1;
-  const hole = outline('door', w, t);
   const group = new THREE.Group();
   group.name = `tardis-door-${b.id}`;
   at.group.add(group);
-  const holder = { group };
+  const base = standing([where[0] - look[0] * deep, where[1], where[2] - look[1] * deep], look);
+  const maps = floorMaps();
+  const made = hang(group, { id: b.id, name: b.name, w, t, base, tint: tintAt(where[0], where[2]), lamps: lampsBefore(at, base), far: Math.hypot(where[0], where[2]), side: b.side && typeof b.side === 'object' ? b.side : null, ground: maps && { map: maps.color, per: PAVED } });
+  // Its light lies in the floor's seal as the lamps' does.
+  const glow = made.glow;
+  made.streak = at.shine.push([where[0] + look[0] * 0.02, where[1] + made.light.eyeAt.value.y, where[2] + look[1] * 0.02, 0.5, glow.r, glow.g, glow.b]) - 1;
+  made.shine = at;
+  const holder = { group, door: made, leaf: made.leaf, w, t, frame: base, open: 0, at: [where[0], where[2]] };
   group.userData.holder = holder;
-  reveal(holder, where, look, hole, deep, plain ? at.mats.bronze : at.kit.jamb);
-  // A worn sill under the leaf, from the face to behind it: nothing is seen under a shut door.
-  const sill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.024, deep + 0.2).translate(0, 0.006, -deep / 2), plain ? at.mats.bronze : at.kit.jamb);
-  sill.matrixAutoUpdate = false;
-  sill.matrix.copy(standing(where, look));
-  group.add(sill);
-  const leaf = new THREE.Group();
-  const hinge = [where[0] - look[0] * deep, where[1], where[2] - look[1] * deep];
-  leaf.matrixAutoUpdate = false;
-  const base = standing(hinge, look);
-  const material = b.material ?? at.mats.drum;
-  const shape = new THREE.Shape(hole.map(([p, q]) => new THREE.Vector2(p, q)));
-  const panes = [];
-  if (b.panes) {
-    for (const k of [-1, 1]) {
-      const x0 = k < 0 ? -w / 2 + 0.12 : 0.05;
-      const x1 = k < 0 ? -0.05 : w / 2 - 0.12;
-      const pane = [[x0, 0.5], [x1, 0.5], [x1, t - w / 2], [x0, t - w / 2]];
-      shape.holes.push(new THREE.Path(pane.map(([p, q]) => new THREE.Vector2(p, q))));
-      panes.push(pane);
-    }
-  }
-  const slab = new THREE.Mesh(new THREE.ShapeGeometry(shape, 1), material);
-  leaf.add(slab);
-  if (!bare) boarded(slab, where, WOOD.has(b.id) ? '#A88460' : '#6A6660');
-  for (const pane of panes) {
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(pane[1][0] - pane[0][0], pane[2][1] - pane[0][1]), at.kit.pane);
-    glass.position.set((pane[0][0] + pane[1][0]) / 2, (pane[0][1] + pane[2][1]) / 2, -0.01);
-    leaf.add(glass);
-  }
-  const round = b.panes ? 0.12 : 0.17;
-  const eye = b.panes ? t - w / 2 + w * 0.2 : t - w / 2 - 0.05;
-  const light = new THREE.Mesh(new THREE.CircleGeometry(round, 18), plain ? basic(b.glow ?? '#FFC870') : pressed(b.glow ?? '#FFC870'));
-  light.position.set(0, eye, 0.012);
-  leaf.add(light);
-  // Its brass: two round push bars on brackets, a lipped ring round the light, and a lock.
-  const fittings = [bezel(round * 1.32, 18, 0.03).rotateX(Math.PI / 2).translate(0, eye, 0.002)];
-  for (const h of [0.35, t - w / 2 - 0.1]) fittings.push(...pushBar(w * 0.86, 0, h, 0.002));
-  fittings.push(new THREE.BoxGeometry(0.075, 0.19, 0.014).translate(w * 0.36, 1.0, 0.007), new THREE.CylinderGeometry(0.02, 0.026, 0.034, 10).rotateX(Math.PI / 2).translate(w * 0.36, 1.03, 0.03));
-  merge(leaf, fittings, at.mats.brass);
-  architrave(at, where, look, hole);
-  if (b.name) plate(leaf, at.kit, [b.name], [0, b.panes ? 1.5 : eye - 0.34, 0.015]);   // under its light, clear of the ring and the bar
-  leaf.userData.base = base;
-  leaf.matrix.copy(base);
-  group.add(leaf);
-  holder.leaf = leaf;
-  holder.w = w;
-  holder.t = t;
-  holder.frame = base;
-  holder.open = 0;
   return holder;
 }
 
-// A round brass bar `wide` across a door's face at [x, y, z], held off it on a bracket near each end.
-export function pushBar(wide, x, y, z) {
-  const bar = new THREE.CylinderGeometry(0.019, 0.019, wide, 8).rotateZ(Math.PI / 2).translate(x, y, z + 0.04);
-  const knobs = [-1, 1].map((k) => new THREE.CylinderGeometry(0.026, 0.026, 0.03, 8).rotateZ(Math.PI / 2).translate(x + k * wide * 0.5, y, z + 0.04));
-  const feet = [-1, 1].map((k) => new THREE.CylinderGeometry(0.017, 0.028, 0.04, 6).rotateX(Math.PI / 2).translate(x + k * wide * 0.4, y, z + 0.02));
-  return [bar, ...knobs, ...feet];
+// The cast frame round a way through that has no door of doors.js in it, or leaves of its room's own.
+function archway(at, where, look, w, t) {
+  const base = standing([where[0] - look[0] * 0.1, where[1], where[2] - look[1] * 0.1], look);
+  surround(at.group, { w, t, base, tint: tintAt(where[0], where[2]), lamps: lampsBefore(at, base), far: Math.hypot(where[0], where[2]) });
 }
 
 // A door's light: glass pressed in rings, `color` through it; `rim` draws a brass ring round it on the
@@ -1590,50 +1634,6 @@ export function lampLit(geometry, tint, size, back = tint) {
   return geometry;
 }
 export const DOOR_TILE = [0.8, 1.6];                  // metres the planks' surface covers (blender/hall/hall.py PLANKS)
-
-// A leaf of dark upright planks in place of its flat colour.
-function boarded(slab, where, color) {
-  lampLit(slab.geometry, tintAt(where[0], where[2]), DOOR_TILE);
-  slab.material = glowing(skinned(std(color, { rough: 0.5, metal: 0.05 }), 'door'));
-}
-
-// The worn lip round a doorway: proud of the wall by a finger's width, bevelled down into the opening.
-function architrave(at, where, look, hole) {
-  const out = (i, by) => {
-    const [a, b] = [hole[Math.max(0, i - 1)], hole[Math.min(hole.length - 1, i + 1)]];
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    return [hole[i][0] - ((b[1] - a[1]) / l) * by, Math.max(0, hole[i][1] + ((b[0] - a[0]) / l) * by)];
-  };
-  // Out from the opening, proud of the wall, and v on the frames' surface, whose worn edge it wears.
-  const section = [[0.07, 0, 0.32], [0.056, 0.009, 0.27], [0.013, 0.009, 0.19], [0, 0.001, 0.166]];
-  const [position, normal, uv] = [[], [], []];
-  let run = 0;
-  for (let i = 0; i < hole.length - 1; i += 1) {
-    const long = Math.hypot(hole[i + 1][0] - hole[i][0], hole[i + 1][1] - hole[i][1]);
-    const u = [run / 4.61, (run + long) / 4.61];
-    for (let k = 0; k < section.length - 1; k += 1) {
-      const corner = (j, q) => new THREE.Vector3(...out(i + j, section[q][0]), section[q][1]);
-      const [a, b, c, d] = [corner(0, k), corner(1, k), corner(0, k + 1), corner(1, k + 1)];
-      const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
-      const quad = [[a, 0, k], [b, 1, k], [c, 0, k + 1], [c, 0, k + 1], [b, 1, k], [d, 1, k + 1]];
-      if (n.z < 0) {
-        n.negate();
-        [quad[1], quad[2], quad[4], quad[5]] = [quad[2], quad[1], quad[5], quad[4]];
-      }
-      for (const [p, j, q] of quad) {
-        position.push(p.x, p.y, p.z);
-        normal.push(n.x, n.y, n.z);
-        uv.push(u[j], section[q][2]);
-      }
-    }
-    run += long;
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  at.trims.add(geometry, standing(where, look));
-}
 
 // Swing a door's leaf `open` (0 shut to 1 wide) about its left edge, and shake it by `rattle`.
 function swingLeaf(holder, open, rattle = 0) {
@@ -1738,7 +1738,8 @@ function crossing(at, centre, entries, o = {}) {
     ends.sort((a, b) => turn(angle(a.p) - angle(q)) - turn(angle(b.p) - angle(q)));
     ring.push({ at: angle(q), ends });
     const hole = e.hole === null ? null : e.hole ?? outline('tube');
-    face(at, [q[0], y, q[1]], [-u[0], -u[1]], half, tall, hole);
+    if (e.door) flanked(at, [q[0], y, q[1]], [-u[0], -u[1]], half, tall, outline('door', e.door[0] + 0.17, e.door[1] + 0.085, 32), ...e.door, () => half - 0.25);
+    else face(at, [q[0], y, q[1]], [-u[0], -u[1]], half, tall, hole);
     if (e.signs) {
       const band = new THREE.Group();
       band.matrixAutoUpdate = false;
@@ -1956,8 +1957,7 @@ function ending(at, where, look, kind, b) {
   }
   const w = b.w ?? 1.2;
   const t = b.t ?? 2.2;
-  const hole = outline('door', w, t);
-  face(at, where, look, END.half, END.tall, hole);
+  flanked(at, where, look, END.half, END.tall, outline('door', w + 0.17, t + 0.085, 32), w, t, wallAt);
   return door(at, where, look, w, t, b);
 }
 
@@ -2227,15 +2227,15 @@ export function build({ zones, mats }) {
     { id: 'e', from: westAt, toward: HALLS.west[2], d: 2.35 * G, signs: ['CONSOLE ROOM'] },
     { id: 'w', from: westAt, toward: HALLS.west.at(-1), d: 2.35 * G, signs: ['WARDROBE'] },
     { id: 's', from: westAt, toward: HALLS.loopWest[1], d: 2.35 * G, signs: ['ZERO ROOM', 'UPPER CORRIDORS'] },
-    { id: 'n', from: westAt, toward: laid(-14, -15), d: 2.35 * G, hole: outline('door', 1.2, 2.2) },
+    { id: 'n', from: westAt, toward: laid(-14, -15), d: 2.35 * G, door: [1.2, 2.2] },
   ], { seal: 1, lamp: 2.2 });   // its lamp bright over the coral and the upper walls (the target's orange-gold)
   parts.doors.push(door(west, [cw.n.q[0], LEVEL, cw.n.q[1]], [0, -1], 1.2, 2.2, { id: 'art', name: 'ART GALLERY' }));
   tube(west, [hub.w.q, HALLS.west[1], HALLS.west[2], cw.e.q], { bays: [{ at: 3.4 * G, side: -1, id: 'sickbay', name: 'SICK BAY' }, { at: 6.0 * G, side: 1, id: 'observatory', name: 'OBSERVATORY' }] });
   const wardrobeDoor = HALLS.west.at(-1);
   tube(west, [cw.w.q, wardrobeDoor]);
-  face(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], END.half, END.tall, outline('door', WARDROBE.door, ARCH.tall));
+  flanked(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], END.half, END.tall, outline('door', WARDROBE.door + 0.17, ARCH.tall + 0.085, 32), WARDROBE.door, ARCH.tall, wallAt);
   reveal(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], outline('door', WARDROBE.door, ARCH.tall), 0.32, plain ? mats.bronze : kit.jamb);
-  architrave(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], outline('door', WARDROBE.door, ARCH.tall));
+  archway(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], WARDROBE.door, ARCH.tall);
   const westLamp = new THREE.PointLight(lampTint(...laid(-7, -18.6)), 1.4, 10 * G, 1);
   westLamp.position.set(laid(-7, -18.6)[0], LEVEL + 3.2, laid(-7, -18.6)[1]);
   zones.west.add(westLamp);
@@ -2362,9 +2362,9 @@ export function build({ zones, mats }) {
   // South to the zero room, and the spur to the cloister room.
   const zeroDoor = HALLS.south.at(-1);
   tube(south, [cs.s.q, zeroDoor]);
-  face(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], END.half, END.tall, outline('door', ZERO.door, ARCH.tall));
+  flanked(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], END.half, END.tall, outline('door', ZERO.door + 0.17, ARCH.tall + 0.085, 32), ZERO.door, ARCH.tall, wallAt);
   reveal(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], outline('door', ZERO.door, ARCH.tall), 0.32, plain ? mats.bronze : kit.jamb);
-  architrave(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], outline('door', ZERO.door, ARCH.tall));
+  archway(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], ZERO.door, ARCH.tall);
   const cloisterAt = HALLS.southSpur.at(-1);
   const cloisterU = unit(bend, cloisterAt);
   tube(south, [cb.s.q, cloisterAt], { bays: [{ at: 4.0 * G, side: -1, id: 'starcharts', name: 'STAR CHARTS', w: 1.0 }] });
@@ -2456,10 +2456,12 @@ export const controls = SHUT.map(([id, label]) => ({
       holder.tried = state.count;
       holder.from = holder.open;
       holder.to = holder.open > 0.5 ? (standingIn(id, parts.feet) ? holder.open : 0) : parts.tool && !WOOD.has(id) ? 1 : holder.open;
+      stirred(holder.door, holder.open, hum.time.value, holder.to > holder.open ? 'sonic' : holder.open < 0.5 ? 'refused' : null);
     }
     if (holder.to < holder.from && standingIn(id, parts.feet)) {
       holder.to = holder.from = 1;
       holder.open = 1;
+      stirred(holder.door, 1, hum.time.value);
       swingLeaf(holder, -SWING);
       LATCH[id] = 1;
       return;
@@ -2472,6 +2474,7 @@ export const controls = SHUT.map(([id, label]) => ({
     }
     holder.open = holder.from + (holder.to - holder.from) * smooth(p);
     swingLeaf(holder, -SWING * holder.open);
+    stirred(holder.door, holder.open, hum.time.value);
     if (holder.room) holder.room.group.visible = holder.open > 0.001;
     LATCH[id] = holder.open;
   },
@@ -2488,6 +2491,14 @@ export function idle(t, parts, drive = {}, inner) {
   if (!parts?.cloisterGlow) return;
   parts.tool = inner?.eggs?.finds?.tool?.mode === 'held';
   parts.feet = drive.feet;
+  // The doors' own lights, those near the owner; an open one's no longer lies in the floor before it.
+  pulse(t, hum.surge.value, hum.alarm.value);
+  for (const holder of Object.values(parts.rooms)) {
+    if (!holder.door) continue;
+    tend(holder.door, t, drive.feet ? Math.hypot(drive.feet.x - holder.at[0], drive.feet.z - holder.at[1]) : 0, parts.tool);
+    const { shine, streak } = holder.door;
+    if (shine.sheen) shine.sheen.uniforms.lamps.value[streak].w = 0.5 * (1 - holder.open);
+  }
   for (const lamp of parts.lamps) {
     const base = lamp.userData.base;
     const bell = drive.cloister ? tollAt(t, base.far) : 0;
