@@ -633,7 +633,7 @@ export const CLOSETS = {
   reconfiguration: { hall: 'east', at: laidDoor([15.671, -13.733], [0.514, -0.857], OUT), in: [0.514, -0.857], w: 1.0, t: 2.2, half: 2.2, tall: 3.2, deep: 4.8 },
   glass: { hall: 'east', at: [HALLS.eastSpur[2][0] + SPUR_U[0] * 0.1, HALLS.eastSpur[2][1] + SPUR_U[1] * 0.1], in: [0.857, 0.514], w: 1.8, t: 2.4, deep: 6.0, from: -0.55, half: 1.4 },
   squash: { hall: 'loopWest', at: laidDoor([-12.34, -23.625], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, half: 2.3, tall: 3.95, deep: 5.5 },
-  laundry: { hall: 'loopWest', at: laidDoor([-19.071, -26.723], [-0.275, 0.962], OUT), in: [-0.275, 0.962], w: 1.1, t: 2.2, half: 2, tall: 2.9, deep: 4.2 },
+  laundry: { hall: 'loopWest', at: laidDoor([-19.071, -26.723], [-0.275, 0.962], OUT), in: [-0.275, 0.962], w: 1.1, t: 2.2, half: 2.2, tall: 3.15, deep: 4.62 },
   greenhouse: { hall: 'loopEast', at: laidDoor([15.66, -24.35], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, half: 2.3, tall: 3.7, deep: 4.8 },
   kitchen: { hall: 'loopEast', at: laidDoor([5.168, -31.181], [-0.225, 0.974], OUT), in: [-0.225, 0.974], w: 1.1, t: 2.2, half: 1.95, tall: 3.05, deep: 4.15 },
   starcharts: { hall: 'south', at: laidDoor([9.182, -38.561], [-0.96, -0.28], OUT), in: [-0.96, -0.28], w: 1.0, t: 2.2, half: 2.4, tall: 3.2, deep: 5.4 },
@@ -682,7 +682,7 @@ const FURNISHED = {
   bathroom: [[0, -0.2, 0.78, 0.2], [1.07, 1.3, 0.2], [-1.17, 1.8, 0.1, 0.4]],              // the bath, the basin, the towel rail
   reconfiguration: [[0, -1.65, 0.95], [-1.45, 1.55, 0.52], [1.92, 1.95, 0.28, 1.0], [1.32, 0.5, 0.5, 0.06]],  // the tree and its low pods, the model's table, the workbench, the drawing's rods
   glass: [[-1.1, -0.55, 0.3, 0.35]],                                                        // the spyglass by the gate
-  laundry: [[-1.09, 1.45, 0.19, 0.65], [1.0, -0.4, 0.2], [1.09, 1.2, 0.17, 0.55]],         // the machines, the basket, the ironing board
+  laundry: [[-1.83, 2.28, 0.37, 0.8], [-1.5, 3.98, 0.72, 0.66], [0, -0.31, 0.6, 0.35], [1.45, 3.9, 0.8, 0.74], [1.72, 2.0, 0.5, 0.95], [1.4, 0.62, 0.72, 0.17], [-1.75, 0.8, 0.45, 0.62], [-1.0, 0.62, 0.36, 0.17]],   // the machines, the boiler, the sink, the mangle, the ironing board, the linen press, the pegs and mop, the coat
   starcharts: [[0, -0.25, 0.65, 0.28], ...[-1, 1].map((s) => [s * 1.09, 1.5, 0.14, 0.9])], // the chart table and orrery, the racks
   observatory: [[0.8, 1.45, 0.27, 0.47]],                                                  // the telescope, over its legs' spread
   greenhouse: [...[-1, 1].map((s) => [s * 1.72, 2.65, 0.6, 2.15]), [0, -0.56, 1.15, 0.56]],     // the beds, staging and bench either side, the basin and its pots
