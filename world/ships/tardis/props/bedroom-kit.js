@@ -563,7 +563,7 @@ const over = (w, h, x, y, r, draw) => {
 // Sandy plaster laid with a small trowel: even in tone, close all over with short uneven drags of the
 // blade, small pits and grit, and a few hairline cracks wandering through it. "count" the drags to a
 // drawing, "big" their size, "cracks" how many.
-export function drawPlaster(base, light, dark, { count = 5200, big = 1, washes = 26, cracks = 3, grit = 9000 } = {}) {
+export function drawPlaster(base, light, dark, { count = 5200, big = 1, deep = 1, washes = 26, cracks = 3, grit = 9000, pits = 0 } = {}) {
   return (pen, w, h, what) => {
     const colour = what === 'colour';
     pen.fillStyle = colour ? base : what === 'gloss' ? gloss(0.7, 0) : 'rgb(128,128,128)';
@@ -589,7 +589,7 @@ export function drawPlaster(base, light, dark, { count = 5200, big = 1, washes =
       const [b, c] = [(hash(k * 6.1) - 0.5) * 1.1, (hash(k * 7.3) - 0.5) * 1.1];
       const wide = (0.7 + 1.5 * hash(k * 8.7)) * (w / 1024) * Math.sqrt(big);
       over(w, h, x, y, l * 3, (px, py) => {
-        for (const [ink, off] of colour ? [['rgba(' + dark + ',' + (0.12 + 0.2 * hash(k * 9.1)) + ')', wide * 0.9], ['rgba(' + light + ',' + (0.08 + 0.18 * hash(k * 5.3)) + ')', 0]] : what === 'height' ? [['rgba(66,66,66,0.6)', wide * 1.1], ['rgba(190,190,190,0.5)', 0]] : [[gloss(0.55, 0, 0.4), 0]]) {
+        for (const [ink, off] of colour ? [['rgba(' + dark + ',' + deep * (0.12 + 0.2 * hash(k * 9.1)) + ')', wide * 0.9], ['rgba(' + light + ',' + deep * (0.08 + 0.18 * hash(k * 5.3)) + ')', 0]] : what === 'height' ? [['rgba(66,66,66,' + 0.6 * deep + ')', wide * 1.1], ['rgba(190,190,190,' + 0.5 * deep + ')', 0]] : [[gloss(0.55, 0, 0.4), 0]]) {
           pen.strokeStyle = ink;
           pen.lineWidth = wide * 1.5;
           pen.beginPath();
@@ -600,7 +600,19 @@ export function drawPlaster(base, light, dark, { count = 5200, big = 1, washes =
         }
       });
     }
-    // Grit and pits.
+    // Round pits, each a small soft hollow.
+    for (let k = 0; k < pits; k += 1) {
+      const r = (1.2 + 4.2 * hash(k * 3.9) ** 3) * (w / 1024);
+      over(w, h, hash(k * 2.3 + 1) * w, hash(k * 4.7 + 2) * h, r, (px, py) => {
+        const pit = pen.createRadialGradient(px, py, 0, px, py, r);
+        const ink = colour ? dark : what === 'height' ? '40,40,40' : '0,210,0';
+        pit.addColorStop(0, 'rgba(' + ink + ',' + (colour ? 0.26 : 0.6) + ')');
+        pit.addColorStop(1, 'rgba(' + ink + ',0)');
+        pen.fillStyle = pit;
+        pen.fillRect(px - r, py - r, 2 * r, 2 * r);
+      });
+    }
+    // Grit.
     for (let k = 0; k < grit; k += 1) {
       const up = k % 3 === 0;
       const s = (0.8 + 1.6 * hash(k * 4.3) ** 3) * (w / 1024);
