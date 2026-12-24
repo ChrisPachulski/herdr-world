@@ -129,8 +129,8 @@ export function glowing(material) {
         'float hallDisc = smoothstep(0.32, 0.5, hallDown / HALL_DEEP);',
         'float hallPlate = 1.0 - smoothstep(0.05, 0.1, hallUnder(hallAt) / HALL_DEEP);',
         'float hallGrey = dot(hallInk, vec3(0.3, 0.55, 0.15));',
-        'hallInk = mix(hallInk, hallGrey * vec3(3.3, 1.75, 0.42), hallDisc);',
-        'hallInk = mix(hallInk, hallGrey * vec3(2.9, 1.7, 0.5), hallPlate);',
+        'hallInk = mix(hallInk, hallGrey * vec3(2.35, 1.72, 0.6), hallDisc);',
+        'hallInk = mix(hallInk, hallGrey * vec3(2.6, 1.85, 0.6), hallPlate);',
         '#endif',
         'diffuseColor.rgb *= hallInk;',
       ].join('\n'))
@@ -683,7 +683,7 @@ function surfaces() {
     return glowing(wall);
   };
   const floorOf = () => {
-    if (!bare) return glowing(skinned(std('#A0A0A0', { rough: 0.36, metal: 0 }), 'floor'));
+    if (!bare) return glowing(skinned(std('#A0A0A0', { rough: 0.46, metal: 0 }), 'floor'));
     const floor = metal(std('#9AA49A', { rough: 0.38, metal: 0.1, flat: true, emissive: '#FFFFFF', ei: 0.36 }), { scale: 1.2, grime: 0.9, chips: 0, relief: 0.2, bare: '#B8B6A8', bareRough: 0.4, bareMetal: 0.1, dirt: '#262418', contrast: 1.15 });
     floor.map = ground;
     floor.emissiveMap = ground;
@@ -715,12 +715,12 @@ function surfaces() {
   poolPlain.map = poolTex();
   // The light each low wall lamp throws on the board round it: drawn over the board by multiplying
   // what is there (room.js's halo), so it lights the grime as it is.
-  const halo = haloOf('#98F058', 3.0);
+  const halo = haloOf('#90EC58', 2.5);
   const overhead = haloOf('#FFD8A8', 0.7);         // the ceiling lamp's warm light on the board round its hood
   // The lamps' bronze frames, faceted, and their lenses: pressed glass in rings, the ceiling's
   // ribbed too; at the lowest graphics level plain glass of the lamps' colours.
-  const bronze = std('#BC9850', { rough: 0.3, metal: 0.6, emissive: '#6A5826', ei: 0.55, flat: true, side: THREE.DoubleSide });
-  const lowLens = plain ? basic(GREEN) : new THREE.MeshBasicMaterial({ map: lensTex('#FAFFE8', '#C6F07C', '#4E7A1E'), toneMapped: false });
+  const bronze = std('#D8B468', { rough: 0.3, metal: 0.35, emissive: '#6A5424', ei: 0.35, flat: true, side: THREE.DoubleSide });
+  const lowLens = plain ? basic(GREEN) : new THREE.MeshBasicMaterial({ map: lensTex('#FFFFF4', '#E2FF9A', '#9CDC3C', 0, true), toneMapped: false });
   const highLens = plain ? basic(WARM) : new THREE.MeshBasicMaterial({ map: lensTex('#FFFFFA', '#FFF2D6', '#9A7A50', 16), toneMapped: false });
   // A wall lamp's light lying on the floor beside it, and the soft cone of the ceiling lamp's.
   const patch = basic('#8CD04C', { additive: true, opacity: 0.3, side: THREE.DoubleSide });
@@ -841,6 +841,7 @@ const leaning = (color, share, bright) => {
 };
 const LEAN = new THREE.Color();
 const PATINA = leaning('#B4B490', 0.6, 1.6);
+const PATINA_IN = { hall: leaning('#A6B2B0', 0.75, 1.5) };   // cooler in the corridor from the console room (46, 48)
 const BONY = leaning('#E8BC84', 0.8, 1.1);
 const ROOTY = leaning('#B49878', 0.7, 0.42);
 const PAVING = leaning('#C4C8AC', 0.35, 0.95);
@@ -852,7 +853,7 @@ function place(group, mats, kit, id) {
   own.wallLeft = bare ? kit.wallOf(kit.tileLeft) : own.wall;
   own.wallRight = bare ? kit.wallOf(kit.tileRight) : own.wall;
   const walls = sheet();
-  return { group, mats, kit: own, walls, lefts: bare ? sheet() : walls, rights: bare ? sheet() : walls, floor: sheet('glow', null, bare ? null : PAVED_IN[id] ?? PAVING), frames: sheet('glow', null, PATINA), bones: sheet('glow', null, BONY), roots: sheet('glow', null, ROOTY), trims: sheet(), hung: [], glass: sheet('color'), green: sheet('color', GREEN), warm: sheet('color', WARM), seal: [], pile: heap(group), lamps: [], shine: [], sum: [0, 0, 0] };
+  return { group, mats, kit: own, walls, lefts: bare ? sheet() : walls, rights: bare ? sheet() : walls, floor: sheet('glow', null, bare ? null : PAVED_IN[id] ?? PAVING), frames: sheet('glow', null, PATINA_IN[id] ?? PATINA), bones: sheet('glow', null, BONY), roots: sheet('glow', null, ROOTY), trims: sheet(), hung: [], glass: sheet('color'), green: sheet('color', GREEN), warm: sheet('color', WARM), seal: [], pile: heap(group), lamps: [], shine: [], sum: [0, 0, 0] };
 }
 
 // Where a corridor's dark board wants its lamps' pools and far haze stronger to read as the
@@ -864,7 +865,7 @@ const FALLS = { hall: [2.9, 2.6, 2.1, 0], west: [2.5, 1.0, 0.32, 0.8], east: [1.
 // Each corridor's own look over the shared surfaces, as the targets have it: what its board's and its
 // floor's colours are multiplied by, how much its frames are dimmed, its ceiling lamps' glass, and the walls' light in its floor.
 const LOOKS = {
-  hall: { wall: [0.98, 1.16, 1.42], floor: [0.52, 0.64, 0.72], film: [0.06, 0.075, 0.06] },
+  hall: { wall: [0.92, 1.16, 1.8], floor: [0.52, 0.64, 0.72], film: [0.06, 0.075, 0.06] },
   west: { wall: [0.7, 0.66, 0.64], floor: [0.68, 0.6, 0.56], film: [0.06, 0.03, 0.013] },
   east: { wall: [0.87, 0.89, 1.02], floor: [0.86, 1.02, 1.14], film: [0.085, 0.09, 0.056] },
   loopWest: { wall: [0.7, 0.58, 0.54], floor: [0.92, 0.8, 0.8], film: [0.06, 0.029, 0.017], glass: '#FFB4BC', frame: 0.72 },
@@ -1162,16 +1163,17 @@ const PLATES = (() => {
 // a green lens in a smaller one low in each lower wall (46, 47, 48, 49).
 // A lamp's frame: a bevelled band of `sides` facets round its lens, `r` out at its foot and
 // standing `proud` off the face it is set in, along +y, the lens sunk a little inside it.
-function bezel(r, sides, proud) {
-  const profile = [[r, 0], [r * 0.96, proud * 0.7], [r * 0.84, proud], [r * 0.7, proud], [r * 0.64, proud * 0.35]];
+function bezel(r, sides, proud, wide = 0.36) {      // `wide`: the band's width, as a share of r
+  const profile = [[r, 0], [r * (1 - 0.11 * wide), proud * 0.7], [r * (1 - 0.44 * wide), proud], [r * (1 - 0.83 * wide), proud], [r * (1 - wide), wide < 0.3 ? 0 : proud * 0.35]];
   return new THREE.LatheGeometry(profile.map(([a, b]) => new THREE.Vector2(a, b)), sides, Math.PI / sides);
 }
 // The ceiling's: a round lens 38 cm across in a bronze hexagon standing 4.5 cm down from it (49, 51).
 const LENS = new THREE.CircleGeometry(0.19, 20).rotateX(Math.PI / 2);
 const HOOD = bezel(0.3, 6, 0.045).rotateX(Math.PI);
 // The walls': a lens in a bronze hexagon standing 5 cm proud, a little taller than wide (46, 47, 49).
-const LOW = new THREE.CircleGeometry(0.11, 20).translate(0, 0, 0.012).scale(1, 1.15, 1);
-const LOW_HOOD = bezel(0.2, 6, 0.05).rotateX(Math.PI / 2).scale(1, 1.15, 1);
+const LOW = new THREE.CircleGeometry(0.16, 20).translate(0, 0, 0.012).scale(1, 1.15, 1);
+const LOW_HOOD = bezel(0.29, 6, 0.045, 0.2).rotateX(Math.PI / 2).scale(1, 1.15, 1);
+// The round ring close about the lens is drawn with it (lensTex's brass), the board showing between ring and hexagon (49, 52).
 const SPILL = new THREE.PlaneGeometry(1.9, 1.9).rotateX(-Math.PI / 2);
 const CEILING_POOL = new THREE.PlaneGeometry(1.8, 1.8).rotateX(Math.PI / 2);
 const PATCH = new THREE.PlaneGeometry(1.7, 1.1).rotateX(-Math.PI / 2);
