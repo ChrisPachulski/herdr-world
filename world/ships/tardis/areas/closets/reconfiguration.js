@@ -545,29 +545,30 @@ function shellOf(ctx, { S, F, pile }) {
   face(S.deep, lx1 - x1, d1 - d0, [(x1 + lx1) / 2, base, -(d0 + d1) / 2], [Y, 0, 0]);
   pile.put({ in: F.floor, color: '#FFFFFF', rough: 0.34 }, sheet(lx1 - lx0, ld1 - ld0, 20), [(lx0 + lx1) / 2, -DROP + FLOOR_UP, -(ld0 + ld1) / 2], [-Y, 0, 0]);
   // Rings of brass let into it round the tree.
-  for (const [r, w] of [[1.98, 0.035], [2.72, 0.05]]) pile.put(S.brass, new THREE.RingGeometry(r - w / 2, r + w / 2, 52, 1), [TX, -DROP + FLOOR_UP + 0.004, TZ], [-Y, 0, 0]);
+  for (const [r, w] of [[1.98, 0.035], [2.72, 0.05]]) pile.put(S.brass, new THREE.RingGeometry(r - w / 2, r + w / 2, 46, 1), [TX, -DROP + FLOOR_UP + 0.004, TZ], [-Y, 0, 0]);
   // The vault, coral grown over it, and the glass in its crown.
-  pile.put({ ...S.coral, color: '#94744E' }, woven(9, 16, (i, j) => { const x = x1 - ((x1 - x0) * j) / 16, d = d0 + ((d1 - d0) * i) / 9; return { p: [x, vaultY(x, d), -d], uv: [x, d] }; }));
+  pile.put({ ...S.coral, color: '#94744E' }, woven(8, 15, (i, j) => { const x = x1 - ((x1 - x0) * j) / 15, d = d0 + ((d1 - d0) * i) / 8; return { p: [x, vaultY(x, d), -d], uv: [x, d] }; }));
   pile.put(S.brass, hoop(0.72, 0.07, 5, 28).rotateX(Y), [1.05, 6.86, -2.8]);
-  pile.put(S.bronze, hoop(0.9, 0.05, 3, 28).rotateX(Y), [1.05, 6.88, -2.8]);
+  pile.put(S.bronze, hoop(0.9, 0.05, 3, 20).rotateX(Y), [1.05, 6.88, -2.8]);
   pile.put({ in: F.print, glow: 2.2 }, cell(new THREE.CircleGeometry(0.7, 36), 2), [1.05, 6.87, -2.8], [Y, 0, 0]);
   // Ribs of coral that rise from the hall's floor half sunk in the walls and run in over the vault to its crown.
   const sway = (seed, y) => 0.09 * Math.sin(y * 1.5 + seed * 2.1) + 0.04 * Math.sin(y * 3.7 + seed);
   const vault = (x, d) => [x, vaultY(x, d) - 0.03, -d];
   // Against a wall: its foot spread in toes, its edges running into the wall in lobes, spread again where it meets what is over it. n is the way out of the wall.
-  const buttress = ([x, z], n, [low, top], wide_, out_, seed, { rows = 11, across = 10, bold = 0 } = {}) => pile.put(S.coral, woven(rows, across, (i, j) => {
+  const buttress = ([x, z], n, [low, top], wide_, out_, seed, { rows = 10, across = 12, bold = 0 } = {}) => pile.put(S.coral, woven(rows, across, (i, j) => {
     const y = low + (top - low) * (i / rows) ** 1.25;
     const [toe, crown] = [Math.exp(-(y - low) * 2.3), Math.exp(-(top - y) * 2.3)];
     const a = Math.PI * (1 - j / across);
-    const fold = 1 - (0.26 + 0.3 * toe + 0.12 * crown) * Math.abs(Math.sin(a * 2.5 + 0.5 * Math.sin(y * 1.7 + seed))) ** 0.7;
-    const side = Math.cos(a) * wide_ * (1 + 2.3 * toe + 1.5 * crown) * (1 + 0.17 * Math.sin(y * 4.3 + seed + (a > 1.6 ? 2 : 0)) + 0.09 * Math.sin(y * 9.1 + seed * 3)) + 0.07 * Math.sin(y * 1.4 + seed);
+    const ridge = Math.abs(Math.cos(a * 3 + 0.45 * Math.sin(y * 1.6 + seed) * (1 - toe)));
+    const fold = 0.42 - 0.1 * toe + (0.68 + 0.1 * toe) * ridge ** 0.8;
+    const side = Math.cos(a) * wide_ * (1 + (1.5 + 1.3 * ridge) * toe + 1.5 * crown) * (1 + 0.2 * Math.sin(y * 4.3 + seed + (a > 1.6 ? 2 : 0)) + 0.09 * Math.sin(y * 9.1 + seed * 3)) + 0.07 * Math.sin(y * 1.4 + seed);
     const out = Math.sin(a) ** 0.75 * out_ * fold * (1 + 1.3 * toe + crown) * (1 + bold * ease(low + 1.9, low + 3, y)) * (1 + 0.1 * Math.sin(y * 5.7 + seed * 2)) - 0.015;
     return { p: [x + n[1] * side + n[0] * out, y, z - n[0] * side + n[1] * out], uv: [side, y] };
   }));
   const [LEFT, BACK, RIGHT, FRONT] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-  buttress([x0, -2.62], LEFT, [0, 5.7], 0.13, 0.075, 1, { bold: 1 });
-  buttress([-1.3, -d1], BACK, [-0.6, 5.8], 0.15, 0.1, 3, { bold: 0.6 });
-  buttress([3.5, -d1], BACK, [-0.6, 5.8], 0.16, 0.1, 4, { bold: 0.6 });
+  buttress([x0, -2.62], LEFT, [0, 5.7], 0.16, 0.085, 1, { bold: 1.3 });
+  buttress([-1.3, -d1], BACK, [-0.6, 5.8], 0.18, 0.14, 3, { bold: 0.6 });
+  buttress([3.5, -d1], BACK, [-0.6, 5.8], 0.19, 0.16, 4, { bold: 0.6 });
   buttress([x1, -3.0], RIGHT, [0.5, 5.7], 0.13, 0.1, 6, { rows: 9 });
   buttress([4.97, -d0], FRONT, [-0.6, 5.7], 0.19, 0.18, 7);      // over a corner of the corridor's wall
   buttress([-1.3, -d0], FRONT, [2.35, 5.7], 0.12, 0.11, 8, { rows: 7 });
@@ -582,7 +583,7 @@ function shellOf(ctx, { S, F, pile }) {
   for (const x of [-2.4, 0.1, 2.2, 4.6]) pile.put(S.bronze, box(0.14, 0.1, ld1 - d1), [x, base - 0.04, -(d1 + ld1) / 2]);
   // Buttresses down the hall's left and its back, each sending a rib in under the ceiling.
   for (const [x, z, n, k] of [[lx0, -2.1, LEFT, 31], [lx0, -5.45, LEFT, 32], [lx0, -7.65, LEFT, 33], [-3.1, -ld1, BACK, 34]]) {
-    buttress([x, z], n, [-DROP - 0.02, base + 0.05], 0.25, 0.2, k, { rows: k > 33 ? 9 : 13, across: k > 33 ? 10 : 14 });
+    buttress([x, z], n, [-DROP - 0.02, base + 0.05], 0.27, 0.27, k, { rows: k > 33 ? 9 : 14, across: k > 33 ? 10 : 15 });
     if (k < 34) pile.put(S.coral, bough([[x + 0.05, -1.3, z], [x + 0.35, -0.95, z], [x + 1.1, -0.77, z + 0.04], [x + 2.2, -0.73, z - 0.06], [x + 3.1, -0.64, z]], 0.16, 0.07, 8, 7, k, { fold: 0.24, swell: 1.5 }));
   }
   // Skirtings and a dado's rail.
@@ -970,7 +971,7 @@ function podsOf(ctx, { S, F, pile, work, plain }) {
         for (int i = 0; i < 2; i++) {
           vec3 way = normalize(keyAt[i] - at);
           vec3 off3 = back - way * dot(back, way);
-          float pane = step(0.0, dot(back, way)) * smoothstep(0.2, 0.15, abs(off3.x)) * smoothstep(0.26, 0.2, abs(off3.y) + abs(off3.z) * 0.7);
+          float pane = step(0.0, dot(back, way)) * smoothstep(0.17, 0.05, length(off3 * vec3(1.0, 0.7, 1.0)));
           got += keyTint[i] * 0.2 * pane * (0.5 + 3.0 * seen);
           shine += pane * 0.4;
         }
@@ -1198,8 +1199,8 @@ function dialOf(ctx, { S, F, pile, work, moving }) {
     for (let k = 0; k < 12; k += 1) { const a = (k / 12) * TAU; own.put(S.brass, open(0.045, 0.62, 0.035), [Math.sin(a) * 0.98, Math.cos(a) * 0.98, 0.03], [0, 0, -a]); }
   }, 0.05, 0.05);
   turning((own) => {
-    own.put(S.brass, hoop(1.1, 0.032, 4, 40));
-    own.put(S.brass, hoop(0.98, 0.014, 3, 36));
+    own.put(S.brass, hoop(1.1, 0.032, 3, 36));
+    own.put(S.brass, hoop(0.98, 0.014, 3, 26));
     own.put(S.brass, hoop(0.5, 0.03, 4, 24));
     [[0.2, 0.2, 0.74], [1.35, 0.14, 0.8], [2.5, 0.23, 0.72], [3.9, 0.16, 0.8], [5.1, 0.2, 0.75]].forEach(([a, r, out], k) => {
       const [x, y] = [Math.sin(a) * out, Math.cos(a) * out];

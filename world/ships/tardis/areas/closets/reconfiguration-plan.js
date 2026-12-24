@@ -6,7 +6,7 @@ export const DROP = 5;                                // how far the hall lies b
 export const TREE = [1.1, 3.45];                     // where the trunk stands
 export const UPPER = { x: [-3.5, 5.5], d: [0.5, 5], y: 7 };             // the open shaft over the gallery
 export const LOWER = { x: [-4, 6], d: [0.5, 9.5], y: -0.72 };           // the hall, its ceiling where the shaft is not over it
-export const EDGE = { front: 2.6, right: 0.82, left: -1.5, bay: [-1.0, 3.5] };   // the gallery's edge over the drop: before the door (as far right as the stair), down the left, and the bay at its end
+export const EDGE = { front: 2.63, right: 0.82, left: -1.5, bay: [-1.0, 3.5] };   // the gallery's edge over the drop: before the door (as far right as the stair), down the left, and the bay at its end
 
 // The stair: from the gallery to the right of the door along the front wall, round and down the right
 // wall, and round behind the tree to its roots. Its middle line is straights and quarter rounds.
@@ -60,6 +60,7 @@ const RAIL = 0.05 + OFF;                              // and from the middle of 
 export const SHUT = 4.9;                              // from here on along it the stair is closed in below, to the floor
 // What is walked: the gallery, the stair and the hall.
 export const WAYS = [
+  { at: [0, 0.9], half: [0.44, 0.04], y: 0 },          // where the rounded way through the door gives on it
   { at: [(-3.04 + EDGE.right - RAIL) / 2, (0.88 + EDGE.front - RAIL) / 2], half: [(EDGE.right - RAIL + 3.04) / 2, (EDGE.front - RAIL - 0.88) / 2], y: 0 },
   { at: [STAIR.x / 2, 1.19], half: [STAIR.x / 2 + 0.02, STAIR.walk], y: 0 },
   { at: [(-3.04 + EDGE.left - RAIL) / 2, (0.88 + 4.46) / 2], half: [(EDGE.left - RAIL + 3.04) / 2, (4.46 - 0.88) / 2], y: 0 },
