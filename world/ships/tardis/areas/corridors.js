@@ -781,12 +781,9 @@ function surfaces() {
   const floor = floorOf();
   const glass = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const dark = basic('#0A0604');
-  const pane = new THREE.MeshStandardMaterial({ color: '#9FE8E0', roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.22, depthWrite: false });
   const iron = std('#1E1A18', { rough: 0.5, metal: 0.4 });
-  const oak = std('#5A341A', { rough: 0.7 });
   const cable = std('#4A3626', { rough: 0.35, metal: 0.25, emissive: '#3A2616', ei: 0.35 });
   const pale = std('#D8D0C2', { rough: 0.8 });
-  const jamb = std('#3A2E24', { rough: 0.95 });       // the inside of a doorway's edge, in its own shade
   // The frames' board and their ochre plates and fittings, lit a little of themselves as the walls are.
   const frame = frameOf();
   const ochre = std('#8C6A2C', { rough: 0.6, metal: 0.2, emissive: '#4A3812', ei: 0.4 });
@@ -813,7 +810,7 @@ function surfaces() {
   const patch = basic('#8CD04C', { additive: true, opacity: 0.3, side: THREE.DoubleSide });
   patch.map = patchTex();
   const cone = coneOf('#FFDCA8');
-  return { tile, tileLeft, tileRight, wall, floor, glass, dark, pane, iron, oak, cable, pale, jamb, frame, ochre, pool, poolPlain, halo, overhead, bronze, lowLens, highLens, patch, cone, plates: plates(), seals: seals(), wallOf, floorOf, frameOf, boneOf };
+  return { tile, tileLeft, tileRight, wall, floor, glass, dark, iron, cable, pale, frame, ochre, pool, poolPlain, halo, overhead, bronze, lowLens, highLens, patch, cone, plates: plates(), seals: seals(), wallOf, floorOf, frameOf, boneOf };
 }
 
 ///////////////
@@ -1425,16 +1422,15 @@ function tube(at, points, o = {}) {
   // The lamps slide along from there, clear of the roundels' dishes on the board behind them: the
   // ceiling's and each lower wall's, by as little as will do.
   const slid = (st, u, r, side = 0) => {
-    if (plain) return 0;
-    const gap = (d) => Math.min(...DISHES.map(([dx, dy, dish]) => {
+    const gap = (d) => plain ? 1 : Math.min(...DISHES.map(([dx, dy, dish]) => {
       const off = (a, per) => a - per * Math.round(a / per);
       return Math.hypot(off(u - dx, TILE[0]), off(st.along + slideAt(st.along, side) + d - dy, TILE[1])) - 1.2 * dish - r;
     }));
     const [least, most] = [-1, 1].map((way) => {
       const beside = bays.filter((b) => side === b.side && (b.at - st.along) * way > 0).map((b) => Math.abs(b.at - st.along) - (b.half ?? 0.85) - r - 0.2);
-      return way * Math.max(0, Math.min(EVERY - DEEP / 2 - r - 0.03, ...beside));
+      return way * Math.min(EVERY - DEEP / 2 - r - 0.03, ...beside);
     });
-    let best = 0;
+    let best = Math.max(least, Math.min(most, 0));    // clear of a door's face, where one stands close by
     for (let k = 1; k <= 24 && gap(best) < 0.03; k += 1) for (const d of [(k / 24) * most, (k / 24) * least]) if (gap(d) > gap(best) + 1e-6) best = d;
     return side && gap(best) < -0.04 ? null : best;    // no room for one between a door and its roundels
   };
@@ -2234,7 +2230,6 @@ export function build({ zones, mats }) {
   const wardrobeDoor = HALLS.west.at(-1);
   tube(west, [cw.w.q, wardrobeDoor]);
   flanked(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], END.half, END.tall, outline('door', WARDROBE.door + 0.17, ARCH.tall + 0.085, 32), WARDROBE.door, ARCH.tall, wallAt);
-  reveal(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], outline('door', WARDROBE.door, ARCH.tall), 0.32, plain ? mats.bronze : kit.jamb);
   archway(west, [wardrobeDoor[0], LEVEL, wardrobeDoor[1]], [1, 0], WARDROBE.door, ARCH.tall);
   const westLamp = new THREE.PointLight(lampTint(...laid(-7, -18.6)), 1.4, 10 * G, 1);
   westLamp.position.set(laid(-7, -18.6)[0], LEVEL + 3.2, laid(-7, -18.6)[1]);
@@ -2255,12 +2250,14 @@ export function build({ zones, mats }) {
   tube(east, [hub.e.q, HALLS.east[1], ce.w.q], { bays: [{ at: 3.2 * G, side: 1, id: 'bathroom', name: 'BATHROOM' }] });
   const libraryDoor = HALLS.east.at(-1);
   tube(east, [ce.e.q, libraryDoor]);
-  face(east, [libraryDoor[0], LEVEL, libraryDoor[1]], [-1, 0], END.half, END.tall, outline('door', 2 * LIBRARY.entry.half, LIBRARY.entry.spring + LIBRARY.entry.half));
+  const [entryWide, entryTall] = [2 * LIBRARY.entry.half, LIBRARY.entry.spring + LIBRARY.entry.half];
+  flanked(east, [libraryDoor[0], LEVEL, libraryDoor[1]], [-1, 0], END.half, END.tall, outline('door', entryWide + 0.17, entryTall + 0.085, 32), entryWide, entryTall, wallAt);
+  archway(east, [libraryDoor[0], LEVEL, libraryDoor[1]], [-1, 0], entryWide, entryTall);
   const glassAt = HALLS.eastSpur.at(-1);
   const spurU = unit(HALLS.eastSpur.at(-2), glassAt);
   const glass = CLOSETS.glass;
   tube(east, [ce.n.q, HALLS.eastSpur[1], glassAt], { bays: [{ at: 6.91 * G, side: -1, id: 'reconfiguration', name: 'ARCHITECTURAL RECONFIGURATION', w: 1.0 }] });
-  parts.doors.push(ending(east, [glassAt[0], LEVEL, glassAt[1]], [-spurU[0], -spurU[1]], 'door', { id: 'glass', w: glass.w, t: glass.t, panes: true, material: kit.iron }));
+  parts.doors.push(ending(east, [glassAt[0], LEVEL, glassAt[1]], [-spurU[0], -spurU[1]], 'door', { id: 'glass', w: glass.w, t: glass.t }));
   // Behind the glass, the corridor goes on further than anyone will walk.
   const far = ahead(glassAt, spurU, 0.14);
   const beyond = ahead(far, spurU, 46);
@@ -2340,7 +2337,7 @@ export function build({ zones, mats }) {
     { id: 'e', from: HALLS.loopEast[3], toward: HALLS.loopEast[2], d: 1.3 * G, signs: ['LIBRARY', 'CLOISTER ROOM'] },
     { id: 's', from: HALLS.south[0], toward: HALLS.south.at(-1), d: 2.0 * G, signs: ['ZERO ROOM'] },
   ], { seal: 1, rise: 1.6 });
-  tube(loopWest, [cl.se.q, loopWestBend, cs.w.q], { bays: [{ at: 2.9 * G, side: 1, id: 'secondary', name: 'SECONDARY CONSOLE ROOM', material: kit.oak, w: 1.3, t: 2.15 }] });
+  tube(loopWest, [cl.se.q, loopWestBend, cs.w.q], { bays: [{ at: 2.9 * G, side: 1, id: 'secondary', name: 'SECONDARY CONSOLE ROOM', w: 1.3, t: 2.15 }] });
   // The east loop: south from the east crossing to the bend where the spur leaves for the
   // cloister room, and on in to the far crossing.
   const bend = HALLS.southSpur[0];
@@ -2363,12 +2360,11 @@ export function build({ zones, mats }) {
   const zeroDoor = HALLS.south.at(-1);
   tube(south, [cs.s.q, zeroDoor]);
   flanked(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], END.half, END.tall, outline('door', ZERO.door + 0.17, ARCH.tall + 0.085, 32), ZERO.door, ARCH.tall, wallAt);
-  reveal(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], outline('door', ZERO.door, ARCH.tall), 0.32, plain ? mats.bronze : kit.jamb);
   archway(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], ZERO.door, ARCH.tall);
   const cloisterAt = HALLS.southSpur.at(-1);
   const cloisterU = unit(bend, cloisterAt);
   tube(south, [cb.s.q, cloisterAt], { bays: [{ at: 4.0 * G, side: -1, id: 'starcharts', name: 'STAR CHARTS', w: 1.0 }] });
-  parts.cloister = ending(south, [cloisterAt[0], LEVEL, cloisterAt[1]], [-cloisterU[0], -cloisterU[1]], 'door', { id: 'cloister', name: 'CLOISTER ROOM', w: 1.4, t: 2.4, material: kit.oak, glow: '#FF5040' });
+  parts.cloister = ending(south, [cloisterAt[0], LEVEL, cloisterAt[1]], [-cloisterU[0], -cloisterU[1]], 'door', { id: 'cloister', name: 'CLOISTER ROOM', w: 1.4, t: 2.4 });
   parts.doors.push(parts.cloister);
   const under = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.05), basic('#FF2A1A', { additive: true, opacity: 0.0 }));
   under.position.set(cloisterAt[0] - cloisterU[0] * 0.02, LEVEL + 0.03, cloisterAt[1] - cloisterU[1] * 0.02);

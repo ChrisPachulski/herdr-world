@@ -928,7 +928,7 @@ export const AREAS = [
     name: 'East corridor',
     zone: 'east',
     origin: [HALLS.east[0][0], LEVEL, HALLS.east[0][1]],
-    budget: 16000 + 3 * 60000,                       // its 3 rooms behind sonic doors; its lamps in bevelled bronze frames (9,000 before that), then its frames cast, its coral modelled round, its doors dressed (12,000 before)
+    budget: 17000 + 3 * 60000,                       // its 3 rooms behind sonic doors; its lamps in bevelled bronze frames (9,000 before that), then its frames cast, its coral modelled round, its doors real planks in cast frames (12,000 before)
     lights: 2,
     spawn: { at: [HALLS.east[2][0], LEVEL, HALLS.east[2][1]], facing: -Math.PI / 2 },
     shapes: [...hallway(HALLS.east, true).map(facing('east')), through(HALLS.east, underArch(LIBRARY.entry)), ...hallway(HALLS.eastSpur, true).map(facing('east')), ...closets('east')],
@@ -940,7 +940,7 @@ export const AREAS = [
     name: 'West loop',
     zone: 'loopWest',
     origin: [HALLS.loopWest[0][0], LEVEL, HALLS.loopWest[0][1]],
-    budget: 15000 + 2 * 60000,                       // its 2 rooms behind sonic doors; its lamps in bevelled bronze frames (9,000 before that), then its frames cast, its coral modelled round, its doors dressed (12,000 before)
+    budget: 18500 + 2 * 60000,                       // its 2 rooms behind sonic doors; its lamps in bevelled bronze frames (9,000 before that), then its frames cast, its coral modelled round, its three doors each some 2,900 of real planks, frames and signs (15,000 before; 12,000 before that)
     lights: 2,
     spawn: { at: [laid(-14, -25)[0], LEVEL, laid(-14, -25)[1]], facing: 0 },
     shapes: [
@@ -979,7 +979,7 @@ export const AREAS = [
     name: 'South corridor',
     zone: 'south',
     origin: [HALLS.south[0][0], LEVEL, HALLS.south[0][1]],
-    budget: 11000 + 1 * 60000,                       // its room behind sonic doors; its frames cast with bevels, its coral modelled round, its doors dressed (9,000 before)
+    budget: 11500 + 1 * 60000,                       // its room behind sonic doors; its frames cast with bevels, its coral modelled round, its doors real planks in cast frames (9,000 before)
     lights: 2,
     spawn: { at: [0, LEVEL, laid(0, -37)[1]], facing: 0 },
     shapes: [...hallway(HALLS.south, true), through(HALLS.south, ZERO.door / 2 - 0.02 - CLEAR), { kind: 'circle', at: HALLS.south[0], r: 1.65 * GROWN, y: LEVEL }, ...hallway(HALLS.southSpur, true).map(facing('south')), ...closets('south')],
