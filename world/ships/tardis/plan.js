@@ -632,10 +632,10 @@ export const CLOSETS = {
   bathroom: { hall: 'east', at: laidDoor([6.985, -16.712], [0.433, 0.902], OUT), in: [0.433, 0.902], w: 1.1, t: 2.2, half: 2.1, tall: 3, deep: 4.4 },
   reconfiguration: { hall: 'east', at: laidDoor([15.671, -13.733], [0.514, -0.857], OUT), in: [0.514, -0.857], w: 1.0, t: 2.2, half: 2.2, tall: 3.2, deep: 4.8 },
   glass: { hall: 'east', at: [HALLS.eastSpur[2][0] + SPUR_U[0] * 0.1, HALLS.eastSpur[2][1] + SPUR_U[1] * 0.1], in: [0.857, 0.514], w: 1.8, t: 2.4, deep: 6.0, from: -0.55, half: 1.4 },
-  squash: { hall: 'loopWest', at: laidDoor([-12.34, -23.625], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, half: 2.1, tall: 3.6, deep: 5.2 },
+  squash: { hall: 'loopWest', at: laidDoor([-12.34, -23.625], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, half: 2.3, tall: 3.95, deep: 5.5 },
   laundry: { hall: 'loopWest', at: laidDoor([-19.071, -26.723], [-0.275, 0.962], OUT), in: [-0.275, 0.962], w: 1.1, t: 2.2, half: 2, tall: 2.9, deep: 4.2 },
   greenhouse: { hall: 'loopEast', at: laidDoor([15.66, -24.35], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, half: 2.3, tall: 3.7, deep: 4.8 },
-  kitchen: { hall: 'loopEast', at: laidDoor([5.168, -31.181], [-0.225, 0.974], OUT), in: [-0.225, 0.974], w: 1.1, t: 2.2, half: 1.8, tall: 2.8, deep: 3.8 },
+  kitchen: { hall: 'loopEast', at: laidDoor([5.168, -31.181], [-0.225, 0.974], OUT), in: [-0.225, 0.974], w: 1.1, t: 2.2, half: 1.95, tall: 3.05, deep: 4.15 },
   starcharts: { hall: 'south', at: laidDoor([9.182, -38.561], [-0.96, -0.28], OUT), in: [-0.96, -0.28], w: 1.0, t: 2.2, half: 2.4, tall: 3.2, deep: 5.4 },
 };
 // The round-headed doorways from the corridors into the wardrobe, the library and the zero room: how
@@ -671,7 +671,7 @@ const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === h
   ];
 });
 // What stands in each room behind a door (corridors.js FILL), in the room's own coordinates: x
-// across it, to the left going in, and d in from the doorway, or out from the back wall where it is
+// across it, to the right going in, and d in from the doorway, or out from the back wall where it is
 // negative; then half its size across and in, or its radius alone.
 const FURNISHED = {
   art: [[-0.55, -0.2, 0.15, 0.15], [0.55, -0.2, 0.15, 0.15]],                               // the plinths and their figures
@@ -686,8 +686,8 @@ const FURNISHED = {
   starcharts: [[0, -0.25, 0.65, 0.28], ...[-1, 1].map((s) => [s * 1.09, 1.5, 0.14, 0.9])], // the chart table and orrery, the racks
   observatory: [[0.8, 1.45, 0.27, 0.47]],                                                  // the telescope, over its legs' spread
   greenhouse: [...[-1, 1].map((s) => [s * 1.72, 2.65, 0.6, 2.15]), [0, -0.56, 1.15, 0.56]],     // the beds, staging and bench either side, the basin and its pots
-  squash: [[1.05, 0.3, 0.15]],                                                              // the racket against the wall
-  kitchen: [[0, -0.2, 1.25, 0.17]],                                                         // the shelf across the back
+  squash: [[1.42, 0.72, 0.73, 0.2], [-1.75, 0.6, 0.3, 0.08], [-0.79, 0.68, 0.1, 0.13], [-2.2, 0.6, 0.18]], // the bench and rackets, the towel, the bat, the coral in the corner
+  kitchen: [[0, -0.31, 1.95, 0.31], [-1.5, 3.5, 0.45, 0.55], [-1.77, 2.02, 0.19, 0.95], [1.76, 2.2, 0.2, 1.3], [1.24, 0.75, 0.48, 0.24], [-1.3, 0.7, 0.33, 0.2], [-1.87, 0.6, 0.16], [1.87, 0.6, 0.16]], // the bench and rack across the back, the stove, the left rack, the coats and umbrellas, the chest, the logs, the coral
 };
 // The blocks round what stands in the rooms off one corridor, and round each door's leaf, which
 // opens into its room flat along the throat's left jamb (corridors.js swingLeaf).
@@ -699,7 +699,7 @@ const furnished = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall ===
     return b === undefined ? { at, r: a + CLEAR } : { at, half: [a + CLEAR, b + CLEAR], turn };
   });
 });
-// A point x across a door's room, to the left going in, and d in from its leaf's line.
+// A point x across a door's room, to the right going in, and d in from its leaf's line.
 const local = (c, x, d) => [c.at[0] + c.in[0] * d - c.in[1] * x, c.at[1] + c.in[1] * d + c.in[0] * x];
 // The flat face a door off a corridor's side is let into (corridors.js bay) stands 10 cm out from
 // its leaf's line, FACE_HALF either side of its middle along the corridor. The corridor's floor
