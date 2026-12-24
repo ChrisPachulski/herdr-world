@@ -1108,9 +1108,11 @@ export const AREAS = [
     shapes: [
       {
         kind: 'rect', at: LIBRARY.at, half: [LIBRARY.half[0] - KEEP, LIBRARY.half[1] - KEEP], y: LEVEL,
-        // Cut away under the stair to its foot, and from beside its open side, whose string stands
-        // 15 cm proud, out to the clearance.
-        holes: [{ kind: 'rect', at: [(LIBRARY.at[0] - LIBRARY.half[0] + SHELFSTAIR.foot) / 2, LIBRARY.at[1] - LIBRARY.half[1]], half: [(SHELFSTAIR.foot - LIBRARY.at[0] + LIBRARY.half[0]) / 2, SHELFSTAIR.at[1] + SHELFSTAIR.half[1] + 0.15 + LIBRARY.clear - LIBRARY.at[1] + LIBRARY.half[1]] }, SPIRAL_UNDER],
+        // Cut away under the stair up to the gallery, whose steps are solid to the floor: from beside
+        // its open side, whose string stands 15 cm proud, to beside its wall side, and past its high
+        // end, out to the clearance; one walks round behind it under the galleries. And under the
+        // spiral stair where it is low.
+        holes: [{ kind: 'rect', at: [(SHELFSTAIR.head - 0.05 - LIBRARY.clear + SHELFSTAIR.foot) / 2, SHELFSTAIR.at[1] + 0.04], half: [(SHELFSTAIR.foot - SHELFSTAIR.head + 0.05 + LIBRARY.clear) / 2, SHELFSTAIR.half[1] + 0.11 + LIBRARY.clear] }, SPIRAL_UNDER],
       },
       shelfWay(),
       ...spiralWays(),

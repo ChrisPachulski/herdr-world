@@ -202,7 +202,7 @@ test('each of the library\'s models stands within the plan\'s footprint for it',
   }
   // The armchairs each within 0.65 m of its place (plan.js blocks each at that and the clearance).
   const [cx, cz] = LIBRARY.at;
-  const places = [[HEARTH.x - 1.2, cz + LIBRARY.half[1] - 1.9], [HEARTH.x + 1.2, cz + LIBRARY.half[1] - 1.9], [cx + 6.4, cz + 0.6]];
+  const places = [[HEARTH.x - 1.2, cz + LIBRARY.half[1] - 1.9], [HEARTH.x + 1.2, cz + LIBRARY.half[1] - 1.9], [cx + 5.42, cz + 2.02]];
   places.forEach(([x, z], k) => {
     for (const p of roomCorners(scene.getObjectByName('tardis-library-armchairs'), k)) {
       assert.ok(Math.hypot(p.x - x, p.z - z) <= 0.65 + SLACK, 'armchair ' + k + ' reaches ' + Math.hypot(p.x - x, p.z - z).toFixed(3));

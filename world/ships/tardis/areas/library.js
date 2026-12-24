@@ -1508,6 +1508,13 @@ function moulded(long) {
   for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getY(i) * long * 0.8, uv.getX(i) * 0.4);
   return shape;
 }
+// The same standing, for strut() to lay from one point to another: a unit long, its grain drawn for `long` metres.
+function handrail(long) {
+  const shape = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true);
+  const uv = shape.attributes.uv;
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getY(i) * long * 0.8, uv.getX(i) * 0.4);
+  return shape;
+}
 function boarded(pile, material, at, long, turn = 0) {
   const face = new THREE.PlaneGeometry(long, LEDGE).rotateX(Math.PI / 2).rotateY(turn);
   const uv = face.attributes.uv;
@@ -1691,30 +1698,90 @@ function standingLadder(pile, m) {
   }
 }
 
-// The stair up to the gallery, along the south gallery's edge: sixteen solid oak steps rising
-// west onto the west gallery, a string and a handrail on brass balusters on the open side.
-function shelfStair(pile, m) {
+// The stair up to the gallery, along the south gallery's edge: sixteen oak steps rising west onto
+// the west gallery under a runner held by brass rods, its body panelled to the floor on both sides and
+// across its high end, and on the open side a string, turned balusters and a mahogany rail from a
+// newel with a lamp on it.
+function shelfStair(room, pile, m) {
   const [, z] = SHELFSTAIR.at;
+  const { foot, head } = SHELFSTAIR;
   const wide = SHELFSTAIR.half[1] * 2;
-  const run = SHELFSTAIR.foot - SHELFSTAIR.head;
   const steps = 16;
   const rise = (DECK - LEVEL) / steps;
-  const tread = run / steps;
+  const tread = (foot - head) / steps;
+  const slope = (x) => LEVEL + ((DECK - LEVEL) * (foot - x)) / (foot - head) + rise;   // the line of the steps' front edges
+  const nose = turned([[0.017, -0.5], [0.017, 0.5]], 8).rotateX(Math.PI / 2);
+  const laid = 1.02;                                // the runner's width
+  let along2 = 0;
+  const cloth = (w, h, geometry) => {               // a length of the runner, its picture running on from the last
+    const uv = geometry.attributes.uv;
+    for (let i = 0; i < 4; i += 1) uv.setY(i, (along2 + uv.getY(i) * h) / 2.6);
+    along2 += h;
+    return geometry;
+  };
   for (let i = 0; i < steps; i += 1) {
-    const x = SHELFSTAIR.foot - (i + 0.5) * tread;
-    const h = rise * (i + 1);
-    pile.put(m.wood, CUBE, [x, LEVEL + h / 2, z], [0, 0, 0], [tread + 0.02, h, wide + 0.04]);
-    pile.put(m.trim, CUBE, [x + tread / 2 - 0.02, LEVEL + h - 0.015, z], [0, 0, 0], [0.05, 0.035, wide + 0.02]);
+    const x = foot - i * tread - 0.03;              // its front edge
+    const y = LEVEL + rise * (i + 1);
+    pile.put(m.joinery, plank(0.02, rise, wide, false), [x - 0.012, y - rise / 2 - 0.02, z]);
+    pile.put(m.joinery, plank(tread + 0.03, 0.035, wide + 0.06, false), [x - tread / 2 + 0.008, y - 0.0175, z]);
+    pile.put(m.edge, nose, [x + 0.022, y - 0.0175, z], [0, 0, 0], [1, 1, wide + 0.06]);
+    pile.put(m.stairs, cloth(laid, rise, new THREE.PlaneGeometry(laid, rise).rotateY(Math.PI / 2)), [x + 0.001, y - rise / 2 - 0.018, z]);
+    pile.put(m.stairs, cloth(laid, tread, new THREE.PlaneGeometry(laid, tread + 0.045).rotateX(-Math.PI / 2).rotateY(Math.PI / 2)), [x - tread / 2 + 0.021, y + 0.003, z]);
+    if (i) pile.put(m.polish, SLIM.clone().rotateX(Math.PI / 2), [x + 0.012, y - rise + 0.014, z], [0, 0, 0], [0.007, 0.007, laid + 0.1]);
   }
-  const open = z + wide / 2;                        // the open side, toward the room
-  strut(pile, m.trim, [SHELFSTAIR.foot, LEVEL + 0.05, open + 0.03], [SHELFSTAIR.head, DECK - 0.05, open + 0.03], 0.06, 0.24);
-  strut(pile, m.wood, [SHELFSTAIR.foot, LEVEL + 0.95, open - 0.05], [SHELFSTAIR.head + 0.1, DECK + 0.95, open - 0.05], 0.07, 0.09);
-  for (let k = 0; k <= 8; k += 1) {
-    const x = SHELFSTAIR.foot - 0.12 - (k / 8) * (run - 0.2);
-    const floor = LEVEL + (DECK - LEVEL) * Math.min(1, (SHELFSTAIR.foot - x) / run);
-    pile.put(m.brass, POST, [x, floor + 0.47, open - 0.05], [0, 0, 0], [0.014, 0.94, 0.014]);
+  // Its body: the sides cut to the steps, raised panels under the string, and a panelled high end.
+  const side = new THREE.Shape();
+  side.moveTo(foot, 0);
+  for (let i = 0; i < steps; i += 1) { side.lineTo(foot - i * tread, rise * (i + 1) - 0.03); side.lineTo(foot - (i + 1) * tread, rise * (i + 1) - 0.03); }
+  side.lineTo(head, 0);
+  side.closePath();
+  const face = new THREE.ShapeGeometry(side);
+  for (let i = 0; i < face.attributes.uv.count; i += 1) face.attributes.uv.setXY(i, face.attributes.uv.getY(i) * 0.8, face.attributes.uv.getX(i) * 1.15);
+  for (const [at, turn] of [[z + wide / 2, 0], [z - wide / 2, Math.PI]]) {
+    if (!turn) pile.put(m.joinery, face, [0, LEVEL, at]);
+    else pile.put(m.joinery, inward(face.toNonIndexed()), [0, LEVEL, at]);
+    const n = turn ? -1 : 1;
+    pile.put(m.case, CUBE, [(foot + head) / 2, LEVEL + 0.07, at + n * 0.012], [0, 0, 0], [foot - head, 0.14, 0.03]);
+    const count = 6;
+    for (let k = 0; k < count; k += 1) {
+      const [a, b] = [head + 0.09 + (k * (foot - head - 0.5)) / count, head + ((k + 1) * (foot - head - 0.5)) / count];   // its ends along the stair
+      const over = (x) => slope(x) - LEVEL - 0.43;
+      const inset = 0.03;
+      const panel = new THREE.Shape([[a + inset, 0.2 + inset], [b - inset, 0.2 + inset], [b - inset, over(b) - inset], [a + inset, over(a) - inset]].map(([u, v]) => new THREE.Vector2(u, v)));
+      const field = new THREE.ExtrudeGeometry(panel, { depth: 0.001, bevelEnabled: true, bevelSize: inset, bevelThickness: 0.016, bevelSegments: 1 });
+      const { uv, position } = field.attributes;
+      for (let i = 0; i < uv.count; i += 1) uv.setXY(i, position.getY(i) * 0.8 + k * 0.31, position.getX(i) * 1.6 + k * 0.17);
+      if (over(b) < 0.34) continue;
+      pile.put(m.joinery, turn ? field.clone().scale(1, 1, -1) : field, [0, LEVEL, at]);
+      const rim = [[a, 0.19], [b, 0.19], [b, over(b)], [a, over(a)]];
+      rim.forEach(([u, v], i) => { const [p, o] = rim[(i + 1) % 4]; strut(pile, m.gilt, [u, LEVEL + v, at + n * 0.006], [p, LEVEL + o, at + n * 0.006], 0.012, 0.012); });
+    }
+    // The string down its edge, a gilt bead along its foot.
+    const [low, high] = [[foot - 0.02, slope(foot) - 0.2], [head + 0.02, slope(head) - 0.2]];
+    const beam = CUBE.clone();
+    for (let i = 0; i < beam.attributes.uv.count; i += 1) beam.attributes.uv.setXY(i, beam.attributes.uv.getY(i) * 4, beam.attributes.uv.getX(i) * 0.3 + (turn ? 0.4 : 0));
+    strut(pile, m.joinery, [low[0], low[1], at + n * 0.02], [high[0], high[1], at + n * 0.02], 0.26, 0.04, beam);
+    strut(pile, m.gilt, [low[0], low[1] - 0.17, at + n * 0.035], [high[0], high[1] - 0.17, at + n * 0.035], 0.02, 0.014);
   }
-  pile.put(m.wood, CUBE, [SHELFSTAIR.foot - 0.04, LEVEL + 0.55, open - 0.05], [0, 0, 0], [0.1, 1.1, 0.1]);
+  pile.put(m.joinery, plank(0.03, DECK - LEVEL - 0.2, wide, true), [head - 0.005, (LEVEL + DECK - 0.2) / 2, z]);
+  for (const e of [-1, 1]) for (const [y, tall] of [[0.72, 1.0], [2.0, 1.2]]) {
+    pile.put(m.joinery, fielded(wide / 2 - 0.16, tall), [head - 0.02, LEVEL + y, z + (e * wide) / 4], [0, -Math.PI / 2, 0]);
+  }
+  // The rail over the open side, from the newel up to the gallery's own.
+  const open = z + wide / 2 - 0.05;
+  const hand = (x) => slope(x) - rise + 0.93;
+  strut(pile, m.joinery, [foot - 0.04, hand(foot - 0.04), open], [head + 0.05, hand(head + 0.05), open], 0.032, 0.032, handrail(5));
+  for (let i = 0; i < steps; i += 1) for (const k of i % 2 ? [0.5] : [0.25, 0.8]) {
+    const x = foot - (i + k) * tread;
+    if (i === 0 && k < 0.5) continue;
+    const y = LEVEL + rise * (i + 1) - 0.002;
+    pile.put(m.baluster, SPINDLE, [x, y, open], [0, 0, 0], [1.1, hand(x) - y - 0.01, 1.1]);
+  }
+  const post = [foot - 0.04, LEVEL, open];
+  pile.put(m.baluster, STAIR_POST, post, [0, 0, 0], [1.2, 1.06, 1.2]);
+  lantern(room, pile, m, post, LEVEL + 1.17);
+  m.pools.put([foot + 0.35, LEVEL + 0.014, z + 0.6], [0, 1, 0], 2.4, 2.4, 'round', 0.2);
+  for (const i of [1, 6, 11]) m.pools.put([foot - (i + 0.5) * tread, LEVEL + rise * (i + 1) + 0.006, z], [0, 1, 0], 0.5, 1.5, 'round', 0.2);
 }
 
 // A reading stand in the gallery's north-east corner, worth the climb: a turned pedestal and a
@@ -2294,7 +2361,7 @@ function encyclopedia(room, m) {
 function stacks(room, pile, books, m) {
   const names = ['EARTH', 'GALLIFREY', 'EVERYWHERE ELSE'];
   // Half a round of the wall shelves' reeding, but a true turned column, for a corner the hand can reach.
-  const column = turned([[0.05, 0.03], [0.043, 0.12], [0.03, 0.15], [0.034, 0.9], [0.028, 1.98], [0.04, 2.02], [0.032, 2.05], [0.05, 2.1], [0.05, 2.16]], LOW ? 8 : 14);
+  const column = turned([[0.05, 0.03], [0.043, 0.12], [0.03, 0.15], [0.034, 0.9], [0.028, 1.98], [0.04, 2.02], [0.05, 2.1], [0.05, 2.16]], LOW ? 8 : 12);
   const run = 0.52;                                 // the plate's half length and more, for the lamp over it
   STACKS.forEach((block, i) => {
     const [sx, sz] = block.at;
@@ -2303,8 +2370,9 @@ function stacks(room, pile, books, m) {
     const west = sx - hx;
     const bays = Math.round((hx * 2) / 0.72);
     for (const side of [-1, 1]) shelving(pile, books, m.case, { at: [sx - side * hx, sz + side * (hz - DEEP)], n: [0, side], length: hx * 2 }, LEVEL, top, 6, [], (hx * 2) / bays, m);
-    // Across its west end, standing just proud of the two runs' own ends.
-    shelving(pile, books, m.case, { at: [west - 0.03 + DEEP, sz - hz + 0.05], n: [-1, 0], length: hz * 2 - 0.1 }, LEVEL, top, 6, [], 1, m);
+    // Across its west end, standing just proud of the two runs' own ends (further where the books are drawn on a face set back).
+    const front = west - (LOW ? 0.085 : 0.03);
+    shelving(pile, books, m.case, { at: [front + DEEP, sz - hz + 0.05], n: [-1, 0], length: hz * 2 - 0.1 }, LEVEL, top, 6, [], 1, m);
     // The east end framed and panelled, three raised fields one over another in gilt beads.
     const face = sx + hx + 0.05;
     pile.put(m.joinery, plank(0.06, block.tall, hz * 2 + 0.06, true), [sx + hx + 0.02, LEVEL + block.tall / 2, sz]);
@@ -2331,9 +2399,9 @@ function stacks(room, pile, books, m) {
     if (!LOW) {
       const tooth = faces(0, 1, 3, 4, 5);
       for (const side of [-1, 1]) {
-        const [along2, across] = [Math.round((hx * 2) / 0.075), Math.round((hz * 2) / 0.075)];
-        for (let k = 0; k <= along2; k += 1) pile.put(m.edge, tooth, [sx - hx + (k * hx * 2) / along2, top + 0.052, sz + side * (hz + 0.055)], [0, 0, 0], [0.034, 0.03, 0.026]);
-        for (let k = 0; k <= across; k += 1) pile.put(m.edge, tooth, [sx + side * (hx + 0.055), top + 0.052, sz - hz + (k * hz * 2) / across], [0, 0, 0], [0.026, 0.03, 0.034]);
+        const [along2, across] = [Math.round((hx * 2) / 0.1), Math.round((hz * 2) / 0.1)];
+        for (let k = 0; k <= along2; k += 1) pile.put(m.edge, tooth, [sx - hx + (k * hx * 2) / along2, top + 0.052, sz + side * (hz + 0.055)], [0, 0, 0], [0.045, 0.03, 0.026]);
+        for (let k = 0; k <= across; k += 1) pile.put(m.edge, tooth, [sx + side * (hx + 0.055), top + 0.052, sz - hz + (k * hz * 2) / across], [0, 0, 0], [0.026, 0.03, 0.045]);
       }
     }
     // The crest: a low bronze-lined tympanum on the west end.
@@ -2343,7 +2411,7 @@ function stacks(room, pile, books, m) {
     pile.put(m.polish, BALL, [brow[0] - 0.055, brow[1] + 0.05, sz], [0, 0, 0], [0.02, 0.032, 0.032]);
     // The plate, on the edge of the shelf below the eye, and the picture lamp over it on its arm.
     const line = LEVEL + 0.12 + ((block.tall - 0.18) / 6) * 4;   // the fourth shelf's board
-    const plateAt = west - 0.03 - 0.022;
+    const plateAt = front - 0.022;
     pile.put(m.polish, new THREE.BoxGeometry(0.014, 0.15, 0.68), [plateAt - 0.002, line, sz]);
     sign(room, 0.62, 0.11, plate(names[i], 0.5), { x: plateAt - 0.011, y: line, z: sz, ry: -Math.PI / 2, ppm: 700 });
     for (const u of [-1, 1]) pile.put(m.gilt, turned([[0.008, 0], [0.008, 0.004], [0, 0.007]], 8).rotateZ(Math.PI / 2), [plateAt - 0.009, line, sz + u * 0.325]);
@@ -2639,7 +2707,7 @@ function vault(room, pile, m) {
     [[CX, Z1 - LEDGE / 2], [X1 - X0, LEDGE], [1, 0]],
     [[CX, Z0 + LEDGE / 2], [X1 - X0, LEDGE], [1, 0]],
   ];
-  const circle = turnedOn([[1.14, 0], [1.04, 0.13], [0.96, 0.1], [0.86, 0]], LOW ? 12 : 26).rotateX(Math.PI / 2);   // a round coffer's ring, seen from close under it
+  const circle = turnedOn([[1.14, 0], [1, 0.13], [0.86, 0]], LOW ? 12 : 20).rotateX(Math.PI / 2);   // a round coffer's ring, seen from close under it
   for (const [[x, z], [w, d], dir] of strips) {
     boarded(pile, m.soffit, [x, TOP, z], w);
     const long = dir[0] ? w : d;
@@ -2656,13 +2724,12 @@ function vault(room, pile, m) {
   }
   // The columns on the upper gallery's edge, each with a base and a capital, and the entablature
   // round the well on their heads.
-  const column = turned([[0.115, 0.1], [0.115, 0.14], [0.09, 0.18], [0.085, 0.2], [0.084, 1.2], [0.068, 2.22], [0.08, 2.3], [0.125, 2.44], [0.17, 2.52], [0.17, 2.6]], LOW ? 8 : 16);
-  const collar = turned([[0.075, -0.02], [0.094, 0], [0.075, 0.02]], LOW ? 8 : 16);
+  const column = turned([[0.115, 0.1], [0.115, 0.14], [0.09, 0.18], [0.085, 0.2], [0.084, 1.2], [0.068, 2.22], [0.08, 2.3], [0.125, 2.44], [0.17, 2.52], [0.17, 2.6]], LOW ? 8 : 12);
+  const collar = turned([[0.075, -0.02], [0.094, 0], [0.075, 0.02]], LOW ? 8 : 12);
   for (const [x, z] of COLUMNS) {
     pile.put(m.rib, column, [x, DECK2, z]);
     pile.put(m.rib, CUBE, [x, DECK2 + 0.05, z], [0, 0, 0], [0.24, 0.1, 0.24]);
     pile.put(m.gilt, collar, [x, TOP - 0.36, z]);
-    pile.put(m.gilt, collar, [x, DECK2 + 1.12, z]);
   }
   for (const [x, z, w, d] of [[CX, WELL.z0, X1 - X0, 0.36], [CX, WELL.z1, X1 - X0, 0.36], [X0 + 0.18, CZ, 0.36, WELL.z1 - WELL.z0], [X1 - 0.18, CZ, 0.36, WELL.z1 - WELL.z0]]) {
     pile.put(m.case, CUBE, [x, TOP + BEAM / 2, z], [0, 0, 0], [w, BEAM, d]);
@@ -2813,12 +2880,13 @@ function vault(room, pile, m) {
 }
 const onVault3 = (x, a, inset) => { const [z, y] = onVault(a, inset); return [x, y, z]; };
 
-// A sign hung from the gallery's edge over the aisle, pointing the way to the pool.
+// A sign hung from the gallery's edge over the arch to the pool, pointing the way to it.
 function pointer(room, pile, m) {
   const y = DECK - 0.48;
   const z = Z0 + LEDGE + 0.04;
   sign(room, 1.5, 0.3, plate('SWIMMING POOL', 0.46), { x: ARCH[0], y, z, ppm: 300 });
-  pile.put(m.wood, CUBE, [ARCH[0], y, z - 0.02], [0, 0, 0], [1.58, 0.38, 0.03]);
+  sign(room, 1.5, 0.3, plate('LIBRARY', 0.46), { x: ARCH[0], y, z: z - 0.037, ry: Math.PI, ppm: 300 });   // and on its back, for whoever comes from there
+  pile.put(m.joinery, plank(1.58, 0.38, 0.03, false), [ARCH[0], y, z - 0.02]);
   for (const side of [-1, 1]) pile.put(m.brass, POST, [ARCH[0] + side * 0.6, (y + 0.19 + DECK - 0.27) / 2, z - 0.02], [0, 0, 0], [0.008, DECK - 0.27 - y - 0.19, 0.008]);
 }
 
@@ -2937,8 +3005,16 @@ function drawString(pen, w, h) {
 
 // A baluster for the stair at its unit height, turned with a vase and two rings, its ends plain so
 // that it runs into the tread and the rail.
-const SPINDLE = turned([[0.016, 0], [0.008, 0.07], [0.0175, 0.29], [0.008, 0.46], [0.0145, 0.485], [0.008, 0.51], [0.0075, 0.9], [0.013, 1]], 6);
+const SPINDLE = turned([[0.016, 0], [0.008, 0.07], [0.0175, 0.29], [0.008, 0.46], [0.0145, 0.485], [0.008, 0.51], [0.0075, 0.9], [0.013, 1]], 5);
 const STAIR_POST = turned([[0.044, 0], [0.044, 0.1], [0.03, 0.125], [0.024, 0.17], [0.037, 0.4], [0.04, 0.5], [0.024, 0.68], [0.022, 0.76], [0.036, 0.79], [0.036, 1], [0.042, 1.01], [0.042, 1.03], [0.016, 1.045], [0.03, 1.066], [0.038, 1.09], [0.036, 1.112], [0.024, 1.132], [0, 1.14]], 14);
+
+// A globe of frosted glass on a brass gallery, alight, on a post's head at 'y'.
+function lantern(room, pile, m, [px, , pz], y) {
+  pile.put(m.polish, turned([[0.02, 0], [0.03, 0.012], [0.03, 0.022], [0.05, 0.048], [0.053, 0.06], [0.04, 0.064]], 14), [px, y, pz]);
+  pile.put(m.globe, new THREE.SphereGeometry(0.062, LOW ? 10 : 15, LOW ? 6 : 9), [px, y + 0.115, pz]);
+  pile.put(m.polish, turned([[0.022, 0.172], [0.016, 0.182], [0.007, 0.192], [0.011, 0.204], [0, 0.218]], 10), [px, y, pz]);
+  glow(room, '#FFC070', 0.8, px, y + 0.115, pz, 0.6);
+}
 
 function spiral(room, pile, m) {
   const [x, z] = SPIRAL.at;
@@ -2952,16 +3028,8 @@ function spiral(room, pile, m) {
     return shape.rotateX(-Math.PI / 2).translate(0, bevel - deep, 0);
   };
   const arc = (r, from, to, count) => Array.from({ length: count + 1 }, (_, k) => { const a = from + ((to - from) * k) / count; return [Math.cos(a) * r, Math.sin(a) * r]; });
-  const sleeve = turned([[0.08, -0.16], [0.105, -0.145], [0.086, -0.092], [0.123, -0.036], [0.123, 0.004], [0.075, 0.02]], LOW ? 10 : 16);
+  const sleeve = turned([[0.08, -0.16], [0.105, -0.145], [0.086, -0.092], [0.123, -0.036], [0.123, 0.004], [0.075, 0.02]], LOW ? 8 : 13);
   const under = LOW ? m.bronze : m.riser;
-  const nose = turned([[0.0075, 0], [0.0075, tread - 0.16]], 6);
-  // A globe of frosted glass on a brass gallery, alight, on a post's head at 'y'.
-  const lantern = ([px, , pz], y) => {
-    pile.put(m.polish, turned([[0.02, 0], [0.03, 0.012], [0.03, 0.022], [0.05, 0.048], [0.053, 0.06], [0.04, 0.064]], 14), [px, y, pz]);
-    pile.put(m.globe, new THREE.SphereGeometry(0.062, LOW ? 10 : 18, LOW ? 8 : 12), [px, y + 0.115, pz]);
-    pile.put(m.polish, turned([[0.022, 0.172], [0.016, 0.182], [0.007, 0.192], [0.011, 0.204], [0, 0.218]], 10), [px, y, pz]);
-    glow(room, '#FFC070', 0.8, px, y + 0.115, pz, 0.6);
-  };
 
   for (const flight of flights) {
     const { step, rise } = flight;
@@ -2988,11 +3056,11 @@ function spiral(room, pile, m) {
     }
     // The handrail and, under it, the string winding round the treads' ends, each one piece to a flight.
     const turn = flight.head - flight.foot;
-    const count = LOW ? 40 : 72;
+    const count = LOW ? 40 : 60;
     const wood = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 41 }, (_, k) => { const a = flight.foot + (turn * k) / 40; return new THREE.Vector3(...at(a, rail, nosing(flight, a) + HAND)); })), count, 0.029, 8);
     const grain = wood.attributes.uv;
     for (let k = 0; k < grain.count; k += 1) grain.setXY(k, grain.getX(k) * 9, grain.getY(k) * 0.5);
-    pile.put(m.case, wood, [0, 0, 0]);
+    pile.put(m.joinery, wood, [0, 0, 0]);
     // The string: a band 25 cm deep and 2 cm thick, its face scrolled, its edges bright.
     const [outer, inner] = [tread + 0.018, tread - 0.004];
     const lists = { position: [], normal: [], uv: [] };
@@ -3015,12 +3083,12 @@ function spiral(room, pile, m) {
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) band.setAttribute(name, new THREE.Float32BufferAttribute(lists[name], size));
     pile.put(m.string, band, [0, 0, 0]);
     const bead = Array.from({ length: 33 }, (_, k) => { const a = flight.foot + (turn * k) / 32; return new THREE.Vector3(...at(a, tread + 0.008, nosing(flight, a) + deep[0])); });
-    pile.put(m.rail, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bead), count, 0.013, 4), [0, 0, 0]);
+    pile.put(m.rail, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bead), count, 0.013, 3), [0, 0, 0]);
   }
 
   // The newel: a turned shaft from a stepped foot on the floor to a finial over the upper landing.
   pile.put(m.newel, turned([[hub, 0], [hub, 1]], LOW ? 12 : 20), [x, LEVEL, z], [0, 0, 0], [1, DECK2 + 1.02 - LEVEL, 1]);
-  pile.put(m.newel, turned([[0.3, 0], [0.3, 0.035], [0.27, 0.05], [0.262, 0.075], [0.18, 0.1], [0.13, 0.15], [0.115, 0.2], [hub, 0.22]], LOW ? 16 : 32), [x, LEVEL, z]);
+  pile.put(m.newel, turned([[0.3, 0], [0.3, 0.035], [0.27, 0.05], [0.262, 0.075], [0.18, 0.1], [0.13, 0.15], [0.115, 0.2], [hub, 0.22]], LOW ? 16 : 24), [x, LEVEL, z]);
   pile.put(m.polish, turned([[0.076, 0], [0.11, 0.014], [0.11, 0.036], [0.05, 0.06], [0.075, 0.1], [0.1, 0.155], [0.086, 0.215], [0.034, 0.26], [0.018, 0.29], [0.024, 0.31], [0, 0.37]], LOW ? 12 : 22), [x, DECK2 + 1.0, z]);
   for (const y of [DECK2 + 0.3, DECK2 + 0.72]) pile.put(m.polish, turned([[0.0755, -0.03], [0.1, -0.012], [0.1, 0.012], [0.0755, 0.03]], LOW ? 12 : 20), [x, y, z]);
 
@@ -3040,7 +3108,7 @@ function spiral(room, pile, m) {
   const railing = (a, b, y, from = 0, to = 1) => {   // a mahogany rail from a to b, [x, z] each, on balusters
     const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const count = Math.max(1, Math.round((long * (to - from)) / 0.19));
-    strut(pile, m.case, [a[0], y + HAND, a[1]], [b[0], y + HAND, b[1]], 0.029, 0.029, new THREE.CylinderGeometry(1, 1, 1, 10, 1, true));
+    strut(pile, m.joinery, [a[0], y + HAND, a[1]], [b[0], y + HAND, b[1]], 0.029, 0.029, handrail(long));
     for (let k = 0; k < count; k += 1) { const s = from + ((to - from) * (k + 0.5)) / count; pile.put(m.baluster, SPINDLE, [a[0] + (b[0] - a[0]) * s, y, a[1] + (b[1] - a[1]) * s], [0, 0, 0], [1.15, HAND - 0.02, 1.15]); }
   };
   flights.forEach((flight, i) => {
@@ -3067,14 +3135,14 @@ function spiral(room, pile, m) {
     if (i) {
       edge([x + 0.05, z - 0.1], [x + east - 0.02, on + 0.06], y);
       railing([x + 0.02, z - 0.06], [x + east - 0.02, on + 0.08], y, 0.1, 0.96);
-      lantern(post, y + 1.14);
+      lantern(room, pile, m, post, y + 1.14);
     } else {
       const next = at(second.foot, rail, y);
       const edged = at(second.foot, tread + 0.007, 0);
       edge([x + east + 0.052, on + 0.06], [edged[0], edged[2]], y);
       pile.put(m.baluster, STAIR_POST, next, [0, 0, 0], [1.25, 1.12, 1.25]);
       railing([next[0], next[2]], [x + east, on], y, 0.15, 0.9);
-      lantern(next, y + 1.25);
+      lantern(room, pile, m, next, y + 1.25);
     }
     // Scrolled brackets from the newel out under it.
     for (const a of i ? [flight.head - 0.05, Math.PI + 0.12] : [flight.head - 0.05, Math.PI, second.foot + 0.05]) {
@@ -3088,7 +3156,7 @@ function spiral(room, pile, m) {
   // The post its handrail starts from, standing on the floor at the outer end of the first tread.
   const start = [SPIRAL_POST[0], LEVEL, SPIRAL_POST[1]];
   pile.put(m.baluster, STAIR_POST, start, [0, 0, 0], [1.25, (first.rise + HAND + 0.05) / 1.03, 1.25]);
-  lantern(start, LEVEL + first.rise + HAND + 0.13);
+  lantern(room, pile, m, start, LEVEL + first.rise + HAND + 0.13);
   // What light the lamps throw round them, and the shade under the stair where it is low.
   m.pools.put([start[0] + 0.2, LEVEL + 0.014, start[2] + 0.1], [0, 1, 0], 2.6, 2.6, 'round', 0.2);
   for (const [k, y] of [0, 1, 2].map((i) => [i, first.low + (i + 1) * first.rise])) m.pools.put([...at(first.foot - (k + 0.5) * first.step, 1.0, y + 0.003)], [0, 1, 0], 0.7, 0.7, 'round', 0.3 - k * 0.07);
@@ -3235,7 +3303,7 @@ function drawNight(pen, w, h) {
     for (let k = 0; k < 16; k += 1) { const [a, d] = [(k / 16) * TAU, k % 2 ? 0.28 : k % 4 ? 0.62 : 1]; pen.lineTo(x + Math.cos(a) * r * d, y + Math.sin(a) * r * d); }
     pen.fill();
   };
-  for (let k = 0; k < 520; k += 1) { pen.fillStyle = 'rgba(242,208,130,' + (0.35 + rand() * 0.6) + ')'; pen.beginPath(); pen.arc(rand() * w, rand() * h * 0.86, 0.7 + rand() * 1.5, 0, TAU); pen.fill(); }
+  for (let k = 0; k < 520; k += 1) { pen.fillStyle = 'rgba(242,208,130,' + (0.35 + rand() * 0.6) + ')'; pen.beginPath(); pen.arc(rand() * w, rand() * h * 0.86, (0.7 + rand() * 1.5) * (w / 2048), 0, TAU); pen.fill(); }
   for (let k = 0; k < 9; k += 1) {                  // nine constellations round it
     let [x, y] = [((k + 0.3 + rand() * 0.4) * w) / 9, h * (0.2 + rand() * 0.45)];
     pen.strokeStyle = 'rgba(226,182,96,0.6)';
@@ -3286,19 +3354,30 @@ function drawPages2(pen, w, h) {
 // The sky over the round room, through the opening in its dome.
 function drawBeyond(pen, w, h) {
   const rand = dice(15);
-  pen.fillStyle = '#04060F';
+  const bell = () => (rand() + rand() + rand() - 1.5) / 1.5;
+  pen.fillStyle = '#03050E';
   pen.fillRect(0, 0, w, h);
-  for (let k = 0; k < 90; k += 1) {                 // a river of cloud across it, blue and violet and here and there gold
-    const along = rand();
-    const [x, y, r] = [along + (rand() - 0.5) * 0.12, 0.25 + along * 0.5 + (rand() - 0.5) * (0.08 + rand() * 0.3), 0.03 + rand() * 0.1];
-    const ink = ['70,110,230', '150,80,210', '230,150,90', '70,170,210', '200,210,255'][Math.floor(rand() * 5)];
-    const g = pen.createRadialGradient(x * w, y * h, 0, x * w, y * h, r * w);
-    g.addColorStop(0, 'rgba(' + ink + ',' + (0.06 + rand() * 0.16) + ')');
+  const cloud = (x, y, r, ink, a) => {
+    const g = pen.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(' + ink + ',' + a + ')');
     g.addColorStop(1, 'rgba(' + ink + ',0)');
     pen.fillStyle = g;
-    pen.fillRect(0, 0, w, h);
+    pen.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  // A galaxy seen at a slant, its two arms wound out from a gold heart, dust along their inner edges.
+  const on = (a, d) => { const [u, v] = [Math.cos(a) * d, Math.sin(a) * d * 0.62]; return [w * (0.5 + u * 0.92 - v * 0.39), h * (0.5 + u * 0.39 + v * 0.92)]; };
+  cloud(w / 2, h / 2, w * 0.42, '60,80,190', 0.4);
+  for (let k = 0; k < 2400; k += 1) {
+    const t = rand() ** 0.8;
+    const a = (k % 2) * Math.PI + t * 5.4 + bell() * (0.5 - 0.2 * t);
+    const [x, y] = on(a, 0.05 + t * 0.44);
+    const ink = t < 0.25 ? '255,206,140' : rand() < 0.14 ? '255,120,150' : rand() < 0.5 ? '120,150,255' : '170,190,255';
+    cloud(x, y, w * (0.004 + rand() * 0.02), ink, 0.05 + rand() * 0.15);
   }
-  for (let k = 0; k < 2600; k += 1) { pen.fillStyle = 'rgba(255,' + (225 + Math.floor(rand() * 30)) + ',' + (200 + Math.floor(rand() * 55)) + ',' + (0.3 + rand() * 0.7) + ')'; pen.beginPath(); pen.arc(rand() * w, rand() * h, 0.4 + rand() ** 5 * 3, 0, TAU); pen.fill(); }
+  for (let k = 0; k < 420; k += 1) { const t = rand(); cloud(...on((k % 2) * Math.PI + t * 5.4 - 0.42 + bell() * 0.16, 0.05 + t * 0.44), w * (0.004 + rand() * 0.012), '6,4,14', 0.24); }
+  cloud(w / 2, h / 2, w * 0.13, '255,214,150', 0.75);
+  cloud(w / 2, h / 2, w * 0.05, '255,246,224', 0.95);
+  for (let k = 0; k < 2200; k += 1) { pen.fillStyle = 'rgba(255,' + (225 + Math.floor(rand() * 30)) + ',' + (200 + Math.floor(rand() * 55)) + ',' + (0.3 + rand() * 0.7) + ')'; pen.beginPath(); pen.arc(rand() * w, rand() * h, (0.35 + rand() ** 9 * 2.6) * (w / 1024), 0, TAU); pen.fill(); }
 }
 // A page lifted from the spine at x = 0 out to `w`, bowed as paper lies, `h` long, facing +y; its
 // picture the stretch [u0, u1] across.
@@ -3329,6 +3408,9 @@ function farAisle(room, m) {
     a[name] = wear(m[name].clone(), { ...m[name].userData.wearWith, ship: 'tardis-aisle' });
     a[name].emissiveIntensity *= LOW ? 1 : 0.35;
   }
+  a.joinery.color.set('#A08068');                   // under lamps as near as these the room's own red would glow
+  a.case.color.set('#AC8C70');
+  a.edge.color.set('#C09068');
   for (const name of ['case', 'edge', 'heads', 'gilt', 'joinery', 'polish', 'newel', 'rib', 'soffit', 'books', 'floor', 'runner', 'night', 'pages', 'turning', 'hide']) lamps.light(a[name]);
   const tall = 2.3;
   const long = LONG;
@@ -3423,7 +3505,7 @@ function farAisle(room, m) {
   // Its cornice, the dome over it with a gilt rib at every other corner, and the ring round its opening.
   pile.put(a.case, inward(turned([[3.42, high], [3.1, high + 0.02], [3.06, high + 0.09], [3.1, high + 0.12], [3.0, high + 0.2], [3.04, high + 0.3], [3.4, high + 0.31]], LOW ? 20 : 42)), [ROUND_X, LEVEL, z]);
   pile.put(a.gilt, new THREE.TorusGeometry(3.05, 0.016, 4, 42).rotateX(Math.PI / 2), [ROUND_X, LEVEL + high + 0.105, z]);
-  const eye = 0.85;
+  const eye = 1.2;
   const [wide, rise] = [3.36, 2.7];
   const from = Math.asin(eye / wide);
   const dome = inward(new THREE.SphereGeometry(1, LOW ? 24 : 40, LOW ? 8 : 10, 0, TAU, from, Math.PI / 2 - from).scale(wide, rise, wide));
@@ -3436,13 +3518,13 @@ function farAisle(room, m) {
   const top = LEVEL + high + 0.3 + rise * Math.cos(from);
   pile.put(a.gilt, new THREE.TorusGeometry(eye, 0.06, 6, 36).rotateX(Math.PI / 2), [ROUND_X, top, z]);
   pile.put(a.rib, inward(new THREE.CylinderGeometry(eye, eye, 0.35, 32, 1, true)), [ROUND_X, top + 0.17, z]);
-  const sky = vista(eye * 2, eye * 2, canvasTex(LOW ? 256 : 1024, LOW ? 256 : 1024, drawBeyond), { beyond: 20, size: [44, 44] });
+  const sky = vista(eye * 2, eye * 2, canvasTex(LOW ? 256 : 1024, LOW ? 256 : 1024, drawBeyond), { beyond: 9, size: [13, 13] });
   sky.rotation.x = Math.PI / 2;
   sky.position.set(ROUND_X, top + 0.34, z);
   group.add(sky);
 
   // The lectern, its desk sloping toward whoever comes down the aisle, and the great book open on it.
-  pile.put(a.newel, turned([[0.34, 0], [0.34, 0.04], [0.3, 0.06], [0.29, 0.09], [0.17, 0.13], [0.09, 0.2], [0.07, 0.3], [0.085, 0.36], [0.06, 0.42], [0.075, 0.6], [0.1, 0.7], [0.07, 0.8], [0.055, 0.86], [0.09, 0.92], [0.16, 0.97], [0.16, 0.985]], LOW ? 14 : 28), [ROUND_X, LEVEL, z]);
+  pile.put(a.newel, turned([[0.34, 0], [0.34, 0.04], [0.3, 0.06], [0.29, 0.09], [0.17, 0.13], [0.09, 0.2], [0.07, 0.3], [0.085, 0.36], [0.06, 0.42], [0.075, 0.6], [0.1, 0.7], [0.07, 0.8], [0.055, 0.86], [0.09, 0.92], [0.16, 0.97], [0.16, 0.985]], LOW ? 12 : 18), [ROUND_X, LEVEL, z]);
   const desk = new THREE.Group();
   desk.position.set(ROUND_X - 0.02, LEVEL + 1.06, z);
   desk.rotation.set(0.46, -Math.PI / 2, 0, 'YXZ');
@@ -3865,7 +3947,7 @@ export function build({ scene, zones, mats }) {
     sconce: basic('#FFC877'),
     coffer: new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, drawLampFace), color: '#F2B878', toneMapped: false }),
     lattice: new THREE.MeshStandardMaterial({ map: canvasTex(256, 192, drawLattice), color: '#FFFFFF', roughness: 0.35, metalness: 0.55, alphaTest: 0.5, side: THREE.DoubleSide }),
-    reveal: std('#3E2414', { rough: 0.7, side: THREE.DoubleSide }),
+    reveal: tiled(drawGrain, LOW ? 128 : 512, LOW ? 64 : 256, 2, 1, { roughness: 0.4, color: '#9C7454', emissive: '#FFC08A', emissiveIntensity: LOW ? 0.2 : 0.12, side: THREE.DoubleSide }),   // the arches' linings
     polish: std('#C48A34', { rough: LOW ? 0.35 : 0.15, metal: LOW ? 0.3 : 0.95, flat: false, emissive: '#5A3208', ei: LOW ? 0.4 : 0.13 }),   // the telescope's and the cabinet's bright brass
     baluster: std('#C08A3A', { rough: 0.24, metal: LOW ? 0.3 : 0.8, flat: false, emissive: '#8A5416', ei: 0.4 }),   // the spiral stair's turned brass, in the darkest corner of the room
     bronze: std('#8A5C2A', { rough: 0.42, metal: LOW ? 0.3 : 0.7, flat: false, emissive: '#4A2A10', ei: 0.4 }),   // the spiral stair's
@@ -3975,6 +4057,8 @@ export function build({ scene, zones, mats }) {
     if (name !== 'pages') m.aisle[name].emissiveIntensity = LOW ? 0.5 : name === 'night' ? 0.3 : 0.08;
     m.aisle[name].map.anisotropy = 8;
   }
+  m.stairs = m.aisle.runner.clone();                // the same runner up the straight stair, in the room's own light
+  m.stairs.emissiveIntensity = LOW ? 0.5 : 0.22;
   m.aisle.turning = m.aisle.pages.clone();
   m.aisle.turning.side = THREE.BackSide;
   // The sconces' shades: parchment lit from within, brightest low in the middle.
@@ -3997,7 +4081,7 @@ export function build({ scene, zones, mats }) {
   worn(m.joinery, { grime: 0.2, relief: 0.08, mirror: 0.4 });
   worn(m.rail, { grime: 0.15, mirror: 1, relief: 0.05 });
   worn(m.rib, { grime: 0.45, mirror: 0.5, low: 0 });
-  for (const material of [m.case, m.joinery, m.rib, m.leg]) material.emissiveMap = material.map;
+  for (const material of [m.case, m.joinery, m.rib, m.leg, m.reveal]) material.emissiveMap = material.map;
   worn(m.chair, { grime: 0.25, mirror: 0.25, relief: 0.35 });
   worn(m.leather, { grime: 0.3, mirror: 0.2 });
   worn(m.ladder, { grime: 0.3, mirror: 0.25 });
@@ -4026,6 +4110,7 @@ export function build({ scene, zones, mats }) {
   worn(m.rug, { grime: 0.25, relief: 0.3, mirror: 0, low: 0 });
   worn(m.carpet, { grime: 0.3, relief: 0.3, mirror: 0, low: 0 });
   worn(m.floor, { grime: 0.3, relief: 0, mirror: 0.35, low: 0 });
+  worn(m.stairs, { grime: 0.3, relief: 0.3, mirror: 0, low: 0 });
   // Every shelf's books stand in depth, off one picture of their shapes.
   const form = LOW ? null : canvasTex(2048, 1536, (pen, w, h) => drawBooks(pen, w, h, true));
   if (form) form.colorSpace = THREE.NoColorSpace;
@@ -4047,7 +4132,7 @@ export function build({ scene, zones, mats }) {
   gallery(pile, m, DECK, false, room);
   gallery(pile, m, DECK2, true);
   vault(room, pile, m);
-  shelfStair(pile, m);
+  shelfStair(room, pile, m);
   standingLadder(pile, m);
   spiral(room, pile, m);
   readingStand(pile, m);
