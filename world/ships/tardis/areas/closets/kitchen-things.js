@@ -12,7 +12,12 @@ const rgb = (r, g, b, a = 1) => 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
 const V3 = (p) => new THREE.Vector3(...p);
 export const turned = (profile, sides = 32, inner = false) => {
   const up = profile[0][1] <= profile.at(-1)[1];
-  return new THREE.LatheGeometry((up !== inner ? profile : [...profile].reverse()).map(([r, y]) => new THREE.Vector2(r, y)), sides);
+  const g = new THREE.LatheGeometry((up !== inner ? profile : [...profile].reverse()).map(([r, y]) => new THREE.Vector2(r, y)), sides);
+  // Where it closes to a point half the last ring's faces have no size: they are left out.
+  const { position } = g.attributes, was = g.index.array, kept = [], axis = (i) => Math.hypot(position.getX(i), position.getZ(i)) < 1e-9;
+  for (let i = 0; i < was.length; i += 3) if ([0, 1, 2].filter((k) => axis(was[i + k])).length < 2) kept.push(was[i], was[i + 1], was[i + 2]);
+  g.setIndex(kept);
+  return g;
 };
 export const bent = (points, r, segs = 16, sides = 8, shut = false) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(V3), shut), segs, r, sides, shut);
 // A sheet of points, rows by columns, as one smooth skin; round where its columns meet.
