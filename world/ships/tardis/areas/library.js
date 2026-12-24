@@ -1673,13 +1673,13 @@ function drawPatina(pen, w, h) {
   const rand = dice(67);
   pen.fillStyle = '#5E6840';
   pen.fillRect(0, 0, w, h);
-  for (let k = 0; k < 260; k += 1) {
-    const [x, y, r] = [rand() * w, rand() * h, w * (0.04 + rand() * 0.13)];
+  for (let k = 0; k < 700; k += 1) {
+    const [x, y, r] = [rand() * w, rand() * h, w * (0.012 + rand() * 0.05)];
     const ink = ['92,68,32', '66,96,74', '150,112,50', '44,46,26'][k % 4];
     for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
       if (x + dx + r < 0 || x + dx - r > w || y + dy + r < 0 || y + dy - r > h) continue;
       const cloud = pen.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
-      cloud.addColorStop(0, `rgba(${ink},0.42)`);
+      cloud.addColorStop(0, `rgba(${ink},0.3)`);
       cloud.addColorStop(1, `rgba(${ink},0)`);
       pen.fillStyle = cloud;
       pen.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
@@ -1764,7 +1764,8 @@ function vault(room, pile, m) {
     for (let k = 0; k < count; k += 1) {
       const u = -long / 2 + (long * (k + 0.5)) / count;
       const at = [x + dir[0] * u, TOP - 0.004, z + dir[1] * u];
-      pile.put(m.coffer, DISC, at, [Math.PI / 2, 0, 0], [0.2, 0.2, 1]);
+      pile.put(m.case, DISC, [at[0], TOP - 0.002, at[2]], [Math.PI / 2, 0, 0], [0.56, 0.56, 1]);
+      pile.put(m.coffer, DISC, [at[0], TOP - 0.012, at[2]], [Math.PI / 2, 0, 0], [0.24, 0.24, 1]);
       pile.put(m.gilt, OCTAGON, [at[0], at[1] - 0.01, at[2]], [Math.PI / 2, 0, Math.PI / 8], [0.32, 0.32, 0.3]);
       pile.put(m.gilt, OCTAGON, [at[0], at[1] - 0.01, at[2]], [Math.PI / 2, 0, Math.PI / 8], [0.55, 0.55, 0.4]);
     }
@@ -1829,6 +1830,15 @@ function vault(room, pile, m) {
     painted.lines.push([[WELL.x0 + k * bay, -SPAN.a], [WELL.x0 + k * bay, SPAN.a]]);
   }
   for (const x of [X0 + 0.12, X1 - 0.12]) pile.put(m.rib, deepRib, [x, SPAN.y, CZ]);
+  // Two gilt lines along the face of each that the room sees.
+  for (const [from, to] of [[0.07, 0.1], [0.25, 0.29]]) {
+    const line = new THREE.Shape();
+    arc(from).forEach(([z, y], k) => (k ? line.lineTo(z - CZ, y - SPAN.y) : line.moveTo(z - CZ, y - SPAN.y)));
+    arc(to).reverse().forEach(([z, y]) => line.lineTo(z - CZ, y - SPAN.y));
+    line.closePath();
+    pile.put(m.gilt, new THREE.ShapeGeometry(line).rotateY(-Math.PI / 2), [X1 - 0.243, SPAN.y, CZ]);
+    pile.put(m.gilt, new THREE.ShapeGeometry(line).rotateY(Math.PI / 2), [X0 + 0.243, SPAN.y, CZ]);
+  }
   // The fan, as the target's: from each column's head two ribs arch to meet the next column's in a
   // pointed arch (APEX of the way up), two more spread up to the crown a quarter bay either side,
   // and from each arch's point a rib runs on up to the crown with two spreading beside it. Round
@@ -1950,7 +1960,7 @@ function sconces(room, pile, m) {
         pile.put(m.sconce, SHADE, spot(DEEP + 0.15, 0.02), [0, turn, 0]);
         if (low) seen.push(spot(DEEP + 0.15, 0.02));
         glow(room, '#FFC070', 0.55, ...spot(DEEP + 0.16, -0.02), 0.55);
-        m.pools.put(spot(DEEP + 0.006, -0.5), [run.n[0], 0, run.n[1]], 1.5, 2.2, 'fall', 0.6);
+        m.warm.put(spot(DEEP + 0.03, -0.5), [run.n[0], 0, run.n[1]], 1.7, 2.3, 'fall', 0.5);
       }
     }
   }
@@ -1960,6 +1970,7 @@ function sconces(room, pile, m) {
 // The spiral stair: wedge treads round a brass newel from the floor, past the gallery's south edge,
 // up to a landing on the storey over it, a brass baluster at each tread's end carrying a wooden
 // rail. Seen and not walked.
+const COLLAR = new THREE.CylinderGeometry(0.1, 0.1, 0.06, 8, 1);
 function spiral(pile, m) {
   const [x, z] = SPIRAL.at;
   const steps = 32;
@@ -1968,6 +1979,7 @@ function spiral(pile, m) {
   const end = Math.PI;                              // the top tread points south, to the gallery over the stair
   const reach = SPIRAL.r;
   pile.put(m.rail, POST, [x, (LEVEL + DECK2 + 1.0) / 2, z], [0, 0, 0], [0.07, DECK2 + 1.0 - LEVEL, 0.07]);
+  for (let k = 1; k < 8; k += 1) pile.put(m.gilt, COLLAR, [x, LEVEL + k * 0.93, z]);   // a collar round it every metre
   const rail = [];
   for (let i = 0; i < steps; i += 1) {
     const a = end - (steps - 1 - i) * step;
@@ -2218,11 +2230,11 @@ export function build({ scene, zones, mats }) {
     panel: std('#2E1A0E', { rough: 0.8, side: THREE.DoubleSide }),
     soffit: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 256 : 768, LOW ? 256 : 768, drawPanels), roughness: 0.42 }),   // the galleries' undersides
     case: tiled(drawGrain, LOW ? 128 : 512, LOW ? 64 : 256, 1, 1, { roughness: 0.34, color: '#B48A68', emissive: '#FFC08A', emissiveIntensity: LOW ? 0 : 0.1 }),   // the shelves' polished mahogany, warm in its own shade
-    rail: std('#A87A34', { rough: 0.24, metal: 0.8, flat: false, emissive: '#5A3810', ei: 0.35 }),   // the balustrades' burnished brass
+    rail: std('#96682A', { rough: 0.2, metal: 0.85, flat: false, emissive: '#5A3410', ei: 0.18 }),   // the balustrades' burnished brass
     heads: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 192 : 512, LOW ? 48 : 128, drawHead), roughness: 0.4, alphaTest: 0.5 }),   // the arched heads of the shelves' bays
     lunette: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 1280, LOW ? 128 : 320, (pen, w, h) => frescoed(pen, w, h, w / (WELL.z1 - WELL.z0))), roughness: 0.6 }),
     vault: new THREE.MeshStandardMaterial({ roughness: 0.55 }),   // its painting is drawn once its ribs stand (vault())
-    rib: tiled(drawPatina, 256, 256, 1, 1, { roughness: 0.34, metalness: 0.55, emissive: '#FFE0A0', emissiveIntensity: 0.14 }),   // old bronze gone to verdigris, catching the coffers' light
+    rib: tiled(drawPatina, 512, 512, 1, 1, { roughness: 0.34, metalness: 0.55, emissive: '#FFE0A0', emissiveIntensity: 0.14 }),   // old bronze gone to verdigris, catching the coffers' light
     oak: std('#7A4A26', { rough: 0.55 }),
     leather: std('#1E4A2C', { rough: 0.6 }),
     chair: std(LOW ? '#5A1A14' : '#FFFFFF', { rough: 0.45, flat: false }),
@@ -2338,6 +2350,7 @@ export function build({ scene, zones, mats }) {
   aisled(m.aisle.floor, { grime: 0.3, relief: 0.15, mirror: 0.35, low: 0 });
 
   m.pools = pools('#FFDCAE');
+  m.warm = pools('#FF9A44');                        // the sconces' on the books: amber, or it lies on them as haze
   m.lamps = [];                                     // the lowest gallery's lamps, for the boards to mirror
   const pile = heap(room);
   const books = spines();
@@ -2427,7 +2440,7 @@ export function build({ scene, zones, mats }) {
     ...lit.map((at) => [...at, 0.5]),
     ...m.lamps.map((at) => [...at, 0.25]),
   ]);
-  const painted = [...m.pools.done(room), ...ember.done(room), ...shine];
+  const painted = [...m.pools.done(room), ...m.warm.done(room), ...ember.done(room), ...shine];
   occlude(room, { skip: [climb, ball, ...painted], only: (mesh) => !mesh.userData.aisle, cell: 0.08 });
   cheaperLamps(room);
   const parts = { ball, climb, lamps, reading, hearth, fire, dark: false, high, base: high.color.clone(), warm: reading.color.clone() };
