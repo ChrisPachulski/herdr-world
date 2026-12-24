@@ -558,24 +558,25 @@ function shellOf(ctx, { S, F, pile }) {
   const sway = (seed, y) => 0.09 * Math.sin(y * 1.5 + seed * 2.1) + 0.04 * Math.sin(y * 3.7 + seed);
   const vault = (x, d) => [x, vaultY(x, d) - 0.03, -d];
   // Against a wall: its foot spread in toes, its edges running into the wall in lobes, spread again where it meets what is over it. n is the way out of the wall.
-  const buttress = ([x, z], n, [low, top], wide_, out_, seed, { rows = 10, across = 12, bold = 0 } = {}) => pile.put(S.coral, woven(rows, across, (i, j) => {
+  const buttress = ([x, z], n, [low, top], wide_, out_, seed, { rows = 10, across = 12, bold = 0, hung = false } = {}) => pile.put(S.coral, woven(rows, across, (i, j) => {
     const y = low + (top - low) * (i / rows) ** 1.25;
-    const [toe, crown] = [Math.exp(-(y - low) * 2.3), Math.exp(-(top - y) * 2.3)];
+    const [toe, crown] = [hung ? 0 : Math.exp(-(y - low) * 2.3), Math.exp(-(top - y) * 2.3)];
+    const thin = hung ? 0.06 + 0.94 * ease(low - 0.2, low + 1.7, y) : 1;   // one with no floor under it draws out of the wall in a point
     const a = Math.PI * (1 - j / across);
     const ridge = Math.abs(Math.cos(a * 3 + 0.45 * Math.sin(y * 1.6 + seed) * (1 - toe)));
     const fold = 0.42 - 0.1 * toe + (0.68 + 0.1 * toe) * ridge ** 0.8;
-    const side = Math.cos(a) * wide_ * (1 + (1.5 + 1.3 * ridge) * toe + 1.5 * crown) * (1 + 0.2 * Math.sin(y * 4.3 + seed + (a > 1.6 ? 2 : 0)) + 0.09 * Math.sin(y * 9.1 + seed * 3)) + 0.07 * Math.sin(y * 1.4 + seed);
-    const out = Math.sin(a) ** 0.75 * out_ * fold * (1 + 1.3 * toe + crown) * (1 + bold * ease(low + 1.9, low + 3, y)) * (1 + 0.1 * Math.sin(y * 5.7 + seed * 2)) - 0.015;
+    const side = thin * Math.cos(a) * wide_ * (1 + (1.5 + 1.3 * ridge) * toe + 1.5 * crown) * (1 + 0.2 * Math.sin(y * 4.3 + seed + (a > 1.6 ? 2 : 0)) + 0.09 * Math.sin(y * 9.1 + seed * 3)) + 0.07 * Math.sin(y * 1.4 + seed);
+    const out = thin * Math.sin(a) ** 0.75 * out_ * fold * (1 + 1.3 * toe + crown) * (1 + bold * ease(low + 1.9, low + 3, y)) * (1 + 0.1 * Math.sin(y * 5.7 + seed * 2)) - 0.015;
     return { p: [x + n[1] * side + n[0] * out, y, z - n[0] * side + n[1] * out], uv: [side, y], dim: 0.34 + 0.72 * ridge ** 0.9 };
   }));
   const [LEFT, BACK, RIGHT, FRONT] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
   buttress([x0, -2.62], LEFT, [0, 5.7], 0.16, 0.085, 1, { bold: 1.3 });
   buttress([-1.3, -d1], BACK, [-0.6, 5.8], 0.18, 0.14, 3, { bold: 0.6 });
   buttress([3.5, -d1], BACK, [-0.6, 5.8], 0.19, 0.16, 4, { bold: 0.6 });
-  buttress([x1, -3.0], RIGHT, [0.5, 5.7], 0.13, 0.1, 6, { rows: 9 });
+  buttress([x1, -3.0], RIGHT, [0.5, 5.7], 0.13, 0.1, 6, { hung: true });
   buttress([4.97, -d0], FRONT, [-0.6, 5.7], 0.19, 0.18, 7);      // over a corner of the corridor's wall
-  buttress([-1.3, -d0], FRONT, [2.35, 5.7], 0.12, 0.11, 8, { rows: 7 });
-  buttress([2.6, -d0], FRONT, [2.0, 5.7], 0.12, 0.11, 9, { rows: 8 });
+  buttress([-1.3, -d0], FRONT, [2.35, 5.7], 0.12, 0.11, 8, { rows: 8, hung: true });
+  buttress([2.6, -d0], FRONT, [2.0, 5.7], 0.12, 0.11, 9, { rows: 8, hung: true });
   // From their heads, and from the corners, they run in over the vault to its crown.
   for (const [x, d, r, k] of [[x0, 2.62, 0.13, 1], [-1.3, d1, 0.13, 3], [3.5, d1, 0.14, 4], [x1, 3.0, 0.12, 6], [4.97, d0, 0.13, 7], [-1.3, d0, 0.11, 8], [2.6, d0, 0.11, 9], [x0, d1, 0.13, 2], [x1, d1, 0.13, 5]]) {
     pile.put(S.coral, bough([[x, 5.25, -d], ...[0.1, 0.36, 0.64, 0.86].map((u) => vault(x + (1.05 - x) * u, d + (2.8 - d) * u))], r, r * 0.55, 6, 6, k, { fold: 0.2, swell: 1.5 }));
