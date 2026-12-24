@@ -1743,7 +1743,7 @@ function consoleUnit(root, mats) {
   holder.rotation.set(-0.16, FACING, 0);
   swivel.add(holder);
   const screen = part(holder, 'tardis-monitor');
-  const casing = metal(std('#7E858C', { rough: 0.34, metal: 0.5, emissive: '#3A4046', ei: 0.5 }), { grime: 0.6, chips: 0.06, bare: '#A8A69E', dirt: '#241E18' });  // chunky worn dark steel (27, 29, 42), aged and grimed, in a brass rim
+  const casing = metal(std('#A4ACB8', { rough: 0.34, metal: 0.55, emissive: '#5A606A', ei: 0.28 }), { grime: 0.85, chips: 0.06, bare: '#D8D4C8', dirt: '#2A2018' });  // chunky silver-grey metal (27, 29, 42), aged and grimed, in a brass rim
   const outline = new THREE.Shape();
   outline.moveTo(-(W + 0.09) / 2, -(H + 0.09) / 2);
   outline.lineTo((W + 0.09) / 2, -(H + 0.09) / 2);
