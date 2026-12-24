@@ -2115,6 +2115,72 @@ const unit = (a, b) => {
 };
 const ahead = (p, u, d) => [p[0] + u[0] * d, p[1] + u[1] * d];
 
+// The upper stair's plate: dark bronze raised in a chequer of lozenges, rubbed pale where feet go.
+function drawChequer(pen, w, h) {
+  pen.fillStyle = '#4A3C2C';
+  pen.fillRect(0, 0, w, h);
+  const step = w / 32;
+  for (let j = 0; j < 32; j += 1) {
+    for (let i = 0; i < 32; i += 1) {
+      const [x, y] = [(i + 0.5) * step, (j + 0.5) * step];
+      const worn = Math.exp(-(((x / w - 0.5) / 0.24) ** 2));
+      pen.save();
+      pen.translate(x, y);
+      pen.rotate((i + j) % 2 ? Math.PI / 4 : -Math.PI / 4);
+      for (const [off, color] of [[1.6, 'rgba(14,10,6,0.85)'], [0, `rgb(${Math.round(116 + 92 * worn)},${Math.round(94 + 76 * worn)},${Math.round(66 + 50 * worn)})`], [-1, `rgba(255,226,170,${(0.12 + 0.4 * worn).toFixed(2)})`]]) {
+        pen.fillStyle = color;
+        pen.beginPath();
+        pen.ellipse(off, off, step * (off < 0 ? 0.3 : 0.42), step * (off < 0 ? 0.05 : 0.14), 0, 0, TAU);
+        pen.fill();
+      }
+      pen.restore();
+    }
+  }
+  for (let i = 0; i < 90; i += 1) {
+    const [x, y, r] = [hashed(i * 3.3) * w, hashed(i * 5.9) * h, 8 + 34 * hashed(i * 7.1)];
+    const g = pen.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, hashed(i * 1.7) > 0.4 ? 'rgba(12,8,4,0.28)' : 'rgba(150,80,34,0.2)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    pen.fillStyle = g;
+    pen.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+}
+
+// One of its risers: a bronze band riveted at its ends, pierced with a row of hexagons; `light` draws
+// only what glows, amber behind them and a little of the metal's own colour round each.
+function drawRiser(pen, w, h, light) {
+  const metalled = pen.createLinearGradient(0, 0, 0, h);
+  for (const [at, color] of light ? [[0, '#0C0804'], [1, '#120B05']] : [[0, '#2A2016'], [0.3, '#7A5E3C'], [1, '#4A3824']]) metalled.addColorStop(at, color);
+  pen.fillStyle = metalled;
+  pen.fillRect(0, 0, w, h);
+  const count = 15;
+  for (let k = 0; k < count; k += 1) {
+    const [x, y, r] = [((k + 0.5) / count) * w, h * 0.54, h * 0.29];
+    const hexagon = (size) => {
+      pen.beginPath();
+      for (let a = 0; a < 6; a += 1) pen.lineTo(x + size * Math.cos((a * TAU) / 6), y + size * Math.sin((a * TAU) / 6));
+      pen.closePath();
+      pen.fill();
+    };
+    if (light) {
+      const spill = pen.createRadialGradient(x, y, r * 0.8, x, y, r * 2);
+      spill.addColorStop(0, 'rgba(255,150,50,0.4)');
+      spill.addColorStop(1, 'rgba(255,150,50,0)');
+      pen.fillStyle = spill;
+      pen.fillRect(x - r * 2, 0, r * 4, h);
+    } else {
+      pen.fillStyle = '#B08A52';
+      hexagon(r * 1.2);
+    }
+    const burn = 0.62 + 0.38 * hashed(k * 4.1);
+    const glass = pen.createRadialGradient(x, y, 0, x, y, r);
+    glass.addColorStop(0, `rgba(255,226,160,${burn.toFixed(2)})`);
+    glass.addColorStop(1, `rgba(214,112,30,${burn.toFixed(2)})`);
+    pen.fillStyle = light ? glass : '#20140A';
+    hexagon(r);
+  }
+}
+
 // Fill each corridor's zone.
 export function build({ zones, mats }) {
   const kit = surfaces();
@@ -2219,27 +2285,42 @@ export function build({ zones, mats }) {
   const s2 = ahead(gateAt, stairU, 5.0);
   const top = LEVEL + UPPER.rise;
   tube(loopWest, [[...s0, LEVEL], [...s1, LEVEL], [...s2, top], [...UPPER.turn, top], [...UPPER.end, top]], { floor: false, every: 1.0 });
-  // Solid steps of brass-edged iron, catching the cold light from above.
-  const tread = std('#3A4250', { rough: 0.55, metal: 0.4, emissive: '#22344E', ei: 0.6 });
+  // Solid steps of brass-edged iron, their tops raised in a chequer worn bright down the middle, and
+  // a row of lit cells pierced in each riser, as under the console.
+  const tread = metal(std('#FFFFFF', { rough: 0.42, metal: 0.45, emissive: '#FFFFFF', ei: 0.3, flat: false }), { grime: 0.4, chips: 0, relief: 0.1 });
+  tread.map = canvasTex(512, 512, drawChequer);
+  tread.map.wrapS = tread.map.wrapT = THREE.RepeatWrapping;
+  tread.emissiveMap = tread.map;
+  const riser = metal(std('#FFFFFF', { rough: 0.45, metal: 0.4, emissive: '#FFFFFF', ei: 0.75, flat: false }), { grime: 0.3, chips: 0, relief: 0.1 });
+  riser.map = canvasTex(1024, 96, (pen, w, h) => drawRiser(pen, w, h, false));
+  riser.emissiveMap = canvasTex(1024, 96, (pen, w, h) => drawRiser(pen, w, h, true));
+  // A slab whose picture runs in metres over its top, one repeat to the stair's width across it.
+  const slab = (w, h, d) => {
+    const box = new THREE.BoxGeometry(w, h, d);
+    const uv = box.attributes.uv;
+    for (let i = 0; i < uv.count; i += 1) uv.setY(i, uv.getY(i) * (i >= 8 && i < 16 ? d / wide : h / wide));
+    return box;
+  };
   const wide = FLOOR * 2 + 0.2;  // the treads and the landing, under the round wall's foot
   for (let i = 0; i < 14; i += 1) {
     const u = (i + 0.5) / 14;
     const p = ahead(s1, stairU, u * UPPER.run);
     const h = UPPER.rise * ((i + 1) / 14);
-    at3(loopWest.pile, tread, new THREE.BoxGeometry(wide, h, 0.3), [p[0], LEVEL + h / 2, p[1]], Math.atan2(stairU[0], stairU[1]));
+    at3(loopWest.pile, tread, slab(wide, h, 0.3), [p[0], LEVEL + h / 2, p[1]], Math.atan2(stairU[0], stairU[1]));
+    at3(loopWest.pile, riser, new THREE.PlaneGeometry(wide, UPPER.rise / 14 - 0.03).rotateY(Math.PI), [p[0] - stairU[0] * 0.153, LEVEL + h - UPPER.rise / 28 - 0.012, p[1] - stairU[1] * 0.153], Math.atan2(stairU[0], stairU[1]));
     at3(loopWest.pile, mats.brass, new THREE.BoxGeometry(wide, 0.03, 0.04), [p[0] - stairU[0] * 0.14, LEVEL + h - 0.012, p[1] - stairU[1] * 0.14], Math.atan2(stairU[0], stairU[1]));
   }
   // The floor from the gate to the first step, at the corridor's level.
   const apron = ahead(gateAt, stairU, 0.55);
-  at3(loopWest.pile, tread, new THREE.BoxGeometry(wide, 0.06, 1.1), [apron[0], LEVEL - 0.03, apron[1]], Math.atan2(stairU[0], stairU[1]));
+  at3(loopWest.pile, tread, slab(wide, 0.06, 1.1), [apron[0], LEVEL - 0.03, apron[1]], Math.atan2(stairU[0], stairU[1]));
   // The landing: on from the last step to the far wall of the turn, then along to the blind end,
   // the two overlapping a hand's breadth so no seam opens between them. Neither reaches back over the stair.
   const reach = Math.hypot(UPPER.turn[0] - s2[0], UPPER.turn[1] - s2[1]) + FLOOR + 0.1;
   const level = ahead(s2, stairU, reach / 2);
-  at3(loopWest.pile, tread, new THREE.BoxGeometry(wide, 0.06, reach), [level[0], top - 0.03, level[1]], Math.atan2(stairU[0], stairU[1]));
+  at3(loopWest.pile, tread, slab(wide, 0.06, reach), [level[0], top - 0.03, level[1]], Math.atan2(stairU[0], stairU[1]));
   const run = Math.hypot(UPPER.end[0] - UPPER.turn[0], UPPER.end[1] - UPPER.turn[1]) - FLOOR;
   const landing = ahead(UPPER.end, UPPER.on, -run / 2);
-  at3(loopWest.pile, tread, new THREE.BoxGeometry(wide, 0.06, run), [landing[0], top - 0.03, landing[1]], Math.atan2(UPPER.on[0], UPPER.on[1]));
+  at3(loopWest.pile, tread, slab(wide, 0.06, run), [landing[0], top - 0.03, landing[1]], Math.atan2(UPPER.on[0], UPPER.on[1]));
   face(loopWest, [UPPER.end[0], top, UPPER.end[1]], [-UPPER.on[0], -UPPER.on[1]], END.half, END.tall, null, 1.2);
   const stairLamp = new THREE.PointLight('#8AB8FF', 2.0, 9, 1);
   stairLamp.position.set(landing[0], LEVEL + 4.6, landing[1]);
