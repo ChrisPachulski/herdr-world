@@ -79,7 +79,10 @@ export function lighting(ctx, { lamps = [], sky = '#6A6258', bounce = '#2A2420',
       was?.call(material, shader, renderer);
       Object.assign(shader.uniforms, shared);
       shader.vertexShader = 'uniform mat4 toRoom;\nvarying vec3 vInRoom;\n' + shader.vertexShader.replace('#include <project_vertex>', VERTEX);
-      shader.fragmentShader = `uniform mat4 toRoom;\nuniform vec3 roomLow;\nuniform vec3 roomHigh;\nuniform vec3 lampAt[${LAMPS}];\nuniform vec3 lampTint[${LAMPS}];\nuniform float lampReach[${LAMPS}];\nuniform vec3 sky;\nuniform vec3 bounce;\nvarying vec3 vInRoom;\n` + shader.fragmentShader.replace('#include <opaque_fragment>', FRAGMENT);
+      shader.fragmentShader = `uniform mat4 toRoom;\nuniform vec3 roomLow;\nuniform vec3 roomHigh;\nuniform vec3 lampAt[${LAMPS}];\nuniform vec3 lampTint[${LAMPS}];\nuniform float lampReach[${LAMPS}];\nuniform vec3 sky;\nuniform vec3 bounce;\nvarying vec3 vInRoom;\n` + shader.fragmentShader
+        // None of the ship's own lamps: those of the corridor outside reach through the wall of a large room.
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse = reflectedLight.directSpecular = vec3(0.0);')
+        .replace('#include <opaque_fragment>', FRAGMENT);
     };
     material.customProgramCacheKey = () => 'tardis-closet-lit ' + key;
     return material;
