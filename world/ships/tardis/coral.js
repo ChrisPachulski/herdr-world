@@ -6,7 +6,7 @@
 // arch over it. One has a dark hollow in its foot (16). In flight the coral washes teal.
 import { THREE, basic } from '../../../storyboard/rig.js';
 import { PIT, STRUTS, WALL, CANOPY, BAY, domeY } from './plan.js';
-import { bone } from './worn.js';
+import { plain, bone } from './worn.js';
 
 const TAU = Math.PI * 2;
 const SPLIT = 0.62;                                 // where a limb starts, inside its trunk
@@ -240,8 +240,9 @@ export function build({ zones, mats }) {
   const skins = [['sand', mats.sand], ['coral', mats.coral], ['dark', mats.coralDark]].map(([name, material]) => {
     const copy = material.clone();
     copy.vertexColors = true;
-    copy.bumpScale = 1.8;                                   // the cracks and the stipple read in shade too
-    bone(copy, name === 'dark' ? { grime: 1 } : {});        // bone: pitted and ridged, darker in its hollows (worn.js)
+    copy.bumpScale = plain ? 1.8 : 3.4;                                   // the cracks and the stipple read in shade too
+    if (!plain) copy.emissiveMap = copy.map;                // its own light shows its pits and stains, never a flat tan over them
+    bone(copy, { relief: plain ? 1.2 : 2.4, grime: name === 'dark' || !plain ? 1 : 0.75 });        // bone: pitted and ridged, darker in its hollows (worn.js)
     room.add(new THREE.Mesh(modelled(joined(made[name])), copy));
     return { material: copy, base: copy.color.clone() };
   });
@@ -260,7 +261,7 @@ export function idle(t, parts, drive = {}, all = {}) {
   const shine = shell.shine ?? 1;
   const amber = (1 - 0.2 * (shell.away ?? 0)) * (drive.cloister ? 0.7 : 1);
   for (const skin of parts.skins) {
-    skin.material.emissive.copy(BONE).multiplyScalar(0.5 * Math.min(1.3, shine) * amber).lerp(TEAL, 0.8 * wash).multiplyScalar(1 - 0.88 * wash);
+    skin.material.emissive.copy(BONE).multiplyScalar((plain ? 0.5 : 1.2) * Math.min(1.3, shine) * amber).lerp(TEAL, 0.8 * wash).multiplyScalar(1 - 0.88 * wash);
     skin.material.color.copy(skin.base).lerp(SHADE, 0.92 * wash);
   }
 }
