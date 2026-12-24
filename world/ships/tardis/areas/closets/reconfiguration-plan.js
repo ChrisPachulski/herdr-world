@@ -6,7 +6,7 @@ export const DROP = 5;                                // how far the hall lies b
 export const TREE = [1.1, 3.45];                     // where the trunk stands
 export const UPPER = { x: [-3.5, 5.5], d: [0.5, 5], y: 7 };             // the open shaft over the gallery
 export const LOWER = { x: [-4, 6], d: [0.5, 9.5], y: -0.72 };           // the hall, its ceiling where the shaft is not over it
-export const EDGE = { front: 2.36, right: 0.82, left: -1.5, bay: [-1.0, 3.5] };   // the gallery's edge over the drop: before the door (as far right as the stair), down the left, and the bay at its end
+export const EDGE = { front: 2.6, right: 0.82, left: -1.5, bay: [-1.0, 3.5] };   // the gallery's edge over the drop: before the door (as far right as the stair), down the left, and the bay at its end
 
 // The stair: from the gallery to the right of the door along the front wall, round and down the right
 // wall, and round behind the tree to its roots. Its middle line is straights and quarter rounds.
@@ -67,7 +67,7 @@ export const WAYS = [
   ...steps,
   { at: [1.01, 4.22], half: [4.18, 3.22], y: -DROP, holes: [
     ...pieces(SHUT, LONG - 0.42, 0.36, STAIR.half + OFF + 0.02, 0.02),
-    { at: [4.9, 5.42], half: [1.21, 2.48] },           // between the stair's lower flight and the right wall
+    { at: [4.9, 5.39], half: [1.21, 2.52] },           // between the stair's lower flight and the right wall
     { at: [3.6, 7.2], half: [1.14, 0.6] },             // and behind its foot
   ] },
 ];
@@ -78,5 +78,6 @@ export const STANDS = [
   { x: -2.86, d: 4.3, r: 0.44, ...up },                // the model of the ship
   { x: TREE[0], d: TREE[1], r: 1.42, ...down },        // the roots
   { x: -3.4, d: 3.85, half: [0.45, 1.08], ...down },     // the bench
+  { x: -1.55, d: 0.83, half: [1.5, 0.33], ...down },   // the seedling pods in their bed, and the still that feeds them
   { x: -2.15, d: 6.35, half: [0.62, 0.62], ...down },  // the cradle and what has been taken out of its pod
 ];
