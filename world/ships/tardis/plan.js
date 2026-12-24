@@ -613,8 +613,8 @@ const vaultRib = (centre, from, toward, d, half, side, inset = 0.12, girth = 0.1
 // The rooms behind the corridors' locked doors (corridors.js). For each: the corridor it opens off,
 // the middle of its leaf's line when shut, the way in, the doorway's width and height, how far
 // the room runs back from the leaf, and how far out toward the corridor its doorway's floor starts
-// (`from`, -0.25 unless said: a door set back in a mouth starts further out). The glass door has
-// no room behind it: the corridor goes on, `wide` either side of its middle. A leaf's line is
+// (`from`, -0.25 unless said: a door set back in a mouth starts further out). The glass door
+// ends its corridor, and its room runs on from there. A leaf's line is
 // where corridors.js hangs it: a door let into a corridor's side stands DOOR_PLANE out from the
 // corridor's middle; the tests check every one against the built door.
 // A room's floor is there only while its door stands open: corridors.js sets LATCH[id] from 0
@@ -633,7 +633,7 @@ export const CLOSETS = {
   observatory: { hall: 'west', at: laidDoor([-8.073, -20.916], [0.433, -0.902], OUT), in: [0.433, -0.902], w: 1.1, t: 2.2, half: 6, tall: 9, front: 2, deep: 13.5, shift: 4.5, main: false, ways: OBSERVATORY.WAYS },   // a drum, a porch, a stair and a ring gallery: its own floors (observatory-plan.js)
   bathroom: { hall: 'east', at: laidDoor([6.985, -16.712], [0.433, 0.902], OUT), in: [0.433, 0.902], w: 1.1, t: 2.2, half: 5, tall: 7.25, deep: 12.5, front: 2, shift: 2.5, holes: [{ at: [2.5, 6.4], half: [1.55, 2.1] }, { at: [2.5, 11.075], half: [3.01, 1.425] }], ways: [{ at: [2.5, 4.925], half: [1.1, 0.725], floor: (x, d) => -Math.min(1, Math.max(0, (d - 4.2) / 1.4)) }, { at: [2.5, 6.73], half: [1.16, 1.3], y: -1 }, { at: [2.5, 9.76], half: [1.94, 0.44], floor: (x, d) => 0.51 * Math.min(1, Math.max(0, (d - 9.35) / 0.75)) }, { at: [2.5, 10.84], half: [2.12, 0.74], y: 0.51 }] },   // the pool one wades down into, and the steps up to the bath
   reconfiguration: { hall: 'east', at: laidDoor([15.671, -13.733], [0.514, -0.857], OUT), in: [0.514, -0.857], w: 1.0, t: 2.2, half: 2.2, tall: 3.2, deep: 4.8 },
-  glass: { hall: 'east', at: [HALLS.eastSpur[2][0] + SPUR_U[0] * 0.1, HALLS.eastSpur[2][1] + SPUR_U[1] * 0.1], in: [0.857, 0.514], w: 1.8, t: 2.4, deep: 6.0, from: -0.55, half: 1.4 },
+  glass: { hall: 'east', at: [HALLS.eastSpur[2][0] + SPUR_U[0] * 0.1, HALLS.eastSpur[2][1] + SPUR_U[1] * 0.1], in: [0.857, 0.514], w: 1.8, t: 2.4, half: 2.5, tall: 6.75, deep: 22.5, front: 2, from: -0.55, main: false, ways: [{ at: [0, 2.5], half: [0.64, 0.2], y: 0 }, { at: [0, 9.5], half: [1.7, 7.0], y: 0 }, { at: [0, 17.35], half: [1.02, 1.05], y: 0 }, { at: [0, 20], r: 1.86, y: 0 }] },   // the gallery, the arch, the pavilion
   squash: { hall: 'loopWest', at: laidDoor([-12.34, -23.625], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, half: 3.5, tall: 5.9, deep: 5.5, shift: -1, main: false, ways: [{ at: [0.5, 1.0725], half: [0.72, 0.1675], y: 0 }, { at: [1.08, 1.66], half: [0.17, 0.51], floor: (x, d) => -0.8 * Math.min(1, Math.max(0, (d - 1.2) / 0.9)) }, { at: [0.41, 2.2], half: [1.61, 0.05], y: -0.8 }, { at: [0.46, 2.3], half: [1.2, 0.15], y: -0.8 }, { at: [0.46, 2.365], half: [0.7, 0.215], y: -0.8 }, { at: [-1.115, 1.96], half: [0.125, 0.29], y: -0.8 }, { at: [-2.975, 1.76], half: [1.975, 0.11], floor: (x) => -0.8 - 1.95 * Math.min(1, Math.max(0, (-1.65 - x) / 2.5)) }, { at: [-4.885, 3.585], half: [0.165, 1.915], floor: (x, d) => -2.75 - 2.25 * Math.min(1, Math.max(0, (d - 2.3) / 2.62)) }, { at: [-4.885, 7.14], half: [0.165, 1.74], y: -5 }, { at: [-4.22, 6], half: [0.57, 0.14], y: -5 }, { at: [-0.86, 5.25], half: [2.86, 2.5], y: -5 }, { at: [-2.73, 9.45], half: [2.37, 0.81], y: -5 }, { at: [-4.47, 10.36], half: [0.17, 0.26], y: -5 }, { at: [1.2, 9.045], half: [1.7, 0.185], y: -5 }, { at: [1.2, 10.15], half: [1.75, 0.12], floor: (x) => -2.75 - 2.25 * Math.min(1, Math.max(0, (2.3 - x) / 2.2)) }, { at: [2.92, 9.49], half: [0.18, 0.76], y: -2.75 }, { at: [-0.08, 8.83], half: [3.16, 0.22], y: -2.75 }, { at: [1.08, 1.2], r: 0.22, floor: (x, d) => -0.8 * Math.min(1, Math.max(0, (d - 1.2) / 0.9)) }, { at: [1.08, 2.13], r: 0.2, floor: (x, d) => -0.8 * Math.min(1, Math.max(0, (d - 1.2) / 0.9)) }, { at: [-1.24, 1.76], r: 0.2, y: -0.8 }, { at: [-4.72, 1.76], r: 0.2, y: -2.75 }, { at: [-4.885, 8.64], r: 0.25, y: -5 }, { at: [-4.75, 6], r: 0.19, y: -5 }, { at: [-3.6, 6], r: 0.32, y: -5 }, { at: [-0.36, 10.12], r: 0.17, y: -5 }, { at: [-0.36, 9.045], r: 0.25, y: -5 }, { at: [-4.885, 1.87], r: 0.21, y: -2.75 }, { at: [2.74, 10.08], r: 0.2, y: -2.75 }, { at: [2.9, 9.05], r: 0.22, y: -2.75 }] },   // the gallery's platform, the steps beside it and its front row, the stair down two sides of the well, the lane behind the glass, the court, the club room and the stair up to the marker's balcony; then a round mouth to each narrow way, which leads the feet in
   laundry: { hall: 'loopWest', at: laidDoor([-19.071, -26.723], [-0.275, 0.962], OUT), in: [-0.275, 0.962], w: 1.1, t: 2.2, half: 2.2, tall: 3.15, deep: 4.62 },
   greenhouse: { hall: 'loopEast', at: laidDoor([15.66, -24.35], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, half: 2.3, tall: 3.7, deep: 4.8 },
@@ -648,8 +648,8 @@ const SHUT_Y = LEVEL + 40;                          // a floor no foot reaches: 
 const shutAt = (id) => (LATCH[id] ?? 0) <= 0.6;
 const latched = (id) => () => (shutAt(id) ? SHUT_Y : LEVEL);
 export const LOBBY = 1.1;                           // half the width of the passage in from a door whose room begins further in
-// The floors behind the doors off one corridor: through the doorway, then the room, or for the
-// glass door the corridor on beyond it. Each carries `latch`, its door's id.
+// The floors behind the doors off one corridor: through the doorway, then the room. Each carries
+// `latch`, its door's id.
 const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === hall).flatMap(([id, c]) => {
   const turn = Math.atan2(c.in[0], c.in[1]);
   const on = (d) => [c.at[0] + c.in[0] * d, c.at[1] + c.in[1] * d];
@@ -657,15 +657,6 @@ const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === h
   // Out from the leaf's line `from`, and at least as far as the corridor's floor, which stops CLEAR
   // short of the face round the door (bayHoles).
   const from = Math.min(c.from ?? -0.25, -0.2 - CLEAR);
-  if (id === 'glass') {
-    // Through the doorway and on past the open leaf, which lies along the way's left side, then
-    // the way's full width between its brass frames, short of the lit way on at its end.
-    const leaf = c.w + 0.3;
-    return [
-      { kind: 'rect', at: on((from + leaf) / 2), half: [c.w / 2 - 0.08 - CLEAR, (leaf - from) / 2], turn, floor, latch: id },
-      { kind: 'rect', at: on((leaf - 0.1 + c.deep - 0.02 - CLEAR) / 2), half: [c.half - 0.05 - CLEAR, (c.deep - 0.02 - CLEAR - leaf + 0.1) / 2], turn, floor, latch: id },
-    ];
-  }
   // Through the throat between its jambs, clear of the open leaf along the left one; down the lobby,
   // where the room begins further in (`front`), LOBBY either side of its middle; then the room clear
   // of its walls, its trim and the roundels let into its sides, `shift` to the right of the door, less
@@ -703,7 +694,7 @@ const FURNISHED = {
   sickbay: [[0, -1.1, 0.95, 1.13], [1.2, -0.5, 0.4, 0.5], [-1.4, -0.5, 0.5, 0.5], [2.28, -1.42, 0.22, 0.72], [-2.28, -1.5, 0.24, 0.82], [-1.48, 2.62, 0.44, 0.32], [-1.5, 0.72, 0.66, 0.24], [1.42, 0.53, 0.3, 0.07]],  // the bed and its scanner, the drips, the curtain and the screen, the cabinet, the counter, the trolley, the gas bottles, the sight chart
   bathroom: [[4.4, 2, 3.2, 0.07], [-2.25, 2, 1, 0.08], [-2.4, 7.25, 0.135, 5.25], [7.4, 7.25, 0.135, 5.25], [2.5, 12.3, 5, 0.26], ...[1, 4].map((x) => [x, 4.9, 0.04, 0.9]), ...[-0.6, 5.6].flatMap((x) => [3.3, 5.6, 7.9, 10.2].map((d) => [x, d, 0.24])), [2.5, 8.72, 0.92, 0.14], [-0.03, 9.66, 0.38], [5.03, 9.66, 0.38], [0, 11.1, 0.03, 1.2], [5, 11.1, 0.03, 1.2], [2.4, 11.22, 1.08, 0.5], [-2.2, 4.45, 0.12, 0.62], [-2.32, 6.75, 0.13, 0.8], [-2.25, 9.05, 0.23, 0.8], [-1.6, 11.5, 0.62, 0.7], [-0.95, 11.75, 0.2, 0.25], [7.22, 4.15, 0.26, 0.3], [7.24, 4.87, 0.4, 0.4], [7.2, 6.75, 0.28, 0.84], [7.3, 9.05, 0.2, 0.8], [6.62, 11.42, 0.64], [-1.97, 2.36, 0.22, 0.36], [-1.7, 2.1, 0.06, 0.08], [3.1, 2.12, 0.78, 0.13], [4.35, 2.3, 0.32, 0.25], [6.92, 2.45, 0.35]],  // the walls' piers, the pool's rails, the columns, the swans, the newels and rails, the bath and its taps; the towels, bottles, bench, boiler and scuttle; the scales and fern, washstand, linen, shower; the throne and its paper, the hooks, the stool, the tree fern
   reconfiguration: [[0, -1.65, 0.95], [-1.45, 1.55, 0.52], [1.92, 1.95, 0.28, 1.0], [1.32, 0.5, 0.5, 0.06]],  // the tree and its low pods, the model's table, the workbench, the drawing's rods
-  glass: [[-1.1, -0.55, 0.3, 0.35]],                                                        // the spyglass by the gate
+  glass: [[0, 20, 0.87], [-1.88, 9.5, 0.34, 0.8], [1.92, 6.4, 0.36, 0.42]],                 // the fountain, the bench, the spyglass
   laundry: [[-1.83, 2.28, 0.37, 0.8], [-1.5, 3.98, 0.72, 0.66], [0, -0.31, 0.6, 0.35], [1.45, 3.9, 0.8, 0.74], [1.72, 2.0, 0.5, 0.95], [1.4, 0.62, 0.72, 0.17], [-1.75, 0.8, 0.45, 0.62], [-1.0, 0.62, 0.36, 0.17]],   // the machines, the boiler, the sink, the mangle, the ironing board, the linen press, the pegs and mop, the coat
   starcharts: [[0, 3.3, 0.9], [-2.3, 3.2, 0.32, 2.7], [2.3, 3.2, 0.32, 2.7], [-1.8, 2.65, 0.33, 0.32], [0, -0.24, 2.6, 0.26], [-1.6, 0.6, 1.0, 0.12], [1.6, 0.6, 1.0, 0.12]],  // the chart table, the pigeonholes, the plan chests, the ladder, the great map's chest, the roller charts
   observatory: OBSERVATORY.FURNISHED,                                                       // observatory-plan.js
