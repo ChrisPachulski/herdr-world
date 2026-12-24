@@ -414,10 +414,9 @@ export const ZERO = { at: [0, SOUTH_END[1] - 0.05 - 5], r: 5, field: 1.17, lift:
 // The bedroom's writing desk under the round window, its chair before it, and the trunk at the bed's
 // foot: where each stands from the room's middle and half its size, the trunk's long side across the bed.
 export const BEDROOM = {
-  desk: { at: [ZERO.at[0], ZERO.at[1] - 4.5], half: [0.72, 0.32] },
-  seat: { at: [ZERO.at[0] + 0.1, ZERO.at[1] - 3.85], r: 0.3 },
-  trunk: { at: [ZERO.at[0] - 1.26, ZERO.at[1] - 1.2], half: [0.2, 0.4] },
-  fern: { at: [ZERO.at[0] + 4.68 * Math.sin(Math.PI + 0.42), ZERO.at[1] + 4.68 * Math.cos(Math.PI + 0.42)], r: 0.42 },  // the potted fern beside the desk, to its fronds' tips
+  desk: { at: [ZERO.at[0] - 0.02, ZERO.at[1] - 4.42], half: [1.22, 0.31] },
+  seat: { at: [ZERO.at[0] - 0.02, ZERO.at[1] - 3.5], r: 0.32 },
+  trunk: { at: [ZERO.at[0] - 1.0, ZERO.at[1] - 1.52], half: [0.23, 0.46], turn: -0.5 },
 };
 // The zero field holds whoever walks into it up off the floor, highest at its middle.
 const fieldY = (x, z) => {
@@ -833,7 +832,7 @@ export const AREAS = [
     name: 'Under the grating',
     zone: 'under',
     origin: [0, UNDER, 0],
-    budget: 30000,
+    budget: 205000,                                 // (30,000 before) its stair's grating and nosings, the bars overhead, its lamps, coral and pipes are real shapes
     lights: 3,
     spawn: { at: down(WELL.foot - 0.45, UNDER), facing: STAIR + Math.PI },
     shapes: [
@@ -1129,8 +1128,8 @@ export const AREAS = [
     name: 'Bedroom and zero room',
     zone: 'zero',
     origin: [ZERO.at[0], LEVEL, ZERO.at[1]],
-    budget: 40000,                                  // the dressed bedroom: drapes and curtains, carved desk and bentwood chair, wingback, bookcase of narrow spines, pictures, trunk
-    lights: 2,
+    budget: 232000,                                 // (200,000 before its curtains, plants, trunk and doorway were gone over; 40,000 before its rims, posts, curtains, bedding, books and carpentry were cut in the round) the dressed bedroom, with the modelled wingback and lamp read after it is built
+    lights: 4,                                      // the oculus, the bed's lamp, the tea table's and the desk's
     spawn: { at: [0, LEVEL, ZERO.at[1] + 3.5], facing: 0 },
     shapes: [
       // The floor, clear of the round window's brass rim on the wall and of the flat wall the doors
@@ -1144,18 +1143,18 @@ export const AREAS = [
       // The four-poster, its long side along x, and its posts with the drapes gathered at them.
       { at: [-2.6, ZERO.at[1] - 1.2], half: [1.28 + CLEAR, 1.08 + CLEAR] },
       // The standing lamp at the bed's head, and the round table by the bed (zero.js bedside).
-      { at: [-3.85, ZERO.at[1] - 2.45], r: 0.26 + CLEAR },
+      { at: [-3.42, ZERO.at[1] - 2.56], r: 0.26 + CLEAR },
       { at: [-1.7, ZERO.at[1] - 2.6], r: 0.3 + CLEAR },
       // The shelf of books round the wall, the wingback chair before it and the little table by it
       // (zero.js reading).
-      { kind: 'ring', at: ZERO.at, r0: 4.62 - CLEAR, r1: ZERO.r, a0: 1.95 - 0.1, a1: 2.75 + 0.1 },
-      { at: [ZERO.at[0] + 3.3 * Math.sin(2.35), ZERO.at[1] + 3.3 * Math.cos(2.35)], r: 0.58 + CLEAR },
-      { at: [ZERO.at[0] + 3.4 * Math.sin(1.93), ZERO.at[1] + 3.4 * Math.cos(1.93)], r: 0.26 + CLEAR },
+      { kind: 'ring', at: ZERO.at, r0: 4.42 - CLEAR, r1: ZERO.r, a0: 1.95 - 0.1, a1: 2.75 + 0.1 },
+      { at: [ZERO.at[0] + 3.25 * Math.sin(2.35), ZERO.at[1] + 3.25 * Math.cos(2.35)], r: 0.84 + CLEAR },
+      { at: [ZERO.at[0] + 3.4 * Math.sin(1.93), ZERO.at[1] + 3.4 * Math.cos(1.93)], r: 0.31 + CLEAR },
       // The writing desk under the window and its chair, and the trunk at the bed's foot (zero.js).
       { at: BEDROOM.desk.at, half: [BEDROOM.desk.half[0] + CLEAR, BEDROOM.desk.half[1] + CLEAR] },
       { at: BEDROOM.seat.at, r: BEDROOM.seat.r + CLEAR },
-      { at: BEDROOM.trunk.at, half: [BEDROOM.trunk.half[0] + CLEAR, BEDROOM.trunk.half[1] + CLEAR] },
-      { at: BEDROOM.fern.at, r: BEDROOM.fern.r + CLEAR },
+      { at: [BEDROOM.desk.at[0] - 1.12, BEDROOM.desk.at[1] + 0.04], r: 0.28 + CLEAR },     // the plant trailing over the desk's end
+      { at: BEDROOM.trunk.at, half: [BEDROOM.trunk.half[0] + 0.06 + CLEAR, BEDROOM.trunk.half[1] + 0.04 + CLEAR], turn: BEDROOM.trunk.turn },
     ],
     anchors: {
       door: { at: [0, LEVEL, ZERO.at[1] + ZERO.r], facing: 0 },
@@ -1225,8 +1224,8 @@ export const BUDGET = {
   wardrobe: 291000,                                 // (238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 125000,                                  // the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
   pool: 31000,                                      // the hall, the water and its lamps, and the modelled palms and bench read after it is built (22,000 before; 1,000 over the zone's own 30,000 so the whole room's sum holds)
-  zero: 38000,
-  under: 30000,
+  zero: 232000,                                     // (200,000 before its curtains, plants, trunk and doorway were gone over) 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round
+  under: 205000,                                    // (30,000 before) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps
   seen: 346000,                                     // 295,000 before the wardrobe's first gallery was packed with coats; 165,000 before the corridors' frames, coral and doors, and the wardrobe's clothes, were modelled
 };
 

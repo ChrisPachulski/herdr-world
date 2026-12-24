@@ -196,7 +196,7 @@ function halo() {
   material.polygonOffsetUnits = -4;
   return material;
 }
-const HALO_LIGHT = new THREE.Color('#ECE2D2').multiplyScalar(1.22);  // how much it adds at its full: a pale warm light, a little more than the plate again (the target's glowing wall)
+const HALO_LIGHT = new THREE.Color(plain ? '#ECE2D2' : '#FFDCA8').multiplyScalar(plain ? 1.22 : 2.2);  // how much it adds at its full: amber, twice the plate again, so each roundel pools light on the rust (the target)
 
 // A ribbed hose's skin: dark grey rings along it.
 function drawHose(pen, w, h) {
@@ -295,7 +295,7 @@ function evenLean(material) {
   };
   material.customProgramCacheKey = () => key + '-lean';
 }
-const WALL_GLOW = plain ? { color: '#A89A82', level: 1.5 } : { color: '#ACA292', level: 2.5 };  // plates lit a pale warm bone over the bronze crust, so the wall is lighter without a stronger gold; the lowest graphics level keeps its own pools in the glow map, as before (17, 33, 40)
+const WALL_GLOW = plain ? { color: '#BC7E3C', level: 1.5 } : { color: '#A68452', level: 1.9 };  // plates of rusted bronze, darker between the roundels and lit amber round each (the target); the lowest graphics level has the same bronze, with its own pools in the glow map (17, 33, 40)
 const CLAMP = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 // A rib along a line of points on the wall and dome, each with its way into the room, its
@@ -363,11 +363,12 @@ function walls(room, mats) {
     material.map = crust;
     material.bumpMap = crust;
     material.bumpScale = 2.2;
-    material.color.set(material === mats.panel ? '#FFFFFF' : '#8A7C62');  // the ribs a darker olive-bronze than the panels (17, 41)
+    material.color.set(material === mats.panel ? (plain ? '#DDB684' : '#D2AC78') : plain ? '#8A7C62' : '#8E6E46');  // rusted bronze, the ribs darker than the panels (17, 41; the target)
     material.needsUpdate = true;
   }
   mats.rib.emissive.set(plain ? '#2A2418' : '#2C2418');  // dim bronze-brown
-  mats.rib.emissiveIntensity = plain ? 0.15 : 2.4;  // the ribs darker than the lit plates, but lit bronze, not black, so the wall reads as one even glow (17, 41; the target)
+  if (!plain) mats.rib.emissiveMap = crust;               // the ribs' own light shows their crust, never a flat tan
+  mats.rib.emissiveIntensity = plain ? 0.15 : 19;  // darker than the lit plates, but lit bronze, not black (17, 41; the target)
   mats.panel.emissive.set(WALL_GLOW.color);
   mats.panel.emissiveMap = glowSkin;
   mats.panel.emissiveIntensity = WALL_GLOW.level;
@@ -399,8 +400,8 @@ function walls(room, mats) {
   frame.lens = new THREE.PlaneGeometry(LENS * 1.2, LENS * 1.2).translate(0, 0, 0.044);
   // The source's lenses are not all at one level: some burn low (17, 21, 33).
   const film = new THREE.CircleGeometry(LENS * 0.62, 16).translate(0, 0, 0.047);
-  const dimmer = basic('#000000', { opacity: 0.4, depthWrite: false });
-  const dimmest = basic('#000000', { opacity: 0.68, depthWrite: false });
+  const dimmer = basic('#000000', { opacity: 0.16, depthWrite: false });
+  const dimmest = basic('#000000', { opacity: 0.34, depthWrite: false });
   const ladder = facetOf(LADDER.a);
   const doorEdge = Math.atan2(BULKHEAD.half, BULKHEAD.face);
   // A bulb: the front half of a smooth sphere, facing +z.
@@ -556,6 +557,9 @@ function walls(room, mats) {
   leaf.rib.mesh(leafGroup, mats.rib);
   leaf.band.mesh(leafGroup, mats.band);
   const dome = vault(room, mats);
+  // The roundels' light multiplies what is drawn behind it, so it goes down before the rotor's glass:
+  // after it, it burnt the glass white wherever a roundel stood behind.
+  room.traverse((o) => { if (o.material === glowOn) o.renderOrder = -1; });
   return { lenses: [...lenses, bayLens].map((material) => ({ material, base: material.color.clone() })), dome, leaf: leafGroup, halo: glowOn };
 }
 
@@ -925,7 +929,7 @@ function drapes() {
 
 // The cables and hoses.
 function fittings(room, mats) {
-  const hose = std('#FFFFFF', { rough: 0.45, metal: 0.1 });         // ribbed conduit, a sheen along each rib (17, 21, 40)
+  const hose = std(plain ? '#FFFFFF' : '#A8A49C', { rough: 0.45, metal: 0.1, flat: plain });         // ribbed conduit, a sheen along each rib (17, 21, 40)
   hose.map = canvasTex(32, 8, drawHose);
   hose.map.wrapS = THREE.RepeatWrapping;
   hose.map.repeat.set(70, 1);
@@ -1009,6 +1013,9 @@ const BONE = WARM.clone().lerp(new THREE.Color('#FFD8A0'), 0.1);  // the coral's
 const DEEP = new THREE.Color('#010604');
 const HAZE = new THREE.Color('#06907A');                 // the saturated teal haze the room hangs in in flight (25)
 const MINT = new THREE.Color('#1C9A78');                 // the collar's glow in flight
+const HOT = new THREE.Color(2.4, 1.75, 1.0);             // the lenses burn past white at the middle and amber at the rim (the target)
+const EVEN = new THREE.Color(1, 1, 1);
+const heat = new THREE.Color();
 const tint = new THREE.Color();
 export function idle(t, parts, drive = {}, all = {}) {
   const dt = parts.last === null ? 0 : Math.min(0.1, Math.max(0, t - parts.last));
@@ -1036,7 +1043,9 @@ export function idle(t, parts, drive = {}, all = {}) {
   parts.discs.forEach((disc, i) => {
     const level = (0.84 + 0.16 * Math.sin(t * 0.55 - i * 0.8)) * surge * flicker * amber * Math.min(1.3, shine);
     tint.copy(disc.base).lerp(LENS_TEAL, 0.85 * wash).multiplyScalar(level * (1 - 0.55 * wash));
-    disc.material.color.setRGB(Math.min(1, tint.r + ring(i)), Math.min(1, tint.g + ring(i) * 0.8), Math.min(1, tint.b + ring(i) * 0.5));
+    if (!plain) tint.multiply(heat.copy(HOT).lerp(EVEN, wash));
+    const most = plain ? 1 : 2.6;
+    disc.material.color.setRGB(Math.min(most, tint.r + ring(i)), Math.min(most, tint.g + ring(i) * 0.8), Math.min(most, tint.b + ring(i) * 0.5));
   });
   const dome = parts.dome;
   const wall = parts.wall;
