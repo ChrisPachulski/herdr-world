@@ -2229,7 +2229,7 @@ export function build({ scene, zones, mats }) {
     trim: std('#7A4A22', { rough: 0.5, metal: 0.1 }),
     panel: std('#2E1A0E', { rough: 0.8, side: THREE.DoubleSide }),
     soffit: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 256 : 768, LOW ? 256 : 768, drawPanels), roughness: 0.42 }),   // the galleries' undersides
-    case: tiled(drawGrain, LOW ? 128 : 512, LOW ? 64 : 256, 1, 1, { roughness: 0.34, color: '#B48A68', emissive: '#FFC08A', emissiveIntensity: LOW ? 0 : 0.1 }),   // the shelves' polished mahogany, warm in its own shade
+    case: tiled(drawGrain, LOW ? 128 : 512, LOW ? 64 : 256, 1, 1, { roughness: 0.34, color: '#B48A68', emissive: '#FFC08A', emissiveIntensity: LOW ? 0.2 : 0.1 }),   // the shelves' polished mahogany, warm in its own shade
     rail: std('#96682A', { rough: 0.2, metal: 0.85, flat: false, emissive: '#5A3410', ei: 0.18 }),   // the balustrades' burnished brass
     heads: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 192 : 512, LOW ? 48 : 128, drawHead), roughness: 0.4, alphaTest: 0.5 }),   // the arched heads of the shelves' bays
     lunette: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 1280, LOW ? 128 : 320, (pen, w, h) => frescoed(pen, w, h, w / (WELL.z1 - WELL.z0))), roughness: 0.6 }),
@@ -2310,7 +2310,12 @@ export function build({ scene, zones, mats }) {
   m.heads.map.wrapS = THREE.RepeatWrapping;
   m.heads.emissiveMap = m.heads.map;
   m.heads.emissive.set('#FFC890');
-  m.heads.emissiveIntensity = LOW ? 0 : 0.28;
+  m.heads.emissiveIntensity = 0.28;
+  if (LOW) {                                        // nothing else lights the galleries' undersides there
+    m.soffit.emissiveMap = m.soffit.map;
+    m.soffit.emissive.set('#FFC890');
+    m.soffit.emissiveIntensity = 0.3;
+  }
   m.aisle = {
     wood: std('#3E2414', { rough: 0.7 }),
     vault: std('#3A2414', { rough: 0.75, flat: false, side: THREE.DoubleSide, emissive: '#3A2010', ei: 0.5 }),
