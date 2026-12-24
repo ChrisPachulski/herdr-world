@@ -56,7 +56,7 @@ function stationPaints() {
 }
 
 // The shuttle's paints (craft/measures.py).
-function shuttlePaints() {
+export function shuttlePaints() {
   return {
     shell: outside([0.8, 0.82, 0.85], { rough: 0.4, metal: 0.3 }),
     shell_dark: outside([0.22, 0.25, 0.3], { rough: 0.5, metal: 0.3 }),
@@ -68,7 +68,7 @@ function shuttlePaints() {
   };
 }
 
-const glowing = (size, color) => new THREE.PointsMaterial({ map: softDot(), color, size, sizeAttenuation: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
+export const glowing = (size, color) => new THREE.PointsMaterial({ map: softDot(), color, size, sizeAttenuation: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false });
 
 export function buildStation(scene, { lean = LEAN } = {}) {
   const g = new THREE.Group();

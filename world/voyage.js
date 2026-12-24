@@ -245,7 +245,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   // How far out the ship goes round body i, and how fast, in radians a second.
   function ring(i) {
     const r = cosmos.radius(i);
-    return i === 0 ? { far: r * 1.55 + ship.span, rate: 0.04, radius: r } : { far: r * 1.9 + ship.span * 1.3 + 12, rate: 0.075, radius: r };
+    return i === 0 ? { far: Math.max(r * 1.13, r * 1.06 + ship.span), rate: 0.02, radius: r } : { far: r * 1.9 + ship.span * 1.3 + 12, rate: 0.075, radius: r };
   }
 
   // Go round a different body. The ship swings across from one path to the other.
@@ -266,23 +266,68 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     angle = o.angle;
     shift = o.shift;
     steer.last = o.last;
-    const { radius, far } = path;
-    clear(path.at, ship.span * 1.5);                // a swing from one body to another goes round, never through
-    // Look ahead and in toward the body, far enough round that its edge fills the left of the view.
-    const turn = Math.max(0.2, Math.PI / 2 - Math.asin(Math.min(0.95, radius / far)) - 0.3);
-    path.gaze.copy(path.heading).multiplyScalar(Math.cos(turn)).addScaledVector(path.out, -Math.sin(turn));
+    clear(path.at, ship.span * 0.9);                // a swing from one body to another goes round, never through
+  }
+
+  // Seen from outside, the body is below: the camera's up and the ship's top are the way out from
+  // it. The camera stands off the ship's quarter and above it, looking down far enough that the
+  // body's edge curves across the view over the middle, the ship just under it.
+  const VIEW = { round: 1.15, over: 0.1, under: -0.03, aside: 0.2 };   // radians: round from dead astern, the edge over the middle of the view, the ship under the edge; and the ship's place left of the middle, a share of how far off it is
+  const level = new THREE.Vector3();
+  const beside = new THREE.Vector3();
+  const frame = new THREE.Matrix4();
+  const lean = new THREE.Quaternion();
+  const tilt = new THREE.Euler(0, 0, 0, 'YXZ');
+  // A session that waits on the owner is worth more than the opening view: while the moon it stands
+  // for is over the horizon, the camera comes round the ship, and up as far as keeps the ship in
+  // view, until the moon stands right of the middle. Not while the owner looks about themselves.
+  const heed = { turn: 0, rise: 0 };
+  const toward = new THREE.Vector3();
+  const waits = (i) => i > 0 && i !== focus && cosmos.status(i) === 'blocked';
+  function attend(dt) {
+    if (Math.abs(look.yaw) + Math.abs(look.pitch) > 0.02) return;
+    const edge = -Math.acos(Math.min(1, path.radius / path.far));
+    const half = (camera.fov * Math.PI) / 360;
+    let turn = 0;
+    let rise = 0;
+    let least = Infinity;
+    for (let i = 1; i < cosmos.count(); i += 1) {
+      if (!waits(i) || shift) continue;
+      toward.copy(cosmos.at(i)).sub(path.at).normalize();
+      const up = Math.asin(Math.min(1, Math.max(-1, toward.dot(path.out))));
+      if (up < edge + 0.05) continue;               // the body the ship goes round hides it
+      const round = Math.atan2(-toward.dot(path.n), toward.dot(path.heading));   // to the right of the way ahead
+      const swing = VIEW.round - round + 0.3;
+      const least1 = Math.abs(Math.atan2(Math.sin(swing - heed.turn), Math.cos(swing - heed.turn)));
+      if (least1 >= least) continue;
+      least = least1;
+      turn = swing;
+      rise = Math.min(0.33, Math.max(0, up - (edge - VIEW.over + half * 0.55)));
+    }
+    const k = 1 - Math.exp(-dt * 1.1);
+    heed.turn += Math.atan2(Math.sin(turn - heed.turn), Math.cos(turn - heed.turn)) * k;
+    heed.rise += (rise - heed.rise) * k;
+  }
+  function stand(off, swing) {
+    level.copy(path.heading).applyAxisAngle(path.out, swing + heed.turn - VIEW.round);
+    beside.crossVectors(level, path.out);
+    let down = Math.acos(Math.min(1, path.radius / path.far));
+    for (let i = 0; i < 3; i += 1) down = Math.acos(Math.min(1, path.radius / (path.far + off * Math.sin(down + VIEW.under))));
+    offset.copy(level).multiplyScalar(-off * Math.cos(down + VIEW.under)).addScaledVector(path.out, off * Math.sin(down + VIEW.under)).addScaledVector(beside, off * VIEW.aside);
+    camera.position.copy(path.at).add(offset);
+    clear(camera.position, 2);
+    lean.setFromRotationMatrix(frame.makeBasis(beside, path.out, level.negate()));
+    camera.quaternion.copy(lean).multiply(lean.setFromEuler(tilt.set(look.pitch + heed.rise - down - VIEW.over, look.yaw, 0)));
   }
 
   // Put the ship and the camera on the path. `late` is how much of the arrival is still to
   // come, from 1 to 0: the ship runs in from behind and the camera closes up.
   const offset = new THREE.Vector3();
-  const gazeAt = new THREE.Vector3();
   function ride(seconds, late = 0, swing = 0) {
     const craft = ship.craft;
     const sublight = flightOf().hangarStyle === 'sublight';
     const run = sublight ? -ship.span * 9 : -900;
-    if (sublight) cruise();
-    else craft.quaternion.copy(banked(path.nose, ship.upright, path.roll, path.toward));
+    craft.quaternion.copy(banked(path.nose, ship.upright, path.roll, path.toward, path.out));
     craft.position.copy(path.at).addScaledVector(path.heading, run * late ** 2);
     if (inside() && vanishes()) {
       tumble(craft, seconds);                       // the TARDIS hangs upright and turns slowly, as it does in space
@@ -291,16 +336,8 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     else if (ship.spins) craft.rotateY(seconds * 1.3);
     const stretch = sublight || flightOf().stretch === false ? 1 : 1 + 14 * late ** 3;
     craft.scale.set(1, ship.upright ? stretch : 1, ship.upright ? 1 : stretch);
-    // `swing` turns the camera round the ship about the path's axis, the view turning with it.
-    offset.copy(path.gaze).multiplyScalar(-(6 + ship.span * 1.3) - 70 * late).addScaledVector(path.n, 1.2 + ship.span * 0.28);
-    gazeAt.copy(path.gaze);
-    if (swing) {
-      offset.applyAxisAngle(path.n, swing);
-      gazeAt.applyAxisAngle(path.n, swing);
-    }
-    camera.position.copy(path.at).add(offset);
-    clear(camera.position, 2);
-    face(gazeAt);
+    // `swing` turns the camera round the ship about the way out, the view turning with it.
+    stand(8 + ship.span * 1.5 + 70 * late, swing);
   }
 
   // Push a point out of every body it has strayed into, to just above the surface plus
@@ -319,10 +356,6 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   function gapOf() {
     const nearest = (point) => Math.min(...Array.from({ length: cosmos.count() }, (_, i) => point.distanceTo(cosmos.at(i)) - cosmos.radius(i)));
     return { ship: Math.round(nearest(ship.craft.position)), camera: Math.round(nearest(camera.position)) };
-  }
-
-  function face(direction) {
-    camera.rotation.set(Math.atan2(direction.y, Math.hypot(direction.x, direction.z)) + look.pitch, Math.atan2(-direction.x, -direction.z) + look.yaw, 0);
   }
 
   // ---- the lists ----
@@ -395,11 +428,13 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   }
 
   // Stand each body's name over it on screen, wherever the camera has it in view and no
-  // other body stands in front of it.
+  // other body stands in front of it. One whose session waits on the owner is never lost: out of
+  // view or hidden, its name keeps to the side of the screen it lies on.
   const spot = new THREE.Vector3();
   const sight = new THREE.Line3();
   const nearest = new THREE.Vector3();
   function placeTags() {
+    let pinned = 0;
     camera.updateMatrixWorld();
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -408,16 +443,28 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         tag.hidden = true;
         return;
       }
-      spot.copy(cosmos.at(i)).addScaledVector(UP, cosmos.radius(i) * 1.08);
+      spot.copy(cosmos.at(i)).addScaledVector(path.out, cosmos.radius(i) * 1.08);
       sight.set(camera.position, spot);
       let behind = false;
       for (let j = 0; j < cosmos.count() && !behind; j += 1) {
         if (j !== i) behind = sight.closestPointToPoint(cosmos.at(j), true, nearest).distanceTo(cosmos.at(j)) < cosmos.radius(j);
       }
-      spot.project(camera);
-      const x = (spot.x * 0.5 + 0.5) * w;
-      const y = (-spot.y * 0.5 + 0.5) * h;
-      tag.hidden = behind || spot.z > 1 || x < 60 || x > w - 60 || y < 70 || y > h - 40;
+      spot.applyMatrix4(camera.matrixWorldInverse);
+      const back = spot.z > 0;
+      const right = spot.x >= 0;
+      spot.applyMatrix4(camera.projectionMatrix);
+      let x = (spot.x * 0.5 + 0.5) * w;
+      let y = (-spot.y * 0.5 + 0.5) * h;
+      tag.hidden = behind || back || spot.z > 1 || x < 60 || x > w - 60 || y < 70 || y > h - 40;
+      if (i === focus) tag.hidden = true;           // the one the ship goes round is below it, and named in the list
+      const kept = tag.hidden && waits(i);
+      tag.classList.toggle('pinned', kept);
+      if (kept) {
+        tag.hidden = false;
+        x = right ? w - 130 : 130;
+        y = 160 + 62 * pinned;                       // under the corner's icons and over the list of sessions
+        pinned += 1;
+      }
       if (!tag.hidden) tag.style.translate = `calc(${x.toFixed(1)}px - 50%) calc(${y.toFixed(1)}px - 100%)`;
     });
   }
@@ -731,7 +778,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     const { lean, turn } = cosmos.system.path;
     const n = new THREE.Vector3(Math.sin(lean) * Math.cos(turn), Math.cos(lean), Math.sin(lean) * Math.sin(turn));
     const u = new THREE.Vector3(1, 0, 0).addScaledVector(n, -n.x).normalize();
-    path = { n, u, v: new THREE.Vector3().crossVectors(n, u), at: new THREE.Vector3(), out: new THREE.Vector3(), heading: new THREE.Vector3(), gaze: new THREE.Vector3(), centre: new THREE.Vector3(), far: 0, rate: 0, radius: 0 };
+    path = { n, u, v: new THREE.Vector3().crossVectors(n, u), at: new THREE.Vector3(), out: new THREE.Vector3(), heading: new THREE.Vector3(), centre: new THREE.Vector3(), far: 0, rate: 0, radius: 0 };
     // Arrive over the day side, about 50 degrees short of sunset and heading for it, so the first
     // view is of lit ground with the night coming over the edge ahead; a little different each system.
     const sunward = new THREE.Vector3(...cosmos.system.suns[0].dir);
@@ -741,6 +788,8 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     steer = {};
     homing = null;
     look = { yaw: 0, pitch: 0 };
+    heed.turn = 0;
+    heed.rise = 0;
     listed = '';
     paintOrbit();
     circle(0);
@@ -920,22 +969,17 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     else cutAt = performance.now();
   }
 
-  // A windowed ship on its path round the body it is with: nose along the path, its top away
-  // from the plane of the path, as any ship is flown there. One whose flight gives `dip` flies
-  // with its top away from the body instead, its nose down toward it until the body's edge stands
-  // `dip` radians over the line ahead, so the edge curves across its windows.
+  // A windowed ship on its path round the body it is with: its top away from the body, its nose
+  // along the path and down toward the body until the body's edge stands `dip` radians over the
+  // line ahead (its flight's own, or DIP), so the edge curves across its windows.
   const along = new THREE.Vector3();
+  const DIP = 0.14;
   function cruise() {
     ship.craft.position.copy(path.at);
     ship.craft.scale.set(1, 1, 1);
-    const dip = flightOf().dip;
-    if (dip === undefined || !(path.far > 0)) {
-      ship.craft.quaternion.copy(banked(path.nose, ship.upright, path.roll, path.toward));
-      return;
-    }
-    const down = Math.PI / 2 - Math.asin(Math.min(0.95, path.radius / path.far)) + dip;
-    ship.craft.up.copy(path.out);
-    ship.craft.lookAt(along.copy(path.nose).multiplyScalar(Math.cos(down)).addScaledVector(path.out, -Math.sin(down)).add(path.at));
+    const down = Math.PI / 2 - Math.asin(Math.min(0.95, path.radius / path.far)) + (flightOf().dip ?? DIP);
+    along.copy(path.nose).multiplyScalar(Math.cos(down)).addScaledVector(path.out, -Math.sin(down));
+    ship.craft.quaternion.copy(banked(along, ship.upright, path.roll, path.toward, path.out));
   }
 
   // Home: the ship is on its berth again, the owner still in the room.
@@ -955,11 +999,11 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   }
 
   // Heading home from orbit (turns.js homeward): from where the ship is on its path, the way it
-  // is going and the way to the body below. The camera starts where it watches the ship in orbit,
+  // is going and the way it turns. The camera starts where it watches the ship in orbit,
   // rides along while the ship holds its line, slows to a stop as it turns, and turns to follow it.
   function turnHome(seconds) {
     ride(seconds);
-    const inward = path.out.clone().negate();
+    const inward = path.n.clone().negate();         // level with the ground below, away from the camera
     const heading = path.nose.clone();
     inward.addScaledVector(heading, -inward.dot(heading)).normalize();
     const gaze = camera.getWorldDirection(new THREE.Vector3());
@@ -967,6 +1011,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       way: homeward({ at: ship.craft.position.clone(), heading, inward, speed: path.rate * path.far, span: ship.span }),
       heading,
       from: ship.craft.quaternion.clone(),
+      up: path.out.clone(),
       camera: camera.position.clone(),
       look: gaze,
       aim: new THREE.Vector3(),
@@ -976,7 +1021,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     const craft = ship.craft;
     const pose = homing.way.pose(t);
     craft.position.copy(pose.at);
-    craft.quaternion.copy(homing.from).slerp(banked(pose.nose, ship.upright, pose.roll, pose.toward), smooth(t / HOME.hold));
+    craft.quaternion.copy(homing.from).slerp(banked(pose.nose, ship.upright, pose.roll, pose.toward, homing.up), smooth(t / HOME.hold));
     const stretch = flightOf().hangarStyle === 'sublight' || flightOf().stretch === false ? 1 : 1 + 14 * pose.late ** 6;
     craft.scale.set(1, ship.upright ? stretch : 1, ship.upright ? 1 : stretch);
     camera.position.copy(homing.camera).addScaledVector(homing.heading, homing.way.travel(t));
@@ -985,8 +1030,9 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     // it comes round.
     const ahead = homing.camera.distanceTo(pose.at);
     homing.aim.copy(camera.position).addScaledVector(homing.look, ahead).lerp(pose.at, smooth((t - 0.3) / 1.6));
-    camera.up.set(0, 1, 0);
+    camera.up.copy(homing.up);
     camera.lookAt(homing.aim);
+    camera.up.copy(UP);
   }
 
   // One moment of a windowed flight.
@@ -1791,6 +1837,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         }
         circle(dt);
         if (watching) {
+          attend(dt);
           ride(seconds);
           placeTags();
         } else if (windowed()) {
@@ -1817,6 +1864,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
           show('');
         }
       }
+      if (cosmos) cosmos.traffic(path, ship.span, !shift && mode !== 'warp', seconds);
       cosmos?.tick(dt, seconds, inside() && view === 'inside' && !watch && ship.craft ? eyeOutside() : camera);
       // Finish a skip on the arrival frame. A return ordered before the next
       // frame must never inherit the outgoing flight's skip.
