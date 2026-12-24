@@ -652,26 +652,29 @@ function drawGallifrey(pen, w, h) {
     pen.fillStyle = rand() < 0.5 ? 'rgba(92,30,34,0.34)' : 'rgba(255,190,110,0.26)';
     pen.beginPath(); pen.ellipse(x, y, long, h * (0.006 + rand() * 0.016), -0.05 + rand() * 0.06, 0, TAU); pen.fill();
   }
-  // Mountains, range behind range, snow on the far ones and the suns on their right shoulders.
-  const ridge = (seed, base, high, rough) => {
+  // Mountains, range behind range, each a crag with a face to the suns and one from them, snow on the
+  // far ones to where it can lie.
+  const crag = (x, top, foot, half, seed, [dark, lit, white, blue]) => {
     const own = dice(seed);
-    const waves = Array.from({ length: 7 }, (_, k) => [2 ** k * 1.3, own() * 9, 1 / 1.75 ** k]);
-    return (s) => base - high * (0.5 + 0.5 * waves.reduce((sum, [f, p, a]) => sum + a * (1 - 2 * Math.abs(((s * f + p) % 1 + 1) % 1 - 0.5)) * rough, 0) - 0.55);
-  };
-  for (const [seed, base, high, rough, body, lit, snow] of [[3, 0.55, 0.32, 0.9, '#7C4650', '#C27A5E', '#F6E2D2'], [8, 0.6, 0.2, 0.8, '#5A2E3A', '#9C4E3C', null], [15, 0.64, 0.1, 0.7, '#42202A', '#7A3026', null]]) {
-    const top = ridge(seed, h * base, h * high, rough);
-    pen.fillStyle = body;
-    pen.beginPath();
-    pen.moveTo(0, h);
-    for (let x = 0; x <= w; x += 4) pen.lineTo(x, top(x / w));
-    pen.lineTo(w, h);
-    pen.fill();
-    for (let x = 0; x < w; x += 4) {
-      const [a, b] = [top(x / w), top((x + 6) / w)];
-      if (b > a) { pen.fillStyle = lit; pen.globalAlpha = 0.6; pen.fillRect(x, a, 5, h * high * (0.16 + 0.2 * ((x * 7) % 13) / 13)); pen.globalAlpha = 1; }
-      if (snow && a < h * (base - high * 0.4)) { pen.fillStyle = b > a ? snow : '#B49AA8'; pen.fillRect(x, a - 1, 5, h * 0.012 + ((x * 11) % 17) * h * 0.0014 + (h * (base - high * 0.4) - a) * 0.62); }
+    const lean = (own() - 0.5) * half * 0.5;
+    const edge = (side) => Array.from({ length: 9 }, (_, k) => { const t = k / 8; return [x + side * half * t ** 1.15 + (k ? (own() - 0.5) * half * 0.16 : 0), top + (foot - top) * (t + (k && k < 8 ? (own() - 0.5) * 0.09 : 0))]; });
+    const [left, right] = [edge(-1), edge(1)];
+    const spine = Array.from({ length: 9 }, (_, k) => [x + lean * (k / 8) + (k ? (own() - 0.5) * half * 0.22 : 0), top + ((foot - top) * k) / 8]);
+    const face = (color, a, b) => { pen.fillStyle = color; pen.beginPath(); for (const q of a) pen.lineTo(...q); for (const q of b.slice().reverse()) pen.lineTo(...q); pen.fill(); };
+    face(dark, left, spine);
+    face(lit, spine, right);
+    if (white) {
+      const cap = 3 + Math.floor(own() * 2);
+      const ragged = (list, other) => { const a = list.slice(0, cap); const b = other.slice(0, cap - 1); const [p, q] = [a.at(-1), b.at(-1)]; return [...a, ...Array.from({ length: 5 }, (_, k) => { const t = (k + 1) / 6; return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t + (k % 2 ? -1 : 1) * (foot - top) * 0.07 * own()]; }), ...b.slice().reverse()]; };
+      for (const [color, list, other] of [[blue, left, spine], [white, right, spine]]) { pen.fillStyle = color; pen.beginPath(); for (const q of ragged(list, other)) pen.lineTo(...q); pen.fill(); }
+      // Snow in the gullies under it.
+      pen.lineCap = 'round';
+      for (let k = 0; k < 16; k += 1) { const t = 0.3 + own() * 0.4; const side = own() < 0.5 ? -1 : 1; const at = [x + side * half * t * own() * 0.9, top + (foot - top) * t]; pen.strokeStyle = side > 0 ? white : blue; pen.globalAlpha = 0.65; pen.lineWidth = h * (0.0015 + own() * 0.003); pen.beginPath(); pen.moveTo(...at); pen.lineTo(at[0] + side * half * 0.08 * own(), at[1] + (foot - top) * (0.05 + own() * 0.13)); pen.stroke(); pen.globalAlpha = 1; }
     }
-  }
+  };
+  const far = ['#6E4250', '#B87862', '#FBEBDA', '#B8A2B4'];
+  for (const [x, top, half] of [[0.27, 0.43, 0.1], [0.5, 0.4, 0.1], [0.62, 0.44, 0.09], [0.985, 0.38, 0.13], [0.17, 0.37, 0.12], [0.42, 0.45, 0.09], [0.79, 0.4, 0.11], [0.055, 0.28, 0.14], [0.885, 0.29, 0.13]]) crag(w * x, h * top, h * 0.62, w * half, Math.round(x * 997), far);
+  for (const [x, top, half] of [[0.02, 0.5, 0.14], [0.2, 0.53, 0.12], [0.38, 0.55, 0.12], [0.56, 0.54, 0.12], [0.71, 0.52, 0.12], [0.86, 0.5, 0.13], [1.0, 0.49, 0.12]]) crag(w * x, h * top, h * 0.68, w * half, Math.round(x * 551) + 9, ['#4E2632', '#8E4436']);
   const haze = pen.createLinearGradient(0, h * 0.5, 0, h * 0.68);
   haze.addColorStop(0, 'rgba(246,170,96,0)');
   haze.addColorStop(1, 'rgba(246,170,96,0.5)');
@@ -962,7 +965,7 @@ export function tufted(material, tall, cell = 0.0062) {
         vec2 wide = fwidth(at);
         float fine = 1.0 - smoothstep(0.3, 0.85, max(wide.x, wide.y));
         float tuft = pileHash(floor(at));
-        float thin = 0.42 * smoothstep(0.5, 0.86, pileNoise(vPile.xz * 1.9 + 4.0));
+        float thin = 0.3 * smoothstep(0.5, 0.86, pileNoise(vPile.xz * 1.9 + 4.0));
         float tip = (1.0 - 0.34 * tuft * fine) * (1.0 - thin);
         vec2 off = fract(at) - 0.5 + vec2(0.1, 0.16) * up;
         if (up > 0.01 && (up > tip + 0.02 || length(off) > mix(2.0, mix(0.74, 0.44, up / tip), fine))) discard;
@@ -979,6 +982,14 @@ export function pileOf(wide, deep, tall, layers, crop = 0) {
     for (const [s, t] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) { position.push((s - 0.5) * wide, y, (t - 0.5) * deep); normal.push(0, 1, 0); uv.push(crop + s * (1 - 2 * crop), 1 - crop - t * (1 - 2 * crop)); }
   }
   return shapeOf(position, normal, uv);
+}
+
+// The cord a rug's edge is overcast with, all round it, half [x, z], as high as its pile.
+export function overcast(rug, rx, rz, tall, color) {
+  if (LOW) return;
+  const cord = new THREE.Mesh(moulding([[0.006, 0], [0.009, tall * 0.55], [0.002, tall * 1.08], [-0.009, tall * 1.04]], [[-rx, rz], [rx, rz], [rx, -rz], [-rx, -rz]], true), worn(std(color, { rough: 0.95, flat: false }), { grime: 0.4, relief: 0.5, scale: 9 }));
+  cord.name = 'tardis-library-cord';
+  rug.add(cord);
 }
 
 // A rug's fringe, a woven band and knotted tassels lying every way they were last trodden.
@@ -1303,7 +1314,7 @@ export function fireplace(room, m) {
     iron: std('#2A2624', { rough: 0.45, metal: 0.5, flat: false }),
     gilt: bumped(mapped(drawGilt(gilded), 1024, 256, { roughness: 0.34, metalness: 0.6 }), gilded, 2.6, true),
     pierced: mapped(drawPierced, 512, 128, { roughness: 0.3, metalness: 0.7, alphaTest: 0.5, side: THREE.DoubleSide }),
-    copper: std('#A85A34', { rough: 0.3, metal: LOW ? 0.3 : 0.85, flat: false, emissive: '#5A2410', ei: 0.3 }),
+    copper: std('#8E4A2A', { rough: 0.26, metal: LOW ? 0.3 : 0.95, flat: false, emissive: '#3A160A', ei: 0.2 }),
   };
   k.stone.map.wrapS = k.stone.map.wrapT = THREE.RepeatWrapping;
   k.gilt.map.wrapS = k.gilt.map.wrapT = THREE.RepeatWrapping;
@@ -1333,7 +1344,7 @@ export function fireplace(room, m) {
   worn(k.iron, { grime: 0.3, relief: 0.2, mirror: 0.5 });
   worn(k.gilt, { grime: 0.3, relief: 0.04, mirror: 0.8 });
   worn(k.pierced, { grime: 0.15, relief: 0, mirror: 0.7 });
-  worn(k.copper, { grime: 0.25, relief: 0.3, mirror: 1 });
+  worn(k.copper, { grime: 0.35, relief: 0.45, mirror: 1.3 });
   for (const [name, power] of [['stone', 0.2], ['carve', 0.2], ['slate', 0.8], ['tile', 0.85], ['brick', 1.2], ['back', 1.1], ['bark', 0.6], ['timber', 0.6], ['ash', 0.5], ['iron', 1.2], ['pierced', 0.8], ['copper', 0.7]]) fireLit(k[name], now, FIRE_AT, power);
 
   // Stone laid by where it stands: [w, h, d] with its middle at 'at', its edges eased.
@@ -1473,14 +1484,14 @@ function fuel(group, pile, k, m, time) {
   }
   for (const [y, z] of [[0.17, 0.47], [0.125, 0.4], [0.125, 0.3], [0.125, 0.2]]) pile.put(k.iron, limb([[-0.32, y, z], [0, y, z], [0.32, y, z]], 0.0075, 1, 6), [0, 0, 0]);
   // Logs, each with a bend and knots of its own.
-  const log = (a, b, r, seed, burnt) => {
+  const log = (a, b, r, seed, burnt, sides = 12) => {
     const own = dice(seed);
     const waves = Array.from({ length: 5 }, () => [2 + Math.floor(own() * 4), own() * TAU, 1 + own() * 5, 0.03 + own() * 0.05]);
     const bend = [0, 1, 2].map(() => (own() - 0.5) * r * 0.7);
     const mid = a.map((v, i) => (v + b[i]) / 2 + bend[i]);
-    pile.put(k.bark, limb([a, mid, b], (s, t) => r * (1 - 0.12 * s) * (1 + waves.reduce((sum, [n, p, f, d]) => sum + d * Math.sin(t * n + p + s * f), 0)), 7, 12, { cap: [0.875, burnt ? 0.25 : 0.75, 0.115], span: [0.02, 0.73] }), [0, 0, 0]);
+    pile.put(k.bark, limb([a, mid, b], (s, t) => r * (1 - 0.12 * s) * (1 + waves.reduce((sum, [n, p, f, d]) => sum + d * Math.sin(t * n + p + s * f), 0)), 7, sides, { cap: [0.875, burnt ? 0.25 : 0.75, 0.115], span: [0.02, 0.73] }), [0, 0, 0]);
   };
-  log([-0.42, 0.245, 0.19], [0.41, 0.25, 0.2], 0.074, 3, true);
+  log([-0.42, 0.245, 0.19], [0.41, 0.25, 0.2], 0.074, 3, true, 9);
   log([-0.38, 0.228, 0.37], [0.4, 0.232, 0.355], 0.058, 8, true);
   log([-0.31, 0.35, 0.31], [0.35, 0.372, 0.24], 0.054, 14, false);
   log([-0.24, 0.43, 0.3], [0.16, 0.395, 0.215], 0.036, 21, false);
@@ -1496,7 +1507,7 @@ function fuel(group, pile, k, m, time) {
   };
   for (let i = 0; i < 24; i += 1) { const a = i * 2.4; const d = Math.sqrt((i + 0.5) / 24); lump(Math.cos(a) * d * 0.3, 0.1 + (1 - d) * 0.05, 0.3 + Math.sin(a) * d * 0.13, 0.029 + rand() * 0.018, i % 11 === 10 ? k.timber : k.ember); }
   const heapAt = (x, z) => 0.0515 + 0.05 * Math.exp(-((x / 0.3) ** 2) - ((z - 0.3) / 0.12) ** 2) * (1 + 0.24 * Math.sin(x * 31 + z * 17) + 0.18 * Math.sin(x * 67 - z * 43));
-  const ash = new THREE.PlaneGeometry(1.24, 0.5, 14, 6).rotateX(-Math.PI / 2).translate(0, 0, 0.31);
+  const ash = new THREE.PlaneGeometry(1.24, 0.5, 12, 5).rotateX(-Math.PI / 2).translate(0, 0, 0.31);
   for (let i = 0, p = ash.attributes.position; i < p.count; i += 1) p.setY(i, heapAt(p.getX(i), p.getZ(i)));
   ash.computeVertexNormals();
   pile.put(k.ash, ash, [0, 0, 0]);
@@ -1585,7 +1596,7 @@ function mantelpiece(group, pile, k, m) {
   for (const [x, zz, tall] of [[-0.99, z, 0.15], [-0.865, z + 0.045, 0.075], [1.0, z + 0.01, 0.11]]) {
     pile.put(m.polish, turned(stick, 10), [x, y, zz]);
     pile.put(m.wax, turned([[0.0125, 0], [0.0125, tall * 0.96], [0.009, tall], [0, tall - 0.004]], 9), [x, y + 0.222, zz]);
-    for (let i = 0; i < 3; i += 1) { const a = rand() * TAU; const long = tall * (0.3 + rand() * 0.5); pile.put(m.wax, limb([[0, 0, 0], [0.001, -long * 0.6, 0], [0, -long, 0]], (s) => 0.0032 + s * 0.0016, 1, 4), [x + Math.cos(a) * 0.012, y + 0.222 + tall * 0.97, zz + Math.sin(a) * 0.012]); }
+    for (let i = 0; i < 2; i += 1) { const a = rand() * TAU; const long = tall * (0.3 + rand() * 0.5); pile.put(m.wax, limb([[0, 0, 0], [0.001, -long * 0.6, 0], [0, -long, 0]], (s) => 0.0032 + s * 0.0016, 1, 4), [x + Math.cos(a) * 0.012, y + 0.222 + tall * 0.97, zz + Math.sin(a) * 0.012]); }
     pile.put(m.iron, new THREE.CylinderGeometry(0.0011, 0.0011, 0.012, 4), [x, y + 0.222 + tall + 0.004, zz]);
     const flame = new THREE.Mesh(turned([[0, 0], [0.0042, 0.006], [0.0052, 0.013], [0.0034, 0.026], [0, 0.044]], 8), candleFlame);
     flame.position.set(x, y + 0.222 + tall + 0.004, zz);
@@ -1660,7 +1671,7 @@ function mantelpiece(group, pile, k, m) {
   pile.put(china, body, jug);
   pile.put(china, limb([[0.028, 0.132, 0], [0.066, 0.128, 0], [0.07, 0.09, 0], [0.046, 0.05, 0]], 0.0052, 7, 6), jug);
   const grass = std('#7A2A16', { rough: 0.8, flat: false, side: THREE.DoubleSide, emissive: '#4A1408', ei: 0.3 });
-  const silver = std('#C8CCC8', { rough: 0.35, metal: 0.4, flat: false, side: THREE.DoubleSide, emissive: '#6A6A62', ei: 0.35 });
+  const silver = std('#8E9088', { rough: 0.5, metal: 0.3, flat: false, side: THREE.DoubleSide, emissive: '#3A3A34', ei: 0.3 });
   for (let i = 0; i < 24; i += 1) {
     const a = rand() * TAU;
     const [lean, long] = [0.03 + rand() * 0.1, 0.13 + rand() * 0.13];
@@ -1670,7 +1681,7 @@ function mantelpiece(group, pile, k, m) {
     const steps = leafy ? 1 : 3;
     const side = [-Math.sin(a), 0, Math.cos(a)];
     for (let q = 0; q < steps; q += 1) { const [s0, s1] = [q / steps, (q + 1) / steps]; const wide = (s) => (leafy ? 0.0012 : 0.0036 * (1 - s) + 0.0004); const [p0, p1] = [blade(s0), blade(s1)]; const e = (p, w2, d) => p.map((v, x) => v + side[x] * w2 * d); position.push(...e(p0, wide(s0), -1), ...e(p0, wide(s0), 1), ...e(p1, wide(s1), 1), ...e(p0, wide(s0), -1), ...e(p1, wide(s1), 1), ...e(p1, wide(s1), -1)); }
-    if (leafy) for (let q = 3; q < 9; q += 1) { const p = blade(q / 8); const turn = q * 2.4 + a; const [dx, dz] = [Math.cos(turn), Math.sin(turn)]; position.push(...p, p[0] + dx * 0.014 - dz * 0.006, p[1] + 0.01, p[2] + dz * 0.014 + dx * 0.006, p[0] + dx * 0.03, p[1] + 0.006, p[2] + dz * 0.03, ...p, p[0] + dx * 0.03, p[1] + 0.006, p[2] + dz * 0.03, p[0] + dx * 0.014 + dz * 0.006, p[1] + 0.01, p[2] + dz * 0.014 - dx * 0.006); }
+    if (leafy) for (let q = 4; q < 9; q += 1) { const p = blade(q / 8); const turn = q * 2.4 + a; const [dx, dz] = [Math.cos(turn), Math.sin(turn)]; position.push(...p, p[0] + dx * 0.011 - dz * 0.0045, p[1] + 0.008, p[2] + dz * 0.011 + dx * 0.0045, p[0] + dx * 0.024, p[1] + 0.002, p[2] + dz * 0.024, ...p, p[0] + dx * 0.024, p[1] + 0.002, p[2] + dz * 0.024, p[0] + dx * 0.011 + dz * 0.0045, p[1] + 0.008, p[2] + dz * 0.011 - dx * 0.0045); }
     const shape = shapeOf(position, new Array(position.length).fill(0), new Array((position.length / 3) * 2).fill(0));
     shape.computeVertexNormals();
     pile.put(leafy ? silver : grass, shape, jug);
@@ -1744,6 +1755,7 @@ export function fireside(room, m, fire) {
   rug.position.set(HEARTHRUG.at[0], 0.006, HEARTHRUG.at[1]);
   rug.rotation.y = HEARTHRUG.turn;
   floor.add(rug);
+  overcast(rug, rx, rz, tall, '#4A1610');
   if (!LOW) fringed(rug, rx, rz, 0.09, 71);
   sideTable(floor, m);
   standingLamp(floor, m);
@@ -1777,7 +1789,7 @@ function sideTable(floor, m) {
   const wood = m.joinery;
   const top = 0.585;
   // The top, dished, its rim scalloped.
-  const crust = turned([[0.02, -0.02], [r - 0.03, -0.012], [r - 0.004, -0.004], [r, 0.006], [r - 0.004, 0.016], [r - 0.012, 0.017], [r - 0.02, 0.009], [r - 0.028, 0.004], [0, 0.004]], 32);
+  const crust = turned([[r - 0.03, -0.014], [r - 0.003, -0.004], [r, 0.007], [r - 0.006, 0.0165], [r - 0.014, 0.015], [r - 0.026, 0.004], [0, 0.004]], 48);
   for (let i = 0, p = crust.attributes.position; i < p.count; i += 1) { const [a, d] = [Math.atan2(p.getX(i), p.getZ(i)), Math.hypot(p.getX(i), p.getZ(i))]; if (d > r - 0.03) { const k = 1 - 0.034 * Math.abs(Math.sin(a * 4)) ** 3; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } }
   for (let i = 0, { position: p, uv } = crust.attributes; i < p.count; i += 1) uv.setXY(i, p.getX(i) * 0.9 + 0.3, p.getZ(i) * 1.4 + 0.2);
   pile.put(wood, crust, [x, top, z], [0, 0.5, 0]);
@@ -1797,8 +1809,8 @@ function sideTable(floor, m) {
   worn(china, { grime: 0.08, relief: 0, mirror: 0.7 });
   const pot = (profile, sides, at, high, band = [0, 1], turn = [0, 0, 0]) => { const shape = turned(profile, sides); const lo = Math.min(...profile.map((p) => p[1])); for (let i = 0, uv = shape.attributes.uv; i < uv.count; i += 1) uv.setY(i, band[0] + ((uv.getY(i) - lo) / high) * (band[1] - band[0])); pile.put(china, shape, at, turn); };
   const cup = [x + 0.1, y, z - 0.09];
-  pot([[0, 0.004], [0.036, 0.003], [0.056, 0.008], [0.074, 0.017], [0.077, 0.019], [0.074, 0.021], [0.054, 0.012], [0, 0.007]], 20, cup, 0.021, [0.76, 1]);
-  pot([[0.02, 0.008], [0.021, 0.013], [0.03, 0.024], [0.039, 0.045], [0.0425, 0.066], [0.0405, 0.0665], [0.036, 0.042], [0, 0.02]], 20, cup, 0.0665);
+  pot([[0, 0.004], [0.036, 0.003], [0.056, 0.008], [0.074, 0.017], [0.077, 0.019], [0.074, 0.021], [0.054, 0.012], [0, 0.007]], 26, cup, 0.021, [0.76, 1]);
+  pot([[0.02, 0.008], [0.021, 0.013], [0.03, 0.024], [0.039, 0.045], [0.0425, 0.066], [0.0405, 0.0665], [0.036, 0.042], [0, 0.02]], 26, cup, 0.0665);
   pile.put(china, limb([[0.04, 0.056, 0], [0.06, 0.06, 0], [0.066, 0.044, 0], [0.053, 0.03, 0], [0.034, 0.028, 0]], 0.0032, 7, 6), cup, [0, -0.7, 0]);
   pile.put(m.tea, new THREE.CircleGeometry(0.0385, 14).rotateX(-Math.PI / 2), [cup[0], cup[1] + 0.056, cup[2]]);
   pile.put(m.polish, limb([[-0.05, 0.021, 0.03], [0, 0.019, 0.046], [0.05, 0.023, 0.04]], (s) => 0.0016 + 0.0008 * s, 3, 4), cup);

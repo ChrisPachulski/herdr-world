@@ -12,7 +12,7 @@ import { LEVEL, LIBRARY, AREAS, DOORWAYS, SHELFSTAIR, STACKS, TABLE, SHELFLADDER
 import { wear, cheaperLamps, occlude, palette } from '../../../../storyboard/shipkit.js';
 import { pools, LOW } from './glowing.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
-import { fireplace, fireside, burn, tufted, pileOf, fringed } from './fireside.js';
+import { fireplace, fireside, burn, tufted, pileOf, fringed, overcast } from './fireside.js';
 import { deskTop, deskStuff, leftOpen, turnOrrery } from './desk.js';
 
 const [CX, CZ] = LIBRARY.at;
@@ -2983,16 +2983,33 @@ palette('tardis-aisle', { sky: new THREE.Color('#E8A868').multiplyScalar(1.3), g
 const READING = 4.2;                                // the reading lamps' light on the table and round it, when lit
 const HIGH = 6.0;                                   // the chandelier's lamp, at rest
 
+// Whether a point of the floor, as the page places it, lies under one of the rugs, each turned as it is.
+const ON_RUGS = (() => {
+  const f = (value) => value.toFixed(4);
+  const rugs = [[TABLE.at, TABLE.turn, RUG], [HEARTHRUG.at, HEARTHRUG.turn, HEARTHRUG.half]];
+  return `bool onRugs(vec2 p) {
+    ${rugs.map(([[x, z], turn, [hx, hz]]) => `{ vec2 d = p - vec2(${f(x)}, ${f(z)}); if (abs(d.x * ${f(Math.cos(turn))} - d.y * ${f(Math.sin(turn))}) < ${f(hx)} && abs(d.x * ${f(Math.sin(turn))} + d.y * ${f(Math.cos(turn))}) < ${f(hz)}) return true; }`).join('\n    ')}
+    return false;
+  }`;
+})();
+// Light painted on the boards goes under the rugs that lie on them: over the pile it would be a fog.
+function underRugs(meshes) {
+  for (const { material } of meshes) {
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', () => '#include <common>\nvarying vec3 seen;').replace('#include <project_vertex>', () => '#include <project_vertex>\nseen = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', () => '#include <common>\nvarying vec3 seen;\n' + ON_RUGS).replace('#include <map_fragment>', () => '#include <map_fragment>\nif (seen.y < ' + (LEVEL + 0.018).toFixed(4) + ' && seen.y > ' + (LEVEL - 0.1).toFixed(4) + ' && onRugs(seen.xz)) discard;');
+    };
+    material.customProgramCacheKey = () => 'tardis-library-under-rugs';
+  }
+  return meshes;
+}
+
 // The polish on the boards: over the floor, but for the rugs, each lamp of `lamps` ([x, y, z,
 // strength]) mirrored as a soft streak drawn out toward the eye, brighter at a glancing look, and
 // broken a little board by board. Added over the boards, so the lamps and the chandelier read
 // reflected in them as they do in the target. Not at the lowest graphics level.
 function sheen(room, lamps) {
   if (LOW) return [];
-  const f = (value) => value.toFixed(3);
-  const [tx, tz] = TABLE.at;
-  const [cs, sn] = [Math.cos(TABLE.turn), Math.sin(TABLE.turn)];
-  const rugs = [[HEARTHRUG.at[0] - HEARTHRUG.half[0], HEARTHRUG.at[1] - HEARTHRUG.half[1], HEARTHRUG.at[0] + HEARTHRUG.half[0], HEARTHRUG.at[1] + HEARTHRUG.half[1]]];
   const material = new THREE.ShaderMaterial({
     uniforms: { lamps: { value: lamps.map((l) => new THREE.Vector4(...l)) } },
     vertexShader: `
@@ -3006,12 +3023,10 @@ function sheen(room, lamps) {
     fragmentShader: `
       uniform vec4 lamps[${lamps.length}];
       varying vec3 seen;
+      ${ON_RUGS}
       float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
       void main() {
-        ${rugs.map(([x0, z0, x1, z1]) => `if (seen.x > ${f(x0)} && seen.x < ${f(x1)} && seen.z > ${f(z0)} && seen.z < ${f(z1)}) discard;`).join('\n        ')}
-        // The table's rug, turned with the table.
-        vec2 onRug = seen.xz - vec2(${f(tx)}, ${f(tz)});
-        if (abs(onRug.x * ${f(cs)} - onRug.y * ${f(sn)}) < ${f(RUG[0])} && abs(onRug.x * ${f(sn)} + onRug.y * ${f(cs)}) < ${f(RUG[1])}) discard;
+        if (onRugs(seen.xz)) discard;
         vec3 v = normalize(cameraPosition - seen);
         vec3 r = vec3(-v.x, v.y, -v.z);
         vec2 across = normalize(vec2(-r.z, r.x));
@@ -3320,6 +3335,7 @@ export function build({ scene, zones, mats }) {
   rug.position.set(0, LEVEL + 0.006, 0);
   rug.name = 'tardis-library-rug';
   desk.add(rug);
+  overcast(rug, RUG[0], RUG[1], 0.011, '#3A1C18');
   if (!LOW) fringed(rug, RUG[0], RUG[1], 0.1, 29);
   farAisle(room, m);
   const climb = ladder(room, m);
@@ -3376,7 +3392,7 @@ export function build({ scene, zones, mats }) {
     ...lit.map((at) => [...at, 0.5]),
     ...m.lamps.map((at) => [...at, 0.25]),
   ]);
-  const painted = [...m.pools.done(room), ...m.warm.done(room), ...fire.spill, ...shine];
+  const painted = [...underRugs(m.pools.done(room)), ...m.warm.done(room), ...fire.spill, ...shine];
   occlude(room, { skip: [climb, ball, ...top.spheres.arms.map(({ group }) => group), ...painted], only: (mesh) => !mesh.userData.aisle, cell: 0.08 });
   cheaperLamps(room);
   const parts = { flasks, ball, climb, lamps, reading, hearth, fire, orrery: top.spheres, dark: false, high, base: high.color.clone(), warm: reading.color.clone() };
