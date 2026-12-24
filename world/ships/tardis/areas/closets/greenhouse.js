@@ -18,9 +18,10 @@ const NAVE = 5.5;                                     // how far in the open hei
 const END = 14.5;                                     // the hall's far wall
 const SPRING = 2.6;                                   // where the vault springs from the walls
 const RISE = 3.6;
-const STAIR = { x: 3.13, half: 0.73, from: 1.9, to: 7.5, steps: 26 };
+const STAIR = { x: 3.13, half: 0.73, from: 2.2, to: 7.65, steps: 26 };
 const EDGE = { front: 2.24, wing: -2.56, end: 3.94 }; // the gallery's railings: along its front, down its wing, across the wing's end
-const POOL = { at: [0.5, 10.5], r: 1.72, y: LOW + 0.4 };
+const CUT = 2.35;                                     // a corridor's round wall stands in the gallery's near right corner: a wall goes across it there, along x - d = CUT
+const POOL = { at: [0.5, 10.7], r: 1.63, y: LOW + 0.4 };
 const ROCK = { at: [-2.75, 5.12] };
 const EYE = { y: 2.35, r: 1.75 };                     // the great window's ring over the hall's girder, and the circles in it: x, y from its middle, radius, glass
 const WORDS = [[-0.62, 0.52, 0.62, '#FFB040'], [0.74, 0.44, 0.44, '#3CC8C0'], [0.16, -0.78, 0.55, '#FF8A3A'], [-0.98, -0.44, 0.3, '#48D0B8'], [0.94, -0.44, 0.26, '#FFD060'], [0.1, 0.08, 0.2, '#FF5A40'], [0.1, 1.12, 0.2, '#48D0B8']];
@@ -36,16 +37,23 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 ///////////////
 
 // The floors, as plan.js has them, for the leaves to keep out of the way of.
-const box = (x, d, cx, cd, a, b) => { const [p, q] = [Math.abs(x - cx) - a, Math.abs(d - cd) - b]; return Math.hypot(Math.max(p, 0), Math.max(q, 0)) + Math.min(Math.max(p, q), 0); };
+const box = (x, d, cx, cd, a, b) => { const p = Math.abs(x - cx) - a; const q = Math.abs(d - cd) - b; return p > 0 && q > 0 ? Math.sqrt(p * p + q * q) : Math.max(p, q); };
 const STANDS = [[-2.75, 4.75, 1.25, 1.85], [2.55, 4.95, 2.45, 1.75], [3.8, 1.85, 1.2, 1.35], [-0.7, 0.8, 3.3, 0.35], [-3.45, 10.55, 0.55, 3.95], [4.5, 8.45, 0.5, 1.75], [4.6, 12.05, 0.4, 1.85], [0.5, 14.25, 4.5, 0.25]];
-const hallWalk = (x, d) => Math.max(box(x, d, 0.5, 7.5, 4.14, 6.6), -(Math.hypot(x - POOL.at[0], d - POOL.at[1]) - 2.0 - CLEAR), ...STANDS.map((s) => CLEAR - box(x, d, ...s)));
-const galleryWalk = (x, d) => Math.min(box(x, d, 0, 1.4, 3.5, 0.44), box(x, d, -3.23, 2.6, 0.27, 0.94));
-const stairWalk = (x, d) => box(x, d, STAIR.x, 4.6, 0.36, 2.9);
+const hallWalk = (x, d) => {
+  const off = x - POOL.at[0];
+  const on = d - POOL.at[1];
+  let s = Math.max(box(x, d, 0.5, 7.5, 4.14, 6.6), 1.9 + CLEAR - Math.sqrt(off * off + on * on));
+  for (const [cx, cd, a, b] of STANDS) s = Math.max(s, CLEAR - box(x, d, cx, cd, a, b));
+  return s;
+};
+const galleryWalk = (x, d) => Math.min(Math.max(box(x, d, 0, 1.4, 3.5, 0.44), (x - d - CUT) / Math.SQRT2 + CLEAR), box(x, d, -3.23, 2.6, 0.27, 0.94));
+const stairWalk = (x, d) => box(x, d, STAIR.x, 4.675, 0.36, 2.975);
 const NEED = 0.43;
 // Moves a point of a leaf out of the walker's way, and says how far it had to go.
+const FLOORS = [[hallWalk, () => LOW], [galleryWalk, () => 0], [stairWalk, stairY]];
 function giveWay(v) {
   let moved = 0;
-  for (const [walk, floor] of [[hallWalk, () => LOW], [galleryWalk, () => 0], [stairWalk, stairY]]) {
+  for (const [walk, floor] of FLOORS) {
     for (let k = 0; k < 5; k += 1) {
       const up = v.y - floor(-v.z);
       if (up < 0.4 || up > 2.12) break;
@@ -331,9 +339,9 @@ vec3 sunAt(vec3 p, vec3 n) {
 }
 vec3 heaven(vec3 d) {
   float s = max(dot(d, sunWay), 0.0);
-  vec3 c = mix(vec3(1.12, 0.86, 0.58), vec3(0.62, 0.74, 0.76), smoothstep(-0.05, 0.42, d.y));
-  c = mix(c, vec3(0.24, 0.44, 0.62), smoothstep(0.3, 1.0, d.y));
-  c += vec3(1.0, 0.66, 0.34) * (pow(s, 5.0) * 0.55 + pow(s, 40.0) * 0.9);
+  vec3 c = mix(vec3(1.50, 1.02, 0.56), vec3(0.38, 0.56, 0.64), smoothstep(-0.02, 0.40, d.y));
+  c = mix(c, vec3(0.17, 0.36, 0.52), smoothstep(0.35, 1.0, d.y));
+  c += vec3(1.0, 0.66, 0.34) * (pow(s, 5.0) * 0.55 + pow(s, 40.0) * 1.8);
   return c;
 }
 // What a polished thing sees along r from p: the sky where the way there is clear, else the green dark.
@@ -397,7 +405,7 @@ const KIND = {
     float gone = smoothstep(0.795, 0.835, worn);
     float lift = smoothstep(0.75, 0.795, worn) - gone;
     float run = smoothstep(0.55, 0.95, drip) * smoothstep(0.52, 0.76, worn);
-    vec3 rust = mix(vec3(0.045, 0.017, 0.009), vec3(0.21, 0.080, 0.028), fine * 0.5 + fleck * 0.5);
+    vec3 rust = mix(vec3(0.045, 0.017, 0.009), vec3(0.17, 0.070, 0.028), fine * 0.5 + fleck * 0.5);
     vec3 paint = diffuseColor.rgb * (0.55 + 0.6 * mid) * (1.0 + 0.4 * lift);
     paint = mix(paint, vec3(0.20, 0.085, 0.032), run * 0.75);
     paint = mix(paint, vec3(0.05, 0.07, 0.025), smoothstep(0.5, 0.9, rise) * 0.3 * smoothstep(0.4, 0.7, noise(P * 7.0)));
@@ -413,7 +421,8 @@ const KIND = {
     float fine = noise(P * 61.0);
     float hole = smoothstep(0.66, 0.86, pits * 0.55 + noise(P * 37.0) * 0.25 + mid * 0.2);
     vec3 stone = mix(vec3(0.10, 0.098, 0.082), vec3(0.30, 0.285, 0.235), big * 0.5 + mid * 0.5) * (0.75 + 0.4 * fine);
-    stone *= (1.0 - 0.5 * hole) * (0.72 + 0.56 * noise(P * 131.0) * near + 0.28 * (1.0 - near));
+    float crack = smoothstep(0.045, 0.0, abs(noise(P * vec3(2.1, 3.3, 2.1) + 3.0) - 0.5 + 0.10 * (mid - 0.5))) * near;
+    stone *= (1.0 - 0.5 * hole) * (1.0 - 0.62 * crack) * (0.72 + 0.56 * noise(P * 131.0) * near + 0.28 * (1.0 - near));
     float fall = exp(-pow(length(P.xz - vec2(${(ROCK.at[0] + 0.25).toFixed(2)}, ${(-ROCK.at[1] + 0.9).toFixed(2)})) / 0.62, 2.0));
     float wet = clamp(fall * 1.1 + smoothstep(${(LOW + 0.7).toFixed(2)}, ${(LOW + 0.1).toFixed(2)}, P.y), 0.0, 1.0);
     float green = smoothstep(0.35, 0.75, rise * 0.75 + big * 0.62 - 0.06 + 0.34 * mid) * (1.0 - fall * 0.7);
@@ -421,7 +430,19 @@ const KIND = {
     stone *= mix(1.0, 0.34, wet);
     diffuseColor.rgb = mix(stone, moss, green * 0.92) * diffuseColor.rgb;
     roughnessFactor = mix(mix(0.92, 0.46, wet), 0.97, green);
-    normal = dented(normal, (mid * 0.022 + pits * 0.008 - hole * 0.010 + fine * 0.005 * near + noise(P * 131.0) * 0.0022 * near + green * (fine * 0.006 + 0.010)) * near);`,
+    normal = dented(normal, (big * 0.050 - crack * 0.016 + mid * 0.022 + pits * 0.008 - hole * 0.010 + fine * 0.005 * near + noise(P * 131.0) * 0.0022 * near + green * (fine * 0.006 + 0.010)) * near);
+    // Small lights live in the grotto's dark: discs of them in rings, breathing.
+    float dim = smoothstep(-1.75, -1.35, P.z) * smoothstep(-1.2, -2.0, P.y) * (1.0 - smoothstep(0.02, 0.22, airAt(P + vec3(0.0, 0.0, -0.3)).g * sunAt(P, vec3(0.0)).g));
+    if (dim > 0.01) {
+      vec3 cell = floor(P * 7.0);
+      vec3 own = vec3(noise(cell * 1.7 + 0.5), noise(cell * 2.3 + 9.5), noise(cell * 3.1 + 4.5));
+      float d = length((fract(P * 7.0) - 0.12 - 0.76 * own) / 7.0);
+      float size = 0.006 + 0.020 * own.y * own.y;
+      float disc = smoothstep(size, size * 0.72, d) * (0.35 + 0.65 * smoothstep(size * 0.45, size * 0.8, d)) + 0.10 * exp(-d * 34.0);
+      float herd = smoothstep(0.50, 0.68, noise(P * 1.5 + 21.0));
+      vec3 ink = mix(vec3(0.10, 0.95, 0.80), vec3(0.55, 0.22, 1.0), smoothstep(-0.6, 0.9, P.x + 1.6 * (own.z - 0.5)));
+      totalEmissiveRadiance += ink * disc * herd * step(0.42, own.x) * dim * (0.55 + 0.45 * sin(breeze * 0.8 + own.x * 40.0)) * 1.5;
+    }`,
   // Flags: wet where they are dished, moss in the joints and against the beds.
   flag: `
     float d = P.z < 0.0 ? -P.z : 0.0;
@@ -447,7 +468,36 @@ const KIND = {
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.39, 0.33) * (0.7 + 0.5 * fine), smoothstep(0.68, 0.92, b * 0.6 + a * 0.5) * 0.5);
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.026, 0.045, 0.008), vec3(0.095, 0.125, 0.026), fine), green * 0.85);
     roughnessFactor = mix(roughnessFactor, 0.97, green);
-    normal = dented(normal, green * fine * 0.006);`,
+    float near = clamp(1.4 - step_ * 90.0, 0.0, 1.0);
+    float grit = noise(P * 137.0) * near + 0.5 * (1.0 - near);
+    diffuseColor.rgb *= 0.80 + 0.40 * grit;
+    vec2 from = P.xz - vec2(${POOL.at[0].toFixed(1)}, ${(-POOL.at[1]).toFixed(1)});
+    float cut = 0.0;
+    if (dot(from, from) < 3.7 && P.z < -8.0) {
+      float r = length(from);
+      float a = atan(from.y, from.x) / 6.2832 * 20.0;
+      float k = floor(a);
+      vec2 q = vec2((fract(a) - 0.5) * 6.2832 / 20.0 * 1.77, r - 1.77);
+      float own = noise(vec3(k * 3.7, 1.0, 5.0));
+      cut = smoothstep(0.009, 0.003, abs(fract(a) - 0.0 - step(0.5, fract(a))) * 0.58);
+      float word = min(abs(length(q) - 0.045 - 0.030 * own), abs(length(q - vec2(0.05 * (own - 0.5), 0.02)) - 0.022));
+      word = min(word, abs(abs(r - 1.77) - 0.085));
+      cut = max(cut, smoothstep(0.007, 0.002, word) * smoothstep(0.6, 0.9, rise) * 0.8);
+      diffuseColor.rgb *= 1.0 - 0.65 * cut * near;
+    }
+    normal = dented(normal, (green * fine * 0.006 + grit * 0.0010 - cut * 0.006) * near);
+    // Small lights live in the grotto's dark: discs of them in rings, breathing.
+    float dim = smoothstep(-4.2, -2.6, P.z) * smoothstep(-1.4, -2.4, P.y) * smoothstep(2.4, 3.0, P.x) * (1.0 - smoothstep(0.02, 0.22, airAt(P + vec3(0.0, 0.0, -0.3)).g * sunAt(P, vec3(0.0)).g));
+    if (dim > 0.01) {
+      vec3 cell = floor(P * 7.0);
+      vec3 own = vec3(noise(cell * 1.7 + 0.5), noise(cell * 2.3 + 9.5), noise(cell * 3.1 + 4.5));
+      float d = length((fract(P * 7.0) - 0.12 - 0.76 * own) / 7.0);
+      float size = 0.006 + 0.020 * own.y * own.y;
+      float disc = smoothstep(size, size * 0.72, d) * (0.35 + 0.65 * smoothstep(size * 0.45, size * 0.8, d)) + 0.10 * exp(-d * 34.0);
+      float herd = smoothstep(0.50, 0.68, noise(P * 1.5 + 21.0));
+      vec3 ink = mix(vec3(0.10, 0.95, 0.80), vec3(0.55, 0.22, 1.0), smoothstep(-0.6, 0.9, P.x + 1.6 * (own.z - 0.5)));
+      totalEmissiveRadiance += ink * disc * herd * step(0.42, own.x) * dim * (0.55 + 0.45 * sin(breeze * 0.8 + own.x * 40.0)) * 1.5;
+    }`,
   plain: '',
 };
 const FOOT = `
@@ -458,7 +508,7 @@ const FOOT = `
   KIND_BODY
 }`;
 
-function daylight(ctx) {
+function daylight(ctx, picture) {
   const n = 256;
   const r = dice(3);
   const red = Uint8Array.from({ length: n * n }, () => Math.floor(r(0, 255.99)));
@@ -505,7 +555,7 @@ function daylight(ctx) {
     words: { value: WORDS.map(([x, y, radius]) => V(x, y, radius)) },
     wordInk: { value: WORDS.map(([, , , ink]) => new THREE.Color(ink)) },
   };
-  const defines = { AIR_STEPS: ctx.plain ? 4 : 7 };
+  const defines = { AIR_STEPS: ctx.plain ? 4 : 6 };
   // How the day falls on a material. kind: what it is made of (KIND). through: how much comes out of
   // a leaf's far side. sway: the leaves stir.
   const sunlit = (material, { kind = 'plain', through = 0, sway = false } = {}) => {
@@ -537,7 +587,7 @@ function daylight(ctx) {
         float keen = clamp(1.0 - roughnessFactor, 0.0, 1.0);
         vec3 body = diffuseColor.rgb * (1.0 - 0.85 * metalnessFactor);
         vec3 gloss = mix(vec3(0.045), diffuseColor.rgb, metalnessFactor);
-        vec3 got = body * (skyTint * a.r * (0.58 + 0.42 * N.y) + bounceTint * a.b + sunTint * sun * max(toward, 0.0));
+        vec3 got = body * (skyTint * a.r * (0.30 + 0.75 * pow(0.5 + 0.5 * N.y, 1.6)) + bounceTint * a.b + sunTint * sun * max(toward, 0.0));
         float power = exp2(2.0 + 8.5 * keen);
         got += sunTint * sun * gloss * pow(max(dot(N, normalize(sunWay + look)), 0.0), power) * (power + 8.0) * 0.028 * smoothstep(0.0, 0.1, toward);
         ${through ? `vec3 lit = vec3(1.25, 1.18, 0.42) * diffuseColor.rgb;
@@ -573,6 +623,7 @@ function daylight(ctx) {
   // the water sits; the day outside comes through it soft. Its uv counts panes.
   const glass = drawn(`
 uniform sampler2D trees;
+uniform sampler2D leaves;
 void main() {
   vec3 way = normalize(vAt - vEye);
   vec2 cell = floor(vPane);
@@ -584,43 +635,53 @@ void main() {
   float cloud = noise(vec3(vPane * 2.1, 3.0)) * 0.55 + noise(vec3(vPane * 6.3, 6.0)) * 0.3 + noise(vec3(vPane * 19.0, 6.0)) * 0.15;
   float breath = smoothstep(0.50, 1.05, cloud + 0.30 * pow(1.0 - f.y, 3.0) + 0.30 * (other - 0.5) + 0.25 * pow(1.0 - 2.0 * rim, 5.0));
   float run = smoothstep(0.66, 0.74, noise(vec3(vPane.x * 21.0, vPane.y * 0.9 + cell.x * 3.0, 7.0)));
-  breath *= 1.0 - 0.5 * run;
+  breath *= (1.0 - 0.5 * run) * (vAt.y > ${SPRING.toFixed(1)} ? 0.55 : 1.0);
   vec3 d = normalize(way + bend * 0.022);
   vec3 seen = heaven(d);
   float puff = noise(vec3(d.xz / max(d.y + 0.35, 0.2) * 1.7 + breeze * 0.006, 2.0)) * 0.6 + noise(vec3(d.xz / max(d.y + 0.35, 0.2) * 4.3, 8.0)) * 0.4;
-  seen = mix(seen, vec3(1.25, 1.12, 0.94), smoothstep(0.48, 0.8, puff) * 0.55 * smoothstep(0.02, 0.3, d.y));
-  // A pale world, ringed, hanging in the day.
-  vec3 moon = normalize(vec3(-0.34, 0.72, -0.62));
-  vec3 side = normalize(cross(moon, vec3(0.2, 1.0, 0.1)));
+  seen = mix(seen, vec3(1.25, 1.12, 0.94), smoothstep(0.50, 0.82, puff) * 0.38 * smoothstep(0.02, 0.3, d.y));
+  // A pale world, ringed and banded, hanging in the day over the great window.
+  vec3 moon = normalize(vec3(-0.16, 0.62, -0.77));
+  vec3 side = normalize(cross(moon, vec3(0.25, 1.0, 0.1)));
   vec3 over = cross(side, moon);
-  vec2 m = vec2(dot(d, side), dot(d, over)) / 0.115;
-  float disc = smoothstep(1.02, 0.97, length(m)) * step(0.0, dot(d, moon));
-  float ring = length(m * vec2(1.0, 3.6));
-  float hoop = smoothstep(1.35, 1.42, ring) * smoothstep(2.2, 2.1, ring) * step(0.0, dot(d, moon)) * (1.0 - disc * step(0.0, m.y));
-  seen += vec3(0.34, 0.29, 0.25) * disc * (0.35 + 0.65 * smoothstep(-0.6, 0.9, m.x + m.y * 0.4)) + vec3(0.20, 0.17, 0.14) * hoop * (0.6 + 0.4 * sin(ring * 40.0));
-  vec2 at = vec2(atan(d.x, -d.z) / 6.2832 + 0.5, (d.y + 0.16) / 0.98);
+  vec2 m = vec2(dot(d, side), dot(d, over)) / 0.12;
+  float front = step(0.0, dot(d, moon));
+  float disc = smoothstep(1.02, 0.96, length(m)) * front;
+  float ring = length(m * vec2(1.0, 3.4));
+  float hoop = smoothstep(1.35, 1.42, ring) * smoothstep(2.25, 2.12, ring) * front * (1.0 - disc * step(0.0, m.y)) * (0.45 + 0.55 * smoothstep(-0.2, 0.3, sin(ring * 23.0)));
+  vec3 world = mix(vec3(0.16, 0.17, 0.27), vec3(0.86, 0.50, 0.29), smoothstep(-0.7, 0.8, -m.x * 0.7 + m.y * 0.5)) * (0.86 + 0.14 * sin(m.y * 13.0 + sin(m.x * 3.0)));
+  seen = mix(seen, world, disc * 0.94);
+  seen = mix(seen, vec3(0.62, 0.40, 0.28), hoop * 0.8);
+  vec2 at = vec2(atan(d.x, -d.z) / 6.2832 + 0.5, (d.y + 0.16) / 0.86);
   vec4 wood = textureLod(trees, vec2(at.x * 2.0, clamp(at.y, 0.02, 0.99)), 1.2 + 2.0 * breath);
   wood.a = max(wood.a, smoothstep(0.02, -0.06, d.y));
   float lum = dot(wood.rgb, vec3(0.33)) / max(wood.a, 0.2);
   float bits = noise(d * 38.0) * 0.55 + noise(d * 85.0) * 0.45;
   float to = max(dot(d, sunWay), 0.0);
-  vec3 green = mix(vec3(0.016, 0.040, 0.016), vec3(0.13, 0.21, 0.060), smoothstep(0.02, 0.20, lum) * 0.7 + 0.5 * (bits - 0.35));
+  vec3 green = mix(vec3(0.030, 0.066, 0.030), vec3(0.20, 0.29, 0.085), smoothstep(0.02, 0.20, lum) * 0.7 + 0.5 * (bits - 0.35));
   green = mix(green, vec3(0.24, 0.31, 0.075) * (0.6 + 0.8 * noise(vec3(d.xz / max(-d.y, 0.05) * 1.3, 3.0))), smoothstep(-0.10, -0.24, d.y) * smoothstep(0.42, 0.66, noise(vec3(d.xz / max(-d.y, 0.05) * 0.9, 17.0))) * 0.75);
   green += vec3(0.62, 0.46, 0.07) * pow(to, 4.0) * (0.35 + 0.9 * bits);
-  green = mix(green, vec3(0.62, 0.64, 0.46) * (0.7 + 0.7 * to * to), 0.30);
+  green = mix(green, vec3(0.62, 0.64, 0.46) * (0.7 + 0.9 * to * to), 0.14);
   seen = mix(seen, green, clamp(wood.a, 0.0, 1.0) * 0.92);
   // Bushes close against the walls of glass: dark, a leaf here and there with the sun through it.
   vec3 out_ = normalize(vFace) * sign(dot(normalize(vFace), way));
   if (abs(out_.y) < 0.4) {
     vec3 h = vAt + way * (0.9 / max(dot(way, out_), 0.12));
     float base = vAt.y > -0.62 ? -0.6 : ${(LOW + 0.85).toFixed(2)};
-    float mass = noise(vec3(h.xz * 0.9, 3.0)) * 0.6 + noise(vec3(h.xz * 2.7, 6.0)) * 0.4;
-    float edge = noise(h * 5.0) * 0.55 + noise(h * 12.0) * 0.45;
-    float high = (h.y - base) / mix(0.5, vAt.y > -0.62 ? 3.4 : 1.5, mass);
-    float bush = smoothstep(1.06, 0.92, high + (edge - 0.5) * 0.9);
-    float leaf = noise(h * vec3(17.0, 26.0, 17.0));
-    vec3 dark = mix(vec3(0.010, 0.026, 0.010), vec3(0.055, 0.105, 0.030), leaf) + vec3(0.50, 0.52, 0.06) * smoothstep(0.62, 0.86, leaf * 0.6 + edge * 0.4) * (0.25 + 1.3 * pow(to, 3.0));
-    seen = mix(seen, dark, bush * 0.93);
+    float x = abs(out_.x) > 0.5 ? h.z : h.x;
+    float tall = vAt.y > -0.62 ? 1.35 : 0.8;
+    // Rows of them, each grown up behind the last, darker and softer the further back.
+    for (int k = 3; k >= 0; k--) {
+      float n = float(k);
+      float up = (h.y - base - n * tall * 0.55 - (noise(vec3(x * 0.8, n * 7.0, 3.0)) - 0.35) * tall * 0.9) / tall + 0.35;
+      if (up > 1.0) continue;
+      vec2 a = vec2(abs(fract((x + 0.10 * noise(h * 4.0) + 0.55 * noise(h * 1.1 + n * 3.0)) * 0.42 / tall * 1.3 + n * 0.37) * 2.0 - 1.0), max(up + 0.10 * (noise(h * 1.9 + 7.0) - 0.5), 0.02 + 0.30 * abs(fract(up * 1.3) * 2.0 - 1.0)));
+      vec4 one = k == 2 ? textureLod(leaves, vec2(0.252 + 0.246 * a.x, 0.254 + 0.180 * a.y), 0.5 + 0.5 * n + 1.6 * breath) : textureLod(leaves, vec2(0.502 + 0.246 * a.x, 0.317 + 0.180 * a.y), 0.5 + 0.5 * n + 1.6 * breath);
+      float full = max(one.a, smoothstep(0.45, 0.25, up));
+      vec3 leaf = mix(vec3(0.012, 0.026, 0.010), one.rgb / max(one.a, 0.3), one.a) * (0.95 - 0.16 * n) * (0.35 + 0.9 * clamp(up, 0.0, 1.0));
+      leaf += vec3(0.42, 0.46, 0.05) * one.a * smoothstep(0.50, 0.78, noise(h * 2.3 + n * 5.0)) * (0.10 + 1.0 * pow(to, 3.0));
+      seen = mix(seen, mix(leaf, vec3(0.30, 0.34, 0.24), 0.07 * n), full);
+    }
   }
   // Boughs reach over the roof, and their leaves lie on it.
   float high = noise(vec3(d.xz / max(d.y, 0.15) * 2.6, 11.0)) * 0.6 + noise(vec3(d.xz / max(d.y, 0.15) * 9.0, 13.0)) * 0.4;
@@ -630,7 +691,8 @@ void main() {
   float s = max(dot(d, sunWay), 0.0);
   vec3 milk = vec3(0.34, 0.40, 0.33) + vec3(0.9, 0.62, 0.32) * (0.22 * s * s + 0.6 * pow(s, 6.0));
   milk *= vec3(0.86, 1.0, 0.80);
-  seen = mix(seen, milk, breath * 0.40);
+  milk = mix(milk, seen * 1.15 + 0.05, 0.45);
+  seen = mix(seen, milk, breath * 0.42);
   float moss = smoothstep(0.13, 0.0, f.y - 0.10 * noise(vec3(vPane.x * 17.0, 1.0, own * 9.0))) + 0.7 * smoothstep(0.05, 0.0, rim - 0.03 * noise(vec3(vPane * 23.0, 5.0)));
   seen *= mix(vec3(1.0), vec3(0.30, 0.38, 0.14), clamp(moss, 0.0, 1.0) * 0.8);
   // A cracked pane or two.
@@ -639,7 +701,7 @@ void main() {
   gl_FragColor = vec4(seen, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-}`, { trees: { value: trees } });
+}`, { trees: { value: trees }, leaves: { value: picture } });
   // Still water with things falling in it: rings spread from `falls`, the sky and the leaves lie in it broken.
   const water = (falls, power, deep) => drawn(`
 uniform vec2 falls;
@@ -675,8 +737,8 @@ void main() {
   vec3 back = reflect(way, n);
   seen += seenFrom(vAt, normalize(back + vec3(0.0, 0.05, 0.0))) * edge * 1.25;
   seen += sunTint * sun * pow(max(dot(back, sunWay), 0.0), 380.0) * 5.0;
-  float foam = power * smoothstep(0.52, 0.86, noise(vec3(from * 12.0 - from / max(d, 0.05) * t * 2.2, t * 0.8)) + 0.62 * exp(-d * 2.6));
-  seen = mix(seen, vec3(0.72, 0.78, 0.74) * (skyTint * a.r * 0.8 + sunTint * sun * 0.4), clamp(foam, 0.0, 0.85));
+  float foam = power * smoothstep(0.55, 0.88, noise(vec3(from * 13.0, t * 1.9)) * 0.6 + noise(vec3(from * 31.0, t * 2.7)) * 0.4 + 0.40 * exp(-d * 2.6) - 0.12 * d);
+  seen = mix(seen, vec3(0.72, 0.78, 0.74) * (skyTint * a.r * 0.8 + sunTint * sun * 0.4), clamp(foam, 0.0, 0.8));
   seen = through(seen, vEye, vAt);
   gl_FragColor = vec4(seen, 1.0);
   #include <tonemapping_fragment>
@@ -694,10 +756,12 @@ void main() {
   float x = vPane.x;
   float bent = x + 0.05 * noise(vec3(v * 1.1 - t * 1.5, 3.0, seed));
   float thread = noise(vec3(bent * 13.0, v * 0.22 - t * speed * 0.22, seed)) * 0.6 + noise(vec3(bent * 31.0, v * 0.45 - t * speed * 0.45, seed + 6.0)) * 0.4;
-  float bead = noise(vec3(bent * 57.0, v * 1.7 - t * speed * 1.5, seed + 3.0));
-  float sheet = smoothstep(0.0, 0.24, x) * smoothstep(1.0, 0.76, x);
+  float bead = noise(vec3(bent * 63.0, v * 0.9 - t * speed * 0.9, seed + 3.0));
+  
   float broke = smoothstep(0.2, drop, v);
-  float body = smoothstep(0.27 + 0.09 * broke, 0.60 + 0.06 * broke, thread * 0.75 + bead * 0.25 + 0.08 * (1.0 - broke)) * sheet;
+  float sway = 0.22 * (thread - 0.5) * (0.4 + broke);
+  float sheet = smoothstep(0.02, 0.34, x + sway) * smoothstep(0.98, 0.66, x + sway);
+  float body = smoothstep(0.24 + 0.10 * broke, 0.74, thread * 0.84 + bead * 0.16 + 0.10 * (1.0 - broke)) * sheet;
   vec3 way = normalize(vAt - vEye);
   vec4 a = airAt(vAt);
   vec3 sun = sunAt(vAt, vec3(0.0));
@@ -767,49 +831,65 @@ function settle(room, day) {
       if (Math.abs(x) > 4) return y > -0.4 ? 0.7 : 0;
       return y > vault(x) ? 1 : -1;
     }
-    if (x < -4) return y > 0 && d < NAVE ? 0.7 : 0;
+    if (x < -4) return 0;
     if (x > 5) return y > -0.9 ? 1 : 0;
     if (d > END) return y > -4.1 ? 0.8 : 0;
     if (d < NAVE) return x > 4 && y > -0.62 - 0.4 * (x - 4) ? 1 : -1;
     return y > leanY(d) ? 1 : -1;
   };
-  const far = (x, y, z, dx, dy, dz) => {
-    let open = 0;
-    let [px, py, pz] = [x + dx * 0.6, y + dy * 0.6, z + dz * 0.6];
-    for (let k = 0; k < 40; k += 1) {
-      const out = beyond(px, py, -pz);
-      if (out >= 0) return out * Math.exp(-open);
-      const [i, j, q] = [Math.floor((px - from[0]) / size), Math.floor((py - from[1]) / size), Math.floor((pz - from[2]) / size)];
-      if (i >= 0 && j >= 0 && q >= 0 && i < nx && j < ny && q < nz) open += full[(q * ny + j) * nx + i];
-      if (open > 5) return 0;
-      px += dx;
-      py += dy;
-      pz += dz;
-    }
-    return 0;
-  };
-  const ways = [[0, 1, 0, 0.26]];
-  for (let k = 0; k < 4; k += 1) { const t = k * 1.571 + 0.5; ways.push([Math.sin(t) * 0.68, 0.73, Math.cos(t) * 0.68, 0.135]); }
-  for (let k = 0; k < 4; k += 1) { const t = k * 1.571 + 1.28; ways.push([Math.sin(t) * 0.95, 0.31, Math.cos(t) * 0.95, 0.075]); }
-  const sky = new Float32Array(full.length);
-  const sun = new Float32Array(full.length);
-  let glow = new Float32Array(full.length);
+  const edge = new Float32Array(full.length);
   for (let z = 0; z < nz; z += 1) for (let y = 0; y < ny; y += 1) for (let x = 0; x < nx; x += 1) {
-    const k = (z * ny + y) * nx + x;
-    const at = [from[0] + (x + 0.5) * size, from[1] + (y + 0.5) * size, from[2] + (z + 0.5) * size];
-    if (beyond(at[0], at[1], -at[2]) >= 0 && beyond(clamp(at[0], -3.9, 4.9), at[1] - size, -at[2]) >= 0) { sky[k] = beyond(at[0], at[1], -at[2]); sun[k] = sky[k]; continue; }
-    for (const [dx, dy, dz, share] of ways) sky[k] += share * far(...at, dx * size, dy * size, dz * size);
-    sun[k] = far(...at, SUN.x * size, SUN.y * size, SUN.z * size);
-    if (sun[k] > 0) sun[k] = Math.min(1, sun[k] * 1.25);
+    const rim = x === 0 || y === 0 || z === 0 || x === nx - 1 || y === ny - 1 || z === nz - 1;
+    const out = beyond(from[0] + (x + 0.5) * size, from[1] + (y + 0.5) * size, -(from[2] + (z + 0.5) * size));
+    edge[(z * ny + y) * nx + x] = rim ? Math.max(0, out) : out;
   }
+  // How much of the light from one way off reaches every cell: slice by slice away from it, each
+  // cell seeing what the four before it on the light's way see, through what stands in them.
   const step = [1, nx, nx * ny];
+  const size3 = [nx, ny, nz];
+  const passed = new Float32Array(full.length);
+  const cast = (way) => {
+    const main = [0, 1, 2].reduce((a, k) => (Math.abs(way[k]) > Math.abs(way[a]) ? k : a), 0);
+    const [p, q] = [0, 1, 2].filter((k) => k !== main);
+    const sign = Math.sign(way[main]);
+    const long = 1 / Math.abs(way[main]);
+    const [dp, dq] = [way[p] * long, way[q] * long];
+    const [ip, iq] = [Math.floor(dp), Math.floor(dq)];
+    const [fp, fq] = [dp - ip, dq - iq];
+    const near = [[0, 0, (1 - fp) * (1 - fq)], [1, 0, fp * (1 - fq)], [0, 1, (1 - fp) * fq], [1, 1, fp * fq]].map(([a, b, share]) => [sign * step[main] + (ip + a) * step[p] + (iq + b) * step[q], share]);
+    passed.fill(0);
+    for (let s = 0; s < size3[main]; s += 1) {
+      const m = sign > 0 ? size3[main] - 1 - s : s;
+      for (let v = 0; v < size3[q]; v += 1) for (let u = 0; u < size3[p]; u += 1) {
+        const k = m * step[main] + u * step[p] + v * step[q];
+        if (edge[k] >= 0) { passed[k] = edge[k]; continue; }
+        let sum = 0;
+        for (const [off, share] of near) sum += passed[k + off] * share;
+        passed[k] = sum;
+      }
+      // What stands in this slice dims it for the next.
+      for (let v = 0; v < size3[q]; v += 1) for (let u = 0; u < size3[p]; u += 1) {
+        const k = m * step[main] + u * step[p] + v * step[q];
+        if (edge[k] < 0 && full[k] > 0) { seen[k] = passed[k]; passed[k] *= Math.exp(-full[k] * long); } else seen[k] = passed[k];
+      }
+    }
+  };
+  const seen = new Float32Array(full.length);
+  const sky = new Float32Array(full.length);
+  const add = (way, share, into) => { cast(way); for (let k = 0; k < full.length; k += 1) into[k] += seen[k] * share; };
+  add([0.02, 1, 0.01], 0.26, sky);
+  for (let k = 0; k < 4; k += 1) { const t = k * 1.571 + 0.5; add([Math.sin(t) * 0.68, 0.73, Math.cos(t) * 0.68], 0.135, sky); }
+  for (let k = 0; k < 4; k += 1) { const t = k * 1.571 + 1.28; add([Math.sin(t) * 0.95, 0.31, Math.cos(t) * 0.95], 0.075, sky); }
+  const sun = new Float32Array(full.length);
+  add(SUN.toArray(), 1.2, sun);
+  for (let k = 0; k < full.length; k += 1) if (sun[k] > 1) sun[k] = 1;
+  let glow = new Float32Array(full.length);
   const given = glow.map((_, k) => Math.min(1, full[k]) * (sun[k] * 0.95 + sky[k] * 0.12));
-  for (let pass = 0; pass < 7; pass += 1) {
+  for (let pass = 0; pass < 6; pass += 1) {
     const next = new Float32Array(full.length);
     for (let z = 1; z < nz - 1; z += 1) for (let y = 1; y < ny - 1; y += 1) for (let x = 1; x < nx - 1; x += 1) {
       const k = (z * ny + y) * nx + x;
-      let sum = 0;
-      for (const s of step) sum += glow[k - s] + glow[k + s];
+      const sum = glow[k - 1] + glow[k + 1] + glow[k - nx] + glow[k + nx] + glow[k - step[2]] + glow[k + step[2]];
       next[k] = given[k] * 0.5 + sum * 0.155;
     }
     glow = next;
@@ -1144,7 +1224,8 @@ function boulder(seed, detail, [w, h, d]) {
 export function build(ctx) {
   const { room, c, mats, plain } = ctx;
   const r = dice(77);
-  const day = daylight(ctx);
+  const picture = leafPicture();
+  const day = daylight(ctx, picture);
   const light = lighting(ctx, {
     lamps: [
       { at: [1.42, 2.4, -0.98], color: '#FFB468', power: 1.6, reach: 0.9 },
@@ -1173,7 +1254,7 @@ export function build(ctx) {
   };
   const lace = pierced(lacePicture(), 0.64, 0.16);
   const grating = pierced(gratingPicture(), 0.25);
-  const brick = lit(soft('#A89C94', { rough: 0.9 }), { kind: 'brick' });
+  const brick = lit(soft('#968E86', { rough: 0.9 }), { kind: 'brick' });
   brick.map = tiling(brickPicture(512, false), 0.92);
   brick.bumpMap = tiling(brickPicture(512, true), 0.92);
   brick.bumpScale = 3;
@@ -1204,10 +1285,10 @@ export function build(ctx) {
   const copper = lit(metal(soft('#C87848', { rough: 0.28, metal: 0.88 }), { grime: 0.5, dirt: '#2E5A4A' }));
   const jar = lit(soft('#E8F2EA', { rough: 0.05, opacity: 0.16, side: both }));
   jar.depthWrite = false;
-  const leafy = lit(soft('#FFFFFF', { rough: 0.44, side: both }), { through: 1, sway: true });
-  leafy.map = leafPicture();
+  const leafy = lit(soft('#FFFFFF', { rough: 0.38, side: both }), { through: 1, sway: true });
+  leafy.map = picture;
   leafy.bumpMap = leafy.map;
-  leafy.bumpScale = 1.4;
+  leafy.bumpScale = 3.4;
   leafy.vertexColors = true;
   leafy.alphaTest = 0.5;
 
@@ -1240,16 +1321,18 @@ export function build(ctx) {
   pane(plate([[-4, -0.6], [4, -0.6], ...[...arch].reverse()]).translate(0, 0, -NAVE - 0.01), (x, y) => [x / 0.5 + 40, y / 0.82 + 20]);
   for (const s of [-1, 1]) {
     const foot = s < 0 ? 0.3 : -0.55;
-    pane(new THREE.PlaneGeometry(NAVE - FRONT, SPRING - foot).rotateY((-s * Math.PI) / 2).translate(s * 4.01, (SPRING + foot) / 2, -3), (x, y, z) => [(z - 0.5) / 0.4167 + 80 + s * 20, y / 0.82 + 20]);
-  }
-  const roof = new THREE.PlaneGeometry(1, 1, bow, 1);
-  for (let i = 0; i < roof.attributes.position.count; i += 1) {
-    const k = i % (bow + 1);
-    roof.attributes.position.setXYZ(i, arch[k][0], arch[k][1] + 0.01, i > bow ? -NAVE : -FRONT);
+    const near = s < 0 ? FRONT : 4 - CUT;
+    pane(new THREE.PlaneGeometry(NAVE - near, SPRING - foot).rotateY((-s * Math.PI) / 2).translate(s * 4.01, (SPRING + foot) / 2, -(NAVE + near) / 2), (x, y, z) => [(z - 0.5) / 0.4167 + 80 + s * 20, y / 0.82 + 20]);
   }
   let run = 0;
   const along = arch.map((p, k) => { if (k) run += Math.hypot(p[0] - arch[k - 1][0], p[1] - arch[k - 1][1]); return run; });
-  for (let i = 0; i < roof.attributes.uv.count; i += 1) roof.attributes.uv.setXY(i, (i > bow ? -NAVE : -FRONT) / 0.4167 + 120.8, (along[i % (bow + 1)] / run) * 16);
+  const roof = new THREE.PlaneGeometry(1, 1, bow, 1);
+  for (let i = 0; i < roof.attributes.position.count; i += 1) {
+    const k = i % (bow + 1);
+    const d = i > bow ? NAVE : Math.max(FRONT, arch[k][0] - CUT);
+    roof.attributes.position.setXYZ(i, arch[k][0], arch[k][1] + 0.01, -d);
+    roof.attributes.uv.setXY(i, -d / 0.4167 + 120.8, (along[k] / run) * 16);
+  }
   glazing.put(day.glass, roof, [0, 0, 0]);
   const slope = Math.atan(0.16);
   const leanTo = new THREE.PlaneGeometry(9, (END - NAVE) / Math.cos(slope)).rotateX(Math.PI / 2);
@@ -1264,11 +1347,16 @@ export function build(ctx) {
   // Walls and floor
   ///////////////
   const door = [[-c.w / 2, 0], [-c.w / 2, c.t], [c.w / 2, c.t], [c.w / 2, 0]];
-  const turned_ = (points) => points.map(([x, y]) => [-x, y]);
-  put(brick, plate(turned_([[-4, LOW], [5, LOW], [5, -1], [4, -0.6], ...[...arch].reverse()]), [turned_(door)]).rotateY(Math.PI), [0, 0, -FRONT]);
+  const mirrored = (points) => points.map(([x, y]) => [-x, y]);
+  const shut = CUT + FRONT;
+  put(brick, plate(mirrored([[-4, LOW], [5, LOW], [5, -1], [4, -0.6], [4, -0.05], [shut, -0.05], [shut, vault(shut)], ...[...arch].reverse().filter(([x]) => x < shut - 0.05)]), [mirrored(door)]).rotateY(Math.PI), [0, 0, -FRONT]);
+  // Across the near right corner, a wall on the slant, and brick under the gallery beside it.
+  const slant = (4 - shut) * Math.SQRT2;
+  put(brick, plate([[0, -0.05], [slant, -0.05], ...Array.from({ length: 7 }, (_, k) => [slant * (1 - k / 6), vault(shut + ((4 - shut) * k) / 6)])]).rotateY(Math.PI * 1.25), [4, 0, -(4 - CUT)]);
   const flank = (x, s, points) => put(brick, plate(points.map(([d, y]) => [-s * d, y])).rotateY((-s * Math.PI) / 2), [x, 0, 0]);
   flank(-4, -1, [[FRONT, LOW], [END, LOW], [END, leanY(END)], [NAVE, leanY(NAVE)], [NAVE, 0.3], [FRONT, 0.3]]);
   flank(5, 1, [[FRONT, LOW], [END, LOW], [END, leanY(END)], [NAVE, leanY(NAVE)], [NAVE, -1.02], [FRONT, -1.02]]);
+  flank(4, 1, [[FRONT, -0.7], [4 - CUT, -0.7], [4 - CUT, -0.05], [FRONT, -0.05]]);
   put(brick, panel(9, 0.85), [0.5, LOW + 0.425, -END]);
   put(stone, coping(9, 0.26, 0.08), [0.5, LOW + 0.84, -END + 0.08], [0, Math.PI / 2, 0]);
   put(stone, coping(NAVE - FRONT, 0.24, 0.08), [-3.95, 0.28, -3]);
@@ -1283,9 +1371,10 @@ export function build(ctx) {
   });
   const RIBS = [0.58, 1.8, 3.02, 4.24, 5.42].map((d) => -d);
   for (const [k, z] of RIBS.entries()) {
-    bend(rib(z, 0.08), 0.03, 0.15, 3);
-    bend(rib(z, 0.165), 0.10, 0.018, 3);
-    for (const s of [-1, 1]) {
+    const clear = (points) => (k ? points : points.filter((p) => p.x < CUT + FRONT));
+    bend(clear(rib(z, 0.08)), 0.03, 0.15, 3);
+    bend(clear(rib(z, 0.165)), 0.10, 0.018, 3);
+    for (const s of k ? [-1, 1] : [-1]) {
       beam([s * 3.94, SPRING / 2 - 0.15, z], [0.10, SPRING + 0.7, 0.06]);
       beam([s * 3.885, SPRING / 2 - 0.15, z], [0.018, SPRING + 0.7, 0.11]);
       // A ring in each haunch, a small one in it.
@@ -1296,17 +1385,20 @@ export function build(ctx) {
     }
   }
   // Between the ribs, the glazing bars; along the vault, its purlins.
-  for (let k = 0; k < 4; k += 1) for (const u of [1 / 3, 2 / 3]) bend(rib(RIBS[k] + (RIBS[k + 1] - RIBS[k]) * u, 0.012, 12), 0.016, 0.03, 3);
+  for (let k = 0; k < 4; k += 1) for (const u of [1 / 3, 2 / 3]) { const z = RIBS[k] + (RIBS[k + 1] - RIBS[k]) * u; bend(rib(z, 0.012, 12).filter((p) => p.x + z < CUT - 0.05 || -z > 4 - CUT), 0.016, 0.03, 3); }
   for (let k = 1; k < 8; k += 1) {
     const t = (Math.PI * k) / 8;
     const heavy = k === 4;
-    beam([Math.cos(t) * (4 - 0.05), SPRING + Math.sin(t) * (RISE - 0.05), -3], heavy ? [0.07, 0.12, 5] : [0.045, 0.045, 5], iron, [0, 0, heavy ? 0 : t]);
+    const near = Math.max(FRONT, Math.cos(t) * 4 - CUT);
+    beam([Math.cos(t) * (4 - 0.05), SPRING + Math.sin(t) * (RISE - 0.05), -(NAVE + near) / 2], heavy ? [0.07, 0.12, NAVE - near] : [0.045, 0.045, NAVE - near], iron, [0, 0, heavy ? 0 : t]);
   }
   for (const s of [-1, 1]) {
-    beam([s * 3.93, SPRING, -3], [0.16, 0.07, 5]);
-    put(lace, panel(5, 0.16).rotateY((-s * Math.PI) / 2), [s * 3.86, SPRING - 0.12, -3]);
-    for (const y of [0.82, 1.64]) beam([s * 3.985, y, -3], [0.03, 0.026, 5]);
-    for (let k = 1; k < 12; k += 1) if (k % 3) { const foot = s < 0 ? 0.3 : -0.55; beam([s * 3.985, (SPRING + foot) / 2, -0.5 - k * 0.4167], [0.03, SPRING - foot, 0.018]); }
+    const near = s < 0 ? FRONT : 4 - CUT;
+    const [long, at] = [NAVE - near, -(NAVE + near) / 2];
+    beam([s * 3.93, SPRING, at], [0.16, 0.07, long]);
+    put(lace, panel(long, 0.16).rotateY((-s * Math.PI) / 2), [s * 3.86, SPRING - 0.12, at]);
+    for (const y of [0.82, 1.64]) beam([s * 3.985, y, at], [0.03, 0.026, long]);
+    for (let k = s < 0 ? 1 : 3; k < 12; k += 1) if (k % 3) { const foot = s < 0 ? 0.3 : -0.55; beam([s * 3.985, (SPRING + foot) / 2, -0.5 - k * 0.4167], [0.03, SPRING - foot, 0.018]); }
   }
   beam([4.0, -0.62, -3], [0.12, 0.16, 5]);
   // The great window: its ring is a word, for whoever reads such things.
@@ -1383,7 +1475,9 @@ export function build(ctx) {
   };
   const [side0, side1] = [STAIR.x - STAIR.half, STAIR.x + STAIR.half];
   deck(-4, side0, FRONT, EDGE.front + 0.04);
-  deck(side0, 4, FRONT, STAIR.from);
+  for (const y of [FLOOR_UP, -0.045]) put(grating, plate([[side0, FRONT], [CUT + FRONT, FRONT], [4, 4 - CUT], [4, STAIR.from], [side0, STAIR.from]]).rotateX(-Math.PI / 2), [0, y, 0]);
+  beam([(side0 + 4) / 2, -0.06, -STAIR.from], [4 - side0, 0.12, 0.035]);
+  for (const x of [side0, STAIR.x]) beam([x, -0.09, -(FRONT + STAIR.from) / 2], [0.03, 0.08, STAIR.from - FRONT]);
   deck(-4, EDGE.wing + 0.04, EDGE.front + 0.04, EDGE.end + 0.04);
   put(lace, panel(side0 - EDGE.wing, 0.16), [(side0 + EDGE.wing) / 2, -0.19, -EDGE.front - 0.05]);
   put(lace, panel(EDGE.end - EDGE.front, 0.16).rotateY(Math.PI / 2), [EDGE.wing + 0.05, -0.19, -(EDGE.end + EDGE.front) / 2]);
@@ -1444,10 +1538,9 @@ export function build(ctx) {
     rail(at(STAIR.from, 1.0), at(STAIR.to - 0.05, 1.0), 0.026);
     put(iron, post, [x, LOW, -STAIR.to + 0.04], [0, 0, 0], [1.45, 1.02, 1.45]);
     put(brass, new THREE.SphereGeometry(0.065, 12, 7), [x, LOW + 1.24, -STAIR.to + 0.04]);
-    put(iron, post, [x, 0, -STAIR.from + 0.02], [0, 0, 0], [1.4, 1, 1.4]);
+    if (q) put(iron, post, [x, 0, -STAIR.from + 0.02], [0, 0, 0], [1.4, 1, 1.4]);
     if (q === 0) for (let k = 0; k < 4; k += 1) { const d = 2.6 + k * 1.3; put(iron, new THREE.TorusGeometry(0.1, 0.012, 3, 12).rotateY(Math.PI / 2), [x - 0.022, stairY(d) - 0.1, -d]); }
   }
-  bar(V(side0, 1.0, -EDGE.front), V(side0, 1.0, -STAIR.from), 0.03, 0.03, V(1, 0, 0), brass);
   beam([3.93, 0.5, -STAIR.from], [0.14, 1.0, 0.03]);
 
   ///////////////
@@ -1472,7 +1565,7 @@ export function build(ctx) {
     return g;
   };
   // The rock: a stack of tufa grown up from the pool, a shelf at half its height, a spring at its head.
-  const girth = [[LOW - 0.1, 1.22], [LOW + 0.7, 0.92], [-2.6, 0.72], [-1.45, 0.94], [-0.98, 1.10], [-0.72, 0.72], [0.8, 0.50], [2.0, 0.62], [2.6, 0.66], [2.95, 0.2]];
+  const girth = [[LOW - 0.1, 1.0], [LOW + 0.7, 0.80], [-2.6, 0.68], [-1.45, 0.94], [-0.98, 1.10], [-0.72, 0.72], [0.8, 0.50], [2.0, 0.62], [2.6, 0.66], [2.95, 0.2]];
   const rockAt = (turn, y) => {
     const [sx, sz] = [Math.sin(turn), Math.cos(turn)];
     const front = Math.exp(-(((turn - 0.22) / 0.42) ** 2));    // worn back where the water runs
@@ -1485,7 +1578,7 @@ export function build(ctx) {
     if (y > -0.7) z = Math.max(z, -NAVE + 0.06);
     return [x, y, z];
   };
-  sheet(34, 36, (u, v) => rockAt(u * TAU - Math.PI, 2.95 - v * (2.95 - LOW + 0.1)), tufa);
+  sheet(32, 34, (u, v) => rockAt(u * TAU - Math.PI, 2.95 - v * (2.95 - LOW + 0.1)), tufa);
   const falls = [[0.02, 2.62, 3.62, 0.72, 0.30, 1], [0.06, 2.60, 3.55, 0.5, 0.36, 5], [0.0, -0.98, 3.8, 0.95, 0.34, 9], [0.05, -1.0, 3.72, 0.62, 0.42, 14]];
   const spill = [];
   for (const [ahead, top, drop, wide, out, seed] of falls) {
@@ -1509,18 +1602,18 @@ export function build(ctx) {
     room.add(mesh);
     spill.push(mesh);
   }
-  const pool = { at: [-2.66, LOW + 0.17, -4.75], r: [1.02, 1.62] };
-  const basin = new THREE.Mesh(new THREE.CircleGeometry(1, 44).scale(pool.r[0], pool.r[1], 1).rotateX(-Math.PI / 2), day.water([-2.48, -3.62], 1, [0.020, 0.042, 0.030]));
+  const pool = { at: [-2.68, LOW + 0.17, -4.42], r: [1.04, 1.36] };
+  const basin = new THREE.Mesh(new THREE.CircleGeometry(1, 44).scale(pool.r[0], pool.r[1], 1).rotateX(-Math.PI / 2), day.water([-2.48, -3.66], 1, [0.020, 0.042, 0.030]));
   basin.position.set(...pool.at);
   room.add(basin);
-  for (let k = 0; k < 15; k += 1) {
-    const t = (k / 15) * TAU + r(-0.08, 0.08);
+  for (let k = 0; k < 13; k += 1) {
+    const t = (k / 13) * TAU + r(-0.08, 0.08);
     const size = r(0.36, 0.56);
     const at = [Math.min(-1.5 - size * 0.56, pool.at[0] + Math.sin(t) * (pool.r[0] + 0.05)), LOW + r(0.0, 0.06), Math.min(-2.92 - size * 0.5, pool.at[2] + Math.cos(t) * (pool.r[1] + 0.05))];
     put(tufa, boulder(k + 1, 1, [size * r(0.9, 1.15), size * r(0.42, 0.62), size]), at, [0, r(0, TAU), 0]);
   }
   // The lily pool: a turned stone ring with the water standing near its brim.
-  put(stone, turned([[1.97, 0], [1.97, 0.05], [1.93, 0.08], [1.93, 0.34], [2.0, 0.38], [1.97, 0.47], [1.76, 0.475], [1.72, 0.2]], 52), [POOL.at[0], LOW, -POOL.at[1]]);
+  put(stone, turned([[1.871, 0], [1.871, 0.05], [1.833, 0.08], [1.833, 0.34], [1.9, 0.38], [1.871, 0.47], [1.672, 0.475], [1.634, 0.2]], 52), [POOL.at[0], LOW, -POOL.at[1]]);
   const lilies = new THREE.Mesh(new THREE.CircleGeometry(POOL.r + 0.01, 56).rotateX(-Math.PI / 2), day.water([POOL.at[0], -POOL.at[1]], 0.0, [0.016, 0.034, 0.026]));
   lilies.position.set(POOL.at[0], POOL.y, -POOL.at[1]);
   room.add(lilies);
@@ -1541,7 +1634,7 @@ export function build(ctx) {
     const long = Math.hypot(x1 - x0, d1 - d0);
     const flat = Math.abs(d1 - d0) < 1e-3;
     const at = [(x0 + x1) / 2, 0, -(d0 + d1) / 2];
-    block(pile, brick, [at[0], LOW + 0.13, at[2]], flat ? [long, 0.26, 0.16] : [0.16, 0.26, long], 'bt'.replace('b', flat ? '' : ''));
+    block(pile, brick, [at[0], LOW + 0.13, at[2]], flat ? [long, 0.26, 0.16] : [0.16, 0.26, long], 't');
     put(stone, coping(long + 0.02, 0.2, 0.075), [at[0], LOW + 0.255, at[2]], [0, flat ? Math.PI / 2 : 0, 0]);
   };
   const soil = (x0, x1, d0, d1) => {
@@ -1626,7 +1719,7 @@ export function build(ctx) {
   const banana = (x, d, tall, long, n, k = 1) => {
     const lean = r(-0.15, 0.15);
     const top = [x + lean, LOW + tall, -d + r(-0.1, 0.1)];
-    stalk([[x, LOW + 0.15, -d], [x + lean * 0.3, LOW + tall * 0.5, -d], top], 0.12, 0.06, [0.42, 0.44, 0.24], 7, 5);
+    stalk([[x, LOW + 0.15, -d], [x + lean * 0.3, LOW + tall * 0.5, -d], top], 0.12, 0.06, [0.27, 0.33, 0.17], 7, 5);
     for (let q = 0; q < n; q += 1) leaf({ at: [top[0], top[1] - 0.06, top[2]], yaw: q * 2.4 + d, rise: r(0.85, 1.35), bend: r(1.3, 2.1), long: long * r(0.7, 1.1), wide: long * 0.27, segs: 7, cols: 4, cell: r() < 0.35 ? 'banana' : 'torn', tint: hue(k), fold: 0.45, curl: 0.55, wave: 0.12, seed: q, roll: r(-0.3, 0.3), swerve: r(-0.3, 0.3), foot: 0.65, flip: r() < 0.5, stir: 1.2 });
     return top;
   };
@@ -1637,7 +1730,7 @@ export function build(ctx) {
 
   // Up the columns and the walls: Swiss cheese plant and ivy.
   for (const [x, d, y0, y1, n, arc] of [[1.95, 5.42, LOW + 0.8, -1.4, 9, [0, TAU]], [-3.55, 8.6, LOW + 0.7, -1.9, 6, [0.2, 2.9]], [-3.55, 11.8, LOW + 0.6, -2.4, 5, [0.2, 2.9]]]) {
-    stalk([[x + 0.12, LOW + 0.2, -d + 0.08], [x + 0.10, (y0 + y1) / 2, -d + 0.12], [x + 0.08, y1, -d + 0.08]], 0.024, 0.014, [0.5, 0.48, 0.3], 5, 6);
+    stalk([[x + 0.12, LOW + 0.2, -d + 0.08], [x + 0.10, (y0 + y1) / 2, -d + 0.12], [x + 0.08, y1, -d + 0.08]], 0.024, 0.014, [0.26, 0.28, 0.16], 5, 6);
     for (let q = 0; q < n; q += 1) crown([x + 0.08, y0 + ((y1 - y0) * q) / n, -d + 0.08], 1, { reach: 0.34, high: 0.2, long: 0.44, wide: 0.46, cell: 'monstera', segs: 5, arc: [arc[0] + ((q * 2.4) % (arc[1] - arc[0])), arc[0] + ((q * 2.4) % (arc[1] - arc[0])) + 0.5], sag: 1.2, k: 1.05 });
   }
 
@@ -1658,6 +1751,7 @@ export function build(ctx) {
     drift(q % 2 ? 'thicket' : 'maiden', 2.95, ground, 0.8 + q * 0.42, -Math.PI / 2 + r(-0.4, 0.4), 0.7, r(0.4, 0.7), { k: 0.85 });
     drift('thicket', 4.7, ground, 1.0 + q * 0.95, -Math.PI / 2 + r(-0.3, 0.3), 1.1, r(1.0, 1.5), { k: 0.8, segs: 4 });
   }
+  for (const [x, d, n, long] of [[-2.3, 14.28, 8, 0.8], [-1.05, 14.3, 7, 0.62], [2.1, 14.3, 8, 0.7], [3.3, 14.25, 8, 0.85]]) fern([x, ground, -d], n, long, { cell: 'tree', k: 1.1, wide: 0.38, segs: 4, rise: [0.8, 1.4] });
   for (const [x, wide] of [[-2.6, 0.9], [-1.7, 0.8], [-0.95, 0.7], [1.9, 0.8], [2.7, 0.9], [3.5, 0.8]]) {
     drift('thicket', x, ground, 14.4, 0, wide, r(0.6, 0.95), { segs: 4 });
     drift('blooms', x + 0.2, ground - 0.03, 14.2, r(-0.2, 0.2), wide * 0.8, r(0.24, 0.32), { k: 1.05 });
@@ -1710,11 +1804,11 @@ export function build(ctx) {
   };
   creep([[-3.7, 0.0, -0.52], [-3.1, 1.1, -0.52], [-2.5, 2.0, -0.52], [-1.7, 2.6, -0.52], [-0.9, 2.75, -0.52], [0.1, 2.95, -0.52], [0.9, 3.3, -0.52]], 58, 0.24);
   creep([[-2.9, 1.4, -0.52], [-2.7, 2.6, -0.52], [-2.0, 3.6, -0.52], [-0.9, 4.3, -0.52]], 34, 0.24);
-  creep([[3.8, 0.4, -0.52], [3.3, 1.5, -0.52], [2.7, 2.5, -0.52], [2.3, 3.5, -0.52], [1.4, 4.2, -0.52]], 44, 0.26);
-  for (const [x, y, wide, long] of [[-3.3, 3.2, 1.0, 1.2], [-2.2, 4.3, 1.1, 1.1], [3.2, 3.5, 1.0, 1.2], [2.1, 4.5, 1.1, 1.0], [-3.6, -0.2, 0.9, 1.6], [0.6, -0.25, 1.0, 1.2], [-1.4, -0.25, 1.1, 1.5], [2.1, -0.25, 1.0, 1.7]]) leaf({ at: [x, y, -FRONT - 0.03], yaw: Math.PI, rise: -1.4, bend: 0.16, long, wide, segs: 4, cols: 4, cell: 'spill', tint: hue(0.95), fold: -0.12, wave: 0.14, seed: x, foot: 0.85, stir: 0.4, flip: r() < 0.5 });
+  creep([[2.72, 0.1, -0.52], [2.6, 1.3, -0.52], [2.3, 2.5, -0.52], [1.9, 3.5, -0.52], [1.2, 4.2, -0.52]], 44, 0.2);
+  for (const [x, y, wide, long] of [[-3.3, 3.2, 1.0, 1.2], [-2.2, 4.3, 1.1, 1.1], [2.2, 3.6, 1.0, 1.2], [1.5, 4.7, 1.1, 1.0], [-3.6, -0.2, 0.9, 1.6], [0.6, -0.25, 1.0, 1.2], [-1.4, -0.25, 1.1, 1.5], [2.1, -0.25, 1.0, 1.7]]) leaf({ at: [x, y, -FRONT - 0.03], yaw: Math.PI, rise: -1.4, bend: 0.16, long, wide, segs: 4, cols: 4, cell: 'spill', tint: hue(0.95), fold: -0.12, wave: 0.14, seed: x, foot: 0.85, stir: 0.4, flip: r() < 0.5 });
 
   // Creepers down the iron and the glass of the open height.
-  for (const [x, y, d, wide, long] of [[3.9, 2.42, 1.2, 0.9, 1.2], [3.9, 2.42, 2.5, 1.1, 1.7], [3.9, 2.42, 4.7, 1.2, 2.3], [-3.9, 2.42, 1.5, 0.9, 1.0], [-3.9, 2.42, 4.9, 1.1, 1.9]]) leaf({ at: [x, y, -d], yaw: (-Math.sign(x) * Math.PI) / 2, rise: -1.42, bend: 0.12, long, wide, segs: 5, cols: 3, cell: 'spill', tint: hue(0.95), fold: -0.08, wave: 0.10, seed: d, foot: 0.85, stir: 0.8, flip: r() < 0.5 });
+  for (const [x, y, d, wide, long] of [[3.9, 2.42, 2.35, 1.0, 1.4], [3.9, 2.42, 3.5, 1.1, 1.9], [3.9, 2.42, 4.7, 1.2, 2.3], [-3.9, 2.42, 1.5, 0.9, 1.0], [-3.9, 2.42, 4.9, 1.1, 1.9]]) leaf({ at: [x, y, -d], yaw: (-Math.sign(x) * Math.PI) / 2, rise: -1.42, bend: 0.12, long, wide, segs: 5, cols: 3, cell: 'spill', tint: hue(0.95), fold: -0.08, wave: 0.10, seed: d, foot: 0.85, stir: 0.8, flip: r() < 0.5 });
   for (const [x, y, long] of [[3.62, 3.6, 1.9], [3.3, 4.2, 1.5], [-3.5, 3.9, 1.6], [2.1, 1.6, 1.3]]) for (let q = 0; q < 3; q += 1) leaf({ at: [x + r(-0.1, 0.1), y, -5.36], yaw: r(-0.8, 0.8), rise: -1.35, bend: 0.22, long: long * r(0.7, 1.1), wide: 0.24, segs: 5, cell: 'ivy', tint: hue(1), fold: 0.25, foot: 0.8, stir: 1.2, swerve: r(-0.3, 0.3) });
   // The great lily: pads one could stand a child on, a flower open and one in bud.
   for (const [x, z, q, turn] of [[-0.78, 0.55, 0.56, 0.4], [0.62, 0.72, 0.5, 2.2], [0.84, -0.42, 0.46, 4], [-0.42, -0.72, 0.6, 5.2], [0.12, 0.05, 0.33, 1.2], [-1.2, -0.28, 0.3, 3], [0.42, -1.18, 0.3, 0.9], [0.0, 1.32, 0.27, 5.6]]) pad([POOL.at[0] + x, POOL.y + 0.012, -POOL.at[1] + z], q, 0.075 + q * 0.05, [r(0.85, 1.05), r(0.9, 1.05), 0.85], turn);
@@ -1723,7 +1817,7 @@ export function build(ctx) {
   flower([POOL.at[0] - 0.92, POOL.y + 0.04, -POOL.at[1] - 0.95], 0.13, [1.05, 1.0, 0.92]);
 
   // Under the gallery, out of the sun: fronds and bells from darker worlds, that make their own light.
-  const night = (x, d, n, long, cell) => { for (let q = 0; q < n; q += 1) leaf({ at: [x, ground - 0.1, -d], yaw: q * 2.4, rise: r(0.8, 1.4), bend: r(0.9, 1.8), long: long * r(0.7, 1.15), wide: long * (cell === 'glow' ? 0.27 : 0.2), segs: 5, cols: 2, cell, tint: [1, 1, 1], fold: 0.35, curl: 0.2, foot: 1, swerve: r(-0.4, 0.4) }); };
+  const night = (x, d, n, long, cell) => { for (let q = 0; q < n; q += 1) leaf({ at: [x, ground - 0.1, -d], yaw: q * 2.4, rise: r(0.8, 1.4), bend: r(0.9, 1.8), long: long * r(0.7, 1.15), wide: long * (cell === 'glow' ? 0.30 : 0.28), segs: 5, cols: 2, cell, tint: [1, 1, 1], fold: 0.35, curl: 0.2, foot: 1, swerve: r(-0.4, 0.4) }); };
   for (const [x, d, n, long, cell] of [[-3.3, 1.08, 9, 0.85, 'alien'], [-2.5, 1.08, 7, 0.6, 'alien'], [1.5, 1.08, 7, 0.7, 'glow'], [2.35, 1.0, 7, 0.6, 'glow'], [3.0, 2.6, 9, 0.85, 'glow'], [3.1, 1.6, 8, 0.75, 'glow'], [3.9, 2.0, 7, 0.9, 'alien'], [-3.35, 12.85, 8, 0.75, 'alien'], [-3.3, 3.0, 5, 0.6, 'alien']]) night(x, d, n, long, cell);
   const bells = lit(soft('#0E4A4C', { rough: 0.25, emissive: '#FFFFFF', side: both }));
   bells.emissiveMap = canvasTex(64, 64, (pen, w, h) => {
@@ -1735,7 +1829,7 @@ export function build(ctx) {
     for (let k = 0; k < 6; k += 1) pen.fillRect((k * w) / 6, 0, 2.5, h * 0.92);
   });
   const bell = turned([[0.052, 0], [0.043, 0.012], [0.034, 0.034], [0.004, 0.072]], 8);
-  for (const [x, d, n] of [[-3.1, 1.02, 4], [3.05, 2.1, 4], [-3.35, 12.75, 3]]) for (let q = 0; q < n; q += 1) {
+  for (const [x, d, n] of [[-3.1, 0.92, 4], [3.05, 2.1, 4], [-3.35, 12.75, 3]]) for (let q = 0; q < n; q += 1) {
     const t = q * 1.3 + 0.6;
     const [dx, dz, y] = [Math.sin(t) * r(0.2, 0.4), Math.cos(t) * r(0.02, 0.14), LOW + r(1.0, 1.55)];
     const curve = stalk([[x, ground, -d], [x + dx * 0.25, LOW + (y - LOW) * 0.75, -d + dz * 0.25], [x + dx * 0.7, y, -d + dz * 0.7], [x + dx, y - 0.16, -d + dz]], 0.009, 0.004, [0.2, 0.5, 0.5], 3, 5);
@@ -1744,12 +1838,12 @@ export function build(ctx) {
   // Lamp-caps on the wet rock, each lit from within.
   const caps = lit(soft('#241848', { rough: 0.3, emissive: '#8A50F0', ei: 1.5, side: both }));
   const cap = turned([[0.0, 0.05], [0.034, 0.043], [0.062, 0.004], [0.01, 0.012], [0.009, -0.07]], 10);
-  for (const [x, y, d, s] of [[0.35, 0.95, 0.72, 1.2], [0.5, 0.8, 0.8, 0.8], [0.22, 0.72, 0.84, 1], [1.45, 1.3, 0.72, 1.3], [1.6, 1.12, 0.78, 0.9], [1.3, 1.08, 0.82, 0.7], [2.2, 0.9, 0.8, 1.1], [2.34, 0.74, 0.84, 0.8], [-0.6, 0.62, 0.9, 1.0], [-0.44, 0.52, 0.94, 0.7]]) put(caps, cap, [x, LOW + y, -d], [0.25, 0, r(-0.15, 0.15)], [s, s, s]);
+  for (const [x, y, d, s] of [[0.35, 0.95, 0.72, 1.2], [0.5, 0.8, 0.8, 0.8], [0.22, 0.72, 0.84, 1], [1.45, 1.3, 0.72, 1.3], [1.6, 1.12, 0.78, 0.9], [1.3, 1.08, 0.82, 0.7], [2.2, 0.9, 0.8, 1.1], [-0.6, 0.62, 0.9, 1.0], [-0.44, 0.52, 0.94, 0.7]]) put(caps, cap, [x, LOW + y, -d], [0.25, 0, r(-0.15, 0.15)], [s, s, s]);
 
   // The one that watches: a flower with a roundel at its heart, leaning in at the wing's rail, that turns to whoever comes.
   const watch = [-2.18, 0.72, -4.02];
-  stalk([[-1.92, ground, -3.7], [-1.86, -2.6, -3.95], [-1.86, -0.6, -4.12], [-1.98, 0.35, -4.14], watch], 0.021, 0.013, [0.34, 0.40, 0.24], 5, 14);
-  for (const [y, yaw] of [[-3.2, 0.4], [-2.2, 1.2], [-1.3, 2.4], [-0.7, 0.4], [-0.15, 2.0], [0.2, 0.9]]) leaf({ at: [-1.86 - Math.max(0, y) * 0.9, y, -4.18], yaw, rise: 0.6, bend: 1.5, long: 0.42, wide: 0.2, segs: 5, cols: 4, cell: 'calathea', tint: [0.9, 0.66, 1.1], fold: 0.3, curl: 0.2 });
+  stalk([[-2.02, -1.15, -4.5], [-1.80, -0.95, -4.3], [-1.80, -0.4, -4.2], [-1.98, 0.35, -4.14], watch], 0.021, 0.013, [0.17, 0.24, 0.12], 5, 10);
+  for (const [y, yaw] of [[-0.95, 2.6], [-0.9, 0.7], [-0.6, 1.4], [-0.15, 2.0], [0.2, 0.9]]) leaf({ at: [-1.86 - Math.max(0, y) * 0.9, y, -4.18], yaw, rise: 0.6, bend: 1.5, long: 0.42, wide: 0.2, segs: 5, cols: 4, cell: 'calathea', tint: [0.9, 0.66, 1.1], fold: 0.3, curl: 0.2 });
   const leaves = green.done('leaves');
 
   const head = new THREE.Group();
@@ -1767,9 +1861,11 @@ export function build(ctx) {
 
   // Hanging baskets, wire and moss, swinging a little from the vault and the lean-to.
   const swing = [];
-  const moss = lit(soft('#7E7440', { rough: 0.97 }));
-  moss.bumpMap = earth.map;
-  moss.bumpScale = 10;
+  const moss = lit(soft('#B4C478', { rough: 1.0 }));
+  moss.map = earth.map.clone();
+  moss.map.repeat.set(5, 2);
+  moss.bumpMap = moss.map;
+  moss.bumpScale = 9;
   for (const [x, d, y, top, cell, k] of [[-1.45, 2.95, 3.0, 5.85, 'boston', 1.1], [1.25, 9.6, -2.5, leanY(9.6), 'boston', 1.1], [-0.35, 11.4, -2.72, leanY(11.4), 'boston', 1.05]]) {
     const group = new THREE.Group();
     group.position.set(x, top, -d);
@@ -1924,7 +2020,7 @@ export function build(ctx) {
   }
 
   // The ship shows through at the door: her roundels in the brick, her light on it.
-  for (const [x, y, d] of [[-1.42, 1.62, 0.3], [-2.35, 1.2, 0.24], [2.45, 1.75, 0.3], [0, 3.5, 0.42], [-1.3, 3.55, 0.3], [1.25, 3.2, 0.3], [-0.55, 4.6, 0.3], [0.75, 4.55, 0.26], [3.3, 2.7, 0.24]]) {
+  for (const [x, y, d] of [[-1.42, 1.62, 0.3], [-2.35, 1.2, 0.24], [2.45, 1.75, 0.3], [0, 3.5, 0.42], [-1.3, 3.55, 0.3], [1.25, 3.2, 0.3], [-0.55, 4.6, 0.3], [0.75, 4.55, 0.26], [2.3, 2.95, 0.24]]) {
     const { frame, lens } = roundel(d);
     put(mats.fins, frame, [x, y, -FRONT - 0.002], [0, Math.PI, 0]);
     put(mats.lens, lens, [x, y, -FRONT - 0.002], [0, Math.PI, 0]);
