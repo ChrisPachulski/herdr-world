@@ -359,7 +359,7 @@ const galleries = (y) => {
 export const STACKS = [[-4.88, 0.95], [-2.59, 0.65], [-0.3, 1.1]].map(([z, half]) => ({ at: [LIBRARY.at[0] + 6.28 - half, LIBRARY.at[1] + z], half: [half, 0.45], tall: 2.4 }));
 // The table is turned (`turn`, as an object's rotation.y) so the landing sees its long side three
 // quarters on, running away to the right, its globe end at the left and two chairs' backs nearest; `onTable(u, v)` is a point `u` along it and `v` across.
-export const TABLE = { at: [LIBRARY.at[0] + 0.775, LIBRARY.at[1] + 2.9], half: [2.2, 0.8], turn: -1.1 };
+export const TABLE = { at: [LIBRARY.at[0] + 0.48, LIBRARY.at[1] + 2.7], half: [2.2, 0.8], turn: -1.1 };
 const onTable = (u, v) => [TABLE.at[0] + u * Math.cos(TABLE.turn) + v * Math.sin(TABLE.turn), TABLE.at[1] - u * Math.sin(TABLE.turn) + v * Math.cos(TABLE.turn)];
 export const SHELFLADDER = { x: [SHELFHEAD + 1.0, SHELFHEAD + 4.0], z: LIBRARY.at[1] + LIBRARY.half[1] - LIBRARY.ledge - 0.1, run: 0.78 };
 // The fire stands in the north wall east of the table, its mouth's middle at HEARTH.x, since the arch
@@ -368,7 +368,16 @@ export const SHELFLADDER = { x: [SHELFHEAD + 1.0, SHELFHEAD + 4.0], z: LIBRARY.a
 // aisle beyond it runs on `long` metres from the wall between shelves `wide` either side of its middle,
 // and is walked, to a round room of books at its far end: `round` is that room's middle, in metres past
 // the aisle's end, and how far out from it its shelves' backs stand.
-export const HEARTH = { x: LIBRARY.at[0] + 5.0 };
+export const HEARTH = { x: LIBRARY.at[0] + 5.0, out: 1.16, lamp: [LIBRARY.at[0] + 7.08, LIBRARY.at[1] + 5.72], stool: [LIBRARY.at[0] + 4.52, LIBRARY.at[1] + 2.0] };
+// Before it, on a rug (`half` its size, `turn` how far it has crept round), two wing armchairs turned
+// to each other and the fire, no nearer than lets one walk in between them, a tea table at the first's
+// left hand and a standing lamp (HEARTH.lamp) behind the second; a third sits by the telescope
+// with a book open on its stool (HEARTH.stool). `turn` is the way each faces and ARMCHAIR_R how far its corners reach;
+// HEARTH.out is how far the hearthstone and its fender come out from the wall.
+export const ARMCHAIR_R = 0.72;
+export const ARMCHAIRS = [[3.72, 4.62, 0.98], [6.33, 4.78, -1.16], [5.5, 1.95, -1.62]].map(([x, z, turn]) => ({ at: [LIBRARY.at[0] + x, LIBRARY.at[1] + z], turn }));
+export const SIDETABLE = { at: [LIBRARY.at[0] + 4.33, LIBRARY.at[1] + 3.88], r: 0.27 };
+export const HEARTHRUG = { at: [LIBRARY.at[0] + 5.08, LIBRARY.at[1] + 4.7], half: [1.42, 1.02], turn: 0.025 };
 export const FAR = { z: LIBRARY.at[1] + 3, half: 1.25, spring: 1.7, long: 18, wide: 1.35, round: { past: 3.33, r: 3.6 } };
 const FAR_ROUND = [LIBRARY.at[0] + LIBRARY.half[0] + FAR.long + FAR.round.past, FAR.z];
 // Where the ladder on the upper gallery stands, against its east wall's shelves.
@@ -1116,7 +1125,7 @@ export const AREAS = [
     name: 'Library',
     zone: 'library',
     origin: [LIBRARY.at[0], LEVEL, LIBRARY.at[1]],
-    budget: 200000,                                 // (165,000 before its spiral stair was built to be climbed, its stacks to be walked between and its upper gallery and further aisle opened) three storeys under a fan-ribbed vault of round coffers, the great chandelier, and the modelled table, chairs, armchairs, globe, lamps and books (props/)
+    budget: 220000,                                 // (165,000 before its spiral stair was built to be climbed, its stacks to be walked between and its upper gallery and further aisle opened) three storeys under a fan-ribbed vault of round coffers, the great chandelier, and the modelled table, chairs, armchairs, globe, lamps and books (props/)
     lights: 3,
     spawn: { at: [LIBRARY.at[0] - 5.625, LEVEL, LIBRARY.at[1] - 1.4], facing: -2.05, pitch: 0.18 },  // just out from under the west gallery, looking up the room on the diagonal: of the spots swept, the one with the least gallery underside in frame (12%) and the most vault in its top third (44%), the ladder in the right third, the table in the middle third
     shapes: [
@@ -1158,14 +1167,16 @@ export const AREAS = [
       { at: [SHELFSTAIR.foot - 0.04, SHELFSTAIR.at[1] + SHELFSTAIR.half[1] - 0.05], half: [0.05 + LIBRARY.clear, 0.05 + LIBRARY.clear], high: FLOOR },
       // The table with its chairs, two pushed back from each long side.
       { at: onTable(0, 0), half: [TABLE.half[0] + 0.1 + LIBRARY.clear, TABLE.half[1] + 0.55 + LIBRARY.clear], turn: TABLE.turn, high: FLOOR },
-      // The fireside armchairs turned to the fire in the north wall, the side table between them
-      // (library.js fireside), and the fire's surround and mantel.
-      ...[-1, 1].map((side) => ({ at: [HEARTH.x + side * 1.2, LIBRARY.at[1] + LIBRARY.half[1] - 1.9], r: 0.65 + LIBRARY.clear, high: FLOOR })),
-      { at: [HEARTH.x, LIBRARY.at[1] + LIBRARY.half[1] - 2.55], r: 0.26 + LIBRARY.clear, high: FLOOR },
-      { at: [HEARTH.x, LIBRARY.at[1] + LIBRARY.half[1] - 0.375], half: [0.95 + LIBRARY.clear, 0.375 + LIBRARY.clear], high: FLOOR },
-      // Beside the arch to the further aisle, the armchair south of it and the telescope on its
+      // The armchairs, the tea table, the fire's hearthstone with its fender and shelf (fireside.js),
+      // the standing lamp and the stool.
+      ...ARMCHAIRS.map(({ at }) => ({ at, r: ARMCHAIR_R + LIBRARY.clear, high: FLOOR })),
+      { at: SIDETABLE.at, r: SIDETABLE.r + LIBRARY.clear, high: FLOOR },
+      { at: [HEARTH.x, LIBRARY.at[1] + LIBRARY.half[1] - HEARTH.out / 2], half: [1.26 + LIBRARY.clear, HEARTH.out / 2 + LIBRARY.clear], high: FLOOR },
+      { at: HEARTH.lamp, r: 0.24 + LIBRARY.clear, high: FLOOR },
+      { at: HEARTH.stool, r: 0.28 + LIBRARY.clear, high: FLOOR },
+      // Beside the arch to the further aisle, the end of the telescope's tube and the telescope on its
       // tripod (library.js beside).
-      { at: [LIBRARY.at[0] + 5.42, LIBRARY.at[1] + 2.02], r: 0.65 + LIBRARY.clear, high: FLOOR },
+      { at: [LIBRARY.at[0] + 6.92, LIBRARY.at[1] + 1.18], r: 0.12 + LIBRARY.clear, high: FLOOR },
       { at: [LIBRARY.at[0] + 6.7, LIBRARY.at[1] + 1.8], r: 0.5 + LIBRARY.clear, high: FLOOR },
       { at: [LIBRARY.at[0] + 6.95, LIBRARY.at[1] + 1.25], r: 0.17 + LIBRARY.clear, high: FLOOR },   // the end of its tube, at the eye's height
       // The spiral stair's newel, where one walks beneath its high end, and the post at its foot.
@@ -1337,7 +1348,7 @@ export const BUDGET = {
   eggs: 8000,
   corridors: 78500 + 11 * 60000, // each room behind a sonic door up to 60,000 (tardis.test.mjs), drawn only while its door stands open; then                                 // 60,000 before their frames, coral and doors were modelled; they use some 63,500, the rest being what the room's whole limit, the sum of these, gave to pieces read after it is built
   wardrobe: 291000,                                 // (238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
-  library: 200000,                                  // (165,000 before its spiral stair, stacks, upper gallery and further aisle were built to be walked) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
+  library: 220000,                                  // (165,000 before its spiral stair, stacks, upper gallery and further aisle were built to be walked) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
   pool: 31000,                                      // the hall, the water and its lamps, and the modelled palms and bench read after it is built (22,000 before; 1,000 over the zone's own 30,000 so the whole room's sum holds)
   zero: 232000,                                     // (200,000 before its curtains, plants, trunk and doorway were gone over) 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round
   under: 205000,                                    // (30,000 before) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps

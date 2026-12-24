@@ -28,7 +28,7 @@ globalThis.createImageBitmap ??= async (blob) => {
 
 const { THREE } = await import('../../../../storyboard/rig.js');
 const { PROPS, loadProp, loadPicture } = await import('./props.js');
-const { PARLOUR, WARDROBE, LEVEL, LIBRARY, TABLE, HEARTH, POOL } = await import('../plan.js');
+const { PARLOUR, WARDROBE, LEVEL, TABLE, ARMCHAIRS, ARMCHAIR_R, POOL } = await import('../plan.js');
 const tardis = (await import('../../tardis.js')).default;
 
 const PICTURE_BYTES = 600000;
@@ -175,7 +175,7 @@ test('the library\'s hand-built table, chairs, armchairs, globe, lamps and books
     assert.ok(before.has('tardis-library-standin-' + name), name + ' stand-in was built');
     assert.equal(scene.getObjectByName('tardis-library-standin-' + name), undefined, name + ' stand-in is gone');
   }
-  for (const [name, count] of [['table', 1], ['chairs', 4], ['armchairs', 3], ['globe-model', 1], ['lamp-0', 1], ['lamp-1', 1], ['books', 3]]) {
+  for (const [name, count] of [['table', 1], ['chairs', 3], ['armchairs', 3], ['globe-model', 1], ['lamp-0', 1], ['lamp-1', 1], ['books', 1]]) {
     const mesh = scene.getObjectByName('tardis-library-' + name);
     assert.ok(!before.has('tardis-library-' + name), name + ' was not built at once');
     assert.ok(mesh?.isMesh, name + ' is in the room');
@@ -194,23 +194,23 @@ test('each of the library\'s models stands within the plan\'s footprint for it',
     assert.ok(p.y > LEVEL - 0.02 && p.y < BOARD + SLACK, 'table from the floor to its top');
   }
   // The chairs inside the table's block (plan.js: its half grown 0.1 along and 0.55 across).
-  for (let k = 0; k < 4; k += 1) {
+  for (let k = 0; k < 3; k += 1) {
     for (const p of roomCorners(scene.getObjectByName('tardis-library-chairs'), k).map(onTable)) {
       assert.ok(Math.abs(p.u) <= hx + 0.1 && Math.abs(p.v) <= hz + 0.55, 'chair ' + k + ' reaches ' + p.u.toFixed(3) + ', ' + p.v.toFixed(3));
       assert.ok(p.y > LEVEL - 0.02, 'chair ' + k + ' on the floor');
     }
   }
-  // The armchairs each within 0.65 m of its place (plan.js blocks each at that and the clearance).
-  const [cx, cz] = LIBRARY.at;
-  const places = [[HEARTH.x - 1.2, cz + LIBRARY.half[1] - 1.9], [HEARTH.x + 1.2, cz + LIBRARY.half[1] - 1.9], [cx + 5.42, cz + 2.02]];
-  places.forEach(([x, z], k) => {
+  // The armchairs, full size, each within its place (plan.js blocks each at ARMCHAIR_R and the clearance).
+  ARMCHAIRS.forEach(({ at: [x, z] }, k) => {
+    const tall = Math.max(...roomCorners(scene.getObjectByName('tardis-library-armchairs'), k).map((p) => p.y)) - LEVEL;
+    assert.ok(tall > 1.1 && tall < 1.25, 'armchair ' + k + ' stands ' + tall.toFixed(2) + ' m high');
     for (const p of roomCorners(scene.getObjectByName('tardis-library-armchairs'), k)) {
-      assert.ok(Math.hypot(p.x - x, p.z - z) <= 0.65 + SLACK, 'armchair ' + k + ' reaches ' + Math.hypot(p.x - x, p.z - z).toFixed(3));
+      assert.ok(Math.hypot(p.x - x, p.z - z) <= ARMCHAIR_R + SLACK, 'armchair ' + k + ' reaches ' + Math.hypot(p.x - x, p.z - z).toFixed(3));
       assert.ok(p.y > LEVEL - 0.02, 'armchair ' + k + ' on the floor');
     }
   });
   // The globe, the lamps and the books on the table's top, within it.
-  for (const [name, count] of [['globe-model', 1], ['lamp-0', 1], ['lamp-1', 1], ['books', 3]]) {
+  for (const [name, count] of [['globe-model', 1], ['lamp-0', 1], ['lamp-1', 1], ['books', 1]]) {
     for (let k = 0; k < count; k += 1) {
       for (const p of roomCorners(scene.getObjectByName('tardis-library-' + name), k).map(onTable)) {
         assert.ok(Math.abs(p.u) <= hx && Math.abs(p.v) <= hz, name + ' ' + k + ' reaches ' + p.u.toFixed(3) + ', ' + p.v.toFixed(3));
