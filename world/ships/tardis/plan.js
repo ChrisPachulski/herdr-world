@@ -1025,7 +1025,7 @@ export const AREAS = [
     name: 'Library',
     zone: 'library',
     origin: [LIBRARY.at[0], LEVEL, LIBRARY.at[1]],
-    budget: 125000,                                 // three storeys under a fan-ribbed vault of round coffers, the great chandelier, the further aisle, and the modelled table, chairs, armchairs, globe, lamps and books (props/)
+    budget: 165000,                                 // (125,000 before its spiral stair, flasks and telescope were turned in the round) three storeys under a fan-ribbed vault of round coffers, the great chandelier, the further aisle, and the modelled table, chairs, armchairs, globe, lamps and books (props/)
     lights: 3,
     spawn: { at: [LIBRARY.at[0] - 5.625, LEVEL, LIBRARY.at[1] - 1.4], facing: -2.05, pitch: 0.18 },  // just out from under the west gallery, looking up the room on the diagonal: of the spots swept, the one with the least gallery underside in frame (12%) and the most vault in its top third (44%), the ladder in the right third, the table in the middle third
     shapes: [
@@ -1220,11 +1220,11 @@ export const BUDGET = {
   eggs: 8000,
   corridors: 78500 + 11 * 20000, // each room behind a sonic door up to 20,000 (tardis.test.mjs), drawn only while its door stands open; then                                 // 60,000 before their frames, coral and doors were modelled; they use some 63,500, the rest being what the room's whole limit, the sum of these, gave to pieces read after it is built
   wardrobe: 291000,                                 // (238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
-  library: 125000,                                  // the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
+  library: 165000,                                  // (125,000 before its spiral stair, flasks and telescope were turned in the round) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
   pool: 31000,                                      // the hall, the water and its lamps, and the modelled palms and bench read after it is built (22,000 before; 1,000 over the zone's own 30,000 so the whole room's sum holds)
   zero: 232000,                                     // (200,000 before its curtains, plants, trunk and doorway were gone over) 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round
   under: 205000,                                    // (30,000 before) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps
-  seen: 460000, // with every sonic door off a corridor open at once; 346,000 before their rooms were furnished in the round;                                     // 295,000 before the wardrobe's first gallery was packed with coats; 165,000 before the corridors' frames, coral and doors, and the wardrobe's clothes, were modelled
+  seen: 500000, // 460,000 before the library's stair, flasks and telescope were turned in the round; with every sonic door off a corridor open at once; 346,000 before their rooms were furnished in the round;                                     // 295,000 before the wardrobe's first gallery was packed with coats; 165,000 before the corridors' frames, coral and doors, and the wardrobe's clothes, were modelled
 };
 
 // The hidden way into the corridors is no floor the feet can simply walk: it is there only once
