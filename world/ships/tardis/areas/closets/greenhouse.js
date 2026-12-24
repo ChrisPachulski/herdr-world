@@ -1340,6 +1340,7 @@ export function build(ctx) {
   pane(leanTo, (x, y, z) => [(x + 4) / 0.6 + 160, (z + NAVE) / 0.82 + 60]);
   const strip = new THREE.PlaneGeometry(Math.hypot(1, 0.4), NAVE - FRONT).rotateX(Math.PI / 2).rotateZ(-Math.atan(0.4)).translate(4.5, -0.81, -3);
   pane(strip, (x, y, z) => [(z + 0.5) / 0.5 + 200, x + 0.5]);
+  put(iron, plate([[4, -0.62], [4, -0.66], [5, -1.06], [5, -0.62]]), [0, 0, -NAVE + 0.01]);
   pane(new THREE.PlaneGeometry(9, 2.1).translate(0.5, LOW + 0.85 + 1.05, -END - 0.01), (x, y) => [(x + 4) / 0.5 + 220, (y - LOW - 0.85) / 0.72 + 30]);
   glazing.done();
 
@@ -1862,6 +1863,7 @@ export function build(ctx) {
   // Hanging baskets, wire and moss, swinging a little from the vault and the lean-to.
   const swing = [];
   const moss = lit(soft('#B4C478', { rough: 1.0 }));
+  moss.color.setRGB(2.6, 2.9, 1.5);                   // over the earth's dark picture
   moss.map = earth.map.clone();
   moss.map.repeat.set(5, 2);
   moss.bumpMap = moss.map;
