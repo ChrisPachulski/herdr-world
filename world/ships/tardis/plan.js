@@ -16,6 +16,8 @@
 // on the floor; `low` and `high` limit a block to floors between those heights.
 // A facing is a yaw: 0 looks toward -z, PI / 2 toward -x, as the walking eye turns.
 
+import * as OBSERVATORY from './areas/closets/observatory-plan.js';
+
 const TAU = Math.PI * 2;
 
 // How far every drawn face keeps from the walker, all through the ship: the camera's near plane
@@ -628,7 +630,7 @@ const SPUR_U = [HALLS.eastSpur[2][0] - HALLS.eastSpur[1][0], HALLS.eastSpur[2][1
 export const CLOSETS = {
   art: { hall: 'west', at: [laid(-14, -20)[0], laid(-14, -20)[1] + 2.35 * GROWN + 0.1], in: [0, 1], w: 1.2, t: 2.2, half: 2.6, tall: 3.9, deep: 7, from: -1.25 },
   sickbay: { hall: 'west', at: laidDoor([-7.166, -16.798], [-0.433, 0.902], OUT), in: [-0.433, 0.902], w: 1.1, t: 2.2, half: 2.5, tall: 3.3, deep: 5.5 },
-  observatory: { hall: 'west', at: laidDoor([-8.073, -20.916], [0.433, -0.902], OUT), in: [0.433, -0.902], w: 1.1, t: 2.2, half: 2.6, tall: 4.1, deep: 5.7 },
+  observatory: { hall: 'west', at: laidDoor([-8.073, -20.916], [0.433, -0.902], OUT), in: [0.433, -0.902], w: 1.1, t: 2.2, half: 6, tall: 9, front: 2, deep: 13.5, shift: 4.5, main: false, ways: OBSERVATORY.WAYS },   // a drum, a porch, a stair and a ring gallery: its own floors (observatory-plan.js)
   bathroom: { hall: 'east', at: laidDoor([6.985, -16.712], [0.433, 0.902], OUT), in: [0.433, 0.902], w: 1.1, t: 2.2, half: 2.3, tall: 3.3, deep: 4.8 },
   reconfiguration: { hall: 'east', at: laidDoor([15.671, -13.733], [0.514, -0.857], OUT), in: [0.514, -0.857], w: 1.0, t: 2.2, half: 2.2, tall: 3.2, deep: 4.8 },
   glass: { hall: 'east', at: [HALLS.eastSpur[2][0] + SPUR_U[0] * 0.1, HALLS.eastSpur[2][1] + SPUR_U[1] * 0.1], in: [0.857, 0.514], w: 1.8, t: 2.4, deep: 6.0, from: -0.55, half: 1.4 },
@@ -704,7 +706,7 @@ const FURNISHED = {
   glass: [[-1.1, -0.55, 0.3, 0.35]],                                                        // the spyglass by the gate
   laundry: [[-1.83, 2.28, 0.37, 0.8], [-1.5, 3.98, 0.72, 0.66], [0, -0.31, 0.6, 0.35], [1.45, 3.9, 0.8, 0.74], [1.72, 2.0, 0.5, 0.95], [1.4, 0.62, 0.72, 0.17], [-1.75, 0.8, 0.45, 0.62], [-1.0, 0.62, 0.36, 0.17]],   // the machines, the boiler, the sink, the mangle, the ironing board, the linen press, the pegs and mop, the coat
   starcharts: [[0, 3.3, 0.9], [-2.3, 3.2, 0.32, 2.7], [2.3, 3.2, 0.32, 2.7], [-1.8, 2.65, 0.33, 0.32], [0, -0.24, 2.6, 0.26], [-1.6, 0.6, 1.0, 0.12], [1.6, 0.6, 1.0, 0.12]],  // the chart table, the pigeonholes, the plan chests, the ladder, the great map's chest, the roller charts
-  observatory: [[1.12, 3.4, 0.5, 0.72], [1.62, 2.12, 0.4, 0.45], [-2.2, 3.1, 0.36, 1.2], [-2.05, 2.05, 0.6, 0.2], [-2.05, 4.1, 0.45, 0.2], [2.3, 4.1, 0.55, 1.1], [1.7, 5.05, 0.75, 0.35], [-2.0, 5.0, 0.42, 0.3], [-1.7, 1.15, 0.7, 0.12], [1.62, 1.1, 0.6, 0.1], [1.75, 1.6, 0.5, 0.2], [0, 5.6, 0.6, 0.02], [0.75, 0.9, 0.12, 0.1], ...[-1, 1].flatMap((s) => [-1, 1].flatMap((q) => [18, 30, 42, 54, 66].map((a) => { const x = 2.42 * Math.sin((a * Math.PI) / 180), d = 2.42 * Math.cos((a * Math.PI) / 180); return [(s * (x + 2.7)) / 2, 3.1 + (q * (d + 2.7)) / 2, (2.7 - x) / 2, (2.7 - d) / 2]; })))],  // the telescope, the chair, the desk, the bookcases, the drum's round wall
+  observatory: OBSERVATORY.FURNISHED,                                                       // observatory-plan.js
   greenhouse: [...[-1, 1].map((s) => [s * 1.72, 2.65, 0.6, 2.15]), [0, -0.56, 1.15, 0.56]],     // the beds, staging and bench either side, the basin and its pots
   squash: [[1.42, 0.72, 0.73, 0.2], [-1.75, 0.6, 0.3, 0.08], [-0.79, 0.68, 0.1, 0.13], [-2.2, 0.6, 0.18]], // the bench and rackets, the towel, the bat, the coral in the corner
   kitchen: [[0, -0.31, 1.95, 0.31], [-1.5, 3.5, 0.45, 0.55], [-1.77, 2.02, 0.19, 0.95], [1.76, 2.2, 0.2, 1.3], [1.24, 0.75, 0.48, 0.24], [-1.3, 0.7, 0.33, 0.2], [-1.87, 0.6, 0.16], [1.87, 0.6, 0.16]], // the bench and rack across the back, the stove, the left rack, the coats and umbrellas, the chest, the logs, the coral
