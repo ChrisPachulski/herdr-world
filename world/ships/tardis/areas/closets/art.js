@@ -5,8 +5,8 @@
 // has only its pictures' own lights. The pictures are painted in art-paintings.js, framed in
 // art-frames.js and hung here; the one at the far end is painted in depth, and looks different from
 // every step. The sculpture is art-statues.js's, the cloth and wood art-surfaces.js's.
-import { THREE, std, basic, canvasTex, heap, lighting, panel, shadows, shell, tiling, FRONT, FLOOR_UP } from './kit.js';
-import { TAU, disc, gallifreyan, hash } from '../../kit.js';
+import { THREE, std, basic, canvasTex, heap, lighting, shadows, shell, tiling, FRONT } from './kit.js';
+import { TAU, disc, hash } from '../../kit.js';
 import { bone as worn } from '../../worn.js';
 import { PICTURES, farSky, city, nearGrass, bloom, dice, mix, smooth, clamp } from './art-paintings.js';
 import { FRAMES, PER, frame, joined, sheet, strip, wide } from './art-frames.js';
@@ -21,7 +21,7 @@ const SCREENS = [6.3, 12.1];                          // the walls between the b
 const THICK = 0.25;
 const GATE = { half: 3.8, spring: 4.3, rise: 2.4 };   // the arch through each
 const BAYS = [[FRONT, SCREENS[0] - THICK], [SCREENS[0] + THICK, SCREENS[1] - THICK], [SCREENS[1] + THICK, DEEP]];
-const DYES = ['#3E9A72', '#C23440', '#2E62A8'];       // each bay's silk: bottle green, crimson, midnight blue
+const DYES = ['#4CB488', '#DC3E48', '#3A74C4'];       // each bay's silk: bottle green, crimson, midnight blue
 const RAIL = 1.12;                                    // the top of the panelling
 const CORNICE = 5.35;                                 // where the silk stops
 const COVE = { out: 1.5, foot: CORNICE + 0.42 };      // how far the ceiling curves in from each side wall, and where it starts
@@ -33,9 +33,9 @@ const MOON = [0.17, 1, -0.6];                         // the way to the moon, fo
 const STATUE = { x: CX, d: 10.4, y: 0.98 };           // the angel's plinth
 const SETTEE = { x: CX + 0.1, d: 3.45 };
 const BENCH = { x: CX, d: 14.7 };
-const ROPE = { d: 16.45, x: [-1.3, 0.1, 1.5, 2.9, 4.3] };
+const ROPE = { d: 16.45, x: [-1.3, 0.57, 2.43, 4.3] };
 const STANDS = [[-1.42, 5.12], [4.42, 5.12]];         // either side of the first arch: a bust, and a maker's model under glass
-const EASEL = [-3.62, 13.35];
+const EASEL = [-3.72, 13.95];
 
 const archAt = (x) => (abs(x - CX) < GATE.half ? GATE.spring + GATE.rise * sqrt(1 - ((x - CX) / GATE.half) ** 2) : 0);
 
@@ -45,9 +45,9 @@ const HUNG = [
   { id: 'gallifrey', on: [CX, DEEP], out: BACK, y: 3.16, w: 4.70, h: 2.79, frame: 'grand' },
   { id: 'gold', on: [-3.18, DEEP], out: BACK, y: 2.75, w: 1.24, h: 1.77, frame: 'inlay' },
   { id: 'sunflowers', on: [6.18, DEEP], out: BACK, y: 2.75, w: 1.36, h: 1.70, frame: 'plain' },
-  { id: 'canal', on: [X0, 3.28], out: LEFT, y: 4.05, w: 3.20, h: 1.20, frame: 'leaf' },
-  { id: 'still', on: [X0, 2.18], out: LEFT, y: 2.27, w: 1.42, h: 1.065, frame: 'ebony' },
-  { id: 'winter', on: [X0, 4.42], out: LEFT, y: 2.27, w: 1.46, h: 1.054, frame: 'plain' },
+  { id: 'canal', on: [X0, 3.28], out: LEFT, y: 4.17, w: 3.20, h: 1.20, frame: 'leaf' },
+  { id: 'still', on: [X0, 2.18], out: LEFT, y: 2.21, w: 1.42, h: 1.065, frame: 'ebony' },
+  { id: 'winter', on: [X0, 4.42], out: LEFT, y: 2.21, w: 1.46, h: 1.054, frame: 'plain' },
   { id: 'sunset', on: [X1, 3.28], out: RIGHT, y: 3.00, w: 3.36, h: 2.24, frame: 'swept' },
   { id: 'walker', on: [-2.62, FRONT], out: IN, y: 2.85, w: 1.42, h: 1.826, frame: 'silver' },
   { id: 'lilies', on: [4.10, FRONT], out: IN, y: 2.70, w: 4.60, h: 1.671, frame: 'leaf' },
@@ -62,6 +62,7 @@ const HUNG = [
   { id: 'dreams1', on: [-2.92, BAYS[1][1]], out: BACK, y: 3.30, w: 0.70, h: 0.56, frame: 'dark' },
   { id: 'dreams2', on: [-3.92, BAYS[1][1]], out: BACK, y: 2.36, w: 0.70, h: 0.56, frame: 'dark' },
   { id: 'dreams3', on: [-2.92, BAYS[1][1]], out: BACK, y: 2.36, w: 0.70, h: 0.56, frame: 'dark' },
+  { id: 'late', on: [X0, 16.15], out: LEFT, y: 2.90, w: 2.70, h: 1.507, frame: 'silver' },
   { id: 'wave', on: [X1, 15.35], out: RIGHT, y: 2.95, w: 3.30, h: 2.255, frame: 'inlay' },
 ];
 const ACROSS = 6;                                     // the floor's own small copies of them, so many to a row of its sheet
@@ -99,7 +100,10 @@ bool solid(vec2 p) {
 ` : '');
 // The moon through the lantern: where the ray to it left the floor's plane tells which pane it came by,
 // or that the statue stood in its way. Then each picture's light, a lit bar thrown down across the paint.
-const POOLS = (o) => `
+// Each bay's lights stop at its walls, so a point reads only those of the bay it is in: from and to are where each bay's begin in the list.
+const WITHIN = (name, z, [a, b, c, d]) => `int ${name}0 = ${z} > ${(-SCREENS[0]).toFixed(2)} ? ${a} : ${z} > ${(-SCREENS[1]).toFixed(2)} ? ${b} : ${c};
+    int ${name}1 = ${z} > ${(-SCREENS[0]).toFixed(2)} ? ${b} : ${z} > ${(-SCREENS[1]).toFixed(2)} ? ${c} : ${d};`;
+const POOLS = (o, bounds) => `
   {
     vec2 foot = (vInRoom.xz - moonWay.xz / moonWay.y * vInRoom.y - moonSpan.xy) * moonSpan.zw;
     vec4 pane = texture2D(moonMap, foot);
@@ -111,7 +115,8 @@ const POOLS = (o) => `
     got += moonTint * in1 * (body * on + gloss * glint * 2.0);
     ${o.silk ? 'got += moonTint * in1 * on * body * 0.8 * satin(way);' : ''}
   }
-  for (int i = 0; i < ${MANY}; i++) {
+  ${WITHIN('pool', 'vInRoom.z', bounds.pool)}
+  for (int i = pool0; i < pool1; i++) {
     vec3 far = vInRoom - poolAt[i];
     if (dot(far, far) > poolKind[i].z) continue;
     vec3 on1 = poolAt[i] + poolLong[i] * clamp(dot(far, poolLong[i]) / max(dot(poolLong[i], poolLong[i]), 1e-4), -1.0, 1.0);
@@ -133,7 +138,7 @@ const SILK = `
   float figure = smoothstep(0.30, 0.55, sampledDiffuseColor.g);
   vec3 weft = normalize(cross(n, vec3(0.0, 1.0, 0.0)) + vec3(1e-4));
   vec3 warp = cross(weft, n);
-  #define satin(way) (figure * 2.6 * pow(max(1.0 - pow(dot(warp, normalize(way + eye)), 2.0), 0.0), 26.0) + (1.0 - figure) * 1.5 * pow(max(1.0 - pow(dot(weft, normalize(way + eye)), 2.0), 0.0), 40.0))
+  #define satin(way) (figure * 2.0 * pow(max(1.0 - pow(dot(warp, normalize(way + eye)), 2.0), 0.0), 26.0) + (1.0 - figure) * 1.5 * pow(max(1.0 - pow(dot(weft, normalize(way + eye)), 2.0), 0.0), 40.0))
   got += body * mix(0.10, 0.42, figure) * pow(1.0 - max(dot(n, eye), 0.0), 2.5) * vec3(1.0, 0.92, 0.80);`;
 // Velvet: dark where one looks into the pile, pale along its edges.
 const PILE = `
@@ -145,11 +150,11 @@ const GLEAM = `
     seen = mix(seen, vec3(0.36, 0.28, 0.20), smoothstep(0.42, 0.52, back.y) * (1.0 - smoothstep(0.60, 0.80, back.y)));
     seen = mix(seen, vec3(0.16, 0.22, 0.42), smoothstep(0.80, 0.92, back.y));
     seen += vec3(1.7, 1.15, 0.66) * pow(abs(sin(atan(back.x, back.z) * 2.0 + 0.6)), 10.0) * smoothstep(0.05, 0.18, back.y) * (1.0 - smoothstep(0.26, 0.42, back.y));
-    got += seen * gloss * sharp * 1.4 * metalnessFactor;
+    got += seen * gloss * sharp * 2.7 * metalnessFactor;
   }`;
 // What a waxed floor gives back: the walls over it with every picture where it hangs, the arches
 // between the bays, what stands about, and the night in the lantern with the moon in it.
-const MIRROR = `
+const MIRROR = (bounds) => `
   {
     vec3 ray = reflect(-eye, normalize(mix(vec3(0.0, 1.0, 0.0), n, 0.55)));
     vec3 reach = (mix(roomLow, roomHigh, step(0.0, ray)) - vInRoom) / (sign(ray) * max(abs(ray), 1e-4));
@@ -164,7 +169,8 @@ const MIRROR = `
     vec3 dye = there.z > ${(-SCREENS[0]).toFixed(2)} ? dyes[0] : there.z > ${(-SCREENS[1]).toFixed(2)} ? dyes[1] : dyes[2];
     vec3 seen = mix(vec3(0.034, 0.014, 0.006), dye, smoothstep(${RAIL.toFixed(2)} - soft, ${RAIL.toFixed(2)} + soft, there.y));
     seen = mix(seen, vec3(0.10, 0.09, 0.08), smoothstep(${CORNICE.toFixed(2)} - soft, ${(CORNICE + 0.4).toFixed(2)} + soft, there.y));
-    for (int i = 0; i < ${HUNG.length}; i++) {
+    ${WITHIN('seen', 'there.z', bounds.hung)}
+    for (int i = seen0; i < seen1; i++) {
       vec3 off = there - hungAt[i];
       float along = dot(off, hungLong[i]);
       if (length(vec2(off.x, off.z) - hungLong[i].xz * along) > 0.35) continue;
@@ -189,7 +195,7 @@ const MIRROR = `
     for (int i = 0; i < 12; i++) {
       vec2 to = postAt[i].xy - vInRoom.xz;
       float t = dot(to, ray.xz) / max(dot(ray.xz, ray.xz), 1e-5);
-      if (t < 0.0 || t > hit) continue;
+      if (t < 0.0 || t > hit + (i > 7 ? 0.7 : 0.0)) continue;
       float s1 = 0.02 + 0.05 * t;
       float y = vInRoom.y + ray.y * t;
       float in3 = (1.0 - smoothstep(postAt[i].z - s1, postAt[i].z + s1, length(to - ray.xz * t))) * (1.0 - smoothstep(postAt[i].w - s1, postAt[i].w + s1, y)) * smoothstep(postTint[i].w - s1, postTint[i].w + s1, y + 0.001);
@@ -236,20 +242,21 @@ export function build(ctx) {
   const { room, tall, plain, c } = ctx;
   const V = (a) => new THREE.Vector3(...a);
   const studio = [];                                  // what is drawn, painted and carved when there is time for it
-  const later = (task) => studio.push(task);
+  const later = (task, rank = 0) => studio.push(Object.assign(task, { rank }));   // the stuffs first, then what is seen from the door, then the rest
   const base = lighting(ctx, {
     lamps: [
       { at: [CX, 6.6, -3.4], color: '#7A94E8', power: 0.55, reach: 3.2 },
       { at: [CX, 6.6, -9.2], color: '#7A94E8', power: 0.55, reach: 3.0 },
       { at: [CX, 6.4, -15.0], color: '#7A8CE0', power: 0.28, reach: 3.0 },
-      { at: [CX, 2.6, -15.9], color: '#FF9A50', power: 0.80, reach: 2.2 },
+      { at: [CX, 2.6, -15.9], color: '#FF9A50', power: 1.15, reach: 2.5 },
       { at: [CX, 3.0, -3.2], color: '#FFC088', power: 0.62, reach: 2.8 },
       { at: [CX, 3.0, -8.4], color: '#FFB888', power: 0.55, reach: 2.8 },
     ],
-    sky: '#3A3C4E',
-    bounce: '#4E3A2A',
+    sky: '#4C4E60',
+    bounce: '#7C5E42',
   });
-  const hung = HUNG.map((p) => { const [ox, oz] = [p.out[0], -p.out[1]]; return { ...p, at: [p.on[0], p.y, -p.on[1]], face: [ox, 0, oz], along: [oz, 0, -ox], turn: Math.atan2(ox, oz), edge: wide(p.frame) }; });
+  const bayOf = (d) => (d < SCREENS[0] ? 0 : d < SCREENS[1] ? 1 : 2);
+  const hung = [...HUNG].sort((p, q) => bayOf(p.on[1]) - bayOf(q.on[1])).map((p) => { const [ox, oz] = [p.out[0], -p.out[1]]; return { ...p, at: [p.on[0], p.y, -p.on[1]], face: [ox, 0, oz], along: [oz, 0, -ox], turn: Math.atan2(ox, oz), edge: wide(p.frame) }; });
 
   // A light over every picture, as long as its shade, thrown down across the paint; the four leaves
   // share two. Then what is lit on its stand.
@@ -259,15 +266,17 @@ export function build(ctx) {
     const h = p.id.startsWith('dreams') ? 1.5 : p.h;
     const from = [p.at[0] + p.face[0] * arm, top + 0.12, p.at[2] + p.face[2] * arm];
     const aim = V([p.at[0], top - h * 0.62, p.at[2]]).sub(V(from)).normalize();
-    return { p, from, aim, arm, long: p.along.map((v) => v * p.w * 0.36), reach: 0.34 + 0.34 * h, power: 0.40 + 0.10 * h, far: (2.6 + 1.5 * h) ** 2 };
+    return { p, from, aim, arm, long: p.along.map((v) => v * p.w * 0.36), reach: 0.46 + 0.52 * h, power: 0.56 + 0.13 * h, far: (2.8 + 1.7 * h) ** 2 };
   });
   const spot = (from, to, power, reach = 1.6, far = 5) => ({ from, aim: V(to).sub(V(from)).normalize(), long: [0, 0, 0], reach, power, far: far * far });
   const pools = [
     ...lamps,
-    spot([CX + 1.6, 5.4, -(STATUE.d - 3.1)], [CX, 2.0, -STATUE.d], 0.34, 3.2, 6.5),
+    spot([CX + 1.6, 5.4, -(STATUE.d - 3.1)], [CX, 2.0, -STATUE.d], 0.26, 3.2, 6.5),
     ...STANDS.map(([x, d], k) => spot([x + (k ? -0.7 : 0.7), 3.6, -(d - 1.5)], [x, 1.3, -d], 0.42, 1.9, 4.2)),
-    spot([EASEL[0] + 1.0, 2.9, -(EASEL[1] + 0.9)], [EASEL[0], 1.3, -EASEL[1]], 0.45, 1.3, 3.4),
-  ].slice(0, MANY);
+    spot([EASEL[0] + 1.3, 3.0, -(EASEL[1] + 0.8)], [EASEL[0] - 0.1, 1.0, -(EASEL[1] - 0.5)], 0.75, 1.7, 4.2),
+  ].sort((p, q) => bayOf(-p.from[2]) - bayOf(-q.from[2])).slice(0, MANY);
+  const ranges = (list) => [0, 1, 2, 3].map((b) => list.filter((d) => bayOf(d) < b).length);
+  const bounds = { pool: ranges(pools.map((p) => -p.from[2])), hung: ranges(hung.map((p) => p.on[1])) };
   while (pools.length < MANY) pools.push({ from: [0, -99, 0], aim: V([0, -1, 0]), long: [0, 0, 0], reach: 1, power: 0, far: 0 });
   const night = moonlight(later);
   const uniforms = {
@@ -279,14 +288,14 @@ export function build(ctx) {
     moonMap: { value: night.map },
     moonWay: { value: V(MOON) },
     moonSpan: { value: night.span },
-    moonTint: { value: new THREE.Color('#A8C0FF') },
+    moonTint: { value: new THREE.Color('#98B8FF') },
   };
   const small = canvasTex(ACROSS * CELL[0], DOWN * CELL[1], () => {});
   const posts = [
     [STATUE.x, STATUE.d, 0.50, 0, STATUE.y, '#1C3A2C'], [STATUE.x, STATUE.d, 0.30, STATUE.y, 2.7, '#7884A0'], [STATUE.x, STATUE.d + 0.2, 0.46, 1.8, 3.1, '#5A6480'],
     [SETTEE.x, SETTEE.d, 0.92, 0.12, 0.47, '#3E0A12'], [SETTEE.x, SETTEE.d, 0.34, 0.4, 1.08, '#4A0E16'],
     [...STANDS[0], 0.17, 0, 1.55, '#3A2A1A'], [...STANDS[1], 0.17, 0, 1.45, '#3A2A1A'], [BENCH.x, BENCH.d, 0.5, 0.36, 0.5, '#3E0A12'],
-    ...SCREENS.flatMap((s) => [-1, 1].map((k) => [CX + k * (GATE.half - 0.02), s, 0.26, 0, 4.6, '#6A5A48'])),
+    ...SCREENS.flatMap((s) => [-1, 1].map((k) => [CX + k * (GATE.half - 0.05), s, 0.30, 0, 4.6, '#7A6A56'])),
   ];
   const mirror = {
     hungMap: { value: small },
@@ -298,6 +307,7 @@ export function build(ctx) {
     dyes: { value: DYES.map((dye) => new THREE.Color(dye).multiplyScalar(0.075)) },
     skyTint: { value: new THREE.Color('#2A3C78') },
   };
+  // Nothing but these lights it: a lamp of the ship's that three would let through the walls is left out.
   // The kit's light, and over it the moon and the pictures' lights, each stuff taking them its own way:
   // o.waxed the floor, o.silk, o.pile velvet, o.paint a picture, o.cast what the statue's own shadow does not fall on.
   const light = (material, o = {}) => {
@@ -309,7 +319,7 @@ export function build(ctx) {
       const mirrored = o.waxed && !plain;
       Object.assign(shader.uniforms, uniforms, mirrored ? mirror : {});
       shader.fragmentShader = shader.fragmentShader.replace('void main() {', () => HEAD(mirrored) + 'void main() {')
-        .replace('  outgoingLight += got;', () => (o.silk ? SILK : '') + POOLS(o) + (o.pile ? PILE : '') + (material.metalness > 0 ? GLEAM : '') + (mirrored ? MIRROR : '') + '\n  outgoingLight += got;');
+        .replace('  outgoingLight += got;', () => (o.silk ? SILK : '') + POOLS(o, bounds) + (o.pile ? PILE : '') + (material.metalness > 0 ? GLEAM : '') + (mirrored ? MIRROR(bounds) : '') + '\n  outgoingLight = totalEmissiveRadiance + got;');
       if (o.waxed) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', () => '#include <color_fragment>\n' + LAID);
       if (o.paint) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', () => IMPASTO('sampledDiffuseColor.rgb'));
     };
@@ -326,6 +336,8 @@ export function build(ctx) {
     material.vertexColors = !!o.tinted;
     return light(material, how);
   };
+  // The same drawing laid at another scale.
+  const again = (map, x, y) => { const copy = map.clone(); copy.repeat.set(x, y); copy.needsUpdate = true; later(() => { copy.needsUpdate = true; }); return copy; };
   const scaled = (pair, per, up = per) => { for (const t of pair) if (t) tiling(t, per, up); return pair; };
 
   // The stuffs.
@@ -336,19 +348,20 @@ export function build(ctx) {
   oakSheets[1].colorSpace = THREE.NoColorSpace;
   const oak = surface(oakSheets, { rough: 0.24, color: '#A89880' }, { waxed: true });
   const giltSheet = pressed(768, 384, gilding, 2.6, later, '#B8883A');
-  const gilt = surface(giltSheet, { rough: 0.33, metal: 0.45, tinted: true, emissive: '#0E0803' });
-  const plaster = surface(scaled(pressed(512, 256, stucco, 1.6, later, '#C4BCAA'), 1, 1), { rough: 0.82, color: '#B8B4AE', tinted: true });
-  const rosy = surface(pressed(256, 256, rose, 1.8, later, '#8E8678'), { rough: 0.8, color: '#B8B4AE', tinted: true });
-  const bare = light(std('#8C8880', { rough: 0.85, flat: false }));
+  const gilt = surface(giltSheet, { rough: 0.32, metal: 0.58, tinted: true, emissive: '#0E0803' });
+  const plaster = surface(scaled(pressed(512, 256, stucco, 1.6, later, '#C4BCAA'), 1, 1), { rough: 0.82, color: '#D6D0C6', tinted: true, side: THREE.DoubleSide });
+  const rosy = surface(pressed(256, 256, rose, 1.8, later, '#8E8678'), { rough: 0.8, color: '#D6D0C6', tinted: true, side: THREE.DoubleSide });
+  const bare = light(std('#A8A298', { rough: 0.85, flat: false, side: THREE.DoubleSide }));
   bare.vertexColors = true;
-  const brass = light(std('#B07E34', { rough: 0.22, metal: 0.6, flat: false, side: THREE.DoubleSide, emissive: '#0C0702' }));
+  const brass = light(std('#C89040', { rough: 0.20, metal: 0.85, flat: false, side: THREE.DoubleSide, emissive: '#0C0702' }));
   const iron = light(std('#4E5A52', { rough: 0.42, metal: 0.4, flat: false }));
   const dark = light(std('#241A14', { rough: 0.5, flat: false, emissive: '#060302' }));
-  const polished = light(std('#4A2614', { rough: 0.26, flat: false, emissive: '#080301' }));
+  const polished = surface([again(wood.map, 3, 1), null], { rough: 0.24, color: '#C8A890', emissive: '#080301' });
   const marble = surface(pressed(512, 512, veined, 0, later, '#2E5A44'), { rough: 0.14 });
   marble.map.repeat.set(2, 1);
   const glowing = basic('#FFE2AC');
-  const velvet = light(std('#7A1424', { rough: 0.85, flat: false, emissive: '#0C0103' }), { pile: true });
+  const plate = surface(pressed(128, 40, engraved, 1.4, later, '#B07E34'), { rough: 0.26, metal: 0.5, emissive: '#0C0702' });
+  const velvet = light(std('#7E1018', { rough: 0.85, flat: false, emissive: '#0C0102' }), { pile: true });
   velvet.vertexColors = true;
   const WHITE = new THREE.Color('#FFFFFF');
   const pile = heap(room);
@@ -406,7 +419,7 @@ export function build(ctx) {
     from += l;
   });
   // Over the door.
-  cloth.grid(2, 2, (e, j) => [e ? -jamb : jamb, j ? CORNICE + 0.02 : c.t, -FRONT, e * jamb * 2, j ? CORNICE : c.t], new THREE.Color(DYES[0]), true);
+  cloth.grid(2, 2, (e, j) => [e ? -jamb : jamb, j ? CORNICE + 0.02 : c.t + 0.3, -FRONT, e * jamb * 2, j ? CORNICE : c.t + 0.3], new THREE.Color(DYES[0]), true);
   for (const s of [-1, 1]) joinery.grid(2, 2, (e, j) => [s * (s > 0 === !!e ? c.w / 2 : jamb), j ? c.t + 0.02 : 0, -FRONT, e * 0.17, j * 2.2, 0.8], WHITE, true);
 
   // The cornice, the picture rail and the panelling's rails.
@@ -425,9 +438,12 @@ export function build(ctx) {
     [[R - reach, f1], [X1, f1], [X1, b0], [R - reach, b0]],
     [[L + reach, b1], [X0, b1], [X0, DEEP], [X1, DEEP], [X1, b1], [R - reach, b1]],
   ]) run(gold, path, cornice);
-  run(gold, line, [{ row: 2, at: [[0.030, RAIL - 0.120], [0.040, RAIL - 0.100], [0.040, RAIL - 0.055], [0.030, RAIL - 0.040]] }]);
+  const short = (x) => (x === L ? L - 0.18 : x === R ? R + 0.18 : x);
+  const side = (wall, pier) => half(wall, pier).map(([x, d]) => [short(x), d]);
+  const bays = [[[-jamb, FRONT], ...side(X0, L).slice(0, 3)], side(X0, L).slice(3, 7), [...side(X0, L).slice(7), ...side(X1, R).slice(7).reverse()], side(X1, R).slice(3, 7).reverse(), [...side(X1, R).slice(0, 3).reverse(), [jamb, FRONT]]];
+  for (const path of bays) run(gold, path, [{ row: 2, at: [[0.030, RAIL - 0.120], [0.040, RAIL - 0.100], [0.040, RAIL - 0.055], [0.030, RAIL - 0.040]] }]);
   const board = (at, shade) => ({ at, shade, per: 1 });
-  run(joinery, line, [
+  for (const path of bays) run(joinery, path, [
     board([[0.030, 0.20], [0.030, RAIL - 0.120]], [0.75, 0.9]),
     board([[0.030, RAIL - 0.040], [0.070, RAIL - 0.030], [0.092, RAIL - 0.012], [0.095, RAIL + 0.006], [0.082, RAIL + 0.020], [0.0, RAIL + 0.028]], [0.5, 0.8, 1.15, 1.2, 1.0, 0.7]),
     board([[0.070, 0.0], [0.070, 0.150], [0.058, 0.168], [0.044, 0.200], [0.030, 0.206]], [0.55, 1, 1.15, 0.8, 0.5]),
@@ -461,7 +477,7 @@ export function build(ctx) {
   });
 
   // The arches: their faces up to the ceiling, their soffits, and a gilt moulding round each.
-  const N = 26;
+  const N = 22;
   const curve = Array.from({ length: N + 1 }, (_, i) => { const a = PI - (i / N) * PI; return [CX + GATE.half * cos(a), GATE.spring + GATE.rise * sin(a), a]; });
   for (const s of SCREENS) {
     for (const way of [-1, 1]) {
@@ -498,7 +514,7 @@ export function build(ctx) {
   const lens = ctx.mats.lens;
   for (const [xa, xb, da, db, lit] of coffers) {
     const [x, d, w, l] = [(xa + xb) / 2, (da + db) / 2, (xb - xa) / 2, (db - da) / 2];
-    const ring = [[0, 0, 0.95], [0.075, 0, 0.95], [0.095, 0.03, 0.55], [0.12, 0.17, 0.36]];
+    const ring = [[0, 0, 0.95], [0.080, 0, 0.95], [0.12, 0.17, 0.42]];
     for (let side = 0; side < 4; side += 1) {
       const [m, n] = side % 2 ? [l, w] : [w, l];
       const [co, si] = [[1, 0], [0, 1], [-1, 0], [0, -1]][side];
@@ -506,7 +522,7 @@ export function build(ctx) {
     }
     flats.grid(2, 2, (i, j) => [x + (i * 2 - 1) * (w - 0.12), tall + 0.17, -(d + (j * 2 - 1) * (l - 0.12)), i, j, 0.62], WHITE, true);
     if (lit) {
-      pile.put(brass, new THREE.RingGeometry(0.195, 0.245, 20, 1).rotateX(PI / 2), [x, tall + 0.115, -d]);
+      pile.put(brass, new THREE.RingGeometry(0.195, 0.245, 16, 1).rotateX(PI / 2), [x, tall + 0.115, -d]);
       pile.put(lens, new THREE.CircleGeometry(0.20, 16).rotateX(PI / 2), [x, tall + 0.125, -d]);
     }
   }
@@ -538,7 +554,7 @@ export function build(ctx) {
     const n = Math.round(l / 1.05);
     for (let k = 0; k <= n; k += 1) for (const s of [-1, 1]) pile.put(iron, new THREE.BoxGeometry(hypot(GLASS, RIDGE), k % n ? 0.055 : 0.08, k % n ? 0.03 : 0.05), [CX + (s * GLASS) / 2, top + RIDGE / 2, -(d0 + (k * l) / n)], [0, 0, -s * Math.atan2(RIDGE, GLASS)]);
     // A tie across each, with a ring at its middle.
-    for (let k = 1; k < n; k += 1) pile.put(iron, new THREE.CylinderGeometry(0.011, 0.011, GLASS * 2, 6).rotateZ(PI / 2), [CX, top + 0.05, -(d0 + (k * l) / n)]);
+    for (let k = 1; k < n; k += 1) pile.put(iron, new THREE.BoxGeometry(GLASS * 2, 0.02, 0.02), [CX, top + 0.05, -(d0 + (k * l) / n)]);
   });
   const sky = nightSky(skies);
   room.add(sky);
@@ -588,53 +604,53 @@ export function build(ctx) {
 
   // The pictures, primed now and painted when there is time.
   const covered = [];                                 // shown two a frame as the door opens, so that no frame has them all to load
-  const easel = (w, h, scale, ground, paint) => {
+  const easel = (w, h, scale, ground, paint, rank = 2) => {
     const texture = canvasTex(Math.round(w * scale), Math.round(h * scale), (pen, W, H) => {
       if (!ground) return;
       pen.fillStyle = ground;
       pen.fillRect(0, 0, W, H);
     });
-    studio.push(() => {
+    later(() => {
       const pen = texture.image.getContext('2d');
       pen.save();
       pen.scale(scale, scale);
       paint(pen, w, h);
       pen.restore();
       texture.needsUpdate = true;
-    });
+    }, rank);
     return texture;
   };
   // Each painted, its small copy goes on the floor's sheet.
-  const copied = (i, textures) => studio.push(() => {
+  const copied = (i, textures, rank) => later(() => {
     const pen = small.image.getContext('2d');
     for (const [t, crop] of textures) pen.drawImage(t.image, ...(crop ?? [0, 0, t.image.width, t.image.height]), (i % ACROSS) * CELL[0], Math.floor(i / ACROSS) * CELL[1], ...CELL);
     small.needsUpdate = true;
-  });
+  }, rank);
   const ridges = plain ? null : pressed(512, 512, bristles, 1.5, later)[1];
   const painted = new Map();
   hung.forEach((p, i) => {
     const leaf = p.id.startsWith('dreams') ? Number(p.id.slice(6)) : -1;
     const id = leaf < 0 ? p.id : 'dreams';
+    const rank = ['gallifrey', 'portrait', 'circles', 'sunflowers', 'burst', 'dreams'].includes(id) ? 1 : 2;
     let material = painted.get(id);
     if (!material) {
       const picture = PICTURES[id];
       if (picture) {
         const scale = { sunset: 1, storm: 1.1, burst: 1.05, lilies: 1, portrait: 1 }[id] ?? 0.86;
-        material = std('#FFFFFF', { flat: false, rough: { gold: 0.3, winter: 0.6, dots: 0.6, wave: 0.7, dreams: 0.9, lilies: 0.55 }[id] ?? 0.36, metal: id === 'gold' ? 0.35 : 0, emissive: '#FFFFFF', ei: 0.045 });
-        material.map = easel(...picture.px, scale, picture.ground, picture.paint);
+        material = std('#FFFFFF', { flat: false, rough: { gold: 0.3, winter: 0.6, dots: 0.6, wave: 0.7, dreams: 0.9, lilies: 0.55 }[id] ?? 0.36, metal: id === 'gold' ? 0.35 : 0, emissive: '#FFFFFF', ei: 0.08 });
+        material.map = easel(...picture.px, scale, picture.ground, picture.paint, rank);
         material.emissiveMap = material.map;
         if (ridges && id !== 'wave' && id !== 'dreams') {
-          material.normalMap = ridges.clone();
-          material.normalMap.repeat.set(p.w / 0.62, p.h / 0.62);
+          material.normalMap = again(ridges, p.w / 0.62, p.h / 0.62);
           material.normalScale.setScalar(0.5);
         }
         light(material, { paint: !plain });
-      } else material = depths((m) => light(m, { deep: true }), easel, [p.w, p.h], ridges);
+      } else material = depths((m) => light(m, { deep: true }), easel, [p.w, p.h], ridges && again(ridges, p.w / 0.7, p.h / 0.7));
       painted.set(id, material);
     }
     const own = material.userData.layers ?? [material.map];
     const crop = leaf < 0 ? null : [(leaf % 2) * 0.5, leaf < 2 ? 0 : 0.5, 0.5, 0.5].map((v, k) => v * (k % 2 ? material.map.image.height : material.map.image.width));
-    copied(i, own.map((t) => [t, crop]));
+    copied(i, own.map((t) => [t, crop]), rank);
     const face = p.frame === 'round' ? new THREE.CircleGeometry(p.w / 2 + 0.003, 40) : new THREE.PlaneGeometry(p.w + 0.006, p.h + 0.006);
     if (leaf >= 0) { const uv = face.attributes.uv; for (let k = 0; k < uv.count; k += 1) uv.setXY(k, ((leaf % 2) + uv.getX(k)) / 2, ((leaf < 2 ? 1 : 0) + uv.getY(k)) / 2); }
     const canvas = new THREE.Mesh(face, material);
@@ -658,12 +674,12 @@ export function build(ctx) {
     pile.put(glowing, new THREE.CylinderGeometry(r * 0.38, r * 0.38, l * 0.95, 4, 1, true).rotateZ(PI / 2), to(0, y + 0.092, arm - 0.108), flat);
     for (const s of l > 0.9 ? [-0.30, 0.30] : [0]) {
       const bent = new THREE.CatmullRomCurve3([[s * l, y - 0.02, 0.03], [s * l, y + 0.10, 0.07], [s * l, y + 0.20, arm * 0.45], [s * l, y + 0.13, arm - 0.10]].map((q) => V(to(...q))));
-      pile.put(brass, new THREE.TubeGeometry(bent, 6, 0.0085, 4), [0, 0, 0]);
+      pile.put(brass, new THREE.TubeGeometry(bent, 5, 0.0085, 3), [0, 0, 0]);
     }
-    if (!p.id.startsWith('dreams') && p.id !== 'canal') pile.put(brass, new THREE.CylinderGeometry(0.056, 0.062, 0.010, 4, 1).rotateY(PI / 4).scale(1.7, 1, 0.55).rotateX(PI / 2), to(0, p.y - p.h / 2 - p.edge - 0.09 - (FRAMES[p.frame].swell ? 0.09 : 0), 0.008), flat);
+    if (!p.id.startsWith('dreams') && p.id !== 'canal') pile.put(plate, new THREE.PlaneGeometry(0.19, 0.060), to(0, p.y - p.h / 2 - p.edge - 0.10 - (FRAMES[p.frame].swell ? 0.07 : 0), 0.010), flat);
   }
 
-  coralled(room, ctx, light, under);
+  coralled(room, ctx, light, under, brass);
 
   // The settee under the first lantern, round, deep-buttoned, its back a cone with a walnut cap; a bag of sweets left on it.
   {
@@ -686,32 +702,31 @@ export function build(ctx) {
       return out.make();
     };
     const soft1 = [
-      turned([[0.90, 0.20], [0.935, 0.26], [0.945, 0.34], [0.93, 0.41], [0.89, 0.455], [0.80, 0.475], [0.66, 0.475], [0.52, 0.46], [0.42, 0.44]], 18, 5, 0.034, 72, 15),
-      turned([[0.415, 0.42], [0.405, 0.50], [0.385, 0.62], [0.36, 0.76], [0.335, 0.88], [0.325, 0.96], [0.30, 1.01], [0.24, 1.03]], 12, 5, 0.034, 48, 12),
+      turned([[0.90, 0.20], [0.935, 0.26], [0.945, 0.34], [0.93, 0.41], [0.89, 0.455], [0.80, 0.475], [0.66, 0.475], [0.52, 0.46], [0.42, 0.44]], 18, 5, 0.034, 56, 11),
+      turned([[0.415, 0.42], [0.405, 0.50], [0.385, 0.62], [0.36, 0.76], [0.335, 0.88], [0.325, 0.96], [0.30, 1.01], [0.24, 1.03]], 12, 5, 0.034, 40, 10),
     ];
     for (const g of soft1) put(g, x, d);
     joined(room, soft1, velvet);
     pile.put(polished, lathe([[0.86, 0.07], [0.90, 0.08], [0.915, 0.12], [0.90, 0.16], [0.905, 0.20], [0.88, 0.21]], 40), [x, 0, -d]);
     pile.put(polished, lathe([[0.25, 1.02], [0.275, 1.035], [0.275, 1.055], [0.23, 1.075], [0.10, 1.085], [0.085, 1.10], [0.095, 1.12], [0.07, 1.15], [0.03, 1.16], [0.036, 1.18], [0.03, 1.205], [0, 1.215]], 20), [x, 0, -d]);
-    for (let k = 0; k < 6; k += 1) { const a = (k / 6) * TAU + 0.3; pile.put(brass, lathe([[0, 0], [0.030, 0.005], [0.038, 0.035], [0.026, 0.06], [0.03, 0.09]], 8), [x + sin(a) * 0.80, 0, -d + cos(a) * 0.80]); }
-    for (let k = 0; k < 44; k += 1) { const a = (k / 44) * TAU; pile.put(brass, new THREE.ConeGeometry(0.011, 0.010, 5, 1, true).rotateX(PI / 2), [x + sin(a) * 0.918, 0.205, -d + cos(a) * 0.918], [0, a, 0]); }
+    for (let k = 0; k < 6; k += 1) { const a = (k / 6) * TAU + 0.3; pile.put(brass, lathe([[0.024, 0], [0.038, 0.035], [0.028, 0.08]], 7), [x + sin(a) * 0.80, 0, -d + cos(a) * 0.80]); }
+    for (let k = 0; k < 30; k += 1) { const a = (k / 30) * TAU; pile.put(brass, new THREE.ConeGeometry(0.011, 0.010, 4, 1, true).rotateX(PI / 2), [x + sin(a) * 0.918, 0.205, -d + cos(a) * 0.918], [0, a, 0]); }
     under.put(x, -d, 2.7, 2.7);
     under.put(x, -d, 2.1, 2.1);
     // The bag, its mouth open, and what has rolled out of it.
-    const paper = light(std('#D8D2C0', { rough: 0.9, flat: false, side: THREE.DoubleSide }));
-    const bag = new THREE.CylinderGeometry(0.036, 0.042, 0.10, 14, 5, true);
+    const paper = light(std('#F0EADA', { rough: 0.9, flat: false, side: THREE.DoubleSide, emissive: '#2A2620' }));
+    const bag = new THREE.CylinderGeometry(0.052, 0.048, 0.125, 16, 5, true);
     const q = bag.attributes.position;
-    for (let i = 0; i < q.count; i += 1) { const t = q.getY(i) / 0.10 + 0.5; const a = Math.atan2(q.getX(i), q.getZ(i)); const k = 1 + 0.12 * sin(a * 7 + t * 5) + 0.10 * sin(a * 3 + 1) * t; q.setXYZ(i, q.getX(i) * k, q.getY(i) + (t > 0.9 ? 0.012 * sin(a * 9) : 0), q.getZ(i) * k); }
+    for (let i = 0; i < q.count; i += 1) { const t = q.getY(i) / 0.125 + 0.5; const a = Math.atan2(q.getX(i), q.getZ(i)); const k = 1 + 0.12 * sin(a * 7 + t * 5) + 0.10 * sin(a * 3 + 1) * t; q.setXYZ(i, q.getX(i) * k, q.getY(i) + (t > 0.9 ? 0.012 * sin(a * 9) : 0), q.getZ(i) * k); }
     bag.computeVertexNormals();
-    const [bx, bz] = [x - 0.46, -d + 0.50];
-    pile.put(paper, bag, [bx, 0.540, bz], [0.12, 0.4, 0.10]);
-    pile.put(paper, new THREE.CircleGeometry(0.045, 14).rotateX(-PI / 2), [bx, 0.494, bz]);
+    const [bx, bz] = [x - 0.42, -d + 0.54];
+    pile.put(paper, bag, [bx, 0.552, bz], [0.12, 0.4, 0.10]);
     ['#C82A2A', '#E8A020', '#3A8A3A', '#7A2A8A', '#D8501E', '#E8C83A', '#C82A5A', '#3A8A3A', '#E8A020', '#C82A2A'].forEach((tint, k) => {
       const sweet = light(std(tint, { rough: 0.25, flat: false, emissive: tint, ei: 0.05 }));
       const [sx, sz] = k < 5 ? [bx + (hash(k * 3) - 0.5) * 0.045, bz + (hash(k * 7) - 0.5) * 0.045] : [bx + 0.06 + hash(k * 5) * 0.14, bz + (hash(k * 3) - 0.35) * 0.16];
-      const y = k < 5 ? 0.578 : 0.500;
-      pile.put(sweet, new THREE.SphereGeometry(0.0085, 8, 6).scale(1, 0.8, 1.4), [sx, y, sz], [0, k * 1.3, 0]);
-      pile.put(sweet, new THREE.SphereGeometry(0.0062, 7, 5), [sx + 0.010 * sin(k * 1.3), y + 0.002, sz + 0.010 * cos(k * 1.3)]);
+      const y = k < 5 ? 0.600 : 0.500;
+      pile.put(sweet, new THREE.SphereGeometry(0.0110, 6, 3).scale(1, 0.8, 1.4), [sx, y, sz], [0, k * 1.3, 0]);
+      pile.put(sweet, new THREE.SphereGeometry(0.0080, 5, 3), [sx + 0.013 * sin(k * 1.3), y + 0.002, sz + 0.013 * cos(k * 1.3)]);
     });
   }
 
@@ -720,8 +735,8 @@ export function build(ctx) {
     const { x, d } = BENCH;
     const [hx, hz, top] = [0.92, 0.26, 0.47];
     const pad = sheet();
-    pad.grid(45, 11, (i, j) => {
-      const [u, v] = [sin(((i / 44) * 2 - 1) * PI * 0.5) * 0.35 + ((i / 44) * 2 - 1) * 0.65, sin(((j / 10) * 2 - 1) * PI * 0.5)];
+    pad.grid(37, 9, (i, j) => {
+      const [u, v] = [sin(((i / 36) * 2 - 1) * PI * 0.5) * 0.35 + ((i / 36) * 2 - 1) * 0.65, sin(((j / 8) * 2 - 1) * PI * 0.5)];
       const [cu, cv] = [(u * 0.5 + 0.5) * 11, (v * 0.5 + 0.5) * 3];
       let near = 9;
       for (let r = 0; r <= 3; r += 1) for (let k = -1; k <= 12; k += 1) near = min(near, hypot(cu - k - (r % 2 ? 0.5 : 0), cv - r));
@@ -733,9 +748,9 @@ export function build(ctx) {
     for (const s of [-1, 1]) {
       pile.put(polished, new THREE.BoxGeometry(hx * 2, 0.085, 0.026), [x, top - 0.050, z + s * (hz - 0.006)]);
       pile.put(polished, new THREE.BoxGeometry(0.026, 0.085, hz * 2), [x + s * (hx - 0.006), top - 0.050, z]);
-      for (let k = 0; k < 27; k += 1) pile.put(brass, new THREE.ConeGeometry(0.0095, 0.009, 5, 1, true).rotateX((s * PI) / 2), [x - hx + 0.04 + k * ((hx * 2 - 0.08) / 26), top - 0.016, z + s * (hz + 0.011)]);
-      for (const l of [-0.84, 0, 0.84]) {
-        pile.put(polished, lathe([[0.015, 0], [0.018, 0.02], [0.012, 0.045], [0.028, 0.27], [0.017, 0.30], [0.032, 0.325], [0.017, 0.35], [0.030, 0.365], [0.030, 0.40]], 9), [x + l, 0, z + s * (hz - 0.05)]);
+      for (let k = 0; k < 14; k += 1) pile.put(brass, new THREE.ConeGeometry(0.0115, 0.010, 4, 1, true).rotateX((s * PI) / 2), [x - hx + 0.04 + k * ((hx * 2 - 0.08) / 13), top - 0.016, z + s * (hz + 0.011)]);
+      for (const l of [-0.84, 0.84]) {
+        pile.put(polished, lathe([[0.015, 0], [0.018, 0.02], [0.012, 0.045], [0.028, 0.27], [0.017, 0.30], [0.032, 0.325], [0.017, 0.35], [0.030, 0.365], [0.030, 0.40]], 7), [x + l, 0, z + s * (hz - 0.05)]);
         under.put(x + l, z + s * (hz - 0.05), 0.18, 0.18);
       }
     }
@@ -750,29 +765,29 @@ export function build(ctx) {
       pile.put(paper, leafs, [px + s * 0.075 * cos(0.3), py + 0.010, pz - s * 0.075 * sin(0.3)], [0, 0.3, 0]);
     }
     pile.put(dark, new THREE.BoxGeometry(0.33, 0.010, 0.23), [px, py + 0.006, pz], [0, 0.3, 0]);
+    // The spectacles, of card, lying on their backs with their arms out.
     const card = light(std('#E8E8E4', { rough: 0.7, flat: false }));
-    const spec = [x + 0.36, top + 0.074, z + 0.02];
+    const lie = new THREE.Matrix4().makeRotationY(-0.5).multiply(new THREE.Matrix4().makeRotationX(-1.42)).setPosition(x + 0.40, top + 0.088, z + 0.04);
+    const laid1 = (material, geometry, px1, py1, pz1) => pile.put(material, geometry.translate(px1, py1, pz1).applyMatrix4(lie), [0, 0, 0]);
     for (const [s, tint] of [[-1, '#D8202A'], [1, '#1E9AD8']]) {
-      const [a, b] = [cos(0.7), sin(0.7)];
-      const eye = light(std(tint, { rough: 0.2, flat: false, emissive: tint, ei: 0.12, side: THREE.DoubleSide }));
-      pile.put(eye, new THREE.PlaneGeometry(0.044, 0.030), [spec[0] + s * 0.032 * a, spec[1] + 0.022, spec[2] - s * 0.032 * b], [0, 0.7, 0]);
-      for (const [q, y, w, h] of [[0.032, 0.040, 0.064, 0.008], [0.032, 0.004, 0.064, 0.008], [0.058, 0.022, 0.010, 0.040], [0.006, 0.026, 0.010, 0.032]]) pile.put(card, new THREE.BoxGeometry(w, h, 0.0025), [spec[0] + s * q * a, spec[1] + y, spec[2] - s * q * b], [0, 0.7, 0]);
-      pile.put(card, new THREE.BoxGeometry(0.0025, 0.012, 0.12), [spec[0] + s * 0.063 * a - 0.06 * b, spec[1] + 0.034, spec[2] - s * 0.063 * b - 0.06 * a], [0, 0.7, 0]);
+      laid1(light(std(tint, { rough: 0.2, flat: false, emissive: tint, ei: 0.16, side: THREE.DoubleSide })), new THREE.PlaneGeometry(0.052, 0.036), s * 0.038, 0, 0);
+      for (const [q, y, w, h] of [[0.038, 0.022, 0.078, 0.010], [0.038, -0.022, 0.078, 0.010], [0.070, 0, 0.012, 0.050], [0.006, 0.006, 0.012, 0.036]]) laid1(card, new THREE.BoxGeometry(w, h, 0.003), s * q, y, 0);
+      laid1(card, new THREE.BoxGeometry(0.014, 0.120, 0.003).rotateZ(s * 0.18), s * 0.090, -0.070, 0.002);
     }
   }
 
   // A rope before the great picture, plum velvet on brass posts, no two swags alike.
   const cord = light(std('#5A1430', { rough: 0.8, flat: false, emissive: '#0A0105' }), { pile: true });
   for (const x of ROPE.x) {
-    pile.put(brass, lathe([[0.150, 0], [0.153, 0.012], [0.13, 0.030], [0.065, 0.044], [0.021, 0.075], [0.020, 0.84], [0.032, 0.856], [0.032, 0.872], [0.021, 0.888], [0.021, 0.930], [0.036, 0.942], [0.043, 0.974], [0.030, 1.005], [0, 1.015]], 11), [x, 0, -ROPE.d]);
+    pile.put(brass, lathe([[0.152, 0], [0.152, 0.014], [0.065, 0.044], [0.021, 0.075], [0.020, 0.84], [0.034, 0.864], [0.021, 0.888], [0.042, 0.955], [0.030, 1.0], [0, 1.015]], 14), [x, 0, -ROPE.d]);
     under.put(x, -ROPE.d, 0.5, 0.5);
   }
   for (let k = 0; k < ROPE.x.length - 1; k += 1) {
     const [a, b] = [ROPE.x[k] + 0.030, ROPE.x[k + 1] - 0.030];
     const sag = 0.24 + 0.07 * hash(k * 5 + 2);
     const points = Array.from({ length: 11 }, (_, i) => { const t = i / 10; return [mix(a, b, t), 0.910 - sag * (Math.cosh(1) - Math.cosh(t * 2 - 1)) / (Math.cosh(1) - 1), -ROPE.d + 0.014 * sin(t * 5 + k)]; });
-    pile.put(cord, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => V(p))), 16, 0.021, 6), [0, 0, 0]);
-    for (const i of [0, 10]) pile.put(brass, new THREE.CylinderGeometry(0.025, 0.025, 0.05, 12), points[i], [0, 0, i ? -0.9 : 0.9]);
+    pile.put(cord, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => V(p))), 12, 0.021, 6), [0, 0, 0]);
+    for (const i of [0, 10]) pile.put(brass, new THREE.CylinderGeometry(0.025, 0.025, 0.05, 7, 1, true), points[i], [0, 0, i ? -0.9 : 0.9]);
   }
 
   // The plinths: a turned one under each bust, a broad drum under the statue.
@@ -792,7 +807,7 @@ export function build(ctx) {
   // and others stood with their faces to the wall, one of them written on.
   {
     const [x, d] = EASEL;
-    const at = new THREE.Matrix4().makeRotationY(0.72).setPosition(x, 0, -d);
+    const at = new THREE.Matrix4().makeRotationY(2.15).setPosition(x, 0, -d);
     const stand = heap(room);
     const place = (material, geometry) => stand.put(material, geometry.applyMatrix4(at), [0, 0, 0]);
     const bar = (a, b, w, t = w) => { const [p, q] = [V(a), V(b)]; const l = p.distanceTo(q); const g = new THREE.BoxGeometry(w, l, t); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), q.clone().sub(p).normalize())); return g.translate(...p.add(q).multiplyScalar(0.5).toArray()); };
@@ -840,10 +855,10 @@ export function build(ctx) {
   {
     const [x, d] = STANDS[1];
     pile.put(polished, lathe([[0.180, 0.97], [0.186, 0.982], [0.180, 0.998], [0.165, 1.006], [0, 1.006]], 28), [x, 0, -d]);
-    const shellTint = light(std('#9A6430', { rough: 0.28, metal: 0.55, flat: false, emissive: '#0C0602' }));
+    const shellTint = light(std('#A86E34', { rough: 0.28, metal: 0.55, flat: false, emissive: '#0C0602' }));
     const made = model();
     for (const [material, list] of [[shellTint, made.body], [brass, made.gold], [dark, made.dark]]) for (const g of list) pile.put(material, g, [x, 1.006, -d], [0, -0.60, 0]);
-    const dome = new THREE.Mesh(lathe([[0.158, 1.006], [0.158, 1.32], [0.150, 1.385], [0.125, 1.435], [0.085, 1.468], [0.04, 1.480], [0, 1.482]], 28), pane());
+    const dome = new THREE.Mesh(lathe([[0.158, 1.006], [0.158, 1.32], [0.150, 1.385], [0.125, 1.435], [0.085, 1.468], [0.04, 1.480], [0, 1.482]], 24), pane());
     dome.position.set(x, 0, -d);
     dome.renderOrder = 3;
     room.add(dome);
@@ -851,18 +866,18 @@ export function build(ctx) {
   }
 
   // The sculpture, carved a piece at a time when there is time for it.
-  const stone = surface([null, ridges && pitted(later)], { rough: 0.72, color: '#C2C0B8', deep: 0.7, tinted: true, side: THREE.DoubleSide }, { cast: true });
-  const figure = weeper(room, stone, studio, night, plain);
-  const bronze = light(std('#8A5E34', { rough: 0.24, metal: 0.62, flat: false, emissive: '#0A0502' }));
+  const stone = surface([null, ridges && pitted(later)], { rough: 0.72, color: '#A8AEB8', deep: 0.8, tinted: true, side: THREE.DoubleSide }, { cast: true });
+  const figure = weeper(room, stone, later, night);
+  const bronze = light(std('#A8AEB2', { rough: 0.26, metal: 0.6, flat: false, emissive: '#0A0A0C' }));
   bronze.vertexColors = true;
   const bust = (made, material, [x, d], turn) => { const mesh = joined(room, made, material); mesh.position.set(x, 0.97, -d); mesh.rotation.y = turn; return mesh; };
-  studio.push(() => {
+  later(() => {
     const made = soldier();
     const at = [STANDS[0], 0.55];
     bust(made.bronze, bronze, ...at);
     bust([made.lamp], bronze, ...at);
     bust(made.pits, dark, ...at);
-  });
+  }, 1);
   under.done();
   pile.done();
 
@@ -878,27 +893,28 @@ export function build(ctx) {
   }
 
   // The painting and the carving are done a piece at a time while the browser has nothing else to
-  // do, and whatever is left when the door opens is done then, one a frame.
-  const workOne = () => studio.shift()?.();
+  // do, and whatever is left when the door opens is done then, a little each frame.
+  studio.sort((p, q) => p.rank - q.rank);
+  const work = (ms) => { const until = globalThis.performance.now() + ms; do studio.shift()?.(); while (studio.length && globalThis.performance.now() < until); };
   if (typeof globalThis.requestIdleCallback === 'function') {
-    const next = () => {
-      workOne();
+    const next = (free) => {
+      work(Math.max(4, free.timeRemaining() - 20));
       if (studio.length) globalThis.requestIdleCallback(next, { timeout: 500 });
     };
     globalThis.requestIdleCallback(next, { timeout: 500 });
-  } else while (studio.length) workOne();
+  } else work(Infinity);
 
   const here = new THREE.Vector3();
   const silver = uniforms.moonTint.value.clone();
   return {
     idle(t, drive = {}) {
-      workOne();
+      if (studio.length) work(14);
       for (const next of covered.splice(0, 2)) next.visible = true;
       // Clouds go over the moon, and its light on the floor goes down and comes up with them.
       const veil = smooth(0.55, 1, 0.5 + 0.5 * sin(t * 0.13 + 4) * sin(t * 0.047 + 1.2) + 0.12 * sin(t * 0.31));
       sky.material.uniforms.t.value = t;
       sky.material.uniforms.veil.value = veil;
-      uniforms.moonTint.value.copy(silver).multiplyScalar(1.75 * (1 - 0.62 * veil));
+      uniforms.moonTint.value.copy(silver).multiplyScalar(2.7 * (1 - 0.62 * veil));
       if (motes) {
         const at = motes.geometry.attributes.position;
         motes.userData.home.forEach(([x, y, z, a], k) => { const h = 0.15 + ((y + t * 0.012 + 0.05 * sin(t * 0.3 + a)) % 5); at.setXYZ(k, x + h * MOON[0] + 0.16 * sin(t * 0.11 + a), h, z + h * MOON[2] * 0.4 + 0.16 * cos(t * 0.09 + a * 2)); });
@@ -1022,15 +1038,16 @@ function nightSky(pieces) {
       void main() {
         vec3 dir = normalize(vAt - vEye);
         vec2 q = dir.xz / max(dir.y + 0.25, 0.08);
-        vec3 c = mix(vec3(0.050, 0.075, 0.190), vec3(0.012, 0.018, 0.070), smoothstep(0.1, 0.9, dir.y));
+        vec3 c = mix(vec3(0.030, 0.050, 0.140), vec3(0.008, 0.013, 0.050), smoothstep(0.1, 0.9, dir.y));
         float dust = fbm(q * 2.2 + 3.0);
         float band = exp(-pow((q.x * 0.8 + q.y * 0.6 + 0.35 + 0.25 * dust) * 2.0, 2.0));
         c += band * (vec3(0.16, 0.07, 0.22) * smoothstep(0.35, 0.75, dust) + vec3(0.03, 0.09, 0.16) * smoothstep(0.4, 0.8, fbm(q * 3.1 + 9.0)));
         for (int k = 0; k < 2; k++) {
           vec2 g = q * (k == 0 ? 26.0 : 60.0); vec2 id = floor(g); float r = hash1(id + float(k) * 7.0);
           vec2 o = vec2(hash1(id + 3.1), hash1(id + 5.7)) * 0.7 + 0.15;
-          float s = smoothstep(k == 0 ? 0.10 : 0.16, 0.0, length(fract(g) - o));
-          c += s * step(0.80 - band * 0.25, r) * (0.35 + 1.4 * pow(fract(r * 57.0), 5.0)) * (0.8 + 0.2 * sin(t * 2.0 + r * 90.0)) * mix(vec3(1.0, 0.86, 0.7), vec3(0.75, 0.86, 1.0), fract(r * 31.0));
+          float big = pow(fract(r * 57.0), 6.0);
+          float s = smoothstep(k == 0 ? 0.030 + 0.045 * big : 0.075, 0.0, length(fract(g) - o));
+          c += s * step(0.72 - band * 0.35, r) * (0.30 + 2.2 * big) * (0.8 + 0.2 * sin(t * 2.0 + r * 90.0)) * mix(vec3(1.0, 0.86, 0.7), vec3(0.75, 0.86, 1.0), fract(r * 31.0));
         }
         float near = max(dot(dir, moonWay), 0.0);
         vec3 a = normalize(cross(moonWay, vec3(0, 0, 1))), b = cross(a, moonWay);
@@ -1096,14 +1113,14 @@ function grown(points, [w0, h0], [w1, h1], segs, sides, seed, twist, flare) {
   out.computeVertexNormals();
   return out;
 }
-function coralled(room, ctx, light, under) {
+function coralled(room, ctx, light, under, brass) {
   const skin = ctx.mats.coral.clone();
   skin.vertexColors = true;
-  skin.color.set('#FFF6E4');
-  skin.bumpScale = 1.6;
-  skin.emissive.set('#241C14');
+  skin.color.setRGB(1.75, 1.72, 1.62);
+  skin.bumpScale = 1.4;
+  skin.emissive.set('#3A3228');
   skin.emissiveMap = skin.map;
-  worn(skin, { relief: ctx.plain ? 1.2 : 1.8, grime: 0.35 });
+  worn(skin, { relief: 1.2, grime: 0.18, scale: 0.9 });
   light(skin);
   const made = [];
   SCREENS.forEach((s, k) => {
@@ -1111,14 +1128,22 @@ function coralled(room, ctx, light, under) {
       const seed = k * 3.1 + side * 1.7;
       const at = (o, y, d) => [CX + side * (GATE.half - o), y, -(s + d)];
       // One rib from the floor to the crown, hardly thinner at its top than at its foot, set against the pier.
-      const arch = Array.from({ length: 7 }, (_, i) => { const a = (i / 6) * (PI / 2) * 0.985; return at(GATE.half * (1 - cos(a)) + 0.05 + 0.03 * sin(i * 2 + seed), GATE.spring - 0.1 + (GATE.rise + 0.03) * sin(a), 0.05 * sin(i * 1.7 + seed)); });
-      made.push(grown([at(-0.10, -0.10, 0), at(0.02, 0.7, 0.02), at(0.05, 1.9, -0.03), at(0.03, 3.1, 0.02), ...arch], [0.30, 0.33], [0.15, 0.17], 40, 13, seed, 0.10, 0.42));
+      const arch = Array.from({ length: 7 }, (_, i) => { const a = (i / 6) * (PI / 2) * 1.03; return at(GATE.half * (1 - cos(a)) + 0.05 + 0.03 * sin(i * 2 + seed), GATE.spring - 0.1 + (GATE.rise + 0.03) * sin(a), 0.05 * sin(i * 1.7 + seed)); });
+      made.push(grown([at(-0.10, -0.10, 0), at(0.02, 0.7, 0.02), at(0.05, 1.9, -0.03), at(0.03, 3.1, 0.02), ...arch], [0.30, 0.33], [0.15, 0.17], 26, 11, seed, 0.10, 0.42));
       // From its shoulder a second either way, over the wall and up to the lantern's edge.
       for (const way of [-1, 1]) {
         const q = way * THICK;
-        made.push(grown([at(0.02, 2.9, way * 0.06), at(-0.03, 3.9, q * 0.9), at(-0.02, 5.0, q * 1.7), at(0.10, 6.1, q * 2.4), at(0.48, 7.0, q * 3.2), at(1.16, 7.42, q * 3.8)], [0.17, 0.15], [0.10, 0.09], 18, 9, seed + way, 0.15, 0));
+        made.push(grown([at(0.03, 2.75, 0), at(0.01, 3.55, q * 0.5), at(-0.02, 4.2, q * 1.1), at(-0.02, 5.0, q * 1.7), at(0.10, 6.1, q * 2.4), at(0.48, 7.0, q * 3.2), at(1.16, 7.42, q * 3.8)], [0.155, 0.14], [0.10, 0.09], 13, 8, seed + way, 0.15, 0));
       }
       under.put(at(0, 0, 0)[0], -s, 1.5, 1.7);
+    }
+    // A lamp of the ship's own for a keystone.
+    for (const way of [-1, 1]) for (const [material, r0, r1, out] of [[brass, 0.150, 0.215, 0.275], [ctx.mats.lens, 0, 0.160, 0.268]]) {
+      const face = r0 ? new THREE.RingGeometry(r0, r1, 20, 1) : new THREE.CircleGeometry(r1, 18);
+      if (way > 0) face.rotateY(PI);
+      const lamp = new THREE.Mesh(face, material);
+      lamp.position.set(CX, GATE.spring + GATE.rise - 0.08, -(s + way * out));
+      room.add(lamp);
     }
   });
   joined(room, made, skin);
@@ -1129,7 +1154,7 @@ function coralled(room, ctx, light, under) {
 ///////////////
 
 // The angel, its hands over its eyes. It is only ever found standing still.
-function weeper(room, stone, studio, night) {
+function weeper(room, stone, later, night) {
   const group = new THREE.Group();
   group.position.set(STATUE.x, STATUE.y, -STATUE.d);
   group.rotation.y = 0.16;
@@ -1139,9 +1164,9 @@ function weeper(room, stone, studio, night) {
   const poses = [null, null];
   const stood = (pieces) => { const mesh = joined(group, pieces, stone); mesh.onBeforeRender = () => { fresh = true; }; return mesh; };
   const carve = angel();
-  for (const piece of carve.still) studio.push(() => still.push(stood(piece())));
-  studio.push(() => { poses[0] = stood(carve.hidden()); night.cast([...still, poses[0]]); });
-  studio.push(() => { poses[1] = stood(carve.shown()); poses[1].visible = false; });
+  for (const piece of carve.still) later(() => still.push(stood(piece())), 1);
+  later(() => { poses[0] = stood(carve.hidden()); night.cast([...still, poses[0]]); }, 1);
+  later(() => { poses[1] = stood(carve.shown()); poses[1].visible = false; }, 2);
   // It moves when no one is looking: turned to where one stood, and its hands are down if one was close.
   let [gone, last, seenAt, turned] = [0, 0, 0, null];
   return (t, feet) => {
@@ -1185,6 +1210,20 @@ const pane = () => new THREE.ShaderMaterial({
   vertexShader: 'varying vec3 vN; varying vec3 vV; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }',
   fragmentShader: 'varying vec3 vN; varying vec3 vV; void main() { vec3 n = normalize(vN); vec3 v = normalize(vV); float e = 1.0 - abs(dot(n, v)); vec3 r = reflect(-v, n); float lamp = smoothstep(0.93, 0.97, dot(r, normalize(vec3(-0.5, 0.75, 0.45)))) * 0.75 + smoothstep(0.955, 0.985, dot(r, normalize(vec3(0.62, 0.35, 0.7)))) * 0.35; gl_FragColor = vec4(vec3(0.52, 0.56, 0.66) * pow(e, 3.0) * 0.55 + vec3(1.0, 0.84, 0.62) * lamp + 0.008, 1.0); }',
 });
+
+// A picture's plate: its name and its painter's, for whoever reads round writing.
+function engraved(pen, w, h) {
+  pen.fillStyle = '#C08C3C';
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = '#6A4414';
+  pen.lineWidth = 2;
+  pen.strokeRect(3, 3, w - 6, h - 6);
+  pen.lineWidth = 1.5;
+  for (let k = 0; k < 6; k += 1) { const [x, r] = [24 + k * 16, 5 + (k % 3)]; pen.beginPath(); pen.arc(x, h * 0.42, r, k, k + 5); pen.stroke(); pen.beginPath(); pen.arc(x + (k % 2 ? 2 : -2), h * 0.42 + 1, r * 0.4, 0, TAU); pen.stroke(); }
+  for (const x of [8, w - 8]) { pen.fillStyle = '#5A3A10'; disc(pen, x, h / 2, 2.2); }
+  pen.fillStyle = '#6A4414';
+  pen.fillRect(w * 0.28, h * 0.74, w * 0.44, 2);
+}
 
 // The back of a canvas: linen on its stretcher, wedges in the corners; and on one of them a word to whoever buys it.
 function stretched(pen, w, h, words = true) {
@@ -1251,14 +1290,13 @@ function unpainted(pen, w, h) {
 // The picture painted in depth: the sky far behind its frame, the city nearer, the grass at the
 // sill, each sliding by its own distance as one walks.
 function depths(light, easel, [w, h], ridges) {
-  const far = easel(1024, 608, 1.1, '#8A2A14', farSky);
-  const own = { farther: easel(896, 384, 1, null, city), nearer: easel(896, 320, 1, null, nearGrass) };
+  const far = easel(1024, 608, 1.1, '#8A2A14', farSky, 1);
+  const own = { farther: easel(896, 384, 1, null, city, 1), nearer: easel(896, 320, 1, null, nearGrass, 1) };
   for (const texture of Object.values(own)) texture.premultiplyAlpha = true;
   const material = std('#FFFFFF', { rough: 0.40, flat: false });
   material.map = far;
   if (ridges) {
-    material.normalMap = ridges.clone();
-    material.normalMap.repeat.set(w / 0.7, h / 0.7);
+    material.normalMap = ridges;
     material.normalScale.setScalar(0.45);
   }
   material.userData.layers = [far, own.farther, own.nearer];

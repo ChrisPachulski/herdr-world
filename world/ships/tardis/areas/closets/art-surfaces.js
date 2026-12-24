@@ -137,10 +137,10 @@ export function damask(pen, W, H) {
     [...edge(1), ...edge(-1).reverse()].forEach(([p, q], i) => (i ? pen.lineTo(p, q) : pen.moveTo(p, q)));
     pen.fill();
     pen.strokeStyle = ground;
-    pen.lineWidth = Math.max(1.4, w * 0.10);
+    pen.lineWidth = Math.max(1.1, w * 0.06);
     pen.beginPath();
     for (let i = 1; i < 9; i += 1) { const [p, q] = spine(i / 10); if (i > 1) pen.lineTo(p, q); else pen.moveTo(p, q); }
-    for (let k = 1; k < lobes; k += 1) for (const s of [-1, 1]) { const [p, q, b] = spine((k - 0.25) / lobes); const v = w * 0.62 * Math.sin(Math.PI * (k / lobes) ** 0.72); pen.moveTo(p, q); pen.lineTo(p + Math.cos(b) * v * 0.7 - Math.sin(b) * s * v, q + Math.sin(b) * v * 0.7 + Math.cos(b) * s * v); }
+    for (let k = 1; k < lobes; k += 1) for (const s of [-1, 1]) { const [p, q, b] = spine((k - 0.25) / lobes); const v = w * 0.50 * Math.sin(Math.PI * (k / lobes) ** 0.72); pen.moveTo(p, q); pen.quadraticCurveTo(p + Math.cos(b) * v * 0.9 - Math.sin(b) * s * v * 0.4, q + Math.sin(b) * v * 0.9 + Math.cos(b) * s * v * 0.4, p + Math.cos(b) * v * 1.3 - Math.sin(b) * s * v, q + Math.sin(b) * v * 1.3 + Math.cos(b) * s * v); }
     pen.stroke();
   };
   const sprig = (cx, cy) => {
@@ -239,7 +239,7 @@ export const blocks = (tilt) => (pen, W, H) => {
         const n = (a, b) => 'rgb(' + (127.5 + a * 127).toFixed(0) + ',' + (127.5 + b * 127).toFixed(0) + ',255)';
         pen.fillStyle = n(lean[0] * 0.030, lean[1] * 0.030);
         pen.fillRect(px, py, w, h);
-        for (const [ex, ey, ew, eh, a, b] of [[0, 0, 2, h, -0.30, 0], [w - 2, 0, 2, h, 0.30, 0], [0, 0, w, 2, 0, 0.30], [0, h - 2, w, 2, 0, -0.30]]) { pen.fillStyle = n(a, b); pen.fillRect(px + ex, py + ey, ew, eh); }
+        for (const [ex, ey, ew, eh, a, b] of [[0, 0, 2, h, -0.07, 0], [w - 2, 0, 2, h, 0.07, 0], [0, 0, w, 2, 0, 0.07], [0, h - 2, w, 2, 0, -0.07]]) { pen.fillStyle = n(a, b); pen.fillRect(px + ex, py + ey, ew, eh); }
         continue;
       }
       pen.fillStyle = ink(c);
@@ -263,9 +263,9 @@ export const blocks = (tilt) => (pen, W, H) => {
 // Green marble, pale veins wandering through cloud, breaking and healing.
 export function veined(pen, W, H) {
   const roll = dice(87);
-  pen.fillStyle = '#2E5A44';
+  pen.fillStyle = '#32523E';
   pen.fillRect(0, 0, W, H);
-  for (let k = 0; k < 240; k += 1) bloom(pen, roll() * W, roll() * H, 10 + roll() * 46, roll() > 0.5 ? [18, 40, 30] : [104, 150, 122], 0.36);
+  for (let k = 0; k < 240; k += 1) bloom(pen, roll() * W, roll() * H, 10 + roll() * 46, roll() > 0.5 ? [20, 36, 26] : [112, 140, 112], 0.36);
   for (let k = 0; k < 64; k += 1) {
     let [x, y, b] = [roll() * W, roll() * H, 0.6 + roll() * 0.8];
     pen.strokeStyle = 'rgba(' + (k % 3 ? '214,228,208' : '8,18,14') + ',' + (0.12 + roll() * 0.5).toFixed(2) + ')';

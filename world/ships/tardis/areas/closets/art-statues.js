@@ -79,7 +79,7 @@ export function sculpt(f, low, high, cell, shade = 0.075) {
     id[at(a, b, c)] = position.length / 3;
     position.push(x, y, z);
     normal.push(nx, ny, nz);
-    color.push(open, open, open);
+    color.push(open ** 1.35, open ** 1.35, open ** 1.35);
     uv.push((x + z * 0.7) * 3.2, y * 3.2);
   }
   const quad = (p, q, r, s, turned) => { if (min(p, q, r, s) >= 0) index.push(...(turned ? [p, r, q, p, s, r] : [p, q, r, p, r, s])); };
@@ -200,7 +200,7 @@ function head(x, y, z, crying) {
   if (crying) d = cut(d, egg(x, y, z, 0, -0.069, 0.092, 0.019, 0.0135, 0.034), 0.006);
   else d = cut(d, limb(m, y, z, [0, -0.0655, 0.098], [0.022, -0.0665, 0.086], 0.0022, 0.0015), 0.004);
   // The hair, waved back off a parting to a knot, clear of the face.
-  const comb = 0.0075 * (abs(sin(m * 46 + y * 26 - z * 34 + 0.9 * sin(z * 40 + y * 20))) ** 0.7 - 0.5);
+  const comb = 0.0135 * (abs(sin(m * 46 + y * 26 - z * 34 + 0.9 * sin(z * 40 + y * 20))) ** 0.7 - 0.5);
   let hair = egg(x, y - 0.18 * (z + 0.02), z, 0, 0.036, -0.026, 0.086, 0.092, 0.100) - comb;
   hair = cut(hair, egg(x, y, z, 0, -0.040, 0.092, 0.064, 0.106, 0.076), 0.012);
   hair = join(hair, egg(x, y, z, 0, 0.030, -0.128, 0.042, 0.040, 0.034) - 0.004 * sin(atan2(x, y - 0.03) * 3 + hypot(x, y - 0.03) * 190), 0.018);
@@ -229,6 +229,30 @@ function pose(nod, aside, arms, crying) {
   };
   return { skull, arm };
 }
+// A point of the head's own frame, where it stands on the neck.
+const onHead = (nod, [x, y, z]) => [x, 1.575 + (y + 0.105) * cos(nod) - (z + 0.016) * sin(nod), 0.004 + (y + 0.105) * sin(nod) + (z + 0.016) * cos(nod)];
+// Its blind eyes, wide, under lids cut sharp.
+const eyes = (nod) => [-1, 1].flatMap((s) => [
+  tinted(new THREE.SphereGeometry(0.0138, 9, 6).scale(1.1, 0.86, 1).translate(...onHead(nod, [s * 0.0305, 0.0005, 0.0745])), 1),
+  tinted(drawn([[0.0125, -0.003, 0.0835], [0.0215, 0.0095, 0.0890], [0.0335, 0.0115, 0.0865], [0.0475, 0.0015, 0.0730]].map(([x, y, z]) => onHead(nod, [s * x, y, z])), [0.0020, 0.0040, 0.0040, 0.0018], 4, 5), 0.8),
+  tinted(drawn([[0.0125, -0.004, 0.0835], [0.0235, -0.0115, 0.0870], [0.0355, -0.0105, 0.0835], [0.0475, 0.0005, 0.0730]].map(([x, y, z]) => onHead(nod, [s * x, y, z])), [0.0016, 0.0030, 0.0030, 0.0014], 4, 5), 0.55),
+]);
+// The hair as the chisel cannot give it: waved locks drawn back from a parting to the knot, for a head nodded by nod.
+function locks(nod) {
+  const out = [];
+  for (const side of [-1, 1]) for (let k = 0; k < 6; k += 1) {
+    const a = 0.10 + k * 0.30;
+    const wave = (t) => 0.10 * sin(t * 9 + k * 1.9);
+    const points = [[0.050, 0.30], [0.018, 0.62], [-0.030, 0.92], [-0.080, 0.86], [-0.122, 0.40]].map(([z, r], i) => {
+      const b = a + wave(i) * (i ? 1 : 0.3);
+      const w = i ? r : 0.70;
+      const [x, y] = [side * sin(b) * 0.089 * w, 0.036 + 0.18 * (z + 0.02) + cos(b) * 0.095 * w];
+      return onHead(nod, [x, y, z - (i ? 0 : 0.010 * k)]);
+    });
+    out.push(tinted(drawn(points, [0.0050, 0.0150, 0.0165, 0.0140, 0.0080], 4, 5), 0.62 + 0.30 * (k % 2)));
+  }
+  return out;
+}
 // A hand's fingers from its palm: each bends at two joints. way runs along the hand, over is out of its back.
 function fingers(palm, way, over, side, curl, spread) {
   const W = new THREE.Vector3(...way).normalize();
@@ -243,13 +267,13 @@ function fingers(palm, way, over, side, curl, spread) {
     const p = at.clone().addScaledVector(A, o).addScaledVector(W, 0.018);
     const points = [p.toArray()];
     for (const [f, bend] of [[0.42, 0.25], [0.32, 0.8], [0.26, 1.3]]) points.push(p.addScaledVector(dir, l * f).addScaledVector(O, -l * f * curl * bend).toArray());
-    out.push(tinted(drawn(points, [0.0098, 0.0092, 0.0084, 0.0040], 6, 6), 0.95));
+    out.push(tinted(drawn(points, [0.0098, 0.0092, 0.0084, 0.0040], 5, 5), 0.78));
   });
-  out.push(tinted(new THREE.SphereGeometry(1, 10, 7).applyMatrix4(new THREE.Matrix4().makeBasis(A.clone().multiplyScalar(0.0370), W.clone().multiplyScalar(0.0440), O.clone().multiplyScalar(side * 0.0140)).setPosition(at)), 0.95));
+  out.push(tinted(new THREE.SphereGeometry(1, 9, 6).applyMatrix4(new THREE.Matrix4().makeBasis(A.clone().multiplyScalar(0.0370), W.clone().multiplyScalar(0.0440), O.clone().multiplyScalar(side * 0.0140)).setPosition(at)), 0.74));
   const t = at.clone().addScaledVector(A, -0.027).addScaledVector(W, -0.012);
   const thumb = [t.toArray()];
   for (const f of [0.026, 0.022]) thumb.push(t.addScaledVector(W, f).addScaledVector(A, -f * 0.55).addScaledVector(O, -f * curl * 0.4).toArray());
-  out.push(tinted(drawn(thumb, [0.0118, 0.0098, 0.0052], 6, 4), 0.95));
+  out.push(tinted(drawn(thumb, [0.0118, 0.0098, 0.0052], 5, 3), 0.72));
   return out;
 }
 // One wing: four rows of feathers hung off a bent arm of bone, folded high behind the shoulder.
@@ -259,7 +283,7 @@ function wing(s) {
   out.push(tinted(drawn(bend.getPoints(7).map((p) => p.toArray()), [0.034, 0.036, 0.032, 0.036, 0.030, 0.014], 8, 16, 0.75), 0.9));
   // A feather is a curved blade, its quill raised, its edges notched, its tip round.
   const feather = (at, lean, l, w, out1, k) => {
-    const rows = l > 0.4 ? 7 : l > 0.2 ? 5 : 4;
+    const rows = l > 0.7 ? 6 : l > 0.2 ? 5 : 4;
     const [position, uv, color, index] = [[], [], [], []];
     for (let i = 0; i < rows; i += 1) {
       const t = i / (rows - 1);
@@ -271,14 +295,14 @@ function wing(s) {
         const z = -e * e * wide * 0.30 + (j === 2 ? 0.0035 : 0) - 0.06 * l * sin(t * PI) + 0.05 * l * t * t;
         position.push(at.x + s * (x * cos(lean) - y * sin(lean)), at.y + x * sin(lean) + y * cos(lean), at.z + out1 + z);
         uv.push((s * x + l * k) * 9, y * 3.2);
-        const v = mix(0.42, 1, smooth(0, 0.45, t)) * (j === 2 ? 1 : j === 0 || j === 4 ? 0.74 : 0.92);
+        const v = mix(0.32, 0.90, smooth(0, 0.45, t)) * (j === 2 ? 1 : j === 0 || j === 4 ? 0.74 : 0.92);
         color.push(v, v, v);
       }
     }
     for (let i = 0; i < rows - 1; i += 1) for (let j = 0; j < 4; j += 1) { const a = i * 5 + j; const b = a + 5; index.push(...(s > 0 ? [a, b, a + 1, b, b + 1, a + 1] : [a, a + 1, b, b, a + 1, b + 1])); }
     out.push(made(position, null, uv, color, index));
   };
-  for (const [many, from, to, l0, l1, w, z] of [[12, 0.30, 1, 0.92, 1.12, 0.050, -0.030], [11, 0.16, 0.98, 0.56, 0.62, 0.050, -0.012], [11, 0.12, 0.97, 0.30, 0.33, 0.046, 0.006], [12, 0.08, 0.96, 0.155, 0.17, 0.038, 0.022]]) for (let k = 0; k < many; k += 1) {
+  for (const [many, from, to, l0, l1, w, z] of [[12, 0.30, 1, 0.92, 1.12, 0.050, -0.030], [10, 0.16, 0.98, 0.56, 0.62, 0.052, -0.012], [10, 0.12, 0.97, 0.30, 0.33, 0.049, 0.006], [10, 0.08, 0.96, 0.155, 0.17, 0.042, 0.022]]) for (let k = 0; k < many; k += 1) {
     const t = mix(from, to, k / (many - 1));
     const p = bend.getPoint(t);
     p.y -= 0.012;
@@ -291,24 +315,24 @@ const both = (arm) => [arm, arm.map(flip)];
 // The angel: what never moves, and its two poses: hands over its eyes, and not. Each is carved when
 // asked for (still is a list of such pieces), so a page can do them one at a time.
 export function angel(fine = 1) {
-  const g = 0.0300 / fine;
+  const g = 0.0340 / fine;
   const still = [
     () => [sculpt(body, [-0.37, -0.01, -0.45], [0.37, 0.80, 0.40], [g, 0.066 / fine, g])],
     () => [sculpt(body, [-0.27, 0.70, -0.27], [0.27, 1.09, 0.25], [g, 0.026 / fine, g])],
-    () => [sculpt(body, [-0.24, 1.055, -0.16], [0.24, 1.58, 0.18], [0.0235 / fine, 0.0235 / fine, 0.0235 / fine], 0.05)],
+    () => [sculpt(body, [-0.24, 1.055, -0.16], [0.24, 1.58, 0.18], [0.0265 / fine, 0.0265 / fine, 0.0265 / fine], 0.05)],
     () => [...wing(1), ...wing(-1)],
   ];
   const weep = [[0.170, 1.412, -0.008], [0.224, 1.222, 0.160], [0.070, 1.500, 0.200], [0.047, 1.560, 0.184]];
   const weeping = pose(0.44, 0, both(weep), false);
-  const c = 0.0225 / fine;
-  const hidden = () => [sculpt(weeping.skull, [-0.12, 1.50, -0.17], [0.12, 1.83, 0.20], [c, c, c], 0.04), sculpt(weeping.arm, [-0.31, 1.12, -0.09], [0.31, 1.60, 0.26], [c, c, c], 0.05), ...[1, -1].flatMap((s) => fingers([s * 0.042, 1.588, 0.172], [-s * 0.10, 0.92, -0.34], [s * 0.16, 0.30, 0.94], s, 0.26, 0.03))];
+  const c = 0.0260 / fine;
+  const hidden = () => [sculpt(weeping.skull, [-0.12, 1.50, -0.17], [0.12, 1.83, 0.20], [c, c, c], 0.04), sculpt(weeping.arm, [-0.31, 1.12, -0.09], [0.31, 1.60, 0.26], [c, c * 1.35, c], 0.05), ...locks(0.44), ...[1, -1].flatMap((s) => fingers([s * 0.042, 1.588, 0.172], [-s * 0.10, 0.92, -0.34], [s * 0.16, 0.30, 0.94], s, 0.26, 0.03))];
   const right = [[0.170, 1.412, -0.008], [0.262, 1.250, 0.150], [0.190, 1.395, 0.378], [0.180, 1.425, 0.425]];
   const left = [[-0.170, 1.412, -0.008], [-0.275, 1.215, 0.105], [-0.225, 1.215, 0.350], [-0.215, 1.225, 0.402]];
   const waking = pose(-0.02, 0.0, [right, left], true);
-  const h = 0.0140 / fine;
+  const h = 0.0162 / fine;
   const shown = () => {
-  const made1 = [sculpt(waking.skull, [-0.11, 1.50, -0.18], [0.11, 1.82, 0.14], [h, h, h], 0.035), sculpt(waking.arm, [-0.36, 1.11, -0.09], [0.36, 1.50, 0.47], [c, c, c], 0.05)];
-  made1.push(...fingers([0.178, 1.432, 0.436], [-0.10, 0.62, 0.62], [0.1, 0.72, -0.55], 1, 0.75, 0.15), ...fingers([-0.213, 1.230, 0.414], [0.12, 0.34, 0.86], [-0.05, 0.86, -0.36], -1, 0.75, 0.15));
+  const made1 = [sculpt(waking.skull, [-0.11, 1.50, -0.18], [0.11, 1.82, 0.14], [h, h, h], 0.035), sculpt(waking.arm, [-0.36, 1.11, -0.09], [0.36, 1.50, 0.47], [c * 1.05, c, c * 1.25], 0.05)];
+  made1.push(...eyes(-0.02), ...locks(-0.02), ...fingers([0.178, 1.432, 0.436], [-0.10, 0.62, 0.62], [0.1, 0.72, -0.55], 1, 0.75, 0.15), ...fingers([-0.213, 1.230, 0.414], [0.12, 0.34, 0.86], [-0.05, 0.86, -0.36], -1, 0.75, 0.15));
   // Its teeth, and the dark behind them.
   made1.push(tinted(new THREE.SphereGeometry(1, 10, 6).scale(0.0175, 0.0125, 0.010).translate(0, 1.6085, 0.0855), 0.03));
   for (const [x, y, l, t] of [[0.0095, 1.6185, 0.0125, PI], [-0.0095, 1.6185, 0.0125, PI], [0.004, 1.6195, 0.007, PI], [-0.004, 1.6195, 0.007, PI], [0.0085, 1.5985, 0.010, 0], [-0.0085, 1.5985, 0.010, 0]]) made1.push(tinted(new THREE.ConeGeometry(0.0030, l, 4).rotateX(t).translate(x, y + (t ? -l / 2 + 0.002 : l / 2 - 0.002), 0.100), 1));
@@ -333,7 +357,6 @@ export function soldier(fine = 1) {
     d = join(d, block(x, y, z, 0, 0.318, 0.062, 0.046, 0.026, 0.026, 0.014), 0.018);
     // The brow, the eyes sunk under it, the slot below.
     d = join(d, limb(m, y, z, [0, 0.447, 0.092], [0.066, 0.440, 0.074], 0.0085, 0.0075), 0.010);
-    d = cut(d, egg(m, y, z, 0.034, 0.415, 0.104, 0.024, 0.024, 0.024), 0.008);
     
     d = join(d, limb(m, y, z, [0.074, 0.408, -0.004], [0.098, 0.408, -0.004], 0.030, 0.026), 0.006);
     // The neck, ringed; the breast, plated, a round plate set in its middle.
@@ -343,21 +366,21 @@ export function soldier(fine = 1) {
     chest = max(chest, 0.095 + 0.7 * x * x - y);
     return min(d, chest) * 0.8;
   };
-  const c = 0.0245 / fine;
-  const out = [sculpt(f, [-0.25, 0.07, -0.13], [0.25, 0.57, 0.12], [c, c, c], 0.045), tinted(socle(), 0.9)];
-  for (const s of [-1, 1]) out.push(tinted(drawn([[s * 0.096, 0.408, -0.004], [s * 0.128, 0.409, -0.004], [s * 0.141, 0.424, -0.004], [s * 0.142, 0.47, -0.004], [s * 0.138, 0.528, -0.004], [s * 0.118, 0.547, -0.004], [s * 0.070, 0.553, -0.004], [s * 0.034, 0.548, -0.004], [s * 0.016, 0.530, -0.004]], [0.0125], 8, 18), 1));
+  const [c, b] = [0.0208 / fine, 0.0290 / fine];
+  const out = [sculpt(f, [-0.12, 0.285, -0.13], [0.12, 0.57, 0.12], [c, c, c], 0.045), sculpt(f, [-0.25, 0.07, -0.13], [0.25, 0.31, 0.12], [b, b * 0.75, b], 0.045), tinted(socle(), 0.9)];
+  for (const s of [-1, 1]) out.push(tinted(drawn([[s * 0.096, 0.408, -0.004], [s * 0.128, 0.409, -0.004], [s * 0.141, 0.424, -0.004], [s * 0.142, 0.47, -0.004], [s * 0.138, 0.528, -0.004], [s * 0.118, 0.547, -0.004], [s * 0.070, 0.553, -0.004], [s * 0.034, 0.548, -0.004], [s * 0.016, 0.530, -0.004]], [0.0125], 7, 15), 1));
   // What is too fine for the chisel: rings round the eyes, a tear under each, the lips of the slot, the seams, the plate on the breast, the rings of the neck.
   const ringed = (r, w, at, turn = 0) => tinted(new THREE.TorusGeometry(r, w, 4, 18).rotateX(turn).translate(...at), 1);
   for (const s of [-1, 1]) {
-    out.push(ringed(0.0205, 0.0036, [s * 0.034, 0.415, 0.0875]), tinted(new THREE.TorusGeometry(0.0265, 0.0040, 4, 16).rotateY(PI / 2).translate(s * 0.102, 0.408, -0.004), 1));
-    out.push(tinted(drawn([[s * 0.078, 0.452, 0.062], [s * 0.074, 0.40, 0.071], [s * 0.060, 0.352, 0.079], [s * 0.044, 0.318, 0.086]], [0.0030], 6, 12), 1));
-    out.push(tinted(drawn([[s * 0.072, 0.236, 0.030], [s * 0.094, 0.200, 0.066], [s * 0.104, 0.160, 0.074], [s * 0.096, 0.116, 0.064]], [0.0034], 6, 12), 1));
+    out.push(ringed(0.0205, 0.0042, [s * 0.034, 0.415, 0.0915]), tinted(new THREE.TorusGeometry(0.0265, 0.0040, 4, 16).rotateY(PI / 2).translate(s * 0.102, 0.408, -0.004), 1));
+    out.push(tinted(drawn([[s * 0.078, 0.452, 0.062], [s * 0.074, 0.40, 0.071], [s * 0.060, 0.352, 0.079], [s * 0.044, 0.318, 0.086]], [0.0030], 4, 8), 1));
+    out.push(tinted(drawn([[s * 0.072, 0.236, 0.030], [s * 0.094, 0.200, 0.066], [s * 0.104, 0.160, 0.074], [s * 0.096, 0.116, 0.064]], [0.0034], 4, 8), 1));
   }
-  for (const y of [0.350, 0.333]) out.push(tinted(drawn([[-0.044, y, 0.0855], [0, y, 0.0975], [0.044, y, 0.0855]], [0.0030], 6, 8), 1));
+  for (const y of [0.350, 0.333]) out.push(tinted(drawn([[-0.044, y, 0.0855], [0, y, 0.0975], [0.044, y, 0.0855]], [0.0030], 5, 6), 1));
   out.push(ringed(0.040, 0.0042, [0, 0.162, 0.0745]), ringed(0.024, 0.0026, [0, 0.162, 0.0755]));
-  for (let k = 0; k < 4; k += 1) out.push(ringed(0.0555, 0.0034, [0, 0.252 + k * 0.015, -0.012], PI / 2));
+  for (let k = 0; k < 4; k += 1) out.push(tinted(new THREE.CylinderGeometry(0.0585, 0.0585, 0.008, 18, 1, true).translate(0, 0.250 + k * 0.015, -0.012), 1));
   const lamp = tinted(new THREE.CylinderGeometry(0.017, 0.021, 0.018, 18).rotateX(PI / 2).translate(0, 0.490, 0.083), 1);
-  const pits = [...[-1, 1].flatMap((s) => [tinted(new THREE.SphereGeometry(0.0180, 16, 8).scale(1, 1, 0.5).translate(s * 0.034, 0.415, 0.0800), 1), tinted(new THREE.SphereGeometry(0.0062, 10, 6).scale(1, 1, 0.5).translate(s * 0.0565, 0.396, 0.0800), 1)]), tinted(drawn([[-0.043, 0.3415, 0.0850], [0, 0.3415, 0.0960], [0.043, 0.3415, 0.0850]], [0.0072], 6, 8), 1)];
+  const pits = [...[-1, 1].flatMap((s) => [tinted(new THREE.SphereGeometry(0.0180, 16, 8).scale(1, 1, 0.45).translate(s * 0.034, 0.415, 0.0865), 1), tinted(new THREE.SphereGeometry(0.0062, 10, 6).scale(1, 1, 0.5).translate(s * 0.0555, 0.392, 0.0850), 1)]), tinted(drawn([[-0.043, 0.3415, 0.0850], [0, 0.3415, 0.0960], [0.043, 0.3415, 0.0850]], [0.0072], 6, 6), 1)];
   return { bronze: out, lamp, pits };
 }
 
@@ -378,21 +401,21 @@ export function model() {
     const t = (r + 0.55) / 4;
     const a = (k / 12) * TAU + PI / 12 + PI / 12;
     const R = mix(0.108, 0.070, t) * 0.965;
-    gold.push(new THREE.SphereGeometry(0.0125 - r * 0.0007, 7, 3, 0, TAU, 0, PI * 0.56).rotateX(PI / 2).rotateY(a).translate(sin(a) * R * 0.86, mix(0.022, 0.205, t), cos(a) * R + (cos(a) > 0 ? (1 - t) * 0.018 * cos(a) : 0)));
+    gold.push(new THREE.SphereGeometry(0.0125 - r * 0.0007, 7, 2, 0, TAU, 0, PI * 0.52).rotateX(PI / 2).rotateY(a).translate(sin(a) * R * 0.86, mix(0.022, 0.205, t), cos(a) * R + (cos(a) > 0 ? (1 - t) * 0.018 * cos(a) : 0)));
   }
   body1.push(new THREE.LatheGeometry([[0.071, 0.205], [0.074, 0.212], [0.071, 0.262], [0.064, 0.272], [0.050, 0.276]].map(([r, y]) => new THREE.Vector2(r, y)), 22));
-  for (let k = 0; k < 22; k += 1) { const a = (k / 22) * TAU; gold.push(new THREE.BoxGeometry(0.0085, 0.044, 0.004).translate(0, 0.238, 0.0745).rotateY(a)); }
+  for (let k = 0; k < 20; k += 1) { const a = (k / 20) * TAU; gold.push(new THREE.CylinderGeometry(0.005, 0.005, 0.044, 4, 1, true).translate(0, 0.238, 0.0735).rotateY(a)); }
   gold.push(new THREE.TorusGeometry(0.073, 0.0035, 4, 22).rotateX(PI / 2).translate(0, 0.212, 0));
   dark.push(new THREE.CylinderGeometry(0.044, 0.048, 0.044, 24).translate(0, 0.296, 0));
-  for (const y of [0.284, 0.298, 0.312]) gold.push(new THREE.CylinderGeometry(0.056, 0.058, 0.0045, 20).translate(0, y, 0));
+  for (const y of [0.284, 0.298, 0.312]) gold.push(new THREE.CylinderGeometry(0.056, 0.058, 0.0045, 18).translate(0, y, 0));
   body1.push(new THREE.LatheGeometry([[0.055, 0.318], [0.056, 0.326], [0.052, 0.344], [0.040, 0.360], [0.022, 0.370], [0, 0.373]].map(([r, y]) => new THREE.Vector2(r, y)), 22));
   for (const s of [-1, 1]) gold.push(new THREE.CylinderGeometry(0.0065, 0.0075, 0.022, 10).rotateZ(-s * 0.8).translate(s * 0.043, 0.365, 0));
   const up = -0.16;
   gold.push(new THREE.CylinderGeometry(0.0035, 0.0035, 0.085, 8).rotateX(PI / 2 + up).translate(0, 0.350, 0.085));
-  for (const [z, r] of [[0.085, 0.012], [0.094, 0.0105], [0.103, 0.009]]) gold.push(new THREE.CylinderGeometry(r, r, 0.002, 14).rotateX(PI / 2 + up).translate(0, 0.350 + (z - 0.085) * 0.16, z));
+  for (const [z, r] of [[0.085, 0.012], [0.094, 0.0105], [0.103, 0.009]]) gold.push(new THREE.CylinderGeometry(r, r, 0.002, 10).rotateX(PI / 2 + up).translate(0, 0.350 + (z - 0.085) * 0.16, z));
   dark.push(new THREE.SphereGeometry(0.0115, 14, 10).translate(0, 0.3565, 0.128));
   for (const s of [-1, 1]) {
-    gold.push(new THREE.SphereGeometry(0.0125, 12, 8).translate(s * 0.026, 0.226, 0.070));
+    gold.push(new THREE.SphereGeometry(0.0125, 8, 6).translate(s * 0.026, 0.226, 0.070));
     gold.push(new THREE.CylinderGeometry(0.0034, 0.0034, 0.075, 8).rotateX(PI / 2 - 0.05).translate(s * 0.026, 0.224, 0.108));
   }
   dark.push(new THREE.SphereGeometry(0.0145, 12, 6, 0, TAU, 0, PI / 2).rotateX(-PI / 2).translate(0.026, 0.222, 0.146));
