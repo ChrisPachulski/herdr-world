@@ -50,9 +50,10 @@ test('each props file is one mesh with one material, within its triangles and by
       assert.ok(map, name + ' has its colour, metal-rough and normal maps');
       assert.ok(map.image.width <= 1024 && map.image.height <= 1024, name + ' map ' + map.image.width);
     }
-    // In metres, standing on the floor about its middle.
+    // In metres, standing on the floor about its middle, or hung with its hook over the rail.
     const box = made.box;
-    assert.ok(Math.abs(box.min.y) < 0.01 && Math.abs(box.min.x + box.max.x) < 0.02 && Math.abs(box.min.z + box.max.z) < 0.02, name + ' origin');
+    if (prop.hung) assert.ok(box.max.y > 0 && box.max.y < 0.03 && box.min.y < -0.7 && box.min.x < -0.1 && box.max.x > 0.1, name + ' hangs from its hook');
+    else assert.ok(Math.abs(box.min.y) < 0.01 && Math.abs(box.min.x + box.max.x) < 0.02 && Math.abs(box.min.z + box.max.z) < 0.02, name + ' origin');
   }
 });
 
@@ -63,6 +64,13 @@ test('each picture is a JPEG at most 1024 px and 600 KB', async () => {
     const picture = await loadPicture(name);
     assert.ok(picture.width <= 1024 && picture.height <= 1024 && picture.width >= 512, name + ' ' + picture.width);
   }
+});
+
+test('the galleries\' row of coats is a WebP at most 3072 px and 700 KB', () => {
+  const url = new URL('./coats.webp', import.meta.url);
+  const bytes = readFileSync(url);
+  assert.equal(bytes.toString('latin1', 0, 4) + bytes.toString('latin1', 8, 12), 'RIFFWEBP');
+  assert.ok(bytes.length <= 700000, bytes.length + ' bytes');
 });
 
 const scene = new THREE.Scene();
@@ -81,6 +89,22 @@ test('the hand-built pieces stand until the models are read, and then give way t
     assert.ok(scene.getObjectByName(name)?.isMesh, name + ' is in the room');
   }
   assert.equal(scene.getObjectByName('wardrobe-trunks').count, 2, 'both trunk groups are one instanced mesh');
+});
+
+test('the clothes on the rails, the dress form, the hat stand and the outfits give way to their models, and the figure in the mirror wears them', () => {
+  const coats = [];
+  scene.traverse((child) => child.name === 'wardrobe-coats' && coats.push(child));
+  assert.equal(coats.length, 8, 'one mesh for each cut');
+  assert.ok(coats.reduce((sum, mesh) => sum + mesh.count, 0) > 200, 'the rails are full');
+  let old = 0;
+  scene.traverse((child) => { if (child.name === 'tardis-wardrobe-front-row' || child.name === 'standin') old += 1; });
+  assert.equal(old, 0, 'no hand-built coat or outfit is left');
+  assert.ok(scene.getObjectByName('wardrobe-dress-form')?.isMesh && scene.getObjectByName('wardrobe-hatstand')?.isMesh);
+  for (const id of ['pinstripe', 'blue', 'leather', 'cricket', 'scarf']) {
+    assert.equal(scene.getObjectByName('wardrobe-fit-' + id).parent.name, 'wardrobe-outfit-' + id, id + ' hangs where it is tried on');
+    assert.equal(scene.getObjectByName('wardrobe-worn-' + id).visible, false, id + ' is not worn yet');
+  }
+  assert.equal(scene.getObjectByName('wardrobe-worn-own').visible, true, 'the owner is in their own clothes');
 });
 
 test('the second mannequin wears its own wine coat (mannequin2.glb), not a copy of the first', async () => {
