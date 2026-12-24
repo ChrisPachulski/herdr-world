@@ -178,13 +178,14 @@ function drawWallLight(pen, w, h) {
   lay(TAU - 1.7, 2.6, 3.2, 2.8, '22,9,4', 0.36);
   lay(TAU - 0.8, 2.0, 3.2, 2.8, '22,9,4', 0.26);
   lay(1.3, 1.2, 2.2, 1.8, '22,9,4', 0.26);
+  lay(1.45, 2.3, 2.6, 2.4, '22,9,4', 0.34);
   pen.globalCompositeOperation = 'lighter';
   ROUNDELS.forEach(([a, y], k) => {
-    const dim = y < 0.9 ? 0.7 : y > 2.9 ? 0.8 : a > TAU - 2.3 && a < TAU - 0.9 ? 0.7 : 1;
+    const dim = y < 0.9 ? 0.7 : y > 2.9 ? 0.8 : a > TAU - 2.6 && a < TAU - 0.9 ? 0.48 : a > 0.7 && a < 1.95 ? 0.6 : 1;
     lay(a + 0.004, y - 0.06, 0.86, 0.86, '150,98,54', dim * (0.4 + 0.18 * hash(k * 3.1)), 0.24);
     lay(a, y - 0.3, 0.4, 0.44, '140,86,42', dim * 0.45 * hash(k * 5.7));
   });
-  lay(Math.atan2(BEDLAMP[0] - CX, BEDLAMP[2] - CZ) + TAU, 1.5, 1.35, 1.2, '176,114,58', 0.8);
+  lay(Math.atan2(BEDLAMP[0] - CX, BEDLAMP[2] - CZ) + TAU, 1.5, 1.35, 1.2, '176,114,58', 0.3);
   lay(1.86, 1.2, 0.8, 0.95, '176,120,72', 0.45);
   lay(Math.PI - 0.16, 1.15, 0.5, 0.45, '190,112,50', 0.5);
   pen.globalCompositeOperation = 'source-over';
@@ -2114,7 +2115,7 @@ export function build({ scene, zones }) {
   const soft = (k) => 'float grey = dot(outgoingLight, vec3(0.32, 0.53, 0.15)); outgoingLight = mix(grey * vec3(1.1, 0.98, 0.84), outgoingLight, ' + k.toFixed(2) + ');';
   // What is painted on them falls on that relief too, from a little above and to one side.
   const carve = (k) => LOW ? '' : ' reflectedLight.indirectDiffuse *= clamp(1.0 + ' + k.toFixed(1) + ' * dot(normal - nonPerturbedNormal, (viewMatrix * vec4(0.55, 0.65, 0.5, 0.0)).xyz), 0.25, 2.2);';
-  for (const [shell, k, keep] of [[mats.plaster, 1.1, 0.92], [mats.dome, 2.6, 0.84]]) graded([shell], '-shell' + k, carve(k) + 'reflectedLight.directDiffuse *= 0.22; reflectedLight.directSpecular *= 0.15; reflectedLight.indirectSpecular *= 0.3;' + kept, soft(keep));
+  for (const [shell, k, keep] of [[mats.plaster, 1.6, 0.88], [mats.dome, 2.6, 0.84]]) graded([shell], '-shell' + k, carve(k) + 'reflectedLight.directDiffuse *= 0.22; reflectedLight.directSpecular *= 0.15; reflectedLight.indirectSpecular *= 0.3;' + kept, soft(keep));
   graded([mats.stone, mats.inlay], '-stone', carve(2.2) + 'reflectedLight.directDiffuse *= 0.45; reflectedLight.directSpecular *= 0.008; reflectedLight.indirectSpecular *= 0.7;' + kept, soft(0.84));
   const face = 'float face = saturate(dot(geometryNormal, geometryViewDir));';
   graded([mats.walnut, mats.shelfWood], '-wood', face + ' float low = smoothstep(0.02, 0.45, face); reflectedLight.directSpecular = min(reflectedLight.directSpecular * low, vec3(0.5)) * vec3(0.55, 0.31, 0.17); reflectedLight.indirectSpecular *= low * vec3(0.55, 0.31, 0.17);', soft(0.88));
