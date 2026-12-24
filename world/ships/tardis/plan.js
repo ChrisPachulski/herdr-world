@@ -249,10 +249,12 @@ export const mouthUnder = (x) => (Math.abs(x) <= MOUTH.half ? 0 : Math.max(0, MO
 // 40 cm in from the wall. `door` is the doorway's width from the corridor, and `swing` how far each
 // of its two leaves turns open into the room. The stair, the bridge, the gallery and the way in are
 // each walked about twice as wide as they were first built, and the room is a metre wider round
-// to hold them; its middle stands that much further from the corridor's end.
+// to hold them; its middle stands that much further from the corridor's end. (And 70 cm wider again, with the
+// gallery's edge a metre further out: as wide to walk, but a ledge round the room as in its target,
+// the tiers over it and the dome seen from the floor.)
 export const WARDROBE = (() => {
-  const r = 6.5;
-  return { at: [WEST_END[0] - 0.05 - r, WEST_END[1]], r, tall: 9, gallery: LEVEL + 3.6, column: 0.42, stair: 2.45, a0: Math.PI / 2, turn: 1.6 * Math.PI, inner: 3.4, under: 0.7, bridge: 1.1, rail: r - 0.4, door: 3.0, swing: 1.45 };
+  const r = 7.2;
+  return { at: [WEST_END[0] - 0.05 - r, WEST_END[1]], r, tall: 9, gallery: LEVEL + 3.6, column: 0.48, stair: 2.45, a0: Math.PI / 2, turn: 1.6 * Math.PI, inner: 4.4, under: 0.7, bridge: 1.1, rail: r - 0.4, door: 3.0, swing: 1.45 };
 })();
 // How far in from the walls the clothes reach: the rails less the widest hem, a frock's.
 const HEMS = WARDROBE.rail - 0.41;
@@ -267,11 +269,11 @@ export const SCARF_STAND = { a: Math.atan2(-3.8, 2.4), r: WARDROBE.r - 1.0 };
 // distance out from the middle: the chaise longue along the wall (`half` its length and depth), the
 // trunks stacked beside it, two dressed mannequins and a hat stand.
 export const PARLOUR = {
-  chaise: { a: -0.376, r: 4.624, half: [1.23, 0.46], turn: -0.574, grow: [1.07, 1.5] }, // to the far side of its rolled arm; turned side on to the landing, and grown past a real one's size to read as the target's from there; 5 cm deeper at the front than the chaise for its throw's folds
-  trunks: { a: -0.147, r: 2.729, half: [0.45, 0.3], turn: -1.053 }, // stacked under the stair's head, before the chaise's right half as the landing sees it, a way left between them
-  forms: [{ a: -0.76, r: 4.95, grow: 1.45 }, { a: -0.96, r: 4.95, grow: 1.45 }],   // grown past life size to stand as large from the landing as the target's
-  hatstand: { a: Math.PI + 0.42, r: 5.0 },                        // by the dressing screen
-  cases: { a: Math.PI + 0.3, r: 5.35, half: [0.42, 0.27], turn: 0 }, // two more trunks stacked before the dressing screen, beside the hat stand
+  chaise: { a: -0.376, r: 5.05, half: [1.23, 0.46], turn: -0.574, grow: [1.07, 1.5] }, // to the far side of its rolled arm; turned side on to the landing, and grown past a real one's size to read as the target's from there; 5 cm deeper at the front than the chaise for its throw's folds
+  trunks: { a: -0.147, r: 2.95, half: [0.45, 0.3], turn: -1.053 }, // stacked under the stair's head, before the chaise's right half as the landing sees it, a way left between them
+  forms: [{ a: -0.76, r: 5.55, grow: 1.45 }, { a: -0.96, r: 5.55, grow: 1.45 }],   // grown past life size to stand as large from the landing as the target's
+  hatstand: { a: Math.PI + 0.42, r: 5.6 },                        // by the dressing screen
+  cases: { a: Math.PI + 0.3, r: 6.0, half: [0.42, 0.27], turn: 0 }, // two more trunks stacked before the dressing screen, beside the hat stand
 };
 // The bridge's walk: from the inner end of its drawn floor, 26 cm in from the treads' outer edge
 // (wardrobe.js stair), to on over the gallery's. BRIDGE_STEP is the way out onto it over the stair's
@@ -976,7 +978,7 @@ export const AREAS = [
     // the target's coat height and push the column right; this one, a step back by the doors and a
     // little toward the parlour, sets the column's left edge at 44% across, the chaise at 2-27%, the
     // ground rail's coats at 22% of the frame's height.
-    spawn: { at: [WARDROBE.at[0] + 5.25 * Math.sin(1.6), LEVEL, WARDROBE.at[1] + 5.25 * Math.cos(1.6)], facing: Math.PI / 2, pitch: 0.1 },  // nearly level: the ground rail across the frame, the parlour below it, the first gallery above
+    spawn: { at: [WARDROBE.at[0] + 5.6 * Math.sin(1.6), LEVEL, WARDROBE.at[1] + 5.6 * Math.cos(1.6)], facing: Math.PI / 2, pitch: 0.14 },  // nearly level: the ground rail across the frame, the parlour below it, the first gallery above
     shapes: [
       // The stair between its column (and the collar round it at the gallery) and its handrail, the
       // bridge from its head between the bridge's rails, and the gallery between its railing and the
