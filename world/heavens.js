@@ -119,7 +119,7 @@ void main() {
   vec3 curl = vec3(fbm(s * 9.0 + 1.7), fbm(s * 9.0 + 6.1), fbm(s * 9.0 + 3.3)) - 0.5;
   vec3 q = s + 0.55 * wind + 0.07 * curl;
   q.y *= streak;
-  float f = 0.58 * fbm(q * 3.4) + 0.27 * fbm(q * 13.0 + 4.0) + 0.15 * fbm(q * 47.0 + 8.0);
+  float f = 0.42 * fbm(q * 3.4) + 0.33 * fbm(q * 11.0 + 4.0) + 0.25 * fbm(q * 43.0 + 8.0);
   float low = mix(0.62, 0.36, cover);
   gl_FragColor = vec4(smoothstep(low, low + 0.26, f), 0.0, 0.0, 1.0);
 }`,
@@ -265,7 +265,7 @@ function blank() {
   return none;
 }
 
-const SHADE = (moons) => `
+export const SHADE = (moons) => `
 #define MOONS ${moons}
 uniform vec3 sun; uniform vec3 sunColor; uniform vec3 sun2; uniform vec3 sun2Color;
 uniform vec3 centre; uniform vec3 axis; uniform float planet;
@@ -296,7 +296,7 @@ float ringShade(vec3 p) {
 }
 `;
 
-const BODY_VERTEX = `
+export const BODY_VERTEX = `
 varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld;
 void main() {
   vObj = normalize(position);
@@ -308,7 +308,7 @@ void main() {
 
 // The light on a body at a point: the sun's (soft at the terminator, darker toward the limb,
 // shaded by the ring and the moons, and by the world itself for a moon) and the second sun's.
-const DAYLIGHT = `
+export const DAYLIGHT = `
 vec3 daylight(vec3 n, vec3 v, vec3 p, float soft, float limb, bool moon) {
   float day = smoothstep(-soft * 0.3, soft, dot(n, sun)) * pow(max(dot(n, v), 0.0), limb);
   day *= ringShade(p) * moonsShade(p);
@@ -553,11 +553,11 @@ export function drawTowns(seed, wide = 4096) {
   g.globalCompositeOperation = 'lighter';
   const grey = (a) => `rgba(255,255,255,${a})`;
   const hubs = [];
-  for (let k = 0; k < 60; k += 1) {                  // regions, each a city and its satellites
+  for (let k = 0; k < 420; k += 1) {                  // regions, each a city and its satellites
     const x = rand() * TAU;
-    const y = (rand() - 0.5) * 2.0;
+    const y = Math.asin((rand() * 2 - 1) * 0.95);     // as thick near the poles as at the equator
     const count = 2 + Math.floor(rand() * 6);
-    for (let i = 0; i < count; i += 1) hubs.push({ x: x + (i ? (rand() - 0.5) * 0.5 : 0), y: y + (i ? (rand() - 0.5) * 0.36 : 0), r: i ? 0.008 + rand() * 0.015 : 0.024 + rand() * 0.028 });
+    for (let i = 0; i < count; i += 1) hubs.push({ x: x + (i ? (rand() - 0.5) * 0.5 : 0), y: y + (i ? (rand() - 0.5) * 0.36 : 0), r: i ? 0.005 + rand() * 0.009 : 0.012 + rand() ** 2 * 0.03 });
   }
   // Draw round a place, its circles true on the globe, and again across the map's seam.
   const at = (hub, draw) => {
@@ -573,7 +573,15 @@ export function drawTowns(seed, wide = 4096) {
   };
   const roads = new Set();
   hubs.forEach((hub, i) => {
-    const near = hubs.map((other, j) => ({ j, d: Math.hypot((other.x - hub.x) * Math.cos(hub.y), other.y - hub.y) })).filter(({ j }) => j !== i).sort((a, b) => a.d - b.d).slice(0, 2);
+    const near = [];                                 // the two nearest it
+    hubs.forEach((other, j) => {
+      if (j === i) return;
+      const d = Math.hypot((other.x - hub.x) * Math.cos(hub.y), other.y - hub.y);
+      if (near.length === 2 && d >= near[1].d) return;
+      near.push({ j, d });
+      near.sort((a, b) => a.d - b.d);
+      near.length = Math.min(near.length, 2);
+    });
     for (const { j, d } of near) {
       const key = Math.min(i, j) + '/' + Math.max(i, j);
       if (d > 0.5 || roads.has(key)) continue;
@@ -648,9 +656,6 @@ export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet =
   return new THREE.ShaderMaterial({
     uniforms: {
       ...light,
-      overhead: { value: null },                     // the clouds standing over it (bakeWeather), whose shadow it takes
-      overcast: { value: 0 },                        // 1 when it has them
-      drift: { value: 0 },                           // how far they have turned past the ground, radians
       map: { value: map },
       air: { value: new THREE.Color(air) },
       thick: { value: thick },
@@ -661,8 +666,6 @@ export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet =
       rough: { value: rough },
       pits: { value: pits },
       cities: { value: cities },
-      streets: { value: null },                      // its towns' lights as drawTowns draws them
-      charted: { value: 0 },                         // 1 when it has them; until then towns are noise
       ...groundMap(),
       face: { value: new THREE.Vector3(...faceOf(seed)) },
       wear: { value: new THREE.Vector4(...wear.use) },
@@ -672,18 +675,15 @@ export function groundMaterial(light, { map, air = '#88AACC', thick = 0.5, wet =
       dunes: { value: wear.dunes },
     },
     vertexShader: `
-uniform vec3 sun; varying vec3 vSun;
 varying vec2 vUv; varying vec3 vT1; varying vec3 vT2; varying vec3 vEast; varying vec3 vNorth;
 ${BODY_VERTEX.replace('void main() {', `void main() {
   vUv = uv;${GROUND_VERTEX}
-  vSun = transpose(mat3(modelMatrix)) * sun;
   vec3 o1 = normalize(cross(normalize(position), vec3(0.0, 1.0, 0.0) + 0.0001));
   vT1 = normalize(mat3(modelMatrix) * o1);
   vT2 = normalize(mat3(modelMatrix) * cross(normalize(position), o1));`)}`,
     fragmentShader: `
 uniform sampler2D map; uniform vec3 air; uniform float thick; uniform float wet; uniform float molten; uniform float clouds; uniform float seed;
-uniform float rough; uniform float pits; uniform float cities; uniform sampler2D streets; uniform float charted;
-uniform samplerCube overhead; uniform float overcast; uniform float drift; varying vec3 vSun;
+uniform float rough; uniform float pits; uniform float cities;
 uniform vec4 wear; uniform vec3 lineTint; uniform float belts; uniform float calm; uniform float dunes;
 varying vec2 vUv; varying vec3 vObj; varying vec3 vNormal; varying vec3 vWorld; varying vec3 vT1; varying vec3 vT2;
 ${NOISE}
@@ -718,38 +718,25 @@ void main() {
   ground *= mix(0.72 + 0.6 * h0 + 0.2 * fine, 0.9 + 0.1 * fine, sea0);
   ground *= mix(1.0, 0.15 + 1.7 * gm.g, wear.y * land);
   // A desert's seas of dunes: long crests across the wind, bent by it, in the lowlands.
-  if (dunes > 0.0) {
-    float erg = dunes * smoothstep(0.5, 0.62, fbm(o * 2.4 + 6.0)) * smoothstep(0.56, 0.44, gm.r);
-    float crest = pow(0.5 + 0.5 * sin(dot(o, vec3(0.35, 1.0, 0.25)) * 260.0 + 7.0 * fbm(o * 6.0)), 3.0);
-    ground *= 1.0 - erg * (0.1 - 0.22 * crest);
-  }
+  float erg = dunes * smoothstep(0.5, 0.62, fbm(o * 2.4 + 6.0)) * smoothstep(0.56, 0.44, gm.r);
+  float crest = pow(0.5 + 0.5 * sin(dot(o, vec3(0.35, 1.0, 0.25)) * 260.0 + 7.0 * fbm(o * 6.0)), 3.0);
+  ground *= 1.0 - erg * (0.1 - 0.22 * crest);
   // A lava world's calderas: the floors of its craters, where the ground stands below its
   // surroundings, hold lava lakes that glow.
   float sunk = texture2D(groundHeight, groundUv(vUv), 5.0).r - gm.r;
   float caldera = wear.w * molten * groundMapped * smoothstep(0.025, 0.06, sunk) * smoothstep(0.45, 0.6, noise(o * 9.0 + 3.0));   // only some craters are live
   ground = mix(ground, ground * lineTint, clamp(gm.b * wear.z * land, 0.0, 1.0));
   vec3 n = normalize(vNormal);
-  vec3 nb = normalize(n - 0.05 * slope * (1.0 - 0.6 * overcast * wet) * mix(1.0, 0.6, wear.x * groundMapped) * (1.0 - 0.75 * calm * groundMapped) - wear.x * land * grad);
+  vec3 nb = normalize(n - 0.05 * slope * mix(1.0, 0.6, wear.x * groundMapped) * (1.0 - 0.75 * calm * groundMapped) - wear.x * land * grad);
   vec3 v = normalize(cameraPosition - vWorld);
   vec3 lit = daylight(n, v, vWorld, 0.22, 0.12, ${moon ? 'true' : 'false'});
   // The slope's own light against the smooth sphere's: low sun draws long relief.
   lit *= clamp((0.08 + max(dot(nb, sun), 0.0)) / (0.08 + max(dot(n, sun), 0.0)), 0.0, 2.2);
   float sea = sea0;
   // Weather: long bands of cloud drawn out by the turning, with knots of storm.
-  float cover = 0.0;
-  if (clouds > 0.0) {
-    vec3 c = vec3(o.x, o.y * 2.6, o.z);
-    float weather = fbm(c * 3.2 + vec3(fbm(o * 2.0) * 2.0));
-    cover = clouds * smoothstep(0.5, 0.72, weather) * (0.75 + 0.5 * fbm(o * 20.0));
-  }
-  // The shadow of the clouds that stand over it, thrown away from the sun.
-  vec3 above = normalize(vObj + vSun * 0.016 / max(dot(vObj, normalize(vSun)), 0.25));
-  above.xz = vec2(cos(drift) * above.x - sin(drift) * above.z, sin(drift) * above.x + cos(drift) * above.z);
-  lit *= 1.0 - 0.62 * overcast * smoothstep(0.05, 0.6, textureLod(overhead, above, 1.5).r);
-  // Under real clouds a living world is seen through its air: deep seas, muted land.
-  vec3 deepSea = ground * vec3(0.2, 0.42, 0.62);
-  vec3 muted = mix(vec3(dot(ground, vec3(0.3, 0.55, 0.15))), ground, 0.55) * vec3(0.62, 0.66, 0.6);
-  ground = mix(ground, mix(muted, deepSea, sea0), overcast * wet);
+  vec3 c = vec3(o.x, o.y * 2.6, o.z);
+  float weather = fbm(c * 3.2 + vec3(fbm(o * 2.0) * 2.0));
+  float cover = clouds * smoothstep(0.5, 0.72, weather) * (0.75 + 0.5 * fbm(o * 20.0));
   float glint = pow(max(dot(reflect(-sun, n), v), 0.0), 70.0) * sea * (1.0 - cover);
   lit = mix(lit, lit / max(0.001, clamp((0.08 + max(dot(nb, sun), 0.0)) / (0.08 + max(dot(n, sun), 0.0)), 0.0, 2.2)), cover);   // cloud tops are smooth
   ground = mix(ground, vec3(0.92, 0.94, 0.97), clamp(cover, 0.0, 0.92));
@@ -761,25 +748,12 @@ void main() {
   // strung together, brightest at their hearts, dimmed by cloud over them.
   float dark = 1.0 - smoothstep(-0.15, 0.05, dot(n, sun));
   float coast = smoothstep(0.0, 0.5, land) * (1.0 - smoothstep(0.55, 1.0, h0));
-  vec3 night = vec3(0.0);
-  if (cities * dark > 0.0 && charted < 1.0) {
-    float region = smoothstep(0.48, 0.62, fbm(o * 5.0 + 4.0));
-    float towns = smoothstep(0.56, 0.74, fbm(o * 70.0 + 9.0)) * (0.35 + 1.4 * smoothstep(0.62, 0.86, noise(o * 420.0)));
-    night = vec3(1.0, 0.68, 0.34) * cities * dark * coast * region * towns * (1.0 - 0.85 * cover) * 0.9;
-  }
-  // The map's metre-wide lines broken into single lamps, as fine as the eye can part from here.
-  float apart = 1.0 - smoothstep(0.25, 1.0, length(fwidth(o)) * 1300.0);
-  vec2 mapX = dFdx(vUv);
-  vec2 mapY = dFdy(vUv);
-  if (cities * dark * charted > 0.0) {
-    vec2 stray = vec2(noise(o * 700.0), noise(o * 700.0 + 40.0)) - 0.5;
-    float grain = mix(0.42, 1.7 * smoothstep(0.42, 0.86, noise(o * 1300.0)), apart);
-    float lamps = textureGrad(streets, vUv + stray * 0.00014, mapX, mapY).r * charted;
-    night = mix(night, mix(vec3(1.0, 0.5, 0.16), vec3(1.0, 0.86, 0.62), smoothstep(0.35, 1.0, lamps)) * lamps * (0.12 + grain) * 1.15 * dark * smoothstep(0.4, 0.9, land) * min(1.0, cities * 1.25), charted);
-  }
+  float region = smoothstep(0.48, 0.62, fbm(o * 5.0 + 4.0));
+  float towns = smoothstep(0.56, 0.74, fbm(o * 70.0 + 9.0)) * (0.35 + 1.4 * smoothstep(0.62, 0.86, noise(o * 420.0)));
+  vec3 night = vec3(1.0, 0.68, 0.34) * cities * dark * coast * region * towns * (1.0 - 0.85 * cover) * 0.9;
   float starlight = 0.018 * (0.6 + 0.4 * max(dot(nb, normalize(v + vec3(0.0, 0.6, 0.0))), 0.0));   // the sky's own faint light on the night side
   vec3 col = ground * (starlight + 1.05 * lit) + sunColor * glint * 1.4 * length(lit)
-    + air * sunColor * rim * thick * 0.35 * (1.0 - 0.75 * overcast) * (0.05 + 1.2 * smoothstep(-0.25, 0.6, ndl) + 1.5 * behind)
+    + air * sunColor * rim * thick * 0.35 * (0.05 + 1.2 * smoothstep(-0.25, 0.6, ndl) + 1.5 * behind)
     + ground * hot * 1.3 * (1.0 - 0.7 * clamp(length(lit), 0.0, 1.0))
     + vec3(1.0, 0.42, 0.1) * (smoothstep(0.6, 0.95, gm.b) * wear.w * molten * 0.7 + caldera) * (1.0 - smoothstep(0.0, 0.35, length(lit)))   // the fissures' and calderas' own glow, plainest on the night side
     + night;
@@ -870,7 +844,7 @@ void main() {
   vec3 first = normalize(vEye + rd * t0);
   float slant = max(-dot(rd, first), 0.05);
   float lod = clamp(log2(t0 / radius / slant) + 1.0, 0.0, 6.0);
-  float fray = lod > 4.0 ? 0.0 : (0.6 * noise(first * 260.0) + 0.4 * noise(first * 610.0) - 0.5) * exp(-lod);     // the finest wisps, near by only
+  float fray = lod > 4.0 ? 0.0 : (0.45 * noise(first * 190.0) + 0.3 * noise(first * 430.0 + 3.0) + 0.25 * noise(first * 980.0 + 7.0) - 0.5) * exp(-0.6 * lod);     // the finest wisps, near by only
   float start = 0.5 + 0.5 * (hash(vec3(gl_FragCoord.xy, 1.0)) - 0.5);
   float open = 1.0; vec3 sum = vec3(0.0);
   for (int i = 0; i < ${steps}; i++) {
@@ -879,7 +853,7 @@ void main() {
     vec3 o = p / far;
     float h = (far - inner) / (outer - inner);
     float tall = textureLod(weather, o, lod).r;
-    float body = clamp((tall + 0.22 * fray * step(0.01, tall) - h) * 3.0, 0.0, 1.0);
+    float body = clamp((tall + 0.75 * fray * smoothstep(0.0, 0.12, tall) - h) * 3.0, 0.0, 1.0);
     if (body <= 0.0) continue;
     float held = 1.0 - exp(-body * thick * ds / (outer - inner) * 5.0);
     // Cloud between here and the sun, near by and further off.
@@ -894,7 +868,8 @@ void main() {
   vec3 at = vTurn * first;
   float up = dot(at, sun);
   float edge = clamp((outer - sqrt(max(c - b * b, 0.0))) / (outer - inner), 0.0, 1.0);
-  float seen = cover * edge * edge * mix(0.45, 1.0, smoothstep(-0.2, 0.05, up));     // melting into the air at the world's edge; by night the towns show through
+  float grazed = 1.0 - smoothstep(0.9955, 0.9995, sqrt(max(c - b * b, 0.0)) / radius) * step(b, 0.0);   // gone into the haze before the ground's own edge, so the horizon stays a clean line
+  float seen = cover * edge * edge * grazed * mix(0.45, 1.0, smoothstep(-0.2, 0.05, up));     // melting into the air at the world's edge; by night the towns show through
   float day = smoothstep(-0.1, 0.3, up) * ringShade(vWorld) * moonsShade(vWorld);
   float dusk = exp(-pow((up - 0.05) / 0.13, 2.0));
   vec3 lit = sunColor * day * mix(vec3(1.0), vec3(1.15, 0.72, 0.5), dusk) + sun2Color * max(dot(at, sun2), 0.0) + 0.012;
@@ -943,6 +918,7 @@ void main() {
   float di = b * b - (dot(ro, ro) - inner * inner);
   if (di > 0.0) { float hit = -b - sqrt(di); if (hit > 0.0) t1 = min(t1, hit); }
   if (t1 <= t0) discard;
+  float over = di > 0.0 && b < 0.0 ? mix(1.0, 0.45, smoothstep(0.0, 0.35, sqrt(di) / inner)) : 1.0;     // thinner over the ground, whose own haze worldMaterial and the clouds draw
   float ds = (t1 - t0) / 18.0;
   float day = 0.0; float dusk = 0.0;
   for (int i = 0; i < 18; i++) {
@@ -958,7 +934,7 @@ void main() {
   float mu = dot(rd, sun);
   float phase = 0.7 * (1.0 + mu * mu) + 2.2 * pow(max(mu, 0.0), 10.0);
   vec3 white = mix(sunColor, vec3(dot(sunColor, vec3(0.3, 0.59, 0.11))), 0.65);     // the air keeps its own colour under a red sun
-  vec3 col = (tint * white * day + vec3(1.0, 0.42, 0.16) * sunColor * dusk * 0.35) * phase * power;
+  vec3 col = over * (tint * white * day + vec3(1.0, 0.42, 0.16) * sunColor * dusk * 0.35) * phase * power;
   col = 1.0 - exp(-col);                            // bright where the path is long, never past white
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
