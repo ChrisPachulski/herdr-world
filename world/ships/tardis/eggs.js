@@ -1,4 +1,4 @@
-// Small finds about the inside, and the cloister bell. Each find lies at an anchor of the plan,
+// Small finds about the inside, the Doctors' sonics (sonics.js), and the cloister bell. Each find lies at an anchor of the plan,
 // small and as the series showed it; pointing at one shows its own line, and a click works it.
 // Some finds can be picked up and carried, and put back with a click where they lay. The psychic paper shows who is waiting on the owner. The Journal of Impossible Things
 // keeps a pencil sketch of every find the owner has made. The cloister bell is red light tolling
@@ -6,7 +6,7 @@
 import { THREE, std, basic, glow, canvasTex, fitFont } from '../../../storyboard/rig.js';
 import { TAU, FACE, gallifreyan, ring, disc, heap, tube, said } from './kit.js';
 import { AREAS, BENCH, HALLS, FINDS, toll } from './plan.js';
-import { FORM } from './areas/wardrobe.js';
+import { pocketed, sonicControls, carried } from './sonics.js';
 
 // The console's measurements, as console.js builds it: the psychic paper lies on one of its panels.
 const RIM = 1.08;                                   // its six corners, from its middle
@@ -14,19 +14,15 @@ const HUB = 0.4;                                    // the corners of the ring r
 const LOW = 0.98;                                   // the height of its edge
 const HIGH = 1.18;                                  // where its panels meet the rotor housing
 const SLOPE = Math.atan2(HIGH - LOW, (RIM - HUB) * Math.cos(Math.PI / 6));
-const TALL = 1.7;                                   // the owner's eye above the floor
-const HAND = [0.17, -0.16, -0.44];                  // where the tool rides, in the eye's own coordinates
 const PAPER_ON = [0.25, -0.16, 0.3];                // where the psychic paper lies on its panel: across, down the slope, turned
 const DRIFT = 48;                                   // seconds the duck takes to drift once round the pool
 const AJAR = 0.32;                                  // how far the psychic paper's wallet lies open, a corner of its card showing
 const RED = new THREE.Color('#FF2414');
-const BLUE = new THREE.Color('#62C4FF');
-const FLARE = new THREE.Color('#E6FAFF');
 
 // Each find: its id, the area and anchor it lies at, and the line it shows when pointed at. The
 // list is the plan's.
 export const EGGS = FINDS;
-const SECONDS = { tool: 0.6, glasses: 2.6, fobwatch: 1.4, postcard: 1.1, scarf: 2.4, hat: 1.8, cricket: 1.8, journal: 1.3, banana: 1.2, duck: 2.2, writing: 2.0, psychic: 1.0, diary: 1.2 };
+const SECONDS = { glasses: 2.6, fobwatch: 1.4, postcard: 1.1, scarf: 2.4, hat: 1.8, cricket: 1.8, journal: 1.3, banana: 1.2, duck: 2.2, writing: 2.0, psychic: 1.0, diary: 1.2 };
 const LIFT = 0.35;                                  // how far the psychic paper rises toward the eye while open
 const KEEP = 'herdr-world:tardis:found';            // where the finds made are remembered, in this browser
 
@@ -134,36 +130,6 @@ function sketchBox(pen, x, y, s) {
 ///////////////
 // The finds
 ///////////////
-
-// A small tool of the tenth Doctor's: silver, a ribbed grip, a copper band, three claws round a
-// blue emitter. Built along +z from its tail, 0.18 m long.
-function tool(group, mats) {
-  // Brushed steel that takes its sheen from the room, with only a trace of light of its own.
-  const silver = std('#C4CAD2', { rough: 0.24, metal: 0.62, flat: false, emissive: '#3C4450', ei: 0.22 });
-  const dark = std('#D8CDB2', { rough: 0.7, flat: false, emissive: '#6A6252', ei: 0.3 });   // the pale crackled grip
-  const tip = basic('#9ADCFF');
-  const SLIM = 0.74;                                // the grip's girth against the length: a slim tool, not a stick
-  const along = (geometry) => geometry.rotateX(Math.PI / 2).scale(SLIM, SLIM, 1);
-  const body = [[0, 0], [0.009, 0.0005], [0.0118, 0.004], [0.0122, 0.012], [0.0116, 0.03], [0.0110, 0.09], [0.0110, 0.124], [0.0112, 0.142], [0.0118, 0.15], [0.0154, 0.162], [0.0157, 0.168], [0.0118, 0.171]];
-  const grip = [];
-  for (let i = 0; i <= 8; i += 1) grip.push([i % 2 ? 0.0131 : 0.0121, 0.05 + i * 0.0038]);
-  const parts = [
-    solid(group, along(lathe(body, 12)), silver),
-    solid(group, along(lathe(grip, 10)), dark),
-    solid(group, along(lathe([[0.0126, 0.127], [0.0134, 0.129], [0.0134, 0.137], [0.0126, 0.139]], 12)), mats.copper),
-    solid(group, along(lathe([[0.0112, 0.166], [0.0112, 0.172], [0.0086, 0.178], [0.0042, 0.1815], [0, 0.1825]], 10)), tip),
-  ];
-  const pile = heap(group);
-  for (let i = 0; i < 3; i += 1) {
-    const a = (i * TAU) / 3 + 0.3;
-    pile.put(mats.copper, new THREE.BoxGeometry(0.0028, 0.0032, 0.022), [Math.sin(a) * 0.0158 * SLIM, Math.cos(a) * 0.0158 * SLIM, 0.17], [0, 0, -a]);
-  }
-  pile.put(silver, new THREE.BoxGeometry(0.003, 0.0024, 0.01), [0, 0.0118 * SLIM, 0.104]);
-  pile.done();
-  for (const child of group.children) if (child.isMesh && child.visible && !parts.includes(child)) parts.push(child);
-  const light = glow(group, '#62C4FF', 0.05, 0, 0, 0.185, 0.6);
-  return { parts: [...parts, light], tip, light };
-}
 
 // The psychic paper: a black leather wallet, shut, that opens on a card of blank paper that
 // fills with whatever the reader needs it to say: who is waiting on them, or that all is quiet.
@@ -805,7 +771,7 @@ function writing(group, mats) {
 // Building
 ///////////////
 
-export function build({ zones, mats }) {
+export function build({ scene, zones, mats, parts }) {
   const finds = {};
   const found = remembered();
   const where = Object.fromEntries(EGGS.map(([id, area, name]) => [id, { at: spot(area, name), zone: zones[areaOf(area).zone] }]));
@@ -816,51 +782,8 @@ export function build({ zones, mats }) {
   const onPanel = ([x, z, turn], lift) => panel.clone()
     .multiply(new THREE.Matrix4().makeTranslation(x, lift, z))
     .multiply(new THREE.Matrix4().makeRotationY(turn));
-  {
-    const group = find(where.tool.zone, 'tool', [0, 0, 0], 0, [1, 1, 1]);
-    // It rests tail first in its place on the form, tip out; the form's own box is what is pointed at.
-    const { dir, turn } = FORM.rest;
-    const aim = new THREE.Vector3(...dir).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn).normalize();
-    const rest = new THREE.Matrix4().lookAt(aim, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).setPosition(...FORM.rest.at);
-    rest.decompose(group.position, group.quaternion, group.scale);
-    const reachBox = new THREE.Matrix4().compose(new THREE.Vector3(...FORM.box.at).add(new THREE.Vector3(0, FORM.box.size[1] / 2, 0)), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), FORM.box.turn), new THREE.Vector3(...FORM.box.size));
-    group.children[0].matrixAutoUpdate = false;
-    group.children[0].matrix.copy(rest.clone().invert().multiply(reachBox));
-    const made = tool(group, mats);
-    const grip = new THREE.Matrix4().lookAt(new THREE.Vector3(0, 0.02, -4), new THREE.Vector3(...HAND), new THREE.Vector3(0, 1, 0)).setPosition(...HAND);
-    const ghost = glow(where.tool.zone, '#62C4FF', 0.12, 0, 0, 0, 0);
-    ghost.position.copy(aim).multiplyScalar(0.18).add(group.position);
-    const toolFind = { group, rest, grip, ...made, ghost, home: where.tool.zone, zones, want: 'rest', mode: 'rest', since: -10, blend: 0, buzz: 0, eye: new THREE.Vector3(0, -100, 0) };
-    const placed = new THREE.Matrix4();
-    const pose = new THREE.Matrix4();
-    const from = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() };
-    const to = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() };
-    const eyeAt = new THREE.Vector3();
-    const shiver = new THREE.Matrix4();
-    const jolt = new THREE.Euler();
-    // Drawn from the owner's own eye, it is drawn where the hand holds it; from anywhere else,
-    // as through the doors from outside, it lies where it was left.
-    const carry = (mesh, camera) => {
-      if (toolFind.blend <= 0) return;
-      eyeAt.setFromMatrixPosition(camera.matrixWorld);
-      if (eyeAt.distanceTo(toolFind.eye) > 0.6) return;
-      pose.multiplyMatrices(camera.matrixWorld, toolFind.grip);
-      const b = toolFind.buzz;
-      if (b > 0) pose.multiply(shiver.makeRotationFromEuler(jolt.set(Math.sin(toolFind.t * 71) * 0.012 * b, Math.sin(toolFind.t * 53) * 0.012 * b, 0)).setPosition(0, 0, 0.02 * b));
-      rest.decompose(from.p, from.q, from.s);
-      pose.decompose(to.p, to.q, to.s);
-      const k = toolFind.blend;
-      from.p.lerp(to.p, k).y += Math.sin(k * Math.PI) * 0.12;
-      from.q.slerp(to.q, k);
-      placed.compose(from.p, from.q, from.s);
-      mesh.matrixWorld.multiplyMatrices(placed, mesh.matrix);
-    };
-    for (const part of made.parts) {
-      part.frustumCulled = false;
-      part.onBeforeRender = (renderer, scene, camera) => carry(part, camera);
-    }
-    finds.tool = toolFind;
-  }
+  // The Doctors' sonic screwdrivers, each in the pocket of its own outfit in the wardrobe.
+  finds.tool = pocketed({ scene, zones, home: where.tool.zone, parts });
   {
     const group = find(where.psychic.zone, 'psychic', [0, 0, 0], 0, [0.11, 0.03, 0.08]);
     onPanel(PAPER_ON, 0.003).decompose(group.position, group.quaternion, group.scale);
@@ -990,9 +913,6 @@ function restGlasses(f) {
 
 // What a click does to each find, with `p` from 0 to 1. Each leaves its find at rest at p = 1.
 const MOVES = {
-  tool(p, f, state) {
-    f.want = state.on ? 'held' : 'rest';
-  },
   psychic(p, f, state) {
     f.open = state.on ? ease(p) : 1 - ease(p);
     f.hinge.rotation.z = AJAR + f.open * (Math.PI * 0.97 - AJAR);
@@ -1064,62 +984,32 @@ const MOVES = {
   },
 };
 
-// Working a find to its end is finding it: the journal gets its sketch.
-export const controls = EGGS.map(([id, , , label]) => ({
+// Working a find to its end is finding it: the journal gets its sketch. Any of the sonics is that find.
+const made = (id) => (parts) => {
+  if (!parts.found || parts.found.has(id)) return;
+  parts.found.add(id);
+  remember(parts.found);
+};
+export const controls = [...sonicControls(made('tool')), ...EGGS.filter(([id]) => id !== 'tool').map(([id, , , label]) => ({
   id: `find-${id}`,
   part: `find:${id}`,
   kind: 'find',
   label,
   seconds: SECONDS[id] ?? 1.2,
-  ...(id === 'tool' ? { tip: (parts) => (parts?.finds?.tool?.want === 'held' ? said('U29uaWMgc2NyZXdkcml2ZXIuIERvb3JzLCBub3Qgd29vZC4gQ2xpY2sgdG8gcHV0IGl0IGJhY2s=') : label) } : {}),
   move(p, parts, state) {
     MOVES[id](p, parts.finds[id], state, parts);
-    if (p < 1 || !parts.found || parts.found.has(id)) return;
-    parts.found.add(id);
-    remember(parts.found);
+    if (p >= 1) made(id)(parts);
   },
-}));
+}))];
 
 ///////////////
 // Every frame
 ///////////////
 
-const look = new THREE.Euler(0, 0, 0, 'YXZ');
-const facing = new THREE.Quaternion();
-const reach = new THREE.Vector3();
-
-// A carried find: on its way to the hand or back, and buzzing while a control is worked.
-function toolIdle(t, f, drive) {
-  const feet = drive.feet;
-  if (feet) {
-    f.eye.set(feet.x, feet.y + TALL, feet.z);
-    look.set(feet.pitch, feet.yaw, 0);
-    facing.setFromEuler(look);
-  }
-  if (f.want !== f.mode) {
-    f.mode = f.want;
-    f.since = t;
-  }
-  const k = ease(Math.min(1, (t - f.since) / 0.55));
-  f.blend = f.mode === 'held' ? k : 1 - k;
-  f.t = t;
-  f.buzz = f.mode === 'held' && drive.kick !== undefined ? Math.max(0, 1 - drive.kick / 1.1) * (0.75 + 0.25 * Math.sin(t * 90)) : 0;
-  // Carried out of the console room, it goes with the owner into whatever zone they are in.
-  const zone = f.blend > 0 && drive.zone ? f.zones[drive.zone] ?? f.home : f.home;
-  if (f.group.parent !== zone) zone.add(f.group);
-  f.tip.color.copy(BLUE).lerp(FLARE, f.buzz);
-  const lit = f.blend > 0 ? 0.75 : 0.45;
-  f.light.material.opacity = lit + f.buzz * 0.25;
-  f.light.scale.setScalar(0.05 + f.blend * 0.02 + f.buzz * 0.22 * (0.7 + 0.3 * Math.sin(t * 47)));
-  f.ghost.material.opacity = f.blend > 0.5 ? 0.22 + 0.12 * Math.sin(t * 2.4) : 0;
-  reach.set(HAND[0] * 0.6, HAND[1] * 0.6, HAND[2] - 0.45).applyQuaternion(facing).add(f.eye);
-  return reach;
-}
-
-export function idle(t, parts, drive = {}) {
+export function idle(t, parts, drive = {}, inner) {
   if (!parts?.finds) return;
   const { finds, lamp, haze, cloister } = parts;
-  const ahead = toolIdle(t, finds.tool, drive);
+  const ahead = carried(t, finds.tool, drive, inner);
 
   // The cloister bell: a stroke every 2.6 s, dying away, red through the whole room.
   if (drive.cloister) {
@@ -1132,10 +1022,10 @@ export function idle(t, parts, drive = {}) {
     haze.visible = true;
     haze.material.opacity = 0.35 + 0.5 * bell;
   } else if (finds.tool.blend > 0.5 && drive.zone) {
-    // Carried, its blue light goes with the owner into whatever zone they are in.
+    // Carried, its light goes with the owner into whatever zone they are in.
     const zone = finds.tool.zones[drive.zone] ?? finds.tool.home;
     if (lamp.parent !== zone) zone.add(lamp);
-    lamp.color.copy(BLUE);
+    lamp.color.copy(finds.tool.color);
     lamp.position.copy(ahead);
     lamp.distance = 5;
     lamp.intensity = 0.8 + 10 * finds.tool.buzz;
