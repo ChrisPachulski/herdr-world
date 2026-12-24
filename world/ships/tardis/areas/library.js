@@ -251,6 +251,11 @@ function drawBoards(pen, w, h) {
     }
     pen.fillStyle = 'rgba(10,4,1,0.95)';
     pen.fillRect(0, r * course, w, 7);
+    // Each board's eased edges: the lamps caught along the one, the other falling away.
+    pen.fillStyle = 'rgba(214,140,78,0.34)';
+    pen.fillRect(0, r * course + 7, w, 3);
+    pen.fillStyle = 'rgba(10,4,1,0.4)';
+    pen.fillRect(0, (r + 1) * course - 5, w, 5);
   }
 }
 
@@ -1871,6 +1876,32 @@ function drawLattice(pen, w, h) {
   }
 }
 
+// A rug's fringe: a woven band along the top, and tassels hanging from it, each a knot and its
+// strands, on nothing.
+function drawFringe(pen, w, h) {
+  const rand = dice(29);
+  pen.clearRect(0, 0, w, h);
+  pen.fillStyle = '#C8B088';
+  pen.fillRect(0, 0, w, h * 0.16);
+  const tassels = 110;
+  for (let k = 0; k < tassels; k += 1) {
+    const x = (w * (k + 0.5)) / tassels;
+    pen.strokeStyle = ['#E8D6B0', '#D8C094', '#C4A878'][Math.floor(rand() * 3)];
+    pen.lineWidth = 1.8;
+    for (const spread of [-1, 0, 1]) {
+      pen.beginPath();
+      pen.moveTo(x, h * 0.1);
+      pen.lineTo(x, h * 0.34);
+      pen.lineTo(x + spread * 2.6 + (rand() - 0.5) * 2, h * (0.84 + rand() * 0.14));
+      pen.stroke();
+    }
+    pen.beginPath();
+    pen.arc(x, h * 0.32, 2.6, 0, TAU);
+    pen.fillStyle = '#EAD8B4';
+    pen.fill();
+  }
+}
+
 // A glowing roundel's face: warm white in the middle to amber at its rim, a ring inside the rim.
 function drawLampFace(pen, w, h) {
   const light = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
@@ -1960,7 +1991,7 @@ export function build({ scene, zones, mats }) {
     m.books.emissive.set('#FFC890');
     m.books.emissiveIntensity = 0.26;
     // The rugs' dyes and the boards' grain keep their own colours away from the lamps.
-    for (const [material, tint, fill] of [[m.carpet, '#FFE0C8', 0.22], [m.rug, '#FFD8B4', 0.22], [m.floor, '#E8B080', 0.16]]) {
+    for (const [material, tint, fill] of [[m.carpet, '#FFE0C8', 0.34], [m.rug, '#FFD8B4', 0.22], [m.floor, '#E8B080', 0.16]]) {
       material.emissiveMap = material.map;
       material.emissive.set(tint);
       material.emissiveIntensity = fill;
@@ -2047,6 +2078,18 @@ export function build({ scene, zones, mats }) {
   rug.position.set(0, LEVEL + 0.008, 0);
   rug.name = 'tardis-library-rug';
   desk.add(rug);
+  // Its fringe: knotted cream wool off both its short ends, lying on the boards.
+  if (!LOW) {
+    const wool = canvasTex(1024, 64, drawFringe);
+    const strands = new THREE.MeshStandardMaterial({ map: wool, emissiveMap: wool, emissive: '#FFD8A8', emissiveIntensity: 0.14, color: '#C8AA80', roughness: 0.95, alphaTest: 0.4 });
+    for (const end of [-1, 1]) {
+      const fringe = new THREE.Mesh(new THREE.PlaneGeometry(RUG[1] * 2, 0.15).rotateX(-Math.PI / 2), strands);
+      fringe.rotation.y = end * Math.PI / 2;
+      fringe.position.set(end * (RUG[0] + 0.07), LEVEL + 0.009, 0);
+      fringe.name = 'tardis-library-fringe';
+      desk.add(fringe);
+    }
+  }
   farAisle(room, m);
   const climb = ladder(room, m);
   const ball = globe(desk, m);
@@ -2106,9 +2149,9 @@ export function build({ scene, zones, mats }) {
 
 // How each modelled piece is lit: its own colour laid on again as a little light of its own, and
 // the room's lamps in its brass and polish as the brass mirrors them. No wear over them, no lamps.
-const PROP_FILL = { table: 0.05, chair: 0.12, armchair: 0.12, globe: 0.42, lamp: 0, books: 0.12 };
-const PROP_SHINE = { table: 0.3, chair: 0.3, armchair: 0.35, globe: 0.6, lamp: 0.8, books: 0.2 };
-const SHADE_GLOW = 0.7;                             // the green shade's own light at full, as the reading lamps' switch sets it
+const PROP_FILL = { table: 0.3, chair: 0.4, armchair: 0.26, globe: 0.42, lamp: 0, books: 0.2 };
+const PROP_SHINE = { table: 0.75, chair: 0.75, armchair: 0.6, globe: 0.8, lamp: 1.1, books: 0.2 };
+const SHADE_GLOW = 1.5;                             // the green shade's own light at full, as the reading lamps' switch sets it
 const CHAIR_TALL = 1.0;                             // metres to the top of a chair's back, as the hand-built one
 const ARMCHAIR_REACH = 0.62;                        // metres from an armchair's middle to its farthest corner: inside its block's 0.65
 const GLOBE_TALL = 0.85;                            // metres, foot to the top of the ball, as the hand-built one
@@ -2313,7 +2356,7 @@ export const controls = [
       for (const lamp of parts.lamps) {
         lamp.halo.material.opacity = (lamp.halo.userData.full ?? 0.55) * lit;
         lamp.bulb.material.color.setScalar(0.25 + 0.75 * lit);
-        lamp.shade.emissiveIntensity = 0.08 + 0.62 * lit;
+        lamp.shade.emissiveIntensity = 0.08 + (SHADE_GLOW - 0.08) * lit;
       }
     },
   },
