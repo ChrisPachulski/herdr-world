@@ -628,7 +628,7 @@ const SPUR_U = [HALLS.eastSpur[2][0] - HALLS.eastSpur[1][0], HALLS.eastSpur[2][1
 export const CLOSETS = {
   art: { hall: 'west', at: [laid(-14, -20)[0], laid(-14, -20)[1] + 2.35 * GROWN + 0.1], in: [0, 1], w: 1.2, t: 2.2, half: 2.4, tall: 3.6, deep: 6.4, from: -1.25 },
   sickbay: { hall: 'west', at: laidDoor([-7.166, -16.798], [-0.433, 0.902], OUT), in: [-0.433, 0.902], w: 1.1, t: 2.2, half: 2.3, tall: 3, deep: 5 },
-  observatory: { hall: 'west', at: laidDoor([-8.073, -20.916], [0.433, -0.902], OUT), in: [0.433, -0.902], w: 1.1, t: 2.2, half: 2.4, tall: 3.8, deep: 5.2 },
+  observatory: { hall: 'west', at: laidDoor([-8.073, -20.916], [0.433, -0.902], OUT), in: [0.433, -0.902], w: 1.1, t: 2.2, half: 2.6, tall: 4.1, deep: 5.7 },
   bathroom: { hall: 'east', at: laidDoor([6.985, -16.712], [0.433, 0.902], OUT), in: [0.433, 0.902], w: 1.1, t: 2.2, half: 2.1, tall: 3, deep: 4.4 },
   reconfiguration: { hall: 'east', at: laidDoor([15.671, -13.733], [0.514, -0.857], OUT), in: [0.514, -0.857], w: 1.0, t: 2.2, half: 2.2, tall: 3.2, deep: 4.8 },
   glass: { hall: 'east', at: [HALLS.eastSpur[2][0] + SPUR_U[0] * 0.1, HALLS.eastSpur[2][1] + SPUR_U[1] * 0.1], in: [0.857, 0.514], w: 1.8, t: 2.4, deep: 6.0, from: -0.55, half: 1.4 },
@@ -636,7 +636,7 @@ export const CLOSETS = {
   laundry: { hall: 'loopWest', at: laidDoor([-19.071, -26.723], [-0.275, 0.962], OUT), in: [-0.275, 0.962], w: 1.1, t: 2.2, half: 2, tall: 2.9, deep: 4.2 },
   greenhouse: { hall: 'loopEast', at: laidDoor([15.66, -24.35], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, half: 2.3, tall: 3.4, deep: 4.8 },
   kitchen: { hall: 'loopEast', at: laidDoor([5.168, -31.181], [-0.225, 0.974], OUT), in: [-0.225, 0.974], w: 1.1, t: 2.2, half: 1.8, tall: 2.8, deep: 3.8 },
-  starcharts: { hall: 'south', at: laidDoor([9.182, -38.561], [-0.96, -0.28], OUT), in: [-0.96, -0.28], w: 1.0, t: 2.2, half: 2.4, tall: 3.2, deep: 5.4 },
+  starcharts: { hall: 'south', at: laidDoor([9.182, -38.561], [-0.96, -0.28], OUT), in: [-0.96, -0.28], w: 1.0, t: 2.2, half: 2.6, tall: 3.5, deep: 5.9 },
 };
 // The round-headed doorways from the corridors into the wardrobe, the library and the zero room: how
 // high their crowns stand, whatever the corridor's own round.
@@ -682,8 +682,8 @@ const FURNISHED = {
   bathroom: [[0, -0.2, 0.78, 0.2], [1.07, 1.3, 0.2], [-1.17, 1.8, 0.1, 0.4]],              // the bath, the basin, the towel rail
   reconfiguration: [[0, -0.25, 0.29]],                                                      // the plinth and its rings
   laundry: [[-1.09, 1.45, 0.19, 0.65], [1.0, -0.4, 0.2], [1.09, 1.2, 0.17, 0.55]],         // the machines, the basket, the ironing board
-  starcharts: [[0, -0.25, 0.65, 0.28], ...[-1, 1].map((s) => [s * 1.09, 1.5, 0.14, 0.9])], // the chart table and orrery, the racks
-  observatory: [[0.8, 1.45, 0.27, 0.47]],                                                  // the telescope, over its legs' spread
+  starcharts: [[0, 3.3, 0.9], [-2.3, 3.2, 0.32, 2.7], [2.3, 3.2, 0.32, 2.7], [-1.8, 2.65, 0.33, 0.32], [0, -0.24, 2.6, 0.26], [-1.6, 0.6, 1.0, 0.12], [1.6, 0.6, 1.0, 0.12]],  // the chart table, the pigeonholes, the plan chests, the ladder, the great map's chest, the roller charts
+  observatory: [[1.12, 3.4, 0.5, 0.72], [1.62, 2.12, 0.4, 0.45], [-2.2, 3.1, 0.36, 1.2], [-2.05, 2.05, 0.6, 0.2], [-2.05, 4.1, 0.45, 0.2], [2.3, 4.1, 0.55, 1.1], [1.7, 5.05, 0.75, 0.35], [-2.0, 5.0, 0.42, 0.3], [-1.7, 1.15, 0.7, 0.12], [1.62, 1.1, 0.6, 0.1], [1.75, 1.6, 0.5, 0.2], [0, 5.6, 0.6, 0.02], [0.75, 0.9, 0.12, 0.1], ...[-1, 1].flatMap((s) => [-1, 1].flatMap((q) => [18, 30, 42, 54, 66].map((a) => { const x = 2.42 * Math.sin((a * Math.PI) / 180), d = 2.42 * Math.cos((a * Math.PI) / 180); return [(s * (x + 2.7)) / 2, 3.1 + (q * (d + 2.7)) / 2, (2.7 - x) / 2, (2.7 - d) / 2]; })))],  // the telescope, the chair, the desk, the bookcases, the drum's round wall
   greenhouse: [[-0.95, -0.35, 0.7], [0.93, -0.4, 0.56], [0.95, 1.0, 0.46], [-0.95, 1.4, 0.49]],  // the pots and their fronds
   squash: [[1.05, 0.3, 0.15]],                                                              // the racket against the wall
   kitchen: [[0, -0.2, 1.25, 0.17]],                                                         // the shelf across the back
