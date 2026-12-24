@@ -855,16 +855,16 @@ function jumpSeat(room, mats) {
   seat.rotation.y = Math.atan2(HELM[0] - BENCH[0], HELM[1] - BENCH[1]);
   room.add(seat);
   const vinyl = leather(std('#8E6232', { rough: 0.38, metal: 0.04, flat: false, emissive: '#6A4422' }), { grime: 0.45, relief: 0.35, dirt: '#5A3A1E' });  // tan leather with a slight sheen and a few creases, darker in its seams (the target; worn.js)
-  vinyl.emissiveIntensity = 0.6;                  // a warm fill from the lit wall behind, so the squab tops read tan in the shade of the console (the target)
+  vinyl.emissiveIntensity = 0.36;                 // a warm fill from the lit wall behind, so the squab tops read tan in the shade of the console (the target)
   // The console's green glow falls on the squabs too, but leather under it reads as tan leather
   // in the warm room (the target): the light it gives back (linear) is pulled toward a warm tan of about the same weight.
   const worn = plain ? null : vinyl.onBeforeCompile;
   const kept = vinyl.customProgramCacheKey?.call(vinyl) ?? '';
   if (worn) vinyl.onBeforeCompile = (shader, renderer) => {
     worn?.call(vinyl, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, dot(outgoingLight, vec3(0.3, 0.55, 0.15)) * vec3(1.5, 0.78, 0.3), 0.9);\n#include <opaque_fragment>');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'float seatLight = dot(outgoingLight, vec3(0.3, 0.55, 0.15));\nseatLight *= mix(0.8, 1.7, smoothstep(0.03, 0.3, seatLight));\noutgoingLight = mix(outgoingLight, seatLight * vec3(1.55, 0.84, 0.36), 0.9);\n#include <opaque_fragment>');
   };
-  if (worn) vinyl.customProgramCacheKey = () => kept + '-tan';
+  if (worn) vinyl.customProgramCacheKey = () => kept + '-tan-worn';
   const welt = std('#7A5430', { rough: 0.45, metal: 0.04, flat: false, emissive: '#2A1A0C', ei: 0.2 });  // the piping, a shade darker
   const own = heap(seat);
   // The pedestal: foot plate, column, a gas strut and the head the frame turns on.
@@ -932,10 +932,10 @@ export function build({ zones, mats }) {
     each.wrapS = THREE.RepeatWrapping;
     each.wrapT = THREE.RepeatWrapping;
   }
-  // Dark teal-grey steel, a little over a third open, so the boxes blaze through it hot white-pink
+  // Warm grey steel, a little over a third open, so the boxes glow through it amber
   // and the lands read dark against them (16, 22, 23, 24).
-  const steel = meshFloor(open, '#3E4A48', 0.02);
-  steel.emissive.set('#121C1A');                   // grey-teal steel from eye level too, where the holes close up, never a black disc (39, 19)
+  const steel = meshFloor(open, '#6A6458', 0.02);
+  steel.emissive.set('#2E2820');                   // warm grey steel from eye level too, where the holes close up, never a black disc (39, 19)
   steel.roughness = 0.42;                          // worn smooth by feet, so the lamps slide along it
   // The light up through the mesh: the outer bays amber, palest by the console and deepening to the edge, the inner teal, the walkway warm; bright
   // seen straight down and fading toward grazing, as a lit box behind a mesh does (16, 23, 24, 15).
