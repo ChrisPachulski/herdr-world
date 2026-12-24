@@ -968,6 +968,49 @@ test('walk in from the corridor to the pool\'s arch, and up the library\'s stair
   walkThereAndBack([at(0.5, LEVEL, -5.6), [SHELFSTAIR.foot + 0.2, LEVEL, way], [step, LEVEL + (deck - LEVEL) * 0.2 / (SHELFSTAIR.foot - SHELFSTAIR.head), way], [SHELFSTAIR.head, deck, way], [at(-7, 0, 0)[0], deck, way], at(-7, deck, 6), at(2.5, deck, 6), at(6.83, deck, 5.83), at(7, deck, -1), at(7, deck, -5.95), at(-6.5, deck, -5.95)]);
 });
 
+// Each room behind a sonic door keeps to its share of the corridors' triangles, counting every copy.
+test('each room behind a sonic door has at most 20,000 triangles', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const inner = spec.interior.build(new THREE.Scene());
+  for (const id of Object.keys(CLOSETS)) {
+    let triangles = 0;
+    inner.corridors.rooms[`tardis-door-${id}`].room.group.traverse((child) => {
+      if (child.isMesh) triangles += ((child.isInstancedMesh ? child.count : 1) * (child.geometry.index ?? child.geometry.attributes.position).count) / 3;
+    });
+    assert.ok(triangles <= 20000, `${id}: ${triangles} triangles`);
+  }
+});
+
+// The brass plates over the crossings' mouths are read whole: from where one stands facing them, no
+// rib, vault or lamp comes between the eye and any corner of a plate.
+test('every name over a corridor mouth is seen whole by whoever faces it', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const scene = new THREE.Scene();
+  const inner = spec.interior.build(scene);
+  scene.updateMatrixWorld(true);
+  const plates = inner.corridors.signs;
+  assert.ok(plates.length >= 18, `${plates.length} plates`);
+  const walls = [];
+  for (const id of ['hall', 'west', 'east', 'loopWest', 'loopEast', 'south']) scene.getObjectByName(`zone:${id}`).traverse((child) => {
+    if (!child.isMesh || child.material.transparent || plates.includes(child)) return;
+    for (let up = child; up; up = up.parent) if (!up.visible) return;
+    walls.push(child);
+  });
+  const hidden = [];
+  for (const sign of plates) {
+    const { width, height } = sign.geometry.parameters;
+    const at = (x, y, z) => sign.localToWorld(new THREE.Vector3(x, y, z));
+    const eye = at(0, 0, 2.4).setY(LEVEL + PLAN.eye);
+    for (const [x, y] of [[-0.48, -0.45], [0.48, -0.45], [-0.48, 0.45], [0.48, 0.45], [0, 0]]) {
+      const to = at(x * width, y * height, 0.004);
+      const way = to.clone().sub(eye);
+      const hit = new THREE.Raycaster(eye, way.clone().normalize(), 0.05, way.length() - 0.01).intersectObjects(walls, false)[0];
+      if (hit) hidden.push(`${sign.userData.name} (${x}, ${y}) behind ${hit.object.name || 'a face'} ${(way.length() - hit.distance).toFixed(2)} m before it`);
+    }
+  }
+  assert.deepEqual(hidden, []);
+});
+
 // The rooms behind the corridors' doors are placed by plan.js's CLOSETS, the doors by corridors.js:
 // each room's doorway is where its door is hung.
 test('every door let into a corridor stands where plan.js puts the room behind it', async () => {

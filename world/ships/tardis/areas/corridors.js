@@ -12,9 +12,10 @@
 // that way, and a chart at the hub shows the whole of it. The doors are locked.
 import { THREE, std, basic, canvasTex, text, fitFont, glow } from '../../../../storyboard/rig.js';
 import { TAU, FACE, coral, merge, heap, roundel, gallifreyan, ring, disc, said } from '../kit.js';
+import { ROOMS as CLOSET } from './closets/index.js';
 import { metal, plain } from '../worn.js';
 import { skinned, laySkin, floorMaps, bare } from '../blender/hall/relief.js';
-import { LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, mouthOver, UPPER, CLOSETS, LATCH, ROOM_HALF, DOOR_PLANE, tollAt } from '../plan.js';
+import { LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, mouthOver, UPPER, CLOSETS, LATCH, DOOR_PLANE, tollAt } from '../plan.js';
 
 const R = CORRIDOR.radius;
 const A = CORRIDOR.axis;
@@ -692,7 +693,7 @@ function plates() {
       pen.strokeStyle = '#5A3E14';
       pen.lineWidth = 4;
       pen.strokeRect(6, y + 6, w - 12, rowH - 12);
-      text(pen, words, w / 2, y + rowH * 0.68, { font: fitFont(pen, words, w * 0.86, 30, FACE, 600, 2), color: '#2A1A08', align: 'center', track: '2px' });
+      text(pen, words, w / 2, y + rowH * 0.68, { font: fitFont(pen, words, w * 0.8, 34, FACE, 600, 2), color: '#2A1A08', align: 'center', track: '2px' });
     });
   });
   // The plates glow a little of themselves, so a name reads away from a lamp.
@@ -706,16 +707,17 @@ function plates() {
 // the middle of the lowest) in their own group's coordinates. Returns the meshes.
 function plate(parent, kit, names, at = [0, 0, 0], wide = 0.62) {
   const tall = wide / 8;
-  // Held on two iron brackets that stand a little over the stack's edges, behind it.
+  // Held on two iron brackets near its ends, clear of the longest name (plates() fits each between them).
   const span = (names.length - 1) * tall * 1.25 + tall * 1.7;
   const mid = at[1] + ((names.length - 1) * tall * 1.25) / 2;
-  merge(parent, [-1, 1].map((side) => new THREE.BoxGeometry(0.028, span, 0.034).translate(at[0] + side * wide * 0.36, mid, at[2] - 0.006).toNonIndexed()), kit.iron);
+  merge(parent, [-1, 1].map((side) => new THREE.BoxGeometry(0.028, span, 0.034).translate(at[0] + side * wide * 0.462, mid, at[2] - 0.006).toNonIndexed()), kit.iron);
   return names.map((name, i) => {
     const geometry = new THREE.PlaneGeometry(wide, tall);
     const uv = geometry.attributes.uv;
     const row = kit.plates.row(name);
     for (let k = 0; k < uv.count; k += 1) uv.setY(k, 1 - (row + 1 - uv.getY(k)) / kit.plates.rows);
     const sign = new THREE.Mesh(geometry, kit.plates.material);
+    sign.userData.name = name;
     sign.position.set(at[0], at[1] + (names.length - 1 - i) * tall * 1.25, at[2]);
     parent.add(sign);
     return sign;
@@ -936,7 +938,7 @@ function place(group, mats, kit, id) {
   own.wallLeft = bare ? kit.wallOf(kit.tileLeft) : own.wall;
   own.wallRight = bare ? kit.wallOf(kit.tileRight) : own.wall;
   const walls = sheet();
-  return { group, mats, kit: own, walls, lefts: bare ? sheet() : walls, rights: bare ? sheet() : walls, floor: sheet('glow', null, bare ? null : PAVED_IN[id] ?? PAVING), frames: sheet('glow', null, PATINA_IN[id] ?? PATINA), bones: sheet('glow', null, BONY), roots: sheet('glow', null, ROOTY), trims: sheet(), hung: [], glass: sheet('color'), green: sheet('color', GREEN), warm: sheet('color', WARM), seal: [], pile: heap(group), lamps: [], shine: [], sum: [0, 0, 0] };
+  return { group, mats, kit: own, walls, lefts: bare ? sheet() : walls, rights: bare ? sheet() : walls, floor: sheet('glow', null, bare ? null : PAVED_IN[id] ?? PAVING), frames: sheet('glow', null, PATINA_IN[id] ?? PATINA), bones: sheet('glow', null, BONY), roots: sheet('glow', null, ROOTY), trims: sheet(), hung: [], signs: [], glass: sheet('color'), green: sheet('color', GREEN), warm: sheet('color', WARM), seal: [], pile: heap(group), lamps: [], shine: [], sum: [0, 0, 0] };
 }
 
 // Where a corridor's dark board wants its lamps' pools and far haze stronger to read as the
@@ -1736,7 +1738,9 @@ function crossing(at, centre, entries, o = {}) {
       band.matrixAutoUpdate = false;
       band.matrix.copy(standing([q[0] - u[0] * 0.012, y, q[1] - u[1] * 0.012], [-u[0], -u[1]]));
       at.group.add(band);
-      plate(band, at.kit, e.signs, [0, A + R + 0.07, 0], 1.04 * G);
+      // Side by side where there are two: one over the other, the upper stood up through the vault's foot.
+      const wide = e.signs.length > 1 ? 1.4 : 1.04 * G;
+      e.signs.forEach((name, i) => at.signs.push(...plate(band, at.kit, [name], [(i - (e.signs.length - 1) / 2) * (wide + 0.1), A + R + 0.07, 0], wide)));
     }
   }
   ring.sort((a, b) => a.at - b.at);
@@ -1937,7 +1941,7 @@ function ending(at, where, look, kind, b) {
     sign.matrixAutoUpdate = false;
     sign.matrix.copy(standing([where[0] + look[0] * 0.02, where[1], where[2] + look[1] * 0.02], look));
     at.group.add(sign);
-    plate(sign, at.kit, ['UPPER CORRIDORS'], [0, A + R - 0.3, 0], 0.88);
+    at.signs.push(...plate(sign, at.kit, ['UPPER CORRIDORS'], [0, A + R - 0.3, 0], 0.88));
     for (const k of [-1, 1]) {
       const rod = new THREE.CylinderGeometry(0.008, 0.008, 0.26, 4);
       at.pile.put(at.mats.brass, rod, [where[0] + look[0] * 0.02 + across[0] * k * 0.36, where[1] + A + R - 0.12, where[2] + look[1] * 0.02 + across[1] * k * 0.36]);
@@ -1961,244 +1965,11 @@ const scatter = (n) => {
   return v - Math.floor(v);
 };
 
-// Stars on a dark sky, for the observatory's dome.
-function starry(pen, w, h, seed, top = '#0A1030', bottom = '#1A1440') {
-  const sky = pen.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, top);
-  sky.addColorStop(1, bottom);
-  pen.fillStyle = sky;
-  pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 220; i += 1) {
-    const r = scatter(seed + i * 3.1) ** 3 * 2.2 + 0.4;
-    pen.fillStyle = `rgba(255,${230 + Math.round(scatter(seed + i) * 25)},${200 + Math.round(scatter(i + 9) * 55)},${0.5 + scatter(seed + i * 7) * 0.5})`;
-    disc(pen, scatter(seed + i * 1.7) * w, scatter(seed + i * 2.3) * h, r);
-  }
-}
-
-// The back walls of the rooms behind the doors, each a canvas of its own: [id, draw(pen, w, h)].
-const BACKS = {
-  observatory(pen, w, h) {
-    starry(pen, w, h, 4);
-    const glowing = pen.createRadialGradient(w * 0.3, h * 0.35, 0, w * 0.3, h * 0.35, w * 0.4);
-    glowing.addColorStop(0, 'rgba(160,90,220,0.45)');
-    glowing.addColorStop(0.5, 'rgba(60,160,200,0.18)');
-    glowing.addColorStop(1, 'rgba(0,0,0,0)');
-    pen.fillStyle = glowing;
-    pen.fillRect(0, 0, w, h);
-    // A ringed planet and its moon, seen through the dome.
-    pen.fillStyle = '#E8B070';
-    disc(pen, w * 0.68, h * 0.3, w * 0.09);
-    pen.fillStyle = 'rgba(80,40,20,0.35)';
-    pen.fillRect(w * 0.59, h * 0.29, w * 0.18, h * 0.015);
-    pen.strokeStyle = 'rgba(255,230,190,0.85)';
-    pen.lineWidth = 3;
-    pen.beginPath();
-    pen.ellipse(w * 0.68, h * 0.3, w * 0.17, w * 0.035, -0.25, 0, TAU);
-    pen.stroke();
-    pen.fillStyle = '#D8DCE8';
-    disc(pen, w * 0.86, h * 0.14, w * 0.025);
-    // The dome's brass ribs, meeting overhead, and its rim.
-    pen.strokeStyle = '#B8903E';
-    pen.lineWidth = 6;
-    for (let k = -3; k <= 3; k += 1) {
-      pen.beginPath();
-      pen.moveTo(w / 2, -h * 0.4);
-      pen.quadraticCurveTo(w / 2 + k * w * 0.2, h * 0.3, w / 2 + k * w * 0.32, h);
-      pen.stroke();
-    }
-    pen.fillStyle = '#3A2A18';
-    pen.fillRect(0, h * 0.86, w, h * 0.14);
-    pen.fillStyle = '#B8903E';
-    pen.fillRect(0, h * 0.86, w, 6);
-  },
-  greenhouse(pen, w, h) {
-    const air = pen.createLinearGradient(0, 0, 0, h);
-    air.addColorStop(0, '#CFF0B0');
-    air.addColorStop(0.6, '#4E9A4A');
-    air.addColorStop(1, '#1E4A22');
-    pen.fillStyle = air;
-    pen.fillRect(0, 0, w, h);
-    // Leaves pressed against the glass from outside.
-    for (let i = 0; i < 70; i += 1) {
-      const x = scatter(i * 2.7) * w;
-      const y = h * 0.3 + scatter(i * 5.3) * h * 0.7;
-      const a = scatter(i * 1.9) * TAU;
-      const l = 20 + scatter(i * 3.3) * 50;
-      pen.fillStyle = `rgba(${20 + Math.round(scatter(i) * 40)},${70 + Math.round(scatter(i * 4) * 90)},${30 + Math.round(scatter(i * 6) * 30)},0.85)`;
-      pen.beginPath();
-      pen.ellipse(x, y, l, l * 0.28, a, 0, TAU);
-      pen.fill();
-    }
-    // The glazing bars.
-    pen.strokeStyle = '#E8F0E0';
-    pen.lineWidth = 7;
-    for (let k = 0; k <= 4; k += 1) {
-      pen.beginPath();
-      pen.moveTo((k * w) / 4, 0);
-      pen.lineTo((k * w) / 4, h);
-      pen.stroke();
-    }
-    for (let k = 0; k <= 5; k += 1) {
-      pen.beginPath();
-      pen.moveTo(0, (k * h) / 5);
-      pen.lineTo(w, (k * h) / 5);
-      pen.stroke();
-    }
-  },
-  squash(pen, w, h) {
-    pen.fillStyle = '#F2F0EA';
-    pen.fillRect(0, 0, w, h);
-    pen.fillStyle = 'rgba(30,30,30,0.5)';
-    for (let i = 0; i < 40; i += 1) disc(pen, scatter(i * 3.7) * w, h * 0.25 + scatter(i * 1.3) * h * 0.55, 2 + scatter(i) * 3);
-    pen.fillStyle = '#C8201C';
-    pen.fillRect(0, h * 0.06, w, 8);                // the out line
-    pen.fillRect(0, h * 0.5, w, 7);                 // the service line
-    pen.fillRect(0, h * 0.8, w, 8);                 // the top of the tin
-    pen.fillStyle = '#D8D4CC';
-    pen.fillRect(0, h * 0.8 + 8, w, h * 0.2);
-  },
-  kitchen(pen, w, h) {
-    pen.fillStyle = '#6A4A2E';
-    pen.fillRect(0, 0, w, h);
-    pen.strokeStyle = 'rgba(30,18,8,0.7)';
-    pen.lineWidth = 3;
-    for (let k = 1; k < 6; k += 1) {
-      pen.beginPath();
-      pen.moveTo((k * w) / 6, 0);
-      pen.lineTo((k * w) / 6, h);
-      pen.stroke();
-    }
-    // A rail of pegs, a duffel coat, an umbrella and a cricket jumper.
-    pen.fillStyle = '#B8903E';
-    pen.fillRect(w * 0.08, h * 0.2, w * 0.84, 10);
-    pen.fillStyle = '#4A3A30';
-    pen.fillRect(w * 0.16, h * 0.22, w * 0.22, h * 0.45);
-    pen.fillStyle = '#1A2A4A';
-    pen.beginPath();
-    pen.moveTo(w * 0.5, h * 0.22);
-    pen.lineTo(w * 0.46, h * 0.68);
-    pen.lineTo(w * 0.54, h * 0.68);
-    pen.fill();
-    pen.fillStyle = '#EDE6D2';
-    pen.fillRect(w * 0.64, h * 0.22, w * 0.2, h * 0.3);
-    pen.fillStyle = '#4A6A3A';
-    pen.fillRect(w * 0.64, h * 0.24, w * 0.2, 6);
-  },
-  art(pen, w, h) {
-    pen.fillStyle = '#5A1E22';
-    pen.fillRect(0, 0, w, h);
-    const frames = [[0.08, 0.12, 0.38, 0.4, '#3A5A8A'], [0.54, 0.08, 0.38, 0.5, '#D8A040'], [0.12, 0.6, 0.3, 0.28, '#2A6A4A'], [0.5, 0.66, 0.42, 0.24, '#8A3A6A']];
-    for (const [x, y, fw, fh, color] of frames) {
-      pen.fillStyle = '#C8A048';
-      pen.fillRect(x * w - 8, y * h - 8, fw * w + 16, fh * h + 16);
-      pen.fillStyle = color;
-      pen.fillRect(x * w, y * h, fw * w, fh * h);
-      pen.fillStyle = 'rgba(255,240,200,0.5)';
-      disc(pen, (x + fw * 0.6) * w, (y + fh * 0.35) * h, fh * h * 0.16);
-    }
-  },
-  sickbay(pen, w, h) {
-    pen.fillStyle = '#DDE6E2';
-    pen.fillRect(0, 0, w, h);
-    pen.fillStyle = '#FFFFFF';
-    pen.fillRect(w * 0.1, h * 0.62, w * 0.8, h * 0.12);
-    pen.fillStyle = '#9AA8B0';
-    pen.fillRect(w * 0.1, h * 0.74, w * 0.04, h * 0.2);
-    pen.fillRect(w * 0.86, h * 0.74, w * 0.04, h * 0.2);
-    pen.strokeStyle = '#3A9A6A';
-    pen.lineWidth = 4;
-    pen.beginPath();
-    for (let x = 0; x < w * 0.6; x += 4) pen.lineTo(w * 0.2 + x, h * 0.3 - (x % 60 < 8 ? 40 : 0));
-    pen.stroke();
-  },
-  bathroom(pen, w, h) {
-    pen.fillStyle = '#E8EEF2';
-    pen.fillRect(0, 0, w, h);
-    pen.strokeStyle = 'rgba(120,150,170,0.5)';
-    pen.lineWidth = 2;
-    for (let y = 0; y < h; y += 26) for (let x = (y / 26) % 2 ? 13 : 0; x < w; x += 26) pen.strokeRect(x, y, 26, 26);
-    pen.fillStyle = '#FFFFFF';
-    pen.beginPath();
-    pen.ellipse(w * 0.5, h * 0.72, w * 0.38, h * 0.12, 0, 0, Math.PI);
-    pen.fill();
-    pen.fillStyle = '#B8903E';
-    for (const x of [0.2, 0.8]) disc(pen, w * x, h * 0.9, 8);
-  },
-  reconfiguration(pen, w, h) {
-    pen.fillStyle = '#0E2A4A';
-    pen.fillRect(0, 0, w, h);
-    pen.strokeStyle = '#8AC8FF';
-    pen.lineWidth = 2;
-    for (let k = 1; k <= 7; k += 1) {
-      const s = 1 - k * 0.12;
-      pen.strokeRect(w * (0.5 - s * 0.45) + k * 6, h * (0.5 - s * 0.45), w * s * 0.9, h * s * 0.9);
-    }
-    gallifreyan(pen, w * 0.5, h * 0.5, w * 0.14, '#BFE4FF', 6);
-  },
-  laundry(pen, w, h) {
-    pen.fillStyle = '#C8C0B0';
-    pen.fillRect(0, 0, w, h);
-    pen.strokeStyle = '#5A4A3A';
-    pen.lineWidth = 2;
-    pen.beginPath();
-    pen.moveTo(0, h * 0.24);
-    pen.quadraticCurveTo(w / 2, h * 0.3, w, h * 0.24);
-    pen.stroke();
-    const shirts = ['#FFFFFF', '#3A6AB0', '#C8402E', '#E8D8B0'];
-    shirts.forEach((color, k) => {
-      pen.fillStyle = color;
-      pen.fillRect(w * (0.08 + k * 0.23), h * 0.27, w * 0.17, h * 0.3);
-    });
-  },
-  starcharts(pen, w, h) {
-    starry(pen, w, h, 11, '#101828', '#18203A');
-    pen.strokeStyle = 'rgba(200,220,255,0.7)';
-    pen.lineWidth = 1.5;
-    for (let k = 0; k < 4; k += 1) ring(pen, w * (0.25 + (k % 2) * 0.5), h * (0.3 + Math.floor(k / 2) * 0.4), w * 0.18);
-    pen.beginPath();
-    for (let i = 0; i < 9; i += 1) pen.lineTo(scatter(i * 9.1) * w, scatter(i * 4.4) * h);
-    pen.stroke();
-  },
-};
-
 // The rooms behind the metal doors, walked into through the leaf: a throat the door's width, then
 // a room with its own walls, ceiling and floor at the corridor's level, each lit by its own walls
 // and shown only while its door stands open. Each is built in the door's own coordinates: +z back
 // toward the corridor, the leaf's hinge line at z = 0, the room running off along -z, on exactly
 // the floors plan.js's CLOSETS gives it.
-const FRONT = 0.5;                                    // where the throat ends and the room begins
-const FLOOR_UP = 0.004;                               // the floor stands just clear of the corridor's, which runs under the throat
-const TONES = {                                       // wall, floor and ceiling of each room
-  art: ['#E6DCC8', '#6A5238', '#F2EADA'],
-  sickbay: ['#DCE8E4', '#B8C8C4', '#F2F6F4'],
-  observatory: ['#232A5A', '#2A1E14', '#10143A'],
-  bathroom: ['#CCE0E0', '#E6E2DA', '#F0F4F2'],
-  reconfiguration: ['#2E4450', '#1C2A30', '#3A545C'],
-  squash: ['#E4E2DC', '#C8A878', '#EDEBE4'],
-  laundry: ['#D8D0BC', '#9A9484', '#ECE6D6'],
-  greenhouse: ['#86AE7A', '#5A3420', '#CFE6D8'],
-  kitchen: ['#8A6A44', '#3A2818', '#A8885C'],
-  starcharts: ['#1C2444', '#241A12', '#0E1430'],
-};
-const shade = (color, k) => new THREE.Color(color).multiplyScalar(k).getStyle();
-
-// A wall's drawing: the stars of the observatory and the star-chart room, the leaves of the greenhouse.
-function wallMap(id) {
-  if (id === 'observatory') return canvasTex(128, 128, (pen, w, h) => starry(pen, w, h, 21));
-  if (id === 'starcharts') return canvasTex(128, 128, (pen, w, h) => starry(pen, w, h, 33, '#10183A', '#1C2650'));
-  if (id === 'greenhouse') return canvasTex(128, 128, (pen, w, h) => BACKS.greenhouse(pen, w, h));
-  return null;
-}
-
-// The throat through a door: its two jambs, ceiling and floor, from the leaf back to FRONT.
-function throat(pile, wallMat, floorMat, ceilMat, w, t) {
-  const run = FRONT;
-  pile.put(wallMat, new THREE.PlaneGeometry(run, t).rotateY(Math.PI / 2), [-w / 2, t / 2, -run / 2]);
-  pile.put(wallMat, new THREE.PlaneGeometry(run, t).rotateY(-Math.PI / 2), [w / 2, t / 2, -run / 2]);
-  pile.put(ceilMat, new THREE.PlaneGeometry(w, run).rotateX(Math.PI / 2), [0, t, -run / 2]);
-  pile.put(floorMat, new THREE.PlaneGeometry(w, run).rotateX(-Math.PI / 2), [0, FLOOR_UP, -run / 2]);
-}
-
 function closet(at, holder, id) {
   const c = CLOSETS[id];
   const room = new THREE.Group();
@@ -2206,424 +1977,13 @@ function closet(at, holder, id) {
   room.matrix.copy(holder.frame);
   room.visible = false;
   at.group.add(room);
-  holder.room = id === 'glass' ? glassWalk(room, at, c) : chamber(room, at, id, c);
+  // The glass way stands inside the round wall of the corridor that goes on behind its door, its roof's edges just under it.
+  const made = { group: room, deep: c.deep, half: c.half, tall: c.tall ?? A + Math.sqrt(R * R - c.half * c.half) - 0.02 };
+  // toRoom takes a point of the ship to the room's own coordinates.
+  const ctx = { ...made, room, c, mats: at.mats, plain, toRoom: holder.frame.clone().invert() };
+  holder.room = Object.assign(made, CLOSET[id].build(ctx));
   return holder.room;
 }
-
-function chamber(room, at, id, c) {
-  const wall = ROOM_HALF + 0.3;
-  const deep = c.deep;
-  const tall = Math.max(c.t + 0.5, 2.7);
-  const w = c.w;
-  const [wallTone, floorTone, ceilTone] = TONES[id];
-  const map = wallMap(id);
-  const long = deep - FRONT;
-  const mid = -(FRONT + deep) / 2;
-  const base = lit(wallTone, wallTone, 0.62);
-  const sides = map ? lit('#FFFFFF', '#FFFFFF', 0.75, { map }) : base;
-  const floorMat = lit(floorTone, floorTone, id === 'squash' ? 0.55 : 0.42);
-  const ceilMat = lit(ceilTone, ceilTone, id === 'observatory' || id === 'starcharts' ? 0.9 : 0.7);
-  const backMat = lit('#FFFFFF', '#FFFFFF', 0.75, { map: canvasTex(256, Math.round(256 * (tall / (wall * 2))), (pen, pw, ph) => BACKS[id](pen, pw, ph)) });
-  const pile = heap(room);
-  throat(pile, base, floorMat, ceilMat, w, c.t);
-  pile.put(floorMat, new THREE.PlaneGeometry(wall * 2, long).rotateX(-Math.PI / 2), [0, FLOOR_UP, mid]);
-  pile.put(ceilMat, new THREE.PlaneGeometry(wall * 2, long).rotateX(Math.PI / 2), [0, tall, mid]);
-  pile.put(sides, new THREE.PlaneGeometry(long, tall).rotateY(Math.PI / 2), [-wall, tall / 2, mid]);
-  pile.put(sides, new THREE.PlaneGeometry(long, tall).rotateY(-Math.PI / 2), [wall, tall / 2, mid]);
-  pile.put(backMat, new THREE.PlaneGeometry(wall * 2, tall), [0, tall / 2, -deep]);
-  // The wall the throat goes through: the two sides of it and the lintel over, facing into the room.
-  const side = wall - w / 2;
-  pile.put(base, new THREE.PlaneGeometry(side, tall).rotateY(Math.PI), [-(wall + w / 2) / 2, tall / 2, -FRONT]);
-  pile.put(base, new THREE.PlaneGeometry(side, tall).rotateY(Math.PI), [(wall + w / 2) / 2, tall / 2, -FRONT]);
-  pile.put(base, new THREE.PlaneGeometry(w, tall - c.t).rotateY(Math.PI), [0, (tall + c.t) / 2, -FRONT]);
-  // A skirting and a picture rail round the walls, in the room's darker tone, and a lamp panel overhead.
-  const trim = lit(shade(wallTone, 0.55), shade(wallTone, 0.55), 0.5, { metal: 0.3 });
-  for (const s of [-1, 1]) {
-    pile.put(trim, new THREE.BoxGeometry(0.03, 0.14, long), [s * (wall - 0.015), 0.07, mid]);
-    pile.put(trim, new THREE.BoxGeometry(0.03, 0.05, long), [s * (wall - 0.015), tall - 0.25, mid]);
-    pile.put(trim, new THREE.BoxGeometry((wall - w / 2) * 2 / 2, 0.14, 0.03), [s * (wall + w / 2) / 2, 0.07, -FRONT + 0.015]);
-  }
-  pile.put(trim, new THREE.BoxGeometry(wall * 2, 0.14, 0.03), [0, 0.07, -deep + 0.015]);
-  pile.put(basic(shade(ceilTone, 1.05)), new THREE.PlaneGeometry(0.7, 0.5).rotateX(Math.PI / 2), [0, tall - 0.01, mid]);
-  // Roundels in the side walls, the finned frames round their ringed lenses.
-  const round = roundel(0.17);
-  const frames = heap(room);
-  const lenses = heap(room);
-  const count = id === 'reconfiguration' ? 3 : 2;
-  for (let k = 0; k < count; k += 1) {
-    const z = -FRONT - 0.5 - (k * (long - 1.0)) / Math.max(1, count - 1);
-    for (const s of [-1, 1]) {
-      frames.put(at.mats.fins, round.frame, [s * (wall - 0.002), 1.55, z], [0, -s * Math.PI / 2, 0]);
-      lenses.put(at.mats.lens, round.lens, [s * (wall - 0.002), 1.55, z], [0, -s * Math.PI / 2, 0]);
-    }
-  }
-  frames.done();
-  lenses.done();
-  pile.done();
-  // Coral ribs over the ceiling, as the corridors carry them.
-  for (let k = 0; k < 2; k += 1) {
-    const z = mid + (k - 0.5) * (long * 0.55);
-    coral(room, [[-wall + 0.03, tall - 0.25, z], [-wall * 0.5, tall - 0.06, z], [0, tall - 0.02, z], [wall * 0.5, tall - 0.06, z], [wall - 0.03, tall - 0.25, z]], 0.06, 0.06, k % 2 ? at.mats.coralDark : at.mats.coral, 10, 5, k * 3.1 + c.deep);
-  }
-  const made = { group: room, deep, half: wall, tall };
-  FILL[id]?.(room, made, at.mats);
-  return made;
-}
-
-// The glass door's corridor: a walled-in way of glass panes in brass frames, `wide` either side of
-// its middle, over a floor with lamps let in, the night outside and a lit way on at its end. It
-// stands inside the round wall of the corridor that goes on behind the door, its roof's edges
-// just under it.
-function glassWalk(room, at, c) {
-  const wall = c.wide;
-  const tall = A + Math.sqrt(R * R - wall * wall) - 0.02;
-  const deep = c.deep;
-  const mid = -(FRONT + deep) / 2;
-  const long = deep - FRONT;
-  const dark = lit('#1C2A34', '#1C2A34', 0.4, { metal: 0.4 });
-  const floorMat = lit('#FFFFFF', '#FFFFFF', 0.6, { metal: 0.3, map: canvasTex(64, 256, (pen, w, h) => {
-    pen.fillStyle = '#26343E';
-    pen.fillRect(0, 0, w, h);
-    pen.fillStyle = '#6AC0D8';
-    pen.fillRect(w * 0.08, 0, 3, h);
-    pen.fillRect(w * 0.92 - 3, 0, 3, h);
-    pen.fillStyle = '#42586A';
-    for (let y = 0; y < h; y += 32) pen.fillRect(0, y, w, 2);
-  }) });
-  const pile = heap(room);
-  throat(pile, dark, floorMat, dark, c.w, c.t);
-  pile.put(floorMat, new THREE.PlaneGeometry(wall * 2, long).rotateX(-Math.PI / 2), [0, FLOOR_UP, mid]);
-  const front = (c.w / 2);
-  pile.put(dark, new THREE.PlaneGeometry(wall - front, tall).rotateY(Math.PI), [-(wall + front) / 2, tall / 2, -FRONT]);
-  pile.put(dark, new THREE.PlaneGeometry(wall - front, tall).rotateY(Math.PI), [(wall + front) / 2, tall / 2, -FRONT]);
-  pile.put(dark, new THREE.PlaneGeometry(c.w, tall - c.t).rotateY(Math.PI), [0, (tall + c.t) / 2, -FRONT]);
-  // Brass frames: posts every metre, rails at the foot, the waist and the head, hoops overhead.
-  const brass = at.mats.brass;
-  const posts = Math.floor(long / 1.0);
-  for (let k = 0; k <= posts; k += 1) {
-    const z = -FRONT - (k * long) / posts;
-    for (const s of [-1, 1]) pile.put(brass, new THREE.BoxGeometry(0.05, tall, 0.05), [s * wall, tall / 2, z]);
-    pile.put(brass, new THREE.BoxGeometry(wall * 2, 0.05, 0.05), [0, tall, z]);
-  }
-  for (const s of [-1, 1]) {
-    for (const y of [0.06, 1.0, tall - 0.03]) pile.put(brass, new THREE.BoxGeometry(0.04, 0.05, long), [s * wall, y, mid]);
-  }
-  // Lamps in the ceiling, one to each bay.
-  for (let k = 0; k < posts; k += 1) {
-    const z = -FRONT - ((k + 0.5) * long) / posts;
-    pile.put(basic('#DFF6FF'), new THREE.PlaneGeometry(0.4, 0.22).rotateX(Math.PI / 2), [0, tall - 0.01, z]);
-  }
-  pile.done();
-  const pane = basic('#9FE8FF', { opacity: 0.13, side: THREE.DoubleSide });
-  pane.depthWrite = false;
-  for (const s of [-1, 1]) {
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(long, tall).rotateY(s * Math.PI / 2), pane);
-    glass.position.set(s * wall, tall / 2, mid);
-    room.add(glass);
-  }
-  const roof = new THREE.Mesh(new THREE.PlaneGeometry(wall * 2, long).rotateX(Math.PI / 2), pane);
-  roof.position.set(0, tall, mid);
-  room.add(roof);
-  // The night outside the glass: a shell round the walk, and the way on lit at the far end. The
-  // shell's face across the door's plane has the doorway cut out of it, so the owner walks through
-  // the doorway and not through the night, and looking back from the walk sees the corridor.
-  const night = basic('#FFFFFF', { side: THREE.BackSide });
-  night.map = canvasTex(256, 128, (pen, w, h) => starry(pen, w, h, 51, '#04061C', '#120C34'));
-  const box = new THREE.BoxGeometry(wall * 2 + 5, tall + 5, long + 3);
-  const across = box.groups[4];
-  box.setIndex([...box.index.array].filter((_, i) => i < across.start || i >= across.start + across.count));
-  box.clearGroups();
-  const shell = new THREE.Mesh(box, night);
-  shell.position.set(0, tall / 2, mid - 1.0);
-  room.add(shell);
-  const [sx, sy] = [wall + 2.5, tall / 2 + (tall + 5) / 2];
-  const cut = new THREE.Shape([[-sx, -2.5], [sx, -2.5], [sx, sy], [-sx, sy]].map(([p, q]) => new THREE.Vector2(p, q)));
-  cut.holes.push(new THREE.Path(outline('door', c.w, c.t).map(([p, q]) => new THREE.Vector2(p, q))));
-  const doorway = new THREE.Mesh(new THREE.ShapeGeometry(cut, 4), night);
-  doorway.position.z = mid - 1.0 + (long + 3) / 2;
-  room.add(doorway);
-  const onward = basic('#FFFFFF');
-  onward.map = canvasTex(64, 128, (pen, w, h) => {
-    const g = pen.createRadialGradient(w / 2, h * 0.55, 2, w / 2, h * 0.55, h * 0.6);
-    g.addColorStop(0, 'rgba(255,248,220,1)');
-    g.addColorStop(0.45, 'rgba(255,200,130,0.8)');
-    g.addColorStop(1, 'rgba(60,30,40,1)');
-    pen.fillStyle = g;
-    pen.fillRect(0, 0, w, h);
-  });
-  const end = new THREE.Mesh(new THREE.PlaneGeometry(wall * 2, tall), onward);
-  end.position.set(0, tall / 2, -deep - 0.02);
-  room.add(end);
-  return { group: room, deep, half: wall, tall };
-}
-
-// A material lit mostly by itself, as nothing lights the rooms behind the doors.
-function lit(color, glowColor, ei = 0.55, o = {}) {
-  const material = std(color, { rough: 0.5, metal: o.metal ?? 0.1, emissive: glowColor, ei, flat: false, side: o.side, opacity: o.opacity });
-  if (o.map) {
-    material.map = o.map;
-    material.emissiveMap = o.map;
-  }
-  return material;
-}
-
-// What stands in each room, in its own coordinates (see closet()).
-const FILL = {
-  art(room, { deep, half }) {
-    const frame = lit('#B88A3C', '#4A3410', 0.6, { metal: 0.5 });
-    const plinth = lit('#EDE8DC', '#5A5850', 0.5);
-    const bronze = lit('#9A6A3A', '#3A2410', 0.6, { metal: 0.6 });
-    const pile = heap(room);
-    const skies = ['#2A3A6A', '#C8603A', '#3A6A58'];
-    [-1, 1].forEach((s) => {
-      [-1.0, -1.6, -2.2].forEach((z, k) => {
-        if (z < -deep + 0.3) return;
-        const seed = (k + (s > 0 ? 1 : 0)) % 3;
-        pile.put(frame, new THREE.BoxGeometry(0.03, 0.62, 0.5), [s * (half - 0.03), 1.45, z]);
-        pile.put(frame, new THREE.BoxGeometry(0.05, 0.03, 0.18), [s * (half - 0.07), 1.8, z]);
-        pile.put(frame, new THREE.BoxGeometry(0.02, 0.02, 0.16), [s * (half - 0.04), 1.8, z], [0, 0, 0]);
-        const canvas = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.52), new THREE.MeshBasicMaterial({ map: canvasTex(96, 128, (pen, w, h) => {
-          const sky = pen.createLinearGradient(0, 0, 0, h);
-          sky.addColorStop(0, skies[seed]);
-          sky.addColorStop(1, '#E8C888');
-          pen.fillStyle = sky;
-          pen.fillRect(0, 0, w, h);
-          pen.fillStyle = '#FFF0C0';
-          disc(pen, w * (0.3 + 0.4 * scatter(seed + k)), h * 0.3, w * 0.1);
-          ['#4A5A48', '#2E3E34', '#1A2A24'].forEach((tone, i) => {
-            pen.fillStyle = tone;
-            pen.beginPath();
-            pen.moveTo(0, h);
-            pen.lineTo(0, h * (0.62 + i * 0.1));
-            pen.quadraticCurveTo(w * (0.3 + 0.2 * scatter(seed + i)), h * (0.48 + i * 0.1), w, h * (0.64 + i * 0.1));
-            pen.lineTo(w, h);
-            pen.fill();
-          });
-        }), toneMapped: false }));
-        canvas.position.set(s * (half - 0.047), 1.45, z);
-        canvas.rotation.y = -s * Math.PI / 2;
-        room.add(canvas);
-      });
-    });
-    // Two plinths at the back, each with a figure on it.
-    [-0.55, 0.55].forEach((x, k) => {
-      pile.put(plinth, new THREE.BoxGeometry(0.3, 0.9, 0.3), [x, 0.45, -deep + 0.2]);
-      pile.put(bronze, new THREE.SphereGeometry(0.1, 10, 8), [x, 1.0, -deep + 0.2], [0, 0, 0], [1, 1.3, 1]);
-      pile.put(bronze, new THREE.CylinderGeometry(0.03, 0.09, 0.22, 8), [x, 0.93, -deep + 0.2], [0, 0, 0.1 * (k ? 1 : -1)]);
-    });
-    pile.done();
-  },
-  sickbay(room, { deep, half }) {
-    const white = lit('#F2F6F4', '#5A6460', 0.5);
-    const steel = lit('#B8C4C8', '#3A4448', 0.5, { metal: 0.6 });
-    const blanket = lit('#3A6AA0', '#10243A', 0.5);
-    const red = lit('#C23A2E', '#6A1810', 0.8);
-    const pile = heap(room);
-    // A trolley bed at the back, with a blanket, and a cabinet down each wall.
-    pile.put(steel, new THREE.BoxGeometry(1.5, 0.05, 0.34), [0, 0.52, -deep + 0.2]);
-    pile.put(white, new THREE.BoxGeometry(1.46, 0.1, 0.32), [0, 0.6, -deep + 0.2]);
-    pile.put(blanket, new THREE.BoxGeometry(1.0, 0.07, 0.33), [0.22, 0.68, -deep + 0.2]);
-    for (const x of [-0.7, 0.7]) for (const z of [-deep + 0.07, -deep + 0.33]) pile.put(steel, new THREE.CylinderGeometry(0.02, 0.02, 0.5, 6), [x, 0.25, z]);
-    for (const s of [-1, 1]) {
-      pile.put(white, new THREE.BoxGeometry(0.26, 1.1, 0.7), [s * (half - 0.14), 0.95, -1.2]);
-      pile.put(steel, new THREE.BoxGeometry(0.02, 0.1, 0.5), [s * (half - 0.28), 1.0, -1.2]);
-      pile.put(red, new THREE.BoxGeometry(0.01, 0.16, 0.05), [s * (half - 0.275), 1.35, -1.2]);
-      pile.put(red, new THREE.BoxGeometry(0.01, 0.05, 0.16), [s * (half - 0.275), 1.35, -1.2]);
-      pile.put(steel, new THREE.BoxGeometry(0.2, 0.04, 0.6), [s * (half - 0.14), 1.52, -2.0]);
-      for (let k = 0; k < 4; k += 1) pile.put(lit(['#C23A2E', '#3A8A5A', '#E8E4DC', '#C8A040'][k], '#202020', 0.5), new THREE.CylinderGeometry(0.03, 0.03, 0.09 + 0.02 * k, 8), [s * (half - 0.14), 1.58, -1.82 - k * 0.12]);
-    }
-    // A drip stand with its bag, and a monitor with its trace.
-    pile.put(steel, new THREE.CylinderGeometry(0.012, 0.012, 1.7, 6), [0.78, 0.85, -deep + 0.45]);
-    pile.put(steel, new THREE.CylinderGeometry(0.1, 0.12, 0.03, 10), [0.78, 0.015, -deep + 0.45]);
-    pile.put(lit('#DFF0F4', '#4A6068', 0.6, { opacity: 0.8 }), new THREE.BoxGeometry(0.1, 0.2, 0.04), [0.78, 1.62, -deep + 0.45]);
-    pile.done();
-    const trace = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.24), new THREE.MeshBasicMaterial({ map: canvasTex(128, 96, (pen, w, h) => {
-      pen.fillStyle = '#06140E';
-      pen.fillRect(0, 0, w, h);
-      pen.strokeStyle = '#4AF08A';
-      pen.lineWidth = 2;
-      pen.beginPath();
-      pen.moveTo(0, h * 0.6);
-      for (let x = 0; x < w; x += 4) pen.lineTo(x, h * (0.6 - (x % 32 === 12 ? 0.35 : x % 32 === 16 ? -0.2 : 0.02)));
-      pen.stroke();
-    }), toneMapped: false }));
-    trace.position.set(-0.7, 1.45, -deep + 0.03);
-    room.add(trace);
-  },
-  bathroom(room, { deep, half }) {
-    const china = lit('#F4F4EE', '#5A5A54', 0.55);
-    const brass = lit('#C89C48', '#6A4A18', 0.7, { metal: 0.6 });
-    const tile = lit('#9FC8C8', '#2A4444', 0.6);
-    const pile = heap(room);
-    // A hip bath at the back on its four feet, with taps, a basin on a pedestal and a towel rail.
-    pile.put(china, new THREE.CylinderGeometry(0.3, 0.24, 0.42, 14, 1, true).rotateZ(Math.PI / 2), [0, 0.5, -deep + 0.2], [0, 0, 0], [1, 1, 0.55]);
-    pile.put(china, new THREE.BoxGeometry(1.5, 0.05, 0.34), [0, 0.3, -deep + 0.2]);
-    pile.put(china, new THREE.CylinderGeometry(0.12, 0.12, 0.05, 12).rotateZ(Math.PI / 2), [0.72, 0.5, -deep + 0.2]);
-    for (const x of [-0.65, 0.65]) for (const z of [-deep + 0.1, -deep + 0.3]) pile.put(brass, new THREE.SphereGeometry(0.04, 6, 5), [x, 0.2, z], [0, 0, 0], [1, 2, 1]);
-    pile.put(brass, new THREE.CylinderGeometry(0.015, 0.015, 0.2, 6), [0.0, 0.85, -deep + 0.04]);
-    pile.put(brass, new THREE.CylinderGeometry(0.015, 0.015, 0.12, 6).rotateX(Math.PI / 2), [0.0, 0.95, -deep + 0.1]);
-    pile.put(china, new THREE.CylinderGeometry(0.1, 0.07, 0.8, 10), [half - 0.18, 0.4, -1.3]);
-    pile.put(china, new THREE.CylinderGeometry(0.2, 0.12, 0.14, 12), [half - 0.18, 0.87, -1.3]);
-    pile.put(brass, new THREE.CylinderGeometry(0.012, 0.012, 0.14, 6), [half - 0.06, 1.0, -1.3]);
-    pile.put(brass, new THREE.CylinderGeometry(0.014, 0.014, 0.8, 6).rotateX(Math.PI / 2), [-half + 0.08, 1.1, -1.8]);
-    pile.put(lit('#E8E0D0', '#5A5648', 0.5), new THREE.BoxGeometry(0.03, 0.5, 0.36), [-half + 0.1, 0.9, -1.85]);
-    pile.put(tile, new THREE.BoxGeometry(0.02, 0.9, 1.0), [-half + 0.011, 0.45, -1.3]);
-    pile.done();
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.55), new THREE.MeshBasicMaterial({ color: '#BCD8E0', toneMapped: false }));
-    glass.position.set(half - 0.021, 1.55, -1.3);
-    glass.rotation.y = -Math.PI / 2;
-    room.add(glass);
-  },
-  reconfiguration(room, { deep, half }) {
-    const metal = lit('#4A5E68', '#14262E', 0.5, { metal: 0.6 });
-    const cyan = basic('#6AE0F0');
-    const amber = basic('#FFC060');
-    const pile = heap(room);
-    // A plinth at the back and a stack of turning rings over it, round a light.
-    pile.put(metal, new THREE.CylinderGeometry(0.2, 0.26, 0.5, 12), [0, 0.25, -deep + 0.25]);
-    for (let k = 0; k < 3; k += 1) pile.put(cyan, new THREE.TorusGeometry(0.14 + k * 0.06, 0.012, 5, 18).rotateX(Math.PI / 2), [0, 0.75 + k * 0.2, -deep + 0.25]);
-    pile.put(amber, new THREE.SphereGeometry(0.07, 10, 8), [0, 0.95, -deep + 0.25]);
-    // Wall panels of lit switches and slim columns of light, down both walls.
-    for (const s of [-1, 1]) {
-      pile.put(metal, new THREE.BoxGeometry(0.06, 1.1, 1.9), [s * (half - 0.04), 1.1, -1.5]);
-      for (let r = 0; r < 4; r += 1) for (let q = 0; q < 8; q += 1) pile.put((q + r) % 3 ? cyan : amber, new THREE.BoxGeometry(0.012, 0.04, 0.06), [s * (half - 0.075), 0.7 + r * 0.22, -0.75 - q * 0.22]);
-      pile.put(cyan, new THREE.BoxGeometry(0.02, 2.0, 0.03), [s * (half - 0.02), 1.3, -0.62]);
-    }
-    pile.done();
-  },
-  laundry(room, { deep, half }) {
-    const white = lit('#F2F0EA', '#5A5A56', 0.5);
-    const dark = lit('#2A3038', '#0A0E12', 0.4);
-    const wicker = lit('#B8884A', '#4A3410', 0.5);
-    const pile = heap(room);
-    // Two washing machines against the left wall, a basket and an ironing board on the right.
-    [-1.1, -1.8].forEach((z) => {
-      pile.put(white, new THREE.BoxGeometry(0.3, 0.85, 0.6), [-half + 0.16, 0.425, z]);
-      pile.put(dark, new THREE.CylinderGeometry(0.18, 0.18, 0.03, 14).rotateZ(Math.PI / 2), [-half + 0.32, 0.45, z]);
-      pile.put(lit('#9ABCCC', '#2A4650', 0.7), new THREE.CylinderGeometry(0.14, 0.14, 0.02, 14).rotateZ(Math.PI / 2), [-half + 0.335, 0.45, z]);
-      pile.put(dark, new THREE.BoxGeometry(0.02, 0.08, 0.3), [-half + 0.32, 0.78, z]);
-    });
-    pile.put(wicker, new THREE.CylinderGeometry(0.2, 0.15, 0.4, 10, 1, true), [half - 0.25, 0.2, -deep + 0.4]);
-    pile.put(lit('#F4F0E8', '#5A5850', 0.5), new THREE.CylinderGeometry(0.2, 0.2, 0.05, 10), [half - 0.25, 0.38, -deep + 0.4]);
-    pile.put(lit('#6A7A8A', '#202830', 0.5), new THREE.BoxGeometry(0.34, 0.03, 1.1), [half - 0.16, 0.85, -1.2], [0, 0, 0.05]);
-    pile.put(dark, new THREE.CylinderGeometry(0.015, 0.015, 0.85, 5), [half - 0.16, 0.42, -0.9]);
-    pile.put(dark, new THREE.CylinderGeometry(0.015, 0.015, 0.85, 5), [half - 0.16, 0.42, -1.5]);
-    // A line across the room with shirts pegged along it, their hems over head height.
-    pile.put(lit('#E8E0D0', '#4A4640', 0.5), new THREE.CylinderGeometry(0.008, 0.008, half * 2 - 0.1, 5).rotateZ(Math.PI / 2), [0, 2.58, -1.5]);
-    ['#FFFFFF', '#3A6AB0', '#C8402E', '#E8D8B0', '#F4F0E8'].forEach((color, k) => {
-      const shirt = lit(color, color, 0.5, { side: THREE.DoubleSide });
-      pile.put(shirt, new THREE.PlaneGeometry(0.32, 0.4), [-0.9 + k * 0.44, 2.36, -1.5]);
-      pile.put(shirt, new THREE.PlaneGeometry(0.14, 0.2), [-0.9 + k * 0.44 - 0.2, 2.46, -1.5], [0, 0, 0.5]);
-      pile.put(shirt, new THREE.PlaneGeometry(0.14, 0.2), [-0.9 + k * 0.44 + 0.2, 2.46, -1.5], [0, 0, -0.5]);
-    });
-    pile.done();
-  },
-  starcharts(room, { deep, half }) {
-    const brass = lit('#C89C48', '#6A4A18', 0.7, { metal: 0.6 });
-    const oak = lit('#6A4A2A', '#2A1A0A', 0.5);
-    const paper = lit('#E8DCC0', '#6A6048', 0.6);
-    const pile = heap(room);
-    // A chart table at the back, a brass orrery over it, and racks of rolled charts on the walls.
-    pile.put(oak, new THREE.BoxGeometry(1.3, 0.05, 0.34), [0, 0.85, -deep + 0.2]);
-    for (const x of [-0.58, 0.58]) pile.put(oak, new THREE.BoxGeometry(0.05, 0.85, 0.3), [x, 0.425, -deep + 0.2]);
-    pile.put(brass, new THREE.SphereGeometry(0.06, 10, 8), [0, 1.35, -deep + 0.22]);
-    for (let k = 0; k < 3; k += 1) pile.put(brass, new THREE.TorusGeometry(0.14 + k * 0.07, 0.007, 4, 20), [0, 1.35, -deep + 0.22], [k * 0.5, k * 0.9, 0.2 * k]);
-    pile.put(brass, new THREE.CylinderGeometry(0.01, 0.01, 0.5, 5), [0, 1.1, -deep + 0.22]);
-    for (const s of [-1, 1]) {
-      pile.put(oak, new THREE.BoxGeometry(0.28, 0.04, 1.8), [s * (half - 0.16), 1.0, -1.5]);
-      pile.put(oak, new THREE.BoxGeometry(0.28, 0.04, 1.8), [s * (half - 0.16), 1.5, -1.5]);
-      for (let k = 0; k < 7; k += 1) {
-        for (const y of [1.06, 1.56]) pile.put(paper, new THREE.CylinderGeometry(0.035, 0.035, 0.24, 7).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), [s * (half - 0.16), y, -0.75 - k * 0.24], [0, 0, 0], [1, 1, 1]);
-      }
-    }
-    pile.done();
-    const chart = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: canvasTex(256, 64, (pen, w, h) => {
-      pen.fillStyle = '#E8DCC0';
-      pen.fillRect(0, 0, w, h);
-      pen.strokeStyle = '#3A3A5A';
-      pen.lineWidth = 1;
-      for (let k = 0; k < 14; k += 1) ring(pen, scatter(k) * w, scatter(k + 5) * h, 6 + scatter(k + 9) * 16);
-      pen.beginPath();
-      for (let i = 0; i < 12; i += 1) pen.lineTo(scatter(i * 3.3) * w, scatter(i * 7.7) * h);
-      pen.stroke();
-    }), toneMapped: false }));
-    chart.position.set(0, 0.88, -deep + 0.2);
-    room.add(chart);
-  },
-  observatory(room, { deep }) {
-    const brass = lit('#C89C48', '#6A4A18', 0.7, { metal: 0.5 });
-    const scope = new THREE.Group();
-    scope.position.set(0.78, 1.05, -deep * 0.5);
-    scope.rotation.set(0.62, 0.25, 0, 'YXZ');
-    room.add(scope);
-    const pile = heap(scope);
-    pile.put(brass, new THREE.CylinderGeometry(0.055, 0.08, 1.0, 10).rotateX(-Math.PI / 2), [0, 0, -0.2]);
-    pile.put(brass, new THREE.CylinderGeometry(0.02, 0.025, 0.12, 6).rotateX(-Math.PI / 2), [0, 0, 0.35]);
-    pile.put(brass, new THREE.CylinderGeometry(0.03, 0.03, 0.3, 6).rotateX(-Math.PI / 2), [0, 0.085, -0.05]);
-    pile.done();
-    const legs = heap(room);
-    for (let k = 0; k < 3; k += 1) {
-      const a = (k * TAU) / 3 + 0.4;
-      const foot = [0.78 + Math.sin(a) * 0.42, 0, -deep * 0.5 + Math.cos(a) * 0.42];
-      const top = [0.78, 1.0, -deep * 0.5];
-      const mid = [(foot[0] + top[0]) / 2, 0.5, (foot[2] + top[2]) / 2];
-      const leg = new THREE.CylinderGeometry(0.014, 0.018, Math.hypot(0.42, 1.0), 5);
-      const lean = Math.atan2(0.42, 1.0);
-      legs.put(brass, leg, mid, [Math.cos(a) * -lean, 0, Math.sin(a) * lean]);
-    }
-    legs.done();
-  },
-  greenhouse(room, { deep, half }) {
-    const pot = lit('#A8582E', '#3A1A0A', 0.5);
-    const fronds = [lit('#3E9A3A', '#1E5A1A', 0.6, { side: THREE.DoubleSide }), lit('#6ABA4A', '#2A6A1A', 0.6, { side: THREE.DoubleSide })];
-    const leaf = new THREE.Shape();
-    leaf.moveTo(0, 0);
-    leaf.quadraticCurveTo(0.09, 0.3, 0, 0.62);
-    leaf.quadraticCurveTo(-0.09, 0.3, 0, 0);
-    const blade = new THREE.ShapeGeometry(leaf, 3);
-    const pile = heap(room);
-    [[-half + 0.3, -deep + 0.35, 1.0], [half - 0.32, -deep + 0.4, 0.8], [half - 0.3, -1.0, 0.65], [-half + 0.3, -1.4, 0.7]].forEach(([x, z, size], n) => {
-      pile.put(pot, new THREE.CylinderGeometry(0.17, 0.12, 0.3, 8), [x, 0.15, z], [0, 0, 0], [size, size, size]);
-      for (let k = 0; k < 7; k += 1) {
-        const a = (k * TAU) / 7 + n;
-        pile.put(fronds[k % 2], blade, [x, 0.28 * size, z], [0, a, -0.55 - 0.25 * scatter(k + n * 7)], [size * 1.1, size * (1.0 + 0.4 * scatter(k * 3 + n)), size]);
-      }
-    });
-    pile.done();
-  },
-  squash(room, made, mats) {
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), lit('#141414', '#000000', 0));
-    room.add(ball);
-    made.ball = ball;
-    const pile = heap(room);
-    const frame = lit('#2A2A2A', '#101010', 0.3);
-    pile.put(frame, new THREE.TorusGeometry(0.11, 0.009, 3, 14), [made.half - 0.2, 0.62, -0.3], [0.2, Math.PI / 2, 0], [0.8, 1.25, 1]);
-    pile.put(lit('#E8E2D2', '#3A3A30', 0.4), new THREE.CylinderGeometry(0.014, 0.014, 0.3, 5), [made.half - 0.2, 0.3, -0.3 + 0.05], [0.18, 0, 0]);
-    pile.done();
-  },
-  kitchen(room, { deep, half }) {
-    const green = lit('#2E5A2A', '#102A0E', 0.5);
-    const cream = lit('#EDE4C8', '#5A5444', 0.5);
-    const white = lit('#F8F6EE', '#5A5A54', 0.5);
-    const black = lit('#1A1A1A', '#000000', 0);
-    const shelf = lit('#7A5A3A', '#2A1A0A', 0.5);
-    const pile = heap(room);
-    pile.put(shelf, new THREE.BoxGeometry(half * 2 - 0.04, 0.03, 0.34), [0, 0.62, -deep + 0.2]);
-    // The wellingtons, standing on the floor.
-    for (const x of [-0.28, -0.12]) {
-      pile.put(green, new THREE.CylinderGeometry(0.058, 0.064, 0.36, 8), [x, 0.2, -deep + 0.45]);
-      pile.put(green, new THREE.BoxGeometry(0.11, 0.07, 0.26), [x, 0.035, -deep + 0.4]);
-    }
-    // And on the shelf, a pair of cream Converse, the tenth Doctor's own.
-    for (const x of [0.06, 0.22]) {
-      pile.put(cream, new THREE.BoxGeometry(0.085, 0.06, 0.24), [x, 0.68, -deep + 0.2]);
-      pile.put(white, new THREE.BoxGeometry(0.095, 0.022, 0.26), [x, 0.646, -deep + 0.2]);
-      pile.put(white, new THREE.SphereGeometry(0.045, 6, 3, 0, TAU, 0, Math.PI / 2), [x, 0.657, -deep + 0.315], [0, 0, 0], [1, 0.8, 0.9]);
-      pile.put(black, new THREE.BoxGeometry(0.087, 0.005, 0.2), [x, 0.66, -deep + 0.19]);
-    }
-    pile.done();
-  },
-};
 
 ///////////////
 // The chart
@@ -2954,6 +2314,7 @@ export function build({ zones, mats }) {
     }
   }
   parts.doors = Object.values(parts.rooms);
+  parts.signs = [hall, west, east, loopWest, loopEast, south].flatMap((at) => at.signs);
   return parts;
 }
 
@@ -2982,7 +2343,7 @@ function standingIn(id, feet) {
   const dz = feet.z - c.at[1];
   const along = dx * c.in[0] + dz * c.in[1];
   const across = Math.abs(dx * c.in[1] - dz * c.in[0]);
-  return along > (c.from ?? -0.25) - 0.1 && along < c.deep + 0.3 && across < (id === 'glass' ? c.wide + 0.3 : ROOM_HALF + 0.4);
+  return along > (c.from ?? -0.25) - 0.1 && along < c.deep + 0.3 && across < c.half + 0.15;
 }
 
 export const controls = SHUT.map(([id, label]) => ({
@@ -3033,7 +2394,7 @@ export const controls = SHUT.map(([id, label]) => ({
 
 // The swell along the walls, harder in flight. While a session waits on the owner the cloister
 // bell tolls: red out along every wall from the console, every lamp with it, and the cloister
-// room's door glows. The squash ball keeps bouncing.
+// room's door glows. The rooms behind the doors that stand open keep moving.
 const RED = new THREE.Color('#FF2A18');
 export function idle(t, parts, drive = {}, inner) {
   hum.time.value = t;
@@ -3052,8 +2413,8 @@ export function idle(t, parts, drive = {}, inner) {
   parts.cloisterGlow.material.opacity = waiting * 0.9;
   parts.cloisterLamp.intensity = 0.4 + waiting * 3.2;
   showFeet(parts.chart, drive.feet, t);
-  const ball = parts.rooms['tardis-door-squash']?.room;
-  if (ball?.group.visible) {
-    ball.ball.position.set(Math.sin(t * 1.3) * (ball.half - 0.15), 0.03 + Math.abs(Math.sin(t * 3.4)) * 1.1, -ball.deep / 2 + Math.sin(t * 2.1) * (ball.deep / 2 - 0.15));
+  for (const id of Object.keys(CLOSET)) {
+    const room = parts.rooms[`tardis-door-${id}`]?.room;
+    if (room?.group.visible) room.idle?.(t, drive);
   }
 }
