@@ -662,6 +662,13 @@ const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === h
   // leaves the room's own flat floor out.
   const reach = c.deep - 0.03 - CLEAR;
   const front = c.front ?? FRONT;
+  // At either end of the throat the feet come round its jambs, CLEAR of their corners, and are led in
+  // from as far as their own width to a side, not stopped square: the floor's edge is that round.
+  const jamb = c.w / 2 - 0.08;
+  const round = (d0, way) => {
+    const turns = [0, 0.3, 0.55, 0.75, 0.9, 1].map((t) => [jamb - Math.sqrt(1 - t * t) * (CLEAR + 0.01), d0 + way * t * (CLEAR + 0.01)]);
+    return { kind: 'poly', points: [...turns, ...turns.map(([x, d]) => [-x, d]).reverse()].map(([x, d]) => local(c, x, d)), floor, latch: id };
+  };
   const lay = (way) => {
     const [x, d] = way.at;
     const shape = way.r === undefined ? { kind: 'rect', half: way.half, turn: turn + (way.turn ?? 0) } : { kind: 'circle', r: way.r };
@@ -670,6 +677,8 @@ const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === h
   };
   return [
     { kind: 'rect', at: on((from + FRONT + CLEAR + 0.1) / 2), half: [c.w / 2 - 0.08 - CLEAR, (FRONT + CLEAR + 0.1 - from) / 2], turn, floor, latch: id },
+    round(-0.1, -1),
+    round(FRONT, 1),
     ...(front > FRONT ? [{ kind: 'rect', at: on((FRONT + 2 * CLEAR + front + 0.1) / 2), half: [LOBBY - 0.1 - CLEAR, (front + 0.1 - FRONT) / 2], turn, floor, latch: id }] : []),
     ...(c.main === false ? [] : [lay({ at: [c.shift ?? 0, (front + CLEAR + reach) / 2], half: [c.half - 0.1 - CLEAR, (reach - front - CLEAR) / 2], holes: c.holes })]),
     ...(c.ways ?? []).map(lay),
@@ -695,8 +704,13 @@ const FURNISHED = {
 // opens into its room flat along the throat's left jamb (corridors.js swingLeaf).
 const furnished = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === hall).flatMap(([id, c]) => {
   const turn = Math.atan2(c.in[0], c.in[1]);
-  const things = [[-c.w / 2 + 0.035, c.w / 2 + 0.1, 0.04, c.w / 2], ...(FURNISHED[id] ?? [])];
-  return things.map((thing) => {
+  const things = FURNISHED[id] ?? [];
+  // The open leaf, its free end rounded by the clearance, so that the feet come past it and not up against a corner.
+  const leaf = [
+    { at: local(c, -c.w / 2 + 0.035, (c.w + 0.16) / 2), half: [0.04 + CLEAR, (c.w - 0.04) / 2], turn },
+    { at: local(c, -c.w / 2 + 0.035, c.w + 0.06), r: 0.04 + CLEAR },
+  ];
+  return leaf.concat(things.map((thing) => {
     // One that stands on one storey alone gives its own heights over the room's floor: { x, d, half or r, turn, low, high }.
     if (!Array.isArray(thing)) {
       const { x, d, half, r, low, high } = thing;
@@ -705,7 +719,7 @@ const furnished = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall ===
     const [x, d0, a, b] = thing;
     const at = local(c, x, d0 < 0 ? c.deep + d0 : d0);
     return b === undefined ? { at, r: a + CLEAR } : { at, half: [a + CLEAR, b + CLEAR], turn };
-  });
+  }));
 });
 // A point x across a door's room, to the right going in, and d in from its leaf's line.
 const local = (c, x, d) => [c.at[0] + c.in[0] * d - c.in[1] * x, c.at[1] + c.in[1] * d + c.in[0] * x];
