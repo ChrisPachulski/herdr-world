@@ -13,9 +13,12 @@ import { T } from './deck.js';
 import { LEVEL } from './graphics.js';
 import { piece, paint, has } from './blender/models.js';
 import { shuttlePaints, glowing, mergeByPaint } from './station.js';
-import { bakeSky, bakeWeather, steadyStars, sunGlow, lightOf, gasMaterial, groundMaterial, cloudShell, airShell, ringTexture, ringGeometry, ringMaterial, rockSwarm, drawTowns } from './heavens.js';
+import { bakeSky, bakeWeather, steadyStars, sunGlow, lightOf, gasMaterial, cloudShell, airShell, ringTexture, ringGeometry, ringMaterial, rockSwarm, drawTowns } from './heavens.js';
+import { bakeGround, warmGround, worldMaterial, solid } from './terrain.js';
 
 const CLOUD_STEPS = { low: 6, medium: 8, high: 12, ultra: 18 }[LEVEL];   // how finely a line of sight is followed through a world's clouds
+const GROUND_WIDE = { low: 512, medium: 1024, high: 1536, ultra: 2048 }[LEVEL];   // pixels a side of each face of a world's ground
+const MOON_WIDE = 512;
 const SKY = 16000;                                  // how far off the sky is drawn; nothing in a system is further
 export const DEPTH = { near: 1, far: 44000 };       // what the camera must see while it is out here
 const UP = new THREE.Vector3(0, 1, 0);
@@ -54,7 +57,8 @@ function globe(body, wide, segments) {
 // How thick each kind of world's air is, from none to 1, and the colour it glows where that
 // is not the world's own.
 const AIR = { banded: 0.7, storm: 0.7, ocean: 0.9, garden: 0.9, desert: 0.45, rocky: 0.12, ice: 0.5, lava: 0.4, haze: 1 };
-const AIR_HUE = { ocean: 205, garden: 200, lava: 20 };
+const AIR_HUE = { ocean: 207, garden: 203, lava: 9 };
+const airOf = ({ kind, hue }) => hsl(AIR_HUE[kind] ?? hue, kind === 'rocky' ? 0.2 : kind === 'ice' ? 0.6 : kind === 'lava' ? 0.95 : 0.8, kind === 'lava' ? 0.42 : 0.56);
 
 // Flat bands round a far world, as seen in a ring: `near` and `far` are its edges in radii.
 function ringOf(radius, ring, seed) {
@@ -83,37 +87,20 @@ const hsl = (h, s, l) => new THREE.Color().setHSL((((h % 360) + 360) % 360) / 36
 // The colours a gas world's clouds are drawn in, by its kind and hue.
 function cloudsOf(kind, hue) {
   if (kind === 'storm') return { deep: hsl(hue, 0.35, 0.1), mid: hsl(hue + 8, 0.35, 0.24), pale: hsl(hue + 20, 0.3, 0.6), storm: hsl(hue + 40, 0.6, 0.88), turb: 1.8 };
-  if (kind === 'haze') return { deep: hsl(hue, 0.4, 0.4), mid: hsl(hue + 10, 0.45, 0.5), pale: hsl(hue - 6, 0.4, 0.64), storm: hsl(hue, 0.3, 0.72), turb: 0.5 };
+  if (kind === 'haze') return { deep: hsl(hue, 0.42, 0.22), mid: hsl(hue + 10, 0.42, 0.33), pale: hsl(hue - 6, 0.36, 0.48), storm: hsl(hue, 0.26, 0.6), turb: 0.5 };
   return { deep: hsl(hue, 0.45, 0.2), mid: hsl(hue + 15, 0.42, 0.38), pale: hsl(hue - 12, 0.3, 0.72), storm: hsl(hue - 25, 0.7, 0.45), turb: 1 };
 }
 
 const GAS = new Set(['banded', 'storm', 'haze']);
 const THIN = { rocky: 0.06, ice: 0.25, desert: 0.3, lava: 0.35 };
-const CLOUDS = { ocean: 0.85, garden: 0.7, ice: 0.35, desert: 0.12 };   // how much weather a solid world has
-// How tall a solid world's mountains stand, and how cratered it is; a moon is always cratered.
+const CLOUDS = { ocean: 0.6, garden: 0.5, ice: 0.8, desert: 0.12 };   // how much weather a solid world has
 const CITIES = { garden: 1, ocean: 0.8, desert: 0.18 };   // how lit a living world's night side is
-const RELIEF = { rocky: [0.8, 0.7], desert: [0.9, 0.3], ice: [0.45, 0.5], lava: [0.8, 0.25], ocean: [1, 0.05], garden: [1, 0.05] };
 
 // A body's surface, drawn to the hangar's standard: gas worlds on the sphere itself, solid ones
-// from their painted map with finer ground worked in.
-function surfaceOf(body, light, { moon = false, wide = 2048 } = {}) {
+// from the cubes terrain.js bakes, once they are (settle).
+function surfaceOf(body, light, moon = false) {
   if (GAS.has(body.kind)) return gasMaterial(light, { ...cloudsOf(body.kind, body.hue), air: hsl(AIR_HUE[body.kind] ?? body.hue, 0.8, 0.68), seed: (seedOf(body.seed) % 1000) / 97, moons: SHADOWS, edge: moon ? 1 : 0.3 });
-  const map = canvasTex(wide, wide / 2, (g, w, h) => paintWorld(g, w, h, body));
-  return groundMaterial(light, {
-    map,
-    air: hsl(AIR_HUE[body.kind] ?? body.hue, 0.8, 0.68),
-    thick: moon ? THIN[body.kind] ?? 0.1 : AIR[body.kind] ?? 0.5,
-    wet: body.kind === 'ocean' || body.kind === 'garden' ? 1 : 0,
-    molten: body.kind === 'lava' ? 1 : 0,
-    clouds: 0,                                     // a planet's weather is a layer of its own, over the ground
-    rough: (RELIEF[body.kind] ?? [0.6, 0.4])[0] * (moon ? 0.6 : 1),
-    pits: moon ? 1 : (RELIEF[body.kind] ?? [0.6, 0.4])[1],
-    cities: moon ? 0 : CITIES[body.kind] ?? 0,
-    seed: (seedOf(body.seed) % 1000) / 61,
-    moon,
-    moons: SHADOWS,
-    terrain: body.kind,
-  });
+  return worldMaterial(light, { air: airOf(body), thick: moon ? THIN[body.kind] ?? 0.1 : AIR[body.kind] ?? 0.5, cities: moon ? 0 : CITIES[body.kind] ?? 0, molten: body.kind === 'lava' ? 1 : 0, moon, moons: SHADOWS });
 }
 
 // The plane the ship circles the planet in, as voyage.js lays it: its normal and the way out
@@ -186,16 +173,16 @@ function skyLook(system) {
   const rand = dice(seedOf(`galaxy/${system.seed}`));
   const band = new THREE.Vector3(...sky.band.axis).normalize();
   const core = new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).addScaledVector(band, 0).cross(band).normalize();
-  const cool = hsl(sky.hue, 0.35, 0.05);
-  const warm = hsl(sky.hue + 160, 0.4, 0.085);
+  const cool = hsl(sky.hue, 0.35, 0.022);
+  const warm = hsl(sky.hue + 160, 0.4, 0.045);
   return {
     band: band.toArray(),
     core: core.toArray(),
     cool: [cool.r, cool.g, cool.b],
     warm: [warm.r, warm.g, warm.b],
-    glow: 0.25 + 1.5 * sky.band.strength,
+    glow: 0.12 + 0.7 * sky.band.strength,
     nebulae: sky.clouds.map((cloud) => {
-      const c = hsl(cloud.hue, 0.7, 0.5).multiplyScalar(cloud.glow * 0.45);
+      const c = hsl(cloud.hue, 0.7, 0.5).multiplyScalar(cloud.glow * 0.2);
       return { dir: cloud.dir, size: Math.min(0.6, 0.22 + cloud.size * 0.25), color: [c.r, c.g, c.b] };
     }),
   };
@@ -220,7 +207,7 @@ export function createCosmos(system) {
     const glow = sunGlow(sun.color, SKY * 0.06 * sun.size);
     glow.position.set(...sun.dir).multiplyScalar(SKY * 0.95);
     sky.add(glow);
-    const light = new THREE.DirectionalLight(sun.color, 2.1 * sun.light);
+    const light = new THREE.DirectionalLight(new THREE.Color(sun.color).lerp(new THREE.Color('#FFFFFF'), 0.7), 2.1 * sun.light);
     light.position.set(...sun.dir).multiplyScalar(1000);
     scene.add(light);
   }
@@ -230,7 +217,7 @@ export function createCosmos(system) {
   axis.rotation.set(planet.ring?.lean ?? 0, 0, planet.tilt);
   scene.add(axis);
   axis.updateMatrixWorld();
-  const toward = (sun, k) => new THREE.Color(sun.color).lerp(new THREE.Color('#FFFFFF'), 0.35).multiplyScalar(k);
+  const toward = (sun, k) => new THREE.Color(sun.color).lerp(new THREE.Color('#FFFFFF'), 0.82).multiplyScalar(k);
   const ring = planet.ring ? { inner: planet.radius * planet.ring.near, outer: planet.radius * planet.ring.far, map: ringTexture(dice(seedOf(`ring/${system.seed}`)), hsl(planet.ring.hue, 0.22, 0.82)) } : null;
   const light = lightOf({
     sun: new THREE.Vector3(...system.suns[0].dir),
@@ -245,11 +232,12 @@ export function createCosmos(system) {
     ringMap: ring?.map ?? null,
     moons: SHADOWS,
   });
-  const face = new THREE.Mesh(new THREE.SphereGeometry(planet.radius, 160, 96), surfaceOf(planet, light));
+  const face = new THREE.Mesh(new THREE.SphereGeometry(planet.radius, 256, 160), surfaceOf(planet, light));
+  const grounds = new Map();                         // each solid body's baked ground, by its mesh
   axis.add(face);
   // Its air, as thick as its kind has, glowing round its edge and burning at dusk.
   const thick = AIR[planet.kind] ?? 0.5;
-  scene.add(airShell(light, { inner: planet.radius, outer: planet.radius * (1.03 + 0.08 * thick), color: hsl(AIR_HUE[planet.kind] ?? planet.hue, 0.75, 0.6), power: (0.12 + 0.7 * thick) * (GAS.has(planet.kind) ? 0.5 : 1) }));   // a gas world's clouds glow at the rim already
+  scene.add(airShell(light, { inner: planet.radius, outer: planet.radius * (1.03 + 0.08 * thick), color: airOf(planet), power: (0.1 + 0.5 * thick) * (GAS.has(planet.kind) ? 0.5 : 1) }));   // a gas world's clouds glow at the rim already
   // Its weather, a layer over the ground that goes round a little faster than it.
   const gas = GAS.has(planet.kind);
   const cover = gas ? 0.6 : CLOUDS[planet.kind] ?? 0;
@@ -337,7 +325,7 @@ export function createCosmos(system) {
     while (bodies.length - 1 < count) {
       const n = bodies.length - 1;
       const spec = moonOf(system, n);
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(spec.radius, 96, 64), surfaceOf(spec, light, { moon: true, wide: 1024 }));
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(spec.radius, 96, 64), surfaceOf(spec, light, true));
       scene.add(mesh);
       const lean = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(Math.cos(spec.turn), 0, Math.sin(spec.turn)), spec.lean);
       const body = { at: new THREE.Vector3(), radius: spec.radius, kind: spec.kind, mesh, spec, lean, status: null };
@@ -347,6 +335,8 @@ export function createCosmos(system) {
     }
     while (bodies.length - 1 > count) {
       const body = bodies.pop();
+      grounds.get(body.mesh)?.dispose();
+      grounds.delete(body.mesh);
       for (const object of [body.mesh, body.flare]) {
         object.removeFromParent();
         object.geometry?.dispose();
@@ -364,6 +354,14 @@ export function createCosmos(system) {
     body.at.set(Math.cos(a) * body.spec.far, 0, -Math.sin(a) * body.spec.far).applyQuaternion(body.lean);
     body.mesh.position.copy(body.at);
     body.mesh.lookAt(0, 0, 0);
+  }
+
+  // Bake a solid body's ground and lay it on.
+  function settle(renderer, mesh, body, wide) {
+    const ground = bakeGround(renderer, { kind: body.kind, hue: body.hue, seed: (seedOf(body.seed) % 1000) / 61 }, wide);
+    grounds.set(mesh, ground);
+    mesh.material.uniforms.skin.value = ground.skin;
+    mesh.material.uniforms.lie.value = ground.lie;
   }
 
   return {
@@ -384,9 +382,12 @@ export function createCosmos(system) {
     // Bake the sky the first time this system is drawn, and keep the stars sized for the screen.
     prerender(renderer) {
       stars.material.uniforms.scale.value = renderer.getPixelRatio();
+      const bare = bodies.find((body, i) => i > 0 && solid(body.kind) && !grounds.has(body.mesh));
+      if (baked && bare && warmGround(renderer, bare.kind)) settle(renderer, bare.mesh, bare.spec, MOON_WIDE);   // one moon a frame
       if (baked) return;
       baked = bakeSky(renderer, skyLook(system), 1024);
       scene.background = baked;
+      if (solid(planet.kind)) settle(renderer, face, planet, GROUND_WIDE);
       if (CITIES[planet.kind]) {
         streets = drawTowns(seedOf(`towns/${planet.seed}`));
         face.material.uniforms.streets.value = streets;
@@ -402,6 +403,7 @@ export function createCosmos(system) {
     tick(dt, seconds, camera) {
       sky.position.copy(camera.position);
       face.rotation.y += dt * planet.spin;
+      if (face.material.uniforms.seconds) face.material.uniforms.seconds.value = seconds;
       if (weather) {
         weather.rotation.y += dt * planet.spin * 1.25;
         if (!gas) face.material.uniforms.drift.value = weather.rotation.y - face.rotation.y;
@@ -420,6 +422,7 @@ export function createCosmos(system) {
       for (const swarm of keep) swarm.dispose();
       baked?.dispose();
       blown?.dispose();
+      for (const ground of grounds.values()) ground.dispose();
       streets?.dispose();
       ring?.map.dispose();
       scene.traverse((object) => {
