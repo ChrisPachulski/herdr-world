@@ -78,19 +78,10 @@ export function build(ctx) {
   porch.done();
   soft.done();
   const motes = plain ? null : dust(kit);
-  // The drum is drawn only for feet in the room or in the passage before its door: it is wider than
-  // the room there was here, and must not stand in what lies behind it.
-  const feet = new THREE.Vector3();
-  const near = (at) => {
-    if (!at) return true;
-    feet.set(at.x, at.y ?? 0, at.z).applyMatrix4(ctx.toRoom);
-    return feet.z > -DRUM.d ? Math.hypot(feet.x, feet.z) < 12 : Math.hypot(feet.x - DRUM.x, feet.z + DRUM.d) < DRUM.r + 0.4;
-  };
 
   return {
     idle(t, drive = {}) {
       now.value = t;
-      drum.visible = near(drive.feet);
       dome.move(t, above.steer(t, drive));
       ringed(t);
       ticking(t);
