@@ -8,7 +8,7 @@ import { THREE, std, basic, canvasTex, lighting, panel, tiling, shadows, vista, 
 import { metal, leather, bone } from '../../worn.js';
 import { TAU, FACE, roundel } from '../../kit.js';
 import { loadProp, placed } from '../../props/props.js';
-import { rgb, frontPicture, sidePicture, plainPicture, mapleStrips, maplePicture, oakPicture, leafPicture, stringsPicture, towelPicture, bumpPicture, honoursPicture, boardPicture, numeralPicture, brickPicture, farPicture, photoPicture, rulesPicture, deepPicture } from './squash-pictures.js';
+import { rgb, frontPicture, sidePicture, plainPicture, mapleStrips, maplePicture, oakPicture, leafPicture, stringsPicture, towelPicture, bumpPicture, honoursPicture, boardPicture, numeralPicture, brickPicture, farPicture, photoPicture, rulesPicture, noticePicture, deepPicture } from './squash-pictures.js';
 
 // The room's measures, in metres: x across it, y over the door's floor, d in from the door (z = -d).
 const GROUND = -5;                                    // the court's floor
@@ -1264,6 +1264,10 @@ export function build(ctx) {
   const photos = photoPicture();
   const shots4 = [[0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5], [0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5]];
   [[5.95, 0], [7.25, 2], [7.88, 3]].forEach(([d, i]) => { behind(LOW.x0 + 0.004, -2.98, d, 0.74, 0.62, TOWARD.right); framed(L, photos, 0.46, 0.345, at3(LOW.x0 + 0.002, -2.94, d), TOWARD.right, { mat: shots4[i], bevel: 0.035, glow: '#3A2C1C', rough: 0.2 }); });
+  // Where either climb ends, a notice on the wall ahead.
+  const notices = noticePicture();
+  framed(L, notices, 0.42, 0.588, at3(LOW.x0 + 0.002, -1.2, 1.76), TOWARD.right, { mat: [0, 0, 0.5, 1], bevel: 0.03, glow: '#3A2C1C', rough: 0.3 });
+  framed(K, notices, 0.42, 0.588, at3(LOW.x1 - 0.002, -1.2, 10.15), TOWARD.left, { mat: [0.5, 0, 0.5, 1], bevel: 0.03, glow: '#3A2C1C', rough: 0.3 });
   framed(L, rulesPicture(), 0.3, 0.4, at3(LOW.x0 + 0.002, -2.98, 5.36), TOWARD.right, { bevel: 0.03, glow: '#3A2C1C', rough: 0.2 });
   for (const [d, y] of [[2.7, -1.1], [3.35, -1.1], [5.0, -1.6], [5.55, -1.6]]) shipRoundel(L, 0.3, at3(LOW.x0 + 0.004, y, d), TOWARD.right);
 
@@ -1304,11 +1308,11 @@ export function build(ctx) {
   const hoopAt = (m, y, r, t, n) => bent(m, Array.from({ length: 9 }, (_, k) => { const x = LOW.x0 + 0.02 + (k * (LOW.x1 - LOW.x0 - 0.04)) / 8, a = Math.asin((x - DRUM.x) / r); return [x, y, -(DRUM.d - Math.cos(a) * r)]; }), t, n);
   hoopAt(K.oakRed, GROUND + 1.1, DRUM.r + 0.1, 0.045, 16);
   hoopAt(K.brass, -2.72, DRUM.r + 0.07, 0.034, 16);
-  hoopAt(K.brass, -0.76, DRUM.r + 0.07, 0.03, 16);
+  hoopAt(K.brass, -0.76, DRUM.r + 0.07, 0.03, 13);
   for (let k = 0; k < 7; k += 1) { const x = -5.1 + k * 1.4, [at, a] = onDrum(x, (LID + GROUND + 1.1) / 2, 0.02); box(K.crust, 0.17, LID - GROUND - 1.1, 0.09, at, [0, a, 0], 0.03); }
   for (let k = 0; k < 6; k += 1) {
     const x = -4.4 + k * 1.4;
-    for (const [dx, y, d] of [[0, -1.72, 0.56], [-0.27, -3.16, 0.27], [0.27, -3.16, 0.27]]) if (x + dx > -5.2 && x + dx < 3.3) { const [at, a] = onDrum(x + dx, y, 0.004); shipRoundel(K, d, at, a, d > 0.5); }
+    for (const [dx, y, d] of [[0, -1.72, 0.56], [-0.27, -3.16, 0.27], [0.27, -3.16, 0.27]]) if (x + dx > -5.2 && x + dx < (y < -3 ? 1.1 : 3.3)) { const [at, a] = onDrum(x + dx, y, 0.004); shipRoundel(K, d, at, a, d > 0.5); }
   }
   shipRoundel(K, 0.4, at3(LOW.x0 + 0.004, -1.7, 9.4), TOWARD.right, false);
   shipRoundel(K, 0.4, at3(LOW.x0 + 0.004, -1.7, 10.5), TOWARD.right, false);
@@ -1472,7 +1476,7 @@ export function build(ctx) {
   // On the shelf under it a basket of old balls gone grey.
   within(new THREE.Matrix4().makeTranslation(-3.9, 0.22, 0.09), () => {
     turned(K.straw, [[0.15, 0], [0.19, 0.12], [0.215, 0.27], [0.228, 0.3], [0.21, 0.305], [0.2, 0.27], [0.17, 0.1]], at3(1.45, GROUND, 8.56));
-    for (let k = 0; k < 9; k += 1) { const a = k * 2.4, r = 0.042 * Math.sqrt(k); put(k % 7 === 3 ? K.red : K.rubber, globe(0.031, 0.0032), at3(1.45 + Math.cos(a) * r, GROUND + 0.285 + 0.035 * Math.cos(r * 9) + 0.006 * scatter(k), 8.56 + Math.sin(a) * r)); }
+    for (let k = 0; k < 8; k += 1) { const a = k * 2.4, r = 0.042 * Math.sqrt(k); put(k % 7 === 3 ? K.red : K.rubber, globe(0.031, 0.0032), at3(1.45 + Math.cos(a) * r, GROUND + 0.285 + 0.035 * Math.cos(r * 9) + 0.006 * scatter(k), 8.56 + Math.sin(a) * r)); }
   });
   // Along from it a shelf of cups, and beneath it a radiator with a towel drying on it, under a lamp.
   within(new THREE.Matrix4().makeTranslation(...at3(1.05, 0, FAR + 0.1)).multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0.6, 0, LOW.d1)), () => {
@@ -1515,7 +1519,7 @@ export function build(ctx) {
     thrown(K, at3(LOW.x0 + 0.1, -3.17, 9.52), Math.PI / 2, { w: 0.3, front: 0.72, rear: 0.5, k: 2.2 });
     boater(K, at3(LOW.x0 + 0.06, -3.13, 10.36), [0.2, 0, -1.45]);
     bent(K.straw, [at3(LOW.x0 + 0.11, -3.19, 10.08), at3(LOW.x0 + 0.13, -3.42, 10.1), at3(LOW.x0 + 0.14, -3.6, 10.08)], 0.006, 8);
-    for (let k = 0; k < 6; k += 1) put(k % 4 === 1 ? K.white : K.rubber, globe(0.036), at3(LOW.x0 + 0.13 + 0.035 * Math.cos(k * 2.4), -3.66 - 0.045 * Math.floor(k / 2), 10.08 + 0.042 * Math.sin(k * 2.4)));
+    for (let k = 0; k < 5; k += 1) put(k % 4 === 1 ? K.white : K.rubber, globe(0.036), at3(LOW.x0 + 0.13 + 0.035 * Math.cos(k * 2.4), -3.66 - 0.045 * Math.floor(k / 2), 10.08 + 0.042 * Math.sin(k * 2.4)));
     {
       const x = LOW.x0 + 0.13, d = 9.8;
       turned(K.black, [[0.004, 0], [0.012, 0.05], [0.03, 0.2], [0.036, 0.4], [0.028, 0.58], [0.016, 0.62]], at3(x, -4.06, d));

@@ -735,6 +735,23 @@ export const rulesPicture = () => canvasTex(384, 512, (pen, w, h) => {
   ['1. White soles only.', '2. Best of nine hundred.', '3. A ball in the coral is dead.', '4. The dog shall not be asked', 'to keep the score.', '5. No playing against oneself,', 'whichever one it is.', '6. If the floor hums, let it.'].forEach((line, k) => pen.fillText(line, w / 2, 208 + k * 34));
 });
 
+// Two old notices side by side on one sheet: a match to be played, and something lost.
+export const noticePicture = () => canvasTex(480, 336, (pen, w, h) => {
+  const half = w / 2;
+  for (const x of [0, half]) {
+    pen.fillStyle = x ? '#E9DDBB' : '#E2CF9E';
+    pen.fillRect(x, 0, half, h);
+    for (let k = 0; k < 26; k += 1) soft(pen, x + 20 + scatter(k * 3 + x) * (half - 40), 20 + scatter(k * 7 + x) * (h - 40), 8 + 12 * scatter(k), [[0, rgb(140, 96, 40, 0.13)], [1, rgb(140, 96, 40, 0)]]);
+    pen.strokeStyle = x ? rgb(40, 30, 24, 0.7) : '#7E1C12';
+    pen.lineWidth = 2.5;
+    pen.strokeRect(x + 11, 11, half - 22, h - 22);
+  }
+  pen.textAlign = 'center';
+  const lines = (x, rows) => rows.forEach(([text, y, size, ink = '#2A1A10', style = 'bold']) => { pen.fillStyle = ink; pen.font = style + ' ' + size + 'px Georgia, serif'; pen.fillText(text, x + half / 2, y, half - 34); });
+  lines(0, [['GRAND', 52, 24], ['CHALLENGE', 80, 26, '#7E1C12'], ['MATCH', 106, 24], ['THE DOCTOR', 156, 27], ['versus', 181, 17, '#2A1A10', 'italic'], ['THE BALL', 211, 27], ['the best of five centuries', 250, 15, '#2A1A10', 'italic'], ['ADMIT ALL', 284, 18, '#7E1C12'], ['tea at four, whenever that is', 307, 13, '#2A1A10', 'italic']]);
+  lines(half, [['LOST', 72, 46, '#7E1C12'], ['one swimming pool', 112, 20], ['last seen in the library', 138, 16, '#2A1A10', 'italic'], ['ALSO FOUND', 188, 23], ['one scarf, very long', 216, 17], ['one cricket ball', 240, 17], ['one stick of celery', 264, 17], ['ask at the console', 304, 15, '#2A1A10', 'italic']]);
+});
+
 // A passage of the ship's, seen in where a locker's back should be.
 export const deepPicture = () => canvasTex(512, 720, (pen, w, h) => {
   const cx = w / 2, cy = h * 0.47, far = 0.07;
