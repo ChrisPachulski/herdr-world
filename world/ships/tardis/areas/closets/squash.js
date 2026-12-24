@@ -644,9 +644,8 @@ export function build(ctx) {
 
   // The court's floor, sprung maple under nine hundred years of polish. It mirrors the court: what a
   // look off it meets is worked out from the room's own shape, so the mirror needs no second drawing.
-  const mapleMap = tiling(maplePicture(), 2.28);
   const maple = paint('#FFFFFF', { rough: 0.8 });       // its gloss is worked out below, not by the lamps
-  maple.map = mapleMap;
+  maple.map = oakBoards;
   const courtFloor = sunned(maple, zone.court, {
     name: 'floor ', uniforms: { frontMap: { value: frontMap }, nearMap: { value: nearMap }, farMap: { value: farMap } }, funcs: SEEN, more: `
   float polish = 0.78 + 0.22 * noise(vInRoom.xz * 2.3) - 0.3 * smoothstep(0.55, 0.85, noise(vInRoom.xz * vec2(1.3, 1.9) + 4.0));
@@ -1304,9 +1303,9 @@ export function build(ctx) {
   round2(K.crust, GROUND + 1.08, LID, DRUM.r);
   const onDrum = (x, y, out = 0) => { const a = Math.asin((x - DRUM.x) / DRUM.r); return [[DRUM.x + Math.sin(a) * (DRUM.r + out), y, -(DRUM.d - Math.cos(a) * (DRUM.r + out))], a]; };
   const hoopAt = (m, y, r, t, n) => bent(m, Array.from({ length: 9 }, (_, k) => { const x = LOW.x0 + 0.02 + (k * (LOW.x1 - LOW.x0 - 0.04)) / 8, a = Math.asin((x - DRUM.x) / r); return [x, y, -(DRUM.d - Math.cos(a) * r)]; }), t, n);
-  hoopAt(K.oakRed, GROUND + 1.1, DRUM.r + 0.1, 0.045, 14);
-  hoopAt(K.brass, -2.72, DRUM.r + 0.066, 0.034, 14);
-  hoopAt(K.brass, -0.76, DRUM.r + 0.066, 0.03, 12);
+  hoopAt(K.oakRed, GROUND + 1.1, DRUM.r + 0.1, 0.045, 10);
+  hoopAt(K.brass, -2.72, DRUM.r + 0.066, 0.034, 10);
+  hoopAt(K.brass, -0.76, DRUM.r + 0.066, 0.03, 8);
   for (let k = 0; k < 7; k += 1) { const x = -5.1 + k * 1.4, [at, a] = onDrum(x, (LID + GROUND + 1.1) / 2, 0.02); box(K.crust, 0.17, LID - GROUND - 1.1, 0.09, at, [0, a, 0], 0.03); }
   for (let k = 0; k < 6; k += 1) {
     const x = -4.4 + k * 1.4;
@@ -1450,7 +1449,7 @@ export function build(ctx) {
     box(K.oakDark, 2.1, 0.12, 0.38, at3(tx, T - 0.115, td), undefined, 0.008);
     for (const x of [-1.72, 0.22]) for (const q of [-0.17, 0.17]) turned(K.oakDark, [[0.026, 0], [0.026, 0.08], [0.044, 0.3], [0.026, 0.54], [0.04, 0.6], [0.04, 0.71]], at3(x, GROUND, td + q));
     box(K.oakDark, 1.98, 0.04, 0.3, at3(tx, GROUND + 0.2, td), undefined, 0.008);
-    for (const [x, k] of [[-1.45, 0], [-0.95, 1], [-0.4, 2]]) { box(K.oakRed, 0.3, 0.13, 0.22, at3(x, T - 0.115, td + 0.085), undefined, 0.01); turned(K.brass, [[0.018, 0], [0.01, 0.01], [0.016, 0.022], [0, 0.03]], at3(x, T - 0.115, td + 0.195), [-Math.PI / 2, 0, 0]); }
+    for (const [x, k] of [[-1.45, 0], [-0.95, 1], [-0.4, 2]]) { box(K.oakRed, 0.3, 0.13, 0.22, at3(x, T - 0.115, td + 0.085), undefined, 0.01); turned(K.brass, [[0.009, 0], [0.01, 0.01], [0.019, 0.017], [0.017, 0.029], [0, 0.034]], at3(x, T - 0.115, td + 0.195), [-Math.PI / 2, 0, 0]); }
     box(K.iron, 0.3, 0.02, 0.2, at3(-0.72, T + 0.01, td + 0.05), undefined, 0.005);
     for (const s of [-1, 1]) { turned(K.steel, [[0.014, 0], [0.014, 0.05], [0.022, 0.055], [0.022, 0.07], [0, 0.072]], at3(-0.72 + s * 0.115, T + 0.018, td + 0.05)); box(K.steel, 0.06, 0.012, 0.03, at3(-0.72 + s * 0.1, T + 0.086, td + 0.05), undefined, 0.003); }
     racket(K, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, 0, 1.45, 'YXZ')).setPosition(...at3(-0.58, T + 0.078, td + 0.04)), { ...AGES[0], wood: 'oakRed' });
@@ -1478,7 +1477,7 @@ export function build(ctx) {
   });
   // Along from it a shelf of cups, and beneath it a radiator with a towel drying on it, under a lamp.
   within(new THREE.Matrix4().makeTranslation(...at3(1.05, 0, FAR + 0.1)).multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0.6, 0, LOW.d1)), () => {
-    for (let k = 0; k < 13; k += 1) box(K.cream, 0.072, 0.62, 0.14, at3(-1.48 + k * 0.085, GROUND + 0.42, 12.36), undefined, 0.027);
+    for (let k = 0; k < 11; k += 1) { const { turned } = maker(pile, new THREE.Matrix4().makeScale(1, 1, 1.9).setPosition(...at3(-1.475 + k * 0.101, GROUND + 0.11, 12.36))); turned(K.cream, [[0.03, 0], [0.043, 0.035], [0.043, 0.58], [0.028, 0.615], [0, 0.625]], [0, 0, 0]); }
     for (const y of [0.17, 0.67]) bar(K.cream, at3(-1.53, GROUND + y, 12.36), at3(-0.41, GROUND + y, 12.36), 0.03);
     for (const x of [-1.4, -0.54]) box(K.cream, 0.05, 0.12, 0.13, at3(x, GROUND + 0.06, 12.36), undefined, 0.014);
     bent(K.brass, [at3(-0.41, GROUND + 0.17, 12.36), at3(-0.28, GROUND + 0.17, 12.36), at3(-0.24, GROUND + 0.12, 12.36), at3(-0.24, GROUND, 12.36)], 0.014, 12);
@@ -1505,7 +1504,7 @@ export function build(ctx) {
   // Beneath the stair up to the balcony and its head, a cupboard, shut.
   cut(K.oakDark, [[0.1, GROUND], [LOW.x1, GROUND], [LOW.x1, MID - 0.1], [2.3, MID - 0.1]], [], (x, y) => at3(x, y, 9.612), flatUv, [0, 0, 1]);
   for (const x of [2.64, 3.18]) fielded(K.oak, 0.46, 1.86, at3(x, GROUND + 1.08, 9.609), undefined, 0.05, 0.02);
-  turned(K.brass, [[0.024, 0], [0.012, 0.012], [0.024, 0.03], [0.02, 0.044], [0, 0.048]], at3(2.91, GROUND + 1.05, 9.6), [Math.PI / 2, 0, 0]);
+  turned(K.brass, [[0.012, 0], [0.013, 0.014], [0.026, 0.024], [0.023, 0.041], [0, 0.048]], at3(2.91, GROUND + 1.05, 9.6), [Math.PI / 2, 0, 0]);
   for (const [x, h] of [[2.08, 1.62], [1.6, 1.14], [1.12, 0.66]]) fielded(K.oak, 0.4, h, at3(x, GROUND + 0.1 + h / 2, 9.609), undefined, 0.05, 0.02, 0, 1.02);
   boardsAt(K.boards, 2.3, LOW.x1, 9.5, 10.72, MID + FLOOR_UP, true);
   box(K.oak, LOW.x1 - 2.3, 0.15, 0.05, at3((LOW.x1 + 2.3) / 2, MID - 0.065, 10.72), undefined, 0.014);

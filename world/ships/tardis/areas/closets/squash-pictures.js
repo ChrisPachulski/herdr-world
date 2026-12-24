@@ -3,6 +3,8 @@
 import { THREE, canvasTex, tiling, scatter } from './kit.js';
 import { TAU, gallifreyan } from '../../kit.js';
 
+// A picture drawn in w by h, on a canvas `k` times that.
+const scaled = (w, h, k, draw) => canvasTex(w * k, h * k, (pen) => { pen.scale(k, k); draw(pen, w, h); });
 export const rgb = (r, g, b, a = 1) => 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
 const soft = (pen, x, y, r, stops) => {
   const g = pen.createRadialGradient(x, y, 0, x, y, r);
@@ -74,10 +76,15 @@ export function plaster(pen, w, h, seed, { px, ball, marks = 0, cracks = [], foo
   }
   // The ball's marks: grey smudges the size of the ball, faint and overlaid, thickest where a drive
   // lands, a few dragged by a glancing one; and the scrapes rackets make low down.
+  for (let k = 0; k < marks * 0.03; k += 1) {
+    // Where most have landed the white has gone grey.
+    const [mx, my] = ball(r(k * 3.7 + 0.1), r(k * 2.9 + 0.6), r(k * 5.7 + 0.3), r(k * 4.1 + 0.8));
+    soft(pen, mx * px, h - my * px, (0.22 + 0.3 * r(k * 6.3)) * px, [[0, rgb(84, 78, 74, 0.085)], [1, rgb(96, 88, 80, 0)]]);
+  }
   for (let k = 0; k < marks; k += 1) {
     const [mx, my] = ball(r(k * 2.3 + 0.7), r(k * 3.9 + 0.2), r(k * 4.7 + 0.4), r(k * 6.7 + 0.9));
-    const s = px * (0.007 + 0.009 * r(k * 9.1) ** 2), drag = r(k * 7.9) > 0.94 ? 2.6 : 1.05;
-    const dark = 0.04 + 0.2 * r(k * 8.9) ** 3;
+    const s = px * (0.012 + 0.013 * r(k * 9.1) ** 2), drag = r(k * 7.9) > 0.93 ? 3.4 : 1.08;
+    const dark = 0.07 + 0.36 * r(k * 8.9) ** 2.4;
     pen.save();
     pen.translate(mx * px, h - my * px);
     pen.rotate((r(k * 5.9) - 0.5) * (drag > 2 ? 0.9 : 6));
@@ -85,13 +92,13 @@ export function plaster(pen, w, h, seed, { px, ball, marks = 0, cracks = [], foo
     soft(pen, 0, 0, s, [[0, rgb(62, 58, 58, dark * 0.8)], [0.45, rgb(62, 58, 58, dark)], [1, rgb(66, 62, 60, 0)]]);
     pen.restore();
   }
-  for (let k = 0; k < marks * 0.05; k += 1) {
+  for (let k = 0; k < marks * 0.08; k += 1) {
     const x = r(k * 29.3) * w, y = h - (0.1 + 0.7 * r(k * 31.1) ** 1.6) * px, a = (r(k * 3.3) - 0.5) * 1.6;
-    pen.strokeStyle = [rgb(120, 40, 26, 0.3), rgb(40, 34, 32, 0.3), rgb(250, 244, 228, 0.4)][k % 3];
+    pen.strokeStyle = [rgb(120, 40, 26, 0.42), rgb(40, 34, 32, 0.42), rgb(250, 244, 228, 0.55)][k % 3];
     pen.lineWidth = 0.8 + 1.0 * r(k);
     pen.beginPath();
     pen.moveTo(x, y);
-    pen.lineTo(x + Math.cos(a) * px * 0.09, y + Math.sin(a) * px * 0.09);
+    pen.quadraticCurveTo(x + Math.cos(a) * px * 0.08, y + Math.sin(a) * px * 0.08, x + Math.cos(a + 0.5) * px * (0.08 + 0.14 * r(k * 7.1)), y + Math.sin(a + 0.5) * px * (0.08 + 0.14 * r(k * 7.1)));
     pen.stroke();
   }
   if (!foot) return;
@@ -105,7 +112,7 @@ export function plaster(pen, w, h, seed, { px, ball, marks = 0, cracks = [], foo
 }
 
 // The wall it plays to, `wide` by `high` metres, its foot at the court's floor; it runs on up past the gallery to the roof.
-export const frontPicture = (wide, high, cracks) => canvasTex(1240, Math.round((1240 * high) / wide), (pen, w, h) => {
+export const frontPicture = (wide, high, cracks) => canvasTex(1040, Math.round((1040 * high) / wide), (pen, w, h) => {
   const px = w / wide;
   plaster(pen, w, h, 1, {
     px, cracks, marks: 2100,
@@ -138,24 +145,6 @@ export const sidePicture = (wide, high, flip, seed, { cracks = [], tally = false
 });
 // Plain old plaster to tile, for the walls no ball reaches.
 export const plainPicture = () => canvasTex(768, 768, (pen, w, h) => plaster(pen, w, h, 9, { px: w / 3, foot: false, marks: 0 }));
-
-// A red court line, brushed on by hand and chipped by years of balls. Heights in metres.
-export function redLine(pen, w, h, px, y0, y1, seed) {
-  pen.save();
-  pen.beginPath();
-  for (let k = 0; k <= 60; k += 1) pen.lineTo((k / 60) * w, h - (y0 + ((y1 - y0) * k) / 60 + 0.021) * px + Math.sin(k * 2.1 + seed) * 0.6);
-  for (let k = 60; k >= 0; k -= 1) pen.lineTo((k / 60) * w, h - (y0 + ((y1 - y0) * k) / 60 - 0.021) * px + Math.sin(k * 1.7 + seed) * 0.6);
-  pen.closePath();
-  pen.fillStyle = '#A81C14';
-  pen.fill();
-  pen.clip();
-  for (let k = 0; k < 220; k += 1) {
-    const u = scatter(seed + k * 1.9), y = h - (y0 + (y1 - y0) * u) * px + (scatter(seed + k * 3.3) - 0.5) * 0.05 * px;
-    pen.fillStyle = k % 5 === 0 ? rgb(226, 214, 192, 0.75) : k % 2 ? rgb(206, 52, 34, 0.35) : rgb(92, 10, 8, 0.3);
-    pen.fillRect(u * w, y, 2 + scatter(k * 2.2) * 14, 0.8 + scatter(k * 5.2) * 2);
-  }
-  pen.restore();
-}
 
 // Strip maple, a strip every 57 mm, end joints broken, worn pale down the middle of the court.
 export const mapleStrips = 40;
@@ -223,7 +212,7 @@ export const oakPicture = () => canvasTex(512, 1024, (pen, w, h) => {
 });
 
 // Boughs of long silver leaves, seen from under: their colour, and how much light they stop.
-export const leafPicture = (plain) => canvasTex(plain ? 512 : 768, plain ? 512 : 768, (pen, w, h) => {
+export const leafPicture = (plain) => canvasTex(plain ? 512 : 640, plain ? 512 : 640, (pen, w, h) => {
   pen.clearRect(0, 0, w, h);
   pen.scale(w / 1024, h / 1024);
   pen.lineCap = 'round';
@@ -317,7 +306,7 @@ export const bumpPicture = () => {
 
 // Past winners in gold leaf.
 const HONOURS = [['1599', 'W. Shakespeare', 'on appeal'], ['1666', 'not played', 'fire'], ['1889', 'V. van Gogh', ''], ['1926', 'Mrs. A. Christie', ''], ['1936', 'walk over', ''], ['1969', 'walk over', ''], ['2005', 'R. Tyler', ''], ['2007', 'Dr. M. Jones', ''], ['2008', 'D. Noble', 'and how'], ['5000', 'K9', 'kept the ball'], ['51st C.', 'Capt. Harkness', 'struck off']];
-export const honoursPicture = () => canvasTex(1024, 768, (pen, w, h) => {
+export const honoursPicture = () => scaled(1024, 768, 0.875, (pen, w, h) => {
   pen.fillStyle = '#2A1409';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 260; k += 1) {
@@ -471,7 +460,7 @@ const farOff = (across, down) => {
   pen.putImageData(image, 0, 0);
   return small;
 };
-export const farPicture = () => canvasTex(2048, 1024, (pen, w, h) => {
+export const farPicture = () => scaled(2048, 1024, 0.875, (pen, w, h) => {
   pen.clearRect(0, 0, w, h);
   const H = 512, level = 330;
   pen.imageSmoothingQuality = 'high';
@@ -609,7 +598,7 @@ export const farPicture = () => canvasTex(2048, 1024, (pen, w, h) => {
 
 // Four old photographs on one sheet: an eleven before their pavilion, a tall blue box behind them;
 // two players at a net; a man in cricket whites with a stick of celery; a dog that is not a dog, with a ball.
-export const photoPicture = () => canvasTex(1024, 768, (pen, w, h) => {
+export const photoPicture = () => scaled(1024, 768, 0.75, (pen, w, h) => {
   const W = w / 2, H = h / 2;
   const person = (x, y, s, tone, hat) => {
     pen.fillStyle = tone;
