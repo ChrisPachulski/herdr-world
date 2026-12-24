@@ -716,7 +716,7 @@ const furnished = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall ===
   const things = FURNISHED[id] ?? [];
   // The open leaf, its free end rounded by the clearance, so that the feet come past it and not up against a corner.
   const leaf = [
-    { at: local(c, -c.w / 2 + 0.035, c.w / 2 + 0.1), half: [0.04 + CLEAR, c.w / 2], turn },
+    { at: local(c, -c.w / 2 + 0.035, (c.w + 0.16) / 2), half: [0.04 + CLEAR, (c.w - 0.04) / 2], turn },
     { at: local(c, -c.w / 2 + 0.035, c.w + 0.06), r: 0.04 + CLEAR },
   ];
   return leaf.concat(things.map((thing) => {
