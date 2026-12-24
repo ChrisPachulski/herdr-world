@@ -61,13 +61,12 @@ const NEWEL = turnedOn([[0.05, 0.2], [0.034, 0.26], [0.055, 0.42], [0.03, 0.72],
 const DISC = new THREE.CircleGeometry(1, 16);                        // a round lamp's face, facing +z
 const OCTAGON = turnedOn([[1.16, 0], [1, 0.16], [0.84, 0]], 8).rotateX(Math.PI / 2);              // an octagon of moulding round it
 const ROUND = turnedOn([[1.14, 0], [1, 0.13], [0.86, 0]], 14).rotateX(Math.PI / 2);               // a round coffer's stepped ring
-const BALUSTERS = 1.1;
 // The crest over a stack's end: a half disc standing on the cornice, facing +z.
 const CREST = new THREE.ExtrudeGeometry(new THREE.Shape().absarc(0, 0, 1, 0, Math.PI, false), { depth: 0.04, bevelEnabled: false, curveSegments: 10 });
 // A turned half-column 2.5 m tall at its unit height, on a stack's end.
 const BALUSTER = new THREE.LatheGeometry([[0.001, 0], [0.05, 0], [0.05, 0.08], [0.035, 0.12], [0.045, 0.3], [0.03, 0.6], [0.032, 1.9], [0.045, 2.2], [0.035, 2.3], [0.05, 2.42], [0.05, 2.5], [0.001, 2.5]].map(([r, y]) => new THREE.Vector2(r, y)), 8, -Math.PI / 2, Math.PI);
 // A sconce's glowing shade, wider at its foot.
-const SHADE = new THREE.CylinderGeometry(0.045, 0.075, 0.11, 14, 1, true);                                               // metres of balustrade the pierced brass's picture holds
+const SHADE = new THREE.CylinderGeometry(0.045, 0.075, 0.11, 14, 1, true);
 const up = new THREE.Vector3(0, 1, 0);
 const SHIP = 'tardis-library';                      // the wear's own fill and programs for this room (storyboard/wear)
 const CHANDELIER = [CX + 3.2, CZ + 2.2];
@@ -1357,7 +1356,6 @@ const BRACKET = (() => {
   return new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: false }).translate(0, 0, -0.035);
 })();
 const BRACKET_LINE = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 7 }, (_, k) => new THREE.Vector3(...sweep(k / 6), 0))), 5, 0.02, 3);
-// Carved panels, `long` by the gallery's depth, facing down; `turn` runs them along z.
 // A round-topped rail `long` metres along x, its grain at its own size.
 function moulded(long) {
   const shape = new THREE.CylinderGeometry(1, 1, long, 12, 1, true).rotateZ(Math.PI / 2);
@@ -1372,11 +1370,94 @@ function handrail(long) {
   for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getY(i) * long * 0.8, uv.getX(i) * 0.4);
   return shape;
 }
+// Carved panels, `long` by the gallery's depth, facing down; `turn` runs them along z.
 function boarded(pile, material, at, long, turn = 0) {
   const face = new THREE.PlaneGeometry(long, LEDGE).rotateX(Math.PI / 2).rotateY(turn);
   const uv = face.attributes.uv;
   for (let i = 0; i < uv.count; i += 1) uv.setX(i, uv.getX(i) * Math.round(long / LEDGE));
   pile.put(material, face, at);
+}
+// The upper gallery's balustrade: cast brass panels, PANEL metres long each, one to a bay between two
+// posts. `bays` parts a stretch of its edge into them, a post on every one of the vault's columns.
+const PANEL = 1.9;
+function bays(from, to, along) {
+  const [a, b] = [along(from), along(to)];
+  const long = to - from;
+  const columns = COLUMNS.map(([x, z]) => from + ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / long)
+    .filter((u, k) => u > from + 0.5 && u < to - 0.5 && Math.hypot(along(u)[0] - COLUMNS[k][0], along(u)[1] - COLUMNS[k][1]) < 0.01).sort((p, q) => p - q);
+  const stops = [from, ...columns, to];
+  return stops.slice(1).flatMap((end, i) => {
+    const count = Math.max(1, Math.round((end - stops[i]) / PANEL));
+    return Array.from({ length: count }, (_, k) => [stops[i] + ((end - stops[i]) * k) / count, stops[i] + ((end - stops[i]) * (k + 1)) / count]);
+  });
+}
+// What one panel is made of, x along it from its middle and y over the floor: its rails, where its
+// balusters stand, the rings of its medallion [x, y, r, thickness] and the scrolls beside it. The
+// panel in the round (panelled) and its picture (drawLattice) are both made from this.
+const CAST = {
+  foot: 0.11, head: 0.84, half: PANEL / 2 - 0.045,
+  balusters: [0.87, 0.73, 0.59].flatMap((x) => [-x, x]),
+  rings: [[0, 0.475, 0.3, 0.014], [0, 0.475, 0.255, 0.0065], [0, 0.475, 0.075, 0.009], [-0.13, 0.565, 0.068, 0.007], [0.145, 0.52, 0.052, 0.007], [0.05, 0.325, 0.082, 0.007], [-0.105, 0.36, 0.036, 0.006]],
+  spokes: [[0, 0.55, 0, 0.73], [0.06, 0.43, 0.215, 0.338], [-0.066, 0.44, -0.235, 0.375]],
+  scrolls: [-1, 1].flatMap((side) => [-1, 1].map((up) => Array.from({ length: 13 }, (_, k) => {
+    const a = Math.PI * (0.5 + (2.15 * k) / 12);    // out of the medallion's shoulder, and curled in on itself in the corner
+    const r = 0.115 * (1 - (0.78 * k) / 12);
+    return [side * (0.415 + r * Math.cos(a) * 0.9), 0.475 + up * (0.247 + r * Math.sin(a))];
+  }))),
+};
+const NEAR = 6;                                     // how many panels at most are drawn in the round at once
+function joined(pieces) {                           // several shapes as one
+  const shape = new THREE.BufferGeometry();
+  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) shape.setAttribute(name, new THREE.Float32BufferAttribute(pieces.flatMap((piece) => [...piece.attributes[name].array]), size));
+  return shape;
+}
+function panelled() {
+  const pieces = [];
+  const put = (shape, at = [0, 0, 0], size = [1, 1, 1]) => pieces.push((shape.index ? shape.toNonIndexed() : shape).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion(), new THREE.Vector3(...size))));
+  for (const [y, r] of [[CAST.foot, 0.021], [CAST.head, 0.015]]) put(new THREE.CylinderGeometry(1, 1, CAST.half * 2, 10, 1, true).rotateZ(Math.PI / 2), [0, y, 0], [1, r, r * 1.15]);
+  const post = turned([[0.02, 0], [0.011, 0.07], [0.024, 0.24], [0.0105, 0.46], [0.02, 0.5], [0.0105, 0.54], [0.0105, 0.94], [0.018, 1]], 10);
+  for (const x of CAST.balusters) put(post.clone(), [x, CAST.foot, 0], [1, CAST.head - CAST.foot, 1]);
+  CAST.rings.forEach(([x, y, r, thick], i) => put(new THREE.TorusGeometry(r, thick, i ? 4 : 6, i < 2 ? 36 : 18), [x, y, 0]));
+  const line = (points, thick, steps) => put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(([x, y]) => new THREE.Vector3(x, y, 0))), steps, thick, 5));
+  for (const [x0, y0, x1, y1] of CAST.spokes) line([[x0, y0], [x1, y1]], 0.007, 1);
+  for (const points of CAST.scrolls) {
+    line(points, 0.0095, 22);
+    put(new THREE.SphereGeometry(0.017, 7, 4), [...points.at(-1), 0]);   // the bud a scroll curls in to
+  }
+  for (const back of [0, Math.PI]) put(turned([[0.034, 0], [0.028, 0.016], [0, 0.024]], 10).rotateX(Math.PI / 2 + back), [0, 0.475, 0]);
+  return joined(pieces);
+}
+// The balustrade round the upper gallery: every bay its picture on a thin face either side, and the
+// NEAR nearest the walker cast in the round in its place (approach()). Only pictures at the lowest
+// graphics level.
+function balustrade(room, m) {
+  const flat = joined((LOW ? [0] : [-1, 1]).map((side) => new THREE.PlaneGeometry(CAST.half * 2, 0.8).toNonIndexed().translate(0, 0.475, side * 0.007)));
+  const pictured = new THREE.InstancedMesh(flat, m.lattice, m.bays.length);
+  const cast = LOW ? null : new THREE.InstancedMesh(panelled(), m.cast, NEAR);
+  for (const [mesh, name] of [[pictured, 'pictured'], [cast, 'cast']]) {
+    if (!mesh) continue;
+    mesh.name = 'tardis-library-balustrade-' + name;
+    mesh.frustumCulled = false;
+    room.add(mesh);
+  }
+  const rail = { pictured, cast, bays: m.bays, at: m.bays.map((matrix) => new THREE.Vector3().setFromMatrixPosition(matrix)), near: null };
+  approach(rail, { x: SPIRAL.at[0], y: DECK2, z: Z0 + 1 });
+  return rail;
+}
+const GONE = new THREE.Matrix4().makeScale(0, 0, 0);
+// Casts the bays nearest `feet` in the round, and leaves the rest their pictures.
+function approach(rail, feet) {
+  if (!rail.cast && rail.near) return;
+  const far = rail.at.map((at, k) => [Math.hypot(at.x - feet.x, (at.y - feet.y) * 1.4, at.z - feet.z), k]);
+  const near = rail.cast ? far.filter(([d, k]) => d < (rail.near?.includes(k) ? 7.4 : 6.8)).sort((p, q) => p[0] - q[0]).slice(0, NEAR).map(([, k]) => k).sort((p, q) => p - q) : [];
+  if (rail.near && near.length === rail.near.length && near.every((k, i) => k === rail.near[i])) return;
+  rail.near = near;
+  rail.bays.forEach((matrix, k) => rail.pictured.setMatrixAt(k, near.includes(k) ? GONE : matrix));
+  rail.pictured.instanceMatrix.needsUpdate = true;
+  if (!rail.cast) return;
+  near.forEach((k, i) => rail.cast.setMatrixAt(i, rail.bays[k]));
+  rail.cast.count = near.length;
+  rail.cast.instanceMatrix.needsUpdate = true;
 }
 const LANDING = SHELFSTAIR.half[1] * 2 + 0.06;      // the gap in the west balustrade, from the south gallery's edge
 function gallery(pile, m, deck = DECK, upper = false, room = null) {
@@ -1430,41 +1511,39 @@ function gallery(pile, m, deck = DECK, upper = false, room = null) {
       const over = gate ? 0 : 0.1;
       if (upper) pile.put(m.joinery, moulded(to - from + over), [middle[0], rail, middle[1]], turn, [1, 0.036, 0.058]);
       else pile.put(m.rail, HANDRAIL, [middle[0], rail, middle[1]], turn, [to - from + over, 0.045, 0.055]);
+      if (upper) continue;
       pile.put(m.rail, CUBE, [middle[0], deck + 0.1, middle[1]], turn, [to - from, 0.04, 0.05]);
-      if (!upper) pile.put(m.rail, CUBE, [middle[0], rail - 0.09, middle[1]], turn, [to - from, 0.025, 0.04]);
+      pile.put(m.rail, CUBE, [middle[0], rail - 0.09, middle[1]], turn, [to - from, 0.025, 0.04]);
     }
-    for (const u of gate ?? []) {
+    for (const u of upper ? [] : gate ?? []) {
       const [x, z] = along(u);
-      if (upper) pile.put(m.joinery, plank(0.09, 1.04, 0.09), [x, deck + 0.52, z]);
-      else {
-        pile.put(m.rail, NEWEL, [x, deck, z]);
-        pile.put(m.rail, CUBE, [x, deck + 0.1, z], [0, 0, 0], [0.12, 0.2, 0.12]);
-      }
+      pile.put(m.rail, NEWEL, [x, deck, z]);
+      pile.put(m.rail, CUBE, [x, deck + 0.1, z], [0, 0, 0], [0.12, 0.2, 0.12]);
       pile.put(m.rail, BALL, [x, deck + 1.08, z], [0, 0, 0], [0.055, 0.055, 0.055]);
     }
-    const count = Math.round(long / (upper ? 0.22 : 0.19));
-    if (upper) {
-      // Cast panels of pierced brass along the whole edge, two faces a finger's width apart.
-      for (const [from, to] of spans) for (const face2 of LOW ? [0] : [-1, 1]) {
-        const face = new THREE.PlaneGeometry(1, 1);
-        const uv = face.attributes.uv;
-        for (let i = 0; i < uv.count; i += 1) uv.setX(i, (uv.getX(i) * (to - from)) / BALUSTERS);
-        const middle = along((from + to) / 2);
-        pile.put(m.lattice, face, [middle[0] - dir[1] * face2 * 0.009, deck + 0.5, middle[1] + dir[0] * face2 * 0.009], turn, [to - from, 0.8, 1]);
+    if (upper) for (const [from, to] of spans) for (const [u, v] of bays(from, to, along)) {
+      // A post at each end of every bay, but where one of the vault's columns stands in its place.
+      for (const w of u === from ? [u, v] : [v]) {
+        const [x, z] = along(w);
+        if (COLUMNS.some(([cx, cz]) => Math.hypot(cx - x, cz - z) < 0.12)) continue;
+        pile.put(m.joinery, plank(0.09, 1.0, 0.09), [x, deck + 0.5, z]);
+        pile.put(m.case, CUBE, [x, deck + 0.055, z], [0, 0, 0], [0.12, 0.11, 0.12]);
+        pile.put(m.case, CUBE, [x, deck + 1.005, z], [0, 0, 0], [0.115, 0.025, 0.115]);
+        pile.put(m.rail, BALL, [x, deck + 1.06, z], [0, 0, 0], [0.05, 0.05, 0.05]);
       }
+      const [x, z] = along((u + v) / 2);
+      m.bays.push(new THREE.Matrix4().compose(new THREE.Vector3(x, deck, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3((v - u) / PANEL, 1, 1)));
     }
-    for (let k = 0; k <= count; k += 1) {
+    const count = Math.round(long / 0.19);
+    for (let k = 0; k <= count && !upper; k += 1) {
       if ((long * k) / count < skip) continue;
       if (gate && (long * k) / count > gate[0] - 0.08 && (long * k) / count < gate[1] + 0.08) continue;
       const at = [a[0] + dir[0] * (long * k) / count, a[1] + dir[1] * (long * k) / count];
-      if (k % (upper ? 9 : 10) === 0) {
-        if (upper) pile.put(m.joinery, plank(0.09, 1.0, 0.09), [at[0], deck + 0.5, at[1]]);
-        else {
-          pile.put(m.rail, NEWEL, [at[0], deck, at[1]]);
-          pile.put(m.rail, CUBE, [at[0], deck + 0.1, at[1]], [0, 0, 0], [0.12, 0.2, 0.12]);
-        }
+      if (k % 10 === 0) {
+        pile.put(m.rail, NEWEL, [at[0], deck, at[1]]);
+        pile.put(m.rail, CUBE, [at[0], deck + 0.1, at[1]], [0, 0, 0], [0.12, 0.2, 0.12]);
         pile.put(m.rail, BALL, [at[0], deck + 1.06, at[1]], [0, 0, 0], [0.05, 0.05, 0.05]);
-      } else if (!upper) pile.put(m.rail, VASE, [at[0], deck + 0.12, at[1]]);
+      } else pile.put(m.rail, VASE, [at[0], deck + 0.12, at[1]]);
     }
     // Brackets under the gallery, from the shelves to its edge, but where an arch is cut in the
     // shelves under it, and over the fire.
@@ -3533,32 +3612,36 @@ function tiled(draw, w, h, across, down, how = {}) {
   return new THREE.MeshStandardMaterial({ map, roughness: 0.72, ...how });
 }
 
-// Brass balusters, turned, between two rails, on nothing: the pierced face of the upper gallery's
-// balustrade, BALUSTERS metres of it.
+// One panel of the upper gallery's balustrade as it is seen from across the room: CAST's bars, each
+// a rounded brass one, lit from over the well.
 function drawLattice(pen, w, h) {
   pen.clearRect(0, 0, w, h);
-  const brass = pen.createLinearGradient(0, 0, 0, h);
-  brass.addColorStop(0, '#E8C878');
-  brass.addColorStop(1, '#8A6428');
-  pen.fillStyle = brass;
-  pen.fillRect(0, 0, w, h * 0.05);
-  pen.fillRect(0, h * 0.94, w, h * 0.06);
-  for (let k = 0; k < 10; k += 1) {
-    const x = (w * (k + 0.5)) / 10;
-    pen.fillRect(x - w * 0.006, 0, w * 0.012, h);
-    for (const at of [0.25, 0.5, 0.75]) {
+  const [across, up] = [w / (CAST.half * 2), h / 0.8];
+  const at = ([x, y]) => [(x + CAST.half) * across, (0.875 - y) * up];
+  pen.lineCap = pen.lineJoin = 'round';
+  const bar = (thick, trace) => {
+    for (const [ink, k, off] of [['#5A3812', 2.1, 0.2], ['#B07C34', 1.7, 0], ['#E8BE6E', 0.8, -0.3], ['#FFE6A8', 0.25, -0.45]]) {
+      pen.save();
+      pen.translate(off * thick * up, off * thick * up);
+      pen.strokeStyle = ink;
+      pen.lineWidth = Math.max(1, thick * k * up);
       pen.beginPath();
-      pen.ellipse(x, h * at, w * 0.016, h * 0.03, 0, 0, TAU);
-      pen.fill();
+      trace();
+      pen.stroke();
+      pen.restore();
     }
+  };
+  const line = (points) => () => points.forEach((point) => pen.lineTo(...at(point)));
+  for (const x of CAST.balusters) for (const [y0, y1, thick] of [[0, 1, 0.011], [0.1, 0.38, 0.019], [0.48, 0.52, 0.019]]) bar(thick, line([y0, y1].map((k) => [x, CAST.foot + (CAST.head - CAST.foot) * k])));
+  for (const points of CAST.scrolls) {
+    bar(0.0095, line(points));
+    bar(0.017, () => pen.ellipse(...at(points.at(-1)), 1, 1, 0, 0, TAU));
   }
-  pen.strokeStyle = '#C8A050';
-  pen.lineWidth = w * 0.006;
-  for (let k = 0; k < 10; k += 1) {
-    pen.beginPath();
-    pen.arc((w * (k + 1)) / 10, h * 0.5, w * 0.03, 0, TAU);
-    pen.stroke();
-  }
+  for (const [x0, y0, x1, y1] of CAST.spokes) bar(0.007, line([[x0, y0], [x1, y1]]));
+  for (const [x, y, r, thick] of CAST.rings) bar(thick, () => pen.ellipse(...at([x, y]), r * across, r * up, 0, 0, TAU));
+  bar(0.02, () => pen.ellipse(...at([0, 0.475]), 0.012 * across, 0.012 * up, 0, 0, TAU));
+  bar(0.021, line([[-CAST.half, CAST.foot], [CAST.half, CAST.foot]]));
+  bar(0.015, line([[-CAST.half, CAST.head], [CAST.half, CAST.head]]));
 }
 
 // A glowing roundel's face: warm white in the middle to amber at its rim, a ring inside the rim.
@@ -3619,7 +3702,7 @@ export function build({ scene, zones, mats }) {
     wax: std('#F2E8D0', { rough: 0.6, emissive: '#FFB060', ei: 0.25 }),
     sconce: basic('#FFC877'),
     coffer: new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, drawLampFace), color: '#F2B878', toneMapped: false }),
-    lattice: new THREE.MeshStandardMaterial({ map: canvasTex(256, 192, drawLattice), color: '#FFFFFF', roughness: 0.35, metalness: 0.55, alphaTest: 0.5, side: THREE.DoubleSide }),
+    lattice: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 384 : 1024, LOW ? 168 : 452, drawLattice), color: '#FFFFFF', roughness: 0.55, metalness: 0.4, alphaTest: 0.5, side: THREE.DoubleSide }),
     reveal: tiled(drawGrain, LOW ? 128 : 512, LOW ? 64 : 256, 2, 1, { roughness: 0.4, color: '#9C7454', emissive: '#FFC08A', emissiveIntensity: LOW ? 0.2 : 0.12, side: THREE.DoubleSide }),   // the arches' linings
     polish: std('#C48A34', { rough: LOW ? 0.35 : 0.15, metal: LOW ? 0.3 : 0.95, flat: false, emissive: '#5A3208', ei: LOW ? 0.4 : 0.13 }),   // the telescope's and the cabinet's bright brass
     baluster: std('#C08A3A', { rough: 0.24, metal: LOW ? 0.3 : 0.8, flat: false, emissive: '#8A5416', ei: 0.4 }),   // the spiral stair's turned brass, in the darkest corner of the room
@@ -3636,7 +3719,15 @@ export function build({ scene, zones, mats }) {
     floor: tiled(drawBoards, 1024, 1024, (X1 - X0) / 1.6, (Z1 - Z0) / 1.6, { roughness: 0.3, color: '#C49C7A' }),
     carpet: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1640, drawPersian), roughness: 0.95 }),
   };
-  m.lattice.map.wrapS = THREE.RepeatWrapping;
+  m.lattice.map.anisotropy = 8;
+  if (LOW) {                                        // nothing is mirrored in it there: its brass is its own light's
+    m.lattice.metalness = 0.1;
+    m.lattice.emissive.set('#FFD9A0');
+    m.lattice.emissiveMap = m.lattice.map;
+    m.lattice.emissiveIntensity = 0.2;
+  }
+  m.cast = std('#B4803A', { rough: 0.26, metal: 0.82, flat: false, emissive: '#7A4A16', ei: 0.3 });   // the upper balustrade's cast brass
+  m.bays = [];                                      // where its panels stand (gallery())
   // The wing chairs' buttoned oxblood leather; plain at the lowest graphics level.
   if (!LOW) {
     m.chair.map = canvasTex(256, 256, drawButtoned);
@@ -3776,7 +3867,8 @@ export function build({ scene, zones, mats }) {
   m.string.map.wrapS = m.riser.map.wrapS = THREE.RepeatWrapping;
   worn(m.riser, { grime: 0.15, mirror: 0.6, relief: 0, low: 0 });
   worn(m.string, { grime: 0.15, mirror: 0.6, relief: 0, low: 0 });
-  worn(m.lattice, { grime: 0.2, mirror: 0.6, relief: 0, low: 0 });
+  worn(m.cast, { grime: 0.2, mirror: 0.9, relief: 0.05 });
+  worn(m.lattice, { grime: 0.2, mirror: 0.3, relief: 0, low: 0 });
   worn(m.books, { grime: 0.2, relief: 0, mirror: 0.05, low: 0.3 });
   tufted(worn(m.carpet, { grime: 0.3, relief: 0.3, mirror: 0, low: 0 }), 0.011);
   deskStuff(m);
@@ -3838,6 +3930,7 @@ export function build({ scene, zones, mats }) {
   pointer(room, pile, m);
   pile.done();
   room.userData.unseen = unseen(room);
+  const rail = balustrade(room, m);
   for (const stand of Object.values(stands)) stand?.pile.done();
   books.done(room, m.books);
   // The rug, its length along the table's, with its pile and its fringe.
@@ -3906,7 +3999,7 @@ export function build({ scene, zones, mats }) {
   occlude(room, { skip: [climb, ball, ...top.spheres.arms.map(({ group }) => group), ...painted], only: (mesh) => !mesh.userData.aisle, cell: 0.08 });
   if (!LOW) occlude(room, { skip: [far.page, ...painted], only: (mesh) => mesh.userData.aisle, cell: 0.08 });
   cheaperLamps(room);
-  const parts = { page: far.page, flasks, ball, climb, lamps, reading, hearth, fire, orrery: top.spheres, dark: false, high, base: high.color.clone(), warm: reading.color.clone() };
+  const parts = { page: far.page, rail, flasks, ball, climb, lamps, reading, hearth, fire, orrery: top.spheres, dark: false, high, base: high.color.clone(), warm: reading.color.clone() };
   if (!LOW) furnish(scene, desk, room, stands, m, parts, cover);
   if (!LOW) pictures(scene, m);
   return parts;
@@ -4108,6 +4201,7 @@ export function idle(t, parts, drive = {}) {
     turnPage(parts.page, p * p * (3 - 2 * p));
     parts.page.userData.over = p;
   }
+  if (drive.feet) approach(parts.rail, drive.feet);
   const bell = drive.cloister ? tollAt(t, Math.hypot(CX, CZ)) : 0;
   parts.high.color.copy(parts.base).lerp(RED, bell);
   parts.high.intensity = HIGH * (1 + 0.8 * bell);
