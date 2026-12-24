@@ -1561,12 +1561,6 @@ function overhead(room, mats, pile, look) {
     const [out, side] = [x * sin + z * cos, x * cos - z * sin];
     return r < ROOM + 0.04 && r > 3.62 && !(out > WELL.foot && out < WELL.head + 0.02 && (Math.abs(side) < WELL.half || (Math.abs(side) > WELL.wall - 0.012 && Math.abs(side) < WELL.wall + 0.03)));
   };
-  // Half the shaft over the stair's foot is grated too, on the side the coral comes down, as the pit's
-  // floor runs on there; it is drawn only to one below it (idle()), who would otherwise climb through it.
-  const flap = (x, z) => {
-    const [out, side] = [x * sin + z * cos, x * cos - z * sin];
-    return out > 2.7 && Math.abs(side) < WELL.half - 0.012 && out < WELL.head - (WELL.half - side) * 0.7;
-  };
   let blades = { position: [], normal: [], uv: [] };
   const corner = (x, y, z, n) => {
     blades.position.push(x, y, z);
@@ -1610,9 +1604,6 @@ function overhead(room, mats, pile, look) {
     return geometry;
   };
   room.add(new THREE.Mesh(bars(open, 0.086, [CEIL, 0.01]), look.grating));
-  const hatch = new THREE.Mesh(bars(flap, 0.07, [PIT - 0.004, 0.008]), look.flap);
-  hatch.renderOrder = 5;
-  room.add(hatch);
   // Radial joists, clear of the stairs' shaft, and two ring beams, open where the stairs come down.
   const web = new THREE.BoxGeometry(0.03, 0.2, ROOM - DISH);
   const flange = bevelled(0.13, 0.02, ROOM - DISH, 0.004);
@@ -1651,7 +1642,7 @@ function overhead(room, mats, pile, look) {
   }
   soffit(pile, look, glass);
   merge(room, glass, look.diffuser);
-  const dusk = above(room, look);
+  const veil = above(room, look);
   // The cans of the smaller lamps between them that shine up through the pit's floor.
   const can = new THREE.CylinderGeometry(0.15, 0.11, 0.15, 16);
   for (let i = 0; i < 18; i += 1) {
@@ -1700,11 +1691,11 @@ function overhead(room, mats, pile, look) {
   // The rotor's green, leaking round its collar through a slot between two brass lips.
   pile.put(look.rotor, new THREE.RingGeometry(0.8, 0.835, 64).rotateX(Math.PI / 2), [0, PIT - drop - 0.004, 0]);
   for (const r of [0.79, 0.85]) pile.put(mats.brass, new THREE.TorusGeometry(r, 0.012, 5, 44).rotateX(Math.PI / 2), [0, PIT - drop - 0.006, 0]);
-  return { hatch, ...dusk };
+  return { veil };
 }
 
 // What one down here sees through the opening over the stair, and only from below: the console room in
-// the level's own dusk, darker and browner than one finds it on climbing out; and lamplight on brass over the bars.
+// the level's own dusk, darker and browner than one finds it on climbing out.
 function above(room, look) {
   const frame = new THREE.Group();
   frame.rotation.y = STAIR;
@@ -1712,13 +1703,10 @@ function above(room, look) {
   const long = WELL.head - WELL.foot + 0.06;
   const veil = new THREE.Mesh(new THREE.PlaneGeometry(2 * WELL.half - 0.012, long).rotateX(Math.PI / 2), look.veil);
   veil.position.set(0, PIT + 0.004, WELL.foot + long / 2);
+  veil.name = 'under-dusk';
   veil.renderOrder = 3;
   frame.add(veil);
-  const gold = [];
-  for (const [out, side, wide, deep, turn] of [[4.2, 0.9, 0.2, 1.1, 0.12], [4.2, 0.58, 0.16, 0.62, 0], [3.86, 0.22, 0.14, 0.4, -0.1]]) gold.push(new THREE.PlaneGeometry(wide, deep).rotateX(Math.PI / 2).rotateY(turn).translate(side, PIT + 0.03, out).toNonIndexed());
-  const lamplight = merge(frame, gold, look.gold);
-  lamplight.renderOrder = 4;
-  return { veil, lamplight };
+  return veil;
 }
 
 // The underside of the trough the deck is set down in under the walkway to the doors (deck.js), which
@@ -2948,7 +2936,6 @@ function looks() {
     ring: lamplit(dressed(hoop(), { metal: 0.25, color: '#8E5C3C' }, wear, 0.3), beamLight, 2.4),
     ringBack: lamplit(dressed(hoop(), { metal: 0.25, color: '#8E5C3C', side: THREE.BackSide }, wear, 0.3), beamLight, 2.4),
     grating: lamplit(mirrors(std('#5E4C38', { rough: 0.42, metal: 0.45, flat: false }), 0.9), plan('ceiling'), 6),
-    flap: (() => { const m = mirrors(std('#74583A', { rough: 0.42, metal: 0.45, flat: false, emissive: '#24160A', opacity: 1 }), 0.8); m.depthWrite = false; return m; })(),
     frame: worked('#8A7C66', 0.45, 0.5, 1, { bare: '#B89868', grime: 0.5 }),
     diffuser: (() => { const m = basic('#FFFFFF', { fog: false }); m.map = canvasTex(64, 256, drawDiffuser); m.color.setRGB(1.3, 1.28, 1.55); return m; })(),
     stringer: worked('#5E5750', 0.48, 0.4, 0.8, { bare: '#A89880', grime: 0.7, chips: 0.05, relief: 0.4 }),
@@ -2962,7 +2949,6 @@ function looks() {
     cells: (() => { const m = basic('#FFFFFF'); m.map = canvasTex(2048, 256, drawCells); return m; })(),
     riser: selfLit(canvasTex(1024, 2048, drawRisers), 0),
     lining: (() => { const m = basic('#FFFFFF', { fog: false }); m.map = canvasTex(256, 512, drawLining); return m; })(),
-    gold: (() => { const m = basic('#FFFFFF', { opacity: 1, additive: true, fog: false }); m.map = canvasTex(64, 256, (pen, w, h) => drawGold(pen, 0, 0, w, h)); return m; })(),
     // Darkens what is behind it to its own colour's share.
     veil: (() => { const m = basic('#FFFFFF', { opacity: 1, depthWrite: false, fog: false }); m.toneMapped = false; m.blending = THREE.CustomBlending; m.blendSrc = THREE.ZeroFactor; m.blendDst = THREE.SrcColorFactor; return m; })(),
     pan: basic('#0A0603'),
@@ -3163,13 +3149,11 @@ export function idle(t, parts, drive = {}) {
     cable.pivot.rotation.z = 0.04 * Math.sin(t * 0.47 + cable.phase * 1.7) + shake * 0.2 * Math.sin(t * 5.3 + i * 2);
   }
   wire(t, wires, drive, stir);
-  const eye = (drive.feet?.y ?? UNDER) + PLAN.eye;     // the bars over the stair's foot go as a head comes up to them
-  const { hatch, veil, lamplight } = parts.over;
+  const eye = (drive.feet?.y ?? UNDER) + PLAN.eye;     // the dusk over the stair lifts as a head comes up to it
+  const { veil } = parts.over;
   const beneath = Math.min(1, Math.max(0, (CEIL - 0.4 - eye) / 0.4));
-  hatch.material.opacity = beneath;
-  lamplight.material.opacity = beneath;
   veil.material.color.set('#FFFFFF').lerp(DUSK, beneath);
-  for (const part of [hatch, veil, lamplight]) part.visible = beneath > 0;
+  veil.visible = beneath > 0;
   work.pivot.rotation.x = 0.03 * Math.sin(t * 0.9) + shake * 0.3 * Math.sin(t * 3.1);
   work.pivot.rotation.z = shake * 0.22 * Math.sin(t * 2.6 + 1);
   parts.bed.sway.rotation.x = shake * 0.18 * Math.sin(t * 1.9) + 0.015 * Math.sin(t * 0.4);

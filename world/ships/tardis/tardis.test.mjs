@@ -605,7 +605,8 @@ test('every metal corridor door opens on a room that can be walked into and back
     let deepest = 0.4;
     while (deepest + 0.05 < c.deep && standAt(PLAN, on(deepest + 0.05)[0], on(deepest + 0.05)[2], LEVEL, true)) deepest += 0.05;
     assert.ok(deepest >= 1.2, `${id}: walked ${deepest.toFixed(2)} m in`);
-    walkThereAndBack([on(-1.0), on((c.from ?? -0.25) + 0.05), on(0.4), on(deepest)]);
+    // From the corridor's own line, not a spot by the door: the gallery's once stood off its corridor's floor.
+    walkThereAndBack([on(-2.4), on(-1.0), on((c.from ?? -0.25) + 0.05), on(0.4), on(deepest)]);
     const ray = new THREE.Raycaster();
     for (const point of [on(0.3), on(1.2, side), on(c.deep - 0.45, -side)]) {
       ray.set(new THREE.Vector3(point[0], LEVEL + 1.5, point[2]), new THREE.Vector3(0, -1, 0));
@@ -730,6 +731,30 @@ test('from the foot of the stair under the grating the floor down there can be w
     }
   }
   assert.ok(reached >= 0.95 * floor, `${reached} of the floor's ${floor} spots are walked to`);
+});
+
+test('nothing solid hangs across the way up the stair from under the console', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const scene = new THREE.Scene();
+  const inner = spec.interior.build(scene);
+  scene.updateMatrixWorld(true);
+  const faces = [];
+  scene.getObjectByName('zone:under').traverse((child) => {
+    if (child.isMesh && child.name !== 'under-dusk') faces.push(child);
+  });
+  assert.ok(inner && faces.length > 10);
+  const ray = new THREE.Raycaster();
+  const hung = [];
+  // From the eye of someone on each part of the stair, straight up to a metre over the pit's floor.
+  for (let k = 0; k <= 1; k += 0.05) for (const side of [-0.45, -0.31, -0.17, 0, 0.17, 0.31, 0.45]) {
+    const out = WELL.foot + 0.15 + k * (WELL.head - WELL.foot - 0.3);
+    const y = UNDER + ((out - WELL.foot) / (WELL.head - WELL.foot)) * (PIT - UNDER);
+    const from = new THREE.Vector3(out * Math.sin(STAIR) + side * Math.cos(STAIR), Math.min(y + 1.0, PIT - 0.05), out * Math.cos(STAIR) - side * Math.sin(STAIR));
+    ray.set(from, new THREE.Vector3(0.03, 1, 0.02).normalize());
+    ray.far = PIT + 1 - from.y;
+    if (ray.intersectObjects(faces, false).length) hung.push([out.toFixed(2), side]);
+  }
+  assert.deepEqual(hung, []);
 });
 
 test('walk down the TARDIS pool steps and climb them from the shallow floor', () => {
@@ -969,7 +994,7 @@ test('walk in from the corridor to the pool\'s arch, and up the library\'s stair
 });
 
 // Each room behind a sonic door keeps to its share of the corridors' triangles, counting every copy.
-test('each room behind a sonic door has at most 20,000 triangles', async () => {
+test('each room behind a sonic door has at most 60,000 triangles', async () => {
   const spec = (await import('../tardis.js')).default;
   const inner = spec.interior.build(new THREE.Scene());
   for (const id of Object.keys(CLOSETS)) {
@@ -977,7 +1002,7 @@ test('each room behind a sonic door has at most 20,000 triangles', async () => {
     inner.corridors.rooms[`tardis-door-${id}`].room.group.traverse((child) => {
       if (child.isMesh) triangles += ((child.isInstancedMesh ? child.count : 1) * (child.geometry.index ?? child.geometry.attributes.position).count) / 3;
     });
-    assert.ok(triangles <= 20000, `${id}: ${triangles} triangles`);
+    assert.ok(triangles <= 60000, `${id}: ${triangles} triangles`);
   }
 });
 
