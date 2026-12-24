@@ -37,6 +37,7 @@ import { SHIPS, buildShip, setGear, hideGround } from './ships/index.js';
 import { createCabin, helmKey, helmCall, listKept, departCall, CLOSING } from './cabin.js';
 import { systemOf, seedOf, paintWorld } from './systems.js';
 import { createCosmos, DEPTH } from './cosmos.js';
+import { warmGround } from './terrain.js';
 import { STATE_LABEL, known, nameOf, tabOf, ctxOf, sinceShort, strand, darkLine } from './words.js';
 import { banked, homeward, orbitStep, smooth, HOME } from './turns.js';
 import { CZ, HALL, NEAR, HIGH, MOUTH } from './bowl.js';
@@ -337,7 +338,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     const stretch = sublight || flightOf().stretch === false ? 1 : 1 + 14 * late ** 3;
     craft.scale.set(1, ship.upright ? stretch : 1, ship.upright ? 1 : stretch);
     // `swing` turns the camera round the ship about the way out, the view turning with it.
-    stand(8 + ship.span * 1.5 + 70 * late, swing);
+    stand(8 + ship.span * 2.2 + 70 * late, swing);
   }
 
   // Push a point out of every body it has strayed into, to just above the surface plus
@@ -1665,6 +1666,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     outside: () => cabin.outsideView(),
     // Draw what is seen through a room's open doors. Called just before each frame is drawn.
     prerender(renderer) {
+      if (!cosmos && dest && ship && mode !== 'base') warmGround(renderer, systemOf(dest.seed, dest.custom).planet.kind);   // built on the way, so arriving never waits for it
       cosmos?.prerender(renderer);                   // the system's sky, baked the first time it is drawn
       if (!vortex && !watch && view === 'inside') cabin.prerender(renderer);
     },

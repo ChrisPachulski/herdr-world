@@ -144,7 +144,7 @@ export function systemOf(seed, custom = null) {
     kind: world.kind,
     hue: within(rand, world.hues),
     seed: `planet/${seed}`,
-    radius: Math.round(620 * world.size * (0.9 + rand() * 0.25)),
+    radius: Math.round(800 * world.size * (0.9 + rand() * 0.25)),
     tilt: (rand() - 0.5) * 0.7,
     spin: 0.006 + rand() * 0.012,                   // radians a second
     ring: rand() < world.ring ? { near: 1.85 + rand() * 0.12, far: 2.4 + rand() * 0.35, hue: Math.floor(rand() * 360), lean: (rand() - 0.5) * 0.5 } : null,
