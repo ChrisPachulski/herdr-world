@@ -1724,6 +1724,85 @@ function dreams(pen, W, H) {
   });
 }
 
+// A corner late at night, one lit window in the whole street, and something parked across the road from it.
+function late(pen, W, H) {
+  const roll = dice(271);
+  const P = (points) => points.map(([u, v]) => [u * W, v * H]);
+  // Paint laid inside an outline: n strokes of c, going from one colour to the other across it.
+  const fill = (points, c0, c1, n, l, w, a = 0, down = true) => {
+    const q = P(points);
+    poly(pen, q, c0);
+    pen.save();
+    pen.beginPath();
+    q.forEach(([x, y], i) => (i ? pen.lineTo(x, y) : pen.moveTo(x, y)));
+    pen.clip();
+    const [xs, ys] = [q.map((p) => p[0]), q.map((p) => p[1])];
+    const [x0, x1, y0, y1] = [min(...xs), max(...xs), min(...ys), max(...ys)];
+    for (let k = 0; k < n; k += 1) { const [s, t] = [roll(), roll()]; dab(pen, mix(x0, x1, s), mix(y0, y1, t), a, l, w, lit(blend(rgb(c0), rgb(c1), clamp((down ? t : s) + (roll() - 0.5) * 0.35)), 0.88 + roll() * 0.24), 0.05, 0.8, 0.14); }
+    pen.restore();
+  };
+  pen.lineCap = 'round';
+  fill([[0, 0], [1, 0], [1, 1], [0, 1]], '#0E1A1A', '#16221E', 500, 40, 12);
+  // Across the street: shut shops, and blinds half down over them.
+  fill([[0, 0], [0.66, 0], [0.66, 0.24], [0.36, 0.30], [0.36, 0.60], [0, 0.66]], '#3E2A22', '#5A3426', 900, 16, 5);
+  for (const [u, k] of [[0.045, 0], [0.150, 1], [0.250, 0], [0.345, 1], [0.44, 0], [0.54, 1]]) {
+    const v = 0.02;
+    fill([[u, v], [u + 0.062, v], [u + 0.062, v + 0.22 - u * 0.04], [u, v + 0.22 - u * 0.04]], '#0C1414', '#14201E', 50, 14, 5);
+    fill([[u, v], [u + 0.062, v], [u + 0.062, v + 0.08 + k * 0.05], [u, v + 0.08 + k * 0.05]], '#5E7A4E', '#46603E', 40, 14, 4);
+    trail(pen, P([[u - 0.004, v + 0.226 - u * 0.04], [u + 0.068, v + 0.224 - u * 0.04]]), 4, '#8A6248');
+  }
+  fill([[0, 0.31], [0.36, 0.30], [0.36, 0.35], [0, 0.37]], '#2E4A3A', '#1E362C', 120, 20, 5);
+  for (const u of [0.02, 0.13, 0.24]) fill([[u, 0.40], [u + 0.09, 0.395], [u + 0.09, 0.60], [u, 0.61]], '#0A1412', '#24342A', 90, 14, 5, PI / 2);
+  // The box, under no lamp but its own.
+  const bx = 0.115;
+  fill([[bx, 0.345], [bx + 0.105, 0.345], [bx + 0.105, 0.705], [bx, 0.705]], '#1E3F8A', '#122A62', 260, 13, 4.5, PI / 2, false);
+  fill([[bx - 0.008, 0.325], [bx + 0.113, 0.325], [bx + 0.113, 0.355], [bx - 0.008, 0.355]], '#16306E', '#1E3F8A', 40, 12, 4);
+  fill([[bx + 0.012, 0.298], [bx + 0.093, 0.298], [bx + 0.100, 0.326], [bx + 0.005, 0.326]], '#16306E', '#122A62', 26, 12, 4);
+  fill([[bx - 0.010, 0.700], [bx + 0.115, 0.700], [bx + 0.115, 0.720], [bx - 0.010, 0.720]], '#122A62', '#0E2050', 26, 12, 4);
+  for (const s of [0, 1]) for (let k = 0; k < 4; k += 1) { const [x, y] = [bx + 0.011 + s * 0.046, 0.375 + k * 0.080]; if (k) { trail(pen, P([[x, y], [x + 0.037, y], [x + 0.037, y + 0.062], [x, y + 0.062], [x, y]]), 2, '#0E2050'); } else { fill([[x, y], [x + 0.037, y], [x + 0.037, y + 0.058], [x, y + 0.058]], '#F4E8B0', '#E8C870', 18, 7, 4); trail(pen, P([[x + 0.0185, y], [x + 0.0185, y + 0.058]]), 2, '#1E3F8A'); trail(pen, P([[x, y + 0.029], [x + 0.037, y + 0.029]]), 2, '#1E3F8A'); } }
+  pen.fillStyle = '#FFF8DC';
+  pen.fillRect((bx + 0.046) * W, 0.272 * H, 0.013 * W, 0.030 * H);
+  bloom(pen, (bx + 0.052) * W, 0.285 * H, 26, [220, 232, 255], 0.55);
+  fill([[0, 0.66], [0.36, 0.60], [0.36, 0.66], [0, 0.73]], '#2A3A34', '#3A4A40', 120, 22, 5, -0.12);
+  // The pavement, with the window's light across it.
+  fill([[0, 0.73], [0.36, 0.655], [1, 0.90], [1, 1], [0, 1]], '#26362E', '#18241E', 420, 34, 8, 0.12);
+  fill([[0.10, 1], [0.26, 0.78], [0.36, 0.70], [0.72, 0.86], [1, 0.93], [1, 1]], '#8A9A6A', '#5E7450', 380, 30, 7, 0.10);
+  fill([[0.14, 1], [0.29, 0.78], [0.365, 0.715], [0.60, 0.82], [0.70, 1]], '#B4BA84', '#7E9062', 220, 26, 6, 0.10);
+  // The window: a wedge of light with the whole inside in it.
+  fill([[0.36, 0.33], [1, 0.27], [1, 0.90], [0.36, 0.68]], '#F2E4A2', '#E4CC7C', 700, 24, 8);
+  fill([[0.36, 0.33], [0.40, 0.325], [0.40, 0.69], [0.36, 0.68]], '#C8C488', '#A8A870', 60, 16, 6, PI / 2);
+  fill([[0.80, 0.33], [0.868, 0.325], [0.868, 0.73], [0.80, 0.70]], '#C87A2E', '#9A5420', 110, 16, 5, PI / 2);
+  // The counter, cherry red, running off to the point; urns behind it.
+  fill([[0.42, 0.625], [0.80, 0.56], [1, 0.61], [1, 0.655], [0.50, 0.665]], '#A84A26', '#C8683A', 160, 24, 5, -0.03);
+  fill([[0.42, 0.63], [0.50, 0.668], [1, 0.66], [1, 0.83], [0.60, 0.74], [0.42, 0.68]], '#5A2414', '#3A160E', 190, 22, 6, 0.06);
+  for (const x of [0.905, 0.955]) { fill([[x, 0.36], [x + 0.036, 0.355], [x + 0.036, 0.55], [x, 0.55]], '#D8DCD4', '#7E8A84', 60, 12, 5, PI / 2, false); trail(pen, P([[x + 0.006, 0.37], [x + 0.006, 0.54]]), 3, '#FFFFF4'); }
+  // Who is in: a man by himself with his back to us, a couple who do not look at each other, and the boy in white.
+  const who = (x, y, s, coat, hat, skin = '#C8906A') => {
+    fill([[x - 0.030 * s, y + 0.165 * s], [x - 0.036 * s, y + 0.075 * s], [x - 0.018 * s, y + 0.045 * s], [x + 0.018 * s, y + 0.045 * s], [x + 0.036 * s, y + 0.075 * s], [x + 0.030 * s, y + 0.165 * s]], coat[0], coat[1], 60, 12, 4, PI / 2, false);
+    bloom(pen, x * W, (y + 0.020 * s) * H, 14 * s, rgb(skin), 1);
+    fill([[x - 0.012 * s, y], [x + 0.012 * s, y], [x + 0.010 * s, y + 0.045 * s], [x - 0.010 * s, y + 0.045 * s]], skin, '#8A5A40', 20, 6, 4);
+    if (hat) { fill([[x - 0.015 * s, y - 0.026 * s], [x + 0.015 * s, y - 0.026 * s], [x + 0.016 * s, y + 0.004 * s], [x - 0.016 * s, y + 0.004 * s]], hat, '#14181A', 18, 8, 4); trail(pen, P([[x - 0.026 * s, y + 0.006 * s], [x + 0.026 * s, y + 0.004 * s]]), 5 * s, '#1E2426'); }
+  };
+  who(0.545, 0.475, 1.0, ['#2A3440', '#141C24'], '#3A4650');
+  who(0.700, 0.420, 1.0, ['#26323E', '#121A22'], '#3E4A54');
+  who(0.755, 0.425, 0.95, ['#C83A2A', '#7E1E18'], null, '#E0A880');
+  for (let k = 0; k < 40; k += 1) dab(pen, W * (0.755 + (roll() - 0.5) * 0.026), H * (0.424 + (roll() - 0.5) * 0.035), roll() * 3, 7, 3, blend(rgb('#A83A1A'), rgb('#6A2010'), roll()), 0.2, 0.9);
+  who(0.845, 0.440, 0.95, ['#F6F4E6', '#C4C8B8'], null);
+  fill([[0.826, 0.424], [0.862, 0.418], [0.864, 0.440], [0.828, 0.444]], '#FFFFF4', '#D8DACA', 16, 7, 4);
+  for (const x of [0.62, 0.665, 0.79]) { fill([[x, 0.575], [x + 0.011, 0.574], [x + 0.010, 0.602], [x + 0.001, 0.603]], '#F6F2E2', '#B8B4A4', 8, 6, 3, PI / 2); }
+  for (const x of [0.49, 0.585, 0.635]) { trail(pen, P([[x, 0.70], [x, 0.80]]), 4, '#5A3A22'); trail(pen, P([[x - 0.013, 0.695], [x + 0.013, 0.697]]), 7, '#8A4A2A'); }
+  // The glass, one long curve of it, and the band over it with its name in lights.
+  pen.fillStyle = 'rgba(190,220,190,0.10)';
+  poly(pen, P([[0.36, 0.33], [0.80, 0.29], [0.80, 0.80], [0.36, 0.68]]), 'rgba(200,226,196,0.10)');
+  for (const [a, b] of [[[0.36, 0.33], [0.36, 0.685]], [[0.40, 0.325], [0.40, 0.70]]]) trail(pen, P([a, b]), 5, '#3E5A46');
+  trail(pen, P([[0.36, 0.685], [0.62, 0.775], [1, 0.905]]), 9, '#2E4A3A');
+  fill([[0.345, 0.225], [1, 0.115], [1, 0.275], [0.345, 0.335]], '#2E3A2A', '#1A241C', 260, 30, 7, -0.12);
+  trail(pen, P([[0.345, 0.336], [1, 0.277]]), 5, '#A8B07A');
+  for (let k = 0; k < 9; k += 1) { const [x, y, r] = [W * (0.52 + k * 0.047), H * (0.252 - k * 0.0062), 13 + (k % 3) * 2]; pen.strokeStyle = '#E8D48A'; pen.lineWidth = 2.4; pen.beginPath(); pen.arc(x, y, r, k * 1.3, k * 1.3 + 4.9); pen.stroke(); pen.beginPath(); pen.arc(x + (k % 2 ? 4 : -4), y + 2, r * 0.4, 0, TAU); pen.stroke(); }
+  bloom(pen, W * 0.66, H * 0.52, 230, [255, 238, 170], 0.16);
+  age(pen, W, H, { glaze: 0.05, cracks: 60, edge: 0.30, seed: 275 });
+}
+
 // Every picture hung flat: its canvas in pixels, the ground it is primed with and its painter.
 export const PICTURES = {
   storm: { px: [768, 502], ground: '#22323A', paint: storm },
@@ -1742,6 +1821,7 @@ export const PICTURES = {
   sunflowers: { px: [480, 600], ground: '#8CC8B4', paint: sunflowers },
   circles: { px: [540, 720], ground: '#0C0C16', paint: circles },
   wave: { px: [960, 656], ground: '#E8D8B4', paint: wave },
+  late: { px: [860, 480], ground: '#14201E', paint: late },
   dreams: { px: [800, 640], ground: '#C8AE7E', paint: dreams },
 };
 

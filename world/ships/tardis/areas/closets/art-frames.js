@@ -42,8 +42,8 @@ export const PER = 0.44;                              // metres of moulding to o
 // and carry leaves there.
 const bead = (o, p) => ({ row: 1, at: [[o, p], [o + 0.006, p + 0.009], [o + 0.017, p + 0.009], [o + 0.024, p]] });
 export const FRAMES = {
-  grand: { swell: 0.075, step: 0.30, grow: 2.1, bands: [bead(0, 0.022), { row: 3, at: [[0.024, 0.022], [0.034, 0.016], [0.056, 0.022], [0.072, 0.046]] }, { row: 0, at: [[0.072, 0.046], [0.10, 0.074], [0.145, 0.084], [0.185, 0.066]] }, { row: 2, at: [[0.185, 0.066], [0.198, 0.072], [0.220, 0.058], [0.228, 0.0]] }] },
-  swept: { swell: 0.060, step: 0.22, grow: 1.5, bands: [{ row: 3, at: [[0, 0.018], [0.012, 0.026], [0.022, 0.018]] }, { row: 3, at: [[0.022, 0.018], [0.05, 0.026], [0.072, 0.052]] }, { row: 0, at: [[0.072, 0.052], [0.105, 0.080], [0.142, 0.064], [0.158, 0.0]] }], tone: '#FFF0D0' },
+  grand: { swell: 0.075, step: 0.36, grow: 2.1, bands: [bead(0, 0.022), { row: 3, at: [[0.024, 0.022], [0.034, 0.016], [0.056, 0.022], [0.072, 0.046]] }, { row: 0, at: [[0.072, 0.046], [0.10, 0.074], [0.145, 0.084], [0.185, 0.066]] }, { row: 2, at: [[0.185, 0.066], [0.198, 0.072], [0.220, 0.058], [0.228, 0.0]] }] },
+  swept: { swell: 0.060, step: 0.30, grow: 1.5, bands: [{ row: 3, at: [[0, 0.018], [0.012, 0.026], [0.022, 0.018]] }, { row: 3, at: [[0.022, 0.018], [0.05, 0.026], [0.072, 0.052]] }, { row: 0, at: [[0.072, 0.052], [0.105, 0.080], [0.142, 0.064], [0.158, 0.0]] }], tone: '#FFF0D0' },
   leaf: { swell: 0, step: 9, grow: 1.5, bands: [bead(0, 0.02), { row: 0, at: [[0.024, 0.02], [0.05, 0.036], [0.09, 0.076], [0.115, 0.082]] }, { row: 3, at: [[0.115, 0.082], [0.128, 0.078], [0.136, 0.060]] }, { row: 1, at: [[0.136, 0.060], [0.155, 0.056], [0.165, 0.0]] }], tone: '#FFE0B0' },
   plain: { swell: 0, step: 9, grow: 1.35, bands: [{ row: 3, at: [[0, 0.016], [0.01, 0.024], [0.018, 0.018]] }, { row: 2, at: [[0.018, 0.018], [0.045, 0.036], [0.066, 0.058]] }, { row: 3, at: [[0.066, 0.058], [0.082, 0.064], [0.096, 0.050], [0.10, 0.0]] }] },
   dark: { swell: 0, step: 9, grow: 1.4, bands: [{ row: 1, at: [[0, 0.018], [0.012, 0.028], [0.026, 0.024]] }, { row: 3, tone: '#3A2016', at: [[0.026, 0.024], [0.05, 0.030], [0.075, 0.050], [0.095, 0.070]] }, { row: 3, tone: '#4A2A1A', at: [[0.095, 0.070], [0.115, 0.072], [0.130, 0.050]] }, { row: 3, at: [[0.130, 0.050], [0.140, 0.048], [0.146, 0.0]] }] },
@@ -56,26 +56,24 @@ export const FRAMES = {
 
 export const wide = (kind) => FRAMES[kind].bands.at(-1).at.at(-1)[0] * (FRAMES[kind].grow ?? 1);
 
-// Leaves carved over a corner: a fan off a boss, each cupped, ribbed and curling up at its tip.
-// up is the way the fan points in the frame's own plane.
+// Leaves carved over a corner: a fan off a shell, each cupped and ribbed, its tip curling up and back.
+// up is the way the fan points in the frame's own plane; z the height of the moulding it lies on.
 function spray(into, x, y, z, up, size, tint, fan = 1.25, many = 5) {
   for (let k = 0; k < many; k += 1) {
     const f = many > 1 ? k / (many - 1) - 0.5 : 0;
     const a = up + f * 2 * fan;
-    const l = size * (1 - 0.42 * Math.abs(f) * 2 * (many > 3 ? 1 : 0.5));
+    const l = size * (1.05 - 0.30 * Math.abs(f) * 2);
     const [c, s] = [Math.cos(a), Math.sin(a)];
-    into.grid(5, 3, (i, j) => {
-      const t = i / 4;
+    into.grid(4, 3, (i, j) => {
+      const t = i / 3;
       const e = j - 1;
-      const w = size * 0.19 * Math.sin(Math.PI * (0.12 + 0.80 * t)) * e;
-      const bend = f * size * 0.5 * t * t;
-      const X = l * t;
-      const Y = w + bend;
-      const rise = z + size * (0.13 * Math.sin(t * Math.PI * 0.92) + (i === 4 ? 0.10 : 0)) + (j === 1 ? size * 0.055 : -size * 0.015) - Math.abs(f) * size * 0.05;
-      return [x + X * c - Y * s, y + X * s + Y * c, rise, 0.02 + 0.13 * t, strip(3, 0.5 + e * 0.4), (j === 1 ? 1.05 : 0.72) * (0.62 + 0.45 * t)];
+      const X = l * (0.10 + 0.90 * t);
+      const Y = size * [0.10, 0.24, 0.21, 0.05][i] * e + f * size * 0.55 * t * t;
+      const rise = z + size * [0.05, 0.13, 0.14, 0.05][i] + (j === 1 ? size * 0.05 : -size * 0.05);
+      return [x + X * c - Y * s, y + X * s + Y * c, rise, 0.02 + 0.13 * t, strip(3, 0.5 + e * 0.4), (j === 1 ? 1.12 : 0.66) * (0.60 + 0.45 * t)];
     }, tint, true);
   }
-  into.grid(8, 3, (i, j) => { const a = (i / 7) * TAU; const b = (j / 2) * Math.PI * 0.5; const r = size * 0.15 * Math.cos(b); return [x + Math.cos(a) * r, y + Math.sin(a) * r, z + size * (0.10 + 0.13 * Math.sin(b)), i / 9, strip(1, 0.5), 0.7 + 0.35 * (j / 2)]; }, tint, true);
+  into.grid(8, 3, (i, j) => { const a = (i / 7) * TAU; const b = (j / 2) * Math.PI * 0.5; const r = size * 0.21 * Math.cos(b); return [x + Math.cos(a) * r, y + Math.sin(a) * r, z + size * (0.02 + 0.22 * Math.sin(b)), i / 9, strip(1, 0.5), 0.65 + 0.40 * (j / 2)]; }, tint, true);
 }
 
 // A frame round an opening w by h, flat on the plane z = 0 and proud along +z.
@@ -83,16 +81,17 @@ export function frame(w, h, kind, leafy = true) {
   const { bands, swell, step, tone = '#FFFFFF', grow = 1 } = FRAMES[kind];
   const out = sheet();
   const far = wide(kind);
+  const per = PER * Math.max(1, grow * 0.8);           // a bigger moulding carries bigger leaves
   const plainTint = new THREE.Color(tone);
   for (const band of bands) {
     const tint = new THREE.Color(band.tone ?? tone);
     const last = band.at.length - 1;
     const shade = (j) => 0.72 + 0.34 * Math.sin(((j + 0.35) / (last + 0.7)) * Math.PI);      // dark where one band meets the next
     if (kind === 'round') {
-      out.grid(33, last + 1, (i, j) => {
-        const a = (i / 32) * TAU;
+      out.grid(29, last + 1, (i, j) => {
+        const a = (i / 28) * TAU;
         const [o, p] = band.at[j].map((v) => v * grow);
-        return [Math.cos(a) * (w / 2 + o), Math.sin(a) * (w / 2 + o), p, (a * (w / 2 + o)) / PER, strip(band.row, j / last), shade(j)];
+        return [Math.cos(a) * (w / 2 + o), Math.sin(a) * (w / 2 + o), p, (a * (w / 2 + o)) / per, strip(band.row, j / last), shade(j)];
       }, tint);
       continue;
     }
@@ -111,17 +110,16 @@ export function frame(w, h, kind, leafy = true) {
         const x = t * (long + o + (Math.abs(t) > 0.999 ? lift : 0));
         const y = deep + o + lift;
         const up = p === 0 ? 0 : p + lift * 0.35;
-        return [x * c + y * s, y * c - x * s, up, (t * long) / PER, strip(band.row, j / last), shade(j)];
+        return [x * c + y * s, y * c - x * s, up, (t * long) / per, strip(band.row, j / last), shade(j)];
       }, tint, true);
     }
   }
   if (swell && leafy) {
-    const size = 0.17 * grow * (kind === 'grand' ? 1.25 : 1);
+    const size = kind === 'grand' ? 0.34 : 0.21;
     const mid = far * 0.60;
-    const z = 0.050 * grow;
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) spray(out, sx * (w / 2 + mid * 0.55), sy * (h / 2 + mid * 0.55), z, Math.atan2(sy, sx), size, plainTint, 1.45, 5);
-    for (const sy of [-1, 1]) spray(out, 0, sy * (h / 2 + mid), z, (sy * Math.PI) / 2, size * 0.85, plainTint, 1.2, 3);
-    for (const sx of [-1, 1]) spray(out, sx * (w / 2 + mid), 0, z, sx > 0 ? 0 : Math.PI, size * 0.85, plainTint, 1.2, 3);
+    const z = 0.074 * grow;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) spray(out, sx * (w / 2 + mid * 0.62), sy * (h / 2 + mid * 0.62), z, Math.atan2(sy, sx), size, plainTint, 1.30, 5);
+    if (kind === 'grand') spray(out, 0, h / 2 + mid, z, Math.PI / 2, size, plainTint, 1.3, 5);
   }
   return out.make();
 }
