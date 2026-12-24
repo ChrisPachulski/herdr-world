@@ -1230,8 +1230,8 @@ export const DOORWAYS = [
   { id: 'well', between: ['console', 'under'], at: down((WELL.head + WELL.foot) / 2, (PIT + UNDER) / 2), span: [2 * (WELL.half + 0.25), 3.0], facing: STAIR + Math.PI },
   { id: 'hall-west', between: ['hall', 'west'], at: [laid(-1.6, -16.4)[0], LEVEL, laid(-1.6, -16.4)[1]], span: TUBE, facing: Math.PI / 2 },
   { id: 'hall-east', between: ['hall', 'east'], at: [laid(1.6, -16.4)[0], LEVEL, laid(1.6, -16.4)[1]], span: TUBE, facing: -Math.PI / 2 },
-  { id: 'west-loop', between: ['west', 'loopWest'], at: [laid(-14, -21)[0], LEVEL, laid(-14, -21)[1]], span: TUBE, facing: 0 },
-  { id: 'east-loop', between: ['east', 'loopEast'], at: [laid(14, -21)[0], LEVEL, laid(14, -21)[1]], span: TUBE, facing: 0 },
+  { id: 'west-loop', between: ['west', 'loopWest'], at: [laid(-14, -22.35)[0], LEVEL, laid(-14, -22.35)[1]], span: TUBE, facing: 0 },   // at the crossing's face, where the one ends and the other begins
+  { id: 'east-loop', between: ['east', 'loopEast'], at: [laid(14, -22.35)[0], LEVEL, laid(14, -22.35)[1]], span: TUBE, facing: 0 },
   { id: 'loop-south-west', between: ['loopWest', 'south'], at: [laid(-1.4, -33.8)[0], LEVEL, laid(-1.4, -33.8)[1]], span: TUBE, facing: -Math.PI / 2 },
   { id: 'loop-south-east', between: ['loopEast', 'south'], at: [laid(1.4, -33.8)[0], LEVEL, laid(1.4, -33.8)[1]], span: TUBE, facing: Math.PI / 2 },
   { id: 'bend-south', between: ['loopEast', 'south'], at: [HALLS.southSpur[0][0], LEVEL, HALLS.southSpur[0][1]], span: TUBE, facing: Math.atan2(HALLS.southSpur[0][0] - HALLS.southSpur[1][0], HALLS.southSpur[0][1] - HALLS.southSpur[1][1]) },
