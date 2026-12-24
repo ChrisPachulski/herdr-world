@@ -83,7 +83,7 @@ float moonlit(vec3 p) {
 // Shade no wall's corner gives: under the balcony, down the passage, up in the roof.
 float hollow(vec3 p) {
   float d = -p.z, k = 1.0;
-  if (p.y < 2.76 && d > 3.0) k *= 1.0 - 0.38 * max(smoothstep(-5.7, -7.3, p.x), smoothstep(11.6, 13.3, d));
+  if (p.y < 2.76 && d > 3.0) k *= 1.0 - 0.2 * max(smoothstep(-5.7, -7.3, p.x), smoothstep(11.6, 13.3, d));
   if (d < 3.0) k *= 0.8;
   return k * (1.0 - 0.45 * smoothstep(5.0, 8.3, p.y));
 }
@@ -142,7 +142,7 @@ function lamps(ctx, own) {
         .replace('float shade = shut.x * shut.y * shut.z;', 'float shade = shut.x * shut.y * shut.z * hollow(vInRoom)' + (how.includes('racks') ? ' * nook(vInRoom)' : '') + ';')
         .replace('outgoingLight += got;', `{ vec3 to = vec3(${f(RIDGE)}, 5.4, -13.3) - vInRoom; float far = length(to); to /= far; got += moon * ${how.includes('iron') ? '0.12' : '0.5'} * (1.0 + 3.0 * flash) * shade * decks(vInRoom, to, far) / (1.0 + 0.12 * far * far) * body * smoothstep(0.0, 0.3, dot(plane, to)) * max(dot(n, to), 0.0); }
           // What the firelit flags throw back up into the racks, and what the lamp in the passage sends back off its boards.
-          { vec3 to = vec3(-3.4, 0.5, -7.6) - vInRoom; float far = length(to); to /= far; got += lampTint[0] * 0.27 / (1.0 + 0.07 * far * far) * shade * body * max((dot(n, to) + 0.4) / 1.4, 0.0); }
+          { vec3 to = vec3(-3.4, 0.5, -7.6) - vInRoom; float far = length(to); to /= far; got += lampTint[0] * (0.27 + 0.13 * smoothstep(-5.6, -7.0, vInRoom.x) * smoothstep(2.9, 2.6, vInRoom.y)) / (1.0 + 0.06 * far * far) * shade * body * max((dot(n, to) + 0.4) / 1.4, 0.0); }
           { vec3 to = vec3(0.0, 1.5, -0.4) - vInRoom; float far = length(to); to /= far; got += lampTint[2] * 0.22 / (1.0 + 0.5 * far * far) * smoothstep(-3.6, -3.0, vInRoom.z) * shade * body * max((dot(n, to) + 0.4) / 1.4, 0.0); }
           got += moon * ${how.includes('iron') ? '0.25' : how.includes('flat') ? '0.62' : '1.0'} * (1.0 + 2.5 * flash) * smoothstep(0.0, 0.15, dot(plane, MOON)) * moonlit(vInRoom) * (body * max(dot(n, MOON), 0.0) + gloss * pow(max(dot(n, normalize(MOON + eye)), 0.0), power) * (0.2 + 1.8 * sharp * sharp));
           ${how === 'floor' ? MIRROR : ''}
@@ -781,7 +781,7 @@ export function build(ctx) {
   ///////////////
   // The racks
   ///////////////
-  const boots = shoes((m) => lit(m, 'racks'), { places: [10, 28] });
+  const boots = shoes((m) => lit(m, 'racks'), { places: [10, 27] });
   const card = canvasTex(128, 128, (pen, S) => {
     pen.fillStyle = '#DAD2C6';
     pen.fillRect(0, 0, S, S);
