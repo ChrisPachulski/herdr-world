@@ -680,7 +680,8 @@ const FURNISHED = {
     ...[-1, 1].flatMap((s) => [[s * 1.11, 1.2, 0.15, 0.35], [s * 1.11, 2.0, 0.14, 0.3]]),   // the cabinets, the shelves over
   ],
   bathroom: [[0, -0.2, 0.78, 0.2], [1.07, 1.3, 0.2], [-1.17, 1.8, 0.1, 0.4]],              // the bath, the basin, the towel rail
-  reconfiguration: [[0, -0.25, 0.29]],                                                      // the plinth and its rings
+  reconfiguration: [[0, -1.65, 0.95], [-1.45, 1.55, 0.52], [1.92, 1.95, 0.28, 1.0], [1.32, 0.5, 0.5, 0.06]],  // the tree and its low pods, the model's table, the workbench, the drawing's rods
+  glass: [[-1.1, -0.55, 0.3, 0.35]],                                                        // the spyglass by the gate
   laundry: [[-1.09, 1.45, 0.19, 0.65], [1.0, -0.4, 0.2], [1.09, 1.2, 0.17, 0.55]],         // the machines, the basket, the ironing board
   starcharts: [[0, -0.25, 0.65, 0.28], ...[-1, 1].map((s) => [s * 1.09, 1.5, 0.14, 0.9])], // the chart table and orrery, the racks
   observatory: [[0.8, 1.45, 0.27, 0.47]],                                                  // the telescope, over its legs' spread
