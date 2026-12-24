@@ -136,7 +136,7 @@ function plaque(into, points, z0, z1, c, look) {
 const oblong = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 
 // A rivet's domed head: a fan whose edge looks outward and whose middle looks at the eye.
-function rivet(into, x, y, z, r, look, sides = 8) {
+function rivet(into, x, y, z, r, look, sides = 7) {
   const top = { p: [x, y, z + r * 0.62], n: [0, 0, 1], rub: 0.95 };
   const rim = (j) => { const a = (j / sides) * TAU; return { p: [x + r * Math.cos(a), y + r * Math.sin(a), z], n: [Math.cos(a) * 1.5, Math.sin(a) * 1.5, 0.5], rub: 0.25 }; };
   for (let j = 0; j < sides; j += 1) into.tri(top, rim(j), rim(j + 1), look);
@@ -746,12 +746,12 @@ function waves(b) {
 // Architectural reconfiguration's: circles in circles, the ship's writing, two of them turning.
 function writing(b) {
   const [x, y] = [-0.05, 0.78];
-  turned(b.cast, x, y, 34, [[0.262, 0.04, 0.1], [0.256, 0.056, 0.9], [0.24, 0.056, 0.7], [0.234, 0.04, 0.1]], METAL.nickel);
+  turned(b.cast, x, y, 36, [[0.262, 0.04, 0.1], [0.256, 0.056, 0.9], [0.24, 0.056, 0.7], [0.234, 0.04, 0.1]], METAL.nickel);
   b.dark(circle(x, y, 24, 0.262).map((s) => s.p), 0.22);
   for (const [r, wide, others, rate] of [[0.2, 0.012, [[0.62, 0.058], [2.7, 0.036], [4.5, 0.074]], 0.16], [0.095, 0.01, [[1.2, 0.03], [3.9, 0.042]], -0.31]]) {
     const own = b.turning(x, y, rate);
-    turned(own, x, y, 26, [[r, 0.044, 0.2], [r - wide / 2, 0.062, 1], [r - wide, 0.044, 0.2]], METAL.nickel);
-    for (const [a, s] of others) turned(own, x + Math.cos(a) * (r - s * 0.72), y + Math.sin(a) * (r - s * 0.72), 14, [[s, 0.044, 0.2], [s - 0.005, 0.066, 1], [s - 0.01, 0.044, 0.2]], METAL.brass);
+    turned(own, x, y, 32, [[r, 0.044, 0.2], [r - wide / 2, 0.062, 1], [r - wide, 0.044, 0.2]], METAL.nickel);
+    for (const [a, s] of others) turned(own, x + Math.cos(a) * (r - s * 0.72), y + Math.sin(a) * (r - s * 0.72), 12, [[s, 0.044, 0.2], [s - 0.005, 0.066, 1], [s - 0.01, 0.044, 0.2]], METAL.brass);
   }
 }
 
@@ -875,19 +875,19 @@ function boots(b) {
 // Star charts': the worlds of somewhere on their rings, going round.
 function orrery(b) {
   const [x, y] = [-0.05, 0.76];
-  turned(b.cast, x, y, 20, [[0.05, 0.04, 0.1], [0.045, 0.058, 0.8], [0.026, 0.072, 1], [0, 0.076, 1]], METAL.gilt);
+  turned(b.cast, x, y, 16, [[0.05, 0.04, 0.1], [0.045, 0.058, 0.8], [0.026, 0.072, 1], [0, 0.076, 1]], METAL.gilt);
   for (let k = 0; k < 10; k += 1) {
     const a = (k / 10) * TAU;
     const at = (d, s, rub) => ({ p: [x + Math.cos(a) * d - Math.sin(a) * s, y + Math.sin(a) * d + Math.cos(a) * s, 0.05], n: [-Math.sin(a) * s * 40, Math.cos(a) * s * 40, 1], rub });
     b.cast.tri(at(0.048, -0.008, 0.6), at(0.048, 0.008, 0.6), at(k % 2 ? 0.07 : 0.085, 0, 1), METAL.gilt);
   }
   for (const [r, size, colour, start, rate, moon] of [[0.125, 0.017, '#D88A50', 0.4, 0.42, 0], [0.185, 0.024, '#5AA8C0', 2.6, 0.25, 1], [0.252, 0.03, '#D8C890', 4.4, 0.14, 0]]) {
-    turned(b.cast, x, y, 26, [[r + 0.005, 0.041, 0.2], [r, 0.049, 1], [r - 0.005, 0.041, 0.2]], METAL.gilt);
+    turned(b.cast, x, y, 34, [[r + 0.005, 0.041, 0.2], [r, 0.049, 1], [r - 0.005, 0.041, 0.2]], METAL.gilt);
     const own = b.turning(x, y, rate);
     const [px, py] = [x + r * Math.cos(start), y + r * Math.sin(start)];
     turned(own, px, py, 12, [[size, 0.052, 0.3], [size * 0.72, 0.052 + size * 0.6, 0.5], [0, 0.052 + size * 0.85, 0.6]], paint(colour, 0.25));
     if (!moon) continue;
-    turned(own, px, py, 18, [[size + 0.014, 0.056, 0.4], [size + 0.005, 0.058, 0.9]], METAL.gilt);
+    turned(own, px, py, 12, [[size + 0.014, 0.056, 0.4], [size + 0.005, 0.058, 0.9]], METAL.gilt);
   }
   b.dark(circle(x, y, 24, 0.252).map((s) => s.p), 0.1);
   b.dark(circle(x, y, 14, 0.05).map((s) => s.p));
@@ -963,7 +963,7 @@ function planking(into, w, count, top, seed) {
     }
     for (const [x, s] of [[x0, -1], [x1, 1]]) {
       for (const [z0, z1, n] of [[proud, FRONT - 0.01, 0.8], [0, 0.007, -0.8]]) {
-        const at = (px, y, z) => ({ p: [px, y, z], n: [s * 0.75, 0, n], ink: n > 0 ? worn : own, rub });
+        const at = (px, y, z) => ({ p: [px, y, z], n: [s * 0.75, 0, n], ink: n > 0 ? worn : own.map((v) => v * 0.3), rub });
         into.quad(at(x - s * c, 0.016, z0), at(x, 0.016, z1), at(x, top(x), z1), at(x - s * c, top(x - s * c), z0), {});
       }
     }
@@ -1180,7 +1180,7 @@ function roundelOf(b, leaf, light, look) {
   const metalled = look.wooden ? look.metal : look.ring ?? look.metal;
   turned(b.cast, 0, eye, 36, [[r + 0.066, FRONT, 0.05], [r + 0.052, 0.054, 0.85], [r + 0.032, 0.055, 0.3], [r + 0.014, 0.077, 1], [r - 0.007, 0.056, 0.15]], metalled);
   b.dark(circle(0, eye, 32, r + 0.066).map((s) => s.p));
-  for (let k = 0; k < 8; k += 1) { const a = ((k + 0.5) / 8) * TAU; rivet(b.cast, (r + 0.041) * Math.cos(a), eye + (r + 0.041) * Math.sin(a), 0.054, 0.009, metalled, 7); }
+  for (let k = 0; k < 8; k += 1) { const a = ((k + 0.5) / 8) * TAU; rivet(b.cast, (r + 0.041) * Math.cos(a), eye + (r + 0.041) * Math.sin(a), 0.054, 0.009, metalled, 6); }
   const other = behind(b.cast);
   turned(other, 0, eye, 22, [[r + 0.026, FRONT, 0.2], [r - 0.006, 0.05, 0.9]], metalled);
   const glass = bench();
@@ -1355,16 +1355,16 @@ export function framed(into, w, t, look, z = 0, own = true) {
   moulding(into, path, section.map(([o, h, rub]) => [o, h + z, rub]), look);
   const r = w / 2 + 0.105;
   const spring = t - w / 2;
-  for (const y of [0.3, 0.62, 0.94, 1.26, 1.58].filter((v) => v < spring - 0.05)) for (const s of [-1, 1]) rivet(into, s * r, y, 0.1022 + z, 0.0125, look, 7);
+  for (const y of [0.3, 0.62, 0.94, 1.26, 1.58].filter((v) => v < spring - 0.05)) for (const s of [-1, 1]) rivet(into, s * r, y, 0.1022 + z, 0.0125, look, 6);
   const count = Math.round((r * Math.PI) / 0.24);
-  for (let k = 0; k <= count; k += 1) { const a = (k / count) * Math.PI; if (Math.abs(a - Math.PI / 2) > 0.14) rivet(into, r * Math.cos(a), spring + r * Math.sin(a), 0.1022 + z, 0.0125, look, 7); }
+  for (let k = 0; k <= count; k += 1) { const a = (k / count) * Math.PI; if (Math.abs(a - Math.PI / 2) > 0.14) rivet(into, r * Math.cos(a), spring + r * Math.sin(a), 0.1022 + z, 0.0125, look, 6); }
   for (const s of [-1, 1]) {
     const [x0, x1] = [w / 2 - 0.012, w / 2 + 0.146].map((v) => v * s);
     plaque(into, oblong(Math.min(x0, x1), Math.max(x0, x1), 0, 0.17), z, 0.12 + z, 0.012, look);
     if (own) plaque(into, oblong(Math.min(x0, x1) - 0.004, Math.max(x0, x1) + 0.004, 0, 0.055), z, 0.134 + z, 0.01, look);
   }
   plaque(into, [[-0.045, t - 0.022], [0.045, t - 0.022], [0.066, t + 0.152], [-0.066, t + 0.152]], z, 0.13 + z, 0.012, look);
-  if (own) turned(into, 0, t + 0.07, 12, [[0.032, 0.129 + z, 0.1], [0.026, 0.142 + z, 0.95], [0, 0.149 + z, 1]], look);
+  if (own) turned(into, 0, t + 0.07, 10, [[0.032, 0.129 + z, 0.1], [0.026, 0.142 + z, 0.95], [0, 0.149 + z, 1]], look);
 }
 
 // The doorway's head as its room sees it: the corners over the arch filled in.
@@ -1420,7 +1420,7 @@ function edged(into, { half, lintel, roof }, look) {
 // The light a door's roundel throws on the floor before it, and, as the door opens, the light of its
 // room let out over the threshold: added to the floor's own worn surface ('ground', its picture and
 // how many metres that covers), so it falls on the scuffs that are there.
-function fallen(light, own, inside, ground) {
+function fallen(light, w, own, inside, ground) {
   const material = new THREE.ShaderMaterial({
     uniforms: { ...light, own: { value: own }, inside: { value: inside }, floorMap: { value: ground?.map ?? null }, burn: { value: 1 } },
     defines: ground?.map ? { FLOORED: ground.per.toFixed(2) } : {},
@@ -1439,8 +1439,8 @@ function fallen(light, own, inside, ground) {
         pool *= smoothstep(-0.05, 0.4, way.z) * smoothstep(1.7, 0.55, way.z) * smoothstep(1.0, 0.45, abs(way.x));
         // The room's comes low through the doorway, spreading, soft at its edges.
         float wide = size.x * 0.92 + 0.34 * max(vAt.z, 0.0);
-        float spill = smoothstep(wide + 0.12, wide - 0.2, abs(vAt.x)) * smoothstep(1.7, 0.1, vAt.z) * 1.3;
-        gl_FragColor = vec4(ground * (own * pool * 3.2 * (1.0 - size.z) * burn + inside * spill * size.z), 1.0);
+        float spill = smoothstep(wide + 0.2, wide - 0.35, abs(vAt.x)) * pow(smoothstep(1.75, 0.0, vAt.z), 1.5) * 1.3;
+        gl_FragColor = vec4(ground * (own * 3.3 * (1.0 - exp(-1.15 * pool)) * (1.0 - size.z) * burn + inside * spill * size.z), 1.0);
         #include <colorspace_fragment>
       }`,
     transparent: true,
@@ -1451,15 +1451,17 @@ function fallen(light, own, inside, ground) {
     polygonOffsetUnits: -3,
     toneMapped: false,
   });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.75).rotateX(-Math.PI / 2).translate(0, 0.016, FACED + 0.02 + 0.875), material);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w + 1.7, 1.75).rotateX(-Math.PI / 2).translate(0, 0.016, FACED + 0.02 + 0.875), material);
   mesh.renderOrder = 3;
   return mesh;
 }
 
-// The frame alone, round a way through with leaves of its room's own or none.
-export function surround(parent, { w, t, base, tint, lamps, far }) {
+// The frame alone, round a way through with leaves of its room's own or none, `deep` through the wall.
+export function surround(parent, { w, t, base, tint, lamps, far, deep = 0.32 }) {
   const into = bench();
   framed(into, w, t, METAL.bronze, 0, false);
+  // Its reveal, lined with timber as far back as the leaves hang.
+  moulding(into, doorway(w, t), [[-0.012, FACED - deep, 0.3], [-0.012, 0.004, 0.55]], oak('#5E4030'));
   const light = {
     size: { value: new THREE.Vector4(w / 2, t, 0, far) }, tint: { value: tint.clone() }, within: { value: tint.clone() },
     lampAt: { value: [0, 1].map((k) => new THREE.Vector3(...(lamps[k] ?? [0, 2.7, 2.2]))) }, lampOn: { value: [1, lamps[1] ? 0.7 : 0] },
@@ -1517,7 +1519,7 @@ export function hang(parent, { id, name, w, t, base, tint, lamps, far, side = nu
   lintelled(frame, w, t, look.frame);
   if (side) edged(frame, side, look.frame);
   frame.done(still, lit(light, 'cast', null, true));
-  const pool = fallen(light, glow, new THREE.Color(look.within), ground);
+  const pool = fallen(light, w, glow, new THREE.Color(look.within), ground);
   still.add(pool);
 
   const [wood, cast] = [bench(), bench()];
