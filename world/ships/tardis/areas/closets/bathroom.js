@@ -646,7 +646,7 @@ export function build(ctx) {
   let mirror;
   if (LOW) {
     mirror = new THREE.Mesh(new THREE.ShapeGeometry(shape, 8), light(std('#A8B0A8', { rough: 0.1, metal: 0.6, flat: false, emissive: '#4A3020', ei: 0.5 })));
-  } else mirror = looking(shape, GLASS, { px: 640, reach: 5 });
+  } else mirror = looking(shape, GLASS, { px: 800, reach: 5 });
   mirror.position.set(...on(0, mirrorY, 0.022));
   mirror.rotation.y = toWall;
   mirror.name = 'bathroom-mirror';
