@@ -12,6 +12,7 @@ import { TAU, FACE, heap, gallifreyan } from '../kit.js';
 import { LEVEL, POOL, DOORWAYS, BATH, BOARD, MOUNT, LADDERS, PLAN, tollAt } from '../plan.js';
 import { dice, arched, PASS } from './library.js';
 import { metal, shadeRoom, plain } from '../worn.js';
+import { relief } from '../../../../storyboard/shipkit.js';
 import { loadProp, placed } from '../props/props.js';
 
 const [CX, CZ] = POOL.at;
@@ -67,6 +68,101 @@ function tiles(across, colors, grout, seed) {
       }
     }
   };
+}
+
+// The walls' glazed tiles: cream, each its own firing, its glaze pooled darker toward its edges, a
+// lit bevel along its top and left and a shaded one below, in a sunk warm-grey grout.
+function drawGlazed(across, seed) {
+  const fired = ['#EFE6D2', '#E9DEC6', '#F3ECDC', '#E4D8BE', '#EDE4D4', '#E2DCCB'];
+  return (pen, w, h) => {
+    const rand = dice(seed);
+    const s = w / across;
+    pen.fillStyle = '#8E7E66';
+    pen.fillRect(0, 0, w, h);
+    for (let r = 0; r < across; r += 1) {
+      for (let c = 0; c < across; c += 1) {
+        const x = c * s + 1.5;
+        const y = r * s + 1.5;
+        const side = s - 3;
+        pen.fillStyle = fired[Math.floor(rand() * fired.length)];
+        pen.fillRect(x, y, side, side);
+        const pool = pen.createRadialGradient(x + side * 0.45, y + side * 0.4, side * 0.1, x + side / 2, y + side / 2, side * 0.75);
+        pool.addColorStop(0, 'rgba(255,252,242,0.32)');
+        pool.addColorStop(0.6, 'rgba(255,250,236,0)');
+        pool.addColorStop(1, 'rgba(120,86,48,0.3)');
+        pen.fillStyle = pool;
+        pen.fillRect(x, y, side, side);
+        pen.fillStyle = 'rgba(255,255,250,0.6)';
+        pen.fillRect(x, y, side, 2);
+        pen.fillRect(x, y, 2, side);
+        pen.fillStyle = 'rgba(96,68,40,0.4)';
+        pen.fillRect(x, y + side - 2, side, 2);
+        pen.fillRect(x + side - 2, y, 2, side);
+      }
+    }
+  };
+}
+// A pilaster's shaft: cream marble, veined, cut with five flutes down its length. `deep` draws the
+// same flutes as a height, for its relief.
+function drawShaft(deep) {
+  return (pen, w, h) => {
+    pen.fillStyle = deep ? 'rgb(190,190,190)' : '#F2ECDF';
+    pen.fillRect(0, 0, w, h);
+    const rand = dice(67);
+    if (!deep) {
+      for (let k = 0; k < 26; k += 1) {
+        let x = rand() * w;
+        let y = rand() * h;
+        pen.strokeStyle = `rgba(${rand() < 0.6 ? '150,122,92' : '120,132,128'},${(0.12 + rand() * 0.22).toFixed(2)})`;
+        pen.lineWidth = 0.6 + rand() * 1.8;
+        pen.beginPath();
+        pen.moveTo(x, y);
+        for (let i = 0; i < 9; i += 1) { x += (rand() - 0.5) * w * 0.3; y += h * 0.022; pen.lineTo(x, y); }
+        pen.stroke();
+      }
+    }
+    const pitch = (w * 0.84) / 5;
+    for (let k = 0; k < 5; k += 1) {
+      const x = w * 0.08 + pitch * (k + 0.14);
+      const wide = pitch * 0.72;
+      const cut = pen.createLinearGradient(x, 0, x + wide, 0);
+      const inks = deep ? ['rgb(150,150,150)', 'rgb(60,60,60)', 'rgb(150,150,150)'] : ['rgba(74,48,26,0.62)', 'rgba(120,88,56,0.22)', 'rgba(255,250,236,0.5)'];
+      inks.forEach((ink, i) => cut.addColorStop(i / 2, ink));
+      pen.fillStyle = cut;
+      pen.fillRect(x, h * 0.085, wide, h * 0.85);
+    }
+  };
+}
+
+// The height of square tiles `across` to the picture as a normal map: each a low pillow tipped a
+// little its own way, as laid by hand, in a sunk grout. Null where there is no canvas.
+function tileRelief(across, size, seed, strength) {
+  if (plain) return null;
+  const drawn = canvasTex(size, size, (pen, w, h) => {
+    const rand = dice(seed);
+    const s = w / across;
+    pen.fillStyle = 'rgb(70,70,70)';
+    pen.fillRect(0, 0, w, h);
+    for (let r = 0; r < across; r += 1) {
+      for (let c = 0; c < across; c += 1) {
+        const x = c * s;
+        const y = r * s;
+        const a = rand() * TAU;
+        const tip = pen.createLinearGradient(x + s / 2 - Math.cos(a) * s / 2, y + s / 2 - Math.sin(a) * s / 2, x + s / 2 + Math.cos(a) * s / 2, y + s / 2 + Math.sin(a) * s / 2);
+        tip.addColorStop(0, 'rgb(168,168,168)');
+        tip.addColorStop(1, 'rgb(188,188,188)');
+        for (const [inset, ink] of [[1.5, 'rgb(130,130,130)'], [3, tip]]) {
+          pen.fillStyle = ink;
+          pen.fillRect(x + inset, y + inset, s - 2 * inset, s - 2 * inset);
+        }
+      }
+    }
+  });
+  const normal = drawn.image?.getContext ? relief(drawn.image, { strength, wrap: true }) : null;
+  if (!normal) return null;
+  normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
+  normal.anisotropy = 8;
+  return normal;
 }
 
 // The deck's tiles: half-metre squares of warm cream stone, clouded and veined, with dark grout (the target).
@@ -701,13 +797,22 @@ function causticMaterial() {
         vec2 span = (water.zw - water.xy) * 0.5;
         float away = length(max(abs(seen.xz - mid) - span, 0.0));
         float strength = under ? 1.1 : 0.2 * exp(-away * 0.3) * smoothstep(surface + 0.4, surface + 2.5, seen.y) * (0.15 + 0.85 * smoothstep(${(SPRING - 0.3).toFixed(3)}, ${(SPRING + 0.4).toFixed(3)}, seen.y));   // on the vault, barely on the tiled walls (the target)
-        // Brightest round the lights under the water.
-        if (under) for (int i = 0; i < 6; i++) { vec3 d = seen - lamps[i]; strength *= 1.0 + 0.4 * exp(-dot(d, d) / 0.6); }
+        // On the tiled walls the net itself, finer, thrown up off the water: strongest low down and
+        // nearest the pool, gone by the cornice.
+        if (!under) {
+          float onWall = 1.0 - smoothstep(${(SPRING - 0.5).toFixed(3)}, ${SPRING.toFixed(3)}, seen.y);
+          if (onWall > 0.0) lit = lit * strength + onWall * net(plane * vec2(1.25, 1.7), time * 0.7, 0.13) * 0.42 * exp(-away * 0.16) * exp(-(seen.y - surface) * 0.42);
+          else lit *= strength;
+          strength = 1.0;
+        }
+        // Brightest round the lights under the water, and the tiles there lit by them.
+        float pool = 0.0;
+        if (under) for (int i = 0; i < 6; i++) { vec3 d = seen - lamps[i]; float close = exp(-dot(d, d) / 1.3); strength *= 1.0 + 0.7 * close; pool += close; }
         // Warmer where the pilasters' lamps are: near a long wall, at a pilaster.
         float wall = exp(-pow(min(seen.z - ${Z0.toFixed(3)}, ${Z1.toFixed(3)} - seen.z) / 2.2, 2.0));
         float post = 1.0 - smoothstep(0.4, 1.4, abs(mod(seen.x - ${(RIBS[0] - (RIBS[1] - RIBS[0]) / 2).toFixed(3)}, ${(RIBS[1] - RIBS[0]).toFixed(3)}) - ${((RIBS[1] - RIBS[0]) / 2).toFixed(3)}));
         vec3 tone = mix(under ? vec3(0.62, 0.92, 1.0) : vec3(0.68, 0.95, 0.95), vec3(1.0, 0.82, 0.55), under ? 0.0 : 0.75 * wall * post);
-        gl_FragColor = vec4(tone * lit * strength * bright, 1.0);
+        gl_FragColor = vec4((tone * lit * strength + vec3(0.55, 0.62, 0.36) * pool * 0.45) * bright, 1.0);
       }
     `,
     transparent: true,
@@ -835,7 +940,7 @@ function hall(room, pile, glare, m) {
         continue;
       }
       // A cream pilaster 36 cm wide, its capital and its base each moulded in three steps (the target).
-      pile.put(m.pilaster, CUBE, [x, (LEVEL + SPRING) / 2, z + n * 0.08], [0, 0, 0], [0.36, SPRING - LEVEL, 0.16]);
+      pile.put(m.shaft, CUBE, [x, (LEVEL + SPRING) / 2, z + n * 0.08], [0, 0, 0], [0.36, SPRING - LEVEL, 0.16]);
       for (const [y, w, d] of [[SPRING - 0.035, 0.52, 0.27], [SPRING - 0.1, 0.46, 0.23], [SPRING - 0.15, 0.41, 0.2], [LEVEL + 0.05, 0.52, 0.27], [LEVEL + 0.16, 0.46, 0.23], [LEVEL + 0.235, 0.41, 0.2]]) {
         const tall = y > SPRING - 0.05 || y < LEVEL + 0.06 ? 0.07 : 0.06;
         pile.put(m.pilaster, CUBE, [x, y, z + n * d / 2], [0, 0, 0], [w, y < LEVEL + 0.1 ? 0.1 : y < LEVEL + 0.2 ? 0.12 : tall, d]);
@@ -1125,19 +1230,20 @@ export function build({ scene, zones, mats }) {
   const room = zones.pool;
   const m = {
     ...mats,
-    tile: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, tiles(8, ['#E6DFCE', '#E2DAC8', '#E8E2D2', '#E0D8C6'], '#D4CCBA', 3)), roughness: 0.3, side: THREE.DoubleSide }),
+    tile: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, drawGlazed(8, 3)), roughness: 0.3, side: THREE.DoubleSide }),
     pooltile: new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, tiles(5, ['#5EBCB6', '#68C2BC', '#56B4AE', '#72C8C2'], '#2E7E78', 9)), roughness: 0.3, emissive: '#0A4A44', emissiveIntensity: 0.5 }),   // turquoise
     deck: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, drawDeck), roughness: 0.5 }),
     frieze: new THREE.MeshStandardMaterial({ map: canvasTex(512, 64, drawFrieze), roughness: 0.3 }),
     stone: std('#E2D8C2', { rough: 0.5 }),
-    pilaster: std('#ECEAE6', { rough: 0.6, emissive: '#1A1814', ei: 1 }),   // pale cream stone, lit by the lamp on it (the target)
+    pilaster: std('#F4F2EE', { rough: 0.35, emissive: '#3A342A', ei: 1 }),   // pale cream stone, lit by the lamp on it (the target)
+    shaft: new THREE.MeshStandardMaterial({ map: canvasTex(128, 1024, drawShaft(false)), roughness: 0.28, emissive: '#FFF4E4', emissiveIntensity: 0.2 }),   // polished marble, fluted
     nose: std('#E8D8BC', { rough: 0.2, emissive: '#3A3020', ei: 1 }),
     coping: new THREE.MeshStandardMaterial({ map: canvasTex(256, 128, drawCoping), roughness: 0.12, metalness: 0.05 }),
-    mosaic: new THREE.MeshStandardMaterial({ map: canvasTex(64, 64, tiles(1, ['#3E6E74'], '#2C5056', 41)), roughness: 0.12, emissive: '#142A2E', emissiveIntensity: 1 }),   // one even muted teal, in the deck's quarter-metre tiles (the target)
-    plaster: std('#84948A', { rough: 0.9, flat: false, emissive: '#22302A', ei: 1 }),   // teal-green all over, never black between the light off the water (the target)
+    mosaic: new THREE.MeshStandardMaterial({ map: canvasTex(64, 64, tiles(2, ['#2F8C8A', '#2A7E80', '#38989A'], '#16383C', 41)), roughness: 0.12, emissive: '#1C4A4A', emissiveIntensity: 1 }),   // glazed teal, two tiles to each of the deck's quarter metres
+    plaster: std('#8FA89E', { rough: 0.6, flat: false, emissive: '#26443E', ei: 1 }),   // teal-green all over, never black between the light off the water (the target)
     reveal: std('#E2D8C2', { rough: 0.5, side: THREE.DoubleSide }),
-    green: std('#1E5A50', { rough: 0.3 }),
-    cornice: std('#365A4C', { rough: 0.5, emissive: '#0C1C16', ei: 1 }),   // the cornice's dull dark green-grey, dark but not black under the vault (the target)
+    green: std('#23806C', { rough: 0.16, emissive: '#0C3A30', ei: 1 }),   // bottle-green glaze, lit enough to show its colour at the foot of the walls
+    cornice: std('#3A7A66', { rough: 0.25, emissive: '#123A2E', ei: 1 }),   // the cornice's green glaze, darker than the tiles but never black under the vault
     lane: std('#14306A', { rough: 0.4 }),
     underlamp: lens(),    // warm yellow, drawn after the water so its green does not cool it (the target)
     halo: new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, drawHalo), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
@@ -1172,14 +1278,26 @@ export function build({ scene, zones, mats }) {
   // grout and dry patches duller; the tiled walls and the stone a little grimed, the plaster vault
   // stained. Worn, the room's shade takes them all.
   m.deck.roughness = 0.14;
-  m.coping.color.set('#E4ECF2');                   // the coping's stone as the deck's: cream, not orange, under the warm lamps (the target)
+  m.coping.color.set('#CFE0F4');                   // the coping's stone as the deck's: cream, not orange, under the warm lamps (the target)
   m.deck.color.set('#D6DEEA');                     // pale cream stone (its warmth is the tiles' own)
   m.deck.emissive.set('#46423A');                  // and the warm light it holds from the lamps, so the deck reads light (the target)
   metal(m.deck, { scale: 1.4, grime: 0.2, chips: 0, relief: 0, spread: 0.35, dirt: '#8A806E', mirror: 0.0, room: 'room' });   // pale cream tile, wet
-  m.tile.roughness = 0.22;
+  m.shaft.emissiveMap = m.shaft.map;
+  if (!plain) {
+    const cut = canvasTex(128, 1024, drawShaft(true));
+    m.shaft.normalMap = cut.image?.getContext ? relief(cut.image, { strength: 1.5, wrap: true }) : null;
+  }
+  m.coping.emissiveMap = m.coping.map;             // the coping's own stone as low light, so it stays cream beside the water
+  m.coping.emissive.set('#E8F2FF');
+  m.coping.emissiveIntensity = 0.16;
+  m.deck.normalMap = tileRelief(4, 512, 37, 1.6);
+  m.tile.roughness = 0.14;
   m.tile.color.set('#F4F2EE');                     // cream under the warm lamps (the target)
-  m.tile.emissive.set('#2E2820');                  // and lifted to the target's lightness
-  metal(m.tile, { scale: 1.6, grime: 0.45, chips: 0, relief: 0.15, spread: 0.2, dirt: '#5A4A30', mirror: 0.25, room: 'room' });
+  m.tile.normalMap = tileRelief(8, 512, 53, 2.2);   // each tile catches the lamps its own way
+  m.tile.emissiveMap = m.tile.map;                 // lit a little by its own colour, so grout and glaze hold in the shade
+  m.tile.emissive.set('#FFF2E0');
+  m.tile.emissiveIntensity = 0.13;
+  metal(m.tile, { scale: 1.6, grime: 0.2, chips: 0, relief: 0.08, spread: 0.12, dirt: '#7A6648', mirror: 0.45, room: 'room' });
   metal(m.stone, { scale: 2, grime: 0.5, chips: 0.01, relief: 0.2, bare: '#F0E8D8', dirt: '#5A4A30' });
   metal(m.plaster, { scale: 0.8, grime: 0.3, chips: 0, relief: 0.2, dirt: '#4A3E2A' });
   const pile = heap(room);
