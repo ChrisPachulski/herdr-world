@@ -1027,6 +1027,24 @@ test('each room behind a sonic door has at most 60,000 triangles', async () => {
   }
 });
 
+test('the shaft and the rooms that stand in its space are never drawn together', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const { controls: doors, idle } = await import('./areas/corridors.js');
+  const inner = spec.interior.build(new THREE.Scene());
+  const parts = inner.corridors;
+  parts.tool = true;
+  parts.zone = 'west';
+  const room = parts.rooms['tardis-door-observatory'].room.group;
+  assert.ok(parts.shaft.visible && !room.visible, 'shut: the shaft alone');
+  doors.find((control) => control.id === 'door-observatory').move(1, parts, { count: 1 });
+  assert.ok(!parts.shaft.visible && room.visible, 'open, from the corridor: the room alone');
+  idle(1, parts, { zone: 'hall' }, inner);
+  assert.ok(parts.shaft.visible && !room.visible, 'from the hub: the shaft alone');
+  idle(2, parts, { zone: 'west' }, inner);
+  assert.ok(!parts.shaft.visible && room.visible);
+  LATCH.observatory = 0;
+});
+
 // The brass plates over the crossings' mouths are read whole: from where one stands facing them, no
 // rib, vault or lamp comes between the eye and any corner of a plate.
 test('every name over a corridor mouth is seen whole by whoever faces it', async () => {
