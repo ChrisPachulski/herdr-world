@@ -209,12 +209,13 @@ const sheet = (w, h, step = 0.8) => {
 };
 // A surface from a grid of points: at(i, j) gives { p, uv, more }, rows by across, closed round where `round`.
 function woven(rows, across, at, round = false) {
-  const position = [], uv = [], more = [], index = [];
+  const position = [], uv = [], more = [], dim = [], index = [];
   for (let i = 0; i <= rows; i += 1) for (let j = 0; j <= across; j += 1) {
-    const { p, uv: u, more: m = [0, 0] } = at(i, j);
+    const { p, uv: u, more: m = [0, 0], dim: dark = 1 } = at(i, j);
     position.push(...p);
     uv.push(...u);
     more.push(...m);
+    dim.push(dark);
     if (i < rows && j < across) {
       const a = i * (across + 1) + j, b = a + across + 1;
       index.push(a, a + 1, b, b, a + 1, b + 1);
@@ -224,6 +225,7 @@ function woven(rows, across, at, round = false) {
   made.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   made.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   made.setAttribute('more', new THREE.Float32BufferAttribute(more, 2));
+  made.setAttribute('dim', new THREE.Float32BufferAttribute(dim, 1));
   made.setIndex(index);
   const slope = new Float32Array(position.length);
   for (let k = 0; k < index.length; k += 3) {
@@ -363,11 +365,12 @@ export function build(ctx) {
     const by = (cx, cz, hx, hz, w) => ease(-0.05, w, Math.hypot(Math.max(0, Math.abs(x - cx) - hx), Math.max(0, Math.abs(z - cz) - hz)));
     let kept = near(x - TX, z - TZ, 1.25, 0.75) * by(-3.55, -3.85, 0.3, 1.0, 0.5) * by(-2.15, -6.35, 0.45, 0.45, 0.5) * by(1.1, -8.9, 3.6, 0.6, 0.7);
     kept *= ease(-0.1, 0.55, Math.min(x + 4, 6 - x, -0.5 - z, z + 9.5));
+    for (const d of [2.1, 5.45, 7.65]) kept *= 0.35 + 0.65 * ease(0.55, 1.15, Math.hypot(x + 4, (z + d) * 0.85));
     for (let s = SHUT; s < LONG; s += 0.4) { const p = inner(s, 0, 0); kept = Math.min(kept, ease(0.45, 1.25, Math.hypot(x - p[0], z - p[2]))); }
     return 0.12 + 0.88 * kept;
   };
   const ground = layLight(-DROP, [LOWER.x[0], -LOWER.d[1]], [LOWER.x[1], -LOWER.d[0]], plain ? 0.14 : 0.1, rootShade);
-  const gallery = layLight(0, [UPPER.x[0], -UPPER.d[1]], [EDGE.right + 0.6, -UPPER.d[0]], plain ? 0.12 : 0.08, (x, z) => 0.2 + 0.8 * ease(-0.08, 0.4, Math.min(x + 3.5, -0.5 - z, z + 5)) * ease(0.25, 0.75, Math.hypot(x + 2.86, z + 4.3)));
+  const gallery = layLight(0, [UPPER.x[0], -UPPER.d[1]], [EDGE.right + 0.6, -UPPER.d[0]], plain ? 0.12 : 0.08, (x, z) => 0.2 + 0.8 * ease(-0.08, 0.4, Math.min(x + 3.5, -0.5 - z, z + 5)) * ease(0.25, 0.75, Math.hypot(x + 2.86, z + 4.3)) * (0.4 + 0.6 * ease(0.25, 0.7, Math.hypot(x + 3.5, (z + 2.62) * 0.8))));
   const wide = LOWER.x[1] - LOWER.x[0], long = LOWER.d[1] - LOWER.d[0];
   const inlay = channels(wide, long);
   F.floor = finish({ skin: cloth.stone, tile: 2.2, relief: 0.8, map: inlay.map, glowmap: inlay.glow, over: [1 / wide, 1 / long], laid: ground, mirror: true });
@@ -563,7 +566,7 @@ function shellOf(ctx, { S, F, pile }) {
     const fold = 0.42 - 0.1 * toe + (0.68 + 0.1 * toe) * ridge ** 0.8;
     const side = Math.cos(a) * wide_ * (1 + (1.5 + 1.3 * ridge) * toe + 1.5 * crown) * (1 + 0.2 * Math.sin(y * 4.3 + seed + (a > 1.6 ? 2 : 0)) + 0.09 * Math.sin(y * 9.1 + seed * 3)) + 0.07 * Math.sin(y * 1.4 + seed);
     const out = Math.sin(a) ** 0.75 * out_ * fold * (1 + 1.3 * toe + crown) * (1 + bold * ease(low + 1.9, low + 3, y)) * (1 + 0.1 * Math.sin(y * 5.7 + seed * 2)) - 0.015;
-    return { p: [x + n[1] * side + n[0] * out, y, z - n[0] * side + n[1] * out], uv: [side, y] };
+    return { p: [x + n[1] * side + n[0] * out, y, z - n[0] * side + n[1] * out], uv: [side, y], dim: 0.34 + 0.72 * ridge ** 0.9 };
   }));
   const [LEFT, BACK, RIGHT, FRONT] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
   buttress([x0, -2.62], LEFT, [0, 5.7], 0.16, 0.085, 1, { bold: 1.3 });
@@ -747,7 +750,7 @@ function grown(plain) {
     const fold = Math.min(1, Math.max(0, (full - r) / (full * 0.27)));
     r *= 1 + 0.018 * Math.sin(a * 9 + y * 5) + 0.014 * Math.sin(a * 5 - y * 11);
     if (y > 0.55) r *= Math.sqrt(Math.max(0.02, 1 - ((y - 0.55) / 0.5) ** 2));
-    return { p: [cx + Math.sin(a) * r, y, cz + Math.cos(a) * r], uv: [(j / across) * 3, y], more: [fold ** 1.3 * (1 - 0.45 * flareAt(y)), y + DROP] };
+    return { p: [cx + Math.sin(a) * r, y, cz + Math.cos(a) * r], uv: [(j / across) * 3, y], dim: 1.05 - 0.42 * fold, more: [fold ** 1.3 * (1 - 0.45 * flareAt(y)), y + DROP] };
   }, true) });
   const put = (points, r0, r1, segs, sides, seed, how = {}) => {
     tree.push({ geometry: bough(points, r0, r1, segs, sides, seed, how) });
@@ -1553,7 +1556,7 @@ function fanOf(ctx, { S, F, pile, work, moving }) {
   group.position.set(x, y, z + 0.05);
   ctx.room.add(group);
   const own = work.pile(group);
-  for (let k = 0; k < 6; k += 1) { const a = (k / 6) * TAU; own.put(S.iron, box(0.2, 0.4, 0.008), [Math.sin(a) * 0.29, Math.cos(a) * 0.29, 0], [0, 0.32, -a]); }
+  for (let k = 0; k < 6; k += 1) { const a = (k / 6) * TAU; own.put(S.iron, box(0.2, 0.4, 0.008).rotateY(0.3), [Math.sin(a) * 0.29, Math.cos(a) * 0.29, 0], [0, 0, -a]); }
   own.put(S.brass, new THREE.SphereGeometry(0.09, 14, 5, 0, TAU, 0, Math.PI / 2).scale(1, 0.5, 1).rotateX(Math.PI / 2), [0, 0, 0.01]);
   own.done();
   moving.push((t) => { group.rotation.z = -t * 0.7; });

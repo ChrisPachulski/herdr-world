@@ -393,7 +393,7 @@ export function workshop(ctx, { keys, glows, rods, core, slabs, sky, bounce, tre
         turnBy.getNormalMatrix(put);
         if (!heaps.has(style.in)) heaps.set(style.in, { position: [], normal: [], uv: [], tint: [], make: [], more: [], index: [], fine: [] });
         const heap = heaps.get(style.in);
-        const { position, normal, uv, more } = geometry.attributes;
+        const { position, normal, uv, more, dim } = geometry.attributes;
         const base = heap.position.length / 3;
         const box = geometry.type === 'BoxGeometry' && geometry.parameters;
         const far = typeof size === 'number' ? [size, size, size] : size;
@@ -413,7 +413,8 @@ export function workshop(ctx, { keys, glows, rods, core, slabs, sky, bounce, tre
             [u, v] = a >= b ? [u * a, v * b + f * 0.17] : [v * b, u * a + f * 0.17];
           } else if (span) [u, v] = [u * span[0], v * span[1]];
           heap.uv.push(u, v);
-          heap.tint.push(c.r, c.g, c.b);
+          const kept = dim ? dim.getX(i) : 1;       // how much light a fold lets in, where the shape says
+          heap.tint.push(c.r * kept, c.g * kept, c.b * kept);
           const low = ground === undefined ? 1 : 0.42 + 0.58 * Math.min(1, Math.max(0, (p.y - ground) / 0.45));
           heap.make.push(rough, metal, glow, low * (n.y < -0.5 ? 0.6 : 1));
           heap.more.push(more ? more.getX(i) : style.slot ?? 0, more ? more.getY(i) : 0);
