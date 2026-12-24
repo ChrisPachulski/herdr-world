@@ -320,7 +320,7 @@ export function build(ctx) {
     plain, tree: [TX, TZ], pods,
     keys: [
       { at: [1.05, 6.2, -2.8], color: '#FFE3BC', power: 4.6, reach: 4.4 },
-      { at: [ENGINE[0], ENGINE[1] + 0.15, ENGINE[2] + 0.75], color: '#FF9C5C', power: 5.0, reach: 2.2 },
+      { at: [ENGINE[0], ENGINE[1] + 0.15, ENGINE[2] + 0.75], color: '#FF9C5C', power: 4.4, reach: 2.2 },
       { at: [-2.84, 1.6, -4.26], color: '#FFC987', power: 6, reach: 0.62 },
       { at: [-3.36, -3.56, -3.27], color: '#FFC078', power: 8, reach: 0.62 },
     ],
@@ -539,7 +539,7 @@ function shellOf(ctx, { S, F, pile }) {
   // Rings of brass let into it round the tree.
   for (const [r, w] of [[1.98, 0.035], [2.72, 0.05]]) pile.put(S.brass, new THREE.RingGeometry(r - w / 2, r + w / 2, 72, 1), [TX, -DROP + FLOOR_UP + 0.004, TZ], [-Y, 0, 0]);
   // The vault, coral grown over it, and the glass in its crown.
-  pile.put({ ...S.coral, color: '#94744E' }, woven(10, 18, (i, j) => { const x = x1 - ((x1 - x0) * j) / 18, d = d0 + ((d1 - d0) * i) / 10; return { p: [x, vaultY(x, d), -d], uv: [x, d] }; }));
+  pile.put({ ...S.coral, color: '#94744E' }, woven(9, 16, (i, j) => { const x = x1 - ((x1 - x0) * j) / 16, d = d0 + ((d1 - d0) * i) / 9; return { p: [x, vaultY(x, d), -d], uv: [x, d] }; }));
   pile.put(S.brass, hoop(0.72, 0.07, 5, 28).rotateX(Y), [1.05, 6.86, -2.8]);
   pile.put(S.bronze, hoop(0.9, 0.05, 3, 28).rotateX(Y), [1.05, 6.88, -2.8]);
   pile.put({ in: F.print, glow: 2.2 }, cell(new THREE.CircleGeometry(0.7, 36), 2), [1.05, 6.87, -2.8], [Y, 0, 0]);
@@ -554,12 +554,12 @@ function shellOf(ctx, { S, F, pile }) {
   };
   rib(-3.52, 2.62, 0.13, 1); rib(-3.5, 4.98, 0.16, 2); rib(-1.3, 5.02, 0.15, 3, -0.5); rib(3.5, 5.02, 0.17, 4, -0.5); rib(5.5, 4.98, 0.16, 5); rib(5.56, 2.7, 0.12, 6, 1.0); rib(4.97, 0.47, 0.2, 7, -0.6); rib(-1.55, 0.43, 0.13, 8, 2.3); rib(2.6, 0.43, 0.13, 9, 1.0);
   // The lintel where the shaft opens under the wall behind the tree: one great limb laid across, and beams beyond it.
-  pile.put(S.coral, bough([[-4.1, -0.62, -5.02], [-2, -0.7, -5.04], [0.4, -0.66, -5.02], [2.4, -0.7, -5.05], [4.3, -0.62, -5.02], [6.1, -0.6, -5.02]], 0.16, 0.13, 22, 8, 21, { fold: 0.12 }));
+  pile.put(S.coral, bough([[-4.1, -0.62, -5.02], [-2, -0.7, -5.04], [0.4, -0.66, -5.02], [2.4, -0.7, -5.05], [4.3, -0.62, -5.02], [6.1, -0.6, -5.02]], 0.16, 0.13, 17, 8, 21, { fold: 0.12 }));
   for (const d of [6.4, 7.9]) pile.put(S.bronze, box(lx1 - lx0, 0.16, 0.2), [(lx0 + lx1) / 2, base - 0.07, -d]);
   for (const x of [-2.4, 0.1, 2.2, 4.6]) pile.put(S.bronze, box(0.14, 0.1, ld1 - d1), [x, base - 0.04, -(d1 + ld1) / 2]);
   // Buttresses of coral down the hall's left and round its back corners.
   for (const [x, d, r, k] of [[-4.0, 5.3, 0.2, 31], [-4.0, 7.6, 0.22, 32], [-3.95, 9.4, 0.3, 33], [5.95, 9.4, 0.3, 34]]) pile.put(S.coral, bough([[x + 0.12, -DROP - 0.05, -d], [x + 0.02, -4.1, -d], [x, -2.9, -d - 0.03], [x + 0.03, -1.7, -d], [x + (x < 0 ? 0.3 : -0.3), -1.05, -d], [x + (x < 0 ? 0.95 : -0.95), -0.78, -d], [x + (x < 0 ? 2.2 : -2.2), -0.72, -d], [x + (x < 0 ? 3.2 : -3.2), -0.64, -d]], r, r * 0.45, 11, 12, k, { fold: 0.36, lobes: 3, flare: 1.1, swell: 2 }));
-  for (const [x, y, d, k] of [[-3.9, -3.3, 7.5, 35], [-3.88, -3.0, 5.4, 36]]) pile.put(S.coral, bough([[x, y, -d], [x + 0.12, y + 0.5, -d - 0.28], [x + 0.04, y + 1.2, -d - 0.62], [x + 0.2, y + 1.9, -d - 0.85], [x + 0.9, y + 2.35, -d - 1.0]], 0.15, 0.06, 9, 7, k, { fold: 0.24, swell: 1.4 }));
+  for (const [x, y, d, k] of [[-3.9, -3.3, 7.5, 35], [-3.88, -3.0, 5.4, 36]]) pile.put(S.coral, bough([[x, y, -d], [x + 0.12, y + 0.5, -d - 0.28], [x + 0.04, y + 1.2, -d - 0.62], [x + 0.2, y + 1.9, -d - 0.85], [x + 0.9, y + 2.35, -d - 1.0]], 0.15, 0.06, 7, 7, k, { fold: 0.24, swell: 1.4 }));
   // Skirtings and a dado's rail.
   for (const [w, x, d, turn, y] of [[9, 1, d0, Math.PI, 0], [ld1 - ld0, lx0, 5, Y, -DROP], [ld1 - ld0, lx1, 5, -Y, -DROP], [lx1 - lx0, 1, ld0, Math.PI, -DROP], [lx1 - lx0, 1, ld1, 0, -DROP]]) {
     const parts = y === 0 ? [[3.0, -2.0], [0.6, 0.8]] : [[w, x]];
@@ -615,7 +615,7 @@ function galleryOf({ S, F, pile }) {
 // Newel posts, turned, a ball of glass on each.
 function post({ S, pile }, at, high = 1.0, near = false) {
   pile.put(S.brass, lathe([[0.055, 0], [0.055, 0.05], [0.03, 0.09], [0.042, 0.2], [0.024, 0.27], [0.026, high - 0.05], [0.05, high - 0.02], [0.05, high + 0.05]], near ? 12 : 7), at);
-  pile.put(S.lit, new THREE.SphereGeometry(0.042, near ? 12 : 7, near ? 8 : 4), [at[0], at[1] + high + 0.085, at[2]]);
+  pile.put(S.lit, new THREE.SphereGeometry(0.042, near ? 12 : 9, near ? 8 : 6), [at[0], at[1] + high + 0.085, at[2]]);
 }
 // The uprights of a rail `long` metres, at(u) giving their feet, a ring of brass between every other pair.
 function balusters({ S, pile }, long, at, rings, seed, tilt = 0) {
@@ -1211,7 +1211,7 @@ function engineOf(ctx, { S, F, pile, work, moving }) {
         float r = length(vPer), a = atan(vPer.y, vPer.x);
         vec2 p = vec2(cos(a + r * 2.6 - time * 0.35), sin(a + r * 2.6 - time * 0.35)) * r * 3.2;
         float n = noise(p + time * 0.1) * 0.6 + noise(p * 2.3 - time * 0.2) * 0.3 + noise(p * 5.1) * 0.14;
-        float heat = clamp(1.25 - r * 0.85 + (n - 0.5) * 1.1, 0.0, 1.4);
+        float heat = clamp(1.25 - r * 0.85 + (n - 0.52) * 1.9, 0.0, 1.4);
         vec3 got = mix(vec3(0.35, 0.03, 0.0), vec3(1.0, 0.28, 0.04), smoothstep(0.2, 0.75, heat));
         got = mix(got, vec3(1.0, 0.78, 0.38), smoothstep(0.85, 1.35, heat));
         float bars = smoothstep(0.02, 0.035, abs(fract(a / 6.2832 * 6.0) - 0.5) * r);
@@ -1461,7 +1461,7 @@ function cradleOf({ S, pile, lids }) {
   pile.put(S.brass, bent(Array.from({ length: n }, (_, k) => [x + Math.cos(k * 0.4) * r, base + 0.225 + k * 0.042, z - Math.sin(k * 0.4) * r]), 0.008, 34, 4));
   // The pod it came from, opened like an egg: the bowl of it still round the thing, the crown hoisted off on a chain.
   const at = (up) => new THREE.Matrix4().makeRotationY(0.4).scale(new THREE.Vector3(1.5, 1.5, 1.5)).setPosition(x, base + up, z);
-  lids.push({ geometry: lathe(DROPLET.slice(1, 7).map(([r_, y_], i, all) => [r_, y_ + 0.486 - (i === all.length - 1 ? 0.004 : 0)]), 24), matrix: at(-0.02), color: AMBER });
+  lids.push({ geometry: lathe(DROPLET.slice(1, 7).map(([r_, y_], i, all) => [r_, y_ + 0.486 - (i === all.length - 1 ? 0.004 : 0)]), 22), matrix: at(-0.02), color: AMBER });
   lids.push({ geometry: lathe(DROPLET.slice(6), 20), matrix: at(1.95), color: AMBER });
   pile.put(S.brass, hoop(0.468, 0.012, 3, 28).rotateX(Math.PI / 2), [x, base + 1.95 + 0.083, z]);
   pile.put(S.brass, lathe([[0.018, 0.62], [0.034, 0.56], [0.056, 0.54], [0.114, 0.46], [0.12, 0.425]], 14), [x, base + 1.95, z], [0, 0, 0], 1.5);
