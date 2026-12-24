@@ -20,7 +20,7 @@ export const CELL = {
   boston: [0, 1024, 256, 512], fibre: [256, 1024, 512, 64], bark: [256, 1088, 512, 64], ivy: [256, 1152, 128, 384], wisteria: [384, 1152, 128, 384], spill: [512, 1152, 512, 384],
   thicket: [1024, 1024, 512, 384], blooms: [1536, 1024, 512, 384], moss: [1024, 1408, 1024, 128],
   ivyleaf: [0, 1536, 256, 256], orchid: [256, 1536, 256, 256], calathea: [0, 1792, 256, 256], caladium: [256, 1792, 256, 256], maiden: [512, 1536, 512, 512],
-  alien: [1024, 1536, 128, 512], glow: [1152, 1536, 128, 512], petal: [1280, 1536, 128, 192], pad: [1536, 1536, 512, 512],
+  alien: [1024, 1536, 128, 512], glow: [1152, 1536, 128, 512], petal: [1280, 1536, 128, 192], bougain: [1408, 1536, 128, 512], pad: [1536, 1536, 512, 512],
 };
 
 export function leafPicture() {
@@ -332,6 +332,30 @@ export function leafPicture() {
         pen.fill();
       }
     });
+    // Paper flowers, crimson and magenta, three bracts to each, in a hanging spray.
+    cell('bougain', 25, (w, h, r) => {
+      pen.translate(0, h);
+      pen.scale(1, -1);
+      for (let k = 0; k < 330; k += 1) {
+        const y = r(4, h - 8);
+        const room = 0.44 * Math.sin(Math.PI * clamp(0.16 + (y / h) * 0.84)) ** 0.7;
+        const x = w * (0.5 + r(-1, 1) * room);
+        if (k % 4 === 0) { blade(x, y, r(14, 22), r(7, 10), r(-2.6, 2.6), inks[Math.floor(r(1, 4.9))], 'rgba(214,226,150,0.35)'); continue; }
+        const s = r(6, 10);
+        const ink = ['#D81E78', '#F0469A', '#B01464', '#E8325A', '#FF7AB4'][Math.floor(r(0, 4.99))];
+        for (let q = 0; q < 3; q += 1) {
+          const a = q * 2.094 + k;
+          pen.fillStyle = ink;
+          pen.beginPath();
+          pen.ellipse(x + Math.cos(a) * s * 0.6, y + Math.sin(a) * s * 0.6, s * 0.78, s * 0.5, a, 0, TAU);
+          pen.fill();
+        }
+        pen.fillStyle = '#FFF2C8';
+        pen.beginPath();
+        pen.arc(x, y, 1.6, 0, TAU);
+        pen.fill();
+      }
+    });
     cell('spill', 23, (w, h, r) => {
       pen.translate(0, h);
       pen.scale(1, -1);
@@ -631,11 +655,11 @@ export function leafPicture() {
     cell('bark', 65, (w, h, r) => {
       pen.fillStyle = '#7A6448';
       pen.fillRect(0, 0, w, h);
-      for (let k = 0; k < 420; k += 1) { const y = r(0, h); const x = r(-20, w); line([[x, y], [x + r(10, 50), y + r(-5, 5)]], r(0.6, 1.8), r() < 0.55 ? 'rgba(44,30,18,0.42)' : 'rgba(196,168,126,0.34)'); }
-      for (let x = 6; x < w; x = x > w - 5 ? w : Math.min(w - 4, x + r(17, 27))) {
+      for (let k = 0; k < 90; k += 1) { const y = r(0, h); const x = r(-20, w); line([[x, y], [x + r(30, 90), y + r(-5, 5)]], r(2, 5), r() < 0.55 ? 'rgba(44,30,18,0.16)' : 'rgba(196,168,126,0.13)'); }
+      for (let x = 6; x < w; x = x > w - 5 ? w : Math.min(w - 4, x + r(52, 84))) {
         const lean = r(-6, 6);
-        line([[x, 0], [x + lean, h / 2], [x, h]], 5, 'rgba(40,26,14,0.6)');
-        line([[x + 4, 0], [x + 4 + lean, h / 2], [x + 4, h]], 2.4, 'rgba(214,190,150,0.55)');
+        line([[x, 0], [x + lean, h / 2], [x, h]], 9, 'rgba(40,26,14,0.42)');
+        line([[x + 9, 0], [x + 9 + lean, h / 2], [x + 9, h]], 6, 'rgba(206,180,140,0.30)');
       }
     });
     // A mat of moss and small wet things, ragged at its top and foot.
