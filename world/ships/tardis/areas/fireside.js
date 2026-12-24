@@ -1277,7 +1277,7 @@ function sparks(time) {
         gl_Position = projectionMatrix * seen;
         gl_PointSize = clamp(7.0 / -seen.z, 1.0, 5.0);
       }`,
-    fragmentShader: 'varying float life; void main() { if (life < 0.02) discard; gl_FragColor = vec4(vec3(1.0, 0.5, 0.14) * life * 1.6, 1.0); }',
+    fragmentShader: 'varying float life; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (life < 0.02 || r > 1.0) discard; gl_FragColor = vec4(vec3(1.0, 0.5, 0.14) * life * 1.7 * (1.0 - r * r), 1.0); }',
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   }));
 }
@@ -1506,7 +1506,7 @@ function fuel(group, pile, k, m, time) {
     pile.put(material, shape, [x, y, z], [rand() * 3, rand() * 3, rand() * 3]);
   };
   for (let i = 0; i < 24; i += 1) { const a = i * 2.4; const d = Math.sqrt((i + 0.5) / 24); lump(Math.cos(a) * d * 0.3, 0.1 + (1 - d) * 0.05, 0.3 + Math.sin(a) * d * 0.13, 0.029 + rand() * 0.018, i % 11 === 10 ? k.timber : k.ember); }
-  const heapAt = (x, z) => 0.0515 + 0.05 * Math.exp(-((x / 0.3) ** 2) - ((z - 0.3) / 0.12) ** 2) * (1 + 0.24 * Math.sin(x * 31 + z * 17) + 0.18 * Math.sin(x * 67 - z * 43));
+  const heapAt = (x, z) => 0.0515 + 0.036 * Math.exp(-((x / 0.32) ** 2) - ((z - 0.3) / 0.15) ** 2) * (1 + 0.1 * Math.sin(x * 23 + z * 17));
   const ash = new THREE.PlaneGeometry(1.24, 0.5, 12, 5).rotateX(-Math.PI / 2).translate(0, 0, 0.31);
   for (let i = 0, p = ash.attributes.position; i < p.count; i += 1) p.setY(i, heapAt(p.getX(i), p.getZ(i)));
   ash.computeVertexNormals();
@@ -1881,7 +1881,7 @@ function standingLamp(floor, m) {
 
 // A book's boards: cloth and leather in four colours on one drawing, blocked in gilt. 'bound' gives
 // a shape the k-th of them, or only its plain leather.
-export function drawBoards2(pen, w, h) {
+export function drawCovers(pen, w, h) {
   const rand = dice(404);
   ['#5E1C16', '#23402C', '#22345A', '#7A5230'].forEach((color, k) => {
     const [c, x] = [w / 4, (k * w) / 4];
