@@ -1983,7 +1983,6 @@ function closet(at, holder, id) {
   room.matrix.copy(holder.frame);
   room.visible = false;
   at.group.add(room);
-  // The glass way stands inside the round wall of the corridor that goes on behind its door, its roof's edges just under it.
   const made = { group: room, deep: c.deep, half: c.half, front: c.front ?? 0.5, shift: c.shift ?? 0, tall: c.tall ?? A + Math.sqrt(R * R - c.half * c.half) - 0.02 };
   // toRoom takes a point of the ship to the room's own coordinates.
   const ctx = { ...made, room, c, mats: at.mats, plain, toRoom: holder.frame.clone().invert() };
@@ -2243,7 +2242,7 @@ export function build({ zones, mats }) {
   if (!plain && bare) west.pile.put(west.kit.pool[0], SPILL, [westAt[0], LEVEL + 0.013, westAt[1]], [0, 0, 0], [1.8, 1, 1.8]);   // and its light on the floor under it
 
   // East: from the hub to the crossing, the library beyond it, the spur north to the glass
-  // door and the corridor that goes on behind it, the loop south.
+  // door, the loop south.
   const spurFrom = HALLS.eastSpur[0];
   const eastAt = HALLS.east[3];
   const ce = crossing(east, laid(12, -19.6), [
@@ -2261,11 +2260,6 @@ export function build({ zones, mats }) {
   const glass = CLOSETS.glass;
   tube(east, [ce.n.q, HALLS.eastSpur[1], glassAt], { bays: [{ at: 6.91 * G, side: -1, id: 'reconfiguration', name: 'ARCHITECTURAL RECONFIGURATION', w: 1.0 }] });
   parts.doors.push(ending(east, [glassAt[0], LEVEL, glassAt[1]], [-spurU[0], -spurU[1]], 'door', { id: 'glass', w: glass.w, t: glass.t, panes: true, material: kit.iron }));
-  // Behind the glass, the corridor goes on further than anyone will walk.
-  const far = ahead(glassAt, spurU, 0.14);
-  const beyond = ahead(far, spurU, 46);
-  tube(east, [far, beyond], { every: 4 * G, bright: 1.1 });
-  face(east, [beyond[0], LEVEL, beyond[1]], [-spurU[0], -spurU[1]], END.half, END.tall, null, 0.8);
   const eastLamp = new THREE.PointLight(lampTint(...laid(15.5, -12)), 1.6, 10 * G, 1);
   eastLamp.position.set(laid(15.5, -12)[0], LEVEL + 3.2, laid(15.5, -12)[1]);
   zones.east.add(eastLamp);
@@ -2414,7 +2408,7 @@ function at3(pile, material, geometry, at, turn) {
 // does give swings open on the room behind it and stays open until it is tried again. The cloister room's door opens the list of who is waiting.
 const SHUT = [
   ['art', 'Art gallery'], ['observatory', 'Observatory'], ['sickbay', 'Sick bay'], ['bathroom', 'Bathroom'],
-  ['reconfiguration', 'Architectural reconfiguration'], ['glass', 'Glass door: the corridor goes on'], ['squash', 'Squash court'],
+  ['reconfiguration', 'Architectural reconfiguration'], ['glass', 'Glass door: the glass way'], ['squash', 'Squash court'],
   ['laundry', 'Laundry'], ['secondary', 'Secondary console room'], ['greenhouse', 'Greenhouse'], ['kitchen', 'Boot cupboard'],
   ['starcharts', 'Star charts'], ['cloister', 'Cloister room'],
 ];
@@ -2498,6 +2492,12 @@ export function idle(t, parts, drive = {}, inner) {
   parts.cloisterGlow.material.opacity = waiting * 0.9;
   parts.cloisterLamp.intensity = 0.4 + waiting * 3.2;
   showFeet(parts.chart, drive.feet, t);
+  // The glass way is seen through its door's panes while it is shut, from anywhere before it.
+  const pane = parts.rooms['tardis-door-glass'];
+  if (pane?.room && drive.feet) {
+    const [across, along] = inRoom(CLOSETS.glass, drive.feet.x, drive.feet.z);
+    pane.room.group.visible = !pane.room.holding?.(pane.open > 0.5) && (pane.open > 0.001 || (along < 0 && along > -16 && Math.abs(across) < 3 && Math.abs(drive.feet.y - LEVEL) < 1));
+  }
   for (const id of Object.keys(CLOSET)) {
     const room = parts.rooms[`tardis-door-${id}`]?.room;
     if (room?.group.visible) room.idle?.(t, drive);
