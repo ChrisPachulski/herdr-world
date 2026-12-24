@@ -187,7 +187,10 @@ export function night(ctx, { lamps, boxes = [], window: pane, shelves, sky, boun
   #endif
   vInRoom = (toRoom * modelMatrix * spot).xyz;
 }`);
-      shader.fragmentShader = (LOW ? '' : '#define NIGHT_FULL\n') + HEAD + shader.fragmentShader.replace('#include <opaque_fragment>', BODY);
+      shader.fragmentShader = (LOW ? '' : '#define NIGHT_FULL\n') + HEAD + shader.fragmentShader
+        // None of the ship's own lamps: those of the corridor outside reach through the wall.
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse = reflectedLight.directSpecular = vec3(0.0);')
+        .replace('#include <opaque_fragment>', BODY);
     });
   };
   light.lamps = shared.lampTint.value;
