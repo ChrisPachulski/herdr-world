@@ -113,6 +113,41 @@ const SEAMED = plain ? '' : [
   '',
 ].join('\n');
 
+// The frames' casting: u runs 4.21 m from the crown to a foot, v 0.52 m across the band.
+const CAST = `
+{
+  vec3 raw = textureGrad(map, hallAt, hallDx, hallDy).rgb;
+  float clamped = smoothstep(0.24, 0.38, raw.r - raw.b);
+  hallRub = smoothstep(0.5, 0.68, raw.r) * (1.0 - clamped);
+  vec2 on = fract(hallAt);
+  float v = min(on.y, 1.0 - on.y);
+  float way = on.y < 0.5 ? 1.0 : -1.0;
+  float grey = dot(raw, vec3(0.3, 0.55, 0.15)) * 2.6;
+  float mottle = 0.5 + 0.25 * sin(on.x * 61.0 + 3.0 * sin(on.y * 9.0)) + 0.25 * sin(on.x * 23.0 - on.y * 17.0);
+  vec3 metal = mix(vec3(0.19, 0.2, 0.17), vec3(0.34, 0.27, 0.17), mottle) * grey * grey;
+  metal = mix(metal, vec3(0.78, 0.6, 0.34), hallRub * 0.8);
+  float groove = (v - 0.265) * 0.5236 / 0.006;
+  float cut = exp(-groove * groove);
+  metal *= 1.0 - 0.65 * cut;
+  hallKnob.y += way * groove * cut * 1.1;
+  vec2 stud = vec2((fract(on.x * 21.0) - 0.5) / 21.0 * 4.21, (v - 0.215) * 0.5236);
+  float studR = length(stud) / 0.011;
+  float studOn = (1.0 - smoothstep(0.85, 1.0, studR)) * (1.0 - clamped);
+  hallKnob += vec2(stud.x, way * stud.y) / 0.011 * 0.9 * studOn;
+  metal = mix(metal * (1.0 - 0.5 * exp(-pow(abs(studR - 1.2) / 0.25, 2.0))), vec3(0.5, 0.38, 0.2), studOn);
+  float patina = smoothstep(0.55, 0.9, mottle) * 0.6;
+  vec3 copper = mix(vec3(0.62, 0.27, 0.12), vec3(0.2, 0.36, 0.28), patina) * (0.75 + 0.5 * raw.g / 0.24);
+  float mid = on.x < 0.287 ? 0.1463 : on.x < 0.5175 ? 0.4275 : on.x < 0.74 ? 0.6075 : 0.8715;
+  vec2 bolt = vec2((abs(on.x - mid) - 0.0155) * 4.21, (v - 0.085) * 0.5236);
+  float boltR = length(bolt) / 0.015;
+  float boltOn = (1.0 - smoothstep(0.88, 1.0, boltR)) * clamped;
+  hallKnob += vec2(sign(on.x - mid) * bolt.x, way * bolt.y) / 0.015 * boltOn;
+  copper *= 1.0 - 0.7 * exp(-pow(abs(boltR - 1.2) / 0.22, 2.0));
+  copper = mix(copper, vec3(0.8, 0.6, 0.36), boltOn);
+  hallInk = mix(metal, copper, clamped) * hallTone;
+}
+diffuseColor.rgb *= hallInk;`;
+
 // What the material already does to its shader (wear's grime, worn.js) is done first.
 export function glowing(material) {
   const worn = material.onBeforeCompile;
@@ -121,6 +156,13 @@ export function glowing(material) {
   material.onBeforeCompile = (shader, renderer) => {
     worn?.call(material, shader, renderer);
     if (skin) laySkin(shader, skin);
+    // The frames are worn cast bronze, grooved and riveted along the band, bright where the edge is
+    // rubbed, with aged copper clamps bolted on; laid over the baked band by where it lies on it.
+    if (skin && 'HALL_CAST' in material.defines) shader.fragmentShader = shader.fragmentShader
+      .replace('float hallDown = 0.0;', 'float hallDown = 0.0;\nvec2 hallKnob = vec2(0.0);\nfloat hallRub = 0.0;')
+      .replace('diffuseColor.rgb *= hallInk;', CAST)
+      .replace('hallN.xy *= HALL_BUMP;', 'hallN.xy = hallN.xy * HALL_BUMP + hallKnob;')
+      .replace('+ hallLight.z * hallGlint * hallDim;', '+ hallLight.z * hallGlint * hallDim * (1.0 + 2.0 * hallRub) * vec3(1.0, 0.86, 0.62);');
     // The board's dishes are painted ochre and catch the light as the board does, and its small raised
     // plates are a brighter ochre (48, 49, 52): told apart by how deep the eye's ray lands.
     if (skin) shader.fragmentShader = shader.fragmentShader
@@ -558,16 +600,23 @@ function sheen(lamps, film) {
         float sealed = mix(1.0, 0.45, smoothstep(0.24, 0.42, pale));
         vec2 across = normalize(vec2(v.z, -v.x) + 1e-5);
         float bent = 1.6 * dot(tilt, across);
+        // Damp lies on it in patches: there each lamp is mirrored nearly sharp.
+        float damp = 0.45 + 0.55 * smoothstep(-0.5, 0.7, sin(seen.x * 1.9 + 1.7 * sin(seen.z * 0.8)) + sin(seen.z * 1.3 + 1.1 * sin(seen.x * 2.3)));
+        float wavy = 0.35 * dot(tilt, across);
+        vec3 wet = vec3(0.0);
         vec3 lit = vec3(0.0);
         for (int i = 0; i < ${lamps.length}; i++) {
           vec3 t = normalize(lamps[i].xyz - seen);
           float side = dot(t.xz, across) - bent;
           float up = t.y - v.y;
           lit += tints[i] * lamps[i].w * exp(-side * side / 0.005) * exp(-up * up / 0.03);
+          float still = dot(t.xz, across) - wavy;
+          float rise = up + 0.35 * dot(tilt, v.xz);
+          wet += tints[i] * lamps[i].w * exp(-still * still / 0.0011) * exp(-rise * rise / 0.0028);
         }
         float glance = 0.25 + 0.75 * pow(1.0 - v.y, 2.0);
-        float edge = pow(1.0 - v.y, 2.5) * exp(-distance(cameraPosition, seen) / 7.0) * 1.6 * (1.0 + 2.5 * dot(tilt, v.xz));
-        gl_FragColor = vec4((lit * glance * 0.24 * exp(-distance(cameraPosition, seen) / 9.0) + film * max(edge, 0.0)) * sealed, 1.0);
+        float edge = pow(1.0 - v.y, 2.5) * exp(-distance(cameraPosition, seen) / 7.0) * 1.6 * (1.0 + 1.2 * dot(tilt, v.xz));
+        gl_FragColor = vec4((lit * glance * 0.24 * exp(-distance(cameraPosition, seen) / 9.0) + film * max(edge, 0.0)) * sealed + min(wet, vec3(1.0)) * damp * 0.7 * exp(-distance(cameraPosition, seen) / 6.0), 1.0);
       }
     `,
     transparent: true,
@@ -689,7 +738,8 @@ function surfaces() {
     floor.emissiveMap = ground;
     return glowing(floor);
   };
-  const frameOf = () => !bare ? glowing(skinned(std('#A0A0A0', { rough: 0.42, metal: 0.05 }), 'frame', [0.5, 1.1, 0.25, 0.36])) : metal(std('#8E9A8E', { rough: 0.7, metal: 0.05, emissive: '#4C5E4E', ei: 0.4 }), { scale: 2, grime: 0.8, chips: 0.03, relief: 0.3, bare: '#C0C4B4', bareRough: 0.6, bareMetal: 0.1, dirt: '#262418' });
+  const castOf = (material) => { material.defines = { ...material.defines, HALL_CAST: '' }; return material; };
+  const frameOf = () => !bare ? glowing(castOf(skinned(std('#A0A0A0', { rough: 0.38, metal: 0.05 }), 'frame', [0.6, 1.5, 0.4, 0.44]))) : metal(std('#8E9A8E', { rough: 0.7, metal: 0.05, emissive: '#4C5E4E', ei: 0.4 }), { scale: 2, grime: 0.8, chips: 0.03, relief: 0.3, bare: '#C0C4B4', bareRough: 0.6, bareMetal: 0.1, dirt: '#262418' });
   const boneOf = (color) => bare ? null : glowing(skinned(std(color, { rough: 0.55 }), 'bone'));
   const wall = wallOf();
   const floor = floorOf();
@@ -861,11 +911,11 @@ function place(group, mats, kit, id) {
 const LIFT = { loopWest: { pool: 1.7, haze: 0.55, floor: '#B09878', glow: '#FFCCA8' }, west: { floor: '#B09878', glow: '#FFD0AC' } };
 // The pools each corridor's ceiling lamps throw on the worn floor, in linear red, green and blue, and
 // how much of one its crossing's own lamp does (the targets).
-const FALLS = { hall: [2.9, 2.6, 2.1, 0], west: [2.5, 1.0, 0.32, 0.8], east: [1.6, 1.4, 0.82, 0], loopWest: [1.25, 0.6, 0.42, 0], loopEast: [1.75, 1.65, 0.85, 0], south: [2.7, 2.05, 1.5, 0] };
+const FALLS = { hall: [2.1, 1.9, 1.55, 0], west: [2.5, 1.0, 0.32, 0.8], east: [1.6, 1.4, 0.82, 0], loopWest: [1.25, 0.6, 0.42, 0], loopEast: [1.75, 1.65, 0.85, 0], south: [2.7, 2.05, 1.5, 0] };
 // Each corridor's own look over the shared surfaces, as the targets have it: what its board's and its
 // floor's colours are multiplied by, how much its frames are dimmed, its ceiling lamps' glass, and the walls' light in its floor.
 const LOOKS = {
-  hall: { wall: [0.92, 1.16, 1.8], floor: [0.52, 0.64, 0.72], film: [0.06, 0.075, 0.06] },
+  hall: { wall: [0.92, 1.16, 1.8], floor: [0.42, 0.5, 0.56], film: [0.06, 0.075, 0.06] },
   west: { wall: [0.7, 0.66, 0.64], floor: [0.68, 0.6, 0.56], film: [0.06, 0.03, 0.013] },
   east: { wall: [0.87, 0.89, 1.02], floor: [0.86, 1.02, 1.14], film: [0.085, 0.09, 0.056] },
   loopWest: { wall: [0.7, 0.58, 0.54], floor: [0.92, 0.8, 0.8], film: [0.06, 0.029, 0.017], glass: '#FFB4BC', frame: 0.72 },
