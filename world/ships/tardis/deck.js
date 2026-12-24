@@ -171,6 +171,33 @@ function drawGlare(pen, w, h) {
   }
 }
 
+// One cell of a light box: a lamp behind smoked amber glass, a pale gold heart that falls off
+// through amber to a deep brown at the box's lip, with the lamp's two tubes just showing.
+function drawLamp(pen, w, h) {
+  pen.fillStyle = '#2A1206';
+  pen.fillRect(0, 0, w, h);
+  pen.save();
+  pen.translate(w / 2, h * 0.46);
+  pen.scale(1, h / w);
+  const heart = pen.createRadialGradient(0, 0, 0, 0, 0, w * 0.62);
+  heart.addColorStop(0, '#FFE9BE');
+  heart.addColorStop(0.22, '#FFC878');
+  heart.addColorStop(0.5, '#D9822E');
+  heart.addColorStop(0.8, '#7A3A10');
+  heart.addColorStop(1, 'rgba(42,18,6,0)');
+  pen.fillStyle = heart;
+  pen.fillRect(-w / 2, -w / 2, w, w);
+  pen.restore();
+  for (const y of [0.34, 0.58]) {
+    const tube = pen.createLinearGradient(0, h * (y - 0.07), 0, h * (y + 0.07));
+    tube.addColorStop(0, 'rgba(255,240,208,0)');
+    tube.addColorStop(0.5, 'rgba(255,240,208,0.85)');
+    tube.addColorStop(1, 'rgba(255,240,208,0)');
+    pen.fillStyle = tube;
+    pen.fillRect(w * 0.16, h * (y - 0.07), w * 0.68, h * 0.14);
+  }
+}
+
 // The green the pump fills under the console: a soft ring over the middle light boxes.
 function drawPool(pen, w, h) {
   const m = w / 2;
@@ -224,6 +251,21 @@ function planar(geometry) {
   }
   flat.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return flat;
+}
+
+// Texture coordinates that fit one picture to a piece of a band: across it from bearing a0 to a1,
+// and out along it from r0 to r1.
+function fitted(geometry, r0, r1, a0, a1) {
+  const p = geometry.attributes.position;
+  const uv = new Float32Array(p.count * 2);
+  const middle = (a0 + a1) / 2;
+  for (let i = 0; i < p.count; i += 1) {
+    const off = Math.atan2(p.getX(i), p.getZ(i)) - middle;
+    uv[i * 2] = 0.5 + Math.atan2(Math.sin(off), Math.cos(off)) / (a1 - a0);
+    uv[i * 2 + 1] = (Math.hypot(p.getX(i), p.getZ(i)) - r0) / (r1 - r0);
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return geometry;
 }
 
 // A round bar from a to b, put on a heap.
@@ -365,7 +407,7 @@ function platform(room, mats, floors, pile, glare) {
   // its two spokes with a dark gap under every beam, so the wheel reads black over the light.
   const lit = { hot: [], warm: [], dark: [] };
   const teal = [];
-  const bays = { hot: [], warm: [], dark: [] };
+  const bays = { hot: [[], [], []], warm: [[], [], []], dark: [[], [], []] };  // each by its three rings of cells, inner to outer
   const spill = { hot: [], warm: [], dark: [] };
   const gap = 0.09;
   const mid = (RING + DECK) / 2;
@@ -380,20 +422,23 @@ function platform(room, mats, floors, pile, glare) {
         const r0 = RING + 0.1 + k * third + (k ? 0.05 : 0);
         const r1 = RING + 0.1 + (k + 1) * third - (k < 2 ? 0.05 : 0);
         const [b0, b1] = [h0 + gap / mid, h1 - gap / mid];
-        lit[heat(i)].push(...band(r0, r1, b0, b1, () => LOW, 2));
+        lit[heat(i)].push(...band(r0, r1, b0, b1, () => LOW, 2).map((g) => fitted(g, r0, r1, b0, b1)));
         spill[heat(i)].push(...band(r0 + 0.03, r1 - 0.03, b0 + 0.02, b1 - 0.02, () => LOW + 0.25, 2));
-        bays[heat(i)].push(...band(r0 - 0.01, r1 + 0.01, h0 + 0.06 / mid, h1 - 0.06 / mid, () => 0.012, 2));
+        bays[heat(i)][k].push(...band(r0 - 0.01, r1 + 0.01, h0 + 0.06 / mid, h1 - 0.06 / mid, () => 0.012, 2));
       }
     }
     // A hot box blooms up through the mesh (16, 24).
-    if (heat(i) === 'hot') glow(room, '#FFD8D0', 1.5, ...at((i + 0.5) * bay, mid, 0.06), 0.3);
+    if (heat(i) === 'hot') glow(room, '#FFB468', 1.2, ...at((i + 0.5) * bay, mid, 0.06), 0.3);
   }
-  merge(room, lit.hot, basic('#FFF2EE', { fog: false, side: THREE.DoubleSide }));
-  merge(room, lit.warm, basic('#9C7C78', { fog: false, side: THREE.DoubleSide }));
-  merge(room, lit.dark, basic('#140F0E', { fog: false, side: THREE.DoubleSide }));
-  // Each lit box's light blows up through the mesh as a soft white-pink haze over its bay.
-  merge(room, spill.hot, basic('#FFE4E0', { fog: false, opacity: 0.5, depthWrite: false, additive: true, side: THREE.DoubleSide }));
-  merge(room, spill.warm, basic('#FFE4E0', { fog: false, opacity: 0.16, depthWrite: false, additive: true, side: THREE.DoubleSide }));
+  const lamp = canvasTex(128, 128, drawLamp);
+  for (const [cells, tone] of [[lit.hot, '#FFFFFF'], [lit.warm, '#A89A8C'], [lit.dark, '#4A423A']]) {
+    const box = basic(tone, { fog: false, side: THREE.DoubleSide });
+    box.map = lamp;
+    merge(room, cells, box);
+  }
+  // Each lit box's light blows up through the mesh as a faint amber haze over its bay.
+  merge(room, spill.hot, basic('#FFB060', { fog: false, opacity: 0.18, depthWrite: false, additive: true, side: THREE.DoubleSide }));
+  merge(room, spill.warm, basic('#FFA050', { fog: false, opacity: 0.08, depthWrite: false, additive: true, side: THREE.DoubleSide }));
   merge(room, teal, basic('#1E9C80', { fog: false, side: THREE.DoubleSide }));
   // The dark under the boxes.
   const dark = basic('#050403');
@@ -810,16 +855,16 @@ function jumpSeat(room, mats) {
   seat.rotation.y = Math.atan2(HELM[0] - BENCH[0], HELM[1] - BENCH[1]);
   room.add(seat);
   const vinyl = leather(std('#8E6232', { rough: 0.38, metal: 0.04, flat: false, emissive: '#6A4422' }), { grime: 0.45, relief: 0.35, dirt: '#5A3A1E' });  // tan leather with a slight sheen and a few creases, darker in its seams (the target; worn.js)
-  vinyl.emissiveIntensity = 0.6;                  // a warm fill from the lit wall behind, so the squab tops read tan in the shade of the console (the target)
+  vinyl.emissiveIntensity = 0.36;                 // a warm fill from the lit wall behind, so the squab tops read tan in the shade of the console (the target)
   // The console's green glow falls on the squabs too, but leather under it reads as tan leather
   // in the warm room (the target): the light it gives back (linear) is pulled toward a warm tan of about the same weight.
   const worn = plain ? null : vinyl.onBeforeCompile;
   const kept = vinyl.customProgramCacheKey?.call(vinyl) ?? '';
   if (worn) vinyl.onBeforeCompile = (shader, renderer) => {
     worn?.call(vinyl, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, dot(outgoingLight, vec3(0.3, 0.55, 0.15)) * vec3(1.5, 0.78, 0.3), 0.9);\n#include <opaque_fragment>');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'float seatLight = dot(outgoingLight, vec3(0.3, 0.55, 0.15));\nseatLight *= mix(0.8, 1.7, smoothstep(0.03, 0.3, seatLight));\noutgoingLight = mix(outgoingLight, seatLight * vec3(1.55, 0.84, 0.36), 0.9);\n#include <opaque_fragment>');
   };
-  if (worn) vinyl.customProgramCacheKey = () => kept + '-tan';
+  if (worn) vinyl.customProgramCacheKey = () => kept + '-tan-worn';
   const welt = std('#7A5430', { rough: 0.45, metal: 0.04, flat: false, emissive: '#2A1A0C', ei: 0.2 });  // the piping, a shade darker
   const own = heap(seat);
   // The pedestal: foot plate, column, a gas strut and the head the frame turns on.
@@ -857,9 +902,9 @@ function jumpSeat(room, mats) {
 export function build({ zones, mats }) {
   const room = zones.console;
   const pile = heap(room);
-  // The rails are dull rusty pipe, dark grey-brown, and the stair's and walkway's iron near black
-  // (15, 39, 44): no light of their own, only what the lamps along the wall put on them.
-  const lit = { rust: rust(std('#5A4230', { rough: 0.75, metal: 0.35 })), iron: std('#241C16', { rough: 0.7, metal: 0.35 }) };
+  // The rails are worn copper-red pipe with a sheen and a little of their own colour as light (the
+  // target), and the stair's and walkway's iron near black (15, 39, 44).
+  const lit = { rust: rust(std('#74452A', { rough: 0.5, metal: 0.35, emissive: '#3A1C0C', ei: 0.25 })), iron: std('#241C16', { rough: 0.7, metal: 0.35 }) };
   const floors = [];
   const pitFloors = [];
   const glare = basic('#FFFFFF', { opacity: 0.8, additive: true, fog: false, depthWrite: false });
@@ -887,17 +932,18 @@ export function build({ zones, mats }) {
     each.wrapS = THREE.RepeatWrapping;
     each.wrapT = THREE.RepeatWrapping;
   }
-  // Dark teal-grey steel, a little over a third open, so the boxes blaze through it hot white-pink
+  // Warm grey steel, a little over a third open, so the boxes glow through it amber
   // and the lands read dark against them (16, 22, 23, 24).
-  const steel = meshFloor(open, '#3E4A48', 0.02);
-  steel.emissive.set('#121C1A');                   // grey-teal steel from eye level too, where the holes close up, never a black disc (39, 19)
-  // The light up through the mesh: the outer bays white, the inner teal, the walkway warm; bright
+  const steel = meshFloor(open, '#6A6458', 0.02);
+  steel.emissive.set('#2E2820');                   // warm grey steel from eye level too, where the holes close up, never a black disc (39, 19)
+  steel.roughness = 0.42;                          // worn smooth by feet, so the lamps slide along it
+  // The light up through the mesh: the outer bays amber, palest by the console and deepening to the edge, the inner teal, the walkway warm; bright
   // seen straight down and fading toward grazing, as a lit box behind a mesh does (16, 23, 24, 15).
   const inner = [];
   for (let i = 0; i < SPOKES; i += 1) inner.push(...band(1.22, RING - 0.12, (i * TAU) / SPOKES + 0.04, ((i + 1) * TAU) / SPOKES - 0.04, () => 0.011, 2));
-  merge(room, bays.hot.map(planar), seenThrough('#FFE2DC', 2.8, open)).renderOrder = 3;
-  merge(room, bays.warm.map(planar), seenThrough('#FFD8CC', 0.9, open)).renderOrder = 3;
-  merge(room, bays.dark.map(planar), seenThrough('#FFD8CC', 0.45, open)).renderOrder = 3;   // no bay wholly dark: the mesh's pattern always catches some light from under it (16, 23)
+  ['#FFDCA6', '#FFBC6C', '#FF9A40'].forEach((tint, k) => {
+    for (const [cells, strength] of [[bays.hot, 1.7], [bays.warm, 0.8], [bays.dark, 0.42]]) merge(room, cells[k].map(planar), seenThrough(tint, strength * [1, 0.75, 0.5][k], open)).renderOrder = 3;
+  });                                              // no bay wholly dark: the mesh's pattern always catches some light from under it (16, 23)
   merge(room, inner.map(planar), seenThrough('#3CDCB4', 0.28, open)).renderOrder = 3;
   const lift = 0.012;
   const ramp = [quad([-WIDE + 0.12, lift, FOOT + 0.1], [WIDE - 0.12, lift, FOOT + 0.1], [WIDE - 0.12, LANDING + lift, HEAD], [-WIDE + 0.12, LANDING + lift, HEAD]),
@@ -923,8 +969,8 @@ export function build({ zones, mats }) {
   merge(room, stairFloors.map((piece) => planar(piece.clone())), seenThrough('#FFB04A', 1.6, stairSteel.map)).renderOrder = 3;
   merge(room, stairFloors.map(planar), stairSteel);
   merge(room, pitFloors.map(planar), meshFloor(texture, '#5E5852'));
-  // The white light from the boxes under the platform, and a dim amber one under the walkway.
-  const white = new THREE.PointLight('#E8F0FF', 3.2, 8.5, 1.2);
+  // The warm light from the boxes under the platform, and a dim amber one under the walkway.
+  const white = new THREE.PointLight('#FFCB94', 3.2, 8.5, 1.2);
   white.position.set(0, -0.3, 0);
   room.add(white);
   const amber = new THREE.PointLight('#FFA860', 2.2, 5.5, 1.3);
