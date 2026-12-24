@@ -377,14 +377,14 @@ export function build(ctx) {
         ...SCONCES.map(([x, y, d]) => ({ at: at3(x, y, d + 0.06), color: '#FFC880', power: 1.25, reach: 1.05 })),
         { at: at3(-1, 2.9, 6.1), color: '#FF9E5C', power: 1.0, reach: 3.2 },
         { at: at3(1.4, 0.9, 3.0), color: '#FFA65E', power: 0.45, reach: 1.9 },
-        { at: at3(-4.95, -1.0, 1.42), color: '#FFC27A', power: 1.0, reach: 1.1 },           // the lamp on the landing
+        { at: at3(-5.22, -1.0, 1.42), color: '#FFC27A', power: 1.0, reach: 1.1 },           // the lamp on the landing
         { at: at3(0.2, -3.6, 4.9), color: '#FFA058', power: 0.75, reach: 2.6 },
       ], sky: '#2A2224', bounce: '#2C1C12', low: [LOW.x0, GROUND, -WELL.d1], high: [WELL.x1, ROOF.ridge, -0.42],
     }),
     lane: lighting(ctx, {
       lamps: [
         { at: at3(-5.3, -2.62, 3.9), color: '#FFC27A', power: 0.95, reach: 1.25 }, { at: at3(-5.3, -2.62, 6.6), color: '#FFC27A', power: 1.05, reach: 1.25 },
-        { at: at3(-4.95, -1.0, 1.42), color: '#FFC27A', power: 0.9, reach: 1.1 }, { at: at3(-3.0, -2.6, 5.4), color: '#FFB878', power: 0.45, reach: 2.4 },
+        { at: at3(-5.22, -1.0, 1.42), color: '#FFC27A', power: 0.9, reach: 1.1 }, { at: at3(-3.0, -2.6, 5.4), color: '#FFB878', power: 0.45, reach: 2.4 },
         { at: at3(-4.4, -3.6, 9.2), color: '#FFB468', power: 0.5, reach: 1.7 },
       ], sky: '#1E1916', bounce: '#1E130B', low: [LOW.x0, GROUND, -9.4], high: [BX + 0.05, LID, -HEAD],
     }),
@@ -849,7 +849,6 @@ export function build(ctx) {
       const foot = x - (s > 0 ? 0.08 : 0);
       far.box(G.iron, 0.035, 0.95, 0.09, at3(foot + s * 0.06, ROOF.eave - 0.56, d), undefined, 0.008);
       far.bent(G.iron, [at3(foot + s * 0.04, ROOF.eave - 0.98, d), at3(foot - s * 0.06, ROOF.eave - 0.5, d), at3(foot - s * 0.36, ROOF.eave - 0.12, d), at3(foot - s * 0.86, ROOF.eave + 0.3, d)], 0.024, 8);
-      put(G.iron, hoop(0.11, 0.016, TAU, HIGH_UP), at3(foot - s * 0.09, ROOF.eave - 0.24, d));
       for (const y of [-0.9, -0.65, -0.22]) far.turned(G.brass, [[0, 0.014], [0.014, 0.01], [0.02, 0]], at3(foot + s * 0.042, ROOF.eave + y, d), [0, 0, (s * Math.PI) / 2]);
       far.bar(G.iron, at3(ROOF.mid, ROOF.eave + 0.42, d), at3(ROOF.mid + s * 1.75, roofAt(ROOF.mid + 1.75) - 0.1, d), 0.014);
     }
@@ -1001,7 +1000,7 @@ export function build(ctx) {
     went = 0;
     T5.turned(G.oak, baluster(0.86, 1.1), at3(railLine[k][0], STEP + 0.06, railLine[k][1]));
   }
-  const railPath = (y) => [...bow(railR, FX - 0.005, -1.47, 14), [-1.62, 2.38]].map(([x, d]) => at3(x, STEP + y, d));
+  const railPath = (y) => [...bow(railR, FX - 0.005, -1.47, 14), [-1.64, 2.36], [-1.65, 2.27]].map(([x, d]) => at3(x, STEP + y, d));
   bent(G.oakRed, railPath(0.965), 0.036, 22);
   bent(G.brass, railPath(1.001), 0.01, 22);
   bent(G.oakDark, railPath(0.05), 0.026, 16);
@@ -1208,7 +1207,7 @@ export function build(ctx) {
       const z = i ? wide - 0.03 : 0.03, h = 0.93;
       if (kind === 'wall') {
         const z2 = i ? wide - 0.075 : 0.075, over = 0.12;
-        S.bent(m.brass, [[-over, h - 0.02, z2], [0.1, h - 0.06, z2], ...[0.3, 0.5, 0.7].map((u) => [run * u, h - rise * u, z2]), [run - 0.1, h - rise + 0.06, z2], [run + over, h - rise - 0.04, z2]], 0.019, 12);
+        S.bent(m.brass, [[-over, h - 0.03, i ? wide : 0], [-over + 0.03, h - 0.02, z2], [0.1, h - 0.06, z2], ...[0.3, 0.5, 0.7].map((u) => [run * u, h - rise * u, z2]), [run - 0.1, h - rise + 0.06, z2], [run + over - 0.03, h - rise - 0.03, z2], [run + over, h - rise - 0.04, i ? wide : 0]], 0.019, 16);
         for (const u of [0.08, 0.5, 0.92]) S.bent(m.brass, [[run * u, h - rise * u - 0.02, z2], [run * u, h - rise * u - 0.07, z2 + (i ? 0.03 : -0.03)], [run * u, h - rise * u - 0.07, i ? wide : 0]], 0.008, 4);
         return;
       }
@@ -1261,7 +1260,7 @@ export function build(ctx) {
     S.bent(m.brass, [-1, -0.7, 0, 0.7, 1].map((u) => [u * 0.081, u * 0.081, 0.028 + 0.084 * Math.sqrt(1 - u * u * 0.98)]), 0.006, 6);
   };
   for (const d of [3.9, 6.6]) bulkhead(L, at3(LOW.x0 + 0.004, -2.42, d), TOWARD.right);
-  bulkhead(L, at3(-4.95, -0.82, HEAD + 0.004), TOWARD.back);
+  bulkhead(L, at3(-5.22, -0.82, HEAD + 0.004), TOWARD.back);
   const photos = photoPicture();
   const shots4 = [[0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5], [0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5]];
   [[5.95, 0], [7.25, 2], [7.88, 3]].forEach(([d, i]) => { behind(LOW.x0 + 0.004, -2.98, d, 0.74, 0.62, TOWARD.right); framed(L, photos, 0.46, 0.345, at3(LOW.x0 + 0.002, -2.94, d), TOWARD.right, { mat: shots4[i], bevel: 0.035, glow: '#3A2C1C', rough: 0.2 }); });
@@ -1303,9 +1302,9 @@ export function build(ctx) {
   round2(K.crust, GROUND + 1.08, LID, DRUM.r);
   const onDrum = (x, y, out = 0) => { const a = Math.asin((x - DRUM.x) / DRUM.r); return [[DRUM.x + Math.sin(a) * (DRUM.r + out), y, -(DRUM.d - Math.cos(a) * (DRUM.r + out))], a]; };
   const hoopAt = (m, y, r, t, n) => bent(m, Array.from({ length: 9 }, (_, k) => { const x = LOW.x0 + 0.02 + (k * (LOW.x1 - LOW.x0 - 0.04)) / 8, a = Math.asin((x - DRUM.x) / r); return [x, y, -(DRUM.d - Math.cos(a) * r)]; }), t, n);
-  hoopAt(K.oakRed, GROUND + 1.1, DRUM.r + 0.1, 0.045, 10);
-  hoopAt(K.brass, -2.72, DRUM.r + 0.066, 0.034, 10);
-  hoopAt(K.brass, -0.76, DRUM.r + 0.066, 0.03, 8);
+  hoopAt(K.oakRed, GROUND + 1.1, DRUM.r + 0.1, 0.045, 16);
+  hoopAt(K.brass, -2.72, DRUM.r + 0.07, 0.034, 16);
+  hoopAt(K.brass, -0.76, DRUM.r + 0.07, 0.03, 16);
   for (let k = 0; k < 7; k += 1) { const x = -5.1 + k * 1.4, [at, a] = onDrum(x, (LID + GROUND + 1.1) / 2, 0.02); box(K.crust, 0.17, LID - GROUND - 1.1, 0.09, at, [0, a, 0], 0.03); }
   for (let k = 0; k < 6; k += 1) {
     const x = -4.4 + k * 1.4;
