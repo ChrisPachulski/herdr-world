@@ -16,10 +16,10 @@ const pen = new Proxy({}, {
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
 
 const { THREE } = await import('../../../storyboard/rig.js');
-const { standAt, walkStep, walkThrough, porchAt, walkedHalf, doorwayOf, hullMap, floorsAt, onStorey, seenFrom } = await import('../../floorplan.js');
+const { standAt, walkStep, walkThrough, porchAt, walkedHalf, doorwayOf, hullMap, floorsAt, onStorey, seenFrom, reachable } = await import('../../floorplan.js');
 const { roomProbe } = await import('../probe.mjs');
 const { missedJoins } = await import('../testkit.mjs');
-const { PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
+const { PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, SPIRAL, STACKS, FAR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
 const roomPart = await import('./room.js');
 const wardrobePart = await import('./areas/wardrobe.js');
 const zeroPart = await import('./areas/zero.js');
@@ -837,18 +837,19 @@ test('every corridor is at least 2.4 m wide to walk, its walls further off at ev
 });
 
 // No step of any stair, and no landing, brings a drawn face down within a head's height of the
-// eye: the back steps, the iron stair round the wall, the stair down under the grating, and the
-// stair at the end of the west spur with its landing.
+// eye: the back steps, the iron stair round the wall, the stair down under the grating, the stair at
+// the end of the west spur with its landing, and the library's spiral, both flights and the landings.
 test('every stair and landing has a head\'s room over the eye', async () => {
   const { cast } = await inside();
   const HEAD = 0.45;
   const stair = (spot) => (spot.area === 'console' && spot.ramp && Math.abs(spot.x) <= STEPS.half && spot.z <= STEPS.top && spot.z >= STEPS.bottom)
     || (spot.area === 'console' && spot.ramp && Math.hypot(spot.x, spot.z) > CLIMB.r0 - 0.01)
     || (spot.area === 'under' && spot.y > UNDER + 0.01)
-    || (spot.area === 'loopWest' && spot.y > LEVEL + 0.01);
+    || (spot.area === 'loopWest' && spot.y > LEVEL + 0.01)
+    || (spot.area === 'library' && Math.hypot(spot.x - SPIRAL.at[0], spot.z - SPIRAL.at[1]) < SPIRAL.tread + 0.2);
   const low = [];
   let count = 0;
-  for (const spot of spots(0.1, ['console', 'under', 'loopWest'])) {
+  for (const spot of spots(0.1, ['console', 'under', 'loopWest', 'library'])) {
     if (!stair(spot)) continue;
     count += 1;
     const hit = cast(new THREE.Vector3(spot.x, spot.y + PLAN.eye, spot.z), new THREE.Vector3(0, 1, 0), HEAD);
@@ -1022,6 +1023,68 @@ test('walk in from the corridor to the pool\'s arch, and up the library\'s stair
   const at = (x, y, z) => [LIBRARY.at[0] + x, y, LIBRARY.at[1] + z];
   walkThereAndBack([at(-8.7, LEVEL, 4), at(-6.9, LEVEL, 4), at(-5, LEVEL, 2.5), at(-3, LEVEL, 0.4), at(-1, LEVEL, 0.4), at(0.5, LEVEL, -2), at(0.5, LEVEL, -5.6), at(0, LEVEL, -7.6)]);
   walkThereAndBack([at(0.5, LEVEL, -5.6), [SHELFSTAIR.foot + 0.2, LEVEL, way], [step, LEVEL + (deck - LEVEL) * 0.2 / (SHELFSTAIR.foot - SHELFSTAIR.head), way], [SHELFSTAIR.head, deck, way], [at(-7, 0, 0)[0], deck, way], at(-7, deck, 6), at(2.5, deck, 6), at(6.83, deck, 5.83), at(7, deck, -1), at(7, deck, -5.95), at(-6.5, deck, -5.95)]);
+});
+
+// The library's spiral stair is climbed: in at its foot from the way down the room, round to the first
+// gallery and out onto it, on from across that landing to the gallery over it, round that one, and
+// all the way down again. Each flight is as wide to walk as the wardrobe's stair was made.
+const [EAST, NORTH] = [(x) => LIBRARY.at[0] + x, (z) => LIBRARY.at[1] + z];
+const flightWay = ({ foot, head, low, high }, r = 0.9) => Array.from({ length: 13 }, (_, k) => {
+  const a = foot + ((head - foot) * (0.6 + 0.9 * k)) / 12;
+  const [x, z] = [SPIRAL.at[0] + r * Math.sin(a), SPIRAL.at[1] + r * Math.cos(a)];
+  return [x, floorsAt(PLAN, x, z).map((f) => f.y).reduce((best, y) => (Math.abs(y - (low + ((high - low) * (0.6 + 0.9 * k)) / 12)) < Math.abs(best - (low + ((high - low) * (0.6 + 0.9 * k)) / 12)) ? y : best)), z];
+});
+test('the library\'s spiral stair is climbed from the floor to the first gallery and on to the one over it, and down again', () => {
+  const [first, second] = SPIRAL.flights;
+  const { deck, upper } = LIBRARY;
+  const out = (y) => [SPIRAL.at[0] - 0.7, y, SPIRAL.at[1] - 1.7];
+  walkThereAndBack([
+    [EAST(-2.5), LEVEL, NORTH(-0.6)], [EAST(-0.4), LEVEL, NORTH(-2.6)], ...flightWay(first), out(deck), [EAST(1), deck, NORTH(-5.8)], [EAST(-6.6), deck, NORTH(-5.8)], [EAST(1), deck, NORTH(-5.8)],
+    [SPIRAL.at[0], deck, SPIRAL.at[1] - 1], ...flightWay(second), out(upper), [EAST(1.1), upper, NORTH(-5.9)], [EAST(6.8), upper, NORTH(-5.9)], [EAST(6.8), upper, NORTH(5.9)], [EAST(-6.8), upper, NORTH(5.9)], [EAST(-6.8), upper, NORTH(-5.9)],
+  ]);
+  for (const { foot, head, low, high } of SPIRAL.flights) for (const k of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+    const a = foot + (head - foot) * k;
+    const wide = widthOf([SPIRAL.at[0] + 0.9 * Math.sin(a), SPIRAL.at[1] + 0.9 * Math.cos(a)], low + (high - low) * k, [Math.sin(a), Math.cos(a)]);
+    assert.ok(wide >= 0.6, `${wide} m to walk at ${((a * 180) / Math.PI).toFixed(0)}°`);
+  }
+});
+test('the foot of the library\'s spiral stair is open to the room: from every side but the stair\'s own, a straight walk reaches its first tread', () => {
+  const { foot } = SPIRAL.flights[0];
+  const tread = [SPIRAL.at[0] + 0.9 * Math.sin(foot - 0.1), SPIRAL.at[1] + 0.9 * Math.cos(foot - 0.1)];
+  for (const [x, z] of [[-1.2, -1.2], [-0.8, -2.2], [-0.9, -3.2], [-0.9, -4.2]]) {
+    let feet = { x: EAST(x), y: LEVEL, z: NORTH(z) };
+    const standing = (u, v) => standAt(PLAN, u, v, feet.y, true);
+    for (let k = 0; k < 200 && Math.hypot(tread[0] - feet.x, tread[1] - feet.z) > 0.05; k += 1) {
+      const d = Math.hypot(tread[0] - feet.x, tread[1] - feet.z);
+      feet = walkStep(feet, ((tread[0] - feet.x) / d) * Math.min(d, 0.09), ((tread[1] - feet.z) / d) * Math.min(d, 0.09), standing, PLAN);
+      assert.ok(feet, `stopped on the way from (${x}, ${z})`);
+    }
+    assert.ok(feet.y > LEVEL + 0.05 && feet.y < LEVEL + 0.45, `on the first treads from (${x}, ${z})`);
+  }
+});
+
+// The stacks are walked between and all the way round, and the arch in the east wall is a way
+// through, down the further aisle and round the lectern at its end.
+test('one can walk all the way round each of the library\'s stacks, and between them', () => {
+  assert.equal(STACKS.length, 3);
+  for (const { at: [x, z], half: [hx, hz] } of STACKS) {
+    const [w, e, s, n] = [x - hx - 0.62, x + hx + 0.55, z - hz - 0.55, z + hz + 0.55];
+    walkThereAndBack([[w, LEVEL, s], [e, LEVEL, s], [e, LEVEL, n], [w, LEVEL, n], [w, LEVEL, s]]);
+  }
+  for (const [a, b] of [[0, 1], [1, 2]]) {
+    const middle = (STACKS[a].at[1] + STACKS[a].half[1] + STACKS[b].at[1] - STACKS[b].half[1]) / 2;
+    assert.ok(widthOf([STACKS[1].at[0], middle], LEVEL, [0, 1]) >= 0.4, 'room to walk between two stacks, not to squeeze');
+  }
+});
+test('the arch in the library\'s east wall leads down the further aisle to the round room and round its lectern', () => {
+  const end = LIBRARY.half[0] + FAR.long + FAR.round.past;
+  walkThereAndBack([[EAST(3.5), LEVEL, FAR.z + 0.2], [EAST(5.5), LEVEL, FAR.z + 0.2], [EAST(8), LEVEL, FAR.z], [EAST(end - 2), LEVEL, FAR.z], [EAST(end), LEVEL, FAR.z + 1.7], [EAST(end + 1.7), LEVEL, FAR.z], [EAST(end), LEVEL, FAR.z - 1.7], [EAST(end - 2), LEVEL, FAR.z]]);
+});
+test('the library is walked all through: hardly a spot its plan gives cannot be reached from where one lands in it', () => {
+  const { reached } = reachable(PLAN, PLAN.areas.find((area) => area.id === 'library').spawn.at, 0.1);
+  const all = [...spots(0.2, ['library'])];
+  const lost = all.filter((spot) => !reached(spot.x, spot.y, spot.z)).map((spot) => `(${(spot.x - LIBRARY.at[0]).toFixed(1)}, ${spot.y.toFixed(1)}, ${(spot.z - LIBRARY.at[1]).toFixed(1)})`);
+  assert.ok(all.length > 1500 && lost.length <= all.length * 0.02, `${lost.length} of ${all.length} spots cannot be reached, such as ${lost.slice(0, 6).join(', ')}`);
 });
 
 // Each room behind a sonic door keeps to its share of the corridors' triangles, counting every copy.
