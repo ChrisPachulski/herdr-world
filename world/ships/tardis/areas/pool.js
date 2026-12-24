@@ -185,12 +185,12 @@ uniform vec3 glazeLamps[${lamps.length}];
 vec3 glazeDice(vec2 c) { return fract(sin(vec3(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)))) * 43758.5453); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 vec3 glazeOwn = glazeDice(floor(vMapUv * 8.0));
-diffuseColor.rgb *= mix(0.78, 1.12, glazeOwn.x);
+diffuseColor.rgb *= mix(0.86, 1.1, glazeOwn.x);
 diffuseColor.rgb *= glazeOwn.y > 0.93 ? vec3(1.0, 0.8, 0.54) : glazeOwn.y < 0.05 ? vec3(0.72, 0.93, 0.82) : vec3(1.0);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor *= mix(0.6, 1.9, glazeOwn.z);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-totalEmissiveRadiance *= mix(0.78, 1.12, glazeOwn.x);
+totalEmissiveRadiance *= mix(0.86, 1.1, glazeOwn.x);
 {
   vec2 inTile = abs(fract(vMapUv * 8.0) - 0.5);
   float onGlaze = 1.0 - smoothstep(0.43, 0.47, max(inTile.x, inTile.y));
@@ -206,10 +206,40 @@ totalEmissiveRadiance *= mix(0.78, 1.12, glazeOwn.x);
     float hot = max(dot(off3, normalize(glazeLamps[i] - vGlazeAt)), 0.0);
     glint += pow(hot, 1400.0) * 1.5 + pow(hot, 140.0) * 0.16;
   }
-  totalEmissiveRadiance += vec3(1.0, 0.84, 0.58) * min(glint, 1.6) * onGlaze * mix(1.0, 0.45, glazeOwn.z);
+  totalEmissiveRadiance += vec3(1.0, 0.76, 0.42) * min(glint, 1.6) * onGlaze * mix(1.0, 0.45, glazeOwn.z);
 }`);
   };
   material.customProgramCacheKey = () => `${key ? key.call(material) : ''}-pool-glaze`;
+}
+
+// The coping wet from the pool: the lamps' streaks in the deck run on across its stone, broken by
+// the damp, as wetDeck() lays them on the tiles beside it.
+function wetStone(material, lamps) {
+  if (plain) return;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.wetLamps = { value: lamps };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWetAt;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWetAt = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWetAt;\nuniform vec3 wetLamps[${lamps.length}];`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{
+  vec3 eye3 = normalize(cameraPosition - vWetAt);
+  vec3 back3 = vec3(-eye3.x, eye3.y, -eye3.z);
+  vec2 across2 = normalize(vec2(-back3.z, back3.x));
+  float damp = 0.65 + 0.35 * sin(vWetAt.x * 5.1 + 1.7 * sin(vWetAt.z * 4.3)) * sin(vWetAt.z * 6.7 + 1.3 * sin(vWetAt.x * 3.1));
+  float lit = 0.0;
+  for (int i = 0; i < ${lamps.length}; i++) {
+    vec3 t = normalize(wetLamps[i] - vWetAt);
+    float side = dot(t.xz, across2);
+    float up = t.y - back3.y;
+    lit += (exp(-side * side / 0.00022) + 0.25 * exp(-side * side / 0.003)) * exp(-up * up / 0.12);
+  }
+  totalEmissiveRadiance += vec3(1.0, 0.78, 0.46) * min(lit, 1.5) * damp * 0.5;
+}`);
+  };
+  material.customProgramCacheKey = () => 'tardis-pool-wetstone';
 }
 
 // The deck's tiles: half-metre squares of warm cream stone, clouded and veined, with dark grout (the target).
@@ -269,8 +299,24 @@ function drawCoping(pen, w, h) {
     pen.fillStyle = cloud;
     pen.fillRect(cx - rr, cy - rr, rr * 2, rr * 2);
   }
-  pen.fillStyle = '#6A5A46';
-  pen.fillRect(0, 0, 3, h);
+  // Fine veins through the stone, and each slab's ends eased: a lit arris one side of the joint, a
+  // shaded one the other.
+  for (let k = 0; k < 9; k += 1) {
+    let x = rand() * w;
+    let y = rand() * h;
+    pen.strokeStyle = `rgba(${rand() < 0.5 ? '146,108,72' : '255,250,238'},${(0.22 + rand() * 0.28).toFixed(2)})`;
+    pen.lineWidth = 0.6 + rand() * 1.4;
+    pen.beginPath();
+    pen.moveTo(x, y);
+    for (let i = 0; i < 7; i += 1) { x += 6 + rand() * 14; y += (rand() - 0.5) * 18; pen.lineTo(x, y); }
+    pen.stroke();
+  }
+  pen.fillStyle = 'rgba(90,64,40,0.35)';
+  pen.fillRect(w - 5, 0, 5, h);
+  pen.fillStyle = 'rgba(255,252,244,0.75)';
+  pen.fillRect(4, 0, 4, h);
+  pen.fillStyle = '#4E4030';
+  pen.fillRect(0, 0, 4, h);
 }
 
 // A strip of the console room's roundels, small, in amber tile.
@@ -1346,6 +1392,7 @@ export function build({ scene, zones, mats }) {
   m.tile.emissiveIntensity = 0.13;
   metal(m.tile, { scale: 1.6, grime: 0.2, chips: 0, relief: 0.08, spread: 0.12, dirt: '#7A6648', mirror: 0.45, room: 'room' });
   glaze(m.tile, POSTS.map(({ x, z, n }) => new THREE.Vector3(x, SPRING + 0.005, z + n * 0.2)));
+  wetStone(m.coping, POSTS.map(({ x, z, n }) => new THREE.Vector3(x, SPRING + 0.005, z + n * 0.2)));
   // The frieze's roundels raised out of their band, glazed, their amber lit a little by its own colour.
   m.frieze.roughness = 0.14;
   m.frieze.emissiveMap = m.frieze.map;
