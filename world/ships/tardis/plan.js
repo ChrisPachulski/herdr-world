@@ -991,7 +991,7 @@ export const AREAS = [
     name: 'Wardrobe',
     zone: 'wardrobe',
     origin: [WARDROBE.at[0], LEVEL, WARDROBE.at[1]],
-    budget: 312000,                                  // (262,000 before the first gallery's rail was packed as the ground's is, some 340 coats in all) some 250 modelled coats at 560 triangles each on the rails, the outfits, the dress form and the hat stand (every instanced copy counted); 117,000 before them: the wardrobe file's 97,000, the scarf, the hat, what the dress form holds, and the ground rail's coats packed shoulder to shoulder (every instanced copy counted); 117,000 since its two mannequins are modelled at 8,000 triangles each
+    budget: 366000,                                  // (312,000 before the Doctors' sonics and their pockets, sonics.js; 262,000 before the first gallery's rail was packed as the ground's is, some 340 coats in all) some 250 modelled coats at 560 triangles each on the rails, the outfits, the dress form and the hat stand (every instanced copy counted); 117,000 before them: the wardrobe file's 97,000, the scarf, the hat, what the dress form holds, and the ground rail's coats packed shoulder to shoulder (every instanced copy counted); 117,000 since its two mannequins are modelled at 8,000 triangles each
     lights: 3,
     // Swept 2026-12-10 (crops/round5/wardrobe-landing-sweep.jpg): eight spots, nearer ones overshoot
     // the target's coat height and push the column right; this one, a step back by the doors and a
@@ -1187,7 +1187,7 @@ export const AREAS = [
 // pointed at]. eggs.js builds them from this list and the Journal of Impossible Things keeps a
 // sketch of each one found.
 export const FINDS = [
-  ['tool', 'wardrobe', 'form', 'Long brown coat. Deep pockets'],
+  ['tool', 'wardrobe', 'form', 'Sonic screwdriver. Doors, not wood'],   // any of the eight, each named by sonics.js
   ['psychic', 'console', 'paper', 'Psychic paper. It says what you need'],
   ['glasses', 'console', 'bench', '3D glasses. For seeing the Void stuff'],
   ['fobwatch', 'zero', 'fobwatch', 'Fob watch. Someone is hiding in it'],
@@ -1238,7 +1238,7 @@ export const BUDGET = {
   entry: 2000,
   coatstand: 2000,
   console: 42000,
-  eggs: 8000,
+  eggs: 62000,                                      // (8,000 before) the eight Doctors' sonic screwdrivers at up to 3,500 each, and the pocket each stands in, cut from the cloth of its own outfit once that is read (sonics.js)
   corridors: 78500 + 11 * 60000, // each room behind a sonic door up to 60,000 (tardis.test.mjs), drawn only while its door stands open; then                                 // 60,000 before their frames, coral and doors were modelled; they use some 63,500, the rest being what the room's whole limit, the sum of these, gave to pieces read after it is built
   wardrobe: 291000,                                 // (238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 165000,                                  // (125,000 before its spiral stair, flasks and telescope were turned in the round) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built

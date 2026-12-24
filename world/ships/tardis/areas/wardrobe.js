@@ -82,11 +82,9 @@ function bays(arcs, gap = 0.075, piers = PILASTERS) {
   return out;
 }
 
-// The dress form by the mirror, where it stands and which way it faces; `onForm` gives a point
-// of its own coordinates (across, up, out of its front) in the room's, and the coat's pick box.
+// The dress form by the mirror, where it stands and which way it faces, and its coat's radius.
 const FORM_AT = at(DRESSING.form.a, DRESSING.form.r, LEVEL);
 const FORM_TURN = DRESSING.form.a + Math.PI + 0.4;
-const onForm = (x, y, z) => [FORM_AT[0] + x * Math.cos(FORM_TURN) + z * Math.sin(FORM_TURN), FORM_AT[1] + y, FORM_AT[2] - x * Math.sin(FORM_TURN) + z * Math.cos(FORM_TURN)];
 const COAT_R = [[0.62, 0.27], [0.85, 0.24], [1.15, 0.21], [1.42, 0.23], [1.56, 0.25]];   // the coat's radius up its length
 const coatR = (y) => {
   const k = COAT_R.findIndex(([h]) => h >= y);
@@ -95,10 +93,42 @@ const coatR = (y) => {
   const [h1, r1] = COAT_R[k];
   return r0 + ((r1 - r0) * (y - h0)) / (h1 - h0);
 };
-export const FORM = {
-  rest: { at: onForm(0.09, 1.12, 0.075), turn: FORM_TURN, dir: [-0.03, 0.8, 0.6] },     // the rest pose of what the coat holds, in the form's turn
-  box: { at: onForm(0, 1.15, 0), turn: FORM_TURN, size: [0.66, 1.3, 0.56] },           // what is pointed at
-};
+// The pocket on each Doctor's outfit on the ground floor that his sonic screwdriver stands in
+// (sonics.js): on an outfit of the rail, on the dress form's coat or on one of the two mannequins, the
+// middle of its mouth across and up from the wearer's own origin as one faces them (the rail's bar,
+// the floor), how far what is in it leans, its thread, and how much of
+// the small lamp's light its cloth takes.
+export const POCKETS = [
+  { sonic: 'tenth', outfit: 'pinstripe', at: [0.136, -0.49], lean: 0.1, thread: '#C49A68', lit: 0.75 },
+  { sonic: 'river', outfit: 'blue', at: [0.108, -0.45], lean: 0.1, thread: '#56608A', lit: 2.2 },
+  { sonic: 'ninth', outfit: 'leather', at: [0.125, -0.47], lean: 0.08, thread: '#4A423A', lit: 1.8 },
+  { sonic: 'fifth', outfit: 'cricket', at: [0.14, -0.52], lean: 0.1, thread: '#C43A34', lit: 0.22 },
+  { sonic: 'fourth', outfit: 'scarf', at: [0.19, -0.52], lean: 0.1, thread: '#8A5A3A', lit: 1.2 },
+  { sonic: 'burnt', form: true, at: [0.13, 1.2], lean: 0.1, thread: '#C8A070', lit: 0.6 },
+  { sonic: 'eighth', stand: 0, at: [0.062, 1.62], lean: 0.08, thread: '#A88A5A', lit: 0.6 },
+  { sonic: 'third', stand: 1, at: [0.17, 1.62], lean: 0.08, thread: '#7A3A40', lit: 2.4 },
+];
+// Whoever wears a pocket: their frame in the world (x across as one faces them, y up, z out of their
+// front), the meshes of their clothes, whether those are the modelled ones yet, and what the pocket is
+// to hang with.
+export function wearer(room, parts, pocket) {
+  const meshes = [];
+  const all = (from) => from.traverse((child) => child.isMesh && !child.isInstancedMesh && child.material.visible !== false && child.layers.isEnabled(0) && meshes.push(child));
+  if (pocket.outfit) {
+    const host = parts?.outfits?.find((group) => group.name === `wardrobe-outfit-${pocket.outfit}`) ?? room.getObjectByName(`wardrobe-outfit-${pocket.outfit}`);
+    const real = host.children.find((child) => child.name === `wardrobe-fit-${pocket.outfit}`);
+    host.updateWorldMatrix(true, false);
+    all(real ?? host.children.find((child) => child.name === 'standin') ?? host);
+    return { frame: host.matrixWorld.clone(), meshes, real: Boolean(real), host };
+  }
+  const real = room.getObjectByName(pocket.form ? 'wardrobe-dress-form' : `wardrobe-form-${pocket.stand}`);
+  const { a, r } = pocket.form ? DRESSING.form : PARLOUR.forms[pocket.stand];
+  const turn = pocket.form ? FORM_TURN : a + Math.PI + FORM_TURNS[pocket.stand];
+  const frame = new THREE.Matrix4().makeRotationY(turn).setPosition(...(pocket.form ? FORM_AT : square(a, r)(0, 0, 0)));
+  all(real ?? room);
+  room.updateWorldMatrix(true, false);
+  return { frame: frame.premultiply(room.matrixWorld), meshes, real: Boolean(real), host: room };
+}
 
 // No chance: a number from 0 to 1 that is always the same for the same `n`.
 export const hash = (n) => {
@@ -1022,12 +1052,6 @@ function dressing(room, mats) {
     button.position.set(0.02, y, coatR(y) * 0.82 + 0.004);
     form.add(button);
   }
-  // The slit in the left breast, a dark line where the lining shows.
-  const [rx, ry, rz] = FORM.rest.dir;
-  const slit = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.012, 0.012), horn);
-  slit.position.set(0.09 + rx * 0.15, 1.12 + ry * 0.15 - 0.012, 0.075 + rz * 0.15 - 0.012);
-  slit.rotation.x = -0.2;
-  form.add(slit);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.62, 6), mats.brass);
   pole.position.y = 0.31;
   form.add(pole);
