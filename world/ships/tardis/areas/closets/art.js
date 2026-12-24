@@ -67,7 +67,7 @@ const HUNG = [
 ];
 const ACROSS = 6;                                     // the floor's own small copies of them, so many to a row of its sheet
 const DOWN = 4;
-const CELL = [144, 104];
+const CELL = [128, 96];
 
 ///////////////
 // The lights
@@ -343,7 +343,7 @@ export function build(ctx) {
   // The stuffs.
   const silk = surface(scaled(pressed(512, 1024, damask, 0, later, '#A0A0A0'), 0.74, 1.48), { rough: 0.62, tinted: true }, { silk: true });
   const wood = surface(scaled(pressed(512, 512, walnut, 0, later, '#6E4226'), 0.8), { rough: 0.32, color: '#FFF4E4', tinted: true });
-  const oakSheets = [pressed(704, 704, blocks(false), 0, later, '#9A6C3C')[0], pressed(704, 704, blocks(true), 0, later, '#8080FF')[0]];
+  const oakSheets = [pressed(640, 640, blocks(false), 0, later, '#9A6C3C')[0], pressed(640, 640, blocks(true), 0, later, '#8080FF')[0]];
   for (const t of oakSheets) { tiling(t, 1.45); t.rotation = PI / 4; }
   oakSheets[1].colorSpace = THREE.NoColorSpace;
   const oak = surface(oakSheets, { rough: 0.24, color: '#A89880' }, { waxed: true });
@@ -357,7 +357,7 @@ export function build(ctx) {
   const iron = light(std('#4E5A52', { rough: 0.42, metal: 0.4, flat: false }));
   const dark = light(std('#241A14', { rough: 0.5, flat: false, emissive: '#060302' }));
   const polished = surface([again(wood.map, 3, 1), null], { rough: 0.24, color: '#C8A890', emissive: '#080301' });
-  const marble = surface(pressed(512, 512, veined, 0, later, '#2E5A44'), { rough: 0.14 });
+  const marble = surface(pressed(320, 320, veined, 0, later, '#2E5A44'), { rough: 0.14 });
   marble.map.repeat.set(2, 1);
   const glowing = basic('#FFE2AC');
   const plate = surface(pressed(128, 40, engraved, 1.4, later, '#B07E34'), { rough: 0.26, metal: 0.5, emissive: '#0C0702' });
@@ -626,7 +626,7 @@ export function build(ctx) {
     for (const [t, crop] of textures) pen.drawImage(t.image, ...(crop ?? [0, 0, t.image.width, t.image.height]), (i % ACROSS) * CELL[0], Math.floor(i / ACROSS) * CELL[1], ...CELL);
     small.needsUpdate = true;
   }, rank);
-  const ridges = plain ? null : pressed(512, 512, bristles, 1.5, later)[1];
+  const ridges = plain ? null : pressed(384, 384, bristles, 1.5, later)[1];
   const painted = new Map();
   hung.forEach((p, i) => {
     const leaf = p.id.startsWith('dreams') ? Number(p.id.slice(6)) : -1;
@@ -636,7 +636,7 @@ export function build(ctx) {
     if (!material) {
       const picture = PICTURES[id];
       if (picture) {
-        const scale = { sunset: 1, storm: 1.1, burst: 1.05, lilies: 1, portrait: 1 }[id] ?? 0.86;
+        const scale = { sunset: 0.95, storm: 1, burst: 1, lilies: 0.92, portrait: 0.92, dreams: 0.72 }[id] ?? 0.8;
         material = std('#FFFFFF', { flat: false, rough: { gold: 0.3, winter: 0.6, dots: 0.6, wave: 0.7, dreams: 0.9, lilies: 0.55 }[id] ?? 0.36, metal: id === 'gold' ? 0.35 : 0, emissive: '#FFFFFF', ei: 0.08 });
         material.map = easel(...picture.px, scale, picture.ground, picture.paint, rank);
         material.emissiveMap = material.map;
@@ -1290,7 +1290,7 @@ function unpainted(pen, w, h) {
 // The picture painted in depth: the sky far behind its frame, the city nearer, the grass at the
 // sill, each sliding by its own distance as one walks.
 function depths(light, easel, [w, h], ridges) {
-  const far = easel(1024, 608, 1.1, '#8A2A14', farSky, 1);
+  const far = easel(1024, 608, 1, '#8A2A14', farSky, 1);
   const own = { farther: easel(896, 384, 1, null, city, 1), nearer: easel(896, 320, 1, null, nearGrass, 1) };
   for (const texture of Object.values(own)) texture.premultiplyAlpha = true;
   const material = std('#FFFFFF', { rough: 0.40, flat: false });
