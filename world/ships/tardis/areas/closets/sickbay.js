@@ -7,7 +7,7 @@ import { gallifreyan, ring, disc, roundel } from '../../kit.js';
 import { moulding, plump, crew, thrown, drawWalnut, hash, sheet, block } from '../../props/bedroom-kit.js';
 import { TAU, LOW, PAGE, skin, grey, cloth, arch, swept, mirrored, clear, front as fascia } from './glazed.js';
 import { bone as pitted } from '../../worn.js';
-import { night, juice, filled, relief, glaze, lathe, rod, knob, loop, vessel, draped, creased, growth, lit, clamp, mix, ease } from './ward.js';
+import { night, copied, juice, filled, relief, glaze, lathe, rod, knob, loop, vessel, draped, creased, growth, lit, clamp, mix, ease } from './ward.js';
 
 const smooth = ease;
 
@@ -77,7 +77,7 @@ function drawMoon(pen, w, h) {
   air.addColorStop(1, 'rgba(60,120,255,0)');
   pen.fillStyle = air;
   disc(pen, ex, ey, r * 1.22);
-  if (PAGE) drawWorld(pen, ex, ey, r);
+  if ('createImageData' in pen) drawWorld(pen, ex, ey, r);
   else { pen.fillStyle = '#2A62AC'; disc(pen, ex, ey, r); }
   pen.save();
   pen.beginPath();
@@ -90,16 +90,18 @@ function drawMoon(pen, w, h) {
   pen.restore();
   // Far hills, their flanks lit or dark as they lean, then the plain with its craters, larger as they come near.
   const rough = (q, seed) => { let [sum, k, f] = [0, 0.5, 6]; for (let o = 0; o < 6; o += 1) { const i = Math.floor(q * f); const t = ease(q * f - i); sum += k * mix(hash(i * 1.7 + seed + o * 13), hash((i + 1) * 1.7 + seed + o * 13), t); k *= 0.5; f *= 2.1; } return sum; };
-  for (const [base, high, seed, level0, pale] of [[0, 0.1, 2, 0.36, 0.78], [0.006, 0.055, 7, 0.4, 1]]) for (let i = 0; i < w; i += 1) {
+  const lumps = (u, v, seed) => { let [sum, k] = [0, 0.6]; for (let o = 0; o < 3; o += 1) { const [i, j] = [Math.floor(u), Math.floor(v)]; const [s, t] = [ease(u - i), ease(v - j)]; const n = (a, b) => hash(a * 1.7 + b * 31.3 + seed + o * 13); sum += k * mix(mix(n(i, j), n(i + 1, j), s), mix(n(i, j + 1), n(i + 1, j + 1), s), t); k *= 0.5; u = u * 2.1 + v * 0.4; v = v * 2.1 - u * 0.1; } return sum; };
+  for (const [base, high, seed, level0, pale] of [[0, 0.1, 2, 0.36, 0.78], [0.006, 0.055, 7, 0.4, 1]]) for (let i = 0; i < w; i += 2) {
     const y = (q) => high * h * Math.max(0, rough(q, seed) - level0) ** 1.3 * 2.2;
     const top = y(i / w);
     if (top < 1) continue;
     const foot = hy + base * h;
-    for (let j = 0; j < 7; j += 1) {
-      const lean = (rough(i / w + 0.0035 + j * 0.0016, seed) - rough(i / w - 0.0035 + j * 0.0016, seed)) * 7;
-      const g = Math.round(255 * pale * clamp(0.3 + lean * 1.1 + 0.09 * (hash(i * 0.37 + j * 9) - 0.5) - j * 0.014, 0.03, 0.66));
+    const lean = (rough(i / w + 0.0035, seed) - rough(i / w - 0.0035, seed)) * 7;
+    for (let j = 0; j < 14; j += 1) {
+      const [u, v] = [(i / w) * 70, ((base * h - top * (1 - j / 14)) / w) * 110];
+      const g = Math.round(255 * pale * clamp(0.3 + lean * 0.8 * (1 - 0.6 * j / 14) + (lumps(u + 0.22, v, seed) - lumps(u - 0.22, v, seed)) * 0.75 - j * 0.006, 0.03, 0.66));
       pen.fillStyle = `rgb(${g},${g},${Math.min(255, g + 5)})`;
-      pen.fillRect(i, foot - top + (top * j) / 7, 1, top / 7 + 1.5);
+      pen.fillRect(i, foot - top + (top * j) / 14, 2, top / 14 + 1);
     }
   }
   for (const [x, tall] of [[0.335, 3.4], [0.35, 3], [0.366, 3.7]]) {
@@ -569,7 +571,7 @@ export function build(ctx) {
   ///////////////
   // Two walls of the same bricks, bottle green below and cream above, and the vault's.
   const [cols, rows, per] = [8, 16, [1.28, 1.28]];
-  const bricks = relief({ size: [768, 768], cols, rows, shift: 0.5, per, edge: 0.2, steep: 1.05, tilt: 0.075, wave: 0.035, rough: 0.1 });
+  const bricks = relief({ size: [640, 640], cols, rows, shift: 0.5, per, edge: 0.2, steep: 1.05, tilt: 0.075, wave: 0.035, rough: 0.1 });
   const tiled = (ink, grout, wear, how = {}) => {
     const material = new THREE.MeshStandardMaterial({ roughness: LOW ? 0.25 : 1, metalness: 0 });
     material.map = glaze({ size: [896, 896], cols, rows, shift: 0.5, per, grout, ink, pool: 0.07, ...how });
@@ -577,7 +579,7 @@ export function build(ctx) {
     material.roughnessMap = bricks.gloss;
     return own(material, wear);
   };
-  const slabs = relief({ size: [512, 512], cols: 4, rows: 4, gap: 0.006, edge: 0.018, tilt: 0.012, wave: 0.004, steep: 0.5, rough: 0.13, per: [2, 2] });
+  const slabs = relief({ size: [384, 384], cols: 4, rows: 4, gap: 0.006, edge: 0.018, tilt: 0.012, wave: 0.004, steep: 0.5, rough: 0.13, per: [2, 2] });
   const stone = new THREE.MeshStandardMaterial({ roughness: LOW ? 0.3 : 1, metalness: 0 });
   stone.map = canvasTex(px(1024), px(1024), (pen, w) => {
     const s = w / 4;
@@ -628,14 +630,14 @@ export function build(ctx) {
     paint: plain('#1E4A3A', 0.2, 0, 0.5, 0.5),
     marble: plain('#CFC6B2', 0.12, 0, 0.5, 0.5),
     walnut: own(skin(drawWalnut, { size: [384, 384], per: [0.7, 0.7], rough: 0.32, strength: 1.2, bump: 0.5 }), 0.4, 0.4),
-    linen: own(skin(cloth('#CDC6B4'), { size: [256, 256], relief: [256, 256], per: [0.6, 0.6], rough: 0.92, strength: 2, side: THREE.DoubleSide }), 0.12),
-    pillow: own(skin(cloth('#D2CBB9', [['#4E7A68', 1, 0.012, 0.05], ['#4E7A68', 1, 0.012, 0.938]]), { size: [256, 256], per: [1, 1], rough: 0.92, strength: 2.2 }), 0.1),
-    spread: own(skin(cloth('#5C8A76', [['#C9C2AC', 6, 0.02]]), { size: [256, 256], relief: [256, 256], per: [0.6, 0.6], rough: 0.9, strength: 1.8, side: THREE.DoubleSide }), 0.15),
-    curtain: own(skin(cloth('#B9B49E', [['#5E8A76', 5, 0.05], ['#5E8A76', 5, 0.012, 0.4]]), { size: [256, 128], per: [0.6, 0.6], rough: 0.9, strength: 1, side: THREE.DoubleSide }), 0.25),
-    ticking: own(skin(ticking, { size: [256, 128], per: [0.6, 0.6], rough: 0.92, strength: 1, side: THREE.DoubleSide }), 0.3),
-    gown: own(skin(gown, { size: [256, 128], per: [0.5, 0.5], rough: 0.85, strength: 1, side: THREE.DoubleSide }), 0.1),
-    wool: own(skin(drawWool, { size: [384, 384], relief: [256, 256], per: [1, 1], rough: 0.98, strength: 2.5, side: THREE.DoubleSide }), 0.1),
-    cane: own(skin((pen, w, h, what) => { const c = what === 'colour'; pen.fillStyle = c ? '#3A2614' : grey(0.1); pen.fillRect(0, 0, w, h); for (let k = 0; k < 8; k += 1) for (const q of [0, 1]) for (let i = 0; i < 8; i += 1) { if ((i + k + q) % 2) continue; pen.fillStyle = c ? `hsl(36,48%,${38 + 14 * hash(k * 3 + i + q * 9)}%)` : grey(0.8); if (q) pen.fillRect((k + 0.12) * (w / 8), i * (h / 8) - 3, w / 8 * 0.76, h / 8 + 6); else pen.fillRect(i * (w / 8) - 3, (k + 0.12) * (h / 8), w / 8 + 6, h / 8 * 0.76); } }, { size: [128, 128], relief: [128, 128], per: [0.16, 0.16], rough: 0.6, strength: 2, side: THREE.DoubleSide }), 0.5),
+    linen: own(skin(cloth('#CDC6B4'), { size: [256, 256], relief: [256, 256], per: [0.6, 0.6], rough: 0.92, strength: 2, side: THREE.DoubleSide }), 0.12, 0.4),
+    pillow: own(skin(cloth('#D2CBB9', [['#4E7A68', 1, 0.012, 0.05], ['#4E7A68', 1, 0.012, 0.938]]), { size: [256, 256], per: [1, 1], rough: 0.92, strength: 2.2 }), 0.1, 0.4),
+    spread: own(skin(cloth('#5C8A76', [['#C9C2AC', 6, 0.02]]), { size: [256, 256], relief: [256, 256], per: [0.6, 0.6], rough: 0.9, strength: 1.8, side: THREE.DoubleSide }), 0.15, 0.4),
+    curtain: own(skin(cloth('#B9B49E', [['#5E8A76', 5, 0.05], ['#5E8A76', 5, 0.012, 0.4]]), { size: [256, 128], per: [0.6, 0.6], rough: 0.9, strength: 1, side: THREE.DoubleSide }), 0.25, 0.4),
+    ticking: own(skin(ticking, { size: [256, 128], per: [0.6, 0.6], rough: 0.92, strength: 1, side: THREE.DoubleSide }), 0.3, 0.4),
+    gown: own(skin(gown, { size: [256, 128], per: [0.5, 0.5], rough: 0.85, strength: 1, side: THREE.DoubleSide }), 0.1, 0.4),
+    wool: own(skin(drawWool, { size: [384, 384], relief: [256, 256], per: [1, 1], rough: 0.98, strength: 2.5, side: THREE.DoubleSide }), 0.1, 0.4),
+    cane: own(skin((pen, w, h, what) => { const c = what === 'colour'; pen.fillStyle = c ? '#3A2614' : grey(0.1); pen.fillRect(0, 0, w, h); for (let k = 0; k < 8; k += 1) for (const q of [0, 1]) for (let i = -1; i < 9; i += 1) { if ((i + k + q + 2) % 2) continue; pen.fillStyle = c ? `hsl(36,48%,${38 + 14 * hash(k * 3 + ((i + 8) % 8) + q * 9)}%)` : grey(0.8); if (q) pen.fillRect((k + 0.12) * (w / 8), i * (h / 8) - 3, w / 8 * 0.76, h / 8 + 6); else pen.fillRect(i * (w / 8) - 3, (k + 0.12) * (h / 8), w / 8 + 6, h / 8 * 0.76); } }, { size: [128, 128], relief: [128, 128], per: [0.16, 0.16], rough: 0.6, strength: 2, side: THREE.DoubleSide }), 0.5),
     glass: own(clear(std('#9CC4BC', { rough: 0.06, flat: false, opacity: 0.22 })), 0, 1),
     pane: own(clear(std('#A8C0BC', { rough: 0.05, flat: false, opacity: 0.04 })), 0.1, 0.7),
     flask: own(filled(std('#FFFFFF', { rough: 0.07, flat: false })), 0, 0.9),
@@ -644,14 +646,14 @@ export function build(ctx) {
     hose: plain('#5E1E14', 0.45, 0, 0.3, 0.2),
     leather: plain('#3A1C10', 0.42, 0, 0.6, 0.3, THREE.DoubleSide),
     dark: plain('#0C0A08', 0.8, 0, 0, 0, THREE.DoubleSide),
-    paper: plain('#EADFBE', 0.9, 0, 0.3, 0, THREE.DoubleSide),
+    paper: plain('#EADFBE', 0.9, 0, 0.3, 0.4, THREE.DoubleSide),
     fruit: own(std('#E06A08', { rough: 0.45, flat: false, emissive: '#2A0C00' }), 0.1, 0.2),
   };
   m.stopper = m.glass;
   m.gauge.map = canvasTex(128, 128, (pen, w) => { const q = w / 2; pen.fillStyle = '#E8DEC4'; pen.fillRect(0, 0, w, w); pen.strokeStyle = '#1A120A'; pen.lineWidth = 2; ring(pen, q, q, w * 0.46); for (let k = 0; k <= 20; k += 1) { const a = Math.PI * (0.75 + (k / 20) * 1.5); pen.lineWidth = k % 5 ? 1.5 : 4; pen.strokeStyle = k > 16 ? '#9A1C10' : '#1A120A'; pen.beginPath(); pen.moveTo(q + Math.cos(a) * w * (k % 5 ? 0.37 : 0.32), q + Math.sin(a) * w * (k % 5 ? 0.37 : 0.32)); pen.lineTo(q + Math.cos(a) * w * 0.43, q + Math.sin(a) * w * 0.43); pen.stroke(); } gallifreyan(pen, q, q * 1.45, w * 0.1, '#1A120A', 3); });
   m.walnut.color.set('#A58E74');
   if (m.wool.normalScale) m.wool.normalScale.set(0.35, 0.35);
-  const bone = mats.coral.clone();
+  const bone = copied(mats.coral);
   bone.color.setRGB(2.3, 2.5, 2.75);
   bone.emissive = new THREE.Color('#000000');
   bone.bumpScale = 3.4;
@@ -767,7 +769,7 @@ export function build(ctx) {
   for (const x of [LEFT + 0.1, EDGE, d0 - 0.16, d1 + 0.16, RIGHT - 0.1]) rib(x);
 
   // The ship's roundels, let into the vault, the clock's wall and the dispensary's end; some are out.
-  const fins = light(mats.fins.clone(), 0.3);
+  const fins = light(copied(mats.fins), 0.3);
   fins.emissiveIntensity = 0.35;
   const rounds = crew(room);
   const rose = roundel(0.3, 0.035);
@@ -789,7 +791,7 @@ export function build(ctx) {
   ///////////////
   const outline = arch(2 * WINDOW.half, HIGH, LOW ? 16 : 30);
   const deepIn = -WINDOW.glass;
-  const view = vista(1, 1, canvasTex(px(2048), px(1522), drawMoon), { beyond: 30, size: VIEW.size, at: [0, 0.7 + (0.5 - VIEW.horizon) * VIEW.size[1]], tint: '#D8DEEC' });
+  const view = vista(1, 1, canvasTex(px(1792), px(1332), drawMoon), { beyond: 30, size: VIEW.size, at: [0, 0.7 + (0.5 - VIEW.horizon) * VIEW.size[1]], tint: '#D8DEEC' });
   view.geometry = new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), 1);
   view.position.set(WINDOW.x, WINDOW.sill, deepIn);
   room.add(view);
@@ -996,7 +998,7 @@ export function build(ctx) {
         const high = Math.min(most, 0.35) * (0.66 + 0.34 * hash(n * 2.7));
         const r = SHAPES[kind].r * high * 0.5;
         const at = [LEFT + deep - 0.09 - r * 0.4 - 0.05 * hash(n * 4.1), y, from - i * w - z - r];
-        if (hash(n * 9.1) > 0.24) { store.put(at, high, n, { shape: kind }); if (hash(n * 1.7) > 0.45 && kind !== 1 && kind !== 4) pile.put(tags, tag(r * 0.95, n % 8), [at[0] + r * (kind === 0 ? 0.72 : 1.05), y + high * (kind === 0 ? 0.2 : 0.3), at[2]], [0, Math.PI / 2 + (hash(n) - 0.5) * 0.3, 0]); }
+        if (hash(n * 9.1) > 0.24) { store.put(at, high, n, { shape: kind }); if (hash(n * 1.7) > 0.45 && ![0, 1, 4].includes(kind)) pile.put(tags, tag(r * 0.8, n % 8), [at[0] + r * 1.09, y + high * 0.3, at[2]], [0, Math.PI / 2 + (hash(n) - 0.5) * 0.16, 0]); }
         z += r * 2 + 0.11 + 0.36 * hash(n * 6.1);
       }
     }
@@ -1237,7 +1239,7 @@ export function build(ctx) {
   ///////////////
   {
     const g = new THREE.Group();
-    g.position.set(-0.85, 0, -3.05);
+    g.position.set(-0.92, 0, -3.05);
     g.rotation.y = 0.16;
     room.add(g);
     const p = crew(g);
@@ -1272,8 +1274,8 @@ export function build(ctx) {
     p.put(m.chrome, lathe([[0.1, 0], [0.108, 0.006], [0.108, 0.13], [0.115, 0.135], [0.115, 0.155], [0.105, 0.168], [0.014, 0.182], [0.012, 0.2], [0.022, 0.21], [0, 0.224]], 30), [-0.16, 0.293, 0]);
     for (let k = 0; k < 2; k += 1) p.put(m.linen, block(0.21 - k * 0.012, 0.036, 0.27 - 0.01 * k, 0.016, k), [0.12, 0.314 + k * 0.038, 0.0], [0, 0.05 * (k - 1), 0]);
     p.done();
-    under.put(-0.85, -3.05, 1.05, 0.8, 0.16);
-    under.put(-0.85, -3.05, 0.75, 0.55, 0.16);
+    under.put(-0.92, -3.05, 1.05, 0.8, 0.16);
+    under.put(-0.92, -3.05, 0.75, 0.55, 0.16);
   }
 
   ///////////////
@@ -1534,7 +1536,7 @@ export function build(ctx) {
     }
     // Old plates, framed, no two hung quite true.
     const plates = own(std('#FFFFFF', { rough: 0.35, flat: false }), 0.15, 0.25);
-    plates.map = canvasTex(px(1536), px(512), drawPlates);
+    plates.map = canvasTex(px(1248), px(416), drawPlates);
     [[-1.0, 2.1, 0.36, 0.48, 0.01], [-1.72, 2.62, 0.42, 0.56, -0.012], [1.13, 2.76, 0.4, 0.54, 0.014], [1.64, 2.68, 0.36, 0.48, -0.02]].forEach(([x, y, a, b, tilt], k) => {
       const g = new THREE.PlaneGeometry(a, b);
       const uv = g.attributes.uv;

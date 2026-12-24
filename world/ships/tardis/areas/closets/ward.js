@@ -17,6 +17,15 @@ const chain = (material, name, change) => {
   return material;
 };
 
+// A copy of one of the ship's own materials without what is kept beside it: pictures in there would each be written out as text.
+export const copied = (material) => {
+  const kept = material.userData;
+  material.userData = {};
+  const copy = material.clone();
+  material.userData = kept;
+  return copy;
+};
+
 ///////////////
 // Light
 ///////////////
@@ -117,6 +126,21 @@ const BODY = `{
     float lobe = min(a0 * a0 / (q * q), 160.0);
     vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - max(dot(eye, mid), 0.0), 5.0);
     got += lampTint[i] * fall * (body * mix(soft, on, 0.75) * shade + fresnel * lobe * 0.25 * smoothstep(0.0, 0.08, on));
+  }
+  // What metal mirrors of the dim room: pale tiles over green ones, the floor's cream and black, the dark vault.
+  if (metalnessFactor > 0.2) {
+    vec3 ray = back + vec3(1e-4);
+    vec3 to = (mix(roomLow, roomHigh, step(0.0, ray)) - vInRoom) / ray;
+    float k = min(to.x, min(to.y, to.z));
+    float up = low.y + ray.y * k;
+    float blur = 0.05 + 0.9 * rough;
+    vec3 room = mix(vec3(0.02, 0.055, 0.04), vec3(0.42, 0.31, 0.19), smoothstep(1.0 - blur, 1.0 + blur, up));
+    room = mix(room, vec3(0.05, 0.045, 0.05), smoothstep(3.4, 5.2, up));
+    vec2 slab = (vInRoom + ray * k).xz * 4.443;
+    float fine = fwidth(slab.x) + fwidth(slab.y);
+    float pale = mix(smoothstep(-blur - fine, blur + fine, sin(slab.x + slab.y) * sin(slab.x - slab.y)), 0.5, smoothstep(0.4, 1.6, fine));
+    room = mix(mix(vec3(0.02, 0.03, 0.025), vec3(0.3, 0.23, 0.15), pale), room, smoothstep(0.0, 0.02 + 0.3 * blur, up));
+    got += f0 * metalnessFactor * room * (1.0 - 0.5 * rough) * shade;
   }
   #ifdef NIGHT_FULL
   // The moonlight, through the window's own shape, stopped by what stands in it.
@@ -240,9 +264,12 @@ export function relief({ size, cols, rows, shift = 0, gap = 0.035, edge = 0.14, 
   const least = Math.min(tw, th);
   const [joint, soft] = [least * gap, least * edge];
   const one = Array.from({ length: cols * rows }, (_, k) => [(hash(k * 3.7) - 0.5) * 2 * tilt, (hash(k * 5.9) - 0.5) * 2 * tilt, hash(k * 7.1) * TAU, rough + 0.07 * hash(k * 9.7) ** 3]);
+  const slope = (d) => { const q = (d - joint) / soft; return q < 1 ? steep * (1 - q) * (1 - q) : 0; };
+  let [row, ripple] = [-1, null];
   for (let y = 0, at = 0; y < h; y += 1) {
     const j = Math.floor(y / th);
     const fy = y - j * th;
+    if (j !== row) { row = j; ripple = Array.from({ length: cols }, (_, i) => { const p = one[j * cols + i][2]; const line = (n, f) => Float32Array.from({ length: Math.ceil(n) + 1 }, (_, q) => f(q)); return [line(tw, (q) => Math.sin(q * 0.09 + p)), line(tw, (q) => Math.cos(q * 0.08 + p * 3)), line(th, (q) => Math.cos(q * 0.11 + p * 2)), line(th, (q) => Math.sin(q * 0.12 + p))]; }); }
     for (let x = 0; x < w; x += 1, at += 4) {
       const xs = (x + (j % 2 ? shift * tw : 0)) % w;
       const i = Math.floor(xs / tw);
@@ -252,12 +279,11 @@ export function relief({ size, cols, rows, shift = 0, gap = 0.035, edge = 0.14, 
       const near = Math.min(l, r, b, u);
       let [nx, ny, g] = [0, 0, 0.92];
       if (near > joint) {
-        const slope = (d) => { const q = (d - joint) / soft; return q < 1 ? steep * (1 - q) * (1 - q) : 0; };
-        nx = t[0] + slope(r) - slope(l) + wave * Math.sin(fx * 0.09 + t[2]) * Math.cos(fy * 0.11 + t[2] * 2);
-        ny = t[1] + slope(u) - slope(b) + wave * Math.cos(fx * 0.08 + t[2] * 3) * Math.sin(fy * 0.12 + t[2]);
+        nx = t[0] + slope(r) - slope(l) + wave * ripple[i][0][fx | 0] * ripple[i][2][fy | 0];
+        ny = t[1] + slope(u) - slope(b) + wave * ripple[i][1][fx | 0] * ripple[i][3][fy | 0];
         g = t[3];
       } else { const q = near / joint; nx = (l === near ? -1 : r === near ? 1 : 0) * -0.35 * q; ny = (b === near ? -1 : u === near ? 1 : 0) * -0.35 * q; }
-      const k = 1 / Math.hypot(nx, ny, 1);
+      const k = 1 / Math.sqrt(nx * nx + ny * ny + 1);
       normal[at] = 127.5 + 127.5 * nx * k; normal[at + 1] = 127.5 + 127.5 * ny * k; normal[at + 2] = 127.5 + 127.5 * k; normal[at + 3] = 255;
       gloss[at + 1] = g * 255; gloss[at + 3] = 255;
     }
