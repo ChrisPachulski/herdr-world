@@ -122,20 +122,42 @@ const patina = () => tiled(canvasTex(512, 512, (pen, w, h) => {
   pen.fillStyle = 'rgba(30,16,6,0.22)';
   for (let k = 0; k < 200; k += 1) pen.fillRect(hash(k * 3.1) * w, hash(k * 9.7) * h, 1 + hash(k) * 1.6, 1 + hash(k * 2) * 1.6);
 }), 0.5);
-// Distemper on plaster: a sea blue, dry-brushed, stencilled with small stars in rows, their gold half
-// rubbed away: 1.3 m to the tile.
+// The wall's hanging, a worn silk damask in sea green: tall leaves meeting in ogees round a gilt star,
+// woven smoother than their ground, so that they shine where it is dull; 1.3 m to the tile.
 const limed = () => tiled(canvasTex(832, 832, (pen, w0) => {
   const w = 1024, h = 1024;
   pen.scale(w0 / w, w0 / h);
   pen.fillStyle = '#8FA6AE';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 3400; k += 1) { pen.fillStyle = k % 2 ? 'rgba(20,34,44,0.05)' : 'rgba(235,240,232,0.05)'; pen.fillRect(hash(k * 3.7) * w, hash(k * 9.1) * h, 1 + hash(k) * 2, 20 + hash(k * 1.3) * 90); }
+  // One half of the figure, drawn twice over: the ogee's band, the leaves within it, a flower on its point.
+  const half = (s) => {
+    const curve = (list, wide = 0) => { pen.beginPath(); pen.moveTo(s * list[0][0], list[0][1]); for (let k = 1; k < list.length; k += 1) pen.bezierCurveTo(...list[k].map((v, i) => (i % 2 ? v : s * v))); if (wide) { pen.lineWidth = wide; pen.stroke(); } else pen.fill(); };
+    curve([[0, -250], [22, -170, 122, -140, 122, 0], [122, 140, 22, 170, 0, 250]], 15);
+    curve([[0, -222], [16, -150, 98, -122, 98, 0], [98, 122, 16, 150, 0, 222]], 4);
+    for (const [y, long, wide, lean] of [[96, 118, 34, 0.95], [58, 128, 32, 0.52], [44, 150, 30, 0.12]]) {
+      const c = Math.cos(lean), d = Math.sin(lean), at = (u, v) => [u * c + v * d, y - v * c + u * d];
+      curve([at(0, 0), [...at(wide, long * 0.3), ...at(wide * 0.9, long * 0.7), ...at(0, long)], [...at(-wide * 0.5, long * 0.6), ...at(-wide * 0.4, long * 0.25), ...at(0, 0)]]);
+    }
+    curve([[0, 176], [34, 160, 52, 128, 40, 104], [30, 128, 12, 140, 0, 142]]);
+    curve([[0, -196], [20, -176, 26, -150, 0, -128]]);
+    for (const [x, y, r] of [[60, -96, 9], [76, -66, 7], [44, -120, 7], [70, 112, 8], [52, 138, 6]]) { pen.beginPath(); pen.arc(s * x, y, r, 0, TAU); pen.fill(); }
+  };
+  for (let j = -1; j < 5; j += 1) for (let i = 0; i < 5; i += 1) {
+    pen.save();
+    pen.translate((i + (j % 2 ? 0.5 : 0)) * (w / 4), (j + 0.5) * (h / 4));
+    pen.fillStyle = pen.strokeStyle = 'rgba(66,92,98,0.36)';
+    half(1); half(-1);
+    pen.restore();
+  }
+  // Threads across it, and where years have rubbed it.
+  for (let k = 0; k < 900; k += 1) { pen.fillStyle = k % 2 ? 'rgba(20,34,44,0.05)' : 'rgba(235,240,232,0.06)'; pen.fillRect(hash(k * 4.3) * w, hash(k * 8.7) * h, 40 + hash(k) * 120, 1); }
   for (let j = 0; j < 8; j += 1) for (let i = 0; i < 4; i += 1) {
-    const x = ((i + (j % 2) * 0.5 + 0.25) / 4) * w, y = ((j + 0.5) / 8) * h, big = (i + j) % 2 === 0, own = hash(i * 7 + j * 13);
+    if (j % 2) continue;
+    const x = ((i + (j % 4 ? 0.5 : 0) + 0.001) / 4) * w, y = ((j / 2 + 0.5) / 4) * h, own = hash(i * 7 + j * 13);
     pen.globalAlpha = 0.5 + own * 0.45;
     pen.fillStyle = '#D9A94E';
-    star(pen, x, y, big ? 30 : 12, big ? 8 : 6, 0);
-    if (big) for (let q = 0; q < 4; q += 1) { const a = (q / 4 + 0.125) * TAU; pen.beginPath(); pen.arc(x + Math.cos(a) * 40, y + Math.sin(a) * 40, 3.4, 0, TAU); pen.fill(); }
+    star(pen, x, y, 19, 8, 0);
     pen.globalAlpha = 1;
   }
   blots(pen, w, h, 40, 11, () => 'rgba(143,166,174,0.5)', 6, 26);
@@ -153,12 +175,12 @@ const coated = () => tiled(canvasTex(256, 256, (pen, w, h) => {
 
 export function finishes(light, plain) {
   const grain = walnut(plain ? 512 : 1024), dull = patina(), lime = limed(), coat = coated();
-  const made = (color, { rough, metal = 0, own = '#000000', map = null, bump = 0, deep, mirror, dim, side }) => {
+  const made = (color, { rough, metal = 0, own = '#000000', map = null, bump = 0, deep, mirror, dim, side, sheen }) => {
     const m = std(color, { rough, metal, flat: false, emissive: own, side });
     m.vertexColors = true;
     if (map) m.map = map;
     if (bump) { m.bumpMap = map; m.bumpScale = bump; }
-    if (map === dull) m.roughnessMap = null;
+    if (sheen) m.roughnessMap = map;
     return light(m, { deep, mirror, dim });
   };
   const wood = { map: grain, bump: 0.7 };
@@ -173,7 +195,7 @@ export function finishes(light, plain) {
     bronze: made('#7A4E2E', { map: dull, rough: 0.3, metal: 0.9, own: '#060302' }),
     iron: made('#2E3036', { map: dull, rough: 0.42, metal: 0.75 }),
     enamel: made('#223C38', { map: coat, rough: 0.16 }),
-    lime: made('#4A7078', { map: lime, bump: 0.35, rough: 0.6, dim: 0.35 }),
+    lime: made('#4A7078', { map: lime, bump: 0.08, rough: 0.94, sheen: true, dim: 0.35 }),
     night: made('#1C2C62', { map: lime, rough: 0.6 }),
     hide: made('#D8CCC0', { map: dull, rough: 0.52 }),
     glaze: made('#FFFFFF', { rough: 0.14 }),
@@ -251,7 +273,8 @@ export function bindings() {
   });
 }
 // One book standing with its rounded back to +z: w thick, h tall, d deep, its boards standing proud
-// of its pages. `show` says which of its other faces can be seen: 1 its left board, 2 its right, 4 its head.
+// of its pages. `show` says which of its other faces can be seen: 1 its left board, 2 its right, 4 its head;
+// 8 that it stands high, its back seen from far enough to be drawn plainer.
 export function tome(w, h, d, k, show = 7) {
   const position = [], normal = [], uv = [], index = [];
   const u0 = (k % COLS) / COLS, v1 = 1 - Math.floor(k / COLS) * ROW, v0 = v1 - ROW;
@@ -260,7 +283,7 @@ export function tome(w, h, d, k, show = 7) {
     p.forEach((q, i) => { position.push(...q); normal.push(...(Array.isArray(n[0]) ? n[i] : n)); uv.push(...t[i]); });
     index.push(at, at + 1, at + 2, at, at + 2, at + 3);
   };
-  const X = w / 2, bow = Math.min(w * 0.3, 0.014), sides = 3;
+  const X = w / 2, bow = Math.min(w * 0.3, 0.014), sides = show & 8 ? 2 : 3;
   const on = (i) => { const t = (i / sides) * 2 - 1; return { p: [t * X, -bow * t * t], n: [Math.sin(t * 1.05), 0, Math.cos(t * 1.05)], u: u0 + (0.07 + 0.93 * (i / sides)) / COLS }; };
   for (let i = 0; i < sides; i += 1) {
     const a = on(i), b = on(i + 1);
@@ -280,7 +303,7 @@ export function tome(w, h, d, k, show = 7) {
 // A shelf filled from x0 to x1, standing on y with the backs at about z, under a board `tall` over it:
 // sets shoulder to shoulder, odd volumes, a few leaning, some lying in a pile, and gaps. `heads` when
 // the eye can come over them. Returns the gaps left, [x0, x1] each, for other things to stand in.
-export function shelve(place, material, [x0, x1], y, z, tall, seed, { heads = true, plain = false, deep = 0.17 } = {}) {
+export function shelve(place, material, [x0, x1], y, z, tall, seed, { heads = true, plain = false, far = false, deep = 0.17 } = {}) {
   const own = (j) => hash(seed * 31.7 + j * 1.93);
   const tint = (j) => { const v = 0.72 + own(j * 5.7) * 0.5; return new THREE.Color(v * (0.95 + own(j) * 0.12), v, v * (0.9 + own(j * 2) * 0.1)); };
   const row = [], gaps = [];
@@ -325,7 +348,7 @@ export function shelve(place, material, [x0, x1], y, z, tall, seed, { heads = tr
     if (!after && i + 1 < row.length && own(i * 7.7) > 0.35) one.lean = -0.1 - own(i) * 0.12;
     const show = plain ? (!before ? 1 : 0) + (!after ? 2 : 0) : (!before || before.h < one.h - 0.006 || before.back > one.back + 0.004 ? 1 : 0) + (!after || after.h < one.h - 0.006 || after.back > one.back + 0.004 || one.lean ? 2 : 0) + (heads ? 4 : 0);
     const s = Math.sin(-one.lean);
-    place.put(material, tome(one.w, one.h, deep, one.k, one.lean ? 7 : show), [one.x + one.w / 2, y + (one.w / 2) * s, z - one.back], [0, 0, one.lean], 1, one.tint);
+    place.put(material, tome(one.w, one.h, deep, one.k, (one.lean ? 7 : show) + (far ? 8 : 0)), [one.x + one.w / 2, y + (one.w / 2) * s, z - one.back], [0, 0, one.lean], 1, one.tint);
   });
   return gaps;
 }

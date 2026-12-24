@@ -15,6 +15,9 @@ import { RAD, lathe, sector, curtain, aimed, finishes, bindings, shelve } from '
 const R = DRUM.r;
 const CLIMB = LOFT.y / (FLIGHT.foot - FLIGHT.head);   // the stair's rise to a degree
 const sloped = (a) => LOFT.y * Math.min(1, Math.max(0, (FLIGHT.foot - a) / (FLIGHT.foot - FLIGHT.head)));
+// The dome's turn that brings its slit over the telescope's nose; there is 0.21 to spare either way
+// before the slit's edge comes to the tube, and the wheel and the clockwork together keep within it.
+const FACING = 0.219;
 const X = (a) => (180 - a) * RAD * R;                 // where a bearing falls along the bent wall
 const on = (r, a, y = 0) => [r * Math.sin(a * RAD), y, r * Math.cos(a * RAD)];   // a point of the drum
 const inRoom = ([x, y, z]) => [x + DRUM.x, y, z - DRUM.d];
@@ -421,20 +424,21 @@ function flight({ pile, soft, f, glow }) {
 
 function roof({ drum, f, light, now, sky, swirl, plain }) {
   const group = new THREE.Group();
+  group.name = 'observatory-dome';
   drum.add(group);
   const pile = stack(group);
   const edge = Math.asin(R / DOME.r);
   const at = (az, psi, r = DOME.r) => [r * Math.sin(psi) * Math.sin(az), DOME.y + r * Math.cos(psi), r * Math.sin(psi) * Math.cos(az)];
   // Its skin, painted, left out where the slit is.
   const paint = std('#FFFFFF', { rough: 0.55, metal: 0.1, flat: false });
-  paint.map = paint.bumpMap = canvasTex(1280, 1280, (pen, w) => painted(pen, w));
+  paint.map = paint.bumpMap = canvasTex(1260, 1260, (pen, w) => painted(pen, w));
   paint.bumpScale = 0.8;
   paint.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n{ vec3 q = vInRoom - CROWN; float c = cos(domeTurn), s = sin(domeTurn); q.xz = vec2(c * q.x - s * q.z, s * q.x + c * q.z); if (abs(q.x) < ' + SLIT.half.toFixed(3) + ' && q.z < ' + SLIT.over.toFixed(3) + ' && q.y > ' + (SLIT.low - DOME.y).toFixed(3) + ') discard; }');
   };
   paint.customProgramCacheKey = () => 'observatory-dome';
   light(paint);
-  const rows = 9, segs = 52, position = [], normal = [], uv = [], index = [];
+  const rows = 7, segs = 48, position = [], normal = [], uv = [], index = [];
   for (let i = 0; i <= rows; i += 1) for (let k = 0; k <= segs; k += 1) {
     const psi = edge * (i / rows), a = (k / segs) * TAU, p = at(a, psi);
     position.push(...p);
@@ -451,7 +455,7 @@ function roof({ drum, f, light, now, sky, swirl, plain }) {
   // Ribs of brass up to the slit's rails, tied by three rings.
   const station = (az, psi) => ({ at: at(az, psi), side: [Math.cos(az), 0, -Math.sin(az)], out: [-Math.sin(psi) * Math.sin(az), -Math.cos(psi), -Math.sin(psi) * Math.cos(az)] });
   const open = ({ at: p }) => Math.abs(p[0]) < SLIT.half + 0.03 && p[2] < SLIT.over + 0.03;
-  const rib = [[-0.06, 0], [-0.034, 0.034], [-0.024, 0.09], [0.024, 0.09], [0.034, 0.034], [0.06, 0]].reverse();
+  const rib = [[-0.055, 0], [-0.026, 0.09], [0.026, 0.09], [0.055, 0]].reverse();
   const studs = [];
   for (let k = 0; k < 16; k += 1) {
     const az = ((k + 0.5) / 16) * TAU, stations = [];
@@ -464,7 +468,7 @@ function roof({ drum, f, light, now, sky, swirl, plain }) {
     if (stations.length > 1) pile.put(f.brass, swept(stations, rib, false));
   }
   const flat = [[-0.035, 0], [-0.02, 0.042], [0.02, 0.042], [0.035, 0]];
-  for (const [psi, n] of [[0.8, 38], [0.55, 28], [0.31, 18]]) {
+  for (const [psi, n] of [[0.8, 32], [0.55, 23], [0.31, 15]]) {
     const q = edge * psi, from = Math.asin(Math.min(0.99, (SLIT.half + 0.03) / (DOME.r * Math.sin(q)))), run = [];
     for (let k = 0; k <= n; k += 1) { const az = Math.PI + from + (k / n) * (TAU - 2 * from), st = station(az, q); run.push({ at: st.at, side: [Math.cos(q) * Math.sin(az), -Math.sin(q), Math.cos(q) * Math.cos(az)], out: st.out }); }
     pile.put(f.bronze, swept(run, flat, false));
@@ -513,12 +517,12 @@ function roof({ drum, f, light, now, sky, swirl, plain }) {
   pile.put(f.brass, lathe([[R - 0.02, 5.24], [R - 0.155, 5.225], [R - 0.155, 5.19], [R - 0.12, 5.185]], 48));
   const tooth = new THREE.BufferGeometry();
   { const s = [], m = [], e = [[-0.045, 0], [-0.028, 0.045], [0.028, 0.045], [0.045, 0]]; for (let k = 0; k < 3; k += 1) { const [x0, z0] = e[k], [x1, z1] = e[k + 1], l = Math.hypot(x1 - x0, z1 - z0); for (const [x, y, z] of [[x0, -0.057, z0], [x1, -0.057, z1], [x1, 0.057, z1], [x0, -0.057, z0], [x1, 0.057, z1], [x0, 0.057, z0]]) { s.push(x, y, z); m.push((z0 - z1) / l, 0, (x1 - x0) / l); } } tooth.setAttribute('position', new THREE.Float32BufferAttribute(s, 3)); tooth.setAttribute('normal', new THREE.Float32BufferAttribute(m, 3)); tooth.setAttribute('uv', new THREE.Float32BufferAttribute(s.filter((_, k) => k % 3 !== 2), 2)); }
-  for (let k = 0; k < 116; k += 1) { const a = (k * 360) / 116; pile.put(f.worn, tooth, on(R - 0.125, a, 5.108), [0, (a + 180) * RAD, 0]); }
+  for (let k = 0; k < 88; k += 1) { const a = (k * 360) / 88; pile.put(f.worn, tooth, on(R - 0.125, a, 5.108), [0, (a + 180) * RAD, 0]); }
   pile.done();
   return {
     group,
     move(t, steered) {
-      const turn = 0.045 * Math.sin(t * 0.045) + steered;
+      const turn = FACING + 0.03 * Math.sin(t * 0.045) + steered;
       group.rotation.y = turn;
       light.turn.value = turn;
     },
@@ -602,6 +606,7 @@ function telescope(kit) {
   mount.rotation.set(...lean);
   drum.add(mount);
   const turning = new THREE.Group();
+  turning.name = 'observatory-telescope';
   mount.add(turning);
   const p = stack(turning);
   const hours = scale(Array.from({ length: 24 }, (_, k) => String(k)), 12), degrees = scale(Array.from({ length: 18 }, (_, k) => String(k * 20)), 10);
@@ -796,6 +801,7 @@ function cases(kit) {
   const rolls = light(std('#FFFFFF', { rough: 0.8, flat: false }), { deep: front });
   rolls.map = rolled();
   rolls.vertexColors = true;
+  kit.charts = rolls.map;
   const w = 1.585, h = w / 2;
   CASES.forEach((a, n) => {
     const c = wall.on([X(a), 0, 0]);
@@ -821,7 +827,7 @@ function cases(kit) {
     // The books, and in the gaps between them other things.
     tops.forEach((y, k) => {
       const tall = roofs[k] - y;
-      const gaps = shelve(c, spines, [-h + 0.012, h - 0.012], y, CASE - 0.075, tall, n * 7 + k * 3 + 1, { heads: y < 1.4, plain: y > 1.45, deep: 0.19 });
+      const gaps = shelve(c, spines, [-h + 0.012, h - 0.012], y, CASE - 0.075, tall, n * 7 + k * 3 + 1, { heads: y < 1.4, plain: y > 1.45, far: y > 1.9, deep: 0.19 });
       gaps.forEach(([x0, x1], i) => {
         const x = (x0 + x1) / 2, z = CASE - 0.19, kind = Math.floor(hash(n * 5 + k * 3 + i * 7) * 6), wide = x1 - x0;
         if (wide < 0.15) return;
@@ -858,9 +864,9 @@ function outlook({ wall, f, now, sky, scale, plain }) {
     uniforms: sky.uniforms, vertexShader: sky.vertexShader, toneMapped: false,
     fragmentShader: 'uniform mat4 toRoom; uniform float now; varying vec3 vInRoom;\n' + HEAVEN + '\nvec3 brought(vec3 v) { return vec3(' + c + ' * v.x + ' + s + ' * v.z, v.y, ' + c + ' * v.z - ' + s + ' * v.x); }\nvoid main() {\n  vec3 mid = vec3(' + DRUM.x.toFixed(2) + ', 0.0, ' + (-DRUM.d).toFixed(2) + ');\n  vec3 eye = (toRoom * vec4(cameraPosition, 1.0)).xyz;\n  vec3 k = heaven(mid + brought(eye - mid), brought(normalize(vInRoom - eye)), now, ' + (plain ? '1.0' : '2.0') + ') * 1.15;\n  gl_FragColor = vec4(k / (1.0 + max(k - 0.8, 0.0) * 0.6), 1.0);\n  #include <colorspace_fragment>\n}',
   });
-  p.put(view, dial(0, r + 0.02, 36, 2), [0, 0, 0.09]);
-  p.put(f.brass, lathe([[r + 0.29, 0.02], [r + 0.27, 0.12], [r + 0.21, 0.17], [r + 0.19, 0.155], [r + 0.045, 0.155], [r + 0.03, 0.18], [r, 0.16], [r, 0.085]], 38).rotateX(Math.PI / 2));
-  p.put(scale(['O', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'], 30), dial(r + 0.05, r + 0.185, 38), [0, 0, 0.157]);
+  p.put(view, dial(0, r + 0.02, 48, 2), [0, 0, 0.09]);
+  p.put(f.brass, lathe([[r + 0.29, 0.02], [r + 0.27, 0.12], [r + 0.21, 0.17], [r + 0.19, 0.155], [r + 0.045, 0.155], [r + 0.03, 0.18], [r, 0.16], [r, 0.085]], 64, { fine: true }).rotateX(Math.PI / 2));
+  p.put(scale(['O', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'], 30), dial(r + 0.05, r + 0.185, 64), [0, 0, 0.157]);
   for (let k = 0; k < 8; k += 1) { const b = ((k + 0.5) / 8) * TAU; p.put(f.worn, lathe([[0.045, 0.14], [0.04, 0.19], [0, 0.205]], 9), [Math.sin(b) * (r + 0.24), Math.cos(b) * (r + 0.24), 0], [Math.PI / 2, 0, 0]); }
 }
 
@@ -1046,6 +1052,8 @@ function instruments(kit) {
   q.put(f.brass, lathe([[0, -0.022], [0.06, -0.018], [0.088, 0], [0.06, 0.018], [0, 0.022]], 24, { fine: true }), [0, -0.64, 0], [Math.PI / 2, 0, 0]);
   q.done();
   [[-97, 1.8, 0.62, 0.92, 1], [-106, 1.72, 0.62, 0.92, 2], [-131, 3.05, 0.6, 0.9, 3], [-142, 3.7, 0.5, 0.74, 1]].forEach(([b, y, w, h, k]) => framed(kit, b, y, w, h, k));
+  quadrant(kit);
+  chartrack(kit);
   // The plates, held in a brass frame over a lamp.
   const plates = basic('#FFFFFF');
   plates.map = canvasTex(576, 384, exposed);
@@ -1059,6 +1067,52 @@ function instruments(kit) {
     short.rotation.z = -t * 0.0006 - 1.2;
     long.rotation.z = -Math.floor(t) * (TAU / 60);
   };
+}
+
+// A quarter of a ring facing +z, from straight down round to straight right, its texture run along it
+// with its top to the middle.
+const quarter = (r0, r1, segs) => {
+  const g = new THREE.PlaneGeometry(1, 1, segs, 1), p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i += 1) { const a = (1 - uv.getX(i)) * (Math.PI / 2), r = r1 + (r0 - r1) * uv.getY(i); p.setXYZ(i, Math.cos(a) * r, -Math.sin(a) * r, 0); }
+  return g;
+};
+// The mural quadrant, for taking a star's height as it crosses the meridian: a quarter circle of brass
+// against the wall over the clock, its limb divided to the half degree, a sighting bar on its pin.
+function quadrant({ wall, f, scale }) {
+  const q = wall.on([X(-88), 3.96, 0]), r = 1.4;
+  const band = (r0, r1, z, mat, segs) => {
+    q.put(mat, quarter(r0, r1, segs), [0, 0, z]);
+    for (const [at, s] of [[r1, 1], [r0, -1]]) {
+      const g = new THREE.PlaneGeometry(1, 1, segs, 1), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+      for (let i = 0; i < p.count; i += 1) { const a = (s > 0 ? uv.getX(i) : 1 - uv.getX(i)) * (Math.PI / 2); p.setXYZ(i, Math.cos(a) * at, -Math.sin(a) * at, (1 - uv.getY(i)) * z); n.setXYZ(i, s * Math.cos(a), -s * Math.sin(a), 0); }
+      q.put(mat, g);
+    }
+  };
+  band(r - 0.24, r, 0.045, f.brass, 26);
+  band(0.62, 0.68, 0.035, f.worn, 14);
+  q.put(scale(['0', '10', '20', '30', '40', '50', '60', '70', '80'], 10, 1024), quarter(r - 0.19, r - 0.05, 26), [0, 0, 0.047]);
+  q.put(f.brass, slab(r, 0.08, 0.05, 0.012, 4, true), [r / 2, -0.03, 0]);
+  q.put(f.brass, slab(0.08, r, 0.05, 0.012), [0.03, -r / 2, 0]);
+  for (const a of [30, 60]) q.put(f.worn, slab(r - 0.24, 0.045, 0.03, 0.008, 3, true), [Math.cos(a * RAD) * 0.58, -Math.sin(a * RAD) * 0.58, 0], [0, 0, -a * RAD]);
+  // The bar, its two sights, and the pin.
+  const bar2 = q.on([0, 0, 0.055], [0, 0, -41 * RAD]);
+  bar2.put(f.iron, slab(r + 0.16, 0.05, 0.016, 0.006, 4, true), [(r + 0.16) / 2 - 0.08, 0, 0]);
+  for (const x of [0.16, r - 0.02]) bar2.put(f.brass, slab(0.022, 0.1, 0.07, 0.006), [x, 0, 0.012]);
+  q.put(f.brass, lathe([[0.075, 0.045], [0.07, 0.08], [0.03, 0.09], [0.026, 0.115], [0, 0.125]], 20), [0, 0, 0], [Math.PI / 2, 0, 0]);
+}
+
+// Rolled charts lying in a rack on the wall, by the stair's foot.
+function chartrack({ wall, f, light, charts }) {
+  const paper = light(std('#FFFFFF', { rough: 0.8, flat: false }));
+  paper.map = charts;
+  paper.vertexColors = true;
+  const c = wall.on([X(-112.5), 2.72, 0]), w = 0.92, h = 0.62, deep = 0.24;
+  c.put(f.dark, face2(w, h, 2), [0, 0, 0.012]);
+  for (const s of [-1, 1]) c.put(f.walnut, slab(0.035, h + 0.1, deep, 0.01), [(s * w) / 2, 0, 0]);
+  for (const y of [-h / 2, 0, h / 2]) c.put(f.walnut, slab(w, 0.03, deep - 0.01, 0.008, 2, true), [0, y, 0]);
+  c.put(f.brass, slab(w - 0.05, 0.012, deep - 0.004, 0.004, 2, true), [0, h / 2 + 0.004, 0]);
+  [[-0.36, 0, 0.048], [-0.262, 0, 0.044], [-0.312, 1, 0.042], [-0.09, 0, 0.05], [0.2, 0, 0.046], [0.296, 0, 0.044], [0.39, 0, 0.042], [0.25, 1, 0.044]].forEach(([x, up, r], k) => c.put(paper, roll(r, 0.24, k % 8, 11), [x, -h / 2 + 0.016 + r + up * 0.078, deep + 0.02 + hash(k) * 0.05], [0, (hash(k * 3) - 0.5) * 0.1, 0], 1, ['#FFFFFF', '#E8DCC4', '#F4E8D0'][k % 3]));
+  [[-0.38, 0, 0.044], [-0.1, 0, 0.046], [-0.004, 0, 0.044], [-0.05, 1, 0.043], [0.36, 0, 0.05]].forEach(([x, up, r], k) => c.put(paper, roll(r, 0.24, (k * 3 + 1) % 8, 11), [x, 0.016 + r + up * 0.078, deep + 0.02 + hash(k * 5) * 0.05], [0, (hash(k * 7) - 0.5) * 0.1, 0], 1, ['#F0E4CC', '#FFFFFF', '#E0D2B4'][k % 3]));
 }
 
 ///////////////
@@ -1123,10 +1177,10 @@ function upstairs(kit) {
       last = t;
       let at = false;
       if (drive.feet) { feet.set(drive.feet.x, drive.feet.y ?? 0, drive.feet.z).applyMatrix4(ctx.toRoom); at = feet.y > 2.5 && Math.hypot(feet.x - DRUM.x - hx, feet.z + DRUM.d - hz) < 0.85; }
-      const goal = at ? 0.2 * Math.sin(t * 0.32) : 0;
+      const goal = at ? 0.18 * Math.sin(t * 0.32) : 0;
       const move = Math.max(-0.09 * step, Math.min(0.09 * step, goal - turned));
       turned += move;
-      turning.rotation.z = turned * 22;
+      turning.rotation.z = turned * 24;
       return turned;
     },
   };
