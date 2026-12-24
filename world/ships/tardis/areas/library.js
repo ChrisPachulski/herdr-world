@@ -2707,7 +2707,7 @@ function vault(room, pile, m) {
     [[CX, Z1 - LEDGE / 2], [X1 - X0, LEDGE], [1, 0]],
     [[CX, Z0 + LEDGE / 2], [X1 - X0, LEDGE], [1, 0]],
   ];
-  const circle = turnedOn([[1.14, 0], [1, 0.13], [0.86, 0]], LOW ? 12 : 20).rotateX(Math.PI / 2);   // a round coffer's ring, seen from close under it
+  const circle = turnedOn([[1.14, 0], [1, 0.13], [0.86, 0]], LOW ? 12 : 16).rotateX(Math.PI / 2);   // a round coffer's ring, seen from close under it
   for (const [[x, z], [w, d], dir] of strips) {
     boarded(pile, m.soffit, [x, TOP, z], w);
     const long = dir[0] ? w : d;
@@ -3005,8 +3005,8 @@ function drawString(pen, w, h) {
 
 // A baluster for the stair at its unit height, turned with a vase and two rings, its ends plain so
 // that it runs into the tread and the rail.
-const SPINDLE = turned([[0.016, 0], [0.008, 0.07], [0.0175, 0.29], [0.008, 0.46], [0.0145, 0.485], [0.008, 0.51], [0.0075, 0.9], [0.013, 1]], 5);
-const STAIR_POST = turned([[0.044, 0], [0.044, 0.1], [0.03, 0.125], [0.024, 0.17], [0.037, 0.4], [0.04, 0.5], [0.024, 0.68], [0.022, 0.76], [0.036, 0.79], [0.036, 1], [0.042, 1.01], [0.042, 1.03], [0.016, 1.045], [0.03, 1.066], [0.038, 1.09], [0.036, 1.112], [0.024, 1.132], [0, 1.14]], 14);
+const SPINDLE = turned([[0.013, 0], [0.0175, 0.29], [0.008, 0.46], [0.0145, 0.485], [0.0075, 0.53], [0.012, 1]], 5);
+const STAIR_POST = turned([[0.044, 0], [0.044, 0.1], [0.024, 0.17], [0.039, 0.45], [0.023, 0.72], [0.036, 0.79], [0.036, 1], [0.042, 1.02], [0.016, 1.045], [0.034, 1.07], [0.038, 1.09], [0.024, 1.132], [0, 1.14]], 14);
 
 // A globe of frosted glass on a brass gallery, alight, on a post's head at 'y'.
 function lantern(room, pile, m, [px, , pz], y) {
@@ -3028,7 +3028,7 @@ function spiral(room, pile, m) {
     return shape.rotateX(-Math.PI / 2).translate(0, bevel - deep, 0);
   };
   const arc = (r, from, to, count) => Array.from({ length: count + 1 }, (_, k) => { const a = from + ((to - from) * k) / count; return [Math.cos(a) * r, Math.sin(a) * r]; });
-  const sleeve = turned([[0.08, -0.16], [0.105, -0.145], [0.086, -0.092], [0.123, -0.036], [0.123, 0.004], [0.075, 0.02]], LOW ? 8 : 13);
+  const sleeve = turned([[0.106, -0.15], [0.086, -0.092], [0.123, -0.036], [0.123, 0.004], [0.075, 0.02]], LOW ? 8 : 13);
   const under = LOW ? m.bronze : m.riser;
 
   for (const flight of flights) {
@@ -3443,7 +3443,7 @@ function farAisle(room, m) {
     shape.absarc(0, 0, r + 0.01, 0, Math.PI, false);
     shape.absarc(0, 0, span, Math.PI, 0, true);
     shape.closePath();
-    return new THREE.ExtrudeGeometry(shape, { depth: 0.16, bevelEnabled: false, curveSegments: LOW ? 10 : 18 }).translate(0, 0, -0.08).rotateY(Math.PI / 2);
+    return new THREE.ExtrudeGeometry(shape, { depth: 0.16, bevelEnabled: false, curveSegments: LOW ? 10 : 14 }).translate(0, 0, -0.08).rotateY(Math.PI / 2);
   })();
   const band = inward(new THREE.CylinderGeometry(span - 0.004, span - 0.004, 0.05, LOW ? 12 : 22, 1, true, 0, Math.PI)).rotateZ(Math.PI / 2);
   PIERS.forEach((x, k) => {
@@ -3508,7 +3508,7 @@ function farAisle(room, m) {
   const eye = 1.2;
   const [wide, rise] = [3.36, 2.7];
   const from = Math.asin(eye / wide);
-  const dome = inward(new THREE.SphereGeometry(1, LOW ? 24 : 40, LOW ? 8 : 10, 0, TAU, from, Math.PI / 2 - from).scale(wide, rise, wide));
+  const dome = inward(new THREE.SphereGeometry(1, LOW ? 24 : 36, 8, 0, TAU, from, Math.PI / 2 - from).scale(wide, rise, wide));
   pile.put(a.night, dome, [ROUND_X, LEVEL + high + 0.3, z]);
   for (let k = 1; k < SIDES; k += 2) {
     const d = toward(k * wedge);
@@ -4241,7 +4241,7 @@ export function build({ scene, zones, mats }) {
   occlude(room, { skip: [climb, ball, ...painted], only: (mesh) => !mesh.userData.aisle, cell: 0.08 });
   if (!LOW) occlude(room, { skip: [far.page, ...painted], only: (mesh) => mesh.userData.aisle, cell: 0.08 });
   cheaperLamps(room);
-  const parts = { page: far.page,  flasks, ball, climb, lamps, reading, hearth, fire, dark: false, high, base: high.color.clone(), warm: reading.color.clone() };
+  const parts = { page: far.page, flasks, ball, climb, lamps, reading, hearth, fire, dark: false, high, base: high.color.clone(), warm: reading.color.clone() };
   if (!LOW) furnish(scene, desk, room, stands, m, parts, cover);
   if (!LOW) pictures(scene, m);
   return parts;
