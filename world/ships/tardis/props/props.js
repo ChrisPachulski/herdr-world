@@ -1,4 +1,4 @@
-// The wardrobe's parlour pieces modelled elsewhere and kept here as .glb files (PROVENANCE says
+// The wardrobe's clothes and parlour pieces modelled elsewhere and kept here as .glb files (PROVENANCE says
 // where each came from): a chaise longue, a stack of two steamer trunks, a navy frock coat on a
 // mannequin and a wine coat with frogging and a belt on another; and two pictures made to tile,
 // its carpet's field and its piers' bronze. The library's: its reading table, chair, wing
@@ -39,6 +39,26 @@ export const PROPS = {
   // +x and its back to +z, bare (pool.js lays its towels on it).
   palm: { file: 'palm.glb', triangles: 3500, bytes: 700000, turn: 0 },
   bench: { file: 'bench.glb', triangles: 3000, bytes: 500000, turn: 0 },
+  // The wardrobe's clothes, each with its front to +z. Hung from the rails, their origin at the
+  // rail inside the hanger's hook (`hung`): four plain cloths the room dyes (`dyed`), and four in
+  // their own colours. Then the long coat on the dress form, the hat stand, and the outfits on
+  // the rail by the mirror, which the figure in the mirror wears too, standing on their feet.
+  tailcoat: { file: 'tailcoat.glb', triangles: 600, bytes: 200000, turn: 0, hung: true, dyed: true },
+  greatcoat: { file: 'greatcoat.glb', triangles: 600, bytes: 200000, turn: 0, hung: true, dyed: true },
+  frockcoat: { file: 'frockcoat.glb', triangles: 600, bytes: 200000, turn: 0, hung: true, dyed: true },
+  gown: { file: 'gown.glb', triangles: 600, bytes: 200000, turn: 0, hung: true, dyed: true },
+  duster: { file: 'duster.glb', triangles: 600, bytes: 200000, turn: 0, hung: true },
+  brocade: { file: 'brocade.glb', triangles: 600, bytes: 250000, turn: 0, hung: true },
+  hussar: { file: 'hussar.glb', triangles: 600, bytes: 200000, turn: 0, hung: true },
+  smoking: { file: 'smoking.glb', triangles: 600, bytes: 200000, turn: 0, hung: true },
+  form: { file: 'form.glb', triangles: 5000, bytes: 700000, turn: 0 },
+  hatstand: { file: 'hatstand.glb', triangles: 4000, bytes: 700000, turn: 0 },
+  'fit-pinstripe': { file: 'fit-pinstripe.glb', triangles: 3000, bytes: 600000, turn: 0 },
+  'fit-blue': { file: 'fit-blue.glb', triangles: 3000, bytes: 600000, turn: 0 },
+  'fit-leather': { file: 'fit-leather.glb', triangles: 3000, bytes: 600000, turn: 0 },
+  'fit-cricket': { file: 'fit-cricket.glb', triangles: 4500, bytes: 600000, turn: 0 },
+  'fit-scarf': { file: 'fit-scarf.glb', triangles: 3000, bytes: 600000, turn: 0 },
+  'fit-own': { file: 'fit-own.glb', triangles: 3000, bytes: 600000, turn: 0 },
 };
 
 const JSON_CHUNK = 0x4e4f534a;
@@ -118,7 +138,7 @@ async function made(prop) {
 const PICTURES = new Map();
 export function loadPicture(name) {
   if (!PICTURES.has(name)) {
-    PICTURES.set(name, read(new URL('./' + name, import.meta.url)).then((bytes) => (typeof createImageBitmap === 'undefined' ? null : createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })))));
+    PICTURES.set(name, read(new URL('./' + name, import.meta.url)).then((bytes) => (typeof createImageBitmap === 'undefined' ? null : createImageBitmap(new Blob([bytes], { type: name.endsWith('.webp') ? 'image/webp' : 'image/jpeg' })))));
   }
   return PICTURES.get(name);
 }
