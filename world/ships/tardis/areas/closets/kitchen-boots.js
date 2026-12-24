@@ -509,7 +509,7 @@ function small({ all }) {
   const sheets = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = c.height = cellSize; return c.getContext('2d', { willReadFrequently: true }); });
   const turns = STYLES.map((name, k) => () => {
     paintUpper(name, sheets[0], sheets[1], cellSize, cellSize);
-    const [inks, hows] = sheets.map((pen) => pen.getImageData(0, 0, cellSize, cellSize).data);
+    const [inks, hows] = sheets.map((pen) => pen.getImageData?.(0, 0, cellSize, cellSize)?.data);
     if (!inks) return;
     const { position, normal, uv, part, index } = all[k * 2], make = MAKES[name];
     const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
