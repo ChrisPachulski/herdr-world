@@ -411,23 +411,21 @@ export const clear = (material) => chained(Object.assign(material, { depthWrite:
 // The layer a room's own things are on for its looking glass, which draws nothing of the rest of the ship.
 const OWN = 5;
 
-// A mirror that shows the room it hangs in (its group marked `userData.closet`): while it is seen from nearer than `reach`, the room is drawn again
-// from the eye's reflection in its plane, clipped at the glass, and laid on it with a silvered edge.
+// A mirror that shows the room it hangs in (its group marked `userData.closet`): while it is seen from
+// nearer than `reach`, the room is drawn again from the eye's reflection in its plane, clipped at the
+// glass, and laid on it with a silvered edge.
 export function looking(shape, [w, h], { px = 512, reach = 6, tint = '#E6E4DA' } = {}) {
-  const target = new THREE.WebGLRenderTarget(px, Math.round((px * h) / w), { type: THREE.HalfFloatType });
+  const target = new THREE.WebGLRenderTarget(px, Math.round((px * h) / w), {});
   const textureMatrix = new THREE.Matrix4();
   const material = new THREE.ShaderMaterial({
-    uniforms: { there: { value: 0 }, tint: { value: new THREE.Color(tint) }, picture: { value: target.texture }, textureMatrix: { value: textureMatrix }, size: { value: new THREE.Vector2(w / 2, h / 2) } },
+    uniforms: { tint: { value: new THREE.Color(tint) }, picture: { value: target.texture }, textureMatrix: { value: textureMatrix }, size: { value: new THREE.Vector2(w / 2, h / 2) } },
     vertexShader: 'uniform mat4 textureMatrix; varying vec4 vSeen; varying vec2 vFlat; void main() { vSeen = textureMatrix * vec4(position, 1.0); vFlat = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform float there; uniform vec3 tint; uniform sampler2D picture; uniform vec2 size; varying vec4 vSeen; varying vec2 vFlat;
+    fragmentShader: `uniform vec3 tint; uniform sampler2D picture; uniform vec2 size; varying vec4 vSeen; varying vec2 vFlat;
       void main() {
         vec2 q = abs(vFlat) / size;
         float edge = smoothstep(0.8, 1.0, max(q.x, q.y));
         float spots = smoothstep(0.55, 1.0, sin(vFlat.x * 91.0 + sin(vFlat.y * 63.0) * 2.0) * sin(vFlat.y * 87.0 + sin(vFlat.x * 71.0) * 2.0)) * edge;
-        vec3 dim = mix(vec3(0.12, 0.09, 0.07), vec3(0.34, 0.25, 0.18), 0.5 + 0.5 * vFlat.y / size.y);   // until it is ready
-        gl_FragColor = vec4(mix(dim, texture2DProj(picture, vSeen).rgb, there) * tint * (1.0 - 0.35 * edge) * (1.0 - 0.6 * spots) + vec3(0.012, 0.012, 0.01), 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        gl_FragColor = vec4(texture2DProj(picture, vSeen).rgb * tint * (1.0 - 0.35 * edge) * (1.0 - 0.6 * spots) + vec3(0.03, 0.03, 0.026), 1.0);
       }`,
   });
   const glass = new THREE.Mesh(new THREE.ShapeGeometry(shape, 12), material);
@@ -436,37 +434,34 @@ export function looking(shape, [w, h], { px = 512, reach = 6, tint = '#E6E4DA' }
   const [clip, q] = [new THREE.Vector4(), new THREE.Vector4()];
   const virtual = new THREE.PerspectiveCamera();
   virtual.layers.set(OWN);
-  // Drawn into a picture every material needs a program of its own; they are made a few at a time once
-  // the glass is first seen, and it stays dim until they are all ready.
-  let [asked, ready] = [false, false];
-  const prepare = async (renderer, scene) => {
+  // The picture is toned and coded as the page is, which three.js does for a headset's picture alone, so
+  // that every material is drawn into it with the program it already has.
+  target.isXRRenderTarget = true;
+  target.texture.colorSpace = THREE.SRGBColorSpace;
+  let ready = false;
+  let since = 8;
+  let last = [];
+  const prepare = (scene) => {
     let room = glass;
     while (room.parent && !room.userData.closet) room = room.parent;
     scene.traverse((o) => { if (o.isLight) o.layers.enable(OWN); });
-    const things = [];
-    room.traverse((o) => { if (o.isMesh && o !== glass) { o.layers.enable(OWN); things.push(o); } });
-    for (let i = 0; i < things.length; i += 6) {
-      const some = things.slice(i, i + 6);
-      const before = renderer.getRenderTarget();
-      renderer.setRenderTarget(target);
-      const made = renderer.compileAsync({ traverse: (f) => some.forEach(f), traverseVisible: () => {} }, virtual, scene);
-      renderer.setRenderTarget(before);
-      await made;
-      await new Promise((next) => setTimeout(next, 0));
-    }
+    room.traverse((o) => { if (o.isMesh && o !== glass) o.layers.enable(OWN); });
     ready = true;
   };
   glass.onBeforeRender = (renderer, scene, camera) => {
-    if (!ready) {
-      if (!asked) { asked = true; setTimeout(() => prepare(renderer, scene), 0); }
-      return;
-    }
+    if (!ready) prepare(scene);
     where.setFromMatrixPosition(glass.matrixWorld);
     eye.setFromMatrixPosition(camera.matrixWorld);
     if (where.distanceTo(eye) > reach) return;
     normal.set(0, 0, 1).applyMatrix4(turn.extractRotation(glass.matrixWorld));
     view.subVectors(where, eye);
     if (view.dot(normal) > 0) return;
+    // Every other frame while the eye moves, every eighth while it is still.
+    const moved = last.some((v, i) => Math.abs(v - camera.matrixWorld.elements[i]) > 1e-4);
+    since += 1;
+    if (since < (moved ? 2 : 8)) return;
+    since = 0;
+    last = camera.matrixWorld.elements.slice();
     view.reflect(normal).negate().add(where);
     turn.extractRotation(camera.matrixWorld);
     look.set(0, 0, -1).applyMatrix4(turn).add(eye);
@@ -496,7 +491,6 @@ export function looking(shape, [w, h], { px = 512, reach = 6, tint = '#E6E4DA' }
     renderer.xr.enabled = xr;
     renderer.shadowMap.autoUpdate = shadows;
     renderer.setRenderTarget(before);
-    material.uniforms.there.value = Math.min(1, material.uniforms.there.value + 0.05);
     if (camera.viewport !== undefined) renderer.state.viewport(camera.viewport);
     glass.visible = true;
   };
