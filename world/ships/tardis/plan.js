@@ -628,7 +628,7 @@ export const LATCH = {};
 const OUT = DOOR_PLANE + 0.1;
 const SPUR_U = [HALLS.eastSpur[2][0] - HALLS.eastSpur[1][0], HALLS.eastSpur[2][1] - HALLS.eastSpur[1][1]].map((v, _, all) => v / Math.hypot(...all));
 export const CLOSETS = {
-  art: { hall: 'west', at: [laid(-14, -20)[0], laid(-14, -20)[1] + 2.35 * GROWN + 0.1], in: [0, 1], w: 1.2, t: 2.2, half: 2.6, tall: 3.9, deep: 7, from: -1.25 },
+  art: { hall: 'west', at: [laid(-14, -20)[0], laid(-14, -20)[1] + 2.35 * GROWN + 0.1], in: [0, 1], w: 1.2, t: 2.2, half: 6, tall: 7.4, deep: 18, front: 0.5, shift: 1.5, from: -1.25 },
   sickbay: { hall: 'west', at: laidDoor([-7.166, -16.798], [-0.433, 0.902], OUT), in: [-0.433, 0.902], w: 1.1, t: 2.2, half: 2.5, tall: 3.3, deep: 5.5 },
   observatory: { hall: 'west', at: laidDoor([-8.073, -20.916], [0.433, -0.902], OUT), in: [0.433, -0.902], w: 1.1, t: 2.2, half: 6, tall: 9, front: 2, deep: 13.5, shift: 4.5, main: false, ways: OBSERVATORY.WAYS },   // a drum, a porch, a stair and a ring gallery: its own floors (observatory-plan.js)
   bathroom: { hall: 'east', at: laidDoor([6.985, -16.712], [0.433, 0.902], OUT), in: [0.433, 0.902], w: 1.1, t: 2.2, half: 2.3, tall: 3.3, deep: 4.8 },
@@ -699,7 +699,7 @@ const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === h
 // across it, to the right going in, and d in from the doorway, or out from the back wall where it is
 // negative; then half its size across and in, or its radius alone.
 const FURNISHED = {
-  art: [[0, -0.5, 2.6, 0.62], [0, 3.86, 0.27, 0.8], ...[-1, 1].map((s) => [s * 1.62, 0.5, 1, 0.1])],   // the plinths and the rope before the end wall, the bench, the frames either side of the door
+  art: [...[6.3, 12.1].flatMap((d) => [-1, 1].flatMap((s) => [[1.5 + s * 4.9, d, 1.1, 0.38], [1.5 + s * 3.72, d, 0.47]])), [1.6, 3.45, 0.96], [1.5, 10.4, 0.62], [-1.42, 5.12, 0.24], [4.42, 5.12, 0.24], [1.5, 14.7, 0.94, 0.28], [1.5, 17.2, 2.95, 0.8], [1.5, 18, 6, 0.1], [-4.5, 9.2, 0.16, 8.8], [7.5, 9.2, 0.16, 8.8], [-3.8, 13.6, 0.87, 1.45], [-2.62, 0.5, 1.88, 0.12], [4.12, 0.5, 3.4, 0.12]],   // the arches' piers and the coral on them, the settee, the statue, the bust and the model, the bench, the rope before the great picture, the carving and panelling along the walls, the easel, the frames either side of the door
   sickbay: [[0, -1.1, 0.95, 1.13], [1.2, -0.5, 0.4, 0.5], [-1.4, -0.5, 0.5, 0.5], [2.28, -1.42, 0.22, 0.72], [-2.28, -1.5, 0.24, 0.82], [-1.48, 2.62, 0.44, 0.32], [-1.5, 0.72, 0.66, 0.24], [1.42, 0.53, 0.3, 0.07]],  // the bed and its scanner, the drips, the curtain and the screen, the cabinet, the counter, the trolley, the gas bottles, the sight chart
   bathroom: [[0, -0.98, 1.16, 0.48], [2.0, 3.02, 0.35, 0.55], [-2.1, 3.0, 0.15, 0.5], [-1.62, 0.85, 0.32, 0.42], [1.55, 0.72, 0.65, 0.28], [1.88, -0.46, 0.45], [-1.85, -0.3, 0.3], [-1.8, 2.0, 0.24]],  // the bath and its taps, the basin, the towels, the throne, the hooks and stool, the fern, the geyser, the hanging ivy
   reconfiguration: [[0, -1.65, 0.95], [-1.45, 1.55, 0.52], [1.92, 1.95, 0.28, 1.0], [1.32, 0.5, 0.5, 0.06]],  // the tree and its low pods, the model's table, the workbench, the drawing's rods
