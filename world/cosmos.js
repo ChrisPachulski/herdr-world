@@ -11,13 +11,14 @@ import { THREE, canvasTex } from '../storyboard/rig.js';
 import { dice, seedOf, moonOf, paintWorld } from './systems.js';
 import { T } from './deck.js';
 import { LEVEL } from './graphics.js';
-import { piece, paint, has } from './blender/models.js';
-import { shuttlePaints, glowing, mergeByPaint } from './station.js';
-import { bakeSky, bakeWeather, steadyStars, sunGlow, lightOf, gasMaterial, cloudShell, airShell, ringTexture, ringGeometry, ringMaterial, rockSwarm, drawTowns } from './heavens.js';
+import { createTraffic } from './traffic.js';
+import { bakeTowns } from './towns.js';
+import { bakeSky, bakeWeather, steadyStars, sunGlow, lightOf, gasMaterial, cloudShell, airShell, ringTexture, ringGeometry, ringMaterial, rockSwarm } from './heavens.js';
 import { bakeGround, warmGround, worldMaterial, solid } from './terrain.js';
 
 const CLOUD_STEPS = { low: 6, medium: 8, high: 12, ultra: 18 }[LEVEL];   // how finely a line of sight is followed through a world's clouds
 const GROUND_WIDE = { low: 512, medium: 1024, high: 1536, ultra: 2048 }[LEVEL];   // pixels a side of each face of a world's ground
+const TOWNS_WIDE = { low: 1024, medium: 2048, high: 3072, ultra: 4096 }[LEVEL];   // and of its towns, a byte each
 const MOON_WIDE = 512;
 const SKY = 16000;                                  // how far off the sky is drawn; nothing in a system is further
 export const DEPTH = { near: 1, far: 44000 };       // what the camera must see while it is out here
@@ -282,38 +283,7 @@ export function createCosmos(system) {
     moving.push((dt, seconds) => swarm.tick(seconds));
   }
 
-  // ---- other people's ships: shuttles about their own business, over the horizon and down again ----
-  const lanes = has('craft') ? Array.from({ length: 5 }, (_, i) => ({ craft: new THREE.Group(), period: 72 + i * 19, phase: (i * 0.37 + 0.31) % 1, way: i % 2 ? -1 : 1, aside: 26 + i * 34, lift: [-0.35, 0.12, -0.2, 0.3, -0.45][i] })) : [];
-  if (lanes.length) {
-    const shuttle = paint(piece('craft', 'shuttle'), shuttlePaints());
-    mergeByPaint(shuttle);
-    const plumeAt = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-1.5, 0.1, -6.6), new THREE.Vector3(1.5, 0.1, -6.6)]);
-    const plume = glowing(9, '#9CDCFF');
-    for (const { craft } of lanes) {
-      craft.name = 'passing shuttle';
-      craft.visible = false;
-      craft.add(shuttle.clone(true), new THREE.Points(plumeAt, plume));
-      scene.add(craft);
-    }
-  }
-  const heading = new THREE.Vector3();
-  // Each keeps to a lane of its own beside the ship's path round the body, on the side the ship is
-  // watched against and well clear of it, held to the body's curve so it rises and sets.
-  function traffic(path, span, open, seconds) {
-    for (const { craft, period, phase, way, aside, lift } of lanes) {
-      craft.visible = open;
-      if (!open) continue;
-      const s = (((seconds / period + phase) % 1) + 1) % 1;
-      const along = (way * (s - 0.5) * 1300) / path.far;
-      const over = (span * 2.2 + aside) / path.far;
-      const high = path.far + lift * (path.far - path.radius * 1.04);
-      craft.position.copy(path.out).multiplyScalar(Math.cos(along)).addScaledVector(path.heading, Math.sin(along)).multiplyScalar(Math.cos(over)).addScaledVector(path.n, -Math.sin(over));
-      craft.up.copy(craft.position);
-      craft.position.multiplyScalar(high).add(path.centre);
-      heading.copy(path.heading).multiplyScalar(Math.cos(along)).addScaledVector(path.out, -Math.sin(along)).multiplyScalar(way);
-      craft.lookAt(heading.add(craft.position));
-    }
-  }
+  const traffic = createTraffic(scene);
 
   // ---- the bodies a session can stand for: the planet, then one moon after another ----
   // A body whose session is waiting on the owner pulses red.
@@ -373,7 +343,7 @@ export function createCosmos(system) {
     at: (i) => bodies[Math.min(i, bodies.length - 1)].at,
     radius: (i) => bodies[Math.min(i, bodies.length - 1)].radius,
     status: (i) => bodies[i]?.status ?? null,
-    traffic,
+    traffic: traffic.fly,
     kind: (i) => bodies[Math.min(i, bodies.length - 1)].kind,
     // The state of the session a body stands for.
     mark(i, status) {
@@ -389,8 +359,8 @@ export function createCosmos(system) {
       scene.background = baked;
       if (solid(planet.kind)) settle(renderer, face, planet, GROUND_WIDE);
       if (CITIES[planet.kind]) {
-        streets = drawTowns(seedOf(`towns/${planet.seed}`));
-        face.material.uniforms.streets.value = streets;
+        streets = bakeTowns(renderer, seedOf(`towns/${planet.seed}`), TOWNS_WIDE);
+        face.material.uniforms.streets.value = streets.texture;
         face.material.uniforms.charted.value = 1;
       }
       if (!weather) return;
@@ -420,6 +390,7 @@ export function createCosmos(system) {
     },
     dispose() {
       for (const swarm of keep) swarm.dispose();
+      traffic.dispose();
       baked?.dispose();
       blown?.dispose();
       for (const ground of grounds.values()) ground.dispose();

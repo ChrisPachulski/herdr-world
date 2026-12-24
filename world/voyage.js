@@ -38,6 +38,8 @@ import { createCabin, helmKey, helmCall, listKept, departCall, CLOSING } from '.
 import { systemOf, seedOf, paintWorld } from './systems.js';
 import { createCosmos, DEPTH } from './cosmos.js';
 import { warmGround } from './terrain.js';
+import { warmTowns } from './towns.js';
+import { warmTraffic } from './traffic.js';
 import { STATE_LABEL, known, nameOf, tabOf, ctxOf, sinceShort, strand, darkLine } from './words.js';
 import { banked, homeward, orbitStep, smooth, HOME } from './turns.js';
 import { CZ, HALL, NEAR, HIGH, MOUTH } from './bowl.js';
@@ -1666,7 +1668,12 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     outside: () => cabin.outsideView(),
     // Draw what is seen through a room's open doors. Called just before each frame is drawn.
     prerender(renderer) {
-      if (!cosmos && dest && ship && mode !== 'base') warmGround(renderer, systemOf(dest.seed, dest.custom).planet.kind);   // built on the way, so arriving never waits for it
+      // Built on the way, so arriving never waits for it.
+      if (!cosmos && dest && ship && mode !== 'base') {
+        warmGround(renderer, systemOf(dest.seed, dest.custom).planet.kind);
+        warmTowns(renderer);
+        warmTraffic();
+      }
       cosmos?.prerender(renderer);                   // the system's sky, baked the first time it is drawn
       if (!vortex && !watch && view === 'inside') cabin.prerender(renderer);
     },
