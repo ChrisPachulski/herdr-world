@@ -16,7 +16,14 @@ export const smooth = (k) => {
 };
 
 // The rotation that points a hull's nose along `dir`. An upright ship's nose is its top.
-export function facing(dir, upright) {
+// `top`, if given, is the way its top is kept, in place of the world's up.
+export function facing(dir, upright, top = null) {
+  if (top) {
+    const z = dir.clone().normalize();
+    const x = new THREE.Vector3().crossVectors(top, z).normalize();
+    const held = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, new THREE.Vector3().crossVectors(z, x), z));
+    return upright ? held.multiply(TIP) : held;
+  }
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.asin(Math.min(1, Math.max(-1, dir.y))), Math.atan2(dir.x, dir.z), 0, 'YXZ'));
   return upright ? q.multiply(TIP) : q;
 }
@@ -27,9 +34,9 @@ export function noseOf(q, upright) {
 }
 
 // facing(), rolled `roll` radians about the nose: positive rolls the top toward `toward`, the
-// middle of the turn.
-export function banked(dir, upright, roll = 0, toward = null) {
-  const q = facing(dir, upright);
+// middle of the turn. `over` is the way the top is kept, as facing() takes it.
+export function banked(dir, upright, roll = 0, toward = null, over = null) {
+  const q = facing(dir, upright, over);
   if (!roll || !toward) return q;
   const top = new THREE.Vector3(0, upright ? 0 : 1, upright ? -1 : 0).applyQuaternion(q);
   const side = Math.sign(toward.dot(new THREE.Vector3().crossVectors(dir, top))) || 1;
