@@ -1,683 +1,1298 @@
-// The architectural reconfiguration room, behind its sonic door (kit.js has the room's coordinates):
-// the machine that makes any other machine. A tree of coral and brass fills it, light running up its
-// limbs from the floor, and from its twigs hang glass pods in which things are being grown. To the
-// left the ship's own plan rearranges itself on a table; to the right is the bench where they are finished.
-import { THREE, std, basic, canvasTex, lighting, shell, moulding, shadows, tiling, heap, scatter, FRONT, FLOOR_UP } from './kit.js';
-import { metal, bone } from '../../worn.js';
-import { coral, gallifreyan, roundel, disc, ring, TAU } from '../../kit.js';
-
-const TREE = [0, -3.15];                              // where the trunk stands
-const TABLE = [-1.45, -1.55];                         // the model's table
-const BENCH = { x: 1.93, z: -1.95, long: 2.0, deep: 0.52, top: 0.9 };
-const now = { value: 0 };
+// The architectural reconfiguration room, behind its sonic door (kit.js has the room's coordinates): the
+// machine that makes any other machine. The door gives on a gallery round the crown of a tree of coral
+// that stands five metres deeper, on the floor of a hall. Sap of light runs up the folds of its trunk, and
+// from its limbs hang pods of blown glass in which things are being built: a stair, a door, a small blue
+// box. A stair winds down round it to its roots, to the engine that feeds it, the bench, and what has
+// lately been taken out of its pod. reconfiguration-plan.js has the measures, reconfiguration-light.js the light.
+import { THREE, canvasTex, scatter, FLOOR_UP } from './kit.js';
+import { gallifreyan, disc, ring, TAU } from '../../kit.js';
+import { DROP, TREE, UPPER, LOWER, EDGE, STAIR, LONG, stairAt, stairY, SHUT } from './reconfiguration-plan.js';
+import { workshop, skin, bar } from './reconfiguration-light.js';
 
 const V = (p) => new THREE.Vector3(...p);
 const curved = (points) => new THREE.CatmullRomCurve3(points.map(V));
-const lathe = (points, round = 10) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), round);
-const bent = (points, r, segs, sides = 4) => new THREE.TubeGeometry(curved(points), segs, r, sides, false);
+const lathe = (points, round = 16) => new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), round);
+const bent = (points, r, segs, sides = 6) => new THREE.TubeGeometry(curved(points), segs, r, sides, false);
 const hoop = (r, thick, sides, round) => new THREE.TorusGeometry(r, thick, sides, round);
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const rod = (r, h, sides = 6, open = false) => new THREE.CylinderGeometry(r, r, h, sides, 1, open);
+// A box without its back and its two ends, for what is set by the dozen on a face.
+const open = (w, h, d) => { const made = box(w, h, d); made.setIndex(Array.from(made.index.array).filter((_, i) => i < 12 || (i >= 24 && i < 30))); return made; };
+const rod = (r, h, sides = 8, open = false) => new THREE.CylinderGeometry(r, r, h, sides, 1, open);
+const ease = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+const rand = (seed) => { let n = seed; return (a = 0, b = 1) => { n += 1.618; return a + (b - a) * scatter(n); }; };
 
-// Where the roundels stand on a wall, as [across it from 0 to 1, height, whether lit].
-const ROWS = [[0.98, 6], [1.54, 5], [2.1, 6]];
-const STUDS = ROWS.flatMap(([y, n], row) => Array.from({ length: n }, (_, k) => [(k + (n === 6 ? 0.5 : 1)) / 6, y, scatter(row * 13 + k * 3 + 2) > 0.16]));
+const AMBER = '#FF8A2E', TEAL = '#3CE8A8';
+const TX = TREE[0], TZ = -TREE[1];
+const EYE = [1.1, 3.25];                              // the middle of the great dial on the wall behind the crown
+const ENGINE = [1.1, -3.35, -8.35];                   // the middle of the engine's glass
 
-// The walls' dark bronze: plates, bolts and conduits, and the glow the lit roundels throw on them.
-function plating(tall) {
-  const draw = (paint) => canvasTex(1024, 744, (pen, w, h) => paint(pen, w, h, (u, y) => [u * w, h - (y / tall) * h], h / tall));
-  const map = draw((pen, w, h, at, m) => {
-    pen.fillStyle = '#86623E';
-    pen.fillRect(0, 0, w, h);
-    for (let k = 0; k < 420; k += 1) {
-      const r = 10 + 60 * scatter(k * 1.9);
-      const [x, y] = [scatter(k) * w, scatter(k + 0.37) * h];
-      const g = pen.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, k % 3 ? 'rgba(28,18,10,0.22)' : 'rgba(150,104,58,0.16)');
-      g.addColorStop(1, 'rgba(60,40,20,0)');
-      pen.fillStyle = g;
-      pen.fillRect(x - r, y - r, r * 2, r * 2);
+// The pods: [x, height of its middle, d, how tall, what is being made in it, its light].
+const PODS = [
+  [-0.12, 1.42, 3.3, 0.66, 'box', TEAL], [-1.0, 2.5, 2.95, 0.5, 'arch', AMBER], [2.5, 1.35, 2.72, 0.6, 'spiral', AMBER], [1.42, 2.62, 2.42, 0.44, 'key', AMBER],
+  [-0.42, 0.42, 4.3, 0.74, 'temple', AMBER], [3.3, 2.55, 3.9, 0.52, 'roundel', TEAL], [3.62, 0.62, 3.3, 0.6, 'column', AMBER], [2.45, -0.75, 4.35, 0.7, 'door', AMBER],
+  [-0.55, -1.15, 3.15, 0.62, 'chair', TEAL], [2.7, -2.0, 2.75, 0.74, 'window', AMBER], [-0.75, -2.35, 4.75, 0.95, 'spiral', AMBER], [2.9, -2.05, 5.1, 0.6, 'cog', TEAL],
+  [-2.3, 3.25, 2.1, 0.38, 'watch', AMBER], [3.9, 3.3, 2.0, 0.42, 'sonic', TEAL], [0.32, 3.3, 1.85, 0.36, 'banana', AMBER], [1.95, 4.0, 3.75, 0.42, 'shoot', AMBER],
+];
+
+// The vault over the shaft, higher in the middle.
+const vaultY = (x, d) => 5.5 + 1.5 * (1 - Math.min(1, Math.abs((x - 1) / 4.5)) ** 2.4) * (1 - Math.min(1, Math.abs((d - 2.75) / 2.25)) ** 2.4);
+
+///////////////
+// Skins
+///////////////
+
+const grey = (v, a = 1) => `rgba(${v},${v},${v},${a})`;
+// Draws at (x, y) and again wherever that runs over the picture's edge.
+const wrapped = (size, x, y, r, draw) => {
+  for (const dx of [0, size, -size]) for (const dy of [0, size, -size]) if (x + dx > -r && x + dx < size + r && y + dy > -r && y + dy < size + r) draw(x + dx, y + dy);
+};
+const soft = (pen, x, y, r, stops) => {
+  const g = pen.createRadialGradient(x, y, 0, x, y, r);
+  for (const [at, ink] of stops) g.addColorStop(at, ink);
+  pen.fillStyle = g;
+  pen.fillRect(x - r, y - r, r * 2, r * 2);
+};
+const clouds = (pen, size, n, seed, inks, [r0, r1]) => {
+  for (let k = 0; k < n; k += 1) {
+    const r = r0 + (r1 - r0) * scatter(k * 2.3 + seed);
+    const ink = inks[k % inks.length];
+    wrapped(size, scatter(k + seed) * size, scatter(k * 1.7 + seed + 4) * size, r, (x, y) => soft(pen, x, y, r, [[0, ink], [1, ink.replace(/[\d.]+\)$/, '0)')]]));
+  }
+};
+function skins() {
+  // Coral: pale bone, pitted with pores and run with low ridges.
+  const pores = Array.from({ length: 260 }, (_, k) => [scatter(k * 3.1), scatter(k * 5.3 + 2), 1.8 + 8 * scatter(k * 7.7) ** 3.2]);
+  const coral = skin(384, (pen, s) => {
+    pen.fillStyle = grey(128);
+    pen.fillRect(0, 0, s, s);
+    clouds(pen, s, 90, 3, [grey(215, 0.34), grey(46, 0.34)], [10, 60]);
+    for (const [x, y, r] of pores) wrapped(s, x * s, y * s, r * 1.7, (a, b) => soft(pen, a, b, r * 1.7, [[0, grey(10)], [0.45, grey(40, 0.95)], [0.62, grey(190, 0.6)], [1, grey(150, 0)]]));
+  }, (pen, s) => {
+    pen.fillStyle = grey(140);
+    pen.fillRect(0, 0, s, s);
+    clouds(pen, s, 60, 9, [grey(70, 0.3), grey(200, 0.28), grey(100, 0.24)], [16, 70]);
+    for (const [x, y, r] of pores) wrapped(s, x * s, y * s, r * 1.6, (a, b) => soft(pen, a, b, r * 1.6, [[0, grey(12)], [0.4, grey(24, 0.9)], [0.75, grey(100, 0.3)], [1, grey(120, 0)]]));
+  }, null, 2.6);
+  // The walls' bronze: riveted plates two to the tile, some let in with rings of writing, beaten and streaked.
+  const plates = (pen, s, line, rivet, sign) => {
+    const h = s / 2;
+    for (const [x, y, w, t] of [[0, 0, h, h * 1.1], [h, 0, h, h * 0.62], [h, h * 0.62, h, h * 0.86], [0, h * 1.1, h, h * 0.9], [h, h * 1.48, h, h * 0.52]]) {
+      line(pen, x, y, w, t);
+      const m = 15;
+      for (let k = 0; k <= 7; k += 1) for (const e of [0, 1]) {
+        rivet(pen, x + m + ((w - 2 * m) * k) / 7, y + (e ? t - m : m));
+        if (k > 0 && k < 7 && t > h * 0.6) rivet(pen, x + (e ? w - m : m), y + m + ((t - 2 * m) * k) / 7);
+      }
     }
-    seams(pen, w, at, m, '#1A100A', '#B08850');
-  });
-  const bump = draw((pen, w, h, at, m) => {
-    pen.fillStyle = '#808080';
-    pen.fillRect(0, 0, w, h);
-    seams(pen, w, at, m, '#000000', '#FFFFFF');
-  });
-  const glow = draw((pen, w, h, at, m) => {
-    pen.fillStyle = '#000000';
-    pen.fillRect(0, 0, w, h);
-    pen.globalCompositeOperation = 'lighter';
-    for (const [u, y, on] of STUDS) {
-      if (!on) continue;
-      const [px, py] = at(u, y);
-      const g = pen.createRadialGradient(px, py, 0.1 * m, px, py, 0.52 * m);
-      g.addColorStop(0, 'rgba(255,164,72,0.95)');
-      g.addColorStop(0.45, 'rgba(190,96,30,0.46)');
-      g.addColorStop(1, 'rgba(90,40,10,0)');
-      pen.fillStyle = g;
-      pen.fillRect(px - m, py - m, m * 2, m * 2);
-    }
-    pen.globalCompositeOperation = 'source-over';
-  });
-  return { map: tiling(map, 1), bump: tiling(bump, 1), glow: tiling(glow, 1) };
-}
-function seams(pen, w, at, m, dark, light) {
-  const line = (a, b, ink, width) => {
-    pen.strokeStyle = ink;
-    pen.lineWidth = width;
-    pen.beginPath();
-    pen.moveTo(...a);
-    pen.lineTo(...b);
-    pen.stroke();
+    sign(pen, h * 1.5, h * 1.05, h * 0.3, 8);
   };
-  for (const y of [0.62, 2.48]) {
-    line(at(0, y), at(1, y), dark, 6);
-    for (let k = 0; k < 44; k += 1) {
-      const [x, py] = at((k + 0.5) / 44, y + 0.06);
-      pen.fillStyle = dark;
-      disc(pen, x + 1, py + 1.5, 5);
-      pen.fillStyle = light;
-      disc(pen, x, py, 3.6);
+  const plate = skin(768, (pen, s) => {
+    pen.fillStyle = grey(128);
+    pen.fillRect(0, 0, s, s);
+    clouds(pen, s, 420, 5, [grey(90, 0.32), grey(160, 0.2)], [8, 26]);
+    plates(pen, s, (p, x, y, w, t) => {
+      for (const [ink, wide, off] of [[grey(0), 7, 0], [grey(225, 0.8), 3, 6]]) { p.strokeStyle = ink; p.lineWidth = wide; p.strokeRect(x + off, y + off, w - 2 * off, t - 2 * off); }
+      // A grille let into one, a hatch with its catch on another, conduits clipped across a third.
+      if (!x && !y) for (let k = 0; k < 9; k += 1) { p.fillStyle = grey(8); p.fillRect(s * 0.1, s * (0.12 + k * 0.032), s * 0.3, s * 0.014); p.fillStyle = grey(210); p.fillRect(s * 0.1, s * (0.134 + k * 0.032), s * 0.3, 3); }
+      if (!x && y) { p.strokeStyle = grey(10); p.lineWidth = 6; p.strokeRect(s * 0.12, s * 0.64, s * 0.26, s * 0.27); p.strokeStyle = grey(210); p.lineWidth = 3; p.strokeRect(s * 0.13, s * 0.65, s * 0.24, s * 0.25); soft(p, s * 0.34, s * 0.77, 12, [[0, grey(255)], [0.6, grey(220)], [1, grey(110, 0)]]); }
+      if (x && !y) for (const c of [0.1, 0.15, 0.2]) { const g = p.createLinearGradient(0, s * c - 13, 0, s * c + 13); for (const [o, v] of [[0, 20], [0.3, 170], [0.5, 235], [0.7, 170], [1, 20]]) g.addColorStop(o, grey(v)); p.fillStyle = g; p.fillRect(s / 2, s * c - 13, s / 2, 26); }
+    }, (p, x, y) => soft(p, x, y, 6.5, [[0, grey(255)], [0.55, grey(215)], [0.8, grey(70, 0.9)], [1, grey(100, 0)]]), (p, x, y, r, n) => {
+      p.fillStyle = grey(84, 0.7);
+      disc(p, x, y, r * 1.12);
+      gallifreyan(p, x, y, r, grey(240), n);
+    });
+  }, (pen, s) => {
+    pen.fillStyle = grey(116);
+    pen.fillRect(0, 0, s, s);
+    clouds(pen, s, 90, 17, [grey(40, 0.34), grey(180, 0.24), grey(70, 0.3)], [24, 130]);
+    for (let k = 0; k < 60; k += 1) {
+      const [x, y, l] = [scatter(k * 2.9) * s, scatter(k * 4.1) * s, 60 + 200 * scatter(k * 1.3)];
+      const g = pen.createLinearGradient(0, y, 0, y + l);
+      g.addColorStop(0, grey(k % 3 ? 34 : 190, 0.24));
+      g.addColorStop(1, grey(60, 0));
+      pen.fillStyle = g;
+      pen.fillRect(x, y, 2 + 7 * scatter(k * 6.1), l);
     }
-  }
-  for (let k = 0; k <= 6; k += 1) line(at(k / 6, 0), at(k / 6, 0.62), dark, 4);
-  for (let k = 0; k <= 3; k += 1) line(at(k / 3, 2.48), at(k / 3, 3.2), dark, 4);
-  for (let k = 0; k < 6; k += 1) gallifreyan(pen, ...at((k + 0.5) / 6, 0.32), 0.2 * m, light, k + 2);
-  for (let k = 0; k < 12; k += 1) {
-    const [x, y] = at((k + 0.5) / 12, 2.8);
-    if (k % 3 === 1) gallifreyan(pen, x, y, 0.17 * m, light, k + 5);
-    else {
-      pen.strokeStyle = light;
-      pen.lineWidth = 3;
-      ring(pen, x, y, (0.07 + 0.05 * scatter(k)) * m);
-      ring(pen, x, y, 0.03 * m);
-    }
-  }
-}
-
-// The floor: dark polished stone, brass rings of writing let into it round the tree, and channels
-// that run out from the roots to the walls.
-function ground(half, deep) {
-  const long = deep - FRONT;
-  const sketch = (back, line, fine, extra) => canvasTex(1024, 1000, (pen, w, h) => {
-    const m = w / (half * 2);
-    const at = (x, z) => [(x + half) * m, ((z + deep) / long) * h];
-    pen.fillStyle = back;
-    pen.fillRect(0, 0, w, h);
-    extra?.(pen, w, h, m, at);
-    const [cx, cy] = at(...TREE);
-    pen.lineCap = 'round';
-    for (const [r, width] of [[0.92, 0.03], [1.0, 0.012], [1.62, 0.02], [1.7, 0.01], [2.5, 0.03]]) {
-      pen.strokeStyle = line;
-      pen.lineWidth = width * m;
-      ring(pen, cx, cy, r * m);
-    }
-    for (let k = 0; k < 22; k += 1) {
-      const a = (k / 22) * TAU + 0.07;
-      const [x, y] = [cx + Math.cos(a) * 1.31 * m, cy + Math.sin(a) * 1.31 * m];
-      const r = (0.1 + 0.1 * scatter(k * 2.7)) * m;
-      if (k % 3 === 0) gallifreyan(pen, x, y, r, fine, k + 1);
-      else {
-        pen.strokeStyle = fine;
-        pen.lineWidth = 0.012 * m;
-        ring(pen, x, y, r * 0.8);
-        pen.fillStyle = fine;
-        disc(pen, x + r * 0.3, y, r * 0.2);
-      }
-    }
-  });
-  const channels = (pen, m, cx, cy, ink, width) => {
-    pen.strokeStyle = ink;
-    pen.lineWidth = width * m;
-    for (let k = 0; k < 9; k += 1) {
-      const a = (k / 9) * TAU + 0.25;
+    plates(pen, s, (p, x, y, w, t) => {
+      for (const [ink, wide, off] of [[grey(26, 0.5), 22, 2], [grey(12), 6, 0], [grey(215, 0.4), 3, 6]]) { p.strokeStyle = ink; p.lineWidth = wide; p.strokeRect(x + off, y + off, w - 2 * off, t - 2 * off); }
+      if (!x && !y) { p.fillStyle = grey(22, 0.75); p.fillRect(s * 0.09, s * 0.11, s * 0.32, s * 0.3); for (let k = 0; k < 9; k += 1) { p.fillStyle = grey(150); p.fillRect(s * 0.1, s * (0.134 + k * 0.032), s * 0.3, 8); } }
+      if (!x && y) { p.strokeStyle = grey(24, 0.8); p.lineWidth = 9; p.strokeRect(s * 0.12, s * 0.64, s * 0.26, s * 0.27); p.fillStyle = grey(170, 0.2); p.fillRect(s * 0.13, s * 0.65, s * 0.24, s * 0.25); soft(p, s * 0.34, s * 0.77, 26, [[0, grey(235, 0.8)], [1, grey(150, 0)]]); }
+      if (x && !y) for (const [c, v] of [[0.1, 190], [0.15, 96], [0.2, 150]]) { p.fillStyle = grey(20, 0.7); p.fillRect(s / 2, s * c + 8, s / 2, 14); p.fillStyle = grey(v); p.fillRect(s / 2, s * c - 11, s / 2, 22); p.fillStyle = grey(46); for (const e of [0.6, 0.78, 0.94]) p.fillRect(s * e, s * c - 14, 9, 28); }
+    }, (p, x, y) => { soft(p, x + 1, y + 3, 11, [[0, grey(14, 0.8)], [1, grey(20, 0)]]); soft(p, x, y, 5, [[0, grey(220)], [0.7, grey(150)], [1, grey(80, 0)]]); }, (p, x, y, r, n) => {
+      p.fillStyle = grey(44, 0.62);
+      disc(p, x, y, r * 1.12);
+      gallifreyan(p, x, y, r, grey(225), n);
+    });
+  }, (pen, s) => {
+    pen.fillStyle = grey(120);
+    pen.fillRect(0, 0, s, s);
+    clouds(pen, s, 120, 31, [grey(210, 0.4), grey(30, 0.4)], [14, 90]);
+  }, 1.5);
+  // The hall's floor: eight-sided flags with small squares let in between them, each its own height and tone.
+  const flags = (pen, s, each, joint) => {
+    const q = s / 4;
+    const cut = q * 0.29;
+    pen.fillStyle = joint;
+    pen.fillRect(0, 0, s, s);
+    const shape = (x, y, points, g) => {
       pen.beginPath();
-      for (let i = 0; i <= 20; i += 1) {
-        const r = 0.3 + i * 0.17;
-        const b = a + 0.16 * Math.sin(r * 2.6 + k * 1.7);
-        pen.lineTo(cx + Math.cos(b) * r * m, cy + Math.sin(b) * r * m);
-      }
+      points.forEach(([a, b], i) => (i ? pen.lineTo(x + a * g, y + b * g) : pen.moveTo(x + a * g, y + b * g)));
+      pen.closePath();
+      pen.fill();
+    };
+    const [o, i] = [q / 2, q / 2 - cut];
+    const eight = [[-i, -o], [i, -o], [o, -i], [o, i], [i, o], [-i, o], [-o, i], [-o, -i]];
+    for (let a = 0; a <= 4; a += 1) for (let b = 0; b <= 4; b += 1) {
+      const n = (a % 4) * 4 + (b % 4);
+      if (a < 4 && b < 4) { each(pen, n, false); shape((a + 0.5) * q, (b + 0.5) * q, eight, 0.965); each(pen, n + 40, false); shape((a + 0.5) * q, (b + 0.5) * q, eight, 0.93); }
+      each(pen, n + 20, true);
+      shape(a * q, b * q, [[0, -cut], [cut, 0], [0, cut], [-cut, 0]], 0.88);
+    }
+  };
+  const stone = skin(640, (pen, s) => {
+    flags(pen, s, (p, n, small) => { p.fillStyle = grey(n >= 40 ? 150 + Math.round(30 * scatter(n)) : small ? 175 : 110); }, grey(20));
+    clouds(pen, s, 200, 13, [grey(100, 0.22), grey(190, 0.16)], [4, 24]);
+  }, (pen, s) => {
+    flags(pen, s, (p, n, small) => { p.fillStyle = grey(small ? 44 + Math.round(30 * scatter(n)) : 104 + Math.round(50 * scatter((n % 20) * 3.7))); }, grey(16));
+    clouds(pen, s, 160, 7, [grey(30, 0.26), grey(200, 0.14), grey(80, 0.24)], [10, 90]);
+    pen.lineWidth = 1.2;
+    for (let k = 0; k < 26; k += 1) {
+      pen.strokeStyle = grey(k % 2 ? 30 : 190, 0.3);
+      pen.beginPath();
+      let [x, y, a] = [scatter(k * 3.3) * s, scatter(k * 2.1) * s, scatter(k) * TAU];
+      for (let i = 0; i < 9; i += 1) { pen.lineTo(x, y); a += (scatter(k * 9 + i) - 0.5) * 1.2; x += Math.cos(a) * 12; y += Math.sin(a) * 12; }
       pen.stroke();
     }
-  };
-  const map = sketch('#17120F', '#A07C44', '#8A6838', (pen, w, h, m, at) => {
-    for (let k = 0; k < 500; k += 1) {
-      const r = 6 + 50 * scatter(k * 2.3);
-      const [x, y] = [scatter(k * 1.1) * w, scatter(k + 0.61) * h];
-      const g = pen.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, k % 2 ? 'rgba(70,48,32,0.18)' : 'rgba(4,6,8,0.25)');
-      g.addColorStop(1, 'rgba(20,14,10,0)');
-      pen.fillStyle = g;
-      pen.fillRect(x - r, y - r, r * 2, r * 2);
+  }, (pen, s) => {
+    flags(pen, s, (p, n, small) => { p.fillStyle = grey(small ? 200 : 150 + Math.round(60 * scatter((n % 20) * 1.9))); }, grey(10));
+    clouds(pen, s, 90, 23, [grey(40, 0.34), grey(230, 0.2)], [20, 100]);
+  }, 1.3);
+  // Oak: long grain, a few knots, the seams of boards.
+  const grain = (pen, s, n, inks, wide) => {
+    for (let k = 0; k < n; k += 1) {
+      const y = scatter(k * 1.9) * s;
+      pen.strokeStyle = inks[k % inks.length];
+      pen.lineWidth = wide * (0.4 + scatter(k * 3.7));
+      wrapped(s, s / 2, y, s, (_, b) => {
+        pen.beginPath();
+        for (let x = 0; x <= s; x += s / 16) pen.lineTo(x, b + Math.sin((x / s) * TAU + k) * 5 + Math.sin((x / s) * TAU * 2 + k * 2) * 2);
+        pen.stroke();
+      });
     }
-    channels(pen, m, ...at(...TREE), '#6A5030', 0.035);
-    channels(pen, m, ...at(...TREE), '#0A1A18', 0.018);
-  });
-  const glow = canvasTex(512, 500, (pen, w, h) => {
-    const m = w / (half * 2);
-    pen.fillStyle = '#000000';
-    pen.fillRect(0, 0, w, h);
-    const [cx, cy] = [half * m, ((TREE[1] + deep) / long) * h];
-    channels(pen, m, cx, cy, 'rgba(40,120,96,0.35)', 0.07);
-    channels(pen, m, cx, cy, '#8CFFDC', 0.016);
-  });
-  return { map: tiling(map, half * 2, long), glow: tiling(glow, half * 2, long) };
-}
-
-// Light that runs: a bright run every couple of metres going out from the roots. "run" is how far
-// from them, in metres.
-const PULSE = 'float pulse(float run, float t) { float a = fract(run * 0.42 - t * 0.22); float b = fract(run * 0.27 - t * 0.31 + 0.4); return pow(a, 9.0) * 1.0 + pow(b, 16.0) * 0.8; }';
-
-// The veins on the limbs, their uv the metres run and a number of their own.
-function veins() {
-  return new THREE.ShaderMaterial({
-    uniforms: { time: now },
-    vertexShader: 'varying vec2 vRun; varying float vFace; void main() { vRun = uv; vec4 at = modelViewMatrix * vec4(position, 1.0); vFace = abs(dot(normalize(normalMatrix * normal), normalize(at.xyz))); gl_Position = projectionMatrix * at; }',
-    fragmentShader: `uniform float time; varying vec2 vRun; varying float vFace;
-      ${PULSE}
-      void main() {
-        float lit = pulse(vRun.x + vRun.y * 0.37, time);
-        vec3 color = mix(vec3(0.02, 0.16, 0.12), vec3(0.10, 0.62, 0.46), 0.35 + 0.65 * vFace) * 0.34;
-        color += mix(vec3(0.10, 1.0, 0.62), vec3(0.80, 1.0, 0.74), lit) * lit * 1.7 * (0.3 + 0.7 * vFace);
-        gl_FragColor = vec4(color, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-}
-
-// The pods' glass: clear in the middle and gold at the rim, with the light inside it pooled low, a
-// window's glint on its shoulder, and each breathing in its own time (its uv's whole part).
-function podGlass() {
-  const material = new THREE.ShaderMaterial({
-    uniforms: { time: now },
-    transparent: true,
-    premultipliedAlpha: true,                         // it gives light as well as holding some back
-    depthWrite: false,
-    vertexShader: 'varying vec3 vN; varying vec3 vP; varying vec2 vUvs; void main() { vUvs = uv; vec4 at = modelViewMatrix * vec4(position, 1.0); vP = at.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * at; }',
-    fragmentShader: `uniform float time; varying vec3 vN; varying vec3 vP; varying vec2 vUvs;
-      void main() {
-        vec3 n = normalize(vN);
-        vec3 e = normalize(-vP);
-        float face = abs(dot(n, e));
-        float rim = pow(1.0 - face, 2.2);
-        float own = floor(vUvs.x);
-        float breath = 0.78 + 0.22 * sin(time * (0.7 + 0.13 * mod(own, 5.0)) + own * 2.1);
-        float low = smoothstep(0.85, 0.05, vUvs.y);
-        vec3 gold = mix(vec3(1.0, 0.30, 0.05), vec3(1.0, 0.52, 0.16), rim);
-        if (mod(own, 4.0) > 2.5) gold = mix(vec3(0.05, 0.55, 0.36), vec3(0.24, 0.95, 0.66), rim);
-        float drop = length(vec2((vUvs.y - 0.72) * 2.2, 1.0 - face));
-        vec3 color = gold * (0.035 + 0.13 * low + 0.95 * rim + 0.34 * exp(-drop * drop * 5.0)) * breath;
-        vec3 mid = normalize(normalize(vec3(-0.5, 0.75, 0.55)) + e);
-        float glint = smoothstep(0.991, 0.997, dot(n, mid)) + 0.16 * smoothstep(0.93, 0.99, dot(n, normalize(normalize(vec3(0.7, -0.2, 0.5)) + e)));
-        color += vec3(1.0, 0.90, 0.72) * glint * 0.9;
-        gl_FragColor = vec4(color, clamp(0.08 + 0.10 * low + 0.45 * rim + glint * 0.6, 0.0, 0.95));
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-  return material;
-}
-
-// A thing in a pod, half made: solid up to where it has grown, its edge there bright and ragged. It
-// grows and thins again as the machine thinks better of it.
-function growing(material) {
-  const was = material.onBeforeCompile;
-  const key = material.customProgramCacheKey();
-  material.side = THREE.DoubleSide;
-  material.onBeforeCompile = (shader, renderer) => {
-    was.call(material, shader, renderer);
-    shader.uniforms.time = now;
-    shader.vertexShader = 'varying vec4 vGrown;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGrown = vec4(position, dot(modelMatrix[3].xyz, vec3(3.1, 5.7, 4.3)));');
-    shader.fragmentShader = 'uniform float time;\nvarying vec4 vGrown;\n' + shader.fragmentShader
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        float ragged = 0.012 * sin(vGrown.x * 190.0 + vGrown.w) * sin(vGrown.z * 170.0) + 0.006 * sin(vGrown.x * 420.0 + vGrown.z * 380.0);
-        float made = 0.066 + 0.056 * sin(time * 0.23 + vGrown.w) + ragged - vGrown.y;
-        if (made < 0.0) discard;`)
-      .replace('#include <opaque_fragment>', 'outgoingLight += vec3(0.35, 1.0, 0.75) * 1.6 * smoothstep(0.012, 0.0, made);\n#include <opaque_fragment>');
   };
-  material.customProgramCacheKey = () => key + ' growing';
-  return material;
+  const wood = skin(256, (pen, s) => { pen.fillStyle = grey(140); pen.fillRect(0, 0, s, s); grain(pen, s, 110, [grey(90, 0.26), grey(170, 0.2)], 1.6); pen.fillStyle = grey(0); pen.fillRect(0, 0, s, 3); pen.fillRect(0, s / 2, s, 3); },
+    (pen, s) => { pen.fillStyle = grey(124); pen.fillRect(0, 0, s, s); grain(pen, s, 170, [grey(60, 0.2), grey(190, 0.14), grey(86, 0.2)], 1.8); clouds(pen, s, 24, 5, [grey(40, 0.3), grey(190, 0.2)], [12, 50]); pen.fillStyle = grey(14); pen.fillRect(0, 0, s, 3); pen.fillRect(0, s / 2, s, 3); }, null, 1.2);
+  // Worked metal: faint beating, scratches, tarnish that has gathered in clouds.
+  const metal = skin(256, (pen, s) => { pen.fillStyle = grey(128); pen.fillRect(0, 0, s, s); clouds(pen, s, 200, 8, [grey(100, 0.3), grey(158, 0.24)], [6, 18]); },
+    (pen, s) => {
+      pen.fillStyle = grey(132);
+      pen.fillRect(0, 0, s, s);
+      clouds(pen, s, 60, 28, [grey(50, 0.36), grey(200, 0.26), grey(90, 0.3)], [10, 56]);
+      for (let k = 0; k < 90; k += 1) { pen.fillStyle = grey(k % 2 ? 215 : 40, 0.22); pen.fillRect(scatter(k * 2.7) * s, scatter(k * 3.9) * s, 8 + 34 * scatter(k), 1); }
+    }, (pen, s) => { pen.fillStyle = grey(150); pen.fillRect(0, 0, s, s); clouds(pen, s, 70, 28, [grey(20, 0.4), grey(230, 0.36)], [10, 50]); }, 1.2);
+  return { coral, plate, stone, wood, metal };
 }
+
+///////////////
+// Shapes
+///////////////
+
+// A flat face w by h cut fine enough to hold the light laid on its corners, its uv in metres.
+const sheet = (w, h, step = 0.8) => {
+  const face = new THREE.PlaneGeometry(w, h, Math.max(1, Math.round(w / step)), Math.max(1, Math.round(h / step)));
+  const uv = face.attributes.uv;
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h);
+  face.userData.metres = true;
+  return face;
+};
+// A surface from a grid of points: at(i, j) gives { p, uv, more }, rows by across, closed round where `round`.
+function woven(rows, across, at, round = false) {
+  const position = [], uv = [], more = [], index = [];
+  for (let i = 0; i <= rows; i += 1) for (let j = 0; j <= across; j += 1) {
+    const { p, uv: u, more: m = [0, 0] } = at(i, j);
+    position.push(...p);
+    uv.push(...u);
+    more.push(...m);
+    if (i < rows && j < across) {
+      const a = i * (across + 1) + j, b = a + across + 1;
+      index.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+  }
+  const made = new THREE.BufferGeometry();
+  made.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  made.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  made.setAttribute('more', new THREE.Float32BufferAttribute(more, 2));
+  made.setIndex(index);
+  const slope = new Float32Array(position.length);
+  for (let k = 0; k < index.length; k += 3) {
+    const [a, b, c] = [index[k] * 3, index[k + 1] * 3, index[k + 2] * 3];
+    const [ux, uy, uz] = [position[b] - position[a], position[b + 1] - position[a + 1], position[b + 2] - position[a + 2]];
+    const [vx, vy, vz] = [position[c] - position[a], position[c + 1] - position[a + 1], position[c + 2] - position[a + 2]];
+    const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    for (const at of [a, b, c]) { slope[at] += nx; slope[at + 1] += ny; slope[at + 2] += nz; }
+  }
+  for (let k = 0; k < slope.length; k += 3) { const long = Math.hypot(slope[k], slope[k + 1], slope[k + 2]) || 1; slope[k] /= long; slope[k + 1] /= long; slope[k + 2] /= long; }
+  made.setAttribute('normal', new THREE.BufferAttribute(slope, 3));
+  if (round) {                                      // the seam's two edges share one normal
+    const n = made.attributes.normal;
+    for (let i = 0; i <= rows; i += 1) {
+      const [a, b] = [i * (across + 1), i * (across + 1) + across];
+      const sum = new THREE.Vector3(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize();
+      n.setXYZ(a, ...sum);
+      n.setXYZ(b, ...sum);
+    }
+  }
+  return made;
+}
+// A limb of coral along a curve: folded in `lobes` strands that twist about each other, knotted and
+// uneven, r0 thick thinning to r1. `more` holds how deep in a fold each corner lies, and how far along the run.
+function bough(points, r0, r1, segs, sides, seed, { lobes = 3, fold = 0.17, flare = 0, run = 0, swell = 1, sap = 1 } = {}) {
+  const curve = Array.isArray(points) ? curved(points) : points;
+  const frames = curve.computeFrenetFrames(segs, false);
+  const long = curve.getLength();
+  const wraps = Math.max(1, Math.round((TAU * (r0 + r1)) / 2 / 0.5));
+  const c = new THREE.Vector3();
+  return woven(segs, sides, (i, j) => {
+    const u = i / segs;
+    curve.getPointAt(u, c);
+    const [n, b] = [frames.normals[i], frames.binormals[i]];
+    const a = (j / sides) * TAU;
+    const strand = Math.abs(Math.sin((a * lobes) / 2 + u * long * 1.1 + seed));
+    const knot = swell * (0.09 * Math.sin(u * long * 5.1 + seed) + 0.05 * Math.sin(u * long * 11.3 + seed * 2) + 0.05 * Math.sin(a * 2 - u * 9 + seed));
+    const r = (r0 + (r1 - r0) * u ** 0.85) * (1 + flare * (1 - u) ** 6) * (1 - fold + 2 * fold * strand ** 0.6 - fold * 0.5 + knot);
+    const [x, y] = [Math.cos(a) * r, Math.sin(a) * r];
+    return { p: [c.x + x * n.x + y * b.x, c.y + x * n.y + y * b.y, c.z + x * n.z + y * b.z], uv: [(j / sides) * wraps * 0.5, u * long + seed], more: [(1 - strand) * sap, run + u * long] };
+  }, true);
+}
+// A run of flat cross-section along the stair: at(s) gives its corners [[off, up], ...] across the way and over the slope.
+function along(from, to, n, corners, close = true) {
+  const shape = corners.length;
+  const pieces = [];
+  for (let k = 0; k < shape - (close ? 0 : 1); k += 1) {
+    const [a, b] = [corners[k], corners[(k + 1) % shape]];
+    const wide = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    pieces.push(woven(n, 1, (i, j) => {
+      const s = from + ((to - from) * i) / n;
+      const { at, way } = stairAt(s);
+      const [off, up] = j ? b : a;
+      return { p: [at[0] + way[1] * off, stairY(s) + up, -(at[1] - way[0] * off)], uv: [s, j * wide] };
+    }));
+  }
+  return pieces;
+}
+// The right-hand side of the stair going down is off < 0: toward the walls. Its inner side, off > 0, looks on the tree.
+const inner = (s, off, up) => { const { at, way } = stairAt(s); return [at[0] + way[1] * off, stairY(s) + up, -(at[1] - way[0] * off)]; };
+
+// A gear, its teeth cut, spoked, lying flat to +z.
+function gear(r, teeth, thick, spokes = 5) {
+  const shape = new THREE.Shape();
+  for (let k = 0; k < teeth; k += 1) for (const [u, out] of [[0, 0.9], [0.3, 0.9], [0.4, 1], [0.7, 1]]) {
+    const a = ((k + u) / teeth) * TAU;
+    shape[k === 0 && u < 0.1 ? 'moveTo' : 'lineTo'](Math.cos(a) * r * out, Math.sin(a) * r * out);
+  }
+  for (let k = 0; k < spokes; k += 1) {
+    const [a0, a1] = [((k + 0.13) / spokes) * TAU, ((k + 0.87) / spokes) * TAU];
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, r * 0.74, a0, a1, false);
+    hole.absarc(0, 0, r * 0.27, a1 - 0.12, a0 + 0.12, true);
+    shape.holes.push(hole);
+  }
+  return faced(new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false, curveSegments: 3 }).translate(0, 0, -thick / 2), -thick / 2);
+}
+// An extruded shape without its back, which lies at z = back against something and is never seen.
+function faced(made, back) {
+  const at = made.attributes.position;
+  made.setIndex(Array.from({ length: at.count / 3 }, (_, k) => k * 3).filter((i) => at.getZ(i) + at.getZ(i + 1) + at.getZ(i + 2) > back * 3 + 1e-5).flatMap((i) => [i, i + 1, i + 2]));
+  return made;
+}
+
+///////////////
+// The room
+///////////////
 
 export function build(ctx) {
-  const { room, mats, plain } = ctx;
-  const light = lighting(ctx, {
-    lamps: [
-      { at: [0, 1.75, -2.2], color: '#FFD9A8', power: 1.0, reach: 1.9 },
-      { at: [0, 0.55, -2.75], color: '#58E8B8', power: 0.75, reach: 1.3 },
-      { at: [1.78, 1.36, -1.53], color: '#FFD8A8', power: 2.6, reach: 0.62 },
-      { at: [-1.45, 1.25, -1.55], color: '#8CE8D0', power: 0.7, reach: 0.9 },
+  const { room, plain } = ctx;
+  const { rods, tree } = grown(plain);
+  const slab = (x0, x1, y0, y1, d0, d1) => ({ low: [x0, y0, -d1], high: [x1, y1, -d0] });
+  const pods = PODS.map(([x, y, d, high, , color]) => ({ at: [x, y, -d], high, color }));
+  const studs = roundels();
+  const work = workshop(ctx, {
+    plain, tree: [TX, TZ], pods,
+    keys: [
+      { at: [1.05, 6.2, -2.8], color: '#FFE3BC', power: 4.6, reach: 4.4 },
+      { at: [ENGINE[0], ENGINE[1] + 0.15, ENGINE[2] + 0.75], color: '#FF9C5C', power: 5.0, reach: 2.2 },
+      { at: [-2.84, 1.6, -4.26], color: '#FFC987', power: 6, reach: 0.62 },
+      { at: [-3.36, -3.56, -3.27], color: '#FFC078', power: 8, reach: 0.62 },
     ],
-    sky: '#6A5642',
-    bounce: '#4A4232',
+    glows: [
+      ...pods.map(({ at, high, color }) => ({ at, color: color === TEAL ? '#7CECC8' : '#FFA45C', power: (color === TEAL ? 0.5 : 0.85) * (high / 0.5) ** 1.4, reach: 2.1 })),
+      ...[-4.5, -3.3, -2.1, -0.9, 0.3].map((y, k) => ({ at: [TX, y, TZ], color: '#7CECC8', power: 0.24 - 0.02 * k, reach: 1.7, bare: true })),
+      ...studs.filter(({ on }) => on).map(({ p, n, r }) => ({ at: [p[0] + n[0] * 0.3, p[1], p[2] + n[2] * 0.3], color: '#FFB066', power: 1.5 * r, reach: 1.0, bare: true })),
+      ...[1.5, 3.3, 5.2, 7.0, 8.8].map((s) => ({ at: inner(s, 0, 0.35), color: '#FFB468', power: 0.12, reach: 0.8, bare: true })),
+      { at: [-1.85, -3.55, -6.1], color: '#FFC080', power: 0.7, reach: 1.1, bare: true },
+      { at: [EYE[0], EYE[1], -4.45], color: '#FF9C48', power: 1.5, reach: 1.6 },
+      ...[[-2.4, 1.6], [0.0, 1.4]].map(([x, d]) => ({ at: [x, -0.55, -d], color: '#FFB060', power: 0.8, reach: 2.2 })),
+      ...[[-2.6, 7.2], [4.6, 8.0], [4.9, 2.4], [-3.2, 1.3], [2.2, 1.2]].map(([x, d]) => ({ at: [x, -1.1, -d], color: '#FFDCB0', power: 1.5, reach: 2.4 })),
+    ],
+    core: [bar([TX, -5, TZ], [TX, 0.8, TZ], 0.27)],
+    rods: [bar([TX, -5, TZ], [TX, 0.8, TZ], 0.27), ...rods, ...Array.from({ length: 12 }, (_, k) => bar(inner(k * 0.86, 0, -0.45), inner((k + 1) * 0.86, 0, -0.45), 0.32))],
+    slabs: [
+      slab(-3.7, EDGE.right, -0.28, -0.02, 0.4, EDGE.front), slab(-3.7, EDGE.left, -0.28, -0.02, 0.4, 5.1), slab(EDGE.left - 0.1, EDGE.bay[0], -0.28, -0.02, EDGE.bay[1], 5.1),
+      slab(-6, 8, -0.7, 9, 5.03, 11), slab(-6, -3.54, -0.7, 9, 0, 6), slab(5.54, 8, -0.7, 9, 0, 6),
+    ],
+    sky: '#2F3230', bounce: '#33271C',
   });
-  const pods = podLit(light, plain);
-  const brass = pods(metal(std('#C8A062', { rough: 0.24, metal: 0.85, flat: false }), { bare: '#FFE4B0', grime: 0.5 }));
-  const bronze = pods(metal(std('#6A5036', { rough: 0.42, metal: 0.6, flat: false }), { bare: '#B08850', grime: 0.7 }));
-  const oak = light(metal(std('#86623E', { rough: 0.36, flat: false, emissive: '#140D07', ei: 1 }), { bare: '#8A6038', grime: 0.6, bareMetal: 0 }));
-  const steel = light(metal(std('#A8B0B0', { rough: 0.25, metal: 0.8, flat: false }), { bare: '#E0E4E0' }));
-  const skin = std('#D8C8B0', { rough: 0.8, flat: false, emissive: '#1A130C', ei: 1 });
-  skin.map = mats.coral.map;
-  skin.bumpMap = mats.coral.bumpMap;
-  skin.bumpScale = 0.8;
-  const bark = pods(bone(skin));
-  const pile = heap(room);
-  const dark = shadows(room);
+  const cloth = skins();
+  const { finish, layLight } = work;
+  const both = THREE.DoubleSide;
+  const F = {
+    coral: finish({ skin: cloth.coral, tile: 0.5, relief: 1.5 }),
+    bark: finish({ skin: cloth.coral, tile: 0.5, relief: 1.7, sap: true }),
+    plate: finish({ skin: cloth.plate, tile: 2.4, relief: 1.1, aged: '#4F7A68' }),
+    wood: finish({ skin: cloth.wood, tile: 0.5, relief: 0.7 }),
+    metal: finish({ skin: cloth.metal, tile: 0.3, relief: 0.4, mirror: true, side: both }),
+    flow: finish({ sap: true }),
+  };
+  const rootShade = (x, z) => {                      // the dark the roots, the bench and the rest leave on the hall's floor
+    const near = (dx, dz, r, soft_) => ease(r - soft_, r + soft_, Math.hypot(dx, dz));
+    const by = (cx, cz, hx, hz, w) => ease(-0.05, w, Math.hypot(Math.max(0, Math.abs(x - cx) - hx), Math.max(0, Math.abs(z - cz) - hz)));
+    let kept = near(x - TX, z - TZ, 1.25, 0.75) * by(-3.55, -3.85, 0.3, 1.0, 0.5) * by(-2.15, -6.35, 0.45, 0.45, 0.5) * by(1.1, -8.9, 3.6, 0.6, 0.7);
+    kept *= ease(-0.1, 0.55, Math.min(x + 4, 6 - x, -0.5 - z, z + 9.5));
+    for (let s = SHUT; s < LONG; s += 0.4) { const p = inner(s, 0, 0); kept = Math.min(kept, ease(0.45, 1.25, Math.hypot(x - p[0], z - p[2]))); }
+    return 0.12 + 0.88 * kept;
+  };
+  const ground = layLight(-DROP, [LOWER.x[0], -LOWER.d[1]], [LOWER.x[1], -LOWER.d[0]], plain ? 0.14 : 0.1, rootShade);
+  const gallery = layLight(0, [UPPER.x[0], -UPPER.d[1]], [EDGE.right + 0.6, -UPPER.d[0]], plain ? 0.12 : 0.08, (x, z) => 0.2 + 0.8 * ease(-0.08, 0.4, Math.min(x + 3.5, -0.5 - z, z + 5)) * ease(0.25, 0.75, Math.hypot(x + 2.86, z + 4.3)));
+  const wide = LOWER.x[1] - LOWER.x[0], long = LOWER.d[1] - LOWER.d[0];
+  const inlay = channels(wide, long);
+  F.floor = finish({ skin: cloth.stone, tile: 2.2, relief: 0.8, map: inlay.map, glowmap: inlay.glow, over: [1 / wide, 1 / long], laid: ground, mirror: true });
+  F.boards = finish({ skin: cloth.wood, tile: 0.55, relief: 0.8, laid: gallery, mirror: true });
+  F.print = finish({ map: pictures(), side: both });
 
-  walls(ctx, { light, pods, pile, brass, bronze });
+  const S = {
+    brass: { in: F.metal, color: '#D9A24E', rough: 0.3, metal: 0.9 },
+    bronze: { in: F.metal, color: '#7A5230', rough: 0.44, metal: 0.75 },
+    iron: { in: F.metal, color: '#4A3E36', rough: 0.5, metal: 0.6 },
+    steel: { in: F.metal, color: '#B4B8B4', rough: 0.28, metal: 0.9 },
+    copper: { in: F.metal, color: '#C8703C', rough: 0.32, metal: 0.88 },
+    enamel: { in: F.metal, color: '#1E6A4C', rough: 0.2, metal: 0.05, glow: 0.12 },
+    oak: { in: F.wood, color: '#AE7544', rough: 0.4 },
+    dark: { in: F.wood, color: '#6E452A', rough: 0.4 },
+    wall: { in: F.plate, color: '#6E5036', rough: 0.46, metal: 0.5, fine: true },
+    deep: { in: F.plate, color: '#5E4A38', rough: 0.5, metal: 0.45, fine: true },
+    coral: { in: F.coral, color: '#A88E6C', rough: 0.78 },
+    bark: { in: F.bark, color: '#DCC29C', rough: 0.64, fine: true },
+    lit: { in: F.metal, color: '#FFB25C', rough: 0.6, glow: 2.6 },
+  };
+  const pile = work.pile(room);
   const moving = [];
-  tree(ctx, { light, pile, dark, bark, brass, moving });
-  model(ctx, { light, pile, dark, brass, bronze, oak, moving });
-  bench(ctx, { light, pile, dark, brass, bronze, oak, steel, moving });
+  const lids = [];
+  shellOf(ctx, { S, F, pile });
+  galleryOf({ S, F, pile });
+  stairOf({ S, pile });
+  for (const { geometry, buds } of tree) pile.put(buds ? { ...S.bark, in: F.flow, color: '#3CE8A8', glow: 0.35 } : S.bark, geometry);
+  const inside = podsOf(ctx, { S, F, pile, work, plain });
+  studsOf(studs, { S, F, pile, plain });
+  dialOf(ctx, { S, F, pile, work, moving });
+  organOf({ S, F, pile });
+  engineOf(ctx, { S, F, pile, work, moving });
+  modelOf(ctx, { S, F, pile, work, moving });
+  benchOf(ctx, { S, work, moving });
+  cradleOf({ S, pile, lids });
   pile.done();
-  dark.done();
+  inside.done(lids);
 
-  const own = light.lamps.map((c) => c.clone());
+  const own = work.lamps.map((c) => c.clone());
   return {
     idle(t) {
-      now.value = t;
-      light.lamps[0].copy(own[0]).multiplyScalar(0.94 + 0.06 * Math.sin(t * 0.8));
-      light.lamps[1].copy(own[1]).multiplyScalar(0.8 + 0.3 * Math.max(0, Math.sin(t * 1.38)));
+      work.time.value = t;
+      work.breath.value = 0.94 + 0.06 * Math.sin(t * 0.9) + 0.03 * Math.sin(t * 2.3);
+      work.lamps[0].copy(own[0]).multiplyScalar(0.96 + 0.04 * Math.sin(t * 0.7));
+      work.lamps[1].copy(own[1]).multiplyScalar(0.86 + 0.09 * Math.sin(t * 3.1) + 0.05 * Math.sin(t * 7.7 + 1));
       for (const move of moving) move(t);
     },
   };
 }
 
-// The shell, its roundels, the ribs overhead and what hangs on the wall the door is in.
-function walls(ctx, { light, pods, pile, brass, bronze }) {
-  const { half, deep, tall, c, mats } = ctx;
-  const long = deep - FRONT;
-  const skins = plating(tall);
-  const plate = pods(std('#FFFFFF', { rough: 0.42, metal: 0.45, flat: false, emissive: '#FFFFFF', ei: 0.85 }));
-  plate.map = skins.map;
-  plate.bumpMap = skins.bump;
-  plate.bumpScale = 2;
-  plate.emissiveMap = skins.glow;
-  // One picture to each wall, laid from end to end.
-  const face = (w) => new THREE.PlaneGeometry(w, tall);
-  for (const s of [-1, 1]) pile.put(plate, face(long).rotateY((-s * Math.PI) / 2), [s * half, tall / 2, -(FRONT + deep) / 2]);
-  pile.put(plate, face(half * 2), [0, tall / 2, -deep]);
-  const under = ground(half, deep);
-  const floor = pods(std('#FFFFFF', { rough: 0.33, metal: 0.25, flat: false, emissive: '#FFFFFF', ei: 1.3 }));
-  floor.map = under.map;
-  floor.emissiveMap = under.glow;
-  const was = floor.onBeforeCompile;
-  const key = floor.customProgramCacheKey();
-  floor.onBeforeCompile = (shader, renderer) => {
-    was.call(floor, shader, renderer);
-    shader.uniforms.time = now;
-    shader.fragmentShader = (ctx.plain ? 'uniform float time;\n' : '') + shader.fragmentShader.replace('void main() {', PULSE + '\nvoid main() {').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      float out_ = length(vInRoom.xz - vec2(${TREE[0].toFixed(2)}, ${TREE[1].toFixed(2)}));
-      totalEmissiveRadiance *= 0.16 + 1.5 * pulse(out_, time);`);
-  };
-  floor.customProgramCacheKey = () => key + ' channels';
-  const lid = pods(std('#5A4430', { rough: 0.6, metal: 0.4, flat: false }));
-  const front = pods(std('#FFFFFF', { rough: 0.42, metal: 0.45, flat: false }));
-  front.map = tiling(skins.map.clone(), half * 2, tall);
-  front.bumpMap = tiling(skins.bump.clone(), half * 2, tall);
-  front.bumpScale = 2;
-  shell(ctx, { floor: null, ceiling: lid, sides: null, back: null, front, throat: bronze });
-  const slab = new THREE.PlaneGeometry(half * 2, long).rotateX(-Math.PI / 2);
-  const uv = slab.attributes.uv;
-  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * half * 2, uv.getY(i) * long);
-  pile.put(floor, slab, [0, FLOOR_UP, -(FRONT + deep) / 2]);
-  pile.put(bronze, new THREE.PlaneGeometry(c.w, FRONT).rotateX(-Math.PI / 2), [0, FLOOR_UP, -FRONT / 2]);
-  moulding(ctx, pile, bronze, 0.07, 0.14, 0.04);
-  moulding(ctx, pile, brass, 0.62, 0.025, 0.012);
-  moulding(ctx, pile, brass, 2.48, 0.03, 0.026);
-  moulding(ctx, pile, bronze, tall - 0.06, 0.12, 0.09);
-  // The roundels.
-  const round = roundel(0.29, 0.035);
-  const fins = pods(mats.fins.clone());
-  const lens = mats.lens.clone();
-  lens.color.set('#FFE2BC');
-  const shut = pods(std('#8A6A46', { rough: 0.32, metal: 0.55, flat: false, emissive: '#1E130A', ei: 1 }));   // where a roundel has been let go dark
-  const stud = (put, u, y, on) => {
-    put(fins, round.frame, y, u);
-    put(on ? lens : shut, round.lens, y, u);
-  };
-  for (const [u, y, on] of STUDS) {
-    for (const s of [-1, 1]) stud((m, g) => pile.put(m, g, [s * (half - 0.002), y, -deep + (s > 0 ? 1 - u : u) * long], [0, (-s * Math.PI) / 2, 0]), u, y, on);
-    stud((m, g) => pile.put(m, g, [-half + u * half * 2, y, -deep + 0.002]), u, y, on);
-  }
-  // Bronze ribs from the corners to a ring over the tree.
-  for (let k = 0; k < 10; k += 1) {
-    const a = (k / 10) * TAU + 0.31;
-    const reach = Math.min(half / Math.abs(Math.sin(a)), (Math.cos(a) > 0 ? TREE[1] + deep - 0 + 1.0 : 1.65) / Math.abs(Math.cos(a)), 2.75) - 0.02;
-    pile.put(bronze, box(0.07, 0.09, reach - 0.45), [Math.sin(a) * (0.45 + reach) / 2, tall - 0.045, TREE[1] + (Math.cos(a) * (0.45 + reach)) / 2], [0, a, 0]);
-  }
-  pile.put(brass, hoop(0.47, 0.045, 4, 22).rotateX(Math.PI / 2), [TREE[0], tall - 0.03, TREE[1]]);
-  // By the door: pipes and dials to the left of it as one looks back, a drawing of the ship to the right.
-  const z = -FRONT;
-  for (const [x, r, m] of [[-0.86, 0.03, brass], [-1.08, 0.03, brass], [-1.82, 0.04, bronze]]) {
-    pile.put(m, rod(r, tall, 7, true), [x, tall / 2, z - r - 0.01]);
-    for (const y of [0.5, 2.3]) pile.put(brass, rod(r + 0.012, 0.035, 7), [x, y, z - r - 0.01]);
-  }
-  const dial = light(std('#FFFFFF', { rough: 0.3, flat: false, emissive: '#FFFFFF', ei: 0.5 }));
-  dial.map = dial.emissiveMap = canvasTex(256, 256, (pen, w, h) => {
-    pen.fillStyle = '#F0E2BE';
-    pen.fillRect(0, 0, w, h);
-    pen.strokeStyle = '#3A2414';
-    for (let k = 0; k <= 30; k += 1) {
-      const a = Math.PI * (0.8 + (1.4 * k) / 30);
-      pen.lineWidth = k % 5 ? 2 : 5;
+// The hall's floor drawn whole: warm stone, a paler round about the tree, bands of brass, and the channels
+// that carry the sap in from the engine to the roots, with the light in them drawn apart.
+function channels(wide, long) {
+  const runs = Array.from({ length: 9 }, (_, k) => {
+    const a = (k / 9) * TAU + 0.3;
+    return Array.from({ length: 30 }, (_, i) => { const r = 1.2 + i * 0.16; const b = a + 0.2 * Math.sin(r * 1.7 + k * 1.7); return [TX + Math.sin(b) * r, TREE[1] + Math.cos(b) * r]; });
+  });
+  for (const s of [-1, 0, 1]) runs.push(Array.from({ length: 20 }, (_, i) => [TX + s * (0.35 + 0.4 * Math.sin((i / 19) * Math.PI)), TREE[1] + 1 + (i / 19) * 4.2]));
+  const sketch = (w, h, draw) => canvasTex(w, h, (pen) => {
+    const m = w / wide;
+    draw(pen, m, (x, d) => [(x - LOWER.x[0]) * m, h - (LOWER.d[1] - d) * m]);
+  });
+  const trace = (pen, at, m, ink, width) => {
+    pen.strokeStyle = ink;
+    pen.lineWidth = width * m;
+    for (const run of runs) {
       pen.beginPath();
-      pen.moveTo(w / 2 + Math.cos(a) * w * 0.44, h / 2 + Math.sin(a) * w * 0.44);
-      pen.lineTo(w / 2 + Math.cos(a) * w * (k % 5 ? 0.39 : 0.35), h / 2 + Math.sin(a) * w * (k % 5 ? 0.39 : 0.35));
+      for (const [x, d] of run) pen.lineTo(...at(x, d));
       pen.stroke();
     }
-    gallifreyan(pen, w / 2, h * 0.64, w * 0.13, '#7A3A1C', 4);
+  };
+  // Pictures are laid with their foot at the back wall, as the floor's own face runs.
+  const map = sketch(1024, Math.round((1024 * long) / wide), (pen, m, at_) => {
+    const at = (x, d) => { const [a, b] = at_(x, d); return [a, b]; };
+    pen.fillStyle = '#A87E56';
+    pen.fillRect(0, 0, 1024, 1024);
+    for (let k = 0; k < 260; k += 1) soft(pen, scatter(k * 1.3) * 1024, scatter(k * 2.9) * 930, 20 + 90 * scatter(k * 4.7), k % 2 ? [[0, 'rgba(92,58,36,0.26)'], [1, 'rgba(92,58,36,0)']] : [[0, 'rgba(214,172,122,0.2)'], [1, 'rgba(214,172,122,0)']]);
+    const [cx, cy] = at(TX, TREE[1]);
+    pen.fillStyle = 'rgba(58,34,24,0.62)';
+    disc(pen, cx, cy, 2.72 * m);
+    pen.fillStyle = 'rgba(212,170,116,0.5)';
+    disc(pen, cx, cy, 1.98 * m);
+    for (let k = 0; k < 18; k += 1) {
+      const a = (k / 18) * TAU;
+      gallifreyan(pen, cx + Math.cos(a) * 2.35 * m, cy + Math.sin(a) * 2.35 * m, (k % 3 ? 0.2 : 0.29) * m, '#D8A860', k + 2);
+    }
+    trace(pen, at, m, '#6A4A2C', 0.1);
+    trace(pen, at, m, '#1C2A24', 0.055);
+    // Scuffed paler where the feet go, from the stair's foot round the tree, and scorched before the engine.
+    for (let k = 0; k < 60; k += 1) { const a = 0.4 + (k / 60) * 4.4; soft(pen, ...at(TX - Math.sin(a) * (2.5 + 0.5 * scatter(k)), TREE[1] + Math.cos(a) * (2.6 + 0.5 * scatter(k + 9))), 40, [[0, 'rgba(230,196,150,0.1)'], [1, 'rgba(230,196,150,0)']]); }
+    soft(pen, ...at(TX, 8.3), 150, [[0, 'rgba(20,12,8,0.7)'], [1, 'rgba(20,12,8,0)']]);
   });
-  for (const [x, y, r, turn] of [[-1.44, 1.78, 0.17, -0.6], [-1.3, 1.38, 0.1, 0.5], [-1.58, 1.36, 0.12, 1.2], [-1.44, 1.05, 0.13, -1.1]]) {
-    pile.put(brass, lathe([[r + 0.02, 0], [r + 0.022, 0.03], [r + 0.006, 0.05]], 14).rotateX(-Math.PI / 2), [x, y, z]);
-    pile.put(dial, new THREE.CircleGeometry(r, 16).rotateY(Math.PI), [x, y, z - 0.03]);
-    pile.put(bronze, box(0.008, r * 0.8, 0.004), [x + Math.sin(turn) * r * 0.32, y + Math.cos(turn) * r * 0.32, z - 0.036], [0, 0, -turn]);
-  }
-  pile.put(bronze, bent([[-1.44, 0.92, z - 0.03], [-1.44, 0.7, z - 0.05], [-1.2, 0.6, z - 0.05], [-1.08, 0.55, z - 0.04]], 0.016, 10), [0, 0, 0]);
-  const sheet = light(std('#FFFFFF', { rough: 0.8, flat: false, emissive: '#FFFFFF', ei: 0.35 }));
-  sheet.map = sheet.emissiveMap = blueprint();
-  pile.put(sheet, new THREE.PlaneGeometry(0.92, 1.22, 6, 1).rotateY(Math.PI), [1.32, 1.52, z - 0.02]);
-  for (const e of [-1, 1]) pile.put(brass, rod(0.016, 0.98, 7).rotateZ(Math.PI / 2), [1.32, 1.52 + e * 0.62, z - 0.03]);
+  const glow = sketch(1280, Math.round((1280 * long) / wide), (pen, m, at) => {
+    pen.fillStyle = '#000000';
+    pen.fillRect(0, 0, 1280, 1280);
+    trace(pen, at, m, 'rgba(255,255,255,0.16)', 0.2);
+    trace(pen, at, m, '#FFFFFF', 0.03);
+  });
+  return { map, glow };
 }
 
-// A drawing of a tall blue box, on blue: the ship as it looks from outside, with notes nobody else can read.
-function blueprint() {
-  return canvasTex(384, 512, (pen, w, h) => {
-    const wash = pen.createLinearGradient(0, 0, w, h);
-    wash.addColorStop(0, '#1C4A7C');
-    wash.addColorStop(1, '#123056');
-    pen.fillStyle = wash;
-    pen.fillRect(0, 0, w, h);
-    pen.strokeStyle = 'rgba(170,210,240,0.14)';
+// The small pictures, all on one sheet: [0] the drawing of the ship, [1] the dial's lit back, [2] a roundel's lens,
+// [3] a gauge, each a quarter; F.print's uv picks one (cell below).
+const cell = (geometry, k, flip = false) => {
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, ((k % 2) + 0.004 + (flip ? 1 - uv.getX(i) : uv.getX(i)) * 0.992) / 2, 1 - (Math.floor(k / 2) + 1 - 0.004 - uv.getY(i) * 0.992) / 2);
+  return geometry;
+};
+function pictures() {
+  return canvasTex(1024, 1024, (pen, s) => {
+    const h = s / 2;
+    // The ship as it looks from outside, on blue, with notes nobody else can read.
+    pen.fillStyle = '#1B4474';
+    pen.fillRect(0, 0, h, h);
+    for (let k = 0; k < 40; k += 1) soft(pen, scatter(k) * h * 0.8 + 50, scatter(k * 3) * h * 0.8 + 50, 50, [[0, k % 2 ? 'rgba(10,26,50,0.3)' : 'rgba(90,140,190,0.16)'], [1, 'rgba(20,50,90,0)']]);
+    pen.strokeStyle = 'rgba(170,210,240,0.13)';
     pen.lineWidth = 1;
-    for (let k = 0; k < 24; k += 1) {
-      pen.strokeRect(0, k * 24, w, 24);
-      pen.strokeRect(k * 24, 0, 24, h);
-    }
-    pen.strokeStyle = '#CFE8F8';
+    for (let k = 0; k <= 16; k += 1) { pen.beginPath(); pen.moveTo(0, k * 32); pen.lineTo(h, k * 32); pen.moveTo(k * 32, 0); pen.lineTo(k * 32, h); pen.stroke(); }
+    pen.strokeStyle = '#D4EAF8';
     pen.lineWidth = 2.4;
-    const [x, y, bw, bh] = [w * 0.3, h * 0.24, w * 0.4, h * 0.6];
-    pen.strokeRect(x, y, bw, bh);
-    pen.strokeRect(x - 8, y + bh, bw + 16, 12);
-    pen.strokeRect(x - 4, y - 14, bw + 8, 14);
-    pen.strokeRect(x + 12, y - 26, bw - 24, 12);
-    pen.strokeRect(w / 2 - 6, y - 46, 12, 20);
-    for (const s of [0, 1]) {
-      const dx = x + 8 + s * (bw / 2 - 2);
-      for (let r = 0; r < 4; r += 1) pen.strokeRect(dx, y + 12 + r * (bh / 4 - 1), bw / 2 - 14, bh / 4 - 12);
-      pen.strokeRect(dx + 5, y + 18, bw / 2 - 24, bh / 4 - 24);
-    }
+    const [x, y, w, t] = [h * 0.33, h * 0.24, h * 0.34, h * 0.6];
+    for (const [a, b, c, d] of [[x, y, w, t], [x - 8, y + t, w + 16, 12], [x - 4, y - 14, w + 8, 14], [x + 12, y - 26, w - 24, 12], [h / 2 - 6, y - 46, 12, 20]]) pen.strokeRect(a, b, c, d);
+    for (const e of [0, 1]) for (let r = 0; r < 4; r += 1) pen.strokeRect(x + 8 + e * (w / 2 - 2), y + 12 + r * (t / 4 - 1), w / 2 - 14, t / 4 - 12);
     pen.lineWidth = 1.2;
-    for (const e of [0.06, 0.94]) {
-      pen.beginPath();
-      pen.moveTo(w * e, y);
-      pen.lineTo(w * e, y + bh);
-      pen.stroke();
-    }
-    gallifreyan(pen, w * 0.16, h * 0.14, 34, '#CFE8F8', 5);
-    gallifreyan(pen, w * 0.83, h * 0.42, 26, '#CFE8F8', 9);
-    gallifreyan(pen, w * 0.16, h * 0.7, 28, '#CFE8F8', 3);
-    gallifreyan(pen, w * 0.84, h * 0.8, 20, '#F0B878', 6);
+    ring(pen, h / 2, h * 0.52, h * 0.43);
+    for (const [a, b, r, n] of [[0.14, 0.15, 36, 5], [0.86, 0.36, 30, 9], [0.13, 0.72, 30, 3], [0.87, 0.82, 24, 6]]) gallifreyan(pen, h * a, h * b, r, n === 6 ? '#F0B878' : '#D4EAF8', n);
+    // The dial's back: heat behind its rings.
+    pen.fillStyle = '#1A0C05';
+    pen.fillRect(h, 0, h, h);
+    soft(pen, h * 1.5, h / 2, h * 0.5, [[0, '#FFE9B8'], [0.16, '#FFC468'], [0.42, '#D8701E'], [0.72, '#5A260A'], [1, '#1A0C05']]);
+    pen.lineWidth = 2;
+    for (let k = 0; k < 90; k += 1) { const a = (k / 90) * TAU; pen.strokeStyle = 'rgba(30,12,4,0.5)'; pen.beginPath(); pen.moveTo(h * 1.5 + Math.cos(a) * h * 0.2, h / 2 + Math.sin(a) * h * 0.2); pen.lineTo(h * 1.5 + Math.cos(a) * h * 0.49, h / 2 + Math.sin(a) * h * 0.49); pen.stroke(); }
+    // A roundel's lens: ringed glass, hot in the middle.
+    soft(pen, h / 2, h * 1.5, h * 0.72, [[0, '#FFF0CC'], [0.24, '#FFD48A'], [0.5, '#F09A3C'], [0.7, '#8A4412'], [1, '#8A4412']]);
+    for (let k = 1; k < 7; k += 1) { pen.strokeStyle = k % 2 ? 'rgba(120,52,10,0.4)' : 'rgba(255,240,200,0.32)'; pen.lineWidth = 5; ring(pen, h / 2, h * 1.5, h * 0.075 * k); }
+    // A gauge.
+    pen.fillStyle = '#E8D8B0';
+    pen.fillRect(h, h, h, h);
+    soft(pen, h * 1.5, h * 1.5, h * 0.5, [[0, 'rgba(255,240,200,0.6)'], [0.7, 'rgba(180,130,70,0.3)'], [1, 'rgba(60,36,14,0.9)']]);
+    pen.strokeStyle = '#2A1808';
+    for (let k = 0; k <= 40; k += 1) { const a = 2.3 + (k / 40) * 4.8; const l = k % 5 ? 0.38 : 0.34; pen.lineWidth = k % 5 ? 3 : 7; pen.beginPath(); pen.moveTo(h * 1.5 + Math.cos(a) * h * l, h * 1.5 + Math.sin(a) * h * l); pen.lineTo(h * 1.5 + Math.cos(a) * h * 0.42, h * 1.5 + Math.sin(a) * h * 0.42); pen.stroke(); }
+    gallifreyan(pen, h * 1.5, h * 1.62, h * 0.12, '#6A3A14', 4);
   });
 }
 
-// The tree: coral limbs plaited into a trunk and spread under the ceiling, brass bands about them,
-// veins of light, roots, and the pods.
-function tree(ctx, { light, pile, dark, bark, brass, moving }) {
-  const { room, plain } = ctx;
-  const [tx, tz] = TREE;
-  const spare = new THREE.Group();
-  const limb = (points, r0, r1, segs, sides, seed) => pile.put(bark, coral(spare, points, r0, r1, bark, segs, sides, seed).geometry, [0, 0, 0]);
-  const glowing = veins();
-  // A vein laid along a limb, winding a little about it, from "from" metres on.
-  const vein = (curve, r0, r1, turn, segs, from, own, thick = 0.007, start = 0) => {
-    const frames = curve.computeFrenetFrames(segs, false);
-    const points = [];
-    for (let i = 0; i <= segs; i += 1) {
-      const u = start + (i / segs) * (1 - start);
-      const a = turn + u * 4.2;
-      const r = (r0 + (r1 - r0) * u) * (1 + 0.9 * (1 - u) ** 8) * 1.13;
-      const k = Math.min(segs, Math.round(u * segs));
-      points.push(curve.getPointAt(u).addScaledVector(frames.normals[k], Math.cos(a) * r).addScaledVector(frames.binormals[k], Math.sin(a) * r));
-    }
-    const line = new THREE.CatmullRomCurve3(points);
-    const long = line.getLength();
-    const tube = new THREE.TubeGeometry(line, segs, thick, 3, false);
-    const uv = tube.attributes.uv;
-    for (let i = 0; i < uv.count; i += 1) uv.setXY(i, from + uv.getX(i) * long, own);
-    pile.put(glowing, tube, [0, 0, 0]);
-    return long;
+///////////////
+// Shell
+///////////////
+
+function shellOf(ctx, { S, F, pile }) {
+  const { c } = ctx;
+  const [x0, x1] = UPPER.x, [d0, d1] = UPPER.d, [lx0, lx1] = LOWER.x, [ld0, ld1] = LOWER.d;
+  const face = (style, w, h, at, turn, step) => pile.put(style, sheet(w, h, step), at, turn);
+  const Y = Math.PI / 2;
+  // The way in: its two cheeks and its head, and its sill.
+  for (const s of [-1, 1]) face(S.deep, d0, c.t, [s * c.w / 2, c.t / 2, -d0 / 2], [0, -s * Y, 0]);
+  face(S.deep, c.w, d0, [0, c.t, -d0 / 2], [Y, 0, 0]);
+  pile.put(S.bronze, sheet(c.w, d0), [0, FLOOR_UP, -d0 / 2], [-Y, 0, 0]);
+  // The shaft's walls, down to the hall's ceiling, and the wall the door is in, down to the hall's floor.
+  const base = LOWER.y, high = 6.6;
+  for (const s of [-1, 1]) face(S.wall, d1 - d0, high - base, [s < 0 ? x0 : x1, (high + base) / 2, -(d0 + d1) / 2], [0, -s * Y, 0]);
+  face(S.wall, x1 - x0, high - base, [(x0 + x1) / 2, (high + base) / 2, -d1], [0, 0, 0]);
+  for (const [a, b, l, h] of [[x0, -c.w / 2, 0, high], [c.w / 2, x1, 0, high], [-c.w / 2, c.w / 2, c.t, high]]) face(S.wall, b - a, h - l, [(a + b) / 2, (h + l) / 2, -d0], [0, Math.PI, 0]);
+  // The hall's.
+  const tall = base + DROP;
+  for (const s of [-1, 1]) face(S.deep, ld1 - ld0, tall, [s < 0 ? lx0 : lx1, base - tall / 2, -(ld0 + ld1) / 2], [0, -s * Y, 0]);
+  face(S.deep, lx1 - lx0, tall, [(lx0 + lx1) / 2, base - tall / 2, -ld1], [0, 0, 0]);
+  face(S.deep, lx1 - lx0, DROP, [(lx0 + lx1) / 2, -DROP / 2, -ld0 - 0.001], [0, Math.PI, 0]);
+  face(S.deep, lx1 - lx0, ld1 - d1, [(lx0 + lx1) / 2, base, -(d1 + ld1) / 2], [Y, 0, 0]);
+  face(S.deep, x0 - lx0, d1 - d0, [(x0 + lx0) / 2, base, -(d0 + d1) / 2], [Y, 0, 0]);
+  face(S.deep, lx1 - x1, d1 - d0, [(x1 + lx1) / 2, base, -(d0 + d1) / 2], [Y, 0, 0]);
+  pile.put({ in: F.floor, color: '#FFFFFF', rough: 0.34 }, sheet(lx1 - lx0, ld1 - ld0, 20), [(lx0 + lx1) / 2, -DROP + FLOOR_UP, -(ld0 + ld1) / 2], [-Y, 0, 0]);
+  // Rings of brass let into it round the tree.
+  for (const [r, w] of [[1.98, 0.035], [2.72, 0.05]]) pile.put(S.brass, new THREE.RingGeometry(r - w / 2, r + w / 2, 72, 1), [TX, -DROP + FLOOR_UP + 0.004, TZ], [-Y, 0, 0]);
+  // The vault, coral grown over it, and the glass in its crown.
+  pile.put({ ...S.coral, color: '#94744E' }, woven(10, 18, (i, j) => { const x = x1 - ((x1 - x0) * j) / 18, d = d0 + ((d1 - d0) * i) / 10; return { p: [x, vaultY(x, d), -d], uv: [x, d] }; }));
+  pile.put(S.brass, hoop(0.72, 0.07, 5, 28).rotateX(Y), [1.05, 6.86, -2.8]);
+  pile.put(S.bronze, hoop(0.9, 0.05, 3, 28).rotateX(Y), [1.05, 6.88, -2.8]);
+  pile.put({ in: F.print, glow: 2.2 }, cell(new THREE.CircleGeometry(0.7, 36), 2), [1.05, 6.87, -2.8], [Y, 0, 0]);
+  // Ribs of coral that rise from the hall's floor half sunk in the walls and run in over the vault to its crown.
+  const sway = (seed, y) => 0.09 * Math.sin(y * 1.5 + seed * 2.1) + 0.04 * Math.sin(y * 3.7 + seed);
+  const vault = (x, d) => [x, vaultY(x, d) - 0.03, -d];
+  const rib = (x, d, r, seed, foot = -DROP) => {
+    const into = [x > 5 ? 0.3 : x < -3 ? -0.3 : 0, d < 0.6 ? -0.3 : d > 4.9 ? 0.3 : 0];   // one that starts part way up grows out of the wall
+    const along_ = [0.12, 0.35, 0.62, 0.85].map((u) => vault(x + (1.05 - x) * u, d + (2.8 - d) * u));
+    const wall = foot < -1 ? [[x + (x < 0 ? -0.42 : x > 5 ? 0.4 : 0) * (Math.abs(x - 1) > 4 ? 1 : 0), foot, -d], [x + (x < 0 ? -0.36 : x > 5 ? 0.34 : 0) * (Math.abs(x - 1) > 4 ? 1 : 0), -2.6, -d]] : [];
+    pile.put(S.coral, bough([...wall, ...(foot < -1 ? [[x, -0.6, -d], [x, 1.2, -d]] : [[x + into[0], foot - 0.3, -d - into[1]], [x + into[0] * 0.3, foot + 0.1, -d - into[1] * 0.3], [x, foot + 0.8, -d]]), ...[2.3, 3.4, 4.3, 5.1].filter((y) => y > foot + 1.2).map((y) => (Math.abs(x - 1) > 4.3 ? [x, y, -d + sway(seed, y)] : [x + sway(seed, y), y, -d])), ...along_], r, r * 0.55, 13, 7, seed, { fold: 0.24, lobes: 4, swell: 1.7, flare: foot < -1 ? 0.8 : -0.5 }));
   };
-
-  // Seven limbs, each from its own root round the foot, twisting up the trunk and out.
-  const LIMBS = [[0.35, 1.5, 2.72], [1.25, 1.85, 2.62], [2.15, 1.6, 2.86], [3.1, 1.15, 2.8], [4.05, 1.55, 2.84], [4.95, 1.9, 2.66], [5.85, 1.62, 2.74]];
-  const ends = [];
-  LIMBS.forEach(([a, reach, high], k) => {
-    const on = (turn, r, y) => [tx + Math.sin(a + turn) * r, y, tz + Math.cos(a + turn) * r];
-    const points = [on(-1.5, 0.3, -0.02), on(-1.15, 0.17, 0.42), on(-0.75, 0.14, 0.95), on(-0.35, 0.16, 1.45), on(-0.08, 0.36, 1.95), on(0.04, reach * 0.52, 2.38), on(-0.03, reach * 0.8, high), on(0.06, reach, high + 0.12)];
-    const r0 = 0.074 + 0.03 * scatter(k * 3.1);
-    limb(points, r0, 0.02, plain ? 12 : 14, 7, k * 2.3);
-    const curve = curved(points);
-    vein(curve, r0, 0.02, k * 1.3, plain ? 14 : 20, 0, k, 0.006);
-    if (k % 2 === 0) vein(curve, r0, 0.02, k * 1.3 + 2.6, plain ? 12 : 18, 0.7, k + 9, 0.0045);
-    ends.push(curve);
-  });
-  limb([[tx, 0, tz], [tx + 0.02, 0.8, tz], [tx - 0.02, 1.6, tz], [tx, 2.2, tz], [tx + 0.03, 3.2, tz]], 0.1, 0.05, 10, 6, 5.5);
-  canopy(pile, ends, bark, glowing);
-  // Brass bands where the limbs are plaited, bolted on when the tree was young and half grown over.
-  for (const [y, r, tilt] of [[0.62, 0.235, 0.08], [1.18, 0.215, -0.1]]) {
-    pile.put(brass, new THREE.CylinderGeometry(r, r, 0.055, 18, 1, true), [tx, y, tz], [tilt, 0, tilt * 0.6]);
-    for (const e of [y > 1 ? 1 : -1]) pile.put(brass, hoop(r, 0.01, 3, 15).rotateX(Math.PI / 2), [tx, y + e * 0.028, tz], [tilt, 0, tilt * 0.6]);
+  rib(-3.52, 2.62, 0.13, 1); rib(-3.5, 4.98, 0.16, 2); rib(-1.3, 5.02, 0.15, 3, -0.5); rib(3.5, 5.02, 0.17, 4, -0.5); rib(5.5, 4.98, 0.16, 5); rib(5.56, 2.7, 0.12, 6, 1.0); rib(4.97, 0.47, 0.2, 7, -0.6); rib(-1.55, 0.43, 0.13, 8, 2.3); rib(2.6, 0.43, 0.13, 9, 1.0);
+  // The lintel where the shaft opens under the wall behind the tree: one great limb laid across, and beams beyond it.
+  pile.put(S.coral, bough([[-4.1, -0.62, -5.02], [-2, -0.7, -5.04], [0.4, -0.66, -5.02], [2.4, -0.7, -5.05], [4.3, -0.62, -5.02], [6.1, -0.6, -5.02]], 0.16, 0.13, 22, 8, 21, { fold: 0.12 }));
+  for (const d of [6.4, 7.9]) pile.put(S.bronze, box(lx1 - lx0, 0.16, 0.2), [(lx0 + lx1) / 2, base - 0.07, -d]);
+  for (const x of [-2.4, 0.1, 2.2, 4.6]) pile.put(S.bronze, box(0.14, 0.1, ld1 - d1), [x, base - 0.04, -(d1 + ld1) / 2]);
+  // Buttresses of coral down the hall's left and round its back corners.
+  for (const [x, d, r, k] of [[-4.0, 5.3, 0.2, 31], [-4.0, 7.6, 0.22, 32], [-3.95, 9.4, 0.3, 33], [5.95, 9.4, 0.3, 34]]) pile.put(S.coral, bough([[x + 0.12, -DROP - 0.05, -d], [x + 0.02, -4.1, -d], [x, -2.9, -d - 0.03], [x + 0.03, -1.7, -d], [x + (x < 0 ? 0.3 : -0.3), -1.05, -d], [x + (x < 0 ? 0.95 : -0.95), -0.78, -d], [x + (x < 0 ? 2.2 : -2.2), -0.72, -d], [x + (x < 0 ? 3.2 : -3.2), -0.64, -d]], r, r * 0.45, 11, 12, k, { fold: 0.36, lobes: 3, flare: 1.1, swell: 2 }));
+  for (const [x, y, d, k] of [[-3.9, -3.3, 7.5, 35], [-3.88, -3.0, 5.4, 36]]) pile.put(S.coral, bough([[x, y, -d], [x + 0.12, y + 0.5, -d - 0.28], [x + 0.04, y + 1.2, -d - 0.62], [x + 0.2, y + 1.9, -d - 0.85], [x + 0.9, y + 2.35, -d - 1.0]], 0.15, 0.06, 9, 7, k, { fold: 0.24, swell: 1.4 }));
+  // Skirtings and a dado's rail.
+  for (const [w, x, d, turn, y] of [[9, 1, d0, Math.PI, 0], [ld1 - ld0, lx0, 5, Y, -DROP], [ld1 - ld0, lx1, 5, -Y, -DROP], [lx1 - lx0, 1, ld0, Math.PI, -DROP], [lx1 - lx0, 1, ld1, 0, -DROP]]) {
+    const parts = y === 0 ? [[3.0, -2.0], [0.6, 0.8]] : [[w, x]];
+    for (const [long, at] of parts) for (const [up, t, s, style] of [[0.09, 0.18, 0.05, S.bronze], [0.2, 0.025, 0.07, S.brass]]) pile.put(style, box(long, t, s), [y === 0 ? at : x, y + up, -d], [0, turn, 0]);
   }
-  // Roots over the floor.
-  for (let k = 0; k < 7; k += 1) {
-    const a = (k / 7) * TAU + 0.25;
-    const long = 0.6 + 0.24 * scatter(k * 4.7);
-    const on = (r, y, w) => [tx + Math.cos(a + w) * r, y, tz + Math.sin(a + w) * r];
-    limb([on(0.16, 0.22, 0), on(0.34, 0.075, 0.12), on(0.55, 0.03, -0.1), on(long + 0.12, -0.02, 0.1)], 0.056, 0.014, 6, 5, k * 1.9);
+  for (const [y, t, p] of [[0.09, 0.18, 0.05], [0.2, 0.025, 0.07]]) pile.put(y > 0.1 ? S.brass : S.bronze, box(p, t, d1 - d0), [x0, y, -(d0 + d1) / 2]);
+  // By the door as one looks back: the drawing of the ship, framed, to its right; pipes and gauges to its left.
+  pile.put({ in: F.print, rough: 0.7, glow: 0.1 }, cell(new THREE.PlaneGeometry(1.0, 1.0), 0), [-2.35, 1.62, -d0 - 0.014], [0, Math.PI, 0]);
+  for (const s of [-1, 1]) {
+    pile.put(S.brass, box(1.08, 0.05, 0.03), [-2.35, 1.62 + s * 0.52, -d0 - 0.011]);
+    pile.put(S.brass, box(0.05, 1.08, 0.03), [-2.35 + s * 0.52, 1.62, -d0 - 0.011]);
   }
-  dark.put(tx, tz, 2.1, 2.1);
-
-  // The pods: [limb, how far along it, out or in from there, the pod's middle height, its size, what is in it].
-  const PODS = [
-    [5, 0.60, [-0.02, 0.10], 1.62, 1.05, 'cup'], [6, 0.68, [-0.18, 0.12], 1.20, 1.0, 'key'], [1, 0.60, [0.04, 0.10], 1.72, 0.9, 'cog'],
-    [0, 0.70, [0.19, 0.04], 1.42, 1.15, 'box'], [0, 0.62, [-0.16, 0.16], 1.92, 0.75, 'bulb'], [6, 0.86, [0.02, 0.1], 2.36, 0.85, 'watch'],
-    [0, 0.92, [0.05, 0.05], 2.38, 0.8, 'sonic'], [1, 0.86, [0.02, 0.05], 2.36, 0.95, 'roundel'], [5, 0.86, [0.0, 0.05], 2.35, 0.95, 'banana'],
-    [4, 0.82, [0, 0], 2.4, 0.85, 'shoot'], [5, 0.72, [-0.05, 0.4], 2.4, 0.7, 'cog'],
-  ];
-  const glass = podGlass();
-  const shells = heap(room);
-  const outline = [[0.004, -0.2], [0.045, -0.192], [0.088, -0.163], [0.118, -0.112], [0.133, -0.04], [0.125, 0.04], [0.098, 0.112], [0.045, 0.175]];
-  const spark = basic('#FFF0CC');
-  PODS.forEach(([k, u, [dx, dz], y, size, what], i) => {
-    const from = ends[k].getPointAt(u);
-    const at = [from.x + dx, y, from.z + dz];
-    const top = y + 0.19 * size;
-    const hang = [[from.x, from.y - 0.01, from.z], [from.x + dx * 0.55, from.y - 0.02 - (from.y - top) * 0.18, from.z + dz * 0.55], [at[0] + 0.02, top + (from.y - top) * 0.4, at[2]], [at[0], top, at[2]]];
-    limb(hang, 0.018, 0.01, 5, 4, i);
-    vein(curved(hang), 0.018, 0.01, i, 5, 2.4 + i * 0.1, i, 0.004);
-    const pod = lathe(outline, plain ? 10 : 15);
-    const uv = pod.attributes.uv;
-    for (let j = 0; j < uv.count; j += 1) uv.setX(j, i + 0.5 + uv.getX(j) * 0.4);
-    shells.put(glass, pod, at, [0, i, 0], [size, size, size]);
-    // A turned brass cap and four sepals clasping the glass.
-    pile.put(brass, lathe([[0.012, 0.235], [0.02, 0.22], [0.022, 0.2], [0.056, 0.178], [0.05, 0.155]], 7), at, [0, 0, 0], [size, size, size]);
-    for (let j = 0; j < 3; j += 1) {
-      const long = [0.02, -0.03, 0.05, -0.08][(i + j) % 4];
-      pile.put(brass, bent([[0.05, 0.165, 0], [0.09, 0.128, 0], [0.122, 0.07, 0], [long < 0 ? 0.137 : 0.134, long, 0]], 0.0055, 4, 3), at, [0, (j * TAU) / 3 + i, 0], [size, size, size]);
-    }
-    pile.put(spark, new THREE.OctahedronGeometry(0.012), [at[0], at[1] + 0.135 * size, at[2]], [0, i, 0], [1, 1.6, 1]);
-    POD_AT[i].set(at[0], at[1], at[2]);
-    const thing = made(what, light);
-    thing.position.set(...at);
-    thing.scale.setScalar(size * 1.05);
-    room.add(thing);
-    moving.push((t) => {
-      thing.rotation.y = t * (0.16 + 0.05 * (i % 3)) * (i % 2 ? 1 : -1) + i;
-    });
-  });
-  shells.done();
+  // Brass round the way in.
+  for (const s of [-1, 1]) pile.put(S.brass, box(0.05, c.t, 0.05), [s * (c.w / 2 + 0.03), c.t / 2, -d0 - 0.015]);
+  pile.put(S.brass, box(c.w + 0.11, 0.05, 0.05), [0, c.t + 0.03, -d0 - 0.015]);
+  pile.put(S.coral, bough([[-1.55, 2.4, -d0 + 0.1], [-0.7, 2.52, -d0 - 0.03], [0, 2.62, -d0 - 0.05], [0.8, 2.5, -d0 - 0.03], [1.5, 2.75, -d0], [2.2, 3.2, -d0 + 0.02], [2.6, 3.5, -d0 + 0.2]], 0.1, 0.06, 14, 7, 41, { fold: 0.12 }));
 }
 
-// Fine twigs off the ends of the limbs, close under the ceiling, a bud of light on each.
-function canopy(pile, ends, bark, glowing) {
-  ends.forEach((curve, k) => {
-    for (let i = 0; i < 7; i += 1) {
-      const n = k * 8 + i;
-      const from = curve.getPointAt(0.66 + 0.34 * ((i + scatter(n)) / 8));
-      const a = scatter(n * 1.7 + 3) * TAU;
-      const long = 0.2 + 0.32 * scatter(n * 2.9 + 1);
-      const rise = Math.min(3.13 - from.y, 0.05 + 0.3 * scatter(n * 4.1));
-      const tip = [Math.max(-2.12, Math.min(2.12, from.x + Math.sin(a) * long)), from.y + rise, Math.max(-4.72, from.z + Math.cos(a) * long)];
-      const mid = [(from.x + tip[0]) / 2 + 0.05 * Math.cos(a), from.y + rise * 0.3, (from.z + tip[2]) / 2 - 0.05 * Math.sin(a)];
-      pile.put(bark, bent([from.toArray(), mid, tip], 0.0065, 3, 3), [0, 0, 0]);
-      const bud = new THREE.OctahedronGeometry(0.011 + 0.012 * scatter(n * 5.3));
-      const uv = bud.attributes.uv;
-      for (let j = 0; j < uv.count; j += 1) uv.setXY(j, 3.2 + long, k + 0.01);
-      pile.put(glowing, bud, tip, [0, a, 0], [1, 1.5, 1]);
-    }
-  });
-}
-
-// The pods' own light on what is near them, breathing as they do.
-const POD_AT = Array.from({ length: 11 }, () => new THREE.Vector3(0, -99, 0));
-const PODLIGHT = `{
-  vec3 n = normalize(mat3(toRoom) * inverseTransformDirection(normal, viewMatrix));
-  vec3 eye = normalize((toRoom * vec4(cameraPosition, 1.0)).xyz - vInRoom);
-  float sharp = clamp(1.0 - roughnessFactor, 0.0, 1.0);
-  vec3 body = diffuseColor.rgb * (1.0 - 0.6 * metalnessFactor);
-  vec3 gloss = mix(vec3(0.05), diffuseColor.rgb, metalnessFactor);
-  for (int i = 0; i < 11; i++) {
-    vec3 way = podAt[i] - vInRoom;
-    float d = max(length(way) - 0.1, 0.02);
-    way = normalize(way);
-    float own = float(i);
-    vec3 tint = mod(own, 4.0) > 2.5 ? vec3(0.42, 1.0, 0.76) : vec3(1.0, 0.60, 0.26);
-    float breath = 0.78 + 0.22 * sin(time * (0.7 + 0.13 * mod(own, 5.0)) + own * 2.1);
-    float glint = pow(max(dot(n, normalize(way + eye)), 0.0), exp2(2.0 + 7.0 * sharp)) * (0.1 + 1.5 * sharp * sharp);
-    outgoingLight += tint * breath * 0.62 / (1.0 + 14.0 * d * d) * (body * max((dot(n, way) + 0.25) / 1.25, 0.0) + gloss * glint * step(0.0, dot(n, way)));
+// The gallery's floor, its edge and underside, and the rail round it.
+function galleryOf({ S, F, pile }) {
+  const { front, right, left, bay } = EDGE;
+  const [x0] = UPPER.x, [d0, d1] = UPPER.d;
+  const thick = 0.28;
+  const boards = { in: F.boards, color: '#8A5A34', rough: 0.36 };
+  const end = STAIR.x, edge = 1.19 + STAIR.half;
+  for (const [a, b, c, d] of [[x0, right, d0, front], [right, end, d0, edge], [x0, left, front, d1], [left, bay[0], bay[1], d1]]) {
+    pile.put(boards, sheet(b - a, d - c, 20), [(a + b) / 2, FLOOR_UP, -(c + d) / 2], [-Math.PI / 2, 0, 0]);
+    pile.put(S.deep, sheet(b - a, d - c, 0.5), [(a + b) / 2, -thick, -(c + d) / 2], [Math.PI / 2, 0, 0]);
+  }
+  const line = [[end, edge], [right, edge], [right, front], [left, front], [left, bay[1]], [bay[0], bay[1]], [bay[0], d1]];
+  for (let k = 0; k < line.length - 1; k += 1) {
+    const [a, b] = [line[k], line[k + 1]];
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const turn = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    pile.put(S.bronze, box(long + 0.05, thick + 0.03, 0.05), [mid[0], -thick / 2, -mid[1]], [0, turn, 0]);
+    for (const [y, t, w] of [[0.0, 0.035, 0.09], [-thick, 0.05, 0.1], [-0.14, 0.014, 0.065]]) pile.put(S.brass, box(long + w * 0.9, t, w), [mid[0], y, -mid[1]], [0, turn, 0]);
+    if (k > 0) balusters({ S, pile }, long, (u) => [a[0] + (b[0] - a[0]) * u, 0, -(a[1] + (b[1] - a[1]) * u)], k === 1 ? 0 : 1, k * 7);
+  }
+  const rail = line.slice(1).map(([x, d]) => [x, d]);
+  // The handrail, mitred at the corners.
+  for (const [y, r] of [[1.0, 0.032], [0.14, 0.014], [0.8, 0.012]]) for (let k = 0; k < rail.length - 1; k += 1) {
+    const [a, b] = [rail[k], rail[k + 1]];
+    pile.put(y > 0.9 ? S.brass : S.bronze, new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(a[0], y, -a[1]), new THREE.Vector3(b[0], y, -b[1])), 1, r, y > 0.9 ? 12 : 6));
+  }
+  for (const [x, d] of rail) post({ S, pile }, [x, 0, -d], 1.0, x === right);
+  // Lamps under it, over the hall.
+  for (const [x, d] of [[-2.4, 1.6], [0.0, 1.4]]) {
+    pile.put(S.brass, lathe([[0.16, 0], [0.17, -0.03], [0.13, -0.07], [0.12, -0.05]], 20), [x, -thick, -d]);
+    pile.put({ in: F.print, glow: 2.4 }, cell(new THREE.CircleGeometry(0.125, 20), 2), [x, -thick - 0.05, -d], [Math.PI / 2, 0, 0]);
   }
 }
-#include <opaque_fragment>`;
-function podLit(light, plain) {
-  return (material) => {
-    light(material);
-    if (plain) return material;
-    const was = material.onBeforeCompile;
-    const key = material.customProgramCacheKey();
-    material.onBeforeCompile = (shader, renderer) => {
-      was.call(material, shader, renderer);
-      shader.uniforms.time = now;
-      shader.uniforms.podAt = { value: POD_AT };
-      shader.fragmentShader = 'uniform float time;\nuniform vec3 podAt[11];\n' + shader.fragmentShader.replace('#include <opaque_fragment>', PODLIGHT);
+// Newel posts, turned, a ball of glass on each.
+function post({ S, pile }, at, high = 1.0, near = false) {
+  pile.put(S.brass, lathe([[0.055, 0], [0.055, 0.05], [0.03, 0.09], [0.042, 0.2], [0.024, 0.27], [0.026, high - 0.05], [0.05, high - 0.02], [0.05, high + 0.05]], near ? 12 : 7), at);
+  pile.put(S.lit, new THREE.SphereGeometry(0.042, near ? 12 : 7, near ? 8 : 4), [at[0], at[1] + high + 0.085, at[2]]);
+}
+// The uprights of a rail `long` metres, at(u) giving their feet, a ring of brass between every other pair.
+function balusters({ S, pile }, long, at, rings, seed, tilt = 0) {
+  const n = Math.max(2, Math.round(long / 0.17));
+  for (let k = 1; k < n; k += 1) pile.put(S.bronze, rod(0.0085, 0.98, 4, true), (([x, y, z]) => [x, y + 0.5, z])(at(k / n)));
+  if (!rings) return;
+  for (let k = 2; k < n; k += 8) {
+    const [a, b] = [at(k / n), at((k + 1) / n)];
+    const turn = Math.atan2(-(b[2] - a[2]), b[0] - a[0]);
+    const r = 0.066;
+    pile.put(S.brass, hoop(r, 0.0075, 3, 11), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.72 - 0.1 * (k % 4 ? 1 : 0), (a[2] + b[2]) / 2], [0, turn, 0]);
+  }
+}
+
+// The stair: oak treads nosed with brass and lit under, between bronze strings, railed on the side that looks on
+// the tree and, past the wall's end, on both; closed in below where it comes down to the hall.
+function stairOf({ S, pile }) {
+  const n = STAIR.risers;
+  const each = LONG / n, rise = DROP / n;
+  const h = STAIR.half - 0.03;
+  for (let k = 0; k < n; k += 1) {
+    const [s0, s1] = [k * each, (k + 1) * each];
+    const y = -(k + 0.5) * rise;                      // half a riser either side of the slope the feet walk
+    const [a, b] = [stairAt(s0 - 0.03), stairAt(s1)];
+    const corner = ({ at, way }, off) => [at[0] + way[1] * off, -(at[1] - way[0] * off)];
+    const [p, q, r, t] = [corner(a, h), corner(a, -h), corner(b, -h), corner(b, h)];
+    const quad = (points, uv) => {
+      const made = new THREE.BufferGeometry();
+      made.setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3));
+      made.setAttribute('uv', new THREE.Float32BufferAttribute(uv.flat(), 2));
+      made.setIndex([0, 1, 2, 0, 2, 3]);
+      made.computeVertexNormals();
+      return made;
     };
-    material.customProgramCacheKey = () => key + ' pods';
-    return material;
-  };
+    const w = 2 * h;
+    pile.put(S.oak, quad([[p[0], y, p[1]], [t[0], y, t[1]], [r[0], y, r[1]], [q[0], y, q[1]]], [[0, 0], [0, each], [w, each], [w, 0]].map(([u, v]) => [u, v + k * 0.13])));
+    pile.put(S.dark, quad([[p[0], y, p[1]], [q[0], y, q[1]], [q[0], y - 0.03 + rise + 0.03, q[1]], [p[0], y + rise, p[1]]].map((v) => v), [[0, 0], [w, 0], [w, rise], [0, rise]]));
+    const [mx, mz] = [(t[0] + r[0]) / 2, (t[1] + r[1]) / 2];
+    const turn = Math.atan2(-(t[1] - r[1]), t[0] - r[0]);
+    pile.put(S.brass, open(w, 0.026, 0.05), [mx, y - 0.01, mz], [0, turn, 0]);
+    pile.put({ ...S.lit, glow: 1.5 }, open(w * 0.8, 0.012, 0.012), [mx - b.way[0] * 0.012, y - 0.035, mz + b.way[1] * 0.012], [0, turn, 0]);
+  }
+  for (const s of [-1, 1]) {
+    for (const piece of along(0, LONG, 30, s > 0 ? [[0.75, 0.12], [0.75, -0.36], [0.69, -0.36], [0.69, 0.12]] : [[-0.66, 0.12], [-0.66, -0.36], [-0.69, -0.36]])) pile.put(S.bronze, piece);
+    pile.put(S.brass, bent(Array.from({ length: 24 }, (_, k) => inner((LONG * k) / 23, s > 0 ? 0.72 : -0.68, 0.13)), 0.02, 28, 4));
+  }
+  for (const piece of along(0, LONG, 24, [[0.66, -0.3], [-0.66, -0.3]], false)) pile.put(S.deep, piece);
+  // Closed in below, with panels.
+  const spandrel = (off, from, flip) => woven(12, 5, (i, j) => {
+    const s = from + ((LONG - from) * i) / 12;
+    const top = stairY(s) - 0.3, u = flip ? j / 5 : 1 - j / 5;
+    const p = inner(s, off, 0);
+    return { p: [p[0], Math.max(-DROP, -DROP + (top + DROP) * u), p[2]], uv: [s, (top + DROP) * u] };
+  });
+  pile.put({ ...S.wall, ground: -DROP }, spandrel(0.71, SHUT, false));
+  const foot = inner(SHUT, 0, 0);
+  pile.put({ ...S.wall, ground: -DROP }, sheet(1.4, stairY(SHUT) - 0.3 + DROP), [foot[0], (stairY(SHUT) - 0.3 - DROP) / 2, foot[2]], [0, 0, 0]);
+  // The rails: the inner from the gallery to the foot, the outer from where the wall leaves off.
+  const last = LONG - 0.8;
+  for (const [off, from] of [[0.72, 0.02], [-0.68, 6.75]]) {
+    const at = (u, y = 0) => inner(from + (last - from) * u, off, y);
+    const long = last - from;
+    balusters({ S, pile }, long, (u) => at(u), off > 0 ? 1 : 0, 90);
+    for (const [y, r] of [[1.0, 0.032], [0.8, 0.012]]) pile.put(y > 0.9 ? S.brass : S.bronze, bent(Array.from({ length: 22 }, (_, k) => at(k / 21, y)), r, 21, y > 0.9 ? 7 : 3));
+    for (const u of off > 0 ? [0.33, 0.66, 1] : [0, 1]) post({ S, pile }, at(u, -0.02), 1.02);
+  }
 }
 
-// The things in the pods, each about 20 cm tall round its own middle.
-const inks = new WeakMap();
-function made(what, light) {
-  if (!inks.has(light)) inks.set(light, {});
-  const own = inks.get(light);
-  const ink = (color, o = {}) => (own[color] ??= growing(light(std(color, { rough: 0.35, metal: 0.3, flat: false, emissive: color, ei: 0.28, ...o }))));
-  const group = new THREE.Group();
-  const pile = heap(group);
-  const gold = ink('#D8A850', { metal: 0.7 });
-  const pale = ink('#E8E2D4');
-  if (what === 'box') {
-    const blue = ink('#0838B8', { ei: 0.5 });
-    pile.put(blue, box(0.1, 0.18, 0.1), [0, -0.01, 0]);
-    pile.put(blue, box(0.116, 0.012, 0.116), [0, -0.1, 0]);
-    pile.put(blue, box(0.108, 0.016, 0.108), [0, 0.085, 0]);
-    pile.put(blue, box(0.08, 0.014, 0.08), [0, 0.098, 0]);
-    for (let k = 0; k < 4; k += 1) for (const s of [-1, 1]) for (let r = 0; r < 4; r += 1) {
-      const a = (k * Math.PI) / 2;
-      const out = 0.0508;
-      pile.put(r === 3 ? pale : ink('#062A86'), new THREE.PlaneGeometry(0.036, 0.034), [Math.sin(a) * out + Math.cos(a) * s * 0.023, -0.074 + r * 0.042, Math.cos(a) * out - Math.sin(a) * s * 0.023], [0, a, 0]);
+///////////////
+// The tree
+///////////////
+
+// The tree's shapes, and the bars its shadow is thrown by: six strands plaited into a trunk, each running down to
+// a root and up into a limb, limbs that part and part again under the vault, and boughs over the hall that carry the lowest pods.
+let kept = null;
+function grown(plain) {
+  if (kept) return kept;
+  const tree = [], rods = [];
+  const K = 6;
+  const turn0 = [0.1, 1.2, 2.15, 3.2, 4.3, 5.3];
+  const size = [1.05, 0.9, 1.1, 0.95, 1.08, 0.92];
+  const flareAt = (y) => Math.exp(-(y + DROP) * 1.35);
+  const rho = (y) => 0.262 + 0.36 * flareAt(y) + 0.07 * ease(-0.6, 0.9, y);
+  const strand = (y) => 0.158 + 0.17 * flareAt(y);
+  const twist = (k, y) => turn0[k] + 0.42 * (y - 0.6) + 0.12 * Math.sin(y * 1.3 + k * 2);
+  const mid = (y) => [TX + 0.07 * Math.sin(y * 0.9 + 0.5) * ease(-5, -3, y), TZ + 0.06 * Math.sin(y * 1.2) * ease(-5, -3, y)];
+  const on = (k, y, more = 0) => { const [cx, cz] = mid(y); const a = twist(k, y); return [cx + Math.sin(a) * (rho(y) + more), y, cz + Math.cos(a) * (rho(y) + more)]; };
+  // The trunk.
+  const [rows, across] = plain ? [38, 32] : [47, 40];
+  tree.push({ geometry: woven(rows, across, (i, j) => {
+    const y = -DROP - 0.04 + 5.94 * (i / rows);
+    const a = (j / across) * TAU;
+    const [cx, cz] = mid(y);
+    let r = 0;
+    for (let k = 0; k < K; k += 1) {
+      const off = a - twist(k, y);
+      const s = strand(y) * size[k] * (1 + 0.07 * Math.sin(y * 6.1 + k * 2.4) + 0.05 * Math.sin(y * 13 + k));
+      const inside = s * s - (rho(y) * Math.sin(off)) ** 2;
+      if (Math.cos(off) > 0 && inside > 0) r += (rho(y) * Math.cos(off) + Math.sqrt(inside)) ** 16;
     }
-  } else if (what === 'key') {
-    pile.put(gold, hoop(0.036, 0.009, 4, 13), [0, 0.06, 0]);
-    pile.put(gold, rod(0.009, 0.13, 7), [0, -0.035, 0]);
-    pile.put(gold, box(0.036, 0.014, 0.008), [0.02, -0.088, 0]);
-    pile.put(gold, box(0.026, 0.014, 0.008), [0.015, -0.062, 0]);
-    pile.put(gold, rod(0.016, 0.012, 9), [0, 0.018, 0]);
-  } else if (what === 'cog') {
-    pile.put(gold, hoop(0.058, 0.014, 4, 15), [0, 0, 0]);
-    for (let k = 0; k < 10; k += 1) pile.put(gold, box(0.02, 0.024, 0.02), [Math.sin((k / 10) * TAU) * 0.078, Math.cos((k / 10) * TAU) * 0.078, 0], [0, 0, (-k / 10) * TAU]);
-    for (let k = 0; k < 3; k += 1) pile.put(gold, box(0.012, 0.11, 0.01), [0, 0, 0], [0, 0, (k * Math.PI) / 3]);
-    pile.put(gold, rod(0.016, 0.03, 8).rotateX(Math.PI / 2), [0, 0, 0]);
-  } else if (what === 'cup') {
-    pile.put(pale, lathe([[0.02, -0.05], [0.026, -0.045], [0.05, -0.015], [0.06, 0.03], [0.063, 0.045]], 11), [0, 0, 0]);
-    pile.put(pale, lathe([[0.0, -0.058], [0.05, -0.056], [0.085, -0.04]], 13), [0, 0, 0]);
-    pile.put(gold, hoop(0.063, 0.003, 3, 16).rotateX(Math.PI / 2), [0, 0.045, 0]);
-    pile.put(pale, new THREE.TorusGeometry(0.022, 0.005, 4, 10, Math.PI * 1.2).rotateZ(-Math.PI * 0.6), [0.06, 0.01, 0]);
-  } else if (what === 'bulb') {
-    pile.put(pale, lathe([[0, 0.085], [0.035, 0.075], [0.056, 0.035], [0.045, -0.005], [0.022, -0.035]], 12), [0, 0, 0]);
-    pile.put(gold, lathe([[0.022, -0.035], [0.024, -0.05], [0.02, -0.056], [0.024, -0.064], [0.02, -0.07], [0.01, -0.085]], 9), [0, 0, 0]);
-  } else if (what === 'watch') {
-    pile.put(gold, lathe([[0, -0.014], [0.05, -0.012], [0.06, 0], [0.05, 0.012], [0, 0.014]], 13).rotateX(Math.PI / 2), [0, -0.012, 0]);
-    pile.put(gold, hoop(0.04, 0.003, 3, 14), [0, -0.012, 0.015]);
-    pile.put(gold, hoop(0.016, 0.004, 4, 10), [0, 0.074, 0]);
-    for (let k = 0; k < 5; k += 1) pile.put(gold, hoop(0.009, 0.003, 3, 6), [Math.sin(k * 1.26) * 0.022, -0.012 + Math.cos(k * 1.26) * 0.022, 0.0155]);
-  } else if (what === 'sonic') {
-    pile.put(ink('#B8BCC0', { metal: 0.8 }), lathe([[0, -0.1], [0.012, -0.098], [0.013, -0.02], [0.016, -0.012], [0.016, 0.03], [0.011, 0.036], [0.011, 0.066], [0.015, 0.07], [0.015, 0.082]], 9), [0, 0, 0], [0, 0, 0.25]);
-    pile.put(pale, rod(0.0135, 0.05, 9), [0.014, -0.055, 0], [0, 0, 0.25]);
-    pile.put(ink('#4AA8FF', { ei: 1.5 }), new THREE.SphereGeometry(0.012, 8, 5), [-0.022, 0.088, 0]);
-  } else if (what === 'roundel') {
-    const { frame, lens } = roundel(0.13, 0.02);
-    pile.put(ink('#7A5A34', { metal: 0.6 }), frame, [0, 0, -0.01]);
-    pile.put(ink('#FFC060', { ei: 1.1 }), lens, [0, 0, -0.01]);
-  } else if (what === 'banana') {
-    const line = curved([[-0.05, 0.075, 0], [-0.012, 0.03, 0], [0.004, -0.02, 0], [-0.022, -0.085, 0]]);
-    const skin = new THREE.TubeGeometry(line, 10, 0.022, 6, false);
-    const p = skin.attributes.position;
-    for (let i = 0; i <= 10; i += 1) {
-      const mid = line.getPointAt(i / 10);
-      const k = 0.25 + 0.8 * Math.sin(Math.PI * (0.08 + 0.84 * (i / 10))) ** 0.6;
-      for (let j = 0; j <= 6; j += 1) {
-        const n = i * 7 + j;
-        p.setXYZ(n, mid.x + (p.getX(n) - mid.x) * k, mid.y + (p.getY(n) - mid.y) * k, p.getZ(n) * k);
+    const full = rho(y) + strand(y);
+    r = Math.max(r ** (1 / 16), rho(y) * 0.72);
+    const fold = Math.min(1, Math.max(0, (full - r) / (full * 0.27)));
+    r *= 1 + 0.018 * Math.sin(a * 9 + y * 5) + 0.014 * Math.sin(a * 5 - y * 11);
+    if (y > 0.55) r *= Math.sqrt(Math.max(0.02, 1 - ((y - 0.55) / 0.5) ** 2));
+    return { p: [cx + Math.sin(a) * r, y, cz + Math.cos(a) * r], uv: [(j / across) * 3, y], more: [fold ** 1.3 * (1 - 0.45 * flareAt(y)), y + DROP] };
+  }, true) });
+  const put = (points, r0, r1, segs, sides, seed, how = {}) => {
+    tree.push({ geometry: bough(points, r0, r1, segs, sides, seed, how) });
+    return Array.isArray(points) ? curved(points) : points;
+  };
+  const shade = (curve, r0, r1, n) => { for (let i = 0; i < n; i += 1) rods.push(bar(curve.getPointAt(i / n).toArray(), curve.getPointAt((i + 1) / n).toArray(), r0 + (r1 - r0) * ((i + 0.5) / n))); };
+  // Where a limb may go: off the walls and the vault, and over the heads of those on the gallery.
+  const within = ([x, y, z]) => {
+    const a = Math.min(5.25, Math.max(-3.25, x)), d = Math.min(4.78, Math.max(0.74, -z));
+    const over = d < EDGE.front + 0.45 || a < -0.95 ? 2.42 : -9;
+    return [a, Math.max(over, Math.min(vaultY(a, d) - 0.16, y)), -d];
+  };
+  // The six limbs.
+  const REACH = [[-2.6, 4.75], [-1.5, 4.95], [3.0, 4.7], [3.9, 4.9], [2.5, 4.8], [-0.4, 5.0]];
+  const all = [];
+  for (let k = 0; k < K; k += 1) {
+    const a = twist(k, 0.7);
+    const [sx, sz] = [Math.sin(a), Math.cos(a)];
+    const reach = Math.min(sx > 0 ? 4.0 / Math.max(sx, 0.05) : 4.2 / Math.max(-sx, 0.05), sz > 0 ? 2.5 / Math.max(sz, 0.05) : 1.35 / Math.max(-sz, 0.05), 3.9);
+    const out = (r, y, w = 0) => within([TX + Math.sin(a + w) * r, y, TZ + Math.cos(a + w) * r]);
+    const lift = 0.35 * scatter(k * 3.3);
+    const r0 = strand(0.2) * size[k] * 1.08;
+    const points = [on(k, -0.25, -0.02), on(k, 0.35), out(0.42, 1.05), out(Math.max(0.6, reach * 0.3), 2.0 + lift, 0.08), out(reach * 0.56, 2.95 + lift, -0.05), out(reach * 0.8, 3.75 + lift, 0.1), out(reach, 4.7 + lift * 0.6, -0.04)];
+    const curve = put(points, r0, 0.035, plain ? 12 : 16, plain ? 7 : 9, k * 2.3, { run: 4.75 });
+    shade(curve, r0, 0.035, 6);
+    all.push({ curve, r0, r1: 0.035 });
+    // What parts from it.
+    const next = rand(k * 17 + 3);
+    for (const u of [0.42, 0.58, 0.72, 0.86]) {
+      const from = curve.getPointAt(u), way = curve.getTangentAt(u);
+      const side = k * 1.9 + u * 21;
+      const long = (1.25 - u * 0.7) * next(0.8, 1.25);
+      const dir = [way.x * 0.6 + Math.sin(side) * 0.85, 0.45 + next(0, 0.5), way.z * 0.6 + Math.cos(side) * 0.85];
+      const at = (t, w) => within([from.x + dir[0] * long * t + w * dir[2] * 0.13, from.y + dir[1] * long * t * (0.6 + 0.4 * t), from.z + dir[2] * long * t - w * dir[0] * 0.13]);
+      const r = (r0 + (0.035 - r0) * u ** 0.85) * 0.62;
+      const child = put([from.toArray(), at(0.35, 0.5), at(0.7, -0.4), at(1, 0.3)], r, 0.012, 6, 5, k * 5 + u * 9, { run: 4.75 + u * 4, fold: 0.13 });
+      rods.push(bar(from.toArray(), child.getPointAt(1).toArray(), r * 0.6));
+      all.push({ curve: child, r0: r, r1: 0.012 });
+      // Twigs, a bud of light on each.
+      for (let i = 0; i < 2; i += 1) {
+        const root = child.getPointAt(0.55 + 0.45 * i);
+        const [b, l] = [next(0, TAU), next(0.16, 0.42)];
+        const tip = within([root.x + Math.sin(b) * l, root.y + next(-0.05, 0.3), root.z + Math.cos(b) * l]);
+        tree.push({ geometry: bough([root.toArray(), [(root.x + tip[0]) / 2 + 0.03, root.y + (tip[1] - root.y) * 0.3, (root.z + tip[2]) / 2], tip], 0.011, 0.004, 2, 3, i, { fold: 0, run: 8, sap: 0.5 }) });
+        const bud = new THREE.OctahedronGeometry(next(0.012, 0.026), 0).scale(1, 1.5, 1).translate(...tip);
+        bud.setAttribute('more', new THREE.Float32BufferAttribute(Array.from({ length: bud.attributes.position.count }, () => [0.95, 9 + l * 4]).flat(), 2));
+        tree.push({ geometry: bud, buds: true });
       }
     }
-    skin.computeVertexNormals();
-    pile.put(ink('#F2C82C'), skin, [0.02, 0, 0]);
-  } else {
-    // A shoot of the ship's own coral, new grown.
-    const spare = new THREE.Group();
-    const stem = (points, r) => pile.put(ink('#E8C8A0', { rough: 0.8, metal: 0 }), coral(spare, points, r, r * 0.35, null, 6, 5, r * 90).geometry, [0, 0, 0]);
-    stem([[0, -0.1, 0], [0.012, -0.03, 0.01], [-0.008, 0.03, 0], [0.01, 0.1, 0.01]], 0.017);
-    stem([[0.006, -0.03, 0], [0.04, 0.0, 0.01], [0.055, 0.06, 0.02]], 0.011);
-    stem([[0, 0.0, 0], [-0.035, 0.03, -0.01], [-0.045, 0.085, 0]], 0.01);
   }
-  pile.done();
-  return group;
+  // Boughs over the hall.
+  for (const [k, y, points] of [
+    [5, -1.9, [[0.55, -1.45, -3.3], [-0.05, -0.72, -3.12], [-0.55, -0.42, -3.1]]], [4, -3.0, [[0.6, -2.55, -4.0], [-0.1, -1.75, -4.6], [-0.75, -1.45, -4.78]]],
+    [1, -2.6, [[1.75, -2.2, -3.2], [2.3, -1.45, -2.9], [2.75, -1.2, -2.7]]], [2, -2.7, [[1.7, -2.3, -4.1], [2.4, -1.5, -4.8], [2.95, -1.35, -5.15]]], [2, -1.3, [[1.65, -0.75, -3.95], [2.2, -0.05, -4.3], [2.5, 0.12, -4.4]]],
+  ]) {
+    const curve = put([on(k, y - 0.75, -0.1), on(k, y - 0.2, 0), ...points], 0.13, 0.014, 10, 6, k + y, { run: y + DROP, flare: -0.4 });
+    shade(curve, 0.1, 0.03, 3);
+    all.push({ curve, r0: 0.12, r1: 0.026, low: true });
+  }
+  // The roots, out over the floor and into it.
+  for (let k = 0; k < 8; k += 1) {
+    const a = (k / 8) * TAU + 0.25 * scatter(k * 3) + 0.1;
+    const long = 1.5 + 0.4 * scatter(k * 4.7);
+    const root = (r, y, w) => [TX + Math.sin(a + w) * r, -DROP + y, TZ + Math.cos(a + w) * r];
+    const w = 0.35 * (scatter(k * 7.1) - 0.5);
+    put([root(0.1, 2.3, -0.4), root(0.3, 1.35, -0.2), root(0.58, 0.68, 0), root(1.0, 0.24, w * 0.7), root(1.34, 0.07, w), root(long, -0.05, w * 1.8)], 0.17, 0.05, 9, 7, k * 1.9, { run: 0, fold: 0.16, flare: -0.75 });
+  }
+  // The cords the pods hang by, each from the nearest bough over it.
+  for (const [i, [x, y, d, high]] of PODS.entries()) {
+    const top = y + high * 0.56;
+    let best = null;
+    for (const { curve, r0, r1 } of all) for (let u = 0.2; u <= 1.001; u += 0.05) {
+      const p = curve.getPointAt(Math.min(1, u));
+      const up = p.y - top;
+      if (up < 0.1) continue;
+      const cost = Math.hypot(p.x - x, p.z + d) * 2.2 + up * 0.6;
+      if (!best || cost < best.cost) best = { cost, p, r: r0 + (r1 - r0) * u };
+    }
+    const { p } = best;
+    const drop = p.y - top;
+    put([[p.x, p.y, p.z], [p.x + (x - p.x) * 0.5, p.y - drop * 0.12 + 0.03, p.z + (-d - p.z) * 0.5], [x + (p.x - x) * 0.06, top + drop * 0.55, -d + (p.z + d) * 0.06], [x, top, -d]], Math.min(0.026, best.r), 0.011, 5, 4, i, { fold: 0.1, run: 7 });
+  }
+  kept = { tree, rods };
+  return kept;
 }
 
-// The ship's own plan on its table: fifteen small rooms in a tray for sixteen, for ever changing places.
-function model(ctx, { light, pile, dark, brass, bronze, oak, moving }) {
+///////////////
+// The pods
+///////////////
+
+// The outline of a pod one metre tall about its middle: a drop, fuller below.
+const DROPLET = [[0.0, -0.5], [0.09, -0.486], [0.185, -0.432], [0.262, -0.345], [0.312, -0.225], [0.327, -0.09], [0.31, 0.055], [0.258, 0.2], [0.17, 0.35], [0.06, 0.47]];
+const MADE = 'float madeTo(float own, float t) { return 0.062 + 0.062 * sin(t * (0.16 + 0.02 * mod(own, 5.0)) + own * 2.4); }';
+
+function podsOf(ctx, { S, F, pile, work, plain }) {
+  // What is in them: joined into one, each turning about its own pod's middle, solid up to where it has been
+  // built, its edge there white hot; and round that edge the ring of light that lays it.
+  const heap = { position: [], normal: [], tint: [], heart: [], own: [] };
+  const lay = new THREE.Object3D(), p = new THREE.Vector3(), n = new THREE.Vector3(), turnBy = new THREE.Matrix3(), ink = new THREE.Color();
+  PODS.forEach(([x, y, d, high, what], own) => {
+    const size = high * 2.05;
+    const bit = (color, geometry, at = [0, 0, 0], turn = [0, 0, 0], scale = [1, 1, 1], glow = 0, laid = 0) => {
+      lay.position.set(...at);
+      lay.rotation.set(...turn);
+      lay.scale.set(...scale);
+      lay.updateMatrix();
+      turnBy.getNormalMatrix(lay.matrix);
+      ink.set(color);
+      const flat = geometry.index ? geometry.toNonIndexed() : geometry;
+      for (let i = 0; i < flat.attributes.position.count; i += 1) {
+        p.fromBufferAttribute(flat.attributes.position, i).applyMatrix4(lay.matrix);
+        n.fromBufferAttribute(flat.attributes.normal, i).applyMatrix3(turnBy).normalize();
+        heap.position.push(p.x, p.y, p.z);
+        heap.normal.push(n.x, n.y, n.z);
+        heap.tint.push(ink.r, ink.g, ink.b, glow);
+        heap.heart.push(x, y - high * 0.05, -d, size);
+        heap.own.push(own + (laid ? 100 : 0));
+      }
+    };
+    made(what, bit, own);
+    bit('#CFFFE8', new THREE.RingGeometry(0.1, 0.107, 16, 1).rotateX(Math.PI / 2), [0, 0, 0], [0, 0, 0], [1, 1, 1], 3.2, 1);
+  });
+  const inside = new THREE.BufferGeometry();
+  for (const [name, wide] of [['position', 3], ['normal', 3], ['tint', 4], ['heart', 4], ['own', 1]]) inside.setAttribute(name, new THREE.Float32BufferAttribute(heap[name], wide));
+  const growing = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: { ...work.shared },
+    vertexShader: `attribute vec4 tint; attribute vec4 heart; attribute float own; uniform float time; varying vec4 vTint; varying vec3 vN; varying vec3 vP; varying float vUp; varying float vOwn; varying vec3 vHeart;
+      ${MADE}
+      void main() {
+        float laid = step(99.0, own), id = own - laid * 100.0;
+        float a = time * (0.12 + 0.04 * mod(id, 3.0)) * (mod(id, 2.0) > 0.5 ? 1.0 : -1.0) + id * 1.3;
+        mat3 turn = mat3(cos(a), 0.0, -sin(a), 0.0, 1.0, 0.0, sin(a), 0.0, cos(a));
+        vec3 p = position;
+        if (laid > 0.5) p.y += madeTo(id, time);
+        vUp = p.y - laid * 9.0; vOwn = id; vTint = tint; vN = turn * normal; vP = heart.xyz + turn * p * heart.w; vHeart = heart.xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(vP, 1.0);
+      }`,
+    fragmentShader: `uniform float time; uniform mat4 toRoom; varying vec4 vTint; varying vec3 vN; varying vec3 vP; varying float vUp; varying float vOwn; varying vec3 vHeart;
+      ${MADE}
+      void main() {
+        float ragged = 0.005 * sin(vP.x * 150.0 + vOwn) * sin(vP.z * 130.0) + 0.0025 * sin(vP.x * 410.0 + vP.z * 370.0);
+        float left = madeTo(vOwn, time) + ragged - vUp;
+        if (left < 0.0) discard;
+        vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+        vec3 eye = normalize((toRoom * vec4(cameraPosition, 1.0)).xyz - vP);
+        vec3 a = normalize(vec3(0.5, 0.75, 0.45));
+        float glint = pow(max(dot(n, normalize(a + eye)), 0.0), 40.0);
+        float hot = smoothstep(0.02, 0.0, left);
+        vec3 got = vTint.rgb * (0.16 + 1.0 * max(dot(n, a), 0.0) + 0.45 * max(dot(n, vec3(-0.6, -0.3, 0.5)), 0.0) + vTint.a) + vec3(1.0, 0.86, 0.62) * glint * 0.5;
+        got += vTint.rgb * vec3(0.5, 1.0, 0.8) * 1.4 * smoothstep(0.05, 0.0, left);
+        got += vec3(0.7, 1.0, 0.86) * 2.4 * hot;
+        gl_FragColor = vec4(got, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const things = new THREE.Mesh(inside, growing);
+  things.frustumCulled = false;
+  ctx.room.add(things);
+
+  // The glass, a hand's breadth thick: see-through in the middle, gathering colour where one looks along the wall
+  // of it, a bright line where the inner face turns away, seeds of air in it, and the room's lamps on its skin.
+  const glass = new THREE.ShaderMaterial({
+    uniforms: { ...work.shared },
+    transparent: true, premultipliedAlpha: true, depthWrite: false,
+    vertexShader: 'attribute float own; attribute vec3 tint; uniform mat4 toRoom; varying vec3 vP; varying vec3 vN; varying vec2 vPer; varying float vOwn; varying vec3 vTint; void main() { vec4 at = modelMatrix * vec4(position, 1.0); vP = (toRoom * at).xyz; vN = mat3(toRoom * modelMatrix) * normal; vPer = uv; vOwn = own; vTint = tint; gl_Position = projectionMatrix * viewMatrix * at; }',
+    fragmentShader: `uniform float time; uniform float breath; uniform mat4 toRoom; uniform vec3 keyAt[4]; uniform vec3 keyTint[4]; varying vec3 vP; varying vec3 vN; varying vec2 vPer; varying float vOwn; varying vec3 vTint;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      void main() {
+        vec3 n = normalize(vN);
+        vec3 e = normalize((toRoom * vec4(cameraPosition, 1.0)).xyz - vP);
+        n = normalize(n + 0.03 * vec3(sin(vP.y * 31.0 + vOwn), sin(vP.x * 27.0), sin(vP.z * 29.0 + vP.y * 13.0)));
+        float f = abs(dot(n, e));
+        float h2 = 1.0 - f * f;
+        float wall = f - sqrt(max(0.0, 0.74 - h2));
+        float thick = smoothstep(0.12, 0.5, wall);
+        float lip = smoothstep(0.7, 0.735, h2) * smoothstep(0.80, 0.745, h2);
+        float edge = pow(1.0 - f, 4.0);
+        float low = smoothstep(0.62, 0.02, vPer.y);
+        float crown = smoothstep(0.82, 1.0, vPer.y);
+        float bowl = step(99.0, vOwn);
+        float beat = breath * (0.86 + 0.14 * sin(time * (0.7 + 0.11 * mod(vOwn, 5.0)) + vOwn * 2.1));
+        vec3 hue = vTint;
+        vec3 pale = mix(hue, vec3(1.0, 0.95, 0.84), 0.45);
+        vec3 got = hue * (0.05 + 0.62 * thick + 0.28 * low * (0.4 + thick) + 0.3 * crown) * beat + pale * (lip * 0.75 + edge * 0.5) * beat;
+        vec2 seeds = vec2(vPer.x * 26.0, vPer.y * 15.0), spot = floor(seeds);
+        vec2 off = fract(seeds) - 0.5 - 0.5 * (vec2(hash(spot + vOwn), hash(spot + 7.0 + vOwn)) - 0.5);
+        float r = length(off), big = 0.05 + 0.13 * hash(spot + 3.0);
+        float seed = step(0.78, hash(spot + 11.0 + vOwn)) * smoothstep(big, big * 0.75, r) * smoothstep(big * 0.35, big, r);
+        got += pale * seed * 0.5;
+        vec3 back = reflect(-e, n);
+        float seen = 0.04 + 0.96 * pow(1.0 - f, 5.0);
+        float shine = 0.0;
+        for (int i = 0; i < 2; i++) {
+          vec3 way = normalize(keyAt[i] - vP);
+          vec3 off3 = back - way * dot(back, way);
+          float pane = step(0.0, dot(back, way)) * smoothstep(0.2, 0.15, abs(off3.x)) * smoothstep(0.26, 0.2, abs(off3.y) + abs(off3.z) * 0.7);
+          got += keyTint[i] * 0.2 * pane * (0.5 + 3.0 * seen);
+          shine += pane * 0.4;
+        }
+        got += mix(vec3(0.10, 0.05, 0.02), vec3(0.42, 0.28, 0.16), smoothstep(-0.3, 0.8, back.y)) * seen * 1.6;
+        float hold = clamp(0.05 + 0.42 * thick + 0.3 * lip + 0.35 * edge + 0.12 * low + shine * 0.5 + 0.5 * crown, 0.0, 0.94);
+        gl_FragColor = vec4(got, hold) * (1.0 - 0.55 * bowl);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const skins_ = { position: [], normal: [], uv: [], own: [], tint: [], index: [] };
+  const blow = (geometry, matrix, own, color) => {
+    const base = skins_.own.length;
+    turnBy.getNormalMatrix(matrix);
+    ink.set(color);
+    const { position, normal, uv } = geometry.attributes;
+    for (let i = 0; i < position.count; i += 1) {
+      p.fromBufferAttribute(position, i).applyMatrix4(matrix);
+      n.fromBufferAttribute(normal, i).applyMatrix3(turnBy).normalize();
+      skins_.position.push(p.x, p.y, p.z);
+      skins_.normal.push(n.x, n.y, n.z);
+      skins_.uv.push(uv.getX(i), uv.getY(i));
+      skins_.own.push(own);
+      skins_.tint.push(ink.r, ink.g, ink.b);
+    }
+    for (let i = 0; i < geometry.index.count; i += 1) skins_.index.push(base + geometry.index.getX(i));
+  };
+  PODS.forEach(([x, y, d, high, , color], own) => {
+    const round = plain ? 14 : [0, 2, 3, 10].includes(own) ? 28 : high > 0.55 ? 17 : 13;
+    lay.position.set(x, y, -d);
+    lay.rotation.set(0, own, 0);
+    lay.scale.setScalar(high);
+    lay.updateMatrix();
+    blow(lathe(DROPLET, round), lay.matrix, own, color);
+    // Its cap, turned brass, and the claws that hold it; each a little different.
+    const at = [x, y, -d];
+    pile.put(S.brass, lathe([[0.018, 0.62], [0.034, 0.56], [0.056, 0.54], [0.114, 0.46], [0.12, 0.425]], 9), at, [0, own, 0], high);
+    const claws = 3;
+    for (let k = 0; k < claws; k += 1) {
+      const long = [0.02, -0.08, 0.1][(own + k) % 3];
+      const line = DROPLET.filter(([, up]) => up > long).reverse().map(([r, up]) => [r + 0.012, up, 0]);
+      const every = line;
+      pile.put(S.brass, bent(every, 0.0095, 3, 3), at, [0, (k * TAU) / claws + own, 0], high);
+    }
+  });
+  return {
+    done(lids) {
+      for (const { geometry, matrix, color } of lids) blow(geometry, matrix, 103, color);
+      const made_ = new THREE.BufferGeometry();
+      for (const [name, wide] of [['position', 3], ['normal', 3], ['uv', 2], ['own', 1], ['tint', 3]]) made_.setAttribute(name, new THREE.Float32BufferAttribute(skins_[name], wide));
+      made_.setIndex(skins_.index);
+      const mesh = new THREE.Mesh(made_, glass);
+      mesh.renderOrder = 3;
+      ctx.room.add(mesh);
+    },
+  };
+}
+
+// The things in the pods, each about 20 cm tall round its own middle. bit(color, geometry, at, turn, size, glow).
+function made(what, bit, own) {
+  const [gold, pale, stone, wood] = ['#D8A44A', '#E8DEC8', '#D2BC98', '#8A4E26'];
+  if (what === 'box') {
+    const blue = '#0B3FC4';
+    bit(blue, box(0.094, 0.17, 0.094), [0, -0.012, 0]);
+    for (const [w, h, y] of [[0.116, 0.012, -0.1], [0.108, 0.018, 0.08], [0.09, 0.012, 0.094], [0.07, 0.01, 0.104]]) bit(blue, box(w, h, w), [0, y, 0]);
+    bit('#FFF4D0', rod(0.007, 0.018, 8), [0, 0.116, 0], [0, 0, 0], [1, 1, 1], 2);
+    for (let k = 0; k < 4; k += 1) {
+      const a = (k * Math.PI) / 2;
+      const on = (s, out) => [Math.sin(a) * out + Math.cos(a) * s, Math.cos(a) * out - Math.sin(a) * s];
+      for (const s of [-0.047, 0]) { const [x, z] = on(s, 0.047); bit(blue, open(0.009, 0.17, 0.009), [x, -0.012, z], [0, a, 0]); }
+      { const [x, z] = on(0, 0.053); bit('#0A0A12', open(0.08, 0.012, 0.003), [x, 0.08, z], [0, a, 0], [1, 1, 1], 0); bit('#FFFFFF', new THREE.PlaneGeometry(0.06, 0.004), [x * 1.05, 0.08, z * 1.05], [0, a, 0], [1, 1, 1], 1); }
+      for (const s of [-0.0235, 0.0235]) for (let r = 0; r < 4; r += 1) { const [x, z] = on(s, 0.0475); bit(r === 3 ? '#FFF0C8' : '#07277E', new THREE.PlaneGeometry(0.031, 0.031), [x * 1.02, -0.074 + r * 0.04, z * 1.02], [0, a, 0], [1, 1, 1], r === 3 ? 1.2 : 0); }
+    }
+  } else if (what === 'spiral') {
+    bit(gold, rod(0.006, 0.21, 8), [0, 0, 0]);
+    for (let k = 0; k < 17; k += 1) {
+      const a = k * 0.42, y = -0.1 + k * 0.0118;
+      bit(k % 2 ? wood : '#A8662E', box(0.062, 0.006, 0.026), [Math.cos(a) * 0.036, y, -Math.sin(a) * 0.036], [0, a, 0]);
+      if (k % 2) bit(gold, rod(0.002, 0.05, 3, true), [Math.cos(a) * 0.066, y + 0.026, -Math.sin(a) * 0.066]);
+    }
+    bit(gold, bent(Array.from({ length: 17 }, (_, k) => [Math.cos(k * 0.42) * 0.066, -0.05 + k * 0.0118, -Math.sin(k * 0.42) * 0.066]), 0.0028, 28, 3));
+  } else if (what === 'arch') {
+    for (const s of [-1, 1]) {
+      for (const z of [-0.02, 0.02]) bit(stone, lathe([[0.016, -0.092], [0.01, -0.086], [0.009, 0], [0.018, 0.016], [0.018, 0.024]], 7), [s * 0.05, 0, z]);
+      bit(pale, box(0.042, 0.012, 0.075), [s * 0.05, -0.104, 0]);
+    }
+    for (const [r, t] of [[0.052, 0.015]]) bit(stone, new THREE.TorusGeometry(r, t, 6, 12, Math.PI), [0, 0.026, 0], [0, 0, 0], [1, 1, 3]);
+    bit(gold, box(0.02, 0.026, 0.05), [0, 0.09, 0]);
+  } else if (what === 'temple') {
+    bit(stone, lathe([[0.1, -0.1], [0.1, -0.088], [0.088, -0.086], [0.088, -0.074], [0, -0.072]], 14));
+    for (let k = 0; k < 8; k += 1) bit(pale, rod(0.0075, 0.086, 6, true), [Math.sin((k / 8) * TAU) * 0.072, -0.03, Math.cos((k / 8) * TAU) * 0.072]);
+    bit(stone, lathe([[0.066, 0.012], [0.088, 0.014], [0.09, 0.026], [0.076, 0.032]], 14));
+    bit('#4E9A86', lathe([[0.076, 0.03], [0.07, 0.054], [0.05, 0.078], [0.022, 0.092], [0, 0.095]], 14));
+    bit(gold, lathe([[0.01, 0.094], [0.006, 0.106], [0.011, 0.112], [0, 0.124]], 8));
+    bit('#FFC878', new THREE.SphereGeometry(0.016, 10, 6), [0, -0.05, 0], [0, 0, 0], [1, 1, 1], 1.8);
+  } else if (what === 'column') {
+    bit(stone, box(0.09, 0.016, 0.09), [0, -0.1, 0]);
+    bit(pale, lathe([[0.042, -0.092], [0.044, -0.082], [0.034, -0.074], [0.029, -0.06]], 11));
+    for (let k = 0; k < 10; k += 1) bit(k % 2 ? stone : pale, rod(0.0098, 0.112, 5, true), [Math.sin((k / 10) * TAU) * 0.021, -0.006, Math.cos((k / 10) * TAU) * 0.021]);
+    bit(pale, lathe([[0.026, 0.048], [0.032, 0.054], [0.028, 0.06], [0.05, 0.084]], 11));
+    for (const x of [-1, 1]) for (const z of [-1, 1]) bit(gold, hoop(0.012, 0.004, 3, 6), [x * 0.038, 0.074, z * 0.03]);
+    bit(stone, box(0.096, 0.014, 0.096), [0, 0.092, 0]);
+  } else if (what === 'door') {
+    bit(wood, box(0.09, 0.18, 0.012), [0, -0.006, 0]);
+    for (const s of [-1, 1]) { bit(gold, box(0.01, 0.196, 0.022), [s * 0.05, -0.002, 0]); for (const [y, h] of [[-0.058, 0.055], [0.014, 0.06], [0.064, 0.02]]) for (const z of [-1, 1]) bit('#A8632E', open(0.031, h, 0.005), [s * 0.021, y, z * 0.0065], [0, z > 0 ? 0 : Math.PI, 0]); }
+    bit(gold, box(0.11, 0.012, 0.024), [0, 0.096, 0]);
+    for (const z of [-1, 1]) bit('#FFE0A0', new THREE.SphereGeometry(0.0055, 8, 6), [0.036, -0.022, z * 0.012]);
+  } else if (what === 'window') {
+    for (const [r, t] of [[0.092, 0.008], [0.024, 0.005]]) bit(gold, hoop(r, t, r > 0.09 ? 4 : 3, 18));
+    for (let k = 0; k < 8; k += 1) { const a = (k / 8) * TAU; bit(gold, box(0.004, 0.066, 0.006), [Math.sin(a) * 0.058, Math.cos(a) * 0.058, 0], [0, 0, -a]); bit(['#D83A2A', '#2A7AD8', '#F0B030', '#2AA86A'][k % 4], new THREE.CircleGeometry(0.015, 8), [Math.sin(a + 0.39) * 0.073, Math.cos(a + 0.39) * 0.073, 0], [0, 0, 0], [1, 1, 1], 0.9); }
+    bit('#FFD890', new THREE.CircleGeometry(0.022, 14), [0, 0, 0], [0, 0, 0], [1, 1, 1], 1);
+  } else if (what === 'chair') {
+    const red = '#A02A24';
+    bit(red, box(0.082, 0.026, 0.076), [0, -0.036, 0.004]);
+    bit(red, box(0.086, 0.11, 0.022), [0, 0.03, -0.038], [-0.14, 0, 0]);
+    for (const s of [-1, 1]) { bit(red, box(0.018, 0.05, 0.08), [s * 0.049, -0.02, 0]); bit(red, rod(0.013, 0.082, 8), [s * 0.05, 0.008, 0], [Math.PI / 2, 0, 0]); for (const z of [-0.03, 0.034]) bit(wood, lathe([[0.007, -0.1], [0.01, -0.046]], 6), [s * 0.036, 0, z]); }
+    for (const x of [-0.024, 0, 0.024]) for (const y of [0.018, 0.048]) bit('#6A1612', new THREE.SphereGeometry(0.004, 4, 2), [x, y, -0.024 - (y - 0.03) * 0.14]);
+  } else if (what === 'key') {
+    bit(gold, hoop(0.036, 0.009, 5, 14), [0, 0.06, 0]);
+    bit(gold, rod(0.009, 0.13, 10), [0, -0.035, 0]);
+    for (const [x, y, w] of [[0.02, -0.088, 0.036], [0.015, -0.062, 0.026]]) bit(gold, box(w, 0.014, 0.008), [x, y, 0]);
+    bit(gold, rod(0.016, 0.012, 12), [0, 0.018, 0]);
+  } else if (what === 'cog') {
+    bit(gold, gear(0.09, 14, 0.018, 5));
+    bit('#B0702E', gear(0.046, 10, 0.03, 3), [0, 0, 0.012]);
+  } else if (what === 'watch') {
+    bit(gold, lathe([[0, -0.016], [0.062, -0.014], [0.075, 0], [0.062, 0.014], [0, 0.016]], 18).rotateX(Math.PI / 2), [0, -0.012, 0]);
+    for (const z of [-1, 1]) { bit('#FFE0A0', new THREE.RingGeometry(0.046, 0.053, 18, 1), [0, -0.012, z * 0.017]); for (let k = 0; k < 5; k += 1) bit('#7A4A18', new THREE.RingGeometry(0.0085, 0.0135, 9, 1), [Math.sin(k * 1.26) * 0.028, -0.012 + Math.cos(k * 1.26) * 0.028, z * 0.017]); }
+    bit(gold, rod(0.01, 0.02, 10), [0, 0.07, 0]);
+    bit(gold, hoop(0.018, 0.004, 5, 14), [0, 0.094, 0]);
+  } else if (what === 'sonic') {
+    bit('#B8BCC0', lathe([[0, -0.1], [0.013, -0.098], [0.014, -0.02], [0.018, -0.012], [0.018, 0.03], [0.012, 0.036], [0.012, 0.066], [0.017, 0.07], [0.017, 0.084]], 9), [0, 0, 0], [0, 0, 0.2]);
+    bit(pale, rod(0.0148, 0.05, 9, true), [0.011, -0.055, 0], [0, 0, 0.2]);
+    bit('#4AA8FF', new THREE.SphereGeometry(0.014, 10, 6), [-0.018, 0.09, 0], [0, 0, 0], [1, 1, 1], 2);
+  } else if (what === 'roundel') {
+    bit('#6A4828', lathe([[0.05, -0.012], [0.096, -0.012], [0.096, 0.006], [0.086, 0.014], [0.056, 0.014], [0.05, 0.002]], 6).rotateX(Math.PI / 2));
+    for (let k = 0; k < 16; k += 1) bit(gold, open(0.005, 0.028, 0.005), [Math.sin((k / 16) * TAU) * 0.071, Math.cos((k / 16) * TAU) * 0.071, 0.015], [0, 0, (-k / 16) * TAU]);
+    bit('#FFC060', new THREE.SphereGeometry(0.05, 18, 6, 0, TAU, 0, Math.PI / 2).scale(1, 0.3, 1).rotateX(Math.PI / 2), [0, 0, 0], [0, 0, 0], [1, 1, 1], 1.2);
+    bit('#3A2616', new THREE.CircleGeometry(0.096, 6).rotateY(Math.PI), [0, 0, -0.012]);
+  } else if (what === 'banana') {
+    const line = curved([[-0.05, 0.075, 0], [-0.012, 0.03, 0], [0.004, -0.02, 0], [-0.022, -0.085, 0]]);
+    const peel = new THREE.TubeGeometry(line, 10, 0.024, 6, false);
+    const q = peel.attributes.position;
+    for (let i = 0; i <= 10; i += 1) {
+      const mid = line.getPointAt(i / 10);
+      const k = 0.2 + 0.85 * Math.sin(Math.PI * (0.06 + 0.88 * (i / 10))) ** 0.6;
+      for (let j = 0; j <= 6; j += 1) { const m = i * 7 + j; q.setXYZ(m, mid.x + (q.getX(m) - mid.x) * k, mid.y + (q.getY(m) - mid.y) * k, q.getZ(m) * k); }
+    }
+    peel.computeVertexNormals();
+    bit('#F2C82C', peel, [0.02, 0, 0]);
+    bit('#5A3A14', rod(0.005, 0.02, 6), [-0.034, 0.082, 0], [0, 0, 0.9]);
+  } else {
+    // A shoot of the ship's own coral, new grown.
+    for (const [points, r] of [[[[0, -0.1, 0], [0.012, -0.03, 0.01], [-0.008, 0.03, 0], [0.01, 0.1, 0.01]], 0.02], [[[0.006, -0.03, 0], [0.04, 0.0, 0.01], [0.055, 0.06, 0.02]], 0.012], [[[0, 0.0, 0], [-0.035, 0.03, -0.01], [-0.045, 0.085, 0]], 0.011]]) bit('#E8CCA4', bough(points, r, r * 0.35, 8, 6, own), [0, 0, 0]);
+  }
+}
+
+///////////////
+// The walls' fittings
+///////////////
+
+// Where the roundels stand: their middles, which way they look, how wide, and whether lit. In drifts, large and small.
+function roundels() {
+  const out = [];
+  const on = (n, p, r, k) => out.push({ n, p, r, on: scatter(k * 5.1 + 2) > 0.2 });
+  let k = 0;
+  // The gallery's left wall, either side of its rib.
+  for (const [d, y, r] of [[1.35, 1.2, 0.27], [1.95, 1.62, 0.2], [1.2, 1.95, 0.2], [1.72, 2.25, 0.27], [3.75, 1.72, 0.27], [3.25, 2.22, 0.27]]) on([1, 0, 0], [UPPER.x[0] + 0.004, y, -d], r, k += 1);
+  // The wall behind the crown, off to the dial's left, and high to its right.
+  for (const [x, y, r] of [[-1.85, 1.35, 0.27], [-2.6, 1.7, 0.2], [-2.45, 2.45, 0.27], [3.95, 1.2, 0.2], [4.6, 1.75, 0.27], [4.0, 2.35, 0.27]]) on([0, 0, 1], [x, y, -UPPER.d[1] + 0.004], r, k += 1);
+  // The hall's left wall and either side of the engine.
+  for (const [d, y, r] of [[6.05, -3.5, 0.27], [6.75, -3.1, 0.2], [6.2, -2.65, 0.2], [6.85, -2.3, 0.27], [8.4, -3.2, 0.27]]) on([1, 0, 0], [LOWER.x[0] + 0.004, y, -d], r, k += 1);
+  for (const [x, y, r] of [[-0.6, -3.4, 0.27], [0.1, -2.95, 0.2], [2.4, -3.1, 0.27]]) on([0, 0, -1], [x, y, -LOWER.d[0] - 0.006], r, k += 1);
+  return out;
+}
+function studsOf(studs, { S, F, pile, plain }) {
+  const six = (a) => 1 / Math.cos((((a % (TAU / 6)) + TAU / 6) % (TAU / 6)) - TAU / 12);
+  const shapes = [plain ? 12 : 15, plain ? 12 : 24].map((round) => {
+  const frame = woven(3, round, (i, j) => {
+    const a = -(j / round) * TAU;
+    const [r, out] = [[0.55, 0.02], [0.6, 0.15], [0.86 * six(a), 0.15], [0.94 * six(a), 0]][i];
+    return { p: [Math.cos(a) * r, Math.sin(a) * r, out], uv: [Math.cos(a) * r * 0.27, Math.sin(a) * r * 0.27] };
+  }).toNonIndexed();
+  frame.computeVertexNormals();
+  const lens = lathe([[0.57, 0.02], [0.32, 0.1], [0, 0.125]], round).rotateX(Math.PI / 2);
+  const flat = lens.attributes.uv, at = lens.attributes.position;
+  for (let i = 0; i < flat.count; i += 1) flat.setXY(i, 0.5 + at.getX(i) / 1.14, 0.5 + at.getY(i) / 1.14);
+  cell(lens, 2);
+  return { frame, lens };
+  });
+  const fin = open(0.09, 0.2, 0.05);
+  for (const { p, n, r, on } of studs) {
+    const turn = [0, Math.atan2(n[0], n[2]), 0];
+    const { frame, lens } = shapes[r > 0.25 ? 1 : 0];
+    pile.put({ ...S.iron, color: '#5A4028' }, frame, p, turn, r);
+    pile.put({ in: F.print, glow: on ? 1.35 : 0, rough: 0.12, color: on ? '#FFFFFF' : '#5A4638' }, lens, p, turn, r);
+    for (let k = 0; k < 6; k += 1) {
+      const a = ((k + 0.5) / 6) * TAU;
+      const [x, y] = [Math.sin(a) * 0.74 * r, Math.cos(a) * 0.74 * r];
+      const out = 0.155 * r;
+      pile.put(S.bronze, fin, [p[0] + n[0] * out + n[2] * x, p[1] + y, p[2] + n[2] * out - n[0] * x], [0, turn[1], -a], r);
+    }
+  }
+}
+
+// The great dial on the wall behind the crown: a wheel of teeth, a ring of writing that turns against it, and the
+// light behind them. It turns with whatever is being built.
+function dialOf(ctx, { S, F, pile, work, moving }) {
+  const z = -UPPER.d[1];
+  const at = (out) => [EYE[0], EYE[1], z + out];
+  pile.put({ in: F.print, glow: 0.5, rough: 0.5, color: '#C89A78' }, cell(new THREE.CircleGeometry(1.72, 40), 1), at(0.02));
+  for (const [r, t, out, style] of [[1.78, 0.085, 0.06, S.bronze], [1.68, 0.03, 0.12, S.brass]]) pile.put(style, hoop(r, t, out === 0.06 ? 5 : 3, 40), at(out));
+  for (let k = 0; k < 12; k += 1) { const a = ((k + 0.5) / 12) * TAU; pile.put(S.brass, new THREE.SphereGeometry(0.036, 6, 2, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2), [EYE[0] + Math.sin(a) * 1.79, EYE[1] + Math.cos(a) * 1.79, z + 0.13]); }
+  const turning = (build_, speed, out) => {
+    const group = new THREE.Group();
+    group.position.set(...at(out));
+    ctx.room.add(group);
+    const own = work.pile(group);
+    build_(own);
+    own.done();
+    moving.push((t) => { group.rotation.z = t * speed; });
+  };
+  turning((own) => {
+    const teeth = 32;
+    const shape = new THREE.Shape();
+    for (let k = 0; k < teeth; k += 1) for (const [u, r] of [[0, 1.42], [0.3, 1.42], [0.4, 1.54], [0.7, 1.54]]) { const a = ((k + u) / teeth) * TAU; shape[k + u === 0 ? 'moveTo' : 'lineTo'](Math.cos(a) * r, Math.sin(a) * r); }
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, 1.27, 0, TAU, true);
+    shape.holes.push(hole);
+    own.put(S.bronze, faced(new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false, curveSegments: 30 }), 0));
+    for (let k = 0; k < 12; k += 1) { const a = (k / 12) * TAU; own.put(S.brass, box(0.045, 0.62, 0.035), [Math.sin(a) * 0.98, Math.cos(a) * 0.98, 0.03], [0, 0, -a]); }
+  }, 0.05, 0.05);
+  turning((own) => {
+    own.put(S.brass, hoop(1.1, 0.032, 4, 40));
+    own.put(S.brass, hoop(0.98, 0.014, 3, 36));
+    own.put(S.brass, hoop(0.5, 0.03, 4, 24));
+    [[0.2, 0.2, 0.74], [1.35, 0.14, 0.8], [2.5, 0.23, 0.72], [3.9, 0.16, 0.8], [5.1, 0.2, 0.75]].forEach(([a, r, out], k) => {
+      const [x, y] = [Math.sin(a) * out, Math.cos(a) * out];
+      own.put(S.brass, hoop(r, 0.02, 3, 18), [x, y, 0]);
+      own.put(S.copper, hoop(r * 0.55, 0.012, 3, 14), [x + r * 0.2, y, 0]);
+      own.put(S.brass, new THREE.SphereGeometry(0.035, 8, 5), [x - r * 0.3, y + r * 0.2, 0.01]);
+      own.put(S.brass, bent([[Math.sin(a) * 0.5, Math.cos(a) * 0.5, 0], [Math.sin(a + 0.25) * 0.8, Math.cos(a + 0.25) * 0.8, 0], [Math.sin(a + 0.6 + k * 0.03) * 1.09, Math.cos(a + 0.6 + k * 0.03) * 1.09, 0]], 0.012, 6, 4));
+    });
+  }, -0.035, 0.2);
+}
+
+// The sap's organ, high on the right wall: pipes of brass with windows of glass in which the light climbs.
+function organOf({ S, F, pile }) {
+  const x = UPPER.x[1] - 0.1;
+  const n = 7;
+  for (let k = 0; k < n; k += 1) {
+    const d = 0.98 + k * 0.25;
+    const high = 2.0 + 1.35 * Math.sin((k / (n - 1)) * Math.PI) + 0.2 * scatter(k * 3);
+    const low = 2.32 - 0.35 * Math.sin((k / (n - 1)) * Math.PI);
+    const r = 0.062;
+    pile.put(k % 3 ? S.brass : S.copper, lathe([[0.012, -0.18], [0.03, -0.14], [r, -0.02], [r, high * 0.3], [r + 0.012, high * 0.3 + 0.04], [r * 0.8, high * 0.3 + 0.05]], 8), [x, low, -d]);
+    pile.put(k % 3 ? S.brass : S.copper, lathe([[r * 0.8, high * 0.72 - 0.05], [r + 0.012, high * 0.72 - 0.04], [r, high * 0.72], [r, high - 0.02], [r + 0.01, high], [0, high]], 8), [x, low, -d]);
+    const glass = rod(r * 0.8, high * 0.42, 9, true);
+    glass.setAttribute('more', new THREE.Float32BufferAttribute(Array.from({ length: glass.attributes.position.count }, (_, i) => [0.86, 1.7 * glass.attributes.position.getY(i) + k * 0.63]).flat(), 2));
+    pile.put({ in: F.flow, color: '#5A3A1C', rough: 0.1, glow: 0.1 }, glass, [x, low + high * 0.51, -d]);
+  }
+  for (const y of [2.75, 3.95]) pile.put(S.bronze, box(0.05, 0.09, 2.0), [x + 0.06, y, -1.8]);
+  // A pipe from its foot along the wall to the tree's side.
+  pile.put(S.copper, bent([[x + 0.03, 2.05, -0.9], [x + 0.05, 1.86, -1.4], [x + 0.05, 1.8, -2.3], [x + 0.05, 1.9, -3.4], [x + 0.05, 2.6, -3.9], [x + 0.05, 4.6, -4.0], [x - 0.1, 5.6, -3.9]], 0.04, 20, 6));
+}
+
+// The engine across the hall's end: a furnace behind glass in a great ring of brass, wheels to its left, pistons to
+// its right, and the pipes that carry what it makes up through the ceiling and under the floor to the roots.
+function engineOf(ctx, { S, F, pile, work, moving }) {
+  const [ex, ey, ez] = ENGINE;
+  const Y = Math.PI / 2;
+  const g = -DROP;
+  const stand = (style) => ({ ...style, ground: g });
+  pile.put(stand(S.bronze), box(5.6, 0.3, 1.25), [ex - 0.1, g + 0.15, -8.86]);
+  pile.put(S.brass, box(5.64, 0.03, 1.29), [ex - 0.1, g + 0.3, -8.86]);
+  pile.put(stand(S.wall), box(5.2, 1.5, 0.7), [ex - 0.1, g + 1.05, -9.1]);
+  // The body: a drum lying toward the room, stepped and bolted, its glass in the middle.
+  pile.put(S.iron, lathe([[1.5, -0.8], [1.5, -0.25], [1.42, -0.12], [1.42, 0.0], [1.3, 0.06], [1.12, 0.06]], 36).rotateX(Y), [ex, ey, ez]);
+  pile.put(S.brass, lathe([[1.12, 0.0], [1.12, 0.1], [1.05, 0.16], [0.96, 0.16], [0.84, 0.02]], 36).rotateX(Y), [ex, ey, ez]);
+  for (let k = 0; k < 12; k += 1) { const a = (k / 12) * TAU; pile.put(S.steel, new THREE.CylinderGeometry(0.036, 0.036, 0.05, 6, 1).rotateX(Y), [ex + Math.sin(a) * 1.28, ey + Math.cos(a) * 1.28, ez + 0.08]); }
+  for (let k = 0; k < 6; k += 1) { const a = (k / 6) * TAU + 0.26; pile.put(S.brass, box(0.12, 0.4, 0.1), [ex + Math.sin(a) * 1.14, ey + Math.cos(a) * 1.14, ez + 0.12], [0, 0, -a]); }
+  const fire = new THREE.ShaderMaterial({
+    uniforms: { time: work.time },
+    vertexShader: 'varying vec2 vPer; void main() { vPer = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float time; varying vec2 vPer;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
+      void main() {
+        float r = length(vPer), a = atan(vPer.y, vPer.x);
+        vec2 p = vec2(cos(a + r * 2.6 - time * 0.35), sin(a + r * 2.6 - time * 0.35)) * r * 3.2;
+        float n = noise(p + time * 0.1) * 0.6 + noise(p * 2.3 - time * 0.2) * 0.3 + noise(p * 5.1) * 0.14;
+        float heat = clamp(1.25 - r * 0.85 + (n - 0.5) * 1.1, 0.0, 1.4);
+        vec3 got = mix(vec3(0.35, 0.03, 0.0), vec3(1.0, 0.28, 0.04), smoothstep(0.2, 0.75, heat));
+        got = mix(got, vec3(1.0, 0.78, 0.38), smoothstep(0.85, 1.35, heat));
+        float bars = smoothstep(0.02, 0.035, abs(fract(a / 6.2832 * 6.0) - 0.5) * r);
+        got *= 0.25 + 0.75 * bars;
+        got *= 1.15 * smoothstep(1.0, 0.8, r) + 0.12;
+        gl_FragColor = vec4(got, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const pane = new THREE.Mesh(new THREE.CircleGeometry(0.86, 48), fire);
+  pane.position.set(ex, ey, ez + 0.03);
+  ctx.room.add(pane);
+  pile.put(S.brass, hoop(0.3, 0.035, 6, 22), [ex, ey, ez + 0.09]);
+  for (let k = 0; k < 3; k += 1) pile.put(S.brass, box(0.05, 1.62, 0.05), [ex, ey, ez + 0.07], [0, 0, (k * Math.PI) / 3 + 0.26]);
+  // The wheels, each driving the next.
+  const wheels = [[-1.35, -3.32, 0.94, 26, 0.12, S.bronze], [-2.62, -4.02, 0.52, 15, 0.12, S.brass], [-2.55, -2.42, 0.62, 18, 0.12, S.copper]];
+  wheels.forEach(([x, y, r, teeth, thick, style], k) => {
+    const group = new THREE.Group();
+    group.position.set(x, y, -8.4 - (k ? 0.0 : 0.02));
+    ctx.room.add(group);
+    const own = work.pile(group);
+    own.put(style, gear(r, teeth, thick, k ? 5 : 6));
+    own.put(S.steel, rod(r * 0.13, 0.3, 10).rotateX(Y));
+    own.put(S.brass, hoop(r * 0.2, 0.02, 3, 14), [0, 0, 0.08]);
+    own.done();
+    const speed = (k ? 1 : -1) * (0.28 * 0.94) / r;
+    moving.push((t) => { group.rotation.z = t * speed + (k === 1 ? 0.1 : 0); });
+    pile.put(S.iron, rod(r * 0.1, 1.0, 10).rotateX(Y), [x, y, -8.95]);
+    pile.put(S.iron, box(0.16, y - g, 0.12), [x, (y + g) / 2, -8.78]);
+  });
+  // The pistons, in step one behind the other.
+  [3.05, 3.55, 4.05].forEach((x, k) => {
+    pile.put(stand(S.copper), lathe([[0.24, 0], [0.24, 0.08], [0.19, 0.12], [0.19, 1.5], [0.235, 1.54], [0.235, 1.64], [0.12, 1.68], [0.07, 1.74]], 16), [x, g + 0.3, -8.7]);
+    for (const y of [1.2]) pile.put(S.brass, hoop(0.195, 0.016, 3, 14).rotateX(Y), [x, g + 0.3 + y, -8.7]);
+    const group = new THREE.Group();
+    group.position.set(x, g + 2.0, -8.7);
+    ctx.room.add(group);
+    const own = work.pile(group);
+    own.put(S.steel, rod(0.05, 1.1, 12), [0, 0.1, 0]);
+    own.put(S.brass, lathe([[0.05, 0.5], [0.14, 0.54], [0.15, 0.62], [0.06, 0.7], [0, 0.71]], 12));
+    own.done();
+    moving.push((t) => { group.position.y = g + 2.0 + 0.22 * Math.sin(t * 1.5 + k * 2.1); });
+  });
+  // Gauges on a board before the wheels, and what one reads them by.
+  [[-0.72, -2.02, 0.17], [2.9, -2.35, 0.15]].forEach(([x, y, r], k) => {
+    const z = k === 2 ? -8.2 : -8.42;
+    pile.put(S.brass, lathe([[r, -0.05], [r * 1.16, -0.03], [r * 1.16, 0.03], [r, 0.045]], 18).rotateX(Y), [x, y, z]);
+    pile.put({ in: F.print, glow: 0.35, rough: 0.2 }, cell(new THREE.CircleGeometry(r, 20), 3), [x, y, z + 0.012]);
+    const needle = -1.6 + k * 1.1;
+    pile.put(S.iron, box(0.008, r * 0.8, 0.006), [x + Math.sin(needle) * r * 0.32, y + Math.cos(needle) * r * 0.32, z + 0.02], [0, 0, -needle]);
+    pile.put(S.iron, rod(0.03, 0.9, 8).rotateX(Y), [x, y, z - 0.45]);
+  });
+  // Pipes: up from the drum to the ceiling and forward along it to the tree, and from the plinth down into the floor.
+  for (const [a, b, r, style] of [[-0.75, -1.2, 0.11, S.copper], [0, 0.05, 0.1, S.brass], [0.75, 1.3, 0.11, S.brass]]) {
+    pile.put(style, bent([[ex + a, ey + 1.15, -8.7], [ex + a, -1.6, -8.68], [ex + b, -1.12, -8.45], [ex + b, -1.02, -7.6], [ex + b * 0.9, -1.0, -6.4], [ex + b * 0.75, -0.95, -5.4], [ex + b * 0.7, -0.55, -4.85]], r, 15, 7));
+    for (const d of [7.4]) pile.put(S.bronze, hoop(r + 0.012, 0.025, 3, 10), [ex + b * (d > 7 ? 1 : 0.88), -1.01, -d]);
+  }
+  for (const s of [-1, 1]) pile.put(S.iron, bent([[ex + s * 0.55, ey - 1.2, -8.2], [ex + s * 0.75, -4.6, -8.05], [ex + s * 0.7, -4.95, -7.95], [ex + s * 0.7, -5.1, -7.9]], 0.09, 8, 8));
+}
+
+///////////////
+// What stands about
+///////////////
+
+// The ship's own plan on its table on the gallery: fifteen small rooms in a tray for sixteen, for ever changing places.
+function modelOf(ctx, { S, F, pile, work, moving }) {
   const { room } = ctx;
-  const [x, z] = TABLE;
+  const [x, z] = [-2.86, -4.3];
   const top = 0.86;
-  pile.put(bronze, lathe([[0.3, 0], [0.3, 0.035], [0.2, 0.06], [0.1, 0.1], [0.07, 0.2], [0.095, 0.3], [0.06, 0.42], [0.055, 0.6], [0.1, 0.7], [0.3, 0.76], [0.42, 0.78]], 12), [x, 0, z]);
-  pile.put(oak, lathe([[0.4, 0.77], [0.445, 0.78], [0.45, 0.81], [0.43, 0.83], [0, 0.83]], 20), [x, 0, z]);
-  pile.put(brass, hoop(0.425, 0.014, 3, 22).rotateX(Math.PI / 2), [x, 0.838, z]);
-  pile.put(brass, hoop(0.075, 0.018, 4, 11).rotateX(Math.PI / 2), [x, 0.42, z]);
-  dark.put(x, z, 1.2, 1.2);
-  const pitch = 0.128;
-  const turn = 0.32;
+  const { brass, bronze, oak } = S;
+  pile.put({ ...bronze, ground: 0 }, lathe([[0.3, 0], [0.3, 0.035], [0.2, 0.06], [0.1, 0.1], [0.07, 0.2], [0.095, 0.3], [0.06, 0.42], [0.055, 0.6], [0.1, 0.7], [0.3, 0.76], [0.4, 0.78]], 13), [x, 0, z]);
+  pile.put(oak, lathe([[0.4, 0.77], [0.435, 0.78], [0.44, 0.81], [0.42, 0.83], [0, 0.83]], 28), [x, 0, z]);
+  pile.put(brass, hoop(0.425, 0.014, 3, 28).rotateX(Math.PI / 2), [x, 0.83, z]);
+  const pitch = 0.128, turn = 0.32;
   const tray = new THREE.Group();
   tray.position.set(x, top - 0.02, z);
   tray.rotation.y = turn;
   room.add(tray);
-  const rims = heap(tray);
-  for (let k = 0; k < 5; k += 1) {
-    for (const along of [0, 1]) rims.put(brass, along ? box(pitch * 4 + 0.012, 0.012, 0.006) : box(0.006, 0.012, pitch * 4 + 0.012), along ? [0, 0, (k - 2) * pitch] : [(k - 2) * pitch, 0, 0]);
-  }
+  const rims = work.pile(tray);
+  for (let k = 0; k < 5; k += 1) for (const across of [0, 1]) rims.put(brass, across ? box(pitch * 4 + 0.012, 0.012, 0.006) : box(0.006, 0.012, pitch * 4 + 0.012), across ? [0, 0, (k - 2) * pitch] : [(k - 2) * pitch, 0, 0]);
   rims.done();
   // Each small room's sides, sixteen to the picture: what is lit behind its windows.
   const sides = canvasTex(512, 512, (pen, w) => {
@@ -706,9 +1321,10 @@ function model(ctx, { light, pile, dark, brass, bronze, oak, moving }) {
       else disc(pen, px + s / 2, py + s / 2, s * 0.3);
     }
   });
-  const lit = light(std('#FFFFFF', { rough: 0.3, metal: 0.2, flat: false, emissive: '#FFFFFF', ei: 0.9 }));
-  lit.map = lit.emissiveMap = sides;
-  const cells = Array.from({ length: 16 }, (_, k) => k);
+  const slides = Array.from({ length: 16 }, () => new THREE.Vector3());
+  const walls = work.finish({ map: sides, slides });
+  const caps = work.finish({ slides });
+  const own = work.pile(tray);
   const rooms = [];
   for (let k = 0; k < 15; k += 1) {
     const high = [0.09, 0.14, 0.07, 0.19, 0.11][(k * 7) % 5];
@@ -719,129 +1335,135 @@ function model(ctx, { light, pile, dark, brass, bronze, oak, moving }) {
       const [u, v] = lid ? [0.06, 0.06] : [uv.getX(i), uv.getY(i)];
       uv.setXY(i, ((k % 4) + u) / 4, 1 - (Math.floor(k / 4) + 1 - v) / 4);
     }
-    const mesh = new THREE.Mesh(shape, lit);
-    mesh.position.y = high / 2 + 0.004;
-    const cap = new THREE.Mesh(k % 3 === 0 ? new THREE.SphereGeometry(0.04, 7, 3, 0, TAU, 0, Math.PI / 2) : k % 3 === 1 ? new THREE.ConeGeometry(0.066, 0.05, 4).rotateY(Math.PI / 4).translate(0, 0.025, 0) : rod(0.012, 0.05, 6).translate(0, 0.025, 0), brass);
-    cap.position.y = high / 2;
-    mesh.add(cap);
-    tray.add(mesh);
-    rooms.push({ mesh, cell: k, from: k, base: mesh.position.y });
+    own.put({ in: walls, rough: 0.35, metal: 0.2, glow: 0.8, slot: k }, shape, [0, high / 2 + 0.004, 0]);
+    const cap = k % 3 === 0 ? new THREE.SphereGeometry(0.04, 8, 2, 0, TAU, 0, Math.PI / 2) : k % 3 === 1 ? new THREE.ConeGeometry(0.066, 0.05, 4).rotateY(Math.PI / 4).translate(0, 0.025, 0) : rod(0.012, 0.05, 8).translate(0, 0.025, 0);
+    own.put({ in: caps, color: brass.color, rough: 0.25, metal: 0.9, slot: k }, cap, [0, high + 0.004, 0]);
+    rooms.push({ slot: k, cell: k, from: k });
   }
-  const spot = (cell) => [((cell % 4) - 1.5) * pitch, (Math.floor(cell / 4) - 1.5) * pitch];
+  own.done();
+  const spot = (at) => [((at % 4) - 1.5) * pitch, (Math.floor(at / 4) - 1.5) * pitch];
   const set = (one, k) => {
     const [a, b] = [spot(one.from), spot(one.cell)];
-    one.mesh.position.x = a[0] + (b[0] - a[0]) * k;
-    one.mesh.position.z = a[1] + (b[1] - a[1]) * k;
+    slides[one.slot].set(a[0] + (b[0] - a[0]) * k, 0, a[1] + (b[1] - a[1]) * k);
   };
   for (const one of rooms) set(one, 1);
-  let gap = 15;
-  let last = -1;
-  let beat = null;
-  let sliding = null;
-  // The writing that hangs over it, turning.
-  const halo = basic('#FFFFFF', { side: THREE.DoubleSide, opacity: 0.9, depthWrite: false });
-  halo.map = canvasTex(256, 256, (pen, w, h) => {
-    pen.clearRect(0, 0, w, h);
-    gallifreyan(pen, w / 2, h / 2, w * 0.46, '#9CFFE0', 11);
-  });
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), halo);
-  sign.position.set(x, 1.42, z);
-  sign.rotation.order = 'YXZ';
-  room.add(sign);
-  pile.put(brass, hoop(0.225, 0.007, 3, 22), [x, 1.42, z], [0, 0.9, 0]);
-  for (const s of [-1, 1]) pile.put(brass, bent([[x + s * 0.225 * Math.cos(0.9), 1.42, z - s * 0.225 * Math.sin(0.9)], [x + s * 0.33 * Math.cos(0.9), 1.2, z - s * 0.33 * Math.sin(0.9)], [x + s * 0.4 * Math.cos(0.9), 0.84, z - s * 0.4 * Math.sin(0.9)]], 0.009, 8), [0, 0, 0]);
+  let gap = 15, last = -1, beat = null, sliding = null;
   moving.push((t) => {
-    sign.rotation.set(0, 0.9, t * 0.12);
     const step = Math.floor(t / 1.6);
     if (step !== beat) {
       beat = step;
-      if (sliding) {
-        set(sliding, 1);
-        sliding.mesh.position.y = sliding.base;
-      }
-      const near = [gap % 4 ? gap - 1 : -1, gap % 4 < 3 ? gap + 1 : -1, gap - 4, gap + 4].filter((c) => c >= 0 && c < cells.length && c !== last);
-      const cell = near[Math.floor(scatter(step * 1.37) * near.length)];
-      sliding = rooms.find((one) => one.cell === cell);
-      sliding.from = cell;
+      if (sliding) set(sliding, 1);
+      const near = [gap % 4 ? gap - 1 : -1, gap % 4 < 3 ? gap + 1 : -1, gap - 4, gap + 4].filter((to) => to >= 0 && to < 16 && to !== last);
+      const to = near[Math.floor(scatter(step * 1.37) * near.length)];
+      sliding = rooms.find((one) => one.cell === to);
+      sliding.from = to;
       sliding.cell = gap;
       last = gap;
-      gap = cell;
+      gap = to;
     }
     const k = Math.min(1, (t / 1.6 - step) * 1.7);
     set(sliding, k * k * (3 - 2 * k));
   });
+  // The lamp over it, on an arm from the wall.
+  pile.put(brass, bent([[-3.46, 1.5, -4.62], [-3.3, 1.72, -4.6], [-3.02, 1.86, -4.42], [-2.86, 1.8, -4.3]], 0.013, 12, 6));
+  pile.put(brass, lathe([[0.05, 0], [0.05, 0.02], [0.02, 0.03]], 14).rotateZ(-Math.PI / 2), [-3.49, 1.5, -4.62]);
+  pile.put(S.enamel, lathe([[0.025, 0.1], [0.06, 0.085], [0.13, 0.02], [0.15, -0.03], [0.145, -0.032], [0.05, 0.07]], 18), [-2.86, 1.72, -4.3]);
+  pile.put({ ...S.lit, glow: 4 }, new THREE.SphereGeometry(0.045, 10, 7), [-2.86, 1.71, -4.3]);
 }
 
-// The bench: an oak top on turned legs, a lamp on a bent arm, and what is being finished under it.
-function bench(ctx, { light, pile, dark, brass, bronze, oak, steel, moving }) {
+// The bench on the hall's left: an oak top on turned legs, a lamp on a bent arm, and what is being finished under it.
+function benchOf(ctx, { S, work, moving }) {
   const { room } = ctx;
-  const { x, z, long, deep, top } = BENCH;
+  const { brass, bronze, oak, steel } = S;
+  const [x, z, long, deep, top] = [0, 0, 2.0, 0.56, 0.9];
+  const placed = new THREE.Matrix4().makeRotationY(Math.PI).setPosition(-3.58, -DROP, -3.85);
+  const pile = work.pile(room, placed);
   pile.put(oak, box(deep, 0.05, long), [x, top - 0.025, z]);
-  pile.put(oak, box(deep - 0.08, 0.13, long - 0.1), [x + 0.02, top - 0.115, z]);
+  pile.put(S.dark, box(deep - 0.08, 0.13, long - 0.1), [x + 0.02, top - 0.115, z]);
   pile.put(brass, box(0.006, 0.02, long), [x - deep / 2 - 0.002, top - 0.025, z]);
-  pile.put(oak, box(deep - 0.12, 0.03, long - 0.16), [x + 0.02, 0.2, z]);
-  const leg = lathe([[0.03, 0], [0.036, 0.03], [0.024, 0.07], [0.034, 0.18], [0.034, 0.24], [0.022, 0.3], [0.036, 0.55], [0.024, 0.66], [0.036, 0.72]], 6);
-  for (const e of [-1, 1]) for (const s of [-1, 1]) pile.put(oak, leg, [x + s * (deep / 2 - 0.05), 0, z + e * (long / 2 - 0.08)]);
+  pile.put({ ...oak, ground: -DROP }, box(deep - 0.12, 0.03, long - 0.16), [x + 0.02, 0.2, z]);
+  const leg = lathe([[0.03, 0], [0.036, 0.03], [0.024, 0.07], [0.034, 0.21], [0.022, 0.3], [0.036, 0.55], [0.036, 0.72]], 6);
+  for (const e of [-1, 1]) for (const s of [-1, 1]) pile.put({ ...oak, ground: -DROP }, leg, [x + s * (deep / 2 - 0.05), 0, z + e * (long / 2 - 0.08)]);
   for (let k = 0; k < 4; k += 1) {
     const at = z + (k - 1.5) * 0.46;
-    pile.put(bronze, box(0.012, 0.1, 0.4), [x - deep / 2 + 0.056, top - 0.112, at]);
-    pile.put(brass, new THREE.SphereGeometry(0.014, 7, 4), [x - deep / 2 + 0.042, top - 0.112, at]);
+    pile.put(oak, box(0.018, 0.1, 0.4), [x - deep / 2 + 0.056 - (k === 2 ? 0.07 : 0), top - 0.112, at]);
+    pile.put(brass, new THREE.SphereGeometry(0.014, 7, 4), [x - deep / 2 + 0.036 - (k === 2 ? 0.07 : 0), top - 0.112, at]);
   }
-  dark.put(x, z, 1.0, 2.5);
-  // The lamp.
-  const lampAt = [x + 0.12, z + 0.72];
-  pile.put(brass, lathe([[0.08, 0], [0.08, 0.012], [0.03, 0.03], [0.012, 0.06]], 14), [lampAt[0], top, lampAt[1]]);
-  pile.put(brass, bent([[lampAt[0], top + 0.05, lampAt[1]], [lampAt[0] + 0.03, top + 0.4, lampAt[1]], [x, top + 0.66, z + 0.62], [x - 0.12, top + 0.6, z + 0.46]], 0.009, 14, 5), [0, 0, 0]);
-  const shade = [x - 0.13, top + 0.52, z + 0.44];
-  const green = light(std('#1E6A4C', { rough: 0.2, flat: false, side: THREE.DoubleSide, emissive: '#1C6A48', ei: 0.5 }));
-  pile.put(green, lathe([[0.02, 0.08], [0.05, 0.07], [0.1, 0.02], [0.115, -0.02]], 16), shade);
-  pile.put(basic('#FFE6B8'), new THREE.SphereGeometry(0.036, 9, 6), [shade[0], shade[1] - 0.004, shade[2]]);
+  const lamp = [x + 0.12, z - 0.72];
+  pile.put(brass, lathe([[0.08, 0], [0.08, 0.012], [0.03, 0.03], [0.012, 0.06]], 14), [lamp[0], top, lamp[1]]);
+  pile.put(brass, bent([[lamp[0], top + 0.05, lamp[1]], [lamp[0] + 0.03, top + 0.4, lamp[1]], [x - 0.02, top + 0.7, z - 0.66], [x - 0.14, top + 0.68, z - 0.6]], 0.01, 12, 5));
+  const shade = [x - 0.16, top + 0.6, z - 0.6];
+  pile.put(S.enamel, lathe([[0.02, 0.08], [0.05, 0.07], [0.1, 0.02], [0.12, -0.02], [0.115, -0.022], [0.045, 0.06]], 18), shade);
+  pile.put({ ...S.lit, glow: 4 }, new THREE.SphereGeometry(0.036, 12, 8), [shade[0], shade[1] - 0.004, shade[2]]);
   // A glass engine: rings turning in rings on a stand.
   const engine = [x + 0.02, top, z + 0.12];
   pile.put(bronze, lathe([[0.09, 0], [0.09, 0.02], [0.03, 0.04], [0.014, 0.08], [0.014, 0.14]], 12), engine);
-  const rings = [];
-  for (const [r, thick] of [[0.13, 0.008], [0.1, 0.007]]) {
-    const mesh = new THREE.Mesh(hoop(r, thick, 3, 20), brass);
-    mesh.position.set(engine[0], top + 0.28, engine[2]);
-    room.add(mesh);
-    rings.push(mesh);
-  }
-  pile.put(basic('#8CFFD8'), new THREE.IcosahedronGeometry(0.03, 0), [engine[0], top + 0.28, engine[2]]);
+  const heart = V([engine[0], top + 0.28, engine[2]]).applyMatrix4(placed);
+  const rings = [[0.13, 0.008], [0.1, 0.007]].map(([r, thick]) => {
+    const group = new THREE.Group();
+    group.position.copy(heart);
+    room.add(group);
+    const own = work.pile(group);
+    own.put(brass, hoop(r, thick, 3, 24));
+    own.done();
+    return group;
+  });
+  pile.put({ ...S.lit, color: '#8CFFD8' }, new THREE.IcosahedronGeometry(0.03, 0), [engine[0], top + 0.28, engine[2]]);
   moving.push((t) => {
     rings[0].rotation.set(0.3, t * 0.5, 0);
     rings[1].rotation.set(t * 0.7, 0.4, 0.2);
   });
   // A rack of tubes of what the pods are fed.
-  for (const y of [0.05, 0.13]) pile.put(oak, box(0.07, 0.012, 0.36), [x + 0.12, top + y, z - 0.3]);
-  for (const e of [-1, 1]) pile.put(oak, box(0.07, 0.15, 0.012), [x + 0.12, top + 0.075, z - 0.3 + e * 0.18]);
+  for (const y of [0.05, 0.13]) pile.put(oak, box(0.07, 0.012, 0.36), [x + 0.12, top + y, z + 0.52]);
+  for (const e of [-1, 1]) pile.put(oak, box(0.07, 0.15, 0.012), [x + 0.12, top + 0.075, z + 0.52 + e * 0.18]);
   ['#FFB040', '#58F0B8', '#FF6A3C', '#8CD8FF', '#FFD870', '#C08CFF'].forEach((color, k) => {
     const high = 0.07 + 0.07 * scatter(k * 3.3);
-    const at = [x + 0.12, 0, z - 0.3 + (k - 2.5) * 0.056];
-    const juice = std('#1A1410', { rough: 0.1, flat: false, emissive: color, ei: 0.9 });
-    pile.put(light(juice), rod(0.0155, high, 7), [at[0], top + 0.02 + high / 2, at[2]]);
-    pile.put(steel, hoop(0.0165, 0.003, 3, 6).rotateX(Math.PI / 2), [at[0], top + 0.19, at[2]]);
+    const at = [x + 0.12, 0, z + 0.52 + (k - 2.5) * 0.056];
+    pile.put({ in: brass.in, color, rough: 0.1, glow: 0.9 }, rod(0.0155, high, 8), [at[0], top + 0.02 + high / 2, at[2]]);
   });
   // A vice with a cog in its jaws, and the small things left lying about it.
-  const vice = [x - 0.12, z - 0.72];
+  const vice = [x - 0.12, z + 0.82];
   pile.put(bronze, box(0.13, 0.05, 0.1), [vice[0], top + 0.025, vice[1]]);
   for (const e of [-1, 1]) pile.put(bronze, box(0.1, 0.1, 0.028), [vice[0], top + 0.09, vice[1] + e * 0.028]);
-  pile.put(steel, rod(0.009, 0.2, 7).rotateX(Math.PI / 2), [vice[0], top + 0.06, vice[1] + 0.12]);
-  pile.put(steel, rod(0.006, 0.12, 6), [vice[0], top + 0.06, vice[1] + 0.21], [0, 0, 0.6]);
-  const cog = (at, turn, r) => {
-    pile.put(brass, hoop(r, r * 0.22, 3, 14), at, turn);
-    const lay = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn));
-    for (let k = 0; k < 9; k += 1) {
-      const a = (k / 9) * TAU;
-      pile.put(brass, box(r * 0.3, r * 0.36, r * 0.3).applyMatrix4(new THREE.Matrix4().makeRotationZ(-a).setPosition(Math.sin(a) * r * 1.28, Math.cos(a) * r * 1.28, 0)).applyMatrix4(lay), at);
-    }
-  };
-  cog([vice[0], top + 0.2, vice[1]], [0, Math.PI / 2, 0.2], 0.06);
-  cog([x - 0.16, top + 0.012, z - 0.45], [Math.PI / 2, 0, 0], 0.04);
-  for (const [dx, dz, turn, m] of [[-0.18, 0.05, 0.3, steel], [-0.15, -0.12, -0.5, brass], [-0.2, 0.3, 0.1, steel]]) {
-    pile.put(m, rod(0.005, 0.13, 6).rotateX(Math.PI / 2), [x + dx, top + 0.01, z + dz], [0, turn, 0]);
-    pile.put(oak, lathe([[0, 0], [0.012, 0.008], [0.013, 0.06], [0.006, 0.075]], 7).rotateX(Math.PI / 2), [x + dx + Math.sin(turn) * 0.065, top + 0.012, z + dz + Math.cos(turn) * 0.065], [0, turn, 0]);
+  pile.put(steel, rod(0.009, 0.2, 9).rotateX(Math.PI / 2), [vice[0], top + 0.06, vice[1] + 0.06]);
+  pile.put(brass, gear(0.075, 12, 0.016, 4), [vice[0], top + 0.19, vice[1]], [0, Math.PI / 2, 0]);
+  for (const [dx, dz, r] of [[-0.16, -0.3, 0.05]]) pile.put(dx < -0.1 ? S.copper : brass, gear(r, 11, 0.012, 3), [x + dx, top + 0.01, z + dz], [Math.PI / 2, 0, 0]);
+  for (const [dx, dz, turn, m] of [[-0.18, 0.3, 0.3, steel], [-0.15, -0.12, -0.5, brass], [-0.2, 0.5, 0.1, steel]]) {
+    pile.put(m, rod(0.005, 0.13, 8).rotateX(Math.PI / 2), [x + dx, top + 0.01, z + dz], [0, turn, 0]);
+    pile.put(S.dark, lathe([[0, 0], [0.012, 0.008], [0.013, 0.06], [0.006, 0.075]], 7).rotateX(Math.PI / 2), [x + dx + Math.sin(turn) * 0.065, top + 0.012, z + dz + Math.cos(turn) * 0.065], [0, turn, 0]);
   }
-  // An unopened pod in a cradle under the bench, and a crate of caps.
-  pile.put(oak, box(0.3, 0.2, 0.4), [x + 0.03, 0.32, z + 0.6]);
-  pile.put(bronze, lathe([[0.004, -0.2], [0.07, -0.18], [0.13, -0.08], [0.13, 0.02], [0.08, 0.14], [0.02, 0.2]], 12), [x + 0.02, 0.35, z - 0.1], [Math.PI / 2, 0, 0.4]);
+  // Under it an unopened cap in its cradle and a crate; over it a rail of tools on the wall.
+  pile.put({ ...oak, ground: -DROP }, box(0.3, 0.24, 0.42), [x + 0.03, 0.335, z + 0.55]);
+  pile.put(bronze, lathe([[0, -0.2], [0.1, -0.15], [0.13, -0.02], [0.08, 0.14], [0, 0.2]], 11), [x + 0.02, 0.35, z - 0.25], [Math.PI / 2, 0, 0.4]);
+  pile.put(oak, box(0.03, 0.09, 1.7), [x + 0.39, 1.62, z]);
+  for (let k = 0; k < 6; k += 1) {
+    const at = z - 0.72 + k * 0.28, l = 0.16 + 0.12 * scatter(k * 2.7);
+    pile.put(k % 3 ? steel : brass, rod(0.008, l, 6), [x + 0.35, 1.6 - l / 2, at]);
+    pile.put(k % 2 ? S.dark : S.copper, k % 3 ? rod(0.016, 0.09, 8) : hoop(0.026, 0.008, 4, 12).rotateY(Math.PI / 2), [x + 0.35, 1.6 - l - 0.03, at]);
+  }
+  pile.done();
+}
+
+// The cradle by the foot of the stair: a pod let down and opened like a flower, and in it, finished, a stair for a house no bigger than a hat box.
+function cradleOf({ S, pile, lids }) {
+  const [x, y, z] = [-2.15, -DROP, -6.35];
+  pile.put({ ...S.dark, ground: y }, lathe([[0.42, 0], [0.42, 0.06], [0.34, 0.09], [0.3, 0.2], [0.33, 0.26], [0.36, 0.3], [0.36, 0.33], [0, 0.34]], 22), [x, y, z]);
+  for (const [r, h] of [[0.365, 0.315], [0.425, 0.03]]) pile.put(S.brass, hoop(r, 0.013, 3, 26).rotateX(Math.PI / 2), [x, y + h, z]);
+  const base = y + 0.36;
+  pile.put(S.brass, lathe([[0.2, 0], [0.2, 0.02], [0.17, 0.035], [0, 0.036]], 28), [x, base - 0.02, z]);
+  pile.put(S.brass, lathe([[0.018, 0], [0.018, 0.9], [0.032, 0.92], [0.03, 0.96], [0, 0.985]], 12), [x, base, z]);
+  const n = 18, r = 0.19;
+  for (let k = 0; k < n; k += 1) {
+    const a = k * 0.4, h = 0.05 + k * 0.042;
+    pile.put(k % 2 ? S.oak : S.dark, box(r, 0.014, 0.075), [x + Math.cos(a) * r * 0.5, base + h, z - Math.sin(a) * r * 0.5], [0, a, 0]);
+    pile.put(S.brass, rod(0.004, 0.17, 5, true), [x + Math.cos(a) * r, base + h + 0.09, z - Math.sin(a) * r]);
+  }
+  pile.put(S.brass, bent(Array.from({ length: n }, (_, k) => [x + Math.cos(k * 0.4) * r, base + 0.225 + k * 0.042, z - Math.sin(k * 0.4) * r]), 0.008, 34, 4));
+  // The pod it came from, opened like an egg: the bowl of it still round the thing, the crown hoisted off on a chain.
+  const at = (up) => new THREE.Matrix4().makeRotationY(0.4).scale(new THREE.Vector3(1.5, 1.5, 1.5)).setPosition(x, base + up, z);
+  lids.push({ geometry: lathe(DROPLET.slice(1, 7).map(([r_, y_], i, all) => [r_, y_ + 0.486 - (i === all.length - 1 ? 0.004 : 0)]), 24), matrix: at(-0.02), color: AMBER });
+  lids.push({ geometry: lathe(DROPLET.slice(6), 20), matrix: at(1.95), color: AMBER });
+  pile.put(S.brass, hoop(0.468, 0.012, 3, 28).rotateX(Math.PI / 2), [x, base + 1.95 + 0.083, z]);
+  pile.put(S.brass, lathe([[0.018, 0.62], [0.034, 0.56], [0.056, 0.54], [0.114, 0.46], [0.12, 0.425]], 14), [x, base + 1.95, z], [0, 0, 0], 1.5);
+  pile.put(S.iron, rod(0.012, 1.1, 6, true), [x, base + 1.95 + 0.93 + 0.5, z]);
 }

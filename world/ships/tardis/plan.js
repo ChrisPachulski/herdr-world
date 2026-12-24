@@ -16,6 +16,8 @@
 // on the floor; `low` and `high` limit a block to floors between those heights.
 // A facing is a yaw: 0 looks toward -z, PI / 2 toward -x, as the walking eye turns.
 
+import { WAYS as RECONFIGURATION, STANDS as RECONFIGURED } from './areas/closets/reconfiguration-plan.js';
+
 const TAU = Math.PI * 2;
 
 // How far every drawn face keeps from the walker, all through the ship: the camera's near plane
@@ -630,7 +632,7 @@ export const CLOSETS = {
   sickbay: { hall: 'west', at: laidDoor([-7.166, -16.798], [-0.433, 0.902], OUT), in: [-0.433, 0.902], w: 1.1, t: 2.2, half: 2.5, tall: 3.3, deep: 5.5 },
   observatory: { hall: 'west', at: laidDoor([-8.073, -20.916], [0.433, -0.902], OUT), in: [0.433, -0.902], w: 1.1, t: 2.2, half: 2.6, tall: 4.1, deep: 5.7 },
   bathroom: { hall: 'east', at: laidDoor([6.985, -16.712], [0.433, 0.902], OUT), in: [0.433, 0.902], w: 1.1, t: 2.2, half: 2.3, tall: 3.3, deep: 4.8 },
-  reconfiguration: { hall: 'east', at: laidDoor([15.671, -13.733], [0.514, -0.857], OUT), in: [0.514, -0.857], w: 1.0, t: 2.2, half: 2.2, tall: 3.2, deep: 4.8 },
+  reconfiguration: { hall: 'east', at: laidDoor([15.671, -13.733], [0.514, -0.857], OUT), in: [0.514, -0.857], w: 1.0, t: 2.2, half: 4.5, tall: 7, deep: 5, shift: 1, main: false, ways: RECONFIGURATION },
   glass: { hall: 'east', at: [HALLS.eastSpur[2][0] + SPUR_U[0] * 0.1, HALLS.eastSpur[2][1] + SPUR_U[1] * 0.1], in: [0.857, 0.514], w: 1.8, t: 2.4, deep: 6.0, from: -0.55, half: 1.4 },
   squash: { hall: 'loopWest', at: laidDoor([-12.34, -23.625], [1, 0], OUT), in: [1, 0], w: 1.1, t: 2.2, half: 2.3, tall: 3.95, deep: 5.5 },
   laundry: { hall: 'loopWest', at: laidDoor([-19.071, -26.723], [-0.275, 0.962], OUT), in: [-0.275, 0.962], w: 1.1, t: 2.2, half: 2.2, tall: 3.15, deep: 4.62 },
@@ -691,7 +693,7 @@ const FURNISHED = {
   art: [[0, -0.5, 2.6, 0.62], [0, 3.86, 0.27, 0.8], ...[-1, 1].map((s) => [s * 1.62, 0.5, 1, 0.1])],   // the plinths and the rope before the end wall, the bench, the frames either side of the door
   sickbay: [[0, -1.1, 0.95, 1.13], [1.2, -0.5, 0.4, 0.5], [-1.4, -0.5, 0.5, 0.5], [2.28, -1.42, 0.22, 0.72], [-2.28, -1.5, 0.24, 0.82], [-1.48, 2.62, 0.44, 0.32], [-1.5, 0.72, 0.66, 0.24], [1.42, 0.53, 0.3, 0.07]],  // the bed and its scanner, the drips, the curtain and the screen, the cabinet, the counter, the trolley, the gas bottles, the sight chart
   bathroom: [[0, -0.98, 1.16, 0.48], [2.0, 3.02, 0.35, 0.55], [-2.1, 3.0, 0.15, 0.5], [-1.62, 0.85, 0.32, 0.42], [1.55, 0.72, 0.65, 0.28], [1.88, -0.46, 0.45], [-1.85, -0.3, 0.3], [-1.8, 2.0, 0.24]],  // the bath and its taps, the basin, the towels, the throne, the hooks and stool, the fern, the geyser, the hanging ivy
-  reconfiguration: [[0, -1.65, 0.95], [-1.45, 1.55, 0.52], [1.92, 1.95, 0.28, 1.0], [1.32, 0.5, 0.5, 0.06]],  // the tree and its low pods, the model's table, the workbench, the drawing's rods
+  reconfiguration: RECONFIGURED,                                                            // the model of the ship, the roots, the bench, the cradle
   glass: [[-1.1, -0.55, 0.3, 0.35]],                                                        // the spyglass by the gate
   laundry: [[-1.83, 2.28, 0.37, 0.8], [-1.5, 3.98, 0.72, 0.66], [0, -0.31, 0.6, 0.35], [1.45, 3.9, 0.8, 0.74], [1.72, 2.0, 0.5, 0.95], [1.4, 0.62, 0.72, 0.17], [-1.75, 0.8, 0.45, 0.62], [-1.0, 0.62, 0.36, 0.17]],   // the machines, the boiler, the sink, the mangle, the ironing board, the linen press, the pegs and mop, the coat
   starcharts: [[0, 3.3, 0.9], [-2.3, 3.2, 0.32, 2.7], [2.3, 3.2, 0.32, 2.7], [-1.8, 2.65, 0.33, 0.32], [0, -0.24, 2.6, 0.26], [-1.6, 0.6, 1.0, 0.12], [1.6, 0.6, 1.0, 0.12]],  // the chart table, the pigeonholes, the plan chests, the ladder, the great map's chest, the roller charts
