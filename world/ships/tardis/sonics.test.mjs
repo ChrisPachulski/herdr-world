@@ -72,6 +72,12 @@ test('each stands half out of its pocket, clear of the cloth of its own garment'
       const hit = ray.intersectObjects(garment, false)[0];
       if (!hit || hit.distance > 0.3 - 0.004) seen += 1;
     }
+    // And no thread or lining of the pocket's strays from it.
+    const v = [0, 1, 2].map(() => new THREE.Vector3());
+    for (const { geometry: { attributes: { position } } } of item.sewn.children) for (let i = 0; i < position.count; i += 3) {
+      v.forEach((at, k) => at.fromBufferAttribute(position, i + k));
+      assert.ok(Math.max(v[0].distanceTo(v[1]), v[1].distanceTo(v[2]), v[2].distanceTo(v[0])) < 0.08, `${item.sonic.id}: a stray triangle in its pocket`);
+    }
     assert.ok(seen / count > 0.42 && seen / count < 0.66, `${item.sonic.id}: ${Math.round((100 * seen) / count)}% of it shows`);
   }
 });
