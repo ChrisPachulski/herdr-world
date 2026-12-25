@@ -1,5 +1,5 @@
 // What the glass way (glass.js) and its fountain (glass-fountain.js) are seen by. All light here comes in
-// from the space the ship hangs in, live (world/outside.js 'space'): the picture of it behind everything,
+// from the space the ship hangs in, live (openspace.js): the picture of it behind everything,
 // the same sky by direction for what glass and water bend and metal throws back, and the ways to the sun
 // and to the world the ship goes round. Within there are the fountain's heart and the line of light along
 // the walk. The slender frame is known here as distances on the glass, so its bars' shadows cross the
@@ -163,9 +163,8 @@ float gBeat(vec2 q) {
   float run = fract(along / 7.5 - time * 0.16);
   return 0.75 + 2.6 * pow(run, 14.0) * smoothstep(1.0, 0.96, run);
 }
-// The room as seen from p along d: space, the frame before it, the lines of light, the heart.
-vec3 gAround(vec3 p, vec3 d, float lod) {
-  vec3 c = gSky(d, lod);
+// The room as seen from p along d: the frame before what is beyond it ("c"), the lines of light, the heart.
+vec3 gRoom(vec3 p, vec3 d, float lod, vec3 c) {
   GHit h = gTrace(p, d);
   float soft = 0.004 + 0.0016 * h.t + 0.012 * lod * h.t;
   float bar = smoothstep(soft, -soft, gIron(h)) * min(1.0, 0.03 / soft) * step(0.0, h.p.y);
@@ -185,10 +184,12 @@ vec3 gAround(vec3 p, vec3 d, float lod) {
   c += sunTint * pow(max(dot(d, sunWay), 0.0), mix(3000.0, 40.0, min(lod / 6.0, 1.0))) * mix(16.0, 0.6, min(lod / 6.0, 1.0));
   return c;
 }
+vec3 gAround(vec3 p, vec3 d, float lod) { return gRoom(p, d, lod, gSky(d, lod)); }
 // What the cut heart throws about the room: short streaks of drawn-out light that wheel as it turns.
 vec3 gFire(vec3 p) {
   vec3 to = p - G_HEART;
   float far = length(to);
+  if (far > 5.6) return vec3(0.0);
   to /= far;
   vec3 sum = vec3(0.0);
   for (int i = 0; i < 2; i++) {
@@ -217,7 +218,7 @@ vec3 gLit(vec3 p, vec3 n, vec3 e, vec3 body, vec3 sheen, float rough, float shut
   float sharp = clamp(1.0 - rough, 0.0, 1.0);
   float power = exp2(2.0 + 8.0 * sharp);
   float strong = 0.05 + 1.9 * sharp * sharp;
-  float soft1 = 0.02 + 0.20 * smoothstep(0.15, 0.5, sheen.r - sheen.b);   // gold takes the light all over, iron only where it faces it
+  float soft1 = 0.015 + 0.11 * smoothstep(0.15, 0.5, sheen.r - sheen.b);   // gold takes the light all over, iron only where it faces it
   float open = 1.0 - 0.8 * clamp(shut, 0.0, 1.0);
   vec3 got = body * (gSky(n, 6.0) * 1.6 + vec3(0.012, 0.014, 0.020));
   float day = dot(n, sunWay);
@@ -270,8 +271,7 @@ export function glasslight(ctx) {
     skyMap: { value: null }, skyTurn: { value: new THREE.Matrix3() }, skyPic: { value: null }, toPic: { value: new THREE.Matrix4() }, hasPic: { value: 0 },
     toRoom: { value: ctx.toRoom },
   };
-  // Told by the opening on space (world/outside.js lightFrom), in the ship's own directions.
-  const told = { sun: new THREE.Vector4(-0.5, 0.6, 0.4, 1), sunTint: new THREE.Color('#FFD9A8'), body: new THREE.Vector4(0.6, 0.5, 0.5, 0.5), bodyTint: new THREE.Color('#8FB6EA') };
+  let told = null;                                     // what the opening on space tells (openspace.js), in the ship's own directions
   const fromRoom = new THREE.Matrix3().setFromMatrix4(ctx.toRoom.clone().invert());
   const intoRoom = new THREE.Matrix3().setFromMatrix4(ctx.toRoom);
   const defines = ctx.plain ? { G_PLAIN: 1 } : {};
@@ -284,8 +284,8 @@ export function glasslight(ctx) {
   });
   return {
     shared,
-    told,
     fromRoom,
+    open(opened) { told = opened; },
     seen,
     // "wear" is what age has done to it: lines that may change tone, rough, metal, n and shut (how
     // deep in a hollow it lies), given "hollow", which the shapes carry in their uv.
@@ -350,10 +350,14 @@ ${wear}
       room.parent?.add(spark);
       return state;
     },
-    // Where the sun and the world stand now, in the room's own directions.
+    // Space as it is now, and where the sun and the world stand, in the room's own directions.
     move(t) {
       shared.time.value = t;
-      const { sun, sunTint, body, bodyTint } = told;
+      const { light: { sun, sunTint, body, bodyTint }, uniforms } = told;
+      shared.skyMap.value = uniforms.spaceRound.value;
+      shared.skyPic.value = uniforms.spacePicture.value;
+      shared.hasPic.value = uniforms.spacePicture.value ? 1 : 0;
+      shared.skyTurn.value.copy(uniforms.spaceTurn.value).multiply(fromRoom);
       shared.sunWay.value.set(sun.x, sun.y, sun.z).applyMatrix3(intoRoom).normalize();
       shared.sunTint.value.copy(sunTint).multiplyScalar(sun.w);
       shared.bodyWay.value.set(body.x, body.y, body.z).applyMatrix3(intoRoom).normalize();

@@ -9,14 +9,13 @@
 // in the air a moment, bright; touched, it changes its play; shown a sonic, it rings, and the water stands in figures;
 // and at the turn of each hour, for a minute, its time runs back.
 import { THREE, heap } from './kit.js';
-import { TAU, steps, turned, vine, cut, hoop, bare, ball } from './glass-cast.js';
+import { TAU, turned, vine, cut, bare, ball } from './glass-cast.js';
 import { ROUND, HEART } from './glass-light.js';
 const { cos, sin, PI, sqrt } = Math;
 
 const LIP = 0.855;                                    // the basin's
 const POOL = 0.418;                                   // and its water's height
 const BOWL = { r: 0.40, y: 1.472 };                   // the bowl's rim
-const GEM = 0.2;
 // The worlds: how far out, how large, how their orbit leans (a tip about x, then a turn about y), the
 // width of their stream, where they were at the start.
 export const WORLDS = [
@@ -245,7 +244,7 @@ const BELL = `
   hold = mix(-1.0, hold, smoothstep(0.0, 0.12, sheet - t * 1.6));
   if (hold < 0.0) discard;
   float cord = smoothstep(0.10, 0.02, hold) * smoothstep(0.1, 0.3, t);
-  float whole = smoothstep(0.0, 0.05, hold);
+  float whole = smoothstep(0.0, 0.10, hold) * smoothstep(1.075, 0.92, drop);
   vec3 side = vec3(cos(a), 0.0, -sin(a));
   float ripA = gNoise(q * vec3(5.0, 5.0, 2.0) + 3.0) - 0.5;
   float ripB = gNoise(vec3(cos(a) * 20.0, sin(a) * 20.0, left * 11.0)) - 0.5;
@@ -261,15 +260,15 @@ const BELL = `
   // A film this thin parts light into colours, faintly.
   seen += F * (0.5 + 0.5 * cos(6.2831853 * (vec3(0.0, 0.33, 0.67) + thick * 2.2 + c * 1.6))) * (0.045 * heart + 0.2 * sunTint * max(dot(-way, sunWay) * 0.5 + 0.5, 0.0));
   seen += lamp * (pow(max(dot(back, to), 0.0), 120.0) * 6.0 + pow(max(dot(normalize(way + n * 0.35), to), 0.0), 9.0) * 0.12 * (0.3 + strand));
-  seen += sunTint * pow(max(dot(back, sunWay), 0.0), 260.0) * 16.0;
-  seen += (0.40 * cord + 0.05 * strand * smoothstep(0.02, 0.2, t)) * (lamp * 0.45 + G_WET * 0.16 * heart + sunTint * 0.25);
+  seen += sunTint * pow(max(dot(back, sunWay), 0.0), 500.0) * (1.0 + 5.0 * thick * thick);
+  seen += (0.10 * cord + 0.05 * strand * smoothstep(0.02, 0.2, t)) * (lamp * 0.45 + G_WET * 0.16 * heart + sunTint * 0.25);
   // Ripples run down it, each a thin bright line where it leans to the light.
-  float crest = pow(0.5 + 0.5 * sin(left * 96.0 + 0.9 * sin(a * 5.0 + left * 3.0) + 0.6 * sin(a * 11.0 - left * 5.0)), 14.0) * smoothstep(0.35, 0.7, gNoise(q * vec3(2.0, 2.0, 1.0) + 7.0));
-  seen += crest * smoothstep(0.03, 0.25, t) * (G_WET * 0.030 * heart + 0.10 * lamp * thick + 0.06 * sunTint);
+  float crest = pow(0.5 + 0.5 * sin(left * 170.0 + 0.5 * sin(a * 2.0 + left * 1.3)), 6.0);
+  seen += crest * smoothstep(0.03, 0.25, t) * (G_WET * 0.005 * heart + 0.012 * lamp * thick + 0.02 * sunTint);
   float lip = smoothstep(0.03, 0.0, t);
   seen += lip * (lamp * 0.3 + G_WET * 0.08);
-  seen *= 1.5 / (1.5 + max(seen.r, max(seen.g, seen.b)));
-  float cover = clamp(0.03 + F * 0.7 + cord * 0.3 + strand * 0.05 + lip * 0.25, 0.0, 0.9) * whole;
+  seen *= 0.8 / (0.8 + max(seen.r, max(seen.g, seen.b)));
+  float cover = clamp(0.03 + F * 0.7 + cord * 0.08 + strand * 0.05 + lip * 0.25, 0.0, 0.9) * whole;
   seen *= whole;
   gl_FragColor = vec4(seen, cover);
 `;
@@ -387,6 +386,7 @@ float gHeight(vec2 c) {
 `;
 const TOP = `
   vec3 way = normalize(vAt - vEye);
+  vec3 sunny = gSun(vAt);
   vec2 c = vec2(vAt.x, vAt.z - ${f1(ROUND.at)});
   float r = length(c);
   float e = 0.004 + 0.0012 * length(vAt - vEye);
@@ -408,14 +408,14 @@ const TOP = `
   net = pow(net, 3.2) * 1.25;
   float deep = smoothstep(0.86, 0.35, length(bed));
   vec3 lamp = G_WARM * heart * 0.30;
-  vec3 under = (vec3(0.004, 0.030, 0.045) + vec3(0.10, 0.52, 0.66) * 0.055 * heart) * (0.5 + deep) + net * (lamp * vec3(0.55, 0.92, 1.0) * 0.40 + gSun(vAt) * 0.5 + bodyTint * 0.06);
-  under += G_LINE * 0.42 * exp(-(${f1(LIP)} - length(bed)) / 0.05) ;
+  vec3 under = (vec3(0.004, 0.030, 0.045) + vec3(0.10, 0.52, 0.66) * 0.055 * heart) * (0.5 + deep) + net * (lamp * vec3(0.55, 0.92, 1.0) * 0.40 + sunny * 0.5 + bodyTint * 0.06);
+  under += G_LINE * 0.20 * exp(-(${f1(LIP)} - length(bed)) / 0.05) ;
   seen += under * (1.0 - F);
   vec3 to = normalize(G_HEART - vAt);
   seen += G_WARM * heart * pow(max(dot(back, to), 0.0), 500.0) * 3.0 + sunTint * pow(max(dot(back, sunWay), 0.0), 900.0) * 26.0;
   float r0 = ${f1(BOWL.r + 0.006)} + mix(0.34, 0.60, bell) * 0.46;
   float foam = sheet * smoothstep(0.045, 0.0, abs(r - r0) - 0.022 * gNoise(vec3(c * 16.0, flow * 2.0))) * smoothstep(0.45, 0.8, gNoise(vec3(c * 70.0, flow * 5.0)));
-  seen += foam * (vec3(0.10, 0.14, 0.16) * heart + 0.4 * gSun(vAt) + 0.1 * bodyTint);
+  seen += foam * (vec3(0.10, 0.14, 0.16) * heart + 0.4 * sunny + 0.1 * bodyTint);
   gl_FragColor = vec4(seen, clamp(0.62 + 0.38 * F + 0.3 * foam + 0.2 * rim, 0.0, 1.0));
 `;
 const BOWLTOP = `
@@ -444,6 +444,7 @@ uniform vec4 cuts;                                   // how many, how deep, from
 `;
 const BLOWN_MAIN = `
   vec3 way = normalize(vAt - vEye);
+  vec3 sunny = gSun(vAt);
   vec3 n = normalize(vOut);
   vec2 c = vec2(vAt.x, vAt.z - ${f1(ROUND.at)});
   float a = atan(c.x, c.y);
@@ -472,8 +473,8 @@ const BLOWN_MAIN = `
   vec3 fan = gHue(fract(0.5 * d.x + 0.9 * d.y + 0.7 * d.z + a * 0.5));
   seen += edge * edge * (lamp * 0.18 + G_WET * (0.02 + 0.07 * heart) + G_LINE * 0.03 + sunTint * 0.12 + bodyTint * 0.06);
   seen += lamp * (pow(max(dot(back, to), 0.0), 300.0) * 9.0 + pow(max(dot(d, to), 0.0), 26.0) * (0.12 + 0.5 * fan) * (0.3 + cutting));
-  seen += keen * (lamp * (0.05 + 0.36 * fan) + 0.25 * gSun(vAt) * (0.4 + fan) + bodyTint * 0.06 + G_LINE * 0.03);
-  seen += gSun(vAt) * pow(max(dot(d, sunWay), 0.0), 60.0) * (0.2 + 1.2 * fan) + sunTint * pow(max(dot(back, sunWay), 0.0), 500.0) * 20.0;
+  seen += keen * (lamp * (0.05 + 0.36 * fan) + 0.25 * sunny * (0.4 + fan) + bodyTint * 0.06 + G_LINE * 0.03);
+  seen += sunny * pow(max(dot(d, sunWay), 0.0), 60.0) * (0.2 + 1.2 * fan) + sunTint * pow(max(dot(back, sunWay), 0.0), 500.0) * 20.0;
   seen += gFire(vAt) * 0.22;
   // The ring of light under the water's edge, and what it sends down through the wall.
   float lit = cuts.x > 40.0 ? exp(-abs(vAt.y - 0.405) / 0.007) * 0.55 + 0.05 * exp(-(0.42 - vAt.y) / 0.13) * (0.3 + 1.2 * keen + 0.9 * edge) : 0.0;
@@ -493,6 +494,7 @@ uniform float kind;
 `;
 const WORLD_MAIN = `
   vec3 way = normalize(vAt - vEye);
+  vec3 sunny = gSun(vAt);
   vec3 n = normalize(vAt - mid);
   vec3 seen = gRound(vAt, n, way, 0.655, vec3(0.97), 0.8);
   vec3 q = own1 * n;
@@ -504,7 +506,7 @@ const WORLD_MAIN = `
     float land = gNoise(q * 2.4 + 3.0) * 0.55 + gNoise(q * 5.3 + 7.0) * 0.3 + gNoise(q * 11.0) * 0.15;
     float shore = smoothstep(0.022, 0.0, abs(land - 0.50));
     float on = smoothstep(0.495, 0.515, land);
-    vec3 frost = (lamp * 1.1 * day + gSky(n, 5.0) * 1.2 + gSun(vAt) * max(dot(n, sunWay), 0.0) * 2.0 + bodyTint * 0.3 * max(dot(n, bodyWay), 0.0)) * vec3(0.72, 0.86, 0.92);
+    vec3 frost = (lamp * 1.1 * day + gSky(n, 5.0) * 1.2 + sunny * max(dot(n, sunWay), 0.0) * 2.0 + bodyTint * 0.3 * max(dot(n, bodyWay), 0.0)) * vec3(0.72, 0.86, 0.92);
     seen = mix(seen, frost, on * 0.72);
     gShown *= 1.0 - on * 0.72;
     seen += shore * (lamp * 0.8 + 0.05 + 0.3 * sunTint) + vec3(0.02, 0.13, 0.34) * (1.0 - on) * (0.35 + heart * (0.3 + 0.9 * day));
@@ -514,7 +516,7 @@ const WORLD_MAIN = `
     float line = pow(0.5 + 0.5 * cos(b * 6.2831853 + 1.4 * sin(q.x * 3.0 + q.z * 2.0) * 0.4), 6.0);
     float belt = smoothstep(0.35, 0.65, gNoise(vec3(q.y * 5.0, 2.0, 1.0)));
     vec3 amber = vec3(1.0, 0.72, 0.38);
-    vec3 frost = (lamp * 1.2 * day + gSky(n, 5.0) + gSun(vAt) * max(dot(n, sunWay), 0.0) * 2.0) * mix(vec3(0.9, 0.88, 0.84), amber, belt);
+    vec3 frost = (lamp * 1.2 * day + gSky(n, 5.0) + sunny * max(dot(n, sunWay), 0.0) * 2.0) * mix(vec3(0.9, 0.88, 0.84), amber, belt);
     float on = 0.12 + 0.45 * belt * (0.5 + 0.5 * line) + 0.25 * line;
     seen = mix(seen, frost, on);
     gShown *= 1.0 - on;
@@ -571,11 +573,11 @@ const STONE_MAIN = (count, bounces) => `
     if (inner > 0.5) {
       vec3 lamp;
       for (int i = 0; i < 3; i++) {
-        vec3 dc = normalize(d + last * (float(i) - 1.0) * 0.045 * float(b));
+        vec3 dc = normalize(d + last * (float(i) - 1.0) * (0.02 + 0.075 * float(b)));
         vec3 q = o * vec3(1.0, 0.72, 1.0);
         vec3 e = normalize(dc * vec3(1.0, 0.72, 1.0));
         float miss2 = dot(q, q) - pow(dot(q, e), 2.0);
-        float v = 9.0 * exp(-miss2 / 0.00022) + 1.5 * exp(-miss2 / 0.0011) + 0.10 * exp(-miss2 / 0.006);
+        float v = 9.0 * exp(-miss2 / 0.00022) + 1.7 * exp(-miss2 / 0.0011) + 0.045 * exp(-miss2 / 0.006);
         if (i == 0) lamp.r = v; else if (i == 1) lamp.g = v; else lamp.b = v;
       }
       seen += left * lamp * mix(vec3(1.0), G_WARM, 0.6) * heart;
@@ -765,7 +767,7 @@ export function fountain(ctx, way, { iron, silver, gold }) {
     mist.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(many * 2), 2));
     mist.setAttribute('aDrop', new THREE.Float32BufferAttribute(Float32Array.from({ length: many * 4 }, (_, i) => rand(i * 0.317 + 5)), 4));
     const material = clear(SPRAY, { own: DROPS, shape: SPRAY_SHAPE, more: { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } });
-    material.vertexShader = material.vertexShader.replace(/}\s*$/, '  gl_PointSize = clamp((2.0 + 5.0 * vMore.y) * 1.6 / max(gl_Position.w, 0.2), 1.0, 14.0);\n}');
+    material.vertexShader = material.vertexShader.replace(/}\s*$/, '  gl_PointSize = clamp((1.4 + 3.2 * vMore.y) * 1.6 / max(gl_Position.w, 0.2), 1.0, 7.0);\n}');
     const points = new THREE.Points(mist, material);
     points.frustumCulled = false;
     points.renderOrder = 11;
