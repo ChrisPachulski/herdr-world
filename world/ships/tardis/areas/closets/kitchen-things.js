@@ -4,6 +4,7 @@ import { THREE, std, basic, canvasTex, heap, scatter, FLOOR_UP } from './kit.js'
 import { metal } from '../../worn.js';
 import { TAU } from '../../kit.js';
 import { loadProp, placed } from '../../props/props.js';
+import { stock } from '../../books.js';
 import { NOISE, paintUpper, shaped, skin } from './kitchen-boots.js';
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -315,9 +316,11 @@ function great({ room, lit, own, timber, blot, brass, iron, oak, pale }, { x, z,
   const bristle = lit(std('#3A2A1A', { flat: false, rough: 0.95 }));
   for (let k = 0; k < 9; k += 1) pile.put(bristle, new THREE.CylinderGeometry(0.013, 0.021, 0.08, 6, 1, true), [0.4 + k * 0.0375, 0.035, 0.05 + 0.012 * Math.sin(k * 7)], [0.12 * Math.sin(k * 5), 0, 0.1 * Math.cos(k * 3)]);
   // Down inside, where only the balcony looks: a cushion, a rug, a book left open. Somebody reads here.
-  const down = lit(std('#7A2A34', { flat: false, rough: 0.85 })), page = lit(std('#E8DEC4', { flat: false, rough: 0.9, side: THREE.DoubleSide }));
+  const down = lit(std('#7A2A34', { flat: false, rough: 0.85 }));
   pile.put(down, new THREE.SphereGeometry(0.27, 14, 7), [0, 1.28, 0.0], [0, 0, 0], [1.0, 0.34, 1.18]);
-  pile.put(page, sheet(4, 8, (t, s) => [(s - 0.5) * 0.26, 1.385 + 0.03 * Math.sin(Math.abs(s - 0.5) * 6), (t - 0.5) * 0.18]), [0.03, 0, 0.04], [0, 0.5, 0]);
+  const read = stock('kitchen');
+  read.open({ at: [0.03, 1.366, 0.04], turn: 0.5, wide: 0.27, high: 0.19, thick: 0.022 });
+  read.done(group, { light: lit, glow: 0.05 });
   pile.done();
   const on2 = (a, b) => { const v = new THREE.Vector3(a, 0, b).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn); return [v.x + x, v.z + z]; };
   blot.put(...on2(0, 0.45), 1.25, 2.9, turn);

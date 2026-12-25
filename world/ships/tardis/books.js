@@ -8,7 +8,7 @@
 //   const books = stock('kitchen');                                // a room's name in ROOMS
 //   books.shelf({ at: [x, y, z], turn, long, tall, deep });        // a shelf filled, backs to +z before 'turn'; gives the gaps left
 //   books.pile({ at: [x, y, z], turn, many });                     // some lying one on another; gives { top, books }
-//   books.one({ at: [x, y, z], turn, lie: 'stand' | 'flat' | 'face' }); // one on its foot, on its side, or open face down
+//   books.one({ at: [x, y, z], turn, lie: 'stand' | 'flat' | 'face' }); // one on its foot, on its side, or open face down ('slope': how far its boards are let down)
 //   books.open({ at: [x, y, z], turn, wide, high });               // one lying open, its two pages printed
 //   books.done(parent, { light, emissive, glow });                 // one mesh for the books and one for each open pair of pages
 //
@@ -295,16 +295,14 @@ export function stock(room, skip = 0) {
       });
       return { top, books: lot };
     },
-    one({ at, turn = 0, frame, lie = 'flat', most = 0.3, fits = () => true }) {
+    one({ at, turn = 0, frame, lie = 'flat', slope = 0.3, most = 0.3, fits = () => true }) {
       const place = about(at, turn, frame);
       const one = books.next((b) => b.h <= most && fits(b), 40);
       if (!one) return null;
       if (lie === 'stand') return lay(one, place, { fine: true });
       if (lie === 'flat') return flat(one, place, 0, 0, 0, 0);
       // Open and face down: its two halves let down either side of its back, which stands uppermost.
-      const slope = 0.3;
-      const half = { ...one, w: one.w / 2, bulge: 0.001, bands: 0 };
-      for (const s of [-1, 1]) opened.push({ one: half, face: true, matrix: moved(place, [0, 0, 0]), s, slope });
+      for (const s of [-1, 1]) opened.push({ one, face: true, matrix: place, s, slope });
       return one;
     },
     // A book lying open at its middle, 'wide' across both pages by 'high': gives it, with its title on its pages.
@@ -356,16 +354,16 @@ export function stock(room, skip = 0) {
   };
 }
 
-// The faces of a book open and face down over (0, 0, 0), its head to -z: two boards let down from its back.
+// Half the faces of a book open and face down over (0, 0, 0), its head to -z: its back uppermost, and a board let down to one side of it.
 function faceDown(out, slot, { one, matrix, s, slope }) {
-  const wide = one.deep, h = one.h, up = wide * Math.sin(slope) + 0.004, t = 0.003, leaf = Math.max(0.004, one.w * 0.8);
+  const wide = one.deep, h = one.h, up = wide * Math.sin(slope) + 0.004, t = 0.003, leaf = Math.max(0.004, one.w * 0.4), mid = one.w / 2;
   const at = new THREE.Vector3(), toward = new THREE.Vector3();
   const quad = (p, n, uv, face) => { for (const i of (s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2])) { at.set(p[i][0] * s, p[i][1], p[i][2]).applyMatrix4(matrix); toward.set(n[0] * s, n[1], n[2]).transformDirection(matrix); out.position.push(at.x, at.y, at.z); out.normal.push(toward.x, toward.y, toward.z); out.bk.push(slot, uv[i][0], uv[i][1], face); } };
   const [c, k] = [Math.cos(slope), Math.sin(slope)];
-  const [x0, y0, x1, y1] = [0.004, up, wide * c, up - wide * k + 0.001];
+  const [x0, y0, x1, y1] = [mid, up, mid + wide * c, up - wide * k + 0.001];
   const [a, b] = [h / 2, -h / 2];
   quad([[x0, y0, a], [x1, y1, a], [x1, y1, b], [x0, y0, b]], [k, c, 0], [[0, 0], [wide, 0], [wide, h], [0, h]], 1);
-  quad([[0, y0 + 0.0014, a], [x0, y0, a], [x0, y0, b], [0, y0 + 0.0014, b]], [0.2, 1, 0], [[one.w, 0], [one.w * 1.6, 0], [one.w * 1.6, h], [one.w, h]], 0);
+  quad([[0, y0 + 0.002, a], [x0, y0, a], [x0, y0, b], [0, y0 + 0.002, b]], [0.16, 1, 0], [[mid, 0], [mid + s * mid, 0], [mid + s * mid, h], [mid, h]], 0);
   for (const z of [a, b]) {
     const p = [[x0, y0 - t, z], [x1, y1 - t, z], [x1, y1, z], [x0, y0, z]];
     const q = [[x0, y0 - t - leaf, z * 0.975], [x1 - 0.004, Math.max(0.0004, y1 - t - leaf * 0.7), z * 0.975], [x1 - 0.004, y1 - t, z * 0.975], [x0, y0 - t, z * 0.975]];
@@ -421,17 +419,17 @@ const WIDE = LOW ? 2048 : 4096;                       // and how wide that sheet
 // once, each opening its own piece of it. Lettering takes longest to set, so it is set a little a frame,
 // the shelves nearest the eye first.
 //
-//   const walls = shelves('library');
+//   const walls = shelves('library');              // or shelves('starcharts', 0, { wood: '#5B3C2C' }): the boards seen between the books
 //   walls.add([x, y, z], [nx, nz], w, h);            // an opening w by h, its middle there, facing n
 //   walls.done(parent, material, [another, ...]);    // a mesh for each lot: add(..., 1) puts an opening in the second lot
 //   walls.idle(eye);                                 // each frame
-export function shelves(room, skip = 0) {
+export function shelves(room, skip = 0, { wood = new THREE.Color(0.21, 0.078, 0.034) } = {}) {
   const books = supply(room, skip);
   const openings = [];
   const put = [];
   const numbers = [];
   const cases = [];
-  const uniforms = { ...shared(), bkAbout: { value: null }, bkLines: { value: null }, bkCells: { value: null }, bkCases: { value: null }, bkFar: { value: null }, bkFarSize: { value: new THREE.Vector2(1, 1) }, bkTexel: { value: FINE } };
+  const uniforms = { ...shared(), bkAbout: { value: null }, bkLines: { value: null }, bkCells: { value: null }, bkCases: { value: null }, bkFar: { value: null }, bkFarSize: { value: new THREE.Vector2(1, 1) }, bkTexel: { value: FINE }, bkWood: { value: new THREE.Color(wood) } };
   let press = null, target = null, brush = null, painted = 0, waiting = [], near = null, set = 0;
   let [x, y, high] = [0, 0, 0];
   return {

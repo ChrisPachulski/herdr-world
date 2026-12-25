@@ -4,20 +4,25 @@
 // whatever is polished. No lamp of the ship's reaches the room, and it adds none.
 import { THREE } from './kit.js';
 import { HEAVEN } from './starry.js';
+import { circling } from './orbits.js';
 import { DRUM, LOFT, FLIGHT, WINDOW } from './observatory-plan.js';
 
 const RAD = Math.PI / 180;
 export const LAMPS = 8;
 export const DOME = (() => { const rise = DRUM.tall - DRUM.spring, r = (DRUM.r ** 2 + rise ** 2) / (2 * rise); return { r, y: DRUM.tall - r }; })();
 export const SLIT = { half: 0.9, over: 1.15, low: DRUM.spring + 0.34, bars: 0.3 };   // half its width, how far past the crown it runs, its foot, and how far apart its bars are (radians up the dome)
-export const MOON = new THREE.Vector3(0.27, 0.8, -0.535).normalize();                // the way to it from anywhere in the room
+// The way to the moon that lights the room, from anywhere in it: it goes round a point high over the
+// slit and never sets, and its light goes round the floor with it.
+export const MOON = new THREE.Vector3(0.27, 0.8, -0.535).normalize();
+const goes = circling([0, 0.9063, -0.4226], MOON.toArray(), 360);
+export const moonAt = (seconds) => goes(seconds, MOON);
 const n = (v) => v.toFixed(4);
 const vec = (...v) => 'vec3(' + v.map(n).join(', ') + ')';
 
 export const DRAWN = `
 const vec3 MID = ${vec(DRUM.x, 0, -DRUM.d)};
 const vec3 CROWN = ${vec(DRUM.x, DOME.y, -DRUM.d)};
-const vec3 MOON = ${vec(...MOON.toArray())};
+uniform vec3 MOON;
 uniform float domeTurn;
 // How far open the slit is to a line from p along w: 1 inside it, 0 outside, soft across.
 float slitAt(vec3 p, vec3 w, float soft) {
@@ -186,6 +191,7 @@ export function lighting(ctx, { lamps, moonlight, cove, above, below, now, swirl
     lampTint: { value: Array.from({ length: LAMPS }, (_, k) => new THREE.Color(lamps[k]?.color ?? '#000000').multiplyScalar(lamps[k]?.power ?? 0)) },
     lampReach: { value: Array.from({ length: LAMPS }, (_, k) => lamps[k]?.reach ?? 1) },
     barrel: { value: Array.from({ length: 6 }, () => new THREE.Vector3(0, -50, 0)) },
+    MOON: { value: MOON },
     moonlight: { value: moonlight },
     cove: { value: cove },
     above: { value: new THREE.Color(above) },
