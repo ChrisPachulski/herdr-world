@@ -522,7 +522,7 @@ const SHADER = {
     vec2 g = q * vec2(many, many * 0.055); vec2 i = floor(g); vec2 f = fract(g);
     float k = h31(vec3(i, seed));
     float w = fwidth(g.x);
-    return step(0.94, k) * smoothstep(0.10 + w, 0.0, abs(f.x - 0.3 - 0.4 * fract(k * 17.0))) * smoothstep(0.0, 0.25, f.y) * smoothstep(1.0, 0.6, f.y) * clamp(0.35 / max(w, 0.02), 0.0, 1.0);
+    return step(0.915, k) * smoothstep(0.10 + w, 0.0, abs(f.x - 0.3 - 0.4 * fract(k * 17.0))) * smoothstep(0.0, 0.25, f.y) * smoothstep(1.0, 0.6, f.y) * clamp(0.35 / max(w, 0.02), 0.0, 1.0);
   }
   float bumps(vec3 p, float kind) {
     if (kind < 0.5) return fb(p * 11.0) * 0.0016 + nz(p * 95.0) * 0.00022;
@@ -556,10 +556,14 @@ const SHADER = {
         vec2 q = abs(N.y) > 0.8 ? vP.xz : abs(N.x) > abs(N.z) ? vP.zy : vP.xy;
         cut = max(scratch(q, 60.0, 0.5), max(scratch(q + 3.0, 95.0, 2.1), scratch(q + 7.0, 40.0, 1.2))) * smoothstep(0.35, 0.6, cloud + 0.1);
       #endif
-      C *= mix(vec3(0.82, 0.74, 0.66), vec3(1.16, 1.12, 1.02), cloud * 0.7 + fine * 0.3);
+      C *= mix(vec3(0.66, 0.56, 0.47), vec3(1.24, 1.18, 1.06), smoothstep(0.22, 0.78, cloud * 0.7 + fine * 0.3));
       C = mix(C, C * vec3(0.22, 0.18, 0.14), grime * 0.8);
-      C = mix(C, mix(C, vec3(0.92, 0.74, 0.46), 0.62), max(bare, cut * 0.45));
-      ro = clamp(ro + (fine - 0.5) * 0.22 + grime * 0.34 - bare * 0.12 - cut * 0.1, 0.12, 0.95);
+      C = mix(C, mix(C, vec3(0.92, 0.74, 0.46), 0.62), max(bare, cut * 0.62));
+      // Pocked where the casting was poor, and stained in runs under every ledge.
+      float pit = smoothstep(0.72, 0.88, nz(vP * 130.0)) * smoothstep(0.42, 0.62, cloud) * smoothstep(4.0, 1.2, far);
+      float stain = smoothstep(0.56, 0.86, run * 0.62 + cloud * 0.55) * (1.0 - bare);
+      C *= (1.0 - 0.4 * pit) * (1.0 - 0.36 * stain);
+      ro = clamp(ro + (fine - 0.5) * 0.34 + (cloud - 0.5) * 0.2 + grime * 0.34 + stain * 0.12 + pit * 0.3 - bare * 0.14 - cut * 0.1, 0.12, 0.95);
       me = mix(me, 0.25, grime * 0.7);
     } else if (kind < 1.5) {
       float dust = smoothstep(0.45, 0.8, fb(vP * 8.0)) * smoothstep(0.1, 0.8, N.y + 0.4);
@@ -732,7 +736,7 @@ function create(scene) {
     follow(s.head, s.head.x + turnTo(s.head.x, feet.yaw ?? 0), 15, 0.58, dt);
     follow(s.yaw, s.yaw.x + turnTo(s.yaw.x, feet.yaw ?? 0), 8, 0.72, dt);
     follow(s.pitch, pitch, 13, 0.55, dt);
-    follow(s.lean, 0.88 * smooth(-0.3, -0.85, feet.pitch ?? 0), 7, 0.62, dt);
+    follow(s.lean, 1.2 * smooth(-0.25, -0.75, feet.pitch ?? 0), 7, 0.62, dt);
     follow(s.tip, clamp(toward * -0.006, -0.02, 0.02), 9, 0.4, dt);
     body.rotation.set(s.tip.x, s.yaw.x, 0, 'YXZ');
     head.rotation.y = clamp(turnTo(s.yaw.x, s.head.x), -2.4, 2.4);
@@ -768,7 +772,7 @@ function create(scene) {
     for (const [a, b] of words) if (since >= a && since < b) lit = 1;
     const v = uniforms.speech.value;
     uniforms.speech.value = lit ? Math.min(1, v + dt * 22) : v * Math.exp(-dt * 13);
-    me.stirring = pace > 0.01 || since < (words.at(-1)?.[1] ?? 0) + 0.4 || click < 0.8 || working > 0 || Object.values(s).some((q) => Math.abs(q.v) > 0.004);
+    me.stirring = pace > 0.01 || (me.taken && me.taken.face < 6) || since < (words.at(-1)?.[1] ?? 0) + 0.4 || click < 0.8 || working > 0 || Object.values(s).some((q) => Math.abs(q.v) > 0.004);
   };
 
   const heard = ['control-tip', 'toast'];
@@ -895,6 +899,8 @@ function create(scene) {
     me.busy = false;
     return true;
   };
+  me.lean = () => s.lean.x;
+  const swap = new THREE.Color();
   me.near = () => { ahead = 9; };
   // Over what lies flat (water, a floor) one leans to see oneself. It has nothing to lean with: it tips, all of
   // a piece, on the front of its fender, its eye down to whoever looks up.
@@ -904,8 +910,16 @@ function create(scene) {
     const [foot, arm1] = [-0.22, BEHIND + 0.22];
     stood.rotation.x = -tip;
     stood.position.set(0, arm1 * Math.sin(tip), foot + arm1 * Math.cos(tip));
-    eye.rotation.x = flat ? mix(s.pitch.x, -0.95, clamp(tip / 0.88)) : s.pitch.x;
-    me.tipped = tip;
+    eye.rotation.x = flat ? mix(s.pitch.x, -0.92, clamp(tip / 1.2)) : s.pitch.x;
+    // Face down, it is lit off what it looks into.
+    if (tip > 0.05) {
+      const k = clamp(tip * 1.4);
+      swap.copy(uniforms.sky.value);
+      uniforms.sky.value.lerp(uniforms.ground.value, k);
+      uniforms.ground.value.lerp(swap, k).multiplyScalar(1 + 0.8 * k);
+      uniforms.side.value.multiplyScalar(1 + 0.6 * k);
+      for (const at of uniforms.lampAt.value) at.y = mix(at.y, 2 * body.position.y - at.y, k);
+    }
   };
   return me;
 }
@@ -977,7 +991,7 @@ export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, 
     // Its picture is only of where it is in the view: the corners of the box it stands in.
     whole.multiplyMatrices(virtual.projectionMatrix, virtual.matrixWorldInverse);
     let [x0, x1, y0, y1, near] = [1, -1, 1, -1, false];
-    const wide = me.outfit === 'scarf' || s.lean.x > 0.05 ? 1.9 : 1.05;
+    const wide = me.outfit === 'scarf' || me.lean() > 0.05 ? 1.9 : 1.05;
     for (const x of [-wide, wide]) for (const y of [-0.05, 2.05]) for (const z of [-wide, wide]) {
       q.set(me.body.position.x + x, me.body.position.y + y, me.body.position.z + z, 1).applyMatrix4(whole);
       if (q.w < 0.05) { near = true; continue; }
@@ -1029,7 +1043,8 @@ export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, 
 // glimpsed(where, shake, soft): what the surface shows of them at the point where (in the ship): the light in rgb,
 // already as much of it as there is of them there, and in a how much of what is behind they hide. shake moves it, in metres, as
 // ripples or old glass do; soft blurs it, in metres, as wax or frost does. Weigh it by how strongly the
-// surface mirrors there: got = got * (1.0 - k * me.a) + me.rgb * k. A point off the plane shows nothing.
+// surface mirrors there: got = got * (1.0 - k * me.a) + me.rgb * k. Seen straight down true water gives back
+// a twentieth, which nobody would see: let k be 0.4 or so there. A point off the plane shows nothing.
 export const GLIMPSE = `
 uniform sampler2D selfMap; uniform mat4 selfPlace; uniform float selfOn; uniform vec2 selfMetre; uniform vec4 selfPlane;
 vec4 glimpsed(vec3 where, vec2 shake, float soft) {
