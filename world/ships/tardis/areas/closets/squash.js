@@ -9,7 +9,10 @@ import { THREE, std, basic, canvasTex, lighting, panel, tiling, vista, heap, sca
 import { metal, leather, bone } from '../../worn.js';
 import { TAU, FACE, roundel } from '../../kit.js';
 import { loadProp, placed } from '../../props/props.js';
-import { rgb, frontPicture, sidePicture, plainPicture, mapleStrips, maplePicture, oakPicture, leafPicture, stringsPicture, towelPicture, bumpPicture, honoursPicture, boardPicture, numeralPicture, brickPicture, farPicture, photoPicture, rulesPicture, noticePicture, deepPicture, rugPicture, planPicture, scarfPicture, castOn } from './squash-pictures.js';
+import { rgb, frontPicture, sidePicture, plainPicture, tallyPicture, redPicture, tinPicture, leafPicture, stringsPicture, towelPicture, bumpPicture, honoursPicture, armsPicture, bannerPicture, matPicture, longPicture, mottoPicture, ballsPicture, labelsPicture, boardPicture, numeralPicture, farPicture, photoPicture, rulesPicture, noticePicture, deepPicture, rugPicture, planPicture, scarfPicture, castOn } from './squash-pictures.js';
+import { plasters, oakPicture, boardsPicture, mapleStrips, maplePicture, brickPicture } from './squash-surfaces.js';
+import { racketOf, honours, pictureLamp, radiator, bench, lockerDoor, umbrella, ballBag, holdall, vine, voussoirs, quoins, banner } from './squash-things.js';
+import { tufted, pileOf, overcast, fringed } from '../fireside.js';
 import { CASE, cupsCase } from './squash-cups.js';
 import { stock } from '../../books.js';
 import { shineOn } from '../../self.js';
@@ -352,7 +355,7 @@ vec3 seenIn(vec3 p, vec3 w, float blur) {
   return mix(mix(seenPast(p, w, blur), vec3(0.17, 0.07, 0.028), veil), wood, under);
 }
 `;
-const SUN = '#FFAB60';
+const SUN = '#FFB874';
 
 ///////////////
 // Parts
@@ -360,7 +363,7 @@ const SUN = '#FFAB60';
 
 // How many sides a round part of radius r needs for no point of it to stray more than `off` metres
 // from the true round: a fine wire six, a lamp's shade thirty.
-const NEARBY = 0.003, HIGH_UP = 0.006;
+const NEARBY = 0.0011, HIGH_UP = 0.005;
 const sidesOf = (r, off = NEARBY, most = 40) => Math.max(r > 0.0135 && off <= NEARBY ? 8 : 5, Math.min(most, Math.round(Math.PI * Math.sqrt(Math.abs(r) / (2 * off)))));
 const hoop = (r, t, arc = TAU, off = NEARBY) => new THREE.TorusGeometry(r, t, Math.max(4, sidesOf(t, off) - 1), Math.max(8, Math.round((sidesOf(r, off) * arc) / TAU)), arc);
 // A shape without its faces that have no size, such as a lathe leaves at a pole.
@@ -493,7 +496,9 @@ const chipped = (u, v, ru, rv, seed, n = 34) => Array.from({ length: n }, (_, k)
 });
 
 // A turned baluster `high` tall.
-const baluster = (high, k = 1) => [[0.02, 0], [0.013, 0.06], [0.025, 0.18], [0.011, 0.44], [0.02, 0.48], [0.011, 0.52], [0.02, 1]].map(([r, y]) => [r * k, y * high]);
+const baluster = (high, k = 1) => [[0.021, 0], [0.021, 0.035], [0.013, 0.055], [0.017, 0.075], [0.022, 0.17], [0.0225, 0.22], [0.0115, 0.44], [0.0195, 0.48], [0.0115, 0.52], [0.0165, 0.82], [0.0135, 0.9], [0.02, 0.925], [0.02, 1]].map(([r, y]) => [r * k, y * high]);
+// A ball on a waisted foot, r its radius.
+const knob = (r) => [[r * 1.04, 0], [r * 1.08, r * 0.14], [r * 0.7, r * 0.34], [r * 0.5, r * 0.52], ...Array.from({ length: 11 }, (_, k) => { const a = -1.08 + (k / 10) * (1.08 + Math.PI / 2); return [Math.max(0, Math.cos(a) * r), r * (1.42 + Math.sin(a))]; })];
 
 ///////////////
 // The room
@@ -648,6 +653,33 @@ export function build(ctx) {
     material.customProgramCacheKey = () => 'gleam ' + much + metal + key;
     return material;
   };
+  // The light each roundel of the drum throws on the metal about it: a great one every 1.4 m, and two small ones under it.
+  const glowed = (material) => {
+    const was = material.onBeforeCompile, key = material.customProgramCacheKey?.() ?? '';
+    material.onBeforeCompile = (shader, renderer) => {
+      was?.call(material, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{
+  float c = -4.4 + 1.4 * floor((vInRoom.x + 4.4) / 1.4 + 0.5);
+  vec2 great = vec2(vInRoom.x - c, vInRoom.y + 1.72), small = vec2(abs(vInRoom.x - c) - 0.27, vInRoom.y + 3.16);
+  float shown = step(vInRoom.x, 1.05) * step(0.95, abs(vInRoom.x + 3.3));
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.62, 0.28) * step(vInRoom.z, -10.0) * (0.85 * exp(-dot(great, great) * 4.5) + 0.6 * shown * exp(-dot(small, small) * 15.0));
+}`);
+    };
+    material.customProgramCacheKey = () => 'glowed ' + key;
+    return material;
+  };
+  // What stands up from a face is let down again where a pixel covers more than it, so that nothing glitters far off or edge on.
+  const calmed = (material, from = 0.0035, to = 0.012) => {
+    const was = material.onBeforeCompile, key = material.customProgramCacheKey?.() ?? '';
+    material.onBeforeCompile = (shader, renderer) => {
+      was?.call(material, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  normal = normalize(mix(normal, normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), smoothstep(${from.toFixed(4)}, ${to.toFixed(4)}, length(fwidth(vInRoom)))));`);
+    };
+    material.customProgramCacheKey = () => 'calmed ' + from + key;
+    return material;
+  };
   const paint = (color, how = {}) => std(color, { flat: false, rough: 0.6, ...how });
 
   ///////////////
@@ -655,7 +687,8 @@ export function build(ctx) {
   ///////////////
 
   const bump = bumpPicture();
-  const oakMap = tiling(oakPicture(), 0.8, 1.6);
+  const oakCut = oakPicture(plain), oakMap = tiling(oakCut, 0.8, 1.6), laid = tiling(boardsPicture(oakCut, plain), 1.12, 2.24);
+  const lime = plain ? null : plasters();                 // at the lowest level the walls' own pictures have it all drawn on them
   const wood = (color, rough = 0.42, emissive = '#000000') => () => {
     const m = paint(color, { rough, emissive });
     m.map = oakMap;
@@ -673,17 +706,32 @@ export function build(ctx) {
   };
   const plainMap = tiling(plainPicture(), 3);
   const towelMap = towelPicture();
-  const brickMap = brickPicture(), brickBump = brickPicture(true);
-  const oakBoards = tiling(maplePicture(), 2.28);
+  const brickMap = brickPicture(false, plain), brickBump = brickPicture(true, plain);
+  const oakBoards = tiling(maplePicture(plain), 2.28);
+  const redMap = tiling(redPicture(), 2, 0.25);
   const STUFF = {
-    oak: wood('#8F7650', 0.38), oakDark: wood('#5C4632', 0.32), oakRed: wood('#6E4630', 0.3), boards: wood('#9A8262', 0.5), ash: wood('#E8C48C', 0.3),
+    oak: wood('#8F7650', 0.38), oakDark: wood('#5C4632', 0.32), oakRed: wood('#6E4630', 0.3), boards: () => { const m = paint('#A8977E', { rough: 0.42 }); m.map = m.bumpMap = laid; m.bumpScale = 1.1; return gleam(m, 0.3, false); }, ash: wood('#E8C48C', 0.3),
     brass: () => gleam(metal(paint('#E8BC5C', { rough: 0.25, metal: 0.55, emissive: '#2E1C06' }), { bare: '#FFE8A8', grime: 0.3 }), 0.8),
     iron: () => paint('#24382E', { rough: 0.4, metal: 0.25, emissive: '#0A1410' }),
     steel: () => gleam(paint('#B8BCB8', { rough: 0.22, metal: 0.8, emissive: '#101210' }), 0.6),
     silver: () => gleam(paint('#A8ACB0', { rough: 0.12, metal: 0.85, emissive: '#0C0C0C' }), 1.25),
-    cream: () => gleam(paint('#CDBE98', { rough: 0.34, emissive: '#1A140A' }), 0.45, false),
+    cream: () => gleam(paint('#A8946C', { rough: 0.3, emissive: '#120D06' }), 0.6, false),
     red: () => paint('#B02418', { rough: 0.38 }),
-    soffit: () => { const m = paint('#6A5038', { rough: 0.6, emissive: '#1C1008' }); m.map = m.emissiveMap = oakMap; return m; },
+    batten: () => { const m = paint('#FFFFFF', { rough: 0.36 }); m.map = m.bumpMap = redMap; m.bumpScale = 1.2; return m; },
+    hair: () => Object.assign(paint('#2C1C12', { rough: 0.95 }), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    motto: () => { const m = paint('#FFFFFF', { rough: 0.8, opacity: 1 }); m.map = mottoPicture(); m.depthWrite = false; Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); return m; },
+    pencil: () => { const m = paint('#FFFFFF', { rough: 0.9, opacity: 1 }); m.map = tallyPicture(); m.depthWrite = false; return m; },
+    // The boards over one's head: the lamp let into them by the armchair spreads along them.
+    soffit: () => {
+      const m = paint('#7A5E42', { rough: 0.5, emissive: '#2A1A0E' });
+      m.map = m.emissiveMap = m.bumpMap = oakMap;
+      m.bumpScale = 0.5;
+      const was = m.onBeforeCompile;
+      m.onBeforeCompile = (shader, renderer) => { was?.call(m, shader, renderer); shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{ vec3 to = vInRoom - vec3(-2.16, ${f(MID - 0.2)}, -8.78); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.68, 0.36) * (1.5 / (1.0 + 9.0 * dot(to, to))) * step(vInRoom.z, -8.1); }`); };
+      m.customProgramCacheKey = () => 'soffit';
+      return m;
+    },
     cushion: () => { const m = paint('#4E1A14', { rough: 0.55, emissive: '#0A0302' }); m.bumpMap = bump; m.bumpScale = 0.8; return gleam(m, 0.25, false); },
     canvas: () => { const m = paint('#8E2A1C', { rough: 0.85, emissive: '#140402' }); m.bumpMap = bump; m.bumpScale = 0.6; return m; },
     enamel: () => gleam(paint('#1C4434', { rough: 0.18, emissive: '#04100A' }), 0.8, false),
@@ -692,13 +740,14 @@ export function build(ctx) {
     hide: () => leather(paint('#6A3A20', { rough: 0.5, emissive: '#0E0602' })),
     black: () => paint('#1C1A1C', { rough: 0.5, emissive: '#080706' }),
     rubber: () => paint('#26262A', { rough: 0.55, emissive: '#0A0A0C' }),
-    plaster: () => { const m = paint('#FFFFFF', { rough: 0.8 }); m.map = plainMap; m.bumpMap = bump; m.bumpScale = 1.2; return m; },
+    plaster: () => { if (lime) return lime.lay(paint('#E6DDCB', { rough: 0.86 })); const m = paint('#FFFFFF', { rough: 0.8 }); m.map = plainMap; m.bumpMap = bump; m.bumpScale = 1.2; return m; },
     crumb: () => { const m = paint('#C8B48E', { rough: 0.95 }); m.bumpMap = bump; m.bumpScale = 3; return m; },
     coat: () => { const m = paint('#A29684', { rough: 0.98 }); m.map = plainMap; m.bumpMap = bump; m.bumpScale = 5; return m; },
-    stone: () => { const m = paint('#CFC4AC', { rough: 0.9 }); m.map = plainMap; m.bumpMap = bump; m.bumpScale = 2; return m; },
+    stone: () => { if (lime) return lime.lay(paint('#9C8E78', { rough: 0.92 }), { damp: '0.12 + 0.3 * skin2.r', deep: 0.016, coat: 'vec3(0.17, 0.145, 0.11)' }); const m = paint('#CFC4AC', { rough: 0.9 }); m.map = plainMap; m.bumpMap = bump; m.bumpScale = 2; return m; },
     lath: () => { const m = paint('#8C7E6C', { rough: 0.9 }); m.map = m.bumpMap = oakMap; m.bumpScale = 1.2; return m; },
-    brick: () => { const m = paint('#FFFFFF', { rough: 0.16, emissive: '#020604' }); m.map = brickMap; m.bumpMap = brickBump; m.bumpScale = 1.6; return gleam(m, 0.7, false); },
-    floor: () => { const m = paint('#8E7C60', { rough: 0.2 }); m.map = oakBoards; m.bumpMap = oakBoards; m.bumpScale = 0.35; return gleam(m, 0.55, false); },
+    brick: () => { const m = paint('#FFFFFF', { rough: 0.16, emissive: '#020604' }); m.map = brickMap; m.bumpMap = brickBump; m.bumpScale = 5; return gleam(calmed(m), 1.5, false); },
+    floor: () => { const m = paint('#8E7C60', { rough: 0.2 }); m.map = oakBoards; m.bumpMap = oakBoards; m.bumpScale = 0.12; return gleam(m, 0.2, false); },
+    drum: () => { const m = paint('#8E6840', { rough: 0.5, metal: 0.35, emissive: '#160C04' }); m.map = ctx.mats.panel.map ?? null; m.bumpMap = bump; m.bumpScale = 3; return gleam(glowed(m), 0.3); },
     crust: () => { const m = paint('#C0965A', { rough: 0.6, metal: 0.3, emissive: '#1C0E04' }); m.map = ctx.mats.panel.map ?? null; m.bumpMap = bump; m.bumpScale = 2.4; return m; },
     fins: () => { const m = paint('#FFFFFF', { rough: 0.36, metal: 0.35, emissive: '#6A4A24' }); m.map = m.bumpMap = m.emissiveMap = ctx.mats.fins.map; m.bumpScale = 2; return m; },
     coral: () => { const m = paint('#FFF6EA', { rough: 0.9, emissive: '#5E5040' }); m.map = m.bumpMap = m.emissiveMap = ctx.mats.coral.map; m.bumpScale = 2; return bone(m, { relief: 1.6, grime: 0.6 }); },
@@ -707,6 +756,19 @@ export function build(ctx) {
     straw: () => { const m = paint('#D8B878', { rough: 0.8, emissive: '#1C1206' }); m.bumpMap = strung; m.bumpScale = 2; return m; },
     drink: () => paint('#F0DC8C', { rough: 0.08, opacity: 0.62, emissive: '#5A3E10' }),
     clear: () => { const m = paint('#E8F4F0', { rough: 0.04, opacity: 0.28, side: THREE.DoubleSide }); m.depthWrite = false; return m; },
+    duck: () => { const m = paint('#B8AA86', { rough: 0.95, emissive: '#0C0A06' }); m.bumpMap = strung; m.bumpScale = 0.9; return m; },
+    baize: () => { const m = paint('#1F4A34', { rough: 0.97, emissive: '#03100A' }); m.bumpMap = bump; m.bumpScale = 0.8; return m; },
+    string: () => paint('#E8D09A', { rough: 0.45, emissive: '#2A2010' }),
+    blue: () => paint('#2C5C8A', { rough: 0.42, emissive: '#040C14' }),
+    wax: () => paint('#D8A23C', { rough: 0.3, emissive: '#3A2408' }),
+    brolly: () => { const m = paint('#17181C', { rough: 0.7, emissive: '#050506', side: THREE.DoubleSide }); m.bumpMap = bump; m.bumpScale = 0.3; return m; },
+    rope: () => { const m = paint('#D0A24A', { rough: 0.6, emissive: '#241604' }); m.bumpMap = strung; m.bumpScale = 1.5; return m; },
+    stem: () => paint('#5C4432', { rough: 0.85, emissive: '#100A06' }),
+    leaf: () => paint('#5F6E45', { rough: 0.55, emissive: '#0C1006', side: THREE.DoubleSide }),
+    leafPale: () => paint('#AEB49A', { rough: 0.42, emissive: '#1A1C14', side: THREE.DoubleSide }),
+    leafRust: () => paint('#B05A2C', { rough: 0.6, emissive: '#200C04', side: THREE.DoubleSide }),
+    bronze: () => { const m = metal(paint('#A07A48', { rough: 0.4, metal: 0.45, emissive: '#1E1208' }), { bare: '#F0C888', grime: 0.65 }); return gleam(glowed(m), 0.55); },
+    copper: () => gleam(metal(paint('#C07A4C', { rough: 0.3, metal: 0.6, emissive: '#200E06' }), { bare: '#FFC8A0', grime: 0.5 }), 0.7),
     gut: cords('#E8D4A0'), nylon: cords('#F4F4F0'), hard: cords('#8AE8FF', '#2AA8E8'),
   };
   const made = new Map();
@@ -785,25 +847,28 @@ export function build(ctx) {
   diffuseColor.rgb *= 0.91 + 0.1 * noise(vec2(${along}, vInRoom.y) * 150.0) + 0.09 * noise(vec2(${along}, vInRoom.y) * 27.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.02, 0.012) * brushed, (1.0 - smoothstep(0.0255 - px, 0.0255 + px, ${off} + edge)) * (1.0 - chip));
 `;
-  const wallOf = (map, more, name) => {
+  const wallOf = (map, more, name, damp, marks) => {
     const m = paint('#FFFFFF', { rough: 0.7 });
     m.map = map;
-    m.bumpMap = bump;
-    m.bumpScale = 1.5;
+    if (lime) lime.lay(m, { damp, marks }); else { m.bumpMap = bump; m.bumpScale = 1.5; }
     return sunned(m, zone.court, { more, name });
   };
   // Where the coral, climbing past, has sprung its plaster off the laths; the cracks run out from there and from the coral.
   const SPRUNG = chipped(4.5, 0.62, 0.5, 0.7, 12, 38);
   const BROKEN = [SPRUNG];
   const CRACKS = [[4.5, 5.62, 0.5, 1.2], [3.65, 5.1, 4.3, 1.5], [4.3, 5.0, 5.2, 1.3], [4, 6.3, 1.9, 0.9], [2.95, 7.1, 1.0, 1.1], [2.6, 3.0, 5.6, 1.2], [2.7, 1.6, 0.2, 1.4], [2.75, 4.1, 0.6, 0.9], [6.6, 0.0, 1.7, 1.0]];
-  const frontMap = frontPicture(7.35, 8.9, CRACKS);
-  const nearMap = sidePicture(FX - BX, 3.92, false, 3, { cracks: [[2.2, 3.9, 4.9, 1.4], [5.1, 1.9, 4.2, 0.9]], tally: 5.0 });
-  const farMap = sidePicture(FX - BX, MID - GROUND, true, 5, { cracks: [[1.2, 2.2, 4.6, 1.1], [4.4, 0, 1.3, 0.8]] });
-  const frontWall = wallOf(frontMap, lined(`min(abs(vInRoom.y - ${f(GROUND + SERVE)}), abs(vInRoom.y - ${f(GROUND + OUT)})) + 9.0 * step(vInRoom.z, -${f(FAR)}) + 9.0 * step(-${f(NEAR)}, vInRoom.z)`, 'vInRoom.z'), 'front ');
+  const NEAR_CRACKS = [[2.2, 3.9, 4.9, 1.4], [5.1, 1.9, 4.2, 0.9]], FAR_CRACKS = [[1.2, 2.2, 4.6, 1.1], [4.4, 0, 1.3, 0.8]];
+  const frontMap = frontPicture(7.35, 8.9, CRACKS, !plain);
+  const nearMap = sidePicture(FX - BX, 3.92, false, 3, { cracks: NEAR_CRACKS, ground: !plain });
+  const farMap = sidePicture(FX - BX, MID - GROUND, true, 5, { cracks: FAR_CRACKS, ground: !plain });
+  const FOOT_DAMP = '0.13 + 0.34 * exp(-(vInRoom.y + 5.0) / 0.3) + 0.34 * smoothstep(0.54, 0.74, skin2.r)';      // where the wash has come away: along the foot, and in clouds
+  const frontWall = wallOf(frontMap, lined(`abs(vInRoom.y - ${f(GROUND + SERVE)}) + 9.0 * step(vInRoom.z, -${f(FAR)}) + 9.0 * step(-${f(NEAR)}, vInRoom.z)`, 'vInRoom.z'), 'front ', FOOT_DAMP + ' + 0.42 * exp(-pow((vInRoom.z + 3.05) / 0.7, 2.0)) * (0.5 + skin2.r) + 0.3 * smoothstep(2.4, 3.9, vInRoom.y)',
+    '(0.1 + 0.64 * exp(-pow((vInRoom.y + 3.5) / 0.95, 2.0)) * (0.4 + 0.6 * exp(-pow((vInRoom.z + 5.4) / 1.9, 2.0)))) * (1.0 - smoothstep(-1.2, -0.4, vInRoom.y))');
+  const SIDE_MARKS = '0.1 + 0.62 * exp(-(vInRoom.y + 5.0) / 1.3) * smoothstep(-4.4, 2.0, vInRoom.x)';
   const slope = `mix(${f(GROUND + OUTBY)}, ${f(GROUND + OUT)}, (vInRoom.x - ${f(BX)}) / ${f(FX - BX)})`;
   // The roundels under the gallery light the wall behind them.
-  const nearWall = wallOf(nearMap, lined(`abs(vInRoom.y - ${slope})`, 'vInRoom.x') + [-0.42, 1.02].map((x) => `{ vec3 to = vec3(${f(x)}, ${f(STEP - 0.3)}, -3.13) - vInRoom; float r2 = dot(to, to); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.66, 0.34) * 0.62 * max(to.z * -1.0, 0.0) * max(to.y, 0.0) / (r2 * r2 + 0.12); }`).join('\n'), 'near ');
-  const farWall = wallOf(farMap, lined('9.0', 'vInRoom.x'), 'far ');
+  const nearWall = wallOf(nearMap, lined('9.0', 'vInRoom.x') + [-0.42, 1.02].map((x) => `{ vec3 to = vec3(${f(x)}, ${f(STEP - 0.3)}, -3.13) - vInRoom; float r2 = dot(to, to); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.66, 0.34) * 0.62 * max(to.z * -1.0, 0.0) * max(to.y, 0.0) / (r2 * r2 + 0.12); }`).join('\n'), 'near ', FOOT_DAMP, SIDE_MARKS);
+  const farWall = wallOf(farMap, lined('9.0', 'vInRoom.x'), 'far ', FOOT_DAMP, SIDE_MARKS);
   cut(frontWall, [[0.5, GROUND], [FAR, GROUND], [FAR, LID], [WELL.d1, LID], [WELL.d1, ROOF.eave], [0.5, ROOF.eave]], BROKEN, (d, y) => at3(FX, y, d), (d, y) => [(d - 0.5) / 7.35, (y - GROUND) / 8.9], [-1, 0, 0]);
   const string = [[FLIGHT.x, STEP - 0.2], [BX - 0.08, STEP - 0.2 - ((STEP - MID) / FLIGHT.run) * (FLIGHT.x - BX + 0.08)]];    // the underside of the stair over the side wall
   cut(nearWall, [[BX - 0.08, GROUND], [FX, GROUND], [FX, -1.08], string[0], string[1]], [], (x, y) => at3(x, y, NEAR), (x, y) => [(FX - x) / (FX - BX), (y - GROUND) / 3.92], [0, 0, -1]);
@@ -915,13 +980,13 @@ export function build(ctx) {
   for (const [d, y] of [[4.42, 0.9], [4.29, 0.56], [4.55, 0.56]]) shipRoundel(C, 0.2, at3(WELL.x1 - 0.006, y, d), TOWARD.left, false);
   smudges.put(hollow, new THREE.PlaneGeometry(1.3, 1.6).rotateY(-Math.PI / 2), at3(FX + 0.0725, 0.64, 4.46));
   // It lies along the foot of the wall, a few flat pieces leaning where they slid down the tin, and dust with it.
-  fallen(C, [FX - 0.17, GROUND + FLOOR_UP, 4.5], [0.26, 1.0], 26, 5);
-  for (const [d, s, lean] of [[4.18, 0.13, 0.42], [4.62, 0.17, 0.3], [4.86, 0.09, 0.55]]) {
-    const edge = chipped(0, 0, s, s * 0.72, d * 7, 13), lay = (g) => g.rotateZ(0.5 * Math.sin(d * 9)).rotateX(-lean).rotateY(-Math.PI / 2), at = at3(FX - 0.085 - s * 0.66 * Math.sin(lean), GROUND + s * 0.62 * Math.cos(lean), d);
-    const slab = new THREE.Shape(edge.map(([u, v]) => new THREE.Vector2(u, v))), skin = new THREE.Shape(edge.map(([u, v]) => new THREE.Vector2(u * 0.95, v * 0.94)));
-    put(C.coat, lay(new THREE.ExtrudeGeometry(slab, { depth: 0.022, bevelEnabled: false })), at);
-    put(C.plaster, lay(new THREE.ShapeGeometry(skin).translate(0, 0, 0.0245)), at);
-    under.low.put(FX - 0.14, -d, 0.3, s * 2.9);
+  fallen(C, [FX - 0.19, GROUND + FLOOR_UP, 4.5], [0.3, 1.15], plain ? 26 : 70, 5, 0.034);
+  for (const [d, s, lean, off] of [[4.12, 0.06, 0.5, 0], [4.3, 0.085, 0.36, 0.01], [4.47, 0.05, 0.9, 0.08], [4.66, 0.1, 0.3, 0], [4.83, 0.062, 0.62, 0.02], [4.58, 0.07, 1.35, 0.17]]) {
+    const edge = chipped(0, 0, s, s * 0.62, d * 7, 17), lay = (g) => g.rotateZ(2.5 * Math.sin(d * 9)).rotateX(-lean).rotateY(-Math.PI / 2 + 0.3 * Math.sin(d * 5)), at = at3(FX - 0.085 - off - s * 0.62 * Math.sin(lean), GROUND + 0.012 + s * 0.55 * Math.cos(lean), d);
+    const flat = (k) => new THREE.Shape(edge.map(([u, v], i) => new THREE.Vector2(u * (k + 0.05 * scatter(i * 3 + d)), v * (k + 0.05 * scatter(i * 5 + d)))));
+    put(C.coat, lay(new THREE.ExtrudeGeometry(flat(0.97), { depth: 0.016, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 1 })), at);
+    put(C.plaster, lay(new THREE.ExtrudeGeometry(flat(0.88), { depth: 0.003, bevelEnabled: false }).translate(0, 0, 0.02)), at);
+    under.low.put(FX - 0.13 - off, -d, 0.26, s * 3);
   }
   const dusty = basic('#FFFFFF', { opacity: 0.34, depthWrite: false });
   dusty.map = canvasTex(128, 128, (pen, w, h) => {
@@ -930,45 +995,130 @@ export function build(ctx) {
   });
   smudges.put(dusty, new THREE.PlaneGeometry(0.62, 1.7).rotateX(-Math.PI / 2), at3(FX - 0.3, GROUND + FLOOR_UP + 0.003, 4.5));
 
-  // The tin: sheets of dented metal, a red batten along its top.
-  const dented = canvasTex(1024, 80, (pen, w, h) => {
-    const g = pen.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#8C2A1C');
-    g.addColorStop(1, '#5E1C14');
-    pen.fillStyle = g;
-    pen.fillRect(0, 0, w, h);
-    for (let k = 0; k < 300; k += 1) {
-      pen.fillStyle = [rgb(30, 14, 10, 0.5), rgb(212, 120, 84, 0.28), rgb(196, 176, 150, 0.5)][k % 3];
-      pen.beginPath();
-      const s = 1 + scatter(k * 7) ** 2 * 4;
-      pen.ellipse(scatter(k * 3.1) * w, scatter(k * 5.3) * h, s * (1 + scatter(k) * 2), s * 0.6, scatter(k * 2) - 0.5, 0, TAU);
-      pen.fill();
+  // The tin: eight sheets of painted metal, buckled by a thousand low drives, each screwed down at its corners and
+  // lapped over the next; along their top a bevelled red batten, and red battens for the lines out of court.
+  const sheet = paint('#FFFFFF', { rough: 0.3, metal: 0.25 });
+  sheet.map = sheet.bumpMap = tinPicture();
+  sheet.bumpScale = 0.8;
+  const tin = gleam(sheet, 0.35, false);
+  lay(tin, 'court');
+  const SHEETS = 8, sheetW = (FAR - NEAR) / SHEETS, sheetH = TIN - 0.045;
+  for (let k = 0; k < SHEETS; k += 1) {
+    const g = new THREE.PlaneGeometry(sheetW + 0.012, sheetH, plain ? 1 : 9, plain ? 1 : 5), p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i += 1) {
+      const x = p.getX(i), y = p.getY(i), rim = Math.min(1, (sheetW / 2 - Math.abs(x)) * 14) * Math.min(1, (sheetH / 2 - Math.abs(y)) * 14);
+      p.setZ(i, (k % 2) * 0.0022 + rim * 0.011 * Math.sin(x * 9 + k * 2.1) * Math.sin(y * 11 + k * 1.3) + rim * 0.007 * Math.sin(x * 23 + k * 5));
+      uv.setXY(i, (k + uv.getX(i)) / 3, uv.getY(i));
     }
-    for (let k = 0; k <= 8; k += 1) {
-      pen.fillStyle = rgb(24, 8, 6, 0.8);
-      pen.fillRect((k / 8) * w - 1.5, 0, 3, h);
-      pen.fillStyle = rgb(230, 130, 90, 0.4);
-      pen.fillRect((k / 8) * w + 2, 0, 1.5, h);
+    g.computeVertexNormals();
+    put(tin, g.rotateY(-Math.PI / 2), at3(FX - 0.032, GROUND + sheetH / 2, NEAR + (k + 0.5) * sheetW));
+    for (const u of [-0.45, 0.45]) for (const y of [0.05, sheetH - 0.045]) turned(C.brass, [[0, 0.006], [0.007, 0.004], [0.0095, 0]], at3(FX - 0.034, GROUND + y, NEAR + (k + 0.5 + u) * sheetW), [0, 0, Math.PI / 2], 8);
+  }
+  // A batten of painted oak from a to b, `high` by `proud`, standing on a wall that faces `yaw`.
+  const batten = (a, b, high, proud, yaw, slope = 0) => {
+    const long = Math.hypot(...a.map((v, i) => v - b[i])), B = maker(pile, new THREE.Matrix4().makeRotationY(yaw).setPosition(...a.map((v, i) => (v + b[i]) / 2)));
+    const n = Math.max(1, Math.round(long / 1.8));
+    for (let k = 0; k < n; k += 1) {
+      const u = ((k + 0.5) / n - 0.5) * long;
+      B.box(C.batten, long / n - 0.003, high, proud, [u * Math.cos(slope), u * Math.sin(slope), proud / 2], [0, 0, slope], Math.min(proud, high) * 0.36);
+      for (const e of [-0.44, 0, 0.44]) { const v = u + (e * long) / n; B.turned(C.brass, [[0.0078, 0], [0.006, 0.0026], [0, 0.0032]], [v * Math.cos(slope), v * Math.sin(slope), proud - 0.0004], [Math.PI / 2, 0, 0], 8); }
     }
-  });
-  const sheet = paint('#FFFFFF', { rough: 0.32, metal: 0.1 });
-  sheet.map = sheet.bumpMap = dented;
-  put(lay(sheet, 'court'), new THREE.PlaneGeometry(FAR - NEAR, TIN - 0.05).rotateY(-Math.PI / 2), at3(FX - 0.03, GROUND + (TIN - 0.05) / 2, (NEAR + FAR) / 2));
-  bar(C.red, at3(FX - 0.028, GROUND + TIN - 0.028, NEAR), at3(FX - 0.028, GROUND + TIN - 0.028, FAR), 0.032);
-  for (let k = 0; k <= 8; k += 1) turned(C.brass, [[0, 0.008], [0.009, 0.005], [0.012, 0]], at3(FX - 0.032, GROUND + 0.05, NEAR + 0.12 + (k * 5.56) / 8), [0, 0, Math.PI / 2]);
+  };
+  batten(at3(FX, GROUND + TIN - 0.026, NEAR), at3(FX, GROUND + TIN - 0.026, FAR), 0.056, 0.058, TOWARD.left);
+  batten(at3(FX, GROUND + OUT, 3.62), at3(FX, GROUND + OUT, FAR), 0.05, 0.022, TOWARD.left);
+  batten(at3(FX, GROUND + OUT, NEAR), at3(FX, GROUND + OUT, 2.98), 0.05, 0.022, TOWARD.left);
+  // Down the side wall it slopes as the stair over it does, clear of the coral and stopped under the gallery's beam.
+  {
+    const y = (x) => GROUND + OUTBY + ((OUT - OUTBY) * (x - BX)) / (FX - BX), lean = Math.atan((OUT - OUTBY) / (FX - BX));
+    batten(at3(2.02, y(2.02), NEAR), at3(BX + 0.02, y(BX + 0.02), NEAR), 0.05, 0.022, TOWARD.back, -lean);
+  }
+  // A kicking board along the foot of either side wall, scraped by nine hundred years of shoes.
+  for (const [d, yaw, x0] of [[NEAR, TOWARD.back, 1.0], [FAR, TOWARD.door, FX - 0.04]]) maker(pile, new THREE.Matrix4().makeRotationY(yaw).setPosition(...at3((BX + x0) / 2, GROUND + 0.05, d))).box(C.oak, x0 - BX, 0.1, 0.018, [0, 0, 0.009], undefined, 0.006);
+  // Cracks, each a dark thread with a pale lip where the wash has lifted along it, branching as it goes. `to(u, v, z)` a
+  // point of the wall z before its face; [u, v, bearing, long] as the pictures have them, up from the wall's foot.
+  const cracked = (to, list, seed) => {
+    const thread = (m, line, wide, off, z) => {
+      const pos = [], uv = [];
+      for (let k = 0; k + 1 < line.length; k += 1) {
+        const [p, q] = [line[k], line[k + 1]], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, n = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l], w = (i) => wide * (1 - i / line.length) * (0.6 + 0.8 * scatter(seed + i * 3.1 + p[0]));
+        const at = ([u, v], s) => to(u + n[0] * s + off, v + n[1] * s - off, z);
+        const [w0, w1] = [w(k), k + 2 === line.length ? 0.0001 : w(k + 1)];
+        for (const c of [at(p, -w0), at(q, -w1), at(q, w1), at(p, -w0), at(q, w1), at(p, w0)]) { pos.push(...c); uv.push(0, 0); }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.computeVertexNormals();
+      const face = new THREE.Vector3(...to(0, 0, 1)).sub(new THREE.Vector3(...to(0, 0, 0)));
+      if (new THREE.Vector3().fromBufferAttribute(g.attributes.normal, 0).dot(face) < 0) { for (let i = 0; i < pos.length; i += 9) for (let j = 0; j < 3; j += 1) [pos[i + 3 + j], pos[i + 6 + j]] = [pos[i + 6 + j], pos[i + 3 + j]]; g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); }
+      put(m, g, [0, 0, 0]);
+    };
+    const run = (u, v, a, n, wide, s) => {
+      const line = [[u, v]];
+      for (let j = 0; j < n; j += 1) {
+        u += Math.cos(a) * 0.045;
+        v += Math.sin(a) * 0.045;
+        line.push([u, v]);
+        a += (scatter(s + j * 3.3) - 0.5) * 1.15;
+        if (n > 9 && scatter(s + j * 7.7) > 0.86) run(u, v, a + (scatter(j + s) > 0.5 ? 0.8 : -0.8), Math.floor(n * 0.42), wide * 0.6, s + 40 + j);
+      }
+      thread(C.coat, line, wide * 1.5, 0.0012, 0.0008);
+      thread(C.hair, line, wide, 0, 0.0014);
+    };
+    for (const [u, v, a, long] of list) run(u, v, a, Math.round(long / 0.045), 0.0021, seed + u * 91 + v * 37);
+  };
+  if (!plain) {
+    cracked((d, y, z) => at3(FX - z, GROUND + y, d + 0.5), CRACKS, 1);
+    cracked((x, y, z) => at3(FX - x, GROUND + y, NEAR + z), NEAR_CRACKS, 3);
+    cracked((x, y, z) => at3(BX + x, GROUND + y, FAR - z), FAR_CRACKS, 5);
+    // Somebody's reckoning, by the door.
+    put(C.pencil, new THREE.PlaneGeometry(0.62, 0.242).rotateY(Math.PI), at3(-2.75, GROUND + 1.55, NEAR + 0.003));
+  }
+  // Along the wall under the balcony what the club has to say for itself, painted large and long ago.
+  put(C.motto, new THREE.PlaneGeometry(5.3, 0.42), at3(-0.87, GROUND + 1.5, FAR - 0.0024));
+  // The iron plates of the rods that tie the walls together, a star of ribs on each and a great square nut.
+  const tie = (at, yaw) => {
+    const F = maker(pile, new THREE.Matrix4().makeRotationY(yaw).setPosition(...at));
+    F.turned(C.iron, [[0.115, 0], [0.115, 0.01], [0.1, 0.016], [0.05, 0.02], [0.036, 0.034], [0, 0.034]], [0, 0, 0], [Math.PI / 2, 0, 0], 28);
+    for (let k = 0; k < 4; k += 1) F.box(C.iron, 0.2, 0.017, 0.016, [0, 0, 0.018], [0, 0, (k * Math.PI) / 4 + 0.2], 0.004);
+    F.box(C.steel, 0.04, 0.04, 0.026, [0, 0, 0.045], [0, 0, 0.4], 0.005);
+    F.turned(C.steel, [[0.013, 0], [0.013, 0.014], [0, 0.017]], [0, 0, 0.056], [Math.PI / 2, 0, 0], 12);
+  };
+  for (const x of [-2.9, -0.4, 1.6]) tie(at3(x, MID - 0.36, FAR), TOWARD.door);
+  for (const [x, y] of [[-2.2, GROUND + 2.12], [0.5, GROUND + 2.12]]) tie(at3(x, y, NEAR), TOWARD.back);
+  // Air for the boards: a brass grille let into the far wall's foot.
+  {
+    const F = maker(pile, new THREE.Matrix4().setPosition(...at3(1.35, GROUND + 0.27, FAR)));
+    F.box(C.black, 0.44, 0.16, 0.004, [0, 0, 0.002]);
+    for (const [w, h, x, y] of [[0.5, 0.026, 0, 0.092], [0.5, 0.026, 0, -0.092], [0.026, 0.16, -0.237, 0], [0.026, 0.16, 0.237, 0]]) F.box(C.brass, w, h, 0.012, [x, y, 0.006], undefined, 0.004);
+    for (let k = 0; k < 15; k += 1) F.box(C.brass, 0.011, 0.162, 0.006, [-0.204 + k * 0.029, 0, 0.006], [0, 0.5, 0]);
+    for (const x of [-1, 1]) for (const y of [-1, 1]) F.turned(C.steel, [[0.005, 0], [0, 0.003]], [x * 0.237, y * 0.092, 0.012], [Math.PI / 2, 0, 0], 8);
+  }
 
   // The court's floor, sprung maple under nine hundred years of polish. It mirrors the court: what a
   // look off it meets is worked out from the room's own shape, so the mirror needs no second drawing.
   const maple = paint('#FFFFFF', { rough: 0.8 });       // its gloss is worked out below, not by the lamps
   maple.map = oakBoards;
   const courtFloor = sunned(maple, zone.court, {
-    name: 'floor ', uniforms: { frontMap: { value: frontMap }, nearMap: { value: nearMap }, farMap: { value: farMap } }, funcs: SEEN, more: `
+    name: 'floor ', uniforms: { frontMap: { value: frontMap }, nearMap: { value: nearMap }, farMap: { value: farMap }, ...(lime ? { marksTile: lime.tiles.marksTile } : {}) }, funcs: (lime ? 'uniform sampler2D marksTile;\n' : '') + SEEN, more: `
   float polish = 0.78 + 0.22 * noise(vInRoom.xz * 2.3) - 0.3 * smoothstep(0.55, 0.85, noise(vInRoom.xz * vec2(1.3, 1.9) + 4.0));
   vec3 toBall = ballAt - vInRoom;
   float near2 = max(dot(toBall, toBall), 6e-4);
   if (toBall.y > 0.0) diffuseColor.rgb *= 1.0 - min(0.8, 0.62 / (1.0 + 2.2 * toBall.y) * exp(-dot(toBall.xz, toBall.xz) / (0.0011 + 0.004 * toBall.y)));
-  // Its red lines, worn thinnest where feet turn.
   vec2 at = vInRoom.xz;
+${lime ? `  {
+    // Each strip's own seam, its arris rubbed; then the ball's marks and the soles', most where the game is played from.
+    float across = fwidth(at.y), seam = abs(fract(-at.y / ${f(2.28 / mapleStrips)} + 0.5) - 0.5) * ${f(2.28 / mapleStrips)}, near3 = 1.0 - smoothstep(0.002, 0.012, across);
+    diffuseColor.rgb *= 1.0 - 0.6 * near3 * (1.0 - smoothstep(0.0005, 0.0011 + across, seam));
+    diffuseColor.rgb *= 1.0 + 0.16 * near3 * (1.0 - smoothstep(0.0, 0.002, abs(seam - 0.0026)));
+    float trod = 0.34 + 0.6 * exp(-dot(at - vec2(${f(SHORT)}, -5.3), at - vec2(${f(SHORT)}, -5.3)) / 3.2);
+    vec3 m1 = texture2D(marksTile, at / 1.9 + 0.2).rgb, m2 = texture2D(marksTile, mat2(0.6, 0.8, -0.8, 0.6) * at / 2.7).rgb;
+    float on1 = smoothstep(m1.g - 0.05, m1.g + 0.05, trod), on2 = smoothstep(m2.g - 0.05, m2.g + 0.05, trod);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.03, 0.024, 0.022), 0.55 * max(m1.r * on1, m2.r * on2));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.46, 0.3), 0.4 * max(m1.b * on1, m2.b * on2));
+    polish -= 0.3 * max(m1.b * on1, m2.b * on2);
+  }` : ''}
+  // Its red lines, worn thinnest where feet turn.
   float worn = 0.74 + 0.26 * noise(at * 23.0) - 0.45 * smoothstep(0.6, 0.8, noise(at * 5.0));
   float px = fwidth(at.x) + fwidth(at.y);
   float mid = at.y + ${f((NEAR + FAR) / 2)};
@@ -1060,7 +1210,7 @@ export function build(ctx) {
 
   // Three lamps in cages under the lid, green enamel over white.
   const caged = (m, [x, y, z], drop, k = 1) => {
-    const { bar, turned, bent } = maker(pile, null, 0.0044);
+    const { bar, turned, bent } = maker(pile, null, 0.0014);
     bar(m.iron, [x, y + 0.12 * k, z], [x, y + drop, z], 0.011);
     turned(m.brass, [[0.03, 0.17], [0.036, 0.13], [0.036, 0.08], [0.028, 0.06]].map(([r, h]) => [r * k, h * k]), [x, y, z]);
     turned(m.enamel, [[0.03, 0.135], [0.07, 0.125], [0.17, 0.07], [0.235, 0.005], [0.243, -0.004]].map(([r, h]) => [r * k, h * k]), [x, y, z]);
@@ -1068,9 +1218,9 @@ export function build(ctx) {
     put(bulb, globe(0.052 * k), [x, y - 0.005, z], [0, 0, 0], [1, 1.25, 1]);
     for (let j = 0; j < 5; j += 1) {
       const a = (j / 5) * TAU + x, at = (r, dy) => [x + Math.cos(a) * r * k, y + dy * k, z + Math.sin(a) * r * k];
-      bent(m.iron, [at(0.2, 0.034), at(0.15, -0.03), at(0.11, -0.12), at(0.012, -0.155)], 0.0042 * k, 4, false, 3);
+      bent(m.iron, [at(0.2, 0.034), at(0.15, -0.03), at(0.11, -0.12), at(0.012, -0.155)], 0.0042 * k, 9, false, 6);
     }
-    for (const [r, dy] of [[0.143, -0.03]]) put(m.iron, hoop(r * k, 0.004 * k, TAU, 0.0032).rotateX(Math.PI / 2), [x, y + dy * k, z]);
+    for (const [r, dy] of [[0.143, -0.03]]) put(m.iron, hoop(r * k, 0.004 * k, TAU, 0.0008).rotateX(Math.PI / 2), [x, y + dy * k, z]);
     turned(m.brass, [[0.02, 0.04], [0.02, 0.118]].map(([r, h]) => [r * k, h * k]), [x, y, z], undefined, 8);
   };
   for (const at of COURT_LAMPS) { caged(C, at, LID - at[1]); turned(C.brass, [[0.07, 0], [0.066, -0.02], [0.02, -0.035], [0, -0.035]].reverse(), [at[0], LID, at[2]]); }
@@ -1115,7 +1265,6 @@ export function build(ctx) {
   G.oak.side = THREE.DoubleSide;
   const round = (r, y0) => [at3(WINDOW.x + r, y0, WELL.d1 - 0.02), at3(WINDOW.x + r, 1.5, WELL.d1 - 0.02), ...Array.from({ length: 15 }, (_, k) => at3(WINDOW.x + Math.cos((k / 14) * Math.PI) * r, WINDOW.spring + Math.sin((k / 14) * Math.PI) * r, WELL.d1 - 0.02)), at3(WINDOW.x - r, 1.5, WELL.d1 - 0.02), at3(WINDOW.x - r, y0, WELL.d1 - 0.02)];
   far.bent(G.oak, round(WINDOW.half + 0.07, WINDOW.sill), 0.06, 30);
-  far.bent(G.oakDark, round(WINDOW.half + 0.16, WINDOW.sill), 0.035, 28);
   box(G.oak, WINDOW.half * 2 + 0.5, 0.07, 0.2, at3(WINDOW.x, WINDOW.sill - 0.035, WELL.d1 - 0.08), undefined, 0.014);
   box(G.oakDark, WINDOW.half * 2 + 0.36, 0.09, 0.09, at3(WINDOW.x, WINDOW.sill - 0.115, WELL.d1 - 0.045), undefined, 0.02);
   // Its glass, and its iron.
@@ -1145,7 +1294,18 @@ export function build(ctx) {
   for (let k = 0; k < 18; k += 1) far.box(G.oakDark, 0.1, 0.07, 0.05, at3(WELL.x0 + 0.2 + k * 0.388, LID + 0.205, WELL.d1 - 0.14));
   far.box(G.oak, 0.03, 0.24, WELL.d1 - HEAD, at3(WELL.x0 + 0.015, LID + 0.12, 3.28), undefined, 0.008);
   // Between the beam and the sill, a row of the ship's own roundels, set in where nobody could say who set them.
-  for (let k = 0; k < 7; k += 1) shipRoundel(G, 0.2, at3(ROOF.mid + (k - 3) * 0.72, 0.05, WELL.d1 - 0.004), TOWARD.door, false);
+  for (let k = 0; k < 7; k += 1) if (k !== 5) shipRoundel(G, 0.2, at3(ROOF.mid + (k - 3) * 0.72, 0.05, WELL.d1 - 0.004), TOWARD.door, false);
+  // One has gone out, and hangs by its wire out of its hole.
+  {
+    const x = ROOF.mid + 2 * 0.72, F = maker(pile, new THREE.Matrix4().setPosition(...at3(x, 0.05, WELL.d1 - 0.004)), 0.002);
+    F.turned(G.black, [[0.1, 0.001], [0, 0.0012]], [0, 0, 0], [Math.PI / 2, 0, 0]);
+    F.turned(G.brass, [[0.1, 0], [0.112, 0.006], [0.104, 0.014], [0.096, 0.004]], [0, 0, 0], [Math.PI / 2, 0, 0]);
+    F.bent(G.black, [[-0.02, 0.03, 0.002], [-0.03, 0.0, 0.05], [0.0, -0.06, 0.06], [0.015, -0.13, 0.045]], 0.0045, 16, false, 6);
+    F.bent(G.copper, [[0.03, 0.02, 0.002], [0.045, -0.02, 0.04], [0.03, -0.08, 0.05], [0.02, -0.13, 0.045]], 0.0035, 16, false, 6);
+    const { frame, lens: glass } = roundel(0.2, 0.018), tipped = [0.16, 0, 0.42];
+    F.put(G.fins, frame, [0.02, -0.19, 0.03], tipped);
+    F.put(G.hide, glass, [0.02, -0.19, 0.032], tipped);
+  }
 
   // The roof: iron bars on two trusses, old glass between them, the sky over it.
   const roofGlass = outLook('roof', `
@@ -1183,12 +1343,22 @@ export function build(ctx) {
     }
     far.bar(G.iron, at3(WELL.x0 + 0.1, ROOF.eave + 0.02, d), at3(FX - 0.02, ROOF.eave + 0.02, d), 0.016);
     far.bar(G.iron, at3(ROOF.mid, ROOF.eave, d), at3(ROOF.mid, ROOF.ridge - 0.1, d), 0.014);
+    // Cast scrolls in the angle of each brace, brass collars where the rods meet the rafters, a pendant from the king rod.
+    for (const s of [-1, 1]) {
+      const w = s > 0 ? FX : WELL.x0, spot = (out, y) => at3(w - s * out, ROOF.eave + y, d);
+      for (const [out, y, r] of [[0.17, -0.2, 0.082], [0.36, -0.03, 0.062], [0.09, -0.4, 0.045]]) put(G.iron, hoop(r, 0.008, TAU, 0.002), spot(out, y));
+      far.bent(G.iron, [spot(0.06, -0.72), spot(0.16, -0.62), spot(0.18, -0.48), spot(0.1, -0.46), spot(0.09, -0.54)], 0.007, 14);
+      const x = ROOF.mid + s * 1.75;
+      far.turned(G.brass, [[0.022, -0.03], [0.03, -0.02], [0.03, 0.02], [0.022, 0.03]], at3(x, roofAt(x) - 0.12, d), [0, 0, s * 0.9]);
+      for (const v of [0.16, 0.34, 0.66, 0.84]) far.turned(G.brass, [[0.015, 0], [0.012, 0.007], [0, 0.011]], roofSpot(s, v, d, 0.136), [Math.PI, 0, -s * lean], 8);
+    }
+    far.turned(G.brass, [[0.016, 0.02], [0.034, 0.0], [0.045, -0.04], [0.036, -0.08], [0.014, -0.1], [0.024, -0.125], [0.012, -0.16], [0, -0.2]].reverse(), at3(ROOF.mid, ROOF.eave - 0.02, d));
     far.turned(G.brass, [[0.016, -0.14], [0.034, -0.12], [0.034, -0.07], [0.022, -0.04], [0.022, 0.04], [0.034, 0.07], [0.034, 0.12], [0.016, 0.14]], at3(ROOF.mid, ROOF.eave + 0.02, d), [0, 0, Math.PI / 2]);
     put(G.iron, hoop(0.16, 0.014, TAU, HIGH_UP), at3(ROOF.mid, ROOF.eave + 0.42, d));
   }
 
   // On the left wall the honours board, a roundel beside it and a row of small ones over it.
-  const framed = (m, map, w, h, at, yaw, { mat = null, bevel = 0.06, glow = '#2A1A0C', rough = 0.35, where }) => {
+  const framed = (m, map, w, h, at, yaw, { mat = null, bevel = 0.06, glow = '#2A1A0C', rough = 0.35, where, proud = 0.045 }) => {
     const F = maker(pile, new THREE.Matrix4().makeRotationY(yaw).setPosition(...at));
     const face = paint('#FFFFFF', { rough, emissive: glow });
     face.map = face.emissiveMap = map;
@@ -1197,16 +1367,39 @@ export function build(ctx) {
     for (let i = 0; i < 4; i += 1) plate.attributes.uv.setXY(i, uv[0] + uv[2] * plate.attributes.uv.getX(i), uv[1] + uv[3] * plate.attributes.uv.getY(i));
     F.put(where ?? lay(face, m === G ? 'gallery' : m === C ? 'court' : m === L ? 'lane' : 'club'), plate, [0, 0, 0.014]);
     for (const s of [-1, 1]) {
-      F.box(m.oakRed, bevel, h + bevel * 2, 0.045, [s * (w / 2 + bevel / 2), 0, 0.022], undefined, 0.012);
-      F.box(m.oakRed, w, bevel, 0.045, [0, s * (h / 2 + bevel / 2), 0.022], undefined, 0.012);
+      F.box(m.oakRed, bevel, h + bevel * 2, proud, [s * (w / 2 + bevel / 2), 0, proud / 2], undefined, 0.012);
+      F.box(m.oakRed, w, bevel, proud, [0, s * (h / 2 + bevel / 2), proud / 2], undefined, 0.012);
+      F.box(m.brass, 0.005, h + 0.004, 0.006, [s * (w / 2 - 0.0015), 0, 0.017]);
+      F.box(m.brass, w + 0.004, 0.005, 0.006, [0, s * (h / 2 - 0.0015), 0.017]);
       if (w < 1) continue;
       F.box(m.brass, 0.008, h, 0.012, [s * (w / 2 - 0.004), 0, 0.02]);
       F.box(m.brass, w, 0.008, 0.012, [0, s * (h / 2 - 0.004), 0.02]);
     }
   };
-  behind(WELL.x0 + 0.006, 1.5, 3.45, 2.5, 2.0, TOWARD.right);
-  framed(G, honoursPicture(), 1.96, 1.47, at3(WELL.x0, 1.6, 3.42), TOWARD.right, { bevel: 0.1, glow: '#4A3018' });
-  shipRoundel(G, 0.4, at3(WELL.x0 + 0.004, 1.6, 2.08), TOWARD.right);
+  behind(WELL.x0 + 0.006, 1.2, 3.52, 3.3, 2.7, TOWARD.right);
+  {
+    const gilt = paint('#FFFFFF', { rough: 0.3, emissive: '#6A5228' });
+    gilt.map = gilt.emissiveMap = gilt.bumpMap = honoursPicture();
+    gilt.bumpScale = 1.4;
+    const F = maker(pile, new THREE.Matrix4().makeRotationY(TOWARD.right).setPosition(...at3(WELL.x0 + 0.004, 0.2, 3.52)));
+    honours(F, G, lay(gleam(gilt, 0.25, false), 'gallery'));
+    for (const x of [-0.62, 0.62]) pictureLamp(F, G, bulb, x, 1.93, 0.17);
+    // In the break of its pediment two gilt rackets crossed, and the ball.
+    for (const s of [-1, 1]) racketOf(maker(pile, new THREE.Matrix4().makeRotationY(TOWARD.right).setPosition(...at3(WELL.x0 + 0.004, 0.2, 3.52)).multiply(new THREE.Matrix4().makeRotationZ(s * 0.62).setPosition(0, 2.08, 0.07 + s * 0.012)).multiply(new THREE.Matrix4().makeScale(0.8, 0.8, 0.8))), G, { a: 0.075, b: 0.095, shaft: 0.16, wood: 'brass', r: 0.0095, grip: 'brass', gut: 'gut', whip: 'brass', collar: 'brass' });
+    F.put(G.brass, globe(0.045, 0.0005), [0, 2.11, 0.115]);
+    // Two cups that have been stood on its shelf and never moved again.
+    for (const [x, k] of [[-1.225, 0.8], [1.225, 0.62]]) { F.turned(G.black, [[0.05, 0], [0.05, 0.03], [0.036, 0.04]].map(([r, y]) => [r * k, y * k]), [x, 0.128, 0.098]); F.turned(G.silver, [[0.034, 0.04], [0.014, 0.06], [0.01, 0.09], [0.02, 0.1], [0.045, 0.135], [0.058, 0.18], [0.057, 0.22], [0.064, 0.24], [0.055, 0.236], [0.05, 0.18], [0, 0.14]].map(([r, y]) => [r * k, y * k]), [x, 0.128, 0.098]); for (const s of [-1, 1]) F.bent(G.silver, [[0.055, 0.215], [0.088, 0.224], [0.092, 0.185], [0.05, 0.15]].map(([u, y]) => [x + s * u * k, 0.128 + y * k, 0.098]), 0.004 * k, 14, false, 7); }
+  }
+  // About the great window a surround of old stone, a circle of the ship's own cut in its key, and a banner beside it.
+  {
+    const F = maker(pile, new THREE.Matrix4().setPosition(...at3(0, 0, WELL.d1)), 0.002);
+    voussoirs(F, G, WINDOW.x, WINDOW.spring, WINDOW.half + 0.12, 17, 0.075);
+    for (const s of [-1, 1]) quoins(F, G, WINDOW.x + s * (WINDOW.half + 0.12), WINDOW.sill, WINDOW.spring, s, 0.075);
+    const cloth = paint('#FFFFFF', { rough: 0.92, side: THREE.DoubleSide, emissive: '#0A1210' });
+    cloth.map = cloth.bumpMap = bannerPicture();
+    banner(maker(pile, new THREE.Matrix4().setPosition(...at3(-4.2, 2.62, WELL.d1)), 0.0012), G, lay(cloth, 'gallery'), 0.42, 1.62);
+    behind(-4.18, 1.8, WELL.d1 - 0.004, 0.72, 2.3, 0);
+  }
   for (const d of [2.5, 2.98, 3.32, 4.2, 4.66]) shipRoundel(G, 0.2, at3(WELL.x0 + 0.004, 3.35, d), TOWARD.right, false);
 
   ///////////////
@@ -1219,6 +1412,12 @@ export function build(ctx) {
   for (const s of [-1, 1]) put(G.oakDark, panel(FRONT, c.t).rotateY((-s * Math.PI) / 2), at3((s * c.w) / 2, c.t / 2, FRONT / 2));
   put(G.oakDark, panel(c.w, FRONT).rotateX(Math.PI / 2), at3(0, c.t, FRONT / 2));
   boardsAt(G.boards, -c.w / 2, c.w / 2, 0, face, FLOOR_UP, true);
+  {
+    const T = maker(pile, new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(...at3(c.w / 2, 0, FRONT / 2)));
+    for (const [y, h] of [[0.56, 0.72], [1.55, 1.02]]) T.fielded(G.oak, FRONT - 0.12, h, [0, y, 0.001], undefined, 0.045, 0.014);
+    T.box(G.oakDark, FRONT, 0.13, 0.016, [0, 0.065, 0.008], undefined, 0.005);
+    T.box(G.brass, 0.012, 1.1, 0.016, [-FRONT / 2 + 0.012, 1.1, 0.008], undefined, 0.004);
+  }
   // The wall the door is in is no straight one: it turns aside at both ends to clear the corridors
   // behind. Each length of it runs from one [x, d] to the next, right to left as one faces the door.
   const length = (a, b, draw) => {
@@ -1313,6 +1512,15 @@ export function build(ctx) {
   bent(G.oak, along(BOW.r + 0.02, -0.03), 0.038, 26);
   bent(G.oakDark, along(BOW.r + 0.015, -0.25), 0.03, 22);
   bent(G.brass, along(BOW.r + 0.018, -0.14), 0.009, 20);
+  // Going down with the stair, three engraved plates: the ball, by those who studied it.
+  {
+    const plates = ballsPicture();
+    [[-2.18, 0], [-2.74, 1], [-3.3, 2]].forEach(([x, k]) => {
+      const y = down(x) + 1.62;
+      if (x > CANT[0]) framed(G, plates, 0.34, 0.44, at3(x, y, HEAD + 0.03), TOWARD.back, { mat: [k / 3, 0, 1 / 3, 1], bevel: 0.032, glow: '#2A2014', rough: 0.25, proud: 0.034 });
+      else framed(G, plates, 0.34, 0.44, at3(-3.62, down(-3.62) + 1.36, HEAD + 0.014), TOWARD.back, { mat: [k / 3, 0, 1 / 3, 1], bevel: 0.032, glow: '#2A2014', rough: 0.25, proud: 0.034 });
+    });
+  }
   // How it is held up: joists under its boards, from a plate along the wall out to its rim; under them a beam;
   // and under that three iron brackets, each on a plate bolted through the wall.
   const SOFFIT = STEP - 0.28, bowAt = (x, r = BOW.r) => BOW.d + Math.sqrt(r * r - (x - BOW.x) ** 2);
@@ -1348,7 +1556,7 @@ export function build(ctx) {
   // Its rail: turned balusters, a moulded oak handrail with a brass line let into it, a fat newel at the stair's head.
   const railR = BOW.r - 0.04;
   const railLine = bow(railR, FX - 0.01, -1.76, 62);
-  const T5 = maker(pile, null, 0.0036);
+  const T5 = maker(pile, null, 0.0015);
   let went = 0;
   for (let k = 1; k < railLine.length; k += 1) {
     went += Math.hypot(railLine[k][0] - railLine[k - 1][0], railLine[k][1] - railLine[k - 1][1]);
@@ -1362,9 +1570,9 @@ export function build(ctx) {
   bent(G.oakDark, railPath(0.05), 0.026, 16);
   const newel = (m, x, y, d, tall = 1.12, k = 1) => {
     box(m.oak, 0.1 * k, tall * 0.42, 0.1 * k, at3(x, y + tall * 0.21, d), undefined, 0.014);
-    turned(m.oak, [[0.05, 0], [0.028, 0.12], [0.044, 0.24], [0.03, 0.36], [0.05, 0.4]].map(([r, h]) => [r * k, h]), at3(x, y + tall * 0.42, d));
+    turned(m.oak, [[0.05, 0], [0.036, 0.012], [0.044, 0.028], [0.044, 0.036], [0.027, 0.06], [0.03, 0.1], [0.042, 0.18], [0.046, 0.23], [0.041, 0.28], [0.028, 0.345], [0.042, 0.362], [0.042, 0.372], [0.034, 0.382], [0.05, 0.4]].map(([r, h]) => [r * k, h]), at3(x, y + tall * 0.42, d));
     box(m.oak, 0.1 * k, tall * 0.2, 0.1 * k, at3(x, y + tall * 0.42 + 0.4 + tall * 0.1, d), undefined, 0.014);
-    maker(pile, null, m === G ? 0.0012 : NEARBY).turned(m.brass, [[0.05, 0], [0.03, 0.022], [0.048, 0.065], [0.036, 0.1], [0, 0.118]].map(([r, h]) => [r * k, h * k]), at3(x, y + tall * 0.62 + 0.4, d));
+    maker(pile, null, 0.0007).turned(m.brass, knob(0.047).map(([r, h]) => [r * k, h * k]), at3(x, y + tall * 0.62 + 0.4, d));
   };
   newel(G, FLIGHT.x, STEP, HEAD + FLIGHT.wide - 0.03, 1.0);
   // Straight on from the door a rail to lean on; the steps go down to the right of it.
@@ -1383,7 +1591,7 @@ export function build(ctx) {
   for (const x of [1.89, 2.05]) for (const d of [1.51, 1.69]) turned(G.brass, [[0.016, 0], [0.012, 0.008], [0, 0.011]], at3(x, STEP + 0.476, d));
   // Two lamps on the door's wall, brass arms and frosted tulips; one more on the landing.
   const sconce = (m, [x, y, d], yaw) => {
-    const S = maker(pile, new THREE.Matrix4().makeRotationY(yaw).setPosition(...at3(x, y, d)), 0.002);
+    const S = maker(pile, new THREE.Matrix4().makeRotationY(yaw).setPosition(...at3(x, y, d)), 0.0009);
     S.turned(m.brass, [[0.062, 0], [0.066, 0.008], [0.05, 0.018], [0.022, 0.026], [0.014, 0.05]], [0, -0.1, 0], [Math.PI / 2, 0, 0]);
     S.bent(m.brass, [[0, -0.1, 0.03], [0, -0.13, 0.12], [0, -0.09, 0.2], [0, -0.02, 0.2]], 0.01, 14);
     S.turned(m.brass, [[0.012, -0.03], [0.034, -0.02], [0.036, 0.0], [0.028, 0.012]], [0, 0, 0.2]);
@@ -1395,22 +1603,11 @@ export function build(ctx) {
   
 
   // Right of the door: pegs, and rackets of five ages.
-  const racket = (m, frame, k) => {
-    // Its own frame: the throat at the origin, the head up along y, the face toward z.
-    const R = maker(pile, frame);
-    const rimOf = Array.from({ length: 16 }, (_, j) => { const a = (j / 16) * TAU; return [Math.cos(a) * k.a * (1 + (k.skew ?? 0) * Math.sin(a)), 0.035 + k.b + Math.sin(a) * k.b, 0]; });
-    R.bent(m[k.wood], rimOf, k.r, 19, true);
-    R.put(m[k.gut], new THREE.CircleGeometry(1, 16), [0, 0.035 + k.b, 0], [0, 0, 0], [k.a * 0.98, k.b * 0.98, 1]);
-    if (k.fork) for (const s of [-1, 1]) R.bent(m[k.wood], [[s * k.a * 0.62, 0.06, 0], [s * 0.02, -0.03, 0], [s * 0.008, -k.fork, 0]], k.r, 7);
-    R.bar(m[k.wood], [0, k.fork ? -0.03 : 0.035, 0], [0, -k.shaft, 0], k.fork ? 0.0085 : 0.0095);
-    const grip = [];
-    for (let j = 0; j <= 4; j += 1) grip.push([0.0145 + (j % 2 ? 0.002 : 0), -0.2 + j * 0.048]);
-    R.turned(m[k.grip], [[0, -0.212], [0.019, -0.21], [0.019, -0.2], ...grip, [0.0095, 0]], [0, -k.shaft + 0.02, 0], undefined, 6);
-  };
+  const racket = (m, frame, k) => racketOf(maker(pile, frame), m, k);
   const hung = (x, y, d, tilt, yaw = Math.PI) => new THREE.Matrix4().makeRotationY(yaw).multiply(new THREE.Matrix4().makeRotationZ(tilt)).setPosition(...at3(x, y, d));
   const AGES = [
-    { a: 0.105, b: 0.13, shaft: 0.36, skew: 0.02, wood: 'ash', r: 0.0105, grip: 'hide', gut: 'gut' },
-    { a: 0.095, b: 0.105, shaft: 0.42, wood: 'oakDark', r: 0.0095, grip: 'hide', gut: 'gut' },
+    { a: 0.105, b: 0.13, shaft: 0.36, skew: 0.02, wood: 'ash', r: 0.0105, grip: 'hide', gut: 'gut', collar: 'brass' },
+    { a: 0.095, b: 0.105, shaft: 0.42, wood: 'oakDark', r: 0.0095, grip: 'hide', gut: 'gut', whip: 'red', collar: 'red' },
     { a: 0.1, b: 0.12, shaft: 0.34, wood: 'steel', r: 0.0065, grip: 'black', gut: 'nylon', fork: 0.12 },
     { a: 0.09, b: 0.17, shaft: 0.3, wood: 'red', r: 0.008, grip: 'black', gut: 'nylon', fork: 0.1 },
     { a: 0.092, b: 0.12, shaft: 0.36, wood: 'brass', r: 0.0075, grip: 'black', gut: 'hard', fork: 0.09 },
@@ -1474,8 +1671,58 @@ export function build(ctx) {
     turned(G.red, [...grip, [0, 0.29]], at3(-1.253, STEP + 0.575, 0.604), [0.17, 0, -0.05]);
     under.front.put(-1.28, -0.68, 0.24, 0.2);
   }
+  // At the steps' foot a coir mat, lettered.
+  const coir = paint('#C8B8A0', { rough: 0.97, emissive: '#0A0704' });
+  coir.map = matPicture();
+  const mat = new THREE.Mesh(pileOf(1.06, 0.4, 0.013, 5), lay(tufted(coir, 0.013, 0.0052), 'gallery'));
+  mat.position.set(...at3(1.06, STEP + FLOOR_UP + 0.001, 2.56));
+  room.add(mat);
+  box(G.brass, 1.1, 0.01, 0.014, at3(1.06, STEP + 0.007, 2.35), undefined, 0.003);
+  box(G.brass, 1.1, 0.01, 0.014, at3(1.06, STEP + 0.007, 2.77), undefined, 0.003);
+  for (const x of [0.523, 1.597]) box(G.brass, 0.014, 0.01, 0.42, at3(x, STEP + 0.007, 2.56), undefined, 0.003);
+  // Where the gallery runs into the wall the ball is played to, that wall is panelled as the door's is; over the panels the
+  // club's arms on a shield before two rackets, and a long photograph of everyone who has ever been a member.
+  {
+    const E = maker(pile, new THREE.Matrix4().makeRotationY(TOWARD.left).setPosition(...at3(FX, STEP, 2.13)), 0.0012), wide = 1.54;
+    E.box(G.oakDark, wide, 0.98, 0.008, [0, 0.49, 0.004]);
+    for (let k = 0; k < 3; k += 1) E.fielded(G.oak, wide / 3 - 0.1, 0.66, [(k - 1) * (wide / 3), 0.53, 0.007], undefined, 0.045, 0.014);
+    for (const x of [-1.5, -0.5, 0.5, 1.5]) E.box(G.oak, 0.085, 0.94, 0.018, [Math.max(-wide / 2 + 0.043, Math.min(wide / 2 - 0.043, (x * wide) / 3)), 0.49, 0.011], undefined, 0.004);
+    E.box(G.oakDark, wide, 0.16, 0.026, [0, 0.08, 0.013], undefined, 0.006);
+    E.box(G.oak, wide, 0.09, 0.02, [0, 0.915, 0.012], undefined, 0.004);
+    E.box(G.oakRed, wide + 0.02, 0.035, 0.04, [0, 0.985, 0.02], undefined, 0.012);
+    const shape = new THREE.Shape(), [a, b] = [0.2, 0.25];
+    shape.moveTo(-a, b);
+    shape.quadraticCurveTo(-a * 0.5, b * 1.08, 0, b);
+    shape.quadraticCurveTo(a * 0.5, b * 1.08, a, b);
+    shape.lineTo(a, -b * 0.1);
+    shape.quadraticCurveTo(a * 0.96, -b * 0.8, 0, -b * 1.2);
+    shape.quadraticCurveTo(-a * 0.96, -b * 0.8, -a, -b * 0.1);
+    const sy = 2.12, rim = shape.getPoints(9).map((p) => [p.x, p.y + sy, 0.049]);
+    E.put(G.oakDark, new THREE.ExtrudeGeometry(shape, { depth: 0.014, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.004, bevelSegments: 2, curveSegments: 9 }), [0, sy, 0.028]);
+    const arms = paint('#FFFFFF', { rough: 0.34, emissive: '#1A140A' });
+    arms.map = armsPicture();
+    const face = new THREE.ShapeGeometry(shape, 9), uv = face.attributes.uv, p = face.attributes.position;
+    for (let i = 0; i < p.count; i += 1) uv.setXY(i, 0.5 + p.getX(i) / (2 * a), (p.getY(i) + b * 1.2) / (b * 2.25));
+    E.put(lay(arms, 'gallery'), face, [0, sy, 0.0468]);
+    E.bent(G.brass, rim, 0.006, 60, true, 7);
+    for (const s of [-1, 1]) racket(G, new THREE.Matrix4().makeRotationY(TOWARD.left).setPosition(...at3(FX, STEP + sy - 0.03, 2.13)).multiply(new THREE.Matrix4().makeRotationZ(s * 0.78).setPosition(0, 0, 0.012 + (s > 0 ? 0 : 0.003))), { ...AGES[s > 0 ? 0 : 1], shaft: 0.44 });
+    framed(G, longPicture(), 1.16, 0.3, at3(FX, STEP + 1.42, 2.13), TOWARD.left, { bevel: 0.035, glow: '#2A2014', rough: 0.22, proud: 0.034 });
+    behind(FX - 0.003, STEP + 1.42, 2.13, 1.5, 0.62, TOWARD.left);
+    behind(FX - 0.003, STEP + sy, 2.13, 1.1, 0.95, TOWARD.left);
+  }
   under.front.put(-0.1, -1.9, 1.6, 0.7);
   under.front.put(1.7, -1.75, 2.0, 0.8);
+
+  // Against the glass, clear of the play, somebody's bag, and what he took out of it.
+  {
+    const at = new THREE.Matrix4().makeRotationY(Math.PI / 2 - 0.12).setPosition(...at3(BX + 0.2, GROUND + FLOOR_UP, 3.98));
+    holdall(maker(pile, at, 0.0009), C);
+    racket(C, at.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.1, 0.1, -1.36)).setPosition(0.13, 0.275, -0.03)), { ...AGES[3], shaft: 0.26 });
+    folded(C, at3(BX + 0.2, GROUND + FLOOR_UP, 3.42), 1.5, 0.62);
+    for (const [x, d, m] of [[0.33, 3.63, 'rubber'], [0.14, 3.17, 'blue']]) { put(C[m], globe(0.031, 0.0005), at3(BX + x, GROUND + FLOOR_UP + 0.031, d)); under.low.put(BX + x, -d, 0.12, 0.12); }
+    under.low.put(BX + 0.2, -3.98, 0.46, 0.86);
+    under.low.put(BX + 0.2, -3.42, 0.34, 0.44);
+  }
 
   ///////////////
   // Coral
@@ -1518,10 +1765,10 @@ export function build(ctx) {
   const G0 = GROUND, fine = plain ? 0.7 : 1, S = (n) => Math.max(5, Math.round(n * fine));
   const coralLow = noted(() => {
     // Its trunk: out of the floor in the corner, up the wall the ball is played to, past the gallery's end by a hand's breadth.
-    grow(C.coral, [[2.28, G0 - 0.12, 2.82], [2.25, G0 + 0.5, 2.85], [2.22, G0 + 1.4, 2.92], [2.2, G0 + 2.4, 3.06], [2.21, G0 + 3.3, 3.25], [2.24, -0.9, 3.4], [2.28, 0.0, 3.45], [2.3, 0.9, 3.48], [2.29, 1.7, 3.44], [2.27, 2.4, 3.36]], [0.24, 0.2], [0.13, 0.11], { segs: S(36), sides: S(15), seed: 1.3, twist: 0.7, flare: 0.1, rough: 1.25 });
+    grow(C.coral, [[2.28, G0 - 0.12, 2.82], [2.25, G0 + 0.5, 2.85], [2.22, G0 + 1.4, 2.92], [2.2, G0 + 2.4, 3.06], [2.21, G0 + 3.3, 3.25], [2.24, -0.9, 3.4], [2.28, 0.0, 3.45], [2.3, 0.9, 3.48], [2.29, 1.7, 3.44], [2.27, 2.4, 3.36]], [0.24, 0.2], [0.13, 0.11], { segs: S(46), sides: S(28), seed: 1.3, twist: 0.7, flare: 0.1, rough: 1.25 });
     // Two lesser stems have come up beside it and wound themselves in.
-    grow(C.coral, [[2.36, G0 - 0.1, 3.36], [2.33, G0 + 0.55, 3.2], [2.26, G0 + 1.3, 3.13], [2.13, G0 + 2.1, 3.13], [2.06, G0 + 2.9, 3.16], [2.1, G0 + 3.7, 3.26], [2.18, -0.6, 3.42]], [0.12, 0.09], [0.06, 0.05], { segs: S(22), sides: S(8), seed: 6.1, twist: 0.8, flare: 0.12, rough: 1.3 });
-    grow(C.coral, [[1.84, G0 - 0.1, 2.7], [1.98, G0 + 0.6, 2.74], [2.06, G0 + 1.5, 2.82], [2.16, G0 + 2.4, 2.92], [2.3, G0 + 3.1, 3.05], [2.36, G0 + 3.8, 3.24]], [0.11, 0.08], [0.06, 0.05], { segs: S(20), sides: S(8), seed: 2.9, twist: -0.7, flare: 0.12, rough: 1.3 });
+    grow(C.coral, [[2.36, G0 - 0.1, 3.36], [2.33, G0 + 0.55, 3.2], [2.26, G0 + 1.3, 3.13], [2.13, G0 + 2.1, 3.13], [2.06, G0 + 2.9, 3.16], [2.1, G0 + 3.7, 3.26], [2.18, -0.6, 3.42]], [0.12, 0.09], [0.06, 0.05], { segs: S(26), sides: S(14), seed: 6.1, twist: 0.8, flare: 0.12, rough: 1.3 });
+    grow(C.coral, [[1.84, G0 - 0.1, 2.7], [1.98, G0 + 0.6, 2.74], [2.06, G0 + 1.5, 2.82], [2.16, G0 + 2.4, 2.92], [2.3, G0 + 3.1, 3.05], [2.36, G0 + 3.8, 3.24]], [0.11, 0.08], [0.06, 0.05], { segs: S(24), sides: S(14), seed: 2.9, twist: -0.7, flare: 0.12, rough: 1.3 });
     // Its roots: along the foot of both walls, over the tin, and out over the boards, each running down into the floor.
     for (const [points, from, to, seed] of [
       [[[2.27, G0 + 1.6, 2.93], [2.31, G0 + 1.0, 3.06], [2.35, G0 + 0.52, 3.3], [2.35, G0 + 0.2, 3.66], [2.36, G0 + 0.03, 4.02], [2.37, G0 - 0.05, 4.3]], [0.12, 0.1], [0.035, 0.03], 2.1],
@@ -1530,7 +1777,7 @@ export function build(ctx) {
       [[[2.25, G0 + 1.2, 2.94], [2.22, G0 + 0.65, 3.08], [2.17, G0 + 0.25, 3.28], [2.12, G0 + 0.05, 3.5], [2.06, G0 - 0.005, 3.7], [1.98, G0 - 0.05, 3.88]], [0.11, 0.09], [0.034, 0.026], 6.6],
       [[[2.2, G0 + 1.05, 2.86], [2.08, G0 + 0.55, 2.86], [1.88, G0 + 0.18, 2.92], [1.64, G0 + 0.03, 2.98], [1.44, G0 - 0.01, 3.0], [1.25, G0 - 0.05, 3.05]], [0.11, 0.09], [0.034, 0.026], 8.3],
     ]) {
-      grow(C.coral, points, from, to, { segs: S(11), sides: S(8), seed, twist: 0.25, flare: 0.25 });
+      grow(C.coral, points, from, to, { segs: S(18), sides: S(13), seed, twist: 0.25, flare: 0.25 });
       // Its shade on the boards, from where it comes down to them on to its end.
       points.slice(2).forEach(([x, y, d], k, rest) => { const [x2, , d2] = rest[k + 1] ?? [x, y, d]; if (rest[k + 1]) under.low.put((x + x2) / 2, -(d + d2) / 2, Math.hypot(x2 - x, d2 - d) * 1.5, 0.27 + 0.5 * Math.max(0, y - G0), Math.atan2(d2 - d, x2 - x)); });
     }
@@ -1545,6 +1792,13 @@ export function build(ctx) {
     grow(G.coral, [[1.62, underGlass(1.62, 0.3), 3.04], [1.25, underGlass(1.25, 0.2), 2.86], [0.8, underGlass(0.8, 0.13), 2.62], [0.2, underGlass(0.2, 0.08), 2.5], [-0.45, underGlass(-0.45, 0.05), 2.49]], [0.07, 0.06], [0.025, 0.02], { segs: S(14), sides: S(7), seed: 9.1, twist: 0.4, tip: 0.1 });
     grow(G.coral, [[1.2, underGlass(1.2, 0.15), 3.0], [0.85, underGlass(0.85, 0.16), 3.2], [0.4, underGlass(0.4, 0.12), 3.42], [-0.1, underGlass(-0.1, 0.06), 3.5], [-0.6, underGlass(-0.6, 0.05), 3.5]], [0.06, 0.05], [0.022, 0.02], { segs: S(13), sides: S(7), seed: 5.5, twist: -0.4, tip: 0.1 });
   });
+  // A vine has come in by the coral and gone along the roof's irons, and hangs down from them.
+  {
+    const over = maker(pile), tie = ROOF.eave + 0.02, all3 = (list) => list.map(([x, y, d]) => at3(x, y, d));
+    vine(over, G, all3([[2.14, 0.7, 3.27], [2.2, 1.5, 3.3], [2.1, 2.2, 3.2], [2.22, 2.9, 2.8], [2.14, 3.5, 2.42], [1.9, tie + 0.04, 2.2], [1.2, tie - 0.03, 2.13], [0.5, tie + 0.05, 2.2], [-0.3, tie - 0.03, 2.14], [-1.1, tie + 0.05, 2.21], [-2.0, tie - 0.02, 2.13], [-2.9, tie + 0.05, 2.2], [-3.7, tie, 2.15]]), { every: 0.052, seed: 1, spread: 0.1 });
+    vine(over, G, all3([[2.3, 3.0, 4.6], [2.2, 3.7, 4.2], [1.9, tie + 0.03, 3.88], [1.1, tie - 0.03, 3.81], [0.2, tie + 0.04, 3.88], [-0.7, tie - 0.02, 3.8], [-1.0, tie + 0.5, 3.84], [-1.02, tie + 1.1, 3.84]]), { every: 0.06, seed: 2, spread: 0.1 });
+    for (const [x, d, long, seed] of [[1.55, 2.17, 0.72, 3], [0.86, 2.15, 0.36, 4], [-0.02, 2.18, 0.95, 5], [-0.72, 2.14, 0.44, 6], [-1.62, 2.2, 0.8, 7], [-2.6, 2.14, 0.5, 8], [1.32, 3.84, 0.62, 9], [0.42, 3.86, 0.34, 10], [-0.42, 3.82, 0.78, 11]]) vine(over, G, all3([[x, tie, d], [x + 0.05, tie - long * 0.3, d + 0.03], [x - 0.03, tie - long * 0.66, d - 0.02], [x + 0.03 * Math.sin(seed), tie - long, d + 0.02]]), { every: 0.034, size: 0.075, thick: 0.0035, seed, spread: 0.06 });
+  }
   under.low.put(2.1, -2.95, 1.5, 1.1);
 
   ///////////////
@@ -1555,7 +1809,7 @@ export function build(ctx) {
   // stand half a riser about the line the feet take (plan.js). `rails`: 'posts' or 'wall' at either side,
   // set out over the strings; a rail on posts goes `to` that share of the way down.
   const stair = (m, frame, { run, rise, n, wide, rails: [r0, r1], to = 1 }) => {
-    const S = maker(pile, frame, 0.0052);
+    const S = maker(pile, frame, 0.002);
     const g = run / n, r = rise / n, tilt = Math.atan2(rise, run), long = Math.hypot(run, rise);
     const riser = new THREE.PlaneGeometry(wide - 0.05, r);
     for (let i = 0; i < 4; i += 1) riser.attributes.uv.setXY(i, riser.attributes.position.getX(i), riser.attributes.position.getY(i));
@@ -1620,7 +1874,10 @@ export function build(ctx) {
   const bulkhead = (m, at, yaw) => {
     const S = maker(pile, new THREE.Matrix4().makeRotationY(yaw).setPosition(...at));
     S.turned(m.brass, [[0.13, 0], [0.135, 0.012], [0.125, 0.03], [0.105, 0.036]], [0, 0, 0], [Math.PI / 2, 0, 0]);
-    S.turned(lens, [[0.106, 0.03], [0.095, 0.064], [0.055, 0.095], [0, 0.103]], [0, 0, 0], [Math.PI / 2, 0, 0]);
+    const pane = new THREE.RingGeometry(0, 0.106, 30, 5), p = pane.attributes.position;
+    for (let i = 0; i < p.count; i += 1) p.setZ(i, 0.03 + 0.072 * Math.sqrt(Math.max(0, 1 - (p.getX(i) ** 2 + p.getY(i) ** 2) / 0.0113)));
+    pane.computeVertexNormals();
+    S.put(lens, pane, [0, 0, 0]);
     S.bent(m.brass, [-1, -0.7, 0, 0.7, 1].map((u) => [u * 0.081, u * 0.081, 0.028 + 0.084 * Math.sqrt(1 - u * u * 0.98)]), 0.006, 6);
   };
   for (const [y, d] of [[-1.62, 3.9], [-2.42, 6.6]]) bulkhead(L, at3(LOW.x0 + 0.004, y, d), TOWARD.right);
@@ -1667,16 +1924,76 @@ export function build(ctx) {
     put(m, g, [0, 0, 0]);
   };
   round2(K.brick, GROUND, GROUND + 1.08, DRUM.r + 0.09);
-  round2(K.crust, GROUND + 1.08, LID, DRUM.r);
+  round2(K.drum, GROUND + 1.08, LID, DRUM.r);
   const onDrum = (x, y, out = 0) => { const a = Math.asin((x - DRUM.x) / DRUM.r); return [[DRUM.x + Math.sin(a) * (DRUM.r + out), y, -(DRUM.d - Math.cos(a) * (DRUM.r + out))], a]; };
   const hoopAt = (m, y, r, t, n) => bent(m, Array.from({ length: 9 }, (_, k) => { const x = LOW.x0 + 0.02 + (k * (LOW.x1 - LOW.x0 - 0.04)) / 8, a = Math.asin((x - DRUM.x) / r); return [x, y, -(DRUM.d - Math.cos(a) * r)]; }), t, n);
   hoopAt(K.oakRed, GROUND + 1.1, DRUM.r + 0.1, 0.045, 14);
   hoopAt(K.brass, -2.72, DRUM.r + 0.07, 0.034, 16);
   hoopAt(K.brass, -0.76, DRUM.r + 0.07, 0.03, 13);
-  for (let k = 0; k < 7; k += 1) { const x = -5.1 + k * 1.4, [at, a] = onDrum(x, (LID + GROUND + 1.1) / 2, 0.02); box(K.crust, 0.17, LID - GROUND - 1.1, 0.09, at, [0, a, 0], 0.03); }
+  // The drum's plates, bolted between its ribs, a great roundel in each and a pair of small ones under; over them the ship's
+  // pipes going round, clamped at every rib; between plate and rail what has to be read or turned.
+  const inDrum = (x, y, out = 0) => { const [at, a] = onDrum(x, y, out); return new THREE.Matrix4().makeRotationY(a).setPosition(...at); };
+  const bolt = (F, x, y, z, r = 0.012) => F.turned(K.brass, [[r, 0], [r * 0.86, r * 0.45], [0, r * 0.7]], [x, y, z], [Math.PI / 2, 0, 0], 7);
+  for (let k = 0; k < 7; k += 1) {
+    const F = maker(pile, inDrum(-5.1 + k * 1.4, 0));
+    F.box(K.bronze, 0.17, LID - GROUND - 1.1, 0.07, [0, (LID + GROUND + 1.1) / 2, 0.035], undefined, 0.022);
+    F.box(K.drum, 0.07, LID - GROUND - 1.16, 0.03, [0, (LID + GROUND + 1.1) / 2, 0.078], undefined, 0.01);
+    if (!plain) for (let j = 0; j < 9; j += 1) for (const u of [-0.058, 0.058]) bolt(F, u, GROUND + 1.24 + j * 0.37, 0.069);
+  }
   for (let k = 0; k < 6; k += 1) {
-    const x = -4.4 + k * 1.4;
-    for (const [dx, y, d] of [[0, -1.72, 0.56], [-0.27, -3.16, 0.27], [0.27, -3.16, 0.27]]) if (x + dx > -5.2 && x + dx < (y < -3 ? 0.95 : 3.3) && (y > -3 || Math.abs(x + dx - CUPS.x) > 0.95)) { const [at, a] = onDrum(x + dx, y, 0.004); shipRoundel(K, d, at, a, d > 0.5); }
+    const x = -4.4 + k * 1.4, F = maker(pile, inDrum(x, 0)), cased = Math.abs(x - CUPS.x) < 1.3, low = x < 0.95;
+    F.box(K.bronze, 1.08, 1.04, 0.03, [0, -1.72, 0.015], undefined, 0.012);
+    for (const [u, v] of [[-0.49, -0.47], [0.49, -0.47], [0.49, 0.47], [-0.49, 0.47], [0, 0.48], [0, -0.48]]) bolt(F, u, -1.72 + v, 0.03, 0.015);
+    // Fins pressed into the plate's corners, for its heat.
+    if (!plain) for (const s of [-1, 1]) for (const q of [-1, 1]) for (let j = 0; j < 4; j += 1) F.box(K.drum, 0.1 - j * 0.018, 0.014, 0.018, [s * (0.42 - j * 0.009), -1.72 + q * (0.4 - j * 0.032), 0.036], undefined, 0.004);
+    shipRoundel(K, 0.56, onDrum(x, -1.72, 0.032)[0], onDrum(x, 0)[1], true);
+    if (!low) continue;
+    F.box(K.bronze, 1.08, 0.72, 0.022, [0, -3.24, 0.011], undefined, 0.01);
+    if (cased) continue;
+    for (const dx of [-0.27, 0.27]) shipRoundel(K, 0.27, new THREE.Vector3(dx, -3.16, 0.022).applyMatrix4(inDrum(x, 0)).toArray(), onDrum(x, 0)[1], true);
+    for (const u of [-0.5, 0, 0.5]) for (const v of [-0.32, 0.32]) bolt(F, u, -3.24 + v, 0.022);
+    F.box(K.brass, 0.2, 0.05, 0.004, [0, -3.5, 0.024], undefined, 0.0015);
+    for (const s of [-1, 1]) bolt(F, s * 0.09, -3.5, 0.026, 0.004);
+  }
+  for (const [y, out, r, m] of [[-1.0, 0.075, 0.026, 'copper'], [-0.925, 0.06, 0.017, 'brass'], [-1.085, 0.062, 0.016, 'iron'], [-2.46, 0.06, 0.03, 'copper'], [-2.555, 0.05, 0.014, 'iron']]) hoopAt(K[m], y, DRUM.r + out, r, plain ? 14 : 34);
+  for (let k = 0; k < 7; k += 1) {
+    const F = maker(pile, inDrum(-5.1 + k * 1.4, 0));
+    F.box(K.brass, 0.05, 0.25, 0.02, [0, -1.005, 0.112], undefined, 0.006);
+    F.box(K.brass, 0.05, 0.19, 0.02, [0, -2.5, 0.105], undefined, 0.006);
+    for (const y of [-0.895, -1.115, -2.42, -2.58]) bolt(F, 0, y, y > -2 ? 0.122 : 0.115, 0.01);
+  }
+  // On the pipe: couplings, a wheel, two dials that disagree.
+  const dial = basic('#FFFFFF');
+  dial.map = canvasTex(256, 256, (pen, w, h) => {
+    pen.fillStyle = '#E9DCB8';
+    pen.fillRect(0, 0, w, h);
+    pen.strokeStyle = pen.fillStyle = '#2A1A10';
+    for (let k = 0; k <= 30; k += 1) { const a = Math.PI * (0.75 + (k / 30) * 1.5), big = k % 5 === 0; pen.lineWidth = big ? 5 : 2; pen.beginPath(); pen.moveTo(128 + Math.cos(a) * 112, 128 + Math.sin(a) * 112); pen.lineTo(128 + Math.cos(a) * (big ? 88 : 98), 128 + Math.sin(a) * (big ? 88 : 98)); pen.stroke(); }
+    pen.strokeStyle = '#B4281C';
+    pen.lineWidth = 9;
+    pen.beginPath();
+    pen.arc(128, 128, 82, Math.PI * 1.95, Math.PI * 2.25);
+    pen.stroke();
+    pen.textAlign = 'center';
+    pen.font = '600 30px Georgia, serif';
+    pen.fillText('HUM', 128, 196);
+  });
+  dial.color.set('#C8B48C');
+  for (const [x, turnTo] of [[-1.66, 0.6], [-0.34, -1.9]]) {
+    const F = maker(pile, inDrum(x, -2.46, 0.06));
+    F.turned(K.brass, [[0.024, 0], [0.024, 0.05], [0.034, 0.056]], [0, 0, 0], [Math.PI / 2, 0, 0]);
+    F.turned(K.brass, [[0.05, 0.05], [0.086, 0.052], [0.094, 0.062], [0.094, 0.088], [0.088, 0.096], [0.078, 0.092], [0.077, 0.084]], [0, 0, 0], [Math.PI / 2, 0, 0], 40);
+    F.put(dial, new THREE.CircleGeometry(0.079, 36), [0, 0, 0.082]);
+    F.box(K.black, 0.005, 0.07, 0.002, [Math.sin(turnTo) * 0.024, Math.cos(turnTo) * 0.024, 0.087], [0, 0, -turnTo], 0.001);
+    F.turned(K.brass, [[0.009, 0], [0, 0.006]], [0, 0, 0.086], [Math.PI / 2, 0, 0], 16);
+  }
+  {
+    const F = maker(pile, inDrum(-1.0, -2.46, 0.06));
+    F.turned(K.brass, [[0.044, -0.05], [0.044, -0.034], [0.034, -0.03], [0.034, 0.03], [0.044, 0.034], [0.044, 0.05]], [0, 0, 0], [0, 0, Math.PI / 2]);
+    F.turned(K.brass, [[0.022, 0], [0.022, 0.045], [0.012, 0.06], [0.009, 0.1]], [0, 0, 0], [Math.PI / 2, 0, 0]);
+    F.put(K.red, new THREE.TorusGeometry(0.075, 0.009, 9, 40), [0, 0, 0.095]);
+    for (let j = 0; j < 5; j += 1) F.box(K.red, 0.009, 0.07, 0.008, [Math.sin((j / 5) * TAU) * 0.036, Math.cos((j / 5) * TAU) * 0.036, 0.095], [0, 0, (-j / 5) * TAU], 0.002);
+    F.turned(K.brass, [[0.014, 0], [0.012, 0.008], [0, 0.011]], [0, 0, 0.098], [Math.PI / 2, 0, 0]);
   }
   shipRoundel(K, 0.4, at3(LOW.x0 + 0.004, -1.7, 9.4), TOWARD.right, false);
   shipRoundel(K, 0.4, at3(LOW.x0 + 0.004, -1.7, 10.5), TOWARD.right, false);
@@ -1706,17 +2023,14 @@ export function build(ctx) {
     const door = row.clone().multiply(open
       ? new THREE.Matrix4().makeTranslation((k + 1) * lockW, 0.1, 0.51).multiply(new THREE.Matrix4().makeRotationY(2.92)).multiply(new THREE.Matrix4().makeTranslation(-lockW / 2, 0, 0))
       : new THREE.Matrix4().makeTranslation((k + 0.5) * lockW, 0.1, 0.48 + 0.006 * scatter(k * 3)));
-    const D = maker(pile, door);
-    D.box(K.oak, lockW - 0.034, lockH - 0.02, 0.022, [0, lockH / 2, 0], undefined, 0.006);
-    if (open) { D.fielded(K.oak, lockW - 0.12, 1.2, [0, 0.86, -0.012], [0, Math.PI, 0]); continue; }
-    D.fielded(K.oakRed, lockW - 0.11, 1.12, [0, 0.86, 0.0115], undefined, 0.035, 0.014);
-    for (const y0 of [0.1, 1.56]) for (let j = 0; j < 3; j += 1) D.box(K.oakDark, lockW - 0.13, 0.03, 0.012, [0, y0 + j * 0.048, 0.014], [0.7, 0, 0]);
-    const plate = new THREE.CircleGeometry(0.03, 22);
-    for (let i = 0; i < plate.attributes.uv.count; i += 1) plate.attributes.uv.setX(i, ([1, 2, 0, 6, 7][k] + plate.attributes.uv.getX(i)) / 8);
-    D.put(numbered, plate, [0, 1.82, 0.0165]);
-    D.turned(K.brass, [[0.031, 0], [0.034, 0.004], [0.034, 0.008], [0.029, 0.008]], [0, 1.82, 0.0105], [Math.PI / 2, 0, 0]);
-    D.box(K.brass, 0.03, 0.085, 0.006, [lockW * 0.36, 1.02, 0.014], undefined, 0.003);
-    D.box(K.brass, 0.018, 0.05, 0.022, [lockW * 0.36, 0.995, 0.027], undefined, 0.006);
+    const D = maker(pile, door, 0.0003);
+    lockerDoor(maker(pile, door, 0.0003), K, lockW - 0.034, lockH - 0.02, ([nx, ny, nz]) => {
+      const plate = new THREE.CircleGeometry(0.03, 30);
+      for (let i = 0; i < plate.attributes.uv.count; i += 1) plate.attributes.uv.setX(i, ([1, 2, 7, 6, 7][k] + plate.attributes.uv.getX(i)) / 8);
+      D.put(numbered, plate, [nx, ny, nz + 0.003]);
+      D.turned(K.brass, [[0.031, 0], [0.036, 0.002], [0.036, 0.006], [0.0295, 0.006]], [nx, ny, nz], [Math.PI / 2, 0, 0]);
+    }, k);
+    if (open) for (const y of [0.4, lockH - 0.42]) D.box(K.oak, lockW - 0.14, 0.07, 0.012, [0, y, -0.016], undefined, 0.003);
   }
   // Behind the open one, where its back should be, rather more room than there is.
   const deep = vista(lockW - 0.03, lockH - 0.02, deepPicture(), { beyond: 2.2, size: [2.9, 4.1], at: [0, 0.3], tint: '#FFFFFF' });
@@ -1751,7 +2065,7 @@ export function build(ctx) {
     cupsCase({ room, frame: new THREE.Matrix4().makeRotationY(a).setPosition(...at), maker: (frame, off, into = pile) => maker(into, frame, off), m: K, plain, time: own.sway });
     under.low.put(at[0], at[2] + CASE.deep / 2, CASE.wide * 1.2, 0.85, a);
     const shade = (m, x, y, d) => {
-      const { turned } = maker(pile, null, 0.0046);
+      const { turned } = maker(pile, null, 0.0011);
       turned(m.brass, [[0.012, 0.22], [0.03, 0.2], [0.034, 0.15], [0.05, 0.14]], at3(x, y, d));
       turned(m.enamel, [[0.045, 0.15], [0.09, 0.14], [0.17, 0.08], [0.215, 0.0], [0.218, -0.012]], at3(x, y, d));
       turned(m.lining, [[0.216, -0.012], [0.212, 0], [0.165, 0.072], [0.088, 0.13], [0, 0.14]], at3(x, y, d), undefined, undefined, true);
@@ -1766,18 +2080,8 @@ export function build(ctx) {
   // two rackets waiting on the wall. Laid out in its own frame: x to the right as one stands at it, z out from the wall.
   {
     const T = 0.8, z0 = 0.27, F = maker(pile, new THREE.Matrix4().makeRotationY(TOWARD.left).setPosition(...at3(LOW.x1, GROUND, DESK.d)));
-    F.box(K.oak, DESK.long, 0.04, 0.5, [0, T - 0.02, z0], undefined, 0.012);
-    F.box(K.oakDark, DESK.long - 0.12, 0.12, 0.42, [0, T - 0.1, z0], undefined, 0.008);
-    for (const x of [-1, 1]) for (const z of [-0.18, 0.18]) F.turned(K.oakDark, [[0.026, 0], [0.026, 0.08], [0.042, 0.28], [0.026, 0.5], [0.038, 0.55], [0.038, 0.685]], [x * (DESK.long / 2 - 0.09), 0, z0 + z]);
-    F.box(K.oakDark, DESK.long - 0.16, 0.03, 0.32, [0, 0.2, z0], undefined, 0.008);
-    for (const x of [-0.27, 0.27]) { F.fielded(K.oakRed, 0.42, 0.09, [x, T - 0.1, z0 + 0.211], undefined, 0.012, 0.008); F.turned(K.brass, [[0.009, 0], [0.01, 0.01], [0.019, 0.017], [0.017, 0.029], [0, 0.034]], [x, T - 0.1, z0 + 0.218], [Math.PI / 2, 0, 0]); }
-    // The clamp, the racket in it, its string running off to the coil.
-    F.box(K.iron, 0.3, 0.02, 0.2, [-0.3, T + 0.01, z0 + 0.03], undefined, 0.005);
-    for (const s of [-1, 1]) { F.turned(K.steel, [[0.014, 0], [0.014, 0.05], [0.022, 0.055], [0.022, 0.07], [0, 0.072]], [-0.3 + s * 0.115, T + 0.018, z0 + 0.03]); F.box(K.steel, 0.06, 0.012, 0.03, [-0.3 + s * 0.1, T + 0.086, z0 + 0.03], undefined, 0.003); }
-    racket(K, new THREE.Matrix4().makeRotationY(TOWARD.left).setPosition(...at3(LOW.x1, GROUND, DESK.d)).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, 0, 1.5, 'YXZ')).setPosition(-0.15, T + 0.078, z0 + 0.03)), { ...AGES[0], wood: 'oakRed' });
-    F.put(K.lining, hoop(0.055, 0.004, TAU, 0.0009).rotateX(Math.PI / 2), [0.3, T + 0.005, z0 + 0.16]);
-    F.turned(K.enamel, [[0, 0], [0.04, 0.001], [0.042, 0.095], [0.038, 0.095], [0.036, 0.01]], [0.42, T, z0 - 0.15]);
-    for (let j = 0; j < 3; j += 1) { const a = 0.6 + j * 2.1, x = 0.42 + Math.cos(a) * 0.018, z = z0 - 0.15 + Math.sin(a) * 0.018; F.bar([K.oak, K.steel, K.red, K.oakRed][j], [x, T + 0.012, z], [x + Math.cos(a) * 0.022, T + 0.17 + 0.03 * scatter(j), z + Math.sin(a) * 0.022], 0.0055); }
+    const frame = new THREE.Matrix4().makeRotationY(TOWARD.left).setPosition(...at3(LOW.x1, GROUND, DESK.d));
+    bench(F, K, bulb, DESK.long, T, (x, y, z) => racket(K, frame.clone().multiply(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0)).setPosition(x + 0.035 + AGES[1].b, y, z)), { ...AGES[1], wood: 'oakRed' }));
     // Its lamp, on a jointed arm off the wall.
     F.turned(K.brass, [[0.05, 0], [0.052, 0.008], [0.03, 0.02], [0.012, 0.026]], [0, 1.78, 0], [Math.PI / 2, 0, 0]);
     F.bent(K.brass, [[0, 1.78, 0], [0, 1.8, 0.16], [0, 1.77, 0.33], [0, 1.65, 0.4]], 0.01, 14);
@@ -1799,22 +2103,16 @@ export function build(ctx) {
     turned(K.black, [[0.2, 0.262], [0, 0.275]], at3(1.45, GROUND, 8.56));
     for (let k = 0; k < 7; k += 1) { const a = k * 2.4, r = 0.042 * Math.sqrt(k); put(k % 7 === 3 ? K.red : K.rubber, globe(0.031, 0.0045), at3(1.45 + Math.cos(a) * r, GROUND + 0.285 + 0.035 * Math.cos(r * 9) + 0.006 * scatter(k), 8.56 + Math.sin(a) * r)); }
   });
-  // On the way to it a radiator, and over that a photograph and a lamp.
-  within(new THREE.Matrix4().makeTranslation(...at3(0.62, 0, FAR + 0.1)).multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0.6, 0, LOW.d1)), () => {
-    for (let k = 0; k < 10; k += 1) { const { turned } = maker(pile, new THREE.Matrix4().makeScale(1, 1, 1.9).setPosition(...at3(-1.475 + k * 0.101, GROUND + 0.11, 12.36))); turned(K.cream, [[0.03, 0], [0.043, 0.035], [0.043, 0.58], [0.028, 0.615], [0, 0.625]], [0, 0, 0]); }
-    for (const y of [0.17, 0.67]) bar(K.cream, at3(-1.53, GROUND + y, 12.36), at3(-0.41, GROUND + y, 12.36), 0.03);
-    for (const x of [-1.4, -0.54]) box(K.cream, 0.05, 0.12, 0.13, at3(x, GROUND + 0.06, 12.36), undefined, 0.014);
-    bent(K.brass, [at3(-0.41, GROUND + 0.17, 12.36), at3(-0.28, GROUND + 0.17, 12.36), at3(-0.24, GROUND + 0.12, 12.36), at3(-0.24, GROUND, 12.36)], 0.014, 12);
-    turned(K.red, [[0, 0.02], [0.034, 0.018], [0.036, 0.0], [0.012, -0.012]].reverse(), at3(-0.24, GROUND + 0.23, 12.36));
-    bar(K.brass, at3(-0.255, GROUND + 0.14, 12.36), at3(-0.24, GROUND + 0.225, 12.36), 0.012);
-  });
+  // On the way to it a radiator with a towel put to dry on it, and over that a photograph and a lamp.
+  radiator(maker(pile, new THREE.Matrix4().makeRotationY(TOWARD.back).setPosition(...at3(0.62, GROUND + FLOOR_UP, FAR + 0.118))), K);
+  thrown(K, at3(0.86, GROUND + 0.795, FAR + 0.258), TOWARD.back, { w: 0.34, front: 0.36, rear: 0.24, k: 1.4 });
   under.low.put(0.95, -8.4, 1.5, 0.5);
   framed(K, photos, 0.52, 0.39, at3(1.0, HANG, FAR + 0.1), TOWARD.back, { mat: shots4[1], bevel: 0.035, glow: '#3A2C1C', rough: 0.2 });
   framed(K, planPicture(), 0.66, 0.4, at3(CHAIR.x, HANG, FAR + 0.1), TOWARD.back, { bevel: 0.035, glow: '#3A2C1C', rough: 0.2 });
   bulkhead(K, at3(2.3, -3.04, FAR + 0.104), TOWARD.back);
   // By the armchair a little table, its lamp and a letter. Two books by the letter (books.js).
   within(new THREE.Matrix4().makeTranslation(-1.28, 0, 11.75 - 8.6), () => {
-    const lx = -0.82, ld = 11.75, lt = GROUND + 0.56, { turned } = maker(pile, null, 0.0042);
+    const lx = -0.82, ld = 11.75, lt = GROUND + 0.56, { turned } = maker(pile, null, 0.0009);
     turned(K.oakRed, [[0.17, 0], [0.18, 0.02], [0.06, 0.05], [0.03, 0.1], [0.045, 0.2], [0.026, 0.34], [0.04, 0.5], [0.24, 0.525], [0.265, 0.535], [0.265, 0.555], [0, 0.56]], at3(lx, GROUND, ld));
     turned(K.brass, [[0.07, 0], [0.074, 0.012], [0.04, 0.026], [0.014, 0.05], [0.02, 0.1], [0.012, 0.16], [0.012, 0.3], [0.006, 0.31], [0.005, 0.424]], at3(lx - 0.06, lt, ld + 0.06));
     turned(K.lining, [[0.07, 0.42], [0.09, 0.415], [0.15, 0.27], [0.152, 0.265]].reverse(), at3(lx - 0.06, lt, ld + 0.06));
@@ -1830,7 +2128,31 @@ export function build(ctx) {
   // Beneath the stair up to the balcony and its head, a cupboard, shut.
   cut(K.oakDark, [[CLIMB.x - CLIMB.run, GROUND], [LOW.x1, GROUND], [LOW.x1, MID - 0.1], [CLIMB.x, MID - 0.1]], [], (x, y) => at3(x, y, CLIMB.d + 0.012), flatUv, [0, 0, 1]);
   for (const x of [2.64, 3.18]) fielded(K.oak, 0.46, 1.86, at3(x, GROUND + 1.08, 9.609), undefined, 0.05, 0.02);
-  turned(K.brass, [[0.012, 0], [0.013, 0.014], [0.026, 0.024], [0.023, 0.041], [0, 0.048]], at3(2.91, GROUND + 1.05, 9.6), [Math.PI / 2, 0, 0]);
+  {
+    // Stiles and rails about its panels, strap hinges, a rim lock with the key left in it, and what is inside, on enamel.
+    const F = maker(pile, new THREE.Matrix4().setPosition(...at3(0, GROUND, 9.612)), 0.0008);
+    for (const x of [2.385, 2.895, 2.925, 3.435]) F.box(K.oakRed, 0.05, 2.06, 0.026, [x, 1.09, 0.012], undefined, 0.006);
+    for (const x of [2.64, 3.18]) for (const [y, h] of [[0.11, 0.1], [2.07, 0.1], [1.2, 0.08]]) F.box(K.oakRed, 0.48, h, 0.024, [x, y, 0.012], undefined, 0.006);
+    for (const s of [-1, 1]) for (const y of [0.42, 1.78]) {
+      const x = 2.91 + s * 0.535;
+      F.box(K.iron, 0.3, 0.036, 0.005, [x - s * 0.15, y, 0.028], undefined, 0.002);
+      F.turned(K.iron, [[0.024, 0], [0.022, 0.004], [0, 0.005]], [x - s * 0.31, y, 0.026], [Math.PI / 2, 0, 0], 16);
+      F.turned(K.iron, [[0.009, -0.026], [0.009, 0.026]], [x, y, 0.03]);
+      for (const u of [0.05, 0.14, 0.23]) F.turned(K.steel, [[0.006, 0], [0, 0.0035]], [x - s * u, y, 0.0305], [Math.PI / 2, 0, 0], 8);
+    }
+    F.box(K.iron, 0.13, 0.1, 0.022, [2.985, 1.03, 0.034], undefined, 0.004);
+    F.turned(K.brass, [[0.012, 0], [0.013, 0.012], [0.008, 0.02], [0.02, 0.034], [0.025, 0.046], [0.02, 0.058], [0, 0.062]], [2.955, 1.05, 0.044], [Math.PI / 2, 0, 0]);
+    F.bar(K.brass, [3.02, 1.02, 0.044], [3.02, 1.02, 0.078], 0.0035);
+    F.put(K.brass, new THREE.TorusGeometry(0.0125, 0.0032, 8, 22).rotateY(Math.PI / 2), [3.02, 1.02, 0.088]);
+    F.bent(K.string, [[3.02, 1.01, 0.088], [3.022, 0.97, 0.082], [3.03, 0.93, 0.05]], 0.0014, 8, false, 4);
+    F.box(K.white, 0.032, 0.05, 0.002, [3.034, 0.905, 0.046], [0, 0, 0.12]);
+    const enamel = paint('#FFFFFF', { rough: 0.14, emissive: '#1A1610' });
+    enamel.map = labelsPicture();
+    const shown = lay(gleam(enamel, 0.5, false), 'club');
+    F.put(shown, new THREE.PlaneGeometry(0.34, 0.17), [2.64, 1.55, 0.034]);
+    F.box(K.black, 0.35, 0.18, 0.004, [2.64, 1.55, 0.031], undefined, 0.0015);
+    for (const x of [-0.155, 0.155]) F.turned(K.brass, [[0.006, 0], [0, 0.004]], [2.64 + x, 1.55, 0.034], [Math.PI / 2, 0, 0], 10);
+  }
   for (const [x, h] of [[1.93, 1.62], [1.45, 1.14], [0.97, 0.66]]) fielded(K.oak, 0.4, h, at3(x, GROUND + 0.1 + h / 2, 9.609), undefined, 0.05, 0.02, 0, 1.02);
   boardsAt(K.boards, CLIMB.x, LOW.x1, CLIMB.d, 10.96, MID + FLOOR_UP, true);
   box(K.oak, LOW.x1 - CLIMB.x, 0.15, 0.05, at3((LOW.x1 + CLIMB.x) / 2, MID - 0.065, 10.96), undefined, 0.014);
@@ -1840,16 +2162,14 @@ export function build(ctx) {
     box(K.oakRed, 0.03, 0.12, 1.0, at3(LOW.x0 + 0.02, -3.18, 9.94), undefined, 0.01);
     for (const d of [9.58, 9.94, 10.3]) peg(K, LOW.x0 + 0.035, -3.18, d, TOWARD.right);
     thrown(K, at3(LOW.x0 + 0.1, -3.17, 10.3), Math.PI / 2, { w: 0.3, front: 0.72, rear: 0.5, k: 2.2 });
-    bent(K.straw, [at3(LOW.x0 + 0.11, -3.19, 9.94), at3(LOW.x0 + 0.13, -3.42, 9.96), at3(LOW.x0 + 0.14, -3.6, 9.94)], 0.006, 8);
-    turned(K.gut, [[0, -0.2], [0.05, -0.19], [0.092, -0.13], [0.09, -0.04], [0.05, 0.03], [0.014, 0.09]], at3(LOW.x0 + 0.13, -3.62, 9.94), undefined, 12);
-    for (let k = 0; k < 5; k += 1) put(k % 4 === 1 ? K.white : K.rubber, globe(0.036, 0.0045), at3(LOW.x0 + 0.13 + 0.035 * Math.cos(k * 2.4), -3.66 - 0.045 * Math.floor(k / 2), 9.94 + 0.042 * Math.sin(k * 2.4)));
-    {
-      const x = LOW.x0 + 0.13, d = 9.58;
-      turned(K.black, [[0.004, 0], [0.012, 0.05], [0.03, 0.2], [0.036, 0.4], [0.028, 0.58], [0.016, 0.62]], at3(x, -4.06, d));
-      bent(K.red, [[0, 0], [0, 0.09], [0.055, 0.135], [0.06, 0.2], [0, 0.235], [-0.055, 0.195]].map(([u, y]) => at3(x, -3.44 + y, d + u)), 0.011, 17);
-      put(K.red, globe(0.013, 0.006), at3(x, -3.45, d));
-    }
   });
+
+  {
+    const wall = (x, y, z = 0.105) => new THREE.Matrix4().makeRotationY(TOWARD.back).setPosition(...at3(x, y, FAR + 0.1 + z));
+    ballBag(maker(pile, wall(-0.85, -3.3)), K);
+    umbrella(maker(pile, wall(-0.49, -3.33).multiply(new THREE.Matrix4().makeRotationY(0.4))), K);
+    behind(-0.84, -3.55, FAR + 0.104, 1.3, 1.1, TOWARD.back);
+  }
 
   ///////////////
   // The marker's balcony
@@ -1857,8 +2177,13 @@ export function build(ctx) {
 
   boardsAt(K.boards, BX, LOW.x1, FAR, CLIMB.d, MID + FLOOR_UP, true);
   // Its underside: oak as far as the stair, plaster past it where little light comes.
-  for (const [m, x0, x1] of [[K.oak, BX, -0.05], [K.plaster, -0.05, LOW.x1]]) cut(m, [[x0, FAR + 0.1], [x1, FAR + 0.1], [x1, CLIMB.d], [x0, CLIMB.d]], [], (x, d) => at3(x, MID - 0.13, d), (x, d) => [x, d], [0, -1, 0]);
+  for (const [m, x0, x1] of [[K.soffit, BX, -0.05], [K.plaster, -0.05, LOW.x1]]) cut(m, [[x0, FAR + 0.1], [x1, FAR + 0.1], [x1, CLIMB.d], [x0, CLIMB.d]], [], (x, d) => at3(x, MID - 0.13, d), (x, d) => [x, d], [0, -1, 0]);
   box(K.oakDark, 0.1, 0.07, 1.35, at3(-0.05, MID - 0.155, 8.93), undefined, 0.012);
+  // Its joists, and a moulding round them; a brass lamp let into it over the armchair.
+  for (let x = BX + 0.3; x < -0.2; x += 0.46) box(K.soffit, 0.07, 0.06, CLIMB.d - FAR - 0.16, at3(x, MID - 0.158, (CLIMB.d + FAR) / 2 + 0.06), undefined, 0.012);
+  for (const d of [FAR + 0.13, CLIMB.d - 0.05]) box(K.soffit, -BX - 0.1, 0.05, 0.05, at3((BX - 0.05) / 2, MID - 0.153, d), undefined, 0.012);
+  put(lens, new THREE.CircleGeometry(0.085, 28).rotateX(Math.PI / 2), at3(-2.16, MID - 0.137, 8.78));
+  turned(K.brass, [[0.085, 0], [0.115, -0.004], [0.106, -0.02], [0.085, -0.018]].reverse(), at3(-2.16, MID - 0.13, 8.78));
   box(C.oak, FX - BX + 0.1, 0.15, 0.05, at3((FX + BX) / 2 - 0.05, MID - 0.065, FAR - 0.02), undefined, 0.014);
   bar(C.red, at3(BX - 0.05, MID - 0.155, FAR - 0.02), at3(FX, MID - 0.155, FAR - 0.02), 0.022);
   box(K.oak, CLIMB.x - BX, 0.15, 0.05, at3((CLIMB.x + BX) / 2, MID - 0.065, CLIMB.d - 0.01), undefined, 0.014);
@@ -1892,7 +2217,7 @@ export function build(ctx) {
     turned(C.brass, [[0.045, 0], [0.047, 0.014], [0.026, 0.026], [0.038, 0.05], [0.03, 0.075], [0, 0.085]], at3(BOARD.x + s * (BOARD.w / 2 + 0.045), BOARD.y + BOARD.h / 2 + 0.09, FAR - 0.03));
   }
   for (const x of [-1.95, -0.95, 0.05]) { box(K.oak, 0.07, BOARD.h, 0.03, at3(x, BOARD.y, FAR + 0.036), undefined, 0.008); }
-  for (const x of [-1.75, -1.6, -1.45, -0.45, -0.3]) {  box(K.brass, 0.1, 0.15, 0.006, at3(x, BOARD.y + 0.18, FAR + 0.045), [0, 0, 0.05 * Math.sin(x * 9)], 0.002); }
+  const spare = [];                                     // (the spare numbers, hung below once they are drawn)
   // Four brass numbers, hinged across the middle.
   const numerals = lay(Object.assign(paint('#FFFFFF', { rough: 0.3, metal: 0.25, emissive: '#7A5A30' }), { map: numeralPicture() }), 'court');
   numerals.emissiveMap = numerals.map;
@@ -1902,6 +2227,25 @@ export function build(ctx) {
     [[0, 1], [1, 1], [0, 0], [1, 0]].forEach(([u, v], i) => uv.setXY(i, (digit + 0.03 + 0.94 * u) / 10, v));
     uv.needsUpdate = true;
   };
+  // On its back, toward the marker: a rail of brass pegs, the numbers not in use hung along it, a ledge with his chalks.
+  {
+    const F = maker(pile, new THREE.Matrix4().makeRotationY(TOWARD.back).setPosition(...at3(BOARD.x, BOARD.y, FAR + 0.026)));
+    for (const y of [0.33, 0.02]) F.box(K.oakRed, BOARD.w - 0.12, 0.05, 0.022, [0, y, 0.022], undefined, 0.006);
+    for (let k = 0; k < 16; k += 1) {
+      const row = k < 8 ? 0 : 1, x = -1.13 + (k % 8) * 0.322, y = row ? 0.02 : 0.33, digit = (k * 7 + 3) % 10;
+      F.turned(K.brass, [[0.009, 0], [0.004, 0.006], [0.004, 0.034], [0.008, 0.04], [0, 0.043]], [x, y, 0.032], [Math.PI / 2, 0, 0], 10);
+      if ([2, 9, 13].includes(k)) continue;
+      const card = new THREE.PlaneGeometry(0.15, 0.225), uv = card.attributes.uv, lean = 0.04 * Math.sin(k * 3.1);
+      for (let i = 0; i < 4; i += 1) uv.setX(i, (digit + 0.03 + 0.94 * uv.getX(i)) / 10);
+      F.box(K.black, 0.16, 0.235, 0.006, [x, y - 0.105, 0.046], [0, 0, lean], 0.002);
+      spare.push([F, card, [x, y - 0.105, 0.0496], [0, 0, lean]]);
+    }
+    F.box(K.oakRed, BOARD.w - 0.12, 0.024, 0.075, [0, -0.36, 0.044], undefined, 0.007);
+    F.box(K.oak, BOARD.w - 0.12, 0.03, 0.012, [0, -0.35, 0.08], undefined, 0.004);
+    for (const [x, m] of [[-0.8, 'white'], [-0.72, 'red'], [0.35, 'white'], [0.9, 'blue']]) F.bar(K[m], [x, -0.342, 0.05], [x + 0.055, -0.342, 0.058], 0.0052);
+    F.box(K.canvas, 0.11, 0.04, 0.045, [0.12, -0.328, 0.05], [0, 0.2, 0], 0.008);
+  }
+  for (const [F, card, at, turn] of spare) F.put(numerals, card, at, turn);
   for (const dx of [-0.83, -0.49, 0.49, 0.83]) {
     const card = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.45), numerals);
     card.position.set(...at3(BOARD.x + dx, BOARD.y - 0.14, FAR - 0.058));
@@ -1930,7 +2274,7 @@ export function build(ctx) {
       if (spots.some(([h]) => h > reach)) continue;
       shapes.push(spots.flatMap(([, a, y]) => wall.to(a, y)));
     }
-    castOn(wall.map, shapes, blur, dark);
+    castOn(wall.map, shapes, blur * Math.min(1, wall.map.image.width / 1000), dark);
   };
   const DOWNLIGHTS = DOWN.map((x) => at3(x, SOFFIT - 0.01, 3.13));
   throwOn(FRONT_AT, [coralLow, coralHigh], null, 0.5, 26, 0.4);
@@ -1945,8 +2289,15 @@ export function build(ctx) {
   // The rug between it and the cabinet.
   const rug = paint('#FFFFFF', { rough: 0.95 });
   rug.map = rugPicture();
-  box(K.canvas, RUG.long, 0.009, RUG.wide, at3(RUG.x, GROUND + FLOOR_UP + 0.0045, RUG.d));
-  put(lay(rug, 'club'), new THREE.PlaneGeometry(RUG.long, RUG.wide).rotateX(-Math.PI / 2), at3(RUG.x, GROUND + FLOOR_UP + 0.0125, RUG.d));
+  rug.color.set('#E8DCCC');
+  const wool = new THREE.Mesh(pileOf(RUG.long, RUG.wide, 0.014, 6), zone.club(tufted(rug, 0.014)));
+  wool.position.set(...at3(RUG.x, GROUND + FLOOR_UP + 0.002, RUG.d));
+  wool.rotation.y = 0.025;
+  room.add(wool);
+  overcast(wool, RUG.long / 2, RUG.wide / 2, 0.014, '#3A1610');
+  if (!plain) fringed(wool, RUG.long / 2, RUG.wide / 2, 0.085, 47);
+  wool.traverse((one) => { if (one !== wool && one.isMesh && !one.material.userData.clubbed) { one.material.userData.clubbed = true; one.material.emissiveIntensity = 0.03; zone.club(one.material); } });
+  under.low.put(RUG.x, -RUG.d, RUG.long * 1.13, RUG.wide * 1.2);
   pile.done();
   smudges.done();
 
