@@ -1054,7 +1054,7 @@ export const AREAS = [
     name: 'South corridor',
     zone: 'south',
     origin: [HALLS.south[0][0], LEVEL, HALLS.south[0][1]],
-    budget: 11500 + 1 * 60000,                       // its room behind sonic doors; its frames cast with bevels, its coral modelled round, its doors real planks in cast frames (9,000 before)
+    budget: 11500 + 110000,                         // its room behind sonic doors, the star charts with their wall of scrolls (60,000 before); its frames cast with bevels, its coral modelled round, its doors real planks in cast frames (9,000 before)
     lights: 2,
     spawn: { at: [0, LEVEL, laid(0, -37)[1]], facing: 0 },
     shapes: [...hallway(HALLS.south, true), through(HALLS.south, ZERO.door / 2 - 0.02 - CLEAR), { kind: 'circle', at: HALLS.south[0], r: 1.65 * GROWN, y: LEVEL }, ...hallway(HALLS.southSpur, true).map(facing('south')), ...closets('south')],
@@ -1342,7 +1342,7 @@ export const BUDGET = {
   coatstand: 2000,
   console: 42000,
   eggs: 62000,                                      // (8,000 before) the eight Doctors' sonic screwdrivers at up to 3,500 each, and the pocket each stands in, cut from the cloth of its own outfit once that is read (sonics.js)
-  corridors: 78500 + 11 * 60000, // each room behind a sonic door up to 60,000 (tardis.test.mjs), drawn only while its door stands open; then                                 // 60,000 before their frames, coral and doors were modelled; they use some 63,500, the rest being what the room's whole limit, the sum of these, gave to pieces read after it is built
+  corridors: 78500 + 11 * 60000 + 50000, // each room behind a sonic door up to 60,000, the star charts 110,000 (tardis.test.mjs), drawn only while its door stands open; then                                 // 60,000 before their frames, coral and doors were modelled; they use some 63,500, the rest being what the room's whole limit, the sum of these, gave to pieces read after it is built
   wardrobe: 291000,                                 // (238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 220000,                                  // (165,000 before its spiral stair, stacks, upper gallery and further aisle were built to be walked) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
   pool: 31000,                                      // the hall, the water and its lamps, and the modelled palms and bench read after it is built (22,000 before; 1,000 over the zone's own 30,000 so the whole room's sum holds)
