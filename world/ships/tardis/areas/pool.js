@@ -1468,7 +1468,7 @@ export function build({ scene, zones, mats }) {
   for (const material of [m.deck, m.coping]) skylit(material, space.uniforms, true);
   // Whoever stands on the wet deck is in it, where it is wet (self.js).
   const floor = room.children.find((child) => child.material === m.deck);
-  if (floor) shine(floor, { normal: [0, 1, 0], at: [CX, LEVEL + 0.004, CZ], strong: 0.55, edge: 0.75, soft: 0.022, broken: 0.45, reach: 3, light: { sky: '#8A9A9A', side: '#6A6A5A', ground: '#5A5A50', strong: 1.5 } });
+  if (floor) shine(floor, { normal: [0, 1, 0], at: [CX, LEVEL + 0.004, CZ], strong: 0.5, edge: 0.75, soft: 0.012, broken: 0.2, reach: 3, light: { sky: '#7C8A8E', side: '#5A5040', ground: '#3A3228', strong: 0.75 } });   // darker than the pale tiles, or it is lost in them
   const stars = new THREE.Mesh(sky.geometry, starsOut(space.uniforms));
   stars.name = 'tardis-pool-stars';
   stars.visible = false;
