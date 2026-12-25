@@ -27,6 +27,9 @@
 // room's measure: only the eye goes up, the feet walk on below it over the plan as they would,
 // and the head is kept under whatever is drawn over it (world/headroom.js).
 //
+// Where a room's plan has water (an area's `water`, world/swim.js) the owner wades into it, floats where
+// it is too deep to stand, and swims and dives the way they look: Space up, C or Ctrl down.
+//
 // A ship says how it is boarded in its own file under ships/; contract.md there has the
 // rules. A ship that says nothing gets the plain scene and cockpit from ships/stock.js.
 import { THREE, glow } from '../storyboard/rig.js';
@@ -40,6 +43,9 @@ import { createWindows } from './outside.js';
 import { EYE as DECK_EYE } from './bowl.js';
 import { LEAP as DECK_LEAP, FALL as DECK_FALL, CROWN } from './walker.js';
 import { gatherFaces, firstHit } from './headroom.js';
+import { createBreath, breathe, airOf, createSwimmer, swim, cellsAt, nearest, wayOut, over, depthAt, stands } from './swim.js';
+import { createBreathRing, lineFor } from './breathring.js';
+import { wet } from './sound.js';
 
 const BOARD = 0.2;                                  // seconds of darkening on boarding, and again of clearing once aboard
 const ARRIVE = 1;                                   // seconds at most that a beam takes to set down an owner who boards
@@ -82,10 +88,12 @@ const LEAP = DECK_LEAP * TALL / DECK_EYE;           // metres a second up at tak
 const FALL = DECK_FALL * TALL / DECK_EYE;           // metres a second, a second, down
 const APEX = LEAP * LEAP / (2 * FALL);              // metres the eye rises with nothing over it
 const AIRSPACE = 4.5;                               // metres round the feet in which what is over the head is gathered for a jump
+const PITCH_WET = 1.45;                             // how far the head tips in the water, where one looks straight up and down
+const DRAG = 0.5;                                   // the share of the walking pace that water a metre and more deep takes
 const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 const smooth = (p) => p * p * (3 - 2 * p);
 const GAZE = { yaw: 0, pitch: 0 };                  // the head, while a thing is held up before the eye
-const DRAG = 6;                                     // pixels: a press that moves less is a click, not a turn of what is in the hand
+const PULLED = 6;                                   // pixels: a press that moves less is a click, not a turn of what is in the hand
 
 // The keys that take the owner aboard straight to the helm (voyage.js): N, as on the deck it goes
 // to whoever needs them, and H. Shift N is a new space, and a key held with Cmd, Ctrl or Alt is the browser's.
@@ -226,7 +234,15 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   const turn = new THREE.Quaternion();
   // What the cabin is doing, for the room to show: written by this file and by voyage.js.
   // `sky` is the colour of the light outside the doors when it is not the hangar's, or null.
-  const drive = { t: 0, flight: 0, phase: 'docked', shake: 0, kick: Infinity, cloister: false, screen: 'idle', sessions: [], ajar: 0, zone: null, outside: 'hangar', sky: null, hour: 12, feet, view: camera, hand: null, worn: null, finger: null, go: (to) => goBy(to) };
+  const drive = { t: 0, flight: 0, phase: 'docked', shake: 0, kick: Infinity, cloister: false, screen: 'idle', sessions: [], ajar: 0, zone: null, outside: 'hangar', sky: null, hour: 12, month: 1, day: 1, feet, view: camera, hand: null, worn: null, finger: null, go: (to) => goBy(to) };
+  // How the owner is in a room's water, for the room to answer and the ear to hear: `how` is dry, wade,
+  // fall or swim; `lap`, the room's own word (set by it), is how far the surface stands over its level at
+  // (x, z) now; `events` what happened this frame; `air` as swim.js airOf has it;
+  // `rate` how fast a breath is used up, for a check that cannot wait three minutes.
+  drive.water = { how: 'dry', under: false, depth: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, air: { left: 1, sign: 0, faint: 0 }, spent: false, lap: null, events: [], said: 0, rate: 1 };
+  const breath = createBreath();
+  const ring = createBreathRing();
+  const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? { matches: false };
   // What lies outside the doors: the hangar, or wherever the ship is now. `craft` places the
   // box there; `step` is whether the owner may walk out into it; `depth` is how near and far a
   // camera there must see.
@@ -578,6 +594,152 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     air.at = null;
   }
 
+  // ---- in the water ----
+
+  const waters = new WeakMap();                     // a plan -> its water, or null
+  function waterHere() {
+    const plan = ship?.where === 'room' ? ship.room?.plan : null;
+    if (!plan) return null;
+    if (!waters.has(plan)) waters.set(plan, plan.areas.find((area) => area.water)?.water ?? null);
+    return waters.get(plan);
+  }
+  // Whether the owner is in it, wading or swimming, so that its keys are the water's.
+  const inWater = () => !!ship && (!!ship.swim || (drive.water.how === 'wade' && drive.water.depth > 0.3));
+  const readingNow = () => busy() || !!globalThis.document?.body?.dataset?.systems;
+  const lapAt = (x, z) => (drive.water.lap ? drive.water.lap(x, z) : 0);
+
+  // Into the water with the eye where it is now, going as the body goes.
+  function enter(vx, vy, vz, falling = false) {
+    const y = feet.y + eyeHeight() + hop() - (ship.dip ?? 0);
+    ship.swim = createSwimmer({ x: feet.x, y, z: feet.z, vx, vy, vz, falling });
+    ship.air = null;
+    ship.dip = 0;
+  }
+
+  // Off the board, or in a jump from the deck: whether the stride (dx, dz) goes out over the water.
+  function overEdge(dx, dz, pace) {
+    const water = waterHere();
+    if (!water || ship.swim) return false;
+    const board = water.board && feet.y > water.deck + 0.4 && Math.abs(feet.z - water.basin.at[1]) < water.board.half + 0.1;
+    if (!ship.air && !board) return false;
+    const far = Math.hypot(dx, dz);
+    if (!far || standing(feet.x + dx, feet.z + dz) || !over(water, feet.x + (dx / far) * 0.85, feet.z + (dz / far) * 0.85)) return false;
+    enter((dx / far) * pace * 0.8, ship.air ? ship.air.climb : 1.2, (dz / far) * pace * 0.8, true);
+    return true;
+  }
+
+  // Out by a ladder or over the side: whether there was a way.
+  function climbOut(haul) {
+    const water = waterHere();
+    const at = ship.swim ?? { x: feet.x, y: Math.max(water.surface, feet.y + eyeHeight()), z: feet.z, open: true, falling: false };
+    const way = wayOut(water, at, feet.yaw, haul, (x, z) => !!standAt(ship.room.plan, x, z, water.deck));
+    if (!way) return false;
+    ship.swim = null;
+    ship.dip = 0;
+    drive.water.events.push({ kind: 'climb', x: feet.x, z: feet.z });
+    return goBy({ at: way.to, from: way.via, how: 'climb', seconds: 1.25 });
+  }
+
+  // A frame of swimming, and the change to wading where the feet find the floor.
+  function paddle(dt, ahead, across) {
+    const water = waterHere();
+    const s = ship.swim;
+    const h = eyeHeight();
+    // Moved by something else since (put down elsewhere by a check): on from there.
+    if (Math.abs(feet.x - s.x) + Math.abs(feet.z - s.z) + Math.abs(feet.y + h - s.y) > 1e-3) {
+      const at = nearest(water, feet.x, feet.y + h, feet.z);
+      if (at) Object.assign(s, { x: at.x, y: at.y, z: at.z, open: !!at.cell.open, falling: false, vx: 0, vy: 0, vz: 0 });
+    }
+    const away = readingNow();
+    const rise = away ? 0 : (keys.has('Space') ? 1 : 0) - (keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight') ? 1 : 0);
+    if (away) [ahead, across] = [0, 0];
+    const lap = lapAt(s.x, s.z);
+    drive.water.events.push(...swim(water, s, dt, { ahead, across, rise, yaw: feet.yaw, pitch: feet.pitch }, { lap, spent: breath.spent }));
+    feet.x = s.x;
+    feet.z = s.z;
+    feet.y = s.y - h;
+    if (s.falling) return;
+    if ((ahead > 0 && climbOut(false)) || (ship.haul && climbOut(true))) return;
+    ship.haul = false;
+    // Up on the feet where they reach the floor with the eye clear of the water.
+    if (!s.open || rise < 0 || s.y < water.surface + lap + 0.02 || (ahead > 0 && feet.pitch < -0.35 && s.under)) return;
+    const floor = cellsAt(water, s.x, s.z).find(({ cell }) => cell.open)?.cell.floor(s.x, s.z);
+    const at = floor === undefined ? null : standAt(ship.room.plan, s.x, s.z, floor);
+    if (!at || !stands(water, at.y, 0.06)) return;
+    ship.dip = at.y + h - s.y;                      // the eye comes up to its height from where it is
+    feet.y = at.y;
+    ship.swim = null;
+  }
+
+  // The rest of a frame in or by the water: into a swim where it is too deep to stand or the owner
+  // goes under, the breath, and what the room and the ear are told.
+  function soaked(dt, seconds, from) {
+    const told = drive.water;
+    const water = waterHere();
+    if (ship.dip) ship.dip = Math.abs(ship.dip) < 0.004 ? 0 : ship.dip * Math.exp(-dt * 5);
+    if (!water) {
+      if (told.how !== 'dry') Object.assign(told, { how: 'dry', under: false, depth: 0 });
+    } else if (!ship.swim && !ship.going) {
+      const depth = depthAt(water, feet.x, feet.y, feet.z);
+      const down = keys.has('KeyC') || keys.has('ControlLeft') || keys.has('ControlRight');
+      if (depth > 0 && !ship.air && (!stands(water, feet.y) || (down && depth > 0.85 && !readingNow()))) enter((feet.x - from.x) / Math.max(dt, 1e-3), down ? -1.2 : 0, (feet.z - from.z) / Math.max(dt, 1e-3));
+      else if (depth > 0.1 && told.depth <= 0.1 && told.how === 'dry') told.events.push({ kind: 'wade', x: feet.x, z: feet.z });
+      if (depth > 0.2 && ship.wasAir && !ship.air) told.events.push({ kind: 'splash', x: feet.x, z: feet.z, speed: 2.2, dive: false });
+      told.depth = depth;
+    }
+    ship.wasAir = !!ship.air;
+    const s = ship.swim;
+    told.how = s ? (s.falling ? 'fall' : 'swim') : water && told.depth > 0.05 && !ship.going ? 'wade' : 'dry';
+    if (told.how === 'dry') told.depth = 0;
+    told.under = !!s?.under;
+    const h = eyeHeight();
+    Object.assign(told, { x: feet.x, y: feet.y + h, z: feet.z, vx: (feet.x - from.x) / Math.max(dt, 1e-3), vy: s ? s.vy : 0, vz: (feet.z - from.z) / Math.max(dt, 1e-3) });
+    const said = breathe(breath, dt * told.rate, { under: told.under, paused: readingNow() });
+    if (said) {
+      told.events.push({ kind: said, x: feet.x, y: told.y, z: feet.z });
+      if (said === 'gasp') ring.say(lineFor(breath.times), seconds);
+    }
+    told.air = airOf(breath, told.under);
+    told.spent = breath.spent;
+    // A breath let go every few seconds under, and the heart in the last half minute.
+    ship.puff = told.under ? (ship.puff ?? 0) + dt : 0;
+    if (ship.puff > 4.4) {
+      ship.puff = 0;
+      told.events.push({ kind: 'puff', x: feet.x, y: told.y, z: feet.z, yaw: feet.yaw });
+    }
+    const beat = told.air.faint > 0 && told.under ? (ship.beat ?? 0) + dt * (0.95 + 0.55 * told.air.faint) : 0;
+    if (Math.floor(beat) > Math.floor(ship.beat ?? 0)) told.events.push({ kind: 'beat', loud: told.air.faint });
+    ship.beat = beat;
+    const p = beat % 1;
+    told.heart = beat ? Math.exp(-((p / 0.09) ** 2)) + 0.6 * Math.exp(-(((p - 0.24) / 0.09) ** 2)) : 0;
+    ring.show(told.air, seconds);
+    // The view draws in a little under the water, as it does behind a mask of it.
+    if (!calm.matches && (told.under || ship.lens > 0)) {
+      ship.lens = Math.min(1, Math.max(0, (ship.lens ?? 0) + (told.under ? dt : -dt) * 4));
+      if (ship.reveal === undefined || ship.reveal === null) setFov(FOV - 5 * ship.lens);
+    }
+    const body = globalThis.document?.body;
+    if (body?.dataset) {
+      const wetNow = inWater();
+      if (wetNow !== (body.dataset.swim === 'yes')) {
+        if (wetNow) body.dataset.swim = 'yes';
+        else delete body.dataset.swim;
+      }
+    }
+    told.said = told.events.length;
+    wet.now = told;
+    wet.tick += 1;
+  }
+
+  // Out of the ship, or its room no longer about the owner.
+  function dried() {
+    Object.assign(drive.water, { how: 'dry', under: false, depth: 0, spent: false, events: [], said: 0, air: airOf(createBreath(), false) });
+    Object.assign(breath, createBreath());
+    ring.away();
+    wet.now = null;
+    if (globalThis.document?.body?.dataset?.swim) delete document.body.dataset.swim;
+  }
+
   // Put the camera where the feet are: in the room, or outside in the hangar about the box.
   function place(seconds) {
     look.set(feet.pitch, feet.yaw, 0, 'YXZ');
@@ -592,7 +754,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     const thrown = since >= 0 && since < LURCH.lasts ? Math.exp(-since * 3) * Math.sin(since * 10) * ship.lurch.size : 0;
     const shake = drive.shake;
     const jolt = shake ? [Math.sin(seconds * 37) * 0.6 + Math.sin(seconds * 23) * 0.4, Math.sin(seconds * 41) * 0.5 + Math.sin(seconds * 17) * 0.5, Math.sin(seconds * 29)] : [0, 0, 0];
-    const roll = jolt[2] * SHAKE.roll * shake + Math.sin(seconds * Math.PI * 2 * SHAKE.hz) * SHAKE.sway * shake + thrown * LURCH.roll;
+    // In the water the head rolls a little with it.
+    const rocked = ship.swim && !ship.swim.falling && !calm.matches ? Math.sin(seconds * 0.9) * 0.012 + Math.sin(seconds * 0.53 + 1) * 0.01 : 0;
+    const roll = jolt[2] * SHAKE.roll * shake + Math.sin(seconds * Math.PI * 2 * SHAKE.hz) * SHAKE.sway * shake + thrown * LURCH.roll + rocked;
     if (ship.sitting) {
       // Seated: the eye at the seat, the head turned from the way the seat faces.
       const { eye: at, look: ahead } = ship.sitting.seat;
@@ -604,7 +768,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       if (roll) camera.rotateZ(roll);
       return;
     }
-    eye.set(feet.x + jolt[0] * SHAKE.side * shake + thrown * LURCH.side, feet.y + eyeHeight() + hop() + jolt[1] * SHAKE.up * shake - Math.abs(thrown) * LURCH.drop, feet.z);
+    eye.set(feet.x + jolt[0] * SHAKE.side * shake + thrown * LURCH.side, feet.y + eyeHeight() + hop() - (ship.dip ?? 0) + jolt[1] * SHAKE.up * shake - Math.abs(thrown) * LURCH.drop, feet.z);
     if (ship.where === 'porch') {
       ship.craft.updateWorldMatrix(true, false);
       camera.position.copy(ship.craft.localToWorld(eye));
@@ -683,6 +847,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
 
   // Walk. Returns 'out' when the owner has walked out of the ship.
   function stroll(dt, seconds) {
+    drive.water.events.splice(0, drive.water.said);   // what the last frame told; a key since then may have added to it
+    drive.water.said = 0;
     const lean = inHand() ? GAZE : edge.turn(dt);
     const turning = ((keys.has('KeyQ') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyE') || keys.has('ArrowRight') ? 1 : 0)) * TURN * dt;
     if (ship.sitting || ship.going || ship.beaming) {
@@ -698,13 +864,17 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       if (ship.beaming) beaming();
       // The way in still shuts for flight while the owner sits.
       if (ship.sitting && walkIn()) doorsFollow(dt);
+      soaked(dt, seconds, feet);
       place(seconds);
       camera.updateMatrixWorld();
       if (ship.room.plan && ship.where === 'room') frameHere();
       return null;
     }
     feet.yaw += lean.yaw + turning;
-    feet.pitch = Math.min(REACH.pitch, Math.max(-REACH.pitch, feet.pitch + lean.pitch));
+    // The head tips further in the water, and comes back to what it does on land over a moment.
+    ship.tips = ship.swim ? PITCH_WET : Math.max(REACH.pitch, (ship.tips ?? REACH.pitch) - dt * 1.4);
+    const tips = ship.tips;
+    feet.pitch = Math.min(tips, Math.max(-tips, feet.pitch + lean.pitch));
     const ahead = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
     const across = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
     const was = { x: feet.x, y: feet.y, z: feet.z };
@@ -713,18 +883,22 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     // every stair and goes through every door a quick one does. A stride that passes a doorway is
     // cut just past it (walkThrough in floorplan.js), and the rest of the frame is walked on the
     // far side.
-    for (let left = ahead || across ? dt : 0, strides = 0; left > 1e-9 && strides < 32; strides += 1) {
+    if (ship.swim) paddle(dt, ahead, across);
+    const wading = drive.water.how === 'wade' ? 1 - DRAG * Math.min(1, drive.water.depth / 1.1) : 1;   // water about the legs holds them back
+    for (let left = !ship.swim && !ship.going && (ahead || across) ? dt : 0, strides = 0; left > 1e-9 && strides < 32; strides += 1) {
       const from = { x: feet.x, y: feet.y, z: feet.z, where: ship.where };
       // In a room grown from its hull the pace comes up from the porch's, in the hull's measure,
       // to the room's own over the first metres in from the doorway.
       const grown = ship.where === 'room' && ship.map && ship.map.scale !== 1 ? stature() : 1;
       const k = grown === 1 ? 1 : (grown - ship.map.scale) / (1 - ship.map.scale);
       const walking = grown === 1 ? WALK : STROLL * ship.map.scale + (WALK - STROLL * ship.map.scale) * k;
-      const speed = ship.where === 'porch' ? STROLL : walking;
+      const speed = (ship.where === 'porch' ? STROLL : walking) * wading;
       const part = Math.min(left, STRIDE / speed);
       const pace = (speed * part) / Math.hypot(ahead, across);
       const dx = (-Math.sin(feet.yaw) * ahead + Math.cos(feet.yaw) * across) * pace;
       const dz = (-Math.cos(feet.yaw) * ahead - Math.sin(feet.yaw) * across) * pace;
+      if (overEdge(dx, dz, speed)) break;           // off the board's end, or a jump that carries over the water
+      if (wading < 1 && ahead > 0 && climbOut(false)) break;
       const step = walkThrough(feet, dx, dz, standing, ship.where === 'room' ? ship.room.plan : null, doorsHere());
       if (!step) break;
       if (ship.air && headMeets(feet, step)) break;  // in the air the feet wait until the head is clear of it
@@ -744,6 +918,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     if (beamIn()) pads(dt, was);
     if (ship.where === 'room') reveal(dt);
     if (ship.air) fly(dt);
+    soaked(dt, seconds, was);
     place(seconds);
     camera.updateMatrixWorld();
     if (ship.room.plan && ship.where === 'room') frameHere();
@@ -979,6 +1154,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     // A climb with `turn` brings the body round to `facing` the shorter way as it goes.
     if (to.turn && to.facing !== undefined) Object.assign(ship.going, { turn: Math.atan2(Math.sin(to.facing - feet.yaw), Math.cos(to.facing - feet.yaw)), turned: 0 });
     ship.air = null;
+    ship.swim = null;
+    ship.dip = 0;
     keys.clear();
     return true;
   }
@@ -1338,6 +1515,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   // Put the ship back as it stood: hull on show, moving parts at rest, cockpit gone.
   function restore() {
     if (!ship) return;
+    dried();
     if (onFoot()) {
       if (ship.sitting) rise(true);
       if (ship.beaming) ship.spec.interior.beam?.frame?.(1, { leaving: false, arrived: true, done: true, parts: ship.parts, room: ship.room.parts, where: ship.where });
@@ -1373,7 +1551,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   }
 
   window.addEventListener('keydown', (event) => {
-    if (mode !== 'seated' || busy() || typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (mode !== 'seated' || busy() || typing(event.target) || event.metaKey || event.altKey) return;
+    // Ctrl goes down in the water, and whatever is pressed with it there is still a stroke.
+    if (event.ctrlKey && !inWater()) return;
     // What is worn (drive.worn, { back }) comes off with Esc.
     if (event.code === 'Escape' && drive.worn && !inHand()) {
       drive.worn.back();
@@ -1389,6 +1569,20 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       event.preventDefault();
       event.stopImmediatePropagation?.();             // nor does Esc get up, or out of the ship (voyage.js)
       return;
+    }
+    if (inWater() && steering && !ship.sitting && !ship.going) {
+      const up = event.code === 'Space' && loose(event.target) && !spoken();
+      if (up && !ship.swim && !event.repeat && climbOut(true)) {
+        event.preventDefault();
+        return;
+      }
+      if ((up && ship.swim) || ['KeyC', 'ControlLeft', 'ControlRight'].includes(event.code)) {
+        if (up && !event.repeat) ship.haul = true;
+        keys.add(event.code);
+        event.preventDefault();
+        return;
+      }
+      if (event.ctrlKey && MOVES.includes(event.code)) event.preventDefault();
     }
     const afoot = (ship.where === 'room' || ship.where === 'porch') && !ship.sitting;
     if (MOVES.includes(event.code) && (afoot || event.code === 'KeyQ' || event.code === 'KeyE')) keys.add(event.code);
@@ -1448,7 +1642,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     if (afoot) ship.looked = drive.t;
     const view = afoot ? feet : head;
     view.yaw -= event.movementX * 0.0022;
-    view.pitch = Math.min(REACH.pitch, Math.max(-REACH.pitch, view.pitch - event.movementY * 0.0022));
+    const tips = afoot ? ship.tips ?? REACH.pitch : REACH.pitch;
+    view.pitch = Math.min(tips, Math.max(-tips, view.pitch - event.movementY * 0.0022));
     if (!afoot) head.yaw = Math.min(REACH.yaw, Math.max(-REACH.yaw, head.yaw));
   });
 
@@ -1635,10 +1830,17 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       const plan = ship.room.plan;
       const area = typeof where === 'string' ? plan.areas.find((entry) => entry.id === where) : null;
       const [x, y, z] = area ? area.spawn.at : where;
-      const at = placeAt(plan, x, z, y, true);
+      let at = placeAt(plan, x, z, y, true);
+      const water = plan.areas.find((entry) => entry.water);
+      // In deep water, with no floor to stand on there: afloat or under, the eye at its height over y.
+      const deep = water && cellsAt(water.water, x, z).length && (!at || at.y > y + 1) ? nearest(water.water, x, y + TALL, z) : null;
+      if (deep) at = { y: deep.y - TALL, zone: water.zone ?? water.id };
       if (!at) return false;
       if (ship.where !== 'room') goInside();
       ship.air = null;
+      ship.dip = 0;
+      ship.swim = deep ? createSwimmer({ x, y: deep.y, z }) : null;
+      if (deep) ship.swim.open = !!deep.cell.open;
       feet.x = x;
       feet.z = z;
       feet.y = at.y;
@@ -1679,7 +1881,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     click() {
       if (mode !== 'seated' || !steering || !ship) return false;
       if (inHand()) {
-        if (pulled < DRAG) inHand().click();        // a drag turned it
+        if (pulled < PULLED) inHand().click();        // a drag turned it
         return true;
       }
       if (ship.where === 'room' && hover) {
@@ -1711,6 +1913,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     windowed: () => !!ship && windowed(),
     // Draw what is seen through the open doors, before the frame itself is drawn.
     prerender(renderer) {
+      drive.renderer = renderer;                    // for what a room makes ready ahead of its being seen
       if (!ship || !onFoot() || mode !== 'seated' || !steering) return;
       const room = ship.room;
       const settled = drive.phase === 'docked' && outside?.kind === 'hangar' && (drive.ajar <= 0 || drive.ajar >= 1);
@@ -1816,6 +2019,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         const now = new Date();
         hourAt = Math.floor(seconds);
         drive.hour = now.getHours() + now.getMinutes() / 60;   // the owner's own hour, for what in a room keeps time
+        drive.month = now.getMonth() + 1;                      // and the date, for what keeps the year
+        drive.day = now.getDate();
       }
       if (mode === 'approach') {
         dark(Math.min(1, t / Math.max(1e-6, ship.approach)));

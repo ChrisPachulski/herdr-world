@@ -53,3 +53,21 @@ export function greatAt(seconds, { world, moon, sun, axis, side }) {
   side.set(...GREAT.axis).cross(new THREE.Vector3(0, 0, 1)).normalize().applyAxisAngle(UP, stars);
   return stars;
 }
+
+// The laundry's window looks out on a world that keeps one face to its two suns, so they stay low in its
+// sky and are seen to go round the middle between them, the gold one three times as heavy as the other.
+// Measured on the window's picture in heights of its scene, across and down; `lean` tips their way to it.
+export const DAWN = { middle: [0.62, 0.43], far: [0.11, 0.33], r: [0.052, 0.026], period: 240, flat: 0.2, lean: 0.16 };
+export function dawnAt(seconds, suns) {
+  const a = round(seconds, DAWN.period), c = Math.cos(DAWN.lean), s = Math.sin(DAWN.lean);
+  suns.forEach((sun, k) => {
+    const far = DAWN.far[k] * (k ? 1 : -1), x = far * Math.cos(a), y = far * DAWN.flat * Math.sin(a);
+    sun.set(DAWN.middle[0] + x * c - y * s, DAWN.middle[1] + x * s + y * c, far * Math.sin(a));   // z: toward the window
+  });
+  return suns;
+}
+
+// The banded world in the greenhouse's day: round and round over the great window, above the trees and
+// never near the sun, which stands at (0.40, 0.70, -0.59). `spin` is its own day.
+export const BANDED = { pole: [-0.4, 0.62, -0.68], at: [-0.16, 0.62, -0.77], period: 240, spin: 180 };
+export const bandedAt = circling(BANDED.pole, BANDED.at, BANDED.period);

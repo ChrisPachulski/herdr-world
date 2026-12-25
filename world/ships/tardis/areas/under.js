@@ -7,6 +7,7 @@
 import { liveSpares } from './under-spares.js';
 import { THREE, std, basic, canvasTex, glow, sign, text, fitFont } from '../../../../storyboard/rig.js';
 import { TAU, FACE, disc, ring, gallifreyan, merge, rod, coral } from '../kit.js';
+import { stock } from '../books.js';
 import { PIT, DECK, WALL, HOLE, STAIR, UNDER, WELL, STRUTS, AREAS, PLAN, CLEAR, DANGLING, HUNG_LAMP, CRATES, CAGE, BUNDLES, toll } from '../plan.js';
 import { metal, plain } from '../worn.js';
 import { relief } from '../../../../storyboard/shipkit.js';
@@ -2463,13 +2464,9 @@ function hammock(room, mats, pile, look) {
   crateOf(pile, mats, look, within(frame, [-2.35, 0, 0.25], [0, 0.3, 0]), 0.5, 51);
   pile.at(frame);
   pile.put(look.cream, turned([[0, 0], [0.036, 0], [0.041, 0.006], [0.045, 0.1], [0.041, 0.1], [0.04, 0.07], [0, 0.07]], 22), [-2.22, 0.503, 0.36]);
-  for (let k = 0; k < 3; k += 1) {                  // three books, their pages between their boards
-    const at = [-2.42, 0.523 + k * 0.042, 0.15];
-    const turn = [0, 0.25 * k - 0.1, 0];
-    pile.put(look.paper, new THREE.BoxGeometry(0.205, 0.028, 0.148), at, turn);
-    for (const y of [-0.017, 0.017]) pile.put([look.leather, look.red, look.slate][k], bevelled(0.22, 0.005, 0.16, 0.0015), [at[0], at[1] + y, at[2]], turn);
-    pile.put([look.leather, look.red, look.slate][k], bevelled(0.012, 0.038, 0.16, 0.004), [at[0] - 0.106 * Math.cos(turn[1]), at[1], at[2] + 0.106 * Math.sin(turn[1])], turn);
-  }
+  const books = stock('under');                     // three books, for when nothing needs mending (books.js)
+  books.pile({ frame, at: [-2.42, 0.503, 0.15], turn: 0.1, many: 3, most: 0.24 });
+  books.done(room, { glow: 0.06 });
   pile.at(null);
   const hung = new THREE.Group();
   hung.name = 'tardis-under-hammock';
@@ -2513,10 +2510,9 @@ function hammock(room, mats, pile, look) {
   }
   wool.computeVertexNormals();
   rig.put(look.blanket, wool, [0, 0.95 - hook, 0]);
-  for (const [x, lean] of [[-0.26, 0.42], [-0.12, -0.42]]) {
-    rig.put(look.red, bevelled(0.15, 0.006, 0.22, 0.002), [x, 0.638 - hook, 0.06], [0, 0.3, lean]);
-    rig.put(look.paper, new THREE.BoxGeometry(0.14, 0.012, 0.21), [x + (lean > 0 ? 0.003 : -0.003), 0.628 - hook, 0.06], [0, 0.3, lean]);
-  }
+  const left = stock('under', 100);
+  left.one({ at: [-0.19, 0.592 - hook, 0.06], turn: 0.3, lie: 'face', most: 0.23, fits: (book) => book.bound !== 'file' });
+  left.done(sway, { glow: 0.06 });
   rig.done();
   return { push, sway };
 }

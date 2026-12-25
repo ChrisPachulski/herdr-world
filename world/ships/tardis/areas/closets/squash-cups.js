@@ -125,7 +125,7 @@ varying vec3 vAt;
 varying vec3 vEye;
 varying vec4 vSpot;
 varying float vLook;
-#define STEPS ${plain ? 5 : 14}
+#define STEPS ${plain ? 5 : 26}
 float h(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float n3(vec3 p) {
   vec3 i = floor(p), u = fract(p);
@@ -225,7 +225,7 @@ void main() {
     left = 0.0;
   } else {
     vec3 way = refract(d, n, 0.76);
-    float chord = max(-2.0 * dot(n, way), 0.001), step1 = chord / float(STEPS), start = 0.25 + 0.5 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
+    float chord = max(-2.0 * dot(n, way), 0.001), step1 = chord / float(STEPS), start = 0.38 + 0.24 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
     for (int k = 0; k < STEPS; k++) {
       vec4 it = inside(n + way * step1 * (float(k) + start), kind);
       float hid = 1.0 - exp(-it.a * step1 * 1.6);
@@ -294,7 +294,7 @@ export function cupsCase({ room, frame, maker, m, plain, time }) {
   group.name = 'squash-cups';
   group.applyMatrix4(frame);
   room.add(group);
-  const own = heap(group), M = maker(frame), F = maker(frame, 0.0021);
+  const own = heap(group), M = maker(frame, plain ? undefined : 0.0006), F = maker(frame, plain ? 0.0021 : 0.0003), small = maker(frame, plain ? undefined : 0.00012), fine = plain ? 1 : 4;   // how many times the pieces of a curve
   const { wide, deep, high } = CASE, mid = (IN.foot + IN.head) / 2, tall = IN.head - IN.foot;
   // The cupboard under it.
   M.box(m.oakDark, wide + 0.04, 0.1, deep + 0.03, [0, 0.05, (deep + 0.03) / 2], undefined, 0.012);
@@ -305,32 +305,32 @@ export function cupsCase({ room, frame, maker, m, plain, time }) {
     M.fielded(m.oakRed, wide / 2 - 0.2, 0.34, [s * (wide / 4 - 0.005), 0.36, deep + 0.003], undefined, 0.04, 0.014);
     for (const v of [-1, 1]) M.box(m.brass, wide / 2 - 0.175, 0.007, 0.009, [s * (wide / 4 - 0.005), 0.36 + v * 0.181, deep + 0.004]);
     for (const u of [-1, 1]) M.box(m.brass, 0.007, 0.369, 0.009, [s * (wide / 4 - 0.005) + u * (wide / 4 - 0.0875), 0.36, deep + 0.004]);
-    M.turned(m.brass, [[0.013, 0], [0.007, 0.01], [0.017, 0.024], [0.012, 0.035], [0, 0.038]], [s * 0.05, 0.4, deep + 0.002], [Math.PI / 2, 0, 0]);
+    small.turned(m.brass, flowing([[0.013, 0], [0.007, 0.01], [0.017, 0.024], [0.012, 0.035], [0, 0.038]], fine), [s * 0.05, 0.4, deep + 0.002], [Math.PI / 2, 0, 0]);
   }
   M.box(m.oakRed, wide + 0.05, 0.034, deep + 0.045, [0, 0.783, (deep + 0.045) / 2], undefined, 0.012);
   // Its sides with a turned half column up each, its head and cornice.
   for (const s of [-1, 1]) {
     M.box(m.oakRed, 0.1, high - 0.8, deep - 0.01, [s * (wide / 2 - 0.05), (0.8 + high) / 2, (deep - 0.01) / 2]);
-    M.turned(m.oakRed, [[0.031, 0], [0.031, 0.045], [0.021, 0.065], [0.026, 0.12], [0.022, 1.13], [0.032, 1.19], [0.032, 1.25]], [s * (wide / 2 - 0.046), 0.8, deep - 0.012]);
-    for (const y of [0.07, 1.14]) M.turned(m.brass, [[0.024, 0], [0.029, 0.008], [0.024, 0.016]], [s * (wide / 2 - 0.046), 0.8 + y, deep - 0.012]);
+    small.turned(m.oakRed, [[0.031, 0], [0.031, 0.045], [0.021, 0.065], [0.026, 0.12], [0.022, 1.13], [0.032, 1.19], [0.032, 1.25]], [s * (wide / 2 - 0.046), 0.8, deep - 0.012]);
+    for (const y of [0.07, 1.14]) small.turned(m.brass, flowing([[0.024, 0], [0.029, 0.008], [0.024, 0.016]], fine), [s * (wide / 2 - 0.046), 0.8 + y, deep - 0.012]);
   }
   M.box(m.oakRed, wide + 0.02, high - IN.head, deep, [0, (high + IN.head) / 2, deep / 2]);
   M.box(m.brass, wide + 0.035, 0.012, 0.016, [0, IN.head + 0.022, deep + 0.004]);
   M.box(m.oakRed, wide + 0.09, 0.03, deep + 0.045, [0, high - 0.06, (deep + 0.045) / 2], undefined, 0.012);
   M.box(m.oakRed, wide + 0.15, 0.045, deep + 0.075, [0, high - 0.0225, (deep + 0.075) / 2], undefined, 0.016);
   // An arch under it, edged in brass, brass leaves in its corners.
-  const bow = Array.from({ length: 25 }, (_, k) => { const a = (k / 24) * Math.PI; return [Math.cos(a) * (IN.wide / 2 - 0.025), 1.83 + Math.sin(a) ** 0.62 * 0.205]; });
+  const bow = Array.from({ length: 24 * fine + 1 }, (_, k) => { const a = (k / (24 * fine)) * Math.PI; return [Math.cos(a) * (IN.wide / 2 - 0.025), 1.83 + Math.sin(a) ** 0.62 * 0.205]; });
   M.cut(m.oakRed, [[-IN.wide / 2, IN.head + 0.01], [-IN.wide / 2, 1.83], ...bow.slice().reverse(), [IN.wide / 2, 1.83], [IN.wide / 2, IN.head + 0.01]], [], (u, v) => [u, v, deep - 0.022], (u, v) => [u, v], [0, 0, 1]);
-  M.bent(m.brass, bow.filter((_, k) => k % 2 === 0).map(([u, v]) => [u, v, deep - 0.019]), 0.0055, 20, false, 4);
+  M.bent(m.brass, bow.filter((_, k) => k % 2 === 0).map(([u, v]) => [u, v, deep - 0.019]), 0.0055, 20 * fine, false, plain ? 4 : 9);
   for (const s of [-1, 1]) {
-    M.bent(m.brass, [[s * 0.713, 1.9, deep - 0.02], [s * 0.708, 1.965, deep - 0.02], [s * 0.678, 2.012, deep - 0.02], [s * 0.6, 2.042, deep - 0.02], [s * 0.5, 2.05, deep - 0.02]], 0.0032, 7, false, 3);
-    for (const [u, v, a, k] of [[0.7, 1.925, 0.75, 0.62], [0.692, 1.965, 0.95, 0.8], [0.668, 1.995, 1.15, 0.9], [0.632, 2.017, 1.35, 0.8], [0.588, 2.03, 1.5, 0.62]]) M.put(m.brass, new THREE.SphereGeometry(1, 5, 3), [s * u, v, deep - 0.021], [0, 0, s * a], [0.0085 * k, 0.03 * k, 0.005]);
+    M.bent(m.brass, [[s * 0.713, 1.9, deep - 0.02], [s * 0.708, 1.965, deep - 0.02], [s * 0.678, 2.012, deep - 0.02], [s * 0.6, 2.042, deep - 0.02], [s * 0.5, 2.05, deep - 0.02]], 0.0032, 7 * fine, false, plain ? 3 : 7);
+    for (const [u, v, a, k] of [[0.7, 1.925, 0.75, 0.62], [0.692, 1.965, 0.95, 0.8], [0.668, 1.995, 1.15, 0.9], [0.632, 2.017, 1.35, 0.8], [0.588, 2.03, 1.5, 0.62]]) M.put(m.brass, new THREE.SphereGeometry(1, plain ? 5 : 12, plain ? 3 : 9), [s * u, v, deep - 0.021], [0, 0, s * a], [0.0085 * k, 0.03 * k, 0.005]);
   }
   // Two glazed doors: stiles, a rail, brass beads, a lock between.
   for (const [x, w] of [[0, 0.046], [-IN.wide / 2 + 0.011, 0.022], [IN.wide / 2 - 0.011, 0.022]]) M.box(m.oakRed, w, x ? 1.05 : 1.22, 0.022, [x, x ? IN.foot + 0.525 : IN.foot + 0.61, deep - 0.026], undefined, 0.005);
   M.box(m.oakRed, IN.wide, 0.022, 0.022, [0, IN.foot + 0.011, deep - 0.026]);
   for (const x of [-IN.wide / 2 + 0.025, -0.026, 0.026, IN.wide / 2 - 0.025]) M.box(m.brass, 0.005, Math.abs(x) > 0.1 ? 1.03 : 1.21, 0.008, [x, IN.foot + 0.022 + (Math.abs(x) > 0.1 ? 0.515 : 0.605), deep - 0.017]);
-  M.turned(m.brass, [[0.014, 0], [0.014, 0.004], [0.005, 0.006], [0.005, 0.014], [0.012, 0.022], [0, 0.03]], [0, 1.4, deep - 0.016], [Math.PI / 2, 0, 0]);
+  small.turned(m.brass, flowing([[0.014, 0], [0.014, 0.004], [0.005, 0.006], [0.005, 0.014], [0.012, 0.022], [0, 0.03]], fine), [0, 1.4, deep - 0.016], [Math.PI / 2, 0, 0]);
   // The lining, lit by what it holds, and the shelves with a low brass rail along each.
   const lining = new THREE.MeshBasicMaterial({ map: liningPicture(plain ? 512 : 1024), toneMapped: false });
   const face = (w, h, u0, u1, v0, v1) => { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < uv.count; i += 1) uv.setXY(i, u0 + (u1 - u0) * uv.getX(i), v0 + (v1 - v0) * uv.getY(i)); return g; };
@@ -342,7 +342,7 @@ export function cupsCase({ room, frame, maker, m, plain, time }) {
   // what of them is wood or stone goes on the room's.
   const silverware = { position: [], normal: [], tone: [], left: [], right: [] };
   let near = [];
-  const cast = maker(null, 0.0016, { put(what, g, at, turn = [0, 0, 0], size = [1, 1, 1]) {
+  const cast = maker(null, plain ? 0.0016 : 0.00015, { put(what, g, at, turn = [0, 0, 0], size = [1, 1, 1]) {
     if (!METAL[what]) { F.put(m[what], g, at, turn, size); return; }
     const made = (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(...size)));
     silverware.position.push(...made.attributes.position.array);
@@ -362,12 +362,12 @@ export function cupsCase({ room, frame, maker, m, plain, time }) {
       own.put(cards, face(0.128, 0.0427, j / 6, (j + 1) / 6, 1 - (k + 1) / 4, 1 - k / 4), [x, y + 0.0205, z0 + 0.0125], [-0.36, 0, 0]);
       if (typeof what === 'number') {
         const r = RADIUS[what], c = [x, y + FOOT + r * 0.93, z];
-        F.turned(m.black, [[0.036, 0], [0.036, 0.012], [0.027, 0.016]], at, undefined, 11);
-        F.turned(m.brass, [[0.026, 0.016], [0.01, 0.024], [0.009, 0.034], [0.03, FOOT], [0.036, FOOT + 0.011]], at, undefined, 11);
+        F.turned(m.black, [[0.036, 0], [0.036, 0.012], [0.027, 0.016]], at, undefined, plain ? 11 : 36);
+        F.turned(m.brass, [[0.026, 0.016], [0.01, 0.024], [0.009, 0.034], [0.03, FOOT], [0.036, FOOT + 0.011]], at, undefined, plain ? 11 : 36);
         for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { spots.position.push(c[0] + u * r, c[1] + v * r, c[2]); spots.spot.push(...c); spots.how.push(u, v, r); spots.look.push(what); }
       } else {
         near = [row[j - 1], row[j + 1]].map((one) => (typeof one?.[0] === 'number' ? GLOW[one[0]] : '#1A3A2A'));
-        prize[what](cast, at);
+        prize[what](cast, at, fine);
       }
     });
   });
@@ -404,53 +404,55 @@ export function cupsCase({ room, frame, maker, m, plain, time }) {
 
 // The prizes, each on its own foot at [x, y, z].
 const at = ([x, y, z], [r, h, out = 0]) => [x + r, y + h, z + out];
-const handles = (F, metal, p, points, r) => { for (const s of [-1, 1]) F.bent(metal, points.map(([u, v]) => at(p, [s * u, v])), r, 9, false, 5); };
+const handles = (F, metal, p, points, r, fine) => { for (const s of [-1, 1]) F.bent(metal, points.map(([u, v]) => at(p, [s * u, v])), r, 9 * fine, false, fine > 1 ? 10 : 5); };
+// A profile run smooth through its points, each length of it in `fine` pieces.
+const flowing = (profile, fine) => (fine === 1 ? profile : new THREE.CatmullRomCurve3(profile.map(([r, h]) => new THREE.Vector3(r, h, 0)), false, 'centripetal').getPoints((profile.length - 1) * fine).map(({ x, y }) => [Math.max(0, x), y]));
 const CUP = [[0.036, 0.042], [0.017, 0.06], [0.011, 0.088], [0.019, 0.099], [0.011, 0.112], [0.032, 0.134], [0.058, 0.17], [0.069, 0.215], [0.067, 0.258], [0.075, 0.28]];
 const CUP_IN = [[0.0735, 0.2795], [0.064, 0.235], [0.04, 0.175], [0, 0.15]];
 const plinth = (F, p, r = 0.05, h = 0.03) => F.turned('black', [[r, 0], [r, h], [r * 0.78, h + 0.012], [0, h + 0.012]], p);
-const cupOf = (body, lined) => (F, p) => {
+const cupOf = (body, lined) => (F, p, fine) => {
   plinth(F, p);
-  F.turned(body, CUP, p);
-  F.turned(lined, CUP_IN, p);
-  handles(F, body, p, [[0.066, 0.255], [0.103, 0.268], [0.112, 0.225], [0.085, 0.185], [0.055, 0.172]], 0.0048);
+  F.turned(body, flowing(CUP, fine), p, undefined, 64);
+  F.turned(lined, flowing(CUP_IN, fine), p, undefined, 64);
+  handles(F, body, p, [[0.066, 0.255], [0.103, 0.268], [0.112, 0.225], [0.085, 0.185], [0.055, 0.172]], 0.0048, fine);
 };
 const prize = {
   cup: cupOf('silver', 'brass'),
   gold: cupOf('brass', 'silver'),
   // A covered cup, fluted at the foot, a small globe for its knob.
-  lidded(F, p) {
+  lidded(F, p, fine) {
     plinth(F, p, 0.044, 0.026);
-    F.turned('silver', [[0.032, 0.038], [0.013, 0.058], [0.01, 0.1], [0.017, 0.108], [0.01, 0.118], [0.034, 0.145], [0.046, 0.19], [0.048, 0.25], [0.054, 0.256], [0.054, 0.264], [0.045, 0.272], [0.026, 0.295], [0.008, 0.306], [0.006, 0.316]], p);
-    F.turned('brass', [[0.0475, 0.206], [0.0505, 0.21], [0.0478, 0.214]], p);
-    F.put('brass', new THREE.SphereGeometry(0.014, 10, 7), at(p, [0, 0.328]));
-    handles(F, 'silver', p, [[0.046, 0.238], [0.076, 0.236], [0.078, 0.2], [0.044, 0.178]], 0.0038);
+    F.turned('silver', flowing([[0.032, 0.038], [0.013, 0.058], [0.01, 0.1], [0.017, 0.108], [0.01, 0.118], [0.034, 0.145], [0.046, 0.19], [0.048, 0.25], [0.054, 0.256], [0.054, 0.264], [0.045, 0.272], [0.026, 0.295], [0.008, 0.306], [0.006, 0.316]], fine), p, undefined, 64);
+    F.turned('brass', flowing([[0.0475, 0.206], [0.0505, 0.21], [0.0478, 0.214]], fine), p, undefined, 64);
+    F.put('brass', new THREE.SphereGeometry(0.014, fine > 1 ? 28 : 10, fine > 1 ? 18 : 7), at(p, [0, 0.328]));
+    handles(F, 'silver', p, [[0.046, 0.238], [0.076, 0.236], [0.078, 0.2], [0.044, 0.178]], 0.0038, fine);
   },
   // A wide low bowl on a foot.
-  bowl(F, p) {
+  bowl(F, p, fine) {
     plinth(F, p, 0.052, 0.024);
-    F.turned('silver', [[0.036, 0.036], [0.022, 0.05], [0.024, 0.06], [0.07, 0.086], [0.09, 0.122], [0.088, 0.146], [0.096, 0.154]], p);
-    F.turned('brass', [[0.0945, 0.1535], [0.084, 0.142], [0.076, 0.108], [0, 0.082]], p);
-    handles(F, 'brass', p, [[0.086, 0.142], [0.112, 0.138], [0.108, 0.108], [0.084, 0.106]], 0.004);
+    F.turned('silver', flowing([[0.036, 0.036], [0.022, 0.05], [0.024, 0.06], [0.07, 0.086], [0.09, 0.122], [0.088, 0.146], [0.096, 0.154]], fine), p, undefined, 64);
+    F.turned('brass', flowing([[0.0945, 0.1535], [0.084, 0.142], [0.076, 0.108], [0, 0.082]], fine), p, undefined, 64);
+    handles(F, 'brass', p, [[0.086, 0.142], [0.112, 0.138], [0.108, 0.108], [0.084, 0.106]], 0.004, fine);
   },
   // Three horns wound about one another, a red stone held between their tips.
-  horn(F, p) {
+  horn(F, p, fine) {
     plinth(F, p, 0.046, 0.026);
-    for (let k = 0; k < 3; k += 1) F.bent('brass', Array.from({ length: 8 }, (_, i) => { const t = i / 7, a = (k / 3) * TAU + t * 2.7, r = 0.03 - 0.018 * Math.sin(t * Math.PI); return at(p, [Math.cos(a) * r, 0.034 + t * 0.215, Math.sin(a) * r]); }), 0.0065, 16, false, 6);
-    F.turned('silver', [[0.014, 0.12], [0.019, 0.127], [0.014, 0.134]], p);
+    for (let k = 0; k < 3; k += 1) F.bent('brass', Array.from({ length: 8 }, (_, i) => { const t = i / 7, a = (k / 3) * TAU + t * 2.7, r = 0.03 - 0.018 * Math.sin(t * Math.PI); return at(p, [Math.cos(a) * r, 0.034 + t * 0.215, Math.sin(a) * r]); }), 0.0065, 16 * fine, false, fine > 1 ? 14 : 6);
+    F.turned('silver', flowing([[0.014, 0.12], [0.019, 0.127], [0.014, 0.134]], fine), p);
     F.put('red', new THREE.IcosahedronGeometry(0.031, 0), at(p, [0, 0.262]));
   },
   // A salver stood up on its edge against a little easel.
-  salver(F, [x, y, z]) {
+  salver(F, [x, y, z], fine) {
     const lean = -0.2, r = 0.115;
-    F.turned('silver', [[0, 0.004], [0.052, 0.004], [0.055, 0.007], [0.058, 0.004], [0.088, 0.005], [0.095, 0.014], [0.106, 0.017], [r, 0.015], [r, 0.01]], [x, y + 0.018 + r * Math.cos(lean), z - 0.004], [Math.PI / 2 + lean, 0, 0], 30, true);
+    F.turned('silver', flowing([[0, 0.004], [0.052, 0.004], [0.055, 0.007], [0.058, 0.004], [0.088, 0.005], [0.095, 0.014], [0.106, 0.017], [r, 0.015], [r, 0.01]], fine), [x, y + 0.018 + r * Math.cos(lean), z - 0.004], [Math.PI / 2 + lean, 0, 0], fine > 1 ? 80 : 30, true);
     for (const s of [-1, 1]) { F.box('oakDark', 0.012, 0.014, 0.1, [x + s * 0.05, y + 0.007, z + 0.004]); F.box('oakDark', 0.01, 0.16, 0.009, [x + s * 0.05, y + 0.088, z - 0.034], [lean, 0, 0]); F.box('oakDark', 0.012, 0.024, 0.01, [x + s * 0.05, y + 0.02, z + 0.042]); }
     F.box('oakDark', 0.11, 0.01, 0.01, [x, y + 0.008, z - 0.03]);
   },
   // Bananas are good.
-  banana(F, p) {
+  banana(F, p, fine) {
     plinth(F, p, 0.05, 0.034);
     F.turned('brass', [[0.012, 0.046], [0.007, 0.06], [0.007, 0.075], [0.013, 0.084]], p);
-    const g = new THREE.CylinderGeometry(1, 1, 1, 6, 11, false), q = g.attributes.position;
+    const g = new THREE.CylinderGeometry(1, 1, 1, 6, 11 * fine, false), q = g.attributes.position;
     for (let i = 0; i < q.count; i += 1) {
       const t = q.getY(i) + 0.5, a = -0.95 + 1.9 * t, r = 0.0205 * Math.min(1, (t + 0.03) * 5.5) ** 0.6 * Math.min(1, 0.24 + (1 - t) * 4) ** 0.8, R = 0.105 + q.getX(i) * r;
       q.setXYZ(i, Math.sin(a) * R, 0.19 - Math.cos(a) * R, q.getZ(i) * r);

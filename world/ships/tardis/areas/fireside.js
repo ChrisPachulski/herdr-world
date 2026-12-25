@@ -11,6 +11,7 @@ import { LOW } from './glowing.js';
 import { turned, plank, fielded, dice } from './library.js';
 import { materials, heightsOf, hearthLit, layFire, flicker } from './hearthfire.js';
 import { mantelpiece } from './mantel.js';
+import { stock } from '../books.js';
 
 const Z1 = LIBRARY.at[1] + LIBRARY.half[1];         // the north wall, which the fire stands in
 const TOP = LIBRARY.deck - 0.16 - LEVEL;            // the chimney breast's top, under the gallery
@@ -1365,13 +1366,9 @@ function strewn(floor, m, fire) {
   const second = seat(1);
   second.add(new THREE.Mesh(cloth, plaid));
   // A book left open, face down, over the first chair's near arm.
-  const first = heap(seat(0));
-  for (const e of [-1, 1]) {
-    first.put(m.boards, bound(new THREE.BoxGeometry(0.15, 0.004, 0.215), 2), [0.4 + e * 0.066, 0.697 + 0.012, 0.1], [0, 0.1, -e * 0.42]);
-    first.put(m.paper, new THREE.BoxGeometry(0.138, 0.014, 0.2), [0.4 + e * 0.062, 0.697 + 0.002, 0.1], [0, 0.1, -e * 0.4]);
-  }
-  first.put(m.boards, bound(limb([[0.4, 0.742, 0.206], [0.4, 0.742, -0.006]], 0.013, 1, 8), 2, true), [0, 0, 0]);
-  first.done();
+  const first = stock('hearth', 50);
+  first.one({ at: [0.4, 0.682, 0.1], turn: 0.1, lie: 'face', slope: 0.42, most: 0.215, fits: (book) => book.bound === 'cloth' && book.h > 0.185 && book.w < 0.034 });
+  first.done(seat(0), { light: (material) => worn(material, { grime: 0.2, relief: 0, mirror: 0.05 }) });
   // The cushion in the third, and its stool.
   const third = seat(2);
   const kilim = canvasTex(px(512), px(512), drawKilim);
