@@ -89,9 +89,11 @@ const FALL = DECK_FALL * TALL / DECK_EYE;           // metres a second, a second
 const APEX = LEAP * LEAP / (2 * FALL);              // metres the eye rises with nothing over it
 const AIRSPACE = 4.5;                               // metres round the feet in which what is over the head is gathered for a jump
 const PITCH_WET = 1.45;                             // how far the head tips in the water, where one looks straight up and down
-const DRAG = 0.5;                                   // the share of the walking pace that water a metre and more deep takes
+const WADING = 0.5;                                 // the share of the walking pace that water a metre and more deep takes
 const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 const smooth = (p) => p * p * (3 - 2 * p);
+const GAZE = { yaw: 0, pitch: 0 };                  // the head, while a thing is held up before the eye
+const DRAG = 6;                                     // pixels: a press that moves less is a click, not a turn of what is in the hand
 
 // The keys that take the owner aboard straight to the helm (voyage.js): N, as on the deck it goes
 // to whoever needs them, and H. Shift N is a new space, and a key held with Cmd, Ctrl or Alt is the browser's.
@@ -232,7 +234,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   const turn = new THREE.Quaternion();
   // What the cabin is doing, for the room to show: written by this file and by voyage.js.
   // `sky` is the colour of the light outside the doors when it is not the hangar's, or null.
-  const drive = { t: 0, flight: 0, phase: 'docked', shake: 0, kick: Infinity, cloister: false, screen: 'idle', sessions: [], ajar: 0, zone: null, outside: 'hangar', sky: null, feet };
+  const drive = { t: 0, flight: 0, phase: 'docked', shake: 0, kick: Infinity, cloister: false, screen: 'idle', sessions: [], ajar: 0, zone: null, outside: 'hangar', sky: null, hour: 12, month: 1, day: 1, feet, view: camera, hand: null, worn: null, finger: null, go: (to) => goBy(to) };
   // How the owner is in a room's water, for the room to answer and the ear to hear: `how` is dry, wade,
   // fall or swim; `lap`, the room's own word (set by it), is how far the surface stands over its level at
   // (x, z) now; `events` what happened this frame; `air` as swim.js airOf has it;
@@ -253,6 +255,18 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   let steering = true;                              // false while voyage.js has the camera
   let hover = null;                                 // the control the owner is pointing at
   let landing = null;                               // where a quick visit puts the owner down: { area }
+  // A room may put a small thing in the owner's hand, held up before the eye to be looked at closely:
+  // drive.hand, { fov, point(ray) => the line for what the finger is on, click(), turn(dx, dy), back() }.
+  // Then the free cursor is a fingertip, a drag or the arrows turn the thing, a click works what is
+  // under the finger, and Esc puts it back; the feet still walk, which puts it back as well.
+  const inHand = () => (mode === 'seated' && steering && ship?.where === 'room' ? drive.hand : null);
+  const turning = new Set();                        // the arrows held down while they turn it
+  let grip = null;                                  // the thing in hand as of the last frame
+  let recapture = false;                            // the mouse was captured when it was picked up
+  let tipped = '';                                  // the line last shown for it
+  let hourAt = -1;                                  // the second the hour was last read
+  let opening = false;                              // the view is widening again after it was put back
+  let pulled = 0;                                   // pixels dragged since the button went down
   const working = [];                               // controls moving after a click: { control, start }
   let retip = false;                                // a control was worked: its tip may now read otherwise
 
@@ -702,7 +716,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     // The view draws in a little under the water, as it does behind a mask of it.
     if (!calm.matches && (told.under || ship.lens > 0)) {
       ship.lens = Math.min(1, Math.max(0, (ship.lens ?? 0) + (told.under ? dt : -dt) * 4));
-      if (ship.reveal === undefined || ship.reveal === null) setFov(FOV - 5 * ship.lens);
+      if (!grip && !opening && (ship.reveal === undefined || ship.reveal === null)) setFov(FOV - 5 * ship.lens);
     }
     const body = globalThis.document?.body;
     if (body?.dataset) {
@@ -835,7 +849,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   function stroll(dt, seconds) {
     drive.water.events.splice(0, drive.water.said);   // what the last frame told; a key since then may have added to it
     drive.water.said = 0;
-    const lean = edge.turn(dt);
+    const lean = inHand() ? GAZE : edge.turn(dt);
     const turning = ((keys.has('KeyQ') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyE') || keys.has('ArrowRight') ? 1 : 0)) * TURN * dt;
     if (ship.sitting || ship.going || ship.beaming) {
       // Seated, carried or beamed: the head turns and the feet stay where they are.
@@ -870,7 +884,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     // cut just past it (walkThrough in floorplan.js), and the rest of the frame is walked on the
     // far side.
     if (ship.swim) paddle(dt, ahead, across);
-    const wading = drive.water.how === 'wade' ? 1 - DRAG * Math.min(1, drive.water.depth / 1.1) : 1;   // water about the legs holds them back
+    const wading = drive.water.how === 'wade' ? 1 - WADING * Math.min(1, drive.water.depth / 1.1) : 1;   // water about the legs holds them back
     for (let left = !ship.swim && !ship.going && (ahead || across) ? dt : 0, strides = 0; left > 1e-9 && strides < 32; strides += 1) {
       const from = { x: feet.x, y: feet.y, z: feet.z, where: ship.where };
       // In a room grown from its hull the pace comes up from the porch's, in the hull's measure,
@@ -1268,6 +1282,64 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     return best?.entry ?? null;
   }
 
+  // The finger's line into the room, or null with the cursor off the view.
+  function finger() {
+    const locked = document.pointerLockElement === canvas;
+    if (!locked && !cursor.in) return null;
+    const rect = canvas.getBoundingClientRect();
+    point.set(locked ? 0 : ((cursor.x - rect.left) / rect.width) * 2 - 1, locked ? 0 : -((cursor.y - rect.top) / rect.height) * 2 + 1);
+    ray.setFromCamera(point, camera);
+    ray.far = HAND;
+    return ray;
+  }
+
+  // A thing has come to the hand or gone from it: the captured mouse is let go to be a fingertip, and
+  // taken again after; the view draws in on it and out again.
+  function handled(dt) {
+    const hand = inHand();
+    if (hand !== grip) {
+      turning.clear();
+      keys.delete('ArrowLeft'); keys.delete('ArrowRight'); keys.delete('ArrowUp'); keys.delete('ArrowDown');
+      if (hand && !grip && document.pointerLockElement === canvas) {
+        recapture = true;
+        const rect = canvas.getBoundingClientRect();
+        Object.assign(cursor, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, in: true });
+        document.exitPointerLock?.();
+      }
+      if (!hand && grip) {
+        settle();
+        opening = true;
+        if (recapture) canvas.requestPointerLock?.()?.catch?.(() => {});
+        recapture = false;
+        if (canvas.style) canvas.style.cursor = '';
+      }
+      hover = null;
+      showTip(null);
+      tipped = '';
+      grip = hand;
+    }
+    if (hand) {
+      const side = (turning.has('ArrowRight') ? 1 : 0) - (turning.has('ArrowLeft') ? 1 : 0);
+      const over = (turning.has('ArrowDown') ? 1 : 0) - (turning.has('ArrowUp') ? 1 : 0);
+      if (side || over) hand.turn(side * 2.2 * dt, over * 2.2 * dt);
+      setFov(hand.fov);
+      const at = finger();
+      const said = (at && hand.point(at)) || '';
+      if (tip && said !== tipped) {
+        tipped = said;
+        tip.hidden = !said;
+        if (said) tip.textContent = said;
+      }
+      if (ship.room) ship.room.marker.visible = false;
+      opening = false;
+    } else if (opening) {
+      const wide = ship.sitting?.seat.fov ?? FOV - 5 * (ship.lens ?? 0);
+      const next = camera.fov + (wide - camera.fov) * Math.min(1, dt * 9);
+      opening = Math.abs(wide - next) > 0.1;
+      setFov(opening ? next : wide);
+    }
+  }
+
   function mark(entry) {
     const { marker } = ship.room;
     if (!entry) {
@@ -1482,6 +1554,22 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     if (mode !== 'seated' || busy() || typing(event.target) || event.metaKey || event.altKey) return;
     // Ctrl goes down in the water, and whatever is pressed with it there is still a stroke.
     if (event.ctrlKey && !inWater()) return;
+    // What is worn (drive.worn, { back }) comes off with Esc.
+    if (event.code === 'Escape' && drive.worn && !inHand()) {
+      drive.worn.back();
+      event.preventDefault();
+      event.stopImmediatePropagation?.();
+      return;
+    }
+    const hand = inHand();
+    if (hand && ['Escape', 'Space', 'Enter', 'KeyF', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.code)) {
+      if (event.code === 'Escape') hand.back();
+      else if (event.code.startsWith('Arrow')) turning.add(event.code);
+      else if (!event.repeat) hand.click();
+      event.preventDefault();
+      event.stopImmediatePropagation?.();             // nor does Esc get up, or out of the ship (voyage.js)
+      return;
+    }
     if (inWater() && steering && !ship.sitting && !ship.going) {
       const up = event.code === 'Space' && loose(event.target) && !spoken();
       if (up && !ship.swim && !event.repeat && climbOut(true)) {
@@ -1510,9 +1598,26 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       else if (walkIn()) ship.doorsWanted = ship.doorsWanted ? 0 : 1;
     }
   });
-  window.addEventListener('keyup', (event) => keys.delete(event.code));
-  window.addEventListener('blur', () => keys.clear());
+  window.addEventListener('keyup', (event) => {
+    keys.delete(event.code);
+    turning.delete(event.code);
+  });
+  window.addEventListener('blur', () => {
+    keys.clear();
+    turning.clear();
+  });
+  // Letting go of the captured mouse to pick a thing up is not the press of Esc that voyage.js takes it for.
+  document.addEventListener('pointerlockchange', (event) => {
+    if (document.pointerLockElement === canvas) return;
+    if (recapture) event.stopImmediatePropagation?.();
+    // With the mouse captured the browser keeps Esc to itself, and this is that press.
+    else if (drive.worn && document.hasFocus?.()) {
+      drive.worn.back();
+      event.stopImmediatePropagation?.();
+    }
+  });
   canvas.addEventListener('mousedown', () => {
+    pulled = 0;
     dragging = mode === 'seated';
   });
   window.addEventListener('mouseup', () => {
@@ -1528,6 +1633,11 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   });
   document.addEventListener('mousemove', (event) => {
     if (mode !== 'seated' || !steering || (document.pointerLockElement !== canvas && !dragging)) return;
+    if (inHand()) {
+      pulled += Math.abs(event.movementX) + Math.abs(event.movementY);
+      if (dragging) inHand().turn(event.movementX * 0.008, event.movementY * 0.008);
+      return;
+    }
     const afoot = (ship.inRoom || ship.where === 'porch') && !ship.sitting;
     if (afoot) ship.looked = drive.t;
     const view = afoot ? feet : head;
@@ -1698,8 +1808,12 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     },
     // Whether this file places the camera. voyage.js takes it while it shows the flight.
     steer(on) {
+      if (!on) drive.hand?.back();
       steering = on;
       if (!on) {
+        handled(0);
+        if (opening) setFov(ship?.sitting?.seat.fov ?? FOV);
+        opening = false;
         settle();
         keys.clear();
         if (ship) ship.air = null;
@@ -1766,6 +1880,10 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     // A click on the view: works the control pointed at. True when it did.
     click() {
       if (mode !== 'seated' || !steering || !ship) return false;
+      if (inHand()) {
+        if (pulled < DRAG) inHand().click();        // a drag turned it
+        return true;
+      }
       if (ship.where === 'room' && hover) {
         return work(hover);
       }
@@ -1795,6 +1913,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     windowed: () => !!ship && windowed(),
     // Draw what is seen through the open doors, before the frame itself is drawn.
     prerender(renderer) {
+      drive.renderer = renderer;                    // for what a room makes ready ahead of its being seen
       if (!ship || !onFoot() || mode !== 'seated' || !steering) return;
       const room = ship.room;
       const settled = drive.phase === 'docked' && outside?.kind === 'hangar' && (drive.ajar <= 0 || drive.ajar >= 1);
@@ -1896,6 +2015,13 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       t += dt;
       drive.t = seconds;
       drive.kick += dt;
+      if (!(hourAt === Math.floor(seconds))) {
+        const now = new Date();
+        hourAt = Math.floor(seconds);
+        drive.hour = now.getHours() + now.getMinutes() / 60;   // the owner's own hour, for what in a room keeps time
+        drive.month = now.getMonth() + 1;                      // and the date, for what keeps the year
+        drive.day = now.getDate();
+      }
       if (mode === 'approach') {
         dark(Math.min(1, t / Math.max(1e-6, ship.approach)));
         if (t >= ship.approach) {
@@ -1928,13 +2054,20 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
               return;
             }
             if (ship.where === 'room') {
-              const next = aimAt();
+              handled(dt);
+              drive.finger = grip ? null : finger();
+              const next = grip ? null : aimAt();
               if (next !== hover || (next?.control.phase && ship.tipPhase !== drive.phase)) {
                 hover = next;
                 ship.tipPhase = drive.phase;
                 showTip(hover?.control ?? null);
               }
-              mark(hover);
+              if (!grip) mark(hover);
+              // A small thing's line may change under the cursor as it is worked.
+              if (hover?.control.kind === 'find') {
+                const said = hover.control.tip?.(ship.room.parts, drive) || hover.control.label;
+                if (tip && tip.textContent !== said) tip.textContent = said;
+              }
             }
           }
           if (ship.room.controls.length) animate();

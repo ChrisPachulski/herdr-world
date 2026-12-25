@@ -4,8 +4,13 @@
 // table with the stars standing up out of its glass, and over that, clear of the map, a great brass
 // model of the heavens. A stair made of drawers climbs to a gallery of more drawers, and a clock.
 import { THREE, std, basic, canvasTex, lighting, shadows, FLOOR_UP, FRONT } from './kit.js';
-import { TAU, SERIF, hash, turned, slab, board, bar, bent, hoop, dial, gear, swept, stack, finishes, polished, greenGlass, bankers, backs, book, engrave, star, around, hemispheres } from './starry.js';
+import { TAU, SERIF, hash, turned, slab, board, bar, bent, hoop, dial, gear, swept, stack, finishes, polished, greenGlass, bankers, engrave, star, around, hemispheres } from './starry.js';
 import { gallifreyan } from '../../kit.js';
+import { KIND, chart, rolledPaper, settle, wound } from './starcharts-scrolls.js';
+import { shelves, stock } from '../../books.js';
+import { INK, PALE, carded, chest, drawer, fine, flat, held, ladder, moulded, rim, ringed, starry, touch, track, written, ATLAS } from './starcharts-parts.js';
+import { LAMPS as WALLED, WALL, chartWall, edged, finished } from './starcharts-wall.js';
+import { CASE, glazedCase } from './starcharts-case.js';
 
 const X0 = -2, X1 = 10, F = -FRONT, B = -10;           // the walls: left, right, the door's and the far one
 const SPRING = 5.36, CROWN = 7;                        // where the vault leaves the walls, and its top
@@ -15,6 +20,7 @@ const TABLE = [4, -5.3], TOP = 0.865, WIDE = 1.15;     // the chart table: its m
 const HUNG = 4.6;                                      // the middle of the model over it
 const MAP = { x: 1.5, y: 2.98, w: 4.2, h: 3.82, r: 1.5 };
 const GLOBE = [1.7, -3.35];
+const LOOSE = 1560;                                    // the catalogue's numbers from here on are for books that lie about the room
 
 ///////////////
 // Light
@@ -24,7 +30,6 @@ const WARM = '#FFB46A';
 // Small lamps, each lighting only what is near it: where, how far it reaches, how strong.
 const GLIMS = [
   [0.0, 2.3, -1.55, 0.7, 2.0],                                                    // the lantern inside the door
-  [-1.28, 3.1, -4.33, 0.6, 1.3], [-1.28, 3.1, -8.07, 0.6, 1.3],                     // on the wall of charts
   [3.34, 1.44, -1.06, 0.62, 3.0],                                                     // the reading lamp in the nook
   [9.05, 2.4, -8.62, 0.75, 2.4],                                                    // inside the glazed case
   [9.5, 4.72, -2.62, 0.6, 1.2], [9.5, 4.72, -7.9, 0.6, 1.2], [9.4, 4.8, -5.26, 0.55, 1.2],   // along the gallery
@@ -34,13 +39,13 @@ const GLIMS = [
 ];
 // Shelves the light falls away in: the box each fills, and the wall it goes back to (x or z).
 const NOOKS = [
-  ['x', X0, 0.42, 0.93, 5.02, -9.95, -2.44], ['x', X1, 0.34, 0.1, 2.64, -8.45, -0.86],
+  ['x', X1, 0.34, 0.1, 2.64, -8.45, -0.86],
   ['z', F, 0.34, 0.1, 2.64, 4.4, 9.46], ['z', F, 0.34, DECK, 5.02, -1.3, 2.55], ['z', F, 0.34, DECK, 5.02, 5.2, 9.1],
 ];
 const g3 = (v) => v.toFixed(3);
 const SHADE = (() => {
   const warm = new THREE.Color(WARM);
-  return `
+  return WALL + CASE + `
 // What the gallery's floor and the table's top keep from a lamp on their other side.
 float chartBar(vec3 p, vec3 l) {
   float open = 1.0;
@@ -79,13 +84,14 @@ vec3 chartGlim(vec3 p, vec3 n, vec3 eye, vec3 body, vec3 gloss, float power, flo
   float d = length(way);
   if (d > reach * 4.0 || (p.y - ${g3(DECK - 0.08)}) * (at.y - ${g3(DECK - 0.08)}) < 0.0) return vec3(0.0);
   way /= max(d, 1e-3);
-  float fall = strong * (1.0 - smoothstep(reach * 1.4, reach * 4.0, d)) / (1.0 + 3.0 * d * d / (reach * reach));
+  float fall = strong * wallOpen(at) * (1.0 - smoothstep(reach * 1.4, reach * 4.0, d)) / (1.0 + 3.0 * d * d / (reach * reach));
   float on = max(dot(n, way), 0.0);
   float glint = pow(max(dot(n, normalize(way + eye)), 0.0), power) * (0.1 + 1.6 * sharp * sharp) * step(0.001, on);
   return fall * (body * max((dot(n, way) + 0.3) / 1.3, 0.0) + gloss * glint);
 }
 vec3 chartGlims(vec3 p, vec3 n, vec3 eye, vec3 body, vec3 gloss, float power, float sharp) {
   vec3 s = vec3(0.0);
+  if (wallIn > 0.0) return s;                        // deep in the wall of charts only its own lamps count
 ${GLIMS.map(([x, y, z, r, k]) => `  s += chartGlim(p, n, eye, body, gloss, power, sharp, vec3(${g3(x)}, ${g3(y)}, ${g3(z)}), ${g3(r)}, ${g3(k * 2.4)});`).join('\n')}
   return s * vec3(${g3(warm.r)}, ${g3(warm.g)}, ${g3(warm.b)});
 }
@@ -101,10 +107,10 @@ function lit(ctx, how) {
       was(shader, renderer);
       shader.fragmentShader = SHADE + shader.fragmentShader
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse = reflectedLight.directSpecular = vec3(0.0);   // no lamp of another room comes through the walls')
-        .replace('float on = max(dot(n, way), 0.0);', 'fall *= chartBar(vInRoom, lampAt[i]);\n    float on = max(dot(n, way), 0.0);')
-        .replace('vec3 gloss = mix(', 'body *= chartAge(vInRoom, n);\n  vec3 gloss = mix(')
-        .replace('float shade = shut.x * shut.y * shut.z;', 'float shade = shut.x * shut.y * shut.z * chartNook(vInRoom, n);')
-        .replace('vec3 back = reflect(-eye, n);', 'got += shade * chartGlims(vInRoom, n, eye, body, gloss, power, sharp);\n  vec3 back = reflect(-eye, n);');
+        .replace('float on = max(dot(n, way), 0.0);', 'fall *= chartBar(vInRoom, lampAt[i]) * wallOpen(lampAt[i]);\n    float on = max(dot(n, way), 0.0);')
+        .replace('vec3 gloss = mix(', 'wallFind(vInRoom, n);\n  body *= chartAge(vInRoom, n);\n  vec3 gloss = mix(')
+        .replace('float shade = shut.x * shut.y * shut.z;', 'float shade = shut.x * shut.y * shut.z * chartNook(vInRoom, n) * wallDeep();')
+        .replace('vec3 back = reflect(-eye, n);', 'got += shade * chartGlims(vInRoom, n, eye, body, gloss, power, sharp) + shut.x * shut.z * wallLit(vInRoom, n, eye, body, gloss, power, sharp) + keptLit(vInRoom, n, eye, body, gloss, power, sharp);\n  vec3 back = reflect(-eye, n);');
     };
     material.customProgramCacheKey = () => 'starcharts ' + key;
     return material;
@@ -126,7 +132,7 @@ export function build(ctx, only = Object.keys(PARTS)) {
       { at: [TABLE[0], 1.8, TABLE[1]], color: '#6CBCFF', power: 3.4, reach: 1.45 },   // the stars over the table
       { at: [TABLE[0], HUNG, TABLE[1]], color: '#FFC688', power: 4.3, reach: 3.2 },     // the model's sun
       { at: [MAP.x, 4.55, -8.35], color: '#FFC98C', power: 3.4, reach: 1.9 },           // the lamps over the great map
-      { at: [-0.75, 3.0, -6.2], color: '#FFB468', power: 3.2, reach: 1.9 },             // the wall of charts
+      { at: [0.4, 2.6, -6.2], color: '#FFB468', power: 0.8, reach: 2.2 },             // the wall of charts
       { at: [9.42, 1.16, -4.95], color: '#FFCE8E', power: 4.6, reach: 0.72 },           // the desk
       { at: [4, 4.75, -1.75], color: '#FFBE78', power: 2.8, reach: 1.6 },              // the clock over the door
     ],
@@ -136,13 +142,19 @@ export function build(ctx, only = Object.keys(PARTS)) {
   f.walnut.color.set('#9A8268');                       // browner than the observatory's, whose lamps are cooler
   f.dark.color.set('#75624F');
   f.grain.repeat.set(1 / 0.42, 1 / 0.62);              // finer in the grain, for joinery seen from a hand's breadth
-  const at = { ctx, room, plain, light, f, own: owned(light, f), pile: stack(room), soft: shadows(room), idles: [], globes: [] };
+  const at = { ctx, room, plain, light, f, own: owned(light, f, plain), pile: stack(room), soft: shadows(room), idles: [], globes: [], tools: { sparks, sheets }, books: shelves('starcharts', 0, { wood: new THREE.Color(0.105, 0.046, 0.025) }), loose: stock('starcharts', LOOSE) };
   for (const name of only) PARTS[name](at);
   if (at.globes.length) lampGlasses(at);
+  // The books, all from the ship's one catalogue, lettered a few a frame from the middle of the room out.
+  const spine = light(std('#FFFFFF', { rough: 0.66, flat: false, emissive: '#FFC890', ei: 0.06 }));
+  if (at.books.openings.length) {
+    at.books.done(room, spine);
+    at.idles.push(() => at.books.idle({ x: 4, y: 1.7, z: -4 }));
+  }
+  at.loose.done(room, { light, glow: 0.05 });
   // Everywhere an eye can be: in the doorway, on the floor, on the stair and the gallery.
   const eyes = [1.2, 4.7].flatMap((y) => [[-1.6, y, -0.6], [9.4, y, -0.6], [-1.6, y, -9.75], [9.4, y, -9.75], [-1.2, y, 3], [1.2, y, 3]]);
-  for (const mesh of at.pile.done(eyes)) if (mesh.material === at.own.rolls) wound(mesh);
-  at.own.rolls.side = THREE.FrontSide;
+  for (const mesh of at.pile.done(eyes)) if (mesh.material === at.own.rolls) wound(room, mesh);
   at.soft.done();
   return { idle(t, how) { for (const each of at.idles) each(t, how); } };
 }
@@ -155,11 +167,9 @@ function lampGlasses({ room, globes }) {
 }
 
 // The finishes this room adds to the pair's own.
-function owned(light, f) {
+function owned(light, f, plain) {
   const tinted = (o) => Object.assign(std('#FFFFFF', { flat: false, ...o }), { vertexColors: true });
   const metres = (map, per, up = per) => { map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(1 / per, 1 / up); return map; };
-  const spines = tinted({ rough: 0.46, emissive: '#080402' });
-  spines.map = backs();
   const lens = basic('#FFFFFF');
   lens.map = canvasTex(64, 64, (pen, w, h) => {
     const g = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
@@ -184,12 +194,14 @@ function owned(light, f) {
   const worldly = tinted({ rough: 0.35, emissive: '#080502' });
   worldly.map = canvasTex(512, 256, oldWorld);
   const card = tinted({ rough: 0.8, emissive: '#0E0A05' });
-  card.map = canvasTex(512, 64, inked);
+  card.map = canvasTex(ATLAS, ATLAS, written);
+  const engraved = std('#FFFFFF', { rough: 0.3, metal: 0.5, flat: false, emissive: '#120B04' });
+  engraved.map = card.map;
   const hide = tinted({ rough: 0.36, emissive: '#060201' });
   hide.map = canvasTex(256, 256, buttoned);
   hide.bumpMap = hide.map; hide.bumpScale = 1.4;
   return {
-    worldly: light(worldly), card: light(card), hide: light(hide), spines: light(spines), rolls: light(rolledPaper()), lens, gilt, damask: light(damask), cloth: light(cloth), metres,
+    worldly: light(worldly), card: light(card), engraved: light(engraved), ...finished(light, f, plain), hide: light(hide), rolls: rolledPaper(light, plain), lens, gilt, damask: light(damask), cloth: light(cloth), metres,
     band: light(polished(Object.assign(tinted({ rough: 0.2, metal: 0.82, emissive: '#1A1006', side: THREE.DoubleSide }), { map: f.dull, color: new THREE.Color('#D8B06A') }), { lampLine: '#FFBC6C', window: '#7A5226', to: [0.2, -0.3, -0.3] })),
     plain: light(tinted({ rough: 0.42, emissive: '#080503' })), paper: light(tinted({ rough: 0.85, emissive: '#0C0905' })),
     glass: light(greenGlass()), bulb: basic('#FFF0CC'), glow: basic('#FFD08A'),
@@ -197,15 +209,6 @@ function owned(light, f) {
   };
 }
 
-// The edge of a shelf or an upright, w by h, with the two faces that run `deep` back from it.
-function rim(w, h, deep, across = false) {
-  const face = flat(w, h).translate(0, 0, deep), long = across ? w : h, off = across ? h / 2 : w / 2;
-  const sides = [-1, 1].map((e) => { const g = across ? flat(long, deep).rotateX(-e * Math.PI / 2) : flat(deep, long).rotateY(e * Math.PI / 2); return g.translate(across ? 0 : e * off, across ? e * off : 0, deep / 2); });
-  const made = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'uv']) made.setAttribute(name, new THREE.Float32BufferAttribute([face, ...sides].flatMap((g) => [...g.toNonIndexed().attributes[name].array]), name === 'uv' ? 2 : 3));
-  if (across) { const uv = made.attributes.uv; for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getY(i), uv.getX(i)); }
-  return made;
-}
 // The soft dark under a thing that stands on a table or a shelf: put it as a flat face.
 function contact() {
   const m = basic('#FFFFFF', { opacity: 1, depthWrite: false });
@@ -223,16 +226,14 @@ function sheen() {
   });
   return m;
 }
-const touch = (place, own, x, y, z, w, d, turn = 0) => place.put(own.touch, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), [x, y + 0.0015, z], [0, turn, 0]);
-// A flat face w by h whose texture runs in metres from its middle.
-const flat = (w, h) => { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < 4; i += 1) uv.setXY(i, (uv.getX(i) - 0.5) * w, (uv.getY(i) - 0.5) * h); return g; };
+// The same as a matrix, moved x along it.
+const along = (wall, x) => new THREE.Matrix4().makeRotationY(wall === 'right' ? -Math.PI / 2 : Math.PI).setPosition(wall === 'right' ? X1 : 0, 0, wall === 'right' ? 0 : F).multiply(new THREE.Matrix4().makeTranslation(x, 0, 0));
 // Each wall as a place of its own, z out from it: along the left x is how far in from the door, along
 // the right and over the door it runs the other way.
 const left = (pile) => pile.on([X0, 0, 0], [0, Math.PI / 2, 0]);
 const right = (pile) => pile.on([X1, 0, 0], [0, -Math.PI / 2, 0]);
 const back = (pile) => pile.on([0, 0, B]);
 const fore = (pile) => pile.on([0, 0, F], [0, Math.PI, 0]);
-const PALE = ['#F0E0D2', '#D6C4B6', '#E6D2C2', '#C8B6AA'];
 
 // The floor of glossed herringbone, scuffed where one walks, and the walls in silk over panelling.
 function shell({ ctx, pile, light, f, own }) {
@@ -263,7 +264,7 @@ function shell({ ctx, pile, light, f, own }) {
           float blur = 0.08 + 0.1 * wt; vec2 inn = smoothstep(vec2(${g3(MAP.w / 2)}, ${g3(MAP.h / 2)}) + blur, vec2(${g3(MAP.w / 2)}, ${g3(MAP.h / 2)}) - blur, abs(wp));
           back += inn.x * inn.y * mix(vec3(0.10, 0.16, 0.24), vec3(0.62, 0.36, 0.13), smoothstep(${g3(MAP.r - 0.1)} - blur, ${g3(MAP.r + 0.1)} + blur, length(wp)));
         }
-        ${[[-1.28, 3.1, -4.33], [-1.28, 3.1, -8.07], [5.03, 1.62, -8.53], [0, 2.32, -1.55], [6.3, 2.32, -1.62], [8.95, 2.32, -3.05], [3.34, 1.44, -1.06], [4, HUNG, -5.3]].map(([a, b, c], k) => `{ vec3 wl = vec3(${g3(a)}, ${g3(b)}, ${g3(c)}) - vInRoom; float wd = length(wl); vec3 off = wr - wl / wd; off.y *= 0.4; back += vec3(1.0, 0.56, 0.22) * ${k === 7 ? '1.6' : '0.9'} * exp(-dot(off, off) * ${k === 7 ? '90.0' : '240.0'}); }`).join('\n        ')}
+        ${[WALLED[0], WALLED[4], [5.03, 1.62, -8.53], [0, 2.32, -1.55], [6.3, 2.32, -1.62], [8.95, 2.32, -3.05], [3.34, 1.44, -1.06], [4, HUNG, -5.3]].map(([a, b, c], k) => `{ vec3 wl = vec3(${g3(a)}, ${g3(b)}, ${g3(c)}) - vInRoom; float wd = length(wl); vec3 off = wr - wl / wd; off.y *= 0.4; back += vec3(1.0, 0.56, 0.22) * ${k === 7 ? '1.6' : '0.9'} * exp(-dot(off, off) * ${k === 7 ? '90.0' : '240.0'}); }`).join('\n        ')}
         outgoingLight += back * graze * waxed * 1.75;
         float round0 = distance(vInRoom.xz, vec2(${g3(TABLE[0])}, ${g3(TABLE[1])}));
         outgoingLight += diffuseColor.rgb * vec3(0.16, 0.6, 1.0) * 1.5 * smoothstep(0.7, 1.5, round0) * exp(-pow(max(round0 - 1.2, 0.0) / 1.15, 2.0));
@@ -471,42 +472,6 @@ function railing(at) {
   at.globes.push([x0, y0 + 1.23, z, 0.078]);
 }
 
-// A drawer's front on a face at z, standing proud: bevelled, two brass cups or one, a card in a brass
-// frame; drawn out by `out`, with its own sides and what lies in it.
-// A little card with something written on it, one of eight.
-function carded(w, h, k) { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < 4; i += 1) uv.setXY(i, ((k % 4) + uv.getX(i)) / 4, (Math.floor(k / 4) % 2 + uv.getY(i)) / 2); return g; }
-const CUP = turned([[0.036, 0], [0.028, 0.018], [0, 0.026]], 6, Math.PI / 2, Math.PI);
-function drawer(place, { f, own }, w, h, x, y, z, k, { out = 0, cups = 2, near = true, charts = true } = {}) {
-  const tint = new THREE.Color(PALE[Math.floor(hash(k * 3.3) * 4)]).multiplyScalar(1.0 + hash(k * 7.1) * 0.42);
-  place.put(f.walnut, slab(w, h, 0.026, 0.009, 1, true), [x, y, z + out], [0, 0, 0], 1, tint);
-  const face = z + out + 0.026;
-  for (const s of cups > 1 ? [-1, 1] : [0]) place.put(f.brass, CUP, [x + s * w * 0.29, y + (cups > 1 ? 0.004 : -h * 0.1), face - 0.001], [Math.PI / 2, 0, 0], 1.12);
-  const cy = cups > 1 ? y : y + h * 0.24;
-  if (near) place.put(f.brass, new THREE.PlaneGeometry(0.108, 0.048), [x, cy, face + 0.0012]);
-  place.put(own.card, carded(0.092, 0.032, k), [x, cy, face + (near ? 0.0026 : 0.001)], [0, 0, 0], 1, ['#E8D8B0', '#DCC898', '#EFE4C8'][k % 3]);
-  if (!out) return;
-  for (const s of [-1, 1]) place.put(f.walnut, new THREE.BoxGeometry(0.014, h * 0.8, out), [x + s * (w / 2 - 0.02), y - h * 0.06, z + out / 2], [0, 0, 0], 1, '#F0DCCB');
-  place.put(f.dark, flat(w - 0.05, out).rotateX(-Math.PI / 2), [x, y - h * 0.3, z + out / 2], [0, 0, 0], 1, '#4A3C34');
-  if (!charts) return;
-  // Loose sheets, a little askew, and a roll or two on them.
-  for (let q = 0; q < 3; q += 1) place.put(own.paper, new THREE.PlaneGeometry(w * (0.8 - q * 0.06), out * 0.86).rotateX(-Math.PI / 2), [x + (hash(k + q) - 0.5) * 0.03, y - h * 0.24 + q * 0.008, z + out / 2], [0, (hash(k * 3 + q) - 0.5) * 0.1, 0], 1, ['#D8C08C', '#E8D8AE', '#C8B078'][(q + k) % 3]);
-  chart(place, own, 0.03, w * 0.62, k, [x - w * 0.31 + 0.02, y - h * 0.24 + 0.05, z + out * 0.55], [0, -Math.PI / 2 + 0.06, 0], { near: true, ribbon: true });
-}
-// A plan chest w by h by deep, its drawers shallow; `open` lists those drawn out, [row, how far].
-function chest(place, at, w, h, deep, rows, seed, { cols = 1, open = [], cups = 2, near = true } = {}) {
-  const { f, own } = at;
-  place.put(f.dark, flat(w - 0.02, h - 0.1), [0, h / 2 + 0.03, deep - 0.014], [0, 0, 0], 1, '#8A7A70');
-  for (const s of [-1, 1]) place.put(f.dark, slab(0.05, h - 0.09, deep, 0.008), [s * (w / 2 - 0.025), 0.09 + (h - 0.09) / 2, 0], [0, 0, 0], 1, '#E0CCBE');
-  place.put(f.dark, slab(w, 0.09, deep + 0.015, 0.012, 1, true), [0, 0.045, 0]);
-  place.put(f.walnut, board(w + 0.02, deep + 0.05, 0.04, 0.013), [0, h + 0.04, (deep + 0.05) / 2], [0, 0, 0], 1, '#F0DCCB');
-  place.put(f.brass, slab(w, 0.012, 0.006, 0.002, 1, true), [0, h - 0.012, deep]);
-  const each = (h - 0.12) / rows, wide = (w - 0.1) / cols;
-  for (let c = 0; c < cols; c += 1) for (let r = 0; r < rows; r += 1) {
-    const out = open.find(([a, , b = 0]) => a === r && b === c)?.[1] ?? 0;
-    drawer(place, at, wide - 0.016, each - 0.016, -w / 2 + 0.05 + (c + 0.5) * wide, 0.1 + (r + 0.5) * each, deep - 0.016, seed * 17 + r * 3 + c * 29, { out, cups, near });
-  }
-}
-
 // The stair: treads with worn brass edges and a runner, over a chest of drawers that climbs with them.
 function stair(at) {
   const { pile, f, own, soft } = at;
@@ -542,191 +507,6 @@ function stair(at) {
 // Charts, and the walls that hold them
 ///////////////
 
-// Eight papers side by side, each as its back looks once it is rolled: the chart shows through, and years.
-function papers() {
-  const paper = ['#E8D6AE', '#DCC493', '#C9AE7C', '#EFE4C6', '#8FA8B4', '#D8BC8A', '#B89468', '#E2CFA2'];
-  return canvasTex(1024, 256, (pen, w, h) => {
-    const s = w / 8;
-    paper.forEach((tone, k) => {
-      pen.save(); pen.beginPath(); pen.rect(k * s, 0, s, h); pen.clip();
-      pen.fillStyle = tone; pen.fillRect(k * s, 0, s, h);
-      pen.strokeStyle = k === 4 ? 'rgba(230,240,250,0.45)' : 'rgba(80,50,24,0.24)'; pen.lineWidth = 1;
-      for (let j = 0; j < 7; j += 1) { pen.beginPath(); pen.arc(k * s + hash(k * 7 + j) * s, hash(k + j * 3) * h, 10 + j * 7, 0, TAU); pen.stroke(); }
-      for (let j = 0; j < 44; j += 1) { const x = k * s + hash(k * 3 + j) * s, y = hash(k * 5 + j * 7) * h, r = 3 + hash(j) * 22, g = pen.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, j % 3 ? 'rgba(96,54,20,0.2)' : 'rgba(255,244,214,0.24)'); g.addColorStop(1, 'rgba(96,54,20,0)'); pen.fillStyle = g; pen.fillRect(x - r, y - r, r * 2, r * 2); }
-      pen.restore();
-    });
-  });
-}
-const RIBBON = ['#8E1E1A', '#234E7C', '#7A2A58', '#8E1E1A', '#B08A3A', '#2E5A3A'];
-// A chart is put down as the box it just fits, and each point of it works out where the eye's line meets
-// the roll itself: a true round, its end wound and hollow, its outer edge laid down along it and a
-// ribbon round it. (A box says what is in it by its corners, once all are joined: wound() below.)
-function rolledPaper() {
-  const m = std('#FFFFFF', { rough: 0.78, flat: false, emissive: '#0C0804', side: THREE.DoubleSide });
-  m.vertexColors = true;
-  m.map = papers();
-  m.onBeforeCompile = (shader) => {
-    shader.vertexShader = 'attribute vec4 rollA;\nattribute vec4 rollB;\nattribute vec4 rollC;\nvarying vec4 vRollA;\nvarying vec4 vRollB;\nvarying vec4 vRollC;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRollA = rollA; vRollB = rollB; vRollC = rollC;');
-    shader.fragmentShader = 'varying vec4 vRollA;\nvarying vec4 vRollB;\nvarying vec4 vRollC;\n' + shader.fragmentShader
-      .replace('#include <map_fragment>', `
-  vec3 rollN;
-  {
-    vec3 eyeAt = (toRoom * vec4(cameraPosition, 1.0)).xyz, look = normalize(vInRoom - eyeAt), from = eyeAt - vRollA.xyz, W = normalize(vRollB.xyz);
-    float R = vRollA.w, L = vRollB.w, dW = dot(look, W), oW = dot(from, W);
-    // Pressed a little flat by its own years, and sunk on what it lies on.
-    float flatter = 1.0 + 0.24 * fract(vRollC.z * 7.31), seed = vRollC.z;
-    vec3 X = normalize(cross(W, vec3(0.02, 1.0, 0.03))), Y = cross(W, X), tone;
-    vec2 dp = vec2(dot(look, X), dot(look, Y) * flatter), op = vec2(dot(from, X), (dot(from, Y) - (R - R / flatter)) * flatter);
-    float qa = max(dot(dp, dp), 1e-7), qb = dot(op, dp), q = qb * qb - qa * (dot(op, op) - R * R);
-    float te = dW > 0.0 ? -oW / dW : (L - oW) / min(dW, -1e-5);
-    vec2 pe = op + te * dp;
-    float far = length(vInRoom - eyeAt), paperAt = (vRollC.x + 0.5) / 8.0;
-    if (dot(pe, pe) <= R * R) {
-      float a = atan(pe.x, pe.y) / 6.28318 + seed, rr = length(pe) / R, hole = 0.26 + 0.16 * fract(seed * 3.7);
-      hole *= 1.0 + 0.12 * sin(a * 12.566 + seed * 20.0);
-      tone = textureLod(map, vec2(paperAt, 0.5), 5.0).rgb;
-      if (rr < hole) {
-        float ti = (-qb + sqrt(max(qb * qb - qa * (dot(op, op) - R * R * hole * hole), 0.0))) / qa;
-        vec2 pi = normalize(op + ti * dp);
-        rollN = -(X * pi.x + Y * pi.y);
-        tone *= 0.55 * exp(-abs((ti - te) * dW) / (R * 0.9));
-      } else {
-        // Wound tighter within than without, no two turns alike, the last one sprung.
-        float winds = 11.0 + 7.0 * fract(seed * 5.3), run = pow((rr - hole) / (1.0 - hole), 0.8 + 0.5 * fract(seed * 11.0));
-        float turn = run * winds + fract(a) + 0.35 * sin(run * 9.0 + seed * 30.0) + 0.16 * sin(a * 18.85 + run * 6.0), each = floor(turn);
-        turn = fract(turn);
-        float thin = 0.1 + 0.16 * fract(sin(each * 12.99 + seed * 78.2) * 43758.5);
-        float gap = smoothstep(0.0, thin, turn) * smoothstep(1.0, 1.0 - thin * 0.6, turn), blur = clamp(far * winds * 0.0019 / (R * (1.0 - hole)) - 0.35, 0.0, 1.0);
-        tone *= mix(mix(0.42 + 0.3 * fract(sin(each * 4.1 + seed) * 971.3), 1.04, gap), 0.84, blur) * (0.74 + 0.26 * smoothstep(hole, hole + 0.25, rr)) * (0.94 + 0.12 * fract(sin(each * 7.7 + seed * 9.0) * 317.7));
-        float sprung = smoothstep(0.88, 0.9, rr) * smoothstep(0.93, 0.91, rr) * smoothstep(0.34, 0.0, fract(a));
-        tone *= 1.0 - 0.75 * sprung;
-        vec2 outward = normalize(pe);
-        rollN = normalize((dW > 0.0 ? -W : W) + (X * outward.x + Y * outward.y) * (turn - 0.5) * 0.3 * (1.0 - blur));
-      }
-      tone *= 0.62 + 0.38 * smoothstep(0.98, 0.35, pe.y / R);
-    } else {
-      if (q <= 0.0) discard;
-      float ts = (-qb - sqrt(q)) / qa, h = oW + ts * dW;
-      if (h < 0.0 || h > L) discard;
-      vec2 p = normalize(op + ts * dp);
-      float a = fract(atan(p.x, p.y) / 6.28318 + seed + 0.006 * sin(h * 21.0 + seed * 9.0)), off = min(h, L - h);
-      rollN = normalize(X * p.x + Y * p.y * flatter);
-      tone = textureLod(map, vec2((vRollC.x + 0.04 + 0.92 * a) / 8.0, h / max(L, 0.3)), max(0.0, log2(far * 1.3))).rgb;
-      tone *= mix(0.4, 1.0, smoothstep(0.0, 0.004, a * 6.28318 * R)) * (0.93 + 0.12 * smoothstep(0.05, 0.0, 1.0 - a));    // the outer sheet's edge
-      tone *= 0.74 + 0.26 * smoothstep(0.0, 0.012, off);
-      tone *= 0.5 + 0.5 * smoothstep(0.95, 0.1, p.y);                                                                    // dark where it lies on the shelf
-      if (vRollC.y >= 0.0) {
-        // Its ribbon, and tied on top of it a bow: two loops, a knot, two tails.
-        vec3 silk = vRollC.y < 0.5 ? RIB0 : vRollC.y < 1.5 ? RIB1 : vRollC.y < 2.5 ? RIB2 : vRollC.y < 3.5 ? RIB3 : vRollC.y < 4.5 ? RIB4 : RIB5;
-        float v = h - (L > 0.4 ? 0.5 : 0.3) * L, u = atan(p.x, -p.y) * R, band = v / 0.0062, on = 1.0 - smoothstep(0.9, 1.05, abs(band)), lit = 0.75 + 0.35 * (1.0 - band * band);
-        float under = 1.0 - smoothstep(1.0, 2.4, abs(band));
-        if (vRollC.w > 0.5) {
-          vec2 w = vec2(abs(u), v);
-          vec2 e = mat2(0.94, 0.34, -0.34, 0.94) * (w - vec2(0.0175, -0.003)) / vec2(0.0165, 0.0088);
-          float loop = length(e), tail = length(w - vec2(0.85, 1.0) * clamp(dot(w, vec2(0.85, 1.0)) / 1.7225, 0.0, 0.027)) - 0.0034, knot = length(w / vec2(0.0058, 0.0062));
-          under = max(under, max(1.0 - smoothstep(1.0, 1.5, loop), 1.0 - smoothstep(0.0, 0.004, tail)));
-          if (tail < 0.0) { on = 1.0; lit = 0.72 + 0.3 * sin(v * 300.0); }
-          if (loop < 1.0) { on = 1.0; lit = loop < 0.42 ? 0.3 : 0.62 + 0.75 * smoothstep(1.0, 0.7, loop) * smoothstep(0.42, 0.62, loop); rollN = normalize(rollN + (X * sign(p.x) * e.x + W * e.y) * 0.45); }
-          if (knot < 1.0) { on = 1.0; lit = 1.15 - 0.5 * knot * knot; }
-        }
-        tone = mix(tone * (1.0 - 0.5 * under), silk * lit, on);
-      }
-    }
-    diffuseColor.rgb *= tone;
-  }`.replace(/RIB(\d)/g, (_, k) => { const c = new THREE.Color(RIBBON[k]); return `vec3(${g3(c.r)}, ${g3(c.g)}, ${g3(c.b)})`; }))
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mat3(viewMatrix) * (transpose(mat3(toRoom)) * rollN));');
-  };
-  m.customProgramCacheKey = () => 'starcharts-roll';
-  return m;
-}
-// The joined boxes read back: for each its near end's middle, its girth, which way it lies and how far.
-function wound(mesh) {
-  const p = mesh.geometry.attributes.position.array, uv = mesh.geometry.attributes.uv.array, count = p.length / 3;
-  const A = new Float32Array(count * 4), Bs = new Float32Array(count * 4), Cs = new Float32Array(count * 4);
-  for (let i = 0; i < count;) {
-    const both = uv[i * 2 + 1] >= 1, n = both ? 36 : 30, v = (k) => [0, 1, 2].map((j) => p[(i + k) * 3 + j]);
-    const a = v(0), b = v(1), c = v(2), away = v(7).map((q, j) => q - b[j]), long = Math.hypot(...away);
-    const code = uv[i * 2], paper = Math.floor(code), part = (code - paper) * 10, hue = Math.floor(part + 0.2) - 1, bow = part - Math.floor(part + 0.2) > 0.25 ? 1 : 0;
-    for (let k = i; k < i + n; k += 1) {
-      A.set([(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 2], k * 4);
-      Bs.set([away[0] / long, away[1] / long, away[2] / long, long], k * 4);
-      Cs.set([paper, hue, uv[i * 2 + 1] % 1, bow], k * 4);
-    }
-    i += n;
-  }
-  for (const [name, array] of [['rollA', A], ['rollB', Bs], ['rollC', Cs]]) mesh.geometry.setAttribute(name, new THREE.BufferAttribute(array, 4));
-}
-// One chart rolled up, lying along z with its end at the place's own z = 0, facing +z.
-function chart(place, own, r, long, k, at, turn, { near = false, ribbon = false, both = false, tint = null } = {}) {
-  const a = [-r, -r, 0], b = [r, -r, 0], c = [r, r, 0], d = [-r, r, 0], [e, f, g, h] = [a, b, c, d].map(([x, y]) => [x, y, -long]);
-  const faces = [[a, b, c, d], [b, f, g, c], [e, a, d, h], [d, c, g, h], [e, f, b, a], ...(both ? [[f, e, h, g]] : [])];
-  const made = new THREE.BufferGeometry(), hue = Math.floor(hash(k * 9.7) * 6);
-  made.setAttribute('position', new THREE.Float32BufferAttribute(faces.flatMap((q) => [0, 1, 2, 0, 2, 3].flatMap((j) => q[j])), 3));
-  made.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(faces.length * 18).map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
-  made.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(faces.length * 12).map((_, i) => (i % 2 ? hash(k * 4.3) * 0.98 + (both ? 1 : 0) : Math.floor(hash(k * 3.7) * 8) + (ribbon ? (hue + 1) / 10 + (near ? 0.05 : 0) : 0) + 0.001)), 2));
-  const spot = place.on(at, turn);
-  spot.put(own.rolls, made, [0, 0, 0], [0, 0, 0], 1, tint ?? new THREE.Color().setScalar(0.72 + hash(k * 5.3) * 0.34));
-}
-
-// The left wall: rolled charts in their pigeonholes right up to the frieze, over plan chests, with
-// a long ladder on a brass rail and two lamps on brackets.
-function chartWall(at) {
-  const { pile, f, own, soft } = at;
-  const wall = left(pile), from = 2.46, W = 1.87, D = 0.4, long = 4 * W;
-  wall.put(f.dark, flat(long, 4.1), [from + long / 2, 2.98, 0.004], [0, 0, 0], 1, '#B8A294');
-  const drawn = [[[4, 0.2]], [[2, 0.1]], [[3, 0.26]], [[5, 0.1]]];
-  for (let b = 0; b < 4; b += 1) {
-    const bay = wall.on([from + (b + 0.5) * W, 0, 0]);
-    chest(bay, at, W - 0.02, 0.86, 0.56, 6, b + 1, { open: drawn[b] });
-    soft.put(X0 + 0.42, -(from + (b + 0.5) * W), 1.15, W + 0.4);
-    for (const [cols, rows, low, high, far] of [[4, 5, 0.94, 2.82, false], [3, 4, 2.96, 4.95, true]]) {
-      const cw = (W - 0.1) / cols, ch = (high - low) / rows;
-      for (let i = 1; i < cols; i += 1) bay.put(f.walnut, rim(0.022, high - low, D), [(-cols / 2 + i) * cw, (low + high) / 2, 0], [0, 0, 0], 1, PALE[(i + b) % 4]);
-      for (let j = 0; j <= rows; j += 1) bay.put(f.walnut, rim(W - 0.1, 0.022, D - 0.004, true), [0, low + j * ch, 0], [0, 0, 0], 1, PALE[(j + b) % 4]);
-      for (let i = 0; i < cols; i += 1) for (let j = 0; j < rows; j += 1) holed(bay, at, (-cols / 2 + i + 0.5) * cw, low + j * ch + 0.012, cw - 0.03, ch - 0.03, D, b * 97 + i * 13 + j * 31 + (far ? 500 : 0), far);
-    }
-    // A little card in brass under some of them.
-    for (let i = 0; i < 4; i += 1) for (let j = 0; j < 5; j += 1) if (hash(b * 7 + i * 3 + j * 11) > 0.45) bay.put(own.card, carded(0.074, 0.02, i + j * 3 + b), [(-2 + i + 0.5) * 0.4425, 0.94 + j * 0.376, D - 0.0025], [0, 0, 0], 1, '#E8D8B0');
-  }
-  for (let b = 0; b <= 4; b += 1) {
-    const x = from + b * W + (b ? (b === 4 ? -0.03 : 0) : 0.03);
-    wall.put(f.walnut, slab(0.1, 4.1, 0.47, 0.012), [x, 2.95, 0], [0, 0, 0], 1, '#EEDCCC');
-    wall.put(own.gilt, slab(0.016, 3.6, 0.478, 0.006), [x, 2.95, 0]);
-    for (const y of [1.04, 4.86]) wall.put(own.gilt, turned([[0.034, 0], [0.026, 0.014], [0.012, 0.014], [0, 0.026]], 10), [x, y, 0.47], [Math.PI / 2, 0, 0]);
-  }
-  wall.put(f.walnut, slab(long, 0.07, 0.52, 0.02, 1, true), [from + long / 2, 2.89, 0], [0, 0, 0], 1, '#F0DCCB');
-  wall.put(own.gilt, slab(long, 0.014, 0.528, 0.005, 1, true), [from + long / 2, 2.885, 0]);
-  wall.put(f.walnut, slab(long, 0.09, 0.53, 0.03, 1, true), [from + long / 2, 4.99, 0], [0, 0, 0], 1, '#F0DCCB');
-  // What has been left on the ledge.
-  chart(wall, own, 0.042, 0.8, 11, [3.0, 0.944, 0.5], [0, -Math.PI / 2 + 0.05, 0], { near: true, ribbon: true, both: true });
-  chart(wall, own, 0.034, 0.62, 23, [5.3, 0.936, 0.5], [0, -Math.PI / 2 - 0.06, 0], { near: true, ribbon: true, both: true });
-  chart(wall, own, 0.038, 0.7, 31, [6.9, 0.94, 0.49], [0, -Math.PI / 2 + 0.03, 0], { near: true, both: true });
-  // The lamps on the pilasters.
-  for (const x of [from + W, from + 3 * W]) bracket(wall.on([x, 3.1, 0.47]), at, 0.25, [X0 + 0.72, 3.1, -x]);
-  // The rail and the ladder.
-  const RAIL = 4.66, Z = 0.62;
-  wall.put(f.brass, bar([from + 0.05, RAIL, Z], [from + long - 0.05, RAIL, Z], 0.016, 8));
-  for (let b = 0; b <= 4; b += 1) wall.put(f.brass, bar([from + 0.05 + b * (W - 0.025), RAIL, 0.46], [from + 0.05 + b * (W - 0.025), RAIL, Z], 0.011, 6));
-  ladder(wall.on([5.02, 0, 0]), at, [0.05, 1.24], [RAIL, Z + 0.03], 15);
-  soft.put(X0 + 1.2, -5.02, 0.5, 0.75);
-}
-// What lies in one pigeonhole: mostly charts as they were thrown in, here a few books, there a brass case.
-function holed(bay, { f, own }, cx, cy, cw, ch, D, k, far) {
-  const kind = hash(k * 1.3);
-  if (kind < 0.04) return;
-  if (!far && kind < 0.12) { for (let q = 0; q < 3; q += 1) bay.put(own.spines, book(0.052, cw * (0.7 - q * 0.08), 0.26, Math.floor(hash(k + q * 3) * 16)), [cx + cw * (0.35 - q * 0.04), cy + 0.027 + q * 0.055, D - 0.03 - hash(k * 3 + q) * 0.04], [0, 0, Math.PI / 2]); return; }
-  if (kind < 0.18) { for (const s of far ? [0] : [-1, 1]) bay.put(f.brass, turned([[0.054, -0.16], [0.054, 0], [0.062, 0.004], [0.061, 0.02], [0.046, 0.034], [0.022, 0.042], [0, 0.044]], far ? 7 : 18), [cx + s * 0.075, cy + 0.062, D - 0.03 + s * 0.02], [Math.PI / 2, 0, 0]); return; }
-  const big = (far ? 0.056 : 0.043) + hash(k * 2.7) * 0.02, across = Math.max(2, Math.floor(cw / (big * 2.06))), most = far ? 5 : 5.8;
-  const count = Math.min(across + Math.max(1, across - 1), 1 + Math.floor(hash(k * 5.1) * most));
-  const slide = (hash(k * 8.1) - 0.5) * Math.max(0, cw - Math.min(count, across) * big * 2.06) * 0.8;
-  for (let q = 0; q < count; q += 1) {
-    const up = q >= across ? 1 : 0, r = big * (0.8 + hash(k + q * 7) * 0.2), nth = up ? q - across + 0.5 : q;
-    const x = cx + slide + (nth - (Math.min(count, across) - 1) / 2) * big * 2.06;
-    if (Math.abs(x - cx) > cw / 2 - r * 0.9) continue;
-    const z = D - 0.05 + (hash(k * 9 + q * 5) - 0.3) * (far ? 0.12 : 0.15);
-    chart(bay, own, r, 0.26, k * 3 + q * 11, [x, cy + r + up * big * 1.7, z], [(hash(k + q) - 0.5) * 0.07, (hash(k * 2 + q) - 0.5) * 0.16, 0], { near: !far && cy < 2.2, ribbon: hash(k * 6 + q * 5) > 0.75 });
-  }
-}
 // A brass arm out from the wall with a globe of glass lit on it.
 function bracket(place, { f, globes }, reach, spot, r = 0.075) {
   place.put(f.brass, turned([[0.055, 0], [0.045, 0.014], [0, 0.03]], 10), [0, -0.12, 0], [Math.PI / 2, 0, 0]);
@@ -735,47 +515,12 @@ function bracket(place, { f, globes }, reach, spot, r = 0.075) {
   globes.push([...spot, r]);
   place.put(f.brass, turned([[0.03, r * 0.9], [0, r + 0.03]], 8), [0, 0, reach]);
 }
-// A ladder from its foot [y, z] to its head [y, z], brass at its ends.
-function ladder(place, { f }, foot, top, rungs) {
-  const long = Math.hypot(top[0] - foot[0], top[1] - foot[1]), lean = Math.atan2(top[1] - foot[1], top[0] - foot[0]);
-  const lie = (y) => foot[1] + ((y - foot[0]) / (top[0] - foot[0])) * (top[1] - foot[1]);
-  const mid = [0, (foot[0] + top[0]) / 2, (foot[1] + top[1]) / 2];
-  for (const s of [-1, 1]) {
-    const stile = place.on([s * 0.23, mid[1], mid[2]], [lean, 0, 0]);
-    for (const e of [0, 1]) stile.put(f.walnut, slab(0.034, long, 0.037, 0.009), [0, 0, 0], [0, e * Math.PI, 0], 1, '#FFE4CC');
-    place.put(f.brass, new THREE.CylinderGeometry(0.036, 0.036, 0.024, 10), [s * 0.23, 0.036, foot[1]], [0, 0, Math.PI / 2]);
-    place.put(f.brass, slab(0.042, 0.12, 0.044, 0.004), [s * 0.23, foot[0] + 0.09, lie(foot[0] + 0.09)], [lean, 0, 0]);
-    place.put(f.brass, bent([[s * 0.23, top[0] - 0.05, top[1]], [s * 0.23, top[0] + 0.03, top[1] - 0.005], [s * 0.23, top[0] + 0.03, top[1] - 0.05], [s * 0.23, top[0] - 0.02, top[1] - 0.06]], 0.008, 4, 4));
-  }
-  for (let k = 0; k < rungs; k += 1) { const y = foot[0] + 0.24 + (k * (top[0] - foot[0] - 0.4)) / (rungs - 1); place.put(f.walnut, bar([-0.23, y, lie(y)], [0.23, y, lie(y)], 0.0165, 5), [0, 0, 0], [0, 0, 0], 1, k % 3 ? '#FFDCC0' : '#D8B49A'); }
-}
 
 // Panelling along a wall's foot, w wide, its rail at `high`.
 function panelled(place, f, w, n, high = 0.95) {
   place.put(f.dark, slab(w, high, 0.02, 0.002), [0, high / 2, 0], [0, 0, 0], 1, '#C8B4A8');
   place.put(f.walnut, slab(w, 0.06, 0.055, 0.02, 1, true), [0, high, 0], [0, 0, 0], 1, '#F0DCCB');
   for (let k = 0; k < n; k += 1) place.put(f.walnut, slab(w / n - 0.13, high - 0.34, 0.03, 0.03), [-w / 2 + ((k + 0.5) * w) / n, high / 2 + 0.05, 0.01], [0, 0, 0], 1, PALE[k % 4]);
-}
-// A bevelled frame round an opening w by h: `section` [[out, proud], ...] from its inner edge.
-function moulded(w, h, section) {
-  const position = [], normal = [], uv = [], index = [];
-  for (const [nx, ny, high, wide] of [[0, 1, h / 2, w / 2], [0, -1, h / 2, w / 2], [1, 0, w / 2, h / 2], [-1, 0, w / 2, h / 2]]) for (let j = 0; j + 1 < section.length; j += 1) {
-    const [s0, n0] = section[j], [s1, n1] = section[j + 1], long = Math.hypot(s1 - s0, n1 - n0), lean = -(n1 - n0) / long, up = (s1 - s0) / long;
-    const at = position.length / 3;
-    for (const [e, s, z] of [[-1, s0, n0], [1, s0, n0], [1, s1, n1], [-1, s1, n1]]) {
-      const along = e * (wide + s);
-      position.push(nx * (high + s) - ny * along, ny * (high + s) + nx * along, z);
-      normal.push(nx * lean, ny * lean, up); uv.push(s, along);
-    }
-    // Wound so that its front looks out.
-    index.push(at, at + 2, at + 1, at, at + 3, at + 2);
-  }
-  const made = new THREE.BufferGeometry();
-  made.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  made.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  made.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  made.setIndex(index);
-  return made;
 }
 const FRAME = [[0, 0.02], [0.012, 0.032], [0.024, 0.026], [0.04, 0.05], [0.058, 0.056], [0.07, 0.044], [0.075, 0]];
 function framed(place, own, picture, w, h, tint = '#FFFFFF') {
@@ -790,11 +535,16 @@ function overLamp(place, { f, own }, wide, out = 0.24) {
 }
 // Six single sheets on one picture, each hung or pinned by its number.
 const SHEETS = new WeakMap();
-function folio(at, k, w, h) {
-  if (!SHEETS.has(at.room)) { const m = std('#FFFFFF', { rough: 0.55, flat: false, emissive: '#0C0805' }); m.map = canvasTex(960, 840, (pen, W, H) => folios(pen, W, H)); SHEETS.set(at.room, at.light(m)); }
-  const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
+function sheets(at) {
+  if (!SHEETS.has(at.room)) { const m = std('#FFFFFF', { rough: 0.55, flat: false, emissive: '#0C0805', side: THREE.DoubleSide }); m.map = canvasTex(960, 840, (pen, W, H) => folios(pen, W, H)); SHEETS.set(at.room, at.light(m)); }
+  return SHEETS.get(at.room);
+}
+function folio(at, k, w, h, curl = 0) {
+  const g = new THREE.PlaneGeometry(w, h, curl ? 6 : 1, curl ? 7 : 1), uv = g.attributes.uv, p = g.attributes.position;
+  // Pinned by its head alone, its foot and its corners come away from the wall.
+  if (curl) { for (let i = 0; i < p.count; i += 1) { const x = p.getX(i) / w, y = 0.5 - p.getY(i) / h; p.setZ(i, curl * (y * y * (0.35 + 2.2 * x * x) + 0.5 * (1 - y) ** 3 * x * x * 4 * 0.3 + 0.05 * Math.sin(y * 7 + k))); } g.computeVertexNormals(); }
   for (let i = 0; i < uv.count; i += 1) uv.setXY(i, ((k % 3) + uv.getX(i)) / 3, ((k < 3 ? 1 : 0) + uv.getY(i)) / 2);
-  return [SHEETS.get(at.room), g];
+  return [sheets(at), g];
 }
 
 // Inside the door on the left, under the gallery: two hemispheres in a gilt frame, a brass bin of charts.
@@ -889,30 +639,6 @@ function relief(place, { own }, name, s, h, { tint = '#FFFFFF', gem = '#FFF4D8' 
   }
   stars.forEach(([x, y], i) => place.put(own.plain, starry(i % 3 ? 2 : 4, s * (i % 3 ? 0.075 : 0.11), s * 0.035, s * 0.07), [x * s, -y * s, h], [0, 0, i], 1, gem));
 }
-// A star of n points in relief, its middle raised to h.
-function starry(n, R, r, h, turn = 0) {
-  const position = [], normal = [], uv = [];
-  const spot = (k) => { const a = turn + (k / (n * 2)) * TAU, q = k % 2 ? r : R; return [Math.sin(a) * q, Math.cos(a) * q, 0]; };
-  for (let k = 0; k < n * 2; k += 1) {
-    const a = spot(k + 1), b = spot(k), m = new THREE.Vector3(...a).cross(new THREE.Vector3(...b)).normalize();
-    const side = new THREE.Vector3(b[0] - 0, b[1] - 0, -h).cross(new THREE.Vector3(a[0], a[1], -h)).multiplyScalar(-1).normalize();
-    if (side.z < 0) side.multiplyScalar(-1);
-    position.push(0, 0, h, ...a, ...b);
-    for (let j = 0; j < 3; j += 1) { normal.push(side.x, side.y, side.z); uv.push(position[position.length - 9 + j * 3], position[position.length - 8 + j * 3]); }
-  }
-  // Wound to face out along +z.
-  for (let i = 0; i < position.length; i += 9) {
-    const [ax, ay, , bx, by, , cx, cy] = position.slice(i, i + 9);
-    if ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax) < 0) for (let j = 0; j < 3; j += 1) { [position[i + 3 + j], position[i + 6 + j]] = [position[i + 6 + j], position[i + 3 + j]]; }
-  }
-  const made = new THREE.BufferGeometry();
-  made.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  made.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  made.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  return made;
-}
-// A ring lying on the wall, r0 to r1, its section [[out, proud], ...] turned.
-const ringed = (section, segs = 64) => turned(section, segs).rotateX(Math.PI / 2);
 
 // The great map across the far wall: the heavens as one wheel of blue enamel on old vellum, its figures,
 // rings and stars all in gilt relief, a hand that goes round it, and plan chests under it.
@@ -978,9 +704,9 @@ function greatMap(at) {
   soft.put(1.5, B + 0.5, 4.3, 1.2);
   const top = wall.on([1.5, 0.845, 0.3]);
   touch(top, own, -0.86, 0, 0.14, 1.3, 0.36); touch(top, own, 0.64, 0, 0.13, 0.52, 0.42); touch(top, own, 1.35, 0, 0.05, 0.3, 0.3);
-  chart(top, own, 0.045, 0.95, 5, [-1.35, 0.045, 0.1], [0, -Math.PI / 2 + 0.12, 0], { near: true, ribbon: true, both: true });
-  chart(top, own, 0.036, 0.8, 8, [-1.2, 0.036, 0.2], [0, -Math.PI / 2 - 0.08, 0], { near: true, ribbon: true, both: true });
-  for (let k = 0; k < 4; k += 1) top.put(own.spines, book(0.05, 0.34 - k * 0.03, 0.25, k * 3 + 1), [0.62 + hash(k) * 0.03, 0.026 + k * 0.052, 0.14 - k * 0.01], [0, 0.1 - hash(k * 5) * 0.3, Math.PI / 2]);
+  chart(top, own, 0.045, 0.95, 5, [-1.35, 0.045, 0.1], [0, -Math.PI / 2 + 0.12, 0], { near: true, ribbon: true });
+  chart(top, own, 0.036, 0.8, 8, [-1.2, 0.036, 0.2], [0, -Math.PI / 2 - 0.08, 0], { near: true, ribbon: true });
+  at.loose.pile({ at: [2.12, 0.846, B + 0.42], turn: 0.1, many: 5, fits: (one) => !one.set });       // five that do not match
   top.put(f.brass, turned([[0.07, 0], [0.072, 0.012], [0.03, 0.022], [0.014, 0.05], [0.02, 0.07], [0.012, 0.09], [0.012, 0.13]], 12), [1.35, 0, 0.05]);
   for (const turn of [[0, 0, 0], [0, Math.PI / 2, 0], [Math.PI / 2 - 0.4, 0, 0]]) top.put(f.brass, hoop(0.13, 0.006, 16, 3), [1.35, 0.27, 0.05], turn);
   top.put(own.plain, new THREE.SphereGeometry(0.035, 9, 7), [1.35, 0.27, 0.05], [0, 0, 0], 1, '#3E78B8');
@@ -996,25 +722,14 @@ function overStair(at) {
 // Under the gallery
 ///////////////
 
-// A run of books, big atlases among them, from x0 to x1 on a shelf at y with their backs at z.
-function tomes(place, own, x0, x1, y, z, tall, seed, full = 0.92) {
-  const over = (y > 1.5 && y < 2.5) || y > DECK + 1.3;            // nobody sees the tops of the highest
-  const high = (k) => tall * (0.62 + hash(k * 2.9) * 0.36);
-  let x = x0, k = seed * 31;
-  while (x < x0 + (x1 - x0) * full) {
-    const w = (0.058 + hash(k * 1.7) ** 2 * 0.088) * (tall > 0.5 ? 1.3 : 1), h = high(k);
-    if (x + w > x1) break;
-    const last = x + w * 2.2 > x0 + (x1 - x0) * full;
-    const made = book(w * 0.96, h, 0.2, Math.floor(hash(k * 6.1) * 16), (x === x0 || high(k - 1) < h - 0.01 || last ? 1 : 0) + (last || high(k + 1) < h - 0.01 ? 2 : 0));
-    if (over) made.setIndex([...made.index.array].filter((_, i) => i < 12 || i > 17));
-    place.put(own.spines, made, [x + w / 2 + (last ? h * 0.1 : 0), y, z - hash(k * 3.1) * 0.03], [0, 0, last ? 0.17 : 0], 1, new THREE.Color().setScalar(0.72 + hash(k * 5.7) * 0.5));
-    x += w + (last ? 0.06 : 0.001);
-    k += 1;
-  }
+// A run of books on a shelf from x0 to x1 and y0 to y1, on the plane at z of a wall that `frame` stands for.
+function row(at, frame, x0, x1, y0, y1, z) {
+  const mid = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, z).applyMatrix4(frame), out = new THREE.Vector3(0, 0, 1).transformDirection(frame);
+  at.books.add(mid.toArray(), [out.x, out.z], x1 - x0, y1 - y0);
 }
 // A bookcase w wide against a wall, its shelves at the heights given, bays of its own.
-function bookcase(place, at, w, bays, foot, shelves, top, seed, { deep = 0.34, cupboard = true } = {}) {
-  const { f, own } = at;
+function bookcase(frame, at, w, bays, foot, shelves, top, seed, { deep = 0.34, cupboard = true } = {}) {
+  const { f, own } = at, turned0 = new THREE.Euler().setFromRotationMatrix(frame), place = at.pile.on(new THREE.Vector3().setFromMatrixPosition(frame).toArray(), [turned0.x, turned0.y, turned0.z]);
   place.put(f.dark, flat(w, top - foot), [0, (top + foot) / 2, 0.004], [0, 0, 0], 1, '#B09A8C');
   const wide = w / bays;
   for (let b = 0; b <= bays; b += 1) {
@@ -1033,13 +748,23 @@ function bookcase(place, at, w, bays, foot, shelves, top, seed, { deep = 0.34, c
     }
   }
   shelves.forEach((y, j) => {
-    place.put(f.walnut, rim(w - 0.05, 0.026, deep, true), [0, y - 0.013, 0], [0, 0, 0], 1, PALE[(j + seed) % 4]);
+    for (let b = 0; b < bays; b += 1) held(place, at, 0.1, 0.025, seed * 3 + j * 5 + b * 7, [-w / 2 + (b + 0.5) * wide, y - 0.013, deep + 0.0065], { near: false });
+    edged(place, f, w - 0.05, 0.026, [0, y - 0.013, 0], false, j + seed, deep + 0.006);
     const next = shelves[j + 1] ?? top - 0.05;
     for (let b = 0; b < bays; b += 1) {
       const x0 = -w / 2 + b * wide + 0.045, x1 = x0 + wide - 0.09, k = seed * 5 + j * 7 + b * 3, kind = hash(k * 1.9);
-      if (kind < 0.12) for (let q = 0; q < Math.floor((x1 - x0) / 0.105) * 1.6; q += 1) { const n = Math.floor((x1 - x0) / 0.105), up = q >= n; chart(place, own, 0.043 + hash(k + q) * 0.007, 0.25, k + q, [x0 + 0.055 + (up ? q - n + 0.5 : q) * 0.105, y + 0.05 + (up ? 0.088 : 0), deep - 0.04 - hash(k * 3 + q) * 0.05], [0, 0, 0], { ribbon: q % 3 === 0 }); }
-      else if (kind < 0.3) { const by = hash(k * 4.4) > 0.5 ? 1 : 0; curio(place, at, by ? x1 - 0.18 : x0 + 0.18, y, deep * 0.55, k); tomes(place, own, by ? x0 : x0 + 0.42, by ? x1 - 0.36 : x1, y, deep - 0.05, next - y - 0.04, k, 0.8); }
-      else tomes(place, own, x0, x1, y, deep - 0.05, next - y - 0.04, k, 0.72 + hash(k * 2.3) * 0.26);
+      const a0 = -w / 2 + b * wide + (b ? 0.03 : 0.06), a1 = -w / 2 + (b + 1) * wide - (b + 1 === bays ? 0.06 : 0.03), roof = shelves[j + 1] ? next - 0.026 : top - 0.04;
+      if (kind < 0.12) {
+        const radii = Array.from({ length: 44 }, (_, q) => 0.03 + 0.032 * hash(k * 3 + q) ** 1.5);
+        settle(x1 - x0 - 0.02, Math.min(0.24, next - y - 0.09), radii, k).forEach(([cx, cy, r], q) => { const n = k * 17 + q * 5, long = 0.2 + 0.05 * hash(n); chart(place, own, r, long, n, [(x0 + x1) / 2 + cx, y + cy, deep - 0.03 - 0.06 * hash(n * 3)], [0, (hash(n * 7) - 0.5) * 0.09, 0], { kind: hash(n * 9) < 0.8 ? KIND.roll : KIND.leather }); });   // none with knobs: one walks close by here
+      }
+      else if (kind < 0.3) {
+        // A brass thing at one end, and a board between it and the books.
+        const by = hash(k * 4.4) > 0.5 ? 1 : 0, wall = by ? a1 - 0.36 : a0 + 0.36;
+        curio(place, at, by ? x1 - 0.18 : x0 + 0.18, y, deep * 0.55, k);
+        edged(place, f, roof - y, 0.018, [wall, (roof + y) / 2, 0], true, k, deep);
+        row(at, frame, by ? a0 : wall + 0.009, by ? wall - 0.009 : a1, y, roof, deep - 0.004);
+      } else row(at, frame, a0, a1, y, roof, deep - 0.004);
     }
   });
 }
@@ -1065,8 +790,8 @@ function curio(place, { f, own }, x, y, z, k) {
 
 function underRight(at) {
   const wall = right(at.pile), { soft } = at;
-  bookcase(wall.on([-2.36, 0, 0]), at, 2.9, 2, 0, [0.74, 1.2, 1.66, 2.1], 2.59, 3);
-  bookcase(wall.on([-7.68, 0, 0]), at, 1.5, 1, 0, [0.74, 1.2, 1.66, 2.1], 2.59, 7);
+  bookcase(along('right', -2.36), at, 2.9, 2, 0, [0.74, 1.2, 1.66, 2.1], 2.59, 3);
+  bookcase(along('right', -7.68), at, 1.5, 1, 0, [0.74, 1.2, 1.66, 2.1], 2.59, 7);
   soft.put(9.78, -2.36, 0.9, 3.3);
   soft.put(9.78, -7.68, 0.9, 1.9);
 }
@@ -1095,20 +820,22 @@ function desk(at) {
   slope.put(f.brass, turned([[0.01, -0.006], [0.011, 0.004], [0.005, 0.012], [0, 0.014]], 10), [0.1, 0.05, 0.095], [Math.PI / 2, 0, 0]);
   slope.put(f.brass, slab(0.4, 0.034, 0.004, 0.002, 1, true), [-0.14, -0.13, 0.082], [0, 0, 0.12]);
   bankers(wall.on([0.6, 0.79, 0.34], [0, -0.35, 0], 1.18), f.brass, own.glass, own.bulb);
+  wall.on([0.6, 0.79, 0.34], [0, 0, 0], 1.18).put(f.brass, fine([[0.09, 0], [0.0905, 0.012], [0.086, 0.0165], [0.054, 0.0255], [0.03, 0.036], [0.0185, 0.05]], 34));
   touch(wall, own, 0.6, 0.789, 0.34, 0.34, 0.34); touch(wall, own, 0.34, 0.789, 0.62, 0.16, 0.16); touch(wall, own, -0.74, 0.786, 0.3, 0.24, 0.36);
+  at.loose.one({ at: [X1 - 0.62, 0.79, -5.4 + 0.66], turn: -Math.PI / 2 + 0.25, lie: 'flat', most: 0.22, fits: (one) => !one.set });
   // Ink, pens in a pot, a mug gone cold, a note of hand.
   for (const [x, tone] of [[-0.76, '#101430'], [-0.68, '#4A0E0E']]) { wall.put(own.plain, turned([[0.027, 0], [0.027, 0.03], [0.012, 0.038], [0.013, 0.05]], 10), [x, 0.79, 0.2], [0, 0, 0], 1, tone); wall.put(f.brass, turned([[0.015, 0], [0.013, 0.014], [0, 0.018]], 12), [x, 0.838, 0.2]); }
   wall.put(own.plain, turned([[0.035, 0], [0.04, 0.094], [0.036, 0.09], [0.033, 0.03], [0, 0.03]], 14), [-0.74, 0.79, 0.36], [0, 0, 0], 1, '#D8D0BC');
   for (let k = 0; k < 4; k += 1) wall.put(f.walnut, bar([-0.74 + (hash(k) - 0.5) * 0.02, 0.81, 0.36], [-0.74 + (hash(k * 3) - 0.5) * 0.09, 0.98 + hash(k * 5) * 0.04, 0.36 + (hash(k * 7) - 0.5) * 0.08], 0.0042, 6, 0.002), [0, 0, 0], [0, 0, 0], 1, ['#FFD890', '#C86048', '#6A90C0', '#E8E0D0'][k]);
   wall.put(own.plain, turned([[0.036, 0], [0.042, 0.008], [0.043, 0.092], [0.039, 0.09], [0.038, 0.06], [0, 0.06]], 14), [0.34, 0.79, 0.62], [0, 0, 0], 1, '#23497E');
   wall.put(own.plain, bent([[0.38, 0.865, 0.62], [0.408, 0.86, 0.62], [0.41, 0.825, 0.62], [0.38, 0.81, 0.62]], 0.006, 5, 5), [0, 0, 0], [0, 0, 0], 1, '#23497E');
-  chart(wall, own, 0.032, 0.6, 14, [0.12, 0.822, 0.13], [0, -Math.PI / 2, 0], { near: true, ribbon: true, both: true });
+  chart(wall, own, 0.032, 0.6, 14, [0.12, 0.822, 0.13], [0, -Math.PI / 2, 0], { near: true, ribbon: true });
   // Pinned over it, and the thread from pin to pin.
   const pins = [];
   [[-1.12, 1.76, 3, 0.44, 0.58], [-0.5, 1.6, 1, 0.42, 0.54], [0.06, 1.88, 4, 0.4, 0.52], [0.62, 1.72, 2, 0.36, 0.46], [1.16, 1.84, 5, 0.42, 0.55]].forEach(([x, y, k, w, h], j) => {
-    const turn = (hash(j * 3.7) - 0.5) * 0.16, [material, sheet] = folio(at, k, w, h);
+    const turn = (hash(j * 3.7) - 0.5) * 0.16, [material, sheet] = folio(at, k, w, h, 0.05 + 0.03 * hash(j * 5));
     const q = wall.on([x, y, 0.012], [0, 0, turn]);
-    q.put(own.paper, slab(w + 0.012, h + 0.012, 0.004, 0.002), [0, 0, -0.004], [0, 0, 0], 1, '#C8AE7C');
+    q.put(own.touch, new THREE.PlaneGeometry(w * 1.22, h * 1.14), [0.012, -0.05, -0.006]);
     q.put(material, sheet, [0, 0, 0.001]);
     const pin = [x + Math.sin(-turn) * (h / 2 - 0.03), y + h / 2 - 0.03, 0.02];
     pins.push(pin);
@@ -1127,40 +854,6 @@ function desk(at) {
   c.put(f.walnut, turned([[0.17, 0.55], [0.2, 0.57], [0.2, 0.6], [0.18, 0.605]], 24), [0, 0, 0], [0, 0, 0], 1, '#F0DCCB');
   c.put(own.hide, turned([[0.185, 0.6], [0.2, 0.63], [0.17, 0.66], [0.06, 0.672], [0, 0.668]], 24));
 }
-// Under the stair's landing, a glazed case of instruments with its own light.
-function glazedCase(at) {
-  const { pile, f, own, soft, light } = at;
-  const c = pile.on([9.06, 0, -8.98]), w = 1.84, deep = 0.46;
-  c.put(f.dark, slab(w, 0.62, deep, 0.01), [0, 0.31, 0]);
-  for (const s of [-1, 1]) { c.put(f.walnut, slab(w / 2 - 0.08, 0.46, 0.02, 0.016), [s * w * 0.245, 0.34, deep], [0, 0, 0], 1, PALE[s + 1]); c.put(f.brass, turned([[0.006, 0], [0.014, 0.02], [0, 0.03]], 10), [s * 0.06, 0.4, deep + 0.018], [Math.PI / 2, 0, 0]); }
-  c.put(f.walnut, board(w + 0.04, deep + 0.06, 0.04, 0.012), [0, 0.66, deep / 2 + 0.01], [0, 0, 0], 1, '#F0DCCB');
-  c.put(own.damask, flat(w, 1.96), [0, 1.64, 0.004]);
-  for (const s of [-1, 1]) { c.put(f.walnut, slab(0.09, 1.96, deep, 0.012), [s * (w / 2 - 0.045), 1.64, 0], [0, 0, 0], 1, '#EEDCCC'); c.put(f.walnut, flat(deep, 1.96), [s * (w / 2 - 0.09), 1.64, deep / 2], [0, (-s * Math.PI) / 2, 0], 1, '#A08C80'); }
-  c.put(f.walnut, slab(0.05, 1.96, 0.03, 0.01), [0, 1.64, deep - 0.03], [0, 0, 0], 1, '#EEDCCC');
-  c.put(f.walnut, slab(w, 0.12, deep + 0.03, 0.02, 1, true), [0, 2.58, 0], [0, 0, 0], 1, '#F0DCCB');
-  c.put(own.gilt, slab(w, 0.018, deep + 0.04, 0.006, 1, true), [0, 2.535, 0]);
-  c.put(own.bulb, bar([-w / 2 + 0.12, 2.49, deep - 0.08], [w / 2 - 0.12, 2.49, deep - 0.08], 0.012, 6));
-  c.put(own.sheen, new THREE.PlaneGeometry(w - 0.16, 1.86), [0, 1.62, deep - 0.012]);
-  [1.24, 1.84].forEach((y) => { c.put(own.plain, board(w - 0.18, deep - 0.06, 0.012, 0.003), [0, y, deep / 2 - 0.02], [0, 0, 0], 1, '#3E625C'); c.put(own.plain, flat(w - 0.18, deep - 0.06).rotateX(Math.PI / 2), [0, y - 0.012, deep / 2 - 0.02], [0, 0, 0], 1, '#3E625C'); });
-  // An astrolabe cut with an old round writing, and what else has been kept.
-  const writ = std('#FFFFFF', { rough: 0.3, metal: 0.6, flat: false, emissive: '#1C1206' });
-  writ.map = canvasTex(256, 256, (pen, W) => { pen.fillStyle = '#C89A50'; pen.fillRect(0, 0, W, W); gallifreyan(pen, W / 2, W / 2, W * 0.44, '#3A1E08', 5); });
-  light(writ);
-  for (const [x, y, r] of [[-0.45, 0.88, 0.2], [0.52, 1.99, 0.13]]) {
-    c.put(writ, new THREE.CircleGeometry(r * 0.92, 26), [x, y, 0.2], [-0.12, 0, 0]);
-    c.put(f.brass, ringed([[r, -0.01], [r * 1.02, 0.008], [r * 0.9, 0.014], [r * 0.88, 0.002]], 26), [x, y, 0.2], [-0.12, 0, 0]);
-    c.put(f.brass, bar([x - r * 0.8, y - r * 0.4, 0.222], [x + r * 0.8, y + r * 0.4, 0.222], 0.006, 6));
-    c.put(f.walnut, slab(r, 0.02, 0.12, 0.006), [x, y - r - 0.008, 0.12]);
-  }
-  curio(c, at, 0.42, 0.665, 0.2, 9);
-  curio(c, at, -0.6, 1.24, 0.2, 11); curio(c, at, 0.56, 1.24, 0.2, 7);
-  curio(c, at, -0.4, 1.84, 0.2, 6);
-  c.put(own.crystal, new THREE.OctahedronGeometry(0.09, 0), [0.14, 1.375, 0.2], [0, 0.3, 0], [0.7, 1.2, 0.7], '#5AC8E0');
-  c.put(f.brass, turned([[0.05, 0], [0.04, 0.016], [0.012, 0.03], [0.034, 0.05], [0.03, 0.054]], 12), [0.14, 1.24, 0.2]);
-  touch(c, own, 0.14, 1.24, 0.2, 0.2, 0.2);
-  soft.put(9.06, -8.5, 2.2, 0.7);
-}
-
 // A lantern of six panes on a short chain from the gallery's boards.
 const LANTERNS = [[0, -1.55], [6.3, -1.62], [8.95, -3.05]];
 function lantern(l, { f, own }) {
@@ -1200,7 +893,7 @@ function doorWall(at) {
   }
   for (const [x, z] of LANTERNS) lantern(pile.on([x, 0, z]), at);
   // A corridor's wall ends a hand's breadth inside this one at x = 7.77: an upright of each case stands over it.
-  bookcase(wall.on([-6.93, 0, 0]), at, 5.0, 3, 0, [0.74, 1.2, 1.66, 2.1], 2.59, 13);
+  bookcase(along('fore', -6.93), at, 5.0, 3, 0, [0.74, 1.2, 1.66, 2.1], 2.59, 13);
   soft.put(6.93, F - 0.2, 5.4, 0.9);
 }
 
@@ -1229,7 +922,7 @@ function nook(at) {
   c.put(f.brass, turned([[0.075, 0.58], [0.075, 0.6], [0.018, 0.63], [0.013, 0.78], [0.02, 0.8], [0.012, 0.82], [0.011, 1.36]], 16), [-0.08, 0, 0.06]);
   c.put(own.shade ??= cone(at), turned([[0.2, 1.3], [0.11, 1.55]], 28), [-0.08, 0, 0.06]);
   c.put(own.gilt, turned([[0.198, 1.292], [0.204, 1.3], [0.198, 1.31]], 28), [-0.08, 0, 0.06]);
-  for (const s of [-1, 1]) c.put(own.paper, slab(0.13, 0.19, 0.014, 0.006).rotateX(-Math.PI / 2), [0.07 + s * 0.064, 0.582, -0.04], [0, 0.4, s * -0.09], 1, '#EADCB8');
+  at.loose.open({ at: [3.49, 0.581, -1.17], turn: 0.4, wide: 0.27, high: 0.19, thick: 0.018 });
 }
 // A stuffed cushion w by h, its middle risen by `deep`, facing +z.
 function pillow(w, h, deep) {
@@ -1264,10 +957,8 @@ function galleryDrawers(at) {
   });
   panelled(wall.on([-5.24, DECK, 0]), f, 1.55, 2, 0.7);
   for (const d of [2.62, 7.9]) bracket(wall.on([-d, 4.72, 0.44]), at, 0.08, [X1 - 0.52, 4.72, -d], 0.06);
-  const RAIL = DECK + 2.0;
-  wall.put(f.brass, bar([-4.44, RAIL, 0.5], [-0.9, RAIL, 0.5], 0.013, 8));
-  for (const d of [0.9, 2.64, 4.44]) wall.put(f.brass, bar([-d, RAIL, 0.4], [-d, RAIL, 0.5], 0.01, 6));
-  ladder(wall.on([-3.1, DECK, 0]), at, [0.05, 0.64], [2.0, 0.53], 6);
+  track(wall, f, -4.44, -0.9, [DECK + 2.0, 0.5], 0.4, [-0.9, -2.64, -4.44]);
+  ladder(wall.on([-3.1, DECK, 0]), at, [0.05, 0.64], [1.98, 0.545], 6, [2.0, 0.5]);
 }
 
 // Over the door, between two cases of books, the clock: gilt rings on night blue, a hand for the hour
@@ -1275,8 +966,8 @@ function galleryDrawers(at) {
 function clockWall(at) {
   const { pile, f, own, light, room, idles } = at;
   const wall = fore(pile);
-  bookcase(wall.on([-0.62, 0, 0]), at, 3.85, 3, DECK, [DECK + 0.1, DECK + 0.74, DECK + 1.42], 4.94, 21, { deep: 0.3, cupboard: false });
-  bookcase(wall.on([-7.15, 0, 0]), at, 3.8, 3, DECK, [DECK + 0.1, DECK + 0.72, DECK + 1.36], 4.94, 29, { deep: 0.3, cupboard: false });
+  bookcase(along('fore', -0.62), at, 3.85, 3, DECK, [DECK + 0.1, DECK + 0.74, DECK + 1.42], 4.94, 21, { deep: 0.3, cupboard: false });
+  bookcase(along('fore', -7.15), at, 3.8, 3, DECK, [DECK + 0.1, DECK + 0.72, DECK + 1.36], 4.94, 29, { deep: 0.3, cupboard: false });
   for (const x of [-0.35, -7.15]) bracket(wall.on([x, 4.72, 0.33]), at, 0.07, [-x, 4.72, F - 0.4], 0.055);
   const c = wall.on([-4.02, 3.94, 0]), R = 0.86;
   c.put(f.walnut, slab(2.4, 2.2, 0.05, 0.02), [0, -0.02, 0], [0, 0, 0], 1, '#D8C4B6');
@@ -1324,7 +1015,7 @@ function table(at) {
   const { pile, f, own, soft, room, light, plain, idles } = at;
   const c = pile.on([TABLE[0], 0, TABLE[1]]);
   const rug = std('#FFFFFF', { rough: 0.95, flat: false, emissive: '#020308' });
-  rug.map = canvasTex(960, 960, carpet);
+  rug.map = canvasTex(860, 860, carpet);
   rug.bumpMap = rug.map; rug.bumpScale = 0.9;
   light(rug);
   c.put(rug, new THREE.CircleGeometry(2.05, 48).rotateX(-Math.PI / 2), [0, FLOOR_UP + 0.007, 0]);
@@ -1358,7 +1049,7 @@ function table(at) {
   // Twenty-seven worlds stand up out of it, each on its own thread of light, over their places on the glass.
   const worlds = orbs(27, `float kind = mod(vKind * 3.0 + 1.0, 8.0); vec2 at = vec2(fract(atan(n.z, n.x) / 6.28318 + time * 0.03 + vKind * 0.17), 0.5 + asin(clamp(n.y, -1.0, 1.0)) / 3.14159);
     vec3 skin = textureLod(map, (vec2(mod(kind, 4.0), 1.0 - floor(kind / 4.0)) + clamp(at, 0.01, 0.99)) * vec2(0.25, 0.5), 1.0).rgb;
-    lit = skin * mix(vec3(0.16, 0.2, 0.3), vec3(0.55, 1.05, 1.3), smoothstep(0.5, -0.9, n.y)) + skin * 0.22 + vec3(0.25, 0.7, 1.0) * rim * 0.75;`, { map: { value: own.skins ??= canvasTex(1024, 512, planets) } });
+    lit = skin * mix(vec3(0.16, 0.2, 0.3), vec3(0.55, 1.05, 1.3), smoothstep(0.5, -0.9, n.y)) + skin * 0.22 + vec3(0.25, 0.7, 1.0) * rim * 0.75;`, { map: { value: own.skins ??= canvasTex(512, 256, (pen, w, h) => { pen.scale(0.5, 0.5); planets(pen, w * 2, h * 2); }) } });
   const lines = [], spots = [], frame = new THREE.Matrix4(), tones = ['#FFC88A', '#8AD8FF', '#FF9A6A', '#C8FFD0', '#E0C0FF', '#FFF0C0'];
   for (let k = 0; k < 27; k += 1) {
     const n = k === 0 ? 0 : k < 9 ? 1 : 2, a = n ? ((k - (n === 1 ? 1 : 9)) / (n === 1 ? 8 : 18)) * TAU + n * 0.3 : 0, r = n * G * 0.19;
@@ -1415,7 +1106,7 @@ function table(at) {
   g.put(f.walnut, turned([[0.008, 0.09], [0.015, 0.115], [0.012, 0.2], [0.017, 0.235], [0, 0.243]], 14), [0.66, 0.014, 0.52], [Math.PI / 2, 0, -0.7]);
   g.put(f.bronze, turned([[0.045, 0], [0.048, 0.012], [0.038, 0.026], [0.014, 0.036], [0.02, 0.055], [0, 0.068]], 20), [-0.8, 0, -0.34]);
   touch(g, own, -0.72, 0.004, -0.02, 0.16, 0.56, 0.35);
-  chart(g, own, 0.034, 0.46, 19, [-0.64, 0.04, 0.2], [0, 0.35, 0], { near: true, ribbon: true, both: true });
+  chart(g, own, 0.034, 0.46, 19, [-0.64, 0.04, 0.2], [0, 0.35, 0], { near: true, ribbon: true });
   // Somebody's banana.
   const peel = Array.from({ length: 6 }, (_, k) => { const a = -0.75 + (k / 5) * 1.5; return [Math.sin(a) * 0.105, 0.02, 0.105 - Math.cos(a) * 0.105]; });
   const fruit = bent(peel, 0.0185, 16, 8), fp = fruit.attributes.position, spine = new THREE.CatmullRomCurve3(peel.map((q) => new THREE.Vector3(...q)));
@@ -1522,7 +1213,7 @@ function model(at) {
   for (let k = 0; k < 20; k += 1) { const a = (k / 20) * TAU, far = k % 2 ? 0.27 : 0.33; core.put(own.gilt, turned([[0.014, 0], [0, far - 0.19]], 5), [Math.sin(a) * 0.19, 0, Math.cos(a) * 0.19], [Math.PI / 2, 0, -a], 1); }
   core.put(own.gilt, turned([[0.176, -0.012], [0.2, 0], [0.176, 0.012]], 30));
   // Lit by it, each turning under its own skin; the night side keeps a little blue.
-  const skins = own.skins ??= canvasTex(1024, 512, planets);
+  const skins = own.skins ??= canvasTex(512, 256, (pen, w, h) => { pen.scale(0.5, 0.5); planets(pen, w * 2, h * 2); });
   const balls = orbs(7, `mat3 way = mat3(toRoom); vec3 m = way * n; vec3 sunward = normalize(vec3(${g3(x)}, ${g3(HUNG)}, ${g3(z)}) - vSpot);
     float day = smoothstep(-0.18, 0.95, dot(m, sunward));
     float lean = 0.35; vec3 q = vec3(m.x * cos(lean) - m.y * sin(lean), m.x * sin(lean) + m.y * cos(lean), m.z);
@@ -1584,7 +1275,6 @@ function model(at) {
 // The drawing
 ///////////////
 
-const INK = '#33200E';
 function aged(pen, w, h, base = '#E2CD9E', seed = 1) {
   pen.fillStyle = base;
   pen.fillRect(0, 0, w, h);
@@ -1624,15 +1314,6 @@ function buttoned(pen, w, h) {
   pen.strokeStyle = '#7A3626'; pen.lineWidth = 7; pen.strokeRect(5, 5, w - 10, h - 10); pen.strokeStyle = 'rgba(16,3,2,0.8)'; pen.lineWidth = 2; pen.strokeRect(10, 10, w - 20, h - 20);
 }
 
-// The cards on the drawers and shelves, eight of them, in a small brown hand.
-function inked(pen, w, h) {
-  ['Kasterborous', 'Mutter’s Spiral', 'Medusa Casc.', 'Andromeda', 'Horsehead', 'Isop', 'Acteon', 'Unfiled'].forEach((word, k) => {
-    const x = (k % 4) * (w / 4), y = Math.floor(k / 4) * (h / 2);
-    pen.fillStyle = ['#EADCB4', '#DCC898', '#F0E6CA', '#E2D0A2'][k % 4]; pen.fillRect(x, y, w / 4, h / 2);
-    pen.strokeStyle = 'rgba(120,70,30,0.6)'; pen.lineWidth = 1; pen.strokeRect(x + 3, y + 3, w / 4 - 6, h / 2 - 6);
-    pen.fillStyle = INK; pen.font = 'italic 600 18px ' + SERIF; pen.textAlign = 'center'; pen.fillText(word, x + w / 8, y + 21);
-  });
-}
 // An old globe's skin: brown seas, lands nobody has been to, its circles.
 function oldWorld(pen, w, h) {
   pen.fillStyle = '#C8AE78'; pen.fillRect(0, 0, w, h);
