@@ -25,7 +25,7 @@ const AIR_STEPS = { low: 8, medium: 10, high: 14, ultra: 18 }[LEVEL];
 const CLOUD_STEPS = { low: 3, medium: 5, high: 8, ultra: 10 }[LEVEL];
 export const AIR_TOP = 1.025;                       // how far out the air reaches, in radii of the world
 export const LOW_PATH = { far: 1.04, clear: 1.03, rate: 0.011 };   // how the ship goes round: close in, so the horizon lies nearly flat
-const PAGE = typeof document !== 'undefined' && typeof document.createElementNS === 'function' && typeof createImageBitmap === 'function';
+const PAGE = typeof document !== 'undefined' && typeof document.createElementNS === 'function' && typeof OffscreenCanvas === 'function' && typeof Worker === 'function';
 
 // Which place lies in each of a world's cells, and how it is turned over: the eight along the
 // path first, then the six to one side of them, then the six to the other. No place lies beside
@@ -258,18 +258,27 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-const file = (name) => new URL('./living/' + name + '.webp', import.meta.url).href;
-const pictures = new Map();                          // every picture asked for, by name and size, while a world wants it
-async function pictureOf(name, wide, high = wide) {
-  const answer = await fetch(file(name));
-  if (!answer.ok) throw new Error(`${name}.webp did not come (${answer.status})`);
-  return createImageBitmap(await answer.blob(), { resizeWidth: wide, resizeHeight: high, resizeQuality: 'high', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+// The worker that reads pictures (livingworker.js), and what is waited for from it.
+let reader = null;
+const waits = new Map();
+let asked = 0;
+function read(names, wide, high, strip) {
+  if (!reader) {
+    reader = new Worker(new URL('./livingworker.js', import.meta.url), { type: 'module' });
+    reader.onmessage = ({ data }) => {
+      const wait = waits.get(data.id);
+      waits.delete(data.id);
+      if (data.error) wait.no(new Error(data.error));
+      else wait.ok(data);
+    };
+    reader.onerror = (event) => { for (const { no } of waits.values()) no(new Error(event.message || 'the reader did not start')); waits.clear(); };
+  }
+  return new Promise((ok, no) => {
+    const id = (asked += 1);
+    waits.set(id, { ok, no });
+    reader.postMessage({ id, urls: names.map((name) => new URL('./living/' + name + '.webp', import.meta.url).href), wide, high, strip });
+  });
 }
-const asked = (name, wide, high) => {
-  const key = `${name}/${wide}`;
-  if (!pictures.has(key)) pictures.set(key, pictureOf(name, wide, high).catch((error) => { pictures.delete(key); throw error; }));
-  return pictures.get(key);
-};
 const plain = (texture) => Object.assign(texture, { colorSpace: THREE.NoColorSpace, flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 16 });
 
 // The small copies of every place, as two stacks of pictures: read once and kept.
@@ -278,16 +287,8 @@ function smallCopies() {
   small ??= (async () => {
     const stacks = [];
     for (const tail of ['', '-lie']) {
-      const all = new Uint8Array(SMALL * SMALL * 4 * PLACES.length);
-      const canvas = Object.assign(document.createElement('canvas'), { width: SMALL, height: SMALL });
-      const g = canvas.getContext('2d', { willReadFrequently: true });
-      for (const [i, name] of PLACES.entries()) {
-        const picture = await pictureOf(name + tail, SMALL);
-        g.drawImage(picture, 0, 0);
-        picture.close();
-        all.set(g.getImageData(0, 0, SMALL, SMALL).data, i * SMALL * SMALL * 4);
-      }
-      const stack = plain(new THREE.DataArrayTexture(all, SMALL, SMALL, PLACES.length));
+      const { bytes } = await read(PLACES.map((name) => name + tail), SMALL, SMALL, 0);
+      const stack = plain(new THREE.DataArrayTexture(bytes, SMALL, SMALL, PLACES.length));
       stack.needsUpdate = true;
       stacks.push(stack);
     }
@@ -297,19 +298,10 @@ function smallCopies() {
 }
 
 // Pictures as big as these stop the page when they go to the graphics card whole, so they go a
-// strip at a time, one a frame. pour() queues one or more pictures, side by side, into `target`;
-// drip() sends the next strip.
+// strip at a time, one a frame. pour() queues strips into `target`; drip() sends the next.
 const STRIP = 512;
 const pours = [];
-async function pour(pictures, target, done, wanted) {
-  const strips = [];
-  let across = 0;
-  for (const picture of pictures) {
-    for (let x = 0; x < picture.width; x += STRIP) strips.push({ x: across + x, picture: await createImageBitmap(picture, x, 0, Math.min(STRIP, picture.width - x), picture.height, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }) });
-    across += picture.width;
-  }
-  pours.push({ strips, target, done, wanted, begun: false });
-}
+const pour = (strips, target, done, wanted) => pours.push({ strips, target, done, wanted, begun: false });
 function drip(renderer) {
   const next = pours[0];
   if (!next) return;
@@ -346,7 +338,7 @@ export function warmLiving(renderer) {
     built.add(createLiving(light, { kind: 'ocean', hue: 200, seed: 'warm', radius: 1, turn: new THREE.Quaternion() }).mesh);
     renderer.compileAsync(built, new THREE.PerspectiveCamera()).catch((error) => console.error('FAILED: the living worlds did not compile.', error));
   }
-  return Promise.all([smallCopies(), asked('weather-0', SKY_HIGH * 2, SKY_HIGH), asked('weather-1', SKY_HIGH * 2, SKY_HIGH)]).catch((error) => console.error('FAILED: the living worlds did not load.', error));
+  return smallCopies().catch((error) => console.error('FAILED: the living worlds did not load.', error));
 }
 
 let blankPicture = null;
@@ -380,7 +372,7 @@ export function createLiving(light, { kind, hue, seed, radius, turn, cities = 1,
   mesh.scale.setScalar(radius);
   mesh.quaternion.copy(turn);
   mesh.renderOrder = -1;
-  const slots = Array.from({ length: HELD }, () => ({ cell: -1, textures: null }));
+  const slots = Array.from({ length: HELD }, () => ({ cell: -1, textures: null, ready: false }));
   const names = ['A', 'B', 'C', 'D'];
   let gone = false;
   let sky = null;
@@ -393,20 +385,18 @@ export function createLiving(light, { kind, hue, seed, radius, turn, cities = 1,
     const slot = slots[at];
     if (slot.cell === k) return;
     slot.textures?.forEach((target) => target.dispose());
-    Object.assign(slot, { cell: k, textures: null });
+    Object.assign(slot, { cell: k, textures: null, ready: false });
     uniforms.held.value.setComponent(at, k);
     uniforms.shown.value.setComponent(at, 0);
     const name = PLACES[cells[k].place];
-    Promise.all([pictureOf(name, WIDE), pictureOf(name + '-lie', WIDE / 2)]).then((both) => {
-      if (gone || slot.cell !== k) return both.forEach((picture) => picture.close());
-      const wanted = () => !gone && slot.cell === k;
+    const wanted = () => !gone && slot.cell === k;
+    Promise.all([read([name], WIDE, WIDE, STRIP), read([name + '-lie'], WIDE / 2, WIDE / 2, STRIP)]).then(([skin, lie]) => {
+      if (!wanted()) return [...skin.strips, ...lie.strips].forEach(({ picture }) => picture.close());
       const targets = [sheet(WIDE, WIDE), sheet(WIDE / 2, WIDE / 2)];
-      return both.reduce((before, picture, i) => before.then(() => pour([picture], targets[i], () => {
-        if (i === 0) return;
-        slot.textures = targets;
-        uniforms['skin' + names[at]].value = targets[0].texture;
-        uniforms['lie' + names[at]].value = targets[1].texture;
-      }, () => wanted() || (targets.forEach((target) => target.dispose()), false))).then(() => picture.close()), Promise.resolve());
+      slot.textures = targets;                      // held from here, so letting the slot go lets them go
+      pour(skin.strips, targets[0], () => { uniforms['skin' + names[at]].value = targets[0].texture; }, wanted);
+      pour(lie.strips, targets[1], () => { uniforms['lie' + names[at]].value = targets[1].texture; slot.ready = true; }, wanted);
+      return undefined;
     }).catch(failed);
   }
 
@@ -422,18 +412,19 @@ export function createLiving(light, { kind, hue, seed, radius, turn, cities = 1,
         uniforms.lies.value = lies;
         uniforms.ready.value = 1;
       }).catch(failed);
-      Promise.all([asked('weather-0', SKY_HIGH * 2, SKY_HIGH), asked('weather-1', SKY_HIGH * 2, SKY_HIGH)]).then((halves) => {
-        if (gone) return;
+      read(['weather-0', 'weather-1'], SKY_HIGH * 2, SKY_HIGH, STRIP).then(({ strips }) => {
+        if (gone) return strips.forEach(({ picture }) => picture.close());
         sky = sheet(SKY_HIGH * 4, SKY_HIGH, THREE.RedFormat);
         sky.texture.wrapS = THREE.RepeatWrapping;
         sky.texture.wrapT = THREE.MirroredRepeatWrapping;
-        pour(halves, sky, () => { uniforms.weather.value = sky.texture; }, () => !gone).catch(failed);
+        pour(strips, sky, () => { uniforms.weather.value = sky.texture; }, () => !gone);
+        return undefined;
       }).catch(failed);
     },
     tick(dt, camera) {
       uniforms.drift.value += dt * 0.00012;
       if (sky && uniforms.weather.value === sky.texture) uniforms.weathered.value = Math.min(1, uniforms.weathered.value + dt * 1.5);
-      slots.forEach((slot, i) => { if (slot.textures) uniforms.shown.value.setComponent(i, Math.min(1, uniforms.shown.value.getComponent(i) + dt * 1.5)); });
+      slots.forEach((slot, i) => { if (slot.ready) uniforms.shown.value.setComponent(i, Math.min(1, uniforms.shown.value.getComponent(i) + dt * 1.5)); });
       if (!engine) return;
       drip(engine);
       local.copy(camera.position).applyQuaternion(back);
