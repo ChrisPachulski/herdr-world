@@ -19,7 +19,8 @@ vec3 whiteAt(vec3 p, vec3 n, vec3 way, float thin) {
   float wrap = 0.5 + 0.5 * dot(n, sunWay);
   vec3 c = skyTint * a.r * (0.86 + 0.50 * n.y) * vec3(1.0, 1.0, 1.0) + bounceTint * a.b * 0.40 + skyTint * 0.05;
   vec3 warm = mix(sunTint, vec3(dot(sunTint, vec3(0.33))), 0.38);
-  c += warm * sun * (0.045 + 0.10 * wrap * wrap + thin * (0.05 * to * to + 0.26 * pow(to, 10.0)));
+  c += warm * sun * (0.045 + 0.10 * wrap * wrap + thin * (0.05 * to * to + 0.13 * pow(to, 10.0)));
+  c = min(c, vec3(1.9));
   return c;
 }
 `;
@@ -37,17 +38,20 @@ export function wetFrom(flow) {
     if (list.length < 5) list.push([p[0], p[1], p[2], line[k].air ? 0.5 : 1]);
   }
   const hard = flow.lands.filter((_, k) => k % 6 === 0);
+  // Which cells have a thread within reach at all.
+  const reached = new Set();
+  for (const key of cells.keys()) for (let a = -1; a <= 1; a += 1) for (let b = -1; b <= 3; b += 1) for (let c = -1; c <= 1; c += 1) reached.add(key - (a * 97 + b) * 97 - c);
   return (x, y, z) => {
     let wet = 0;
     let damp = 0;
-    const [i, j, k] = [x, y, z].map((v) => Math.floor(v / size));
-    for (let a = -1; a <= 1; a += 1) for (let b = -1; b <= 3; b += 1) for (let c = -1; c <= 1; c += 1) for (const p of cells.get(id(i + a, j + b, k + c)) ?? []) {
+    const [i, j, k] = [Math.floor(x / size), Math.floor(y / size), Math.floor(z / size)];
+    if (reached.has(id(i, j, k))) for (let a = -1; a <= 1; a += 1) for (let b = -1; b <= 3; b += 1) for (let c = -1; c <= 1; c += 1) for (const p of cells.get(id(i + a, j + b, k + c)) ?? []) {
       const dy = y - p[1];
       const e = (x - p[0]) ** 2 + (z - p[2]) ** 2 + (dy < 0 ? dy * dy * 0.12 : dy * dy);
       wet = Math.max(wet, p[3] * Math.exp(-e / 0.016));
       damp = Math.max(damp, Math.exp(-e / 0.10));
     }
-    for (const { at } of hard) { const e = (x - at[0]) ** 2 + (y - at[1]) ** 2 + (z - at[2]) ** 2; wet = Math.max(wet, 0.75 * Math.exp(-e / 0.10)); damp = Math.max(damp, Math.exp(-e / 0.7)); }
+    for (const { at } of hard) { const e = (x - at[0]) ** 2 + (y - at[1]) ** 2 + (z - at[2]) ** 2; if (e > 2.5) continue; wet = Math.max(wet, 0.75 * Math.exp(-e / 0.10)); damp = Math.max(damp, Math.exp(-e / 0.7)); }
     const foot = clamp((-3.9 - y) / 0.8);
     return [Math.min(1, Math.max(wet, foot * 0.85)), Math.min(1, Math.max(damp, foot))];
   };
@@ -158,7 +162,7 @@ void main() {
   vec3 sun = sunAt(vAt, vec3(0.0));
   // Clear water: what it throws back, and the light bent down through it.
   float clear = (0.10 + 0.55 * body) * edge * smoothstep(0.0, 0.12, vBank.z);
-  vec3 shine = seenFrom(vAt, back, 0.0) * look * 1.3 + sunTint * sun * (pow(max(dot(back, sunWay), 0.0), 90.0) * 2.2 + pow(max(dot(way, sunWay), 0.0), 24.0) * 0.5);
+  vec3 shine = seenFrom(vAt, back, 0.0) * look * 1.3 + sunTint * sun * (pow(max(dot(back, sunWay), 0.0), 90.0) * 1.6 + pow(max(dot(way, sunWay), 0.0), 24.0) * 0.12);
   shine += skyTint * airAt(vAt).r * 0.35 * smoothstep(0.55, 0.80, n) ;
   vec3 c = shine * clear;
   float hide = clear * 0.22;
@@ -383,7 +387,6 @@ vec3 swell(vec2 q, float t) {
 }
 `;
   const plunging = day.drawn('varying float vShore;\n' + SWELL + WHITE + `
-uniform sampler2D stone;
 vec2 cellsAt(vec2 p) {                                // how far the nearest seed is, and the next
   vec2 i = floor(p);
   vec2 f = fract(p);
@@ -463,7 +466,7 @@ void main() {
   vec3 lather = whiteAt(vAt, normalize(vec3(-lean.x * 2.0, 1.0, -lean.y * 2.0)), way, 0.0) * (0.72 + 0.4 * noise(vec3(q * 70.0, t)));
   seen = mix(seen, lather, foam * 0.92);
   seen = through(seen, vEye, vAt);
-  gl_FragColor = vec4(seen, 1.0);` + END, { strikes: { value: where }, stone: { value: null } }, { vertexShader: 'uniform mat4 toRoom; uniform float breeze; uniform sampler2D grain; attribute float shore; varying float vShore; varying vec3 vAt; varying vec3 vEye; varying vec2 vPane; varying vec3 vFace;\nfloat noise(vec3 p) { vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 g = textureLod(grain, (i.xy + vec2(37.0, 17.0) * i.z + f.xy + 0.5) / 256.0, 0.0).rg; return mix(g.x, g.y, f.z); }\n' + SWELL + 'void main() { vPane = uv; vShore = shore; vFace = vec3(0.0, 1.0, 0.0); vec3 p = position + vec3(0.0, swell(position.xz, breeze).x, 0.0); vAt = p + vec3(0.0, ' + LEVEL_OF_POOL.toFixed(2) + ', 0.0); vEye = (toRoom * vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }' });
+  gl_FragColor = vec4(seen, 1.0);` + END, { strikes: { value: where } }, { vertexShader: 'uniform mat4 toRoom; uniform float breeze; uniform sampler2D grain; attribute float shore; varying float vShore; varying vec3 vAt; varying vec3 vEye; varying vec2 vPane; varying vec3 vFace;\nfloat noise(vec3 p) { vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 g = textureLod(grain, (i.xy + vec2(37.0, 17.0) * i.z + f.xy + 0.5) / 256.0, 0.0).rg; return mix(g.x, g.y, f.z); }\n' + SWELL + 'void main() { vPane = uv; vShore = shore; vFace = vec3(0.0, 1.0, 0.0); vec3 p = position + vec3(0.0, swell(position.xz, breeze).x, 0.0); vAt = p + vec3(0.0, ' + LEVEL_OF_POOL.toFixed(2) + ', 0.0); vEye = (toRoom * vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }' });
   const pool = add(plunge, plunging, 0);
   pool.position.y = LEVEL_OF_POOL;
   return { strikes: where, middle, tris: index.length / 3 + ix.length / 3 + (drop.length / 3) * 2 + (puffs.length / 3) * 2, drops: drop.length / 3 };
@@ -531,7 +534,7 @@ export function voice(places) {
     to(made.pan.pan, clamp(side * 0.7, -0.8, 0.8));
     made.out.gain.cancelScheduledValues(now);
     to(made.out.gain, 0.42);
-    made.out.gain.setTargetAtTime(0, now + 0.5, 0.35);
+    made.out.gain.setTargetAtTime(0, now + 1.1, 0.35);
     // A drop into still water: a short round note that slides up.
     if (now > made.next) {
       made.next = now + 0.10 + 0.5 * Math.abs(Math.sin(now * 91.7));

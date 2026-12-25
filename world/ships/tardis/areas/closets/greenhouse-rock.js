@@ -5,7 +5,6 @@
 import { THREE } from './kit.js';
 import { dice, clamp } from './greenhouse-leaves.js';
 
-const TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 const table = (list, y) => { if (y <= list[0][0]) return list[0][1]; for (let k = 1; k < list.length; k += 1) if (y <= list[k][0]) { const [a, b] = [list[k - 1], list[k]]; return lerp(a[1], b[1], (y - a[0]) / (b[0] - a[0])); } return list.at(-1)[1]; };
 export const LEVEL_OF_POOL = -4.76;
@@ -89,7 +88,8 @@ function quarry() {
     while (t < to) {
       const [x0, z0] = rim(t);
       const chute = Math.exp(-(((t - 0.8) / 0.42) ** 2));
-      const wide = ledge ? r(0.5, 1.05) : r(0.34, 0.95);
+      const rear = t > 1.5;                           // toward the hall it is more broken
+      const wide = ledge ? r(0.5, 1.05) : rear ? r(0.28, 0.62) : r(0.34, 0.95);
       let t1 = t;
       let [x1, z1] = [x0, z0];
       while (Math.hypot(x1 - x0, z1 - z0) < wide && t1 < t + 1.2) { t1 += 0.02; [x1, z1] = rim(t1); }
@@ -97,7 +97,7 @@ function quarry() {
       const yaw = Math.atan2(-(z1 - z0), x1 - x0) + r(-0.22, 0.22) * calm;
       // One stands forward, the next back.
       side = -Math.sign(side || r(-1, 1));
-      let stand = ledge ? r(-0.07, 0.07) : (side * r(0.02, 0.11) - (r() < 0.16 ? r(0.10, 0.22) : 0)) * calm;
+      let stand = ledge ? r(-0.07, 0.07) : (side * r(0.02, 0.11) * (rear ? 1.5 : 1) - (r() < (rear ? 0.28 : 0.16) ? r(0.10, 0.22) : 0)) * calm;
       const cuts = [low, high];
       if (!ledge) { const n = r() < 0.36 ? 0 : Math.round(r(0.6, many)); for (let k = 0; k < n; k += 1) cuts.push(lerp(low, high, (k + 1 + r(-0.3, 0.3)) / (n + 1))); }
       cuts.sort((a, b) => a - b);
@@ -142,11 +142,13 @@ function quarry() {
   for (let k = 0; k < 17; k += 1) {
     const t = -1.6 + (k / 16) * 3.9 + r(-0.05, 0.05);
     const big_ = k % 3 !== 1;
-    const [w, h, d] = big_ ? [r(0.34, 0.62), r(0.40, 0.66), r(0.28, 0.38)] : [r(0.30, 0.44), r(0.26, 0.34), r(0.26, 0.42)];
+    const thin = Math.sin(t) > 0.72;                  // by the walk, where the falls come down close to it
+    const [w, h, d] = thin ? [r(0.28, 0.44), r(0.32, 0.50), 0.20] : big_ ? [r(0.34, 0.62), r(0.40, 0.66), r(0.28, 0.38)] : [r(0.30, 0.44), r(0.26, 0.34), r(0.26, 0.42)];
     const x = Math.min(-1.5 - d * 0.55, PLUNGE.at[0] + Math.sin(t) * (PLUNGE.r[0] + 0.03));
     const z = Math.min(-2.92 - d * 0.55, PLUNGE.at[1] + Math.cos(t) * (PLUNGE.r[1] + 0.03));
-    lie(x, -5 + h * (big_ ? r(0.18, 0.34) : 0.42), z, t + r(-0.55, 0.55), w, h, d, r(-0.22, 0.22), r(-0.28, 0.28), 1.5);
+    lie(x, -5 + h * (big_ ? r(0.18, 0.34) : 0.42), z, t + (thin ? r(-0.14, 0.14) : r(-0.55, 0.55)), w, h, d, thin ? r(-0.08, 0.08) : r(-0.22, 0.22), r(-0.28, 0.28), 1.5);
   }
+  lie(-1.92, -4.88, -3.10, 0.62, 0.46, 0.40, 0.26, 0.10, -0.12, 1.4);
   // Slabs down on the hall's side of it.
   for (const [x, y, z, yaw, w, h, d, tilt, roll] of [[-1.86, -4.70, -5.72, 1.4, 0.8, 0.62, 0.52, 0.2, 0.12], [-2.45, -4.76, -6.28, 2.8, 0.75, 0.5, 0.5, 0.25, -0.15], [-3.3, -4.6, -6.3, 3.2, 0.9, 0.8, 0.5, 0.15, 0.1], [-1.78, -4.84, -6.24, 2.0, 0.42, 0.34, 0.4, 0.1, 0.3], [-1.80, -4.80, -5.18, 1.5, 0.5, 0.5, 0.44, 0.1, -0.2]]) lie(x, y, z, yaw, w, h, d, tilt, roll);
   return blocks;
@@ -402,16 +404,17 @@ export function run(rock, { threads = 44 } = {}) {
     let v = [AWAY[0] * 0.5, 0, AWAY[1] * 0.5];
     let [when, fell, fresh, air, still] = [0, 0, 0.35, 0, 0];
     const line = [];
-    const dt = 0.006;
+    const struck = [];
+    const dt = 0.008;
     let last = null;
     let m = [0, 1, 0];
     for (let step = 0; step < 2400 && p[1] > LEVEL_OF_POOL; step += 1) {
-      if (p[1] < -4.3 && field(...p) < 0.02) { lands.push({ at: [...p], speed: Math.hypot(...v), way: [...face], lane, flow: 1 }); break; }                                 // it breaks on the stones of the rim
+      if (p[1] < -4.3 && field(...p) < 0.02) { struck.push({ at: [...p], speed: Math.hypot(...v), way: [...face], lane, flow: 1 }); break; }                                 // it breaks on the stones of the rim
       const d = field(p[0], p[1], p[2]);
       if (d < 0.03) {
         m = [...face];
         const into = v[0] * m[0] + v[1] * m[1] + v[2] * m[2];
-        if (air > 0.05 && into < -0.9) { fresh = Math.min(1, fresh + clamp(-into / 3.2)); lands.push({ at: [...p], speed: -into, way: m, lane, flow: 1 }); v = [v[0] * 0.3, Math.min(0, v[1] * 0.4), v[2] * 0.3]; }
+        if (air > 0.05 && into < -0.9) { fresh = Math.min(1, fresh + clamp(-into / 3.2)); struck.push({ at: [...p], speed: -into, way: m, lane, flow: 1 }); v = [v[0] * 0.3, Math.min(0, v[1] * 0.4), v[2] * 0.3]; }
         if (into < 0) for (let q = 0; q < 3; q += 1) v[q] -= m[q] * into;
         if (d < 0.012) for (let q = 0; q < 3; q += 1) p[q] += m[q] * (0.013 - d) * 0.7;
         const lift = clamp(m[1]);
@@ -421,7 +424,7 @@ export function run(rock, { threads = 44 } = {}) {
         const [ax, az] = [ox * 3.4 * lift + across[0] * lane * 1.1 * lift, oz * 3.4 * lift + across[1] * lane * 1.1 * lift];
         const drag = Math.exp(-dt * (2.6 + 2.6 * (1 - lift)));
         const a = [ax, -G, az];
-        const wall = p[1] < 0.6 ? -2.12 : p[1] < 1.9 ? -2.0 : 0;
+        const wall = p[1] < 0.6 ? -2.20 : p[1] < 1.9 ? -2.06 : 0;
         if (p[0] > wall) a[0] -= (p[0] - wall) * 30 * lift;
         const dot = a[0] * m[0] + a[1] * m[1] + a[2] * m[2];
         for (let q = 0; q < 3; q += 1) v[q] = (v[q] + (a[q] - m[q] * dot) * dt) * drag;
@@ -451,7 +454,9 @@ export function run(rock, { threads = 44 } = {}) {
       if (gone > (air ? 0.085 : 0.05)) { last = [...p]; line.push({ at: last, when, fell, fresh, air: air > 0 ? 1 : 0, pace, face: [...m], way: v.map((q) => q / Math.max(pace, 1e-3)) }); }
     }
     const done = p[1] <= LEVEL_OF_POOL + 0.02;
-    if (done) lands.push({ at: [p[0], LEVEL_OF_POOL, p[2]], speed: Math.hypot(...v), way: [0, 1, 0], lane, flow: 1, pool: true });
+    if (done) struck.push({ at: [p[0], LEVEL_OF_POOL, p[2]], speed: Math.hypot(...v), way: [0, 1, 0], lane, flow: 1, pool: true });
+    if (p[0] > -1.6 && p[1] < -3) continue;             // one that would miss the pool is let go
+    lands.push(...struck);
     out.push({ lane, line, done });
   }
   return { threads: out, lands };
@@ -465,7 +470,6 @@ export function run(rock, { threads = 44 } = {}) {
 // high it stands (b), how open it is, down to nothing in a crack (a). Laid fine beds, split, pitted.
 export const STONE = `
 varying vec2 vPane;
-float dot_(vec2 i, float per, float s) { i = mod(i, per); return fract(sin(dot(i, vec2(127.1, 311.7)) + s * 74.7) * 43758.5453); }
 float cloth(vec2 p, vec2 per, float s) {
   vec2 i = floor(p); vec2 f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   vec4 k = vec4(fract(sin(dot(mod(i, per), vec2(127.1, 311.7)) + s * 74.7) * 43758.5453), fract(sin(dot(mod(i + vec2(1.0, 0.0), per), vec2(127.1, 311.7)) + s * 74.7) * 43758.5453), fract(sin(dot(mod(i + vec2(0.0, 1.0), per), vec2(127.1, 311.7)) + s * 74.7) * 43758.5453), fract(sin(dot(mod(i + 1.0, per), vec2(127.1, 311.7)) + s * 74.7) * 43758.5453));
@@ -529,6 +533,8 @@ export const CLIFF = `
     vec3 body_ = mix(vec3(0.140, 0.138, 0.130), vec3(0.430, 0.392, 0.318), clamp(h * 0.72 + layer * 0.40 - 0.10, 0.0, 1.0));
     body_ = mix(body_, vec3(0.300, 0.185, 0.105) * (0.6 + 0.8 * h), smoothstep(0.55, 0.85, slow * 0.55 + run_ * 0.5) * 0.42);
     body_ *= 0.72 + 0.60 * vLore.w;
+    body_ *= mix(vec3(0.80, 0.86, 0.94), vec3(1.10, 0.99, 0.84), smoothstep(0.28, 0.72, noise(vec3(bed * 3.1, 1.5, 4.5))));
+    body_ *= 1.0 - 0.42 * smoothstep(0.60, 0.74, noise(vec3(bed * 5.3 + 2.0, P.x * 0.35, P.z * 0.35)));
     float dry = 1.0 - smoothstep(0.05, 0.45, damp);
     float crust = smoothstep(0.60, 0.70, noise(P * 7.0) * 0.6 + noise(P * 23.0) * 0.4) * dry * open_;
     body_ = mix(body_, vec3(0.36, 0.37, 0.27) * (0.7 + 0.5 * h), crust * 0.55);
