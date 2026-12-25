@@ -1711,6 +1711,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     windowed: () => !!ship && windowed(),
     // Draw what is seen through the open doors, before the frame itself is drawn.
     prerender(renderer) {
+      drive.renderer = renderer;                    // for what a room makes ready ahead of its being seen
       if (!ship || !onFoot() || mode !== 'seated' || !steering) return;
       const room = ship.room;
       const settled = drive.phase === 'docked' && outside?.kind === 'hangar' && (drive.ajar <= 0 || drive.ajar >= 1);
