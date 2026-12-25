@@ -269,6 +269,10 @@ void main() {
       const vec3 clean = vec3(0.0, 0.25, 0.1);
     #endif
     vec3 marks = mix(clean, texture2D(wear, laid / per).rgb, worn);
+    #ifndef CORAL
+      // Small bright brass is kept polished: little of the wear is left on it.
+      if (kind == 0.0) marks = mix(marks, clean, 0.75 * smoothstep(0.7, 0.86, vTrait.y));
+    #endif
     vec3 lean = vec3(0.0, 0.0, 1.0);
     #ifndef PLAIN
       lean = mix(lean, texture2D(slope, laid / per).xyz * 2.0 - 1.0, leant * (kind == 3.0 ? 0.25 : 1.0));
