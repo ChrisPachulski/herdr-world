@@ -1106,7 +1106,7 @@ ${wet ? SPACE_LOOK : ''}${SKY_OPEN}
   };
   material.customProgramCacheKey = () => `${was}-pool-sky${wet ? '-wet' : ''}`;
 }
-const SHINE = { body: 2.4, sun: 1.25 };               // how strongly the great world's light and the sun's fall in
+const SHINE = { body: 1.5, sun: 1.25 };               // how strongly the great world's light and the sun's fall in
 
 // The springboard at the deep end: a wooden board on a pedestal and a roller, overhanging the
 // water, and a step up onto its back end. It bows under the owner, the more the further out they
