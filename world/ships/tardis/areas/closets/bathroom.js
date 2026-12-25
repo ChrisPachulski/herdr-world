@@ -11,6 +11,7 @@ import { sheet, turned as lathe, bead as round5, block as eased, moulding, bar a
 import { TAU, LOW, PAGE, skin, grey, arch, swept, looking, rosette } from './glazed.js';
 import { house, face, silvered, falling, vapour } from './bathhouse.js';
 import { seas } from './bathhouse-seas.js';
+import { stock } from '../../books.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -746,8 +747,9 @@ export function build(ctx) {
   for (const s of [-1, 1]) across.put(m.walnut, block(0.026, 0.02, 0.98, 0.005, s), [s * 0.09, 0, 0]);
   for (let k = 0; k < 10; k += 1) across.put(m.walnut, block(0.2, 0.012, 0.046, 0.004, k), [0, 0.014, (k - 4.5) * 0.068]);
   for (const s of [-1, 1]) across.put(m.brass, bar([[-0.095, 0.01, s * 0.46], [-0.06, 0.05, s * 0.46], [0.06, 0.05, s * 0.46], [0.095, 0.01, s * 0.46]], 0.006, 12, 8));
-  const cover = [plain('#123A6E', 0.45), plain('#E0CFA8', 0.9)];
-  for (const s of [-1, 1]) { across.put(cover[0], block(0.13, 0.005, 0.18, 0.002), [s * 0.064, 0.03, 0.18], [0, 0.12, s * 0.07, 'YXZ']); across.put(cover[1], block(0.12, 0.012, 0.17, 0.004), [s * 0.061, 0.039, 0.18], [0, 0.12, s * 0.07, 'YXZ']); }
+  const read = stock('bathroom');
+  read.one({ frame: across.base, at: [0, 0.0205, 0.18], turn: 0.12, lie: 'face', slope: 0.24, most: 0.19, fits: (book) => book.w < 0.03 });
+  read.done(room, { light: (material) => light(material, 'plain'), glow: 0.05 });
   across.put(plain('#E8B41E', 0.42), bar([[-0.075, 0.022, 0.012], [-0.045, 0.02, -0.012], [0, 0.02, -0.022], [0.045, 0.022, -0.012], [0.075, 0.03, 0.014]], (t) => 0.0185 * Math.sin(Math.PI * (0.09 + 0.84 * t)) ** 0.6, 18, 7), [0.01, 0.02, -0.02], [0, 0.5, 0]);
   across.put(m.glass, turned([[0.032, 0], [0.032, 0.004], [0.006, 0.01], [0.0042, 0.02], [0.0042, 0.07], [0.02, 0.082], [0.036, 0.112], [0.038, 0.14], [0.031, 0.17]], 26), [-0.03, 0.021, -0.16]);
   across.put(plain('#6A0E1A', 0.06), turned([[0, 0.084], [0.019, 0.084], [0.034, 0.113], [0.0355, 0.124], [0, 0.124]], 22), [-0.03, 0.021, -0.16]);

@@ -6,7 +6,8 @@ import { THREE, std, canvasTex, glow } from '../../../../storyboard/rig.js';
 import { TAU, heap, gallifreyan } from '../kit.js';
 import { LEVEL, TABLE } from '../plan.js';
 import { LOW } from './glowing.js';
-import { turned, plank, dice, STOCK, ATLAS } from './library.js';
+import { turned, plank, dice } from './library.js';
+import { stock } from '../books.js';
 import { moulding, limb, shapeOf, smoothTop, worn, drawCovers, bound } from './fireside.js';
 
 const BOARD = LEVEL + 0.85;                         // the table's top
@@ -198,17 +199,17 @@ function drawWorlds(pen, w, h) {
 ///////////////
 
 // The table's top and all that lies on it. 'desk' is the table's group; what is drawn goes on it.
-export function deskTop(desk, m) {
+export function deskTop(desk, m, stack) {
   const pile = heap(desk);
   topping(desk, pile, m);
   folio(desk, pile, m, [0.4, 0.3], 0.06);
   chart(desk, pile, m, [-0.62, 0.4], -0.1);
   standish(pile, m, [0.98, 0.2]);
   loose(desk, pile, m);
-  volumes(desk, m);
+  const top = volumes(desk, stack);
   const spheres = orrery(desk, pile, m, [1.46, -0.12]);
   pile.done();
-  return { spheres };
+  return { spheres, stack: top };
 }
 
 // The hide, let into a band of figured mahogany mitred at its corners, with a thumb-moulded edge.
@@ -280,13 +281,6 @@ const lit = (map, how = {}, wearing = {}) => {
   map.anisotropy = 8;
   return worn(material, { grime: 0.12, relief: 0, mirror: 0, ...wearing });
 };
-
-// A smaller book, open and laid down on the stool by the telescope: 'at' in the room's own metres.
-export function leftOpen(room, m, at, turn) {
-  const pile = heap(room);
-  opened(pile, { at, turn, w: 0.125, h: 0.18, thick: 0.02 }, m.folio, m.boards, m.leafEdge);
-  pile.done();
-}
 
 function folio(desk, pile, m, [x, z], turn) {
   const pages = m.folio = lit(canvasTex(px(1536), px(1080), drawFolio), { emissiveIntensity: 0.14, color: '#D8CCB0' });
@@ -395,50 +389,18 @@ function loose(desk, pile, m) {
   pile.put(m.tea, new THREE.CircleGeometry(0.0365, 20).rotateX(-Math.PI / 2), [mug[0], mug[1] + 0.066, mug[2]]);
 }
 
-// Books by hand, each with its boards, its rounded and banded back out of the shelves' own picture,
-// and its leaves set in: [x, z, turn, how it is piled], the pile's books from the bottom.
-function volumes(desk, m) {
-  const spine = new THREE.MeshStandardMaterial({ map: m.books.map, emissiveMap: m.books.map, emissive: '#FFC890', emissiveIntensity: 0.2, roughness: 0.55 });
-  worn(spine, { grime: 0.2, relief: 0.1, mirror: 0.14 });
-  const pile = heap(desk);
-  const rand = dice(313);
-  const row = (k) => STOCK[k % STOCK.length].filter((b) => b.kind === 'stand' && b.tall > 0.2 && b.wide > 0.03);
-  const near = (color) => { const c = new THREE.Color(color); return c.b > c.r && c.b >= c.g ? 2 : c.g > c.r ? 1 : c.r > 0.2 && c.g > 0.08 ? 3 : 0; };
-  const tome = ([x, y, z], turn, book, r, lie = 0) => {
-    const [t, tall, wide] = [book.wide, book.tall, book.tall * 0.72];
-    const place = (shape) => (lie ? shape.rotateX(lie) : shape).rotateY(turn);
-    const put = (material, shape) => pile.put(material, place(shape), [x, y, z]);
-    const cover = near(book.color);
-    // Lying flat: its back along x at +z, its boards above and below its leaves.
-    for (const e of [0, 1]) put(m.boards, bound(turnedBoard(tall, wide), cover).translate(0, e ? t - 0.00175 : 0.00175, -wide / 2 + 0.004));
-    put(m.leafEdge, new THREE.BoxGeometry(tall - 0.009, t - 0.007, wide - 0.01).translate(0, t / 2, -wide / 2 + 0.001));
-    const back = new THREE.CylinderGeometry(t / 2, t / 2, tall, 8, 1, true, -Math.PI / 2, Math.PI).scale(1, 1, 0.55);
-    const uv = back.attributes.uv;
-    const [u0, u1] = [book.from / ATLAS.across, (book.from + book.wide) / ATLAS.across];
-    const v0 = 1 - (r + 1) / ATLAS.rows;
-    for (let i = 0; i < uv.count; i += 1) uv.setXY(i, u0 + (u1 - u0) * uv.getX(i), v0 + (uv.getY(i) * book.tall) / ATLAS.high / ATLAS.rows);
-    put(spine, back.rotateZ(Math.PI / 2).translate(0, t / 2, 0.003));
-  };
-  const heaped = (x, z, turn, r, count, from) => {
-    const books = row(r).sort((a, b) => b.tall - a.tall).slice(from, from + count);
-    let y = BOARD + 0.0045;
-    for (const book of books) { tome([x + (rand() - 0.5) * 0.03, y, z + (rand() - 0.5) * 0.03], turn + (rand() - 0.5) * 0.55, book, r); y += book.wide; }
-    return y;
-  };
-  heaped(0.86, -0.5, Math.PI + 0.3, 3, 3, 0);
-  heaped(-1.12, -0.52, Math.PI - 0.5, 6, 4, 1);
-  heaped(1.88, 0.36, 0.7, 8, 2, 2);
-  const [one] = row(1);
-  tome([0.02, BOARD + 0.0045, 0.58], 0.35, one, 1);
-  pile.done();
-}
-
-// A board tall by wide, its head to the left, so its picture stands up it: seen from over and under.
-function turnedBoard(tall, wide) {
-  const shape = new THREE.BoxGeometry(tall, 0.0035, wide);
-  const uv = shape.attributes.uv;
-  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, 1 - uv.getY(i), 1 - uv.getX(i));
-  return shape;
+// The books left about the table in piles (books.js), their backs to whoever had them out, the pile
+// the lost play lies on at 'stack' ([x, z, how many, turn]). Gives that pile's top.
+function volumes(desk, [sx, sz, many, turn]) {
+  const books = stock('desk');
+  const y = BOARD + 0.0045;
+  const { top } = books.pile({ at: [sx, y, sz], turn, many, loose: 0.7, fits: (book) => book.h > 0.21 && book.w > 0.022 });
+  books.pile({ at: [0.86, y, -0.5], turn: Math.PI + 0.3, many: 3 });
+  books.pile({ at: [-1.12, y, -0.52], turn: Math.PI - 0.5, many: 4 });
+  books.pile({ at: [1.88, y, 0.36], turn: 0.7, many: 2 });
+  books.one({ at: [0.02, y, 0.58], turn: 0.35, fits: (book) => book.bound === 'bands' || book.bound === 'half' });
+  books.done(desk, { glow: 0.2, rough: 0.62, light: (material) => worn(material, { grime: 0.2, relief: 0, mirror: 0.14 }) });
+  return y + top;
 }
 
 // The orrery: a mahogany drum with its winding key, a wheel train on the pillar, six worlds on
