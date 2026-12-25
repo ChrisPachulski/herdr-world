@@ -100,7 +100,7 @@ export function worldsWall(kit, dado, deep) {
   const { room, ctx, f, own, light, scale, porch } = kit, y = 2.68, x0 = 0.1, R = 1.4;
   const c = dado.on([x0, y, 0]);
   const sky = light(std('#FFFFFF', { rough: 0.3, metal: 0.1, flat: false }));
-  sky.map = canvasTex(1024, 1024, night);
+  sky.map = canvasTex(768, 768, night);
   c.put(sky, new THREE.CircleGeometry(R - 0.05, 72), [0, 0, 0.022]);
   // Its rim: a deep turned moulding, a silvered ring of the year, a rope of beads.
   c.put(f.walnut, lathe([[R + 0.16, 0], [R + 0.155, 0.045], [R + 0.13, 0.07], [R + 0.105, 0.062], [R + 0.095, 0.05], [R - 0.01, 0.05], [R - 0.025, 0.066], [R - 0.045, 0.06], [R - 0.055, 0.02]], 84, { fine: true }), [0, 0, 0], [Math.PI / 2, 0, 0]);
@@ -144,7 +144,7 @@ export function worldsWall(kit, dado, deep) {
   const lit = lathe([[0.275, 0.042], [0.27, 0.058], [0.252, 0.066], [0.24, 0.05]], 28, { fine: true });
   for (const x of [-1.8, 1.86]) for (const up of [1.46, 3.86]) { const p = dado.on([x, up, 0.004]); p.put(rim, big.frame); p.put(f.brass, lit, [0, 0, 0], [Math.PI / 2, 0, 0]); p.put(amber, new THREE.CircleGeometry(0.242, 36), [0, 0, 0.026]); for (const s of [0.09, 0.165]) p.put(f.worn, hoop(s, 0.0035, 24, 3), [0, 0, 0.028]); }
   const faces = light(std('#FFFFFF', { rough: 0.4, flat: false }));
-  faces.map = canvasTex(1024, 512, weather);
+  faces.map = canvasTex(640, 320, (pen) => { pen.save(); pen.scale(0.625, 0.625); weather(pen, 1024, 512); pen.restore(); });
   const needles = [];
   for (const [k, x] of [[0, -1.8], [1, 1.86]]) {
     const p = dado.on([x, 2.66, 0]), disc = new THREE.CircleGeometry(0.165, 40), uv = disc.attributes.uv;

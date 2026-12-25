@@ -63,7 +63,9 @@ export function carpets({ drum, room, light }) {
   const across = (a, s) => { const q = a * RAD; for (const r of s > 0 ? [r1, r0] : [r0, r1]) edge.push({ at: [Math.sin(q) * r, Math.cos(q) * r], out: [s * Math.cos(q), -s * Math.sin(q)] }); };
   turn(r1, a0, a1); across(a1, 1); turn(r0, a1, a0); across(a0, -1);
   lay(desk, cord([...edge, edge[0]], TALL), light(cordWool(['#4A1412', '#A87A38'])), 'observatory-cord');
-  for (const [a, s, seed] of [[a0, -1, 91], [a1, 1, 97]]) { const q = a * RAD, r = (r0 + r1) / 2, end = new THREE.Group(); end.position.set(Math.sin(q) * r, 0, Math.cos(q) * r); end.rotation.y = q + (s < 0 ? Math.PI : 0); desk.add(end); endFringe(end, 0, (r1 - r0) / 2, TALL, { ends: [1], seed, finish: light, tones }); }
+  const one = new THREE.Group();
+  endFringe(one, 0, (r1 - r0) / 2, TALL, { ends: [1], seed: 91, finish: light, tones });
+  for (const [a, s] of [[a0, -1], [a1, 1]]) { const q = a * RAD, r = (r0 + r1) / 2, end = s < 0 ? one : one.clone(); end.position.set(Math.sin(q) * r, 0, Math.cos(q) * r); end.rotation.y = q + (s < 0 ? Math.PI : 0); desk.add(end); }
   // In from the door, stopping short of the arch.
   const [x, d0, d1] = [0.43, 1.32, 3.72], run = new THREE.Group();
   run.position.set(0, 0.004, -(d0 + d1) / 2);
