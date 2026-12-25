@@ -3,6 +3,7 @@
 // engraver's constellation figures, and the sky itself, worked out by the eye's own line of sight.
 import { THREE, std, canvasTex } from './kit.js';
 import { merge, hash, TAU } from '../../kit.js';
+import { PAIR } from './orbits.js';
 
 export { TAU, hash };
 
@@ -829,11 +830,27 @@ function cloudy() {
   return clouds;
 }
 
+const gl = (v) => (Array.isArray(v) ? 'vec3(' + v.map((x) => x.toFixed(4)).join(', ') + ')' : v.toFixed(4));
+
 // heaven(from, way, now, fine): the colour of the sky seen from a point of the room along a way, both
-// in the room's coordinates. The nebula and the stars are at no distance; the ringed planet and its
-// moon stand a little way off, so they slide against the stars as one walks. fine 0 leaves the stars out.
+// in the room's coordinates, at `now` of the clock (orbits.js). The nebula and the stars are at no
+// distance and turn slowly past; two worlds go round each other a little way off, one ringed and one
+// blue with a moon, so they slide against the stars as one walks. fine 0 leaves the stars out.
 export const HEAVEN = `
 uniform sampler2D swirl;
+const vec3 POLE = ${gl(PAIR.pole)};
+vec3 wheel(vec3 v, float a) { float c = cos(a), s = sin(a); return v * c + cross(POLE, v) * s + POLE * dot(POLE, v) * (1.0 - c); }
+float gone(float now, float period) { return 6.2831853 * fract(now / period); }
+vec3 about(float a, float turn) { return wheel(vec3(cos(a), 0.0, 0.0) + cross(${gl(PAIR.square)}, vec3(1.0, 0.0, 0.0)) * sin(a), turn); }
+// What a ball r about c leaves of the sun at p.
+float leaves(vec3 p, vec3 c, float r, vec3 sun) { vec3 m = c - p; float a = dot(m, sun); return a > 0.0 ? smoothstep(r * 0.86, r * 1.08, length(m - a * sun)) : 1.0; }
+// How much of a ball r about c lies along a way, and its face there.
+float ballAt(vec3 from, vec3 way, vec3 c, float r, float px, out vec3 n) {
+  vec3 to = c - from;
+  float b = dot(to, way), q = sqrt(max(dot(to, to) - b * b, 0.0)), soft = max(px * 80.0, 0.02);
+  n = (way * (b - sqrt(max(r * r - q * q, 0.0))) - to) / r;
+  return (1.0 - smoothstep(r - soft, r + soft * 0.4, q)) * step(0.0, b);
+}
 float sprout(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec3 sown(vec2 p, float many, float px, float now, float thick, float bright) {
   // Each layer turned its own way, so no two layers' rows can show.
@@ -865,8 +882,44 @@ float ringed(float rr) {
   on *= mix(0.32, 1.0, smoothstep(1.5, 1.62, rr));
   return on * clamp(0.28 + 1.05 * grain, 0.0, 1.0);
 }
+// The blue world: seas and brown land under drawn-out cloud, thin bright air at its edge.
+vec3 living(vec3 sky, vec3 from, vec3 way, vec3 c, vec3 moon, vec3 other, vec3 sun, float px, float now) {
+  const float r = ${gl(PAIR.blue)};
+  vec3 to = c - from, n;
+  float b = dot(to, way), q = sqrt(max(dot(to, to) - b * b, 0.0));
+  float on = ballAt(from, way, c, r, px, n);
+  float rim = exp(-max(q - r, 0.0) / (r * 0.05)) * step(0.0, b) * (1.0 - on);
+  sky += vec3(0.25, 0.55, 1.0) * rim * 0.55 * smoothstep(-0.3, 0.8, dot(normalize(from + way * b - c), sun));
+  if (on <= 0.0) return sky;
+  vec2 g = vec2(atan(n.x, n.z) / 6.2831853 + gone(now, 240.0) / 6.2831853, n.y * 0.5);
+  vec2 w = vec2(g.x + gone(now, 960.0) / 6.2831853, g.y);
+  float land = texture2D(swirl, g * vec2(2.0, 1.4) + 0.13).r * 0.6 + texture2D(swirl, g * vec2(5.0, 4.0)).g * 0.4;
+  float fold = texture2D(swirl, w * vec2(2.0, 2.4) + 0.4).g - 0.5;
+  float cloud = smoothstep(0.46, 0.72, texture2D(swirl, w * vec2(3.0, 6.0) + fold * 0.22).b * 0.65 + texture2D(swirl, w * vec2(9.0, 15.0) + fold * 0.4).a * 0.35);
+  float shore = smoothstep(0.50, 0.545, land);
+  vec3 skin = mix(vec3(0.012, 0.085, 0.24), mix(vec3(0.16, 0.22, 0.09), vec3(0.42, 0.29, 0.15), smoothstep(0.54, 0.7, land)), shore);
+  skin = mix(skin, vec3(0.86, 0.92, 0.98), max(cloud * 0.92, smoothstep(0.80, 0.9, abs(n.y) + 0.12 * (land - 0.5))));
+  float day = dot(n, sun), light = smoothstep(-0.08, 0.9, day) * leaves(c + n * r, moon, ${gl(PAIR.moon.r)}, sun) * leaves(c + n * r, other, ${gl(PAIR.ringed)}, sun);
+  float gleam = pow(max(dot(n, normalize(sun - way)), 0.0), 70.0) * (1.0 - shore) * (1.0 - cloud) * light;
+  float edge = pow(1.0 - max(dot(n, -way), 0.0), 3.0);
+  vec3 orb = skin * (mix(vec3(1.0, 0.5, 0.3), vec3(1.0, 0.96, 0.9), smoothstep(-0.05, 0.35, day)) * light * 1.05 + vec3(0.008, 0.012, 0.03)) + vec3(1.0, 0.9, 0.7) * gleam * 0.7 + vec3(0.2, 0.48, 1.0) * edge * light * 0.7;
+  return mix(sky, orb, on);
+}
+// Its moon, grey and bare, one face always to it, dark in its shadow.
+vec3 bare(vec3 sky, vec3 from, vec3 way, vec3 c, vec3 home, vec3 sun, float px) {
+  const float r = ${gl(PAIR.moon.r)};
+  vec3 n;
+  float on = ballAt(from, way, c, r, px, n);
+  if (on <= 0.0) return sky;
+  vec3 face = normalize(home - c), side = normalize(cross(POLE, face));
+  vec2 g = vec2(dot(n, side), dot(n, cross(face, side)));
+  float dust = texture2D(swirl, g * 0.4 + 0.3 + 0.21 * step(0.0, dot(n, face))).r + 0.6 * texture2D(swirl, g * 1.3).b;
+  return mix(sky, vec3(0.62, 0.68, 0.78) * (0.35 + 0.8 * dust) * smoothstep(-0.05, 0.8, dot(n, sun)) * leaves(c + n * r, home, ${gl(PAIR.blue)}, sun) + vec3(0.004, 0.006, 0.014), on);
+}
 vec3 heaven(vec3 from, vec3 way, float now, float fine) {
-  vec2 p = way.xy / max(1.0 - way.z, 0.12);
+  float turn = gone(now, ${gl(PAIR.stars)});
+  vec3 still = wheel(way, -turn);
+  vec2 p = still.xy / max(1.0 - still.z, 0.12);
   float px = max(length(fwidth(p)) * 0.7, 1e-5);
   // The nebula: a slanting river of lit gas, folded through itself, with dark lanes down its middle.
   vec2 w = vec2(texture2D(swirl, p * 0.42 + vec2(0.1, 0.33)).r, texture2D(swirl, p * 0.42 + vec2(0.61, 0.12)).g) - 0.5;
@@ -895,11 +948,16 @@ vec3 heaven(vec3 from, vec3 way, float now, float fine) {
     sky += sown(p + 7.9, 58.0, px, now, crowd * 0.8, 0.5) * (1.0 - 0.85 * lane);
     if (fine > 1.0) sky += sown(p + 13.3, 130.0, px, now, crowd, 0.3) * (1.0 - 0.9 * lane);
   }
-  // The planet, its rings and the shade each throws on the other.
-  vec3 sun = normalize(vec3(-0.72, 0.42, 0.42));
-  vec3 mid0 = vec3(-5.2, -1.2, -46.0);
-  float R = 6.4;
-  vec3 axis = normalize(vec3(0.36, 0.86, 0.37));
+  // The two worlds and the moon, where the clock has them.
+  vec3 sun = wheel(${gl(PAIR.sun)}, turn);
+  vec3 across = about(gone(now, ${gl(PAIR.period)}), turn) * ${gl(PAIR.apart / 2)};
+  vec3 mid0 = ${gl(PAIR.middle)} + across, blue = ${gl(PAIR.middle)} - across;
+  vec3 mo = blue + about(gone(now, ${gl(PAIR.moon.period)}), turn) * ${gl(PAIR.moon.far)};
+  float R = ${gl(PAIR.ringed)};
+  bool nearer = dot(blue - mid0, way) < 0.0, before = dot(mo - blue, way) < 0.0;
+  if (!nearer) { if (!before) sky = bare(sky, from, way, mo, blue, sun, px); sky = living(sky, from, way, blue, mo, mid0, sun, px, now); if (before) sky = bare(sky, from, way, mo, blue, sun, px); }
+  // The ringed one, its rings and the shade each throws on the other.
+  vec3 axis = wheel(${gl(PAIR.axis)}, turn);
   vec3 ax = normalize(cross(axis, vec3(0.0, 0.0, 1.0)));
   vec3 az = cross(ax, axis);
   vec3 to = mid0 - from;
@@ -940,20 +998,13 @@ vec3 heaven(vec3 from, vec3 way, float now, float fine) {
     vec3 lit = mix(vec3(1.0, 0.45, 0.25), vec3(1.0, 0.92, 0.8), smoothstep(-0.05, 0.4, day)) * light * 0.98;
     float ts = -dot(n, axis) / dot(sun, axis);
     if (ts > 0.0) lit *= 1.0 - 0.72 * ringed(length(n + sun * ts));
+    lit *= leaves(mid0 + n * R, blue, ${gl(PAIR.blue)}, sun);
     float rim = pow(1.0 - max(dot(n, -way), 0.0), 3.0);
     vec3 orb = skin * (lit + vec3(0.012, 0.014, 0.035)) + vec3(1.0, 0.6, 0.38) * rim * light * 0.5;
     sky = mix(sky, orb, ball);
     if (ring > 0.0 && tr < tb) sky = mix(sky, ringTone, ring * 0.9);
   }
-  // Its moon, nearer.
-  vec3 mo = vec3(4.6, 3.3, -30.0) - from;
-  float mb = dot(mo, way), mq = sqrt(max(dot(mo, mo) - mb * mb, 0.0)), mr = 0.72;
-  float moon = (1.0 - smoothstep(mr - 0.04, mr + 0.02, mq)) * step(0.0, mb);
-  if (moon > 0.0) {
-    vec3 mn = (way * (mb - sqrt(max(mr * mr - mq * mq, 0.0))) - mo) / mr;
-    float dust = texture2D(swirl, mn.xy * 0.4 + 0.3).r + 0.6 * texture2D(swirl, mn.xy * 1.3).b;
-    sky = mix(sky, vec3(0.62, 0.68, 0.78) * (0.35 + 0.8 * dust) * smoothstep(-0.05, 0.8, dot(mn, sun)) + vec3(0.004, 0.006, 0.014), moon);
-  }
+  if (nearer) { if (!before) sky = bare(sky, from, way, mo, blue, sun, px); sky = living(sky, from, way, blue, mo, mid0, sun, px, now); if (before) sky = bare(sky, from, way, mo, blue, sun, px); }
   return sky;
 }
 `;

@@ -12,7 +12,9 @@
 //
 // A screen is { tools, keys, meta }:
 //   tools  [{ id, name, key, icon, act, power, when }] in falling importance; `when()` says
-//          whether it is on offer now (default: always). `key` is what the owner presses.
+//          whether it is on offer now (default: always). `key` is what the owner presses. A tool
+//          with `once`, a word this browser keeps it by, shows its name and key by itself for a few
+//          seconds the first time it is ever on offer.
 //   keys   [{ title, rows: [[keys, what], ...] }]: the screen's keys that are not buttons.
 //   meta   () => [[label, value], ...]: what Systems shows at its head, read when it opens.
 //   head   () => Node, optional: more for Systems' head, such as the open agent's gauges.
@@ -32,6 +34,7 @@ export const ICONS = {
   home: ['M2.5 8 8 3l5.5 5M4.5 6.5V13h7V6.5'],
   skip: ['M2.5 4v8l5-4zM8.5 4v8l5-4z'],
   swap: ['M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13'],
+  swim: ['M2 4.2c1.5-1.4 2.7-1.4 4 0s2.7 1.4 4 0 2.6-1.4 4 0M8 7v6.5M5.5 11 8 13.5l2.5-2.5'],
   eye: ['M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z', { circle: [[8, 8, 2]] }],
   helm: ['M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3M3.4 3.4l2.1 2.1M10.5 10.5l2.1 2.1M12.6 3.4l-2.1 2.1M5.5 10.5l-2.1 2.1', { circle: [[8, 8, 3.5], [8, 8, 1]] }],
 };
@@ -120,6 +123,16 @@ export function createCorner({ typing }) {
     return made;
   }
 
+  const TOLD = 7000;                                // milliseconds a tool shows its name by itself the first time
+  function tellOnce(tool, made) {
+    try {
+      if (localStorage.getItem(tool.once)) return;
+      localStorage.setItem(tool.once, 'yes');
+    } catch { return; }
+    made.dataset.told = 'yes';
+    setTimeout(() => delete made.dataset.told, TOLD);
+  }
+
   function paintRow() {
     const tools = screen ? arrange(screen.tools) : [];
     const ids = tools.map((tool) => tool.id).join(' ');
@@ -131,6 +144,7 @@ export function createCorner({ typing }) {
     row.replaceChildren(...tools.map((tool) => {
       const made = button(tool);
       buttons.set(tool.id, made);
+      if (tool.once) tellOnce(tool, made);
       return made;
     }));
     buttons.get('systems')?.setAttribute('aria-pressed', String(!sheet.hidden));
