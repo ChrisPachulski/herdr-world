@@ -314,7 +314,7 @@ function shadowOf(f) {
     dark ??= finish(lookOf());
     return null;
   }
-  const material = new THREE.MeshBasicMaterial({ map, color: '#000000', transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  const material = new THREE.MeshBasicMaterial({ map, color: '#000000', transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), material);
   mesh.position.set((x0 + x1) / 2, 0.00015, (z0 + z1) / 2);   // under the thinnest card
   mesh.raycast = quiet;
@@ -497,6 +497,7 @@ function measure(f) {
   f.box = joined.clone();
   f.middle = f.box.getCenter(new THREE.Vector3());
   f.size = Math.max(...f.box.getSize(new THREE.Vector3()).toArray());
+  if (f.look) f.look.uWide.value = f.size / 2;
 }
 
 // One find that fails is left out, said once, and the rest of the ship goes on.
@@ -765,7 +766,7 @@ function shine(f, view) {
   // The glint: now and then, never two at once, not in the hand.
   const beat = GLINT * (0.8 + 0.5 * hash(f.id.length + f.id.charCodeAt(0)));
   const since = (f.t + beat * hash(f.id.charCodeAt(1) ?? 3)) % beat;
-  look.uSweep.value = f.k > 0.02 || since > 0.9 ? -9 : -1.6 + (since / 0.9) * 3.2;
+  look.uSweep.value = f.k > 0.02 || since > 0.9 ? -9 : -2.3 + (since / 0.9) * 4.6;
 }
 const point2 = new THREE.Color();
 const still2 = new THREE.Quaternion();
