@@ -81,9 +81,10 @@ vec3 mirrored(vec3 way, float blur, vec3 lampTone, vec3 amber) {
   float lean = dot(way.xz, vec2(-dir.y, dir.x));
   // The wall is met first where the look leans to it.
   float w = lean > 0.0 ? 1.85 - side : 1.85 + side;
-  float tw = w / max(abs(lean), 1e-3);
-  float spread = 0.09 + blur * min(t, tw) * 0.55;
-  if (open || tw > t) {
+  float tw = open ? 50.0 : max(w, 0.02) / max(abs(lean), 1e-3);
+  float above = open ? 1.0 : smoothstep(0.7, 1.35, tw / t);   // how much of the look goes to the ceiling and not the wall
+  float spread = 0.09 + blur * min(min(t, tw), open ? 3.0 : 50.0) * 0.55;
+  if (above > 0.0) {
     // The two lamps known here, and those further on the same way at the same steps.
     vec2 on = vLampB.w > 0.0 ? vLampB.xz - vLampA.xz : vec2(0.0);
     float l = dot(on, on);
@@ -93,14 +94,15 @@ vec3 mirrored(vec3 way, float blur, vec3 lampTone, vec3 amber) {
     vec2 far = normalize(way.xz + 1e-5);
     float a = dot(off, far);
     float b = dot(off, vec2(-far.y, far.x));
-    got += lampTone * vLampA.w * 1.5 * exp(-(b * b) / (spread * spread + 0.03) - (a * a) / (spread * spread * 7.0 + 0.2)) * (0.05 / (0.03 + spread * spread * 0.9) + 0.15);
-  } else {
+    got += above * lampTone * vLampA.w * (open ? 3.2 : 1.5) * exp(-(b * b) / (spread * spread + 0.03) - (a * a) / (spread * spread * (open ? 45.0 : 7.0) + 0.2)) * (0.05 / (0.03 + spread * spread * 0.9) + 0.15);
+  }
+  if (above < 1.0) {
     vec3 on = vAt + way * tw;
     float up = on.y - vAt.y;
     float s = dot(on.xz - vLane.xy, dir);
     float row = exp(-pow((up - 0.66) / (0.24 + spread), 2.0)) + 0.8 * exp(-pow((up - 1.65) / (0.36 + spread), 2.0));
     float cell = 0.35 + 0.65 * pow(0.5 + 0.5 * cos(s * 5.2), 2.0);
-    got += amber * row * cell * 0.34;
+    got += (1.0 - above) * amber * row * cell * 0.34;
   }
   return got;
 }
