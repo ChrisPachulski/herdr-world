@@ -518,6 +518,10 @@ const stepsFoot = { kind: 'rect', at: [STEPS_X, (BATH.steps.z[0] + BATH.steps.z[
 // The springboard: its back end at `back`, its tip over the water, its top, and how it bows: where
 // the feet stand `d` from the back it dips by bow * d * d.
 export const BOARD = { back: POOL.at[0] + 7.5, tip: POOL.at[0] + 4.1, top: LEVEL + 0.59, bow: 0.012, half: 0.26 };
+// Two steamer chairs in the corner left of the library's arch, their heads to its wall, and a sea chest in the other: [x, z], the way each turns.
+const POOL_WALL = POOL.at[1] + POOL.half[1];
+export const LOUNGERS = [{ at: [POOL.at[0] - 8.05, POOL_WALL - 0.3], turn: Math.PI + 0.05, k: 0 }, { at: [POOL.at[0] - 7.0, POOL_WALL - 0.26], turn: Math.PI - 0.07, k: 1 }];
+export const CHEST = { at: [POOL.at[0] + 7.65, POOL_WALL - 0.03], turn: Math.PI };
 export const MOUNT = { kind: 'rect', at: [BOARD.back - 0.15, POOL.water.at[1] - BOARD.half - 0.27], half: [0.2, 0.27] };
 export const ZERO = { at: [0, SOUTH_END[1] - 0.05 - 5], r: 5, field: 1.17, lift: 0.8, door: 2.4 };  // `door`: the doorway's width from the south corridor
 // The bedroom's writing desk under the round window, its chair before it, and the trunk at the bed's
@@ -1246,7 +1250,7 @@ export const AREAS = [
     name: 'Swimming pool',
     zone: 'pool',
     origin: [POOL.at[0], LEVEL, POOL.at[1]],
-    budget: 122000,                                 // (30,000 before its water was given a surface that moves, a diving well and the sunken chamber) 22,000 before its palms and bench were modelled pieces read after it is built
+    budget: 252000,                                 // (122,000 before its pilasters, lamps, frieze, arches, seal, board, bench and clock were made in the round and its deck was furnished) (30,000 before its water was given a surface that moves, a diving well and the sunken chamber) 22,000 before its palms and bench were modelled pieces read after it is built
     lights: 3,
     spawn: { at: [POOL.at[0], LEVEL, POOL.at[1] + 6], facing: 0 },
     shapes: [
@@ -1270,7 +1274,11 @@ export const AREAS = [
       // The palms' pots, one in each corner.
       ...pots(),
       // The bench under the mosaic, and the towels on it.
-      { at: [POOL.at[0], POOL.at[1] - POOL.half[1] + 0.43], half: [1.65 + CLEAR, 0.43], high: LEVEL + 0.15 },
+      { at: [POOL.at[0], POOL.at[1] - POOL.half[1] + 0.52], half: [1.65 + CLEAR, 0.52], high: LEVEL + 0.15 },
+      // The steamer chairs and the sea chest, each on to the palm in its corner, and the towel rail under the clock.
+      { at: [POOL.at[0] - 8.0, POOL_WALL - 1.23], half: [1.86, 1.23], high: LEVEL + 0.15 },
+      { at: [POOL.at[0] + 8.2, POOL_WALL - 0.45], half: [1.42, 0.45], high: LEVEL + 0.15 },
+      { at: [POOL.at[0] - POOL.half[0] + 0.34, POOL.at[1]], half: [0.34, 0.74 + CLEAR], high: LEVEL + 0.15 },
       // The ladders arching over the lip: on the deck, and down in the water.
       ...LADDERS.flatMap((x) => [
         { at: [x, POOL.water.at[1] + POOL.water.half[1] + 0.2], half: [0.29 + CLEAR, 0.22 + CLEAR], low: LEVEL - 0.1, high: LEVEL + 0.15 },
@@ -1389,7 +1397,7 @@ export const BUDGET = {
   corridors: 200000 + 11 * 130000 + 20000, // (78,500 before their walls, deck and coral were cast in the round) each piece's shape counted once however many copies stand of it; with the copies no more than 300,000 of it is drawn from any one spot, what is round a corner being left out; each room behind a sonic door up to 130,000, the greenhouse 150,000 (tardis.test.mjs; 60,000 before its showcases, scrolls, bottles, rock and fountain were built), drawn only while its door stands open
   wardrobe: 311000,                                 // (291,000 before the eleventh Doctor's outfit and its stand, read after it is built; 238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 264000,                                  // (220,000 before its fire's logs, coals, dogs, tiles and irons and what stands on its mantelshelf were modelled in the round; 165,000 before its spiral stair, stacks, upper gallery and further aisle were built to be walked) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
-  pool: 123000,                                     // the hall, the water and its lamps, and the modelled palms and bench read after it is built (31,000 before its water, its deep end and what lies there; 1,000 over the zone's own 122,000 so the whole room's sum holds)
+  pool: 253000,                                     // (123,000 before what one can touch in it was made in the round: pool-trim.js) the hall, the water and its lamps, and the modelled palms and bench read after it is built (31,000 before its water, its deep end and what lies there; 1,000 over the zone's own 122,000 so the whole room's sum holds)
   zero: 232000,                                     // (200,000 before its curtains, plants, trunk and doorway were gone over) 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round
   under: 228000,                                    // (205,000 before its live spares; 30,000 before that) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps
   seen: 2100000, // 1,700,000 before the corridors were cast in the round; 900,000 before the rooms behind the sonic doors went from 60,000 to 130,000 each; 500,000 before the rooms behind the sonic doors went from 20,000 to 60,000 each; 460,000 before the library's stair, flasks and telescope were turned in the round; with every sonic door off a corridor open at once; 346,000 before their rooms were furnished in the round;                                     // 295,000 before the wardrobe's first gallery was packed with coats; 165,000 before the corridors' frames, coral and doors, and the wardrobe's clothes, were modelled
