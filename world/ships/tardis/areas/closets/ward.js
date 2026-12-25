@@ -228,26 +228,6 @@ export const juice = (material, k = 1) => chain(material, 'tardis-juice' + k, (s
   { float through = abs(dot(normalize(vNormal), normalize(vViewPosition))); totalEmissiveRadiance += diffuseColor.rgb * (0.02 + ${k.toFixed(2)} * through * through * through); diffuseColor.rgb *= 0.35; }`);
 });
 
-// A bottle and what it holds, one skin: lit liquid of the piece's own colour up to its level (an
-// attribute, a share of its height), clear glass with a bright edge over that.
-export const filled = (material) => chain(Object.assign(material, { transparent: true }), 'tardis-filled', (shader) => {
-  shader.vertexShader = 'attribute float level;\nvarying vec2 vLevel;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLevel = vec2(position.y, level);');
-  shader.fragmentShader = 'varying vec2 vLevel;\n' + shader.fragmentShader
-    .replace('#include <color_fragment>', `#include <color_fragment>
-  float wet = 1.0 - smoothstep(vLevel.y - 0.006, vLevel.y + 0.006, vLevel.x);
-  float brim = exp(-abs(vLevel.x - vLevel.y) * 90.0);
-  vec3 dye = diffuseColor.rgb;
-  diffuseColor.rgb = mix(vec3(0.5, 0.66, 0.62), dye * 0.3, wet);`)
-    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  { float through = abs(dot(normalize(vNormal), normalize(vViewPosition))); totalEmissiveRadiance += dye * (wet * (0.03 + 1.15 * through * through * through) + brim * 0.5); }`)
-    .replace('#include <opaque_fragment>', `{
-  float rim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.2);
-  float shines = dot(max(outgoingLight, 0.0), vec3(0.3));
-  diffuseColor.a = mix(clamp(0.07 + 0.6 * rim + shines * shines * 0.8, 0.0, 1.0), 1.0, wet);
-}
-#include <opaque_fragment>`);
-});
-
 ///////////////
 // Tiles
 ///////////////
@@ -447,6 +427,703 @@ export function growth(points, wide, deep, end, segs, sides, seed, flare = 0.7) 
   tone.forEach((t, i) => color.set([t, t * 0.985, t * 0.95], i * 3));
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
   return g;
+}
+
+// A gallery's floor: boards laid along it, each its own piece of wood, nailed, trodden pale down the middle.
+export const planked = (material, mid) => chain(material, 'tardis-planked', (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  float tread;
+  {
+    float k = (vInRoom.x + 9.0) / 0.128; float board = floor(k); float u = fract(k);
+    float butt = vInRoom.z / 1.9 + nightHash(vec3(board, 3.0, 1.0)); float piece = floor(butt); float v = fract(butt);
+    float own = nightHash(vec3(board, piece, 7.0));
+    float bend = vInRoom.x + 0.014 * nightNoise(vec3(vInRoom.z * 2.2, own * 40.0, 1.0));
+    float rings = nightNoise(vec3(bend * 80.0, vInRoom.z * 0.9, own * 50.0)), hair = nightNoise(vec3(bend * 520.0, vInRoom.z * 8.0, own * 9.0));
+    tread = exp(-pow((vInRoom.x - ${f3(mid)}) / 0.3, 2.0)) * (0.6 + 0.6 * nightNoise(vec3(vInRoom.xz * 2.7, 2.0)));
+    vec3 wood = mix(vec3(0.15, 0.072, 0.034), vec3(0.28, 0.165, 0.09), 0.7 * tread) * (0.7 + 0.6 * own) * (0.55 + 0.7 * rings + 0.25 * hair);
+    wood *= mix(0.12, 1.0, smoothstep(0.0, 0.028, min(u, 1.0 - u))) * mix(0.2, 1.0, smoothstep(0.0, 0.002, min(v, 1.0 - v)));
+    vec2 nail = vec2(abs(u - 0.5) * 0.128 - 0.042, min(v, 1.0 - v) * 1.9 - 0.03);
+    wood = mix(wood, vec3(0.05, 0.045, 0.04), smoothstep(0.0042, 0.003, length(nail)));
+    diffuseColor.rgb = wood;
+  }`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = 0.34 + 0.2 * tread + 0.12 * nightNoise(vInRoom * 9.0);');
+});
+// Old white marble: grey veins that wander and fork, tea-brown in its pores.
+export const veined = (material) => chain(material, 'tardis-veined', (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  {
+    vec3 w = vInRoom * 1.6 + 0.6 * vec3(nightNoise(vInRoom * 2.3), nightNoise(vInRoom * 2.3 + 9.0), nightNoise(vInRoom * 2.3 + 17.0));
+    float a = abs(nightNoise(w * 1.7) - 0.5), b = abs(nightNoise(w * 4.3 + 5.0) - 0.5), c = abs(nightNoise(w * 11.0 + 2.0) - 0.5);
+    float vein = 0.55 * exp(-a * 26.0) + 0.3 * exp(-b * 34.0) + 0.14 * exp(-c * 30.0);
+    diffuseColor.rgb *= 0.86 + 0.24 * nightNoise(w * 3.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.135, 0.14), clamp(vein * nightNoise(w * 1.1 + 3.0) * 1.5, 0.0, 0.8));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.17, 0.07), 0.45 * smoothstep(0.6, 0.85, nightNoise(vInRoom * 7.0 + 31.0)));
+  }`);
+});
+
+///////////////
+// Glass
+///////////////
+
+// The dispensary's shelves: two cases against the wall x = left, each [the z it begins at, how long,
+// its foot, its head, bays, tiers], "front" deep; a warm tube hangs at the back of every shelf under
+// the board over it, and a brass picture lamp reaches out over each bay to light the labels.
+export const SHELVES = { left: -8, right: 2, front: 0.3, low: [-2, 5.2, 0.95, 2.36, 5, 3], high: [-1.3, 5.3, 2.67, 4.72, 5, 5], tube: { out: 0.042, down: 0.034, half: 0.17 }, lamp: { low: [0.5, 2.27], high: [0.52, 4.78] } };
+const f3 = (v) => { const s = String(+v.toFixed(5)); return /[.e]/.test(s) ? s : s + '.0'; };
+const v4 = (list) => 'vec4(' + list.map(f3).join(', ') + ')';
+const { low: LO, high: HI, tube: TU, lamp: LA } = SHELVES;
+// In the shelves' own measure: x out from the wall, y and z the room's. A cell is [foot, head, far z, near z].
+const SHELF = `const vec4 CASE_LO = ${v4(LO.slice(0, 4))};
+const vec4 CASE_HI = ${v4(HI.slice(0, 4))};
+const float SHELF_FRONT = ${f3(SHELVES.front)};
+const vec3 TUBE_TINT = vec3(1.0, 0.69, 0.38);
+const vec3 LAMP_TINT = vec3(1.0, 0.77, 0.5);
+const vec3 WOOD_BACK = vec3(0.27, 0.142, 0.06);
+const vec3 WOOD = vec3(0.125, 0.06, 0.028);
+vec4 shelfCell(vec3 p, out vec3 where) {
+  bool up = p.y > 2.55;
+  vec4 c = up ? CASE_HI : CASE_LO;
+  vec2 many = up ? vec2(${f3(HI[4])}, ${f3(HI[5])}) : vec2(${f3(LO[4])}, ${f3(LO[5])});
+  vec2 size = vec2(c.y / many.x, (c.w - c.z) / many.y);
+  vec2 k = clamp(floor(vec2(c.x - p.z, p.y - c.z) / size), vec2(0.0), many - 1.0);
+  float foot = c.z + k.y * size.y;
+  float near = c.x - k.x * size.x;
+  where = vec3((c.x - p.z) / c.y, k.y + (up ? ${f3(LO[5])} : 0.0), (p.y - foot) / size.y);
+  return vec4(foot, foot + size.y, near - size.x, near);
+}
+// How much of the tube's light reaches a face at p looking along n.
+float tubeOn(vec3 p, vec3 n, vec4 cell) {
+  float mid = 0.5 * (cell.z + cell.w);
+  vec3 way = vec3(${f3(TU.out)}, cell.y - ${f3(TU.down)}, clamp(p.z, mid - ${f3(TU.half)}, mid + ${f3(TU.half)})) - p;
+  float d2 = dot(way, way) + 1e-5;
+  way *= inversesqrt(d2);
+  return (0.24 + 0.76 * max(dot(n, way), 0.0)) * (2.5 / (1.0 + d2 * 92.0) + 0.045);
+}
+// And of the picture lamps over them.
+float lampsOn(vec3 p, vec3 n) {
+  bool up = p.y > 2.55;
+  vec4 c = up ? CASE_HI : CASE_LO;
+  vec2 at = up ? vec2(${f3(LA.high[0])}, ${f3(LA.high[1])}) : vec2(${f3(LA.low[0])}, ${f3(LA.low[1])});
+  float wide = c.y / 5.0;
+  float near = c.x - (floor(clamp((c.x - p.z) / wide, 0.0, 4.99)) + 0.5) * wide;
+  vec3 way = vec3(at, near) - p;
+  float d2 = dot(way, way) + 1e-4;
+  way *= inversesqrt(d2);
+  return (0.25 + 0.75 * max(dot(n, way), 0.0)) * 0.95 / (1.0 + d2 * 1.5);
+}
+`;
+
+// The case's own wood and brass: worn pale along its lips, boarded at its back, lit by each shelf's
+// tube, and stained by what stands on it ("stains", a row to each shelf).
+export const cased = (material, stains, { boards = false, thing = false } = {}) => chain(material, 'tardis-cased' + boards + thing, (shader) => {
+  Object.assign(shader.uniforms, { stains: { value: stains } });
+  shader.fragmentShader = shader.fragmentShader
+    .replace('float nightHash(vec3 p)', SHELF + 'uniform sampler2D stains;\nfloat nightHash(vec3 p)')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+  {
+    vec3 p = vec3(vInRoom.x - ${f3(SHELVES.left)}, vInRoom.yz);
+    vec3 at; vec4 cell = shelfCell(p, at);
+    // Hands have rubbed the lips and corners down to pale wood; what they never reach is dark with wax.
+    float rub = ${thing ? '0.0' : '1.0'} * smoothstep(SHELF_FRONT - 0.012, SHELF_FRONT + 0.004, p.x) * smoothstep(0.03, 0.004, min(abs(p.y - cell.x), abs(cell.y - p.y)));
+    rub *= 0.35 + 0.65 * smoothstep(0.35, 0.7, 0.6 * nightNoise(vec3(p.z * 5.0, p.y * 9.0, 2.0)) + 0.4 * nightNoise(vec3(p.z * 31.0, p.y * 60.0, 5.0)));
+    ${thing ? '' : `diffuseColor.rgb = mix(${boards ? 'WOOD_BACK' : 'WOOD'}, diffuseColor.rgb, 0.22);
+    // The grain runs the length of each board, fine and close, darker where the rings crowd.
+    vec3 face0 = abs(cross(dFdx(vInRoom), dFdy(vInRoom))); bool stood = face0.z > face0.y || (${boards} && face0.x > face0.y);
+    vec2 fibre = stood ? vec2((face0.z > face0.x ? p.x : p.z), p.y) : vec2(p.x + p.y, p.z); float plank = floor((CASE_LO.x - p.z) / 0.0742 + 0.5) * ${boards ? '1.0' : '0.0'};
+    float bend = fibre.x + 0.012 * nightNoise(vec3(fibre.y * 2.6, plank * 3.7, 1.0)) + 0.004 * nightNoise(vec3(fibre.y * 9.0, plank, 4.0));
+    float rings = nightNoise(vec3(bend * 95.0, fibre.y * 0.8, plank * 5.0)), hair = nightNoise(vec3(bend * 640.0, fibre.y * 9.0, plank));
+    diffuseColor.rgb *= 0.62 + 0.6 * rings + 0.22 * (hair - 0.5);`}
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.32, 0.17) * (0.8 + 0.4 * nightNoise(vec3(p.z * 14.0, p.y * 260.0, p.x * 260.0))), 0.8 * rub);
+    ${boards ? 'float seam = abs(fract((CASE_LO.x - p.z) / 0.0742) - 0.5) * 0.0742; diffuseColor.rgb *= 0.86 + 0.3 * nightHash(vec3(floor((CASE_LO.x - p.z) / 0.0742 + 0.5), 1.0, floor(p.y))); diffuseColor.rgb *= mix(0.16, 1.0, smoothstep(0.0004, 0.003, abs(seam - 0.0025))) * mix(0.75, 1.0, smoothstep(0.0, 0.012, seam));' : ''}
+  }`)
+    .replace('#include <opaque_fragment>', `{
+    vec3 n = normalize(mat3(toRoom) * inverseTransformDirection(normal, viewMatrix));
+    vec3 eye = normalize((toRoom * vec4(cameraPosition, 1.0)).xyz - vInRoom);
+    vec3 p = vec3(vInRoom.x - ${f3(SHELVES.left)}, vInRoom.yz);
+    vec3 at; vec4 cell = shelfCell(p + n * 0.004, at);
+    float within = smoothstep(SHELF_FRONT + 0.012, SHELF_FRONT - 0.02, p.x);
+    vec3 tint = vec3(1.0);
+    if (${thing ? 'false' : 'true'} && n.y > 0.8 && p.x < SHELF_FRONT + 0.02) tint = 7.0 * texture2D(stains, vec2(at.x, (at.y + clamp(p.x / SHELF_FRONT, 0.02, 0.98)) / 8.0)).rgb;
+    else if (${thing ? 'false' : 'true'} && abs(n.y) < 0.3) tint *= 1.0 - 0.6 * exp(-(p.y - cell.x) / 0.03) * within;
+    float edge = min(p.z - cell.z, cell.w - p.z);
+    if (${thing ? 'false' : 'true'} && n.x > 0.9) tint *= 1.0 - 0.7 * exp(-max(edge - 0.02, 0.0) / 0.055) * within;
+    float rough0 = clamp(roughnessFactor, 0.1, 1.0);
+    vec3 body = diffuseColor.rgb * (1.0 - 0.7 * metalnessFactor);
+    vec3 f0 = mix(vec3(0.045), diffuseColor.rgb, metalnessFactor);
+    vec3 back = reflect(-eye, n);
+    float mid = 0.5 * (cell.z + cell.w);
+    vec3 way = normalize(vec3(${f3(TU.out)}, cell.y - ${f3(TU.down)}, clamp(p.z + back.z * 0.2, mid - ${f3(TU.half)}, mid + ${f3(TU.half)})) - p);
+    float shines = pow(max(dot(back, way), 0.0), 2.0 / (rough0 * rough0 * rough0)) * (0.3 + 0.5 / rough0);
+    outgoingLight += within * tint * TUBE_TINT * (body * tubeOn(p, n, cell) * 2.3 + (f0 + 0.3 * pow(1.0 - max(dot(eye, n), 0.0), 5.0)) * shines);
+    outgoingLight += mix(vec3(1.0), tint, 0.6) * LAMP_TINT * body * lampsOn(p, n) * 0.5;
+  }
+#include <opaque_fragment>`);
+});
+
+// Every bottle is solved in the glass itself: a box is drawn round it, and in each point of that the
+// ray from the eye is followed to the bottle's true surface, through the thickness of its wall, into
+// what it holds, out at the back and on to the lit shelf behind. So it is round from any distance,
+// thick at its foot, and turns what is behind it upside down as a full bottle does. FORMS are the
+// outlines, each turned about its axis, one tall: "p" from the foot to the lip, rounded by "cut";
+// "wall" how thick the glass, "base" how thick its foot; "ribs" [how many, how deep, twist]; "square"
+// in section; "at" the middle of its label, half its height, half its angle; "full" how high it is filled.
+export const FORMS = [
+  { p: [[0, 0], [0.25, 0], [0.292, 0.012], [0.3, 0.04], [0.3, 0.74], [0.285, 0.8], [0.225, 0.86], [0.215, 0.9], [0.215, 0.945], [0.25, 0.955], [0.255, 0.985], [0.24, 1]], wall: 0.02, base: 0.045, at: [0.4, 0.17, 1.0], full: 0.76 },            // an apothecary's jar
+  { p: [[0, 0], [0.17, 0], [0.19, 0.015], [0.19, 0.6], [0.17, 0.68], [0.085, 0.75], [0.075, 0.8], [0.075, 0.9], [0.105, 0.915], [0.11, 0.975], [0.1, 1]], wall: 0.022, base: 0.05, ribs: [20, 0.017, 0], at: [0.34, 0.11, 0.8], full: 0.66 },   // a ribbed poison
+  { p: [[0, 0], [0.34, 0], [0.39, 0.02], [0.41, 0.08], [0.41, 0.45], [0.38, 0.6], [0.26, 0.72], [0.12, 0.8], [0.1, 0.86], [0.1, 0.93], [0.13, 0.945], [0.135, 0.985], [0.12, 1]], wall: 0.018, base: 0.04, at: [0.32, 0.16, 0.7], full: 0.64 },    // a carboy
+  { p: [[0, 0], [0.3, 0], [0.34, 0.015], [0.335, 0.05], [0.12, 0.6], [0.095, 0.68], [0.09, 0.93], [0.12, 0.96], [0.125, 0.985], [0.11, 1]], wall: 0.016, base: 0.024, at: [0.25, 0.09, 0.75], full: 0.45 },                                      // a cone
+  { p: [[0, 0], [0.1, 0], [0.22, 0.05], [0.32, 0.17], [0.34, 0.3], [0.3, 0.44], [0.2, 0.55], [0.1, 0.61], [0.08, 0.68], [0.078, 0.93], [0.105, 0.955], [0.11, 0.985], [0.1, 1]], wall: 0.016, base: 0.03, at: [0.29, 0.1, 0.62], full: 0.42 },     // a round flask
+  { p: [[0, 0], [0.15, 0], [0.168, 0.012], [0.17, 0.04], [0.17, 0.8], [0.16, 0.85], [0.12, 0.89], [0.115, 0.94], [0.14, 0.95], [0.145, 0.985], [0.135, 1]], wall: 0.014, base: 0.04, at: [0.45, 0.095, 1.0], full: 0.78 },                      // a tall jar
+  { p: [[0, 0], [0.21, 0], [0.235, 0.015], [0.24, 0.05], [0.24, 0.6], [0.225, 0.68], [0.16, 0.75], [0.09, 0.79], [0.08, 0.84], [0.08, 0.92], [0.115, 0.935], [0.12, 0.98], [0.11, 1]], wall: 0.018, base: 0.045, at: [0.34, 0.135, 0.98], full: 0.66 },   // a medicine bottle
+  { p: [[0, 0], [0.18, 0], [0.198, 0.015], [0.2, 0.05], [0.2, 0.62], [0.185, 0.7], [0.11, 0.75], [0.085, 0.79], [0.08, 0.84], [0.08, 0.92], [0.115, 0.935], [0.12, 0.98], [0.11, 1]], wall: 0.02, base: 0.05, square: 1, at: [0.35, 0.095, 0.17], full: 0.68 },   // a square one
+  { p: [[0, 0], [0.42, 0], [0.48, 0.03], [0.5, 0.1], [0.5, 0.62], [0.47, 0.72], [0.38, 0.78], [0.36, 0.84], [0.36, 0.9], [0.41, 0.92], [0.42, 0.97], [0.4, 1]], wall: 0.035, base: 0.07, at: [0.36, 0.22, 0.82], full: 0.7 },                     // a squat pot
+  { p: [[0, 0], [0.1, 0], [0.125, 0.02], [0.125, 0.55], [0.1, 0.62], [0.05, 0.66], [0.045, 0.7], [0.07, 0.76], [0.06, 0.86], [0.02, 0.97], [0, 1]], wall: 0.014, base: 0.02, at: [0.3, 0.06, 0.9], full: 0.5, closed: 1 },                       // an ampoule
+  { p: [[0, 0], [0.04, 0.004], [0.075, 0.03], [0.09, 0.08], [0.09, 0.95], [0.11, 0.965], [0.112, 0.985], [0.1, 1]], wall: 0.012, base: 0.02, at: [0.6, 0.05, 1.0], full: 0.6 },                                                                     // a test tube
+  { p: [[0, 0], [0.26, 0], [0.33, 0.03], [0.36, 0.1], [0.34, 0.22], [0.22, 0.42], [0.12, 0.58], [0.075, 0.7], [0.07, 0.9], [0.1, 0.93], [0.14, 0.985], [0.12, 1]], wall: 0.022, base: 0.05, at: [0.2, 0.08, 0.6], full: 0.4 },                         // a decanter
+  { p: [[0, 0], [0.16, 0], [0.28, 0.05], [0.33, 0.17], [0.28, 0.31], [0.15, 0.41], [0.12, 0.46], [0.17, 0.54], [0.2, 0.62], [0.16, 0.72], [0.08, 0.8], [0.065, 0.87], [0.065, 0.94], [0.1, 0.955], [0.1, 1]], wall: 0.018, base: 0.04, at: [0.17, 0.08, 0.62], full: 0.64 },   // a gourd
+  { p: [[0, 0], [0.2, 0], [0.3, 0.06], [0.3, 0.16], [0.17, 0.25], [0.17, 0.28], [0.25, 0.35], [0.24, 0.44], [0.13, 0.51], [0.13, 0.54], [0.18, 0.6], [0.17, 0.67], [0.08, 0.74], [0.065, 0.8], [0.065, 0.93], [0.1, 0.95], [0.09, 1]], wall: 0.02, base: 0.04, at: [0.12, 0.06, 0.7], full: 0.62 },   // three lobes, from nowhere near here
+  { p: [[0, 0], [0.2, 0], [0.21, 0.015], [0.1, 0.05], [0.045, 0.09], [0.045, 0.16], [0.1, 0.2], [0.26, 0.28], [0.34, 0.42], [0.34, 0.56], [0.25, 0.7], [0.11, 0.77], [0.09, 0.82], [0.09, 0.92], [0.125, 0.94], [0.125, 0.985], [0.11, 1]], wall: 0.018, base: 0.2, at: [0.47, 0.085, 0.6], full: 0.62 },   // a show globe on its foot
+  { p: [[0, 0], [0.13, 0], [0.145, 0.012], [0.15, 0.04], [0.15, 0.56], [0.13, 0.66], [0.07, 0.76], [0.052, 0.82], [0.05, 0.93], [0.07, 0.935], [0.072, 0.965], [0.058, 0.97], [0.055, 1]], wall: 0.014, base: 0.05, at: [0.32, 0.085, 1.0], full: 0.66 },   // a slim one
+  { p: [[0, 0], [0.23, 0], [0.24, 0.03], [0.21, 0.07], [0.23, 0.12], [0.26, 0.2], [0.225, 0.45], [0.225, 0.55], [0.26, 0.78], [0.24, 0.84], [0.19, 0.87], [0.19, 0.92], [0.23, 0.94], [0.235, 0.985], [0.22, 1]], wall: 0.03, base: 0.05, at: [0.5, 0.13, 1.0], full: 0.7 },   // a drug jar in white china
+  { p: [[0, 0], [0.15, 0], [0.2, 0.03], [0.27, 0.15], [0.29, 0.32], [0.24, 0.5], [0.14, 0.64], [0.08, 0.74], [0.07, 0.82], [0.1, 0.9], [0.16, 0.97], [0.15, 1]], wall: 0.022, base: 0.04, ribs: [7, 0.03, 7], at: [0.3, 0.08, 0.6], full: 0.56 },   // one blown with a twist
+  { p: [[0, 0], [0.3, 0], [0.3, 0.05], [0.13, 0.1], [0.1, 0.18], [0.2, 0.3], [0.24, 0.4], [0.2, 0.5], [0.1, 0.62], [0.15, 0.68], [0.15, 0.72], [0.1, 0.78], [0.25, 0.86], [0.25, 0.96], [0.1, 1]], wall: 0, base: 0, at: [0, 0, 0], full: 0 },                                   // the rail's turned post
+];
+const MOUTHS = FORMS.map(({ p }) => Math.max(...p.slice(-4).map(([r]) => r)));
+// What shuts them, in shares of the mouth's radius and up from the lip: cork, ball, lozenge, lid, wax, cloth, dropper, brass cap, spire.
+export const STOPS = [
+  [[0, -0.35], [0.66, -0.35], [0.76, 0], [0.88, 0.55], [0.82, 0.64], [0, 0.66]],
+  [[0, -0.4], [0.62, -0.4], [0.7, 0], [0.5, 0.12], [0.45, 0.25], [0.8, 0.45], [1.0, 0.85], [0.85, 1.3], [0.4, 1.58], [0, 1.62]],
+  [[0, -0.4], [0.62, -0.4], [0.7, 0], [0.42, 0.12], [0.42, 0.3], [1.15, 0.45], [1.25, 0.6], [1.15, 0.75], [0, 0.85]],
+  [[0, -0.1], [0.8, -0.1], [0.8, 0], [1.05, 0], [1.08, 0.1], [1.0, 0.18], [0.6, 0.32], [0.2, 0.4], [0.1, 0.46], [0.2, 0.6], [0.16, 0.72], [0, 0.78]],
+  [[0, -1.22], [0.8, -1.22], [0.79, -1.0], [1.07, -0.8], [1.1, -0.12], [1.02, 0.03], [0.96, 0.24], [0.82, 0.36], [0, 0.4]],
+  [[0, -0.15], [1.05, -0.7], [1.6, -1.35], [1.66, -1.25], [1.2, -0.52], [1.06, -0.4], [1.12, -0.2], [1.1, 0.1], [0.9, 0.22], [0, 0.3]],
+  [[0, -0.5], [0.5, -0.5], [0.5, 0], [1.1, 0], [1.12, 0.4], [0.6, 0.5], [0.5, 0.7], [0.62, 1.2], [0.62, 1.9], [0.45, 2.3], [0, 2.45]],
+  [[0, -0.55], [1.1, -0.55], [1.13, -0.5], [1.13, 0.12], [1.05, 0.22], [0, 0.26]],
+  [[0, -0.4], [0.62, -0.4], [0.7, 0], [0.4, 0.1], [0.7, 0.35], [0.7, 0.55], [0.35, 0.8], [0.5, 1.1], [0.3, 1.5], [0.12, 2.6], [0, 2.9]],
+];
+const [SIDE, RISE, REACH, UNDER, OVER] = [44, 116, 0.64, -0.06, 1.06];
+const cut = (list, times = 2) => { let p = list; for (let k = 0; k < times; k += 1) p = p.flatMap((a, i) => (i ? [[mix(p[i - 1][0], a[0], 0.22), mix(p[i - 1][1], a[1], 0.22)], [mix(p[i - 1][0], a[0], 0.78), mix(p[i - 1][1], a[1], 0.78)]] : [])); return [list[0], ...p, list.at(-1)]; };
+// How far each point of a page (out from the axis, up) is from an outline, less than nothing inside
+// it: red with its mouth shut, green with the mouth left open upward, for the hollow.
+function outlines() {
+  const all = [...FORMS.map(({ p }) => p), ...STOPS.map((p) => p.map(([r, y]) => [r * 0.2, y * 0.2 + 0.36]))];
+  const data = new Uint16Array(SIDE * RISE * all.length * 4);
+  let n = 0;
+  for (const outline of all) {
+    const q = spare(cut(outline), 0.0012);
+    const [r1, y1] = q.at(-1);
+    const m = q.length - 1;
+    const seg = new Float64Array(m * 5);
+    for (let k = 0; k < m; k += 1) { const [a, b] = [q[k], q[k + 1]]; const [dx, dy] = [b[0] - a[0], b[1] - a[1]]; seg.set([a[0], a[1], dx, dy, 1 / Math.max(1e-12, dx * dx + dy * dy)], k * 5); }
+    for (let j = 0; j < RISE; j += 1) {
+      const y = mix(UNDER, OVER, j / (RISE - 1));
+      // How wide the outline is at this height, for telling inside from out: its crossings.
+      const cross = [];
+      for (let k = 0; k < m; k += 1) { const [a, b] = [q[k], q[k + 1]]; if ((a[1] > y) !== (b[1] > y)) cross.push(a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0])); }
+      for (let i = 0; i < SIDE; i += 1, n += 4) {
+        const x = (i / (SIDE - 1)) * REACH;
+        let d2 = 9;
+        for (let k = 0; k < m * 5; k += 5) { const [px, py] = [x - seg[k], y - seg[k + 1]]; let t = (px * seg[k + 2] + py * seg[k + 3]) * seg[k + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t; const [ex, ey] = [px - seg[k + 2] * t, py - seg[k + 3] * t]; const d = ex * ex + ey * ey; if (d < d2) d2 = d; }
+        const beyond = cross.reduce((sum, c) => sum + (c > x ? 1 : 0), 0);
+        const cap = Math.hypot(Math.max(0, x - r1), y - y1);
+        const mouth = Math.hypot(x - r1, Math.min(0, y - y1));
+        const d = Math.sqrt(d2);
+        // An outline that starts on the axis at its foot and is open at its top is crossed once from within.
+        const within = beyond % 2 === 1;
+        data[n] = THREE.DataUtils.toHalfFloat((within ? -1 : 1) * Math.min(d, cap));
+        data[n + 1] = THREE.DataUtils.toHalfFloat((within || (y > y1 && x < r1) ? -1 : 1) * Math.min(d, mouth));
+      }
+    }
+  }
+  const texture = new THREE.DataArrayTexture(data, SIDE, RISE, all.length);
+  texture.format = THREE.RGBAFormat;
+  texture.type = THREE.HalfFloatType;
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+const LAST = FORMS.length - 1;                      // the brass post
+const VIAL_VERTEX = `attribute vec4 aKind; attribute vec4 aSize; attribute vec4 aDye; attribute vec4 aGlass; attribute vec4 aMark; attribute vec4 aCell; attribute vec4 aTop;
+uniform mat4 toRoom;
+flat varying vec4 vKind; flat varying vec4 vSize; flat varying vec4 vDye; flat varying vec4 vGlass; flat varying vec4 vMark; flat varying vec4 vCell; flat varying vec4 vTop;
+flat varying vec4 vFoot; flat varying vec4 vEye; flat varying vec3 vX; flat varying vec3 vY;
+varying vec3 vAt;
+void main() {
+  vKind = aKind; vSize = aSize; vDye = aDye; vGlass = aGlass; vMark = aMark; vCell = aCell; vTop = aTop;
+  mat4 m = toRoom * modelMatrix * instanceMatrix;
+  float wide = length(m[0].xyz);
+  float high = length(m[1].xyz);
+  vX = m[0].xyz / wide;
+  vY = m[1].xyz / high;
+  vFoot = vec4(m[3].xyz, high / aSize.x);
+  vEye = vec4((toRoom * vec4(cameraPosition, 1.0)).xyz, 0.5 * wide / aSize.x);
+  vAt = (m * vec4(position, 1.0)).xyz;
+  gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
+}`;
+const VIAL_FRAGMENT = (LOW ? '' : '#define FULL\n') + `precision highp float;
+uniform sampler2DArray forms;
+uniform sampler2D words;
+uniform sampler2D crowd;
+uniform sampler2D paneMap;
+uniform vec4 moonRect;
+uniform vec2 paneHow;
+uniform float time;
+uniform vec4 formA[${FORMS.length}];
+uniform vec4 formB[${FORMS.length}];
+flat varying vec4 vKind; flat varying vec4 vSize; flat varying vec4 vDye; flat varying vec4 vGlass; flat varying vec4 vMark; flat varying vec4 vCell; flat varying vec4 vTop;
+flat varying vec4 vFoot; flat varying vec4 vEye; flat varying vec3 vX; flat varying vec3 vY;
+varying vec3 vAt;
+${SHELF}
+float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float n3(vec3 x) {
+  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+///// The room as the glass sees it
+float rimmed = 1.0;                                 // darker beside a label's edge
+float side;                                         // 1 on the dispensary's wall, -1 on the one across from it
+vec3 ward(vec3 p, vec3 d) {
+  vec3 P = vec3(side > 0.0 ? ${f3(SHELVES.left)} + p.x : ${f3(SHELVES.right)} - p.x, p.yz);
+  vec3 D = vec3(d.x * side, d.yz);
+  vec3 c = mix(vec3(0.012, 0.018, 0.015), vec3(0.12, 0.09, 0.062), smoothstep(-0.45, 0.1, D.y));
+  c = mix(c, vec3(0.022, 0.024, 0.034), smoothstep(0.3, 0.75, D.y));
+  if (D.z < -0.02 && P.z > moonRect.x) {
+    float k = (moonRect.x - P.z) / D.z;
+    vec2 uv = (P.xy + D.xy * k - moonRect.yz) / vec2(moonRect.w, moonRect.w * paneHow.x);
+    if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) c += textureLod(paneMap, uv, 1.5).rgb * paneHow.y * 2.4;
+  }
+  c += vec3(18.0, 13.0, 8.0) * smoothstep(0.9955, 0.9985, dot(normalize(vec3(-2.35, 2.45, -4.5) - P), D));
+  if (side > 0.0 && d.x > 0.02) {
+    bool up = p.y > 2.55;
+    vec4 row = up ? CASE_HI : CASE_LO;
+    vec2 at = up ? vec2(${f3(LA.high[0])}, ${f3(LA.high[1])}) : vec2(${f3(LA.low[0])}, ${f3(LA.low[1])});
+    vec3 q = p + d * ((at.x - p.x) / d.x);
+    float wide = row.y / 5.0;
+    float near = row.x - (floor(clamp((row.x - q.z) / wide, 0.0, 4.99)) + 0.5) * wide;
+    vec2 e = vec2(q.y - at.y, (q.z - near) * 0.6);
+    c += LAMP_TINT * 24.0 * exp(-dot(e, e) / 0.0011);
+    // The gallery's brass rail and the dark of its floor cross it.
+    c *= 1.0 - 0.5 * smoothstep(0.03, 0.0, abs(D.y + 0.28));
+  }
+  return c;
+}
+vec3 look(vec3 p, vec3 d, float soft) {             // the shelf round it: boards, sides, lit back, and what stands behind
+  p.x = min(p.x, SHELF_FRONT);
+  if (d.x > 0.0 && p.x > SHELF_FRONT - 0.001) return ward(p, d);
+  vec3 k = (vec3(d.x < 0.0 ? 0.0 : SHELF_FRONT, d.y < 0.0 ? vCell.x : vCell.y, d.z < 0.0 ? vCell.z : vCell.w) - p) / (d + vec3(1e-5));
+  float t = max(min(k.x, min(k.y, k.z)), 0.0);
+  if (t == k.x && d.x > 0.0) return ward(p + d * t, d);
+  vec3 q = p + d * t;
+  vec3 n = t == k.x ? vec3(1.0, 0.0, 0.0) : t == k.y ? vec3(0.0, -sign(d.y), 0.0) : vec3(0.0, 0.0, -sign(d.z));
+  vec3 wood = t == k.x ? WOOD_BACK : WOOD;
+  float on = tubeOn(q, n, vCell);
+  vec3 c = wood * TUBE_TINT * on * 2.3;
+  #ifdef FULL
+  if (side > 0.0 && d.x < 0.0 && p.x > 0.09) {
+    float s = (0.07 - p.x) / d.x;
+    if (s < t) {
+      vec3 at; vec3 r = p + d * s; shelfCell(r, at);
+      vec4 them = textureLod(crowd, vec2(at.x, (at.y + clamp(at.z, 0.01, 0.99)) / 8.0), soft);
+      c = mix(c, them.rgb * TUBE_TINT * (on + 0.15) * 1.5, them.a * 0.85);
+    }
+  }
+  #endif
+  // The tube itself.
+  if (d.x < 0.0) {
+    float s = (${f3(TU.out)} - p.x) / d.x;
+    vec3 r = p + d * s;
+    float mid = 0.5 * (vCell.z + vCell.w);
+    vec2 e = vec2(r.y - vCell.y + ${f3(TU.down)}, max(abs(r.z - mid) - ${f3(TU.half)}, 0.0));
+    c += vec3(5.0, 3.0, 1.3) * exp(-dot(e, e) / 0.00012);
+  }
+  return c;
+}
+vec3 lit(vec3 p, vec3 n) {
+  return TUBE_TINT * tubeOn(p, n, vCell) * smoothstep(SHELF_FRONT + 0.03, SHELF_FRONT - 0.02, p.x) * 1.15 + LAMP_TINT * lampsOn(p, n) * 1.25 + vec3(0.02, 0.019, 0.02);
+}
+
+///// The bottle, one tall, its axis up y, its label toward x
+int form;
+vec4 A;                                             // wall, foot, square, mouth
+vec4 B;                                             // ribs, their depth, twist, widest
+float stopper;
+bool rail;
+vec2 page(float k, float r, float y) { return texture(forms, vec3((clamp(r / ${f3(REACH)}, 0.0, 1.0) * ${f3(SIDE - 1)} + 0.5) / ${f3(SIDE)}, (clamp((y - ${f3(UNDER)}) / ${f3(OVER - UNDER)}, 0.0, 1.0) * ${f3(RISE - 1)} + 0.5) / ${f3(RISE)}, k)).rg; }
+float around(vec3 p) {
+  float r = A.z > 0.5 ? pow(pow(abs(p.x), 7.0) + pow(abs(p.z), 7.0), 1.0 / 7.0) : length(p.xz);
+  if (B.x > 0.5) {
+    float a = atan(p.z, p.x);
+    float band = smoothstep(0.03, 0.08, p.y) * smoothstep(0.66, 0.58, p.y);
+    if (B.z < 0.5) band *= smoothstep(0.82, 0.95, abs(a));
+    r += B.y * band * (0.5 - 0.5 * cos(B.x * a + B.z * p.y));
+  }
+  return r;
+}
+float hollow(vec3 p) { float r = around(p); return max(page(vKind.x, r, p.y).g + A.x, A.y * (1.25 - 0.5 * r / B.w) - p.y); }
+float bodyAt(vec3 p) {
+  if (rail) return max(length(p.xz) - vSize.y, abs(p.y - 0.5) - 0.5);
+  float r = around(p);
+  vec2 g = page(vKind.x, r, p.y);
+  return stopper < 0.0 && form != 9 && form != ${LAST} ? max(g.r, -max(g.g + A.x, A.y - p.y)) : g.r;
+}
+float capAt(vec3 p) {
+  if (stopper < 0.0) return 9.0;
+  float below = 1.0 - 2.7 * A.w;
+  if (p.y < below) return below - p.y + 0.01;
+  float k = 0.2 / A.w;
+  float y = (p.y - 1.0) / A.w;
+  if (stopper > 3.5 && stopper < 4.5 && y < -0.9) { float a = atan(p.z, p.x); y = -0.9 + (y + 0.9) / (1.0 + 1.7 * pow(0.5 + 0.5 * sin(a * 3.0 + vKind.w * 40.0 + sin(a * 2.0 + vKind.w * 9.0)), 3.0)); }
+  float r = length(p.xz);
+  if (stopper > 4.5 && stopper < 5.5 && y < -0.3) r += A.w * 0.07 * sin(atan(p.z, p.x) * 13.0 + vKind.w * 7.0) * smoothstep(-0.4, -1.0, y);
+  return page(${f3(FORMS.length)} + stopper, r * k, y * 0.2 + 0.36).r / k;
+}
+vec3 slope(vec3 p, int what) {
+  float e = rail ? 0.0008 : 0.0075;
+  vec3 n = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec3 w = i == 0 ? vec3(1, -1, -1) : i == 1 ? vec3(-1, -1, 1) : i == 2 ? vec3(-1, 1, -1) : vec3(1, 1, 1);
+    vec3 q = p + w * e;
+    n += w * (what == 0 ? bodyAt(q) : what == 1 ? capAt(q) : page(vKind.x, around(q), q.y).g);
+  }
+  return normalize(n + vec3(1e-6));
+}
+
+void main() {
+  form = int(vKind.x + 0.5);
+  rail = vKind.x > 98.0;
+  if (!rail) { A = formA[form]; B = formB[form]; }
+  stopper = vKind.y;
+  side = vSize.w;
+  float H = vSize.x;
+  vec3 dir = normalize(vAt - vEye.xyz);
+  float fine = 0.7 * max(length(dFdx(dir)), length(dFdy(dir)));
+  mat3 M = mat3(vX, vY, cross(vX, vY));
+  vec3 d = dir * M;
+  vec3 o = ((vAt - vFoot.xyz) * M) / H;
+  float away = length(vAt - vEye.xyz) / H;
+  float slack = B.x > 0.5 || A.z > 0.5 || stopper > 3.5 ? 0.78 : 0.97;
+  float t = 0.0, least = 1e4, best = 0.0;
+  bool cap = false, hit = false;
+  for (int i = 0; i < ${LOW ? 18 : 30}; i++) {
+    vec3 p = o + d * t;
+    if (i > 0 && (abs(p.x) > vEye.w + 0.01 || abs(p.z) > vEye.w + 0.01 || p.y > vFoot.w + 0.01 || p.y < -0.01)) break;
+    float b = bodyAt(p), c = capAt(p), s = min(b, c), one = fine * (away + t);
+    if (s < least * one) { least = s / one; best = t; cap = c < b; }
+    if (s < one * 0.25) { hit = true; break; }
+    t += max(s, one * 0.25) * slack;
+  }
+  if (!hit && least > 1.0) discard;
+  float cover = hit ? 1.0 : clamp(1.0 - least, 0.0, 1.0);
+  float one = fine * (away + best);                 // how much of the bottle a point of the picture covers
+  vec3 p = o + d * best;
+  vec3 S0 = vFoot.xyz; S0.x = side > 0.0 ? S0.x - ${f3(SHELVES.left)} : ${f3(SHELVES.right)} - S0.x;
+  mat3 N = M; N[0].x *= side; N[1].x *= side; N[2].x *= side;    // to the shelf's own measure
+  vec3 S = S0 + N * p * H;
+  vec3 n = slope(p, cap ? 1 : 0);
+  if (dot(n, d) > -0.02) n = normalize(n - d * (dot(n, d) + 0.03));
+  vec3 ns = N * n;
+  float seen = max(-dot(n, d), 0.0);
+  float seed = vKind.w;
+  vec3 c = vec3(0.0);
+  float a = 1.0;
+  float ang = atan(p.z, p.x);
+  float r = length(p.xz);
+  float sheen = 0.04 + 0.96 * pow(1.0 - seen, 5.0);
+  bool done = false;
+
+  if (rail || form == ${LAST}) {
+    // Brass: bright where hands and cloths reach it, brown in its hollows.
+    vec3 f = mix(vec3(0.2, 0.085, 0.022), vec3(0.9, 0.56, 0.19), rail ? 0.75 + 0.25 * n3(S * vec3(90.0, 90.0, 12.0)) : smoothstep(0.1, 0.23, r));
+    c = f * (look(S, N * reflect(d, n), 3.0) * 1.1 + 0.32 * lit(S, ns));
+    done = true;
+  } else if (cap && abs(vTop.a - 1.0) > 0.5) {
+    float y = (p.y - 1.0) / A.w;
+    vec3 e = lit(S, ns);
+    vec3 paint = vTop.rgb;
+    float gloss = 0.1;
+    if (vTop.a < 0.5) { float g = n3(p * 90.0 / A.w * 0.1 + seed * 9.0); paint *= 0.72 + 0.5 * g; paint *= 1.0 - 0.75 * smoothstep(0.7, 0.8, n3(p * vec3(30.0, 60.0, 30.0) / A.w * 0.12 + seed * 5.0)); gloss = 0.0; }
+    else if (vTop.a < 2.5) { paint *= 0.8 + 0.4 * n3(p * 14.0 / A.w * 0.12 + seed); gloss = 1.0; float seal = r / A.w; if (y > 0.4 && n.y > 0.6) paint *= 0.75 + 0.5 * smoothstep(0.02, 0.08, abs(fract(seal * 2.5 + 0.25 * sin(ang * 5.0)) - 0.5)); }
+    else if (vTop.a < 3.5) { gloss = 0.0; c = paint * look(S, N * reflect(d, n), 3.0); paint *= 0.4 * (1.0 - 0.5 * smoothstep(0.5, 0.8, n3(p * 60.0 + seed))); if (abs(y + 0.2) < 0.32) paint *= 0.7 + 0.3 * sin(ang * 46.0); }
+    else if (vTop.a < 4.5) {
+      paint *= 0.75 + 0.25 * n3(vec3(ang * 20.0, y * 24.0, seed)) + 0.12 * sin(ang * 13.0 + seed * 7.0) * smoothstep(-0.3, -0.8, y);
+      float check = step(0.5, fract(ang * 3.5)) + step(0.5, fract((y + r / A.w) * 2.2));
+      if (seed > 0.5) paint *= 0.55 + 0.3 * check;
+      if (abs(y + 0.44) < 0.13) paint = vec3(0.5, 0.36, 0.19) * (0.5 + 0.5 * abs(sin(ang * 16.0 + y * 26.0)));     // its twine
+      gloss = 0.0;
+    }
+    else if (vTop.a < 5.5) gloss = 0.35;
+    else gloss = 1.0;
+    c += paint * e;
+    if (gloss > 0.0) c += look(S, N * reflect(d, n), 3.0) * sheen * gloss;
+    done = true;
+  }
+
+  // Its label: paper round the glass, yellowed, foxed, stained, its edges lifting.
+  if (!done && !cap && vSize.z > -0.5) {
+    float u = (A.z > 0.5 ? p.z : ang) / vMark.z;
+    float v = (p.y - vMark.x) / vMark.y;
+    if (A.z > 0.5 && p.x < 0.0) u = 9.0;
+    vec2 e = 1.0 - abs(vec2(u, v));
+    float torn = 0.035 * n3(vec3(u * 7.0, v * 7.0, seed * 31.0)) + 0.02 * n3(vec3(u * 26.0, v * 26.0, seed * 17.0));
+    float bite = smoothstep(0.62, 0.7, n3(vec3(sign(u) * 3.0 + seed * 50.0, sign(v) * 5.0, 1.0)));
+    float edge = min(min(e.x * 1.6, e.y), mix(9.0, (e.x * 1.6 + e.y) - 0.3 - 0.2 * n3(vec3(u * 9.0, v * 9.0, seed)), bite)) - torn;
+    if (edge > 0.0) {
+      vec2 uv = vec2(-u, v) * 0.5 + 0.5;
+      uv.x = side > 0.0 ? uv.x : uv.x;
+      float slot = mod(vSize.z, 48.0);
+      float page0 = floor(vSize.z / 48.0 + 0.001);
+      float size = 2.0 * vMark.z * (A.z > 0.5 ? 1.0 : r);
+      float lod = log2(max(one * 256.0 / size / max(seen, 0.35), 1e-3)) - 0.35;
+      vec3 got = textureLod(words, vec2((mod(slot, 8.0) + clamp(uv.x, 0.01, 0.99)) / 8.0, 1.0 - (floor(slot / 8.0) + 1.0 - clamp(uv.y, 0.02, 0.98)) / 6.0), max(lod, 0.0)).rgb;
+      float ink = page0 < 0.5 ? got.r : page0 < 1.5 ? got.g : got.b;
+      int s = int(vMark.w + 0.5);
+      vec3 paper = s == 0 ? vec3(0.8, 0.68, 0.45) : s == 1 ? vec3(0.76, 0.62, 0.38) : s == 2 ? vec3(0.03, 0.1, 0.06) : s == 3 ? vec3(0.42, 0.03, 0.02) : s == 4 ? vec3(0.03, 0.06, 0.2) : s == 5 ? vec3(0.02, 0.017, 0.015) : s == 6 ? vec3(0.82, 0.78, 0.66) : vec3(0.44, 0.28, 0.14);
+      vec3 pen = s == 0 ? vec3(0.03, 0.02, 0.015) : s == 1 ? vec3(0.34, 0.02, 0.01) : s == 2 ? vec3(0.8, 0.58, 0.24) : s == 3 ? vec3(0.85, 0.74, 0.5) : s == 4 ? vec3(0.8, 0.76, 0.62) : s == 5 ? vec3(0.82, 0.56, 0.2) : s == 6 ? vec3(0.02, 0.05, 0.22) : vec3(0.03, 0.015, 0.01);
+      vec3 q = vec3(u * 2.0, v, seed * 60.0);
+      float cloud = n3(q * 1.7);
+      float fox = smoothstep(0.7, 0.82, n3(q * 6.0)) + 0.7 * smoothstep(0.74, 0.84, n3(q * 15.0 + 4.0));
+      float worn = smoothstep(0.66, 0.8, n3(q * 9.0 + 9.0)) * 0.5 * smoothstep(0.3, 0.0, edge);
+      bool dark = s == 2 || s == 3 || s == 4 || s == 5;
+      paper *= 0.78 + 0.36 * cloud;
+      paper = mix(paper, dark ? paper * 2.2 + 0.06 : vec3(0.3, 0.14, 0.045), clamp(fox * (dark ? 0.2 : 0.55), 0.0, 1.0));
+      paper = mix(paper, dark ? paper * 2.0 + 0.08 : vec3(0.34, 0.18, 0.07), 0.75 * exp(-edge / 0.05));
+      float run = smoothstep(0.62, 0.72, n3(vec3(u * 3.0 + seed * 20.0, seed * 7.0, 3.0))) * smoothstep(-1.0, 0.9, v);
+      if (!dark) paper = mix(paper, vDye.rgb * 0.35 + vec3(0.12, 0.07, 0.03), 0.4 * run);
+      paper = mix(paper, pen, ink * (0.93 - worn));
+      vec3 e2 = lit(S, ns) * 1.2;
+      e2 *= mix(0.62, 1.0, smoothstep(0.0, 0.06, edge));
+      c = paper * e2 + look(S, N * reflect(d, n), 4.0) * sheen * 0.25;
+      done = true;
+    } else if (edge > -0.05 && form != 16) rimmed = 1.0 - 0.5 * smoothstep(-0.05, 0.0, edge);
+  }
+
+  if (!done && form == 16) {                        // white china, blue bands, crazed
+    vec3 paint = mix(vec3(0.72, 0.68, 0.58), vec3(0.035, 0.075, 0.27), smoothstep(0.004, 0.0, min(abs(p.y - 0.31), min(abs(p.y - 0.69), abs(p.y - 0.1))) - 0.008));
+    float stem = p.y - 0.205 - 0.03 * sin(ang * 6.0); float turn = fract(ang * 6.0 / 3.14159) - 0.5; vec2 bud = vec2(turn * 0.13, p.y - 0.205 + 0.026 * sign(sin(ang * 6.0)));
+    float leaf = max(smoothstep(0.007, 0.003, abs(stem)), max(smoothstep(0.021, 0.017, length(bud)) * smoothstep(0.007, 0.011, length(bud)), smoothstep(0.02, 0.014, length(bud * vec2(1.0, 2.2) + vec2(0.0, 0.0) - vec2(0.045 * sign(turn), 0.05))))) * step(0.13, p.y) * step(p.y, 0.285);
+    paint = mix(paint, vec3(0.05, 0.1, 0.32), 0.7 * leaf);
+    paint *= 0.8 + 0.25 * n3(p * 9.0 + seed) - 0.3 * smoothstep(0.03, 0.0, abs(n3(p * 26.0 + seed) - 0.5)) * 0.3;
+    c = paint * lit(S, ns) + look(S, N * reflect(d, n), 2.0) * sheen;
+    done = true;
+  }
+
+  if (!done) {
+    vec3 tint = cap ? mix(vGlass.rgb, vec3(0.86, 0.95, 0.92), 0.5) : vGlass.rgb;
+    #ifdef FULL
+    // Old glass is never flat: its face wanders, and seeds of air hang in it.
+    vec3 wave = vec3(n3(p * 11.0 + seed * 30.0), n3(p * 11.0 + seed * 30.0 + 7.0), n3(p * 11.0 + seed * 30.0 + 13.0)) - 0.5;
+    n = normalize(n + wave * 0.07);
+    #endif
+    vec3 back = look(S, N * reflect(d, n), 2.0);
+    vec3 g = refract(d, n, 0.66);
+    vec3 q = p;
+    float t1 = 0.0;
+    bool inside = false;
+    if (!cap) for (int i = 0; i < ${LOW ? 5 : 9}; i++) {
+      q = p + g * t1;
+      float s = hollow(q);
+      if (s < 0.0015) { inside = true; break; }
+      t1 += max(s, 0.003);
+      if (i > 2 && bodyAt(q) > 0.004) break;
+    }
+    vec3 up = vec3(vX.y, vY.y, cross(vX, vY).y);
+    float level = vSize.y;
+    float stuff = vKind.z;
+    vec3 dye = vDye.rgb;
+    if (!inside) {
+      // Nothing but glass this way: the thick foot, the rim, the stopper.
+      if (cap) { t1 = 1.4 * A.w * seen + 0.02; q = p + g * t1; }
+      vec3 m = -slope(q, cap ? 1 : 0);
+      vec3 go = refract(g, m, 1.5);
+      if (dot(go, go) < 0.01) go = reflect(g, m);
+      vec3 T = pow(tint, vec3(clamp(t1 * H / 0.012, 0.4, 5.0)));
+      vec3 behind = look(S0 + N * q * H, N * go, 2.0);
+      if (!cap && level > A.y && q.y < level) behind = mix(behind, behind * dye * 1.6, 0.65);
+      c = behind * T + back * sheen * 1.3 + T * lit(S, ns) * 0.05;
+      a = cap ? (stopper > 2.5 && stopper < 3.5 ? 0.5 : 0.82) : clamp(0.55 + t1 * 14.0, 0.6, 1.0);
+    } else {
+      float h = dot(q, up);
+      float film = level + 0.011;                   // where it climbs the glass
+      if (stuff > 3.5 && stuff < 4.5) film = level + 0.05 * (n3(vec3(ang * 1.5, seed * 9.0, 2.0)) - 0.5) + 0.02 * q.x;
+      if (stuff > 5.5 && stuff < 6.5) film = level + 0.05 * (n3(q * 16.0 + seed * 9.0) - 0.4);
+      bool wet = h < film && stuff != 5.0;
+      vec3 way = wet ? normalize(refract(d, n, 0.78)) : d;
+      vec3 T = pow(tint, vec3(clamp(t1 * H / 0.012, 0.3, 4.0)));
+      vec3 Q = S0 + N * q * H;
+      if (wet && (stuff == 4.0 || stuff == 6.0)) {
+        // Powder, salts, leaves, seeds: heaped against the glass.
+        float grit;
+        if (stuff == 4.0) grit = 0.62 + 0.3 * n3(q * 150.0 + seed) + 0.3 * n3(q * 34.0) + 0.16 * sin(h * 60.0 + 5.0 * n3(q * 9.0));
+        else {
+          vec2 k = vec2(ang * B.w, q.y) * 26.0 + seed * 13.0; vec2 cell = floor(k); float near = 9.0, next = 9.0, who = 0.0;
+          for (int j = 0; j < 9; j++) { vec2 b = cell + vec2(float(j % 3) - 1.0, float(j / 3) - 1.0); vec2 w = k - b - 0.15 - 0.7 * vec2(h3(vec3(b, 1.0)), h3(vec3(b, 2.0))); w = mat2(1.0, 0.5, -0.5, 1.0) * w; w.x *= 1.0 + 0.9 * h3(vec3(b, 3.0)); float l = length(w); if (l < near) { next = near; near = l; who = h3(vec3(b, 4.0)); } else next = min(next, l); }
+          grit = smoothstep(0.0, 0.3, next - near) * (0.5 + 0.8 * who) * (1.15 - near) + 0.2;
+        }
+        c = dye * grit * (lit(Q, ns) * 1.25 + TUBE_TINT * 0.12) * mix(vec3(1.0), T, 0.7) + back * sheen;
+        a = 1.0;
+      } else {
+        // On through what it holds, or the air over it, to the far side.
+        float t2 = 0.01;
+        for (int i = 0; i < ${LOW ? 5 : 14}; i++) { float s = -hollow(q + way * t2); if (s < 0.0015) { t2 += min(s, 0.0) * 1.2; break; } t2 += max(s * 1.3, 0.005); }
+        float rise = dot(way, up);
+        float tp = rise == 0.0 ? 9.0 : (level - h) / rise;
+        if (wet) {
+          bool under = rise > 0.0 && tp > 0.0 && tp < t2;
+          if (under) t2 = tp;
+          vec3 x = q + way * t2;
+          vec3 m = -slope(x, 2);
+          vec3 go = refract(way, m, 1.34);
+          if (dot(go, go) < 0.01) go = reflect(way, m);
+          if (under) go = reflect(way, -up);
+          float through = t2 * H;
+          float thick = stuff == 1.0 ? 1.0 : stuff == 3.0 ? 0.55 : stuff == 2.0 ? 0.45 : 0.0;
+          vec3 mixed = dye;
+          #ifdef FULL
+          if (stuff == 3.0) {                       // it stirs by itself
+            vec3 w = q + way * t2 * 0.4; float turn = time * 0.25 + w.y * 7.0; w.xz = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * w.xz;
+            vec3 w2 = w + 0.09 * vec3(n3(w * 8.0 + time * 0.07), n3(w * 8.0 + 5.0), n3(w * 8.0 - time * 0.05)); float f = n3(w2 * vec3(11.0, 20.0, 11.0) + vec3(0.0, -time * 0.12, seed * 9.0)) * 0.55 + n3(w2 * vec3(26.0, 48.0, 26.0) + vec3(0.0, time * 0.1, 3.0)) * 0.3 + 0.1;
+            mixed = mix(dye, mix(dye.brg, dye, 0.35) * 1.1 + 0.05, smoothstep(0.3, 0.75, f)); thick = 0.3 + 0.35 * smoothstep(0.3, 0.75, f);
+          }
+          #endif
+          vec3 F = pow(max(mixed, vec3(0.004)), vec3(through / 0.05));
+          vec3 behind = look(S0 + N * x * H, N * go, 3.0);
+          vec3 glow = mixed * lit(S0 + N * (q + way * t2 * 0.5) * H, ns * 0.4);
+          c = behind * F * (1.0 - 0.75 * thick) + glow * (0.2 + 1.1 * thick) + mixed * TUBE_TINT * 0.05;
+          #ifdef FULL
+          // What has settled, what has grown, what has not: sediment, specks, bubbles on the glass.
+          float bed = A.y * 1.1 + 0.045 * fract(seed * 7.0) * (0.6 + 0.8 * n3(vec3(q.xz * 9.0, seed)));
+          if (stuff < 1.5) { float mud = smoothstep(bed + 0.012, bed - 0.006, x.y) * step(0.35, fract(seed * 5.0)); c = mix(c, (dye * 0.3 + 0.08) * lit(Q, ns) * (0.6 + 0.8 * n3(q * 90.0)), 0.85 * mud); }
+          vec2 k = vec2(ang * r / 0.036, q.y / 0.036) + seed * 21.0; vec2 cell = floor(k); float who = h3(vec3(cell, seed));
+          vec2 off = fract(k) - 0.3 - 0.4 * vec2(h3(vec3(cell, 5.0)), h3(vec3(cell, 6.0)));
+          float big = 0.035 + 0.12 * pow(h3(vec3(cell, 7.0)), 2.0);
+          float round0 = length(off) / big;
+          float many = fract(seed * 3.0) > 0.72 ? 0.72 : 0.955; many = mix(many, 0.4, smoothstep(0.03, 0.0, abs(level - q.y)) * step(0.5, fract(seed * 13.0)));
+          if (who > many && one < 0.012) c += (smoothstep(1.0, 0.85, round0) * smoothstep(0.55, 0.9, round0) * 0.5 + smoothstep(0.35, 0.1, length(off / big - vec2(-0.3, 0.35)))) * (mixed + 0.25) * lit(Q, ns) * 0.9;
+          if (who < 0.07) c *= 1.0 - 0.6 * smoothstep(0.5, 0.3, round0 * 0.8);
+          #endif
+          if (stuff == 2.0) { float beat = 0.8 + 0.2 * sin(time * (0.7 + seed) + seed * 40.0); float deep = smoothstep(0.0, 0.075, through) * seen; vec3 w = q + way * t2 * 0.45; float wisp = n3(w * vec3(13.0, 7.0, 13.0) + vec3(0.0, -time * 0.25, seed * 5.0)); wisp = 0.35 + 1.1 * wisp * n3(w * 27.0 + vec3(3.0, -time * 0.4, 0.0)) * 1.6; c = c * 0.5 + (dye * (0.22 + 1.1 * deep * wisp) + vec3(1.0, 0.95, 0.85) * dye * 1.5 * deep * deep * wisp * wisp) * beat; float mote = h3(floor(vec3(ang * 14.0, q.y * 40.0 - time * 0.8, seed * 90.0))); vec2 spot = fract(vec2(ang * 14.0, q.y * 40.0 - time * 0.8)) - 0.5; c += (dye + 0.3) * 1.6 * step(0.93, mote) * smoothstep(0.22, 0.05, length(spot)); }
+          // The bright line where it climbs the glass.
+          c = mix(c, (mixed * 1.2 + 0.25) * (TUBE_TINT * 0.5 + 0.35 * lit(Q, ns)) + behind * 0.4, 0.75 * smoothstep(max(0.008, one * 1.5), 0.0, abs(h - level - 0.004)));
+          c = c * mix(vec3(1.0), T, 0.8) + back * sheen;
+          a = 1.0;
+        } else {
+          vec3 x = q + d * t2;
+          vec3 m = normalize(slope(x, 2));
+          float far = max(dot(m, d), 0.0);
+          float glint = 0.05 + 0.7 * pow(1.0 - far, 4.0);
+          vec3 add = back * sheen + look(S0 + N * x * H, N * reflect(d, -m), 2.0) * glint;
+          vec3 F = T * pow(tint, vec3(0.6));
+          float dim = dot(F, vec3(0.333));
+          a = 1.0 - (1.0 - sheen) * dim * (1.0 - glint);
+          c = (add + (1.0 - dim) * F * look(S, N * d, 2.0) * 1.2) / max(a, 0.02);
+          if (stuff != 5.0 && rise < 0.0 && tp > 0.0 && tp < t2) {      // its surface, from over it
+            vec3 w = q + d * tp;
+            vec3 W = S0 + N * w * H;
+            vec3 skin0 = dye * (lit(W, vec3(0.0, 1.0, 0.0)) * 0.55 + (stuff == 2.0 ? 1.0 : 0.05)) + look(W, N * reflect(d, up), 2.0) * (0.04 + 0.96 * pow(1.0 + rise, 5.0));
+            c = skin0 * T + add; a = 0.96;
+          }
+          if (stuff == 7.0) { float f = n3(q * 6.0 + vec3(time * 0.1, -time * 0.22, seed * 9.0)) * n3(x * 9.0 - vec3(0.0, time * 0.15, 0.0)); c = mix(c, dye * (0.6 + 2.2 * f), 0.75); a = max(a, 0.35 + 0.6 * f); }
+          // A tide mark, and old drips dried on.
+          float tide = stuff < 4.0 ? smoothstep(0.02, 0.0, abs(h - level - 0.03 - 0.05 * fract(seed * 11.0))) * 0.35 : 0.0;
+          c = mix(c, dye * lit(Q, ns) * 0.6, tide); a = max(a, tide);
+          float hot = dot(c * a, vec3(0.333));
+          a = clamp(max(a, hot), 0.0, 1.0);
+        }
+      }
+    }
+    // Dust on its shoulders, a film with thumbs in it.
+    float lies = smoothstep(0.35, 0.95, dot(n, up)) * (0.25 + 0.5 * n3(p * 16.0 + seed * 3.0) + 0.35 * n3(p * 70.0));
+    float film = 0.022 * smoothstep(0.35, 0.75, n3(p * vec3(7.0, 5.0, 7.0) + seed * 8.0));
+    float dust = clamp((lies * 0.5 + film) * vGlass.a * (cap ? 0.35 : 1.0), 0.0, 0.7);
+    vec3 grey = vec3(0.44, 0.36, 0.27) * lit(S, ns);
+    if (a < 0.999) { float b = a + dust * (1.0 - a); c = (c * a * (1.0 - dust) + grey * dust) / max(b, 0.02); a = b; } else c = mix(c, grey, dust);
+    if (vDye.a > 0.5 && !cap) {                     // the cracked one
+      vec2 k = vec2(ang, p.y * 2.4) - vec2(0.35, 0.95); float z = 9.0;
+      for (int j = 0; j < 7; j++) { float b = float(j) * 0.9 + 0.3; float l = length(k); vec2 w = vec2(cos(b), sin(b)); float o1 = abs(k.x * w.y - k.y * w.x + 0.05 * sin(l * 17.0 + b * 5.0)); if (dot(k, w) > 0.0 && l < 0.5 + 0.4 * sin(b * 9.0)) z = min(z, o1); }
+      float line = smoothstep(0.016, 0.004, z); c = mix(c, vec3(1.0, 0.86, 0.62) * (0.35 + 0.8 * lit(S, ns)), line * 0.8); a = max(a, line * 0.85);
+    }
+    c *= rimmed;
+  }
+  gl_FragColor = vec4(c, a * cover);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`
+
+// The whole store, one drawing: put({ at, form, stop, high, ... }) stands a bottle; done() draws them,
+// the farthest first, set in order again whenever the eye has moved. "cell" is the shelf round it.
+export function cellar(room, { toRoom, words, crowd, pane }) {
+  const all = [];
+  let pages = null;
+  const uniforms = {
+    toRoom: { value: toRoom }, forms: { value: null }, words: { value: words }, crowd: { value: crowd }, time: { value: 0 },
+    paneMap: { value: pane.pane }, moonRect: { value: new THREE.Vector4(pane.z, pane.at[0], pane.at[1], pane.wide) }, paneHow: { value: new THREE.Vector2(pane.high / pane.wide, pane.shine) },
+    formA: { value: FORMS.map(({ wall, base, square = 0 }, k) => new THREE.Vector4(wall, base, square, MOUTHS[k])) },
+    formB: { value: FORMS.map(({ ribs = [0, 0, 0], p }) => new THREE.Vector4(...ribs, Math.max(...p.map(([r]) => r)))) },
+  };
+  const reach = (form, stop) => { const top = stop < 0 ? [0, 0] : [Math.max(...STOPS[stop].map(([r]) => r)), STOPS[stop].at(-1)[1]]; return [Math.max(...FORMS[form].p.map(([r]) => r), top[0] * MOUTHS[form] * 1.05) + 0.004, 1 + top[1] * MOUTHS[form] + 0.004]; };
+  return {
+    uniforms, all, reach,
+    put(b) { all.push(b); return b; },
+    done() {
+      pages ??= outlines();
+      uniforms.forms.value = pages;
+      const n = all.length;
+      const names = ['aKind', 'aSize', 'aDye', 'aGlass', 'aMark', 'aCell', 'aTop'];
+      const STRIDE = names.length * 4;
+      const rows = new Float32Array(n * STRIDE);
+      const mats = new Float32Array(n * 16);
+      const spin = new THREE.Object3D();
+      const color = new THREE.Color();
+      const rgb = (c) => { color.set(c); return [color.r, color.g, color.b]; };
+      const ends = all.map((b, k) => {
+        const { at, high, form, stop = -1, stuff = 0, seed = hash(k * 1.37 + 0.5), dye = '#E8F0E4', glass = '#CFE6DC', dust = 1, label = -1, style = 0, level = 0.5, turn = [0, 0, 0], cell, side = 1, cracked = 0, top = '#8A5E34', finish = 0, thick = 0 } = b;
+        const bar = form === 99;
+        const [w, h] = bar ? [thick / high + 0.0005, 1] : reach(form, stop);
+        const f = bar ? null : FORMS[form];
+        spin.position.set(...at);
+        spin.rotation.set(...turn, 'YXZ');
+        spin.scale.set(2 * w * high, h * high, 2 * w * high);
+        spin.updateMatrix();
+        mats.set(spin.matrix.elements, k * 16);
+        rows.set([form, stop, stuff, seed, high, bar ? thick / high : level, label, side, ...rgb(dye), cracked, ...rgb(glass), dust, ...(f ? f.at : [0, 0, 0]), style, ...cell, ...rgb(top), finish], k * STRIDE);
+        const foot = new THREE.Vector3(...at);
+        return [foot, foot.clone().add(new THREE.Vector3(0, high, 0).applyEuler(spin.rotation)), bar];
+      });
+      const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+      const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VIAL_VERTEX, fragmentShader: VIAL_FRAGMENT, transparent: true, depthWrite: false });
+      const mesh = new THREE.InstancedMesh(box, material, n);
+      const laid = names.map((name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); box.setAttribute(name, a); return a; });
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 2;
+      const eye = new THREE.Vector3(0, 1.7, -3);
+      const was = new THREE.Vector3(9e9, 0, 0);
+      const spot = new THREE.Vector3();
+      const order = new Uint16Array(n).map((_, k) => k);
+      const far = new Float32Array(n);
+      const sort = () => {
+        ends.forEach(([a, b, bar], k) => {
+          if (bar) { spot.subVectors(b, a); const t = clamp((eye.x - a.x) * spot.x + (eye.y - a.y) * spot.y + (eye.z - a.z) * spot.z, 0, spot.lengthSq()) / spot.lengthSq(); spot.multiplyScalar(t).add(a); far[k] = Math.hypot(spot.x - eye.x, spot.z - eye.z); }
+          else far[k] = Math.hypot((a.x + b.x) / 2 - eye.x, (a.z + b.z) / 2 - eye.z);
+        });
+        order.sort((a, b) => far[b] - far[a]);
+        order.forEach((k, i) => {
+          for (let q = 0; q < 16; q += 1) mesh.instanceMatrix.array[i * 16 + q] = mats[k * 16 + q];
+          for (let j = 0; j < names.length; j += 1) for (let q = 0; q < 4; q += 1) laid[j].array[i * 4 + q] = rows[k * STRIDE + j * 4 + q];
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+        for (const a of laid) a.needsUpdate = true;
+        was.copy(eye);
+      };
+      sort();
+      mesh.onBeforeRender = (renderer, scene, camera) => { eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(uniforms.toRoom.value); if (eye.distanceToSquared(was) > 0.012) sort(); };
+      room.add(mesh);
+      return mesh;
+    },
+  };
 }
 
 // A plain lit colour for a lamp's own glass.
