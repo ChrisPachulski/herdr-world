@@ -4,6 +4,7 @@
 // fall across the floor, and brass, panes and tiles throw back the windows, the lamps and the world
 // outside from wherever one stands.
 import { THREE } from './kit.js';
+import { GREAT, clock, greatAt } from './orbits.js';
 
 // The passage: "half" out to the glass, a round vault from "spring" up; from z "from" to "to", its
 // ribs every "bay". The pavilion beyond it: a drum about z "at", its wall "drum" high, a dome on it.
@@ -22,8 +23,6 @@ export const LAMPS = { hung: [[0, 3.62, -6.5], [0, 3.62, -12.5]], side: [2.13, 2
 const n1 = (v) => (Number.isInteger(v) ? v + '.0' : String(+v.toFixed(5)));
 const v3 = (v) => 'vec3(' + v.map(n1).join(', ') + ')';
 
-const WORLD = { at: [47, -2, -41], r: 24 };
-const MOON = { at: [22, 30, -66], r: 3.4 };
 
 // Random grain for the noise the shaders make, each texel's red its neighbour slice's green.
 function grain() {
@@ -171,8 +170,14 @@ uniform float burn;
 uniform int most;                                     // 10: loops are counted by it, so that no driver writes each out in full
 uniform vec3 sunWay;
 uniform sampler2D rift;
-const vec3 G_WORLD = ${v3(WORLD.at)};
-const float G_ROUND = ${n1(WORLD.r)};
+// The world the way goes round, its moon and its axis, and how far the stars have turned past (orbits.js).
+uniform vec3 G_WORLD;
+uniform vec3 G_MOON;
+uniform vec3 G_AXIS;
+uniform vec3 G_SIDE;
+uniform float G_SKY;
+const float G_ROUND = ${n1(GREAT.r)};
+vec3 gStill(vec3 d) { float c = cos(G_SKY), s = sin(G_SKY); return vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z); }
 
 // How far a point of the glass is from the iron nearest it, less than nothing on it: q is how far
 // along from the middle of its bay, and how high; or, on the vault and the dome, the angle up.
@@ -335,7 +340,7 @@ vec3 gSun(vec3 p) {
 
 // Space without its detail: the rift, and the world as a warm round light, for what throws it back.
 vec3 gFar(vec3 o, vec3 d, float blur) {
-  vec3 c = textureLod(rift, gSpotOf(d), 1.5 + blur * 5.0).rgb;
+  vec3 c = textureLod(rift, gSpotOf(gStill(d)), 1.5 + blur * 5.0).rgb;
   vec3 to = G_WORLD - o;
   float along = dot(to, d);
   if (along > 0.0) {
@@ -466,7 +471,6 @@ vec3 gLit(vec3 p, vec3 n, vec3 e, vec3 body, vec3 sheen, float rough, float shut
 const SPACE = `
 uniform sampler2D face;
 uniform sampler2D cover;
-const vec3 G_AXIS = vec3(-0.30151, 0.90453, 0.30151);
 vec4 gFour(vec3 p) {
   vec4 q = fract(vec4(p.xyzx) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
   q += dot(q, q.wzxy + 33.33);
@@ -500,7 +504,7 @@ float gRings(float k) {
   return gap * smoothstep(1.32, 1.45, k) * smoothstep(2.3, 2.24, k) * clamp(0.06 + 1.5 * (grooves - 0.22), 0.04, 0.92);
 }
 vec3 gWorldFace(vec3 at, vec3 n, vec3 d) {
-  vec3 side = normalize(cross(G_AXIS, vec3(0.0, 0.0, 1.0)));
+  vec3 side = G_SIDE;
   vec3 fore = cross(side, G_AXIS);
   vec3 own = vec3(dot(n, side), dot(n, G_AXIS), dot(n, fore));
   float spin = time * 0.004;
@@ -522,6 +526,9 @@ vec3 gWorldFace(vec3 at, vec3 n, vec3 d) {
   float day = smoothstep(-0.06, 0.45, up) * (0.25 + 0.75 * max(up, 0.0));
   float s = -dot(at - G_WORLD, G_AXIS) / dot(sunWay, G_AXIS);
   if (s > 0.0) day *= 1.0 - 0.72 * gRings(length(at + sunWay * s - G_WORLD) / G_ROUND);
+  vec3 toMoon = G_MOON - at;
+  float past = dot(toMoon, sunWay);
+  if (past > 0.0) day *= smoothstep(${n1(GREAT.moon.r * 0.8)}, ${n1(GREAT.moon.r * 1.15)}, length(toMoon - sunWay * past));
   ground *= 1.0 - 0.55 * beside * (1.0 - high);
   vec3 cloud = vec3(1.0, 0.90, 0.78) * (0.74 + 0.55 * clamp(high - beside + 0.3, 0.0, 1.0));
   vec3 seen = mix(ground, cloud, high * 0.9) * day * mix(vec3(1.5, 0.62, 0.35), vec3(1.0), smoothstep(0.0, 0.4, up));
@@ -532,24 +539,31 @@ vec3 gWorldFace(vec3 at, vec3 n, vec3 d) {
   return seen + mix(vec3(1.0, 0.34, 0.12), vec3(1.0, 0.70, 0.46), smoothstep(-0.1, 0.5, up)) * rim * smoothstep(-0.28, 0.35, up);
 }
 vec3 gSpace(vec3 o, vec3 d) {
-  vec4 rifted = textureLod(rift, gSpotOf(d), 0.0);
+  vec3 far = gStill(d);
+  vec4 rifted = textureLod(rift, gSpotOf(far), 0.0);
   vec3 seen = rifted.rgb;
-  vec3 dots = gStars(d, 24.0, 0.2) + gStars(d, 70.0, 0.2) * 0.6;
+  vec3 dots = gStars(far, 24.0, 0.2) + gStars(far, 70.0, 0.2) * 0.6;
 #ifndef G_PLAIN
-  dots += gStars(d, 150.0, 0.45) * 0.4;
+  dots += gStars(far, 150.0, 0.45) * 0.4;
 #endif
   seen += dots * (1.0 - 0.75 * rifted.a);
   float toSun = max(dot(d, sunWay), 0.0);
   seen += vec3(1.0, 0.86, 0.66) * (smoothstep(0.99965, 0.9999, toSun) * 30.0 + pow(toSun, 1500.0) * 1.6 + pow(toSun, 90.0) * 0.12);
-  vec3 moon = ${v3(MOON.at)};
-  float m = gBall(o, d, moon, ${n1(MOON.r)});
-  if (m > 0.0) {
-    vec3 n = (o + d * m - moon) / ${n1(MOON.r)};
-    float pits = gCloud(n * 3.0, 4) * 0.6 + 0.4 * gNoise(n * 11.0);
-    vec3 lean = normalize(n + 0.35 * (vec3(gNoise(n * 9.0 + 3.0), gNoise(n * 9.0 + 13.0), gNoise(n * 9.0 + 23.0)) - 0.5));
-    seen = mix(vec3(0.16, 0.13, 0.13), vec3(0.78, 0.70, 0.62), pits) * max(dot(lean, sunWay), 0.0) * 1.5 + vec3(0.02, 0.008, 0.012);
-  }
   float w = gBall(o, d, G_WORLD, G_ROUND);
+  // The moon, one face always to its world, and dark in its shadow. It may cross the world's face.
+  float m = gBall(o, d, G_MOON, ${n1(GREAT.moon.r)});
+  vec3 lune = vec3(0.0);
+  if (m > 0.0) {
+    vec3 n = (o + d * m - G_MOON) / ${n1(GREAT.moon.r)};
+    vec3 face = normalize(G_WORLD - G_MOON);
+    vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), face));
+    vec3 k = vec3(dot(n, side), dot(n, cross(face, side)), dot(n, face));
+    float pits = gCloud(k * 3.0, 4) * 0.6 + 0.4 * gNoise(k * 11.0);
+    vec3 lean = normalize(n + 0.35 * (vec3(gNoise(k * 9.0 + 3.0), gNoise(k * 9.0 + 13.0), gNoise(k * 9.0 + 23.0)) - 0.5));
+    float lit = gBall(o + d * m, sunWay, G_WORLD, G_ROUND * 0.995) > 0.0 ? 0.03 : 1.0;
+    lune = mix(vec3(0.16, 0.13, 0.13), vec3(0.78, 0.70, 0.62), pits) * max(dot(lean, sunWay), 0.0) * 1.5 * lit + vec3(0.02, 0.008, 0.012);
+    seen = lune;
+  }
   vec3 toward = G_WORLD - o;
   float along = dot(toward, d);
   if (w > 0.0) {
@@ -569,9 +583,10 @@ vec3 gSpace(vec3 o, vec3 d) {
     if (thick > 0.0) {
       float dark = gBall(at, sunWay, G_WORLD, G_ROUND * 0.995) > 0.0 ? 0.03 : 1.0;
       vec3 ice = mix(vec3(0.50, 0.25, 0.13), vec3(0.95, 0.72, 0.50), gNoise(vec3(k * 14.0, 1.5, 4.5)));
-      seen = mix(seen, ice * (0.46 * dark + 0.012) * (0.78 + 0.44 * gNoise(at * 2.6)), clamp(thick, 0.0, 0.93));
+      if (!(m > 0.0 && m < r)) seen = mix(seen, ice * (0.46 * dark + 0.012) * (0.78 + 0.44 * gNoise(at * 2.6)), clamp(thick, 0.0, 0.93));
     }
   }
+  if (m > 0.0 && (w < 0.0 || m < w) && (r < 0.0 || m < r)) seen = lune;
 #ifndef G_PLAIN
   // Something small and blue, tumbling by a long way off, its lamp winking.
   float go = time * 0.02;
@@ -678,6 +693,7 @@ export function glasslight(ctx) {
   const shared = {
     grain: { value: grain() }, time: { value: 0 }, burn: { value: 1 }, most: { value: 10 }, sunWay: { value: new THREE.Vector3(-0.78, 0.5, -0.37).normalize() },
     rift: { value: null }, face: { value: null }, cover: { value: null }, toRoom: { value: ctx.toRoom },
+    G_WORLD: { value: new THREE.Vector3() }, G_MOON: { value: new THREE.Vector3() }, G_AXIS: { value: new THREE.Vector3(0, 1, 0) }, G_SIDE: { value: new THREE.Vector3(1, 0, 0) }, G_SKY: { value: 0 },
   };
   const draw = pictures(shared, ctx.plain);
   const defines = ctx.plain ? { G_PLAIN: 1 } : {};
@@ -779,12 +795,12 @@ ${wear}
       room.parent?.add(spark);
       return state;
     },
-    // The sun swings slowly to and fro as the way turns, and the bars of light with it.
-    move(t) {
-      shared.time.value = t;
-      const turn = 0.22 * Math.sin(t * 0.075);
-      const up = 0.5 + 0.09 * Math.sin(t * 0.052 + 1);
-      shared.sunWay.value.set(-0.86 * Math.cos(turn) + 0.4 * Math.sin(turn), up, -0.37 - 0.86 * Math.sin(turn)).normalize();
+    // The way goes round its world and turns as it goes, slower: the world passes the windows one
+    // way, the sun and the stars the other, and the bars of light go round the floor with the sun.
+    move(t, drive) {
+      const now = clock(t, drive);
+      shared.time.value = now;
+      shared.G_SKY.value = greatAt(now, { world: shared.G_WORLD.value, moon: shared.G_MOON.value, sun: shared.sunWay.value, axis: shared.G_AXIS.value, side: shared.G_SIDE.value });
       shared.burn.value = 0.97 + 0.03 * Math.sin(t * 7.3) * Math.sin(t * 3.1);
     },
   };
