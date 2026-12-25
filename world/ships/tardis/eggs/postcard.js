@@ -182,6 +182,7 @@ export default {
   id: 'postcard',
   name: 'Postcard from Barcelona',
   room: 'zero',
+  light: { level: 0.72 },
   place: { at: [ZERO.at[0] - 1.6, 1.25, ZERO.at[1] - 2.43], turn: 0.5 },
   line: (f) => (!f.held ? 'Postcard from Barcelona. The planet' : f.own.turned ? 'Someone else wrote it, last time' : 'The suns are very nearly down'),
   reach: [0.15, 0.03, 0.11],
