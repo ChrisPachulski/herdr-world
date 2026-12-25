@@ -290,6 +290,7 @@ export default {
       click(part, ctx) {
         if (play.busy) return;
         if (ctx?.eye) eye.copy(ctx.eye);
+        const within = ctx?.keep ?? ((x, z) => [x, z]);   // clear of what stands in the water
         const n = at.count % 3;
         const round = Math.floor(at.count / 3);
         at.count += 1;
@@ -306,7 +307,7 @@ export default {
           play.go(0.5, (p) => { at.look = 1 - ease(p); }, 4.4);
           play.at(4.3, () => {
             dive();
-            swimTo(s * 0.4, -0.22, s < 0 ? 0.35 : -0.35, 2.2, 0.95);
+            swimTo(...within(s * 0.4, -0.22), s < 0 ? 0.35 : -0.35, 2.2, 0.95);
             rise(3.3);
           });
         }
@@ -315,7 +316,7 @@ export default {
           const [dx, dz] = [eye.x - at.x, eye.z - at.z];
           const far = Math.hypot(dx, dz) || 1;
           const go = Math.min(0.4, Math.max(0.05, far - 0.66));
-          const [x, z] = [at.x + (dx / far) * go, at.z + (dz / far) * go];
+          const [x, z] = within(at.x + (dx / far) * go, at.z + (dz / far) * go);
           const facing = Math.atan2(-dz, dx);
           swimTo(x, z, facing + 0.75, 2.4, 1);
           for (let k = 0; k < 16; k += 1) {
