@@ -79,6 +79,7 @@ const up = { low: -0.4, high: 0.4 };
 const down = { low: -DROP - 0.1, high: -DROP + 0.4 };
 export const STANDS = [
   { x: -2.86, d: 4.3, r: 0.44, ...up },                // the model of the ship
+  { x: -2.35, d: 0.5, half: [0.4, 0.12], ...up }, { x: -2.35, d: 0.5, half: [0.76, -0.24], ...up }, { x: -1.59, d: 0.62, r: 0, ...up }, // the drawings by the door, their corner rounded
   { x: TREE[0], d: TREE[1], r: 1.42, ...down },        // the roots
   { x: -3.4, d: 3.85, half: [0.45, 1.08], ...down },     // the bench
   { x: -1.55, d: 0.83, half: [1.5, 0.33], ...down },   // the seedling pods in their bed, and the still that feeds them

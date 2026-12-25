@@ -1645,6 +1645,14 @@ function overhead(room, mats, pile, look) {
     }
     const lip = new THREE.RingGeometry(r - 0.065, r + 0.065, 96, 1, 0, arc).rotateX(Math.PI / 2);
     pile.put(look.rust, lip, [0, CEIL - 0.23, 0], [0, STAIR - (Math.PI / 2 - arc - gap), 0]);
+    // Where each deep joist crosses it, a plate under the two of them and four bolts.
+    const stud = new THREE.ConeGeometry(0.014, 0.012, 6, 1, true).rotateX(Math.PI);
+    for (let k = 0; k < 24; k += 2) {
+      const a = (k / 24) * TAU;
+      if (Math.abs(a - STAIR) < gap + 0.06) continue;
+      pile.put(look.beam, faces(new THREE.BoxGeometry(0.2, 0.012, 0.17), [0, 1, 3, 4, 5]), polar(a, r, CEIL - 0.236), [0, a, 0]);
+      for (const s of [-1, 1]) for (const e of [-0.055, 0.055]) pile.put(mats.steel, stud, polar(a + (s * 0.075) / r, r + e, CEIL - 0.247));
+    }
   }
   // The light panels: a milky diffuser set up inside a steel frame, its ends capped.
   const glass = [];
@@ -2183,6 +2191,15 @@ function workbench(room, mats, pile, look) {
   pile.put(look.red, bevelled(0.268, 0.05, 0.056, 0.01), [tin[0], tin[1] + 0.056, tin[2]]);
   pile.put(look.paper, new THREE.PlaneGeometry(0.15, 0.07), [tin[0], tin[1] - 0.025, tin[2] + 0.0265]);
   pile.put(mats.brass, bevelled(0.03, 0.022, 0.008, 0.003), [tin[0], tin[1] + 0.03, tin[2] + 0.03]);
+  // Each on a hook of its own; and in what was bare board, pliers, goggles, a coil of flex and a hacksaw.
+  const hook = ([x, y]) => pile.put(mats.brass, new THREE.TorusGeometry(0.013, 0.003, 4, 8, Math.PI * 1.3).rotateY(Math.PI / 2), [x, y + 0.004, -0.378], [2.5, 0, 0]);
+  for (const at of [peg(0.085, 0.13), peg(0.15, 0.125), peg(0.22, 0.13), peg(0.3, 0.13), peg(0.6425, 0.115), peg(0.7025, 0.115), peg(0.7625, 0.115), peg(0.8225, 0.115)]) hook(at);
+  { const [x, y, z] = peg(0.385, 0.3);
+    for (const s of [-1, 1]) { pile.put(look.red, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0.0], [0.034, -0.05], [0.036, -0.12], [0.022, -0.19]].map(([u, v]) => new THREE.Vector3(x + s * u, y + v, z + s * 0.004))), 9, 0.0095, 6), [0, 0, 0]); pile.put(mats.steel, plateOf([[0.002 * s, 0.07], [s * 0.016, 0.055], [s * 0.021, 0.01], [s * 0.012, -0.012], [0, -0.012]], 0.012), [x, y + 0.01, z + s * 0.004]); }
+    pile.put(mats.brass, new THREE.CylinderGeometry(0.0085, 0.0085, 0.026, 9).rotateX(Math.PI / 2), [x, y + 0.004, z]); hook([x, y + 0.085]); }
+  { const [x, y, z] = peg(0.385, 0.62); for (let k = 0; k < 4; k += 1) pile.put([look.redPipe, look.ochre][k % 2], new THREE.TorusGeometry(0.085 - 0.006 * (k % 3), 0.0085, 5, 22), [x + 0.004 * k, y - 0.005 * k, z - 0.012 + 0.012 * k], [0, 0.05 * k, k]); pile.put(look.slate, bevelled(0.03, 0.045, 0.05, 0.006), [x, y + 0.083, z + 0.008]); hook([x, y + 0.1]); }
+  { const [x, y, z] = peg(0.56, 0.2); for (const s of [-1, 1]) { pile.put(mats.brass, turned([[0.03, 0], [0.036, 0.006], [0.034, 0.03], [0.027, 0.032]], 14).rotateX(Math.PI / 2), [x + s * 0.041, y - 0.05, z - 0.02]); pile.put(look.greenGlass, new THREE.CircleGeometry(0.029, 14), [x + s * 0.041, y - 0.05, z + 0.006]); pile.put(look.leather, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.076, -0.05], [0.07, 0.01], [0.03, 0.055], [0, 0.066]].map(([u, v]) => new THREE.Vector3(x + s * u, y + v, z - 0.01))), 8, 0.0065, 5), [0, 0, 0]); } hook([x, y + 0.062]); }
+  { const [x, y, z] = peg(0.735, 0.79); pile.put(mats.steel, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.19, -0.07], [-0.19, 0.02], [-0.17, 0.042], [0.13, 0.042], [0.15, 0.02], [0.15, -0.07]].map(([u, v]) => new THREE.Vector3(x + u, y + v, z)), false, 'catmullrom', 0.1), 22, 0.0065, 6), [0, 0, 0]); pile.put(mats.steel, new THREE.BoxGeometry(0.345, 0.013, 0.002), [x - 0.02, y - 0.07, z]); pile.put(wood, plateOf([[0, 0.02], [0.045, 0.03], [0.055, -0.02], [0.075, -0.11], [0.03, -0.115], [0.01, -0.05]], 0.026, 0.005), [x + 0.145, y - 0.03, z]); hook([x - 0.05, y + 0.052]); hook([x + 0.06, y + 0.052]); }
   for (const [i, long] of [0.78, 0.68, 0.57, 0.47].entries()) driver(pile, mats, i % 2 ? look.ochre : look.red, peg(0.6425 + i * 0.06, 0.12), long * 0.88);
   for (const [i, x] of [-1.05, -0.88, -0.7, 0.7, 0.88, 1.05].entries()) jar(pile, mats, look, [x, 2.34, -0.27], 0.13 + jit(i, 11) * 0.07, 0.05 + 0.012 * jit(i, 12), [look.amberGlass, look.greenGlass, look.smokeGlass][i % 3]);
   pile.put(look.wood, bevelled(0.4, 0.2, 0.24, 0.008), [-0.12, 2.445, -0.28]);

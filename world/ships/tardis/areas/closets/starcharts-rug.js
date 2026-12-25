@@ -9,7 +9,7 @@ import { THREE, canvasTex, FLOOR_UP } from './kit.js';
 import { TAU, SERIF, hash, star, around, turned, bar } from './starry.js';
 import { gallifreyan } from '../../kit.js';
 import { LOW } from '../glowing.js';
-import { woolly, roundCarpet, flatPile, cord, cordWool, squarePath, endFringe } from '../carpets.js';
+import { woolly, bentPile, roundCarpet, flatPile, cord, cordWool, squarePath, endFringe } from '../carpets.js';
 
 export const RUG = 2.3;                                // the round carpet's radius
 const TALL = 0.014;
@@ -354,28 +354,8 @@ export function laneUp(at, { x: x0, going, rise, n }, z, wide = 0.72) {
     for (const a of [0, 0.35, 0.7, 1]) line.push([x - 0.026 - 0.012 * Math.sin(a * Math.PI * 0.5 + 0.4), y - 0.016 + 0.02 * a]);
     line.push([x - 0.012, on], [x + going * 0.5, on], [x + going + (k < n - 1 ? -0.03 : 0.29), on]);     // and from the last on over the landing
   }
-  // Out from the wood by its own thickness, the bends eased.
-  const out = line.map((p, i) => { const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]], [dx, dy] = [b[0] - a[0], b[1] - a[1]], long = Math.hypot(dx, dy) || 1; return [-dy / long, dx / long]; });
-  const top = line.map((p, i) => [p[0] + out[i][0] * thick, p[1] + out[i][1] * thick]);
-  const position = [], normal = [], uv = [], index = [], side = { position: [], normal: [], uv: [], index: [] };
-  let run = 0;
-  top.forEach(([x, y], i) => {
-    if (i) run += Math.hypot(x - top[i - 1][0], y - top[i - 1][1]);
-    for (const e of [-1, 1]) {
-      position.push(x, y, z + (e * wide) / 2); normal.push(out[i][0], out[i][1], 0);
-      uv.push(0.5 + (e * 0.5 * wide) / LANE, run / REACH);
-      for (const [q, [px, py]] of [[x, y], line[i]].entries()) { side.position.push(px, py, z + (e * (wide + 0.004)) / 2); side.normal.push(out[i][0] * 0.5, out[i][1] * 0.5, e * 0.8); side.uv.push(run, q); }
-    }
-    if (i) {
-      const a = (i - 1) * 2, s = (i - 1) * 4;
-      index.push(a, a + 1, a + 3, a, a + 3, a + 2);
-      side.index.push(s, s + 5, s + 1, s, s + 4, s + 5, s + 2, s + 3, s + 7, s + 2, s + 7, s + 6);
-    }
-  });
-  // Its upper end, bound across.
-  { const s = (top.length - 1) * 4, m = side.position.length / 3; for (const q of [s, s + 1, s + 2, s + 3]) { side.position.push(...side.position.slice(q * 3, q * 3 + 3)); side.normal.push(0.9, 0.4, 0); side.uv.push(q > s + 1 ? wide : 0, q % 2); } side.index.push(m, m + 3, m + 1, m, m + 2, m + 3); }
-  const shape = (o) => { const made = new THREE.BufferGeometry(); for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) made.setAttribute(name, new THREE.Float32BufferAttribute(o[name], size)); made.setIndex(o.index); return made; };
-  room.add(new THREE.Mesh(shape({ position, normal, uv, index }), wool), new THREE.Mesh(shape(side), own.laneCord));
+  const bent = bentPile(line, z, wide, thick, [LANE, REACH]);
+  room.add(new THREE.Mesh(bent.pile, wool), new THREE.Mesh(bent.edge, own.laneCord));
   for (let k = 1; k < n; k += 1) {
     const [x, y] = [x0 + k * going - 0.026, k * rise + 0.025], half = wide / 2 + 0.045;
     pile.put(f.brass, bar([x, y, z - half], [x, y, z + half], 0.0075, 7));

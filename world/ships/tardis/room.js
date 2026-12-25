@@ -82,47 +82,69 @@ const outOf = (a, r) => {
   const l = Math.hypot(1, e);
   return [(-e * Math.sin(a)) / l, -1 / l, (-e * Math.cos(a)) / l];
 };
+// A cable's line: a smooth slack curve that wanders a little.
+const slack = ({ from, to, sag, seed }, n = 12) => Array.from({ length: n + 1 }, (_, i) => {
+  const u = i / n;
+  const wander = 0.05 * Math.sin(u * Math.PI) * Math.sin(u * 9 + seed * 2.1);
+  return [from[0] + (to[0] - from[0]) * u + wander, from[1] + (to[1] - from[1]) * u - sag * 4 * u * (1 - u) * (1 + 0.12 * Math.sin(u * 5 + seed)), from[2] + (to[2] - from[2]) * u - wander];
+});
+// How low one may hang: never under 2.4 m over the platform.
+const eased = (one) => ({ ...one, sag: Math.min(one.sag, (one.from[1] + one.to[1]) / 2 - 2.4, Math.min(one.from[1], one.to[1]) - 2.4) });
 function drapes() {
+  const paths = coralPart.strutPaths();
+  const limbs = paths.flatMap(({ trunk, limbs }) => [trunk, ...limbs]).flatMap((points) => new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))).getSpacedPoints(16));
+  // How far the nearest limb's middle is from any of these cables.
+  const room = (cables) => Math.min(...cables.flatMap((one) => slack(eased(one)).map(([x, y, z]) => Math.min(...limbs.map((p) => Math.hypot(p.x - x, p.y - y, p.z - z))))));
   const hung = [];
+  // The first way of hanging a bundle, turned a little about the room, that keeps it out of the coral.
+  const clearOf = (hang) => {
+    let best = null;
+    for (const turn of [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.4, -0.4, 0.5, -0.5]) {
+      const cables = hang(turn);
+      const far = room(cables);
+      if (!best || far > best.far) best = { cables, far };
+      if (far > 0.45) break;
+    }
+    hung.push(...best.cables);
+  };
   const bundle = (from, to, sag, r, count, seed, ribbed, [out, into] = []) => {
     const over = [to[0] - from[0], to[2] - from[2]];
     const long = Math.hypot(...over) || 1;
     const side = [-over[1] / long, over[0] / long];
-    for (let s = 0; s < count; s += 1) {
+    return Array.from({ length: count }, (_, s) => {
       const off = (s - (count - 1) / 2) * (r * 2.7);
       const move = (p) => [p[0] + side[0] * off, p[1], p[2] + side[1] * off];
       const what = ribbed && s % 2 === 0 ? CORDS.hose : [CORDS.rubber, CORDS.cloth, CORDS.copper][Math.floor(hash(seed + s * 3) * 2.4)];
       const slim = what === CORDS.copper ? 0.45 : what === CORDS.cloth ? 0.7 : 1;
-      hung.push({ from: move(from), to: move(to), sag: sag * (0.86 + 0.32 * hash(seed + s)), r: r * slim * (0.85 + 0.2 * hash(seed * 2 + s)), what, out, into, seed: seed + s });
-    }
+      return { from: move(from), to: move(to), sag: sag * (0.86 + 0.32 * hash(seed + s)), r: r * slim * (0.85 + 0.2 * hash(seed * 2 + s)), what, out, into, seed: seed + s };
+    });
   };
   for (let i = 0; i < 6; i += 1) {
     const a = (i / 6) * TAU + 0.25 * hash(i * 3.7) + 0.2;
     const [b, r] = [a + 0.3 * (hash(i * 1.3) - 0.5), 5.3 + 1.0 * hash(i * 5.1)];
-    bundle(polar(a, CROWNED - 0.02, domeY(CROWNED) - 0.09), onDome(b, r), 0.75 + 0.6 * hash(i * 2.9), 0.05, 3, i * 3, i % 3 !== 1, [[0, -1, 0], outOf(b, r)]);
+    clearOf((turn) => bundle(polar(a + turn, CROWNED - 0.02, domeY(CROWNED) - 0.09), onDome(b + turn, r), 0.75 + 0.6 * hash(i * 2.9), 0.05, 3, i * 3, i % 3 !== 1, [[0, -1, 0], outOf(b + turn, r)]));
   }
   for (let i = 0; i < 4; i += 1) {
     const a = (i / 4) * TAU + 0.5;
     const [b, r, q] = [a + 1.1 + 0.5 * hash(i * 7.3), 5.0 + 0.5 * hash(i * 6.1), 4.9];
-    bundle(onDome(a, r), onDome(b, q), 1.1 + 0.6 * hash(i * 8.7), 0.062, 2, i * 5 + 40, true, [outOf(a, r), outOf(b, q)]);
+    clearOf((turn) => bundle(onDome(a + turn, r), onDome(b + turn, q), 1.1 + 0.6 * hash(i * 8.7), 0.062, 2, i * 5 + 40, true, [outOf(a + turn, r), outOf(b + turn, q)]));
   }
   // Across the struts: from one strut's limb to the next one's, tied round each.
-  const paths = coralPart.strutPaths();
   paths.forEach((path, i) => {
     const [here, next] = [path.limbs[1], paths[(i + 1) % paths.length].limbs[0]];
     const [mine, yours] = [here, next].map((points) => new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))));
-    bundle(mine.getPointAt(0.34 + 0.1 * hash(i * 4.1)).toArray(), yours.getPointAt(0.34 + 0.1 * hash(i * 9.7)).toArray(), 0.5 + 0.4 * hash(i * 1.9), 0.04, 2, i * 7 + 90, i % 2 === 0);
+    hung.push(...bundle(mine.getPointAt(0.34 + 0.1 * hash(i * 4.1)).toArray(), yours.getPointAt(0.34 + 0.1 * hash(i * 9.7)).toArray(), 0.5 + 0.4 * hash(i * 1.9), 0.04, 2, i * 7 + 90, i % 2 === 0));
   });
   // None hangs lower than 2.4 m over the platform, and none crosses the bay. One that would hang
   // as a straight rod is left out: a cable with no slack is no cable.
   return hung.flatMap((one) => {
-    const { from, to, sag } = one;
+    const { from, to } = one;
     const crossing = [0, 0.25, 0.5, 0.75, 1].some((u) => {
       const [x, z] = [from[0] + (to[0] - from[0]) * u, from[2] + (to[2] - from[2]) * u];
       return inBay(Math.atan2(x, z)) && Math.hypot(x, z) > CROWNED + 0.3;
     });
-    const clear = Math.min(sag, (from[1] + to[1]) / 2 - 2.4, Math.min(from[1], to[1]) - 2.4);
-    return crossing || clear < 0.3 ? [] : [{ ...one, sag: clear }];
+    const hangs = eased(one);
+    return crossing || hangs.sag < 0.3 ? [] : [hangs];
   });
 }
 
@@ -133,12 +155,8 @@ function fittings(gathered) {
   for (const { from, to, sag, r, what, out, into, seed } of drapes()) {
     const all = { put: (piece, matrix, how) => gathered.put(piece, matrix, { within: 2.6, toward: Math.atan2(from[0], from[2]), ...how }) };
     const c = cast(99, false);
-    const n = 12;
-    const points = Array.from({ length: n + 1 }, (_, i) => {
-      const u = i / n;
-      const wander = 0.05 * Math.sin(u * Math.PI) * Math.sin(u * 9 + seed * 2.1);
-      return [from[0] + (to[0] - from[0]) * u + wander, from[1] + (to[1] - from[1]) * u - sag * 4 * u * (1 - u) * (1 + 0.12 * Math.sin(u * 5 + seed)), from[2] + (to[2] - from[2]) * u - wander];
-    });
+    const points = slack({ from, to, sag, seed });
+    const n = points.length - 1;
     c.pipe(points, r, what, lean() ? 5 : 8, lean() ? 14 : 30);
     all.put(c.done(false), still, { seed: hash(seed), lit: 0.1 });
     for (const [at, way] of [[from, out], [to, into]]) {

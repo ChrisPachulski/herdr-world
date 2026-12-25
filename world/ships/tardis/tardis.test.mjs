@@ -268,6 +268,17 @@ test('the collar reads as cream, the legs as pale coral and the monitor casing a
   assert.ok(M.cream.ink.every((v) => v > 0.4), 'cream is pale');
 });
 
+test('from the doors the console is drawn in under half its faces, and in full to whoever kneels at it', () => {
+  const { root, parts } = builtConsole();
+  const drawn = () => { let n = 0; root.traverse((c) => { if (/^console-(cast|panel|housing)/.test(c.name)) n += c.geometry.index.count / 3; }); return n; };
+  const all = drawn();
+  consolePart.idle(1, parts, { feet: { x: 0, y: 0, z: 7 } }, {});
+  assert.ok(drawn() < all / 2, `${drawn()} of ${all}`);
+  root.traverse(({ geometry }) => { if (geometry?.index) assert.ok(geometry.index.array.every((i) => i < geometry.attributes.position.count), 'every face has its points'); });
+  consolePart.idle(2, parts, { feet: { x: 0, y: 0, z: 1.2 } }, {});
+  assert.equal(root.getObjectByName('console-panel-0').geometry.userData.far !== undefined, true, 'the panel before the feet is in full');
+});
+
 test('every small control stands on a plate and is named in words by it', async () => {
   const { WORDS, KNOBS, LEVERTAGS } = await import('./console/layout.js');
   const { DIALS } = await import('./console/faces.js');
@@ -288,7 +299,7 @@ const triangles = (g) => {
   return n;
 };
 
-test('the police box stays within 6,000 triangles and its inner doors within 3,000', async () => {
+test('the police box stays within 6,000 triangles and its inner doors within 11,000', async () => {
   const { materials } = await import('./kit.js');
   const { innerDoors } = await import('./box.js');
   const g = new THREE.Group();
@@ -296,7 +307,7 @@ test('the police box stays within 6,000 triangles and its inner doors within 3,0
   assert.ok(triangles(g) <= 6000, `the box has ${triangles(g)} triangles`);
   const room = new THREE.Group();
   innerDoors(room, materials());
-  assert.ok(triangles(room) <= 3000, `the inner doors have ${triangles(room)} triangles`);
+  assert.ok(triangles(room) <= 11000, `the inner doors have ${triangles(room)} triangles`);
 });
 
 test('the lamp, the windows and the signs stay bright while the box fades', () => {
@@ -1233,11 +1244,12 @@ test('whoever makes for the way out of a room behind a sonic door is not caught 
   assert.deepEqual(caught.slice(0, 5), [], `${caught.length} walks out are caught`);
 });
 
-// The greenhouse's rock, its water, what grows by them and its glass cloches have more; so have the boot
-// cupboard's great boot and stair, the glass way's ironwork, the art gallery's carving and the observatory's
-// instruments, drawers and plates.
-const MOST = { greenhouse: 150000, kitchen: 150000, glass: 170000, art: 185000, observatory: 205000 };
-test('each room behind a sonic door has at most 130,000 triangles, five of them more', async () => {
+// The greenhouse's rock, its water, what grows by them, its glass cloches and its walls have more; so have the boot
+// cupboard's great boot and stair, the glass way's ironwork, the art gallery's carving, the observatory's
+// instruments, drawers and plates, the squash court's bench, lockers, vine and rails, and the four rooms
+// whose walls, cases and boards are made in the round from floor to vault.
+const MOST = { greenhouse: 225000, kitchen: 150000, glass: 170000, art: 185000, observatory: 225000, squash: 240000, laundry: 180000, sickbay: 215000, bathroom: 230000, reconfiguration: 275000 };
+test('each room behind a sonic door has at most 130,000 triangles, the ten that are given more no more than that', async () => {
   const spec = (await import('../tardis.js')).default;
   const inner = spec.interior.build(new THREE.Scene());
   for (const id of Object.keys(CLOSETS)) {

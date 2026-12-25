@@ -16,14 +16,16 @@ const soft = (pen, x, y, r, stops) => {
 // Lime plaster rolled white over and over, `px` to the metre, its foot at the picture's own: trowel
 // sweeps, damp stains, the edges of old patches, hair cracks, and what the ball and rackets leave.
 // `ball(a, b)` gives where a mark lands, [across, up] in metres; `cracks` start at [x, y, bearing, long].
-export function plaster(pen, w, h, seed, { px, ball, marks = 0, cracks = [], foot = true }) {
+export function plaster(pen, w, h, seed, { px, ball, marks = 0, cracks = [], foot = true, ground = false }) {
   const r = (k) => scatter(seed * 31.7 + k);
   pen.fillStyle = '#E4DBC6';
   pen.fillRect(0, 0, w, h);
   const area = (w * h) / (px * px);
   for (let k = 0; k < area * 1.6; k += 1) soft(pen, r(k * 3.1) * w, r(k * 5.3 + 1) * h, (0.25 + r(k * 7.7 + 2) * 0.9) * px, [[0, [rgb(255, 250, 236, 0.3), rgb(168, 142, 100, 0.17), rgb(150, 146, 140, 0.15)][k % 3]], [1, rgb(190, 170, 140, 0)]]);
+  // A ground alone: the grain, the marks and the cracks are laid over it as it is drawn (squash-surfaces.js).
+  if (ground) { cracks = []; marks = Math.round(marks * 0.4); }
   // Patches made good at one time and another, each its own white, its edge just showing.
-  for (let k = 0; k < area * 0.16; k += 1) {
+  for (let k = 0; k < (ground ? 0 : area * 0.16); k += 1) {
     const x = r(k * 13.1 + 3) * w, y = r(k * 17.3 + 5) * h, s = (0.12 + 0.4 * r(k * 3.7)) * px;
     pen.beginPath();
     for (let j = 0; j <= 22; j += 1) pen.lineTo(x + Math.cos((j / 22) * TAU) * s * (0.8 + 0.4 * r(k * 9 + (j % 22))), y + Math.sin((j / 22) * TAU) * s * (0.6 + 0.3 * r(k * 5 + (j % 22) * 1.7)));
@@ -34,7 +36,7 @@ export function plaster(pen, w, h, seed, { px, ball, marks = 0, cracks = [], foo
     pen.stroke();
   }
   pen.lineCap = 'round';
-  for (let k = 0; k < area * 6; k += 1) {
+  for (let k = 0; k < (ground ? 0 : area * 6); k += 1) {
     const a = r(k * 6.1) * TAU;
     pen.strokeStyle = k % 2 ? rgb(255, 252, 240, 0.07) : rgb(140, 120, 90, 0.04);
     pen.lineWidth = 2 + r(k * 8.3) * 8;
@@ -43,7 +45,7 @@ export function plaster(pen, w, h, seed, { px, ball, marks = 0, cracks = [], foo
     pen.stroke();
   }
   // Runs of damp from high up.
-  for (let k = 0; k < area * 0.3; k += 1) {
+  for (let k = 0; k < (ground ? 0 : area * 0.3); k += 1) {
     const x = r(k * 19.1) * w, long = (0.4 + 1.6 * r(k * 2.3)) * px, y = r(k * 23.7) * h * 0.5, t = (0.01 + 0.03 * r(k * 5)) * px;
     const g = pen.createLinearGradient(0, y, 0, y + long);
     g.addColorStop(0, rgb(122, 92, 52, 0.16));
@@ -79,9 +81,9 @@ export function plaster(pen, w, h, seed, { px, ball, marks = 0, cracks = [], foo
   for (let k = 0; k < marks * 0.03; k += 1) {
     // Where most have landed the white has gone grey.
     const [mx, my] = ball(r(k * 3.7 + 0.1), r(k * 2.9 + 0.6), r(k * 5.7 + 0.3), r(k * 4.1 + 0.8));
-    soft(pen, mx * px, h - my * px, (0.22 + 0.3 * r(k * 6.3)) * px, [[0, rgb(84, 78, 74, 0.085)], [1, rgb(96, 88, 80, 0)]]);
+    soft(pen, mx * px, h - my * px, (0.22 + 0.3 * r(k * 6.3)) * px, [[0, rgb(74, 70, 70, ground ? 0.12 : 0.085)], [1, rgb(96, 88, 80, 0)]]);
   }
-  for (let k = 0; k < marks; k += 1) {
+  for (let k = 0; k < (ground ? 0 : marks); k += 1) {
     const [mx, my] = ball(r(k * 2.3 + 0.7), r(k * 3.9 + 0.2), r(k * 4.7 + 0.4), r(k * 6.7 + 0.9));
     const s = px * (0.012 + 0.013 * r(k * 9.1) ** 2), drag = r(k * 7.9) > 0.93 ? 3.4 : 1.08;
     const dark = 0.07 + 0.36 * r(k * 8.9) ** 2.4;
@@ -92,7 +94,7 @@ export function plaster(pen, w, h, seed, { px, ball, marks = 0, cracks = [], foo
     soft(pen, 0, 0, s, [[0, rgb(62, 58, 58, dark * 0.8)], [0.45, rgb(62, 58, 58, dark)], [1, rgb(66, 62, 60, 0)]]);
     pen.restore();
   }
-  for (let k = 0; k < marks * 0.08; k += 1) {
+  for (let k = 0; k < (ground ? 0 : marks * 0.08); k += 1) {
     const x = r(k * 29.3) * w, y = h - (0.1 + 0.7 * r(k * 31.1) ** 1.6) * px, a = (r(k * 3.3) - 0.5) * 1.6;
     pen.strokeStyle = [rgb(120, 40, 26, 0.42), rgb(40, 34, 32, 0.42), rgb(250, 244, 228, 0.55)][k % 3];
     pen.lineWidth = 0.8 + 1.0 * r(k);
@@ -112,39 +114,41 @@ export function plaster(pen, w, h, seed, { px, ball, marks = 0, cracks = [], foo
 }
 
 // The wall it plays to, `wide` by `high` metres, its foot at the court's floor; it runs on up past the gallery to the roof.
-export const frontPicture = (wide, high, cracks) => canvasTex(1040, Math.round((1040 * high) / wide), (pen, w, h) => {
+export const frontPicture = (wide, high, cracks, ground) => canvasTex(ground ? 640 : 1040, Math.round(((ground ? 640 : 1040) * high) / wide), (pen, w, h) => {
   const px = w / wide;
   plaster(pen, w, h, 1, {
-    px, cracks, marks: 2100,
+    px, cracks, ground, marks: 2100,
     ball: (a, b, c, d) => [1.35 + 6 * (0.5 + (a + b - 1) * 0.49), 0.46 + (d > 0.93 ? 3.6 * c : 2.3 * ((c + d) / 2) ** 1.5)],
   });
 });
 // A side wall, its far end (the wall it plays to) at the picture's left, or at its right where flipped.
-export const sidePicture = (wide, high, flip, seed, { cracks = [], tally = false } = {}) => canvasTex(1000, Math.round((1000 * high) / wide), (pen, w, h) => {
+export const sidePicture = (wide, high, flip, seed, { cracks = [], ground = false } = {}) => canvasTex(ground ? 600 : 1000, Math.round(((ground ? 600 : 1000) * high) / wide), (pen, w, h) => {
   const px = w / wide;
-  plaster(pen, w, h, seed, { px, cracks, marks: 1200, ball: (a, b, c, d) => { const u = (a * b) ** 0.8 * 0.97; return [(flip ? 1 - u : u) * wide, 0.15 + 2.1 * c * (0.5 + 0.5 * d)]; } });
-  if (!tally) return;
-  // Somebody's reckoning in pencil, by the door.
-  pen.strokeStyle = rgb(50, 46, 52, 0.7);
-  pen.fillStyle = rgb(50, 46, 52, 0.75);
-  pen.lineWidth = 1.7;
-  const x0 = tally * px, y0 = h - 1.55 * px;
-  pen.font = 'italic 19px Georgia, serif';
-  pen.fillText('me', x0, y0 + 10);
-  pen.fillText('K9', x0, y0 + 42);
+  plaster(pen, w, h, seed, { px, cracks, ground, marks: 1200, ball: (a, b, c, d) => { const u = (a * b) ** 0.8 * 0.97; return [(flip ? 1 - u : u) * wide, 0.15 + 2.1 * c * (0.5 + 0.5 * d)]; } });
+});
+// Somebody's reckoning in pencil, on nothing, by the door.
+export const tallyPicture = () => canvasTex(512, 200, (pen, w, h) => {
+  pen.clearRect(0, 0, w, h);
+  pen.strokeStyle = rgb(44, 40, 46, 0.82);
+  pen.fillStyle = rgb(44, 40, 46, 0.86);
+  pen.lineCap = 'round';
+  pen.font = 'italic 52px "Bradley Hand", "Snell Roundhand", Georgia, serif';
+  pen.fillText('me', 18, 70);
+  pen.fillText('K9', 18, 156);
   const strokes = (x, y, count) => {
     for (let k = 0; k < count; k += 1) {
-      const g = Math.floor(k / 5), i = k % 5;
+      const g = Math.floor(k / 5), i = k % 5, j = scatter(k * 3.7 + y);
+      pen.lineWidth = 2.4 + 1.6 * j;
       pen.beginPath();
-      if (i === 4) { pen.moveTo(x + g * 30 - 4, y + 13); pen.lineTo(x + g * 30 + 19, y - 1); } else { pen.moveTo(x + g * 30 + i * 5, y + scatter(k) * 2); pen.lineTo(x + g * 30 + i * 5 + 1.5, y + 14); }
+      if (i === 4) { pen.moveTo(x + g * 74 - 11, y + 38 + 6 * j); pen.lineTo(x + g * 74 + 50, y - 2 + 8 * j); } else { pen.moveTo(x + g * 74 + i * 13 + 3 * j, y + j * 6); pen.lineTo(x + g * 74 + i * 13 - 2 + 5 * j, y + 40 + 4 * j); }
       pen.stroke();
     }
   };
-  strokes(x0 + 40, y0 - 3, 3);
-  strokes(x0 + 40, y0 + 29, 23);
+  strokes(116, 32, 3);
+  strokes(116, 118, 23);
 });
 // Plain old plaster to tile, for the walls no ball reaches.
-export const plainPicture = () => canvasTex(768, 768, (pen, w, h) => plaster(pen, w, h, 9, { px: w / 3, foot: false, marks: 0 }));
+export const plainPicture = (plain) => canvasTex(plain ? 768 : 384, plain ? 768 : 384, (pen, w, h) => plaster(pen, w, h, 9, { px: w / 3, foot: false, marks: 0 }));
 
 // Soft shade worked into a picture already drawn: `shapes` are triangles [u, v, u, v, u, v], from its upper
 // left corner, laid down together as one, blurred `blur` of its dots and `dark` at their middle.
@@ -167,73 +171,8 @@ export const castOn = (texture, shapes, blur, dark) => {
   texture.needsUpdate = true;
 };
 
-// Strip maple, a strip every 57 mm, end joints broken, worn pale down the middle of the court.
-export const mapleStrips = 40;
-export const maplePicture = () => canvasTex(1024, 1024, (pen, w, h) => {
-  const s = w / mapleStrips;
-  for (let i = 0; i < mapleStrips; i += 1) {
-    let y = -scatter(i * 3.3) * 300;
-    while (y < h) {
-      const long = 130 + scatter(i * 7.1 + y) * 260;
-      const t = scatter(i * 11.3 + y * 0.7);
-      pen.fillStyle = 'hsl(' + (33 + t * 7) + ',' + (34 + scatter(i + y) * 12) + '%,' + (52 + scatter(i * 5.1 + y) * 15) + '%)';
-      pen.fillRect(i * s, y, s, long);
-      for (let k = 0; k < 9; k += 1) {
-        const gx = i * s + scatter(i * 17 + k * 3 + y) * s;
-        pen.strokeStyle = k % 3 ? rgb(92, 50, 20, 0.17) : rgb(255, 224, 170, 0.16);
-        pen.lineWidth = 0.6 + scatter(k + i) * 1.4;
-        pen.beginPath();
-        pen.moveTo(gx, y);
-        pen.bezierCurveTo(gx + (scatter(k * 9 + i) - 0.5) * 9, y + long * 0.3, gx + (scatter(k * 5 + i) - 0.5) * 9, y + long * 0.7, gx, y + long);
-        pen.stroke();
-      }
-      pen.fillStyle = rgb(38, 18, 6, 0.8);
-      pen.fillRect(i * s, y + long - 1.5, s, 1.6);
-      y += long;
-    }
-    pen.fillStyle = rgb(38, 18, 6, 0.62);
-    pen.fillRect(i * s - 0.8, 0, 1.5, h);
-    pen.fillStyle = rgb(255, 224, 170, 0.14);
-    pen.fillRect(i * s + 1, 0, 1, h);
-  }
-  // Black dashes off the soles of shoes.
-  for (let k = 0; k < 70; k += 1) {
-    const x = scatter(k * 3.7 + 5) * w, y = scatter(k * 5.9 + 6) * h;
-    pen.strokeStyle = rgb(28, 18, 12, 0.1 + 0.2 * scatter(k * 2.1));
-    pen.lineWidth = 1.5 + scatter(k) * 3.5;
-    pen.beginPath();
-    pen.arc(x, y, 20 + scatter(k * 8) * 70, k, k + 0.25 + 0.4 * scatter(k * 4));
-    pen.stroke();
-  }
-});
-
-// Quartered oak, its grain along the picture's height.
-export const oakPicture = () => canvasTex(512, 1024, (pen, w, h) => {
-  pen.fillStyle = '#D9BC94';
-  pen.fillRect(0, 0, w, h);
-  for (let k = 0; k < 520; k += 1) {
-    const x = scatter(k * 2.7) * w, y = scatter(k * 4.3 + 2) * h, l = 90 + scatter(k * 6.1) * 420;
-    pen.strokeStyle = k % 3 === 0 ? rgb(236, 190, 130, 0.17) : rgb(84, 44, 16, 0.05 + 0.17 * scatter(k * 9.7));
-    pen.lineWidth = 0.7 + scatter(k * 3.1) * 2.6;
-    for (const dy of [0, -h]) {
-      pen.beginPath();
-      pen.moveTo(x, y + dy);
-      pen.bezierCurveTo(x + 6 * Math.sin(k), y + dy + l * 0.3, x - 6 * Math.sin(k * 1.7), y + dy + l * 0.7, x + 3 * Math.sin(k * 2.3), y + dy + l);
-      pen.stroke();
-    }
-  }
-  for (let k = 0; k < 90; k += 1) {                   // the flecks quartering shows
-    pen.fillStyle = rgb(238, 198, 142, 0.15);
-    pen.save();
-    pen.translate(scatter(k * 5.3 + 9) * w, scatter(k * 7.9 + 3) * h);
-    pen.rotate(0.35 * (scatter(k * 3) - 0.5));
-    pen.fillRect(-14 * scatter(k), 0, 12 + 26 * scatter(k * 2), 2.2);
-    pen.restore();
-  }
-});
-
 // Boughs of long silver leaves, seen from under: their colour, and how much light they stop.
-export const leafPicture = (plain) => canvasTex(plain ? 512 : 640, plain ? 512 : 640, (pen, w, h) => {
+export const leafPicture = (plain) => canvasTex(512, 512, (pen, w, h) => {
   pen.clearRect(0, 0, w, h);
   pen.scale(w / 1024, h / 1024);
   pen.lineCap = 'round';
@@ -281,30 +220,101 @@ export const leafPicture = (plain) => canvasTex(plain ? 512 : 640, plain ? 512 :
   bough(760, 1034, -1.9, 300, 12, 1);
 });
 
-export const stringsPicture = () => canvasTex(256, 256, (pen, w, h) => {
+export const stringsPicture = () => canvasTex(512, 512, (pen, w, h) => {
   pen.clearRect(0, 0, w, h);
-  for (let k = 0; k <= 16; k += 1) {
-    const at = (k / 16) * (w - 6) + 3;
-    pen.strokeStyle = 'rgba(255,255,255,0.95)';
-    pen.lineWidth = 2.6;
-    pen.beginPath();
-    pen.moveTo(at, 0);
-    pen.lineTo(at, h);
-    pen.moveTo(0, at);
-    pen.lineTo(w, at);
-    pen.stroke();
+  const n = 17;
+  // Mains and crosses woven over and under, each round in the light.
+  for (const up of [0, 1]) for (let k = 0; k <= n; k += 1) {
+    const at = (k / n) * (w - 8) + 4;
+    for (const [t, ink, off] of [[5, 'rgba(150,140,120,1)', 0], [2.6, 'rgba(255,255,255,1)', -0.7]]) {
+      pen.fillStyle = ink;
+      if (up) pen.fillRect(at - t / 2 + off, 0, t, h); else pen.fillRect(0, at - t / 2 + off, w, t);
+    }
+  }
+  for (let j = 0; j <= n; j += 1) for (let k = 0; k <= n; k += 1) if ((j + k) % 2) {
+    const x = (k / n) * (w - 8) + 4, y = (j / n) * (w - 8) + 4;
+    pen.fillStyle = 'rgba(150,140,120,1)';
+    pen.fillRect(x - 7, y - 2.5, 14, 5);
+    pen.fillStyle = 'rgba(255,255,255,1)';
+    pen.fillRect(x - 7, y - 2, 14, 2.6);
   }
 });
 
-// Towelling, with its three stripes.
-export const towelPicture = () => canvasTex(256, 256, (pen, w, h) => {
-  pen.fillStyle = '#E4DACA';
+// Red paint on a wooden batten, a metre of it: brushed on along the grain, layer over layer, chipped by balls down to the
+// white under it and the wood under that.
+export const redPicture = () => canvasTex(1024, 256, (pen, w, h) => {
+  pen.fillStyle = '#9C1F16';
+  pen.fillRect(0, 0, w, h);
+  for (let k = 0; k < 420; k += 1) {
+    const x = scatter(k * 1.7) * w, y = scatter(k * 3.3) * h, l = 60 + 260 * scatter(k * 2.9);
+    pen.strokeStyle = [rgb(190, 58, 38, 0.2), rgb(84, 12, 8, 0.22), rgb(222, 104, 74, 0.1)][k % 3];
+    pen.lineWidth = 1 + 3 * scatter(k * 5.1);
+    for (const dx of [0, -w]) { pen.beginPath(); pen.moveTo(x + dx, y); pen.lineTo(x + dx + l, y + 3 * (scatter(k) - 0.5)); pen.stroke(); }
+  }
+  for (let k = 0; k < 90; k += 1) {
+    const x = 20 + scatter(k * 7.9) * (w - 40), y = scatter(k * 9.1) * h, s = 1.5 + 14 * scatter(k * 4.1) ** 5;
+    for (const [grow, ink] of [[1.25, rgb(60, 10, 6, 0.7)], [1, '#D8CDB6'], [0.62, '#8A6440']]) {
+      pen.fillStyle = ink;
+      pen.beginPath();
+      for (let j = 0; j < 11; j += 1) { const a = (j / 11) * TAU, d = s * grow * (0.6 + 0.7 * scatter(k * 13 + j)); pen.lineTo(x + Math.cos(a) * d * 0.85, y + Math.sin(a) * d); }
+      pen.fill();
+    }
+  }
+  for (let k = 0; k < 60; k += 1) soft(pen, scatter(k * 2.3) * w, scatter(k * 6.1) * h, 8 + 16 * scatter(k), [[0, rgb(24, 18, 20, 0.5)], [0.6, rgb(24, 18, 20, 0.28)], [1, rgb(24, 18, 20, 0)]]);
+});
+// Three sheets of the tin, 0.69 m of it each: oxblood paint, knocked through to primer and bright metal along the seams and
+// wherever a ball has struck, rust run down from the screws, wax and grime along the foot.
+export const tinPicture = () => {
+  const texture = scaled(1536, 288, 0.7, (pen, w, h) => {
+    const g = pen.createLinearGradient(0, 0, 0, h);
+    for (const [at, ink] of [[0, '#8E2A1C'], [0.5, '#7C2218'], [1, '#54170F']]) g.addColorStop(at, ink);
+    pen.fillStyle = g;
+    pen.fillRect(0, 0, w, h);
+    for (let k = 0; k < 90; k += 1) soft(pen, scatter(k * 3.3) * w, scatter(k * 5.9) * h, 20 + 70 * scatter(k * 2.1), [[0, k % 2 ? rgb(170, 62, 40, 0.24) : rgb(40, 10, 8, 0.26)], [1, rgb(80, 20, 14, 0)]]);
+    for (let k = 0; k < 330; k += 1) {
+      // Thickest along the top, where the low ones catch it, and in clusters.
+      const x = (scatter(Math.floor(k / 6) * 3.1) + 0.05 * (scatter(k * 9.7) - 0.5) * (1 + (k % 6))) * w, y = scatter(k * 5.3) ** 1.8 * h, s = 0.7 + 10 * scatter(k * 7) ** 6, bare = k % 4 === 0;
+      for (const [grow, ink] of [[1.5, rgb(34, 10, 6, 0.6)], [1, bare ? '#B9AE9E' : '#C8734C'], [bare ? 0.5 : 0, '#7E7A76']]) {
+        pen.fillStyle = ink;
+        pen.beginPath();
+        for (let j = 0; j < 8; j += 1) { const a = (j / 8) * TAU, d = s * grow * (0.6 + 0.8 * scatter(k * 11 + j)); pen.lineTo(x + Math.cos(a) * d * 1.5, y + Math.sin(a) * d); }
+        pen.fill();
+      }
+    }
+    for (let k = 0; k < 190; k += 1) {                 // the ball, black on red
+      const x = scatter(k * 8.7 + 1) * w, y = scatter(k * 4.9 + 2) * h, l = 9 + 16 * scatter(k * 3);
+      for (let j = 0; j < 7; j += 1) { pen.strokeStyle = rgb(18, 10, 10, 0.16 + 0.2 * scatter(k + j)); pen.lineWidth = 1 + 2 * scatter(j * k); pen.beginPath(); pen.moveTo(x, y + j * 2.2); pen.lineTo(x + l * (0.5 + 0.6 * scatter(j + k)), y + j * 2.2 + 4 * (scatter(k) - 0.5)); pen.stroke(); }
+    }
+    for (let k = 0; k < 6; k += 1) for (const u of [0.05, 0.95]) {
+      const x = ((Math.floor(k / 2) + u) / 3) * w, long = 60 + 130 * scatter(k * 3 + u), y = k % 2 ? 34 : h - 40, r = pen.createLinearGradient(0, y, 0, y + long);
+      r.addColorStop(0, rgb(156, 78, 30, 0.7));
+      r.addColorStop(1, rgb(120, 56, 20, 0));
+      pen.fillStyle = r;
+      pen.fillRect(x - 3, y, 5 + 4 * scatter(k), long);
+    }
+    for (let k = 0; k < 3; k += 1) { pen.fillStyle = rgb(16, 6, 4, 0.75); pen.fillRect((k / 3) * w, 0, 3, h); pen.fillStyle = rgb(214, 178, 150, 0.5); pen.fillRect((k / 3) * w + 3, 0, 2, h); }
+    const low = pen.createLinearGradient(0, h * 0.72, 0, h);
+    low.addColorStop(0, rgb(20, 10, 6, 0));
+    low.addColorStop(1, rgb(20, 10, 6, 0.75));
+    pen.fillStyle = low;
+    pen.fillRect(0, h * 0.72, w, h * 0.28);
+  });
+  texture.wrapS = THREE.RepeatWrapping;
+  return texture;
+};
+
+// Towelling, with its three stripes: loop beside loop, row on row.
+export const towelPicture = () => canvasTex(512, 512, (pen, w, h) => {
+  pen.fillStyle = '#D9CEBB';
   pen.fillRect(0, 0, w, h);
   pen.fillStyle = '#8E2A20';
-  for (const [y, t] of [[24, 9], [38, 4], [214, 9], [206, 4]]) pen.fillRect(0, y, w, t);
-  for (let k = 0; k < 4200; k += 1) {
-    pen.fillStyle = k % 2 ? rgb(255, 255, 250, 0.3) : rgb(80, 60, 40, 0.16);
-    pen.fillRect(scatter(k * 1.7) * w, scatter(k * 2.9) * h, 2, 3);
+  for (const [y, t] of [[40, 16], [64, 7], [h - 56, 16], [h - 71, 7]]) pen.fillRect(0, y, w, t);
+  for (let row = 0; row < h / 5; row += 1) for (let k = 0; k < w / 5; k += 1) {
+    const n = row * 103 + k, x = k * 5 + (row % 2) * 2.5 + 1.6 * (scatter(n) - 0.5), y = row * 5 + 1.6 * (scatter(n * 1.7) - 0.5);
+    pen.fillStyle = rgb(40, 24, 14, 0.34);
+    pen.fillRect(x, y + 2.6, 4, 2);
+    pen.fillStyle = rgb(255, 252, 240, 0.16 + 0.34 * scatter(n * 2.3));
+    pen.fillRect(x + 0.4, y, 3, 2.4);
   }
 });
 
@@ -325,39 +335,153 @@ export const bumpPicture = () => {
 };
 
 
-// Past winners in gold leaf.
-const HONOURS = [['1599', 'W. Shakespeare', 'on appeal'], ['1666', 'not played', 'fire'], ['1889', 'V. van Gogh', ''], ['1926', 'Mrs. A. Christie', ''], ['1936', 'walk over', ''], ['1969', 'walk over', ''], ['2005', 'R. Tyler', ''], ['2007', 'Dr. M. Jones', ''], ['2008', 'D. Noble', 'and how'], ['5000', 'K9', 'kept the ball'], ['51st C.', 'Capt. Harkness', 'struck off']];
-export const honoursPicture = () => scaled(1024, 768, 0.875, (pen, w, h) => {
-  pen.fillStyle = '#2A1409';
+// Past winners in gold leaf on japanned green, large enough to be read from across the well. The top eighth is the word that
+// goes over them, the rest the names, a dotted rule from each to what was said of it.
+const HONOURS = [['1599', 'W. Shakespeare', 'on appeal'], ['1666', 'not played', 'fire'], ['1889', 'V. van Gogh', 'by starlight'], ['1926', 'Mrs. A. Christie', 'then lost'], ['1936', 'walk over', 'nobody came'], ['1969', 'walk over', 'all were out'], ['2005', 'R. Tyler', ''], ['2007', 'Dr. M. Jones', ''], ['2008', 'D. Noble', 'and how'], ['5000', 'K9', 'kept the ball'], ['51st C.', 'Capt. Harkness', 'struck off']];
+export const honoursPicture = () => scaled(1792, 1216, 0.58, (pen, w, h) => {
+  const top = 156;
+  pen.fillStyle = '#0C1F19';
   pen.fillRect(0, 0, w, h);
-  for (let k = 0; k < 260; k += 1) {
-    pen.fillStyle = rgb(k % 2 ? 110 : 12, k % 2 ? 56 : 5, 20, 0.16);
-    pen.fillRect(0, scatter(k * 3) * h, w, 1 + scatter(k) * 4);
+  for (let k = 0; k < 200; k += 1) {
+    pen.strokeStyle = k % 2 ? rgb(60, 110, 84, 0.05) : rgb(0, 6, 4, 0.12);
+    pen.lineWidth = 2 + 16 * scatter(k * 3.3);
+    const y = scatter(k * 5.1) * h;
+    pen.beginPath();
+    pen.moveTo(0, y);
+    pen.lineTo(w, y + 12 * (scatter(k) - 0.5));
+    pen.stroke();
   }
+  // Leaf laid on size: each stroke uneven in its gold, a dark edge under it and a light one over.
   const gold = pen.createLinearGradient(0, 0, w, h);
-  for (const [at, ink] of [[0, '#F2CE78'], [0.3, '#C08A34'], [0.55, '#FFE6A0'], [0.8, '#B88030'], [1, '#EFC870']]) gold.addColorStop(at, ink);
-  pen.strokeStyle = pen.fillStyle = gold;
-  pen.lineWidth = 4;
-  pen.strokeRect(22, 22, w - 44, h - 44);
-  pen.lineWidth = 1.4;
-  pen.strokeRect(33, 33, w - 66, h - 66);
-  pen.textAlign = 'center';
-  pen.font = '600 74px Georgia, serif';
-  pen.fillText('HONOURS', w / 2, 122);
-  pen.fillRect(w / 2 - 170, 146, 340, 2.5);
+  for (let k = 0; k <= 24; k += 1) gold.addColorStop(k / 24, ['#F4D486', '#C99640', '#FFEBB0', '#D9A850', '#B98434'][Math.floor(scatter(k * 3.7) * 5)]);
+  const words = (text, x, y, font, align = 'left', most) => {
+    pen.font = font;
+    pen.textAlign = align;
+    for (const [dx, dy, ink] of [[3, 3.5, 'rgba(0,0,0,0.75)'], [-1, -1.2, '#FFF4CC'], [0, 0, gold]]) { pen.fillStyle = ink; pen.fillText(text, x + dx, y + dy, most); }
+  };
+  words('HONOURS', w / 2, 122, '700 124px Georgia, serif', 'center');
+  for (const s of [-1, 1]) {
+    pen.strokeStyle = gold;
+    pen.fillStyle = gold;
+    pen.lineWidth = 4;
+    pen.beginPath();
+    pen.moveTo(w / 2 + s * 420, 78);
+    pen.lineTo(w / 2 + s * 790, 78);
+    pen.stroke();
+    for (const u of [440, 610, 780]) { pen.beginPath(); pen.arc(w / 2 + s * u, 78, u === 610 ? 17 : 8, 0, TAU); if (u === 610) pen.stroke(); else pen.fill(); }
+    gallifreyan(pen, w / 2 + s * 840, 78, 44, '#E2B65A', s > 0 ? 7 : 4);
+  }
+  pen.strokeStyle = gold;
+  pen.lineWidth = 6;
+  pen.strokeRect(20, top + 18, w - 40, h - top - 38);
+  pen.lineWidth = 2;
+  pen.strokeRect(34, top + 32, w - 68, h - top - 66);
+  const step = (h - top - 90) / HONOURS.length;
   HONOURS.forEach(([year, name, note], k) => {
-    const x = k < 6 ? 62 : 548, y = 222 + (k % 6) * 84;
-    pen.textAlign = 'left';
-    pen.font = '34px Georgia, serif';
-    pen.fillText(year, x, y);
-    pen.fillText(name, x + 122, y);
-    pen.font = 'italic 23px Georgia, serif';
-    pen.fillText(note, x + 122, y + 29);
+    const y = top + 45 + (k + 0.74) * step;
+    words(year, 316, y, '600 72px Georgia, serif', 'right', 250);
+    words(name, 374, y, '600 76px Georgia, serif');
+    const from = 374 + pen.measureText(name).width + 26;
+    pen.font = 'italic 56px Georgia, serif';
+    const to = w - 70 - (note ? pen.measureText(note).width + 24 : 0);
+    pen.fillStyle = 'rgba(226,182,90,0.75)';
+    for (let x = from; x < to; x += 21) { pen.beginPath(); pen.arc(x, y - 6, 2.8, 0, TAU); pen.fill(); }
+    if (note) words(note, w - 70, y - 2, 'italic 56px Georgia, serif', 'right');
   });
+  // Rubbed where a hand has pointed, and here and there the leaf gone from a letter.
+  for (let k = 0; k < 900; k += 1) { pen.fillStyle = rgb(12, 31, 25, 0.5); const s = 0.8 + 2.6 * scatter(k * 7.3) ** 3; pen.fillRect(scatter(k * 1.9) * w, scatter(k * 3.1) * h, s * 2, s); }
+});
+
+// The club's arms on a shield: quartered teal and gold, crossed by a bend of the ship's own writing.
+export const armsPicture = () => canvasTex(512, 600, (pen, w, h) => {
+  for (const [x, y, ink] of [[0, 0, '#0F4A46'], [1, 0, '#D8A640'], [0, 1, '#D8A640'], [1, 1, '#0F4A46']]) { pen.fillStyle = ink; pen.fillRect((x * w) / 2, (y * h) / 2, w / 2, h / 2); }
+  gallifreyan(pen, w * 0.25, h * 0.25, 92, '#F0CC74', 5);
+  gallifreyan(pen, w * 0.73, h * 0.68, 84, '#F0CC74', 8);
+  pen.lineCap = 'round';
+  for (const [x, y] of [[0.75, 0.24], [0.27, 0.68]]) for (const s of [-1, 1]) {
+    pen.save();
+    pen.translate(w * x, h * y);
+    pen.rotate(s * 0.55);
+    pen.strokeStyle = '#3A1E10';
+    pen.lineWidth = 9;
+    pen.beginPath();
+    pen.ellipse(0, -46, 26, 34, 0, 0, TAU);
+    pen.stroke();
+    pen.beginPath();
+    pen.moveTo(0, -12);
+    pen.lineTo(0, 76);
+    pen.stroke();
+    pen.lineWidth = 1.6;
+    for (let k = -3; k <= 3; k += 1) { pen.beginPath(); pen.moveTo(k * 7, -74 + Math.abs(k) * 3); pen.lineTo(k * 7, -18 - Math.abs(k) * 3); pen.moveTo(-22, -46 + k * 8); pen.lineTo(22, -46 + k * 8); pen.stroke(); }
+    pen.restore();
+  }
+  pen.fillStyle = '#7A1C14';
+  pen.fillRect(0, h / 2 - 34, w, 62);
+  pen.fillStyle = '#F0CC74';
+  pen.fillRect(0, h / 2 - 38, w, 5);
+  pen.fillRect(0, h / 2 + 27, w, 5);
+  pen.textAlign = 'center';
+  pen.font = '700 40px Georgia, serif';
+  pen.fillText('SEMEL ITERUM', w / 2, h / 2 + 11, w * 0.86);      // once, and again
+  for (let k = 0; k < 500; k += 1) { pen.fillStyle = k % 2 ? rgb(255, 240, 200, 0.07) : rgb(20, 8, 2, 0.14); pen.fillRect(scatter(k * 1.7) * w, scatter(k * 2.9) * h, 3 + 22 * scatter(k), 1.4); }
+  for (let k = 0; k < 60; k += 1) { pen.fillStyle = '#8A6A44'; pen.beginPath(); pen.ellipse(scatter(k * 5.1) * w, scatter(k * 7.7) * h, 1 + 5 * scatter(k * 3) ** 3, 1 + 3 * scatter(k), 0, 0, TAU); pen.fill(); }
+});
+
+// The club's banner: teal cloth woven with circles, gold down both sides, a ball and two rackets at its middle.
+export const bannerPicture = () => scaled(512, 1536, 0.42, (pen, w, h) => {
+  pen.fillStyle = '#0D3A3A';
+  pen.fillRect(0, 0, w, h);
+  for (let k = 0; k < 40; k += 1) { const x = ((k % 4) + 0.5 + (Math.floor(k / 4) % 2) * 0.5) * (w / 4), y = (Math.floor(k / 4) + 0.5) * (h / 10); pen.strokeStyle = rgb(60, 130, 120, 0.32); pen.lineWidth = 3; for (const r of [44, 26, 8]) { pen.beginPath(); pen.arc(x, y, r, 0, TAU); pen.stroke(); } }
+  pen.fillStyle = '#C99A3C';
+  for (const x of [22, w - 40]) pen.fillRect(x, 0, 18, h);
+  for (const x of [50, w - 55]) pen.fillRect(x, 0, 5, h);
+  pen.fillRect(0, h - 44, w, 30);
+  gallifreyan(pen, w / 2, h * 0.27, 168, '#E4BC62', 5);
+  gallifreyan(pen, w / 2, h * 0.27, 92, '#E4BC62', 2);
+  pen.fillStyle = '#E4BC62';
+  pen.textAlign = 'center';
+  pen.font = '700 62px Georgia, serif';
+  ['T', '&', 'R', 'S C'].forEach((word, k) => pen.fillText(word, w / 2, h * 0.5 + k * 92));
+  for (let y = 0; y < h; y += 4) { pen.fillStyle = rgb(0, 0, 0, 0.1 + 0.08 * scatter(y)); pen.fillRect(0, y, w, 1.5); }
+  for (let x = 0; x < w; x += 4) { pen.fillStyle = rgb(255, 240, 200, 0.045); pen.fillRect(x, 0, 1.5, h); }
+});
+
+// The mat at the steps' foot, lettered in its own pile.
+// The plate over a dog's bed.
+export const houndPicture = () => canvasTex(320, 160, (pen, w, h) => {
+  pen.fillStyle = '#EDE3CC';
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = '#1D4A38';
+  pen.lineWidth = 7;
+  pen.strokeRect(9, 9, w - 18, h - 18);
+  pen.fillStyle = '#1D4A38';
+  pen.textAlign = 'center';
+  pen.font = 'bold 84px Georgia, serif';
+  pen.fillText('K9', w / 2, 88);
+  pen.fillStyle = '#8E2A1C';
+  pen.font = 'bold 27px Georgia, serif';
+  pen.fillText('HE KEEPS THE BALL', w / 2, 131);
+  // Struck off at two corners, and rust run down from its screws.
+  for (const [x, y, r] of [[8, 150, 15], [312, 12, 11], [170, 158, 7]]) { pen.fillStyle = '#4A2C18'; pen.beginPath(); for (let k = 0; k < 9; k += 1) { const a = (k / 9) * TAU, d = r * (0.7 + 0.5 * scatter(k * 3.1 + x)); pen.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } pen.fill(); }
+  for (const x of [24, w - 24]) { const g = pen.createLinearGradient(0, 22, 0, 76); g.addColorStop(0, 'rgba(120,64,24,0.6)'); g.addColorStop(1, 'rgba(120,64,24,0)'); pen.fillStyle = g; pen.fillRect(x - 3, 24, 6, 52); pen.fillStyle = '#5C4630'; pen.beginPath(); pen.arc(x, 24, 5, 0, TAU); pen.fill(); }
+});
+export const matPicture = () => canvasTex(880, 336, (pen, w, h) => {
+  pen.fillStyle = '#6E5232';
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = '#1E140E';
+  pen.lineWidth = 16;
+  pen.strokeRect(28, 28, w - 56, h - 56);
+  pen.fillStyle = '#1E140E';
+  pen.textAlign = 'center';
+  pen.font = '700 104px "Gill Sans", "Trebuchet MS", Arial, sans-serif';
+  pen.fillText('WHITE SOLES', w / 2, 152, w - 150);
+  pen.fillText('ONLY', w / 2, 262);
+  for (let k = 0; k < 9000; k += 1) { pen.fillStyle = k % 2 ? rgb(214, 172, 112, 0.2) : rgb(20, 10, 4, 0.22); pen.fillRect(scatter(k * 1.3) * w, scatter(k * 2.7) * h, 2, 4); }
+  for (let k = 0; k < 8; k += 1) soft(pen, w * (0.2 + 0.09 * k), h * (0.4 + 0.3 * scatter(k)), 110, [[0, rgb(170, 140, 100, 0.16)], [1, rgb(170, 140, 100, 0)]]);
 });
 
 // The marker's board, seen from the court: two names over their numbers; and its brass numerals in a strip.
-export const boardPicture = () => canvasTex(1024, 384, (pen, w, h) => {
+export const boardPicture = () => scaled(1024, 384, 0.7, (pen, w, h) => {
   pen.fillStyle = '#14211A';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 60; k += 1) {
@@ -393,32 +517,6 @@ export const numeralPicture = () => canvasTex(1000, 150, (pen, w, h) => {
     pen.fillRect(k * (w / 10), h / 2 - 1.5, w / 10, 3);
   }
 });
-
-// Glazed brick, bottle green, no two fired alike, in a pale old joint; the same as heights where `tall`.
-export const brickPicture = (tall = false) => {
-  const texture = canvasTex(512, 512, (pen, w, h) => {
-    pen.fillStyle = tall ? '#383838' : '#4A4A3A';
-    pen.fillRect(0, 0, w, h);
-    const bw = w / 4, bh = h / 12;
-    for (let row = 0; row < 12; row += 1) for (let col = -1; col < 5; col += 1) {
-      const n = ((col + 4) % 4) + row * 4 + (row % 2) * 60, x = col * bw + (row % 2 ? bw / 2 : 0) + 1.3, y = row * bh + 1.3, a = bw - 2.6, b = bh - 2.6;
-      const g = pen.createLinearGradient(0, y, 0, y + b);
-      const light = 13 + 8 * scatter(n * 3.3), hue = 152 + 22 * scatter(n * 5.1), rich = 30 + 14 * scatter(n);
-      if (tall) for (const [at, ink] of [[0, '#8C8C8C'], [0.16, '#E0E0E0'], [0.84, '#DADADA'], [1, '#848484']]) g.addColorStop(at, ink);
-      else for (const [at, d] of [[0, 9], [0.12, 2], [0.75, 0], [1, -4]]) g.addColorStop(at, 'hsl(' + hue + ',' + rich + '%,' + (light + d) + '%)');
-      pen.fillStyle = g;
-      pen.beginPath();
-      if (pen.roundRect) pen.roundRect(x, y, a, b, 4); else pen.rect(x, y, a, b);
-      pen.fill();
-      if (tall) continue;
-      // The glaze pools darker and paler, and is crazed; a corner here and there is gone.
-      for (let j = 0; j < 6; j += 1) soft(pen, x + scatter(n * 7 + j) * a, y + scatter(n * 11 + j) * b, 8 + 18 * scatter(j + n), [[0, j % 2 ? rgb(6, 16, 12, 0.26) : rgb(120, 170, 130, 0.1)], [1, rgb(10, 24, 16, 0)]]);
-      if (scatter(n * 13.7) > 0.95) { pen.fillStyle = rgb(150, 132, 96, 0.85); pen.beginPath(); pen.ellipse(x + a * 0.97, y + b * 0.9, 7, 4, 0.5, 0, TAU); pen.fill(); }
-    }
-  });
-  if (tall) texture.colorSpace = THREE.NoColorSpace;
-  return tiling(texture, 0.92);
-};
 
 // What lies beyond the great window. The upper half, to stand far off: mountains under snow, and
 // before them a city in its globe of glass on a red plain. The lower half, nearer: a slope of red
@@ -481,7 +579,7 @@ const farOff = (across, down) => {
   pen.putImageData(image, 0, 0);
   return small;
 };
-export const farPicture = () => scaled(2048, 1024, 0.875, (pen, w, h) => {
+export const farPicture = () => scaled(2048, 1024, 0.65, (pen, w, h) => {
   pen.clearRect(0, 0, w, h);
   const H = 512, level = 330;
   pen.imageSmoothingQuality = 'high';
@@ -617,34 +715,174 @@ export const farPicture = () => scaled(2048, 1024, 0.875, (pen, w, h) => {
   }
 });
 
+// Somebody standing at (x, y) their waist, `s` large: limbs with a lit side and a shaded one, whites, a blazer or a pullover,
+// a face turned a little; `hat` a cap, `seed` how they stand.
+const personIn = (pen) => (x, y, s, tone, hat, seed = x) => {
+  const r = (k) => scatter(seed * 3.3 + k), lean = (r(1) - 0.5) * 3 * s;
+  const form = (points, lit, dark) => {
+    const xs = points.map((p) => p[0]), g = pen.createLinearGradient(x + Math.min(...xs) * s, 0, x + Math.max(...xs) * s, 0);
+    g.addColorStop(0, lit);
+    g.addColorStop(0.55, lit);
+    g.addColorStop(1, dark);
+    pen.fillStyle = g;
+    pen.beginPath();
+    points.forEach(([u, v], k) => { const [a, b] = points[(k + 1) % points.length], [mx, my] = [x + ((u + a) / 2) * s + lean * (v < 0 ? 1 : 0), y + ((v + b) / 2) * s]; if (!k) pen.moveTo(mx, my); else pen.quadraticCurveTo(x + u * s + lean * (v < 0 ? 1 : 0), y + v * s, mx, my); });
+    const [u, v] = points[0], [a, b] = points[1];
+    pen.quadraticCurveTo(x + u * s + lean * (v < 0 ? 1 : 0), y + v * s, x + ((u + a) / 2) * s + lean * (v < 0 ? 1 : 0), y + ((v + b) / 2) * s);
+    pen.fill();
+  };
+  pen.fillStyle = rgb(40, 24, 10, 0.4);
+  pen.beginPath();
+  pen.ellipse(x + 8 * s, y + 47 * s, 24 * s, 4 * s, 0, 0, TAU);
+  pen.fill();
+  const coat = ['#4A3420', '#6A4E30', tone, '#3A2A1C'][Math.floor(r(2) * 4)], skin = '#C8A878', far = r(3) * 5;
+  for (const [a, b] of [[-13, -1 - far * 0.2], [1, 13 + far * 0.5]]) form([[a, -4], [b, -4], [b, 22], [b - 1.5, 44], [b + 3, 48], [a + 2, 48], [a + 2.5, 22]], tone, '#8E7650');
+  form([[-14, -41], [-4, -46], [5, -46], [14, -41], [15, -22], [12.5, 2], [-12.5, 2], [-15, -22]], coat, '#1E140C');
+  if (coat !== tone) { pen.fillStyle = tone; pen.beginPath(); pen.moveTo(x + lean - 5 * s, y - 45 * s); pen.lineTo(x + lean + 5 * s, y - 45 * s); pen.lineTo(x + lean, y - 22 * s); pen.fill(); }
+  const bend = 6 + 8 * r(4);
+  form([[-13, -40], [-18, -38], [-20 - bend * 0.3, -20], [-15 + bend * 0.5, -3], [-10 + bend * 0.5, -5], [-14, -19]], coat, '#2A1C10');
+  form([[13, -40], [18, -37], [19 + bend * 0.2, -18], [17, 2], [12.5, 2], [13.5, -18]], coat, '#1A120A');
+  for (const [u, v] of [[-12.5 + bend * 0.5, -3], [15, 4]]) { pen.fillStyle = skin; pen.beginPath(); pen.ellipse(x + u * s + lean * 0.5, y + v * s, 3 * s, 3.6 * s, 0, 0, TAU); pen.fill(); }
+  form([[-3.5, -52], [3.5, -52], [4, -43], [-4, -43]], skin, '#7A5C38');
+  form([[-7, -64], [0, -70.5], [7, -64], [6.4, -55], [2.5, -49.5], [-2.5, -49.5], [-6.4, -55]], '#DCC094', '#8A6A42');
+  pen.fillStyle = rgb(36, 22, 12, 0.85);
+  pen.beginPath();
+  pen.ellipse(x + lean, y - 65.5 * s, 7.8 * s, 5.6 * s, 0, Math.PI, TAU);
+  pen.fill();
+  for (const u of [-2.6, 2.6]) pen.fillRect(x + lean + (u - 1.1) * s, y - 60.6 * s, 2.2 * s, 1 * s);
+  pen.fillRect(x + lean - 1.6 * s, y - 54.4 * s, 3.4 * s, 0.7 * s);
+  if (r(5) > 0.6) pen.fillRect(x + lean - 3 * s, y - 56.6 * s, 6 * s, 1.5 * s);
+  if (hat) { pen.fillStyle = r(6) > 0.5 ? '#2E2014' : tone; pen.beginPath(); pen.ellipse(x + lean, y - 66 * s, 8.6 * s, 6 * s, 0, Math.PI, TAU); pen.fill(); pen.beginPath(); pen.ellipse(x + lean - 3 * s, y - 65.8 * s, 9.5 * s, 1.8 * s, 0, 0, TAU); pen.fill(); }
+};
+
+// Painted on plaster by a signwriter, in teal shaded with gold, and played against ever since.
+export const mottoPicture = () => canvasTex(2048, 164, (pen, w, h) => {
+  pen.clearRect(0, 0, w, h);
+  pen.textAlign = 'center';
+  pen.font = '700 98px Georgia, serif';
+  const words = 'THE BALL IS NEVER OUT, ONLY ELSEWHERE';
+  for (const [dx, ink] of [[4, '#B8862E'], [0, '#17504C']]) { pen.fillStyle = ink; pen.fillText(words, w / 2 + dx, 112 + dx, w - 60); }
+  pen.fillStyle = '#17504C';
+  for (const y of [8, h - 14]) pen.fillRect(20, y, w - 40, 5);
+  // Brushed thin in places, knocked off in others.
+  pen.globalCompositeOperation = 'destination-out';
+  for (let k = 0; k < 900; k += 1) {
+    const x = scatter(k * 1.7) * w, y = scatter(k * 2.9) * h, s = 1.5 + 13 * scatter(k * 4.3) ** 4;
+    pen.fillStyle = rgb(0, 0, 0, 0.4 + 0.6 * scatter(k * 5.7));
+    pen.beginPath();
+    for (let j = 0; j < 9; j += 1) { const a = (j / 9) * TAU, d = s * (0.55 + 0.8 * scatter(k * 11 + j)); pen.lineTo(x + Math.cos(a) * d * 1.3, y + Math.sin(a) * d); }
+    pen.fill();
+  }
+  for (let k = 0; k < 260; k += 1) { pen.fillStyle = rgb(0, 0, 0, 0.1 + 0.16 * scatter(k)); pen.fillRect(scatter(k * 3.3) * w, scatter(k * 7.1) * h, 60 + 200 * scatter(k * 2), 1 + 3 * scatter(k * 5)); }
+  for (let k = 0; k < 14; k += 1) soft(pen, scatter(k * 9.1) * w, scatter(k * 3.7) * h, 60 + 90 * scatter(k), [[0, rgb(0, 0, 0, 0.42)], [1, rgb(0, 0, 0, 0)]]);
+  pen.globalCompositeOperation = 'source-over';
+});
+
+// Three plates out of some learned book: the ball as it was, as it is, and as it will be.
+export const ballsPicture = () => scaled(1152, 496, 0.75, (pen, w, h) => {
+  const W = w / 3;
+  [['Fig. 1', 'THE BALL', 'as Mr. Newton had it'], ['Fig. 2', 'THE SAME', 'struck, and thinking'], ['Fig. 3', 'THE SAME', 'after the end of the world']].forEach(([fig, name, note], k) => {
+    const x0 = k * W, cx = x0 + W / 2, cy = 196, R = 108;
+    pen.fillStyle = ['#E6D9B8', '#E2D2AC', '#E8DCBE'][k];
+    pen.fillRect(x0, 0, W, h);
+    for (let j = 0; j < 20; j += 1) soft(pen, x0 + 30 + scatter(j * 3 + k) * (W - 60), 30 + scatter(j * 5 + k) * (h - 60), 18 + 12 * scatter(j), [[0, rgb(150, 104, 48, 0.12)], [1, rgb(150, 104, 48, 0)]]);
+    pen.strokeStyle = rgb(58, 40, 24, 0.8);
+    pen.lineWidth = 2;
+    pen.strokeRect(x0 + 18, 18, W - 36, h - 36);
+    pen.save();
+    pen.beginPath();
+    pen.ellipse(cx, cy, R * (k === 1 ? 1.16 : 1), R * (k === 1 ? 0.8 : 1), 0, 0, TAU);
+    pen.save();
+    pen.clip();
+    // Hatched as a graver does it, line over line toward the shade.
+    for (let pass = 0; pass < 3; pass += 1) for (let j = -40; j < 40; j += 1) {
+      pen.strokeStyle = rgb(40, 28, 18, 0.5);
+      pen.lineWidth = 1.1;
+      pen.beginPath();
+      for (let i = 0; i <= 24; i += 1) { const t = i / 24, a = [0.6, -0.5, 1.4][pass], u = (t - 0.5) * 2.6 * R, v = j * 5.4 + 22 * (1 - (2 * t - 1) ** 2), px = cx + Math.cos(a) * u - Math.sin(a) * v, py = cy + Math.sin(a) * u + Math.cos(a) * v, lit = Math.hypot(px - cx + R * 0.42, py - cy + R * 0.45) / R; if (lit > 0.45 + pass * 0.42) pen.lineTo(px, py); else { pen.stroke(); pen.beginPath(); } }
+      pen.stroke();
+    }
+    pen.restore();
+    pen.lineWidth = 2.6;
+    pen.stroke();
+    pen.restore();
+    if (k === 0) { pen.fillStyle = '#B4902C'; pen.beginPath(); pen.arc(cx - 34, cy - 30, 8, 0, TAU); pen.arc(cx - 8, cy - 40, 8, 0, TAU); pen.fill(); }
+    if (k === 1) for (let j = 0; j < 9; j += 1) { const a = -0.5 + j * 0.13; pen.strokeStyle = rgb(58, 40, 24, 0.6); pen.lineWidth = 1.6; pen.beginPath(); pen.moveTo(cx + Math.cos(a) * R * 1.24, cy + Math.sin(a) * R); pen.lineTo(cx + Math.cos(a) * R * (1.36 + 0.1 * (j % 2)), cy + Math.sin(a) * R * 1.1); pen.stroke(); }
+    if (k === 2) { gallifreyan(pen, cx, cy, R * 0.66, '#7A2C1C', 6); for (let j = 0; j < 26; j += 1) { const a = scatter(j * 3) * TAU, d = R * (1.12 + 0.34 * scatter(j * 5)); pen.fillStyle = rgb(58, 40, 24, 0.75); pen.beginPath(); pen.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 1 + 2 * scatter(j), 0, TAU); pen.fill(); } }
+    pen.fillStyle = '#2E1E12';
+    pen.textAlign = 'left';
+    pen.font = 'italic 24px Georgia, serif';
+    pen.fillText(fig, x0 + 34, 54);
+    pen.textAlign = 'center';
+    pen.font = '600 36px Georgia, serif';
+    pen.fillText(name, cx, 384);
+    pen.font = 'italic 27px Georgia, serif';
+    pen.fillText(note, cx, 424, W - 60);
+  });
+});
+
+// White enamel, blue letters, a chip at one corner: what the cupboard is said to hold.
+export const labelsPicture = () => canvasTex(680, 340, (pen, w, h) => {
+  pen.fillStyle = '#F0EAD8';
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = pen.fillStyle = '#17325C';
+  pen.lineWidth = 12;
+  pen.strokeRect(20, 20, w - 40, h - 40);
+  pen.textAlign = 'center';
+  pen.font = '700 74px "Gill Sans", "Trebuchet MS", Arial, sans-serif';
+  pen.fillText('LOST BALLS', w / 2, 130, w - 90);
+  pen.font = '600 40px "Gill Sans", "Trebuchet MS", Arial, sans-serif';
+  pen.fillText('sorted by century', w / 2, 194);
+  pen.fillStyle = '#8A2018';
+  pen.fillText('OPEN SLOWLY', w / 2, 268);
+  for (const [x, y, s] of [[34, 36, 30], [w - 30, h - 60, 22], [w - 150, 24, 14], [120, h - 26, 16]]) for (const [grow, ink] of [[1.25, '#7A5230'], [1, '#2A2420']]) { pen.fillStyle = ink; pen.beginPath(); for (let j = 0; j < 12; j += 1) { const a = (j / 12) * TAU, d = s * grow * (0.6 + 0.6 * scatter(x + j)); pen.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } pen.fill(); }
+});
+
+// Everyone who was ever a member, in one long row: some of them more than once.
+export const longPicture = () => scaled(1624, 420, 0.8, (pen, w, h) => {
+  pen.fillStyle = '#E8DCC0';
+  pen.fillRect(0, 0, w, h);
+  pen.save();
+  pen.beginPath();
+  pen.rect(34, 30, w - 68, h - 92);
+  pen.clip();
+  const g = pen.createLinearGradient(0, 30, 0, h - 62);
+  for (const [at, ink] of [[0, '#CDB88C'], [0.55, '#A98A5A'], [0.56, '#7E6038'], [1, '#54391F']]) g.addColorStop(at, ink);
+  pen.fillStyle = g;
+  pen.fillRect(0, 0, w, h);
+  // The pavilion behind, its verandah and its clock with too many hands; trees at either end.
+  pen.fillStyle = '#7A5C36';
+  pen.fillRect(420, 74, 780, 130);
+  pen.fillStyle = '#50381E';
+  pen.beginPath();
+  pen.moveTo(390, 78);
+  pen.lineTo(520, 40);
+  pen.lineTo(1100, 40);
+  pen.lineTo(1230, 78);
+  pen.fill();
+  for (let k = 0; k <= 13; k += 1) { pen.fillStyle = '#D8C49A'; pen.fillRect(424 + k * 59, 78, 7, 126); }
+  for (const [x, r] of [[120, 90], [250, 70], [1400, 96], [1530, 80]]) for (let k = 0; k < 90; k += 1) { pen.fillStyle = k % 2 ? rgb(60, 44, 22, 0.4) : rgb(150, 124, 74, 0.3); pen.beginPath(); pen.arc(x + (scatter(k * 3 + x) - 0.5) * r * 1.9, 110 + (scatter(k * 5 + x) - 0.5) * r * 1.3, 5 + 11 * scatter(k), 0, TAU); pen.fill(); }
+  pen.fillStyle = '#33302E';                             // it was there that day too
+  pen.fillRect(1262, 92, 60, 122);
+  pen.fillStyle = '#C8B48A';
+  for (const x of [1268, 1295]) pen.fillRect(x, 112, 21, 20);
+  const person = personIn(pen), tones = ['#E6D6B0', '#D8C49A', '#EADCBA', '#CDB890'];
+  for (let k = 0; k < 24; k += 1) person(92 + k * 63 + 8 * (scatter(k) - 0.5), 234 + 5 * scatter(k * 3), 1.12 + 0.12 * scatter(k * 5), tones[k % 4], scatter(k * 7) > 0.6, k * 5.3 + 1);
+  for (let k = 0; k < 22; k += 1) person(126 + k * 65 + 8 * (scatter(k * 2) - 0.5), 296 + 5 * scatter(k * 4), 1.28 + 0.1 * scatter(k * 6), tones[(k + 1) % 4], scatter(k * 8) > 0.7, k * 3.1 + 40);
+  soft(pen, w / 2, h / 2, w * 0.6, [[0, rgb(60, 34, 12, 0)], [0.7, rgb(60, 34, 12, 0.08)], [1, rgb(40, 20, 6, 0.75)]]);
+  for (let k = 0; k < 3000; k += 1) { pen.fillStyle = k % 2 ? rgb(255, 240, 210, 0.1) : rgb(40, 20, 6, 0.1); pen.fillRect(scatter(k * 3) * w, scatter(k * 5) * h, 2, 2); }
+  pen.restore();
+  pen.fillStyle = '#3A2414';
+  pen.textAlign = 'center';
+  pen.font = 'italic 30px Georgia, serif';
+  pen.fillText('The Tardis Squash Rackets Club.  All members, all years.', w / 2, h - 24);
+});
+
 // Four old photographs on one sheet: an eleven before their pavilion, a tall blue box behind them;
 // two players at a net; a man in cricket whites with a stick of celery; a dog that is not a dog, with a ball.
-export const photoPicture = () => scaled(1024, 768, 0.75, (pen, w, h) => {
+export const photoPicture = () => scaled(1024, 768, 1, (pen, w, h) => {
   const W = w / 2, H = h / 2;
-  const person = (x, y, s, tone, hat) => {
-    pen.fillStyle = tone;
-    pen.beginPath();
-    pen.ellipse(x, y - 58 * s, 9 * s, 11.5 * s, 0, 0, TAU);
-    pen.fill();
-    pen.beginPath();
-    pen.moveTo(x - 17 * s, y - 42 * s);
-    pen.quadraticCurveTo(x, y - 50 * s, x + 17 * s, y - 42 * s);
-    pen.lineTo(x + 14 * s, y);
-    pen.lineTo(x + 12 * s, y + 46 * s);
-    pen.lineTo(x + 2 * s, y + 46 * s);
-    pen.lineTo(x, y + 8 * s);
-    pen.lineTo(x - 2 * s, y + 46 * s);
-    pen.lineTo(x - 12 * s, y + 46 * s);
-    pen.lineTo(x - 14 * s, y);
-    pen.fill();
-    pen.fillStyle = rgb(30, 18, 10, 0.75);
-    pen.beginPath();
-    pen.ellipse(x, y - 65 * s, 9.5 * s, 6 * s, 0, Math.PI, TAU);
-    pen.fill();
-    if (hat) pen.fillRect(x - 13 * s, y - 67 * s, 26 * s, 3 * s);
-    pen.fillStyle = rgb(40, 26, 16, 0.4);
-    pen.fillRect(x + 4 * s, y - 40 * s, 11 * s, 40 * s);
-  };
+  const person = personIn(pen);
   const scene = (i, draw) => {
     pen.save();
     pen.translate((i % 2) * W, Math.floor(i / 2) * H);
@@ -708,35 +946,56 @@ export const photoPicture = () => scaled(1024, 768, 0.75, (pen, w, h) => {
     pen.lineWidth = 3;
     for (const s of [-8, 0, 8]) { pen.beginPath(); pen.moveTo(a / 2 + 32, 126); pen.lineTo(a / 2 + 34 + s, 110); pen.stroke(); }
   });
-  scene(3, (a, b) => {
-    pen.fillStyle = '#8E8268';
+  scene(3, () => {
+    const plate = (points, top, foot, edge = '#4E4630') => {
+      const ys = points.map((p) => p[1]), g = pen.createLinearGradient(0, Math.min(...ys), 0, Math.max(...ys));
+      g.addColorStop(0, top);
+      g.addColorStop(1, foot);
+      pen.fillStyle = g;
+      pen.strokeStyle = edge;
+      pen.lineWidth = 1.6;
+      pen.beginPath();
+      points.forEach(([x, y], k) => (k ? pen.lineTo(x, y) : pen.moveTo(x, y)));
+      pen.closePath();
+      pen.fill();
+      pen.stroke();
+    };
+    soft(pen, 200, 246, 170, [[0, rgb(30, 18, 8, 0.55)], [1, rgb(30, 18, 8, 0)]]);
+    // Its body: a box leaning in to its top, a skirt, a panel in its side with its name.
+    plate([[122, 226], [140, 138], [286, 138], [312, 226]], '#C2B490', '#7E7254');
+    plate([[140, 138], [150, 126], [276, 126], [286, 138]], '#DCCEA8', '#B8AA84');
+    plate([[116, 240], [120, 224], [314, 224], [320, 240]], '#6A5E44', '#3E3626');
+    plate([[166, 210], [172, 156], [262, 156], [272, 210]], '#A89A76', '#8A7C5C');
+    pen.fillStyle = '#2A2016';
+    pen.font = '700 40px "Gill Sans", "Trebuchet MS", Arial, sans-serif';
+    pen.fillText('K9', 192, 197);
+    for (let k = 0; k < 6; k += 1) { pen.fillStyle = k % 2 ? '#8A3A22' : '#D8C48C'; pen.fillRect(180 + k * 13, 130, 8, 5); }
+    // Neck, head with its one long eye, nose, ears that turn, and a collar.
+    plate([[130, 142], [122, 116], [150, 112], [160, 134]], '#6E6248', '#4A4230');
+    pen.strokeStyle = '#7A2C1C';
+    pen.lineWidth = 7;
     pen.beginPath();
-    pen.moveTo(100, 236);
-    pen.lineTo(126, 142);
-    pen.lineTo(278, 142);
-    pen.lineTo(302, 236);
-    pen.fill();
-    pen.fillStyle = '#A89C80';
-    pen.beginPath();
-    pen.moveTo(66, 118);
-    pen.lineTo(104, 84);
-    pen.lineTo(166, 84);
-    pen.lineTo(160, 138);
-    pen.lineTo(76, 138);
-    pen.fill();
-    pen.fillStyle = '#3A1E14';
-    pen.fillRect(78, 100, 62, 13);
-    pen.strokeStyle = '#4E4634';
-    pen.lineWidth = 4;
-    for (const x of [122, 146]) { pen.beginPath(); pen.moveTo(x, 84); pen.lineTo(x + 5, 58); pen.stroke(); }
-    pen.beginPath();
-    pen.moveTo(280, 146);
-    pen.lineTo(318, 104);
+    pen.moveTo(126, 130);
+    pen.lineTo(158, 124);
     pen.stroke();
-    pen.fillStyle = '#26201A';
+    plate([[72, 112], [92, 78], [166, 74], [176, 90], [168, 118], [84, 124]], '#CDBF9A', '#8E8060');
+    plate([[62, 116], [72, 104], [84, 106], [88, 124], [70, 126]], '#9A8C6A', '#5E5440');
+    plate([[90, 92], [97, 82], [160, 79], [165, 90]], '#4A1810', '#1E0C08');
+    pen.fillStyle = rgb(236, 150, 110, 0.8);
+    pen.fillRect(100, 84, 46, 2.4);
+    for (const x of [116, 146]) { pen.strokeStyle = '#4E4634'; pen.lineWidth = 3.4; pen.beginPath(); pen.moveTo(x, 77); pen.lineTo(x + 5, 58); pen.stroke(); pen.beginPath(); pen.ellipse(x + 7, 50, 5, 11, 0.4, 0, TAU); pen.fillStyle = '#8E8060'; pen.fill(); pen.lineWidth = 1.4; pen.stroke(); }
+    pen.strokeStyle = '#3E3626';
+    pen.lineWidth = 3;
     pen.beginPath();
-    pen.arc(48, 228, 10, 0, TAU);
+    pen.moveTo(284, 134);
+    pen.quadraticCurveTo(306, 116, 322, 88);
+    pen.stroke();
+    // The ball, which it kept.
+    pen.fillStyle = '#1E1812';
+    pen.beginPath();
+    pen.arc(66, 236, 11, 0, TAU);
     pen.fill();
+    soft(pen, 62, 232, 5, [[0, rgb(240, 220, 180, 0.7)], [1, rgb(240, 220, 180, 0)]]);
   });
 });
 
@@ -774,7 +1033,7 @@ export const noticePicture = () => canvasTex(480, 336, (pen, w, h) => {
 });
 
 // A passage of the ship's, seen in where a locker's back should be.
-export const deepPicture = () => canvasTex(512, 720, (pen, w, h) => {
+export const deepPicture = () => scaled(512, 720, 0.75, (pen, w, h) => {
   const cx = w / 2, cy = h * 0.47, far = 0.07;
   const corner = (sx, sy, s) => [cx + (sx * w * s) / 2, cy + (sy > 0 ? h - cy : cy) * sy * s];
   const face = (a, b, near, deep) => {
@@ -831,7 +1090,23 @@ export const deepPicture = () => canvasTex(512, 720, (pen, w, h) => {
 });
 
 // The rug before the cabinet: knotted wool, madder and indigo, a border of the ship's own circles, worn along its middle.
-export const rugPicture = () => canvasTex(1024, 468, (pen, w, h) => {
+export const rugPicture = () => canvasTex(710, 322, (out, W, H) => {
+  const small = document.createElement('canvas');
+  [small.width, small.height] = [W / 2, H / 2];           // a knot to every 6 mm
+  const pen = small.getContext('2d', { willReadFrequently: true });
+  drawRug(pen, small.width, small.height);
+  const image = small.width && pen.getImageData?.(0, 0, small.width, small.height);
+  if (image?.data) {
+    for (let k = 0; k < image.data.length / 4; k += 1) { const s = 0.78 + 0.4 * scatter(k * 1.7); for (let c = 0; c < 3; c += 1) image.data[k * 4 + c] *= s; }
+    pen.putImageData(image, 0, 0);
+  }
+  out.imageSmoothingEnabled = false;
+  out.drawImage(small, 0, 0, W, H);
+});
+const drawRug = (pen, W, H) => {
+  const w = 1024, h = 468;
+  pen.scale(W / w, H / h);
+
   const frame = (at, ink) => { pen.fillStyle = ink; pen.fillRect(at, at, w - 2 * at, h - 2 * at); };
   frame(0, '#24120C');
   frame(12, '#8A2A1C');
@@ -863,7 +1138,7 @@ export const rugPicture = () => canvasTex(1024, 468, (pen, w, h) => {
   for (let y = 0; y < h; y += 3) { pen.fillStyle = rgb(0, 0, 0, 0.1 + 0.1 * scatter(y)); pen.fillRect(0, y, w, 1); }
   for (let k = 0; k < 2600; k += 1) { pen.fillStyle = k % 2 ? rgb(255, 220, 160, 0.07) : rgb(10, 0, 0, 0.12); pen.fillRect(scatter(k * 1.3) * w, scatter(k * 2.7) * h, 3 + 5 * scatter(k), 2); }
   for (let k = 0; k < 9; k += 1) soft(pen, w * (0.12 + 0.1 * k), h * (0.42 + 0.2 * scatter(k)), 90, [[0, rgb(196, 160, 112, 0.13)], [1, rgb(196, 160, 112, 0)]]);
-});
+};
 
 // The court's plan, inked by whoever laid it out: its lines and measures, and one rally as it was, is and will be.
 export const planPicture = () => canvasTex(792, 480, (pen, w, h) => {
