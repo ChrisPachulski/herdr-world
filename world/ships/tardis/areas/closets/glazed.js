@@ -4,6 +4,7 @@
 import { THREE, std, canvasTex, FRONT } from './kit.js';
 import { hash, dataTex, reliefOf, turned as lathe, bar as limb, block as eased } from '../../props/bedroom-kit.js';
 import { LOW } from '../glowing.js';
+import { selfIn } from '../../self.js';
 
 export { LOW };
 export const TAU = Math.PI * 2;
@@ -413,8 +414,9 @@ const OWN = 5;
 
 // A mirror that shows the room it hangs in (its group marked `userData.closet`): while it is seen from
 // nearer than `reach`, the room is drawn again from the eye's reflection in its plane, clipped at the
-// glass, and laid on it with a silvered edge.
-export function looking(shape, [w, h], { px = 512, reach = 6, tint = '#E6E4DA' } = {}) {
+// glass, and laid on it with a silvered edge. `light`: what whoever looks in it stands in (self.js); `fit`: as
+// finely as the page is drawn, for one that is stood close to.
+export function looking(shape, [w, h], { px = 512, reach = 6, tint = '#E6E4DA', light = null, fit = false } = {}) {
   const target = new THREE.WebGLRenderTarget(px, Math.round((px * h) / w), {});
   const textureMatrix = new THREE.Matrix4();
   const material = new THREE.ShaderMaterial({
@@ -438,6 +440,7 @@ export function looking(shape, [w, h], { px = 512, reach = 6, tint = '#E6E4DA' }
   // that every material is drawn into it with the program it already has.
   target.isXRRenderTarget = true;
   target.texture.colorSpace = THREE.SRGBColorSpace;
+  const page = new THREE.Vector2();
   let ready = false;
   let since = 8;
   let last = [];
@@ -459,7 +462,8 @@ export function looking(shape, [w, h], { px = 512, reach = 6, tint = '#E6E4DA' }
     // Every other frame while the eye moves, every eighth while it is still.
     const moved = last.some((v, i) => Math.abs(v - camera.matrixWorld.elements[i]) > 1e-4);
     since += 1;
-    if (since < (moved ? 2 : 8)) return;
+    const me = selfIn(scene);
+    if (since < (moved || me.stirring ? 2 : 8)) return;
     since = 0;
     last = camera.matrixWorld.elements.slice();
     view.reflect(normal).negate().add(where);
@@ -480,6 +484,7 @@ export function looking(shape, [w, h], { px = 512, reach = 6, tint = '#E6E4DA' }
     q.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
     clip.multiplyScalar(2 / clip.dot(q));
     [e[2], e[6], e[10], e[14]] = [clip.x, clip.y, clip.z + 1, clip.w];
+    if (fit) { renderer.getDrawingBufferSize(page).multiplyScalar(Math.min(1, (LOW ? 640 : 1600) / page.x)).round(); target.setSize(page.x, page.y); }
     glass.visible = false;
     const before = renderer.getRenderTarget();
     const [xr, shadows] = [renderer.xr.enabled, renderer.shadowMap.autoUpdate];
@@ -487,7 +492,7 @@ export function looking(shape, [w, h], { px = 512, reach = 6, tint = '#E6E4DA' }
     renderer.setRenderTarget(target);
     renderer.state.buffers.depth.setMask(true);
     if (renderer.autoClear === false) renderer.clear();
-    renderer.render(scene, virtual);
+    me.seen(renderer, virtual, { at: where, normal, coded: true, light }, () => renderer.render(scene, virtual));
     renderer.xr.enabled = xr;
     renderer.shadowMap.autoUpdate = shadows;
     renderer.setRenderTarget(before);
