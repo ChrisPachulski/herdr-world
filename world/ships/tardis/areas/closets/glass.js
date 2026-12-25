@@ -8,6 +8,7 @@ import { THREE, std, heap } from './kit.js';
 import { TAU, steps, both, cast, turned, vine, tube, hoop, ball, bare, block, sheet } from './glass-cast.js';
 import { glasslight, WAY, ROUND, NECK, PORTAL } from './glass-light.js';
 import { openOnSpace } from '../../openspace.js';
+import { glimpse, GLIMPSE } from '../../self.js';
 import { fountain } from './glass-fountain.js';
 import { voice } from './glass-voice.js';
 
@@ -72,7 +73,15 @@ const PANES = `
   // Dust, which only the sun shows.
   float motes = gNoise(vAt * 55.0) * gNoise(vAt * 7.0);
   seen += gSun(vAt) * 0.006 * motes;
-  gl_FragColor = vec4(seen, clamp(F * 0.85, 0.0, 1.0));
+  float cover = F * 0.85;
+#ifdef G_SELF
+  // And whoever looks into it, as the ship's glass has them (self.js).
+  float k = 0.10 + 0.45 * pow(1.0 - c, 4.0);
+  vec4 me = glimpsed(vShip, vec2(0.0), 0.008);
+  seen = seen * (1.0 - k * me.a) + me.rgb * k;
+  cover = max(cover, k * me.a);
+#endif
+  gl_FragColor = vec4(seen, clamp(cover, 0.0, 1.0));
 `;
 // The floor: the same glass, a hand thick, a line of light let into it along either side of the walk, which
 // runs on toward the fountain. The sun lies on it only as on dusted glass, and the frame's shadow with it.
@@ -88,6 +97,10 @@ const FLOOR = `
   vec3 back = reflect(way, n);
   vec3 seen = gBehind(back, vec3(F)) + gRoom(vAt + vec3(0.0, 0.002, 0.0), back, 0.8, vec3(0.0)) * F;
 #endif
+  float mirrors = max(F, 0.09);
+  vec4 me = glimpsed(vShip, vec2(0.0), 0.015);
+  seen = seen * (1.0 - mirrors * me.a) + me.rgb * mirrors;
+  gShown *= 1.0 - me.a;
   float fine = length(fwidth(q)) * 0.7;
   float k = gPath(q);
   float beat = gBeat(q);
@@ -112,7 +125,7 @@ const FLOOR = `
   vec3 to = G_HEART - vAt;
   seen += G_WARM * heart * 0.003 * dust / (1.0 + 0.25 * dot(to, to));
   seen += G_LINE * 0.06 * exp(-max(length(vec2(q.x, q.y + 20.0)) - 0.50, 0.0) / 0.10) * step(q.y, -17.0);
-  gl_FragColor = vec4(seen, clamp(F * 0.9 + 0.015 + line, 0.0, 1.0));
+  gl_FragColor = vec4(seen, clamp(max(F * 0.9 + 0.015, mirrors * me.a) + line, 0.0, 1.0));
 `;
 // The thread of light along the inner edge of each blade.
 const THREAD = `
@@ -176,9 +189,7 @@ export function build(ctx) {
   const space = new THREE.Mesh(shellGeometry, new THREE.MeshBasicMaterial({ color: '#010208', side: THREE.DoubleSide }));
   space.name = 'tardis-glass-space';
   space.renderOrder = -1;
-  // The world the ship goes round stands highest beyond the fountain, and wheels on over the gallery and under it.
-  const ahead = new THREE.Vector3(0.34, 0, -1).applyMatrix3(way.fromRoom);
-  way.open(openOnSpace(space, { centre: new THREE.Vector3(0, 1.7, mid).applyMatrix4(ctx.toRoom.clone().invert()).toArray(), all: true, round: true, rim: -1.5, hung: { over: [ahead.x, ahead.z], top: 0.86, roll: 0.9 } }));
+  way.open(openOnSpace(space, { centre: new THREE.Vector3(0, 1.7, mid).applyMatrix4(ctx.toRoom.clone().invert()).toArray(), all: true, round: true, rim: -1.5 }));
   room.add(space);
 
   ///////////////
@@ -241,11 +252,22 @@ export function build(ctx) {
   ///////////////
   // The glass
   ///////////////
-  const glass = way.seen(PANES, { more: { transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide } });
+  const clear = { transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide };
+  const glass = way.seen(PANES, { more: clear });
   const panes = heap(room);
   const loft = (points, z0, z1, out) => sheet(points.map((p) => ({ at: [p[0], p[1], typeof z0 === 'function' ? z0(p[0]) : z0], to: [p[0], p[1], typeof z1 === 'function' ? z1(p[0]) : z1], out: out(p) })));
   const outOf = (half, spring) => ([x, y]) => (y > spring ? [-x / half, -(y - spring) / half, 0] : [-Math.sign(x), 0, 0]);
-  panes.put(glass, loft(over, WAY.from, WAY.to, facing), [0, 0, 0]);
+  panes.put(glass, loft(over.slice(2, -2), WAY.from, WAY.to, ([x, y]) => [-x / WAY.half, -(y - WAY.spring) / WAY.half, 0]), [0, 0, 0]);
+  // The two flat walls apart from the rest: each of them mirrors whoever stands before it, and so does the floor.
+  const inShip = ctx.toRoom.clone().invert();
+  const mirror = (mesh, normal, at) => glimpse(mesh, { normal: new THREE.Vector3(...normal).applyMatrix3(way.fromRoom).toArray(), at: new THREE.Vector3(...at).applyMatrix4(inShip).toArray(), light: { sky: '#46546E', side: '#2C3444', ground: '#6A5C46' } });
+  for (const s of [-1, 1]) {
+    const wall = new THREE.Mesh(loft([[s * WAY.half, 0], [s * WAY.half, WAY.spring]], WAY.from, WAY.to, () => [-s, 0, 0]));
+    const own = mirror(wall, [-s, 0, 0], [s * WAY.half, 0, mid]);
+    wall.material = way.seen(PANES, { more: clear, set: { G_SELF: 1 }, head: GLIMPSE, uniforms: own.uniforms });
+    wall.renderOrder = 2;
+    room.add(wall);
+  }
   panes.put(glass, loft(archOf(PORTAL.half, PORTAL.spring, far(24, 16)), -0.004, WAY.from, outOf(PORTAL.half, PORTAL.spring)), [0, 0, 0]);
   panes.put(glass, loft(archOf(NECK.half, NECK.spring, far(32, 20)), WAY.to, drumAt, outOf(NECK.half, NECK.spring)), [0, 0, 0]);
   for (const [half, spring, z] of [[PORTAL.half, PORTAL.spring, WAY.from], [NECK.half, NECK.spring, WAY.to]]) {
@@ -260,7 +282,7 @@ export function build(ctx) {
   panes.done();
   room.children.at(-1).renderOrder = 2;
 
-  const ground = way.seen(FLOOR, { more: { transparent: true, premultipliedAlpha: true, depthWrite: false } });
+  const ground = new THREE.MeshBasicMaterial();
   const floors = heap(room);
   const slab = (w, z0, z1) => floors.put(ground, new THREE.PlaneGeometry(w, z0 - z1).rotateX(-PI / 2), [0, UP, (z0 + z1) / 2]);
   slab(PORTAL.half * 2, 0, WAY.from);
@@ -268,7 +290,9 @@ export function build(ctx) {
   { const shape = new THREE.Shape([[-NECK.half, -WAY.to], [NECK.half, -WAY.to], ...steps(NECK.half, -NECK.half, 16).map((x) => [x, -drumAt(x)])].map(([x, y]) => new THREE.Vector2(x, y))); const g = new THREE.ShapeGeometry(shape, 1).rotateX(-PI / 2); floors.put(ground, g, [0, UP, 0]); }
   floors.put(ground, new THREE.CircleGeometry(ROUND.r, far(72, 40)).rotateX(-PI / 2), [0, UP, ROUND.at]);
   floors.done();
-  room.children.at(-1).renderOrder = 1;
+  const deck = room.children.at(-1);
+  deck.renderOrder = 1;
+  deck.material = way.seen(FLOOR, { more: { transparent: true, premultipliedAlpha: true, depthWrite: false }, head: GLIMPSE, uniforms: mirror(deck, [0, 1, 0], [0, UP, mid]).uniforms });
 
   // The wall the ship's door is hung in: a plate of the same iron, all there is of the ship out here.
   const jamb = new THREE.Shape(archOf(PORTAL.half, PORTAL.spring, 28).map(([x, y]) => new THREE.Vector2(x, y)));

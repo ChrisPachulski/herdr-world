@@ -244,7 +244,7 @@ vec3 gLit(vec3 p, vec3 n, vec3 e, vec3 body, vec3 sheen, float rough, float shut
 }
 `;
 
-const VARYINGS = 'varying vec3 vAt;\nvarying vec3 vOut;\nvarying vec3 vEye;\nvarying vec2 vUvG;\nvarying vec4 vMore;\n';
+const VARYINGS = 'varying vec3 vAt;\nvarying vec3 vShip;\nvarying vec3 vOut;\nvarying vec3 vEye;\nvarying vec2 vUvG;\nvarying vec4 vMore;\n';
 const vertex = (own, shape) => COMMON + VARYINGS + `uniform mat4 toRoom;
 ${own}
 void main() {
@@ -255,6 +255,7 @@ void main() {
   vEye = (toRoom * vec4(cameraPosition, 1.0)).xyz;
 ${shape}
   vec4 at = modelMatrix * vec4(at3, 1.0);
+  vShip = at.xyz;
   vAt = (toRoom * at).xyz;
   vOut = mat3(toRoom) * mat3(modelMatrix) * out3;
   gl_Position = projectionMatrix * viewMatrix * at;
