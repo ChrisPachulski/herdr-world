@@ -880,7 +880,7 @@ test('nowhere in the TARDIS does a drawn face come within 35 cm of the eye or th
   inner.corridors.tool = true;
   const door = (id) => spec.interior.controls.find((control) => control.id === `door-${id}`);
   for (const id of Object.keys(CLOSETS)) door(id).move(1, inner, { count: 1 });
-  for (const lay of inner.corridors.lays) lay.near({ x: 0, z: 0 }, Infinity);   // the corridors' every piece as it is near the feet
+  for (const lay of [...inner.corridors.lays, inner.room, inner.coral]) lay.near({ x: 0, y: 0, z: 0 }, Infinity);   // the corridors' and the console room's every piece as it is near the feet
   scene.updateMatrixWorld(true);
   assert.ok(CLEAR >= NEAR + 0.25, 'the plan keeps the near plane and half a body at least');
   const NEED = NEAR + 0.25;
