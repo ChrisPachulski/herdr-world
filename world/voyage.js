@@ -36,7 +36,7 @@ import { THREE } from '../storyboard/rig.js';
 import { SHIPS, buildShip, setGear, hideGround } from './ships/index.js';
 import { createCabin, helmKey, helmCall, listKept, departCall, CLOSING } from './cabin.js';
 import { systemOf, seedOf, paintWorld } from './systems.js';
-import { createCosmos, DEPTH } from './cosmos.js';
+import { createCosmos, DEPTH, ARRIVES } from './cosmos.js';
 import { warmGround } from './terrain.js';
 import { warmTowns } from './towns.js';
 import { warmTraffic } from './traffic.js';
@@ -787,7 +787,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     // Arrive over the day side, about 50 degrees short of sunset and heading for it, so the first
     // view is of lit ground with the night coming over the edge ahead; a little different each system.
     const sunward = new THREE.Vector3(...cosmos.system.suns[0].dir);
-    angle = Math.atan2(sunward.dot(path.v), sunward.dot(path.u)) + 0.9 + ((seedOf(dest.seed) % 100) / 100 - 0.5) * 0.3;
+    angle = Math.atan2(sunward.dot(path.v), sunward.dot(path.u)) + ARRIVES + ((seedOf(dest.seed) % 100) / 100 - 0.5) * 0.3;
     focus = 0;
     shift = null;
     steer = {};
