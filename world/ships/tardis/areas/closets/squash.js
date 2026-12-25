@@ -11,6 +11,7 @@ import { TAU, FACE, roundel } from '../../kit.js';
 import { loadProp, placed } from '../../props/props.js';
 import { rgb, frontPicture, sidePicture, plainPicture, mapleStrips, maplePicture, oakPicture, leafPicture, stringsPicture, towelPicture, bumpPicture, honoursPicture, boardPicture, numeralPicture, brickPicture, farPicture, photoPicture, rulesPicture, noticePicture, deepPicture, rugPicture, planPicture, scarfPicture, castOn } from './squash-pictures.js';
 import { CASE, cupsCase } from './squash-cups.js';
+import { shineOn } from '../../self.js';
 
 // The room's measures, in metres: x across it, y over the door's floor, d in from the door (z = -d).
 const GROUND = -5;                                    // the court's floor
@@ -1994,6 +1995,8 @@ export function build(ctx) {
   }
 
   shades.watch(new Set([frontWall, nearWall, farWall, courtFloor, G.plaster, C.plaster, L.plaster, K.plaster, C.crust, G.crust, C.rubber]));
+  // Whoever stands on the court is in its polish, as far as the strips let them. (After the suns' watch, which keeps no other.)
+  shineOn(room, courtFloor, { level: GROUND + FLOOR_UP, run: [-ctx.c.in[1], ctx.c.in[0]], strong: 0.7, edge: 0.8, soft: 0.02, broken: 0.5, grain: 0.1, reach: 3, light: { sky: '#7A6A54', side: '#5C4630', ground: '#6E5230', strong: 1.7 } });
   return { idle: rally({ ball, ballAt, own, cards, show, turnSuns: shades.turn, toRoom: ctx.toRoom }) };
 }
 
