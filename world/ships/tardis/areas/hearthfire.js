@@ -220,9 +220,10 @@ function burning(cracks, time, lamps, power) {
         float gone = clamp(vOwn.x + (wide.b - 0.5) * 0.5 + (wide.a - 0.5) * 0.25 + (fibre - 0.5) * 0.16, 0.0, 1.2);
         float black = max(coal, smoothstep(0.3, 0.52, gone));
         vec4 plate = texture2D(cracks, vec2(g.x * 3.6, g.y * 9.5) + (wide.ba - 0.5) * 0.16 + (fine - 0.5) * 0.03);
-        vec4 al = texture2D(cracks, coal > 0.5 ? g * 4.6 : vec2(g.x * 3.4, g.y * 6.2) + (wide.ba - 0.5) * 0.3 + (fine - 0.5) * 0.04);
+        vec4 al = texture2D(cracks, coal > 0.5 ? g * 4.6 : vec2(g.x * 1.7, g.y * 3.6) + (wide.ba - 0.5) * 0.42 + (fine - 0.5) * 0.07);
+        float broken = texture2D(cracks, g * vec2(2.6, 4.4) + 0.31).b * 0.55 + al.g * 0.45;
         vec4 bits = texture2D(cracks, mat2(0.9, 0.44, -0.44, 0.9) * g * 7.0 + (fine - 0.5) * 0.12);
-        burnHigh = mix(mix(0.0013 * fibre, 0.0028 * smoothstep(0.0, 0.55, plate.r) + 0.0008 * fibre + 0.0004 * fine, bark), 0.0034 * smoothstep(0.0, 0.5, al.r) + 0.0005 * fine, black * (1.0 - ash));
+        burnHigh = mix(mix(0.0013 * fibre, 0.0028 * smoothstep(0.0, 0.55, plate.r) + 0.0008 * fibre + 0.0004 * fine, bark), 0.0044 * smoothstep(0.0, 0.32, al.r) + 0.0014 * smoothstep(0.0, 0.5, plate.r) * (1.0 - coal) + 0.0005 * fine, black * (1.0 - ash));
         burnHigh = mix(burnHigh, 0.004 * wide.b + 0.0016 * fine, ash);
         vec3 c;
         if (vOwn.y < 0.5) {
@@ -253,20 +254,25 @@ function burning(cracks, time, lamps, power) {
           float spark = bit * step(0.95, bits.g + 0.03 * vOwn.w) * vOwn.w;
           burnGlow = vec3(1.0, 0.24, 0.02) * spark * 0.8 * (0.6 + 0.4 * sin(time * 1.3 + bits.g * 90.0));
         } else {
-          float seam = 1.0 - smoothstep(0.02, 0.07 + 0.34 * wide.a, al.r);
+          // Char breaks into blocks, no two alike; only here and there is a crack between them still alight.
+          float seam = mix((1.0 - smoothstep(0.01, 0.04 + 0.2 * wide.a, al.r)) * smoothstep(0.5, 0.62, broken + 0.22 * vOwn.w), 1.0 - smoothstep(0.02, 0.07 + 0.34 * wide.a, al.r), coal);
           float pale = smoothstep(0.5, 0.95, gone);
           float rim = smoothstep(0.12, 0.26, al.r) * (1.0 - smoothstep(0.3, 0.62, al.r));
           float dust = clamp(pale * (rim * 0.35 + smoothstep(0.42, 0.7, wide.a + (fine - 0.5) * 0.4) * 0.75) * (0.5 + 0.9 * fine), 0.0, 1.0);
-          vec3 charred = mix(vec3(0.010, 0.009, 0.009), vec3(0.04, 0.036, 0.034), al.g) * (0.7 + 0.6 * fibre);
+          vec3 charred = mix(vec3(0.010, 0.009, 0.009), vec3(0.04, 0.036, 0.034), al.g) * (0.7 + 0.6 * fibre) * mix(0.35 + 0.65 * smoothstep(0.0, 0.22, al.r) * (0.6 + 0.4 * smoothstep(0.0, 0.3, plate.r)), 1.0, coal);
           c = mix(c, charred, black);
-          c = mix(c, vec3(0.3, 0.285, 0.268), dust * black * (1.0 - 0.45 * coal));
+          c = mix(c, vec3(0.3, 0.285, 0.268), dust * black * mix(0.6, 0.3 * (1.0 - vOwn.w), coal));
           // The heat in it, which wanders and comes and goes as the draught does.
           float breath = texture2D(cracks, g * 1.15 + vec2(time * 0.012, -time * 0.019)).b;
           float pulse = 0.5 + 0.5 * sin(time * 1.1 + al.g * 6.28 + wide.b * 9.0);
           float hot = clamp(vOwn.w * 1.25 + (breath - 0.5) * 1.3 + 0.16 * pulse - 0.14, 0.0, 1.25);
           vec3 tone = mix(vec3(0.75, 0.035, 0.002), vec3(1.0, 0.27, 0.03), smoothstep(0.2, 0.8, hot));
-          tone = mix(tone, vec3(1.0, 0.58, 0.17), smoothstep(0.85, 1.2, hot));
-          burnGlow = tone * black * (seam * hot * hot * mix(1.9, 1.5, coal) + coal * (1.0 - dust * 0.8) * smoothstep(0.34, 1.1, hot) * 0.95);
+          tone = mix(tone, vec3(1.0, 0.58, 0.17), smoothstep(0.85, 1.2, hot) * (1.0 - coal));
+          // A coal glows all through, deep red to orange, and only its thinnest edges brighter.
+          float skin = smoothstep(0.3, 0.62, al.g * 0.6 + broken * 0.55 + (vOwn.w - 0.5) * 0.35);   // some skinned over black, some alight
+          vec3 ember = mix(vec3(0.3, 0.012, 0.0), vec3(0.95, 0.1, 0.005), smoothstep(0.2, 0.8, hot));
+          ember = mix(ember, vec3(1.0, 0.25, 0.022), smoothstep(0.75, 1.15, hot));
+          burnGlow = mix(tone * black * (seam * (0.25 + hot) * hot * 2.4 + smoothstep(0.62, 1.05, hot) * (1.0 - al.r) * 0.35), ember * ((0.12 + 0.88 * skin) * smoothstep(0.12, 0.85, hot) * (1.0 - dust * 0.6) * (0.55 + 0.75 * al.r) * 1.35 + seam * (1.0 - skin) * hot * 0.8), coal);
         }
         diffuseColor.rgb = c;
       }`,
@@ -366,16 +372,17 @@ function addLog(out, { a, b, r, seed, split = null, burnt = 0, sides = 22, segs 
     const mid = A.clone().addScaledVector(axis, s * long + ragged).addScaledVector(up, bend[0] * bow).addScaledVector(side, bend[1] * bow);
     return { p: mid.clone().add(p), n, off: p, uv: [s * long, cleft ? p.dot(across.copy(axis).cross(face)) : t * r], s };
   };
-  // Hottest over the middle of the bed and underneath; its ends out of the fire hardly burnt.
-  const state = (p, n, kind) => {
+  // Burnt most over the middle of the bed; still alight underneath, and at its ends.
+  const state = (p, n, kind, s) => {
     const middle = Math.exp(-((p.x / 0.25) ** 2));
-    return [burnt * (0.38 + 0.9 * middle), kind, (seed * 0.137) % 1, burnt * clamp(0.2 + 0.4 * middle - 0.45 * n.y)];
+    const end = s === undefined ? 1 : ease(0.78, 1, Math.abs(s * 2 - 1));
+    return [burnt * (0.38 + 0.9 * middle), kind, (seed * 0.137) % 1, burnt * clamp(0.16 + 0.1 * middle + 0.85 * Math.max(0, -n.y) + 0.4 * end - 0.2 * Math.max(0, n.y))];
   };
   const triangle = (three, kind, outward) => {
     const [p, q, w] = three;
     const n = q.p.clone().sub(p.p).cross(w.p.clone().sub(p.p));
     const order = n.dot(outward) < 0 ? [p, w, q] : three;
-    for (const c of order) out.corner({ position: c.p.toArray(), normal: c.n.toArray(), uv: c.uv, own: state(c.p, c.n, kind) });
+    for (const c of order) out.corner({ position: c.p.toArray(), normal: c.n.toArray(), uv: c.uv, own: state(c.p, c.n, kind, c.s) });
   };
   around.forEach((ts, cleft) => {
     const grid = Array.from({ length: segs + 1 }, (_, i) => ts.map((t) => at(i / segs, t, cleft === 1)));
@@ -430,7 +437,7 @@ function addBed(out) {
     const [x, z] = [Math.cos(a) * d * 0.36, 0.3 + Math.sin(a) * d * 0.16];
     const r = 0.014 + rand() * 0.013;
     const shape = new THREE.IcosahedronGeometry(r, 1);
-    const [seed, wide, tall, heat, turn] = [rand(), 0.8 + rand() * 0.6, 0.6 + rand() * 0.4, rand() < 0.24 ? 0.1 : 0.55 + rand() * 0.5, rand() * 3];
+    const [seed, wide, tall, heat, turn] = [rand(), 0.8 + rand() * 0.6, 0.6 + rand() * 0.4, rand() < 0.3 ? 0.1 : 0.4 + rand() * 0.4, rand() * 3];
     const p = shape.attributes.position;
     const at = new THREE.Vector3();
     for (let i = 0; i < p.count; i += 1) {
@@ -464,123 +471,97 @@ function twisted(a, b, h, turns, segs) {
 // Flames
 ///////////////
 
-// The air over the logs, from its near face to the far: AIR is the block of it, [low corner, high].
-const AIR = [new THREE.Vector3(-0.43, 0.075, 0.112), new THREE.Vector3(0.43, 1.02, 0.478)];
+// The air over the logs that the fire burns in: its middle, and half its size each way.
+const AIR = { mid: new THREE.Vector3(0, 0.51, 0.29), half: new THREE.Vector3(0.41, 0.41, 0.17) };
+const SLICES = LOW ? 14 : 26;
 
-// Each ray is followed through that air. Flame rises off the logs in tongues that draw up, part and let
-// go; it wraps the logs, which stop the ray where they stand, so that it burns before, between and
-// behind them; over it goes a little smoke, lit from below and drawn back to the flue.
+// That air is drawn in slices square to the eye, the furthest first, each cut by whatever stands in it,
+// so the fire burns before, between and behind the logs and their own edges end it. A broad low body of
+// flame lies along the wood, and out of it four tongues climb, each to a height of its own, leaping by
+// turns; they draw up, fold and let go of their tips. Over them goes a little smoke.
 const flames = (time, lamps, air) => new THREE.ShaderMaterial({
-  defines: { STEPS: LOW ? 16 : 52, LOGS: LOGS.length },
-  uniforms: {
-    time, air: { value: air }, now: lamps.now, each: lamps.each,
-    low: { value: AIR[0] }, high: { value: AIR[1] },
-    logA: { value: LOGS.map(({ a, r }) => new THREE.Vector4(...a, r * 0.95)) },
-    logB: { value: LOGS.map(({ b }) => new THREE.Vector3(...b)) },
-  },
+  uniforms: { time, air: { value: air }, now: lamps.now, each: lamps.each, mid: { value: AIR.mid }, half0: { value: AIR.half } },
   vertexShader: `
+    uniform float time;
+    uniform vec3 each;
+    uniform vec3 mid;
+    uniform vec3 half0;
     varying vec3 at;
-    varying vec3 eye;
+    varying vec3 along;
+    varying float deep;
+    varying float thickness;
+    varying vec4 stands;
+    varying vec4 climbs;
     void main() {
-      at = position;
-      eye = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      vec3 c = (modelViewMatrix * vec4(mid, 1.0)).xyz;
+      mat3 turn = mat3(modelViewMatrix);
+      vec3 reach = abs(turn[0]) * half0.x + abs(turn[1]) * half0.y + abs(turn[2]) * half0.z;
+      thickness = 2.0 * reach.z / float(SLICES);
+      vec3 seen = vec3(c.xy + position.xy * reach.xy, min(-0.03, c.z - reach.z + (position.z + 0.5) * thickness));
+      mat4 back = inverse(modelViewMatrix);
+      at = (back * vec4(seen, 1.0)).xyz;
+      along = (back * vec4(seen / -seen.z, 0.0)).xyz;   // a metre further off, by this ray
+      deep = seen.z;
+      vec4 leap = vec4(each.x, mix(each.x, each.y, 0.75), mix(each.y, each.z, 0.4), each.z) * 3.0;
+      stands = vec4(-0.2, -0.055, 0.1, 0.225) + 0.028 * sin(time * vec4(0.71, 0.53, 0.83, 0.62) + vec4(0.0, 2.1, 4.4, 1.2));
+      climbs = vec4(0.3, 0.43, 0.36, 0.23) * (0.74 + 0.3 * leap) * (1.0 + 0.12 * sin(time * vec4(2.3, 1.9, 2.7, 3.1) + vec4(1.0, 3.0, 5.0, 0.0)));
+      gl_Position = projectionMatrix * vec4(seen, 1.0);
     }`,
   fragmentShader: `
     precision highp sampler3D;
     uniform float time;
     uniform sampler3D air;
     uniform vec4 now;
-    uniform vec3 each;
-    uniform vec3 low;
-    uniform vec3 high;
-    uniform vec4 logA[LOGS];
-    uniform vec3 logB[LOGS];
+    uniform mat4 projectionMatrix;
     varying vec3 at;
-    varying vec3 eye;
-
-    // Where a ray first meets a log, or far off.
-    float meets(vec3 ro, vec3 rd, vec3 a, vec3 b, float r) {
-      vec3 ba = b - a;
-      vec3 oa = ro - a;
-      float baba = dot(ba, ba);
-      float bard = dot(ba, rd);
-      float baoa = dot(ba, oa);
-      float A = baba - bard * bard;
-      float B = baba * dot(rd, oa) - baoa * bard;
-      float C = baba * dot(oa, oa) - baoa * baoa - r * r * baba;
-      float h = B * B - A * C;
-      if (h < 0.0) return 1e5;
-      float t = (-B - sqrt(h)) / A;
-      float y = baoa + t * bard;
-      if (y > 0.0 && y < baba) return t;
-      t = ((y < 0.0 ? 0.0 : baba) - baoa) / bard;   // or its end
-      return abs(B + A * t) < sqrt(h) ? t : 1e5;
-    }
-    float off(vec3 p, vec3 a, vec3 b) {
-      vec3 pa = p - a;
-      vec3 ba = b - a;
-      return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
-    }
-
+    varying vec3 along;
+    varying float deep;
+    varying float thickness;
+    varying vec4 stands;
+    varying vec4 climbs;
     void main() {
-      vec3 rd = normalize(at - eye);
-      vec3 t2 = max((low - eye) / rd, (high - eye) / rd);
-      float from = length(at - eye);
-      float to = min(min(t2.x, t2.y), t2.z);
-      for (int i = 0; i < LOGS; i += 1) to = min(to, meets(eye, rd, logA[i].xyz, logB[i], logA[i].w));
-      if (rd.y < 0.0) to = min(to, (0.098 - eye.y) / rd.y);
-      if (to <= from) discard;
-      float step1 = (to - from) / float(STEPS);
-      float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-      vec3 light = vec3(0.0);
-      float clear = 1.0;
-      for (int i = 0; i < STEPS; i += 1) {
-        vec3 p = eye + rd * (from + (float(i) + 0.2 + 0.6 * grain) * step1);
-        float up = max(0.0, p.y - 0.16);
-        // The draught: broad slow swaying, more the higher; and the whole drawn back to the flue.
-        vec3 sway = texture(air, vec3(p.x * 0.55, p.y * 0.5 - time * 0.42, p.z * 0.55 + time * 0.05)).xyz - 0.5;
-        vec3 curl = texture(air, vec3(p.x * 1.5, p.y * 1.0 - time * 0.9, p.z * 1.5 - 0.3)).yzw - 0.5;
-        float loose = smoothstep(0.0, 0.45, up);
-        vec3 q = p + sway * vec3(0.34, 0.1, 0.2) * loose + curl * vec3(0.12, 0.05, 0.1) * (0.25 + loose);
-        q.z += up * up * 0.16;
-        // How near the wood: flame clings to it.
-        float wood = 1.0;
-        for (int k = 0; k < LOGS; k += 1) wood = min(wood, off(q, logA[k].xyz, logB[k]) - logA[k].w);
-        float cling = exp(-max(wood, 0.0) * 34.0) * smoothstep(0.12, 0.24, p.y);
-        // How high the fire stands here: tongues that wander along the logs and leap by turns.
-        float third = clamp(q.x / 0.17 + 1.0, 0.0, 2.0);
-        float leap = third < 1.0 ? mix(each.x, each.y, third) : mix(each.y, each.z, third - 1.0);
-        float bank = exp(-pow(abs(q.x) / 0.35, 3.0)) * exp(-pow(abs(q.z - 0.285) / 0.15, 4.0));
-        if (bank < 0.03) continue;
-        vec4 slow = texture(air, vec3(q.x * 0.95, time * 0.13, q.z * 0.8 + 0.2));
-        float tongue = smoothstep(0.24, 0.78, slow.x * 0.75 + slow.y * 0.25);
-        float tall = min(0.74, (0.2 + 0.95 * tongue * tongue + 0.18 * tongue) * (0.35 + 1.95 * leap) * (0.35 + 0.65 * exp(-q.x * q.x * 8.0)) + 0.03);
-        float rel = up / tall;
-        float lick = texture(air, vec3(q.x * 2.3, q.y * 0.8 - time * 0.82, q.z * 2.3)).z;
-        float fine = texture(air, vec3(q.x * 5.2, q.y * 1.7 - time * 1.9, q.z * 5.2)).w;
-        float f = (lick - 0.5) * 1.75 + (fine - 0.5) * 0.6 * (0.4 + rel) + 0.5 - rel * 0.95 + cling * 0.1;
-        f = f * bank - (1.0 - bank) * 0.5;
-        float thick = smoothstep(0.0, 0.34, f) * (0.1 + 0.9 * smoothstep(0.14, 0.33, p.y));
-        // Clear and faintly blue where it leaves the wood, brightest a third of the way up.
-        float root = 0.13 + 0.87 * smoothstep(0.02, 0.36, rel);
-        float heat = clamp(f * 1.15 * (1.15 - 0.55 * rel), 0.0, 1.0);
-        vec3 tone = mix(vec3(0.9, 0.085, 0.004), vec3(1.0, 0.33, 0.035), smoothstep(0.02, 0.3, heat));
-        tone = mix(tone, vec3(1.0, 0.54, 0.13), smoothstep(0.3, 0.9, heat));
-        vec3 glow = tone * thick * root * (10.0 + 52.0 * heat) + vec3(0.02, 0.06, 0.3) * thick * (1.0 - root) * 1.6;
-        // Smoke, over the flames and thin.
-        float drift = texture(air, vec3(q.x * 1.1, q.y * 0.7 - time * 0.3, q.z * 1.1)).x * 0.65 + texture(air, vec3(q.x * 2.9, q.y * 1.9 - time * 0.55, q.z * 2.9)).y * 0.35;
-        float smoke = smoothstep(0.5, 0.72, drift) * smoothstep(0.7, 1.5, rel) * smoothstep(0.2, 0.5, up) * exp(-q.x * q.x * 8.0) * 1.3;
-        glow += vec3(0.5, 0.22, 0.09) * smoke * (0.12 + 0.5 * exp(-max(0.0, rel - 0.8) * 1.6));
-        float dense = thick * (6.0 + 40.0 * heat) * root + smoke;
-        light += clear * glow * step1 * now.w * 0.72;
-        clear *= exp(-dense * step1);
-        if (clear < 0.03) break;
+      // Each point's own share of a slice's thickness, so that neither the slices nor where they meet the wood show as lines.
+      float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+      vec3 p = at + along * grain * thickness;
+      float z = deep - grain * thickness;
+      gl_FragDepth = 0.5 + 0.5 * (projectionMatrix[2][2] * z + projectionMatrix[3][2]) / -z;
+      float up = p.y - 0.15;
+      if (abs(p.x) > 0.41 || abs(p.z - 0.29) > 0.17 || up < -0.04 || up > 0.77) discard;
+      vec4 sway = texture(air, vec3(p.x * 0.7, p.y * 0.55 - time * 0.5, p.z * 0.7 + time * 0.05)) - 0.5;
+      float loose = smoothstep(0.0, 0.42, up);
+      float x = p.x + sway.x * 0.3 * loose;
+      // Nothing burns here, however the draught turns it.
+      vec4 far = (x - stands) / 0.115;
+      float most = 0.2 + dot(climbs, exp(-far * far)) * 1.75;
+      if (up > most) {
+        float smoke = smoothstep(0.04, 0.2, sway.w) * smoothstep(0.24, 0.45, up) * (1.0 - smoothstep(0.55, 0.77, up)) * exp(-p.x * p.x * 14.0) * 0.022 * thickness / 0.015;
+        if (smoke < 0.002) discard;
+        gl_FragColor = vec4(vec3(0.34, 0.2, 0.12) * smoke, smoke);
+        return;
       }
-      gl_FragColor = vec4(light, 1.0 - clear);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
+      vec4 curl = texture(air, vec3(p.x * 1.9, p.y * 0.8 - time * 0.95, p.z * 1.9)) - 0.5;
+      x += curl.x * 0.085 * (0.2 + loose);
+      float zz = p.z + sway.z * 0.16 * loose + curl.y * 0.06 + up * up * 0.14;
+      far = (x - stands) / vec4(0.075, 0.09, 0.08, 0.066);
+      vec4 off = (zz - vec4(0.32, 0.26, 0.33, 0.28)) / 0.105;
+      float tall = 0.165 * exp(-pow(abs(x) / 0.33, 4.0)) + dot(climbs, exp(-far * far - off * off)) + 0.012;
+      float rel = max(up, 0.0) / tall;
+      float fine = texture(air, vec3(x * 4.1, p.y * 0.95 - time * 1.35, zz * 4.1)).x - 0.5;
+      float f = 1.0 - rel + (curl.w * 1.7 + fine * 0.95) * (0.12 + 0.88 * min(rel, 1.2));
+      f -= smoothstep(0.1, 0.17, abs(p.z - 0.29)) * 1.3 + smoothstep(0.31, 0.41, abs(p.x)) * 1.3;
+      if (f < 0.0) discard;
+      float body = smoothstep(0.0, 0.2, f) * smoothstep(-0.03, 0.05, up);
+      // The heart of it: low in each tongue, streaked as it is drawn up.
+      float heat = clamp(smoothstep(0.08, 0.85, f + curl.w * 0.5 + fine * 0.55) * (1.2 - 0.35 * rel), 0.0, 1.0);
+      float root = smoothstep(-0.035, 0.11, up);
+      vec3 c = mix(vec3(0.74, 0.17, 0.02), vec3(1.0, 0.43, 0.06), smoothstep(0.0, 0.35, heat));
+      c = mix(c, vec3(1.0, 0.72, 0.22), smoothstep(0.28, 0.6, heat) * (0.35 + 0.65 * root));
+      c = mix(c, vec3(1.0, 0.9, 0.55), smoothstep(0.58, 0.88, heat) * root);
+      float a = 1.0 - exp(-body * (0.12 + 0.88 * root) * (10.0 + 80.0 * heat * heat) * thickness * length(along));
+      c *= 0.82 + 0.13 * now.w;
+      gl_FragColor = vec4(c * a, a * 0.92);
     }`,
+  defines: { SLICES },
   transparent: true,
   depthWrite: false,
   blending: THREE.CustomBlending,
@@ -588,6 +569,12 @@ const flames = (time, lamps, air) => new THREE.ShaderMaterial({
   blendSrc: THREE.OneFactor,
   blendDst: THREE.OneMinusSrcAlphaFactor,
 });
+function slices() {
+  const shape = shapeOf(Array.from({ length: SLICES }, (_, k) => [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]].flatMap(([x, y]) => [x, y, k])).flat(), new Array(SLICES * 18).fill(0), new Array(SLICES * 12).fill(0));
+  shape.boundingSphere = new THREE.Sphere(AIR.mid.clone(), AIR.half.length());
+  shape.boundingBox = new THREE.Box3(AIR.mid.clone().sub(AIR.half), AIR.mid.clone().add(AIR.half));
+  return shape;
+}
 
 // Sparks, up out of the logs on the draught and gone: a few always, and now and then a burst.
 function sparks(time) {
@@ -1265,8 +1252,7 @@ export function layFire(group, pile, k, { time, lamps, mouth, deep }) {
     group.add(mesh);
   }
   shadeUnder(group, 0.0512, [[BASKET[0], BASKET[2], 0.27, 0.25, 0.85], [STAND[0], STAND[2], 0.15, 0.15, 0.8], ...[-1, 1].flatMap((s) => [-1, 1].map((e) => [s * 0.27 + e * 0.13, 0.553, 0.045, 0.035, 0.95])), ...[-1, 1].map((s) => [s * 0.27, 0.535, 0.13, 0.05, 0.5]), ...[-1, 1].map((s) => [s * 0.8, 0.63, 0.26, 0.06, 0.7])]);
-  const [low, high] = AIR;
-  const fire = new THREE.Mesh(new THREE.BoxGeometry(high.x - low.x, high.y - low.y, high.z - low.z).translate((low.x + high.x) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2), flames(time, lamps, unrest()));
+  const fire = new THREE.Mesh(slices(), flames(time, lamps, unrest()));
   fire.renderOrder = 3;
   fire.name = 'tardis-library-flames';
   group.add(fire);
