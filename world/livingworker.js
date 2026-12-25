@@ -1,6 +1,6 @@
 // Reads the living worlds' pictures (living.js) away from the page, which would stop for each one:
 // fetched, decoded, brought to size and cut into strips here, then handed over. Asked with
-// { id, urls, wide, high, strip }: `strip` pixels wide each, or 0 for the plain bytes of them all.
+// { id, urls, wide, high, strip }: `strip` pixels wide each, or 0 for the plain bytes.
 const PLAIN = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' };
 let last = Promise.resolve();                        // one at a time, so a few big pictures never crowd the memory
 

@@ -47,10 +47,10 @@ export const WORLDS = [
   { kind: 'storm', hues: [190, 290], size: 1.3, ring: 0.35, weight: 2 },
   { kind: 'ocean', hues: [170, 250], size: 1.8, ring: 0.08, weight: 4 },
   { kind: 'garden', hues: [80, 160], size: 1.8, ring: 0.08, weight: 3 },
-  { kind: 'desert', hues: [12, 55], size: 0.95, ring: 0.12, weight: 3 },
-  { kind: 'rocky', hues: [0, 360], size: 0.85, ring: 0.1, weight: 3 },
-  { kind: 'ice', hues: [170, 310], size: 0.9, ring: 0.3, weight: 3 },
-  { kind: 'lava', hues: [0, 55], size: 0.9, ring: 0.05, weight: 2 },
+  { kind: 'desert', hues: [12, 55], size: 1.7, ring: 0.12, weight: 3 },
+  { kind: 'rocky', hues: [0, 360], size: 1.5, ring: 0.1, weight: 3 },
+  { kind: 'ice', hues: [170, 310], size: 1.6, ring: 0.3, weight: 3 },
+  { kind: 'lava', hues: [0, 55], size: 1.6, ring: 0.05, weight: 2 },
   { kind: 'haze', hues: [45, 140], size: 1.1, ring: 0.15, weight: 2 },
 ];
 
