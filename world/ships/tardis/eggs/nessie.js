@@ -1,6 +1,6 @@
 // A small lake monster that has moved into the pool. At rest it is two low humps, like a toy somebody
-// left floating. Touched, the humps go under with a gulp and come up a little way off, as if nothing had
-// happened; touched again, a line of bubbles sets out for the owner and a long neck comes up in a tartan
+// left floating. Touched, a long neck shoots up to see who that was, and it all goes under with a gulp and
+// comes up a little way off, two humps, as if nothing had happened; touched again, a line of bubbles sets out for the owner and a long neck comes up in a tartan
 // ribbon, looks at them, and blinks; a third time it takes a breath, squirts a neat arc of water and
 // goes down with great dignity, tail last. Then it is two humps again.
 import { THREE, mat, glass, lathe, put, group, shade, motes, clockwork, spring, sounds, canvasTex, reliefOf, tiled, cloud, disc, cut, bar, hash, mix, ease, bump, clamp, crew, TAU } from './craft.js';
@@ -9,12 +9,13 @@ const RINGS = 96;                                   // rings of hide along it
 const SIDES = 24;
 // How thick it is from the tip of its tail to the back of its head, and the ways it can lie: the places
 // its spine goes through, forward and up.
-const THICK = [0.0012, 0.0075, 0.018, 0.0285, 0.027, 0.032, 0.029, 0.0205, 0.0145, 0.0118, 0.0105];
+const THICK = [0.0012, 0.0075, 0.018, 0.0285, 0.027, 0.032, 0.03, 0.0235, 0.0175, 0.0148, 0.0136];
+const HEAD = 1.35;                                  // how much larger its head is than it was first cut
 const LIES = {
   rest: [[-0.215, -0.05], [-0.165, -0.05], [-0.115, -0.034], [-0.062, 0.01], [-0.004, -0.05], [0.06, 0.017], [0.122, -0.045], [0.155, -0.075], [0.185, -0.1], [0.21, -0.115], [0.235, -0.12]],
   under: [[-0.24, -0.15], [-0.185, -0.152], [-0.13, -0.15], [-0.07, -0.145], [-0.01, -0.15], [0.05, -0.145], [0.105, -0.15], [0.15, -0.152], [0.19, -0.15], [0.225, -0.148], [0.26, -0.145]],
-  up: [[-0.215, -0.012], [-0.17, -0.03], [-0.12, -0.036], [-0.07, 0.006], [-0.016, -0.05], [0.04, 0.012], [0.092, -0.03], [0.122, 0.026], [0.118, 0.092], [0.119, 0.15], [0.139, 0.194]],
-  breath: [[-0.215, -0.02], [-0.17, -0.034], [-0.12, -0.036], [-0.07, 0.01], [-0.016, -0.048], [0.036, 0.018], [0.086, -0.022], [0.112, 0.04], [0.102, 0.108], [0.1, 0.168], [0.118, 0.214]],
+  up: [[-0.215, -0.012], [-0.17, -0.03], [-0.12, -0.036], [-0.07, 0.006], [-0.016, -0.05], [0.04, 0.012], [0.092, -0.03], [0.124, 0.036], [0.119, 0.118], [0.119, 0.196], [0.143, 0.262]],
+  breath: [[-0.215, -0.02], [-0.17, -0.034], [-0.12, -0.036], [-0.07, 0.01], [-0.016, -0.048], [0.036, 0.018], [0.086, -0.022], [0.114, 0.05], [0.102, 0.134], [0.1, 0.214], [0.122, 0.282]],
   tail: [[-0.092, 0.118], [-0.137, 0.118], [-0.146, 0.05], [-0.112, -0.045], [-0.05, -0.12], [0.01, -0.15], [0.07, -0.16], [0.12, -0.16], [0.16, -0.155], [0.2, -0.15], [0.235, -0.145]],
 };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -24,10 +25,10 @@ const rolled = (texture) => (texture ? tiled(texture) : null);
 // Wet hide: moss and slate in clouds, pale freckles, pebbled like a toad's back.
 function hides() {
   const map = tiled(canvasTex(384, 384, (pen, w, h) => {
-    pen.fillStyle = '#66786A';
+    pen.fillStyle = '#6E8E78';
     pen.fillRect(0, 0, w, h);
     cloud(pen, w, h, 46, 'rgba(38,54,48,', 0.6, 3);
-    cloud(pen, w, h, 30, 'rgba(128,146,104,', 0.45, 8);
+    cloud(pen, w, h, 30, 'rgba(140,176,116,', 0.45, 8);
     for (let k = 0; k < 420; k += 1) {
       pen.fillStyle = (k % 3 ? 'rgba(28,42,38,' : 'rgba(178,192,150,') + (0.12 + 0.3 * hash(k * 2.3)) + ')';
       disc(pen, hash(k * 1.7) * w, hash(k * 3.9) * h, 1 + 4.5 * hash(k * 5.3) ** 3);
@@ -45,8 +46,8 @@ function hides() {
       pen.fillRect(x - r, y - r, r * 2, r * 2);
     }
   }, 1.6));
-  const o = { rough: 0.2, metal: 0.12, map, relief, deep: 0.45, shine: 1.35 };
-  return { body: mat('#FFFFFF', { ...o, tinted: true }), head: mat('#AEBBAF', o), pale: mat('#DDE2C2', o), dark: mat('#6C7A6E', o) };
+  const o = { rough: 0.3, metal: 0, map, relief, deep: 0.45, shine: 1.35 };
+  return { body: mat('#FFFFFF', { ...o, tinted: true }), head: mat('#A9CDB2', o), pale: mat('#E4EBC4', o), dark: mat('#5F8069', o) };
 }
 // The ribbon's tartan: red, crossed with bottle green and navy, a fine yellow line.
 function tartan() {
@@ -96,7 +97,7 @@ export default {
       const k = i * (SIDES + 1) + j;
       uv.set([(j / SIDES) * 2, (i / RINGS) * 6], k * 2);
       const belly = clamp(-Math.cos((j / SIDES) * TAU) * 1.4 + 0.1);
-      tint.set([mix(0.36, 1.1, belly), mix(0.46, 1.12, belly), mix(0.42, 0.86, belly)], k * 3);
+      tint.set([mix(0.42, 1.2, belly), mix(0.72, 1.26, belly), mix(0.58, 0.9, belly)], k * 3);
       if (i < RINGS && j < SIDES) index.push(k, k + 1, k + SIDES + 1, k + 1, k + SIDES + 2, k + SIDES + 1);
     }
     tube.setAttribute('position', place);
@@ -111,6 +112,7 @@ export default {
     // Its head, looking along +z: a long soft muzzle, heavy brows, two small knobs, whiskers.
     const head = group(beast);
     head.rotation.order = 'YXZ';
+    head.scale.setScalar(HEAD);
     put(head, pressed(32, 22, (x, y, z) => {
       const f = clamp((z + 0.1) / 1.1);
       const wide = mix(0.0148, 0.0098, ease(clamp(f * 1.6))) + 0.0022 * bump((f - 0.55) / 0.6);
@@ -273,10 +275,10 @@ export default {
           place.setXYZ(k, P.x + (B.x * c + S.x * s) * r, P.y + (B.y * c + S.y * s) * r, P.z + (B.z * c + S.z * s) * r);
           normal.setXYZ(k, B.x * c + S.x * s, B.y * c + S.y * s, B.z * c + S.z * s);
         }
-        if (i === Math.round(RINGS * 0.905)) { Q.copy(B).negate(); ribbon.matrixAutoUpdate = false; basis.makeBasis(S.clone().negate(), T, Q).setPosition(P); ribbon.matrix.copy(basis); ribbon.matrixWorldNeedsUpdate = true; }
+        if (i === Math.round(RINGS * 0.945)) { Q.copy(B).negate(); ribbon.matrixAutoUpdate = false; basis.makeBasis(S.clone().negate(), T, Q).setPosition(P); ribbon.matrix.copy(basis).scale(S.setScalar(1.27)); ribbon.matrixWorldNeedsUpdate = true; }
       }
       head.position.copy(P);
-      head.position.y += 0.003;
+      head.position.y += 0.004;
       place.needsUpdate = normal.needsUpdate = true;
     };
     lay(0);
@@ -291,17 +293,27 @@ export default {
         const round = Math.floor(at.count / 3);
         at.count += 1;
         if (n === 0) {
-          // Under with a gulp, two breaths of nothing at all, and up again 60 cm off, looking innocent.
+          // Up with its neck, and seen. Then under with a gulp, two breaths of nothing at all, and up again a way off, looking innocent.
           const s = round % 2 ? 1 : -1;
-          dive();
-          swimTo(s * 0.52, -0.3, s < 0 ? 0.35 : -0.35, 2.2, 0.95);
-          rise(3.3);
+          lie('up', 0.95, 0.25);
+          swimTo(at.x, at.z, Math.atan2(at.z - eye.z, eye.x - at.x) + 0.75, 1.1, 0.1);
+          play.at(0.25, () => { const [a, b] = inBeast(0.12); ripple(a, b, 0.2, 0.6, 2.2); splash(a, b, 12, 0.8); });
+          sounds.air(420, { at: 0.15, to: 1500, len: 0.5, level: 0.05, kind: 'lowpass' });
+          play.go(0.5, (p) => { at.look = ease(p); }, 0.6);
+          for (const w of [1.5, 1.95]) play.go(0.26, (p) => { at.shut = bump(p); }, w);
+          sounds.tone(392, { at: 1.55, to: 523, len: 0.22, level: 0.02, wave: 'sawtooth', band: 1300, attack: 0.03 });
+          play.go(0.5, (p) => { at.look = 1 - ease(p); }, 2.7);
+          play.at(2.6, () => {
+            dive();
+            swimTo(s * 0.4, -0.22, s < 0 ? 0.35 : -0.35, 2.2, 0.95);
+            rise(3.3);
+          });
         }
         if (n === 1) {
           dive();
           const [dx, dz] = [eye.x - at.x, eye.z - at.z];
           const far = Math.hypot(dx, dz) || 1;
-          const go = Math.min(0.5, Math.max(0.1, far - 0.4));
+          const go = Math.min(0.4, Math.max(0.05, far - 0.66));
           const [x, z] = [at.x + (dx / far) * go, at.z + (dz / far) * go];
           const facing = Math.atan2(-dz, dx);
           swimTo(x, z, facing + 0.75, 2.4, 1);
@@ -384,7 +396,7 @@ export default {
         yaw.to = mix(Math.PI / 2, want, at.look);
         const pitch = -Math.atan2(eye.y - head.position.y, Math.hypot(ex, ez)) * 0.7 * (1 - at.side);
         head.rotation.set(clamp(pitch, -0.7, 0.4) * at.look + nod.tick(dt), yaw.tick(dt), Math.sin(t * 0.9) * 0.05 * at.look);
-        mouth.set(0, -0.006, 0.031).applyEuler(head.rotation).add(head.position).applyAxisAngle(V(0, 1, 0), at.turn);
+        mouth.set(0, -0.006, 0.031).multiplyScalar(HEAD).applyEuler(head.rotation).add(head.position).applyAxisAngle(V(0, 1, 0), at.turn);
         mouth.x += at.x;
         mouth.z += at.z;
         if (t > at.nextBlink + 0.24) at.nextBlink = t + 2 + 3 * hash(Math.floor(t));

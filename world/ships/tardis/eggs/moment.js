@@ -23,14 +23,14 @@ function leaf(long, wide, bow, cup, cols = 6, rows = 8, point = 0.8) {
 function curl(long, wide, roll) {
   const path = [];
   let [x, y, a] = [0.001, 0, 0.75];
-  const n = 16;
+  const n = 10;
   for (let k = 0; k <= n; k += 1) { path.push([x, y, a]); const s = long / n; x += Math.cos(a) * s; y += Math.sin(a) * s; a -= (0.02 + roll * (k / n) ** 2.2); }
   return sheet(2, n, (u, v) => { const [r, h] = path[Math.round(v * n)]; const w = wide * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, 0.12 + v * 0.75))); return [(u - 0.5) * w, h + 0.0007 * Math.cos(u * TAU), r]; }, (u, v) => [u, v * 2]);
 }
 
 // A hoop let into a face: a ring of metal that shows its round upper side only, lying in the xy plane.
 const hoop = (r, t, sides = 40, from = 0, sweep = TAU) => new THREE.LatheGeometry([[r + t, 0], [r, t], [r - t, 0]].map(([x, y]) => new THREE.Vector2(x, y)), sides, from, sweep).rotateX(Math.PI / 2);
-const stud = (r, sides = 12) => new THREE.SphereGeometry(r, sides, 3, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2);
+const stud = (r, sides = 12) => new THREE.SphereGeometry(r, sides, 2, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2);
 // A wheel of a clock, stamped from sheet: teeth, spokes, a hole at its middle.
 function cog(r, teeth, thick, spokes, hub, fine = 4, both = false) {
   const points = [];
@@ -72,14 +72,14 @@ export default {
     slab(0.0765, 0.011, 0.0035, 0.0155, brass);
     // The rim the lid shuts on, open in the middle.
     const rim = shape([[-0.0775, -0.0775], [0.0775, -0.0775], [0.0775, 0.0775], [-0.0775, 0.0775]], [circle(0.062)]);
-    still.put(dark, cut(rim, 0.009, 0.0014, 18), [0, 0.1365, 0], FLAT);
-    still.put(brass, hoop(0.0635, 0.0016, 44), [0, 0.1453, 0], FLAT);
-    still.put(night, new THREE.CylinderGeometry(0.0625, 0.0625, 0.03, 40, 1, true).scale(-1, 1, 1), [0, 0.13, 0]);
+    still.put(dark, cut(rim, 0.009, 0.0014, 14), [0, 0.1365, 0], FLAT);
+    still.put(brass, hoop(0.0635, 0.0016, 36), [0, 0.1453, 0], FLAT);
+    still.put(night, new THREE.CylinderGeometry(0.0625, 0.0625, 0.03, 32, 1, true).scale(-1, 1, 1), [0, 0.13, 0]);
     still.put(night, new THREE.CircleGeometry(0.063, 40), [0, 0.112, 0], FLAT);
     for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      const post = lathe([[0.0062, 0.019, 1], [0.0072, 0.021], [0.0072, 0.026], [0.0052, 0.0285, 1], [0.0056, 0.04], [0.0066, 0.077], [0.0056, 0.114], [0.0052, 0.1255, 1], [0.0072, 0.128], [0.0072, 0.133], [0.0062, 0.1365, 1]], 16, 1);
+      const post = lathe([[0.0062, 0.019, 1], [0.0072, 0.021], [0.0072, 0.026], [0.0052, 0.0285, 1], [0.0056, 0.04], [0.0066, 0.077], [0.0056, 0.114], [0.0052, 0.1255, 1], [0.0072, 0.128], [0.0072, 0.133], [0.0062, 0.1365, 1]], 12, 1);
       still.put(dark, post, [x * 0.07, 0, z * 0.07]);
-      still.put(brass, new THREE.SphereGeometry(0.0062, 12, 4).scale(1, 0.75, 1), [x * 0.064, 0.0045, z * 0.064]);
+      still.put(brass, new THREE.SphereGeometry(0.0062, 8, 4).scale(1, 0.75, 1), [x * 0.064, 0.0045, z * 0.064]);
     }
     // The engraving of the dials: a sentence that runs round, and wheels within it.
     const written = canvasTex(384, 384, (pen, w, h) => {
@@ -100,22 +100,22 @@ export default {
       const at = (x, y, out) => [Math.sin(a) * (W + out) + Math.cos(a) * x, 0.0778 + y, Math.cos(a) * (W + out) - Math.sin(a) * x];
       const turn = [0, a, 0];
       const panel = shape([[-0.0665, -0.0585], [0.0665, -0.0585], [0.0665, 0.0585], [-0.0665, 0.0585]], [circle(0.0495)]);
-      still.put(wood, new THREE.ShapeGeometry(panel, 20), at(0, 0, 0.002), turn);
-      still.put(night, new THREE.CircleGeometry(0.051, 40), at(0, 0, -0.0068), turn);
-      still.put(night, new THREE.CylinderGeometry(0.05, 0.05, 0.009, 40, 1, true).rotateX(Math.PI / 2).scale(-1, 1, 1), at(0, 0, -0.0025), turn);
-      still.put(brass, hoop(0.0505, 0.002, 48), at(0, 0, 0.0019), turn);
-      still.put(copper, hoop(0.0553, 0.0008, 40), at(0, 0, 0.0019), turn);
-      still.put(brass, hoop(0.0264, 0.0015, 40), at(0, 0, 0.001), turn);
-      still.put(brass, hoop(0.0068, 0.0022, 24), at(0, 0, 0.0011), turn);
-      still.put(glow, new THREE.SphereGeometry(0.0047, 18, 8).scale(1, 1, 0.6), at(0, 0, 0.0028), turn);
+      still.put(wood, new THREE.ShapeGeometry(panel, 16), at(0, 0, 0.002), turn);
+      still.put(night, new THREE.CircleGeometry(0.051, 24), at(0, 0, -0.0068), turn);
+      still.put(night, new THREE.CylinderGeometry(0.05, 0.05, 0.009, 32, 1, true).rotateX(Math.PI / 2).scale(-1, 1, 1), at(0, 0, -0.0025), turn);
+      still.put(brass, hoop(0.0505, 0.002, 40), at(0, 0, 0.0019), turn);
+      still.put(copper, new THREE.RingGeometry(0.0545, 0.0561, 36), at(0, 0, 0.0026), turn);
+      still.put(brass, hoop(0.0264, 0.0015, 32), at(0, 0, 0.001), turn);
+      still.put(brass, hoop(0.0068, 0.0022, 16), at(0, 0, 0.0011), turn);
+      still.put(glow, new THREE.SphereGeometry(0.0047, 12, 6).scale(1, 1, 0.6), at(0, 0, 0.0028), turn);
       for (const [x, y] of spandrel) {
         still.put(brass, hoop(0.0066, 0.0011, 13), at(x * 0.0545, y * 0.0465, 0.0022), turn);
-        still.put(copper, stud(0.0032, 10), at(x * 0.0545, y * 0.0465, 0.002), turn);
+        still.put(copper, stud(0.0032, 8), at(x * 0.0545, y * 0.0465, 0.002), turn);
       }
       const side = group(box, at(0, 0, 0), turn);
       const outer = put(side, cog(0.0485, 28, 0.0032, 5, 0.56, 4), old, [0, 0, -0.0045]);
-      const inner = put(side, new THREE.CircleGeometry(0.0262, 40), dialFace, [0, 0, 0.0011]);
-      dials.push({ outer, inner });
+      const inner = put(side, new THREE.CircleGeometry(0.0262, 24), dialFace, [0, 0, 0.0011]);
+      dials.push({ outer, inner, side, out: [Math.sin(a), Math.cos(a)] });
     }
 
     // The lid: four leaves of wood that meet in the middle, circles let into them that close as they close.
@@ -130,8 +130,8 @@ export default {
       c.put(backed, cut(lidShape, 0.0014, 0.0004, 2), [0, 0, 0], FLAT, [0.97, 0.97, 0.97]);
       for (const [r, tube, m] of [[0.066, 0.0011, brass], [0.0605, 0.0008, copper], [0.041, 0.0013, brass], [0.0225, 0.001, copper], [0.0115, 0.0022, brass]]) c.put(m, hoop(r, tube * 1.25, 9, -Math.PI / 4 + 0.012, Math.PI / 2 - 0.024), [0, 0.0072, -h], FLAT);
       for (const [x, r, s] of [[0, 0.051, 0.0068], [0.021, 0.0465, 0.0036], [-0.021, 0.0465, 0.0036], [0, 0.0318, 0.0052]]) {
-        c.put(brass, hoop(s, 0.0009, 12), [x, 0.0072, r - h], FLAT);
-        c.put(copper, stud(s * 0.42, 8), [x, 0.0072, r - h], FLAT);
+        c.put(brass, hoop(s, 0.0009, 10), [x, 0.0072, r - h], FLAT);
+        c.put(copper, stud(s * 0.42, 6), [x, 0.0072, r - h], FLAT);
         c.put(copper, hoop(s * 1.15, 0.0007, 10), [x, 0.0001, r - h], [Math.PI / 2, 0, 0]);
       }
       for (const x of [-0.045, 0.045]) c.put(brass, new THREE.CylinderGeometry(0.0026, 0.0026, 0.017, 10).rotateZ(Math.PI / 2), [x, 0.001, 0.0005]);
@@ -150,23 +150,23 @@ export default {
     const storeys = [];
     const storey = (y, build) => { const s = group(works); build(s); storeys.push({ s, y }); return s; };
     const wheels = [];
-    const wheel = (parent, r, teeth, m, at, speed, flat = true, spokes = 5) => { const p = group(parent, at, flat ? FLAT : [0, at[3] ?? 0, 0]); const w = put(p, cog(r, teeth, 0.0024, spokes, 0.3, r > 0.02 ? 4 : 2, !flat), m); wheels.push({ w, speed }); };
-    storey(0.137, (s) => { wheel(s, 0.05, 40, brass, [0, 0, 0], 0.35, true, 7); for (let k = 0; k < 4; k += 1) { const a = k * Math.PI / 2 + 0.5; wheel(s, 0.0145, 11, k % 2 ? steel : copper, [Math.sin(a) * 0.034, 0.005, Math.cos(a) * 0.034], k % 2 ? -1.3 : 1.7, true, 3); } });
+    const wheel = (parent, r, teeth, m, at, speed, flat = true, spokes = 5) => { const p = group(parent, at, flat ? FLAT : [0, at[3] ?? 0, 0]); const w = put(p, cog(r, teeth, 0.0024, spokes, 0.3, r > 0.02 ? 2 : 1, !flat), m); wheels.push({ w, speed }); };
+    storey(0.137, (s) => { wheel(s, 0.05, 36, brass, [0, 0, 0], 0.35, true, 7); for (let k = 0; k < 4; k += 1) { const a = k * Math.PI / 2 + 0.5; wheel(s, 0.0145, 11, k % 2 ? steel : copper, [Math.sin(a) * 0.034, 0.005, Math.cos(a) * 0.034], k % 2 ? -1.3 : 1.7, true, 3); } });
     storey(0.158, (s) => {
       wheel(s, 0.034, 28, old, [0, 0, 0], -0.6, true, 6);
       const c = crew(s);
-      for (let k = 0; k < 4; k += 1) { const a = k * Math.PI / 2 + 0.1; c.put(brass, new THREE.CylinderGeometry(0.0012, 0.0016, 0.024, 10), [Math.sin(a) * 0.021, -0.01, Math.cos(a) * 0.021]); }
-      c.put(brass, hoop(0.0365, 0.0014, 36), [0, 0.0012, 0], FLAT);
+      for (let k = 0; k < 4; k += 1) { const a = k * Math.PI / 2 + 0.1; c.put(brass, new THREE.CylinderGeometry(0.0012, 0.0016, 0.024, 7), [Math.sin(a) * 0.021, -0.01, Math.cos(a) * 0.021]); }
+      c.put(brass, hoop(0.0365, 0.0014, 28), [0, 0.0012, 0], FLAT);
       c.done();
       for (let k = 0; k < 3; k += 1) { const a = (k / 3) * TAU + 0.35; wheel(s, 0.0125, 10, k ? brass : steel, [Math.sin(a) * 0.0225, 0.0125, Math.cos(a) * 0.0225, a], 1.9, false, 3); }
     });
-    storey(0.181, (s) => { wheel(s, 0.0205, 18, brass, [0, 0, 0], 1.1); const c = crew(s); c.put(old, lathe([[0.006, -0.026, 1], [0.0045, -0.018], [0.0045, -0.002], [0.0085, 0.003], [0.0062, 0.007], [0.004, 0.0085, 1]], 18, 2), [0, 0, 0]); c.done(); });
+    storey(0.181, (s) => { wheel(s, 0.0205, 18, brass, [0, 0, 0], 1.1); const c = crew(s); c.put(old, lathe([[0.006, -0.026, 1], [0.0045, -0.018], [0.0045, -0.002], [0.0085, 0.003], [0.0062, 0.007], [0.004, 0.0085, 1]], 14, 2), [0, 0, 0]); c.done(); });
 
     // The stem, and the button on it: a red jewel cut as a rose, its face along +z.
     const stem = group(works);
     const s1 = crew(stem);
-    s1.put(old, new THREE.CylinderGeometry(0.0021, 0.0026, 0.07, 16), [0, -0.035, 0]);
-    s1.put(brass, bar(Array.from({ length: 25 }, (_, k) => [Math.sin(k * 0.8) * 0.0029, -0.068 + k * 0.0027, Math.cos(k * 0.8) * 0.0029]), 0.0006, 40, 3));
+    s1.put(old, new THREE.CylinderGeometry(0.0021, 0.0026, 0.07, 10), [0, -0.035, 0]);
+    s1.put(brass, bar(Array.from({ length: 25 }, (_, k) => [Math.sin(k * 0.8) * 0.0029, -0.068 + k * 0.0027, Math.cos(k * 0.8) * 0.0029]), 0.0006, 26, 3));
     for (const [a, y] of [[0.6, -0.022], [3.4, -0.036]]) s1.put(brass, leaf(0.021, 0.0062, 0.006, 0.002, 4, 6), [0, y, 0], [0.95, a, 0]);
     s1.done();
     const head = group(stem, [0, 0.003, 0]);
@@ -180,8 +180,8 @@ export default {
     rose.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.04);
     head.add(rose);
     const cup = crew(head);
-    cup.put(brass, lathe([[0, -0.006], [0.0035, -0.0055], [0.0075, -0.002], [0.0092, 0.0016, 1], [0.008, 0.002]], 20, 1).rotateX(Math.PI / 2));
-    cup.put(mat('#120203', { rough: 0.6, shine: 0.25 }), new THREE.SphereGeometry(0.0086, 20, 5, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.55), [0, 0, 0.0035]);
+    cup.put(brass, lathe([[0, -0.006], [0.0035, -0.0055], [0.0075, -0.002], [0.0092, 0.0016, 1], [0.008, 0.002]], 16, 1).rotateX(Math.PI / 2));
+    cup.put(mat('#120203', { rough: 0.6, shine: 0.25 }), new THREE.SphereGeometry(0.0086, 14, 4, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.55), [0, 0, 0.0035]);
     cup.done();
     const heartInk = lit('#FF2A1C', 1);
     const heart = put(head, new THREE.IcosahedronGeometry(0.0074, 1), heartInk, [0, 0, 0.0058]);
@@ -201,7 +201,7 @@ export default {
     for (let k = 0; k < 4; k += 1) f.put(shaved, curl(0.018, 0.007, 0.8), [0, 0.004, 0], [-0.75, ((k + 0.2) / 4) * TAU, 0]);
     f.done();
     const twig = crew(flower);
-    twig.put(wood, bar([[0, 0.007, 0.002], [0.002, 0.0035, -0.012], [0.006, 0.0018, -0.028], [0.007, 0.0016, -0.043]], 0.0011, 14, 7));
+    twig.put(wood, bar([[0, 0.007, 0.002], [0.002, 0.0035, -0.012], [0.006, 0.0018, -0.028], [0.007, 0.0016, -0.043]], 0.0011, 10, 5));
     twig.put(shaved, curl(0.02, 0.008, 0.3), [0.004, 0.002, -0.022], [0, 2.1, 0]);
     twig.done();
     flower.visible = false;
@@ -287,6 +287,8 @@ export default {
         v.spin += (state.want + (state.hush ? 0 : (ctx.buzz ?? 0) * 3) - v.spin) * (1 - Math.exp(-dt * (state.hush ? 30 : 2.2)));
         state.angle += v.spin * dt;
         const a = state.angle;
+        // The wheels of the sides turned away from whoever looks are left out.
+        if (ctx.eye) for (const { side, out } of dials) side.visible = ctx.eye.x * out[0] + ctx.eye.z * out[1] > W - 0.01;
         dials.forEach(({ outer, inner }, k) => { const way = k % 2 ? -1 : 1; outer.rotation.z = a * 0.7 * way; inner.rotation.z = -a * 1.1 * way; });
         for (const { w, speed } of wheels) w.rotation.z = a * speed * 1.6;
         for (let k = 0; k < 4; k += 1) {
