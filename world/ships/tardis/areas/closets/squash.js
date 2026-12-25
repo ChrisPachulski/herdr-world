@@ -9,7 +9,8 @@ import { THREE, std, basic, canvasTex, lighting, panel, tiling, vista, heap, sca
 import { metal, leather, bone } from '../../worn.js';
 import { TAU, FACE, roundel } from '../../kit.js';
 import { loadProp, placed } from '../../props/props.js';
-import { rgb, frontPicture, sidePicture, plainPicture, mapleStrips, maplePicture, oakPicture, leafPicture, stringsPicture, towelPicture, bumpPicture, honoursPicture, boardPicture, numeralPicture, brickPicture, farPicture, photoPicture, rulesPicture, noticePicture, deepPicture, castOn } from './squash-pictures.js';
+import { rgb, frontPicture, sidePicture, plainPicture, mapleStrips, maplePicture, oakPicture, leafPicture, stringsPicture, towelPicture, bumpPicture, honoursPicture, boardPicture, numeralPicture, brickPicture, farPicture, photoPicture, rulesPicture, noticePicture, deepPicture, rugPicture, planPicture, scarfPicture, castOn } from './squash-pictures.js';
+import { CASE, cupsCase } from './squash-cups.js';
 
 // The room's measures, in metres: x across it, y over the door's floor, d in from the door (z = -d).
 const GROUND = -5;                                    // the court's floor
@@ -31,11 +32,18 @@ const BOW = { x: 0.46, d: -0.6, r: 4.09 };             // the gallery's bowed fr
 // The stairs, each wide enough for half a metre of clear lane: down along the door's wall from `x`, down the lane, up to the balcony.
 const FLIGHT = { x: -1.9, run: 2.5, wide: 1.38 }, LANE = { d: 2.58, run: 2.62, wide: 1.38 }, CLIMB = { x: 2.15, d: 9.6, run: 2.2, wide: 1.34 };
 const TURNPOST = LOW.x0 + LANE.wide - 0.03;             // where the first two meet, a post at this x
+// How the club room is set out: the cabinet of cups on the drum, the armchair across from it with a rug between, the
+// stringer's desk against the far wall of the way under the balcony.
+const CUPS = { x: -3.3 }, CHAIR = { x: -3.02, d: 8.78 }, RUG = { x: -3.05, d: 9.84, long: 2.2, wide: 1.0 }, DESK = { d: 8.92, long: 1.16 }, HANG = -3.19;
 const TIN = 0.43, SERVE = 1.78, OUT = 3.88, OUTBY = 2.0; // the lines, over the court's floor
 const SHORT = -1.25;                                  // the short line across it, at this x
 const DOOR = { d0: 5.33, d1: 6.69 };                    // the way through the glass wall
 const BALL = 0.026;
-const SUNS = [new THREE.Vector3(-1.4, 0.9, -1).normalize(), new THREE.Vector3(-0.25, 1, 0.35).normalize()];
+// The two suns. This world leans so far that neither sets: each goes round a small circle in the sky, `wide` radians
+// from its middle, once in `period` seconds of the clock every sky goes by (a whole number of times a day), and the
+// light on the court goes with it, never off the window or the roof.
+const SUNS = [{ middle: new THREE.Vector3(-1.4, 0.9, -1).normalize(), wide: 0.13, period: 960 }, { middle: new THREE.Vector3(-0.25, 1, 0.35).normalize(), wide: 0.1, period: 1440 }].map((sun) => ({ ...sun, first: sun.middle.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0).cross(sun.middle).normalize(), sun.wide) }));
+const sunAt = ({ first, middle, period }, seconds, out) => out.copy(first).applyAxisAngle(middle, (TAU * (seconds % period)) / period);
 const at3 = (x, y, d) => [x, y, -d];
 
 ///////////////
@@ -43,7 +51,6 @@ const at3 = (x, y, d) => [x, y, -d];
 ///////////////
 
 const f = (n) => Number(n).toFixed(4);
-const v3 = (v) => 'vec3(' + f(v.x) + ',' + f(v.y) + ',' + f(v.z) + ')';
 
 // The roof, the great window and the sky beyond them, as the shaders know them: how much of either
 // sun reaches a point and in what colour, and what is seen looking out.
@@ -51,6 +58,8 @@ const SKY = `
 uniform sampler2D leaves;
 uniform sampler2D farLand;
 uniform float sway;
+uniform vec3 sunLow;
+uniform vec3 sunHigh;
 float grain(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p), u = fract(p);
@@ -101,7 +110,7 @@ vec4 bough(vec2 at, float blur) {
 vec2 overRoof(vec3 q, vec3 d) { return q.xz + d.xz / max(d.y, 0.12) * 1.2; }
 // The low sun, through the window or over it through the roof.
 vec3 lowSun(vec3 p) {
-  vec3 s = ${v3(SUNS[0])};
+  vec3 s = sunLow;
   if (p.z < -5.35) return vec3(0.0);
   float tw = (-5.36 - p.z) / s.z, tr = toRoof(p, s), tl = p.x > -4.5 ? (-4.5 - p.x) / s.x : 0.0;
   if (tl < min(tw, tr)) return vec3(0.0);
@@ -116,7 +125,7 @@ vec3 lowSun(vec3 p) {
 }
 // The high one, through the roof alone: the lid and the gallery stand in its way.
 vec3 highSun(vec3 p) {
-  vec3 s = ${v3(SUNS[1])};
+  vec3 s = sunHigh;
   if (p.z < -5.36 && p.y + s.y * (-5.36 - p.z) / s.z > ${f(LID)}) return vec3(0.0);
   float tr = toRoof(p, s);
   if (p.x < -4.5 || (-4.5 - p.x) / s.x < tr || (-0.5 - p.z) / s.z < tr) return vec3(0.0);
@@ -138,7 +147,7 @@ vec3 skyTo(vec3 d) {
   float lit = cloud(q * 1.15 + sway * 0.006 + vec2(-0.32, 0.26));
   vec3 puff = mix(vec3(0.24, 0.05, 0.035), vec3(1.1, 0.46, 0.14), clamp(0.5 + 2.6 * (n - lit), 0.0, 1.0));
   air = mix(air, puff, smoothstep(0.38, 0.62, n) * 0.9 * smoothstep(-0.02, 0.16, d.y));
-  float a = max(dot(d, ${v3(SUNS[0])}), 0.0), b = max(dot(d, ${v3(SUNS[1])}), 0.0);
+  float a = max(dot(d, sunLow), 0.0), b = max(dot(d, sunHigh), 0.0);
   air += vec3(1.3, 0.55, 0.14) * pow(a, 14.0) * 0.7 + vec3(30.0, 22.0, 12.0) * smoothstep(0.9982, 0.9988, a);
   return air + vec3(1.0, 0.4, 0.12) * pow(b, 60.0) + vec3(14.0, 6.0, 2.4) * smoothstep(0.9992, 0.9996, b);
 }
@@ -194,24 +203,36 @@ float pastLow(vec3 p) { return past(shadeLow, (toLow * vec4(p, 1.0)).xyz, spanLo
 float pastHigh(vec3 p) { return past(shadeHigh, (toHigh * vec4(p, 1.0)).xyz, spanHigh); }
 `;
 
-// The two suns' pictures of what stands in their way, each drawn once, the first time the room is.
+// The two suns' pictures of what stands in their way: drawn the first time the room is, and one of them again
+// whenever its sun has gone far enough round to shift a shade by a few millimetres.
+const STEP_ON = 0.0007;
+const HALVED = new THREE.Matrix4().makeScale(0.5, 0.5, 0.5);
 function sunShades(room, size) {
   const uniforms = {}, eyes = [];
   [['Low', SUNS[0], 5.5], ['High', SUNS[1], FAR]].forEach(([name, sun, d1]) => {
-    const eye = new THREE.OrthographicCamera();
-    eye.position.copy(sun).multiplyScalar(20);
-    eye.lookAt(0, 0, 0);
-    eye.updateMatrixWorld(true);
-    const box = new THREE.Box3();
-    for (const x of [WELL.x0, WELL.x1]) for (const y of [GROUND, ROOF.ridge]) for (const d of [0.5, d1]) box.expandByPoint(new THREE.Vector3(x, y, -d).applyMatrix4(eye.matrixWorldInverse));
-    Object.assign(eye, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: -box.max.z - 1, far: -box.min.z + 0.1 });
-    eye.updateProjectionMatrix();
+    const eye = new THREE.OrthographicCamera(), way = sunAt(sun, 0, new THREE.Vector3());
+    const corners = [WELL.x0, WELL.x1].flatMap((x) => [GROUND, ROOF.ridge].flatMap((y) => [0.5, d1].map((d) => new THREE.Vector3(x, y, -d))));
     const target = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(size, size, THREE.UnsignedIntType) });
+    const to = uniforms['to' + name] = { value: new THREE.Matrix4() }, span = uniforms['span' + name] = { value: new THREE.Vector3(1, 1, 1) };
     uniforms['shade' + name] = { value: target.depthTexture };
-    uniforms['to' + name] = { value: new THREE.Matrix4().makeTranslation(0.5, 0.5, 0.5).multiply(new THREE.Matrix4().makeScale(0.5, 0.5, 0.5)).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse) };
-    uniforms['span' + name] = { value: new THREE.Vector3(eye.right - eye.left, eye.top - eye.bottom, eye.far - eye.near) };
-    eyes.push([eye, target]);
+    uniforms['sun' + name] = { value: way };
+    const box = new THREE.Box3(), at = new THREE.Vector3();
+    // Turned to where its sun is now.
+    const aim = () => {
+      eye.position.copy(way).multiplyScalar(20);
+      eye.lookAt(0, 0, 0);
+      eye.updateMatrixWorld(true);
+      box.makeEmpty();
+      for (const p of corners) box.expandByPoint(at.copy(p).applyMatrix4(eye.matrixWorldInverse));
+      Object.assign(eye, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: -box.max.z - 1, far: -box.min.z + 0.1 });
+      eye.updateProjectionMatrix();
+      to.value.makeTranslation(0.5, 0.5, 0.5).multiply(HALVED).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
+      span.value.set(eye.right - eye.left, eye.top - eye.bottom, eye.far - eye.near);
+    };
+    eyes.push({ eye, target, sun, way, aim, drawn: new THREE.Vector3() });
   });
+  // The suns set to a time of the clock.
+  const turn = (seconds) => { for (const { sun, way } of eyes) sunAt(sun, seconds, way); };
   // Everything solid in the room but `bare`, the walls and floors themselves, which throw nothing on one another.
   const watch = (bare) => {
     const cast = new THREE.Scene(), dark = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
@@ -224,22 +245,26 @@ function sunShades(room, size) {
       cast.add(copy);
     }
     const draw = (renderer) => {
-      seen.forEach((o) => { delete o.onBeforeRender; });
-      const before = renderer.getRenderTarget(), [xr, auto] = [renderer.xr.enabled, renderer.shadowMap.autoUpdate];
-      renderer.xr.enabled = renderer.shadowMap.autoUpdate = false;
-      for (const [eye, target] of eyes) {
-        renderer.setRenderTarget(target);
+      const first = !eyes[1].drawn.lengthSq(), owed = eyes.filter(({ way, drawn }) => way.distanceToSquared(drawn) > STEP_ON * STEP_ON);
+      if (!owed.length) return;
+      const before = renderer.getRenderTarget(), [xr, auto, count] = [renderer.xr.enabled, renderer.shadowMap.autoUpdate, renderer.info.autoReset];
+      renderer.xr.enabled = renderer.shadowMap.autoUpdate = renderer.info.autoReset = false;
+      for (const one of first ? owed : owed.slice(0, 1)) {
+        one.drawn.copy(one.way);
+        one.aim();
+        renderer.setRenderTarget(one.target);
         renderer.state.buffers.depth.setMask(true);
         renderer.clear();
-        renderer.render(cast, eye);
+        renderer.render(cast, one.eye);
       }
       renderer.xr.enabled = xr;
       renderer.shadowMap.autoUpdate = auto;
+      renderer.info.autoReset = count;
       renderer.setRenderTarget(before);
     };
     seen.forEach((o) => { o.onBeforeRender = draw; });
   };
-  return { uniforms, watch };
+  return { uniforms, watch, turn };
 }
 
 // What a look from p along w meets in the court, for what mirrors it: its walls in their own
@@ -255,7 +280,7 @@ vec3 onWall(vec3 q, vec3 n) {
     float d = length(to);
     got += lampTint[k] * max(dot(n, to / d) * 0.8 + 0.2, 0.0) / (1.0 + d * d / (lampReach[k] * lampReach[k]) * 3.0);
   }
-  float s = dot(n, ${v3(SUNS[0])});
+  float s = dot(n, sunLow);
   if (s > 0.0) got += sunTint * SUNLOW * s * lowSun(q);
   return got;
 }
@@ -520,12 +545,13 @@ export function build(ctx) {
     }),
     club: lighting(ctx, {
       lamps: [
-        { at: at3(-3.6, -2.98, 10.5), color: '#FFD08C', power: 2.1, reach: 1.35 },         // over the long bench
-        { at: at3(-2.1, -3.36, 8.6), color: '#FFCB88', power: 2.3, reach: 0.85 },           // the stringer's
-        { at: at3(-2.62, -3.98, 10.54), color: '#FFB868', power: 1.9, reach: 0.9 },         // by the armchair
+        { at: at3(-3.1, -2.5, 9.95), color: '#FFD08C', power: 2.2, reach: 1.45 },           // the pair before the cabinet
+        { at: at3(3.08, -3.42, 8.92), color: '#FFCB88', power: 1.9, reach: 0.8 },           // over the stringer's desk
+        { at: at3(-2.16, -3.98, 8.66), color: '#FFB868', power: 1.9, reach: 0.9 },          // by the armchair
         { at: at3(-1.6, -1.3, 9.9), color: '#FFC27A', power: 0.75, reach: 1.9 },            // up under the lid
         { at: at3(3.2, -1.6, 11.05), color: '#FFC27A', power: 1.0, reach: 1.3 },             // at the head of the stair up
-        { at: at3(1.05, -3.02, 8.62), color: '#FFC880', power: 1.1, reach: 0.95 },            // over the cups
+        { at: at3(2.1, -3.05, 8.62), color: '#FFC880', power: 1.1, reach: 0.95 },            // along the way to the desk
+        { at: at3(-3.9, -2.9, 9.95), color: '#FFBE78', power: 2.1, reach: 1.35 },            // the roundels, on the lockers
       ], sky: '#1F1A17', bounce: '#1E130B', low: [LOW.x0, GROUND, -LOW.d1], high: [LOW.x1, LID, -(FAR + 0.1)],
     }),
   };
@@ -550,7 +576,7 @@ export function build(ctx) {
 {
   vec3 nRoom = normalize(mat3(toRoom) * inverseTransformDirection(normal, viewMatrix));
   ${more}
-  float d1 = dot(nRoom, ${v3(SUNS[0])}), d2 = dot(nRoom, ${v3(SUNS[1])});
+  float d1 = dot(nRoom, sunLow), d2 = dot(nRoom, sunHigh);
   vec3 sun = vec3(0.0);
   if (d1 > 0.0) { vec3 s = lowSun(vInRoom + nRoom * 0.004); if (s.r + s.g + s.b > 0.004) sun += sunTint * SUNLOW * d1 * s * pastLow(vInRoom + nRoom * 0.012); }
   if (d2 > 0.0) { vec3 s = highSun(vInRoom + nRoom * 0.004); if (s.r > 0.004) sun += sunTint * vec3(1.0, 0.74, 0.62) * SUNHIGH * d2 * s * pastHigh(vInRoom + nRoom * 0.012); }
@@ -636,6 +662,7 @@ export function build(ctx) {
     fins: () => { const m = paint('#FFFFFF', { rough: 0.36, metal: 0.35, emissive: '#6A4A24' }); m.map = m.bumpMap = m.emissiveMap = ctx.mats.fins.map; m.bumpScale = 2; return m; },
     coral: () => { const m = paint('#FFF6EA', { rough: 0.9, emissive: '#5E5040' }); m.map = m.bumpMap = m.emissiveMap = ctx.mats.coral.map; m.bumpScale = 2; return bone(m, { relief: 1.6, grime: 0.6 }); },
     towel: () => { const m = paint('#FFFFFF', { rough: 0.95, side: THREE.DoubleSide, emissive: '#1A140C' }); m.map = m.bumpMap = towelMap; m.bumpScale = 1.5; return m; },
+    scarf: () => { const m = paint('#FFFFFF', { rough: 0.95, side: THREE.DoubleSide, emissive: '#100A06' }); m.map = m.bumpMap = scarfPicture(); m.bumpScale = 1.5; return m; },
     straw: () => { const m = paint('#D8B878', { rough: 0.8, emissive: '#1C1206' }); m.bumpMap = strung; m.bumpScale = 2; return m; },
     drink: () => paint('#F0DC8C', { rough: 0.08, opacity: 0.62, emissive: '#5A3E10' }),
     clear: () => { const m = paint('#E8F4F0', { rough: 0.04, opacity: 0.28, side: THREE.DoubleSide }); m.depthWrite = false; return m; },
@@ -992,7 +1019,7 @@ export function build(ctx) {
 
   // Three lamps in cages under the lid, green enamel over white.
   const caged = (m, [x, y, z], drop, k = 1) => {
-    const { bar, turned, bent } = maker(pile, null, 0.0032);
+    const { bar, turned, bent } = maker(pile, null, 0.0044);
     bar(m.iron, [x, y + 0.12 * k, z], [x, y + drop, z], 0.011);
     turned(m.brass, [[0.03, 0.17], [0.036, 0.13], [0.036, 0.08], [0.028, 0.06]].map(([r, h]) => [r * k, h * k]), [x, y, z]);
     turned(m.enamel, [[0.03, 0.135], [0.07, 0.125], [0.17, 0.07], [0.235, 0.005], [0.243, -0.004]].map(([r, h]) => [r * k, h * k]), [x, y, z]);
@@ -1360,19 +1387,6 @@ export function build(ctx) {
     behind(bx, 1.84, bd, k.a * 2.9, k.b * 2.8, turnYaw);
     behind(bx, 1.44, bd, 0.1, k.shaft * 1.5, turnYaw);
   });
-  // A bench: slats on turned legs.
-  const seat = 0.46;
-  const bench = (m, x, d, long, floorY, blot) => {
-    for (const q of [-0.135, -0.045, 0.045, 0.135]) box(m.oak, long, 0.03, 0.078, at3(x, floorY + seat, d + q), undefined, 0.008);
-    for (const q of [-0.15, 0.15]) box(m.oakDark, long - 0.08, 0.06, 0.022, at3(x, floorY + seat - 0.045, d + q), undefined, 0.005);
-    const legs = Math.max(2, Math.round(long / 0.8) + 1);
-    for (let k = 0; k < legs; k += 1) {
-      const lx = x - long / 2 + 0.09 + (k * (long - 0.18)) / (legs - 1);
-      for (const q of [-0.13, 0.13]) turned(m.oakDark, [[0.022, 0], [0.018, 0.06], [0.03, 0.2], [0.018, 0.31], [0.027, 0.35], [0.027, 0.44]], at3(lx, floorY, d + q));
-      box(m.oakDark, 0.03, 0.045, 0.32, at3(lx, floorY + seat - 0.035, d));
-    }
-    blot?.put(x, -d, long * 1.2, 0.62);
-  };
   // Towels: folded over twice, and thrown over a rail.
   const folded = (m, at, turn, k = 1) => {
     const g = new THREE.PlaneGeometry(0.62, 0.3, 18, 3).rotateX(-Math.PI / 2), p = g.attributes.position;
@@ -1502,15 +1516,15 @@ export function build(ctx) {
   const stair = (m, frame, { run, rise, n, wide, rails: [r0, r1], to = 1 }) => {
     const S = maker(pile, frame, 0.0052);
     const g = run / n, r = rise / n, tilt = Math.atan2(rise, run), long = Math.hypot(run, rise);
-    const riser = new THREE.PlaneGeometry(wide, r);
+    const riser = new THREE.PlaneGeometry(wide - 0.05, r);
     for (let i = 0; i < 4; i += 1) riser.attributes.uv.setXY(i, riser.attributes.position.getX(i), riser.attributes.position.getY(i));
     for (let k = 1; k <= n; k += 1) {
       const y = -(k - 0.5) * r;
-      S.box(m.oak, g + 0.035, 0.036, wide, [(k - 0.5) * g + 0.012, y - 0.018, wide / 2], undefined, m === G ? 0.009 : 0);
+      S.box(m.oak, g + 0.035, 0.036, wide - 0.05, [(k - 0.5) * g + 0.012, y - 0.018, wide / 2], undefined, m === G ? 0.009 : 0);
       S.box(m.brass, 0.03, 0.006, wide - 0.24, [k * g + 0.008, y + 0.0015, wide / 2]);
       S.put(m.oakDark, riser, [(k - 1) * g + 0.018, y + r / 2 - 0.036, wide / 2], [0, Math.PI / 2, 0]);
     }
-    S.box(m.oakDark, 0.02, r / 2, wide, [run + 0.004, -rise + r / 4, wide / 2]);
+    S.box(m.oakDark, 0.02, r / 2, wide - 0.05, [run + 0.004, -rise + r / 4, wide / 2]);
     for (const z of [0.018, wide - 0.018]) {
       S.box(m.oakRed, long + 0.1, 0.34, 0.036, [run / 2, -rise / 2 - 0.02, z], [0, 0, -tilt], 0.008);
       S.box(m.oak, long + 0.1, 0.03, 0.056, [run / 2 + 0.17 * Math.sin(tilt), -rise / 2 - 0.02 + 0.17 * Math.cos(tilt) + 0.005, z], [0, 0, -tilt], 0.008);
@@ -1621,7 +1635,7 @@ export function build(ctx) {
   for (let k = 0; k < 7; k += 1) { const x = -5.1 + k * 1.4, [at, a] = onDrum(x, (LID + GROUND + 1.1) / 2, 0.02); box(K.crust, 0.17, LID - GROUND - 1.1, 0.09, at, [0, a, 0], 0.03); }
   for (let k = 0; k < 6; k += 1) {
     const x = -4.4 + k * 1.4;
-    for (const [dx, y, d] of [[0, -1.72, 0.56], [-0.27, -3.16, 0.27], [0.27, -3.16, 0.27]]) if (x + dx > -5.2 && x + dx < (y < -3 ? 0.95 : 3.3)) { const [at, a] = onDrum(x + dx, y, 0.004); shipRoundel(K, d, at, a, d > 0.5); }
+    for (const [dx, y, d] of [[0, -1.72, 0.56], [-0.27, -3.16, 0.27], [0.27, -3.16, 0.27]]) if (x + dx > -5.2 && x + dx < (y < -3 ? 0.95 : 3.3) && (y > -3 || Math.abs(x + dx - CUPS.x) > 0.95)) { const [at, a] = onDrum(x + dx, y, 0.004); shipRoundel(K, d, at, a, d > 0.5); }
   }
   shipRoundel(K, 0.4, at3(LOW.x0 + 0.004, -1.7, 9.4), TOWARD.right, false);
   shipRoundel(K, 0.4, at3(LOW.x0 + 0.004, -1.7, 10.5), TOWARD.right, false);
@@ -1638,7 +1652,7 @@ export function build(ctx) {
   const numberFace = paint('#FFFFFF', { rough: 0.3, metal: 0.3, emissive: '#3A2810' });
   numberFace.map = numbers;
   const numbered = lay(numberFace, 'club');
-  const lockW = 0.43, lockH = 1.98, lockers = 5;
+  const lockW = 0.52, lockH = 1.98, lockers = 4;
   // Their own frame: along the wall from its near end, up from the floor, out from the wall.
   const row = new THREE.Matrix4().makeRotationY(TOWARD.right).setPosition(...at3(LOW.x0 + 0.02, GROUND, 9.25)), B = maker(pile, row);
   const long = lockW * lockers;
@@ -1668,154 +1682,107 @@ export function build(ctx) {
   deep.position.set(...at3(LOW.x0 + 0.22, GROUND + 0.1 + lockH / 2, 9.25 + 2.5 * lockW));
   deep.rotation.y = TOWARD.right;
   room.add(deep);
-  // What stands on top of them: a straw boater and a wicker hamper.
+  // What stands on top of them: a straw boater and a leather case.
+  // And over the open door the scarf that was found.
+  {
+    const over = new THREE.Matrix4().makeTranslation(3 * lockW, 0.1, 0.51).multiply(new THREE.Matrix4().makeRotationY(2.92)).multiply(new THREE.Matrix4().makeTranslation(0.05 - lockW / 2, lockH - 0.01, 0));
+    const g = new THREE.PlaneGeometry(1, 1, 5, 9), p = g.attributes.position;
+    for (let i = 0; i < p.count; i += 1) {
+      const across = p.getX(i), row1 = Math.floor(i / 6), down = Math.max(0, row1 - 2) / 7;      // up the back, over the edge, and down
+      const fall = 1.56 * down + 0.03 * across * Math.sin(3 * down), wave = row1 < 2 ? 0 : (0.5 + 0.5 * Math.sin(across * 9 + 1.2 + 2.2 * down)) * 0.026 * Math.min(1, 0.35 + down * 2);
+      p.setXYZ(i, across * (0.225 - 0.03 * Math.sin(down * 2.6)) + 0.02 * Math.sin(down * 4.2), row1 ? 0.004 - fall : -0.25, -(row1 < 2 ? -0.014 : 0.0145 + 0.018 * Math.min(1, down * 4) + wave));
+    }
+    g.computeVertexNormals();
+    maker(pile, row.clone().multiply(over)).put(K.scarf, g, [0, 0, 0]);
+  }
   const boater = (m, at, turn = [0, 0, 0]) => {
     turned(m.straw, [[0.165, 0], [0.168, 0.006], [0.1, 0.012], [0.098, 0.085], [0.09, 0.094], [0, 0.096]], at, turn);
     turned(m.red, [[0.1012, 0.014], [0.1005, 0.046]], at, turn);
   };
   const shelfTop = 0.1 + lockH + 0.07;
-  boater(K, at3(-5.2, GROUND + shelfTop, 9.6), [0.06, 0.4, 0]);
-  B.box(K.straw, 0.52, 0.26, 0.34, [1.6, shelfTop + 0.13, 0.26], [0, 0.1, 0], 0.03);
-  for (const u of [1.46, 1.74]) B.box(K.hide, 0.03, 0.27, 0.35, [u, shelfTop + 0.133, 0.26 + (u - 1.6) * -0.1], [0, 0.1, 0], 0.004);
-  const cup = (m, x, y, d, h, handles = true) => {
-    const { turned, bent } = maker(pile, null, 0.0028);
-    const k = h / 0.3;
-    turned(m.black, [[0.06, 0], [0.06, 0.03], [0.048, 0.045]].map((p) => p.map((v) => v * k)), at3(x, y, d));
-    turned(m.silver, [[0.046, 0.045], [0.02, 0.07], [0.014, 0.1], [0.022, 0.112], [0.014, 0.125], [0.04, 0.15], [0.07, 0.19], [0.082, 0.24], [0.08, 0.28], [0.088, 0.3]].map((p) => p.map((v) => v * k)), at3(x, y, d));
-    turned(m.brass, [[0.085, 0.299], [0.075, 0.25], [0.05, 0.19], [0, 0.16]].map((p) => p.map((v) => v * k)), at3(x, y, d));
-    if (handles) for (const s of [-1, 1]) bent(m.silver, [[0.078, 0.27], [0.125, 0.275], [0.13, 0.22], [0.09, 0.185], [0.062, 0.175]].map(([r, v]) => at3(x + s * r * k, y + v * k, d)), 0.006 * k, 7);
-  };
+  boater(K, at3(-5.2, GROUND + shelfTop, 9.72), [0, 0.4, 0]);
+  B.box(K.hide, 0.52, 0.26, 0.34, [1.5, shelfTop + 0.13, 0.26], [0, 0.1, 0], 0.03);
+  for (const u of [1.36, 1.64]) B.box(K.oakDark, 0.03, 0.27, 0.35, [u, shelfTop + 0.133, 0.26 + (u - 1.5) * -0.1], [0, 0.1, 0], 0.004);
 
-  // The long bench before them, and what is on it and under it: laid out along x, then turned to stand along the lockers.
-  within(new THREE.Matrix4().makeTranslation(...at3(-3.6, 0, 10.5)).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(3.4, 0, 10.62)), () => {
-    bench(K, -3.4, 10.62, 1.15, GROUND, null);
-    const S = GROUND + seat + 0.016;
-    folded(K, at3(-3.8, S, 10.6), 0.3);
-    folded(K, at3(-3.82, S + 0.07, 10.61), 0.1, 0.94);
-    thrown(K, at3(-2.92, S + 0.01, 10.79), Math.PI, { w: 0.42, front: 0.34, rear: 0.3, k: 1.8 });
-    {
-      // A leather holdall, its mouth open, handles fallen to one side.
-      const g = new THREE.SphereGeometry(1, 20, 11), p = g.attributes.position;
-      const pinch = (v, k) => Math.sign(v) * Math.abs(v) ** k;
-      for (let i = 0; i < p.count; i += 1) {
-        const x = pinch(p.getX(i), 0.42), y = pinch(p.getY(i), 0.55), z = pinch(p.getZ(i), 0.6);
-        p.setXYZ(i, x * 0.25 * (1 - 0.1 * y), y * 0.13 - (y > 0.6 ? 0.03 * (1 - x * x) : 0), z * 0.12 * (1 - 0.35 * Math.max(0, y)) + 0.006 * Math.sin(x * 9 + y * 5));
-      }
-      g.computeVertexNormals();
-      put(K.hide, g, at3(-3.3, S + 0.128, 10.6), [0, 0.22, 0]);
-      for (const s of [-1, 1]) bent(K.hide, [[-0.12, 0.05, 0.1], [-0.11, 0.16, 0.13], [0, 0.22, 0.17], [0.11, 0.16, 0.13], [0.12, 0.05, 0.1]].map(([x, y, z]) => [-3.3 + x, S + 0.13 + y * (s > 0 ? 1 : 0.9), -10.6 + s * z * (s > 0 ? 1.1 : 0.7)]), 0.009, 11);
-      bar(K.brass, [-3.52, S + 0.243, -10.55], [-3.08, S + 0.243, -10.65], 0.006);
-    }
-    racket(K, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0.5, 'YXZ')).setPosition(...at3(-3.02, S + 0.022, 10.66)), AGES[0]);
-    for (const [x, d] of [[-3.62, 10.72], [-3.64, 10.52]]) put(K.rubber, globe(BALL), at3(x, S + BALL, d));
-    // Canvas boots with white toes, the left where it fell; and a pair of white plimsolls.
-    const shoe = (m, at, turn, upper, tall, size = 1) => {
-      const B = maker(pile, new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn, 'YXZ')), new THREE.Vector3(size, size, size)));
-      const width = (t) => 0.036 + 0.014 * Math.sin(Math.min(1, t * 1.35) * Math.PI * 0.62) - 0.02 * Math.max(0, t - 0.8) * 5 * Math.max(0, t - 0.8) * 5;
-      const crown = (t) => (t < 0.34 ? 0.075 : 0.075 - 0.042 * Math.min(1, (t - 0.34) / 0.45)) * (t > 0.92 ? Math.sqrt(Math.max(0.05, (1.0 - t) / 0.08)) : 1) * (t < 0.05 ? 0.75 + 5 * t : 1);
-      const loft = (from, to, at2, sides = 7, segs = 8) => {
-        const g = new THREE.PlaneGeometry(1, 1, sides, segs), p = g.attributes.position;
-        for (let i = 0; i <= segs; i += 1) for (let j = 0; j <= sides; j += 1) p.setXYZ(i * (sides + 1) + j, ...at2(from + ((to - from) * i) / segs, j / sides));
-        g.computeVertexNormals();
-        return g;
-      };
-      const L2 = 0.29;
-      const skin = (t, u) => { const a = u * Math.PI, w = width(t); return [-Math.cos(a) * w * (1 - 0.18 * Math.sin(a)), 0.024 + Math.sin(a) ** 0.75 * crown(t), t * L2]; };
-      upper.side = THREE.DoubleSide;
-      B.put(upper, loft(0, 0.84, skin), [0, 0, 0]);
-      B.put(m.white, loft(0.8, 1, (t, u) => { const [x, y, z] = skin(t, u); return [x * 1.03, 0.022 + (y - 0.022) * 1.05, z]; }), [0, 0, 0]);
-      // The sole, white, with its red line.
-      for (const [mat, y0, y1, grow] of [[m.white, 0, 0.028, 0.004], [m.red, 0.013, 0.017, 0.0052]]) {
-        B.put(mat, loft(0, 1, (t, u) => { const a = t * TAU, s = 0.5 - 0.5 * Math.cos(a), w = width(s) + grow; return [Math.sin(a) >= 0 ? w * Math.min(1, Math.abs(Math.sin(a)) * 2.4) : -w * Math.min(1, Math.abs(Math.sin(a)) * 2.4), y0 + (y1 - y0) * u, s * (L2 + 2 * grow) - grow]; }, 1, 16), [0, 0, 0]);
-      }
-      mat2(B, m, tall, upper);
-    };
-    const mat2 = (B, m, tall, upper) => {
-      // The ankle, the tongue and the laces.
-      const g = new THREE.CylinderGeometry(1, 1, 1, 20, 5, true), p = g.attributes.position;
-      for (let i = 0; i < p.count; i += 1) { const v = p.getY(i) + 0.5; p.setXYZ(i, p.getX(i) * (0.035 - 0.003 * v), 0.07 + v * tall, 0.058 + p.getZ(i) * (0.052 - 0.006 * v) - 0.012 * v + (p.getZ(i) > 0.3 ? 0.012 * (1 - v) : 0)); }
-      g.computeVertexNormals();
-      B.put(upper, g, [0, 0, 0]);
-      for (let j = 0; j < 5; j += 1) B.bar(m.white, [-0.02, 0.066 + j * 0.017 + (j > 2 ? (j - 2) * tall * 0.12 : 0), 0.158 - j * 0.0155], [0.02, 0.069 + j * 0.017 + (j > 2 ? (j - 2) * tall * 0.12 : 0), 0.156 - j * 0.0155], 0.0032);
-    };
-    shoe(K, at3(-3.22, GROUND + FLOOR_UP, 10.42), [0, 0.35, 0], K.canvas, 0.085);
-    shoe(K, at3(-2.98, GROUND + 0.05, 10.5), [0, 1.3, 1.45], K.canvas, 0.085);
-    // Over it a pair of lamps on a bar, green glass, hung on chains.
+  // The cabinet of cups, against the drum across from the door, a pair of lamps hung before it.
+  {
+    const [at, a] = onDrum(CUPS.x, GROUND, 0.15);
+    cupsCase({ room, frame: new THREE.Matrix4().makeRotationY(a).setPosition(...at), maker: (frame, off, into = pile) => maker(into, frame, off), m: K, plain, time: own.sway });
+    under.low.put(at[0], at[2] + CASE.deep / 2, CASE.wide * 1.2, 0.85, a);
     const shade = (m, x, y, d) => {
+      const { turned } = maker(pile, null, 0.0046);
       turned(m.brass, [[0.012, 0.22], [0.03, 0.2], [0.034, 0.15], [0.05, 0.14]], at3(x, y, d));
       turned(m.enamel, [[0.045, 0.15], [0.09, 0.14], [0.17, 0.08], [0.215, 0.0], [0.218, -0.012]], at3(x, y, d));
       turned(m.lining, [[0.216, -0.012], [0.212, 0], [0.165, 0.072], [0.088, 0.13], [0, 0.14]], at3(x, y, d), undefined, undefined, true);
       put(bulb, globe(0.045), at3(x, y + 0.035, d));
       turned(m.brass, [[0.02, 0.07], [0.02, 0.139]], at3(x, y, d), undefined, 8);
     };
-    for (const x of [-3.8, -3.0]) { shade(K, x, -2.95, 10.62); bar(K.iron, at3(x, -2.73, 10.62), at3(x, LID, 10.62), 0.007); }
-    bar(K.brass, at3(-3.92, -2.68, 10.62), at3(-2.88, -2.68, 10.62), 0.014);
-  });
-  under.low.put(-3.6, -10.5, 0.7, 1.5);
-  under.low.put(-3.3, -10.8, 0.5, 0.6);
-
-  // Under the balcony: the stringer's table, a racket clamped on it half strung, and rackets waiting on the wall.
-  within(new THREE.Matrix4().makeTranslation(-1.35, 0, 0), () => {
-    const T = GROUND + 0.88, tx = -0.75, td = 8.48;
-    box(K.oak, 2.26, 0.055, 0.44, at3(tx, T - 0.028, td), undefined, 0.014);
-    box(K.oakDark, 2.1, 0.12, 0.38, at3(tx, T - 0.115, td), undefined, 0.008);
-    for (const x of [-1.72, 0.22]) for (const q of [-0.17, 0.17]) turned(K.oakDark, [[0.026, 0], [0.026, 0.08], [0.044, 0.3], [0.026, 0.54], [0.04, 0.6], [0.04, 0.71]], at3(x, GROUND, td + q));
-    box(K.oakDark, 1.98, 0.04, 0.3, at3(tx, GROUND + 0.2, td), undefined, 0.008);
-    for (const [x, k] of [[-1.45, 0], [-0.95, 1], [-0.4, 2]]) { box(K.oakRed, 0.3, 0.13, 0.22, at3(x, T - 0.115, td + 0.085), undefined, 0.01); turned(K.brass, [[0.009, 0], [0.01, 0.01], [0.019, 0.017], [0.017, 0.029], [0, 0.034]], at3(x, T - 0.115, td + 0.195), [-Math.PI / 2, 0, 0]); }
-    box(K.iron, 0.3, 0.02, 0.2, at3(-0.72, T + 0.01, td + 0.05), undefined, 0.005);
-    for (const s of [-1, 1]) { turned(K.steel, [[0.014, 0], [0.014, 0.05], [0.022, 0.055], [0.022, 0.07], [0, 0.072]], at3(-0.72 + s * 0.115, T + 0.018, td + 0.05)); box(K.steel, 0.06, 0.012, 0.03, at3(-0.72 + s * 0.1, T + 0.086, td + 0.05), undefined, 0.003); }
-    racket(K, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, 0, 1.45, 'YXZ')).setPosition(...at3(-0.58, T + 0.078, td + 0.04)), { ...AGES[0], wood: 'oakRed' });
-    for (const [x, d, r] of [[-1.5, 8.48, 0.055], [-1.4, 8.6, 0.045]]) for (let j = 0; j < 1; j += 1) put(K.lining, hoop(r + j * 0.004, 0.0035, TAU, 0.0009).rotateX(Math.PI / 2), at3(x + j * 0.003, T + 0.004 + j * 0.005, d));
-    turned(K.enamel, [[0, 0], [0.045, 0.001], [0.047, 0.1], [0.043, 0.1], [0.041, 0.01]], at3(0.12, T, td - 0.06));
-    for (let j = 0; j < 5; j += 1) { const a = j * 1.3, x = 0.12 + Math.cos(a) * 0.02, d = td - 0.06 + Math.sin(a) * 0.02; bar([K.oak, K.steel, K.red, K.steel, K.oakRed][j], at3(x, T + 0.02, d), at3(x + Math.cos(a) * 0.03, T + 0.17 + 0.03 * scatter(j), d + Math.sin(a) * 0.03), 0.006); }
-    cup(K, 0.28, T, td + 0.08, 0.14, false);
+    const [x0, y, d] = [-3.1, -2.42, 9.95];
+    for (const x of [x0 - 0.45, x0 + 0.45]) { shade(K, x, y, d); bar(K.iron, at3(x, y + 0.22, d), at3(x, LID, d), 0.007); }
+    bar(K.brass, at3(x0 - 0.57, y + 0.27, d), at3(x0 + 0.57, y + 0.27, d), 0.014);
+  }
+  // At the end of the way under the balcony the stringer's desk, a racket clamped on it half strung, its lamp, and
+  // two rackets waiting on the wall. Laid out in its own frame: x to the right as one stands at it, z out from the wall.
+  {
+    const T = 0.8, z0 = 0.27, F = maker(pile, new THREE.Matrix4().makeRotationY(TOWARD.left).setPosition(...at3(LOW.x1, GROUND, DESK.d)));
+    F.box(K.oak, DESK.long, 0.04, 0.5, [0, T - 0.02, z0], undefined, 0.012);
+    F.box(K.oakDark, DESK.long - 0.12, 0.12, 0.42, [0, T - 0.1, z0], undefined, 0.008);
+    for (const x of [-1, 1]) for (const z of [-0.18, 0.18]) F.turned(K.oakDark, [[0.026, 0], [0.026, 0.08], [0.042, 0.28], [0.026, 0.5], [0.038, 0.55], [0.038, 0.685]], [x * (DESK.long / 2 - 0.09), 0, z0 + z]);
+    F.box(K.oakDark, DESK.long - 0.16, 0.03, 0.32, [0, 0.2, z0], undefined, 0.008);
+    for (const x of [-0.27, 0.27]) { F.fielded(K.oakRed, 0.42, 0.09, [x, T - 0.1, z0 + 0.211], undefined, 0.012, 0.008); F.turned(K.brass, [[0.009, 0], [0.01, 0.01], [0.019, 0.017], [0.017, 0.029], [0, 0.034]], [x, T - 0.1, z0 + 0.218], [Math.PI / 2, 0, 0]); }
+    // The clamp, the racket in it, its string running off to the coil.
+    F.box(K.iron, 0.3, 0.02, 0.2, [-0.3, T + 0.01, z0 + 0.03], undefined, 0.005);
+    for (const s of [-1, 1]) { F.turned(K.steel, [[0.014, 0], [0.014, 0.05], [0.022, 0.055], [0.022, 0.07], [0, 0.072]], [-0.3 + s * 0.115, T + 0.018, z0 + 0.03]); F.box(K.steel, 0.06, 0.012, 0.03, [-0.3 + s * 0.1, T + 0.086, z0 + 0.03], undefined, 0.003); }
+    racket(K, new THREE.Matrix4().makeRotationY(TOWARD.left).setPosition(...at3(LOW.x1, GROUND, DESK.d)).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, 0, 1.5, 'YXZ')).setPosition(-0.15, T + 0.078, z0 + 0.03)), { ...AGES[0], wood: 'oakRed' });
+    F.put(K.lining, hoop(0.055, 0.004, TAU, 0.0009).rotateX(Math.PI / 2), [0.3, T + 0.005, z0 + 0.16]);
+    F.turned(K.enamel, [[0, 0], [0.04, 0.001], [0.042, 0.095], [0.038, 0.095], [0.036, 0.01]], [0.42, T, z0 - 0.15]);
+    for (let j = 0; j < 3; j += 1) { const a = 0.6 + j * 2.1, x = 0.42 + Math.cos(a) * 0.018, z = z0 - 0.15 + Math.sin(a) * 0.018; F.bar([K.oak, K.steel, K.red, K.oakRed][j], [x, T + 0.012, z], [x + Math.cos(a) * 0.022, T + 0.17 + 0.03 * scatter(j), z + Math.sin(a) * 0.022], 0.0055); }
     // Its lamp, on a jointed arm off the wall.
-    bent(K.brass, [at3(-0.75, -3.02, FAR + 0.1), at3(-0.75, -3.0, 8.4), at3(-0.75, -3.05, 8.54), at3(-0.75, -3.18, 8.59)], 0.01, 16);
-    turned(K.brass, [[0.05, 0], [0.052, 0.008], [0.03, 0.02], [0.012, 0.026]], at3(-0.75, -3.02, FAR + 0.1), [-Math.PI / 2, 0, 0]);
-    turned(K.enamel, [[0.03, 0.02], [0.06, 0.0], [0.115, -0.07], [0.118, -0.08]].reverse(), at3(-0.75, -3.2, 8.59));
-    turned(K.lining, [[0.116, -0.08], [0.112, -0.072], [0.058, -0.008], [0, 0.0]], at3(-0.75, -3.2, 8.59), undefined, undefined, true);
-    put(bulb, globe(0.03), at3(-0.75, -3.25, 8.59));
-    box(K.oakRed, 2.0, 0.1, 0.03, at3(-0.75, -3.42, FAR + 0.115), undefined, 0.01);
-    [[-1.58, 1], [-1.22, 3], [0.02, 0]].forEach(([x, i]) => { racket(K, hung(x, -3.44, FAR + 0.17, 0.04 * (i - 1.5)), { ...AGES[i], wood: ['oakRed', 'ash', 'steel', 'oakDark'][i], gut: i === 1 ? 'nylon' : 'gut' }); peg(K, x + 0.02, -3.42, FAR + 0.13); behind(x + 0.03, -3.3, FAR + 0.108, 0.3, 0.36, Math.PI); });
-    framed(K, photos, 0.52, 0.39, at3(-2.33, -3.24, FAR + 0.1), TOWARD.back, { mat: shots4[1], bevel: 0.035, glow: '#3A2C1C', rough: 0.2 });
-  });
-  under.low.put(-2.1, -8.5, 2.7, 0.75);
+    F.turned(K.brass, [[0.05, 0], [0.052, 0.008], [0.03, 0.02], [0.012, 0.026]], [0, 1.78, 0], [Math.PI / 2, 0, 0]);
+    F.bent(K.brass, [[0, 1.78, 0], [0, 1.8, 0.16], [0, 1.77, 0.33], [0, 1.65, 0.4]], 0.01, 14);
+    F.turned(K.enamel, [[0.118, -0.08], [0.115, -0.07], [0.06, 0], [0.03, 0.02]], [0, 1.63, 0.4]);
+    F.turned(K.lining, [[0.116, -0.08], [0.112, -0.072], [0.058, -0.008], [0, 0]], [0, 1.63, 0.4], undefined, undefined, true);
+    F.put(bulb, globe(0.03), [0, 1.58, 0.4]);
+    F.box(K.oakRed, DESK.long, 0.09, 0.026, [0, 1.6, 0.013], undefined, 0.01);
+    [[-0.38, 1], [0.38, 2]].forEach(([x, i]) => {
+      racket(K, hung(LOW.x1 - 0.075, GROUND + 1.58, DESK.d - x, 0, TOWARD.left), { ...AGES[i], wood: ['', 'ash', 'steel'][i], gut: i === 1 ? 'nylon' : 'gut' });
+      peg(K, LOW.x1 - 0.024, GROUND + 1.6, DESK.d - x - 0.02, TOWARD.left);
+    });
+    under.low.put(LOW.x1 - 0.27, -DESK.d, 0.85, DESK.long * 1.2);
+  }
   // An oak post where the court's front wall ends at the balcony.
   box(K.oak, 0.14, LID - MID, 0.14, at3(FX + 0.04, (LID + MID) / 2, FAR + 0.05), undefined, 0.02);
   // On the shelf under it a basket of old balls gone grey.
-  within(new THREE.Matrix4().makeTranslation(-4.15, 0.22, 0.09), () => {
+  within(new THREE.Matrix4().makeTranslation(LOW.x1 - 0.27 - 1.45, 0.215, 8.56 - DESK.d), () => {
     turned(K.straw, [[0.15, 0], [0.19, 0.12], [0.215, 0.27], [0.228, 0.3], [0.21, 0.305], [0.2, 0.27], [0.17, 0.1]], at3(1.45, GROUND, 8.56));
     turned(K.black, [[0.2, 0.262], [0, 0.275]], at3(1.45, GROUND, 8.56));
-    for (let k = 0; k < 8; k += 1) { const a = k * 2.4, r = 0.042 * Math.sqrt(k); put(k % 7 === 3 ? K.red : K.rubber, globe(0.031, 0.0032), at3(1.45 + Math.cos(a) * r, GROUND + 0.285 + 0.035 * Math.cos(r * 9) + 0.006 * scatter(k), 8.56 + Math.sin(a) * r)); }
+    for (let k = 0; k < 7; k += 1) { const a = k * 2.4, r = 0.042 * Math.sqrt(k); put(k % 7 === 3 ? K.red : K.rubber, globe(0.031, 0.0045), at3(1.45 + Math.cos(a) * r, GROUND + 0.285 + 0.035 * Math.cos(r * 9) + 0.006 * scatter(k), 8.56 + Math.sin(a) * r)); }
   });
-  // Along from it a shelf of cups, and beneath it a radiator with a towel drying on it, under a lamp.
-  within(new THREE.Matrix4().makeTranslation(...at3(1.05, 0, FAR + 0.1)).multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0.6, 0, LOW.d1)), () => {
-    for (let k = 0; k < 11; k += 1) { const { turned } = maker(pile, new THREE.Matrix4().makeScale(1, 1, 1.9).setPosition(...at3(-1.475 + k * 0.101, GROUND + 0.11, 12.36))); turned(K.cream, [[0.03, 0], [0.043, 0.035], [0.043, 0.58], [0.028, 0.615], [0, 0.625]], [0, 0, 0]); }
+  // On the way to it a radiator, and over that a photograph and a lamp.
+  within(new THREE.Matrix4().makeTranslation(...at3(0.62, 0, FAR + 0.1)).multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0.6, 0, LOW.d1)), () => {
+    for (let k = 0; k < 10; k += 1) { const { turned } = maker(pile, new THREE.Matrix4().makeScale(1, 1, 1.9).setPosition(...at3(-1.475 + k * 0.101, GROUND + 0.11, 12.36))); turned(K.cream, [[0.03, 0], [0.043, 0.035], [0.043, 0.58], [0.028, 0.615], [0, 0.625]], [0, 0, 0]); }
     for (const y of [0.17, 0.67]) bar(K.cream, at3(-1.53, GROUND + y, 12.36), at3(-0.41, GROUND + y, 12.36), 0.03);
     for (const x of [-1.4, -0.54]) box(K.cream, 0.05, 0.12, 0.13, at3(x, GROUND + 0.06, 12.36), undefined, 0.014);
     bent(K.brass, [at3(-0.41, GROUND + 0.17, 12.36), at3(-0.28, GROUND + 0.17, 12.36), at3(-0.24, GROUND + 0.12, 12.36), at3(-0.24, GROUND, 12.36)], 0.014, 12);
     turned(K.red, [[0, 0.02], [0.034, 0.018], [0.036, 0.0], [0.012, -0.012]].reverse(), at3(-0.24, GROUND + 0.23, 12.36));
     bar(K.brass, at3(-0.255, GROUND + 0.14, 12.36), at3(-0.24, GROUND + 0.225, 12.36), 0.012);
-    thrown(K, at3(-1.1, GROUND + 0.735, 12.36), 0, { w: 0.44, front: 0.42, rear: 0.3 });
-    box(K.oak, 2.0, 0.04, 0.24, at3(-0.6, -3.35, 12.37), undefined, 0.012);
-    for (const x of [-1.4, 0.2]) bent(K.iron, [at3(x, -3.37, 12.28), at3(x, -3.45, 12.4), at3(x, -3.62, 12.49)], 0.012, 10);
-    [[-1.3, 0.3], [-0.72, 0.44], [0.02, 0.24]].forEach(([x, h], k) => { cup(K, x, -3.33, 12.36, h, k !== 2); });
   });
-  under.low.put(1.35, -8.4, 1.5, 0.5);
-  bulkhead(K, at3(1.05, -2.99, FAR + 0.104), TOWARD.back);
-  // By the armchair a little table, its lamp, a letter and a book.
-  within(new THREE.Matrix4().makeTranslation(-1.8, 0, 1.2), () => {
-    const lx = -0.82, ld = 11.75, lt = GROUND + 0.56;
+  under.low.put(0.95, -8.4, 1.5, 0.5);
+  framed(K, photos, 0.52, 0.39, at3(1.0, HANG, FAR + 0.1), TOWARD.back, { mat: shots4[1], bevel: 0.035, glow: '#3A2C1C', rough: 0.2 });
+  framed(K, planPicture(), 0.66, 0.4, at3(CHAIR.x, HANG, FAR + 0.1), TOWARD.back, { bevel: 0.035, glow: '#3A2C1C', rough: 0.2 });
+  bulkhead(K, at3(2.3, -3.04, FAR + 0.104), TOWARD.back);
+  // By the armchair a little table, its lamp and a letter. There is room by the letter for a book.
+  within(new THREE.Matrix4().makeTranslation(-1.28, 0, 11.75 - 8.6), () => {
+    const lx = -0.82, ld = 11.75, lt = GROUND + 0.56, { turned } = maker(pile, null, 0.0042);
     turned(K.oakRed, [[0.17, 0], [0.18, 0.02], [0.06, 0.05], [0.03, 0.1], [0.045, 0.2], [0.026, 0.34], [0.04, 0.5], [0.24, 0.525], [0.265, 0.535], [0.265, 0.555], [0, 0.56]], at3(lx, GROUND, ld));
     turned(K.brass, [[0.07, 0], [0.074, 0.012], [0.04, 0.026], [0.014, 0.05], [0.02, 0.1], [0.012, 0.16], [0.012, 0.3], [0.006, 0.31], [0.005, 0.424]], at3(lx - 0.06, lt, ld + 0.06));
     turned(K.lining, [[0.07, 0.42], [0.09, 0.415], [0.15, 0.27], [0.152, 0.265]].reverse(), at3(lx - 0.06, lt, ld + 0.06));
     turned(frost, [[0.15, 0.266], [0.088, 0.412]], at3(lx - 0.06, lt, ld + 0.06), undefined, undefined, true);
     put(bulb, globe(0.03), at3(lx - 0.06, lt + 0.33, ld + 0.06));
     for (const [a, b] of [[0.085, 0], [0, 0.085]]) bar(K.brass, at3(lx - 0.06 - a, lt + 0.415, ld + 0.06 - b), at3(lx - 0.06 + a, lt + 0.415, ld + 0.06 + b), 0.004);
-    box(K.lining, 0.2, 0.012, 0.27, at3(lx + 0.08, lt + 0.007, ld - 0.08), [0, 0.5, 0]);
-    box(K.hide, 0.13, 0.022, 0.19, at3(lx + 0.09, lt + 0.025, ld - 0.07), [0, 0.2, 0], 0.004);
+    box(K.white, 0.15, 0.004, 0.21, at3(lx + 0.02, lt + 0.002, ld - 0.13), [0, 0.35, 0]);
   });
-  under.low.put(-2.62, -10.55, 0.8, 0.8);
+  under.low.put(-2.1, -8.6, 0.8, 0.8);
   // Beneath the stair up to the balcony and its head, a cupboard, shut.
   cut(K.oakDark, [[CLIMB.x - CLIMB.run, GROUND], [LOW.x1, GROUND], [LOW.x1, MID - 0.1], [CLIMB.x, MID - 0.1]], [], (x, y) => at3(x, y, CLIMB.d + 0.012), flatUv, [0, 0, 1]);
   for (const x of [2.64, 3.18]) fielded(K.oak, 0.46, 1.86, at3(x, GROUND + 1.08, 9.609), undefined, 0.05, 0.02);
@@ -1824,20 +1791,19 @@ export function build(ctx) {
   boardsAt(K.boards, CLIMB.x, LOW.x1, CLIMB.d, 10.96, MID + FLOOR_UP, true);
   box(K.oak, LOW.x1 - CLIMB.x, 0.15, 0.05, at3((LOW.x1 + CLIMB.x) / 2, MID - 0.065, 10.96), undefined, 0.014);
   bulkhead(K, at3(LOW.x1 - 0.004, -1.6, 11.25), TOWARD.left);
-  // On the right wall under the balcony: pegs, a towel, a net of balls, an umbrella with a handle that asks a question.
-  within(new THREE.Matrix4().makeTranslation(LOW.x1, 0, -18.82).multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(-LOW.x0, 0, 0)), () => {
-    box(K.oakRed, 0.03, 0.12, 1.1, at3(LOW.x0 + 0.02, -3.18, 9.94), undefined, 0.01);
-    for (const k of [0, 1, 2, 3]) peg(K, LOW.x0 + 0.035, -3.18, 9.52 + k * 0.28, TOWARD.right);
-    thrown(K, at3(LOW.x0 + 0.1, -3.17, 9.52), Math.PI / 2, { w: 0.3, front: 0.72, rear: 0.5, k: 2.2 });
-    boater(K, at3(LOW.x0 + 0.032, -3.13, 10.36), [0.2, 0, -1.5]);
-    bent(K.straw, [at3(LOW.x0 + 0.11, -3.19, 10.08), at3(LOW.x0 + 0.13, -3.42, 10.1), at3(LOW.x0 + 0.14, -3.6, 10.08)], 0.006, 8);
-    turned(K.gut, [[0, -0.2], [0.05, -0.19], [0.092, -0.13], [0.09, -0.04], [0.05, 0.03], [0.014, 0.09]], at3(LOW.x0 + 0.13, -3.62, 10.08), undefined, 12);
-    for (let k = 0; k < 5; k += 1) put(k % 4 === 1 ? K.white : K.rubber, globe(0.036), at3(LOW.x0 + 0.13 + 0.035 * Math.cos(k * 2.4), -3.66 - 0.045 * Math.floor(k / 2), 10.08 + 0.042 * Math.sin(k * 2.4)));
+  // Between the armchair and the radiator three pegs: a towel, a net of balls, an umbrella with a handle that asks a question.
+  within(new THREE.Matrix4().makeTranslation(...at3(-0.85, 0, FAR + 0.1)).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(-LOW.x0, 0, 9.94)), () => {
+    box(K.oakRed, 0.03, 0.12, 1.0, at3(LOW.x0 + 0.02, -3.18, 9.94), undefined, 0.01);
+    for (const d of [9.58, 9.94, 10.3]) peg(K, LOW.x0 + 0.035, -3.18, d, TOWARD.right);
+    thrown(K, at3(LOW.x0 + 0.1, -3.17, 10.3), Math.PI / 2, { w: 0.3, front: 0.72, rear: 0.5, k: 2.2 });
+    bent(K.straw, [at3(LOW.x0 + 0.11, -3.19, 9.94), at3(LOW.x0 + 0.13, -3.42, 9.96), at3(LOW.x0 + 0.14, -3.6, 9.94)], 0.006, 8);
+    turned(K.gut, [[0, -0.2], [0.05, -0.19], [0.092, -0.13], [0.09, -0.04], [0.05, 0.03], [0.014, 0.09]], at3(LOW.x0 + 0.13, -3.62, 9.94), undefined, 12);
+    for (let k = 0; k < 5; k += 1) put(k % 4 === 1 ? K.white : K.rubber, globe(0.036, 0.0045), at3(LOW.x0 + 0.13 + 0.035 * Math.cos(k * 2.4), -3.66 - 0.045 * Math.floor(k / 2), 9.94 + 0.042 * Math.sin(k * 2.4)));
     {
-      const x = LOW.x0 + 0.13, d = 9.8;
+      const x = LOW.x0 + 0.13, d = 9.58;
       turned(K.black, [[0.004, 0], [0.012, 0.05], [0.03, 0.2], [0.036, 0.4], [0.028, 0.58], [0.016, 0.62]], at3(x, -4.06, d));
-      bent(K.red, [[0, 0], [0, 0.09], [0.055, 0.135], [0.06, 0.2], [0, 0.235], [-0.055, 0.195]].map(([u, y]) => at3(x, -3.44 + y, d + u)), 0.011, 26);
-      put(K.red, globe(0.013), at3(x, -3.45, d));
+      bent(K.red, [[0, 0], [0, 0.09], [0.055, 0.135], [0.06, 0.2], [0, 0.235], [-0.055, 0.195]].map(([u, y]) => at3(x, -3.44 + y, d + u)), 0.011, 17);
+      put(K.red, globe(0.013, 0.006), at3(x, -3.45, d));
     }
   });
 
@@ -1931,14 +1897,19 @@ export function build(ctx) {
   for (const lamp of COURT_LAMPS) throwOn(NEAR_AT, [brackets, coralLow], lamp, 0.7, 7, 0.16);
   for (const lamp of DOWNLIGHTS) throwOn(NEAR_AT, [brackets], lamp, 0.3, 16, 0.13);
 
-  under.low.put(-1.72, -10.38, 1.3, 1.25);              // the armchair's
+  under.low.put(CHAIR.x, -CHAIR.d, 1.3, 1.25);
+  // The rug between it and the cabinet.
+  const rug = paint('#FFFFFF', { rough: 0.95 });
+  rug.map = rugPicture();
+  box(K.canvas, RUG.long, 0.009, RUG.wide, at3(RUG.x, GROUND + FLOOR_UP + 0.0045, RUG.d));
+  put(lay(rug, 'club'), new THREE.PlaneGeometry(RUG.long, RUG.wide).rotateX(-Math.PI / 2), at3(RUG.x, GROUND + FLOOR_UP + 0.0125, RUG.d));
   pile.done();
   smudges.done();
 
-  // An old wing armchair turned toward the balcony: a plain one built here, the modelled one once it is read.
+  // An old wing armchair under the balcony, across from the cups: a plain one built here, the modelled one once it is read.
   const chair = new THREE.Group();
-  chair.position.set(...at3(-1.72, GROUND + FLOOR_UP, 10.38));
-  chair.rotation.y = -0.22;
+  chair.position.set(...at3(CHAIR.x, GROUND + FLOOR_UP, CHAIR.d));
+  chair.rotation.y = Math.PI + 0.1;
   room.add(chair);
   {
     const seatPile = heap(chair), H = maker(seatPile);
@@ -1984,7 +1955,7 @@ export function build(ctx) {
   }
 
   shades.watch(new Set([frontWall, nearWall, farWall, courtFloor, G.plaster, C.plaster, L.plaster, K.plaster, C.crust, G.crust, C.rubber]));
-  return { idle: rally({ ball, ballAt, own, cards, show, toRoom: ctx.toRoom }) };
+  return { idle: rally({ ball, ballAt, own, cards, show, turnSuns: shades.turn, toRoom: ctx.toRoom }) };
 }
 
 ///////////////
@@ -1994,7 +1965,7 @@ export function build(ctx) {
 // The ball's round: where it touches, [x, over the floor, d], and how long it takes to get there from
 // the place before. It falls as a ball does between them. It ends in the tin, lies a moment, and
 // starts again of itself.
-function rally({ ball, ballAt, own, cards, show, toRoom }) {
+function rally({ ball, ballAt, own, cards, show, turnSuns, toRoom }) {
   const wall = FX - BALL, near = NEAR + BALL, far = FAR - BALL;
   const TOUCH = [
     [-2.2, 0, 7.0, 0], [-2.2, 0, 7.0, 1.6], [-1.2, 1.1, 6.4, 0.62],
@@ -2012,6 +1983,7 @@ function rally({ ball, ballAt, own, cards, show, toRoom }) {
   let round = -1;
   return (t, drive = {}) => {
     own.sway.value = t;
+    turnSuns(drive.clock ?? t);
     const now = t % whole;
     let k = 1;
     while (k < TOUCH.length - 1 && ends[k] < now) k += 1;
