@@ -1318,17 +1318,18 @@ export function cellar(room, { toRoom, words, crowd, halo, pane }) {
       };
       sort();
       // Nothing shows through a full bottle: a card stands in the middle of each, turned to the eye and drawn
-      // in depth alone, so that whatever is behind it is never worked out.
+      // in depth alone, so that whatever is behind it is never worked out. Its own points lie inside the bottle, for
+      // whoever measures the room without drawing it; how wide and high it is, aRise and aWide say.
       const full = all.filter((b) => b.form !== 99 && b.high > 0.15 && b.form < FORMS.length - 1 && !(b.turn?.[0] || b.turn?.[2]) && !b.cracked && (b.form === 16 || ((b.level ?? 0.5) > FORMS[b.form].base * 2.5 && b.stuff !== 5 && b.stuff !== 7)));
       const card = new THREE.BufferGeometry();
-      card.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2].flatMap((j) => [-1, j, 0, 1, j, 0]), 3));
+      card.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2].flatMap((j) => [-0.05, j / 2, 0, 0.05, j / 2, 0]), 3));
       card.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5]);
       const heights = new THREE.InstancedBufferAttribute(new Float32Array(full.length * 3), 3);
       const widths = new THREE.InstancedBufferAttribute(new Float32Array(full.length * 3), 3);
       card.setAttribute('aRise', heights);
       card.setAttribute('aWide', widths);
       const blind = new THREE.InstancedMesh(card, new THREE.ShaderMaterial({
-        vertexShader: 'attribute vec3 aRise; attribute vec3 aWide; void main() { mat4 m = modelMatrix * instanceMatrix; vec3 foot = m[3].xyz; float high = length(m[1].xyz); int j = int(position.y + 0.5); vec3 way = cameraPosition - foot; vec3 across = normalize(vec3(way.z, 0.0, -way.x)); gl_Position = projectionMatrix * viewMatrix * vec4(foot + high * (vec3(0.0, aRise[j], 0.0) + across * position.x * aWide[j]), 1.0); }',
+        vertexShader: 'attribute vec3 aRise; attribute vec3 aWide; void main() { mat4 m = modelMatrix * instanceMatrix; vec3 foot = m[3].xyz; float high = length(m[1].xyz); int j = int(position.y * 2.0 + 0.5); vec3 way = cameraPosition - foot; vec3 across = normalize(vec3(way.z, 0.0, -way.x)); gl_Position = projectionMatrix * viewMatrix * vec4(foot + high * (vec3(0.0, aRise[j], 0.0) + across * sign(position.x) * aWide[j]), 1.0); }',
         fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }', colorWrite: false, side: THREE.DoubleSide,
       }), full.length);
       full.forEach((b, k) => {

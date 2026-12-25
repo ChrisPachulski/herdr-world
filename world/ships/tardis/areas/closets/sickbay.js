@@ -1516,7 +1516,7 @@ export function build(ctx) {
       pile.put(m.enamel, rod([[-w, high - 0.2, 0], [w, high - 0.2, 0]], 0.011), at(0, 0, b));
       for (let k = 0; k < 6; k += 1) { const a = (k - 2.5) * (w / 3.1); pile.put(m.enamel, rod([[a, low, 0], [a, k % 5 === 0 ? crown(a) - 0.01 : high - 0.2, 0]], 0.0075, 1, 6), at(0, 0, b)); pile.put(m.brass, new THREE.OctahedronGeometry(0.018), at(a, high - 0.2, b)); }
       for (const s of [-1, 1]) {
-        pile.put(m.brass, lathe([[0.02, 0], [0.028, 0.018], [0.02, 0.036]], 9), at(s * w, 0.48, b));
+        pile.put(m.brass, lathe([[0.02, 0], [0.028, 0.018], [0.02, 0.036]], 9), at(s * w, 0.45, b));
         // A wheel with a rubber tyre in its fork.
         if (fine) pile.put(m.rubber, loop(0.062, 0.014, 18), at(s * w, 0.076, b), [0, 0.35 * s + b, 0]); else pile.put(m.rubber, lathe([[0.052, -0.012], [0.076, 0], [0.052, 0.012]], 16), at(s * w, 0.076, b), [Math.PI / 2, 0.35 * s + b, 0, 'YXZ']);
         pile.put(m.chrome, lathe([[0, -0.012], [0.05, -0.006], [0.05, 0.006], [0, 0.012]], 13), at(s * w, 0.076, b), [Math.PI / 2, 0.35 * s + b, 0, 'YXZ']);
