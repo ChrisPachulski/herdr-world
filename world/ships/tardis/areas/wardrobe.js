@@ -12,7 +12,8 @@
 import { THREE, std, basic, canvasTex, glow } from '../../../../storyboard/rig.js';
 import { wear, relief, cheaperLamps, occlude, palette } from '../../../../storyboard/shipkit.js';
 import { pools, LOW } from './glowing.js';
-import { TAU, heap, gallifreyan, tube as bend } from '../kit.js';
+import { TAU, heap, tube as bend } from '../kit.js';
+import { stand } from '../eleventh.js';
 import { LEVEL, WARDROBE, VALET, SHOWPIECE, DRESSING, SCARF_STAND, PARLOUR, PLAN, ARCH, tollAt } from '../plan.js';
 import { outline, standing } from './corridors.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
@@ -1307,79 +1308,13 @@ function valet(room, mats) {
   return groups;
 }
 
-// The eleventh Doctor's stand: a round step of dark oak bound in brass, lit roundels set round it, its top laid
-// with blue baize that has a ring of Gallifreyan stitched in gold; a brass crook his clothes hang from, his boots
-// on the baize; and beside them a turned hat block for the fez (eggs.js).
+// The eleventh Doctor's stand (eleventh.js), set before the column, with the light it throws on the carpet.
 function showpiece(room, mats) {
-  const { size, tall, turn, outfit, fez } = SHOWPIECE;
-  const own = new THREE.Group();
-  own.name = 'wardrobe-showpiece';
+  const own = stand(mats);
   own.position.set(...at(SHOWPIECE.a, SHOWPIECE.r, LEVEL));
-  own.rotation.y = turn;
+  own.rotation.y = SHOWPIECE.turn;
   room.add(own);
-  const pile = heap(own);
-  const lathe = (rows, sides) => new THREE.LatheGeometry(rows.map(([r, y]) => new THREE.Vector2(r, y)), sides);
-  const round = LOW ? 28 : 56;
-  pile.put(mats.oak, lathe([[size - 0.004, 0], [size, 0.004], [size, 0.018], [size - 0.03, 0.03], [size - 0.034, 0.088], [size - 0.012, 0.096], [size - 0.008, 0.104], [size - 0.016, tall - 0.003], [size - 0.022, tall], [size - 0.05, tall]], round), [0, 0, 0]);
-  pile.put(mats.brass, new THREE.TorusGeometry(size - 0.03, 0.0045, 6, round).rotateX(Math.PI / 2), [0, 0.031, 0]);
-  pile.put(mats.brass, new THREE.TorusGeometry(size - 0.05, 0.004, 6, round).rotateX(Math.PI / 2), [0, tall, 0]);
-  for (let k = 0; k < 18; k += 1) {
-    const a = ((k + 0.5) / 18) * TAU;
-    const on = (r) => [Math.sin(a) * r, 0.06, Math.cos(a) * r];
-    pile.put(mats.roundel, DISC, on(size - 0.0295), [0, a, 0], [0.0145, 0.0145, 1]);
-    pile.put(mats.brass, RIM, on(size - 0.031), [0, a, 0], [0.0165, 0.0165, 0.03]);
-  }
-  // Where the boots and the block stand is dark on the baize.
-  const baize = std('#FFFFFF', { rough: 0.98, flat: false });
-  baize.map = canvasTex(LOW ? 256 : 1024, LOW ? 256 : 1024, (pen, w) => {
-    const spot = (x, z) => [w / 2 + (x / (size - 0.05)) * (w / 2), w / 2 + (z / (size - 0.05)) * (w / 2)];
-    pen.fillStyle = '#1E3C70';
-    pen.fillRect(0, 0, w, w);
-    for (let k = 0; k < 5000; k += 1) {
-      pen.fillStyle = k % 2 ? 'rgba(8,16,40,0.16)' : 'rgba(110,150,220,0.1)';
-      pen.fillRect(hash(k * 1.7) * w, hash(k * 2.9) * w, 1 + 3 * hash(k), 1.5);
-    }
-    pen.lineWidth = w * 0.006;
-    pen.strokeStyle = '#C79A48';
-    for (const r of [0.475, 0.452]) { pen.beginPath(); pen.arc(w / 2, w / 2, w * r, 0, TAU); pen.stroke(); }
-    pen.save();
-    pen.globalAlpha = 0.85;
-    gallifreyan(pen, w / 2, w / 2, w * 0.4, '#C79A48', 11);
-    pen.restore();
-    const dark = (x, z, across, along, k) => {
-      const [u, v] = spot(x, z);
-      pen.save();
-      pen.translate(u, v);
-      pen.scale(across, along);
-      const shade = pen.createRadialGradient(0, 0, 0, 0, 0, w);
-      shade.addColorStop(0, `rgba(2,4,12,${k})`);
-      shade.addColorStop(0.55, `rgba(2,4,12,${k * 0.55})`);
-      shade.addColorStop(1, 'rgba(2,4,12,0)');
-      pen.fillStyle = shade;
-      pen.fillRect(-w, -w, 2 * w, 2 * w);
-      pen.restore();
-    };
-    for (const s of [-1, 1]) dark(outfit[0] + s * 0.135, outfit[1] + 0.03, 0.1, 0.2, 0.85);
-    dark(outfit[0], outfit[1], 0.42, 0.3, 0.4);
-    dark(fez[0], fez[1], 0.17, 0.17, 0.75);
-    dark(outfit[0], outfit[1] - 0.24, 0.05, 0.05, 0.7);
-  });
-  baize.map.anisotropy = 8;
-  pile.put(baize, new THREE.CircleGeometry(size - 0.05, round).rotateX(-Math.PI / 2), [0, tall + 0.0005, 0]);
-  // The crook, up behind the jacket and over its collar.
-  const [x, z] = [outfit[0], outfit[1]];
-  const top = tall + 1.78;
-  const crook = new THREE.CatmullRomCurve3([[x, tall, z - 0.235], [x, tall + 0.8, z - 0.235], [x, top - 0.16, z - 0.235], [x, top + 0.09, z - 0.2], [x, top + 0.155, z - 0.1], [x, top + 0.085, z - 0.012], [x, top + 0.018, z], [x, top + 0.002, z + 0.018], [x, top + 0.012, z + 0.036]].map((p) => new THREE.Vector3(...p)));
-  pile.put(mats.brass, new THREE.TubeGeometry(crook, LOW ? 20 : 44, 0.0095, LOW ? 5 : 9), [0, 0, 0]);
-  pile.put(mats.brass, new THREE.SphereGeometry(0.0135, 10, 7), [x, top + 0.014, z + 0.038]);
-  pile.put(mats.brass, lathe([[0.05, 0], [0.05, 0.006], [0.03, 0.014], [0.016, 0.03], [0.011, 0.05]], 20), [x, tall, z - 0.235]);
-  // The hat block: a turned foot and stem, a brass ring, and a head of pale wood.
-  const [fx, fz, fy] = fez;
-  pile.put(mats.oak, lathe([[0.001, 0], [0.105, 0], [0.108, 0.008], [0.1, 0.018], [0.06, 0.03], [0.034, 0.052], [0.024, 0.09], [0.03, 0.12], [0.036, 0.15], [0.026, 0.18], [0.017, 0.26], [0.0145, 0.6], [0.017, 0.94], [0.026, 1.02], [0.036, 1.05], [0.03, 1.08], [0.02, 1.11], [0.018, 1.17], [0.02, 1.262]], LOW ? 12 : 24), [fx, tall, fz]);
-  pile.put(mats.brass, new THREE.TorusGeometry(0.0365, 0.005, 6, 24).rotateX(Math.PI / 2), [fx, tall + 0.15, fz]);
-  pile.put(mats.brass, new THREE.TorusGeometry(0.0365, 0.005, 6, 24).rotateX(Math.PI / 2), [fx, tall + 1.05, fz]);
-  pile.put(mats.strap, lathe([[0.02, fy - 0.04], [0.045, fy - 0.03], [0.068, fy - 0.016], [0.0765, fy - 0.004], [0.0785, fy + 0.01], [0.074, fy + 0.05], [0.058, fy + 0.082], [0.03, fy + 0.099], [0.001, fy + 0.103]], LOW ? 14 : 28), [fx, tall, fz]);
-  pile.done();
+  mats.pools.put(at(SHOWPIECE.a, SHOWPIECE.r, LEVEL + 0.014), [0, 1, 0], 2.1, 2.1, 'round', 0.42);
   return own;
 }
 

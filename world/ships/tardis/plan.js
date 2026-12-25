@@ -299,7 +299,7 @@ const SPIRAL_FOOT = inWardrobe(WARDROBE.a0, (WARDROBE.column + 0.01 + WARDROBE.s
 // The eleventh Doctor's outfit and his fez, on a round stand of their own before the column, where one sees it
 // coming in: its middle at angle `a` round the room and `r` out, `turn` the way it faces (the doors), `size` the
 // stand's radius and `tall` its height, and where on it, across and toward the front, the outfit and the fez stand.
-export const SHOWPIECE = { a: 0.464, r: 1.23, turn: 1.8, size: 0.5, tall: 0.118, outfit: [0.145, -0.02], fez: [-0.335, 0.13, 1.3] };   // (near enough the column to leave a metre's way past the trunks)
+export const SHOWPIECE = { a: 0.464, r: 1.23, turn: 1.8, size: 0.5, tall: 0.15, outfit: [0.145, -0.02], fez: [-0.335, 0.13, 1.3] };   // (near enough the column to leave a metre's way past the trunks)
 const onShow = ([x, z, y = 0]) => { const [cx, cz] = inWardrobe(SHOWPIECE.a, SHOWPIECE.r); const [s, c] = [Math.sin(SHOWPIECE.turn), Math.cos(SHOWPIECE.turn)]; return [cx + x * c + z * s, LEVEL + SHOWPIECE.tall + y, cz - x * s + z * c]; };
 // The rail of five outfits to try on, standing free beside the mirror: its middle at angle `a`
 // round the room and `r` out, `long` metres along.
