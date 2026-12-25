@@ -12,6 +12,7 @@ import { morningView } from './laundry-morning.js';
 import { clock } from './orbits.js';
 import { pockets, stains } from './laundry-pockets.js';
 import { CLOTH, cloth, clothes, scarf, sheet, thrown, garment, legs, sock, longScarf } from './laundry-cloth.js';
+import { haberdashery, drumBoard, weather, notices, sockBoard, tools, ironShelf, drain, airer } from './laundry-walls.js';
 import {
   TAU, V, surface, sweep, lathe, facing, cut, rounded, block, outline, soften, seenHeap, standing, blotch, PRINT, print, prints, grain, sandstone, bricks, weave, suds, embers,
   leaning, COURSE, glazedBrick, herring, FLAG, flags, encaustic, patina, chequer,
@@ -253,8 +254,20 @@ export function build(ctx) {
     for (const [k, x] of [AISLES[1], AISLES[4]].entries()) { buttress(x, HALL.z1, 0, 1, k + 20); buttress(x, HALL.z0, 0, -1, k + 30); }
     SHAFTS.forEach(([x, z], k) => {
       const w = (n) => (scatter(k * 3 + n) - 0.5) * 0.05;
-      put(limb, grown([[x, D - 0.06, z], [x + w(1), D + 0.7, z + w(2)], [x + w(3), D + 1.5, z + w(4)], [x + w(3) * 0.4, HALL.spring + 0.05, z + w(4) * 0.4], [x, HALL.spring + 0.62, z]], (u) => 0.158 + 0.15 * Math.max(0, 1 - u * 4.6) ** 2 + 0.04 * Math.exp(-(((u - 0.76) / 0.13) ** 2)) - 0.11 * Math.max(0, (u - 0.8) / 0.2), { segs: 8, sides: 10, seed: k * 1.7, roughen: 0.85 }));
+      put(limb, grown([[x, D - 0.06, z], [x + w(1), D + 0.7, z + w(2)], [x + w(3), D + 1.5, z + w(4)], [x + w(3) * 0.4, HALL.spring + 0.05, z + w(4) * 0.4], [x, HALL.spring + 0.62, z]], (u) => 0.158 + 0.15 * Math.max(0, 1 - u * 4.6) ** 2 + 0.04 * Math.exp(-(((u - 0.76) / 0.13) ** 2)) - 0.11 * Math.max(0, (u - 0.8) / 0.2), { segs: 20, sides: 20, seed: k * 1.7, roughen: 1.15 }));
       dusk.put(x, z, 1.5, 1.5);
+      // It branches where it meets the vault, and runs out over the webs.
+      const [ax, az] = [x < 0 ? (x < -4 ? 1.3 : 1.4) : (x < 1 ? 1.3 : 1.25), 1.5];
+      for (let b = 0; b < 4; b += 1) {
+        const [dx, dz] = [[1, 0.42], [-0.42, 1], [-1, -0.42], [0.42, -1]][b].map((q, i) => q * (scatter(k * 5 + b) * 0.14 + 0.93) * (i && k % 2 ? -1 : 1));
+        const at = (q) => [x + dx * ax * q, HALL.spring + RISE * ARC(1 - q * Math.max(Math.abs(dx), Math.abs(dz))) - 0.03, z + dz * az * q];
+        if (x === AISLES[1] && z === BAYS[1] && dx > 0) continue;             // the stair comes down there
+        put(limb, grown([[x + dx * 0.03, HALL.spring - 0.32, z + dz * 0.03], [x + dx * 0.13, HALL.spring + 0.12, z + dz * 0.13], at(0.12), at(0.24), at(0.4), at(0.56)], (v) => 0.075 - 0.058 * v, { segs: 9, sides: 6, seed: k + b * 3.1 }));
+      }
+      if (k % 3 === 1) {                                                      // a band with hooks, and the bag of pegs
+        put(brass, lathe([[0.19, 0], [0.206, 0.006], [0.206, 0.05], [0.19, 0.056]], 30), [x + w(3) * 0.9, D + 1.72, z + w(4) * 0.9]);
+        for (let q = 0; q < 5; q += 1) { const a = (q / 5) * TAU + k; put(brass, sweep([[Math.sin(a) * 0.2, 0.02, Math.cos(a) * 0.2], [Math.sin(a) * 0.235, -0.01, Math.cos(a) * 0.235], [Math.sin(a) * 0.245, 0.035, Math.cos(a) * 0.245]], 0.007, { bend: 0.02 }), [x + w(3) * 0.9, D + 1.72, z + w(4) * 0.9]); }
+      }
     });
     for (const z of [-6, -9, -12]) for (const s of [-1, 1]) inset(s < 0 ? HALL.x0 + 0.004 : HALL.x1 - 0.004, -1.5, z, [-s, 0, 0], 0.9);
     for (const x of [-5.75, -3.2, 2.2, 4.75]) inset(x, -1.5, HALL.z1 + 0.004, [0, 0, 1], 0.9);
@@ -296,6 +309,7 @@ export function build(ctx) {
       [r, 1.3, -4.1, 1.3, 1.6, -1], [r, 3.4, -4.2, 1.2, 3.4, -1], [l, 2.6, -3.7, 1.8, 2.6, 1],
       [1.5, 1.1, d, 2.0, 2.7, 2], [0, 2.4, d, 2.3, 0.9, 2], [0.95, 2.0, d, 0.5, 0.7, 2],
       [hl, -1.93, -5.4, 11, 0.9, 1], [hl, -3.7, -5.4, 11, 1.2, 1], [hr, -3.9, -3.1, 6, 1.6, -1], [hr, -3.35, -3.2, 5.4, 0.5, -1], [hr, -4.4, -7.2, 2.6, 1.8, -1], [hr, -3.2, -7.2, 2.5, 0.8, -1], [hr, -2.9, -7.2, 2.5, 0.6, -1],
+      [hr, -3.4, -9.15, 2.3, 2.0, -1], [hr, -2.7, -3.05, 2.7, 1.5, -1], [-3.1, -3.25, hb, 2.1, 2.3, 0], [2.55, -3.35, hb, 2.0, 1.2, 0], [l, 1.35, -3.45, 2.1, 1.7, 1], [hl, -2.6, -5.8, 9.5, 1.3, 1],
       [-0.5, -3.4, hb, 5.2, 4.2, 0], [-5.78, -3.9, hb, 2.7, 3.2, 0], [3.6, -4.4, hb, 5, 2.0, 0], [-0.4, -3.9, HALL.z0 - 0.012, 2.6, 3.2, 2],
     ]) pile.put(gloom, new THREE.PlaneGeometry(a, b), [x, y, z], [0, (turn * Math.PI) / 2, 0]);
   }
@@ -843,9 +857,9 @@ export function build(ctx) {
       const map = cloth(name);
       const turn = [0, (scatter(k * 11 + y) - 0.5) * 0.1, 0];
       const at = [x + (scatter(k + y) - 0.5) * 0.02, up, z + (scatter(k * 7 + x) - 0.5) * 0.02];
-      const layers = 2;
+      const layers = plain ? 2 : 3;
       const line = [];                                                       // front to back over the top, the folds of its edge drawn as rolls
-      for (let i = 0; i <= layers * 2; i += 1) line.push([d / 2 - (i % 2 ? 0 : 0.014), (i / (layers * 2)) * thick]);
+      for (let i = 0; i <= layers * 2; i += 1) line.push([d / 2 - (i % 2 ? 0 : 0.021) - 0.004 * scatter(i + k * 5), (i / (layers * 2)) * thick]);
       line.push([-d / 2, thick - 0.002]);
       if (nu === 3) line.push([-d / 2, 0.002]);
       // Its edges turn over softly: the shading goes round where the top meets the ends.
@@ -965,11 +979,12 @@ export function build(ctx) {
     u(wood, sweep([[0.52, 0.014, 0.25], [-0.09, 0.99, -0.04]], 0.014));                      // the stick across its rim
   }
   // A flat iron standing at (x, y, z).
-  function irons(p, x, y, z, turn) {
+  function irons(p, x, y, z, turn, size = 1, metal = iron) {
     const s = standing(p, [x, y, z], turn);
+    s.base.scale(V(size, size, size));
     const sole = new THREE.Shape();
     sole.moveTo(-0.055, -0.08).lineTo(0.055, -0.08).lineTo(0.055, 0).bezierCurveTo(0.05, 0.06, 0.02, 0.1, 0, 0.115).bezierCurveTo(-0.02, 0.1, -0.05, 0.06, -0.055, 0).closePath();
-    s(iron, soften(cut(sole, 0.05, 0.008, { curve: 4 })), [0, 0.03, 0], [-Math.PI / 2, 0, 0]);
+    s(metal, soften(cut(sole, 0.05, 0.008, { curve: 4 })), [0, 0.03, 0], [-Math.PI / 2, 0, 0]);
     s(iron, sweep([[0, 0.05, 0.06], [0, 0.125, 0.06], [0, 0.125, -0.06], [0, 0.05, -0.06]], 0.008, { bend: 0.03 }));
     s(wood, facing([[0.009, -0.05], [0.017, -0.04], [0.021, 0], [0.017, 0.04], [0.009, 0.05]], 14), [0, 0.125, 0]);
   }
@@ -1207,6 +1222,32 @@ export function build(ctx) {
   pile.seenFrom(EYES);
   const lines = strung();
   lamps();
+  // The walls' own things (laundry-walls.js).
+  const stuffs = { brass, copper, pipe, steel, iron, wood, dark, cast, rope, stone, milk, green, linen };
+  // Where ribs come to the back wall behind the drum with no coral to run down it, a carved corbel takes them.
+  for (const x of [AISLES[2], AISLES[3]]) { put(stone, lathe([[0.001, -0.5], [0.035, -0.49], [0.05, -0.44], [0.035, -0.4], [0.07, -0.34], [0.13, -0.2], [0.15, -0.1], [0.2, -0.05], [0.21, 0.02], [0.18, 0.05], [0.24, 0.1], [0.25, 0.17], [0.001, 0.18]], 24), [x, HALL.spring - 0.02, HALL.z1 + 0.02]); for (let k = 0; k < 5; k += 1) { const a = (k / 4 - 0.5) * 2.2; put(stone, new THREE.SphereGeometry(0.035, 9, 6), [x + Math.sin(a) * 0.15, HALL.spring - 0.18, HALL.z1 + 0.02 + Math.cos(a) * 0.15], [0, a, 0], [0.8, 2.1, 0.7]); } }
+  const hangs = (made, at, turn, phase) => hang(fabric, made, at, turn, phase);
+  pile.seenFrom(below(-5.4, 5.6, -0.9, -13.1, true));
+  const row = tools(pile, stuffs, HALL.x0, D + 2.58, 0);
+  row.rail(1.55, 2.95, 0);
+  row.rail(3.32, 4.24, 6);
+  row.rail(5.12, 6.52, 9);
+  row.rail(8.72, 10.12, 14);
+  pile.seenFrom(below(-6.6, 5.6, -0.9, -12.9));
+  ironShelf(pile, stuffs, [2.55, D + 1.52, HALL.z1], 0, irons);
+  for (const [x, z, r] of [[-0.5, -5.55, 0.26], [2.75, -5.9, 0.2], [-3.3, -11.7, 0.22]]) drain(pile, stuffs, x, D + 0.004, z, r);
+  airer(pile, stuffs, hangs, [-3.2, D + 2.62, -9.0], 1.62, 0);
+  pile.seenFrom(EYES);
+  haberdashery(room, [HALL.x1 - 0.004, D + 1.0, -9.15], -Math.PI / 2);
+  sockBoard(room, [HALL.x1 - 0.004, D + 1.86, -3.08], -Math.PI / 2, hangs);
+  drumBoard(room, [-3.1, D + 1.02, HALL.z1 + 0.004], 0, light.uniforms.breath);
+  weather(room, [WELL.x0 + 0.004, 0.86, -3.46], Math.PI / 2);
+  notices(room, [
+    { at: [2.3, D + 1.95, HALL.z0 - 0.004], turn: Math.PI, w: 0.82, h: 0.34, ground: '#EDE3C8', ink: '#1E3A6A', words: 'EMPTY ALL POCKETS|planets especially' },
+    { at: [HALL.x0 + 0.004, D + 1.85, -11.5], turn: Math.PI / 2, w: 0.76, h: 0.36, ground: '#1E4A3A', ink: '#EFE4C4', words: 'WOOL IS NOT BOILED|He knows why' },
+    { at: [HALL.x1 - 0.004, D + 1.8, -11.9], turn: -Math.PI / 2, w: 0.8, h: 0.36, ground: '#8E2018', ink: '#F4E8CC', words: 'DRY CLEAN ONLY|is an opinion' },
+    { at: [4.62, D + 1.85, HALL.z1 + 0.004], turn: 0, w: 0.84, h: 0.34, ground: '#EDE3C8', ink: '#8E2018', words: 'TAKE THE SHIRT OFF FIRST|This has come up' },
+  ]);
 
   pile.done();
   dusk.done();

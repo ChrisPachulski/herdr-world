@@ -1235,9 +1235,10 @@ test('whoever makes for the way out of a room behind a sonic door is not caught 
 
 // The greenhouse's rock, its water, what grows by them and its glass cloches have more; so have the boot
 // cupboard's great boot and stair, the glass way's ironwork, the art gallery's carving, the observatory's
-// instruments, drawers and plates and the squash court's bench, lockers, vine and rails.
-const MOST = { greenhouse: 150000, kitchen: 150000, glass: 170000, art: 185000, observatory: 205000, squash: 240000 };
-test('each room behind a sonic door has at most 130,000 triangles, six of them more', async () => {
+// instruments, drawers and plates, the squash court's bench, lockers, vine and rails, and the four rooms
+// whose walls, cases and boards are made in the round from floor to vault.
+const MOST = { greenhouse: 150000, kitchen: 150000, glass: 170000, art: 185000, observatory: 205000, squash: 240000, laundry: 180000, sickbay: 215000, bathroom: 230000, reconfiguration: 275000 };
+test('each room behind a sonic door has at most 130,000 triangles, the ten that are given more no more than that', async () => {
   const spec = (await import('../tardis.js')).default;
   const inner = spec.interior.build(new THREE.Scene());
   for (const id of Object.keys(CLOSETS)) {
