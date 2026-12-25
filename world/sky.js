@@ -15,13 +15,13 @@
 // the sky's frame and turns all of it with the stars.
 import { THREE, canvasTex } from '../storyboard/rig.js';
 import { paintWorld } from './systems.js';
-import { TAU, lightOf, gasMaterial, groundMaterial, rockMaterial, ringGeometry, ringMaterial, ringTexture, seeded, sunGlow } from './heavens.js';
+import { TAU, lightOf, gasMaterial, groundMaterial, rockMaterial, ringGeometry, ringMaterial, ringTexture, seeded, sunGlow, cometTail } from './heavens.js';
 
 export const HOME = 3.6;                            // the giant's distance from the sun, in AU
 const SUN_HIDES = Math.cos((2.5 * Math.PI) / 180);  // a world farther than the sun and this close to it is lost in its glare
 const FAR = 3050;                                   // how far off the worlds are drawn: inside the sun's glow and the stars, beyond the giant's moons
 const DISC = 0.0022;                                // the angle (radians) under which a world shows as a disc rather than a point
-export const BELT = { from: 2.05, to: 3.0, rocks: 1400 };
+export const BELT = { from: 2.05, to: 3.0, rocks: 2600 };
 export const SUN_NAME = 'LANTERN';
 
 // The worlds, inner to outer: `a` the orbit's radius (AU), `seen` the radius the world is drawn
@@ -139,12 +139,12 @@ export function buildNeighbours(scene, { frame, year }) {
   const beltAt = new Float32Array(rocks.length * 3);
   const beltColour = new Float32Array(rocks.length * 3);
   rocks.forEach((rock, i) => {
-    const k = 0.35 + 0.65 * rock.big + 0.15 * rand();
+    const k = 0.16 + 0.8 * rock.big + 0.12 * rand();   // most of it dust, a few rocks bright enough to pick out
     beltColour.set([0.85 * k, 0.78 * k, 0.68 * k], i * 3);
   });
   beltGeometry.setAttribute('position', new THREE.BufferAttribute(beltAt, 3));
   beltGeometry.setAttribute('color', new THREE.BufferAttribute(beltColour, 3));
-  const belt = new THREE.Points(beltGeometry, new THREE.PointsMaterial({ map: softDot(), size: 2.6, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false }));
+  const belt = new THREE.Points(beltGeometry, new THREE.PointsMaterial({ map: softDot(), size: 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false }));
   belt.frustumCulled = false;
   belt.renderOrder = -9;
   group.add(belt);
@@ -160,13 +160,8 @@ export function buildNeighbours(scene, { frame, year }) {
 
   // A comet on its long orbit; its tail points away from the sun and grows as it comes in.
   const cometHead = point('#E8F6FF', 5);
-  const TAIL = 48;
-  const tail = Array.from({ length: TAIL }, (_, i) => {
-    const sprite = point(i < TAIL / 3 ? '#DFF2FF' : '#9CC8FF', 16 - (i * 9) / TAIL);
-    sprite.material.opacity = 0.4 * (1 - i / TAIL) ** 1.4;
-    group.add(sprite);
-    return sprite;
-  });
+  const tail = cometTail();
+  group.add(tail.mesh);
   cometHead.name = 'comet';
   group.add(cometHead);
 
@@ -252,15 +247,15 @@ export function buildNeighbours(scene, { frame, year }) {
     halo.position.copy(twin.position);
     // The comet and its tail, the tail reaching away from the sun.
     const c = helio(COMET, seconds, year);
-    const long = 0.0184 / Math.hypot(...c);          // the nearer the sun, the longer
+    const near = 1 / Math.hypot(...c);               // the nearer the sun, the longer its tail and the brighter
+    const long = 1.3 * near * near;
     const cv = [c[0] - home[0], c[1] - home[1], c[2] - home[2]];
     look(cv, dir);
     cometHead.position.copy(dir).multiplyScalar(FAR - 5);
-    tail.forEach((sprite, i) => {
-      const k = 1 + (i + 1) * long;
-      look([c[0] * k - home[0], c[1] * k - home[1], c[2] * k - home[2]], dir);
-      sprite.position.copy(dir).multiplyScalar(FAR - 5);
-    });
+    tail.lay((share, into) => {
+      const out = 1 + share * long;
+      look([c[0] * out - home[0], c[1] * out - home[1], c[2] * out - home[2]], into).multiplyScalar(FAR - 5);
+    }, FAR * 0.075 * Math.min(1.2, near), Math.min(1.2, 0.25 + near));
     // A meteor in each window of 11 seconds that has one, at a place and slant of its own.
     const slot = Math.floor(seconds / 11);
     const r = seeded(slot * 7 + 3);

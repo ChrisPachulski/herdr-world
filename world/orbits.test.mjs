@@ -122,6 +122,25 @@ test('the worlds and the comet go round the sun as Kepler has it', () => {
 const seeds = Array.from({ length: 300 }, (_, i) => `studio/space ${i}`);
 const apart = (a, b) => new THREE.Vector3(...a).angleTo(new THREE.Vector3(...b)) * DEG;
 
+test("the comet's tail is one length of light that streams from the sun, longer close in than far out", () => {
+  const { scene, place, see } = hangar();
+  const period = 10800 * (COMET.a / HOME) ** 1.5;
+  const long = [];
+  for (let t = 0; t < period; t += period / 40) {
+    place(t);
+    const { position, uv } = scene.getObjectByName('comet tail').geometry.attributes;
+    const middle = (i) => new THREE.Vector3().fromBufferAttribute(position, i).add(new THREE.Vector3().fromBufferAttribute(position, i + 1)).multiplyScalar(0.5).sub(FROM).normalize();
+    const [sun, head, end] = [see('sun').normalize(), middle(0), middle(position.count - 2)];
+    assert.equal(uv.getY(position.count - 1), 1);
+    assert.ok(head.angleTo(see('comet')) * DEG < 0.2, 'the tail starts at the head');
+    const out = head.clone().sub(sun).projectOnPlane(head), tail = end.clone().sub(head).projectOnPlane(head);
+    if (head.angleTo(end) * DEG > 0.5 && head.angleTo(sun) * DEG > 3) assert.ok(out.angleTo(tail) * DEG < 25, `the tail leans ${(out.angleTo(tail) * DEG).toFixed(0)} degrees from the line away from the sun at ${t.toFixed(0)} s`);
+    long.push([Math.hypot(...helio(COMET, START + t, 10800)), head.angleTo(end)]);
+  }
+  long.sort((a, b) => a[0] - b[0]);
+  assert.ok(long[0][1] > 2.5 * long.at(-1)[1], 'the tail at its closest is longer than at its farthest');
+});
+
 test('in every system the suns, the far worlds and the comet go round, from where the system says they hang', () => {
   for (const seed of seeds) {
     const system = systemOf(seed);
