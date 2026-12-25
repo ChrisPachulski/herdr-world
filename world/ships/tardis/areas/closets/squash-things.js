@@ -13,7 +13,7 @@ const screw = (F, m, x, y, z, r = 0.006) => F.turned(m, [[r, 0], [r * 0.8, r * 0
 // One racket, its throat at the origin, its head up along y, its face toward z. `k`: a, b half its head's width and
 // height, shaft its length, wood, gut, grip what it is made of, fork how far its throat is split, bound whether it is whipped with thread.
 export function racketOf(F, m, k) {
-  const n = 40, up = 0.035 + k.b;
+  const n = k.sides ?? 40, up = 0.035 + k.b;
   const rim = (grow, z, from = 0, to = TAU, count = n) => Array.from({ length: count }, (_, j) => { const a = from + ((to - from) * j) / (to - from >= TAU ? count : count - 1); return [Math.cos(a) * k.a * grow * (1 + (k.skew ?? 0) * Math.sin(a)), up + Math.sin(a) * k.b * grow, z]; });
   F.bent(m[k.wood], rim(1, 0), k.r, n, true, 8);
   if (!k.fork) {
@@ -33,7 +33,7 @@ export function racketOf(F, m, k) {
   // Its grip: a strip of leather wound up it from the butt, tucked under a collar.
   F.turned(m[k.grip], [[0, -0.21], [0.0175, -0.209], [0.0195, -0.202], [0.0185, -0.192], [0.0148, -0.186], [0.0142, -0.05], [0.0125, 0]], [0, foot + 0.02, 0]);
   const turns = 9;
-  F.bent(m[k.grip], Array.from({ length: turns * 7 + 1 }, (_, j) => { const a = (j / 7) * TAU; return [Math.cos(a) * 0.0143, foot - 0.164 + (j / (turns * 7)) * 0.168, Math.sin(a) * 0.0143]; }), 0.0021, turns * 8, false, 4);
+  if (n > 30) F.bent(m[k.grip], Array.from({ length: turns * 7 + 1 }, (_, j) => { const a = (j / 7) * TAU; return [Math.cos(a) * 0.0143, foot - 0.164 + (j / (turns * 7)) * 0.168, Math.sin(a) * 0.0143]; }), 0.0021, turns * 8, false, 3);
   F.turned(m[k.collar ?? 'black'], [[0.0138, 0], [0.0152, 0.003], [0.0152, 0.01], [0.012, 0.014]], [0, foot + 0.016, 0]);
 }
 
@@ -107,11 +107,11 @@ export function pictureLamp(F, m, bulb, x, y, z, out = 0.26) {
 export function radiator(F, m, n = 11, high = 0.68) {
   const step = 0.074, long = n * step, deep = 0.17, foot = 0.1, z0 = deep / 2 + 0.055;
   const slot = (h) => { const s = new THREE.Shape(), a = deep / 2, r = 0.034; s.moveTo(-a + r, -h / 2); s.lineTo(a - r, -h / 2); s.absarc(a - r, 0, h / 2, -Math.PI / 2, Math.PI / 2); s.lineTo(-a + r, h / 2); s.absarc(-a + r, 0, h / 2, Math.PI / 2, Math.PI * 1.5); return s; };
-  const cap = new THREE.ExtrudeGeometry(slot(0.05), { depth: 0.026, bevelEnabled: true, bevelSize: 0.017, bevelThickness: 0.0215, bevelSegments: 3, curveSegments: 5 }).translate(0, 0, -0.013).rotateY(Math.PI / 2);
+  const cap = new THREE.ExtrudeGeometry(slot(0.05), { depth: 0.026, bevelEnabled: true, bevelSize: 0.017, bevelThickness: 0.0215, bevelSegments: 2, curveSegments: 4 }).translate(0, 0, -0.013).rotateY(Math.PI / 2);
   for (let k = 0; k < n; k += 1) {
     const x = (k - (n - 1) / 2) * step, end = k === 0 || k === n - 1;
     for (const y of [foot + 0.045, foot + high - 0.045]) F.put(m.cream, cap, [x, y, z0]);
-    for (const z of [-0.055, 0, 0.055]) F.turned(m.cream, [[0.027, 0], [0.0225, 0.02], [0.0205, 0.06], [0.0205, high - 0.21], [0.0225, high - 0.17], [0.027, high - 0.15]], [x, foot + 0.075, z0 + z], undefined, 10);
+    for (const z of end ? [-0.055, 0, 0.055] : [-0.055, 0.055]) F.turned(m.cream, [[0.027, 0], [0.0205, 0.04], [0.0205, high - 0.19], [0.027, high - 0.15]], [x, foot + 0.075, z0 + z], undefined, 10);
     // A leaf of ornament cast on each face, half lost under paint.
     F.put(m.cream, new THREE.SphereGeometry(1, 8, 6), [x, foot + high * 0.52, z0 + 0.074], [0, 0, 0], [0.008, 0.05, 0.006]);
     if (end) { F.turned(m.cream, [[0.027, 0], [0.018, 0.02], [0.016, 0.07], [0.022, 0.1]], [x, 0, z0 - 0.045], undefined, 14); F.turned(m.cream, [[0.027, 0], [0.018, 0.02], [0.016, 0.07], [0.022, 0.1]], [x, 0, z0 + 0.045], undefined, 14); }

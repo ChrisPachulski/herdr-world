@@ -148,7 +148,7 @@ export const tallyPicture = () => canvasTex(512, 200, (pen, w, h) => {
   strokes(116, 118, 23);
 });
 // Plain old plaster to tile, for the walls no ball reaches.
-export const plainPicture = () => canvasTex(768, 768, (pen, w, h) => plaster(pen, w, h, 9, { px: w / 3, foot: false, marks: 0 }));
+export const plainPicture = (plain) => canvasTex(plain ? 768 : 384, plain ? 768 : 384, (pen, w, h) => plaster(pen, w, h, 9, { px: w / 3, foot: false, marks: 0 }));
 
 // Soft shade worked into a picture already drawn: `shapes` are triangles [u, v, u, v, u, v], from its upper
 // left corner, laid down together as one, blurred `blur` of its dots and `dark` at their middle.
@@ -172,7 +172,7 @@ export const castOn = (texture, shapes, blur, dark) => {
 };
 
 // Boughs of long silver leaves, seen from under: their colour, and how much light they stop.
-export const leafPicture = (plain) => canvasTex(plain ? 512 : 640, plain ? 512 : 640, (pen, w, h) => {
+export const leafPicture = (plain) => canvasTex(512, 512, (pen, w, h) => {
   pen.clearRect(0, 0, w, h);
   pen.scale(w / 1024, h / 1024);
   pen.lineCap = 'round';
@@ -265,7 +265,7 @@ export const redPicture = () => canvasTex(1024, 256, (pen, w, h) => {
 // Three sheets of the tin, 0.69 m of it each: oxblood paint, knocked through to primer and bright metal along the seams and
 // wherever a ball has struck, rust run down from the screws, wax and grime along the foot.
 export const tinPicture = () => {
-  const texture = canvasTex(1536, 288, (pen, w, h) => {
+  const texture = scaled(1536, 288, 0.7, (pen, w, h) => {
     const g = pen.createLinearGradient(0, 0, 0, h);
     for (const [at, ink] of [[0, '#8E2A1C'], [0.5, '#7C2218'], [1, '#54170F']]) g.addColorStop(at, ink);
     pen.fillStyle = g;
@@ -338,7 +338,7 @@ export const bumpPicture = () => {
 // Past winners in gold leaf on japanned green, large enough to be read from across the well. The top eighth is the word that
 // goes over them, the rest the names, a dotted rule from each to what was said of it.
 const HONOURS = [['1599', 'W. Shakespeare', 'on appeal'], ['1666', 'not played', 'fire'], ['1889', 'V. van Gogh', 'by starlight'], ['1926', 'Mrs. A. Christie', 'then lost'], ['1936', 'walk over', 'nobody came'], ['1969', 'walk over', 'all were out'], ['2005', 'R. Tyler', ''], ['2007', 'Dr. M. Jones', ''], ['2008', 'D. Noble', 'and how'], ['5000', 'K9', 'kept the ball'], ['51st C.', 'Capt. Harkness', 'struck off']];
-export const honoursPicture = () => scaled(1792, 1216, 0.75, (pen, w, h) => {
+export const honoursPicture = () => scaled(1792, 1216, 0.58, (pen, w, h) => {
   const top = 156;
   pen.fillStyle = '#0C1F19';
   pen.fillRect(0, 0, w, h);
@@ -428,7 +428,7 @@ export const armsPicture = () => canvasTex(512, 600, (pen, w, h) => {
 });
 
 // The club's banner: teal cloth woven with circles, gold down both sides, a ball and two rackets at its middle.
-export const bannerPicture = () => scaled(512, 1536, 0.625, (pen, w, h) => {
+export const bannerPicture = () => scaled(512, 1536, 0.42, (pen, w, h) => {
   pen.fillStyle = '#0D3A3A';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 40; k += 1) { const x = ((k % 4) + 0.5 + (Math.floor(k / 4) % 2) * 0.5) * (w / 4), y = (Math.floor(k / 4) + 0.5) * (h / 10); pen.strokeStyle = rgb(60, 130, 120, 0.32); pen.lineWidth = 3; for (const r of [44, 26, 8]) { pen.beginPath(); pen.arc(x, y, r, 0, TAU); pen.stroke(); } }
@@ -447,6 +447,24 @@ export const bannerPicture = () => scaled(512, 1536, 0.625, (pen, w, h) => {
 });
 
 // The mat at the steps' foot, lettered in its own pile.
+// The plate over a dog's bed.
+export const houndPicture = () => canvasTex(320, 160, (pen, w, h) => {
+  pen.fillStyle = '#EDE3CC';
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = '#1D4A38';
+  pen.lineWidth = 7;
+  pen.strokeRect(9, 9, w - 18, h - 18);
+  pen.fillStyle = '#1D4A38';
+  pen.textAlign = 'center';
+  pen.font = 'bold 84px Georgia, serif';
+  pen.fillText('K9', w / 2, 88);
+  pen.fillStyle = '#8E2A1C';
+  pen.font = 'bold 27px Georgia, serif';
+  pen.fillText('HE KEEPS THE BALL', w / 2, 131);
+  // Struck off at two corners, and rust run down from its screws.
+  for (const [x, y, r] of [[8, 150, 15], [312, 12, 11], [170, 158, 7]]) { pen.fillStyle = '#4A2C18'; pen.beginPath(); for (let k = 0; k < 9; k += 1) { const a = (k / 9) * TAU, d = r * (0.7 + 0.5 * scatter(k * 3.1 + x)); pen.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } pen.fill(); }
+  for (const x of [24, w - 24]) { const g = pen.createLinearGradient(0, 22, 0, 76); g.addColorStop(0, 'rgba(120,64,24,0.6)'); g.addColorStop(1, 'rgba(120,64,24,0)'); pen.fillStyle = g; pen.fillRect(x - 3, 24, 6, 52); pen.fillStyle = '#5C4630'; pen.beginPath(); pen.arc(x, 24, 5, 0, TAU); pen.fill(); }
+});
 export const matPicture = () => canvasTex(880, 336, (pen, w, h) => {
   pen.fillStyle = '#6E5232';
   pen.fillRect(0, 0, w, h);
@@ -463,7 +481,7 @@ export const matPicture = () => canvasTex(880, 336, (pen, w, h) => {
 });
 
 // The marker's board, seen from the court: two names over their numbers; and its brass numerals in a strip.
-export const boardPicture = () => canvasTex(1024, 384, (pen, w, h) => {
+export const boardPicture = () => scaled(1024, 384, 0.7, (pen, w, h) => {
   pen.fillStyle = '#14211A';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 60; k += 1) {
@@ -561,7 +579,7 @@ const farOff = (across, down) => {
   pen.putImageData(image, 0, 0);
   return small;
 };
-export const farPicture = () => scaled(2048, 1024, 0.875, (pen, w, h) => {
+export const farPicture = () => scaled(2048, 1024, 0.65, (pen, w, h) => {
   pen.clearRect(0, 0, w, h);
   const H = 512, level = 330;
   pen.imageSmoothingQuality = 'high';
@@ -1015,7 +1033,7 @@ export const noticePicture = () => canvasTex(480, 336, (pen, w, h) => {
 });
 
 // A passage of the ship's, seen in where a locker's back should be.
-export const deepPicture = () => canvasTex(512, 720, (pen, w, h) => {
+export const deepPicture = () => scaled(512, 720, 0.75, (pen, w, h) => {
   const cx = w / 2, cy = h * 0.47, far = 0.07;
   const corner = (sx, sy, s) => [cx + (sx * w * s) / 2, cy + (sy > 0 ? h - cy : cy) * sy * s];
   const face = (a, b, near, deep) => {

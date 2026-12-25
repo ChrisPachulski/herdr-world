@@ -9,10 +9,11 @@ import { THREE, std, basic, canvasTex, lighting, panel, tiling, vista, heap, sca
 import { metal, leather, bone } from '../../worn.js';
 import { TAU, FACE, roundel } from '../../kit.js';
 import { loadProp, placed } from '../../props/props.js';
-import { rgb, frontPicture, sidePicture, plainPicture, tallyPicture, redPicture, tinPicture, leafPicture, stringsPicture, towelPicture, bumpPicture, honoursPicture, armsPicture, bannerPicture, matPicture, longPicture, mottoPicture, ballsPicture, labelsPicture, boardPicture, numeralPicture, farPicture, photoPicture, rulesPicture, noticePicture, deepPicture, rugPicture, planPicture, scarfPicture, castOn } from './squash-pictures.js';
+import { rgb, frontPicture, sidePicture, plainPicture, tallyPicture, redPicture, tinPicture, leafPicture, stringsPicture, towelPicture, bumpPicture, honoursPicture, armsPicture, bannerPicture, matPicture, houndPicture, longPicture, mottoPicture, ballsPicture, labelsPicture, boardPicture, numeralPicture, farPicture, photoPicture, rulesPicture, noticePicture, deepPicture, rugPicture, planPicture, scarfPicture, castOn } from './squash-pictures.js';
 import { plasters, oakPicture, boardsPicture, mapleStrips, maplePicture, brickPicture } from './squash-surfaces.js';
 import { racketOf, honours, pictureLamp, radiator, bench, lockerDoor, umbrella, ballBag, holdall, vine, voussoirs, quoins, banner } from './squash-things.js';
 import { tufted, pileOf, overcast, fringed } from '../fireside.js';
+import { finishes } from '../halls/light.js';
 import { CASE, cupsCase } from './squash-cups.js';
 import { stock } from '../../books.js';
 import { shineOn } from '../../self.js';
@@ -587,6 +588,7 @@ export function build(ctx) {
         { at: at3(-5.3, -1.85, 3.9), color: '#FFC27A', power: 1.1, reach: 1.25 }, { at: at3(-5.3, -2.62, 6.6), color: '#FFC27A', power: 1.05, reach: 1.25 },
         { at: at3(-5.22, -1.0, 1.42), color: '#FFC27A', power: 0.9, reach: 1.1 }, { at: at3(-3.0, -2.6, 5.4), color: '#FFB878', power: 0.45, reach: 2.4 },
         { at: at3(-4.4, -3.6, 9.2), color: '#FFB468', power: 0.5, reach: 1.7 },
+        { at: at3(-4.64, GROUND + 1.14, 3.13), color: '#FFCB84', power: 3.4, reach: 0.85 },   // in the hound's den under the stair
       ], sky: '#1E1916', bounce: '#1E130B', low: [LOW.x0, GROUND, -9.4], high: [BX + 0.05, LID, -HEAD],
     }),
     club: lighting(ctx, {
@@ -704,7 +706,7 @@ export function build(ctx) {
     if (glow) { m.emissive.set(glow); m.emissiveMap = strung; }
     return m;
   };
-  const plainMap = tiling(plainPicture(), 3);
+  const plainMap = tiling(plainPicture(plain), 3);
   const towelMap = towelPicture();
   const brickMap = brickPicture(false, plain), brickBump = brickPicture(true, plain);
   const oakBoards = tiling(maplePicture(plain), 2.28);
@@ -750,7 +752,39 @@ export function build(ctx) {
     drum: () => { const m = paint('#8E6840', { rough: 0.5, metal: 0.35, emissive: '#160C04' }); m.map = ctx.mats.panel.map ?? null; m.bumpMap = bump; m.bumpScale = 3; return gleam(glowed(m), 0.3); },
     crust: () => { const m = paint('#C0965A', { rough: 0.6, metal: 0.3, emissive: '#1C0E04' }); m.map = ctx.mats.panel.map ?? null; m.bumpMap = bump; m.bumpScale = 2.4; return m; },
     fins: () => { const m = paint('#FFFFFF', { rough: 0.36, metal: 0.35, emissive: '#6A4A24' }); m.map = m.bumpMap = m.emissiveMap = ctx.mats.fins.map; m.bumpScale = 2; return m; },
-    coral: () => { const m = paint('#FFF6EA', { rough: 0.9, emissive: '#5E5040' }); m.map = m.bumpMap = m.emissiveMap = ctx.mats.coral.map; m.bumpScale = 2; return bone(m, { relief: 1.6, grime: 0.6 }); },
+    // The ship's own coral, in the skin the corridors and the console room wear (halls/light.js): pores, stains and grain.
+    coral: () => {
+      const m = paint('#C9B28A', { rough: 0.84 }), still = { value: 0 }, skin = finishes({ time: still, surge: still, alarm: still, front: still }, plain).coral.uniforms;
+      m.vertexColors = true;
+      m.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, { coralWear: skin.wear, coralSlope: skin.slope, coralWorn: skin.worn, coralLeant: skin.leant });
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vCoral;').replace('#include <uv_vertex>', '#include <uv_vertex>\n  vCoral = uv;');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec2 vCoral;\nuniform sampler2D coralWear;\nuniform sampler2D coralSlope;\nuniform float coralWorn;\nuniform float coralLeant;')
+          .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 marks = mix(vec3(0.5, 1.0, 0.0), texture2D(coralWear, vCoral).rgb, coralWorn);
+  vec3 base = diffuseColor.rgb * (0.56 + 0.88 * marks.r);
+  base = mix(base, base * vec3(0.64, 0.48, 0.33), marks.b * 0.7);
+  base = mix(base * vec3(0.5, 0.38, 0.27), base, marks.g);
+  diffuseColor.rgb = base * mix(1.0, 0.8 + 0.4 * texture2D(coralWear, vCoral * 3.7).r, coralWorn);
+}`)
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * vec3(0.15, 0.115, 0.08);');
+        if (!plain) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  vec3 lean = mix(vec3(0.0, 0.0, 1.0), texture2D(coralSlope, vCoral).xyz * 2.0 - 1.0, coralLeant);
+  lean.xy *= 1.2 * (1.0 - smoothstep(0.004, 0.022, length(fwidth(vCoral))));
+  vec3 ex = -dFdx(vViewPosition), ey = -dFdy(vViewPosition);
+  vec2 sx = dFdx(vCoral), sy = dFdy(vCoral);
+  vec3 px = cross(ey, normal), py = cross(normal, ex);
+  vec3 across = px * sx.x + py * sy.x, along = px * sx.y + py * sy.y;
+  float fit = inversesqrt(max(max(dot(across, across), dot(along, along)), 1e-14));
+  normal = normalize((across * lean.x + along * lean.y) * fit + normal * max(lean.z, 0.25));
+}`);
+      };
+      m.customProgramCacheKey = () => 'ship coral';
+      return m;
+    },
     towel: () => { const m = paint('#FFFFFF', { rough: 0.95, side: THREE.DoubleSide, emissive: '#1A140C' }); m.map = m.bumpMap = towelMap; m.bumpScale = 1.5; return m; },
     scarf: () => { const m = paint('#FFFFFF', { rough: 0.95, side: THREE.DoubleSide, emissive: '#100A06' }); m.map = m.bumpMap = scarfPicture(); m.bumpScale = 1.5; return m; },
     straw: () => { const m = paint('#D8B878', { rough: 0.8, emissive: '#1C1206' }); m.bumpMap = strung; m.bumpScale = 2; return m; },
@@ -807,6 +841,7 @@ export function build(ctx) {
   // Lamps' glass, the roundels' lenses.
   const bulb = basic('#FFE9B8');
   bulb.color.multiplyScalar(1.7);
+  const ready = basic('#66FFB0');
   const frost = basic('#FFC988', { side: THREE.DoubleSide });
   const lens = basic('#FFFFFF');
   lens.map = canvasTex(256, 256, (pen, w, h) => {
@@ -1385,7 +1420,7 @@ ${lime ? `  {
     honours(F, G, lay(gleam(gilt, 0.25, false), 'gallery'));
     for (const x of [-0.62, 0.62]) pictureLamp(F, G, bulb, x, 1.93, 0.17);
     // In the break of its pediment two gilt rackets crossed, and the ball.
-    for (const s of [-1, 1]) racketOf(maker(pile, new THREE.Matrix4().makeRotationY(TOWARD.right).setPosition(...at3(WELL.x0 + 0.004, 0.2, 3.52)).multiply(new THREE.Matrix4().makeRotationZ(s * 0.62).setPosition(0, 2.08, 0.07 + s * 0.012)).multiply(new THREE.Matrix4().makeScale(0.8, 0.8, 0.8))), G, { a: 0.075, b: 0.095, shaft: 0.16, wood: 'brass', r: 0.0095, grip: 'brass', gut: 'gut', whip: 'brass', collar: 'brass' });
+    for (const s of [-1, 1]) racketOf(maker(pile, new THREE.Matrix4().makeRotationY(TOWARD.right).setPosition(...at3(WELL.x0 + 0.004, 0.2, 3.52)).multiply(new THREE.Matrix4().makeRotationZ(s * 0.62).setPosition(0, 2.08, 0.07 + s * 0.012)).multiply(new THREE.Matrix4().makeScale(0.8, 0.8, 0.8)), 0.003), G, { sides: 22, a: 0.075, b: 0.095, shaft: 0.16, wood: 'brass', r: 0.0095, grip: 'brass', gut: 'gut', whip: 'brass', collar: 'brass' });
     F.put(G.brass, globe(0.045, 0.0005), [0, 2.11, 0.115]);
     // Two cups that have been stood on its shelf and never moved again.
     for (const [x, k] of [[-1.225, 0.8], [1.225, 0.62]]) { F.turned(G.black, [[0.05, 0], [0.05, 0.03], [0.036, 0.04]].map(([r, y]) => [r * k, y * k]), [x, 0.128, 0.098]); F.turned(G.silver, [[0.034, 0.04], [0.014, 0.06], [0.01, 0.09], [0.02, 0.1], [0.045, 0.135], [0.058, 0.18], [0.057, 0.22], [0.064, 0.24], [0.055, 0.236], [0.05, 0.18], [0, 0.14]].map(([r, y]) => [r * k, y * k]), [x, 0.128, 0.098]); for (const s of [-1, 1]) F.bent(G.silver, [[0.055, 0.215], [0.088, 0.224], [0.092, 0.185], [0.05, 0.15]].map(([u, y]) => [x + s * u * k, 0.128 + y * k, 0.098]), 0.004 * k, 14, false, 7); }
@@ -1728,70 +1763,103 @@ ${lime ? `  {
   // Coral
   ///////////////
 
-  // A length of the ship's coral through [x, y, d] points, as the console room's struts are grown (coral.js): a
-  // bony section `from` [wide, deep] thinning `to` [wide, deep], fluted, knotted, turning `twist` times about on its
-  // way, flared at its foot by `flare`.
-  const grow = (m, points, from, to, { segs = 20, sides = 10, seed = 1, twist = 0.3, flare = 0, rough = 1, tip = 0 }) => {
-    const line = new THREE.CatmullRomCurve3(points.map(([x, y, d]) => new THREE.Vector3(x, y, -d))), frames = line.computeFrenetFrames(segs, false);
-    const position = [], uv = [], index = [], mid = new THREE.Vector3(), long = line.getLength() / 0.25;
-    const round = Math.max(1, Math.round((Math.PI * (from[0] + from[1] + to[0] + to[1])) / 2 / 0.25));
-    for (let i = 0; i <= segs; i += 1) {
-      const u = i / segs, n = frames.normals[i], b = frames.binormals[i], turn = seed + twist * TAU * u;
-      line.getPointAt(u, mid);
-      const swell = (1 + flare * (1 - u) ** 5) * (1 + rough * (0.12 * Math.sin(u * 13 + seed) + 0.07 * Math.sin(u * 31 + seed * 2) + 0.05 * Math.sin(u * 57 + seed * 3))) * (tip && u > 1 - tip ? Math.sqrt(Math.max(0.03, (1 - u) / tip)) : 1);
-      for (let j = 0; j <= sides; j += 1) {
-        const a = (j / sides) * TAU, k = swell * (1 + rough * (0.15 * Math.sin(a * 3 + u * 7 + seed) + 0.09 * Math.sin(a * 5 - u * 13 + seed * 2) + 0.12 * Math.exp(-((((u * 9 + seed) % 1) - 0.5) ** 2) / 0.01) * Math.max(0, Math.sin(a + seed))));
-        const p = Math.cos(a) * (from[0] + (to[0] - from[0]) * u) * k, q = Math.sin(a) * (from[1] + (to[1] - from[1]) * u) * k;
-        const x = p * Math.cos(turn) - q * Math.sin(turn), y = p * Math.sin(turn) + q * Math.cos(turn);
-        position.push(mid.x + x * n.x + y * b.x, mid.y + x * n.y + y * b.y, mid.z + x * n.z + y * b.z);
-        uv.push((j / sides) * round, u * long + seed);
+  // Lengths of the ship's coral through [x, y, d] points, as the console room's struts are grown (coral.js): each a
+  // section `from` [half its width, half its depth] thinning `to` another, drawn in long tendons that wind `twist` turns
+  // along it, lumped, knotted and scarred, spreading by `flare` where it roots and closing over its last `tip`.
+  const trunks = [], boughs = [], G0 = GROUND, fine = plain ? 0.62 : 1, S = (n) => Math.max(5, Math.round(n * fine));
+  const grow = (list, points, from, to, { segs = 20, sides = 10, seed = 1, twist = 0.3, flare = 0, rough = 1, tip = 0 } = {}) => {
+    const line = new THREE.CatmullRomCurve3(points.map(([x, y, d]) => new THREE.Vector3(x, y, -d)), false, 'centripetal'), long = line.getLength();
+    const girth = (u) => [0, 1].map((k) => (from[k] + (to[k] - from[k]) * u) * (tip && u > 1 - tip ? Math.sqrt(Math.max(0.02, (1 - u) / tip)) : 1));
+    const n = Math.max(6, Math.round(long / 0.12)), marks = Array.from({ length: n + 1 }, (_, k) => { const [w, h] = girth(k / n), p = line.getPointAt(k / n); return [p.x, p.y, p.z, (w + h) / 2, Math.min(w, h) * 0.7]; });
+    const limb = { line, long, girth, marks, segs: S(segs), sides: S(sides), seed, twist, flare, rough };
+    list.push(limb);
+    return limb;
+  };
+  const cast = (m, list, others, walls) => {
+    const at = { position: [], normal: [], uv: [], color: [] };
+    for (const limb of list) {
+      const { line, long, girth, segs, sides, seed, twist, flare, rough } = limb, [w0, h0] = girth(0.3), round = Math.max(1, Math.round(((w0 + h0) * Math.PI) / 0.9));
+      const near = others.filter((one) => one !== limb), side = new THREE.Vector3(1, 0, 0), up = new THREE.Vector3(), way = new THREE.Vector3(), mid = new THREE.Vector3();
+      const spots = [], opens = [], sunk = [];
+      for (let i = 0; i <= segs; i += 1) {
+        const u = i / segs, d = u * long, [w, h] = girth(u);
+        line.getPointAt(u, mid);
+        line.getTangentAt(u, way);
+        side.addScaledVector(way, -side.dot(way)).normalize();        // carried along, so it never spins at a bend
+        up.crossVectors(way, side);
+        const swell = (1 + flare * (Math.exp(-d / 0.1) + 0.5 * Math.exp(-d / 0.4))) * (1 + rough * (0.07 * Math.sin(d * 4.1 + seed) + 0.05 * Math.sin(d * 9.7 + seed * 2.3)));
+        spots.push([]); opens.push([]); sunk.push([]);
+        for (let j = 0; j < sides; j += 1) {
+          const a = (j / sides) * TAU, t = a + seed + twist * TAU * u, ridge = (v) => 1 - 2 * Math.abs(Math.sin(v)) ** 0.8;
+          const tendons = -0.12 * ridge(t * 1.5 + 0.35 * Math.sin(d * 2.1 + seed)) + 0.05 * Math.sin(t * 5 - d * 1.9 + seed * 2) - 0.07 * ridge(t * 3.5 + d * 1.1 + seed * 3) + 0.02 * Math.sin(t * 11 - d * 5.1);
+          const knot = 0.22 * Math.max(0, Math.sin(d * 3.1 + seed * 1.7) - 0.5) * Math.max(0, Math.cos(a - seed * 2.1 - d));
+          const scar = -0.13 * Math.exp(-(((d * 0.9 + seed * 0.37) % 1 - 0.5) ** 2) / 0.006) * Math.max(0, Math.cos(a - seed * 4.7)) ** 4;
+          const k = swell * (1 + rough * (tendons + knot + scar)), out = side.clone().multiplyScalar(Math.cos(a) * w).addScaledVector(up, Math.sin(a) * h), p = mid.clone().addScaledVector(out, k);
+          // Where it meets another the skin draws out to it, so the two run together, dark in the angle between.
+          let close = 9, inside = false;
+          for (const { marks } of near) for (const [x, y, z, r, core] of marks) { const l = Math.hypot(p.x - x, p.y - y, p.z - z); if (l - r < close) close = l - r; if (l < core) inside = true; }
+          const joined = Math.exp(-((close / (close > 0 ? 0.055 : 0.1)) ** 2));
+          p.addScaledVector(out.normalize(), Math.min(0.045, (w + h) * 0.22) * joined);
+          spots[i].push(p);
+          sunk[i].push(inside || walls(p));
+          opens[i].push(Math.min(1.08, Math.max(0.16, 0.8 + 1.5 * (tendons + scar) + 0.35 * knot)) * (1 - 0.42 * joined) * (0.5 + 0.5 * Math.min(1, Math.max(0, p.y - G0) / 0.22)));
+        }
+      }
+      const normals = spots.map((row, i) => row.map((_, j) => row[(j + 1) % sides].clone().sub(row[(j + sides - 1) % sides]).cross(spots[Math.min(segs, i + 1)][j].clone().sub(spots[Math.max(0, i - 1)][j])).normalize()));
+      const point = (i, j) => { const e = j % sides, o = opens[i][e]; at.position.push(...spots[i][e].toArray()); at.normal.push(...normals[i][e].toArray()); at.uv.push((j / sides) * round, (i / segs) * long / 0.9 + seed); at.color.push(o, o ** 1.1, o ** 1.25); };
+      for (let i = 0; i < segs; i += 1) for (let j = 0; j < sides; j += 1) {
+        const e = (j + 1) % sides;
+        if (sunk[i][j] && sunk[i][e] && sunk[i + 1][e] && sunk[i + 1][j]) continue;
+        point(i, j); point(i, j + 1); point(i + 1, j + 1);
+        point(i, j); point(i + 1, j + 1); point(i + 1, j);
       }
     }
-    for (let i = 0; i < segs; i += 1) for (let j = 0; j < sides; j += 1) { const a = i * (sides + 1) + j, b = a + sides + 1; index.push(a, a + 1, b, b, a + 1, b + 1); }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(index);
-    g.computeVertexNormals();
-    // The seam's two edges share one normal.
-    const nn = g.attributes.normal;
-    for (let i = 0; i <= segs; i += 1) {
-      const a = i * (sides + 1), b = a + sides, nx = nn.getX(a) + nn.getX(b), ny = nn.getY(a) + nn.getY(b), nz = nn.getZ(a) + nn.getZ(b), l = Math.hypot(nx, ny, nz) || 1;
-      nn.setXYZ(a, nx / l, ny / l, nz / l);
-      nn.setXYZ(b, nx / l, ny / l, nz / l);
-    }
-    put(m, g, [0, 0, 0]);
+    for (const [name, list] of Object.entries(at)) g.setAttribute(name, new THREE.Float32BufferAttribute(list, name === 'uv' ? 2 : 3));
+    if (kept) kept.push(g.attributes.position.array);
+    room.add(new THREE.Mesh(seenOnly(tidy(g)), m));
   };
-  const G0 = GROUND, fine = plain ? 0.7 : 1, S = (n) => Math.max(5, Math.round(n * fine));
-  const coralLow = noted(() => {
-    // Its trunk: out of the floor in the corner, up the wall the ball is played to, past the gallery's end by a hand's breadth.
-    grow(C.coral, [[2.28, G0 - 0.12, 2.82], [2.25, G0 + 0.5, 2.85], [2.22, G0 + 1.4, 2.92], [2.2, G0 + 2.4, 3.06], [2.21, G0 + 3.3, 3.25], [2.24, -0.9, 3.4], [2.28, 0.0, 3.45], [2.3, 0.9, 3.48], [2.29, 1.7, 3.44], [2.27, 2.4, 3.36]], [0.24, 0.2], [0.13, 0.11], { segs: S(46), sides: S(28), seed: 1.3, twist: 0.7, flare: 0.1, rough: 1.25 });
-    // Two lesser stems have come up beside it and wound themselves in.
-    grow(C.coral, [[2.36, G0 - 0.1, 3.36], [2.33, G0 + 0.55, 3.2], [2.26, G0 + 1.3, 3.13], [2.13, G0 + 2.1, 3.13], [2.06, G0 + 2.9, 3.16], [2.1, G0 + 3.7, 3.26], [2.18, -0.6, 3.42]], [0.12, 0.09], [0.06, 0.05], { segs: S(26), sides: S(14), seed: 6.1, twist: 0.8, flare: 0.12, rough: 1.3 });
-    grow(C.coral, [[1.84, G0 - 0.1, 2.7], [1.98, G0 + 0.6, 2.74], [2.06, G0 + 1.5, 2.82], [2.16, G0 + 2.4, 2.92], [2.3, G0 + 3.1, 3.05], [2.36, G0 + 3.8, 3.24]], [0.11, 0.08], [0.06, 0.05], { segs: S(24), sides: S(14), seed: 2.9, twist: -0.7, flare: 0.12, rough: 1.3 });
-    // Its roots: along the foot of both walls, over the tin, and out over the boards, each running down into the floor.
-    for (const [points, from, to, seed] of [
-      [[[2.27, G0 + 1.6, 2.93], [2.31, G0 + 1.0, 3.06], [2.35, G0 + 0.52, 3.3], [2.35, G0 + 0.2, 3.66], [2.36, G0 + 0.03, 4.02], [2.37, G0 - 0.05, 4.3]], [0.12, 0.1], [0.035, 0.03], 2.1],
-      [[[2.21, G0 + 1.5, 2.86], [2.08, G0 + 0.9, 2.76], [1.8, G0 + 0.4, 2.7], [1.4, G0 + 0.12, 2.67], [1.05, G0 + 0.02, 2.65], [0.78, G0 - 0.05, 2.65]], [0.12, 0.1], [0.035, 0.028], 3.7],
-      [[[2.22, G0 + 1.35, 2.9], [2.13, G0 + 0.75, 2.98], [2.0, G0 + 0.3, 3.1], [1.82, G0 + 0.06, 3.25], [1.62, G0 - 0.005, 3.39], [1.44, G0 - 0.05, 3.5]], [0.12, 0.1], [0.036, 0.026], 5.2],
-      [[[2.25, G0 + 1.2, 2.94], [2.22, G0 + 0.65, 3.08], [2.17, G0 + 0.25, 3.28], [2.12, G0 + 0.05, 3.5], [2.06, G0 - 0.005, 3.7], [1.98, G0 - 0.05, 3.88]], [0.11, 0.09], [0.034, 0.026], 6.6],
-      [[[2.2, G0 + 1.05, 2.86], [2.08, G0 + 0.55, 2.86], [1.88, G0 + 0.18, 2.92], [1.64, G0 + 0.03, 2.98], [1.44, G0 - 0.01, 3.0], [1.25, G0 - 0.05, 3.05]], [0.11, 0.09], [0.034, 0.026], 8.3],
-    ]) {
-      grow(C.coral, points, from, to, { segs: S(18), sides: S(13), seed, twist: 0.25, flare: 0.25 });
-      // Its shade on the boards, from where it comes down to them on to its end.
-      points.slice(2).forEach(([x, y, d], k, rest) => { const [x2, , d2] = rest[k + 1] ?? [x, y, d]; if (rest[k + 1]) under.low.put((x + x2) / 2, -(d + d2) / 2, Math.hypot(x2 - x, d2 - d) * 1.5, 0.27 + 0.5 * Math.max(0, y - G0), Math.atan2(d2 - d, x2 - x)); });
-    }
+  // Shoots off a limb, over every head: broken short, or curling up after the light.
+  const shoots = (list, limb, us, seed, high = 99, more = 0) => us.forEach((u, k) => {
+    const p = limb.line.getPointAt(u), r = Math.max(...limb.girth(u)), a = scatter(seed + k * 3.1) * 2.4 - 1.2, long = r * 0.8 + 0.13 + more + 0.2 * scatter(seed + k * 9.3);
+    const off = [-Math.cos(a), 0.15, Math.abs(Math.sin(a)) * (k % 2 && high < 99 ? -1 : 1)], on = (d, lift) => [p.x + off[0] * d, Math.min(high, p.y + off[1] * d + lift), -p.z + off[2] * d], g = 0.03 + 0.4 * r * 0.4;
+    grow(list, [on(r * 0.35, 0), on(long * 0.55, 0.015), on(long * 0.82, 0.08), on(long, 0.2)], [g, g * 0.88], [g * 0.3, g * 0.26], { segs: 9, sides: 8, seed: seed + k * 2, twist: 0.4, flare: 0.4, tip: 0.14 });
   });
+  // Its trunk: out of the floor in the corner, up the wall the ball is played to, past the gallery's end by a hand's breadth.
+  const trunk = grow(trunks, [[2.28, G0 - 0.12, 2.82], [2.25, G0 + 0.5, 2.85], [2.22, G0 + 1.4, 2.92], [2.2, G0 + 2.4, 3.06], [2.21, G0 + 3.3, 3.25], [2.24, -0.9, 3.4], [2.28, 0.0, 3.45], [2.3, 0.9, 3.48], [2.29, 1.7, 3.44], [2.27, 2.4, 3.36]], [0.24, 0.2], [0.13, 0.11], { segs: S(74), sides: S(26), seed: 1.3, twist: 0.75, flare: 0.4, rough: 1.2 });
+  // Two lesser stems have come up beside it and wound themselves in.
+  grow(trunks, [[2.36, G0 - 0.1, 3.36], [2.33, G0 + 0.55, 3.2], [2.26, G0 + 1.3, 3.13], [2.13, G0 + 2.1, 3.13], [2.06, G0 + 2.9, 3.16], [2.1, G0 + 3.7, 3.26], [2.18, -0.6, 3.42]], [0.12, 0.09], [0.06, 0.05], { segs: S(36), sides: S(13), seed: 6.1, twist: 0.8, flare: 0.4 });
+  grow(trunks, [[1.84, G0 - 0.1, 2.7], [1.98, G0 + 0.6, 2.74], [2.06, G0 + 1.5, 2.82], [2.16, G0 + 2.4, 2.92], [2.3, G0 + 3.1, 3.05], [2.36, G0 + 3.8, 3.24]], [0.11, 0.08], [0.06, 0.05], { segs: S(34), sides: S(13), seed: 2.9, twist: -0.7, flare: 0.4 });
+  // Its roots: along the foot of both walls, over the tin, and out over the boards, each running down into the floor.
+  for (const [points, from, to, seed] of [
+    [[[2.27, G0 + 1.6, 2.93], [2.31, G0 + 1.0, 3.06], [2.35, G0 + 0.52, 3.3], [2.35, G0 + 0.2, 3.66], [2.36, G0 + 0.03, 4.02], [2.37, G0 - 0.05, 4.3]], [0.12, 0.1], [0.035, 0.03], 2.1],
+    [[[2.21, G0 + 1.5, 2.86], [2.08, G0 + 0.9, 2.76], [1.8, G0 + 0.4, 2.7], [1.4, G0 + 0.12, 2.67], [1.05, G0 + 0.02, 2.65], [0.78, G0 - 0.05, 2.65]], [0.12, 0.1], [0.035, 0.028], 3.7],
+    [[[2.22, G0 + 1.35, 2.9], [2.13, G0 + 0.75, 2.98], [2.0, G0 + 0.3, 3.1], [1.82, G0 + 0.06, 3.25], [1.62, G0 - 0.005, 3.39], [1.44, G0 - 0.05, 3.5]], [0.12, 0.1], [0.036, 0.026], 5.2],
+    [[[2.25, G0 + 1.2, 2.94], [2.22, G0 + 0.65, 3.08], [2.17, G0 + 0.25, 3.28], [2.12, G0 + 0.05, 3.5], [2.06, G0 - 0.005, 3.7], [1.98, G0 - 0.05, 3.88]], [0.11, 0.09], [0.034, 0.026], 6.6],
+    [[[2.2, G0 + 1.05, 2.86], [2.08, G0 + 0.55, 2.86], [1.88, G0 + 0.18, 2.92], [1.64, G0 + 0.03, 2.98], [1.44, G0 - 0.01, 3.0], [1.25, G0 - 0.05, 3.05]], [0.11, 0.09], [0.034, 0.026], 8.3],
+  ]) {
+    const root = grow(trunks, points, [from[0] * 1.2, from[1] * 1.2], to, { segs: S(22), sides: S(12), seed, twist: 0.35, flare: 0.3 });
+    // A lesser one parts from it over the boards.
+    const p = root.line.getPointAt(0.7), t = root.line.getTangentAt(0.7), way = Math.atan2(-t.z, t.x);
+    const [turn] = [0.75, -0.75].map((a) => way + a * (seed > 4 && seed < 7 ? -1 : 1)).filter((a) => p.x + 0.42 * Math.cos(a) < 2.34 && -p.z + 0.42 * Math.sin(a) > 2.68), on = (d, y) => [p.x + d * Math.cos(turn), y, -p.z + d * Math.sin(turn)];
+    grow(trunks, [on(0, p.y - 0.01), on(0.14, G0 + (p.y - G0) * 0.45), on(0.27, G0 + 0.012), on(0.42, G0 - 0.035)], [0.05, 0.045], [0.018, 0.015], { segs: 9, sides: 8, seed: seed * 1.7, twist: 0.3 });
+    // Its shade on the boards, from where it comes down to them on to its end.
+    points.slice(2).forEach(([x, y, d], k, rest) => { const [x2, , d2] = rest[k + 1] ?? [x, y, d]; if (rest[k + 1]) under.low.put((x + x2) / 2, -(d + d2) / 2, Math.hypot(x2 - x, d2 - d) * 1.5, 0.27 + 0.5 * Math.max(0, y - G0), Math.atan2(d2 - d, x2 - x)); });
+  }
+  shoots(trunks, trunk, [0.36, 0.43, 0.49], 3.1, 99, 0.14);
+  shoots(trunks, trunk, [0.9, 0.95], 5.7);
   // Over the gallery it parts. One limb climbs over the eaves toward the door, one goes along the wall past the truss
   // and over the eaves by the window, each to a bar of the roof, and one leans in under the glass, up a bar of the roof to the ridge, throwing two more.
   const underGlass = (x, off) => roofAt(x) - off;
-  const coralHigh = noted(() => {
-    grow(G.coral, [[2.28, 1.5, 3.45], [2.31, 2.1, 3.24], [2.33, 2.75, 2.92], [2.32, 3.35, 2.7], [2.25, 3.74, 2.6], [2.19, 3.98, 2.55], [1.98, underGlass(1.98, 0.05), 2.51], [1.62, underGlass(1.62, 0.04), 2.5]], [0.12, 0.1], [0.026, 0.024], { segs: S(19), sides: S(8), seed: 4.1, twist: -0.4, tip: 0.08 });
-    grow(G.coral, [[2.28, 1.2, 3.47], [2.32, 1.62, 3.74], [2.33, 2.02, 4.1], [2.34, 2.45, 4.45], [2.35, 3.05, 4.72], [2.31, 3.48, 4.86], [2.25, 3.75, 4.94], [2.19, 3.98, 4.98], [1.98, underGlass(1.98, 0.05), 5.0], [1.6, underGlass(1.6, 0.04), 5.0]], [0.12, 0.1], [0.026, 0.024], { segs: S(24), sides: S(8), seed: 7.7, twist: 0.5, tip: 0.08 });
-    grow(G.coral, [[2.27, 1.95, 3.42], [2.2, 2.7, 3.32], [2.06, 3.3, 3.18], [1.8, underGlass(1.8, 0.42), 3.06], [1.4, underGlass(1.4, 0.18), 3.01], [0.8, underGlass(0.8, 0.12), 3.0], [0.1, underGlass(0.1, 0.1), 3.0], [-0.5, underGlass(-0.5, 0.1), 3.0], [-1.0, underGlass(-1.0, 0.12), 3.0]], [0.12, 0.1], [0.045, 0.04], { segs: S(28), sides: S(9), seed: 2.2, twist: 0.6 });
-    grow(G.coral, [[1.62, underGlass(1.62, 0.3), 3.04], [1.25, underGlass(1.25, 0.2), 2.86], [0.8, underGlass(0.8, 0.13), 2.62], [0.2, underGlass(0.2, 0.08), 2.5], [-0.45, underGlass(-0.45, 0.05), 2.49]], [0.07, 0.06], [0.025, 0.02], { segs: S(14), sides: S(7), seed: 9.1, twist: 0.4, tip: 0.1 });
-    grow(G.coral, [[1.2, underGlass(1.2, 0.15), 3.0], [0.85, underGlass(0.85, 0.16), 3.2], [0.4, underGlass(0.4, 0.12), 3.42], [-0.1, underGlass(-0.1, 0.06), 3.5], [-0.6, underGlass(-0.6, 0.05), 3.5]], [0.06, 0.05], [0.022, 0.02], { segs: S(13), sides: S(7), seed: 5.5, twist: -0.4, tip: 0.1 });
-  });
+  grow(boughs, [[2.28, 1.5, 3.45], [2.31, 2.1, 3.24], [2.33, 2.75, 2.92], [2.32, 3.35, 2.7], [2.25, 3.74, 2.6], [2.19, 3.98, 2.55], [1.98, underGlass(1.98, 0.05), 2.51], [1.62, underGlass(1.62, 0.04), 2.5]], [0.12, 0.1], [0.026, 0.024], { segs: 28, sides: 11, seed: 4.1, twist: -0.6, flare: 0.3, tip: 0.08 });
+  grow(boughs, [[2.28, 1.2, 3.47], [2.32, 1.62, 3.74], [2.33, 2.02, 4.1], [2.34, 2.45, 4.45], [2.35, 3.05, 4.72], [2.31, 3.48, 4.86], [2.25, 3.75, 4.94], [2.19, 3.98, 4.98], [1.98, underGlass(1.98, 0.05), 5.0], [1.6, underGlass(1.6, 0.04), 5.0]], [0.12, 0.1], [0.026, 0.024], { segs: 34, sides: 11, seed: 7.7, twist: 0.7, flare: 0.3, tip: 0.08 });
+  grow(boughs, [[2.27, 1.95, 3.42], [2.2, 2.7, 3.32], [2.06, 3.3, 3.18], [1.8, underGlass(1.8, 0.42), 3.06], [1.4, underGlass(1.4, 0.18), 3.01], [0.8, underGlass(0.8, 0.12), 3.0], [0.1, underGlass(0.1, 0.1), 3.0], [-0.5, underGlass(-0.5, 0.1), 3.0], [-1.0, underGlass(-1.0, 0.12), 3.0]], [0.12, 0.1], [0.045, 0.04], { segs: 38, sides: 11, seed: 2.2, twist: 0.8, flare: 0.3 });
+  grow(boughs, [[1.62, underGlass(1.62, 0.3), 3.04], [1.25, underGlass(1.25, 0.2), 2.86], [0.8, underGlass(0.8, 0.13), 2.62], [0.2, underGlass(0.2, 0.08), 2.5], [-0.45, underGlass(-0.45, 0.05), 2.49]], [0.07, 0.06], [0.025, 0.02], { segs: 17, sides: 8, seed: 9.1, twist: 0.4, flare: 0.3, tip: 0.1 });
+  grow(boughs, [[1.2, underGlass(1.2, 0.15), 3.0], [0.85, underGlass(0.85, 0.16), 3.2], [0.4, underGlass(0.4, 0.12), 3.42], [-0.1, underGlass(-0.1, 0.06), 3.5], [-0.6, underGlass(-0.6, 0.05), 3.5]], [0.06, 0.05], [0.022, 0.02], { segs: 16, sides: 8, seed: 5.5, twist: -0.4, flare: 0.3, tip: 0.1 });
+  boughs.slice(0, 3).forEach((limb, k) => shoots(boughs, limb, k === 2 ? [0.12, 0.23] : [0.16, 0.27, 0.38], 8.3 + k * 2.9, 3.5));
+  const grownTree = [...trunks, ...boughs];
+  const coralLow = noted(() => cast(C.coral, trunks, grownTree, (p) => p.x > FX + 0.03 || p.y < G0 - 0.02 || (p.y < -1.2 && -p.z < NEAR - 0.02)));
+  const coralHigh = noted(() => cast(G.coral, boughs, grownTree, (p) => p.x > FX + 0.05));
   // A vine has come in by the coral and gone along the roof's irons, and hangs down from them.
   {
     const over = maker(pile), tie = ROOF.eave + 0.02, all3 = (list) => list.map(([x, y, d]) => at3(x, y, d));
@@ -1852,8 +1920,67 @@ ${lime ? `  {
   boardsAt(L.boards, LOW.x0, FLIGHT.x - FLIGHT.run + 0.02, HEAD, LANE.d, MID + FLOOR_UP);
   box(L.oakDark, LANE.wide, 0.3, 0.03, at3(LOW.x0 + LANE.wide / 2, MID - 0.17, LANE.d + 0.015));
   cut(L.oakDark, [[LOW.x0, MID], [WELL.x0, MID], [WELL.x0, LID], [LOW.x0, LID]], [], (x, y) => at3(x, y, HEAD), flatUv, [0, 0, -1]);
-  cut(L.oakDark, [[LANE.d, GROUND], [LANE.d + LANE.run, GROUND], [LANE.d, MID - 0.1]], [], (d, y) => at3(LOW.x0 + LANE.wide - 0.02, y, d), flatUv, [1, 0, 0]);
-  for (const [d, h] of [[2.92, 1.5], [3.52, 1.02], [4.08, 0.56]]) { fielded(L.oak, 0.48, h, at3(LOW.x0 + LANE.wide - 0.018, GROUND + 0.12 + h / 2, d), [0, Math.PI / 2, 0]); }
+  const headOf = (d) => GROUND + (MID - GROUND) * (1 - (d - LANE.d) / LANE.run), DEN = { d0: 2.78, d1: 3.8, x: LOW.x0 + LANE.wide - 0.02 };
+  cut(L.oakDark, [[LANE.d, GROUND], [LANE.d + LANE.run, GROUND], [LANE.d, MID - 0.1]], [[[DEN.d0, GROUND + 0.02], [DEN.d1, GROUND + 0.02], [DEN.d1, headOf(DEN.d1) - 0.3], [DEN.d0, headOf(DEN.d0) - 0.3]]], (d, y) => at3(DEN.x, y, d), flatUv, [1, 0, 0]);
+  fielded(L.oak, 0.48, 0.56, at3(DEN.x + 0.002, GROUND + 0.4, 4.08), [0, Math.PI / 2, 0]);
+  // Its two tallest panels are out, and in there under the stair, by a lamp left on for him, is where a robot dog has his bed.
+  // Laid out from the middle of the opening: x along it to the right, z out toward the court.
+  {
+    const D = maker(pile, new THREE.Matrix4().makeRotationY(TOWARD.right).setPosition(...at3(DEN.x, GROUND + FLOOR_UP, (DEN.d0 + DEN.d1) / 2))), wide = DEN.d1 - DEN.d0;
+    const top = (x) => headOf((DEN.d0 + DEN.d1) / 2 + x) - 0.3 - GROUND, lean = -Math.atan((MID - GROUND) / LANE.run);
+    for (const s of [-1, 1]) D.box(L.oakRed, 0.05, top((s * wide) / 2) + (s < 0 ? 0.05 : 0), 0.03, [s * (wide / 2 + 0.022), top((s * wide) / 2) / 2, 0.012], undefined, 0.008);
+    D.box(L.oakRed, wide / Math.cos(lean) + 0.07, 0.05, 0.034, [0, top(0) + 0.03, 0.014], [0, 0, lean], 0.008);
+    // Boarded at either hand, no two boards cut to a length, against the bricks at its back.
+    for (const s of [-1, 1]) for (let k = 0; k < 6; k += 1) D.box(k % 3 === 1 ? L.oakRed : L.oak, 0.018, top((s * wide) / 2) + 0.1 - 0.05 * scatter(k * 3.1 + s), 0.212, [s * (wide / 2 + 0.03 + 0.004 * scatter(k + s)), top((s * wide) / 2) / 2 + 0.03, -0.13 - k * 0.216], undefined, 0.004);
+    // The lamp: a green shade on its flex.
+    D.bent(L.black, [[-0.16, 1.62, -0.5], [-0.15, 1.45, -0.49], [-0.16, 1.27, -0.49]], 0.004, 10);
+    D.turned(L.brass, [[0.017, 1.21], [0.02, 1.225], [0.019, 1.26], [0.008, 1.275]], [-0.16, 0, -0.49]);
+    D.turned(L.enamel, [[0.112, 1.15], [0.108, 1.156], [0.07, 1.196], [0.022, 1.222]], [-0.16, 0, -0.49]);
+    D.turned(L.lining, [[0.11, 1.15], [0.068, 1.192], [0.02, 1.218]], [-0.16, 0, -0.49], undefined, 40, true);
+    D.put(bulb, globe(0.027), [-0.16, 1.163, -0.49]);
+    // His basket, its rim plaited, a cushion in it gone flat in the middle, and a tartan he does not need; and the ball.
+    for (const [r, y, t] of [[0.262, 0.035, 0.034], [0.274, 0.083, 0.032], [0.282, 0.131, 0.036]]) D.put(L.straw, new THREE.TorusGeometry(r, t, 7, 30).rotateX(Math.PI / 2), [0.03, y, -0.5], [0, 0.16, 0], [1.24, 1, 0.92]);
+    for (let k = 0; k < 26; k += 1) { const a = (k / 26) * TAU, [x, z] = [Math.cos(a) * 0.306 * 1.24, Math.sin(a) * 0.306 * 0.92]; D.bar(L.ash, [0.03 + x * 0.94, 0.01, -0.5 + z * 0.94], [0.03 + x, 0.155, -0.5 + z], 0.0065); }
+    const pad = new THREE.SphereGeometry(1, 40, 18), pp = pad.attributes.position, tufts = [[0, 0], [0.48, 0.12], [-0.46, 0.2], [0.1, -0.55], [-0.12, 0.6]];
+    for (let i = 0; i < pp.count; i += 1) {
+      const [x, y, z] = [pp.getX(i), pp.getY(i), pp.getZ(i)], r = Math.hypot(x, z);
+      const pulled = tufts.reduce((sum, [u, v]) => sum + Math.exp(-((x - u) ** 2 + (z - v) ** 2) / 0.016), 0), crease = 0.05 * Math.sin(Math.atan2(z, x) * 9 + r * 4) * r * r;
+      if (y > 0) pp.setY(i, Math.sqrt(y) * (0.95 - 0.3 * Math.exp(-r * r * 4)) - 0.5 * pulled + crease);
+    }
+    pad.computeVertexNormals();
+    D.put(L.canvas, pad, [0.03, 0.08, -0.5], [0, 0.16, 0], [0.33, 0.115, 0.24]);
+    for (const [u, v] of tufts) D.put(L.brass, globe(0.007), [0.03 + u * 0.33, 0.137, -0.5 + v * 0.24]);
+    folded(L, at3(DEN.x - 0.56, GROUND + FLOOR_UP + 0.17, 3.17), 0.5, 0.72);
+    D.put(L.rubber, globe(BALL), [0.17, 0.205, -0.42]);
+    for (const x of [-0.006, 0.006]) D.put(L.wax, new THREE.CircleGeometry(0.0036, 10), [0.17 + x, 0.205 + BALL * 0.76, -0.42 + BALL * 0.66], [-0.85, 0, 0]);
+    // His name over it, enamelled.
+    const plate = paint('#FFFFFF', { rough: 0.24, emissive: '#2A2014' });
+    plate.map = plate.emissiveMap = houndPicture();
+    D.put(lay(gleam(plate, 0.35, false), 'lane'), new THREE.PlaneGeometry(0.46, 0.23), [-wide / 2 - 0.004, 0.98, -0.74], [0.03, Math.PI / 2, 0]);
+    D.box(L.oakRed, wide, 0.014, 0.05, [0, 0.012, -0.01], undefined, 0.003);
+    // What he is charged from: a brass box on the boards with a dial, a green light, and a curled flex down to a plug in the basket.
+    D.box(L.brass, 0.05, 0.2, 0.15, [-wide / 2 + 0.03, 0.62, -0.62], undefined, 0.012);
+    D.turned(L.steel, [[0.032, 0], [0.032, 0.008], [0.026, 0.011], [0, 0.011]].reverse(), [-wide / 2 + 0.054, 0.655, -0.62], [0, 0, -Math.PI / 2], 24);
+    D.turned(L.black, [[0.019, 0], [0.019, 0.013], [0.012, 0.016], [0, 0.016]].reverse(), [-wide / 2 + 0.054, 0.565, -0.62], [0, 0, -Math.PI / 2], 18);
+    D.put(ready, globe(0.0085), [-wide / 2 + 0.058, 0.7, -0.567]);
+    D.bent(L.black, Array.from({ length: 64 }, (_, k) => { const u = k / 63, a = k * 1.35, w = 0.017 * Math.min(1, 9 * u, 9 * (1 - u)); return [-wide / 2 + 0.075 + 0.2 * u ** 1.5 + Math.cos(a) * w, 0.56 - 0.4 * u - 0.16 * Math.sin(u * Math.PI) + 0.01 * Math.sin(a), -0.62 + 0.1 * u + Math.sin(a) * w]; }), 0.0038, 92, false, 4);
+    // A steel bowl with nothing in it but a nut, a bolt and a spare fuse; and the marker's broom.
+    D.turned(L.steel, [[0.09, 0], [0.098, 0.004], [0.08, 0.052], [0.074, 0.055], [0.062, 0.016], [0, 0.012]], [0.36, 0, -0.16]);
+    D.turned(L.brass, [[0.012, 0], [0.012, 0.009], [0.006, 0.009]], [0.345, 0.0135, -0.165], [0, 0.4, 0], 6);
+    D.bar(L.steel, [0.36, 0.02, -0.15], [0.392, 0.022, -0.172], 0.0055);
+    D.bar(L.ash, [-0.33, 0.1, -0.2], [-wide / 2 + 0.03, 1.38, -0.3], 0.0115);
+    D.box(L.oakRed, 0.05, 0.04, 0.27, [-0.332, 0.095, -0.2], [0, 0, 0.13], 0.01);
+    for (let k = 0; k < 9; k += 1) D.box(L.straw, 0.036, 0.08, 0.026, [-0.326 + 0.006 * scatter(k), 0.038, -0.316 + k * 0.029], [0, 0, 0.1 + 0.1 * scatter(k * 3)]);
+    // A shelf of what floors need: polish in tins, a can with a spout, boxes of balls that were tried and sent back.
+    D.box(L.oakRed, 0.66, 0.022, 0.2, [-0.17, 0.86, -1.215], undefined, 0.005);
+    for (const x of [-0.4, 0.06]) D.box(L.iron, 0.02, 0.11, 0.14, [x, 0.795, -1.25], undefined, 0.004);
+    [[-0.43, 0.052, 0.045, 'red'], [-0.425, 0.047, 0.04, 'blue'], [-0.31, 0.04, 0.085, 'enamel']].forEach(([x, r, h, ink], k) => { const y = 0.871 + (k === 1 ? 0.046 : 0); D.turned(L[ink], [[r, 0], [r, h * 0.62]], [x, y, -1.2], undefined, 26); D.turned(L.brass, [[r * 1.03, h * 0.6], [r * 1.03, h * 0.97], [r * 0.97, h], [0, h]], [x, y, -1.2], undefined, 26); });
+    D.turned(L.copper, [[0.05, 0], [0.052, 0.01], [0.046, 0.05], [0.014, 0.088], [0.012, 0.1], [0, 0.102]], [-0.19, 0.871, -1.2]);
+    D.bar(L.copper, [-0.19, 0.95, -1.2], [-0.1, 1.03, -1.17], 0.0045);
+    [[0.02, 0, 'cream', 0.1], [0.028, 0.062, 'red', -0.14], [0.015, 0.124, 'blue', 0.24]].forEach(([x, y, ink, a]) => { D.box(L[ink], 0.13, 0.06, 0.12, [x, 0.902 + y, -1.2], [0, a, 0], 0.003); D.box(L.white, 0.07, 0.03, 0.122, [x, 0.902 + y, -1.199], [0, a, 0]); });
+    under.low.put(DEN.x - 0.5, -(DEN.d0 + DEN.d1) / 2 - 0.03, 0.72, 0.98);
+    under.low.put(DEN.x - 0.16, -(DEN.d0 + DEN.d1) / 2 - 0.36, 0.26, 0.26);
+  }
 
   ///////////////
   // The lane behind the glass
@@ -2104,7 +2231,7 @@ ${lime ? `  {
     for (let k = 0; k < 7; k += 1) { const a = k * 2.4, r = 0.042 * Math.sqrt(k); put(k % 7 === 3 ? K.red : K.rubber, globe(0.031, 0.0045), at3(1.45 + Math.cos(a) * r, GROUND + 0.285 + 0.035 * Math.cos(r * 9) + 0.006 * scatter(k), 8.56 + Math.sin(a) * r)); }
   });
   // On the way to it a radiator with a towel put to dry on it, and over that a photograph and a lamp.
-  radiator(maker(pile, new THREE.Matrix4().makeRotationY(TOWARD.back).setPosition(...at3(0.62, GROUND + FLOOR_UP, FAR + 0.118))), K);
+  radiator(maker(pile, new THREE.Matrix4().makeRotationY(TOWARD.back).setPosition(...at3(0.62, GROUND + FLOOR_UP, FAR + 0.118)), 0.0014), K);
   thrown(K, at3(0.86, GROUND + 0.795, FAR + 0.258), TOWARD.back, { w: 0.34, front: 0.36, rear: 0.24, k: 1.4 });
   under.low.put(0.95, -8.4, 1.5, 0.5);
   framed(K, photos, 0.52, 0.39, at3(1.0, HANG, FAR + 0.1), TOWARD.back, { mat: shots4[1], bevel: 0.035, glow: '#3A2C1C', rough: 0.2 });
@@ -2314,7 +2441,7 @@ ${lime ? `  {
     for (const s of [-1, 1]) { H.box(K.hide, 0.14, 0.36, 0.62, [s * 0.36, 0.45, 0.02], undefined, 0.05); H.box(K.hide, 0.12, 0.4, 0.24, [s * 0.35, 0.86, -0.2], undefined, 0.05); for (const z of [-0.24, 0.26]) H.turned(K.oakDark, [[0.02, 0], [0.03, 0.05], [0.026, 0.24]], [s * 0.3, 0, z]); }
     seatPile.done();
   }
-  if (!plain) loadProp('armchair').then((prop) => {
+  loadProp('armchair').then((prop) => {
     const material = prop.material.clone();
     material.emissive.set('#180804');
     const mesh = placed(prop, [new THREE.Matrix4().makeRotationY(prop.turn).scale(new THREE.Vector3(0.95, 0.95, 0.95))], zone.club(material));
