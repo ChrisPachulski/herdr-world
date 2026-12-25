@@ -510,7 +510,10 @@ void main() {
     float hd = uLevel - h.y;
     vec2 tile = t == ty ? h.xz : t == tx ? h.zy : h.xy;
     vec2 grid = abs(fract(tile * 16.0) - 0.5);
-    float grout = smoothstep(0.42, 0.48, max(grid.x, grid.y)) * exp(-t * 0.5);
+    // The joints are drawn no finer than the picture can hold: soft as they near a pixel, then none.
+    vec2 fine2 = fwidth(tile * 16.0);
+    float thin = clamp(max(fine2.x, fine2.y), 0.0, 1.0);
+    float grout = smoothstep(0.45 - 0.03 - thin, 0.45 + 0.03 + thin, max(grid.x, grid.y)) * exp(-t * 0.5) * (1.0 - smoothstep(0.10, 0.34, thin));
     vec3 told = mix(vec3(0.30, 0.52, 0.50), vec3(0.10, 0.22, 0.23), grout) * exp(-vec3(0.20, 0.045, 0.04) * hd) * (0.16 + 0.55 * lightAt(h.xz, hd, 1.5)) * (t == ty ? 1.0 : 0.7);
     vec3 mirror = through(told, t, 0.5 * hd) + lampGlow(vAt, back, t);
     float clearer = 0.0;                             // the window is looked through plainer than the mirror
