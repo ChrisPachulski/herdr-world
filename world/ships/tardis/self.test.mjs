@@ -102,7 +102,7 @@ test('what the visitor holds is in the plunger, and what is said on the screen i
   assert.ok(me.uniforms.speech.value < 0.01);
 });
 
-test('a surface that only glimpses it draws nothing while it is out of reach', () => {
+test('a surface that only glimpses it draws nothing while it is out of reach, and it alone when it is leant over', () => {
   const scene = new THREE.Scene();
   const me = selfIn(scene);
   me.tick(0, { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 });
@@ -113,5 +113,24 @@ test('a surface that only glimpses it draws nothing while it is out of reach', (
   camera.updateMatrixWorld();
   floor.onBeforeRender(new Proxy({}, { get() { throw new Error('drawn'); } }), scene, camera);
   assert.equal(own.uniforms.selfOn.value, 0);
+  // Leant over, it is drawn, by itself, tipped onto its fender; and stands up again.
+  const eye = { x: 0, y: 0, z: 0, yaw: 0, pitch: -0.9 };
+  run(me, 3, eye, 0.1);
+  camera.position.set(0, 1.7, 0);
+  camera.rotation.x = -0.9;
+  camera.updateMatrixWorld();
+  const drawn = [];
+  const renderer = {
+    autoClear: false, xr: { enabled: false }, shadowMap: { autoUpdate: true }, state: { viewport() {} }, getRenderTarget: () => null, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0, getClearAlpha: () => 1, getClearColor: (ink) => ink, setClearColor() {}, setRenderTarget() {},
+    render: (what) => drawn.push([what, what.visible, me.stood.rotation.x]),
+  };
+  for (const id of [null, 'scarf']) {
+    me.wear(id);
+    floor.onBeforeRender(renderer, scene, camera);
+    assert.equal(own.uniforms.selfOn.value, 1);
+  }
+  assert.equal(drawn.length, 2);
+  assert.ok(drawn.every(([what, shown, tip]) => what === me.body && shown && tip < -0.6));
+  assert.ok(!me.body.visible && Math.abs(me.stood.rotation.x) < 1e-9 && renderer.autoClear === false);
   assert.match(GLIMPSE, /vec4 glimpsed\(vec3 where, vec2 shake, float soft\)/);
 });
