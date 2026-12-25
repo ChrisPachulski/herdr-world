@@ -1016,7 +1016,7 @@ export function build(ctx) {
     glass.rotation.y = -Math.PI / 2;
     glass.name = 'bathroom-mirror';
     room.add(glass);
-    wash.put(m.gilt, swept([...headed, headed[0]], [[-0.014, 0.004], [-0.012, 0.024], [0.004, 0.034], [0.012, 0.026], [0.022, 0.04], [0.04, 0.05], [0.058, 0.046], [0.068, 0.03], [0.08, 0.034], [0.09, 0]]), [0, gy + gh / 2, 0.012]);
+    wash.put(m.gilt, swept(headed, [[-0.014, 0.004], [-0.012, 0.024], [0.004, 0.034], [0.012, 0.026], [0.022, 0.04], [0.04, 0.05], [0.058, 0.046], [0.068, 0.03], [0.08, 0.034], [0.09, 0]], true), [0, gy + gh / 2, 0.012]);
     for (const s of [-1, 1]) wash.put(m.gilt, bar([[s * 0.06, gy + gh + 0.04, 0.03], [s * 0.2, gy + gh + 0.12, 0.05], [s * 0.3, gy + gh + 0.05, 0.05], [s * 0.24, gy + gh - 0.0, 0.05], [s * 0.2, gy + gh + 0.05, 0.05]], (t) => 0.02 - 0.012 * t, 18, 8));
     const shellY = gy + gh + 0.06;
     wash.put(m.gilt, sheet(18, 2, (u, v) => { const a = Math.PI * u; const r = 0.13 * v * (1 + 0.06 * Math.cos(u * 18 * Math.PI)); return [Math.cos(a) * r, Math.sin(a) * r, 0.03 + 0.045 * Math.sin(v * 2.2) + 0.01 * v * Math.cos(u * 18 * Math.PI)]; }), [0, shellY, 0]);
