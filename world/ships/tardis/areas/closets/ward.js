@@ -903,6 +903,13 @@ vec3 alive(vec3 dye, vec3 at, float facing) {
   return body;
 }
 
+// A strip of light in the glass, "off" from its middle, spread over as much of it as one point of the picture takes in.
+float strip(float off, float far, float near, float turns) {
+  float soft = far - near + turns, mid = 0.5 * (far + near);
+  float k = clamp((mid - abs(off)) / soft + 0.5, 0.0, min(1.0, 2.0 * mid / soft));
+  return mix(k * k * (3.0 - 2.0 * k), k, min(turns * 8.0, 1.0));
+}
+
 // Where a ray is within a drum of radius R from y0 to y1: in at x, out at y, and out before in if it never is.
 vec2 drum(vec3 o, vec3 d, float R, float y0, float y1) {
   float a = dot(d.xz, d.xz) + 1e-8, b = dot(o.xz, d.xz), h = b * b - a * (dot(o.xz, o.xz) - R * R);
@@ -961,6 +968,8 @@ void main() {
   vec3 n = slope(p, cap ? 1 : 0);
   if (dot(n, d) > -0.02) n = normalize(n - d * (dot(n, d) + 0.03));
   vec3 ns = N * n;
+  vec3 beside = normalize(cross(vec3(0.0, 1.0, 0.0), -dir) + vec3(1e-5));
+  float turns = min(fwidth(dot(M * n, beside)), 1.0);     // how far its face turns from one point of the picture to the next
   float seen = max(-dot(n, d), 0.0);
   vec3 LS = lit(S, ns);
   float seed = vKind.w;
@@ -1181,12 +1190,10 @@ void main() {
     {
       // The ward's lamps in the glass: two long lights down one side of it, a short one down the other, and its edges bright.
       vec3 wn = M * n;
-      vec3 v = -dir;
-      vec3 beside = normalize(cross(vec3(0.0, 1.0, 0.0), v) + vec3(1e-5));
       float to = dot(wn, beside), lift = wn.y;
-      float lamp = smoothstep(0.085, 0.03, abs(to + 0.56)) * smoothstep(-0.75, -0.2, lift) * smoothstep(0.95, 0.5, lift);
-      lamp += 0.45 * smoothstep(0.035, 0.012, abs(to + 0.36)) * smoothstep(-0.5, 0.0, lift) * smoothstep(0.8, 0.4, lift);
-      lamp += 0.4 * smoothstep(0.06, 0.02, abs(to - 0.7)) * smoothstep(-0.7, -0.1, lift) * smoothstep(0.9, 0.5, lift);
+      float lamp = strip(to + 0.56, 0.085, 0.03, turns) * smoothstep(-0.75, -0.2, lift) * smoothstep(0.95, 0.5, lift);
+      lamp += 0.45 * strip(to + 0.36, 0.035, 0.012, turns) * smoothstep(-0.5, 0.0, lift) * smoothstep(0.8, 0.4, lift);
+      lamp += 0.4 * strip(to - 0.7, 0.06, 0.02, turns) * smoothstep(-0.7, -0.1, lift) * smoothstep(0.9, 0.5, lift);
       lamp += 0.22 * smoothstep(0.55, 0.9, lift) * smoothstep(0.2, 0.7, seen);
       if (A.z > 0.5 && !cap) lamp *= 0.45;
       lamp *= 0.75 + 0.5 * wave.z;
@@ -1476,7 +1483,7 @@ export function instruments() {
     const long = 0.158;
     const blade = sheet(4, LOW ? 6 : 12, (u, v) => { const [x, wide] = [v * long, 0.0105 * Math.sqrt(Math.max(0, 1 - v ** 3.2)) * (1 - 0.18 * v)]; const k = Math.round(u * 4) % 4; return [-x, [wide, 0, -wide, 0][k], [0, 0.0028, 0, -0.0028][k] * (1 - 0.6 * v)]; }).toNonIndexed();
     blade.computeVertexNormals();
-    list.push({ name: 'LONG KNIFE', note: 'for cake', at: [-0.2, 1.615], tag: [0.0, -0.027], parts: [
+    list.push({ name: 'LONG KNIFE', note: 'for cake', at: [-0.2, 1.615], tag: [-0.022, -0.037], parts: [
       [S, blade, [-0.004, 0, 0]],
       [B, lathe([[0.0095, 0], [0.011, 0.002], [0.011, 0.007], [0.0085, 0.009]], 14, 0.0001), [-0.006, 0, 0], [0, 0, -Math.PI / 2], [1, 1, 0.8]],
       [E, lathe([[0.0085, 0], [0.0105, 0.012], [0.0088, 0.035], [0.0102, 0.06], [0.0118, 0.082], [0.0095, 0.094], [0, 0.097]], 14, 0.0003), [0.002, 0, 0], [0, 0, -Math.PI / 2], [1, 1, 0.78]],

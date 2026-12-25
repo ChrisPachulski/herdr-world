@@ -2181,8 +2181,8 @@ export function build(ctx) {
       pile.put(m.pane, new THREE.BoxGeometry(0.056, 0.0014, 0.018), up(0.034, 0.0562), [-tilt, 0, 0]);
       pile.put(m.chrome, lathe([[0, 0], [0.017, 0.001], [0.018, 0.004], [0, 0.0045]], 18), up(0.03, 0.006), [-0.9, 0, 0]);
       for (const s of [-1, 1]) pile.put(m.brass, lathe([[0.003, 0], [0.003, 0.012], [0.0115, 0.013], [0.0115, 0.021], [0, 0.022]], 16), up(-0.028, 0.12), [0, 0, (-s * Math.PI) / 2]);
-      for (const s of [-1, 1]) pile.put(m.page, draped(8, 1, (u, v) => { const q = s > 0 ? u : 1 - u; return [s * q * 0.13, 0.01 + 0.022 * Math.sin(Math.min(1, q * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * q), (v - 0.5) * -0.19]; }, (u, v) => [((s > 0 ? 1 : 0) + u) / 4, 1 - ((1 - v) * 560) / 1152], (u) => 0.7 + 0.35 * (s > 0 ? u : 1 - u)), [x + 0.13, y, z + 0.11], [0, 0.12, 0]);
-      pile.put(m.leather, block(0.275, 0.009, 0.2, 0.003), [x + 0.13, y + 0.005, z + 0.11], [0, 0.12, 0]);
+      for (const s of [-1, 1]) pile.put(m.page, draped(8, 1, (u, v) => { const q = s > 0 ? u : 1 - u; return [s * q * 0.13, 0.01 + 0.022 * Math.sin(Math.min(1, q * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * q), (v - 0.5) * -0.19]; }, (u, v) => [((s > 0 ? 1 : 0) + u) / 4, 1 - ((1 - v) * 560) / 1152], (u) => 0.7 + 0.35 * (s > 0 ? u : 1 - u)), [x + 0.172, y, z + 0.143], [0, 0.12, 0]);
+      pile.put(m.leather, block(0.275, 0.009, 0.2, 0.003), [x + 0.172, y + 0.005, z + 0.143], [0, 0.12, 0]);
       const inkAt = [x + 0.2, y, z - 0.12];
       store.put({ at: inkAt, high: 0.055, form: 8, stop: -1, dye: LIT.i, level: 0.5, label: named('INK, SECRET'), style: 6, seed: 0.4, dust: 0.3, turn: [0, -Math.PI / 2, 0], cell: [y, y + 0.4, -7.24, -6.3] });
       pile.put(m.paper, sheet(3, 12, (u, v) => { const q = (u - 0.5) * 2; const wide = v < 0.3 ? 0.0012 : 0.016 * Math.sin(Math.min(1, (v - 0.3) / 0.7 + 0.08) * Math.PI) ** 0.6; return [q * wide + 0.05 * v * v, v * 0.24, 0.006 * q * q - 0.05 * v]; }), [inkAt[0], y + 0.012, inkAt[2]], [0, 0.5, -0.12]);
