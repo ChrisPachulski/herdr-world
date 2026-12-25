@@ -51,7 +51,7 @@ function rowAt(rows, s) {
   return p[1].map((v, k) => v + 0.5 * t * (p[2][k] - p[0][k] + t * (2 * p[0][k] - 5 * v + 4 * p[2][k] - p[3][k] + t * (3 * (v - p[2][k]) + p[3][k] - p[0][k]))));
 }
 // How high the welt stands at z: over the heel at the back, on the sole alone at the ball, the toe turned up a little.
-const lifted = (make, z) => {
+export const lifted = (make, z) => {
   const back = Math.min(1, Math.max(0, (0.1 - z) / 0.13)), tip = Math.max(0, (z - 0.13) / 0.16);
   return make.thick + make.heel * back * back * (3 - 2 * back) + (make.curl ?? 0.007) * tip * tip;
 };

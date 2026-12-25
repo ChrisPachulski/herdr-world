@@ -4,6 +4,7 @@ import { THREE, std, basic, canvasTex, heap, scatter, FLOOR_UP } from './kit.js'
 import { metal } from '../../worn.js';
 import { TAU } from '../../kit.js';
 import { loadProp, placed } from '../../props/props.js';
+import { stock } from '../../books.js';
 import { NOISE, paintUpper, shaped, skin } from './kitchen-boots.js';
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -21,7 +22,7 @@ export const turned = (profile, sides = 32, inner = false) => {
 };
 export const bent = (points, r, segs = 16, sides = 8, shut = false) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(V3), shut), segs, r, sides, shut);
 // A sheet of points, rows by columns, as one smooth skin; round where its columns meet.
-function sheet(rows, cols, at, uvAt = (i, j) => [j / cols, i / rows], round = false) {
+export function sheet(rows, cols, at, uvAt = (i, j) => [j / cols, i / rows], round = false) {
   const position = [], uv = [], index = [];
   for (let i = 0; i <= rows; i += 1) for (let j = 0; j <= cols; j += 1) { position.push(...at(i / rows, j / cols)); uv.push(...uvAt(i, j)); }
   for (let i = 0; i < rows; i += 1) for (let j = 0; j < cols; j += 1) { const a = i * (cols + 1) + j, c = a + cols + 1; index.push(a, c, a + 1, a + 1, c, c + 1); }
@@ -196,7 +197,7 @@ function stove({ room, lit, own, blot, brass, slate, boots, plain }, at, out) {
     const local = (u, y, off) => [R * Math.sin(a) + Math.cos(a) * u + Math.sin(a) * off, y, R * Math.cos(a) - Math.sin(a) * u + Math.cos(a) * off];
     pile.put(knit, sheet(9, 3, (t, s) => { const drop = t * 0.42, over = Math.min(1, t * 6), fold = 0.006 * Math.sin(s * 9 + n), kick = t > 0.62 ? (t - 0.62) * 0.36 : 0; return local((s - 0.5) * (0.085 - 0.02 * Math.sin(t * 3)) + kick, 0.676 - drop + 0.012 * (1 - over) + kick * 0.5, 0.018 * over + fold); }, (i, j) => [((n % 2) + 0.05 + 0.9 * (j / 3)) / 2, i / 9]), [0, 0, 0]);
   });
-  pile.done();
+  const pegs = [];
   // Boots at the fire: some on the hearth with their toes to it, a pair upside down on the rail, one that fell over.
   const world = (x, y, z) => { const v = new THREE.Vector3(x, y, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn); return [v.x + at[0], v.y, v.z + at[1]]; };
   const by = (a, r, make, extra = {}) => { for (const s of [-1, 1]) { const x = r * Math.sin(a) + s * 0.065 * Math.cos(a), z = r * Math.cos(a) - s * 0.065 * Math.sin(a); boots.put({ make, right: s < 0, at: world(x, H, z), yaw: turn + a + Math.PI + (scatter(a * 9 + s) - 0.5) * 0.4, mud: 0.09, lean: [(scatter(a * 5 + s) - 0.5) * 0.05, 0], ...extra }); } };
@@ -204,8 +205,10 @@ function stove({ room, lit, own, blot, brass, slate, boots, plain }, at, out) {
   by(-0.68, 0.86, 'welly', { dye: '#3A5630', mud: 0.14 });
   by(1.0, 0.8, 'walking', { mud: 0.05, lace: '#B4382C' });
   by(-1.12, 0.78, 'suede', { mud: 0.02 });
-  for (const s of [-1, 1]) { const a = 2.2 + s * 0.09; boots.put({ make: 'strapped', right: s < 0, at: world(R * Math.sin(a), 1.02, R * Math.cos(a)), yaw: turn + a, pitch: Math.PI - 0.12, roll: 0.05 * s, mud: 0.05, dye: '#54301E' }); }
+  for (const s of [-1, 1]) { const a = 2.2 + s * 0.09; pegs.push(a); boots.put({ make: 'strapped', right: s < 0, at: world(R * Math.sin(a), 1.02, R * Math.cos(a)), yaw: turn + a, pitch: Math.PI - 0.12, roll: 0.05 * s, mud: 0.05, dye: '#54301E' }); }
   boots.put({ make: 'riding', at: world(-0.42, H + 0.055, 0.78), yaw: turn + 1.2, roll: 1.5, pitch: 0.02, mud: 0.06 });
+  for (const a of pegs) pile.put(brass, turned([[0.012, 0], [0.009, 0.02], [0.009, 0.28], [0.02, 0.3], [0, 0.31]], 7), [R * Math.sin(a), 0.68, R * Math.cos(a)]);   // the rail has pegs for the wettest
+  pile.done();
   // Steam off the kettle, coming and going.
   if (!plain) {
     const count = 10, geometry = new THREE.BufferGeometry();
@@ -300,6 +303,7 @@ function great({ room, lit, own, timber, blot, brass, iron, oak, pale }, { x, z,
     pile.put(rope, bent([[0, 0, 0.01], [g * 0.07, -0.1, 0.07], [g * 0.1, -0.27, 0.15], [g * 0.17, -0.42, 0.27]].map(by), 0.0165, 7, 6), [0, 0, 0]);
   }
   pile.put(rope, new THREE.SphereGeometry(0.034, 10, 6), knot, [0, 0, 0], [1.3, 0.9, 1]);
+  for (const g of [-1, 1]) pile.put(rope, bent([on(s1, 0.5 + g * 0.074, 0.0), on(s1, 0.5 + g * 0.045, 0.034), knot], 0.0165, 4, 5), [0, 0, 0]);
   // The ladder up its side, and what it was being cleaned with.
   const rails = [-0.19, 0.19];
   const lean = (t, s) => [-1.0 + 0.55 * t, 2.3 * t, -0.18 + s];
@@ -315,9 +319,11 @@ function great({ room, lit, own, timber, blot, brass, iron, oak, pale }, { x, z,
   const bristle = lit(std('#3A2A1A', { flat: false, rough: 0.95 }));
   for (let k = 0; k < 9; k += 1) pile.put(bristle, new THREE.CylinderGeometry(0.013, 0.021, 0.08, 6, 1, true), [0.4 + k * 0.0375, 0.035, 0.05 + 0.012 * Math.sin(k * 7)], [0.12 * Math.sin(k * 5), 0, 0.1 * Math.cos(k * 3)]);
   // Down inside, where only the balcony looks: a cushion, a rug, a book left open. Somebody reads here.
-  const down = lit(std('#7A2A34', { flat: false, rough: 0.85 })), page = lit(std('#E8DEC4', { flat: false, rough: 0.9, side: THREE.DoubleSide }));
+  const down = lit(std('#7A2A34', { flat: false, rough: 0.85 }));
   pile.put(down, new THREE.SphereGeometry(0.27, 14, 7), [0, 1.28, 0.0], [0, 0, 0], [1.0, 0.34, 1.18]);
-  pile.put(page, sheet(4, 8, (t, s) => [(s - 0.5) * 0.26, 1.385 + 0.03 * Math.sin(Math.abs(s - 0.5) * 6), (t - 0.5) * 0.18]), [0.03, 0, 0.04], [0, 0.5, 0]);
+  const read = stock('kitchen');
+  read.open({ at: [0.03, 1.366, 0.04], turn: 0.5, wide: 0.27, high: 0.19, thick: 0.022 });
+  read.done(group, { light: lit, glow: 0.05 });
   pile.done();
   const on2 = (a, b) => { const v = new THREE.Vector3(a, 0, b).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn); return [v.x + x, v.z + z]; };
   blot.put(...on2(0, 0.45), 1.25, 2.9, turn);
@@ -365,6 +371,7 @@ function coats({ room, lit, timber, pile, blot, brass, oak, pale, dark, boots, p
   for (const x of [-7.3, -5.4, -3.6, -1.9, -1.1]) pile.put(brass, bent([[x, y + 0.02, z - 0.01], [x, y + 0.1, z + 0.12], [x, y + 0.27, z + 0.24]], 0.009, 4, 4), [0, 0, 0]);
   const pegs = [-7.1, -6.35, -5.55, -4.75, -3.95, -3.15, -2.35, -1.55];
   for (const x of pegs) pile.put(brass, bent([[x, y, z - 0.02], [x, y - 0.01, z + 0.07], [x, y + 0.03, z + 0.1], [x, y + 0.055, z + 0.095]], 0.0095, 4, 5), [0, 0, 0]);
+  for (const x of [-2.8, -2.42]) pile.put(brass, bent([[x, y, z - 0.02], [x, y - 0.015, z + 0.09], [x, y - 0.005, z + 0.17], [x, y + 0.045, z + 0.19]], 0.0095, 4, 5), [0, 0, 0]);   // two longer ones, for the scarf
   // Two made here: a fisherman's oilskin, still wet, and a long one with a cape.
   const wet = std('#D9A21E', { flat: false, rough: 0.26, side: THREE.DoubleSide, emissive: '#140C00' });
   lit(wet);
@@ -377,7 +384,7 @@ function coats({ room, lit, timber, pile, blot, brass, oak, pale, dark, boots, p
   };
   {
     const at = hang(1, pegs[1], wet, woven('#4E3420'), { long: 1.32, shoulder: 0.23, hem: 0.36, deep: 0.17, loose: 0.8 });
-    for (let k = 0; k < 4; k += 1) { pile.put(brass, new THREE.BoxGeometry(0.075, 0.02, 0.012), at(0.02, -0.32 - k * 0.2, 0.19 + 0.012 * k)); }
+    for (let k = 0; k < 4; k += 1) { pile.put(brass, new THREE.BoxGeometry(0.075, 0.02, 0.012), at(0.02, -0.32 - k * 0.2, [0.163, 0.17, 0.182, 0.202][k])); }
     const tweed = woven('#5C5648'), cape = hang(7, pegs[7], tweed, tweed, { long: 1.46, shoulder: 0.24, hem: 0.4, deep: 0.2, loose: 1.15 });
     pile.put(tweed, sheet(4, 24, (t, u) => { const a = Math.PI + u * TAU, f = 1 + t * 0.09 * Math.sin(a * 7 + 1), r = 0.1 + 0.27 * Math.sin(Math.min(1, t * 1.25) * 1.5); return cape(r * Math.sin(a) * f, -0.03 - 0.42 * t ** 1.3 - 0.05 * Math.abs(Math.sin(a)), 0.05 + (0.08 + 0.17 * t) * Math.cos(a) * (Math.cos(a) < 0 ? 0.4 : 1) * f); }, (i, j) => [j / 14, i / 14], true), [0, 0, 0]);
   }
@@ -492,7 +499,7 @@ function cobbler({ lit, timber, pile, blot, oak, pale, dark, iron, brass, boots,
   put(hide, turned([[0.0, 0.57], [0.14, 0.565], [0.17, 0.545], [0.17, 0.53], [0.14, 0.52]].reverse(), 24), [sx, 0, -sd]);
   for (let k = 0; k < 3; k += 1) { const a = 0.4 + (k * TAU) / 3; put(oak, new THREE.CylinderGeometry(0.014, 0.02, 0.54, 10), [sx + 0.13 * Math.sin(a), 0.265, -sd + 0.13 * Math.cos(a)], [0.16 * Math.cos(a), 0, -0.16 * Math.sin(a)]); }
   blot.put(sx, -sd, 0.55, 0.55);
-  lantern({ lit, pile, brass, iron, glow }, lampAt, { hook: 1.9 });
+  lantern({ lit, pile, brass, iron, glow }, lampAt, { hook: 2.86 });
 }
 
 // A storm lantern about its flame at (x, y, z), hung by its bail from a chain or hook at height hook.
@@ -500,12 +507,13 @@ let glass = null;
 function lantern({ lit, pile, brass, iron, glow }, [x, y, z], { hook, plainly = false } = {}) {
   glass ??= new WeakMap();
   if (!glass.has(lit)) { const m = std('#FFE8C0', { flat: false, rough: 0.05, opacity: 0.3, side: THREE.DoubleSide, emissive: '#FF9A3C', ei: 0.55 }); m.depthWrite = false; glass.set(lit, lit(m)); }
-  const at = [x, y, z], sides = plainly ? 8 : 16, part = (m, full, less) => pile.put(m, turned(plainly ? less : full, sides), at);
+  const at = [x, y, z], sides = plainly ? 8 : 12, part = (m, full, less) => pile.put(m, turned(plainly ? less : full, sides), at);
   part(brass, [[0.04, -0.15], [0.085, -0.146], [0.092, -0.13], [0.086, -0.1], [0.06, -0.085], [0.04, -0.075]], [[0.0, -0.15], [0.09, -0.14], [0.08, -0.1], [0.04, -0.075]]);
   part(glass.get(lit), [[0.038, -0.075], [0.06, -0.035], [0.066, 0.005], [0.056, 0.05], [0.042, 0.085]], [[0.038, -0.075], [0.066, 0.0], [0.042, 0.085]]);
   part(brass, [[0.044, 0.083], [0.062, 0.095], [0.04, 0.115], [0.042, 0.14], [0.05, 0.146], [0.03, 0.168], [0, 0.172]], [[0.062, 0.085], [0.04, 0.12], [0.046, 0.146], [0, 0.172]]);
   pile.put(glow, new THREE.SphereGeometry(0.014, plainly ? 5 : 10, plainly ? 3 : 7), [x, y - 0.018, z], [0, 0, 0], [1.1, 2.7, 0.8]);
   if (!plainly) for (const s of [-1, 1]) pile.put(brass, bent([[s * 0.078, -0.12, 0], [s * 0.1, -0.05, 0], [s * 0.098, 0.06, 0], [s * 0.05, 0.13, 0]].map(([a, b, c]) => [x + a, y + b, z + c]), 0.0065, 8, 5), [0, 0, 0]);
+  pile.put(brass, new THREE.CylinderGeometry(0.008, 0.045, 0.03, plainly ? 4 : 8, 1, true), [x, y - 0.066, z]);   // the burner the flame stands on
   if (hook === undefined) return;
   pile.put(iron, new THREE.TorusGeometry(0.085, 0.0035, 3, plainly ? 7 : 12, Math.PI), [x, y + 0.1, z]);
   if (hook - y > 0.2) pile.put(iron, new THREE.CylinderGeometry(0.004, 0.004, hook - y - 0.18, 5), [x, (hook + y + 0.18) / 2, z]);
@@ -522,7 +530,7 @@ export function furnish(kit) {
   coats(all);
   cobbler({ ...all, lampAt: places.bench });
   lantern(all, places.passage, { hook: 2.36 });
-  lantern(all, places.pegs, { hook: 2.66 });
+  lantern(all, places.pegs, { hook: 2.86 });
   lantern(all, places.upper, { hook: 5.24 });
   pile.put(brass, turned([[0.05, -0.01], [0.045, 0.004], [0.02, 0.012]], 16), [places.upper[0], 5.23, places.upper[2]]);
 
@@ -541,8 +549,9 @@ export function furnish(kit) {
       lantern(kit2, [0.78 * c, wy, 0.78 * s], { hook: wy + 0.26, plainly: true });
       if (k % 2) hung.put(iron, bent([[0.76 * c, wy + 0.34, 0.76 * s], [0.38 * c, wy + 0.86, 0.38 * s], [0, wy + 1.42, 0]], 0.008, 4, 4), [0, 0, 0]);
     }
-    hung.put(iron, new THREE.CylinderGeometry(0.011, 0.011, 1.5, 6), [0, wy + 2.15, 0]);
+    hung.put(iron, new THREE.CylinderGeometry(0.011, 0.011, 1.8, 6), [0, wy + 2.3, 0]);              // up to a beam laid across for it
     hung.done();
+    pile.put(oak, timber([[-4.75, wy + 2.71, wz], [-1.25, wy + 2.71, wz]], 0.14, 0.15, { c: 0.015 }), [0, 0, 0]);
   }
 
   // The ladder on the tall rack by the way in, hooked over a brass rail that runs its length.

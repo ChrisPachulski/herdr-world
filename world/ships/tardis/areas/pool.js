@@ -1,5 +1,6 @@
 // The swimming pool, through the arch at the end of the library's aisle: a tiled bath hall under a
-// vault with a strip of glass to the stars along its crown, a thermal window of stars at each end,
+// vault that stands open on the space round the ship, live, between a frame of coffers and fine gilt
+// ribs, with a thermal window on the same at each end,
 // water that moves and shows the vault and its lamps, light off the water rippling over the tiles
 // and the vault, a Gallifreyan seal in mosaic on the far wall and another on the pool's floor, a
 // springboard at the deep end that bows under the owner, steps down into the shallow end, brass
@@ -9,11 +10,15 @@
 // light off it plays harder over the tiles.
 import { THREE, std, basic, canvasTex, sign, glow, text, fitFont } from '../../../../storyboard/rig.js';
 import { TAU, FACE, heap, gallifreyan } from '../kit.js';
-import { LEVEL, POOL, DOORWAYS, BATH, BOARD, MOUNT, LADDERS, PLAN, tollAt } from '../plan.js';
+import { LEVEL, POOL, DOORWAYS, BATH, BOARD, MOUNT, GROTTO, bathY, tollAt } from '../plan.js';
+import { createWater } from './water.js';
+import * as depths from './depths.js';
 import { dice, arched, PASS } from './library.js';
 import { metal, shadeRoom, plain } from '../worn.js';
 import { relief } from '../../../../storyboard/shipkit.js';
 import { loadProp, placed } from '../props/props.js';
+import { openOnSpace, SPACE_LOOK } from '../openspace.js';
+import { shine } from '../self.js';
 
 const [CX, CZ] = POOL.at;
 const X0 = CX - POOL.half[0];                       // the west end
@@ -27,14 +32,12 @@ const RISE = TOP - SPRING;
 const BEND = (POOL.half[1] ** 2 + RISE ** 2) / (2 * RISE);
 const SURFACE = LEVEL - 0.15;                       // the water's surface
 const WATER = { x0: POOL.water.at[0] - POOL.water.half[0], x1: POOL.water.at[0] + POOL.water.half[0], z0: POOL.water.at[1] - POOL.water.half[1], z1: POOL.water.at[1] + POOL.water.half[1] };
-const SHALLOW = SURFACE - 1.0;                      // the floor of the pool at the west end
-const DEEPEST = SURFACE - 2.3;                      // and at the east end, under the springboard
 const LIP = 0.3;                                    // the coping round the water
 const ARCH = DOORWAYS.find((entry) => entry.id === 'pool').at;
 const GAP = Z1 - ARCH[2];                           // between the library's wall and the pool's, negative: the arch's depth
 // The vault's ribs, evenly along the long walls, the outermost 80 cm in from the end walls.
 const RIBS = [-3, -2, -1, 0, 1, 2, 3].map((k) => CX + (k * (POOL.half[0] - 0.8)) / 3);
-const SKY = 1.4;                                    // half the width of the glass along the crown
+const SKY = (POOL.half[1] * 9) / 16;                // half the width of the opening over the hall, on a line of the vault's own rows
 // The thermal windows in the end walls: half their width, their sill, and how far inside the
 // vault their heads keep.
 const FAN = { half: 3.2, sill: SPRING + 0.1, inset: 0.35 };
@@ -62,7 +65,7 @@ const HEAD = sides(0, 1, 3, 4);                     // a capital's step
 const FOOT = sides(0, 1, 2, 4);                     // a base's step
 const ARM = sides(0, 1, 2, 3);                      // out from a wall, its ends hidden
 const vault = (z) => SPRING + Math.sqrt(Math.max(0, BEND * BEND - (z - CZ) ** 2)) - (BEND - RISE);
-const floorAt = (x) => SHALLOW + (DEEPEST - SHALLOW) * ((x - WATER.x0) / (WATER.x1 - WATER.x0));
+
 
 ///////////////
 // Drawing
@@ -526,40 +529,6 @@ function drawSeal(pen, w, h) {
   }
 }
 
-// Gallifreyan writing laid in dark blue tiles on the pool's floor, clear round about it.
-function drawFloorSeal(pen, w, h) {
-  pen.clearRect(0, 0, w, h);
-  gallifreyan(pen, w / 2, h / 2, w * 0.45, 'rgba(6,20,62,1)', 22);   // dark navy lines about two tiles thick (the target)
-}
-
-// The sky seen through the glass: deep blue going to violet, a nebula, and stars.
-function drawStars(seed, nebula) {
-  return (pen, w, h) => {
-    const rand = dice(seed);
-    const sky = pen.createLinearGradient(0, 0, w, h);
-    sky.addColorStop(0, '#060A1E');
-    sky.addColorStop(0.5, '#0C1030');
-    sky.addColorStop(1, '#140A2A');
-    pen.fillStyle = sky;
-    pen.fillRect(0, 0, w, h);
-    for (let k = 0; k < nebula; k += 1) {
-      const x = rand() * w;
-      const y = rand() * h;
-      const r = (0.1 + rand() * 0.25) * Math.max(w, h) * 0.5;
-      const cloud = pen.createRadialGradient(x, y, 0, x, y, r);
-      cloud.addColorStop(0, rand() < 0.5 ? 'rgba(120,80,200,0.35)' : 'rgba(60,140,220,0.3)');
-      cloud.addColorStop(1, 'rgba(0,0,0,0)');
-      pen.fillStyle = cloud;
-      pen.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    for (let k = 0; k < (w * h) / 900; k += 1) {
-      const big = rand() < 0.06;
-      pen.fillStyle = `rgba(${220 + rand() * 35},${220 + rand() * 35},255,${0.4 + rand() * 0.6})`;
-      pen.fillRect(rand() * w, rand() * h, big ? 3 : 1.5, big ? 3 : 1.5);
-    }
-  };
-}
-
 // A clock face with Roman numerals.
 function drawClock(pen, w, h) {
   const r = w / 2;
@@ -672,36 +641,6 @@ function drawFrond(pen, w, h) {
   pen.stroke();
 }
 
-// An underwater lamp's lens: a warm glass behind a ring of bright bars, in a chrome bezel (the target).
-function lens() {
-  const material = basic('#FFFFFF');
-  material.toneMapped = false;
-  material.color.setScalar(1.0);
-  material.map = canvasTex(128, 128, (pen, w, h) => {
-    const r = w / 2;
-    const glass = pen.createRadialGradient(r, r, 0, r, r, r);
-    glass.addColorStop(0, '#FFF0C8');
-    glass.addColorStop(0.6, '#FFDC98');
-    glass.addColorStop(0.85, '#F4C478');
-    glass.addColorStop(1, '#C89858');
-    pen.fillStyle = glass;
-    pen.fillRect(0, 0, w, h);
-    // A warm-white disc, faintly ringed (the target).
-  });
-  return material;
-}
-
-// Soft light round a lamp under the water.
-function drawHalo(pen, w, h) {
-  const light = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-  light.addColorStop(0, 'rgba(255,214,140,0.5)');
-  light.addColorStop(0.2, 'rgba(255,196,120,0.3)');
-  light.addColorStop(0.5, 'rgba(220,170,100,0.08)');
-  light.addColorStop(1, 'rgba(0,80,120,0)');
-  pen.fillStyle = light;
-  pen.fillRect(0, 0, w, h);
-}
-
 ///////////////
 // Shapes
 ///////////////
@@ -760,22 +699,32 @@ function archMoulding(a, b, proud) {
 
 // How many coffers up a point of the vault lies, `z` from the hall's middle: 0 at the glass's edge;
 // and where the edge of the k-th is.
-const COFFERS = 4;
+const COFFERS = 2;
 const LEAN = [Math.asin(SKY / BEND), Math.asin(POOL.half[1] / BEND)];
 const cofferAt = (z) => (COFFERS * (Math.asin(Math.min(1, Math.abs(z) / BEND)) - LEAN[0])) / (LEAN[1] - LEAN[0]);
 const cofferEdge = (k) => BEND * Math.sin(LEAN[0] + ((LEAN[1] - LEAN[0]) * k) / COFFERS);
 
-// The vault over the hall, `drop` below its true surface, facing down.
-function vaulting(drop, rows = 32) {
-  const geometry = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, 1, rows).rotateX(Math.PI / 2);
+// A piece of the vault from x0 to x1 and from z0 to z1 (from the hall's middle), `drop` below its true
+// surface, facing down.
+function vaultPiece(drop, x0, x1, z0, z1, rows) {
+  const geometry = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 1, rows).rotateX(Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
   const points = geometry.attributes.position;
   for (let i = 0; i < points.count; i += 1) points.setY(i, vault(CZ + points.getZ(i)) - drop);
-  // Its coffers: two to a bay along the hall, COFFERS up each side from the glass to the wall.
+  // Its coffers: two to a bay along the hall, COFFERS up each side from the opening to the wall.
   const uv = geometry.attributes.uv;
-  for (let i = 0; i < points.count; i += 1) uv.setXY(i, (2 * (CX + points.getX(i) - RIBS[0])) / (RIBS[1] - RIBS[0]), cofferAt(points.getZ(i)));
-  geometry.translate(CX, 0, CZ);
+  for (let i = 0; i < points.count; i += 1) {
+    const z = points.getZ(i);
+    uv.setXY(i, (2 * (points.getX(i) - RIBS[0])) / (RIBS[1] - RIBS[0]), Math.abs(z) < SKY - 1e-3 ? (z * COFFERS) / (POOL.half[1] - SKY) : cofferAt(z));
+  }
+  geometry.translate(0, 0, CZ);
   geometry.computeVertexNormals();
   return geometry;
+}
+const OPEN = [RIBS[0], RIBS[RIBS.length - 1]];      // the opening's two ends
+// The vault about its opening: two rows of coffers along each side and a strip across each end.
+function vaulting(drop) {
+  const wide = POOL.half[1];
+  return mergeGeometries([[X0, X1, -wide, -SKY, 7], [X0, X1, SKY, wide, 7], [X0, OPEN[0], -SKY, SKY, 18], [OPEN[1], X1, -SKY, SKY, 18]].map((piece) => vaultPiece(drop, ...piece)));
 }
 
 // An end wall, from the floor to the vault, with its thermal window cut out. `run` is as in
@@ -831,284 +780,37 @@ const FOGGED = {
   vertex: ['#include <fog_pars_vertex>', 'varying vec3 seen;', 'void main() {', '  vec4 world = modelMatrix * vec4(position, 1.0);', '  seen = world.xyz;', '  vec4 mvPosition = viewMatrix * world;', '  gl_Position = projectionMatrix * mvPosition;', '  #include <fog_vertex>', '}'].join('\n'),
 };
 
-// The water: its surface is a sum of travelling ripples, so it moves without any geometry
-// moving. Looked at from above it is clear and turquoise; toward the far side it turns to a
-// mirror. What it mirrors is found by following the bounced view out to the hall's walls and
-// vault: the tiles and their bands, the mosaic, the arch, the thermal windows and the glass along
-// the crown with the stars beyond, the ribs, and the lamps as hard glints.
-function waterMaterial(lamps) {
-  const f = (value) => value.toFixed(3);
+// The light the waves throw up: read from the very picture of it the water makes (water.js), laid along
+// the vault in broad wavering bands, brightest over the water, and up the tiled walls, strongest low
+// down and nearest the pool; warmer where the pilasters' lamps are.
+function thrownMaterial(water) {
   return new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      time: { value: 0 },
-      lamps: { value: lamps.map((lamp) => lamp.position.clone()) },
-      tints: { value: lamps.map((lamp) => new THREE.Color(lamp.color)) },
-      duck: { value: new THREE.Vector2(POOL.water.at[0] + 1.6, POOL.water.at[1] + 0.8) },
-      deep: { value: [LADDERS[0] + 0.1, (WATER.x0 + WATER.x1) / 2, LADDERS[1] - 0.1].map((x) => new THREE.Vector3(x, SURFACE - 0.55, WATER.z0)) },
-    }]),
-    vertexShader: FOGGED.vertex,
-    fragmentShader: `
-      uniform float time;
-      uniform vec3 lamps[3];
-      uniform vec3 tints[3];
-      uniform vec2 duck;
-      uniform vec3 deep[3];
-      varying vec3 seen;
-      #include <fog_pars_fragment>
-
-      const vec4 ROOM = vec4(${f(X0)}, ${f(Z0)}, ${f(X1)}, ${f(Z1)});
-      const float FLOOR = ${f(LEVEL)};
-      const float SPRING = ${f(SPRING)};
-      const float RISE = ${f(RISE)};
-      const float BEND = ${f(BEND)};
-      const float MIDZ = ${f(CZ)};
-      const float MIDX = ${f(CX)};
-      const float SKY = ${f(SKY)};
-      const vec2 RIBS = vec2(${f(RIBS[0])}, ${f(RIBS[1] - RIBS[0])});
-      const vec3 FAN = vec3(${f(FAN.half)}, ${f(FAN.sill)}, ${f(FAN.inset)});
-      const vec2 ARCH = vec2(${f(PASS.half)}, ${f(LEVEL + PASS.spring)});
-
-      vec2 ripple(vec2 p, vec2 d, float k, float a, float w) {
-        return normalize(d) * (k * a * cos(dot(normalize(d), p) * k - w * time));
-      }
-
-      float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
-
-      float vault(float z) { return SPRING + sqrt(max(0.0, BEND * BEND - (z - MIDZ) * (z - MIDZ))) - (BEND - RISE); }
-
-      vec3 stars(vec2 p) {
-        float star = step(0.982, hash(floor(p * 16.0)));
-        return vec3(0.03, 0.04, 0.12) + vec3(0.1, 0.06, 0.2) * hash(floor(p * 1.5)) + vec3(star);
-      }
-
-      // The tiled walls at height y, their bands of green and the roundel frieze.
-      vec3 tiles(float y, float along) {
-        vec3 c = vec3(0.86, 0.80, 0.68);
-        if (y < FLOOR + 1.2 || abs(y - (SPRING - 0.08)) < 0.08) c = vec3(0.05, 0.30, 0.28);   // the green wainscot, and the cornice
-        if (abs(y - (FLOOR + 1.35)) < 0.14) c = mix(vec3(0.86, 0.80, 0.68), vec3(0.85, 0.5, 0.2), step(length(vec2(fract(along / 0.28) - 0.5, (y - FLOOR - 1.35) / 0.28)), 0.3));
-        float pilaster = 1.0 - step(0.15, abs(mod(along - RIBS.x + RIBS.y * 0.5, RIBS.y) - RIBS.y * 0.5));
-        return mix(c, vec3(0.88, 0.84, 0.74), pilaster * 0.8);
-      }
-
-      // A peacock arch laid over the wall c, u from the arch's middle and at height y: its panel and gilt edge.
-      vec3 arched(vec3 c, float u, float y) {
-        float up = y - FLOOR - ${f(NICHE.sill)};
-        float r = up > ${f(NICHE.spring)} ? length(vec2(u, up - ${f(NICHE.spring)})) : abs(u);
-        if (up < 0.0 || r > ${f(NICHE.half + 0.11)}) return c;
-        return r > ${f(NICHE.half)} ? vec3(0.72, 0.52, 0.22) : vec3(0.08, 0.44, 0.44);
-      }
-
-      // The vault's coffers: teal, stepped in gold, a gold star in every other one and a ring between.
-      vec3 coffers(vec3 h) {
-        vec2 at = vec2(2.0 * (h.x - RIBS.x) / RIBS.y, ${f(COFFERS)} * (asin(clamp(abs(h.z - MIDZ) / BEND, 0.0, 1.0)) - ${f(LEAN[0])}) / ${f(LEAN[1] - LEAN[0])});
-        vec2 cell = floor(at);
-        vec2 q = fract(at) - 0.5;
-        float edge = max(abs(q.x), abs(q.y));
-        vec3 c = mix(vec3(0.02, 0.20, 0.26), vec3(0.05, 0.34, 0.38), smoothstep(0.3, 0.44, edge));
-        c = mix(c, vec3(0.62, 0.44, 0.18), smoothstep(0.44, 0.47, edge) + 0.5 * (1.0 - smoothstep(0.0, 0.02, abs(edge - 0.37))));
-        float r = length(q);
-        float star = r / (0.13 + 0.12 * pow(abs(cos(atan(q.y, q.x) * 4.0)), 6.0));
-        float mark = mod(cell.x + cell.y, 2.0) < 0.5 ? 1.0 - smoothstep(0.85, 1.05, star) : 1.0 - smoothstep(0.0, 0.03, abs(r - 0.24));
-        return mix(c, vec3(0.85, 0.66, 0.30), mark);
-      }
-
-      // What the bounced view meets, followed from the water out to the hall.
-      vec3 hall(vec3 p, vec3 d) {
-        float tx = d.x > 0.0 ? (ROOM.z - p.x) / d.x : (ROOM.x - p.x) / min(d.x, -1e-4);
-        float tz = d.z > 0.0 ? (ROOM.w - p.z) / d.z : (ROOM.y - p.z) / min(d.z, -1e-4);
-        float tc = (vault(p.z + d.z * (SPRING + RISE * 0.6 - p.y) / d.y) - p.y) / d.y;
-        tc = (vault(p.z + d.z * tc) - p.y) / d.y;
-        float t = min(tc, min(tx, tz));
-        vec3 h = p + d * t;
-        float shade = 0.75 + 0.25 * smoothstep(FLOOR, SPRING, h.y);
-        if (t == tc) {
-          float rib = 1.0 - smoothstep(0.05, 0.1, abs(mod(h.x - RIBS.x + RIBS.y * 0.5, RIBS.y) - RIBS.y * 0.5));
-          vec3 c = coffers(h) * (0.6 + 0.4 * smoothstep(MIDZ - ${f(POOL.half[1] - 0.5)}, MIDZ, h.z) * smoothstep(MIDZ + ${f(POOL.half[1] - 0.5)}, MIDZ, h.z));
-          if (abs(h.z - MIDZ) < SKY && h.x > RIBS.x && h.x < ROOM.z - (RIBS.x - ROOM.x)) c = stars(h.xz);
-          return mix(c, vec3(0.55, 0.42, 0.22), rib);
-        }
-        if (t == tx) {
-          float top = vault(h.z) - FAN.z;
-          if (abs(h.z - MIDZ) < FAN.x && h.y > FAN.y && h.y < top) return stars(h.zy);
-          float side = abs(h.z - MIDZ);
-          return arched(tiles(h.y, h.z), abs(side - 2.9) - 1.1, h.y) * shade;
-        }
-        if (h.z < MIDZ) {
-          float r = length(vec2(h.x - MIDX, h.y - (FLOOR + 2.3)));
-          if (r < 1.2) return r > 1.05 ? vec3(0.78, 0.52, 0.22) : mix(vec3(0.06, 0.15, 0.28), vec3(0.9, 0.75, 0.38), step(0.94, fract(r * 3.1)));
-        } else {
-          float x = abs(h.x - MIDX);
-          if (x < ARCH.x && (h.y < ARCH.y || length(vec2(x, h.y - ARCH.y)) < ARCH.x)) return vec3(0.22, 0.12, 0.06);
-        }
-        vec3 wall = tiles(h.y, h.x);
-        if (abs(h.x - MIDX) > 1.9) wall = arched(wall, mod(h.x - RIBS.x, RIBS.y) - RIBS.y * 0.5, h.y);
-        return wall * shade;
-      }
-
-      void main() {
-        vec2 p = seen.xz;
-        vec2 g = ripple(p, vec2(1.0, 0.3), 1.3, 0.03, 0.9)
-               + ripple(p, vec2(-0.4, 1.0), 2.1, 0.018, 1.3)
-               + ripple(p, vec2(0.7, -0.7), 3.4, 0.01, 1.8)
-               + ripple(p, vec2(-1.0, -0.2), 5.3, 0.006, 2.4)
-               + ripple(p, vec2(0.2, 1.0), 8.1, 0.0035, 3.1)
-               + ripple(p, vec2(0.9, 0.45), 12.7, 0.002, 3.9)
-               + ripple(p, vec2(-0.6, 0.8), 17.9, 0.0013, 4.8);
-        vec2 off = p - duck;
-        float r = length(off);
-        g += off / max(r, 0.05) * (9.0 * 0.006 * cos(r * 9.0 - time * 3.0)) * exp(-r * 0.9);
-        vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
-        vec3 v = normalize(cameraPosition - seen);
-        if (v.y < 0.0) {
-          // From under the water: overhead a window onto the hall, bent toward the vertical and
-          // shaken by the ripples; round it the surface's underside, a mirror of the water.
-          vec3 up = normalize(vec3(-v.x * 0.75 - g.x * 6.0, -v.y, -v.z * 0.75 - g.y * 6.0));
-          float window = smoothstep(0.62, 0.78, -v.y);
-          vec3 below = vec3(0.05, 0.36, 0.40) + vec3(0.25, 0.45, 0.4) * pow(1.0 - window, 3.0) * 0.4;
-          vec3 above = hall(seen, up) * 1.15 + vec3(0.1, 0.16, 0.16);
-          gl_FragColor = vec4(mix(below, above, window), mix(0.92, 0.75, window));
-          #include <fog_fragment>
-          return;
-        }
-        float facing = clamp(dot(n, v), 0.0, 1.0);
-        float fresnel = 0.03 + 0.97 * pow(1.0 - facing, 5.0);
-        vec3 bounce = reflect(-v, n);
-        bounce.y = max(bounce.y, 0.02);
-        vec3 shown = hall(seen, normalize(bounce));
-        vec3 glints = vec3(0.0);
-        float shine = 0.0;
-        for (int i = 0; i < 3; i++) {
-          vec3 toward = normalize(lamps[i] - seen);
-          float hot = max(dot(bounce, toward), 0.0);
-          float s = pow(hot, 1600.0) * 3.0 + pow(hot, 90.0) * 0.18;
-          glints += tints[i] * s;
-          shine += s;
-        }
-        vec3 body = mix(vec3(0.05, 0.5, 0.49), vec3(0.02, 0.3, 0.33), smoothstep(${f(WATER.x0)}, ${f(WATER.x1)}, seen.x));
-        // Each lamp under the water at the far side lies on the surface as a broken warm streak
-        // running from under it toward the eye (the target).
-        float streak = 0.0;
-        for (int i = 0; i < 3; i++) {
-          vec2 toward = normalize(cameraPosition.xz - deep[i].xz);
-          vec2 off = p - deep[i].xz;
-          float along = dot(off, toward);
-          float side = dot(off, vec2(-toward.y, toward.x)) + n.x * 0.5;
-          // It starts where the eye's line to the lamp crosses the surface, just under the lamp as seen.
-          float reach = length(cameraPosition.xz - deep[i].xz);
-          float start = reach * (seen.y - deep[i].y) / max(cameraPosition.y - deep[i].y, 0.1);
-          along -= start;
-          float wide = 0.07 + along * 0.012;
-          float broken = smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(along * 9.0 + n.z * 20.0 - time * 1.5));
-          streak += exp(-side * side / (wide * wide)) * smoothstep(0.0, 0.1, along) * exp(-along / 0.55) * broken;   // short, just under the lamp (the target)
-        }
-        vec3 color = mix(body, shown, max(fresnel, 0.12)) + glints + vec3(1.0, 0.68, 0.3) * streak * 1.1;
-        float alpha = clamp(mix(0.52, 0.97, fresnel) + shine * 0.5 + streak * 0.6, 0.0, 1.0);
-        gl_FragColor = vec4(color, alpha);
-        #include <fog_fragment>
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    fog: true,
-  });
-}
-
-// The light off the water, thrown as a moving net onto the pool's floor and walls below the
-// surface and, fainter, onto the walls and vault above it, fading away from the water.
-function causticMaterial() {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      time: { value: 0 },
-      water: { value: new THREE.Vector4(WATER.x0, WATER.z0, WATER.x1, WATER.z1) },
-      surface: { value: SURFACE },
-      bright: { value: 1 },
-      lamps: { value: Array.from({ length: 6 }, () => new THREE.Vector3(0, -99, 0)) },   // the lights under the water (basin)
-    },
+    uniforms: water.shared,
     vertexShader: FOGGED.vertex.replace('#include <fog_pars_vertex>', '').replace('#include <fog_vertex>', ''),
     fragmentShader: `
-      uniform float time;
-      uniform vec4 water;
-      uniform float surface;
-      uniform float bright;
-      uniform vec3 lamps[6];
       varying vec3 seen;
-
-      vec2 hash2(vec2 c) { return fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5453); }
-
-      // The light off the water as a closed cellular net: for a point, how far it lies from the
-      // border between its two nearest drifting cells (lines) and from where three cells meet (knots).
-      vec2 cells(vec2 p, float t) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        float d1 = 8.0;
-        float d2 = 8.0;
-        float d3 = 8.0;
-        for (int y = -1; y <= 1; y++) {
-          for (int x = -1; x <= 1; x++) {
-            vec2 o = vec2(float(x), float(y));
-            vec2 h = hash2(i + o);
-            vec2 r = o + 0.5 + 0.36 * sin(t + 6.2831 * h) - f;
-            float d = length(r);
-            if (d < d1) { d3 = d2; d2 = d1; d1 = d; } else if (d < d2) { d3 = d2; d2 = d; } else if (d < d3) { d3 = d; }
-          }
-        }
-        return vec2(d2 - d1, d3 - d1);
-      }
-
-      // Bright thin lines closing round irregular cells, brighter at the knots where they meet, a
-      // soft glow either side; warped only a little, so the cells stay closed and never run into
-      // ribbons. Two nets, the second finer and fainter, crossed over the first.
-      float net(vec2 q, float t, float thin) {
-        q += 0.2 * vec2(sin(q.y * 2.1 + t * 0.6), sin(q.x * 1.8 - t * 0.5)) + 0.07 * vec2(sin(q.y * 5.3 - t * 0.8), sin(q.x * 4.7 + t * 0.7));
-        vec2 a = cells(q, t * 0.7);
-        vec2 b = cells(q * 1.7 + 3.1, t * 0.9);
-        float line = pow(1.0 - smoothstep(0.0, thin * 2.2, a.x), 2.0);   // soft-edged, as light out of focus is, never a drawn line
-        float glow = 1.0 - smoothstep(0.0, thin * 4.0, a.x);
-        float knot = 1.0 - smoothstep(0.0, thin * 3.0, a.y);
-        float fine = 1.0 - smoothstep(0.0, thin * 0.8, b.x);
-        float sway = 0.55 + 0.45 * sin(q.x * 1.3 + q.y * 0.9 + t * 0.4) * sin(q.y * 1.1 - q.x * 0.7 - t * 0.3);   // brighter and fainter along the lines, as the surface focuses it
-        return (line * 0.55 + glow * 0.26 + knot * line * 1.0) * sway * sway * 1.15 + fine * 0.1;
-      }
-
+      ${water.LIGHT}
       void main() {
-        bool under = seen.y < surface - 0.02;
-        // The net laid in the plane of the surface it falls on: the floor and vault in x and z,
-        // the walls along them and up, so on a wall it is a net too, never stretched into streaks.
+        vec2 mid = uPool.xy + uPool.zw * 0.5;
+        vec2 span = uPool.zw * 0.5;
         vec3 facing = abs(normalize(cross(dFdx(seen), dFdy(seen))));
-        vec2 plane = facing.y > 0.7 ? seen.xz : facing.x > facing.z ? seen.zy : seen.xy;
-        vec2 q = plane * (under ? 2.9 : 0.9);
-        float lit = under ? net(q, time, 0.09) : 0.0;   // under the water cells about three or four tiles across (the target)
-        if (!under) {
-          // On the vault the same net blurred and wider: soft broad bands, uneven, brightest in the
-          // middle round the crown's bloom and fading toward the walls (the target).
-          vec2 w = vec2(plane.x * 0.6, plane.y * 1.35) + 0.5 * vec2(sin(plane.y * 0.9 + time * 0.3), sin(plane.x * 0.8 - time * 0.25));   // drawn out along the vault into wavy bands
-          vec2 c = cells(w, time * 0.5);
-          float band = 1.0 - smoothstep(0.0, 0.42, c.x);
-          float uneven = 0.35 + 0.65 * smoothstep(0.2, 0.9, (0.5 + 0.5 * sin(w.x * 2.3 + w.y * 1.4 + time * 0.2)) * (0.5 + 0.5 * sin(w.y * 1.9 - w.x * 1.1)) * 1.6);   // the bands come and go, never a closed even net
-          float middle = exp(-pow((seen.x - ${CX.toFixed(3)}) / ${(0.42 * (X1 - X0)).toFixed(3)}, 2.0)) * (0.3 + 0.7 * smoothstep(${SPRING.toFixed(3)}, ${TOP.toFixed(3)}, seen.y));
-          lit = band * band * 0.9 * uneven * (0.25 + 1.9 * middle);
-        }
-        vec2 mid = (water.xy + water.zw) * 0.5;
-        vec2 span = (water.zw - water.xy) * 0.5;
+        float high = seen.y - uLevel;
         float away = length(max(abs(seen.xz - mid) - span, 0.0));
-        float strength = under ? 0.85 : 0.2 * exp(-away * 0.3) * smoothstep(surface + 0.4, surface + 2.5, seen.y) * (0.15 + 0.85 * smoothstep(${(SPRING - 0.3).toFixed(3)}, ${(SPRING + 0.4).toFixed(3)}, seen.y));   // on the vault, barely on the tiled walls (the target)
-        // On the tiled walls the net itself, finer, thrown up off the water: strongest low down and
-        // nearest the pool, gone by the cornice.
-        if (!under) {
-          float onWall = 1.0 - smoothstep(${(SPRING - 0.5).toFixed(3)}, ${SPRING.toFixed(3)}, seen.y);
-          if (onWall > 0.0) lit = lit * strength + onWall * net(plane * vec2(1.25, 1.7), time * 0.7, 0.13) * 0.3 * exp(-away * 0.16) * exp(-(seen.y - surface) * 0.42);
-          else lit *= strength;
-          strength = 1.0;
-        }
-        // Brightest round the lights under the water, and the tiles there lit by them.
-        float pool = 0.0;
-        if (under) for (int i = 0; i < 6; i++) { vec3 d = seen - lamps[i]; float close = exp(-dot(d, d) / 1.3); strength *= 1.0 + 0.7 * close; pool += close; }
-        // Warmer where the pilasters' lamps are: near a long wall, at a pilaster.
-        float wall = exp(-pow(min(seen.z - ${Z0.toFixed(3)}, ${Z1.toFixed(3)} - seen.z) / 2.2, 2.0));
+        bool wall = facing.y < 0.3;
+        vec2 q = mid + (seen.xz - mid) * vec2(0.62, 0.55);
+        if (wall) q = facing.x > facing.z
+          ? vec2(mid.x + sign(seen.x - mid.x) * (span.x - 0.2 - high * 0.85), mid.y + (seen.z - mid.y) * 0.72)
+          : vec2(mid.x + (seen.x - mid.x) * 0.80, mid.y + sign(seen.z - mid.y) * (span.y - 0.2 - high * 0.85));
+        float c = netAt(q, 3.0, 1.6) * 0.55 + netAt(q, 3.0, 3.4) * 0.45;
+        float lit = max(0.0, c - 0.6);
+        lit = min(lit * 0.9, 1.6);
+        float strength = wall
+          ? 0.16 * exp(-away * 0.17) * exp(-high * 0.36)
+          : 0.24 * exp(-away * 0.20) * smoothstep(${(SPRING - 0.2).toFixed(3)}, ${(SPRING + 1.2).toFixed(3)}, seen.y);
+        float side = exp(-pow(min(seen.z - ${Z0.toFixed(3)}, ${Z1.toFixed(3)} - seen.z) / 2.2, 2.0));
         float post = 1.0 - smoothstep(0.4, 1.4, abs(mod(seen.x - ${(RIBS[0] - (RIBS[1] - RIBS[0]) / 2).toFixed(3)}, ${(RIBS[1] - RIBS[0]).toFixed(3)}) - ${((RIBS[1] - RIBS[0]) / 2).toFixed(3)}));
-        vec3 tone = mix(under ? vec3(0.62, 0.92, 1.0) : vec3(0.68, 0.95, 0.95), vec3(1.0, 0.82, 0.55), under ? 0.0 : 0.75 * wall * post);
-        gl_FragColor = vec4((tone * lit * strength + vec3(0.55, 0.62, 0.36) * pool * 0.45) * bright, 1.0);
+        vec3 tone = mix(vec3(0.62, 1.0, 0.95), vec3(1.0, 0.86, 0.60), 0.6 * side * post);
+        gl_FragColor = vec4(uFall * tone * lit * strength, 1.0);
       }
     `,
     transparent: true,
@@ -1124,8 +826,8 @@ function causticMaterial() {
 // The hall
 ///////////////
 
-// Walls, deck, vault, ribs, the glass along the crown and the thermal windows.
-function hall(room, pile, glare, m) {
+// Walls, deck, vault, ribs, the opening on space and the thermal windows. `sky` is given its shape here.
+function hall(room, pile, glare, m, sky) {
   const north = { at: [X1, Z1], n: [0, -1], length: X1 - X0 };
   const south = { at: [X0, Z0], n: [0, 1], length: X1 - X0 };
   const east = { at: [X1, Z0], n: [-1, 0], length: Z1 - Z0 };
@@ -1268,12 +970,11 @@ function hall(room, pile, glare, m) {
   pile.put(m.plaster, vaulting(0), [0, 0, 0]);
   glare.put(m.caustic, vaulting(0.015), [0, 0, 0]);
   for (const x of RIBS) {
-    const points = [];
-    for (let k = 0; k <= 16; k += 1) {
-      const z = Z0 + ((Z1 - Z0) * k) / 16;
-      points.push(new THREE.Vector3(x, vault(z) - 0.06, z));
-    }
-    pile.put(m.polished, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 12, 0.07, 5, false), [0, 0, 0]);   // the ribs polished gold (the target)
+    // The ribs polished gold (the target), finer where they cross the open sky.
+    const outer = x === OPEN[0] || x === OPEN[1];
+    pile.put(m.polished, along(x, Z0, CZ - SKY, 0.07, 3), [0, 0, 0]);
+    pile.put(m.polished, along(x, CZ - SKY, CZ + SKY, outer ? 0.07 : 0.042, 9), [0, 0, 0]);
+    pile.put(m.polished, along(x, CZ + SKY, Z1, 0.07, 3), [0, 0, 0]);
     for (const [z, n] of [[Z0, 1], [Z1, -1]]) {
       if (n < 0 && Math.abs(x - ARCH[0]) < PASS.half + 0.4) {
         pile.put(m.stone, CUBE, [x, SPRING - 0.06, z + n * 0.12], [0, 0, 0], [0.34, 0.2, 0.24]);
@@ -1302,25 +1003,23 @@ function hall(room, pile, glare, m) {
       }
     }
   }
-  // The glass along the crown, with the sky beyond it.
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(RIBS[RIBS.length - 1] - RIBS[0], SKY * 2).rotateX(Math.PI / 2), basic('#FFFFFF', { fog: false }));
-  sky.material.map = canvasTex(2048, 400, drawStars(5, 9));
-  sky.position.set(CX, TOP - 0.1, CZ);
-  room.add(sky);
-  for (const z of [CZ - SKY, CZ + SKY]) pile.put(m.brass, CUBE, [CX, TOP - 0.13, z], [0, 0, 0], [RIBS[RIBS.length - 1] - RIBS[0], 0.08, 0.1]);
-  for (let x = RIBS[0] + 0.6; x < RIBS[RIBS.length - 1]; x += 0.6) pile.put(m.brass, HUNG, [x, TOP - 0.12, CZ], [0, 0, 0], [0.025, 0.03, SKY * 2]);
-  // The thermal windows: stars beyond, brass glazing bars in a fan.
+  // The opening: a gilt roll along its sides, two fine bars its whole length and one across each bay
+  // between the ribs, and beyond them space itself.
+  for (const side of [-1, 1]) {
+    const run = (z, y, r) => strut(pile, m.polished, [X0, y, z], [X1, y, z], r, r, POST);
+    run(CZ + side * SKY, vault(CZ + SKY) - 0.02, 0.06);
+    run(CZ + (side * SKY) / 3, vault(CZ + SKY / 3) - 0.05, 0.022);
+  }
+  for (let k = 0; k < RIBS.length - 1; k += 1) pile.put(m.polished, along((RIBS[k] + RIBS[k + 1]) / 2, CZ - SKY, CZ + SKY, 0.016, 9, 3), [0, 0, 0]);
+  const beyond = [vaultPiece(-0.1, X0, X1, -SKY - 0.6, SKY + 0.6, 18)];
+  // The thermal windows: the same space beyond, brass glazing bars in a fan.
   for (const run of [east, west]) {
     const t = [run.n[1], -run.n[0]];
     const turn = [0, Math.atan2(run.n[0], run.n[1]), 0];
     const mid = run.length / 2;
     const spot = (u, y, off) => [run.at[0] + t[0] * u + run.n[0] * off, y, run.at[1] + t[1] * u + run.n[1] * off];
     const top = vault(CZ) - FAN.inset;
-    const view = new THREE.Mesh(new THREE.PlaneGeometry(FAN.half * 2 + 0.4, top - FAN.sill + 0.4), basic('#FFFFFF', { fog: false }));
-    view.material.map = canvasTex(1024, 256, drawStars(run === east ? 8 : 13, 4));
-    view.position.set(...spot(mid, (top + FAN.sill) / 2, -0.4));
-    view.rotation.y = turn[1];
-    room.add(view);
+    beyond.push(new THREE.PlaneGeometry(FAN.half * 2 + 0.4, top - FAN.sill + 0.4).rotateY(turn[1]).translate(...spot(mid, (top + FAN.sill) / 2, -0.4)));
     for (let k = 0; k <= 6; k += 1) {
       const u = mid - FAN.half + (k / 6) * FAN.half * 2;
       const head = vault(run.at[1] + t[1] * u) - FAN.inset;
@@ -1341,93 +1040,73 @@ function hall(room, pile, glare, m) {
     }
     pile.put(m.brass, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(inner), 12, 0.04, 3, false), [0, 0, 0]);
   }
+  const { geometry } = sky;
+  sky.geometry = mergeGeometries(beyond);
+  geometry.dispose();
+}
+// A bar along the vault at `x` from z0 to z1.
+function along(x, z0, z1, r, steps = 6, round = 5) {
+  const points = Array.from({ length: steps + 1 }, (_, k) => { const z = z0 + ((z1 - z0) * k) / steps; return new THREE.Vector3(x, vault(z) - 0.06, z); });
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), steps, r, round, false);
 }
 
-// The pool itself: tiled sides and a floor that slopes to the deep end, the lines along it, the
-// Gallifreyan seal laid in its floor, and lamps set in its long sides under the water, the outer
-// ones just past where the ladders stand.
-function basin(room, pile, glare, m) {
-  const { x0, x1, z0, z1 } = WATER;
-  const top = LEVEL;
-  const sides = [
-    face([x0, floorAt(x0), z1], [x0, floorAt(x0), z0], [x0, top, z0], [x0, top, z1], 0.5),
-    face([x1, floorAt(x1), z0], [x1, floorAt(x1), z1], [x1, top, z1], [x1, top, z0], 0.5),
-    face([x1, floorAt(x1), z1], [x0, floorAt(x0), z1], [x0, top, z1], [x1, top, z1], 0.5),
-    face([x0, floorAt(x0), z0], [x1, floorAt(x1), z0], [x1, top, z0], [x0, top, z0], 0.5),
-    face([x0, floorAt(x0), z0], [x0, floorAt(x0), z1], [x1, floorAt(x1), z1], [x1, floorAt(x1), z0], 0.5),
-  ];
-  for (const side of sides) {
-    glare.put(m.caustic, side.clone(), [0, 0, 0]);
-    pile.put(m.pooltile, side, [0, 0, 0]);
-  }
-  const fall = Math.atan2(SHALLOW - DEEPEST, x1 - x0);
-  for (const z of [-2.8, 2.8].map((k) => POOL.water.at[1] + k)) {
-    pile.put(m.lane, CUBE, [(x0 + x1) / 2, (SHALLOW + DEEPEST) / 2 + 0.005, z], [0, 0, -fall], [x1 - x0 - 2.0, 0.01, 0.22]);
-    pile.put(m.lane, CUBE, [x0 + 1.0, floorAt(x0 + 1.0) + 0.005, z], [0, 0, -fall], [0.22, 0.01, 0.8]);
-    pile.put(m.lane, CUBE, [x1 - 1.0, floorAt(x1 - 1.0) + 0.005, z], [0, 0, -fall], [0.22, 0.01, 0.8]);
-  }
-  const seal = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 5.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, drawFloorSeal), transparent: true, roughness: 0.4, depthWrite: false }));
-  seal.position.set(POOL.water.at[0], floorAt(POOL.water.at[0]) + 0.012, POOL.water.at[1]);
-  seal.rotation.z = -fall;
-  room.add(seal);
-  let lit = 0;
-  for (const x of [LADDERS[0] + 0.1, (x0 + x1) / 2, LADDERS[1] - 0.1]) {
-    for (const [z, n] of [[z1, -1], [z0, 1]]) {
-      pile.put(m.underlamp, new THREE.CylinderGeometry(0.12, 0.12, 0.02, 16).rotateX(Math.PI / 2), [x, SURFACE - 0.55, z + n * 0.01]);
-      m.caustic.uniforms.lamps.value[lit++].set(x, SURFACE - 0.55, z);
-      pile.put(m.halo, new THREE.PlaneGeometry(1.1, 1.1).rotateY(n > 0 ? 0 : Math.PI), [x, SURFACE - 0.55, z + n * 0.025]);   // a small warm halo round each lamp (the target)
-      if (!plain) pile.put(m.under, new THREE.PlaneGeometry(0.36, 0.55).rotateY(n > 0 ? 0 : Math.PI), [x, SURFACE - 0.55 - 0.36, z + n * 0.03]);   // its short warm reflection below it
-      pile.put(m.brass, new THREE.TorusGeometry(0.17, 0.025, 4, 16), [x, SURFACE - 0.55, z + n * 0.012]);
-    }
-  }
-}
+///////////////
+// The light of space
+///////////////
 
-// Brass ladders down into the water from the north side, each a pair of rails arching over the
-// lip and three treads under the water.
-function ladders(pile, m) {
-  const gold = m.polished;
-  for (const x of LADDERS) {
-    for (const side of [-1, 1]) {
-      const px = x + side * 0.26;
-      // Up from its flange on the deck, round in one smooth arch over the coping, and down into the water.
-      const arch = [[px, LEVEL, WATER.z1 + 0.42], [px, LEVEL + 0.5, WATER.z1 + 0.42]];
-      for (let k = 1; k < 8; k += 1) {
-        const a = (k / 8) * Math.PI;
-        arch.push([px, LEVEL + 0.58 + Math.sin(a) * 0.3, WATER.z1 + 0.13 + Math.cos(a) * 0.29]);
-      }
-      arch.push([px, LEVEL + 0.5, WATER.z1 - 0.16], [px, LEVEL - 0.1, WATER.z1 - 0.16], [px, SURFACE - 1.0, WATER.z1 - 0.16]);
-      const curve = new THREE.CatmullRomCurve3(arch.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
-      pile.put(gold, new THREE.TubeGeometry(curve, 40, 0.027, 10, false), [0, 0, 0]);
-      pile.put(gold, new THREE.CylinderGeometry(0.05, 0.055, 0.02, 12), [px, LEVEL + 0.01, WATER.z1 + 0.42]);   // its flange on the deck
-    }
-    for (const y of [SURFACE - 0.3, SURFACE - 0.6, SURFACE - 0.9]) pile.put(gold, CUBE, [x, y, WATER.z1 - 0.16], [0, 0, 0], [0.5, 0.03, 0.12]);
+const fix = (value) => value.toFixed(4);
+// How much of the way `d` from a point of the hall goes out by the opening, a light `wide` across (the
+// tangent of half its angle) laying the shadows of the ribs and bars the softer the further they are.
+const SKY_OPEN = `
+float skyVault(float z) { return ${fix(SPRING)} + sqrt(max(0.0, ${fix(BEND * BEND)} - (z - ${fix(CZ)}) * (z - ${fix(CZ)}))) - ${fix(BEND - RISE)}; }
+float skyBar(float off, float thick, float soft) { return 1.0 - min(1.0, thick / soft) * (1.0 - smoothstep(max(0.0, thick - soft), thick + soft, off)); }
+float skyOpen(vec3 p, vec3 d, float wide) {
+  if (d.y < 0.03) return 0.0;
+  float t = (${fix(TOP - 0.3)} - p.y) / d.y;
+  for (int i = 0; i < 3; i++) t = (skyVault(clamp(p.z + d.z * t, ${fix(Z0)}, ${fix(Z1)})) - p.y) / d.y;
+  vec2 q = p.xz + d.xz * t;
+  float soft = 0.012 + wide * t;
+  float on = smoothstep(-soft, soft, ${fix(OPEN[1] - CX)} - abs(q.x - ${fix(CX)})) * smoothstep(-soft, soft, ${fix(SKY)} - abs(q.y - ${fix(CZ)}));
+  float bay = abs(mod(q.x - ${fix(OPEN[0])} + ${fix((RIBS[1] - RIBS[0]) / 2)}, ${fix(RIBS[1] - RIBS[0])}) - ${fix((RIBS[1] - RIBS[0]) / 2)});
+  return on * skyBar(bay, 0.045, soft) * skyBar(abs(abs(q.y - ${fix(CZ)}) - ${fix(SKY / 3)}), 0.025, soft);
+}`;
+// Lays what falls in from space on a material of the hall: the stars' own faint light, the great
+// world's, broad and soft, and the sun's, which goes over the tiles in panes between the ribs' shadows. What
+// is wet gives back the sky itself (`wet`).
+function skylit(material, uniforms, wet = false) {
+  const [before, key] = [material.onBeforeCompile, material.customProgramCacheKey];
+  const was = key.call(material);
+  material.onBeforeCompile = (shader, renderer) => {
+    before?.call(material, shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = 'varying vec3 vSkyAt;\n' + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvSkyAt = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = `varying vec3 vSkyAt;
+uniform vec4 spaceSun;
+uniform vec3 spaceSunTint;
+uniform vec4 spaceBody;
+uniform vec3 spaceBodyTint;
+uniform float spaceBodyWide;
+${wet ? SPACE_LOOK : ''}${SKY_OPEN}
+` + shader.fragmentShader.replace('#include <opaque_fragment>', `{
+  vec3 sn = inverseTransformDirection(normal, viewMatrix);
+  vec3 own = diffuseColor.rgb * (1.0 - 0.75 * metalnessFactor);
+  vec3 falls = vec3(0.30, 0.40, 0.66) * 0.10 * (0.6 + 0.4 * sn.y);
+  falls += spaceBodyTint * ${fix(SHINE.body)} * spaceBody.w * skyOpen(vSkyAt, spaceBody.xyz, spaceBodyWide) * max((dot(sn, spaceBody.xyz) + 0.25) / 1.25, 0.0);
+  if (spaceSun.w > 0.0) {
+    falls += spaceSunTint * ${fix(SHINE.sun)} * spaceSun.w * skyOpen(vSkyAt, spaceSun.xyz, 0.009) * max(dot(sn, spaceSun.xyz), 0.0);
+    falls += spaceSunTint * 0.12 * spaceSun.w * smoothstep(0.1, 0.7, spaceSun.y);   // and what the lit floor throws back on the rest
   }
+  outgoingLight += own * falls;
+  ${wet ? `vec3 sv = normalize(cameraPosition - vSkyAt);
+  vec3 back = reflect(-sv, sn);
+  float gives = (0.05 + 0.75 * pow(1.0 - max(dot(sn, sv), 0.0), 4.0)) * clamp(1.15 - 2.0 * roughnessFactor, 0.0, 1.0);
+  outgoingLight += gives * skyOpen(vSkyAt, back, 0.04) * min(spaceFrom(back, 0.22), vec3(2.0));` : ''}
 }
-
-// Steps down into the shallow end in the north-west corner: five tiled treads with a blue line
-// along each nose, under the water, and a brass handrail down their open side.
-function steps(pile, glare, m) {
-  const [x0, x1] = BATH.steps.x;
-  const start = WATER.z1;
-  const tread = (start - BATH.steps.z[1]) / 5;
-  // The treads come down to the floor at their open side, where it lies lowest under them, so the
-  // foot of the stair is no taller than a step.
-  const foot = floorAt(x1);
-  const rise = (LEVEL - foot) / 6;
-  for (let k = 1; k <= 5; k += 1) {
-    const top = LEVEL - rise * k;
-    const z = start - tread * (k - 0.5);
-    const bottom = foot - 0.2;
-    const block = new THREE.BoxGeometry(x1 - x0, top - bottom, tread).translate((x0 + x1) / 2, (top + bottom) / 2, z);
-    glare.put(m.caustic, block.clone(), [0, 0, 0]);
-    pile.put(m.pooltile, block, [0, 0, 0]);
-    pile.put(m.lane, CUBE, [(x0 + x1) / 2, top + 0.003, z + tread / 2 - 0.05], [0, 0, 0], [x1 - x0, 0.008, 0.08]);
-  }
-  const x = x1 + 0.05;
-  const rail = [[x, LEVEL, BATH.steps.z[0] + 0.15], [x, LEVEL + 0.9, BATH.steps.z[0] - 0.05], [x, LEVEL + 0.9 - rise, start - tread * 0.5], [x, floorAt(x) + 0.95, BATH.steps.z[1] + tread * 0.5], [x, floorAt(x) + 0.95, BATH.steps.z[1] - 0.1], [x, floorAt(x), BATH.steps.z[1] - 0.15]];
-  const curve = new THREE.CatmullRomCurve3(rail.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.1);
-  pile.put(m.polished, new THREE.TubeGeometry(curve, 24, 0.024, 8, false), [0, 0, 0]);
+#include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => `${was}-pool-sky${wet ? '-wet' : ''}`;
 }
+const SHINE = { body: 1.5, sun: 1.25 };               // how strongly the great world's light and the sun's fall in
 
 // The springboard at the deep end: a wooden board on a pedestal and a roller, overhanging the
 // water, and a step up onto its back end. It bows under the owner, the more the further out they
@@ -1586,10 +1265,26 @@ function fittings(room, pile, m, stands) {
 
 export function build({ scene, zones, mats }) {
   const room = zones.pool;
+  const parts = {};
+  // Space round the ship, live, over the hall and at its two ends: one opening (openspace.js).
+  const sky = new THREE.Mesh(new THREE.BufferGeometry(), basic('#05070F', { fog: false }));
+  sky.name = 'tardis-pool-sky';
+  sky.userData.tightWindow = true;
+  room.add(sky);
+  const space = openOnSpace(sky, { centre: [CX, LEVEL + 1.7, CZ], round: true, rim: 0.6, seen: (eye) => eye.z < Z1 + 4 });
+  const leave = [sky];                              // left out of the picture the water keeps of the hall: space, which it looks up as it is now, and the thrown light
+  const water = createWater({
+    rect: WATER, level: SURFACE, plain, lamps: depths.SUNK_LAMPS,
+    bed: `float u = max(0.0, x - ${WATER.x0.toFixed(4)});
+  float p = clamp((u - ${BATH.shelf.toFixed(4)}) / ${(BATH.foot - BATH.shelf).toFixed(4)}, 0.0, 1.0);
+  float shelf = ${BATH.shallow.toFixed(4)} - ${BATH.dip.toFixed(4)} * min(1.0, u / ${BATH.shelf.toFixed(4)});
+  return mix(shelf, ${BATH.deep.toFixed(4)}, p * p * (3.0 - 2.0 * p));`,
+    hall: { at: [POOL.water.at[0], LEVEL + 1.5, POOL.water.at[1] + 1], room: [X0, Z0, X1, Z1], spring: SPRING, rise: RISE, bend: BEND, midz: CZ, leave, space, open: SKY_OPEN },
+    chamber: { at: GROTTO.at, r: GROTTO.r - 0.05, floor: BATH.deep, top: BATH.deep + GROTTO.wall + GROTTO.rise * 0.7 },
+  });
   const m = {
     ...mats,
     tile: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, glazed(8, 8, ['#F2E8D2', '#EADDC2', '#F6EFDE', '#E2D2B4', '#EFE2C8', '#DCC8A6'], '#8E7A5C', 3)), roughness: 0.3, side: THREE.DoubleSide }),
-    pooltile: new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, tiles(5, ['#5EBCB6', '#68C2BC', '#56B4AE', '#72C8C2'], '#2E7E78', 9)), roughness: 0.3, emissive: '#0A4A44', emissiveIntensity: 0.5 }),   // turquoise
     dado: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, glazed(5, 10, ['#1F7A78', '#1A6A6C', '#268884', '#175C62', '#2C948C'], '#0C2C30', 47, true)), roughness: 0.16 }),
     scales: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, drawScales), roughness: 0.2, metalness: 0.1 }),
     gilt: std('#C89A4A', { rough: 0.3, metal: 0.5, emissive: '#4A3410', ei: 1 }),   // the vault's bars: gold that holds its colour where no lamp reaches
@@ -1606,9 +1301,6 @@ export function build({ scene, zones, mats }) {
     reveal: std('#E2D8C2', { rough: 0.5, side: THREE.DoubleSide }),
     green: std('#1E5A50', { rough: 0.3, emissive: '#10403A', ei: 1 }),
     cornice: std('#365A4C', { rough: 0.5, emissive: '#1C4A42', ei: 1 }),   // the cornice's dull dark green-grey, dark but not black under the vault (the target)
-    lane: std('#14306A', { rough: 0.4 }),
-    underlamp: lens(),    // warm yellow, drawn after the water so its green does not cool it (the target)
-    halo: new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, drawHalo), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
     board: std('#8A5A2E', { rough: 0.35, emissive: '#2E1C0C', ei: 1 }),
     mat: std('#2F8486', { rough: 0.8, emissive: '#164446', ei: 1 }),   // teal, as the wainscot is
     towel: std('#F4F0E6', { rough: 1 }),
@@ -1616,11 +1308,10 @@ export function build({ scene, zones, mats }) {
     red: std('#C02A1E', { rough: 0.6 }),
     soil: std('#2A1A10', { rough: 1 }),
     trunk: std('#5A4028', { rough: 1 }),
-    caustic: causticMaterial(),
+    caustic: thrownMaterial(water),
     frond: new THREE.MeshStandardMaterial({ map: canvasTex(256, 512, drawFrond), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.7, emissive: '#4E6428', emissiveIntensity: 0.6 }),
     // The ladders' and the handrail's polished brass: bright gold, a hard highlight along each tube (the target).
     polished: std('#B88E44', { rough: 0.18, metal: 0.65, flat: false, emissive: '#2A200A', ei: 1 }),
-    under: underStreak(),
   };
   // Polished: the brass gives back a bright gold reflection toward its edges and a hard highlight
   // down its middle where it faces the eye, as a mirror-bright tube does (the target).
@@ -1630,7 +1321,7 @@ export function build({ scene, zones, mats }) {
     };
     m.polished.customProgramCacheKey = () => 'tardis-pool-polished';
   }
-  for (const [material, per] of [[m.tile, 1], [m.pooltile, 1], [m.deck, 1], [m.frieze, 1], [m.coping, 1], [m.mosaic, 1], [m.dado, 1], [m.scales, 1], [m.plaster, 0.5]]) {
+  for (const [material, per] of [[m.tile, 1], [m.deck, 1], [m.frieze, 1], [m.coping, 1], [m.mosaic, 1], [m.dado, 1], [m.scales, 1], [m.plaster, 0.5]]) {
     material.map.wrapS = THREE.RepeatWrapping;
     material.map.wrapT = THREE.RepeatWrapping;
     material.map.repeat.set(per, per);
@@ -1672,10 +1363,8 @@ export function build({ scene, zones, mats }) {
   metal(m.plaster, { scale: 0.8, grime: 0.3, chips: 0, relief: 0.2, dirt: '#4A3E2A' });
   const pile = heap(room);
   const glare = heap(room);
-  hall(room, pile, glare, m);
-  basin(room, pile, glare, m);
-  ladders(pile, m);
-  steps(pile, glare, m);
+  hall(room, pile, glare, m, sky);
+  const sunk = depths.build(room, { water, plain, tileRelief });
   const board = springboard(room, pile, m);
   // The hand-built palms and bench: above the lowest graphics level each set is its own group, a
   // stand-in that goes once the modelled piece is read (furnish()); at it, they are the room's own
@@ -1691,9 +1380,9 @@ export function build({ scene, zones, mats }) {
   const hands = fittings(room, pile, m, stands);
   pile.done();
   glare.done();
-  room.children.find((child) => child.material === m.caustic).renderOrder = 1;
-  // The lamps' glow in the water drawn after the water, so it shows through it (as the target has it).
-  for (const child of room.children) if (child.material === m.halo || child.material === m.underlamp || child.material === m.under) child.renderOrder = 3;
+  const thrown = room.children.find((child) => child.material === m.caustic);
+  thrown.renderOrder = 1;
+  leave.push(thrown);
   // A pool of warm light on the tiles at the head of each pilaster, as a lamp over each would throw
   // (the target): drawn over the tiles by multiplying what is there, so they keep their grime.
   // A small lamp at each pilaster's capital (plain geometry, at every level).
@@ -1741,26 +1430,19 @@ export function build({ scene, zones, mats }) {
   const warm = new THREE.PointLight('#FFC890', 2.6, 11, 1.2);
   warm.position.set(ARCH[0], LEVEL + 2.4, Z1 - 1.6);
   room.add(warm);
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(WATER.x1 - WATER.x0, WATER.z1 - WATER.z0).rotateX(-Math.PI / 2), waterMaterial([high, warm, { position: new THREE.Vector3(CX, TOP - 0.2, CZ), color: '#9AB0FF' }]));
-  water.position.set(POOL.water.at[0], SURFACE, POOL.water.at[1]);
-  water.renderOrder = 2;
-  room.add(water);
-  for (const x of [WATER.x0 - 0.6, WATER.x1 + 0.6]) glow(room, '#BFF4FF', 2.2, x, SURFACE - 0.5, POOL.water.at[1], 0.18);
-  if (!plain) glow(room, '#FFCC70', 6.0, CX - 0.4, TOP - 0.5, CZ, 0.45);   // the golden bloom at the crown
-  // Round the eye when it is under the water: the hall seen through it, tinted.
-  const tint = new THREE.MeshBasicMaterial({ color: '#7FD0C8', blending: THREE.MultiplyBlending, premultipliedAlpha: true, transparent: true, depthTest: false, depthWrite: false, side: THREE.BackSide, fog: false, toneMapped: false });
-  const wet = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), tint);
-  wet.renderOrder = 10;
-  wet.frustumCulled = false;
-  wet.visible = false;
-  room.add(wet);
+  for (const mesh of water.meshes) room.add(mesh);
   // The fronds cast no shade of their own on the walls: at the bake's coarse cells their cut-out
   // leaves read as solid dark blots (the target's palms throw only a soft lit shadow).
   const fronds = [];
   room.traverse((child) => child.material === m.frond && fronds.push(child));
-  shadeRoom(room.parent ?? room, room, { strength: 1.2, spread: 1, cell: 0.08, skip: fronds });
+  shadeRoom(room.parent ?? room, room, { strength: 1.2, spread: 1, cell: 0.08, skip: [...fronds, sky] });
+  for (const material of [m.tile, m.dado, m.fluted, m.pilaster, m.frieze, m.scales, m.mosaic, m.stone, m.nose, m.green]) skylit(material, space.uniforms);
+  for (const material of [m.deck, m.coping]) skylit(material, space.uniforms, true);
+  // Whoever stands on the wet deck is faintly in it (self.js).
+  const floor = room.children.find((child) => child.material === m.deck);
+  if (floor) shine(floor, { normal: [0, 1, 0], at: [CX, LEVEL + 0.004, CZ], strong: 0.05, edge: 0.4, soft: 0.06, reach: 3 });
   if (!plain) furnish(scene, room, stands);
-  return { water, caustic: m.caustic, under, board, hands, high, base: high.color.clone(), wet, bend: 0, bounce: 0 };
+  return Object.assign(parts, { room, water, space, depths: sunk, under, board, hands, high, base: high.color.clone(), bend: 0, bounce: 0, later: [], guest: { x: CX, z: WATER.z1 - 0.5, up: 0, still: 0 }, last: null, drip: 0, next: 3, puff: 0, duck: { x: 0, z: 0, vx: 0, vz: 0, last: 0, shown: null } });
 }
 
 // The modelled palms and bench (props/) each in its hand-built stand-in's place once its file is
@@ -1878,29 +1560,6 @@ function wetDeck(lamps) {
   });
 }
 
-// An underwater lamp's short warm reflection, below it on the pool's wall, drawn after the water.
-function underStreak() {
-  const texture = canvasTex(32, 64, (pen, w, h) => {
-    // Short broken bars of warm light, as the ripples break the lamp's reflection (the target).
-    for (let y = 0; y < h; y += 5) {
-      const fade = 1 - y / h;
-      const half = (0.25 + 0.25 * Math.abs(Math.sin(y * 1.7))) * w;
-      pen.fillStyle = `rgba(255,210,120,${(0.9 * fade).toFixed(3)})`;
-      pen.fillRect(w / 2 - half + 3 * Math.sin(y * 0.9), y, 2 * half, 3);
-    }
-    const s = pen.createLinearGradient(0, 0, w, 0);
-    s.addColorStop(0, 'rgba(0,0,0,1)');
-    s.addColorStop(0.5, 'rgba(0,0,0,0)');
-    s.addColorStop(1, 'rgba(0,0,0,1)');
-    pen.globalCompositeOperation = 'destination-out';
-    pen.fillStyle = s;
-    pen.fillRect(0, 0, w, h);
-  });
-  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-  material.color.setScalar(1.8);
-  return material;
-}
-
 // The warm wash a pilaster's lamp throws down the pilaster and the wall beside it, multiplying the
 // tiles under it.
 const WASH = { wide: 2.6, across: 0.045, down: 0.05, top: 0.12, at: 0.32, rgb: [200, 172, 128] };   // each pilaster's pool of light: metres across, its spread across and down, how far under the head it is full, and how much it adds
@@ -1981,17 +1640,160 @@ const mergeGeometries = (list, names = ['position', 'normal', 'uv']) => {
 // With the eye under the water the hall is tinted round it, deeper the deeper it is, and the light
 // off the water plays harder. The springboard bows under the owner's feet.
 const RED = new THREE.Color('#FF2A18');
-const SHOAL = new THREE.Color('#8ADAD0');
-const DEPTHS = new THREE.Color('#3E8A98');
-function wade(parts, feet) {
-  const eye = feet ? feet.y + PLAN.eye : Infinity;
-  const inside = feet && feet.x > WATER.x0 && feet.x < WATER.x1 && feet.z > WATER.z0 && feet.z < WATER.z1;
-  const under = Boolean(inside && eye < SURFACE - 0.02);
-  parts.wet.visible = under;
-  parts.caustic.uniforms.bright.value = under ? 2.4 : 1;
-  if (!under) return;
-  parts.wet.position.set(feet.x, eye, feet.z);
-  parts.wet.material.color.copy(SHOAL).lerp(DEPTHS, Math.min(1, (SURFACE - eye) / 1.2));
+const DRY = { how: 'dry', under: false, depth: 0, x: 0, y: 99, z: 0, vx: 0, vy: 0, vz: 0, air: { faint: 0 }, events: [] };
+const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? { matches: false };
+const near01 = (v, a, b) => Math.min(1, Math.max(0, (v - a) / (b - a)));
+
+// What the water does with what the owner did (cabin.js drive.water): the crown and the cloud of
+// bubbles of a dive, the rings of a stroke, the drops off the view on coming up.
+function answer(t, parts, told) {
+  const { water } = parts;
+  for (const event of told.events) {
+    const { kind, x, z } = event;
+    if (kind === 'splash') {
+      const v = Math.min(1, event.speed / 8) * (event.dive ? 0.62 : 1);
+      water.drop(x, z, 0.30 + 0.12 * v, -(0.05 + 0.17 * v));
+      water.throwUp(Math.round(30 + 190 * v), [x, z], 1.4 + 3.4 * v, event.dive ? 0.35 : 0.6);
+      parts.later.push([t + 0.2, () => { water.drop(x, z, 0.20, 0.05 + 0.20 * v); water.throwUp(Math.round(50 * v), [x, z], 1.5 + 2.6 * v, 0.16); }], [t + 0.42, () => water.drop(x, z, 0.4, -0.06 * v)]);
+      const down = Math.max(bathY(x), SURFACE - 1.5);
+      for (const [k, wait] of [[0.25, 0.02], [0.55, 0.12], [0.95, 0.24]]) parts.later.push([t + wait, () => water.puff(Math.round(60 * v), [x, SURFACE + (down - SURFACE) * k, z], { spread: 0.30, small: 0.0015, big: 0.013, over: 0.35 })]);
+    } else if (kind === 'in') {
+      water.puff(26, [x, SURFACE - 0.2, z], { spread: 0.2, big: 0.009 });
+      // Going in fast, a rush of them past the eye, wherever it is by then.
+      if (event.speed > 2) for (const wait of [0, 0.05, 0.1, 0.16, 0.24, 0.34]) parts.later.push([t + wait, () => {
+        const { yaw = 0, pitch = 0 } = parts.look ?? {};
+        water.puff(26, [parts.eye.x - Math.sin(yaw) * Math.cos(pitch) * 0.55, parts.eye.y + Math.sin(pitch) * 0.55 - 0.12, parts.eye.z - Math.cos(yaw) * Math.cos(pitch) * 0.55], { spread: 0.36, small: 0.002, big: 0.014, over: 0.1 });
+      }]);
+      water.drop(x, z, 0.26, -0.035);
+    } else if (kind === 'out') {
+      parts.drip = 1;
+      water.drop(x, z, 0.26, 0.05);
+      water.throwUp(16, [x, z], 0.9, 1.1);
+    } else if (kind === 'stroke') {
+      if (told.under) water.puff(7, [x - told.vx * 0.12, event.y - 0.45, z - told.vz * 0.12], { spread: 0.14, big: 0.007 });
+      else {
+        const side = parts.hand = -(parts.hand ?? 1);
+        const pace = Math.hypot(told.vx, told.vz) || 1;
+        const at = [x + (told.vx / pace) * 0.5 + (told.vz / pace) * 0.35 * side, z + (told.vz / pace) * 0.5 - (told.vx / pace) * 0.35 * side];
+        water.drop(...at, 0.13, -0.035);
+        water.throwUp(9, at, 1.0, 0.8);
+      }
+    } else if (kind === 'puff') {
+      const pace = Math.hypot(told.vx, told.vz);
+      const [dx, dz] = pace > 0.3 ? [told.vx / pace, told.vz / pace] : [-Math.sin(event.yaw ?? 0), -Math.cos(event.yaw ?? 0)];
+      const ceil = overhead(x, z);
+      for (const wait of [0, 0.16, 0.3]) parts.later.push([t + wait, () => water.puff(5, [x + dx * 0.3, event.y - 0.16, z + dz * 0.3], { spread: 0.035, small: 0.003, big: 0.013, over: 0.12, ceil })]);
+    } else if (kind === 'climb') {
+      parts.drip = Math.max(parts.drip, 0.7);
+      water.drop(x, z, 0.3, -0.05);
+      water.throwUp(22, [x, z], 0.8, 0.9);
+    } else if (kind === 'wade') water.drop(x, z, 0.2, -0.03);
+  }
+}
+// How high a bubble may rise from here: to the surface, or in the round room to its ceiling.
+const overhead = (x, z) => (x < WATER.x1 ? SURFACE - 0.01 : BATH.deep + GROTTO.wall + GROTTO.rise * Math.sqrt(Math.max(0, 1 - (Math.hypot(x - GROTTO.at[0], z - GROTTO.at[1]) / GROTTO.r) ** 2)) - 0.03);
+
+// The water leans to whoever stands quietly at its edge, and lets go when they move off.
+function lean(parts, told, dt) {
+  const { guest } = parts;
+  const [mx, mz] = POOL.water.at;
+  const off = [Math.max(Math.abs(told.x - mx) - POOL.water.half[0], 0), Math.max(Math.abs(told.z - mz) - POOL.water.half[1], 0)];
+  const waits = told.how === 'dry' && told.y > SURFACE + 1 && Math.hypot(...off) < 1.15 && Math.hypot(told.vx, told.vz) < 0.15;
+  guest.still = waits ? guest.still + dt : 0;
+  const want = guest.still > 1.6 ? (calm.matches ? 0.05 : 0.17) : 0;
+  if (waits && guest.up < 0.01) {
+    guest.x = Math.min(WATER.x1 - 0.5, Math.max(WATER.x0 + 0.5, told.x));
+    guest.z = Math.min(WATER.z1 - 0.5, Math.max(WATER.z0 + 0.5, told.z));
+  }
+  const was = guest.up;
+  guest.up += (want - guest.up) * (1 - Math.exp(-dt * (want ? 0.9 : 3.2)));
+  if (!want && was > 0.06 && guest.up <= 0.06) parts.water.drop(guest.x, guest.z, 0.2, 0.05);
+  return [guest.x, guest.z, 0.40, guest.up];
+}
+
+// Something light afloat at (x, z) on its own way about the pool (the rubber duck, eggs/duck.js, asks this
+// every frame it is on the water): where the waves have it, how they tip it, and how far whoever comes by
+// has pushed it off. The water answers its wake.
+function afloat(parts, told, t, x0, z0) {
+  const d = parts.duck;
+  const dt = Math.min(0.05, Math.max(0, t - d.last));
+  d.last = t;
+  const [x, z] = [x0 + d.x, z0 + d.z];
+  const far = Math.hypot(x - told.x, z - told.z);
+  if (told.how !== 'dry' && far < 0.9 && far > 1e-3 && Math.abs(told.y - SURFACE) < 1) {
+    const k = ((0.9 - far) / far) * 5 * dt;
+    d.vx += (x - told.x) * k + told.vx * dt * 0.8;
+    d.vz += (z - told.z) * k + told.vz * dt * 0.8;
+  }
+  d.vx *= Math.exp(-dt * 0.8);
+  d.vz *= Math.exp(-dt * 0.8);
+  d.x = (d.x + d.vx * dt) * Math.exp(-dt * 0.03);
+  d.z = (d.z + d.vz * dt) * Math.exp(-dt * 0.03);
+  const to = [Math.min(WATER.x1 - 0.2, Math.max(WATER.x0 + 2.8, x)), Math.min(WATER.z1 - 0.35, Math.max(WATER.z0 + 0.2, z))];
+  if (Math.hypot(to[0] - x, to[1] - z) > 0) {
+    [d.vx, d.vz] = [-d.vx * 0.4, -d.vz * 0.4];
+    [d.x, d.z] = [to[0] - x0, to[1] - z0];
+  }
+  const e = 0.12;
+  const h = (px, pz) => parts.water.swellAt(px, pz, t);
+  d.shown = { x: to[0], y: SURFACE + h(...to), z: to[1], rx: (h(to[0], to[1] + e) - h(to[0], to[1] - e)) / (2 * e), rz: -(h(to[0] + e, to[1]) - h(to[0] - e, to[1])) / (2 * e) };
+  return d.shown;
+}
+// And something dropped in: its rings and its drops.
+function dropped(parts, x, z, { r = 0.13, h = -0.075, spray = 16 } = {}) {
+  parts.water.drop(x, z, Math.max(0.05, r), h);
+  if (!spray) return;
+  parts.water.throwUp(spray, [x, z], 1.3, 0.5);
+  parts.later.push([(parts.last ?? 0) + 0.16, () => parts.water.drop(x, z, r * 0.9, -h * 0.66)]);
+}
+
+function soakRoom(t, parts, drive) {
+  const { water } = parts;
+  const told = drive.water ?? DRY;
+  const dt = parts.last === null ? 0 : Math.min(0.05, Math.max(0, t - parts.last));
+  parts.last = t;
+  const eye = parts.eye = { x: told.x, y: told.y, z: told.z };
+  parts.look = drive.feet;
+  const stir = 1 + 1.6 * (drive.shake ?? 0);
+  if (drive.water) {
+    drive.water.afloat = (x, z) => afloat(parts, told, parts.last ?? t, x, z);
+    drive.water.dropped = (x, z, how) => dropped(parts, x, z, how);
+    drive.water.lap = (x, z) => (Math.abs(x - POOL.water.at[0]) < POOL.water.half[0] && Math.abs(z - POOL.water.at[1]) < POOL.water.half[1] ? water.swellAt(x, z, t, stir) : 0);
+    drive.water.near = 1 - near01(Math.hypot(Math.max(Math.abs(told.x - POOL.water.at[0]) - POOL.water.half[0], 0), Math.max(Math.abs(told.z - POOL.water.at[1]) - POOL.water.half[1], 0)), 1, 9);
+  }
+  answer(t, parts, told);
+  for (let i = parts.later.length - 1; i >= 0; i -= 1) if (parts.later[i][0] <= t) parts.later.splice(i, 1)[0][1]();
+  // A drip off the vault now and then, and a ring round whoever floats still.
+  if (t > parts.next) {
+    parts.next = t + 1.4 + water.rand() * 3.4;
+    const at = [WATER.x0 + 0.5 + water.rand() * 9, WATER.z0 + 0.5 + water.rand() * 7];
+    water.drop(...at, 0.055, -0.045);
+    water.throwUp(4, at, 0.8, 0.4);
+  }
+  const wet = told.how === 'wade' || told.how === 'swim';
+  const reach = told.how === 'wade' ? near01(told.depth, 0.05, 0.7) : 1 - near01(SURFACE - told.y, 0.1, 1.4);
+  water.tick(t, dt, {
+    eye, stir, here: drive.zone === 'pool' || !drive.zone, guest: lean(parts, told, dt),
+    body: wet ? [told.x, told.z, told.vx * reach, told.vz * reach] : null,
+    second: parts.duck.shown ? [parts.duck.shown.x, parts.duck.shown.z, parts.duck.vx * 0.3, parts.duck.vz * 0.3] : null,
+  });
+  parts.duck.shown = null;                          // set again as it asks where it is; in the hand it does not
+  // What the eye is given of it.
+  const inside = told.x > WATER.x0 && told.x < WATER.x1 && told.z > WATER.z0 && told.z < WATER.z1;
+  const stands = water.shared.uEyeLevel.value;
+  depths.show(parts.depths, told.under || (inside && told.y < SURFACE + 0.45));
+  water.shared.uEyeWet.value = told.under ? 1 : 0;
+  water.motes.visible = told.under;
+  water.bubbles.visible = water.spray.visible = true;
+  parts.drip = told.under ? 0 : Math.max(0, parts.drip - dt / 2.4);
+  const veil = water.veil.material.uniforms;
+  veil.uNear.value = inside && Math.abs(told.y - stands) < 0.16 ? 1 : 0;
+  veil.uDrip.value = parts.drip;
+  veil.uFaint.value = told.air.faint;
+  veil.uHeart.value = told.heart ?? 0;
+  veil.uCalm.value = calm.matches ? 1 : 0;
+  water.veil.visible = told.under || veil.uNear.value > 0 || parts.drip > 0.01 || told.air.faint > 0;
+  depths.idle(t, dt, parts.depths, { eye, pace: Math.hypot(told.vx, told.vy, told.vz), water });
 }
 function bow(parts, feet) {
   const on = feet && Math.abs(feet.z - POOL.water.at[1]) < BOARD.half + 0.05 && feet.x > BOARD.tip && feet.x < BOARD.back && feet.y > LEVEL + 0.4;
@@ -2001,13 +1803,18 @@ function bow(parts, feet) {
 }
 export function idle(t, parts, drive = {}) {
   if (!parts?.water) return;
-  wade(parts, drive.feet);
+  if (parts.room.visible) soakRoom(t, parts, drive);
+  else {
+    parts.last = null;
+    if (drive.water) drive.water.afloat = drive.water.dropped = null;
+  }
   bow(parts, drive.feet);
   const bell = drive.cloister ? tollAt(t, Math.hypot(CX, CZ)) : 0;
   parts.high.color.copy(parts.base).lerp(RED, bell);
-  parts.high.intensity = 3.0 * (1 + 0.8 * bell);
-  parts.water.material.uniforms.time.value = t;
-  parts.caustic.uniforms.time.value = t;
+  // The hall's own light is turned down a little while the sun is not over it, for the sky's sake.
+  const { sun } = parts.space.light;
+  parts.high.intensity = (2.0 + 1.0 * sun.w * near01(sun.y, 0, 0.5)) * (1 + 0.8 * bell);
+  parts.water.shared.uBell.value = bell;
   parts.under.intensity = 3.0 * (1 + 0.06 * Math.sin(t * 2.3) + 0.04 * Math.sin(t * 3.7 + 1));
   const { hour, minute, second } = parts.hands;
   second.rotation.z = (t / 60) * TAU;
@@ -2017,6 +1824,7 @@ export function idle(t, parts, drive = {}) {
 
 // The springboard bounces.
 export const controls = [
+  ...depths.controls,
   {
     id: 'pool-board',
     part: 'tardis-pool-board',
