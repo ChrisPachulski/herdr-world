@@ -4,7 +4,6 @@
 // the graphics card as it is first seen, with how far off each part of it is, so it slides as one walks.
 import { THREE, std, canvasTex, scatter } from './kit.js';
 import { TAU } from '../../kit.js';
-import { NOISE } from './kitchen-boots.js';
 
 const f = (n) => Number(n).toFixed(5);
 const LEAD = [0.19, 0.232];                            // the panes' width and height
@@ -72,7 +71,7 @@ export function rainfall({ half, y0, crown, most }) {
   function step(dt) {
     now += dt;
     const gust = 0.55 + 0.9 * wave(now * 0.13);
-    owed += dt * gust * (beads.size < most * 0.95 ? 800 : 240) * (most / 3000);
+    owed += dt * gust * (beads.size < most * 0.7 ? 1300 : 300) * (most / 3000);
     for (; owed > 1; owed -= 1) land(size());
     // What gathers under a transom lets go of it and starts down the panes below.
     more += dt * gust * 2.6;
@@ -127,7 +126,7 @@ export function rainfall({ half, y0, crown, most }) {
     const stroke = (ax, ay, bx, by, ra, rb, wet, kind) => { if (n >= room) return; const i = n * 4; from[i] = ax; from[i + 1] = ay; from[i + 2] = bx; from[i + 3] = by; how[i] = ra; how[i + 1] = rb; how[i + 2] = wet; how[i + 3] = kind; n += 1; };
     for (const p of paths) for (let k = 1; k < p.points.length; k += 1) {
       const a = p.points[k - 1], b = p.points[k], wa = 1 - (now - a.at) / p.life, wb = 1 - (now - b.at) / p.life;
-      const slim = (q, w, i) => q.r * 0.74 * (0.3 + 0.7 * Math.sqrt(Math.max(0, w))) * Math.min(1, 0.25 + i * 0.16) * (0.62 + 0.55 * wave(q.y * 74 + q.x * 31));
+      const slim = (q, w, i) => q.r * 0.74 * (0.3 + 0.7 * Math.sqrt(Math.max(0, w))) * Math.min(1, 0.25 + i * 0.16) * Math.min(1.05, Math.max(0.1, 1.25 * wave(q.y * 92 + q.x * 31) + 1.5 * w - 0.35));
       stroke(a.x, a.y, b.x, b.y, slim(a, wa, k - 1), slim(b, wb, k), (Math.max(0, wa) + wb) / 2, -1);
     }
     for (const b of beads) if (b.r > 0.0004) { const sag = Math.max(0, b.r - 0.003) * 0.55; stroke(b.x, b.y + sag, b.x, b.y - sag * 0.4, b.r * 0.88, b.r, 0, b.seed); }
@@ -350,9 +349,14 @@ void main() {
     seen += warm * g * (body * 5.5 + 0.10 * pool + 0.03);
     if (woods(p.xz) < 0.1) seen *= 1.0 - 0.45 * exp(-max(0.0, max(abs(q.x - 0.5) - 5.0, abs(q.z) - 2.4)) * 1.6);
   }
-  // Bare trees, from the farthest to the nearest.
+  if (t < 9e3) {
+    vec3 p = o + d * t;
+    float thick = 1.0 - exp(-t * 0.0028 - 0.5 * smoothstep(-1.0, -4.2, p.y) * smoothstep(38.0, 110.0, t));
+    seen = mix(seen, air * 0.92, thick * (home ? 0.7 : 1.0));
+  }
+  // Bare trees, from the farthest to the nearest. A crown keeps one distance all over, what shows between its twigs too, so it slides as one thing.
   float reach = min(t, 1e4);
-  float seenAt = reach;
+  float nearer = 0.0;
   for (int k = 0; k < 17; k++) {
     vec4 w = k == 0 ? vec4(-62., 150., 13., 1.) : k == 1 ? vec4(31., 140., 12., 2.) : k == 2 ? vec4(52., 128., 14., 3.) : k == 3 ? vec4(-34., 118., 12., 0.) : k == 4 ? vec4(14., 104., 11., 1.) : k == 5 ? vec4(-48., 92., 13., 2.) : k == 6 ? vec4(38., 86., 12., 0.) : k == 7 ? vec4(1.5, 80., 10., 3.) : k == 8 ? vec4(-27., 70., 13., 3.) : k == 9 ? vec4(22., 66., 11., 1.) : k == 10 ? vec4(-14.2, 42., 14., 0.) : k == 11 ? vec4(-0.7, 43., 11.5, 2.) : k == 12 ? vec4(47., 50., 13., 1.) : k == 13 ? vec4(-46., 44., 13., 3.) : k == 14 ? vec4(12., 38., 10., 2.) : k == 15 ? vec4(-27., 30., 11., 1.) : vec4(26., 27., 12., 0.);
     if (d.z < 0.05) break;
@@ -365,7 +369,8 @@ void main() {
     float bark = textureLod(trees, (uv + vec2(mod(w.w, 2.0), floor(w.w * 0.5))) * 0.5, lod).a;
     vec3 ink = vec3(0.020, 0.028, 0.040) + vec3(0.25, 0.12, 0.035) * 0.22 * glow(indoors(vec3(p.x, p.y, w.y)) * vec3(0.7, 0.5, 0.7));
     seen = mix(seen, mix(ink, air, 1.0 - exp(-at * 0.0030)), bark);
-    if (bark > 0.5) seenAt = at;
+    float mass = t < 9e3 ? smoothstep(0.05, 0.42, textureLod(trees, (uv + vec2(mod(w.w, 2.0), floor(w.w * 0.5))) * 0.5, 4.5).a) : step(0.5, bark);
+    nearer = max(nearer, mix(t < 9e3 ? 1.0 / t : 0.0, 1.0 / at, mass));
   }
   // A few sheep, in the lee of the wall.
   for (int k = 0; k < 6; k++) {
@@ -383,12 +388,8 @@ void main() {
       t = at;
     }
   }
-  if (t < 9e3) {
-    vec3 p = o + d * t;
-    float thick = 1.0 - exp(-t * 0.0028 - 0.5 * smoothstep(-1.0, -4.2, p.y) * smoothstep(38.0, 110.0, t));
-    if (t < seenAt + 1.0) seen = mix(seen, air * 0.92, thick * (home ? 0.7 : 1.0));
-    far = min(seenAt, t);
-  }
+  float seenAt = nearer > 0.0 ? 1.0 / nearer : 1e6;
+  if (t < 9e3) far = min(seenAt, t);
   far = min(far > 0.0 ? far : 1e6, seenAt);
   seen += (grain(gl_FragCoord.xy) - 0.5) * 0.006 * sqrt(max(seen, 0.0));
   gl_FragColor = vec4(sqrt(max(seen, 0.0) / 3.0), far > 5e3 ? 0.0 : 1.0 / (1.0 + far / 20.0));
@@ -524,9 +525,9 @@ vec3 outdoors(vec2 p, vec2 slope) {
   for (float k = 0.0; k < 3.0; k++) {
     vec2 r = p + slope * (1.6 + 2.6 * k);
     r = vec2((r.x + r.y * gust) * (38.0 - 9.0 * k), r.y);
-    float line = floor(r.x), who = grain(vec2(line, k + 2.0)), y = r.y * (2.1 + 0.5 * k) + time * (13.5 - 2.0 * k) + who * 17.0, fade = fwidth(r.x);
+    float line = floor(r.x), who = grain(vec2(line, k + 2.0)), y = r.y * (3.3 + 0.7 * k) + time * (21.0 - 3.0 * k) + who * 17.0, fade = fwidth(r.x);
     float drop = step(0.86, grain(vec2(line, floor(y) + 7.0 * k))) * smoothstep(0.0, 0.7, fract(y)) * smoothstep(1.0, 0.85, fract(y));
-    seen += vec3(0.026, 0.034, 0.048) * drop * smoothstep(0.30, 0.0, abs(fract(r.x) - 0.5)) * smoothstep(0.9, 0.25, fade) * (1.0 + 4.0 * flash);
+    seen += vec3(0.023, 0.030, 0.043) * drop * smoothstep(0.30, 0.0, abs(fract(r.x) - 0.5)) * smoothstep(0.9, 0.25, fade) * (1.0 + 4.0 * flash);
   }
   return seen * (1.0 + flash * vec3(2.6, 3.0, 3.8));
 }
@@ -571,11 +572,11 @@ void main() {
   float steep = length(slope), drop = max(body * smoothstep(0.10, 0.45, steep + smoothstep(0.0009, 0.0018, h)), speck);
   vec2 look = way.xy / max(-way.z, 0.16);
   // Through a drop the world stands on its head, small and whole; through a path it only swims a little.
-  look = mix(look + lean, look * 0.6 + slope * 0.95, drop) + slope * 0.42 * (1.0 - drop);
+  look = mix(look + lean, look * 0.6 + slope * 0.95, drop) + slope * 0.34 * (1.0 - drop);
   vec3 seen = outdoors(p, look);
   // Unwiped glass is dull with wet too fine to see; a path through it is clear, dark down one side and bright down the other.
   seen = mix(seen, vec3(0.120, 0.165, 0.235) * (0.5 + 0.9 * smoothstep(-0.5, 0.6, look.y)) + 0.35 * seen, 0.22 * (1.0 - path) * (1.0 - drop) * smoothstep(0.25, 0.7, noise(p * 5.0) * 0.6 + 0.4 * noise(p * 19.0)));
-  seen *= 1.0 + path * (1.0 - drop) * clamp(dot(slope, vec2(-1.7, 0.9)), -0.45, 0.6);
+  seen *= 1.0 + path * (1.0 - drop) * clamp(dot(slope, vec2(-1.4, 0.8)), -0.4, 0.45);
   float rim = smoothstep(0.95, 1.75, steep);
   seen = mix(seen, seen * 1.22 + vec3(0.006, 0.009, 0.013), drop);
   seen *= 1.0 - drop * rim * 0.80;
@@ -661,7 +662,7 @@ export function glazing({ PANE, crown, own, lamps, tints, plain }) {
   const falling = new THREE.Scene(), many = new THREE.Mesh(strokes, new THREE.ShaderMaterial({ uniforms: { frame: box }, ...DROPS, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, toneMapped: false }));
   many.frustumCulled = false;
   falling.add(many);
-  let by = null, looked = false, state = 0, tile = 0, was = 0, rain = null, jobs = null;
+  let by = null, looked = false, state = 0, warm = 0, tile = 0, was = 0, rain = null, jobs = null;
   mesh.onBeforeRender = (renderer) => { by = renderer; looked = true; };
   const black = new THREE.Color(0), held = new THREE.Color();
   const paint = (renderer, scene, to, clear) => {
@@ -688,14 +689,15 @@ export function glazing({ PANE, crown, own, lamps, tints, plain }) {
       const S = plain ? 512 : 768;
       jobs = [[sheet(VALLEY, { trees: { value: wood(S) } }), valley, plain ? 8 : 24], [sheet(HEDGE, { tree: { value: thorn(S) } }), close, 2]];
       rain = rainfall({ half, y0, crown: head, most });
-      for (let k = 0; k < 420; k += 1) rain.step(0.05);
       const before = by.getRenderTarget();
       by.setRenderTarget(drops);                        // as they will be used: a program is made for where it draws
       Promise.all([...jobs.map(([{ scene }]) => scene), falling].map((scene) => by.compileAsync(scene, eye).catch(() => {}))).then(() => { state = 2; });
       by.setRenderTarget(before);
       return;
     }
-    if (state < 2) return;
+    // It has been raining a good while already: that is caught up with a little at a time.
+    for (let k = 0; k < 18 && warm < 420; k += 1, warm += 1) rain.step(0.05);
+    if (state < 2 || warm < 420) return;
     if (jobs.length) {
       const [{ scene, part }, to, parts] = jobs[0];
       part.set(tile / parts, 0, 1 / parts, 1);
@@ -766,6 +768,7 @@ vec3 pressed(vec3 n, float h) {                        // a face's normal once h
 const SURFACE = `
 float oakGrain(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float oakNoise(vec2 p) { vec2 i = floor(p), u = fract(p); u = u * u * (3.0 - 2.0 * u); return mix(mix(oakGrain(i), oakGrain(i + vec2(1, 0)), u.x), mix(oakGrain(i + vec2(0, 1)), oakGrain(i + vec2(1, 1)), u.x), u.y); }
+float oakAny(vec3 p) { return oakNoise(p.xy + p.z * 17.3); }                         // the third says which of many such fields
 // How bright the wood is at g against its mean, 1 or so; deep its relief in metres; broad its slow changes, for others to use.
 float oakAt(vec2 g, float px, out float deep, out float broad) {
   float near = smoothstep(0.0021, 0.0004, px), mid = smoothstep(0.006, 0.0012, px);
@@ -795,7 +798,7 @@ export function oaken(color, { rough = 0.7, laid = false } = {}) {
     metred(shader);
     shader.uniforms.oakLaid = { value: laid ? 1 : 0 };
     shader.fragmentShader = 'varying vec2 vGrain;\nuniform float oakLaid;\n' + shader.fragmentShader
-      .replace('void main() {', NOISE + RELIEF + SURFACE + 'float oakDeep = 0.0, oakRub = 0.5;\nvoid main() {')
+      .replace('void main() {', RELIEF + SURFACE + 'float oakDeep = 0.0, oakRub = 0.5;\nvoid main() {')
       .replace('#include <map_fragment>', `{
     vec2 g = vGrain;
     float px = max(length(dFdx(g)), length(dFdy(g))), broad;
@@ -832,7 +835,7 @@ export function rubble(color, { dressed = false } = {}) {
     metred(shader);
     shader.uniforms.stoneDressed = { value: dressed ? 1 : 0 };
     shader.fragmentShader = 'varying vec2 vGrain;\nuniform float stoneDressed;\n' + shader.fragmentShader
-      .replace('void main() {', NOISE + RELIEF + SURFACE + `float stoneDeep = 0.0;
+      .replace('void main() {', RELIEF + SURFACE + `float stoneDeep = 0.0;
 float rowAt(float r) { return r + 0.42 * (oakGrain(vec2(r, 71.0)) - 0.5); }
 float endAt(float c, float r) { return c + 0.52 * (oakGrain(vec2(c, r + 31.0)) - 0.5); }
 void main() {`)
@@ -894,7 +897,7 @@ export const oakOf = (PANE, kind) => {
     metred(shader);
     shader.uniforms.piece = { value: ['upright', 'rail', 'sill'].indexOf(kind) };
     shader.fragmentShader = 'varying vec2 vGrain;\nuniform float piece;\n' + shader.fragmentShader
-      .replace('void main() {', NOISE + RELIEF + SURFACE + `float oakDeep = 0.0, oakWet = 0.0;
+      .replace('void main() {', RELIEF + SURFACE + `float oakDeep = 0.0, oakWet = 0.0;
 void main() {`)
       .replace('#include <map_fragment>', `{
     vec2 g = vGrain;
@@ -909,22 +912,22 @@ void main() {`)
     float day = flatDown ? 0.6 * smoothstep(0.42, 0.05, off) : smoothstep(0.10, 0.01, off);
     wood = mix(wood, vec3(dot(wood, vec3(0.34, 0.40, 0.26))) * vec3(1.05, 1.04, 1.0) * 1.22, 0.62 * day * (0.6 + 0.6 * broad));
     if (flatDown) {
-      float foot = off + 0.030 * (bootNoise(vec3(x * 7.0, 1.0, 2.0)) - 0.5) + 0.022 * (bootNoise(vec3(x * 31.0, 3.0, 2.0)) - 0.5);
+      float foot = off + 0.030 * (oakAny(vec3(x * 7.0, 1.0, 2.0)) - 0.5) + 0.022 * (oakAny(vec3(x * 31.0, 3.0, 2.0)) - 0.5);
       float bay = abs(fract(x / 0.95 + 0.5) - 0.5) * 0.95;
-      foot -= 0.055 * smoothstep(0.17, 0.0, bay) * bootNoise(vec3(x * 2.3, 9.0, 1.0));
+      foot -= 0.055 * smoothstep(0.17, 0.0, bay) * oakAny(vec3(x * 2.3, 9.0, 1.0));
       float stood = smoothstep(0.125, 0.085, foot), tide = smoothstep(0.012, 0.0, abs(foot - 0.118)) + 0.6 * smoothstep(0.008, 0.0, abs(foot - 0.155));
       wood = mix(wood, wood * vec3(0.36, 0.35, 0.37), 0.85 * stood);
       wood = mix(wood, wood * 0.55, 0.55 * tide);
       // Water off the panes lies along the back of it, and a ring where a mug has stood.
-      oakWet = smoothstep(0.078, 0.060, foot + 0.018 * bootNoise(vec3(x * 11.0, 5.0, 5.0))) * smoothstep(0.35, 0.6, bootNoise(vec3(x * 1.7, 2.0, 8.0)) + 0.25);
+      oakWet = smoothstep(0.078, 0.060, foot + 0.018 * oakAny(vec3(x * 11.0, 5.0, 5.0))) * smoothstep(0.35, 0.6, oakAny(vec3(x * 1.7, 2.0, 8.0)) + 0.25);
       float mug = min(abs(length(vec2(x - 0.46, off - 0.235)) - 0.041), abs(length(vec2(x - 0.515, off - 0.215)) - 0.040));
-      wood = mix(wood, wood * 0.42, 0.75 * smoothstep(0.0034, 0.0014, mug) * smoothstep(0.25, 0.55, bootNoise(vec3(x * 34.0, off * 34.0, 3.0))));
+      wood = mix(wood, wood * 0.42, 0.75 * smoothstep(0.0034, 0.0014, mug) * smoothstep(0.25, 0.55, oakAny(vec3(x * 34.0, off * 34.0, 3.0))));
       // Worn hollow and pale where elbows go.
-      wood = mix(wood, wood * 1.34, 0.55 * smoothstep(0.27, 0.33, off) * (0.4 + 0.6 * bootNoise(vec3(x * 1.4, 0.0, 6.0))));
+      wood = mix(wood, wood * 1.34, 0.55 * smoothstep(0.27, 0.33, off) * (0.4 + 0.6 * oakAny(vec3(x * 1.4, 0.0, 6.0))));
     } else {
-      float stain = smoothstep(0.42, 0.0, low + 0.22 * bootNoise(vec3(x * 26.0, 0.0, 1.0)) + 0.2 * bootNoise(vec3(x * 60.0, p.y * 3.0, 2.0)));
-      stain = max(stain, 0.75 * smoothstep(0.050, 0.012, off) * bootNoise(vec3(x * 40.0, p.y * 5.0, 4.0)));
-      for (int k = 0; k < 2; k++) { float under = (k == 0 ? ${f(BARS[0])} : ${f(BARS[1])}) - 0.05 - p.y; stain = max(stain, smoothstep(0.0, 0.03, under) * smoothstep(0.34, 0.0, under) * smoothstep(0.45, 0.8, bootNoise(vec3(x * 90.0, p.y * 2.0, 5.0)))); }
+      float stain = smoothstep(0.42, 0.0, low + 0.22 * oakAny(vec3(x * 26.0, 0.0, 1.0)) + 0.2 * oakAny(vec3(x * 60.0, p.y * 3.0, 2.0)));
+      stain = max(stain, 0.75 * smoothstep(0.050, 0.012, off) * oakAny(vec3(x * 40.0, p.y * 5.0, 4.0)));
+      for (int k = 0; k < 2; k++) { float under = (k == 0 ? ${f(BARS[0])} : ${f(BARS[1])}) - 0.05 - p.y; stain = max(stain, smoothstep(0.0, 0.03, under) * smoothstep(0.34, 0.0, under) * smoothstep(0.45, 0.8, oakAny(vec3(x * 90.0, p.y * 2.0, 5.0)))); }
       wood = mix(wood, wood * vec3(0.37, 0.35, 0.36), 0.78 * stain);
       // Dark in the joints: where a rail's shoulder meets an upright, where the frame sits down on the sill.
       float post = abs(fract(x / 0.95 + 0.5) - 0.5) * 0.95 - mix(0.0375, 0.0205, smoothstep(0.041, 0.072, off));
@@ -951,20 +954,20 @@ export const leadOf = (PANE) => {
   const m = std('#FFFFFF', { flat: false, rough: 0.5, metal: 0.25 });
   m.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', NOISE + RELIEF + 'float leadDeep = 0.0, leadBright = 0.0;\nvoid main() {')
+      .replace('void main() {', RELIEF + SURFACE + 'float leadDeep = 0.0, leadBright = 0.0;\nvoid main() {')
       .replace('#include <map_fragment>', `{
     vec3 p = vInRoom;
     vec2 g = vec2(p.x - (${f(PANE.x)}), p.y - ${f(PANE.y0)}), to = (abs(fract(g / vec2(${f(LEAD[0])}, ${f(LEAD[1])}) + 0.5) - 0.5)) * vec2(${f(LEAD[0])}, ${f(LEAD[1])});
     float px = max(length(dFdx(g)), length(dFdy(g))), near = smoothstep(0.004, 0.0008, px);
-    float joint = length(to) + 0.0028 * (bootNoise(vec3(g * 170.0, 1.0)) - 0.5);
+    float joint = length(to) + 0.0028 * (oakAny(vec3(g * 170.0, 1.0)) - 0.5);
     leadBright = smoothstep(0.0125, 0.0095, joint);
-    float dull = bootNoise(vec3(g * 38.0, 2.0)), bloom = smoothstep(0.52, 0.78, bootNoise(vec3(g * vec2(21.0, 13.0), 3.0)));
+    float dull = oakAny(vec3(g * 38.0, 2.0)), bloom = smoothstep(0.52, 0.78, oakAny(vec3(g * vec2(21.0, 13.0), 3.0)));
     vec3 lead = mix(vec3(0.036, 0.041, 0.043), vec3(0.074, 0.080, 0.080), dull * near + 0.5 * (1.0 - near));
     lead = mix(lead, vec3(0.150, 0.160, 0.150), 0.40 * bloom);
-    lead = mix(lead, vec3(0.115, 0.122, 0.114) * (0.7 + 0.4 * bootNoise(vec3(g * 300.0, 4.0))), leadBright * 0.8);
+    lead = mix(lead, vec3(0.115, 0.122, 0.114) * (0.7 + 0.4 * oakAny(vec3(g * 300.0, 4.0))), leadBright * 0.8);
     float edge = smoothstep(0.0036, 0.0060, min(to.x, to.y));
     lead *= 1.0 - 0.72 * edge * (1.0 - leadBright);
-    leadDeep = near * (0.0009 * bootNoise(vec3(g * 95.0, 5.0)) + 0.0004 * leadBright * bootNoise(vec3(g * 300.0, 6.0)) + 0.0012 * smoothstep(0.0125, 0.004, joint));
+    leadDeep = near * (0.0009 * oakAny(vec3(g * 95.0, 5.0)) + 0.0004 * leadBright * oakAny(vec3(g * 300.0, 6.0)) + 0.0012 * smoothstep(0.0125, 0.004, joint));
     diffuseColor.rgb = lead;
   }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.52, 0.30, leadBright);')
