@@ -11,7 +11,7 @@ const BARS = [4.72, 5.9];                              // the transoms
 const BAY = 0.95;                                      // from one mullion to the next
 const EYE = 4.7;                                       // the height the valley is painted from
 const AZ = 1.32, MID = -0.06, KEEN = 0.105, WIDE = 2.95;   // how the valley is laid on its picture: to either side, and up and down, keenest about the skyline
-const COTTAGE = [-6.2, 33, 0.35];
+const COTTAGE = [0.3, 33, 0.35];
 
 ///////////////
 // The rain on the glass
@@ -106,11 +106,11 @@ export function rainfall({ half, y0, crown, most }) {
       // Its path, and the small beads it leaves standing in it.
       const last = d.path?.points.at(-1);
       if (!last || Math.hypot(last.x - d.x, last.y - d.y) > 0.0065) {
-        if (!d.path) { d.path = { points: [], life: 10 + 13 * luck() }; paths.push(d.path); }
+        if (!d.path) { d.path = { points: [], life: 6 + 8 * luck() }; paths.push(d.path); }
         d.path.points.push({ x: d.x, y: d.y, r: d.r, at: now });
       }
       d.left -= fall;
-      d.r = Math.cbrt(Math.max(1e-9, d.r ** 3 - fall * 9.5e-7));
+      d.r = Math.cbrt(Math.max(1e-9, d.r ** 3 - fall * 1.15e-6));
       if (d.left < 0) { d.left = 0.006 + 0.034 * luck() ** 2; const r = 0.0007 + 0.0017 * luck() ** 2, y = d.y + d.r * 1.5 + r; if (inside(d.x, y, r)) put({ x: d.x + (luck() - 0.5) * d.r * 0.7, y, r, to: r, seed: luck(), brim: 0.0075, born: now }); }
       if (d.y - d.r * 0.8 < below) {
         if (shut) running.splice(k, 1);                  // onto the timber
@@ -126,7 +126,7 @@ export function rainfall({ half, y0, crown, most }) {
     const stroke = (ax, ay, bx, by, ra, rb, wet, kind) => { if (n >= room) return; const i = n * 4; from[i] = ax; from[i + 1] = ay; from[i + 2] = bx; from[i + 3] = by; how[i] = ra; how[i + 1] = rb; how[i + 2] = wet; how[i + 3] = kind; n += 1; };
     for (const p of paths) for (let k = 1; k < p.points.length; k += 1) {
       const a = p.points[k - 1], b = p.points[k], wa = 1 - (now - a.at) / p.life, wb = 1 - (now - b.at) / p.life;
-      const slim = (q, w, i) => q.r * 0.74 * (0.3 + 0.7 * Math.sqrt(Math.max(0, w))) * Math.min(1, 0.25 + i * 0.16) * Math.min(1.05, Math.max(0.1, 1.25 * wave(q.y * 92 + q.x * 31) + 1.5 * w - 0.35));
+      const slim = (q, w, i) => q.r * 0.74 * (0.3 + 0.7 * Math.sqrt(Math.max(0, w))) * Math.min(1, 0.25 + i * 0.16) * Math.min(0.95, Math.max(0.06, 1.5 * wave(q.y * 92 + q.x * 31) + 1.3 * w - 0.62));
       stroke(a.x, a.y, b.x, b.y, slim(a, wa, k - 1), slim(b, wb, k), (Math.max(0, wa) + wb) / 2, -1);
     }
     for (const b of beads) if (b.r > 0.0004) { const sag = Math.max(0, b.r - 0.003) * 0.55; stroke(b.x, b.y + sag, b.x, b.y - sag * 0.4, b.r * 0.88, b.r, 0, b.seed); }
@@ -180,9 +180,8 @@ uniform sampler2D trees;
 varying vec2 vUv;
 const vec3 HOUSE = vec3(${f(COTTAGE[0])}, -2.88, ${f(COTTAGE[1])});
 float lane(float z) {
-  float x = mix(0.9, 5.4, smoothstep(8.0, 21.0, z));
-  x = mix(x, 3.4, smoothstep(24.0, 40.0, z));
-  x = mix(x, 9.0, smoothstep(40.0, 78.0, z));
+  float x = mix(0.9, 12.6, smoothstep(9.0, 26.0, z));
+  x = mix(x, 13.2, smoothstep(40.0, 78.0, z));
   x = mix(x, -7.0, smoothstep(78.0, 112.0, z));
   return mix(x, 16.0, smoothstep(112.0, 168.0, z));
 }
@@ -328,9 +327,10 @@ void main() {
     if (kind > 0.8) body *= 0.8 + 0.3 * sin(dot(p.xz, vec2(0.94, 0.34)) * 4.2) * exp(-t * 0.012);     // plough
     body *= 0.50 + 0.55 * noise(p.xz * 0.35) + 0.35 * noise(p.xz * 1.1) + fine * 0.7 * (noise(p.xz * vec2(9.0, 3.0)) - 0.5) + fine * 0.5 * (noise(p.xz * 27.0) - 0.5);
     float wall = smoothstep(0.8, 0.45, plot.x) * smoothstep(15.0, 20.0, p.z) * smoothstep(2.4, 3.2, way);
-    body = mix(body, vec3(0.088, 0.098, 0.098) * (0.6 + 0.8 * noise(p.xz * 3.0)), wall);
+    float stones = noise(vec2((p.x + p.z) * 1.9 + 0.6 * floor(p.y * 5.5), p.y * 5.5)), joints = noise(vec2((p.x - p.z) * 5.3, p.y * 13.0));   // courses laid along the wall and up it
+    body = mix(body, vec3(0.088, 0.098, 0.098) * (0.35 + 0.9 * stones) * (0.7 + 0.5 * joints), wall);
     vec3 home1 = indoors(p);
-    body = mix(body, vec3(0.120, 0.126, 0.124) * (0.35 + 0.9 * noise(p.xz * 5.0)) * (0.55 + 0.6 * smoothstep(0.25, 0.6, noise(vec2((p.x + p.z) * 2.3, p.y * 6.5)))), smoothstep(0.50, 0.30, garden(home1)));
+    body = mix(body, vec3(0.120, 0.126, 0.124) * (0.35 + 0.9 * stones) * (0.7 + 0.5 * joints), smoothstep(0.50, 0.30, garden(home1)));
     body = mix(body, vec3(0.160, 0.155, 0.145) * (0.6 + 0.6 * noise(p.xz * 3.3)), smoothstep(0.62, 0.45, abs(home1.x + 0.4 + 0.2 * sin(home1.z))) * step(-8.6, home1.z) * step(home1.z, -3.0));
     body = mix(body, vec3(0.030, 0.042, 0.040) * (0.5 + noise(p.xz * 1.1)), woods(p.xz));
     body = mix(body, vec3(0.115, 0.098, 0.082) * (0.7 + 0.5 * noise(p.xz * 2.4)), track);
@@ -358,7 +358,7 @@ void main() {
   float reach = min(t, 1e4);
   float nearer = 0.0;
   for (int k = 0; k < 17; k++) {
-    vec4 w = k == 0 ? vec4(-62., 150., 13., 1.) : k == 1 ? vec4(31., 140., 12., 2.) : k == 2 ? vec4(52., 128., 14., 3.) : k == 3 ? vec4(-34., 118., 12., 0.) : k == 4 ? vec4(14., 104., 11., 1.) : k == 5 ? vec4(-48., 92., 13., 2.) : k == 6 ? vec4(38., 86., 12., 0.) : k == 7 ? vec4(1.5, 80., 10., 3.) : k == 8 ? vec4(-27., 70., 13., 3.) : k == 9 ? vec4(22., 66., 11., 1.) : k == 10 ? vec4(-14.2, 42., 14., 0.) : k == 11 ? vec4(-0.7, 43., 11.5, 2.) : k == 12 ? vec4(47., 50., 13., 1.) : k == 13 ? vec4(-46., 44., 13., 3.) : k == 14 ? vec4(12., 38., 10., 2.) : k == 15 ? vec4(-27., 30., 11., 1.) : vec4(26., 27., 12., 0.);
+    vec4 w = k == 0 ? vec4(-62., 150., 13., 1.) : k == 1 ? vec4(31., 140., 12., 2.) : k == 2 ? vec4(52., 128., 14., 3.) : k == 3 ? vec4(-34., 118., 12., 0.) : k == 4 ? vec4(14., 104., 11., 1.) : k == 5 ? vec4(-48., 92., 13., 2.) : k == 6 ? vec4(38., 86., 12., 0.) : k == 7 ? vec4(1.5, 80., 10., 3.) : k == 8 ? vec4(-27., 70., 13., 3.) : k == 9 ? vec4(22., 66., 11., 1.) : k == 10 ? vec4(-8.4, 42., 14., 0.) : k == 11 ? vec4(6.0, 43., 11.5, 2.) : k == 12 ? vec4(47., 50., 13., 1.) : k == 13 ? vec4(-46., 44., 13., 3.) : k == 14 ? vec4(17.5, 39., 10., 2.) : k == 15 ? vec4(-27., 30., 11., 1.) : vec4(26., 27., 12., 0.);
     if (d.z < 0.05) break;
     float at = w.y / d.z;
     if (at > reach) continue;
@@ -374,7 +374,7 @@ void main() {
   }
   // A few sheep, in the lee of the wall.
   for (int k = 0; k < 6; k++) {
-    vec2 w = k == 0 ? vec2(8.4, 27.0) : k == 1 ? vec2(10.3, 28.6) : k == 2 ? vec2(11.6, 26.4) : k == 3 ? vec2(14.5, 34.0) : k == 4 ? vec2(-19.0, 24.0) : vec2(-21.2, 25.4);
+    vec2 w = k == 0 ? vec2(16.4, 27.0) : k == 1 ? vec2(18.3, 28.6) : k == 2 ? vec2(19.8, 26.4) : k == 3 ? vec2(20.5, 34.0) : k == 4 ? vec2(-19.0, 24.0) : vec2(-21.2, 25.4);
     float turn = float(k) * 1.9, y = ground(w);
     for (int j = 0; j < 2; j++) {
       vec3 size = j == 0 ? vec3(0.62, 0.36, 0.32) : vec3(0.20, 0.13, 0.12), c = vec3(w.x, y + (j == 0 ? 0.66 : 0.62), w.y) + (j == 0 ? vec3(0.0) : vec3(0.72 * cos(turn), -0.12, -0.25 * abs(sin(turn))));
@@ -455,7 +455,7 @@ void main() {
 ///////////////
 
 const PASS = 'varying vec2 vUv; uniform vec4 part; void main() { vUv = part.xy + uv * part.zw; gl_Position = vec4(vUv * 2.0 - 1.0, 0.0, 1.0); }';
-// One stroke of water: high in its middle, and below nothing a little way out from its edge, so that where two meet the higher stands.
+// One stroke of water (a path is a film that soon lies flat, a drop stands): high in its middle, and below nothing a little way out from its edge, so that where two meet the higher stands.
 const DROPS = {
   vertexShader: 'attribute vec4 from; attribute vec4 how; uniform vec4 frame; varying vec2 vAt; varying vec4 vFrom; varying vec4 vHow; void main() { float r = max(how.x, how.y) * 1.5 + 0.0012; vec2 lo = min(from.xy, from.zw) - r, hi = max(from.xy, from.zw) + r; vAt = mix(lo, hi, position.xy); vFrom = from; vHow = how; gl_Position = vec4((vAt - frame.xy) / frame.zw * 2.0 - 1.0, 0.0, 1.0); }',
   fragmentShader: `varying vec2 vAt; varying vec4 vFrom; varying vec4 vHow;
@@ -466,7 +466,7 @@ void main() {
   float d = length(off);
   if (vHow.w >= 0.0) { float a = atan(off.y, off.x); r *= 1.0 + 0.085 * sin(2.0 * a + vHow.w * 41.0) + 0.06 * sin(3.0 * a + vHow.w * 97.0); }
   float e = d / max(r, 1e-5), h = r * (1.0 - e * e);
-  if (vHow.w < 0.0) { float w = vHow.z; gl_FragColor = vec4(0.003 + max(-0.003, h * (0.10 + 0.10 * w) * w - 0.0004 * (1.0 - w)), w * smoothstep(1.45, 0.75, e), 0.0, 1.0); }
+  if (vHow.w < 0.0) { float w = vHow.z; gl_FragColor = vec4(0.003 + max(-0.003, h * 0.17 * w * w - 0.0004 * (1.0 - w)), w * smoothstep(1.45, 0.75, e), 0.0, 1.0); }
   else gl_FragColor = vec4(0.003 + max(-0.003, h * 0.8), 0.0, 0.0, 1.0);
 }`,
 };
@@ -508,7 +508,7 @@ vec3 outdoors(vec2 p, vec2 slope) {
   float level = p.y + d.y * away, lying = smoothstep(1.5, -4.5, level) * smoothstep(26.0, 60.0, away) * smoothstep(260.0, 90.0, away) * solid;
   seen = mix(seen, air * 0.95, 0.72 * lying * smoothstep(0.36, 0.74, noise(vec2((p.x + d.x * away) * 0.045 - time * 0.035, away * 0.07)) * 0.6 + 0.4 * noise(vec2((p.x + d.x * away) * 0.14 - time * 0.07, level * 0.6))));
   // Smoke from the kitchen chimney, leaning off down the wind.
-  vec2 s = p + slope * 34.4 - vec2(-10.2, 3.62);
+  vec2 s = p + slope * 34.4 - vec2(-3.7, 3.62);
   if (s.y > -0.2 && s.y < 9.0) {
     float drift = 0.10 * s.y * s.y + 0.5 * s.y + 0.55 * (noise(vec2(s.y * 0.7 - time * 0.7, 2.0)) - 0.5) * (0.3 + s.y), wide = 0.22 + 0.24 * s.y;
     float body = exp(-pow((s.x - drift) / wide, 2.0)) * smoothstep(9.0, 2.0, s.y) * smoothstep(-0.2, 0.15, s.y) * (0.35 + 1.0 * noise(vec2(s.x * 1.1 - drift, s.y * 1.0 - time * 0.9)));
@@ -567,16 +567,16 @@ void main() {
   vec2 slope = vec2(texture2D(water, uv + vec2(e.x, 0.0)).r - texture2D(water, uv - vec2(e.x, 0.0)).r, texture2D(water, uv + vec2(0.0, e.y)).r - texture2D(water, uv - vec2(0.0, e.y)).r) / (2.0 * e * frame.zw);
   float h = wet.r - 0.003, soft = 0.00012 + 0.35 * px, body = smoothstep(-soft, soft, h) * smoothstep(0.009, 0.0022, px), path = wet.g;
   vec3 fine = mizzle(p, max(path * 1.6, body), px);
-  float speck = fine.x * (1.0 - body);
+  float speck = fine.x * (1.0 - body), film = path * smoothstep(0.0024, 0.0012, h);   // where the water is only a path, not a drop
   slope = slope * body + fine.yz * speck;
-  float steep = length(slope), drop = max(body * smoothstep(0.10, 0.45, steep + smoothstep(0.0009, 0.0018, h)), speck);
+  float steep = length(slope), drop = max(body * smoothstep(0.10, 0.45, steep + smoothstep(0.0009, 0.0018, h)) * (1.0 - 0.88 * film), speck);
   vec2 look = way.xy / max(-way.z, 0.16);
   // Through a drop the world stands on its head, small and whole; through a path it only swims a little.
-  look = mix(look + lean, look * 0.6 + slope * 0.95, drop) + slope * 0.34 * (1.0 - drop);
+  look = mix(look + lean, look * 0.6 + slope * 0.95, drop) + slope * mix(0.34, 0.15, film) * (1.0 - drop);
   vec3 seen = outdoors(p, look);
   // Unwiped glass is dull with wet too fine to see; a path through it is clear, dark down one side and bright down the other.
   seen = mix(seen, vec3(0.120, 0.165, 0.235) * (0.5 + 0.9 * smoothstep(-0.5, 0.6, look.y)) + 0.35 * seen, 0.22 * (1.0 - path) * (1.0 - drop) * smoothstep(0.25, 0.7, noise(p * 5.0) * 0.6 + 0.4 * noise(p * 19.0)));
-  seen *= 1.0 + path * (1.0 - drop) * clamp(dot(slope, vec2(-1.4, 0.8)), -0.4, 0.45);
+  seen *= 1.0 + path * (1.0 - drop) * clamp(dot(slope, vec2(-1.1, 0.7)), -0.24, 0.3);
   float rim = smoothstep(0.95, 1.75, steep);
   seen = mix(seen, seen * 1.22 + vec3(0.006, 0.009, 0.013), drop);
   seen *= 1.0 - drop * rim * 0.80;
