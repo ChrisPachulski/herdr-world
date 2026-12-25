@@ -150,17 +150,18 @@ export function spaceOf(outside) {
   };
 }
 
-// The turn from the room's coordinates to space's that hangs it as the room asks: the body culminating
-// toward `over` ([x, z]) with its upper edge `top` radians up, the axis it all wheels on leaned `roll`
-// radians off the level.
+// The turn from the room's coordinates to space's that hangs it as the room asks: the body, where it is
+// highest over the hangar, toward `over` ([x, z]) with its upper edge `top` radians up, or `limb` if it is
+// so near that it looks wider than NEAR to either side, and the axis it all wheels on leaned `roll` radians off the level.
+const NEAR = 0.6;
 const basis = (sight, up) => {
   const y = up.clone().addScaledVector(sight, -up.dot(sight)).normalize();
   return new THREE.Matrix4().makeBasis(sight, y, new THREE.Vector3().crossVectors(sight, y));
 };
-export function hang({ over, top, roll }, { body, from, up: axis }) {
+export function hang({ over, top, limb = top, roll }, { body, from, up: axis }) {
   const sight = body ? (body.highest ?? body.at).clone().sub(from) : new THREE.Vector3(0, 0, 1);
   const disc = body ? Math.asin(Math.min(0.99, body.radius / sight.length())) : 0.2;
-  const rise = top - disc;
+  const rise = (disc > NEAR ? limb : top) - disc;
   const [x, z] = over.map((v) => v / Math.hypot(...over));
   const there = new THREE.Vector3(x * Math.cos(rise), Math.sin(rise), z * Math.cos(rise));
   const level = new THREE.Vector3(z, 0, -x);         // square to the way to it, and level
@@ -403,7 +404,7 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
     const views = new Map();                        // by the way up: { turn, held, target, stale, meshes }
     for (const mesh of skies) {
       const { hung, uniforms } = mesh.userData.space;
-      const key = JSON.stringify([hung.over, hung.top, hung.roll]);
+      const key = JSON.stringify([hung.over, hung.top, hung.limb, hung.roll]);
       if (!views.has(key)) {
         // Drawn into in the page's own colours, toned and laid one light over another as on the page
         // itself: so this is the hangar's sky to the last glow, which in linear light it would not be
