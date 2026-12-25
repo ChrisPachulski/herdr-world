@@ -226,7 +226,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   const turn = new THREE.Quaternion();
   // What the cabin is doing, for the room to show: written by this file and by voyage.js.
   // `sky` is the colour of the light outside the doors when it is not the hangar's, or null.
-  const drive = { t: 0, flight: 0, phase: 'docked', shake: 0, kick: Infinity, cloister: false, screen: 'idle', sessions: [], ajar: 0, zone: null, outside: 'hangar', sky: null, hour: 12, feet, view: camera, hand: null, worn: null, finger: null, go: (to) => goBy(to) };
+  const drive = { t: 0, flight: 0, phase: 'docked', shake: 0, kick: Infinity, cloister: false, screen: 'idle', sessions: [], ajar: 0, zone: null, outside: 'hangar', sky: null, hour: 12, month: 1, day: 1, feet, view: camera, hand: null, worn: null, finger: null, go: (to) => goBy(to) };
   // What lies outside the doors: the hangar, or wherever the ship is now. `craft` places the
   // box there; `step` is whether the owner may walk out into it; `depth` is how near and far a
   // camera there must see.
@@ -1816,6 +1816,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         const now = new Date();
         hourAt = Math.floor(seconds);
         drive.hour = now.getHours() + now.getMinutes() / 60;   // the owner's own hour, for what in a room keeps time
+        drive.month = now.getMonth() + 1;                      // and the date, for what keeps the year
+        drive.day = now.getDate();
       }
       if (mode === 'approach') {
         dark(Math.min(1, t / Math.max(1e-6, ship.approach)));
