@@ -155,6 +155,7 @@ const JETS = `
 uniform float jets;                                  // 0 none run, 1 all run on
 attribute vec3 aTube;
 const float FLIGHT = 0.90;
+const float LENGTH = 0.045;                          // seconds of water to a drop
 float gRuns(float arm, float t) {
   float ph = fract((flow - t) / 6.3 + arm * 0.2222);
   float share = jets < 0.5 ? jets * 1.24 : mix(0.62, 1.02, (jets - 0.5) * 2.0);
@@ -167,22 +168,38 @@ vec3 gJet(float t) {
 `;
 const JETS_SHAPE = `
   {
+    // Its rings go with the water, a set of them to each length that will be one drop: "cell" counts the
+    // lengths from the lip, "mid" is how long ago this one's middle left it, "born" tells it from the rest.
     float arm = floor(aTube.z + 0.5);
-    float t = aTube.x * FLIGHT;
-    vec3 c = gJet(t);
-    c.z += 0.006 * sin(t * 23.0 - flow * 7.0 + arm) * t + 0.004 * sin(t * 61.0 - flow * 17.0 + arm * 3.0) * t;
+    float cell = floor(aTube.x);
+    float f = clamp((aTube.x - cell - 0.001) / 0.998, 0.0, 1.0);
+    float mid = (cell - 0.5 + fract(flow / LENGTH)) * LENGTH;
+    float born = gHash(mod(floor(flow / LENGTH) - cell, 997.0) * 1.37 + arm * 31.0);
+    float on = mid > FLIGHT ? 0.0 : gRuns(arm, max(mid, 0.0));
+    // Whole from the lip, then it swells and necks, and near the top the necks part.
+    float apart = smoothstep(0.36, 0.60, mid + 0.04 * (born - 0.5));
+    float swell = 0.24 * smoothstep(0.02, 0.36, mid);
+    float speed = length(vec2(0.60, 5.50 - 9.8 * mid));
+    float quake = 0.30 * exp(-max(mid - 0.52, 0.0) * 5.0) * sin(flow * 38.0 + born * 40.0);
+    float eye = 0.0006 * length(vEye - vec3(0.0, 1.2, ${f1(ROUND.at)}));
+    float wide1 = max(0.0088 * (1.18 + 0.40 * born) * (1.0 - 0.5 * quake), eye);
+    float long1 = min(wide1 * (1.12 + quake), speed * LENGTH * 0.47);
+    float t = clamp(mid + LENGTH * (f - 0.5) * (1.0 - apart), 0.0, FLIGHT);
+    float turn = f * 3.1415927;
     vec3 along = normalize(gJet(t + 0.005) - gJet(t - 0.005));
-    float on = gRuns(arm, t);
-    float r = (0.0088 + 0.0012 * sin(t * 47.0 - flow * 13.0 + arm * 2.0) * t + 0.0016 * sin(t * 90.0 - flow * 31.0) * t * t) * sqrt(on);
+    vec3 c = gJet(t) - along * cos(turn) * long1 * apart;
+    // The lip shivers, so each length left it a little aside of the last and flies its own way.
+    float left = flow - t;
+    c += t * (vec3(0.0, 0.0, 1.0) * (0.030 * sin(left * 8.3 + arm * 2.1) + 0.016 * sin(left * 21.0 + arm)) + vec3(0.0, 1.0, 0.0) * (0.040 * sin(left * 6.1 + arm * 1.3) + 0.018 * sin(left * 27.0 + arm * 3.0)));
+    c += apart * 0.012 * (vec3(born, fract(born * 7.0), fract(born * 13.0)) - 0.5);
+    float r = mix(max(0.0088 * (1.0 - swell * cos(turn * 2.0)), eye), wide1 * sin(turn), apart) * sqrt(on);
     vec3 side = vec3(0.0, 0.0, 1.0);
     vec3 up = normalize(cross(side, along));
     vec3 way = cos(aTube.y) * up + sin(aTube.y) * side;
-    float slope = (sqrt(gRuns(arm, t + 0.004)) - sqrt(gRuns(arm, t - 0.004))) * 0.0088 / (0.008 * length((gJet(t + 0.004) - gJet(t)) / 0.004));
-    vec3 q = c + way * max(r, step(1e-3, on) * 0.0006 * length(vEye - vec3(0.0, 1.2, ${f1(ROUND.at)})));
-    vec3 m = normalize(way - along * clamp(slope, -4.0, 4.0));
+    vec3 m = normalize(mix(way, way * sin(turn) - along * cos(turn) * wide1 / long1, apart));
     float a = arm * ${f1(TAU / 9)} + 0.349066;
     mat3 round2 = mat3(cos(a), 0.0, -sin(a), 0.0, 1.0, 0.0, sin(a), 0.0, cos(a));
-    at3 = round2 * q;
+    at3 = round2 * (c + way * r);
     out3 = round2 * m;
     vMore = vec4(t, on > 1e-3 ? 1.0 : 0.0, 0.26 + 0.75 * exp(-t * 3.2), 0.0);
   }
@@ -756,7 +773,13 @@ export function fountain(ctx, way, { iron, silver, gold }) {
   // Water
   ///////////////
   const PIPE = far(8, 6);
-  add(sleeve(far(56, 32), PIPE, 9, (s, m) => { const a = (m / 9) * TAU + 0.349066; const t = s * 0.9; const r = 0.775 - 0.54 * s; return [cos(a) * r, 0.455 + 5.5 * t - 4.9 * t * t, -sin(a) * r]; }), clear('  if (vMore.y < 0.5) discard;\n' + WATER.replace('if (vMore.y < 1e-4) discard;', ''), { own: JETS, shape: JETS_SHAPE, more: { transparent: true, premultipliedAlpha: true } }), { order: 11 });
+  // Where a jet's rings lie, in lengths from the lip: few while it runs whole, then a set for each drop to be,
+  // the last of one and the first of the next lying together until they part.
+  const stops = [];
+  for (let k = 0; k < 21; k += 1) { const n = k < 8 ? far(2, 1) : far(5, 4); for (let i = 0; i < (k < 8 ? n : n + 1); i += 1) stops.push(k + 0.001 + 0.998 * (i / n)); }
+  const jetted = sleeve(stops.length - 1, 6, 9, (s, m) => { const a = (m / 9) * TAU + 0.349066; const t = s * 0.9; const r = 0.775 - 0.54 * s; return [cos(a) * r, 0.455 + 5.5 * t - 4.9 * t * t, -sin(a) * r]; });
+  { const { aTube } = jetted.attributes; for (let i = 0; i < aTube.count; i += 1) aTube.setX(i, stops[Math.round(aTube.getX(i) * (stops.length - 1))]); }
+  add(jetted, clear('  if (vMore.y < 0.5) discard;\n' + WATER.replace('if (vMore.y < 1e-4) discard;', ''), { own: JETS, shape: JETS_SHAPE, more: { transparent: true, premultipliedAlpha: true } }), { order: 11 });
   add(sleeve(far(110, 60), PIPE, 4, (s, m) => { const a = m * (PI / 2) + s * 11; const r = 0.034 + 0.215 * Math.max(0, (s - 0.8) * 5) ** 2; return [cos(a) * r, 1.442 + (HEART - 1.462) * s, sin(a) * r]; }), clear(WATER, { own: ROPES, shape: ROPES_SHAPE, more: { transparent: true, premultipliedAlpha: true } }), { order: 10 });
   const skirt = new THREE.PlaneGeometry(1, 1, far(120, 60), far(22, 14));
   { const { position, uv } = skirt.attributes; for (let i = 0; i < position.count; i += 1) { const [a, t] = [uv.getX(i) * TAU, uv.getY(i) * 0.464]; const r = BOWL.r + 0.006 + 0.34 * t; position.setXYZ(i, sin(a) * r, BOWL.y - 4.9 * t * t, cos(a) * r); } }
