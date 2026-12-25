@@ -10,6 +10,7 @@ import { THREE, FRONT, FLOOR_UP, std, basic, canvasTex, heap, lighting, panel, s
 import { metal } from '../../worn.js';
 import { roundel } from '../../kit.js';
 import { CLEAR } from '../../plan.js';
+import { glimpse, GLIMPSE, onWater } from '../../self.js';
 import { LEAVES, CELL, leafPicture, dice, clamp } from './greenhouse-leaves.js';
 import { CLIFF, LEANS, STONE, makeRock, rough, run as runWater, skin } from './greenhouse-rock.js';
 import { pour, voice, wetFrom } from './greenhouse-water.js';
@@ -722,7 +723,8 @@ void main() {
   #include <colorspace_fragment>
 }`, { farDay: { value: far.texture }, worldWay: { value: V(...BANDED.at) }, worldTurn: { value: 0 } });
   // Still water with things falling in it: rings spread from `falls`, the sky and the leaves lie in it broken.
-  const water = (falls, power, deep) => drawn(`
+  const water = (falls, power, deep) => drawn(GLIMPSE + `
+uniform mat4 toRoom;
 uniform vec2 falls;
 uniform float power;
 uniform vec3 deep;
@@ -756,6 +758,8 @@ void main() {
   vec3 back = reflect(way, n);
   seen += seenFrom(vAt, normalize(back + vec3(0.0, 0.05, 0.0)), 1.0) * edge * 1.25;
   seen += sunTint * sun * pow(max(dot(back, sunWay), 0.0), 380.0) * 5.0;
+  vec4 me = metIn(toRoom, vAt, way, n, 0.5);          // whoever stands by it (self.js)
+  seen = mix(seen, me.rgb, me.a);
   float foam = power * smoothstep(0.55, 0.88, noise(vec3(from * 13.0, t * 1.9)) * 0.6 + noise(vec3(from * 31.0, t * 2.7)) * 0.4 + 0.40 * exp(-d * 2.6) - 0.12 * d);
   seen = mix(seen, vec3(0.72, 0.78, 0.74) * (skyTint * a.r * 0.8 + sunTint * sun * 0.4), clamp(foam, 0.0, 0.8));
   seen = through(seen, vEye, vAt);
@@ -2062,6 +2066,9 @@ export function build(ctx) {
   });
   const first = settle(room, day);
   room.traverse((o) => { if (o.isMesh) o.onBeforeRender = first; });
+  // Whoever stands by either pool is in it (self.js).
+  const stood = { sky: '#D8D0A0', side: '#7C7448', ground: '#46562E', strong: 1.15 };
+  for (const face of [lilies, falls.pool]) Object.assign(face.material.uniforms, glimpse(face, { normal: [0, 1, 0], reach: 4, px: 512, light: stood, ahead: onWater(face) }).uniforms);
 
   const heard = voice([[falls.middle[0], -4.6, falls.middle[1]], [-2.05, 1.3, -4.3], [-1.95, 0.1, -4.2], [-1.95, -2.6, -4.0]]);
   const facing = V(0, 0, 0);
