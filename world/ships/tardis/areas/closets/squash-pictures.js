@@ -799,6 +799,11 @@ export const deepPicture = () => canvasTex(512, 720, (pen, w, h) => {
     pen.lineTo(cx + (u * w * far) / 2, cy + (h - cy) * far);
     pen.stroke();
   }
+  const near = pen.createLinearGradient(0, h * 0.8, 0, h);     // its near end in the dark, for a look down past the picture's edge
+  near.addColorStop(0, rgb(36, 22, 12, 0));
+  near.addColorStop(0.9, rgb(36, 22, 12, 1));
+  pen.fillStyle = near;
+  pen.fillRect(0, h * 0.8, w, h * 0.2);
   // From the far end to the near: a rib, and between ribs roundels in either wall.
   for (let k = 8; k >= 0; k -= 1) {
     const s = 0.97 * 0.73 ** k, mid = s * 0.85;
@@ -823,4 +828,88 @@ export const deepPicture = () => canvasTex(512, 720, (pen, w, h) => {
     pen.stroke();
   }
   soft(pen, cx, cy, 64, [[0, '#E8FFF6'], [0.3, rgb(120, 240, 200, 0.75)], [1, rgb(60, 200, 160, 0)]]);
+});
+
+// The rug before the cabinet: knotted wool, madder and indigo, a border of the ship's own circles, worn along its middle.
+export const rugPicture = () => canvasTex(1024, 468, (pen, w, h) => {
+  const frame = (at, ink) => { pen.fillStyle = ink; pen.fillRect(at, at, w - 2 * at, h - 2 * at); };
+  frame(0, '#24120C');
+  frame(12, '#8A2A1C');
+  frame(22, '#D8B77A');
+  frame(28, '#1D2B3E');
+  frame(86, '#D8B77A');
+  frame(92, '#24120C');
+  frame(97, '#7A2118');
+  const ring = (x, y, r, ink, t) => { pen.strokeStyle = ink; pen.lineWidth = t; pen.beginPath(); pen.arc(x, y, r, 0, TAU); pen.stroke(); };
+  const round = (x, y, k) => { ring(x, y, 17, '#D8B77A', 3); ring(x, y, 10, '#B4452C', 3); pen.fillStyle = '#E8CE96'; pen.beginPath(); pen.arc(x + 17 * Math.cos(k * 1.9), y + 17 * Math.sin(k * 1.9), 4.5, 0, TAU); pen.arc(x, y, 3.5, 0, TAU); pen.fill(); };
+  for (let k = 0; k <= 20; k += 1) for (const y of [57, h - 57]) round(57 + (k * (w - 114)) / 20, y, k + y);
+  for (let k = 1; k < 8; k += 1) for (const x of [57, w - 57]) round(x, 57 + (k * (h - 114)) / 8, k + x);
+  // Its field: three great circles, and small flowers in rows round them.
+  for (let k = 0; k < 150; k += 1) {
+    const x = 122 + (k % 25) * 32.5, y = 124 + Math.floor(k / 25) * 44;
+    pen.fillStyle = ['#D8B77A', '#24405A', '#C46A3A'][(k + Math.floor(k / 25)) % 3];
+    for (let i = 0; i < 4; i += 1) { pen.beginPath(); pen.ellipse(x + 5 * Math.cos(i * 1.571), y + 5 * Math.sin(i * 1.571), 4.2, 2.2, i * 1.571, 0, TAU); pen.fill(); }
+  }
+  for (const [x, r] of [[w / 2, 112], [w / 2 - 246, 78], [w / 2 + 246, 78]]) {
+    pen.fillStyle = '#1D2B3E';
+    pen.beginPath();
+    pen.arc(x, h / 2, r, 0, TAU);
+    pen.fill();
+    ring(x, h / 2, r, '#D8B77A', 5);
+    ring(x, h / 2, r * 0.86, '#B4452C', 4);
+    gallifreyan(pen, x, h / 2, r * 0.68, '#D8B77A', Math.round(r));
+  }
+  // The weave, row on row, and where feet have gone.
+  for (let y = 0; y < h; y += 3) { pen.fillStyle = rgb(0, 0, 0, 0.1 + 0.1 * scatter(y)); pen.fillRect(0, y, w, 1); }
+  for (let k = 0; k < 2600; k += 1) { pen.fillStyle = k % 2 ? rgb(255, 220, 160, 0.07) : rgb(10, 0, 0, 0.12); pen.fillRect(scatter(k * 1.3) * w, scatter(k * 2.7) * h, 3 + 5 * scatter(k), 2); }
+  for (let k = 0; k < 9; k += 1) soft(pen, w * (0.12 + 0.1 * k), h * (0.42 + 0.2 * scatter(k)), 90, [[0, rgb(196, 160, 112, 0.13)], [1, rgb(196, 160, 112, 0)]]);
+});
+
+// The court's plan, inked by whoever laid it out: its lines and measures, and one rally as it was, is and will be.
+export const planPicture = () => canvasTex(792, 480, (pen, w, h) => {
+  pen.fillStyle = '#E6D9B8';
+  pen.fillRect(0, 0, w, h);
+  for (let k = 0; k < 46; k += 1) soft(pen, scatter(k * 3.3) * w, scatter(k * 5.7) * h, 26 + 70 * scatter(k), [[0, rgb(150, 104, 48, 0.13)], [1, rgb(150, 104, 48, 0)]]);
+  pen.strokeStyle = pen.fillStyle = '#2A2A3A';
+  pen.lineWidth = 2;
+  pen.strokeRect(20, 20, w - 40, h - 40);
+  const [x0, y0, x1, y1] = [70, 104, 560, 392], line = (points, ink, t, dash = []) => { pen.strokeStyle = ink; pen.lineWidth = t; pen.setLineDash(dash); pen.beginPath(); points.forEach(([x, y], k) => (k ? pen.lineTo(x, y) : pen.moveTo(x, y))); pen.stroke(); pen.setLineDash([]); };
+  line([[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]], '#2A2A3A', 6);
+  const short = x0 + (x1 - x0) * 0.44, mid = (y0 + y1) / 2;
+  line([[short, y0], [short, y1]], '#A03020', 4);
+  line([[x0, mid], [short, mid]], '#A03020', 4);
+  for (const s of [-1, 1]) line([[short, mid + s * 82], [short - 82, mid + s * 82], [short - 82, mid + s * 144]], '#A03020', 4);
+  for (const [ink, dash, shift] of [['#3A5A8A', [9, 7], -16], ['#2A2A3A', [], 0], ['#7A4A8A', [2, 7], 18]]) line([[150, 330], [x1 - 4, 214 + shift], [330, y0 + 4], [214 + shift, 170], [x1 - 4, 300 + shift], [300, y1 - 4], [180 + shift, 250]], ink, 2.2, dash);
+  gallifreyan(pen, x1 - 96, y1 - 78, 48, rgb(42, 42, 58, 0.75), 11);
+  // The coral's corner, drawn in later by another hand.
+  for (let k = 0; k < 7; k += 1) { const a = 1.7 + k * 0.24, r = 20 + 26 * scatter(k); line([[x1, y0], [x1 + Math.cos(a) * r * 1.2, y0 + Math.sin(a) * r]], '#A8743A', 5 - k * 0.4); }
+  pen.fillStyle = '#2A2A3A';
+  pen.textAlign = 'center';
+  pen.font = '600 27px Georgia, serif';
+  pen.fillText('A PLAN OF THE COURT', (x0 + x1) / 2, 72);
+  pen.font = 'italic 16px Georgia, serif';
+  pen.fillText('six and a half paces, on most days', (x0 + x1) / 2, 424);
+  pen.textAlign = 'left';
+  [['#3A5A8A', [9, 7], 'as played'], ['#2A2A3A', [], 'as playing'], ['#7A4A8A', [2, 7], 'as will be']].forEach(([ink, dash, text], k) => { line([[592, 150 + k * 40], [636, 150 + k * 40]], ink, 3, dash); pen.fillStyle = '#2A2A3A'; pen.fillText(text, 646, 155 + k * 40); });
+  gallifreyan(pen, 672, 330, 46, '#7A2018', 3);
+});
+
+// A scarf of a great many wools, knitted by somebody who was never told when to stop.
+export const scarfPicture = () => canvasTex(96, 1024, (pen, w, h) => {
+  const WOOLS = ['#6E3A22', '#B8862E', '#7A2A24', '#5E6A3C', '#C8A878', '#7C6A7A', '#A8502A', '#8A8068'];
+  let y = 0, k = 0, last = -1;
+  while (y < h) {
+    const tall = 12 + 46 * scatter(k * 2.3);
+    let ink = Math.floor(scatter(k * 5.1 + 2) * WOOLS.length);
+    if (ink === last) ink = (ink + 1) % WOOLS.length;
+    pen.fillStyle = WOOLS[ink];
+    pen.fillRect(0, y, w, tall + 1);
+    [y, k, last] = [y + tall, k + 1, ink];
+  }
+  // Garter stitch: a ridge and a furrow, row on row.
+  for (let row = 0; row < h; row += 6) {
+    pen.fillStyle = rgb(0, 0, 0, 0.3);
+    pen.fillRect(0, row, w, 2);
+    for (let x = (row % 12) / 2; x < w; x += 6) { pen.fillStyle = rgb(255, 240, 210, 0.13); pen.fillRect(x, row + 3, 3, 2); }
+  }
 });
