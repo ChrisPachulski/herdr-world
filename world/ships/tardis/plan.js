@@ -1286,22 +1286,12 @@ export const AREAS = [
   },
 ];
 
-// The small finds, each at a named anchor of an area: [find, area, anchor, the line it shows when
-// pointed at]. eggs.js builds them from this list and the Journal of Impossible Things keeps a
-// sketch of each one found.
+// The finds eggs.js builds itself, each at a named anchor of an area: [find, area, anchor, the line it
+// shows when pointed at]. Every other find is a file of its own in eggs/, which says where it lies.
 export const FINDS = [
   ['tool', 'wardrobe', 'form', 'Sonic screwdriver. Doors, not wood'],   // any of the eight, each named by sonics.js
-  ['psychic', 'console', 'paper', 'Psychic paper. It says what you need'],
-  ['glasses', 'console', 'bench', '3D glasses. For seeing the Void stuff'],
-  ['postcard', 'zero', 'fobwatch', 'Postcard from Barcelona. The planet'],
   ['scarf', 'wardrobe', 'scarf', 'A very long scarf. Mind your feet'],
   ['hat', 'wardrobe', 'scarf', 'A hat. Not a fez'],
-  ['cricket', 'west', 'cricket', 'Cricket ball. Owzat?'],
-  ['journal', 'library', 'journal', 'Journal of Impossible Things'],
-  ['banana', 'library', 'journal', 'A banana. Always take one to a party'],
-  ['duck', 'pool', 'duck', 'Rubber duck. Afloat since 1963'],
-  ['writing', 'loopWest', 'stairTop', 'Old High Gallifreyan. Nobody reads it now'],
-  ['diary', 'library', 'diary', 'A blue diary. Not yours to read'],
 ];
 
 const TUBE = [2 * CORRIDOR.radius, CORRIDOR.axis + CORRIDOR.radius];  // a corridor's opening: as wide as its round wall, as tall as its crown

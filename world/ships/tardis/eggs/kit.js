@@ -35,7 +35,7 @@ export const lookOf = () => ({
 
 // Held up, a thing is drawn before whatever stands nearer than the hand: its depth is pressed into the
 // front of the view, keeping its own order.
-const FRONT = 'gl_Position.z = mix(gl_Position.z, -gl_Position.w + (gl_Position.z + gl_Position.w) * 0.04, uFront);';
+export const FRONT = 'gl_Position.z = mix(gl_Position.z, -gl_Position.w + (gl_Position.z + gl_Position.w) * 0.04, uFront);';
 
 const VERTEX = /* glsl */ `
 uniform float uFront;
@@ -541,6 +541,70 @@ export function join(pieces) {
     }
     g.setAttribute(name, new THREE.BufferAttribute(all, n));
   }
+  return g;
+}
+
+// Something soft or moulded, from a rule: inside(x, y, z) gives how far a point is outside it (less than
+// 0 within), in the box from low to high; n is how many cells along its longest side. Smooth all over.
+// ball and blend make such rules: a stretched ball, and two things run together over k.
+export const ball = (x, y, z, [cx, cy, cz], [rx, ry = rx, rz = rx]) => {
+  const [a, b, c] = [(x - cx) / rx, (y - cy) / ry, (z - cz) / rz];
+  const l = Math.hypot(a, b, c);
+  const g = Math.hypot(a / rx, b / ry, c / rz) || 1e-9;
+  return (l * (l - 1)) / g;
+};
+export const blend = (a, b, k) => {
+  const h = clamp(0.5 + (0.5 * (b - a)) / k);
+  return b + (a - b) * h - k * h * (1 - h);
+};
+export function moulded(inside, low, high, n = 36) {
+  const cell = Math.max(...high.map((v, i) => v - low[i])) / n;
+  const [nx, ny, nz] = high.map((v, i) => Math.ceil((v - low[i]) / cell) + 1);
+  const at = (i, j, k) => (k * ny + j) * nx + i;
+  const field = new Float32Array(nx * ny * nz);
+  for (let k = 0; k < nz; k += 1) for (let j = 0; j < ny; j += 1) for (let i = 0; i < nx; i += 1) field[at(i, j, k)] = inside(low[0] + i * cell, low[1] + j * cell, low[2] + k * cell);
+  const position = [], normal = [], uv = [], index = [];
+  const own = new Int32Array(nx * ny * nz).fill(-1);
+  const e = cell * 0.25;
+  for (let k = 0; k < nz - 1; k += 1) for (let j = 0; j < ny - 1; j += 1) for (let i = 0; i < nx - 1; i += 1) {
+    let [x, y, z, count] = [0, 0, 0, 0];
+    for (let c = 0; c < 8; c += 1) for (const axis of [1, 2, 4]) {
+      if (c & axis) continue;
+      const [a, b] = [c, c | axis].map((q) => field[at(i + (q & 1), j + ((q >> 1) & 1), k + ((q >> 2) & 1))]);
+      if (a < 0 === b < 0) continue;
+      const u = a / (a - b);
+      x += (c & 1) + (axis === 1 ? u : 0);
+      y += ((c >> 1) & 1) + (axis === 2 ? u : 0);
+      z += ((c >> 2) & 1) + (axis === 4 ? u : 0);
+      count += 1;
+    }
+    if (!count) continue;
+    own[at(i, j, k)] = position.length / 3;
+    let p = [low[0] + (i + x / count) * cell, low[1] + (j + y / count) * cell, low[2] + (k + z / count) * cell];
+    let g = null;
+    for (let pass = 0; pass < 2; pass += 1) {
+      const v = inside(...p);
+      g = [inside(p[0] + e, p[1], p[2]) - inside(p[0] - e, p[1], p[2]), inside(p[0], p[1] + e, p[2]) - inside(p[0], p[1] - e, p[2]), inside(p[0], p[1], p[2] + e) - inside(p[0], p[1], p[2] - e)];
+      const l = Math.hypot(...g) || 1;
+      g = g.map((q) => q / l);
+      const step = clamp((v * 2 * e) / l, -cell * 0.5, cell * 0.5);
+      p = p.map((q, axis) => q - g[axis] * step);
+    }
+    position.push(...p);
+    normal.push(...g);
+    uv.push((p[0] - low[0]) / (high[0] - low[0]), (p[1] - low[1]) / (high[1] - low[1]));
+  }
+  for (let k = 1; k < nz - 1; k += 1) for (let j = 1; j < ny - 1; j += 1) for (let i = 1; i < nx - 1; i += 1) {
+    const here = field[at(i, j, k)] < 0;
+    for (const [there, q] of [[field[at(i + 1, j, k)] < 0, [at(i, j - 1, k - 1), at(i, j, k - 1), at(i, j, k), at(i, j - 1, k)]], [field[at(i, j + 1, k)] < 0, [at(i - 1, j, k - 1), at(i - 1, j, k), at(i, j, k), at(i, j, k - 1)]], [field[at(i, j, k + 1)] < 0, [at(i - 1, j - 1, k), at(i, j - 1, k), at(i, j, k), at(i - 1, j, k)]]]) {
+      if (here === there) continue;
+      const v = q.map((id) => own[id]);
+      if (v.some((id) => id < 0)) continue;
+      const [a, b, c, d] = here ? v : [v[0], v[3], v[2], v[1]];
+      index.push(a, b, c, a, c, d);
+    }
+  }
+  const g = geometryOf(position, normal, uv, index);
   return g;
 }
 

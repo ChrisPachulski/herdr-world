@@ -15,6 +15,7 @@
 //           +y stands off the surface; on a wall its +z comes out of the wall. turn is about that. tilt
 //           [x, z] tips it. lean { toward, long, foot }: it stands on what is under it and leans in the
 //           direction (radians) toward until its top, long metres up it, rests on what is there.
+//           free: true leaves it hanging at at itself, for what floats: every(f) may then move f.root.
 //   line    what is shown when it is pointed at, one line: a string or (f) => string.
 //   reach   [w, h, d] of the box round it that can be pointed at, metres (its own size unless given).
 //   hold    how it is held up to the eye: { face: [x, y, z] the turn that brings its good side to the
@@ -53,6 +54,13 @@
 //   f.other(id)          another find, or null (its state, its held, its poke).   f.has(id)  whether that one is found.
 //   f.poke(what)         tell a find something: calls its told(f, what).
 //   f.drop()             put it back, from its own work().
+//   f.release()          let go of it where it is (thrown, dropped): from then its body is moved by its own every(),
+//                        until f.home() puts it back where it lay.
+//   f.wear({ back })     put it on: the hands are free and one walks about, until Esc or a click on its
+//                        place, which call back.   f.unwear()   take it off.   f.scene   where a worn
+//                        thing may add what it shows, as its own room may be out of sight.
+//   f.go({ at, facing }) be carried there, as by a lift; at in the ship's coordinates, y the floor.
+//   f.solids()           what is drawn and solid in its room now, for strike(list, from, way, far).
 //   f.eye                where the owner's eye is, in the find's own coordinates (on f.body).
 import { THREE } from '../../../../storyboard/rig.js';
 import { AREAS, CLOSETS, toll } from '../plan.js';
@@ -137,6 +145,16 @@ const UP = new THREE.Vector3(0, 1, 0);
 function settle(f) {
   const { place } = f.spec;
   const { group } = f.room;
+  if (place.free) {
+    f.root.position.copy(f.room.point(place.at));
+    f.root.rotation.y = place.turn ?? 0;
+    f.root.updateMatrixWorld(true);
+    f.flat = place.lies ?? false;
+    f.lies = UP.clone();
+    f.placed = true;
+    lightOf(f);
+    return;
+  }
   group.updateWorldMatrix(true, true);
   const list = solids(group);
   const back = group.matrixWorld.clone().invert();
@@ -392,6 +410,34 @@ function begin(spec, all) {
     has: (id) => all.known.has(id),
     poke: (what) => spec.told?.(f, what),
     drop: () => all.put(f),
+    solids: () => solids(f.room.group),
+    release() {
+      f.held = false;
+      f.over = null;
+      if (all.hand === f) all.hand = null;
+      if (f.drive.hand?.find === f) f.drive.hand = null;
+      f.k = f.from = 0;
+      f.since = -10;
+      f.lifted = false;
+      f.loose = true;
+    },
+    home() {
+      f.loose = false;
+      f.body.position.set(0, 0, 0);
+      f.body.quaternion.identity();
+      f.body.scale.set(1, 1, 1);
+    },
+    wear({ back }) {
+      f.release();
+      f.home();
+      f.worn = { back };
+      f.drive.worn = f.worn;
+    },
+    unwear() {
+      if (f.drive.worn === f.worn) f.drive.worn = null;
+      f.worn = null;
+    },
+    go: (to) => f.drive.go?.(to) ?? false,
     line: () => (typeof spec.line === 'function' ? spec.line(f) : spec.line),
     lineOf(name) {
       const said = spec.parts?.[name];
@@ -523,6 +569,7 @@ export function gather(list, { zones, corridors, scene, found, known }) {
   all.ready = false;
   Promise.resolve(scene.userData.ready).then(() => { all.ready = true; }, () => { all.ready = true; });
   all.put = (f) => putBack(f);
+  for (const f of all.by.values()) f.scene = scene;
   return all;
 }
 
@@ -575,7 +622,9 @@ export function click(f, part = null) {
   if (!f.made || f.broken) return;
   f.found();
   f.count += 1;
-  if (f.spec.hold !== false && !f.held) take(f);
+  if (f.worn) f.worn.back();
+  else if (f.loose) f.spec.caught?.(f);
+  else if (f.spec.hold !== false && !f.held) take(f);
   else if (f.sonic && f.spec.sonic) f.spec.sonic(f, part);
   else f.spec.work?.(f, part);
 }
@@ -648,6 +697,7 @@ const still = new THREE.Quaternion();
 // Where a find is between its place and the hand.
 function carry(f, view) {
   const p = clamp((f.t - f.since) / (f.held ? TAKE : BACK));
+  if (f.loose) return;
   f.k = f.from + ((f.held ? 1 : 0) - f.from) * ease(p);
   if (f.k <= 0 || !view) {
     if (f.k <= 0 && f.lifted) {
@@ -734,9 +784,10 @@ export function run(all, t, drive, sonic = null) {
     const seen = f.room.group.visible && shown(f.room.group);
     f.root.getWorldPosition(world);
     const far = Math.hypot(world.x - eyeX, world.y - eyeY, world.z - eyeZ);
-    if (!f.held && (!seen || far > (f.spec.far ?? SEEN_FROM))) {
+    if (!f.held && !f.worn && (!seen || far > (f.spec.far ?? SEEN_FROM) + (f.loose ? 20 : 0))) {
       if (f.awake) {
         calm(f);
+        if (f.loose) f.home();
         f.k = 0;
         f.from = 0;
         carry(f, null);
@@ -761,7 +812,7 @@ export function run(all, t, drive, sonic = null) {
     f.body.visible = true;
     // A step away puts it back.
     if (f.held && f.took && feet && Math.hypot(feet.x - f.took.x, feet.z - f.took.z) > STEP) putBack(f);
-    if (f.held && !seen) putBack(f);
+  if (f.held && !seen) putBack(f);
     carry(f, view);
     shine(f, view);
     if (!guard(f, () => stir(f, f.dt))) continue;
@@ -772,7 +823,7 @@ export function run(all, t, drive, sonic = null) {
     }
     if (!guard(f, () => f.spec.every?.(f, f.dt))) continue;
     if (f.dark) {
-      f.dark.visible = f.k < 0.98;
+      f.dark.visible = f.k < 0.98 && !f.loose && !f.worn;
       f.dark.material.opacity = 0.85 * (1 - f.k) ** 2;
     }
   }
@@ -783,7 +834,7 @@ export function run(all, t, drive, sonic = null) {
   const k = Math.max(0, ...[...all.by.values()].map((f) => (f.awake ? f.k : 0)));
   all.veil.visible = k > 0.01;
   all.veil.material.uniforms.uDark.value = k * 0.82;
-  if (drive.hand && !drive.hand.find?.held) drive.hand = null;
+  if (drive.hand?.find && !drive.hand.find.held) drive.hand = null;
 }
 
 // The controls the cabin points at: each find, and for one worked where it lies, its parts, which

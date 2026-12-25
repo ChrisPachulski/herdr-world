@@ -226,7 +226,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   const turn = new THREE.Quaternion();
   // What the cabin is doing, for the room to show: written by this file and by voyage.js.
   // `sky` is the colour of the light outside the doors when it is not the hangar's, or null.
-  const drive = { t: 0, flight: 0, phase: 'docked', shake: 0, kick: Infinity, cloister: false, screen: 'idle', sessions: [], ajar: 0, zone: null, outside: 'hangar', sky: null, hour: 12, feet, view: camera, hand: null, finger: null, go: (to) => goBy(to) };
+  const drive = { t: 0, flight: 0, phase: 'docked', shake: 0, kick: Infinity, cloister: false, screen: 'idle', sessions: [], ajar: 0, zone: null, outside: 'hangar', sky: null, hour: 12, feet, view: camera, hand: null, worn: null, finger: null, go: (to) => goBy(to) };
   // What lies outside the doors: the hangar, or wherever the ship is now. `craft` places the
   // box there; `step` is whether the owner may walk out into it; `depth` is how near and far a
   // camera there must see.
@@ -249,6 +249,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   let recapture = false;                            // the mouse was captured when it was picked up
   let tipped = '';                                  // the line last shown for it
   let hourAt = -1;                                  // the second the hour was last read
+  let opening = false;                              // the view is widening again after it was put back
   let pulled = 0;                                   // pixels dragged since the button went down
   const working = [];                               // controls moving after a click: { control, start }
   let retip = false;                                // a control was worked: its tip may now read otherwise
@@ -1130,6 +1131,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       }
       if (!hand && grip) {
         settle();
+        opening = true;
         if (recapture) canvas.requestPointerLock?.()?.catch?.(() => {});
         recapture = false;
         if (canvas.style) canvas.style.cursor = '';
@@ -1152,6 +1154,12 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         if (said) tip.textContent = said;
       }
       if (ship.room) ship.room.marker.visible = false;
+      opening = false;
+    } else if (opening) {
+      const wide = ship.sitting?.seat.fov ?? FOV;
+      const next = camera.fov + (wide - camera.fov) * Math.min(1, dt * 9);
+      opening = Math.abs(wide - next) > 0.1;
+      setFov(opening ? next : wide);
     }
   }
 
@@ -1366,13 +1374,20 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
 
   window.addEventListener('keydown', (event) => {
     if (mode !== 'seated' || busy() || typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+    // What is worn (drive.worn, { back }) comes off with Esc.
+    if (event.code === 'Escape' && drive.worn && !inHand()) {
+      drive.worn.back();
+      event.preventDefault();
+      event.stopImmediatePropagation?.();
+      return;
+    }
     const hand = inHand();
     if (hand && ['Escape', 'Space', 'Enter', 'KeyF', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.code)) {
       if (event.code === 'Escape') hand.back();
       else if (event.code.startsWith('Arrow')) turning.add(event.code);
       else if (!event.repeat) hand.click();
       event.preventDefault();
-      event.stopImmediatePropagation();             // nor does Esc get up, or out of the ship (voyage.js)
+      event.stopImmediatePropagation?.();             // nor does Esc get up, or out of the ship (voyage.js)
       return;
     }
     const afoot = (ship.where === 'room' || ship.where === 'porch') && !ship.sitting;
@@ -1399,7 +1414,13 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   });
   // Letting go of the captured mouse to pick a thing up is not the press of Esc that voyage.js takes it for.
   document.addEventListener('pointerlockchange', (event) => {
-    if (recapture && document.pointerLockElement !== canvas) event.stopImmediatePropagation();
+    if (document.pointerLockElement === canvas) return;
+    if (recapture) event.stopImmediatePropagation?.();
+    // With the mouse captured the browser keeps Esc to itself, and this is that press.
+    else if (drive.worn && document.hasFocus?.()) {
+      drive.worn.back();
+      event.stopImmediatePropagation?.();
+    }
   });
   canvas.addEventListener('mousedown', () => {
     pulled = 0;
@@ -1596,6 +1617,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       steering = on;
       if (!on) {
         handled(0);
+        if (opening) setFov(ship?.sitting?.seat.fov ?? FOV);
+        opening = false;
         settle();
         keys.clear();
         if (ship) ship.air = null;
