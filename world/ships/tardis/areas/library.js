@@ -14,6 +14,7 @@ import { wear, cheaperLamps, occlude, palette } from '../../../../storyboard/shi
 import { pools, LOW } from './glowing.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
 import { fireplace, fireside, burn, tufted, pileOf, fringed, overcast } from './fireside.js';
+import { openOnSpace, SPACE_LOOK } from '../openspace.js';
 import { deskTop, deskStuff, leftOpen, turnOrrery } from './desk.js';
 
 const [CX, CZ] = LIBRARY.at;
@@ -3012,7 +3013,7 @@ function spiral(room, pile, m) {
 // lamp on every pier; `LONG` metres of it, the last few with no vault over them, and then a round room
 // of books with one great book on a lectern in the middle. From the shelves' tops up all of that end is
 // open on space: the very space the hangar hangs in, live, or whatever the ship is out in
-// (world/outside.js 'space'). No lamp of the page's reaches so far, so its light, the lamps' and what
+// (openspace.js). No lamp of the page's reaches so far, so its light, the lamps' and what
 // falls in from space, is worked out on its own materials (lanterns()).
 const PIERS = Array.from({ length: Math.floor((LONG - 0.8) / 2) + 1 }, (_, k) => 0.6 + 2 * k);   // metres past the east wall
 const SIDES = 14;                                   // the round room's; the two toward the aisle are open
@@ -3020,12 +3021,9 @@ const OPEN = PIERS[5];                              // where the aisle's vault e
 const TALL = 2.3;                                   // the aisle's shelves
 const CASES = 3.0;                                  // the round room's
 const RIM = CASES + 0.15;                           // the top of the moulding over them
-// The light of space, in the room's coordinates, as outside.js lays it here: the way to the sun (x, y, z)
-// and how much of it shows past the world the ship goes round; the same for that world's day side.
-const SPACE = { sun: new THREE.Vector4(0, 1, 0, 0), sunTint: new THREE.Color('#FFD9A8'), body: new THREE.Vector4(0.7, 0.7, 0, 0.5), bodyTint: new THREE.Color('#8FB6EA'), wide: { value: 0.23 } };
 const n2 = (value) => value.toFixed(3);
 const MID = LONG + FAR.round.past;
-const SPACE_COMMON = `uniform mat4 toHall;
+const SPACE_COMMON = SPACE_LOOK + `uniform mat4 toHall;
 varying vec3 vHall;
 uniform vec4 spaceSun;
 uniform vec3 spaceSunTint;
@@ -3061,13 +3059,11 @@ const SPACE_LIGHT = `
     float open = spaceOpen( vHall, spaceBody.xyz, spaceBodyWide );
     float face = dot( hn, spaceBody.xyz );
     sky += spaceBodyTint * 3.8 * spaceBody.w * open * body * max( ( face + 0.25 ) / 1.25, 0.0 );
-    // And the sky as polish gives it back, more the more it is looked along: the dark with its stars
-    // run together, and the world a broad pale patch lying in the boards.
-    vec3 glance = gloss + ( 1.0 - gloss ) * ( 0.07 + 0.6 * pow( 1.0 - max( dot( hn, he ), 0.0 ), 3.0 ) );
+    // And the sky itself as polish gives it back, more the more it is looked along: the giant lies pale in
+    // the boards, and goes over them as it goes over the room.
+    vec3 glance = gloss + ( 1.0 - gloss ) * ( 0.05 + 0.6 * pow( 1.0 - max( dot( hn, he ), 0.0 ), 3.0 ) );
     vec3 thrown = reflect( - he, hn );
-    float lies = spaceOpen( vHall, thrown, 0.05 ) * sharp;
-    float across = atan( spaceBodyWide );
-    sky += glance * lies * ( vec3( 0.03, 0.045, 0.08 ) + spaceBodyTint * 0.75 * spaceBody.w * ( 1.0 - smoothstep( across * 0.6, across * 1.4 + 0.05, acos( clamp( dot( thrown, spaceBody.xyz ), - 1.0, 1.0 ) ) ) ) );
+    sky += glance * spaceOpen( vHall, thrown, 0.05 ) * sharp * 1.6 * min( spaceFrom( thrown, 0.2 + 0.5 * ( 1.0 - sharp ) ), vec3( 2.0 ) );
     if ( spaceSun.w > 0.0 ) {
       face = dot( hn, spaceSun.xyz );
       open = spaceSun.w * spaceOpen( vHall, spaceSun.xyz, 0.009 );
@@ -3128,7 +3124,7 @@ const LANTERN_FRAGMENT = (lamps) => `{
 #include <opaque_fragment>`;
 // Lays the aisle's lamps and the light of space on its materials (at the lowest graphics level only
 // the second: the lamps are in the materials' own fill there); `frame` is carried with the room, wherever the ship is.
-function lanterns(room) {
+function lanterns(room, uniforms) {
   const frame = { value: new THREE.Matrix4() };
   const corner = new THREE.Matrix4().makeTranslation(-X1, -LEVEL, -FAR.z);
   return {
@@ -3138,7 +3134,7 @@ function lanterns(room) {
       const key = material.customProgramCacheKey();
       material.onBeforeCompile = function onBeforeCompile(shader, renderer) {
         was.call(this, shader, renderer);
-        Object.assign(shader.uniforms, { toHall: frame, spaceSun: { value: SPACE.sun }, spaceSunTint: { value: SPACE.sunTint }, spaceBody: { value: SPACE.body }, spaceBodyTint: { value: SPACE.bodyTint }, spaceBodyWide: SPACE.wide });
+        Object.assign(shader.uniforms, uniforms, { toHall: frame });
         shader.vertexShader = 'uniform mat4 toHall;\nvarying vec3 vHall;\n' + shader.vertexShader.replace('#include <project_vertex>', () => LANTERN_VERTEX);
         shader.fragmentShader = SPACE_COMMON + shader.fragmentShader.replace('#include <opaque_fragment>', () => LANTERN_FRAGMENT(!LOW));
       };
@@ -3250,7 +3246,12 @@ function farAisle(room, m) {
   const books = spines();
   const z = FAR.z;
   const r = WIDE + DEEP;
-  const lamps = lanterns(room);
+  // Space over its far end, its light on everything here and its picture in the boards' polish. From the
+  // library itself it shows only through the arch, and not from the galleries.
+  const space = new THREE.Mesh(new THREE.BufferGeometry(), basic('#000000'));
+  space.name = 'tardis-library-space';
+  const { uniforms } = openOnSpace(space, { centre: [ROUND_X, LEVEL + 1.7, z], round: true, seen: (eye) => eye.x > X1 || (eye.y < LEVEL + 2.9 && Math.abs(eye.z - z) < FAR.half + (X1 - eye.x) * 0.25) });
+  const lamps = lanterns(room, uniforms);
   // The room's own woods and metals, each a copy lit by the aisle's lamps.
   const a = { ...m.aisle };
   for (const name of ['case', 'edge', 'heads', 'gilt', 'joinery', 'polish', 'newel', 'rib', 'soffit']) {
@@ -3428,20 +3429,9 @@ function farAisle(room, m) {
   const mouth = new THREE.Shape([[-broad, foot], [-1.5, foot], ...Array.from({ length: 25 }, (_, k) => { const b = Math.PI - (Math.PI * k) / 24; return [Math.cos(b) * 1.5, tall + 0.1 + Math.sin(b) * 1.5]; }), [1.5, foot], [broad, foot], [broad, crown], [-broad, crown]].map(([s, y]) => new THREE.Vector2(s, y)));
   const face = new THREE.ShapeGeometry(mouth).toNonIndexed().attributes.position.array;
   for (let i = 0; i < face.length; i += 3) shell.push(OPEN, face[i + 1], face[i]);
-  const above = new THREE.BufferGeometry();
-  above.setAttribute('position', new THREE.Float32BufferAttribute(shell, 3));
-  const space = new THREE.Mesh(above, basic('#000000'));
-  space.name = 'tardis-library-space';
+  space.geometry.setAttribute('position', new THREE.Float32BufferAttribute(shell, 3));
   space.position.set(X1, LEVEL, z);
-  space.userData.outside = 'space';
   space.userData.tightWindow = true;
-  // The giant stands ahead of whoever comes down the aisle and a little to the left, its top edge well
-  // up the sky, the sun's way leaning over the room.
-  space.userData.space = {
-    over: [1, -0.2], top: 0.9, roll: -0.75, centre: [ROUND_X, LEVEL + 1.7, z], light: SPACE,
-    // From the library itself it shows only through the arch, and not from the galleries.
-    seen: (eye) => eye.x > X1 || (eye.y < LEVEL + 2.9 && Math.abs(eye.z - z) < FAR.half + (X1 - eye.x) * 0.25),
-  };
   group.add(space);
 
   // The lectern, its desk sloping toward whoever comes down the aisle, and the great book open on it.
