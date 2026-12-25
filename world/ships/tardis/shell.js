@@ -88,8 +88,20 @@ const inBay = (a) => wrap(a) >= BAY.a0 && wrap(a) <= BAY.a1;
 // The pieces
 ///////////////
 
-// A rivet: a low round head.
+// The shell is cast twice: in full for what stands by the feet, and spare for the rest (gathering, near). The
+// two agree in every edge that catches the light; the spare one leaves out what is not seen from across a room.
+let spare = false;
+export const lean = () => plain || spare;
+const piece = () => cast(99, spare);
+
+// A rivet: a low round head; from afar a lozenge.
 function stud(c, x, y, z, r = 0.012, m = M.edge) {
+  if (spare) {
+    const at = [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([a, b]) => c.vertex([x + a * r, y + b * r, z + r * 0.4], [a * 0.5, b * 0.5, 0.7], [x, y], m, 0.8));
+    c.tri(at[0], at[1], at[2]);
+    c.tri(at[0], at[2], at[3]);
+    return;
+  }
   const n = plain ? 4 : 5;
   const ring = Array.from({ length: n }, (_, i) => {
     const a = (i / n) * TAU + x * 7;
@@ -109,9 +121,15 @@ function moulding(c, section, x0, x1) {
 const SUNK = -0.055;
 // A panel's bolted rim round its sunk field, as the corridors' are cast.
 function rimmed(h, tall, fill) {
-  const c = cast(99, false);
-  c.steps(box(-h, h, 0, tall), [[0, -0.05, M.dull, 0.3], [0, 0.02, M.dull, 0.7], [0.012, 0.032, M.edge, 1], [0.046, 0.032, M.bronze, 1], [0.056, 0.02, M.edge, 0.9], [0.06, -0.04, M.dull, 0.45], [0.08, SUNK, M.dull, 0.3]], false);
-  c.field(-h + 0.08, h - 0.08, 0.08, tall - 0.08, SUNK, plate, ...fill);
+  const c = piece();
+  c.steps(box(-h, h, 0, tall), [[0, -0.05, M.dull, 0.3], ...(spare ? [[0.008, 0.028, M.edge, 0.9]] : [[0, 0.02, M.dull, 0.7], [0.012, 0.032, M.edge, 1]]), [0.046, 0.032, M.bronze, 1], [0.056, 0.02, M.edge, 0.9], [0.06, -0.04, M.dull, 0.45], [0.08, SUNK, M.dull, 0.3]], false);
+  const cuts = (a, b, n) => [a, a + (b - a) / n, b - (b - a) / n, b];
+  const [xs, ys] = [cuts(-h + 0.08, h - 0.08, fill[0]), cuts(0.08, tall - 0.08, fill[1])];
+  const ids = ys.map((y, j) => xs.map((x, i) => c.vertex([x, y, SUNK], [0, 0, 1], [x, y], plate, i % 3 && j % 3 ? 0.783 : 0.38)));
+  for (let j = 0; j < 3; j += 1) for (let i = 0; i < 3; i += 1) {
+    c.tri(ids[j][i], ids[j][i + 1], ids[j + 1][i + 1]);
+    c.tri(ids[j][i], ids[j + 1][i + 1], ids[j + 1][i]);
+  }
   const n = Math.round(h / 0.17);
   for (const y of [0.028, tall - 0.028]) studs(c, -h, h, y, 0.032, n);
   const m = Math.round(tall / 0.3);
@@ -142,7 +160,7 @@ function plainPanel() {
     const x = -0.228 + k * 0.0456;
     c.quad([x - 0.012, y - 0.034, -0.02], [x + 0.012, y - 0.034, -0.032], [x + 0.012, y + 0.034, -0.032], [x - 0.012, y + 0.034, -0.02], M.bronze, 0.9);
   }
-  for (const s of [-1, 1]) c.turned(s * 0.46, y, [[0.062, SUNK, M.dull, 0.4], [0.058, -0.022, M.brass, 0.8], [0.046, -0.016, M.brass, 1], [0.038, -0.03, M.deep, 0.5], [0.018, -0.03, M.deep, 0.6], [0, -0.016, M.brass, 1]], plain ? 8 : 12);
+  for (const s of [-1, 1]) c.turned(s * 0.46, y, [[0.062, SUNK, M.dull, 0.4], [0.058, -0.022, M.brass, 0.8], [0.046, -0.016, M.brass, 1], [0.038, -0.03, M.deep, 0.5], [0.018, -0.03, M.deep, 0.6], [0, -0.016, M.brass, 1]], lean() ? 8 : 12);
   return c.done(false);
 }
 // The one row between the band and the eave.
@@ -158,20 +176,21 @@ function oneRow(tall) {
 }
 // The plate feet kick, and its slots.
 function kick() {
-  const c = cast(99, false);
+  const c = piece();
   const tall = LOW.y0 - FOOTING;
   c.plate(-WIDE, WIDE, 0, tall - 0.004, -0.04, 0.07, M.iron, 0.016, M.steel);
   studs(c, -WIDE + 0.03, WIDE - 0.03, tall - 0.06, 0.07, 7, 0.014);
   studs(c, -WIDE + 0.03, WIDE - 0.03, 0.07, 0.07, 7, 0.014);
-  for (let k = -4; k <= 4; k += 1) c.steps(box(k * 0.15 - 0.05, k * 0.15 + 0.05, 0.14, 0.2), [[0, 0.0702, M.steel, 0.9], [0.012, 0.055, M.deep, 0.3], [0.0125, 0.055, M.deep, 0.15]]);
+  for (let k = -4; k <= 4; k += 1) if (spare) c.quad([k * 0.15 - 0.045, 0.145, 0.071], [k * 0.15 + 0.045, 0.145, 0.071], [k * 0.15 + 0.045, 0.195, 0.071], [k * 0.15 - 0.045, 0.195, 0.071], M.deep, 0.2);
+  else c.steps(box(k * 0.15 - 0.05, k * 0.15 + 0.05, 0.14, 0.2), [[0, 0.0702, M.steel, 0.9], [0.012, 0.055, M.deep, 0.3], [0.0125, 0.055, M.deep, 0.15]]);
   return c.done(false);
 }
 // The band: an iron channel with a copper pipe and two cables run in it, clipped at each end.
 function band() {
-  const c = cast(99, false);
+  const c = piece();
   const t = BAND.y1 - BAND.y0;
   moulding(c, [[-0.03, 0, M.iron, 0.4], [0.1, 0, M.iron, 0.4], [0.108, 0.01, M.steel, 1], [0.108, 0.05, M.iron, 1], [0.1, 0.058, M.steel, 1], [0.03, 0.058, M.deep, 0.6], [0.0, 0.07, M.deep, 0.25], [0.0, t - 0.07, M.deep, 0.2], [0.03, t - 0.058, M.deep, 0.3], [0.1, t - 0.058, M.iron, 0.6], [0.108, t - 0.05, M.steel, 1], [0.108, t - 0.01, M.iron, 1], [0.1, t, M.steel, 1], [-0.03, t, M.iron, 0.9]], -WIDE, WIDE);
-  const sides = plain ? 6 : 10;
+  const sides = lean() ? 6 : 10;
   for (const [y, r, z, m] of [[0.094, 0.024, 0.045, M.copper], [0.15, 0.027, 0.04, M.rubber], [0.202, 0.018, 0.05, M.brass]]) c.pipe([[-WIDE, y, z], [WIDE, y, z]], r, m, sides);
   for (const x of [-0.62, 0, 0.62]) {
     c.plate(x - 0.022, x + 0.022, 0.056, t - 0.056, 0.068, 0.084, M.iron, 0.005, M.steel);
@@ -184,41 +203,45 @@ function band() {
 }
 // A bar of three bulbs, each in its brass collar behind two bars of a guard.
 function lampBar() {
-  const c = cast(99, false);
+  const c = piece();
   c.plate(-0.28, 0.28, -0.092, 0.092, 0.06, 0.122, M.iron, 0.012, M.steel);
   for (const x of [-0.17, 0, 0.17]) {
-    c.turned(x, 0, [[0.082, 0.12, M.brass, 0.6], [0.082, 0.133, M.brass, 1], [0.074, 0.139, M.brass, 1], [0.066, 0.131, M.brass, 0.8]], plain ? 10 : 18);
-    c.turned(x, 0, [[0.066, 0.13, lampGlass, 1, 0, 0.066, 0.4], [0.052, 0.156, lampGlass, 1, 0, 0.066, 0.4], [0.03, 0.17, lampGlass, 1, 0, 0.066, 0.4], [0, 0.175, lampGlass, 1, 0, 0.066, 0.4]], plain ? 10 : 18);
+    c.turned(x, 0, [[0.082, 0.12, M.brass, 0.6], [0.082, 0.133, M.brass, 1], [0.074, 0.139, M.brass, 1], [0.066, 0.131, M.brass, 0.8]], lean() ? 10 : 18);
+    c.turned(x, 0, [[0.066, 0.13, lampGlass, 1, 0, 0.066, 0.4], [0.052, 0.156, lampGlass, 1, 0, 0.066, 0.4], [0.03, 0.17, lampGlass, 1, 0, 0.066, 0.4], [0, 0.175, lampGlass, 1, 0, 0.066, 0.4]], lean() ? 10 : 18);
   }
   for (const s of [-1, 1]) for (const x of [-0.255, 0.255]) stud(c, x, s * 0.068, 0.122, 0.01);
   return c.done(false);
 }
 // The cornice where the wall turns in: a half round between two fillets.
 function cornice() {
-  const c = cast(99, false);
-  const bead = Array.from({ length: 7 }, (_, i) => { const a = -Math.PI / 2 + (i / 6) * Math.PI; return [0.03 + Math.cos(a) * 0.035, 0.05 + Math.sin(a) * 0.035, M.brass, 0.7 + 0.3 * Math.cos(a)]; });
+  const c = piece();
+  const bead = Array.from({ length: spare ? 4 : 7 }, (_, i) => { const a = -Math.PI / 2 + (i / (spare ? 3 : 6)) * Math.PI; return [0.03 + Math.cos(a) * 0.035, 0.05 + Math.sin(a) * 0.035, M.brass, 0.7 + 0.3 * Math.cos(a)]; });
   moulding(c, [[-0.03, -0.01, M.dull, 0.4], [0.036, -0.01, M.dull, 0.6], [0.042, -0.004, M.edge, 1], [0.042, 0.01, M.bronze, 0.9], ...bead, [0.036, 0.09, M.edge, 0.9], [0.036, 0.104, M.bronze, 0.9], [-0.05, 0.13, M.dull, 0.4]], -WIDE - 0.02, WIDE + 0.02);
   return c.done(false);
 }
 // A plate of the dome from corner p to corner q of the shell's line: a bevelled tray with its rivets.
 function domePlate(p, q) {
-  const c = cast(99, false);
+  const c = piece();
   const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
   const half = (r) => r * Math.sin(HALF) - RIB * clamp(r / WALL, 0.35, 1) + 0.012;
   const [w0, w1] = [half(p[0]), half(q[0])];
   const e = 0.006;
   const k = scaleAt((p[0] + q[0]) / 2);
-  c.steps(inside([[-w0, e], [w0, e], [w1, long - e], [-w1, long - e]]), [[0, -0.05, M.deep, 0.15], [0, 0.0, M.dull, 0.6], [0.01, 0.01, M.edge, 1], [0.04 * k, 0.01, M.bronze, 1], [0.04 * k + 0.008, 0.002, M.edge, 0.9], [0.04 * k + 0.012, -0.018, M.dull, 0.5], [0.04 * k + 0.05, -0.022, plate, 0.75], [0.04 * k + 0.12, -0.022, plate, 1]]);
+  c.steps(inside([[-w0, e], [w0, e], [w1, long - e], [-w1, long - e]]), [[0, -0.05, M.deep, 0.15], ...(spare ? [[0.006, 0.008, M.edge, 0.9]] : [[0, 0.0, M.dull, 0.6], [0.01, 0.01, M.edge, 1]]), [0.04 * k, 0.01, M.bronze, 1], ...(spare ? [] : [[0.04 * k + 0.008, 0.002, M.edge, 0.9]]), [0.04 * k + 0.012, -0.018, M.dull, 0.5], [0.04 * k + 0.05, -0.022, plate, 0.75], [0.04 * k + 0.12, -0.022, plate, 1]]);
   const n = Math.max(3, Math.round((w0 * 2) / 0.24));
-  studs(c, -w0 + 0.03, w0 - 0.03, 0.026 * k + e, 0.01, n, 0.012 * k);
-  studs(c, -w1 + 0.03, w1 - 0.03, long - e - 0.026 * k, 0.01, n, 0.012 * k);
+  if (!spare || k > 0.8) {
+    studs(c, -w0 + 0.03, w0 - 0.03, 0.026 * k + e, 0.01, n, 0.012 * k);
+    studs(c, -w1 + 0.03, w1 - 0.03, long - e - 0.026 * k, 0.01, n, 0.012 * k);
+  }
   c.quad([-w0 - 0.03, 0, -0.045], [w0 + 0.03, 0, -0.045], [w1 + 0.03, long, -0.045], [-w1 - 0.03, long, -0.045], M.deep, 0.1);
   return c.done(false);
 }
 // A rib along a line of [out, up] corners, standing at bearing 0: a deep channel either side of a round
 // spine, bolted down both edges, narrower as the dome closes.
-const SPINE = [[0.15, -0.06, M.dull, 0.25], [0.15, 0.05, M.dull, 0.6], [0.14, 0.062, M.edge, 1], [0.104, 0.062, M.bronze, 1], [0.095, 0.05, M.edge, 1], [0.089, 0.016, M.dull, 0.45], [0.054, 0.016, M.dull, 0.35], [0.043, 0.08, M.bronze, 0.75], [0.028, 0.098, M.edge, 1], [0, 0.104, M.bronze, 1]];
+const WHOLE_SPINE = [[0.15, -0.06, M.dull, 0.25], [0.15, 0.05, M.dull, 0.6], [0.14, 0.062, M.edge, 1], [0.104, 0.062, M.bronze, 1], [0.095, 0.05, M.edge, 1], [0.089, 0.016, M.dull, 0.45], [0.054, 0.016, M.dull, 0.35], [0.043, 0.08, M.bronze, 0.75], [0.028, 0.098, M.edge, 1], [0, 0.104, M.bronze, 1]];
+const SPARE_SPINE = [[0.15, -0.06, M.dull, 0.25], [0.146, 0.056, M.edge, 0.85], [0.104, 0.062, M.bronze, 1], [0.089, 0.016, M.dull, 0.45], [0.054, 0.016, M.dull, 0.35], [0.03, 0.096, M.edge, 0.95], [0, 0.104, M.bronze, 1]];
 function ribPiece(line) {
+  const SPINE = spare ? SPARE_SPINE : WHOLE_SPINE;
   const c = cast(99, false);
   const section = [...SPINE.map(([x, ...on]) => [-x, ...on]), ...SPINE.slice(0, -1).reverse()];
   const metalOf = (i) => (i < SPINE.length - 1 ? SPINE[i + 1][2] : section[i][2]);
@@ -249,13 +272,16 @@ function ribPiece(line) {
     for (let j = 0; j < n; j += 1) {
       const f = (j + 0.5) / n;
       const mix = { p: [0, 1].map((e) => p.p[e] + (q.p[e] - p.p[e]) * f), n: [0, 1].map((e) => p.n[e] + (q.n[e] - p.n[e]) * f), k: p.k + (q.k - p.k) * f };
+      if (spare && mix.k < 0.8) continue;
       for (const s of [-1, 1]) {
-        const ring = [0, 1, 2, 3, 4].map((e) => {
-          const a = (e / 5) * TAU;
+        const corners = spare ? 4 : 5;
+        const ring = Array.from({ length: corners }, (_, e) => {
+          const a = (e / corners) * TAU;
           const at = put(mix, s * 0.122 + (Math.cos(a) * 0.012) / mix.k, 0.062);
           const d = Math.sin(a) * 0.012;
           return c.vertex([at[0], at[1] + mix.n[0] * -d, at[2] + mix.n[1] * d], [Math.cos(a) * 0.8, mix.n[1] * 0.5 - mix.n[0] * Math.sin(a) * 0.8, mix.n[0] * 0.5 + mix.n[1] * Math.sin(a) * 0.8], [0, 0], M.edge, 0.5);
         });
+        if (spare) { c.tri(ring[0], ring[1], ring[2]); c.tri(ring[0], ring[2], ring[3]); continue; }
         const top = c.vertex(put(mix, s * 0.122, 0.07), [0, mix.n[1], mix.n[0]], [0, 0], M.edge, 1);
         for (let e = 0; e < 5; e += 1) c.tri(ring[e], ring[(e + 1) % 5], top);
       }
@@ -265,32 +291,40 @@ function ribPiece(line) {
 }
 // A rib's shoe, and the hooded lamp on it that lights the rib and the panels either side from below.
 function shoe(lamp = true) {
-  const c = cast(99, false);
+  const c = piece();
   c.steps(inside([[-0.185, 0], [0.185, 0], [0.185, 0.36], [0.15, 0.46], [-0.15, 0.46], [-0.185, 0.36]]), [[0, -0.05, M.iron, 0.4], [0, 0.104, M.iron, 0.8], [0.012, 0.116, M.steel, 1], [0.0125, 0.116, M.iron, 1]]);
-  for (const x of [-0.14, 0.14]) for (const y of [0.05, 0.33]) c.bolt(x, y, 0.116, 0.017);
+  for (const x of [-0.14, 0.14]) for (const y of [0.05, 0.33]) if (spare) stud(c, x, y, 0.116, 0.017); else c.bolt(x, y, 0.116, 0.017);
   if (!lamp) return c.done(false);
   const y = 0.2;
-  c.turned(0, y, [[0.098, 0.116, M.brass, 0.6], [0.098, 0.13, M.brass, 1], [0.088, 0.137, M.brass, 1], [0.076, 0.128, M.brass, 0.8]], plain ? 12 : 22);
-  c.turned(0, y, [[0.076, 0.127, lampGlass, 1, 0, 0.076, 0.4], [0.058, 0.142, lampGlass, 1, 0, 0.076, 0.4], [0.03, 0.15, lampGlass, 1, 0, 0.076, 0.4], [0, 0.152, lampGlass, 1, 0, 0.076, 0.4]], plain ? 12 : 22);
-  for (const a of [0.52, 1.57, 2.62]) c.pipe([[Math.cos(a) * 0.092, y + Math.sin(a) * 0.092, 0.135], [Math.cos(a) * 0.05, y + Math.sin(a) * 0.05, 0.158], [-Math.cos(a) * 0.05, y - Math.sin(a) * 0.05, 0.158], [-Math.cos(a) * 0.092, y - Math.sin(a) * 0.092, 0.135]], 0.006, M.steel, 5, 6);
+  c.turned(0, y, [[0.098, 0.116, M.brass, 0.6], [0.098, 0.13, M.brass, 1], [0.088, 0.137, M.brass, 1], [0.076, 0.128, M.brass, 0.8]], lean() ? 12 : 22);
+  c.turned(0, y, [[0.076, 0.127, lampGlass, 1, 0, 0.076, 0.4], [0.058, 0.142, lampGlass, 1, 0, 0.076, 0.4], [0.03, 0.15, lampGlass, 1, 0, 0.076, 0.4], [0, 0.152, lampGlass, 1, 0, 0.076, 0.4]], lean() ? 12 : 22);
+  for (const a of [0.52, 1.57, 2.62]) c.pipe([[Math.cos(a) * 0.092, y + Math.sin(a) * 0.092, 0.135], [Math.cos(a) * 0.05, y + Math.sin(a) * 0.05, 0.158], [-Math.cos(a) * 0.05, y - Math.sin(a) * 0.05, 0.158], [-Math.cos(a) * 0.092, y - Math.sin(a) * 0.092, 0.135]], 0.006, M.steel, spare ? 3 : 5, spare ? 3 : 6);
   return c.done(false);
 }
 // A roundel, SIZE from its middle to a corner: a bolted hexagon of dark bronze cut in fins, a brass ring, and
 // down in a polished dish the pressed glass with its light behind it. 'near' as it is drawn from close by,
-// 'high' for the dome's, over every head.
+// 'high' for the dome's, over every head, 'light', 'lightsmall' and 'lightest' from across the room.
 export function roundelPiece(kind) {
   const c = cast(99, false);
   const s = SIZE;
-  const sides = kind === 'near' ? 36 : plain || kind === 'small' ? 12 : 18;
   const glass = 0.53 * s;
   const deep = -0.022;
-  const hood = [[s, SUNK - 0.005, M.iron, 0.25, 1], [s, 0.03, fins, 0.75, 1]];
-  const dish = [glass * 1.03, deep, M.brass, 0.55];
-  if (kind === 'near') c.turned(0, 0, [...hood, [0.965 * s, 0.038, M.edge, 1, 1], [0.92 * s, 0.038, fins, 1, 1], [0.7 * s, 0.044, fins, 0.95], [0.685 * s, 0.03, M.deep, 0.45], [0.66 * s, 0.05, M.brass, 0.85], [0.625 * s, 0.057, M.brass, 1], [0.59 * s, 0.05, M.brass, 1], [0.565 * s, 0.018, M.brass, 0.85], dish], sides, 0);
-  else if (kind === 'small') c.turned(0, 0, [[s, SUNK - 0.005, M.iron, 0.25, 1], [0.97 * s, 0.038, M.edge, 1, 1], [0.68 * s, 0.046, fins, 0.95], [0.6 * s, 0.052, M.brass, 1], dish], sides, 0);
-  else c.turned(0, 0, [...hood, [0.955 * s, 0.038, M.edge, 1, 1], [0.69 * s, 0.044, fins, 0.95], [0.65 * s, 0.056, M.brass, 1], [0.59 * s, 0.05, M.brass, 1], dish], sides, 0);
-  const high = kind === 'high' || kind === 'small' ? [[glass, deep, lens, 0.6, 0, glass, 0], [glass * 0.5, deep + 0.024, lens, 1, 0, glass, 0], [0, deep + 0.031, lens, 1, 0, glass, 0]] : [[glass, deep, lens, 0.6, 0, glass, 0], [glass * 0.72, deep + 0.017, lens, 1, 0, glass, 0], [glass * 0.36, deep + 0.027, lens, 1, 0, glass, 0], [0, deep + 0.03, lens, 1, 0, glass, 0]];
-  c.turned(0, 0, high, sides, 0);
+  if (kind.startsWith('light')) {
+    const round = kind === 'light' ? 18 : kind === 'lightsmall' ? 12 : 8;
+    c.turned(0, 0, [[s, SUNK - 0.005, M.iron, 0.25, 1], [0.97 * s, 0.038, M.edge, 1, 1]], 6, 0);
+    c.turned(0, 0, [[0.97 * s, 0.038, M.edge, 1, 1], [0.66 * s, 0.05, fins, 0.95]], Math.min(12, round), 0);
+    c.turned(0, 0, [[0.68 * s, 0.049, M.brass, 0.95], [glass, deep, M.brass, 0.6]], round, 0);
+    c.turned(0, 0, [[glass * 1.04, deep, lens, 0.6, 0, glass, 0], [0, 0.006, lens, 1, 0, glass, 0]], round, 0);
+  } else {
+    const sides = kind === 'near' ? 36 : plain || kind === 'small' ? 12 : 18;
+    const hood = [[s, SUNK - 0.005, M.iron, 0.25, 1], [s, 0.03, fins, 0.75, 1]];
+    const dish = [glass * 1.03, deep, M.brass, 0.55];
+    if (kind === 'near') c.turned(0, 0, [...hood, [0.965 * s, 0.038, M.edge, 1, 1], [0.92 * s, 0.038, fins, 1, 1], [0.7 * s, 0.044, fins, 0.95], [0.685 * s, 0.03, M.deep, 0.45], [0.66 * s, 0.05, M.brass, 0.85], [0.625 * s, 0.057, M.brass, 1], [0.59 * s, 0.05, M.brass, 1], [0.565 * s, 0.018, M.brass, 0.85], dish], sides, 0);
+    else if (kind === 'small') c.turned(0, 0, [[s, SUNK - 0.005, M.iron, 0.25, 1], [0.97 * s, 0.038, M.edge, 1, 1], [0.68 * s, 0.046, fins, 0.95], [0.6 * s, 0.052, M.brass, 1], dish], sides, 0);
+    else c.turned(0, 0, [...hood, [0.955 * s, 0.038, M.edge, 1, 1], [0.69 * s, 0.044, fins, 0.95], [0.65 * s, 0.056, M.brass, 1], [0.59 * s, 0.05, M.brass, 1], dish], sides, 0);
+    const high = kind === 'high' || kind === 'small' ? [[glass, deep, lens, 0.6, 0, glass, 0], [glass * 0.5, deep + 0.024, lens, 1, 0, glass, 0], [0, deep + 0.031, lens, 1, 0, glass, 0]] : [[glass, deep, lens, 0.6, 0, glass, 0], [glass * 0.72, deep + 0.017, lens, 1, 0, glass, 0], [glass * 0.36, deep + 0.027, lens, 1, 0, glass, 0], [0, deep + 0.03, lens, 1, 0, glass, 0]];
+    c.turned(0, 0, high, sides, 0);
+  }
   c.lenses.push([0, 0, 0.02, glass * 0.9]);
   if (kind === 'near') for (let k = 0; k < 6; k += 1) c.bolt(Math.cos((k * TAU) / 6) * s * 0.86, Math.sin((k * TAU) / 6) * s * 0.86, 0.039, 0.0105);
   const g = c.done(false);
@@ -370,17 +404,29 @@ class Pile {
 export function gathering() {
   const bins = new Map();
   let count = 0;
-  const bin = (into, kind, sector) => {
-    const key = `${into}:${kind}:${sector}`;
-    if (!bins.has(key)) bins.set(key, { into, kind, pile: new Pile() });
-    return bins.get(key).pile;
+  let detail = 'always';
+  const bin = (into, kind, sector, within) => {
+    const key = `${into}:${kind}:${detail === 'always' ? 'always' : within}:${sector}`;
+    if (!bins.has(key)) bins.set(key, { into, kind, within });
+    return (bins.get(key)[detail] ??= new Pile());
   };
   const [p, n, o, uvs] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), [0, 0]];
   return {
+    // Lay 'all()' twice, in full and spare: each part is drawn in full to one 'within' so many metres of it.
+    twice(all) {
+      for (const each of ['full', 'spare']) {
+        detail = each;
+        spare = each === 'spare';
+        count = 0;
+        all(spare);
+      }
+      detail = 'always';
+      spare = false;
+    },
     // Set 'geometry' by 'matrix'. 'pan(world, uv, local)' gives [round, along] on the painted light in metres;
     // 'take' how much of it, 'lit' what falls on the piece from lamps of its own; 'mouth' parts it along the way
-    // into the corridors; 'keep(p)' keeps one side of a line; 'toward' the bearing it is drawn with, if not where it stands.
-    put(geometry, matrix, { kind = 'metal', pan = null, take = 1, seed = null, mouth = false, keep = null, fit = 0, warm = 1, lit = 0, toward = null } = {}) {
+    // into the corridors; 'keep(p)' keeps one side of a line; 'toward' the bearing it is drawn with, if not where it stands; 'gild' gives its dull faces the plates' gold.
+    put(geometry, matrix, { kind = 'metal', pan = null, take = 1, seed = null, mouth = false, keep = null, fit = 0, warm = 1, lit = 0, toward = null, gild = false, within = 3.6 } = {}) {
       count += 1;
       const own = seed ?? (count * 0.6180339) % 1;
       const turn = new THREE.Matrix3().getNormalMatrix(matrix);
@@ -397,16 +443,18 @@ export function gathering() {
         at[w] = p.x; at[w + 1] = p.y; at[w + 2] = p.z;
         at[w + 3] = n.x; at[w + 4] = n.y; at[w + 5] = n.z;
         at[w + 6] = uvs[0] + (fixed ? 0 : own * 5.3); at[w + 7] = uvs[1] + (fixed ? 0 : own * 3.1);
-        for (let k = 0; k < 3; k += 1) at[w + 8 + k] = ink[i * 4 + k];
+        const gold = gild && normal[i * 3 + 2] > 0.9 && Math.abs(ink[i * 4] - M.dull.ink[0]) < 1e-4 && Math.abs(ink[i * 4 + 2] - M.dull.ink[2]) < 1e-4;
+        for (let k = 0; k < 3; k += 1) at[w + 8 + k] = gold ? plate.ink[k] : ink[i * 4 + k];
         at[w + 11] = glass > 0.5 ? ink[i * 4 + 3] : ink[i * 4 + 3] * warm + lit * trait[i * 4 + 3];
         for (let k = 0; k < 4; k += 1) at[w + 12 + k] = trait[i * 4 + k];
         const on = pan?.(p, uvs, o);
         at[w + 16] = on ? on[0] / ATLAS.long : 0; at[w + 17] = on ? on[1] / ATLAS.tall : 0; at[w + 18] = on ? take : 0; at[w + 19] = own;
       };
-      const sector = Math.floor(((((toward ?? Math.atan2(matrix.elements[12], matrix.elements[14])) / TAU) % 1) + 1) * SECTORS) % SECTORS;
+      const dome = matrix.elements[13] > EAVE - 0.01 || toward !== null;
+      const sector = Math.floor(((((toward ?? Math.atan2(matrix.elements[12], matrix.elements[14])) / TAU) % 1) + 1) * (dome ? SECTORS : PANELS)) % (dome ? SECTORS : PANELS) + (dome ? PANELS : 0);   // the wall by its panels, what is over it more broadly
       const index = geometry.index.array;
       const points = position.length / 3;
-      const whole = bin('wall', kind, sector);
+      const whole = bin('wall', kind, sector, within);
       if (!mouth && !keep) {
         const base = whole.count;
         for (let i = 0; i < points; i += 1) { const w = whole.room(); write(whole.at, w, i); }
@@ -418,7 +466,7 @@ export function gathering() {
         for (const q of poly) { const w = into.room(); into.at.set(q, w); }
         for (let i = 1; i < poly.length - 1; i += 1) into.index.push(base, base + i, base + i + 1);
       };
-      const leaf = mouth ? bin('leaf', kind, 0) : null;
+      const leaf = mouth ? bin('leaf', kind, 0, within) : null;
       const all = Array.from({ length: points }, (_, i) => { const q = new Array(WHOLE); write(q, 0, i); return q; });
       for (let i = 0; i < index.length; i += 3) {
         let poly = [all[index[i]], all[index[i + 1]], all[index[i + 2]]];
@@ -437,24 +485,51 @@ export function gathering() {
         if (poly) fan(leaf, poly);
       }
     },
+    // Draw it all in 'groups'. Returns near(feet), called as one walks: which cast each part is drawn in. Only the
+    // one drawn has any faces, so what is counted is what is drawn.
     done(groups, finish) {
-      for (const { into, kind, pile } of bins.values()) {
-        const geometry = new THREE.BufferGeometry();
-        let from = 0;
-        for (const [name, size] of SIZES) {
-          const array = new Float32Array(pile.count * size);
-          for (let i = 0, w = from; i < array.length; w += WHOLE) for (let k = 0; k < size; k += 1) array[i++] = pile.at[w + k];
-          geometry.setAttribute(name, new THREE.BufferAttribute(array, size));
-          from += size;
-        }
-        geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(pile.index), 1));
-        const mesh = new THREE.Mesh(geometry, finish[kind]);
-        mesh.name = `tardis-shell-${into}-${kind}`;
-        groups[into].add(mesh);
+      const swaps = [];
+      for (const { into, kind, within, ...casts } of bins.values()) {
+        const made = Object.entries(casts).map(([name, pile]) => {
+          const geometry = new THREE.BufferGeometry();
+          let from = 0;
+          for (const [each, size] of SIZES) {
+            const array = new Float32Array(pile.count * size);
+            for (let i = 0, w = from; i < array.length; w += WHOLE) for (let k = 0; k < size; k += 1) array[i++] = pile.at[w + k];
+            geometry.setAttribute(each, new THREE.BufferAttribute(array, size));
+            from += size;
+          }
+          const index = new THREE.BufferAttribute(new Uint32Array(pile.index), 1);
+          geometry.setIndex(index);
+          const mesh = new THREE.Mesh(geometry, finish[kind]);
+          mesh.name = `tardis-shell-${into}-${kind}-${name}`;
+          groups[into].add(mesh);
+          return { name, mesh, index };
+        });
+        if (!casts.full || !casts.spare) continue;
+        // Where it stands: some of its points, near enough together to measure by.
+        const { at, count: many } = casts.full;
+        const spots = Array.from({ length: 64 }, (_, i) => Math.floor((i / 64) * many) * WHOLE).map((w) => [at[w], at[w + 1], at[w + 2]]);
+        swaps.push({ made, within, spots, close: null });
       }
+      return (feet, everything = false) => {
+        for (const each of swaps) {
+          const { made, within, spots } = each;
+          const most = (within + (each.close ? 0.4 : 0)) ** 2;
+          const close = everything || !plain && !!feet && spots.some(([x, y, z]) => (x - feet.x) ** 2 + (y - feet.y - 1.6) ** 2 + (z - feet.z) ** 2 < most);
+          if (close === each.close) continue;
+          each.close = close;
+          for (const { name, mesh, index } of made) {
+            const drawn = (name === 'full') === close;
+            mesh.geometry.setIndex(drawn ? index : NOTHING);
+            mesh.visible = drawn;
+          }
+        }
+      };
     },
   };
 }
+const NOTHING = new THREE.BufferAttribute(new Uint32Array(3), 1);
 
 ///////////////
 // The painted light
@@ -510,6 +585,18 @@ function washes(lights, runs) {
 // The shell
 ///////////////
 
+// Ask 'each(feet, all)' again only once the feet have gone half a pace. With 'reach' Infinity all of it is in
+// full, wherever the feet are.
+export function walked(each) {
+  let stood = null;
+  return (feet, reach = 0) => {
+    if (reach === Infinity) { stood = null; each(feet, true); return; }
+    if (stood !== null && (feet ? stood && Math.hypot(feet.x - stood.x, feet.y - stood.y, feet.z - stood.z) < 0.4 : !stood)) return;
+    stood = feet ? { x: feet.x, y: feet.y, z: feet.z } : false;
+    each(feet, false);
+  };
+}
+
 // Build it into the console room's zone, with what 'fittings(all)' hangs in it. Returns the leaf's group, the engraved plates' brass, and what near() swaps as one walks up.
 export function shell(room, fittings) {
   const finish = dressed();
@@ -534,120 +621,134 @@ export function shell(room, fittings) {
     if (hash(n * 5.9) > 0.35) runs.push([px + 0.24 * (hash(n * 2.3) - 0.5) * g, py - 0.17 * g, (0.03 + 0.07 * hash(n * 9.1)) * (WALL / r), (0.14 + 0.5 * hash(n * 4.7)) * g, 0.25 + 0.4 * hash(n * 6.1)]);
   };
 
-  // The panels, upright.
-  const [low, over, kicked, banded, topped, bars] = [plainPanel(), oneRow(EAVE - BAND.y1), kick(), band(), cornice(), lampBar()];
-  const theirs = pieces({ foot: 1.6, waist: [2.05, 1.1], roof: [1.35, 3.05], low: plain });
-  const topRow = oneRow(LOW.tall - HALFWAY);
   const wallAt = (k, y) => facet(k, [WALL, y], [WALL, y + 1]);
-  const isMouth = (k) => k >= 10 && k <= 12;
-  const nearArch = (x, y) => ARCH.some(([ax, ay]) => Math.hypot(ax - x, ay - y) < SIZE + 0.1) || (Math.abs(x) < MOUTH.r && y < AXIS + Math.sqrt(MOUTH.r ** 2 - x * x));
-  for (let k = 0; k < PANELS; k += 1) {
-    const mid = middleOf(k);
-    if (Math.abs(wrap(mid)) < doorEdge) continue;
-    const mouth = isMouth(k);
-    const seed = hash(k * 1.93 + 0.4);
-    // Beside the doors a panel stops at the flat wall.
-    const by = Math.abs(wrap(mid)) < 1.2 * STEP ? Math.sign(wrap(mid)) : 0;
-    const keep = by ? (p) => p[0] * by - BULKHEAD.half + 0.03 : null;
-    const lay = (piece, y, more = {}) => all.put(piece, wallAt(k, y), { pan: onWall(k, y - FOOTING), mouth, seed, keep, ...more });
-    const special = theirs[SPECIAL[k]];
-    lay(kicked, FOOTING);
-    const half = SPECIAL[k]?.startsWith('lower');
-    lay(special ?? low, LOW.y0, special ? { fit: WIDE - 1.02, warm: 0.8, take: 0.7, lit: 0.05 } : {});
-    if (half) lay(topRow, LOW.y0 + HALFWAY);
-    lay(banded, BAND.y0, { lit: 0.16 });
-    lay(over, BAND.y1);
-    lay(topped, EAVE, { mouth: false });
-    const put = (x, y) => {
-      const b = mid - Math.atan2(x, WALL * Math.cos(HALF));
-      if (Math.abs(wrap(b)) < doorEdge + 0.045) return;       // behind the flat wall's end: never half a roundel (13, 14)
-      if (Math.abs(wrap(b - LADDER.a)) < 0.05 && y < PERCH.y - 0.4) return;
-      const at = polar(b, WALL, y);
-      roundel(wallAt(k, y), x, 0, 1, [round(b, mid), y - FOOTING], WALL, { into: mouth && nearArch(across(at[0], at[2]), y) ? 'leaf' : 'wall' });
-    };
-    for (const s of [-1, 1]) {
-      if (!special) for (const row of ROWS) put(s * COLUMN, LOW.y0 + row);
-      if (half) put(s * COLUMN, LOW.y0 + (HALFWAY + LOW.tall) / 2);
-      put(s * COLUMN, BAND.y1 + (EAVE - BAND.y1) / 2);
+  // The panels, the dome, the ribs and all that stands on them; what is painted, and the roundels, the first time only.
+  let whole = null;
+  const lay = () => {
+    const [low, over, kicked, banded, topped, bars] = [plainPanel(), oneRow(EAVE - BAND.y1), kick(), band(), cornice(), lampBar()];
+    const theirs = pieces({ foot: 1.6, waist: [2.05, 1.1], roof: [1.35, 3.05], low: plain, far: spare });
+    if (spare) for (const each of ['upperGreat', 'upperThree', 'lowerHatch']) theirs[each] = whole[each];    // read from across the room, rims and all
+    else whole = theirs;
+    const topRow = oneRow(LOW.tall - HALFWAY);
+    const isMouth = (k) => k >= 10 && k <= 12;
+    const nearArch = (x, y) => ARCH.some(([ax, ay]) => Math.hypot(ax - x, ay - y) < SIZE + 0.1) || (Math.abs(x) < MOUTH.r && y < AXIS + Math.sqrt(MOUTH.r ** 2 - x * x));
+    for (let k = 0; k < PANELS; k += 1) {
+      const mid = middleOf(k);
+      if (Math.abs(wrap(mid)) < doorEdge) continue;
+      const mouth = isMouth(k);
+      const seed = hash(k * 1.93 + 0.4);
+      // Beside the doors a panel stops at the flat wall.
+      const by = Math.abs(wrap(mid)) < 1.2 * STEP ? Math.sign(wrap(mid)) : 0;
+      const keep = by ? (p) => p[0] * by - BULKHEAD.half + 0.03 : null;
+      const set = (piece, y, more = {}) => all.put(piece, wallAt(k, y), { pan: onWall(k, y - FOOTING), mouth, seed, keep, ...more });
+      const special = theirs[SPECIAL[k]];
+      set(kicked, FOOTING);
+      const half = SPECIAL[k]?.startsWith('lower');
+      set(special ?? low, LOW.y0, special ? { fit: WIDE - 1.02, warm: 0.7, gild: true } : {});
+      if (half) set(topRow, LOW.y0 + HALFWAY);
+      for (const [x, y, reach, strength, channel] of LIT[SPECIAL[k]] ?? []) light(round(mid - Math.atan2(x, WALL), mid), LOW.y0 + y - FOOTING, WALL, reach, strength, channel);
+      set(banded, BAND.y0, { lit: 0.16 });
+      set(over, BAND.y1);
+      set(topped, EAVE, { mouth: false });
+      const put = (x, y) => {
+        const b = mid - Math.atan2(x, WALL * Math.cos(HALF));
+        if (Math.abs(wrap(b)) < doorEdge + 0.045) return;       // behind the flat wall's end: never half a roundel (13, 14)
+        if (Math.abs(wrap(b - LADDER.a)) < 0.05 && y < PERCH.y - 0.4) return;
+        const at = polar(b, WALL, y);
+        roundel(wallAt(k, y), x, 0, 1, [round(b, mid), y - FOOTING], WALL, { into: mouth && nearArch(across(at[0], at[2]), y) ? 'leaf' : 'wall' });
+      };
+      for (const s of [-1, 1]) {
+        if (!special) for (const row of ROWS) put(s * COLUMN, LOW.y0 + row);
+        if (half) put(s * COLUMN, LOW.y0 + (HALFWAY + LOW.tall) / 2);
+        put(s * COLUMN, BAND.y1 + (EAVE - BAND.y1) / 2);
+      }
+      if (BARS.includes(k)) for (const s of [-1, 1]) {
+        const [x, y] = [s * 0.36, (BAND.y0 + BAND.y1) / 2];
+        all.put(bars, wallAt(k, y).multiply(new THREE.Matrix4().makeTranslation(x, 0, 0)), { seed });
+        const at = round(mid - Math.atan2(x, WALL), mid);
+        for (const [dx, dy, reach] of [[0, 0.26, 0.62], [-0.16, 0.1, 0.5], [0.16, 0.1, 0.5], [0, -0.24, 0.55]]) light(at + dx, y - FOOTING + dy, WALL, reach, 0.6, 1);
+      }
+      // Grime under the band and the cornice, and up from the floor.
+      for (let i = 0; i < 9; i += 1) {
+        const x = round(mid + (hash(k * 11 + i * 3.1) - 0.5) * STEP * 0.8, mid);
+        runs.push([x, (i % 2 ? BAND.y0 : EAVE) - FOOTING, 0.03 + 0.1 * hash(i * 7 + k), 0.15 + 0.5 * hash(i * 5 + k * 2), 0.2 + 0.4 * hash(i + k * 3)]);
+      }
     }
-    if (BARS.includes(k)) for (const s of [-1, 1]) {
-      const [x, y] = [s * 0.36, (BAND.y0 + BAND.y1) / 2];
-      all.put(bars, wallAt(k, y).multiply(new THREE.Matrix4().makeTranslation(x, 0, 0)), { seed });
-      const at = round(mid - Math.atan2(x, WALL), mid);
-      for (const [dx, dy, reach] of [[0, 0.26, 0.62], [-0.16, 0.1, 0.5], [0.16, 0.1, 0.5], [0, -0.24, 0.55]]) light(at + dx, y - FOOTING + dy, WALL, reach, 0.6, 1);
-    }
-    // Grime under the band and the cornice, and up from the floor.
-    for (let i = 0; i < 9; i += 1) {
-      const x = round(mid + (hash(k * 11 + i * 3.1) - 0.5) * STEP * 0.8, mid);
-      runs.push([x, (i % 2 ? BAND.y0 : EAVE) - FOOTING, 0.03 + 0.1 * hash(i * 7 + k), 0.15 + 0.5 * hash(i * 5 + k * 2), 0.2 + 0.4 * hash(i + k * 3)]);
-    }
-  }
 
-  // The dome's plates, and over the stair and the gallery the bay's.
-  for (const [line, along, open] of [[DOME, ALONG.dome, false], [OPEN, ALONG.bay, true]]) {
-    for (let j = 0; j < line.length - 1; j += 1) {
-      const [p, q] = [line[j], line[j + 1]];
-      const plate = domePlate(p, q);
-      const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      const upright = open && j < UP;
-      const r = (p[0] + q[0]) / 2;
-      const g = clamp((r / WALL) * 1.06, 0.34, 1);
-      for (let k = 0; k < PANELS; k += 1) {
-        const mid = middleOf(k);
-        const [from, to] = [wrap(mid - HALF), wrap(mid - HALF) + STEP];
-        const cut = [BAY.a0, BAY.a1].find((b) => b > from && b < to);
-        const here = inBay(cut === undefined ? mid : open ? BAY.a0 + 0.1 : 0);
-        if (cut === undefined && here !== open) continue;
-        // Where the bay's side falls in a panel, each line's plate stops at it.
-        const toward = cut === undefined ? 0 : (cut === BAY.a0) === open ? 1 : -1;
-        const keep = toward ? (at) => toward * (at[0] * Math.cos(cut) - at[2] * Math.sin(cut)) : null;
-        const m = facet(k, p, q);
-        all.put(plate, m, { pan: onWall(k, along[j]), seed: hash(k * 3.3 + j * 7.1), keep, lit: toward ? 0.16 : 0 });
-        // Where only a strip is left beside the bay, one small roundel up its middle.
-        const strip = toward ? Math.abs(cut - (toward > 0 ? to : from)) : STEP;
-        if (toward && strip < HALF * 0.8 && r * strip > 0.42) {
-          const b = cut + (toward * strip) / 2 - toward * 0.012;
-          roundel(m, -r * Math.sin(wrap(b - mid)), long / 2, Math.min(g, 0.62), [round(b, mid), along[j] + long / 2], r, { high: !upright });
-          continue;
-        }
-        for (const s of [-1, 1]) {
-          const x = s * COLUMN * (r / WALL) * (r > 4 ? 1 : 0.95);
-          const y = long * (upright ? 0.5 : 0.5 + s * (j % 2 ? 0.05 : -0.05));
-          const b = mid - Math.atan2(x, r * Math.cos(HALF));
-          if (toward && toward * Math.sin(b - cut) * r < SIZE * g + 0.06) continue;
-          if (!open && j === 0 && Math.abs(wrap(b)) < doorEdge + 0.05) continue;
-          roundel(m, x, y, g, [round(b, mid), along[j] + y], r, { high: !upright });
+    // The dome's plates, and over the stair and the gallery the bay's.
+    for (const [line, along, open] of [[DOME, ALONG.dome, false], [OPEN, ALONG.bay, true]]) {
+      for (let j = 0; j < line.length - 1; j += 1) {
+        const [p, q] = [line[j], line[j + 1]];
+        const plate = domePlate(p, q);
+        const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        const upright = open && j < UP;
+        const r = (p[0] + q[0]) / 2;
+        const g = clamp((r / WALL) * 1.06, 0.34, 1);
+        for (let k = 0; k < PANELS; k += 1) {
+          const mid = middleOf(k);
+          const [from, to] = [wrap(mid - HALF), wrap(mid - HALF) + STEP];
+          const cut = [BAY.a0, BAY.a1].find((b) => b > from && b < to);
+          const here = inBay(cut === undefined ? mid : open ? BAY.a0 + 0.1 : 0);
+          if (cut === undefined && here !== open) continue;
+          // Where the bay's side falls in a panel, each line's plate stops at it.
+          const toward = cut === undefined ? 0 : (cut === BAY.a0) === open ? 1 : -1;
+          const keep = toward ? (at) => toward * (at[0] * Math.cos(cut) - at[2] * Math.sin(cut)) : null;
+          const m = facet(k, p, q);
+          all.put(plate, m, { pan: onWall(k, along[j]), seed: hash(k * 3.3 + j * 7.1), keep, lit: toward ? 0.16 : 0, within: 2.4 });
+          // Where only a strip is left beside the bay, one small roundel up its middle.
+          const strip = toward ? Math.abs(cut - (toward > 0 ? to : from)) : STEP;
+          if (toward && strip < HALF * 0.8 && r * strip > 0.42) {
+            const b = cut + (toward * strip) / 2 - toward * 0.012;
+            roundel(m, -r * Math.sin(wrap(b - mid)), long / 2, Math.min(g, 0.62), [round(b, mid), along[j] + long / 2], r, { high: !upright });
+            continue;
+          }
+          for (const s of [-1, 1]) {
+            const x = s * COLUMN * (r / WALL) * (r > 4 ? 1 : 0.95);
+            const y = long * (upright ? 0.5 : 0.5 + s * (j % 2 ? 0.05 : -0.05));
+            const b = mid - Math.atan2(x, r * Math.cos(HALF));
+            if (toward && toward * Math.sin(b - cut) * r < SIZE * g + 0.06) continue;
+            if (!open && j === 0 && Math.abs(wrap(b)) < doorEdge + 0.05) continue;
+            roundel(m, x, y, g, [round(b, mid), along[j] + y], r, { high: !upright });
+          }
         }
       }
     }
-  }
 
-  // The ribs: up the wall and over the dome, or up the bay and in along its roof.
-  const wall = [FOOTING, 0.4, EAVE].map((y) => [WALL, y]);
-  const ribs = { dome: ribPiece([...wall, ...DOME.slice(1)]), bay: ribPiece([...wall, ...OPEN.slice(1)]) };
-  const [shod, lit] = [shoe(false), shoe(true)];
-  const overDoors = ribPiece(DOME.slice(1));
-  for (let k = 0; k < PANELS; k += 1) {
-    const a = ribAt(k);
-    const doors = Math.abs(wrap(a)) < doorEdge - 0.03;
-    const mouth = k >= 10 && k <= 13;
-    const pan = (base) => (p, uv) => [round(Math.atan2(p.x, p.z), a), base + uv[1]];
-    all.put(doors ? overDoors : ribs[inBay(a) ? 'bay' : 'dome'], new THREE.Matrix4().makeRotationY(a), { pan: pan(doors ? ALONG.dome[1] : 0), mouth, seed: hash(k * 2.7), take: 0.9 });
-    if (doors) continue;
-    all.put(Math.abs(wrap(a)) < FOOT.clear ? shod : lit, frame(polar(a, WALL, FOOTING), [0, 1, 0], [-Math.sin(a), 0, -Math.cos(a)]), { pan: pan(0), take: 0, mouth, seed: hash(k * 5.7) });
-  }
+    // The ribs: up the wall and over the dome, or up the bay and in along its roof.
+    const wall = [FOOTING, 0.4, EAVE].map((y) => [WALL, y]);
+    const ribs = { dome: ribPiece([...wall, ...DOME.slice(1)]), bay: ribPiece([...wall, ...OPEN.slice(1)]) };
+    const [shod, lit] = [shoe(false), shoe(true)];
+    const overDoors = ribPiece(DOME.slice(1));
+    for (let k = 0; k < PANELS; k += 1) {
+      const a = ribAt(k);
+      const doors = Math.abs(wrap(a)) < doorEdge - 0.03;
+      const mouth = k >= 10 && k <= 13;
+      const pan = (base) => (p, uv) => [round(Math.atan2(p.x, p.z), a), base + uv[1]];
+      all.put(doors ? overDoors : ribs[inBay(a) ? 'bay' : 'dome'], new THREE.Matrix4().makeRotationY(a), { pan: pan(doors ? ALONG.dome[1] : 0), mouth, seed: hash(k * 2.7), take: 0.9, toward: a, within: 2.8 });
+      if (doors) continue;
+      all.put(Math.abs(wrap(a)) < FOOT.clear ? shod : lit, frame(polar(a, WALL, FOOTING), [0, 1, 0], [-Math.sin(a), 0, -Math.cos(a)]), { pan: pan(0), take: 0, mouth, seed: hash(k * 5.7) });
+    }
 
-  cheeks(all, roundel);
-  doorWall(all, lights, theirs, runs);
-  canopy(all);
-  growths(all);
-  fittings(all);
+    cheeks(all, roundel);
+    doorWall(all, lights, theirs, runs);
+    canopy(all);
+    growths(all);
+    fittings(all);
+  };
+  all.twice((again) => {
+    const [a, b, c] = [marks.length, lights.length, runs.length];
+    lay();
+    if (again) [marks.length, lights.length, runs.length] = [a, b, c];
+  });
   reveal(all);
   const engraved = brass(room, all, wallAt);
 
-  all.done({ wall: room, leaf }, finish);
+  const swap = all.done({ wall: room, leaf }, finish);
+  const copies = hung({ wall: room, leaf }, marks, finish.metal);
   tone.washes.value = washes(lights, runs);
-  return { leaf, engraved, near: hung({ wall: room, leaf }, marks, finish.metal) };
+  const near = walked((feet, everything) => { swap(feet, everything); copies(feet, everything); });
+  near(null);
+  return { leaf, engraved, near };
 }
 
 // The bay's two sides, from the dome up to its roof: plates between the dome's corners, a roundel on each
@@ -683,9 +784,9 @@ function cheeks(all, roundel) {
     }
     const c = cast(99, false);
     const edge = (line, z) => line.map(([r, y]) => [s * r, y, z]);
-    c.pipe(edge(DOME, 0.012), 0.04, M.bronze, plain ? 6 : 10, DOME.length * 2);
-    for (let j = 1; j < DOME.length - 1; j += 2) { const [p, q] = [DOME[j], DOME[j + 1]]; const l = Math.hypot(q[0] - p[0], q[1] - p[1]); const at = (d) => [s * (p[0] + ((q[0] - p[0]) * d) / l), p[1] + ((q[1] - p[1]) * d) / l, 0.012]; c.pipe([at(-0.045), at(0.045)], 0.052, M.brass, plain ? 6 : 10); }
-    c.pipe(edge(DOME.map(([r]) => [r, roofY(r) - 0.03]), 0.03), 0.03, M.iron, plain ? 6 : 10, 2);
+    c.pipe(edge(DOME, 0.012), 0.04, M.bronze, lean() ? 6 : 10, DOME.length * 2);
+    for (let j = 1; j < DOME.length - 1; j += 2) { const [p, q] = [DOME[j], DOME[j + 1]]; const l = Math.hypot(q[0] - p[0], q[1] - p[1]); const at = (d) => [s * (p[0] + ((q[0] - p[0]) * d) / l), p[1] + ((q[1] - p[1]) * d) / l, 0.012]; c.pipe([at(-0.045), at(0.045)], 0.052, M.brass, lean() ? 6 : 10); }
+    c.pipe(edge(DOME.map(([r]) => [r, roofY(r) - 0.03]), 0.03), 0.03, M.iron, lean() ? 6 : 10, 2);
     all.put(c.done(false), m, { pan, lit: 0.3 });
   }
 }
@@ -707,8 +808,8 @@ function doorWall(all, lights, theirs, runs) {
       // Over its pipes, a bulkhead lamp.
       const p = cast(99, false);
       p.plate(-0.15, 0.15, -0.09, 0.09, -0.03, 0.05, M.iron, 0.012, M.steel);
-      p.turned(0, 0, [[0.075, 0.05, M.brass, 0.6], [0.075, 0.068, M.brass, 1], [0.066, 0.074, M.brass, 1], [0.058, 0.064, M.brass, 0.8]], plain ? 10 : 20);
-      p.turned(0, 0, [[0.058, 0.063, lampGlass, 1, 0, 0.058, 0.4], [0.04, 0.088, lampGlass, 1, 0, 0.058, 0.4], [0, 0.098, lampGlass, 1, 0, 0.058, 0.4]], plain ? 10 : 20);
+      p.turned(0, 0, [[0.075, 0.05, M.brass, 0.6], [0.075, 0.068, M.brass, 1], [0.066, 0.074, M.brass, 1], [0.058, 0.064, M.brass, 0.8]], lean() ? 10 : 20);
+      p.turned(0, 0, [[0.058, 0.063, lampGlass, 1, 0, 0.058, 0.4], [0.04, 0.088, lampGlass, 1, 0, 0.058, 0.4], [0, 0.098, lampGlass, 1, 0, 0.058, 0.4]], lean() ? 10 : 20);
       all.put(p.done(false), m(s * mid, LANDING + 1.62), { lit: 0.3, seed: 0.1 });
     }
     const c = cast(99, false);
@@ -718,9 +819,9 @@ function doorWall(all, lights, theirs, runs) {
     const p = cast(99, false);
     const high = EAVE + 0.02 - FOOTING;
     for (const [x, z, r, metal] of [[0, 0.07, 0.05, M.iron], [0.085, 0.09, 0.03, M.copper], [-0.085, 0.05, 0.034, M.brass], [0.04, 0.14, 0.022, M.rubber]]) {
-      p.pipe([[x, 0, z], [x, high, z]], r, metal, plain ? 6 : 12);
+      p.pipe([[x, 0, z], [x, high, z]], r, metal, lean() ? 6 : 12);
       for (const y of [0.9, 2.35, 3.2]) p.turned(x, y, [[r + 0.012, 0.0, metal, 0.6], [r + 0.012, 0.001, metal]], 4);
-      for (const y of [0.95 + 0.1 * hash(r * 90), 2.6]) p.pipe([[x, y - 0.03, z], [x, y + 0.03, z]], r + 0.009, M.steel, plain ? 6 : 12);
+      for (const y of [0.95 + 0.1 * hash(r * 90), 2.6]) p.pipe([[x, y - 0.03, z], [x, y + 0.03, z]], r + 0.009, M.steel, lean() ? 6 : 12);
     }
     const a = s * doorEdge;
     all.put(p.done(false), frame([s * (x1 - 0.02), FOOTING, face - 0.01], [0, 1, 0], [-Math.sin(a * 2.2), 0, -Math.cos(a * 2.2)]), { seed: 0.5, lit: 0.12 });
@@ -736,8 +837,8 @@ function doorWall(all, lights, theirs, runs) {
   // The moulding along the dome's foot, from corner to corner.
   const e = cast(99, false);
   const line = Array.from({ length: 13 }, (_, i) => { const x = -x1 + (2 * x1 * i) / 12; return [x, top(x) - 0.012, 0.03]; });
-  e.pipe(line, 0.045, M.bronze, plain ? 6 : 12, 24);
-  e.pipe(line.map(([x, y, z]) => [x, y - 0.07, z - 0.012]), 0.018, M.brass, plain ? 5 : 9, 24);
+  e.pipe(line, 0.045, M.bronze, lean() ? 6 : 12, 24);
+  e.pipe(line.map(([x, y, z]) => [x, y - 0.07, z - 0.012]), 0.018, M.brass, lean() ? 5 : 9, 24);
   all.put(e.done(false), m(0, 0), { lit: 0.35 });
   for (let i = 0; i < 6; i += 1) runs.push([20 + (hash(i) - 0.5) * 3, 15.4, 0.1, 1.2, 0.4]);
 }
@@ -745,7 +846,8 @@ function doorWall(all, lights, theirs, runs) {
 // The canopy, where the dome closes on the rotor: a bronze cornice with a small lamp under every rib, twenty-four
 // cream leaves of old enamel vaulted between slim ribs up to an inner ring of lamps, and the collar's three
 // turned rings down to the rotor's housing (17, 20, 44).
-function canopy(all) {
+function canopy(gathered) {
+  const all = { put: (piece, matrix, how = {}) => gathered.put(piece, matrix, { within: 3, toward: 0, ...how }) };
   const y0 = domeY(CROWNED);
   const line = (r) => Math.min(CANOPY.y - 0.015, domeY(Math.max(CANOPY.r, r)) + 0.0);
   const inner = CANOPY.r + 0.12;
@@ -756,10 +858,10 @@ function canopy(all) {
     c.turned(0, 0, profile.map(([r, y, m, o]) => [r, -y, m, o]), sides, 0);
     all.put(c.done(false), down, { seed: 0.2, lit });
   };
-  const sides = plain ? 48 : 96;
+  const sides = lean() ? 48 : 96;
   ring([[CROWNED + 0.1, y0 - 0.03, M.dull, 0.4], [CROWNED + 0.06, y0 - 0.085, M.bronze, 0.8], [CROWNED + 0.03, y0 - 0.1, M.edge, 1], [CROWNED - 0.03, y0 - 0.105, M.bronze, 1], [CROWNED - 0.05, y0 - 0.095, M.edge, 1], [CROWNED - 0.07, y0 - 0.05, M.dull, 0.5], [CROWNED - 0.1, y0 - 0.045, M.brass, 0.8], [CROWNED - 0.12, y0 - 0.02, M.brass, 0.7], [CROWNED - 0.14, y0 + 0.05, M.deep, 0.2]], sides);
   const [r0, r1] = [CROWNED - 0.11, inner + 0.02];
-  const steps = plain ? 3 : 6;
+  const steps = lean() ? 3 : 6;
   for (let k = 0; k < PANELS; k += 1) {
     const a = middleOf(k);
     const c = cast(99, false);
@@ -771,7 +873,7 @@ function canopy(all) {
       return [u * half, line(r) - 0.05 + bow, r];
     };
     const ids = [];
-    const wide = plain ? 4 : 6;
+    const wide = lean() ? 4 : 6;
     for (let i = 0; i <= steps; i += 1) for (let j = 0; j <= wide; j += 1) {
       const [u, f] = [(j / wide) * 2 - 1, i / steps];
       const [p, du, df] = [V3(at(u, f)), V3(at(u + 0.01, f)), V3(at(u, f + 0.01))];
@@ -794,12 +896,12 @@ function canopy(all) {
     // The rib between it and the next, and the lamps at its two ends.
     const b = ribAt(k);
     const rib = cast(99, false);
-    const n = plain ? 3 : 5;
-    rib.pipe(Array.from({ length: n + 1 }, (_, i) => { const r = r0 + 0.05 + (r1 - r0 - 0.05) * (i / n); return [0, line(r) - 0.05, r]; }), (u) => 0.03 - 0.012 * u, M.bronze, plain ? 5 : 8, n * 2);
+    const n = lean() ? 3 : 5;
+    rib.pipe(Array.from({ length: n + 1 }, (_, i) => { const r = r0 + 0.05 + (r1 - r0 - 0.05) * (i / n); return [0, line(r) - 0.05, r]; }), (u) => 0.03 - 0.012 * u, M.bronze, lean() ? 5 : 8, n * 2);
     all.put(rib.done(false), new THREE.Matrix4().makeRotationY(b), { seed: hash(k * 4.1), lit: 0.5 });
     const lamp = cast(99, false);
-    lamp.turned(0, 0, [[0.052, -0.02, M.brass, 0.6], [0.052, 0.014, M.brass, 1], [0.044, 0.02, M.brass, 1], [0.036, 0.012, M.brass, 0.8]], plain ? 8 : 14);
-    lamp.turned(0, 0, [[0.036, 0.011, lampGlass, 1, 0, 0.036, 0.4], [0.024, 0.026, lampGlass, 1, 0, 0.036, 0.4], [0, 0.031, lampGlass, 1, 0, 0.036, 0.4]], plain ? 8 : 14);
+    lamp.turned(0, 0, [[0.052, -0.02, M.brass, 0.6], ...(spare ? [] : [[0.052, 0.014, M.brass, 1]]), [0.044, 0.02, M.brass, 1], [0.036, 0.012, M.brass, 0.8]], lean() ? 8 : 14);
+    lamp.turned(0, 0, [[0.036, 0.011, lampGlass, 1, 0, 0.036, 0.4], ...(spare ? [] : [[0.024, 0.026, lampGlass, 1, 0, 0.036, 0.4]]), [0, 0.031, lampGlass, 1, 0, 0.036, 0.4]], lean() ? 8 : 14);
     const bulb = lamp.done(false);
     all.put(bulb, frame(polar(b, CROWNED - 0.005, y0 - 0.1), [Math.sin(b), 0, Math.cos(b)], [0, -1, 0]), { seed: hash(k) });
     all.put(bulb, frame(polar(a, inner - 0.035, CANOPY.y - 0.115), [Math.sin(a), 0, Math.cos(a)], [0, -1, 0]).multiply(new THREE.Matrix4().makeScale(0.8, 0.8, 0.8)), { seed: hash(k + 40) });
@@ -819,11 +921,22 @@ function canopy(all) {
     const [p, q] = [i, i + 1].map((e) => BAY.a0 + ((BAY.a1 - BAY.a0) * e) / n);
     lip.quad(polar(p, CROWNED + 0.02, y0 - 0.06), polar(q, CROWNED + 0.02, y0 - 0.06), polar(q, CROWNED + 0.02, roofY(CROWNED) + 0.02), polar(p, CROWNED + 0.02, roofY(CROWNED) + 0.02), M.bronze, [0.9, 0.9, 0.4, 0.4]);
   }
-  for (const [y, r, m] of [[y0 + 0.02, 0.034, M.brass], [roofY(CROWNED) - 0.05, 0.026, M.copper], [roofY(CROWNED) - 0.12, 0.018, M.iron]]) lip.pipe(Array.from({ length: 17 }, (_, i) => polar(BAY.a0 + ((BAY.a1 - BAY.a0) * i) / 16, CROWNED + 0.03 + r, y)), r, m, plain ? 5 : 8, plain ? 16 : 30);
-  for (let i = 0; i < 11; i += 1) { const a = BAY.a0 + ((BAY.a1 - BAY.a0) * (i + 0.5)) / 11; const lamp = cast(99, false); lamp.turned(0, 0, [[0.05, 0, M.brass, 0.6], [0.05, 0.02, M.brass, 1], [0.042, 0.026, M.brass, 1], [0.036, 0.016, M.brass, 0.8]], plain ? 8 : 14); lamp.turned(0, 0, [[0.036, 0.015, lampGlass, 1, 0, 0.036, 0.4], [0.024, 0.03, lampGlass, 1, 0, 0.036, 0.4], [0, 0.035, lampGlass, 1, 0, 0.036, 0.4]], plain ? 8 : 14); all.put(lamp.done(false), frame(polar(a, CROWNED + 0.02, y0 + 0.13), [0, 1, 0], [Math.sin(a), 0, Math.cos(a)]), { lit: 0.4 }); }
+  for (const [y, r, m] of [[y0 + 0.02, 0.034, M.brass], [roofY(CROWNED) - 0.05, 0.026, M.copper], [roofY(CROWNED) - 0.12, 0.018, M.iron]]) lip.pipe(Array.from({ length: 17 }, (_, i) => polar(BAY.a0 + ((BAY.a1 - BAY.a0) * i) / 16, CROWNED + 0.03 + r, y)), r, m, lean() ? 5 : 8, lean() ? 16 : 30);
+  for (let i = 0; i < 11; i += 1) { const a = BAY.a0 + ((BAY.a1 - BAY.a0) * (i + 0.5)) / 11; const lamp = cast(99, false); lamp.turned(0, 0, [[0.05, 0, M.brass, 0.6], [0.05, 0.02, M.brass, 1], [0.042, 0.026, M.brass, 1], [0.036, 0.016, M.brass, 0.8]], lean() ? 8 : 14); lamp.turned(0, 0, [[0.036, 0.015, lampGlass, 1, 0, 0.036, 0.4], [0.024, 0.03, lampGlass, 1, 0, 0.036, 0.4], [0, 0.035, lampGlass, 1, 0, 0.036, 0.4]], lean() ? 8 : 14); all.put(lamp.done(false), frame(polar(a, CROWNED + 0.02, y0 + 0.13), [0, 1, 0], [Math.sin(a), 0, Math.cos(a)]), { lit: 0.4 }); }
   all.put(lip.done(false), new THREE.Matrix4(), { lit: 0.45 });
 }
 
+// What lights the panels that are not the plain one, each [across, up from LOW.y0, reach, strength, channel]
+// on the painted light: their own roundels, and the reading lamps over their plates and gauges.
+const LIT = {
+  upperPipes: [[0.27, 0.56, 0.85, 0.39, 0], [-0.38, 0.9, 0.95, 0.28, 0], [-0.38, 1.6, 0.9, 0.28, 0], [0.29, 1.8, 0.42, 0.51, 1], [0.29, 1.47, 0.5, 0.42, 1]],
+  upperGreat: [[0, 1.036, 1.2, 0.40, 0], ...[[-0.5, 0.25], [0.5, 0.25], [-0.5, 1.82], [0.5, 1.82]].map(([x, y]) => [x, y, 0.6, 0.24, 0])],
+  upperLouvre: [[-0.3, 0.29, 0.75, 0.36, 0], [0.3, 0.29, 0.75, 0.36, 0], [0, 1.05, 1.05, 0.34, 0], [0, 1.8, 0.62, 0.36, 1]],
+  upperThree: [[-0.315, 0.62, 0.78, 0.34, 0], [0.315, 0.62, 0.78, 0.34, 0], [0, 1.166, 0.78, 0.34, 0], [0, 1.74, 0.62, 0.36, 1]],
+  lowerGrille: [[0, 0.6, 1.0, 0.34, 0], [-0.55, 0.95, 0.6, 0.22, 0], [0.55, 0.95, 0.6, 0.22, 0]],
+  lowerHatch: [[0, 0.68, 1.05, 0.40, 0], [0.1, 0.95, 0.5, 0.27, 1]],
+  lowerCables: [[-0.3, 0.36, 0.7, 0.36, 0], [0.3, 0.36, 0.7, 0.36, 0], [0, 0.88, 0.95, 0.33, 0]],
+};
 // The engraved brass on the panels that do something, each [panel, across, up from LOW.y0, wide, its lines].
 const PLATES = [
   [1, 0, 1.63, 0.25, ['CHAMELEON', 'CIRCUIT', 'out of order', 'since 1963']],
@@ -863,7 +976,7 @@ function brass(room, all, facetAt) {
       });
     });
   });
-  const material = new THREE.MeshStandardMaterial({ map: texture, emissiveMap: texture, emissive: '#FFC27A', emissiveIntensity: 0.34, roughness: 0.42, metalness: 0.35 });
+  const material = new THREE.MeshStandardMaterial({ map: texture, emissiveMap: texture, emissive: '#FFC27A', emissiveIntensity: 0.85, roughness: 0.42, metalness: 0.35 });
   PLATES.forEach(([k, x, y, wide, lines], i) => {
     const share = lines.length > 2 ? 1 : 0.38;
     const tall = (wide * H * share) / W;
@@ -871,7 +984,14 @@ function brass(room, all, facetAt) {
     c.plate(-wide / 2 - 0.012, wide / 2 + 0.012, -tall / 2 - 0.012, tall / 2 + 0.012, SUNK - 0.005, SUNK + 0.03, M.brass, 0.006);
     for (const s of [-1, 1]) for (const t of [-1, 1]) stud(c, s * (wide / 2 - 0.006), t * (tall / 2 - 0.006), SUNK + 0.03, 0.007);
     const m = facetAt(k, LOW.y0 + y).multiply(new THREE.Matrix4().makeTranslation(x, 0, 0));
-    all.put(c.done(false), m, { lit: 0.35, seed: hash(k) });
+    // A reading lamp over it: a brass shade on two stalks, its light along the under side.
+    const [up, out] = [tall / 2 + 0.05, SUNK + 0.085];
+    const half = Math.min(0.12, wide * 0.36);
+    for (const s of [-1, 1]) c.pipe([[s * half * 0.6, up, SUNK], [s * half * 0.6, up + 0.012, out - 0.02], [s * half * 0.6, up, out]], 0.006, M.brass, 5, 4);
+    c.pipe([[-half, up, out], [half, up, out]], 0.017, M.brass, 10);
+    for (const s of [-1, 1]) c.pipe([[s * half, up, out], [s * (half + 0.008), up, out]], 0.02, M.brass, 10);
+    c.quad([-half * 0.94, up - 0.0185, out - 0.013], [half * 0.94, up - 0.0185, out - 0.013], [half * 0.94, up - 0.012, out + 0.015], [-half * 0.94, up - 0.012, out + 0.015], { ink: new THREE.Color('#FFE2B4').toArray(), metal: 0, gloss: 0, glass: 3 });
+    all.put(c.done(false), m, { lit: 0.6, seed: hash(k) });
     const face = new THREE.PlaneGeometry(wide, tall);
     const uv = face.attributes.uv;
     for (let e = 0; e < 4; e += 1) uv.setXY(e, ((i % 3) + uv.getX(e)) / 3, 1 - (Math.floor(i / 3) + (1 - uv.getY(e)) * share) / 2);
@@ -891,14 +1011,14 @@ function growths(all) {
     const x0 = side * (WIDE - 0.01);
     const sway = (y, n) => 0.05 * Math.sin(y * 2.3 + n * 1.9) + 0.03 * Math.sin(y * 5.1 + n);
     const line = Array.from({ length: 9 }, (_, i) => { const y = -0.06 + (tall * i) / 8; return [x0 - side * (0.03 + 0.06 * (i / 8) + sway(y, seed)), y, 0.06 + 0.02 * Math.sin(i * 1.7 + seed)]; });
-    const cut = plain ? 0.5 : 1;
-    c.coral(line, [[0.075, 0.055], [0.06, 0.05], [0.05, 0.042], [0.036, 0.03], [0.014, 0.012]], { segs: Math.round(34 * cut), sides: plain ? 6 : 10, seed, root: 0.7, end: 0, into: 0 });
+    const cut = lean() ? 0.5 : 1;
+    c.coral(line, [[0.075, 0.055], [0.06, 0.05], [0.05, 0.042], [0.036, 0.03], [0.014, 0.012]], { segs: Math.round(34 * cut), sides: lean() ? 6 : 10, seed, root: 0.7, end: 0, into: 0 });
     for (let i = 0; i < 5; i += 1) {
       const from = line[1 + i + (i > 2 ? 1 : 0)];
       const long = 0.22 + 0.26 * hash(seed * 7 + i);
       const lift = 0.4 + 0.5 * hash(seed * 3 + i * 5);
       const way = i % 3 === 2 ? 0.35 * side : -side;
-      c.coral([[from[0], from[1], from[2] - 0.01], [from[0] + way * long * 0.4, from[1] + long * lift * 0.5, from[2] + 0.012], [from[0] + way * long * 0.8, from[1] + long * lift, 0.01], [from[0] + way * long, from[1] + long * (lift + 0.35), -0.035]], [[0.03, 0.026], [0.022, 0.02], [0.013, 0.011], [0.006, 0.005]], { segs: Math.round(12 * cut), sides: plain ? 5 : 7, seed: seed + i, root: 0.2, end: 0 });
+      c.coral([[from[0], from[1], from[2] - 0.01], [from[0] + way * long * 0.4, from[1] + long * lift * 0.5, from[2] + 0.012], [from[0] + way * long * 0.8, from[1] + long * lift, 0.01], [from[0] + way * long, from[1] + long * (lift + 0.35), -0.035]], [[0.03, 0.026], [0.022, 0.02], [0.013, 0.011], [0.006, 0.005]], { segs: Math.round(12 * cut), sides: lean() ? 5 : 7, seed: seed + i, root: 0.2, end: 0 });
     }
     c.crust([x0 - side * 0.03, 0.0, 0.05], [0, 0.4, 1], 0.17, seed, M.root);
     const m = facet(k, [WALL, FOOTING], [WALL, EAVE]);
@@ -955,59 +1075,62 @@ function reveal(all) {
   }
 }
 
-// The roundels, set as copies: those by the feet in full, the rest more simply. Returns near(feet), called as
-// one walks; without feet all are as from afar.
-const REACH = 3.2;
+// The roundels, set as copies: those by the feet in full, those across the room lightly. Returns near(feet);
+// without feet all are as from afar.
+const REACH = [2.4, 4.5, 7];                             // within the first a roundel is drawn in full, past the second lightly, past the third more so
+const PARTS = 24;                                   // sets round the room, so those behind one are not drawn
+const partOf = ({ elements: e }) => Math.floor(((Math.atan2(e[12], e[14]) + TAU) % TAU) / (TAU / PARTS)) % PARTS;
 function hung(groups, marks, material) {
-  const kinds = { near: roundelPiece('near'), far: roundelPiece('far'), high: roundelPiece('high'), small: roundelPiece('small') };
+  const kinds = Object.fromEntries(['near', 'far', 'high', 'small', 'light', 'lightsmall', 'lightest'].map((kind) => [kind, roundelPiece(kind)]));
   const sets = [];
   for (const into of ['wall', 'leaf']) {
     for (const far of ['far', 'high', 'small']) {
-      const list = marks.filter((m) => m.into === into && (m.high || 'far') === far);
-      if (!list.length) continue;
-      const mesh = (kind) => {
-        const g = new THREE.BufferGeometry();
-        for (const [name, attribute] of Object.entries(kinds[kind].attributes)) if (name !== 'pull') g.setAttribute(name, attribute);
-        g.setIndex(kinds[kind].index);
-        g.setAttribute('own', new THREE.InstancedBufferAttribute(new Float32Array(list.length * 4), 4).setUsage(THREE.DynamicDrawUsage));
-        const made = new THREE.InstancedMesh(g, material, list.length);
-        made.name = `tardis-shell-roundels-${into}-${kind}`;
-        made.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        made.frustumCulled = false;
-        groups[into].add(made);
-        return made;
-      };
-      for (const m of list) m.at = new THREE.Vector3().setFromMatrixPosition(m.matrix);
-      sets.push({ list, close: mesh('near'), away: mesh(far), said: null });
+      for (let part = 0; part < PARTS; part += 1) {
+        const list = marks.filter((m) => m.into === into && (m.high || 'far') === far && (into === 'leaf' ? 0 : partOf(m.matrix)) === part);
+        if (!list.length) continue;
+        const mesh = (kind) => {
+          const g = new THREE.BufferGeometry();
+          for (const [name, attribute] of Object.entries(kinds[kind].attributes)) if (name !== 'pull') g.setAttribute(name, attribute);
+          g.setIndex(kinds[kind].index);
+          g.setAttribute('own', new THREE.InstancedBufferAttribute(new Float32Array(list.length * 4), 4).setUsage(THREE.DynamicDrawUsage));
+          const made = new THREE.InstancedMesh(g, material, list.length);
+          made.name = `tardis-shell-roundels-${into}-${kind}`;
+          made.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          made.boundingSphere = new THREE.Sphere();
+          groups[into].add(made);
+          return made;
+        };
+        for (const m of list) m.at = new THREE.Vector3().setFromMatrixPosition(m.matrix);
+        sets.push({ list, drawn: [mesh('near'), mesh(far), ...(far === 'small' ? [mesh('lightsmall'), mesh('lightest')] : [mesh('light'), mesh('lightsmall')])], said: null });
+      }
     }
   }
-  let stood = null;
-  const near = (feet) => {
-    if (stood !== null && (feet ? stood && Math.hypot(feet.x - stood.x, feet.y - stood.y, feet.z - stood.z) < 0.4 : !stood)) return;
-    stood = feet ? { x: feet.x, y: feet.y, z: feet.z } : false;
+  return (feet, everything = false) => {
     for (const set of sets) {
-      const by = set.list.map((m) => !plain && !!feet && Math.hypot(m.at.x - feet.x, m.at.y - feet.y - 1.6, m.at.z - feet.z) < REACH);
-      const said = by.map(Number).join('');
+      const as = set.list.map((m) => {
+        if (everything) return 0;
+        const off = feet && !plain ? Math.hypot(m.at.x - feet.x, m.at.y - feet.y - 1.6, m.at.z - feet.z) * (m.at.y - feet.y > 2.6 ? 1.35 : 1) : Infinity;   // sooner overhead, out of arm's reach
+        return Math.min(set.drawn.length - 1, REACH.filter((reach) => off >= reach).length);
+      });
+      const said = as.join('');
       if (said === set.said) continue;
       set.said = said;
-      for (const [mesh, want] of [[set.close, true], [set.away, false]]) {
+      set.drawn.forEach((mesh, want) => {
         let n = 0;
         set.list.forEach((m, i) => {
-          if (by[i] !== want) return;
+          if (as[i] !== want) return;
           mesh.setMatrixAt(n, m.matrix);
           mesh.geometry.attributes.own.setXYZW(n, m.own, m.level, m.pan[0], m.pan[1]);
           n += 1;
         });
+        if (n) mesh.boundingSphere.setFromPoints(set.list.filter((m, i) => as[i] === want).map((m) => m.at)).radius += SIZE + 0.1;
         mesh.count = n;
         mesh.visible = n > 0;
         mesh.instanceMatrix.needsUpdate = true;
         mesh.geometry.attributes.own.needsUpdate = true;
-        mesh.boundingSphere = null;
-      }
+      });
     }
   };
-  near(null);
-  return near;
 }
 
 // What the hung cables are drawn in (room.js).

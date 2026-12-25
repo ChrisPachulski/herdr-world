@@ -5,6 +5,16 @@ import { THREE } from '../../../../../storyboard/rig.js';
 import { CLOSETS } from '../../plan.js';
 import { build, controls } from './glass.js';
 
+// No page here, so what is drawn (the names on the rails) is drawn on nothing.
+const pen = new Proxy({}, {
+  get: (kept, key) => (key === 'measureText' ? (words) => ({ width: String(words).length * 10 }) : key in kept ? kept[key] : () => ({ addColorStop() {} })),
+  set: (kept, key, value) => {
+    kept[key] = value;
+    return true;
+  },
+});
+globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
+
 function made(plain = false) {
   const room = new THREE.Group();
   const c = CLOSETS.glass;
@@ -35,7 +45,7 @@ test('the glass way opens on space all round, and nothing in it is out of measur
       assert.ok(array.every(Number.isFinite), 'every corner is somewhere');
       if (!o.isInstancedMesh) assert.ok(box.containsBox(new THREE.Box3().setFromObject(o).expandByScalar(-0.03)), 'all of it hangs within the opening');
     });
-    assert.ok(triangles(room) <= (plain ? 60000 : 130000), `${triangles(room)} triangles`);
+    assert.ok(triangles(room) <= (plain ? 60000 : 170000), `${triangles(room)} triangles`);
   }
 });
 

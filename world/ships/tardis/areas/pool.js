@@ -10,7 +10,7 @@
 // light off it plays harder over the tiles.
 import { THREE, std, basic, canvasTex, sign, glow, text, fitFont } from '../../../../storyboard/rig.js';
 import { TAU, FACE, heap, gallifreyan } from '../kit.js';
-import { LEVEL, POOL, DOORWAYS, BATH, BOARD, MOUNT, GROTTO, bathY, tollAt } from '../plan.js';
+import { LEVEL, POOL, DOORWAYS, BATH, BOARD, MOUNT, GROTTO, LOUNGERS, CHEST, bathY, tollAt } from '../plan.js';
 import { createWater } from './water.js';
 import * as depths from './depths.js';
 import { dice, arched, PASS } from './library.js';
@@ -19,6 +19,7 @@ import { relief } from '../../../../storyboard/shipkit.js';
 import { loadProp, placed } from '../props/props.js';
 import { openOnSpace, SPACE_LOOK } from '../openspace.js';
 import { shine } from '../self.js';
+import * as trim from './pool-trim.js';
 
 const [CX, CZ] = POOL.at;
 const X0 = CX - POOL.half[0];                       // the west end
@@ -56,14 +57,9 @@ const sides = (...kept) => {
   box.setIndex(kept.flatMap((k) => all.slice(k * 6, k * 6 + 6)));
   return box;
 };
-const SLAB = sides(0, 1, 2, 3, 4);                  // against a wall
-const SHAFT = sides(0, 1, 4);                       // and running from the floor up
-const RAIL = sides(2, 3, 4);                        // and running the wall's whole length
 const HUNG = sides(0, 1, 3);                        // seen from below
 const BEAM = sides(3, 4, 5);                        // seen from below, along the hall
 const HEAD = sides(0, 1, 3, 4);                     // a capital's step
-const FOOT = sides(0, 1, 2, 4);                     // a base's step
-const ARM = sides(0, 1, 2, 3);                      // out from a wall, its ends hidden
 const vault = (z) => SPRING + Math.sqrt(Math.max(0, BEND * BEND - (z - CZ) ** 2)) - (BEND - RISE);
 
 
@@ -186,86 +182,6 @@ function drawCoffers(pen, w, h) {
     drawCoffer(pen, w / 2, h / 2, writing);
     pen.restore();
   });
-}
-
-// An opal globe lit from within: white-hot low in its middle over the lamp, amber round its rim.
-function drawGlobe(pen, w, h) {
-  pen.clearRect(0, 0, w, h);
-  const r = w / 2;
-  const light = pen.createRadialGradient(r, r * 1.15, 0, r, r, r);
-  light.addColorStop(0, '#FFFFFF');
-  light.addColorStop(0.45, '#FFF2D0');
-  light.addColorStop(0.8, '#FFD690');
-  light.addColorStop(1, '#D8914A');
-  pen.fillStyle = light;
-  pen.beginPath();
-  pen.arc(r, r, r - 1, 0, TAU);
-  pen.fill();
-}
-
-// Peacock scales in mosaic, for the blind arches: overlapping fans of turquoise and deep blue, each
-// ringed in gold with an amber eye at its foot.
-function drawScales(pen, w, h) {
-  const rand = dice(61);
-  const r = w / 6;
-  pen.fillStyle = '#0E3A48';
-  pen.fillRect(0, 0, w, h);
-  for (let row = -1; row <= Math.ceil(h / (r * 0.75)) + 1; row += 1) {
-    for (let c = -1; c <= 3; c += 1) {
-      const x = (c + (row % 2 ? 0.5 : 0)) * 2 * r;
-      const y = row * r * 0.75;
-      const tone = rand();
-      for (const [size, ink] of [[1, '#E2B65A'], [0.93, '#0C3040'], [0.88, tone < 0.5 ? '#1F8E92' : '#1A7688'], [0.68, '#58C0B4'], [0.56, '#145468'], [0.36, '#E0A040'], [0.24, '#0E2C58']]) {
-        pen.fillStyle = ink;
-        pen.beginPath();
-        pen.arc(x, y + (1 - size) * r * 0.8, r * size, 0, TAU);
-        pen.fill();
-      }
-    }
-  }
-  // Cut into tesserae.
-  pen.strokeStyle = 'rgba(4,16,22,0.35)';
-  pen.lineWidth = 1;
-  for (let k = 0; k <= 48; k += 1) {
-    pen.beginPath();
-    pen.moveTo((k / 48) * w, 0);
-    pen.lineTo((k / 48) * w, h);
-    pen.moveTo(0, (k / 48) * w);
-    pen.lineTo(w, (k / 48) * w);
-    pen.stroke();
-  }
-}
-
-// A pilaster's shaft: cream marble, veined, cut with five flutes down its length. `deep` draws the
-// same flutes as a height, for its relief.
-function drawShaft(deep) {
-  return (pen, w, h) => {
-    pen.fillStyle = deep ? 'rgb(190,190,190)' : '#F2ECDF';
-    pen.fillRect(0, 0, w, h);
-    const rand = dice(67);
-    if (!deep) {
-      for (let k = 0; k < 26; k += 1) {
-        let x = rand() * w;
-        let y = rand() * h;
-        pen.strokeStyle = `rgba(${rand() < 0.6 ? '150,122,92' : '120,132,128'},${(0.12 + rand() * 0.22).toFixed(2)})`;
-        pen.lineWidth = 0.6 + rand() * 1.8;
-        pen.beginPath();
-        pen.moveTo(x, y);
-        for (let i = 0; i < 9; i += 1) { x += (rand() - 0.5) * w * 0.3; y += h * 0.022; pen.lineTo(x, y); }
-        pen.stroke();
-      }
-    }
-    const pitch = (w * 0.84) / 5;
-    for (let k = 0; k < 5; k += 1) {
-      const x = w * 0.08 + pitch * (k + 0.14);
-      const wide = pitch * 0.72;
-      const cut = pen.createLinearGradient(x, 0, x + wide, 0);
-      const inks = deep ? ['rgb(150,150,150)', 'rgb(60,60,60)', 'rgb(150,150,150)'] : ['rgba(74,48,26,0.62)', 'rgba(120,88,56,0.22)', 'rgba(255,250,236,0.5)'];
-      inks.forEach((ink, i) => cut.addColorStop(i / 2, ink));
-      pen.fillStyle = cut;
-      pen.fillRect(x, h * 0.085, wide, h * 0.85);
-    }
-  };
 }
 
 // The height of square tiles `across` to the picture as a normal map: each a low pillow tipped a
@@ -462,97 +378,6 @@ function drawCoping(pen, w, h) {
   pen.fillRect(0, 0, 4, h);
 }
 
-// A strip of the console room's roundels, small, in amber tile.
-function drawFrieze(pen, w, h) {
-  pen.fillStyle = '#E8DCC0';
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#1E5A50';
-  pen.fillRect(0, 0, w, h * 0.1);
-  pen.fillRect(0, h * 0.9, w, h * 0.1);
-  const count = Math.round(w / h);
-  for (let k = 0; k < count; k += 1) {
-    const x = (k + 0.5) * (w / count);
-    const lit = pen.createRadialGradient(x - h * 0.06, h / 2 - h * 0.06, 0, x, h / 2, h * 0.3);
-    lit.addColorStop(0, '#FAD088');
-    lit.addColorStop(0.5, '#E09A48');
-    lit.addColorStop(1, '#A0622A');
-    pen.fillStyle = lit;
-    pen.beginPath();
-    pen.arc(x, h / 2, h * 0.3, 0, TAU);
-    pen.fill();
-    pen.strokeStyle = '#F0C468';                    // a gold ring round each (the target)
-    pen.lineWidth = h * 0.08;
-    pen.stroke();
-    pen.strokeStyle = '#5A3410';
-    pen.lineWidth = h * 0.02;
-    pen.beginPath();
-    pen.arc(x, h / 2, h * 0.36, 0, TAU);
-    pen.stroke();
-  }
-}
-
-// The Seal of Rassilon's country in mosaic: a gold Gallifreyan seal on deep blue tesserae inside a
-// ring of amber.
-function drawSeal(pen, w, h) {
-  const rand = dice(31);
-  const r = w / 2;
-  pen.fillStyle = '#0C2A54';
-  pen.beginPath();
-  pen.arc(r, r, r, 0, TAU);
-  pen.fill();
-  pen.save();
-  pen.beginPath();
-  pen.arc(r, r, r * 0.86, 0, TAU);
-  pen.clip();
-  const s = w / 48;
-  for (let y = 0; y < w; y += s) {
-    for (let x = 0; x < w; x += s) {
-      const v = Math.floor(rand() * 18);
-      const near = 1 - Math.min(1, Math.hypot(x - r, y - r) / (r * 0.9));   // lighter toward the middle
-      pen.fillStyle = `rgb(${Math.round(14 + v + near * 14)}, ${Math.round(52 + v + near * 52)}, ${Math.round(104 + v * 2 + near * 50)})`;
-      pen.fillRect(x + 1, y + 1, s - 2, s - 2);
-    }
-  }
-  gallifreyan(pen, r, r, r * 0.74, '#E8C060', 7);
-  pen.restore();
-  pen.strokeStyle = '#C88A3A';
-  pen.lineWidth = r * 0.1;
-  pen.beginPath();
-  pen.arc(r, r, r * 0.92, 0, TAU);
-  pen.stroke();
-  pen.strokeStyle = '#6E4216';
-  pen.lineWidth = r * 0.015;
-  for (const k of [0.86, 0.98]) {
-    pen.beginPath();
-    pen.arc(r, r, r * k, 0, TAU);
-    pen.stroke();
-  }
-}
-
-// A clock face with Roman numerals.
-function drawClock(pen, w, h) {
-  const r = w / 2;
-  pen.fillStyle = '#F2ECDC';
-  pen.beginPath();
-  pen.arc(r, r, r, 0, TAU);
-  pen.fill();
-  pen.strokeStyle = '#2A1A0C';
-  pen.lineWidth = r * 0.02;
-  pen.beginPath();
-  pen.arc(r, r, r * 0.92, 0, TAU);
-  pen.stroke();
-  const numerals = ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
-  numerals.forEach((word, k) => {
-    const a = (k / 12) * TAU;
-    text(pen, word, r + Math.sin(a) * r * 0.74, r - Math.cos(a) * r * 0.74 + r * 0.06, { font: `600 ${Math.round(r * 0.16)}px ${FACE}`, color: '#2A1A0C', align: 'center' });
-  });
-  for (let k = 0; k < 60; k += 1) {
-    const a = (k / 60) * TAU;
-    pen.fillStyle = '#2A1A0C';
-    pen.fillRect(r + Math.sin(a) * r * 0.88 - 1, r - Math.cos(a) * r * 0.88 - 1, k % 5 ? 2 : 4, k % 5 ? 2 : 4);
-  }
-}
-
 // A brass plate with engraved words.
 function plate(words) {
   return (pen, w, h) => {
@@ -667,33 +492,6 @@ function face(a, b, c, d, per = 1) {
 function metres(geometry, per) {
   const uv = geometry.attributes.uv;
   for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) / per, uv.getY(i) / per);
-  return geometry;
-}
-
-// A moulding round a blind arch, up one side, over its round head and down the other, from `a` to
-// `b` outside its opening and standing `proud` of the wall: two faces to a roll, lit as one round.
-function archMoulding(a, b, proud) {
-  const line = [[-1, 0, 0]];
-  for (let k = 0; k <= 8; k += 1) line.push([-Math.cos((k / 8) * Math.PI), Math.sin((k / 8) * Math.PI), NICHE.spring]);
-  line.push([1, 0, 0]);
-  const position = [];
-  const normal = [];
-  const uv = [];
-  const index = [];
-  line.forEach(([c, s, y], i) => {
-    [[a, 0, -0.9], [(a + b) / 2, proud, 0], [b, 0, 0.9]].forEach(([off, z, tilt], j) => {
-      const r = NICHE.half + off;
-      position.push(c * r, y + s * r, z);
-      normal.push(c * tilt, s * tilt, Math.sqrt(1 - tilt * tilt));
-      uv.push(j / 2, i);
-    });
-    if (i) for (const j of [0, 1]) index.push(3 * i - 3 + j, 3 * i + j, 3 * i + j + 1, 3 * i - 3 + j, 3 * i + j + 1, 3 * i - 2 + j);
-  });
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
   return geometry;
 }
 
@@ -849,8 +647,19 @@ function hall(room, pile, glare, m, sky) {
   }
   pile.put(m.reveal, new THREE.CylinderGeometry(PASS.half, PASS.half, -GAP, 16, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2), [ARCH[0], LEVEL + PASS.spring, (pass[0] + pass[1]) / 2]);
   pile.put(m.deck, new THREE.PlaneGeometry(PASS.half * 2, -GAP).rotateX(-Math.PI / 2), [ARCH[0], LEVEL + 0.004, (pass[0] + pass[1]) / 2]);
-  for (const side of [-1, 1]) pile.put(m.stone, CUBE, [ARCH[0] + side * (PASS.half + 0.12), LEVEL + PASS.spring / 2, Z1 - 0.05], [0, 0, 0], [0.24, PASS.spring, 0.1]);
-  pile.put(m.stone, new THREE.TorusGeometry(PASS.half + 0.12, 0.12, 4, 18, Math.PI), [ARCH[0], LEVEL + PASS.spring, Z1 - 0.05]);
+  // Its jambs of long and short stones, an impost on each, and over them a ring of voussoirs with a shell on the key.
+  for (const side of [-1, 1]) {
+    const tall = PASS.spring - 0.09;
+    for (let k = 0; k < 5; k += 1) {
+      const wide = k % 2 ? 0.25 : 0.32;
+      pile.put(m.marble, trim.block(wide, tall / 5 - 0.008, k % 2 ? 0.105 : 0.115, 0.012, k + side * 3), [ARCH[0] + side * (PASS.half + wide / 2 - 0.004), LEVEL + (k + 0.5) * (tall / 5), Z1 - 0.052]);
+    }
+    pile.put(m.marble, trim.wrapped([[0, 0], [0.012, 0.004], [0.016, 0.02], [0.034, 0.042], [0.040, 0.05], [0.040, 0.082], [-0.1, 0.084]], 0.31, 0.10), [ARCH[0] + side * (PASS.half + 0.151), LEVEL + tall, Z1], [0, Math.PI, 0]);
+  }
+  trim.voussoirs(PASS.half, 0.21, 0.105, 19, (stone, key) => {
+    pile.put(m.marble, stone, [ARCH[0], LEVEL + PASS.spring, Z1], [0, Math.PI, 0]);
+    if (key) pile.put(m.polished, trim.shell(0.16, plain), [ARCH[0], LEVEL + PASS.spring + PASS.half + 0.045, Z1 - key[1]], [0, Math.PI, 0]);
+  });
   // The deck round the water, its border of blue, and the stone lip at the water's edge.
   const deck = new THREE.Shape();
   deck.moveTo(X0, -Z0);
@@ -898,6 +707,8 @@ function hall(room, pile, glare, m, sky) {
   };
   band(LIP, LIP, LEVEL + 0.0405, m.coping, 0.6);
   band(LIP + 0.25, 0.25, LEVEL + 0.006, m.mosaic, 0.25);
+  // And beyond that the drain the splashes run to, a slotted strip of brass.
+  band(LIP + 0.336, 0.07, LEVEL + 0.0075, m.grate, 0.5);
   // The coping's rounded nose along its deck side, lit along its top.
   for (const [a, b] of [[[WATER.x0 - LIP, WATER.z1 + LIP], [WATER.x1 + LIP, WATER.z1 + LIP]], [[WATER.x1 + LIP, WATER.z0 - LIP], [WATER.x0 - LIP, WATER.z0 - LIP]], [[WATER.x0 - LIP, WATER.z0 - LIP], [WATER.x0 - LIP, WATER.z1 + LIP]], [[WATER.x1 + LIP, WATER.z1 + LIP], [WATER.x1 + LIP, WATER.z0 - LIP]]]) {
     strut(pile, m.nose, [a[0], LEVEL + 0.026, a[1]], [b[0], LEVEL + 0.026, b[1]], 0.024, 0.024, POST);
@@ -905,8 +716,10 @@ function hall(room, pile, glare, m, sky) {
   for (const [a, b] of [[[WATER.x0, WATER.z1], [WATER.x1, WATER.z1]], [[WATER.x1, WATER.z0], [WATER.x0, WATER.z0]], [[WATER.x0, WATER.z0], [WATER.x0, WATER.z1]], [[WATER.x1, WATER.z1], [WATER.x1, WATER.z0]]]) {
     strut(pile, m.stone, [a[0], LEVEL - 0.01, a[1]], [b[0], LEVEL - 0.01, b[1]], 0.05, 0.05, POST);
   }
-  // Bands of tile round the walls: green at the foot, the roundel frieze at the dado, green
+  // Bands of tile round the walls: green at the foot, the frieze of glass at the dado, green
   // again under the vault.
+  const lot = dice(1605);
+  const BOSSES = Array.from({ length: 8 }, (_, k) => trim.boss(k, plain));
   for (const run of [north, south, east, west]) {
     const t = [run.n[1], -run.n[0]];
     const turn = [0, Math.atan2(run.n[0], run.n[1]), 0];
@@ -914,33 +727,51 @@ function hall(room, pile, glare, m, sky) {
     for (const [a, b] of pieces) {
       const mid = (a + b) / 2;
       const at = (off, y) => [run.at[0] + t[0] * mid + run.n[0] * off, y, run.at[1] + t[1] * mid + run.n[1] * off];
-      pile.put(m.green, RAIL, at(0.02, LEVEL + 0.1), turn, [b - a, 0.2, 0.04]);
-      const frieze = new THREE.PlaneGeometry(b - a, 0.28);
-      const uv = frieze.attributes.uv;
-      for (let i = 0; i < uv.count; i += 1) uv.setX(i, uv.getX(i) * ((b - a) / 0.28) / 8);
-      pile.put(m.frieze, frieze, at(0.012, LEVEL + 1.35), turn);
+      pile.put(m.green, trim.moulding(trim.SKIRT, b - a), at(0, LEVEL), turn);
       // A wainscot of sea-green glazed bricks from the skirting to the frieze, gilt mouldings over
-      // the skirting and along both edges of the frieze, and another under the cornice.
+      // the skirting and along both edges of the frieze, and a cornice under the vault.
       const dado = new THREE.PlaneGeometry(b - a, 1.01);
       const over = dado.attributes.uv;
       for (let i = 0; i < over.count; i += 1) over.setX(i, over.getX(i) * (b - a));
       pile.put(m.dado, dado, at(0.006, LEVEL + 0.705), turn);
-      for (const [y, high, deep] of [[0.212, 0.024, 0.055], [1.2, 0.03, 0.05], [1.5, 0.03, 0.05], [SPRING - LEVEL - CORNICE_BAND - 0.012, 0.024, 0.07]]) pile.put(m.polished, RAIL, at(deep / 2, LEVEL + y), turn, [b - a, high, deep]);
-      pile.put(m.cornice, RAIL, at(0.03, SPRING - CORNICE_BAND / 2), turn, [b - a, CORNICE_BAND, 0.06]);   // a thin dark line over the capitals (the target)
+      for (const y of [0.198, 1.185, 1.485]) pile.put(m.polished, trim.moulding(trim.BEAD, b - a), at(0.004, LEVEL + y), turn);
+      pile.put(m.cornice, trim.moulding(trim.CORNICE, b - a), at(0, SPRING - 0.161), turn);
+      pile.put(m.polished, trim.moulding(trim.BEAD.map(([o, y]) => [o * 0.6, y * 0.7]), b - a), at(0.002, SPRING - 0.185), turn);
+      // The frieze: cream faience between the pilasters, and along it bosses of amber glass, no two neighbours poured alike.
+      const posts = run === north || run === south ? RIBS.map((x) => Math.abs(x - run.at[0])).filter((u) => run !== south || Math.abs(u - (CX - X0)) > 0.1).map((u) => [u - 0.2, u + 0.2]) : [];
+      if (run === south) posts.push([CX - X0 - 0.93, CX - X0 + 0.93]);          // the seal's foot
+      let from = a;
+      for (const [p, q] of [...posts.filter(([p, q]) => q > a && p < b).sort((s, t2) => s[0] - t2[0]), [b, b]]) {
+        const [s, e] = [from, Math.min(p, b)];
+        from = Math.max(from, q);
+        if (e - s < 0.1) continue;
+        const count = Math.max(1, Math.round((e - s) / 0.42));
+        const step = (e - s) / count;
+        const spot = (u, y, off) => [run.at[0] + t[0] * u + run.n[0] * off, y, run.at[1] + t[1] * u + run.n[1] * off];
+        const frieze = new THREE.PlaneGeometry(e - s, 0.28);
+        const uv = frieze.attributes.uv;
+        for (let i = 0; i < uv.count; i += 1) uv.setX(i, (uv.getX(i) * count) / 5);
+        pile.put(m.frieze, frieze, spot((s + e) / 2, LEVEL + 1.35, 0.012), turn);
+        for (let k = 0; k < count; k += 1) {
+          const { glass, ring } = BOSSES[Math.floor(lot() * 8)];
+          const at2 = spot(s + (k + 0.5) * step, LEVEL + 1.35, 0.012);
+          pile.put(m.amber, glass, at2, [turn[0], turn[1], turn[2]]);
+          pile.put(m.polished, ring, at2, turn);
+        }
+      }
     }
   }
-  // Blind arches along the walls, one to a bay and four to an end: peacock mosaic over a stone sill,
-  // in a gilt moulding.
+  // Blind arches along the walls, one to a bay and four to an end: in each its own picture of the sea in small tesserae,
+  // deep in a gilt moulding, a shell at its crown, over a moulded sill on two brackets.
+  let picture = 0;
+  const FRAME = [[-0.014, 0.012], [-0.012, 0.060], [-0.002, 0.070], [0.012, 0.066], [0.022, 0.054], [0.034, 0.052], [0.052, 0.070], [0.074, 0.082], [0.096, 0.074], [0.110, 0.050], [0.114, 0.012]];
   const niche = (at, turn) => {
-    const panel = new THREE.Shape();
-    panel.moveTo(-NICHE.half, 0);
-    panel.lineTo(NICHE.half, 0);
-    panel.lineTo(NICHE.half, NICHE.spring);
-    panel.absarc(0, NICHE.spring, NICHE.half, 0, Math.PI, false);
-    panel.closePath();
-    pile.put(m.scales, metres(new THREE.ShapeGeometry(panel, 8), 1.2), at(0, NICHE.sill, 0.03), turn);
-    pile.put(m.polished, archMoulding(0, 0.11, 0.075), at(0, NICHE.sill, 0.01), turn);
-    pile.put(m.pilaster, SLAB, at(0, NICHE.sill - 0.03, 0.07), turn, [NICHE.half * 2 + 0.36, 0.07, 0.14]);
+    pile.put(m.pictures, trim.panel(ORDER[picture], NICHE.half, NICHE.spring), at(0, NICHE.sill, 0.014), turn);
+    picture += 1;
+    pile.put(m.polished, trim.hoop(plain ? [FRAME[0], FRAME[2], FRAME[7], FRAME[10]] : FRAME, NICHE.half, NICHE.spring, plain), at(0, NICHE.sill, 0), turn);
+    pile.put(m.polished, trim.shell(0.17, plain), at(0, NICHE.sill + NICHE.spring + NICHE.half + 0.015, 0.045), turn);
+    pile.put(m.marble, trim.wrapped([[-0.05, -0.012], [0.0, -0.008], [0.004, 0.006], [0.026, 0.018], [0.034, 0.026], [0.034, 0.052], [0.026, 0.060], [-0.12, 0.062]], NICHE.half * 2 + 0.28, 0.115), at(0, NICHE.sill - 0.06, 0), turn);
+    for (const s of [-1, 1]) pile.put(m.marble, trim.wrapped([[-0.05, 0], [-0.03, 0.01], [-0.026, 0.03], [-0.004, 0.06], [0, 0.075], [0, 0.09]], 0.11, 0.09), at(s * 0.5, NICHE.sill - 0.158, 0), turn);
   };
   for (let k = 0; k < RIBS.length - 1; k += 1) {
     const x = (RIBS[k] + RIBS[k + 1]) / 2;
@@ -986,21 +817,18 @@ function hall(room, pile, glare, m, sky) {
         continue;
       }
       const turn = [0, n > 0 ? 0 : Math.PI, 0];
-      // Fluted down its face, a gilt collar at the head and the foot of the flutes, and on it an opal
-      // globe in a brass cup.
-      for (const y of [LEVEL + 0.3, SPRING - 0.3]) pile.put(m.polished, SLAB, [x, y, z + n * 0.105], turn, [0.4, 0.05, 0.21]);
-      pile.put(m.polished, new THREE.CylinderGeometry(0.1, 0.03, 0.1, 7, 1, true), [x, LEVEL + GLOBE.high - 0.12, z + n * GLOBE.out]);
-      pile.put(m.polished, ARM, [x, LEVEL + GLOBE.high - 0.15, z + n * (GLOBE.out / 2 + 0.06)], [0, 0, 0], [0.035, 0.035, GLOBE.out - 0.1]);
-      const globe = new THREE.Sprite(m.opal);        // a ball looks the same from everywhere, so it is drawn round toward the eye
-      globe.scale.setScalar(GLOBE.r * 2);
-      globe.position.set(x, LEVEL + GLOBE.high, z + n * GLOBE.out);
-      room.add(globe);
-      // A cream pilaster 36 cm wide, its capital and its base each moulded in two steps (the target).
-      pile.put(m.fluted, SHAFT, [x, (LEVEL + SPRING) / 2, z + n * 0.08], turn, [0.36, SPRING - LEVEL, 0.16]);
-      for (const [y, w, d] of [[SPRING - 0.035, 0.52, 0.27], [SPRING - 0.1, 0.44, 0.22], [LEVEL + 0.05, 0.52, 0.27], [LEVEL + 0.16, 0.44, 0.22]]) {
-        const tall = y > SPRING - 0.05 || y < LEVEL + 0.06 ? 0.07 : 0.06;
-        pile.put(m.pilaster, y < SPRING - 1 ? FOOT : HEAD, [x, y, z + n * d / 2], turn, [w, y < LEVEL + 0.1 ? 0.1 : y < LEVEL + 0.2 ? 0.12 : tall, d]);
-      }
+      // A pilaster 36 cm wide of cream marble, its flutes cut in it, on an attic base, under a capital with a shell on its
+      // neck; a gilt collar at the head and the foot of the flutes, and on it an opal globe in a brass cup.
+      const own = (material, geometry, at = [0, 0, 0], way = [0, 0, 0]) => { const g = geometry.clone().applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...way)).setPosition(...at)); pile.put(material, g, [x, LEVEL, z], turn); };
+      const top = SPRING - LEVEL;
+      const [shaft, hollows] = trim.fluted(0.36, 0.16, 0.28, top - 0.33, plain);
+      own(m.marble, shaft);
+      own(m.hollow, hollows);
+      own(m.marble, trim.wrapped(trim.PLINTH, 0.36, 0.16), [0, 0, 0]);
+      own(m.marble, trim.wrapped(trim.HEAD, 0.36, 0.16), [0, top - 0.342, 0]);
+      for (const y of [0.296, top - 0.352]) own(m.polished, trim.wrapped([[0, 0], [0.009, 0.002], [0.014, 0.010], [0.009, 0.018], [0, 0.02]], 0.36, 0.16), [0, y, 0]);
+      own(m.polished, trim.shell(0.125, plain), [0, top - 0.296, 0.162]);
+      trim.lamp(own, m.polished, m.opal, { d: 0.16, high: GLOBE.high, out: GLOBE.out, r: GLOBE.r }, plain);
     }
   }
   // The opening: a gilt roll along its sides, two fine bars its whole length and one across each bay
@@ -1141,26 +969,24 @@ void main() {
 // stand, and bounces when clicked.
 function springboard(room, pile, m) {
   const base = [WATER.x1 + 2.3, POOL.water.at[1]];
-  const y = BOARD.top - 0.04;
-  const plinth = new THREE.CylinderGeometry(Math.SQRT1_2, Math.SQRT1_2 * 1.25, 1, 4, 1).rotateY(Math.PI / 4);
-  pile.put(m.stone, plinth, [base[0], LEVEL + 0.25, base[1]], [0, 0, 0], [0.5, 0.5, 0.72]);
-  pile.put(m.brass, CUBE, [base[0], LEVEL + 0.51, base[1]], [0, 0, 0], [0.56, 0.03, 0.76]);
-  for (const side of [-1, 1]) pile.put(m.green, CUBE, [base[0] - 1.1, LEVEL + 0.22, base[1] + side * 0.27], [0, 0, side * 0.12], [0.06, 0.46, 0.06]);
-  pile.put(m.green, CUBE, [base[0] - 1.1, LEVEL + 0.02, base[1]], [0, 0, 0], [0.4, 0.04, 0.62]);
-  pile.put(m.brass, POST.clone().rotateX(Math.PI / 2), [base[0] - 1.1, LEVEL + 0.47, base[1]], [0, 0, 0], [0.06, 0.06, 0.62]);
-  // The handrails' posts stand forward of the step up, so it is climbed clear of them.
-  for (const side of [-1, 1]) strut(pile, m.polished, [base[0] - 0.6, LEVEL, base[1] + side * 0.45], [base[0] - 0.6, LEVEL + 1.0, base[1] + side * 0.32], 0.03, 0.03, POST);
-  for (const side of [-1, 1]) strut(pile, m.polished, [base[0] - 0.6, LEVEL + 1.0, base[1] + side * 0.32], [base[0] - 1.8, LEVEL + 0.95, base[1] + side * 0.3], 0.03, 0.03, POST);
-  pile.put(m.stone, CUBE, [MOUNT.at[0], LEVEL + 0.14, MOUNT.at[1]], [0, 0, 0], [MOUNT.half[0] * 2, 0.28, MOUNT.half[1] * 2]);
-  pile.put(m.mat, CUBE, [MOUNT.at[0], LEVEL + 0.283, MOUNT.at[1]], [0, 0, 0], [MOUNT.half[0] * 2 - 0.06, 0.006, MOUNT.half[1] * 2 - 0.06]);
+  const y = BOARD.top - 0.036;
+  // The block its back end is hinged to: marble, eased, a brass plate and two straps on it.
+  pile.put(m.marble, trim.block(0.50, 0.42, 0.62, 0.016, 2), [base[0], LEVEL + 0.25, base[1]]);
+  pile.put(m.marble, trim.block(0.60, 0.075, 0.74, 0.014, 5), [base[0], LEVEL + 0.0385, base[1]]);
+  pile.put(m.polished, trim.block(0.46, 0.022, 0.58, 0.005, 1), [base[0], LEVEL + 0.471, base[1]]);
+  for (const side of [-1, 1]) pile.put(m.polished, trim.bar([[0, 0, -0.28], [0, 0, 0.28]], 0.017, 1, plain ? 6 : 14), [base[0] + 0.05 + side * 0.09, LEVEL + 0.495, base[1]]);
+  const near = (material, geometry, [px, py, pz] = [0, 0, 0], turn = [0, 0, 0]) => pile.put(material, geometry, [BOARD.back + px, LEVEL + py, base[1] + pz], turn);
+  trim.boardStand(near, m, { roller: base[0] - 1.1 - BOARD.back, top: BOARD.top - 0.078 - LEVEL, half: BOARD.half, rail: [base[0] - 0.6 - BOARD.back, base[0] - 1.72 - BOARD.back] }, plain);
+  // The step up onto it: a block of marble with a nosing of brass, small tiles let into its tread.
+  pile.put(m.marble, trim.block(MOUNT.half[0] * 2, 0.285, MOUNT.half[1] * 2, 0.014, 8), [MOUNT.at[0], LEVEL + 0.1425, MOUNT.at[1]]);
+  pile.put(m.polished, trim.block(MOUNT.half[0] * 2 - 0.05, 0.010, MOUNT.half[1] * 2 - 0.05, 0.003, 8), [MOUNT.at[0], LEVEL + 0.2855, MOUNT.at[1]]);
+  pile.put(m.mosaic, new THREE.PlaneGeometry(MOUNT.half[0] * 2 - 0.08, MOUNT.half[1] * 2 - 0.08).rotateX(-Math.PI / 2), [MOUNT.at[0], LEVEL + 0.2915, MOUNT.at[1]]);
   const board = new THREE.Group();
   board.name = 'tardis-pool-board';
   board.position.set(BOARD.back, y, base[1]);
   room.add(board);
   const plank = heap(board);
-  plank.put(m.board, CUBE, [-1.7, 0, 0], [0, 0, 0], [3.4, 0.07, 0.52]);
-  plank.put(m.mat, CUBE, [-1.95, 0.037, 0], [0, 0, 0], [2.6, 0.005, 0.46]);
-  plank.put(m.brass, CUBE, [-3.38, 0, 0], [0, 0, 0], [0.04, 0.08, 0.54]);
+  trim.plank((material, geometry, at = [0, 0, 0], turn = [0, 0, 0]) => plank.put(material, geometry, at, turn), m, 3.4, BOARD.half, plain);
   plank.done();
   return board;
 }
@@ -1168,28 +994,30 @@ function springboard(room, pile, m) {
 // Along the walls: a bench under the mosaic with towels on it, a palm in each corner, a life ring
 // and a clock on the west wall, and a name over the arch back to the library.
 function fittings(room, pile, m, stands) {
-  const seal = new THREE.Mesh(new THREE.CircleGeometry(1.2, 48), new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, drawSeal), roughness: 0.35, metalness: 0.1, emissive: '#FFFFFF', emissiveIntensity: 0.4 }));
+  const seal = new THREE.Mesh(new THREE.CircleGeometry(1.18, 64), new THREE.MeshStandardMaterial({ map: canvasTex(plain ? 512 : 1280, plain ? 512 : 1280, trim.drawSealGround), roughness: 0.35, metalness: 0.1, emissive: '#FFFFFF', emissiveIntensity: 0.4 }));
   seal.material.emissiveMap = seal.material.map;
-  seal.position.set(CX, LEVEL + 2.2, Z0 + 0.075);     // proud of the frieze's mouldings
+  seal.position.set(CX, LEVEL + 2.2, Z0 + 0.05);     // proud of the frieze's mouldings
   room.add(seal);
-  // Its frame: a gilt ring, and inside it a stud at every twelfth of the turn.
-  pile.put(m.polished, new THREE.TorusGeometry(1.2, 0.07, 4, 40), [CX, LEVEL + 2.2, Z0 + 0.08]);
-  for (let k = 0; k < 12; k += 1) pile.put(m.gilt, new THREE.OctahedronGeometry(0.05), [CX + Math.cos((k / 12) * TAU) * 1.115, LEVEL + 2.2 + Math.sin((k / 12) * TAU) * 1.115, Z0 + 0.075]);
-  // The bench, slatted, on iron legs: the room's own at the lowest graphics level, above it a
-  // stand-in for the modelled bench (furnish()).
-  const seat = stands.bench?.pile ?? pile;
-  const bench = [CX, Z0 + 0.3];
-  for (let k = 0; k < 4; k += 1) seat.put(m.board, CUBE, [bench[0], LEVEL + 0.45, bench[1] - 0.12 + k * 0.09], [0, 0, 0], [3.2, 0.035, 0.07]);
-  for (let k = 0; k < 2; k += 1) seat.put(m.board, CUBE, [bench[0], LEVEL + 0.65 + k * 0.14, Z0 + 0.09], [-0.12, 0, 0], [3.2, 0.09, 0.03]);
-  for (const dx of [-1.4, 0, 1.4]) {
-    seat.put(m.iron, CUBE, [bench[0] + dx, LEVEL + 0.22, bench[1]], [0, 0, 0], [0.05, 0.44, 0.34]);
-    seat.put(m.iron, CUBE, [bench[0] + dx, LEVEL + 0.65, Z0 + 0.07], [0, 0, 0], [0.05, 0.5, 0.04]);
-  }
-  for (const [dx, count] of [[-1.15, 3], [1.2, 2]]) {
-    for (let k = 0; k < count; k += 1) {
-      seat.put(k % 2 ? m.towelBlue : m.towel, CUBE, [bench[0] + dx + k * 0.02, LEVEL + 0.5 + k * 0.07, bench[1] + 0.02], [0, 0.05 * k, 0], [0.45, 0.07, 0.32]);
-    }
-  }
+  // Its writing and its frame, in the round.
+  trim.sealWork((material, geometry, at, turn = [0, 0, 0]) => pile.put(material, geometry, [CX + at0(at)[0], LEVEL + 2.2 + at0(at)[1], Z0 + 0.05 + at0(at)[2]], turn), m.polished, m.polished, 1.2, plain);
+  function at0(at) { return at ?? [0, 0, 0]; }
+  // The bench under it, and on it what two people left: towels folded at either end, one thrown over the back.
+  const seat = new THREE.Group();
+  seat.name = 'tardis-pool-bench';
+  room.add(seat);
+  const joinery = heap(seat);
+  trim.bench((material, geometry, at, turn) => joinery.put(material, geometry, [CX + at0(at)[0], LEVEL + at0(at)[1], Z0 + at0(at)[2]], turn), m, plain);
+  joinery.done();
+  pile.put(m.towelA, trim.folded(0.44, 0.30, 0.088, 1), [CX - 1.12, LEVEL + 0.534, Z0 + 0.43], [0, 0.07, 0]);
+  pile.put(m.towelB, trim.folded(0.40, 0.27, 0.072, 2), [CX - 1.10, LEVEL + 0.622, Z0 + 0.42], [0, -0.10, 0]);
+  pile.put(m.towelC, trim.folded(0.46, 0.30, 0.095, 3), [CX + 1.08, LEVEL + 0.534, Z0 + 0.44], [0, -0.05, 0]);
+  pile.put(m.towelB, trim.draped([[0.232, 0.62], [0.205, 0.72], [0.172, 0.86], [0.150, 0.955], [0.118, 0.985], [0.088, 0.95], [0.082, 0.80], [0.080, 0.66]], 0.46, 4, plain), [CX + 0.92, LEVEL + 0.004, Z0]);
+  // On the walls and about the deck (plan.js keeps the feet off what stands on it).
+  const by = (x, z, turn) => (material, geometry, at, way) => { const g = geometry.clone().applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...(way ?? [0, 0, 0]))).setPosition(...at0(at))); pile.put(material, g, [x, LEVEL + 0.004, z], [0, turn, 0]); };
+  for (const { at: [x, z], turn, k } of LOUNGERS) trim.lounger(by(x, z, turn), m, k, plain);
+  trim.seaChest(by(...CHEST.at, CHEST.turn), m, plain);
+  trim.towelRail(by(X0, CZ, Math.PI / 2), m, RAIL_WIDE, plain);
+  trim.hooks(by(X1, CZ, -Math.PI / 2), m, plain);
   // Palms in terracotta pots in the corners: a ringed trunk and a full crown of about twenty
   // fronds, each rising from the crown and arching over to droop at its tip, their tips over the
   // eye (the target). The room's own at the lowest graphics level, above it stand-ins for the
@@ -1260,28 +1088,30 @@ function fittings(room, pile, m, stands) {
       pile.put(shade, new THREE.PlaneGeometry(SHADOW.wide, SHADOW.tall).rotateY(sz > 0 ? 0 : Math.PI), [x + sx * SHADOW.out, y, z - sz * 0.43]);                    // on the long wall, past the pilaster
     }
   }
-  // A life ring, red and white, on the west wall.
-  for (let k = 0; k < 4; k += 1) pile.put(k % 2 ? m.towel : m.red, new THREE.TorusGeometry(0.32, 0.075, 5, 5, Math.PI / 2).rotateZ((k * Math.PI) / 2).rotateY(Math.PI / 2), [X0 + 0.08, LEVEL + 1.75, Z1 - 3.0]);
-  pile.put(m.iron, CUBE, [X0 + 0.04, LEVEL + 2.1, Z1 - 3.0], [0, 0, 0], [0.06, 0.06, 0.1]);
+  // A life ring, red and white, on the west wall, clear of the pictures.
+  trim.lifeRing((material, geometry, at, way = [0, 0, 0]) => { const g = geometry.clone().applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...way)).setPosition(...at0(at))); pile.put(material, g, [X0 + 0.012, LEVEL + 2.12, Z1 - 2.35], [0, Math.PI / 2, 0]); }, m, 0.29, 0.062, plain);
+  pile.put(m.polished, trim.bar([[0, 0, 0], [0, -0.012, 0.09], [0, 0.03, 0.16]], 0.011, plain ? 4 : 10, plain ? 6 : 10), [X0, LEVEL + 2.36, Z1 - 2.35], [0, Math.PI / 2, 0]);
   // The clock on the west wall, under the window.
   const clock = new THREE.Group();
-  clock.position.set(X0 + 0.06, LEVEL + 2.95, CZ);
+  clock.position.set(X0 + 0.004, LEVEL + 2.9, CZ);
   clock.rotation.y = Math.PI / 2;
   room.add(clock);
-  const dial = new THREE.Mesh(new THREE.CircleGeometry(0.34, 32), new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, drawClock), roughness: 0.5 }));
+  const dial = new THREE.Mesh(new THREE.CircleGeometry(0.345, 64), new THREE.MeshStandardMaterial({ map: canvasTex(768, 768, trim.drawDial), roughness: 0.28, emissive: '#FFFFFF', emissiveIntensity: 0.32 }));
+  dial.material.emissiveMap = dial.material.map;
+  dial.position.z = 0.03;
   clock.add(dial);
   const rimmed = heap(clock);
-  rimmed.put(m.brass, new THREE.TorusGeometry(0.35, 0.03, 3, 24), [0, 0, 0.01]);
+  trim.clockCase((material, geometry, at, way) => rimmed.put(material, geometry, at0(at), way), m, 0.35, plain);
   rimmed.done();
-  const hand = (length, wide, material) => {
+  const hand = (length, wide, material, kind, lift) => {
     const pivot = new THREE.Group();
-    pivot.position.z = 0.02;
+    pivot.position.z = 0.034 + lift;
     clock.add(pivot);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(wide, length, 0.006).translate(0, length * 0.4, 0), material);
+    const bar = new THREE.Mesh(trim.hand(length, wide, kind), material);
     pivot.add(bar);
     return pivot;
   };
-  const hands = { hour: hand(0.2, 0.025, m.iron), minute: hand(0.28, 0.016, m.iron), second: hand(0.3, 0.006, m.red) };
+  const hands = { hour: hand(0.19, 0.020, m.steel, 'hour', 0), minute: hand(0.295, 0.014, m.steel, 'minute', 0.007), second: hand(0.30, 0.004, m.red, 'second', 0.014) };
   // The way back, named over the arch.
   sign(room, 1.3, 0.26, plate('LIBRARY'), { x: ARCH[0], y: LEVEL + PASS.spring + PASS.half + 0.38, z: Z1 - 0.03, ry: Math.PI, ppm: 300 });
   return hands;
@@ -1314,14 +1144,29 @@ export function build({ scene, zones, mats }) {
     ...mats,
     tile: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, glazed(8, 8, ['#F2E8D2', '#EADDC2', '#F6EFDE', '#E2D2B4', '#EFE2C8', '#DCC8A6'], '#8E7A5C', 3)), roughness: 0.3, side: THREE.DoubleSide }),
     dado: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, glazed(5, 10, ['#1F7A78', '#1A6A6C', '#268884', '#175C62', '#2C948C'], '#0C2C30', 47, true)), roughness: 0.16 }),
-    scales: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1024, drawScales), roughness: 0.2, metalness: 0.1 }),
+    pictures: new THREE.MeshStandardMaterial({ map: canvasTex(plain ? 1024 : 2048, plain ? 1280 : 2560, trim.drawPictures), roughness: 0.2, metalness: 0.08 }),
+    amber: new THREE.MeshStandardMaterial({ map: canvasTex(plain ? 256 : 768, plain ? 128 : 384, trim.drawGlass), roughness: 0.1 }),
+    marble: new THREE.MeshStandardMaterial({ color: '#E0D4BE', map: canvasTex(plain ? 256 : 1024, plain ? 256 : 1024, trim.drawMarble), roughness: 0.3 }),
+    grate: new THREE.MeshStandardMaterial({ map: canvasTex(512, 72, trim.drawGrate), roughness: 0.3, metalness: 0.4 }),
+    teak: new THREE.MeshStandardMaterial({ map: canvasTex(256, 512, trim.drawTeak), roughness: 0.34 }),
+    tread: new THREE.MeshStandardMaterial({ map: canvasTex(256, 512, trim.drawTread), roughness: 0.7 }),
+    towelA: new THREE.MeshStandardMaterial({ map: canvasTex(192, 384, trim.drawTowel('#EFE6D2', '#2A5C92')), roughness: 1, side: THREE.DoubleSide }),
+    towelB: new THREE.MeshStandardMaterial({ map: canvasTex(192, 384, trim.drawTowel('#2F6C8E', '#E9DCC0')), roughness: 1, side: THREE.DoubleSide }),
+    towelC: new THREE.MeshStandardMaterial({ map: canvasTex(192, 384, trim.drawTowel('#C4553A', '#F0E2C4')), roughness: 1, side: THREE.DoubleSide }),
+    canvasA: new THREE.MeshStandardMaterial({ map: canvasTex(192, 192, awning('#F0E6CE', '#1F6E74')), roughness: 0.95, side: THREE.DoubleSide }),
+    canvasB: new THREE.MeshStandardMaterial({ map: canvasTex(192, 192, awning('#F0E6CE', '#B8492E')), roughness: 0.95, side: THREE.DoubleSide }),
+    canvasW: std('#EFE7D4', { rough: 0.8, flat: false, emissive: '#3A362C', ei: 1 }),
+    copper: std('#C87A48', { rough: 0.26, metal: 0.6, flat: false, emissive: '#5A2C14', ei: 1 }),
+    glass: std('#0E2A30', { rough: 0.04, metal: 0.2, flat: false, emissive: '#0C2E34', ei: 1 }),
+    dark: std('#3A2414', { rough: 0.5, metal: 0.3, flat: false, emissive: '#120A05', ei: 1 }),
+    steel: std('#16203A', { rough: 0.25, metal: 0.6, flat: false }),
+    rope: std('#D2BC8C', { rough: 0.95, flat: false, emissive: '#3A3018', ei: 1 }),
     gilt: std('#C89A4A', { rough: 0.3, metal: 0.5, emissive: '#4A3410', ei: 1 }),   // the vault's bars: gold that holds its colour where no lamp reaches
-    opal: new THREE.SpriteMaterial({ map: canvasTex(128, 128, drawGlobe), alphaTest: 0.5, fog: false }),   // the pilasters' globes
+    opal: trim.opal(),                              // the pilasters' globes
     deck: new THREE.MeshStandardMaterial({ map: canvasTex(512, 512, drawDeck), roughness: 0.5 }),
-    frieze: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 128, drawFrieze), roughness: 0.3 }),
+    frieze: new THREE.MeshStandardMaterial({ map: canvasTex(plain ? 640 : 1280, plain ? 85 : 170, trim.drawFaience), roughness: 0.3 }),
     stone: std('#E2D8C2', { rough: 0.5 }),
     pilaster: std('#ECEAE6', { rough: 0.6, emissive: '#4C463C', ei: 1 }),   // pale cream stone, lit by the lamp on it (the target)
-    fluted: new THREE.MeshStandardMaterial({ map: canvasTex(128, 1024, drawShaft(false)), roughness: 0.28 }),   // polished marble, fluted
     nose: std('#E8D8BC', { rough: 0.2, emissive: '#3A3020', ei: 1 }),
     coping: new THREE.MeshStandardMaterial({ map: canvasTex(256, 128, drawCoping), roughness: 0.12, metalness: 0.05 }),
     mosaic: new THREE.MeshStandardMaterial({ map: canvasTex(64, 64, tiles(2, ['#2F8C8A', '#2A7E80', '#38989A'], '#16383C', 41)), roughness: 0.12, emissive: '#1C4A4A', emissiveIntensity: 1 }),   // glazed teal, two tiles to each of the deck's quarter metres
@@ -1329,11 +1174,7 @@ export function build({ scene, zones, mats }) {
     reveal: std('#E2D8C2', { rough: 0.5, side: THREE.DoubleSide }),
     green: std('#1E5A50', { rough: 0.3, emissive: '#10403A', ei: 1 }),
     cornice: std('#365A4C', { rough: 0.5, emissive: '#1C4A42', ei: 1 }),   // the cornice's dull dark green-grey, dark but not black under the vault (the target)
-    board: std('#8A5A2E', { rough: 0.35, emissive: '#2E1C0C', ei: 1 }),
-    mat: std('#2F8486', { rough: 0.8, emissive: '#164446', ei: 1 }),   // teal, as the wainscot is
-    towel: std('#F4F0E6', { rough: 1 }),
-    towelBlue: std('#3A6AA0', { rough: 1 }),
-    red: std('#C02A1E', { rough: 0.6 }),
+    red: std('#C02A1E', { rough: 0.6, flat: false, emissive: '#2E0806', ei: 1 }),
     soil: std('#2A1A10', { rough: 1 }),
     trunk: std('#5A4028', { rough: 1 }),
     caustic: thrownMaterial(water),
@@ -1349,7 +1190,8 @@ export function build({ scene, zones, mats }) {
     };
     m.polished.customProgramCacheKey = () => 'tardis-pool-polished';
   }
-  for (const [material, per] of [[m.tile, 1], [m.deck, 1], [m.frieze, 1], [m.coping, 1], [m.mosaic, 1], [m.dado, 1], [m.scales, 1], [m.plaster, 0.5]]) {
+  m.hollow = new THREE.MeshStandardMaterial({ color: '#B9AA90', map: m.marble.map, roughness: 0.5, emissive: '#2A241A' });   // the marble in the deep of its flutes
+  for (const [material, per] of [[m.tile, 1], [m.deck, 1], [m.frieze, 1], [m.coping, 1], [m.mosaic, 1], [m.dado, 1], [m.plaster, 0.5], [m.marble, 0.8], [m.grate, 1], [m.teak, 2], [m.tread, 1], [m.towelA, 1], [m.towelB, 1], [m.towelC, 1], [m.canvasA, 1.8], [m.canvasB, 1.8]]) {
     material.map.wrapS = THREE.RepeatWrapping;
     material.map.wrapT = THREE.RepeatWrapping;
     material.map.repeat.set(per, per);
@@ -1368,7 +1210,7 @@ export function build({ scene, zones, mats }) {
   m.tile.roughness = 0.22;
   m.tile.color.set('#F4F2EE');                     // cream under the warm lamps (the target)
   // The walls' and the vault's own colours given back as a little light, so neither goes brown or black.
-  for (const [material, own] of [[m.tile, 0.2], [m.dado, 0.4], [m.fluted, 0.3], [m.frieze, 0.3], [m.scales, 0.6], [m.plaster, 0.5], [m.deck, 0.2]]) {
+  for (const [material, own] of [[m.tile, 0.2], [m.dado, 0.4], [m.marble, 0.1], [m.grate, 0.3], [m.frieze, 0.3], [m.pictures, 0.42], [m.amber, 1.05], [m.teak, 0.3], [m.tread, 0.4], [m.towelA, 0.08], [m.towelB, 0.12], [m.towelC, 0.12], [m.canvasA, 0.24], [m.canvasB, 0.24], [m.plaster, 0.5], [m.deck, 0.2]]) {
     material.emissive.set('#FFFFFF');
     material.emissiveMap = material.map;
     material.emissiveIntensity = own;
@@ -1376,12 +1218,16 @@ export function build({ scene, zones, mats }) {
   m.tile.roughness = 0.14;
   m.tile.normalMap = tileRelief(8, 512, 53, 2.2);  // each tile catches the lamps its own way
   if (!plain) {
-    for (const [material, map, strength] of [[m.fluted, canvasTex(128, 1024, drawShaft(true)), 1.5], [m.frieze, m.frieze.map, 1.2]]) {
+    for (const [material, map, strength] of [[m.dado, m.dado.map, 1.5], [m.deck, m.deck.map, 0.9], [m.teak, m.teak.map, 0.8], [m.tread, m.tread.map, 2.4], [m.frieze, m.frieze.map, 1.2]]) {
       const normal = map.image?.getContext ? relief(map.image, { strength, wrap: true }) : null;
       if (normal) normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
+      normal?.repeat.copy(material.map.repeat);
       material.normalMap = normal;
     }
   }
+  // Each tessera of the pictures set its own way.
+  m.pictures.normalMap = tileRelief(16, 512, 61, 1.6);
+  m.pictures.normalMap?.repeat.set((4 * trim.TESSERAE[0]) / 16, (4 * trim.TESSERAE[1]) / 16);
   m.frieze.roughness = 0.14;
   metal(m.tile, { scale: 1.6, grime: 0.2, chips: 0, relief: 0.08, spread: 0.12, dirt: '#7A6648', mirror: 0.45, room: 'room' });
   const heads = POSTS.map(({ x, z, n }) => new THREE.Vector3(x, SPRING + 0.005, z + n * 0.2));
@@ -1404,7 +1250,7 @@ export function build({ scene, zones, mats }) {
     room.add(group);
     return { pile: heap(group), group };
   };
-  const stands = { palms: standIn('palms'), bench: standIn('bench') };
+  const stands = { palms: standIn('palms') };
   const hands = fittings(room, pile, m, stands);
   pile.done();
   glare.done();
@@ -1464,11 +1310,12 @@ export function build({ scene, zones, mats }) {
   const fronds = [];
   room.traverse((child) => child.material === m.frond && fronds.push(child));
   shadeRoom(room.parent ?? room, room, { strength: 1.2, spread: 1, cell: 0.08, skip: [...fronds, sky] });
-  for (const material of [m.tile, m.dado, m.fluted, m.pilaster, m.frieze, m.scales, m.mosaic, m.stone, m.nose, m.green]) skylit(material, space.uniforms);
+  for (const material of [m.tile, m.dado, m.marble, m.hollow, m.pilaster, m.frieze, m.pictures, m.mosaic, m.stone, m.nose, m.green]) skylit(material, space.uniforms);
   for (const material of [m.deck, m.coping]) skylit(material, space.uniforms, true);
-  // Whoever stands on the wet deck is in it, where it is wet (self.js).
+  // Whoever stands on the wet deck is in it, where it is wet (self.js); by the water's edge they are in the water
+  // instead, and there are never two of them.
   const floor = room.children.find((child) => child.material === m.deck);
-  if (floor) shine(floor, { normal: [0, 1, 0], at: [CX, LEVEL + 0.004, CZ], strong: 0.5, edge: 0.75, soft: 0.012, broken: 0.2, reach: 3, light: { sky: '#7C8A8E', side: '#5A5040', ground: '#3A3228', strong: 0.75 } });   // darker than the pale tiles, or it is lost in them
+  if (floor) shine(floor, { normal: [0, 1, 0], at: [CX, LEVEL + 0.004, CZ], strong: 0.5, edge: 0.75, soft: 0.012, broken: 0.2, reach: 3, by: BY_WATER, light: { sky: '#7C8A8E', side: '#5A5040', ground: '#3A3228', strong: 0.75 } });   // darker than the pale tiles, or it is lost in them
   const stars = new THREE.Mesh(sky.geometry, starsOut(space.uniforms));
   stars.name = 'tardis-pool-stars';
   room.add(stars);
@@ -1477,45 +1324,34 @@ export function build({ scene, zones, mats }) {
   return Object.assign(parts, { room, water, space, stars, depths: sunk, under, board, hands, high, base: high.color.clone(), bend: 0, bounce: 0, later: [], guest: { x: CX, z: WATER.z1 - 0.5, up: 0, still: 0 }, last: null, drip: 0, next: 3, puff: 0, duck: { x: 0, z: 0, vx: 0, vz: 0, last: 0, shown: null } });
 }
 
+// How far off the water a spot of the deck is, as GLSL: none of the deck's own mirror within a stride of it, all of it at two.
+const BY_WATER = `smoothstep(0.9, 2.2, length(max(abs(vSelfAt.xz - vec2(${POOL.water.at.map((v) => v.toFixed(3)).join(', ')})) - vec2(${POOL.water.half.map((v) => v.toFixed(3)).join(', ')}), 0.0)))`;
+
 // The modelled palms and bench (props/) each in its hand-built stand-in's place once its file is
 // read; the stand-in goes then. A file that cannot be read leaves its stand-in. The scene's
 // `ready` waits for them, and its count of the pool's triangles is put right as each comes, so the
 // ship's check counts what is drawn.
+// Which picture each blind arch has, in the order they are built: no two of a kind, nor two by night, side by side.
+const ORDER = [0, 10, 6, 2, 5, 3, 1, 7, 4, 14, 9, 8, 11, 13, 12, 15];
+const RAIL_WIDE = 1.3;                              // the towel rail's width
+// Canvas striped for a deck chair's cushion.
+const awning = (pale, ink) => (pen, w, h) => {
+  const r = dice(ink.charCodeAt(3));
+  pen.fillStyle = pale;
+  pen.fillRect(0, 0, w, h);
+  pen.fillStyle = ink;
+  for (const [x, wide] of [[0.08, 0.2], [0.33, 0.03], [0.41, 0.03], [0.58, 0.2], [0.83, 0.03], [0.91, 0.03]]) pen.fillRect(x * w, 0, wide * w, h);
+  for (let y = 0; y < h; y += 2) for (let x = y % 4 ? 0 : 1; x < w; x += 2) { pen.fillStyle = r() < 0.5 ? 'rgba(40,28,14,0.10)' : 'rgba(255,255,255,0.09)'; pen.fillRect(x, y, 1, 1); }
+};
+
 const PALM_TURNS = [0.6, 2.4, 4.3, 5.5];             // each palm turned its own way, so the four do not read as copies
-const BENCH_BACK = 0.04;                            // m from the far wall to the bench's back: the middle pilaster takes the back's middle, the seat runs on in front of it (the target)
-const PROP_FILL = { palm: 0.55, bench: 0.4 };      // each model's own colour added as light, as the room's glow lights the hand-built pieces
+const PROP_FILL = { palm: 0.55 };                  // each model's own colour added as light, as the room's glow lights the hand-built pieces
 function trianglesIn(object) {
   let count = 0;
   object.traverse((child) => {
     if (child.isMesh) count += ((child.isInstancedMesh ? child.count : 1) * (child.geometry.index ? child.geometry.index.count : child.geometry.attributes.position.count)) / 3;
   });
   return Math.round(count);
-}
-// Two folded navy towels lying flat on the modelled bench's seat near its ends (the target), in the
-// bench file's own frame: each two folds of cloth and a paler line along its fold.
-const TOWELS = { at: [-1.12, 1.15], seat: 0.536, across: -0.1, long: 0.5, deep: 0.18, fold: 0.018 };
-const CLOTH = new THREE.Color('#3A5A82');
-const FOLD = new THREE.Color('#7090B0');
-function towels() {
-  const parts = [];
-  const box = (size, at, colour) => {
-    const part = new THREE.BoxGeometry(...size).translate(...at);
-    const tint = new Float32Array(part.attributes.position.count * 3);
-    for (let i = 0; i < tint.length; i += 3) colour.toArray(tint, i);
-    part.setAttribute('color', new THREE.BufferAttribute(tint, 3));
-    part.deleteAttribute('uv');
-    parts.push(part);
-  };
-  TOWELS.at.forEach((x, k) => {
-    const { seat, across, long, deep, fold } = TOWELS;
-    const lean = k ? 0.02 : -0.03;                  // not laid square, as towels are dropped
-    box([long, fold, deep], [x, seat + fold / 2, across], CLOTH);
-    box([long - 0.02, fold, deep - 0.015], [x + lean, seat + fold * 1.5, across + 0.004], CLOTH);
-    box([long - 0.03, 0.004, 0.012], [x + lean, seat + fold * 2 + 0.002, across - deep / 2 + 0.02], FOLD);
-  });
-  const mesh = new THREE.Mesh(mergeGeometries(parts, ['position', 'normal', 'color']), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, emissive: '#0E1622' }));
-  mesh.name = 'tardis-pool-towels';
-  return mesh;
 }
 function furnish(scene, room, stands) {
   const frameOf = (prop, at, facing) => new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromAxisAngle(up, facing + prop.turn), new THREE.Vector3(1, 1, 1));
@@ -1544,10 +1380,6 @@ function furnish(scene, room, stands) {
   }).catch((error) => console.warn('pool: the ' + name + ' stays hand-built: ' + error.message));
   const ready = Promise.all([
     swap('palm', stands.palms, (prop) => PALMS.map(([x, z], i) => frameOf(prop, [x, LEVEL, z], PALM_TURNS[i]))),
-    swap('bench', stands.bench, (prop) => {
-      const deep = prop.box.max.z - prop.box.min.z;
-      return [frameOf(prop, [CX, LEVEL, Z0 + BENCH_BACK + deep / 2], Math.PI)];   // its back to the far wall
-    }, (bench) => bench.add(towels())),
   ]);
   if (scene) scene.userData.ready = Promise.all([scene.userData.ready, ready]);
 }

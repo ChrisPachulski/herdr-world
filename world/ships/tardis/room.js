@@ -7,7 +7,7 @@ import { TAU, crustSkin } from './kit.js';
 import { PIT, WALL, CANOPY, BACK, BAY, MOUTH, LATCH, mouthStop, domeAt, domeY } from './plan.js';
 import * as coralPart from './coral.js';
 import { cast, M } from './areas/halls/shapes.js';
-import { shell, frame, CROWNED, CORDS } from './shell.js';
+import { shell, frame, lean, CROWNED, CORDS } from './shell.js';
 import { tone } from './shell-light.js';
 import { metal, plain } from './worn.js';
 
@@ -128,9 +128,10 @@ function drapes() {
 
 // Hang them: each a smooth slack line, never quite its neighbour's, going into the ceiling through a brass
 // gland on a bolted plate.
-function fittings(all) {
+function fittings(gathered) {
   const still = new THREE.Matrix4();
   for (const { from, to, sag, r, what, out, into, seed } of drapes()) {
+    const all = { put: (piece, matrix, how) => gathered.put(piece, matrix, { within: 2.6, toward: Math.atan2(from[0], from[2]), ...how }) };
     const c = cast(99, false);
     const n = 12;
     const points = Array.from({ length: n + 1 }, (_, i) => {
@@ -138,18 +139,18 @@ function fittings(all) {
       const wander = 0.05 * Math.sin(u * Math.PI) * Math.sin(u * 9 + seed * 2.1);
       return [from[0] + (to[0] - from[0]) * u + wander, from[1] + (to[1] - from[1]) * u - sag * 4 * u * (1 - u) * (1 + 0.12 * Math.sin(u * 5 + seed)), from[2] + (to[2] - from[2]) * u - wander];
     });
-    c.pipe(points, r, what, plain ? 5 : 8, plain ? 14 : 30);
+    c.pipe(points, r, what, lean() ? 5 : 8, lean() ? 14 : 30);
     all.put(c.done(false), still, { seed: hash(seed), lit: 0.1 });
     for (const [at, way] of [[from, out], [to, into]]) {
       if (!way) continue;
       const g = cast(99, false);
-      g.turned(0, 0, [[r + 0.055, -0.05, M.iron, 0.4, 1], [r + 0.055, 0.02, M.iron, 0.8, 1], [r + 0.045, 0.03, M.steel, 1, 1], [r + 0.03, 0.03, M.iron, 1], [r + 0.026, 0.075, M.brass, 0.9], [r + 0.016, 0.085, M.brass, 1], [r + 0.008, 0.12, M.brass, 1], [r * 0.8, 0.122, M.brass, 0.8]], plain ? 6 : 12);
+      g.turned(0, 0, [[r + 0.055, -0.05, M.iron, 0.4, 1], [r + 0.055, 0.02, M.iron, 0.8, 1], [r + 0.045, 0.03, M.steel, 1, 1], [r + 0.03, 0.03, M.iron, 1], [r + 0.026, 0.075, M.brass, 0.9], [r + 0.016, 0.085, M.brass, 1], [r + 0.008, 0.12, M.brass, 1], [r * 0.8, 0.122, M.brass, 0.8]], lean() ? 6 : 12);
       all.put(g.done(false), frame(at, Math.abs(way[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0].map((v, k) => v - way[k] * way[1]), way), { seed: hash(seed + 5) });
     }
     // Tied round the limb it hangs from.
     if (!out) for (const [at, near] of [[points[0], points[1]], [points[n], points[n - 1]]]) {
       const g = cast(99, false);
-      g.turned(0, 0, [[r * 1.1, -0.05, M.cloth, 0.6], [r * 1.7, -0.03, M.cloth, 0.9], [r * 1.6, 0.0, M.cloth, 1], [r * 1.75, 0.03, M.cloth, 1], [r * 1.05, 0.06, M.cloth, 0.8]], 12);
+      g.turned(0, 0, [[r * 1.1, -0.05, M.cloth, 0.6], [r * 1.7, -0.03, M.cloth, 0.9], [r * 1.6, 0.0, M.cloth, 1], [r * 1.75, 0.03, M.cloth, 1], [r * 1.05, 0.06, M.cloth, 0.8]], lean() ? 6 : 12);
       const way = near.map((v, k) => v - at[k]);
       const mid = at.map((v, k) => v + way[k] * 0.75);
       all.put(g.done(false), frame(mid, [-way[2] * 0.01, 1, way[0] * 0.01].map((v, k) => v * 1), way.map((v) => v)), { seed: 0.4 });

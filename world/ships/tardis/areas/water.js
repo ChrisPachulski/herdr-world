@@ -11,7 +11,7 @@
 // through its own ripples. The work is done once a frame, before anything of the room is drawn.
 import { THREE } from '../../../../storyboard/rig.js';
 import { SPACE_LOOK } from '../openspace.js';
-import { glimpse, GLIMPSE } from '../self.js';
+import { glimpse, GLIMPSE, onWater } from '../self.js';
 
 export const SUNK = 5;                              // the layer of what is under the water (6 is the crew's, 2 the hall's labels)
 const HALF = THREE.HalfFloatType;
@@ -479,13 +479,12 @@ void main() {
     under = max(vec3(0.0), mix(vec3(dot(under, vec3(0.25, 0.60, 0.15))), under, 1.32 - 0.42 * drawn));
     // Space lies plainer in it than true water would have it: the great world broken by the waves, and stars.
     color = mix(under, shown, min(fresnel, 0.80)) + night * max(0.0, 0.26 + 0.55 * pow(1.0 - facing, 2.5) - fresnel) * 2.6 + spaceSunTint * glint * (0.25 + 0.75 * fresnel);
-    // Whoever leans over it, as every glass in the ship has them, broken by the waves.
-    float over = smoothstep(0.5, 1.1, cameraPosition.y - uLevel);
-    if (over > 0.0) {
-      vec4 me = glimpsed(vec3(vAt.x, uLevel, vAt.z), -g * 0.9, 0.012);
-      float k = mix(0.6, 0.95, fresnel) * over;
-      color = color * (1.0 - k * me.a) + me.rgb * k;
-    }
+    // Whoever looks into it, as every glass in the ship has them, broken by the waves: plainest at a slant, and
+    // straight down the floor shows through them.
+    vec2 g2 = g * 0.42 / (1.0 + 6.0 * length(g));   // a steep wave breaks them no more than a small one: they are to be known
+    vec3 calmer = normalize(vec3(-g2.x, 1.0, -g2.y));
+    vec4 me = met(vAt, reflect(-v, calmer), 1.5 * rough);
+    color = mix(color, me.rgb / max(me.a, 1e-3) * vec3(0.90, 1.0, 0.98) + under * 0.06, me.a * metMuch(-v, calmer));
     // Foam: a lace that thins as it fades, and a bright bead where the water meets the tiles.
     vec2 q = vAt.xz * 9.0 + g * 5.0;
     float lace = 1.0 - abs(noise(q + uTime * 0.15) * 2.0 - 1.0);
@@ -515,7 +514,11 @@ void main() {
     float thin = clamp(max(fine2.x, fine2.y), 0.0, 1.0);
     float grout = smoothstep(0.45 - 0.03 - thin, 0.45 + 0.03 + thin, max(grid.x, grid.y)) * exp(-t * 0.5) * (1.0 - smoothstep(0.10, 0.34, thin));
     vec3 told = mix(vec3(0.30, 0.52, 0.50), vec3(0.10, 0.22, 0.23), grout) * exp(-vec3(0.20, 0.045, 0.04) * hd) * (0.16 + 0.55 * lightAt(h.xz, hd, 1.5)) * (t == ty ? 1.0 : 0.7);
-    vec3 mirror = through(told, t, 0.5 * hd) + lampGlow(vAt, back, t);
+    // Whoever swims under it hangs from it, head down.
+    vec4 me = met(vAt, reflect(-v, normalize(vec3(g.x * 0.6, -1.0, g.y * 0.6))), 0.5);
+    float gone = distance(vAt.xz, selfStood.xy);
+    told = mix(told, me.rgb / max(me.a, 1e-3), me.a);
+    vec3 mirror = through(told, mix(t, min(t, gone) * 0.6, me.a), 0.5 * hd) + lampGlow(vAt, back, t);
     float clearer = 0.0;                             // the window is looked through plainer than the mirror
     if (dot(way, way) < 0.01) color = mirror;
     else {
@@ -548,7 +551,10 @@ void main() {
   // Nothing can lie on it: what looks for a floor (eggs/finds.js) takes what is under half there for no floor, drawn
   // yet or not. Its shader does not read this.
   face.opacity = 0.5;
-  Object.assign(face.uniforms, glimpse(top, { normal: [0, 1, 0], at: [(rect.x0 + rect.x1) / 2, level, (rect.z0 + rect.z1) / 2], reach: 3.5, px: 512 }).uniforms);
+  // Whoever is by it, or under it, stands before them in it (self.js), as in all the ship's water.
+  const stood = { sky: '#D8C8A4', side: '#7E6A46', ground: '#5E6A56', strong: 1.2 };      // the hall's lamps over them and the water's own light under
+  const sunkIn = { sky: '#BFF2EA', side: '#4F9A98', ground: '#1C5A60', strong: 1.3 };
+  Object.assign(face.uniforms, glimpse(top, { normal: [0, 1, 0], at: [(rect.x0 + rect.x1) / 2, level, (rect.z0 + rect.z1) / 2], reach: 5, px: 640, ahead: onWater(top, { under: true }), light: (eye) => (eye.y > level ? stood : sunkIn) }).uniforms);
 
   ///////////////
   // What hangs and flies in it

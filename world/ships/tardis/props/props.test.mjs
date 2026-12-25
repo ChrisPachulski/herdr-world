@@ -237,12 +237,13 @@ const POTS = [-1, 1].flatMap((sz) => [-1, 1].map((sx) => [POOL.at[0] + sx * (POO
 const POT_REACH = 0.28;                             // the pot's footprint in plan.js (pots)
 const POT_TALL = 0.6;                               // metres: what of a palm is its pot
 
-test('the pool\'s hand-built palms and bench give way to their models once they are read', () => {
-  for (const name of ['palms', 'bench']) {
+test('the pool\'s hand-built palms give way to their models once they are read, and its bench stands from the start', () => {
+  assert.ok(before.has('tardis-pool-bench'), 'the bench was built at once');
+  for (const name of ['palms']) {
     assert.ok(before.has('tardis-pool-standin-' + name), name + ' stand-in was built');
     assert.equal(scene.getObjectByName('tardis-pool-standin-' + name), undefined, name + ' stand-in is gone');
   }
-  for (const [name, count] of [['palm', 4], ['bench', 1]]) {
+  for (const [name, count] of [['palm', 4]]) {
     const mesh = scene.getObjectByName('tardis-pool-' + name);
     assert.ok(!before.has('tardis-pool-' + name), name + ' was not built at once');
     assert.ok(mesh?.isMesh, name + ' is in the room');
@@ -272,7 +273,7 @@ test('each of the pool\'s palms stands in its pot\'s footprint, each turned its 
   }
   assert.equal(turns.size, 4, 'each palm turned its own way');
   const [cx, z0] = [POOL.at[0], POOL.at[1] - POOL.half[1]];
-  for (const p of roomCorners(scene.getObjectByName('tardis-pool-bench'), 0)) {
+  for (const p of scene.getObjectByName('tardis-pool-bench').children.flatMap((mesh) => roomCorners(mesh, 0))) {
     assert.ok(Math.abs(p.x - cx) <= 1.65 + SLACK && p.z >= z0 + 0.02 && p.z <= z0 + 0.86 + SLACK, 'bench reaches ' + (p.x - cx).toFixed(3) + ', ' + (p.z - z0).toFixed(3));
     assert.ok(p.y > LEVEL - 0.02, 'bench on the floor');
   }
