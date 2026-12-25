@@ -19,7 +19,7 @@ const { THREE } = await import('../../../storyboard/rig.js');
 const { standAt, walkStep, walkThrough, porchAt, walkedHalf, doorwayOf, hullMap, floorsAt, onStorey, seenFrom, reachable } = await import('../../floorplan.js');
 const { roomProbe } = await import('../probe.mjs');
 const { missedJoins } = await import('../testkit.mjs');
-const { PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, inRoom, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, SPIRAL, STACKS, FAR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
+const { bathY, PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, inRoom, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, SPIRAL, STACKS, FAR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
 const roomPart = await import('./room.js');
 const wardrobePart = await import('./areas/wardrobe.js');
 const zeroPart = await import('./areas/zero.js');
@@ -789,7 +789,7 @@ test('nothing solid hangs across the way up the stair from under the console', a
 });
 
 test('walk down the TARDIS pool steps and climb them from the shallow floor', () => {
-  walkDownAndBack([[POOL.at[0] - 4.3, -1.2, POOL.water.at[1] + 4.7], [POOL.at[0] - 4.3, -2.441, POOL.water.at[1] + 2]]);
+  walkDownAndBack([[POOL.at[0] - 4.3, -1.2, POOL.water.at[1] + 4.7], [POOL.at[0] - 4.3, bathY(POOL.at[0] - 4.3), POOL.water.at[1] + 2]]);
 });
 
 // A point of the west spur's stair and landing: `d` on from the spur's end up the stair, `side` along the landing's turn.
