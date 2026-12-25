@@ -74,7 +74,7 @@ test('the galleries\' row of coats is a WebP at most 3072 px and 700 KB', () => 
 });
 
 const scene = new THREE.Scene();
-tardis.interior.build(scene);
+const inner = tardis.interior.build(scene);
 const before = new Set();
 scene.traverse((child) => child.name && before.add(child.name));
 await scene.userData.ready;
@@ -100,11 +100,24 @@ test('the clothes on the rails, the dress form, the hat stand and the outfits gi
   scene.traverse((child) => { if (child.name === 'tardis-wardrobe-front-row' || child.name === 'standin') old += 1; });
   assert.equal(old, 0, 'no hand-built coat or outfit is left');
   assert.ok(scene.getObjectByName('wardrobe-dress-form')?.isMesh && scene.getObjectByName('wardrobe-hatstand')?.isMesh);
-  for (const id of ['pinstripe', 'blue', 'leather', 'cricket', 'scarf']) {
+  for (const id of ['pinstripe', 'blue', 'leather', 'cricket', 'scarf', 'eleventh']) {
     assert.equal(scene.getObjectByName('wardrobe-fit-' + id).parent.name, 'wardrobe-outfit-' + id, id + ' hangs where it is tried on');
     assert.equal(scene.getObjectByName('wardrobe-worn-' + id).visible, false, id + ' is not worn yet');
   }
   assert.equal(scene.getObjectByName('wardrobe-worn-own').visible, true, 'the owner is in their own clothes');
+});
+
+test('the fez goes from its block to the head of the figure in the mirror, over whatever is worn, and back', () => {
+  const control = tardis.interior.controls.find(({ part }) => part === 'find:fez');
+  const [block, worn] = [inner.eggs.finds.fez.own, inner.wardrobe.figure.fez];
+  assert.ok(scene.getObjectByName('find:fez'), 'it is in the room');
+  assert.equal(control.tip(inner), 'This one is a fez. Fezzes are cool');
+  assert.deepEqual([block.visible, worn.visible], [true, false]);
+  for (const p of [0, 0.5, 1]) control.move(p, inner, { count: 1, on: true });
+  assert.deepEqual([block.visible, worn.visible], [false, true]);
+  assert.equal(control.tip(inner), 'The fez: put it back');
+  for (const p of [0, 0.5, 1]) control.move(p, inner, { count: 2, on: false });
+  assert.deepEqual([block.visible, worn.visible, block.position.length() < 1e-9], [true, false, true]);
 });
 
 test('the second mannequin wears its own wine coat (mannequin2.glb), not a copy of the first', async () => {
