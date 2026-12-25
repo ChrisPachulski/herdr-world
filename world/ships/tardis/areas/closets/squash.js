@@ -11,6 +11,7 @@ import { TAU, FACE, roundel } from '../../kit.js';
 import { loadProp, placed } from '../../props/props.js';
 import { rgb, frontPicture, sidePicture, plainPicture, mapleStrips, maplePicture, oakPicture, leafPicture, stringsPicture, towelPicture, bumpPicture, honoursPicture, boardPicture, numeralPicture, brickPicture, farPicture, photoPicture, rulesPicture, noticePicture, deepPicture, rugPicture, planPicture, scarfPicture, castOn } from './squash-pictures.js';
 import { CASE, cupsCase } from './squash-cups.js';
+import { stock } from '../../books.js';
 import { shineOn } from '../../self.js';
 
 // The room's measures, in metres: x across it, y over the door's floor, d in from the door (z = -d).
@@ -1811,7 +1812,7 @@ export function build(ctx) {
   framed(K, photos, 0.52, 0.39, at3(1.0, HANG, FAR + 0.1), TOWARD.back, { mat: shots4[1], bevel: 0.035, glow: '#3A2C1C', rough: 0.2 });
   framed(K, planPicture(), 0.66, 0.4, at3(CHAIR.x, HANG, FAR + 0.1), TOWARD.back, { bevel: 0.035, glow: '#3A2C1C', rough: 0.2 });
   bulkhead(K, at3(2.3, -3.04, FAR + 0.104), TOWARD.back);
-  // By the armchair a little table, its lamp and a letter. There is room by the letter for a book.
+  // By the armchair a little table, its lamp and a letter. Two books by the letter (books.js).
   within(new THREE.Matrix4().makeTranslation(-1.28, 0, 11.75 - 8.6), () => {
     const lx = -0.82, ld = 11.75, lt = GROUND + 0.56, { turned } = maker(pile, null, 0.0042);
     turned(K.oakRed, [[0.17, 0], [0.18, 0.02], [0.06, 0.05], [0.03, 0.1], [0.045, 0.2], [0.026, 0.34], [0.04, 0.5], [0.24, 0.525], [0.265, 0.535], [0.265, 0.555], [0, 0.56]], at3(lx, GROUND, ld));
@@ -1822,6 +1823,9 @@ export function build(ctx) {
     for (const [a, b] of [[0.085, 0], [0, 0.085]]) bar(K.brass, at3(lx - 0.06 - a, lt + 0.415, ld + 0.06 - b), at3(lx - 0.06 + a, lt + 0.415, ld + 0.06 + b), 0.004);
     box(K.white, 0.15, 0.004, 0.21, at3(lx + 0.02, lt + 0.002, ld - 0.13), [0, 0.35, 0]);
   });
+  const read = stock('squash');
+  read.pile({ at: [-1.99, GROUND + 0.565, -8.66], turn: 0.55, many: 2, loose: 0.6, most: 0.215, fits: (book) => book.w < 0.04 });
+  read.done(room, { light: zone.club, glow: 0.04 });
   under.low.put(-2.1, -8.6, 0.8, 0.8);
   // Beneath the stair up to the balcony and its head, a cupboard, shut.
   cut(K.oakDark, [[CLIMB.x - CLIMB.run, GROUND], [LOW.x1, GROUND], [LOW.x1, MID - 0.1], [CLIMB.x, MID - 0.1]], [], (x, y) => at3(x, y, CLIMB.d + 0.012), flatUv, [0, 0, 1]);

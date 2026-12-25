@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BOLD, CLOSE, REACH, UNSEEN, restand, stance } from './art-stance.js';
+import { BOLD, CLOSE, REACH, UNSEEN, lunge, restand, stance, touched } from './art-stance.js';
 import { opened, shape } from './angel.js';
 
 // Looks away for three seconds from (0, dz), then back for one.
@@ -41,6 +41,16 @@ test('it weeps once nobody is near, watches who is, and reaches for who is too n
   assert.equal(glance(her, 45, CLOSE + 3).pose, 'weeping');
   assert.equal(glance(her, 49, CLOSE - 1).pose, 'watching');
   assert.equal(glance(stance(), 1, REACH - 0.3).pose, 'reaching');
+});
+
+test('touched, it reaches at the next look away; the lamps out, it has turned, and then keeps still again', () => {
+  const her = stance();
+  touched(her);
+  assert.equal(restand(her, 1, true, 0, CLOSE - 1), null);
+  assert.equal(glance(her, 2, CLOSE - 1).pose, 'reaching');
+  const other = stance();
+  assert.deepEqual(lunge(other, 1, 0), { way: Math.PI / 2, pose: 'reaching' });
+  for (let t = 1; t < 9; t += 0.05) assert.equal(restand(other, t, true, 1, 0), null);
 });
 
 test('the carving holds every stance at every level, within its triangles', () => {

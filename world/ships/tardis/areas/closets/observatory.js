@@ -3,7 +3,7 @@
 // its wall to a ring gallery, and over it a great painted dome whose slit lets the moon in. In its
 // middle an equatorial refractor six metres long follows the sky by clockwork, and shows what it
 // sees on a ground glass at its eyepiece. observatory-plan.js has its measures, observatory-light.js
-// its light, observatory-parts.js its shapes, finishes and books.
+// its light, observatory-parts.js its shapes and finishes; its books are the ship's (books.js).
 import { THREE, std, basic, canvasTex, shadows, FLOOR_UP, FRONT } from './kit.js';
 import { LOBBY } from '../../plan.js';
 import { roundel } from '../../kit.js';
@@ -12,7 +12,9 @@ import { clockCase, orrery, suns } from './observatory-suns.js';
 import { DRUM, MOUTH, PORCH, LOFT, FLIGHT, WINDOW, SCOPE, CASE, STANDING, spot } from './observatory-plan.js';
 import { lighting, DOME, SLIT, MOON, DRAWN, moonAt } from './observatory-light.js';
 import { clock, worldsAt } from './orbits.js';
-import { RAD, lathe, sector, curtain, aimed, finishes, bindings, shelve } from './observatory-parts.js';
+import { RAD, lathe, sector, curtain, aimed, finishes } from './observatory-parts.js';
+import { stock } from '../../books.js';
+import { shine, shineOn } from '../../self.js';
 
 const R = DRUM.r;
 const CLIMB = LOFT.y / (FLIGHT.foot - FLIGHT.head);   // the stair's rise to a degree
@@ -60,13 +62,13 @@ export function build(ctx) {
   kit.scale = (words, marks, w = 2048) => light(Object.assign(std('#FFFFFF', { rough: 0.28, metal: 0.55, flat: false }), { map: canvasTex(w, 64, (pen, wide, h) => graduated(pen, wide, h, words, marks)) }));
 
   walls(kit);
-  floors(kit);
+  const laid = floors(kit);
   gallery(kit);
   flight(kit);
   const dome = roof(kit);
   const scope = telescope(kit);
   cases(kit);
-  outlook(kit);
+  const view = outlook(kit);
   desk(kit);
   stool(kit);
   watcher(kit);
@@ -83,6 +85,13 @@ export function build(ctx) {
   porch.done();
   soft.done();
   const motes = plain ? null : dust(kit);
+  // Whoever walks here is in the polish of the boards and the sky's plates, and in the dark of the round window.
+  const lit = { sky: '#5A6488', side: '#5C4630', ground: '#3A2A1C', strong: 1.4 };
+  shineOn(drum, laid, { level: FLOOR_UP, run: ctx.c.in, strong: 0.8, edge: 0.85, soft: 0.02, broken: 0.4, reach: 3, light: lit });
+  const [out, down] = [Math.sin(WINDOW.a * RAD), Math.cos(WINDOW.a * RAD)], [inX, inZ] = ctx.c.in, off = R - 0.12;   // the pane is bent with the wall
+  drum.traverse((one) => {
+    if (one.isMesh && one.material === view) shine(one, { strong: 0.32, edge: 0.7, soft: 0, reach: 4, light: lit, normal: [inZ * out + inX * down, 0, inZ * down - inX * out], at: (put) => put.set(out * off, WINDOW.y, down * off).applyMatrix4(drum.matrixWorld) });
+  });
 
   return {
     idle(t, drive = {}) {
@@ -297,6 +306,7 @@ function floors({ ctx, pile, porch, f, light }) {
   porch.put(f.iron, new THREE.PlaneGeometry(PORCH.right - PORCH.left, 4.4).rotateX(-Math.PI / 2), [(PORCH.left + PORCH.right) / 2, 0.0003, -4.2], [0, 0, 0], 1, '#201410');
   porch.put(f.iron, new THREE.PlaneGeometry(2 * LOBBY, 1.6).rotateX(-Math.PI / 2), [0, 0.0003, -1.25], [0, 0, 0], 1, '#201410');
   porch.put(f.dark, new THREE.PlaneGeometry(ctx.c.w, 0.86).rotateX(-Math.PI / 2), [0, 0.0012, -0.13]);
+  return [wood, lapis];
 }
 
 ///////////////
@@ -792,12 +802,7 @@ function lens({ now, swirl }) {
 function cases(kit) {
   const { pile, wall, soft, f, light, plain } = kit;
   const front = R - CASE + 0.03;
-  const spines = std('#FFFFFF', { rough: 0.42, flat: false });
-  spines.vertexColors = true;
-  spines.map = spines.bumpMap = bindings();
-  spines.bumpScale = 1.4;
-  light(spines, { deep: front });
-  kit.spines = spines;
+  const books = stock('observatory');
   const back = f.inside(front - 0.16);
   const rolls = light(std('#FFFFFF', { rough: 0.8, flat: false }), { deep: front });
   rolls.map = rolled();
@@ -828,7 +833,8 @@ function cases(kit) {
     // The books, and in the gaps between them other things.
     tops.forEach((y, k) => {
       const tall = roofs[k] - y;
-      const gaps = shelve(c, spines, [-h + 0.012, h - 0.012], y, CASE - 0.075, tall, n * 7 + k * 3 + 1, { heads: y < 1.4, plain: y > 1.45, far: y > 1.9, deep: 0.19 });
+      const from = X(a) - h + 0.012;
+      const gaps = books.shelf({ at: [from, y, CASE - 0.06], long: w - 0.024, tall, deep: 0.2, heads: y < 1.4, plain: y > 1.8, gaps: 0.13, piles: 0.05 }).map((gap) => gap.map((x) => x - h + 0.012));
       gaps.forEach(([x0, x1], i) => {
         const x = (x0 + x1) / 2, z = CASE - 0.19, kind = Math.floor(hash(n * 5 + k * 3 + i * 7) * 6), wide = x1 - x0;
         if (wide < 0.15) return;
@@ -838,6 +844,7 @@ function cases(kit) {
       });
     });
   });
+  books.done(kit.drum, { bent: [0, R], light, deep: front, glow: 0.02, rough: 0.6 });
 }
 
 // Small brass things a night watcher keeps: a sphere of rings, an hour glass, a sextant's arc.
@@ -869,6 +876,7 @@ function outlook({ wall, f, now, sky, scale, plain }) {
   p.put(f.brass, lathe([[r + 0.29, 0.02], [r + 0.27, 0.12], [r + 0.21, 0.17], [r + 0.19, 0.155], [r + 0.045, 0.155], [r + 0.03, 0.18], [r, 0.16], [r, 0.085]], 64, { fine: true }).rotateX(Math.PI / 2));
   p.put(scale(['O', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'], 30), dial(r + 0.05, r + 0.185, 64), [0, 0, 0.157]);
   for (let k = 0; k < 8; k += 1) { const b = ((k + 0.5) / 8) * TAU; p.put(f.worn, lathe([[0.045, 0.14], [0.04, 0.19], [0, 0.205]], 9), [Math.sin(b) * (r + 0.24), Math.cos(b) * (r + 0.24), 0], [Math.PI / 2, 0, 0]); }
+  return view;
 }
 
 // The writing desk in the bay on the right, following the wall, and a night's work lying on it.

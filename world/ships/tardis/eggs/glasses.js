@@ -74,6 +74,8 @@ function make(f) {
     f.put(arm(), card, [0, 0, 0], [0, 0, 0], hinge);
     return hinge;
   });
+  o.lens = f.warm(lenses());
+  o.cloud = f.warm(specks());
   o.wide = 0;
   o.on = 0;
   spread(f, 0);
@@ -155,8 +157,6 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0; float g = exp(-r * r 
 
 function putOn(f) {
   const o = f.own;
-  o.lens ??= lenses();
-  o.cloud ??= specks();
   f.scene.add(o.lens, o.cloud);
   f.say('on');
   o.specs.visible = false;

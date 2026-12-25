@@ -1113,8 +1113,8 @@ float selfDull(vec3 p) {
 // moving if it is water). What is waxed or wet breaks them up: broken is how much of them is lost in its dull
 // places, run the way its boards or slabs lie ([x, z] in the ship, longer the longer their grain), and grain how far,
 // in metres, its own relief throws them; by a factor of its own shader's.
-export function shine(mesh, { strong = 0.12, edge = 0.6, soft = 0.03, ripple = 0, flow = false, broken = 0, run = [1, 0], grain = 0, by = '1.0', every = LOW ? 3 : 2, ...how } = {}) {
-  const own = glimpse(mesh, { every, ...how });
+export function shine(mesh, { strong = 0.12, edge = 0.6, soft = 0.03, ripple = 0, flow = false, broken = 0, run = [1, 0], grain = 0, by = '1.0', every = LOW ? 3 : 2, own = null, ...how } = {}) {
+  own ??= glimpse(mesh, { every, ...how });
   const { material } = mesh;
   const more = { selfWeigh: { value: new THREE.Vector4(strong, edge, soft, ripple) }, selfTime: { value: 0 }, selfBroken: { value: new THREE.Vector4(broken, grain, ...run) } };
   if (flow) { const was = mesh.onBeforeRender; mesh.onBeforeRender = function flowing(renderer, scene, ...rest) { more.selfTime.value = scene.userData?.self?.uniforms.now.value ?? 0; was.call(this, renderer, scene, ...rest); }; }
@@ -1130,10 +1130,11 @@ export function shine(mesh, { strong = 0.12, edge = 0.6, soft = 0.03, ripple = 0
   if (material.isShaderMaterial) {
     Object.assign(material.uniforms, own.uniforms, more);
     material.vertexShader = 'varying vec3 vSelfAt;\n' + material.vertexShader.replace('void main() {', 'void main() { vSelfAt = (modelMatrix * vec4(position, 1.0)).xyz;');
-    material.fragmentShader = head + material.fragmentShader.replace('#include <tonemapping_fragment>', `{${got('')}
+    const last = material.fragmentShader.includes('#include <tonemapping_fragment>') ? '#include <tonemapping_fragment>' : '#include <colorspace_fragment>';
+    material.fragmentShader = head + material.fragmentShader.replace(last, () => `{${got('')}
   gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - selfK * me.a) + me.rgb * selfK;
 }
-#include <tonemapping_fragment>`);
+${last}`);
     material.needsUpdate = true;
     return own;
   }
@@ -1153,9 +1154,14 @@ export function shine(mesh, { strong = 0.12, edge = 0.6, soft = 0.03, ripple = 0
   material.needsUpdate = true;
   return own;
 }
-// The same for a floor that a room has joined into one mesh by its material, `level` high in the room's own measure.
+// The same for a floor that a room has joined into one mesh by its material, `level` high in the room's own measure;
+// a floor of several finishes gives them all, the widest first, and one picture serves them.
 export function shineOn(room, material, { level = 0, ...how } = {}) {
-  let floor = null;
-  room.traverse((one) => { if (one.isMesh && one.material === material) floor ??= one; });
-  return floor && shine(floor, { normal: [0, 1, 0], at: (put) => put.set(0, level, 0).applyMatrix4(room.matrixWorld), ...how });
+  let own;
+  for (const each of [material].flat()) {
+    let floor = null;
+    room.traverse((one) => { if (one.isMesh && one.material === each) floor ??= one; });
+    if (floor) own = shine(floor, { normal: [0, 1, 0], at: (put) => put.set(0, level, 0).applyMatrix4(room.matrixWorld), ...how, own });
+  }
+  return own ?? null;
 }
