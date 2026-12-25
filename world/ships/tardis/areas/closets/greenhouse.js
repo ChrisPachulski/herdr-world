@@ -15,6 +15,7 @@ import { CLIFF, LEANS, STONE, makeRock, rough, run as runWater, skin } from './g
 import { pour, voice, wetFrom } from './greenhouse-water.js';
 import { FRONDS, frondPicture, plantings } from './greenhouse-fronds.js';
 import { SHARP, SOFT } from './greenhouse-far.js';
+import { farSeat, pottingBench } from './greenhouse-bench.js';
 import { BANDED, bandedAt, clock, round } from './orbits.js';
 
 const TAU = Math.PI * 2;
@@ -1241,7 +1242,7 @@ export function build(ctx) {
   const light = lighting(ctx, {
     lamps: [
       { at: [1.42, 2.4, -0.98], color: '#FFB468', power: 1.6, reach: 0.9 },
-      { at: [4.42, LOW + 1.72, -12.1], color: '#FFAE5C', power: 2.6, reach: 1.0 },
+      { at: [4.42, LOW + 1.72, -10.5], color: '#FFAE5C', power: 2.6, reach: 1.0 },
       { at: [-1.9, LOW + 0.75, -1.25], color: '#38E0C6', power: 1.7, reach: 0.75 },
       { at: [1.2, LOW + 0.85, -1.15], color: '#9A62FF', power: 1.9, reach: 0.75 },
       { at: [-3.35, LOW + 0.9, -12.9], color: '#58E8C0', power: 1.2, reach: 0.6 },
@@ -1295,8 +1296,6 @@ export function build(ctx) {
   wood.bumpScale = 1.5;
   const brass = lit(metal(soft('#D0A050', { rough: 0.24, metal: 0.9 }), { grime: 0.5 }));
   const copper = lit(metal(soft('#C87848', { rough: 0.28, metal: 0.88 }), { grime: 0.5, dirt: '#2E5A4A' }));
-  const jar = lit(soft('#E8F2EA', { rough: 0.05, opacity: 0.16, side: both }));
-  jar.depthWrite = false;
   const leafy = lit(soft('#FFFFFF', { rough: 0.52, side: both }), { through: 1, sway: true });
   leafy.map = picture;
   leafy.bumpMap = leafy.map;
@@ -1439,7 +1438,7 @@ export function build(ctx) {
     if (cut) for (const s of [-1, 1]) beam([(s * (wide + cut)) / 2, y, face], [wide - cut, 0.026, 0.04]);
     else beam([0, y, face], [wide * 2, 0.026, 0.04]);
   }
-  const hoop = (x, y, radius, thick, steps, sides = 5) => put(iron, new THREE.TorusGeometry(radius, thick, sides, steps), [eye[0] + x, eye[1] + y, face + 0.03]);
+  const hoop = (x, y, radius, thick, steps, sides = 4) => put(iron, new THREE.TorusGeometry(radius, thick, sides, steps), [eye[0] + x, eye[1] + y, face + 0.03]);
   hoop(0, 0, great, 0.07, 56, 4);
   hoop(0, 0, great - 0.17, 0.022, 44, 3);
   for (const [x, y, radius, ink] of WORDS) {
@@ -1510,7 +1509,7 @@ export function build(ctx) {
     put(iron, new THREE.TorusGeometry(0.26, 0.02, 3, 10).rotateY(Math.PI / 2), [x, -0.47, -FRONT - 0.36]);
   }
   // Railings: spindles between posts, a ring in every bay, a brass rail worn bright.
-  const post = turned([[0.045, 0], [0.045, 0.05], [0.025, 0.08], [0.036, 0.5], [0.024, 0.95], [0.046, 1.07], [0.034, 1.13], [0, 1.155]], 8);
+  const post = turned([[0.045, 0], [0.045, 0.05], [0.025, 0.08], [0.036, 0.5], [0.024, 0.95], [0.046, 1.07], [0.034, 1.13], [0, 1.155]], 6);
   const spindle = turned([[0.012, 0], [0.02, 0.45], [0.009, 0.7], [0.011, 0.93]], 3);
   const balustrade = (a, b, bays, rings = true) => {
     const at = (u) => a.clone().lerp(b, u);
@@ -1524,7 +1523,7 @@ export function build(ctx) {
       const wide = flat / bays;
       if (rings) {
         const mid = at((k + 0.5) / bays).add(V(0, 0.5, 0)).toArray();
-        put(iron, new THREE.TorusGeometry(0.3, 0.015, 3, 24), mid, [0, yaw + Math.PI / 2, 0]);
+        put(iron, new THREE.TorusGeometry(0.3, 0.015, 3, 20), mid, [0, yaw + Math.PI / 2, 0]);
         const off = (dx, dy) => at((k + 0.5 + dx / wide) / bays).add(V(0, 0.5 + dy, 0)).toArray();
         put(iron, new THREE.TorusGeometry(0.13, 0.011, 3, 13), off(-0.08, 0.07), [0, yaw + Math.PI / 2, 0]);
         put(iron, new THREE.TorusGeometry(0.075, 0.01, 3, 10), off(0.13, -0.1), [0, yaw + Math.PI / 2, 0]);
@@ -1569,7 +1568,7 @@ export function build(ctx) {
   // The rock in the corner of the open height, and the water let go at its head (greenhouse-rock.js, greenhouse-water.js).
   const cliff = makeRock();
   const flow = runWater(cliff);
-  const crag = new THREE.Mesh(skin(cliff, { cell: plain ? 0.1 : 0.080, coarse: plain ? 0.13 : 0.106, wetness: wetFrom(flow) }), lit(soft('#FFFFFF', { rough: 0.85 }), { kind: 'cliff' }));
+  const crag = new THREE.Mesh(skin(cliff, { cell: plain ? 0.1 : 0.095, coarse: plain ? 0.13 : 0.130, wetness: wetFrom(flow) }), lit(soft('#FFFFFF', { rough: 0.85 }), { kind: 'cliff' }));
   crag.name = 'crag';
   room.add(crag);
   const falls = pour(room, day, cliff, flow, { plain });
@@ -1665,7 +1664,6 @@ export function build(ctx) {
       if (leaf({ at: end, yaw: yaw + r(-0.35, 0.35), rise: r(-0.15, 0.4) - tip, bend: sag * r(0.6, 1.2), long: long * size, wide: wide * size, segs, cols: at[1] < -4 ? 2 : cols, cell, tint: hue(k), fold: 0.28, curl: 0.3, roll: r(-0.35, 0.35), wave: 0.08, seed: q, foot: 0.75 })) stalk([at, [at[0] + Math.sin(yaw) * o * 0.35, at[1] + up * 0.66, at[2] + Math.cos(yaw) * o * 0.35], end], 0.006 + long * 0.014, 0.004 + long * 0.007, stem, 2, 3);
     }
   };
-  const drift = (cell, x, y, d, yaw, wide, high, how = {}) => leaf({ at: [x, y, -d], yaw, rise: 1.35, bend: 0.5, long: high, wide, segs: 3, cols: 2, cell, tint: hue(how.k ?? 0.9), fold: 0.15, curl: 0.25, wave: 0.14, seed: d * 9 + x, foot: 0.32, stir: 0.5, flip: r() < 0.5, ...how });
 
   // The great palm: eight metres of ringed trunk past the gallery's rail, its crown under the glass.
   const heart = [1.28, 3.3, -3.94];
@@ -1673,7 +1671,7 @@ export function build(ctx) {
   put(tufa, boulder(33, 1, [0.74, 0.34, 0.74]), [1.12, LOW + 0.26, -4.2]);
   for (let q = 0; q < 19; q += 1) {
     const old_ = q > 14;
-    leaf({ at: [heart[0], heart[1] + (old_ ? -0.1 : 0.05), heart[2]], yaw: q * 2.4 + 0.3, rise: old_ ? r(0.0, 0.3) : r(0.55, 1.45), bend: old_ ? r(1.3, 1.6) : r(1.2, 1.9), long: old_ ? r(1.5, 1.9) : r(2.1, 2.7), wide: r(0.95, 1.15), segs: 7, cols: 4, cell: 'palm', tint: old_ ? dead() : hue(1.0), fold: 0.42, curl: 0.5, roll: r(-0.3, 0.3), swerve: r(-0.25, 0.25), foot: 0.7, flip: q % 2 > 0, stir: 1.4 });
+    leaf({ at: [heart[0], heart[1] + (old_ ? -0.1 : 0.05), heart[2]], yaw: q * 2.4 + 0.3, rise: old_ ? r(0.0, 0.3) : r(0.55, 1.45), bend: old_ ? r(1.3, 1.6) : r(1.2, 1.9), long: old_ ? r(1.5, 1.9) : r(2.1, 2.7), wide: r(0.95, 1.15), segs: 7, cols: 3, cell: 'palm', tint: old_ ? dead() : hue(1.0), fold: 0.42, curl: 0.5, roll: r(-0.3, 0.3), swerve: r(-0.25, 0.25), foot: 0.7, flip: q % 2 > 0, stir: 1.4 });
   }
   for (let q = 0; q < 9; q += 1) { const t = q * 0.7; stalk([[heart[0], 3.28, heart[2]], [heart[0] + Math.sin(t) * 0.16, 3.42, heart[2] + Math.cos(t) * 0.16], [heart[0] + Math.sin(t) * 0.24, 3.0, heart[2] + Math.cos(t) * 0.24]], 0.035, 0.012, [0.7, 0.5, 0.3], 4, 4); }
 
@@ -1686,7 +1684,7 @@ export function build(ctx) {
   // A young palm by the stair, its crown at the height of the walker's eyes.
   const young = [2.0, 0.78, -3.5];
   stalk([[1.96, LOW + 0.1, -3.75], [1.92, -2.4, -3.7], [1.97, -0.4, -3.58], young], 0.10, 0.07, [0.86, 0.80, 0.72], 8, 9, { cell: 'bark' });
-  for (let q = 0; q < 13; q += 1) leaf({ at: young, yaw: q * 2.4 + 0.9, rise: r(0.5, 1.4), bend: r(1.2, 1.9), long: r(1.2, 1.65), wide: r(0.6, 0.75), segs: 6, cols: 4, cell: 'palm', tint: hue(1.05), fold: 0.42, curl: 0.45, roll: r(-0.3, 0.3), swerve: r(-0.25, 0.25), foot: 0.7, flip: q % 2 > 0, stir: 1.3 });
+  for (let q = 0; q < 13; q += 1) leaf({ at: young, yaw: q * 2.4 + 0.9, rise: r(0.5, 1.4), bend: r(1.2, 1.9), long: r(1.2, 1.65), wide: r(0.6, 0.75), segs: 6, cols: 3, cell: 'palm', tint: hue(1.05), fold: 0.42, curl: 0.45, roll: r(-0.3, 0.3), swerve: r(-0.25, 0.25), foot: 0.7, flip: q % 2 > 0, stir: 1.3 });
 
   // Tree ferns: seen from above, great wheels; from below, umbrellas with the light in them.
   for (const [x, d, top, long, n] of [[0.62, 5.95, -2.55, 1.65, 15], [-3.62, 3.35, -2.35, 1.45, 13], [-3.5, 8.0, -2.75, 1.45, 13], [4.55, 9.5, -2.95, 1.25, 11]]) {
@@ -1703,7 +1701,7 @@ export function build(ctx) {
     const lean = r(-0.15, 0.15);
     const top = [x + lean, LOW + tall, -d + r(-0.1, 0.1)];
     stalk([[x, LOW + 0.15, -d], [x + lean * 0.3, LOW + tall * 0.5, -d], top], 0.12, 0.06, [0.27, 0.33, 0.17], 7, 5);
-    for (let q = 0; q < n; q += 1) leaf({ at: [top[0], top[1] - 0.06, top[2]], yaw: q * 2.4 + d, rise: r(0.85, 1.35), bend: r(1.3, 2.1), long: long * r(0.7, 1.1), wide: long * 0.27, segs: 7, cols: 4, cell: r() < 0.35 ? 'banana' : 'torn', tint: hue(k), fold: 0.45, curl: 0.55, wave: 0.12, seed: q, roll: r(-0.3, 0.3), swerve: r(-0.3, 0.3), foot: 0.65, flip: r() < 0.5, stir: 1.2 });
+    for (let q = 0; q < n; q += 1) leaf({ at: [top[0], top[1] - 0.06, top[2]], yaw: q * 2.4 + d, rise: r(0.85, 1.35), bend: r(1.3, 2.1), long: long * r(0.7, 1.1), wide: long * 0.27, segs: 6, cols: 3, cell: r() < 0.35 ? 'banana' : 'torn', tint: hue(k), fold: 0.45, curl: 0.55, wave: 0.12, seed: q, roll: r(-0.3, 0.3), swerve: r(-0.3, 0.3), foot: 0.65, flip: r() < 0.5, stir: 1.2 });
     return top;
   };
   const fruiting = banana(0.55, 3.75, 4.75, 1.8, 9, 1.25);
@@ -1717,46 +1715,51 @@ export function build(ctx) {
     for (let q = 0; q < n; q += 1) crown([x + 0.08, y0 + ((y1 - y0) * q) / n, -d + 0.08], 1, { reach: 0.34, high: 0.2, long: 0.44, wide: 0.46, cell: 'monstera', segs: 5, arc: [arc[0] + ((q * 2.4) % (arc[1] - arc[0])), arc[0] + ((q * 2.4) % (arc[1] - arc[0])) + 0.5], sag: 1.2, k: 1.05 });
   }
 
+  const drift = (cell, x, y, d, yaw, wide, high, how = {}) => leaf({ at: [x, y, -d], yaw, rise: 1.35, bend: 0.5, long: high, wide, segs: 3, cols: 2, cell, tint: hue(how.k ?? 0.9), fold: 0.15, curl: 0.25, wave: 0.14, seed: d * 9 + x, foot: 0.32, stir: 0.5, flip: r() < 0.5, ...how });
+
   // The floor of the beds: elephant's ears and ferns before, thickets behind, moss and small flowers at the kerbs.
   for (const [x, d, n, long, high, k] of [[0.55, 6.25, 6, 0.55, 0.75, 1], [1.5, 6.2, 5, 0.5, 0.65, 1.1], [2.35, 3.7, 5, 0.42, 0.55, 1], [4.55, 7.2, 7, 0.6, 0.95, 1], [-3.45, 9.9, 7, 0.62, 0.9, 1.05], [-3.4, 12.4, 5, 0.5, 0.7, 1], [4.62, 5.9, 5, 0.5, 0.75, 1], [2.3, 14.3, 4, 0.34, 0.5, 1], [3.6, 2.4, 6, 0.55, 0.8, 0.95]]) crown([x, ground, -d], n - 1, { reach: 0.42, high, long: long * 1.08, wide: long * 0.86, k });
   for (const [x, d, n, long, k] of [[0.5, 4.7, 9, 0.62, 1], [1.9, 3.75, 8, 0.6, 1], [1.35, 5.4, 9, 0.7, 0.95], [3.3, 3.5, 9, 0.75, 0.9], [-3.4, 7.05, 9, 0.6, 1], [-3.3, 9.0, 8, 0.55, 1.05], [-3.35, 10.9, 9, 0.65, 1], [-3.3, 13.1, 8, 0.55, 1], [4.55, 8.3, 9, 0.62, 1], [-1.7, 14.3, 8, 0.5, 1.05], [3.0, 14.3, 7, 0.46, 1], [3.1, 1.2, 9, 0.7, 0.9]]) fern([x, ground, -d], n - 2, long, { cell: r() < 0.55 ? 'boston' : 'tree', k, wide: 0.38, segs: 4 });
   for (const [x, d, n, cell, long] of [[0.42, 5.4, 6, 'calathea', 0.27], [2.4, 6.35, 6, 'caladium', 0.26], [-3.2, 8.35, 6, 'caladium', 0.28], [4.3, 9.0, 6, 'calathea', 0.28], [-3.2, 11.5, 6, 'calathea', 0.27], [0.45, 4.15, 5, 'caladium', 0.25], [-2.4, 14.25, 5, 'calathea', 0.25]]) crown([x, ground - 0.03, -d], n, { reach: 0.2, high: 0.3, long, wide: long * 0.82, cell, k: 0.95, segs: 3, cols: 2, stem: [0.45, 0.3, 0.2] });
-  for (let q = 0; q < 9; q += 1) {
-    const d = 6.95 + q * 0.86;
-    drift(q % 3 ? 'thicket' : 'maiden', -3.8, ground, d, Math.PI / 2 + r(-0.3, 0.3), 1.0, r(0.8, 1.3), { segs: 4 });
-    drift(q % 2 ? 'blooms' : 'thicket', -3.22 + r(-0.06, 0.06), ground - 0.04, d + 0.3, Math.PI / 2 + r(-0.4, 0.4), 0.72, r(0.24, 0.36), { k: 1 });
-    leaf({ at: [-2.99, LOW + 0.33, -d - 0.1], yaw: Math.PI / 2, rise: 0.2, bend: 1.9, long: r(0.2, 0.34), wide: 0.9, segs: 3, cols: 2, cell: q % 3 ? 'moss' : 'spill', tint: hue(1.1), foot: 0.9, stir: 0.2 });
-  }
-  for (let q = 0; q < 6; q += 1) {
-    drift(q % 2 ? 'thicket' : 'maiden', 4.85, ground, 6.95 + q * 0.58, -Math.PI / 2 + r(-0.3, 0.3), 0.9, r(0.7, 1.1), { segs: 4 });
-    drift(q % 2 ? 'blooms' : 'thicket', 0.7 + q * 0.62, ground - 0.02, 6.42, Math.PI + r(-0.3, 0.3), 0.7, r(0.22, 0.32), { k: 1 });
-    drift('thicket', 0.42, ground, 3.7 + q * 0.48, -Math.PI / 2 + r(-0.3, 0.3), 0.6, r(0.26, 0.4), { k: 0.95 });
-    drift(q % 2 ? 'thicket' : 'maiden', 2.95, ground, 0.8 + q * 0.42, -Math.PI / 2 + r(-0.4, 0.4), 0.7, r(0.4, 0.7), { k: 0.85 });
-    drift('thicket', 4.7, ground, 1.0 + q * 0.95, -Math.PI / 2 + r(-0.3, 0.3), 1.1, r(1.0, 1.5), { k: 0.8, segs: 4 });
-  }
-  for (const [x, d, n, long] of [[-2.3, 14.28, 8, 0.8], [-1.05, 14.3, 7, 0.62], [2.1, 14.3, 8, 0.7], [3.3, 14.25, 8, 0.85]]) fern([x, ground, -d], n, long, { cell: 'tree', k: 1.1, wide: 0.38, segs: 4, rise: [0.8, 1.4] });
-  for (const [x, wide] of [[-2.6, 0.9], [-1.7, 0.8], [-0.95, 0.7], [1.9, 0.8], [2.7, 0.9], [3.5, 0.8]]) {
-    drift('thicket', x, ground, 14.4, 0, wide, r(0.6, 0.95), { segs: 4 });
-    drift('blooms', x + 0.2, ground - 0.03, 14.2, r(-0.2, 0.2), wide * 0.8, r(0.24, 0.32), { k: 1.05 });
-  }
-  // Fig and ivy have the walls: great ragged mats of it, hung close.
+  for (const [x, d, face, n, dd] of [[-3.72, 7.1, 1, 9, 0.84], [4.78, 6.9, -1, 4, 0.8], [4.72, 1.1, -1, 5, 0.95]]) for (let q = 0; q < n; q += 1) fern([x, ground, -d - dd * q], 5, r(0.6, 0.9), { cell: q % 3 ? 'boston' : 'tree', k: r(0.75, 1.0), wide: 0.36, segs: 4, rise: [0.75, 1.4] });
+  for (const [x, d, n, long] of [[1.45, 6.3, 5, 0.5], [2.7, 6.3, 5, 0.55], [0.46, 5.2, 4, 0.4], [2.98, 1.7, 5, 0.55], [2.98, 2.9, 4, 0.45], [-1.4, 14.35, 5, 0.62], [2.45, 14.36, 5, 0.6], [-3.1, 14.3, 5, 0.6]]) fern([x, ground, -d], n, long, { k: 0.95, wide: 0.36, segs: 4, rise: [0.7, 1.35] });
+  for (let q = 0; q < 9; q += 1) if (q % 3) leaf({ at: [-2.99, LOW + 0.33, -7.05 - q * 0.86], yaw: Math.PI / 2, rise: 0.2, bend: 1.9, long: r(0.2, 0.34), wide: 0.9, segs: 3, cols: 2, cell: 'moss', tint: hue(1.1), foot: 0.9, stir: 0.2 });
+  for (const [x, d, n, long] of [[-2.3, 14.28, 8, 0.8], [3.3, 14.25, 8, 0.85]]) fern([x, ground, -d], n, long, { cell: 'tree', k: 1.1, wide: 0.38, segs: 4, rise: [0.8, 1.4] });
+  for (let q = 0; q < 9; q += 1) drift('thicket', -3.86, ground, 6.95 + q * 0.86, Math.PI / 2 + r(-0.3, 0.3), 1.0, r(0.7, 1.1), { k: 0.55 });
+  for (let q = 0; q < 6; q += 1) { drift('thicket', 4.88, ground, 6.95 + q * 0.58, -Math.PI / 2 + r(-0.3, 0.3), 0.9, r(0.6, 0.9), { k: 0.55 }); drift('thicket', 4.86, ground, 1.0 + q * 0.95, -Math.PI / 2 + r(-0.3, 0.3), 1.1, r(0.8, 1.2), { k: 0.5 }); }
+  // Fig and ivy have the walls: great ragged mats of it in the shade behind, and before them what hangs free.
   for (let q = 0; q < 13; q += 1) {
     const d = 6.6 + (q % 7) * 1.22 + r(-0.2, 0.2);
     const y = q < 7 ? leanY(d) - r(0.05, 0.3) : LOW + r(1.7, 2.2);
-    for (const s of [-1, 1]) if (s < 0 || d < 10.3 || q % 3) leaf({ at: [s < 0 ? -3.95 : 4.95, y, -d], yaw: (-s * Math.PI) / 2, rise: -1.3, bend: 0.25, long: r(1.0, 1.5), wide: r(1.2, 1.6), segs: 3, cols: 2, cell: 'spill', tint: wall(), fold: -0.1, wave: 0.14, seed: q * 3 + s, foot: 0.7, stir: 0.3, flip: r() < 0.5 });
+    for (const s of [-1, 1]) if (s < 0 || d < 9.9 || (q < 7 && q % 3)) leaf({ at: [s < 0 ? -3.95 : 4.95, y, -d], yaw: (-s * Math.PI) / 2, rise: -1.3, bend: 0.25, long: r(1.0, 1.5) * (s > 0 && d > 9.9 ? 0.55 : 1), wide: r(1.2, 1.6), segs: 3, cols: 2, cell: 'spill', tint: wall(), fold: -0.1, wave: 0.14, seed: q * 3 + s, foot: 0.7, stir: 0.3, flip: r() < 0.5 });
   }
   for (const [d, y, s] of [[1.2, -1.4, -1], [2.4, -0.4, -1], [3.6, -0.9, -1], [1.0, -1.6, 1], [2.2, -1.3, 1], [3.6, -1.5, 1], [5.0, -1.4, 1]]) leaf({ at: [s < 0 ? -3.94 : 4.94, y, -d], yaw: (-s * Math.PI) / 2, rise: -1.35, bend: 0.2, long: r(1.3, 1.9), wide: 1.5, segs: 3, cols: 2, cell: 'spill', tint: wall(), wave: 0.14, seed: d, foot: 0.7, stir: 0.3 });
   // Along the kerbs moss creeps over the coping.
-  for (let q = 0; q < 4; q += 1) leaf({ at: [0.18, LOW + 0.33, -3.7 - q * 0.85], yaw: -Math.PI / 2, rise: 0.2, bend: 1.9, long: r(0.2, 0.3), wide: 0.85, segs: 3, cols: 2, cell: q % 2 ? 'moss' : 'spill', tint: hue(1.05), foot: 0.9, stir: 0.2 });
-  for (let q = 0; q < 5; q += 1) leaf({ at: [0.7 + q * 0.9, LOW + 0.33, -6.62], yaw: Math.PI, rise: 0.2, bend: 1.9, long: r(0.2, 0.3), wide: 0.9, segs: 3, cols: 2, cell: q % 2 ? 'moss' : 'spill', tint: hue(1.05), foot: 0.9, stir: 0.2 });
+  for (let q = 1; q < 4; q += 2) leaf({ at: [0.18, LOW + 0.33, -3.7 - q * 0.85], yaw: -Math.PI / 2, rise: 0.2, bend: 1.9, long: r(0.2, 0.3), wide: 0.85, segs: 3, cols: 2, cell: 'moss', tint: hue(1.05), foot: 0.9, stir: 0.2 });
+  for (let q = 1; q < 5; q += 2) leaf({ at: [0.7 + q * 0.9, LOW + 0.33, -6.62], yaw: Math.PI, rise: 0.2, bend: 1.9, long: r(0.2, 0.3), wide: 0.9, segs: 3, cols: 2, cell: 'moss', tint: hue(1.05), foot: 0.9, stir: 0.2 });
 
   // From the gallery: curtains over its edge, troughs of flowers hung outside the rail.
   const near = plantings(room, fronded, { giveWay });
   const nr = near.r;
   near.onRock(crag.geometry, plain);
+  // The front of the beds: begonias and maidenhair, and ivy let down over the kerbs.
+  // [x, d, the way it faces, how many, how far apart]: a row of them along a wall.
+  for (const [x, d, face, n, dd] of [[-3.22, 7.48, 1, 9, 0.84], [4.28, 7.28, -1, 4, 0.8], [4.12, 1.48, -1, 5, 0.95]]) for (let q = 0; q < n; q += 1) {
+    const z = -d - dd * q;
+    if (q % 2) near.begonia([x, ground, z], 3, nr(0.13, 0.18), { yaw: (face * Math.PI) / 2, arc: 3.4, bloom: 2 });
+    else near.maiden([x, ground, z], [face, 0, nr(-0.3, 0.3)], 4, nr(0.22, 0.30));
+  }
+  for (const [x, d, face, size] of [[0.95, 6.36, 0, 0.17], [2.05, 6.4, 0, 0.15], [3.2, 6.38, 0, 0.18], [-1.75, 14.12, 0, 0.17], [-2.9, 14.1, 0, 0.15], [2.75, 14.12, 0, 0.17], [0.44, 4.45, -1.57, 0.15]]) near.begonia([x, ground, -d], 4, size, { yaw: face + (d < 7 ? Math.PI : 0), arc: 3.6, bloom: 2 });
+  for (const [x, d, yaw] of [[-2.99, 7.3, 1.57], [-2.99, 9.1, 1.57], [-2.99, 10.6, 1.57], [-2.99, 12.7, 1.57], [0.18, 3.9, -1.57], [0.18, 5.6, -1.57], [0.95, 6.62, 3.14], [2.6, 6.62, 3.14], [3.9, 6.62, 3.14]]) for (let q = 0; q < (plain ? 1 : 3); q += 1) near.trail([x - Math.cos(yaw) * (q - 1) * 0.1, LOW + 0.35, -d + Math.sin(yaw) * (q - 1) * 0.1], nr(0.14, 0.3), { yaw, out: 0.045, size: 0.055, far: true, kind: q % 2 ? 'fig' : 'ivy' });
+  // Before the mats on the walls, what hangs free.
+  for (let q = 0; q < (plain ? 8 : 15); q += 1) {
+    const s = q % 5 < 3 ? -1 : 1, d = 6.5 + ((q * 0.618) % 1) * (s < 0 ? 7.6 : 6.9);
+    near.trail([s < 0 ? -3.95 : 4.95, leanY(d) - nr(0.04, 0.2), -d], nr(0.5, 1.7) * (s > 0 && d > 9.9 ? 0.35 : 1), { yaw: (-s * Math.PI) / 2, out: 0.05, spread: 0.7, size: nr(0.085, 0.12), step: 0.08, far: true, k: 0.62, kind: q % 6 === 5 ? 'fig' : 'ivy' });
+  }
+  for (const [d, y, s] of [[1.2, -1.4, -1], [2.4, -0.4, -1], [3.6, -0.9, -1], [1.0, -1.6, 1], [2.2, -1.3, 1], [3.6, -1.5, 1], [5.0, -1.4, 1]]) for (let q = 0; q < (plain ? 1 : 2); q += 1) near.trail([s < 0 ? -3.94 : 4.94, y + nr(-0.15, 0.15), -d - (q - 0.5) * 0.5], nr(0.8, 1.8), { yaw: (-s * Math.PI) / 2, out: 0.05, spread: 0.5, size: nr(0.085, 0.115), step: 0.08, far: true, k: 0.62 });
   // At the rock's foot, among the stones.
   if (!plain) for (const [x, y, d, n, long] of [[-3.55, -4.85, 3.3, 9, 0.55], [-3.62, -4.6, 6.35, 9, 0.6], [-1.62, -4.92, 6.42, 7, 0.36], [-1.66, -4.92, 3.02, 6, 0.3]]) near.ladder([x, y, -d], n, long, { pairs: 14, k: 1.05 });
-  for (let q = 0; q < (plain ? 8 : 20); q += 1) { const x = EDGE.wing + 0.15 + q * 0.24; near.trail([x, -0.02, -EDGE.front - 0.08], nr(0.35, 1.05), { yaw: Math.PI, kind: q % 4 === 1 ? 'jew' : q % 7 === 3 ? 'fig' : 'ivy' }); }
+  for (let q = 0; q < (plain ? 8 : 18); q += 1) { const x = EDGE.wing + 0.15 + q * 0.265; near.trail([x, -0.02, -EDGE.front - 0.08], nr(0.35, 1.05), { yaw: Math.PI, kind: q % 4 === 1 ? 'jew' : q % 7 === 3 ? 'fig' : 'ivy' }); }
   for (let q = 0; q < (plain ? 3 : 6); q += 1) near.trail([EDGE.wing + 0.08, -0.02, -2.45 - q * 0.26], nr(0.4, 1.0), { yaw: Math.PI / 2, kind: q % 3 === 1 ? 'jew' : 'ivy' });
   const lead = lit(metal(soft('#5E6A66', { rough: 0.55, metal: 0.3 }), { grime: 0.6 }));
   for (const [x, wide, big] of [[-2.02, 0.7, null], [-1.0, 0.62, 'taro'], [0.92, 0.62, 'calathea'], [1.9, 0.7, null]]) {
@@ -1774,7 +1777,7 @@ export function build(ctx) {
     for (let q = 0; q < 4; q += 1) near.trail([x + (q / 3 - 0.5) * wide * 0.9, 0.78, -EDGE.front - 0.24], nr(0.3, 0.7), { yaw: Math.PI, kind: q === 1 ? 'jew' : 'ivy', size: 0.06 });
   }
   // Paper flowers down from the ribs and the eaves, either side of the great window.
-  for (const [x, y, d, wide, long] of [[-3.5, 3.0, 2.7, 0.42, 1.3], [-3.72, 2.5, 3.4, 0.4, 1.2], [-3.2, 3.6, 3.1, 0.44, 1.2], [3.72, 2.5, 3.1, 0.42, 1.5], [3.6, 2.9, 3.7, 0.46, 1.6], [3.3, 3.5, 4.3, 0.44, 1.4], [3.74, 2.45, 4.4, 0.4, 1.3], [2.7, 4.3, 4.24, 0.46, 1.3], [-2.6, 4.3, 4.24, 0.42, 1.0]]) for (let q = 0; q < 3; q += 1) near.paper([x + nr(-0.1, 0.1), y + nr(-0.05, 0.15), -d + nr(-0.12, 0.12)], (x < 0 ? 1.2 : -1.2) + (q - 1) * 0.8, long * nr(0.6, 0.95), { rise: 0.35, bend: 1.9, n: 12, bracts: x < -3 ? ['bractB', 'bractA'] : ['bractA', 'bractC'] });
+  for (const [x, y, d, wide, long] of [[-3.5, 3.0, 2.7, 0.42, 1.3], [-3.72, 2.5, 3.4, 0.4, 1.2], [-3.2, 3.6, 3.1, 0.44, 1.2], [3.72, 2.5, 3.1, 0.42, 1.5], [3.6, 2.9, 3.7, 0.46, 1.6], [3.3, 3.5, 4.3, 0.44, 1.4], [3.74, 2.45, 4.4, 0.4, 1.3], [2.7, 4.3, 4.24, 0.46, 1.3], [-2.6, 4.3, 4.24, 0.42, 1.0]]) for (let q = 0; q < 3; q += 1) near.paper([x + nr(-0.1, 0.1), y + nr(-0.05, 0.15), -d + nr(-0.12, 0.12)], (x < 0 ? 1.2 : -1.2) + (q - 1) * 0.8, long * nr(0.6, 0.95), { rise: 0.35, bend: 1.9, n: 9, bracts: x < -3 ? ['bractB', 'bractA'] : ['bractA', 'bractC'] });
   // Wisteria along the vault from the wing's corner, its tassels over the gallery.
   const runner = stalk([[-3.86, LOW + 5.1, -0.62], [-3.9, 1.2, -0.7], [-3.84, 2.4, -0.62], [-3.62, 3.6, -0.72], [-2.9, 4.8, -0.85], [-1.7, 5.7, -1.1], [-0.2, 5.98, -1.7], [1.2, 5.78, -1.9], [2.5, 5.2, -1.8], [3.3, 4.4, -1.85]], 0.05, 0.012, [0.42, 0.34, 0.26], 5, 26);
   for (let q = 0; q < 34; q += 1) {
@@ -1795,13 +1798,13 @@ export function build(ctx) {
   creep([[-3.7, 0.0, -0.52], [-3.1, 1.1, -0.52], [-2.5, 2.0, -0.52], [-1.7, 2.6, -0.52], [-0.9, 2.75, -0.52], [0.1, 2.95, -0.52], [0.9, 3.3, -0.52]], 58, 0.24);
   creep([[-2.9, 1.4, -0.52], [-2.7, 2.6, -0.52], [-2.0, 3.6, -0.52], [-0.9, 4.3, -0.52]], 34, 0.24);
   creep([[2.72, 0.1, -0.52], [2.6, 1.3, -0.52], [2.3, 2.5, -0.52], [1.9, 3.5, -0.52], [1.2, 4.2, -0.52]], 44, 0.2);
-  for (const [x, y, wide, long] of [[-3.3, 3.2, 1.0, 1.2], [-2.2, 4.3, 1.1, 1.1], [2.2, 3.6, 1.0, 1.2], [1.5, 4.7, 1.1, 1.0], [-3.6, -0.2, 0.9, 1.6], [0.6, -0.25, 1.0, 1.2], [-1.4, -0.25, 1.1, 1.5], [2.1, -0.25, 1.0, 1.7]]) leaf({ at: [x, y, -FRONT - 0.03], yaw: Math.PI, rise: -1.4, bend: 0.16, long, wide, segs: 4, cols: 4, cell: 'spill', tint: hue(0.95), fold: -0.12, wave: 0.14, seed: x, foot: 0.85, stir: 0.4, flip: r() < 0.5 });
+  for (const [x, y, wide, long] of [[-3.3, 3.2, 1.0, 1.2], [-2.2, 4.3, 1.1, 1.1], [2.2, 3.6, 1.0, 1.2], [1.5, 4.7, 1.1, 1.0], [-3.6, -0.2, 0.9, 1.6], [0.6, -0.25, 1.0, 1.2], [-1.4, -0.25, 1.1, 1.5], [2.1, -0.25, 1.0, 1.7]]) for (let q = 0; q < (plain ? 1 : 3); q += 1) near.trail([x + (q - 1) * wide * 0.34, y + nr(-0.1, 0.1), -FRONT - 0.02], long * nr(0.6, 1.0), { yaw: Math.PI, out: 0.05, spread: 0.3, size: nr(0.075, 0.1), step: 0.065, far: true, k: y > 0 ? 0.95 : 0.7 });
 
   // Creepers down the iron and the glass of the open height.
-  for (let q = 0; q < (plain ? 6 : 13); q += 1) near.trail([3.86, 2.48, -([2.5, 2.56, 2.63, 3.4, 3.46, 3.5, 3.57, 4.5, 4.56, 4.62, 4.7, 4.76, 4.82][q] + nr(-0.03, 0.03))], nr(0.6, 1.8) * (q % 4 === 2 ? 0.6 : 1), { yaw: -Math.PI / 2, out: 0.07, spread: 0.22, size: nr(0.062, 0.085), kind: q % 5 === 4 ? 'fig' : 'ivy' });
-  for (let q = 0; q < (plain ? 7 : 17); q += 1) near.trail([-3.86, 2.48, -([4.05, 4.12, 4.16, 4.22, 4.55, 4.6, 4.66, 5.0, 5.05, 5.12, 5.18, 1.2, 1.26, 1.33, 1.85, 1.9, 1.98][q] + nr(-0.03, 0.03))], q < 11 ? nr(0.5, 1.9) * (q % 4 === 1 ? 0.6 : 1) : nr(0.22, 0.34), { yaw: Math.PI / 2, out: 0.07, spread: 0.22, size: nr(0.06, 0.085), kind: q % 5 === 4 ? 'fig' : 'ivy' });
-  for (let q = 0; q < 4; q += 1) near.trail([-3.5 + q * 0.13, 3.86 + q * 0.12, -5.34], nr(0.7, 1.3), { yaw: 0, out: 0.05, size: 0.07 });
-  for (const [x, y] of [[3.62, 3.5], [3.5, 3.6], [3.3, 4.0], [3.2, 4.05]]) near.trail([x, y, -5.34], nr(0.8, 1.6), { yaw: 0, out: 0.05, size: 0.07 });
+  for (let q = 0; q < (plain ? 6 : 13); q += 1) near.trail([3.86, 2.48, -([2.5, 2.56, 2.63, 3.4, 3.46, 3.5, 3.57, 4.5, 4.56, 4.62, 4.7, 4.76, 4.82][q] + nr(-0.03, 0.03))], nr(0.6, 1.8) * (q % 4 === 2 ? 0.6 : 1), { far: true, yaw: -Math.PI / 2, out: 0.07, spread: 0.22, size: nr(0.062, 0.085), kind: q % 5 === 4 ? 'fig' : 'ivy' });
+  for (let q = 0; q < (plain ? 7 : 17); q += 1) near.trail([-3.86, 2.48, -([4.05, 4.12, 4.16, 4.22, 4.55, 4.6, 4.66, 5.0, 5.05, 5.12, 5.18, 1.2, 1.26, 1.33, 1.85, 1.9, 1.98][q] + nr(-0.03, 0.03))], q < 11 ? nr(0.5, 1.9) * (q % 4 === 1 ? 0.6 : 1) : nr(0.22, 0.34), { far: q < 11, yaw: Math.PI / 2, out: 0.07, spread: 0.22, size: nr(0.06, 0.085), kind: q % 5 === 4 ? 'fig' : 'ivy' });
+  for (let q = 0; q < 4; q += 1) near.trail([-3.5 + q * 0.13, 3.86 + q * 0.12, -5.34], nr(0.7, 1.3), { far: true, yaw: 0, out: 0.05, size: 0.07 });
+  for (const [x, y] of [[3.62, 3.5], [3.5, 3.6], [3.3, 4.0], [3.2, 4.05]]) near.trail([x, y, -5.34], nr(0.8, 1.6), { far: true, yaw: 0, out: 0.05, size: 0.07 });
   // The great lily: pads one could stand a child on, a flower open and one in bud.
   for (const [x, z, q, turn] of [[-0.78, 0.55, 0.56, 0.4], [0.62, 0.72, 0.5, 2.2], [0.84, -0.42, 0.46, 4], [-0.42, -0.72, 0.6, 5.2], [0.12, 0.05, 0.33, 1.2], [-1.2, -0.28, 0.3, 3], [0.42, -1.18, 0.3, 0.9], [0.0, 1.32, 0.27, 5.6]]) pad([POOL.at[0] + x, POOL.y + 0.012, -POOL.at[1] + z], q, 0.075 + q * 0.05, [r(0.85, 1.05), r(0.9, 1.05), 0.85], turn);
   const flower = (at, size, tint) => { for (const [n, rise_, len] of [[9, 0.25, 1], [8, 0.62, 0.92], [6, 1.0, 0.76]]) for (let q = 0; q < n; q += 1) leaf({ at, yaw: (q / n) * TAU + rise_ * 2, rise: rise_ - 0.2, bend: -0.8, long: size * len, wide: size * 0.42, segs: 2, cell: 'petal', tint, fold: 0.5, foot: 0.8, stir: 0, loosed: true }); };
@@ -1860,7 +1863,7 @@ export function build(ctx) {
   moss.map.repeat.set(5, 2);
   moss.bumpMap = moss.map;
   moss.bumpScale = 9;
-  for (const [x, d, y, top, cell, k] of [[-1.2, 3.12, 2.42, 5.98, 'boston', 1.1], [2.72, 3.0, 2.62, 5.2, 'boston', 1.05], [1.25, 9.6, -2.5, leanY(9.6), 'boston', 1.1], [-0.35, 11.4, -2.72, leanY(11.4), 'boston', 1.05]]) {
+  for (const [x, d, y, top] of [[-1.2, 3.12, 2.42, 5.98], [2.72, 3.0, 2.62, 5.2], [1.25, 9.6, -2.5, leanY(9.6)], [-0.35, 11.4, -2.72, leanY(11.4)]]) {
     const group = new THREE.Group();
     group.position.set(x, top, -d);
     room.add(group);
@@ -1871,18 +1874,24 @@ export function build(ctx) {
     for (let q = 0; q < 3; q += 1) { const t = (q / 3) * TAU; own.put(iron, strap([V(Math.cos(t) * 0.22, at + 0.015, Math.sin(t) * 0.22), V(0, at + 0.75, 0)], V(-Math.sin(t), 0, Math.cos(t)), 0.007, 0.007, 4), [0, 0, 0]); }
     own.put(iron, new THREE.CylinderGeometry(0.005, 0.005, -at - 0.75, 5, 1, true), [0, (at + 0.75) / 2, 0]);
     own.done();
-    const plants = growth(group, leafy, { free: true });
     const close = d < 4;
     if (close) {
       const own2 = plantings(group, fronded, { giveWay() {} });
-      own2.ladder([0, at + 0.03, 0], 13, 0.5, { k: 1.05, rise: [0.3, 1.2], bend: [1.5, 2.4], pairs: 15 });
+      own2.ladder([0, at + 0.03, 0], 13, 0.5, { k: 1.05, rise: [0.3, 1.2], bend: [1.5, 2.4], pairs: 13 });
       for (let q = 0; q < 9; q += 1) { const t = q * 0.7; own2.trail([Math.sin(t) * 0.19, at + 0.02, Math.cos(t) * 0.19], own2.r(0.3, 0.85), { yaw: t, out: 0.06, kind: q % 3 ? 'jew' : 'ivy', size: 0.055 }); }
       for (let q = 0; q < 3; q += 1) own2.paper([0, at + 0.03, 0], q * 2.2 + x, 0.6, { rise: 0.6, bend: 2.1, n: 11, bracts: ['bractB', 'bractA'] });
       own2.done('basket');
     }
-    if (!close) for (let q = 0; q < 11; q += 1) plants.leaf({ at: [Math.sin(q * 2.4) * 0.08, at + 0.03, Math.cos(q * 2.4) * 0.08], yaw: q * 2.4, rise: r(0.3, 1.2), bend: r(1.5, 2.3), long: r(0.42, 0.66), wide: 0.2, segs: 5, cell, tint: hue(k), fold: 0.15, curl: 0.25, foot: 0.5 });
-    if (!close) for (let q = 0; q < 6; q += 1) plants.leaf({ at: [Math.sin(q * 1.05) * 0.16, at + 0.02, Math.cos(q * 1.05) * 0.16], yaw: q * 1.05, rise: 0.2, bend: 1.9, long: r(0.45, 0.8), wide: 0.34, segs: 5, cols: 3, cell: q % 2 ? 'spill' : y > 0 ? 'bougain' : 'blooms', tint: hue(1.1), fold: -0.2, foot: 0.8 });
-    if (!close) plants.done();
+    else {
+      const own2 = plantings(group, fronded, { giveWay() {} });
+      const plants = growth(group, leafy, { free: true });
+      for (let q = 0; q < 12; q += 1) plants.leaf({ at: [Math.sin(q * 2.4) * 0.08, at + 0.03, Math.cos(q * 2.4) * 0.08], yaw: q * 2.4, rise: r(0.3, 1.2), bend: r(1.5, 2.3), long: r(0.46, 0.7), wide: 0.21, segs: 4, cell: 'boston', tint: hue(1.05), fold: 0.15, curl: 0.25, foot: 0.5 });
+      plants.done('basket');
+      for (let q = 0; q < 3; q += 1) own2.paper([0, at + 0.03, 0], q * 2.1 + d, 0.55, { rise: 0.5, bend: 2.0, n: 8 });
+      for (let q = 0; q < 6; q += 1) { const t = q * 1.05; own2.trail([Math.sin(t) * 0.19, at + 0.02, Math.cos(t) * 0.19], own2.r(0.3, 0.7), { yaw: t, out: 0.06, kind: q % 3 ? 'ivy' : 'jew', size: 0.06, step: 0.055 }); }
+      own2.begonia([0.04, at + 0.02, 0.06], 3, 0.16, { bloom: 3 });
+      own2.done('basket');
+    }
     swing.push([group, r(0, 6), r(0.5, 0.8)]);
   }
 
@@ -1905,23 +1914,18 @@ export function build(ctx) {
     if (drop) own.put(iron, new THREE.CylinderGeometry(0.005, 0.005, drop, 5, 1, true), [x, y + 0.38 + drop / 2, z]);
     own.done();
   };
-  // By the door on a bracket, over the bench, and in the mouth of the grotto.
+  // By the door on a bracket, beside the bench, and in the mouth of the grotto.
   lantern(room, [1.42, 2.36, -0.72], 0);
   bend([V(1.42, 2.62, -0.51), V(1.42, 2.88, -0.58), V(1.42, 2.88, -0.72), V(1.42, 2.72, -0.72)], 0.016, 0.014, 4, V(1, 0, 0));
   beam([1.42, 2.62, -0.51], [0.07, 0.24, 0.02]);
-  lantern(room, [4.5, LOW + 1.72, -12.1], 0.46);
+  lantern(room, [4.56, LOW + 1.72, -10.5], 0.6);
   lantern(room, [-0.9, LOW + 2.62, -1.5], 1.95);
 
-  // The potting bench down the hall's right side: boards on turned legs, a shelf over it, all of it in use.
-  const top = LOW + 0.9;
-  const plank = (w, h, d, at, turn) => { const g = new THREE.BoxGeometry(w, h, d); const { position, uv } = g.attributes; for (let i = 0; i < position.count; i += 1) uv.setXY(i, position.getZ(i) + at[0], position.getX(i) + position.getY(i) + at[1]); put(wood, g, at, turn); };
-  for (let k = 0; k < 4; k += 1) plank(0.148, 0.045, 2.3, [4.42 + k * 0.155, top - 0.022, -12.05]);
-  plank(0.03, 0.12, 2.16, [4.4, top - 0.1, -12.05]);
-  plank(0.03, 0.28, 2.3, [4.97, top + 0.14, -12.05]);
-  for (let k = 0; k < 3; k += 1) plank(0.17, 0.03, 2.16, [4.5 + k * 0.18, LOW + 0.24, -12.05]);
-  for (const x of [4.43, 4.88]) for (const d of [11.0, 13.1]) put(wood, turned([[0.036, 0], [0.04, 0.14], [0.026, 0.18], [0.045, 0.5], [0.026, 0.62], [0.044, 0.66], [0.044, 0.88]], 6), [x, LOW, -d]);
-  plank(0.24, 0.034, 1.9, [4.87, top + 0.62, -12.05]);
-  for (const d of [11.3, 12.8]) put(iron, strap(scroll(0, 0, 0, 0.12, Math.PI * 0.5, 1.4, 12), ACROSS, 0.02, 0.014, 4), [4.9, top + 0.47, -d]);
+  // The potting bench down the hall's right side, a dresser of things under glass (greenhouse-bench.js); its
+  // top at "top", its head at "crown". What grows about it is the room's own.
+  const [top, crown_] = [LOW + 0.9, LOW + 2.045];
+  pottingBench(room, [4.985, top, -12.05], -Math.PI / 2, day.shared.breeze);
+  farSeat(room, [0.5, LOW, -14.47], 0, day.shared.breeze);
   const pot = (x, y, z, wide, high, skin = clays[Math.floor(r(0, 2.99))], full = true) => {
     const w = wide / 2;
     put(skin, turned([[w * 0.64, 0], [w * 0.88, high * 0.72], [w * 1.06, high * 0.75], [w * 1.08, high * 0.97], [w * 0.98, high], [w * 0.88, high * 0.86]], 12), [x, y, z], [0, r(0, TAU), 0]);
@@ -1929,11 +1933,7 @@ export function build(ctx) {
     return [x, y + high * 0.86, z];
   };
   const more = growth(room, leafy, { free: true });
-  const potted = (at, n, long, cell, k = 1) => { for (let q = 0; q < n; q += 1) more.leaf({ at, yaw: q * 2.4, rise: r(0.6, 1.35), bend: r(0.9, 1.9), long: long * r(0.7, 1.1), wide: long * 0.4, segs: 4, cell, tint: hue(k), fold: 0.25, curl: 0.2, foot: 0.5 }); };
-  potted(pot(4.86, top + 0.638, -11.35, 0.15, 0.14, glazed), 8, 0.24, 'calathea');
-  potted(pot(4.86, top + 0.638, -11.72, 0.13, 0.12), 9, 0.3, 'boston', 1.1);
-  potted(pot(4.72, top, -11.12, 0.24, 0.22), 11, 0.5, 'boston', 1.05);
-  // Orchids, a stick of celery coming on nicely, and two seed pods kept under glass, and wisely.
+  // Orchids, and a stick of celery coming on nicely.
   const orchid = (at, turns, tint, face = -Math.PI / 2, size = 1) => {
     for (let q = 0; q < 5; q += 1) more.leaf({ at, yaw: q * 1.6 + 0.4, rise: 0.75, bend: 1.4, long: 0.24, wide: 0.085, segs: 3, cell: 'taro', tint: [0.8, 0.95, 0.8], fold: 0.3 });
     for (const turn of turns) {
@@ -1947,10 +1947,9 @@ export function build(ctx) {
       }
     }
   };
-  orchid(pot(4.66, top, -12.95, 0.17, 0.16, glazed), [-1.2, 0.3], [1, 1, 1]);
-  orchid(pot(4.86, top + 0.638, -12.12, 0.14, 0.13), [-1.4], [1.05, 0.95, 0.62]);
+  orchid(pot(4.8, crown_, -11.3, 0.17, 0.15, glazed), [-1.4, 0.3], [1, 1, 1]);
   for (const [x, turns, tint] of [[-2.2, [-1.7, 1.2], [1.02, 1.2, 1.1]], [-1.2, [-2.1], [1.0, 0.42, 0.74]], [0.72, [-1.9, 1.5], [1.0, 0.40, 0.70]], [1.12, [2.0], [1.05, 0.88, 0.40]], [1.78, [-1.8, 1.4], [1.02, 1.2, 1.1]]]) orchid([x, 0.78, -EDGE.front - 0.2], turns, tint, 0, 1.3);
-  const stick = pot(4.8, top, -12.6, 0.15, 0.14, clays[1]);
+  const stick = pot(4.79, top, -12.11, 0.14, 0.13, clays[1]);
   for (let q = 0; q < 6; q += 1) {
     const t = q * 1.05;
     const end = [stick[0] + Math.sin(t) * 0.055, stick[1] + r(0.2, 0.28), stick[2] + Math.cos(t) * 0.055];
@@ -1958,46 +1957,17 @@ export function build(ctx) {
     for (let k = 0; k < 3; k += 1) more.leaf({ at: end, yaw: t + k * 2.1, rise: r(0.4, 1.2), bend: 0.9, long: 0.085, wide: 0.085, segs: 2, cell: 'ivyleaf', tint: [1.7, 1.7, 1.2], foot: 0.9 });
   }
   more.done('potted');
-  const pods = [4.62, top, -11.62];
-  put(wood, new THREE.CylinderGeometry(0.125, 0.13, 0.022, 24), [pods[0], pods[1] + 0.011, pods[2]]);
-  put(jar, turned([[0.108, 0], [0.108, 0.15], [0.096, 0.2], [0.055, 0.238], [0.012, 0.25], [0.022, 0.272], [0, 0.29]], 18), [pods[0], pods[1] + 0.022, pods[2]]);
-  const husk = lit(soft('#5C6A34', { rough: 0.7 }));
-  for (const s of [-1, 1]) {
-    const at = [pods[0] + s * 0.012, pods[1] + 0.068, pods[2] + s * 0.046];
-    put(husk, new THREE.SphereGeometry(0.036, 8, 6).scale(1, 1.25, 1), at, [0.3 * s, s, 0.2]);
-    for (let q = 0; q < 14; q += 1) {
-      const y = 1 - (2 * (q + 0.5)) / 14;
-      const t = q * 2.4;
-      const w = Math.sqrt(1 - y * y);
-      put(husk, new THREE.ConeGeometry(0.007, 0.022, 4, 1, true), [at[0] + Math.cos(t) * w * 0.038, at[1] + y * 0.046, at[2] + Math.sin(t) * w * 0.038], [Math.sin(t) * w * 1.5, 0, -Math.cos(t) * w * 1.5 + (y < 0 ? Math.PI : 0)]);
-    }
-  }
+  const over = plantings(room, fronded, { giveWay });
+  over.ladder(pot(4.8, crown_, -12.85, 0.2, 0.17), 7, 0.42, { rise: [0.3, 1.2], pairs: 9 });
+  for (const [d, long] of [[13.0, 0.5], [12.72, 0.34]]) over.trail([4.72, crown_ + 0.15, -d], long, { yaw: -Math.PI / 2, out: 0.14, size: 0.055 });
+  over.done('fronds');
   // The watering can: a copper body, its long spout and rose, its two handles.
-  const can = [4.6, top, -12.24];
+  const can = [4.66, LOW + 0.256, -12.1];
   const tubed = (points, radius, segs, material, at, turn) => put(material, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), segs, radius, 6), at, turn);
   put(copper, turned([[0, 0.004], [0.088, 0], [0.092, 0.01], [0.09, 0.022], [0.084, 0.15], [0.09, 0.158], [0.05, 0.188], [0.05, 0.205]], 18), can);
   tubed([V(-0.07, 0.04, 0), V(-0.16, 0.09, 0), V(-0.25, 0.22, 0)], 0.013, 10, copper, can, [0, -1.1, 0]);
   put(copper, turned([[0.012, 0], [0.036, 0.04], [0.03, 0.048], [0, 0.052]], 16), [can[0] - 0.25 * Math.cos(-1.1), can[1] + 0.215, can[2] + 0.25 * Math.sin(-1.1)], [0, -1.1, 0.75]);
   tubed([V(0.08, 0.03, 0), V(0.16, 0.08, 0), V(0.13, 0.24, 0), V(0, 0.28, 0), V(-0.04, 0.19, 0)], 0.009, 11, copper, can, [0, -1.1, 0]);
-  // A jar of jelly babies, for whoever is working.
-  const sweets = [4.56, top, -11.36];
-  put(jar, turned([[0, 0.002], [0.055, 0], [0.06, 0.01], [0.06, 0.12], [0.045, 0.145], [0.045, 0.16]], 20), sweets);
-  put(brass, turned([[0.048, 0], [0.05, 0.004], [0.05, 0.022], [0.044, 0.028], [0, 0.03]], 20), [sweets[0], top + 0.155, sweets[2]]);
-  const sugars = ['#D8323C', '#E8A020', '#4C9A3C', '#D86AA0', '#5A3A8C'].map((ink) => lit(soft(ink, { rough: 0.5, emissive: ink, ei: 0.06 })));
-  for (let k = 0; k < 18; k += 1) { const t = k * 2.4; put(sugars[k % 5], new THREE.SphereGeometry(0.016, 4, 3), [sweets[0] + Math.cos(t) * 0.036 * ((k % 3) / 2 + 0.2), top + 0.02 + Math.floor(k / 4) * 0.021, sweets[2] + Math.sin(t) * 0.036 * ((k % 3) / 2 + 0.2)], [k, k * 2, 0], [0.8, 1.35, 0.7]); }
-  // Spare pots, stacked and leaning; more under the bench, one broken; a sack of leaf mould; a trowel and twine.
-  for (let k = 0; k < 4; k += 1) pot(4.5 + k * 0.004, top + k * 0.03, -12.5, 0.12, 0.11, clays[k % 3], false);
-  for (const [x, d, w, h] of [[4.55, 11.3, 0.26, 0.25], [4.6, 11.8, 0.18, 0.17]]) pot(x, LOW + 0.256, -d, w, h, undefined, false);
-  pot(4.55, LOW + 0.256, -12.95, 0.2, 0.18, clays[2], false);
-  put(clays[1], turned([[0.075, 0], [0.1, 0.13], [0.115, 0.135], [0.115, 0.17], [0.1, 0.168]], 20), [4.66, LOW + 0.36, -12.35], [1.5, 0.4, 0]);
-  const sacking = lit(soft('#9A8258', { rough: 0.98 }));
-  sacking.bumpMap = earth.map;
-  sacking.bumpScale = 3;
-  const sack = boulder(71, 1, [0.42, 0.52, 0.36]);
-  put(sacking, sack, [4.62, LOW + 0.14, -10.62], [0, 0.4, 0.06]);
-  put(copper, new THREE.SphereGeometry(0.05, 14, 8, 0, TAU, 0, Math.PI / 2).scale(0.75, 0.3, 1.5), [4.52, top + 0.004, -11.86], [0, 0.4, 0]);
-  put(wood, new THREE.CylinderGeometry(0.012, 0.015, 0.12, 10).rotateX(Math.PI / 2), [4.57, top + 0.018, -11.74], [0.1, 0.4, 0]);
-  put(sacking, new THREE.SphereGeometry(0.038, 12, 8), [4.7, top + 0.036, -11.92]);
   // A very long scarf, left over the bench's end.
   const knit = lit(soft('#FFFFFF', { rough: 0.97, side: both }));
   knit.map = canvasTex(32, 256, (pen, w, h) => {
@@ -2008,19 +1978,9 @@ export function build(ctx) {
   });
   knit.bumpMap = knit.map;
   knit.bumpScale = 2;
-  const hung = strap([V(4.32, LOW + 0.3, -13.0), V(4.33, LOW + 0.6, -13.02), V(4.33, top - 0.02, -13.0), V(4.36, top + 0.02, -12.99), V(4.5, top + 0.025, -13.04), V(4.6, top + 0.03, -13.1), V(4.66, top + 0.02, -13.18), V(4.67, top - 0.15, -13.22), V(4.66, LOW + 0.42, -13.24)], V(0, 0, 1), 0.2, 0.014, 4);
+  const hung = strap([V(4.32, LOW + 0.3, -13.1), V(4.33, LOW + 0.6, -13.12), V(4.33, top - 0.02, -13.1), V(4.36, top + 0.02, -13.09), V(4.5, top + 0.025, -13.12), V(4.6, top + 0.03, -13.16), V(4.66, top + 0.02, -13.22), V(4.67, top - 0.15, -13.26), V(4.66, LOW + 0.42, -13.28)], V(0, 0, 1), 0.2, 0.014, 4);
   for (let i = 0; i < hung.attributes.uv.count; i += 1) hung.attributes.uv.setXY(i, hung.attributes.uv.getY(i), hung.attributes.uv.getX(i) / 1.7);
   put(knit, hung);
-
-  // The seat at the hall's end: iron ends cast in curls, slats gone silver.
-  for (let k = 0; k < 5; k += 1) { const g = new THREE.BoxGeometry(1.62, 0.028, 0.072); const { position, uv } = g.attributes; for (let i = 0; i < position.count; i += 1) uv.setXY(i, position.getX(i), position.getZ(i) + position.getY(i) + k * 0.23); put(wood, g, [0.5, LOW + 0.45 - 0.004 * (k - 2) ** 2, -14.06 - k * 0.083]); }
-  for (let k = 0; k < 4; k += 1) { const g = new THREE.BoxGeometry(1.62, 0.072, 0.026); const { position, uv } = g.attributes; for (let i = 0; i < position.count; i += 1) uv.setXY(i, position.getX(i), position.getY(i) + position.getZ(i) + k * 0.31 + 0.1); put(wood, g, [0.5, LOW + 0.58 + k * 0.095, -14.41 - k * 0.012], [-0.14, 0, 0]); }
-  for (const x of [-0.3, 1.3]) {
-    bend([V(x, LOW, -14.05), V(x, LOW + 0.22, -14.1), V(x, LOW + 0.43, -14.07), V(x, LOW + 0.6, -14.04), V(x, LOW + 0.67, -14.1), V(x, LOW + 0.66, -14.32), V(x, LOW + 0.7, -14.42)], 0.045, 0.03, 4, V(1, 0, 0));
-    bend([V(x, LOW, -14.44), V(x, LOW + 0.24, -14.38), V(x, LOW + 0.44, -14.4), V(x, LOW + 0.95, -14.46)], 0.045, 0.03, 4, V(1, 0, 0));
-    beam([x, LOW + 0.42, -14.23], [0.045, 0.03, 0.36]);
-    put(iron, new THREE.TorusGeometry(0.085, 0.013, 3, 14).rotateY(Math.PI / 2), [x, LOW + 0.55, -14.2]);
-  }
 
   // The ship shows through at the door: her roundels in the brick, her light on it.
   for (const [x, y, d] of [[-1.42, 1.62, 0.3], [-2.35, 1.2, 0.24], [2.2, 1.75, 0.3], [0, 3.5, 0.42], [-1.3, 3.55, 0.3], [1.25, 3.2, 0.3], [-0.55, 4.6, 0.3], [0.75, 4.55, 0.26], [2.1, 2.95, 0.24]]) {
