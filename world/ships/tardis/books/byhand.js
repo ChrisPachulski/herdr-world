@@ -54,7 +54,6 @@ export const BY_HAND = {
     Household Management | Mrs Beeton | 1861
     Notes on Nursing | F. Nightingale | 1860
     Hamlet, First Draft: The Dog Lives | W. Shakespeare | THE GLOBE
-    Love’s Labour’s Won | W. Shakespeare | THE GLOBE
     Cardenio | W. Shakespeare & J. Fletcher | THE GLOBE
     Twelfth Night, Prompter’s Copy | W. Shakespeare | THE GLOBE
     Sonnets for a Lady from Freedonia | W. Shakespeare | 1599
@@ -374,5 +373,17 @@ export const BY_HAND = {
     Hammocks: A Mechanic’s Defence | the Pilot | UNDER THE FLOOR
     If It Sparks, Hit It | the Pilot | UNDER THE FLOOR
     What the Mallet Is For | the Pilot | UNDER THE FLOOR
+  `),
+  // The great ones, each lying in a place of its own, in the order of LARGE (titles.js).
+  large: lines(`
+    Of the Turning of the Worlds | Anon. | cxlvii
+    The Book That Turns Its Own Pages | The Scribes | GALLIFREY
+    Dreams, Set Down Before Breakfast | The Doctor | BY HAND
+    An Atlas of Kasterborous, with the Hours | The Observers | THE DOME
+    A Journal of Impossible Things | John Smith | 1913
+    A Blue Diary, Not Yours to Read | R. S. |
+    Love’s Labour’s Won | W. Shakespeare | THE GLOBE
+    The Ward’s Day Book | Whoever Was On | SICK BAY
+    The Dispensary’s Day Book | Whoever Was On | SICK BAY
   `),
 };

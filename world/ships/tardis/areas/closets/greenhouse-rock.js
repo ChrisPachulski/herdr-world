@@ -258,7 +258,7 @@ export function makeRock() {
 
 // The rock's skin: a net thrown over the solid, a knot to every cell its surface passes through, drawn in to
 // its edges. Each knot keeps what it knows (lore): how open it lies, how wet, how near the pool, and its block's own tone.
-export function skin(rock, { cell = 0.066, coarse = 0.08, wetness }) {
+export function skin(rock, { cell = 0.072, coarse = 0.09, wetness }) {
   const { field, face } = rock;
   // The cells are finer where the gallery looks.
   const line = (a, b, step) => { const out = []; for (let v = a; v < b; v += step(v)) out.push(v); return out; };
