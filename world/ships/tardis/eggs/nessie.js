@@ -300,10 +300,10 @@ export default {
           play.at(0.25, () => { const [a, b] = inBeast(0.12); ripple(a, b, 0.2, 0.6, 2.2); splash(a, b, 12, 0.8); });
           sounds.air(420, { at: 0.15, to: 1500, len: 0.5, level: 0.05, kind: 'lowpass' });
           play.go(0.5, (p) => { at.look = ease(p); }, 0.6);
-          for (const w of [1.5, 1.95]) play.go(0.26, (p) => { at.shut = bump(p); }, w);
+          for (const w of [1.6, 2.05, 3.5]) play.go(0.26, (p) => { at.shut = bump(p); }, w);
           sounds.tone(392, { at: 1.55, to: 523, len: 0.22, level: 0.02, wave: 'sawtooth', band: 1300, attack: 0.03 });
-          play.go(0.5, (p) => { at.look = 1 - ease(p); }, 2.7);
-          play.at(2.6, () => {
+          play.go(0.5, (p) => { at.look = 1 - ease(p); }, 4.4);
+          play.at(4.3, () => {
             dive();
             swimTo(s * 0.4, -0.22, s < 0 ? 0.35 : -0.35, 2.2, 0.95);
             rise(3.3);
