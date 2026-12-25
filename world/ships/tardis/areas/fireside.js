@@ -10,6 +10,7 @@ import { wear, relief } from '../../../../storyboard/shipkit.js';
 import { LOW } from './glowing.js';
 import { turned, plank, fielded, dice } from './library.js';
 import { materials, heightsOf, hearthLit, layFire, flicker } from './hearthfire.js';
+import { mantelpiece } from './mantel.js';
 
 const Z1 = LIBRARY.at[1] + LIBRARY.half[1];         // the north wall, which the fire stands in
 const TOP = LIBRARY.deck - 0.16 - LEVEL;            // the chimney breast's top, under the gallery
@@ -535,7 +536,7 @@ function inOils(draw, ridges) {
     const rand = dice(31);
     ridges.width = w;
     ridges.height = h;
-    const raised = ridges.getContext('2d');
+    const raised = ridges.getContext('2d', { willReadFrequently: true });
     raised.fillStyle = 'rgb(120,120,120)';
     raised.fillRect(0, 0, w, h);
     pen.lineCap = raised.lineCap = 'round';
@@ -625,7 +626,7 @@ function drawHearthRug(pen, w, h) {
   const rand = dice(415);
   const small = document.createElement('canvas');
   [small.width, small.height] = KNOTS;
-  const p = small.getContext('2d');
+  const p = small.getContext('2d', { willReadFrequently: true });
   const [W, H] = KNOTS;
   const wool = { madder: '#64190F', deep: '#4A100D', night: '#131A32', blue: '#2A4266', ivory: '#BFA97E', gold: '#96692C', green: '#3A4A30', rose: '#94452F', dark: '#1E0E0B' };
   const bar4 = (inset, wide, color) => { p.strokeStyle = color; p.lineWidth = wide; p.strokeRect(inset + wide / 2, inset + wide / 2, W - 2 * inset - wide, H - 2 * inset - wide); };
@@ -880,7 +881,7 @@ function drawPierced(pen, w, h) {
 }
 
 // The mantel clock's dial: enamel, its hours in Roman figures and round them the circles of home.
-function drawDial(pen, w, h) {
+export function drawDial(pen, w, h) {
   const c = w / 2;
   pen.fillStyle = '#6A4818';
   pen.fillRect(0, 0, w, h);
@@ -895,34 +896,6 @@ function drawDial(pen, w, h) {
   pen.font = '600 ' + Math.round(c * 0.2) + 'px Georgia, serif';
   ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach((n, k) => { pen.save(); pen.translate(c, c); pen.rotate((k / 12) * TAU); pen.fillText(n, 0, -c * 0.72); pen.restore(); });
   for (let k = 0; k < 60; k += 1) { pen.save(); pen.translate(c, c); pen.rotate((k / 60) * TAU); pen.fillRect(-1, -c * 0.93, k % 5 ? 1.4 : 3.4, c * 0.06); pen.restore(); }
-}
-
-// Letters kept behind the clock, one sheet: an invitation, a card, an envelope.
-function drawLetters(pen, w, h) {
-  const card = (x, wide, color, draw) => { pen.fillStyle = color; pen.fillRect(x, 0, wide, h); pen.save(); pen.translate(x, 0); draw(wide); pen.restore(); };
-  card(0, w / 3, '#E6D8B4', (c) => {
-    pen.strokeStyle = '#A8803A'; pen.lineWidth = 3; pen.strokeRect(8, 8, c - 16, h - 16);
-    pen.fillStyle = '#4A2A14'; pen.textAlign = 'center';
-    [['You are invited to', 0.2, 13], ['A PARTY', 0.36, 24], ['AT VERSAILLES', 0.49, 17], ['by the fireplace', 0.62, 13], ['R. P.', 0.82, 17]].forEach(([s, y, size]) => { pen.font = 'italic 600 ' + size + 'px Georgia, serif'; pen.fillText(s, c / 2, h * y); });
-  });
-  card(w / 3, w / 3, '#C8B48A', (c) => { pen.strokeStyle = 'rgba(80,50,26,0.6)'; pen.lineWidth = 2; pen.beginPath(); pen.moveTo(0, 0); pen.lineTo(c / 2, h * 0.42); pen.lineTo(c, 0); pen.stroke(); pen.fillStyle = '#7A1A14'; pen.beginPath(); pen.arc(c / 2, h * 0.42, h * 0.08, 0, TAU); pen.fill(); });
-  card((w * 2) / 3, w / 3, '#D8CCB0', (c) => { const g = pen.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#8AA8B8'); g.addColorStop(0.6, '#D8B888'); g.addColorStop(1, '#8A6A48'); pen.fillStyle = g; pen.fillRect(8, 8, c - 16, h - 16); pen.fillStyle = 'rgba(60,40,30,0.7)'; pen.beginPath(); pen.moveTo(c * 0.44, h * 0.7); pen.lineTo(c * 0.5, h * 0.2); pen.lineTo(c * 0.56, h * 0.7); pen.fill(); });
-}
-
-// Sweets in a jar, every colour, dusted with sugar.
-function drawSweets(pen, w, h) {
-  const rand = dice(12);
-  pen.fillStyle = '#5A2A18';
-  pen.fillRect(0, 0, w, h);
-  for (let k = 0; k < 420; k += 1) {
-    const [x, y, a] = [rand() * w, rand() * h, rand() * TAU];
-    pen.fillStyle = ['#D8482A', '#E8A02A', '#5A9A3A', '#E0C040', '#B83A6A', '#7A3A8A', '#241410'][Math.floor(rand() * 7)];
-    pen.save(); pen.translate(x, y); pen.rotate(a);
-    pen.beginPath(); pen.ellipse(0, 0, 7, 4.4, 0, 0, TAU); pen.fill();
-    pen.beginPath(); pen.arc(8, 0, 3.6, 0, TAU); pen.fill();
-    pen.fillStyle = 'rgba(255,250,236,0.4)'; pen.beginPath(); pen.ellipse(-1, -1.5, 4, 1.4, 0, 0, TAU); pen.fill();
-    pen.restore();
-  }
 }
 
 // A lampshade of old parchment, its bulb showing through it, ribbed and scorched at the top.
@@ -1066,7 +1039,7 @@ export function fireplace(room, m) {
   stone(new THREE.PlaneGeometry(shelf[0] * 2, shelf[1] - 0.42, 1, 1).rotateX(-Math.PI / 2).translate(0, SHELF, (shelf[1] + 0.42) / 2));
 
   overmantel(group, pile, k, m);
-  const clock = mantelpiece(group, pile, k, m);
+  const clock = mantelpiece(group, pile, k, m, SHELF, FACE_Z + 0.07);
   fender(pile, k, slab);
   pile.done();
   // Soft dark under what stands on the shelf and the slab, and where the shelf keeps the light off.
@@ -1137,7 +1110,9 @@ function overmantel(group, pile, k, m) {
   // The painting, under old varnish, its strokes standing in the light of its lamp.
   const [w, h, y] = [1.42, 0.95, 2.205];
   const ridges = document.createElement('canvas');
-  const oil = canvasTex(px(1420), px(950), inOils(drawGallifrey, ridges));
+  const oil = new THREE.CanvasTexture(heightsOf(1420, 950, inOils(drawGallifrey, ridges)));
+  oil.colorSpace = THREE.SRGBColorSpace;
+  oil.anisotropy = 8;
   const paint = new THREE.MeshStandardMaterial({ map: oil, emissiveMap: oil, emissive: '#FFE2B8', emissiveIntensity: 0.2, color: '#D8CCB8', roughness: 0.42 });
   const raised = relief(ridges, { strength: 1.5 });
   if (raised) paint.normalMap = raised;
@@ -1172,112 +1147,6 @@ function overmantel(group, pile, k, m) {
 }
 const HALF = 1.35;                                  // half the chimney breast's width
 const ways3 = (x, half, from, to) => [[x - half, from], [x - half, to], [x + half, to], [x + half, from]];
-
-// What has been left on the shelf: a bracket clock that runs the wrong way, candles burnt to
-// different heights, letters, a jar of sweets, a tin dog, and red grass and silver leaves in a jug.
-function mantelpiece(group, pile, k, m) {
-  const rand = dice(55);
-  const y = SHELF;
-  const z = FACE_Z + 0.07;
-  // Candlesticks, near enough a pair.
-  const stick = [[0.054, 0], [0.056, 0.012], [0.02, 0.032], [0.011, 0.055], [0.019, 0.07], [0.01, 0.086], [0.0165, 0.14], [0.009, 0.165], [0.018, 0.18], [0.011, 0.19], [0.026, 0.218], [0, 0.224]];
-  const candles = [];
-  for (const [x, zz, tall] of [[-0.99, z, 0.15], [-0.865, z + 0.045, 0.075], [1.0, z + 0.01, 0.11]]) {
-    pile.put(m.polish, turned(stick, 10), [x, y, zz]);
-    pile.put(m.wax, turned([[0.0125, 0], [0.0125, tall * 0.96], [0.009, tall], [0, tall - 0.004]], 9), [x, y + 0.222, zz]);
-    for (let i = 0; i < 2; i += 1) { const a = rand() * TAU; const long = tall * (0.3 + rand() * 0.5); pile.put(m.wax, limb([[0, 0, 0], [0.001, -long * 0.6, 0], [0, -long, 0]], (s) => 0.0032 + s * 0.0016, 1, 4), [x + Math.cos(a) * 0.012, y + 0.222 + tall * 0.97, zz + Math.sin(a) * 0.012]); }
-    pile.put(m.iron, new THREE.CylinderGeometry(0.0011, 0.0011, 0.012, 4), [x, y + 0.222 + tall + 0.004, zz]);
-    const flame = new THREE.Mesh(turned([[0, 0], [0.0042, 0.006], [0.0052, 0.013], [0.0034, 0.026], [0, 0.044]], 8), candleFlame);
-    flame.position.set(x, y + 0.222 + tall + 0.004, zz);
-    group.add(flame);
-    candles.push([x, y + 0.222 + tall + 0.022, zz, flame]);
-  }
-  // The clock: an ebony case with a caddy top, brass at its feet, handle and dial.
-  const c = [0.02, y, z - 0.005];
-  const ebony = std('#1C120E', { rough: 0.22, flat: false, emissive: '#1C100A', ei: 0.4 });
-  worn(ebony, { grime: 0.2, relief: 0.03, mirror: 0.7 });
-  const [cw, cd] = [0.105, 0.062];
-  const cased = (section) => pile.put(ebony, moulding(section, [[-cw, cd], [cw, cd], [cw, -cd], [-cw, -cd]], true), c);
-  cased([[0.018, 0.014], [0.02, 0.026], [0.014, 0.036], [0.004, 0.044], [0, 0.05], [0, 0.236], [0.006, 0.24], [0.016, 0.25], [0.018, 0.26], [0.008, 0.266], [-0.02, 0.29], [-0.03, 0.3], [-0.062, 0.306]]);
-  for (const a of [-1, 1]) for (const b of [-1, 1]) pile.put(m.polish, turned([[0.008, 0], [0.012, 0.005], [0.008, 0.014]], 8), [c[0] + a * (cw + 0.004), y, c[2] + b * (cd + 0.004)]);
-  pile.put(m.polish, limb([[-0.034, 0.3, 0], [-0.036, 0.326, 0], [0, 0.342, 0], [0.036, 0.326, 0], [0.034, 0.3, 0]], (s) => 0.0042 + 0.0022 * Math.sin(Math.PI * s), 7, 6), c);
-  const dial = new THREE.MeshStandardMaterial({ map: canvasTex(px(384), px(384), drawDial), roughness: 0.4, emissive: '#FFE0B0', emissiveIntensity: 0.16 });
-  dial.emissiveMap = dial.map;
-  worn(dial, { grime: 0.2, relief: 0, mirror: 0.1 });
-  const face = [c[0], y + 0.15, c[2] + cd];
-  pile.put(dial, new THREE.CircleGeometry(0.076, 24), [face[0], face[1], face[2] + 0.002]);
-  pile.put(m.polish, turned([[0.092, 0], [0.093, 0.004], [0.086, 0.01], [0.079, 0.006], [0.075, 0.002]], 24).rotateX(Math.PI / 2), face);
-  const hands = [[0.034, 0.0052, 0.004], [0.056, 0.0036, 0.0055], [0.06, 0.0012, 0.007]].map(([long, wide, out]) => {
-    const hand = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([[-wide * 0.5, -long * 0.18], [wide * 0.5, -long * 0.18], [wide * 0.5, long * 0.5], [wide, long * 0.72], [0, long], [-wide, long * 0.72], [-wide * 0.5, long * 0.5]].map(([a, b]) => new THREE.Vector2(a, b)))), m.soot);
-    hand.position.set(face[0], face[1], face[2] + out);
-    group.add(hand);
-    return hand;
-  });
-  // The letters behind it.
-  const letters = new THREE.MeshStandardMaterial({ map: canvasTex(px(480), px(220), drawLetters), roughness: 0.9, emissive: '#FFE0B8', emissiveIntensity: 0.12, side: THREE.DoubleSide });
-  letters.emissiveMap = letters.map;
-  worn(letters, { grime: 0.15, relief: 0, mirror: 0 });
-  [[0.19, 0.115, 0.17, 0.12], [0.275, 0.13, 0.09, -0.16], [-0.155, 0.1, 0.14, 0.06]].forEach(([x, wide, high, turn], i) => {
-    const sheet = new THREE.PlaneGeometry(wide, high).translate(0, high / 2, 0);
-    for (let q = 0, uv = sheet.attributes.uv; q < uv.count; q += 1) uv.setX(q, (i + uv.getX(q)) / 3);
-    pile.put(letters, sheet, [x, y + 0.001, FACE_Z - 0.105 + i * 0.012], [-0.16, turn, turn * 0.3]);
-  });
-  // The sweets.
-  const sweets = new THREE.MeshStandardMaterial({ map: canvasTex(px(384), px(256), drawSweets), roughness: 0.6, emissive: '#FFD8B0', emissiveIntensity: 0.16 });
-  sweets.emissiveMap = sweets.map;
-  const jar = [-0.44, y, z];
-  sweets.map.wrapS = sweets.map.wrapT = THREE.RepeatWrapping;
-  const sugar = turned([[0, 0.006], [0.046, 0.006], [0.049, 0.02], [0.05, 0.085], [0.042, 0.1], [0, 0.112]], 14);
-  for (let i = 0, uv = sugar.attributes.uv; i < uv.count; i += 1) uv.setY(i, uv.getY(i) * 5);
-  pile.put(sweets, sugar, jar);
-  const glass = new THREE.MeshStandardMaterial({ color: '#CFE0DC', roughness: 0.05, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false, envMap: m.polish.envMap ?? null, envMapIntensity: 2.4 });
-  pile.put(glass, turned([[0.05, 0], [0.0545, 0.006], [0.0545, 0.12], [0.046, 0.136], [0.046, 0.148]], 18), jar);
-  pile.put(m.polish, turned([[0.047, 0.146], [0.049, 0.15], [0.049, 0.16], [0.03, 0.17], [0.009, 0.174], [0.012, 0.185], [0, 0.196]], 14), jar);
-  // A tin dog, ears up, tail up, in a tartan collar: a good one.
-  const tin = std('#A8A49A', { rough: 0.3, metal: 0.45, flat: false, emissive: '#5A5650', ei: 0.4 });
-  worn(tin, { grime: 0.35, relief: 0.2, mirror: 0.7 });
-  const dog = [0.5, y, z];
-  const cut = (outline, wide, material = tin, z0 = 0, ease = 0.0025) => {
-    const shape = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([a, b]) => new THREE.Vector2(a, b))), { depth: wide - ease * 2, bevelEnabled: true, bevelSize: ease, bevelThickness: ease, bevelSegments: 1 });
-    pile.put(material, shape.translate(0, 0, z0 - wide / 2 + ease).rotateY(-0.42), dog);
-  };
-  cut([[-0.062, 0.004], [0.052, 0.004], [0.056, 0.014], [-0.066, 0.014]], 0.066, ebony);
-  cut([[-0.056, 0.016], [0.05, 0.016], [0.034, 0.066], [-0.04, 0.066]], 0.056);
-  cut([[-0.034, 0.026], [0.012, 0.026], [0.006, 0.056], [-0.03, 0.056]], 0.061, ebony, 0, 0.001);
-  cut([[0.016, 0.066], [0.036, 0.066], [0.046, 0.088], [0.03, 0.088]], 0.02);
-  cut([[0.02, 0.084], [0.092, 0.08], [0.094, 0.094], [0.066, 0.112], [0.022, 0.112]], 0.036);
-  cut([[0.058, 0.0935], [0.086, 0.0915], [0.086, 0.0965], [0.068, 0.104], [0.058, 0.104]], 0.0385, m.redBook, 0, 0.0008);
-  for (const e of [-1, 1]) cut([[0.026, 0.112], [0.031, 0.112], [0.038, 0.13], [0.019, 0.13]], 0.004, tin, e * 0.011, 0.0008);
-  cut([[-0.04, 0.066], [-0.0375, 0.066], [-0.052, 0.104], [-0.0545, 0.104]], 0.0024, tin, 0, 0.0004);
-  // The jug, blue and white, and what grows on the slopes in the painting.
-  const china = new THREE.MeshStandardMaterial({ map: canvasTex(px(512), px(128), drawChina), roughness: 0.18, emissive: '#FFE8D0', emissiveIntensity: 0.1 });
-  china.emissiveMap = china.map;
-  china.map.wrapS = THREE.RepeatWrapping;
-  worn(china, { grime: 0.12, relief: 0, mirror: 0.6 });
-  const jug = [0.76, y, z + 0.005];
-  const body = turned([[0.028, 0], [0.032, 0.004], [0.046, 0.035], [0.05, 0.062], [0.044, 0.09], [0.029, 0.116], [0.026, 0.128], [0.033, 0.146], [0.022, 0.126]], 16);
-  for (let i = 0, uv = body.attributes.uv; i < uv.count; i += 1) uv.setY(i, uv.getY(i) / 0.146);
-  pile.put(china, body, jug);
-  pile.put(china, limb([[0.028, 0.132, 0], [0.066, 0.128, 0], [0.07, 0.09, 0], [0.046, 0.05, 0]], 0.0052, 7, 6), jug);
-  const grass = std('#7A2A16', { rough: 0.8, flat: false, side: THREE.DoubleSide, emissive: '#4A1408', ei: 0.3 });
-  const silver = std('#8E9088', { rough: 0.5, metal: 0.3, flat: false, side: THREE.DoubleSide, emissive: '#3A3A34', ei: 0.3 });
-  for (let i = 0; i < 24; i += 1) {
-    const a = rand() * TAU;
-    const [lean, long] = [0.03 + rand() * 0.1, 0.13 + rand() * 0.13];
-    const blade = (s) => [Math.cos(a) * (0.012 + lean * s ** 2), 0.12 + long * s * (1 - 0.18 * s), Math.sin(a) * (0.012 + lean * 0.6 * s ** 2)];
-    const leafy = i % 4 === 0;
-    const position = [];
-    const steps = leafy ? 1 : 3;
-    const side = [-Math.sin(a), 0, Math.cos(a)];
-    for (let q = 0; q < steps; q += 1) { const [s0, s1] = [q / steps, (q + 1) / steps]; const wide = (s) => (leafy ? 0.0012 : 0.0036 * (1 - s) + 0.0004); const [p0, p1] = [blade(s0), blade(s1)]; const e = (p, w2, d) => p.map((v, x) => v + side[x] * w2 * d); position.push(...e(p0, wide(s0), -1), ...e(p0, wide(s0), 1), ...e(p1, wide(s1), 1), ...e(p0, wide(s0), -1), ...e(p1, wide(s1), 1), ...e(p1, wide(s1), -1)); }
-    if (leafy) for (let q = 4; q < 9; q += 1) { const p = blade(q / 8); const turn = q * 2.4 + a; const [dx, dz] = [Math.cos(turn), Math.sin(turn)]; position.push(...p, p[0] + dx * 0.011 - dz * 0.0045, p[1] + 0.008, p[2] + dz * 0.011 + dx * 0.0045, p[0] + dx * 0.024, p[1] + 0.002, p[2] + dz * 0.024, ...p, p[0] + dx * 0.024, p[1] + 0.002, p[2] + dz * 0.024, p[0] + dx * 0.011 + dz * 0.0045, p[1] + 0.008, p[2] + dz * 0.011 - dx * 0.0045); }
-    const shape = shapeOf(position, new Array(position.length).fill(0), new Array((position.length / 3) * 2).fill(0));
-    shape.computeVertexNormals();
-    pile.put(leafy ? silver : grass, shape, jug);
-  }
-  return { hands, candles: candles.map(([x, yy, zz]) => [x, yy, zz]), flames: candles.map((spot) => spot[3]) };
-}
-const candleFlame = basic('#FFD48A');
 
 // The fender round the hearthstone.
 function fender(pile, k, slab) {
@@ -1527,7 +1396,7 @@ function strewn(floor, m, fire) {
   stool.position.set(HEARTH.stool[0], 0, HEARTH.stool[1]);
   stool.rotation.y = 0.35;
   floor.add(stool);
-  const buttons = canvasTex(px(384), px(288), drawButtons).image;
+  const buttons = heightsOf(384, 288, drawButtons);
   const hide = std('#3E2016', { rough: 0.42, flat: false, emissive: '#2A120A', ei: 0.3 });
   const dents = relief(buttons, { strength: 2.4 });
   if (dents) hide.normalMap = dents;

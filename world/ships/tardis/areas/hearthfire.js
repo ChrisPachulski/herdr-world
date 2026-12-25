@@ -651,7 +651,7 @@ const PAINT = {
   lustre: { ground: '#43100C', line: '#DDB47A', wash: '#9A3E22', deep: '#330B08', leaf: '#8F7A3A', gold: '#D69A44', red: '#C2602E' },
 };
 
-function hand(pen, r, paint, high, rand) {
+export function hand(pen, r, paint, high, rand) {
   const grey = (v) => 'rgb(' + Math.round(v) + ',' + Math.round(v) + ',' + Math.round(v) + ')';
   const trace = (points, shut) => {
     pen.beginPath();
@@ -725,7 +725,7 @@ const circle = (x, y, q, n = 14) => Array.from({ length: n }, (_, k) => [x + Mat
 const sprays = (o) => { for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const a = Math.atan2(-y, -x); for (const [turn, long] of [[0, 0.24], [0.62, 0.2], [-0.62, 0.2]]) o.line([[x * 1.06, y * 1.06], [x * 1.06 + Math.cos(a + turn * 0.6) * long * 0.6, y * 1.06 + Math.sin(a + turn * 0.6) * long * 0.6], [x * 1.06 + Math.cos(a + turn) * long, y * 1.06 + Math.sin(a + turn) * long]], 'wash', 0.045); o.dot(x * 0.8, y * 0.8, 0.025, 'line'); } };
 const quarters = (o) => { for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const c = [x * 1.13, y * 1.13]; const a = Math.atan2(-y, -x); o.ring(...c, 0.36, 'line', 0.03, a - 0.8, a + 0.8); o.ring(...c, 0.28, 'gold', 0.022, a - 0.8, a + 0.8); o.dot(c[0] + Math.cos(a) * 0.18, c[1] + Math.sin(a) * 0.18, 0.04, 'gold'); } };
 
-const PICTURES = [
+export const PICTURES = [
   // The seal: rings of home, their words hung in them.
   ['cream', (o) => {
     sprays(o);
@@ -920,7 +920,7 @@ const drawTiles = (high) => (pen, w, h) => {
     }
     pen.restore();
   });
-  if (high) soften(pen, w, h, 1.4);
+  if (high) soften(pen, w, h, w * 0.0011);
 };
 function soften(pen, w, h, r) {
   if (!('filter' in pen) || !pen.canvas) return;
@@ -995,7 +995,7 @@ function drawFireback(pen, w, h) {
   pen.textAlign = 'center';
   for (let k = 0; k < 4; k += 1) { const v = 110 + k * 36; pen.strokeStyle = pen.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; pen.lineWidth = 7 - k * 2; pen.strokeText?.('19', cx - w * 0.085, h * 0.865); pen.strokeText?.('63', cx + w * 0.085, h * 0.865); }
   proud(pen, w * 0.018, 210, 90, () => { pen.moveTo(cx, h * 0.8); pen.lineTo(cx, h * 0.87); });
-  soften(pen, w, h, 1.6);
+  soften(pen, w, h, w * 0.0021);
 }
 // Black, rubbed to grey where it stands proud, burnt pale and rusty low down.
 function drawIron(heights) {
@@ -1035,7 +1035,7 @@ const drawBricks = (high) => (pen, w, h) => {
     pen.fill();
     for (let i = 0; i < 26; i += 1) { const g = Math.round(high ? 90 + rand() * 90 : 30 + rand() * 50); pen.fillStyle = high ? 'rgba(' + g + ',' + g + ',' + g + ',0.5)' : 'rgba(' + g + ',' + Math.round(g * 0.6) + ',' + Math.round(g * 0.4) + ',0.4)'; pen.fillRect(x + rand() * q, y + rand() * s, 1 + rand() * 4, 1 + rand() * 2); }
   }
-  if (high) { soften(pen, w, h, 1.2); return; }
+  if (high) { soften(pen, w, h, w * 0.0019); return; }
   for (let k = 0; k < 170; k += 1) {
     const up = rand();
     const [x, y, r] = [w * (0.5 + (rand() - 0.5) * (0.7 + 0.6 * up)), h * (0.86 - up * 0.9), w * (0.05 + rand() * 0.13)];
@@ -1086,11 +1086,11 @@ export function materials(time, lamps) {
   const cracks = crackled();
   const mapped = (draw, w, h, how) => new THREE.MeshStandardMaterial({ map: canvasTex(px(w), px(h), draw), ...how });
   const raised = (material, w, h, draw, strength, wrap = false) => { const map = relief(heightsOf(w, h, draw), { strength, wrap }); if (map) { if (wrap) map.wrapS = map.wrapT = THREE.RepeatWrapping; material.normalMap = map; } return material; };
-  const cast = heightsOf(768, 860, drawFireback);
+  const cast = heightsOf(600, 672, drawFireback);
   const k = {
     wood: burning(cracks, time, lamps, 0.2),
-    tile: raised(mapped(drawTiles(false), 1280, 960, { roughness: 0.17 }), 1280, 960, drawTiles(true), 2.6),
-    brick: raised(mapped(drawBricks(false), 640, 700, { roughness: 0.95 }), 640, 700, drawBricks(true), 2.2),
+    tile: raised(mapped(drawTiles(false), 1280, 960, { roughness: 0.17 }), 960, 720, drawTiles(true), 2.1),
+    brick: raised(mapped(drawBricks(false), 640, 700, { roughness: 0.95 }), 480, 526, drawBricks(true), 1.9),
     back: mapped(drawIron(cast), 384, 430, { roughness: 0.52, metalness: 0.4 }),
     iron: std('#2B2725', { rough: 0.5, metal: 0.45, flat: false }),
     brass: std('#B8802E', { rough: 0.2, metal: LOW ? 0.3 : 0.92, flat: false, emissive: '#4A2806', ei: 0.12 }),
@@ -1098,7 +1098,7 @@ export function materials(time, lamps) {
     bristle: std('#1E1510', { rough: 0.95 }),
     soot: std('#080605', { rough: 1 }),
   };
-  const map = relief(cast, { strength: 4.2 });
+  const map = relief(cast, { strength: 3.4 });
   if (map) k.back.normalMap = map;
   k.willow.map.wrapS = k.willow.map.wrapT = THREE.RepeatWrapping;
   worn(k.tile, { grime: 0.16, relief: 0, mirror: 0.8 });
@@ -1230,9 +1230,8 @@ function irons(pile, k) {
   }
 }
 
-// Soft dark on the slate under what stands on it: [x, z, half across, half deep, how dark].
-function standing(group, y) {
-  const list = [[BASKET[0], BASKET[2], 0.27, 0.25, 0.85], [STAND[0], STAND[2], 0.15, 0.15, 0.8], ...[-1, 1].flatMap((s) => [-1, 1].map((e) => [s * 0.27 + e * 0.13, 0.553, 0.045, 0.035, 0.95])), ...[-1, 1].map((s) => [s * 0.27, 0.535, 0.13, 0.05, 0.5]), ...[-1, 1].map((s) => [s * 0.8, 0.63, 0.26, 0.06, 0.7])];
+// Soft dark under what stands on a flat place at y: [x, z, half across, half deep, how dark] of each.
+export function shadeUnder(group, y, list) {
   const [position, normal, uv] = [[], [], []];
   for (const [x, z, a, b, dark] of list) for (const [u, v] of [[-1, 1], [1, 1], [1, -1], [-1, 1], [1, -1], [-1, -1]]) { position.push(x + u * a, y, z + v * b); normal.push(u, v, dark); uv.push(0, 0); }
   const mesh = new THREE.Mesh(shapeOf(position, normal, uv), new THREE.ShaderMaterial({
@@ -1265,7 +1264,7 @@ export function layFire(group, pile, k, { time, lamps, mouth, deep }) {
     mesh.name = 'tardis-library-' + name;
     group.add(mesh);
   }
-  standing(group, 0.0512);
+  shadeUnder(group, 0.0512, [[BASKET[0], BASKET[2], 0.27, 0.25, 0.85], [STAND[0], STAND[2], 0.15, 0.15, 0.8], ...[-1, 1].flatMap((s) => [-1, 1].map((e) => [s * 0.27 + e * 0.13, 0.553, 0.045, 0.035, 0.95])), ...[-1, 1].map((s) => [s * 0.27, 0.535, 0.13, 0.05, 0.5]), ...[-1, 1].map((s) => [s * 0.8, 0.63, 0.26, 0.06, 0.7])]);
   const [low, high] = AIR;
   const fire = new THREE.Mesh(new THREE.BoxGeometry(high.x - low.x, high.y - low.y, high.z - low.z).translate((low.x + high.x) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2), flames(time, lamps, unrest()));
   fire.renderOrder = 3;
