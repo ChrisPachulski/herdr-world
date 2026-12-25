@@ -13,8 +13,8 @@ import { LEVEL, LIBRARY, AREAS, DOORWAYS, SHELFSTAIR, STACKS, TABLE, SHELFLADDER
 import { wear, cheaperLamps, occlude, palette } from '../../../../storyboard/shipkit.js';
 import { pools, LOW } from './glowing.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
-import { fireplace, fireside, burn, tufted, pileOf, fringed, overcast, woolly, roundCarpet, flatPile, cord, cordWool, squarePath, endFringe } from './fireside.js';
-import { drawAisle, drawRound } from './library-rugs.js';
+import { fireplace, fireside, burn, tufted, pileOf, fringed, overcast, woolly, roundCarpet, flatPile, cord, cordWool, squarePath, endFringe, bentPile } from './fireside.js';
+import { drawAisle, drawRound, drawStair } from './library-rugs.js';
 import { openOnSpace, SPACE_LOOK } from '../openspace.js';
 import { deskTop, deskStuff, turnOrrery } from './desk.js';
 import { shelves, stock, known } from '../books.js';
@@ -1125,6 +1125,22 @@ function standingLadder(pile, m) {
   }
 }
 
+// The straight stair's runner: the line it lies on from the foot up, along from the foot and high, bent
+// over each nosing and on to the gallery, and where along it each riser and tread of its picture comes.
+const STAIRCLOTH = { wide: 1.02, thick: 0.012, steps: 16 };
+function stairCloth() {
+  const { wide, thick, steps } = STAIRCLOTH;
+  const [rise, tread] = [(DECK - LEVEL) / steps, (SHELFSTAIR.foot - SHELFSTAIR.head) / steps];
+  const line = [[0.027, 0.001]];
+  for (let i = 0; i < steps; i += 1) {
+    const [u, v] = [i * tread, rise * (i + 1)];
+    line.push([u + (i ? 0.02 : 0.028), v - rise + 0.012], [u + 0.028, v - rise + 0.03], [u + 0.028, v - 0.052], [u + 0.012, v - 0.04], [u - 0.006, v - 0.032], [u - 0.012, v - 0.0175], [u - 0.006, v - 0.003], [u + 0.01, v + 0.003], [u + tread * 0.5, v + 0.003], [u + tread + (i < steps - 1 ? 0.004 : 0.3), v + 0.003]);
+  }
+  const { runs } = bentPile(line, 0, wide, thick, [1, 1]);
+  const long = runs.at(-1);
+  const marks = Array.from({ length: steps }, (_, i) => ({ up: [runs[i * 10 + 2], runs[i * 10 + 3]], on: [runs[i * 10 + 8], runs[i * 10 + 8] + tread - 0.03] }));
+  return { line, long, marks, bent: bentPile(line, 0, wide, thick, [wide, long]) };
+}
 // The stair up to the gallery, along the south gallery's edge: sixteen oak steps rising west onto
 // the west gallery under a runner held by brass rods, its body panelled to the floor on both sides and
 // across its high end, and on the open side a string, turned balusters and a mahogany rail from a
@@ -1138,24 +1154,32 @@ function shelfStair(room, pile, m) {
   const tread = (foot - head) / steps;
   const slope = (x) => LEVEL + ((DECK - LEVEL) * (foot - x)) / (foot - head) + rise;   // the line of the steps' front edges
   const nose = turned([[0.017, -0.5], [0.017, 0.5]], 8).rotateX(Math.PI / 2);
-  const laid = 1.02;                                // the runner's width
-  let along2 = 0;
-  const cloth = (w, h, geometry) => {               // a length of the runner, its picture running on from the last
-    const uv = geometry.attributes.uv;
-    for (let i = 0; i < 4; i += 1) uv.setY(i, (along2 + uv.getY(i) * h) / 2.6);
-    along2 += h;
-    return geometry;
-  };
+  const { wide: laid } = STAIRCLOTH;
   for (let i = 0; i < steps; i += 1) {
     const x = foot - i * tread - 0.03;              // its front edge
     const y = LEVEL + rise * (i + 1);
     pile.put(m.joinery, plank(0.02, rise, wide, false), [x - 0.012, y - rise / 2 - 0.02, z]);
     pile.put(m.joinery, plank(tread + 0.03, 0.035, wide + 0.06, false), [x - tread / 2 + 0.008, y - 0.0175, z]);
     pile.put(m.edge, nose, [x + 0.022, y - 0.0175, z], [0, 0, 0], [1, 1, wide + 0.06]);
-    pile.put(m.stairs, cloth(laid, rise, new THREE.PlaneGeometry(laid, rise).rotateY(Math.PI / 2)), [x + 0.001, y - rise / 2 - 0.018, z]);
-    pile.put(m.stairs, cloth(laid, tread, new THREE.PlaneGeometry(laid, tread + 0.045).rotateX(-Math.PI / 2).rotateY(Math.PI / 2)), [x - tread / 2 + 0.021, y + 0.003, z]);
-    if (i) pile.put(m.polish, SLIM.clone().rotateX(Math.PI / 2), [x + 0.012, y - rise + 0.014, z], [0, 0, 0], [0.007, 0.007, laid + 0.1]);
+    const [u, v] = [i * tread, rise * (i + 1)];
+    if (!i) continue;
+    // Its rod, with turned ends, in the corner at the foot of the riser.
+    const [rx, ry] = [foot - u - 0.004, v + LEVEL - rise + 0.026];
+    pile.put(m.polish, SLIM.clone().rotateX(Math.PI / 2), [rx, ry, z], [0, 0, 0], [0.0085, 0.0085, laid + 0.1]);
+    for (const e of [-1, 1]) pile.put(m.polish, turned([[0.0085, 0], [0.017, 0.008], [0.015, 0.02], [0.009, 0.026], [0.013, 0.034], [0, 0.046]], 8), [rx, ry, z + e * (laid / 2 + 0.05)], [(e * Math.PI) / 2, 0, 0]);
   }
+  // The runner, one length of it from the boards to the gallery, where its fringe is.
+  const { line, bent } = stairCloth();
+  const climbing = new THREE.Group();
+  climbing.name = 'tardis-library-stair-runner';
+  climbing.position.set(foot, LEVEL, z);
+  climbing.rotation.y = Math.PI;
+  climbing.add(new THREE.Mesh(bent.pile, m.stairs), new THREE.Mesh(bent.edge, m.stairCord));
+  const ends = new THREE.Group();
+  ends.position.set(line.at(-1)[0] - 0.2, line.at(-1)[1], 0);
+  endFringe(ends, 0.2, laid / 2, 0.012, { long: 0.08, seed: 53, finish: m.stairFinish, ends: [1] });
+  climbing.add(ends);
+  room.add(climbing);
   // Its body: the sides cut to the steps, raised panels under the string, and a panelled high end.
   const side = new THREE.Shape();
   side.moveTo(foot, 0);
@@ -2635,34 +2659,6 @@ function inward(shape) {                            // the same shape seen from 
   for (let i = 0; i < array.length; i += 1) array[i] = -array[i];
   return flat;
 }
-// The runner down the aisle, three metres to the picture: faded madder in a gold and indigo border,
-// a chain of ringed medallions down its middle, worn pale where nine centuries have walked.
-function drawRunner(pen, w, h) {
-  const rand = dice(77);
-  pen.fillStyle = '#5E1614';
-  pen.fillRect(0, 0, w, h);
-  for (const side of [0, 1]) {
-    const x = (u) => (side ? w - u * w : u * w);
-    for (const [from, to, ink] of [[0, 0.02, '#B08440'], [0.02, 0.13, '#161E3A'], [0.13, 0.145, '#C09448'], [0.17, 0.176, '#B08440']]) { pen.fillStyle = ink; pen.fillRect(Math.min(x(from), x(to)), 0, Math.abs(x(to) - x(from)), h); }
-    pen.strokeStyle = '#C8A058';
-    pen.lineWidth = w * 0.008;
-    for (let k = 0; k < 24; k += 1) { pen.beginPath(); pen.ellipse(x(0.075), ((k + 0.5) * h) / 24, w * 0.026, h * 0.012, k % 2 ? 0.5 : -0.5, 0, TAU); pen.stroke(); }
-  }
-  for (let k = 0; k < 3; k += 1) {
-    const y = ((k + 0.5) * h) / 3;
-    pen.fillStyle = '#1A2444';
-    pen.beginPath();
-    pen.arc(w / 2, y, w * 0.26, 0, TAU);
-    pen.fill();
-    gallifreyan(pen, w / 2, y, w * 0.23, '#C8A058', k * 3 + 2);
-    for (const side of [-1, 1]) { pen.fillStyle = '#B08440'; pen.beginPath(); pen.ellipse(w / 2, y + side * h * 0.135, w * 0.035, h * 0.022, 0, 0, TAU); pen.fill(); }
-  }
-  for (let k = 0; k < 5200; k += 1) { pen.fillStyle = k % 3 ? 'rgba(20,8,6,0.16)' : 'rgba(216,176,140,0.1)'; pen.fillRect(rand() * w, rand() * h, 1 + rand() * 3, 1); }
-  const worn = pen.createLinearGradient(0, 0, w, 0);
-  for (const [at, a] of [[0.25, 0], [0.5, 0.2], [0.75, 0]]) worn.addColorStop(at, 'rgba(190,150,120,' + a + ')');
-  pen.fillStyle = worn;
-  pen.fillRect(0, 0, w, h);
-}
 // Two pages of the great book: circles within circles in brown-black ink and gold, on vellum foxed at its edges.
 function drawPages2(pen, w, h) {
   const rand = dice(63);
@@ -3313,14 +3309,13 @@ export function build({ scene, zones, mats }) {
   m.aisle = {
     books: new THREE.MeshStandardMaterial({ roughness: 0.72, emissive: '#FFC890', emissiveIntensity: LOW ? 0.4 : 0.1 }),
     floor: tiled(drawBoards, 1024, 1024, LONG / 1.6, ((WIDE + DEEP) * 2) / 1.6, { roughness: 0.3, color: '#B48C6C' }),
-    runner: tiled(drawRunner, LOW ? 128 : 384, LOW ? 340 : 1024, 1, 1, { roughness: 0.95 }),
     mat: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 1280, LOW ? 512 : 1280, drawRound(ROUND_RUG * 2)), roughness: 0.95 }),
     pages: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 1280, LOW ? 344 : 864, drawPages2), roughness: 0.85, emissive: '#FFE2B0', emissiveIntensity: 0.3 }),
     leaves: std('#C8AC78', { rough: 0.9, emissive: '#8A6A3A', ei: 0.3 }),
     hide: std('#4A1210', { rough: 0.45, flat: false }),
     ribbon: std('#8A1A1A', { rough: 0.6, emissive: '#5A0E0E', ei: 0.4 }),
   };
-  for (const name of ['runner', 'mat', 'pages']) {
+  for (const name of ['mat', 'pages']) {
     m.aisle[name].emissiveMap = m.aisle[name].map;
     if (name !== 'pages') m.aisle[name].emissive.set('#FFE0C0');
     if (name !== 'pages') m.aisle[name].emissiveIntensity = LOW ? 0.5 : 0.08;
@@ -3329,7 +3324,9 @@ export function build({ scene, zones, mats }) {
   m.aisle.lane = new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 186 : 372, LOW ? 1360 : 2720, drawAisle(LANE.wide, LANE.long)), roughness: 0.95, emissive: '#FFE0C0', emissiveIntensity: LOW ? 0.5 : 0.08 });
   m.aisle.lane.map.wrapT = THREE.RepeatWrapping;
   m.aisle.lane.emissiveMap = m.aisle.lane.map;
-  m.stairs = m.aisle.runner.clone();                // the same runner up the straight stair, in the room's own light
+  const { long: laidLong, marks } = stairCloth();
+  m.stairs = new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 200 : 400, Math.round((LOW ? 200 : 400) * laidLong / STAIRCLOTH.wide), drawStair(STAIRCLOTH.wide, laidLong, marks)), roughness: 0.95, emissive: '#FFE0C0' });
+  m.stairs.emissiveMap = m.stairs.map;
   m.stairs.emissiveIntensity = LOW ? 0.5 : 0.22;
   m.aisle.turning = m.aisle.pages.clone();
   m.aisle.turning.side = THREE.BackSide;
@@ -3382,7 +3379,9 @@ export function build({ scene, zones, mats }) {
   tufted(worn(m.carpet, { grime: 0.3, relief: 0.3, mirror: 0, low: 0 }), 0.011);
   deskStuff(m);
   worn(m.floor, { grime: 0.3, relief: 0, mirror: 0.35, low: 0 });
-  worn(m.stairs, { grime: 0.3, relief: 0.3, mirror: 0, low: 0 });
+  woolly(worn(m.stairs, { grime: 0.3, relief: 0.1, mirror: 0, low: 0 }), { size: [STAIRCLOTH.wide, laidLong], tall: 0.012, cell: STAIRCLOTH.wide / 200, bald: 0.4, by: 'stair', wear: 'thin += 0.4 * exp(-pow(rug.x * 5.5, 2.0)) * smoothstep(0.4, 0.8, woolNoise(vWool * vec2(3.0, 2.0) + 3.0));' });
+  m.stairFinish = (material) => worn(material, { grime: 0.3, relief: 0, mirror: 0, low: 0 });
+  m.stairCord = m.stairFinish(cordWool(['#1A1E34', '#1A1E34', '#6A4A20']));
   const aisled = (material, how = {}) => worn(material, { ship: 'tardis-aisle', ...how });
   aisled(m.aisle.books, { low: 0, relief: 0 });
   aisled(m.aisle.floor, { grime: 0.3, relief: 0, mirror: 0.25, low: 0 });
