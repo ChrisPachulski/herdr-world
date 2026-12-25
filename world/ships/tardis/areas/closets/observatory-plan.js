@@ -59,7 +59,7 @@ export const FURNISHED = [
   ...[-12, -6, 0, 6, 12].map((a) => at(5.25, STANDING.desk + a, 0.46)),    // the desk and its chair
   at(...STANDING.seat, 0.3),
   at(FLIGHT.r + 0.03, FLIGHT.foot + 0.6, 0.125),                           // the newel at the stair's foot
-  up(5.28, STANDING.orrery, 0.3),                                         // on the gallery: the orrery, the star globe, the dome's wheel
+  up(5.24, STANDING.orrery, 0.34),                                        // on the gallery: the orrery, the star globe, the dome's wheel
   up(4.95, STANDING.globe, 0.45),
   up(5.35, STANDING.wheel, 0.3),
 ];

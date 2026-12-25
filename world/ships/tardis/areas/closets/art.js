@@ -12,6 +12,8 @@ import { PICTURES, farSky, city, nearGrass, bloom, dice, mix, smooth, clamp } fr
 import { FRAMES, PER, frame, joined, sheet, strip, wide } from './art-frames.js';
 import { blocks, bristles, damask, gilding, leaves, moon, pressed, rose, soft, stucco, veined, walnut } from './art-surfaces.js';
 import { angel, model, soldier } from './art-statues.js';
+import { belled, eggs } from './art-cases.js';
+import { showcase } from './showcase.js';
 
 const { PI, abs, cos, hypot, max, min, sin, sqrt } = Math;
 
@@ -36,6 +38,7 @@ const BENCH = { x: CX, d: 14.7 };
 const ROPE = { d: 16.45, x: [-1.3, 0.57, 2.43, 4.3] };
 const STANDS = [[-1.42, 5.12], [4.42, 5.12]];         // either side of the first arch: a bust, and a maker's model under glass
 const EASEL = [-3.72, 13.95];
+const VITRINE = { x: -2.5, d: 2.95, turn: 0.85 };       // the eggs' case, facing the door aslant
 
 const archAt = (x) => (abs(x - CX) < GATE.half ? GATE.spring + GATE.rise * sqrt(1 - ((x - CX) / GATE.half) ** 2) : 0);
 
@@ -851,32 +854,37 @@ export function build(ctx) {
     under.put(-3.86, -(BAYS[2][0] + 0.32), 1.6, 0.7);
   }
 
-  // The maker's model on the right-hand plinth, under glass.
+  // Under glass (art-cases.js): the eggs' own case where the bay opens on the left; the maker's model on the
+  // right-hand plinth, and on the other the soldier's bell, his head to come.
+  const beat = { value: 0 };
+  eggs(room, [VITRINE.x, 0, -VITRINE.d], VITRINE.turn, beat);
+  under.put(VITRINE.x, -VITRINE.d, 2.3, 1.3, VITRINE.turn);
+  under.put(VITRINE.x, -VITRINE.d, 1.7, 0.8, VITRINE.turn);
   {
-    const [x, d] = STANDS[1];
-    pile.put(polished, lathe([[0.180, 0.97], [0.186, 0.982], [0.180, 0.998], [0.165, 1.006], [0, 1.006]], 28), [x, 0, -d]);
-    const shellTint = light(std('#A86E34', { rough: 0.28, metal: 0.55, flat: false, emissive: '#0C0602' }));
     const made = model();
-    for (const [material, list] of [[shellTint, made.body], [brass, made.gold], [dark, made.dark]]) for (const g of list) pile.put(material, g, [x, 1.006, -d], [0, -0.60, 0]);
-    const dome = new THREE.Mesh(lathe([[0.158, 1.006], [0.158, 1.32], [0.150, 1.385], [0.125, 1.435], [0.085, 1.468], [0.04, 1.480], [0, 1.482]], 24), pane());
-    dome.position.set(x, 0, -d);
-    dome.renderOrder = 3;
-    room.add(dome);
-    pile.put(brass, new THREE.SphereGeometry(0.013, 10, 6), [x, 1.492, -d]);
+    belled(room, [STANDS[1][0], 0.968, -STANDS[1][1]], -0.35, beat, { name: 'art-model', words: 'MAKER’S MODEL', small: 'NOT TO BE WOUND', r: 0.17, tall: 0.5, light: '#FFD8A8', cloth: '#1A0C2A', throws: 1.5 }, (s) => s.in([0, 0.064, 0], [0, -0.25, 0], () => {
+      for (const g of made.body) s.put({ color: '#C08A3E', rough: 0.24, metal: 0.9, kind: 2 }, g);
+      for (const g of made.gold) s.put('gold', g);
+      for (const g of made.dark) s.put({ color: '#15110F', rough: 0.35 }, g);
+      s.put({ color: '#5CC0FF', glow: 2.6 }, new THREE.SphereGeometry(0.0085, 12, 8), [0, 0.3565, 0.1325]);
+      for (const e of [-1, 1]) s.put({ color: '#FFE6B0', glow: 1.8 }, new THREE.SphereGeometry(0.0085, 10, 8), [e * 0.0535, 0.376, 0]);
+      s.lamp([0, 0.36, 0.165], '#58B4FF', 1.5, 0.25);
+    }));
   }
+  const SOLDIER = { name: 'art-soldier-bell', words: 'SOLDIER', small: 'HE HAD A NAME', r: 0.24, tall: 0.7, light: '#8CC4FF', cloth: '#0A1420', throws: 2.0 };
+  belled(room, [STANDS[0][0], 0.968, -STANDS[0][1]], 0.45, beat, SOLDIER, () => {});
 
   // The sculpture, carved a piece at a time when there is time for it.
   const stone = surface([null, ridges && pitted(later)], { rough: 0.72, color: '#A8AEB8', deep: 0.8, tinted: true, side: THREE.DoubleSide }, { cast: true });
   const figure = weeper(room, stone, later, night);
-  const bronze = light(std('#A8AEB2', { rough: 0.26, metal: 0.6, flat: false, emissive: '#0A0A0C' }));
-  bronze.vertexColors = true;
-  const bust = (made, material, [x, d], turn) => { const mesh = joined(room, made, material); mesh.position.set(x, 0.97, -d); mesh.rotation.y = turn; return mesh; };
   later(() => {
-    const made = soldier();
-    const at = [STANDS[0], 0.55];
-    bust(made.bronze, bronze, ...at);
-    bust([made.lamp], bronze, ...at);
-    bust(made.pits, dark, ...at);
+    const made = soldier(0.86);
+    const s = showcase(room, { name: 'art-soldier', at: [STANDS[0][0], 1.026, -STANDS[0][1]], turn: 0.5, sky: '#4A5068', bounce: '#241C1C', power: 1.5, fill: 0.05, key: [-0.9, 2.0, 1.6], time: beat });
+    for (const g of made.bronze) s.put({ color: '#B4BAC4', rough: 0.25, metal: 0.95, kind: 2 }, g);
+    s.put({ color: '#A8DCFF', glow: 1.5 }, made.lamp);
+    for (const g of made.pits) s.put({ color: '#050608', rough: 0.2 }, g);
+    for (const [x, y, z, power] of [[-0.26, 0.34, -0.2, 5], [0.28, 0.46, -0.18, 5], [0.06, 0.02, 0.24, 1.0]]) s.lamp([x, y, z], z > 0 ? '#FFE8D0' : '#7CBCFF', power, 0.55);
+    s.done();
   }, 1);
   under.done();
   pile.done();
@@ -908,6 +916,7 @@ export function build(ctx) {
   const silver = uniforms.moonTint.value.clone();
   return {
     idle(t, drive = {}) {
+      beat.value = t;
       if (studio.length) work(14);
       for (const next of covered.splice(0, 2)) next.visible = true;
       // Clouds go over the moon, and its light on the floor goes down and comes up with them.
@@ -1201,15 +1210,6 @@ const pitted = (later) => pressed(256, 256, (pen, w, h) => {
 ///////////////
 // Odds and ends
 ///////////////
-
-// Glass seen only where it turns away and where a lamp stands in it.
-const pane = () => new THREE.ShaderMaterial({
-  transparent: true,
-  depthWrite: false,
-  blending: THREE.AdditiveBlending,
-  vertexShader: 'varying vec3 vN; varying vec3 vV; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }',
-  fragmentShader: 'varying vec3 vN; varying vec3 vV; void main() { vec3 n = normalize(vN); vec3 v = normalize(vV); float e = 1.0 - abs(dot(n, v)); vec3 r = reflect(-v, n); float lamp = smoothstep(0.93, 0.97, dot(r, normalize(vec3(-0.5, 0.75, 0.45)))) * 0.75 + smoothstep(0.955, 0.985, dot(r, normalize(vec3(0.62, 0.35, 0.7)))) * 0.35; gl_FragColor = vec4(vec3(0.52, 0.56, 0.66) * pow(e, 3.0) * 0.55 + vec3(1.0, 0.84, 0.62) * lamp + 0.008, 1.0); }',
-});
 
 // A picture's plate: its name and its painter's, for whoever reads round writing.
 function engraved(pen, w, h) {

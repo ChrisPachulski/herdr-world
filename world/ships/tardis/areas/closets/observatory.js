@@ -8,6 +8,7 @@ import { THREE, std, basic, canvasTex, shadows, FLOOR_UP, FRONT } from './kit.js
 import { LOBBY } from '../../plan.js';
 import { roundel } from '../../kit.js';
 import { TAU, hash, slab, board, swept, bar, bent, hoop, dial, gear, stack, rolled, roll, engrave, star, around, hemispheres, greenGlass, bankers, heavenly, HEAVEN, SERIF } from './starry.js';
+import { clockCase, orrery, suns } from './observatory-suns.js';
 import { DRUM, MOUTH, PORCH, LOFT, FLIGHT, WINDOW, SCOPE, CASE, STANDING, spot } from './observatory-plan.js';
 import { lighting, DOME, SLIT, MOON, DRAWN } from './observatory-light.js';
 import { RAD, lathe, sector, curtain, aimed, finishes, bindings, shelve } from './observatory-parts.js';
@@ -40,7 +41,7 @@ export function build(ctx) {
       { at: lamp(3.9, FLIGHT.foot, 1.62), color: '#FFCB88', power: 5.0, reach: 1.4 },            // the lantern on the stair's newel
       { at: lamp(5.05, 78, 4.35), color: '#FFD296', power: 4.6, reach: 1.2 },            // the orrery's sun
       { at: [0.35, 3.15, -3.5], color: '#FFC684', power: 5.0, reach: 1.6 },              // the star hung in the porch
-      { at: [DRUM.x + 0.1, 1.3, -6.72], color: '#FFB662', power: 1.7, reach: 0.75 },     // the driving clock's own lamp
+      { at: [DRUM.x + 0.1, 1.3, -6.72], color: '#FFB662', power: 3.6, reach: 0.9 },     // the driving clock's own lamp
     ],
     moonlight: new THREE.Color('#C6D4FF').multiplyScalar(2.7),
     cove: new THREE.Color('#FFCB94').multiplyScalar(1.9),
@@ -551,13 +552,10 @@ function telescope(kit) {
   // The driving clock in its glazed case before the pier: its train, its governor, its weight.
   const c0 = [0, 1.16, pierZ + 0.46];
   const box = pile.on(c0);
-  box.put(f.walnut, board(0.5, 0.36, 0.05, 0.016), [0, -0.33, 0]);
-  box.put(f.walnut, board(0.5, 0.36, 0.05, 0.016), [0, 0.39, 0]);
-  box.put(f.brass, board(0.46, 0.32, 0.02, 0.008), [0, 0.41, 0]);
-  box.put(f.dark, slab(0.42, 0.68, 0.01, 0.002), [0, 0, -0.145]);
-  for (const x of [-0.215, 0.215]) for (const z of [-0.14, 0.145]) box.put(f.brass, lathe([[0.012, -0.33], [0.016, -0.32], [0.012, -0.3], [0.01, 0], [0.012, 0.3], [0.016, 0.32], [0.012, 0.34]], 12), [x, 0, z]);
+  clockCase(drum, c0, now);
   box.put(f.enamel, slab(0.2, 0.3, 0.24, 0.02), [0, -0.52, -0.2]);
-  box.put(f.iron, slab(0.36, 0.62, 0.008, 0.003), [0, 0.0, -0.1]);
+  for (const x of [-0.15, 0.15]) box.put(f.brass, slab(0.022, 0.6, 0.008, 0.003), [x, 0.0, -0.1]);
+  for (const y of [-0.24, 0.2]) box.put(f.brass, slab(0.32, 0.022, 0.008, 0.003), [0, y, -0.1]);
   const wheels = [];
   const wheel = (r, teeth, [x, y, z], speed, material = f.brass) => {
     const group = new THREE.Group();
@@ -1051,9 +1049,10 @@ function instruments(kit) {
   q.put(f.worn, bar([0, 0, 0], [0, -0.6, 0], 0.005, 6));
   q.put(f.brass, lathe([[0, -0.022], [0.06, -0.018], [0.088, 0], [0.06, 0.018], [0, 0.022]], 24, { fine: true }), [0, -0.64, 0], [Math.PI / 2, 0, 0]);
   q.done();
-  [[-97, 1.8, 0.62, 0.92, 1], [-106, 1.72, 0.62, 0.92, 2], [-131, 3.05, 0.6, 0.9, 3], [-142, 3.7, 0.5, 0.74, 1]].forEach(([b, y, w, h, k]) => framed(kit, b, y, w, h, k));
+  [[-131, 3.05, 0.6, 0.9, 3], [-142, 3.7, 0.5, 0.74, 1]].forEach(([b, y, w, h, k]) => framed(kit, b, y, w, h, k));
   quadrant(kit);
   chartrack(kit);
+  suns(drum, on(R - 0.052, -99, 1.06), (-99 + 180) * RAD, kit.now);
   // The plates, held in a brass frame over a lamp.
   const plates = basic('#FFFFFF');
   plates.map = canvasTex(576, 384, exposed);
@@ -1119,26 +1118,12 @@ function chartrack({ wall, f, light, charts }) {
 // The gallery's things
 ///////////////
 
-// Up there: an orrery on its table with a lit sun, a globe of the stars at the far end, and by the
+// Up there: an orrery under its dome (observatory-suns.js), a globe of the stars at the far end, and by the
 // stair's head the wheel that turns the dome, which turns it for whoever stands at it.
 function upstairs(kit) {
-  const { ctx, drum, pile, wall, f, light, glow } = kit;
+  const { ctx, drum, pile, wall, f, light } = kit;
   const y = LOFT.y;
-  const [tx, , tz] = on(5.28, STANDING.orrery), t0 = pile.on([tx, y, tz]);
-  t0.put(f.walnut, lathe([[0.2, 0], [0.2, 0.03], [0.06, 0.09], [0.07, 0.36], [0.04, 0.54], [0.08, 0.66], [0.27, 0.695], [0.28, 0.72], [0.27, 0.735], [0, 0.735]], 22, { fine: true }));
-  t0.put(f.brass, lathe([[0.1, 0.735], [0.1, 0.75], [0.04, 0.77], [0.016, 0.8], [0.012, 1.1]], 18));
-  t0.put(glow, lathe([[0, 1.07], [0.032, 1.08], [0.053, 1.1], [0.0605, 1.13], [0.053, 1.16], [0.032, 1.18], [0, 1.19]], 16, { fine: true }));
-  const arms = [[0.11, 0.014, '#6E6256', 1.0], [0.155, 0.018, '#8A6230', 0.62], [0.2, 0.021, '#1E4A86', 0.4], [0.25, 0.028, '#8A4A1C', 0.18]].map(([long, size, tone, speed], k) => {
-    const g = new THREE.Group(); g.position.set(tx, y + 0.84 + k * 0.045, tz); drum.add(g);
-    const p = stack(g), h = 0.29 - k * 0.045;
-    p.put(f.brass, lathe([[0.02, -0.012], [0.024, 0], [0.02, 0.012]], 12));
-    p.put(f.brass, bar([0, 0, 0], [long, 0, 0], 0.0045, 6));
-    p.put(f.brass, bar([long, 0, 0], [long, h, 0], 0.0035, 5));
-    p.put(f.glaze, lathe([[0, -size], [size * 0.7, -size * 0.7], [size, 0], [size * 0.7, size * 0.7], [0, size]], 14, { fine: true }), [long, h, 0], [0, 0, 0], 1, tone);
-    if (k === 3) p.put(f.worn, lathe([[0.04, 0], [0.056, 0.001]], 24, { fine: true }), [long, h, 0], [0.4, 0, 0.2]);
-    p.done();
-    return [g, speed];
-  });
+  orrery(drum, on(5.24, STANDING.orrery, y), (STANDING.orrery + 180) * RAD, kit.now);
   // The globe of the stars in its cradle.
   const [gx, , gz] = on(4.9, STANDING.globe), s = pile.on([gx, y, gz]);
   for (let k = 0; k < 3; k += 1) { const a = (k / 3) * TAU + 0.4; s.put(f.walnut, bent([[Math.sin(a) * 0.34, 0.01, Math.cos(a) * 0.34], [Math.sin(a) * 0.2, 0.2, Math.cos(a) * 0.2], [Math.sin(a) * 0.12, 0.42, Math.cos(a) * 0.12], [Math.sin(a) * 0.37, 0.8, Math.cos(a) * 0.37]], 0.022, 7, 6)); }
@@ -1171,7 +1156,6 @@ function upstairs(kit) {
   return {
     // How far the wheel has turned the dome: slowly to and fro while one stands at it, and back again after.
     steer(t, drive) {
-      for (const [g, speed] of arms) g.rotation.y = t * speed;
       globe.rotation.y = 1 + t * 0.02;
       const step = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
       last = t;
