@@ -472,11 +472,10 @@ function twisted(a, b, h, turns, segs) {
 ///////////////
 
 // The air over the logs that the fire burns in: its middle, and half its size each way.
-const AIR = { mid: new THREE.Vector3(0, 0.51, 0.29), half: new THREE.Vector3(0.41, 0.41, 0.17) };
-const SLICES = LOW ? 14 : 26;
+const AIR = { mid: new THREE.Vector3(0, 0.51, 0.29), half: new THREE.Vector3(0.41, 0.41, 0.16) };
+const SLICES = 22;
 
-// That air is drawn in slices square to the eye, the furthest first, each cut by whatever stands in it,
-// so the fire burns before, between and behind the logs and their own edges end it. A broad low body of
+// That air is drawn in slices from the bricks forward, each cut by whatever stands in it, so the fire burns before, between and behind the logs and their own edges end it. A broad low body of
 // flame lies along the wood, and out of it four tongues climb, each to a height of its own, leaping by
 // turns; they draw up, fold and let go of their tips. Over them goes a little smoke.
 const flames = (time, lamps, air) => new THREE.ShaderMaterial({
@@ -489,23 +488,17 @@ const flames = (time, lamps, air) => new THREE.ShaderMaterial({
     varying vec3 at;
     varying vec3 along;
     varying float deep;
-    varying float thickness;
     varying vec4 stands;
     varying vec4 climbs;
     void main() {
-      vec3 c = (modelViewMatrix * vec4(mid, 1.0)).xyz;
-      mat3 turn = mat3(modelViewMatrix);
-      vec3 reach = abs(turn[0]) * half0.x + abs(turn[1]) * half0.y + abs(turn[2]) * half0.z;
-      thickness = 2.0 * reach.z / float(SLICES);
-      vec3 seen = vec3(c.xy + position.xy * reach.xy, min(-0.03, c.z - reach.z + (position.z + 0.5) * thickness));
-      mat4 back = inverse(modelViewMatrix);
-      at = (back * vec4(seen, 1.0)).xyz;
-      along = (back * vec4(seen / -seen.z, 0.0)).xyz;   // a metre further off, by this ray
+      at = mid + half0 * vec3(position.xy, (position.z + 0.5) * 2.0 / float(SLICES) - 1.0);
+      vec4 seen = modelViewMatrix * vec4(at, 1.0);
+      along = at - (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;   // from the eye
       deep = seen.z;
       vec4 leap = vec4(each.x, mix(each.x, each.y, 0.75), mix(each.y, each.z, 0.4), each.z) * 3.0;
       stands = vec4(-0.2, -0.055, 0.1, 0.225) + 0.028 * sin(time * vec4(0.71, 0.53, 0.83, 0.62) + vec4(0.0, 2.1, 4.4, 1.2));
       climbs = vec4(0.3, 0.43, 0.36, 0.23) * (0.74 + 0.3 * leap) * (1.0 + 0.12 * sin(time * vec4(2.3, 1.9, 2.7, 3.1) + vec4(1.0, 3.0, 5.0, 0.0)));
-      gl_Position = projectionMatrix * vec4(seen, 1.0);
+      gl_Position = projectionMatrix * seen;
     }`,
   fragmentShader: `
     precision highp sampler3D;
@@ -516,17 +509,18 @@ const flames = (time, lamps, air) => new THREE.ShaderMaterial({
     varying vec3 at;
     varying vec3 along;
     varying float deep;
-    varying float thickness;
     varying vec4 stands;
     varying vec4 climbs;
     void main() {
-      // Each point's own share of a slice's thickness, so that neither the slices nor where they meet the wood show as lines.
-      float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-      vec3 p = at + along * grain * thickness;
-      float z = deep - grain * thickness;
+      // Each point's own share of a slice's thickness, another at every picture, so that neither the slices
+      // nor where they meet the wood show as lines.
+      float grain = 0.5 * (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + floor(time * 60.0) * 0.618034) - 0.5);
+      float share = grain * THICK / along.z;
+      vec3 p = at + along * share;
+      float z = deep * (1.0 + share);
       gl_FragDepth = 0.5 + 0.5 * (projectionMatrix[2][2] * z + projectionMatrix[3][2]) / -z;
       float up = p.y - 0.15;
-      if (abs(p.x) > 0.41 || abs(p.z - 0.29) > 0.17 || up < -0.04 || up > 0.77) discard;
+      if (abs(p.x) > 0.41 || abs(p.z - 0.29) > 0.165 || up < -0.04 || up > 0.77) discard;
       vec4 sway = texture(air, vec3(p.x * 0.7, p.y * 0.55 - time * 0.5, p.z * 0.7 + time * 0.05)) - 0.5;
       float loose = smoothstep(0.0, 0.42, up);
       float x = p.x + sway.x * 0.3 * loose;
@@ -534,7 +528,7 @@ const flames = (time, lamps, air) => new THREE.ShaderMaterial({
       vec4 far = (x - stands) / 0.115;
       float most = 0.2 + dot(climbs, exp(-far * far)) * 1.75;
       if (up > most) {
-        float smoke = smoothstep(0.04, 0.2, sway.w) * smoothstep(0.24, 0.45, up) * (1.0 - smoothstep(0.55, 0.77, up)) * exp(-p.x * p.x * 14.0) * 0.022 * thickness / 0.015;
+        float smoke = smoothstep(0.04, 0.2, sway.w) * smoothstep(0.24, 0.45, up) * (1.0 - smoothstep(0.55, 0.77, up)) * exp(-p.x * p.x * 14.0) * 0.022;
         if (smoke < 0.002) discard;
         gl_FragColor = vec4(vec3(0.34, 0.2, 0.12) * smoke, smoke);
         return;
@@ -550,18 +544,18 @@ const flames = (time, lamps, air) => new THREE.ShaderMaterial({
       float f = 1.0 - rel + (curl.w * 1.7 + fine * 0.95) * (0.12 + 0.88 * min(rel, 1.2));
       f -= smoothstep(0.1, 0.17, abs(p.z - 0.29)) * 1.3 + smoothstep(0.31, 0.41, abs(p.x)) * 1.3;
       if (f < 0.0) discard;
-      float body = smoothstep(0.0, 0.2, f) * smoothstep(-0.03, 0.05, up);
+      float body = smoothstep(0.0, 0.26, f) * smoothstep(-0.03, 0.05, up);
       // The heart of it: low in each tongue, streaked as it is drawn up.
       float heat = clamp(smoothstep(0.08, 0.85, f + curl.w * 0.5 + fine * 0.55) * (1.2 - 0.35 * rel), 0.0, 1.0);
       float root = smoothstep(-0.035, 0.11, up);
       vec3 c = mix(vec3(0.74, 0.17, 0.02), vec3(1.0, 0.43, 0.06), smoothstep(0.0, 0.35, heat));
       c = mix(c, vec3(1.0, 0.72, 0.22), smoothstep(0.28, 0.6, heat) * (0.35 + 0.65 * root));
       c = mix(c, vec3(1.0, 0.9, 0.55), smoothstep(0.58, 0.88, heat) * root);
-      float a = 1.0 - exp(-body * (0.12 + 0.88 * root) * (10.0 + 80.0 * heat * heat) * thickness * length(along));
+      float a = 1.0 - exp(-body * (0.12 + 0.88 * root) * (11.0 + 68.0 * heat * heat) * THICK * length(along) / abs(along.z));
       c *= 0.82 + 0.13 * now.w;
       gl_FragColor = vec4(c * a, a * 0.92);
     }`,
-  defines: { SLICES },
+  defines: { SLICES, THICK: ((2 * AIR.half.z) / SLICES).toFixed(5) },
   transparent: true,
   depthWrite: false,
   blending: THREE.CustomBlending,
