@@ -970,6 +970,11 @@ void main() {
   vec3 ns = N * n;
   vec3 beside = normalize(cross(vec3(0.0, 1.0, 0.0), -dir) + vec3(1e-5));
   float turns = min(fwidth(dot(M * n, beside)), 1.0);     // how far its face turns from one point of the picture to the next
+  if (B.y > 0.0 && !cap) {                            // on ribs, by their own shape: finer than two points of the picture side by side can tell
+    float axis = max(length(p.xz), 0.01), lean = 0.5 * B.y * B.x / axis, at = B.x * atan(p.z, p.x) + B.z * p.y;
+    float exact = 1.2 * one * lean * B.x / axis * (0.35 + 0.65 * abs(cos(at))) / (1.0 + lean * lean * sin(at) * sin(at)) / max(-dot(n, d), 0.25);
+    turns = mix(turns, min(exact, 1.0), smoothstep(0.03, 0.08, p.y) * smoothstep(0.66, 0.6, p.y));
+  }
   float seen = max(-dot(n, d), 0.0);
   vec3 LS = lit(S, ns);
   float seed = vKind.w;
