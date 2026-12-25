@@ -35,10 +35,10 @@ const LAMPS = [
   { at: [-5.35, -4.45, -5.7], color: '#FF7630', power: 3.4, reach: 0.9 },
   { at: [-5.35, -4.45, -8.6], color: '#FF7630', power: 3.4, reach: 0.9 },
   { at: [-0.5, -1.95, -9.0], color: '#FFCB8E', power: 2.7, reach: 1.4 },    // the globes that hang in the hall
-  { at: [4.75, -1.95, -6.0], color: '#FFCB8E', power: 2.6, reach: 1.35 },
+  { at: [4.75, -1.95, -6.0], color: '#FFCB8E', power: 2.8, reach: 1.6 },
   { at: [3.0, -1.95, -12.0], color: '#FFCB8E', power: 2.5, reach: 1.35 },
   { at: [-0.5, -3.45, -11.75], color: '#8FE4D6', power: 2.7, reach: 1.3 },  // the light inside the great drum
-  { at: [-5.7, -2.3, -11.3], color: '#FFB765', power: 2.1, reach: 1.3 },    // the roundels of the far left corner, as one
+  { at: [-5.0, -2.6, -11.2], color: '#FFB765', power: 2.7, reach: 1.75 },    // the roundels of the far left corner, as one
   { at: [0.95, 2.35, -0.95], color: '#FFB868', power: 1.7, reach: 0.95 },    // the globe by the door
 ];
 export const FIRES = [2, 3, 4, 5];
@@ -227,7 +227,7 @@ ${wet ? `  // Water lies in the worn places and along the drain; the rest is dam
   vec2 up = 1.0 - 0.45 * (exp(-max(low.xz, 0.0) / 0.3) + exp(-max(high.xz, 0.0) / 0.3)) * flatness.xz;
   vec3 down = 1.0 - 0.5 * (exp(-max(low2, 0.0) / 0.34) + vec3(1.0, 0.0, 1.0) * exp(-max(high2, 0.0) / 0.34)) * flatness;
   float shade = mix(down.x * down.y * down.z, up.x * up.y, smoothstep(-0.7, -0.5, p.y));
-  vec3 got = mix(mix(vec3(0.112, 0.074, 0.052), vec3(0.105, 0.084, 0.074), 0.5 + 0.5 * n.y), mix(vec3(0.075, 0.052, 0.036), vec3(0.125, 0.115, 0.115), 0.5 + 0.5 * n.y), day) * shade * body;
+  vec3 got = mix(mix(vec3(0.132, 0.09, 0.064), vec3(0.135, 0.107, 0.092), 0.5 + 0.5 * n.y), mix(vec3(0.075, 0.052, 0.036), vec3(0.125, 0.115, 0.115), 0.5 + 0.5 * n.y), day) * shade * body;
   for (int i = 0; i < ${N} * once; i++) {
     vec3 way = lampAt[i] - p;
     float d = length(way);
