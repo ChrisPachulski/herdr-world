@@ -39,11 +39,11 @@ export const ROOMS = {
   console: { from: 64501, many: 200, of: ['manual', 'time', 'worlds'] },
   halls: { from: 64801, many: 300, of: ['odd', 'travel', 'novel'] },
   eggs: { from: 65201, many: 200, of: ['odd', 'time'] },
-  large: { from: 65401, many: 7, of: EVERY, single: true },      // the great open ones, by name: LARGE
+  large: { from: 65401, many: 9, of: EVERY, single: true },      // the great open ones, by name: LARGE
   reconfiguration: { from: 66001, many: 7000, of: EVERY },       // four libraries not yet grown, a few inches across
 };
 // The numbers of the great books that lie in places of their own.
-export const LARGE = Object.fromEntries(['folio', 'scribes', 'dreams', 'atlas', 'journal', 'diary', 'play'].map((name, k) => [name, 65401 + k]));
+export const LARGE = Object.fromEntries(['folio', 'scribes', 'dreams', 'atlas', 'journal', 'diary', 'play', 'daybook', 'dispensary'].map((name, k) => [name, 65401 + k]));
 const RANGES = Object.entries(ROOMS).sort((a, b) => a[1].from - b[1].from);
 export const roomOf = (n) => RANGES.findLast(([, room]) => n >= room.from)?.[0] ?? 'library';
 

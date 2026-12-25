@@ -8,7 +8,7 @@ import { gallifreyan, ring, disc, roundel } from '../../kit.js';
 import { moulding, plump, crew, thrown, drawWalnut, hash, join, sheet, block } from '../../props/bedroom-kit.js';
 import { TAU, LOW, PAGE, skin, grey, cloth, arch, swept, mirrored, clear, front as fascia } from './glazed.js';
 import { bone as pitted } from '../../worn.js';
-import { stock, nameOf } from '../../books.js';
+import { stock as shelved, nameOf } from '../../books.js';
 import { night, copied, juice, relief, glaze, lathe, rod, knob, loop, vessel, draped, creased, growth, lit, clamp, mix, ease, SHELVES, FORMS, STOPS, cased, planked, veined, drawered, cellar, drumGlass, polished, forged, framed, instruments, throughlit, cutting, keptHand } from './ward.js';
 
 const smooth = ease;
@@ -508,7 +508,7 @@ const KEPT = [
   [32, 'tubes', 0.62, 0.21, 0.1], [36, 'banana', 0.5, 0.215, 0.09], [25, 'pills', 0.7, 0.215, 0.07], [30, 'twine', 0.75, 0.2, 0.05], [37, 'fallen', 0.4, 0.2, 0.09], [23, 'scales', 0.35, 0.18, 0.1], [35, 'duck', 0.2, 0.22, 0.04], [17, 'books', 0.5, 0.2, 0.1],
   [6, 'gap', 0.4, 0.215, 0.05], [7, 'celery', 0.66, 0.18, 0.05], [5, 'mortar', 0.3, 0.19, 0.068], [8, 'ampoules', 0.4, 0.215, 0.11], [11, 'pills', 0.6, 0.215, 0.07], [12, 'twine', 0.3, 0.21, 0.05], [2, 'weights', 0.62, 0.21, 0.082], [0, 'books', 0.5, 0.2, 0.1], [9, 'tubes', 0.35, 0.21, 0.1], [38, 'watch', 0.62, 0.22, 0.05], [33, 'bell', 0.4, 0.215, 0.05],
 ];
-function stowed() {
+function stock() {
   const { left, front: deep, low, high } = SHELVES;
   const shelves = [];
   for (const [from, long, y0, y1, bays, tiers] of [low, high]) for (let j = 0; j < tiers; j += 1) for (let i = 0; i < bays; i += 1) {
@@ -785,7 +785,7 @@ export function build(ctx) {
   ///////////////
   const headZ = -BED.head;
   const px = (n) => (LOW ? n / 2 : n);
-  const kept0 = stowed();
+  const kept0 = stock();
   const words = canvasTex(px(2048), px(768), drawWords);
   const stains = canvasTex(px(1280), px(512), (pen, w, h) => drawStains(pen, w, h, kept0));
   words.colorSpace = stains.colorSpace = THREE.NoColorSpace;
@@ -946,7 +946,6 @@ export function build(ctx) {
   const writing = canvasTex(px(1536), px(1152), (pen, w, h) => drawWriting(pen, w, h, tools));
   writing.anisotropy = 8;
   const written = (material) => { material.map = writing; return material; };
-  m.page = written(plain('#F4ECD2', 0.85, 0, 0.15, 0.3, THREE.DoubleSide));
   m.ivory = written(plain('#FFFFFF', 0.3, 0, 0.1, 0.4));
   m.ivory.emissive = new THREE.Color('#FFE9C4');      // the case's tube on them
   m.ivory.emissiveMap = writing;
@@ -959,9 +958,11 @@ export function build(ctx) {
   // A shape's own square laid on part of that drawing, [x, y, wide, high] in its 1536 by 1152.
   const into = (g, [x, y, a, b]) => { const uv = g.attributes.uv; for (let k = 0; k < uv.count; k += 1) uv.setXY(k, (x + uv.getX(k) * a) / 1536, 1 - (y + (1 - uv.getY(k)) * b) / 1152); return g; };
   const pile = crew(room);
-  const books = stock('sickbay');                      // whatever is left about to read (books.js), one volume of a title and no more
+  const books = shelved('sickbay');                    // whatever is left about to read (books.js), one volume of a title and no more
   const read = new Set();
   const unread = (fits) => (book) => { const { title } = nameOf(book.n); return !read.has(title) && fits(book) && Boolean(read.add(title)); };
+  // Two of the four written pages, side by side, for a day book: the desk's from the first, the counter's from the third.
+  const spread = (first) => { const map = writing.clone(); map.repeat.set(0.5, 560 / 1152); map.offset.set(first / 4, 1 - 560 / 1152); map.needsUpdate = true; return map; };
   const under = shadows(room);
   const bench = new THREE.Group();                  // the same soft dark on the dispensary's counter
   bench.position.y = 0.9405 - FLOOR_UP;
@@ -1443,7 +1444,7 @@ export function build(ctx) {
       put(shiny, ball(0.024, 12, 8), [x, y + 0.019, z], undefined, c, [1, 0.8, 1.35]); put(shiny, ball(0.016, 12, 8), [x, y + 0.046, z + 0.014], undefined, c); put(shiny, ball(0.007, 7, 5), [x, y + 0.043, z + 0.031], undefined, '#D85A0C', [1.2, 0.5, 1.2]);
       for (const q of [-1, 1]) put(shiny, ball(0.0022, 5, 4), [x + q * 0.0095, y + 0.05, z + 0.0255], undefined, '#050505');
     } else if (what === 'books') {
-      const up = y + books.pile({ at: [x - 0.02, y + 0.0005, z], turn: Math.PI / 2, many: 3, loose: 0.7, most: 0.212, fits: unread((book) => book.deep < 0.14 && book.w < 0.045) }).top;
+      const up = y + books.pile({ at: [x - 0.02, y, z], turn: Math.PI / 2, many: 3, loose: 0.5, most: 0.212, fits: unread((book) => book.w < 0.045 && book.deep < 0.14) }).top;
       put(shelfBrass, new THREE.TorusGeometry(0.026, 0.0028, 5, 24), [x - 0.01, up + 0.004, z + 0.02], [Math.PI / 2, 0, 0]); put(shelfBrass, rod([[x + 0.014, up + 0.004, z + 0.008], [x + 0.055, up + 0.004, z - 0.03]], 0.0036, 1, 6));
     } else if (what === 'scales') {
       put(shelfWood, block(0.17, 0.016, 0.07, 0.005, 6), [x, y + 0.008, z], WEST);
@@ -1484,8 +1485,7 @@ export function build(ctx) {
     const book = wall(-4.7, top, 0.412);
     for (const [z, out, a, b] of [[-3.35, 0.405, 0.46, 0.26], [-3.88, 0.4, 0.26, 0.24], [-4.7, 0.412, 0.42, 0.28], [-3.72, 0.38, 0.2, 0.18], [-5.02, 0.42, 0.13, 0.12], [-5.15, 0.37, 0.22, 0.2], [-5.42, 0.4, 0.17, 0.16], [-5.56, 0.36, 0.14, 0.14], [-6.2, 0.38, 0.26, 0.24], [-2.5, 0.4, 0.34, 0.3]]) onBench.put(LEFT + out, z, b, a);
     onBench.put(LEFT + SHELVES.front + 0.02, mz, 0.12, span + 0.6);
-    for (const s of [-1, 1]) pile.put(m.page, draped(8, 1, (u, v) => { const x = s > 0 ? u : 1 - u; return [s * x * 0.17, 0.012 + 0.03 * Math.sin(Math.min(1, x * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * x), (v - 0.5) * -0.19]; }, (u, v) => [((s > 0 ? 3 : 2) + u) / 4, 1 - ((1 - v) * 560) / 1152], (u) => 0.7 + 0.35 * (s > 0 ? u : 1 - u)), book, [0, Math.PI / 2 + 0.06, 0]);
-    pile.put(m.leather, block(0.36, 0.01, 0.2, 0.003), [book[0], top + 0.006, book[2]], [0, Math.PI / 2 + 0.06, 0]);
+    books.open({ book: 'dispensary', pages: spread(2), tint: '#F4ECD2', at: [book[0], top + 0.001, book[2]], turn: Math.PI / 2 + 0.06, wide: 0.34, high: 0.19, thick: 0.034 });
     pile.put(m.dark, rod([[book[0] + 0.02, top + 0.05, book[2] - 0.02], [book[0] + 0.12, top + 0.056, book[2] - 0.1]], (t) => 0.0055 - 0.003 * t, 4, 7));
     for (const [z, out, high, form, stop, ink, stuff, glass, style, label] of [[-3.72, 0.38, 0.17, 3, 1, 'o', 0, 0, 0, -1], [-5.02, 0.42, 0.12, 6, 0, 'b', 0, 5, 0, named('COUGH MIXTURE')], [-5.15, 0.37, 0.2, 4, 1, 't', 3, 1, 0, -1], [-5.42, 0.4, 0.15, 0, 3, 'y', 4, 1, 7, named('SULPHUR')], [-5.56, 0.36, 0.2, 5, 0, 'r', 0, 0, 0, -1], [-6.2, 0.38, 0.22, 11, 2, 'v', 0, 0, 0, -1], [-2.5, 0.4, 0.26, 2, 0, 'a', 0, 2, 0, named('TEA')]]) store.put({ at: wall(z, top + 0.0005, out), high, form, stop, dye: tone(ink, stuff), stuff, glass: GLASSES[glass], style, label, level: FORMS[form].full * 0.85, seed: hash(z * 7), dust: 0.4, finish: stop === 0 ? 0 : 1, top: '#7A5230', turn: [0, 0.1, 0], cell: [0.94, 1.42, -2 - 1.04 * (Math.floor((-2 - z) / 1.04) + 1), -2 - 1.04 * Math.floor((-2 - z) / 1.04)] });
   }
@@ -2183,8 +2183,7 @@ export function build(ctx) {
       pile.put(m.pane, new THREE.BoxGeometry(0.056, 0.0014, 0.018), up(0.034, 0.0562), [-tilt, 0, 0]);
       pile.put(m.chrome, lathe([[0, 0], [0.017, 0.001], [0.018, 0.004], [0, 0.0045]], 18), up(0.03, 0.006), [-0.9, 0, 0]);
       for (const s of [-1, 1]) pile.put(m.brass, lathe([[0.003, 0], [0.003, 0.012], [0.0115, 0.013], [0.0115, 0.021], [0, 0.022]], 16), up(-0.028, 0.12), [0, 0, (-s * Math.PI) / 2]);
-      for (const s of [-1, 1]) pile.put(m.page, draped(8, 1, (u, v) => { const q = s > 0 ? u : 1 - u; return [s * q * 0.13, 0.01 + 0.022 * Math.sin(Math.min(1, q * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * q), (v - 0.5) * -0.19]; }, (u, v) => [((s > 0 ? 1 : 0) + u) / 4, 1 - ((1 - v) * 560) / 1152], (u) => 0.7 + 0.35 * (s > 0 ? u : 1 - u)), [x + 0.172, y, z + 0.143], [0, 0.12, 0]);
-      pile.put(m.leather, block(0.275, 0.009, 0.2, 0.003), [x + 0.172, y + 0.005, z + 0.143], [0, 0.12, 0]);
+      books.open({ book: 'daybook', pages: spread(0), tint: '#F4ECD2', at: [x + 0.172, y + 0.0005, z + 0.143], turn: 0.12, wide: 0.26, high: 0.19, thick: 0.024 });
       const inkAt = [x + 0.2, y, z - 0.12];
       store.put({ at: inkAt, high: 0.055, form: 8, stop: -1, dye: LIT.i, level: 0.5, label: named('INK, SECRET'), style: 6, seed: 0.4, dust: 0.3, turn: [0, -Math.PI / 2, 0], cell: [y, y + 0.4, -7.24, -6.3] });
       pile.put(m.paper, sheet(3, 12, (u, v) => { const q = (u - 0.5) * 2; const wide = v < 0.3 ? 0.0012 : 0.016 * Math.sin(Math.min(1, (v - 0.3) / 0.7 + 0.08) * Math.PI) ** 0.6; return [q * wide + 0.05 * v * v, v * 0.24, 0.006 * q * q - 0.05 * v]; }), [inkAt[0], y + 0.012, inkAt[2]], [0, 0.5, -0.12]);
