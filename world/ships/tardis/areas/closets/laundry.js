@@ -461,7 +461,7 @@ export function build(ctx) {
     at(iron, block(w * 1.5, 0.035, 0.2, 0.01), [0, -0.06, 0.08]);
     const door = arch(w * 0.5, 0, w * 0.88);
     at(iron, cut(door, 0.03, 0.01), [w * 0.62 + 0.1, 0, w * 0.4], [0, -1.25, 0]);
-    at(brass, new THREE.OctahedronGeometry(0.022, 0), [w * 0.62 + 0.24, w * 0.42, w * 0.72]);
+    at(brass, new THREE.OctahedronGeometry(0.022, 0), [w * 0.746 + 0.057, w * 0.42, w * 0.78 + 0.014]);
   }
   function dial(s, x, y, z, turn, r = 0.085) {
     const at = standing(s, [x, y, z], turn);
@@ -598,7 +598,8 @@ export function build(ctx) {
     for (let k = 0; k < 2; k += 1) wheel(put, RANGE.x + 0.36, -2.95, -2.15 - k * 3.6 + 0.8, Math.PI / 2, 0.085);
     dusk.put(RANGE.front - 0.1, mid, 1.3, long + 0.7);
     // Coal, tipped in the corner by the wall, and a scuttle and shovel at it.
-    for (let k = 0; k < 14; k += 1) { const [a, r] = [scatter(k) * TAU, 0.44 * Math.sqrt(scatter(k + 50))]; s(iron, new THREE.OctahedronGeometry(0.06 + 0.04 * scatter(k + 9), 0), [-6.52 + Math.cos(a) * r, 0.04 + 0.34 * (1 - r / 0.46) * scatter(k + 3) ** 0.4, -0.86 + Math.sin(a) * r * 0.6], [k, k * 2, k * 3]); }
+    s(iron, new THREE.IcosahedronGeometry(0.44, 1).scale(1, 0.44, 0.6), [-6.52, 0, -0.86]);
+    for (let k = 0; k < 14; k += 1) { const [a, r] = [scatter(k) * TAU, 0.44 * Math.sqrt(scatter(k + 50))]; s(iron, new THREE.OctahedronGeometry(0.06 + 0.04 * scatter(k + 9), 0), [-6.52 + Math.cos(a) * r, 0.02 + 0.2 * Math.sqrt(1 - (r / 0.47) ** 2), -0.86 + Math.sin(a) * r * 0.6], [k, k * 2, k * 3]); }
     dusk.put(-6.5, -0.86, 1.5, 1.0);
   }
 
@@ -958,7 +959,7 @@ export function build(ctx) {
     u(steel, lathe([[0.27, 0.01], [0.33, 0.34], [0.345, 0.35], [0.33, 0.36], [0.31, 0.3], [0.255, 0.04]], 24));
     u(water, new THREE.CircleGeometry(0.3, 28).rotateX(-Math.PI / 2), [0, 0.26, 0]);
     dusk.put(-3.5, -4.35, 1.3, 1.3);
-    u(wood, sweep([[0.34, 0.12, 0.3], [0.5, 1.1, 0.62]], 0.014));
+    u(wood, sweep([[0.52, 0.014, 0.25], [-0.09, 0.99, -0.04]], 0.014));                      // the stick across its rim
   }
   // A flat iron standing at (x, y, z).
   function irons(p, x, y, z, turn) {
@@ -980,13 +981,14 @@ export function build(ctx) {
       s(cast, cut(side, 0.05, 0.012), [x * (wide / 2 + 0.05), 0, 0], [0, Math.PI / 2, 0]);
       for (const y of [0.8, 0.985]) s(brass, facing([[0.032, -0.036], [0.032, 0.03], [0.001, 0.036]], 16), [x * (wide / 2 + 0.05), y, 0], [0, Math.PI / 2, 0]);
     }
-    for (const y of [0.32, 1.3]) s(cast, sweep([[-wide / 2 - 0.05, y, 0], [wide / 2 + 0.05, y, 0]], 0.028));
+    for (const y of [0.17, 1.3]) s(cast, sweep([[-wide / 2 - 0.05, y, 0], [wide / 2 + 0.05, y, 0]], 0.028));
     wheel(s, 0, 1.36, 0, 0, 0.09, -Math.PI / 2);
     for (const y of [0.8, 0.985]) {
       const roller = facing([[0.02, -wide / 2 + 0.01], [0.09, -wide / 2 + 0.02], [0.09, wide / 2 - 0.02], [0.02, wide / 2 - 0.01]], 14);
       for (let i = 0; i < roller.attributes.uv.count; i += 1) roller.attributes.uv.setXY(i, roller.attributes.uv.getX(i) * 0.56, roller.attributes.position.getZ(i));
       s(wood, roller, [0, y, 0], [0, Math.PI / 2, 0]);
     }
+    s(steel, sweep([[-wide / 2 - 0.16, 0.985, 0], [-wide / 2 + 0.03, 0.985, 0]], 0.016));
     const w = standing(s, [-wide / 2 - 0.14, 0.985, 0], -Math.PI / 2);
     w(cast, new THREE.TorusGeometry(0.3, 0.022, 3, 18));
     for (let k = 0; k < 5; k += 1) w(cast, sweep([[0.03, 0, 0], [0.15, 0.045, 0], [0.295, 0, 0]], 0.012), [0, 0, 0], [0, 0, (k / 6) * TAU]);
@@ -1167,7 +1169,7 @@ export function build(ctx) {
     };
     globe(-0.5, -1.95, -9.0, 0.15, 1.28);
     globe(4.75, -1.95, -6.0, 0.13, 1.28);
-    globe(3.0, -1.95, -12.0, 0.13, 1.1);
+    globe(3.0, -1.95, -12.0, 0.13, 1.285);
     const z = WELL.z0;
     put(brass, facing([[0.08, 0], [0.084, 0.014], [0.04, 0.03], [0.02, 0.05]], 24), [0.95, 2.2, z], [0, Math.PI, 0]);
     put(brass, sweep([[0.95, 2.2, z - 0.03], [0.95, 2.16, z - 0.22], [0.95, 2.18, z - 0.36], [0.95, 2.26, z - 0.36]], 0.013, { bend: 0.08, steps: 4 }));

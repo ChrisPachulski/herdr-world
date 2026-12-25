@@ -142,17 +142,13 @@ export function build(ctx, only = Object.keys(PARTS)) {
   f.walnut.color.set('#9A8268');                       // browner than the observatory's, whose lamps are cooler
   f.dark.color.set('#75624F');
   f.grain.repeat.set(1 / 0.42, 1 / 0.62);              // finer in the grain, for joinery seen from a hand's breadth
-  const at = { ctx, room, plain, light, f, own: owned(light, f, plain), pile: stack(room), soft: shadows(room), idles: [], globes: [], tools: { sparks, sheets }, books: shelves('starcharts'), loose: stock('starcharts', LOOSE) };
+  const at = { ctx, room, plain, light, f, own: owned(light, f, plain), pile: stack(room), soft: shadows(room), idles: [], globes: [], tools: { sparks, sheets }, books: shelves('starcharts', 0, { wood: new THREE.Color(0.105, 0.046, 0.025) }), loose: stock('starcharts', LOOSE) };
   for (const name of only) PARTS[name](at);
   if (at.globes.length) lampGlasses(at);
   // The books, all from the ship's one catalogue, lettered a few a frame from the middle of the room out.
   const spine = light(std('#FFFFFF', { rough: 0.66, flat: false, emissive: '#FFC890', ei: 0.06 }));
   if (at.books.openings.length) {
     at.books.done(room, spine);
-    // The boards seen between the books are the library's redder wood: here they are this room's walnut.
-    const was = spine.onBeforeCompile, key = spine.customProgramCacheKey();
-    spine.onBeforeCompile = (shader, renderer) => { was.call(spine, shader, renderer); shader.fragmentShader = shader.fragmentShader.replace('vec3( 0.21, 0.078, 0.034 )', 'vec3( 0.105, 0.046, 0.025 )'); };
-    spine.customProgramCacheKey = () => 'starcharts-walnut ' + key;
     at.idles.push(() => at.books.idle({ x: 4, y: 1.7, z: -4 }));
   }
   at.loose.done(room, { light, glow: 0.05 });

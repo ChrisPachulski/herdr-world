@@ -8,6 +8,7 @@ import { gallifreyan, ring, disc, roundel } from '../../kit.js';
 import { moulding, plump, crew, thrown, drawWalnut, hash, sheet, block } from '../../props/bedroom-kit.js';
 import { TAU, LOW, PAGE, skin, grey, cloth, arch, swept, mirrored, clear, front as fascia } from './glazed.js';
 import { bone as pitted } from '../../worn.js';
+import { stock } from '../../books.js';
 import { night, copied, juice, filled, relief, glaze, lathe, rod, knob, loop, vessel, draped, creased, growth, lit, clamp, mix, ease } from './ward.js';
 
 const smooth = ease;
@@ -659,6 +660,7 @@ export function build(ctx) {
   light(bone, 0.3);
 
   const pile = crew(room);
+  const books = stock('sickbay');                      // whatever is left about to read (books.js)
   const under = shadows(room);
   const store = cellar(room, m);
   const face = (w, h) => { const p = new THREE.PlaneGeometry(w, h); const uv = p.attributes.uv; for (let i = 0; i < 4; i += 1) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h); return p; };
@@ -843,8 +845,7 @@ export function build(ctx) {
   const motesAt = [WINDOW.x + 0.72, WINDOW.sill + 0.014, -BACK + 0.03];
   pile.put(m.glass, lathe([[0.07, 0], [0.085, 0.01], [0.088, 0.03], [0.088, 0.2], [0.075, 0.235], [0.05, 0.25], [0.05, 0.275], [0.058, 0.28]], 28), motesAt);
   pile.put(m.brass, lathe([[0.056, 0.268], [0.062, 0.272], [0.062, 0.3], [0.05, 0.31], [0.012, 0.316], [0.018, 0.335], [0, 0.345]], 28), motesAt);
-  pile.put(m.leather, new THREE.BoxGeometry(0.17, 0.035, 0.24), [WINDOW.x - 0.8, WINDOW.sill + 0.032, -BACK + 0.02], [0, 0.5, 0]);
-  pile.put(m.paper, new THREE.BoxGeometry(0.17, 0.026, 0.232), [WINDOW.x - 0.795, WINDOW.sill + 0.032, -BACK + 0.022], [0, 0.5, 0]);
+  books.one({ at: [WINDOW.x - 0.8, WINDOW.sill + 0.0145, -BACK + 0.02], turn: 0.35, most: 0.23, fits: (book) => book.w > 0.026 });
 
   ///////////////
   // The gallery and its stair
@@ -1017,9 +1018,8 @@ export function build(ctx) {
     const g = wall(-4.05, top, 0.3);
     pile.put(m.clay, lathe([[0.045, 0], [0.05, 0.01], [0.04, 0.025], [0.07, 0.07], [0.085, 0.11], [0.09, 0.115], [0.08, 0.11], [0.06, 0.06], [0, 0.035]], 28), g);
     pile.put(m.clay, rod([[g[0] + 0.02, top + 0.05, g[2]], [g[0] - 0.05, top + 0.2, g[2] - 0.05]], (t) => 0.02 - 0.012 * Math.min(1, t * 2.4) + 0.006 * t, 8, 10));
-    const book = wall(-5.0, top, 0.27);
-    for (const s of [-1, 1]) pile.put(m.paper, draped(8, 1, (u, v) => { const x = s > 0 ? u : 1 - u; return [s * x * 0.17, 0.012 + 0.03 * Math.sin(Math.min(1, x * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * x), (v - 0.5) * -0.24]; }, (u, v) => [u, v], (u) => 0.55 + 0.5 * (s > 0 ? u : 1 - u)), book, [0, Math.PI / 2 + 0.15, 0]);
-    pile.put(m.leather, block(0.36, 0.01, 0.255, 0.003), [book[0], top + 0.006, book[2]], [0, Math.PI / 2 + 0.15, 0]);
+    const book = wall(-4.8, top, 0.27);
+    books.open({ at: [book[0], top + 0.001, book[2]], turn: Math.PI / 2 + 0.15, wide: 0.36, high: 0.25, thick: 0.034 });
     pile.put(m.dark, rod([[book[0] + 0.02, top + 0.05, book[2] - 0.02], [book[0] + 0.12, top + 0.056, book[2] - 0.1]], (t) => 0.0055 - 0.003 * t, 4, 7));
     for (const [z, out, high, k, kind, ink] of [[-3.72, 0.32, 0.17, 901, 0, 1], [-4.35, 0.36, 0.12, 902, 3, 11], [-4.45, 0.29, 0.2, 903, 1, 0], [-5.4, 0.34, 0.15, 904, 5, 4], [-5.55, 0.27, 0.24, 905, 2, 2], [-6.2, 0.3, 0.22, 906, 4, 5]]) store.put(wall(z, top, out), high, k, { shape: kind, ink });
   }
@@ -1568,7 +1568,7 @@ export function build(ctx) {
     pile.put(m.walnut, new THREE.BoxGeometry(1.4, 0.11, 0.48), [x, y - 0.1, z]);
     for (const s of [-1, 1]) for (const o of [-0.2, 0.2]) pile.put(m.walnut, lathe([[0.018, 0], [0.03, 0.3], [0.024, 0.56], [0.034, 0.64]], 9), [x + s * 0.64, DECK, z + o]);
     for (const s of [-1, 0, 1]) { pile.put(m.walnut, fascia(0.42, 0.08, 0.012, 0.008), [x + s * 0.45, y - 0.1, z + 0.24]); pile.put(m.brass, knob(0.012), [x + s * 0.45, y - 0.1, z + 0.262]); }
-    for (let k = 0; k < 4; k += 1) pile.put(m[['leather', 'paint', 'hose', 'leather'][k]], new THREE.BoxGeometry(0.2 - 0.01 * k, 0.03 + 0.012 * hash(k), 0.27 - 0.012 * k), [x - 0.52, y + 0.02 + 0.037 * k, z - 0.02], [0, 0.2 * (hash(k * 3) - 0.5) * 2, 0]);
+    books.pile({ at: [x - 0.52, y + 0.001, z - 0.02], turn: 0.06, many: 5, loose: 0.8, most: 0.27, fits: (book) => book.h > 0.2 });
     const j = [x - 0.12, y, z];
     pile.put(m.glass, lathe([[0.115, 0.05], [0.115, 0.38]], 36), j);
     pile.put(m.steel, lathe([[0.135, 0], [0.135, 0.03], [0.125, 0.04], [0.125, 0.055], [0.1, 0.055], [0, 0.055]], 36), j);
@@ -1598,6 +1598,7 @@ export function build(ctx) {
   motes.frustumCulled = false;
   room.add(motes);
 
+  books.done(room, { light: (material) => light(material, 0.15), glow: 0.05 });
   pile.done();
   rounds.done();
   under.done();

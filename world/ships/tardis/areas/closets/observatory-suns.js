@@ -2,7 +2,7 @@
 // going about its business: a yellow one, a red giant breathing, two that feed on one another, a pulsar, a
 // hole with its bright ring, a cloud where they are made and an ember where one was. Also under glass, up on
 // the gallery, the orrery: a sun and six worlds on brass arms; and the case of the great telescope's clock.
-import { THREE, showcase, withinMaterial, turned, eased, ball, block, moulded, plateOn, ticketOn, stuff, LOW, TAU } from './showcase.js';
+import { THREE, reflects, showcase, withinMaterial, turned, eased, ball, block, moulded, plateOn, ticketOn, stuff, LOW, TAU } from './showcase.js';
 
 const SUN = `
 float grain( vec3 q, float s ) { return mist( q * s + time * 0.12 ) * 0.55 + mist( q * s * 2.3 - time * 0.2 ) * 0.3 + mist( q * s * 5.0 + time * 0.3 ) * 0.15; }
@@ -144,6 +144,7 @@ export function suns(parent, at, turn, time) {
   s.put('brass', turned([[0.011, 0], [0.011, 0.034], [0, 0.036]], 12).rotateX(Math.PI / 2).scale(1, 1.7, 0.15), [0, 0.62, deep + 0.007]);
   s.put('brass', turned([[0.004, 0], [0.004, 0.01], [0.01, 0.017], [0.006, 0.024], [0, 0.026]], 12), [0, 0.68, deep + 0.006], [Math.PI / 2, 0, 0]);
   if (!LOW) for (const x of [-1, 1]) s.pane(wide / 2 - 0.05, head - foot - 0.04, [x * wide / 4, (foot + head) / 2, deep - 0.002]);
+  reflects(s.group, new THREE.PlaneGeometry(wide - 0.06, head - foot - 0.04), [0, (foot + head) / 2, deep + 0.002]);
   s.done();
   return s;
 }
@@ -227,6 +228,7 @@ export function clockCase(parent, at, time) {
   for (const y of [low + 0.012, high]) { for (const z of [-1, 1]) s.put('brass', block(w + 0.01, 0.026, 0.02, 0.006), [0, y, z * (d / 2 - 0.006)]); for (const x of [-1, 1]) s.put('brass', block(0.02, 0.026, d + 0.01, 0.006), [x * (w / 2 - 0.006), y, 0]); }
   for (const x of [-1, 1]) s.pane(d - 0.05, high - low - 0.04, [x * (w / 2 - 0.004), (low + high) / 2, 0], [0, Math.PI / 2, 0]);
   s.pane(w - 0.05, high - low - 0.04, [0, (low + high) / 2, d / 2 - 0.004]);
+  reflects(s.group, new THREE.PlaneGeometry(w - 0.05, high - low - 0.04), [0, (low + high) / 2, d / 2 - 0.002]);
   s.pane(w - 0.02, d - 0.02, [0, high + 0.012, 0], [-Math.PI / 2, 0, 0]);
   s.print([0, 872 / 1024, 1, 1022 / 1024], new THREE.PlaneGeometry(0.34, 0.046), [0, low - 0.03, d / 2 + 0.031], [0, 0, 0], 1, { rough: 0.3, metal: 0.4 });
   for (const x of [-0.17, 0.17]) { s.put({ color: '#FFD890', glow: 1.6 }, turned([[0, 0], [0.01, 0.006], [0.011, 0.02], [0.005, 0.034], [0, 0.036]], 14), [x, low + 0.02, 0.11]); s.put('brass', turned([[0.016, 0], [0.013, 0.012], [0.01, 0.016]], 14), [x, low + 0.006, 0.11]); s.lamp([x, low + 0.05, 0.1], '#FFB85C', 2.6, 0.5); }

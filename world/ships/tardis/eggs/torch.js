@@ -34,13 +34,13 @@ export default {
     // It lies on its rim and its tail, so it looks up a little.
     const barrel = group(rig, [LENS - 0.19, 0.0176, 0], [0, 0, -Math.PI / 2 + 0.061]);
     const pile = crew(barrel);
-    pile.put(chrome, lathe([[0, 0], [0.0095, 0, 1], [0.011, 0.0012], [0.0158, 0.002], [0.0176, 0.0048], [0.0178, 0.0068, 1], [0.0171, 0.0075], [0.0171, 0.0165, 1], [0.0179, 0.0172], [0.0179, 0.0198], [0.0166, 0.0212]], 40, 2));
-    for (let k = 0; k < 4; k += 1) pile.put(chrome, new THREE.TorusGeometry(0.0171, 0.0007, 5, 32).rotateX(Math.PI / 2), [0, 0.0088 + k * 0.0022, 0]);
-    pile.put(chrome, lathe([[0.0166, 0.1165], [0.0182, 0.1172], [0.0184, 0.119], [0.0174, 0.1206, 1], [0.0176, 0.124], [0.0192, 0.133], [0.0236, 0.146], [0.0264, 0.157], [0.0268, 0.1665, 1], [0.0258, 0.1675], [0.0258, 0.1692, 1], [0.0278, 0.1702], [0.0285, 0.173], [0.0285, 0.185], [0.0277, 0.1888], [0.0262, 0.19], [0.0247, 0.1888], [0.0243, 0.183]], 40, 2));
+    pile.put(chrome, lathe([[0, 0], [0.0095, 0, 1], [0.011, 0.0012], [0.0158, 0.002], [0.0176, 0.0048], [0.0178, 0.0068, 1], [0.0171, 0.0075], [0.0171, 0.0165, 1], [0.0179, 0.0172], [0.0179, 0.0198], [0.0166, 0.0212]], 40, 1));
+    for (let k = 0; k < 4; k += 1) pile.put(chrome, lathe([[0.0171, -0.0007], [0.0178, 0], [0.0171, 0.0007]], 32, 1), [0, 0.0088 + k * 0.0022, 0]);
+    pile.put(chrome, lathe([[0.0166, 0.1165], [0.0182, 0.1172], [0.0184, 0.119], [0.0174, 0.1206, 1], [0.0176, 0.124], [0.0192, 0.133], [0.0236, 0.146], [0.0264, 0.157], [0.0268, 0.1665, 1], [0.0258, 0.1675], [0.0258, 0.1692, 1], [0.0278, 0.1702], [0.0285, 0.173], [0.0285, 0.185], [0.0277, 0.1888], [0.0262, 0.19], [0.0247, 0.1888], [0.0243, 0.183]], 44, 1));
     // The milled grip of its rim.
     for (let k = 0; k < 32; k += 1) { const a = ((k + 0.5) / 32) * TAU; pile.put(chrome, new THREE.CapsuleGeometry(0.0007, 0.0085, 1, 5), [Math.sin(a) * 0.0285, 0.179, Math.cos(a) * 0.0285]); }
     // A ring to hang it by, folded down against the floor side.
-    pile.put(chrome, new THREE.TorusGeometry(0.0085, 0.0011, 8, 32), [0, -0.0055, 0], [0, 1.35, 0]);
+    pile.put(chrome, new THREE.TorusGeometry(0.0085, 0.0011, 6, 26), [0, -0.0055, 0], [0, 1.35, 0]);
     pile.put(chrome, new THREE.CapsuleGeometry(0.0022, 0.005, 4, 12).rotateX(Math.PI / 2), [0, 0.0006, 0]);
     pile.done();
     // Red enamel over fluted brass, chipped where it has been dropped.
@@ -62,8 +62,8 @@ export default {
     put(barrel, sleeve, enamel);
     // The switch: a chrome bed let into the top, and a ribbed slide in its slot.
     const bed = group(barrel, [-0.0158, 0.085, 0], [0, -Math.PI / 2, 0]);
-    put(bed, cut(roundRect(0.0135, 0.046, 0.0066), 0.003, 0.0009, 12), chrome);
-    put(bed, cut(roundRect(0.0062, 0.024, 0.003), 0.0006, 0.0001, 10), dark, [0, 0.003, 0.0026]);
+    put(bed, cut(roundRect(0.0135, 0.046, 0.0066), 0.003, 0.0009, 8), chrome);
+    put(bed, new THREE.ShapeGeometry(roundRect(0.0062, 0.024, 0.003), 8).translate(0, 0, 0.0006), dark, [0, 0.003, 0.0026]);
     const words = canvasTex(128, 256, (pen, w, h) => {
       pen.clearRect(0, 0, w, h);
       pen.fillStyle = '#2A1210';
@@ -76,8 +76,8 @@ export default {
     const knob = group(bed, [0, -0.003, 0.003]);
     const kp = crew(knob);
     const red = mat('#960E16', { rough: 0.28, shine: 0.7 });
-    kp.put(red, cut(roundRect(0.0088, 0.0125, 0.0024), 0.0034, 0.0009, 8));
-    for (let k = -2; k <= 2; k += 1) kp.put(red, new THREE.CapsuleGeometry(0.0006, 0.0055, 3, 8).rotateZ(Math.PI / 2), [0, k * 0.0021, 0.0035]);
+    kp.put(red, cut(roundRect(0.0088, 0.0125, 0.0024), 0.0034, 0.0009, 5));
+    for (let k = -2; k <= 2; k += 1) kp.put(red, new THREE.CapsuleGeometry(0.0006, 0.0055, 2, 6).rotateZ(Math.PI / 2), [0, k * 0.0021, 0.0035]);
     kp.done();
     // Behind the lens: a silvered bowl, and a bulb no larger than a pea.
     const bowl = mat('#F2F2EE', { rough: 0.08, metal: 1, side: THREE.DoubleSide, shine: 1.1, glow: '#FFC878', power: 0 });
@@ -93,12 +93,12 @@ export default {
     ///////////////
     const piece = group(rig, [QUEEN[0], 0, QUEEN[1]]);
     const box = LOW ? mat('#C98F54', { rough: 0.5 }) : stuffs.oak();
-    const carved = lathe(CARVED, 32, 2);
+    const carved = lathe(CARVED, 36, 1);
     const lady = crew(piece);
     lady.put(box, carved);
     lady.put(mat('#1E4A34', { rough: 0.95 }), new THREE.CylinderGeometry(0.0139, 0.0139, 0.0012, 40), [0, 0.0006, 0]);
-    for (let k = 0; k < 9; k += 1) lady.put(box, new THREE.SphereGeometry(0.0017, 10, 6), [Math.sin((k / 9) * TAU) * 0.0087, 0.0642, Math.cos((k / 9) * TAU) * 0.0087]);
-    lady.put(box, new THREE.SphereGeometry(0.0025, 18, 12), [0, 0.0676, 0]);
+    for (let k = 0; k < 9; k += 1) lady.put(box, new THREE.SphereGeometry(0.0017, 8, 5), [Math.sin((k / 9) * TAU) * 0.0087, 0.0642, Math.cos((k / 9) * TAU) * 0.0087]);
+    lady.put(box, new THREE.SphereGeometry(0.0025, 14, 8), [0, 0.0676, 0]);
     lady.done();
     // The lamplight on the side of her that has it.
     const lamplit = new THREE.ShaderMaterial({
