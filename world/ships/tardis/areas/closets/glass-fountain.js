@@ -11,7 +11,7 @@
 import { THREE, heap } from './kit.js';
 import { TAU, turned, vine, cut, bare, ball } from './glass-cast.js';
 import { ROUND, HEART } from './glass-light.js';
-import { glimpse, GLIMPSE } from '../../self.js';
+import { glimpse, GLIMPSE, onWater } from '../../self.js';
 const { cos, sin, PI, sqrt } = Math;
 
 const LIP = 0.855;                                    // the basin's
@@ -448,7 +448,11 @@ const TOP = `
   froth = smoothstep(0.42, 0.95, froth) * 0.8;
   float foam = sheet * smoothstep(0.045, 0.0, abs(r - r0) - 0.022 * gNoise(vec3(c * 16.0, flow * 2.0))) * froth;
   seen += foam * (vec3(0.10, 0.14, 0.16) * heart + 0.4 * sunny + 0.1 * bodyTint);
-  gl_FragColor = vec4(seen, clamp(0.62 + 0.38 * F + 0.3 * foam + 0.2 * rim, 0.0, 1.0));
+  // Whoever stands at it (self.js), where no froth lies.
+  vec4 me = metIn(toRoom, vAt, way, n, 0.2);
+  me.a *= 1.0 - 0.7 * foam;
+  seen = mix(seen, me.rgb, me.a);
+  gl_FragColor = vec4(seen, max(me.a, clamp(0.62 + 0.38 * F + 0.3 * foam + 0.2 * rim, 0.0, 1.0)));
 `;
 const BOWLTOP = `
   vec3 way = normalize(vAt - vEye);
@@ -766,7 +770,7 @@ export function fountain(ctx, way, { iron, silver, gold }) {
   const bowl = blown([27, 0.6, 1.17, 1.40]);
   add(turned([[0.0, 1.165], [0.07, 1.168], [0.16, 1.188], [0.26, 1.245], [0.34, 1.325], [0.385, 1.41], [BOWL.r, 1.462], [BOWL.r + 0.003, BOWL.y], [BOWL.r - 0.006, BOWL.y + 0.003]], far(108, 48)), bowl, { order: 8 });
   add(turned([[0.0, 1.20], [0.12, 1.21], [0.24, 1.265], [0.33, 1.345], [0.372, 1.42], [BOWL.r - 0.006, BOWL.y + 0.003]], far(72, 36)), bowl, { order: 7 });
-  add(new THREE.CircleGeometry(LIP - 0.018, far(96, 48)).rotateX(-PI / 2), clear(TOP, { head: SURFACE, more: { transparent: true, premultipliedAlpha: true, depthWrite: false } }), { order: 5, at: [0, POOL, 0] });
+  const still = add(new THREE.CircleGeometry(LIP - 0.018, far(96, 48)).rotateX(-PI / 2), clear(TOP, { head: 'uniform mat4 toRoom;\n' + GLIMPSE + SURFACE, more: { transparent: true, premultipliedAlpha: true, depthWrite: false } }), { order: 5, at: [0, POOL, 0] });
   add(new THREE.CircleGeometry(BOWL.r - 0.008, far(64, 32)).rotateX(-PI / 2), clear(BOWLTOP, { more: { transparent: true, premultipliedAlpha: true, depthWrite: false } }), { order: 9, at: [0, BOWL.y - 0.004, 0] });
 
   ///////////////
@@ -797,6 +801,7 @@ export function fountain(ctx, way, { iron, silver, gold }) {
     if (play.sheet.value < 0.05) pane.matrixWorld.setPosition(across.copy(to).multiplyScalar(-99));    // no curtain, nothing to take
   };
   const own = glimpse(pane, { reach: 4.5, light: { sky: '#7A8498', side: '#4A5468', ground: '#6C8C94', lamps: [{ at: above.toArray(), color: '#FFE6C2', power: 12 }] } });
+  Object.assign(still.material.uniforms, glimpse(still, { normal: [0, 1, 0], reach: 3, px: 384, light: { sky: '#8A94A8', side: '#6E6A60', ground: '#54686C', lamps: [{ at: above.toArray(), color: '#FFE6C2', power: 9 }] }, ahead: onWater(still) }).uniforms);
   add(skirt, clear(BELL, { uniforms: { ...own.uniforms, ...face }, head: 'uniform float sheet;\nuniform vec3 faceAt;\nuniform vec3 faceWay;\n' + GLIMPSE, own: 'uniform float bell;', shape: BELL_SHAPE, more: { transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide } }), { order: 10 });
   const grain = (count, geometry, seeds, main, options, order) => {
     const mesh = new THREE.InstancedMesh(geometry, clear(main, options), count);
