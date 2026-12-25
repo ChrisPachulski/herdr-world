@@ -8,6 +8,7 @@
 import { THREE, canvasTex } from '../../../storyboard/rig.js';
 import { cast, inside, M as CAST } from './areas/halls/shapes.js';
 import { WALL, EAVE, CANOPY, PIT, STRUTS, BENCH, GALLERY, PERCH } from './plan.js';
+import { FOOT } from './shell-light.js';
 import { plain } from './worn.js';
 
 const TAU = Math.PI * 2;
@@ -22,8 +23,8 @@ export const look = (color, metal, gloss, glass = 0) => {
 // The corridors' metals, and this room's own: the rails' red-brown pipe, hide, enamel, wood.
 export const M = {
   ...CAST,
-  rail: look('#8E6444', 0.75, 0.78),
-  post: look('#57483A', 0.65, 0.5),
+  rail: look('#94795A', 0.8, 0.74),
+  post: look('#76695A', 0.7, 0.52),
   pipe: look('#96654A', 0.7, 0.55),
   gun: look('#777166', 0.8, 0.62),                  // the frames, kerbs and stringers: gunmetal, not to be taken for timber in this light
   slat: look('#6C675C', 0.6, 0.45),
@@ -115,16 +116,17 @@ varying vec4 vTrait;
 #include <fog_pars_fragment>
 vec3 AMBER, GREEN, LAMP;
 void tones() {
-  AMBER = mix(vec3(1.0, 0.59, 0.24), vec3(0.13, 0.5, 0.42), airWash) * airShine * mix(1.0, 0.5, airWash);
+  AMBER = mix(vec3(1.0, 0.53, 0.18), vec3(0.12, 0.56, 0.62), airWash) * airShine * mix(1.0, 0.5, airWash);   // the wall's own (shell-light.js)
   GREEN = vec3(0.1, 0.85, 0.55) * mix(0.8 + 0.2 * airBeat, 1.5, airWash);
-  LAMP = mix(vec3(1.0, 0.68, 0.34), vec3(0.5, 0.75, 0.55), 0.6 * airWash) * mix(1.0, airShine, 0.6);
+  LAMP = mix(vec3(1.0, 0.7, 0.38), vec3(0.5, 0.75, 0.55), 0.6 * airWash) * mix(1.0, airShine, 0.6);
 }
 // What the wall of roundels and the dome over it throw on a face: most near the wall and turned to it.
 vec3 fromWall(vec3 p, vec3 n) {
   float r = length(p.xz);
   vec3 o = vec3(p.x, 0.0, p.z) / max(r, 1e-3);
   float off = max(${f(WALL)} - r, 0.1);
-  return AMBER * ((0.5 + 0.5 * dot(n, o)) * 0.62 / (0.75 + off * 0.5) + 0.12 * (0.7 + 0.3 * n.y));
+  float out1 = dot(n, o);
+  return AMBER * ((0.5 + 0.5 * out1) * 0.62 / (0.75 + off * 0.5) + 0.14 * (0.7 + 0.3 * n.y) + 0.13 * max(-out1, 0.0));   // and what faces in has the whole far side of the room before it
 }
 // What a look off a smooth face meets: the rotor, and the roundels in their panels, spread by how rough it is.
 vec3 mirrored(vec3 p, vec3 R, float blur, float keen) {
@@ -148,10 +150,10 @@ vec3 mirrored(vec3 p, vec3 R, float blur, float keen) {
   if (h.y < ${f(PIT)}) return got;
   float turn = atan(h.x, h.z) * ${f(24 / TAU)};
   float across = (fract(turn + 0.5) - 0.5) * ${f(TAU / 24)} * max(rad, 3.0);
-  float up = (fract((h.y + 0.68) / 0.58 + 0.5) - 0.5) * 0.58;
+  float up = (fract((h.y + 0.545) / 0.57 + 0.5) - 0.5) * 0.57;
   float wide = 0.011 + pow(blur * min(t, 9.0) * 0.3, 2.0);
-  float side = abs(across) - 0.33;
-  float own = fract(sin(floor(turn + 0.5) * 7.7 + floor((h.y + 0.68) / 0.58 + 0.5) * 3.1 + step(0.0, across)) * 437.5);
+  float side = abs(across) - 0.36;
+  float own = fract(sin(floor(turn + 0.5) * 7.7 + floor((h.y + 0.545) / 0.57 + 0.5) * 3.1 + step(0.0, across)) * 437.5);
   float lens = exp(-(side * side + up * up) / wide) * 0.011 / wide * (0.55 + 0.75 * own);
   float shelf = 1.0 - 0.8 * smoothstep(0.24, 0.1, abs(h.y - 1.35));
   got += AMBER * (lens * 4.2 * shelf + 0.1 + 0.07 * exp(-side * side * 9.0)) * smoothstep(${f(PIT)}, ${f(PIT + 0.3)}, h.y);
@@ -192,6 +194,26 @@ vec3 lightOn(vec3 p, vec3 N, vec3 G, vec3 V, vec3 base, float metal, float gloss
   float on = max(dot(N, L), 0.0);
   float glint = pow(max(dot(N, normalize(L + V)), 0.0), power) * hard;
   got += GREEN * (0.62 / (0.6 + 0.55 * d * d)) * (body * on * mix(0.55, 1.5, smoothstep(0.05, 0.4, metal)) + shine * glint * 0.5) * open;
+  // The canopy's rings of small lamps overhead, and on the pit's floor and what lies by its wall the hooded
+  // lamps at the feet of the two ribs either side (shell-light.js).
+  vec3 o = vec3(p.x, 0.0, p.z) / max(length(p.xz), 1e-3);
+  L = vec3(0.0, 4.3, 0.0) + o * 1.5 - p;
+  d = length(L);
+  L /= d;
+  on = max(dot(N, L), 0.0) * smoothstep(-0.05, 0.25, dot(G, L));
+  got += LAMP * (1.7 / (1.6 + 0.5 * d * d)) * (body * on + shine * pow(max(dot(N, normalize(L + V)), 0.0), power) * hard * 0.4 * step(0.001, on)) * open;
+  if (p.y < ${f(PIT + 0.9)} && p.y > ${f(PIT - 0.02)} && dot(p.xz, p.xz) > 26.0) {
+    float turn = atan(p.x, p.z) / ${f(FOOT.every)} - 0.5;
+    for (int i = 0; i < 2; i++) {
+      float a = (floor(turn) + float(i) + 0.5) * ${f(FOOT.every)};
+      if (abs(mod(a + 3.14159, 6.28318) - 3.14159) < ${f(FOOT.clear)}) continue;
+      L = vec3(sin(a) * ${f(FOOT.r)}, ${f(FOOT.y)}, cos(a) * ${f(FOOT.r)}) - p;
+      d = length(L);
+      L /= d;
+      on = max(dot(N, L), 0.0) * smoothstep(-0.05, 0.2, dot(G, L));
+      got += LAMP * vec3(1.0, 0.82, 0.62) * (0.3 / (0.06 + d * d) * smoothstep(2.6, 0.3, d)) * (body * on + shine * pow(max(dot(N, normalize(L + V)), 0.0), power) * hard * 0.4 * step(0.001, on)) * mix(open, 1.0, 0.25);
+    }
+  }
   for (int i = 0; i < 2; i++) {
     vec4 one = i == 0 ? vLampA : vLampB;
     if (one.w <= 0.0) continue;
@@ -217,7 +239,7 @@ vec3 lightOn(vec3 p, vec3 N, vec3 G, vec3 V, vec3 base, float metal, float gloss
 vec3 under(float warm) { return warm < 0.0 ? mix(vec3(0.3, 0.74, 0.56), GREEN, airWash) * -warm : AMBER * mix(1.0, 1.8, airWash) * warm; }
 `;
 
-// Metal, tread plate, coral, hide, print, and what burns.
+// Metal, tread plate, hide, print, and what burns.
 const FRAGMENT = ROOM + `
 uniform sampler2D print;
 void main() {
@@ -252,16 +274,6 @@ void main() {
     float metal = vTrait.x;
     float gloss = vTrait.y;
     vec3 G = N;
-    #ifdef CORAL
-      vec3 marks = mix(vec3(0.5, 1.0, 0.0), texture2D(wear, vLaid).rgb, worn);
-      vec3 lean = mix(vec3(0.0, 0.0, 1.0), texture2D(slope, vLaid).xyz * 2.0 - 1.0, leant);
-      base *= 0.52 + 0.96 * marks.r;
-      base = mix(base, base * vec3(0.6, 0.44, 0.28), marks.b * 0.75);
-      base = mix(base * vec3(0.54, 0.41, 0.29), base, marks.g);
-      open *= 0.6 + 0.4 * marks.g;
-      lean.xy *= 1.25;
-      float dirt = 0.3;
-    #else
       vec3 marks = mix(vec3(0.0, 0.25, 0.1), texture2D(wear, vLaid / 1.6).rgb, worn);
       vec3 lean = mix(vec3(0.0, 0.0, 1.0), texture2D(slope, vLaid / 1.6).xyz * 2.0 - 1.0, leant);
       float trod = G.y > 0.8 ? trodden(vAt) * (0.75 + 0.5 * marks.b) : 0.0;
@@ -296,17 +308,14 @@ void main() {
       metal *= 1.0 - 0.6 * dirt - 0.35 * green;
       gloss = clamp(gloss + 0.14 * marks.b - 0.34 * dirt - 0.25 * green, 0.04, 0.95);
       lean.xy *= mix(1.0, 0.4, smoothstep(0.5, 0.78, vTrait.y));
-    #endif
     #ifdef PLAIN
       lean = vec3(0.0, 0.0, 1.0);
     #endif
-    lean.xy *= clamp(7.0 / far, 0.0, 1.0);
+    lean.xy *= clamp(5.0 / far, 0.0, 1.0);
+    gloss *= 1.0 - 0.5 * clamp(length(fwidth(lean.xy)) * 1.6 - 0.2, 0.0, 1.0);   // where its dents are finer than a pixel they are a dullness, not a glitter
     N = normalize(T * lean.x + B * lean.y + N * max(lean.z, 0.2));
     open *= stood(vAt, G.y);
     got = lightOn(vAt, N, G, V, base, metal, gloss, open, under(vInk.a), dirt);
-    #ifdef CORAL
-      got = mix(got, dot(got, vec3(0.35, 0.5, 0.15)) * vec3(1.95, 1.0, 0.3), 0.9) * 1.2;   // bone keeps its own pallor in the amber
-    #endif
   }
   gl_FragColor = vec4(max(got, vec3(0.0)), 1.0);
   #include <tonemapping_fragment>
@@ -394,7 +403,6 @@ export function finishes() {
     // The depth of all of it, drawn before its look, so what a plate hides is never worked out.
     first: new THREE.ShaderMaterial({ name: 'tardis-iron-first', vertexShader: 'invariant gl_Position; void main() { vec4 world = modelMatrix * vec4(position, 1.0); vec4 mvPosition = viewMatrix * world; gl_Position = projectionMatrix * mvPosition; }', fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }', colorWrite: false }),
     metal: one('metal', 'metal', FRAGMENT),
-    coral: one('coral', 'coral', FRAGMENT, { CORAL: '' }),
     grate: one('grate', 'metal', GRATE, {}, { transparent: true, side: THREE.DoubleSide }),
   };
   return made;
@@ -516,7 +524,7 @@ export function yard(parent, name) {
         for (const [key, size] of [['position', 3], ['normal', 3], ['uv', 2], ['ink', 4], ['trait', 4]]) geometry.setAttribute(key, new THREE.Float32BufferAttribute(all[key], size));
         light(geometry, all, parent);
         geometry.setIndex(all.index);
-        const solid = kind !== 'grate' && !plain;
+        const solid = kind === 'metal' && !plain;   // a builder's own finish is drawn at one go
         if (solid) for (const k of [0, 1]) geometry.addGroup(0, all.index.length, k);
         const mesh = new THREE.Mesh(geometry, solid ? [finish.first, finish[kind]] : finish[kind]);
         mesh.name = `${name}-${kind}`;
