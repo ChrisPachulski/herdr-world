@@ -4,14 +4,16 @@
 // its great copper under the well, a range of coppers over their fires, stone troughs, and a drum as big
 // as a room at the far end. laundry-light.js lights it, laundry-cloth.js lets its washing hang,
 // laundry-shapes.js has its shapes and skins.
-import { THREE, std, basic, canvasTex, shell, shadows, tiling, panel, vista, scatter, FLOOR_UP } from './kit.js';
+import { THREE, std, basic, canvasTex, shell, shadows, tiling, panel, scatter, FLOOR_UP } from './kit.js';
 import { roundel } from '../../kit.js';
 import { loadProp, placed } from '../../props/props.js';
 import { washLight, selfSeen, steamBank, steam, WELL, HALL, AISLES, BAYS, SHAFTS, LANDING, GALLERY, COPPER, ROSE, RINGS, BARS, PANES, FIRES } from './laundry-light.js';
+import { morningView } from './laundry-morning.js';
+import { clock } from './orbits.js';
 import { pockets, stains } from './laundry-pockets.js';
 import { CLOTH, cloth, clothes, scarf, sheet, thrown, garment, legs, sock, longScarf } from './laundry-cloth.js';
 import {
-  TAU, V, surface, sweep, lathe, facing, cut, rounded, block, outline, soften, seenHeap, standing, blotch, PRINT, print, prints, morning, grain, sandstone, bricks, weave, suds, embers,
+  TAU, V, surface, sweep, lathe, facing, cut, rounded, block, outline, soften, seenHeap, standing, blotch, PRINT, print, prints, grain, sandstone, bricks, weave, suds, embers,
   leaning, COURSE, glazedBrick, herring, FLAG, flags, encaustic, patina, chequer,
 } from './laundry-shapes.js';
 
@@ -333,6 +335,7 @@ export function build(ctx) {
   // The rose window
   ///////////////
 
+  let dawn;                                                                    // the view from it, whose suns go round
   function rose() {
     const round = (line) => new THREE.LatheGeometry(line.map(([r, y]) => new THREE.Vector2(r, y)), plain ? 32 : 44).rotateX(Math.PI / 2);
     const c = [ROSE.x, ROSE.y, WELL.z1];
@@ -354,7 +357,8 @@ export function build(ctx) {
       mesh.position.set(c[0] + x, c[1] + y, c[2] - 0.06);
       room.add(mesh);
     }
-    const view = vista(1, 1, canvasTex(1280, 960, (pen, w, h) => { pen.scale(1.25, 1.25); morning(pen, w / 1.25, h / 1.25); }), { beyond: 9, size: [15.5, 11.6], at: [1.1, -0.35] });
+    dawn = morningView({ beyond: 9, size: [15.5, 11.6], at: [1.1, -0.35] });
+    const view = dawn.mesh;
     view.geometry = new THREE.CircleGeometry(ROSE.r + 0.02, 48);
     view.position.set(c[0], c[1], c[2] - 0.12);
     view.material.uniforms.tint.value.multiplyScalar(1.12);
@@ -1252,7 +1256,8 @@ export function build(ctx) {
   room.traverse((o) => { if (o.isMesh) all.push(o); });
   bank.hold(all);
   const fires = FIRES.map((k) => light.lamps[k].clone());
-  const idle = (t) => {
+  const idle = (t, drive) => {
+    dawn.tick(clock(t, drive));
     light.uniforms.breath.value = t;
     bank.tick();
     for (const { turning, load, pool, scum, k, r, deep } of turningDrums) {
