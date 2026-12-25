@@ -164,7 +164,7 @@ export function createTraffic(scene) {
       const s = ((((seconds - since) / period + phase) % 1) + 1) % 1;
       const along = (way * (s - 0.5) * 1300) / path.far;
       const over = (span * spans + aside) / path.far;
-      const high = path.far + lift * (path.far - path.radius * 1.04);
+      const high = path.far + lift * Math.max(0, path.far - path.radius * 1.028);
       craft.position.copy(path.out).multiplyScalar(Math.cos(along)).addScaledVector(path.heading, Math.sin(along)).multiplyScalar(Math.cos(over)).addScaledVector(path.n, -Math.sin(over));
       craft.up.copy(craft.position);
       craft.position.multiplyScalar(high).add(path.centre);

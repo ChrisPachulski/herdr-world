@@ -40,6 +40,7 @@ import { createCosmos, DEPTH } from './cosmos.js';
 import { warmGround } from './terrain.js';
 import { warmTowns } from './towns.js';
 import { warmTraffic } from './traffic.js';
+import { warmLiving } from './living.js';
 import { STATE_LABEL, known, nameOf, tabOf, ctxOf, sinceShort, strand, darkLine } from './words.js';
 import { banked, homeward, orbitStep, smooth, HOME } from './turns.js';
 import { CZ, HALL, NEAR, HIGH, MOUTH } from './bowl.js';
@@ -248,6 +249,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   // How far out the ship goes round body i, and how fast, in radians a second.
   function ring(i) {
     const r = cosmos.radius(i);
+    if (i === 0 && cosmos.low) return { far: Math.max(r * cosmos.low.far, r * cosmos.low.clear + ship.span * 0.6), rate: cosmos.low.rate, radius: r };
     return i === 0 ? { far: Math.max(r * 1.13, r * 1.06 + ship.span), rate: 0.02, radius: r } : { far: r * 1.9 + ship.span * 1.3 + 12, rate: 0.075, radius: r };
   }
 
@@ -349,7 +351,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   const away = new THREE.Vector3();
   function clear(point, margin) {
     for (let i = 0; i < cosmos.count(); i += 1) {
-      const keep = cosmos.radius(i) * 1.06 + margin;
+      const keep = i === 0 && cosmos.low ? cosmos.radius(i) * cosmos.low.clear + margin * 0.6 : cosmos.radius(i) * 1.06 + margin;
       away.copy(point).sub(cosmos.at(i));
       const d = away.length();
       if (d < keep) point.copy(cosmos.at(i)).addScaledVector(d > 1e-6 ? away.divideScalar(d) : path.n, keep);
@@ -1670,8 +1672,12 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     prerender(renderer) {
       // Built on the way, so arriving never waits for it.
       if (!cosmos && dest && ship && mode !== 'base') {
-        warmGround(renderer, systemOf(dest.seed, dest.custom).planet.kind);
-        warmTowns(renderer);
+        const { kind } = systemOf(dest.seed, dest.custom).planet;
+        if (kind === 'ocean' || kind === 'garden') warmLiving(renderer);
+        else {
+          warmGround(renderer, kind);
+          warmTowns(renderer);
+        }
         warmTraffic();
       }
       cosmos?.prerender(renderer);                   // the system's sky, baked the first time it is drawn

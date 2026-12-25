@@ -1,0 +1,9 @@
+The pictures in this folder are cut, turned and recoloured from public data for the living worlds (world/living.js).
+
+Ground, clouds and town lights: NASA Global Imagery Browse Services (GIBS), part of NASA's Earth
+Science Data and Information System (ESDIS): Blue Marble Next Generation; VIIRS SNPP Corrected
+Reflectance, 14 August 2024; VIIRS Black Marble 2016.
+
+Heights: Terrain Tiles on AWS Open Data (Mapzen/Tilezen), from SRTM, GMTED2010 and ETOPO1 (U.S.
+Geological Survey and NOAA) and other national sources listed at
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md

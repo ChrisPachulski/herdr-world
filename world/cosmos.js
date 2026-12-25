@@ -15,6 +15,7 @@ import { createTraffic } from './traffic.js';
 import { bakeTowns } from './towns.js';
 import { bakeSky, bakeWeather, steadyStars, sunGlow, lightOf, gasMaterial, cloudShell, airShell, ringTexture, ringGeometry, ringMaterial, rockSwarm } from './heavens.js';
 import { bakeGround, warmGround, worldMaterial, solid } from './terrain.js';
+import { createLiving, LOW_PATH } from './living.js';
 
 const CLOUD_STEPS = { low: 6, medium: 8, high: 12, ultra: 18 }[LEVEL];   // how finely a line of sight is followed through a world's clouds
 const GROUND_WIDE = { low: 512, medium: 1024, high: 1536, ultra: 2048 }[LEVEL];   // pixels a side of each face of a world's ground
@@ -93,6 +94,7 @@ function cloudsOf(kind, hue) {
 }
 
 const GAS = new Set(['banded', 'storm', 'haze']);
+const LIVING = new Set(['ocean', 'garden']);       // the worlds drawn from real ground (living.js)
 const THIN = { rocky: 0.06, ice: 0.25, desert: 0.3, lava: 0.35 };
 const CLOUDS = { ocean: 0.6, garden: 0.5, ice: 0.8, desert: 0.12 };   // how much weather a solid world has
 const CITIES = { garden: 1, ocean: 0.8, desert: 0.18 };   // how lit a living world's night side is
@@ -233,15 +235,19 @@ export function createCosmos(system) {
     ringMap: ring?.map ?? null,
     moons: SHADOWS,
   });
-  const face = new THREE.Mesh(new THREE.SphereGeometry(planet.radius, 256, 160), surfaceOf(planet, light));
+  // A living world is drawn whole, ground, weather and air, by living.js; its face here only hides
+  // what is behind it.
+  const living = LIVING.has(planet.kind) ? createLiving(light, { kind: planet.kind, hue: planet.hue, seed: planet.seed, radius: planet.radius, turn: pathPlane(system), cities: CITIES[planet.kind], moons: SHADOWS }) : null;
+  const face = new THREE.Mesh(new THREE.SphereGeometry(planet.radius * (living ? 0.998 : 1), 256, 160), living ? new THREE.MeshBasicMaterial({ colorWrite: false, fog: false }) : surfaceOf(planet, light));
+  if (living) scene.add(living.mesh);
   const grounds = new Map();                         // each solid body's baked ground, by its mesh
   axis.add(face);
   // Its air, as thick as its kind has, glowing round its edge and burning at dusk.
   const thick = AIR[planet.kind] ?? 0.5;
-  scene.add(airShell(light, { inner: planet.radius, outer: planet.radius * (1.03 + 0.08 * thick), color: airOf(planet), power: (0.1 + 0.5 * thick) * (GAS.has(planet.kind) ? 0.5 : 1) }));   // a gas world's clouds glow at the rim already
+  if (!living) scene.add(airShell(light, { inner: planet.radius, outer: planet.radius * (1.03 + 0.08 * thick), color: airOf(planet), power: (0.1 + 0.5 * thick) * (GAS.has(planet.kind) ? 0.5 : 1) }));   // a gas world's clouds glow at the rim already
   // Its weather, a layer over the ground that goes round a little faster than it.
   const gas = GAS.has(planet.kind);
-  const cover = gas ? 0.6 : CLOUDS[planet.kind] ?? 0;
+  const cover = living ? 0 : gas ? 0.6 : CLOUDS[planet.kind] ?? 0;
   const hues = gas ? cloudsOf(planet.kind, planet.hue) : null;
   const weather = cover ? cloudShell(light, { radius: planet.radius, inner: planet.radius * 1.002, outer: planet.radius * 1.013, moons: SHADOWS, steps: CLOUD_STEPS, thick: gas ? 0.4 : 0.8, ...(gas && { tint: hues.pale.clone().multiplyScalar(0.8), shade: hues.mid.clone().lerp(hues.deep, 0.5) }) }) : null;
   let blown = null;
@@ -337,6 +343,7 @@ export function createCosmos(system) {
   return {
     scene,
     system,
+    low: living ? LOW_PATH : null,                  // how close in the ship goes round, where that is not the usual way
     count: () => bodies.length,
     setMoons,
     // Where body i is now, and how big it is.
@@ -357,8 +364,9 @@ export function createCosmos(system) {
       if (baked) return;
       baked = bakeSky(renderer, skyLook(system), 1024);
       scene.background = baked;
-      if (solid(planet.kind)) settle(renderer, face, planet, GROUND_WIDE);
-      if (CITIES[planet.kind]) {
+      living?.load(renderer);
+      if (solid(planet.kind) && !living) settle(renderer, face, planet, GROUND_WIDE);
+      if (CITIES[planet.kind] && !living) {
         streets = bakeTowns(renderer, seedOf(`towns/${planet.seed}`), TOWNS_WIDE);
         face.material.uniforms.streets.value = streets.texture;
         face.material.uniforms.charted.value = 1;
@@ -373,7 +381,8 @@ export function createCosmos(system) {
     tick(dt, seconds, camera) {
       sky.position.copy(camera.position);
       face.rotation.y += dt * planet.spin;
-      if (face.material.uniforms.seconds) face.material.uniforms.seconds.value = seconds;
+      living?.tick(dt, camera);
+      if (face.material.uniforms?.seconds) face.material.uniforms.seconds.value = seconds;
       if (weather) {
         weather.rotation.y += dt * planet.spin * 1.25;
         if (!gas) face.material.uniforms.drift.value = weather.rotation.y - face.rotation.y;
@@ -391,6 +400,7 @@ export function createCosmos(system) {
     dispose() {
       for (const swarm of keep) swarm.dispose();
       traffic.dispose();
+      living?.dispose();
       baked?.dispose();
       blown?.dispose();
       for (const ground of grounds.values()) ground.dispose();
