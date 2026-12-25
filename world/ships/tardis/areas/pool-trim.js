@@ -5,7 +5,7 @@
 import { THREE, canvasTex, text } from '../../../../storyboard/rig.js';
 import { TAU, FACE } from '../kit.js';
 import { dice } from './library.js';
-import { sheet, turned, bar, block, moulding, thrown, weld, bead } from '../props/bedroom-kit.js';
+import { sheet, turned, bar, block, moulding, weld, bead } from '../props/bedroom-kit.js';
 
 const { cos, sin, PI, hypot, max, min, round, floor, sqrt, abs } = Math;
 const smooth = (a, b, x) => { const k = min(1, max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
@@ -447,6 +447,27 @@ export function drawTowel(base, band) {
     for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x += 3) { const v = r(); pen.fillStyle = v < 0.5 ? 'rgba(40,30,20,' + (0.05 + v * 0.22).toFixed(2) + ')' : 'rgba(255,255,255,' + ((v - 0.5) * 0.5).toFixed(2) + ')'; pen.fillRect(x, y, 2, 2); }
   };
 }
+// A cloth laid by at(u, v), u across it and v along it, a rolled hem at each end.
+function hemmed(at, cols, rows, uv, plain) {
+  const line = (f, n) => Array.from({ length: n + 1 }, (_, k) => f(k / n));
+  const ends = plain ? [] : [bar(line((u) => at(u, 0), cols), 0.0052, cols, 5), bar(line((u) => at(u, 1), cols), 0.0062, cols, 5)];
+  // The hems are of the towel's own ground, a strip of it between its bands.
+  for (const g of ends) { const c = g.attributes.uv; for (let i = 0; i < c.count; i += 1) c.setXY(i, c.getX(i), 0.30 + 0.1 * (c.getY(i) % 1)); }
+  return weld([sheet(cols, rows, at, uv), ...ends]);
+}
+// A towel over a rail, hanging straight by its weight: along path ([out, up] pairs, from the hem in front over to the one behind), wide
+// across, with two or three slow folds that deepen toward its hems.
+export function draped(path, wide, seed, plain) {
+  const curve = new THREE.CatmullRomCurve3(path.map(([z, y]) => new THREE.Vector3(0, y, z)), false, 'centripetal');
+  const long = curve.getLength();
+  const [cols, rows] = plain ? [6, 10] : [16, 15];
+  return hemmed((u, v) => {
+    const [p, d] = [curve.getPointAt(v), curve.getTangentAt(v)];
+    const loose = smooth(0.12, 0.5, abs(v - 0.55));
+    const f = 0.0085 * loose * (sin(u * 1.7 * TAU + seed) + 0.35 * sin(u * 3.1 * TAU + seed * 2.3));
+    return [(u - 0.5) * wide * (1 - 0.025 * loose) + 0.012 * loose * sin(seed * 5) * (v < 0.55 ? 1 : -1), p.y - d.z * f + 0.004 * loose * sin(u * PI), p.z + d.y * f];
+  }, cols, rows, (u, v) => [u * wide, v * long], plain);
+}
 // A towel folded in three and laid down, w by d: its folds round at the front, each layer slumped a little its own way.
 export function folded(w, d, tall, seed = 0) {
   const r = dice(seed * 31 + 5);
@@ -455,10 +476,10 @@ export function folded(w, d, tall, seed = 0) {
   const th = tall / layers;
   for (let k = 0; k < layers; k += 1) {
     const [dx, dz, y] = [(r() - 0.5) * 0.02, (r() - 0.5) * 0.02, k * th];
-    list.push(sheet(8, 12, (u, v) => {
+    list.push(sheet(9, 12, (u, v) => {
       // Round the layer: back edge, over the top, round the fold in front and under.
       const x = (u - 0.5) * (w - 0.012 * k);
-      const sag = 0.006 * sin(u * 7 + seed + k) + 0.004 * sin(u * 17 + seed * 2);
+      const sag = 0.006 * sin(u * 5 + seed + k) + 0.002 * sin(u * 9 + seed * 2);
       const t = v;
       const [half, e] = [d / 2, th / 2];
       let [z, yy] = t < 0.4 ? [-half + (t / 0.4) * (d - e), th] : t < 0.75 ? (() => { const a = ((t - 0.4) / 0.35) * PI; return [half - e + sin(a) * e, e + cos(a) * e]; })() : [half - e - ((t - 0.75) / 0.25) * (d - e), 0];
@@ -618,7 +639,7 @@ export function towelRail(put, m, w, plain) {
   for (const y of ys) { put(m.polished, bar([[-w / 2, y, 0.15], [w / 2, y, 0.15]], 0.0145, 1, few(12))); for (const s of [-1, 1]) put(m.polished, new THREE.SphereGeometry(0.030, few(16), few(10)), [s * w / 2, y, 0.15]); }
   // [which cloth, middle, rail, width, how far down before, how far behind]
   [[m.towelA, -0.34, 1.12, 0.46, 0.60, 0.42], [m.towelB, 0.26, 1.12, 0.52, 0.50, 0.62], [m.towelC, -0.18, 0.46, 0.62, 0.24, 0.20]].forEach(([cloth, x, y, wide, down, behind], k) => {
-    put(cloth, thrown([[0.030, y - down], [0.027, y - down * 0.5], [0.022, y - 0.02], [0.0, y + 0.021], [-0.022, y - 0.02], [-0.026, y - behind * 0.5], [-0.028, y - behind]], wide, { cols: few(18), rows: few(24), wave: 0.007, folds: 2, seed: k * 2.3 + 1, from: 0.0 }), [x, 0, 0.15], [0, -PI / 2, 0]);
+    put(cloth, draped([[0.030, y - down], [0.028, y - down * 0.5], [0.024, y - 0.03], [0.018, y + 0.010], [0.0, y + 0.0225], [-0.018, y + 0.010], [-0.024, y - 0.03], [-0.027, y - behind * 0.5], [-0.028, y - behind]], wide, k * 2.3 + 1, plain), [x, 0, 0.15]);
   });
 }
 
@@ -674,12 +695,12 @@ export function hooks(put, m, plain) {
     put(m.polished, new THREE.SphereGeometry(0.0105, 10, 8), [x, 1.902, 0.094]);
   }
   // Hung by a loop: gathered at the hook, falling open in deep folds.
-  const hung = (cloth, x, wide, long, seed) => put(cloth, sheet(plain ? 14 : 32, plain ? 6 : 15, (u, v) => {
-    const open = 0.16 + 0.44 * smooth(0, 0.75, v);                          // it hangs by one point, and never opens to its width
-    const f = sin(u * 3.5 * TAU + seed + 0.5 * sin(v * 3)) * 0.8 + 0.2 * sin(u * 6 * TAU + seed * 2);
-    const deep = 0.058 * (0.35 + 0.65 * smooth(0, 0.3, v));
-    return [x + (u - 0.5) * wide * open + 0.006 * f * v, 1.862 - long * v * (0.93 + 0.14 * abs(u - 0.5) + 0.03 * sin(u * 9 + seed)) - 0.10 * (1 - open) * abs(u - 0.5) ** 1.5, 0.102 + deep * f * 0.62 + 0.012 * sin(u * PI) * (1 - v)];
-  }, (u, v) => [u * 1.1, v * long]));
+  const hung = (cloth, x, wide, long, seed) => put(cloth, hemmed((u, v) => {
+    const open = 0.15 + 0.47 * smooth(0, 0.8, v);                          // it hangs by one point, and never opens to its width
+    const f = sin(u * 2.5 * TAU + seed + 0.4 * sin(v * 3));
+    const deep = 0.036 * (0.30 + 0.70 * smooth(0, 0.3, v)) * (1 - 0.35 * smooth(0.7, 1, v));
+    return [x + (u - 0.5) * wide * open + 0.010 * v * cos(u * 2.5 * TAU + seed), 1.862 - long * v * (0.96 + 0.07 * abs(u - 0.42)) - 0.10 * (1 - open) * abs(u - 0.5) ** 1.5, 0.102 + deep * f + 0.012 * sin(u * PI) * (1 - v)];
+  }, plain ? 14 : 30, plain ? 6 : 11, (u, v) => [u * 1.1, v * long], plain));
   hung(m.towelA, -0.80, 0.34, 1.02, 0.4);
   hung(m.towelC, -0.16, 0.40, 1.18, 2.2);
   hung(m.towelB, 0.48, 0.36, 0.94, 4.1);
@@ -711,7 +732,7 @@ export function lifeRing(put, m, r, thick, plain) {
 export const SKIRT = [[0.034, 0], [0.034, 0.13], [0.030, 0.142], [0.030, 0.150], [0.022, 0.158], [0.026, 0.172], [0.022, 0.186], [0.008, 0.196], [0.0, 0.2]];
 export const BEAD = [[0, 0], [0.016, 0.001], [0.030, 0.006], [0.038, 0.015], [0.030, 0.024], [0.016, 0.029], [0, 0.03]];
 export const CORNICE = [[0.0, 0], [0.018, 0.004], [0.022, 0.018], [0.016, 0.030], [0.020, 0.040], [0.040, 0.062], [0.072, 0.082], [0.094, 0.092], [0.100, 0.100], [0.100, 0.128], [0.108, 0.134], [0.108, 0.160], [0, 0.161]];
-export { block, bar, turned, moulding, thrown, sheet };
+export { block, bar, turned, moulding, sheet };
 
 // The slotted brass of the drain round the deck, half a metre to the picture along it.
 export function drawGrate(pen, w, h) {
