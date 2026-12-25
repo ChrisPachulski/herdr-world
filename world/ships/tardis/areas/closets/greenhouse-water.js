@@ -311,7 +311,7 @@ void main() {
   float to = max(dot(way, sunWay), 0.0);
   vec3 c = skyTint * air_.r * 0.62 + bounceTint * air_.b * 0.4 + sunTint * sun * (0.030 + 0.08 * to + 0.40 * pow(to, 7.0));
   float hide = a * 0.21;
-  vec3 seen = c * hide + sunTint * vec3(1.0, 1.06, 1.35) * sun * bow(dot(way, -sunWay)) * a * 0.015;
+  vec3 seen = c * hide + sunTint * vec3(1.0, 1.06, 1.35) * sun * bow(dot(way, -sunWay)) * a * 0.0055;
   gl_FragColor = vec4(seen, hide);` + END, {}, { ...veil, vertexShader: `
 uniform mat4 toRoom; uniform float breeze; attribute vec4 start; attribute vec4 going; attribute vec4 life;
 varying vec3 vAt; varying vec3 vEye; varying vec2 vPane; varying vec3 vFace; varying float vThin; varying float vSeed;
@@ -399,12 +399,16 @@ vec2 cellsAt(vec2 p) {                                // how far the nearest see
   }
   return d;
 }
-float lace(vec2 p, float full) {                      // foam: solid where there is much of it, a net where there is little
+float lace(vec2 p, float full) {                      // foam: solid where there is much of it, rags where there is little
   p += (vec2(noise(vec3(p * 7.0, 2.0)), noise(vec3(p * 7.0, 8.0))) - 0.5) * 0.09;
   vec2 a = cellsAt(p * 15.0);
   vec2 b = cellsAt(p * 38.0 + 7.0);
   float net = 0.62 * smoothstep(0.42, 0.0, a.y - a.x) + 0.42 * smoothstep(0.50, 0.0, b.y - b.x);
   float patch_ = noise(vec3(p * 4.0, 1.0)) * 0.6 + noise(vec3(p * 11.0, 5.0)) * 0.4;
+  // Where it is thin the net is torn: rags of it, and loose bubbles between.
+  float torn = smoothstep(0.55, 1.05, full);
+  net *= mix(smoothstep(0.52, 0.80, noise(vec3(p * 9.0 + 4.0, 7.0))), 1.0, torn);
+  net += 0.5 * (1.0 - torn) * smoothstep(0.26, 0.10, b.x) * step(0.55, noise(vec3(floor(p * 38.0 + 7.0), 13.0)));
   return smoothstep(1.16 - full, 1.60 - full * 0.8, net * 0.62 + patch_ * 0.75);
 }
 void main() {
