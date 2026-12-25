@@ -129,7 +129,7 @@ function draw(f, i, pen, w, h) {
   const page = leaves(f)[i - 2];
   if (!page) {
     if (i === last - 1) {
-      own.write('What is missing', w * 0.48, h * 0.12, 56);
+      own.write(all ? 'Nothing is missing' : 'What has been found', w * 0.48, h * 0.12, 56);
       list.forEach(([id, finds], k) => {
         const y = h * (0.19 + k * Math.min(0.045, 0.72 / list.length));
         const have = finds.filter((find) => f.has(find.id)).length;
@@ -310,7 +310,7 @@ export default {
     if (!f.held) return done(f) ? 'Journal of Impossible Things. Its last page is humming' : 'Journal of Impossible Things. ' + tally(f) + ' of ' + total(f);
     if (!o.wide) return 'It has been carried about a good deal';
     const pages = [pageHere(f, 'left'), pageHere(f, 'right')].filter(Boolean);
-    return o.b.at === 0 ? tally(f) + ' of ' + total(f) + ' impossible things' : pages.length ? [...new Set(pages.map(([id]) => NAMES[id]))].join('. ') : 'What is missing';
+    return o.b.at === 0 ? tally(f) + ' of ' + total(f) + ' impossible things' : pages.length ? [...new Set(pages.map(([id]) => NAMES[id]))].join('. ') : 'What has been found, and what has not';
   },
   reach: [0.18, 0.06, 0.24],
   hold: { at: [0, 0.018, 0], size: 0.25, face: [Math.PI / 2 - 0.16, 0, 0] },
