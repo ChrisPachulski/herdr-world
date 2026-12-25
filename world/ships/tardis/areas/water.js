@@ -468,7 +468,7 @@ void main() {
     vec3 way = reflect(-v, n);
     float rough = clamp(length(fwidth(g)) * 5.0, 0.0, 1.0);
     vec3 shown = hallAt(vAt, way, 0.4 + 3.2 * rough);
-    vec3 night = fromSpace;
+    vec3 night = fromSpace / (1.0 + fromSpace);     // the sun itself no brighter in it than a lit sheet
     // Its softer part, as a lamp's path lies broken and drawn out toward the eye.
     vec3 soft = hallAt(vAt, normalize(way + vec3(0.0, 0.10, 0.0) + vec3(g.x, 0.0, g.y) * 0.8), 3.4);
     shown = mix(shown, soft, 0.22);
@@ -478,7 +478,7 @@ void main() {
     float glint = (pow(spark, 5200.0) * 9.0 + pow(spark, 260.0) * 0.20) * sunny;
     under = max(vec3(0.0), mix(vec3(dot(under, vec3(0.25, 0.60, 0.15))), under, 1.32 - 0.42 * drawn));
     // Space lies plainer in it than true water would have it: the great world broken by the waves, and stars.
-    color = mix(under, shown, min(fresnel, 0.80)) + night * max(0.0, 0.26 + 0.55 * pow(1.0 - facing, 2.5) - fresnel) * 2.0 + spaceSunTint * glint * (0.25 + 0.75 * fresnel);
+    color = mix(under, shown, min(fresnel, 0.80)) + night * max(0.0, 0.26 + 0.55 * pow(1.0 - facing, 2.5) - fresnel) * 2.6 + spaceSunTint * glint * (0.25 + 0.75 * fresnel);
     // Whoever leans over it, as every glass in the ship has them, broken by the waves.
     float over = smoothstep(0.5, 1.1, cameraPosition.y - uLevel);
     if (over > 0.0) {
