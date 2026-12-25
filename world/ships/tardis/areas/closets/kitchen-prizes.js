@@ -78,7 +78,7 @@ const LEAF = new THREE.ShapeGeometry(new THREE.Shape([[0, 0.12], [0.5, 0.34], [0
 function dyed(name, dye) {
   const pens = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = c.height = PX; return c.getContext('2d', { willReadFrequently: true }); });
   paintUpper(name, pens[0], pens[1], PX, PX);
-  if (!pens[0]?.getImageData?.(0, 0, 1, 1)) return pens[0]?.canvas;       // where nothing is really drawn, as in the tests
+  if (!pens[0]?.getImageData?.(0, 0, 1, 1)?.data) return pens[0]?.canvas;       // where nothing is really drawn, as in the tests
   const [seen, how] = pens.map((pen) => pen.getImageData(0, 0, PX, PX)), c = new THREE.Color(dye), ink = [c.r, c.g, c.b].map((v) => Math.min(1, v * 1.25) ** (1 / 2.2));
   for (let i = 0; i < seen.data.length; i += 4) { const k = how.data[i + 1] / 255, h = 0.72 + 0.56 * (how.data[i] / 255); for (let j = 0; j < 3; j += 1) seen.data[i + j] = Math.min(255, seen.data[i + j] * mix(1, ink[j], k) * h); }
   pens[0].putImageData(seen, 0, 0);
