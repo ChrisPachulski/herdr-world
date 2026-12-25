@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { liveNameKeys, sessions, pair, reship, reshipped, unsentMove, realChoice, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, readWorlds, saveWorld, fillPage, KEPT as KEPT_FILES } from './server.mjs';
+import { liveNameKeys, sessions, pair, reship, reshipped, unsentMove, realChoice, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, readWorlds, saveWorld, takeWorlds, fillPage, KEPT as KEPT_FILES } from './server.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -937,10 +937,43 @@ test('a world is kept for one space at a time, and given up again; anything that
     assert.deepEqual(saveWorld(file, 'studio/notes', null).homes, { 'attic/notes': 0 });
     assert.deepEqual(readWorlds(file), { 'attic/notes': 0 });
     writeFileSync(file, JSON.stringify({ a: 5, b: 99999, c: 'x' }));
-    assert.deepEqual(readWorlds(file), { a: 5 });
+    assert.deepEqual(readWorlds(file), { a: 5 }, 'a bare number is a world kept before times were');
     writeFileSync(file, '{ not json');
     assert.deepEqual(readWorlds(file), {});
     assert.ok(KEPT_FILES.includes('worlds.json'), 'shut to other accounts at start-up with the rest');
+  } finally {
+    rmSync(keep, { recursive: true, force: true });
+  }
+});
+
+test('two machines that read each other\'s worlds come to the same list, the newest word on each space', () => {
+  const keep = mkdtempSync(path.join(tmpdir(), 'herdr-world-worlds-'));
+  try {
+    const [here, there] = ['here', 'there'].map((name) => path.join(keep, name, 'worlds.json'));
+    const said = (file) => JSON.parse(readFileSync(file, 'utf8'));
+    const share = () => [takeWorlds(here, said(there)), takeWorlds(there, said(here))];
+    saveWorld(here, 'studio/notes', 12, 1000);
+    saveWorld(there, 'attic/notes', 7, 1000);
+    assert.deepEqual(share(), [true, true]);
+    assert.deepEqual(readWorlds(here), { 'studio/notes': 12, 'attic/notes': 7 });
+    assert.deepEqual(readWorlds(there), readWorlds(here));
+    assert.deepEqual(share(), [false, false], 'nothing new, nothing written');
+    saveWorld(there, 'studio/notes', null, 2000);
+    share();
+    assert.deepEqual(readWorlds(here), { 'attic/notes': 7 }, 'given up there, it does not come back from here');
+    saveWorld(here, 'studio/notes', 30, 1500);
+    share();
+    assert.equal(readWorlds(there)['studio/notes'], 30, 'said last, though this clock runs behind');
+    saveWorld(here, 'studio/notes', 40, 3000);
+    saveWorld(there, 'attic/notes', 40, 3001);
+    share();
+    assert.deepEqual(readWorlds(here), { 'attic/notes': 40 }, 'one world given to two spaces is the later one\'s');
+    assert.deepEqual(readWorlds(there), readWorlds(here));
+    writeFileSync(here, JSON.stringify({ 'studio/notes': 5 }));
+    writeFileSync(there, JSON.stringify({ 'studio/notes': { world: 6, at: 1 } }));
+    share();
+    assert.deepEqual([readWorlds(here), readWorlds(there)], [{ 'studio/notes': 6 }, { 'studio/notes': 6 }], 'a list from before times were kept gives way');
+    for (const junk of [null, 'x', [], { a: { world: 9999, at: 1 } }, { a: { world: 3 } }, { a: { world: 3, at: 9e15 } }]) assert.equal(takeWorlds(here, junk), false, JSON.stringify(junk));
   } finally {
     rmSync(keep, { recursive: true, force: true });
   }
