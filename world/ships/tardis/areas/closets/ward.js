@@ -937,7 +937,7 @@ void main() {
   t = max(min(low.x, high.x), 0.0);
   if (low.x > low.y || leave < 0.0) discard;
   bool cap = false, hit = false;
-  for (int i = 0; i < ${LOW ? 10 : 11}; i++) {
+  for (int i = 0; i < 8; i++) {
     vec3 p = o + d * t;
     if (t > leave) break;
     float b = bodyAt(p), c = capAt(p), s = min(b, c), one = fine * (away + t);
@@ -962,6 +962,7 @@ void main() {
   if (dot(n, d) > -0.02) n = normalize(n - d * (dot(n, d) + 0.03));
   vec3 ns = N * n;
   float seen = max(-dot(n, d), 0.0);
+  vec3 LS = lit(S, ns);
   float seed = vKind.w;
   vec3 c = vec3(0.0);
   float a = 1.0;
@@ -973,11 +974,11 @@ void main() {
   if (rail || form == ${LAST}) {
     // Brass: bright where hands and cloths reach it, brown in its hollows.
     vec3 f = mix(vec3(0.2, 0.085, 0.022), vec3(0.9, 0.56, 0.19), rail ? 0.75 + 0.25 * n3(S * vec3(90.0, 90.0, 12.0)) : smoothstep(0.1, 0.23, r));
-    c = f * (look(S, N * reflect(d, n), 3.0) * 1.1 + 0.32 * lit(S, ns));
+    c = f * (look(S, N * reflect(d, n), 3.0) * 1.1 + 0.32 * LS);
     done = true;
   } else if (cap && abs(vTop.a - 1.0) > 0.5) {
     float y = (p.y - 1.0) / A.w;
-    vec3 e = lit(S, ns);
+    vec3 e = LS;
     vec3 paint = vTop.rgb;
     float gloss = 0.1;
     if (vTop.a < 0.5) { float g = n3(p * 90.0 / A.w * 0.1 + seed * 9.0); paint *= 0.72 + 0.5 * g; paint *= 1.0 - 0.75 * smoothstep(0.7, 0.8, n3(p * vec3(30.0, 60.0, 30.0) / A.w * 0.12 + seed * 5.0)); gloss = 0.0; }
@@ -1029,7 +1030,7 @@ void main() {
       float run = smoothstep(0.62, 0.72, n3(vec3(u * 3.0 + seed * 20.0, seed * 7.0, 3.0))) * smoothstep(-1.0, 0.9, v);
       if (!dark) paper = mix(paper, vDye.rgb * 0.35 + vec3(0.12, 0.07, 0.03), 0.4 * run);
       paper = mix(paper, pen, ink * (0.93 - worn));
-      vec3 e2 = lit(S, ns) * 1.2;
+      vec3 e2 = LS * 1.2;
       e2 *= mix(0.62, 1.0, smoothstep(0.0, 0.06, edge));
       c = paper * e2 + look(S, N * reflect(d, n), 4.0) * sheen * 0.25;
       done = true;
@@ -1042,16 +1043,16 @@ void main() {
     float leaf = max(smoothstep(0.007, 0.003, abs(stem)), max(smoothstep(0.021, 0.017, length(bud)) * smoothstep(0.007, 0.011, length(bud)), smoothstep(0.02, 0.014, length(bud * vec2(1.0, 2.2) - vec2(0.045 * sign(turn), 0.05))))) * step(0.13, p.y) * step(p.y, 0.285);
     paint = mix(paint, vec3(0.05, 0.1, 0.32), 0.7 * leaf);
     paint *= 0.8 + 0.25 * n3(p * 9.0 + seed) - 0.3 * smoothstep(0.03, 0.0, abs(n3(p * 26.0 + seed) - 0.5)) * 0.3;
-    c = paint * lit(S, ns) + look(S, N * reflect(d, n), 2.0) * sheen;
+    c = paint * LS + look(S, N * reflect(d, n), 2.0) * sheen;
     done = true;
   }
 
   if (!done) {
     vec3 tint = cap ? mix(vGlass.rgb, vec3(0.86, 0.95, 0.92), 0.5) : vGlass.rgb;
+    // Old glass is never flat: its face wanders, and seeds of air hang in it. The same unevenness serves its streaks and its dust.
+    vec3 wave = n33(p * 11.0 + seed * 30.0);
     #ifdef FULL
-    // Old glass is never flat: its face wanders, and seeds of air hang in it.
-    vec3 wave = n33(p * 11.0 + seed * 30.0) - 0.5;
-    n = normalize(n + wave * 0.07);
+    n = normalize(n + (wave - 0.5) * 0.07);
     #endif
     vec3 back = look(S, N * reflect(d, n), 2.0);
     vec3 g = refract(d, n, 0.66);
@@ -1079,7 +1080,7 @@ void main() {
       vec3 T = pow(tint, vec3(clamp(t1 * H / 0.012, 0.4, 5.0)));
       vec3 behind = look(S0 + N * q * H, N * go, 2.0);
       if (!cap && level > A.y && q.y < level) behind = mix(behind, behind * dye * 1.6, 0.65);
-      c = behind * T * (cap ? 1.25 : 1.0) + back * sheen * (cap ? 2.0 : 1.3) + T * lit(S, ns) * (cap ? 0.09 : 0.05);
+      c = behind * T * (cap ? 1.25 : 1.0) + back * sheen * (cap ? 2.0 : 1.3) + T * LS * (cap ? 0.09 : 0.05);
       if (!cap && level > A.y && q.y < level) c += dye * power * 0.45;                  // the thick foot gathers its light
       a = cap ? (stopper > 2.5 && stopper < 3.5 ? 0.5 : 0.82) : clamp(0.55 + t1 * 14.0, 0.6, 1.0);
     } else {
@@ -1091,6 +1092,7 @@ void main() {
       vec3 way = wet ? normalize(refract(d, n, 0.78)) : d;
       vec3 T = pow(tint, vec3(clamp(t1 * H / 0.012, 0.3, 4.0)));
       vec3 Q = S0 + N * q * H;
+      vec3 LQ = lit(Q, ns);
       if (wet && (stuff == 4.0 || stuff == 6.0)) {
         // Powder, salts, leaves, seeds: heaped against the glass.
         float grit;
@@ -1100,7 +1102,7 @@ void main() {
           for (int j = 0; j < 9; j++) { vec2 b = cell + vec2(float(j % 3) - 1.0, float(j / 3) - 1.0); vec2 w = k - b - 0.15 - 0.7 * vec2(h3(vec3(b, 1.0)), h3(vec3(b, 2.0))); w = mat2(1.0, 0.5, -0.5, 1.0) * w; w.x *= 1.0 + 0.9 * h3(vec3(b, 3.0)); float l = length(w); if (l < near) { next = near; near = l; who = h3(vec3(b, 4.0)); } else next = min(next, l); }
           grit = smoothstep(0.0, 0.3, next - near) * (0.5 + 0.8 * who) * (1.15 - near) + 0.2;
         }
-        c = dye * grit * (lit(Q, ns) * 1.25 + TUBE_TINT * 0.12) * mix(vec3(1.0), T, 0.7) + back * sheen;
+        c = dye * grit * (LQ * 1.25 + TUBE_TINT * 0.12) * mix(vec3(1.0), T, 0.7) + back * sheen;
         a = 1.0;
       } else {
         // On through what it holds, or the air over it, to the far side.
@@ -1109,7 +1111,7 @@ void main() {
         float t0 = -2.0 * dot(q.xz, way.xz) / (dot(way.xz, way.xz) + 1e-6);
         float s0 = A.z > 0.5 ? 1.0 : -hollow(q + way * t0);
         if (t0 > 0.02 && abs(s0) < 0.0025) t2 = t0 + s0;
-        else for (int i = 0; i < ${LOW ? 7 : 11}; i++) { float s = -hollow(q + way * t2); if (s < 0.0015) { t2 += min(s, 0.0) * 1.2; break; } t2 += max(s * 1.3, 0.005); }
+        else for (int i = 0; i < (wet ? ${LOW ? 7 : 9} : 7); i++) { float s = -hollow(q + way * t2); if (s < 0.0015) { t2 += min(s, 0.0) * 1.2; break; } t2 += max(s * (wet ? 1.3 : 1.45), 0.005); }
         float rise = dot(way, up);
         float tp = rise == 0.0 ? 9.0 : (level - h) / rise;
         if (wet) {
@@ -1137,18 +1139,18 @@ void main() {
           #ifdef FULL
           // What has settled, what has grown, what has not: sediment, specks, bubbles on the glass.
           float bed = A.y * 1.1 + 0.045 * fract(seed * 7.0) * (0.6 + 0.8 * n3(vec3(q.xz * 9.0, seed)));
-          if (stuff < 1.5) { float mud = smoothstep(bed + 0.012, bed - 0.006, x.y) * step(0.35, fract(seed * 5.0)); c = mix(c, (dye * 0.3 + 0.08) * lit(Q, ns) * (0.6 + 0.8 * n3(q * 90.0)), 0.85 * mud); }
+          if (stuff < 1.5) { float mud = smoothstep(bed + 0.012, bed - 0.006, x.y) * step(0.35, fract(seed * 5.0)); c = mix(c, (dye * 0.3 + 0.08) * LQ * (0.6 + 0.8 * n3(q * 90.0)), 0.85 * mud); }
           vec2 k = vec2(ang * r / 0.036, q.y / 0.036) + seed * 21.0; vec2 cell = floor(k); float who = h3(vec3(cell, seed));
           vec2 off = fract(k) - 0.3 - 0.4 * vec2(h3(vec3(cell, 5.0)), h3(vec3(cell, 6.0)));
           float big = 0.035 + 0.12 * pow(h3(vec3(cell, 7.0)), 2.0);
           float round0 = length(off) / big;
           float many = fract(seed * 3.0) > 0.72 ? 0.72 : 0.955; many = mix(many, 0.4, smoothstep(0.03, 0.0, abs(level - q.y)) * step(0.5, fract(seed * 13.0)));
-          if (who > many && one < 0.012) c += (smoothstep(1.0, 0.85, round0) * smoothstep(0.55, 0.9, round0) * 0.5 + smoothstep(0.35, 0.1, length(off / big - vec2(-0.3, 0.35)))) * (mixed + 0.25) * (lit(Q, ns) * 0.6 + power * 0.5);
+          if (who > many && one < 0.012) c += (smoothstep(1.0, 0.85, round0) * smoothstep(0.55, 0.9, round0) * 0.5 + smoothstep(0.35, 0.1, length(off / big - vec2(-0.3, 0.35)))) * (mixed + 0.25) * (LQ * 0.6 + power * 0.5);
           if (who < 0.07) c *= 1.0 - 0.6 * smoothstep(0.5, 0.3, round0 * 0.8);
           #endif
           if (stuff == 2.0) { float beat = 0.8 + 0.2 * sin(time * (0.7 + seed) + seed * 40.0); float deep = smoothstep(0.0, 0.075, through) * seen; vec3 w = q + way * t2 * 0.45; float wisp = n3(w * vec3(13.0, 7.0, 13.0) + vec3(0.0, -time * 0.25, seed * 5.0)); wisp = 0.35 + 1.1 * wisp * n3(w * 27.0 + vec3(3.0, -time * 0.4, 0.0)) * 1.6; c = c * 0.7 + 0.6 * (dye * (0.1 + 1.1 * deep * wisp) + vec3(1.0, 0.95, 0.85) * dye * 1.5 * deep * deep * wisp * wisp) * beat * (1.25 - 0.75 * dot(dye, vec3(0.333))); float mote = h3(floor(vec3(ang * 14.0, q.y * 40.0 - time * 0.8, seed * 90.0))); vec2 spot = fract(vec2(ang * 14.0, q.y * 40.0 - time * 0.8)) - 0.5; c += (dye + 0.3) * 1.6 * step(0.93, mote) * smoothstep(0.22, 0.05, length(spot)); }
           // The bright line where it climbs the glass.
-          c = mix(c, (mixed * 1.3 + 0.22) * (0.25 + 0.75 * power + 0.3 * lit(Q, ns)) + behind * 0.3, 0.75 * smoothstep(max(0.008, one * 1.5), 0.0, abs(h - level - 0.004)));
+          c = mix(c, (mixed * 1.3 + 0.22) * (0.25 + 0.75 * power + 0.3 * LQ) + behind * 0.3, 0.75 * smoothstep(max(0.008, one * 1.5), 0.0, abs(h - level - 0.004)));
           c = c * mix(vec3(1.0), T, 0.8) + back * sheen;
           a = 1.0;
         } else {
@@ -1161,7 +1163,7 @@ void main() {
           float dim = dot(F, vec3(0.333));
           a = 1.0 - (1.0 - sheen) * dim * (1.0 - glint);
           c = (add + (1.0 - dim) * F * look(S, N * d, 2.0) * 1.2) / max(a, 0.02);
-          if (stuff != 5.0 && rise < 0.0 && tp > 0.0 && tp < t2) {      // its surface, from over it
+          if (stuff != 5.0 && rise < 0.0 && tp > 0.0 && hollow(q + d * tp) < 0.002) {      // its surface, from over it
             vec3 w = q + d * tp;
             vec3 W = S0 + N * w * H;
             vec3 skin0 = dye * (lit(W, vec3(0.0, 1.0, 0.0)) * 0.4 + power * (0.55 + 0.45 * n3(w * 9.0 + vec3(0.0, time * 0.1, seed * 9.0)))) + 0.1 * power + look(W, N * reflect(d, up), 2.0) * (0.04 + 0.96 * pow(1.0 + rise, 5.0));
@@ -1170,7 +1172,7 @@ void main() {
           if (stuff == 7.0) { float f = n3(q * 6.0 + vec3(time * 0.1, -time * 0.22, seed * 9.0)) * n3(x * 9.0 - vec3(0.0, time * 0.15, 0.0)); c = mix(c, dye * (0.6 + 2.2 * f), 0.75); a = max(a, 0.35 + 0.6 * f); }
           // A tide mark, and old drips dried on.
           float tide = stuff < 4.0 ? smoothstep(0.02, 0.0, abs(h - level - 0.03 - 0.05 * fract(seed * 11.0))) * 0.35 : 0.0;
-          c = mix(c, dye * lit(Q, ns) * 0.6, tide); a = max(a, tide);
+          c = mix(c, dye * LQ * 0.6, tide); a = max(a, tide);
           float hot = dot(c * a, vec3(0.333));
           a = clamp(max(a, hot), 0.0, 1.0);
         }
@@ -1187,7 +1189,7 @@ void main() {
       lamp += 0.4 * smoothstep(0.06, 0.02, abs(to - 0.7)) * smoothstep(-0.7, -0.1, lift) * smoothstep(0.9, 0.5, lift);
       lamp += 0.22 * smoothstep(0.55, 0.9, lift) * smoothstep(0.2, 0.7, seen);
       if (A.z > 0.5 && !cap) lamp *= 0.45;
-      if (lamp > 0.0) lamp *= 0.75 + 0.5 * n3(p * vec3(9.0, 3.0, 9.0) + seed * 7.0);
+      lamp *= 0.75 + 0.5 * wave.z;
       float brim = pow(1.0 - seen, 2.6);
       vec3 shone = vec3(1.0, 0.88, 0.68) * lamp * 0.8 + mix(dye * power * 1.4, vec3(1.0, 0.9, 0.74) * mix(vec3(1.0), tint, 0.6), 0.45) * brim * 0.6;
       float over = clamp(0.04 + brim * 0.4 + lamp * 0.35, 0.0, 0.9);
@@ -1197,15 +1199,15 @@ void main() {
     }
     // Dust on its shoulders, a film with thumbs in it.
     float lies = smoothstep(0.35, 0.95, dot(n, up));
-    if (lies > 0.0) lies *= 0.16 + 0.3 * n3(p * 16.0 + seed * 3.0) + 0.4 * n3(p * 70.0);
-    float film = 0.022 * smoothstep(0.35, 0.75, n3(p * vec3(7.0, 5.0, 7.0) + seed * 8.0));
+    if (lies > 0.0) lies *= 0.16 + 0.3 * wave.x + 0.4 * (one < 0.006 ? n3(p * 70.0) : 0.5);
+    float film = 0.022 * smoothstep(0.35, 0.75, wave.y);
     float dust = clamp((lies * 0.3 + film) * vGlass.a * (cap ? 0.2 : 1.0), 0.0, 0.5);
-    vec3 grey = vec3(0.44, 0.36, 0.27) * lit(S, ns);
+    vec3 grey = vec3(0.44, 0.36, 0.27) * LS;
     if (a < 0.999) { float b = a + dust * (1.0 - a); c = (c * a * (1.0 - dust) + grey * dust) / max(b, 0.02); a = b; } else c = mix(c, grey, dust);
     if (vDye.a >= 1.0 && !cap) {                     // the cracked one
       vec2 k = vec2(ang, p.y * 2.4) - vec2(0.35, 0.95); float z = 9.0;
       for (int j = 0; j < 7; j++) { float b = float(j) * 0.9 + 0.3; float l = length(k); vec2 w = vec2(cos(b), sin(b)); float o1 = abs(k.x * w.y - k.y * w.x + 0.05 * sin(l * 17.0 + b * 5.0)); if (dot(k, w) > 0.0 && l < 0.5 + 0.4 * sin(b * 9.0)) z = min(z, o1); }
-      float line = smoothstep(0.016, 0.004, z); c = mix(c, vec3(1.0, 0.86, 0.62) * (0.35 + 0.8 * lit(S, ns)), line * 0.8); a = max(a, line * 0.85);
+      float line = smoothstep(0.016, 0.004, z); c = mix(c, vec3(1.0, 0.86, 0.62) * (0.35 + 0.8 * LS), line * 0.8); a = max(a, line * 0.85);
     }
     c *= rimmed;
   }
