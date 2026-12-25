@@ -19,7 +19,7 @@ const { THREE } = await import('../../../storyboard/rig.js');
 const { standAt, walkStep, walkThrough, porchAt, walkedHalf, doorwayOf, hullMap, floorsAt, onStorey, seenFrom, reachable } = await import('../../floorplan.js');
 const { roomProbe } = await import('../probe.mjs');
 const { missedJoins } = await import('../testkit.mjs');
-const { bathY, PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, inRoom, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, SPIRAL, STACKS, FAR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
+const { roomAt, INSIDE, bathY, PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, inRoom, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, SPIRAL, STACKS, FAR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
 const roomPart = await import('./room.js');
 const wardrobePart = await import('./areas/wardrobe.js');
 const zeroPart = await import('./areas/zero.js');
@@ -1185,6 +1185,70 @@ test('each room behind a sonic door has at most 130,000 triangles', async () => 
     });
     assert.ok(triangles <= 130000, `${id}: ${triangles} triangles`);
   }
+});
+
+// What is left undrawn from inside a room behind a sonic door (LATCH.within) must be out of sight from it: from
+// every place in the room where the feet can stand, its door wide open, no line runs through that door and on
+// through each opening between to a zone left out. Heights and all other walls are let be, which only lets more be seen.
+test('no line of sight from a room behind a sonic door reaches a zone left undrawn', () => {
+  const was = { ...LATCH };
+  const zoneFor = (id) => { const area = PLAN.areas.find((one) => one.id === id); return area.zone ?? area.id; };
+  const depth = PLAN.sightDepth ?? 2;
+  const none = [];
+  let [tried, spared] = [0, 0];
+  for (const [id, c] of Object.entries(CLOSETS)) {
+    LATCH[id] = 1;
+    const home = zoneFor(c.hall);
+    LATCH.within = null;
+    const all = seenFrom(PLAN, home);
+    LATCH.within = id;
+    const drawn = seenFrom(PLAN, home);
+    assert.ok(drawn.has(home) && !drawn.has('console'), `${id}: its own corridor is drawn, and the console room never`);
+    const left = [...all].filter((zone) => !drawn.has(zone));
+    spared += left.length;
+    // Every way of openings, as deep as zones are drawn, that ends in a zone left out.
+    const ways = [];
+    const follow = (zone, way, been) => {
+      if (way.length && left.includes(zone)) ways.push([zone, way]);
+      if (way.length < depth) for (const doorway of PLAN.doorways) {
+        const [a, b] = doorway.between.map(zoneFor);
+        for (const [from, to] of [[a, b], [b, a]]) if (from === zone && !been.includes(to)) follow(to, [...way, doorway], [...been, to]);
+      }
+    };
+    follow(home, [], [home]);
+    assert.ok(left.every((zone) => ways.some(([to]) => to === zone)), `${id}: a way to each zone left out`);
+    // In the room's own measures, [across, in]: the door from jamb to jamb at 0, the openings out beyond it.
+    const ends = ({ at, span, facing }) => [-1, 1].map((s) => inRoom(c, at[0] + (s * Math.cos(facing) * span[0]) / 2, at[2] - (s * Math.sin(facing) * span[0]) / 2));
+    const lines = ways.map(([zone, way]) => [zone, way.map(ends)]);
+    // The bearings an opening is seen across from (x, d), what of it is not out past the door left off.
+    const across = ([p, q], x, d) => {
+      if (p[1] >= 0 && q[1] >= 0) return null;
+      const cut = (one, other) => (one[1] < 0 ? one : [one[0] + ((other[0] - one[0]) * (one[1] + 1e-6)) / (one[1] - other[1]), -1e-6]);
+      const [a, b] = [cut(p, q), cut(q, p)].map(([u, v]) => Math.atan2(u - x, d - v));
+      return [Math.min(a, b), Math.max(a, b)];
+    };
+    const [half, shift] = [c.half + 0.5, c.shift ?? 0];
+    let stood = 0;
+    for (let x = shift - half; x <= shift + half; x += 0.15) for (let d = INSIDE; d <= c.deep + 0.5; d += 0.15) {
+      const [px, pz] = [c.at[0] + c.in[0] * d - c.in[1] * x, c.at[1] + c.in[1] * d + c.in[0] * x];
+      if (!floorsAt(PLAN, px, pz).some(({ y }) => roomAt({ x: px, y, z: pz }) === id)) continue;
+      stood += 1;
+      for (const [zone, openings] of lines) {
+        let [low, high] = [Math.atan2(-c.w / 2 - x, d), Math.atan2(c.w / 2 - x, d)];
+        for (const opening of openings) { const got = across(opening, x, d); [low, high] = got ? [Math.max(low, got[0]), Math.min(high, got[1])] : [1, 0]; }
+        if (low < high) none.push(`${id}: ${zone} from ${x.toFixed(2)}, ${d.toFixed(2)}`);
+      }
+    }
+    assert.ok(stood > 20, `${id}: ${stood} places to stand`);
+    tried += stood;
+    // On the threshold and out in the corridor one is in no room.
+    for (const d of [INSIDE - 0.05, 0, -0.5, -1.5]) assert.equal(roomAt({ x: c.at[0] + c.in[0] * d, y: LEVEL, z: c.at[1] + c.in[1] * d }), null, `${id}: ${d} m in is not within`);
+    LATCH[id] = 0;
+  }
+  for (const key of Object.keys(LATCH)) delete LATCH[key];
+  Object.assign(LATCH, was);
+  assert.ok(spared >= 11, `${spared} zones spared, from ${tried} places`);
+  assert.deepEqual(none.slice(0, 8), [], `${none.length} lines of sight reach a zone left undrawn`);
 });
 
 test('the shaft and the rooms that stand in its space are never drawn together', async () => {
