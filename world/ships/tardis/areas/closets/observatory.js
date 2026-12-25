@@ -3,7 +3,7 @@
 // its wall to a ring gallery, and over it a great painted dome whose slit lets the moon in. In its
 // middle an equatorial refractor six metres long follows the sky by clockwork, and shows what it
 // sees on a ground glass at its eyepiece. observatory-plan.js has its measures, observatory-light.js
-// its light, observatory-parts.js its shapes, finishes and books.
+// its light, observatory-parts.js its shapes and finishes; its books are the ship's (books.js).
 import { THREE, std, basic, canvasTex, shadows, FLOOR_UP, FRONT } from './kit.js';
 import { LOBBY } from '../../plan.js';
 import { roundel } from '../../kit.js';
@@ -12,7 +12,8 @@ import { clockCase, orrery, suns } from './observatory-suns.js';
 import { DRUM, MOUTH, PORCH, LOFT, FLIGHT, WINDOW, SCOPE, CASE, STANDING, spot } from './observatory-plan.js';
 import { lighting, DOME, SLIT, MOON, DRAWN, moonAt } from './observatory-light.js';
 import { clock, worldsAt } from './orbits.js';
-import { RAD, lathe, sector, curtain, aimed, finishes, bindings, shelve } from './observatory-parts.js';
+import { RAD, lathe, sector, curtain, aimed, finishes } from './observatory-parts.js';
+import { stock } from '../../books.js';
 
 const R = DRUM.r;
 const CLIMB = LOFT.y / (FLIGHT.foot - FLIGHT.head);   // the stair's rise to a degree
@@ -792,12 +793,7 @@ function lens({ now, swirl }) {
 function cases(kit) {
   const { pile, wall, soft, f, light, plain } = kit;
   const front = R - CASE + 0.03;
-  const spines = std('#FFFFFF', { rough: 0.42, flat: false });
-  spines.vertexColors = true;
-  spines.map = spines.bumpMap = bindings();
-  spines.bumpScale = 1.4;
-  light(spines, { deep: front });
-  kit.spines = spines;
+  const books = stock('observatory');
   const back = f.inside(front - 0.16);
   const rolls = light(std('#FFFFFF', { rough: 0.8, flat: false }), { deep: front });
   rolls.map = rolled();
@@ -828,7 +824,8 @@ function cases(kit) {
     // The books, and in the gaps between them other things.
     tops.forEach((y, k) => {
       const tall = roofs[k] - y;
-      const gaps = shelve(c, spines, [-h + 0.012, h - 0.012], y, CASE - 0.075, tall, n * 7 + k * 3 + 1, { heads: y < 1.4, plain: y > 1.45, far: y > 1.9, deep: 0.19 });
+      const from = X(a) - h + 0.012;
+      const gaps = books.shelf({ at: [from, y, CASE - 0.06], long: w - 0.024, tall, deep: 0.2, heads: y < 1.4, plain: y > 1.8, gaps: 0.13, piles: 0.05 }).map((gap) => gap.map((x) => x - h + 0.012));
       gaps.forEach(([x0, x1], i) => {
         const x = (x0 + x1) / 2, z = CASE - 0.19, kind = Math.floor(hash(n * 5 + k * 3 + i * 7) * 6), wide = x1 - x0;
         if (wide < 0.15) return;
@@ -838,6 +835,7 @@ function cases(kit) {
       });
     });
   });
+  books.done(kit.drum, { bent: [0, R], light, deep: front, glow: 0.02, rough: 0.6 });
 }
 
 // Small brass things a night watcher keeps: a sphere of rings, an hour glass, a sextant's arc.
