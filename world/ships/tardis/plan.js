@@ -296,6 +296,11 @@ const LEAF_KEEP = LEAF_OPEN.z - 0.035 - 0.01 - CLEAR;
 const SCARF_AT = inWardrobe(SCARF_STAND.a, SCARF_STAND.r);
 const FORM_AT = inWardrobe(DRESSING.form.a, DRESSING.form.r);
 const SPIRAL_FOOT = inWardrobe(WARDROBE.a0, (WARDROBE.column + 0.01 + WARDROBE.stair) / 2);
+// The eleventh Doctor's outfit and his fez, on a round stand of their own before the column, where one sees it
+// coming in: its middle at angle `a` round the room and `r` out, `turn` the way it faces (the doors), `size` the
+// stand's radius and `tall` its height, and where on it, across and toward the front, the outfit and the fez stand.
+export const SHOWPIECE = { a: 0.464, r: 1.23, turn: 1.8, size: 0.5, tall: 0.118, outfit: [0.145, -0.02], fez: [-0.335, 0.13, 1.3] };   // (near enough the column to leave a metre's way past the trunks)
+const onShow = ([x, z, y = 0]) => { const [cx, cz] = inWardrobe(SHOWPIECE.a, SHOWPIECE.r); const [s, c] = [Math.sin(SHOWPIECE.turn), Math.cos(SHOWPIECE.turn)]; return [cx + x * c + z * s, LEVEL + SHOWPIECE.tall + y, cz - x * s + z * c]; };
 // The rail of five outfits to try on, standing free beside the mirror: its middle at angle `a`
 // round the room and `r` out, `long` metres along.
 export const VALET = { a: Math.PI + 1.68, r: WARDROBE.r - 1.55, long: 2.0 };
@@ -1066,7 +1071,7 @@ export const AREAS = [
     name: 'Wardrobe',
     zone: 'wardrobe',
     origin: [WARDROBE.at[0], LEVEL, WARDROBE.at[1]],
-    budget: 366000,                                  // (312,000 before the Doctors' sonics and their pockets, sonics.js; 262,000 before the first gallery's rail was packed as the ground's is, some 340 coats in all) some 250 modelled coats at 560 triangles each on the rails, the outfits, the dress form and the hat stand (every instanced copy counted); 117,000 before them: the wardrobe file's 97,000, the scarf, the hat, what the dress form holds, and the ground rail's coats packed shoulder to shoulder (every instanced copy counted); 117,000 since its two mannequins are modelled at 8,000 triangles each
+    budget: 390000,                                  // (366,000 before the eleventh Doctor's outfit, hung and in the mirror, its stand, his fez and his sonic; 312,000 before the Doctors' sonics and their pockets, sonics.js; 262,000 before the first gallery's rail was packed as the ground's is, some 340 coats in all) some 250 modelled coats at 560 triangles each on the rails, the outfits, the dress form and the hat stand (every instanced copy counted); 117,000 before them: the wardrobe file's 97,000, the scarf, the hat, what the dress form holds, and the ground rail's coats packed shoulder to shoulder (every instanced copy counted); 117,000 since its two mannequins are modelled at 8,000 triangles each
     lights: 3,
     // Swept 2026-12-10 (crops/round5/wardrobe-landing-sweep.jpg): eight spots, nearer ones overshoot
     // the target's coat height and push the column right; this one, a step back by the doors and a
@@ -1106,6 +1111,7 @@ export const AREAS = [
       // The parlour: the chaise and the trunks, square to the wall but for their turn, the mannequins and the hat stand.
       ...['chaise', 'trunks', 'cases'].map((name) => ({ at: inWardrobe(PARLOUR[name].a, PARLOUR[name].r), half: [PARLOUR[name].half[0] + CLEAR, PARLOUR[name].half[1] + CLEAR], turn: PARLOUR[name].a + (PARLOUR[name].turn ?? 0), high: 1 })),
       ...PARLOUR.forms.map(({ a, r, grow = 1 }) => ({ at: inWardrobe(a, r), r: 0.5 * grow + CLEAR, high: 1 })),
+      { at: inWardrobe(SHOWPIECE.a, SHOWPIECE.r), r: SHOWPIECE.size + CLEAR, high: 1 },                  // the eleventh's outfit and his fez
       { at: inWardrobe(PARLOUR.hatstand.a, PARLOUR.hatstand.r), r: 0.48 + CLEAR, high: 1 },               // its hats on their hooks
     ],
     anchors: {
@@ -1113,6 +1119,7 @@ export const AREAS = [
       stairFoot: { at: [SPIRAL_FOOT[0], LEVEL, SPIRAL_FOOT[1]], facing: 0 },
       gallery: { at: [WARDROBE.at[0], WARDROBE.gallery, WARDROBE.at[1] - (WARDROBE.r - 1.3)], facing: Math.PI },
       scarf: { at: [SCARF_AT[0], WARDROBE.gallery + 1.2, SCARF_AT[1]], facing: -Math.PI / 2 },
+      fez: { at: onShow(SHOWPIECE.fez), facing: SHOWPIECE.turn },
       form: { at: [FORM_AT[0], LEVEL + 1.15, FORM_AT[1]], facing: 1.1 },  // the dress form by the mirror
     },
   },
@@ -1290,13 +1297,14 @@ export const AREAS = [
 // pointed at]. eggs.js builds them from this list and the Journal of Impossible Things keeps a
 // sketch of each one found.
 export const FINDS = [
-  ['tool', 'wardrobe', 'form', 'Sonic screwdriver. Doors, not wood'],   // any of the eight, each named by sonics.js
+  ['tool', 'wardrobe', 'form', 'Sonic screwdriver. Doors, not wood'],   // any of the nine, each named by sonics.js
   ['psychic', 'console', 'paper', 'Psychic paper. It says what you need'],
   ['glasses', 'console', 'bench', '3D glasses. For seeing the Void stuff'],
   ['fobwatch', 'zero', 'fobwatch', 'Fob watch. Someone is hiding in it'],
   ['postcard', 'zero', 'fobwatch', 'Postcard from Barcelona. The planet'],
   ['scarf', 'wardrobe', 'scarf', 'A very long scarf. Mind your feet'],
   ['hat', 'wardrobe', 'scarf', 'A hat. Not a fez'],
+  ['fez', 'wardrobe', 'fez', 'This one is a fez. Fezzes are cool'],
   ['cricket', 'west', 'cricket', 'Cricket ball. Owzat?'],
   ['journal', 'library', 'journal', 'Journal of Impossible Things'],
   ['banana', 'library', 'journal', 'A banana. Always take one to a party'],
@@ -1341,9 +1349,9 @@ export const BUDGET = {
   entry: 2000,
   coatstand: 2000,
   console: 42000,
-  eggs: 62000,                                      // (8,000 before) the eight Doctors' sonic screwdrivers at up to 3,500 each, and the pocket each stands in, cut from the cloth of its own outfit once that is read (sonics.js)
+  eggs: 64000,                                      // (62,000 before the ninth sonic, its pocket and the fez, on its block and in the mirror; 8,000 before) the nine Doctors' sonic screwdrivers at up to 3,500 each, and the pocket each stands in, cut from the cloth of its own outfit once that is read (sonics.js)
   corridors: 78500 + 11 * 60000, // each room behind a sonic door up to 60,000 (tardis.test.mjs), drawn only while its door stands open; then                                 // 60,000 before their frames, coral and doors were modelled; they use some 63,500, the rest being what the room's whole limit, the sum of these, gave to pieces read after it is built
-  wardrobe: 291000,                                 // (238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
+  wardrobe: 311000,                                 // (291,000 before the eleventh Doctor's outfit and its stand, read after it is built; 238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 220000,                                  // (165,000 before its spiral stair, stacks, upper gallery and further aisle were built to be walked) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
   pool: 31000,                                      // the hall, the water and its lamps, and the modelled palms and bench read after it is built (22,000 before; 1,000 over the zone's own 30,000 so the whole room's sum holds)
   zero: 232000,                                     // (200,000 before its curtains, plants, trunk and doorway were gone over) 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round

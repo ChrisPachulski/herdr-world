@@ -1,4 +1,4 @@
-// The Doctors' sonic screwdrivers: eight of them, each in the pocket of its own Doctor's outfit on the
+// The Doctors' sonic screwdrivers: nine of them, each in the pocket of its own Doctor's outfit on the
 // wardrobe's ground floor (areas/wardrobe.js POCKETS), to take, carry, open doors with and put back.
 // Every one is turned on the same lathe out of rows of [along, radius, finish] in millimetres, true to
 // its size on the show, along +z from its tail. Its metal, knurling, crackle glaze, paint and wear are
@@ -19,6 +19,8 @@
 //           Smith and Jones, forgotten in a deep pocket. It splutters, and still opens doors.
 //   river   the blue suit, also the Tenth's, which he wore in the Library: his own screwdriver from later
 //           on, with the red settings, dampers and a neural relay, as River Song brought it back to him.
+//   eleventh  the tweed jacket. The one the TARDIS made him in The Eleventh Hour, larger than any before it: copper
+//           and bronze, an ivory grip, and four claws that spring open round a green light.
 import { THREE, glow, basic, std } from '../../../storyboard/rig.js';
 import { POCKETS, wearer } from './areas/wardrobe.js';
 
@@ -63,6 +65,9 @@ const F = {
   oldGlaze: fin('#BCAE84', 0.24, 0, CRACKLE, 13),
   darkGlaze: fin('#6E5E46', 0.28, 0, CRACKLE, 14),
   glass: fin('#FFFFFF', 0.1, 0),
+  bronze: fin('#8E5C38', 0.3, 1, PLAIN, 1),
+  redCopper: fin('#C8764A', 0.24, 1),
+  ivory: fin('#A8906A', 0.46, 0),
   relay: fin('#7CFFB0', 0.3, 0, LIT),
   ember: fin('#FF5A3C', 0.3, 0, LIT),
 };
@@ -308,8 +313,55 @@ function later() {
   return { body, head, lens: glass, long: 174, tip: 165 };
 }
 
+// The one of 2010: a bronze barrel with a strip of black hide let into it, a grip of ivory ribs between copper
+// collars, a switch, and a crown whose four claws close over the crystal and spring open when it works. Each
+// claw is shaped shut, on the side it stands, and turned about its hinge.
+const HINGE = [11.4, 163];                          // how far out and how far along a claw is hinged
+function clawed() {
+  const body = pile();
+  const ribs = [];
+  // (Each rib two flats that meet in a groove, so the grime lies there.)
+  for (let k = 0; k < 6; k += 1) ribs.push([70.6 + k * 8.9, 10.8, F.ivory], [74.2 + k * 8.9, 10.8, F.ivory], [76.9 + k * 8.9, 8.8, F.ivory]);
+  turned(body, [
+    [0, 0, F.bronze, true], [0.8, 6.4, F.bronze, true], [3.6, 9.6, F.bronze, true], [9, 10.4, F.dark], [10, 9.2, F.redCopper],
+    [10.4, 11.1, F.redCopper], [15, 11.1, F.dark], [15.8, 9.9, F.bronze], [62, 9.5, F.dark], [62.6, 11, F.redCopper], [67.4, 11, F.dark], [68, 8.8, F.ivory],
+    ...ribs.slice(0, -1), [122.4, 8.8, F.redCopper], [122.8, 11.1, F.redCopper], [127.4, 11.1, F.dark], [128, 9.8, F.bronze], [149, 9.8, F.redCopper, true], [154, 11.6, F.redCopper, true], [161, 13.1, F.redCopper, true],
+    [164, 13.1, F.dark], [164.4, 6, null],
+  ]);
+  block(body, [7.6, 1.3, 38], 0.4, F.black, beside(39, 9.7));
+  block(body, [6.8, 1.2, 15], 0.4, F.dark, beside(138.4, 9.8));
+  block(body, [4.4, 2.8, 7.4], 0.8, F.brass, beside(135.6, 10.6));
+  for (const z of [24.6, 53.4]) add(body, new THREE.CylinderGeometry(1.3, 1.5, 1, 8), F.brass, beside(z, 10.6));
+  const head = pile();
+  turned(head, [[158, 5, F.steel], [174, 5, F.redCopper], [174, 7.3, F.redCopper], [177.6, 7.3, F.redCopper], [178.4, 6.2, null]], 24);
+  const glass = pile();
+  lens(glass, 177.8, 9, 5.7, 15, 1.7, 3);
+  const claws = [0, 1, 2, 3].map((k) => {
+    const out = pile();
+    // Its back's line from the hinge to its point, [out, along, half across, half thick], bevelled all round.
+    const line = [[11.4, 161.4, 3.3, 1.7], [13.7, 168, 3.2, 1.7], [14.3, 178, 2.9, 1.6], [12.8, 188.6, 2.6, 1.5], [9.8, 198.6, 2.2, 1.4], [6.9, 206.6, 1.8, 1.2], [4.9, 212.4, 1.2, 0.8]];
+    const turn = new THREE.Matrix4().makeRotationZ(-(k * TAU) / 4 - TAU / 8);
+    const rings = line.map(([r, z, w, h], i) => {
+      const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [nr, nz] = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l];
+      return [[-1, -0.45], [-1, 0.45], [-0.6, 1], [0.6, 1], [1, 0.45], [1, -0.45], [0.6, -1], [-0.6, -1]].map(([u, v]) => new THREE.Vector3(u * w, r + nr * v * h, z + nz * v * h).applyMatrix4(turn));
+    });
+    const face = (points, f) => {
+      const n = points[1].clone().sub(points[0]).cross(points[2].clone().sub(points[0])).normalize();
+      const at = points.map((p) => put(out, p.toArray(), n.toArray(), f, [0.35, 6, 0.5, 0.5]));
+      for (let i = 1; i < at.length - 1; i += 1) out.index.push(at[0], at[i], at[i + 1]);
+    };
+    for (let i = 0; i < rings.length - 1; i += 1) for (let j = 0; j < 8; j += 1) face([rings[i][j], rings[i + 1][j], rings[i + 1][(j + 1) % 8], rings[i][(j + 1) % 8]], j === 6 ? F.dark : j % 2 ? F.redCopper : F.bronze);
+    face([...rings.at(-1)].reverse(), F.redCopper);
+    face(rings[0], F.dark);
+    return out;
+  });
+  return { body, head, lens: glass, claws, long: 213, tip: 196 };
+}
+
 ///////////////
-// The eight
+// The nine
 ///////////////
 
 const pertwee = { cap: F.alu, handle: F.spiral, lip: F.trim, grip: F.foil, bands: [F.yellow, F.tape, F.yellow, F.tape, F.yellow], sleeve: F.alu, taper: F.alu, seat: F.burgundy, magnet: F.burgundy, ring: F.burgundy, spoke: F.steel };
@@ -336,6 +388,8 @@ export const SONICS = [
     voice: { loud: 0.54, wave: 'sawtooth', from: 980, to: 520, warble: [13, 240], chatter: [23, 0.95], band: [1500, 1.6], splutter: true } },
   { id: 'eighth', of: 'The Eighth Doctor', make: film, key: 0.45, light: '#FF2450', glass: '#B00E2A', out: [0, 34],
     voice: { loud: 0.33, wave: 'triangle', from: 1240, to: 1760, warble: [24, 260], chatter: [24, 0.45], band: [2200, 2.4] } },
+  { id: 'eleventh', of: 'The Eleventh Doctor', make: clawed, key: 0.6, light: '#46FF7E', glass: '#0B7A3A', out: [0, 5], opens: 0.72,
+    voice: { loud: 0.5, wave: 'sawtooth', from: 1540, to: 1960, warble: [41, 260], chatter: [82, 0.6], band: [3300, 2.8], twin: 0.5 } },
   { id: 'third', of: 'The Third Doctor', make: () => classic(pertwee), light: '#FFB42E', glass: '#6E1224', slide: 9,
     voice: { loud: 0.17, wave: 'sine', from: 720, to: 980, warble: [9, 260], chatter: [36, 0.3], band: [1100, 1.4] } },
 ];
@@ -605,6 +659,7 @@ function clear() {
   return material;
 }
 
+const offsetBy = new THREE.Vector3();
 // One of them, built: a group along +z with its tail at the origin, its sliding parts, and light(level),
 // which lights its tip. `parts` are all its meshes.
 export function make(sonic) {
@@ -636,6 +691,14 @@ export function make(sonic) {
     const from = (made.long - 60) * MM;
     g.translate(0, 0, -from).rotateX(sonic.bent).translate(0, 0, from);
   }
+  // Its claws, each a piece of its own that turns about its hinge.
+  const claws = (made.claws ?? []).map((each, k) => {
+    made[`claw${k}`] = each;
+    mesh(`claw${k}`, parts.body.material);
+    const a = (k * TAU) / 4 + TAU / 8;
+    return { piece: parts[`claw${k}`], hinge: new THREE.Vector3(Math.sin(a) * HINGE[0], Math.cos(a) * HINGE[0], HINGE[1]).multiplyScalar(MM), axis: new THREE.Vector3(-Math.cos(a), Math.sin(a), 0) };
+  });
+  const spring = (angle) => { for (const { piece, hinge, axis } of claws) piece.position.copy(hinge).sub(offsetBy.copy(hinge).applyQuaternion(piece.quaternion.setFromAxisAngle(axis, angle))); };
   const color = new THREE.Color();
   const cool = new THREE.Color(sonic.idle ?? sonic.light);
   const hot = new THREE.Color(sonic.light);
@@ -661,10 +724,11 @@ export function make(sonic) {
       uniforms.uKey.value.set('#FFE2B8').multiplyScalar(key);
       return color;
     },
-    // Its head run out, or its sleeve drawn back, by its work.
+    // Its head run out, its sleeve drawn back or its claws sprung open, by its work.
     work(k) {
       const [rest, most] = sonic.out ?? [0, 0];
       place(rest + (most - rest) * k, (sonic.slide ?? 0) * k);
+      if (claws.length) spring(sonic.opens * (k + 0.3 * Math.sin(k * Math.PI) * k));     // past open, and back
     },
     triangles: all.reduce((sum, piece) => sum + (piece.isMesh ? piece.geometry.index.count / 3 : 0), 0),
   };
@@ -1023,7 +1087,7 @@ function settle(f, item) {
     cloth = clothAt(frame, meshes, spec.at);
   }
   if (!cloth.faces.length) return;
-  item.set = lie(cloth, spec, { ...item.made, wide: item.sonic.slide || item.sonic.id === 'eighth' ? 14.8 : 10.4 });
+  item.set = lie(cloth, spec, { ...item.made, wide: item.sonic.slide || item.sonic.opens || item.sonic.id === 'eighth' ? 14.8 : 10.4 });
   const spent = f.scene?.userData?.spent;
   if (item.sewn) {
     if (spent?.eggs !== undefined) spent.eggs -= count(item.sewn);
@@ -1142,6 +1206,7 @@ function wornBy(f, item) {
     for (const mesh of item.made.parts) if (mesh.isMesh) {
       const twin = new THREE.Mesh(mesh.geometry, mesh.material);
       twin.position.copy(mesh.position);
+      twin.quaternion.copy(mesh.quaternion);
       own.add(twin);
     }
     group.add(own);
