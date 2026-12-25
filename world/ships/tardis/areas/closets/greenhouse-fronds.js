@@ -179,7 +179,7 @@ export function frondPicture() {
     cell('wort', 15, (w, h, r) => {
       const lobe = (x, y, a, long, wide, depth) => {
         const [x1, y1] = [x + Math.cos(a) * long, y + Math.sin(a) * long];
-        const shade = ['#2F5A20', '#41742A', '#558A34', '#6FA240'][Math.min(3, depth)];
+        const shade = ['#23461A', '#305A20', '#40702A', '#568634'][Math.min(3, depth)];
         curve([x, y], [(x + x1) / 2 + r(-6, 6), (y + y1) / 2 + r(-6, 6)], [x1, y1], wide + 7, 'rgba(14,30,10,0.55)');
         curve([x, y], [(x + x1) / 2, (y + y1) / 2], [x1, y1], wide, shade);
         curve([x, y], [(x + x1) / 2, (y + y1) / 2], [x1, y1], wide * 0.72, 'rgba(150,190,84,0.28)');
@@ -187,7 +187,7 @@ export function frondPicture() {
         for (let k = 0; k < 16; k += 1) { const u = r(); const v = r(-0.4, 0.4) * wide; pen.fillStyle = k % 2 ? 'rgba(206,226,140,0.55)' : 'rgba(22,48,14,0.45)'; pen.beginPath(); pen.arc(x + (x1 - x) * u - Math.sin(a) * v, y + (y1 - y) * u + Math.cos(a) * v, 1.7, 0, TAU); pen.fill(); }
         if (depth < 3) for (const s of [-1, 1]) lobe(x1, y1, a + s * r(0.32, 0.62), long * r(0.62, 0.8), wide * 0.84, depth + 1);
       };
-      for (let k = 0; k < 8; k += 1) lobe(w / 2, h / 2, (k / 8) * TAU + r(-0.2, 0.2), w * 0.155, w * 0.115, 0);
+      for (let k = 0; k < 7; k += 1) lobe(w / 2 + r(-50, 50), h / 2 + r(-50, 50), (k / 7) * TAU + r(-0.45, 0.45), w * r(0.08, 0.155), w * r(0.075, 0.11), k % 3 ? 0 : 1);
       for (let k = 0; k < 7; k += 1) { const [x, y] = [w / 2 + r(-90, 90), h / 2 + r(-90, 90)]; for (const [d, ink] of [[13, 'rgba(18,40,12,0.8)'], [11, '#8AB850'], [7, '#2E5A1E'], [4, '#A6CC60']]) { pen.fillStyle = ink; pen.beginPath(); pen.arc(x, y, d, 0, TAU); pen.fill(); } }
     });
     // Moss as it stands along an edge: shoots, each feathered, some with a capsule on a wire.
@@ -341,13 +341,13 @@ export function plantings(room, material, { giveWay }) {
       const p1 = p0.clone().addScaledVector(dir(yaw, a), b * 0.45);
       const p2 = p1.clone().addScaledVector(dir(yaw + r(-0.3, 0.3), a - 1.0), b * 0.38);
       const p3 = p2.clone().addScaledVector(dir(yaw, a - 2.0), b * 0.30);
-      const way = stalk([p0, p1, p2, p3], 0.0016, 0.0007, [0.10, 0.06, 0.05], { sides: 1, segs: 5, sway: [0, long * 2.4] });
+      const way = stalk([p0, p1, p2, p3], 0.0027, 0.0014, [0.16, 0.10, 0.07], { sides: 1, segs: 5, sway: [0, long * 2.4] });
       for (let f = 0; f < 13; f += 1) {
         const u = 0.30 + 0.70 * (f / 12);
         const c = way.getPoint(u);
         const s = f % 2 ? 1 : -1;
         const wing = yaw + s * r(0.7, 1.7);
-        const off = (f < 9 ? 0.024 : 0.006) * r(0.4, 1.3);
+        const off = (f < 9 ? 0.012 : 0.004) * r(0.4, 1.3);
         c.addScaledVector(dir(wing, 0.1), off);
         blade(c, dir(wing, r(-0.5, 0.25)), dir(wing + Math.PI, r(0.7, 1.4)), { long: long * 0.105 * r(0.75, 1.2), wide: long * 0.115, segs: 1, cols: 1, droop: 0.2, fold: 0, cell: f % 3 ? 'fanA' : 'fanB', tint: tone(k * 1.05, 0.15), foot: 0.85, stir: 1.4, sway0: long * 2.4 * u });
       }
@@ -357,14 +357,14 @@ export function plantings(room, material, { giveWay }) {
     for (let q = 0; q < n; q += 1) {
       const y = yaw + ((q + r(0.2, 0.8)) / n - 0.5) * arc;
       const end = V(...at).addScaledVector(dir(y, r(0.5, 1.2)), size * r(0.6, 1.25));
-      stalk([at, V(...at).lerp(end, 0.55).add(V(0, size * 0.12, 0)), end], 0.004, 0.003, [0.78, 0.30, 0.26], { sides: 3, segs: 3, sway: [0, 0.4] });
+      stalk([V(...at), V(...at).lerp(end, 0.55).add(V(0, size * 0.12, 0)), end], 0.004, 0.003, [0.78, 0.30, 0.26], { sides: 3, segs: 3, sway: [0, 0.4] });
       const s = size * r(0.75, 1.15);
       blade(end.clone().addScaledVector(dir(y, 0), -s * 0.18), dir(y, r(-0.35, 0.2)), dir(y + Math.PI, 1.2), { long: s, wide: s * 0.95, segs: 3, cols: 2, droop: r(0.5, 1.0), fold: 0.24, cup: 0.12, cell: 'begonia', tint: tone(k), foot: 0.85, stir: 0.7, sway0: 0.4, flip: q % 2 > 0 });
     }
     for (let q = 0; q < bloom; q += 1) { const y = yaw + r(-0.8, 0.8); const s = size * r(0.8, 1.0); blade(V(...at).add(V(0, size * 0.35, 0)), dir(y, 1.15), dir(y + Math.PI, 0.4), { long: s, wide: s * 1.3, segs: 2, cols: 2, droop: 0.6, fold: 0.25, cell: 'budding', foot: 0.95, stir: 1 }); }
   };
   // A trail that hangs from at: leaves by turns down it, each on its own short stalk, smallest at the tip.
-  const trail = (at, long, { kind = 'ivy', yaw = 0, out = 0.08, size = 0.07, step = 0.058, k = 1, spread = 0.10 } = {}) => {
+  const trail = (at, long, { kind = 'ivy', yaw = 0, out = 0.08, size = 0.072, step = 0.045, k = 1, spread = 0.10 } = {}) => {
     const points = [V(...at)];
     const lean = r(-0.5, 0.5);
     for (let i = 1; i <= 5; i += 1) { const u = i / 5; points.push(V(at[0] + Math.sin(yaw) * out * Math.min(1, u * 3) + Math.cos(yaw) * (spread * lean * u + r(-0.03, 0.03)), at[1] + 0.03 * Math.sin(Math.min(1, u * 3) * Math.PI) - long * u, at[2] + Math.cos(yaw) * out * Math.min(1, u * 3) - Math.sin(yaw) * (spread * lean * u + r(-0.03, 0.03)))); }
@@ -383,7 +383,7 @@ export function plantings(room, material, { giveWay }) {
     }
   };
   // Paper flower: a cane that arches out and over, its flowers in threes toward its end.
-  const paper = (at, yaw, long, { bracts = ['bractA', 'bractC'], n = 15, k = 1, rise = 0.5, bend = 1.7 } = {}) => {
+  const paper = (at, yaw, long, { bracts = ['bractA', 'bractC'], n = 18, k = 1, rise = 0.5, bend = 1.7 } = {}) => {
     const points = [];
     const p = V(...at);
     let a = rise;
@@ -397,7 +397,7 @@ export function plantings(room, material, { giveWay }) {
       const axis = dir(face, r(-0.3, 0.8));
       const [a1, a2] = [V(0, 0, 0).crossVectors(axis, V(0.3, 1, 0.2)).normalize(), V(0, 0, 0)];
       a2.crossVectors(axis, a1);
-      const size = r(0.034, 0.052);
+      const size = r(0.044, 0.066);
       const cell = bracts[q % bracts.length];
       const paint = tone(k, 0.14);
       const spin = r(0, 2);
@@ -427,10 +427,10 @@ export function plantings(room, material, { giveWay }) {
     const seen = (p) => p[0] < -3.6 && p[1] < 0 ? false : p[1] > -4.75;
     const flat = (m) => { const a = V(...m); const s = V(0, 0, 0).crossVectors(a, V(r(-1, 1), r(-1, 1), r(-1, 1))).normalize(); return [s, a]; };
     // Liverwort, flat on the wet.
-    for (const { p, m } of pick(110 * part, 0.09, (q, n, open, wet, damp) => seen(q) && open > 0.35 && wet < 0.75 && damp > 0.45 && n[1] > -0.5)) { const [way, up] = flat(m); const s = r(0.07, 0.17); const at = V(...p).addScaledVector(up, 0.012).addScaledVector(way, -s / 2); blade(at, way, up, { long: s, wide: s, segs: 2, cols: 2, droop: 0, fold: -0.10, cell: 'wort', tint: tone(0.95), foot: 1, stir: 0 }); }
+    for (const { p, m } of pick(78 * part, 0.11, (q, n, open, wet, damp) => seen(q) && open > 0.35 && wet < 0.75 && damp > 0.45 && n[1] > -0.5)) { const [way, up] = flat(m); for (let q = 0; q < 2; q += 1) { const s = r(0.06, 0.13); const turn = way.clone().applyAxisAngle(up, r(0, TAU)); const at = V(...p).addScaledVector(up, 0.008 + q * 0.004).addScaledVector(turn, r(0.0, 0.05)); blade(at, turn, up, { long: s, wide: s * r(0.7, 1.05), segs: 1, cols: 2, droop: 0.15, fold: -0.16, cell: 'wort', tint: tone(0.72), foot: 1, stir: 0, flip: q > 1 }); } }
     // Moss: cushions on the ledges, a fringe at their lips, curtains under them.
     for (const { p, m } of pick(80 * part, 0.10, (q, n, open, wet, damp) => seen(q) && n[1] > 0.55 && wet < 0.5 && damp > 0.12)) { const [way, up] = flat(m); const s = r(0.10, 0.22); const at = V(...p).addScaledVector(up, 0.004).addScaledVector(way, -s / 2); blade(at, way, up, { long: s, wide: s * 0.9, segs: 2, cols: 2, droop: 0, fold: -0.36, cell: 'cushion', tint: tone(1.0), foot: 1, stir: 0 }); }
-    for (const { p, m } of pick(230 * part, 0.06, (q, n, open, wet, damp) => seen(q) && n[1] > 0.12 && n[1] < 0.93 && open > 0.45 && wet < 0.55 && damp > 0.14)) { const out = V(...m); const s = r(0.07, 0.15); blade(V(...p).addScaledVector(out, -0.008), out.clone().add(V(0, 0.5, 0)), V(-out.x, 0.6, -out.z), { long: s * 0.42, wide: s, segs: 1, cols: 1, droop: 0, fold: 0, cell: 'fringe', tint: tone(1.05), foot: 0.7, stir: 0.15, flip: r() < 0.5 }); }
+    for (const { p, m } of pick(170 * part, 0.07, (q, n, open, wet, damp) => seen(q) && n[1] > 0.12 && n[1] < 0.93 && open > 0.45 && wet < 0.55 && damp > 0.14)) { const out = V(...m); const s = r(0.07, 0.15); blade(V(...p).addScaledVector(out, -0.012), V(m[0], m[1] * 0.45, m[2]), V(-out.x * 0.4, 1, -out.z * 0.4), { long: s * 0.40, wide: s, segs: 2, cols: 1, droop: 1.1, fold: 0, cell: 'fringe', tint: tone(1.05), foot: 0.7, stir: 0.15, flip: r() < 0.5 }); }
     for (const { p, m } of pick(64 * part, 0.12, (q, n, open, wet, damp) => seen(q) && n[1] < -0.25 && n[1] > -0.95 && damp > 0.35 && q[1] > -4.2)) { const s = r(0.12, 0.34); const out = V(m[0], 0, m[2]).normalize(); blade(V(...p).addScaledVector(V(...m), -0.01), V(out.x * 0.15, -1, out.z * 0.15), out, { long: s, wide: s * r(0.5, 0.9), segs: 2, cols: 2, droop: 0.2, fold: -0.25, cell: 'curtain', tint: tone(1.0), foot: 0.6, stir: 0.5, flip: r() < 0.5 }); }
     // Ferns root in its pockets, close to the wet and out of the water's way.
     for (const { p, m } of pick(8 * part, 0.42, (q, n, open, wet, damp) => seen(q) && q[1] > -3.6 && n[1] > 0.3 && wet < 0.35 && damp > 0.2 && open < 0.9)) hart(p, m, 8, r(0.26, 0.40), 1.0);

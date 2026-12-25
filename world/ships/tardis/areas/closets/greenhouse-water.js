@@ -17,8 +17,9 @@ vec3 whiteAt(vec3 p, vec3 n, vec3 way, float thin) {
   vec3 sun = sunAt(p, vec3(0.0));
   float to = max(dot(way, sunWay), 0.0);
   float wrap = 0.5 + 0.5 * dot(n, sunWay);
-  vec3 c = skyTint * a.r * (0.50 + 0.42 * n.y) * vec3(0.98, 1.0, 1.02) + bounceTint * a.b * 0.40 + skyTint * 0.05;
-  c += sunTint * sun * (0.055 + 0.13 * wrap * wrap + thin * (0.06 * to * to + 0.34 * pow(to, 10.0)));
+  vec3 c = skyTint * a.r * (0.86 + 0.50 * n.y) * vec3(1.0, 1.0, 1.0) + bounceTint * a.b * 0.40 + skyTint * 0.05;
+  vec3 warm = mix(sunTint, vec3(dot(sunTint, vec3(0.33))), 0.38);
+  c += warm * sun * (0.045 + 0.10 * wrap * wrap + thin * (0.05 * to * to + 0.26 * pow(to, 10.0)));
   return c;
 }
 `;
@@ -134,22 +135,22 @@ void main() {
   float wander = (noise(vec3(s * 1.7, seed, 4.0)) - 0.5) * 0.05;
   float x = lane + wander;
   float torn = smoothstep(0.05, 2.2, fell);
-  float cords = noise(vec3(x * 38.0, s * 6.5, seed));
-  float fine = noise(vec3(x * 120.0, s * 15.0, seed + 9.0));
-  float clots = noise(vec3(x * 62.0 + s * 9.0, s * 44.0, seed + 17.0));
-  float beads = noise(vec3(x * 170.0, s * 96.0, seed + 23.0));
+  float cords = noise(vec3(x * 38.0 + s * 2.0, s * 12.0, seed));
+  float fine = noise(vec3(x * 120.0 - s * 5.0, s * 34.0, seed + 9.0));
+  float clots = noise(vec3(x * 56.0 + s * 13.0, s * 52.0, seed + 17.0));
+  float beads = noise(vec3(x * 150.0 + s * 11.0, s * 118.0, seed + 23.0));
   // It comes in gusts: fat heads of it with thin tails strung out above them.
-  float gust = noise(vec3(s * 9.0, seed * 3.7, 2.0)) * 0.6 + noise(vec3(s * 23.0, seed * 5.1, 6.0)) * 0.4;
-  float n = cords * mix(0.46, 0.26, torn) + fine * 0.26 + clots * mix(0.18, 0.28, torn) + beads * mix(0.08, 0.18, torn) + (gust - 0.5) * 0.55 * torn;
+  float gust = noise(vec3(s * 9.0, seed * 3.7, 2.0)) * 0.40 + noise(vec3(s * 23.0, seed * 5.1, 6.0)) * 0.25 + noise(vec3(s * 6.0, lane * 9.0, 8.0)) * 0.35;
+  float n = cords * mix(0.46, 0.22, torn) + fine * mix(0.26, 0.18, torn) + clots * mix(0.18, 0.34, torn) + beads * mix(0.08, 0.26, torn) + (gust - 0.5) * 0.55 * torn;
   float side = 1.0 - abs(u);
-  float edge = smoothstep(0.0, 0.55, side + (n - 0.5) * 1.1);
+  float edge = smoothstep(0.0, 0.50, side + (n - 0.5) * mix(1.1, 2.2, torn) - 0.10 * torn);
   // It leaves the lip whole and clear, and whitens as the air gets into it.
   float whole = mix(0.30, 0.50, torn);
-  float body = smoothstep(whole, whole + mix(0.30, 0.20, torn), n + 0.06 * fresh) * edge;
+  float body = smoothstep(whole, whole + mix(0.30, 0.24, torn), n + 0.06 * fresh + 0.05 * step(seed, 1.5) * torn) * edge;
   float white = clamp(max(smoothstep(0.08, 0.9, fell) * 0.92, fresh * 1.15), 0.0, 1.0);
   white *= mix(0.55 + 0.45 * smoothstep(0.35, 0.62, clots * 0.6 + fine * 0.4), 1.0, torn);
   vec3 way = normalize(vAt - vEye);
-  float g = noise(vec3((x + 0.004) * 38.0, s * 6.5, seed)) - cords + 0.7 * (noise(vec3((x + 0.0014) * 120.0, s * 15.0, seed + 9.0)) - fine);
+  float g = noise(vec3((x + 0.004) * 38.0 + s * 2.0, s * 12.0, seed)) - cords + 0.7 * (noise(vec3((x + 0.0014) * 120.0 - s * 5.0, s * 34.0, seed + 9.0)) - fine);
   vec3 N = normalize(vFace + normalize(vAcross) * (u * 0.55 * air - g * 4.5) + vec3(0.0, (clots - 0.5) * 1.1, 0.0));
   if (dot(N, way) > 0.0) N = normalize(N - way * dot(N, way) * 1.6);
   vec3 back = reflect(way, N);
@@ -162,7 +163,7 @@ void main() {
   vec3 c = shine * clear;
   float hide = clear * 0.22;
   float w = body * white * mix(0.80, 0.94, air);
-  w *= mix(1.0, 0.72, step(seed, 1.5));
+  w *= mix(1.0, 0.62, step(seed, 1.5));
   vec3 lit = whiteAt(vAt, N, way, 1.0) * (0.42 + 1.0 * n);
   c = c * (1.0 - w * 0.7) + lit * w;
   hide = hide + w - hide * w;
@@ -188,7 +189,7 @@ void main() {
     });
   }
   const total = legs.reduce((sum, [, life]) => sum + life, 0);
-  const many = plain ? 500 : 2100;
+  const many = plain ? 500 : 1450;
   for (const [a, life] of legs) for (let k = 0; k < Math.round((many * life) / total); k += 1) {
     const v = a.way.map((q) => q * a.pace);
     const wild = r() ** 2;
@@ -196,7 +197,7 @@ void main() {
   }
   // Thrown up where it strikes.
   const strikes = flow.lands.filter(({ speed }) => speed > 1.2);
-  for (let k = 0; k < (plain ? 220 : 1100); k += 1) {
+  for (let k = 0; k < (plain ? 160 : 620); k += 1) {
     const hit = strikes[Math.floor(r(0, strikes.length - 0.01))];
     const force = Math.min(1, hit.speed / 6);
     const t = r(0, TAU);
@@ -204,6 +205,15 @@ void main() {
     const up = r(0.5, 1.9) * (0.45 + force * 0.9);
     const v = [hit.way[0] * up * 0.7 + Math.sin(t) * go, Math.max(0.3, hit.way[1] * up + 0.2), hit.way[2] * up * 0.7 + Math.cos(t) * go];
     throwDrop([hit.at[0] + r(-0.05, 0.05), hit.at[1] + 0.02, hit.at[2] + r(-0.05, 0.05)], v, Math.min(0.7, ((2 * v[1]) / G) * r(0.9, 1.3)), 1, 0.0016 + 0.0036 * r() ** 2, 1);
+  }
+  // The crown it throws up out of the pool.
+  const deepest = strikes.filter(({ pool }) => pool);
+  for (let k = 0; k < (plain ? 120 : 460) && deepest.length; k += 1) {
+    const hit = deepest[Math.floor(r(0, deepest.length - 0.01))];
+    const t = r(0, TAU);
+    const go = r(0.15, 0.95);
+    const up = r(0.7, 2.5) * (1.15 - go * 0.5);
+    throwDrop([hit.at[0] + r(-0.06, 0.06), LEVEL_OF_POOL, hit.at[2] + r(-0.06, 0.06)], [Math.sin(t) * go, up, Math.cos(t) * go], (2 * up) / G, 1, 0.0016 + 0.0042 * r() ** 2, 1);
   }
   const dripFrom = (at, fall) => throwDrop(at, [0, -0.05, 0], Math.sqrt((2 * fall) / G), r(3, 14), 0.0042, 1);
   // Drips off the undersides of the ledges, one now and then.
@@ -295,9 +305,9 @@ void main() {
   vec4 air_ = airAt(vAt);
   vec3 sun = (sunAt(vAt, vec3(0.0)) + sunAt(vAt + vec3(0.10, 0.12, 0.05), vec3(0.0)) + sunAt(vAt - vec3(0.12, 0.05, 0.08), vec3(0.0))) / 3.0;
   float to = max(dot(way, sunWay), 0.0);
-  vec3 c = skyTint * air_.r * 0.62 + bounceTint * air_.b * 0.4 + sunTint * sun * (0.05 + 0.12 * to + 0.50 * pow(to, 7.0));
-  float hide = a * 0.17;
-  vec3 seen = c * hide + sunTint * vec3(1.0, 1.06, 1.35) * sun * bow(dot(way, -sunWay)) * a * 0.030;
+  vec3 c = skyTint * air_.r * 0.62 + bounceTint * air_.b * 0.4 + sunTint * sun * (0.030 + 0.08 * to + 0.40 * pow(to, 7.0));
+  float hide = a * 0.21;
+  vec3 seen = c * hide + sunTint * vec3(1.0, 1.06, 1.35) * sun * bow(dot(way, -sunWay)) * a * 0.015;
   gl_FragColor = vec4(seen, hide);` + END, {}, { ...veil, vertexShader: `
 uniform mat4 toRoom; uniform float breeze; attribute vec4 start; attribute vec4 going; attribute vec4 life;
 varying vec3 vAt; varying vec3 vEye; varying vec2 vPane; varying vec3 vFace; varying float vThin; varying float vSeed;
@@ -433,8 +443,8 @@ void main() {
   for (int i = 0; i < ${most}; i++) if (strikes[i].z > 0.0) {
     vec2 from = q - strikes[i].xy;
     float d = length(from);
-    near += strikes[i].z * exp(-d * d * 9.0);
-    full += strikes[i].z * exp(-d * 2.7);
+    near += strikes[i].z * exp(-d * d * 8.0);
+    full += strikes[i].z * exp(-d * 2.1);
     drift += from / max(d, 0.05) * strikes[i].z * exp(-d * 1.6);
   }
   seen = mix(seen, whiteAt(vAt, vec3(0.0, 1.0, 0.0), way, 0.0) * vec3(0.42, 0.72, 0.68), clamp(near * 0.75, 0.0, 0.8) * (0.6 + 0.6 * noise(vec3(q * 9.0, t * 2.4))));
@@ -449,7 +459,7 @@ void main() {
   float fa = lace(q - drift * (turnA - 0.5) * 0.46 + 3.0 * floor(t * 0.42), some);
   float fb = lace(q - drift * (turnB - 0.5) * 0.46 + 3.0 * floor(t * 0.42 + 0.5) + 1.7, some);
   float foam = mix(fa, fb, abs(turnA * 2.0 - 1.0));
-  foam = clamp(max(foam, smoothstep(0.45, 0.95, near * (0.7 + 0.6 * noise(vec3(q * 23.0, t * 5.0))))), 0.0, 1.0);
+  foam = clamp(max(foam, smoothstep(0.22, 0.62, near * (0.55 + 0.75 * noise(vec3(q * 23.0, t * 5.0)) * noise(vec3(q * 9.0, t * 3.0)) * 1.6))), 0.0, 1.0);
   vec3 lather = whiteAt(vAt, normalize(vec3(-lean.x * 2.0, 1.0, -lean.y * 2.0)), way, 0.0) * (0.72 + 0.4 * noise(vec3(q * 70.0, t)));
   seen = mix(seen, lather, foam * 0.92);
   seen = through(seen, vEye, vAt);

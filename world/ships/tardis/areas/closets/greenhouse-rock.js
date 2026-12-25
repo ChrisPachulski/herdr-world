@@ -141,10 +141,11 @@ function quarry() {
   lie(-1.74, -4.76, -4.86, 0.9, 0.44, 0.5, 0.44, 0.25, 0.2);
   for (let k = 0; k < 17; k += 1) {
     const t = -1.6 + (k / 16) * 3.9 + r(-0.05, 0.05);
-    const [w, h, d] = [r(0.34, 0.6), r(0.30, 0.52), r(0.24, 0.34)];
+    const big_ = k % 3 !== 1;
+    const [w, h, d] = big_ ? [r(0.34, 0.62), r(0.40, 0.66), r(0.28, 0.38)] : [r(0.30, 0.44), r(0.26, 0.34), r(0.26, 0.42)];
     const x = Math.min(-1.5 - d * 0.55, PLUNGE.at[0] + Math.sin(t) * (PLUNGE.r[0] + 0.03));
     const z = Math.min(-2.92 - d * 0.55, PLUNGE.at[1] + Math.cos(t) * (PLUNGE.r[1] + 0.03));
-    lie(x, -5 + h * r(0.22, 0.4), z, t + r(-0.3, 0.3), w, h, d, r(-0.12, 0.12), r(-0.16, 0.16), 1.2);
+    lie(x, -5 + h * (big_ ? r(0.18, 0.34) : 0.42), z, t + r(-0.55, 0.55), w, h, d, r(-0.22, 0.22), r(-0.28, 0.28), 1.5);
   }
   // Slabs down on the hall's side of it.
   for (const [x, y, z, yaw, w, h, d, tilt, roll] of [[-1.86, -4.70, -5.72, 1.4, 0.8, 0.62, 0.52, 0.2, 0.12], [-2.45, -4.76, -6.28, 2.8, 0.75, 0.5, 0.5, 0.25, -0.15], [-3.3, -4.6, -6.3, 3.2, 0.9, 0.8, 0.5, 0.15, 0.1], [-1.78, -4.84, -6.24, 2.0, 0.42, 0.34, 0.4, 0.1, 0.3], [-1.80, -4.80, -5.18, 1.5, 0.5, 0.5, 0.44, 0.1, -0.2]]) lie(x, y, z, yaw, w, h, d, tilt, roll);
@@ -420,14 +421,15 @@ export function run(rock, { threads = 44 } = {}) {
         const [ax, az] = [ox * 3.4 * lift + across[0] * lane * 1.1 * lift, oz * 3.4 * lift + across[1] * lane * 1.1 * lift];
         const drag = Math.exp(-dt * (2.6 + 2.6 * (1 - lift)));
         const a = [ax, -G, az];
-        if (p[1] < 0.6 && p[0] > -2.12) a[0] -= (p[0] + 2.12) * 26 * lift;
+        const wall = p[1] < 0.6 ? -2.12 : p[1] < 1.9 ? -2.0 : 0;
+        if (p[0] > wall) a[0] -= (p[0] - wall) * 30 * lift;
         const dot = a[0] * m[0] + a[1] * m[1] + a[2] * m[2];
         for (let q = 0; q < 3; q += 1) v[q] = (v[q] + (a[q] - m[q] * dot) * dt) * drag;
         // It never leaves a lip faster than thin water does.
         const go = Math.hypot(v[0], v[2]);
         const most = p[1] > -0.6 ? 0.55 : 0.42;
         if (go > most) { v[0] *= most / go; v[2] *= most / go; }
-        if (p[1] < 0.6 && p[0] > -2.05 && v[0] > 0.02) v[0] *= 0.8;
+        if (p[0] > wall + 0.05 && v[0] > 0.02) v[0] *= 0.8;
         if (v[1] > 0) v[1] *= 0.5;
         air = 0;
         if (fell > 0.02) fell = Math.max(0, fell - dt * 2.5);
@@ -484,7 +486,8 @@ vec2 relief_(vec2 u) {
   vec3 a = broken(w + 0.05 * vec2(many(u, 7.0, 13.0) - 0.5, many(u, 9.0, 15.0) - 0.5), vec2(3.0, 7.0), 2.0);
   vec3 b = broken(w + 0.01 * many(u, 16.0, 4.0), vec2(17.0, 26.0), 7.0);
   float some = many(u, 3.0, 21.0);
-  float split = mix(1.0, smoothstep(0.0, 0.026 + 0.03 * some, a.y), smoothstep(0.46, 0.60, some)) * mix(1.0, smoothstep(0.0, 0.07, b.y), smoothstep(0.56, 0.70, slow));
+  float upright = abs(cloth(vec2(w.x * 7.0 + 0.6 * slow, w.y * 2.0), vec2(7.0, 2.0), 41.0) - 0.5);
+  float split = mix(1.0, smoothstep(0.0, 0.030, upright), smoothstep(0.52, 0.66, some) * smoothstep(0.40, 0.55, beds)) * mix(1.0, smoothstep(0.0, 0.06, b.y), 0.5 * smoothstep(0.60, 0.74, slow));
   float part = cloth(vec2(w.x * 2.0, w.y * 15.0 + slow * 2.2), vec2(2.0, 15.0), 31.0);
   split *= mix(1.0, smoothstep(0.0, 0.05, abs(part - 0.5)), smoothstep(0.40, 0.62, many(u, 5.0, 17.0)));
   float grain_ = many(u, 64.0, 12.0);
@@ -523,8 +526,8 @@ export const CLIFF = `
     float layer = noise(vec3(bed * 8.0 + big.b * 2.0, P.x * 0.5, P.z * 0.5));
     float slow = noise(P * 1.3 + 3.0);
     float run_ = noise(vec3(P.x * 10.0, P.y * 0.7, P.z * 10.0)) * 0.7 + noise(vec3(P.x * 27.0, P.y * 1.6, P.z * 27.0)) * 0.3;
-    vec3 body_ = mix(vec3(0.115, 0.110, 0.104), vec3(0.400, 0.355, 0.285), clamp(h * 0.72 + layer * 0.40 - 0.10, 0.0, 1.0));
-    body_ = mix(body_, vec3(0.300, 0.185, 0.105) * (0.6 + 0.8 * h), smoothstep(0.52, 0.80, slow * 0.55 + run_ * 0.5) * 0.55);
+    vec3 body_ = mix(vec3(0.140, 0.138, 0.130), vec3(0.430, 0.392, 0.318), clamp(h * 0.72 + layer * 0.40 - 0.10, 0.0, 1.0));
+    body_ = mix(body_, vec3(0.300, 0.185, 0.105) * (0.6 + 0.8 * h), smoothstep(0.55, 0.85, slow * 0.55 + run_ * 0.5) * 0.42);
     body_ *= 0.72 + 0.60 * vLore.w;
     float dry = 1.0 - smoothstep(0.05, 0.45, damp);
     float crust = smoothstep(0.60, 0.70, noise(P * 7.0) * 0.6 + noise(P * 23.0) * 0.4) * dry * open_;
@@ -533,7 +536,7 @@ export const CLIFF = `
     body_ *= mix(0.34, 1.0, crack);
     // Moss, where the wet reaches and does not run: in the cracks first, over every ledge, thinning down the faces.
     float tuft = noise(P * 5.3) * 0.55 + noise(P * 17.0) * 0.45;
-    float green = smoothstep(0.50, 0.70, M.y * 0.36 + damp * 0.36 + (1.0 - h) * 0.16 + tuft * 0.46 + 0.10 * (1.0 - open_) - wet * 0.42 - 0.13);
+    float green = smoothstep(0.50, 0.70, M.y * 0.36 + damp * 0.36 + (1.0 - h) * 0.16 + tuft * 0.50 + 0.10 * (1.0 - open_) - wet * 0.42 - 0.10);
     float pile = noise(P * 71.0) * 0.6 + noise(P * 143.0) * 0.4;
     vec3 moss_ = mix(vec3(0.020, 0.042, 0.008), vec3(0.150, 0.205, 0.034), clamp(tuft * 0.55 + pile * 0.75 * near + 0.18 * (1.0 - near) - 0.12, 0.0, 1.0));
     moss_ = mix(moss_, vec3(0.115, 0.125, 0.030), smoothstep(0.55, 0.75, noise(P * 3.1 + 9.0)) * 0.6);
