@@ -497,8 +497,8 @@ const vec4 CASE_HI = ${v4(HI.slice(0, 4))};
 const float SHELF_FRONT = ${f3(SHELVES.front)};
 const vec3 TUBE_TINT = vec3(1.0, 0.69, 0.38);
 const vec3 LAMP_TINT = vec3(1.0, 0.77, 0.5);
-const vec3 WOOD_BACK = vec3(0.2, 0.112, 0.052);
-const vec3 WOOD = vec3(0.108, 0.056, 0.029);
+const vec3 WOOD_BACK = vec3(0.05, 0.024, 0.013);
+const vec3 WOOD = vec3(0.09, 0.034, 0.017);
 vec4 shelfCell(vec3 p, out vec3 where) {
   bool up = p.y > 2.55;
   vec4 c = up ? CASE_HI : CASE_LO;
@@ -517,7 +517,7 @@ float tubeOn(vec3 p, vec3 n, vec4 cell) {
   float d2 = dot(way, way) + 1e-5;
   way *= inversesqrt(d2);
   float age = 0.74 + 0.36 * fract(sin(dot(cell.xw, vec2(12.99, 78.23))) * 437.5);      // no two of them as bright
-  return (0.24 + 0.76 * max(dot(n, way), 0.0)) * (2.5 / (1.0 + d2 * 92.0) + 0.045) * age;
+  return (0.24 + 0.76 * max(dot(n, way), 0.0)) * (1.7 / (1.0 + d2 * 150.0) + 0.03) * age;
 }
 // And of the picture lamps over them.
 float lampsOn(vec3 p, vec3 n) {
@@ -535,10 +535,10 @@ float lampsOn(vec3 p, vec3 n) {
 
 // The case's own wood and brass: worn pale along its lips, boarded at its back, lit by each shelf's
 // tube, and stained by what stands on it ("stains", a row to each shelf).
-export const cased = (material, stains, { boards = false, thing = false } = {}) => chain(material, 'tardis-cased' + boards + thing, (shader) => {
-  Object.assign(shader.uniforms, { stains: { value: stains } });
+export const cased = (material, { stains, halo }, { boards = false, thing = false } = {}) => chain(material, 'tardis-cased' + boards + thing, (shader) => {
+  Object.assign(shader.uniforms, { stains: { value: stains }, halo: { value: halo } });
   shader.fragmentShader = shader.fragmentShader
-    .replace('float nightHash(vec3 p)', SHELF + 'uniform sampler2D stains;\nfloat nightHash(vec3 p)')
+    .replace('float nightHash(vec3 p)', SHELF + 'uniform sampler2D stains;\nuniform sampler2D halo;\nfloat nightHash(vec3 p)')
     .replace('#include <color_fragment>', `#include <color_fragment>
   {
     vec3 p = vec3(vInRoom.x - ${f3(SHELVES.left)}, vInRoom.yz);
@@ -563,8 +563,14 @@ export const cased = (material, stains, { boards = false, thing = false } = {}) 
     vec3 at; vec4 cell = shelfCell(p + n * 0.004, at);
     float within = smoothstep(SHELF_FRONT + 0.012, SHELF_FRONT - 0.02, p.x);
     vec3 tint = vec3(1.0);
-    if (${thing ? 'false' : 'true'} && n.y > 0.8 && p.x < SHELF_FRONT + 0.02) tint = 7.0 * texture2D(stains, vec2(at.x, (at.y + clamp(p.x / SHELF_FRONT, 0.02, 0.98)) / 8.0)).rgb;
+    if (${thing ? 'false' : 'true'} && n.y > 0.8 && p.x < SHELF_FRONT + 0.02) {
+      tint = 4.5 * texture2D(stains, vec2(at.x, (at.y + clamp(p.x / SHELF_FRONT, 0.02, 0.98)) / 8.0)).rgb;
+      outgoingLight += max(tint - 1.0, 0.0) * (0.022 + diffuseColor.rgb * 1.1);
+      tint = min(tint, 1.0);
+    }
     else if (${thing ? 'false' : 'true'} && abs(n.y) < 0.3) tint *= 1.0 - 0.6 * exp(-(p.y - cell.x) / 0.03) * within;
+    // The colours the bottles throw on what stands round them.
+    if (${thing ? 'false' : 'true'} && within > 0.0 && n.y < 0.8) outgoingLight += within * texture2D(halo, vec2(at.x, (at.y + clamp(at.z, 0.01, 0.99)) / 8.0)).rgb * (0.4 + 5.0 * diffuseColor.r) * (abs(n.z) > 0.7 ? 1.0 - 0.75 * p.x / SHELF_FRONT : n.y < -0.7 ? 0.5 : 1.0);
     float edge = min(p.z - cell.z, cell.w - p.z);
     if (${thing ? 'false' : 'true'} && n.x > 0.9) tint *= 1.0 - 0.7 * exp(-max(edge - 0.02, 0.0) / 0.055) * within;
     float rough0 = clamp(roughnessFactor, 0.1, 1.0);
@@ -699,6 +705,7 @@ const VIAL_FRAGMENT = (LOW ? '' : '#define FULL\n') + `precision highp float;
 uniform sampler2DArray forms;
 uniform sampler2D words;
 uniform sampler2D crowd;
+uniform sampler2D halo;
 uniform sampler2D paneMap;
 uniform vec4 moonRect;
 uniform vec2 paneHow;
@@ -755,13 +762,14 @@ vec3 look(vec3 p, vec3 d, float soft) {             // the shelf round it: board
   vec3 wood = t == k.x ? WOOD_BACK : WOOD;
   float on = tubeOn(q, n, vCell);
   vec3 c = wood * TUBE_TINT * on * 2.3;
+  if (side > 0.0) { vec3 at; shelfCell(q + n * 0.004, at); c += textureLod(halo, vec2(at.x, (at.y + clamp(at.z, 0.02, 0.98)) / 8.0), soft).rgb * 0.7; }
   #ifdef FULL
   if (side > 0.0 && d.x < 0.0 && p.x > 0.09) {
     float s = (0.07 - p.x) / d.x;
     if (s < t) {
       vec3 at; vec3 r = p + d * s; shelfCell(r, at);
       vec4 them = textureLod(crowd, vec2(at.x, (at.y + clamp(at.z, 0.01, 0.99)) / 8.0), soft);
-      c = mix(c, them.rgb * TUBE_TINT * (on + 0.15) * 1.5, them.a * 0.85);
+      c = mix(c, them.rgb * 0.5, them.a * 0.8);
     }
   }
   #endif
@@ -830,6 +838,24 @@ vec3 slope(vec3 p, int what) {
   return normalize(n + vec3(1e-6));
 }
 
+// What a liquid gives of itself: lit from within, deep at its edges, slow bright threads turning in it, motes rising.
+vec3 alive(vec3 dye, vec3 at, float facing) {
+  vec3 q = at * 46.0 + vKind.w * 90.0;
+  q.x += 1.3 * sin(q.y * 0.7 - time * 0.45);
+  q.z += 1.3 * cos(q.y * 0.6 + time * 0.38);
+  float a = sin(q.x + 1.7 * sin(q.y * 0.9 - time * 0.6) + 1.2 * sin(q.z * 1.3));
+  float b = sin(q.z * 1.2 - 1.5 * sin(q.x * 0.8 + time * 0.33) + q.y * 0.8);
+  float thread = pow(1.0 - abs(a * 0.6 + b * 0.4), 11.0);
+  float depth = pow(facing, 1.5);
+  dye = pow(dye, vec3(1.25));
+  vec3 body = (dye * (0.08 + 0.7 * depth) + dye * dye * 0.25 * depth) * (0.72 + 0.4 * smoothstep(-0.5, 0.9, a * 0.5 + b * 0.5));
+  vec3 pale = mix(dye, vec3(1.0, 0.92, 0.72) * dot(dye, vec3(0.5)), 0.42);
+  body += pale * thread * (0.2 + 0.8 * facing) * 0.5;
+  vec3 g = at * 120.0; g.y -= time * 0.9;
+  body += pale * step(0.955, h3(floor(g) + 0.5)) * smoothstep(0.42, 0.0, length(fract(g) - 0.5)) * facing * 1.3;
+  return body;
+}
+
 void main() {
   form = int(vKind.x + 0.5);
   rail = vKind.x > 98.0;
@@ -861,6 +887,7 @@ void main() {
   vec3 S0 = vFoot.xyz; S0.x = side > 0.0 ? S0.x - ${f3(SHELVES.left)} : ${f3(SHELVES.right)} - S0.x;
   mat3 N = M; N[0].x *= side; N[1].x *= side; N[2].x *= side;    // to the shelf's own measure
   vec3 S = S0 + N * p * H;
+  B.y *= smoothstep(0.0065, 0.0028, one);             // ribs too fine to be seen from here would only sparkle
   vec3 n = slope(p, cap ? 1 : 0);
   if (dot(n, d) > -0.02) n = normalize(n - d * (dot(n, d) + 0.03));
   vec3 ns = N * n;
@@ -971,6 +998,7 @@ void main() {
     float level = vSize.y;
     float stuff = vKind.z;
     vec3 dye = vDye.rgb;
+    float power = fract(vDye.a) / 0.9;
     if (!inside) {
       // Nothing but glass this way: the thick foot, the rim, the stopper.
       if (cap) { t1 = 1.4 * A.w * seen + 0.02; q = p + g * t1; }
@@ -981,6 +1009,7 @@ void main() {
       vec3 behind = look(S0 + N * q * H, N * go, 2.0);
       if (!cap && level > A.y && q.y < level) behind = mix(behind, behind * dye * 1.6, 0.65);
       c = behind * T * (cap ? 1.25 : 1.0) + back * sheen * (cap ? 2.0 : 1.3) + T * lit(S, ns) * (cap ? 0.09 : 0.05);
+      if (!cap && level > A.y && q.y < level) c += dye * power * 0.45;                  // the thick foot gathers its light
       a = cap ? (stopper > 2.5 && stopper < 3.5 ? 0.5 : 0.82) : clamp(0.55 + t1 * 14.0, 0.6, 1.0);
     } else {
       float h = dot(q, up);
@@ -1029,7 +1058,7 @@ void main() {
           vec3 F = pow(max(mixed, vec3(0.004)), vec3(through / 0.05));
           vec3 behind = look(S0 + N * x * H, N * go, 3.0);
           vec3 glow = mixed * lit(S0 + N * (q + way * t2 * 0.5) * H, ns * 0.4);
-          c = behind * F * (1.0 - 0.75 * thick) + glow * (0.2 + 1.1 * thick) + mixed * TUBE_TINT * 0.05;
+          c = behind * F * (1.0 - 0.75 * thick) * 0.7 + glow * (0.1 + 0.5 * thick) + alive(mixed, (q + way * t2 * 0.3) * H, seen) * power * (stuff == 1.0 ? 0.8 : 1.15);
           #ifdef FULL
           // What has settled, what has grown, what has not: sediment, specks, bubbles on the glass.
           float bed = A.y * 1.1 + 0.045 * fract(seed * 7.0) * (0.6 + 0.8 * n3(vec3(q.xz * 9.0, seed)));
@@ -1039,12 +1068,12 @@ void main() {
           float big = 0.035 + 0.12 * pow(h3(vec3(cell, 7.0)), 2.0);
           float round0 = length(off) / big;
           float many = fract(seed * 3.0) > 0.72 ? 0.72 : 0.955; many = mix(many, 0.4, smoothstep(0.03, 0.0, abs(level - q.y)) * step(0.5, fract(seed * 13.0)));
-          if (who > many && one < 0.012) c += (smoothstep(1.0, 0.85, round0) * smoothstep(0.55, 0.9, round0) * 0.5 + smoothstep(0.35, 0.1, length(off / big - vec2(-0.3, 0.35)))) * (mixed + 0.25) * lit(Q, ns) * 0.9;
+          if (who > many && one < 0.012) c += (smoothstep(1.0, 0.85, round0) * smoothstep(0.55, 0.9, round0) * 0.5 + smoothstep(0.35, 0.1, length(off / big - vec2(-0.3, 0.35)))) * (mixed + 0.25) * (lit(Q, ns) * 0.6 + power * 0.5);
           if (who < 0.07) c *= 1.0 - 0.6 * smoothstep(0.5, 0.3, round0 * 0.8);
           #endif
-          if (stuff == 2.0) { float beat = 0.8 + 0.2 * sin(time * (0.7 + seed) + seed * 40.0); float deep = smoothstep(0.0, 0.075, through) * seen; vec3 w = q + way * t2 * 0.45; float wisp = n3(w * vec3(13.0, 7.0, 13.0) + vec3(0.0, -time * 0.25, seed * 5.0)); wisp = 0.35 + 1.1 * wisp * n3(w * 27.0 + vec3(3.0, -time * 0.4, 0.0)) * 1.6; c = c * 0.5 + (dye * (0.22 + 1.1 * deep * wisp) + vec3(1.0, 0.95, 0.85) * dye * 1.5 * deep * deep * wisp * wisp) * beat * (1.25 - 0.75 * dot(dye, vec3(0.333))); float mote = h3(floor(vec3(ang * 14.0, q.y * 40.0 - time * 0.8, seed * 90.0))); vec2 spot = fract(vec2(ang * 14.0, q.y * 40.0 - time * 0.8)) - 0.5; c += (dye + 0.3) * 1.6 * step(0.93, mote) * smoothstep(0.22, 0.05, length(spot)); }
+          if (stuff == 2.0) { float beat = 0.8 + 0.2 * sin(time * (0.7 + seed) + seed * 40.0); float deep = smoothstep(0.0, 0.075, through) * seen; vec3 w = q + way * t2 * 0.45; float wisp = n3(w * vec3(13.0, 7.0, 13.0) + vec3(0.0, -time * 0.25, seed * 5.0)); wisp = 0.35 + 1.1 * wisp * n3(w * 27.0 + vec3(3.0, -time * 0.4, 0.0)) * 1.6; c = c * 0.7 + 0.6 * (dye * (0.1 + 1.1 * deep * wisp) + vec3(1.0, 0.95, 0.85) * dye * 1.5 * deep * deep * wisp * wisp) * beat * (1.25 - 0.75 * dot(dye, vec3(0.333))); float mote = h3(floor(vec3(ang * 14.0, q.y * 40.0 - time * 0.8, seed * 90.0))); vec2 spot = fract(vec2(ang * 14.0, q.y * 40.0 - time * 0.8)) - 0.5; c += (dye + 0.3) * 1.6 * step(0.93, mote) * smoothstep(0.22, 0.05, length(spot)); }
           // The bright line where it climbs the glass.
-          c = mix(c, (mixed * 1.2 + 0.25) * (TUBE_TINT * 0.5 + 0.35 * lit(Q, ns)) + behind * 0.4, 0.75 * smoothstep(max(0.008, one * 1.5), 0.0, abs(h - level - 0.004)));
+          c = mix(c, (mixed * 1.3 + 0.22) * (0.25 + 0.75 * power + 0.3 * lit(Q, ns)) + behind * 0.3, 0.75 * smoothstep(max(0.008, one * 1.5), 0.0, abs(h - level - 0.004)));
           c = c * mix(vec3(1.0), T, 0.8) + back * sheen;
           a = 1.0;
         } else {
@@ -1060,7 +1089,7 @@ void main() {
           if (stuff != 5.0 && rise < 0.0 && tp > 0.0 && tp < t2) {      // its surface, from over it
             vec3 w = q + d * tp;
             vec3 W = S0 + N * w * H;
-            vec3 skin0 = dye * (lit(W, vec3(0.0, 1.0, 0.0)) * 0.55 + (stuff == 2.0 ? 1.0 : 0.05)) + look(W, N * reflect(d, up), 2.0) * (0.04 + 0.96 * pow(1.0 + rise, 5.0));
+            vec3 skin0 = dye * (lit(W, vec3(0.0, 1.0, 0.0)) * 0.4 + power * (0.55 + 0.45 * n3(w * 9.0 + vec3(0.0, time * 0.1, seed * 9.0)))) + 0.1 * power + look(W, N * reflect(d, up), 2.0) * (0.04 + 0.96 * pow(1.0 + rise, 5.0));
             c = skin0 * T + add; a = 0.96;
           }
           if (stuff == 7.0) { float f = n3(q * 6.0 + vec3(time * 0.1, -time * 0.22, seed * 9.0)) * n3(x * 9.0 - vec3(0.0, time * 0.15, 0.0)); c = mix(c, dye * (0.6 + 2.2 * f), 0.75); a = max(a, 0.35 + 0.6 * f); }
@@ -1072,13 +1101,32 @@ void main() {
         }
       }
     }
+    {
+      // The ward's lamps in the glass: two long lights down one side of it, a short one down the other, and its edges bright.
+      vec3 wn = M * n;
+      vec3 v = -dir;
+      vec3 beside = normalize(cross(vec3(0.0, 1.0, 0.0), v) + vec3(1e-5));
+      float to = dot(wn, beside), lift = wn.y;
+      float lamp = smoothstep(0.085, 0.03, abs(to + 0.56)) * smoothstep(-0.75, -0.2, lift) * smoothstep(0.95, 0.5, lift);
+      lamp += 0.45 * smoothstep(0.035, 0.012, abs(to + 0.36)) * smoothstep(-0.5, 0.0, lift) * smoothstep(0.8, 0.4, lift);
+      lamp += 0.4 * smoothstep(0.06, 0.02, abs(to - 0.7)) * smoothstep(-0.7, -0.1, lift) * smoothstep(0.9, 0.5, lift);
+      lamp += 0.22 * smoothstep(0.55, 0.9, lift) * smoothstep(0.2, 0.7, seen);
+      if (A.z > 0.5 && !cap) lamp *= 0.45;
+      lamp *= 0.75 + 0.5 * n3(p * vec3(9.0, 3.0, 9.0) + seed * 7.0);
+      float brim = pow(1.0 - seen, 2.6);
+      vec3 shone = vec3(1.0, 0.88, 0.68) * lamp * 0.8 + mix(dye * power * 1.4, vec3(1.0, 0.9, 0.74) * mix(vec3(1.0), tint, 0.6), 0.45) * brim * 0.6;
+      float over = clamp(0.04 + brim * 0.4 + lamp * 0.35, 0.0, 0.9);
+      float whole = 1.0 - (1.0 - a) * (1.0 - over);
+      c = (c * a * (1.0 - over) + shone) / max(whole, 0.02);
+      a = whole;
+    }
     // Dust on its shoulders, a film with thumbs in it.
     float lies = smoothstep(0.35, 0.95, dot(n, up)) * (0.16 + 0.3 * n3(p * 16.0 + seed * 3.0) + 0.4 * n3(p * 70.0));
     float film = 0.022 * smoothstep(0.35, 0.75, n3(p * vec3(7.0, 5.0, 7.0) + seed * 8.0));
-    float dust = clamp((lies * 0.5 + film) * vGlass.a * (cap ? 0.35 : 1.0), 0.0, 0.7);
+    float dust = clamp((lies * 0.3 + film) * vGlass.a * (cap ? 0.2 : 1.0), 0.0, 0.5);
     vec3 grey = vec3(0.44, 0.36, 0.27) * lit(S, ns);
     if (a < 0.999) { float b = a + dust * (1.0 - a); c = (c * a * (1.0 - dust) + grey * dust) / max(b, 0.02); a = b; } else c = mix(c, grey, dust);
-    if (vDye.a > 0.5 && !cap) {                     // the cracked one
+    if (vDye.a >= 1.0 && !cap) {                     // the cracked one
       vec2 k = vec2(ang, p.y * 2.4) - vec2(0.35, 0.95); float z = 9.0;
       for (int j = 0; j < 7; j++) { float b = float(j) * 0.9 + 0.3; float l = length(k); vec2 w = vec2(cos(b), sin(b)); float o1 = abs(k.x * w.y - k.y * w.x + 0.05 * sin(l * 17.0 + b * 5.0)); if (dot(k, w) > 0.0 && l < 0.5 + 0.4 * sin(b * 9.0)) z = min(z, o1); }
       float line = smoothstep(0.016, 0.004, z); c = mix(c, vec3(1.0, 0.86, 0.62) * (0.35 + 0.8 * lit(S, ns)), line * 0.8); a = max(a, line * 0.85);
@@ -1092,11 +1140,11 @@ void main() {
 
 // The whole store, one drawing: put({ at, form, stop, high, ... }) stands a bottle; done() draws them,
 // the farthest first, set in order again whenever the eye has moved. "cell" is the shelf round it.
-export function cellar(room, { toRoom, words, crowd, pane }) {
+export function cellar(room, { toRoom, words, crowd, halo, pane }) {
   const all = [];
   let pages = null;
   const uniforms = {
-    toRoom: { value: toRoom }, forms: { value: null }, words: { value: words }, crowd: { value: crowd }, time: { value: 0 },
+    toRoom: { value: toRoom }, forms: { value: null }, words: { value: words }, crowd: { value: crowd }, halo: { value: halo }, time: { value: 0 },
     paneMap: { value: pane.pane }, moonRect: { value: new THREE.Vector4(pane.z, pane.at[0], pane.at[1], pane.wide) }, paneHow: { value: new THREE.Vector2(pane.high / pane.wide, pane.shine) },
     formA: { value: FORMS.map(({ wall, base, square = 0 }, k) => new THREE.Vector4(wall, base, square, MOUTHS[k])) },
     formB: { value: FORMS.map(({ ribs = [0, 0, 0], p }) => new THREE.Vector4(...ribs, Math.max(...p.map(([r]) => r)))) },
@@ -1117,7 +1165,7 @@ export function cellar(room, { toRoom, words, crowd, pane }) {
       const color = new THREE.Color();
       const rgb = (c) => { color.set(c); return [color.r, color.g, color.b]; };
       const ends = all.map((b, k) => {
-        const { at, high, form, stop = -1, stuff = 0, seed = hash(k * 1.37 + 0.5), dye = '#E8F0E4', glass = '#CFE6DC', dust = 1, label = -1, style = 0, level = 0.5, turn = [0, 0, 0], cell, side = 1, cracked = 0, top = '#8A5E34', finish = 0, thick = 0 } = b;
+        const { at, high, form, stop = -1, stuff = 0, seed = hash(k * 1.37 + 0.5), dye = '#E8F0E4', glass = '#CFE6DC', dust = 1, label = -1, style = 0, level = 0.5, light = 0.5, turn = [0, 0, 0], cell, side = 1, cracked = 0, top = '#8A5E34', finish = 0, thick = 0 } = b;
         const bar = form === 99;
         const [w, h] = bar ? [thick / high + 0.0005, 1] : reach(form, stop);
         const f = bar ? null : FORMS[form];
@@ -1126,7 +1174,7 @@ export function cellar(room, { toRoom, words, crowd, pane }) {
         spin.scale.set(2 * w * high, h * high, 2 * w * high);
         spin.updateMatrix();
         mats.set(spin.matrix.elements, k * 16);
-        rows.set([form, stop, stuff, seed, high, bar ? thick / high : level, label, side, ...rgb(dye), cracked, ...rgb(glass), dust, ...(f ? f.at : [0, 0, 0]), style, ...cell, ...rgb(top), finish], k * STRIDE);
+        rows.set([form, stop, stuff, seed, high, bar ? thick / high : level, label, side, ...rgb(dye), cracked + light * 0.9, ...rgb(glass), dust, ...(f ? f.at : [0, 0, 0]), style, ...cell, ...rgb(top), finish], k * STRIDE);
         const foot = new THREE.Vector3(...at);
         return [foot, foot.clone().add(new THREE.Vector3(0, high, 0).applyEuler(spin.rotation)), bar];
       });
@@ -1163,6 +1211,29 @@ export function cellar(room, { toRoom, words, crowd, pane }) {
     },
   };
 }
+
+// A great drum of thick glass: clear where it is looked straight through, bright at its edges, the lamps
+// long in it, and shining at its foot and its lip where the light inside runs out along the wall.
+export const drumGlass = (low, high) => new THREE.ShaderMaterial({
+  vertexShader: 'varying vec3 vN; varying vec3 vSee; varying float vY; void main() { vN = normalMatrix * normal; vec4 seen = modelViewMatrix * vec4(position, 1.0); vSee = -seen.xyz; vY = position.y; gl_Position = projectionMatrix * seen; }',
+  fragmentShader: `varying vec3 vN; varying vec3 vSee; varying float vY;
+    void main() {
+      vec3 n = normalize(vN), v = normalize(vSee);
+      vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+      float facing = abs(dot(n, v));
+      float to = dot(n, normalize(cross(up, v)));
+      float lamp = smoothstep(0.075, 0.03, abs(to + 0.58)) + 0.5 * smoothstep(0.024, 0.008, abs(to + 0.44)) + 0.4 * smoothstep(0.045, 0.015, abs(to - 0.72));
+      lamp *= 0.6 + 0.4 * sin(vY * 3.1 + 0.6);
+      float ends = exp(-(vY - ${f3(low)}) / 0.028) + exp(-(${f3(high)} - vY) / 0.022);
+      float rim = pow(1.0 - facing, 2.2);
+      float wall = smoothstep(0.93, 0.955, abs(to)) * smoothstep(1.0, 0.975, abs(to));       // the wall's own thickness, seen edge on
+      vec3 c = vec3(1.0, 0.9, 0.72) * lamp * 0.2 + vec3(0.3, 0.9, 0.7) * (rim * 0.3 + ends * 0.45 + wall * 0.4);
+      gl_FragColor = vec4(c, clamp(0.03 + rim * 0.25 + lamp * 0.12 + ends * 0.3, 0.0, 0.9));
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+  transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+});
 
 // A plain lit colour for a lamp's own glass.
 export const lit = (color, power = 1) => Object.assign(new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) }), { toneMapped: true });

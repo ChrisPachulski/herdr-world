@@ -7,7 +7,7 @@ import { gallifreyan, ring, disc, roundel } from '../../kit.js';
 import { moulding, plump, crew, thrown, drawWalnut, hash, join, sheet, block } from '../../props/bedroom-kit.js';
 import { TAU, LOW, PAGE, skin, grey, cloth, arch, swept, mirrored, clear, front as fascia } from './glazed.js';
 import { bone as pitted } from '../../worn.js';
-import { night, copied, juice, relief, glaze, lathe, rod, knob, loop, vessel, draped, creased, growth, lit, clamp, mix, ease, SHELVES, FORMS, STOPS, cased, planked, veined, drawered, cellar } from './ward.js';
+import { night, copied, juice, relief, glaze, lathe, rod, knob, loop, vessel, draped, creased, growth, lit, clamp, mix, ease, SHELVES, FORMS, STOPS, cased, planked, veined, drawered, cellar, drumGlass } from './ward.js';
 
 const smooth = ease;
 
@@ -450,6 +450,9 @@ const SPENT = ['TEA', 'JELLY BABIES', 'HEART, LEFT', 'COUGH MIXTURE', 'SULPHUR',
 const TRADE = 'AQ. ROSAE;TR. OPII;PULV. RHEI;SPT. AETHER;OL. RICINI;SYR. SCILLAE;EXT. ACONIT.;UNG. ZINCI;LIQ. POTASS.;TR. IODI;AQ. MENTH.;PULV. TRAG.;SOD. BICARB.;MAG. SULPH.;FER. CIT.;VIN. IPECAC.;OL. LAVAND.;SPT. CAMPH.;ACID. BORIC.;TR. ARNICA;AQ. CHLOROF.;SYR. RHEI;BALS. PERU;GUM. ACAC.;RAD. ZINGIB.;FOL. SENNAE;FLOR. SULPH.;CORT. CINCH.;SEM. LINI;CAMPHORA;ALUMEN;BORAX;TR. MYRRH.;OL. CARYOPH.;SYR. SENEG.;EXT. FILICIS;PULV. CRETAE;AQ. CINNAM.;LIQ. AMMON.;TR. ZINGIB.;OL. MORRH.;SAL VOLAT.;UNG. SIMPLEX;TR. LOBEL.;AQ. CALCIS;SPT. LAVAND.;PIL. COLOC.;TR. NUX VOM.'.split(';');
 const LABELS = 144;
 const DYES = { a: '#C86E10', r: '#8E0610', u: '#0E34C0', t: '#0A7C78', g: '#1C7A2A', v: '#4C169A', p: '#CC4A66', w: '#DCEBDD', b: '#7A3208', y: '#E8A414', l: '#86B010', k: '#120B09', m: '#C6B48C', o: '#D8480A', s: '#E8CC78', i: '#1C2474', c: '#1E8CD0', z: '#C4B28E', q: '#8E3212' };
+// The same colours with a lamp behind them, for what is clear enough to be lit through.
+const LIT = { ...DYES, a: '#FF961A', r: '#FF2438', u: '#2A74FF', t: '#12D2C4', g: '#1FE082', v: '#9444FF', p: '#FF3C78', w: '#A8D8FF', b: '#C2560E', y: '#FFBE28', l: '#A4F028', m: '#F0D8A8', o: '#FF5414', s: '#FFDC84', i: '#4048FF', c: '#36B4FF' };
+const tone = (ink, stuff) => (stuff === 4 || stuff === 6 ? DYES : LIT)[ink];
 const GLASSES = ['#F6FCF8', '#EDF9F2', '#D2F0E4', '#E2E8DC', '#F2F6F8', '#C98A40', '#B87A34', '#3458D8', '#4CA864', '#B08AD0'];
 
 // Every label in one drawing, eight across and six down, three deep: one in its red, one in its green,
@@ -553,7 +556,7 @@ function stock() {
       const q = b.seed;
       const shown = stand.slice(0, k).every((o) => Math.abs(o.at[2] - b.at[2]) > (o.r + b.r) * 0.62 || o.tall < (FORMS[b.form].at[0] - FORMS[b.form].at[1]) * b.high);
       const f = FORMS[b.form];
-      let dye = 'awbsgorwytapvulcwbsa'[Math.floor(hash(q * 91) * 20)];
+      let dye = 'aogubvrgotpvulcyarib'[Math.floor(hash(q * 91) * 20)];
       let stuff = [0, 0, 0, 0, 0, 0, 1, 1, 4, 4, 6, 6, 5, 3, 2][Math.floor(hash(q * 57) * 15)];
       const tells = shown && f.at[1] * b.high > 0.0085 && (b.set || hash(q * 23) > 0.12);
       if (tells) {
@@ -566,8 +569,10 @@ function stock() {
       }
       if (stuff === 4 || stuff === 6) dye = tells && SAID[b.label] ? dye : 'zqyzbgmk'[Math.floor(hash(q * 71) * 8)];
       if ([12, 13, 17].includes(b.form) && !(tells && SAID[b.label])) { stuff = [2, 3, 3, 7, 2][Math.floor(hash(q * 61) * 5)]; dye = 'tvlcoyup'[Math.floor(hash(q * 67) * 8)]; }
-      b.dye = DYES[dye];
+      const clearly = stuff !== 4 && stuff !== 5 && stuff !== 6 && b.form !== 16;
+      b.dye = (clearly ? LIT : DYES)[dye];
       b.stuff = stuff;
+      b.light = !clearly ? 0 : stuff === 2 ? 1 : 0.18 + 0.72 * hash(q * 97) ** 1.2;
       b.level = Math.min(f.full, f.base + (f.full - f.base) * (hash(q * 13) > 0.25 ? 0.72 + 0.28 * hash(q * 17) : 0.2 + 0.5 * hash(q * 19)));
       b.glass ??= GLASSES[Math.floor(hash(q * 29) ** 1.25 * GLASSES.length)];
       if ((stuff === 2 || stuff === 3 || stuff === 7) && GLASSES.indexOf(b.glass) > 4) b.glass = GLASSES[1];
@@ -617,7 +622,7 @@ function drawStains(pen, w, h, { shelves, bottles, things }) {
       const long = band * (0.3 + 1.1 * b.high);
       const solid = b.stuff === 4 || b.stuff === 6 || b.form === 16;
       if (solid) continue;
-      const power = b.stuff === 2 ? 0.95 : 0.7;
+      const power = 0.25 + 0.75 * b.light;
       const g = pen.createLinearGradient(0, y - b.r * up * 0.4, 0, y - long);
       g.addColorStop(0, `rgba(${ink},${power})`); g.addColorStop(0.3, `rgba(${ink},${power * 0.55})`); g.addColorStop(1, `rgba(${ink},0)`);
       pen.fillStyle = g;
@@ -628,6 +633,31 @@ function drawStains(pen, w, h, { shelves, bottles, things }) {
     pen.globalCompositeOperation = 'source-over';
     // Where one was taken: dust all round, and clean wood in the shape of its foot.
     for (const t of things.filter((q) => q.s === s && q.what === 'gap')) { const [x, y] = at(t); const g = pen.createRadialGradient(x, y, 0.034 * m, x, y, 0.075 * m); g.addColorStop(0, 'rgba(190,178,156,0.75)'); g.addColorStop(1, 'rgba(190,178,156,0)'); pen.fillStyle = g; pen.fillRect(x - 0.08 * m, y - 0.08 * m, 0.16 * m, 0.16 * m); pen.fillStyle = 'rgba(96,84,70,0.95)'; pen.beginPath(); pen.ellipse(x, y, 0.036 * m, 0.036 * up, 0, 0, TAU); pen.fill(); pen.strokeStyle = 'rgba(30,14,6,0.7)'; pen.lineWidth = 1.5; pen.stroke(); }
+    pen.restore();
+  }
+}
+// The light each throws on the boards behind it, eight shelves' lengths one over another.
+function drawHalo(pen, w, h, { bottles }) {
+  pen.fillStyle = '#000000';
+  pen.fillRect(0, 0, w, h);
+  pen.globalCompositeOperation = 'lighter';
+  const band = h / 8;
+  for (const b of bottles) {
+    if (!b.light) continue;
+    const m = w / b.s.long;
+    const up = band / b.s.th;
+    const x0 = (b.s.from - b.s.near) * m;
+    pen.save();
+    pen.beginPath(); pen.rect(x0, h - (b.row + 1) * band, b.s.w * m, band); pen.clip();
+    pen.translate((b.s.from - b.at[2]) * m, h - b.row * band - b.high * b.level * 0.6 * up);
+    pen.scale((b.r + 0.1) * m, (b.high * 0.55 + 0.08) * up);
+    const c = new THREE.Color(b.dye);
+    const ink = (a) => `rgba(${[c.r, c.g, c.b].map((v) => Math.round(255 * Math.min(1, v * 0.9 + 0.02)))},${a})`;
+    const power = 0.62 * b.light * clamp(b.r / 0.035, 0.35, 1.3) * (1.15 - b.x * 2.2);
+    const g = pen.createRadialGradient(0, 0, 0, 0, 0, 1);
+    for (const [at, a] of [[0, power], [0.3, power * 0.55], [0.65, power * 0.16], [1, 0]]) g.addColorStop(at, ink(Math.max(0, a).toFixed(3)));
+    pen.fillStyle = g;
+    pen.fillRect(-1, -1, 2, 2);
     pen.restore();
   }
 }
@@ -692,6 +722,9 @@ export function build(ctx) {
   const words = canvasTex(px(2048), px(768), drawWords);
   const stains = canvasTex(px(1280), px(512), (pen, w, h) => drawStains(pen, w, h, kept0));
   words.colorSpace = stains.colorSpace = THREE.NoColorSpace;
+  const glows = canvasTex(px(768), px(512), (pen, w, h) => drawHalo(pen, w, h, kept0));
+  glows.colorSpace = THREE.NoColorSpace;
+  const cast = { stains, halo: glows };
   const crowd = canvasTex(px(1024), px(512), (pen, w, h) => drawCrowd(pen, w, h, kept0));
   // The lit shelves as the ward's glazes mirror them, from the door's side in and from the floor up.
   const shelfLight = canvasTex(256, 128, (pen, w, h) => {
@@ -847,7 +880,7 @@ export function build(ctx) {
   bench.position.y = 0.9405 - FLOOR_UP;
   room.add(bench);
   const onBench = shadows(bench);
-  const store = cellar(room, { toRoom: ctx.toRoom, words, crowd, pane });
+  const store = cellar(room, { toRoom: ctx.toRoom, words, crowd, halo: glows, pane });
   const face = (w, h) => { const p = new THREE.PlaneGeometry(w, h); const uv = p.attributes.uv; for (let i = 0; i < 4; i += 1) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h); return p; };
   const shape = (points, holes = []) => { const s = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))); for (const hole of holes) s.holes.push(new THREE.Path(hole.map(([x, y]) => new THREE.Vector2(x, y)))); return new THREE.ShapeGeometry(s, 1); };
   const IN = [0, Math.PI, 0];                       // a wall that faces away from the door's side, as the front one does
@@ -1170,12 +1203,12 @@ export function build(ctx) {
   }
   // Shelves over it and over the gallery: walnut, fluted and arched, a warm tube behind the head of every
   // shelf, turned brass along its lip, and a picture lamp to each bay to read the labels by.
-  const shelfWood = cased(own(oak()), stains);
-  const shelfBack = cased(own(pale()), stains, { boards: true });
-  const shelfBrass = cased(plain('#B98638', 0.26, 0.95, 0.5, 1.1, THREE.DoubleSide), stains, { thing: true });
-  const thing = cased(plain('#FFFFFF', 0.55, 0, 0.3, 0.25), stains, { thing: true });
-  const shiny = cased(plain('#FFFFFF', 0.16, 0, 0.2, 0.6), stains, { thing: true });
-  const signs = cased(own(std('#FFFFFF', { rough: 0.45, flat: false }), 0.4), stains, { thing: true });
+  const shelfWood = cased(own(oak()), cast);
+  const shelfBack = cased(own(pale()), cast, { boards: true });
+  const shelfBrass = cased(plain('#B98638', 0.26, 0.95, 0.5, 1.1, THREE.DoubleSide), cast, { thing: true });
+  const thing = cased(plain('#FFFFFF', 0.55, 0, 0.3, 0.25), cast, { thing: true });
+  const shiny = cased(plain('#FFFFFF', 0.16, 0, 0.2, 0.6), cast, { thing: true });
+  const signs = cased(own(std('#FFFFFF', { rough: 0.45, flat: false }), 0.4), cast, { thing: true });
   signs.map = canvasTex(px(512), px(512), drawSigns);
   const card = (k, w, h) => { const g = new THREE.PlaneGeometry(w, h); const uv = g.attributes.uv; const [x, y, a, b] = k < 10 ? [(k % 2) / 2, 1 - (Math.floor(k / 2) + 1) / 10, 0.5, 0.1] : [((k - 10) % 3) / 3, 0.25 - Math.floor((k - 10) / 3) / 4, 1 / 3, 0.25]; for (let e = 0; e < 4; e += 1) uv.setXY(e, x + uv.getX(e) * a, y + uv.getY(e) * b); return g; };
   const tubes = lit('#FFC27A', 2.6);
@@ -1281,7 +1314,7 @@ export function build(ctx) {
       put(shelfWood, block(long, 0.012, 0.046, 0.003, 3), [x, y + 0.006, z], WEST);
       put(shelfWood, block(long, 0.007, 0.042, 0.002, 5), [x, y + up, z], WEST);
       for (const q of [-1, 1]) put(shelfWood, block(0.008, up, 0.042, 0.002, 7), [x, y + up / 2 + 0.004, z + q * (long / 2 - 0.004)], WEST);
-      for (let k = 0; k < many; k += 1) if (hash(k * 3 + z) > 0.14) { const q = hash(k * 5.7 + y + z); store.put({ at: [x, y + 0.012, z + (k - (many - 1) / 2) * gap], high: high * (slim ? 1 : 0.95 + 0.1 * q), form: slim ? 9 : 10, stop: slim ? -1 : q > 0.4 ? 0 : -1, dye: DYES['arutgvyoc'[Math.floor(q * 9)]], stuff: [0, 0, 2, 0, 3][Math.floor(hash(q * 9) * 5)], glass: slim && z > -4 ? '#B05A14' : '#F6FCF8', level: 0.34 + 0.2 * hash(q * 3), cell, seed: q, dust: 0.4, top: '#7A5230' }); }
+      for (let k = 0; k < many; k += 1) if (hash(k * 3 + z) > 0.14) { const q = hash(k * 5.7 + y + z); store.put({ at: [x, y + 0.012, z + (k - (many - 1) / 2) * gap], high: high * (slim ? 1 : 0.95 + 0.1 * q), form: slim ? 9 : 10, stop: slim ? -1 : q > 0.4 ? 0 : -1, dye: LIT['arutgvyoc'[Math.floor(q * 9)]], stuff: [0, 0, 2, 0, 3][Math.floor(hash(q * 9) * 5)], glass: slim && z > -4 ? '#B05A14' : '#F6FCF8', level: 0.34 + 0.2 * hash(q * 3), cell, seed: q, dust: 0.4, top: '#7A5230' }); }
     } else if (what === 'box') {
       // A blue box in a bottle, laid on its side in a cradle.
       const h = 0.21;
@@ -1335,11 +1368,11 @@ export function build(ctx) {
       put(shelfWood, lathe([[0.004, 0], [0.008, 0.006], [0.0055, 0.014], [0.0085, 0.032], [0.005, 0.044], [0, 0.046]], 12), [x, y + 0.046, z]);
     } else if (what === 'cracked') {
       // One that cracked and was put back, a card before it.
-      store.put({ at: [x, y + 0.0005, z], high: 0.17, form: 6, stop: 0, stuff: 0, dye: DYES.t, level: 0.3, cell, cracked: 1, glass: '#F6FCF8', seed: 0.62, dust: 0.5, top: '#7A5230', turn: [0, 0.05, 0] });
+      store.put({ at: [x, y + 0.0005, z], high: 0.17, form: 6, stop: 0, stuff: 0, dye: LIT.t, level: 0.3, cell, cracked: 1, glass: '#F6FCF8', seed: 0.62, dust: 0.5, top: '#7A5230', turn: [0, 0.05, 0] });
       put(signs, card(15, 0.05, 0.037), [x + 0.046, y + 0.0175, z - 0.052], [-0.3, Math.PI / 2 + 0.25, 0, 'YXZ']);
     } else if (what === 'fallen') {
       // One lies where it fell, its cork beside it, and what was in it has dried down the board.
-      store.put({ at: [x + 0.012, y + 0.031, z + 0.07], high: 0.13, form: 6, stop: -1, stuff: 0, dye: DYES.g, level: 0.02, cell, turn: [-Math.PI / 2, 0.24, 0], seed: 0.77, label: named('LUCK'), style: 2 });
+      store.put({ at: [x + 0.012, y + 0.031, z + 0.07], high: 0.13, form: 6, stop: -1, stuff: 0, dye: LIT.g, level: 0.02, cell, turn: [-Math.PI / 2, 0.24, 0], seed: 0.77, label: named('LUCK'), style: 2 });
       put(thing, lathe([[0.0075, 0], [0.0095, 0.018], [0, 0.0185]], 10), [x + 0.045, y + 0.009, z - 0.082], [Math.PI / 2, 0.4, 0], '#7A5230');
     }
   }
@@ -1360,7 +1393,7 @@ export function build(ctx) {
     for (const s of [-1, 1]) pile.put(m.paper, draped(8, 1, (u, v) => { const x = s > 0 ? u : 1 - u; return [s * x * 0.17, 0.012 + 0.03 * Math.sin(Math.min(1, x * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * x), (v - 0.5) * -0.19]; }, (u, v) => [u, v], (u) => 0.55 + 0.5 * (s > 0 ? u : 1 - u)), book, [0, Math.PI / 2 + 0.06, 0]);
     pile.put(m.leather, block(0.36, 0.01, 0.2, 0.003), [book[0], top + 0.006, book[2]], [0, Math.PI / 2 + 0.06, 0]);
     pile.put(m.dark, rod([[book[0] + 0.02, top + 0.05, book[2] - 0.02], [book[0] + 0.12, top + 0.056, book[2] - 0.1]], (t) => 0.0055 - 0.003 * t, 4, 7));
-    for (const [z, out, high, form, stop, ink, stuff, glass, style, label] of [[-3.72, 0.38, 0.17, 3, 1, 'o', 0, 0, 0, -1], [-4.35, 0.42, 0.12, 6, 0, 'b', 0, 5, 0, named('COUGH MIXTURE')], [-4.45, 0.36, 0.2, 4, 1, 't', 3, 1, 0, -1], [-5.42, 0.4, 0.15, 0, 3, 'y', 4, 1, 7, named('SULPHUR')], [-5.56, 0.36, 0.2, 5, 0, 'r', 0, 0, 0, -1], [-6.2, 0.38, 0.22, 11, 2, 'v', 0, 0, 0, -1], [-2.5, 0.4, 0.26, 2, 0, 'a', 0, 2, 0, named('TEA')]]) store.put({ at: wall(z, top + 0.0005, out), high, form, stop, dye: DYES[ink], stuff, glass: GLASSES[glass], style, label, level: FORMS[form].full * 0.85, seed: hash(z * 7), dust: 0.4, finish: stop === 0 ? 0 : 1, top: '#7A5230', turn: [0, 0.1, 0], cell: [0.94, 1.42, -2 - 1.04 * (Math.floor((-2 - z) / 1.04) + 1), -2 - 1.04 * Math.floor((-2 - z) / 1.04)] });
+    for (const [z, out, high, form, stop, ink, stuff, glass, style, label] of [[-3.72, 0.38, 0.17, 3, 1, 'o', 0, 0, 0, -1], [-4.35, 0.42, 0.12, 6, 0, 'b', 0, 5, 0, named('COUGH MIXTURE')], [-4.45, 0.36, 0.2, 4, 1, 't', 3, 1, 0, -1], [-5.42, 0.4, 0.15, 0, 3, 'y', 4, 1, 7, named('SULPHUR')], [-5.56, 0.36, 0.2, 5, 0, 'r', 0, 0, 0, -1], [-6.2, 0.38, 0.22, 11, 2, 'v', 0, 0, 0, -1], [-2.5, 0.4, 0.26, 2, 0, 'a', 0, 2, 0, named('TEA')]]) store.put({ at: wall(z, top + 0.0005, out), high, form, stop, dye: tone(ink, stuff), stuff, glass: GLASSES[glass], style, label, level: FORMS[form].full * 0.85, seed: hash(z * 7), dust: 0.4, finish: stop === 0 ? 0 : 1, top: '#7A5230', turn: [0, 0.1, 0], cell: [0.94, 1.42, -2 - 1.04 * (Math.floor((-2 - z) / 1.04) + 1), -2 - 1.04 * Math.floor((-2 - z) / 1.04)] });
   }
   // The chart of two hearts, on its rollers at the dispensary's end.
   const chart = own(std('#FFFFFF', { rough: 0.85, flat: false }), 0.4);
@@ -1672,8 +1705,8 @@ export function build(ctx) {
     pile.put(m.enamel, block(w, y0 - 0.14, d, 0.016), east(cz, (y0 + 0.14) / 2, d / 2 + 0.01), EAST);
     for (const s of [-1, 1]) for (const o of [0.05, d - 0.03]) pile.put(m.chrome, lathe([[0.014, 0], [0.024, 0.14]], 9), east(cz + s * (w / 2 - 0.05), 0, o));
     for (const s of [-1, 1]) { pile.put(m.enamel, fascia(w / 2 - 0.03, y0 - 0.2, 0.014, 0.01), east(cz + s * w / 4, (y0 + 0.14) / 2, d + 0.01), EAST); pile.put(m.chrome, rod([east(cz + s * 0.05, 0.5, d + 0.02), east(cz + s * 0.05, 0.5, d + 0.045), east(cz + s * 0.05, 0.38, d + 0.045), east(cz + s * 0.05, 0.38, d + 0.02)], 0.006, 16)); }
-    const backlight = own(std('#4A4436', { rough: 0.5, flat: false, emissive: '#FFFFFF', ei: 0.62 }), 0.1);
-    backlight.emissiveMap = canvasTex(64, 256, (pen, w2, h) => { for (let k = 0; k < 4; k += 1) { const g = pen.createLinearGradient(0, (k * h) / 4, 0, ((k + 1) * h) / 4); g.addColorStop(0, '#FFF2D8'); g.addColorStop(0.14, '#C8AE84'); g.addColorStop(0.5, '#7A6444'); g.addColorStop(1, '#30261A'); pen.fillStyle = g; pen.fillRect(0, (k * h) / 4, w2, h / 4 + 1); } });
+    const backlight = own(std('#0C2A20', { rough: 0.95, flat: false, emissive: '#FFFFFF', ei: 0.6 }), 0.1);
+    backlight.emissiveMap = canvasTex(64, 256, (pen, w2, h) => { for (let k = 0; k < 4; k += 1) { const g = pen.createLinearGradient(0, (k * h) / 4, 0, ((k + 1) * h) / 4); g.addColorStop(0, '#CDE8C8'); g.addColorStop(0.07, '#4E8A6A'); g.addColorStop(0.3, '#17402F'); g.addColorStop(0.7, '#0A1E17'); g.addColorStop(1, '#040C09'); pen.fillStyle = g; pen.fillRect(0, (k * h) / 4, w2, h / 4 + 1); } });
     pile.put(backlight, new THREE.PlaneGeometry(w - 0.04, y1 - y0), east(cz, (y0 + y1) / 2, 0.03), EAST);
     for (const s of [-1, 1]) for (const o of [0.03, d - 0.01]) pile.put(m.enamel, new THREE.BoxGeometry(0.034, y1 - y0, 0.034), east(cz + s * (w / 2 - 0.017), (y0 + y1) / 2, o), EAST);
     pile.put(m.enamel, new THREE.BoxGeometry(0.03, y1 - y0, 0.026), east(cz, (y0 + y1) / 2, d - 0.006), EAST);
@@ -1688,8 +1721,8 @@ export function build(ctx) {
       const at = (a, b) => east(z + a + sway * b, y - b, x);
       if (k % 5 === 4) { pile.put(m.chrome, rod([at(0, 0.012), at(0, long * 0.7), at(0.012, long * 0.92), at(0.034, long)], (t) => 0.0042 - 0.0012 * t, 8, 6)); pile.put(m.chrome, loop(0.012, 0.0028, 14), at(0, 0), EAST); return; }
       for (const s of [-1, 1]) {
-        pile.put(m.chrome, rod([at(s * 0.0135, 0.026), at(s * 0.009 * open, long * 0.4), at(-s * 0.002, long * 0.62), at(-s * 0.009 * open, long * 0.86), at(-s * (k % 3 ? 0.004 : 0.016) * open, long)], (t) => 0.0036 - 0.0014 * t, 6, 6));
-        pile.put(m.chrome, loop(0.0125, 0.0026, 14), at(s * 0.0145, 0.012), EAST);
+        pile.put(m.chrome, rod([at(s * 0.0135, 0.026), at(s * 0.009 * open, long * 0.4), at(-s * 0.002, long * 0.62), at(-s * 0.009 * open, long * 0.86), at(-s * (k % 3 ? 0.004 : 0.016) * open, long)], (t) => 0.0048 - 0.002 * t, 6, 6));
+        pile.put(m.chrome, loop(0.0128, 0.0034, 16), at(s * 0.0145, 0.012), EAST);
       }
       pile.put(m.steel, knob(0.0048), at(0, long * 0.6));
     };
@@ -1698,11 +1731,22 @@ export function build(ctx) {
       for (const o of [0.1, 0.15]) pile.put(m.chrome, rod([east(cz - w / 2 + 0.03, y, o), east(cz + w / 2 - 0.03, y, o)], 0.0035, 1, 6));
       for (let k = 0; k < (LOW ? Math.ceil(many / 2) : many); k += 1) hung(cz - 0.49 + (k + 0.5) * ((j === 2 ? 0.98 : 0.6) / many), y, k + j * 20);
     }
+    // On the glass under them: a tray of scalpels, three syringes, an ear trumpet in brass, a stethoscope let fall in a coil.
+    {
+      const y = y0 + 2 * shelfGap + 0.005;
+      pile.put(m.steel, vessel([[0.13, 0.07, 0, 6], [0.138, 0.078, 0.004, 6], [0.145, 0.085, 0.016, 6], [0.138, 0.078, 0.013, 6], [0, 0, 0.005, 6]], 28), east(cz - 0.34, y, 0.24), [0, Math.PI / 2, 0]);
+      for (let k = 0; k < 5; k += 1) { const z = cz - 0.44 + k * 0.045; pile.put(k % 2 ? m.brass : m.chrome, rod([east(z, y + 0.014, 0.29), east(z + 0.004, y + 0.014, 0.215)], (t) => 0.0042 - 0.0012 * t, 1, 7)); pile.put(m.chrome, sheet(1, 5, (u, v) => [(u - 0.5) * 0.009 * (1 - v ** 2.5), 0, -v * 0.034]), east(z + 0.004, y + 0.0145, 0.215), [0, -Math.PI / 2, 0]); }
+      for (let k = 0; k < 3; k += 1) { const z = cz - 0.1 + k * 0.05; const a = [east(z, y + 0.013, 0.31), east(z + 0.012, y + 0.013, 0.21)]; pile.put(m.glass, rod(a, 0.0105, 1, 14)); for (const e of a) pile.put(m.chrome, new THREE.SphereGeometry(0.0118, 10, 6), e, [0, 0, 0], [0.6, 1, 1]); pile.put(m.chrome, rod([a[1], east(z + 0.019, y + 0.013, 0.155)], 0.0014, 1, 5)); pile.put(m.chrome, rod([a[0], east(z - 0.004, y + 0.013, 0.345)], 0.0032, 1, 7)); pile.put(m.chrome, loop(0.0095, 0.0022, 14), east(z - 0.005, y + 0.014, 0.354), [Math.PI / 2, 0, 0]); }
+      pile.put(m.brass, lathe([[0.004, 0], [0.0055, 0.01], [0.0045, 0.03], [0.006, 0.09], [0.012, 0.13], [0.026, 0.165], [0.046, 0.185], [0.047, 0.188], [0.024, 0.166], [0, 0.12]], 26, 0.0004), east(cz + 0.09, y + 0.007, 0.2), [Math.PI / 2 - 0.215, 0, 0]);
+      pile.put(m.rubber, rod(Array.from({ length: 15 }, (_, k) => { const t = k / 14; const w0 = t * TAU * 1.6; return east(cz + 0.4 + Math.cos(w0) * (0.075 - 0.03 * t), y + 0.007 + 0.006 * t, 0.22 + Math.sin(w0) * (0.075 - 0.03 * t)); }), 0.0052, 34, 7, 0.2));
+      pile.put(m.chrome, lathe([[0.02, 0], [0.023, 0.003], [0.021, 0.009], [0.008, 0.013], [0.006, 0.022], [0, 0.024]], 22, 0.0003), east(cz + 0.475, y, 0.22));
+      for (const s of [-1, 1]) pile.put(m.chrome, rod([east(cz + 0.355, y + 0.012, 0.22), east(cz + 0.33 + s * 0.012, y + 0.012, 0.28), east(cz + 0.33 + s * 0.03, y + 0.014, 0.33), east(cz + 0.33 + s * 0.012, y + 0.02, 0.36)], 0.0034, 12, 7));
+    }
     // Behind the bottles in use, the ones in store.
-    for (let k = 0; k < 11; k += 1) { const q = hash(k * 4.7 + 2); const form = [5, 6, 7, 15, 1][k % 5]; store.put({ at: east(cz - 0.5 + k * 0.1, y0 + shelfGap + 0.005, 0.09), high: 0.17 + 0.05 * q, form, stop: [0, 1, 0, 0, 1][k % 5], dye: DYES['abwsgrcktyu'[k]], stuff: [0, 0, 4, 0, 1][Math.floor(q * 5)], label: 100 + k, style: [0, 6, 1][k % 3], glass: GLASSES[[0, 1, 5, 0, 7][Math.floor(hash(q * 9) * 5)]], level: FORMS[form].full * (0.5 + 0.5 * q), seed: q, dust: 0.5, finish: k % 2 ? 1 : 0, top: '#7A5230', side: -1, turn: [0, Math.PI + 0.3 * (q - 0.5), 0], cell: [y0 + shelfGap, y0 + 2 * shelfGap, cz - w / 2, cz + w / 2] }); }
+    for (let k = 0; k < 11; k += 1) { const q = hash(k * 4.7 + 2); const form = [5, 6, 7, 15, 1][k % 5]; store.put({ at: east(cz - 0.5 + k * 0.1, y0 + shelfGap + 0.005, 0.09), high: 0.17 + 0.05 * q, form, stop: [0, 1, 0, 0, 1][k % 5], dye: LIT['abwsgrcktyu'[k]], stuff: [0, 0, 4, 0, 1][Math.floor(q * 5)], label: 100 + k, style: [0, 6, 1][k % 3], glass: GLASSES[[0, 1, 5, 0, 7][Math.floor(hash(q * 9) * 5)]], level: FORMS[form].full * (0.5 + 0.5 * q), seed: q, dust: 0.5, finish: k % 2 ? 1 : 0, top: '#7A5230', side: -1, turn: [0, Math.PI + 0.3 * (q - 0.5), 0], cell: [y0 + shelfGap, y0 + 2 * shelfGap, cz - w / 2, cz + w / 2] }); }
     pile.put(m.chrome, lathe([[0.075, 0], [0.09, 0.008], [0.095, 0.05], [0.1, 0.052], [0.092, 0.046], [0.084, 0.012], [0, 0.008]], 32), east(cz + 0.2, y0 + 3 * shelfGap + 0.005, 0.2));
     pile.put(m.chrome, lathe([[0.05, 0], [0.056, 0.006], [0.056, 0.1], [0.06, 0.104], [0.06, 0.12], [0.01, 0.13], [0.015, 0.145], [0, 0.15]], 26), east(cz + 0.42, y0 + 3 * shelfGap + 0.005, 0.18));
-    [[-0.06, 0.2, 0, 3, 'c', 0, 98], [0.1, 0.16, 6, 0, 'b', 0, named('IODINE')], [0.24, 0.2, 3, 1, 'o', 0, -1], [0.38, 0.17, 1, 0, 'v', 0, named('BELLADONNA')], [0.49, 0.13, 6, 4, 'r', 0, named('HEART, LEFT')]].forEach(([z, high, form, stop, ink, stuff, label], k) => store.put({ at: east(cz + z, y0 + shelfGap + 0.005, 0.2), high, form, stop, dye: DYES[ink], stuff, label, style: [6, 1, 6, 3, 1][k], glass: GLASSES[k === 3 ? 7 : 0], level: FORMS[form].full * 0.9, seed: hash(k * 3 + 1), dust: 0.2, finish: [0, 1, 1, 1, 2][stop], top: stop === 4 ? '#7E0A0C' : '#7A5230', side: -1, turn: [0, Math.PI + 0.2 * (k % 2), 0], cell: [y0 + shelfGap, y0 + 2 * shelfGap, cz - w / 2, cz + w / 2] }));
+    [[-0.06, 0.2, 0, 3, 'c', 0, 98], [0.1, 0.16, 6, 0, 'b', 0, named('IODINE')], [0.24, 0.2, 3, 1, 'o', 0, -1], [0.38, 0.17, 1, 0, 'v', 0, named('BELLADONNA')], [0.49, 0.13, 6, 4, 'r', 0, named('HEART, LEFT')]].forEach(([z, high, form, stop, ink, stuff, label], k) => store.put({ at: east(cz + z, y0 + shelfGap + 0.005, 0.2), high, form, stop, dye: tone(ink, stuff), stuff, label, style: [6, 1, 6, 3, 1][k], glass: GLASSES[k === 3 ? 7 : 0], level: FORMS[form].full * 0.9, seed: hash(k * 3 + 1), dust: 0.2, finish: [0, 1, 1, 1, 2][stop], top: stop === 4 ? '#7E0A0C' : '#7A5230', side: -1, turn: [0, Math.PI + 0.2 * (k % 2), 0], cell: [y0 + shelfGap, y0 + 2 * shelfGap, cz - w / 2, cz + w / 2] }));
     pile.put(m.steel, sheet(1, 1, (u, v) => [(u - 0.5) * 0.3, v * 0.07 * (1 - 0.4 * u), 0]), east(cz - 0.1, y0 + 0.02, 0.18), EAST);
     pile.put(m.walnut, rod([east(cz + 0.05, y0 + 0.05, 0.18), east(cz + 0.16, y0 + 0.06, 0.18), east(cz + 0.2, y0 + 0.03, 0.18)], 0.013, 10));
     for (let k = 0; k < 2; k += 1) pile.put(m.linen, block(0.24, 0.05, 0.2, 0.02, k + 5), east(cz + 0.38, y0 + 0.03 + k * 0.05, 0.2), EAST);
@@ -1798,7 +1842,7 @@ export function build(ctx) {
       }`,
   });
   const [tx, tz] = [TANK.x, -TANK.d];
-  const bubbles = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.009, 0), basic('#B8FFE0', { opacity: 0.6 }), LOW ? 10 : 20);
+  const bubbles = new THREE.InstancedMesh(LOW ? new THREE.OctahedronGeometry(0.009, 0) : new THREE.SphereGeometry(0.009, 8, 6), basic('#B8FFE0', { opacity: 0.6 }), LOW ? 10 : 20);
   {
     const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.72, LOW ? 24 : 44, 1, true).translate(0, 1.36, 0), water);
     drum.position.set(tx, 0, tz);
@@ -1807,7 +1851,12 @@ export function build(ctx) {
     surface.map = canvasTex(64, 64, (pen, w) => { const g = pen.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); g.addColorStop(0, '#9AF0C8'); g.addColorStop(0.7, '#3CA880'); g.addColorStop(1, '#0E4A38'); pen.fillStyle = g; pen.fillRect(0, 0, w, w); });
     pile.put(surface, new THREE.CircleGeometry(0.425, 26), [tx, 2.12, tz], [Math.PI / 2, 0, 0]);
     const thick = LOW ? 28 : 44;
-    pile.put(m.glass, lathe([[0.44, 0.46], [0.44, 2.26]], thick), [tx, 0, tz]);
+    const wall0 = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 1.8, LOW ? 28 : 56, 1, true).translate(0, 1.36, 0), drumGlass(0.46, 2.26));
+    wall0.position.set(tx, 0, tz);
+    wall0.renderOrder = 3;
+    room.add(wall0);
+    pile.put(m.brass, lathe([[0.455, 0.47], [0.468, 0.474], [0.472, 0.49], [0.462, 0.505], [0.448, 0.508]], thick), [tx, 0, tz]);
+    pile.put(m.brass, lathe([[0.448, 2.215], [0.462, 2.218], [0.47, 2.232], [0.46, 2.25]], thick), [tx, 0, tz]);
     pile.put(m.old, lathe([[0.56, 0], [0.56, 0.06], [0.5, 0.12], [0.5, 0.33], [0.53, 0.36], [0.53, 0.42], [0.47, 0.5], [0.44, 0.46], [0, 0.46]], thick), [tx, 0, tz]);
     pile.put(m.old, lathe([[0, 2.2], [0.44, 2.2], [0.47, 2.17], [0.53, 2.26], [0.53, 2.33], [0.44, 2.43], [0.24, 2.53], [0.09, 2.57], [0.05, 2.7]], thick), [tx, 0, tz]);
     for (const y of [0.39, 2.295]) for (let k = 0; k < 12; k += 1) { const a = (k / 12) * TAU; pile.put(m.brass, new THREE.OctahedronGeometry(0.018), [tx + Math.sin(a) * 0.532, y, tz + Math.cos(a) * 0.532]); }
@@ -1822,13 +1871,24 @@ export function build(ctx) {
     pile.put(m.hose, loop(0.05, 0.009, 24), [tx + 0.32, 0.23, tz + 0.45], [0, 0.6, 0]);
     pile.put(m.brass, rod([[tx + 0.24, 0.23, tz + 0.4], [tx + 0.32, 0.23, tz + 0.46]], 0.012));
     // The cutting: a knuckled stem that forks and forks again.
-    const twig = (list, r, s) => pile.put(bone, growth(list, r, r, 0.35, 12, 5, s, 0.5), [tx, 0, tz]);
+    const young = copied(mats.coral);               // paler than the ship's own, the water's light coming through it
+    young.color.setRGB(2.5, 2.45, 2.3);
+    young.emissive = new THREE.Color('#0C2A20');
+    young.bumpScale = 3;
+    young.vertexColors = true;
+    light(young, 0.1);
+    const twig = (list, r, s) => { pile.put(young, growth(list, r * 1.35, r * 1.35, 0.6, 14, 8, s, list[0][1] < 0.45 ? 0.6 : 0), [tx, 0, tz]); const e = list.at(-1); pile.put(young, new THREE.SphereGeometry(r * 0.6, 8, 6), [tx + e[0], e[1] - r * 0.3, tz + e[2]], [0, s, 0], [1.1, 1.3, 1.1]); };
     twig([[0, 0.42, 0], [0.03, 0.72, 0.02], [-0.02, 1.0, 0.03], [0.02, 1.26, 0]], 0.062, 3);
     twig([[0.02, 0.75, 0.02], [0.13, 0.95, 0.06], [0.17, 1.2, 0.03], [0.24, 1.42, 0.05]], 0.036, 5);
     twig([[-0.01, 0.9, 0.03], [-0.12, 1.08, 0.0], [-0.17, 1.34, 0.05], [-0.14, 1.6, 0.08]], 0.034, 7);
     twig([[0.0, 1.18, 0], [0.06, 1.38, -0.05], [0.05, 1.6, -0.04], [0.1, 1.78, 0.0]], 0.03, 9);
     twig([[-0.01, 0.62, 0.02], [-0.1, 0.72, 0.1], [-0.2, 0.92, 0.12]], 0.028, 11);
     twig([[0.16, 1.16, 0.04], [0.12, 1.36, 0.12], [0.15, 1.52, 0.14]], 0.022, 13);
+    twig([[0.03, 0.5, -0.02], [0.14, 0.62, -0.1], [0.22, 0.84, -0.12], [0.2, 1.04, -0.14]], 0.03, 15);
+    twig([[-0.15, 1.2, 0.03], [-0.24, 1.34, -0.02], [-0.25, 1.5, 0.0]], 0.02, 17);
+    twig([[0.22, 1.34, 0.05], [0.28, 1.5, 0.0], [0.27, 1.66, 0.02]], 0.019, 19);
+    // Pebbles and a few shells it was brought home on.
+    for (let k = 0; k < (LOW ? 8 : 22); k += 1) { const [q, a] = [0.12 + 0.24 * hash(k * 3.1), k * 2.4]; pile.put(k % 4 ? young : m.clay, new THREE.SphereGeometry(0.018 + 0.026 * hash(k * 5.3), 8, 5), [tx + Math.cos(a) * q, 0.47, tz + Math.sin(a) * q], [0, a, 0], [1.3, 0.6, 1]); }
     bubbles.frustumCulled = false;
     room.add(bubbles);
     under.put(tx, tz, 1.7, 1.7);
@@ -1940,7 +2000,7 @@ export function build(ctx) {
       for (const s of [-1, 1]) pile.put(m.paper, draped(8, 1, (u, v) => { const q = s > 0 ? u : 1 - u; return [s * q * 0.13, 0.01 + 0.022 * Math.sin(Math.min(1, q * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * q), (v - 0.5) * -0.19]; }, (u, v) => [u, v], (u) => 0.55 + 0.5 * (s > 0 ? u : 1 - u)), [x + 0.13, y, z + 0.11], [0, 0.12, 0]);
       pile.put(m.leather, block(0.275, 0.009, 0.2, 0.003), [x + 0.13, y + 0.005, z + 0.11], [0, 0.12, 0]);
       const inkAt = [x + 0.2, y, z - 0.12];
-      store.put({ at: inkAt, high: 0.055, form: 8, stop: -1, dye: DYES.i, level: 0.5, label: named('INK, SECRET'), style: 6, seed: 0.4, dust: 0.3, turn: [0, -Math.PI / 2, 0], cell: [y, y + 0.4, -7.24, -6.3] });
+      store.put({ at: inkAt, high: 0.055, form: 8, stop: -1, dye: LIT.i, level: 0.5, label: named('INK, SECRET'), style: 6, seed: 0.4, dust: 0.3, turn: [0, -Math.PI / 2, 0], cell: [y, y + 0.4, -7.24, -6.3] });
       pile.put(m.paper, sheet(3, 12, (u, v) => { const q = (u - 0.5) * 2; const wide = v < 0.3 ? 0.0012 : 0.016 * Math.sin(Math.min(1, (v - 0.3) / 0.7 + 0.08) * Math.PI) ** 0.6; return [q * wide + 0.05 * v * v, v * 0.24, 0.006 * q * q - 0.05 * v]; }), [inkAt[0], y + 0.012, inkAt[2]], [0, 0.5, -0.12]);
       pile.put(m.clay, lathe([[0.02, 0], [0.024, 0.002], [0.026, 0.008], [0.036, 0.03], [0.041, 0.058], [0.0395, 0.0585], [0.034, 0.032], [0.02, 0.008], [0, 0.007]], 26, 0.0005), [x + 0.58, y, z + 0.1]);
       pile.put(m.clay, rod([[x + 0.617, y + 0.048, z + 0.1], [x + 0.64, y + 0.044, z + 0.1], [x + 0.638, y + 0.024, z + 0.1], [x + 0.612, y + 0.02, z + 0.1]], 0.0036, 10, 7));
