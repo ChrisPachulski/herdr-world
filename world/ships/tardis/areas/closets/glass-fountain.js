@@ -11,6 +11,7 @@
 import { THREE, heap } from './kit.js';
 import { TAU, turned, vine, cut, bare, ball } from './glass-cast.js';
 import { ROUND, HEART } from './glass-light.js';
+import { glimpse, GLIMPSE } from '../../self.js';
 const { cos, sin, PI, sqrt } = Math;
 
 const LIP = 0.855;                                    // the basin's
@@ -415,6 +416,10 @@ const TOP = `
   seen += G_WARM * heart * pow(max(dot(back, to), 0.0), 500.0) * 3.0 + sunTint * pow(max(dot(back, sunWay), 0.0), 900.0) * 26.0;
   float r0 = ${f1(BOWL.r + 0.006)} + mix(0.34, 0.60, bell) * 0.46;
   float foam = sheet * smoothstep(0.045, 0.0, abs(r - r0) - 0.022 * gNoise(vec3(c * 16.0, flow * 2.0))) * smoothstep(0.45, 0.8, gNoise(vec3(c * 70.0, flow * 5.0)));
+  // Whoever leans over it, shaken by its rings.
+  float mirrors = max(F, 0.16);
+  vec4 me = glimpsed(vShip, -lean * 0.16, 0.004);
+  seen = seen * (1.0 - mirrors * me.a) + me.rgb * mirrors;
   seen += foam * (vec3(0.10, 0.14, 0.16) * heart + 0.4 * sunny + 0.1 * bodyTint);
   gl_FragColor = vec4(seen, clamp(0.62 + 0.38 * F + 0.3 * foam + 0.2 * rim, 0.0, 1.0));
 `;
@@ -734,7 +739,11 @@ export function fountain(ctx, way, { iron, silver, gold }) {
   const bowl = blown([27, 0.6, 1.17, 1.40]);
   add(turned([[0.0, 1.165], [0.07, 1.168], [0.16, 1.188], [0.26, 1.245], [0.34, 1.325], [0.385, 1.41], [BOWL.r, 1.462], [BOWL.r + 0.003, BOWL.y], [BOWL.r - 0.006, BOWL.y + 0.003]], far(108, 48)), bowl, { order: 8 });
   add(turned([[0.0, 1.20], [0.12, 1.21], [0.24, 1.265], [0.33, 1.345], [0.372, 1.42], [BOWL.r - 0.006, BOWL.y + 0.003]], far(72, 36)), bowl, { order: 7 });
-  add(new THREE.CircleGeometry(LIP - 0.018, far(96, 48)).rotateX(-PI / 2), clear(TOP, { head: SURFACE, more: { transparent: true, premultipliedAlpha: true, depthWrite: false } }), { order: 5, at: [0, POOL, 0] });
+  const pool = add(new THREE.CircleGeometry(LIP - 0.018, far(96, 48)).rotateX(-PI / 2), null, { order: 5, at: [0, POOL, 0] });
+  const inShip = ctx.toRoom.clone().invert();
+  const [over, above] = [[0, POOL, ROUND.at], [0, HEART, ROUND.at]].map((p) => new THREE.Vector3(...p).applyMatrix4(inShip).toArray());
+  const own = glimpse(pool, { normal: [0, 1, 0], at: over, reach: 4, light: { sky: '#5A6478', side: '#343C4C', ground: '#5C7C84', lamps: [{ at: above, color: '#FFE6C2', power: 9 }] } });
+  pool.material = clear(TOP, { head: SURFACE + GLIMPSE, uniforms: own.uniforms, more: { transparent: true, premultipliedAlpha: true, depthWrite: false } });
   add(new THREE.CircleGeometry(BOWL.r - 0.008, far(64, 32)).rotateX(-PI / 2), clear(BOWLTOP, { more: { transparent: true, premultipliedAlpha: true, depthWrite: false } }), { order: 9, at: [0, BOWL.y - 0.004, 0] });
 
   ///////////////
