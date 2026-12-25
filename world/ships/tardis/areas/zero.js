@@ -17,7 +17,6 @@ import { shine, shineOn } from '../self.js';
 import { TAU, heap, gallifreyan } from '../kit.js';
 import { LEVEL, ZERO, AREAS, BEDROOM, tollAt, ARCH } from '../plan.js';
 import { outline, standing } from './corridors.js';
-import { behindDoors } from './shut.js';
 import { stock } from '../books.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
 import { heavenly } from './closets/starry.js';
@@ -440,8 +439,8 @@ function floors(room, mats) {
   const whole = new THREE.CircleGeometry(R, 72).rotateX(-Math.PI / 2);
   whole.setAttribute('uv1', whole.attributes.uv.clone());
   light.channel = 1;
+  lie(whole, mats.stone, 0.002);
   lie(disc, mats.inlay, 0.005);
-  return lie(whole, mats.stone, 0.002);
 }
 
 // The polish on the flags: each lit roundel mirrored in them where the eye would see it, drawn out
@@ -2020,7 +2019,7 @@ export function build({ scene, zones }) {
   const stands = {};
   const wall = drum(room, mats.plaster);
   roundels(pile, mats);
-  const ground = floors(room, mats);
+  floors(room, mats);
   const eye = dome(room, pile, mats);
   window_(room, pile, mats);
   bedside(room, pile, mats);
@@ -2103,7 +2102,7 @@ export function build({ scene, zones }) {
   if (!LOW) furnish(scene, stands, mats);
   // Whoever walks here is in the polish of the flags, broken by their wear.
   shineOn(room, [mats.stone, mats.inlay], { level: LEVEL + 0.004, strong: 0.42, edge: 0.7, soft: 0.024, broken: 0.6, grain: 0.05, reach: 3, light: LAMPLIT });
-  return { now, eye, leaves, open: 0, draw: behindDoors(room, [ground, room.getObjectByName('tardis-zero-sheen'), ...leaves], standing([CX, LEVEL, CZ + R - 0.27], [0, -1]), ZERO.door + 1.2, ARCH.tall + 0.4), lift: 0, ...zero, sky, base: sky.color.clone(), shell: [mats.plaster, mats.dome, mats.stone, mats.inlay].map((material) => ({ material, colour: material.color.clone(), shine: material.lightMapIntensity })) };
+  return { now, eye, leaves, open: 0, lift: 0, ...zero, sky, base: sky.color.clone(), shell: [mats.plaster, mats.dome, mats.stone, mats.inlay].map((material) => ({ material, colour: material.color.clone(), shine: material.lightMapIntensity })) };
 }
 
 // The oculus turns, the field breathes, the things in it drift and turn, and the doors slide
@@ -2157,7 +2156,6 @@ export function idle(t, parts, drive = {}) {
   parts.last = t;
   parts.open = near ? Math.min(1, parts.open + step * 1.6) : Math.max(0, parts.open - step);
   slide(parts.leaves, parts.open);
-  parts.draw(!feet || parts.open > 0 || Math.hypot(feet.x - CX, feet.z - CZ) < R);
 }
 
 // A touch on the ring lifts everything in the field a little higher for a while.

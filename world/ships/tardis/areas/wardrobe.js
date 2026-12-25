@@ -974,6 +974,30 @@ function mirror(width, shape, light, reach = 14) {
     if (camera.viewport !== undefined) renderer.state.viewport(camera.viewport);
     glass.visible = true;
   };
+  // Every material is made anew for what is drawn into a target, and to make them all in the first frame that shows
+  // the glass holds it up most of a second. ahead() has them made before, for some 2 ms at each call, of all that is in
+  // `room` and all else in sight; and it looks again now and then for what has come since.
+  const queue = [];
+  const known = new WeakSet();
+  let rest = 0;
+  glass.ahead = (room, renderer, scene) => {
+    if (!queue.length) {
+      if ((rest -= 1) > 0) return;
+      rest = 60;
+      const take = (o) => { if (o.material && o !== glass && !known.has(o)) { known.add(o); queue.push(o); } };
+      room.traverse(take);
+      scene.traverseVisible(take);
+      if (!queue.length) return;
+    }
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    const start = performance.now();
+    while (queue.length && performance.now() - start < 2) {
+      const mesh = queue.pop();
+      renderer.compile({ traverse: (act) => act(mesh), traverseVisible() {} }, virtual, scene);
+    }
+    renderer.setRenderTarget(before);
+  };
   return glass;
 }
 
@@ -3367,7 +3391,7 @@ export function build({ scene, zones, mats: kit }) {
   const galleryArcs = bays([[scarf + 0.24 - TAU, LADDER - 0.12], [LADDER + 0.12, scarf - 0.24]], 0.05, [...PILASTERS, ...MIDPIERS]);
   if (!LOW) furnish(scene, room, stands, mats, { front, groundArcs, galleryArcs, outfits: rail, form, hats });
   if (!LOW) pictures(scene, room, pilasterMat, (material) => worn(material, { grime: 0.25, relief: 0.3, low: 0 }));
-  return { leaves, open: 0, draw: behindDoors(room, [ground, ...leaves.map(({ hinge }) => hinge)], standing([CX + R - 0.4, LEVEL, CZ], [-1, 0]), WARDROBE.door + 1.2, ARCH.tall + 0.4), mirror: mirrorGlass, outfits: rail, figure: fig, wearing: null, tried: {}, lamps: lit.map((lamp) => ({ lamp, base: lamp.color.clone(), full: lamp.intensity })) };
+  return { leaves, open: 0, draw: behindDoors(room, [ground, ...leaves.map(({ hinge }) => hinge)], standing([CX + R - 0.4, LEVEL, CZ], [-1, 0]), WARDROBE.door + 1.2, ARCH.tall + 0.4, (renderer, inSight) => mirrorGlass.children[0].ahead(room, renderer, inSight)), mirror: mirrorGlass, outfits: rail, figure: fig, wearing: null, tried: {}, lamps: lit.map((lamp) => ({ lamp, base: lamp.color.clone(), full: lamp.intensity })) };
 }
 
 // The doors open as the owner comes near them on the ground floor, and shut behind them. The
