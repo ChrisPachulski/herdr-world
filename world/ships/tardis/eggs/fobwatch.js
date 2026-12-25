@@ -142,7 +142,7 @@ function make(f) {
   const enamel = canvasTex(1024, 1024, (pen, w) => {
     const c = w / 2;
     const deep = pen.createRadialGradient(c, c, 0, c, c, c);
-    for (const [at, ink] of [[0, '#1C2450'], [0.55, '#0E1434'], [0.74, '#0A0E26'], [0.75, '#CFC8B8'], [0.985, '#E6E0D0'], [1, '#6A6050']]) deep.addColorStop(at, ink);
+    for (const [at, ink] of [[0, '#1C2450'], [0.55, '#0E1434'], [0.74, '#0A0E26'], [0.75, '#9C958A'], [0.985, '#B4AC9C'], [1, '#5A5244']]) deep.addColorStop(at, ink);
     pen.fillStyle = deep;
     pen.fillRect(0, 0, w, w);
     pen.strokeStyle = 'rgba(120,140,220,0.16)';
@@ -207,6 +207,16 @@ function make(f) {
   f.put(turned(mm([[0, 3.2], [14, 2.75], [21.4, 1.3], [23.2, 0.15]]), shell), inside, [-HINGE[0], 0, 0], [0, 0, 0], lid);
   f.put(slab(5 * MM, 1.1 * MM, 1.6 * MM, { round: 0.5 * MM }).rotateY(Math.PI / 2), rubbed, [-HINGE[0] + 25.3 * MM, 0.5 * MM, 0], [0, 0, 0], lid);
 
+  // Within the back, as a watchmaker leaves them, who mended it and when.
+  const scratched = f.finish({ ink: '#E4E1DA', rough: 0.2, metal: 1, worn: 0.45, dirt: '#1E1610', height: heightTex(512, 512, (pen, w) => {
+    pen.fillStyle = '#2A2A2A';
+    pen.textAlign = 'center';
+    pen.font = 'italic 600 34px Georgia, serif';
+    ['cleaned  J.S.  1913', 'cleaned  J.S.  1913', 'cleaned  J.S.  1913', 'please stop opening it'].forEach((words, k) => { pen.save(); pen.translate(w / 2 + 8 * Math.sin(k * 2), w * (0.36 + k * 0.1)); pen.rotate(0.05 * Math.sin(k * 3 + 1)); pen.fillText(words, 0, 0); pen.restore(); });
+    pen.strokeStyle = '#4A4A4A';
+    pen.lineWidth = 2;
+    for (const r of [0.47, 0.455]) { pen.beginPath(); pen.arc(w / 2, w / 2, w * r, 0, TAU); pen.stroke(); }
+  }), deep: 0.00025 });
   // The back, on a hinge of its own, and the movement under it: three trains of wheels, jewels, and a
   // balance that beats as two hearts do.
   const back = new THREE.Group();
@@ -214,7 +224,7 @@ function make(f) {
   f.body.add(back);
   f.part('back', back);
   f.put(turned(mm([[0, -4.1], [9, -3.9], [18, -3.0], [23, -1.4], [24.6, -0.4], [24.6, 0, 1], [23.4, 0, 1]]), shell), turnedBack, [-BEHIND[0], 0, 0], [0, 0, 0], back);
-  f.put(turned(mm([[23.4, 0], [22.6, -0.7], [17.6, -2.2], [9, -3.1], [0, -3.3]]), shell), rubbed, [-BEHIND[0], 0, 0], [0, 0, 0], back);
+  f.put(turned(mm([[23.4, 0], [22.6, -0.7], [17.6, -2.2], [9, -3.1], [0, -3.3]]), shell), scratched, [-BEHIND[0], 0, 0], [0, 0, 0], back);
   f.put(slab(6 * MM, 0.9 * MM, 1.4 * MM, { round: 0.4 * MM }).rotateY(Math.PI / 2), rubbed, [-BEHIND[0] + 25 * MM, -0.4 * MM, 0], [0, 0, 0], back);
   const striped = heightTex(512, 512, (pen, w) => {
     for (let k = -8; k < 24; k += 1) {
@@ -229,7 +239,7 @@ function make(f) {
       pen.restore();
     }
   });
-  f.put(new THREE.CircleGeometry(22 * MM, 56).rotateX(Math.PI / 2), f.finish({ ink: '#DCD0AC', rough: 0.26, metal: 1, worn: 0.12, height: striped, deep: 0.0005 }), [0, 4.3 * MM, 0]);
+  f.put(new THREE.CircleGeometry(22 * MM, 56).rotateX(Math.PI / 2), f.finish({ ink: '#E8D9AE', rough: 0.3, metal: 0.5, worn: 0.1, height: striped, deep: 0.0006 }), [0, 4.3 * MM, 0]);
   const movement = new THREE.Group();
   f.body.add(movement);
   const works = [[-6.4, 5.6, 8.6, 30, 3.3, 1], [6.4, 8.4, 5.4, 22, 3.0, -1.6], [11.6, -1.2, 5.8, 24, 3.4, 1.48], [1.2, -3.0, 4.0, 18, 2.9, -2.2]].map(([x, z, r, teeth, y, pace]) => {
@@ -519,12 +529,12 @@ function every(f, dt) {
   const spin = f.want ? 0.25 + f.wind : 0.02;
   f.rings.forEach((ring, i) => {
     ring.rotation.y += dt * spin * [1, -1.7, 2.6][i] * (kind(f) === 'watch' ? 0 : 1);
-    burn(ring.material, GOLD, 1.15 * awake + 1.4 * knock * (1 - i * 0.25));
+    burn(ring.material, GOLD, 0.85 * awake + 1.4 * knock * (1 - i * 0.25));
   });
   const flicker = 0.88 + 0.12 * Math.sin(t * 7.3) * Math.sin(t * 3.1);
   burn(f.inside, GOLD, (2.3 * awake + 1.5 * knock) * flicker * clamp(f.open));
   const tint = kind(f) === 'knocks' ? '#FF7A3C' : kind(f) === 'home' ? '#FF9A4A' : GOLD;
-  f.light.set(clamp(f.open) * (0.13 * awake * flicker + 0.22 * knock), 0.11 + 0.06 * awake, tint);
+  f.light.set(clamp(f.open) * (0.1 * awake * flicker + 0.2 * knock), 0.11 + 0.06 * awake, tint);
   f.rising.set({ bright: clamp(f.open) * (0.95 * awake + knock), rise: 0.05 + 0.05 * f.pulse, gather: f.gather ?? 0, tint });
   // Shut and lying there, now and then a thread of gold at its edge, as if something within turned over.
   const sleep = f.k < 0.05 && !f.want ? Math.max(0, Math.sin(t * 0.42 + 1) - 0.93) * 14 : 0;
