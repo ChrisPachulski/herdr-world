@@ -196,8 +196,11 @@ void main() {
   vec3 f = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
   float lit = clamp((dot(N, normalize(KEY)) + uSoft) / (1.0 + uSoft), 0.0, 1.0);
   vec3 falls = uKey * lit * 1.15 + uAir * (0.42 + 0.4 * N.y) + uKey * vec3(1.0, 0.7, 0.4) * clamp(dot(N, vec3(0.85, 0.16, 0.42)), 0.0, 1.0) * 0.22;
-  vec3 color = ink * (1.0 - metal) * (1.0 - f) * falls * shade;
-  vec3 seen = around(R, rough) * f * shade;
+  // Held up, the light falls in a pool a little up and to the left of the middle, and dims from there.
+  float pool = mix(1.0, 1.28 - 1.5 * length(vPosV.xy / max(-vPosV.z, 0.01) - vec2(-0.07, 0.08)), uHand);
+  pool = max(pool, 0.45);
+  vec3 color = ink * (1.0 - metal) * (1.0 - f) * falls * shade * pool;
+  vec3 seen = around(R, rough) * f * shade * mix(1.0, pool, 0.5) * mix(1.0 - 0.5 * metal, 1.0, uHand);
   #ifdef GLASSY
   // Clear: only what its faces throw back, and its own faint tint.
   float edge = pow(1.0 - nv, 3.0);
@@ -207,6 +210,8 @@ void main() {
   #endif
   color += seen;
   if (uCoat > 0.0) color = color * (1.0 - 0.12 * uCoat) + around(R, 0.05 + 0.12 * uWorn * cloud) * uCoat * (0.04 + 0.96 * pow(1.0 - nv, 5.0));
+  // A cool light behind it, that draws its edges.
+  color += vec3(0.62, 0.74, 1.0) * uHand * pow(1.0 - nv, 3.0) * smoothstep(0.0, 0.7, dot(N, normalize(vec3(0.75, 0.45, -0.5)))) * (0.25 + 0.75 * (1.0 - rough)) * 0.9;
   // The glint that gives it away, and the light it takes when it is pointed at.
   float gloss = 1.0 - rough;
   color += (uKey + 0.25) * exp(-pow((dot(R, normalize(vec3(0.8, 0.5, 0.3))) - uSweep) * 7.0, 2.0)) * (0.08 + 1.5 * gloss * gloss);
@@ -288,7 +293,7 @@ export function halo(look, color = '#FFC860', size = 0.1) {
   const material = new THREE.ShaderMaterial({
     name: 'tardis-find-halo',
     vertexShader: `uniform float uFront; uniform float uSize; varying vec2 vAt;
-void main() { vAt = position.xy; vec4 p = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); p.xy += position.xy * uSize; p.z += uSize * 0.12; gl_Position = projectionMatrix * p; ${FRONT} }`,
+void main() { vAt = position.xy; vec4 p = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); p.xy += position.xy * uSize; gl_Position = projectionMatrix * p; vec4 q = projectionMatrix * (p + vec4(0.0, 0.0, min(uSize * 0.55, -p.z * 0.8), 0.0)); gl_Position.z = q.z / q.w * gl_Position.w; ${FRONT} }`,
     fragmentShader: `uniform vec3 uColor; uniform float uBright; varying vec2 vAt;
 void main() { float r = length(vAt) * 2.0; float g = exp(-r * r * 5.0) * 0.75 + exp(-r * r * 60.0); g *= smoothstep(1.0, 0.7, r); gl_FragColor = vec4(uColor * uBright * g, 0.0);
 #include <colorspace_fragment>

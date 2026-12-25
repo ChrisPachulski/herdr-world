@@ -370,13 +370,15 @@ function sway(f, dt) {
     f.before.forEach((p, i) => p.copy(f.links[i]));
     f.laid = false;
   }
-  down.set(0, -9.8, 0);
+  // Down is down the view, so that it hangs below the watch however steeply one looks at the hand.
+  if (f.drive?.view) down.setFromMatrixColumn(f.drive.view.matrixWorld, 1).multiplyScalar(-9.8);
+  else down.set(0, -9.8, 0);
   const steps = Math.max(1, Math.min(6, Math.round(dt * 240)));
   const h = Math.min(dt, 0.05) / steps;
   for (let s = 0; s < steps; s += 1) {
     for (let i = 1; i <= LINKS; i += 1) {
       const p = f.links[i];
-      a.copy(p).sub(f.before[i]).multiplyScalar(0.985);
+      a.copy(p).sub(f.before[i]).multiplyScalar(0.985).clampLength(0, 1.6 * h);   // never flung about by the hand
       f.before[i].copy(p);
       p.add(a).addScaledVector(down, h * h);
     }

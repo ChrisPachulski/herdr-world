@@ -356,7 +356,7 @@ export default {
       stain(w * 0.8, h * 0.82, 170, 'rgba(60,34,20,0.7)');
       stain(w * 0.2, h * 0.95, 260, 'rgba(90,60,40,0.5)');
     });
-    const leather = f.finish({ ink: '#7A4A28', map: print, rough: 0.5, worn: 0.9, dirt: '#2A1408', height: cut, deep: 0.001, side: THREE.DoubleSide });
+    const leather = f.finish({ ink: '#7A4A28', map: print, rough: 0.44, coat: 0.3, worn: 0.8, dirt: '#2A1408', height: cut, deep: 0.0014, side: THREE.DoubleSide });
     Object.assign(o, { waiting: new Set(), drawing: null, drawn: 1, wide: false, was: 0, pages: pagesOf(f) });
     o.b = book(f, { w: W, h: H, thick: THICK, face: leather, pages: o.pages, size: SIZE, ink: '#E6D9BC', page: (i, pen, w, h) => draw(f, i, pen, w, h) });
     f.part('cover', o.b.board);
@@ -412,6 +412,8 @@ export default {
     const k = clamp(o.b.open);
     // What lies loose in it, and the seals, are where the pages now are.
     o.loose.position.y = 0.0024 + o.b.high * 0.5;
+    o.loose.scale.y = clamp((o.b.high - 0.0015) / 0.008, 0.001, 1);
+    o.loose.visible = o.b.high > 0.002;             // on the last page nothing is left for it to lie in
     if (!f.tracks.has('stamp')) { o.seals.right.position.y = o.sealed.right = o.b.high + 0.0004; o.seals.left.position.y = o.sealed.left = o.b.T / 2 - 0.0024 - (THICK - o.b.high) - 0.0004; }
     o.last.position.y = o.b.high + 0.0009;
     f.hold.at = [-(W / 2) * k, 0.016, 0];
