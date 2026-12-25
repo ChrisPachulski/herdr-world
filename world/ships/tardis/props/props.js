@@ -40,7 +40,7 @@ export const PROPS = {
   palm: { file: 'palm.glb', triangles: 3500, bytes: 700000, turn: 0 },
   bench: { file: 'bench.glb', triangles: 3000, bytes: 500000, turn: 0 },
   // The wardrobe's clothes, each with its front to +z. Hung from the rails, their origin at the
-  // rail inside the hanger's hook (`hung`): four plain cloths the room dyes (`dyed`), and four in
+  // rail inside the hanger's hook (`hung`): four plain cloths the room dyes (`dyed`), and ten in
   // their own colours. Then the long coat on the dress form, the hat stand, and the outfits on
   // the rail by the mirror, which the figure in the mirror wears too, standing on their feet.
   tailcoat: { file: 'tailcoat.glb', triangles: 600, bytes: 200000, turn: 0, hung: true, dyed: true },
@@ -51,6 +51,12 @@ export const PROPS = {
   brocade: { file: 'brocade.glb', triangles: 600, bytes: 250000, turn: 0, hung: true },
   hussar: { file: 'hussar.glb', triangles: 600, bytes: 200000, turn: 0, hung: true },
   smoking: { file: 'smoking.glb', triangles: 600, bytes: 200000, turn: 0, hung: true },
+  navygold: { file: 'navygold.glb', triangles: 600, bytes: 250000, turn: 0, hung: true },
+  lace: { file: 'lace.glb', triangles: 1050, bytes: 350000, turn: 0, hung: true },
+  claret: { file: 'claret.glb', triangles: 600, bytes: 250000, turn: 0, hung: true },
+  paisley: { file: 'paisley.glb', triangles: 600, bytes: 300000, turn: 0, hung: true },
+  greengold: { file: 'greengold.glb', triangles: 600, bytes: 250000, turn: 0, hung: true },
+  tweed: { file: 'tweed.glb', triangles: 600, bytes: 350000, turn: 0, hung: true },
   form: { file: 'form.glb', triangles: 5000, bytes: 700000, turn: 0 },
   hatstand: { file: 'hatstand.glb', triangles: 4000, bytes: 700000, turn: 0 },
   'fit-pinstripe': { file: 'fit-pinstripe.glb', triangles: 3000, bytes: 600000, turn: 0 },
