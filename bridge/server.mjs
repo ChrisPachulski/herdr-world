@@ -1831,15 +1831,17 @@ function saidOf(kept, now = Date.now()) {
     .map(([space, said]) => [space, onMap(said) ? { world: said, at: 0 } : { world: said?.world, at: said?.at }])
     .filter(([, { world, at }]) => (world === null || onMap(world)) && Number.isFinite(at) && at < now + 86400000));
 }
-const saidIn = (file) => saidOf(existsSync(file) ? readJsonOr(file, null) : null);
+function saidIn(file) {
+  return saidOf(existsSync(file) ? readJsonOr(file, null) : null);
+}
 
 // The worlds kept as spaces' own planets, space -> world. Two machines can give one world to two
 // spaces before either hears of the other: the later has it, and the other its first planet.
-const worldsOf = (said) => {
+function worldsOf(said) {
   const taken = new Set();
   const newest = Object.entries(said).filter(([, { world }]) => world !== null).sort(([a, x], [b, y]) => y.at - x.at || (a < b ? -1 : 1));
   return Object.fromEntries(newest.filter(([, { world }]) => !taken.has(world) && taken.add(world)).map(([space, { world }]) => [space, world]));
-};
+}
 export function readWorlds(file) {
   return worldsOf(saidIn(file));
 }
