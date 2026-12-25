@@ -94,7 +94,7 @@ test('the hand-built pieces stand until the models are read, and then give way t
 test('the clothes on the rails, the dress form, the hat stand and the outfits give way to their models, and the figure in the mirror wears them', () => {
   const coats = [];
   scene.traverse((child) => child.name === 'wardrobe-coats' && coats.push(child));
-  assert.equal(coats.length, 8, 'one mesh for each cut');
+  assert.equal(coats.length, 14, 'one mesh for each cut');
   assert.ok(coats.reduce((sum, mesh) => sum + mesh.count, 0) > 200, 'the rails are full');
   let old = 0;
   scene.traverse((child) => { if (child.name === 'tardis-wardrobe-front-row' || child.name === 'standin') old += 1; });
