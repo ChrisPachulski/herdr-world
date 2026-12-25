@@ -493,7 +493,7 @@ function drawWords(pen, w, h) {
 // is left over in front, each thing's round foot clear of its neighbours'. "KEPT" are the things that are
 // not bottles, [which shelf, what, how far along it, how far out, how much room it takes].
 const KEPT = [
-  [16, 'babies', 0.3, 0.17, 0.062], [21, 'gap', 0.62, 0.215, 0.05], [22, 'mortar', 0.72, 0.19, 0.068], [26, 'ampoules', 0.5, 0.215, 0.11], [27, 'eyes', 0.24, 0.17, 0.056], [31, 'weights', 0.26, 0.2, 0.082], [28, 'box', 0.68, 0.17, 0.105],
+  [31, 'babies', 0.28, 0.205, 0.062], [30, 'cracked', 0.3, 0.215, 0.05], [21, 'gap', 0.62, 0.215, 0.05], [22, 'mortar', 0.72, 0.19, 0.068], [26, 'ampoules', 0.5, 0.215, 0.11], [27, 'eyes', 0.24, 0.17, 0.056], [16, 'weights', 0.3, 0.2, 0.082], [28, 'box', 0.68, 0.17, 0.105],
   [32, 'tubes', 0.62, 0.21, 0.1], [36, 'banana', 0.5, 0.215, 0.09], [25, 'pills', 0.7, 0.215, 0.07], [30, 'twine', 0.75, 0.2, 0.05], [37, 'fallen', 0.4, 0.2, 0.09], [23, 'scales', 0.35, 0.18, 0.1], [35, 'duck', 0.2, 0.22, 0.04], [17, 'books', 0.5, 0.2, 0.1],
   [6, 'gap', 0.4, 0.215, 0.05], [7, 'celery', 0.66, 0.18, 0.05], [5, 'mortar', 0.3, 0.19, 0.068], [8, 'ampoules', 0.4, 0.215, 0.11], [11, 'pills', 0.6, 0.215, 0.07], [12, 'twine', 0.3, 0.21, 0.05], [2, 'weights', 0.62, 0.21, 0.082], [0, 'books', 0.5, 0.2, 0.1], [9, 'tubes', 0.35, 0.21, 0.1], [38, 'watch', 0.62, 0.22, 0.05], [33, 'bell', 0.4, 0.215, 0.05],
 ];
@@ -1333,6 +1333,10 @@ export function build(ctx) {
     } else if (what === 'bell') {
       put(shelfBrass, lathe([[0.03, 0], [0.032, 0.002], [0.026, 0.012], [0.019, 0.03], [0.015, 0.042], [0.006, 0.046], [0, 0.047]], 22), [x, y, z]);
       put(shelfWood, lathe([[0.004, 0], [0.008, 0.006], [0.0055, 0.014], [0.0085, 0.032], [0.005, 0.044], [0, 0.046]], 12), [x, y + 0.046, z]);
+    } else if (what === 'cracked') {
+      // One that cracked and was put back, a card before it.
+      store.put({ at: [x, y + 0.0005, z], high: 0.17, form: 6, stop: 0, stuff: 0, dye: DYES.t, level: 0.3, cell, cracked: 1, glass: '#F6FCF8', seed: 0.62, dust: 0.5, top: '#7A5230', turn: [0, 0.05, 0] });
+      put(signs, card(15, 0.05, 0.037), [x + 0.046, y + 0.0175, z - 0.052], [-0.3, Math.PI / 2 + 0.25, 0, 'YXZ']);
     } else if (what === 'fallen') {
       // One lies where it fell, its cork beside it, and what was in it has dried down the board.
       store.put({ at: [x + 0.012, y + 0.031, z + 0.07], high: 0.13, form: 6, stop: -1, stuff: 0, dye: DYES.g, level: 0.02, cell, turn: [-Math.PI / 2, 0.24, 0], seed: 0.77, label: named('LUCK'), style: 2 });
