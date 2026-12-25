@@ -138,7 +138,7 @@ vec3 around(vec3 d, float r) {
     vec2 q = vec2(dot(d, x), dot(d, cross(at, x))) / max(dot(d, at), 0.001);
     bars = 1.0 - 0.75 * (1.0 - r / 0.35) * max(smoothstep(0.035, 0.015, abs(q.x)), smoothstep(0.035, 0.015, abs(q.y - 0.08)));
   }
-  c += uKey * pane(d, at, 0.32, 0.5, blur) * bars * mix(4.6, 1.1, sqrt(r));
+  c += uKey * pane(d, at, 0.32, 0.5, blur) * bars * mix(4.6, 1.1, sqrt(r)) * mix(0.3, 1.0, uHand);   // full only in the hand: lying, it would burn a small thing white
   c += uKey * vec3(1.0, 0.72, 0.42) * pane(d, normalize(vec3(0.85, 0.16, 0.42)), 0.1, 0.34, blur * 0.8) * mix(1.9, 0.35, sqrt(r));
   c += uAir * vec3(0.7, 0.85, 1.15) * pane(d, normalize(vec3(0.3, 0.45, -0.85)), 0.6, 0.3, blur) * mix(1.6, 0.5, r);
   return c;

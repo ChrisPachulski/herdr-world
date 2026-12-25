@@ -4,13 +4,16 @@
 // its great copper under the well, a range of coppers over their fires, stone troughs, and a drum as big
 // as a room at the far end. laundry-light.js lights it, laundry-cloth.js lets its washing hang,
 // laundry-shapes.js has its shapes and skins.
-import { THREE, std, basic, canvasTex, shell, shadows, tiling, panel, vista, scatter, FLOOR_UP } from './kit.js';
+import { THREE, std, basic, canvasTex, shell, shadows, tiling, panel, scatter, FLOOR_UP } from './kit.js';
 import { roundel } from '../../kit.js';
 import { loadProp, placed } from '../../props/props.js';
 import { washLight, selfSeen, steamBank, steam, WELL, HALL, AISLES, BAYS, SHAFTS, LANDING, GALLERY, COPPER, ROSE, RINGS, BARS, PANES, FIRES } from './laundry-light.js';
+import { morningView } from './laundry-morning.js';
+import { clock } from './orbits.js';
+import { pockets, stains } from './laundry-pockets.js';
 import { CLOTH, cloth, clothes, scarf, sheet, thrown, garment, legs, sock, longScarf } from './laundry-cloth.js';
 import {
-  TAU, V, surface, sweep, lathe, facing, cut, rounded, block, outline, soften, seenHeap, standing, blotch, PRINT, print, prints, morning, grain, sandstone, bricks, weave, suds, embers,
+  TAU, V, surface, sweep, lathe, facing, cut, rounded, block, outline, soften, seenHeap, standing, blotch, PRINT, print, prints, grain, sandstone, bricks, weave, suds, embers,
   leaning, COURSE, glazedBrick, herring, FLAG, flags, encaustic, patina, chequer,
 } from './laundry-shapes.js';
 
@@ -332,6 +335,7 @@ export function build(ctx) {
   // The rose window
   ///////////////
 
+  let dawn;                                                                    // the view from it, whose suns go round
   function rose() {
     const round = (line) => new THREE.LatheGeometry(line.map(([r, y]) => new THREE.Vector2(r, y)), plain ? 32 : 44).rotateX(Math.PI / 2);
     const c = [ROSE.x, ROSE.y, WELL.z1];
@@ -353,7 +357,8 @@ export function build(ctx) {
       mesh.position.set(c[0] + x, c[1] + y, c[2] - 0.06);
       room.add(mesh);
     }
-    const view = vista(1, 1, canvasTex(1280, 960, (pen, w, h) => { pen.scale(1.25, 1.25); morning(pen, w / 1.25, h / 1.25); }), { beyond: 9, size: [15.5, 11.6], at: [1.1, -0.35] });
+    dawn = morningView({ beyond: 9, size: [15.5, 11.6], at: [1.1, -0.35] });
+    const view = dawn.mesh;
     view.geometry = new THREE.CircleGeometry(ROSE.r + 0.02, 48);
     view.position.set(c[0], c[1], c[2] - 0.12);
     view.material.uniforms.tint.value.multiplyScalar(1.12);
@@ -481,18 +486,18 @@ export function build(ctx) {
   // neck that rises past the landing and leans away to the main below the window.
   function greatCopper() {
     const s = standing(pile, [COPPER.x, D, COPPER.z]);
-    const drum = lathe([[COPPER.r, 0], [COPPER.r, 0.98]], 48);
+    const drum = lathe([[COPPER.r, 0], [COPPER.r, 0.98]], 40);
     for (let i = 0; i < drum.attributes.uv.count; i += 1) drum.attributes.uv.setXY(i, drum.attributes.uv.getX(i) * TAU * COPPER.r, drum.attributes.position.getY(i));
     s(brick, drum);
-    s(stone, lathe([[COPPER.r + 0.1, 0], [COPPER.r + 0.1, 0.07], [COPPER.r, 0.12]], 48));
-    s(stone, lathe([[COPPER.r, 0.94], [COPPER.r + 0.06, 0.96], [COPPER.r + 0.07, 1.04], [COPPER.r + 0.02, 1.08], [0.86, 1.1]], 48));
-    s(iron, lathe([[COPPER.r + 0.012, 0.5], [COPPER.r + 0.012, 0.57]], 48));
+    s(stone, lathe([[COPPER.r + 0.1, 0], [COPPER.r + 0.1, 0.07], [COPPER.r, 0.12]], 40));
+    s(stone, lathe([[COPPER.r, 0.94], [COPPER.r + 0.06, 0.96], [COPPER.r + 0.07, 1.04], [COPPER.r + 0.02, 1.08], [0.86, 1.1]], 40));
+    s(iron, lathe([[COPPER.r + 0.012, 0.5], [COPPER.r + 0.012, 0.57]], 40));
     const belly = [[0.86, 1.06], [0.93, 1.3], [0.98, 1.7], [0.98, 2.05], [0.94, 2.4], [0.88, 2.58], [0.93, 2.61], [0.93, 2.67], [0.86, 2.7], [0.78, 2.86], [0.62, 3.06], [0.44, 3.22], [0.31, 3.4], [0.255, 3.65]];
-    const skinned = lathe(belly, 48);
+    const skinned = lathe(belly, 40);
     s(copper, skinned);
-    for (const [y, r, h] of [[1.2, 0.915, 0.07], [2.52, 0.915, 0.05]]) s(brass, lathe([[r - 0.01, y - h / 2], [r + 0.02, y - h / 2 + 0.008], [r + 0.02, y + h / 2 - 0.008], [r - 0.012, y + h / 2]], 48));
+    for (const [y, r, h] of [[1.2, 0.915, 0.07], [2.52, 0.915, 0.05]]) s(brass, lathe([[r - 0.01, y - h / 2], [r + 0.02, y - h / 2 + 0.008], [r + 0.02, y + h / 2 - 0.008], [r - 0.012, y + h / 2]], 40));
     if (!plain) { rivets(s, brass, 1.2, 0.937, 28); rivets(s, brass, 2.64, 0.93, 28, 0.02); }
-    s(copper, lathe([[0.99, 1.74], [0.99, 1.82]], 48));
+    s(copper, lathe([[0.99, 1.74], [0.99, 1.82]], 40));
     for (let k = 0; k < 6; k += 1) {                                         // its plates lap one another
       const a = (k / 6) * TAU + 0.2;
       s(copper, sweep([1.24, 1.5, 1.8, 2.1, 2.4, 2.5].map((y) => { const r = y < 1.7 ? 0.93 + ((y - 1.3) / 0.4) * 0.05 : y < 2.05 ? 0.982 : 0.98 - ((y - 2.05) / 0.35) * 0.042; return [Math.sin(a) * r, y, Math.cos(a) * r]; }), 0.011, { sides: 5 }));
@@ -796,21 +801,7 @@ export function build(ctx) {
     // A paper bag of sweets, left open.
     c(printed, bag(0.11, 0.15, 0.07), [-0.32, y, 0.16], [0, 0.4, 0]);
     for (let k = 0; k < 7; k += 1) c([canvasRed, amber, leaf, blue][k % 4], new THREE.OctahedronGeometry(0.015, 0), [-0.32 + (scatter(k) - 0.5) * 0.06, y + 0.135 + 0.014 * scatter(k + 3), 0.16 + (scatter(k + 6) - 0.5) * 0.04], [k, k, 0], [1.4, 0.9, 1]);
-    for (const [up, n] of [[1.52, 0], [1.94, 1]]) {
-      const shelf = standing(pile, [HALL.x1 - 0.14, D + up, -7.17], -Math.PI / 2);
-      shelf(dark, block(1.86, 0.032, 0.27, 0.008));
-      for (const x of [-0.75, 0.75]) shelf(iron, sweep([[x, -0.24, -0.13], [x, -0.14, -0.09], [x, -0.05, 0.01], [x, -0.018, 0.1]], 0.011));
-      let x = -0.88;
-      const items = n ? ['l', 4, 5, 'l', 2, 3, 0] : [1, 0, 11, 2, 3, 10, 5, 4, 0, 12];
-      items.forEach((what, i) => {
-        const seed = i * 3 + n * 11;
-        if (what === 'l') { stack(shelf, x + 0.2, 0.016, 0, [['butter', 'white', 'indigo'], ['white', 'tartan', 'sage']][i ? 1 : 0], 0.36, 0.22); x += 0.42; return; }
-        if (what > 9) { const r = 0.058 + 0.012 * scatter(seed); jar(shelf, x + r, 0.016, 0, r, 0.16 + 0.05 * scatter(seed + 2), what); x += r * 2 + 0.035; return; }
-        const [bw, bh] = [0.12 + 0.045 * scatter(seed), 0.17 + 0.06 * scatter(seed + 1)];
-        carton(shelf, x + bw / 2, 0.016, 0.01, bw, bh, 0.08, what, (scatter(seed + 4) - 0.5) * 0.4);
-        x += bw + 0.03;
-      });
-    }
+    pockets(room, [HALL.x1 - 0.006, D + 1.7, -7.17], -Math.PI / 2, light.uniforms.breath);
   }
   function carton(s, x, y, z, w, h, d, k, turn) {
     const made = new THREE.BoxGeometry(w, h, d);
@@ -1025,11 +1016,12 @@ export function build(ctx) {
     [0.12, 0.56, 0.95, 1.32, 1.67].forEach((y, r) => {
       p(dark, block(w, 0.026, d - 0.02, 0.006), [0, y, 0]);
       [-0.33, 0.35].forEach((x, k) => {
-        if (r === 2 && k === 1) { [0.18, 0.33, 0.49].forEach((dx, i) => jar(p, dx, y + 0.013, 0, 0.055 + 0.008 * i, 0.15 + 0.04 * i, [11, 10, 12][i], 14)); return; }
+        if (r > 1 && r < 4 && k === 1) return;              // the suds' bay
         const n = r === 0 ? 4 : 2 + Math.floor(scatter(r * 3 + k) * 2.6);
         stack(p, x, y + 0.013, 0.01, Array.from({ length: n }, (_, i) => ['white', 'butter', 'sage', 'white', 'ticking', 'indigo', 'gingham', 'white', 'rose'][(i * 2 + r * 3 + k * 5) % 9]), 0.5, 0.2);
       });
     });
+    stains(room, [1.5, 0, WELL.z0 - 0.14], Math.PI, light.uniforms.breath, 0.04, w / 2 - 0.02, [[0.963, 0.344], [1.333, 0.324]], -d / 2 + 0.022);
     dusky.put(1.5, -0.7, 1.9, 0.8);
     const b = standing(pile, [0, 2.62, WELL.z0 - 0.03], Math.PI);
     b(dark, block(1.6, 0.32, 0.04, 0.012), [0, 0.02, 0]);
@@ -1264,7 +1256,8 @@ export function build(ctx) {
   room.traverse((o) => { if (o.isMesh) all.push(o); });
   bank.hold(all);
   const fires = FIRES.map((k) => light.lamps[k].clone());
-  const idle = (t) => {
+  const idle = (t, drive) => {
+    dawn.tick(clock(t, drive));
     light.uniforms.breath.value = t;
     bank.tick();
     for (const { turning, load, pool, scum, k, r, deep } of turningDrums) {

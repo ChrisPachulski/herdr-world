@@ -129,7 +129,8 @@ export function strike(list, from, way, far = 4) {
   ray.far = far;
   let best = null;
   for (const mesh of list) {
-    const hit = both(mesh, () => ray.intersectObject(mesh, false)[0]);
+    // Asked of the mesh itself, whatever layers it is on: a room may keep its furniture back while it warms up.
+    const hit = both(mesh, () => { const hits = []; mesh.raycast(ray, hits); return hits.sort((a, b) => a.distance - b.distance)[0]; });
     if (hit?.face && (!best || hit.distance < best.distance)) {
       const matrix = hit.instanceId === undefined ? mesh.matrixWorld : new THREE.Matrix4().multiplyMatrices(mesh.matrixWorld, new THREE.Matrix4().fromArray(mesh.instanceMatrix.array, hit.instanceId * 16));
       const normal = hit.face.normal.clone().transformDirection(matrix);
@@ -328,16 +329,34 @@ function shadowOf(f) {
 ///////////////
 
 const REACH = new THREE.BoxGeometry(1, 1, 1);
-const UNSEEN = new THREE.MeshBasicMaterial({ color: '#000000' });
+// What is pointed at: a box that is never drawn. It is no mesh, so nothing that goes through a room's meshes, to
+// warm them, count them or walk round them, can show it or take it for a thing standing there.
+class Reach extends THREE.Object3D {
+  constructor() {
+    super();
+    this.geometry = REACH;                          // how large it is, for whoever measures it
+  }
+
+  raycast(caster, hits) {
+    const back = this.matrixWorld.clone().invert();
+    const own = caster.ray.clone().applyMatrix4(back);
+    if (!REACH.boundingBox) REACH.computeBoundingBox();
+    if (REACH.boundingBox.containsPoint(own.origin)) return;   // with the eye in it, everything would point at it
+    const point = own.intersectBox(REACH.boundingBox, new THREE.Vector3());
+    if (!point) return;
+    point.applyMatrix4(this.matrixWorld);
+    const distance = caster.ray.origin.distanceTo(point);
+    if (distance >= caster.near && distance <= caster.far) hits.push({ distance, point, object: this });
+  }
+}
 
 function begin(spec, all) {
   const root = new THREE.Group();
   root.name = `find:${spec.id}`;
-  const proxy = new THREE.Mesh(REACH, UNSEEN);
+  const proxy = new Reach();
   const reach = spec.reach ?? [0.12, 0.08, 0.12];
   proxy.scale.set(...reach);
   proxy.position.y = spec.place.toward && spec.place.toward !== 'down' ? (spec.place.toward === 'up' ? -reach[1] / 2 : 0) : reach[1] / 2;
-  proxy.visible = false;
   root.add(proxy);
   const body = new THREE.Group();
   root.add(body);
