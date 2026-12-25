@@ -1132,7 +1132,7 @@ export const onWater = (mesh, { under = false } = {}) => (eye, [dx, dz]) => {
   if (far <= near) return null;
   if (over <= 0) return !under || near > 0 ? null : [Math.max(1.2, Math.min(1.6 - 2.2 * over, far - 0.5, 7)), 0, climb(0.04, 0.25, -over)];
   const middle = 2 * (near + 0.6 * (far - near)) + 0.73;
-  return [Math.max(1.3, Math.min(middle, Math.max(0.3 + 1.55 * over, 1.7 + 1.5 * near))), 0.8 * climb(0.5, 1.6, over), climb(0.08, 0.3, over) * (1 - climb(1.7, 3, near)), 1 - climb(1.4, 1.7, over)];
+  return [Math.max(1.3, Math.min(middle, Math.max(0.3 + 1.55 * over, 1.7 + 1.5 * near))), 0.8 * climb(0.5, 1.6, over), climb(0.08, 0.3, over) * (1 - climb(2, 2.6, near)), 1 - climb(1.4, 1.7, over)];
 };
 // glimpsed(where, shake, soft): what the surface shows of them at the point where (in the ship): the light in rgb,
 // already as much of it as there is of them there, and in a how much of what is behind they hide. shake moves it, in metres, as
