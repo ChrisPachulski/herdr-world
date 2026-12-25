@@ -19,7 +19,7 @@ const { PLAN, CLOSETS, AREAS, LEVEL, inRoom } = await import('../plan.js');
 const { standAt } = await import('../../../floorplan.js');
 const { cellsAt } = await import('../../../swim.js');
 const { LIST } = await import('./list.js');
-const { gather, run, click, putBack, strike } = await import('./finds.js');
+const { gather, run, click, putBack, strike, strikes } = await import('./finds.js');
 const { hand } = await import('./kit.js');
 const { touched } = await import('./touch.js');
 
@@ -66,6 +66,27 @@ test('no two finds share an id, and each names a room, a name and a line', () =>
   }
 });
 
+// What one can see through, drawn round a find on every side: a glass dome with the find inside it cannot be reached
+// into. How much of the way round it closes within a metre, level and slanting up; water, a beam of light or a
+// room's own glass close half of it at the most.
+const WAYS = Array.from({ length: 32 }, (_, k) => new THREE.Vector3(Math.sin((k * Math.PI) / 8), k < 16 ? 0 : 0.5, Math.cos((k * Math.PI) / 8)).normalize());
+const enclosed = (f) => {
+  const solid = new Set(f.solids());
+  const middle = f.root.localToWorld(f.middle.clone());
+  let most = { share: 0, name: '' };
+  const walk = (at) => {
+    if (!at.visible || at.name.startsWith('find:') || at.name.startsWith('sonic:')) return;
+    const m = Array.isArray(at.material) ? at.material[0] : at.material;
+    if (at.isMesh && m && m.visible !== false && !solid.has(at)) {
+      const share = WAYS.filter((way) => strike([at], middle, way, 1)).length / WAYS.length;
+      if (share > most.share) most = { share, name: at.name || at.parent.name };
+    }
+    for (const child of at.children) walk(child);
+  };
+  walk(f.room.group);
+  return most;
+};
+
 for (const find of finds) test(find.id + ' lies where it can be reached, does what it does, and ends as it began', () => {
   const f = all.by.get(find.id);
   ready(f);
@@ -87,6 +108,8 @@ for (const find of finds) test(find.id + ' lies where it can be reached, does wh
     }
     assert.ok(through / tried < 0.12, 'something of the room stands in it: ' + through + ' of ' + tried);
   }
+  const { share, name } = enclosed(f);
+  assert.ok(share < 0.75, 'it stands inside ' + name + ', which one sees through');
   // Somewhere one can stand, look at it and point.
   const at = f.root.localToWorld(f.middle.clone());
   const list = [];
@@ -232,6 +255,48 @@ test('where there is a renderer a find is made ready unseen, one large picture a
   assert.equal(seen.compiled, 5, 'its three pieces, hidden ones too, what it keeps for later, and the veil');
   assert.equal(seen.sent, 4);
   assert.equal(seen.most, 1, 'one large picture a frame');
+});
+
+test('a find under a glass dome is caught, and one beside it is not', () => {
+  const one = (x) => ({ id: 'one', name: 'One', room: 'console', place: { at: [x, 1.4, 0] }, line: 'One', shadow: false, make(f) { f.put(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial()); }, work() {}, sketch() {} });
+  for (const [x, caught] of [[0, true], [0.3, false]]) {
+    const { room, them } = alone([one(x)]);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.2, depthWrite: false }));
+    dome.position.y = 0.05;
+    room.add(dome);
+    view.position.set(0, 1.7, 2);
+    view.updateMatrixWorld(true);
+    run(them, 1, { ...drive, hand: null }, null);
+    assert.equal(enclosed(them.by.get('one')).share >= 0.75, caught);
+  }
+});
+
+test('casting many rays at once finds what three finds for each', () => {
+  const knot = new THREE.TorusKnotGeometry(0.6, 0.2, 90, 14);
+  const list = [new THREE.Mesh(knot, new THREE.MeshBasicMaterial()), new THREE.Mesh(knot.toNonIndexed(), new THREE.MeshBasicMaterial({ side: THREE.BackSide }))];
+  list[0].position.set(0.2, -1, 0);
+  list[0].rotation.set(0.4, 1, 0.2);
+  list[1].scale.set(1.4, 0.5, -0.8);
+  list[1].position.set(-0.3, -1.6, 0.2);
+  const many = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshBasicMaterial(), 40);
+  for (let k = 0; k < 40; k += 1) many.setMatrixAt(k, new THREE.Matrix4().makeRotationY(k).setPosition(Math.sin(k * 7) * 0.9, -0.6 - (k % 5) * 0.3, Math.cos(k * 3) * 0.9));
+  list.push(many, new THREE.Mesh(new THREE.BoxGeometry(3, 0.1, 3), Array.from({ length: 6 }, () => new THREE.MeshBasicMaterial())));
+  list[3].position.y = -2.4;
+  const froms = Array.from({ length: 60 }, (_, k) => new THREE.Vector3(Math.sin(k * 2.4) * k * 0.018, 0.3, Math.cos(k * 2.4) * k * 0.018));
+  const way = new THREE.Vector3(0.15, -1, 0.05);
+  const caster = new THREE.Raycaster();
+  for (const mesh of list) mesh.updateMatrixWorld(true);
+  const got = strikes(list, froms, way, 2.6);
+  for (const mesh of list) for (const m of [mesh.material].flat()) m.side = THREE.DoubleSide;
+  const met = new Set();
+  froms.forEach((from, k) => {
+    caster.set(from, way.clone().normalize());
+    caster.far = 2.6;
+    const hit = caster.intersectObjects(list, false)[0];
+    assert.equal(got[k]?.distance, hit?.distance);
+    if (hit) { met.add(hit.object); assert.equal(got[k].point.distanceTo(hit.point), 0); }
+  });
+  assert.ok(met.size >= 3, 'of several kinds');
 });
 
 test('a find set down before its table is shown is set down again when it is', () => {
