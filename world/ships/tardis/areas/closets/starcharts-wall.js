@@ -24,21 +24,23 @@ export const LAMPS = [0, 1, 2, 3].flatMap((b) => [[X0 + 0.7, 2.82, -(spread(b) +
 const GLOWS = [[0, 3, 1, '#35C8FF', 1.0], [2, 1, 2, '#5CFFB0', 0.8], [3, 2, 1, '#B070FF', 1.0], [1, 6, 2, '#FFA040', 0.75], [2, 6, 3, '#4A8CFF', 0.8]];
 const holeOf = (b, j, i) => { const [y0, y1, n] = ROWS[b][j], wide = (W - 2 * PIL) / n; return { x: -W / 2 + PIL + (i + 0.5) * wide, y: y0 + 0.012, w: wide - 0.018, h: y1 - y0 - 0.024 }; };
 
+// The same, one place to each bay's storey: below, above.
+const LIT = [0, 1, 2, 3].flatMap((b) => [false, true].map((above) => GLOWS.find((g) => g[0] === b && g[1] > 4 === above) ?? null));
 const g3 = (v) => v.toFixed(3);
 const vec = (list) => 'vec3(' + list.map(g3).join(', ') + ')';
 export const WALL = `
 const vec3 wallRow[36] = vec3[36](${ROWS.flat().map(vec).join(', ')});
 const vec3 wallLamp[8] = vec3[8](${LAMPS.map(vec).join(', ')});       // below, above, bay by bay
-const vec3 wallGlow[${GLOWS.length}] = vec3[${GLOWS.length}](${GLOWS.map(([b, j, i]) => { const h = holeOf(b, j, i); return vec([X0 + D - 0.12, h.y + h.h * 0.45, -(spread(b) + h.x)]); }).join(', ')});
-const vec3 wallHue[${GLOWS.length}] = vec3[${GLOWS.length}](${GLOWS.map(([, , , tone, k]) => { const c = new THREE.Color(tone).multiplyScalar(k); return vec([c.r, c.g, c.b]); }).join(', ')});
-vec4 wallCell = vec4(0.0); vec2 wallAt = vec2(0.0); float wallIn = -1.0;
+const vec3 wallGlow[8] = vec3[8](${LIT.map((g) => { if (!g) return vec([0, 0, 0]); const [b, j, i] = g, h = holeOf(b, j, i); return vec([X0 + D - 0.12, h.y + h.h * 0.45, -(spread(b) + h.x)]); }).join(', ')});
+const vec3 wallHue[8] = vec3[8](${LIT.map((g) => { if (!g) return vec([0, 0, 0]); const [, , , tone, k] = g, c = new THREE.Color(tone).multiplyScalar(k); return vec([c.r, c.g, c.b]); }).join(', ')});
+vec4 wallCell = vec4(0.0); vec2 wallAt = vec2(0.0); float wallIn = -1.0; bool wallShines = true;      // whether anything that gives light can be in the hole
 // Which hole a point is in, and how far behind its front.
 void wallFind(vec3 p, vec3 n) {
   vec3 q = p + n * 0.006;
   float u = -q.z - ${g3(FROM)}, z = q.x - ${g3(X0)};
   if (z > ${g3(D - 0.004)} || u < 0.0 || u > ${g3(LONG)} || q.y < 0.95 || q.y > 4.87) return;
   float b = min(floor(u / ${g3(W)}), 3.0);
-  for (int k = 0; k < 9; k++) {
+  for (int k = q.y > 2.9 ? 5 : 0; k < 9; k++) {
     vec3 r = wallRow[int(b) * 9 + k];
     if (q.y < r.x || q.y > r.y) continue;
     float wide = ${g3(W - 2 * PIL)} / r.z, a = b * ${g3(W)} + ${g3(PIL)}, c = a + wide * clamp(floor((u - a) / wide), 0.0, r.z - 1.0);
@@ -48,6 +50,7 @@ void wallFind(vec3 p, vec3 n) {
 }
 // The same where the hole is known.
 void wallHeld(vec3 p, vec3 n, vec4 hole) {
+  wallShines = false;
   vec3 q = p + n * 0.006; float z = q.x - ${g3(X0)};
   if (z > ${g3(D - 0.004)}) return;
   wallCell = hole; wallAt = vec2(-q.z - ${g3(FROM)}, q.y); wallIn = ${g3(D)} - z;
@@ -86,15 +89,20 @@ vec3 wallLit(vec3 p, vec3 n, vec3 eye, vec3 body, vec3 gloss, float power, float
   }
   s *= vec3(1.0, 0.62, 0.3);
   if (p.x > ${g3(X0 + 1.4)}) return s;
-  for (int i = 0; i < ${GLOWS.length}; i++) {
-    vec3 at = wallGlow[i], way = at - p; float d = length(way);
-    if (d > 0.9) continue;
+  if (!wallShines) return s;
+  // No bay's storey holds more than one, and its light is spent before the next.
+  float u = -p.z - ${g3(FROM)}, b = clamp(floor(u / ${g3(W)}), 0.0, 3.0); u -= b * ${g3(W)};
+  int i = int(b) * 2 + storey;
+  if (dot(wallHue[i], vec3(1.0)) > 0.0) {
+    vec3 at = wallGlow[i], way = at - p; float d = dot(way, way);
+    if (d > 0.81) return s;
+    d = sqrt(d);
     vec2 o = vec2(-at.z - ${g3(FROM)}, at.y);
     bool same = wallIn > 0.0 && o.x > wallCell.x && o.x < wallCell.y && o.y > wallCell.z && o.y < wallCell.w;
-    if (wallIn > 0.0 && !same) continue;
+    if (wallIn > 0.0 && !same) return s;
     way /= max(d, 1e-3);
     float glint = pow(max(dot(n, normalize(way + eye)), 0.0), power) * (0.1 + 1.6 * sharp * sharp);
-    s += wallHue[i] * (same ? 1.0 : 0.45) * (1.0 - smoothstep(0.45, 0.9, d)) / (1.4 + 20.0 * d * d) * (body * max((dot(n, way) + 0.4) / 1.4, 0.0) + gloss * glint);
+    s += wallHue[i] * (same ? 1.0 : 0.45 * smoothstep(0.0, 0.16, u) * smoothstep(0.0, 0.16, ${g3(W)} - u)) * (1.0 - smoothstep(0.45, 0.9, d)) / (1.4 + 20.0 * d * d) * (body * max((dot(n, way) + 0.4) / 1.4, 0.0) + gloss * glint);
   }
   return s;
 }
