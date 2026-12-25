@@ -1293,7 +1293,6 @@ export const FINDS = [
   ['tool', 'wardrobe', 'form', 'Sonic screwdriver. Doors, not wood'],   // any of the eight, each named by sonics.js
   ['psychic', 'console', 'paper', 'Psychic paper. It says what you need'],
   ['glasses', 'console', 'bench', '3D glasses. For seeing the Void stuff'],
-  ['fobwatch', 'zero', 'fobwatch', 'Fob watch. Someone is hiding in it'],
   ['postcard', 'zero', 'fobwatch', 'Postcard from Barcelona. The planet'],
   ['scarf', 'wardrobe', 'scarf', 'A very long scarf. Mind your feet'],
   ['hat', 'wardrobe', 'scarf', 'A hat. Not a fez'],
