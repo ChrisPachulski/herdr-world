@@ -177,7 +177,7 @@ export function regulator(kit, a) {
   for (const s of [-1, 1]) { c.put(f.walnut, slab(0.075, 0.46, 0.25, 0.008), [s * 0.232, 1.7, 0]); c.put(f.walnut, lathe([[0.02, 0], [0.0225, 0.012], [0.0165, 0.02], [0.018, 0.2], [0.0155, 0.38], [0.02, 0.39], [0.024, 0.402], [0.024, 0.41]], 20, { fine: true }), [s * 0.25, 1.49, 0.285]); for (const y of [1.476, 1.888]) c.put(f.brass, lathe([[0.027, 0], [0.029, 0.007], [0.025, 0.018], [0.019, 0.022]], 20, { fine: true }), [s * 0.25, y, 0.285]); }
   for (const s of [-1, 1]) for (const v of [-1, 1]) c.put(f.brass, starry(6, 0.035, 0.013, 0.007), [s * 0.158, 1.68 + v * 0.158, 0.206]);
   c.put(f.dark, slab(0.4, 0.44, 0.012, 0.004), [0, 1.69, 0.194]);
-  const face = light(std('#FFFFFF', { rough: 0.3, metal: 0.25, flat: false })); face.map = canvasTex(640, 640, dialled);
+  const face = light(std('#FFFFFF', { rough: 0.3, metal: 0.25, flat: false })); face.map = canvasTex(512, 512, dialled);
   c.put(face, new THREE.CircleGeometry(0.17, 56), [0, 1.68, 0.2155]);
   c.put(f.brass, lathe([[0.196, 0.205], [0.196, 0.224], [0.188, 0.236], [0.176, 0.236], [0.168, 0.224], [0.166, 0.214]], 56, { fine: true }), [0, 1.68, 0], [Math.PI / 2, 0, 0]);
   c.put(own.pane, new THREE.CircleGeometry(0.172, 40), [0, 1.68, 0.234]);
