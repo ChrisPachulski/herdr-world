@@ -1288,7 +1288,7 @@ function plates(pen, w, h, finish) {
     pen.strokeStyle = pen.fillStyle = brass;
     for (const b of [10, H - 16]) pen.fillRect(x, y + b * 1, W, 5 * u);
     for (let j = 0; j < 30; j += 1) pen.fillRect(x + ((j + 0.5) / 30) * W - 1.2 * u, y + 10, 2.4 * u, (j % 5 ? 16 : 28) * u);
-    engrave(pen, name, x + W / 2, y + H / 2, H * 0.36, { ink: brass, gold: lit, hatch: 0.55, fine: 1.7, wash: finish ? null : 'rgba(216,160,80,0.16)', join: true });
+    engrave(pen, name, x + W / 2, y + H / 2, H * 0.36, { ink: brass, gold: lit, hatch: 0.55, fine: 1.7, wash: finish ? null : 'rgba(216,160,80,0.16)', weld: true });
     pen.fillStyle = brass;
     for (const s of [-1, 1]) { star(pen, x + W / 2 + s * W * 0.37, y + H / 2, 26 * u, 8, 0); star(pen, x + W / 2 + s * W * 0.27, y + H * 0.3, 9 * u, 6, 0); star(pen, x + W / 2 + s * W * 0.29, y + H * 0.72, 7 * u, 5, 0); }
     pen.fillRect(x - 2.5 * u, y, 5 * u, H); pen.fillRect(x + W - 2.5 * u, y, 5 * u, H);
@@ -1325,7 +1325,7 @@ function painted(pen, w) {
   for (let k = 0; k < 360; k += 1) { const a = (k / 360) * TAU, long = k % 15 ? 5 : 12; pen.save(); pen.translate(c + Math.sin(a) * r * 0.955, c - Math.cos(a) * r * 0.955); pen.rotate(a); pen.fillRect(-0.8, 0, 1.6, long); pen.restore(); }
   for (let k = 0; k < 760; k += 1) { const a = hash(k * 1.9) * TAU, q = Math.sqrt(hash(k * 4.3)) * r * 0.94, s = 1.5 + 5 * hash(k * 8.7) ** 5; pen.globalAlpha = 0.55 + 0.45 * hash(k); star(pen, c + Math.sin(a) * q, c - Math.cos(a) * q, s * 1.6, s > 3 ? 8 : 4, a); }
   pen.globalAlpha = 1;
-  const figure = (name, a, q, s) => engrave(pen, name, c + Math.sin(a) * r * q, c - Math.cos(a) * r * q, r * s, { turn: a + Math.PI, ink: '#D9A44A', gold: '#FFE2A0', wash: 'rgba(130,165,235,0.13)', hatch: 0.4, join: true, fine: 1.25 });
+  const figure = (name, a, q, s) => engrave(pen, name, c + Math.sin(a) * r * q, c - Math.cos(a) * r * q, r * s, { turn: a + Math.PI, ink: '#D9A44A', gold: '#FFE2A0', wash: 'rgba(130,165,235,0.13)', hatch: 0.4, weld: true, fine: 1.25 });
   ['swan', 'lion', 'ship', 'whale', 'eagle', 'bull', 'scorpion', 'hare', 'bear', 'fish', 'lyre', 'serpent'].forEach((name, k) => figure(name, ((k + 0.5) / 12) * TAU, 0.76, 0.135));
   ['crown', 'goblet', 'crab', 'box', 'lyre'].forEach((name, k) => figure(name, (k / 5) * TAU + 1.1, 0.42, 0.09));
   // Time's work on it: fine cracks, and gold worn away in patches.
@@ -1353,7 +1353,7 @@ function starry(pen, w, h) {
   for (let k = 1; k < 6; k += 1) { pen.beginPath(); pen.moveTo(0, (k / 6) * h); pen.lineTo(w, (k / 6) * h); pen.stroke(); }
   pen.fillStyle = '#F2D08A';
   for (let k = 0; k < 260; k += 1) star(pen, hash(k * 1.7) * w, h * (0.08 + 0.84 * hash(k * 4.1)), 1.6 + 4 * hash(k * 9) ** 4, 6, k);
-  ['lion', 'whale', 'swan', 'bull', 'ship', 'bear', 'scorpion', 'hare'].forEach((name, k) => engrave(pen, name, ((k + 0.5) / 8) * w, h * (k % 2 ? 0.36 : 0.63), 70, { ink: '#E8BE6E', gold: '#FFF0C0', wash: 'rgba(130,170,240,0.22)', hatch: 0.4, fine: 1.5, join: true }));
+  ['lion', 'whale', 'swan', 'bull', 'ship', 'bear', 'scorpion', 'hare'].forEach((name, k) => engrave(pen, name, ((k + 0.5) / 8) * w, h * (k % 2 ? 0.36 : 0.63), 70, { ink: '#E8BE6E', gold: '#FFF0C0', wash: 'rgba(130,170,240,0.22)', hatch: 0.4, fine: 1.5, weld: true }));
 }
 
 // The wall's pictures on one sheet: the two skies across its top; under them the moon, a comet and
@@ -1413,7 +1413,7 @@ function spread(pen, w, h) {
   pen.globalAlpha = 0.45;
   for (let k = 0; k < 9; k += 1) { pen.beginPath(); pen.arc(w * 0.23, -220, 270 + k * 62, 0, TAU); pen.stroke(); pen.beginPath(); pen.moveTo(w * 0.23, -220); pen.lineTo(w * 0.23 + (k - 4) * 130, h + 80); pen.stroke(); }
   pen.globalAlpha = 1;
-  engrave(pen, 'box', w * 0.23, h * 0.5, 150, { ink, gold: '#8A2A18', wash: 'rgba(70,110,160,0.28)', hatch: 0.5, join: true });
+  engrave(pen, 'box', w * 0.23, h * 0.5, 150, { ink, gold: '#8A2A18', wash: 'rgba(70,110,160,0.28)', hatch: 0.5, weld: true });
   for (let k = 0; k < 70; k += 1) star(pen, 40 + hash(k * 9) * (w / 2 - 90), 40 + hash(k * 11) * (h - 80), 1.6 + 4 * hash(k * 2) ** 4, 6);
   pen.restore();
   pen.textAlign = 'center';

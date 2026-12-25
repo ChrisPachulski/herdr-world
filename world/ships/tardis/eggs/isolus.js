@@ -3,7 +3,7 @@
 // bows its face to them, and warms from blue to gold. Third: hundreds of its family blow in, swirl round
 // it like bells, press close, and go; all but one, which keeps it company until the next visit.
 // Late at night it breathes slowly, asleep.
-import { THREE, canvasTex, clamp, mix, ease, back, bump, hash, TAU, LOW, mat, lit, lathe, put, group, join, shade, halo, motes, clockwork, sounds } from './craft.js';
+import { THREE, canvasTex, clamp, mix, ease, back, bump, hash, TAU, LOW, mat, lit, lathe, put, group, weld, shade, halo, motes, clockwork, sounds } from './craft.js';
 
 const N = LOW ? 110 : 260;
 const COLD = new THREE.Color('#5AA6FF');
@@ -107,7 +107,7 @@ export default {
     const c = cup.attributes.position;
     for (let i = 0; i < c.count; i += 1) { const k = 1 + 0.07 * Math.cos(Math.atan2(c.getX(i), c.getZ(i)) * 10); c.setX(i, c.getX(i) * k); c.setZ(i, c.getZ(i) * k); }
     cup.computeVertexNormals();
-    put(pod, join([cup, ...[0, 1, 2, 3, 4, 5, 6].map((k) => sepal.clone().rotateY((k / 7) * TAU + 0.3 + 0.12 * hash(k)))]), husk);
+    put(pod, weld([cup, ...[0, 1, 2, 3, 4, 5, 6].map((k) => sepal.clone().rotateY((k / 7) * TAU + 0.3 + 0.12 * hash(k)))]), husk);
     const petals = [];
     RINGS.forEach((o, ring) => {
       const shape = petal(o);
@@ -136,16 +136,16 @@ export default {
     threads.push(new THREE.CylinderGeometry(0.0006, 0.0014, 0.013, 12).translate(0, 0.0145, 0));
     const crown = group(pod);
     const thread = mat('#D8C6B0', { rough: 0.6, glow: '#5AA6FF', power: 0.3 });
-    put(crown, join(threads), thread);
+    put(crown, weld(threads), thread);
     const bead = lit('#FFFFFF');
-    put(crown, join(beads), bead);
+    put(crown, weld(beads), bead);
     const core = halo(pod, '#5AA6FF', 0.034, [0, 0.0235, 0], 0.9);
     const glow = halo(pod, '#5AA6FF', 0.066, [0, 0.034, 0], 0.4);
 
     // The family: each a five-petalled speck with a light in it.
     const star = [];
     for (let k = 0; k < 5; k += 1) star.push(new THREE.PlaneGeometry(0.71, 0.71).rotateZ(Math.PI / 4).scale(0.52, 1, 1).translate(0, 0.52, 0).rotateX(0.4).rotateZ((k / 5) * TAU));
-    const kin = new THREE.InstancedMesh(join(star), lit('#FFC060', 0.85, { side: THREE.DoubleSide }), N);
+    const kin = new THREE.InstancedMesh(weld(star), lit('#FFC060', 0.85, { side: THREE.DoubleSide }), N);
     kin.frustumCulled = false;
     kin.raycast = () => {};
     root.add(kin);

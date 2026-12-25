@@ -1,7 +1,7 @@
 // One spare roundel, taken off a wall and leant by the door of the reconfiguration room, still warm. It lights when
 // it is patted, brighter each time; at the third it swings open like a cupboard, because it always was one. There is
 // a biscuit on a doily inside. The biscuit can be had. There is always another, and nobody knows who bakes.
-import { THREE, TAU, hash, clamp, lerp, brass, iron, copper, group, words, round, rope, turned, folded, join, screw, heightTex, canvasTex, own, SERIF, cloth, enamel } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, brass, iron, copper, group, words, round, rope, turned, folded, weld, screw, heightTex, canvasTex, own, SERIF, cloth, enamel } from './bits.js';
 
 const R = 0.082;                                      // the hexagon, to its corners
 
@@ -31,8 +31,8 @@ export default {
     f.put(new THREE.ExtrudeGeometry(plate, { depth: 0.0075, bevelEnabled: true, bevelSize: 0.0026, bevelThickness: 0.0026, bevelSegments: 4, curveSegments: 40 }), dark, [0, 0, -0.0045], [0, 0, 0], g);
     const fins = [];
     for (let k = 0; k < 48; k += 1) { const a = ((k + 0.5) / 48) * TAU, off = ((a % (TAU / 6)) + TAU / 6) % (TAU / 6), edge = (R * Math.cos(Math.PI / 6)) / Math.cos(off - Math.PI / 6) - 0.0065, from = R * 0.625, l = edge - from; fins.push([new THREE.BoxGeometry(l, 0.0014, 0.0042), [Math.cos(a) * (from + l / 2), Math.sin(a) * (from + l / 2), 0.0066], [0, 0, a]]); }
-    f.put(join(fins), iron(f, { ink: '#8A6E4A', worn: 0.55, rough: 0.4 }), [0, 0, 0], [0, 0, 0], g);
-    f.put(join([[turned([[R * 0.6, 0.002], [R * 0.625, 0.0046], [R * 0.6, 0.0066], [R * 0.565, 0.0062], [R * 0.555, 0.003], [R * 0.555, -0.004]], { sides: 64 }), [0, 0, 0.0034], [Math.PI / 2, 0, 0]], ...hex(R * 0.915).map(({ x, y }, k) => [screw(0.0026, k), [x, y, 0.0056], [Math.PI / 2, 0, 0]])]), Object.assign(metal), [0, 0, 0], [0, 0, 0], g);
+    f.put(weld(fins), iron(f, { ink: '#8A6E4A', worn: 0.55, rough: 0.4 }), [0, 0, 0], [0, 0, 0], g);
+    f.put(weld([[turned([[R * 0.6, 0.002], [R * 0.625, 0.0046], [R * 0.6, 0.0066], [R * 0.565, 0.0062], [R * 0.555, 0.003], [R * 0.555, -0.004]], { sides: 64 }), [0, 0, 0.0034], [Math.PI / 2, 0, 0]], ...hex(R * 0.915).map(({ x, y }, k) => [screw(0.0026, k), [x, y, 0.0056], [Math.PI / 2, 0, 0]])]), Object.assign(metal), [0, 0, 0], [0, 0, 0], g);
     // Behind: a round cupboard, papered, with a doily and a small lamp of its own.
     const paper = canvasTex(256, 256, (pen, w) => { pen.fillStyle = '#D8C08A'; pen.fillRect(0, 0, w, w); for (let k = 0; k < 64; k += 1) { const [x, y] = [((k % 8) + 0.5) * 32, (Math.floor(k / 8) + 0.5) * 32]; pen.fillStyle = k % 2 ? '#A8482A' : '#4A6A4A'; for (let q = 0; q < 5; q += 1) { pen.beginPath(); pen.arc(x + Math.cos((q * TAU) / 5) * 6, y + Math.sin((q * TAU) / 5) * 6, 4.5, 0, TAU); pen.fill(); } pen.fillStyle = '#F2E2B0'; pen.beginPath(); pen.arc(x, y, 3.6, 0, TAU); pen.fill(); } });
     const r = R * 0.555;
@@ -62,7 +62,7 @@ export default {
     };
     const plate2 = group(f, [0, 0.0115, 0.0008], [0, 0, 0.2], tray);
     const states = [0, 1, 2].map((k) => { const b = biscuit(k); b.visible = !k; plate2.add(b); return b; });
-    const crumbs = f.put(join(Array.from({ length: 22 }, (_, k) => [new THREE.IcosahedronGeometry(0.0005 + 0.0011 * hash(k * 3), 0), [(hash(k * 5) - 0.5) * 0.028, (hash(k * 7) - 0.5) * 0.022, 0.0008], [k, k * 2, 0]])), bake, [0, 0, 0], [0, 0, 0], plate2);
+    const crumbs = f.put(weld(Array.from({ length: 22 }, (_, k) => [new THREE.IcosahedronGeometry(0.0005 + 0.0011 * hash(k * 3), 0), [(hash(k * 5) - 0.5) * 0.028, (hash(k * 7) - 0.5) * 0.022, 0.0008], [k, k * 2, 0]])), bake, [0, 0, 0], [0, 0, 0], plate2);
     crumbs.visible = false;
     f.part('biscuit', plate2, 0.006);
     // The lens: pressed glass in rings, milky, lit from behind, in a brass hoop that is a door.
@@ -87,7 +87,7 @@ export default {
       out_.rgb = c;`, { uniforms: { uLit: lit } }), [0, 0, 0], [Math.PI / 2, 0, 0], lens);
     f.put(turned([[R * 0.542, -0.003], [R * 0.575, -0.0028], [R * 0.584, 0.0002], [R * 0.572, 0.0036], [R * 0.548, 0.0042], [R * 0.532, 0.003]], { sides: 64 }), Object.assign(brass(f, { rough: 0.22 }), {}), [0, 0, 0], [Math.PI / 2, 0, 0], lens);
     f.put(turned([[0, -0.0005], [R * 0.55, -0.0005]].reverse(), { sides: 46 }), enamel(f, '#C8B48A', { side: THREE.DoubleSide, map: canvasTex(384, 384, (pen, w) => { pen.fillStyle = '#FFFFFF'; pen.fillRect(0, 0, w, w); pen.translate(w, 0); pen.scale(-1, 1); round(pen, 'IN CASE OF EMERGENCY', w / 2, w / 2, w * 0.38, 28, { color: '#7A2418', at: 0 }); words(pen, 'Biscuits', w / 2, w * 0.5, 54, { style: 'italic 600', color: '#7A2418' }); words(pen, 'one each', w / 2, w * 0.63, 30, { style: 'italic 500', color: '#7A2418' }); }) }), [0, 0, 0], [Math.PI / 2, 0, 0], lens);
-    f.put(join([-1, 1].map((s) => [new THREE.CylinderGeometry(0.0019, 0.0019, 0.0085, 18), [-0.0006, s * 0.0085, -0.001]])), metal, [0, 0, 0], [0, 0, 0], door);
+    f.put(weld([-1, 1].map((s) => [new THREE.CylinderGeometry(0.0019, 0.0019, 0.0085, 18), [-0.0006, s * 0.0085, -0.001]])), metal, [0, 0, 0], [0, 0, 0], door);
     f.part('lens', door);
     const shine = f.halo('#FFA84A', 0.2);
     shine.position.set(0, R * 0.866, 0.02);

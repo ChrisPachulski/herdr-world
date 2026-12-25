@@ -682,7 +682,7 @@ export function star(pen, x, y, r, points = 6, turn = 0) {
 
 // One figure engraved at (x, y), s from its middle to its edge: washed, hatched along its underside,
 // outlined, and its stars set and joined.
-export function engrave(pen, name, x, y, s, { turn = 0, flip = false, ink = '#3A2210', wash = null, hatch = 0.5, gold = ink, fine = 1, join = false } = {}) {
+export function engrave(pen, name, x, y, s, { turn = 0, flip = false, ink = '#3A2210', wash = null, hatch = 0.5, gold = ink, fine = 1, weld = false } = {}) {
   const figure = FIGURES[name];
   const c = Math.cos(turn), n = Math.sin(turn);
   const to = ([a, b]) => { const q = (flip ? -a : a) * s, r = b * s; return [x + q * c - r * n, y + q * n + r * c]; };
@@ -721,7 +721,7 @@ export function engrave(pen, name, x, y, s, { turn = 0, flip = false, ink = '#3A
   pen.stroke();
   pen.fillStyle = pen.strokeStyle = gold;
   const stars = figure.stars.map(to);
-  if (join) {
+  if (weld) {
     pen.globalAlpha = 0.6;
     pen.beginPath();
     stars.forEach((p, i) => (i ? pen.lineTo(...p) : pen.moveTo(...p)));

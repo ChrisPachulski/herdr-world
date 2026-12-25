@@ -5,7 +5,7 @@
 // no longer paper.
 import { THREE, canvasTex } from '../../../../storyboard/rig.js';
 import { AREAS, CLOSETS } from '../plan.js';
-import { FRONT, MM, TAU, burn, clamp, hand, hash, heightTex, join, lerp, paper, rope, script, slab, smooth, turned } from './kit.js';
+import { FRONT, MM, TAU, burn, clamp, hand, hash, heightTex, weld, lerp, paper, rope, script, slab, smooth, turned } from './kit.js';
 import { book } from './book.js';
 
 const table = AREAS.find((area) => area.id === 'library').anchors.journal.at;
@@ -365,7 +365,7 @@ export default {
     f.part('left', o.b.left);
     // Loose leaves sticking out of it, and the cord it is tied with, undone.
     const loose = f.finish({ ink: '#E2D2AC', rough: 0.9, worn: 0.7, dirt: '#8A6434', soft: 0.5 });
-    o.loose = f.put(join([[slab(70 * MM, 46 * MM, 0.4 * MM, { round: 1 * MM, edge: 0 }).rotateX(-Math.PI / 2), [W / 2 - 0.028, -0.002, 0.05], [0, 0.12, 0]], [slab(54 * MM, 80 * MM, 0.4 * MM, { round: 1 * MM, edge: 0 }).rotateX(-Math.PI / 2), [0.02, 0.002, -H / 2 + 0.032], [0, -0.09, 0]]]), loose);
+    o.loose = f.put(weld([[slab(70 * MM, 46 * MM, 0.4 * MM, { round: 1 * MM, edge: 0 }).rotateX(-Math.PI / 2), [W / 2 - 0.028, -0.002, 0.05], [0, 0.12, 0]], [slab(54 * MM, 80 * MM, 0.4 * MM, { round: 1 * MM, edge: 0 }).rotateX(-Math.PI / 2), [0.02, 0.002, -H / 2 + 0.032], [0, -0.09, 0]]]), loose);
     f.put(rope([[-W / 2 + 0.004, 0.0004, 0.03], [-W / 2 - 0.014, 0.0016, 0.055], [-W / 2 - 0.012, 0.0016, 0.1], [-W / 2 + 0.02, 0.0016, 0.135], [-W / 2 + 0.06, 0.0016, 0.128], [-W / 2 + 0.085, 0.0016, 0.14]], 1.4 * MM, { segs: 44, sides: 8 }), f.finish({ ink: '#4A2C18', rough: 0.7, worn: 0.6 }));
     o.pencil = pencil(f);
     const [right, left] = [wax(f), wax(f)];

@@ -5,7 +5,7 @@
 import { THREE, std, basic, canvasTex, shadows, vista, FLOOR_UP, FRONT } from './kit.js';
 import { clock, round } from './orbits.js';
 import { gallifreyan, ring, disc, roundel } from '../../kit.js';
-import { moulding, plump, crew, thrown, drawWalnut, hash, join, sheet, block } from '../../props/bedroom-kit.js';
+import { moulding, plump, crew, thrown, drawWalnut, hash, weld, sheet, block } from '../../props/bedroom-kit.js';
 import { TAU, LOW, PAGE, skin, grey, cloth, arch, swept, mirrored, clear, front as fascia } from './glazed.js';
 import { bone as pitted } from '../../worn.js';
 import { stock as shelved, nameOf } from '../../books.js';
@@ -1390,7 +1390,7 @@ export function build(ctx) {
         const [r, a] = [0.041 * Math.sqrt(hash(k * 3.3)), hash(k * 5.1) * TAU];
         const p = [x + Math.cos(a) * r, y + 0.024 + 0.105 * (k / 30) + 0.008 * hash(k), z + Math.sin(a) * r];
         const turn = [hash(k * 7) * TAU, hash(k * 9) * TAU, hash(k * 11) * TAU];
-        const g = join([ball(0.0085, 6, 4).scale(1, 1.3, 0.72), ball(0.0062, 6, 4).translate(0, 0.0148, 0), new THREE.CylinderGeometry(0.0032, 0.0036, 0.026, 5, 1, true).rotateZ(Math.PI / 2).translate(0, 0.0045, 0.002), new THREE.CylinderGeometry(0.0036, 0.004, 0.012, 5, 1, true).translate(0.004, -0.0125, 0), new THREE.CylinderGeometry(0.0036, 0.004, 0.012, 5, 1, true).translate(-0.004, -0.0125, 0)]);
+        const g = weld([ball(0.0085, 6, 4).scale(1, 1.3, 0.72), ball(0.0062, 6, 4).translate(0, 0.0148, 0), new THREE.CylinderGeometry(0.0032, 0.0036, 0.026, 5, 1, true).rotateZ(Math.PI / 2).translate(0, 0.0045, 0.002), new THREE.CylinderGeometry(0.0036, 0.004, 0.012, 5, 1, true).translate(0.004, -0.0125, 0), new THREE.CylinderGeometry(0.0036, 0.004, 0.012, 5, 1, true).translate(-0.004, -0.0125, 0)]);
         put(shiny, g, p, turn, inks[Math.floor(hash(k * 13) * 6)]);
       }
     } else if (what === 'eyes') {

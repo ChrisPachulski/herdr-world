@@ -1,7 +1,7 @@
 // A squashed lead tube of oil paint by the easel: Exploding Blue. Unscrewed and pressed it does not
 // lie down on the palette; it paints by itself in the air, a whorl of night sky, then a sunflower, then a
 // signature, and goes back in when the cap is shown to it.
-import { THREE, TAU, hash, clamp, lerp, silver, group, words, rope, turned, join, heightTex, canvasTex, wax, FACE, SERIF, unpointed } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, silver, group, words, rope, turned, weld, heightTex, canvasTex, wax, FACE, SERIF, unpointed } from './bits.js';
 import { sheet, tint } from '../kit.js';
 
 // What it paints: strokes, each a line of points [x, y] a few centimetres across, in its colour.
@@ -90,10 +90,10 @@ export default {
     f.part('tube', tube);
     const lead = silver(f, { ink: '#B8BCC0', rough: 0.34, worn: 0.7 });
     // Its folded tail, its shoulder and its threaded neck.
-    f.put(join([[new THREE.BoxGeometry(R * 3.06, 0.0016, 0.0058), [-0.0015, 0.0019, L - 0.0145], [0.1, 0, 0]], [new THREE.BoxGeometry(R * 3.02, 0.0012, 0.0052), [-0.0015, 0.0032, L - 0.0148], [0.16, 0, 0]],
+    f.put(weld([[new THREE.BoxGeometry(R * 3.06, 0.0016, 0.0058), [-0.0015, 0.0019, L - 0.0145], [0.1, 0, 0]], [new THREE.BoxGeometry(R * 3.02, 0.0012, 0.0052), [-0.0015, 0.0032, L - 0.0148], [0.16, 0, 0]],
       [turned([[R * 1.0, 0], [R * 0.99, 0.0012], [R * 0.6, 0.0042], [0.0046, 0.0052], ...Array.from({ length: 9 }, (_, k) => [k % 2 ? 0.0046 : 0.0039, 0.0058 + k * 0.0006]), [0.0036, 0.0114], [0.0026, 0.0115, true], [0.0024, 0.008]], { sides: 40 }), [0, R, -0.0115], [-Math.PI / 2, 0, 0]]]), lead);
     const wet = wax(f, '#1E4AC4', { coat: 1, rough: 0.2 });
-    f.put(join([[new THREE.SphereGeometry(0.0027, 18, 12), [0, R, -0.0222], [0, 0, 0], [1, 1, 0.7]], [new THREE.SphereGeometry(0.0022, 14, 10), [0.0034, R - 0.003, -0.0185], [0, 0, 0], [1, 1.5, 1.2]]]), wet);
+    f.put(weld([[new THREE.SphereGeometry(0.0027, 18, 12), [0, R, -0.0222], [0, 0, 0], [1, 1, 0.7]], [new THREE.SphereGeometry(0.0022, 14, 10), [0.0034, R - 0.003, -0.0185], [0, 0, 0], [1, 1.5, 1.2]]]), wet);
     const cap = group(f, [0, R, -0.0168]);
     f.put(turned([[0, 0.0142], [0.0052, 0.0142], [0.0062, 0.0134, true], [0.0064, 0.0125], [0.0076, 0.0008, true], [0.0074, 0], [0.005, 0, true], [0.0048, 0.008], [0, 0.009]], { sides: 96, wave: (a, i) => (i > 1 && i < 5 ? 1 + 0.035 * Math.sin(a * 24) : 1) }), f.finish({ ink: '#14141A', rough: 0.3, coat: 0.6, worn: 0.5, dirt: '#1E46B8' }), [0, 0, 0], [-Math.PI / 2, 0, 0], cap);
     f.part('cap', cap);
@@ -101,7 +101,7 @@ export default {
     const air = group(f, [0, 0.052, -0.034], [-0.95, 0, 0]);
     const paints = PICTURES.map(({ strokes }) => {
       const pieces = strokes.map(({ points, wide, color }, k) => tint(rope(points.map(([x, y], i) => [x, y, 0.0004 * k + 0.0014 * Math.sin(i * 1.3 + k)]), (u) => wide * (0.35 + 0.65 * Math.sin(Math.PI * clamp(u * 0.94 + 0.05)) ** 0.5) * (1 + 0.14 * Math.sin(u * 40 + k)), { segs: Math.max(10, Math.round(points.length * 2)), sides: 7, flat: 0.62 }), color));
-      const mesh = f.put(join(pieces), wax(f, '#FFFFFF', { tinted: true, coat: 1, rough: 0.28 }), [0, 0, 0], [0, 0, 0], air);
+      const mesh = f.put(weld(pieces), wax(f, '#FFFFFF', { tinted: true, coat: 1, rough: 0.28 }), [0, 0, 0], [0, 0, 0], air);
       mesh.visible = false;
       return mesh;
     });

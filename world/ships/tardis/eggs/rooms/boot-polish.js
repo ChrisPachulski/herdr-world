@@ -1,7 +1,7 @@
 // A tin of boot polish on the settle, MIDNIGHT, with a butterfly key in its side. The key turned, the lid comes up on a black so
 // deep and so well polished that there are stars in it. A finger drawn through it leaves a comet. Buffed with the rag the sky
 // comes up brighter, and what is in it goes by: a whale, a box kite, a very old moon.
-import { THREE, TAU, hash, clamp, lerp, smooth, steel, enamel, cloth, brass, own, group, words, round, turned, join, rope, canvasTex, FACE, SERIF } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, smooth, steel, enamel, cloth, brass, own, group, words, round, turned, weld, rope, canvasTex, FACE, SERIF } from './bits.js';
 import { sheet, bend } from '../kit.js';
 
 const R = 0.0365;
@@ -63,7 +63,7 @@ export default {
     f.part('lid', lid);
     const key = group(f, [R * 0.985, 0.0082, 0]);
     const wing = group(f, [0, 0, 0], [0, 0, 0], key);
-    f.put(join([[rope([[0, 0, 0], [0.0034, 0, 0]], 0.0011, { segs: 6, sides: 12 })], ...[-1, 1].map((s) => [new THREE.TorusGeometry(0.0026, 0.0007, 8, 22), [0.0048, 0, s * 0.0026], [Math.PI / 2, 0, 0], [0.9, 1.1, 1]])]), tinned, [0, 0, 0], [0, 0, 0], wing);
+    f.put(weld([[rope([[0, 0, 0], [0.0034, 0, 0]], 0.0011, { segs: 6, sides: 12 })], ...[-1, 1].map((s) => [new THREE.TorusGeometry(0.0026, 0.0007, 8, 22), [0.0048, 0, s * 0.0026], [Math.PI / 2, 0, 0], [0.9, 1.1, 1]])]), tinned, [0, 0, 0], [0, 0, 0], wing);
     f.part('key', key, 0.005);
     // The polish. It is black, and it is not flat: one looks down into it for some way.
     const u = { uOpen: { value: 0 }, uBuff: { value: 0 }, uSwipe: { value: -1 }, uWay: { value: new THREE.Vector2(1, 0.2) }, uKind: { value: 0 }, uGo: { value: -1 } };

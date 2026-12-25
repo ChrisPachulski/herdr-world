@@ -1,7 +1,7 @@
 // A button tin on the wash-house table, with a picture of a seaside on its lid. Every button that ever came off a coat in
 // here. The lid lifts and they climb out and stand in the air as things they remember being: a question mark, a
 // scarf, two hearts, the stars of a sky that somebody has a chart of. Then they go back, all but one, which is late.
-import { THREE, TAU, hash, clamp, lerp, smooth, brass, steel, enamel, wood, group, words, turned, join, canvasTex, SERIF, FACE } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, smooth, brass, steel, enamel, wood, group, words, turned, weld, canvasTex, SERIF, FACE } from './bits.js';
 
 const COUNT = 96;
 // Things to be, each a list of points in a square a few centimetres across, in the order they are filled.

@@ -2,7 +2,7 @@
 // than an egg. Watered it grows a leaf. Watered again it grows two more and a bud, and leans toward whoever is looking. The third
 // watering it opens, clears its throat, and sings. Then it goes to seed, and the seeds go looking for somewhere;
 // one of them always comes back to the pot.
-import { THREE, TAU, hash, clamp, lerp, smooth, copper, brass, wood, group, words, rope, turned, folded, join, heightTex, canvasTex, SERIF, unpointed } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, smooth, copper, brass, wood, group, words, rope, turned, folded, weld, heightTex, canvasTex, SERIF, unpointed } from './bits.js';
 import { sheet, tint, burn } from '../kit.js';
 
 const SAYS = ['A seedling. Nobody has written what it is', 'It would like some water', 'It has seen you', 'It is thinking about flowering', 'It is an alto', 'It has gone to seed. They grow up so fast', 'And again'];
@@ -28,11 +28,11 @@ export default {
   make(f) {
     // The pot, thrown, thick at its rim, limed and mossed; its saucer; the earth.
     const clay = f.finish({ ink: '#B8623A', rough: 0.9, worn: 0.95, dirt: '#C8BCA0', height: heightTex(128, 256, (pen, w, h) => { for (let k = 0; k < 60; k += 1) { pen.fillStyle = k % 2 ? 'rgba(170,170,170,0.35)' : 'rgba(80,80,80,0.35)'; pen.fillRect(0, hash(k * 3) * h, w, 1 + 3 * hash(k)); } }), deep: 0.0006 });
-    f.put(join([[turned([[0, 0.0032], [0.0155, 0.0032], [0.016, 0.004], [0.0212, 0.0325], [0.0212, 0.0335], [0.0242, 0.0342], [0.0252, 0.0365], [0.0254, 0.0435], [0.0246, 0.0452], [0.0228, 0.0452], [0.0222, 0.042], [0, 0.0415]], { sides: 72, flat: false })], [turned([[0, 0], [0.0205, 0], [0.0232, 0.0012], [0.0268, 0.0062], [0.0262, 0.0072], [0.0248, 0.0068], [0.0218, 0.0032], [0, 0.0028]], { sides: 64, flat: false })]]), clay);
+    f.put(weld([[turned([[0, 0.0032], [0.0155, 0.0032], [0.016, 0.004], [0.0212, 0.0325], [0.0212, 0.0335], [0.0242, 0.0342], [0.0252, 0.0365], [0.0254, 0.0435], [0.0246, 0.0452], [0.0228, 0.0452], [0.0222, 0.042], [0, 0.0415]], { sides: 72, flat: false })], [turned([[0, 0], [0.0205, 0], [0.0232, 0.0012], [0.0268, 0.0062], [0.0262, 0.0072], [0.0248, 0.0068], [0.0218, 0.0032], [0, 0.0028]], { sides: 64, flat: false })]]), clay);
     const crumbs = [[turned([[0, 0.0412], [0.012, 0.0408], [0.0226, 0.0392]].reverse(), { sides: 40 })]];
     for (let k = 0; k < 70; k += 1) { const a = hash(k * 3) * TAU, r = 0.0212 * Math.sqrt(hash(k * 5)); crumbs.push([new THREE.IcosahedronGeometry(0.0007 + 0.0016 * hash(k * 7) ** 2, 0), [Math.cos(a) * r, 0.0405, Math.sin(a) * r], [k, k * 2, 0]]); }
     const earth = f.finish({ ink: '#3A2618', rough: 0.95, worn: 0.4 });
-    f.put(join(crumbs), earth);
+    f.put(weld(crumbs), earth);
     // The label: a lolly stick, blank but for a question.
     const label = group(f, [-0.0135, 0.0405, 0.0095], [-0.12, 0.35, 0.12]);
     f.put(slab2(0.0085, 0.046, 0.0011), f.finish({ rough: 0.8, worn: 0.35, map: canvasTex(128, 640, (pen, w, h) => { pen.fillStyle = '#E2C898'; pen.fillRect(0, 0, w, h); for (let k = 0; k < 40; k += 1) { pen.fillStyle = 'rgba(150,104,50,0.2)'; pen.fillRect(hash(k) * w, 0, 1.5, h); } pen.save(); pen.translate(w / 2, h * 0.3); pen.rotate(Math.PI / 2); words(pen, 'ask it?', 0, 4, 62, { style: 'italic 600', color: '#24305A' }); pen.restore(); }) }), [0, 0.0135, 0], [0, 0, 0], label);
@@ -52,16 +52,16 @@ export default {
     const petals = [0, 1].flatMap((row) => Array.from({ length: 9 }, (_, k) => { const g = group(f, [0, 0, 0], [0, 0, ((k + row * 0.5) / 9) * TAU], head); const hinge = group(f, [0, 0.0052, row * -0.0008], [0, 0, 0], g); f.put(sheet((u, v) => { const x = (u - 0.5) * 2, w = (row ? 0.0052 : 0.0046) * Math.sin(Math.PI * clamp(v * 0.86 + 0.12)) ** 0.7; return [x * w, v * (row ? 0.0195 : 0.0165), 0.0016 * x * x + 0.003 * v * v]; }, 5, 10), petalM, [0, 0, 0], [0, 0, 0], hinge); return { hinge, row }; }));
     const disc = group(f, [0, 0, 0], [0, 0, 0], head);
     const florets = [[new THREE.SphereGeometry(1, 34, 22), [0, 0, 0.0006], [0, 0, 0], [0.0078, 0.0078, 0.0042]]];
-    f.put(join(florets), f.finish({ ink: '#F2C84A', rough: 0.8, soft: 0.6, worn: 0.3, dirt: '#A85A1A', height: heightTex(256, 256, (pen, w) => { for (let k = 0; k < 420; k += 1) { const a = k * 2.39996, r = Math.sqrt(k / 420) * w * 0.5; pen.fillStyle = '#F4F4F4'; pen.beginPath(); pen.arc(w / 2 + Math.cos(a) * r, w / 2 + Math.sin(a) * r, 3.4, 0, TAU); pen.fill(); } }), deep: 0.0004 }), [0, 0, 0], [0, 0, 0], disc);
+    f.put(weld(florets), f.finish({ ink: '#F2C84A', rough: 0.8, soft: 0.6, worn: 0.3, dirt: '#A85A1A', height: heightTex(256, 256, (pen, w) => { for (let k = 0; k < 420; k += 1) { const a = k * 2.39996, r = Math.sqrt(k / 420) * w * 0.5; pen.fillStyle = '#F4F4F4'; pen.beginPath(); pen.arc(w / 2 + Math.cos(a) * r, w / 2 + Math.sin(a) * r, 3.4, 0, TAU); pen.fill(); } }), deep: 0.0004 }), [0, 0, 0], [0, 0, 0], disc);
     const dark = f.finish({ ink: '#2A140A', rough: 0.2, coat: 1, worn: 0 }), pink = f.finish({ ink: '#8A1E2A', rough: 0.3, coat: 0.8, worn: 0 });
     const eyes = [-1, 1].map((s) => f.put(new THREE.SphereGeometry(0.0011, 16, 12), dark, [s * 0.0027, 0.0018, 0.0043], [0, 0, 0], disc));
     const mouth = f.put(new THREE.SphereGeometry(1, 20, 14), pink, [0, -0.0021, 0.0043], [0, 0, 0], disc);
     mouth.scale.set(0.0016, 0.0004, 0.0006);
-    const sepals = f.put(join(Array.from({ length: 6 }, (_, k) => { const m = new THREE.Object3D(); m.rotation.z = (k / 6) * TAU; m.updateMatrix(); return [sheet((u, v) => { const x = (u - 0.5) * 2; return [x * 0.0036 * Math.sin(Math.PI * clamp(v * 0.9 + 0.1)) ** 0.7, v * 0.0098, -0.0022 + v * v * 0.0008]; }, 4, 7).applyMatrix4(m.matrix)]; })), Object.assign(f.finish({ ink: '#5E8A2E', rough: 0.5, soft: 0.5, worn: 0.1, side: THREE.DoubleSide })), [0, 0, 0], [0, 0, 0], head);
+    const sepals = f.put(weld(Array.from({ length: 6 }, (_, k) => { const m = new THREE.Object3D(); m.rotation.z = (k / 6) * TAU; m.updateMatrix(); return [sheet((u, v) => { const x = (u - 0.5) * 2; return [x * 0.0036 * Math.sin(Math.PI * clamp(v * 0.9 + 0.1)) ** 0.7, v * 0.0098, -0.0022 + v * v * 0.0008]; }, 4, 7).applyMatrix4(m.matrix)]; })), Object.assign(f.finish({ ink: '#5E8A2E', rough: 0.5, soft: 0.5, worn: 0.1, side: THREE.DoubleSide })), [0, 0, 0], [0, 0, 0], head);
     // The clock of seeds, and the seeds as they go.
     const clock = group(f, [0, 0, 0.001], [0, 0, 0], head);
     const down = f.finish({ ink: '#F4F2EA', rough: 0.7, soft: 0.9, worn: 0, side: THREE.DoubleSide, glow: '#FFF0C8', bright: 0.12 });
-    const seedOf = () => join([[new THREE.CylinderGeometry(0.00009, 0.00009, 0.0085, 4), [0, 0.0055, 0]], [new THREE.SphereGeometry(1, 7, 6), [0, 0.0009, 0], [0, 0, 0], [0.0003, 0.0011, 0.0003]], ...Array.from({ length: 9 }, (_, k) => { const a = (k / 9) * TAU; return [new THREE.CylinderGeometry(0.00005, 0.00005, 0.0044, 3), [Math.cos(a) * 0.0016, 0.0107, Math.sin(a) * 0.0016], [Math.sin(a) * 0.85, 0, -Math.cos(a) * 0.85]]; })]);
+    const seedOf = () => weld([[new THREE.CylinderGeometry(0.00009, 0.00009, 0.0085, 4), [0, 0.0055, 0]], [new THREE.SphereGeometry(1, 7, 6), [0, 0.0009, 0], [0, 0, 0], [0.0003, 0.0011, 0.0003]], ...Array.from({ length: 9 }, (_, k) => { const a = (k / 9) * TAU; return [new THREE.CylinderGeometry(0.00005, 0.00005, 0.0044, 3), [Math.cos(a) * 0.0016, 0.0107, Math.sin(a) * 0.0016], [Math.sin(a) * 0.85, 0, -Math.cos(a) * 0.85]]; })]);
     const SEEDS = 54;
     const seeds = new THREE.InstancedMesh(seedOf(), down, SEEDS);
     seeds.frustumCulled = false;
@@ -73,7 +73,7 @@ export default {
     // The can: copper, a brass rose, its handle bent from one strip.
     const can = group(f, [0.0505, 0, 0.0135], [0, 2.3, 0]);
     const red = copper(f, { worn: 0.5 });
-    f.put(join([[turned([[0, 0.0006], [0.0142, 0.0006], [0.0152, 0], [0.0156, 0.0012], [0.0148, 0.0198], [0.0142, 0.0206], [0.0132, 0.0206], [0.0132, 0.017], [0, 0.0165]], { sides: 56 })], [rope([[0.0138, 0.0045, 0], [0.0205, 0.0095, 0], [0.0268, 0.0188, 0], [0.0302, 0.0265, 0]], (u) => 0.0032 - 0.0013 * u, { segs: 22, sides: 14 })], [rope([[-0.0138, 0.0052, 0], [-0.0232, 0.0068, 0], [-0.0252, 0.0182, 0], [-0.0152, 0.0282, 0], [0.0012, 0.0302, 0], [0.0122, 0.0202, 0]], 0.0011, { segs: 40, sides: 10, flat: 2.1 })]]), red, [0, 0, 0], [0, 0, 0], can);
+    f.put(weld([[turned([[0, 0.0006], [0.0142, 0.0006], [0.0152, 0], [0.0156, 0.0012], [0.0148, 0.0198], [0.0142, 0.0206], [0.0132, 0.0206], [0.0132, 0.017], [0, 0.0165]], { sides: 56 })], [rope([[0.0138, 0.0045, 0], [0.0205, 0.0095, 0], [0.0268, 0.0188, 0], [0.0302, 0.0265, 0]], (u) => 0.0032 - 0.0013 * u, { segs: 22, sides: 14 })], [rope([[-0.0138, 0.0052, 0], [-0.0232, 0.0068, 0], [-0.0252, 0.0182, 0], [-0.0152, 0.0282, 0], [0.0012, 0.0302, 0], [0.0122, 0.0202, 0]], 0.0011, { segs: 40, sides: 10, flat: 2.1 })]]), red, [0, 0, 0], [0, 0, 0], can);
     f.put(turned([[0.0018, 0], [0.0022, 0.0022], [0.0052, 0.0052], [0.0056, 0.0062], [0, 0.0068]], { sides: 32 }), brass(f, { map: canvasTex(128, 128, (pen, w) => { pen.fillStyle = '#FFFFFF'; pen.fillRect(0, 0, w, w); pen.fillStyle = '#1A0E06'; for (let k = 0; k < 38; k += 1) { const a = k * 2.4, r = Math.sqrt(k / 38) * w * 0.44; pen.beginPath(); pen.arc(w / 2 + Math.cos(a) * r, w / 2 + Math.sin(a) * r, 3, 0, TAU); pen.fill(); } }) }), [0.0298, 0.0258, 0], [0, 0, -0.62], can);
     f.part('can', can, 0.003);
     const drops = f.motes({ count: 80, color: '#CFEAFF', size: 0.0021, spread: 0.006 });

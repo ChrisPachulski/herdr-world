@@ -3,7 +3,7 @@
 // were told at bedtime. Asked too often it says something no one would believe, and shorts out.
 import { THREE, canvasTex } from '../../../../storyboard/rig.js';
 import { FACE } from '../kit.js';
-import { MM, TAU, bend, clamp, hash, heightTex, join, paper, script, sheet, slab } from './kit.js';
+import { MM, TAU, bend, clamp, hash, heightTex, weld, paper, script, sheet, slab } from './kit.js';
 
 const W = 98, H = 70;                               // the wallet shut, in millimetres
 const N = 24;                                       // quads across a cover, enough to bend
@@ -135,7 +135,7 @@ function make(f) {
   const o = f.own;
   Object.assign(o, { open: 0.05, now: null, asked: 0, at: 0, shorts: false });
 
-  o.lower = f.put(join([slab(W * MM, H * MM, 1.7 * MM, { round: 5 * MM, edge: 0.7 * MM })]).rotateX(-Math.PI / 2), leather, [0, 0.85 * MM, 0]);
+  o.lower = f.put(weld([slab(W * MM, H * MM, 1.7 * MM, { round: 5 * MM, edge: 0.7 * MM })]).rotateX(-Math.PI / 2), leather, [0, 0.85 * MM, 0]);
   o.upper = f.put(sheet(cover(0.05, 0), N, 8), leather);
   o.within = f.put(sheet(cover(0.05, -1.1 * MM), N, 8), lining);
   // Its grain lies as evenly as the leather does, however the points of the sheet are spaced.
@@ -154,7 +154,7 @@ function make(f) {
   f.put(new THREE.PlaneGeometry(79 * MM, 55 * MM).rotateX(-Math.PI / 2), f.finish({ map: o.words, clear: true, rough: 0.8, worn: 0 }), [2 * MM, 3.2 * MM, 0]);
   // The frame's lip over the card's edge.
   const lip = (w, d, x, z) => [slab(w * MM, d * MM, 0.9 * MM, { round: 1.2 * MM, edge: 0.35 * MM }).rotateX(-Math.PI / 2), [x * MM, 3.3 * MM, z * MM]];
-  f.put(join([lip(W - 7, 5, 1, -29), lip(W - 7, 5, 1, 29), lip(5, H - 7, 44.5, 0), lip(5, H - 7, -42.5, 0)]), leather);
+  f.put(weld([lip(W - 7, 5, 1, -29), lip(W - 7, 5, 1, 29), lip(5, H - 7, 44.5, 0), lip(5, H - 7, -42.5, 0)]), leather);
   o.spark = f.halo('#9AC8FF', 0.05);
   o.spark.position.set(0.01, 0.006, 0);
   f.body.add(o.spark);

@@ -1,7 +1,7 @@
 // The club's cup, silver, two-handled, a hand high, on the corner of the stringer's desk. Rubbed with a sleeve it comes up bright and the
 // winner's name with it. It is always the same winner; the runners-up are the interesting part. The lid lifts:
 // somebody has been keeping tea in it, and it is still hot. A third rub and it remembers the applause.
-import { THREE, TAU, hash, clamp, lerp, silver, wood, group, words, round, rope, turned, folded, slab, join, heightTex, canvasTex, own, SERIF } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, silver, wood, group, words, round, rope, turned, folded, slab, weld, heightTex, canvasTex, own, SERIF } from './bits.js';
 
 const LOSERS = ['the wall', 'the ball', 'gravity', 'a Draconian, on points', 'himself, by one', 'nobody would play him'];
 
@@ -19,7 +19,7 @@ export default {
     crowd: (s) => { for (let k = 0; k < 90; k += 1) s.noise({ band: 1500 + 1300 * hash(k), q: 1.2, at: 0.1 + 3 * hash(k * 3.1), for: 0.035, loud: 0.1 + 0.1 * hash(k * 5), pan: hash(k * 7) * 2 - 1 }); s.noise({ band: 620, q: 0.7, for: 3.2, loud: 0.16, rise: 0.7 }); s.tone({ pitch: 392, for: 0.24, at: 0.05, wave: 'sawtooth', band: 900, loud: 0.24, rise: 0.02 }); s.tone({ pitch: 523, for: 0.24, at: 0.3, wave: 'sawtooth', band: 1100, loud: 0.24, rise: 0.02 }); s.tone({ pitch: 659, for: 0.7, at: 0.55, wave: 'sawtooth', band: 1300, loud: 0.26, rise: 0.02 }); },
   },
   make(f) {
-    f.put(join([[turned([[0, 0], [0.0365, 0], [0.0378, 0.0014], [0.0378, 0.0125], [0.0366, 0.0142], [0.0322, 0.0148], [0.0312, 0.0165], [0.0312, 0.0225], [0.0302, 0.024], [0, 0.024]], { sides: 72 })]]), wood(f, 'ebony', { coat: 0.9 }));
+    f.put(weld([[turned([[0, 0], [0.0365, 0], [0.0378, 0.0014], [0.0378, 0.0125], [0.0366, 0.0142], [0.0322, 0.0148], [0.0312, 0.0165], [0.0312, 0.0225], [0.0302, 0.024], [0, 0.024]], { sides: 72 })]]), wood(f, 'ebony', { coat: 0.9 }));
     // Its face: the engraving, redrawn at every rub, and the tarnish that lies over it, which the sleeve takes off.
     const card = document.createElement('canvas');
     card.width = 1536;
@@ -54,7 +54,7 @@ export default {
     const bright = silver(f, { ink: '#A89C8C', rough: 0.36, worn: 0.85, dirt: '#1E1812' });
     const cup = group(f, [0, 0.024, 0]);
     f.put(turned([[0.0036, 0.0302], [0.0102, 0.0336], [0.0192, 0.0408], [0.0252, 0.052], [0.0272, 0.0655], [0.0278, 0.0815], [0.0296, 0.0852], [0.0288, 0.0862], [0.0266, 0.0815], [0.0258, 0.0655], [0.0236, 0.0525], [0.018, 0.0425], [0, 0.0365]], { sides: 88, flat: false }), body, [0, 0, 0], [0, 0, 0], cup);
-    f.put(join([
+    f.put(weld([
       [turned([[0, 0], [0.0252, 0], [0.026, 0.0012], [0.0246, 0.0032], [0.0202, 0.0048], [0.0122, 0.0078], [0.0062, 0.0122], [0.0046, 0.0165], [0.0078, 0.0186], [0.0082, 0.0206], [0.0048, 0.0228], [0.0038, 0.0266], [0.0062, 0.0302], [0.0036, 0.0318]], { sides: 64 })],
       ...[-1, 1].flatMap((s) => [
         [rope([[s * 0.0262, 0.0552, 0], [s * 0.0372, 0.0512, 0], [s * 0.0436, 0.0602, 0], [s * 0.0432, 0.0752, 0], [s * 0.0372, 0.0848, 0], [s * 0.0298, 0.0838, 0]], (u) => 0.0022 + 0.0009 * Math.sin(u * Math.PI), { segs: 44, sides: 14, flat: 1.25 })],
@@ -64,7 +64,7 @@ export default {
     ]), bright, [0, 0, 0], [0, 0, 0], cup);
     f.part('cup', cup);
     const lid = group(f, [0, 0.0852, 0], [0, 0, 0], cup);
-    f.put(join([[turned([[0.0252, -0.0014], [0.0296, 0], [0.0302, 0.0012], [0.0288, 0.0024], [0.0242, 0.0044], [0.0168, 0.0098], [0.0082, 0.0132], [0.0042, 0.0148], [0.0036, 0.0172], [0.0062, 0.0188], [0.0036, 0.0204], [0.0028, 0.0218]], { sides: 80 })],
+    f.put(weld([[turned([[0.0252, -0.0014], [0.0296, 0], [0.0302, 0.0012], [0.0288, 0.0024], [0.0242, 0.0044], [0.0168, 0.0098], [0.0082, 0.0132], [0.0042, 0.0148], [0.0036, 0.0172], [0.0062, 0.0188], [0.0036, 0.0204], [0.0028, 0.0218]], { sides: 80 })],
       // The finial: a man in tin silver, mid-stroke.
       [new THREE.SphereGeometry(0.0022, 16, 12), [0, 0.0398, 0]], [new THREE.CapsuleGeometry(0.0026, 0.0058, 6, 14), [0, 0.0332, 0], [0, 0, 0.1]], [rope([[0.0008, 0.0302, 0], [0.0032, 0.0262, 0], [0.0036, 0.0216, 0]], 0.0013, { segs: 10, sides: 8 })], [rope([[-0.0008, 0.0302, 0], [-0.0036, 0.027, -0.0008], [-0.0032, 0.0216, -0.001]], 0.0013, { segs: 10, sides: 8 })], [rope([[0.002, 0.0358, 0], [0.0052, 0.0382, 0.0014], [0.0088, 0.0414, 0.001]], 0.001, { segs: 10, sides: 8 })], [rope([[0.0088, 0.0414, 0.001], [0.0128, 0.0456, 0.0006]], 0.0005, { segs: 6, sides: 7 })], [new THREE.TorusGeometry(0.0027, 0.00045, 7, 24), [0.0148, 0.0478, 0.0004], [0, 0, 0.8], [1.25, 1, 1]], [rope([[-0.002, 0.0358, 0], [-0.0056, 0.0344, 0.002], [-0.0076, 0.0372, 0.0034]], 0.0009, { segs: 10, sides: 8 })]]), bright, [0, 0, 0], [0, 0, 0], lid);
     f.part('lid', lid);

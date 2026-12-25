@@ -2,7 +2,7 @@
 // tabernacle frame a hand and a half high. The cord draws the curtain. The picture looks flat until it is
 // touched; then it goes back for miles, snow blowing in it, and someone in it turns round and waves.
 // Touched again it lets a leaf out into the room. A sonic shows what was painted over.
-import { THREE, TAU, hash, clamp, smooth, lerp, brass, gold, cloth, own, group, words, rope, slab, turned, join, heightTex, canvasTex, unpointed, SERIF, braid } from './bits.js';
+import { THREE, TAU, hash, clamp, smooth, lerp, brass, gold, cloth, own, group, words, rope, slab, turned, weld, heightTex, canvasTex, unpointed, SERIF, braid } from './bits.js';
 import { sheet, bend } from '../kit.js';
 
 const W = 0.112, H = 0.15;                            // the picture
@@ -280,7 +280,7 @@ export default {
       return b.toNonIndexed().rotateZ(turn).translate(ox, oy, 0);
     };
     const sides = [[W, 0, 0, H / 2], [W, Math.PI, 0, -H / 2], [H, Math.PI / 2, -W / 2, 0], [H, -Math.PI / 2, W / 2, 0]].map((s) => length(...s));
-    f.put(join(sides), Object.assign(gilt, { side: THREE.DoubleSide }), [0, 0, 0], [0, 0, 0], g);
+    f.put(weld(sides), Object.assign(gilt, { side: THREE.DoubleSide }), [0, 0, 0], [0, 0, 0], g);
     // Its crest: a shell between two scrolls; its corner bosses; its foot, and the strut behind.
     const shell = [];
     for (let k = -4; k <= 4; k += 1) shell.push([new THREE.SphereGeometry(1, 12, 8), [Math.sin(k * 0.3) * 0.0125, H / 2 + 0.028 + Math.cos(k * 0.3) * 0.0095, 0.006], [0, 0, -k * 0.3], [0.0026, 0.0118, 0.0036]]);
@@ -289,7 +289,7 @@ export default {
       for (const t of [-1, 1]) for (let k = 0; k < 5; k += 1) shell.push([new THREE.SphereGeometry(1, 10, 7), [s * (W / 2 + 0.0145) + Math.cos((k * TAU) / 5) * 0.0062, t * (H / 2 + 0.0145) + Math.sin((k * TAU) / 5) * 0.0062, 0.0115], [0, 0, (k * TAU) / 5], [0.0062, 0.0036, 0.0036]]);
     }
     shell.push([slab(W + 0.06, 0.013, 0.03, { round: 0.004 }), [0, -H / 2 - 0.0295, 0.004]], [slab(W + 0.04, 0.008, 0.024, { round: 0.003 }), [0, -H / 2 - 0.0215, 0.003]]);
-    f.put(join(shell), plain, [0, 0, 0], [0, 0, 0], g);
+    f.put(weld(shell), plain, [0, 0, 0], [0, 0, 0], g);
     f.put(slab(0.03, 0.17, 0.004), f.finish({ ink: '#5A3A22', rough: 0.8, worn: 0.6 }), [0, -0.034, -0.032], [-0.26, 0, 0], g);
     f.put(slab(W + 0.02, H + 0.02, 0.003), f.finish({ ink: '#4A3220', rough: 0.9, worn: 0.7 }), [0, 0, -0.011], [0, 0, 0], g);
     f.put(slab(0.044, 0.0085, 0.0012, { round: 0.001 }), brass(f, { map: canvasTex(352, 68, (pen, w, h) => { pen.fillStyle = '#FFFFFF'; pen.fillRect(0, 0, w, h); words(pen, 'HOME, IN WEATHER', w / 2, h / 2, 34, { width: w * 0.9, spread: 0.08, color: '#241408' }); }) }), [0, -H / 2 - 0.0295, 0.0196], [0, 0, 0], g);
@@ -347,7 +347,7 @@ export default {
     // The rod, its rings, the two curtains, and the cord with its tassel.
     const rodY = H / 2 + 0.0075;
     const rod = brass(f, { rough: 0.2 });
-    f.put(join([[new THREE.CylinderGeometry(0.0013, 0.0013, W + 0.03, 14), [0, 0, 0], [0, 0, Math.PI / 2]], ...[-1, 1].map((s) => [new THREE.SphereGeometry(0.0034, 16, 12), [s * (W / 2 + 0.016), 0, 0]])]), rod, [0, rodY, 0.019], [0, 0, 0], g);
+    f.put(weld([[new THREE.CylinderGeometry(0.0013, 0.0013, W + 0.03, 14), [0, 0, 0], [0, 0, Math.PI / 2]], ...[-1, 1].map((s) => [new THREE.SphereGeometry(0.0034, 16, 12), [s * (W / 2 + 0.016), 0, 0]])]), rod, [0, rodY, 0.019], [0, 0, 0], g);
     const velvet = cloth(f, '#7A1420', { soft: 0.7, rough: 0.85, worn: 0.45, dirt: '#2A060A', height: heightTex(64, 64, (pen, w, h) => { for (let k = 0; k < 700; k += 1) { pen.fillStyle = hash(k) > 0.5 ? 'rgba(160,160,160,0.4)' : 'rgba(90,90,90,0.4)'; pen.fillRect(hash(k * 3) * w, hash(k * 7) * h, 1.5, 4); } }), deep: 0.0002 });
     const half = W / 2 + 0.006;
     const curtains = [-1, 1].map((s) => {
@@ -365,13 +365,13 @@ export default {
     const hem = gold(f, { rough: 0.5 });
     const cordTop = [W / 2 + 0.0125, rodY + 0.002, 0.021];
     const cord = group(f, cordTop, [0, 0, 0], g);
-    f.put(join([[rope([[0, 0, 0], [0.0008, -0.03, 0.003], [0, -0.066, 0.002]], 0.0009, { segs: 20, sides: 8 })], [turned([[0, 0.006], [0.0024, 0.005], [0.0034, 0.0015], [0.0022, -0.001], [0.0036, -0.004], [0.0046, -0.016], [0.0042, -0.0165], [0, -0.012]], { sides: 30, wave: (a, i) => (i > 4 ? 1 + 0.12 * Math.sin(a * 11) : 1) }), [0, -0.071, 0.002]]]), hem, [0, 0, 0], [0, 0, 0], cord);
+    f.put(weld([[rope([[0, 0, 0], [0.0008, -0.03, 0.003], [0, -0.066, 0.002]], 0.0009, { segs: 20, sides: 8 })], [turned([[0, 0.006], [0.0024, 0.005], [0.0034, 0.0015], [0.0022, -0.001], [0.0036, -0.004], [0.0046, -0.016], [0.0042, -0.0165], [0, -0.012]], { sides: 30, wave: (a, i) => (i > 4 ? 1 + 0.12 * Math.sin(a * 11) : 1) }), [0, -0.071, 0.002]]]), hem, [0, 0, 0], [0, 0, 0], cord);
     f.part('cord', cord, 0.006);
 
     // The leaf, red, that comes out of it.
     const leaf = group(f, [0, 0, 0], [0, 0, 0], g);
     const blade = (u, v) => { const x = (u - 0.5) * 2, w = 0.0062 * Math.sin(Math.PI * clamp(v * 0.97 + 0.02) ** 0.7) * (1 + 0.16 * Math.abs(Math.sin(v * 26))); return [x * w, (v - 0.5) * 0.021, 0.0022 * x * x + 0.0016 * Math.sin(v * 3)]; };
-    f.put(join([[sheet(blade, 8, 22)], [rope([[0, -0.0105, 0], [0.0006, -0.0135, 0.0008], [0.0022, -0.0165, 0.0012]], 0.00035, { segs: 8, sides: 6 })]]), cloth(f, '#C8341C', { rough: 0.5, coat: 0.3, soft: 0.8 }), [0, 0, 0], [0, 0, 0], leaf);
+    f.put(weld([[sheet(blade, 8, 22)], [rope([[0, -0.0105, 0], [0.0006, -0.0135, 0.0008], [0.0022, -0.0165, 0.0012]], 0.00035, { segs: 8, sides: 6 })]]), cloth(f, '#C8341C', { rough: 0.5, coat: 0.3, soft: 0.8 }), [0, 0, 0], [0, 0, 0], leaf);
     leaf.visible = false;
     f.part('leaf', leaf, 0.004);
     Object.assign(f.state, { step: 0, open: false });

@@ -2,7 +2,7 @@
 // let go it slips into the water, chugs round, blows its tanks and goes under, looks about with its
 // periscope, and comes home. The second time something with a long neck comes up behind it. The third time
 // they have made friends. It sails the real pool: the one who winds it can follow it round.
-import { THREE, TAU, hash, clamp, lerp, smooth, brass, copper, steel, group, words, rope, turned, folded, join, windingKey, screw, heightTex, canvasTex, unpointed, FACE, own } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, smooth, brass, copper, steel, group, words, rope, turned, folded, weld, windingKey, screw, heightTex, canvasTex, unpointed, FACE, own } from './bits.js';
 
 const WATER = -0.12;                                  // the pool's face under the floor (areas/closets/bathroom.js)
 const MID = [0.95, 1.3], WIDE = [0.8, 0.72];        // the round it sails, from where it lies: across, and out toward the steps
@@ -56,33 +56,33 @@ export default {
     // The tower with its rail and hatch, the deck, the planes, the rudder and the screw.
     const tower = f.put(folded([[0.0112, 0], [0.0106, 0.004], [0.0098, 0.012], [0.0102, 0.0155], [0.0092, 0.0162], [0, 0.0162]], (a) => 1, { sides: 40, n: 20, round: false }), paint, [0, 0.0168, 0.004], [0, 0, 0], boat);
     tower.scale.z = 1.7;
-    f.put(join([[turned([[0, 0.0022], [0.0052, 0.002], [0.006, 0.0012], [0.006, 0]], { sides: 30 }), [0, 0.033, 0.0095]], [new THREE.TorusGeometry(0.0022, 0.0005, 8, 20), [0, 0.0358, 0.0095]], ...[-1, 1].flatMap((s) => [0, 1, 2].map((k) => [turned([[0.0021, 0], [0.0029, 0.0004], [0.0029, 0.0012], [0.0019, 0.0016]], { sides: 22 }), [s * 0.0188, 0.0035, -0.012 + k * 0.017], [0, 0, -s * Math.PI / 2 * 0.94]])), ...[-1, 1].map((s) => [rope([[s * 0.0045, 0.0193, 0.03], [s * 0.0055, 0.0255, 0.035], [0, 0.0265, 0.039]], 0.0004, { segs: 10, sides: 6 })])]), metal, [0, 0, 0], [0, 0, 0], boat);
+    f.put(weld([[turned([[0, 0.0022], [0.0052, 0.002], [0.006, 0.0012], [0.006, 0]], { sides: 30 }), [0, 0.033, 0.0095]], [new THREE.TorusGeometry(0.0022, 0.0005, 8, 20), [0, 0.0358, 0.0095]], ...[-1, 1].flatMap((s) => [0, 1, 2].map((k) => [turned([[0.0021, 0], [0.0029, 0.0004], [0.0029, 0.0012], [0.0019, 0.0016]], { sides: 22 }), [s * 0.0188, 0.0035, -0.012 + k * 0.017], [0, 0, -s * Math.PI / 2 * 0.94]])), ...[-1, 1].map((s) => [rope([[s * 0.0045, 0.0193, 0.03], [s * 0.0055, 0.0255, 0.035], [0, 0.0265, 0.039]], 0.0004, { segs: 10, sides: 6 })])]), metal, [0, 0, 0], [0, 0, 0], boat);
     const glow = f.finish({ ink: '#FFE2A0', rough: 0.2, coat: 1, worn: 0, glow: '#FFB040', bright: 0.25 });
-    f.put(join([-1, 1].flatMap((s) => [0, 1, 2].map((k) => [new THREE.SphereGeometry(0.0019, 16, 10), [s * 0.0196, 0.0035, -0.012 + k * 0.017], [0, 0, 0], [0.4, 1, 1]]))), glow, [0, 0, 0], [0, 0, 0], boat);
+    f.put(weld([-1, 1].flatMap((s) => [0, 1, 2].map((k) => [new THREE.SphereGeometry(0.0019, 16, 10), [s * 0.0196, 0.0035, -0.012 + k * 0.017], [0, 0, 0], [0.4, 1, 1]]))), glow, [0, 0, 0], [0, 0, 0], boat);
     const fin = (w, l) => { const shape = new THREE.Shape(); shape.moveTo(0, -l / 2); shape.quadraticCurveTo(w * 0.8, -l * 0.5, w, -l * 0.1); shape.quadraticCurveTo(w, l * 0.35, 0, l / 2); return new THREE.ExtrudeGeometry(shape, { depth: 0.0007, bevelEnabled: true, bevelSize: 0.0003, bevelThickness: 0.0003, bevelSegments: 2 }).rotateX(Math.PI / 2); };
-    f.put(join([[fin(0.019, 0.019), [0.011, 0.001, -0.052]], [fin(0.019, 0.019), [-0.011, 0.001, -0.052], [0, 0, Math.PI]], [fin(0.014, 0.014), [0.015, 0.002, 0.045]], [fin(0.014, 0.014), [-0.015, 0.002, 0.045], [0, 0, Math.PI]], [fin(0.019, 0.02), [0, 0.008, -0.058], [0, 0, Math.PI / 2]], [fin(0.017, 0.02), [0, -0.008, -0.058], [0, 0, -Math.PI / 2]]]), red, [0, 0, 0], [0, 0, 0], boat);
+    f.put(weld([[fin(0.019, 0.019), [0.011, 0.001, -0.052]], [fin(0.019, 0.019), [-0.011, 0.001, -0.052], [0, 0, Math.PI]], [fin(0.014, 0.014), [0.015, 0.002, 0.045]], [fin(0.014, 0.014), [-0.015, 0.002, 0.045], [0, 0, Math.PI]], [fin(0.019, 0.02), [0, 0.008, -0.058], [0, 0, Math.PI / 2]], [fin(0.017, 0.02), [0, -0.008, -0.058], [0, 0, -Math.PI / 2]]]), red, [0, 0, 0], [0, 0, 0], boat);
     const screwAt = group(f, [0, 0, -0.084], [0, 0, 0], boat);
-    f.put(join([[turned([[0, 0.006], [0.0018, 0.004], [0.0024, 0], [0, 0]], { sides: 18 }), [0, 0, 0], [-Math.PI / 2, 0, 0]], ...[0, 1, 2].map((k) => { const a = (k / 3) * TAU; return [new THREE.SphereGeometry(1, 14, 10), [Math.sin(a) * 0.0062, Math.cos(a) * 0.0062, -0.002], [0, 0.0, -a], [0.0034, 0.0056, 0.0007]]; })]), metal, [0, 0, 0], [0, 0, 0], screwAt);
+    f.put(weld([[turned([[0, 0.006], [0.0018, 0.004], [0.0024, 0], [0, 0]], { sides: 18 }), [0, 0, 0], [-Math.PI / 2, 0, 0]], ...[0, 1, 2].map((k) => { const a = (k / 3) * TAU; return [new THREE.SphereGeometry(1, 14, 10), [Math.sin(a) * 0.0062, Math.cos(a) * 0.0062, -0.002], [0, 0.0, -a], [0.0034, 0.0056, 0.0007]]; })]), metal, [0, 0, 0], [0, 0, 0], screwAt);
     const scope = group(f, [0, 0.0325, -0.006], [0, 0, 0], boat);
-    f.put(join([[rope([[0, -0.012, 0], [0, 0.0095, 0], [0, 0.0125, 0.0012], [0, 0.013, 0.0046]], 0.00095, { segs: 18, sides: 10 })], [turned([[0.0009, 0], [0.0015, 0.0004], [0.0015, 0.0016], [0, 0.0016]], { sides: 18 }), [0, 0.013, 0.0042], [Math.PI / 2, 0, 0]]]), metal, [0, 0, 0], [0, 0, 0], scope);
+    f.put(weld([[rope([[0, -0.012, 0], [0, 0.0095, 0], [0, 0.0125, 0.0012], [0, 0.013, 0.0046]], 0.00095, { segs: 18, sides: 10 })], [turned([[0.0009, 0], [0.0015, 0.0004], [0.0015, 0.0016], [0, 0.0016]], { sides: 18 }), [0, 0.013, 0.0042], [Math.PI / 2, 0, 0]]]), metal, [0, 0, 0], [0, 0, 0], scope);
     const key = group(f, [0.0193, 0.002, -0.031], [0, Math.PI / 2, 0], boat);
     const keyTurn = group(f, [0, 0, 0.0018], [0, 0, 0], key);
     f.put(windingKey(0.0105), grey, [0, 0, 0], [0, 0, 0], keyTurn);
     f.part('key', key, 0.004);
     // The wooden cradle it stands in when it is not at sea.
     const cradle = group(f);
-    f.put(join([[0.03, 0.019], [-0.034, 0.0185]].flatMap(([z, r]) => [[new THREE.TorusGeometry(r + 0.0022, 0.0022, 8, 26, Math.PI * 0.74), [0, 0.0265, z], [0, 0, Math.PI * 1.13]], [new THREE.BoxGeometry(0.044, 0.0032, 0.006), [0, 0.0018, z]]]).concat([[new THREE.BoxGeometry(0.005, 0.0024, 0.066), [0.017, 0.0014, -0.002]], [new THREE.BoxGeometry(0.005, 0.0024, 0.066), [-0.017, 0.0014, -0.002]]])), f.finish({ ink: '#8A5A30', rough: 0.6, worn: 0.6 }), [0, 0, 0], [0, 0, 0], cradle);
+    f.put(weld([[0.03, 0.019], [-0.034, 0.0185]].flatMap(([z, r]) => [[new THREE.TorusGeometry(r + 0.0022, 0.0022, 8, 26, Math.PI * 0.74), [0, 0.0265, z], [0, 0, Math.PI * 1.13]], [new THREE.BoxGeometry(0.044, 0.0032, 0.006), [0, 0.0018, z]]]).concat([[new THREE.BoxGeometry(0.005, 0.0024, 0.066), [0.017, 0.0014, -0.002]], [new THREE.BoxGeometry(0.005, 0.0024, 0.066), [-0.017, 0.0014, -0.002]]])), f.finish({ ink: '#8A5A30', rough: 0.6, worn: 0.6 }), [0, 0, 0], [0, 0, 0], cradle);
 
     // The other one: a neck and head, two humps, dark and wet, kept under the floor until it is wanted.
     const beast = group(f, [0, -1, 0]);
     const hide = f.finish({ ink: '#3A5A46', rough: 0.24, coat: 0.8, worn: 0.5, dirt: '#1A2A1E', height: heightTex(128, 128, (pen, w, h) => { for (let k = 0; k < 160; k += 1) { pen.strokeStyle = k % 2 ? 'rgba(220,220,220,0.5)' : 'rgba(30,30,30,0.6)'; pen.beginPath(); pen.arc(hash(k * 3) * w, hash(k * 5) * h, 4 + 4 * hash(k), 0, Math.PI); pen.stroke(); } }), deep: 0.0012 });
     const neck = group(f, [0, 0, 0], [0, 0, 0], beast);
-    f.put(join([
+    f.put(weld([
       [rope([[0, -0.07, -0.03], [0, 0.02, -0.028], [0, 0.085, -0.012], [0, 0.128, 0.004], [0, 0.144, 0.026], [0, 0.139, 0.05]], (u) => 0.0195 - 0.0085 * Math.sin(u * Math.PI * 0.62) + (u > 0.8 ? 0.005 * Math.sin((u - 0.8) * 5 * Math.PI) : 0), { segs: 44, sides: 18 })],
       ...[-1, 1].flatMap((s) => [[new THREE.SphereGeometry(0.0042, 16, 12), [s * 0.0088, 0.152, 0.03]], [new THREE.ConeGeometry(0.0019, 0.0095, 10), [s * 0.0058, 0.163, 0.018], [-0.4, 0, -s * 0.25]]]),
     ]), hide, [0, 0, 0], [0, 0, 0], neck);
-    f.put(join([-1, 1].map((s) => [new THREE.SphereGeometry(0.0021, 14, 10), [s * 0.0112, 0.1535, 0.0325]])), f.finish({ ink: '#FFD24A', rough: 0.05, coat: 1, worn: 0, glow: '#FFB020', bright: 0.4 }), [0, 0, 0], [0, 0, 0], neck);
-    f.put(join([[new THREE.SphereGeometry(1, 28, 18), [0, -0.012, -0.12], [0, 0, 0], [0.034, 0.042, 0.052]], [new THREE.SphereGeometry(1, 24, 16), [0, -0.02, -0.215], [0, 0, 0], [0.026, 0.036, 0.042]], [rope([[0, -0.05, -0.25], [0, -0.004, -0.29], [0, 0.022, -0.31], [0, 0.03, -0.33]], (u) => 0.011 * (1 - 0.8 * u), { segs: 16, sides: 10 })]]), hide, [0, 0, 0], [0, 0, 0], beast);
+    f.put(weld([-1, 1].map((s) => [new THREE.SphereGeometry(0.0021, 14, 10), [s * 0.0112, 0.1535, 0.0325]])), f.finish({ ink: '#FFD24A', rough: 0.05, coat: 1, worn: 0, glow: '#FFB020', bright: 0.4 }), [0, 0, 0], [0, 0, 0], neck);
+    f.put(weld([[new THREE.SphereGeometry(1, 28, 18), [0, -0.012, -0.12], [0, 0, 0], [0.034, 0.042, 0.052]], [new THREE.SphereGeometry(1, 24, 16), [0, -0.02, -0.215], [0, 0, 0], [0.026, 0.036, 0.042]], [rope([[0, -0.05, -0.25], [0, -0.004, -0.29], [0, 0.022, -0.31], [0, 0.03, -0.33]], (u) => 0.011 * (1 - 0.8 * u), { segs: 16, sides: 10 })]]), hide, [0, 0, 0], [0, 0, 0], beast);
     beast.visible = false;
     unpointed(beast);
     // What the water does: a ring spreading, a wake, and bubbles.

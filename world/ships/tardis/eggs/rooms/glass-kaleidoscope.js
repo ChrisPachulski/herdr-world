@@ -2,7 +2,7 @@
 // each turn falls into another pattern: stars, leaves, roundels, a rose of clocks. In flight it stops pretending to
 // be bits of glass and shows where the ship is going. Turn it often enough and something at the far end
 // has its eye to the glass as well.
-import { THREE, TAU, hash, clamp, lerp, brass, copper, own, group, words, rope, turned, join, screw, heightTex, canvasTex, SERIF } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, brass, copper, own, group, words, rope, turned, weld, screw, heightTex, canvasTex, SERIF } from './bits.js';
 
 const SAYS = ['Broken glass and three mirrors', 'Leaves, and it is always autumn', 'Roundels. It has been looking at the walls', 'Clocks. None of them agree', 'Somebody is looking back'];
 
@@ -29,7 +29,7 @@ export default {
     f.put(turned([[0, -L / 2], [R * 0.86, -L / 2], [R * 1.04, -L / 2 + 0.0014], [R * 1.08, -L / 2 + 0.004], [R * 1.08, -L / 2 + 0.019], [R * 1.03, -L / 2 + 0.0222], [R * 0.94, -L / 2 + 0.0228]], { sides: 144, wave: (a, i) => (i === 3 || i === 4 ? 1 + 0.02 * Math.sign(Math.sin(a * 36)) : 1) }).rotateX(Math.PI / 2), copper(f), [0, 0, 0], [0, 0, 0], collar);
     f.part('collar', collar, 0.004);
     // Two little feet so that it does not roll off a column.
-    f.put(join([-1, 1].flatMap((z) => [-1, 1].map((x) => [new THREE.SphereGeometry(0.0034, 16, 12), [x * 0.0108, 0.0034, z * 0.034]]))), brass(f));
+    f.put(weld([-1, 1].flatMap((z) => [-1, 1].map((x) => [new THREE.SphereGeometry(0.0034, 16, 12), [x * 0.0108, 0.0034, z * 0.034]]))), brass(f));
     // What is seen in it: bits, folded six ways, a different sort at each turn; the eye; the vortex.
     const u = { uN: { value: 0 }, uWas: { value: 0 }, uMix: { value: 1 }, uTurn: { value: 0 }, uFly: { value: 0 }, uBlink: { value: 0 }, uLook: { value: new THREE.Vector2() }, uLit: { value: 0.5 } };
     const eye = f.put(new THREE.CircleGeometry(R * 0.745, 64), own(f, `

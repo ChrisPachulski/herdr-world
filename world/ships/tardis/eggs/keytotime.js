@@ -5,7 +5,7 @@
 // first click, the cube closes, and everything stops; second, it goes half white and half black, and two
 // voices ask for it, most politely; third, it gives itself to neither and its pieces go off to hide again,
 // and the rim has one more star.
-import { THREE, worn, metals, mat, lit, lathe, cut, put, group, shade, halo, motes, clockwork, sounds, canvasTex, keep, disc, ease, bump, back, out, clamp, mix, hash, join, LOW, TAU } from './craft.js';
+import { THREE, worn, metals, mat, lit, lathe, cut, put, group, shade, halo, motes, clockwork, sounds, canvasTex, keep, disc, ease, bump, back, out, clamp, mix, hash, weld, LOW, TAU } from './craft.js';
 import { SEGMENTS, segmentShape, crystal, freedNow, unfree } from './segments.js';
 
 const S = 0.06;                                     // the cube's side
@@ -24,7 +24,7 @@ const AZ = HOMES.map((h) => Math.atan2(h.x, h.z));
 const ice = () => { const m = crystal(); m.color.set('#4E9CE0'); m.emissive.set('#1450A8'); m.envMapIntensity = 0.62; m.roughness = 0.1; return m; };
 
 // Edges as fine rods, in the cube's own measure.
-const edges = (pairs) => join(pairs.map(([a, b]) => {
+const edges = (pairs) => weld(pairs.map(([a, b]) => {
   const along = b.clone().sub(a);
   return new THREE.CylinderGeometry(0.0055, 0.0055, along.length(), 3, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2).toNonIndexed();
 }));
@@ -215,13 +215,13 @@ export default {
     // The arms: two cheeks and a finger between them, on pins.
     const bone = (long, a, b, thick, x) => { const s = new THREE.Shape(); s.absarc(0, 0, a, Math.PI, TAU, false); s.absarc(0, long, b, 0, Math.PI, false); s.closePath(); return smooth(cut(s, thick, 0.0006, 5)).rotateY(-Math.PI / 2).translate(x, 0, 0); };
     const pin = (r, long, y) => new THREE.CylinderGeometry(r, r, long, 14).rotateZ(Math.PI / 2).translate(0, y, 0);
-    const lower = join([bone(0.055, 0.0062, 0.005, 0.0022, 0.0047), bone(0.055, 0.0062, 0.005, 0.0022, -0.0025), pin(0.0032, 0.0116, 0), pin(0.0027, 0.0114, 0.055), pin(0.0016, 0.007, 0.028), new THREE.SphereGeometry(0.0062, 10, 5).scale(1.25, 0.9, 1).translate(0, -0.0035, 0)].map((x) => (x.index ? x.toNonIndexed() : x)));
+    const lower = weld([bone(0.055, 0.0062, 0.005, 0.0022, 0.0047), bone(0.055, 0.0062, 0.005, 0.0022, -0.0025), pin(0.0032, 0.0116, 0), pin(0.0027, 0.0114, 0.055), pin(0.0016, 0.007, 0.028), new THREE.SphereGeometry(0.0062, 10, 5).scale(1.25, 0.9, 1).translate(0, -0.0035, 0)].map((x) => (x.index ? x.toNonIndexed() : x)));
     const claw = new THREE.Shape();
     claw.absarc(0, 0, 0.0046, Math.PI, TAU, false);
     claw.quadraticCurveTo(0.0085, 0.03, -0.0015, 0.0505);
     claw.quadraticCurveTo(-0.004, 0.0535, -0.005, 0.0505);
     claw.quadraticCurveTo(0.0015, 0.028, -0.0046, 0);
-    const upper = join([smooth(cut(claw, 0.0042, 0.0009, 7)).rotateY(-Math.PI / 2).translate(0.0021, 0, 0), new THREE.SphereGeometry(0.0029, 12, 7).translate(0, 0.051, -0.0034)].map((x) => (x.index ? x.toNonIndexed() : x)));
+    const upper = weld([smooth(cut(claw, 0.0042, 0.0009, 7)).rotateY(-Math.PI / 2).translate(0.0021, 0, 0), new THREE.SphereGeometry(0.0029, 12, 7).translate(0, 0.051, -0.0034)].map((x) => (x.index ? x.toNonIndexed() : x)));
     const arms = AZ.map((az) => {
       const stand = group(g, [0, 0, 0], [0, az, 0]);
       const root = group(stand, [0, 0.0385, 0.049]);
@@ -230,7 +230,7 @@ export default {
       put(elbow, upper, bronze);
       return { root, elbow, feel: 0, turn: 0 };
     });
-    put(g, join(bezels.map((x) => (x.index ? x.toNonIndexed() : x))), brass);
+    put(g, weld(bezels.map((x) => (x.index ? x.toNonIndexed() : x))), brass);
     // A star in the rim for each time it has been made whole and let go.
     const star = [];
     for (let k = 0; k < 7; k += 1) {

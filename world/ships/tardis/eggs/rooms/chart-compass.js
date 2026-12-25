@@ -1,7 +1,7 @@
 // A pocket compass on the star chart room's desk. It does not care for north. A button in its side brings another word
 // into its window, and the needle goes to that: HOME is the console, wherever one stands; TROUBLE is wherever somebody is waiting to be
 // answered; TEA is the last mug left about; and YOU is you. In flight it gives up and goes round.
-import { THREE, TAU, hash, clamp, lerp, brass, steel, glass, group, words, round, rope, turned, join, heightTex, canvasTex, enamel, SERIF, FACE } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, brass, steel, glass, group, words, round, rope, turned, weld, heightTex, canvasTex, enamel, SERIF, FACE } from './bits.js';
 
 const R = 0.0275;
 const WANTS = [
@@ -55,14 +55,14 @@ export default {
     f.put(turned([[0, 0.0014], [0.0014, 0.0011], [0.0021, 0.0003], [0.0021, -0.0004]], { sides: 26 }), bright, [0, 0, 0], [0, 0, 0], needle);
     f.put(turned([[R * 0.9, 0.0092], [R * 0.6, 0.0108], [R * 0.3, 0.0114], [0, 0.0116]], { sides: 60 }), glass(f, '#FFFFFF', { alpha: 0.03 }));
     // The bow, the button in it, and the lid on its hinge.
-    f.put(join([[turned([[0.0042, 0], [0.0036, 0.0012], [0.0031, 0.0022], [0.0034, 0.0044]], { sides: 26 }), [0, 0.0048, -R * 0.98], [-Math.PI / 2, 0, 0]], [new THREE.TorusGeometry(0.0074, 0.0011, 9, 36), [0, 0.0048, -R - 0.0098], [Math.PI / 2, 0, 0]]]), bright);
+    f.put(weld([[turned([[0.0042, 0], [0.0036, 0.0012], [0.0031, 0.0022], [0.0034, 0.0044]], { sides: 26 }), [0, 0.0048, -R * 0.98], [-Math.PI / 2, 0, 0]], [new THREE.TorusGeometry(0.0074, 0.0011, 9, 36), [0, 0.0048, -R - 0.0098], [Math.PI / 2, 0, 0]]]), bright);
     const button = group(f, [0, 0.0048, -R - 0.0042]);
     f.put(turned([[0.0025, 0], [0.0027, 0.0006], [0.0024, 0.0022], [0, 0.0027]], { sides: 24 }).rotateX(-Math.PI / 2), enamel(f, '#1E3A78', { rough: 0.15 }), [0, 0, 0], [0, 0, 0], button);
     f.part('button', button, 0.005);
     const lid = group(f, [0, 0.0096, R * 0.99]);
     f.put(turned([[R * 0.985, 0], [R, 0.0006], [R * 0.985, 0.0022], [R * 0.86, 0.0034], [R * 0.5, 0.0042], [0, 0.0045]], { sides: 88 }), brass(f, { height: chased, deep: 0.0006, worn: 0.65 }), [0, 0, -R * 0.99], [0, 0, 0], lid);
     f.put(new THREE.CircleGeometry(R * 0.965, 64).rotateX(Math.PI / 2), brass(f, { rough: 0.16, worn: 0.2, side: THREE.DoubleSide, map: canvasTex(512, 512, (pen, w) => { pen.fillStyle = '#FFFFFF'; pen.fillRect(0, 0, w, w); pen.save(); words(pen, 'ask nicely', w / 2, w * 0.46, 66, { style: 'italic 600', color: '#1E1206' }); words(pen, 'and it will tell you', w / 2, w * 0.6, 38, { style: 'italic 500', color: '#1E1206' }); pen.restore(); }) }), [0, 0.0012, -R * 0.99], [0, 0, 0], lid);
-    f.put(join([[new THREE.CylinderGeometry(0.0011, 0.0011, 0.0092, 14), [0, 0, 0], [0, 0, Math.PI / 2]]]), metal, [0, 0, 0], [0, 0, 0], lid);
+    f.put(weld([[new THREE.CylinderGeometry(0.0011, 0.0011, 0.0092, 14), [0, 0, 0], [0, 0, Math.PI / 2]]]), metal, [0, 0, 0], [0, 0, 0], lid);
     f.part('lid', lid, 0.001);
     const glint = f.halo('#FFD890', 0.03);
     glint.position.y = 0.012;

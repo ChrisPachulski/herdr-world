@@ -3,11 +3,11 @@
 // lies wherever its room happens to be lit, so each mirrors a small studio of warm lamps of its own and
 // reads as well in a dark corridor as on a lamplit table. Used by the finds in this folder only.
 import { THREE, canvasTex, basic } from '../../../../storyboard/rig.js';
-import { skinned, dataTex, reliefOf, drawWalnut, drawBronze, drawHide, drawLinen, sheet, turned, bead, block, bar, plump, join, crew, hash } from '../props/bedroom-kit.js';
+import { skinned, dataTex, reliefOf, drawWalnut, drawBronze, drawHide, drawLinen, sheet, turned, bead, block, bar, plump, weld, crew, hash } from '../props/bedroom-kit.js';
 import { gallifreyan, ring, disc, FACE, TAU } from '../kit.js';
 import { LOW } from '../areas/glowing.js';
 
-export { THREE, canvasTex, basic, dataTex, reliefOf, sheet, turned, bead, block, bar, plump, join, crew, hash, gallifreyan, ring, disc, FACE, TAU, LOW };
+export { THREE, canvasTex, basic, dataTex, reliefOf, sheet, turned, bead, block, bar, plump, weld, crew, hash, gallifreyan, ring, disc, FACE, TAU, LOW };
 
 // The next of a run of numbers from 0 to 1 that seem to come by chance, the same run every time.
 let drawnSoFar = 0;
@@ -203,7 +203,7 @@ export function lathe(profile, sides = 40, fine = 4) {
     parts.push(new THREE.LatheGeometry([...points], sides));
     from = k;
   }
-  return parts.length === 1 ? parts[0] : join(parts);
+  return parts.length === 1 ? parts[0] : weld(parts);
 }
 // A flat shape given thickness, its edges bevelled; its face toward +z, its back at z = 0.
 export function cut(shape, thick, bevel = 0.001, segs = 10) {

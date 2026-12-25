@@ -29,8 +29,8 @@ export function voice() {
       data[i] = white * 0.35 + low * 1.3;
     }
     // Its end laid over its beginning, so that it goes round without a seam.
-    const join = Math.floor(context.sampleRate * 0.4);
-    for (let i = 0; i < join; i += 1) { const k = i / join; data[i] = data[i] * Math.sqrt(k) + data[data.length - join + i] * Math.sqrt(1 - k); }
+    const weld = Math.floor(context.sampleRate * 0.4);
+    for (let i = 0; i < weld; i += 1) { const k = i / weld; data[i] = data[i] * Math.sqrt(k) + data[data.length - weld + i] * Math.sqrt(1 - k); }
     const water = context.createBufferSource();
     water.buffer = buffer;
     water.loop = true;

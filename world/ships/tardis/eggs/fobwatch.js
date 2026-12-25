@@ -4,7 +4,7 @@
 // movement. What rises from it is different each time it is opened, and once it is only a watch.
 import { THREE, canvasTex } from '../../../../storyboard/rig.js';
 import { ZERO } from '../plan.js';
-import { MM, TAU, burn, clamp, hash, heightTex, join, rope, script, slab, turned } from './kit.js';
+import { MM, TAU, burn, clamp, hash, heightTex, weld, rope, script, slab, turned } from './kit.js';
 
 const R = 25 * MM;                                  // half the case across
 const HINGE = [-25.7 * MM, 9.2 * MM];               // the lid's hinge: across and up
@@ -103,7 +103,7 @@ function backCut(pen, w) {
 // Making it
 ///////////////
 
-const wheel = (r, teeth, thick) => join([
+const wheel = (r, teeth, thick) => weld([
   [turned([[r * 0.7, 0], [r * 0.9, 0, 1], [r * 0.9, thick, 1], [r * 0.7, thick, 1], [r * 0.7, 0, 1]].map(([x, y, h]) => [x * MM, y * MM, h]), { sides: 36 })],
   ...Array.from({ length: teeth }, (_, k) => [slab(r * 0.13 * MM, r * 0.2 * MM, thick * 0.9 * MM, { round: r * 0.02 * MM, edge: 0, steps: 1 }).rotateX(-Math.PI / 2), [Math.sin((k / teeth) * TAU) * r * 0.95 * MM, (thick / 2) * MM, Math.cos((k / teeth) * TAU) * r * 0.95 * MM], [0, (k / teeth) * TAU, 0]]),
   ...[0, 1, 2, 3].map((k) => [new THREE.BoxGeometry(r * 0.12 * MM, thick * 0.7 * MM, r * 1.5 * MM), [0, (thick / 2) * MM, 0], [0, (k * Math.PI) / 4, 0]]).slice(0, 2),
@@ -255,7 +255,7 @@ function make(f) {
   const balance = new THREE.Group();
   balance.position.set(-7.6 * MM, 3.0 * MM, -8.2 * MM);
   movement.add(balance);
-  f.put(join([
+  f.put(weld([
     [new THREE.TorusGeometry(6.6 * MM, 0.42 * MM, 8, 36).rotateX(Math.PI / 2)],
     [new THREE.BoxGeometry(13 * MM, 0.4 * MM, 0.8 * MM)],
     ...Array.from({ length: 10 }, (_, k) => [new THREE.CylinderGeometry(0.4 * MM, 0.4 * MM, 1.1 * MM, 10).rotateX(Math.PI / 2), [Math.sin((k / 10) * TAU) * 7.1 * MM, 0, Math.cos((k / 10) * TAU) * 7.1 * MM], [0, (k / 10) * TAU, 0]]),
@@ -268,10 +268,10 @@ function make(f) {
 
   // The hinges' knuckles, the case's and the lids' by turns.
   const knuckle = (z, wide) => [turned(mm([[0, 0], [1.05, 0, 1], [1.05, wide, 1], [0, wide]]), { sides: 16 }).rotateX(Math.PI / 2), [0, 0, z * MM]];
-  f.put(join([knuckle(-5.4, 2.1), knuckle(-1.1, 2.2), knuckle(3.3, 2.1)]), silver, [HINGE[0], HINGE[1], 0]);
-  f.put(join([knuckle(-3.2, 2.0), knuckle(1.2, 2.0)]), silver, [0, 0, 0], [0, 0, 0], lid);
-  f.put(join([knuckle(-5.4, 2.1), knuckle(-1.1, 2.2), knuckle(3.3, 2.1)]), silver, [BEHIND[0], BEHIND[1], 0]);
-  f.put(join([knuckle(-3.2, 2.0), knuckle(1.2, 2.0)]), silver, [0, 0, 0], [0, 0, 0], back);
+  f.put(weld([knuckle(-5.4, 2.1), knuckle(-1.1, 2.2), knuckle(3.3, 2.1)]), silver, [HINGE[0], HINGE[1], 0]);
+  f.put(weld([knuckle(-3.2, 2.0), knuckle(1.2, 2.0)]), silver, [0, 0, 0], [0, 0, 0], lid);
+  f.put(weld([knuckle(-5.4, 2.1), knuckle(-1.1, 2.2), knuckle(3.3, 2.1)]), silver, [BEHIND[0], BEHIND[1], 0]);
+  f.put(weld([knuckle(-3.2, 2.0), knuckle(1.2, 2.0)]), silver, [0, 0, 0], [0, 0, 0], back);
 
   // The chain, link through link, and the bar on its end.
   const long = 3.4 * MM, wide = 1.55 * MM;
@@ -285,7 +285,7 @@ function make(f) {
   f.part('chain', chain);
   const bar = new THREE.Group();
   f.body.add(bar);
-  f.put(join([
+  f.put(weld([
     [turned(mm([[0, -11.6], [1.3, -11.2], [1.6, -10.2], [1.0, -9.2, 1], [0.95, -4], [1.25, 0], [0.95, 4], [1.0, 9.2, 1], [1.6, 10.2], [1.3, 11.2], [0, 11.6]]), { sides: 18 }).rotateZ(Math.PI / 2)],
     [new THREE.TorusGeometry(1.7 * MM, 0.42 * MM, 8, 18).rotateY(Math.PI / 2), [0, 0, -2.4 * MM]],
   ]), silver, [0, 0, 0], [0, 0, 0], bar);

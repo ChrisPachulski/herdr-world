@@ -1,7 +1,7 @@
 // A pair of child's tap shoes by the stove, red, with their ribbons undone. Asked, they do a time step. Asked again they answer a
 // rhythm knocked on their toes: a knock on one, a knock on the other, and they play it back with a flourish. Three knocks
 // together and they do the big finish. They are only ever still when the stove is looked at.
-import { THREE, TAU, hash, clamp, lerp, smooth, steel, group, rope, turned, join, heightTex, canvasTex } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, smooth, steel, group, rope, turned, weld, heightTex, canvasTex } from './bits.js';
 import { sheet } from '../kit.js';
 
 // A step is [when, which shoe, toe or heel, how high]; a shoe is 0 the left, 1 the right.
@@ -38,8 +38,8 @@ export default {
       const RISE = (v) => 0.0088 * smooth(clamp((0.44 - v) / 0.18));
       const sole = flat(0, 1, 1.03, 0.003, 0);
       const lift = (g) => { const p = g.attributes.position; for (let i = 0; i < p.count; i += 1) p.setY(i, p.getY(i) + RISE(clamp(0.5 + p.getZ(i) / L)) + 0.0014 + 0.002 * clamp((0.5 + p.getZ(i) / L - 0.84) / 0.16)); g.computeVertexNormals(); return g; };
-      f.put(join([[lift(sole)], [flat(0, 0.24, 0.98, 0.0098, 0.0014)]]), hide, [0, 0, 0], [0, 0, 0], shoe);
-      f.put(join([[flat(0, 0.215, 0.93, 0.0014, 0)], [lift(flat(0.69, 1, 0.95, 0.0014, -0.0014))]]), plate, [0, 0, 0], [0, 0, 0], shoe);
+      f.put(weld([[lift(sole)], [flat(0, 0.24, 0.98, 0.0098, 0.0014)]]), hide, [0, 0, 0], [0, 0, 0], shoe);
+      f.put(weld([[flat(0, 0.215, 0.93, 0.0014, 0)], [lift(flat(0.69, 1, 0.95, 0.0014, -0.0014))]]), plate, [0, 0, 0], [0, 0, 0], shoe);
       // The toe: one arch from side to side; the quarters lap over it and go round the heel.
       const base = (q) => 0.0042 + RISE(q) + 0.002 * clamp((q - 0.84) / 0.16);
       const crown = (q) => lerp(0.0265, 0.0135, smooth(clamp((q - 0.52) / 0.48))) * Math.sqrt(clamp(1 - (Math.max(0, q - 0.86) / 0.136) ** 2));
@@ -60,12 +60,12 @@ export default {
       f.put(sheet(quarter(1), 60, 10), patent, [0, 0, 0], [0, 0, 0], shoe);
       f.put(sheet(vamp(0.95), 20, 12), lining, [0, 0, 0], [0, 0, 0], shoe);
       f.put(sheet(quarter(0.95), 44, 6), lining, [0, 0.0002, 0], [0, 0, 0], shoe);
-      f.put(join([[rope(Array.from({ length: 30 }, (_, k) => quarter(1)(k / 29, 1)), 0.0009, { segs: 62, sides: 7 })], [rope(Array.from({ length: 14 }, (_, k) => vamp(1)(0.22 + 0.56 * (k / 13), 0)), 0.0009, { segs: 26, sides: 7 })]]), silk, [0, 0, 0], [0, 0, 0], shoe);
-      f.put(join([[sheet((u, v) => [(u - 0.5) * 0.03 * (0.9 - 0.1 * v), 0.0205 + RISE(0) * 0 + 0.0004, lerp(-0.058, 0.02, v)], 8, 8)]]), lining, [0, -0.008, 0], [0, 0, 0], shoe);
+      f.put(weld([[rope(Array.from({ length: 30 }, (_, k) => quarter(1)(k / 29, 1)), 0.0009, { segs: 62, sides: 7 })], [rope(Array.from({ length: 14 }, (_, k) => vamp(1)(0.22 + 0.56 * (k / 13), 0)), 0.0009, { segs: 26, sides: 7 })]]), silk, [0, 0, 0], [0, 0, 0], shoe);
+      f.put(weld([[sheet((u, v) => [(u - 0.5) * 0.03 * (0.9 - 0.1 * v), 0.0205 + RISE(0) * 0 + 0.0004, lerp(-0.058, 0.02, v)], 8, 8)]]), lining, [0, -0.008, 0], [0, 0, 0], shoe);
       // Its bow: two eyelets, loops and ends of ribbon, flat and creased.
       const bow = group(f, [s * 0.0, 0.0345, 0.0165], [0.35, 0, 0], shoe);
       const ribbon = (points, wide) => { const c = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))); return sheet((u, v) => { const p = c.getPointAt(v), t = c.getTangentAt(v), n = new THREE.Vector3(0, 1, 0.3).cross(t).normalize(); const w = wide * (0.75 + 0.25 * Math.sin(v * Math.PI)); return [p.x + n.x * (u - 0.5) * w, p.y + n.y * (u - 0.5) * w + 0.0006 * Math.sin(u * TAU), p.z + n.z * (u - 0.5) * w]; }, 5, 26); };
-      f.put(join([...[-1, 1].flatMap((q) => [[ribbon([[0, 0, 0], [q * 0.009, 0.006, -0.002], [q * 0.0185, 0.0062, 0], [q * 0.0175, 0.0012, 0.0028], [q * 0.008, 0.0004, 0.001], [0, 0.0004, 0]], 0.0062)], [ribbon([[0, 0, 0.0005], [q * 0.006, -0.0012, 0.0085], [q * 0.0095, -0.0046, 0.0165], [q * 0.0155, -0.0112, 0.0225]], 0.0058)]]), [new THREE.SphereGeometry(0.0029, 16, 12), [0, 0.0012, 0], [0, 0, 0], [1, 0.8, 1]]]), silk, [0, 0, 0], [0, 0, 0], bow);
+      f.put(weld([...[-1, 1].flatMap((q) => [[ribbon([[0, 0, 0], [q * 0.009, 0.006, -0.002], [q * 0.0185, 0.0062, 0], [q * 0.0175, 0.0012, 0.0028], [q * 0.008, 0.0004, 0.001], [0, 0.0004, 0]], 0.0062)], [ribbon([[0, 0, 0.0005], [q * 0.006, -0.0012, 0.0085], [q * 0.0095, -0.0046, 0.0165], [q * 0.0155, -0.0112, 0.0225]], 0.0058)]]), [new THREE.SphereGeometry(0.0029, 16, 12), [0, 0.0012, 0], [0, 0, 0], [1, 0.8, 1]]]), silk, [0, 0, 0], [0, 0, 0], bow);
       f.part(s < 0 ? 'left' : 'right', place, 0.002);
       return { place, shoe, bow, s, hit: -9, high: 0.5, toe: true, yaw: -s * 0.12 };
     });

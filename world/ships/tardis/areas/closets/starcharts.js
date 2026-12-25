@@ -1372,7 +1372,7 @@ function heavens(pen, w, h) {
     rings(pen, W * (b ? 1.2 : -0.2), h / 2, [[W * 0.9, 2], [W * 0.93, 1], [W * 1.5, 2], [W * 2.1, 1.5]]);
     pen.lineWidth = 1; for (let k = 0; k < 9; k += 1) { pen.beginPath(); pen.moveTo(W * (b ? 1.2 : -0.2), h / 2); const a = -1.4 + k * 0.35; pen.lineTo(W * (b ? 1.2 : -0.2) + (b ? -1 : 1) * Math.cos(a) * 1800, h / 2 + Math.sin(a) * 1800); pen.stroke(); }
     pen.globalAlpha = 1;
-    [['bull', 'swan', 'scorpion'], ['lion', 'whale', 'eagle']][b].forEach((name, k) => engrave(pen, name, W * 0.5, h * (0.18 + k * 0.32), W * 0.36, { turn: [0.2, -0.15, 0.1][k] + b * 0.1, flip: b === 1, ink: gold, gold: '#FFE8B0', wash: 'rgba(216,166,80,0.17)', hatch: 0.8, join: true, fine: 0.95 }));
+    [['bull', 'swan', 'scorpion'], ['lion', 'whale', 'eagle']][b].forEach((name, k) => engrave(pen, name, W * 0.5, h * (0.18 + k * 0.32), W * 0.36, { turn: [0.2, -0.15, 0.1][k] + b * 0.1, flip: b === 1, ink: gold, gold: '#FFE8B0', wash: 'rgba(216,166,80,0.17)', hatch: 0.8, weld: true, fine: 0.95 }));
     pen.fillStyle = '#F0D08C';
     for (let k = 0; k < 260; k += 1) star(pen, 12 + hash(k * 3 + b) * (W - 24), hash(k * 7 + b) * h, 1.4 + hash(k * 5 + b) ** 4 * 7, k % 3 ? 4 : 6);
     pen.strokeStyle = gold; pen.lineWidth = 5; pen.strokeRect(34, 20, W - 68, h - 40); pen.lineWidth = 1.5; pen.strokeRect(44, 30, W - 88, h - 60);
@@ -1457,7 +1457,7 @@ function celestial(pen, w, h) {
   for (let k = 0; k < 24; k += 1) { pen.beginPath(); pen.moveTo((k / 24) * w, 0); pen.lineTo((k / 24) * w, h); pen.stroke(); }
   for (let k = 1; k < 9; k += 1) { pen.beginPath(); pen.moveTo(0, (k / 9) * h); pen.lineTo(w, (k / 9) * h); pen.stroke(); }
   pen.globalAlpha = 1; pen.strokeStyle = '#E87A50'; pen.lineWidth = 2.5; pen.beginPath(); for (let k = 0; k <= 64; k += 1) pen.lineTo((k / 64) * w, h / 2 + Math.sin((k / 64) * TAU) * h * 0.13); pen.stroke();
-  ['lion', 'scorpion', 'fish', 'crab', 'whale', 'ship', 'bull', 'hare'].forEach((name, k) => engrave(pen, name, ((k + 0.5) / 8) * w, h * (0.52 + (k % 2 ? 0.12 : -0.08)), 56, { ink: '#E8BE70', gold: '#FFF0C8', wash: 'rgba(232,190,112,0.28)', hatch: 0.5, join: true, fine: 1.2 }));
+  ['lion', 'scorpion', 'fish', 'crab', 'whale', 'ship', 'bull', 'hare'].forEach((name, k) => engrave(pen, name, ((k + 0.5) / 8) * w, h * (0.52 + (k % 2 ? 0.12 : -0.08)), 56, { ink: '#E8BE70', gold: '#FFF0C8', wash: 'rgba(232,190,112,0.28)', hatch: 0.5, weld: true, fine: 1.2 }));
   ['swan', 'eagle', 'bear', 'serpent', 'lyre'].forEach((name, k) => engrave(pen, name, ((k + 0.3) / 5) * w, h * (k % 2 ? 0.8 : 0.23), 48, { ink: '#E8BE70', gold: '#FFF0C8', wash: 'rgba(232,190,112,0.22)', hatch: 0.4, fine: 1.2 }));
   pen.fillStyle = '#FFF0C8'; for (let k = 0; k < 420; k += 1) star(pen, hash(k * 3) * w, hash(k * 7) * h, 1 + 3.4 * hash(k * 5) ** 4, 4);
   for (let k = 0; k < 40; k += 1) { const x = hash(k * 3.7) * w, y = hash(k * 9.7) * h, r = 14 + hash(k) * 50, q = pen.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(90,60,20,0.2)'); q.addColorStop(1, 'rgba(90,60,20,0)'); pen.fillStyle = q; pen.fillRect(x - r, y - r, r * 2, r * 2); }
@@ -1487,7 +1487,7 @@ function drafted(pen, w, h) {
   rings(pen, x, y, [[h * 0.44, 1], [h * 0.3, 1], [h * 0.16, 1]]);
   pen.strokeStyle = INK; pen.lineWidth = 2.4; for (const r of [0.44, 0.415, 0.3]) { pen.beginPath(); pen.arc(x, y, h * r, 2.2, 5.1); pen.stroke(); }
   pen.lineWidth = 1; pen.save(); pen.beginPath(); pen.moveTo(x, y); pen.arc(x, y, h * 0.46, 2.2, 5.1); pen.clip(); ticks(pen, x, y, h * 0.415, h * 0.43, 180, 5, h * 0.44); pen.restore();
-  engrave(pen, 'ship', x - h * 0.14, y - h * 0.08, h * 0.13, { ink: INK, gold: '#8A1E10', wash: 'rgba(60,100,150,0.3)', hatch: 0.6, join: true });
+  engrave(pen, 'ship', x - h * 0.14, y - h * 0.08, h * 0.13, { ink: INK, gold: '#8A1E10', wash: 'rgba(60,100,150,0.3)', hatch: 0.6, weld: true });
   engrave(pen, 'swan', x + h * 0.14, y + h * 0.12, h * 0.13, { ink: 'rgba(80,80,110,0.6)', gold: 'rgba(80,80,110,0.7)', hatch: 0 });
   gallifreyan(pen, w * 0.86, h * 0.26, h * 0.15, INK, 7);
   pen.fillStyle = INK; pen.font = 'italic 17px ' + SERIF; pen.textAlign = 'left';
@@ -1511,7 +1511,7 @@ function folios(pen, w, whole) {
     pen.globalAlpha = 0.45;
     for (let j = 0; j < 8; j += 1) { rings(pen, W * (k === 1 ? 1.2 : -0.1), -90, [[150 + j * 66, 0.9]]); pen.beginPath(); pen.moveTo(W * (k === 1 ? 1.2 : -0.1), -90); pen.lineTo((j / 7) * W * 2 - W * 0.4, h + 60); pen.stroke(); }
     pen.globalAlpha = 1;
-    engrave(pen, name, W / 2, h * 0.45, W * 0.37, { ink: INK, gold: '#8A1E10', wash: ['rgba(60,100,150,0.3)', 'rgba(50,110,110,0.3)', 'rgba(180,70,40,0.3)'][k], hatch: 0.65, join: true, turn: [0.3, -0.12, 0.1][k] });
+    engrave(pen, name, W / 2, h * 0.45, W * 0.37, { ink: INK, gold: '#8A1E10', wash: ['rgba(60,100,150,0.3)', 'rgba(50,110,110,0.3)', 'rgba(180,70,40,0.3)'][k], hatch: 0.65, weld: true, turn: [0.3, -0.12, 0.1][k] });
     for (let j = 0; j < 60; j += 1) star(pen, 24 + hash(j * 3 + k) * (W - 48), 24 + hash(j * 7 + k) * (h - 100), 1.5 + 3.5 * hash(j * 5 + k) ** 4, 5);
     pen.restore();
     pen.beginPath(); pen.moveTo(20, h - 64); pen.lineTo(W - 20, h - 64); pen.stroke();
@@ -1535,7 +1535,7 @@ function scroll(pen, w, h, which) {
   const x = w / 2, y = h * 0.27;
   rings(pen, x, y, [[128, 2], [120, 0.8], [78, 1], [30, 1]]);
   ticks(pen, x, y, 120, 124, 120, 10, 128);
-  engrave(pen, which ? 'serpent' : 'ship', x, y, 74, { ink: '#E4ECF4', gold: '#FFD98A', wash: 'rgba(220,235,250,0.14)', hatch: 0.3, join: true, fine: 1.2 });
+  engrave(pen, which ? 'serpent' : 'ship', x, y, 74, { ink: '#E4ECF4', gold: '#FFD98A', wash: 'rgba(220,235,250,0.14)', hatch: 0.3, weld: true, fine: 1.2 });
   for (let k = 0; k < 150; k += 1) star(pen, 16 + hash(k * 3) * (w - 32), 16 + hash(k * 7) * (h - 32), 1.2 + 4 * hash(k * 5) ** 5, 5);
   if (which) {
     // A moon's faces through its month.
@@ -1594,7 +1594,7 @@ function litChart(pen, w) {
   for (let k = 0; k < 24; k += 1) { const a = (k / 24) * TAU; pen.beginPath(); pen.moveTo(c + Math.sin(a) * c * 0.46, c - Math.cos(a) * c * 0.46); pen.lineTo(c + Math.sin(a) * c * 0.93, c - Math.cos(a) * c * 0.93); pen.stroke(); }
   pen.globalAlpha = 1;
   for (let k = 0; k < 24; k += 1) around(pen, String(k), c, c, c * 0.905, (k / 24) * TAU, '600 21px ' + SERIF, '#C8F6FF', true);
-  ['swan', 'bear', 'crown', 'serpent', 'eagle', 'lyre', 'whale', 'ship', 'goblet', 'lion'].forEach((name, k) => { const a = (k / 10) * TAU; engrave(pen, name, c + Math.sin(a) * c * 0.585, c - Math.cos(a) * c * 0.585, c * 0.105, { turn: a, ink: '#7ADCF4', gold: '#FFFFFF', wash: 'rgba(120,220,255,0.12)', hatch: 0, join: true, fine: 1.3 }); });
+  ['swan', 'bear', 'crown', 'serpent', 'eagle', 'lyre', 'whale', 'ship', 'goblet', 'lion'].forEach((name, k) => { const a = (k / 10) * TAU; engrave(pen, name, c + Math.sin(a) * c * 0.585, c - Math.cos(a) * c * 0.585, c * 0.105, { turn: a, ink: '#7ADCF4', gold: '#FFFFFF', wash: 'rgba(120,220,255,0.12)', hatch: 0, weld: true, fine: 1.3 }); });
   pen.fillStyle = '#FFFFFF';
   for (let k = 0; k < 420; k += 1) { const a = hash(k * 3.3) * TAU, r = Math.sqrt(hash(k * 7.1)) * c * 0.92; pen.globalAlpha = 0.4 + 0.6 * hash(k); star(pen, c + Math.sin(a) * r, c - Math.cos(a) * r, 1.2 + 3.6 * hash(k * 9) ** 4, 4); }
   pen.globalAlpha = 1;
