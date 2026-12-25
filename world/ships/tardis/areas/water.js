@@ -10,6 +10,8 @@
 // higher than it is and a ladder's legs break at the waterline), and the surface looks that picture up
 // through its own ripples. The work is done once a frame, before anything of the room is drawn.
 import { THREE } from '../../../../storyboard/rig.js';
+import { SPACE_LOOK } from '../openspace.js';
+import { glimpse, GLIMPSE } from '../self.js';
 
 export const SUNK = 5;                              // the layer of what is under the water (6 is the crew's, 2 the hall's labels)
 const HALF = THREE.HalfFloatType;
@@ -28,6 +30,7 @@ float swell(vec2 p, float t) {
   return ${WAVES.map(({ d, k, a, w, from }) => `${a.toFixed(5)} * crest(sin(dot(p, vec2(${f(d[0])}, ${f(d[1])})) * ${f(k)} - ${f(w)} * t + ${f(from)}))`).join('\n    + ')};
 }`;
 
+const climb = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 const DROPS = 10;                                   // rings and splashes let into the water in one step, at most
 const DEPTHS = [0.9, 2.2, 4.4];                     // metres down at which the waves' light is worked out; the fourth picture is the light thrown up
 const THROW = 5.5;                                  // metres up to the vault that light is thrown
@@ -57,6 +60,7 @@ export function createWater({ rect, level, plain, lamps, bed, hall, chamber }) {
     uEyeLevel: { value: level },                    // the surface's height over the eye
     uBent: { value: 0 },                            // 1 while the layer is drawn as seen through the surface
     uBell: { value: 0 },
+    uFall: { value: new THREE.Color(1, 1, 1) },     // the light that falls in from space, on the whole 1
     uLamps: { value: lamps.map((lamp) => new THREE.Vector3(...lamp.at)) },
     uWarm: { value: lamps.map((lamp) => new THREE.Color(lamp.color).multiplyScalar(lamp.level)) },
   };
@@ -73,6 +77,7 @@ uniform float uLevel;
 uniform float uTime;
 uniform float uEyeWet;
 uniform float uEyeLevel;
+uniform vec3 uFall;
 uniform vec3 uLamps[${lamps.length}];
 uniform vec3 uWarm[${lamps.length}];
 const vec3 TAKES = vec3(0.44, 0.100, 0.046);        // of each colour, a metre: the red goes first
@@ -178,7 +183,7 @@ if (soakD > 0.0) {
   vec2 at = vSoak.xz + n.xz * (0.12 + 0.42 * soakD);
   float net1 = lightAt(at, soakD, ${plain ? '0.0' : '0.6'});
   float open = max(0.0, n.y) + 0.62 * length(n.xz);
-  vec3 falls = vec3(0.92, 1.0, 0.94) * exp(-vec3(0.24, 0.100, 0.058) * soakD);
+  vec3 falls = uFall * vec3(0.92, 1.0, 0.94) * exp(-vec3(0.24, 0.100, 0.058) * soakD);
   gl_FragColor.rgb += diffuseColor.rgb * falls * (0.03 + 0.27 * net1 + 0.050 * net1 * net1) * open * ${f(shine)};
   vec3 warm = vec3(0.0);
   for (int i = 0; i < ${lamps.length}; i++) {
@@ -363,25 +368,33 @@ void main() {
   ///////////////
 
   const HALL = `
+${SPACE_LOOK}
+${hall.open}
 uniform samplerCube tHall;
 const vec4 ROOM = vec4(${hall.room.map(f).join(', ')});
 const vec3 HALL_AT = vec3(${hall.at.map(f).join(', ')});
 float vaultAt(float z) { return ${f(hall.spring)} + sqrt(max(0.0, ${f(hall.bend * hall.bend)} - (z - ${f(hall.midz)}) * (z - ${f(hall.midz)}))) - ${f(hall.bend - hall.rise)}; }
 // What stands in the hall that way from p: where the way meets its walls or its vault, looked up in the
 // picture taken of the hall from over the water's middle. Lamps are kept hotter than a picture holds them.
+vec3 fromSpace;                                     // how much of what hallAt last gave came from space
 vec3 hallAt(vec3 p, vec3 d, float lod) {
   d.y = max(d.y, 0.012);
+  d = normalize(d);
   float tx = d.x > 0.0 ? (ROOM.z - p.x) / d.x : (ROOM.x - p.x) / min(d.x, -1e-4);
   float tz = d.z > 0.0 ? (ROOM.w - p.z) / d.z : (ROOM.y - p.z) / min(d.z, -1e-4);
   float tc = (${f(hall.spring + hall.rise * 0.7)} - p.y) / d.y;
   for (int i = 0; i < 3; i++) tc = (vaultAt(clamp(p.z + d.z * tc, ROOM.y, ROOM.w)) - p.y) / d.y;
   vec3 h = p + d * min(tc, min(tx, tz)) - HALL_AT;
-  vec3 c = textureLod(tHall, h, lod).rgb;
+  vec4 seen = textureLod(tHall, h, lod);
+  vec3 c = seen.rgb;
   float top = max(c.r, max(c.g, c.b));
-  return c * (1.0 + 1.3 * smoothstep(0.75, 1.25, top)) * mix(vec3(1.0), vec3(1.0, 0.90, 0.72), smoothstep(0.75, 1.25, top));
+  c *= (1.0 + 1.3 * smoothstep(0.75, 1.25, top)) * mix(vec3(1.0), vec3(1.0, 0.90, 0.72), smoothstep(0.75, 1.25, top));
+  // Where the picture of the hall is open there is space, as it stands now.
+  fromSpace = clamp(1.0 - seen.a, 0.0, 1.0) * min(spaceFrom(d, lod / ${plain ? '8.0' : '9.0'}), vec3(6.0));
+  return c + fromSpace;
 }`;
   const face = new THREE.ShaderMaterial({
-    uniforms: { ...shared, tHall: { value: cube.texture }, tSunk: { value: sunk.texture }, uSize: { value: new THREE.Vector2(1, 1) }, uFocal: { value: 1.66 }, uLamp: { value: new THREE.Vector3(...hall.lamp) } },
+    uniforms: { ...shared, tHall: { value: cube.texture }, tSunk: { value: sunk.texture }, uSize: { value: new THREE.Vector2(1, 1) }, uFocal: { value: 1.66 }, ...hall.space.uniforms },
     vertexShader: `
 uniform sampler2D tSurf;
 uniform vec4 uPool;
@@ -400,10 +413,13 @@ varying vec2 vOn;
 uniform sampler2D tSunk;
 uniform vec2 uSize;
 uniform float uFocal;
-uniform vec3 uLamp;
 uniform float uBell;
+uniform vec4 spaceSun;
+uniform vec3 spaceSunTint;
+uniform vec4 spaceBody;
 ${LIGHT}
 ${HALL}
+${GLIMPSE}
 float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p);
@@ -445,19 +461,31 @@ void main() {
     bent.b = texture2D(tSunk, uv + off * 1.05).b;`}
     vec3 under = bent.a < 0.012 ? (clear.a < 0.012 ? seaAt(1.2) * 0.8 : clear.rgb) : bent.rgb;
     // Light through the crests: a wave's back lit from behind glows from inside.
-    vec3 toLamp = normalize(uLamp - vAt);
+    vec3 toLamp = normalize(spaceSun.xyz * spaceSun.w + spaceBody.xyz * spaceBody.w * 0.5 + vec3(0.0, 0.05, 0.0));
     float back = pow(clamp(dot(-v, normalize(toLamp + n * 0.6)) * 0.5 + 0.5, 0.0, 1.0), 2.0);
     float high = smoothstep(-0.005, 0.085, s.x);
     under += vec3(0.02, 0.42, 0.40) * high * (0.12 + 0.60 * back) * (0.35 + 0.65 * (1.0 - facing));
     vec3 way = reflect(-v, n);
     float rough = clamp(length(fwidth(g)) * 5.0, 0.0, 1.0);
     vec3 shown = hallAt(vAt, way, 0.4 + 3.2 * rough);
+    vec3 night = fromSpace;
     // Its softer part, as a lamp's path lies broken and drawn out toward the eye.
     vec3 soft = hallAt(vAt, normalize(way + vec3(0.0, 0.10, 0.0) + vec3(g.x, 0.0, g.y) * 0.8), 3.4);
     shown = mix(shown, soft, 0.22);
-    float glint = pow(max(dot(way, toLamp), 0.0), 5200.0) * 9.0 + pow(max(dot(way, toLamp), 0.0), 260.0) * 0.20;
+    // The sun on it: a hard spark off each ripple that turns it to the eye, where it gets in.
+    float sunny = spaceSun.w > 0.0 ? spaceSun.w * skyOpen(vAt, spaceSun.xyz, 0.009) : 0.0;
+    float spark = max(dot(way, spaceSun.xyz), 0.0);
+    float glint = (pow(spark, 5200.0) * 9.0 + pow(spark, 260.0) * 0.20) * sunny;
     under = max(vec3(0.0), mix(vec3(dot(under, vec3(0.25, 0.60, 0.15))), under, 1.32 - 0.42 * drawn));
-    color = mix(under, shown, min(fresnel, 0.80)) + vec3(1.0, 0.86, 0.62) * glint * (0.25 + 0.75 * fresnel);
+    // Space lies plainer in it than true water would have it: the great world broken by the waves, and stars.
+    color = mix(under, shown, min(fresnel, 0.80)) + night * max(0.0, 0.26 + 0.55 * pow(1.0 - facing, 2.5) - fresnel) * 2.0 + spaceSunTint * glint * (0.25 + 0.75 * fresnel);
+    // Whoever leans over it, as every glass in the ship has them, broken by the waves.
+    float over = smoothstep(0.5, 1.1, cameraPosition.y - uLevel);
+    if (over > 0.0) {
+      vec4 me = glimpsed(vec3(vAt.x, uLevel, vAt.z), -g * 0.9, 0.012);
+      float k = mix(0.6, 0.95, fresnel) * over;
+      color = color * (1.0 - k * me.a) + me.rgb * k;
+    }
     // Foam: a lace that thins as it fades, and a bright bead where the water meets the tiles.
     vec2 q = vAt.xz * 9.0 + g * 5.0;
     float lace = 1.0 - abs(noise(q + uTime * 0.15) * 2.0 - 1.0);
@@ -485,17 +513,19 @@ void main() {
     float grout = smoothstep(0.42, 0.48, max(grid.x, grid.y)) * exp(-t * 0.5);
     vec3 told = mix(vec3(0.30, 0.52, 0.50), vec3(0.10, 0.22, 0.23), grout) * exp(-vec3(0.20, 0.045, 0.04) * hd) * (0.16 + 0.55 * lightAt(h.xz, hd, 1.5)) * (t == ty ? 1.0 : 0.7);
     vec3 mirror = through(told, t, 0.5 * hd) + lampGlow(vAt, back, t);
+    float clearer = 0.0;                             // the window is looked through plainer than the mirror
     if (dot(way, way) < 0.01) color = mirror;
     else {
       float c2 = clamp(way.y, 0.0, 1.0);
       float fresnel = 0.02 + 0.98 * pow(1.0 - c2, 4.0);
       vec3 above = hallAt(vAt, way, 0.5) * 1.9 + vec3(0.02, 0.05, 0.05);
       color = mix(above, mirror, fresnel);
+      clearer = 1.0 - fresnel;
       color += vec3(0.30, 0.58, 0.54) * exp(-pow((c2 - 0.14) / 0.11, 2.0)) * 0.40;   // the window's rim, where all the horizon is pressed together
     }
     color += vec3(0.35, 0.8, 0.75) * max(0.0, netAt(vAt.xz, 0.0, 1.0) - 1.0) * 0.05;
     color = mix(color, vec3(0.62, 0.86, 0.84), smoothstep(0.12, 0.8, s.w) * 0.6);
-    color = through(color, far * 0.55, 0.5 * (uLevel - cameraPosition.y)) + lampGlow(cameraPosition, -v, far);
+    color = through(color, far * mix(0.55, 0.34, clearer), 0.5 * (uLevel - cameraPosition.y)) + lampGlow(cameraPosition, -v, far);
   }
   color += vec3(0.5, 0.02, 0.0) * uBell * 0.10;
   gl_FragColor = vec4(color, 1.0);
@@ -512,6 +542,7 @@ void main() {
   top.frustumCulled = false;
   // It hides what is drawn after it on its far side (the washes of light on the hall's walls).
   top.onBeforeRender = () => { face.depthWrite = true; };
+  Object.assign(face.uniforms, glimpse(top, { normal: [0, 1, 0], at: [(rect.x0 + rect.x1) / 2, level, (rect.z0 + rect.z1) / 2], reach: 3.5, px: 512 }).uniforms);
 
   ///////////////
   // What hangs and flies in it
@@ -733,7 +764,7 @@ void main() {
       t += step1;
     }
     float up = 0.55 + 0.9 * smoothstep(-0.3, 0.9, rd.y);
-    c += vec3(0.34, 0.60, 0.52) * (1.0 - exp(-sum * 0.55)) * up * under * (1.0 - 0.6 * c);
+    c += uFall * vec3(0.34, 0.60, 0.52) * (1.0 - exp(-sum * 0.55)) * up * under * (1.0 - 0.6 * c);
     c = max(vec3(0.0), mix(vec3(dot(c, vec3(0.28, 0.58, 0.14))), c, 1.0 + 0.30 * under));
     c *= 1.0 - 0.28 * under * smoothstep(0.35, 1.1, length((vUv - 0.5) * vec2(1.6, 1.4)));
   }
@@ -780,6 +811,8 @@ void main() {
   let passed = 0;                                   // and since the last frame's work
   let takeHall = 0;                                 // seconds until the hall is taken again, from a list of times
   const takes = [0, 1.5, 4, 9, 20];
+  let turnTo = 0;                                   // the side of it taken next
+  let turned = 0;                                   // seconds since one was
   let lit = false;
 
   function work(renderer, scene, camera) {
@@ -833,12 +866,24 @@ void main() {
       renderer.render(lightScene, square);
     }
     scene.matrixWorldAutoUpdate = false;
-    if (takes.length && takeHall >= takes[0]) {
-      takes.shift();
+    const all = takes.length > 0 && takeHall >= takes[0];
+    if (all || (!takes.length && nearby && turned > 2)) {
+      if (all) takes.shift();
       const hidden = [top, veil, motes, bubbles, spray, ...hall.leave].filter((o) => o.visible);
       for (const o of hidden) o.visible = false;
+      scene.background = null;
       eyeOf.updateMatrixWorld(true);
-      eyeOf.update(renderer, scene);
+      if (all) eyeOf.update(renderer, scene);
+      else {
+        // Then a side at a time, as the light in the hall goes on.
+        cube.texture.generateMipmaps = turnTo === 5;
+        renderer.setRenderTarget(cube, turnTo);
+        renderer.render(scene, eyeOf.children[turnTo]);
+        cube.texture.generateMipmaps = true;
+        turnTo = (turnTo + 1) % 6;
+        turned = 0;
+      }
+      scene.background = was.back;
       for (const o of hidden) o.visible = true;
     }
     // What is under the water, as it is seen from over it.
@@ -923,6 +968,13 @@ void main() {
       owed = Math.min(0.2, owed + dt);
       passed += dt;
       takeHall += dt;
+      turned += dt;
+      // The sun over the hall whitens and warms what the waves throw about, the great world cools it, and with
+      // neither up it is the lamps' alone.
+      const { sun, sunTint, body: world, bodyTint } = hall.space.light;
+      const [day, night] = [sun.w * climb(0.05, 0.6, sun.y), world.w * climb(-0.1, 0.7, world.y)];
+      shared.uFall.value.setRGB(0.70, 0.74, 0.78);
+      for (const c of ['r', 'g', 'b']) shared.uFall.value[c] += sunTint[c] * 0.75 * day + bodyTint[c] * 0.40 * night;
       waves.uniforms.uBody.value[0].set(...(body ?? [0, 0, 0, 0]));
       waves.uniforms.uBody.value[1].set(...(second ?? [0, 0, 0, 0]));
       if (guest) laying.uniforms.uGuest.value.set(...guest);
