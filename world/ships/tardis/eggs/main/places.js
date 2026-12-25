@@ -76,7 +76,7 @@ export const PLACES = {
   signet: { name: 'A signet ring', words: 'on the gallery\'s floor, under the hem of a coat', room: 'wardrobe', place: { at: robes(Math.PI + 0.92, 6.2, GALLERY + 0.4), turn: 0.92 }, hold: tray(0.062, 0.015) },
   fatling: { name: 'A little fat', words: 'sitting on the chaise', room: 'wardrobe', place: { at: robes(-0.42, 4.95, 0.95), turn: 2.7, upright: true }, hold: tray(0.27, 0.05, 0.3) },
   // The library.
-  snowglobe: { name: 'A snow globe', words: 'on the reading table, at the end away from the globe', room: 'library', place: { at: table(1.72, 0.42), turn: -0.6 }, hold: tray(0.135, 0.05, 0.22) },
+  snowglobe: { name: 'A snow globe', words: 'on the reading table, at the end away from the globe', room: 'library', place: { at: table(1.55, 0.5), turn: -0.6 }, hold: tray(0.135, 0.05, 0.22) },
   matches: { name: 'Matches', words: 'on the edge of the reading table, by a chair', room: 'library', place: { at: table(0.92, 0.62), turn: 0.5 }, hold: tray(0.15, 0.025) },
   chess: { name: 'A game with nobody', words: 'on the floor between the third armchair and its stool', room: 'library', place: { at: books(4.78, 0.5, 1.36), turn: 0.25 }, hold: tray(0.42, 0.05, 0.62), settles: 24 },
   mendcup: { name: 'A cup, in five pieces', words: 'on the floor before the fender, at the end by the fire irons', room: 'library', place: { at: [HEARTH.x - 1.08, 0.4, LIBRARY.at[1] + LIBRARY.half[1] - HEARTH.out - 0.16], turn: Math.PI - 0.5 }, hold: tray(0.21, 0.04, 0.55) },

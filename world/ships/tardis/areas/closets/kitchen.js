@@ -418,7 +418,10 @@ export function build(ctx) {
   const across = (m, points, w, h, how) => pile.put(m, timber(points, w, h, how), [0, 0, 0]);
   {
     const top = DECK + FLOOR_UP, flat = (x0, x1, d0, d1) => {
-      const g = panel(d1 - d0, x1 - x0).rotateX(-Math.PI / 2).rotateY(Math.PI / 2);
+      const g = panel(d1 - d0, x1 - x0), { uv } = g.attributes;
+      // Its three pieces are one floor: the boards run on from each to the next, a whole one at the edge of it.
+      for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) + d0 - BACK + 18, uv.getY(i) - x1 + 20);
+      g.rotateX(-Math.PI / 2).rotateY(Math.PI / 2);
       pile.put(deck, g, [(x0 + x1) / 2, top, -(d0 + d1) / 2]);
       pile.put(lining, panel(d1 - d0, x1 - x0).rotateX(Math.PI / 2).rotateY(Math.PI / 2), [(x0 + x1) / 2, DECK - 0.05, -(d0 + d1) / 2]);
     };
@@ -450,7 +453,7 @@ export function build(ctx) {
     };
     const newel = (x, d, y = DECK, foot = 0) => {
       across(oak, [[x, y - foot, -d], [x, y + 1.08, -d]], 0.11, 0.11, { c: 0.018 });
-      pile.put(knob, turned(y ? [[0.03, 0], [0.058, 0.012], [0.058, 0.026], [0.032, 0.044], [0.05, 0.078], [0.058, 0.11], [0.044, 0.148], [0, 0.166]] : [[0.05, 0], [0.07, 0.012], [0.07, 0.026], [0.038, 0.04], ...Array.from({ length: 9 }, (_, k) => { const a = -0.95 + k * 0.315; return [0.063 * Math.cos(Math.min(a, Math.PI / 2)), 0.1 + 0.063 * Math.sin(a)]; })], y ? 14 : 20), [x, y + 1.08, -d]);
+      pile.put(knob, turned(y ? [[0.03, 0], [0.058, 0.012], [0.058, 0.026], [0.032, 0.044], [0.05, 0.078], [0.058, 0.11], [0.044, 0.148], [0, 0.166]] : [[0.05, 0], [0.07, 0.012], [0.07, 0.026], [0.038, 0.04], ...Array.from({ length: 7 }, (_, k) => { const a = -0.95 + k * 0.42; return [0.063 * Math.cos(Math.min(a, Math.PI / 2)), 0.1 + 0.063 * Math.sin(a)]; })], y ? 11 : 18), [x, y + 1.08, -d]);
     };
     const stops = [3.36, 5, 7.9, 10.8, BACK];
     for (let k = 0; k < 4; k += 1) { rail([EDGE, stops[k]], [EDGE, stops[k + 1]]); newel(EDGE, stops[k + 1]); }
@@ -473,7 +476,7 @@ export function build(ctx) {
   ///////////////
   // The racks
   ///////////////
-  const boots = shoes((m) => lit(m, 'racks'), { places: [9, 20] });
+  const boots = shoes((m) => lit(m, 'racks'), { places: [8, 15] });
   const card = canvasTex(128, 128, (pen, S) => {
     pen.fillStyle = '#DAD2C6';
     pen.fillRect(0, 0, S, S);
