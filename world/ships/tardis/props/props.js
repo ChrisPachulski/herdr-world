@@ -2,7 +2,7 @@
 // where each came from): a chaise longue, a stack of two steamer trunks, a navy frock coat on a
 // mannequin and a wine coat with frogging and a belt on another; and two pictures made to tile,
 // its carpet's field and its piers' bronze. The library's: its reading table, chair, wing
-// armchair, globe, green-shaded reading lamp and stack of books, and its rug's picture. Each file is one mesh with one material lit as a real
+// armchair, globe, and green-shaded reading lamp, and its rug's picture. Each file is one mesh with one material lit as a real
 // surface is: a colour map, a metal-and-roughness map and a normal map, each at most 1024 px. It is in metres, Y up, with its
 // origin at the centre of its footprint on the floor. A file is read once and every copy shares
 // its geometry and its material. The pool's: its palm and its bench. The room reads them after it is built, and never at the lowest
@@ -26,14 +26,13 @@ export const PROPS = {
   mannequin: { file: 'mannequin.glb', triangles: 8000, bytes: 700000, turn: Math.PI },
   mannequin2: { file: 'mannequin2.glb', triangles: 8000, bytes: 700000, turn: Math.PI },
   // The library's (library.js furnish): the table turned so its length runs along +x, the chair
-  // and the armchair so their backs are to -z and they face +z; the globe, the reading lamp and
-  // the stack of books as they come.
+  // and the armchair so their backs are to -z and they face +z; the globe and the reading
+  // lamp as they come.
   table: { file: 'table.glb', triangles: 4000, bytes: 700000, turn: Math.PI / 2 },
   chair: { file: 'chair.glb', triangles: 2500, bytes: 400000, turn: -Math.PI / 2 },
   armchair: { file: 'armchair.glb', triangles: 5000, bytes: 700000, turn: -Math.PI / 2 },
   globe: { file: 'globe.glb', triangles: 4000, bytes: 700000, turn: 0 },
   lamp: { file: 'lamp.glb', triangles: 2500, bytes: 400000, turn: 0 },
-  books: { file: 'books.glb', triangles: 1500, bytes: 400000, turn: 0 },
   // The pool's (pool.js furnish): a potted palm drawn at each of its four corners, its pot inside
   // the plan's footprint for the pot; and the slatted bench along the far wall, its length along
   // +x and its back to +z, bare (pool.js lays its towels on it).
@@ -65,7 +64,6 @@ export const PROPS = {
   'fit-cricket': { file: 'fit-cricket.glb', triangles: 4500, bytes: 600000, turn: 0 },
   'fit-scarf': { file: 'fit-scarf.glb', triangles: 3000, bytes: 600000, turn: 0 },
   'fit-eleventh': { file: 'fit-eleventh.glb', triangles: 7500, bytes: 700000, turn: 0 },
-  'fit-own': { file: 'fit-own.glb', triangles: 3000, bytes: 600000, turn: 0 },
 };
 
 const JSON_CHUNK = 0x4e4f534a;

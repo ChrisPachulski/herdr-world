@@ -648,8 +648,9 @@ export function pieces({ foot, waist, roof, low = false, far = false }) {
     c.quad([-h, y0, 0], [h, y0, 0], [h, y0, -deep], [-h, y0, -deep], M.dull, [0.8, 0.8, 0.3, 0.3]);
     c.quad([h, y1, 0], [-h, y1, 0], [-h, y1, -deep], [h, y1, -deep], M.dull, [0.8, 0.8, 0.3, 0.3]);
     const mid = (y0 + y1) / 2;
+    const slit = low ? 0.013 : 0.035;                 // narrower where the bars have no sides to hide it
     for (const s of y1 - y0 > 0.8 ? [-0.36, 0.36] : [0]) {
-      c.quad([-h, mid + s - 0.035, -deep + 0.03], [h, mid + s - 0.035, -deep + 0.03], [h, mid + s + 0.035, -deep + 0.03], [-h, mid + s + 0.035, -deep + 0.03], light);
+      c.quad([-h, mid + s - slit, -deep + 0.03], [h, mid + s - slit, -deep + 0.03], [h, mid + s + slit, -deep + 0.03], [-h, mid + s + slit, -deep + 0.03], light);
       c.pipe([[-h, mid + s - 0.13, -deep + 0.045], [h, mid + s - 0.13, -deep + 0.045]], 0.04, M.iron, 6);
       c.pipe([[-h, mid + s + 0.12, -deep + 0.035], [h, mid + s + 0.12, -deep + 0.035]], 0.028, M.copper, 6);
     }

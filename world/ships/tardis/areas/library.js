@@ -16,7 +16,7 @@ import { loadProp, loadPicture, placed } from '../props/props.js';
 import { fireplace, fireside, burn, tufted, pileOf, fringed, overcast } from './fireside.js';
 import { openOnSpace, SPACE_LOOK } from '../openspace.js';
 import { deskTop, deskStuff, turnOrrery } from './desk.js';
-import { shelves, stock } from '../books.js';
+import { shelves, stock, known } from '../books.js';
 
 const [CX, CZ] = LIBRARY.at;
 const X0 = CX - LIBRARY.half[0];                    // the west wall, with the door from the corridor
@@ -2886,7 +2886,7 @@ function farAisle(room, m) {
 
   // The lectern, its desk sloping toward whoever comes down the aisle, and the great book open on it.
   pile.put(a.newel, turned([[0.34, 0], [0.34, 0.04], [0.3, 0.06], [0.29, 0.09], [0.17, 0.13], [0.09, 0.2], [0.07, 0.3], [0.085, 0.36], [0.06, 0.42], [0.075, 0.6], [0.1, 0.7], [0.07, 0.8], [0.055, 0.86], [0.09, 0.92], [0.16, 0.97], [0.16, 0.985]], LOW ? 12 : 18), [ROUND_X, LEVEL, z]);
-  const desk = new THREE.Group();
+  const desk = known(new THREE.Group(), 'scribes');
   desk.position.set(ROUND_X - 0.02, LEVEL + 1.06, z);
   desk.rotation.set(0.46, -Math.PI / 2, 0, 'YXZ');
   group.add(desk);
@@ -2982,7 +2982,9 @@ function telescope(room, pile, m, [tx, tz]) {
   pile.put(m.polish, turned([[0.135, 0], [0.139, 0.004], [0.139, 0.026], [0.133, 0.028], [0.133, 0.004]], 24), [tx, LEVEL + 0.55, tz]);
   pile.put(m.polish, turned([[0.03, 0], [0.03, 0.02], [0.012, 0.03]], 10), [tx, LEVEL + 0.52, tz]);
   pile.put(m.polish, turned([[0.012, 0], [0.012, 0.03], [0.018, 0.034], [0.018, 0.05], [0.021, 0.056], [0.015, 0.058], [0, 0.056]], 12), [tx + 0.05, LEVEL + 0.562, tz - 0.05]);
-  pile.put(m.redBook, CUBE, [tx - 0.05, LEVEL + 0.567, tz + 0.03], [0, 0.6, 0], [0.09, 0.01, 0.06]);
+  const notes = stock('hearth', 100);
+  notes.one({ at: [tx - 0.03, LEVEL + 0.5625, tz + 0.02], turn: 0.6, most: 0.19, fits: (book) => book.w < 0.026 });
+  notes.done(room, { light: (material) => wear(material, { ship: SHIP, room: 'room', ahead: 0, tint: '#FFE8D0', dirt: '#20140A', scale: 2, grime: 0.2, chips: 0, relief: 0, mirror: 0.05, low: 0 }) });
   // The head: a turned boss the legs are hinged to, a pillar, and the fork.
   pile.put(m.polish, turned([[0.03, -0.11], [0.05, -0.1], [0.085, -0.07], [0.088, -0.03], [0.075, -0.02], [0.088, -0.008], [0.088, 0.006], [0.04, 0.022], [0.028, 0.05], [0.034, 0.075], [0.034, 0.088], [0.045, 0.094], [0.045, 0.108], [0, 0.11]], 20), [tx, LEVEL + head, tz]);
   const pivot = new THREE.Vector3(tx, LEVEL + head + 0.215, tz);
@@ -3430,7 +3432,7 @@ export function build({ scene, zones, mats }) {
   const cover = readingTable(desk, m, LOW ? { table: onDesk, chairs: onDesk } : { table: stands.table.pile, chairs: stands.chairs.pile });
   onDesk.done();
   const top = deskTop(desk, m, STACK);
-  cover.position.y = top.stack + 0.002;             // the lost play, on the pile of books
+  known(cover, 'play').position.y = top.stack + 0.002;             // the lost play, on the pile of books
   cover.rotation.z = STACK[3] + Math.PI / 2;        // read from the table's near side, as their backs are
   const fire = fireplace(room, m);
   fireside(room, m, fire);

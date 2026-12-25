@@ -15,7 +15,7 @@ const pen = new Proxy({}, {
 });
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
 
-const { ROOMS, nameOf, keyOf, setOf, roomOf } = await import('./books/titles.js');
+const { ROOMS, LARGE, nameOf, keyOf, setOf, roomOf } = await import('./books/titles.js');
 const { lookOf, lookKey } = await import('./books/look.js');
 const { MENDED, REPAINTED } = await import('./books/mended.js');
 const every = Object.values(ROOMS).flatMap(({ from, many }) => Array.from({ length: many }, (_, k) => from + k));
@@ -91,6 +91,7 @@ if (process.argv.includes('--mend')) {
     const hand = numbers.filter((n) => nameOf(n).hand).length;
     console.log(hand + ' of them with titles written by hand');
     assert.ok(numbers.length > 30000 && hand > 250, 'there are books');
+    for (const [name, n] of Object.entries(LARGE)) assert.ok(numbers.includes(n), 'the great book is in its place: ' + name);
     for (const [what, key] of [['number', (n) => n], ['title and volume', title], ['look', look]]) assert.deepEqual(alike(key, numbers).slice(0, 10), [], 'drawn twice, by ' + what);
   });
 }

@@ -1090,7 +1090,9 @@ ${wet ? SPACE_LOOK : ''}${SKY_OPEN}
 ` + shader.fragmentShader.replace('#include <opaque_fragment>', `{
   vec3 sn = inverseTransformDirection(normal, viewMatrix);
   vec3 own = diffuseColor.rgb * (1.0 - 0.75 * metalnessFactor);
-  vec3 falls = vec3(0.30, 0.40, 0.66) * 0.10 * (0.6 + 0.4 * sn.y);
+  // The dark hours, with neither the world nor the sun over the hall: the stars tell more, as in the library.
+  float dark = 1.0 - clamp(1.4 * spaceBody.w + spaceSun.w * smoothstep(0.0, 0.4, spaceSun.y), 0.0, 1.0);
+  vec3 falls = vec3(0.30, 0.40, 0.66) * 0.10 * (1.0 + 0.6 * dark) * (0.6 + 0.4 * sn.y);
   falls += spaceBodyTint * ${fix(SHINE.body)} * spaceBody.w * skyOpen(vSkyAt, spaceBody.xyz, spaceBodyWide) * max((dot(sn, spaceBody.xyz) + 0.25) / 1.25, 0.0);
   if (spaceSun.w > 0.0) {
     falls += spaceSunTint * ${fix(SHINE.sun)} * spaceSun.w * skyOpen(vSkyAt, spaceSun.xyz, 0.009) * max(dot(sn, spaceSun.xyz), 0.0);
@@ -1107,6 +1109,32 @@ ${wet ? SPACE_LOOK : ''}${SKY_OPEN}
   material.customProgramCacheKey = () => `${was}-pool-sky${wet ? '-wet' : ''}`;
 }
 const SHINE = { body: 1.5, sun: 1.25 };               // how strongly the great world's light and the sun's fall in
+// How dark it is over the hall, 0 to 1: all of it with neither the great world nor the sun up (skylit has the same).
+const darkOver = ({ sun, body }) => 1 - Math.min(1, 1.4 * body.w + sun.w * near01(sun.y, 0, 0.4));
+// The eye opened to the dark: over the opening, what is faint in the live picture of space (the small stars, the
+// clouds between them) told more, the more `uDark`; what is bright there, a moon or a near world, is left as it is.
+function starsOut(uniforms) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, uDark: { value: 0 } },
+    vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `${SPACE_LOOK}
+uniform float uDark;
+void main() {
+  vec2 at = gl_FragCoord.xy;
+  float px = max(1.0, spaceSize.y / 900.0);
+  vec3 here = spaceAt(at);
+  vec3 near = (spaceAt(at + vec2(px, 0.0)) + spaceAt(at - vec2(px, 0.0)) + spaceAt(at + vec2(0.0, px)) + spaceAt(at - vec2(0.0, px))) * 0.25;
+  // Four looks a little way off: a star stands over all of them and has the dark round it; nothing on a moon has.
+  vec3 a = spaceAt(at + 4.0 * vec2(px, px)), b = spaceAt(at - 4.0 * vec2(px, px)), c = spaceAt(at + 4.0 * vec2(px, -px)), d = spaceAt(at - 4.0 * vec2(px, -px));
+  vec3 high = max(max(a, b), max(c, d));
+  vec3 low = min(here, min(min(a, b), min(c, d)));
+  vec3 star = max(max(here, near * 1.8 - high * 0.8) - high - 0.006, 0.0) * (1.0 - smoothstep(0.16, 0.34, max(high.r, max(high.g, high.b))));   // less the picture's own grain
+  gl_FragColor = vec4((star * 3.2 + low * 0.8 * (1.0 - smoothstep(0.14, 0.32, max(low.r, max(low.g, low.b))))) * uDark, 1.0);
+}`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -16,   // it lies on the opening itself
+  });
+}
 
 // The springboard at the deep end: a wooden board on a pedestal and a roller, overhanging the
 // water, and a step up onto its back end. It bows under the owner, the more the further out they
@@ -1441,8 +1469,13 @@ export function build({ scene, zones, mats }) {
   // Whoever stands on the wet deck is faintly in it (self.js).
   const floor = room.children.find((child) => child.material === m.deck);
   if (floor) shine(floor, { normal: [0, 1, 0], at: [CX, LEVEL + 0.004, CZ], strong: 0.05, edge: 0.4, soft: 0.06, reach: 3 });
+  const stars = new THREE.Mesh(sky.geometry, starsOut(space.uniforms));
+  stars.name = 'tardis-pool-stars';
+  stars.visible = false;
+  room.add(stars);
+  leave.push(stars);
   if (!plain) furnish(scene, room, stands);
-  return Object.assign(parts, { room, water, space, depths: sunk, under, board, hands, high, base: high.color.clone(), bend: 0, bounce: 0, later: [], guest: { x: CX, z: WATER.z1 - 0.5, up: 0, still: 0 }, last: null, drip: 0, next: 3, puff: 0, duck: { x: 0, z: 0, vx: 0, vz: 0, last: 0, shown: null } });
+  return Object.assign(parts, { room, water, space, stars, depths: sunk, under, board, hands, high, base: high.color.clone(), bend: 0, bounce: 0, later: [], guest: { x: CX, z: WATER.z1 - 0.5, up: 0, still: 0 }, last: null, drip: 0, next: 3, puff: 0, duck: { x: 0, z: 0, vx: 0, vz: 0, last: 0, shown: null } });
 }
 
 // The modelled palms and bench (props/) each in its hand-built stand-in's place once its file is
@@ -1811,9 +1844,13 @@ export function idle(t, parts, drive = {}) {
   bow(parts, drive.feet);
   const bell = drive.cloister ? tollAt(t, Math.hypot(CX, CZ)) : 0;
   parts.high.color.copy(parts.base).lerp(RED, bell);
-  // The hall's own light is turned down a little while the sun is not over it, for the sky's sake.
+  // The hall's own light is turned down a little under the great world, for the sky's sake, and comes up again in
+  // the dark, when the stars tell more.
   const { sun } = parts.space.light;
-  parts.high.intensity = (2.0 + 1.0 * sun.w * near01(sun.y, 0, 0.5)) * (1 + 0.8 * bell);
+  const dark = darkOver(parts.space.light);
+  parts.high.intensity = (2.0 + 1.0 * sun.w * near01(sun.y, 0, 0.5) + 0.5 * dark) * (1 + 0.8 * bell);
+  parts.stars.visible = dark > 0.01;
+  parts.stars.material.uniforms.uDark.value = dark;
   parts.water.shared.uBell.value = bell;
   parts.under.intensity = 3.0 * (1 + 0.06 * Math.sin(t * 2.3) + 0.04 * Math.sin(t * 3.7 + 1));
   const { hour, minute, second } = parts.hands;
