@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { THREE } from '../../../storyboard/rig.js';
-import { selfIn, SELF, WORN, GLIMPSE, glimpse } from './self.js';
+import { selfIn, SELF, WORN, GLIMPSE, glimpse, onWater } from './self.js';
 import { PLAN } from './plan.js';
 
 const MOST = 100000;                                // triangles, in its fullest clothes
@@ -166,4 +166,33 @@ test('a surface that only glimpses it draws nothing while it is out of reach, an
   assert.ok(drawn.every(([what, shown, tip]) => what === me.body && shown && tip < -0.6));
   assert.ok(!me.body.visible && Math.abs(me.stood.rotation.x) < 1e-9 && renderer.autoClear === false);
   assert.match(GLIMPSE, /vec4 glimpsed\(vec3 where, vec2 shake, float soft\)/);
+});
+
+test('in a pool it neither jumps nor blinks, however one walks by, turns or rises out of it', () => {
+  const flat = new THREE.PlaneGeometry(10, 8).rotateX(-Math.PI / 2);
+  const water = new THREE.Mesh(flat);
+  water.updateMatrixWorld(true);
+  const rule = onWater(water, { under: true });
+  const eye = new THREE.Vector3();
+  const ways = {                                    // [x, z, yaw, the eye's height over the water], t from 0 to 1
+    'along the edge': (t) => [-8 + 16 * t, 4.4, 0], 'along it, looking ahead': (t) => [-8 + 16 * t, 4.4, -Math.PI / 2], 'past a corner': (t) => [-9 + 18 * t, 4.6, -0.9],
+    'away from it': (t) => [0.7, 4.4 + 4 * t, 0], 'turning at the edge': (t) => [0.7, 4.4, -2 * Math.PI * t], 'turning at a corner': (t) => [4.4, 4.4, -2 * Math.PI * t],
+    'turning at the end': (t) => [-5.4, 0.5, -2 * Math.PI * t], 'round it': (t) => [7 * Math.cos(2 * Math.PI * t), 6 * Math.sin(2 * Math.PI * t), 0.5],
+  };
+  for (const [name, way] of Object.entries(ways)) {
+    let last = null;
+    for (let i = 0; i <= 4000; i += 1) {
+      const [x, z, yaw, high = 1.85] = way(i / 4000);
+      const [dx, dz] = [-Math.sin(yaw), -Math.cos(yaw)];
+      const [metres, , much] = rule(eye.set(x, high, z), [dx, dz]) ?? [0, 0, 0];
+      // Whether any of it is on the water: it lies there from about a third to three quarters of the way to where it stands, 0.36 m to either side.
+      let on = false;
+      if (much > 0.02) for (const k of [0.3, 0.4, 0.5, 0.6, 0.75]) for (const s of [-0.36, 0, 0.36]) if (Math.abs(x + dx * metres * k - dz * s) < 5 && Math.abs(z + dz * metres * k + dx * s) < 4) on = true;
+      if (last && (on || last.on)) {
+        assert.ok(Math.abs(much - last.much) < 0.06, `${name}: from ${last.much.toFixed(2)} to ${much.toFixed(2)} of it at ${i / 4000}`);
+        if (much && last.much) assert.ok(Math.abs(metres - last.metres) < 0.1, `${name}: ${last.metres.toFixed(2)} m to ${metres.toFixed(2)} m at ${i / 4000}`);
+      }
+      last = { metres, much, on };
+    }
+  }
 });

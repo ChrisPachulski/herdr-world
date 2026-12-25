@@ -1116,6 +1116,7 @@ export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, 
 }
 const [HERE, GOES, INTO] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Matrix4()];
 const climb = (a, b, x) => smooth(a, b, x);
+const HALF = 0.6;                                   // metres: half their width in the water, and what the ripples add
 // Where whoever is by a flat piece of water stands in it (glimpse's ahead): bowed over it, and so far before them that
 // their face lies in it some 35 degrees down, in view of one who looks out over it with the head hardly bent; nearer in small
 // water, and gone once the edge is a few strides off. How the head is tilted has no part in it, so it does not swim about. under: from under it as well, as far before them as the surface is a mirror.
@@ -1127,14 +1128,17 @@ export const onWater = (mesh, { under = false } = {}) => (eye, [dx, dz]) => {
   INTO.copy(mesh.matrixWorld).invert();
   HERE.copy(eye).applyMatrix4(INTO);
   GOES.set(dx, 0, dz).transformDirection(INTO);
-  let [near, far] = [0, 99];
+  let [near, far] = [-99, 99];
   for (const q of ['x', 'y', 'z']) {
     if (max[q] - min[q] < 0.02) continue;           // across its face
-    const [a, b] = [min[q], max[q]].map((side) => (side - HERE[q]) / (GOES[q] || 1e-6));
+    // Wider by half of them all round: a look just past its end or along its edge still has part of them on it.
+    const [a, b] = [min[q] - HALF, max[q] + HALF].map((side) => (side - HERE[q]) / (GOES[q] || 1e-6));
     near = Math.max(near, Math.min(a, b));
     far = Math.min(far, Math.max(a, b));
   }
-  if (far <= near) return null;
+  if (far <= Math.max(near, 0)) return null;
+  near = Math.max(0, near + HALF);
+  far = Math.max(near, far - HALF);
   if (over <= 0) return !under || near > 0 ? null : [Math.max(1.2, Math.min(1.6 - 2.2 * over, far - 0.5, 7)), 0, climb(0.04, 0.25, -over)];
   const face = Math.max(Math.min(1.42 * over, near + 0.36 * (far - near)), near + 0.45);      // how far off the water shows it
   const bow = 0.95 * climb(0.5, 1.6, over);

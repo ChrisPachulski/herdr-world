@@ -698,8 +698,8 @@ export function hooks(put, m, plain) {
   const hung = (cloth, x, wide, long, seed) => put(cloth, hemmed((u, v) => {
     const open = 0.15 + 0.47 * smooth(0, 0.8, v);                          // it hangs by one point, and never opens to its width
     const f = sin(u * 2.5 * TAU + seed + 0.4 * sin(v * 3));
-    const deep = 0.036 * (0.30 + 0.70 * smooth(0, 0.3, v)) * (1 - 0.35 * smooth(0.7, 1, v));
-    return [x + (u - 0.5) * wide * open + 0.010 * v * cos(u * 2.5 * TAU + seed), 1.862 - long * v * (0.96 + 0.07 * abs(u - 0.42)) - 0.10 * (1 - open) * abs(u - 0.5) ** 1.5, 0.102 + deep * f + 0.012 * sin(u * PI) * (1 - v)];
+    const deep = 0.015 * (0.30 + 0.70 * smooth(0, 0.3, v)) * (1 - 0.55 * smooth(0.55, 1, v));   // shallow, and nearly flat at the hem
+    return [x + (u - 0.5) * wide * open + 0.003 * v * cos(u * 2.5 * TAU + seed), 1.862 - long * v * (0.96 + 0.07 * abs(u - 0.42)) - 0.10 * (1 - open) * abs(u - 0.5) ** 1.5, 0.102 + deep * f + 0.012 * sin(u * PI) * (1 - v)];
   }, plain ? 14 : 30, plain ? 6 : 11, (u, v) => [u * 1.1, v * long], plain));
   hung(m.towelA, -0.80, 0.34, 1.02, 0.4);
   hung(m.towelC, -0.16, 0.40, 1.18, 2.2);
