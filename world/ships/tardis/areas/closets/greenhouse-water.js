@@ -295,9 +295,8 @@ varying float vThin;
 varying float vSeed;
 vec3 bow(float c) {
   float deg = degrees(acos(clamp(c, -1.0, 1.0)));
-  vec3 one = exp(-pow((vec3(deg) - vec3(42.4, 41.3, 40.2)) / vec3(1.25, 1.05, 1.15), vec3(2.0)));
-  vec3 two = exp(-pow((vec3(deg) - vec3(50.6, 52.0, 53.5)) / 1.2, vec3(2.0))) * 0.30;
-  return one + two + 0.05 * smoothstep(41.5, 36.0, deg);
+  vec3 one = exp(-pow((vec3(deg) - vec3(42.8, 41.3, 39.8)) / vec3(1.9, 1.7, 1.9), vec3(2.0)));
+  return one + 0.05 * smoothstep(41.5, 34.0, deg);
 }
 void main() {
   float d = length(vPane);
@@ -311,7 +310,7 @@ void main() {
   float to = max(dot(way, sunWay), 0.0);
   vec3 c = skyTint * air_.r * 0.62 + bounceTint * air_.b * 0.4 + sunTint * sun * (0.030 + 0.08 * to + 0.40 * pow(to, 7.0));
   float hide = a * 0.21;
-  vec3 seen = c * hide + sunTint * vec3(1.0, 1.06, 1.35) * sun * bow(dot(way, -sunWay)) * a * 0.0055;
+  vec3 seen = c * hide + sunTint * vec3(1.0, 1.06, 1.35) * sun * bow(dot(way, -sunWay)) * a * 0.0044;
   gl_FragColor = vec4(seen, hide);` + END, {}, { ...veil, vertexShader: `
 uniform mat4 toRoom; uniform float breeze; attribute vec4 start; attribute vec4 going; attribute vec4 life;
 varying vec3 vAt; varying vec3 vEye; varying vec2 vPane; varying vec3 vFace; varying float vThin; varying float vSeed;
@@ -399,16 +398,17 @@ vec2 cellsAt(vec2 p) {                                // how far the nearest see
   }
   return d;
 }
-float lace(vec2 p, float full) {                      // foam: solid where there is much of it, rags where there is little
+float lace(vec2 p, float full) {                      // foam: solid where there is much of it, patches where there is little
   p += (vec2(noise(vec3(p * 7.0, 2.0)), noise(vec3(p * 7.0, 8.0))) - 0.5) * 0.09;
   vec2 a = cellsAt(p * 15.0);
   vec2 b = cellsAt(p * 38.0 + 7.0);
   float net = 0.62 * smoothstep(0.42, 0.0, a.y - a.x) + 0.42 * smoothstep(0.50, 0.0, b.y - b.x);
   float patch_ = noise(vec3(p * 4.0, 1.0)) * 0.6 + noise(vec3(p * 11.0, 5.0)) * 0.4;
-  // Where it is thin the net is torn: rags of it, and loose bubbles between.
-  float torn = smoothstep(0.55, 1.05, full);
-  net *= mix(smoothstep(0.52, 0.80, noise(vec3(p * 9.0 + 4.0, 7.0))), 1.0, torn);
-  net += 0.5 * (1.0 - torn) * smoothstep(0.26, 0.10, b.x) * step(0.55, noise(vec3(floor(p * 38.0 + 7.0), 13.0)));
+  // Where it is thin there is no net: patches of froth, soft at their rims, and loose bubbles between.
+  float thick = smoothstep(0.70, 1.10, full);
+  float froth = smoothstep(0.42, 0.78, noise(vec3(p * 6.0 + 4.0, 7.0))) * (0.45 + 0.75 * noise(vec3(p * 52.0, 3.0)));
+  float loose = 0.4 * smoothstep(0.26, 0.10, b.x) * step(0.6, noise(vec3(floor(p * 38.0 + 7.0), 13.0)));
+  net = mix(froth + loose, net, thick);
   return smoothstep(1.16 - full, 1.60 - full * 0.8, net * 0.62 + patch_ * 0.75);
 }
 void main() {
