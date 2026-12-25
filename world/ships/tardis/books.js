@@ -187,7 +187,7 @@ ${PAINT}`,
 // One book's faces, standing on y = 0 with its back to +z and its foot's left corner at the origin: a
 // rounded back with its bands standing out of it, two boards proud of the leaves, the leaves' three edges.
 // 'fine' for one that is walked up to; 'hides' leaves out sides no one sees (1 left, 2 right, 4 head, 8 fore edge, 16 tail).
-function shapeOf(out, slot, one, matrix, { fine = true, hides = 0 } = {}) {
+function shapeOf(out, slot, one, matrix, { fine = true, hides = 0, plain = false } = {}) {
   const { w, h, deep: d, bulge, bands } = one;
   const at = new THREE.Vector3(), toward = new THREE.Vector3();
   const corner = ([x, y, z], [nx, ny, nz], [u, v], face) => {
@@ -198,7 +198,7 @@ function shapeOf(out, slot, one, matrix, { fine = true, hides = 0 } = {}) {
     out.bk.push(slot, u, v, face);
   };
   const quad = (p, n, t, face) => { for (const i of [0, 1, 2, 0, 2, 3]) corner(p[i], Array.isArray(n[0]) ? n[i] : n, t[i], face); };
-  const cols = fine && !LOW ? 5 : 3;
+  const cols = plain ? 2 : fine && !LOW ? 5 : 3;
   // Up the back: a row at each edge of every band.
   const rows = [[0, 0]];
   if (fine && !LOW && bands) {
@@ -265,7 +265,7 @@ export function stock(room, skip = 0) {
   // One lying on its board, its back to +z and its head to the left, on y = 0, about x = 0.
   const flat = (one, matrix, x, y, z, turn, over = false) => lay(one, moved(matrix, [x, y, z], [0, turn, 0]).multiply(new THREE.Matrix4().makeRotationZ(over ? -Math.PI / 2 : Math.PI / 2).setPosition(over ? -one.h / 2 : one.h / 2, over ? one.w : 0, one.deep / 2)), { fine: true });
   return {
-    shelf({ at, turn = 0, frame, long, tall, deep = 0.2, fine = false, heads = true, seed = null, fits = null, ...how }) {
+    shelf({ at, turn = 0, frame, long, tall, deep = 0.2, fine = false, plain = false, heads = true, seed = null, fits = null, ...how }) {
       const place = about(at, turn, frame);
       laid += 1;
       const some = fits ? { ...books, next: (does, tries) => books.next((b) => fits(b) && does(b), tries * 4) } : books;
@@ -277,7 +277,7 @@ export function stock(room, skip = 0) {
         const hides = 8 + 16 + (heads ? 0 : 4) + (beside(before) ? 1 : 0) + (beside(after) ? 2 : 0);
         const matrix = moved(place, [put.x, put.y, -one.front], [0, 0, put.angle]);
         if (put.pages) matrix.multiply(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(one.w, 0, -one.deep));
-        lay(one, matrix, { fine, hides: put.pages ? 16 : Math.abs(put.angle) > 1 ? 8 : put.angle ? (heads ? 24 : 28) : hides });
+        lay(one, matrix, { fine, plain, hides: put.pages ? 16 : Math.abs(put.angle) > 1 ? 8 : put.angle ? (heads ? 24 : 28) : hides });
       });
       return left;
     },
@@ -412,6 +412,7 @@ function lyingOpen(out, slot, { one, matrix, wide, high, thick }, group, lit, { 
 ///////////////
 
 const FINE = LOW ? 0.0105 : 0.0056;                   // a texel of the far sheet, in metres of shelf
+const ATONCE = 60;                                    // openings painted afresh in one frame
 const WIDE = LOW ? 2048 : 4096;                       // and how wide that sheet is
 
 // A room's walls of shelves, tens of thousands of books: only each shelf's opening is a face, and what
@@ -431,7 +432,7 @@ export function shelves(room, skip = 0) {
   const numbers = [];
   const cases = [];
   const uniforms = { ...shared(), bkAbout: { value: null }, bkLines: { value: null }, bkCells: { value: null }, bkCases: { value: null }, bkFar: { value: null }, bkFarSize: { value: new THREE.Vector2(1, 1) }, bkTexel: { value: FINE } };
-  let press = null, target = null, painted = 0, waiting = [], near = null, set = 0;
+  let press = null, target = null, brush = null, painted = 0, waiting = [], near = null, set = 0;
   let [x, y, high] = [0, 0, 0];
   return {
     openings,
@@ -489,15 +490,27 @@ export function shelves(room, skip = 0) {
         const mesh = new THREE.Mesh(shape, material);
         mesh.name = 'tardis-shelves-' + room;
         mesh.userData.books = lot ? [] : numbers;
-        // The far sheet, painted when the walls are first seen and again once every book is lettered.
-        mesh.onBeforeRender = (renderer) => { if (!painted || (painted === 1 && !waiting.length)) { painted += 1; target ??= sheetOf(uniforms.bkFarSize.value); paint(renderer, target, openings, uniforms); uniforms.bkFar.value = target.texture; } };
+        // The far sheet, painted when the walls are first seen and again, a few openings a frame, once every book is lettered.
+        mesh.onBeforeRender = (renderer) => {
+          if (painted > openings.length) return;
+          if (!target) {
+            target = sheetOf(uniforms.bkFarSize.value);
+            brush = painter(openings, uniforms);
+            brush.paint(renderer, target, 0, openings.length, false);
+            uniforms.bkFar.value = target.texture;
+          } else if (!waiting.length) {
+            brush.paint(renderer, target, painted, Math.min(ATONCE, openings.length - painted), true);
+            painted += ATONCE;
+            if (painted >= openings.length) { painted = Infinity; brush.done(); }
+          }
+        };
         parent.add(mesh);
         return mesh;
       });
     },
-    // Letters more of the books, for as many milliseconds as there are to spare.
-    idle(eye, spare = 2.5) {
-      if (!waiting.length || !press) return;
+    // Letters more of the books, for as many milliseconds as there are to spare. Says whether any are left.
+    idle(eye, spare = 3.5) {
+      if (!waiting.length || !press) return false;
       const { x: ex, y: ey, z: ez } = eye;
       if (!near || set > 40 || Math.hypot(ex - near.x, ez - near.z) > 0.8) {
         near = { x: ex, z: ez };
@@ -513,6 +526,7 @@ export function shelves(room, skip = 0) {
         set += 1;
       }
       press.sent();
+      return true;
     },
   };
 }
@@ -522,8 +536,10 @@ function sheetOf(size) {
   made.texture.anisotropy = LOW ? 2 : 8;
   return made;
 }
-// Every opening seen square on, painted side by side: its colours as their square roots, and how far in it is as alpha.
-function paint(renderer, target, openings, uniforms) {
+// Every opening seen square on, painted side by side: its colours as their square roots, and how far in it
+// is as alpha. Gives paint(renderer, target, from, many, finer) for some of them: all at once when they are
+// first seen, one look to a texel, and again a few a frame once their books are lettered, four looks to each.
+function painter(openings, uniforms) {
   const { x: W, y: H } = uniforms.bkFarSize.value;
   const kept = { position: [], spot: [], row: [] };
   openings.forEach(({ w, h, px, py, pw, ph }, k) => {
@@ -536,40 +552,48 @@ function paint(renderer, target, openings, uniforms) {
   });
   const shape = new THREE.BufferGeometry();
   for (const [name, size] of [['position', 3], ['spot', 4], ['row', 1]]) shape.setAttribute(name, new THREE.Float32BufferAttribute(kept[name], size));
+  const finer = { value: 0 };
   const material = new THREE.ShaderMaterial({
-    uniforms, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
+    uniforms: { ...uniforms, bkFar: { value: null }, bkFiner: finer }, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
     vertexShader: 'attribute vec4 spot; attribute float row; varying vec4 vSpot; varying float vRow; void main() { vSpot = spot; vRow = row; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
-    fragmentShader: `varying vec4 vSpot; varying float vRow; uniform float bkTexel;
+    fragmentShader: `varying vec4 vSpot; varying float vRow; uniform float bkTexel; uniform float bkFiner;
 ${PAINT}${SHELF}
 void main() {
   vec3 sum = vec3( 0.0 );
   float deep = 0.0;
   vec2 dx = vec2( bkTexel * 0.6, 0.0 ), dy = vec2( 0.0, bkTexel * 0.6 );
-  for ( int i = 0; i < 4; i ++ ) {
-    vec2 at = clamp( vSpot.xy + ( vec2( float( i & 1 ), float( i >> 1 ) ) - 0.5 ) * bkTexel * 0.5, vec2( 0.0005 ), vSpot.zw - 0.0005 );
+  int looks = bkFiner > 0.5 ? 4 : 1;
+  for ( int i = 0; i < looks; i ++ ) {
+    vec2 at = clamp( vSpot.xy + ( looks == 1 ? vec2( 0.0 ) : vec2( float( i & 1 ), float( i >> 1 ) ) - 0.5 ) * bkTexel * 0.5, vec2( 0.0005 ), vSpot.zw - 0.0005 );
     BkHit k = bkLook( at, vec2( 0.0 ), vSpot.zw, int( vRow + 0.5 ), dx, dy, true );
     sum += ( k.skin + k.gilt * vec3( 0.1, 0.055, 0.015 ) ) * k.shade;
     deep += k.deep;
   }
-  gl_FragColor = vec4( sqrt( clamp( sum * 0.25, 0.0, 1.0 ) ), deep * 0.25 / BK_DEEP );
+  sum /= float( looks );
+  gl_FragColor = vec4( sqrt( clamp( sum, 0.0, 1.0 ) ), deep / float( looks ) / BK_DEEP );
 }`,
   });
-  const scene = new THREE.Scene();
+  const scene = new THREE.Scene(), eye = new THREE.Camera();
   const mesh = new THREE.Mesh(shape, material);
   mesh.frustumCulled = false;
   scene.add(mesh);
-  const was = { target: renderer.getRenderTarget(), auto: renderer.autoClear, shadow: renderer.shadowMap.autoUpdate, xr: renderer.xr.enabled };
-  renderer.xr.enabled = false;
-  renderer.shadowMap.autoUpdate = false;
-  renderer.autoClear = true;
-  renderer.setRenderTarget(target);
-  renderer.render(scene, new THREE.Camera());
-  renderer.setRenderTarget(was.target);
-  renderer.autoClear = was.auto;
-  renderer.shadowMap.autoUpdate = was.shadow;
-  renderer.xr.enabled = was.xr;
-  shape.dispose();
-  material.dispose();
+  return {
+    paint(renderer, target, from, many, fine) {
+      shape.setDrawRange(from * 6, many * 6);
+      finer.value = fine ? 1 : 0;
+      const was = { target: renderer.getRenderTarget(), auto: renderer.autoClear, shadow: renderer.shadowMap.autoUpdate, xr: renderer.xr.enabled };
+      renderer.xr.enabled = false;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.autoClear = !fine;
+      renderer.setRenderTarget(target);
+      renderer.render(scene, eye);
+      renderer.setRenderTarget(was.target);
+      renderer.autoClear = was.auto;
+      renderer.shadowMap.autoUpdate = was.shadow;
+      renderer.xr.enabled = was.xr;
+    },
+    done() { shape.dispose(); material.dispose(); },
+  };
 }
 
 const WALL_VERTEX = [`
@@ -611,7 +635,7 @@ ${PAINT}${SHELF}`,
   vec2 slide = - vEyeAt.xy / max( vEyeAt.z, 0.03 );
   // Seen aslant, a pixel is long one way only: what counts is how much of the shelf it covers.
   float px = sqrt( length( dx ) * length( dy ) );
-  float far = smoothstep( bkTexel * 0.75, bkTexel * 1.15, px );
+  float far = smoothstep( 0.75, 1.15, px / ( bkTexel * ( 1.0 + 0.8 * min( length( slide ), 1.6 ) ) ) );
   vec3 skin = vec3( 0.0 );
   vec3 face = vec3( 0.0, 0.0, 1.0 );
   bkGilt = 0.0;

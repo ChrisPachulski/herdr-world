@@ -38,8 +38,8 @@ const rgb = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 1
 // A dye as it came out that day: a little warmer or colder, deeper or paler.
 const dyed = (hex, a, b, c, by = 1) => {
   const [r, g, u] = rgb(hex);
-  const lift = 1 + (a - 0.5) * 0.44 * by;
-  const warm = (b - 0.5) * 0.2 * by, gray = c * 0.16 * by, mean = (r + g + u) / 3;
+  const lift = 1 + (a - 0.56) * 0.46 * by;
+  const warm = (b - 0.5) * 0.2 * by, gray = (0.08 + c * 0.22) * by, mean = (r + g + u) / 3;
   return [r * (1 + warm), g, u * (1 - warm)].map((v) => Math.round(clamp((v + (mean - v) * gray) * lift, 0, 255)));
 };
 const packed = ([r, g, b]) => r * 65536 + g * 256 + b;
@@ -125,11 +125,16 @@ export const CODE = new Map([...LETTERS].map((c, i) => [c, i]));
 // and where nothing is drawn, a letter is taken for just over half an em.
 export const WIDTHS = Array.from({ length: FACES }, () => new Float32Array(LETTERS.length).fill(0.56));
 
+// The same words come over and over: each is measured once a face.
+const measured = WIDTHS.map(() => new Map());
 const wide = (text, face, gap = 0) => {
-  const widths = WIDTHS[face];
-  let sum = 0;
-  for (let i = 0; i < text.length; i += 1) sum += widths[CODE.get(text[i]) ?? 0] + gap;
-  return sum;
+  let sum = measured[face].get(text);
+  if (sum === undefined) {
+    const widths = WIDTHS[face];
+    sum = 0;
+    if (text.includes(' ')) { for (const word of text.split(' ')) sum += wide(word, face) + widths[0]; sum -= widths[0]; } else { for (let i = 0; i < text.length; i += 1) sum += widths[CODE.get(text[i]) ?? 0]; measured[face].set(text, sum); }
+  }
+  return sum + text.length * gap;
 };
 // 'text' in lines no wider than 'most' ems.
 function wrapped(text, face, most, gap) {

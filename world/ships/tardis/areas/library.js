@@ -3661,7 +3661,8 @@ export function idle(t, parts, drive = {}) {
   }
   if (drive.feet) approach(parts.rail, drive.feet);
   // The books are lettered a few a frame, those nearest first.
-  for (const walls of parts.shelves) walls.idle(drive.feet ?? { x: CX, y: LEVEL, z: CZ });
+  const near = drive.feet ?? { x: CX, y: LEVEL, z: CZ };
+  for (const walls of near.x > X1 ? parts.shelves.toReversed() : parts.shelves) if (walls.idle(near)) break;
   const bell = drive.cloister ? tollAt(t, Math.hypot(CX, CZ)) : 0;
   parts.high.color.copy(parts.base).lerp(RED, bell);
   parts.high.intensity = HIGH * (1 + 0.8 * bell);

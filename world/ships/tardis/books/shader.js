@@ -125,10 +125,15 @@ BkSkin bkBack( int id, vec2 p, vec2 gx, vec2 gy ) {
     vec3 raw = pale > 0.5 ? vec3( 0.36, 0.24, 0.11 ) : mix( base * 1.5 + 0.035, vec3( 0.36, 0.2, 0.1 ), 0.5 );
     o.color = base * mix( 0.52 + 0.9 * far.g, 0.78 + 0.4 * far.g, pale ) * ( 0.8 + 0.4 * near.r );
     o.color = mix( o.color, mix( base, vec3( 0.3, 0.19, 0.1 ), 0.55 ), faded * 0.62 * ( 0.45 + 0.55 * ( 1.0 - abs( s ) ) ) );
+    o.color *= 0.72 + 0.56 * near.g;
     o.color = mix( o.color, raw * ( 0.7 + 0.5 * near.r ), rub * ( pale > 0.5 ? 0.35 : 0.78 ) );
-    o.color *= 1.0 - 0.4 * near.a * ( 0.4 + old );
+    // Dry leather crazes along the back; what was dragged over it left pale scuffs.
+    float craze = near.a * ( 0.35 + 0.9 * old );
+    o.color *= 1.0 - 0.6 * craze;
+    o.slope.y += craze * 0.35;
+    o.color = mix( o.color, raw, far.a * smoothstep( 0.4, 0.75, near.g + old * 0.3 ) * 0.5 );
     o.rough = mix( 0.4, 0.62, rub );
-    o.slope = ( near.rg - 0.5 ) * 0.12;
+    o.slope += ( near.rg - 0.5 ) * vec2( 0.3, 0.22 );
     if ( bands > 0.5 ) {
       float off = abs( beside );
       o.slope.y -= sign( beside ) * 1.35 * smoothstep( 0.0005, 0.0016, off ) * ( 1.0 - smoothstep( 0.002, 0.0032, off ) );
@@ -162,7 +167,15 @@ BkSkin bkBack( int id, vec2 p, vec2 gx, vec2 gy ) {
       if ( ! taken && panel > -0.5 && panel < many + 0.5 && rule != 3.0 && rule != 0.0 ) {
         vec2 q = vec2( p.x - w * 0.5, p.y - mid );
         float which = rule > 5.5 && mod( panel, 2.0 ) > 0.5 ? mod( tool + 13.0, 34.0 ) : tool;
-        gold = max( gold, bkTool( which, q / wide, gx / wide, gy / wide ) * 0.86 );
+        float struck = bkTool( which, q / wide, gx / wide, gy / wide );
+        // Struck into the leather: its upper edge in shadow, its lower catching the light.
+        if ( px < 0.0009 ) {
+          float over = bkTool( which, ( q + vec2( 0.0, 0.00045 ) ) / wide, gx / wide, gy / wide );
+          o.color *= 1.0 - 0.6 * max( struck - over, 0.0 );
+          o.color *= 1.0 + 0.9 * max( over - struck, 0.0 );
+          o.slope.y += ( over - struck ) * 0.5;
+        }
+        gold = max( gold, struck * 0.86 );
         if ( rule == 1.0 || rule == 4.0 || rule == 6.0 ) {
           vec2 e = vec2( w * 0.5 - 0.0034, pitch * 0.5 - 0.0075 ) - abs( q );
           float frame = min( e.x, e.y );
@@ -274,7 +287,9 @@ BkSkin bkBack( int id, vec2 p, vec2 gx, vec2 gy ) {
   } else gold = max( gold, words );
   // Gilt goes where fingers go.
   gold *= 1.0 - ( metal > 0.5 ? 0.85 : 0.5 ) * smoothstep( 0.35, 0.95, rub * 0.8 + ( near.r - 0.5 ) * 0.7 + old * 0.35 );
-  o.color = mix( o.color, foil * ( metal > 0.5 ? 0.86 + 0.3 * near.r : 1.0 ), gold );
+  // Leaf laid by hand: brighter and thinner by turns, flaked where the skin has moved, duller toward the joints.
+  if ( metal > 0.5 ) gold *= 1.0 - 0.7 * smoothstep( 0.5, 0.72, near.r * 0.55 + near.a * 0.3 + old * 0.34 );
+  o.color = mix( o.color, foil * ( metal > 0.5 ? ( 0.5 + 0.72 * near.g + 0.2 * near.r ) * ( 1.0 - 0.3 * s * s ) : 1.0 ), gold );
   if ( metal > 0.5 ) o.gilt = max( o.gilt, gold );
   // Dust at its foot, and on a few the mark of a flood.
   o.color *= 1.0 - 0.34 * smoothstep( 0.02, 0.0, p.y );
