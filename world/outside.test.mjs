@@ -39,7 +39,7 @@ test('the hangar tells of its space as a scene with none of the hall in it, its 
   assert.equal(open.backgroundRotation, scene.backgroundRotation, 'the galaxy turns with the hangar\'s');
 });
 
-test('the giant culminates over the room with its upper edge where the room asks, and goes on from there', () => {
+test('the giant stands over the room with its upper edge where the room asks when it is highest over the hangar, and goes on from there', () => {
   const space = spaceOf(hangar());
   const back = hang(HOW, space).invert();
   const way = space.body.highest.clone().sub(space.from);
@@ -246,9 +246,11 @@ test('space hangs the same way whenever one comes aboard: the giant rises on one
     Date.now = real;
   }
   for (const turn of turns) assert.ok(turn.angleTo(turns[0]) < 1e-6, 'not hung by where the giant happens to stand');
-  assert.equal(Math.max(...path.map((way) => way.y)), path[0].y, 'highest where it should be');
-  assert.ok(path[9].y > 0.3 && path[1].y > 0.3 && path[9].z * path[1].z < 0, 'up before and after, on either side');
-  assert.ok(path[5].y < 0, 'and down between');
+  assert.ok(Math.max(...path.map((way) => way.y)) > 0.85, 'it passes high over the room');
+  const up = (k) => path[(k + 10) % 10].y > 0;
+  const rises = path.findIndex((way, k) => up(k) && !up(k - 1));
+  const sets = path.findIndex((way, k) => up(k) && !up(k + 1));
+  assert.ok(path[rises].x < 0 && path[sets].x > 0, 'up over the aisle, and down behind the room\'s far shelves');
 });
 
 test('the picture all round is not all drawn again because the page is slow, only after a while out of sight', async () => {
@@ -276,4 +278,16 @@ test('the picture all round is not all drawn again because the page is slow, onl
     performance.now = real;
   }
   windows.dispose();
+});
+
+test('a world so near that it fills much of the sky has its edge lower, and space over it', () => {
+  const up = new THREE.Vector3(0, 0, 1);
+  const from = new THREE.Vector3();
+  const edge = (distance) => {
+    const at = new THREE.Vector3(0, -distance, 0);
+    const way = at.clone().normalize().applyQuaternion(hang({ over: [1, 0], top: 1.03, limb: 0.66, roll: -0.7 }, { body: { at, radius: 300 }, from, up }).invert());
+    return Math.asin(way.y) + Math.asin(300 / distance);
+  };
+  near(edge(340), 0.66, 1e-4, 'from an orbit');
+  near(edge(1800), 1.03, 1e-4, 'from far off');
 });
