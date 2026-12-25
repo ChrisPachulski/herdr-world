@@ -154,6 +154,27 @@ for (const find of finds) test(find.id + ' lies where it can be reached, does wh
   });
 });
 
+test('what is pointed at is no mesh, so no room can show it, count it or be walked into by it', () => {
+  const caster = new THREE.Raycaster();
+  for (const f of all.by.values()) {
+    assert.ok(!f.proxy.isMesh, f.id);
+    f.root.updateMatrixWorld(true);
+    const middle = f.proxy.getWorldPosition(new THREE.Vector3());
+    caster.set(middle.clone().add(new THREE.Vector3(0, 2, 0)), new THREE.Vector3(0, -1, 0));
+    assert.ok(caster.intersectObject(f.proxy, false).length === 1, f.id + ': its box can be pointed at');
+    caster.set(middle, new THREE.Vector3(0, -1, 0));
+    assert.equal(caster.intersectObject(f.proxy, false).length, 0, f.id + ': not from within');
+  }
+});
+
+test('a find lies on furniture that its room still holds back', () => {
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1, 0.1, 1), new THREE.MeshBasicMaterial());
+  top.layers.mask = 0;
+  top.updateMatrixWorld(true);
+  const hit = strike([top], new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -1, 0));
+  assert.ok(hit && Math.abs(hit.point.y - 0.05) < 1e-6);
+});
+
 test('nothing of a find is drawn or reckoned while its room is out of sight', () => {
   for (const find of finds) {
     const f = all.by.get(find.id);
