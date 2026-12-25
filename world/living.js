@@ -107,7 +107,7 @@ export function looksOf(kind, hue, seed) {
   return looks;
 }
 
-const FRAGMENT = (moons, melts, moon) => `
+const FRAGMENT = (moons, melts) => `
 precision highp int; precision highp sampler2DArray;
 uniform sampler2D skinA; uniform sampler2D skinB; uniform sampler2D skinC; uniform sampler2D skinD;
 uniform sampler2D lieA; uniform sampler2D lieB; uniform sampler2D lieC; uniform sampler2D lieD;
@@ -116,7 +116,7 @@ uniform vec4 held; uniform vec4 shown;               // which cell of the path e
 uniform vec3 cells[${ROUND + 2 * BESIDE}];           // place, and which way over
 uniform sampler2D weather; uniform float weathered; uniform float drift; uniform float upside; uniform float cover;
 uniform vec3 leaf; uniform vec3 seaTint; uniform vec3 scatter; uniform vec3 cloudTint; uniform float cities; uniform float radius; uniform float leafTurn; uniform float seconds;
-uniform vec3 ramp[3]; uniform float hold; uniform float melt; uniform float cap; uniform float relief;
+uniform vec3 ramp[3]; uniform float hold; uniform float melt; uniform float cap; uniform float relief; uniform float moon;
 varying vec3 vAt; varying vec3 vEye; varying mat3 vTurn; varying vec3 vMiddle;
 ${SHADE(moons)}
 const float PI = 3.14159265; const float SPAN = 0.78539816;
@@ -251,7 +251,7 @@ void main() {
   vec3 col = vec3(0.0); float solid = 0.0;
   vec3 light = sunColor * 3.0;
   vec3 there = vTurn * o * radius + vMiddle;
-  float shade = ringShade(there) * ${moon ? 'sphereShade(there, centre, planet)' : 'moonsShade(there)'};
+  float shade = ringShade(there) * (moon > 0.5 ? sphereShade(there, centre, planet) : moonsShade(there));
   if (hit) {
     vec4 skin; vec4 lie; float high = 0.0;
 #ifdef MELTED
@@ -467,12 +467,21 @@ function weatherOf() {
 const built = new Map();
 export function warmLiving(renderer, kind) {
   if (!PAGE) return Promise.resolve();
-  if (!built.has(kind)) {
+  for (const each of [kind, 'rocky', 'lava']) {      // what draws its moons too: every moon is drawn as one of these two
+    const sort = each === 'lava' ? each : SETS[MADE_OF[each]] === SETS.coast ? 'coast' : 'dry';
+    if (built.has(sort)) continue;
     const light = lightOf({ sun: new THREE.Vector3(1, 0, 0), centre: new THREE.Vector3(), axis: new THREE.Vector3(0, 1, 0), planet: 1, moons: 8 });
-    const stage = new THREE.Scene();
-    stage.add(createLiving(light, { kind, hue: 200, seed: 'warm', radius: 1, turn: new THREE.Quaternion() }).mesh);
-    built.set(kind, stage);                          // kept, so what was built for it is kept
-    renderer.compileAsync(stage, new THREE.PerspectiveCamera()).catch((error) => console.error('FAILED: a living world did not compile.', error));
+    const window1 = new THREE.WebGLRenderTarget(4, 4);
+    const was = renderer.getRenderTarget();
+    // Built twice, for the screen and for a picture: a ship's windows show one, and the driver holds them apart.
+    built.set(sort, [null, window1].map((target) => {
+      const stage = new THREE.Scene();
+      stage.add(createLiving(light, { kind: each, hue: 200, seed: 'warm', radius: 1, turn: new THREE.Quaternion() }).mesh);
+      renderer.setRenderTarget(target);
+      renderer.compileAsync(stage, new THREE.PerspectiveCamera()).catch((error) => console.error('FAILED: a living world did not compile.', error));
+      return stage;                                  // kept, so what was built for it is kept
+    }));
+    renderer.setRenderTarget(was);
   }
   return smallCopies(MADE_OF[kind]).catch((error) => console.error('FAILED: the living worlds did not load.', error));
 }
@@ -498,7 +507,7 @@ export function createLiving(light, { kind, hue, seed, radius, turn, cities = 0,
     cells: { value: cells.map((cell) => new THREE.Vector3(cell.place, cell.flipX ? 1 : 0, cell.flipY ? 1 : 0)) },
     weather: { value: blank() }, weathered: { value: 0 }, drift: { value: looks.along * 2 }, upside: { value: looks.upside ? 1 : 0 }, cover: { value: looks.cover },
     leaf: { value: new THREE.Vector3(...looks.leaf) }, seaTint: { value: new THREE.Vector3(...looks.sea) }, leafTurn: { value: looks.turn },
-    ramp: { value: looks.ramp.map((color) => new THREE.Vector3(...color)) }, hold: { value: looks.hold }, melt: { value: looks.melt }, cap: { value: looks.cap }, relief: { value: { coast: 1, mars: 0.8, bare: 0.26, icy: 0.8 }[set] },
+    ramp: { value: looks.ramp.map((color) => new THREE.Vector3(...color)) }, hold: { value: looks.hold }, melt: { value: looks.melt }, cap: { value: looks.cap }, relief: { value: { coast: 1, mars: 0.8, bare: 0.26, icy: 0.8 }[set] }, moon: { value: moon ? 1 : 0 },
     scatter: { value: new THREE.Vector3(...looks.air) }, cloudTint: { value: new THREE.Vector3(...looks.clouds) },
     cities: { value: cities }, radius: { value: radius }, seconds: { value: 0 },
   };
@@ -506,7 +515,7 @@ export function createLiving(light, { kind, hue, seed, radius, turn, cities = 0,
     uniforms,
     vertexShader: 'varying vec3 vAt; varying vec3 vEye; varying mat3 vTurn; varying vec3 vMiddle; void main() { vAt = position; vMiddle = modelMatrix[3].xyz; vTurn = mat3(modelMatrix); vEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; vTurn = mat3(normalize(vTurn[0]), normalize(vTurn[1]), normalize(vTurn[2])); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     defines: set === 'coast' ? {} : { MELTED: 1 },
-    fragmentShader: FRAGMENT(moons, kind === 'lava', moon),
+    fragmentShader: FRAGMENT(moons, kind === 'lava'),
     transparent: true, depthWrite: false, fog: false, toneMapped: false, premultipliedAlpha: true,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   });
