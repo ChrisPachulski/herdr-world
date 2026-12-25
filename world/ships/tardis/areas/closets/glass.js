@@ -76,7 +76,7 @@ const PANES = `
   float cover = F * 0.85;
 #ifdef G_SELF
   // And whoever looks into it, as the ship's glass has them (self.js).
-  float k = 0.10 + 0.45 * pow(1.0 - c, 4.0);
+  float k = 0.14 + 0.45 * pow(1.0 - c, 4.0);
   vec4 me = glimpsed(vShip, vec2(0.0), 0.008);
   seen = seen * (1.0 - k * me.a) + me.rgb * k;
   cover = max(cover, k * me.a);
@@ -97,8 +97,8 @@ const FLOOR = `
   vec3 back = reflect(way, n);
   vec3 seen = gBehind(back, vec3(F)) + gRoom(vAt + vec3(0.0, 0.002, 0.0), back, 0.8, vec3(0.0)) * F;
 #endif
-  float mirrors = max(F, 0.09);
-  vec4 me = glimpsed(vShip, vec2(0.0), 0.015);
+  float mirrors = max(F, 0.14);
+  vec4 me = glimpsed(vShip, vec2(0.0), 0.008);
   seen = seen * (1.0 - mirrors * me.a) + me.rgb * mirrors;
   gShown *= 1.0 - me.a;
   float fine = length(fwidth(q)) * 0.7;
