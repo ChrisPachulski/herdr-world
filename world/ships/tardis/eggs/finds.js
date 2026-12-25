@@ -164,6 +164,7 @@ function settle(f) {
   }
   group.updateWorldMatrix(true, true);
   const list = solids(group);
+  f.among = list.length;
   const back = group.matrixWorld.clone().invert();
   const from = f.room.point(place.at);
   const start = from.clone().applyMatrix4(group.matrixWorld);
@@ -375,6 +376,7 @@ function begin(spec, all) {
     rest: { key: new THREE.Color(1, 0.8, 0.6), air: new THREE.Color(0.4, 0.32, 0.24), studio: new THREE.Quaternion() },
     hold: { ...(spec.hold || {}) },                 // as its file gives it; a find may move it as it opens
     spin: new THREE.Quaternion(), eye: new THREE.Vector3(), made: false, placed: false, awake: false, lost: false,
+    among: 0, looks: LOOKS, looked: 0,              // how many things there were to lie on, and how often it still looks again
     finish: (o) => finish(look, o),
     halo: (color, size) => halo(look, color, size),
     motes: (o) => motes(look, o),
@@ -521,8 +523,12 @@ function measure(f) {
   joined.makeEmpty();
   f.body.traverse((child) => {
     if (!child.isMesh || child.userData.unpointed || !child.visible) return;
-    child.geometry.computeBoundingBox();
-    joined.union(one.copy(child.geometry.boundingBox).applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, child.matrixWorld)));
+    // Many of one shape: where they all are, not the shape they share.
+    if (child.isInstancedMesh) child.computeBoundingBox();
+    else child.geometry.computeBoundingBox();
+    const own = child.isInstancedMesh ? child.boundingBox : child.geometry.boundingBox;
+    if (own.isEmpty()) return;
+    joined.union(one.copy(own).applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, child.matrixWorld)));
   });
   // With nothing of its own to see it is as large as it can be pointed at.
   const [w, h, d] = f.spec.reach ?? [0.06, 0.03, 0.06];
@@ -619,6 +625,15 @@ function* warming(f, renderer, camera) {
     all.pixels += large;
     renderer.initTexture(picture);
   }
+}
+// A room may show its furniture a piece at a time as it warms up. For a while after it is set down a find looks
+// again, and where there is more or less to lie on than there was it is set down anew.
+const LOOKS = 12;                                   // times, a second apart
+function look(f, t) {
+  f.looked = t;
+  f.looks -= 1;
+  if (f.spec.place.free || f.room.holding() || solids(f.room.group).length === f.among) return;
+  settle(f);
 }
 // Those on their way, each a step further.
 function warm(all) {
@@ -902,10 +917,11 @@ export function run(all, t, drive, sonic = null) {
       }
       continue;
     }
-    if (f.settledReady !== all.ready && !f.lifted) {
+    if (f.settledReady !== all.ready && !f.lifted && !f.room.holding()) {
       f.settledReady = all.ready;
       settle(f);                                    // again, on the models read after the ship was built
     }
+    if (f.looks > 0 && !f.lifted && !f.held && !f.worn && !f.loose && f.k === 0 && t > f.looked + 1) look(f, t);
     f.awake = true;
     f.body.visible = true;
     // A step away puts it back.

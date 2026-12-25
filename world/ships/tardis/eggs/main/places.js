@@ -18,13 +18,16 @@ const table = (u, v, y = 1.15) => [TABLE.at[0] + u * Math.cos(TABLE.turn) + v * 
 const pool = (x, y, z) => [POOL.at[0] + x, y, POOL.at[1] + z];
 const bed = (x, y, z) => [ZERO.at[0] + x, y, ZERO.at[1] + z];
 const round = (x, z) => [LIBRARY.at[0] + LIBRARY.half[0] + FAR.long + FAR.round.past + x, 0.5, FAR.z + z];
-// At the foot of a corridor's wall: `u` of the way along stretch k of its line, `side` out from the middle.
-const WALLFOOT = 1.43;
-const hall = (id, k, u, side) => {
+// By a corridor's wall: `u` of the way along stretch k of its line, `side` out from the middle. Along the wall
+// itself runs a grating with a light under it, so a thing lies on the plates beside that, a wide one a little
+// further out. (The gratings are widened as they are drawn: look at a picture, not only at what a ray meets.)
+const WALLFOOT = 0.94;
+const WIDE = 0.84;
+const hall = (id, k, u, side, out = WALLFOOT) => {
   const [a, b] = [HALLS[id][k], HALLS[id][k + 1]];
   const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-  return { at: [a[0] + d[0] * l * u - d[1] * side * WALLFOOT, 0.55, a[1] + d[1] * l * u + d[0] * side * WALLFOOT], turn: Math.atan2(d[1] * side, -d[0] * side) };
+  return { at: [a[0] + d[0] * l * u - d[1] * side * out, 0.55, a[1] + d[1] * l * u + d[0] * side * out], turn: Math.atan2(d[1] * side, -d[0] * side) };
 };
 const GALLERY = AREAS.find((area) => area.id === 'wardrobe').anchors.gallery.at[1] - AREAS.find((area) => area.id === 'wardrobe').origin[1];
 // Off the side of the pool one comes in by, on the water.
@@ -52,13 +55,13 @@ export const PLACES = {
   tellybox: { name: 'A television', words: 'among the spares, on the middle shelf', room: 'under', place: { at: polar(3.35, 6.02, 1.14), turn: 3.35 + Math.PI }, hold: tray(0.32, 0.12, 0.12) },
   detector: { name: 'The stuff detector', words: 'on the workbench, at its right end', room: 'under', place: { at: polar(2.46, 5.75, 1.4), turn: 2.45 + Math.PI }, hold: tray(0.32, 0.07, 0.4) },
   // The corridors.
-  telephone: { name: 'A telephone, not connected', words: 'on the floor by the wall, a third of the way along', room: 'hall', place: { at: [-WALLFOOT, 0.55, HALLS.hall[0][1] + (HALLS.hall[1][1] - HALLS.hall[0][1]) * 0.35], turn: Math.PI / 2 }, hold: tray(0.36, 0.08, 0.42) },
-  strapjump: { name: 'A wrist strap', words: 'at the foot of the wall, half way along the straight', room: 'west', place: hall('west', 2, 0.45, 1), hold: tray(0.3, 0.05) },
-  bauble: { name: 'A Christmas bauble', words: 'alone, at the foot of the wall', room: 'east', place: hall('east', 2, 0.45, 1) },
+  telephone: { name: 'A telephone, not connected', words: 'on the floor by the wall, a third of the way along', room: 'hall', place: { at: [-WIDE, 0.55, HALLS.hall[0][1] + (HALLS.hall[1][1] - HALLS.hall[0][1]) * 0.35], turn: Math.PI / 2 }, hold: tray(0.36, 0.08, 0.42) },
+  strapjump: { name: 'A wrist strap', words: 'by the wall, on the way to the wardrobe', room: 'west', place: hall('west', 1, 0.2, 1), hold: tray(0.3, 0.05) },
+  bauble: { name: 'A Christmas bauble', words: 'alone, by the wall, on the way to the library', room: 'east', place: hall('east', 1, 0.22, -1) },
   yoyo: { name: 'A yo-yo', words: 'by the wall, short of the iron stair at the end of its spur', room: 'loopWest', place: hall('westSpur', 1, 0.86, -1), hold: tray(0.5, 0.2, 0.2) },
   gravityglobe: { name: 'A gravity globe', words: 'on the upper landing at the head of the iron stair, against the wall', room: 'loopWest', place: { at: [UPPER.end[0] - UPPER.on[0] * 1.3 + UPPER.u[0] * 1.38, UPPER.rise + 0.55, UPPER.end[1] - UPPER.on[1] * 1.3 + UPPER.u[1] * 1.38], turn: 0 }, far: 16, settles: 60 },
-  umbrella: { name: 'An umbrella', words: 'lying along the foot of the wall', room: 'loopEast', place: { ...hall('loopEast', 0, 0.45, 1) }, settles: 24 },
-  oodsphere: { name: 'A translator', words: 'at the foot of the wall, short of the bedroom', room: 'south', place: hall('south', 0, 0.4, 1), hold: tray(0.2, 0.03) },
+  umbrella: { name: 'An umbrella', words: 'lying along the wall', room: 'loopEast', place: hall('loopEast', 0, 0.45, 1, WIDE), settles: 24 },
+  oodsphere: { name: 'A translator', words: 'by the wall, short of the bedroom', room: 'south', place: hall('south', 0, 0.4, 1, WIDE), hold: tray(0.2, 0.03) },
   angel: {
     name: 'A garden angel', stations: [
       { room: 'hall', words: 'somewhere along the wall, unless you blinked', place: { at: [WALLFOOT, 0.55, HALLS.hall[0][1] + (HALLS.hall[1][1] - HALLS.hall[0][1]) * 0.7], turn: -Math.PI / 2 } },
@@ -90,7 +93,7 @@ export const PLACES = {
   atomiser: { name: 'A scent spray', words: 'on the bench under the mosaic, at its left', room: 'pool', place: { at: pool(-0.5, 0.95, -POOL.half[1] + 0.45), turn: 0.35 }, hold: tray(0.23, 0.08, 0.2) },
   daffodil: { name: 'A plastic daffodil', words: 'on the tiles beside the palm at the right, by the way in', room: 'pool', place: { at: pool(9.02, 0.5, 8.72), turn: -2.4 }, hold: tray(0.36, 0.14, 0.16) },
   // The bedroom.
-  isolus: { name: 'A seed, far from home', words: 'on the round table by the bed, behind the watch', room: 'zero', place: { at: bed(-1.84, 1.1, -2.72), turn: 0.3 }, hold: tray(0.42, 0.14, 0.24) },
+  isolus: { name: 'A seed, far from home', words: 'on the writing desk, at its left, under the round window', room: 'zero', place: { at: [BEDROOM.desk.at[0] - 0.55, 1.3, BEDROOM.desk.at[1] + 0.17], turn: 0.3 }, hold: tray(0.42, 0.14, 0.24) },
   blueletter: { name: 'A blue letter', words: 'on the bed, at the edge by the little table', room: 'zero', place: { at: bed(-1.72, 1.2, -1.02), turn: 1.2 }, hold: tray(0.27, 0.02, 0.8) },
   gallifreybox: { name: 'A musical box', words: 'on the trunk at the bed\'s foot, at its free end', room: 'zero', place: { at: [BEDROOM.trunk.at[0] + Math.sin(BEDROOM.trunk.turn) * -0.3, 1.0, BEDROOM.trunk.at[1] + Math.cos(BEDROOM.trunk.turn) * -0.3], turn: 0.4 }, hold: tray(0.17, 0.045, 0.45) },
   tinpot: { name: 'A tin tyrant', words: 'on the writing desk, at its right hand front corner', room: 'zero', place: { at: [BEDROOM.desk.at[0] + 0.78, 1.3, BEDROOM.desk.at[1] + 0.17], turn: 0.35 }, hold: tray(0.34, 0.05, 0.4) },
