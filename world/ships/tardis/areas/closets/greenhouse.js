@@ -330,19 +330,19 @@ vec3 heaven(vec3 d) {
   c += vec3(1.0, 0.66, 0.34) * (pow(s, 5.0) * 0.55 + pow(s, 40.0) * 1.8);
   return c;
 }
-// What a polished thing sees along r from p: the sky where the way there is clear, else the green dark.
-vec3 seenFrom(vec3 p, vec3 r) {
+// What a polished thing sees along r from p: the sky where the way there is clear, else the green dark. The roof's bars show only in what is smooth as water (sharp).
+vec3 seenFrom(vec3 p, vec3 r, float sharp) {
   vec4 a = airAt(p + r * 0.5);
   vec4 b = airAt(p + r * 1.3);
   vec4 c = airAt(p + r * 2.8);
   float open = (1.0 - 0.75 * a.a) * (1.0 - 0.75 * b.a) * (1.0 - 0.75 * c.a) * smoothstep(0.02, 0.5, c.r);
-  if (r.y > 0.12 && p.z < -4.0) {
+  if (sharp > 0.0 && r.y > 0.12 && p.z < -4.0) {
     float t = (-1.35 - p.y) / r.y;
     vec2 at = p.xz + r.xz * t;
     float soft = 0.012 + 0.012 * t;
     float bars = 1.0 - (1.0 - smoothstep(0.012, 0.012 + soft * 2.0, abs(fract((at.x + 4.0) / 0.6 + 0.5) - 0.5) * 0.6)) * 0.8;
     bars *= 1.0 - (1.0 - smoothstep(0.03, 0.03 + soft * 2.0, abs(fract((at.y + 8.6) / 1.6 + 0.5) - 0.5) * 1.6)) * 0.8;
-    open *= bars * (0.45 + 0.55 * smoothstep(0.62, 0.5, noise(vec3(at * 1.1, 11.0)) * 0.6 + noise(vec3(at * 4.0, 13.0)) * 0.4));
+    open *= mix(1.0, bars * (0.45 + 0.55 * smoothstep(0.62, 0.5, noise(vec3(at * 1.1, 11.0)) * 0.6 + noise(vec3(at * 4.0, 13.0)) * 0.4)), sharp * smoothstep(0.12, 0.30, r.y));
   }
   vec3 near = vec3(0.10, 0.13, 0.06) * (a.r + b.r) * 0.5 + bounceTint * (a.b + b.b) * 0.5;
   return mix(near, heaven(r), open);
@@ -350,7 +350,7 @@ vec3 seenFrom(vec3 p, vec3 r) {
 // The shafts the boughs let in, the same all down the sun's way.
 float shaft(vec3 p) {
   vec2 q = (sunAtlas * vec4(p, 1.0)).xy;
-  return smoothstep(0.58, 0.76, noise(vec3(q * 10.0 + vec2(sin(breeze * 0.05), 0.0) * 0.3, 3.0)) * 0.72 + noise(vec3(q * 27.0, 9.0)) * 0.28);
+  return smoothstep(0.62, 0.80, noise(vec3(q * 10.0 + vec2(sin(breeze * 0.05), 0.0) * 0.3, 3.0)) * 0.72 + noise(vec3(q * 27.0, 9.0)) * 0.28);
 }
 // The air between the eye and p: clear, but for a skin of mist on the hall's floor and water, and the few shafts.
 vec3 through(vec3 c, vec3 eye, vec3 p) {
@@ -361,7 +361,7 @@ vec3 through(vec3 c, vec3 eye, vec3 p) {
   const int STEPS = AIR_STEPS;
   float off = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   for (int i = 0; i < STEPS; i++) {
-    vec3 q = mix(eye, p, (float(i) + 0.25 + 0.5 * off) / float(STEPS));
+    vec3 q = mix(eye, p, (float(i) + 0.42 + 0.16 * off) / float(STEPS));
     vec4 a = airAt(q);
     float d = 0.10 + 1.3 * exp(-max(q.y - ${LOW.toFixed(1)}, 0.0) / 0.5) * smoothstep(0.30, 0.80, noise(q * 0.8 + vec3(breeze * 0.05, 0.0, breeze * 0.04)));
     got += a.gr * d;
@@ -372,7 +372,7 @@ vec3 through(vec3 c, vec3 eye, vec3 p) {
   float f = 1.0 - exp(-0.012 * far * thick / float(STEPS));
   float to = max(dot(normalize(p - eye), sunWay), 0.0);
   vec3 glow = sunTint * mean.x * (0.07 + 0.30 * to * to) + skyTint * mean.y * 0.5;
-  return c * (1.0 - f) + glow * f + sunTint * beams / float(STEPS) * (1.0 - exp(-0.05 * far)) * (0.045 + 0.10 * to * to);
+  return c * (1.0 - f) + glow * f + sunTint * beams / float(STEPS) * (1.0 - exp(-0.05 * far)) * (0.035 + 0.22 * to * to);
 }
 `;
 
@@ -418,19 +418,20 @@ const KIND = {
     float fine = relief(P * vec3(7.0, 12.0, 7.0));
     float grit = relief(P * 27.0);
     float band = relief(vec3(P.y * 5.2 + big * 3.0 + mid * 0.8, P.x * 0.7, P.z * 0.7));
-    float hollow = smoothstep(0.36, 0.20, mid * 0.6 + fine * 0.4);
+    float hollow = smoothstep(0.52, 0.12, mid * 0.65 + fine * 0.35);
     vec3 stone = mix(vec3(0.085, 0.080, 0.066), vec3(0.235, 0.215, 0.168), smoothstep(0.22, 0.80, mid * 0.45 + band * 0.55));
     stone = mix(stone, vec3(0.190, 0.128, 0.074), smoothstep(0.50, 0.80, big) * 0.55);
-    stone *= (0.72 + 0.40 * fine + 0.16 * grit) * (1.0 - 0.55 * hollow);
+    float layer = relief(vec3(P.y * 19.0 + mid * 5.0 + big * 4.0, P.x * 1.4, P.z * 1.4));
+    stone *= (0.72 + 0.34 * fine + 0.16 * grit) * (1.0 - 0.45 * hollow) * (0.80 + 0.40 * smoothstep(0.2, 0.8, layer));
     float fall = exp(-pow(length(P.xz - vec2(${(ROCK.at[0] + 0.25).toFixed(2)}, ${(-ROCK.at[1] + 0.9).toFixed(2)})) / 0.74, 2.0));
-    float weep = smoothstep(0.50, 0.74, noise(vec3(P.x * 2.6, P.y * 0.30, P.z * 2.6))) * (1.0 - smoothstep(0.55, 0.85, rise));
+    float weep = smoothstep(0.42, 0.86, relief(vec3(P.x * 2.6, P.y * 0.30, P.z * 2.6)) * 0.85 + fine * 0.15) * (1.0 - smoothstep(0.55, 0.85, rise));
     float wet = clamp(fall * 1.2 + weep * 0.75 + smoothstep(${(LOW + 0.7).toFixed(2)}, ${(LOW + 0.1).toFixed(2)}, P.y), 0.0, 1.0);
     float green = smoothstep(0.40, 0.72, rise * 0.72 + big * 0.55 + 0.22 * mid - 0.02) * (1.0 - fall * 0.7);
     vec3 moss = mix(vec3(0.022, 0.042, 0.007), vec3(0.078, 0.118, 0.020), fine * 0.6 + mid * 0.4);
     stone *= mix(1.0, 0.38, wet);
     diffuseColor.rgb = mix(stone, moss, green * 0.92) * diffuseColor.rgb;
-    roughnessFactor = mix(mix(0.86, 0.17, wet), 0.96, green);
-    normal = dented(normal, (big * 0.080 + mid * 0.052 + band * 0.022 + fine * 0.016 - hollow * 0.020 + grit * 0.0032 * near + green * fine * 0.008) * (0.4 + 0.6 * near));
+    roughnessFactor = mix(mix(0.86, 0.30, wet), 0.96, green);
+    normal = dented(normal, (big * 0.080 + mid * 0.052 + band * 0.022 + (fine * 0.014 + layer * 0.007 + grit * 0.0028 * near) * (1.0 - 0.7 * wet) - hollow * 0.018 + green * fine * 0.008) * (0.4 + 0.6 * near));
     // Small lights live in the grotto's dark: discs of them in rings, breathing.
     float dim = smoothstep(-1.75, -1.35, P.z) * smoothstep(-1.2, -2.0, P.y) * (1.0 - smoothstep(0.02, 0.22, airAt(P + vec3(0.0, 0.0, -0.3)).g * sunAt(P, vec3(0.0)).g));
     if (dim > 0.01) {
@@ -553,7 +554,7 @@ function daylight(ctx, picture) {
     words: { value: WORDS.map(([x, y, radius]) => V(x, y, radius)) },
     wordInk: { value: WORDS.map(([, , , ink]) => new THREE.Color(ink)) },
   };
-  const defines = { AIR_STEPS: ctx.plain ? 4 : 6 };
+  const defines = { AIR_STEPS: ctx.plain ? 4 : 9 };
   // How the day falls on a material. kind: what it is made of (KIND). through: how much comes out of
   // a leaf's far side. sway: the leaves stir.
   const sunlit = (material, { kind = 'plain', through = 0, sway = false } = {}) => {
@@ -579,7 +580,9 @@ function daylight(ctx, picture) {
         vec3 N = normalize(mat3(toRoom) * inverseTransformDirection(normal, viewMatrix));
         vec3 E = (toRoom * vec4(cameraPosition, 1.0)).xyz;
         vec3 look = normalize(E - vInRoom);
+        N = normalize(N + look * max(0.0, 0.15 - dot(N, look)));   // no relief turns a face away from the eye that sees it
         vec3 sun = sunAt(vInRoom, N);
+        ${kind === 'rock' ? 'sun *= smoothstep(0.0, 0.26, dot(normalize(mat3(toRoom) * inverseTransformDirection(normalize(vNormal) * faceDirection, viewMatrix)), sunWay));' : ''}
         vec4 a = airAt(vInRoom + N * 0.24);
         float toward = dot(N, sunWay);
         float keen = clamp(1.0 - roughnessFactor, 0.0, 1.0);
@@ -591,7 +594,7 @@ function daylight(ctx, picture) {
         ${through ? `vec3 lit = vec3(1.25, 1.18, 0.42) * diffuseColor.rgb;
         got += lit * (sunTint * sun * (0.62 * max(-toward, 0.0) + 0.10) + skyTint * airAt(vInRoom - N * 0.24).r * 0.36) * ${through.toFixed(2)};` : ''}
         float edge = pow(1.0 - max(dot(N, look), 0.0), 5.0);
-        got += seenFrom(vInRoom, reflect(-look, N)) * (gloss + (1.0 - gloss) * edge * keen) * keen * mix(1.0, 0.85, metalnessFactor);
+        got += seenFrom(vInRoom, reflect(-look, N), smoothstep(0.80, 0.92, keen)) * (gloss + (1.0 - gloss) * edge * keen) * keen${through ? ' * 0.4' : ''} * mix(1.0, 0.85, metalnessFactor);
         outgoingLight += got;
         ${glows}
         outgoingLight = through(outgoingLight, E, vInRoom);
@@ -615,9 +618,18 @@ function daylight(ctx, picture) {
     side: THREE.DoubleSide,
     ...more,
   });
-  // Old glass, each pane a little out of true and green at its foot, and through it the far day: misty
-  // trees round a lake, one line behind another, softly out of focus. Its uv counts panes.
-  const glass = drawn(`
+  // The far day outside, painted once, all the way round: misty trees about a lake, one line behind another,
+  // softly out of focus. Across it goes round; up it is height, finest at the horizon. Its alpha: the boughs over the roof.
+  const FAR = [2048, 768];
+  const far = new THREE.WebGLRenderTarget(...FAR, { type: THREE.HalfFloatType, depthBuffer: false });
+  far.texture.wrapS = THREE.RepeatWrapping;
+  const farPaint = new THREE.ShaderMaterial({
+    uniforms: { ...shared },
+    defines,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: 'varying vec2 vPane; void main() { vPane = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'varying vec2 vPane;\n' + AIR + `
 float crowns(float x, float e, float seed, float blur) {
   float c = smoothstep(blur, -blur, e - 0.30);
   float n0 = floor(x);
@@ -627,37 +639,20 @@ float crowns(float x, float e, float seed, float blur) {
     float b = noise(vec3(n * 3.1 + 0.5, seed, 6.5));
     float tall = 0.45 + 0.62 * a;
     vec2 p = vec2((x - n - 0.5 - (b - 0.5) * 0.7) / (0.42 + 0.42 * b), (e - tall * 0.58) / (tall * 0.44));
-    c = max(c, smoothstep(-blur, blur, 1.0 - length(p) + (noise(vec3(x * 5.0, e * 7.0, seed)) - 0.5) * 0.75 + (noise(vec3(x * 13.0, e * 17.0, seed)) - 0.5) * 0.35));
+    c = max(c, smoothstep(-blur, blur, 1.0 - length(p) + (noise(vec3(x * 4.0, e * 5.0, seed)) - 0.5) * 0.80 + (noise(vec3(x * 9.0, e * 11.0, seed)) - 0.5) * 0.22));
   }
   return c;
 }
 void main() {
-  vec3 way = normalize(vAt - vEye);
-  vec2 cell = floor(vPane);
-  vec2 f = fract(vPane);
-  float own = noise(vec3(cell * 1.71 + 0.5, 2.0));
-  vec3 bend = vec3(noise(vec3(vPane * 1.7, 1.0)), noise(vec3(vPane * 1.7, 4.0)), own) - 0.5;
-  float rim = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-  vec3 d = normalize(way + bend * 0.016);
+  float az = (vPane.x - 0.5) * 6.2831853;
+  float s = vPane.y * 2.0 - 1.0;
+  float up_ = clamp(s * (0.35 + 0.65 * abs(s)), -0.9999, 0.9999);
+  vec3 d = vec3(sin(az) * sqrt(1.0 - up_ * up_), up_, -cos(az) * sqrt(1.0 - up_ * up_));
   float e = d.y / max(length(d.xz), 0.05);
-  float az = atan(d.x, -d.z);
-  float to = max(dot(d, sunWay), 0.0);
   float toward = 0.5 + 0.5 * cos(az - atan(sunWay.x, -sunWay.z));     // toward the sun, along the ground
   vec3 seen = heaven(normalize(vec3(d.x, max(d.y, 0.0), d.z))) * mix(vec3(0.92, 0.80, 0.74), vec3(0.95), smoothstep(0.05, 0.75, d.y));
-  float puff = noise(vec3(d.xz / max(d.y + 0.35, 0.2) * 1.3 + breeze * 0.006, 2.0)) * 0.65 + noise(vec3(d.xz / max(d.y + 0.35, 0.2) * 3.1, 8.0)) * 0.35;
+  float puff = noise(vec3(d.xz / max(d.y + 0.35, 0.2) * 1.3, 2.0)) * 0.65 + noise(vec3(d.xz / max(d.y + 0.35, 0.2) * 3.1, 8.0)) * 0.35;
   seen = mix(seen, vec3(1.20, 0.84, 0.52), smoothstep(0.48, 0.86, puff) * 0.5 * smoothstep(0.02, 0.3, d.y));
-  // A pale world, ringed and banded, hanging in the day over the great window.
-  vec3 moon = normalize(vec3(-0.16, 0.62, -0.77));
-  vec3 side = normalize(cross(moon, vec3(0.25, 1.0, 0.1)));
-  vec3 over = cross(side, moon);
-  vec2 m = vec2(dot(d, side), dot(d, over)) / 0.12;
-  float front = step(0.0, dot(d, moon));
-  float disc = smoothstep(1.02, 0.96, length(m)) * front;
-  float ring = length(m * vec2(1.0, 3.4));
-  float hoop = smoothstep(1.35, 1.42, ring) * smoothstep(2.25, 2.12, ring) * front * (1.0 - disc * step(0.0, m.y)) * (0.45 + 0.55 * smoothstep(-0.2, 0.3, sin(ring * 23.0)));
-  vec3 world = mix(vec3(0.10, 0.12, 0.24), vec3(0.92, 0.52, 0.29), smoothstep(-0.7, 0.8, -m.x * 0.7 + m.y * 0.5)) * (0.86 + 0.14 * sin(m.y * 13.0 + sin(m.x * 3.0)));
-  seen = mix(seen, world, disc * 0.94);
-  seen = mix(seen, vec3(0.62, 0.40, 0.28), hoop * 0.8);
   // The far side of the lake, the lake, and the meadow this side of it.
   vec3 mist = mix(vec3(0.20, 0.27, 0.26), vec3(1.05, 0.64, 0.28), pow(toward, 4.0));
   if (e < 0.02) {
@@ -675,17 +670,50 @@ void main() {
     float foot = -0.15 + 0.040 * n;
     float up = (e - foot) / high;
     if (up > 1.25 || up < -0.35) continue;
-    float cover = 0.94 * crowns(az * (2.9 + 1.5 * n) + n * 5.3, up, n * 3.0 + 2.0, 0.08 + 0.02 * n);
+    float cover = 0.94 * crowns(az * (2.9 + 1.5 * n) + n * 5.3, up, n * 3.0 + 2.0, 0.17 + 0.02 * n);
     cover *= smoothstep(0.30, 0.44, noise(vec3(az * (1.5 + 0.3 * n), n * 4.0 + 0.5, 8.0)) + 0.13 * n) * smoothstep(-0.16, 0.02, up);
-    float lump = noise(vec3(az * (13.0 + 5.0 * n), up * 5.0, n * 6.0));
+    float lump = noise(vec3(az * 7.0, e * 9.0, n * 6.0)) * 0.6 + noise(vec3(az * 17.0, e * 21.0, n * 6.0 + 3.0)) * 0.4;
     vec3 leaf = mix(vec3(0.016, 0.028, 0.012), vec3(0.085, 0.105, 0.030), smoothstep(0.35, 0.9, lump * 0.6 + up * 0.5));
     leaf += vec3(0.80, 0.44, 0.07) * pow(toward, 4.0) * smoothstep(0.45, 0.90, lump) * 0.40;
     leaf = mix(leaf, mist * 0.72, 0.07 + 0.17 * n);
     leaf = mix(leaf, mist, smoothstep(0.36, -0.10, up) * 0.45);
     seen = mix(seen, leaf, cover);
   }
-  // Boughs reach over the roof, far out of focus, the low sun in their edges.
   float high = noise(vec3(d.xz / max(d.y, 0.15) * 1.9, 11.0)) * 0.7 + noise(vec3(d.xz / max(d.y, 0.15) * 5.5, 13.0)) * 0.3;
+  gl_FragColor = vec4(seen, high);
+}`,
+  });
+  // Old glass, each pane a little out of true and green at its foot, the far day soft through it. Its uv counts panes.
+  const glass = drawn(`
+uniform sampler2D farDay;
+void main() {
+  vec3 way = normalize(vAt - vEye);
+  vec2 cell = floor(vPane);
+  vec2 f = fract(vPane);
+  float own = noise(vec3(cell * 1.71 + 0.5, 2.0));
+  vec3 bend = vec3(noise(vec3(vPane * 1.7, 1.0)), noise(vec3(vPane * 1.7, 4.0)), own) - 0.5;
+  float rim = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+  vec3 d = normalize(way + bend * 0.016);
+  float az = atan(d.x, -d.z);
+  float to = max(dot(d, sunWay), 0.0);
+  float toward = 0.5 + 0.5 * cos(az - atan(sunWay.x, -sunWay.z));
+  vec3 mist = mix(vec3(0.20, 0.27, 0.26), vec3(1.05, 0.64, 0.28), pow(toward, 4.0));
+  vec4 day = textureLod(farDay, vec2(az / 6.2831853 + 0.5, 0.5 + 0.5 * sign(d.y) * (sqrt(0.1225 + 2.6 * abs(d.y)) - 0.35) / 1.3), 0.0);
+  vec3 seen = day.rgb;
+  // A pale world, ringed and banded, hanging in the day over the great window.
+  vec3 moon = normalize(vec3(-0.16, 0.62, -0.77));
+  vec3 side = normalize(cross(moon, vec3(0.25, 1.0, 0.1)));
+  vec3 over = cross(side, moon);
+  vec2 m = vec2(dot(d, side), dot(d, over)) / 0.12;
+  float front = step(0.0, dot(d, moon));
+  float disc = smoothstep(1.02, 0.96, length(m)) * front;
+  float ring = length(m * vec2(1.0, 3.4));
+  float hoop = smoothstep(1.35, 1.42, ring) * smoothstep(2.25, 2.12, ring) * front * (1.0 - disc * step(0.0, m.y)) * (0.45 + 0.55 * smoothstep(-0.2, 0.3, sin(ring * 23.0)));
+  vec3 world = mix(vec3(0.10, 0.12, 0.24), vec3(0.92, 0.52, 0.29), smoothstep(-0.7, 0.8, -m.x * 0.7 + m.y * 0.5)) * (0.86 + 0.14 * sin(m.y * 13.0 + sin(m.x * 3.0)));
+  seen = mix(seen, world, disc * 0.94);
+  seen = mix(seen, vec3(0.62, 0.40, 0.28), hoop * 0.8);
+  // Boughs reach over the roof, far out of focus, the low sun in their edges.
+  float high = day.a;
   float bough = smoothstep(0.52, 0.70, high) * smoothstep(0.34, 0.66, d.y);
   seen = mix(seen, mix(vec3(0.030, 0.050, 0.018), vec3(0.60, 0.42, 0.08), to * to * smoothstep(0.75, 0.55, high)), bough * 0.88);
   // Leaves lie on the roof, and dirt in the corners of every pane.
@@ -701,7 +729,7 @@ void main() {
   gl_FragColor = vec4(seen, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-}`);
+}`, { farDay: { value: far.texture } });
   // Still water with things falling in it: rings spread from `falls`, the sky and the leaves lie in it broken.
   const water = (falls, power, deep) => drawn(`
 uniform vec2 falls;
@@ -735,7 +763,7 @@ void main() {
   float weed = noise(vec3(q * 3.1, 2.0));
   vec3 seen = mix(deep, deep * vec3(1.7, 1.9, 0.9) + vec3(0.012, 0.018, 0.0), weed) * (skyTint * a.r + sunTint * sun * (0.45 + 0.55 * net));
   vec3 back = reflect(way, n);
-  seen += seenFrom(vAt, normalize(back + vec3(0.0, 0.05, 0.0))) * edge * 1.25;
+  seen += seenFrom(vAt, normalize(back + vec3(0.0, 0.05, 0.0)), 1.0) * edge * 1.25;
   seen += sunTint * sun * pow(max(dot(back, sunWay), 0.0), 380.0) * 5.0;
   float foam = power * smoothstep(0.55, 0.88, noise(vec3(from * 13.0, t * 1.9)) * 0.6 + noise(vec3(from * 31.0, t * 2.7)) * 0.4 + 0.40 * exp(-d * 2.6) - 0.12 * d);
   seen = mix(seen, vec3(0.72, 0.78, 0.74) * (skyTint * a.r * 0.8 + sunTint * sun * 0.4), clamp(foam, 0.0, 0.8));
@@ -772,7 +800,7 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`, { seed: { value: 1 }, drop: { value: 4 } }, { transparent: true, depthWrite: false });
-  return { shared, sunlit, glass, water, fall, eye, defines };
+  return { shared, sunlit, glass, water, fall, eye, defines, far, farPaint };
 }
 
 // Once everything stands: the grid of the air is worked out from what is in it, and what the sun's
@@ -917,6 +945,12 @@ function settle(room, day) {
     renderer.state.buffers.depth.setMask(true);
     if (renderer.autoClear === false) renderer.clear();
     renderer.render(scene, day.eye);
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), day.farPaint);
+    sheet.frustumCulled = false;
+    renderer.setRenderTarget(day.far);
+    renderer.render(new THREE.Scene().add(sheet), day.eye);
+    day.farPaint.dispose();
+    sheet.geometry.dispose();
     renderer.xr.enabled = xr;
     renderer.shadowMap.autoUpdate = shadows;
     renderer.setRenderTarget(before);
@@ -1285,7 +1319,7 @@ export function build(ctx) {
   const copper = lit(metal(soft('#C87848', { rough: 0.28, metal: 0.88 }), { grime: 0.5, dirt: '#2E5A4A' }));
   const jar = lit(soft('#E8F2EA', { rough: 0.05, opacity: 0.16, side: both }));
   jar.depthWrite = false;
-  const leafy = lit(soft('#FFFFFF', { rough: 0.38, side: both }), { through: 1, sway: true });
+  const leafy = lit(soft('#FFFFFF', { rough: 0.52, side: both }), { through: 1, sway: true });
   leafy.map = picture;
   leafy.bumpMap = leafy.map;
   leafy.bumpScale = 3.4;
@@ -1492,7 +1526,7 @@ export function build(ctx) {
   }
   // Railings: spindles between posts, a ring in every bay, a brass rail worn bright.
   const post = turned([[0.045, 0], [0.045, 0.05], [0.025, 0.08], [0.036, 0.5], [0.024, 0.95], [0.046, 1.07], [0.034, 1.13], [0, 1.155]], 8);
-  const spindle = turned([[0.012, 0], [0.009, 0.2], [0.02, 0.45], [0.009, 0.7], [0.011, 0.93]], 3);
+  const spindle = turned([[0.012, 0], [0.02, 0.45], [0.009, 0.7], [0.011, 0.93]], 3);
   const balustrade = (a, b, bays, rings = true) => {
     const at = (u) => a.clone().lerp(b, u);
     const way = b.clone().sub(a);
@@ -1579,7 +1613,7 @@ export function build(ctx) {
     if (y > -0.7) z = Math.max(z, -NAVE + 0.06);
     return [x, y, z];
   };
-  sheet(34, 38, (u, v) => rockAt(u * TAU - Math.PI, 2.95 - v * (2.95 - LOW + 0.1)), tufa);
+  sheet(40, 38, (u, v) => rockAt(u * TAU - Math.PI, 2.95 - v * (2.95 - LOW + 0.1)), tufa);
   const falls = [[0.02, 2.62, 3.62, 0.72, 0.30, 1], [0.06, 2.60, 3.55, 0.5, 0.36, 5], [0.0, -0.98, 3.8, 0.95, 0.34, 9], [0.05, -1.0, 3.72, 0.62, 0.42, 14]];
   const spill = [];
   for (const [ahead, top, drop, wide, out, seed] of falls) {
@@ -1620,7 +1654,7 @@ export function build(ctx) {
   room.add(lilies);
 
   // The grotto's back: rock laid up the wall under the gallery, thick at its foot.
-  sheet(26, 13, (u, v) => {
+  sheet(24, 12, (u, v) => {
     const x = -4 + u * 6.65;
     const y = LOW - 0.05 + (1 - v) * (3.2 + 0.7 * rough(x * 0.9, 1, 3));
     const up = clamp((y - LOW) / 3.6);
@@ -1735,7 +1769,7 @@ export function build(ctx) {
     for (let q = 0; q < n; q += 1) leaf({ at: [top[0], top[1] - 0.06, top[2]], yaw: q * 2.4 + d, rise: r(0.85, 1.35), bend: r(1.3, 2.1), long: long * r(0.7, 1.1), wide: long * 0.27, segs: 7, cols: 4, cell: r() < 0.35 ? 'banana' : 'torn', tint: hue(k), fold: 0.45, curl: 0.55, wave: 0.12, seed: q, roll: r(-0.3, 0.3), swerve: r(-0.3, 0.3), foot: 0.65, flip: r() < 0.5, stir: 1.2 });
     return top;
   };
-  const fruiting = banana(0.55, 3.75, 4.75, 1.8, 9);
+  const fruiting = banana(0.55, 3.75, 4.75, 1.8, 9, 1.25);
   banana(1.75, 4.85, 3.7, 1.5, 6, 1.1);
   banana(-3.45, 13.75, 1.9, 1.35, 7);
   banana(3.75, 14.25, 1.7, 1.2, 6, 1.1);
