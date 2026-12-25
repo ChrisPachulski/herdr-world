@@ -74,7 +74,7 @@ test('the galleries\' row of coats is a WebP at most 3072 px and 700 KB', () => 
 });
 
 const scene = new THREE.Scene();
-tardis.interior.build(scene);
+const inner = tardis.interior.build(scene);
 const before = new Set();
 scene.traverse((child) => child.name && before.add(child.name));
 await scene.userData.ready;
@@ -91,7 +91,7 @@ test('the hand-built pieces stand until the models are read, and then give way t
   assert.equal(scene.getObjectByName('wardrobe-trunks').count, 2, 'both trunk groups are one instanced mesh');
 });
 
-test('the clothes on the rails, the dress form, the hat stand and the outfits give way to their models, and the figure in the mirror wears them', () => {
+test('the clothes on the rails, the dress form, the hat stand and the outfits give way to their models', () => {
   const coats = [];
   scene.traverse((child) => child.name === 'wardrobe-coats' && coats.push(child));
   assert.equal(coats.length, 14, 'one mesh for each cut');
@@ -100,11 +100,23 @@ test('the clothes on the rails, the dress form, the hat stand and the outfits gi
   scene.traverse((child) => { if (child.name === 'tardis-wardrobe-front-row' || child.name === 'standin') old += 1; });
   assert.equal(old, 0, 'no hand-built coat or outfit is left');
   assert.ok(scene.getObjectByName('wardrobe-dress-form')?.isMesh && scene.getObjectByName('wardrobe-hatstand')?.isMesh);
-  for (const id of ['pinstripe', 'blue', 'leather', 'cricket', 'scarf']) {
+  for (const id of ['pinstripe', 'blue', 'leather', 'cricket', 'scarf', 'eleventh']) {
     assert.equal(scene.getObjectByName('wardrobe-fit-' + id).parent.name, 'wardrobe-outfit-' + id, id + ' hangs where it is tried on');
-    assert.equal(scene.getObjectByName('wardrobe-worn-' + id).visible, false, id + ' is not worn yet');
   }
-  assert.equal(scene.getObjectByName('wardrobe-worn-own').visible, true, 'the owner is in their own clothes');
+  assert.equal(inner.wardrobe.figure.outfit, null, 'nothing is worn yet');
+});
+
+test('the fez goes from its block to the head of the figure in the mirror, over whatever is worn, and back', () => {
+  const control = tardis.interior.controls.find(({ part }) => part === 'find:fez');
+  const [block, worn] = [inner.eggs.finds.fez.own, inner.wardrobe.figure.fez];
+  assert.ok(scene.getObjectByName('find:fez'), 'it is in the room');
+  assert.equal(control.tip(inner), 'This one is a fez. Fezzes are cool');
+  assert.deepEqual([block.visible, worn.visible], [true, false]);
+  for (const p of [0, 0.5, 1]) control.move(p, inner, { count: 1, on: true });
+  assert.deepEqual([block.visible, worn.visible], [false, true]);
+  assert.equal(control.tip(inner), 'The fez: put it back');
+  for (const p of [0, 0.5, 1]) control.move(p, inner, { count: 2, on: false });
+  assert.deepEqual([block.visible, worn.visible, block.position.length() < 1e-9], [true, false, true]);
 });
 
 test('the second mannequin wears its own wine coat (mannequin2.glb), not a copy of the first', async () => {
@@ -170,12 +182,12 @@ const onTable = (p) => {
   return { u: dx * Math.cos(TABLE.turn) - dz * Math.sin(TABLE.turn), v: dx * Math.sin(TABLE.turn) + dz * Math.cos(TABLE.turn), y: p.y };
 };
 
-test('the library\'s hand-built table, chairs, armchairs, globe, lamps and books give way to its models once they are read', () => {
-  for (const name of ['table', 'chairs', 'books', 'armchairs']) {
+test('the library\'s hand-built table, chairs, armchairs, globe and lamps give way to its models once they are read', () => {
+  for (const name of ['table', 'chairs', 'armchairs']) {
     assert.ok(before.has('tardis-library-standin-' + name), name + ' stand-in was built');
     assert.equal(scene.getObjectByName('tardis-library-standin-' + name), undefined, name + ' stand-in is gone');
   }
-  for (const [name, count] of [['table', 1], ['chairs', 3], ['armchairs', 3], ['globe-model', 1], ['lamp-0', 1], ['lamp-1', 1], ['books', 1]]) {
+  for (const [name, count] of [['table', 1], ['chairs', 3], ['armchairs', 3], ['globe-model', 1], ['lamp-0', 1], ['lamp-1', 1]]) {
     const mesh = scene.getObjectByName('tardis-library-' + name);
     assert.ok(!before.has('tardis-library-' + name), name + ' was not built at once');
     assert.ok(mesh?.isMesh, name + ' is in the room');
@@ -209,8 +221,8 @@ test('each of the library\'s models stands within the plan\'s footprint for it',
       assert.ok(p.y > LEVEL - 0.02, 'armchair ' + k + ' on the floor');
     }
   });
-  // The globe, the lamps and the books on the table's top, within it.
-  for (const [name, count] of [['globe-model', 1], ['lamp-0', 1], ['lamp-1', 1], ['books', 1]]) {
+  // The globe and the lamps on the table's top, within it.
+  for (const [name, count] of [['globe-model', 1], ['lamp-0', 1], ['lamp-1', 1]]) {
     for (let k = 0; k < count; k += 1) {
       for (const p of roomCorners(scene.getObjectByName('tardis-library-' + name), k).map(onTable)) {
         assert.ok(Math.abs(p.u) <= hx && Math.abs(p.v) <= hz, name + ' ' + k + ' reaches ' + p.u.toFixed(3) + ', ' + p.v.toFixed(3));

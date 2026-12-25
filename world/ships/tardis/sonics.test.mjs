@@ -31,7 +31,7 @@ const click = (inner, sonic) => {
 };
 
 test('each Doctor\'s sonic is within 3,500 triangles and turned with at least 32 sides', () => {
-  assert.equal(SONICS.length, 8);
+  assert.equal(SONICS.length, 9);
   for (const sonic of SONICS) {
     const made = make(sonic);
     assert.ok(made.triangles <= MOST, `${sonic.id}: ${made.triangles}`);
@@ -46,8 +46,8 @@ test('each Doctor\'s sonic is within 3,500 triangles and turned with at least 32
 test('every sonic has a pocket of its own, named when pointed at', async () => {
   const { scene, inner } = await built;
   assert.deepEqual(POCKETS.map(({ sonic }) => sonic).sort(), SONICS.map(({ id }) => id).sort());
-  assert.equal(new Set(SONICS.map(partOf)).size, 8);
-  assert.equal(new Set(SONICS.map(named)).size, 8);
+  assert.equal(new Set(SONICS.map(partOf)).size, 9);
+  assert.equal(new Set(SONICS.map(named)).size, 9);
   for (const sonic of SONICS) {
     assert.ok(scene.getObjectByName(partOf(sonic)), sonic.id);
     assert.equal(control(sonic).tip(inner), `${named(sonic)}: take it`);
@@ -71,6 +71,12 @@ test('each stands half out of its pocket, clear of the cloth of its own garment'
       ray.set(from, out.clone().negate());
       const hit = ray.intersectObjects(garment, false)[0];
       if (!hit || hit.distance > 0.3 - 0.004) seen += 1;
+    }
+    // And no thread or lining of the pocket's strays from it.
+    const v = [0, 1, 2].map(() => new THREE.Vector3());
+    for (const { geometry: { attributes: { position } } } of item.sewn.children) for (let i = 0; i < position.count; i += 3) {
+      v.forEach((at, k) => at.fromBufferAttribute(position, i + k));
+      assert.ok(Math.max(v[0].distanceTo(v[1]), v[1].distanceTo(v[2]), v[2].distanceTo(v[0])) < 0.08, `${item.sonic.id}: a stray triangle in its pocket`);
     }
     assert.ok(seen / count > 0.42 && seen / count < 0.66, `${item.sonic.id}: ${Math.round((100 * seen) / count)}% of it shows`);
   }
@@ -120,6 +126,29 @@ test('any one of them opens a corridor\'s metal door, and none a wooden one', as
     click(inner, sonic);
     run(inner, 0.7);
   }
+});
+
+test('the eleventh\'s four claws are shut in his pocket and spring open while it works', () => {
+  const made = make(SONICS.find(({ id }) => id === 'eleventh'));
+  const claws = made.parts.filter(({ name }) => name?.startsWith('sonic-claw'));
+  assert.equal(claws.length, 4);
+  // How far the claws' points stand from the axis.
+  const reach = () => claws.map((claw) => {
+    claw.updateMatrix();
+    const p = claw.geometry.attributes.position;
+    let tip = null;
+    for (let i = 0; i < p.count; i += 1) if (!tip || p.getZ(i) > p.getZ(tip)) tip = i;
+    const at = new THREE.Vector3().fromBufferAttribute(p, tip).applyMatrix4(claw.matrix);
+    return Math.hypot(at.x, at.y);
+  });
+  made.work(0);
+  const shut = reach();
+  made.work(1);
+  const open = reach();
+  made.work(0);
+  assert.ok(Math.max(...shut) < 0.008, `shut: ${shut}`);
+  assert.ok(Math.min(...open) > 0.03 && Math.max(...open) - Math.min(...open) < 0.0005, `open: ${open}`);
+  assert.deepEqual(reach(), shut);
 });
 
 test('the coat on the rail swings with its sonic in its pocket', async () => {

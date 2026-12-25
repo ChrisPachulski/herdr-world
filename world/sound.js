@@ -152,6 +152,136 @@ export function cues(was, now, sounds = SOUNDS) {
   return out.filter((cue) => has(cue.id, cue.kind, sounds));
 }
 
+// The owner in a room's water, as cabin.js tells it each frame: `now` is its drive.water, or null out of
+// any ship, and `tick` goes up with each telling, so nothing told once is heard twice.
+export const wet = { now: null, tick: 0 };
+
+// What the water does to the ear: `shut` the highest pitch, in Hz, that comes through it, `lap` how
+// loud it laps beside one, `hum` the deep under it and `wash` one's own way through it.
+export function soaked(told) {
+  if (!told) return { shut: 20000, lap: 0, hum: 0, wash: 0 };
+  const pace = Math.hypot(told.vx, told.vy, told.vz);
+  const within = told.how === 'wade' || told.how === 'swim';
+  return {
+    shut: told.under ? 420 : 20000,
+    lap: told.under ? 0 : 0.10 * (told.near ?? 0) ** 1.5,
+    hum: told.under ? 0.30 : 0,
+    wash: within ? (told.under ? 0.26 : 0.10) * Math.min(1, pace / 2.7) : 0,
+  };
+}
+
+// The water's own sounds, made from noise and a few falling and rising tones: nothing is fetched. What
+// one hears of the ship goes through `sea`, which closes over it; one's own splash, bubbles, breath and
+// heart do not.
+function createWaterSound(context, { sea, master }, dry) {
+  const long = context.sampleRate * 3;
+  const noise = context.createBuffer(1, long, context.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < long; i += 1) data[i] = Math.random() * 2 - 1;
+  const running = (type, pitch, q, to) => {
+    const source = context.createBufferSource();
+    source.buffer = noise;
+    source.loop = true;
+    const shape = context.createBiquadFilter();
+    shape.type = type;
+    shape.frequency.value = pitch;
+    shape.Q.value = q;
+    const gain = context.createGain();
+    gain.gain.value = 0;
+    source.connect(shape).connect(gain).connect(to);
+    source.start(0, Math.random() * 2);
+    return { gain, shape };
+  };
+  const lap = running('bandpass', 520, 0.8, master);
+  const slow = context.createOscillator();
+  const sways = context.createGain();
+  slow.frequency.value = 0.31;
+  sways.gain.value = 220;
+  slow.connect(sways).connect(lap.shape.frequency);
+  slow.start();
+  const hum = running('lowpass', 150, 0.6, dry);
+  const wash = running('bandpass', 380, 0.7, dry);
+  function burst({ type = 'bandpass', from, to = from, q = 0.8, gain, rise = 0.006, fall, wait = 0 }) {
+    const at = context.currentTime + wait;
+    const source = context.createBufferSource();
+    source.buffer = noise;
+    const shape = context.createBiquadFilter();
+    shape.type = type;
+    shape.Q.value = q;
+    shape.frequency.setValueAtTime(from, at);
+    shape.frequency.exponentialRampToValueAtTime(to, at + rise + fall);
+    const loud = context.createGain();
+    loud.gain.setValueAtTime(0.0001, at);
+    loud.gain.exponentialRampToValueAtTime(gain, at + rise);
+    loud.gain.exponentialRampToValueAtTime(0.0001, at + rise + fall);
+    source.connect(shape).connect(loud).connect(dry);
+    source.start(at, Math.random() * 1.5, rise + fall + 0.05);
+    source.onended = () => loud.disconnect();
+  }
+  function tone({ from, to = from, gain, rise = 0.004, fall, wait = 0 }) {
+    const at = context.currentTime + wait;
+    const source = context.createOscillator();
+    source.frequency.setValueAtTime(from, at);
+    source.frequency.exponentialRampToValueAtTime(to, at + rise + fall);
+    const loud = context.createGain();
+    loud.gain.setValueAtTime(0.0001, at);
+    loud.gain.exponentialRampToValueAtTime(gain, at + rise);
+    loud.gain.exponentialRampToValueAtTime(0.0001, at + rise + fall);
+    source.connect(loud).connect(dry);
+    source.start(at);
+    source.stop(at + rise + fall + 0.03);
+    source.onended = () => loud.disconnect();
+  }
+  const bubbles = (count, over, gain = 0.05) => {
+    for (let k = 0; k < count; k += 1) {
+      const pitch = 260 + 620 * Math.random() ** 1.6;
+      tone({ from: pitch, to: pitch * (1.5 + 0.6 * Math.random()), gain: gain * (0.4 + 0.6 * Math.random()), fall: 0.05 + 0.07 * Math.random(), wait: over * Math.random() ** 1.5 });
+    }
+  };
+  const drips = (count, over) => {
+    for (let k = 0; k < count; k += 1) tone({ from: 900 + 900 * Math.random(), to: 1500 + 1200 * Math.random(), gain: 0.035, fall: 0.05, wait: 0.1 + over * Math.random() });
+  };
+  const PLAY = {
+    splash({ speed = 3, dive }) {
+      const v = Math.min(1, speed / 8) * (dive ? 0.7 : 1);
+      burst({ type: 'lowpass', from: 1500, to: 240, gain: 0.20 + 0.75 * v, fall: 0.55 });
+      burst({ from: 3600, to: 1500, q: 0.5, gain: 0.08 + 0.38 * v, rise: 0.02, fall: 1.0 });
+      tone({ from: 110, to: 46, gain: 0.5 * v + 0.01, fall: 0.3 });
+      bubbles(Math.round(8 + 22 * v), 1.1);
+      drips(Math.round(4 + 8 * v), 1.4);
+    },
+    in() { burst({ from: 900, to: 180, gain: 0.32, rise: 0.03, fall: 0.5 }); bubbles(10, 0.7); },
+    out() { burst({ from: 1300, to: 3200, q: 0.6, gain: 0.24, rise: 0.03, fall: 0.5 }); drips(9, 1.5); },
+    stroke(event, told) {
+      if (told.under) { burst({ type: 'lowpass', from: 260, to: 480, gain: 0.26, rise: 0.16, fall: 0.5 }); bubbles(3, 0.4, 0.03); }
+      else { burst({ from: 700, to: 1500, gain: 0.16, rise: 0.08, fall: 0.4 }); drips(3, 0.5); }
+    },
+    puff() { bubbles(9, 0.55, 0.07); },
+    wade() { burst({ from: 800, to: 420, gain: 0.14, rise: 0.03, fall: 0.35 }); },
+    climb() { burst({ from: 1500, to: 700, q: 0.6, gain: 0.24, rise: 0.05, fall: 0.8 }); drips(16, 2.4); },
+    breath() { burst({ from: 900, to: 1700, q: 1.6, gain: 0.16, rise: 0.22, fall: 0.22, wait: 0.12 }); },
+    gasp() {
+      burst({ from: 760, to: 1900, q: 1.5, gain: 0.46, rise: 0.34, fall: 0.16, wait: 0.06 });
+      burst({ from: 1100, to: 520, q: 1.1, gain: 0.18, rise: 0.10, fall: 0.6, wait: 0.75 });
+      burst({ from: 820, to: 1700, q: 1.5, gain: 0.26, rise: 0.36, fall: 0.18, wait: 1.55 });
+    },
+    beat({ loud = 0.5 }) {
+      tone({ from: 62, to: 40, gain: 0.30 + 0.45 * loud, rise: 0.012, fall: 0.16 });
+      tone({ from: 54, to: 36, gain: 0.20 + 0.30 * loud, rise: 0.012, fall: 0.15, wait: 0.24 });
+    },
+  };
+  let heard = -1;
+  return () => {
+    const { shut, ...levels } = soaked(wet.now);
+    const at = context.currentTime;
+    sea.frequency.setTargetAtTime(shut, at, shut < 1000 ? 0.045 : 0.09);
+    for (const [voice, level] of [[lap, levels.lap], [hum, levels.hum], [wash, levels.wash]]) voice.gain.gain.setTargetAtTime(level, at, 0.12);
+    if (!wet.now || wet.tick === heard) return;
+    heard = wet.tick;
+    for (const event of wet.now.events) PLAY[event.kind]?.(event, wet.now);
+  };
+}
+
 const SINCE = 3;                                    // seconds in which a ship's jump is not played twice: the hall's, then the voyage's
 
 export function createSound() {
@@ -161,6 +291,8 @@ export function createSound() {
   let lastOn = level === 'off' ? 'quiet' : level;   // what M turns back on to
   let context = null;
   let master = null;
+  let dry = null;                                   // what is heard inside one's own head, past the water
+  let bathe = null;                                 // the water's own sounds, made the first time there is any about
   let was = null;
   const files = new Map();                          // 'falcon/engine' -> a promise of its samples, or of null
   const running = { cabin: null, engine: null };
@@ -177,7 +309,14 @@ export function createSound() {
       const limit = context.createDynamicsCompressor();   // a launch over an engine over a cabin never clips
       limit.threshold.value = -8;
       limit.ratio.value = 12;
-      master.connect(limit).connect(context.destination);
+      const sea = context.createBiquadFilter();      // closes over the ship's sounds under the water
+      sea.type = 'lowpass';
+      sea.frequency.value = 20000;
+      master.connect(sea).connect(limit).connect(context.destination);
+      dry = context.createGain();
+      dry.gain.value = LOUD[level] * 0.7;
+      dry.connect(limit);
+      bathe = { sea, master, step: null };
     }
     if (context.state === 'suspended' && !document.hidden) context.resume().catch(() => {});
   }
@@ -287,6 +426,7 @@ export function createSound() {
       wake();
       context?.resume().catch(() => {});
       master?.gain.setTargetAtTime(LOUD[next], context.currentTime, 0.05);
+      dry?.gain.setTargetAtTime(LOUD[next] * 0.7, context.currentTime, 0.05);
     },
     // M: off, or back to the level it was last on (quiet the first time).
     toggle() {
@@ -304,6 +444,10 @@ export function createSound() {
       const { cabin, engine } = hear(now);
       run('cabin', cabin);
       run('engine', engine);
+      if (wet.now || bathe.step) {
+        bathe.step ??= createWaterSound(context, bathe, dry);
+        bathe.step();
+      }
       was = now;
     },
     // For the checks: what is playing, and the point everything passes through.

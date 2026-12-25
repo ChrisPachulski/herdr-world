@@ -15,7 +15,8 @@ import { pools, LOW } from './glowing.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
 import { fireplace, fireside, burn, tufted, pileOf, fringed, overcast } from './fireside.js';
 import { openOnSpace, SPACE_LOOK } from '../openspace.js';
-import { deskTop, deskStuff, leftOpen, turnOrrery } from './desk.js';
+import { deskTop, deskStuff, turnOrrery } from './desk.js';
+import { shelves, stock } from '../books.js';
 
 const [CX, CZ] = LIBRARY.at;
 const X0 = CX - LIBRARY.half[0];                    // the west wall, with the door from the corridor
@@ -74,9 +75,10 @@ const CHANDELIER = [CX + 3.2, CZ + 2.2];
 // The reading table's chairs in the table's own frame (x along it, z across): x, z and the turn
 // each faces, as whoever last sat there left them: one square to it and two pushed back askew.
 const CHAIRS = [[-0.86, TABLE.half[1] + 0.12, Math.PI - 0.08], [0.72, TABLE.half[1] + 0.2, Math.PI + 0.36], [-0.5, -(TABLE.half[1] + 0.18), -0.2]];
-// The modelled stack of books on it, the lost play on top, in the same frame: x, z, its size and turn.
-const STACK = [-1.42, 0.38, 0.95, 0.25 - Math.PI / 2];
+// The pile of books on it with the lost play on top, in the same frame: x, z, how many and its turn.
+const STACK = [-1.42, 0.38, 5, 0.25 - Math.PI / 2];
 const RUG = [2.8, 1.78];                            // half the rug's length and width: past the table's ends and the chairs pushed back from it, and short of the hearth's own rug
+const AISLE_FROM = 26200;                           // the numbers the further aisle's books are taken from: the room's own come before (books.js)
 const LONG = FAR.long;                              // how far the further aisle runs on past the east wall
 const WIDE = FAR.wide;                              // half the aisle's width between its shelves
 const ROUND_X = X1 + LONG + FAR.round.past;         // the middle of the round room at its end
@@ -98,335 +100,6 @@ export function dice(seed) {
 ///////////////
 // Drawing
 ///////////////
-
-// Every shelf of books in the room is a stretch of one picture: ten rows of them, each 4 m of
-// shelf, 33 cm high. STOCK is what stands there, book by book in metres, so that the picture of
-// their bindings, the picture of their shapes (how far back each stands and how its spine turns)
-// and the shelves cut from them (spines()) agree: no shelf ever begins or ends part way through a
-// book.
-export const ATLAS = { across: 4, rows: 10, high: 0.33, deep: 0.26 };
-// Old leather, mostly dark: oxblood, forest green, navy, tan and brown, a few plum, teal and ochre.
-const BINDINGS = ['#7A1F16', '#651610', '#8E3420', '#5E1C1E', '#23503A', '#1C4430', '#3A5E40', '#22386E', '#2C4474', '#1C2C58', '#84592E', '#946A3C', '#7A4A24', '#623C20', '#55301C', '#46291C', '#602444', '#4C5628', '#7A4422', '#1F5C66', '#A87624', '#38221F'];
-const LABELS = ['#1A0E08', '#5E1410', '#12301E', '#141E3C'];
-// What is on their spines: the ship's reading, from many places and not all of it written yet.
-const TITLES = ['THE TIME MACHINE', 'ORIGINS OF THE UNIVERSE', 'THE FRENCH REVOLUTION', 'A JOURNAL OF IMPOSSIBLE THINGS', 'BLACK ORCHID', 'WAR AND PEACE', 'KINGS OF GALLIFREY', 'SONNETS', 'THE CLOCK MAKERS', 'ON THE LOOM', 'BLOCK TRANSFER', 'MOONS OF POOSH', 'TYPE 40 HANDBOOK', 'DEATH IN THE CLOUDS', 'BLEAK HOUSE', 'ATLAS OF KASTERBOROUS', 'THE SIGNAL MAN', 'A HISTORY OF TEA', 'FLORA OF TRAKEN', 'EMMA', 'THE RED LEAVES', 'KNITTING', 'STARS OF THE NORTH', 'SHIPS & SEAS', 'EASTER ISLAND', 'CRICKET', 'THE DARK TOWER', 'LEGENDS', 'POMPEII', 'MIDSUMMER', 'THE OLD HIGH TONGUE', 'EVENING STARS', 'HAMLET', 'VENICE', 'ELEMENTS', 'OPTICKS', 'PRINCIPIA', 'TIDES', 'YORKSHIRE', 'THE LAST GREAT WAR'];
-const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
-export const STOCK = (() => {
-  const rand = dice(40);
-  const any = (list) => list[Math.floor(rand() * list.length)];
-  let last = null;
-  const color = () => { let next = last; while (next === last) next = any(BINDINGS); return (last = next); };
-  const book = (more) => ({ kind: 'stand', wide: 0.021 + rand() ** 1.7 * 0.05, tall: rand() < 0.16 ? 0.17 + rand() * 0.04 : 0.215 + rand() * 0.08, deep: 0.012 + rand() ** 1.5 * 0.05, color: color(), style: ['bands', 'bands', 'bands', 'bands', 'cloth', 'cloth', 'half', 'paper', 'vellum'][Math.floor(rand() * 9)], title: any(TITLES), label: any(LABELS), fresh: 0.5 + rand() * 0.5, seed: Math.floor(rand() * 1e9), ...more });
-  return Array.from({ length: ATLAS.rows }, () => {
-    const row = [];
-    let x = 0.004;
-    const put = (item, from, to) => { row.push({ ...item, from, to }); x = to; };
-    while (x < ATLAS.across - 0.3) {
-      const kind = rand();
-      if (kind < 0.045) {
-        // A few lying flat, one on another, some with their pages out.
-        const long = 0.19 + rand() * 0.07;
-        let y = 0;
-        const books = Array.from({ length: 2 + Math.floor(rand() * 4) }, () => {
-          const thick = 0.022 + rand() * 0.034;
-          const wide = long * (0.78 + rand() * 0.22);
-          y += thick;
-          return book({ y: y - thick, thick, long: wide, shift: (long - wide) * rand(), pages: rand() < 0.4, deep: 0.02 + rand() * 0.04 });
-        });
-        put({ kind: 'flat', books: books.filter((b) => b.y + b.thick < ATLAS.high * 0.9) }, x, x + long + 0.006);
-      } else if (kind < 0.105) {
-        // One or two leaning on the book before them, over a gap at their feet.
-        const lean = 0.13 + rand() * 0.2;
-        const tall = 0.2 + rand() * 0.06;
-        const wide = 0.024 + rand() * 0.022;
-        const from = x;
-        let foot = x + tall * Math.sin(lean) + 0.001;
-        const books = [0, 1].slice(0, rand() < 0.55 ? 1 : 2).map((k) => book({ kind: 'lean', lean, tall: tall - k * 0.012, wide, at: foot + (k * wide) / Math.cos(lean) }));
-        foot = books.at(-1).at + wide * Math.cos(lean) + 0.006;
-        put({ kind: 'lean', books }, from, foot);
-      } else if (kind < 0.13) x += 0.02 + rand() * 0.05;
-      else if (kind < 0.145) {
-        // Scrolls, stacked with their ends out.
-        const r = 0.017 + rand() * 0.006;
-        const base = 3 + Math.floor(rand() * 2);
-        const ends = [];
-        for (let up = 0; up < 3; up += 1) for (let k = 0; k < base - up; k += 1) ends.push([r + k * 2 * r + up * r, r + up * r * 1.74, r * (0.88 + rand() * 0.12), 0.014 + rand() * 0.03]);
-        put({ kind: 'scrolls', ends }, x, x + base * 2 * r + 0.004);
-      } else if (rand() < 0.2) {
-        // A set, shoulder to shoulder, its volumes numbered.
-        const one = book({ style: rand() < 0.7 ? 'bands' : 'cloth', wide: 0.03 + rand() * 0.024, tall: 0.23 + rand() * 0.06 });
-        for (let k = 0, count = 3 + Math.floor(rand() * 5); k < count && x < ATLAS.across - 0.08; k += 1) {
-          const wide = one.wide * (0.92 + rand() * 0.16);
-          put({ ...one, wide, deep: one.deep + rand() * 0.005, volume: NUMERALS[k], fresh: 0.6 + rand() * 0.4, seed: one.seed }, x, x + wide);
-        }
-      } else {
-        const one = book({});
-        put(one, x, x + one.wide);
-        if (rand() < 0.12) x += 0.004;
-      }
-    }
-    return row;
-  });
-})();
-
-// The wear on old leather and cloth: scuffs and mottling, laid over every binding.
-function drawScuffs(pen, w, h) {
-  const rand = dice(77);
-  pen.clearRect(0, 0, w, h);
-  for (let k = 0; k < 1500; k += 1) {
-    const light = rand() < 0.3;
-    pen.fillStyle = light ? 'rgba(255,214,170,' + (0.02 + rand() * 0.05) + ')' : 'rgba(12,4,0,' + (0.04 + rand() * 0.1) + ')';
-    pen.beginPath();
-    pen.ellipse(rand() * w, rand() * h, 0.6 + rand() * 4, 0.5 + rand() * 1.8, rand() * 3, 0, TAU);
-    pen.fill();
-  }
-  for (let k = 0; k < 26; k += 1) {
-    pen.strokeStyle = 'rgba(255,214,170,' + (0.05 + rand() * 0.12) + ')';
-    pen.lineWidth = 0.4 + rand() * 0.5;
-    pen.beginPath();
-    const [x, y] = [rand() * w, rand() * h];
-    pen.moveTo(x, y);
-    pen.lineTo(x + (rand() - 0.5) * 9, y + (rand() - 0.3) * 26);
-    pen.stroke();
-  }
-}
-
-// One book's spine, in millimetres, its foot at the origin and its head up at -T. In the picture of
-// bindings: leather with raised bands, a label and gilt tooling, cloth lettered up its length, or
-// vellum lettered by hand. In the picture of shapes (form): how far back it stands and how its
-// round back turns, red and blue, with its gilt in green.
-function volume(pen, b, form, scuffs) {
-  const [W, T] = [b.wide * 1000, b.tall * 1000];
-  const own = dice(b.seed);
-  const inked = b.style === 'vellum' || b.style === 'paper';
-  const gild = (strength, draw) => {
-    if (form && inked) return;
-    pen.save();
-    if (form) {
-      pen.globalCompositeOperation = 'lighter';
-      pen.fillStyle = pen.strokeStyle = 'rgb(0,' + Math.round(255 * strength * b.fresh) + ',0)';
-    } else {
-      pen.globalAlpha = strength * b.fresh;
-      pen.fillStyle = pen.strokeStyle = inked ? '#3A1E10' : '#E8B858';
-    }
-    draw();
-    pen.restore();
-  };
-  const line = (y, high, inset = 0.06) => pen.fillRect(W * inset, y, W * (1 - inset * 2), high);
-  const words = (text, x, y, size, most) => {
-    pen.font = '600 ' + size.toFixed(1) + 'px Georgia, serif';
-    pen.textAlign = 'center';
-    pen.textBaseline = 'middle';
-    pen.fillText(text, x, y, most);
-  };
-  const leather = b.style === 'bands' || b.style === 'half';
-  if (form) {
-    const round = pen.createLinearGradient(0, 0, W, 0);
-    const bulge = Math.min(9, W * 0.2);
-    for (let k = 0; k <= 8; k += 1) {
-      const s = k / 4 - 1;
-      const back = b.deep * 1000 + bulge * (1 - Math.sqrt(1 - s * s * 0.92));
-      round.addColorStop(k / 8, 'rgb(' + Math.round((255 * back) / (ATLAS.deep * 1000)) + ',0,' + Math.round(128 + 118 * Math.sign(s) * Math.abs(s) ** 1.4) + ')');
-    }
-    pen.fillStyle = round;
-    pen.fillRect(0, -T, W, T);
-  } else {
-    pen.fillStyle = b.style === 'vellum' ? '#BCA67A' : b.color;
-    pen.fillRect(0, -T, W, T);
-    if (b.style === 'half') {
-      // Leather at the back and its corners, cloth between.
-      pen.fillStyle = 'rgba(255,220,170,0.1)';
-      pen.fillRect(0, -T * 0.72, W, T * 0.44);
-    }
-    pen.save();
-    pen.translate(-own() * 200, -own() * 200);
-    pen.fillStyle = scuffs;
-    pen.globalAlpha = b.style === 'vellum' ? 0.45 : 0.8;
-    pen.scale(0.42, 0.42);
-    pen.fillRect(-200, -T * 2.4 - 800, W * 2.4 + 1400, T * 2.4 + 1600);
-    pen.restore();
-    const round = pen.createLinearGradient(0, 0, W, 0);
-    round.addColorStop(0, 'rgba(8,2,0,0.72)');
-    round.addColorStop(0.1, 'rgba(8,2,0,0.26)');
-    round.addColorStop(0.34, 'rgba(255,232,200,0.13)');
-    round.addColorStop(0.62, 'rgba(8,2,0,0)');
-    round.addColorStop(0.9, 'rgba(8,2,0,0.3)');
-    round.addColorStop(1, 'rgba(8,2,0,0.76)');
-    pen.fillStyle = round;
-    pen.fillRect(0, -T, W, T);
-    // Rubbed at the head and the tail, where a finger pulls it down.
-    for (const [y, high] of [[-T, 5 + own() * 5], [-4 - own() * 4, 8]]) {
-      pen.fillStyle = 'rgba(214,160,104,' + (0.1 + own() * 0.22) + ')';
-      pen.fillRect(W * 0.08, y, W * 0.84, high);
-    }
-    pen.fillStyle = 'rgba(10,3,0,0.55)';
-    pen.fillRect(0, -T + 1.6, W, 1);
-    pen.fillRect(0, -2.2, W, 2.2);
-    pen.fillStyle = own() < 0.5 ? 'rgba(226,196,140,0.75)' : 'rgba(140,40,30,0.8)';   // the headband
-    pen.fillRect(W * 0.12, -T, W * 0.76, 1.6);
-  }
-  if (leather) {
-    const count = b.style === 'half' ? 2 : 4 + Math.floor(own() * 2);
-    const at = Array.from({ length: count }, (_, k) => -T * (0.955 - ((k + 1) / (count + 1)) * 0.91));
-    for (const y of at) {
-      if (!form) {
-        pen.fillStyle = 'rgba(6,1,0,0.5)';
-        pen.fillRect(0, y + 1.4, W, 2.8);
-        pen.fillStyle = 'rgba(255,226,186,0.14)';
-        pen.fillRect(0, y - 1.8, W, 3.4);
-        pen.fillStyle = 'rgba(255,232,200,0.42)';
-        pen.fillRect(W * 0.06, y - 1.9, W * 0.82, 1);
-      }
-      gild(0.85, () => { line(y - 4, 0.9); line(y + 4.6, 0.9); });
-    }
-    const edges = [-T + 5, ...at, -6];
-    const room = (k) => [edges[k] + 6, edges[k + 1] - 5];
-    const named = 1;
-    const [top, foot] = room(named);
-    const high = foot - top;
-    if (!form && own() < 0.75) {
-      pen.fillStyle = b.label;
-      pen.fillRect(W * 0.07, top, W * 0.86, high);
-    } else own();
-    gild(0.9, () => { line(top + 0.6, 0.8, 0.1); line(foot - 1.4, 0.8, 0.1); });
-    const parts = b.title.split(' ').reduce((lines, word) => { if (lines.length && (lines.at(-1) + word).length < 9) lines[lines.length - 1] += ' ' + word; else lines.push(word); return lines; }, []).slice(0, 4);
-    const size = Math.min((high * 0.86) / parts.length, (W * 1.5) / Math.max(...parts.map((p) => p.length)), 12);
-    gild(1, () => parts.forEach((p, k) => words(p, W / 2, top + high / 2 + (k - (parts.length - 1) / 2) * size * 1.08, size, W * 0.8)));
-    // The other panels tooled, each book with a stamp of its own; a set's volumes numbered.
-    const stamp = Math.floor(own() * 5);
-    for (let k = 0; k < edges.length - 1; k += 1) {
-      if (k === named) continue;
-      const [a, c] = room(k);
-      const [y, r] = [(a + c) / 2, Math.min(W * 0.3, (c - a) * 0.36)];
-      if (r < 2) continue;
-      if (b.volume && k === named + 1) { gild(1, () => words(b.volume, W / 2, y, Math.min(r * 1.7, 13), W * 0.7)); continue; }
-      gild(0.8, () => {
-        pen.lineWidth = 0.9;
-        pen.beginPath();
-        if (stamp === 0) { pen.moveTo(W / 2, y - r); pen.lineTo(W / 2 + r * 0.7, y); pen.lineTo(W / 2, y + r); pen.lineTo(W / 2 - r * 0.7, y); pen.closePath(); pen.stroke(); }
-        else if (stamp === 1) { pen.arc(W / 2, y, r * 0.8, 0, TAU); pen.stroke(); pen.beginPath(); pen.arc(W / 2 + r * 0.24, y - r * 0.2, r * 0.34, 0, TAU); pen.stroke(); }
-        else if (stamp === 2) for (let p = 0; p < 6; p += 1) { pen.beginPath(); pen.ellipse(W / 2 + Math.cos((p * TAU) / 6) * r * 0.5, y + Math.sin((p * TAU) / 6) * r * 0.5, r * 0.36, r * 0.15, (p * TAU) / 6, 0, TAU); pen.fill(); }
-        else if (stamp === 3) { pen.strokeRect(W * 0.16, a + 1.5, W * 0.68, c - a - 3); pen.beginPath(); pen.arc(W / 2, y, r * 0.3, 0, TAU); pen.fill(); }
-      });
-    }
-    gild(0.9, () => { line(-T + 4, 0.9); line(-T + 6, 0.5); line(-5, 0.9); line(-7, 0.5); });
-  } else {
-    // Lettered up its length, or on a paper label at its head; a rule or two and a device at its foot.
-    const wide = W > 46 && b.title.length < 10;
-    if (b.style === 'paper') {
-      if (!form) {
-        pen.fillStyle = '#C9B78C';
-        pen.fillRect(W * 0.12, -T * 0.9, W * 0.76, T * 0.3);
-        pen.fillStyle = 'rgba(90,50,20,0.25)';
-        pen.fillRect(W * 0.12, -T * 0.63, W * 0.76, T * 0.03);
-      }
-    } else gild(0.85, () => { line(-T + 7, 1.2); line(-T + 10, 0.6); line(-9, 1.2); line(-12, 0.6); });
-    if (wide) gild(1, () => words(b.title, W / 2, -T * 0.72, Math.min(12, (W * 1.35) / b.title.length), W * 0.84));
-    else {
-      const long = b.style === 'paper' ? T * 0.27 : T * 0.6;
-      gild(1, () => {
-        pen.translate(W / 2, b.style === 'paper' ? -T * 0.75 : -T * 0.54);
-        pen.rotate(-Math.PI / 2);
-        words(b.title, 0, 0, Math.min(W * 0.52, (long * 1.55) / b.title.length, 17), long);
-      });
-    }
-    if (b.style === 'cloth') gild(0.8, () => { pen.lineWidth = 1; pen.beginPath(); pen.arc(W / 2, -T * 0.1, Math.min(6, W * 0.22), 0, TAU); pen.stroke(); });
-    if (b.volume) gild(1, () => words(b.volume, W / 2, -T * 0.17, Math.min(9, W * 0.3), W * 0.7));
-  }
-}
-
-// A book lying flat: its spine toward the room and lettered along it, or its pages between boards.
-function lying(pen, b, form) {
-  const [L, H] = [b.long * 1000, b.thick * 1000];
-  if (form) {
-    pen.fillStyle = 'rgb(' + Math.round((255 * b.deep) / ATLAS.deep) + ',0,128)';
-    pen.fillRect(0, -H, L, H);
-  } else {
-    pen.fillStyle = b.pages ? '#B49C6C' : b.color;
-    pen.fillRect(0, -H, L, H);
-    if (b.pages) {
-      const own = dice(b.seed);
-      for (let y = -H + 3; y < -3; y += 1.1) {
-        pen.fillStyle = 'rgba(70,40,14,' + (0.12 + own() * 0.3) + ')';
-        pen.fillRect(own() * 4, y, L - own() * 8, 0.5);
-      }
-      pen.fillStyle = b.color;
-      pen.fillRect(0, -H, L, 2.8);
-      pen.fillRect(0, -2.8, L, 2.8);
-      pen.fillStyle = 'rgba(0,0,0,0.45)';
-      pen.fillRect(0, -H + 2.8, L, 1.8);
-    } else {
-      const round = pen.createLinearGradient(0, -H, 0, 0);
-      round.addColorStop(0, 'rgba(255,230,196,0.2)');
-      round.addColorStop(0.3, 'rgba(255,230,196,0.1)');
-      round.addColorStop(0.7, 'rgba(8,2,0,0.24)');
-      round.addColorStop(1, 'rgba(8,2,0,0.76)');
-      pen.fillStyle = round;
-      pen.fillRect(0, -H, L, H);
-      for (const at of [0.16, 0.36, 0.64, 0.84]) {
-        pen.fillStyle = 'rgba(255,230,196,0.25)';
-        pen.fillRect(L * at, -H, 1.2, H);
-        pen.fillStyle = 'rgba(8,2,0,0.45)';
-        pen.fillRect(L * at + 1.2, -H, 2, H);
-      }
-    }
-    pen.fillStyle = 'rgba(6,1,0,0.7)';
-    pen.fillRect(0, -1.1, L, 1.1);
-  }
-  if (b.pages) return;
-  pen.save();
-  if (form) { pen.globalCompositeOperation = 'lighter'; pen.fillStyle = 'rgb(0,' + Math.round(230 * b.fresh) + ',0)'; } else { pen.globalAlpha = b.fresh; pen.fillStyle = '#E8B858'; }
-  pen.font = '600 ' + Math.min(H * 0.42, (L * 0.4) / b.title.length, 13).toFixed(1) + 'px Georgia, serif';
-  pen.textAlign = 'center';
-  pen.textBaseline = 'middle';
-  pen.fillText(b.title, L / 2, -H * 0.5, L * 0.26);
-  for (const at of [0.03, 0.14, 0.38, 0.62, 0.86, 0.96]) pen.fillRect(L * at, -H * 0.94, 0.9, H * 0.88);
-  pen.restore();
-}
-
-export function drawBooks(pen, w, h, form = false) {
-  const scuffs = form ? null : pen.createPattern(canvasTex(256, 256, drawScuffs).image, 'repeat');
-  pen.fillStyle = form ? 'rgb(255,0,128)' : '#1C0F08';
-  pen.fillRect(0, 0, w, h);
-  const high = ATLAS.high * 1000;
-  STOCK.forEach((row, r) => {
-    pen.save();
-    pen.scale(w / (ATLAS.across * 1000), h / (ATLAS.rows * high));
-    pen.translate(0, (r + 1) * high);
-    const place = (x, y, turn, draw) => { pen.save(); pen.translate(x * 1000, -y * 1000); if (turn) pen.rotate(turn); draw(); pen.restore(); };
-    for (const item of row) {
-      if (item.kind === 'stand') place(item.from, 0, 0, () => volume(pen, item, form, scuffs));
-      if (item.kind === 'lean') for (const b of item.books) place(b.at, 0, -b.lean, () => volume(pen, b, form, scuffs));
-      if (item.kind === 'flat') for (const b of item.books) place(item.from + b.shift, b.y, 0, () => lying(pen, b, form));
-      if (item.kind === 'scrolls') {
-        for (const [x, y, r0, back] of item.ends) {
-          place(item.from + x, y, 0, () => {
-            const size = r0 * 1000;
-            pen.fillStyle = form ? 'rgb(' + Math.round((255 * back) / ATLAS.deep) + ',0,128)' : '#A88E5C';
-            pen.beginPath();
-            pen.arc(0, 0, size, 0, TAU);
-            pen.fill();
-            if (form) return;
-            pen.strokeStyle = 'rgba(60,30,8,0.75)';
-            pen.lineWidth = 0.9;
-            pen.beginPath();
-            for (let k = 0; k <= 60; k += 1) pen.lineTo(Math.cos(k * 0.42) * size * (k / 60), Math.sin(k * 0.42) * size * (k / 60));
-            pen.stroke();
-          });
-        }
-      }
-    }
-    // With no shapes to shade them by (the lowest graphics level), the shade of the board over them.
-    if (LOW && !form) {
-      const under = pen.createLinearGradient(0, -high, 0, -high * 0.55);
-      under.addColorStop(0, 'rgba(6,2,0,0.85)');
-      under.addColorStop(1, 'rgba(6,2,0,0)');
-      pen.fillStyle = under;
-      pen.fillRect(0, -high, ATLAS.across * 1000, high * 0.45);
-    }
-    pen.restore();
-  });
-}
 
 // Oak boards, each a little different, laid in courses with their ends staggered.
 // Buttoned oxblood leather: diamonds pulled in to a button at each crossing, each catching the
@@ -811,179 +484,6 @@ function strut(pile, material, a, b, w, d, shape = CUBE) {
   pile.put(material, shape, from.clone().lerp(to, 0.5).toArray(), [turn.x, turn.y, turn.z], [w, from.distanceTo(to), d]);
 }
 
-// The books on the shelves: one face for each bay and shelf across its opening, each showing its
-// own stretch of the stock, all drawn as one mesh. The face itself is only the opening: what
-// stands behind it is found in the shader (shelved()).
-function spines() {
-  const kept = { position: [], normal: [], uv: [], color: [], cell: [], spot: [], ends: [] };
-  const rand = dice(5);
-  const lately = [];                                // the stretches shown last, not to be shown again beside them
-  return {
-    // A face w by h with its middle at 'at', facing n ([x, z]).
-    add(at, n, w, h) {
-      const t = [n[1], -n[0]];                      // to the right as the face is looked at
-      // The bindings a little warmer, darker or faded, so no two bays read alike.
-      const tone = [[1.12, 1.0, 0.86], [0.86, 0.84, 0.8], [1.0, 0.96, 1.04], [1.18, 1.1, 0.9], [0.92, 1.0, 0.92], [1, 1, 1]][Math.floor(rand() * 6)];
-      const grow = h / ATLAS.high;                  // a lower shelf holds smaller books, not squatter ones
-      const need = w / grow;
-      let [row, first] = [0, 0];
-      for (let tries = 0; tries < 12; tries += 1) {
-        row = Math.floor(rand() * ATLAS.rows);
-        const most = STOCK[row].findLastIndex((item) => item.from + need < STOCK[row].at(-1).to);
-        first = Math.floor(rand() * (most + 1));
-        const near = Math.round(STOCK[row][first].from * 2);
-        if (!lately.some(([r, x]) => r === row && Math.abs(x - near) < 2)) break;
-      }
-      lately.push([row, Math.round(STOCK[row][first].from * 2)]);
-      if (lately.length > 14) lately.shift();
-      const from = STOCK[row][first].from;
-      const last = STOCK[row].findLast((item) => item.to <= from + need - 0.003) ?? STOCK[row][first];
-      const span = [1 / (ATLAS.across * grow), 1 / (ATLAS.rows * h)];
-      const u0 = from / ATLAS.across;
-      const v0 = 1 - (row + 1) / ATLAS.rows;
-      const ends = Math.min(w, (last.to - from) * grow);
-      // At the lowest level the books are drawn on the face, let out to fill it.
-      const reach = LOW ? ends : w;
-      for (const [s, k] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
-        kept.position.push(at[0] + t[0] * (s - 0.5) * w, at[1] + (k - 0.5) * h, at[2] + t[1] * (s - 0.5) * w);
-        kept.normal.push(n[0], 0, n[1]);
-        kept.uv.push(u0 + s * reach * span[0], v0 + (k * 0.996 + 0.002) / ATLAS.rows);
-        kept.color.push(...tone);
-        kept.cell.push(u0, v0, ...span);
-        kept.spot.push(s * w, k * h, w, h);
-        kept.ends.push(ends);
-      }
-    },
-    done(parent, material) {
-      const geometry = new THREE.BufferGeometry();
-      for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3], ...(LOW ? [] : [['cell', 4], ['spot', 4], ['ends', 1]])]) geometry.setAttribute(name, new THREE.Float32BufferAttribute(kept[name], size));
-      const mesh = new THREE.Mesh(geometry, material);
-      parent.add(mesh);
-      return mesh;
-    },
-  };
-}
-
-// The depth of a shelf of books, found in the shader: the eye's line is followed in from the
-// opening until it meets a spine, the top of a book's pages, the side of its boards, or the wood of
-// the shelf itself behind and round them; each is given its own face to the light and its own shade
-// (deep in the gaps, under the board above, beside a book that stands further out). 'form' is the
-// picture of shapes. Nothing at the lowest graphics level.
-const SHELVED_VERTEX = [`
-attribute vec4 cell;
-attribute vec4 spot;
-attribute float ends;
-varying vec4 bkCell;
-varying vec4 bkSpot;
-varying float bkEnds;
-varying vec3 bkEye;
-varying vec3 bkT;
-varying vec3 bkU;
-varying vec3 bkN;`, `
-bkCell = cell;
-bkSpot = spot;
-bkEnds = ends;
-bkN = normalize( mat3( modelMatrix ) * normal );
-bkU = normalize( mat3( modelMatrix ) * vec3( 0.0, 1.0, 0.0 ) );
-bkT = cross( bkU, bkN );
-vec3 bkTo = cameraPosition - ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
-bkEye = vec3( dot( bkTo, bkT ), dot( bkTo, bkU ), dot( bkTo, bkN ) );`];
-const SHELVED = {
-  common: `
-uniform sampler2D bkForm;
-varying vec4 bkCell;
-varying vec4 bkSpot;
-varying float bkEnds;
-varying vec3 bkEye;
-varying vec3 bkT;
-varying vec3 bkU;
-varying vec3 bkN;
-vec2 bkDx;
-vec2 bkDy;
-vec3 bkFace;
-vec3 bkLit;
-float bkGilt;
-const float BK_DEEP = ${ATLAS.deep.toFixed(3)};
-vec2 bkUv( vec2 p ) { return bkCell.xy + vec2( p.x, clamp( p.y, 0.002, bkSpot.w - 0.002 ) ) * bkCell.zw; }
-// How far behind the opening the first thing stands at p.
-float bkFront( vec2 p ) {
-  if ( p.x > bkEnds || p.x < 0.0 ) return 1.0;
-  return textureGrad( bkForm, bkUv( p ), bkDx, bkDy ).r * BK_DEEP;
-}`,
-  map_fragment: `
-{
-  vec2 at = bkSpot.xy;
-  vec2 size = bkSpot.zw;
-  bkDx = dFdx( at ) * bkCell.zw;
-  bkDy = dFdy( at ) * bkCell.zw;
-  vec2 slide = - bkEye.xy / max( bkEye.z, 0.03 );
-  vec2 left = vec2( slide.x > 0.0 ? size.x - at.x : at.x, slide.y > 0.0 ? size.y - at.y : at.y ) / max( abs( slide ), vec2( 1e-4 ) );
-  float most = min( BK_DEEP * 0.985, min( left.x, left.y ) );
-  float away = length( bkEye );
-  float steps = floor( clamp( most * length( slide ) / 0.006, 8.0, 32.0 ) * ( 1.0 - 0.6 * smoothstep( 5.0, 14.0, away ) ) );
-  float was = 0.0;
-  float t = most;
-  bool met = false;
-  for ( int i = 1; i <= 32; i ++ ) {
-    float s = float( i ) / steps;
-    if ( s > 1.001 ) break;
-    t = most * s * sqrt( s );
-    if ( t >= bkFront( at + slide * t ) ) { met = true; break; }
-    was = t;
-  }
-  if ( met ) for ( int i = 0; i < 6; i ++ ) {
-    float mid = ( was + t ) * 0.5;
-    if ( mid >= bkFront( at + slide * mid ) ) t = mid; else was = mid;
-  }
-  vec2 p = at + slide * t;
-  vec3 skin;
-  bkGilt = 0.0;
-  bkFace = bkN;
-  float close = 1.0;                                // the shade where things meet
-  if ( met ) {
-    vec4 form = textureGrad( bkForm, bkUv( p ), bkDx, bkDy );
-    float turn = form.b * 2.0 - 1.004;
-    skin = textureGrad( map, bkUv( p ), bkDx, bkDy ).rgb;
-    // How deep it stands a little further in, past the soft edge of its picture.
-    vec2 further = p + vec2( sign( slide.x ) * min( abs( slide.x ), 1.0 ), sign( slide.y ) * min( abs( slide.y ), 1.0 ) ) * 0.005;
-    float inner = min( form.r * BK_DEEP, bkFront( further ) );
-    if ( t - inner > 0.007 && away < 12.0 ) {
-      if ( slide.y < 0.0 && min( bkFront( p + vec2( 0.0, 0.007 ) ), bkFront( vec2( further.x, p.y + 0.007 ) ) ) > t ) {
-        // The top of a book: its pages between its boards, brown with dust at their edges.
-        float leaf = 0.86 + 0.14 * sin( p.x * 2300.0 ) * smoothstep( 0.0011, 0.0005, length( vec2( dFdx( at.x ), dFdy( at.x ) ) ) );
-        skin = abs( turn ) > 0.8 ? textureGrad( map, bkUv( further - vec2( 0.0, 0.006 ) ), bkDx, bkDy ).rgb * 0.8 : vec3( 0.5, 0.36, 0.2 ) * leaf;
-        bkFace = bkU;
-      } else {
-        skin = textureLod( map, bkUv( p + vec2( sign( slide.x ) * 0.009, 0.0 ) ), 4.5 ).rgb * 0.8;
-        bkFace = normalize( - sign( slide.x ) * bkT + 0.2 * bkN );
-      }
-    } else {
-      bkGilt = form.g;
-      bkFace = normalize( bkT * turn * 0.9 + bkN * sqrt( max( 0.05, 1.0 - turn * turn * 0.81 ) ) );
-    }
-    float beside = min( bkFront( p - vec2( 0.013, 0.0 ) ), bkFront( p + vec2( 0.013, 0.0 ) ) );
-    close = 1.0 - 0.5 * clamp( ( t - beside ) / 0.045, 0.0, 1.0 );
-    close *= mix( 0.62, 1.0, smoothstep( 0.0, 0.022, p.y ) );
-  } else {
-    // The shelf itself: its board, the board over it, the uprights, or its back.
-    float grain = 0.82 + 0.18 * sin( ( most == left.y ? t * 210.0 : p.y * 9.0 ) + sin( p.x * 13.0 ) * 2.4 );
-    skin = vec3( 0.21, 0.078, 0.034 ) * grain;
-    if ( most == left.y ) {
-      bkFace = - sign( slide.y ) * bkU;
-      if ( slide.y < 0.0 ) close = mix( 0.3, 1.0, smoothstep( 0.0, 0.03, bkFront( vec2( p.x, 0.012 ) ) - t ) );
-      else skin *= 0.5;
-    } else if ( most == left.x ) bkFace = - sign( slide.x ) * bkT;
-    else skin *= 0.55;
-  }
-  float sky = clamp( ( size.y - p.y + 0.03 ) / ( t * 1.7 + 0.02 ), 0.0, 1.0 );
-  float shade = close * mix( 0.24, 1.0, sky * sky * ( 3.0 - 2.0 * sky ) ) * mix( 1.0, 0.3, smoothstep( 0.05, 0.24, t ) );
-  diffuseColor.rgb *= skin * shade;
-  bkLit = ( skin * 0.8 + bkGilt * vec3( 0.9, 0.52, 0.16 ) ) * shade;
-}`,
-  roughnessmap_fragment: 'roughnessFactor = mix( roughnessFactor, 0.36, bkGilt );',
-  normal_fragment_maps: 'normal = normalize( ( viewMatrix * vec4( bkFace, 0.0 ) ).xyz );',
-  emissivemap_fragment: 'totalEmissiveRadiance *= bkLit;',
-};
 // Turned brass in a corner no lamp reaches: what it gives back is laid on it as a room's lights lie
 // on a polished round, a long bright line down one side, a slighter one down the other and shade
 // between, or it reads as painted wood.
@@ -997,23 +497,6 @@ function burnished(material) {
       totalEmissiveRadiance *= 0.22 + 0.55 * smoothstep( 1.0, 0.0, abs( turned + 0.2 ) ) + 3.4 * exp( - pow( ( turned + 0.44 ) / 0.13, 2.0 ) ) + 1.1 * exp( - pow( ( turned - 0.66 ) / 0.1, 2.0 ) ) + 0.7 * smoothstep( 0.45, 0.9, normal.y );`);
   };
   material.customProgramCacheKey = () => key + '-burnished';
-  return material;
-}
-function shelved(material, form) {
-  if (LOW) return material;
-  const was = material.onBeforeCompile;
-  const key = material.customProgramCacheKey();
-  material.onBeforeCompile = function onBeforeCompile(shader, renderer) {
-    was.call(this, shader, renderer);
-    shader.uniforms.bkForm = { value: form };
-    const [pars, body] = SHELVED_VERTEX;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', () => '#include <common>' + pars).replace('#include <project_vertex>', () => '#include <project_vertex>' + body);
-    for (const [chunk, add] of Object.entries(SHELVED)) {
-      const line = '#include <' + chunk + '>';
-      shader.fragmentShader = shader.fragmentShader.replace(line, () => (chunk === 'map_fragment' || chunk === 'emissivemap_fragment' ? add : line + '\n' + add));
-    }
-  };
-  material.customProgramCacheKey = () => key + '-shelved';
   return material;
 }
 
@@ -1095,8 +578,7 @@ function shelving(pile, books, wood, run, y0, y1, rows, gaps, bay = BAY, dress =
     pile.put(wood, CUBE, spot(mid, DEEP / 2 + 0.01, y0 + plinth / 2), turn, [long, plinth, DEEP + 0.02]);
     pile.put(wood, CUBE, spot(mid, DEEP / 2 + 0.02, y1 - 0.04), turn, [long, 0.08, DEEP + 0.04]);
     for (let j = 1; j < rows; j += 1) {
-      // Above the lowest level the board behind its edge is in the books' own picture.
-      if (LOW) pile.put(wood, SHELF, spot(mid, DEEP / 2, y0 + plinth + j * pitch), turn, [long, 0.028, DEEP]);
+      // The board behind its edge is drawn with the books that stand on it (books.js).
       // Each board's front edge catching the light, a nosing just proud of the books' opening.
       pile.put(dress?.edge ?? wood, edged(long, j), spot(mid, DEEP + 0.004, y0 + plinth + j * pitch), turn, [long, 0.03, 0.014]);
     }
@@ -1109,7 +591,7 @@ function shelving(pile, books, wood, run, y0, y1, rows, gaps, bay = BAY, dress =
       pile.put(dress.gilt, CUBE, spot(mid, DEEP + 0.03, y1 - 0.085), turn, [long, 0.014, 0.03]);
     }
     for (let k = 0; k < bays; k += 1) {
-      for (let j = 0; j < rows; j += 1) books.add(spot(a + (k + 0.5) * wide, DEEP - (LOW ? 0.05 : 0.002), y0 + plinth + (j + 0.5) * pitch), n, wide - 0.05, pitch - 0.03);
+      for (let j = 0; j < rows; j += 1) books.add(spot(a + (k + 0.5) * wide, DEEP - 0.002, y0 + plinth + (j + 0.5) * pitch), n, wide - 0.05, pitch - 0.03);
     }
   }
 }
@@ -1737,13 +1219,13 @@ function readingStand(pile, m) {
 }
 
 // The reading table: oak, green leather let into its top, six turned legs, two chairs each side,
-// and the stack of books with the lost play the tenth Doctor saw Shakespeare write on top. What else
-// lies on it is desk.js's; the middle is left clear for the journal.
+// and the lost play the tenth Doctor saw Shakespeare write, laid on a pile of books. What else
+// lies on it, the pile too, is desk.js's; the middle is left clear for the journal.
 // Drawn in the table's own frame (build's `desk`): x along it, z across, its middle at 0.
 function readingTable(room, m, stand) {
   const [tx, tz] = [0, 0];
   const [hx, hz] = TABLE.half;
-  const { table, chairs, books } = stand;
+  const { table, chairs } = stand;
   table.put(m.oak, CUBE, [tx, BOARD - 0.03, tz], [0, 0, 0], [hx * 2, 0.06, hz * 2]);
   table.put(m.leather, CUBE, [tx, BOARD + 0.002, tz], [0, 0, 0], [hx * 2 - 0.3, 0.004, hz * 2 - 0.3]);
   // A gilt line tooled round the leather, inside its edge.
@@ -1761,15 +1243,7 @@ function readingTable(room, m, stand) {
   table.put(m.oak, CUBE, [tx, LEVEL + 0.12, tz], [0, 0, 0], [hx * 2 - 0.3, 0.05, 0.08]);
   for (const sx of [-1, 1]) table.put(m.oak, CUBE, [tx + sx * (hx - 0.16), LEVEL + 0.12, tz], [0, 0, 0], [0.07, 0.05, hz * 2 - 0.32]);
   for (const [cx, cz, turn] of CHAIRS) chair(chairs, m, [tx + cx, tz + cz], turn);
-  // The stack: red, one on another, the play's cover laid on it.
-  const rand = dice(17);
-  let y = BOARD;
-  for (let k = 0; k < 4; k += 1) {
-    const thick = 0.05 + rand() * 0.04;
-    books.put(m.redBook, CUBE, [STACK[0], y + thick / 2, STACK[1]], [0, k < 3 ? (rand() - 0.5) * 0.5 : 0, 0], [0.26, thick, 0.34]);
-    y += thick;
-  }
-  const cover = sign(room, 0.22, 0.3, drawCover, { x: STACK[0], y: y + 0.002, z: STACK[1], rx: -Math.PI / 2, ppm: 900 });
+  const cover = sign(room, 0.22, 0.3, drawCover, { x: STACK[0], y: BOARD + 0.2, z: STACK[1], rx: -Math.PI / 2, ppm: 900 });
   return cover;
 }
 
@@ -1937,6 +1411,7 @@ function drawLining(pen, w, h) {
   });
 }
 
+const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
 // The flasks' labels, eight to the picture: foxed paper, a word of the old high tongue and a number.
 function drawTickets(pen, w, h) {
   const rand = dice(23);
@@ -3051,11 +2526,13 @@ float spaceOpen( vec3 p, vec3 d, float wide ) {
 const SPACE_LIGHT = `
   float under = smoothstep( ${n2(OPEN - 2.5)}, ${n2(LONG)}, vHall.x );
   outgoingLight *= mix( 1.0, ${LOW ? '0.6' : '0.42'}, under );
+  // The dark hours, with neither the world nor the sun over the room: the stars tell more, and the lamps are turned up.
+  float dark = under * ( 1.0 - clamp( 1.4 * spaceBody.w + spaceSun.w * smoothstep( 0.0, 0.4, spaceSun.y ), 0.0, 1.0 ) );
   if ( under > 0.0 ) {
     float rim = max( ( vHall.x > ${n2(LONG)} ? ${n2(RIM)} : ${n2(TALL + 0.14)} ) - vHall.y, 0.0 );
     float reachUp = vHall.x > ${n2(LONG)} ? 3.1 : 1.6;
     float sees = 1.0 - rim / sqrt( rim * rim + reachUp * reachUp );
-    vec3 sky = vec3( 0.34, 0.42, 0.66 ) * ( 0.25 + sees ) * ( 0.6 + 0.4 * hn.y ) * body;
+    vec3 sky = vec3( 0.36, 0.44, 0.68 ) * ( 1.0 + 0.6 * dark ) * ( 0.25 + sees ) * ( 0.6 + 0.4 * hn.y ) * body;
     float open = spaceOpen( vHall, spaceBody.xyz, spaceBodyWide );
     float face = dot( hn, spaceBody.xyz );
     sky += spaceBodyTint * 2.9 * spaceBody.w * open * body * max( ( face + 0.25 ) / 1.25, 0.0 );
@@ -3071,12 +2548,15 @@ const SPACE_LIGHT = `
       // And what the lit shelves and floor throw back on the rest of the room.
       sky += spaceSunTint * 0.16 * spaceSun.w * smoothstep( 0.2, 0.8, spaceSun.y ) * smoothstep( ${n2(OPEN)}, ${n2(LONG + 1.5)}, vHall.x ) * body;
     }
-    got += sky * under;
+${LOW ? `    // At this level the lamps are in the materials' own fill, which the open sky has turned down: what they
+    // still give round the room, and more in the dark hours.
+    sky += vec3( 1.0, 0.66, 0.38 ) * ( 0.12 + 0.5 * dark ) * body;
+` : ''}    got += sky * under;
   }
 `;
 const LANTERN_VERTEX = '#include <project_vertex>\nvHall = ( toHall * modelMatrix * vec4( transformed, 1.0 ) ).xyz;';
 const LAMPS = `  bool round = vHall.x > ${LONG.toFixed(2)};
-  // The four nearest lamps down the aisle, or the two nearest round the room, turned low there under the stars.
+  // The four nearest lamps down the aisle, or the two nearest round the room, turned low there under a lit sky.
   float k = clamp( floor( ( vHall.x - 2.6 ) / 2.0 + 0.5 ), 0.0, ${(PIERS.length - 2).toFixed(1)} );
   float on = vHall.x - 2.6 > k * 2.0 ? 1.0 : - 1.0;
   float bearing = atan( vHall.z, ${(LONG + FAR.round.past).toFixed(2)} - vHall.x );
@@ -3084,7 +2564,7 @@ const LAMPS = `  bool round = vHall.x > ${LONG.toFixed(2)};
   float j = clamp( floor( bearing / 0.897598 + 0.5 ), 1.0, 6.0 );
   for ( int i = 0; i < 4; i ++ ) {
     vec3 at;
-    vec3 tint = vec3( 1.0, 0.66, 0.34 ) * mix( 4.2, 2.6, under );
+    vec3 tint = vec3( 1.0, 0.66, 0.34 ) * ( mix( 4.2, 2.6, under ) + 1.8 * dark );
     float reach = 0.9;
     if ( round ) {
       if ( i > 2 ) continue;
@@ -3243,7 +2723,7 @@ function farAisle(room, m) {
   group.name = 'tardis-library-aisle';
   room.add(group);
   const pile = heap(group);
-  const books = spines();
+  const books = shelves('library', AISLE_FROM);
   const z = FAR.z;
   const r = WIDE + DEEP;
   // Space over its far end, its light on everything here and its picture in the boards' polish. From the
@@ -3448,7 +2928,7 @@ function farAisle(room, m) {
     o.userData.aisle = true;
     if (o.isMesh) { const was = o.onBeforeRender; o.onBeforeRender = function onBeforeRender(...args) { lamps.follow(); was.apply(this, args); }; }
   });
-  return { group, page, space };
+  return { group, page, books, space };
 }
 
 // The great book's page `p` of the way over, from lying on the right to lying on the left, lagging at its free edge.
@@ -3759,7 +3239,7 @@ export function build({ scene, zones, mats }) {
     lens: std('#1A3048', { rough: 0.05, metal: 0.6, flat: false, emissive: '#16304E', ei: 0.5 }),
     cork: std('#A87A48', { rough: 0.9, flat: false, emissive: '#5A3414', ei: 0.4 }),
     ticket: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 1024, LOW ? 256 : 512, drawTickets), roughness: 0.85 }),
-    books: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 2048 : 4096, LOW ? 1536 : 3072, (pen, w, h) => drawBooks(pen, w, h)), roughness: 0.72, vertexColors: true }),
+    books: new THREE.MeshStandardMaterial({ roughness: 0.72, emissive: '#FFC890', emissiveIntensity: 0.42 }),      // their own colours given back as a fill, lit warm from the top shelf to the bottom
     floor: tiled(drawBoards, 1024, 1024, (X1 - X0) / 1.6, (Z1 - Z0) / 1.6, { roughness: 0.3, color: '#C49C7A' }),
     carpet: new THREE.MeshStandardMaterial({ map: canvasTex(1024, 1640, drawPersian), roughness: 0.95 }),
   };
@@ -3786,14 +3266,9 @@ export function build({ scene, zones, mats }) {
     m.soffit.emissive.set('#FFC890');
     m.soffit.emissiveIntensity = 0.3;
   }
-  // The spines lit warm from the top shelf to the bottom, as the target's are, under the galleries
-  // too: their own colours given back as a fill. Not at the lowest graphics level.
   if (!LOW) {
-    // Seen along the walls at a glancing angle: filtered so the spines and the boards stay sharp.
-    m.books.map.anisotropy = 8;
+    // Seen at a glancing angle: filtered so the boards stay sharp.
     m.floor.map.anisotropy = 8;
-    m.books.emissive.set('#FFC890');
-    m.books.emissiveIntensity = 0.42;
     // The rugs' dyes and the boards' grain keep their own colours away from the lamps.
     for (const [material, tint, fill] of [[m.carpet, '#FFE0C8', 0.2], [m.floor, '#E8B080', 0.16]]) {
       material.emissiveMap = material.map;
@@ -3814,17 +3289,14 @@ export function build({ scene, zones, mats }) {
   m.heads.emissiveMap = m.heads.map;
   m.heads.emissive.set('#FFC890');
   m.heads.emissiveIntensity = 0.28;
-  if (LOW) {                                        // nothing else lights the galleries' undersides or the books there
-    m.books.emissiveMap = m.books.map;
-    m.books.emissive.set('#FFC890');
-    m.books.emissiveIntensity = 0.4;
+  if (LOW) {                                        // nothing else lights the galleries' undersides there
     m.soffit.emissiveMap = m.soffit.map;
     m.soffit.emissive.set('#FFC890');
     m.soffit.emissiveIntensity = 0.3;
   }
   m.soffit.map.wrapT = THREE.RepeatWrapping;
   m.aisle = {
-    books: new THREE.MeshStandardMaterial({ map: m.books.map, roughness: 0.72, vertexColors: true, emissive: '#FFC890', emissiveIntensity: LOW ? 0.4 : 0.1, emissiveMap: m.books.map }),
+    books: new THREE.MeshStandardMaterial({ roughness: 0.72, emissive: '#FFC890', emissiveIntensity: LOW ? 0.4 : 0.1 }),
     floor: tiled(drawBoards, 1024, 1024, LONG / 1.6, ((WIDE + DEEP) * 2) / 1.6, { roughness: 0.3, color: '#B48C6C' }),
     runner: tiled(drawRunner, LOW ? 128 : 384, LOW ? 340 : 1024, 1, 1, { roughness: 0.95 }),
     mat: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 256 : 1024, LOW ? 256 : 1024, (pen, w) => {
@@ -3917,13 +3389,8 @@ export function build({ scene, zones, mats }) {
   deskStuff(m);
   worn(m.floor, { grime: 0.3, relief: 0, mirror: 0.35, low: 0 });
   worn(m.stairs, { grime: 0.3, relief: 0.3, mirror: 0, low: 0 });
-  // Every shelf's books stand in depth, off one picture of their shapes.
-  const form = LOW ? null : canvasTex(2048, 1536, (pen, w, h) => drawBooks(pen, w, h, true));
-  if (form) form.colorSpace = THREE.NoColorSpace;
-  shelved(m.books, form);
   const aisled = (material, how = {}) => worn(material, { ship: 'tardis-aisle', ...how });
   aisled(m.aisle.books, { low: 0, relief: 0 });
-  shelved(m.aisle.books, form);
   aisled(m.aisle.floor, { grime: 0.3, relief: 0, mirror: 0.25, low: 0 });
   for (const name of ['runner', 'mat']) aisled(m.aisle[name], { grime: 0.3, relief: 0.3, mirror: 0, low: 0 });
   for (const name of ['leaves', 'ribbon']) aisled(m.aisle[name], { grime: 0.2, relief: 0, mirror: 0, low: 0 });
@@ -3933,7 +3400,7 @@ export function build({ scene, zones, mats }) {
   m.warm = pools('#FF9A44');                        // the sconces' on the books: amber, or it lies on them as haze
   m.lamps = [];                                     // the lowest gallery's lamps, for the boards to mirror
   const pile = heap(room);
-  const books = spines();
+  const books = shelves('library');
   shell(room, pile, books, m);
   gallery(pile, m, DECK, false, room);
   gallery(pile, m, DECK2, true);
@@ -3949,7 +3416,7 @@ export function build({ scene, zones, mats }) {
   desk.rotation.y = TABLE.turn;
   room.add(desk);
   const onDesk = heap(desk);
-  // The hand-built table, chairs, piles of books and armchairs: above the lowest graphics level
+  // The hand-built table, chairs and armchairs: above the lowest graphics level
   // each set is its own group, a stand-in that goes once the modelled piece is read (furnish());
   // at it, they are the room's own and nothing is read.
   const standIn = (parent, name) => {
@@ -3959,13 +3426,17 @@ export function build({ scene, zones, mats }) {
     parent.add(group);
     return { pile: heap(group), group };
   };
-  const stands = { table: standIn(desk, 'table'), chairs: standIn(desk, 'chairs'), books: standIn(desk, 'books'), armchairs: standIn(room, 'armchairs') };
-  const cover = readingTable(desk, m, LOW ? { table: onDesk, chairs: onDesk, books: onDesk } : { table: stands.table.pile, chairs: stands.chairs.pile, books: stands.books.pile });
+  const stands = { table: standIn(desk, 'table'), chairs: standIn(desk, 'chairs'), armchairs: standIn(room, 'armchairs') };
+  const cover = readingTable(desk, m, LOW ? { table: onDesk, chairs: onDesk } : { table: stands.table.pile, chairs: stands.chairs.pile });
   onDesk.done();
-  const top = deskTop(desk, m);
+  const top = deskTop(desk, m, STACK);
+  cover.position.y = top.stack + 0.002;             // the lost play, on the pile of books
+  cover.rotation.z = STACK[3] + Math.PI / 2;        // read from the table's near side, as their backs are
   const fire = fireplace(room, m);
   fireside(room, m, fire);
-  leftOpen(room, m, [HEARTH.stool[0], LEVEL + 0.383, HEARTH.stool[1]], 1.3);
+  const left = stock('hearth');                     // a small book open on the stool by the telescope
+  left.open({ at: [HEARTH.stool[0], LEVEL + 0.383, HEARTH.stool[1]], turn: 1.3, wide: 0.25, high: 0.18, thick: 0.02 });
+  left.done(room, { light: (material) => worn(material, { grime: 0.2, relief: 0, mirror: 0.05 }) });
   beside(room, pile, m, stands.armchairs?.pile);
   const flasks = encyclopedia(room, m);
   const hung = greatChandelier(room, pile, m);
@@ -4042,8 +3513,8 @@ export function build({ scene, zones, mats }) {
   occlude(room, { skip: [climb, ball, ...top.spheres.arms.map(({ group }) => group), ...painted], only: (mesh) => !mesh.userData.aisle, cell: 0.08 });
   if (!LOW) occlude(room, { skip: [far.page, far.space, ...painted], only: (mesh) => mesh.userData.aisle, cell: 0.08 });
   cheaperLamps(room);
-  const parts = { page: far.page, rail, flasks, ball, climb, lamps, reading, hearth, fire, orrery: top.spheres, dark: false, high, base: high.color.clone(), warm: reading.color.clone() };
-  if (!LOW) furnish(scene, desk, room, stands, m, parts, cover);
+  const parts = { shelves: [books, far.books], page: far.page, rail, flasks, ball, climb, lamps, reading, hearth, fire, orrery: top.spheres, dark: false, high, base: high.color.clone(), warm: reading.color.clone() };
+  if (!LOW) furnish(scene, desk, room, stands, m, parts);
   if (!LOW) pictures(scene, m);
   return parts;
 }
@@ -4054,8 +3525,8 @@ export function build({ scene, zones, mats }) {
 
 // How each modelled piece is lit: its own colour laid on again as a little light of its own, and
 // the room's lamps in its brass and polish as the brass mirrors them. No wear over them, no lamps.
-const PROP_FILL = { table: 0.3, chair: 0.16, armchair: 0.26, globe: 0.42, lamp: 0, books: 0.2 };
-const PROP_SHINE = { table: 0.75, chair: 0.75, armchair: 0.6, globe: 0.8, lamp: 1.1, books: 0.2 };
+const PROP_FILL = { table: 0.3, chair: 0.16, armchair: 0.26, globe: 0.42, lamp: 0 };
+const PROP_SHINE = { table: 0.75, chair: 0.75, armchair: 0.6, globe: 0.8, lamp: 1.1 };
 const SHADE_GLOW = 1.5;                             // the green shade's own light at full, as the reading lamps' switch sets it
 const CHAIR_TALL = 1.0;                             // metres to the top of a chair's back, as the hand-built one
 const ARMCHAIR = [0.98, 1.17, 1.0];                 // an armchair's width, height and depth in metres: a full wing chair, its seat half a metre up
@@ -4121,11 +3592,11 @@ function dyed(material) {
   return own;
 }
 
-// The modelled table, chairs, armchairs, globe, reading lamps and piles of books (props/) each in
+// The modelled table, chairs, armchairs, globe and reading lamps (props/) each in
 // its hand-built stand-in's place, on what the plan gives it, once its file is read; the stand-in
 // goes then. A file that cannot be read leaves its stand-in. All else is hand-built. The scene's `ready` waits for them all, and its count of the
 // library's triangles is put right as each comes, so the ship's check counts what is drawn.
-function furnish(scene, desk, room, stands, m, parts, cover) {
+function furnish(scene, desk, room, stands, m, parts) {
   const size = (box) => box.getSize(new THREE.Vector3());
   const lit = (material, name) => {
     if (material.userData.lit) return;
@@ -4195,20 +3666,12 @@ function furnish(scene, desk, room, stands, m, parts, cover) {
     for (const lamp of parts.lamps) lamp.shade = prop.material;
     return parts.lamps.map(({ group }, i) => [placed(prop, [frameOf(prop, [0, 0, 0], 0, [k, k, k])]), group, 'lamp-' + i]);
   };
-  // The stack in its place, the lost play's cover laid on it.
-  const piles = (prop) => {
-    const [x, z, k, turn] = STACK;
-    cover.position.y = BOARD + size(prop.box).y * k + 0.003;
-    cover.rotation.z = turn + Math.PI / 2;           // read from the table's near side, as the stack's spines are
-    return [[placed(prop, [frameOf(prop, [x, BOARD, z], turn, [k, k, k])]), desk, 'books']];
-  };
   const ready = Promise.all([
     swap(['table'], () => [stands.table.group], table),
     swap(['chair'], () => [stands.chairs.group], chairs),
     swap(['armchair'], () => [stands.armchairs.group], armchairs),
     swap(['globe'], () => [...globe.children], sphere),
     swap(['lamp'], shades, lamps),
-    swap(['books'], () => [stands.books.group], piles),
   ]);
   if (scene) scene.userData.ready = Promise.all([scene.userData.ready, ready]);
 }
@@ -4245,6 +3708,9 @@ export function idle(t, parts, drive = {}) {
     parts.page.userData.over = p;
   }
   if (drive.feet) approach(parts.rail, drive.feet);
+  // The books are lettered a few a frame, those nearest first.
+  const near = drive.feet ?? { x: CX, y: LEVEL, z: CZ };
+  for (const walls of near.x > X1 ? parts.shelves.toReversed() : parts.shelves) if (walls.idle(near)) break;
   const bell = drive.cloister ? tollAt(t, Math.hypot(CX, CZ)) : 0;
   parts.high.color.copy(parts.base).lerp(RED, bell);
   parts.high.intensity = HIGH * (1 + 0.8 * bell);

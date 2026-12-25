@@ -4,6 +4,7 @@
 // polished thing shows of the room, from two pictures of it taken all round, one in the well by the
 // door and one in the hall below. The wet floor shows the room itself, drawn again from under it.
 import { THREE, basic, scatter } from './kit.js';
+import { selfIn } from '../../self.js';
 
 // The room's measures, in its own coordinates (kit.js), z in from the door being negative: the well the
 // landing hangs in, and the vaulted hall under it, whose columns stand where the lines cross.
@@ -401,7 +402,7 @@ export function selfSeen(room, lit, floor) {
     clip.multiplyScalar(2 / clip.dot(q));
     [e[2], e[6], e[10], e[14]] = [clip.x, clip.y, clip.z + 1, clip.w];
     hidden.forEach((mesh) => { mesh.visible = false; });
-    paint(renderer, scene, flat, 0, virtual);
+    selfIn(scene).seen(renderer, virtual, { at: where, normal, coded: true, survey: false }, () => paint(renderer, scene, flat, 0, virtual));
     hidden.forEach((mesh) => { mesh.visible = true; });
     uniforms.wetPicture.value = flat.texture;
     uniforms.wetOn.value = 1;
@@ -450,9 +451,9 @@ export function steamBank(room, lit, ready) {
       shader.uniforms.steamed = uniforms.steamed;
       shader.uniforms.intoRoom = uniforms.toRoom;
       shader.vertexShader = 'uniform mat4 intoRoom;\nvarying float vThick;\n' + shader.vertexShader.replace(/\}\s*$/, '  vThick = clamp(((intoRoom * modelMatrix * vec4(position, 1.0)).y + 5.0) / 9.0, 0.0, 1.0);\n}');
-      shader.fragmentShader = 'uniform float steamed;\nvarying float vThick;\n' + shader.fragmentShader.replace('#include <tonemapping_fragment>', (material.transparent ? 'gl_FragColor.a *= 1.0 - steamed;' : `gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(${THICK[0]}, ${THICK[1]}, vThick), steamed);`) + '\n#include <tonemapping_fragment>');
+      shader.fragmentShader = 'uniform float steamed;\nvarying float vThick;\n' + shader.fragmentShader.replace('#include <tonemapping_fragment>', (material.blending === THREE.CustomBlending ? 'gl_FragColor *= 1.0 - steamed;' : material.transparent ? 'gl_FragColor.a *= 1.0 - steamed;' : `gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(${THICK[0]}, ${THICK[1]}, vThick), steamed);`) + '\n#include <tonemapping_fragment>');
     };
-    material.customProgramCacheKey = () => 'laundry-misted ' + material.transparent + ' ' + key;
+    material.customProgramCacheKey = () => 'laundry-misted ' + material.transparent + ' ' + material.blending + ' ' + key;
   };
   let by = null;                                       // what draws the room, known from the first frame it draws
   bank.onBeforeRender = (renderer, scene, camera) => { by ??= { renderer, scene, camera, target: renderer.getRenderTarget() }; };

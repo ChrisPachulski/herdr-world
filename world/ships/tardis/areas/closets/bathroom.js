@@ -3,13 +3,16 @@
 // ship's coral; a sunken pool of glass mosaic one may wade down into; and up three steps, under a great
 // stained window whose evening falls down the whole hall, a porcelain bath on gilt feet. In the
 // aisles: a copper boiler with its fire in, a cage of a shower, a washstand and its looking glass,
-// towels on hot pipes, bottles lit from behind, and what people have left lying about.
+// towels on hot pipes, seas kept in bottles, and what people have left lying about.
 import { THREE, std, basic, canvasTex, FLOOR_UP, FRONT, shadows } from './kit.js';
 import { LOBBY } from '../../plan.js';
 import { gallifreyan, ring, disc } from '../../kit.js';
 import { sheet, turned as lathe, bead as round5, block as eased, moulding, bar as limbOf, plump, crew, thrown, fringe, drawWalnut, hash } from '../../props/bedroom-kit.js';
 import { TAU, LOW, PAGE, skin, grey, arch, swept, looking, rosette } from './glazed.js';
+import { shine } from '../../self.js';
 import { house, face, silvered, falling, vapour } from './bathhouse.js';
+import { seas } from './bathhouse-seas.js';
+import { stock } from '../../books.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -28,6 +31,7 @@ const DADO = 1.35;
 const FRIEZE = 1.62;
 const BAYS = [4.45, 6.75, 9.05];                    // the middles of the arches in the side walls, from the door
 const BATH = { long: 0.94, wide: 0.42, z: -11.22, water: 0.47 };
+const DUSK = { sky: '#6E7A6C', side: '#54492F', ground: '#1C2A28' };       // what whoever looks in its glass stands in (self.js)
 
 ///////////////
 // Drawings
@@ -659,14 +663,15 @@ export function build(ctx) {
     mesh.onBeforeRender = (...all) => { if (nested) nested.value = light.busy ? 1 : 0; if (light.busy) return; light.busy = true; was.apply(mesh, all); light.busy = false; };
   };
   if (PAGE) {
-    water = looking(flatPool, [1.6, 1], { px: 896, reach: 16 });
-    const uniforms = face(light, water);
+    water = looking(flatPool, [1.6, 1], { px: 896, reach: 16, alone: true });
+    const uniforms = face(light, water, DUSK);
     rings = uniforms.rings.value;
     falls.forEach(({ at }, k) => rings[k].set(at[0], at[1], 0.85));
     guarded(water, uniforms.nested);
   } else {
     water = new THREE.Mesh(new THREE.ShapeGeometry(flatPool, 1), light(std('#1C7A72', { rough: 0.05, flat: false, opacity: 0.72 }), 'plain'));
     water.material.depthWrite = false;
+    shine(water, { strong: 0.55, edge: 0.9, soft: 0.02, ripple: 0.03, flow: true, light: DUSK });
   }
   water.position.set(px, POOL.water, pz);
   water.rotation.x = -Math.PI / 2;
@@ -745,8 +750,9 @@ export function build(ctx) {
   for (const s of [-1, 1]) across.put(m.walnut, block(0.026, 0.02, 0.98, 0.005, s), [s * 0.09, 0, 0]);
   for (let k = 0; k < 10; k += 1) across.put(m.walnut, block(0.2, 0.012, 0.046, 0.004, k), [0, 0.014, (k - 4.5) * 0.068]);
   for (const s of [-1, 1]) across.put(m.brass, bar([[-0.095, 0.01, s * 0.46], [-0.06, 0.05, s * 0.46], [0.06, 0.05, s * 0.46], [0.095, 0.01, s * 0.46]], 0.006, 12, 8));
-  const cover = [plain('#123A6E', 0.45), plain('#E0CFA8', 0.9)];
-  for (const s of [-1, 1]) { across.put(cover[0], block(0.13, 0.005, 0.18, 0.002), [s * 0.064, 0.03, 0.18], [0, 0.12, s * 0.07, 'YXZ']); across.put(cover[1], block(0.12, 0.012, 0.17, 0.004), [s * 0.061, 0.039, 0.18], [0, 0.12, s * 0.07, 'YXZ']); }
+  const read = stock('bathroom');
+  read.one({ frame: across.base, at: [0, 0.0205, 0.18], turn: 0.12, lie: 'face', slope: 0.24, most: 0.19, fits: (book) => book.w < 0.03 });
+  read.done(room, { light: (material) => light(material, 'plain'), glow: 0.05 });
   across.put(plain('#E8B41E', 0.42), bar([[-0.075, 0.022, 0.012], [-0.045, 0.02, -0.012], [0, 0.02, -0.022], [0.045, 0.022, -0.012], [0.075, 0.03, 0.014]], (t) => 0.0185 * Math.sin(Math.PI * (0.09 + 0.84 * t)) ** 0.6, 18, 7), [0.01, 0.02, -0.02], [0, 0.5, 0]);
   across.put(m.glass, turned([[0.032, 0], [0.032, 0.004], [0.006, 0.01], [0.0042, 0.02], [0.0042, 0.07], [0.02, 0.082], [0.036, 0.112], [0.038, 0.14], [0.031, 0.17]], 26), [-0.03, 0.021, -0.16]);
   across.put(plain('#6A0E1A', 0.06), turned([[0, 0.084], [0.019, 0.084], [0.034, 0.113], [0.0355, 0.124], [0, 0.124]], 22), [-0.03, 0.021, -0.16]);
@@ -913,34 +919,13 @@ export function build(ctx) {
       at.put(k === 1 ? m.gilt : m.walnut, swept([[-0.17, -0.215], [-0.17, 0.215], [0.17, 0.215], [0.17, -0.215]], [[-0.008, 0.01], [-0.005, 0.026], [0.014, 0.034], [0.028, 0.022], [0.04, 0.03], [0.05, 0]], true), [x, y, 0], [0, 0, k === 0 ? -0.025 : 0]);
     });
   }
-  // Shelves of bottles, lit from behind.
-  const bottles = ['#C8640C', '#1648A8', '#0E7A48', '#6FA088', '#8A1222', '#B87A14', '#0E7088', '#5E2A78'].map((c) => light(std(c, { rough: 0.05, flat: false, opacity: 0.9 }), 'phial'));
-  const label = plain('#FFFFFF', 0.85);
-  label.map = canvasTex(96, 64, (pen, w, h) => { pen.fillStyle = '#D9C79E'; pen.fillRect(0, 0, w, h); pen.strokeStyle = '#5A3A1C'; pen.lineWidth = 2; pen.strokeRect(5, 5, w - 10, h - 10); gallifreyan(pen, w * 0.3, h / 2, h * 0.26, '#5A2A14', 4); pen.fillStyle = '#5A3A1C'; for (let k = 0; k < 4; k += 1) pen.fillRect(w * 0.55, h * (0.26 + k * 0.14), w * (0.3 - 0.08 * (k % 2)), 2); });
-  const bottle = (to, at, r, h, k) => {
-    const neck = r * (0.3 + 0.12 * hash(k * 3));
-    const shoulder = 0.5 + 0.2 * hash(k);
-    const style = Math.floor(hash(k * 4.9 + 2) * 3.99);
-    const body = style === 0 ? [[r * 0.92, 0], [r, h * 0.03], [r, h * shoulder], [r * 0.8, h * (shoulder + 0.1)]] : style === 1 ? [[r * 0.6, 0], [r * 0.95, h * 0.1], [r, h * 0.26], [r * 0.8, h * 0.44], [r * 0.45, h * 0.56]] : style === 2 ? [[r * 0.95, 0], [r, h * 0.02], [r * 0.9, h * 0.32], [r, h * 0.62], [r * 0.7, h * 0.7]] : [[r * 0.86, 0], [r * 0.9, h * 0.02], [r * 0.7, h * 0.5], [r * 0.5, h * 0.66]];
-    to.put(bottles[Math.floor(hash(k * 12.7) * 7.99)], lathe([...body, [neck, h * 0.78], [neck * 1.35, h * 0.93]], 10), at, [0, k, 0]);
-    if (style === 0 || style === 2) to.put(label, new THREE.CylinderGeometry(r * 1.012, r * 1.012, h * 0.26, 5, 1, true, -0.8, 1.6), [at[0], at[1] + h * 0.27, at[2]]);
-    to.put(k % 3 ? m.gilt : m.walnut, style === 1 ? new THREE.SphereGeometry(neck * 1.7, 8, 5) : lathe([[neck * 1.5, 0], [neck * 1.4, h * 0.08], [neck * 0.8, h * 0.1], [0, h * 0.1]], 9), [at[0], at[1] + h * (style === 1 ? 1.0 : 0.94), at[2]]);
-  };
+  // Shelves of seas, each in its glass (bathhouse-seas.js), in an arch of walnut.
   {
     const at = left(BAYS[1]);
-    const back = lit('#FFB060', 0.55);
-    back.map = canvasTex(64, 128, (pen, w, h) => { pen.fillStyle = '#1A0A04'; pen.fillRect(0, 0, w, h); for (const y of [0.17, 0.42, 0.68, 0.93]) { const g = pen.createRadialGradient(w / 2, h * y, 0, w / 2, h * y, w * 0.62); g.addColorStop(0, '#FFE8C0'); g.addColorStop(0.5, '#C86E24'); g.addColorStop(1, 'rgba(60,20,6,0)'); pen.fillStyle = g; pen.fillRect(0, 0, w, h); } });
     const niche = arch(1.5, 2.05, 20);
-    const lit0 = flat(niche);
-    { const [uv, p] = [lit0.attributes.uv, lit0.attributes.position]; for (let i = 0; i < uv.count; i += 1) uv.setXY(i, p.getX(i) / 1.5 + 0.5, p.getY(i) / 2.05); }
-    at.put(back, lit0, [0, 0.95, 0.008]);
     at.put(m.walnut, swept(niche, [[-0.03, 0.0], [-0.03, 0.2], [0.02, 0.215], [0.05, 0.2], [0.05, 0]]), [0, 0.95, 0]);
-    for (const [y, w] of [[0.95, 1.5], [1.42, 1.5], [1.9, 1.5], [2.36, 1.36]]) at.put(y === 0.95 ? m.white : m.walnut, block(w + (y === 0.95 ? 0.14 : 0), 0.032, y === 0.95 ? 0.3 : 0.2, 0.008, y), [0, y, y === 0.95 ? 0.15 : 0.11]);
-    let k = 0;
-    for (const [y, w, tall] of [[0.966, 1.36, 0.38], [1.436, 1.36, 0.38], [1.916, 1.34, 0.36], [2.376, 0.9, 0.26]]) {
-      let x = -w / 2 + 0.03;
-      while (x < w / 2 - 0.05) { k += 1; const r = 0.036 + 0.04 * hash(k * 5.7); const h = tall * (0.5 + 0.45 * hash(k * 2.9)); bottle(at, [x + r, y, 0.11 + 0.03 * (hash(k * 7) - 0.5)], r, h, k); x += r * 2 + 0.035 + 0.2 * hash(k * 1.3) ** 2; }
-    }
+    at.put(m.white, block(1.64, 0.032, 0.3, 0.008, 0.95), [0, 0.95, 0.15]);
+    seas(room, [-2.5, 0, -BAYS[1]], Math.PI / 2, S.now, niche, 0.95);
     // A cupboard under them, four drawers proud of its face.
     at.put(m.walnut, block(1.56, 0.8, 0.24, 0.01, 4), [0, 0.52, 0.13]);
     at.put(m.walnut, block(1.6, 0.11, 0.27, 0.014, 5), [0, 0.055, 0.14]);
@@ -1007,12 +992,13 @@ export function build(ctx) {
     const [gw, gh, gy] = [1.2, 1.55, 1.16];
     const headed = arch(gw, gh, LOW ? 14 : 24).map(([x, y]) => [x, y - gh / 2]);
     const shape = new THREE.Shape(headed.map(([x, y]) => new THREE.Vector2(x, y)));
-    if (PAGE) { glass = looking(shape, [gw, gh], { px: 640, reach: 4.2 }); silvered(light, glass, [gw, gh], 4.2); guarded(glass); } else glass = new THREE.Mesh(new THREE.ShapeGeometry(shape, 8), light(std('#98A098', { rough: 0.05, metal: 0.8, flat: false }), 'plain'));
+    if (PAGE) { glass = looking(shape, [gw, gh], { px: 640, reach: 4.2, fit: true, light: DUSK }); silvered(light, glass, [gw, gh], 4.2); guarded(glass); } else glass = new THREE.Mesh(new THREE.ShapeGeometry(shape, 8), light(std('#98A098', { rough: 0.05, metal: 0.8, flat: false }), 'plain'));
+    if (!PAGE) shine(glass, { strong: 0.95, edge: 1, soft: 0, reach: 6, light: DUSK });
     glass.position.set(...wash.to([0, gy + gh / 2, 0.03]));
     glass.rotation.y = -Math.PI / 2;
     glass.name = 'bathroom-mirror';
     room.add(glass);
-    wash.put(m.gilt, swept([...headed, headed[0]], [[-0.014, 0.004], [-0.012, 0.024], [0.004, 0.034], [0.012, 0.026], [0.022, 0.04], [0.04, 0.05], [0.058, 0.046], [0.068, 0.03], [0.08, 0.034], [0.09, 0]]), [0, gy + gh / 2, 0.012]);
+    wash.put(m.gilt, swept(headed, [[-0.014, 0.004], [-0.012, 0.024], [0.004, 0.034], [0.012, 0.026], [0.022, 0.04], [0.04, 0.05], [0.058, 0.046], [0.068, 0.03], [0.08, 0.034], [0.09, 0]], true), [0, gy + gh / 2, 0.012]);
     for (const s of [-1, 1]) wash.put(m.gilt, bar([[s * 0.06, gy + gh + 0.04, 0.03], [s * 0.2, gy + gh + 0.12, 0.05], [s * 0.3, gy + gh + 0.05, 0.05], [s * 0.24, gy + gh - 0.0, 0.05], [s * 0.2, gy + gh + 0.05, 0.05]], (t) => 0.02 - 0.012 * t, 18, 8));
     const shellY = gy + gh + 0.06;
     wash.put(m.gilt, sheet(18, 2, (u, v) => { const a = Math.PI * u; const r = 0.13 * v * (1 + 0.06 * Math.cos(u * 18 * Math.PI)); return [Math.cos(a) * r, Math.sin(a) * r, 0.03 + 0.045 * Math.sin(v * 2.2) + 0.01 * v * Math.cos(u * 18 * Math.PI)]; }), [0, shellY, 0]);
