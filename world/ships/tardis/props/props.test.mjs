@@ -91,7 +91,7 @@ test('the hand-built pieces stand until the models are read, and then give way t
   assert.equal(scene.getObjectByName('wardrobe-trunks').count, 2, 'both trunk groups are one instanced mesh');
 });
 
-test('the clothes on the rails, the dress form, the hat stand and the outfits give way to their models, and the figure in the mirror wears them', () => {
+test('the clothes on the rails, the dress form, the hat stand and the outfits give way to their models', () => {
   const coats = [];
   scene.traverse((child) => child.name === 'wardrobe-coats' && coats.push(child));
   assert.equal(coats.length, 14, 'one mesh for each cut');
@@ -102,9 +102,8 @@ test('the clothes on the rails, the dress form, the hat stand and the outfits gi
   assert.ok(scene.getObjectByName('wardrobe-dress-form')?.isMesh && scene.getObjectByName('wardrobe-hatstand')?.isMesh);
   for (const id of ['pinstripe', 'blue', 'leather', 'cricket', 'scarf', 'eleventh']) {
     assert.equal(scene.getObjectByName('wardrobe-fit-' + id).parent.name, 'wardrobe-outfit-' + id, id + ' hangs where it is tried on');
-    assert.equal(scene.getObjectByName('wardrobe-worn-' + id).visible, false, id + ' is not worn yet');
   }
-  assert.equal(scene.getObjectByName('wardrobe-worn-own').visible, true, 'the owner is in their own clothes');
+  assert.equal(inner.wardrobe.figure.outfit, null, 'nothing is worn yet');
 });
 
 test('the fez goes from its block to the head of the figure in the mirror, over whatever is worn, and back', () => {
