@@ -94,6 +94,7 @@ export function compose(pattern, seed, k) {
     if (part.after === 2 && AN(word)) out = out.slice(0, -1) + 'n ';
     out += word;
   }
+  out = out.replace(/(\d{3,4})-(\d{3,4})/, (_, a, b) => Math.min(a, b) + '–' + Math.max(a, b));
   if (parts.owned) out = out.replace(/s’s\b/g, 's’');
   return out[0].toUpperCase() + out.slice(1);
 }

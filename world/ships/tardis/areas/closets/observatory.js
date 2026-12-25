@@ -824,7 +824,7 @@ function cases(kit) {
     tops.forEach((y, k) => {
       const tall = roofs[k] - y;
       const from = X(a) - h + 0.012;
-      const gaps = books.shelf({ at: [from, y, CASE - 0.06], long: w - 0.024, tall, deep: 0.2, heads: y < 1.4, gaps: 0.09, piles: 0.055 }).map((gap) => gap.map((x) => x - h + 0.012));
+      const gaps = books.shelf({ at: [from, y, CASE - 0.06], long: w - 0.024, tall, deep: 0.2, heads: y < 1.4, plain: y > 1.8, gaps: 0.13, piles: 0.05 }).map((gap) => gap.map((x) => x - h + 0.012));
       gaps.forEach(([x0, x1], i) => {
         const x = (x0 + x1) / 2, z = CASE - 0.19, kind = Math.floor(hash(n * 5 + k * 3 + i * 7) * 6), wide = x1 - x0;
         if (wide < 0.15) return;

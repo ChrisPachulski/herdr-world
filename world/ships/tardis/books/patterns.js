@@ -911,7 +911,7 @@ export const SUBJECTS = {
     {num} {game} Problems
     {num} Years of {game}
     My Life in {game}
-    My Best {game}, by {first} {sur}
+    My Best {game}
     Better {game}
     Advanced {game}
     Winning at {game}
