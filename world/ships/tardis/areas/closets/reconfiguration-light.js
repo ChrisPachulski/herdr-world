@@ -6,6 +6,7 @@
 import { THREE } from './kit.js';
 
 export const KEYS = 4;
+const NOTHING = new THREE.BufferAttribute(new Uint16Array(3), 1);
 const V = THREE.Vector3;
 const TAU = Math.PI * 2;
 
@@ -150,6 +151,9 @@ const FRAGMENT = `
   #ifdef AGED
   uniform vec3 aged;
   #endif
+  #ifdef GROWN
+  uniform sampler2D wear; uniform sampler2D slope_; uniform float worn; uniform float leant;
+  #endif
   #ifdef MAP
   uniform sampler2D map;
   #endif
@@ -203,6 +207,28 @@ const FRAGMENT = `
         vec3 along = qx * ux.x + qy * uy.x, across = qx * ux.y + qy * uy.y;
         float even = inversesqrt(max(dot(along, along), dot(across, across)) + 1e-14);
         vec2 slope = (t.xy * 2.0 - 1.0) * relief;
+        n = normalize(n0 + (along * slope.x + across * slope.y) * even);
+      #endif
+    #endif
+    #ifdef GROWN
+      // The corridors' own coral: bone pitted with pores great and small, the grime of centuries down in them, the
+      // same again three times finer between, and long stains and pale worn places that no seam runs through.
+      const vec3 clean = vec3(0.5, 1.0, 0.0);
+      vec3 marks = mix(clean, texture2D(wear, vPer * per).rgb, worn), small = mix(clean, texture2D(wear, vPer * per * 3.0 + 0.31).rgb, worn);
+      float broad = 0.6 * cloud(vec2(vAt.x + vAt.z * 0.7, vAt.y * 0.6) * 1.9) + 0.4 * cloud(vec2(vAt.z - vAt.x * 0.6, vAt.y) * 5.1);
+      cavity = 0.1 + 0.5 * marks.g;
+      base *= (0.5 + 1.0 * marks.r) * (0.84 + 0.32 * small.r) * (0.6 + 0.8 * broad);
+      base = mix(base, base * vec3(0.6, 0.44, 0.28), marks.b * 0.75);
+      base = mix(base * vec3(0.5, 0.37, 0.25), base, marks.g * (0.55 + 0.45 * small.g));
+      shade *= 0.5 + 0.5 * marks.g;
+      rough = clamp(rough + 0.12 * (1.0 - marks.g), 0.06, 1.0);
+      #ifndef PLAIN
+        vec3 px = dFdx(vAt), py = dFdy(vAt);
+        vec2 ux = dFdx(vPer), uy = dFdy(vPer);
+        vec3 qx = cross(py, n0), qy = cross(n0, px);
+        vec3 along = qx * ux.x + qy * uy.x, across = qx * ux.y + qy * uy.y;
+        float even = inversesqrt(max(dot(along, along), dot(across, across)) + 1e-14);
+        vec2 slope = ((texture2D(slope_, vPer * per).xy * 2.0 - 1.0) * relief + (texture2D(slope_, vPer * per * 3.0 + 0.31).xy * 2.0 - 1.0) * relief * 0.45) * leant;
         n = normalize(n0 + (along * slope.x + across * slope.y) * even);
       #endif
     #endif
@@ -265,7 +291,7 @@ const FRAGMENT = `
       float lit = pulse(vMore.y, time);
       vec3 sap = mix(vec3(0.02, 0.42, 0.30), vec3(0.62, 1.0, 0.72), clamp(lit, 0.0, 1.0));
       got = mix(got, got * 0.35, deep * 0.8);
-      got += sap * deep * deep * (0.5 + 1.5 * lit);
+      got += sap * deep * deep * (0.4 + 0.8 * lit);
       got += vec3(0.02, 0.30, 0.20) * smoothstep(0.2, 0.9, vMore.x) * (0.05 + 0.35 * lit);
     #endif
     gl_FragColor = vec4(got, 1.0);
@@ -332,7 +358,7 @@ export function workshop(ctx, { keys, glows, rods, core, slabs, sky, bounce, tre
 
   // One finish: `skin` tiled every `tile` metres, `map` and `glowmap` drawn over the whole of it, `laid` a
   // floor's own light map, `mirror` where the pods are seen in it, `sap` where light runs in its folds.
-  const finish = ({ skin: own, tile = 1, relief = 1, map, glowmap, laid, mirror, sap, slides, aged, over = [1, 1], side = THREE.FrontSide }) => {
+  const finish = ({ skin: own, tile = 1, relief = 1, map, glowmap, laid, mirror, sap, slides, aged, coral, over = [1, 1], side = THREE.FrontSide }) => {
     const defines = { PODS: Math.max(1, pods.length), TREE_AT: tree.map((v) => v.toFixed(3)).join(', ') };
     if (own) defines.SKIN = 1;
     if (map) defines.MAP = 1;
@@ -342,6 +368,7 @@ export function workshop(ctx, { keys, glows, rods, core, slabs, sky, bounce, tre
     if (sap) defines.SAP = 1;
     if (slides) defines.SLIDES = 1;
     if (aged) defines.AGED = 1;
+    if (coral) defines.GROWN = 1;
     if (plain) defines.PLAIN = 1;
     return new THREE.ShaderMaterial({
       defines, side, vertexShader: VERTEX, fragmentShader: FRAGMENT,
@@ -349,7 +376,7 @@ export function workshop(ctx, { keys, glows, rods, core, slabs, sky, bounce, tre
         ...shared, relief: { value: relief }, per: { value: 1 / tile }, drawnOver: { value: new THREE.Vector2(...over) },
         ...(own ? { skin: { value: own } } : {}), ...(map ? { map: { value: map } } : {}), ...(glowmap ? { glowmap: { value: glowmap } } : {}),
         ...(laid ? { laid: { value: laid.soft }, laidKeys: { value: laid.open }, laidOver: { value: new THREE.Vector4(laid.low[0], laid.low[1], laid.high[0] - laid.low[0], laid.high[1] - laid.low[1]) } } : {}),
-        ...(aged ? { aged: { value: new THREE.Color(aged) } } : {}), ...(slides ? { slide: { value: slides } } : {}),
+        ...(aged ? { aged: { value: new THREE.Color(aged) } } : {}), ...(coral ? { wear: coral.wear, slope_: coral.slope, worn: coral.worn, leant: coral.leant } : {}), ...(slides ? { slide: { value: slides } } : {}),
       },
     });
   };
@@ -471,5 +498,38 @@ export function workshop(ctx, { keys, glows, rods, core, slabs, sky, bounce, tre
       },
     };
   };
-  return { finish, pile, layLight, time, breath, lamps: tints, shared };
+  // What is cast twice, in full for whoever stands by it and spare for the rest of the room, in parts by where it
+  // stands. of([x, y, z]) gives the part's piles, { full, spare }: the same thing is laid in both. done() returns
+  // near([x, y, z] of the eye), called as one walks. Only the cast that is drawn has any faces, so what is counted
+  // is what is drawn; without an eye, and on the lowest graphics, it is the spare one throughout.
+  const casts = (parent, { across = 3.0, within = 2.6 } = {}) => {
+    const parts = new Map();
+    return {
+      of(at) {
+        const key = at.map((v) => Math.floor(v / across + 0.5)).join();
+        if (!parts.has(key)) parts.set(key, plain ? { spare: pile(parent) } : { full: pile(parent), spare: pile(parent) });
+        return parts.get(key);
+      },
+      done() {
+        const swaps = [];
+        for (const part of parts.values()) {
+          const made = Object.entries(part).flatMap(([name, one]) => one.done().map((mesh) => ({ name, mesh, index: mesh.geometry.index })));
+          const spots = made.filter(({ name }) => name === 'spare').flatMap(({ mesh }) => { const { array, count } = mesh.geometry.attributes.position; return Array.from({ length: 48 }, (_, i) => Math.floor((i / 48) * count) * 3).map((k) => [array[k], array[k + 1], array[k + 2]]); });
+          swaps.push({ made, spots, close: null });
+        }
+        const near = (eye) => {
+          for (const each of swaps) {
+            const most = (within + (each.close ? 0.4 : 0)) ** 2;
+            const close = !plain && !!eye && each.spots.some((p) => (p[0] - eye[0]) ** 2 + (p[1] - eye[1]) ** 2 + (p[2] - eye[2]) ** 2 < most);
+            if (close === each.close) continue;
+            each.close = close;
+            for (const { name, mesh, index } of each.made) { mesh.visible = (name === 'full') === close; mesh.geometry.setIndex(mesh.visible ? index : NOTHING); }
+          }
+        };
+        near(null);
+        return near;
+      },
+    };
+  };
+  return { finish, pile, casts, layLight, time, breath, lamps: tints, shared };
 }
