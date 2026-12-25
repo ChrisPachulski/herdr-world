@@ -434,6 +434,7 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
     const eyes = round && new THREE.CubeCamera(1, 4000, round);
     let side = 0;
     let sided = 0;
+    let looking = false;                            // whether a room that asked for it was in sight last frame
     for (const mesh of round ? skies : []) mesh.userData.space.uniforms.spaceRound.value = round.texture;
     const facing = new THREE.Quaternion();
     const gaze = new THREE.Vector3();
@@ -576,8 +577,11 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
         // The picture all round, a side at a time, for as long as a room that asked for it is in sight,
         // whether or not its opening is: its water shows the sky while one looks down.
         const time = performance.now();
+        const stayed = looking;
+        looking = mirrored;
         if (!made || !mirrored || time - sided < ROUND_EVERY) return;
-        const late = time - sided > 1000;            // out of sight a while: all of it is old
+        // Out of sight a while: all of it is old. Not for a slow frame alone, which six sides would make slower.
+        const late = time - sided > (stayed ? 5000 : 1000);
         sided = time;
         alone(() => turnRound(renderer, late ? 6 : 1));
       },
