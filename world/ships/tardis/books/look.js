@@ -48,6 +48,7 @@ const packed = ([r, g, b]) => r * 65536 + g * 256 + b;
 const BOUND_BY_HAND = new Map(Object.entries({
   folio: ['bands', '#8A2A1C', 0.06, 0.35, 0.25], scribes: ['bands', '#4A1210', 0.1, 0.58, 0.43], dreams: ['flat', '#5A3420', 0.09, 0.42, 0.4],
   atlas: ['cloth', '#26386A', 0.055, 0.4, 0.3], journal: ['flat', '#4E2C1A', 0.03, 0.235, 0.17], diary: ['cloth', '#1C4290', 0.019, 0.168, 0.118], play: ['flat', '#3A1A16', 0.008, 0.29, 0.21],
+  daybook: ['half', '#3E2A1A', 0.024, 0.19, 0.13], dispensary: ['half', '#24382E', 0.034, 0.19, 0.17],
 }).map(([name, [bound, color, w, h, deep]]) => [LARGE[name], { bound, kind: BOUND[bound], a: rgb(color), w, h, deep, bands: bound === 'bands' ? 5 : 0, metal: 1, pale: false, foil: rgb(FOIL[0]), slip: null, ribbon: null }]));
 
 // The binding of number n. A set's volumes share theirs, but for their width, height and wear.

@@ -383,5 +383,7 @@ export const BY_HAND = {
     A Journal of Impossible Things | John Smith | 1913
     A Blue Diary, Not Yours to Read | R. S. |
     Love’s Labour’s Won | W. Shakespeare | THE GLOBE
+    The Ward’s Day Book | Whoever Was On | SICK BAY
+    The Dispensary’s Day Book | Whoever Was On | SICK BAY
   `),
 };
