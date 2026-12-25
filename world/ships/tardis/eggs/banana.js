@@ -98,6 +98,9 @@ function show(f) {
   from.set(...strip(0, o.peeled[0], near)(0.5, 0.94));
   to.set(...strip(0, o.peeled[0], near)(0.5, 0.995));
   o.stalk.position.copy(to);
+  const off = smooth(clamp(o.peeled[0] * 1.5));
+  f.hold.size = 0.2 + 0.035 * off;                  // held a little further off and lower, so that the whole of it is in sight
+  f.hold.at[2] = 0.012 - 0.026 * off;
   o.stalk.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
   o.strips.forEach(({ outer, inner }, k) => {
     bend(outer.geometry, strip(k, o.peeled[k]), NU, NV);
@@ -138,7 +141,7 @@ export default {
     o.skins = AGES.map(({ spots }) => canvasTex(256, 1024, (pen, w, h) => skin(pen, w, h, spots)));
     o.outer = f.finish({ ink: AGES[1].ink, map: o.skins[1], rough: 0.48, coat: 0.18, worn: 0.12, dirt: '#5A3A10', soft: 0.45, side: THREE.DoubleSide });
     const pith = f.finish({ ink: '#F2E6B8', rough: 0.85, worn: 0.25, dirt: '#C8A860', soft: 0.6, side: THREE.DoubleSide });
-    const cream = f.finish({ ink: '#F3DFA2', rough: 0.6, worn: 0.18, dirt: '#D8BC7C', soft: 0.7, side: THREE.DoubleSide });
+    const cream = f.finish({ ink: '#DCC284', rough: 0.6, worn: 0.18, dirt: '#D8BC7C', soft: 0.7, side: THREE.DoubleSide });
     o.strips = [0, 1, 2, 3].map((k) => ({ outer: f.put(sheet(strip(k, 0), NU, NV), o.outer), inner: f.put(sheet(strip(k, 0, 0.955), NU, NV), pith) }));
     o.meat = f.put(sheet(flesh(0.97), 24, 30), cream);
     // The stalk goes with the first strip, the dark tip stays.

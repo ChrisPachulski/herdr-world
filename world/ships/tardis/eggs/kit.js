@@ -196,8 +196,11 @@ void main() {
   vec3 f = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
   float lit = clamp((dot(N, normalize(KEY)) + uSoft) / (1.0 + uSoft), 0.0, 1.0);
   vec3 falls = uKey * lit * 1.15 + uAir * (0.42 + 0.4 * N.y) + uKey * vec3(1.0, 0.7, 0.4) * clamp(dot(N, vec3(0.85, 0.16, 0.42)), 0.0, 1.0) * 0.22;
-  vec3 color = ink * (1.0 - metal) * (1.0 - f) * falls * shade;
-  vec3 seen = around(R, rough) * f * shade;
+  // Held up, the light falls in a pool a little up and to the left of the middle, and dims from there.
+  float pool = mix(1.0, 1.28 - 1.5 * length(vPosV.xy / max(-vPosV.z, 0.01) - vec2(-0.07, 0.08)), uHand);
+  pool = max(pool, 0.45);
+  vec3 color = ink * (1.0 - metal) * (1.0 - f) * falls * shade * pool;
+  vec3 seen = around(R, rough) * f * shade * mix(1.0, pool, 0.5) * mix(1.0 - 0.3 * metal, 1.0, uHand);
   #ifdef GLASSY
   // Clear: only what its faces throw back, and its own faint tint.
   float edge = pow(1.0 - nv, 3.0);
@@ -207,6 +210,8 @@ void main() {
   #endif
   color += seen;
   if (uCoat > 0.0) color = color * (1.0 - 0.12 * uCoat) + around(R, 0.05 + 0.12 * uWorn * cloud) * uCoat * (0.04 + 0.96 * pow(1.0 - nv, 5.0));
+  // A cool light behind it, that draws its edges.
+  color += vec3(0.62, 0.74, 1.0) * uHand * pow(1.0 - nv, 3.0) * smoothstep(0.0, 0.7, dot(N, normalize(vec3(0.75, 0.45, -0.5)))) * (0.25 + 0.75 * (1.0 - rough)) * 0.9;
   // The glint that gives it away, and the light it takes when it is pointed at.
   float gloss = 1.0 - rough;
   color += (uKey + 0.25) * exp(-pow((dot(R, normalize(vec3(0.8, 0.5, 0.3))) - uSweep) * 7.0, 2.0)) * (0.08 + 1.5 * gloss * gloss);
@@ -288,7 +293,7 @@ export function halo(look, color = '#FFC860', size = 0.1) {
   const material = new THREE.ShaderMaterial({
     name: 'tardis-find-halo',
     vertexShader: `uniform float uFront; uniform float uSize; varying vec2 vAt;
-void main() { vAt = position.xy; vec4 p = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); p.xy += position.xy * uSize; p.z += uSize * 0.12; gl_Position = projectionMatrix * p; ${FRONT} }`,
+void main() { vAt = position.xy; vec4 p = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); p.xy += position.xy * uSize; gl_Position = projectionMatrix * p; vec4 q = projectionMatrix * (p + vec4(0.0, 0.0, min(uSize * 0.55, -p.z * 0.8), 0.0)); gl_Position.z = q.z / q.w * gl_Position.w; ${FRONT} }`,
     fragmentShader: `uniform vec3 uColor; uniform float uBright; varying vec2 vAt;
 void main() { float r = length(vAt) * 2.0; float g = exp(-r * r * 5.0) * 0.75 + exp(-r * r * 60.0); g *= smoothstep(1.0, 0.7, r); gl_FragColor = vec4(uColor * uBright * g, 0.0);
 #include <colorspace_fragment>
@@ -549,8 +554,8 @@ export function join(pieces) {
 // ball and blend make such rules: a stretched ball, and two things run together over k.
 export const ball = (x, y, z, [cx, cy, cz], [rx, ry = rx, rz = rx]) => {
   const [a, b, c] = [(x - cx) / rx, (y - cy) / ry, (z - cz) / rz];
-  const l = Math.hypot(a, b, c);
-  const g = Math.hypot(a / rx, b / ry, c / rz) || 1e-9;
+  const l = Math.sqrt(a * a + b * b + c * c);
+  const g = Math.sqrt((a / rx) ** 2 + (b / ry) ** 2 + (c / rz) ** 2) || 1e-9;
   return (l * (l - 1)) / g;
 };
 export const blend = (a, b, k) => {
@@ -562,11 +567,22 @@ export function moulded(inside, low, high, n = 36) {
   const [nx, ny, nz] = high.map((v, i) => Math.ceil((v - low[i]) / cell) + 1);
   const at = (i, j, k) => (k * ny + j) * nx + i;
   const field = new Float32Array(nx * ny * nz);
-  for (let k = 0; k < nz; k += 1) for (let j = 0; j < ny; j += 1) for (let i = 0; i < nx; i += 1) field[at(i, j, k)] = inside(low[0] + i * cell, low[1] + j * cell, low[2] + k * cell);
+  // Asked at every fourth point first: where that is far from the surface the points about it are not asked.
+  const point = (i, j, k) => inside(low[0] + i * cell, low[1] + j * cell, low[2] + k * cell);
+  for (let k = 0; k < nz; k += 4) for (let j = 0; j < ny; j += 4) for (let i = 0; i < nx; i += 4) {
+    const [ck, cj, ci] = [Math.min(nz - 1, k + 2), Math.min(ny - 1, j + 2), Math.min(nx - 1, i + 2)];
+    const middle = point(ci, cj, ck);
+    const far = Math.abs(middle) > cell * 5;
+    for (let kk = k; kk < Math.min(nz, k + 4); kk += 1) for (let jj = j; jj < Math.min(ny, j + 4); jj += 1) for (let ii = i; ii < Math.min(nx, i + 4); ii += 1) field[at(ii, jj, kk)] = far ? middle : point(ii, jj, kk);
+  }
   const position = [], normal = [], uv = [], index = [];
   const own = new Int32Array(nx * ny * nz).fill(-1);
-  const e = cell * 0.25;
+  const e = cell * 0.1;
   for (let k = 0; k < nz - 1; k += 1) for (let j = 0; j < ny - 1; j += 1) for (let i = 0; i < nx - 1; i += 1) {
+    // Most lie wholly within or without.
+    let within = 0;
+    for (let c = 0; c < 8; c += 1) if (field[at(i + (c & 1), j + ((c >> 1) & 1), k + (c >> 2))] < 0) within += 1;
+    if (within === 0 || within === 8) continue;
     let [x, y, z, count] = [0, 0, 0, 0];
     for (let c = 0; c < 8; c += 1) for (const axis of [1, 2, 4]) {
       if (c & axis) continue;
@@ -584,10 +600,10 @@ export function moulded(inside, low, high, n = 36) {
     let g = null;
     for (let pass = 0; pass < 2; pass += 1) {
       const v = inside(...p);
-      g = [inside(p[0] + e, p[1], p[2]) - inside(p[0] - e, p[1], p[2]), inside(p[0], p[1] + e, p[2]) - inside(p[0], p[1] - e, p[2]), inside(p[0], p[1], p[2] + e) - inside(p[0], p[1], p[2] - e)];
+      g = [inside(p[0] + e, p[1], p[2]) - v, inside(p[0], p[1] + e, p[2]) - v, inside(p[0], p[1], p[2] + e) - v];
       const l = Math.hypot(...g) || 1;
       g = g.map((q) => q / l);
-      const step = clamp((v * 2 * e) / l, -cell * 0.5, cell * 0.5);
+      const step = clamp((v * e) / l, -cell * 0.5, cell * 0.5);
       p = p.map((q, axis) => q - g[axis] * step);
     }
     position.push(...p);
@@ -596,6 +612,7 @@ export function moulded(inside, low, high, n = 36) {
   }
   for (let k = 1; k < nz - 1; k += 1) for (let j = 1; j < ny - 1; j += 1) for (let i = 1; i < nx - 1; i += 1) {
     const here = field[at(i, j, k)] < 0;
+    if (here === field[at(i + 1, j, k)] < 0 && here === field[at(i, j + 1, k)] < 0 && here === field[at(i, j, k + 1)] < 0) continue;
     for (const [there, q] of [[field[at(i + 1, j, k)] < 0, [at(i, j - 1, k - 1), at(i, j, k - 1), at(i, j, k), at(i, j - 1, k)]], [field[at(i, j + 1, k)] < 0, [at(i - 1, j, k - 1), at(i - 1, j, k), at(i, j, k), at(i, j, k - 1)]], [field[at(i, j, k + 1)] < 0, [at(i - 1, j - 1, k), at(i, j - 1, k), at(i, j, k), at(i - 1, j, k)]]]) {
       if (here === there) continue;
       const v = q.map((id) => own[id]);
