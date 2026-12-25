@@ -291,7 +291,7 @@ export function cast(core = 99, far = false) {
       const f = n.clone().cross(e);
       const sides = far ? 7 : 16;
       const steps = far ? [[1, 0], [0.45, 0.6], [0, 1]] : [[1, -0.05], [0.8, 0.16], [0.58, 0.42], [0.32, 0.8], [0, 1]];
-      const lobes = (a) => 1 + 0.3 * Math.sin(a * 3 + seed) + 0.2 * Math.sin(a * 5 + seed * 2.1) + 0.1 * Math.sin(a * 8 + seed * 3.7);
+      const lobes = (a) => 1 + 0.16 * Math.sin(a * 3 + seed) + 0.09 * Math.sin(a * 5 + seed * 2.1);
       const place = (a, [k, h]) => { const d = r * k * (1 + (lobes(a) - 1) * k); return c.clone().addScaledVector(e, Math.cos(a) * d).addScaledVector(f, Math.sin(a) * d).addScaledVector(n, h * r * 0.42 * (1 + 0.25 * Math.sin(a * 4 + k * 9 + seed))); };
       const rows = steps.map((step, i) => Array.from({ length: sides + 1 }, (_, j) => {
         const a = (j / sides) * TAU;
@@ -357,7 +357,7 @@ const six = (x, y, r, spin = 0) => Array.from({ length: 6 }, (_, k) => [x + Math
 
 export const WIDE = { half: 1.02, core: 0.645 };      // a stretch between frames: half its length, and what of that never slides
 export const SLIM = { half: 0.45, core: 0.205 };
-export const FRAME = { deep: 0.36, proud: 0.1 };      // a frame's measure along the corridor and out of the wall
+export const FRAME = { deep: 0.36 };                  // a rib's measure along the corridor
 
 // Every piece, by name, for a cross-section 'hex' ([across, up] from the left foot over the ceiling to
 // the right one), its waist and its ceiling's corner. 'low' leaves out what the lowest graphics level does,
@@ -722,7 +722,7 @@ export function pieces({ foot, waist, roof, low = false, far = false }) {
       for (let k = 0; k <= n; k += 1) { const u = k / n; path.push([0, 1].map((q) => (1 - u) ** 2 * s[q] + 2 * u * (1 - u) * p[q] + u * u * e[q])); }
     });
     const inward = path.map((p, i) => { const [a, d] = [path[Math.max(0, i - 1)], path[Math.min(path.length - 1, i + 1)]]; const l = Math.hypot(d[0] - a[0], d[1] - a[1]); return [(d[1] - a[1]) / l, -(d[0] - a[0]) / l]; });
-    const side = [[0.18, -0.12, M.dull, 0.3], [0.18, 0.05, M.dull, 0.55], [0.168, 0.064, M.edge, 1], [0.128, 0.064, M.bronze, 1], [0.118, 0.052, M.edge, 1], [0.112, 0.018, M.dull, 0.5], [0.066, 0.018, M.dull, 0.4], [0.052, 0.07, M.bronze, 0.7], [0.036, 0.094, M.edge, 1], [0, 0.1, M.bronze, 1]];
+    const side = [[0.18, -0.12, M.dull, 0.3], [0.18, 0.05, M.dull, 0.55], [0.168, 0.064, M.edge, 1], [0.128, 0.064, M.bronze, 1], [0.118, 0.052, M.edge, 1], [0.112, 0.018, M.dull, 0.5], [0.066, 0.018, M.dull, 0.4], [0.052, 0.07, M.bronze, 0.7], [0.036, 0.088, M.edge, 1], [0, 0.093, M.bronze, 1]];
     const section = [...side.map(([z, w, m, o]) => [z, w, m, o]), ...side.slice(0, -1).reverse().map(([z, w, m, o]) => [-z, w, m, o])];
     let run = 0;
     const along = path.map((p, i) => (i ? (run += Math.hypot(p[0] - path[i - 1][0], p[1] - path[i - 1][1])) : 0));
@@ -795,14 +795,28 @@ export function pieces({ foot, waist, roof, low = false, far = false }) {
   // hugging the wall beside a frame, parting over the vault and growing into it.
   const slope = [[foot + 0.02, -0.06], [1.795, 0.5], [2.02, 1.1], [1.835, 1.7], [1.6, 2.28], [1.33, 2.8]];
   const off = (c0) => new THREE.Vector3(c0.y < 0.9 ? -0.9 : c0.y < 1.3 ? -1 : c0.y < 2.7 ? -0.94 : -0.35, c0.y < 0.9 ? 0.35 : c0.y < 1.3 ? 0 : c0.y < 2.7 ? -0.34 : -0.94, 0);
+  // A limb that has reached the ceiling runs on along it, thinning, half sunk in it, and goes in, clear of the lamps.
+  const creep = (points) => {
+    if (points.at(-1)[1] < 3.2) return points;
+    const [p, q] = [points.at(-3), points.at(-2)];
+    const l = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1;
+    const way = [(q[0] - p[0]) / l, (q[2] - p[2]) / l];
+    const on = (d, y, bend) => {
+      const [x, z] = [q[0] + way[0] * d - way[1] * bend, q[2] + way[1] * d + way[0] * bend];
+      const lamp = [0, z > 0 ? 1.0 : -1.48];
+      const off = Math.hypot(x - lamp[0], z - lamp[1]);
+      const k = Math.max(1, 0.64 / off);
+      return [lamp[0] + (x - lamp[0]) * k, y, lamp[1] + (z - lamp[1]) * k];
+    };
+    return [...points.slice(0, -2), on(0, 2.995, 0), on(0.14, 3.03, 0.015), on(0.28, 3.06, 0.05), on(0.36, 3.12, 0.08), on(0.4, 3.22, 0.1)];
+  };
   const grow = (name, seed, trunk, limbs, roots) => {
     const c = cast();
-    c.coral(trunk.map(([x, y, z]) => [x, y, z]), [[0.17, 0.1], [0.16, 0.115], [0.155, 0.13], [0.145, 0.125], [0.15, 0.14], [0.13, 0.125], [0.1, 0.1], [0.085, 0.085]], { segs: far ? 12 : low ? 16 : 36, sides: far ? 6 : low ? 8 : 15, seed, root: 0.42, end: 1.1, into: 0.17, away: off });
-    const [ex, , ez] = trunk.at(-1);
-    c.crust([ex, 3.1, ez], [0, -1, 0], 0.27, seed);
+    trunk = creep(trunk);
+    limbs = limbs.map(([points, ...girth]) => [creep(points), ...girth]);
+    c.coral(trunk.map(([x, y, z]) => [x, y, z]), [[0.17, 0.09], [0.16, 0.1], [0.155, 0.13], [0.145, 0.125], [0.15, 0.14], [0.13, 0.12], [0.1, 0.09], [0.07, 0.055], [0.04, 0.034]], { segs: far ? 12 : low ? 16 : 36, sides: far ? 6 : low ? 8 : 15, seed, root: 0.42, end: 0, away: off });
     c.crust([foot + 0.05, 0.0, trunk[0][2]], [-0.25, 1, 0], 0.27, seed + 2, M.root);
-    for (const [[points]] of limbs.map((limb) => [limb])) if (points.at(-1)[1] > 3) c.crust([points.at(-1)[0], 3.1, points.at(-1)[2]], [0, -1, 0], 0.19 + 0.05 * hash(points.at(-1)[2]), seed + points.at(-1)[2] * 7);
-    limbs.forEach(([points, g0, g1], k) => c.coral(points, [[g0, g0 * 0.85], [(g0 + g1) / 2, (g0 + g1) / 2.2], [g1, g1 * 0.9]], { segs: far ? 6 : low ? 9 : 22, sides: far ? 5 : low ? 6 : 11, seed: seed + k * 2.7 + 1, root: 0.1, end: 1.35, into: 0.17, away: off }));
+    limbs.forEach(([points, g0, g1], k) => c.coral(points, [[g0, g0 * 0.85], [g0 * 0.85, g0 * 0.74], [g1 * 1.25, g1], [0.032, 0.027]], { segs: far ? 6 : low ? 9 : 22, sides: far ? 5 : low ? 6 : 11, seed: seed + k * 2.7 + 1, root: 0.1, end: 0, away: off }));
     if (!low) roots.forEach(([points, g], k) => c.coral(points, [[g, g * 0.8], [g * 0.6, g * 0.5], [g * 0.25, g * 0.22]], { segs: 10, sides: 7, seed: seed + k * 1.3 + 5, root: 0.1, end: 0, m: M.root, away: off }));
     made[name] = c.done(false);
   };
@@ -810,7 +824,7 @@ export function pieces({ foot, waist, roof, low = false, far = false }) {
   grow('coralA', 1.3, [[S[0][0], S[0][1], 0.03], [S[1][0], S[1][1], -0.01], [S[2][0], S[2][1], 0.02], [S[3][0], S[3][1], 0.0], [S[4][0], S[4][1], 0.04], [1.26, 2.76, 0.08], [0.92, 2.94, 0.13], [0.56, 3.0, 0.16], [0.27, 3.03, 0.22], [0.27, 3.26, 0.22]], [
     [[[1.74, 1.96, 0.02], [1.5, 2.4, 0.18], [1.22, 2.76, 0.36], [0.98, 2.95, 0.5], [0.8, 3.03, 0.6], [0.8, 3.26, 0.6]], 0.11, 0.06],
     [[[1.44, 2.55, 0.06], [1.14, 2.84, -0.1], [0.84, 2.97, -0.27], [0.61, 3.03, -0.41], [0.61, 3.26, -0.41]], 0.09, 0.055],
-    [[[1.92, 1.45, 0.05], [1.85, 1.72, 0.2], [1.72, 2.05, 0.36], [1.64, 2.3, 0.46], [1.68, 2.52, 0.5], [1.8, 2.66, 0.52]], 0.07, 0.034],
+    [[[1.92, 1.45, 0.05], [1.85, 1.72, 0.2], [1.74, 2.05, 0.36], [1.645, 2.34, 0.46], [1.565, 2.56, 0.5], [1.53, 2.72, 0.5]], 0.07, 0.034],
     [[[0.72, 2.98, 0.15], [0.52, 2.99, 0.3], [0.34, 3.03, 0.46], [0.34, 3.26, 0.46]], 0.06, 0.04],
   ], [[[[1.7, 0.18, 0.08], [1.63, 0.05, 0.3], [1.58, 0.0, 0.52], [1.6, -0.03, 0.7]], 0.075], [[[1.7, 0.16, -0.06], [1.64, 0.05, -0.24], [1.6, -0.03, -0.42]], 0.065], [[[1.76, 0.4, 0.08], [1.8, 0.46, 0.28], [1.9, 0.72, 0.44], [1.99, 0.95, 0.52]], 0.05]]);
   grow('coralB', 4.1, [[S[0][0], S[0][1], -0.04], [S[1][0], S[1][1], 0.03], [S[2][0], S[2][1], -0.02], [S[3][0], S[3][1], 0.05], [S[4][0], S[4][1], 0.0], [1.22, 2.77, -0.06], [0.74, 2.93, -0.03], [0.1, 2.93, 0.04], [-0.5, 2.97, 0.08], [-0.86, 3.03, 0.11], [-0.86, 3.26, 0.11]], [
@@ -821,10 +835,9 @@ export function pieces({ foot, waist, roof, low = false, far = false }) {
   // Slighter: a climber that has only reached the ceiling's corner, and its tendrils.
   {
     const c = cast();
-    c.coral([[foot + 0.05, -0.05, 0], [1.82, 0.5, 0.06], [2.03, 1.1, 0.0], [1.85, 1.7, 0.08], [1.64, 2.28, 0.02], [1.42, 2.76, 0.1], [1.22, 2.98, 0.15], [1.12, 3.04, 0.18], [1.12, 3.26, 0.18]], [[0.1, 0.07], [0.085, 0.075], [0.08, 0.08], [0.07, 0.07], [0.06, 0.055]], { segs: low ? 12 : 28, sides: low ? 7 : 11, seed: 7.7, root: 0.6, end: 1.2, into: 0.17, away: off });
-    c.crust([1.12, 3.1, 0.18], [0, -1, 0], 0.2, 5);
+    c.coral([[foot + 0.05, -0.05, 0], [1.82, 0.5, 0.06], [2.03, 1.1, 0.0], [1.85, 1.7, 0.08], [1.64, 2.28, 0.02], [1.42, 2.76, 0.1], [1.18, 2.97, 0.15], [1.0, 3.03, 0.2], [0.9, 3.1, 0.25], [0.87, 3.2, 0.27]], [[0.1, 0.07], [0.085, 0.075], [0.08, 0.08], [0.07, 0.07], [0.05, 0.045], [0.034, 0.03]], { segs: low ? 12 : 28, sides: low ? 7 : 11, seed: 7.7, root: 0.6, end: 0, away: off });
     c.crust([foot + 0.06, 0.0, 0], [-0.25, 1, 0], 0.2, 9, M.root);
-    for (const [points, g] of [[[[1.95, 1.35, 0.04], [1.8, 1.74, 0.24], [1.66, 2.14, 0.36], [1.6, 2.4, 0.42]], 0.05], [[[1.72, 2.05, 0.05], [1.5, 2.5, -0.14], [1.36, 2.8, -0.24], [1.24, 3.02, -0.32], [1.2, 3.04, -0.34], [1.2, 3.26, -0.34]], 0.045], [[[1.86, 0.62, 0.06], [1.95, 0.88, 0.28], [2.02, 1.12, 0.4], [1.96, 1.32, 0.5]], 0.04]]) c.coral(points, [[g, g * 0.85], [g * 0.4, g * 0.36]], { segs: low ? 7 : 14, sides: low ? 5 : 8, seed: 3 + g * 90, root: 0.1, end: 0.5, away: off });
+    for (const [points, g] of [[[[1.95, 1.35, 0.04], [1.8, 1.74, 0.24], [1.66, 2.14, 0.36], [1.6, 2.4, 0.42]], 0.05], [[[1.72, 2.05, 0.05], [1.5, 2.5, -0.14], [1.36, 2.78, -0.24], [1.2, 2.98, -0.3], [1.1, 3.08, -0.33], [1.07, 3.2, -0.34]], 0.045], [[[1.86, 0.62, 0.06], [1.95, 0.88, 0.28], [2.02, 1.12, 0.4], [1.96, 1.32, 0.5]], 0.04]]) c.coral(points, [[g, g * 0.85], [g * 0.7, g * 0.6], [0.02, 0.017]], { segs: low ? 7 : 14, sides: low ? 5 : 8, seed: 3 + g * 90, root: 0.1, end: 0, away: off });
     made.coralC = c.done(false);
   }
 

@@ -48,6 +48,8 @@ const FRAGMENT = `
 uniform sampler2D wear;
 uniform sampler2D slope;
 uniform float per;
+uniform float worn;
+uniform float leant;
 uniform float humTime;
 uniform float humSurge;
 uniform float humAlarm;
@@ -156,11 +158,16 @@ void main() {
     vec3 base = vInk.rgb;
     float metal = vTrait.x;
     float gloss = vTrait.y;
-    vec3 marks = texture2D(wear, vLaid / per).rgb;
+    #ifdef CORAL
+      const vec3 clean = vec3(0.5, 1.0, 0.0);
+    #else
+      const vec3 clean = vec3(0.0, 0.25, 0.1);
+    #endif
+    vec3 marks = mix(clean, texture2D(wear, vLaid / per).rgb, worn);
     #ifdef PLAIN
       vec3 lean = vec3(0.0, 0.0, 1.0);
     #else
-      vec3 lean = texture2D(slope, vLaid / per).xyz * 2.0 - 1.0;
+      vec3 lean = mix(vec3(0.0, 0.0, 1.0), texture2D(slope, vLaid / per).xyz * 2.0 - 1.0, leant);
     #endif
     float trod = 0.0;
     #ifdef DECK
@@ -203,7 +210,7 @@ void main() {
     #ifdef CORAL
       base *= 0.52 + 0.96 * marks.r;
       base = mix(base, base * vec3(0.6, 0.44, 0.28), marks.b * 0.75);
-      base = mix(base * vec3(0.46, 0.33, 0.22), base, marks.g);
+      base = mix(base * vec3(0.54, 0.41, 0.29), base, marks.g);
       open *= 0.6 + 0.4 * marks.g;
       lean.xy *= 1.25;
     #else
@@ -290,10 +297,12 @@ void main() {
 }`;
 
 const pictures = {};
+const come = {};                                      // 1 once a picture is read, 0 before: until then a surface is drawn clean
 const picture = (name) => {
+  come[name] ??= { value: 0 };
   if (new URL(import.meta.url).protocol === 'file:') return null;  // under node there is nothing to load one with
   pictures[name] ??= (() => {
-    const texture = new THREE.TextureLoader().load(new URL(`./${name}.jpg`, import.meta.url).href);
+    const texture = new THREE.TextureLoader().load(new URL(`./${name}.jpg`, import.meta.url).href, () => { come[name].value = 1; });
     texture.colorSpace = THREE.NoColorSpace;
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.anisotropy = 8;
@@ -309,7 +318,7 @@ export function finishes(hum, plain = false) {
   const made = (name, per, defines) => new THREE.ShaderMaterial({
     name: 'tardis-halls',
     defines: plain ? { ...defines, PLAIN: '' } : defines,
-    uniforms: { wear: { value: picture(name + '-wear') }, slope: { value: picture(name + '-slope') }, per: { value: per }, humTime: hum.time, humSurge: hum.surge, humAlarm: hum.alarm, level: { value: 1 } },
+    uniforms: { wear: { value: picture(name + '-wear') }, slope: { value: picture(name + '-slope') }, per: { value: per }, worn: come[name + '-wear'], leant: come[name + '-slope'], humTime: hum.time, humSurge: hum.surge, humAlarm: hum.alarm, level: { value: 1 } },
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
   });
