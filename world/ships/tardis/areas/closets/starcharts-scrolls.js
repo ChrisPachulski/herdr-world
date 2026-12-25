@@ -14,6 +14,9 @@ const RIBBONS = ['#A01E1C', '#1F4E8A', '#7A2466', '#C0912E', '#1E6A4A', '#B8AE98
 const HIDES = ['#6E1A16', '#1C3A5E', '#234A32', '#5C3418', '#241C2C', '#7C4A1C', '#0F4A52', '#5A1C48', '#8E1A12', '#101014', '#C8B48A', '#3A2A66'];
 const TURNED = ['#7A4422', '#E6D8B4', '#1C1512', '#4E140C', '#C89A4C', '#D8C6A0'];
 const SHEETS = 12;
+// The wall of holes they lie in: its back, where it begins from the door, how deep it is.
+export const FACE = { x: -2, from: 2.46, deep: 0.4 };
+const FRONT = FACE.x + FACE.deep - 0.016, LIP = 0.011;   // where its boards are full thick, and half of one
 
 // Twelve papers side by side, each as its back looks once it is rolled: the chart shows through, and years.
 function papers() {
@@ -93,14 +96,25 @@ const PAINT = `
     float flatter = kind < 0.5 ? 1.0 + 0.2 * fract(seed * 7.31) : 1.0;
     mat3 M = mat3(X, Y, W);
     vec3 o = (eyeAt - vRollA.xyz) * M, look = vBox - eyeAt, gx = dFdx(vBox), gy = dFdy(vBox), n = vec3(0.0), nn, d, dd;
+    float point = length(dFdx(normalize(look)));
+    // Behind the boards about its hole: nothing to be seen.
+    if (vRollE.w > 0.0 && vBox.x < ${g3(FRONT)} && eyeAt.x > ${g3(FRONT)}) {
+      vec3 c = mix(eyeAt, vBox, (eyeAt.x - ${g3(FRONT)}) / (eyeAt.x - vBox.x));
+      if (-c.z - ${g3(FACE.from)} < vRollE.x - ${g3(LIP)} || -c.z - ${g3(FACE.from)} > vRollE.y + ${g3(LIP)} || c.y < vRollE.z - ${g3(LIP)} || c.y > vRollE.w + ${g3(LIP)}) { GONE }
+    }
     o.y = (o.y - (R - R / flatter)) * flatter;
     float t = 1e9, id = -1.0, cover = 0.0;
     d = look * M; d.y *= flatter;
+    // Past the round it could fill at most: nothing there either.
+    float round_ = R * (kind > 1.5 ? 1.13 : 1.0) + point * length(look) * 1.5 + 0.0005, spare = kind < 0.5 ? 0.002 : R * 2.7 + 0.012;
+    drum(o, d, round_, -spare, L + spare, 0.0, t, n, id);
+    if (id < -0.5) { GONE }
+    t = 1e9; id = -1.0;
     meet(o, d, R, L, kind, seed, t, n, id);
     // Well inside the paper's own round there is no edge to smooth.
-    float speck = length(look) * 0.0025;
-    vec3 q0 = o + t * d;
-    bool sure = R > 5.0 * speck && dot(n, normalize(d)) < -0.3 && ((id == 0.0 && length(q0.xy) < R - speck) || (id == 0.5 && q0.z > speck && q0.z < L - speck));
+    vec3 q0 = o + t * d, w0 = normalize(d);
+    float speck = 0.6 * point * t * length(d), into = -dot(n, w0), off = speck / max(into, 0.02), across = dot(n.xy, normalize(d.xy + 1e-7));
+    bool sure = into > 0.05 && ((id == 0.0 && length(q0.xy) < R - off) || (id == 0.5 && R * (1.0 - sqrt(max(1.0 - across * across, 0.0))) > speck && q0.z > off && q0.z < L - off));
     if (sure) cover = 1.0;
     else for (int k = 0; k < 4; k++) {
       vec2 q = k == 0 ? vec2(-0.125, -0.375) : k == 1 ? vec2(0.375, -0.125) : k == 2 ? vec2(0.125, 0.375) : vec2(-0.375, 0.125);
@@ -109,7 +123,7 @@ const PAINT = `
       meet(o, dd, R, L, kind, seed, tt, nn, ii);
       if (ii > -0.5) { cover += 0.25; if (id < -0.5) { t = tt; n = nn; id = ii; d = dd; } }
     }
-    if (cover < EDGE) discard;
+    if (cover < EDGE) { GONE }
     diffuseColor.a = cover;
     vec3 p = o + t * d;
     rollAt = vRollA.xyz + M * vec3(p.x, p.y / flatter + (R - R / flatter), p.z);
@@ -252,12 +266,29 @@ const PAINT = `
   }`;
 
 // Of the box's six faces only three can ever be seen at once: it has but three, and turns them to the eye.
-const TURNED_TO = `  {
+const TURNED_TO = `  float shown = 1.0;
+  if (rollE.w > 0.0) {
+    // How far into its hole the eye sees past the boards on either side, over and under: the box goes no further.
+    vec3 eyeIn = (toRoom * vec4(cameraPosition, 1.0)).xyz, start = instanceMatrix[3].xyz;
+    float ex = eyeIn.x - (${g3(FRONT)}), wide = length(instanceMatrix[0].xyz) + 0.03, see = 9.0;
+    if (ex > 0.01) {
+      vec2 e = vec2(-eyeIn.z - ${g3(FACE.from)}, eyeIn.y), p = vec2(-start.z - ${g3(FACE.from)}, start.y);
+      vec2 low = rollE.xz - ${g3(LIP)} - e, high = e - rollE.yw - ${g3(LIP)}, a = p + wide - e, b = e - p + wide;
+      if (low.x > 0.0) see = min(see, ex * (a.x / low.x - 1.0));
+      if (low.y > 0.0) see = min(see, ex * (a.y / low.y - 1.0));
+      if (high.x > 0.0) see = min(see, ex * (b.x / high.x - 1.0));
+      if (high.y > 0.0) see = min(see, ex * (b.y / high.y - 1.0));
+      shown = clamp((max(see, 0.0) + 0.004 - (${g3(FRONT)} - start.x)) / max(-instanceMatrix[2].x, 0.001), 0.0, 1.0);
+    }
+  }
+  {
     vec3 from = (toRoom * vec4(cameraPosition, 1.0)).xyz - instanceMatrix[3].xyz;
     transformed.x *= dot(from, instanceMatrix[0].xyz) < 0.0 ? -1.0 : 1.0;
     transformed.y *= dot(from, instanceMatrix[1].xyz) < 0.0 ? -1.0 : 1.0;
     if (dot(from, instanceMatrix[2].xyz) > 0.5 * dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz)) transformed.z = 1.0 - transformed.z;
   }
+  transformed.z *= shown;
+  if (shown <= 0.0) transformed = vec3(0.0);
 `;
 // The material they are all drawn in; `light` is the room's own.
 export function rolledPaper(light, plain) {
@@ -268,10 +299,11 @@ export function rolledPaper(light, plain) {
   m.onBeforeCompile = (shader, renderer) => {
     was(shader, renderer);
     // The room lights what is seen at vInRoom: here that is the point met, not the box's.
-    shader.vertexShader = 'attribute vec4 rollA;\nattribute vec4 rollB;\nattribute vec4 rollC;\nattribute vec3 rollD;\nvarying vec4 vRollA;\nvarying vec4 vRollB;\nvarying vec4 vRollC;\nvarying vec3 vRollD;\nvarying vec4 vDeep;\n'
-      + shader.vertexShader.replace(/\bvInRoom\b/g, 'vBox').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + TURNED_TO + '  vRollA = rollA; vRollB = rollB; vRollC = rollC; vRollD = rollD;\n  vDeep = vec4(projectionMatrix[0][2], projectionMatrix[1][2], projectionMatrix[2][2], projectionMatrix[3][2]);');
-    shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vInRoom;', 'varying vec3 vBox;\nvec3 rollAt;\nvarying vec4 vRollA;\nvarying vec4 vRollB;\nvarying vec4 vRollC;\nvarying vec3 vRollD;\nvarying vec4 vDeep;\n#define EDGE ' + (plain ? '0.45' : '0.2') + '\n').replace(/\bvInRoom\b/g, 'rollAt')
+    shader.vertexShader = 'attribute vec4 rollA;\nattribute vec4 rollB;\nattribute vec4 rollC;\nattribute vec3 rollD;\nattribute vec4 rollE;\nvarying vec4 vRollE;\nvarying vec4 vRollA;\nvarying vec4 vRollB;\nvarying vec4 vRollC;\nvarying vec3 vRollD;\nvarying vec4 vDeep;\n'
+      + shader.vertexShader.replace(/\bvInRoom\b/g, 'vBox').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + TURNED_TO + '  vRollA = rollA; vRollB = rollB; vRollC = rollC; vRollD = rollD; vRollE = rollE;\n  vDeep = vec4(projectionMatrix[0][2], projectionMatrix[1][2], projectionMatrix[2][2], projectionMatrix[3][2]);');
+    shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vInRoom;', '// Leaves a point of the box where the roll is not: no part of it covered, and nothing further worked out.\n#define GONE ' + (plain ? 'discard;' : 'gl_FragColor = vec4(0.0); gl_FragDepth = 1.0; return;') + '\nvarying vec3 vBox;\nvec3 rollAt;\nvarying vec4 vRollE;\nvarying vec4 vRollA;\nvarying vec4 vRollB;\nvarying vec4 vRollC;\nvarying vec3 vRollD;\nvarying vec4 vDeep;\n#define EDGE ' + (plain ? '0.45' : '0.2') + '\n').replace(/\bvInRoom\b/g, 'rollAt')
       .replace('void main() {', MEET + '\nvoid main() {')
+      .replace('wallFind(rollAt, n);', 'if (vRollE.w > 0.0) wallHeld(rollAt, n, vRollE); else wallFind(rollAt, n);')
       .replace('#include <map_fragment>', PAINT)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  roughnessFactor = rollRough; metalnessFactor = rollMetal;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mat3(viewMatrix) * (transpose(mat3(toRoom)) * rollN));');
@@ -303,7 +335,7 @@ export function chart(place, own, r, long, k, at, turn, { near = false, ribbon =
   });
   if (place.lies) {                                // where it lies is known already: no marker is wanted
     const M = place.lies.clone().multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn)).setPosition(...at)), e = M.elements, c = list.at(-1);
-    c.a = new THREE.Vector3(e[12], e[13], e[14]); c.way = new THREE.Vector3(-e[8], -e[9], -e[10]).normalize();
+    c.a = new THREE.Vector3(e[12], e[13], e[14]); c.way = new THREE.Vector3(-e[8], -e[9], -e[10]).normalize(); c.hole = place.hole;
     return;
   }
   const made = new THREE.BufferGeometry(), id = list.length - 1;
@@ -326,7 +358,7 @@ export function wound(room, mesh) {
   box.setAttribute('position', new THREE.Float32BufferAttribute(F.flatMap((q) => [0, 1, 2, 0, 2, 3].flatMap((j) => q[j])), 3));
   box.setAttribute('normal', new THREE.Float32BufferAttribute(N.flatMap((n) => Array(6).fill(n).flat()), 3));
   box.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(36), 2));
-  const n = charts.length, A = new Float32Array(n * 4), Bs = new Float32Array(n * 4), Cs = new Float32Array(n * 4), D = new Float32Array(n * 3);
+  const n = charts.length, A = new Float32Array(n * 4), Bs = new Float32Array(n * 4), Cs = new Float32Array(n * 4), D = new Float32Array(n * 3), E = new Float32Array(n * 4);
   const inst = new THREE.InstancedMesh(box, mesh.material, n), M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), up = new THREE.Vector3(0.02, 1, 0.03);
   charts.forEach((c, k) => {
     const wide = c.r * (c.kind > 1 ? 1.13 : 1.01), over = c.kind === 0 ? 0.0005 : c.kind === 1 ? c.r * 2.6 : c.kind === 2 ? 0.009 : c.r * 0.8 + 0.01;
@@ -334,9 +366,9 @@ export function wound(room, mesh) {
     const start = c.a.clone().addScaledVector(Z, -over);
     inst.setMatrixAt(k, M.makeBasis(X.multiplyScalar(wide), Y.multiplyScalar(wide), Z.multiplyScalar(c.long + over * 2)).setPosition(start));
     A.set([c.a.x, c.a.y, c.a.z, c.r], k * 4); Bs.set([c.way.x, c.way.y, c.way.z, c.long], k * 4);
-    Cs.set([c.kind, c.sheet, c.seed, c.tied], k * 4); D.set([c.tint.r, c.tint.g, c.tint.b], k * 3);
+    Cs.set([c.kind, c.sheet, c.seed, c.tied], k * 4); D.set([c.tint.r, c.tint.g, c.tint.b], k * 3); if (c.hole) E.set(c.hole, k * 4);
   });
-  for (const [name, array, size] of [['rollA', A, 4], ['rollB', Bs, 4], ['rollC', Cs, 4], ['rollD', D, 3]]) box.setAttribute(name, new THREE.InstancedBufferAttribute(array, size));
+  for (const [name, array, size] of [['rollA', A, 4], ['rollB', Bs, 4], ['rollC', Cs, 4], ['rollD', D, 3], ['rollE', E, 4]]) box.setAttribute(name, new THREE.InstancedBufferAttribute(array, size));
   inst.name = 'charts';
   inst.computeBoundingSphere();
   room.add(inst);
