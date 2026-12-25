@@ -1011,7 +1011,7 @@ function fittings(room, pile, m, stands) {
   pile.put(m.towelA, trim.folded(0.44, 0.30, 0.088, 1), [CX - 1.12, LEVEL + 0.534, Z0 + 0.43], [0, 0.07, 0]);
   pile.put(m.towelB, trim.folded(0.40, 0.27, 0.072, 2), [CX - 1.10, LEVEL + 0.622, Z0 + 0.42], [0, -0.10, 0]);
   pile.put(m.towelC, trim.folded(0.46, 0.30, 0.095, 3), [CX + 1.08, LEVEL + 0.534, Z0 + 0.44], [0, -0.05, 0]);
-  pile.put(m.towelB, trim.thrown([[0.115, 0.60], [0.125, 0.75], [0.155, 0.90], [0.115, 0.985], [0.085, 0.93], [0.075, 0.80], [0.07, 0.66]], 0.46, { cols: plain ? 6 : 18, rows: plain ? 8 : 26, wave: 0.007, folds: 2, seed: 4, from: 0 }), [CX + 0.92, LEVEL + 0.012, Z0 + 0.105], [0, -Math.PI / 2, 0]);
+  pile.put(m.towelB, trim.draped([[0.232, 0.62], [0.205, 0.72], [0.172, 0.86], [0.150, 0.955], [0.118, 0.985], [0.088, 0.95], [0.082, 0.80], [0.080, 0.66]], 0.46, 4, plain), [CX + 0.92, LEVEL + 0.004, Z0]);
   // On the walls and about the deck (plan.js keeps the feet off what stands on it).
   const by = (x, z, turn) => (material, geometry, at, way) => { const g = geometry.clone().applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...(way ?? [0, 0, 0]))).setPosition(...at0(at))); pile.put(material, g, [x, LEVEL + 0.004, z], [0, turn, 0]); };
   for (const { at: [x, z], turn, k } of LOUNGERS) trim.lounger(by(x, z, turn), m, k, plain);
