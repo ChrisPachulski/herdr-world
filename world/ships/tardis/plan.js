@@ -16,6 +16,7 @@
 // on the floor; `low` and `high` limit a block to floors between those heights.
 // A facing is a yaw: 0 looks toward -z, PI / 2 toward -x, as the walking eye turns.
 
+import { floorsAt } from '../../floorplan.js';
 import * as OBSERVATORY from './areas/closets/observatory-plan.js';
 import { WAYS as RECONFIGURATION, STANDS as RECONFIGURED } from './areas/closets/reconfiguration-plan.js';
 
@@ -798,8 +799,8 @@ const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === h
 // across it, to the right going in, and d in from the doorway, or out from the back wall where it is
 // negative; then half its size across and in, or its radius alone.
 const FURNISHED = {
-  art: [...[6.3, 12.1].flatMap((d) => [-1, 1].flatMap((s) => [[1.5 + s * 4.9, d, 1.1, 0.38], [1.5 + s * 3.72, d, 0.47]])), [1.6, 3.45, 0.96], [1.5, 10.4, 0.62], [-1.42, 5.12, 0.28], [4.42, 5.12, 0.24], [-2.84, 2.56, 0.46], [-2.5, 2.95, 0.38], [-2.16, 3.34, 0.46], [1.5, 14.7, 0.94, 0.28], [1.5, 17.2, 2.95, 0.8], [1.5, 18, 6, 0.1], [-4.5, 9.2, 0.16, 8.8], [7.5, 9.2, 0.16, 8.8], [-3.8, 13.6, 0.87, 1.45], [-2.76, 0.5, 1.76, 0.12], [4.26, 0.5, 3.26, 0.12], [-0.74, 0.46, 0.15], [0.74, 0.46, 0.15]],   // the arches' piers and the coral on them, the settee, the statue, the bust and the model, the case of eggs, the bench, the rope before the great picture, the carving and panelling along the walls, the easel, the frames either side of the door and its case
-  sickbay: [...[[-2.35, 4.6, 1.02, 1.12], [-0.92, 3.05, 0.42, 0.32], [1.42, 6.2, 0.46, 1.08], [-0.2, 6.62, 0.08, 0.63]].flatMap(([x, d, a, b]) => [[x, d, a, b - CLEAR], [x, d, a - CLEAR, b], ...[-1, 1].flatMap((s) => [-1, 1].map((q) => [x + s * a, d + q * b, 0]))]), [1.7, 2.25, 0.32, 0.98], [1.79, 4.1, 0.23, 0.66], [0.68, 6.95, 0.2, 0.28], [1.8, 4.98, 0.22, 0.14], [1.3, 0.56, 0.34, 0.08], [-1.35, 0.42, 0.28], [-2.45, 0.46, 0.1], [-3.23, 5.55, 0.28], [-1.5, 5.45, 0.24], [-5.2, 3.62, 0.6], { x: -5.2, d: 6.35, r: 0.62 }, { x: -3, d: 7.25, half: [5, 0.3], low: -1, high: 1 }, { x: -7.72, d: 4.6, half: [0.27, 2.9], low: -1, high: 1 }, [-2.42, 1.9, 0.1], { x: -6.65, d: 0.86, half: [0.69, -0.16], low: 1.2, high: 3 }, { x: -5.066, d: 0.873, half: [0.197, -0.26], turn: -0.1587, low: 1.2, high: 3 }, ...[3.7, 5.5].map((d) => ({ x: -6.22, d, r: 0.08, low: -1, high: 1 }))],  // the bed and its scanner, the trolley, the bay's bed and its curtain, their corners rounded; the trough, the instruments, the bay's locker and its curtain's other end, the sight chart, the mask, the handrail's foot, the screen, the hung bottles, the wheeled chair, the tank, the back wall's thickness, the dispensary, the stair's newel, the vault's low edge over the stair's head, the gallery's posts
+  art: [...[6.3, 12.1].flatMap((d) => [-1, 1].flatMap((s) => [[1.5 + s * 4.9, d, 1.1, 0.38], [1.5 + s * 3.72, d, 0.47]])), [1.6, 3.45, 0.96], [1.5, 10.4, 0.62], [-1.42, 5.12, 0.28], [4.42, 5.12, 0.24], [-2.84, 2.56, 0.46], [-2.5, 2.95, 0.38], [-2.16, 3.34, 0.46], [1.5, 14.7, 0.94, 0.28], [1.5, 17.2, 2.95, 0.8], [1.5, 18, 6, 0.1], [-4.5, 9.2, 0.16, 8.8], [7.5, 9.2, 0.16, 8.8], [-3.8, 13.6, 0.87, 1.45], [-2.81, 0.5, 1.71, 0.12], [4.31, 0.5, 3.21, 0.12], [-0.74, 0.47, 0.15], [0.74, 0.47, 0.15]],   // the arches' piers and the coral on them, the settee, the statue, the bust and the model, the case of eggs, the bench, the rope before the great picture, the carving and panelling along the wall, begun where the round of the way in has run out into its, the easel, the frames either side of the door and its case
+  sickbay: [...[[-2.35, 4.6, 1.02, 1.12], [-0.92, 3.05, 0.42, 0.32], [1.42, 6.19, 0.46, 1.09], [-0.2, 6.62, 0.08, 0.63]].flatMap(([x, d, a, b]) => [[x, d, a, b - CLEAR], [x, d, a - CLEAR, b], ...[-1, 1].flatMap((s) => [-1, 1].map((q) => [x + s * a, d + q * b, 0]))]), [1.7, 2.25, 0.32, 0.98], [1.78, 4.1, 0.24, 0.66], [0.68, 6.95, 0.2, 0.28], [1.8, 4.98, 0.22, 0.14], [1.3, 0.56, 0.34, 0.08], [-1.35, 0.42, 0.28], [-2.45, 0.46, 0.1], [-3.23, 5.55, 0.28], [-1.5, 5.45, 0.24], [-5.2, 3.62, 0.6], { x: -5.2, d: 6.35, r: 0.62 }, { x: -3, d: 7.25, half: [5, 0.3], low: -1, high: 1 }, { x: -7.72, d: 4.6, half: [0.27, 2.9], low: -1, high: 1 }, [-2.42, 1.9, 0.1], { x: -6.65, d: 0.86, half: [0.69, -0.16], low: 1.2, high: 3 }, { x: -5.066, d: 0.873, half: [0.197, -0.26], turn: -0.1587, low: 1.2, high: 3 }, ...[3.7, 5.5].map((d) => ({ x: -6.22, d, r: 0.08, low: -1, high: 1 }))],  // the bed and its scanner, the trolley, the bay's bed and its curtain, their corners rounded; the trough, the instruments, the bay's locker and its curtain's other end, the sight chart, the mask, the handrail's foot, the screen, the hung bottles, the wheeled chair, the tank, the back wall's thickness, the dispensary, the stair's newel, the vault's low edge over the stair's head, the gallery's posts
   bathroom: [[4.4, 2, 3.2, 0.07], [-2.25, 2, 1, 0.08], [-2.4, 7.25, 0.135, 5.25], [7.4, 7.25, 0.135, 5.25], [2.5, 12.3, 5, 0.26], ...[1, 4].map((x) => [x, 4.9, 0.04, 0.9]), ...[-0.6, 5.6].flatMap((x) => [3.3, 5.6, 7.9, 10.2].map((d) => [x, d, 0.24])), [2.5, 8.72, 0.92, 0.14], [-0.03, 9.66, 0.38], [5.03, 9.66, 0.38], [0, 11.1, 0.03, 1.2], [5, 11.1, 0.03, 1.2], [2.4, 11.22, 1.08, 0.5], [-2.2, 4.45, 0.12, 0.62], [-2.32, 6.75, 0.13, 0.8], [-2.25, 9.05, 0.23, 0.8], [-1.6, 11.5, 0.62, 0.7], [-0.95, 11.75, 0.2, 0.25], [7.22, 4.15, 0.26, 0.3], [7.24, 4.87, 0.4, 0.4], [7.2, 6.75, 0.28, 0.84], [7.3, 9.05, 0.2, 0.8], [6.62, 11.42, 0.64], [-1.97, 2.36, 0.22, 0.36], [-1.7, 2.1, 0.06, 0.08], [3.1, 2.12, 0.78, 0.13], [4.35, 2.3, 0.32, 0.25], [6.92, 2.45, 0.35]],  // the walls' piers, the pool's rails, the columns, the swans, the newels and rails, the bath and its taps; the towels, bottles, bench, boiler and scuttle; the scales and fern, washstand, linen, shower; the throne and its paper, the hooks, the stool, the tree fern
   reconfiguration: RECONFIGURED,                                                            // the model of the ship, the roots, the bench, the cradle
   glass: [[0, 20, 0.87], [-1.88, 9.5, 0.34, 0.8], [1.92, 6.4, 0.36, 0.42]],                 // the fountain, the bench, the spyglass
@@ -1336,6 +1337,19 @@ export const FINDS = [
 ];
 
 const TUBE = [2 * CORRIDOR.radius, CORRIDOR.axis + CORRIDOR.radius];  // a corridor's opening: as wide as its round wall, as tall as its crown
+// From inside a room behind a sonic door all that is seen of the ship is what shows through that door:
+// never the console room, and the hall from four of the rooms alone. LATCH.within is the room the owner
+// is in, set by corridors.js as they walk; tardis.test.mjs draws every line of sight to hold this true.
+const SEES_HALL = ['sickbay', 'bathroom', 'reconfiguration', 'glass'];
+const walledOff = (zone) => Boolean(LATCH.within) && (zone === 'console' || (zone === 'hall' && !SEES_HALL.includes(LATCH.within)));
+// The room whose own floor the feet are on, at least INSIDE past the line of its open leaf and on no corridor's floor besides; or null.
+export const INSIDE = 0.4;
+export function roomAt(feet) {
+  if (!feet) return null;
+  const under = floorsAt(PLAN, feet.x, feet.z).filter(({ y }) => Math.abs(y - feet.y) <= PLAN.climb);
+  const id = under[0]?.shape.latch;
+  return CLOSETS[id] && under.every(({ shape }) => shape.latch === id) && inRoom(CLOSETS[id], feet.x, feet.z)[1] >= INSIDE ? id : null;
+}
 // Where two areas meet: the middle of the opening on its floor, how wide and tall it is, and
 // `facing` from the first area into the second. A zone is drawn when the owner can see into it
 // through a doorway from the zone they are in.
@@ -1343,10 +1357,10 @@ export const DOORWAYS = [
   // The hidden leaf's: the corridor is seen from the console room only while the leaf is out of
   // its place (floorplan.js seenFrom asks `seen`), and the console room from the corridor always:
   // the leaf is drawn from the room's side only.
-  { id: 'corridor', between: ['console', 'hall'], at: [0, PIT, -WALL], span: [2 * MOUTH.r, MOUTH.crown], facing: 0, seen: (from) => from !== 'console' || (LATCH.mouth ?? 0) > 0 },
+  { id: 'corridor', between: ['console', 'hall'], at: [0, PIT, -WALL], span: [2 * MOUTH.r, MOUTH.crown], facing: 0, seen: (from, to) => (from !== 'console' || (LATCH.mouth ?? 0) > 0) && !walledOff(to) },
   { id: 'well', between: ['console', 'under'], at: down((WELL.head + WELL.foot) / 2, (PIT + UNDER) / 2), span: [2 * (WELL.half + 0.25), 3.0], facing: STAIR + Math.PI },
-  { id: 'hall-west', between: ['hall', 'west'], at: [laid(-1.6, -16.4)[0], LEVEL, laid(-1.6, -16.4)[1]], span: TUBE, facing: Math.PI / 2 },
-  { id: 'hall-east', between: ['hall', 'east'], at: [laid(1.6, -16.4)[0], LEVEL, laid(1.6, -16.4)[1]], span: TUBE, facing: -Math.PI / 2 },
+  { id: 'hall-west', between: ['hall', 'west'], at: [laid(-1.6, -16.4)[0], LEVEL, laid(-1.6, -16.4)[1]], span: TUBE, facing: Math.PI / 2, seen: (_, to) => !walledOff(to) },
+  { id: 'hall-east', between: ['hall', 'east'], at: [laid(1.6, -16.4)[0], LEVEL, laid(1.6, -16.4)[1]], span: TUBE, facing: -Math.PI / 2, seen: (_, to) => !walledOff(to) },
   { id: 'west-loop', between: ['west', 'loopWest'], at: [laid(-14, -22.35)[0], LEVEL, laid(-14, -22.35)[1]], span: TUBE, facing: 0 },   // at the crossing's face, where the one ends and the other begins
   { id: 'east-loop', between: ['east', 'loopEast'], at: [laid(14, -22.35)[0], LEVEL, laid(14, -22.35)[1]], span: TUBE, facing: 0 },
   { id: 'loop-south-west', between: ['loopWest', 'south'], at: [laid(-1.4, -33.8)[0], LEVEL, laid(-1.4, -33.8)[1]], span: TUBE, facing: -Math.PI / 2 },

@@ -1,7 +1,7 @@
 // The star chart room's rolled charts, some twelve hundred of them, no two alike: plain rolls, rolls on
 // turned rollers with knobs of wood, ivory, ebony or brass, and cases of leather, lacquer and brass. Each
 // is put down as the box it just fits, and each point of the box works out where the eye's line meets the
-// thing itself: a true round at any distance, its edge smoothed by four lines of sight to the point.
+// thing itself: a true round at any distance, its edge smoothed by how near the line comes to missing it.
 import { THREE, std, canvasTex } from './kit.js';
 import { TAU, hash } from './starry.js';
 
@@ -48,23 +48,25 @@ ${table('hides', HIDES)}
 ${table('turnery', TURNED)}
 float bits(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float mist(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(bits(i), bits(i + vec2(1.0, 0.0)), f.x), mix(bits(i + vec2(0.0, 1.0)), bits(i + 1.0), f.x), f.y); }
-void drum(vec3 o, vec3 d, float r, float h0, float h1, float part, inout float t, inout vec3 n, inout float id) {
-  float te = ((d.z > 0.0 ? h0 : h1) - o.z) / (abs(d.z) < 1e-6 ? 1e-6 : d.z);
-  vec2 pe = o.xy + te * d.xy;
-  if (te > 0.0 && dot(pe, pe) <= r * r) { if (te < t) { t = te; n = vec3(0.0, 0.0, d.z > 0.0 ? -1.0 : 1.0); id = part; } return; }
-  float a = max(dot(d.xy, d.xy), 1e-12), b = dot(o.xy, d.xy), q = b * b - a * (dot(o.xy, o.xy) - r * r);
-  if (q <= 0.0) return;
-  float ts = (-b - sqrt(q)) / a, h = o.z + ts * d.z;
-  if (ts <= 0.0 || ts >= t || h < h0 || h > h1) return;
-  t = ts; n = vec3((o.xy + ts * d.xy) / r, 0.0); id = part + 0.5;
+// Each part the line may meet: where, facing which way, and how much of the point it covers, told from how near the
+// line comes to missing it. The nearest that covers half the point is what is seen.
+float point, reach, cover = 0.0;                    // how wide a point is a metre off, the length of the line's own measure, and what is covered
+void met(float at, float c, vec3 face, float part, inout float t, inout vec3 n, inout float id) {
+  if (at <= 0.0 || c <= 0.0) return;
+  if (c >= 0.5 ? at < t || cover < 0.5 : cover <= 0.0) { t = at; n = face; id = part; }
+  cover = max(cover, c);
 }
-void ball(vec3 o, vec3 d, float r, float at, float half_, float part, inout float t, inout vec3 n, inout float id) {
-  vec3 s = vec3(1.0 / r, 1.0 / r, 1.0 / half_), p = (o - vec3(0.0, 0.0, at)) * s, w = d * s;
-  float a = dot(w, w), b = dot(p, w), q = b * b - a * (dot(p, p) - 1.0);
-  if (q <= 0.0) return;
-  float ts = (-b - sqrt(q)) / a;
-  if (ts <= 0.0 || ts >= t) return;
-  t = ts; n = normalize((p + ts * w) * s); id = part;
+void drum(vec3 o, vec3 d, float r, float h0, float h1, float part, inout float t, inout vec3 n, inout float id) {
+  float a = max(dot(d.xy, d.xy), 1e-12), b = dot(o.xy, d.xy), root = sqrt(max(b * b - a * (dot(o.xy, o.xy) - r * r), 0.0)), t0 = (-b - root) / a;
+  float over = 1.0 / (abs(d.z) < 1e-6 ? 1e-6 : d.z), ta = (h0 - o.z) * over, tb = (h1 - o.z) * over, t1 = min(ta, tb), at = max(t0, t1);
+  float in_ = min((root - b) / a, max(ta, tb)) - at, slope = length(vec2(dFdx(in_), dFdy(in_))) + 1e-9;
+  float c = clamp(0.5 + min((r - abs(o.x * d.y - o.y * d.x) / sqrt(a)) / (point * at * reach), in_ / slope), 0.0, 1.0);
+  met(at, c, t1 > t0 ? vec3(0.0, 0.0, -sign(d.z)) : vec3(normalize(o.xy + at * d.xy), 0.0), t1 > t0 ? part : part + 0.5, t, n, id);
+}
+void ball(vec3 o, vec3 d, float r, float mid, float half_, float part, inout float t, inout vec3 n, inout float id) {
+  vec3 s = vec3(1.0 / r, 1.0 / r, 1.0 / half_), p = (o - vec3(0.0, 0.0, mid)) * s, w = d * s;
+  float a = dot(w, w), b = dot(p, w), away = dot(p, p) - b * b / a, at = (-b - sqrt(max(a * (1.0 - away), 0.0))) / a;
+  met(at, clamp(0.5 + (1.0 - sqrt(max(away, 0.0))) * min(r, half_) / (point * at * reach), 0.0, 1.0), normalize((p + at * w) * s), part, t, n, id);
 }
 void meet(vec3 o, vec3 d, float R, float L, float kind, float seed, inout float t, inout vec3 n, inout float id) {
   drum(o, d, R, 0.0, L, 0.0, t, n, id);
@@ -91,38 +93,21 @@ const PAINT = `
   {
     vec3 eyeAt = (toRoom * vec4(cameraPosition, 1.0)).xyz, W = normalize(vRollB.xyz);
     vec3 X = normalize(cross(W, vec3(0.02, 1.0, 0.03))), Y = cross(W, X);
-    float R = vRollA.w, L = vRollB.w, kind = floor(vRollC.x + 0.5), sheet = floor(vRollC.y + 0.5), seed = vRollC.z, tied = floor(vRollC.w + 0.5);
+    float R = vRollA.w, L = vRollB.w, kind = ONLY, sheet = floor(vRollC.y + 0.5), seed = vRollC.z, tied = floor(vRollC.w + 0.5);
     // Pressed a little flat by its own years, and sunk on what it lies on.
     float flatter = kind < 0.5 ? 1.0 + 0.2 * fract(seed * 7.31) : 1.0;
     mat3 M = mat3(X, Y, W);
-    vec3 o = (eyeAt - vRollA.xyz) * M, look = vBox - eyeAt, gx = dFdx(vBox), gy = dFdy(vBox), n = vec3(0.0), nn, d, dd;
-    float point = length(dFdx(normalize(look)));
+    vec3 o = (eyeAt - vRollA.xyz) * M, look = vBox - eyeAt, n = vec3(0.0), d;
+    point = length(dFdx(normalize(look)));
     // Behind the boards about its hole: nothing to be seen.
     if (vRollE.w > 0.0 && vBox.x < ${g3(FRONT)} && eyeAt.x > ${g3(FRONT)}) {
       vec3 c = mix(eyeAt, vBox, (eyeAt.x - ${g3(FRONT)}) / (eyeAt.x - vBox.x));
       if (-c.z - ${g3(FACE.from)} < vRollE.x - ${g3(LIP)} || -c.z - ${g3(FACE.from)} > vRollE.y + ${g3(LIP)} || c.y < vRollE.z - ${g3(LIP)} || c.y > vRollE.w + ${g3(LIP)}) { GONE }
     }
     o.y = (o.y - (R - R / flatter)) * flatter;
-    float t = 1e9, id = -1.0, cover = 0.0;
-    d = look * M; d.y *= flatter;
-    // Past the round it could fill at most: nothing there either.
-    float round_ = R * (kind > 1.5 ? 1.13 : 1.0) + point * length(look) * 1.5 + 0.0005, spare = kind < 0.5 ? 0.002 : R * 2.7 + 0.012;
-    drum(o, d, round_, -spare, L + spare, 0.0, t, n, id);
-    if (id < -0.5) { GONE }
-    t = 1e9; id = -1.0;
+    float t = 1e9, id = -1.0;
+    d = look * M; d.y *= flatter; reach = length(d);
     meet(o, d, R, L, kind, seed, t, n, id);
-    // Well inside the paper's own round there is no edge to smooth.
-    vec3 q0 = o + t * d, w0 = normalize(d);
-    float speck = 0.6 * point * t * length(d), into = -dot(n, w0), off = speck / max(into, 0.02), across = dot(n.xy, normalize(d.xy + 1e-7));
-    bool sure = into > 0.05 && ((id == 0.0 && length(q0.xy) < R - off) || (id == 0.5 && R * (1.0 - sqrt(max(1.0 - across * across, 0.0))) > speck && q0.z > off && q0.z < L - off));
-    if (sure) cover = 1.0;
-    else for (int k = 0; k < 4; k++) {
-      vec2 q = k == 0 ? vec2(-0.125, -0.375) : k == 1 ? vec2(0.375, -0.125) : k == 2 ? vec2(0.125, 0.375) : vec2(-0.375, 0.125);
-      dd = (look + gx * q.x + gy * q.y) * M; dd.y *= flatter;
-      float tt = 1e9, ii = -1.0; nn = vec3(0.0);
-      meet(o, dd, R, L, kind, seed, tt, nn, ii);
-      if (ii > -0.5) { cover += 0.25; if (id < -0.5) { t = tt; n = nn; id = ii; d = dd; } }
-    }
     if (cover < EDGE) { GONE }
     diffuseColor.a = cover;
     vec3 p = o + t * d;
@@ -248,7 +233,11 @@ const PAINT = `
         tone = mix(tone, vec3(0.82, 0.56, 0.22), gold); rollMetal = gold * 0.65; rollRough = mix(rollRough, 0.28, gold);
       }
       if (id > 3.25) tone *= 0.42 + 0.58 * smoothstep(1.0, 0.05, p.y / R);
-    } else if (id < 4.75) { tone = vec3(0.86, 0.6, 0.27) * (0.5 + 0.7 * grime); rollMetal = 0.8; rollRough = 0.22; }
+    } else if (id < 4.75) {
+      // A rim of brass; thinner than a point it is only so much of one, or it breaks up into dots.
+      float wide = clamp((id < 4.25 ? 0.05 * R : 0.009) / (px * 1.6), 0.0, 1.0);
+      tone = vec3(0.86, 0.6, 0.27) * (0.5 + 0.7 * grime) * (0.3 + 0.7 * wide); rollMetal = 0.8; rollRough = 0.22;
+    }
     else {
       tone = kind > 3.5 ? hides[int(sheet)] * 0.9 : vec3(0.84, 0.58, 0.26) * (0.55 + 0.6 * grime); rollMetal = kind > 3.5 ? 0.0 : 0.8; rollRough = 0.16;
       float ring = abs(rr - 0.62); if (kind < 3.5) tone *= 1.0 - 0.5 * (1.0 - smoothstep(0.02, 0.04 + px / R, ring));
@@ -291,9 +280,9 @@ const TURNED_TO = `  float shown = 1.0;
   if (shown <= 0.0) transformed = vec3(0.0);
 `;
 // The material they are all drawn in; `light` is the room's own.
-export function rolledPaper(light, plain) {
+export function rolledPaper(light, plain, shared = null) {
   const m = std('#FFFFFF', { rough: 0.78, flat: false, emissive: '#0A0603' });
-  m.map = papers();
+  m.map = shared ?? papers();
   light(m);
   const was = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (shader, renderer) => {
@@ -301,20 +290,22 @@ export function rolledPaper(light, plain) {
     // The room lights what is seen at vInRoom: here that is the point met, not the box's.
     shader.vertexShader = 'attribute vec4 rollA;\nattribute vec4 rollB;\nattribute vec4 rollC;\nattribute vec3 rollD;\nattribute vec4 rollE;\nvarying vec4 vRollE;\nvarying vec4 vRollA;\nvarying vec4 vRollB;\nvarying vec4 vRollC;\nvarying vec3 vRollD;\nvarying vec4 vDeep;\n'
       + shader.vertexShader.replace(/\bvInRoom\b/g, 'vBox').replace('#include <begin_vertex>', '#include <begin_vertex>\n' + TURNED_TO + '  vRollA = rollA; vRollB = rollB; vRollC = rollC; vRollD = rollD; vRollE = rollE;\n  vDeep = vec4(projectionMatrix[0][2], projectionMatrix[1][2], projectionMatrix[2][2], projectionMatrix[3][2]);');
-    shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vInRoom;', '// Leaves a point of the box where the roll is not: no part of it covered, and nothing further worked out.\n#define GONE ' + (plain ? 'discard;' : 'gl_FragColor = vec4(0.0); gl_FragDepth = 1.0; return;') + '\nvarying vec3 vBox;\nvec3 rollAt;\nvarying vec4 vRollE;\nvarying vec4 vRollA;\nvarying vec4 vRollB;\nvarying vec4 vRollC;\nvarying vec3 vRollD;\nvarying vec4 vDeep;\n#define EDGE ' + (plain ? '0.45' : '0.2') + '\n').replace(/\bvInRoom\b/g, 'rollAt')
+    shader.fragmentShader = shader.fragmentShader.replace('varying vec3 vInRoom;', '// Leaves a point of the box where the roll is not: no part of it covered, and nothing further worked out.\n#define GONE ' + (plain ? 'discard;' : 'gl_FragColor = vec4(0.0); gl_FragDepth = 1.0; return;') + '\nvarying vec3 vBox;\nvec3 rollAt;\nvarying vec4 vRollE;\nvarying vec4 vRollA;\nvarying vec4 vRollB;\nvarying vec4 vRollC;\nvarying vec3 vRollD;\nvarying vec4 vDeep;\n#define ONLY ' + (shared ? '0.0' : 'floor(vRollC.x + 0.5)') + '\n#define EDGE ' + (plain ? '0.45' : '0.2') + '\n').replace(/\bvInRoom\b/g, 'rollAt')
       .replace('void main() {', MEET + '\nvoid main() {')
+      // In its hole a roll has the wall's own lamps, the sun of the model and the lamp of this wall: the rest are too far off to tell.
       .replace('wallFind(rollAt, n);', 'if (vRollE.w > 0.0) wallHeld(rollAt, n, vRollE); else wallFind(rollAt, n);')
       .replace('#include <map_fragment>', PAINT)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  roughnessFactor = rollRough; metalnessFactor = rollMetal;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(mat3(viewMatrix) * (transpose(mat3(toRoom)) * rollN));');
   };
-  m.customProgramCacheKey = () => 'starcharts-rolls ' + (plain ? 'plain ' : '') + key;
+  m.customProgramCacheKey = () => 'starcharts-rolls ' + (shared ? 'simple ' : '') + (plain ? 'plain ' : '') + key;
   if (!plain) {
     // Each edge covers as much of its point as it does; what is under keeps its own opacity.
     Object.assign(m, { alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   }
   m.side = THREE.DoubleSide;                       // done() leaves every marker in, and the turned faces are wound either way
   m.userData.charts = [];
+  if (!shared) m.userData.simple = rolledPaper(light, plain, m.map);       // for the plain rolls, seven in ten: a shader that knows of nothing else
   return m;
 }
 
@@ -346,20 +337,24 @@ export function chart(place, own, r, long, k, at, turn, { near = false, ribbon =
 }
 // The markers read back, and every roll's box laid down.
 export function wound(room, mesh) {
-  const { charts } = mesh.material.userData, p = mesh.geometry.attributes.position.array, uv = mesh.geometry.attributes.uv.array;
+  const { charts, simple } = mesh.material.userData, p = mesh.geometry.attributes.position.array, uv = mesh.geometry.attributes.uv.array;
   for (let i = 0; i < uv.length / 2; i += 3) {
     const c = charts[Math.round(uv[i * 2])], v = (k) => new THREE.Vector3(...p.slice((i + k) * 3, (i + k) * 3 + 3));
     c.a = v(0); c.way = v(1).sub(c.a).normalize();
   }
   mesh.removeFromParent();
   mesh.geometry.dispose();
+  laidDown(room, simple, charts.filter((c) => c.kind === 0));
+  laidDown(room, mesh.material, charts.filter((c) => c.kind !== 0));
+}
+function laidDown(room, material, charts) {
   const F = [[[-1, -1, 0], [-1, 1, 0], [1, 1, 0], [1, -1, 0]], [[1, 1, 0], [1, 1, 1], [1, -1, 1], [1, -1, 0]], [[-1, 1, 0], [-1, 1, 1], [1, 1, 1], [1, 1, 0]]], N = [[0, 0, -1], [1, 0, 0], [0, 1, 0]];
   const box = new THREE.BufferGeometry();
   box.setAttribute('position', new THREE.Float32BufferAttribute(F.flatMap((q) => [0, 1, 2, 0, 2, 3].flatMap((j) => q[j])), 3));
   box.setAttribute('normal', new THREE.Float32BufferAttribute(N.flatMap((n) => Array(6).fill(n).flat()), 3));
   box.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(36), 2));
   const n = charts.length, A = new Float32Array(n * 4), Bs = new Float32Array(n * 4), Cs = new Float32Array(n * 4), D = new Float32Array(n * 3), E = new Float32Array(n * 4);
-  const inst = new THREE.InstancedMesh(box, mesh.material, n), M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), up = new THREE.Vector3(0.02, 1, 0.03);
+  const inst = new THREE.InstancedMesh(box, material, n), M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), up = new THREE.Vector3(0.02, 1, 0.03);
   charts.forEach((c, k) => {
     const wide = c.r * (c.kind > 1 ? 1.13 : 1.01), over = c.kind === 0 ? 0.0005 : c.kind === 1 ? c.r * 2.6 : c.kind === 2 ? 0.009 : c.r * 0.8 + 0.01;
     Z.copy(c.way); X.crossVectors(Z, up).normalize(); Y.crossVectors(Z, X);
