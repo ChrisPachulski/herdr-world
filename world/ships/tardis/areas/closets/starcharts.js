@@ -11,6 +11,7 @@ import { shelves, stock } from '../../books.js';
 import { INK, PALE, carded, chest, drawer, fine, flat, held, ladder, moulded, rim, ringed, starry, touch, track, written, ATLAS } from './starcharts-parts.js';
 import { LAMPS as WALLED, WALL, chartWall, edged, finished } from './starcharts-wall.js';
 import { CASE, glazedCase } from './starcharts-case.js';
+import { laneAlong, laneUp, starCarpet } from './starcharts-rug.js';
 import { shineOn } from '../../self.js';
 
 const X0 = -2, X1 = 10, F = -FRONT, B = -10;           // the walls: left, right, the door's and the far one
@@ -18,6 +19,7 @@ const SPRING = 5.36, CROWN = 7;                        // where the vault leaves
 const DECK = 2.8, EDGE = { x: 8.1, d: 2.4 };           // the gallery's floor, along the right wall and over the door
 const STAIR = { x: 4.5, going: 0.225, rise: 0.175, n: 16, d: 8.5 };   // its first riser, its treads, and its near side
 const TABLE = [4, -5.3], TOP = 0.865, WIDE = 1.15;     // the chart table: its middle, its height, half its width
+const SWEEP = 0.035, WAVE = 0.07;                      // how many times a second the light goes round the table, and out over it
 const HUNG = 4.6;                                      // the middle of the model over it
 const MAP = { x: 1.5, y: 2.98, w: 4.2, h: 3.82, r: 1.5 };
 const GLOBE = [1.7, -3.35];
@@ -402,15 +404,16 @@ function arm(w, h, thick = 0.05) {
   return new THREE.ExtrudeGeometry(shape0, { depth: thick, bevelEnabled: false }).translate(0, 0, -thick / 2);
 }
 // The gallery: boards on joists, a carved edge with a gilt bead, bronze posts under it.
-function deck({ pile, f, own }) {
+function deck(at) {
+  const { pile, f, own } = at;
   const wide = X1 - EDGE.x, deepF = EDGE.d - FRONT;
   pile.put(f.walnut, flat(wide, F - B).rotateX(-Math.PI / 2), [(X1 + EDGE.x) / 2, DECK, (F + B) / 2]);
   pile.put(f.walnut, flat(deepF, EDGE.x - X0).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2), [(X0 + EDGE.x) / 2, DECK, F - deepF / 2]);
   pile.put(f.dark, flat(wide, F - B).rotateX(Math.PI / 2), [(X1 + EDGE.x) / 2, DECK - 0.1, (F + B) / 2]);
   pile.put(f.dark, flat(deepF, EDGE.x - X0).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), [(X0 + EDGE.x) / 2, DECK - 0.1, F - deepF / 2]);
   // The runner along it.
-  pile.put(own.cloth, flat(0.8, 7.9).rotateX(-Math.PI / 2), [8.86, DECK + 0.006, -5.5]);
-  pile.put(own.cloth, flat(0.8, 9.9).rotateX(-Math.PI / 2), [3.95, DECK + 0.006, -1.62], [0, Math.PI / 2, 0]);
+  laneAlong(at, [8.86, DECK + 0.001, -5.32], 8.2);
+  laneAlong(at, [3.7, DECK + 0.001, -1.62], 9.3, Math.PI / 2, 0.37);
   for (let k = 0; k < 11; k += 1) pile.put(f.walnut, slab(0.07, deepF, 0.09, 0.012), [X0 + 0.5 + k * 0.92, DECK - 0.09, F - deepF / 2], [Math.PI / 2, 0, 0], 1, '#A8968A');
   for (let k = 0; k < 7; k += 1) pile.put(f.walnut, slab(wide, 0.07, 0.09, 0.012, 1, true), [(X1 + EDGE.x) / 2, DECK - 0.09, -2.9 - k * 0.93], [Math.PI / 2, 0, 0], 1, '#A8968A');
   const edge = (place, long) => {
@@ -484,16 +487,12 @@ function stair(at) {
   const side = pile.on([0, 0, -(d + 0.06)]);
   for (let k = 0; k < n; k += 1) {
     const x = x0 + (k + 0.5) * going, y = (k + 1) * rise;
-    if (k < n - 1) {
-      pile.put(f.walnut, board(going + 0.035, wide, 0.035, 0.01), [x - 0.012, y, z], [0, 0, 0], 1, PALE[k % 4]);
-      pile.put(own.cloth, flat(going, 0.72).rotateX(-Math.PI / 2), [x, y + 0.004, z]);
-    }
+    pile.put(f.walnut, board(going + 0.035, wide, 0.035, 0.01), [x - 0.012, y, z], [0, 0, 0], 1, PALE[k % 4]);   // the last of them level with the gallery
     pile.put(f.walnut, slab(wide, rise, 0.012, 0.002, 1, true), [x - going / 2 + 0.01, y - rise / 2, z], [0, -Math.PI / 2, 0], 1, '#A8948A');
-    pile.put(own.cloth, flat(0.72, rise), [x - going / 2 - 0.0035, y - rise / 2 - 0.01, z], [0, -Math.PI / 2, 0]);
-    pile.put(f.brass, bar([x - going / 2 - 0.012, y - rise + 0.012, z - 0.4], [x - going / 2 - 0.012, y - rise + 0.012, z + 0.4], 0.006, 3));
     if (k < n - 1) pile.put(f.brass, slab(wide, 0.02, 0.004, 0.001, 1, true), [x - going / 2 - 0.0295, y - 0.018, z], [0, -Math.PI / 2, 0]);
     side.put(f.dark, slab(going + 0.002, y - 0.03, 0.03, 0.001), [x, (y - 0.03) / 2, 0]);
   }
+  laneUp(at, STAIR, z);
   // Its drawers, two steps wide, each column a drawer taller than the last.
   const open = { '4,2': 0.2, '6,1': 0.27, '7,4': 0.16 };
   for (let c = 0; c < n / 2; c += 1) {
@@ -1019,16 +1018,9 @@ function lookout(at) {
 function table(at) {
   const { pile, f, own, soft, room, light, plain, idles } = at;
   const c = pile.on([TABLE[0], 0, TABLE[1]]);
-  const rug = std('#FFFFFF', { rough: 0.95, flat: false, emissive: '#020308' });
-  rug.map = canvasTex(860, 860, carpet);
-  rug.bumpMap = rug.map; rug.bumpScale = 0.9;
-  light(rug);
-  c.put(rug, new THREE.CircleGeometry(2.05, 48).rotateX(-Math.PI / 2), [0, FLOOR_UP + 0.007, 0]);
-  c.put(own.paper, turned([[2.065, 0], [2.04, 0.012]], 48), [0, FLOOR_UP, 0], [0, 0, 0], 1, '#7A5A30');
-  soft.put(TABLE[0], TABLE[1], 3.1, 3.1);
-  soft.put(TABLE[0], TABLE[1], 1.9, 1.9);
   // The rim, moulded and banded with brass, its apron hung with small drawers, the baluster and six feet.
-  const G = 0.985;
+  const G = 0.985, time = { value: 0 };
+  starCarpet(at, TABLE, { time, round: SWEEP, out: WAVE, glass: G });
   c.put(f.walnut, turned([[1.05, TOP - 0.15], [1.06, TOP - 0.075], [1.12, TOP - 0.06], [WIDE, TOP - 0.03], [WIDE - 0.02, TOP], [G + 0.03, TOP + 0.006]], 66), [0, 0, 0], [0, 0, 0], 1, '#F4E0D0');
   c.put(f.brass, turned([[G + 0.036, TOP + 0.004], [G + 0.016, TOP + 0.016], [G - 0.004, TOP + 0.002]], 66));
   c.put(own.gilt, turned([[1.066, TOP - 0.15], [1.054, TOP - 0.138]], 60));
@@ -1044,10 +1036,9 @@ function table(at) {
   // The chart, lit from under its glass, a sweep going round it.
   const chart0 = basic('#FFFFFF');
   chart0.map = canvasTex(1024, 1024, (pen, w) => litChart(pen, w));
-  const time = { value: 0 };
   chart0.onBeforeCompile = (shader) => {
     shader.uniforms.time = time;
-    shader.fragmentShader = 'uniform float time;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  vec2 at = vMapUv - 0.5;\n  float turn = fract(atan(at.y, at.x) / 6.28318 + time * 0.035);\n  float r = length(at) * 2.0;\n  float sweep = pow(turn, 12.0) * smoothstep(1.0, 0.965, turn) * smoothstep(1.0, 0.9, r) * smoothstep(0.05, 0.2, r);\n  float wave = exp(-pow((r - fract(time * 0.07) * 1.2) * 22.0, 2.0)) * 0.35;\n  diffuseColor.rgb *= 0.8 + 1.1 * sweep + wave;\n  diffuseColor.rgb += vec3(0.02, 0.11, 0.14) * sweep;');
+    shader.fragmentShader = 'uniform float time;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  vec2 at = vMapUv - 0.5;\n  float turn = fract(atan(at.y, at.x) / 6.28318 + time * ' + SWEEP + ');\n  float r = length(at) * 2.0;\n  float sweep = pow(turn, 12.0) * smoothstep(1.0, 0.965, turn) * smoothstep(1.0, 0.9, r) * smoothstep(0.05, 0.2, r);\n  float wave = exp(-pow((r - fract(time * ' + WAVE + ') * 1.2) * 22.0, 2.0)) * 0.35;\n  diffuseColor.rgb *= 0.8 + 1.1 * sweep + wave;\n  diffuseColor.rgb += vec3(0.02, 0.11, 0.14) * sweep;');
   };
   chart0.customProgramCacheKey = () => 'starcharts-chart';
   c.put(chart0, new THREE.CircleGeometry(G, 64).rotateX(-Math.PI / 2), [0, TOP, 0]);
@@ -1328,7 +1319,7 @@ function oldWorld(pen, w, h) {
   for (let k = 1; k < 8; k += 1) { pen.beginPath(); pen.moveTo(0, (k / 8) * h); pen.lineTo(w, (k / 8) * h); pen.stroke(); }
 }
 
-// The runner on the stair and the gallery: night blue between borders of gold, a star down its middle.
+// The cushions' cloth: night blue between borders of gold, a star down its middle.
 function runner(pen, w, h) {
   pen.fillStyle = '#14234E'; pen.fillRect(0, 0, w, h);
   for (const s of [0, 1]) { const at = (x, wide) => (s ? w / 2 + x : w / 2 - x - wide); pen.fillStyle = '#5E1E1C'; pen.fillRect(at(0.36 * w, 0.14 * w), 0, 0.14 * w, h); pen.fillStyle = '#C89A50'; pen.fillRect(at(0.35 * w, 4), 0, 4, h); pen.fillRect(at(0.455 * w, 3), 0, 3, h); for (let k = 0; k < 8; k += 1) pen.fillRect(at(0.4 * w, 7), k * 32 + 12, 7, 7); }
@@ -1557,23 +1548,6 @@ function scroll(pen, w, h, which) {
   const lines = ['Stella quæque suam lvcem scribit, et qvi legit', 'novit vnde venerit et qvando moritvra sit.', 'In linea nigra latet qvod abest: ferrvm,', 'calx, natrivm, et ignotvm qvoddam metallvm', 'Gallifreiæ solivs, semel tantvm visvm.', 'Colores vetervm solivm ad rvbrvm cadvnt,', 'ivniorvm ad cærvlevm; nostræ navis nvllvs.', 'Mensvræ svmptæ per annos nongentos.'];
   for (let k = 0; k < 8; k += 1) pen.fillText(lines[(k + which * 3) % 8], x, h * (which ? 0.815 : 0.775) + k * 14.5);
   pen.globalAlpha = 1;
-}
-
-// The rug: rings of figures in gold and ivory on night blue, a border of stars.
-function carpet(pen, w) {
-  const c = w / 2;
-  pen.fillStyle = '#0E1836'; pen.fillRect(0, 0, w, w);
-  const band = (r0, r1, tone) => { pen.fillStyle = tone; pen.beginPath(); pen.arc(c, c, c * r1, 0, TAU); pen.arc(c, c, c * r0, 0, TAU, true); pen.fill(); };
-  band(0.93, 1, '#6A2A24'); band(0.8, 0.93, '#1C3A66'); band(0.55, 0.8, '#101E48'); band(0, 0.55, '#5A2420');
-  pen.strokeStyle = '#D0A45C';
-  rings(pen, c, c, [[c * 0.985, 5], [c * 0.93, 4], [c * 0.8, 4], [c * 0.55, 4], [c * 0.53, 1.5], [c * 0.82, 1.5]]);
-  pen.fillStyle = '#D8B878';
-  for (let k = 0; k < 40; k += 1) { const a = (k / 40) * TAU; if (k % 2) star(pen, c + Math.sin(a) * c * 0.865, c - Math.cos(a) * c * 0.865, 19, 8, a); else { pen.beginPath(); pen.arc(c + Math.sin(a) * c * 0.865, c - Math.cos(a) * c * 0.865, 7, 0, TAU); pen.fill(); } }
-  for (let k = 0; k < 90; k += 1) { const a = (k / 90) * TAU; pen.fillRect(c + Math.sin(a) * c * 0.957 - 3, c - Math.cos(a) * c * 0.957 - 3, 6, 6); }
-  ['fish', 'swan', 'crab', 'eagle', 'hare', 'scorpion', 'whale', 'lion', 'ship', 'bull'].forEach((name, k) => { const a = (k / 10) * TAU; engrave(pen, name, c + Math.sin(a) * c * 0.675, c - Math.cos(a) * c * 0.675, c * 0.115, { turn: a, ink: '#E0B868', gold: '#F4E4BC', wash: 'rgba(224,184,104,0.2)', hatch: 0.4, fine: 1.6 }); });
-  // The weave, and years of feet.
-  for (let k = 0; k < w; k += 3) { pen.fillStyle = k % 2 ? 'rgba(0,0,0,0.16)' : 'rgba(255,240,210,0.05)'; pen.fillRect(0, k, w, 1.5); pen.fillRect(k, 0, 1, w); }
-  for (let k = 0; k < 60; k += 1) { const a = hash(k) * TAU, r = (0.6 + hash(k * 3) * 0.4) * c, q = 30 + hash(k * 7) * 90, x = c + Math.sin(a) * r, y = c - Math.cos(a) * r, g = pen.createRadialGradient(x, y, 0, x, y, q); g.addColorStop(0, k % 2 ? 'rgba(190,170,140,0.1)' : 'rgba(6,4,8,0.2)'); g.addColorStop(1, 'rgba(0,0,0,0)'); pen.fillStyle = g; pen.fillRect(x - q, y - q, q * 2, q * 2); }
 }
 
 // The lit chart: a deep blue-green glass with everything on it in light, twenty-seven worlds hung in
