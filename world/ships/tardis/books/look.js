@@ -94,7 +94,7 @@ export function lookOf(n, salt = REPAINTED[n] ?? 0) {
     a, b, foil, metal, pale,
     bands: bound === 'bands' ? 4 + Math.floor(u(24) * 2.6) : bound === 'half' ? 3 + Math.floor(u(24) * 3) : bound === 'limp' ? 3 : 0,
     rule: Math.floor(u(25) * 8),
-    tool: Math.floor(u(26) * TOOLS),
+    tool: (Math.floor(u(26) * TOOLS) + (set ? set.k * 13 : 0)) % TOOLS,      // each volume of a set is stamped with a device of its own
     fresh: 0.35 + 0.65 * (set ? 0.5 * u(27) + 0.5 * mine(27) : mine(27)),
     faded: mine(28) ** 2,
     seed: mine(29),
@@ -107,10 +107,10 @@ export function lookOf(n, salt = REPAINTED[n] ?? 0) {
 export const TOOLS = 80;                              // the ornaments on the sheet (press.js)
 
 // What makes two books look alike to someone at the shelf, in steps as coarse as an eye's: how it is
-// bound, its colours, its size, its bands, rules and tool, and in a set the volume.
+// bound, its colours, its size, its bands, rules and tool. The number on a set's volume does not count.
 export function lookKey(one) {
   const step = (c) => c.map((v) => Math.round(v / 18)).join('.');
-  return [one.bound, step(one.a), step(one.b), step(one.foil), Math.round(one.w * 500), Math.round(one.h * 250), one.bands, one.rule, one.tool, one.set ? one.set.k : ''].join('|');
+  return [one.bound, step(one.a), step(one.b), step(one.foil), Math.round(one.w * 500), Math.round(one.h * 250), one.bands, one.rule, one.tool].join('|');
 }
 
 ///////////////
@@ -199,7 +199,7 @@ export function backOf(one, own = nameOf(one.n)) {
   const say = (text) => (caps ? text.toUpperCase().replace('É', 'É') : text);
   const title = say(own.title);
   const author = u(2) < 0.72 || bound === 'paper' || bound === 'jacket' ? own.author : '';
-  const volume = own.volume ?? '';
+  const volume = !own.volume ? '' : w < 0.03 || u(11) < 0.3 ? String(one.set.k + 1) : own.volume;      // a narrow back has no room for VIII
   const part = own.part ? (u(3) < 0.5 ? own.part.toUpperCase() : own.part) : '';
   if (bound === 'bands' || bound === 'half' || bound === 'flat') {
     const face = pick([0, 0, 1, 4, 4], u(4));
@@ -255,7 +255,8 @@ export function backOf(one, own = nameOf(one.n)) {
     if (part) boxed(out, part, 6, w / 2, h * 0.4, w - 0.012, 0.012, 0.005, 2, 0, 1.1, 0.0018);
   } else if (bound === 'odd') {
     const face = pick([3, 4, 7], u(4));
-    along(out, title + (volume ? ' ' + volume : ''), face, w / 2, h * 0.5, h * 0.46, w * 0.6, 0.0125, u(5) < 0.8 ? 1 : 2, 0, 0.08);
+    along(out, title, face, w / 2, h * (volume ? 0.57 : 0.5), h * (volume ? 0.36 : 0.46), w * 0.6, 0.0125, u(5) < 0.8 ? 1 : 2, 0, 0.08);
+    if (volume) boxed(out, volume, face, w / 2, h * 0.32, w * 0.8, h * 0.09, 0.018, 0);
   } else {
     // Cloth, paper and jackets: across a wide back at its head, or down a narrow one.
     const face = pick(bound === 'cloth' ? [0, 1, 4, 3, 2, 4] : [3, 7, 3, 0, 4, 7, 6], u(4));
@@ -273,13 +274,16 @@ export function backOf(one, own = nameOf(one.n)) {
     } else {
       const down = u(8) < 0.82 ? 1 : 2;
       second = [1, 1];                                // no device: the words run down where it would stand
-      const share = author ? 0.56 : 0.74;
-      const top = h - 0.018 - (volume ? 0.012 : 0);
+      const share = author || volume ? 0.56 : 0.74;
+      const top = h - 0.018;
       const long = h * share;
       along(out, title, face, w / 2, top - long / 2, long, w * 0.72, 0.0135, down, 0);
       if (block < 0.4) label = [top - long - 0.006, h - 0.008];
-      if (author) along(out, u(9) < 0.6 ? names : author, second2, w / 2, 0.026 + (h * 0.24) / 2, h * 0.22, w * 0.46, 0.0075, down, 0);
-      if (volume) boxed(out, volume, face, w / 2, h - 0.013, w - 0.003, 0.009, 0.008, 0);
+      if (volume) {
+        const at = top - long - 0.018, under = at - 0.012;      // its number large, and what it covers clear below that
+        boxed(out, volume, face, w / 2, at, w * 0.84, 0.02, 0.017, 0);
+        if (under > 0.04) along(out, part, second2, w / 2, (under + 0.019) / 2, under - 0.019, w * 0.46, 0.0075, down, 0);
+      } else if (author) along(out, u(9) < 0.6 ? names : author, second2, w / 2, 0.026 + (h * 0.24) / 2, h * 0.22, w * 0.46, 0.0075, down, 0);
     }
     if (own.foot && w > 0.017 && u(10) < 0.7) boxed(out, own.foot, second2, w / 2, 0.0135, w - 0.004, 0.0075, 0.0044, 0, 0.02, 1.05, 0.0017);
   }
