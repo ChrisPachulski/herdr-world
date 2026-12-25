@@ -1,21 +1,40 @@
 // Setting the corridors' pieces (shapes.js) in a zone: each kind drawn once with a copy wherever it stands,
-// those near the feet modelled in full and those further off more simply (near()), and what is built in place, the corners, the faces round doors and mouths, joined into one mesh to a finish.
+// those near the feet modelled in full and those further off more simply, those round a corner not at all
+// (near(), sight.js), and what is built in place, the corners, the faces round doors and mouths, joined into
+// one mesh to a finish for each stretch of some metres.
 import { THREE } from '../../../../../storyboard/rig.js';
 import { M } from './shapes.js';
+import { TURNING } from './light.js';
 
 const FINISH = (name) => (/^(deck|sill)/.test(name) ? 'deck' : /^coral/.test(name) ? 'coral' : 'metal');
 const NEEDS = [['lampA', 4], ['lampB', 4], ['tint', 4], ['lane', 4], ['fit', 1]];
+const TURN = ['turn', 2];                              // when a copy began to change, and whether this drawing of it is coming (1) or going (-1)
 const DARK = [0, 0, 0, 0];
-export const REACH = 5.5;                             // how near a piece must stand to be drawn in full, in metres
-const STEP = 0.8;                                     // how far the feet go before it is asked again
+export const REACH = 4;                               // how near a piece must stand to be drawn in full, in metres
+const SLACK = 0.5;                                    // and how much further off again before it is not
+const STEP = 0.5;                                     // how far the feet go before it is asked again
+const STRETCH = 7;                                    // metres to a stretch of what is built in place
+const [NEAR, FAR, NONE] = [0, 1, 2];                  // how a copy is drawn
 
-// 'made' the pieces by name, 'plainer' the same for far off, 'finish' their three materials, 'tintAt(x, z)' the corridor's own light at a place.
-export function layer(group, made, plainer, finish, tintAt) {
+// The corners of a box round some points, on the floor plan, and its middle.
+function footing(box) {
+  const { min, max } = box;
+  const points = [[(min.x + max.x) / 2, (min.z + max.z) / 2]];
+  const [nx, nz] = [max.x - min.x, max.z - min.z].map((d) => Math.max(1, Math.ceil(d / 0.7)));
+  for (let i = 0; i <= nx; i += 1) for (let j = 0; j <= nz; j += 1) points.push([min.x + ((max.x - min.x) * i) / nx, min.z + ((max.z - min.z) * j) / nz]);
+  return points;
+}
+
+// 'made' the pieces by name, 'plainer' the same for far off, 'finish' their three materials and the same for a
+// piece as it changes ('turning'), 'tintAt(x, z)' the corridor's own light at a place, 'eyes' gives sight.js's looks.
+export function layer(group, made, plainer, finish, tintAt, eyes) {
   const copies = new Map();
   const loose = new Map();
   const sets = [];
   let count = 0;
   let stood = null;
+  let turned = 0;                                     // when the last copy that is changing began to
+  const built = [];
   const light = (p, how) => {
     const c = tintAt(p.x, p.z);
     const k = how.bright ?? 1;
@@ -32,8 +51,13 @@ export function layer(group, made, plainer, finish, tintAt) {
     // A geometry of shapes.js's own kind built in place.
     add(geometry, matrix, how, kind = 'metal') {
       count += 1;
-      if (!loose.has(kind)) loose.set(kind, { position: [], normal: [], uv: [], ink: [], trait: [], pull: [], lampA: [], lampB: [], tint: [], lane: [], fit: [], index: [] });
-      const into = loose.get(kind);
+      geometry.computeBoundingBox();
+      const box = geometry.boundingBox.applyMatrix4(matrix);
+      const at = [(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2].map((v) => Math.round(v / STRETCH));
+      const key = `${kind}:${at}`;
+      if (!loose.has(key)) loose.set(key, { kind, points: [], position: [], normal: [], uv: [], ink: [], trait: [], pull: [], lampA: [], lampB: [], tint: [], lane: [], fit: [], index: [] });
+      const into = loose.get(key);
+      into.points.push(...footing(box));
       const base = into.position.length / 3;
       const { position, normal, uv, ink, trait } = geometry.attributes;
       const turn = new THREE.Matrix3().getNormalMatrix(matrix);
@@ -62,54 +86,99 @@ export function layer(group, made, plainer, finish, tintAt) {
       geometry.dispose();
     },
     done() {
+      const look = eyes();
       for (const [name, set] of copies) {
-        const drawn = [made, plainer].map((all, far) => {
+        // Each kind drawn four ways: in full, more simply, and each of those again for the copies that are changing from one to the other.
+        const drawn = [[made, ''], [plainer, '-far'], [made, '-in'], [plainer, '-out']].map(([all, tag], k) => {
           const whole = all[name];
           const geometry = new THREE.BufferGeometry();
           for (const [key, attribute] of Object.entries(whole.attributes)) geometry.setAttribute(key, attribute);
           geometry.setIndex(whole.index);
-          for (const [key, size] of NEEDS) geometry.setAttribute(key, new THREE.InstancedBufferAttribute(new Float32Array(set.length * size), size).setUsage(THREE.DynamicDrawUsage));
-          const mesh = new THREE.InstancedMesh(geometry, finish[FINISH(name)], set.length);
+          for (const [key, size] of k < 2 ? NEEDS : [...NEEDS, TURN]) geometry.setAttribute(key, new THREE.InstancedBufferAttribute(new Float32Array(set.length * size), size).setUsage(THREE.DynamicDrawUsage));
+          const mesh = new THREE.InstancedMesh(geometry, (k < 2 ? finish : finish.turning)[FINISH(name)], set.length);
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-          mesh.name = `tardis-hall-${name}${far ? '-far' : ''}`;
-          set.forEach((each, i) => mesh.setMatrixAt(i, each.matrix));
-          mesh.computeBoundingSphere();               // round every place it may stand
-          mesh.boundingSphere.radius += 0.6;          // and what slides may reach a little past it
+          mesh.name = `tardis-hall-${name}${tag}`;
+          mesh.count = 0;
+          mesh.visible = false;
+          mesh.boundingSphere = new THREE.Sphere();
           group.add(mesh);
           return mesh;
         });
-        sets.push({ set, drawn, at: set.map((each) => new THREE.Vector3().setFromMatrixPosition(each.matrix)), said: null });
+        const whole = made[name];
+        whole.computeBoundingBox();
+        for (const copy of set) {
+          copy.at = new THREE.Vector3().setFromMatrixPosition(copy.matrix);
+          const box = whole.boundingBox.clone();
+          box.min.x -= Math.max(0, copy.fit[0]);        // its ends slid out
+          box.max.x += Math.max(0, copy.fit[0]);
+          box.applyMatrix4(copy.matrix);
+          copy.round = box.getBoundingSphere(new THREE.Sphere());
+          copy.squares = look.squares(footing(box));
+          copy.as = null;
+          copy.turn = [-1e3, 1];
+        }
+        sets.push({ set, drawn, said: null });
       }
-      for (const [kind, parts] of loose) {
+      for (const parts of loose.values()) {
         const geometry = new THREE.BufferGeometry();
         for (const [key, size] of [['position', 3], ['normal', 3], ['uv', 2], ['ink', 4], ['trait', 4], ['pull', 1], ...NEEDS]) geometry.setAttribute(key, new THREE.Float32BufferAttribute(parts[key], size));
         geometry.setIndex(parts.index);
-        const mesh = new THREE.Mesh(geometry, finish[kind]);
-        mesh.name = `tardis-hall-built-${kind}`;
+        const mesh = new THREE.Mesh(geometry, finish[parts.kind]);
+        mesh.name = `tardis-hall-built-${parts.kind}`;
         group.add(mesh);
+        built.push({ mesh, squares: look.squares(parts.points) });
       }
     },
-    // Part the copies by how far each stands from 'feet' ({ x, y, z }, or null for none near): called as they walk.
-    near(feet, reach = REACH) {
-      if (feet && stood && reach === REACH && Math.hypot(feet.x - stood.x, feet.z - stood.z) < STEP) return;
+    // Part the copies by how far each stands from 'feet' ({ x, y, z }, or null for all as from afar), and
+    // leave out what cannot be seen from there: called as they walk, 't' the seconds a change is timed by
+    // (none: at once). An endless 'reach' draws every one in full, seen or not.
+    near(feet, reach = REACH, t = null) {
+      const changing = turned && t !== null && t < turned + TURNING;
+      const due = turned && !changing;                // copies that have changed go back among the rest
+      const still = feet && stood && reach === REACH && Math.hypot(feet.x - stood.x, feet.z - stood.z) < STEP;
+      if (still && !due) return;
+      if (still) feet = stood;
+      // Whoever has just come in, or been set down elsewhere, finds it done.
+      if (!still && (!feet || !stood || Math.hypot(feet.x - stood.x, feet.z - stood.z) > 2)) {
+        t = null;
+        turned = 0;
+        for (const { set } of sets) for (const copy of set) copy.turn = [-1e3, 1];
+      }
       stood = feet && { x: feet.x, z: feet.z };
+      if (due) turned = 0;
+      const sees = feet && reach < Infinity ? eyes().round(feet) : () => true;
+      for (const { mesh, squares } of built) mesh.visible = sees(squares);
       for (const each of sets) {
-        const far = each.at.map((p) => (feet && Math.hypot(p.x - feet.x, p.z - feet.z) < reach ? 0 : 1));
-        const said = far.join('');
+        let said = '';
+        for (const copy of each.set) {
+          const was = copy.as;
+          const off = feet ? Math.hypot(copy.at.x - feet.x, copy.at.z - feet.z) : Infinity;
+          copy.as = !sees(copy.squares) ? NONE : off < (was === NEAR ? reach + SLACK : reach) || reach === Infinity ? NEAR : FAR;
+          if (t !== null && copy.as !== was && copy.as !== NONE && was !== null && was !== NONE) {
+            copy.turn = [t, copy.as === NEAR ? 1 : -1];
+            turned = t;
+          }
+          copy.mid = t !== null && copy.as !== NONE && t < copy.turn[0] + TURNING;
+          said += copy.mid ? `${3 + copy.as}${copy.turn[0]}` : copy.as;
+        }
         if (said === each.said) continue;
         each.said = said;
         each.drawn.forEach((mesh, k) => {
           let n = 0;
-          each.set.forEach((copy, i) => {
-            if (far[i] !== k) return;
+          const round = mesh.boundingSphere.makeEmpty();
+          for (const copy of each.set) {
+            if (k < 2 ? copy.mid || copy.as !== k : !copy.mid) continue;
             mesh.setMatrixAt(n, copy.matrix);
             for (const [key, size] of NEEDS) mesh.geometry.attributes[key].array.set(copy[key], n * size);
+            if (k > 1) mesh.geometry.attributes.turn.array.set([copy.turn[0], copy.turn[1] * (k === 2 ? 1 : -1)], n * 2);
+            round.union(copy.round);
             n += 1;
-          });
+          }
           mesh.count = n;
           mesh.visible = n > 0;
+          if (!n) return;
           mesh.instanceMatrix.needsUpdate = true;
-          for (const [key] of NEEDS) mesh.geometry.attributes[key].needsUpdate = true;
+          for (const [key] of k < 2 ? NEEDS : [...NEEDS, TURN]) mesh.geometry.attributes[key].needsUpdate = true;
         });
       }
     },

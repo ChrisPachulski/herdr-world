@@ -6,7 +6,8 @@
 #   Blender --background --factory-startup --python world/ships/tardis/blender/hall/hall.py [-- board frame bone floor door copper]
 #
 # Writes <tile>-color.jpg, <tile>-normal.jpg and <tile>-shade.jpg beside this file, and
-# <tile>-height.jpg for the tiles relief.js follows the eye into. relief.js holds the same sizes.
+# <tile>-height.jpg for the tiles relief.js follows the eye into. relief.js holds the same sizes. The ship
+# reads the door, the copper and the floor's colour and slopes; the walls, frames and coral are areas/halls' own now.
 import math, os, sys
 import bpy
 import numpy as np
