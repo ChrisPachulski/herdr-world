@@ -9,6 +9,7 @@ import { gallifreyan, disc, ring, TAU } from '../../kit.js';
 import { DROP, TREE, UPPER, LOWER, EDGE, STAIR, LONG, stairAt, stairY, SHUT } from './reconfiguration-plan.js';
 import { workshop, skin, bar } from './reconfiguration-light.js';
 import { ROOM, nursery, plated, podRooms } from './reconfiguration-rooms.js';
+import { shineOn } from '../../self.js';
 
 const V = (p) => new THREE.Vector3(...p);
 const curved = (points) => new THREE.CatmullRomCurve3(points.map(V));
@@ -415,6 +416,11 @@ export function build(ctx) {
   steamOf(ctx, { work });
   pile.done();
   inside.done(lids);
+  // Whoever walks here is in the hall's flags, trodden smooth, and in the gallery's boards.
+  const lit = { sky: '#5E5442', side: '#4A3A26', ground: '#5A4A34', strong: 1.6 };
+  const [across, inward] = [[-ctx.c.in[1], ctx.c.in[0]], ctx.c.in];
+  shineOn(room, F.floor, { level: -DROP + FLOOR_UP, run: inward, strong: 0.62, edge: 0.7, soft: 0.024, broken: 0.45, reach: 3, light: lit });
+  shineOn(room, F.boards, { level: FLOOR_UP, run: across, strong: 0.55, edge: 0.7, soft: 0.024, broken: 0.45, reach: 3, light: lit });
 
   const own = work.lamps.map((c) => c.clone());
   return {

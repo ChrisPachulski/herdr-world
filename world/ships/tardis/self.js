@@ -522,7 +522,7 @@ const SHADER = {
     vec2 g = q * vec2(many, many * 0.055); vec2 i = floor(g); vec2 f = fract(g);
     float k = h31(vec3(i, seed));
     float w = fwidth(g.x);
-    return step(0.94, k) * smoothstep(0.10 + w, 0.0, abs(f.x - 0.3 - 0.4 * fract(k * 17.0))) * smoothstep(0.0, 0.25, f.y) * smoothstep(1.0, 0.6, f.y) * clamp(0.35 / max(w, 0.02), 0.0, 1.0);
+    return step(0.915, k) * smoothstep(0.10 + w, 0.0, abs(f.x - 0.3 - 0.4 * fract(k * 17.0))) * smoothstep(0.0, 0.25, f.y) * smoothstep(1.0, 0.6, f.y) * clamp(0.35 / max(w, 0.02), 0.0, 1.0);
   }
   float bumps(vec3 p, float kind) {
     if (kind < 0.5) return fb(p * 11.0) * 0.0016 + nz(p * 95.0) * 0.00022;
@@ -556,10 +556,14 @@ const SHADER = {
         vec2 q = abs(N.y) > 0.8 ? vP.xz : abs(N.x) > abs(N.z) ? vP.zy : vP.xy;
         cut = max(scratch(q, 60.0, 0.5), max(scratch(q + 3.0, 95.0, 2.1), scratch(q + 7.0, 40.0, 1.2))) * smoothstep(0.35, 0.6, cloud + 0.1);
       #endif
-      C *= mix(vec3(0.82, 0.74, 0.66), vec3(1.16, 1.12, 1.02), cloud * 0.7 + fine * 0.3);
+      C *= mix(vec3(0.66, 0.56, 0.47), vec3(1.24, 1.18, 1.06), smoothstep(0.22, 0.78, cloud * 0.7 + fine * 0.3));
       C = mix(C, C * vec3(0.22, 0.18, 0.14), grime * 0.8);
-      C = mix(C, mix(C, vec3(0.92, 0.74, 0.46), 0.62), max(bare, cut * 0.45));
-      ro = clamp(ro + (fine - 0.5) * 0.22 + grime * 0.34 - bare * 0.12 - cut * 0.1, 0.12, 0.95);
+      C = mix(C, mix(C, vec3(0.92, 0.74, 0.46), 0.62), max(bare, cut * 0.62));
+      // Pocked where the casting was poor, and stained in runs under every ledge.
+      float pit = smoothstep(0.72, 0.88, nz(vP * 130.0)) * smoothstep(0.42, 0.62, cloud) * smoothstep(4.0, 1.2, far);
+      float stain = smoothstep(0.56, 0.86, run * 0.62 + cloud * 0.55) * (1.0 - bare);
+      C *= (1.0 - 0.4 * pit) * (1.0 - 0.36 * stain);
+      ro = clamp(ro + (fine - 0.5) * 0.34 + (cloud - 0.5) * 0.2 + grime * 0.34 + stain * 0.12 + pit * 0.3 - bare * 0.14 - cut * 0.1, 0.12, 0.95);
       me = mix(me, 0.25, grime * 0.7);
     } else if (kind < 1.5) {
       float dust = smoothstep(0.45, 0.8, fb(vP * 8.0)) * smoothstep(0.1, 0.8, N.y + 0.4);
@@ -716,6 +720,7 @@ function create(scene) {
     const dt = clamp(t - last0, 0, 0.1);
     last0 = t;
     uniforms.now.value = t;
+    me.share();
     if (!feet) return;
     const jumped = !was || Math.hypot(feet.x - was.x, feet.z - was.z) > 2.5 || Math.abs(feet.y - was.y) > 2.5;
     const pace = was && dt ? Math.hypot(feet.x - was.x, feet.z - was.z) / dt : 0;
@@ -768,7 +773,7 @@ function create(scene) {
     for (const [a, b] of words) if (since >= a && since < b) lit = 1;
     const v = uniforms.speech.value;
     uniforms.speech.value = lit ? Math.min(1, v + dt * 22) : v * Math.exp(-dt * 13);
-    me.stirring = pace > 0.01 || since < (words.at(-1)?.[1] ?? 0) + 0.4 || click < 0.8 || working > 0 || Object.values(s).some((q) => Math.abs(q.v) > 0.004);
+    me.stirring = pace > 0.01 || (me.taken && me.taken.face < 6) || since < (words.at(-1)?.[1] ?? 0) + 0.4 || click < 0.8 || working > 0 || Object.values(s).some((q) => Math.abs(q.v) > 0.004);
   };
 
   const heard = ['control-tip', 'toast'];
@@ -877,6 +882,7 @@ function create(scene) {
   me.seen = (renderer, camera, { at = null, normal = null, coded = false, light = null, survey: round = true } = {}, draw) => {
     if (me.busy || !me.within(camera)) { draw(); return false; }
     me.busy = true;
+    me.looked();
     const mask = camera.layers.mask;
     if (!LOW && round) survey(renderer, mask & ~(1 << SELF), coded); else uniforms.aroundOn.value = 0;
     // Before a glass it draws its arm in, so as not to put it through.
@@ -896,6 +902,25 @@ function create(scene) {
     return true;
   };
   me.lean = () => s.lean.x;
+  // At most two surfaces that only glimpse them are drawn in a frame (one, while a real mirror shows them): the
+  // nearest of those that asked for it the frame before; one that has it keeps it until another is plainly nearer.
+  let [asked, chosen, given, most1, glass] = [new Map(), new Set(), 0, 2, false];
+  me.counted = 0;
+  me.share = () => {
+    most1 = glass ? 1 : 2;
+    glass = false;
+    chosen = new Set([...asked].sort((a, b) => a[1] - b[1]).slice(0, most1).map(([one]) => one));
+    asked = new Map();
+    given = 0;
+  };
+  me.ask = (one, off) => {
+    const first = !asked.has(one);
+    asked.set(one, off - (chosen.has(one) ? 0.3 : 0));
+    if (!chosen.has(one) && chosen.size + given >= most1) return false;
+    if (first && !chosen.has(one)) given += 1;
+    return true;
+  };
+  me.looked = () => { glass = true; };
   const swap = new THREE.Color();
   me.near = () => { ahead = 9; };
   // Over what lies flat (water, a floor) one leans to see oneself. It has nothing to lean with: it tips, all of
@@ -926,6 +951,7 @@ function create(scene) {
 
 const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 // The eye's own reflection in the plane through where with this normal, cut at the plane. False from behind it.
+const [SPOT, MIDDLE] = [new THREE.Vector3(), new THREE.Vector3()];
 const [EYE1, VIEW, LOOK, AIM, TURN, PLANE, CLIP, CORNER] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Matrix4(), new THREE.Plane(), new THREE.Vector4(), new THREE.Vector4()];
 export function reflected(virtual, camera, where, normal) {
   EYE1.setFromMatrixPosition(camera.matrixWorld);
@@ -958,7 +984,7 @@ function cutAt(virtual, where, normal) {
 //   const own = glimpse(mesh, { normal: [0, 1, 0] });       // the way it faces in the ship; left out, the mesh's own +z
 //   Object.assign(shader.uniforms, own.uniforms);
 //   shader.fragmentShader = GLIMPSE + shader.fragmentShader // and in it glimpsed(where, shake, soft)
-// at: a point of the plane in the ship (the mesh's own place when left out); reach: how far off, in metres, the
+// at: a point of the plane in the ship, or at(put) that sets it (the mesh's own place when left out); reach: how far off, in metres, the
 // eye may be; px: how fine; light: as in selfIn(scene).light.
 export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, light = null, every = LOW ? 3 : 1 } = {}) {
   const uniforms = { selfMap: { value: null }, selfPlace: { value: new THREE.Matrix4() }, selfOn: { value: 0 }, selfMetre: { value: new THREE.Vector2(0.1, 0.1) }, selfPlane: { value: new THREE.Vector4(0, 1, 0, 0) } };
@@ -978,12 +1004,22 @@ export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, 
     const me = scene.userData?.self;
     uniforms.selfOn.value = 0;
     if (!me || me.busy) return;
-    if (at) where.set(...at); else where.setFromMatrixPosition(mesh.matrixWorld);
+    if (typeof at === 'function') at(where); else if (at) where.set(...at); else where.setFromMatrixPosition(mesh.matrixWorld);
     if (!normal) n.setFromMatrixColumn(mesh.matrixWorld, 2).normalize();
     EYE1.setFromMatrixPosition(camera.matrixWorld);
     if (EYE1.distanceTo(me.body.position) > 3.2 || Math.abs(EYE1.clone().sub(where).dot(n)) > reach) return;
     uniforms.selfPlane.value.set(n.x, n.y, n.z, -where.dot(n));
     if (!reflected(virtual, camera, where, n) || !me.within(virtual)) return;
+    // Where in the plane they would be: past the surface's own edge there is nothing to draw them on.
+    const ball = mesh.geometry?.boundingSphere;
+    const off0 = EYE1.sub(where).dot(n);
+    if (ball) {
+      SPOT.copy(me.body.position).setY(me.body.position.y + 1);
+      SPOT.addScaledVector(n, where.dot(n) - SPOT.dot(n));
+      MIDDLE.copy(ball.center).applyMatrix4(mesh.matrixWorld);
+      if (SPOT.distanceTo(MIDDLE) > ball.radius * mesh.matrixWorld.getMaxScaleOnAxis() + 1.6) return;
+    }
+    if (!me.ask(uniforms, off0)) return;
     // Its picture is only of where it is in the view: the corners of the box it stands in.
     whole.multiplyMatrices(virtual.projectionMatrix, virtual.matrixWorldInverse);
     let [x0, x1, y0, y1, near] = [1, -1, 1, -1, false];
@@ -1016,6 +1052,7 @@ export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, 
     renderer.autoClear = true;
     renderer.setClearColor(0x000000, 0);
     me.busy = true;
+    me.counted += 1;
     me.near();
     me.uniforms.aroundOn.value = 0;
     me.light(light ?? {});
@@ -1057,32 +1094,68 @@ vec4 glimpsed(vec3 where, vec2 shake, float soft) {
 }
 `;
 
+// Where a surface's wax or wet is dull: worn in patches, and in fine streaks along its grain.
+const BROKEN = `
+float selfHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float selfNoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(selfHash(i), selfHash(i + vec2(1.0, 0.0)), f.x), mix(selfHash(i + vec2(0.0, 1.0)), selfHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+float selfDull(vec3 p) {
+  if (selfBroken.x <= 0.0) return 1.0;
+  vec2 along = normalize(selfBroken.zw); vec2 q = vec2(dot(p.xz, along), dot(p.xz, vec2(-along.y, along.x)));
+  float patches = selfNoise(q * vec2(3.1, 4.7)) * 0.65 + selfNoise(q * vec2(9.0, 15.0)) * 0.35;
+  float fine = selfNoise(q * vec2(14.0, 170.0)); fine = mix(fine, 0.5, clamp(fwidth(q.y) * 120.0, 0.0, 1.0));
+  return mix(1.0, smoothstep(0.22, 0.72, patches) * (0.45 + 0.9 * fine), selfBroken.x);
+}
+`;
+
 // The same in one call, for a surface whose material is one of three.js's own: laid over its light just before
-// it is drawn, whatever else has been done to it. strong: how much of them it gives back seen straight on,
-// and edge at a glancing look; soft and ripple in metres (a ripple of two lengths, moving if it is water).
-export function shine(mesh, { strong = 0.12, edge = 0.6, soft = 0.03, ripple = 0, flow = false, ...how } = {}) {
-  const own = glimpse(mesh, how);
+// it is drawn, whatever else has been done to it; or a shader that tones what it draws. strong: how much of them
+// it gives back seen straight on, and edge at a glancing look; soft and ripple in metres (a ripple of two lengths,
+// moving if it is water). What is waxed or wet breaks them up: broken is how much of them is lost in its dull
+// places, run the way its boards or slabs lie ([x, z] in the ship, longer the longer their grain), and grain how far,
+// in metres, its own relief throws them; by a factor of its own shader's.
+export function shine(mesh, { strong = 0.12, edge = 0.6, soft = 0.03, ripple = 0, flow = false, broken = 0, run = [1, 0], grain = 0, by = '1.0', every = LOW ? 3 : 2, ...how } = {}) {
+  const own = glimpse(mesh, { every, ...how });
   const { material } = mesh;
-  const more = { selfWeigh: { value: new THREE.Vector4(strong, edge, soft, ripple) }, selfTime: { value: 0 } };
+  const more = { selfWeigh: { value: new THREE.Vector4(strong, edge, soft, ripple) }, selfTime: { value: 0 }, selfBroken: { value: new THREE.Vector4(broken, grain, ...run) } };
   if (flow) { const was = mesh.onBeforeRender; mesh.onBeforeRender = function flowing(renderer, scene, ...rest) { more.selfTime.value = scene.userData?.self?.uniforms.now.value ?? 0; was.call(this, renderer, scene, ...rest); }; }
+  const head = 'varying vec3 vSelfAt; uniform vec4 selfWeigh; uniform vec4 selfBroken; uniform float selfTime;\n' + GLIMPSE + BROKEN;
+  // How much of them is there (selfK), and what of them (me).
+  const got = (thrown) => `
+  vec3 selfLook = normalize(cameraPosition - vSelfAt);
+  float selfK = mix(selfWeigh.x, selfWeigh.y, pow(1.0 - abs(dot(selfPlane.xyz, selfLook)), 3.0)) * selfDull(vSelfAt) * float(${by});
+  vec3 q = vSelfAt * 9.0; float w = selfTime * 1.3;
+  vec2 shake = selfWeigh.w * (vec2(sin(q.x + q.z * 0.7 + q.y + w), cos(q.z * 1.2 - q.x * 0.4 + q.y * 1.3 - w * 0.8)) + 0.5 * vec2(sin(q.z * 2.9 - w * 1.9), cos(q.x * 2.6 + q.y * 2.2 + w * 1.6)));
+  ${thrown}
+  vec4 me = glimpsed(vSelfAt, shake, selfWeigh.z);`;
+  if (material.isShaderMaterial) {
+    Object.assign(material.uniforms, own.uniforms, more);
+    material.vertexShader = 'varying vec3 vSelfAt;\n' + material.vertexShader.replace('void main() {', 'void main() { vSelfAt = (modelMatrix * vec4(position, 1.0)).xyz;');
+    material.fragmentShader = head + material.fragmentShader.replace('#include <tonemapping_fragment>', `{${got('')}
+  gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - selfK * me.a) + me.rgb * selfK;
+}
+#include <tonemapping_fragment>`);
+    material.needsUpdate = true;
+    return own;
+  }
   const [compile, key] = [material.onBeforeCompile, material.customProgramCacheKey];
   const before = key.call(material);
   material.onBeforeCompile = function shown(shader, renderer) {
     compile?.call(this, shader, renderer);
     Object.assign(shader.uniforms, own.uniforms, more);
     shader.vertexShader = 'varying vec3 vSelfAt;\n' + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vSelfAt = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    shader.fragmentShader = 'varying vec3 vSelfAt; uniform vec4 selfWeigh; uniform float selfTime;\n' + GLIMPSE + shader.fragmentShader.replace('#include <opaque_fragment>', `{
-  vec3 selfLook = normalize(cameraPosition - vSelfAt);
-  float selfK = mix(selfWeigh.x, selfWeigh.y, pow(1.0 - abs(dot(selfPlane.xyz, selfLook)), 3.0));
-  vec3 q = vSelfAt * 9.0; float w = selfTime * 1.3;
-  vec2 shake = selfWeigh.w * (vec2(sin(q.x + q.z * 0.7 + q.y + w), cos(q.z * 1.2 - q.x * 0.4 + q.y * 1.3 - w * 0.8)) + 0.5 * vec2(sin(q.z * 2.9 - w * 1.9), cos(q.x * 2.6 + q.y * 2.2 + w * 1.6)));
-  vec4 me = glimpsed(vSelfAt, shake, selfWeigh.z);
+    shader.fragmentShader = head + shader.fragmentShader.replace('#include <opaque_fragment>', `{${got('shake += selfBroken.y * (inverseTransformDirection(normal, viewMatrix) - inverseTransformDirection(nonPerturbedNormal, viewMatrix)).xz;')}
   outgoingLight = outgoingLight * (1.0 - selfK * me.a) + me.rgb * selfK;
   if (diffuseColor.a < 0.999) diffuseColor.a = max(diffuseColor.a, selfK * me.a);
 }
 #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => before + ' self';
+  material.customProgramCacheKey = () => before + ' self ' + by;
   material.needsUpdate = true;
   return own;
+}
+// The same for a floor that a room has joined into one mesh by its material, `level` high in the room's own measure.
+export function shineOn(room, material, { level = 0, ...how } = {}) {
+  let floor = null;
+  room.traverse((one) => { if (one.isMesh && one.material === material) floor ??= one; });
+  return floor && shine(floor, { normal: [0, 1, 0], at: (put) => put.set(0, level, 0).applyMatrix4(room.matrixWorld), ...how });
 }
