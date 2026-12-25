@@ -3,10 +3,12 @@
 // on a brass seal, a scanner that travels it on rails, a curtained bay, a tank where a cutting of the
 // ship's coral grows; and at the far end the dispensary, two storeys of lit bottles with a stair.
 import { THREE, std, basic, canvasTex, shadows, vista, FLOOR_UP, FRONT } from './kit.js';
+import { clock, round } from './orbits.js';
 import { gallifreyan, ring, disc, roundel } from '../../kit.js';
 import { moulding, plump, crew, thrown, drawWalnut, hash, join, sheet, block } from '../../props/bedroom-kit.js';
 import { TAU, LOW, PAGE, skin, grey, cloth, arch, swept, mirrored, clear, front as fascia } from './glazed.js';
 import { bone as pitted } from '../../worn.js';
+import { stock, nameOf } from '../../books.js';
 import { night, copied, juice, relief, glaze, lathe, rod, knob, loop, vessel, draped, creased, growth, lit, clamp, mix, ease, SHELVES, FORMS, STOPS, cased, planked, veined, drawered, cellar, drumGlass, polished, forged, framed, instruments, throughlit, cutting, keptHand } from './ward.js';
 
 const smooth = ease;
@@ -31,36 +33,50 @@ const climb = (x) => DECK * clamp((STAIR.foot - x) / (STAIR.foot - STAIR.head));
 // Drawings
 ///////////////
 
-// The Earth's face, point by point over its round: seas, land by its height and its latitude, ice at
+// The Earth's whole face, laid out flat as a map: seas, land by its height and its latitude, ice at
 // the poles, and weather drawn out along the winds.
-function drawWorld(pen, ex, ey, r) {
-  const n = 200;
-  const own = document.createElement('canvas');
-  own.width = own.height = n;
-  const ink = own.getContext('2d');
-  const image = ink.createImageData(n, n);
+function drawWorld(pen, w, h) {
+  if (!('createImageData' in pen)) { pen.fillStyle = '#2A62AC'; pen.fillRect(0, 0, w, h); return; }
+  const image = pen.createImageData(w, h);
   const lattice = Float32Array.from({ length: 4096 }, (_, k) => hash(k * 1.37 + 5));
   const noise = (x, y, z) => { const [i, j, k] = [Math.floor(x), Math.floor(y), Math.floor(z)]; const [a, b, c] = [smooth(x - i), smooth(y - j), smooth(z - k)]; const at = (p, q, s) => lattice[(p & 15) | ((q & 15) << 4) | ((s & 15) << 8)]; return mix(mix(mix(at(i, j, k), at(i + 1, j, k), a), mix(at(i, j + 1, k), at(i + 1, j + 1, k), a), b), mix(mix(at(i, j, k + 1), at(i + 1, j, k + 1), a), mix(at(i, j + 1, k + 1), at(i + 1, j + 1, k + 1), a), b), c); };
   const many = (x, y, z, o) => { let [sum, k] = [0, 0.5]; for (let q = 0; q < o; q += 1) { sum += k * noise(x, y, z); x = x * 2.03 + 3.1; y = y * 2.03 + 1.7; z = z * 2.03 + 2.3; k *= 0.5; } return sum; };
-  for (let j = 0; j < n; j += 1) for (let i = 0; i < n; i += 1) {
-    const [x, y] = [(i + 0.5) / (n / 2) - 1, 1 - (j + 0.5) / (n / 2)];
-    const q = 1 - x * x - y * y;
-    if (q < 0) continue;
-    const z = Math.sqrt(q);
-    const lat = Math.abs(y * 0.94 + z * 0.3);
+  for (let j = 0; j < h; j += 1) for (let i = 0; i < w; i += 1) {
+    const [a, b] = [((i + 0.5) / w) * TAU, (0.5 - (j + 0.5) / h) * Math.PI];
+    const [x, y, z] = [Math.cos(b) * Math.sin(a), Math.sin(b), Math.cos(b) * Math.cos(a)];
+    const lat = Math.abs(y);
     const land = many(x * 1.7 + 6.2, y * 1.7 + 4.4, z * 1.7 + 8.1, 5) - 0.485;
     const veer = many(x * 2.2 + 3, y * 2.2, z * 2.2, 2) * 3;
     const cloud = clamp((many(x * 2.6 + veer + 9, y * 5.6 + veer * 0.6, z * 2.6 + 2, 5) - 0.47) * 5.5);
     let c = land > 0 ? (lat > 0.62 ? [96, 104, 84] : lat > 0.3 ? [mix(66, 120, clamp(land * 7)), mix(98, 104, clamp(land * 7)), 52] : [mix(158, 122, clamp(land * 5)), mix(128, 92, clamp(land * 5)), 74]) : [mix(34, 12, clamp(-land * 9)), mix(104, 44, clamp(-land * 9)), mix(150, 108, clamp(-land * 9))];
     if (lat > 0.83 + 0.1 * (land + 0.1)) c = [236, 242, 246];
-    const edge = 1 - 0.42 * (1 - z) ** 2;
-    const at = (j * n + i) * 4;
-    for (let k = 0; k < 3; k += 1) image.data[at + k] = mix(mix(c[k], 250, cloud * 0.94), [120, 176, 240][k], 0.5 * (1 - z) ** 2.2) * edge;
-    image.data[at + 3] = 255 * clamp(q * 40);
+    for (let k = 0; k < 3; k += 1) image.data[(j * w + i) * 4 + k] = mix(c[k], 250, cloud * 0.94);
+    image.data[(j * w + i) * 4 + 3] = 255;
   }
-  ink.putImageData(image, 0, 0);
-  pen.drawImage(own, ex - r, ey - r, 2 * r, 2 * r);
+  pen.putImageData(image, 0, 0);
 }
+
+// The Earth over the plain, in the glass's own light: turning on its axis, lit from the side the plain
+// is, with its air round it and one bright station going round. From the Moon it keeps its place in the
+// sky, since the Moon keeps one face to it.
+const EARTH = `
+  vec2 q = (hit - earthAt.xy) / earthAt.z;
+  float d = length(q);
+  vec3 lamp = normalize(vec3(-0.62, 0.40, 0.42));
+  float px = max(fwidth(d), 1e-4);
+  if (d < 1.0 + px) {
+    vec3 n = vec3(q, sqrt(max(1.0 - d * d, 0.0)));
+    vec3 g = vec3(n.x * 0.921 + n.y * 0.39, n.y * 0.921 - n.x * 0.39, n.z);        // its axis leans
+    vec2 map2 = vec2(atan(g.x, g.z) / 6.2831853 - turned, asin(clamp(g.y, -1.0, 1.0)) / 3.1415927 + 0.5);
+    vec3 skin = textureGrad(earth, map2, dFdx(q) * 0.2, dFdy(q) * 0.2).rgb;
+    float day = smoothstep(-0.10, 0.55, dot(n, lamp));
+    vec3 globe = mix(skin, vec3(0.19, 0.42, 0.86), 0.5 * pow(1.0 - n.z, 2.2)) * (1.0 - 0.42 * pow(1.0 - n.z, 2.0)) * day + vec3(0.0, 0.001, 0.004);
+    seen = mix(globe, seen, smoothstep(1.0 - px, 1.0 + px, d));
+  }
+  seen += vec3(0.16, 0.42, 1.0) * 0.5 * exp(-max(d - 1.0, 0.0) * 14.0) * smoothstep(1.0 - px, 1.0 + px, d) * smoothstep(-0.7, 0.8, dot(q / max(d, 1e-3), normalize(lamp.xy)));
+  vec2 far = vec2(cos(passing) * 1.32, sin(passing) * 0.34 + cos(passing) * 0.42);
+  float before = sin(passing) < 0.0 ? 1.0 : smoothstep(0.99, 1.02, length(far));
+  seen += vec3(1.0, 0.96, 0.88) * 1.6 * exp(-dot(q - far, q - far) / max(px * px * 3.0, 0.00012)) * before;`;
 
 // The view: the Moon's plain in hard sunlight under the Earth, three tall ships standing far off on it.
 const VIEW = { size: [70, 52], horizon: 0.38, earth: [-8.4, 10.4, 4.6] };
@@ -70,24 +86,6 @@ function drawMoon(pen, w, h) {
   pen.fillStyle = '#010206';
   pen.fillRect(0, 0, w, h);
   for (let k = 0; k < 1100; k += 1) { const s = (0.5 + 1.6 * hash(k * 7.1) ** 6) * (w / 1500); pen.fillStyle = `hsla(${hash(k) > 0.5 ? 214 : 36},70%,${80 + 18 * hash(k * 3)}%,${0.15 + 0.75 * hash(k * 5.3) ** 2})`; pen.fillRect(hash(k * 1.7) * w, hash(k * 2.9) * hy, s, s); }
-  const [ex, ey, r] = [w / 2 + VIEW.earth[0] * m, hy - VIEW.earth[1] * m, VIEW.earth[2] * m];
-  const air = pen.createRadialGradient(ex, ey, r * 0.94, ex, ey, r * 1.22);
-  air.addColorStop(0, 'rgba(120,190,255,0.6)');
-  air.addColorStop(0.25, 'rgba(80,150,255,0.2)');
-  air.addColorStop(1, 'rgba(60,120,255,0)');
-  pen.fillStyle = air;
-  disc(pen, ex, ey, r * 1.22);
-  if ('createImageData' in pen) drawWorld(pen, ex, ey, r);
-  else { pen.fillStyle = '#2A62AC'; disc(pen, ex, ey, r); }
-  pen.save();
-  pen.beginPath();
-  pen.arc(ex, ey, r * 1.004, 0, TAU);
-  pen.clip();
-  const dark = pen.createRadialGradient(ex - r * 0.62, ey - r * 0.4, r * 0.5, ex - r * 0.62, ey - r * 0.4, r * 1.85);
-  dark.addColorStop(0, 'rgba(0,0,10,0)'); dark.addColorStop(0.55, 'rgba(0,0,12,0.35)'); dark.addColorStop(0.85, 'rgba(0,0,8,0.93)'); dark.addColorStop(1, 'rgba(0,0,6,0.98)');
-  pen.fillStyle = dark;
-  pen.fillRect(ex - r * 1.1, ey - r * 1.1, 2.2 * r, 2.2 * r);
-  pen.restore();
   // Far hills, their flanks lit or dark as they lean, then the plain with its craters, larger as they come near.
   const rough = (q, seed) => { let [sum, k, f] = [0, 0.5, 6]; for (let o = 0; o < 6; o += 1) { const i = Math.floor(q * f); const t = ease(q * f - i); sum += k * mix(hash(i * 1.7 + seed + o * 13), hash((i + 1) * 1.7 + seed + o * 13), t); k *= 0.5; f *= 2.1; } return sum; };
   const lumps = (u, v, seed) => { let [sum, k] = [0, 0.6]; for (let o = 0; o < 3; o += 1) { const [i, j] = [Math.floor(u), Math.floor(v)]; const [s, t] = [ease(u - i), ease(v - j)]; const n = (a, b) => hash(a * 1.7 + b * 31.3 + seed + o * 13); sum += k * mix(mix(n(i, j), n(i + 1, j), s), mix(n(i, j + 1), n(i + 1, j + 1), s), t); k *= 0.5; u = u * 2.1 + v * 0.4; v = v * 2.1 - u * 0.1; } return sum; };
@@ -510,7 +508,7 @@ const KEPT = [
   [32, 'tubes', 0.62, 0.21, 0.1], [36, 'banana', 0.5, 0.215, 0.09], [25, 'pills', 0.7, 0.215, 0.07], [30, 'twine', 0.75, 0.2, 0.05], [37, 'fallen', 0.4, 0.2, 0.09], [23, 'scales', 0.35, 0.18, 0.1], [35, 'duck', 0.2, 0.22, 0.04], [17, 'books', 0.5, 0.2, 0.1],
   [6, 'gap', 0.4, 0.215, 0.05], [7, 'celery', 0.66, 0.18, 0.05], [5, 'mortar', 0.3, 0.19, 0.068], [8, 'ampoules', 0.4, 0.215, 0.11], [11, 'pills', 0.6, 0.215, 0.07], [12, 'twine', 0.3, 0.21, 0.05], [2, 'weights', 0.62, 0.21, 0.082], [0, 'books', 0.5, 0.2, 0.1], [9, 'tubes', 0.35, 0.21, 0.1], [38, 'watch', 0.62, 0.22, 0.05], [33, 'bell', 0.4, 0.215, 0.05],
 ];
-function stock() {
+function stowed() {
   const { left, front: deep, low, high } = SHELVES;
   const shelves = [];
   for (const [from, long, y0, y1, bays, tiers] of [low, high]) for (let j = 0; j < tiers; j += 1) for (let i = 0; i < bays; i += 1) {
@@ -787,7 +785,7 @@ export function build(ctx) {
   ///////////////
   const headZ = -BED.head;
   const px = (n) => (LOW ? n / 2 : n);
-  const kept0 = stock();
+  const kept0 = stowed();
   const words = canvasTex(px(2048), px(768), drawWords);
   const stains = canvasTex(px(1280), px(512), (pen, w, h) => drawStains(pen, w, h, kept0));
   words.colorSpace = stains.colorSpace = THREE.NoColorSpace;
@@ -961,6 +959,9 @@ export function build(ctx) {
   // A shape's own square laid on part of that drawing, [x, y, wide, high] in its 1536 by 1152.
   const into = (g, [x, y, a, b]) => { const uv = g.attributes.uv; for (let k = 0; k < uv.count; k += 1) uv.setXY(k, (x + uv.getX(k) * a) / 1536, 1 - (y + (1 - uv.getY(k)) * b) / 1152); return g; };
   const pile = crew(room);
+  const books = stock('sickbay');                      // whatever is left about to read (books.js), one volume of a title and no more
+  const read = new Set();
+  const unread = (fits) => (book) => { const { title } = nameOf(book.n); return !read.has(title) && fits(book) && Boolean(read.add(title)); };
   const under = shadows(room);
   const bench = new THREE.Group();                  // the same soft dark on the dispensary's counter
   bench.position.y = 0.9405 - FLOOR_UP;
@@ -1095,6 +1096,10 @@ export function build(ctx) {
   const outline = arch(2 * WINDOW.half, HIGH, LOW ? 16 : 30);
   const deepIn = -WINDOW.glass;
   const view = vista(1, 1, canvasTex(px(1792), px(1332), drawMoon), { beyond: 30, size: VIEW.size, at: [0, 0.7 + (0.5 - VIEW.horizon) * VIEW.size[1]], tint: '#D8DEEC' });
+  const globe = canvasTex(px(512), px(256), drawWorld);
+  globe.wrapS = THREE.RepeatWrapping;
+  const heavens = Object.assign(view.material.uniforms, { earth: { value: globe }, earthAt: { value: new THREE.Vector3(VIEW.earth[0], 0.7 + VIEW.earth[1], VIEW.earth[2]) }, turned: { value: 0 }, passing: { value: 0 } });
+  view.material.fragmentShader = 'uniform sampler2D earth; uniform vec3 earthAt; uniform float turned; uniform float passing;\n' + view.material.fragmentShader.replace('gl_FragColor = vec4(texture2D(map, uv).rgb * tint, 1.0);', () => 'vec3 seen = texture2D(map, uv).rgb;' + EARTH + '\n        gl_FragColor = vec4(seen * tint, 1.0);');
   view.geometry = new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), 1);
   view.position.set(WINDOW.x, WINDOW.sill, deepIn);
   room.add(view);
@@ -1145,8 +1150,7 @@ export function build(ctx) {
   const motesAt = [WINDOW.x + 0.72, WINDOW.sill + 0.014, -BACK + 0.03];
   pile.put(m.glass, lathe([[0.07, 0], [0.085, 0.01], [0.088, 0.03], [0.088, 0.2], [0.075, 0.235], [0.05, 0.25], [0.05, 0.275], [0.058, 0.28]], 28), motesAt);
   pile.put(m.brass, lathe([[0.056, 0.268], [0.062, 0.272], [0.062, 0.3], [0.05, 0.31], [0.012, 0.316], [0.018, 0.335], [0, 0.345]], 28), motesAt);
-  pile.put(m.leather, new THREE.BoxGeometry(0.17, 0.035, 0.24), [WINDOW.x - 0.8, WINDOW.sill + 0.032, -BACK + 0.02], [0, 0.5, 0]);
-  pile.put(m.paper, new THREE.BoxGeometry(0.17, 0.026, 0.232), [WINDOW.x - 0.795, WINDOW.sill + 0.032, -BACK + 0.022], [0, 0.5, 0]);
+  books.one({ at: [WINDOW.x - 0.8, WINDOW.sill + 0.0145, -BACK + 0.02], turn: 0.35, most: 0.23, fits: unread((book) => book.w > 0.026) });
 
   ///////////////
   // The gallery and its stair
@@ -1439,9 +1443,7 @@ export function build(ctx) {
       put(shiny, ball(0.024, 12, 8), [x, y + 0.019, z], undefined, c, [1, 0.8, 1.35]); put(shiny, ball(0.016, 12, 8), [x, y + 0.046, z + 0.014], undefined, c); put(shiny, ball(0.007, 7, 5), [x, y + 0.043, z + 0.031], undefined, '#D85A0C', [1.2, 0.5, 1.2]);
       for (const q of [-1, 1]) put(shiny, ball(0.0022, 5, 4), [x + q * 0.0095, y + 0.05, z + 0.0255], undefined, '#050505');
     } else if (what === 'books') {
-      const inks = ['#4E1410', '#16324A', '#5A4A1C'];
-      let up = y;
-      inks.forEach((ink, k) => { const t = 0.02 + 0.012 * hash(k * 3 + z); const turn = [0, 0.14 * (hash(k * 5 + z) - 0.5) * 3, 0]; const c = [x - 0.02, up + t / 2, z]; put(thing, block(0.115, t, 0.17, 0.003), c, turn, ink); put(thing, new THREE.BoxGeometry(0.112, t - 0.006, 0.1715), c, turn, '#C8B88C'); for (const q of [-0.05, 0.05]) put(shelfBrass, new THREE.BoxGeometry(0.0008, t * 0.9, 0.004), [c[0] + 0.0578, c[1], c[2] + q], turn); up += t; });
+      const up = y + books.pile({ at: [x - 0.02, y + 0.0005, z], turn: Math.PI / 2, many: 3, loose: 0.7, most: 0.212, fits: unread((book) => book.deep < 0.14 && book.w < 0.045) }).top;
       put(shelfBrass, new THREE.TorusGeometry(0.026, 0.0028, 5, 24), [x - 0.01, up + 0.004, z + 0.02], [Math.PI / 2, 0, 0]); put(shelfBrass, rod([[x + 0.014, up + 0.004, z + 0.008], [x + 0.055, up + 0.004, z - 0.03]], 0.0036, 1, 6));
     } else if (what === 'scales') {
       put(shelfWood, block(0.17, 0.016, 0.07, 0.005, 6), [x, y + 0.008, z], WEST);
@@ -1468,7 +1470,7 @@ export function build(ctx) {
       put(thing, lathe([[0.0075, 0], [0.0095, 0.018], [0, 0.0185]], 10), [x + 0.045, y + 0.009, z - 0.082], [Math.PI / 2, 0.4, 0], '#7A5230');
     }
   }
-  // On the counter: a balance, a mortar, a spirit flask left out, a ledger open.
+  // On the counter: a balance, a mortar, a spirit flask left out, a ledger open. The places at z -4.3 and -5.7 are the pulse recorder's and the mug's (eggs/rooms).
   {
     const top = 0.94;
     const o = wall(-3.35, top, 0.405);
@@ -1480,12 +1482,12 @@ export function build(ctx) {
     pile.put(m.clay, lathe([[0.045, 0], [0.05, 0.01], [0.04, 0.025], [0.07, 0.07], [0.085, 0.11], [0.09, 0.115], [0.08, 0.11], [0.06, 0.06], [0, 0.035]], 28), g);
     pile.put(m.clay, rod([[g[0] + 0.02, top + 0.05, g[2]], [g[0] - 0.05, top + 0.2, g[2] - 0.05]], (t) => 0.02 - 0.012 * Math.min(1, t * 2.4) + 0.006 * t, 8, 10));
     const book = wall(-4.7, top, 0.412);
-    for (const [z, out, a, b] of [[-3.35, 0.405, 0.46, 0.26], [-3.88, 0.4, 0.26, 0.24], [-4.7, 0.412, 0.42, 0.28], [-3.72, 0.38, 0.2, 0.18], [-4.35, 0.42, 0.13, 0.12], [-4.45, 0.36, 0.22, 0.2], [-5.42, 0.4, 0.17, 0.16], [-5.56, 0.36, 0.14, 0.14], [-6.2, 0.38, 0.26, 0.24], [-2.5, 0.4, 0.34, 0.3]]) onBench.put(LEFT + out, z, b, a);
+    for (const [z, out, a, b] of [[-3.35, 0.405, 0.46, 0.26], [-3.88, 0.4, 0.26, 0.24], [-4.7, 0.412, 0.42, 0.28], [-3.72, 0.38, 0.2, 0.18], [-5.02, 0.42, 0.13, 0.12], [-5.15, 0.37, 0.22, 0.2], [-5.42, 0.4, 0.17, 0.16], [-5.56, 0.36, 0.14, 0.14], [-6.2, 0.38, 0.26, 0.24], [-2.5, 0.4, 0.34, 0.3]]) onBench.put(LEFT + out, z, b, a);
     onBench.put(LEFT + SHELVES.front + 0.02, mz, 0.12, span + 0.6);
     for (const s of [-1, 1]) pile.put(m.page, draped(8, 1, (u, v) => { const x = s > 0 ? u : 1 - u; return [s * x * 0.17, 0.012 + 0.03 * Math.sin(Math.min(1, x * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * x), (v - 0.5) * -0.19]; }, (u, v) => [((s > 0 ? 3 : 2) + u) / 4, 1 - ((1 - v) * 560) / 1152], (u) => 0.7 + 0.35 * (s > 0 ? u : 1 - u)), book, [0, Math.PI / 2 + 0.06, 0]);
     pile.put(m.leather, block(0.36, 0.01, 0.2, 0.003), [book[0], top + 0.006, book[2]], [0, Math.PI / 2 + 0.06, 0]);
     pile.put(m.dark, rod([[book[0] + 0.02, top + 0.05, book[2] - 0.02], [book[0] + 0.12, top + 0.056, book[2] - 0.1]], (t) => 0.0055 - 0.003 * t, 4, 7));
-    for (const [z, out, high, form, stop, ink, stuff, glass, style, label] of [[-3.72, 0.38, 0.17, 3, 1, 'o', 0, 0, 0, -1], [-4.35, 0.42, 0.12, 6, 0, 'b', 0, 5, 0, named('COUGH MIXTURE')], [-4.45, 0.36, 0.2, 4, 1, 't', 3, 1, 0, -1], [-5.42, 0.4, 0.15, 0, 3, 'y', 4, 1, 7, named('SULPHUR')], [-5.56, 0.36, 0.2, 5, 0, 'r', 0, 0, 0, -1], [-6.2, 0.38, 0.22, 11, 2, 'v', 0, 0, 0, -1], [-2.5, 0.4, 0.26, 2, 0, 'a', 0, 2, 0, named('TEA')]]) store.put({ at: wall(z, top + 0.0005, out), high, form, stop, dye: tone(ink, stuff), stuff, glass: GLASSES[glass], style, label, level: FORMS[form].full * 0.85, seed: hash(z * 7), dust: 0.4, finish: stop === 0 ? 0 : 1, top: '#7A5230', turn: [0, 0.1, 0], cell: [0.94, 1.42, -2 - 1.04 * (Math.floor((-2 - z) / 1.04) + 1), -2 - 1.04 * Math.floor((-2 - z) / 1.04)] });
+    for (const [z, out, high, form, stop, ink, stuff, glass, style, label] of [[-3.72, 0.38, 0.17, 3, 1, 'o', 0, 0, 0, -1], [-5.02, 0.42, 0.12, 6, 0, 'b', 0, 5, 0, named('COUGH MIXTURE')], [-5.15, 0.37, 0.2, 4, 1, 't', 3, 1, 0, -1], [-5.42, 0.4, 0.15, 0, 3, 'y', 4, 1, 7, named('SULPHUR')], [-5.56, 0.36, 0.2, 5, 0, 'r', 0, 0, 0, -1], [-6.2, 0.38, 0.22, 11, 2, 'v', 0, 0, 0, -1], [-2.5, 0.4, 0.26, 2, 0, 'a', 0, 2, 0, named('TEA')]]) store.put({ at: wall(z, top + 0.0005, out), high, form, stop, dye: tone(ink, stuff), stuff, glass: GLASSES[glass], style, label, level: FORMS[form].full * 0.85, seed: hash(z * 7), dust: 0.4, finish: stop === 0 ? 0 : 1, top: '#7A5230', turn: [0, 0.1, 0], cell: [0.94, 1.42, -2 - 1.04 * (Math.floor((-2 - z) / 1.04) + 1), -2 - 1.04 * Math.floor((-2 - z) / 1.04)] });
   }
   // The chart of two hearts, on its rollers at the dispensary's end.
   const chart = own(std('#FFFFFF', { rough: 0.85, flat: false }), 0.4);
@@ -2167,7 +2169,7 @@ export function build(ctx) {
     pile.put(m.walnut, new THREE.BoxGeometry(1.4, 0.11, 0.48), [x, y - 0.1, z]);
     for (const s of [-1, 1]) for (const o of [-0.2, 0.2]) pile.put(m.walnut, lathe([[0.018, 0], [0.03, 0.3], [0.024, 0.56], [0.034, 0.64]], 9), [x + s * 0.64, DECK, z + o]);
     for (const s of [-1, 0, 1]) { pile.put(m.walnut, fascia(0.42, 0.08, 0.012, 0.008), [x + s * 0.45, y - 0.1, z + 0.24]); pile.put(m.brass, knob(0.012), [x + s * 0.45, y - 0.1, z + 0.262]); }
-    for (let k = 0; k < 4; k += 1) pile.put(m[['leather', 'paint', 'hose', 'leather'][k]], new THREE.BoxGeometry(0.2 - 0.01 * k, 0.03 + 0.012 * hash(k), 0.27 - 0.012 * k), [x - 0.52, y + 0.02 + 0.037 * k, z - 0.02], [0, 0.2 * (hash(k * 3) - 0.5) * 2, 0]);
+    books.pile({ at: [x - 0.52, y + 0.001, z - 0.02], turn: 0.06, many: 5, loose: 0.8, most: 0.27, fits: unread((book) => book.h > 0.2) });
     // What the desk was being used for: a brass microscope, a ledger, ink and a quill, a cup gone cold.
     {
       const [a, c] = [x + 0.36, z - 0.03];
@@ -2218,6 +2220,7 @@ export function build(ctx) {
   motes.frustumCulled = false;
   room.add(motes);
 
+  books.done(room, { light: (material) => light(material, 0.15), glow: 0.05 });
   pile.done();
   rounds.done();
   under.done();
@@ -2227,7 +2230,9 @@ export function build(ctx) {
   const spot = new THREE.Object3D();
   const [bedTint, scanTint, tankTint] = [light.lamps[0].clone(), light.lamps[6].clone(), light.lamps[7].clone()];
   const set = (mesh, k, x, y, z, s) => { spot.position.set(x, y, z); spot.scale.setScalar(s); spot.updateMatrix(); mesh.setMatrixAt(k, spot.matrix); };
-  const idle = (t) => {
+  const idle = (t, drive) => {
+    heavens.turned.value = round(clock(t, drive), 240) / TAU;
+    heavens.passing.value = round(clock(t, drive), 60);
     screen.uniforms.time.value = t;
     water.uniforms.time.value = t;
     store.uniforms.time.value = t;

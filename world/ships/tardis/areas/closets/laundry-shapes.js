@@ -320,16 +320,11 @@ export function prints(pen) {
   on(15, () => { fill('#EADFC2'); pen.strokeStyle = '#6A4A24'; pen.lineWidth = 5; pen.strokeRect(12, 40, 168, 112); say('PEGS', 112, 46, '#4A2E14'); });
 }
 
-// Early morning somewhere far off: a low gold sun and its small companion in thin cloud, ranges of
-// hills going back into haze, red grass, silver trees and a city under glass on the skyline.
-export function morning(pen, w, whole) {
+// Early morning somewhere far off, in two pictures, for its suns go between them (laundry-morning.js):
+// the sky with its thin cloud, and the `land`, clear above: ranges of hills going back into haze, red
+// grass, silver trees and a city under glass on the skyline.
+export function morning(pen, w, whole, land) {
   const h = whole / 1.2;                                                       // the scene, with the near grass running on below it
-  pen.fillStyle = '#5E1C12';
-  pen.fillRect(0, h * 0.95, w, whole);
-  const air = pen.createLinearGradient(0, 0, 0, h * 0.7);
-  for (const [at, ink] of [[0, '#5C7C9C'], [0.28, '#98A4A8'], [0.52, '#E0B98C'], [0.76, '#FFCB80'], [1, '#FFE6B4']]) air.addColorStop(at, ink);
-  pen.fillStyle = air;
-  pen.fillRect(0, 0, w, h);
   const puff = (x, y, r, flat, ink) => {
     pen.save();
     pen.translate(x, y);
@@ -342,15 +337,23 @@ export function morning(pen, w, whole) {
     pen.fillRect(-r, -r, r * 2, r * 2);
     pen.restore();
   };
-  const [sx, sy] = [w * 0.4, h * 0.53];
-  puff(sx, sy, h * 0.75, 1, 'rgba(255,226,160,0.85)');
-  for (let k = 0; k < 90; k += 1) {                                            // cloud in long bars, violet above and lit gold beneath
-    const [x, y, r] = [scatter(k + 3) * w, h * (0.04 + 0.44 * scatter(k * 1.7 + 13)), 26 + 90 * scatter(k * 2.3 + 23)];
-    puff(x, y, r, 0.16 + 0.1 * scatter(k), 'rgba(122,104,120,0.34)');
-    puff(x + 5, y + r * 0.09, r * 0.94, 0.08, 'rgba(255,212,150,0.6)');
+  if (!land) {
+    const air = pen.createLinearGradient(0, 0, 0, h * 0.7);
+    for (const [at, ink] of [[0, '#5C7C9C'], [0.28, '#98A4A8'], [0.52, '#E0B98C'], [0.76, '#FFCB80'], [1, '#FFE6B4']]) air.addColorStop(at, ink);
+    pen.fillStyle = air;
+    pen.fillRect(0, 0, w, whole);
+    for (let k = 0; k < 90; k += 1) {                                          // cloud in long bars, violet above and lit gold beneath
+      const [x, y, r] = [scatter(k + 3) * w, h * (0.04 + 0.44 * scatter(k * 1.7 + 13)), 26 + 90 * scatter(k * 2.3 + 23)];
+      puff(x, y, r, 0.16 + 0.1 * scatter(k), 'rgba(122,104,120,0.34)');
+      puff(x + 5, y + r * 0.09, r * 0.94, 0.08, 'rgba(255,212,150,0.6)');
+    }
+    return;
   }
-  puff(sx, sy, h * 0.3, 1, 'rgba(255,240,200,0.9)');
-  for (const [x, y, r] of [[sx, sy, 24], [w * 0.52, h * 0.47, 7]]) { puff(x, y, r * 2.2, 1, 'rgba(255,250,228,0.95)'); pen.fillStyle = '#FFFDF0'; pen.beginPath(); pen.arc(x, y, r, 0, TAU); pen.fill(); }
+  pen.fillStyle = 'rgba(255,214,160,0.02)';                                    // next to nothing, so the skyline has no dark edge
+  pen.fillRect(0, 0, w, whole);
+  pen.fillStyle = '#5E1C12';
+  pen.fillRect(0, h * 0.95, w, whole);
+  const sx = w * 0.4;                                                          // the middle of the suns' way, for what the light falls on
   const lift = (u, seed, rough) => { let v = 0; for (let o = 1; o < 7; o += 1) v += (Math.abs(Math.sin(u * 1.35 * 2 ** o * 0.5 + seed * o)) * (rough ? 1 : 0.4) + (rough ? 0 : 0.3 * Math.sin(u * 1.1 * o + seed))) / 2 ** o; return v; };
   const ridge = (base, high, top, low, seed, rough) => {
     const g = pen.createLinearGradient(0, h * (base - high), 0, h * (base + 0.05));
@@ -416,7 +419,6 @@ export function morning(pen, w, whole) {
       pen.beginPath(); pen.arc(tx + (cx0 + Math.cos(a) * r) * s, ty + (-68 + cy0 + Math.sin(a) * r) * s, (1.1 + 1.5 * scatter(k)) * s, 0, TAU); pen.fill();
     }
   }
-  puff(sx, sy, h * 0.6, 1, 'rgba(255,220,150,0.3)');                          // the sun's glow over it all
 }
 
 // Wood along v, stone, bricks, basketwork, the vault's boards, suds: each a small tiled picture.
