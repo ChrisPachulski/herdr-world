@@ -549,7 +549,7 @@ export function pieces({ foot, waist, roof, low = false, far = false }) {
   }
   {
     const c = rimmed(SLIM, upper, [4, 10]);
-    for (const [x, r, m] of [[-0.14, 0.045, M.iron], [-0.02, 0.03, M.copper], [0.12, 0.05, M.copper]]) {
+    for (const [x, r, m] of [[-0.112, 0.037, M.iron], [-0.008, 0.024, M.copper], [0.106, 0.043, M.copper]]) {   // with their saddles inside the core, or those are drawn out with the wall
       c.pipe([[x, 0.02, F + r + 0.015], [x, upper - 0.02, F + r + 0.015]], r, m, far ? 5 : low ? 7 : 12);
       for (const y of [0.3, 1.0, 1.75]) c.saddle(x, y, F + r + 0.015, r);
     }
@@ -570,8 +570,8 @@ export function pieces({ foot, waist, roof, low = false, far = false }) {
 
   // The ceiling: pipes along both sides that run on from stretch to stretch, and between them a lamp
   // in a deep stepped coffer, a cable tray, or a vent.
-  const over = (size) => {
-    const c = cast(size.core);
+  const over = (size, core = size.core) => {
+    const c = cast(core);
     const [h, w] = [size.half, roof[0]];
     c.field(-h, h, -w - 0.03, w + 0.03, -0.05, M.deep, size === WIDE ? 6 : 3, 8, 0.4);
     for (const s of [-1, 1]) {
@@ -630,7 +630,7 @@ export function pieces({ foot, waist, roof, low = false, far = false }) {
     made.roofVent = c.done();
   }
   {
-    const c = over(SLIM);
+    const c = over(SLIM, 0.415);                       // the whole lamp held round: its stretches are all longer than the piece
     lamped(c, 0.2);
     made.slimLamp = c.done();
   }
