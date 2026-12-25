@@ -468,7 +468,7 @@ void main() {
     vec3 way = reflect(-v, n);
     float rough = clamp(length(fwidth(g)) * 5.0, 0.0, 1.0);
     vec3 shown = hallAt(vAt, way, 0.4 + 3.2 * rough);
-    vec3 night = fromSpace;
+    vec3 night = fromSpace / (1.0 + fromSpace);     // the sun itself no brighter in it than a lit sheet
     // Its softer part, as a lamp's path lies broken and drawn out toward the eye.
     vec3 soft = hallAt(vAt, normalize(way + vec3(0.0, 0.10, 0.0) + vec3(g.x, 0.0, g.y) * 0.8), 3.4);
     shown = mix(shown, soft, 0.22);
@@ -478,7 +478,7 @@ void main() {
     float glint = (pow(spark, 5200.0) * 9.0 + pow(spark, 260.0) * 0.20) * sunny;
     under = max(vec3(0.0), mix(vec3(dot(under, vec3(0.25, 0.60, 0.15))), under, 1.32 - 0.42 * drawn));
     // Space lies plainer in it than true water would have it: the great world broken by the waves, and stars.
-    color = mix(under, shown, min(fresnel, 0.80)) + night * max(0.0, 0.26 + 0.55 * pow(1.0 - facing, 2.5) - fresnel) * 2.0 + spaceSunTint * glint * (0.25 + 0.75 * fresnel);
+    color = mix(under, shown, min(fresnel, 0.80)) + night * max(0.0, 0.26 + 0.55 * pow(1.0 - facing, 2.5) - fresnel) * 2.6 + spaceSunTint * glint * (0.25 + 0.75 * fresnel);
     // Whoever leans over it, as every glass in the ship has them, broken by the waves.
     float over = smoothstep(0.5, 1.1, cameraPosition.y - uLevel);
     if (over > 0.0) {
@@ -510,7 +510,10 @@ void main() {
     float hd = uLevel - h.y;
     vec2 tile = t == ty ? h.xz : t == tx ? h.zy : h.xy;
     vec2 grid = abs(fract(tile * 16.0) - 0.5);
-    float grout = smoothstep(0.42, 0.48, max(grid.x, grid.y)) * exp(-t * 0.5);
+    // The joints are drawn no finer than the picture can hold: soft as they near a pixel, then none.
+    vec2 fine2 = fwidth(tile * 16.0);
+    float thin = clamp(max(fine2.x, fine2.y), 0.0, 1.0);
+    float grout = smoothstep(0.45 - 0.03 - thin, 0.45 + 0.03 + thin, max(grid.x, grid.y)) * exp(-t * 0.5) * (1.0 - smoothstep(0.10, 0.34, thin));
     vec3 told = mix(vec3(0.30, 0.52, 0.50), vec3(0.10, 0.22, 0.23), grout) * exp(-vec3(0.20, 0.045, 0.04) * hd) * (0.16 + 0.55 * lightAt(h.xz, hd, 1.5)) * (t == ty ? 1.0 : 0.7);
     vec3 mirror = through(told, t, 0.5 * hd) + lampGlow(vAt, back, t);
     float clearer = 0.0;                             // the window is looked through plainer than the mirror

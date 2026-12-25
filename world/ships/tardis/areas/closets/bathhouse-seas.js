@@ -2,7 +2,7 @@
 // with a ship in it, a berg, two suns going down on low water, a lighthouse, a whirlpool, the deep with
 // its lanterns; each still going on in its glass. What is seen in one is worked out along the look going
 // in (scene): its water, its sky and its weather, so it has depth, and shifts as one walks by.
-import { THREE, showcase, withinMaterial, turned, eased, hoop, block, moulded, plateOn, ticketOn, chance } from './showcase.js';
+import { THREE, showcase, withinMaterial, turned, eased, hoop, block, moulded, plateOn, ticketOn, chance, rod } from './showcase.js';
 
 // What a sea is: 0 storm and a ship, 1 a reef and an island, 2 ice, 3 two suns, 4 a whirlpool, 5 night and
 // its lights, 6 the deep, 7 a lighthouse, 8 fire, 9 a wet afternoon.
@@ -236,8 +236,9 @@ export function seas(parent, at, turn, time, line, rise) {
       const { of, neck, sides, stop, foot, ribs } = VESSELS[name];
       const z = 0.118 + 0.012 * Math.sin(j * 2.3 + r);
       const lying = name === 'sloop';
-      const shapeOf = (points) => {
-        const made = turned(sides < 8 ? points : eased(points), sides);
+      // What is in it is seen through the glass's own edge, and can be turned a little coarser than the glass.
+      const shapeOf = (points, round = sides) => {
+        const made = turned(sides < 8 ? points : eased(points), round);
         if (sides < 8) made.rotateY(Math.PI / sides + (name === 'hexed' ? 0.2 : 0));
         if (ribs) { const p = made.attributes.position; for (let i = 0; i < p.count; i += 1) { const a = Math.atan2(p.getX(i), p.getZ(i)); const k = 1 - 0.07 * Math.abs(Math.sin((a * ribs) / 2)) ** 0.7 * Math.min(1, Math.hypot(p.getX(i), p.getZ(i)) / 0.05); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } }
         if (sides < 8) { const flat = made.toNonIndexed(); flat.computeVertexNormals(); return flat; }
@@ -248,7 +249,7 @@ export function seas(parent, at, turn, time, line, rise) {
       const [bottom, head] = [inner[0][1], inner.at(-1)[1]];
       const belly = Math.max(...inner.map(([q]) => q));
       const own = chance(count * 3.7);
-      const shape = shapeOf([[0, bottom], ...inner, [0, head]]);
+      const shape = shapeOf([[0, bottom], ...inner, [0, head]], sides < 12 ? sides : Math.round(sides * 0.72));
       const turnTo = lying ? [0, 0, -Math.PI / 2] : [0, name === 'square' ? (j % 2 ? 0.22 : -0.16) : own * 3, 0];
       const place = lying ? [x - 0.2, y + 0.024 + 0.088, z] : [x, y + 0.001, z];
       // Lying down, a vessel's sea still lies level: its measures are taken from its belly's lowest point.
@@ -274,6 +275,8 @@ export function seas(parent, at, turn, time, line, rise) {
         s.put('cork', hoop(nq * size + 0.001, 0.0015, 14, 4).rotateX(Math.PI / 2), [x, y + nh * size, z]);
         const swell = Math.max(...of.filter(([, h]) => h < nh && h > nh - 0.06).map(([q]) => q)) * size;
         s.print(cell(count), new THREE.PlaneGeometry(0.076, 0.035), [x + 0.008, y + nh * size - 0.034, z + Math.max(nq * size + 0.012, swell * (name === 'column' || name === 'square' ? 1.02 : 0.86))], [name === 'column' || name === 'square' ? 0 : -0.62, 0, (j % 3 - 1) * 0.14]);
+        const out = Math.max(nq * size + 0.012, swell * (name === 'column' || name === 'square' ? 1.02 : 0.86)) - nq * size;
+        s.put('cork', rod(0.0009, Math.hypot(out, 0.018), 3), [x + 0.004, y + nh * size - 0.009, z + nq * size + out / 2], [-Math.atan2(out, 0.018), 0, 0]);
       }
       count += 1;
     });
