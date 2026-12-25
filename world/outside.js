@@ -435,6 +435,7 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
     const eyes = round && new THREE.CubeCamera(1, 4000, round);
     let side = 0;
     let sided = 0;
+    let owed = 6;                                   // sides that show an older sky, or none: one is drawn each frame till none is
     let looking = false;                            // whether a room that asked for it was in sight last frame
     for (const mesh of round ? skies : []) mesh.userData.space.uniforms.spaceRound.value = round.texture;
     const facing = new THREE.Quaternion();
@@ -448,6 +449,7 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
         now.space.follow();
       } else {
         const space = spaceOf(outside);
+        owed = 6;
         now = { outside, scene: outside.scene, space, points: [], drawn: { scene: space.scene, craft: space.craft, before: space.before, kind: 'space' } };
         space.scene.traverse((child) => { if (child.isPoints && child.material.uniforms?.scale) now.points.push(child.material.uniforms.scale); });
         for (const view of views.values()) {
@@ -470,9 +472,10 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
         for (const part of parts) part.visible = true;
       }
     }
-    // One side of the picture all round, or all six. A star is a few pixels wide on the page and one
+    // The next side of the picture all round: never more than one a frame, however old the rest is, or a slow
+    // page would be made slower by it. A star is a few pixels wide on the page and one
     // of these is wider than those, so they are drawn as small as they go.
-    function turnRound(renderer, sides) {
+    function turnRound(renderer) {
       if (eyes.coordinateSystem !== renderer.coordinateSystem) {
         eyes.coordinateSystem = renderer.coordinateSystem;
         eyes.updateCoordinateSystem();
@@ -483,19 +486,16 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
       const sizes = now.points.map((scale) => scale.value);
       for (const scale of now.points) scale.value = 0.4;
       try {
-        for (let i = 0; i < sides; i += 1) {
-          const lens = eyes.children[side];
-          if (lens.near !== now.space.near || lens.far !== now.space.far) {
-            [lens.near, lens.far] = [now.space.near, now.space.far];
-            lens.updateProjectionMatrix();
-          }
-          round.texture.generateMipmaps = i === sides - 1;
-          now.space.before?.(lens);
-          renderer.setRenderTarget(round, side);
-          renderer.clear();
-          renderer.render(now.space.scene, lens);
-          side = (side + 1) % 6;
+        const lens = eyes.children[side];
+        if (lens.near !== now.space.near || lens.far !== now.space.far) {
+          [lens.near, lens.far] = [now.space.near, now.space.far];
+          lens.updateProjectionMatrix();
         }
+        now.space.before?.(lens);
+        renderer.setRenderTarget(round, side);
+        renderer.clear();
+        renderer.render(now.space.scene, lens);
+        side = (side + 1) % 6;
       } finally {
         now.points.forEach((scale, i) => { scale.value = sizes[i]; });
         renderer.setRenderTarget(...before);
@@ -510,10 +510,7 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
       if (state?.done || (state && performance.now() - state.since > PATIENCE)) {
         warmed.set(at, 'made');
         const [first] = views.values();
-        alone(() => {
-          draw(renderer, now.drawn, eye, first.target, null, false);
-          if (round) turnRound(renderer, 6);
-        });
+        alone(() => draw(renderer, now.drawn, eye, first.target, null, false));
         return true;
       }
       if (!state) {
@@ -578,13 +575,12 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
         // The picture all round, a side at a time, for as long as a room that asked for it is in sight,
         // whether or not its opening is: its water shows the sky while one looks down.
         const time = performance.now();
-        const stayed = looking;
+        if (mirrored && !looking && time - sided > 1000) owed = 6;   // out of sight a while
         looking = mirrored;
-        if (!made || !mirrored || time - sided < ROUND_EVERY) return;
-        // Out of sight a while: all of it is old. Not for a slow frame alone, which six sides would make slower.
-        const late = time - sided > (stayed ? 5000 : 1000);
+        if (!made || !mirrored || (!owed && time - sided < ROUND_EVERY)) return;
         sided = time;
-        alone(() => turnRound(renderer, late ? 6 : 1));
+        owed = Math.max(0, owed - 1);
+        alone(() => turnRound(renderer));
       },
       dispose() {
         round?.dispose();

@@ -187,8 +187,9 @@ test('two rooms open on one sky, hung the same way up and drawn once for both', 
   const camera = new THREE.PerspectiveCamera(62, 1.6, 0.1, 4000);
   const frame = () => { camera.updateMatrixWorld(true); windows.render(renderer, camera, outside, new THREE.Matrix4(), null, false); };
   await shownOnce(windows, frame);
+  for (let i = 0; i < 6; i += 1) frame();
   const flat = () => drawn.filter(({ target }) => !target.isWebGLCubeRenderTarget).length;
-  assert.deepEqual([...new Set(drawn.filter(({ target }) => target.isWebGLCubeRenderTarget).map(({ face }) => face))].sort(), [0, 1, 2, 3, 4, 5], 'all six sides at first');
+  assert.deepEqual([...new Set(drawn.filter(({ target }) => target.isWebGLCubeRenderTarget).map(({ face }) => face))].sort(), [0, 1, 2, 3, 4, 5], 'all six sides within the first frames');
   assert.ok(b.uniforms.spaceRound.value.isCubeTexture);
   const count = flat();
   camera.rotation.y = 0.2;
@@ -222,7 +223,9 @@ test('the ship never sees herself: her hull is out of the picture out in a syste
   const windows = createWindows(room);
   const camera = new THREE.PerspectiveCamera(62, 1.6, 0.1, 4000);
   const outside = { scene, craft, kind: 'orbit', depth: { near: 1, far: 44000 } };
-  await shownOnce(windows, () => { camera.updateMatrixWorld(true); windows.render(renderer, camera, outside, new THREE.Matrix4(), null, false); });
+  const frame = () => { camera.updateMatrixWorld(true); windows.render(renderer, camera, outside, new THREE.Matrix4(), null, false); };
+  await shownOnce(windows, frame);
+  for (let i = 0; i < 6; i += 1) frame();
   assert.ok(renderer.drawn.length > 6);
   assert.ok(renderer.drawn.every(({ ship, lamp }) => !ship && lamp), 'neither hull nor halo, and her lights still lit');
   assert.ok(hull.visible && halo.visible);
@@ -253,7 +256,7 @@ test('space hangs the same way whenever one comes aboard: the giant rises on one
   assert.ok(path[rises].x < 0 && path[sets].x > 0, 'up over the aisle, and down behind the room\'s far shelves');
 });
 
-test('the picture all round is not all drawn again because the page is slow, only after a while out of sight', async () => {
+test('of the picture all round no more than one side is drawn a frame, not at first, nor on a slow page, nor back in the room', async () => {
   const renderer = counting();
   const room = new THREE.Scene();
   let open = true;
@@ -267,13 +270,16 @@ test('the picture all round is not all drawn again because the page is slow, onl
   try {
     const frame = () => { camera.updateMatrixWorld(true); windows.render(renderer, camera, outside, new THREE.Matrix4(), null, false); };
     const sides = (after) => { time += after; const before = renderer.drawn.length; frame(); return renderer.drawn.slice(before).filter(({ target }) => target.isWebGLCubeRenderTarget).length; };
-    await shownOnce(windows, frame);
-    sides(100);
-    assert.equal(sides(1500), 1, 'a slow frame draws one side');
+    frame();
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    for (let i = 0; i < 6; i += 1) assert.equal(sides(1), 1, 'filled one a frame');
+    assert.equal(sides(1), 0, 'and then only now and then');
+    for (let i = 0; i < 8; i += 1) assert.equal(sides(1500), 1, 'a slow frame draws one side');
     open = false;
     assert.equal(sides(1500), 0);
     open = true;
-    assert.equal(sides(1500), 6, 'back in the room: all of it');
+    for (let i = 0; i < 6; i += 1) assert.equal(sides(i ? 1 : 1500), 1, 'back in the room: all of it, one a frame');
+    assert.equal(sides(1), 0);
   } finally {
     performance.now = real;
   }
