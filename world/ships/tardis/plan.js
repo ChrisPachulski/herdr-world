@@ -799,7 +799,7 @@ const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === h
 // across it, to the right going in, and d in from the doorway, or out from the back wall where it is
 // negative; then half its size across and in, or its radius alone.
 const FURNISHED = {
-  art: [...[6.3, 12.1].flatMap((d) => [-1, 1].flatMap((s) => [[1.5 + s * 4.9, d, 1.1, 0.38], [1.5 + s * 3.72, d, 0.47]])), [1.6, 3.45, 0.96], [1.5, 10.4, 0.62], [-1.42, 5.12, 0.28], [4.42, 5.12, 0.24], [-2.84, 2.56, 0.46], [-2.5, 2.95, 0.38], [-2.16, 3.34, 0.46], [1.5, 14.7, 0.94, 0.28], [1.5, 17.2, 2.95, 0.8], [1.5, 18, 6, 0.1], [-4.5, 9.2, 0.16, 8.8], [7.5, 9.2, 0.16, 8.8], [-3.8, 13.6, 0.87, 1.45], [-2.81, 0.5, 1.71, 0.12], [4.31, 0.5, 3.21, 0.12], [-0.74, 0.47, 0.15], [0.74, 0.47, 0.15]],   // the arches' piers and the coral on them, the settee, the statue, the bust and the model, the case of eggs, the bench, the rope before the great picture, the carving and panelling along the wall, begun where the round of the way in has run out into its, the easel, the frames either side of the door and its case
+  art: [...[6.3, 12.1].flatMap((d) => [-1, 1].flatMap((s) => [[1.5 + s * 4.9, d, 1.1, 0.38], [1.5 + s * 3.72, d, 0.47]])), [1.6, 3.45, 0.96], [1.5, 10.4, 0.62], [-1.42, 5.12, 0.28], [4.42, 5.12, 0.24], [-2.84, 2.56, 0.46], [-2.5, 2.95, 0.38], [-2.16, 3.34, 0.46], [1.5, 14.7, 0.94, 0.28], [1.5, 17.2, 2.95, 0.8], [1.5, 18, 6, 0.1], [-4.5, 9.2, 0.16, 8.8], [7.5, 9.2, 0.16, 8.8], [-3.8, 13.6, 0.87, 1.45], [-2.81, 0.5, 1.71, 0.12], [4.31, 0.5, 3.21, 0.12], [-0.74, 0.47, 0.15], [0.74, 0.47, 0.15], [-3.75, 11.4, 0.75, 0.34], [6.92, 11.36, 0.58, 0.38], [6.98, 1.0, 0.52, 0.4], [6.86, 17.36, 0.64, 0.5]],   // the arches' piers and the coral on them, the settee, the statue, the bust and the model, the case of eggs, the bench, the rope before the great picture, the carving and panelling along the wall, begun where the round of the way in has run out into its, the easel, the frames either side of the door and its case; and in the corners the stand of prints, the attendant's chair, the jardinière and the crate
   sickbay: [...[[-2.35, 4.6, 1.02, 1.12], [-0.92, 3.05, 0.42, 0.32], [1.42, 6.19, 0.46, 1.09], [-0.2, 6.62, 0.08, 0.63]].flatMap(([x, d, a, b]) => [[x, d, a, b - CLEAR], [x, d, a - CLEAR, b], ...[-1, 1].flatMap((s) => [-1, 1].map((q) => [x + s * a, d + q * b, 0]))]), [1.7, 2.25, 0.32, 0.98], [1.78, 4.1, 0.24, 0.66], [0.68, 6.95, 0.2, 0.28], [1.8, 4.98, 0.22, 0.14], [1.3, 0.56, 0.34, 0.08], [-1.35, 0.42, 0.28], [-2.45, 0.46, 0.1], [-3.23, 5.55, 0.28], [-1.5, 5.45, 0.24], [-5.2, 3.62, 0.6], { x: -5.2, d: 6.35, r: 0.62 }, { x: -3, d: 7.25, half: [5, 0.3], low: -1, high: 1 }, { x: -7.72, d: 4.6, half: [0.27, 2.9], low: -1, high: 1 }, [-2.42, 1.9, 0.1], { x: -6.65, d: 0.86, half: [0.69, -0.16], low: 1.2, high: 3 }, { x: -5.066, d: 0.873, half: [0.197, -0.26], turn: -0.1587, low: 1.2, high: 3 }, ...[3.7, 5.5].map((d) => ({ x: -6.22, d, r: 0.08, low: -1, high: 1 }))],  // the bed and its scanner, the trolley, the bay's bed and its curtain, their corners rounded; the trough, the instruments, the bay's locker and its curtain's other end, the sight chart, the mask, the handrail's foot, the screen, the hung bottles, the wheeled chair, the tank, the back wall's thickness, the dispensary, the stair's newel, the vault's low edge over the stair's head, the gallery's posts
   bathroom: [[4.4, 2, 3.2, 0.07], [-2.25, 2, 1, 0.08], [-2.4, 7.25, 0.135, 5.25], [7.4, 7.25, 0.135, 5.25], [2.5, 12.3, 5, 0.26], ...[1, 4].map((x) => [x, 4.9, 0.04, 0.9]), ...[-0.6, 5.6].flatMap((x) => [3.3, 5.6, 7.9, 10.2].map((d) => [x, d, 0.24])), [2.5, 8.72, 0.92, 0.14], [-0.03, 9.66, 0.38], [5.03, 9.66, 0.38], [0, 11.1, 0.03, 1.2], [5, 11.1, 0.03, 1.2], [2.4, 11.22, 1.08, 0.5], [-2.2, 4.45, 0.12, 0.62], [-2.32, 6.75, 0.13, 0.8], [-2.25, 9.05, 0.23, 0.8], [-1.6, 11.5, 0.62, 0.7], [-0.95, 11.75, 0.2, 0.25], [7.22, 4.15, 0.26, 0.3], [7.24, 4.87, 0.4, 0.4], [7.2, 6.75, 0.28, 0.84], [7.3, 9.05, 0.2, 0.8], [6.62, 11.42, 0.64], [-1.97, 2.36, 0.22, 0.36], [-1.7, 2.1, 0.06, 0.08], [3.1, 2.12, 0.78, 0.13], [4.35, 2.3, 0.32, 0.25], [6.92, 2.45, 0.35]],  // the walls' piers, the pool's rails, the columns, the swans, the newels and rails, the bath and its taps; the towels, bottles, bench, boiler and scuttle; the scales and fern, washstand, linen, shower; the throne and its paper, the hooks, the stool, the tree fern
   reconfiguration: RECONFIGURED,                                                            // the model of the ship, the roots, the bench, the cradle
@@ -967,7 +967,7 @@ export const AREAS = [
     name: 'Under the grating',
     zone: 'under',
     origin: [0, UNDER, 0],
-    budget: 228000,                                 // (205,000 before its shelves of spares were lit: valves, crystals, globes; 30,000 before that) its stair's grating and nosings, the bars overhead, its lamps, coral and pipes are real shapes
+    budget: 365000,                                 // (228,000 before its wall was cast in plates, pipes and working parts, its roots were fluted and its floor given its dial; 205,000 before its shelves of spares were lit: valves, crystals, globes; 30,000 before that) its stair's grating and nosings, the bars overhead, its lamps, coral and pipes are real shapes
     lights: 3,
     spawn: { at: down(WELL.foot - 0.45, UNDER), facing: STAIR + Math.PI },
     shapes: [
@@ -1032,7 +1032,7 @@ export const AREAS = [
     name: 'West corridor',
     zone: 'west',
     origin: [HALLS.west[0][0], LEVEL, HALLS.west[0][1]],
-    budget: 115000 + 3 * 130000,                      // its 3 rooms behind sonic doors; the corridor itself as the hall's, some 59,000 from afar (13,000 before)
+    budget: 115000 + 3 * 130000 + 55000,              // its 3 rooms behind sonic doors, the art gallery with 55,000 more for its carved panelling, its lamps and what stands in its corners; the corridor itself as the hall's, some 59,000 from afar (13,000 before)
     lights: 2,
     spawn: { at: [HALLS.west[2][0], LEVEL, HALLS.west[2][1]], facing: Math.PI / 2 },
     shapes: [...hallway(HALLS.west, true).map(facing('west')), through(HALLS.west, WARDROBE.door / 2 - 0.02 - CLEAR), galleryWay(), ...closets('west')],
@@ -1044,7 +1044,7 @@ export const AREAS = [
     name: 'East corridor',
     zone: 'east',
     origin: [HALLS.east[0][0], LEVEL, HALLS.east[0][1]],
-    budget: 143000 + 3 * 130000,                      // its 3 rooms behind sonic doors; the corridor itself as the hall's, some 91,000 from afar (17,000 before)
+    budget: 143000 + 3 * 130000 + 40000,              // its 3 rooms behind sonic doors, the glass way with 40,000 more for its ironwork, its rails and its bench; the corridor itself as the hall's, some 91,000 from afar (17,000 before)
     lights: 2,
     spawn: { at: [HALLS.east[2][0], LEVEL, HALLS.east[2][1]], facing: -Math.PI / 2 },
     shapes: [...hallway(HALLS.east, true).map(facing('east')), through(HALLS.east, underArch(LIBRARY.entry)), ...hallway(HALLS.eastSpur, true).map(facing('east')), ...closets('east')],
@@ -1083,7 +1083,7 @@ export const AREAS = [
     name: 'East loop',
     zone: 'loopEast',
     origin: [HALLS.loopEast[0][0], LEVEL, HALLS.loopEast[0][1]],
-    budget: 123000 + 2 * 130000 + 20000,              // its 2 rooms behind sonic doors, the greenhouse with 20,000 more for its rock, its water and its glass cloches; the corridor itself as the hall's, some 62,000 from afar (11,000 before)
+    budget: 123000 + 2 * 130000 + 20000 + 20000,      // its 2 rooms behind sonic doors, the greenhouse with 20,000 more for its rock, its water and its glass cloches, the boot cupboard with 20,000 for its great boot, its stair and its tools; the corridor itself as the hall's, some 62,000 from afar (11,000 before)
     lights: 2,
     spawn: { at: [laid(14, -25)[0], LEVEL, laid(14, -25)[1]], facing: 0 },
     shapes: [...hallway(HALLS.loopEast).map(facing('loopEast')), ...closets('loopEast')],
@@ -1386,12 +1386,12 @@ export const BUDGET = {
   coatstand: 2000,
   console: 42000,
   eggs: 64000,                                      // (62,000 before the ninth sonic, its pocket and the fez, on its block and in the mirror; 8,000 before) the nine Doctors' sonic screwdrivers at up to 3,500 each, and the pocket each stands in, cut from the cloth of its own outfit once that is read (sonics.js)
-  corridors: 200000 + 11 * 130000 + 20000, // (78,500 before their walls, deck and coral were cast in the round) each piece's shape counted once however many copies stand of it; with the copies no more than 300,000 of it is drawn from any one spot, what is round a corner being left out; each room behind a sonic door up to 130,000, the greenhouse 150,000 (tardis.test.mjs; 60,000 before its showcases, scrolls, bottles, rock and fountain were built), drawn only while its door stands open
+  corridors: 200000 + 11 * 130000 + 20000 + 115000, // (78,500 before their walls, deck and coral were cast in the round) each piece's shape counted once however many copies stand of it; with the copies no more than 300,000 of it is drawn from any one spot, what is round a corner being left out; each room behind a sonic door up to 130,000, the greenhouse and the boot cupboard 150,000, the glass way 170,000, the art gallery 185,000 (tardis.test.mjs; 60,000 before its showcases, scrolls, bottles, rock and fountain were built), drawn only while its door stands open
   wardrobe: 311000,                                 // (291,000 before the eleventh Doctor's outfit and its stand, read after it is built; 238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 264000,                                  // (220,000 before its fire's logs, coals, dogs, tiles and irons and what stands on its mantelshelf were modelled in the round; 165,000 before its spiral stair, stacks, upper gallery and further aisle were built to be walked) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
   pool: 123000,                                     // the hall, the water and its lamps, and the modelled palms and bench read after it is built (31,000 before its water, its deep end and what lies there; 1,000 over the zone's own 122,000 so the whole room's sum holds)
   zero: 232000,                                     // (200,000 before its curtains, plants, trunk and doorway were gone over) 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round
-  under: 228000,                                    // (205,000 before its live spares; 30,000 before that) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps
+  under: 365000,                                    // (228,000 before its wall, roots and floor were cast in the round; 205,000 before its live spares; 30,000 before that) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps
   seen: 2100000, // 1,700,000 before the corridors were cast in the round; 900,000 before the rooms behind the sonic doors went from 60,000 to 130,000 each; 500,000 before the rooms behind the sonic doors went from 20,000 to 60,000 each; 460,000 before the library's stair, flasks and telescope were turned in the round; with every sonic door off a corridor open at once; 346,000 before their rooms were furnished in the round;                                     // 295,000 before the wardrobe's first gallery was packed with coats; 165,000 before the corridors' frames, coral and doors, and the wardrobe's clothes, were modelled
 };
 
