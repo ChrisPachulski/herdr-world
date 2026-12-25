@@ -162,8 +162,8 @@ export function build(ctx) {
     const span = Math.PI / 2;
     put(tile, surface(24, 1, (u, v) => { const a = (u * 2 - 1) * span; return [WELL.mid - Math.sin(a) * 4, WELL.spring + Math.cos(a) * WELL.rise, WELL.z0 - v * 4]; }, { uv: (u, v) => [v * 4, (u * 2 - 1) * 6.4] }));
     for (const [k, z] of [-0.6, -2.5, -4.4].entries()) {
-      const line = [[WELL.x0 + 0.0, 0.75, z], [WELL.x0 + 0.05, 1.3, z], ...Array.from({ length: 13 }, (_, i) => { const a = ((i / 12) * 2 - 1) * span * 0.96; return [WELL.mid + Math.sin(a) * 3.95, WELL.spring + 0.06 + Math.cos(a) * (WELL.rise - 0.06), z]; }), [WELL.x1 - 0.05, 1.2, z], [WELL.x1, 0.66, z]];
-      put(limb, grown(line, (u) => { const e = Math.abs(u * 2 - 1); return 0.085 + 0.075 * e ** 3 - 0.11 * Math.max(0, e - 0.93) * 14 * 0.6; }, { segs: 20, sides: 7, seed: k * 2.7 + 1 }));
+      const line = [[WELL.x0 + 0.02, -0.3, z], [WELL.x0 + 0.05, 0.9, z], ...Array.from({ length: 13 }, (_, i) => { const a = ((i / 12) * 2 - 1) * span * 0.96; return [WELL.mid + Math.sin(a) * 3.95, WELL.spring + 0.06 + Math.cos(a) * (WELL.rise - 0.06), z]; }), [WELL.x1 - 0.05, 0.9, z], [WELL.x1 - 0.02, -0.3, z]];
+      put(limb, grown(line, (u) => { const e = Math.abs(u * 2 - 1); return 0.085 + 0.075 * e ** 3 + 0.05 * Math.max(0, e - 0.9) * 10; }, { segs: 20, sides: 7, seed: k * 2.7 + 1 }));
     }
     const { frame, lens } = roundel(0.36, 0.05);
     const inset = (x, y, z, look, size = 1) => {
@@ -192,6 +192,13 @@ export function build(ctx) {
     for (const [x0, x1] of [[WELL.x0, -way], [way, WELL.x1]]) pile.put(green, panel(x1 - x0, COURSE), [(x0 + x1) / 2, COURSE / 2, WELL.z0 - 0.012], [0, Math.PI, 0]);
     pile.put(green, panel(4, COURSE), [WELL.x1 - 0.012, COURSE / 2, -2.5], [0, -Math.PI / 2, 0]);
     pile.put(green, panel(4, COURSE), [WELL.x0 + 0.012, COURSE / 2, -2.5], [0, Math.PI / 2, 0]);
+    // A flue breast in the corner by the door, with the string courses carried round it; the first rib springs from its cap.
+    const [px, pz, pw, pd] = [WELL.x0 + 0.35, WELL.z0 - 0.26, 0.72, 0.54];
+    for (const [m, y0, y1] of [[cream, TREADS.turn, 0], [green, 0, COURSE], [cream, COURSE, WELL.spring + 0.02]]) {
+      pile.put(m, panel(pw, y1 - y0), [px, (y0 + y1) / 2, pz - pd / 2], [0, Math.PI, 0]);
+      pile.put(m, panel(pd, y1 - y0), [px + pw / 2, (y0 + y1) / 2, pz], [0, Math.PI / 2, 0]);
+    }
+    for (const [m, y, high, proud] of [[stone, -0.42, 0.2, 0.05], [brass, -0.29, 0.05, 0.07], [green, 0.52, 0.06, 0.05], [stone, WELL.spring + 0.06, 0.12, 0.07]]) put(m, block(pw + proud * 2, high, pd + proud * 2, 0.014), [px, y, pz]);
     // The door's own case, in bronze and stone.
     for (const s of [-1, 1]) put(stone, block(0.16, ctx.c.t, 0.09, 0.02), [s * (way + 0.08), ctx.c.t / 2, WELL.z0 - 0.04]);
     put(stone, block(ctx.c.w + 0.5, 0.2, 0.12, 0.03), [0, ctx.c.t + 0.1, WELL.z0 - 0.055]);
@@ -425,7 +432,7 @@ export function build(ctx) {
     for (const [x, z] of [[LANDING.x0 + 0.05, e], [0.45, e], [g, e], [g, -3.3]]) post(x, 0, z, 1.06, 18);
     run([LANDING.x0 + 0.05, 0.02, z1 + 0.03], [x1 + 0.05, turn + 0.08, z1 + 0.03]);
     post(x1 + 0.05, turn, z1 + 0.03);
-    run([WELL.x0 + 0.1, turn, z0 - 0.04], [WELL.x0 + 0.1, turn, z1]);
+    run([WELL.x0 + 0.1, turn, WELL.z0 - 0.56], [WELL.x0 + 0.1, turn, z1]);
     post(WELL.x0 + 0.1, turn, z1 + 0.03);
     for (const x of [x0 + 0.03, x1 - 0.03]) { run([x, turn - 0.04, z1 - 0.06], [x, D + 0.1, z1 - second * go + 0.05]); post(x, D, z1 - second * go + 0.02, 1.1); }
   }
