@@ -5,6 +5,7 @@ import { THREE, std, canvasTex } from './kit.js';
 import { FLOOR_UP, scatter } from './kit.js';
 import { bent, sheet, turned } from './kitchen-things.js';
 import { along, skin, lifted, MAKES } from './kitchen-boots.js';
+import { woolly, bentPile, flatPile, cord as bound, cordWool, squarePath } from '../carpets.js';
 
 const TAU = Math.PI * 2, { sin, cos, PI, abs, max, min, hypot, floor } = Math;
 const mix = (a, b, t) => a + (b - a) * t;
@@ -79,26 +80,31 @@ export function sewn({ pile, lit, size, brass }) {
 // The hall
 ///////////////
 
-// Turkey red, worn to its string up the middle: [round to a turn of the pattern], for the runner; and what the
+// Turkey red with indigo stars, for the runner, two pixels to a knot, a turn of it every 1.44 m; and what the
 // mat says; and the rug's braids, a strip of each colour.
-const runnerPicture = () => canvasTex(256, 512, (pen, w, h) => {
+const runnerPicture = () => canvasTex(288, 576, (pen) => {
+  const [w, h] = [256, 512];
+  pen.scale(288 / w, 576 / h);
   pen.fillStyle = '#7E1F1C'; pen.fillRect(0, 0, w, h);
   for (const [x, wide, ink] of [[0, 16, '#241A2A'], [16, 6, '#C89A48'], [22, 18, '#1E3A4A'], [40, 5, '#C89A48']]) { pen.fillStyle = ink; pen.fillRect(x, 0, wide, h); pen.fillRect(w - x - wide, 0, wide, h); }
   for (let y = 0; y < h; y += 32) { pen.fillStyle = '#D8B068'; for (const x of [31, w - 31]) { pen.beginPath(); pen.moveTo(x, y + 6); pen.lineTo(x + 6, y + 16); pen.lineTo(x, y + 26); pen.lineTo(x - 6, y + 16); pen.fill(); } }
   for (let k = 0; k < 2; k += 1) { const y = k * 256 + 128;
     for (const [r, ink] of [[66, '#C89A48'], [60, '#1E3A4A'], [44, '#C89A48'], [39, '#7E1F1C'], [22, '#D8B068'], [15, '#241A2A']]) { pen.fillStyle = ink; pen.beginPath(); for (let q = 0; q < 16; q += 1) { const a = (q / 16) * TAU, d = r * (q % 2 ? 0.82 : 1); pen.lineTo(w / 2 + cos(a) * d, y + sin(a) * d * 1.25); } pen.fill(); }
     pen.fillStyle = '#C89A48'; for (const [dx, dy] of [[-48, -104], [48, -104], [-48, 104], [48, 104], [0, 128]]) { pen.beginPath(); pen.ellipse(w / 2 + dx, y + dy, 9, 15, dx * 0.01, 0, TAU); pen.fill(); } }
-  const worn = pen.createLinearGradient(0, 0, w, 0); worn.addColorStop(0.25, 'rgba(170,140,104,0)'); worn.addColorStop(0.5, 'rgba(170,140,104,0.34)'); worn.addColorStop(0.75, 'rgba(170,140,104,0)'); pen.fillStyle = worn; pen.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y += 2) for (let x = (y / 2) % 2; x < w; x += 4) { pen.fillStyle = scatter(x * 3 + y * 7) > 0.5 ? 'rgba(0,0,0,0.2)' : 'rgba(255,236,200,0.1)'; pen.fillRect(x, y, 2, 2); }
+  // Dye lots, and here and there a knot of whatever wool was nearest.
+  for (let y = 0; y < h; y += 32) { pen.fillStyle = scatter(y + 3) > 0.5 ? 'rgba(20,6,6,0.12)' : 'rgba(255,190,140,0.05)'; pen.fillRect(0, y, w, 32); }
+  for (let q = 0; q < 420; q += 1) { pen.fillStyle = q % 2 ? 'rgba(20,8,8,0.3)' : 'rgba(255,214,160,0.2)'; pen.fillRect(floor(scatter(q * 1.7) * 128) * 2, floor(scatter(q * 3.1) * 256) * 2, 2, 2); }
 });
-const matPicture = () => canvasTex(512, 320, (pen, w, h) => {
-  pen.fillStyle = '#9A7440'; pen.fillRect(0, 0, w, h);
+const matPicture = () => canvasTex(560, 344, (pen) => {
+  const [w, h] = [512, 314];
+  pen.scale(560 / w, 344 / h);
+  pen.fillStyle = '#A8804A'; pen.fillRect(0, 0, w, h);
   pen.strokeStyle = '#33200F'; pen.lineWidth = 14; pen.strokeRect(26, 26, w - 52, h - 52);
   pen.fillStyle = '#33200F'; pen.textAlign = 'center'; pen.textBaseline = 'middle';
   pen.font = '700 62px ' + FACE; pen.fillText('WIPE YOUR FEET', w / 2, h * 0.42, w - 100);
   pen.font = '700 38px ' + FACE; pen.fillText('ALL OF THEM', w / 2, h * 0.68, w - 160);
-  for (let k = 0; k < 9000; k += 1) { pen.fillStyle = k % 2 ? 'rgba(30,18,8,0.34)' : 'rgba(224,186,120,0.3)'; pen.fillRect(scatter(k * 1.7) * w, scatter(k * 3.1) * h, 1.5, 3 + 3 * scatter(k)); }
-  const trod = pen.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.5); trod.addColorStop(0, 'rgba(60,40,22,0.42)'); trod.addColorStop(1, 'rgba(60,40,22,0)'); pen.fillStyle = trod; pen.fillRect(0, 0, w, h);
+  // No two bristles of it one colour.
+  for (let q = 0; q < 5200; q += 1) { pen.fillStyle = ['rgba(40,24,10,0.3)', 'rgba(232,196,132,0.28)', 'rgba(110,70,34,0.3)'][q % 3]; pen.fillRect(scatter(q * 1.7) * w, scatter(q * 3.1) * h, 3.6, 3.6); }
 });
 const RAGS = ['#6E2A28', '#3A4A66', '#B8A070', '#4A5A3C', '#8A5A34', '#34303A', '#A84A34', '#6A7A84'];
 const braidPicture = () => canvasTex(128, 512, (pen, w, h) => {
@@ -145,12 +151,15 @@ export function posted({ pile, oak, iron, pale }, x, d, k) {
 export function fittings({ room, lit, pile, blot, boots, iron, brass, oak, pale, plain, STAIR, DECK, EDGE }) {
   // The runner, over every nosing and into every corner, a brass rod across each.
   {
-    const go = (STAIR.to - STAIR.from) / STAIR.steps, up = DECK / STAIR.steps, x = 0.98, wide = 0.72, line = [];
-    for (let k = 0; k < STAIR.steps; k += 1) { const y = (k + 0.5) * up + 0.004, d = STAIR.from + k * go; line.push([d - 0.004, y - 0.075], [d - 0.03, y - 0.038], [d - 0.034, y - 0.01], [d - 0.026, y + 0.007], [d + 0.03, y + 0.01], [d + go * 0.6, y + 0.009], [d + go - 0.016, y + 0.012]); }
-    let run = 0; const long = line.map((p, k) => (run += k ? hypot(p[0] - line[k - 1][0], p[1] - line[k - 1][1]) : 0));
-    const wool = lit(std('#FFFFFF', { flat: false, rough: 0.97 })); wool.map = wool.bumpMap = runnerPicture(); wool.map.wrapT = THREE.RepeatWrapping; wool.bumpScale = 1.6;
-    const g = sheet(line.length - 1, 4, (t, u) => { const [d, y] = line[Math.round(t * (line.length - 1))]; return [x + (0.5 - u) * wide, y - (abs(u - 0.5) > 0.4 ? 0.003 : 0), -d]; }, (i, j) => [j / 4, long[i] / 1.44]);
-    pile.put(wool, g, [0, 0, 0]);
+    const go = (STAIR.to - STAIR.from) / STAIR.steps, up = DECK / STAIR.steps, x = 0.98, wide = 0.72, turn = 1.44, line = [[STAIR.from - 0.004, 0.006]];
+    for (let k = 0; k < STAIR.steps; k += 1) { const y = (k + 0.5) * up, d = STAIR.from + k * go; line.push([d - 0.002, y - 0.071], [d - 0.024, y - 0.036], [d - 0.029, y - 0.012], [d - 0.022, y + 0.004], [d + 0.03, y + 0.006], [d + go * 0.6, y + 0.006], [d + go - 0.014, y + 0.008]); }
+    const wool = std('#FFFFFF', { flat: false, rough: 0.96 });
+    wool.map = runnerPicture(); wool.map.wrapT = THREE.RepeatWrapping;
+    lit(woolly(wool, { size: [wide, turn], tall: 0.011, cell: wide / 144, bald: 0.5, by: 'boot cupboard', wear: 'thin += 0.6 * exp(-pow(rug.x * 7.5, 2.0)) * smoothstep(0.3, 0.75, woolNoise(vWool * vec2(3.0, 1.7) + 11.0));' }));
+    // One length of it from the flags to the balcony, climbing away from the door.
+    const { pile: face, edge } = bentPile(line, 0, wide, 0.009, [wide, turn]);
+    pile.put(wool, face, [x, 0, 0], [0, PI / 2, 0]);
+    pile.put(lit(cordWool(['#241A2A', '#241A2A', '#8A6428'])), edge, [x, 0, 0], [0, PI / 2, 0]);
     for (let k = 1; k < STAIR.steps; k += 1) { const y = (k + 0.5) * up - up + 0.022, d = STAIR.from + k * go - 0.022; pile.put(brass, new THREE.CylinderGeometry(0.0075, 0.0075, wide + 0.09, 8).rotateZ(PI / 2), [x, y, -d]); for (const s of [-1, 1]) { pile.put(brass, new THREE.SphereGeometry(0.013, 8, 6), [x + s * (wide / 2 + 0.05), y, -d], [0, 0, 0], [1.5, 1, 1]); pile.put(brass, new THREE.TorusGeometry(0.012, 0.004, 5, 10).rotateY(PI / 2), [x + s * (wide / 2 + 0.018), y, -d]); } }
   }
   // Brackets cut along the stair's outer string, one to a step.
@@ -173,10 +182,12 @@ export function fittings({ room, lit, pile, blot, boots, iron, brass, oak, pale,
   }
   // The mat.
   {
-    const coir = lit(std('#FFFFFF', { flat: false, rough: 1 })); coir.map = coir.bumpMap = matPicture(); coir.bumpScale = 5;
-    pile.put(coir, new THREE.PlaneGeometry(0.98, 0.6, 2, 2).rotateX(-PI / 2), [0.02, FLOOR_UP + 0.019, -3.72], [0, 0.05, 0]);
-    const stub = lit(std('#6A4C28', { flat: false, rough: 1 }));
-    pile.put(stub, new THREE.CylinderGeometry(0.7, 0.712, 0.019, 4, 1, true).rotateY(PI / 4).scale(0.99, 1, 0.606), [0.02, FLOOR_UP + 0.0095, -3.72], [0, 0.05, 0]);
+    // Coconut fibre, as coarse as a brush, its words tufted right through it.
+    const coir = std('#FFFFFF', { flat: false, rough: 1 }), size = [0.98, 0.602], at = [0.02, FLOOR_UP, -3.72], turn = [0, 0.05, 0];
+    coir.map = matPicture();
+    lit(woolly(coir, { size, tall: 0.02, cell: 0.007, bald: 0, plush: 0.55, nap: 0.1, by: 'coir', wear: 'thin += 0.75 * max(smoothstep(0.1, 0.05, length((rug - vec2(-0.15, -0.1)) * vec2(1.0, 0.45))), smoothstep(0.1, 0.05, length((rug - vec2(0.13, -0.07)) * vec2(1.0, 0.45))));' }));
+    pile.put(coir, flatPile(...size, 0.019), at, turn);
+    pile.put(lit(cordWool(['#5A3E20'])), bound(squarePath(size[0] / 2, size[1] / 2, 0.012), 0.017, 0.02), at, turn);
     blot.put(0.02, -3.72, 1.3, 0.9);
   }
   // On hooks along the balcony's beam, over everybody's head: pairs tied by their laces, skates, a coil, two snowshoes.
