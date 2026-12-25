@@ -45,7 +45,7 @@ export const PLACES = {
   rexegg: { name: 'A second chance', words: 'in the warm, between two of the roots', room: 'under', place: { at: polar(1.62, 2.02, 0.7), turn: 1.62 }, hold: tray(0.27, 0.075, 0.35) },
   squaregun: { name: 'A sonic blaster', words: 'on the lowest of the stacked crates', room: 'under', place: { at: polar(1.285, 6.4, 1.1), turn: 4.0 }, hold: tray(0.3, 0.05, 0.5) },
   tellybox: { name: 'A television', words: 'among the spares, on the middle shelf', room: 'under', place: { at: polar(3.35, 6.02, 1.14), turn: 3.35 + Math.PI }, hold: tray(0.32, 0.12, 0.12) },
-  detector: { name: 'The stuff detector', words: 'on top of the stacked crates', room: 'under', place: { at: polar(1.2, 6.47, 1.8), turn: 1.2 + Math.PI }, hold: tray(0.32, 0.07, 0.4) },
+  detector: { name: 'The stuff detector', words: 'on the workbench, at its right end', room: 'under', place: { at: polar(2.46, 5.75, 1.4), turn: 2.45 + Math.PI }, hold: tray(0.32, 0.07, 0.4) },
   // The corridors.
   telephone: { name: 'A telephone, not connected', words: 'on the floor by the wall, a third of the way along', room: 'hall', place: { at: [-WALLFOOT, 0.55, HALLS.hall[0][1] + (HALLS.hall[1][1] - HALLS.hall[0][1]) * 0.35], turn: Math.PI / 2 }, hold: tray(0.36, 0.08, 0.42) },
   strapjump: { name: 'A wrist strap', words: 'at the foot of the wall, half way along the straight', room: 'west', place: hall('west', 2, 0.45, 1), hold: tray(0.3, 0.05) },
