@@ -68,7 +68,7 @@ uniform mat4 toPic;
 uniform float hasPic;
 const vec3 G_HEART = vec3(0.0, ${n1(HEART)}, ${n1(ROUND.at)});
 const vec3 G_WARM = vec3(1.0, 0.90, 0.76);
-const vec3 G_LINE = vec3(1.0, 0.83, 0.58);
+const vec3 G_LINE = vec3(1.0, 0.89, 0.72);
 vec3 gShown = vec3(0.0);                              // what is seen straight from the picture of space, toned already
 
 // The colours of light drawn apart: 0 red to 1 violet.
@@ -231,7 +231,7 @@ vec3 gLit(vec3 p, vec3 n, vec3 e, vec3 body, vec3 sheen, float rough, float shut
   vec3 lamp = G_WARM * heart * 5.0 / (1.0 + 0.55 * d2);
   got += lamp * ((body + soft1 * sheen) * max((dot(n, way) + 0.25) / 1.25, 0.0) + sheen * pow(max(dot(n, normalize(way + e)), 0.0), power) * strong * step(0.0, dot(n, way)));
   // From the lines of light along the walk, low and to its middle.
-  got += body * G_LINE * 0.35 * exp(-max(p.y, 0.0) * 1.6) * (0.55 - 0.45 * n.y);
+  got += body * G_LINE * 0.22 * exp(-max(p.y, 0.0) * 1.6) * (0.55 - 0.45 * n.y);
   got += (body + 0.5 * sheen) * gFire(p) * 1.6 * max(dot(n, way), 0.0);
   got += sheen * G_WARM * heart * soft1 * 0.10;
   float graze = pow(1.0 - max(dot(n, e), 0.0), 5.0);

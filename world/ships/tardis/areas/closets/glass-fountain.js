@@ -192,7 +192,7 @@ uniform float lift;
 attribute vec3 aTube;
 vec3 gRope(float h, float arm) {
   float y = mix(${f1(BOWL.y - 0.03)}, ${f1(HEART - 0.02)}, h);
-  float r = 0.034 + 0.12 * pow(1.0 - h, 9.0) + 0.215 * smoothstep(0.80, 1.0, h) * (1.0 + 0.0 * h);
+  float r = 0.034 + 0.12 * pow(1.0 - h, 9.0) + 0.215 * smoothstep(0.80, 1.0, h);
   float a = arm * 1.5707963 + h * 11.0 - flow * 1.5 + 0.35 * sin(h * 9.0 - flow * 2.2);
   return vec3(cos(a) * r, y - 0.06 * smoothstep(0.9, 1.0, h), sin(a) * r);
 }
@@ -312,7 +312,7 @@ const DROPS_SHAPE = `
       r *= jets * 0.9;
     } else {
       // Let go by the inmost stream, straight down past the bell.
-      p = vec3(0.665 + 0.05 * k, ${f1(HEART - 0.25)} - 4.9 * t * t - 0.0, 0.0);
+      p = vec3(0.665 + 0.05 * k, ${f1(HEART - 0.25)} - 4.9 * t * t, 0.0);
       r = 0.0052 * step(1.0 - rain, h3);
       v = vec3(0.0);
       if (p.y < ${f1(POOL)}) r = 0.0;
@@ -437,8 +437,8 @@ const BOWLTOP = `
   gl_FragColor = vec4(seen, 0.45 + 0.5 * F);
 `;
 
-// Blown and cut glass, thick: clear where one looks square through it, gathering light toward its edges. "flutes"
-// cuts it upright, "hollow" (in uv.x) is not used; uv.y runs up it.
+// Blown and cut glass, thick: clear where one looks square through it, gathering light toward its edges, its
+// lower part cut in upright flutes.
 const BLOWN = `
 uniform vec4 cuts;                                   // how many, how deep, from what height to what
 `;
@@ -757,7 +757,7 @@ export function fountain(ctx, way, { iron, silver, gold }) {
     return mesh;
   };
   const drop = () => bare(new THREE.IcosahedronGeometry(1, 1));
-  const drops = far(230, 90);
+  const drops = far(196, 90);
   grain(drops, drop(), [['aDrop', 4, (i) => [i < drops * 0.52 ? 0 : i < drops * 0.8 ? 1 : 2, rand(i), rand(i + 0.37), rand(i + 0.71)]]], WATER, { own: DROPS, shape: DROPS_SHAPE, more: { transparent: true, premultipliedAlpha: true } }, 12);
   if (!plain) {
     const mist = new THREE.BufferGeometry();
