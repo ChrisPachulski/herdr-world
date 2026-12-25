@@ -693,12 +693,13 @@ function consoleUnit(root) {
   casework.bolster(S);
   casework.drum(S, book);
   casework.saucers(S);
-  casework.housing(S, HOUSING, CROWN, plain ? 48 : 72);
+  S.as('console-housing', () => casework.housing(S, HOUSING, CROWN, plain ? 48 : 72));
   casework.legs(C, plain);
 
   // The six panels.
   const decks = [];
-  const lay = (k, draw) => S.under(decks[k].matrix, () => G.under(decks[k].matrix, () => draw(S, G)));
+  // Each panel's things are a mesh of their own, so that it is drawn lightly from afar (casts).
+  const lay = (k, draw) => S.as(`console-panel-${k}`, () => G.as(`console-glass-${k}`, () => S.under(decks[k].matrix, () => G.under(decks[k].matrix, () => draw(S, G)))));
   const spot = (x, y, z, turn, draw) => S.at(x, y, z, turn, 1, () => G.at(x, y, z, turn, 1, () => draw(S, G)));
   for (let k = 0; k < 6; k += 1) {
     const deck = new THREE.Group();
@@ -1086,6 +1087,9 @@ function consoleUnit(root) {
     f.turned(Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * TAU - Math.PI / 2; return [0.07 + 0.0088 * Math.cos(a), 0.0082 * Math.sin(a), i % 12 > 9 ? M.oxblood : M.red, 0.8 + 0.2 * Math.sin(a)]; }), M.red, 64, { soft: 3 });
     f.at(0, 0.0074, 0, null, 1, () => f.ring(0.07, 0.0016, M.gilt, 56, 6));
     for (let i = 0; i < 6; i += 1) { const a = (i / 6) * TAU; f.at(0, 0, 0, [0, a, 0], 1, () => f.at(0, 0, 0.012, [Math.PI / 2, 0, 0], 1, () => f.turned([[0.0052, 0, M.brass], [0.0036, 0.01, M.brass], [0.0058, 0.018, M.gilt], [0.0034, 0.026, M.brass], [0.0044, 0.052, M.brass]], M.brass, 12))); }
+    // Its king spoke, bound in white cord where it meets the rim, and the ivory knob to spin it by.
+    f.at(0, 0, 0.07, [0, 0, Math.PI / 2], 1, () => f.turned([[0.0092, -0.017, M.dark], [0.0104, -0.0155, M.leather], [0.0104, 0.0155, ribbed(M.leather, 420)], [0.0092, 0.017, M.dark]], M.leather, 18));
+    f.at(0.0606, 0.0066, -0.035, null, 1, () => f.turned([[0.0058, 0, M.brass], [0.0058, 0.0035, M.gilt], [0.0036, 0.005, M.brass], [0.0062, 0.0135, M.ivory], [0.0088, 0.021, M.ivory], [0.0084, 0.0275, M.ivory], [0.0045, 0.0315, M.ivory], [0, 0.032, M.ivory]], M.ivory, 18, { soft: 1 }));
     f.turned([[0.0175, -0.007, M.brass], [0.0188, 0, M.gilt], [0.0175, 0.0078, M.brass], [0.0142, 0.0105, M.gilt], [0.0125, 0.0098, M.deep, 0.6], [0.0085, 0.0125, jewel('#8E2A18')], [0, 0.0148, jewel('#8E2A18')]], M.brass, 28);
   }));
   const hook = new THREE.Group();
@@ -1390,7 +1394,7 @@ function consoleUnit(root) {
   // Something turned, set on the line at 'at' along 'way'.
   const seated = (f, at, way, draw) => f.under(new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromUnitVectors(upright, way), new THREE.Vector3(1, 1, 1)), draw);
   const gland = (r) => [[r * 1.02, -r * 2.4, M.deep, 0.5], [r * 1.36, -r * 2.2, M.gilt], [r * 1.36, -r * 0.9, ribbed(M.brass, 0)], [r * 1.7, -r * 0.7, M.edge], [r * 1.95, -r * 0.4, M.bronze], [r * 1.95, r * 0.5, M.bronze, 0.7], [r * 1.5, r * 0.9, M.deep, 0.5]];
-  const hang = (a, from, to, slack, sway, girth, metal, mate) => {
+  const hang = (a, from, to, slack, sway, girth, metal, mate, wound = null) => {
     const spot = ([r, y], turn = 0) => new THREE.Vector3(r * Math.sin(a + turn), y, r * Math.cos(a + turn));
     const top = spot(from);
     // One curve from end to end: down out of the housing, slack outward, and in to its socket.
@@ -1402,6 +1406,22 @@ function consoleUnit(root) {
       const [sides, segs] = plain ? [9, 28] : [13, 46];
       const along = (n, off = null) => Array.from({ length: n + 1 }, (_, i) => { const p = line.getPoint(i / n); return (off ? off(i / n, p) : p).toArray(); });
       f.pipe(along(24), girth, metal, { sides, segs, ends: false });
+      // Copper wire wound round it, or a braid of two threads crossing, from gland to gland.
+      if (wound && !plain) {
+        const [turns, thick, ways] = wound;
+        for (const [way, paint] of ways) {
+          const n = turns * 7;
+          const side = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a));
+          f.pipe(Array.from({ length: n + 1 }, (_, i) => {
+            const u = 0.012 + 0.976 * (i / n);
+            const [p, t] = [line.getPoint(u), line.getTangent(u)];
+            const across = side.clone().addScaledVector(t, -side.dot(t)).normalize();
+            const up = t.clone().cross(across);
+            const w = way * (i / 7) * TAU;
+            return p.addScaledVector(across, Math.cos(w) * (girth + thick * 0.3)).addScaledVector(up, Math.sin(w) * (girth + thick * 0.3)).toArray();
+          }), thick, paint, { sides: 3, segs: n, ends: false });
+        }
+      }
       const ends = [[0, 1], [1, -1]].map(([t, s]) => [line.getPoint(t), line.getTangent(t).multiplyScalar(s)]);
       for (const [at, way] of ends) seated(f, at, way.clone().negate(), () => f.turned(gland(girth), M.brass, 22, { soft: 0.4 }));
       if (!mate) return;
@@ -1425,12 +1445,15 @@ function consoleUnit(root) {
   const hose = look('#4A4139', 0.05, 0.66);
   const conduit = ribbed(look('#7C6F5E', 0.7, 0.62), 78);
   const FOOTED = [0.462, 1.316];                    // on the lower plate, within its studs
-  [[30, conduit, 0.021], [90, hose, 0.024], [150, hose, 0.02], [210, conduit, 0.024], [270, hose, 0.022]].forEach(([deg, metal, girth], i) => {
+  const braid = look('#5A2E22', 0, 0.3);
+  const COPPERED = [150, 0.0021, [[1, M.copper]]];
+  const BRAIDED = [54, 0.0017, [[1, look('#B08A5A', 0, 0.3)], [-1, look('#8A5A38', 0, 0.3)]]];
+  [[30, conduit, 0.021], [90, hose, 0.026], [150, braid, 0.0185, BRAIDED], [210, conduit, 0.024], [270, hose, 0.0165, COPPERED]].forEach(([deg, metal, girth, wound], i) => {
     const h = hash(i * 3.1 + 0.4);
-    hang((deg * Math.PI) / 180, [0.715, HOUSING + 0.5], FOOTED, [[0.86 + 0.08 * h, 3.0], [0.96 + 0.1 * hash(i * 5.7), 1.74 + 0.08 * h]], (h - 0.5) * 0.36, girth, metal, [0.0085 + 0.002 * (i % 2), [M.oxblood, M.copper, hose, M.oxblood, M.dull][i]]);
+    hang((deg * Math.PI) / 180, [0.715, HOUSING + 0.5], FOOTED, [[0.86 + 0.08 * h, 3.0], [0.96 + 0.1 * hash(i * 5.7), 1.74 + 0.08 * h]], (h - 0.5) * 0.36, girth, metal, [0.0085 + 0.002 * (i % 2), [M.oxblood, M.copper, hose, M.oxblood, M.dull][i]], wound);
   });
   // And three lighter ones, closer in, to the upper plate.
-  [44, 164, 284].forEach((deg, i) => hang((deg * Math.PI) / 180, [0.535, HOUSING + 0.295], [0.352, 1.462], [[0.6, 2.95], [0.72 + 0.05 * i, 1.95]], 0.16 - 0.13 * i, 0.0125, i === 1 ? conduit : hose, null));
+  [44, 164, 284].forEach((deg, i) => hang((deg * Math.PI) / 180, [0.535, HOUSING + 0.295], [0.352, 1.462], [[0.6, 2.95], [0.72 + 0.05 * i, 1.95]], 0.16 - 0.13 * i, [0.0125, 0.0105, 0.009][i], [hose, conduit, braid][i], null));
 
   // The Doctor's hand in its bubbling jar on the floor at the console's foot, lit blue-violet (20, 21).
   const jar = part(root, 'tardis-hand-jar', 1.2 * Math.sin(-1.0), 0, 1.2 * Math.cos(-1.0));
@@ -1449,8 +1472,8 @@ function consoleUnit(root) {
   S.into(root, works).name = 'console-cast';
   C.into(root, skin.coral);
   pierced.into(root, skin.pierced);
-  const glass = G.into(root, glazing);
-  glass.renderOrder = 3;
+  G.into(root, glazing);
+  for (const child of root.children) if (child.material === glazing) child.renderOrder = 3;
   const atlasPicture = book.texture();
   for (const material of [works, skin.coral, skin.pierced, glazing]) material.uniforms.faces.value = atlasPicture;
 
@@ -1627,9 +1650,9 @@ export function build({ zones }) {
   root.add(fit);
   const rotor = rotorColumn(root, fit, root.getObjectByName('console-cast').material);
   return {
-    ...rotor, ...unit,
+    ...rotor, ...unit, casts: castsOf(root),
     twirl: 0, whirl: 0, nudge: 0.6, feet: null, last: null, beat: 0, now: 0, tick: null, woke: -99,
-    thrown: 0, braked: 1, push: 0, pull: 0, hang: 0, ring: 0, lifted: 0, plunge: 0, whip: [0, 0], puff: false, alarm: 0,
+    thrown: 0, braked: 1, push: 0, pull: 0, hang: 0, ring: 0, lifted: 0, plunge: 0, whip: [0, 0, 0], puff: false, alarm: 0,
     level: 0, pace: 0, loop: 1, glass: 0, pressure: 0, vented: -9, rang: -9, whacked: -9, called: -9, flash: { row: -1, at: -9 },
     keyed: null, sparked: 0, spark: 0, seen: {}, listed: [], worked: [], spread: 0,
     monitor: { at: PARK, turn: FACING, from: PARK, to: PARK, fromTurn: FACING, toTurn: FACING, count: 0 },
@@ -1641,6 +1664,8 @@ export function build({ zones }) {
 ///////////////
 
 const swing = (p) => Math.sin(p * Math.PI);           // out and back again
+// Turned past where it stops, and back to it.
+const over = (p) => ease(Math.min(1, p / 0.8)) + 0.1 * Math.sin(Math.max(0, (p - 0.62) / 0.38) * Math.PI);
 const ease = (p) => p * p * (3 - 2 * p);
 const wrapped = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -1789,14 +1814,16 @@ const WORKED = [
     answer(parts, 0.6);
   } },
   { id: 'wheel', part: 'tardis-wheel', kind: 'wheel', label: 'Helmic regulator: the rotor\'s pace', seconds: 1.2, move: (p, parts, state) => {
-    parts.wheel.rotation.z = -(state.count - 1 + ease(p)) * Math.PI;
+    parts.wheel.rotation.z = -(state.count - 1 + over(p)) * TAU * 0.8;
     parts.pacer.rotation.y = -(state.count - 1 + ease(p) + 0.05 * Math.sin(p * 25) * (1 - p)) * (TAU / 3);
     parts.pace = state.count % PACE.length;
     answer(parts, 0.7);
   } },
   { id: 'crank', part: 'tardis-crank', kind: 'wheel', label: 'Crank', seconds: 1.0, move: (p, parts, state) => {
-    const turned = (state.count - 1 + ease(p)) * TAU;
+    // Twice and a third round, so that its handle is never where it was; the two gears go with it, and it shakes on its pillar.
+    const turned = (state.count - 1 + over(p)) * TAU * (7 / 3);
     parts.crank.rotation.z = -turned;
+    parts.crank.rotation.y = 0.09 * Math.sin(p * Math.PI * 9) * (1 - p);
     parts.cogs[0].rotation.y = turned * 0.5;
     parts.cogs[1].rotation.y = -turned * 0.75 + 0.1;
     answer(parts, 0.5);
@@ -1828,7 +1855,9 @@ const WORKED = [
     answer(parts, 0.6);
   } },
   { id: 'spring', part: 'tardis-spring', kind: 'switch', label: 'Spring', seconds: 1.4, move: (p, parts) => {
-    parts.whip = [0.4 * Math.sin(p * Math.PI * 6) * (1 - p), 0.25 * Math.sin(p * Math.PI * 5 + 1) * (1 - p)];
+    // Pulled up and let go: it bobs its own length again by a third, and whips about as it does.
+    const fade = (1 - p) ** 1.5;
+    parts.whip = [0.62 * Math.sin(p * Math.PI * 6) * fade, 0.4 * Math.sin(p * Math.PI * 5) * fade, 0.36 * Math.sin(p * Math.PI * 9) * fade];
     answer(parts, 0.4);
   } },
   ...Object.entries(LEVERS).map(([id, { by, act, also }]) => ({
@@ -1938,6 +1967,41 @@ const FLOOD = new THREE.Color('#0C8466').multiplyScalar(0.7);
 const GLOW = new THREE.Color('#4FE0AC').multiplyScalar(0.5);
 const BELL = new THREE.Color('#FF2A14').multiplyScalar(0.7);
 const bead = new THREE.Matrix4();
+
+// What is drawn in full near the eye and lightly further off (forge.js): every mesh that has both casts.
+const FULL = 2.2;                                   // how near the eye comes before a thing is drawn in full, in metres from about its edge
+const ACROSS = 1.15;                                // and on the far side of the console, turned away and half behind the rotor
+const EYE = 1.7;
+function castsOf(root) {
+  const casts = [];
+  root.traverse((mesh) => { if (mesh.isMesh && mesh.geometry.userData.far) casts.push({ mesh, full: mesh.geometry, light: mesh.geometry.userData.far }); });
+  return { root, all: casts, stood: null };
+}
+const eye = new THREE.Vector3();
+const middle = new THREE.Vector3();
+const inward = new THREE.Matrix4();
+function castBy(parts, feet) {
+  const { casts } = parts;
+  if (feet && casts.stood && Math.hypot(feet.x - casts.stood.x, feet.y - casts.stood.y, feet.z - casts.stood.z) < 0.2) return;
+  if (!feet && casts.stood === null) return;
+  casts.stood = feet && { x: feet.x, y: feet.y, z: feet.z };
+  casts.root.updateWorldMatrix(true, false);
+  inward.copy(casts.root.matrixWorld).invert();
+  if (feet) eye.set(feet.x, feet.y + EYE, feet.z);
+  const out = feet ? Math.hypot(feet.x, feet.z) : 0;
+  for (const cast of casts.all) {
+    const { mesh, full, light } = cast;
+    let near = true;
+    if (feet) {
+      const { center, radius } = mesh.boundingSphere ?? full.boundingSphere;
+      middle.copy(center).applyMatrix4(mesh.matrixWorld).applyMatrix4(inward);
+      const r = Math.hypot(middle.x, middle.z);
+      const away = out > 0.9 && r > 0.25 && middle.x * feet.x + middle.z * feet.z < -0.17 * r * out;
+      near = eye.distanceTo(middle) - radius * 0.6 < (away ? ACROSS : FULL) + (mesh.geometry === full ? 0.25 : 0);
+    }
+    mesh.geometry = near ? full : light;
+  }
+}
 export function idle(t, parts, drive = {}, all = {}) {
   current = parts;
   const dt = parts.last === null ? 0 : Math.min(0.1, Math.max(0, t - parts.last));
@@ -1975,6 +2039,8 @@ export function idle(t, parts, drive = {}, all = {}) {
   parts.bell.rotation.x = shake * 0.25 * Math.sin(t * 7.1 + 2);
   parts.spring.rotation.x = parts.whip[0] + shake * 0.5 * Math.sin(t * 15.3);
   parts.spring.rotation.z = parts.whip[1] + shake * 0.35 * Math.sin(t * 12.1 + 1);
+  parts.spring.scale.y = 1 + parts.whip[2];
+  castBy(parts, parts.feet);
   parts.handset.position.y = 0.072 + 0.075 * parts.lifted + shake * Math.abs(Math.sin(t * 31)) * 0.012;
   parts.handset.rotation.z = 0.5 * parts.lifted + shake * 0.08 * Math.sin(t * 37);
   parts.plunger.position.y = parts.plunge * 1.2 - 0.04 * shake * Math.abs(Math.sin(t * 21));
