@@ -965,7 +965,7 @@ export const AREAS = [
     name: 'Console room',
     zone: 'console',
     origin: [0, 0, 0],
-    budget: 938000,                                 // 132,000 before this round, with 388,000 for its walls, dome, canopy and struts cast in the round and 418,000 for the console's panels and what stands on them
+    budget: 938000,                                 // 132,000 before this round, with 388,000 for its walls, dome, canopy and struts cast in the round (210,000 and 55,000 of them now, since they are cast light from afar), 418,000 for the console's panels and what stands on them, and 160,000 for its floors, rails, stair and doors; 120,000 before the room grew 1.24 times wider (owner, 2026-11-30)
     lights: 9,
     spawn: { at: [0, 0, SEAT.eye[2]], facing: 0 },
     shapes: [
@@ -1476,11 +1476,11 @@ export const DOORWAYS = [
 export const BUDGET = {
   room: 210000,                                     // (43,000 before it was cast in the round as the corridors are) the shell: rimmed panels, ribs, band, dome plates, the bay, the canopy's leaves and lamps, coral at the joints, cables in their glands, the leaf; counted as from afar, 140,000; by a wall what is near is drawn in full, to 210,000
   coral: 55000,                                     // (14,000 before their tendons, roots, shoots and the hold they take on the ceiling were modelled) the six coral struts and their limbs, crossing into the X and diamonds; 23,000 from afar, two in full 42,000
-  deck: 20000,                                      // the floors: platform, pit, walkway, stairs, gallery, rails, ladder, seat
-  doors: 3000,
-  sills: 200,
+  deck: 165000,                                     // (20,000 before they were cast as the corridors are, with pipes, looms and lamps under every grating) the floors: platform, pit, walkway, stairs, gallery, rails, ladder, seat
+  doors: 11000,                                     // (3,000 before their locks, hinges, telephone case and surround were cast)
+  sills: 400,
   entry: 2000,
-  coatstand: 2000,
+  coatstand: 9500,                                  // (2,000 before the coat was hung on it)
   console: 460000,                                  // (42,000 before its panels, controls, salvage, collar, coral, drum and housing were cast in the round) one build of forge.js, most of it a single mesh
   eggs: 64000,                                      // (62,000 before the ninth sonic, its pocket and the fez, on its block and in the mirror; 8,000 before) the nine Doctors' sonic screwdrivers at up to 3,500 each, and the pocket each stands in, cut from the cloth of its own outfit once that is read (sonics.js)
   corridors: 200000 + 11 * 130000 + 95000 + 75000 + 115000 + 110000 + 380000, // (78,500 before their walls, deck and coral were cast in the round) each piece's shape counted once however many copies stand of it; with the copies no more than 300,000 of it is drawn from any one spot, what is round a corner being left out; each room behind a sonic door up to 130,000, the greenhouse 225,000, the boot cupboard 150,000, the glass way 170,000, the art gallery 185,000, the observatory 205,000, the squash court 240,000, the laundry 180,000, the sick bay 215,000, the bathroom 230,000, the reconfiguration room 275,000 (tardis.test.mjs; 60,000 before its showcases, scrolls, bottles, rock and fountain were built), drawn only while its door stands open
