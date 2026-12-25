@@ -24,16 +24,17 @@ function made(corners, faces, off = [0, 0]) {
   return g;
 }
 // A plate w by h standing d off the wall about its middle, its edge eased by b, dark at its foot where the joint is.
-// "sunk" lets its face in again within a rim that wide.
-export function plate(w, h, d, b, off, step = 0.5, sunk = 0) {
+// "sunk" lets its face in again within a rim that wide. "few" is for seen from afar: its sides one slope each.
+export function plate(w, h, d, b, off, step = 0.5, sunk = 0, few = false) {
   const [corners, faces] = [[], []];
   const quad = (a, c, e, f) => { const k = corners.length; corners.push(a, c, e, f); faces.push(k, k + 1, k + 2, k, k + 2, k + 3); };
   const [p, q] = [w / 2, h / 2];
   // Round the four sides: out of the wall, then over the eased edge.
   for (const [ax, ay, bx, by, nx, ny] of [[-p, -q, p, -q, 0, -1], [p, -q, p, q, 1, 0], [p, q, -p, q, 0, 1], [-p, q, -p, -q, -1, 0]]) {
     const inX = (v) => v - Math.sign(v) * b, inY = inX;
-    quad([ax, ay, 0, nx, ny, 0.1, 0.12], [bx, by, 0, nx, ny, 0.1, 0.12], [bx, by, d - b, nx, ny, 0.35, 0.8], [ax, ay, d - b, nx, ny, 0.35, 0.8]);
-    quad([ax, ay, d - b, nx, ny, 0.5, 1], [bx, by, d - b, nx, ny, 0.5, 1], [inX(bx), inY(by), d, nx * 0.4, ny * 0.4, 1, 1.25], [inX(ax), inY(ay), d, nx * 0.4, ny * 0.4, 1, 1.25]);
+    if (few) quad([ax, ay, 0, nx, ny, 0.2, 0.12], [bx, by, 0, nx, ny, 0.2, 0.12], [inX(bx), inY(by), d, nx * 0.5, ny * 0.5, 1, 1.25], [inX(ax), inY(ay), d, nx * 0.5, ny * 0.5, 1, 1.25]);
+    else quad([ax, ay, 0, nx, ny, 0.1, 0.12], [bx, by, 0, nx, ny, 0.1, 0.12], [bx, by, d - b, nx, ny, 0.35, 0.8], [ax, ay, d - b, nx, ny, 0.35, 0.8]);
+    if (!few) quad([ax, ay, d - b, nx, ny, 0.5, 1], [bx, by, d - b, nx, ny, 0.5, 1], [inX(bx), inY(by), d, nx * 0.4, ny * 0.4, 1, 1.25], [inX(ax), inY(ay), d, nx * 0.4, ny * 0.4, 1, 1.25]);
     if (sunk) {
       const s = sunk, deep = d - 0.016;
       const at = (v, i) => v - Math.sign(v) * i;
@@ -53,10 +54,14 @@ export function plate(w, h, d, b, off, step = 0.5, sunk = 0) {
 }
 // A rivet's head: five faces that shade as a round one.
 const rivetOf = (r) => { const c = [[0, 0, r * 0.62, 0, 0, 1, 1.25]]; const f = []; for (let k = 0; k < 5; k += 1) { const a = (k / 5) * TAU; c.push([Math.cos(a) * r, Math.sin(a) * r, 0, Math.cos(a), Math.sin(a), 0.35, 0.6]); f.push(0, k + 1, ((k + 1) % 5) + 1); } return made(c, f); };
+// From afar a flat lozenge that catches the light as the round one does.
+const dotOf = (r) => made([[-r, 0, r * 0.4, -0.5, 0, 1, 0.8], [0, -r, r * 0.4, 0, -0.5, 1, 0.75], [r, 0, r * 0.4, 0.5, 0, 1, 1.1], [0, r, r * 0.4, 0, 0.5, 1, 1.25]], [0, 1, 2, 0, 2, 3]);
 // A slat w long, "deep" down its slope, leaning out at its foot.
-const slatOf = (w, deep, lean) => { const [p, y, z] = [w / 2, deep * 0.5, lean]; return made([[-p, -y, z, 0, 0.5, 1, 1.1], [p, -y, z, 0, 0.5, 1, 1.1], [p, y, 0, 0, 0.5, 1, 0.25], [-p, y, 0, 0, 0.5, 1, 0.25], [-p, -y, z, 0, -1, 0.2, 0.6], [p, -y, z, 0, -1, 0.2, 0.6], [p, -y - 0.004, z - 0.008, 0, -1, 0, 0.3], [-p, -y - 0.004, z - 0.008, 0, -1, 0, 0.3]], [0, 1, 2, 0, 2, 3, 5, 4, 7, 5, 7, 6]); };
+const slatOf = (w, deep, lean, few) => { const [p, y, z] = [w / 2, deep * 0.5, lean]; return made([[-p, -y, z, 0, 0.5, 1, 1.1], [p, -y, z, 0, 0.5, 1, 1.1], [p, y, 0, 0, 0.5, 1, 0.25], [-p, y, 0, 0, 0.5, 1, 0.25], [-p, -y, z, 0, -1, 0.2, 0.6], [p, -y, z, 0, -1, 0.2, 0.6], [p, -y - 0.004, z - 0.008, 0, -1, 0, 0.3], [-p, -y - 0.004, z - 0.008, 0, -1, 0, 0.3]], few ? [0, 1, 2, 0, 2, 3] : [0, 1, 2, 0, 2, 3, 5, 4, 7, 5, 7, 6]); };
+// A raised ring as it is seen from afar: its crown alone, bright within and dark at its foot.
+const ringFrom = (r, thick, n) => { const c = [], f = []; for (let k = 0; k <= n; k += 1) { const a = (k / n) * TAU, [x, y] = [Math.cos(a), Math.sin(a)]; c.push([x * (r - thick), y * (r - thick), thick * 0.7, -x * 0.6, -y * 0.6, 1, 0.9], [x * (r + thick), y * (r + thick), thick * 0.7, x * 0.6, y * 0.6, 1, 0.9]); if (k < n) f.push(k * 2, k * 2 + 1, k * 2 + 3, k * 2, k * 2 + 3, k * 2 + 2); } return made(c, f); };
 // A bar of a frame, w long, t across and d out, without the face against the wall.
-const barOf = (w, t, d) => { const b = Math.min(t, d) * 0.3; const [p, q] = [w / 2, t / 2]; return made([[-p, -q, 0, 0, -1, 0, 0.4], [p, -q, 0, 0, -1, 0, 0.4], [p, -q, d - b, 0, -1, 0.6, 1], [-p, -q, d - b, 0, -1, 0.6, 1], [-p, -q + b, d, 0, -0.4, 1, 1.15], [p, -q + b, d, 0, -0.4, 1, 1.15], [p, q - b, d, 0, 0.4, 1, 1.15], [-p, q - b, d, 0, 0.4, 1, 1.15], [-p, q, d - b, 0, 1, 0.6, 1], [p, q, d - b, 0, 1, 0.6, 1], [p, q, 0, 0, 1, 0, 0.4], [-p, q, 0, 0, 1, 0, 0.4]], [0, 1, 2, 0, 2, 3, 3, 2, 5, 3, 5, 4, 4, 5, 6, 4, 6, 7, 7, 6, 9, 7, 9, 8, 8, 9, 10, 8, 10, 11]); };
+const barOf = (w, t, d, few) => { const b = Math.min(t, d) * 0.3; const [p, q] = [w / 2, t / 2]; if (few) return made([[-p, -q, 0, 0, -1, 0.4, 0.45], [p, -q, 0, 0, -1, 0.4, 0.45], [p, -q + b, d, 0, -0.5, 1, 1.1], [-p, -q + b, d, 0, -0.5, 1, 1.1], [p, q - b, d, 0, 0.5, 1, 1.1], [-p, q - b, d, 0, 0.5, 1, 1.1], [p, q, 0, 0, 1, 0.4, 0.45], [-p, q, 0, 0, 1, 0.4, 0.45]], [0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5, 5, 4, 6, 5, 6, 7]); return made([[-p, -q, 0, 0, -1, 0, 0.4], [p, -q, 0, 0, -1, 0, 0.4], [p, -q, d - b, 0, -1, 0.6, 1], [-p, -q, d - b, 0, -1, 0.6, 1], [-p, -q + b, d, 0, -0.4, 1, 1.15], [p, -q + b, d, 0, -0.4, 1, 1.15], [p, q - b, d, 0, 0.4, 1, 1.15], [-p, q - b, d, 0, 0.4, 1, 1.15], [-p, q, d - b, 0, 1, 0.6, 1], [p, q, d - b, 0, 1, 0.6, 1], [p, q, 0, 0, 1, 0, 0.4], [-p, q, 0, 0, 1, 0, 0.4]], [0, 1, 2, 0, 2, 3, 3, 2, 5, 3, 5, 4, 4, 5, 6, 4, 6, 7, 7, 6, 9, 7, 9, 8, 8, 9, 10, 8, 10, 11]); };
 
 // Puts things on a wall: "from" its lower left corner as it is faced, "turn" how it is turned. at(u, v, w) is a
 // place on it, u along it, v up it, w out of it; put() lays a shape there, spun in its own face.
@@ -72,13 +77,13 @@ export function onWall(pile, from, turn) {
 // The plates
 ///////////////
 
-export function panelling({ S, F, pile, plain }, walls) {
+export function panelling({ S, F, casts, plain }, walls) {
   const tones = ['#8A623C', '#75512F', '#946C44', '#6A4C34', '#7E6248', '#875A34'].map((color, k) => ({ in: F.plate, color, rough: [0.42, 0.5, 0.38, 0.55, 0.46, 0.4][k], metal: 0.55, fine: true }));
   const coarse = tones.map((tone) => ({ ...tone, fine: false }));
   const black = { in: F.plate, color: '#120B07', rough: 0.8, metal: 0.1 };
-  const rivet = [rivetOf(0.0105), rivetOf(0.0145)];
+  const round = [rivetOf(0.0105), rivetOf(0.0145)], flat = [dotOf(0.0105), dotOf(0.0145)];
   for (const { from, turn, wide, high, clear = [], near = [0, 99], shallow = false, seed } of walls) {
-    const wall = onWall(pile, from, turn);
+    const place = onWall(null, from, turn).at;
     const rnd = (k) => scatter(seed * 17.3 + k * 3.71);
     const shut = (u, v, w, h) => clear.some((c) => (c.r ? Math.hypot(Math.max(0, Math.abs(u - c.at[0]) - w / 2), Math.max(0, Math.abs(v - c.at[1]) - h / 2)) < c.r : u + w / 2 > c.u0 && u - w / 2 < c.u1 && v + h / 2 > c.v0 && v - h / 2 < c.v1));
     // Columns of plates, their joints never level with the next column's.
@@ -92,7 +97,7 @@ export function panelling({ S, F, pile, plain }, walls) {
         if (high - v - h < 0.4) h = high - v;
         const [cu, cv] = [u + w / 2, v + h / 2];
         const k = col * 31 + row;
-        if (!shut(cu, cv, w - 0.04, h - 0.04)) piece(wall, cu, cv, w - 0.022, h - 0.022, k, rnd, cv >= near[0] && cv <= near[1], shallow);
+        if (!shut(cu, cv, w - 0.04, h - 0.04)) for (const [cast, pile] of Object.entries(casts.of(place(cu, cv)))) piece(onWall(pile, from, turn), cu, cv, w - 0.022, h - 0.022, k, rnd, cv >= near[0] && cv <= near[1], shallow, cast === 'spare');
         v += h;
         row += 1;
       }
@@ -100,7 +105,10 @@ export function panelling({ S, F, pile, plain }, walls) {
       col += 1;
     }
   }
-  function piece(wall, u, v, w, h, k, rnd, close, shallow) {
+  // Whether anybody can come close to it, whether what stands on it must lie low, and whether this is its spare cast.
+  function piece(wall, u, v, w, h, k, rnd, close, shallow, few) {
+    const rivet = few ? flat : round;
+    const strip = (long, t, d) => barOf(long, t, d, few);
     const pick = rnd(k * 1.37 + 5);
     const tone = Math.floor(rnd(k * 2.11) * tones.length);
     const off = [rnd(k + 0.3) * 7, rnd(k + 0.7) * 7];
@@ -111,73 +119,75 @@ export function panelling({ S, F, pile, plain }, walls) {
       for (let i = 0; i <= m; i += 1) for (const s of [-1, 1]) wall.put(S.bronze, rivet[size], u - a / 2 + (a * i) / m, v + (s * b) / 2, z);
       for (let i = 1; i < l; i += 1) for (const s of [-1, 1]) wall.put(S.bronze, rivet[size], u + (s * a) / 2, v - b / 2 + (b * i) / l, z);
     };
-    const frame = (a, b, t, z, d, style) => { for (const s of [-1, 1]) { wall.put(style, barOf(a + t, t, d), u, v + (s * b) / 2, z); wall.put(style, barOf(b - t, t, d), u + (s * a) / 2, v, z, Math.PI / 2); } };
+    const frame = (a, b, t, z, d, style) => { for (const s of [-1, 1]) { wall.put(style, strip(a + t, t, d), u, v + (s * b) / 2, z); wall.put(style, strip(b - t, t, d), u + (s * a) / 2, v, z, Math.PI / 2); } };
     if (pick < 0.2 && w > 0.6 && h > 0.6) {                                    // a grille: a dark box and leaning slats
-      wall.put(black, plate(w - 0.02, h - 0.02, 0.004, 0.001, off, 9), u, v);
+      wall.put(black, plate(w - 0.02, h - 0.02, 0.004, 0.001, off, 9, 0, true), u, v);
       frame(w - 0.09, h - 0.09, 0.09, 0, 0.03, coarse[tone]);
       if (close) { const m = 4; for (let i = 0; i < m; i += 1) for (const s of [-1, 1]) wall.put(S.brass, rivet[1], u + (s * (w - 0.09)) / 2, v + ((i + 0.5) / m - 0.5) * (h - 0.09), 0.03); }
       const count = Math.round((h - 0.18) / (plain ? 0.09 : 0.058));
       const two = w > 0.95;
-      for (let i = 0; i < count; i += 1) for (const s of two ? [-1, 1] : [0]) wall.put(coarse[(tone + 1) % 6], slatOf(two ? (w - 0.21) / 2 : w - 0.17, 0.05, 0.026), u + (s * (w - 0.15)) / 4, v - (h - 0.2) / 2 + ((i + 0.5) / count) * (h - 0.2), 0.002);
-      if (two) wall.put(coarse[tone], barOf(h - 0.15, 0.035, 0.032), u, v, 0, Math.PI / 2);
+      for (let i = 0; i < count; i += 1) for (const s of two ? [-1, 1] : [0]) wall.put(coarse[(tone + 1) % 6], slatOf(two ? (w - 0.21) / 2 : w - 0.17, 0.05, 0.026, few), u + (s * (w - 0.15)) / 4, v - (h - 0.2) / 2 + ((i + 0.5) / count) * (h - 0.2), 0.002);
+      if (two) wall.put(coarse[tone], strip(h - 0.15, 0.035, 0.032), u, v, 0, Math.PI / 2);
     } else if (pick < 0.3 && w > 0.6 && h > 0.6 && close && !shallow) {                    // a hatch on its hinges, a wheel to undo it
-      wall.put(tones[tone], plate(w, h, deep, 0.007, off, 0.5), u, v);
+      wall.put(tones[tone], plate(w, h, deep, 0.007, off, 0.5, 0, few), u, v);
       const [a, b] = [w * 0.68, h * 0.7];
       frame(a, b, 0.05, deep, 0.022, S.bronze);
-      wall.put(tones[(tone + 2) % 6], plate(a - 0.07, b - 0.07, 0.026, 0.009, [off[1], off[0]], 0.5), u, v, deep);
-      for (const s of [-1, 1]) { wall.put(S.brass, lathe([[0, -0.055], [0.014, -0.055], [0.014, 0.055], [0, 0.055]], 8), u - a / 2, v + s * b * 0.3, deep + 0.03); wall.put(S.brass, barOf(0.16, 0.036, 0.01), u - a / 2 + 0.09, v + s * b * 0.3, deep + 0.026); }
+      wall.put(tones[(tone + 2) % 6], plate(a - 0.07, b - 0.07, 0.026, 0.009, [off[1], off[0]], 0.5, 0, few), u, v, deep);
+      for (const s of [-1, 1]) { wall.put(S.brass, lathe([[0, -0.055], [0.014, -0.055], [0.014, 0.055], [0, 0.055]], few ? 5 : 8), u - a / 2, v + s * b * 0.3, deep + 0.03); wall.put(S.brass, strip(0.16, 0.036, 0.01), u - a / 2 + 0.09, v + s * b * 0.3, deep + 0.026); }
       const [x, y] = [u + a * 0.2, v];
-      wall.put(S.brass, out([[0.05, 0], [0.05, 0.012], [0.02, 0.02], [0.016, 0.05], [0.026, 0.056], [0, 0.062]], 14), x, y, deep + 0.026);
-      wall.put(S.brass, hoop(0.088, 0.009, 5, 24), x, y, deep + 0.07);
-      for (let i = 0; i < 3; i += 1) wall.put(S.brass, barOf(0.17, 0.012, 0.008), x, y, deep + 0.066, (i * Math.PI) / 3 + rnd(k));
+      wall.put(S.brass, out([[0.05, 0], [0.05, 0.012], [0.02, 0.02], [0.016, 0.05], [0.026, 0.056], [0, 0.062]], few ? 8 : 14), x, y, deep + 0.026);
+      wall.put(S.brass, hoop(0.088, 0.009, few ? 3 : 5, few ? 14 : 24), x, y, deep + 0.07);
+      for (let i = 0; i < 3; i += 1) wall.put(S.brass, strip(0.17, 0.012, 0.008), x, y, deep + 0.066, (i * Math.PI) / 3 + rnd(k));
       rivets(w - 0.07, h - 0.07, deep);
     } else if (pick < 0.4 && h > 0.6 && w > 0.6) {                              // a bay of pipes, clipped to a sunk back
-      wall.put(black, plate(w - 0.02, h - 0.02, 0.004, 0.001, off, 9), u, v);
+      wall.put(black, plate(w - 0.02, h - 0.02, 0.004, 0.001, off, 9, 0, true), u, v);
       frame(w - 0.06, h - 0.06, 0.06, 0, 0.034, coarse[tone]);
       const m = 4 + Math.floor(rnd(k) * 3);
       for (let i = 0; i < m; i += 1) {
         const r = shallow ? 0.013 : 0.014 + 0.017 * rnd(k * 5 + i), x = u + ((i + 0.5) / m - 0.5) * (w - 0.16);
         const style = [S.copper, S.iron, S.brass, S.bronze][Math.floor(rnd(k * 9 + i) * 4)];
-        wall.put(style, new THREE.CylinderGeometry(r, r, h - 0.1, 8, 1, true), x, v, 0.012 + r);
+        wall.put(style, new THREE.CylinderGeometry(r, r, h - 0.1, few ? 5 : 8, 1, true), x, v, 0.012 + r);
         const y = v + (rnd(k * 3 + i) - 0.5) * (h - 0.35);
-        wall.put(S.brass, lathe([[r, -0.022], [r + 0.008, -0.018], [r + 0.008, 0.018], [r, 0.022]], 9), x, y, 0.012 + r);
+        wall.put(S.brass, lathe([[r, -0.022], [r + 0.008, -0.018], [r + 0.008, 0.018], [r, 0.022]], few ? 5 : 9), x, y, 0.012 + r);
       }
-      for (const s of [-0.32, 0.32]) wall.put(S.bronze, barOf(w - 0.1, 0.022, shallow ? 0.036 : 0.056), u, v + s * h, 0.006);
+      for (const s of [-0.32, 0.32]) wall.put(S.bronze, strip(w - 0.1, 0.022, shallow ? 0.036 : 0.056), u, v + s * h, 0.006);
     } else if (pick < 0.52 && w > 0.7 && h > 0.8) {                             // a ring of writing, raised
-      wall.put(tones[tone], plate(w, h, deep, 0.007, off, 0.4), u, v);
-      writing(wall, u, v, Math.min(w, h) * 0.37, deep, k, plain || !close ? 0 : 1);
+      wall.put(tones[tone], plate(w, h, deep, 0.007, off, 0.4, 0, few), u, v);
+      writing(wall, u, v, Math.min(w, h) * 0.37, deep, k, plain || !close ? 0 : 1, few);
       rivets(w - 0.07, h - 0.07, deep);
     } else if (pick < 0.74) {                                                  // let in within a rim
-      wall.put(tones[tone], plate(w, h, deep + 0.012, 0.008, off, 0.45, Math.min(w, h) * 0.13), u, v);
+      wall.put(tones[tone], plate(w, h, deep + 0.012, 0.008, off, 0.45, Math.min(w, h) * 0.13, few), u, v);
       if (close) for (const s of [-1, 1]) for (const q of [-1, 1]) wall.put(S.brass, rivet[1], u + s * (w / 2 - Math.min(w, h) * 0.065), v + q * (h / 2 - Math.min(w, h) * 0.065), deep + 0.012);
-      if (close && !shallow && w > 0.8 && h > 0.6 && rnd(k * 4.4) > 0.55) box(wall, u, v, deep, k, rnd);
+      if (close && !shallow && w > 0.8 && h > 0.6 && rnd(k * 4.4) > 0.55) box(wall, u, v, deep, k, rnd, few);
     } else {                                                                  // plain, riveted, now and then a strap across it
-      wall.put(tones[tone], plate(w, h, deep, 0.008, off, 0.4), u, v);
-      if (h > 0.85) wall.put(coarse[(tone + 3) % 6], barOf(w - 0.012, 0.075, 0.012), u, v + (rnd(k * 8) - 0.5) * h * 0.4, deep);
+      wall.put(tones[tone], plate(w, h, deep, 0.008, off, 0.4, 0, few), u, v);
+      if (h > 0.85) wall.put(coarse[(tone + 3) % 6], strip(w - 0.012, 0.075, 0.012), u, v + (rnd(k * 8) - 0.5) * h * 0.4, deep);
       rivets(w - 0.065, h - 0.065, deep);
     }
   }
   // A small box of switches and lamps, wired in.
-  function box(wall, u, v, deep, k, rnd) {
-    wall.put(S.iron, plate(0.27, 0.2, 0.05, 0.01, [0, 0], 1), u, v, deep - 0.01);
+  function box(wall, u, v, deep, k, rnd, few) {
+    wall.put(S.iron, plate(0.27, 0.2, 0.05, 0.01, [0, 0], 1, 0, few), u, v, deep - 0.01);
     for (let i = 0; i < 3; i += 1) {
-      wall.put(S.brass, out([[0.02, 0], [0.02, 0.006], [0.009, 0.009]], 10), u - 0.075 + i * 0.075, v - 0.035, deep + 0.04);
-      wall.put(S.steel, lathe([[0.0045, 0], [0.007, 0.03], [0, 0.036]], 6).rotateX(rnd(k + i) > 0.5 ? 0.9 : 2.1), u - 0.075 + i * 0.075, v - 0.035, deep + 0.046);
-      wall.put({ ...S.lit, color: ['#FFB25C', '#5CF0B0', '#FF5C34'][(i + k) % 3], glow: rnd(k * 6 + i) > 0.35 ? 1.5 : 0.12 }, new THREE.SphereGeometry(0.011, 8, 5), u - 0.075 + i * 0.075, v + 0.045, deep + 0.044);
+      wall.put(S.brass, out([[0.02, 0], [0.02, 0.006], [0.009, 0.009]], few ? 6 : 10), u - 0.075 + i * 0.075, v - 0.035, deep + 0.04);
+      wall.put(S.steel, lathe([[0.0045, 0], [0.007, 0.03], [0, 0.036]], few ? 3 : 6).rotateX(rnd(k + i) > 0.5 ? 0.9 : 2.1), u - 0.075 + i * 0.075, v - 0.035, deep + 0.046);
+      wall.put({ ...S.lit, color: ['#FFB25C', '#5CF0B0', '#FF5C34'][(i + k) % 3], glow: rnd(k * 6 + i) > 0.35 ? 1.5 : 0.12 }, new THREE.SphereGeometry(0.011, few ? 5 : 8, few ? 3 : 5), u - 0.075 + i * 0.075, v + 0.045, deep + 0.044);
     }
-    wall.put(S.iron, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.1, 0.1, 0.02], [0.12, 0.17, 0.03], [0.06, 0.24, 0.016], [0.08, 0.36, 0.006]].map((q) => new THREE.Vector3(...q))), 9, 0.0075, 5), u, v, deep);
+    wall.put(S.iron, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.1, 0.1, 0.02], [0.12, 0.17, 0.03], [0.06, 0.24, 0.016], [0.08, 0.36, 0.006]].map((q) => new THREE.Vector3(...q))), few ? 5 : 9, 0.0075, few ? 3 : 5), u, v, deep);
   }
-  function writing(wall, u, v, r, deep, k, fine) {
-    const round = (q) => Math.max(9, Math.round((fine ? 34 : 18) * Math.sqrt(q / r)));
-    wall.put(S.brass, hoop(r, 0.011, 3, round(r)), u, v, deep);
-    wall.put(S.bronze, hoop(r * 0.9, 0.006, 3, round(r)), u, v, deep);
+  function writing(wall, u, v, r, deep, k, fine, few) {
+    const many = (q) => Math.max(9, Math.round((few ? 20 : fine ? 34 : 18) * Math.sqrt(q / r)));
+    const ringed = (q, thick) => (few ? ringFrom(q, thick, many(q)) : hoop(q, thick, 3, many(q)));
+    const strip = (long, t, d) => barOf(long, t, d, few), rivet = few ? flat : round;
+    wall.put(S.brass, ringed(r, 0.011), u, v, deep);
+    wall.put(S.bronze, ringed(r * 0.9, 0.006), u, v, deep);
     for (let i = 0; i < 5; i += 1) {
       const a = (i / 5) * TAU + scatter(k + i) * 0.9, q = r * (0.13 + 0.15 * scatter(k * 3 + i)), o = r * 0.87 - q * (0.75 + 0.35 * scatter(k * 7 + i));
       const [x, y] = [u + Math.cos(a) * o, v + Math.sin(a) * o];
-      wall.put(S.brass, hoop(q, 0.007, 3, round(q)), x, y, deep);
-      if (fine) { wall.put(S.bronze, hoop(q * 0.45, 0.005, 3, 9), x + q * 0.2, y, deep); wall.put(S.brass, rivet[1], x - q * 0.5, y + q * 0.45, deep); }
+      wall.put(S.brass, ringed(q, 0.007), x, y, deep);
+      if (fine) { wall.put(S.bronze, few ? ringFrom(q * 0.45, 0.005, 9) : hoop(q * 0.45, 0.005, 3, 9), x + q * 0.2, y, deep); wall.put(S.brass, rivet[1], x - q * 0.5, y + q * 0.45, deep); }
       const long = r * (0.3 + 0.3 * scatter(k * 5 + i));
-      wall.put(S.brass, barOf(long, 0.007, 0.007), u + Math.cos(a + 0.5) * r * 0.32, v + Math.sin(a + 0.5) * r * 0.32, deep, a + 0.5 + scatter(i + k) * 0.7);
+      wall.put(S.brass, strip(long, 0.007, 0.007), u + Math.cos(a + 0.5) * r * 0.32, v + Math.sin(a + 0.5) * r * 0.32, deep, a + 0.5 + scatter(i + k) * 0.7);
     }
   }
 }
@@ -189,7 +199,7 @@ export function panelling({ S, F, pile, plain }, walls) {
 // Five kinds: a hexagon with a rolled rim and a stepped glass; a round one with vanes about it; a barred one; a
 // small one in a deep cup; and one that has gone, its glass out and its coil hanging. "lens" lays the picture of a
 // lit glass on a shape.
-export function roundelsOf(studs, { S, F, pile, plain }, lens) {
+export function roundelsOf(studs, { S, F, casts }, lens) {
   const six = (a) => 1 / Math.cos((((a % (TAU / 6)) + TAU / 6) % (TAU / 6)) - TAU / 12);
   const kit = (sides) => {
   const cast = (rows, hex) => {
@@ -210,27 +220,30 @@ export function roundelsOf(studs, { S, F, pile, plain }, lens) {
   const domed = glass([[0, 0.24], [0.17, 0.225], [0.36, 0.17], [0.54, 0.03]]);
   return { sides, shells, stepped, domed };
   };
-  const [great, small] = [kit(plain ? 18 : 30), kit(18)];
+  const kits = { full: [kit(30), kit(18)], spare: [kit(18), kit(12)] };
   studs.forEach(({ p, n, r, on, face }, k) => {
     const turn = face ?? [0, Math.atan2(n[0], n[2]), 0];
     const kind = !on ? 'gone' : ['hex', 'round', 'hex', 'deep', 'barred'][Math.floor(scatter(k * 4.7 + 1.3) * 5)];
-    const wall = onWall(pile, p, turn);
-    const { sides, shells, stepped, domed } = r > 0.22 ? great : small;
+    for (const [cast, pile] of Object.entries(casts.of(p))) {
+    const plain = cast === 'spare', wall = onWall(pile, p, turn);
+    const { sides, shells, stepped, domed } = kits[cast][r > 0.22 ? 0 : 1];
+    const strip = (long, t, d) => barOf(long, t, d, plain);
     const lift = 0.026;                                                       // it is bolted on over the plates
     const metal = [S.bronze, { ...S.brass, color: '#A87C42' }, S.iron][k % 3];
     wall.put(metal, shells[kind === 'round' ? 'round' : kind === 'deep' ? 'deep' : 'hex'], 0, 0, lift, 0, r);
     wall.put({ ...S.iron, color: '#1A100A' }, out([[1.07 * r, 0], [1.05 * r, lift], [0.9 * r, lift]], kind === 'round' || kind === 'deep' ? sides : 6), 0, 0, 0, 0, 1);
-    if (kind === 'round') for (let i = 0; i < (plain || r < 0.22 ? 12 : 22); i += 1) { const a = (i / (plain || r < 0.22 ? 12 : 22)) * TAU; wall.put(S.brass, barOf(0.2 * r, 0.035 * r, 0.075 * r), Math.cos(a) * 0.8 * r, Math.sin(a) * 0.8 * r, lift + 0.085 * r, a); }
+    if (kind === 'round') for (let i = 0; i < (plain || r < 0.22 ? 12 : 22); i += 1) { const a = (i / (plain || r < 0.22 ? 12 : 22)) * TAU; wall.put(S.brass, strip(0.2 * r, 0.035 * r, 0.075 * r), Math.cos(a) * 0.8 * r, Math.sin(a) * 0.8 * r, lift + 0.085 * r, a); }
     else if (kind !== 'deep') for (let i = 0; i < 6; i += 1) { const a = (i / 6) * TAU + TAU / 12; wall.put(S.brass, rivetOf(0.05 * r), Math.cos(a) * 0.93 * r, Math.sin(a) * 0.93 * r, lift + 0.12 * r); }
     if (on) wall.put({ in: F.print, glow: 0.34 + 0.2 * scatter(k * 2.3), rough: 0.1, color: ['#FFC888', '#FFB870', '#FFD49C'][k % 3] }, kind === 'barred' || kind === 'deep' ? domed : stepped, 0, 0, lift, 0, r);
     if (on && r > 0.22 && (kind === 'hex' || kind === 'round')) for (const [q, w] of [[0.13, 0.18], [0.27, 0.139], [0.41, 0.095]]) wall.put({ ...S.iron, color: '#7A4A1E', glow: 0.12 }, hoop(q * r, 0.009 * r, 3, plain ? 10 : 16), 0, 0, lift + w * r);
-    if (kind === 'barred') { for (const s of [-0.28, 0, 0.28]) wall.put(S.bronze, barOf(1.1 * r * Math.sqrt(1 - (s / 0.6) ** 2), 0.05 * r, 0.05 * r), 0, s * r, lift + 0.23 * r); wall.put(S.bronze, hoop(0.57 * r, 0.025 * r, 5, sides), 0, 0, lift + 0.21 * r); }
+    if (kind === 'barred') { for (const s of [-0.28, 0, 0.28]) wall.put(S.bronze, strip(1.1 * r * Math.sqrt(1 - (s / 0.6) ** 2), 0.05 * r, 0.05 * r), 0, s * r, lift + 0.23 * r); wall.put(S.bronze, hoop(0.57 * r, 0.025 * r, 5, sides), 0, 0, lift + 0.21 * r); }
     if (kind === 'gone') {
       wall.put({ ...S.iron, color: '#0E0806' }, out([[0.54 * r, 0.05 * r], [0, 0.05 * r]].reverse(), 14), 0, 0, lift - 0.04 * r);
       const coil = Array.from({ length: 34 }, (_, i) => new THREE.Vector3(Math.sin(i * 0.9) * 0.07 * r + 0.1 * r * Math.sin(i * 0.1 + k), (0.24 - i * 0.021) * r, (0.16 + 0.07 * Math.cos(i * 0.9)) * r));
-      wall.put(S.copper, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil), 52, 0.011 * r, 4), 0, 0, lift);
+      wall.put(S.copper, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil), plain ? 26 : 52, 0.011 * r, plain ? 3 : 4), 0, 0, lift);
       wall.put(S.brass, lathe([[0, -0.05], [0.08, -0.05], [0.08, 0.03], [0.03, 0.06]].map(([a, b]) => [a * r, b * r]), 10), 0, 0.3 * r, lift + 0.12 * r);
       for (let i = 0; i < 3; i += 1) { const a = 2.6 + i * 1.7 + k, q = r * 0.52; wall.put({ in: F.print, color: '#6A5038', rough: 0.1, glow: 0.05 }, made([[0, 0, 0, 0, 0, 1, 1], [Math.cos(a) * q * 0.34, Math.sin(a) * q * 0.34, 0.006, 0, 0.2, 1, 1], [Math.cos(a + 0.5) * q * 0.5, Math.sin(a + 0.5) * q * 0.5, 0, 0.2, 0, 1, 1]], [0, 1, 2]), Math.cos(a) * q * 0.7, Math.sin(a) * q * 0.7, lift + 0.05 * r); }
+    }
     }
   });
 }

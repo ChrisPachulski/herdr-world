@@ -890,7 +890,7 @@ export function build(ctx) {
   };
   m.gauge.map = canvasTex(128, 128, (pen, w) => { const q = w / 2; pen.fillStyle = '#E8DEC4'; pen.fillRect(0, 0, w, w); pen.strokeStyle = '#1A120A'; pen.lineWidth = 2; ring(pen, q, q, w * 0.46); for (let k = 0; k <= 20; k += 1) { const a = Math.PI * (0.75 + (k / 20) * 1.5); pen.lineWidth = k % 5 ? 1.5 : 4; pen.strokeStyle = k > 16 ? '#9A1C10' : '#1A120A'; pen.beginPath(); pen.moveTo(q + Math.cos(a) * w * (k % 5 ? 0.37 : 0.32), q + Math.sin(a) * w * (k % 5 ? 0.37 : 0.32)); pen.lineTo(q + Math.cos(a) * w * 0.43, q + Math.sin(a) * w * 0.43); pen.stroke(); } gallifreyan(pen, q, q * 1.45, w * 0.1, '#1A120A', 3); });
   // The vault is glazed, and gives back a little of every lamp under it.
-  Object.assign(m.vault, { emissive: new THREE.Color('#FFC48A'), emissiveMap: m.vault.map, emissiveIntensity: 0.055 });
+  Object.assign(m.vault, { emissive: new THREE.Color('#FFC48A'), emissiveMap: m.vault.map, emissiveIntensity: 0.1 });
   m.walnut.color.setRGB(0.72, 0.8, 0.86);
   if (m.walnut.normalScale) m.walnut.normalScale.set(0.3, 0.3);
   if (m.wool.normalScale) m.wool.normalScale.set(0.35, 0.35);
@@ -1058,6 +1058,15 @@ export function build(ctx) {
     for (const [x, long] of [[-6.6, 0.8], [0.6, 1.1]]) { pile.put(m.brass, lathe([[0.03, -0.045], [0.034, -0.03], [0.022, -0.012], [0.022, 0.012], [0.034, 0.03], [0.03, 0.045]], 16), [x, cy - 0.16, cz + 0.32], [0, 0, Math.PI / 2]); pile.put(m.brass, rod([[x, cy - 0.17, cz + 0.32], [x, cy - 0.17 - long, cz + 0.32]], 0.0035, 1, 5)); pile.put(m.brass, lathe([[0, 0], [0.012, 0.008], [0.019, 0.034], [0.008, 0.06], [0, 0.066]], 14), [x, cy - 0.23 - long, cz + 0.32]); }
   }
 
+  const MANTLES = LOW ? [] : [-6.05, -3.5, -1.05, 1.0];                         // the pipe's gaslights, lit below when the halo is made
+  for (const x of MANTLES) {
+    const [cy, cz] = over(0.5), at = [x, cy - 0.16, cz + 0.32];
+    pile.put(m.brass, rod([at, [x, at[1] - 0.09, at[2]], [x, at[1] - 0.16, at[2] + 0.07], [x, at[1] - 0.13, at[2] + 0.15]], 0.0085, 14, 8));
+    pile.put(m.brass, lathe([[0.012, -0.02], [0.03, 0], [0.034, 0.014], [0.028, 0.02]], 18), [x, at[1] - 0.12, at[2] + 0.15]);
+    pile.put(basic('#FFD9A0'), lathe([[0, 0.012], [0.026, 0.016], [0.05, 0.045], [0.054, 0.08], [0.04, 0.115], [0.026, 0.13]], 20), [x, at[1] - 0.12, at[2] + 0.15]);
+    pile.put(m.brass, lathe([[0.075, 0.2], [0.03, 0.225], [0.006, 0.235]], 18), [x, at[1] - 0.14, at[2] + 0.15]);
+  }
+
   // The ship's roundels, let into the vault, the clock's wall and the dispensary's end; some are out.
   const fins = light(copied(mats.fins), 0.3);
   fins.emissiveIntensity = 0.35;
@@ -1071,6 +1080,11 @@ export function build(ctx) {
   halo.polygonOffset = true;
   halo.polygonOffsetFactor = -2;
   const place = (at, turn, on = true, kind = rose, size = 0.3) => { rounds.put(fins, kind.frame, at, turn); rounds.put(on ? mats.lens : mats.plate, kind.lens, at, turn); rounds.put(m.old, new THREE.TorusGeometry(size * 1.2, 0.016, 6, LOW ? 20 : 40), at, turn); if (on && !LOW) rounds.put(halo, new THREE.PlaneGeometry(size * 3, size * 3), at, turn); };
+  // What the gaslights throw on the vault over them, laid along its curve.
+  const glimmer = halo.clone();
+  glimmer.map = canvasTex(128, 128, (pen, w) => { const g = pen.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); [[0, '#6A4C2A'], [0.12, '#4A331B'], [0.35, '#22170C'], [0.65, '#0A0704'], [1, '#000000']].forEach(([at, ink]) => g.addColorStop(at, ink)); pen.fillStyle = g; pen.fillRect(0, 0, w, w); });
+  glimmer.color.set('#FFDDB0');
+  for (const x of MANTLES) rounds.put(glimmer, sheet(8, 26, (u, v) => { const t = 0.485 + (v - 0.5) * 0.42, [y, z] = over(t), a = t * Math.PI; return [x + (u - 0.5) * 2.9, y - 0.055 * Math.sin(a), z + 0.055 * Math.cos(a)]; }, (u, v) => [u, v]));
   const CLOCK = [RIGHT - 0.004, 3.45, -3.9];
   for (let k = 0; k < 6; k += 1) { const a = (k / 6) * TAU + Math.PI / 6; place([RIGHT - 0.004, CLOCK[1] + Math.sin(a) * 1.18, CLOCK[2] + Math.cos(a) * 1.18], EAST, k !== 1); }
   for (const [y, z, on] of [[5.2, -4, true], [5.0, -3.1, false], [5.0, -4.9, true]]) place([LEFT + 0.004, y, z], WEST, on);
@@ -1192,6 +1206,17 @@ export function build(ctx) {
   const hyp = Math.hypot(DECK, STAIR.foot - STAIR.head);
   pile.put(m.walnut, block(hyp + 0.1, 0.27, 0.05, 0.014, 3), [(STAIR.foot + STAIR.head) / 2, DECK / 2 - 0.04, -STAIR.edge - 0.01], [0, 0, -slope]);
   pile.put(m.brass, rod([[STAIR.foot + 0.03, 0.05, -STAIR.edge - 0.036], [STAIR.head + 0.03, DECK + 0.05, -STAIR.edge - 0.036]], 0.008));
+  pile.put(m.brass, rod([[STAIR.foot + 0.03, -0.16 + 0.05 + 0.045, -STAIR.edge - 0.036], [STAIR.head + 0.03, DECK - 0.115 + 0.045, -STAIR.edge - 0.036]].map(([x, y, z]) => [x, Math.max(0.02, y), z]), 0.006));
+  // Under each tread's end a carved scroll with a gilt eye; between them, along the string, turned studs.
+  for (let k = 1; k < STAIR.steps; k += 1) {
+    const [x, y, z] = [STAIR.foot - (k + 0.5) * go, (k + 0.5) * lift, -STAIR.edge - 0.042];
+    const curl = (cx, cy, r, way) => Array.from({ length: LOW ? 9 : 17 }, (_, i) => { const a = way * (i / (LOW ? 8 : 16)) * TAU * 1.15, q = r * (1 - 0.72 * (i / (LOW ? 8 : 16))); return [cx - way * Math.cos(a) * q, cy + Math.sin(a) * q, z]; });
+    pile.put(m.brass, rod([...curl(x + 0.055, y + 0.02, 0.05, 1).reverse(), ...curl(x - 0.055, y - 0.03, 0.034, -1)], 0.0072, LOW ? 20 : 30, 4));
+    pile.put(m.brass, lathe([[0.017, 0], [0.015, 0.007], [0.006, 0.013], [0, 0.014]], 12), [x + 0.055, y + 0.02, z + 0.006], [-Math.PI / 2, 0, 0]);
+    if (k % 2) pile.put(m.brass, lathe([[0.026, 0], [0.027, 0.006], [0.016, 0.01], [0.012, 0.018], [0, 0.022]], 16), [x - 0.005, y - 0.085, z + 0.006], [-Math.PI / 2, 0, 0]);
+  }
+  // Under it the tiles run up in a border of their own, with a lamp-black line, and a card for whoever takes it.
+  enamel(room, 'sickbay-stairs', [-4.7, 1.105, -STAIR.edge - 0.03], Math.PI, [0.46, 0.156], ['#EDE3C8', '#8E2018'], [['ONE STEP AT A TIME', 1.1], ['twice daily, after tea', 0.85, true]]);
   pile.put(m.trim, moulding(cap, Math.abs(LEFT + 6.0)), [(LEFT - 6.0) / 2, DADO, -STAIR.edge], IN);
   pile.put(m.trim, moulding(cap, 5.0 - 3.93), [-(5.0 + 3.93) / 2, DADO, -STAIR.edge], IN);
   pile.put(m.trim, moulding(skirt, Math.abs(LEFT + 6.0)), [(LEFT - 6.0) / 2, 0, -STAIR.edge], IN);
