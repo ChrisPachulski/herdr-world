@@ -109,7 +109,7 @@ export function others(light) {
     silver: painted({ rough: 0.24, metal: 1 }),
     moon: (() => { const m = painted({ rough: 0.34, metal: 0.72 }, canvasTex(256, 256, moonFace)); m.bumpMap = m.map; m.bumpScale = 1.2; return m; })(),
     card: painted({ rough: 0.8, emissive: '#0C0A06' }, canvasTex(1024, 1024, cards)),
-    notes: painted({ rough: 0.85, emissive: '#0C0A06', side: THREE.DoubleSide }, canvasTex(1280, 1280, notes)),
+    notes: painted({ rough: 0.85, emissive: '#0C0A06', side: THREE.DoubleSide }, canvasTex(1024, 1024, (pen) => { pen.save(); pen.scale(0.8, 0.8); notes(pen, 1280, 1280); pen.restore(); })),
   };
 }
 
