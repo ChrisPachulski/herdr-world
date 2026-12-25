@@ -193,6 +193,6 @@ export function plated(parent, time, [x, y, z], r, bed) {
   b.sheet(1024, 280, (pen) => plateOn(pen, 0, 142, 1024, 136, 'SEEDLINGS', 'DO NOT TAP THE GLASS'));
   b.put('brass', block(0.52, 0.076, 0.008, 0.002), [0, 0, 0.004]);
   b.print([0, 142 / 280, 1, 278 / 280], new THREE.PlaneGeometry(0.5, 0.0665), [0, 0, 0.0095], [0, 0, 0], 1, { rough: 0.3, metal: 0.4 });
-  b.rail(-1.18, 1.18, 0.23, -0.02, 0.236, 0.05);
+  b.rail(-1.18, 1.18, 0.214, -0.02, 0.236, 0.066);
   b.done();
 }

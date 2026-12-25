@@ -4,10 +4,12 @@
 //   room      the area of plan.js it lies in
 //   place     { at: [x, height over the area's floor, z], turn, ... } as finds.js has it: it is let fall from
 //             there onto what is drawn below, so the height need only be over that and under what is above
+//             afloat: true (with free) rides the water's own waves there, and rings it;
+//             keep: [[x, z], [x, z]] is the water it may swim about in
 //   hold      how it is held up to the eye ({ size, at, face }), or left out for one worked where it lies
 //   grow      how many times its made size it is, for one seen only from far off
 //   stations  the places, each a room, words and place, of one that goes about the ship by itself
-import { AREAS, BEDROOM, BENCH, FAR, HALLS, HEARTH, LIBRARY, POOL, TABLE, UPPER, WARDROBE, ZERO } from '../../plan.js';
+import { AREAS, BATH, BEDROOM, BENCH, FAR, HALLS, HEARTH, LIBRARY, POOL, TABLE, UPPER, WARDROBE, ZERO } from '../../plan.js';
 
 const polar = (a, r, y) => [r * Math.sin(a), y, r * Math.cos(a)];
 const robes = (a, r, y) => [WARDROBE.at[0] + r * Math.sin(a), y, WARDROBE.at[1] + r * Math.cos(a)];
@@ -25,10 +27,13 @@ const hall = (id, k, u, side) => {
   return { at: [a[0] + d[0] * l * u - d[1] * side * WALLFOOT, 0.55, a[1] + d[1] * l * u + d[0] * side * WALLFOOT], turn: Math.atan2(d[1] * side, -d[0] * side) };
 };
 const GALLERY = AREAS.find((area) => area.id === 'wardrobe').anchors.gallery.at[1] - AREAS.find((area) => area.id === 'wardrobe').origin[1];
-// Off the side of the pool one comes in by, and how the water stands to the deck: it floats there, whatever is under it.
+// Off the side of the pool one comes in by, on the water.
 const WET = [POOL.water.at[0] - 1.5, POOL.water.at[1] + POOL.water.half[1] - 1.55];
 const BATHS = AREAS.find((area) => area.id === 'pool');
-const AFLOAT = BATHS.anchors.water.at[1] - BATHS.origin[1];
+const SURFACE = BATHS.water.surface - BATHS.origin[1];
+// Where its middle may go there, [least, most] in x and z: its whole length clear of the handrail's foot by
+// the steps, of the ladders and of the sides.
+const OPEN_WATER = [[BATH.steps.x[1] + 0.675, POOL.water.at[1] - POOL.water.half[1] + 0.6], [POOL.water.at[0] + POOL.water.half[0] - 0.6, POOL.water.at[1] + POOL.water.half[1] - 0.8]];
 // Held as on a tray: seen from a little above, near enough to fill the view.
 const tray = (size, up = 0, face = 0.52) => ({ size, at: [0, up, 0], face: [face, 0, 0] });
 
@@ -80,7 +85,7 @@ export const PLACES = {
   moment: { name: 'The box with a conscience', words: 'the round room past the further aisle, left of the lectern', room: 'library', place: { at: round(-0.1, -0.72), turn: -Math.PI / 2 }, hold: tray(0.38, 0.13, 0.42), settles: 24 },
   keytotime: { name: 'The Key to Time', words: 'the round room past the further aisle, right of the lectern', room: 'library', place: { at: round(-0.1, 0.72), turn: -Math.PI / 2 }, hold: tray(0.3, 0.1, 0.35), settles: 24 },
   // The pool.
-  nessie: { name: 'Two humps', words: 'on the water, off the side one comes in by', room: 'pool', place: { at: [WET[0], AFLOAT, WET[1]], free: true, lies: true, turn: 0.2 }, reach: [0.8, 0.4, 0.5], grow: 1.8, settles: 26 },
+  nessie: { name: 'Two humps', words: 'on the water, off the side one comes in by', room: 'pool', place: { at: [WET[0], SURFACE, WET[1]], free: true, afloat: true, turn: 0.2, keep: OPEN_WATER }, reach: [0.8, 0.4, 0.5], grow: 1.8, settles: 26 },
   poolradio: { name: 'A wireless', words: 'on the bench under the mosaic', room: 'pool', place: { at: pool(0.42, 0.95, -POOL.half[1] + 0.43), turn: -0.2 }, hold: tray(0.3, 0.085, 0.14), parts: { dial: 'Its dial. Six stations, none of them local', body: 'A wireless. It responds to a good thump' } },
   atomiser: { name: 'A scent spray', words: 'on the bench under the mosaic, at its left', room: 'pool', place: { at: pool(-0.5, 0.95, -POOL.half[1] + 0.45), turn: 0.35 }, hold: tray(0.23, 0.08, 0.2) },
   daffodil: { name: 'A plastic daffodil', words: 'on the tiles beside the palm at the right, by the way in', room: 'pool', place: { at: pool(9.02, 0.5, 8.72), turn: -2.4 }, hold: tray(0.36, 0.14, 0.16) },
