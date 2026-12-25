@@ -9,6 +9,7 @@ import { STATE_LABEL, roster, known, nameOf, tabOf, sharedTab, ctxOf, leadOf, to
 import { digest, topicOf, meterOf, blocksOf, spansOf, unmarked } from './screen.js';
 import { createFounder, swapOf, swapAboard, startedLine } from './founder.js';
 import { createCorner } from './corner.js';
+import { createGalaxy } from './galaxy.js';
 import { CATALOG as SHIPS } from './ships/catalog.js';
 import { createSessions } from './sessions.js';
 import { createDesk } from './desk.js';
@@ -48,6 +49,8 @@ export function createHud({ token, canvas, stale }) {
   // Sessions are available before the deck, including on a machine without WebGL.
   let walker, fleet, ships, board, helm, podium, screen, targets;
   let away = () => false;
+  let flyTo = () => false;
+  let travelling = () => false;
   let here = () => null;
   let pilots = () => null;
   let urgent = [];
@@ -1480,6 +1483,44 @@ export function createHud({ token, canvas, stale }) {
     event.stopImmediatePropagation();
     if (!event.repeat) toDesk();
   }, true);
+  // The galaxy map (galaxy.js), over the deck, a ship or a planet. A world picked there is flown to by
+  // the ship the owner is in, or else the one they face, or the nearest with a session aboard.
+  const galaxy = createGalaxy({
+    typing,
+    onChange: () => showCorner(),
+    fly(world) {
+      if (away()) return flyTo(world, null);
+      const ready = new Set(fleet.spaces().filter((space) => space.entries.length).map((space) => space.berth));
+      const key = [facingShip?.key, targets.nearestDocked()?.key, ...ready].find((each) => ready.has(each));
+      if (key) el('target').hidden = true;
+      else toast('No ship has a session to fly with');
+      return Boolean(key) && flyTo(world, key);
+    },
+  });
+  const canMap = () => started && !openKey && !founder.isOpen() && !sessions.isOpen() && !desk.isOpen() && !travelling();
+  function toGalaxy() {
+    if (!canMap()) return;
+    corner.close();
+    walker?.release();
+    galaxy.show();
+  }
+  const mapTool = { id: 'galaxy', name: 'Galaxy map: fly to any of 2,000 worlds', key: 'P', icon: 'galaxy', act: toGalaxy, when: canMap };
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== 'KeyP' || typing(event.target) || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !canMap()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!event.repeat) toGalaxy();
+  }, true);
+  const galaxyScreen = {
+    title: 'Galaxy map',
+    tools: [
+      { id: 'leave-galaxy', name: 'Leave the map', key: 'Esc', icon: 'exit', act: () => galaxy.hide(), power: true },
+      { id: 'fly-there', name: 'Fly to the world you picked', key: 'Enter', icon: 'takeOff', act: () => galaxy.depart(), when: () => Boolean(galaxy.picked()) },
+      { id: 'any-world', name: 'Any world', key: 'R', icon: 'dice', act: () => galaxy.anyone() },
+    ],
+    keys: [{ title: 'Looking about', rows: [['Drag / ← → ↑ ↓', 'Move over the map'], ['Scroll / + / -', 'Closer or further'], ['Click', 'Pick a world'], ['Double click', 'Fly there'], ['/', 'Find a world by name, kind, rings or suns'], ['P / Esc', 'Leave the map']] }],
+    head: () => withGraphics(),
+  };
   const advicePick = createAdvicePick({ call });
   const deskScreen = {
     title: 'The answering desk',
@@ -1630,7 +1671,7 @@ export function createHud({ token, canvas, stale }) {
     if (!screen) return null;
     if (!wrapped.has(screen)) {
       const tools = screen.tools?.flatMap((tool) => (tool.id === 'new-space' ? [tool, changeAboard] : [tool]));
-      wrapped.set(screen, { ...screen, tools: [...(tools ?? []), deskTool, findTool], head: () => withGraphics(screen.head?.()) });
+      wrapped.set(screen, { ...screen, tools: [...(tools ?? []), mapTool, deskTool, findTool], head: () => withGraphics(screen.head?.()) });
     }
     return wrapped.get(screen);
   };
@@ -1643,6 +1684,7 @@ export function createHud({ token, canvas, stale }) {
       findTool,
       { id: 'to-helm', name: 'To the helm of the ship you face, or the nearest', key: 'H', icon: 'helm', act: helmAboard, when: () => started && ships().some((ship) => ship.state === 'docked') },
       { id: 'new-space', name: 'New space', key: 'Shift N', icon: 'add', act: () => newSpace(), when: () => started && live },
+      mapTool,
       { id: 'change-ship', name: 'Change the ship you face for another', key: 'C', icon: 'swap', act: () => changeShip(faceSwap()), when: () => Boolean(faceSwap()) && storesHold() },
       { id: 'skip-tow', name: 'Skip the towing: ships straight onto their berths', key: 'Space', icon: 'skip', act: () => fleet.rush(), when: () => started && fleet.towing() },
     ],
@@ -1849,22 +1891,22 @@ export function createHud({ token, canvas, stale }) {
   });
 
   function showCorner() {
-    corner.show(desk.rules.isOpen() ? rulesScreen : desk.isOpen() ? deskScreen : openKey ? sessionScreen : away() ? graphicsOn(screen?.() ?? null) : deckScreen);
+    corner.show(desk.rules.isOpen() ? rulesScreen : desk.isOpen() ? deskScreen : galaxy.isOpen() ? galaxyScreen : openKey ? sessionScreen : away() ? graphicsOn(screen?.() ?? null) : deckScreen);
   }
   showCorner();
 
   return {
     hearing,
     attach(deck) {
-      ({ walker, fleet, ships, board, helm, away, here, podium, screen, targets, pilots } = deck);
+      ({ walker, fleet, ships, board, helm, away, here, podium, screen, targets, pilots, flyTo, travelling } = deck);
       el('enter-go').disabled = false;
       el('enter-go').textContent = 'Walk the deck';
     },
-    busy: () => openKey !== null || !started || founder.isOpen() || sessions.isOpen() || desk.isOpen(),
+    busy: () => openKey !== null || !started || founder.isOpen() || sessions.isOpen() || desk.isOpen() || galaxy.isOpen(),
     searching: sessions.isOpen,
     // The key of the ship F would board, or null.
     faced: () => facingShip?.key ?? null,
-    panelOpen: () => openKey !== null || desk.isOpen(),
+    panelOpen: () => openKey !== null || desk.isOpen() || galaxy.isOpen(),
     hasDrafts: drafts.hasDrafts,
     panelKey: () => openKey,
     toast,

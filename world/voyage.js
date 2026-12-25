@@ -8,6 +8,7 @@
 //   arrive    the ship drops out of lightspeed into its path round the planet
 //   orbit     circling: the planet is the space's first session and each moon another;
 //             the ship goes round whichever one the owner is with
+//   hop       lightspeed from one system to another picked on the galaxy map (galaxy.js)
 //   back      lightspeed home; the ship is seen flying in and settling on its berth
 //
 // A ship that is flown from inside its room (the TARDIS) never leaves it: the owner stays on
@@ -30,7 +31,8 @@
 // in through the mouth and settle on its berth (drop, land), and in once it is down. Each cut
 // comes up out of black. In orbit its way in (a ramp, a pad) cannot be used.
 //
-// A ship flies to one place only: the system of the space berthed with it. systems.js
+// A ship flies to the system of the space berthed with it, or to a world picked on the galaxy map,
+// its space's sessions going along as the bodies there. systems.js
 // works that system out from the space's seed and cosmos.js draws it.
 import { THREE } from '../storyboard/rig.js';
 import { SHIPS, buildShip, setGear, hideGround } from './ships/index.js';
@@ -38,7 +40,7 @@ import { createCabin, helmKey, helmCall, listKept, departCall, CLOSING } from '.
 import { systemOf, seedOf, paintWorld } from './systems.js';
 import { createCosmos, DEPTH, ARRIVES } from './cosmos.js';
 import { warmTraffic } from './traffic.js';
-import { warmLiving, MADE_OF } from './living.js';
+import { warmLiving } from './living.js';
 import { STATE_LABEL, known, nameOf, tabOf, ctxOf, sinceShort, strand, darkLine } from './words.js';
 import { banked, homeward, orbitStep, smooth, HOME } from './turns.js';
 import { CZ, HALL, NEAR, HIGH, MOUTH } from './bowl.js';
@@ -63,6 +65,7 @@ const HOME_KIT = {
 };
 
 const WARP = 2.6;                                   // seconds of lightspeed on the way out
+const COURSE = 40;                                  // seconds a course set on the map waits for its ship to be got off
 const SWITCH = 0.7;                                 // how far through it the view changes
 const ARRIVE = 6.5;                                 // seconds to drop out into the path round the planet, the ship running in from far behind
 const BACK = 2.4;                                   // seconds of lightspeed on the way home
@@ -103,7 +106,8 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   let cosmos = null;                                // the system the ship is in, while it is out
   let shipKey = null;
   let ship = null;                                  // { key, name, id, upright, span, spins, craft }
-  let dest = null;                                  // the space being visited: { machine, workspace, label, seed, custom }
+  let dest = null;                                  // the space being visited: { machine, workspace, label, seed, custom, world }, world a name off the galaxy map
+  let course = null;                                // a world picked on the map, for the next take-off: { world, by }, by the page's clock when it lapses
   let focus = 0;                                    // the body the ship goes round: 0 the planet, n the nth moon
   let shift = null;                                 // a move from one body to another, while it lasts
   let angle = 0;                                    // how far round its path the ship is
@@ -155,7 +159,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
         document.body.dataset.afoot = 'true';
         // Boarded with H: the cabin sits the owner at the helm next; a ship with none lists its
         // sessions on its monitor and opens the latest.
-        if (helmBound && !helmed()) atWork();
+        if (helmBound && !helmed() && !course) atWork();
         helmBound = false;
         return;
       }
@@ -164,7 +168,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       // The window opens by default on the space's latest session, so there is something to read at once.
       const first = berthed().find(({ workspace }) => workspace.agents.length > 0)?.workspace;
       const latest = first ? (first.latest && first.agents.some((agent) => agent.key === first.latest) ? first.latest : first.agents[0].key) : null;
-      if (latest && !panelOpen()) openPanel(latest);
+      if (latest && !panelOpen() && !course) openPanel(latest);
       seatShown = '';
       paintCockpit();
     },
@@ -185,8 +189,8 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
           const first = berthed().find(({ workspace }) => workspace.agents.length > 0)?.workspace;
           const latest = first ? (first.latest && first.agents.some((agent) => agent.key === first.latest) ? first.latest : first.agents[0].key) : null;
           // A seat with `hold` leaves the view clear that many seconds first (the Giant's shoulder).
-          if (latest && seat.hold) setTimeout(() => cabin.sitting() === seat && !panelOpen() && openPanel(latest), seat.hold * 1000);
-          else if (latest && !panelOpen()) openPanel(latest);
+          if (latest && seat.hold && !course) setTimeout(() => cabin.sitting() === seat && !panelOpen() && openPanel(latest), seat.hold * 1000);
+          else if (latest && !panelOpen() && !course) openPanel(latest);
           seatShown = '';
           paintCockpit();
         }
@@ -394,13 +398,13 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     // The space can be missing because its machine has stopped answering for now, not because it closed.
     const machine = state?.machines.find((entry) => entry.id === dest.machine);
     const away = !found && machine && !machine.online;
-    const shown = JSON.stringify([dest.workspace, focus, away, found?.workspace.label, found?.workspace.latest, agents.map((agent) => [agent.key, agent.status, nameOf(agent), agent.tab?.label, ctxOf(agent), sinceShort(agent, now)])]);
+    const shown = JSON.stringify([dest.workspace, dest.seed, focus, away, found?.workspace.label, found?.workspace.latest, agents.map((agent) => [agent.key, agent.status, nameOf(agent), agent.tab?.label, ctxOf(agent), sinceShort(agent, now)])]);
     if (shown === listed) return;
     listed = shown;
     const many = agents.length > 1;
     const line = (agent, i) => [i === 0 ? 'planet' : `moon ${i}`, many ? tabOf(agent) : '', `${STATE_LABEL[known(agent.status)]} ${sinceShort(agent, now)}`, ctxOf(agent), many && found.workspace.latest === agent.key ? 'latest' : ''];
     el('orbit-space').textContent = found ? found.workspace.label : dest.label;
-    el('orbit-line').textContent = found ? `${tally(agents)}  ·  aboard ${ship.name}` : away ? `Lost touch with ${machine.name}. Waiting for it to answer.` : 'This space is gone. Head back to base.';
+    el('orbit-line').textContent = found ? [dest.world, tally(agents), `aboard ${ship.name}`].filter(Boolean).join('  ·  ') : away ? `Lost touch with ${machine.name}. Waiting for it to answer.` : 'This space is gone. Head back to base.';
     el('orbit-at').textContent = !agents.length ? (found ? 'No session here now. The planet waits for one.' : '') : `Going round ${focus === 0 ? 'the planet' : `moon ${focus}`}: ${nameOf(agents[Math.min(focus, agents.length - 1)])}`;
     el('orbit-agents').replaceChildren(...agents.map((agent, i) => {
       const item = row(i < 9 ? String(i + 1) : '', nameOf(agent), line(agent, i), known(agent.status), () => visit(i));
@@ -731,6 +735,8 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     }
     const { machine, workspace } = found;
     dest = { machine: machine.id, workspace: id, label: workspace.label, seed: `${machine.id}/${workspace.system ?? workspace.label.trim().toLowerCase()}`, custom: workspace.custom ?? null };
+    if (course) dest = { ...dest, ...towards(course.world) };
+    course = null;
     if (inside()) {
       list(false);
       outbound = true;
@@ -745,6 +751,94 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     aim.copy(sorties.track(shipKey).at);
     show('skip');
     toast(`${ship.name} is taking off`);
+  }
+
+  // ---- the galaxy map ----
+
+  const towards = (world) => ({ seed: world.seed, custom: null, world: world.name });
+
+  // Fly to a world off the map: from orbit straight there; from the ship the owner is in, or the one
+  // at `key` boarded for it, as soon as they are at its helm. Says whether a ship is going.
+  function flyTo(world, key = null) {
+    if (mode === 'orbit') {
+      hop(world);
+      return true;
+    }
+    if (mode === 'aboard' && !berthed().some(({ workspace }) => workspace.agents.length)) {
+      toast('This ship has no session to fly with');
+      return false;
+    }
+    if (mode !== 'aboard' && !(mode === 'base' && key && board(key, 'helm'))) return false;
+    course = { world, by: performance.now() + COURSE * 1000 };
+    toast(`Course set for ${world.name}`);
+    return true;
+  }
+  // Each frame while a course waits: to the helm, then away. It lapses if the ship cannot be got off.
+  function settleCourse() {
+    if (mode !== 'aboard' || performance.now() > course.by) {
+      course = null;
+      return;
+    }
+    if (!cabin.seated() || cabin.carried() || cabin.beaming() || panelOpen() || closing) return;
+    if (inside() && helmed() && !cabin.sitting()?.helm) {
+      if (helmAsked === null) toHelm();
+      return;
+    }
+    const ready = berthed().find(({ workspace }) => workspace.agents.length);
+    if (ready) depart(ready.workspace.id);
+  }
+
+  // From one system to another, the ship and whoever is in it as they are: lightspeed drawn over
+  // the view, and the system changed behind it.
+  let hopping = null;
+  let watched = false;                              // whether the hop is seen from outside at its end
+  function hop(world) {
+    watched = inside() && (view === 'outside' || !windowed());
+    if (inside() && view === 'outside') lookOut(false);
+    if (inside()) list(false);
+    hopping = world;
+    mode = 'hop';
+    t = 0;
+    switched = false;
+    show('');
+    toast(`Bound for ${world.name}`);
+  }
+  function hopFrame(dt, seconds) {
+    const p = Math.min(1, t / WARP);
+    if (!switched && p >= SWITCH) {
+      leave();
+      dest = { ...dest, ...towards(hopping) };
+      hopping = null;
+      cross();
+      if (inside()) {
+        camera.near = base.near;                    // the owner's eye is still in the room
+        camera.far = base.far;
+        camera.updateProjectionMatrix();
+        cabin.setOutside({ scene: cosmos.scene, craft: ship.craft, step: false, depth: DEPTH, kind: 'orbit' });
+      }
+    }
+    circle(dt);
+    if (!inside()) ride(seconds, switched ? 1 : 0);
+    else if (windowed()) cruise();
+    else moor();
+    warp.hidden = false;
+    drawWarp(p < SWITCH ? p / SWITCH : 1 - (p - SWITCH) / (1 - SWITCH), p < SWITCH ? Math.max(0, (p - SWITCH + 0.2) / 0.2) : 1 - (p - SWITCH) / (1 - SWITCH));
+    if (p < 1) return;
+    warp.hidden = true;
+    t = 0;
+    listed = '';
+    if (!inside()) {
+      mode = 'arrive';
+      return;
+    }
+    mode = 'orbit';
+    paintOrbit();
+    if (cabin.sitting()?.helm) {
+      show('orbit');
+      tags.hidden = true;
+    }
+    feed();
+    if (watched) lookOut(true);
   }
 
   function cancel() {
@@ -1406,7 +1500,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
 
   // What Space, Enter (and outside the room Esc) do during a flight: cut the scene short.
   // Every scene of a flight, from the first spool-up to settling in orbit or on the berth.
-  const SCENES = ['launch', 'warp', 'arrive', 'back', 'lift', 'jump', 'drop', 'land', 'vanishing', 'vortex', 'appearing'];
+  const SCENES = ['launch', 'warp', 'arrive', 'back', 'lift', 'jump', 'drop', 'land', 'vanishing', 'vortex', 'appearing', 'hop'];
   const skippable = () => SCENES.includes(mode) && !rushing;
   // Skip to the end of the flight: in orbit going out, on the berth coming home. Behind black,
   // every stage runs out at once, a frame each, and the black lifts when it is there.
@@ -1544,7 +1638,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       } else {
         return;
       }
-    } else if (mode === 'launch' || mode === 'warp' || mode === 'arrive' || mode === 'back') {
+    } else if (mode === 'launch' || mode === 'warp' || mode === 'arrive' || mode === 'back' || mode === 'hop') {
       if (['Space', 'Enter', 'Escape'].includes(event.code)) skipAhead();
     } else if (windowed() && ['lift', 'jump', 'drop', 'land'].includes(mode)) {
       // Flying with the owner in the room: Esc gets up from a seat; Space or Enter skips to
@@ -1628,6 +1722,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
 
   return {
     board,
+    flyTo,
     ready: (key) => cabin.ready(key),
     screen,
     // The ship the owner is in while it stands in its bay, whether it has a space yet, whether it
@@ -1641,7 +1736,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     heard: () => (mode === 'base' || !ship ? { aboard: null, orbit: false, leaving: false } : {
       aboard: { id: ship.id, key: ship.key, outside: !!watch || !!vortex || view === 'outside' || ['launch', 'warp', 'arrive', 'back'].includes(mode) || (mode === 'orbit' && !inside()) },
       orbit: !!cosmos,
-      leaving: ['jump', 'warp', 'vortex'].includes(mode),
+      leaving: ['jump', 'warp', 'vortex', 'hop'].includes(mode),
     }),
     // The ship the owner is in, boarding or flying, by its key; null on the deck.
     holding: () => (mode !== 'base' && ship ? ship.key : null),
@@ -1669,9 +1764,9 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     // Draw what is seen through a room's open doors. Called just before each frame is drawn.
     prerender(renderer) {
       // Built on the way, so arriving never waits for it.
-      if (!cosmos && dest && ship && mode !== 'base') {
-        const { kind } = systemOf(dest.seed, dest.custom).planet;
-        warmLiving(renderer, MADE_OF[kind] ? kind : 'rocky');      // a gas world's moons are solid
+      if ((!cosmos || hopping) && dest && ship && mode !== 'base') {
+        const { kind } = hopping ? systemOf(hopping.seed).planet : systemOf(dest.seed, dest.custom).planet;
+        warmLiving(renderer, kind);
         warmTraffic();
       }
       cosmos?.prerender(renderer);                   // the system's sky, baked the first time it is drawn
@@ -1715,6 +1810,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       const monitor = specOf()?.interior?.monitor ?? { at: [0, 0, 0], reach: 6 };
       if (mode === 'aboard' && listing && inside() && cabin.where() && !listKept({ where: cabin.where(), feet: drive.feet, monitor })) list(false);
       if (closing) settleDeparture();
+      if (course) settleCourse();
       if (mode === 'base' || mode === 'aboard') return rushed();
       if (cosmos && ship?.craft && drive.outside === 'orbit') {
         flightOf()?.orbitEffects?.(seconds, ship.craft.userData.parts, drive);
@@ -1777,6 +1873,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
             listed = '';
             paintOrbit();
             toast(`${ship.name} has landed in orbit. V looks outside; Home flies back`);
+            if (dest.world) lookOut(true);           // gone to see a world, and the room has no window on it
           } else {
             mode = 'aboard';
             drive.phase = 'docked';
@@ -1809,7 +1906,9 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
           }
         }
       }
-      if (mode === 'warp') {
+      if (mode === 'hop') {
+        hopFrame(dt, seconds);
+      } else if (mode === 'warp') {
         const p = Math.min(1, t / WARP);
         if (!switched && p >= SWITCH) {
           sorties.skip(shipKey);
@@ -1883,7 +1982,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     // Stand still at one moment of the boarding scene, for looking at it.
     hold: (seconds) => cabin.hold(seconds),
     report: () => ({
-      mode, view, watch, cabin: cabin.report(), ship: ship?.name ?? null, space: dest?.label ?? null, focus, bodies: cosmos?.count() ?? 0,
+      mode, view, watch, cabin: cabin.report(), ship: ship?.name ?? null, space: dest?.label ?? null, world: dest?.world ?? null, focus, bodies: cosmos?.count() ?? 0,
       gap: cosmos && ship ? gapOf() : null,                         // how far the ship and the camera are above the nearest surface
       system: cosmos ? { seed: cosmos.system.seed, suns: cosmos.system.suns.map((sun) => sun.kind), planet: cosmos.system.planet.kind, ring: !!cosmos.system.planet.ring, features: cosmos.system.features.map((feature) => feature.id) } : null,
     }),
