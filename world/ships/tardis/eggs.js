@@ -405,10 +405,10 @@ function fez(group) {
     pen.fillStyle = '#96101A';
     pen.fillRect(0, 0, w, h);
     // Its nap, brushed downward, and the pressing of the block in it.
+    const chance = (k) => { const x = Math.sin(k * 127.1 + 31.7) * 43758.5453; return x - Math.floor(x); };
     for (let k = 0; k < 9000; k += 1) {
-      const [x, y] = [((k * 73.13) % 1) * w + ((k * 37) % w), (k * 91.7) % h];
       pen.fillStyle = k % 3 ? 'rgba(60,0,6,0.13)' : 'rgba(255,96,84,0.1)';
-      pen.fillRect(x % w, y, 1, 2 + (k % 5));
+      pen.fillRect(chance(k) * w, chance(k + 0.5) * h, 1, 2 + (k % 5));
     }
     for (let k = 0; k < 26; k += 1) {
       const [x, y, r] = [(k * 197) % w, (k * 83) % h, 26 + ((k * 31) % 44)];
@@ -932,7 +932,8 @@ export function build({ scene, zones, mats, parts }) {
     const figure = parts?.wardrobe?.figure;
     if (figure) {
       const worn = own.clone();
-      worn.position.set(0, PLAN.eye + 0.026, 0.012);
+      worn.position.set(0, PLAN.eye + 0.036, 0.012);
+      worn.scale.setScalar(1.14);                      // over the figure's hair
       worn.rotation.set(0.1, Math.PI, 0.07);
       worn.visible = false;
       worn.traverse((each) => each.layers.set(1));     // the layer only that mirror draws (areas/wardrobe.js SEEN)

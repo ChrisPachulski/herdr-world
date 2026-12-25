@@ -117,7 +117,7 @@ export const POCKETS = [
   { sonic: 'fourth', outfit: 'scarf', at: [0.19, -0.52], lean: 0.1, thread: '#8A5A3A', lit: 1.2 },
   { sonic: 'burnt', form: true, at: [0.13, 1.2], lean: 0.1, thread: '#C8A070', lit: 0.6 },
   { sonic: 'eighth', stand: 0, at: [0.062, 1.62], lean: 0.08, thread: '#A88A5A', lit: 0.6 },
-  { sonic: 'eleventh', outfit: 'eleventh', at: [0.15, -0.5], lean: 0.1, thread: '#D2B48A', lit: 1.5 },
+  { sonic: 'eleventh', outfit: 'eleventh', at: [0.147, -0.5], lean: 0.1, thread: '#D2B48A', lit: 1.5 },
   { sonic: 'third', stand: 1, at: [0.17, 1.62], lean: 0.08, thread: '#7A3A40', lit: 2.4 },
 ];
 // Whoever wears a pocket: their frame in the world (x across as one faces them, y up, z out of their
@@ -1170,6 +1170,8 @@ function hung(cloth, outfit) {
   cloth.add(new THREE.CircleGeometry(0.075, 3).rotateZ(-Math.PI / 2).scale(0.9, 1.7, 1), at(0, -0.17, 0.1), outfit.neck);
   if (outfit.tie) cloth.add(new THREE.BoxGeometry(0.045, 0.3, 0.012), at(0, -0.3, 0.104), outfit.tie);
   if (outfit.bow) {
+    cloth.add(new THREE.BoxGeometry(0.17, 0.58, 0.006), at(0, -0.4, 0.1), outfit.neck);
+    for (const side of [-1, 1]) cloth.add(new THREE.BoxGeometry(0.13, 0.86, 0.12), at(side * 0.08, -1.25, 0), outfit.legs);
     for (const side of [-1, 1]) {
       cloth.add(new THREE.ConeGeometry(0.03, 0.055, 4).rotateZ((side * Math.PI) / 2), at(side * 0.027, -0.13, 0.112), outfit.bow);
       cloth.add(new THREE.BoxGeometry(0.026, 0.56, 0.008), at(side * 0.05, -0.45, 0.106), outfit.bow);
