@@ -186,6 +186,20 @@ test('in orbit the planet turns and every moon and sun moves, the same on two ma
   two.dispose();
 });
 
+test("the greenhouse's world goes round over the great window, above the trees and clear of the sun", () => {
+  const { BANDED, DAY, bandedAt } = rooms;
+  const sun = new THREE.Vector3(0.40, 0.70, -0.59).normalize();
+  assert.ok(DAY % BANDED.period === 0 && DAY % BANDED.spin === 0);
+  for (let t = 0; t < BANDED.period; t += 5) {
+    const [now, next] = [bandedAt(t, new THREE.Vector3()), bandedAt(t + 10, new THREE.Vector3())];
+    const moved = now.angleTo(next) * DEG;
+    assert.ok(moved > 3 && moved < 6, `it moves ${moved.toFixed(1)} degrees in ten seconds`);
+    const up = Math.asin(now.y) * DEG;
+    assert.ok(up > 22 && up < 56 && now.z < -0.35, 'it stands over the window');
+    assert.ok(now.angleTo(sun) * DEG > 7 + 15 + 8, 'its ring keeps clear of the sun');
+  }
+});
+
 test("the laundry's two suns go round the middle between them, never out of the window's picture", () => {
   const { DAWN, DAY, dawnAt } = rooms;
   const pair = () => [new THREE.Vector3(), new THREE.Vector3()];
