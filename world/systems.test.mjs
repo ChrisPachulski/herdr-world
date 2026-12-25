@@ -3,9 +3,15 @@
 //   node --test world/systems.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { systemOf, moonOf, STARS, WORLDS, FEATURES } from './systems.js';
+import { systemOf, skyOf, moonOf, STARS, WORLDS, FEATURES } from './systems.js';
 
 const seeds = Array.from({ length: 400 }, (_, i) => `studio/space ${i}`);
+
+test("a space's system comes from its own seed, or from the world kept for it", () => {
+  assert.deepEqual(skyOf('studio', { label: ' Notes ' }), { seed: 'studio/notes', custom: null });
+  assert.deepEqual(skyOf('studio', { label: 'x', system: 'notes #2', custom: { ring: false }, home: null }), { seed: 'studio/notes #2', custom: { ring: false } });
+  assert.deepEqual(skyOf('studio', { label: 'x', system: 'notes', custom: { ring: false }, home: 0 }), { seed: 'galaxy/0', custom: null });
+});
 
 test('one seed always gives the same system', () => {
   assert.deepEqual(systemOf('studio/reading-list'), systemOf('studio/reading-list'));

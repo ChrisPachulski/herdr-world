@@ -24,7 +24,7 @@ herdr-world is a first-person 3D view over Herdr, the terminal multiplexer for c
 - **Answer everyone in one sitting.** **J** opens the answering desk: every waiting question across the fleet in one queue, oldest first, with what would run, where the answer goes and the answers as buttons. Sessions asking exactly the same thing share a card that lists them all. It can suggest answers from what you said before (off until you turn it on in Systems there); turned on, a card for one session also says which branch its folder is on, how many commits are not pushed and what is changed there, read with git alone, told not to run what the repository names (its file-watcher hook, hooks, filters, external diff, the fetch of a partial clone). And **R** proposes standing rules for the commands you always allow.
 - **Start and close work.** New sessions and new spaces start from the page with your own launcher aliases; a new space's ship is towed out of the stores by droids.
 - **Fly to a space.** Every space has its own solar system: its first session is the planet, the rest are moons.
-- **Fly anywhere.** P opens a galaxy of 2,000 worlds, no two alike. Pick one and the nearest ship takes you there, sessions and all.
+- **Fly anywhere.** P opens a galaxy of 2,000 worlds, no two alike. Pick one and the nearest ship takes you there, sessions and all. Your own spaces' planets are marked, and any world can become a space's planet for good.
 - **Thirty-two ships, walked or beamed into.** Twelve original designs and twenty guests built as likenesses of the ships they are named for, each with rooms of its own. The TARDIS is bigger on the inside.
 - **Ship sounds.** Every ship has an engine sound of its own, picked against the ship's film or show where there is one, and most also have their way in, cabin, launch and jump; the TARDIS has its wheeze. Sound is off until you turn it on: **M** turns it on and off, and **Y** (Systems) sets it to quiet or full. Nothing plays before your first click or key.
 - **Plain JavaScript.** A Node bridge with no dependencies and a page of ES modules with three.js kept in `vendor/`. No build step.
@@ -176,6 +176,7 @@ node bridge/service.mjs update     # fetch this copy's code again from where it 
 What the bridge keeps, in `~/.config/herdr-world/`:
 
 - `berths.json`: each workspace's ship, berth and the seed its solar system is worked out from.
+- `worlds.json`: the worlds you kept off the galaxy map as your spaces' own planets. Each machine's bridge keeps its own list.
 - `claims/`: ships other bridges have picked for new spaces on this machine, or on a machine with no bridge that this one berths.
 - `graphics.json`: the graphics level chosen on the page for this machine, low, medium, high or ultra; without it the page is drawn at medium.
 - `seen.json`: when each machine last answered, so a machine that is not answering when the bridge starts still has its ships drawn dark in its bay with the time it was last seen.

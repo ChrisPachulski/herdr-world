@@ -12,6 +12,7 @@ import { createPilots } from './people/pilots.js';
 import { createSorties } from './sorties.js';
 import { createFar } from './ships/far.js';
 import { createVoyage } from './voyage.js';
+import { globeOf } from './living.js';
 import { createRing } from './wall.js';
 import { createGlow } from './glow.js';
 import { createWalker } from './walker.js';
@@ -70,7 +71,7 @@ export function createHangar(hud, canvas) {
       renderer.shadowMap.needsUpdate = true;
     },
   });
-  voyage = createVoyage({ canvas, camera, scene, sorties, walker, openPanel: (key) => hud.openPanel(key), panelOpen: () => hud.panelOpen(), panelKey: () => hud.panelKey(), toast: (message) => hud.toast(message), launch: (body) => hud.launch(body), reply: (key) => hud.reply(key), newSpace: (asked) => hud.newSpace(asked), hangar: { busy: () => fleet.towing() && !hud.busy(), rush: () => fleet.rush() } });
+  voyage = createVoyage({ canvas, camera, scene, sorties, walker, openPanel: (key) => hud.openPanel(key), panelOpen: () => hud.panelOpen(), panelKey: () => hud.panelKey(), toast: (message) => hud.toast(message), launch: (body) => hud.launch(body), reply: (key) => hud.reply(key), newSpace: (asked) => hud.newSpace(asked), keep: (space, world) => hud.keepWorld(space, world), hangar: { busy: () => fleet.towing() && !hud.busy(), rush: () => fleet.rush() } });
 
   // A docked ship far off is drawn as its far version; `?far=0` draws every ship in full, to compare.
   const far = new URLSearchParams(window.location.search).get('far') === '0' ? null : createFar(camera, {
@@ -132,6 +133,8 @@ export function createHangar(hud, canvas) {
     here: () => voyage.here(),
     screen: () => voyage.screen(),
     flyTo: (world, key) => voyage.flyTo(world, key),
+    flying: () => voyage.space(),
+    globe: (planet) => globeOf(renderer, planet),
     travelling: () => voyage.travelling(),
     pilots: () => pilots,
   };
