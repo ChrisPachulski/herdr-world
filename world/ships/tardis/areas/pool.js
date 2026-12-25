@@ -1471,7 +1471,6 @@ export function build({ scene, zones, mats }) {
   if (floor) shine(floor, { normal: [0, 1, 0], at: [CX, LEVEL + 0.004, CZ], strong: 0.5, edge: 0.75, soft: 0.012, broken: 0.2, reach: 3, light: { sky: '#7C8A8E', side: '#5A5040', ground: '#3A3228', strong: 0.75 } });   // darker than the pale tiles, or it is lost in them
   const stars = new THREE.Mesh(sky.geometry, starsOut(space.uniforms));
   stars.name = 'tardis-pool-stars';
-  stars.visible = false;
   room.add(stars);
   leave.push(stars);
   if (!plain) furnish(scene, room, stands);
@@ -1849,8 +1848,8 @@ export function idle(t, parts, drive = {}) {
   const { sun } = parts.space.light;
   const dark = darkOver(parts.space.light);
   parts.high.intensity = (2.0 + 1.0 * sun.w * near01(sun.y, 0, 0.5) + 0.5 * dark) * (1 + 0.8 * bell);
-  parts.stars.visible = dark > 0.01;
-  parts.stars.material.uniforms.uDark.value = dark;
+  // The stars never go in: there is no air out there, so the sun over the hall leaves most of them.
+  parts.stars.material.uniforms.uDark.value = 0.7 + 0.3 * dark;
   parts.water.shared.uBell.value = bell;
   parts.under.intensity = 3.0 * (1 + 0.06 * Math.sin(t * 2.3) + 0.04 * Math.sin(t * 3.7 + 1));
   const { hour, minute, second } = parts.hands;
