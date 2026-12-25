@@ -876,7 +876,7 @@ export const AREAS = [
     name: 'Console room',
     zone: 'console',
     origin: [0, 0, 0],
-    budget: 132000,                                 // 120,000 before the room grew 1.24 times wider (owner, 2026-11-30); 126,000 until the check counted every instanced copy, some 5,600 triangles the room always drew
+    budget: 520000,                                 // (132,000 before its walls, dome, canopy and struts were cast in the round, every copy of a roundel counted) 120,000 before the room grew 1.24 times wider (owner, 2026-11-30); 126,000 until the check counted every instanced copy, some 5,600 triangles the room always drew
     lights: 9,
     spawn: { at: [0, 0, SEAT.eye[2]], facing: 0 },
     shapes: [
@@ -1377,8 +1377,8 @@ export const DOORWAYS = [
 // every file to its line and every zone to its area's budget, and no zone together with the
 // zones next to it may hold more than `seen` (design.md, "Budgets").
 export const BUDGET = {
-  room: 43000,                                      // (36,000 before the wall went out to 7.7 m) the shell: wall, finned roundels, the bay over the stair, dome, canopy, lamp band, cables, the mouth
-  coral: 14000,                                     // the six coral struts and their limbs, crossing into the X and diamonds
+  room: 250000,                                     // (43,000 before it was cast in the round as the corridors are) the shell: rimmed panels, ribs, band, dome plates, the bay, the canopy's leaves and lamps, coral at the joints, cables in their glands, the leaf; its roundels' shape counted once, 352,000 with every copy
+  coral: 80000,                                     // (14,000 before their tendons, roots, shoots and the hold they take on the ceiling were modelled) the six coral struts and their limbs, crossing into the X and diamonds
   deck: 20000,                                      // the floors: platform, pit, walkway, stairs, gallery, rails, ladder, seat
   doors: 3000,
   sills: 200,
