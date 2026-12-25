@@ -4,6 +4,7 @@
 // Its skins are worked out as they are drawn, so no two tiles, stones or hammer marks are the same.
 import { THREE } from './kit.js';
 import { LOW, PAGE } from './glazed.js';
+import { glimpse, GLIMPSE } from '../../self.js';
 
 const LAMPS = 13;
 const PILLARS = 8;
@@ -529,16 +530,17 @@ const OWN = 5;                                      // the layer a room's lookin
 
 // The pool's face, on the mesh that looking() (glazed.js) makes: the room mirrored in it as the eye
 // moves, shaken by its ripples, giving way to the mosaic under it where one looks straight down.
-// rings: where something falls or wades in it, [x, z, how hard].
-export function face(light, mirror) {
+// rings: where something falls or wades in it, [x, z, how hard]. Whoever leans over it is in it too, broken by the
+// same ripples (self.js), in the light 'stood'.
+export function face(light, mirror, stood) {
   const { picture, textureMatrix } = mirror.material.uniforms;
   const { toRoom, now, pond, pondY, glassMap, glassLow, glassSize, pillar, roomCube, cubeAt } = light.shared;
-  const uniforms = { picture, textureMatrix, toRoom, now, pond, pondY, glassMap, glassLow, glassSize, pillar, roomCube, cubeAt, rings: { value: Array.from({ length: 4 }, () => new THREE.Vector3(0, 99, 0)) }, nested: { value: 0 } };
+  const uniforms = { picture, textureMatrix, toRoom, now, pond, pondY, glassMap, glassLow, glassSize, pillar, roomCube, cubeAt, rings: { value: Array.from({ length: 4 }, () => new THREE.Vector3(0, 99, 0)) }, nested: { value: 0 }, ...glimpse(mirror, { reach: 4, px: 512, light: stood }).uniforms };
   const head = HEAD.replace(/uniform (vec3|vec2|vec4|float) (lamp\w+|room(Low|High)|sky|bounce|sun\w+|box\w+|ink\d?|grain)(\[\d+\])?;\n/g, '');
   const material = new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
-    vertexShader: 'uniform mat4 textureMatrix; uniform mat4 toRoom; varying vec4 vSeen; varying vec3 vInRoom; varying vec2 vMetre; void main() { vSeen = textureMatrix * vec4(position, 1.0); vMetre = uv; vInRoom = (toRoom * modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform sampler2D picture; uniform vec3 rings[4]; uniform float nested; varying vec4 vSeen;\n' + head + `
+    vertexShader: 'uniform mat4 textureMatrix; uniform mat4 toRoom; varying vec4 vSeen; varying vec3 vInRoom; varying vec2 vMetre; varying vec3 vInShip; void main() { vSeen = textureMatrix * vec4(position, 1.0); vMetre = uv; vInShip = (modelMatrix * vec4(position, 1.0)).xyz; vInRoom = (toRoom * modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D picture; uniform vec3 rings[4]; uniform float nested; varying vec4 vSeen; varying vec3 vInShip;\n' + GLIMPSE + head + `
       vec3 coded(vec3 c) { return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); }
       void main() {
         vec3 p = vInRoom;
@@ -574,6 +576,13 @@ export function face(light, mirror) {
         float lip = smoothstep(0.02, 0.0, edge - 0.004 * sin(now * 1.3 + p.x * 9.0 + p.z * 7.0));
         col = mix(col, vec3(0.86, 0.95, 0.92), froth * 0.8 + lip * 0.25);
         A = max(A, max(froth * 0.75, lip * 0.4));
+        if (nested < 0.5) {
+          vec4 me = glimpsed(vInShip, s * vec2(1.1, 0.8), 0.012);
+          float k = mix(0.6, 0.95, F) * (1.0 - 0.6 * froth);
+          float B = A + (1.0 - A) * k * me.a;
+          col = (col * A * (1.0 - k * me.a) + coded(me.rgb / max(me.a, 1e-3)) * me.a * k) / max(B, 1e-3);
+          A = B;
+        }
         gl_FragColor = vec4(col, A);
       }`,
   });

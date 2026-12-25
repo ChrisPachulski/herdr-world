@@ -415,8 +415,9 @@ const OWN = 5;
 // A mirror that shows the room it hangs in (its group marked `userData.closet`): while it is seen from
 // nearer than `reach`, the room is drawn again from the eye's reflection in its plane, clipped at the
 // glass, and laid on it with a silvered edge. `light`: what whoever looks in it stands in (self.js); `fit`: as
-// finely as the page is drawn, for one that is stood close to.
-export function looking(shape, [w, h], { px = 512, reach = 6, tint = '#E6E4DA', light = null, fit = false } = {}) {
+// finely as the page is drawn, for one that is stood close to; `alone`: the room without them, for water, which
+// shows them more plainly than it shows the room (bathhouse.js face).
+export function looking(shape, [w, h], { px = 512, reach = 6, tint = '#E6E4DA', light = null, fit = false, alone = false } = {}) {
   const target = new THREE.WebGLRenderTarget(px, Math.round((px * h) / w), {});
   const textureMatrix = new THREE.Matrix4();
   const material = new THREE.ShaderMaterial({
@@ -492,7 +493,8 @@ export function looking(shape, [w, h], { px = 512, reach = 6, tint = '#E6E4DA', 
     renderer.setRenderTarget(target);
     renderer.state.buffers.depth.setMask(true);
     if (renderer.autoClear === false) renderer.clear();
-    me.seen(renderer, virtual, { at: where, normal, coded: true, light }, () => renderer.render(scene, virtual));
+    if (alone) renderer.render(scene, virtual);
+    else me.seen(renderer, virtual, { at: where, normal, coded: true, light }, () => renderer.render(scene, virtual));
     renderer.xr.enabled = xr;
     renderer.shadowMap.autoUpdate = shadows;
     renderer.setRenderTarget(before);

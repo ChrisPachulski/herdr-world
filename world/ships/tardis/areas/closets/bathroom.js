@@ -661,15 +661,15 @@ export function build(ctx) {
     mesh.onBeforeRender = (...all) => { if (nested) nested.value = light.busy ? 1 : 0; if (light.busy) return; light.busy = true; was.apply(mesh, all); light.busy = false; };
   };
   if (PAGE) {
-    water = looking(flatPool, [1.6, 1], { px: 896, reach: 16, light: DUSK });
-    const uniforms = face(light, water);
+    water = looking(flatPool, [1.6, 1], { px: 896, reach: 16, alone: true });
+    const uniforms = face(light, water, DUSK);
     rings = uniforms.rings.value;
     falls.forEach(({ at }, k) => rings[k].set(at[0], at[1], 0.85));
     guarded(water, uniforms.nested);
   } else {
     water = new THREE.Mesh(new THREE.ShapeGeometry(flatPool, 1), light(std('#1C7A72', { rough: 0.05, flat: false, opacity: 0.72 }), 'plain'));
     water.material.depthWrite = false;
-    shine(water, { strong: 0.3, edge: 0.9, soft: 0.02, ripple: 0.03, flow: true, light: DUSK });
+    shine(water, { strong: 0.55, edge: 0.9, soft: 0.02, ripple: 0.03, flow: true, light: DUSK });
   }
   water.position.set(px, POOL.water, pz);
   water.rotation.x = -Math.PI / 2;

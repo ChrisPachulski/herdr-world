@@ -732,7 +732,7 @@ function create(scene) {
     follow(s.head, s.head.x + turnTo(s.head.x, feet.yaw ?? 0), 15, 0.58, dt);
     follow(s.yaw, s.yaw.x + turnTo(s.yaw.x, feet.yaw ?? 0), 8, 0.72, dt);
     follow(s.pitch, pitch, 13, 0.55, dt);
-    follow(s.lean, 0.88 * smooth(-0.3, -0.85, feet.pitch ?? 0), 7, 0.62, dt);
+    follow(s.lean, 1.2 * smooth(-0.25, -0.75, feet.pitch ?? 0), 7, 0.62, dt);
     follow(s.tip, clamp(toward * -0.006, -0.02, 0.02), 9, 0.4, dt);
     body.rotation.set(s.tip.x, s.yaw.x, 0, 'YXZ');
     head.rotation.y = clamp(turnTo(s.yaw.x, s.head.x), -2.4, 2.4);
@@ -895,6 +895,8 @@ function create(scene) {
     me.busy = false;
     return true;
   };
+  me.lean = () => s.lean.x;
+  const swap = new THREE.Color();
   me.near = () => { ahead = 9; };
   // Over what lies flat (water, a floor) one leans to see oneself. It has nothing to lean with: it tips, all of
   // a piece, on the front of its fender, its eye down to whoever looks up.
@@ -904,8 +906,16 @@ function create(scene) {
     const [foot, arm1] = [-0.22, BEHIND + 0.22];
     stood.rotation.x = -tip;
     stood.position.set(0, arm1 * Math.sin(tip), foot + arm1 * Math.cos(tip));
-    eye.rotation.x = flat ? mix(s.pitch.x, -0.95, clamp(tip / 0.88)) : s.pitch.x;
-    me.tipped = tip;
+    eye.rotation.x = flat ? mix(s.pitch.x, -0.92, clamp(tip / 1.2)) : s.pitch.x;
+    // Face down, it is lit off what it looks into.
+    if (tip > 0.05) {
+      const k = clamp(tip * 1.4);
+      swap.copy(uniforms.sky.value);
+      uniforms.sky.value.lerp(uniforms.ground.value, k);
+      uniforms.ground.value.lerp(swap, k).multiplyScalar(1 + 0.8 * k);
+      uniforms.side.value.multiplyScalar(1 + 0.6 * k);
+      for (const at of uniforms.lampAt.value) at.y = mix(at.y, 2 * body.position.y - at.y, k);
+    }
   };
   return me;
 }
@@ -977,7 +987,7 @@ export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, 
     // Its picture is only of where it is in the view: the corners of the box it stands in.
     whole.multiplyMatrices(virtual.projectionMatrix, virtual.matrixWorldInverse);
     let [x0, x1, y0, y1, near] = [1, -1, 1, -1, false];
-    const wide = me.outfit === 'scarf' || s.lean.x > 0.05 ? 1.9 : 1.05;
+    const wide = me.outfit === 'scarf' || me.lean() > 0.05 ? 1.9 : 1.05;
     for (const x of [-wide, wide]) for (const y of [-0.05, 2.05]) for (const z of [-wide, wide]) {
       q.set(me.body.position.x + x, me.body.position.y + y, me.body.position.z + z, 1).applyMatrix4(whole);
       if (q.w < 0.05) { near = true; continue; }
@@ -1029,7 +1039,8 @@ export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, 
 // glimpsed(where, shake, soft): what the surface shows of them at the point where (in the ship): the light in rgb,
 // already as much of it as there is of them there, and in a how much of what is behind they hide. shake moves it, in metres, as
 // ripples or old glass do; soft blurs it, in metres, as wax or frost does. Weigh it by how strongly the
-// surface mirrors there: got = got * (1.0 - k * me.a) + me.rgb * k. A point off the plane shows nothing.
+// surface mirrors there: got = got * (1.0 - k * me.a) + me.rgb * k. Seen straight down true water gives back
+// a twentieth, which nobody would see: let k be 0.4 or so there. A point off the plane shows nothing.
 export const GLIMPSE = `
 uniform sampler2D selfMap; uniform mat4 selfPlace; uniform float selfOn; uniform vec2 selfMetre; uniform vec4 selfPlane;
 vec4 glimpsed(vec3 where, vec2 shake, float soft) {
