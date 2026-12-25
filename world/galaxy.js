@@ -3,7 +3,9 @@
 // where it lies in the arms, and its whole system all come from its number. The little globes are the
 // worlds themselves, drawn once by the hangar's own planet (living/galaxy.webp) from these seeds.
 // Drag and scroll to look about, click a world to read of it, and Fly there sends a ship.
-import { dice, seedOf, systemOf } from './systems.js';
+// The owner's own spaces are on it too, ringed in green and always named: each at a place of its own,
+// its globe drawn when the map first shows it, or at the world the owner has kept as its planet.
+import { dice, seedOf, skyOf, systemOf } from './systems.js';
 
 export const MANY = 2000;
 export const ACROSS = 50;                           // globes along a row of the sheet they are kept on
@@ -12,6 +14,7 @@ const ARMS = 4;
 const WIND = 4.4;                                   // radians an arm turns from the middle to the rim
 const NEAREST = 0.018;                              // how far apart two worlds lie at least, the galaxy's radius being 1
 const ZOOM = { least: 0.8, most: 26 };
+const MINE = '#6dffa8';                             // what the owner's own planets are ringed and named in
 
 const FIRST = ['Ka', 'Ve', 'Or', 'Ti', 'Mal', 'Sen', 'Ny', 'Ael', 'Bra', 'Cor', 'Dra', 'Eri', 'Fen', 'Gal', 'Hes', 'Ish', 'Jor', 'Kel', 'Lu', 'Mor', 'Nar', 'Oph', 'Pel', 'Qua', 'Rho', 'Sar', 'Tha', 'Um', 'Vor', 'Wyn', 'Xan', 'Yl', 'Zan'];
 const MIDDLE = ['a', 'e', 'i', 'o', 'u', 'ari', 'ele', 'ino', 'ola', 'ura', 'and', 'est', 'ith', 'orr', 'ell', ''];
@@ -27,58 +30,89 @@ function own(taken, make) {
   }
 }
 
+const cells = new Map();                            // the places taken, by squares NEAREST wide
+const cell = (x, y) => Math.floor(x / NEAREST) + ',' + Math.floor(y / NEAREST);
+// A place in the arms with nothing in it yet, which is then taken in `there`.
+function placed(rand, there = [cells]) {
+  const crowded = (x, y) => {
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dy = -1; dy <= 1; dy += 1) {
+        const at = cell(x + dx * NEAREST, y + dy * NEAREST);
+        if (there.some((held) => (held.get(at) ?? []).some(([a, b]) => Math.hypot(a - x, b - y) < NEAREST))) return true;
+      }
+    }
+    return false;
+  };
+  let x = 0;
+  let y = 0;
+  do {
+    const out = 0.07 + 0.93 * rand() ** 0.62;
+    const arm = (Math.floor(rand() * ARMS) / ARMS) * Math.PI * 2 + out * WIND;
+    const off = (rand() + rand() + rand() - 1.5) * (0.42 + 0.35 * (1 - out)) + (rand() < 0.12 ? rand() * 6 : 0);   // most keep to an arm
+    x = Math.cos(arm + off) * out;
+    y = Math.sin(arm + off) * out;
+  } while (crowded(x, y));
+  const taking = there.at(-1);
+  const at = cell(x, y);
+  if (!taking.has(at)) taking.set(at, []);
+  taking.get(at).push([x, y]);
+  return { x, y };
+}
+
+// What the map says of a system.
+function told(system) {
+  const has = (id) => system.features.some((feature) => feature.id === id);
+  const says = [KINDS[system.planet.kind], ['', 'one sun', 'two suns', 'three suns'][system.suns.length], system.planet.ring && 'ringed', has('belt') && 'a belt of rocks', has('comet') && 'a comet'].filter(Boolean);
+  return { kind: system.planet.kind, says, ringed: !!system.planet.ring };
+}
+
 let all = null;
 // Every world: { i, seed, name, kind, says, ringed, x, y, z }, x and y its place, the middle at 0
 // and the rim at 1. Worked out the first time it is asked for.
 export function worlds() {
   if (all) return all;
   const names = new Set();
-  const cells = new Map();
-  const cell = (x, y) => Math.floor(x / NEAREST) + ',' + Math.floor(y / NEAREST);
-  const crowded = (x, y) => {
-    for (let dx = -1; dx <= 1; dx += 1) {
-      for (let dy = -1; dy <= 1; dy += 1) {
-        if ((cells.get(cell(x + dx * NEAREST, y + dy * NEAREST)) ?? []).some(([a, b]) => Math.hypot(a - x, b - y) < NEAREST)) return true;
-      }
-    }
-    return false;
-  };
   all = Array.from({ length: MANY }, (_, i) => {
     const seed = `galaxy/${i}`;
     const rand = dice(seedOf(`star/${i}`));
     const pick = (list) => list[Math.floor(rand() * list.length)];
     const name = own(names, () => pick(FIRST) + pick(MIDDLE) + pick(LAST));
-    let x = 0;
-    let y = 0;
-    do {
-      const out = 0.07 + 0.93 * rand() ** 0.62;
-      const arm = (Math.floor(rand() * ARMS) / ARMS) * Math.PI * 2 + out * WIND;
-      const off = (rand() + rand() + rand() - 1.5) * (0.42 + 0.35 * (1 - out)) + (rand() < 0.12 ? rand() * 6 : 0);   // most keep to an arm
-      x = Math.cos(arm + off) * out;
-      y = Math.sin(arm + off) * out;
-    } while (crowded(x, y));
-    const at = cell(x, y);
-    if (!cells.has(at)) cells.set(at, []);
-    cells.get(at).push([x, y]);
-    const system = systemOf(seed);
-    const has = (id) => system.features.some((feature) => feature.id === id);
-    const says = [KINDS[system.planet.kind], ['', 'one sun', 'two suns', 'three suns'][system.suns.length], system.planet.ring && 'ringed', has('belt') && 'a belt of rocks', has('comet') && 'a comet'].filter(Boolean);
-    return { i, seed, name, kind: system.planet.kind, says, ringed: !!system.planet.ring, x, y };
+    return { i, seed, name, ...told(systemOf(seed)), ...placed(rand) };
   });
   return all;
 }
 
-// The worlds a search leaves: every word in the name or in what is said of it.
-export function found(words) {
+// The planets of the owner's own spaces, as the fleet stands (`state`, what the bridge said): worlds as
+// above, each with `home`, its space { machine, workspace, label }. One kept off the map is that world,
+// `kept`; any other has its seed for its `i`, its space's name, and `planet`, to draw its globe from.
+export function homesOf(state) {
+  const spaces = (state?.machines ?? []).flatMap((machine) => machine.workspaces.map((workspace) => ({
+    home: { machine: machine.id, workspace: workspace.id, label: workspace.label }, world: workspace.home, ...skyOf(machine.id, workspace),
+  })));
+  const mine = new Map();
+  worlds();                                         // which take their places first
+  return spaces.sort((a, b) => (a.seed < b.seed ? -1 : 1)).map(({ home, world, seed, custom }) => {
+    if (Number.isInteger(world) && world < MANY) return { ...worlds()[world], home, kept: true };
+    const system = systemOf(seed, custom);
+    return { i: seed, seed, custom, name: home.label, ...told(system), ...placed(dice(seedOf(`star/${seed}`)), [cells, mine]), planet: system.planet, home, kept: false };
+  });
+}
+
+// The worlds of `list` a search leaves: every word in the name or in what is said of it. A space's own
+// planet answers to its space's name, and to "yours".
+export function found(words, list = worlds()) {
   const terms = words.toLowerCase().split(/\s+/).filter(Boolean);
-  return worlds().filter((world) => {
-    const text = `${world.name} ${world.says.join(' ')}`.toLowerCase();
+  return list.filter((world) => {
+    const text = `${world.name} ${world.says.join(' ')} ${world.home ? `yours ${world.home.label}` : ''}`.toLowerCase();
     return terms.every((term) => text.includes(term));
   });
 }
 
 // `fly(world)` sends a ship and says whether one could go; `onChange` is told when the map opens or shuts.
-export function createGalaxy({ fly, typing, onChange }) {
+// `globe(planet)` draws a planet's globe on a canvas; `space()` is the space a world would be kept for,
+// { machine, workspace, label }, or null; `keep(space, i)` keeps world i as its planet, or with null
+// gives it its first one back.
+export function createGalaxy({ fly, globe: drawn, space, keep, typing, onChange }) {
   const make = (tag, id, parent) => {
     const made = document.createElement(tag);
     if (id) made.id = id;
@@ -105,8 +139,16 @@ export function createGalaxy({ fly, typing, onChange }) {
   const go = make('button', '', card);
   go.type = 'button';
   go.textContent = 'Fly there';
+  const settle = make('button', 'galaxy-keep', card);
+  settle.type = 'button';
 
   const view = { x: 0, y: 0, zoom: 1 };
+  let state = null;                                 // the fleet, as the bridge last told it
+  let known = '';                                   // what of it the map stands on
+  let homes = [];
+  let every = [];                                   // all there is on the map: the worlds, then the planets of the owner's spaces
+  const faces = new Map();                          // the globes of those, by what they are drawn from; null while one is coming
+  let facing = false;
   let shown = [];                                   // the worlds the search leaves
   let lit = new Set();
   let picked = null;
@@ -162,10 +204,40 @@ export function createGalaxy({ fly, typing, onChange }) {
   const size = () => Math.max(unit() * NEAREST * 0.47, Math.min(unit() * 0.0125, 5 * (canvas.width / window.innerWidth)));   // and a globe's: big enough to see from afar, never over its neighbour up close
   const place = (world) => [canvas.width / 2 + (world.x - view.x) * unit(), canvas.height / 2 + (world.y - view.y) * unit()];
 
+  const lookOf = ({ planet }) => `${planet.kind}/${planet.hue}/${planet.seed}`;
   function globe(pen, world, x, y, r) {
+    if (world.planet) {
+      const face = faces.get(lookOf(world));
+      if (face) pen.drawImage(face, x - r, y - r, r * 2, r * 2);
+      else {
+        pen.fillStyle = `hsl(${world.planet.hue} 30% 45%)`;       // until it has been drawn
+        pen.beginPath();
+        pen.arc(x, y, r * 0.9, 0, 7);
+        pen.fill();
+      }
+      return;
+    }
     const from = r * 2 > sheet.width / ACROSS / 3 ? sheet : little;
     const tile = from.width / ACROSS;
     pen.drawImage(from, (world.i % ACROSS) * tile, Math.floor(world.i / ACROSS) * tile, tile, tile, x - r, y - r, r * 2, r * 2);
+  }
+
+  // Draw the globes of the owner's planets that have none yet, one after another while the map is up.
+  async function fetchHomes() {
+    if (facing) return;
+    facing = true;
+    for (let next; !root.hidden && (next = homes.find((world) => world.planet && !faces.has(lookOf(world))));) {
+      const look = lookOf(next);
+      faces.set(look, null);
+      try {
+        faces.set(look, await drawn(next.planet));
+      } catch (error) {
+        console.error('FAILED: a planet on the galaxy map has no globe.', error);
+      }
+      paint();
+      describe();
+    }
+    facing = false;
   }
 
   // Half of a world's ring, from `at` round: the far half goes behind the globe, the near half before it.
@@ -201,7 +273,8 @@ export function createGalaxy({ fly, typing, onChange }) {
     const names = [];                               // over every globe, so none is lost behind the one below it
     g.font = `700 ${13 * ratio}px "DIN Condensed", "Avenir Next Condensed", "Arial Narrow", sans-serif`;
     g.textAlign = 'center';
-    for (const world of worlds()) {
+    for (const world of every) {
+      if (world.home) continue;
       const [x, y] = place(world);
       if (x < -r * 3 || y < -r * 3 || x > w + r * 3 || y > h + r * 3) continue;
       const on = lit.has(world.i);
@@ -211,6 +284,24 @@ export function createGalaxy({ fly, typing, onChange }) {
       if (world.ringed) ring(x, y, r, 0);
       if (named && on) names.push([world.name.toUpperCase(), x, y + r + 16 * ratio]);
     }
+    // The owner's own over them all, big enough to find from afar.
+    const mine = Math.max(r, 9 * ratio);
+    for (const world of homes) {
+      const [x, y] = place(world);
+      g.globalAlpha = lit.has(world.i) ? 1 : 0.15;
+      g.fillStyle = '#02040a';
+      g.beginPath();
+      g.arc(x, y, mine + 2 * ratio, 0, 7);
+      g.fill();
+      if (world.ringed) ring(x, y, mine, Math.PI);
+      globe(g, world, x, y, mine);
+      if (world.ringed) ring(x, y, mine, 0);
+      g.strokeStyle = MINE;
+      g.lineWidth = 2 * ratio;
+      g.beginPath();
+      g.arc(x, y, mine + 3 * ratio, 0, 7);
+      g.stroke();
+    }
     g.globalAlpha = 1;
     g.lineWidth = 3 * ratio;
     g.strokeStyle = '#02040a';
@@ -219,35 +310,101 @@ export function createGalaxy({ fly, typing, onChange }) {
       g.strokeText(...each);
       g.fillText(...each);
     }
+    // The names of the owner's own: every one that has room, the picked one's first.
+    const said = [];
+    g.font = `700 ${15 * ratio}px "DIN Condensed", "Avenir Next Condensed", "Arial Narrow", sans-serif`;
+    g.lineWidth = 4 * ratio;
+    for (const world of [...homes].sort((a, b) => (b === picked) - (a === picked) || (b === over) - (a === over))) {
+      if (!lit.has(world.i)) continue;
+      const [x, y] = place(world);
+      const text = world.home.label.toUpperCase();
+      const half = g.measureText(text).width / 2 + 4 * ratio;
+      const below = y + mine + 20 * ratio;
+      if (said.some(([ax, ay, wide]) => Math.abs(ax - x) < wide + half && Math.abs(ay - below) < 17 * ratio)) continue;
+      said.push([x, below, half]);
+      g.strokeStyle = '#02040a';
+      g.strokeText(text, x, below);
+      g.fillStyle = MINE;
+      g.fillText(text, x, below);
+    }
     for (const [world, color] of [[over, '#7ccbff'], [picked, '#ffb627']]) {
       if (!world) continue;
       const [x, y] = place(world);
       g.strokeStyle = color;
       g.lineWidth = 2 * ratio;
       g.beginPath();
-      g.arc(x, y, r + 5 * ratio, 0, 7);
+      g.arc(x, y, (world.home ? mine + 3 * ratio : r) + 5 * ratio, 0, 7);
       g.stroke();
-      if (named) continue;
+      if (named || (world.home && !world.kept)) continue;
       g.font = `700 ${17 * ratio}px "DIN Condensed", "Avenir Next Condensed", "Arial Narrow", sans-serif`;
       g.lineWidth = 4 * ratio;
       g.strokeStyle = '#02040a';
-      g.strokeText(world.name.toUpperCase(), x, y - r - 11 * ratio);
+      const above = y - (world.home ? mine + 3 * ratio : r) - 11 * ratio;
+      g.strokeText(world.name.toUpperCase(), x, above);
       g.fillStyle = color;
-      g.fillText(world.name.toUpperCase(), x, y - r - 11 * ratio);
+      g.fillText(world.name.toUpperCase(), x, above);
     }
   }
   const paint = () => { frame ||= requestAnimationFrame(draw); };
 
   function describe() {
-    line.textContent = shown.length === MANY ? `${MANY.toLocaleString('en-US')} worlds` : `${shown.length.toLocaleString('en-US')} of ${MANY.toLocaleString('en-US')} worlds`;
+    const count = (n) => n.toLocaleString('en-US');
+    line.textContent = shown.length === every.length ? [`${count(MANY)} worlds`, homes.length && `${homes.length} yours`].filter(Boolean).join('  ·  ') : `${count(shown.length)} of ${count(every.length)} worlds`;
     card.hidden = !picked;
     if (!picked) return;
     title.textContent = picked.name;
-    says.textContent = picked.says.join('  ·  ');
+    says.textContent = [picked.kept && `${picked.home.label}'s planet`, picked.home && !picked.kept && 'Yours', ...picked.says].filter(Boolean).join('  ·  ');
+    const can = keeping();
+    settle.hidden = !can;
+    if (can) settle.textContent = can.i === null ? `Give ${can.space.label} its first planet back` : `Make it ${can.space.label}'s planet`;
     if (!sheet) return;
     const tile = sheet.width / ACROSS;
     Object.assign(face, { width: tile, height: tile });
     globe(face.getContext('2d'), picked, tile / 2, tile / 2, tile / 2);
+  }
+
+  // What the card's second button would do with the world picked: keep it for the space the owner is
+  // with, or let go of one that is kept. Null for a space's first planet, and with no space to keep for.
+  function keeping() {
+    if (!picked || (picked.home && !picked.kept)) return null;
+    if (picked.kept) return { space: picked.home, i: null };
+    const to = space();
+    return to && { space: to, i: picked.i };
+  }
+  async function settleOn() {
+    const can = keeping();
+    if (!can || settle.disabled) return;
+    settle.disabled = true;
+    await keep(can.space, can.i);
+    settle.disabled = false;
+  }
+
+  // Take the fleet as it stands now. The map is worked out again only when a space came, went, was
+  // renamed or took another planet.
+  function gather() {
+    const now = JSON.stringify((state?.machines ?? []).map((machine) => [machine.id, machine.workspaces.map(({ id, label, system, home, custom }) => [id, label, system, home, custom])]));
+    if (now === known) return;
+    known = now;
+    homes = homesOf(state);
+    const kept = new Set(homes.map(({ i }) => i));
+    every = [...worlds().filter(({ i }) => !kept.has(i)), ...homes];
+    const again = (world) => world && (every.find(({ i }) => i === world.i) ?? null);
+    picked = again(picked);
+    over = again(over);
+    sift();
+    fetchHomes();
+  }
+
+  // The next of the owner's own planets, one after another.
+  let turn = -1;
+  function mineNext() {
+    if (!homes.length) return;
+    if (search.value) {
+      search.value = '';
+      sift();
+    }
+    turn = (homes.indexOf(picked) >= 0 ? homes.indexOf(picked) + 1 : turn + 1) % homes.length;
+    pick(homes[turn], 4);
   }
 
   // Take up a world, and bring it to the middle when `near` says how close to look.
@@ -259,10 +416,14 @@ export function createGalaxy({ fly, typing, onChange }) {
   }
 
   function sift() {
-    shown = found(search.value);
+    shown = found(search.value, every);
     lit = new Set(shown.map(({ i }) => i));
     if (picked && !lit.has(picked.i)) picked = null;
     if (search.value.trim() && shown.length && !picked) picked = shown[0];
+    if (search.value.trim() && picked) {             // never one that is out of sight
+      const [x, y] = place(picked);
+      if (x < 0 || y < 0 || x > canvas.width || y > canvas.height) Object.assign(view, { x: picked.x, y: picked.y });
+    }
     describe();
     paint();
   }
@@ -271,6 +432,8 @@ export function createGalaxy({ fly, typing, onChange }) {
   function under(event) {
     const ratio = canvas.width / window.innerWidth;
     const [px, py] = [event.clientX * ratio, event.clientY * ratio];
+    const own = homes.filter(({ i }) => lit.has(i)).map((world) => [world, Math.hypot(...place(world).map((v, k) => v - [px, py][k]))]).sort((a, b) => a[1] - b[1])[0];
+    if (own && own[1] < Math.max(size(), 9 * ratio) + 5 * ratio) return own[0];      // they stand over the rest
     let best = null;
     let least = size() + 7 * ratio;
     for (const world of shown) {
@@ -305,7 +468,10 @@ export function createGalaxy({ fly, typing, onChange }) {
     if (!root.hidden) return;
     document.exitPointerLock?.();
     root.hidden = false;
-    sift();
+    gather();
+    describe();
+    paint();
+    fetchHomes();
     if (!asked) fetchFaces().catch((error) => {
       asked = false;
       line.textContent = 'The map could not load. Close it and open it again.';
@@ -324,7 +490,7 @@ export function createGalaxy({ fly, typing, onChange }) {
     if (fly(picked)) hide();
   }
   function anyone() {
-    const from = shown.length ? shown : worlds();
+    const from = shown.length ? shown : every;
     pick(from[Math.floor(Math.random() * from.length)], 7);
   }
 
@@ -362,6 +528,7 @@ export function createGalaxy({ fly, typing, onChange }) {
   window.addEventListener('resize', paint);
   search.addEventListener('input', sift);
   go.addEventListener('click', depart);
+  settle.addEventListener('click', settleOn);
 
   // While the map is up every key is its own, so nothing behind it hears one. Systems and search
   // listen before it does (corner.js, hud.js).
@@ -386,6 +553,10 @@ export function createGalaxy({ fly, typing, onChange }) {
       if (!event.repeat) hide();
     } else if (code === 'KeyR') {
       anyone();
+    } else if (code === 'KeyO') {
+      mineNext();
+    } else if (code === 'KeyL') {
+      if (!event.repeat) settleOn();
     } else if (code === 'Slash') {
       search.focus();
     } else if (code === 'Equal' || code === 'NumpadAdd') {
@@ -400,5 +571,12 @@ export function createGalaxy({ fly, typing, onChange }) {
     event.preventDefault();
   }, true);
 
-  return { show, hide, isOpen: () => !root.hidden, anyone, depart, picked: () => picked, pick };
+  return {
+    show, hide, isOpen: () => !root.hidden, anyone, depart, picked: () => picked, pick, mineNext, settleOn,
+    keeping: () => Boolean(keeping()), any: () => homes.length > 0,
+    update(next) {
+      state = next;
+      if (!root.hidden) gather();
+    },
+  };
 }

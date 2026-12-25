@@ -3,7 +3,7 @@
 //   node --test bridge/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { liveNameKeys, sessions, pair, reship, reshipped, unsentMove, realChoice, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, fillPage, KEPT as KEPT_FILES } from './server.mjs';
+import { liveNameKeys, sessions, pair, reship, reshipped, unsentMove, realChoice, adopt, applyClaims, claimsFor, cdLine, spaceName, cleanName, cleanLaunchers, FOLDER, KNOWN, SIZES, fitsBehind, berthFor, failed, FLAKE, MISSES, holds, darkSpaces, parseDialog, sniff, pasteName, keepPaste, PASTE_NAME, PASTE_DAYS, IMAGE, notInstalled, NO_HERDR, savedList, exampleHub, namingOn, sourceFor, prunePastes, readGraphics, saveGraphics, readWorlds, saveWorld, fillPage, KEPT as KEPT_FILES } from './server.mjs';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -918,6 +918,29 @@ test('with no graphics level kept, or none that reads, the page is drawn at medi
     assert.equal(readGraphics(file), 'medium', 'not one of the four');
     writeFileSync(file, JSON.stringify(['high']));
     assert.equal(readGraphics(file), 'medium', 'not an object with a level');
+  } finally {
+    rmSync(keep, { recursive: true, force: true });
+  }
+});
+
+test('a world is kept for one space at a time, and given up again; anything that is not a world is refused', () => {
+  const keep = mkdtempSync(path.join(tmpdir(), 'herdr-world-worlds-'));
+  try {
+    const file = path.join(keep, 'inner', 'worlds.json');
+    assert.deepEqual(readWorlds(file), {});
+    assert.deepEqual(saveWorld(file, 'studio/notes', 12), { status: 200, payload: { world: 12 }, homes: { 'studio/notes': 12 } });
+    assert.equal(saveWorld(file, 'attic/notes', 12).status, 409, 'it is taken');
+    assert.equal(saveWorld(file, 'studio/notes', 12).status, 200, 'by its own space it can be kept again');
+    assert.equal(saveWorld(file, 'attic/notes', 0).status, 200);
+    for (const world of [-1, 2000, 1.5, '3', undefined]) assert.equal(saveWorld(file, 'studio/notes', world).status, 400, String(world));
+    assert.deepEqual(readWorlds(file), { 'studio/notes': 12, 'attic/notes': 0 });
+    assert.deepEqual(saveWorld(file, 'studio/notes', null).homes, { 'attic/notes': 0 });
+    assert.deepEqual(readWorlds(file), { 'attic/notes': 0 });
+    writeFileSync(file, JSON.stringify({ a: 5, b: 99999, c: 'x' }));
+    assert.deepEqual(readWorlds(file), { a: 5 });
+    writeFileSync(file, '{ not json');
+    assert.deepEqual(readWorlds(file), {});
+    assert.ok(KEPT_FILES.includes('worlds.json'), 'shut to other accounts at start-up with the rest');
   } finally {
     rmSync(keep, { recursive: true, force: true });
   }

@@ -167,6 +167,12 @@ export function systemOf(seed, custom = null) {
   return custom ? tailor(system, custom) : system;
 }
 
+// Where a space's system comes from: the world off the galaxy map its owner keeps for it (`home`, that
+// world's number), or else its own seed, with any hand-made choices the fleet file lays over it.
+export const skyOf = (machine, workspace) => (Number.isInteger(workspace.home)
+  ? { seed: `galaxy/${workspace.home}`, custom: null }
+  : { seed: `${machine}/${workspace.system ?? workspace.label.trim().toLowerCase()}`, custom: workspace.custom ?? null });
+
 function tailor(system, custom) {
   const out = { ...system };
   if (Array.isArray(custom.suns) && custom.suns.length) {

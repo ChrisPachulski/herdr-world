@@ -38,6 +38,7 @@ const CLOUD_STEPS = { low: 3, medium: 5, high: 8, ultra: 10 }[LEVEL];
 export const AIR_TOP = 1.025;                       // how far out the air reaches, in radii of the world
 export const LOW_PATH = { far: 1.04, clear: 1.03, rate: 0.011 };   // how the ship goes round: close in, so the horizon lies nearly flat
 export const GAS_PATH = { far: 1.09, clear: 1.05, rate: 0.011 };   // and round a gas world, whose storms are far bigger than any ground
+const WINDOW_DIM = 0.62;                             // how much dimmer a world is drawn into a picture than onto the screen
 const PAGE = typeof document !== 'undefined' && typeof document.createElementNS === 'function' && typeof OffscreenCanvas === 'function' && typeof Worker === 'function';
 
 // Which place lies in each of a world's cells, and how it is turned over: the eight along the
@@ -480,7 +481,7 @@ ${melts ? `    // Molten rock in the low ground, white in the middle, crusting r
   float hides = hit ? 1.0 : clamp(1.0 - dot(through, vec3(0.3333)) * (1.0 - solid), 0.0, 1.0);
   col = film(col) + (hash(vec3(gl_FragCoord.xy, 5.0)) - 0.5) / 255.0;
   col = mix(pow(max(col, 0.0) * 0.9478672986 + 0.0521327014, vec3(2.4)), col * 0.0773993808, vec3(lessThanEqual(col, vec3(0.04045))));
-  if (linearToOutputTexel(vec4(0.5)).r < 0.51) col *= 0.62;            // drawn for a ship's window, whose own picture brightens it again
+  if (linearToOutputTexel(vec4(0.5)).r < 0.51) col *= ${WINDOW_DIM};            // drawn for a ship's window, whose own picture brightens it again
   gl_FragColor = vec4(col, hides);
   #include <colorspace_fragment>
 }`;
@@ -591,6 +592,71 @@ export function warmLiving(renderer, kind) {
   return smallCopies(MADE_OF[kind]).catch((error) => console.error('FAILED: the living worlds did not load.', error));
 }
 
+// A planet's little globe for the galaxy map, on a canvas `side` across: drawn as every globe on the
+// map's sheet was, by the world itself from afar under one sun.
+const GLOBE_WAIT = 60000;                            // ms its pictures may take to come
+export async function globeOf(renderer, planet, side = 128) {
+  const rand = dice(seedOf(`globe/${planet.seed}`));
+  const camera = new THREE.PerspectiveCamera(29.4, 1, 0.1, 50);
+  camera.position.set(0, 0, 4.1);
+  const light = lightOf({ sun: new THREE.Vector3(-0.55, 0.42, 0.72).normalize(), sunColor: '#FFF8EE', centre: new THREE.Vector3(), axis: new THREE.Vector3(0, 1, 0), planet: 1, moons: 8 });
+  const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.25 - 0.5 * rand(), rand() * 6.28, (rand() - 0.5) * 0.7, 'ZXY'));
+  const world = createLiving(light, { kind: planet.kind, hue: planet.hue, seed: planet.seed, radius: 1, turn, cities: 1 });
+  const stage = new THREE.Scene();
+  stage.add(world.mesh);
+  const fine = side * 2;
+  const target = new THREE.WebGLRenderTarget(fine, fine, { type: THREE.FloatType });
+  const into = (work) => {
+    const was = renderer.getRenderTarget();
+    const alpha = renderer.getClearAlpha();
+    renderer.setRenderTarget(target);
+    renderer.setClearAlpha(0);
+    const made = work();
+    renderer.setClearAlpha(alpha);
+    renderer.setRenderTarget(was);
+    return made;
+  };
+  try {
+    await into(() => renderer.compileAsync(stage, camera));
+    world.load(renderer);
+    for (const by = performance.now() + GLOBE_WAIT; !world.whole();) {
+      if (performance.now() > by) throw new Error('its pictures did not come');
+      await new Promise((ok) => { setTimeout(ok, 16); });
+      world.tick(1, camera);
+    }
+    into(() => {
+      renderer.clear();
+      renderer.render(stage, camera);
+    });
+    const light4 = new Float32Array(fine * fine * 4);
+    await renderer.readRenderTargetPixelsAsync(target, 0, 0, fine, fine, light4);
+    // Four points to one, upright, out of the dimmer light a picture is drawn in (FRAGMENT's end).
+    const canvas = Object.assign(document.createElement('canvas'), { width: side, height: side });
+    const pen = canvas.getContext('2d');
+    const image = pen.createImageData(side, side);
+    for (let y = 0; y < side; y += 1) {
+      for (let x = 0; x < side; x += 1) {
+        const from = ((side - 1 - y) * 2 * fine + x * 2) * 4;
+        const sum = (c) => light4[from + c] + light4[from + 4 + c] + light4[from + fine * 4 + c] + light4[from + fine * 4 + 4 + c];
+        const cover = sum(3) / 4;
+        const to = (y * side + x) * 4;
+        for (let c = 0; c < 3; c += 1) {
+          const v = Math.min(1, Math.max(0, cover > 0 ? sum(c) / 4 / WINDOW_DIM / cover : 0));
+          image.data[to + c] = 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+        }
+        image.data[to + 3] = 255 * cover;
+      }
+    }
+    pen.putImageData(image, 0, 0);
+    return canvas;
+  } finally {
+    target.dispose();
+    world.dispose();
+    world.mesh.geometry.dispose();
+    world.mesh.material.dispose();
+  }
+}
+
 let blankPicture = null;
 let blankStack = null;
 const blank = () => (blankPicture ??= Object.assign(new THREE.DataTexture(new Uint8Array([20, 60, 110, 255]), 1, 1), { needsUpdate: true }));
@@ -664,6 +730,8 @@ export function createLiving(light, { kind, hue, seed, radius, turn, cities = 0,
   const back = new THREE.Quaternion();
   return {
     mesh,
+    // Whether its ground and its weather have come, as far as it has any.
+    whole: () => uniforms.skins.value !== blankStack && (looks.cover >= 2 || uniforms.weathered.value === 1),
     load(renderer) {
       if (engine || !PAGE) return;
       engine = renderer;

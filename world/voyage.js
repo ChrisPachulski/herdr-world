@@ -37,7 +37,8 @@
 import { THREE } from '../storyboard/rig.js';
 import { SHIPS, buildShip, setGear, hideGround } from './ships/index.js';
 import { createCabin, helmKey, helmCall, listKept, departCall, CLOSING } from './cabin.js';
-import { systemOf, seedOf, paintWorld } from './systems.js';
+import { systemOf, seedOf, skyOf, paintWorld } from './systems.js';
+import { worlds } from './galaxy.js';
 import { createCosmos, DEPTH, ARRIVES } from './cosmos.js';
 import { warmTraffic } from './traffic.js';
 import { warmLiving } from './living.js';
@@ -87,7 +88,7 @@ const typing = (target) => target instanceof HTMLTextAreaElement || target insta
 // `launch({ machine, workspace, launcher })` starts a session in a space, and
 // `launch({ machine, ship, folder, launcher })` a new space with a ship; each resolves to what
 // the bridge said. `panelKey()` is the session whose panel is open, or null.
-export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel, panelOpen, panelKey, toast, launch, reply, newSpace, hangar = null }) {
+export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel, panelOpen, panelKey, toast, launch, reply, newSpace, keep, hangar = null }) {
   const el = (id) => document.getElementById(id);
   const warp = el('warp');
   const pen = warp.getContext('2d');
@@ -106,7 +107,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
   let cosmos = null;                                // the system the ship is in, while it is out
   let shipKey = null;
   let ship = null;                                  // { key, name, id, upright, span, spins, craft }
-  let dest = null;                                  // the space being visited: { machine, workspace, label, seed, custom, world }, world a name off the galaxy map
+  let dest = null;                                  // the space being visited: { machine, workspace, label, seed, custom, world, i, picked }, world and i a name and number off the galaxy map, picked if the owner chose it there for this flight
   let course = null;                                // a world picked on the map, for the next take-off: { world, by }, by the page's clock when it lapses
   let focus = 0;                                    // the body the ship goes round: 0 the planet, n the nth moon
   let shift = null;                                 // a move from one body to another, while it lasts
@@ -398,13 +399,15 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     // The space can be missing because its machine has stopped answering for now, not because it closed.
     const machine = state?.machines.find((entry) => entry.id === dest.machine);
     const away = !found && machine && !machine.online;
-    const shown = JSON.stringify([dest.workspace, dest.seed, focus, away, found?.workspace.label, found?.workspace.latest, agents.map((agent) => [agent.key, agent.status, nameOf(agent), agent.tab?.label, ctxOf(agent), sinceShort(agent, now)])]);
+    const shown = JSON.stringify([dest.workspace, dest.seed, canKeep(), focus, away, found?.workspace.label, found?.workspace.latest, agents.map((agent) => [agent.key, agent.status, nameOf(agent), agent.tab?.label, ctxOf(agent), sinceShort(agent, now)])]);
     if (shown === listed) return;
     listed = shown;
     const many = agents.length > 1;
     const line = (agent, i) => [i === 0 ? 'planet' : `moon ${i}`, many ? tabOf(agent) : '', `${STATE_LABEL[known(agent.status)]} ${sinceShort(agent, now)}`, ctxOf(agent), many && found.workspace.latest === agent.key ? 'latest' : ''];
     el('orbit-space').textContent = found ? found.workspace.label : dest.label;
     el('orbit-line').textContent = found ? [dest.world, tally(agents), `aboard ${ship.name}`].filter(Boolean).join('  ·  ') : away ? `Lost touch with ${machine.name}. Waiting for it to answer.` : 'This space is gone. Head back to base.';
+    el('orbit-keep').hidden = !canKeep();
+    if (canKeep()) el('orbit-keep').lastChild.textContent = `Make ${dest.world} ${found.workspace.label}'s planet`;
     el('orbit-at').textContent = !agents.length ? (found ? 'No session here now. The planet waits for one.' : '') : `Going round ${focus === 0 ? 'the planet' : `moon ${focus}`}: ${nameOf(agents[Math.min(focus, agents.length - 1)])}`;
     el('orbit-agents').replaceChildren(...agents.map((agent, i) => {
       const item = row(i < 9 ? String(i + 1) : '', nameOf(agent), line(agent, i), known(agent.status), () => visit(i));
@@ -424,6 +427,12 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       return tag;
     }));
   }
+
+  // Whether the world the ship is at can be kept as its space's own planet: one off the map that no
+  // space has yet.
+  const canKeep = () => mode === 'orbit' && Number.isInteger(dest?.i) && !!visited() && !(state?.machines ?? []).some((machine) => machine.workspaces.some((workspace) => workspace.home === dest.i));
+  const keepHere = () => canKeep() && keep({ machine: dest.machine, workspace: dest.workspace, label: visited().workspace.label }, dest.i);
+  el('orbit-keep').addEventListener('click', keepHere);
 
   // Fly to a session's body and open the session.
   function visit(i) {
@@ -734,7 +743,8 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       }
     }
     const { machine, workspace } = found;
-    dest = { machine: machine.id, workspace: id, label: workspace.label, seed: `${machine.id}/${workspace.system ?? workspace.label.trim().toLowerCase()}`, custom: workspace.custom ?? null };
+    const kept = Number.isInteger(workspace.home) ? workspace.home : null;
+    dest = { machine: machine.id, workspace: id, label: workspace.label, ...skyOf(machine.id, workspace), world: kept === null ? null : worlds()[kept].name, i: kept, picked: false };
     if (course) dest = { ...dest, ...towards(course.world) };
     course = null;
     if (inside()) {
@@ -755,7 +765,12 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
 
   // ---- the galaxy map ----
 
-  const towards = (world) => ({ seed: world.seed, custom: null, world: world.name });
+  // Where a world picked on the map is. The planet of a space of the owner's brings that space's own
+  // sessions; at any other the ship's own space goes along.
+  const towards = (world) => ({
+    seed: world.seed, custom: world.custom ?? null, picked: true, ...(world.home ?? {}),
+    ...(Number.isInteger(world.i) ? { world: world.name, i: world.i } : { world: null, i: null }),
+  });
 
   // Fly to a world off the map: from orbit straight there; from the ship the owner is in, or the one
   // at `key` boarded for it, as soon as they are at its helm. Says whether a ship is going.
@@ -784,8 +799,9 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       if (helmAsked === null) toHelm();
       return;
     }
-    const ready = berthed().find(({ workspace }) => workspace.agents.length);
-    if (ready) depart(ready.workspace.id);
+    const ready = berthed().filter(({ workspace }) => workspace.agents.length);
+    const own = ready.find(({ machine, workspace }) => machine.id === course.world.home?.machine && workspace.id === course.world.home?.workspace);
+    if (ready.length) depart((own ?? ready[0]).workspace.id);
   }
 
   // From one system to another, the ship and whoever is in it as they are: lightspeed drawn over
@@ -1598,6 +1614,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       tools: [
         { id: 'to-helm', name: 'To the helm', key: 'N / H', icon: 'helm', act: toHelm, when: canHelm },
         { id: 'look-out', name: 'Look out, or back in', key: 'V', icon: 'eye', act: () => lookOut(view === 'inside'), when: inside },
+        { id: 'keep-world', name: "Make this world the space's own planet", key: 'L', icon: 'keep', act: keepHere, when: canKeep },
         { id: 'home', name: 'Back to base', key: 'B', icon: 'home', act: () => home(), power: true },
       ],
       keys: [{ title: 'In orbit', rows: [['1 – 9', 'Fly to that session: the planet is the first, the moons the rest'], LOOK, MOUSE, ['Backspace / Home', 'Back to base, as B does'], SOUND, ['Esc', 'Get up from the seat, in a ship with a room']] }],
@@ -1656,6 +1673,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       if (event.code === 'KeyB' || event.code === 'Backspace' || event.code === 'Home') home();
       else if (event.code === 'Escape' && inside() && view === 'inside' && cabin.rise()) show('');
       else if (event.code === 'KeyV' && inside()) lookOut(view === 'inside');
+      else if (event.code === 'KeyL') event.repeat || keepHere();
       else if (helmKey(event) && !event.defaultPrevented) toHelm();
       else if (digit >= 0) visit(digit);
       else if (['KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight'].includes(event.code)) held.add(event.code);
@@ -1729,6 +1747,17 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     // stands docked on its berth, and `leave` to set the owner down on the deck beside it as
     // getting out does (Change ship, once the bridge has moved its space to another).
     here: () => (mode === 'aboard' && ship ? { machine: ship.machine, ship: ship.id, empty: berthed().length === 0, docked: sorties.track(ship.key)?.state === 'docked', leave: setDown } : null),
+    // The space the ship the owner is in flies for, { machine, workspace, label }: the one it is out
+    // with, or the first berthed with it that has a session; null on the deck.
+    space() {
+      if (mode === 'base' || !ship) return null;
+      if (mode === 'orbit') {
+        const at = visited();
+        return at && { machine: at.machine.id, workspace: at.workspace.id, label: at.workspace.label };
+      }
+      const at = berthed().find(({ workspace }) => workspace.agents.length) ?? berthed()[0];
+      return at ? { machine: at.machine.id, workspace: at.workspace.id, label: at.workspace.label } : null;
+    },
     // True whenever the owner is not simply walking the deck.
     busy: () => mode !== 'base',
     // What sound.js needs to know of the trip: the ship the owner is in, whether it is watched from
@@ -1765,7 +1794,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
     prerender(renderer) {
       // Built on the way, so arriving never waits for it.
       if ((!cosmos || hopping) && dest && ship && mode !== 'base') {
-        const { kind } = hopping ? systemOf(hopping.seed).planet : systemOf(dest.seed, dest.custom).planet;
+        const { kind } = hopping ? systemOf(hopping.seed, hopping.custom ?? null).planet : systemOf(dest.seed, dest.custom).planet;
         warmLiving(renderer, kind);
         warmTraffic();
       }
@@ -1873,7 +1902,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
             listed = '';
             paintOrbit();
             toast(`${ship.name} has landed in orbit. V looks outside; Home flies back`);
-            if (dest.world) lookOut(true);           // gone to see a world, and the room has no window on it
+            if (dest.picked) lookOut(true);          // gone to see a world, and the room has no window on it
           } else {
             mode = 'aboard';
             drive.phase = 'docked';
