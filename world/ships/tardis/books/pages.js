@@ -34,10 +34,10 @@ I have been to {world} only once, and would be grateful not to be asked about it
 In the margin a former owner has written: No. And lower down: Oh, all right.
 `.trim().split('\n');
 
-export function printed(n, shape = 1.45) {
+export function printed(n, shape = 1.45, wide = 0.42) {
   const own = nameOf(n);
   const u = (k) => chance(n * 8 + 7, k);
-  const w = LOW ? 512 : 1280, h = Math.round(w / shape);
+  const w = LOW ? 512 : wide < 0.34 ? 896 : 1280, h = Math.round(w / shape);
   const map = canvasTex(w, h, (pen) => {
     const rag = 206 + u(1) * 20;
     pen.fillStyle = 'rgb(' + [rag + 12, rag - 4, rag - 40].map(Math.round).join(',') + ')';

@@ -88,7 +88,9 @@ if (process.argv.includes('--mend')) {
     const rooms = {};
     for (const n of numbers) rooms[roomOf(n)] = (rooms[roomOf(n)] ?? 0) + 1;
     console.log('books drawn in the TARDIS: ' + numbers.length + ', no two alike; ' + Object.entries(rooms).map(([room, many]) => room + ' ' + many).join(', '));
-    assert.ok(numbers.length > 0, 'there are books');
+    const hand = numbers.filter((n) => nameOf(n).hand).length;
+    console.log(hand + ' of them with titles written by hand');
+    assert.ok(numbers.length > 30000 && hand > 250, 'there are books');
     for (const [what, key] of [['number', (n) => n], ['title and volume', title], ['look', look]]) assert.deepEqual(alike(key, numbers).slice(0, 10), [], 'drawn twice, by ' + what);
   });
 }

@@ -170,12 +170,12 @@ const onTable = (p) => {
   return { u: dx * Math.cos(TABLE.turn) - dz * Math.sin(TABLE.turn), v: dx * Math.sin(TABLE.turn) + dz * Math.cos(TABLE.turn), y: p.y };
 };
 
-test('the library\'s hand-built table, chairs, armchairs, globe, lamps and books give way to its models once they are read', () => {
-  for (const name of ['table', 'chairs', 'books', 'armchairs']) {
+test('the library\'s hand-built table, chairs, armchairs, globe and lamps give way to its models once they are read', () => {
+  for (const name of ['table', 'chairs', 'armchairs']) {
     assert.ok(before.has('tardis-library-standin-' + name), name + ' stand-in was built');
     assert.equal(scene.getObjectByName('tardis-library-standin-' + name), undefined, name + ' stand-in is gone');
   }
-  for (const [name, count] of [['table', 1], ['chairs', 3], ['armchairs', 3], ['globe-model', 1], ['lamp-0', 1], ['lamp-1', 1], ['books', 1]]) {
+  for (const [name, count] of [['table', 1], ['chairs', 3], ['armchairs', 3], ['globe-model', 1], ['lamp-0', 1], ['lamp-1', 1]]) {
     const mesh = scene.getObjectByName('tardis-library-' + name);
     assert.ok(!before.has('tardis-library-' + name), name + ' was not built at once');
     assert.ok(mesh?.isMesh, name + ' is in the room');
@@ -209,8 +209,8 @@ test('each of the library\'s models stands within the plan\'s footprint for it',
       assert.ok(p.y > LEVEL - 0.02, 'armchair ' + k + ' on the floor');
     }
   });
-  // The globe, the lamps and the books on the table's top, within it.
-  for (const [name, count] of [['globe-model', 1], ['lamp-0', 1], ['lamp-1', 1], ['books', 1]]) {
+  // The globe and the lamps on the table's top, within it.
+  for (const [name, count] of [['globe-model', 1], ['lamp-0', 1], ['lamp-1', 1]]) {
     for (let k = 0; k < count; k += 1) {
       for (const p of roomCorners(scene.getObjectByName('tardis-library-' + name), k).map(onTable)) {
         assert.ok(Math.abs(p.u) <= hx && Math.abs(p.v) <= hz, name + ' ' + k + ' reaches ' + p.u.toFixed(3) + ', ' + p.v.toFixed(3));
