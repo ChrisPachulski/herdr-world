@@ -66,3 +66,8 @@ export function dawnAt(seconds, suns) {
   });
   return suns;
 }
+
+// The banded world in the greenhouse's day: round and round over the great window, above the trees and
+// never near the sun, which stands at (0.40, 0.70, -0.59). `spin` is its own day.
+export const BANDED = { pole: [-0.4, 0.62, -0.68], at: [-0.16, 0.62, -0.77], period: 240, spin: 180 };
+export const bandedAt = circling(BANDED.pole, BANDED.at, BANDED.period);
