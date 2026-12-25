@@ -7,7 +7,7 @@
 //   hold      how it is held up to the eye ({ size, at, face }), or left out for one worked where it lies
 //   grow      how many times its made size it is, for one seen only from far off
 //   stations  the places, each a room, words and place, of one that goes about the ship by itself
-import { AREAS, BEDROOM, BENCH, FAR, HALLS, HEARTH, LIBRARY, POOL, TABLE, UPPER, WARDROBE, ZERO } from '../../plan.js';
+import { AREAS, BEDROOM, BENCH, FAR, HALLS, HEARTH, LIBRARY, POOL, TABLE, UPPER, WARDROBE, ZERO, BATH, bathY } from '../../plan.js';
 
 const polar = (a, r, y) => [r * Math.sin(a), y, r * Math.cos(a)];
 const robes = (a, r, y) => [WARDROBE.at[0] + r * Math.sin(a), y, WARDROBE.at[1] + r * Math.cos(a)];
@@ -27,8 +27,7 @@ const hall = (id, k, u, side) => {
 const GALLERY = AREAS.find((area) => area.id === 'wardrobe').anchors.gallery.at[1] - AREAS.find((area) => area.id === 'wardrobe').origin[1];
 // Off the side of the pool one comes in by, and how far the water stands over the pool's floor there.
 const WET = [POOL.water.at[0] - 1.5, POOL.water.at[1] + POOL.water.half[1] - 1.55];
-const BATHS = AREAS.find((area) => area.id === 'pool');
-const DEPTH = BATHS.anchors.water.at[1] - BATHS.shapes.find((shape) => shape.floor && shape.at === POOL.water.at).floor(...WET);
+const DEPTH = BATH.surface - bathY(WET[0]);
 // Held as on a tray: seen from a little above, near enough to fill the view.
 const tray = (size, up = 0, face = 0.52) => ({ size, at: [0, up, 0], face: [face, 0, 0] });
 
