@@ -234,6 +234,39 @@ test('where there is a renderer a find is made ready unseen, one large picture a
   assert.equal(seen.most, 1, 'one large picture a frame');
 });
 
+test('a find set down before its table is shown is set down again when it is', () => {
+  const { room, them } = alone([{ id: 'one', name: 'One', room: 'console', place: { at: [0, 1.4, 0] }, line: 'One', shadow: false, make(f) { f.put(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial()); }, work() {}, sketch() {} }]);
+  const table = new THREE.Mesh(new THREE.BoxGeometry(1, 0.8, 1), new THREE.MeshBasicMaterial());
+  table.position.y = 0.4;
+  table.visible = false;
+  room.add(table);
+  const f = them.by.get('one');
+  view.position.set(0, 1.7, 2);
+  view.updateMatrixWorld(true);
+  const own = { ...drive, hand: null };
+  for (let k = 0; k < 20; k += 1) run(them, 1 + k / 10, own, null);
+  assert.ok(f.root.position.y < 0.1, 'on the floor, with nothing else there');
+  table.visible = true;
+  for (let k = 0; k < 20; k += 1) run(them, 3 + k / 10, own, null);
+  assert.ok(Math.abs(f.root.position.y - 0.8) < 1e-6, 'on the table');
+  let n = 0;
+  for (let k = 0; k < 200; k += 1) { run(them, 5 + k / 10, own, null); n = f.looks; }
+  assert.equal(n, 0, 'and it stops looking');
+});
+
+test('many of one shape measure as they lie, not as the shape they share', () => {
+  const make = (f) => {
+    const many = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial(), 2);
+    for (const k of [0, 1]) many.setMatrixAt(k, new THREE.Matrix4().makeScale(0.01, 0.01, 0.01).setPosition(k * 0.2, 0.01, 0));
+    f.body.add(many);
+  };
+  const { them } = alone([{ id: 'one', name: 'One', room: 'console', place: { at: [0, 1.4, 0] }, line: 'One', shadow: false, make, work() {}, sketch() {} }]);
+  view.position.set(0, 1.7, 2);
+  view.updateMatrixWorld(true);
+  run(them, 1, { ...drive, hand: null }, null);
+  assert.ok(Math.abs(them.by.get('one').size - 0.22) < 1e-6);
+});
+
 test('a find lies on furniture that its room still holds back', () => {
   const top = new THREE.Mesh(new THREE.BoxGeometry(1, 0.1, 1), new THREE.MeshBasicMaterial());
   top.layers.mask = 0;
