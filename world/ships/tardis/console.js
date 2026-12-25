@@ -733,10 +733,20 @@ function consoleUnit(root) {
     lay(k, () => spot(x, y, z, null, (f) => f.turned([[0.0072, 0, M.dull, 0.5], [0.0072, 0.0012, M.gilt], [0.0052, 0.0022, M.brass], [0.0046, 0.0008, M.deep, 0.4]], M.brass, 16)));
     return fits.put(F.jewel, works, decks[k], [x, y + 0.001, z], [0, 0, 0], '#FFB040', [size, size, size]);
   };
+  // Where there are words on each panel, so that no lead lies over them.
+  const written = decks.map(() => []);
+  const overWords = (k, x, z, room = 0.006) => written[k].some(([a, b, w, h, turn]) => { const [c, s] = [Math.cos(turn), Math.sin(turn)]; const [u, v] = [(x - a) * c - (z - b) * s, (x - a) * s + (z - b) * c]; return Math.abs(u) < w / 2 + room && Math.abs(v) < h / 2 + room; });
   const tag = (k, words, x, z, wide, tall, style = 'ivory', turn = 0, y = Y) => {
     const t = faces.tag(book, words, wide, tall, style);
+    written[k].push([x, z, wide, tall, turn]);
     lay(k, () => spot(x, y, z, [0, turn, 0], (f) => { f.plate(rect(wide + 0.0024, tall + 0.0024, 0.0014, 2), 0, 0.0016, style === 'brass' ? M.brass : style === 'black' ? M.black : style === 'red' ? M.oxblood : M.ivory, { bevel: 0.0005 }); f.picture(wide, tall, 0.0018, t.shown, t); }));
   };
+
+  // A small salver on a stem over the rim, level, where a wallet or a cup may be put down.
+  S.at(-0.661, 0, 0.661, null, 1, () => {
+    S.turned([[0.022, 0.98, M.dull, 0.5], [0.022, 0.99, M.edge], [0.0085, 0.996, M.brass], [0.0065, 1.012, M.brass], [0.0095, 1.016, M.gilt], [0.0065, 1.02, M.brass], [0.02, 1.0265, M.brass, 0.6], [0.076, 1.0285, M.brass, 0.7], [0.0815, 1.0315, M.gilt], [0.0805, 1.0333, M.gilt], [0.0765, 1.0316, M.brass], [0.0752, 1.0306, M.brass]], M.brass, 48);
+    S.disc(0.0754, 1.0306, faces.engraved(book, 'salver', 0.15, 0.15, [[0.5, 0.5, 0.44, 11]], '#C2A06A', null, 2200), { metal: 0.8, gloss: 0.74 });
+  });
 
   // Every small fitting, in its bed on its plate.
   const fit = {};
@@ -1208,8 +1218,8 @@ function consoleUnit(root) {
     live[k].forEach(([x, z, r], n) => {
       if (plain) return;
       let to = null;
-      for (const p of PLATES[k]) for (const [u, v] of inset(p, 0.0135)) { const d = Math.hypot(u - x, v - z); if (!to || d < to[2]) to = [u, v, d]; }
-      if (to[2] > 0.13) return;
+      for (const p of PLATES[k]) for (const [u, v] of inset(p, 0.0135)) { if ([0.55, 0.7, 0.85, 1].some((q) => [-1, 0, 1].some((side) => { const l = Math.hypot(u - x, v - z) || 1; const b = side * 0.022 * 4 * q * (1 - q); return overWords(k, mixed(x, u, q) - ((v - z) / l) * b, mixed(z, v, q) + ((u - x) / l) * b); }))) continue; const d = Math.hypot(u - x, v - z); if (!to || d < to[2]) to = [u, v, d]; }
+      if (!to || to[2] > 0.13) return;
       const [dx, dz] = [to[0] - x, to[1] - z];
       const l = Math.hypot(dx, dz);
       const bow = 0.022 * (hash(k * 5 + n * 3) > 0.5 ? 1 : -1);
@@ -1228,7 +1238,7 @@ function consoleUnit(root) {
       // Its far end in a clear piece of the glass, out toward the rim.
       let to = null;
       // Whether the way there would lie across a control.
-      const over = (x, z) => [0.3, 0.45, 0.6, 0.75, 0.9].some((u) => { const [a, b] = [mixed(from[0], x, u) + 4 * u * (1 - u) * sway * 0.8, mixed(from[1], z, u)]; return round[k].slice(0, PROPS[k].length + SMALL.filter((s) => s.deck === k).length + 6).some(([tx, tz, tr]) => Math.hypot(tx - a, tz - b) < tr + 0.008); });
+      const over = (x, z) => [0.3, 0.45, 0.6, 0.75, 0.9].some((u) => { const [a, b] = [mixed(from[0], x, u) + 4 * u * (1 - u) * sway * 0.8, mixed(from[1], z, u)]; return overWords(k, a, b) || round[k].slice(0, PROPS[k].length + SMALL.filter((s) => s.deck === k).length + 6).some(([tx, tz, tr]) => Math.hypot(tx - a, tz - b) < tr + 0.008); });
       for (let i = 0; i < 90 && !to; i += 1) {
         const [x, z] = onPanel(0.72 + 0.4 * hash(k * 5 + c * 1.7 + i * 3.1), w * 1.2 + 0.3 * (hash(k + c * 9 + i * 1.3) - 0.5));
         if (within(x, z, 0.012) && !round[k].some(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) < tr + 0.014) && !flat[k].some((p) => inside(p, x, z) || offLine(p, x, z) < 0.013) && !over(x, z)) to = [x, z];
