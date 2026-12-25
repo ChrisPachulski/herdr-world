@@ -64,6 +64,7 @@ export const PROPS = {
   'fit-leather': { file: 'fit-leather.glb', triangles: 3000, bytes: 600000, turn: 0 },
   'fit-cricket': { file: 'fit-cricket.glb', triangles: 4500, bytes: 600000, turn: 0 },
   'fit-scarf': { file: 'fit-scarf.glb', triangles: 3000, bytes: 600000, turn: 0 },
+  'fit-eleventh': { file: 'fit-eleventh.glb', triangles: 7500, bytes: 700000, turn: 0 },
   'fit-own': { file: 'fit-own.glb', triangles: 3000, bytes: 600000, turn: 0 },
 };
 
