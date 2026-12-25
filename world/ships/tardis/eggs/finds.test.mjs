@@ -118,6 +118,7 @@ for (const find of finds) test(find.id + ' lies where it can be reached, does wh
   assert.ok(!f.broken, String(f.broken?.stack));
   assert.ok(sayings.length > said, 'it makes a sound');
   assert.ok(lines.size > 1 || names.length > 2, 'more than one step, or an answer that changes');
+  f.worn?.back();
   putBack(f);
   pass(find.settles ?? 12);
   f.body.updateMatrix();
