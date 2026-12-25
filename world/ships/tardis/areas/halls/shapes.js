@@ -25,6 +25,7 @@ export const M = {
   brass: look('#D2A24E', 0.92, 0.82),
   iron: look('#4A4640', 0.6, 0.42),
   steel: look('#8C877C', 0.8, 0.62),
+  bar: look('#5E574A', 0.4, 0.12),
   copper: look('#B46C40', 0.85, 0.6),
   rubber: look('#26211D', 0.05, 0.42),
   cloth: look('#5C3420', 0.0, 0.2),
@@ -643,7 +644,11 @@ export function pieces({ foot, waist, roof, low = false, far = false }) {
 
   // The deck, its top at the floor. Cast plates with a raised tread, down both sides a channel under
   // bars with the ship's light in it; an open grating down the middle, its pipes below; or a ring of brass let in.
-  const barred = (c, h, y0, y1, deep, light, slot = 0.052) => {
+  // From afar the pit is shallow and dim and its bars dull, or they break up into stripes.
+  const barred = (c, h, y0, y1, down, glow, slot = 0.052) => {
+    const deep = far ? 0.045 : down;
+    const light = far ? { ...glow, ink: glow.ink.map((v) => v * 0.45) } : glow;
+    const bar = far ? M.bar : M.steel;
     c.quad([-h, y0, -deep], [h, y0, -deep], [h, y1, -deep], [-h, y1, -deep], M.deep, 0.35);
     c.quad([-h, y0, 0], [h, y0, 0], [h, y0, -deep], [-h, y0, -deep], M.dull, [0.8, 0.8, 0.3, 0.3]);
     c.quad([h, y1, 0], [-h, y1, 0], [-h, y1, -deep], [h, y1, -deep], M.dull, [0.8, 0.8, 0.3, 0.3]);
@@ -651,6 +656,7 @@ export function pieces({ foot, waist, roof, low = false, far = false }) {
     const slit = low ? 0.013 : 0.035;                 // narrower where the bars have no sides to hide it
     for (const s of y1 - y0 > 0.8 ? [-0.36, 0.36] : [0]) {
       c.quad([-h, mid + s - slit, -deep + 0.03], [h, mid + s - slit, -deep + 0.03], [h, mid + s + slit, -deep + 0.03], [-h, mid + s + slit, -deep + 0.03], light);
+      if (far) continue;
       c.pipe([[-h, mid + s - 0.13, -deep + 0.045], [h, mid + s - 0.13, -deep + 0.045]], 0.04, M.iron, 6);
       c.pipe([[-h, mid + s + 0.12, -deep + 0.035], [h, mid + s + 0.12, -deep + 0.035]], 0.028, M.copper, 6);
     }
@@ -658,7 +664,7 @@ export function pieces({ foot, waist, roof, low = false, far = false }) {
     const t = 0.0075;
     for (let k = 0; k <= n; k += 1) {
       const y = y0 + ((y1 - y0) * k) / n;
-      c.quad([-h, y - t, 0], [h, y - t, 0], [h, y + t, 0], [-h, y + t, 0], M.steel);
+      c.quad([-h, y - t, 0], [h, y - t, 0], [h, y + t, 0], [-h, y + t, 0], bar);
       if (low) continue;
       c.quad([-h, y - t, -0.035], [h, y - t, -0.035], [h, y - t, 0], [-h, y - t, 0], M.iron, [0.3, 0.3, 0.8, 0.8]);
       c.quad([-h, y + t, 0], [h, y + t, 0], [h, y + t, -0.035], [-h, y + t, -0.035], M.iron, [0.8, 0.8, 0.3, 0.3]);
