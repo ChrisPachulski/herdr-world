@@ -3055,10 +3055,10 @@ const SPACE_LIGHT = `
     float rim = max( ( vHall.x > ${n2(LONG)} ? ${n2(RIM)} : ${n2(TALL + 0.14)} ) - vHall.y, 0.0 );
     float reachUp = vHall.x > ${n2(LONG)} ? 3.1 : 1.6;
     float sees = 1.0 - rim / sqrt( rim * rim + reachUp * reachUp );
-    vec3 sky = vec3( 0.24, 0.32, 0.54 ) * ( 0.25 + sees ) * ( 0.6 + 0.4 * hn.y ) * body;
+    vec3 sky = vec3( 0.34, 0.42, 0.66 ) * ( 0.25 + sees ) * ( 0.6 + 0.4 * hn.y ) * body;
     float open = spaceOpen( vHall, spaceBody.xyz, spaceBodyWide );
     float face = dot( hn, spaceBody.xyz );
-    sky += spaceBodyTint * 3.8 * spaceBody.w * open * body * max( ( face + 0.25 ) / 1.25, 0.0 );
+    sky += spaceBodyTint * 2.9 * spaceBody.w * open * body * max( ( face + 0.25 ) / 1.25, 0.0 );
     // And the sky itself as polish gives it back, more the more it is looked along: the giant lies pale in
     // the boards, and goes over them as it goes over the room.
     vec3 glance = gloss + ( 1.0 - gloss ) * ( 0.05 + 0.6 * pow( 1.0 - max( dot( hn, he ), 0.0 ), 3.0 ) );
@@ -3230,8 +3230,8 @@ function bowed(w, h, high, u0, u1, segs = 10) {
 
 // A brass armillary sphere `r` in radius on a turned foot at `at`, its rings each at a lean of their own.
 function armillary(pile, a, [x, y, z], r, turn = 0) {
-  const sides = LOW ? 16 : 32;
-  pile.put(a.polish, turned([[0.075, 0], [0.078, 0.012], [0.05, 0.022], [0.02, 0.05], [0.026, 0.07], [0.012, 0.09], [0.012, 0.12]], LOW ? 8 : 10), [x, y, z]);
+  const sides = LOW ? 16 : 40;
+  pile.put(a.polish, turned([[0.075, 0], [0.078, 0.012], [0.05, 0.022], [0.02, 0.05], [0.026, 0.07], [0.012, 0.09], [0.012, 0.12]], LOW ? 8 : 12), [x, y, z]);
   const middle = [x, y + 0.115 + r, z];
   for (const [k, thick, lean] of [[1, 0.009, [0, turn, 0]], [0.97, 0.007, [0, turn + Math.PI / 2, 0]], [0.94, 0.012, [Math.PI / 2 - 0.41, 0, turn]]]) pile.put(a.polish, new THREE.TorusGeometry(r * k, thick, 3, sides), middle, lean);
   pile.put(a.gilt, new THREE.SphereGeometry(0.03, 8, 6), middle);
@@ -3379,40 +3379,10 @@ function farAisle(room, m) {
     const d = toward(k * wedge);
     pile.put(a.case, CUBE, [ROUND_X + d[0] * 3.36, LEVEL + high + 0.075, z + d[1] * 3.36], [0, Math.atan2(-d[0], -d[1]), 0], [0.24, 0.16, 0.48]);
   }
-  // What has been left on top of the cases over the years, dark against the stars: books laid flat in
-  // piles, short rows stood on end, an armillary sphere.
-  const left = dice(311);
-  const covers = [a.hide, a.case, a.edge, a.gilt];
-  for (let k = 1; k < SIDES - 1; k += 1) {
-    const kind = [1, 0, 2, 0, 1, 2, 0, 3, 1, 0, 2, 1][k - 1];
-    if (!kind) continue;
-    const d = toward((k + 0.3 + left() * 0.4) * wedge);
-    const turn = Math.atan2(-d[0], -d[1]);
-    const lies = (along, y, out = 3.32) => [ROUND_X + d[0] * out + d[1] * along, LEVEL + RIM + y, z + d[1] * out - d[0] * along];
-    if (kind === 1) {
-      let y = 0;
-      for (let j = 0; j < 3 + Math.floor(left() * 3); j += 1) {
-        const thick = 0.03 + left() * 0.03;
-        const [w, deep] = [0.24 + left() * 0.08, 0.17 + left() * 0.04];
-        const askew = [0, turn + (left() - 0.5) * 0.5, 0];
-        for (const e of [0, 1]) pile.put(covers[Math.floor(left() * 3)], CUBE, lies(0, y + (e ? thick - 0.003 : 0.003)), askew, [w, 0.006, deep]);
-        pile.put(a.leaves, CUBE, lies(0, y + thick / 2), askew, [w - 0.02, thick - 0.012, deep - 0.012]);
-        y += thick;
-      }
-    } else if (kind === 2) {
-      // A short row stood on end, the last one leaning on it.
-      let u = -0.16;
-      const row = 4 + Math.floor(left() * 3);
-      for (let j = 0; j < row; j += 1) {
-        const [thick, high2, deep] = [0.028 + left() * 0.03, 0.19 + left() * 0.09, 0.15 + left() * 0.04];
-        const lean = j === row - 1 ? 0.3 : 0;
-        const cover = covers[Math.floor(left() * 3)];
-        u += thick / 2 + (lean ? 0.045 : 0);
-        pile.put(cover, CUBE, lies(-u, high2 / 2 - (lean ? 0.004 : 0)), [0, turn, lean], [thick, high2, deep]);
-        pile.put(a.leaves, CUBE, lies(-u, high2 / 2 + 0.002, 3.32), [0, turn, lean], [thick - 0.01, high2, deep - 0.012]);
-        u += thick / 2 + 0.002;
-      }
-    } else armillary(pile, a, lies(0, 0), 0.2, 0.9);
+  // One more armillary on the cases, across the room from the two at the way in.
+  {
+    const d = toward(8.45 * wedge);
+    armillary(pile, a, [ROUND_X + d[0] * 3.32, LEVEL + RIM, z + d[1] * 3.32], 0.21, 0.9);
   }
   // Space: one shell from the shelves' tops up, behind them all round the room and down both sides of
   // the aisle as far as the vault's mouth. Nothing of its own shape is ever seen, only what it shows.
