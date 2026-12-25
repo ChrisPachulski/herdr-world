@@ -60,8 +60,8 @@ export function lookOf(n, salt = REPAINTED[n] ?? 0) {
   const bound = OF[kind];
   // Its format: a small one for the pocket, an ordinary one, a tall one, a folio.
   const f = u(3);
-  let tall = f < 0.2 ? 0.165 + u(4) * 0.03 : f < 0.62 ? 0.196 + u(4) * 0.03 : f < 0.9 ? 0.226 + u(4) * 0.034 : f < 0.98 ? 0.262 + u(4) * 0.034 : 0.296 + u(4) * 0.022;
-  if (bound === 'paper') tall = 0.174 + u(4) * 0.03;
+  let tall = f < 0.13 ? 0.168 + u(4) * 0.03 : f < 0.52 ? 0.2 + u(4) * 0.03 : f < 0.87 ? 0.229 + u(4) * 0.033 : f < 0.97 ? 0.262 + u(4) * 0.034 : 0.296 + u(4) * 0.022;
+  if (bound === 'paper') tall = 0.176 + u(4) * 0.034;
   if (bound === 'file') tall = 0.24 + u(4) * 0.05;
   const thick = u(5);
   const slim = subject === 'verse' || subject === 'children' ? 0.72 : 1;
@@ -73,6 +73,7 @@ export function lookOf(n, salt = REPAINTED[n] ?? 0) {
   }
   const from = { bands: HIDE, flat: HIDE, half: HIDE, cloth: CLOTH, paper: PAPER, vellum: PALE, jacket: PAPER, file: FILE, odd: SHELL, limp: PALE }[bound];
   const a = dyed(pick(from, u(8)), u(9), u(10), u(11));
+  if (set) for (let c = 0; c < 3; c += 1) a[c] = Math.round(clamp(a[c] * (0.88 + mine(42) * 0.24) + (mine(43) - 0.5) * 8, 0, 255));      // no two volumes have stood in the same light
   const inked = bound === 'vellum' || bound === 'limp';
   let b = bound === 'paper' || bound === 'jacket' ? dyed(pick(PAPER, u(12)), u(13), u(14), u(15)) : bound === 'cloth' && u(16) < 0.3 ? dyed(pick(CLOTH, u(12)), u(13), u(14), u(15)) : bound === 'file' ? dyed('#D8CCA8', u(13), u(14), 0) : dyed(pick(LABEL, u(12)), u(13), u(14), u(15));
   const pale = (a[0] * 0.3 + a[1] * 0.59 + a[2] * 0.11) > 128;

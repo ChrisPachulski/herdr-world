@@ -162,7 +162,8 @@ ${PAINT}`,
   else if ( vBk.w < 2.5 ) { float w = bkRow( id, 0 ).x; k.color = bkLeaves( id, p.x, p.y, p.y, px ) * ( 0.55 + 0.45 * smoothstep( 0.0, 0.004, min( p.x, w - p.x ) - 0.0026 ) ); }
   else if ( vBk.w < 3.5 ) k.color = bkLeaves( id, p.x, p.y, 1.0, px );
   else if ( vBk.w < 4.5 ) { k.color = bkDye( bkRow( id, 1 ).x ) * 0.95; k.rough = 0.5; }
-  else k.color = bkDye( bkRow( id, 5 ).y );
+  else if ( vBk.w < 5.5 ) k.color = bkDye( bkRow( id, 5 ).y );
+  else { float w = bkRow( id, 0 ).x, in_ = min( min( p.x, w - p.x ) - 0.0026, p.y - 0.003 ); k.color = in_ < 0.0 ? bkDye( bkRow( id, 1 ).x ) * 0.95 : bkLeaves( id, p.x, p.y, p.y, px ) * ( 0.5 + 0.5 * smoothstep( 0.0, 0.004, in_ ) ); }
   diffuseColor.rgb *= k.color;
   bkLit = k.color + k.gilt * vec3( 0.3, 0.17, 0.05 );
   bkGilt = k.gilt; bkRough = k.rough; bkSlope = k.slope;
@@ -197,7 +198,7 @@ function shapeOf(out, slot, one, matrix, { fine = true, hides = 0 } = {}) {
     out.bk.push(slot, u, v, face);
   };
   const quad = (p, n, t, face) => { for (const i of [0, 1, 2, 0, 2, 3]) corner(p[i], Array.isArray(n[0]) ? n[i] : n, t[i], face); };
-  const cols = LOW ? 3 : fine ? 8 : 4;
+  const cols = fine && !LOW ? 5 : 3;
   // Up the back: a row at each edge of every band.
   const rows = [[0, 0]];
   if (fine && !LOW && bands) {
@@ -220,10 +221,14 @@ function shapeOf(out, slot, one, matrix, { fine = true, hides = 0 } = {}) {
     if (hides & side) continue;
     const inset = y - ny * e;
     const turned = (p, n, tt, face) => (ny > 0 ? quad(p, n, tt, face) : quad([p[1], p[0], p[3], p[2]], n, [tt[1], tt[0], tt[3], tt[2]], face));
+    if (!fine) {                                       // from further off one face does for the leaves and the boards round them
+      turned([[0, y, back], [w, y, back], [w, y, -d], [0, y, -d]], [0, ny, 0], [[0, 0], [w, 0], [w, d], [0, d]], 6);
+      continue;
+    }
     turned([[t, inset, back + 0.001], [w - t, inset, back + 0.001], [w - t, inset, -d + e], [t, inset, -d + e]], [0, ny, 0], [[t, 0], [w - t, 0], [w - t, d], [t, d]], 2);
     for (const x of [0, w - t]) turned([[x, y, back], [x + t, y, back], [x + t, y, -d], [x, y, -d]], [0, ny, 0], [[0, 0], [t, 0], [t, d], [0, d]], 4);
     // Under the head's cap, and the boards' inner sides over the leaves.
-    if (fine) { quad(ny > 0 ? [[t, inset, back + 0.001], [t, inset, -d], [t, y, -d], [t, y, back]] : [[t, y, back], [t, y, -d], [t, inset, -d], [t, inset, back + 0.001]], [1, 0, 0], [[0, 0], [d, 0], [d, e], [0, e]], 4); quad(ny > 0 ? [[w - t, inset, -d], [w - t, inset, back + 0.001], [w - t, y, back], [w - t, y, -d]] : [[w - t, y, -d], [w - t, y, back], [w - t, inset, back + 0.001], [w - t, inset, -d]], [-1, 0, 0], [[d, 0], [0, 0], [0, e], [d, e]], 4); }
+    { quad(ny > 0 ? [[t, inset, back + 0.001], [t, inset, -d], [t, y, -d], [t, y, back]] : [[t, y, back], [t, y, -d], [t, inset, -d], [t, inset, back + 0.001]], [1, 0, 0], [[0, 0], [d, 0], [d, e], [0, e]], 4); quad(ny > 0 ? [[w - t, inset, -d], [w - t, inset, back + 0.001], [w - t, y, back], [w - t, y, -d]] : [[w - t, y, -d], [w - t, y, back], [w - t, inset, back + 0.001], [w - t, inset, -d]], [-1, 0, 0], [[d, 0], [0, 0], [0, e], [d, e]], 4); }
     const cap = Array.from({ length: cols }, (_, i) => [on(i, 0), on(i + 1, 0)]);
     for (const [a, b] of cap) turned([[a.x, y, a.z], [b.x, y, b.z], [Math.min(w - t, Math.max(t, b.x)), y, back - 0.001], [Math.min(w - t, Math.max(t, a.x)), y, back - 0.001]], [0, ny, 0], [[a.x, 0], [b.x, 0], [b.x, 0.002], [a.x, 0.002]], 4);
   }
@@ -260,10 +265,11 @@ export function stock(room, skip = 0) {
   // One lying on its board, its back to +z and its head to the left, on y = 0, about x = 0.
   const flat = (one, matrix, x, y, z, turn, over = false) => lay(one, moved(matrix, [x, y, z], [0, turn, 0]).multiply(new THREE.Matrix4().makeRotationZ(over ? -Math.PI / 2 : Math.PI / 2).setPosition(over ? -one.h / 2 : one.h / 2, over ? one.w : 0, one.deep / 2)), { fine: true });
   return {
-    shelf({ at, turn = 0, frame, long, tall, deep = 0.2, fine = false, heads = true, seed = null, ...how }) {
+    shelf({ at, turn = 0, frame, long, tall, deep = 0.2, fine = false, heads = true, seed = null, fits = null, ...how }) {
       const place = about(at, turn, frame);
       laid += 1;
-      const { row, left } = standing(books, long, tall, seed ?? ROOMS[room].from + skip * 7 + laid, how);
+      const some = fits ? { ...books, next: (does, tries) => books.next((b) => fits(b) && does(b), tries * 4) } : books;
+      const { row, left } = standing(some, long, tall, seed ?? ROOMS[room].from + skip * 7 + laid, how);
       row.forEach((put, i) => {
         const one = put.one.deep > deep - 0.012 ? { ...put.one, deep: deep - 0.012 } : put.one;
         const [before, after] = [row[i - 1], row[i + 1]];
@@ -271,7 +277,7 @@ export function stock(room, skip = 0) {
         const hides = 8 + 16 + (heads ? 0 : 4) + (beside(before) ? 1 : 0) + (beside(after) ? 2 : 0);
         const matrix = moved(place, [put.x, put.y, -one.front], [0, 0, put.angle]);
         if (put.pages) matrix.multiply(new THREE.Matrix4().makeRotationY(Math.PI).setPosition(one.w, 0, -one.deep));
-        lay(one, matrix, { fine, hides: put.pages ? 16 : put.angle ? (heads ? 8 : 12) : hides });
+        lay(one, matrix, { fine, hides: put.pages ? 16 : Math.abs(put.angle) > 1 ? 8 : put.angle ? (heads ? 24 : 28) : hides });
       });
       return left;
     },
@@ -308,8 +314,9 @@ export function stock(room, skip = 0) {
       return one;
     },
     // Whatever was set out, drawn: 'light' is done to each material; 'emissive' and 'glow' give the books back
-    // a little of their own colour where no lamp reaches.
-    done(parent, { light = (m) => m, emissive = '#FFC890', glow = 0.1, rough = 0.7, deep = null } = {}) {
+    // a little of their own colour where no lamp reaches. 'bent' [z, r] bends what was set out along a
+    // straight wall round a drum's, r its radius and (0, z) its middle.
+    done(parent, { light = (m) => m, emissive = '#FFC890', glow = 0.1, rough = 0.7, deep = null, bent = null } = {}) {
       const lit = (material) => (deep === null ? light(material) : light(material, { deep })) ?? material;
       const slots = set.length + opened.length;
       if (!slots) return null;
@@ -329,6 +336,10 @@ export function stock(room, skip = 0) {
         if (each.face) faceDown(out, slot, each); else lyingOpen(out, slot, each, group, lit, { emissive, glow });
       }
       for (let slot = 0; slot < slots; slot += 1) press.letter(slot);
+      if (bent) {
+        const [cz, r] = bent, { position: p, normal: n } = out;
+        for (let i = 0; i < p.length; i += 3) { const a = p[i] / r, away = r - p[i + 2], [c, s] = [Math.cos(a), Math.sin(a)], [nx, nz] = [n[i], n[i + 2]]; p[i] = away * s; p[i + 2] = cz - away * c; n[i] = nx * c - nz * s; n[i + 2] = nx * s + nz * c; }
+      }
       const { about: bkAbout, lines, cells } = press.sent();
       const shape = new THREE.BufferGeometry();
       for (const [name, size] of [['position', 3], ['normal', 3], ['bk', 4]]) shape.setAttribute(name, new THREE.Float32BufferAttribute(out[name], size));
@@ -390,7 +401,7 @@ function lyingOpen(out, slot, { one, matrix, wide, high, thick }, group, lit, { 
   }
   const shape = new THREE.BufferGeometry();
   for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) shape.setAttribute(name, new THREE.Float32BufferAttribute(page[name], size));
-  const map = printed(one.n, wide / high);
+  const map = printed(one.n, wide / high, wide);
   const leaf = new THREE.Mesh(shape, lit(new THREE.MeshStandardMaterial({ map, roughness: 0.88, emissive, emissiveMap: map, emissiveIntensity: glow })));
   leaf.name = 'tardis-book-pages';
   group.add(leaf);

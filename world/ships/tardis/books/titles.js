@@ -19,7 +19,7 @@ const pick = (from, u) => from[Math.floor(u * from.length)];
 // Whose numbers are whose: where each room's begin, how many it has, and what is read there.
 const EVERY = Object.keys(SUBJECTS);
 export const ROOMS = {
-  library: { from: 1, many: 52000, of: EVERY },
+  library: { from: 1, many: 40000, of: EVERY },
   desk: { from: 52101, many: 300, of: ['worlds', 'physick', 'time', 'history', 'verse', 'thought'] },
   hearth: { from: 52401, many: 200, of: ['novel', 'crime', 'verse', 'travel'] },
   zero: { from: 53001, many: 1200, of: ['novel', 'verse', 'crime', 'travel', 'children', 'lives', 'myth', 'nature', 'odd'] },
@@ -137,14 +137,14 @@ const PARTS = [
 ];
 
 // Which set a number belongs to: { first, count, long }, or none. A block of eight may hold a set of
-// three to eight; now and then a long one, sixteen to twenty-four, runs over three.
+// three to eight; now and then a long one, ten to eighteen, runs over three.
 export function setOf(n) {
   const room = ROOMS[roomOf(n)];
   const at = n - room.from;
   const big = Math.floor(at / 192);
-  if (room.many > 1000 && chance(big + room.from, 611) < 0.42) {
+  if (room.many > 1000 && chance(big + room.from, 611) < 0.24) {
     const start = 24 * (1 + Math.floor(chance(big + room.from, 612) * 6));
-    const count = 14 + Math.floor(chance(big + room.from, 613) * 11);
+    const count = 10 + Math.floor(chance(big + room.from, 613) * 9);
     const k = (at % 192) - start;
     if (k >= 0 && k < 24) return k < count ? { first: n - k, k, count, long: true } : null;
   }
@@ -160,7 +160,7 @@ export function setOf(n) {
 const HAND = new Map();
 for (const [name, hand] of Object.entries(BY_HAND)) {
   const { from, many } = ROOMS[name];
-  const every = name === 'library' ? (many * 0.68) / hand.length : 3;
+  const every = name === 'library' ? (many * 0.89) / hand.length : 3;
   hand.forEach((_, k) => {
     let n = from + Math.floor(k * every) + (name === 'library' ? 5 : 0);
     while (HAND.has(n) || setOf(n)) n += 1;

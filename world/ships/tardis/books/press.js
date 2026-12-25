@@ -232,7 +232,7 @@ export function tables(most) {
   const own = [];
   const made = { about: null, lines: null, cells: null };
   let next = 1, sentTo = 1;
-  const touched = new Set();
+  const touched = new Set(), up = new Set();
   // 'text' as cells, each telling the one or two letters over it and how far into them it begins.
   const run = (text, face, gap) => {
     const widths = WIDTHS[face];
@@ -296,6 +296,9 @@ export function tables(most) {
         made.about = table(about, ROW * TEXELS, rows, THREE.FloatType);
         made.lines = table(lines, ROW * LINES, rows, THREE.FloatType);
         made.cells = table(cells, 4096, cellRows, THREE.UnsignedByteType);
+        for (const each of Object.values(made)) each.onUpdate = () => { up.add(each); };
+      } else if (touched.size && up.size < 3) {
+        for (const each of Object.values(made)) each.needsUpdate = true;      // not sent up yet: all of it goes, at first sight
       } else if (touched.size) {
         for (const row of touched) {
           made.about.addUpdateRange(row * ROW * TEXELS * 4, ROW * TEXELS * 4);
