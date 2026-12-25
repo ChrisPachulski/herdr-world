@@ -17,6 +17,9 @@ import { others, logged, stone, STONES, platebox, eyepiece, sextant, astrolabe }
 import { wainscot, worldsWall } from './observatory-walls.js';
 import { stairChest, CHESTLAMP } from './observatory-chest.js';
 import { carpets } from './observatory-carpets.js';
+import { outlook } from './observatory-window.js';
+import { ribs, comet } from './observatory-cast.js';
+import { madeReady } from './observatory-ready.js';
 import { nest, deskwork, platerack, windowSeat, regulator, lofted, cushion, coathooks } from './observatory-night.js';
 import { moulded, run, drawer, held, starry as rayed } from './starcharts-parts.js';
 import { stock } from '../../books.js';
@@ -79,7 +82,7 @@ export function build(ctx) {
   cases(kit);
   stairChest(kit);
   carpets(kit);
-  const view = outlook(kit);
+  const pane = outlook(kit), { view } = pane;
   windowSeat(kit);
   desk(kit);
   stool(kit);
@@ -105,8 +108,13 @@ export function build(ctx) {
     if (one.isMesh && one.material === view) shine(one, { strong: 0.32, edge: 0.7, soft: 0, reach: 4, light: lit, normal: [inZ * out + inX * down, 0, inZ * down - inX * out], at: (put) => put.set(out * off, WINDOW.y, down * off).applyMatrix4(drum.matrixWorld) });
   });
 
+  const ready = madeReady(room, light, [[-1.7, -0.06, -0.03], [10.7, 9.4, -13.7]]);
+  let settled = false;
   return {
+    pane,
     idle(t, drive = {}) {
+      ready.tick();
+      if (!settled && ready.up) { settled = true; pane.settle(); }
       now.value = clock(t, drive);
       moonAt(now.value);
       dome.move(t, above.steer(t, drive));
@@ -118,6 +126,15 @@ export function build(ctx) {
     },
   };
 }
+
+// The window's hand answers a touch (corridors.js hands on what a room behind a door lists here).
+export const controls = [{
+  id: 'observatory-hand',
+  part: 'observatory-hand',
+  label: 'The window: another glass',
+  seconds: 0.9,
+  move: (p, held, state) => held?.pane?.touch(p, state),
+}];
 
 ///////////////
 // The passage, the porch and the drum's walls
@@ -435,7 +452,7 @@ function flight(kit) {
 // The dome
 ///////////////
 
-function roof({ drum, f, light, now, sky, swirl, plain }) {
+function roof({ drum, f, light, now, sky, swirl, plain, own }) {
   const group = new THREE.Group();
   group.name = 'observatory-dome';
   drum.add(group);
@@ -444,7 +461,7 @@ function roof({ drum, f, light, now, sky, swirl, plain }) {
   const at = (az, psi, r = DOME.r) => [r * Math.sin(psi) * Math.sin(az), DOME.y + r * Math.cos(psi), r * Math.sin(psi) * Math.cos(az)];
   // Its skin, painted, left out where the slit is.
   const paint = std('#FFFFFF', { rough: 0.55, metal: 0.1, flat: false });
-  paint.map = paint.bumpMap = canvasTex(1536, 1536, (pen, w) => painted(pen, w));
+  paint.map = paint.bumpMap = canvasTex(1280, 1280, (pen, w) => painted(pen, w));
   paint.bumpScale = 0.8;
   paint.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n{ vec3 q = vInRoom - CROWN; float c = cos(domeTurn), s = sin(domeTurn); q.xz = vec2(c * q.x - s * q.z, s * q.x + c * q.z); if (abs(q.x) < ' + SLIT.half.toFixed(3) + ' && q.z < ' + SLIT.over.toFixed(3) + ' && q.y > ' + (SLIT.low - DOME.y).toFixed(3) + ') discard; }');
@@ -465,28 +482,16 @@ function roof({ drum, f, light, now, sky, swirl, plain }) {
   skin.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   skin.setIndex(index);
   pile.put(paint, skin);
-  // Ribs of brass up to the slit's rails, tied by three rings.
+  // Ribs of brass up to the slit's rails, tied by three rings (observatory-cast.js).
   const station = (az, psi) => ({ at: at(az, psi), side: [Math.cos(az), 0, -Math.sin(az)], out: [-Math.sin(psi) * Math.sin(az), -Math.cos(psi), -Math.sin(psi) * Math.cos(az)] });
   const open = ({ at: p }) => Math.abs(p[0]) < SLIT.half + 0.03 && p[2] < SLIT.over + 0.03;
-  const rib = [[-0.055, 0], [-0.026, 0.09], [0.026, 0.09], [0.055, 0]].reverse();
-  const studs = [];
-  for (let k = 0; k < 16; k += 1) {
-    const az = ((k + 0.5) / 16) * TAU, stations = [];
-    for (let j = 0; j <= 60; j += 1) {
-      const st = station(az, edge * (1 - j / 60));
-      if (open(st) || j > 57) break;
-      if (j % 9 === 0 || open(station(az, edge * (1 - (j + 1) / 60))) || j === 57) stations.push(st);
-      if (j === 12 || j === 27) studs.push(st);
-    }
-    if (stations.length > 1) pile.put(f.brass, swept(stations, rib, false));
-  }
+  const stars = ribs({ pile, f, light, plain, station, open, edge });
   const flat = [[-0.035, 0], [-0.02, 0.042], [0.02, 0.042], [0.035, 0]];
   for (const [psi, n] of [[0.8, 32], [0.55, 23], [0.31, 15]]) {
     const q = edge * psi, from = Math.asin(Math.min(0.99, (SLIT.half + 0.03) / (DOME.r * Math.sin(q)))), run = [];
     for (let k = 0; k <= n; k += 1) { const az = Math.PI + from + (k / n) * (TAU - 2 * from), st = station(az, q); run.push({ at: st.at, side: [Math.cos(q) * Math.sin(az), -Math.sin(q), Math.cos(q) * Math.cos(az)], out: st.out }); }
     pile.put(f.bronze, swept(run, flat, false));
   }
-  for (const st of studs) pile.put(f.brass, lathe([[0.05, 0], [0, 0.034]], 8), st.at.map((v, i) => v + st.out[i] * 0.088), aimed(st.out, [0, 0.3, 1]));
   // The greatest of the painted stars stand out of the paint in gilt, each over its own.
   if (!plain) for (let k = 0; k < 760; k += 1) {
     const s = 1.5 + 5 * hash(k * 8.7) ** 5; if (s < 3.5) continue;
@@ -542,6 +547,7 @@ function roof({ drum, f, light, now, sky, swirl, plain }) {
     group,
     move(t, steered) {
       const turn = FACING + 0.03 * Math.sin(t * 0.045) + steered;
+      stars.color.setScalar(0.94 + 0.06 * Math.sin(t * 1.3) + 0.03 * Math.sin(t * 3.7));
       group.rotation.y = turn;
       light.turn.value = turn;
     },
@@ -673,7 +679,7 @@ function telescope(kit) {
   for (const y of [-1.75, T - 0.63]) for (let k = 0; k < 10; k += 1) { const a = (k / 10) * TAU, r = y > 2 ? 0.279 : y < -1 ? 0.211 : 0.215; tube.put(f.worn, lathe([[0.013, 0], [0.012, 0.005], [0.006, 0.008], [0, 0.008]], 12, { fine: true }), [Math.sin(a) * r, y, Math.cos(a) * r], aimed([Math.sin(a), 0, Math.cos(a)], [0, 1, 0])); }
   // Old High script engraved round the barrel, and the lens itself, blue and violet with its bloom.
   const words = light(std('#FFFFFF', { rough: 0.3, metal: 0.8, flat: false }));
-  words.map = canvasTex(1536, 96, script);
+  words.map = canvasTex(1024, 96, script);
   tube.put(words, new THREE.CylinderGeometry(0.2065, 0.2045, 0.19, 32, 1, true), [0, 0.58, 0]);
   const objective = light(std('#10163E', { rough: 0.04, flat: false, emissive: '#1B1A5A', ei: 0.5 }));
   tube.put(objective, lathe([[0.248, T - 0.42], [0.17, T - 0.385], [0.08, T - 0.365], [0, T - 0.36]], 20, { fine: true }));
@@ -908,21 +914,6 @@ function curio(place, f, k) {
 // What stands about the floor
 ///////////////
 
-// The round window under the gallery, deep in a graduated ring of brass, on the ringed planet.
-function outlook({ wall, f, now, sky, scale, plain }) {
-  const { a, y, r } = WINDOW, p = wall.on([X(a), y, 0]);
-  const turn = (180 - a) * RAD, c = Math.cos(turn).toFixed(5), s = Math.sin(turn).toFixed(5);
-  const view = new THREE.ShaderMaterial({
-    uniforms: sky.uniforms, vertexShader: sky.vertexShader, toneMapped: false,
-    fragmentShader: 'uniform mat4 toRoom; uniform float now; varying vec3 vInRoom;\n' + HEAVEN + '\nvec3 brought(vec3 v) { return vec3(' + c + ' * v.x + ' + s + ' * v.z, v.y, ' + c + ' * v.z - ' + s + ' * v.x); }\nvoid main() {\n  vec3 mid = vec3(' + DRUM.x.toFixed(2) + ', 0.0, ' + (-DRUM.d).toFixed(2) + ');\n  vec3 eye = (toRoom * vec4(cameraPosition, 1.0)).xyz;\n  vec3 k = heaven(mid + brought(eye - mid), brought(normalize(vInRoom - eye)), now, ' + (plain ? '1.0' : '2.0') + ') * 1.15;\n  gl_FragColor = vec4(k / (1.0 + max(k - 0.8, 0.0) * 0.6), 1.0);\n  #include <colorspace_fragment>\n}',
-  });
-  p.put(view, dial(0, r + 0.02, 48, 2), [0, 0, 0.09]);
-  p.put(f.brass, lathe([[r + 0.29, 0.02], [r + 0.27, 0.12], [r + 0.21, 0.17], [r + 0.19, 0.155], [r + 0.045, 0.155], [r + 0.03, 0.18], [r, 0.16], [r, 0.085]], 64, { fine: true }).rotateX(Math.PI / 2));
-  p.put(scale(['O', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'], 30), dial(r + 0.05, r + 0.185, 64), [0, 0, 0.157]);
-  for (let k = 0; k < 8; k += 1) { const b = ((k + 0.5) / 8) * TAU; p.put(f.worn, lathe([[0.045, 0.14], [0.04, 0.19], [0, 0.205]], 9), [Math.sin(b) * (r + 0.24), Math.cos(b) * (r + 0.24), 0], [Math.PI / 2, 0, 0]); }
-  return view;
-}
-
 // The writing desk in the bay on the right, following the wall, and a night's work lying on it.
 function desk(kit) {
   const { wall, drum, soft, f, light, glow } = kit;
@@ -1082,14 +1073,15 @@ function instruments(kit) {
   c.put(f.worn, bar([0, 1.555, 0.02], [0, 1.555, 0.215], 0.007, 6));         // the cock it hangs from, behind the dial
   q.put(f.brass, lathe([[0, -0.022], [0.06, -0.018], [0.088, 0], [0.06, 0.018], [0, 0.022]], 24, { fine: true }), [0, -0.64, 0], [Math.PI / 2, 0, 0]);
   q.done();
-  [[-131, 3.05, 0.6, 0.9, 3], [-142, 3.7, 0.5, 0.74, 1]].forEach(([b, y, w, h, k]) => framed(kit, b, y, w, h, k));
+  framed(kit, -108.4, 3.72, 0.5, 0.75, 3);
+  comet(kit);
   quadrant(kit);
   coathooks(kit, -111.5);
   astrolabe(wall.on([X(-119.5), 3.62, 0]), kit, 0.5);
   chartrack(kit);
   suns(drum, on(R - 0.052, -99, 1.06), (-99 + 180) * RAD, kit.now);
   // The plates, stood before their lamp.
-  platerack(kit, canvasTex(1152, 768, (pen, w) => { pen.save(); pen.scale(w / 576, w / 576); exposed(pen, 576, 384); pen.restore(); }));
+  platerack(kit, canvasTex(864, 576, (pen, w) => { pen.save(); pen.scale(w / 576, w / 576); exposed(pen, 576, 384); pen.restore(); }));
   return (t) => {
     swing.rotation.z = 0.075 * Math.sin(t * Math.PI);
     short.rotation.z = -t * 0.0006 - 1.2;
