@@ -105,11 +105,13 @@ function flit(f, own, step) {
   keep('at:' + f.id, own.station);
   if (f.held) f.drop();
   own.moving = true;
+  own.group.visible = false;                        // gone from here, until it is there
 }
 function arrive(f, own) {
   const next = PLACES[f.id].stations[own.station];
   const there = [...f.all.by.values()].find((other) => other !== f && other.spec.room === next.room)?.room;
   own.moving = false;
+  own.group.visible = true;
   if (!there) return;
   f.spec.place = next.place;
   f.spec.room = next.room;
@@ -213,7 +215,7 @@ export function lay(spec) {
       o.made.click(part ?? undefined, o.ctx);
       ready(f, o, false);
     },
-    taken: (f) => f.say('up'),
+    taken: (f) => (own(f).moving ? f.drop() : f.say('up')),   // one just leaving is not to be caught
     left: (f) => f.say('down'),
     every(f, dt) {
       const o = own(f);
