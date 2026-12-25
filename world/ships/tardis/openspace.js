@@ -7,11 +7,13 @@
 import { THREE } from '../../../storyboard/rig.js';
 
 // Which way up space hangs over the ship's rooms, the same in all of them. They are nowhere in
-// particular, so it is ours to say: the world the ship is by culminates toward `over` ([x, z]) with
-// its upper edge `top` radians up, and the axis everything wheels on leans `roll` off the level, so
-// that it rises on one side, crosses the sky before whoever looks that way, half way up it, and sets
-// on the other; and the sun, the moons and the other worlds go the same way.
-export const HUNG = { over: [1, -0.1], top: 1.03, roll: -1.45 };
+// particular, so it is ours to say. When the giant is highest over the hangar it stands toward `over`
+// ([x, z]), its upper edge `top` radians up, and the axis everything wheels on leans `roll` off the
+// level, so that it rises on one side, passes high over the rooms and sets on the other; and the sun, the
+// moons and the other worlds go the same way, so there is something to see whichever way one looks. A world
+// so near that it fills much of the sky, as from an orbit, has its edge only `limb` up: its curve
+// stands behind the walls and space over it.
+export const HUNG = { over: [1, -0.1], top: 1.03, limb: 0.66, roll: -0.7 };
 
 // Open `mesh` on space: at every pixel it covers it shows the space round the hangar or, out in a
 // system, that system, live, as the owner's eye would see it there, with neither the hall nor the
