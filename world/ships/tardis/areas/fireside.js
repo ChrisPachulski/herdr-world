@@ -12,6 +12,7 @@ import { turned, plank, fielded, dice } from './library.js';
 import { materials, heightsOf, hearthLit, layFire, flicker } from './hearthfire.js';
 import { mantelpiece } from './mantel.js';
 import { stock } from '../books.js';
+export { woolly, roundPile, roundCarpet, roundFringe, roundShade, endFringe, flatPile, cord, cordWool, ringPath, squarePath } from './carpets.js';   // the same wool for any room's light, and round carpets
 
 const Z1 = LIBRARY.at[1] + LIBRARY.half[1];         // the north wall, which the fire stands in
 const TOP = LIBRARY.deck - 0.16 - LEVEL;            // the chimney breast's top, under the gallery
