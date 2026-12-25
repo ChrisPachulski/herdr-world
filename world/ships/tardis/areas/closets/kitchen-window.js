@@ -12,7 +12,7 @@ const BARS = [4.72, 5.9];                              // the transoms
 const BAY = 0.95;                                      // from one mullion to the next
 const EYE = 4.7;                                       // the height the valley is painted from
 const AZ = 1.32, MID = -0.06, KEEN = 0.105, WIDE = 2.95;   // how the valley is laid on its picture: to either side, and up and down, keenest about the skyline
-const COTTAGE = [-9.5, 33, 0.35];
+const COTTAGE = [-6.2, 33, 0.35];
 
 ///////////////
 // The rain on the glass
@@ -127,7 +127,8 @@ export function rainfall({ half, y0, crown, most }) {
     const stroke = (ax, ay, bx, by, ra, rb, wet, kind) => { if (n >= room) return; const i = n * 4; from[i] = ax; from[i + 1] = ay; from[i + 2] = bx; from[i + 3] = by; how[i] = ra; how[i + 1] = rb; how[i + 2] = wet; how[i + 3] = kind; n += 1; };
     for (const p of paths) for (let k = 1; k < p.points.length; k += 1) {
       const a = p.points[k - 1], b = p.points[k], wa = 1 - (now - a.at) / p.life, wb = 1 - (now - b.at) / p.life;
-      stroke(a.x, a.y, b.x, b.y, a.r * 0.78 * (0.3 + 0.7 * Math.sqrt(Math.max(0, wa))), b.r * 0.78 * (0.3 + 0.7 * Math.sqrt(wb)), (Math.max(0, wa) + wb) / 2, -1);
+      const slim = (q, w, i) => q.r * 0.74 * (0.3 + 0.7 * Math.sqrt(Math.max(0, w))) * Math.min(1, 0.25 + i * 0.16) * (0.62 + 0.55 * wave(q.y * 74 + q.x * 31));
+      stroke(a.x, a.y, b.x, b.y, slim(a, wa, k - 1), slim(b, wb, k), (Math.max(0, wa) + wb) / 2, -1);
     }
     for (const b of beads) if (b.r > 0.0004) { const sag = Math.max(0, b.r - 0.003) * 0.55; stroke(b.x, b.y + sag, b.x, b.y - sag * 0.4, b.r * 0.88, b.r, 0, b.seed); }
     for (const d of running) { const long = d.r * (0.5 + Math.min(1.7, d.v * 13)); stroke(d.x - (d.lean ?? 0) * long * 0.6, d.y + long, d.x, d.y, d.r * 0.62, d.r, 0, d.seed % 1); }
@@ -180,9 +181,9 @@ uniform sampler2D trees;
 varying vec2 vUv;
 const vec3 HOUSE = vec3(${f(COTTAGE[0])}, -2.88, ${f(COTTAGE[1])});
 float lane(float z) {
-  float x = mix(0.9, 4.4, smoothstep(8.0, 20.0, z));
-  x = mix(x, -1.6, smoothstep(19.0, 37.0, z));
-  x = mix(x, 8.0, smoothstep(40.0, 78.0, z));
+  float x = mix(0.9, 5.4, smoothstep(8.0, 21.0, z));
+  x = mix(x, 3.4, smoothstep(24.0, 40.0, z));
+  x = mix(x, 9.0, smoothstep(40.0, 78.0, z));
   x = mix(x, -7.0, smoothstep(78.0, 112.0, z));
   return mix(x, 16.0, smoothstep(112.0, 168.0, z));
 }
@@ -203,7 +204,7 @@ float ground(vec2 p) {
 float woods(vec2 p) { return smoothstep(0.56, 0.66, noise(p * 0.021 + 4.3)) * smoothstep(85.0, 130.0, p.y) * smoothstep(5.0, 12.0, abs(p.x - lane(p.y))); }
 vec3 indoors(vec3 p) { vec3 q = p - HOUSE; float c = cos(${f(COTTAGE[2])}), s = sin(${f(COTTAGE[2])}); return vec3(c * q.x - s * q.z, q.y, s * q.x + c * q.z); }
 // How far from the wall round the cottage's garden, a gap left in it before the door.
-float garden(vec3 q) { return max(abs(max(abs(q.x - 0.4) - 9.0, abs(q.z + 1.6) - 6.4)), 1.35 - length(q.xz - vec2(-0.4, -8.0))); }
+float garden(vec3 q) { return max(abs(max(abs(q.x - 0.4) - 7.8, abs(q.z + 1.6) - 6.4)), 1.35 - length(q.xz - vec2(-0.4, -8.0))); }
 float land(vec2 p) {
   float y = ground(p), way = abs(p.x - lane(p.y));
   y += 5.0 * woods(p) * (0.45 + 0.55 * noise(p * 0.42)) * (0.8 + 0.4 * noise(p * 1.3));
@@ -231,7 +232,6 @@ vec3 house(vec3 q) {
   for (int k = 0; k < 2; k++) stack = min(stack, max(length(q.xz - vec2(-4.33 + 0.36 * float(k), 0.0)) - 0.12, abs(q.y - 6.35) - 0.22));
   return vec3(walls, roof, stack);
 }
-float near3(vec3 q) { vec3 h = house(q); return min(h.x, min(h.y, h.z)); }
 // A lit window of a by b about c on the front: how bright, with its bars and its curtains.
 float pane(vec2 q, vec2 c, vec2 b) {
   vec2 e = (q - c) / b;
@@ -254,35 +254,42 @@ void main() {
   for (float k = 0.0; k < 2.0; k++) {
     float line = mix(0.158, 0.118, k) + mix(0.075, 0.055, k) * (cloudy(vec2(az * mix(2.3, 3.4, k) + 3.0 + 9.0 * k, 2.0 + k)) - 0.5) + 0.006 * noise(vec2(az * 60.0, k));
     float in1 = smoothstep(0.0012, -0.0012, el - line), steep = cloudy(vec2(az * 26.0 + (line - el) * 30.0, (line - el) * 24.0 + k));
-    seen = mix(seen, mix(air * mix(0.80, 0.62, k) + vec3(0.02, 0.03, 0.045) * (steep - 0.5), air, smoothstep(0.02, 0.11, line - el) * 0.55), in1);
+    seen = mix(seen, mix(air * mix(0.80, 0.62, k) + vec3(0.02, 0.03, 0.045) * (steep - 0.5), air, smoothstep(0.02, 0.11, line - el) * 0.55), k < 0.5 ? smoothstep(0.022, 0.014, el - line) : in1);   // the farthest one's colour runs on over its edge, so none of the sky's shows round it
     far = max(far, in1 * 1800.0);
   }
+  // Out over the ground until it is met, and then back and forth across it, closer each time.
   bool hit = false;
-  float step1 = 0.0;
-  if (el < 0.2) for (int k = 0; k < 190; k++) {
+  float over1 = t, under1 = t;
+  if (el < 0.2) for (int k = 0; k < 200; k++) {
     vec3 p = o + d * t;
     float over = p.y - land(p.xz);
-    if (over < 0.0) { hit = true; break; }
-    step1 = max(0.03 + t * 0.0022, over * 0.42);
-    t += step1;
-    if (t > 640.0) break;
+    if (hit) {
+      if (over < 0.0) under1 = t; else over1 = t;
+      t = 0.5 * (over1 + under1);
+      if (under1 - over1 < 0.0002 * t) break;
+    } else if (over < 0.0) {
+      hit = true;
+      under1 = t;
+      t = 0.5 * (over1 + under1);
+    } else {
+      over1 = t;
+      t += max(0.03 + t * 0.0022, over * 0.42);
+      if (t > 640.0) break;
+    }
   }
-  if (hit) {
-    float a = t - step1, b = t;
-    for (int k = 0; k < 7; k++) { float m = (a + b) * 0.5; vec3 p = o + d * m; if (p.y < land(p.xz)) b = m; else a = m; }
-    t = b;
-  } else t = 1e4;
+  t = hit ? under1 : 1e4;
   // The cottage, traced for itself where the look passes near it.
   vec3 q0 = indoors(o), qd = indoors(o + d) - q0;
   float along = dot(vec3(0.5, 2.8, 0.0) - q0, qd), miss = length(q0 + qd * along - vec3(0.5, 2.8, 0.0));
   bool home = false;
   float s = along - 8.0;
-  if (miss < 7.6 && d.z > 0.0) for (int k = 0; k < 90; k++) { float r = near3(q0 + qd * s); if (r < 0.004) { home = s < t; break; } s += r * 0.85; if (s > along + 8.0) break; }
+  if (miss < 7.6 && d.z > 0.0) for (int k = 0; k < 90; k++) { vec3 w = house(q0 + qd * s); float r = min(w.x, min(w.y, w.z)); if (r < 0.004) { home = s < t; break; } s += r * 0.85; if (s > along + 8.0) break; }
   vec3 warm = vec3(1.0, 0.50, 0.17);
   if (home) {
     vec3 q = q0 + qd * s, w = house(q);
-    vec2 e = vec2(0.012, 0.0);
-    vec3 n = normalize(vec3(near3(q + e.xyy) - near3(q - e.xyy), near3(q + e.yxy) - near3(q - e.yxy), near3(q + e.yyx) - near3(q - e.yyx)));
+    vec3 n = vec3(0.0);
+    for (int k = 0; k < 4; k++) { vec3 e = k == 0 ? vec3(1.0, -1.0, -1.0) : k == 1 ? vec3(-1.0, -1.0, 1.0) : k == 2 ? vec3(-1.0, 1.0, -1.0) : vec3(1.0); vec3 h = house(q + e * 0.008); n += e * min(h.x, min(h.y, h.z)); }
+    n = normalize(n);
     vec3 moon = indoors(MOONWAY + HOUSE), body;
     float wet = 0.0;
     if (w.y <= min(w.x, w.z)) {                        // slates, in courses, moss at their feet
@@ -312,8 +319,10 @@ void main() {
     t = s;
   } else if (hit) {
     vec3 p = o + d * t;
-    float e = 0.02 + t * 0.0016, y = land(p.xz);
-    vec3 n = normalize(vec3(y - land(p.xz + vec2(e, 0.0)), e, y - land(p.xz + vec2(0.0, e))));
+    float e = 0.02 + t * 0.0016;
+    vec3 y = vec3(0.0);
+    for (int k = 0; k < 3; k++) { float h = land(p.xz + (k == 1 ? vec2(e, 0.0) : k == 2 ? vec2(0.0, e) : vec2(0.0))); y += k == 0 ? vec3(h, 0.0, 0.0) : k == 1 ? vec3(0.0, h, 0.0) : vec3(0.0, 0.0, h); }
+    vec3 n = normalize(vec3(y.x - y.y, e, y.x - y.z));
     vec3 plot = field(p.xz);
     float kind = grain(plot.yz + 3.0), fine = exp(-t * 0.02), way = abs(p.x - lane(p.z)), track = smoothstep(1.75, 1.25, way + 0.35 * (noise(p.xz * 1.3) - 0.5));
     vec3 body = kind < 0.35 ? vec3(0.070, 0.088, 0.054) : kind < 0.7 ? vec3(0.105, 0.110, 0.066) : vec3(0.130, 0.112, 0.076);
@@ -322,12 +331,12 @@ void main() {
     float wall = smoothstep(0.8, 0.45, plot.x) * smoothstep(15.0, 20.0, p.z) * smoothstep(2.4, 3.2, way);
     body = mix(body, vec3(0.088, 0.098, 0.098) * (0.6 + 0.8 * noise(p.xz * 3.0)), wall);
     vec3 home1 = indoors(p);
-    body = mix(body, vec3(0.125, 0.130, 0.126) * (0.55 + 0.9 * noise(p.xz * 4.0)), smoothstep(0.50, 0.30, garden(home1)));
+    body = mix(body, vec3(0.120, 0.126, 0.124) * (0.35 + 0.9 * noise(p.xz * 5.0)) * (0.55 + 0.6 * smoothstep(0.25, 0.6, noise(vec2((p.x + p.z) * 2.3, p.y * 6.5)))), smoothstep(0.50, 0.30, garden(home1)));
     body = mix(body, vec3(0.160, 0.155, 0.145) * (0.6 + 0.6 * noise(p.xz * 3.3)), smoothstep(0.62, 0.45, abs(home1.x + 0.4 + 0.2 * sin(home1.z))) * step(-8.6, home1.z) * step(home1.z, -3.0));
     body = mix(body, vec3(0.030, 0.042, 0.040) * (0.5 + noise(p.xz * 1.1)), woods(p.xz));
     body = mix(body, vec3(0.115, 0.098, 0.082) * (0.7 + 0.5 * noise(p.xz * 2.4)), track);
     // Water lies in the ruts and has the sky in it.
-    float rut = smoothstep(0.34, 0.12, abs(way - 0.72)), pool = track * smoothstep(0.50, 0.60, noise(p.xz * vec2(1.25, 0.8) + 5.0) + 0.10 * rut) * 0.85;
+    float rut = smoothstep(0.34, 0.12, abs(way - 0.72)), pool = track * smoothstep(0.55, 0.66, noise(p.xz * vec2(1.9, 1.1) + 5.0) * 0.75 + 0.25 * noise(p.xz * 5.3) + 0.10 * rut) * mix(0.45, 0.85, smoothstep(9.0, 24.0, t));
     float beck = 0.7 * smoothstep(0.8, 0.4, abs(p.z - 63.0 - 6.0 * sin(p.x * 0.03) - 1.4 * sin(p.x * 0.31)));
     pool = max(pool, beck);
     n = normalize(mix(n, vec3(0.0, 1.0, 0.0), pool));
@@ -337,6 +346,7 @@ void main() {
     seen = mix(seen, haze(back) * (0.46 + 0.9 * pow(max(dot(back, MOONWAY), 0.0), 7.0)), pool * (0.45 + 0.5 * pow(1.0 - max(dot(-d, n), 0.0), 3.0)));
     vec3 q = indoors(p);
     float g = glow(q);
+    g *= clamp(dot(n, normalize(HOUSE + vec3(0.0, 2.6, 0.0) - p)) * 1.9 + 0.12, 0.0, 1.0);
     seen += warm * g * (body * 5.5 + 0.10 * pool + 0.03);
     if (woods(p.xz) < 0.1) seen *= 1.0 - 0.45 * exp(-max(0.0, max(abs(q.x - 0.5) - 5.0, abs(q.z) - 2.4)) * 1.6);
   }
@@ -344,7 +354,7 @@ void main() {
   float reach = min(t, 1e4);
   float seenAt = reach;
   for (int k = 0; k < 17; k++) {
-    vec4 w = k == 0 ? vec4(-62., 150., 13., 1.) : k == 1 ? vec4(31., 140., 12., 2.) : k == 2 ? vec4(52., 128., 14., 3.) : k == 3 ? vec4(-34., 118., 12., 0.) : k == 4 ? vec4(14., 104., 11., 1.) : k == 5 ? vec4(-48., 92., 13., 2.) : k == 6 ? vec4(38., 86., 12., 0.) : k == 7 ? vec4(1.5, 80., 10., 3.) : k == 8 ? vec4(-27., 70., 13., 3.) : k == 9 ? vec4(22., 66., 11., 1.) : k == 10 ? vec4(-17.5, 42., 14., 0.) : k == 11 ? vec4(-4.0, 43., 11.5, 2.) : k == 12 ? vec4(47., 50., 13., 1.) : k == 13 ? vec4(-46., 44., 13., 3.) : k == 14 ? vec4(12., 38., 10., 2.) : k == 15 ? vec4(-27., 30., 11., 1.) : vec4(26., 27., 12., 0.);
+    vec4 w = k == 0 ? vec4(-62., 150., 13., 1.) : k == 1 ? vec4(31., 140., 12., 2.) : k == 2 ? vec4(52., 128., 14., 3.) : k == 3 ? vec4(-34., 118., 12., 0.) : k == 4 ? vec4(14., 104., 11., 1.) : k == 5 ? vec4(-48., 92., 13., 2.) : k == 6 ? vec4(38., 86., 12., 0.) : k == 7 ? vec4(1.5, 80., 10., 3.) : k == 8 ? vec4(-27., 70., 13., 3.) : k == 9 ? vec4(22., 66., 11., 1.) : k == 10 ? vec4(-14.2, 42., 14., 0.) : k == 11 ? vec4(-0.7, 43., 11.5, 2.) : k == 12 ? vec4(47., 50., 13., 1.) : k == 13 ? vec4(-46., 44., 13., 3.) : k == 14 ? vec4(12., 38., 10., 2.) : k == 15 ? vec4(-27., 30., 11., 1.) : vec4(26., 27., 12., 0.);
     if (d.z < 0.05) break;
     float at = w.y / d.z;
     if (at > reach) continue;
@@ -359,7 +369,7 @@ void main() {
   }
   // A few sheep, in the lee of the wall.
   for (int k = 0; k < 6; k++) {
-    vec2 w = k == 0 ? vec2(6.4, 30.0) : k == 1 ? vec2(8.3, 31.6) : k == 2 ? vec2(9.6, 29.4) : k == 3 ? vec2(14.5, 34.0) : k == 4 ? vec2(-19.0, 24.0) : vec2(-21.2, 25.4);
+    vec2 w = k == 0 ? vec2(8.4, 27.0) : k == 1 ? vec2(10.3, 28.6) : k == 2 ? vec2(11.6, 26.4) : k == 3 ? vec2(14.5, 34.0) : k == 4 ? vec2(-19.0, 24.0) : vec2(-21.2, 25.4);
     float turn = float(k) * 1.9, y = ground(w);
     for (int j = 0; j < 2; j++) {
       vec3 size = j == 0 ? vec3(0.62, 0.36, 0.32) : vec3(0.20, 0.13, 0.12), c = vec3(w.x, y + (j == 0 ? 0.66 : 0.62), w.y) + (j == 0 ? vec3(0.0) : vec3(0.72 * cos(turn), -0.12, -0.25 * abs(sin(turn))));
@@ -425,7 +435,7 @@ void main() {
   float posts = min(bar(p, vec2(-0.82, foot - 0.3), vec2(-0.80, foot + 1.5), 0.095), bar(p, vec2(2.60, foot - 0.3), vec2(2.63, foot + 1.46), 0.10));
   wood = min(wood, posts);
   float in1 = smoothstep(0.008, -0.008, wood);
-  seen = mix(seen, vec3(0.095, 0.115, 0.135) * (0.55 + 0.5 * noise(p * vec2(4.0, 38.0))) * (0.6 + 1.0 * smoothstep(-0.04, 0.0, wood)), in1);
+  seen = mix(seen, vec3(0.034, 0.042, 0.052) * (0.55 + 0.7 * noise(p * vec2(4.0, 38.0))) * (0.8 + 2.4 * smoothstep(-0.022, -0.004, wood) * smoothstep(0.0, 0.03, noise(p * 3.0) - 0.3)), in1);
   solid = max(solid, in1);
   // Grass along its foot, blade by blade, and the bank it stands on.
   for (float k = 0.0; k < 3.0; k++) {
@@ -497,7 +507,7 @@ vec3 outdoors(vec2 p, vec2 slope) {
   float level = p.y + d.y * away, lying = smoothstep(1.5, -4.5, level) * smoothstep(26.0, 60.0, away) * smoothstep(260.0, 90.0, away) * solid;
   seen = mix(seen, air * 0.95, 0.72 * lying * smoothstep(0.36, 0.74, noise(vec2((p.x + d.x * away) * 0.045 - time * 0.035, away * 0.07)) * 0.6 + 0.4 * noise(vec2((p.x + d.x * away) * 0.14 - time * 0.07, level * 0.6))));
   // Smoke from the kitchen chimney, leaning off down the wind.
-  vec2 s = p + slope * 34.4 - vec2(-13.5, 3.62);
+  vec2 s = p + slope * 34.4 - vec2(-10.2, 3.62);
   if (s.y > -0.2 && s.y < 9.0) {
     float drift = 0.10 * s.y * s.y + 0.5 * s.y + 0.55 * (noise(vec2(s.y * 0.7 - time * 0.7, 2.0)) - 0.5) * (0.3 + s.y), wide = 0.22 + 0.24 * s.y;
     float body = exp(-pow((s.x - drift) / wide, 2.0)) * smoothstep(9.0, 2.0, s.y) * smoothstep(-0.2, 0.15, s.y) * (0.35 + 1.0 * noise(vec2(s.x * 1.1 - drift, s.y * 1.0 - time * 0.9)));
@@ -605,7 +615,7 @@ void main() {
   if (mirror.z > 0.02) {
     vec3 fire = ${lamps[0]}, wheel = ${lamps[1]};
     vec2 h = (here + mirror * ((fire.z - here.z) / mirror.z) - fire).xy + vec2(0.0, 0.06), b = abs(h) - vec2(0.13, 0.17);
-    seen += lampA * vec3(1.0, 0.62, 0.42) * hold * (0.34 * smoothstep(0.07, -0.05, max(b.x, b.y)) * (0.55 + 0.9 * noise(vec2(h.x * 14.0, h.y * 8.0 - time * 2.6))) + 0.035 * exp(-dot(h, h) * 5.0));
+    seen += lampA * vec3(1.0, 0.62, 0.42) * hold * (0.13 * smoothstep(0.08, -0.12, length(max(b + 0.08, 0.0)) - 0.08) * smoothstep(0.25, 0.75, noise(vec2(h.x * 13.0, h.y * 7.0 - time * 2.6)) + 0.35 - h.y * 2.0) + 0.022 * exp(-dot(h, h) * 7.0));
     h = (here + mirror * ((wheel.z - here.z) / mirror.z) - wheel).xy;
     for (int k = 0; k < 6; k++) { float a = float(k) * 1.0472 + 0.3; vec2 l = (h - vec2(0.62 * cos(a), 0.05 * sin(a))) * vec2(1.6, 1.0); seen += lampB * hold * (0.8 * smoothstep(0.052, 0.018, length(l)) + 0.03 * exp(-dot(l, l) * 60.0)); }
   }
@@ -639,6 +649,7 @@ export function glazing({ PANE, crown, own, lamps, tints, plain }) {
   }));
   mesh.position.set(mid, 0, z);
   mesh.name = 'boot window';
+  mesh.frustumCulled = false;                           // until its pictures are painted it is asked for wherever one looks, so they are ready before one is at the glass
   // What paints the pictures: a sheet drawn a part at a time, and the drops, the higher standing where two meet.
   const eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), flat = new THREE.PlaneGeometry(2, 2);
   const sheet = (fragmentShader, uniforms) => { const m = new THREE.Mesh(flat, new THREE.ShaderMaterial({ uniforms: { part: { value: new THREE.Vector4(0, 0, 1, 1) }, ...uniforms }, vertexShader: PASS, fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false })); m.frustumCulled = false; const scene = new THREE.Scene(); scene.add(m); return { scene, part: m.material.uniforms.part.value }; };
@@ -691,7 +702,7 @@ export function glazing({ PANE, crown, own, lamps, tints, plain }) {
       to.texture.generateMipmaps = tile === parts - 1;
       paint(by, scene, to, tile === 0);
       tile += 1;
-      if (tile === parts) { tile = 0; jobs.shift(); }
+      if (tile === parts) { tile = 0; jobs.shift(); mesh.frustumCulled = !jobs.length; }
     } else mesh.material.uniforms.ready.value = Math.min(1, mesh.material.uniforms.ready.value + dt * 2.5);
     rain.step(dt);
     strokes.instanceCount = rain.write(from.array, how.array);
@@ -751,70 +762,188 @@ vec3 pressed(vec3 n, float h) {                        // a face's normal once h
   return normalize(abs(k) * n - sign(k) * (dFdx(h) * u + dFdy(h) * v));
 }
 `;
+// Oak and rubble made as they are drawn, so no knot and no stone comes twice. "g" runs in metres, y along the grain.
+const SURFACE = `
+float oakGrain(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float oakNoise(vec2 p) { vec2 i = floor(p), u = fract(p); u = u * u * (3.0 - 2.0 * u); return mix(mix(oakGrain(i), oakGrain(i + vec2(1, 0)), u.x), mix(oakGrain(i + vec2(0, 1)), oakGrain(i + vec2(1, 1)), u.x), u.y); }
+// How bright the wood is at g against its mean, 1 or so; deep its relief in metres; broad its slow changes, for others to use.
+float oakAt(vec2 g, float px, out float deep, out float broad) {
+  float near = smoothstep(0.0021, 0.0004, px), mid = smoothstep(0.006, 0.0012, px);
+  // A knot now and then, the grain parting round it.
+  vec2 cell = vec2(floor(g.x / 0.31), floor(g.y / 1.7)), at = (cell + 0.25 + 0.5 * vec2(oakGrain(cell + 3.0), oakGrain(cell + 8.0))) * vec2(0.31, 1.7), to = g - at;
+  float r = step(0.68, oakGrain(cell + 21.0)) * (0.006 + 0.012 * oakGrain(cell + 13.0)), knot = r > 0.0 ? length(to * vec2(1.0, 0.62)) / r : 99.0;
+  float bent = r > 0.0 ? sign(to.x) * r * 1.5 * exp(-abs(to.x) / (r * 2.6)) * exp(-pow(to.y / (r * 5.5), 2.0)) : 0.0;
+  float x = g.x - bent + oakNoise(vec2(g.x * 5.0, g.y * 0.9)) * 0.05 + oakNoise(vec2(g.x * 19.0, g.y * 3.1)) * 0.012;
+  // Its rings at four widths, each let go as it grows too fine for the eye.
+  float year = 0.5 + 0.22 * (oakNoise(vec2(x * 19.0, g.y * 0.35 + 60.0)) - 0.5) * smoothstep(0.030, 0.012, px) + 0.62 * (oakNoise(vec2(x * 46.0, g.y * 0.5)) - 0.5) * smoothstep(0.013, 0.005, px) + 0.36 * (oakNoise(vec2(x * 118.0, g.y * 1.1 + 40.0)) - 0.5) * smoothstep(0.005, 0.002, px) + 0.20 * (oakNoise(vec2(x * 300.0, g.y * 2.6 + 80.0)) - 0.5) * smoothstep(0.002, 0.0008, px);
+  float late = smoothstep(0.38, 0.66, year);
+  float pore = near > 0.0 ? smoothstep(0.66, 0.86, oakNoise(vec2(x * 390.0, g.y * 24.0))) * (1.0 - 0.6 * late) : 0.12, fibre = near > 0.0 ? oakNoise(vec2(x * 560.0, g.y * 11.0)) : 0.5;
+  broad = oakNoise(vec2(g.x * 9.0 + 20.0, g.y * 1.6));
+  float crack = smoothstep(0.80, 0.86, oakNoise(vec2(x * 120.0, g.y * 2.6 + 9.0))) * smoothstep(0.5, 0.75, broad) * smoothstep(0.0030, 0.0010, px);
+  float w = (0.80 + 0.42 * broad) * (1.12 - 0.50 * late - near * (0.50 * pore + 0.30 * (fibre - 0.5)) - 0.05 * (1.0 - near)) * (1.0 - 0.8 * crack);
+  deep = 0.00016 * (0.5 - late) * mid * mid - 0.00022 * pore * near - 0.0012 * crack + 0.0012 * (broad - 0.5);
+  if (knot < 1.6) { float in1 = smoothstep(1.35, 0.85, knot), eye1 = 0.75 + 0.25 * sin(knot * 17.0 + 3.0 * oakNoise(to * 260.0)); w *= mix(1.0, 0.42 * eye1, in1); deep -= 0.0006 * in1 * (1.0 - knot * 0.5); }
+  return w;
+}
+`;
+const relief = (deep, wet = '') => `#include <normal_fragment_maps>\n  normal = pressed(normal, ${deep}${wet});`;
+const metred = (shader) => { shader.vertexShader = 'varying vec2 vGrain;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGrain = uv;'); };
+// Any other timber of the hall, in the colour given: squared, or laid as boards ("laid") a hand and a half wide, nailed at their ends.
+export function oaken(color, { rough = 0.7, laid = false } = {}) {
+  const m = std(color, { flat: false, rough });
+  m.onBeforeCompile = (shader) => {
+    metred(shader);
+    shader.uniforms.oakLaid = { value: laid ? 1 : 0 };
+    shader.fragmentShader = 'varying vec2 vGrain;\nuniform float oakLaid;\n' + shader.fragmentShader
+      .replace('void main() {', NOISE + RELIEF + SURFACE + 'float oakDeep = 0.0, oakRub = 0.5;\nvoid main() {')
+      .replace('#include <map_fragment>', `{
+    vec2 g = vGrain;
+    float px = max(length(dFdx(g)), length(dFdy(g))), broad;
+    float side = 0.09, end = 1.0, piece = 0.5, soft = max(px, 0.0008);
+    if (oakLaid > 0.5) {
+      float b = g.x / 0.18, who = floor(b), any = oakGrain(vec2(who, 3.0)), reach = mix(1.9, 2.9, oakGrain(vec2(who, 5.0))), run = (g.y + any * 9.0) / reach;
+      side = (0.5 - abs(fract(b) - 0.5)) * 0.18;
+      end = (0.5 - abs(fract(run) - 0.5)) * reach;
+      piece = oakGrain(vec2(who, floor(run) + 17.0));
+      g += vec2(piece * 5.3, piece * 11.0);
+    }
+    float w = oakAt(g, px, oakDeep, broad);
+    vec3 hue = mix(vec3(1.06, 0.98, 0.86), vec3(0.96, 1.02, 1.08), oakNoise(g * vec2(3.0, 0.7) + 5.0));
+    if (oakLaid > 0.5) {
+      float edge = min(side, end), nail = length(vec2(side - 0.032, end - 0.028));
+      w *= (0.72 + 0.56 * piece) * (1.0 - 0.75 * smoothstep(0.0046 + soft, 0.0036, nail) - 0.25 * smoothstep(0.016, 0.004, nail));
+      w *= mix(0.10, 1.0, smoothstep(0.0016 - soft * 0.5, 0.0022 + soft, edge)) * (0.80 + 0.20 * smoothstep(0.0, 0.016, edge));
+      oakDeep += 0.0030 * smoothstep(0.0, 0.007, edge) + 0.0011 * side / 0.09 - 0.0012 * smoothstep(0.006, 0.003, nail);
+    }
+    diffuseColor.rgb *= max(w, 0.02) * hue;
+    oakRub = clamp(w * 0.7, 0.0, 1.0);
+  }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp(roughnessFactor * (1.22 - 0.36 * oakRub), 0.05, 1.0);')
+      .replace('#include <normal_fragment_maps>', relief('oakDeep'));
+  };
+  m.customProgramCacheKey = () => 'boot-hall-oak';
+  return m;
+}
+// The hall's walls: rubble roughly squared and coursed, bedded in lime, whitewashed once and mostly worn off,
+// sooty over the lamps, green at the foot; "dressed" for the window's arch, cut blocks with the chisel's marks on them.
+export function rubble(color, { dressed = false } = {}) {
+  const m = std(color, { flat: false, rough: 0.92 });
+  m.onBeforeCompile = (shader) => {
+    metred(shader);
+    shader.uniforms.stoneDressed = { value: dressed ? 1 : 0 };
+    shader.fragmentShader = 'varying vec2 vGrain;\nuniform float stoneDressed;\n' + shader.fragmentShader
+      .replace('void main() {', NOISE + RELIEF + SURFACE + `float stoneDeep = 0.0;
+float rowAt(float r) { return r + 0.42 * (oakGrain(vec2(r, 71.0)) - 0.5); }
+float endAt(float c, float r) { return c + 0.52 * (oakGrain(vec2(c, r + 31.0)) - 0.5); }
+void main() {`)
+      .replace('#include <map_fragment>', `{
+    vec2 p = vGrain;
+    float px = max(length(dFdx(p)), length(dFdy(p))), near = smoothstep(0.005, 0.0010, px);
+    float in1, who, more, bed = 0.0075, wide = 0.020;
+    if (stoneDressed > 0.5) {
+      float c = p.x / 0.36, i = floor(c);
+      if (c < endAt(i, 0.0)) i -= 1.0; else if (c > endAt(i + 1.0, 0.0)) i += 1.0;
+      who = oakGrain(vec2(i, 5.0));
+      more = oakGrain(vec2(i, 9.0));
+      in1 = min(min(c - endAt(i, 0.0), endAt(i + 1.0, 0.0) - c) * 0.36, min(p.y + 0.02, 0.32 - p.y)) + 0.004 * (oakNoise(p * 60.0) - 0.5);
+      bed = 0.003;
+      wide = 0.012;
+    } else {
+      p += 0.030 * (vec2(oakNoise(p * 4.3), oakNoise(p * 4.3 + 19.0)) - 0.5) + 0.009 * (vec2(oakNoise(p * 21.0), oakNoise(p * 21.0 + 7.0)) - 0.5);
+      float y = p.y / 0.185, r = floor(y);
+      if (y < rowAt(r)) r -= 1.0; else if (y > rowAt(r + 1.0)) r += 1.0;
+      float reach = mix(0.25, 0.47, oakGrain(vec2(r, 3.0))), c = p.x / reach + 9.0 * oakGrain(vec2(r, 7.0)), i = floor(c);
+      if (c < endAt(i, r)) i -= 1.0; else if (c > endAt(i + 1.0, r)) i += 1.0;
+      who = oakGrain(vec2(i, r * 1.7 + 5.0));
+      more = oakGrain(vec2(i + 40.0, r * 2.3));
+      vec2 e = vec2(min(c - endAt(i, r), endAt(i + 1.0, r) - c) * reach, min(y - rowAt(r), rowAt(r + 1.0) - y) * 0.185);
+      // Its corners knocked off, each by its own amount.
+      float cut = mix(0.022, 0.050, more);
+      in1 = min(cut - length(max(cut - e, 0.0)), min(e.x, e.y));
+    }
+    float soft = max(px, 0.0010), face = smoothstep(bed - soft, bed + 0.004 + soft, in1), crown1 = smoothstep(0.0, wide * 2.4, in1);
+    float broad = oakNoise(p * 7.0), rough1 = oakNoise(p * 31.0), pit = oakNoise(p * 110.0), fleck = oakNoise(p * 260.0);
+    vec3 rock = mix(mix(vec3(0.86, 0.80, 0.70), vec3(1.10, 1.02, 0.90), who), mix(vec3(0.74, 0.76, 0.78), vec3(1.16, 0.96, 0.74), more), 0.55);
+    rock *= 0.66 + 0.34 * broad + 0.30 * rough1 + near * (0.34 * (pit - 0.5) + 0.26 * (fleck - 0.5));
+    rock *= 1.0 - near * 0.40 * smoothstep(0.74, 0.86, pit) * (1.0 - fleck);
+    float tool = 0.0;                                  // the chisel's marks, left here and there
+    if (stoneDressed > 0.5) tool = sin((vGrain.x * 0.8 + vGrain.y * (who > 0.5 ? 1.0 : -1.0)) * 430.0 + 9.0 * rough1 + 6.0 * broad) * smoothstep(0.35, 0.7, oakNoise(p * vec2(13.0, 9.0) + who * 40.0)) * smoothstep(0.0032, 0.0012, px);
+    rock *= 1.0 + 0.06 * tool;
+    vec3 lime = vec3(0.98, 0.92, 0.80) * (0.62 + 0.28 * rough1 + 0.22 * near * (fleck - 0.5));
+    vec3 seen = mix(lime * (0.42 + 0.58 * smoothstep(0.0, bed, in1)) * 0.80, rock * (0.72 + 0.28 * crown1), face);
+    // What is left of the whitewash, thick in the hollows.
+    float wash = smoothstep(0.50, 0.68, oakNoise(p * 1.9 + 3.0) * 0.55 + 0.30 * broad + 0.22 * rough1 - 0.10 * crown1);
+    seen = mix(seen, vec3(1.36, 1.27, 1.10) * (0.72 + 0.34 * rough1), wash * 0.62);
+    float foot = vInRoom.y;
+    seen = mix(seen, seen * vec3(0.50, 0.53, 0.42), smoothstep(0.75, 0.05, foot + 0.55 * oakNoise(p * 2.6)) * (0.6 + 0.4 * broad));
+    seen *= 1.0 - 0.34 * smoothstep(0.42, 0.80, oakNoise(p * vec2(1.7, 0.5) + 30.0));
+    stoneDeep = 0.0100 * crown1 * face * (stoneDressed > 0.5 ? 0.45 : 1.0) + 0.0040 * (broad - 0.5) * face + near * (0.0022 * rough1 + 0.0011 * pit + 0.0003 * tool) * mix(0.6, 1.0, face);
+    stoneDeep *= 1.0 - 0.35 * wash;
+    diffuseColor.rgb *= max(seen, vec3(0.02));
+  }`)
+      .replace('#include <normal_fragment_maps>', relief('stoneDeep'));
+  };
+  m.customProgramCacheKey = () => 'boot-hall-stone';
+  return m;
+}
 // Oak a few hundred years by a wet window, made as it is drawn: rings and open grain along each piece,
 // silver where the day has had it, black where water has stood, with the light of the panes on its reveals.
 export const oakOf = (PANE, kind) => {
   const m = std('#FFFFFF', { flat: false, rough: 0.7 });
   m.onBeforeCompile = (shader) => {
-    shader.vertexShader = 'varying vec2 vGrain;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGrain = uv;');
-    shader.fragmentShader = 'varying vec2 vGrain;\n' + shader.fragmentShader
-      .replace('void main() {', NOISE + RELIEF + `float oakDeep = 0.0, oakWet = 0.0;
+    metred(shader);
+    shader.uniforms.piece = { value: ['upright', 'rail', 'sill'].indexOf(kind) };
+    shader.fragmentShader = 'varying vec2 vGrain;\nuniform float piece;\n' + shader.fragmentShader
+      .replace('void main() {', NOISE + RELIEF + SURFACE + `float oakDeep = 0.0, oakWet = 0.0;
 void main() {`)
       .replace('#include <map_fragment>', `{
     vec2 g = vGrain;
-    float px = max(length(dFdx(g)), length(dFdy(g))), near = smoothstep(0.0016, 0.0003, px), mid = smoothstep(0.006, 0.0012, px);
-    float wander = bootNoise(vec3(g.x * 5.0, g.y * 0.9, 1.0)) * 0.05 + bootNoise(vec3(g.x * 19.0, g.y * 3.1, 2.0)) * 0.012;
-    // Its rings, some close and some wide, run together here and there.
-    float year = bootNoise(vec3((g.x + wander) * 46.0, g.y * 0.5, 3.0)) * 0.5 + bootNoise(vec3((g.x + wander) * 118.0, g.y * 1.1, 4.0)) * 0.32 + bootNoise(vec3((g.x + wander) * 300.0, g.y * 2.6, 5.0)) * 0.18;
-    float late = mix(0.45, smoothstep(0.40, 0.66, year), mid);
-    float fibre = bootNoise(vec3(g.x * 1100.0, g.y * 17.0, 4.0)), pore = smoothstep(0.66, 0.86, bootNoise(vec3(g.x * 720.0, g.y * 34.0, 5.0))) * (1.0 - 0.6 * late);
-    float broad = bootNoise(vec3(g * vec2(9.0, 1.6), 8.0)), check1 = bootNoise(vec3(g.x * 120.0, g.y * 2.6, 9.0));
-    float crack = smoothstep(0.80, 0.86, check1) * smoothstep(0.5, 0.75, broad) * mid;
-    vec3 wood = mix(vec3(0.098, 0.084, 0.058), vec3(0.190, 0.166, 0.118), 0.25 + 0.55 * broad + 0.3 * (0.5 - late));
-    wood *= 1.08 - 0.44 * late - near * (0.50 * pore + 0.30 * (fibre - 0.5)) - 0.05 * (1.0 - near);
+    float px = max(length(dFdx(g)), length(dFdy(g)));
+    float broad, w = oakAt(g, px, oakDeep, broad);
+    vec3 wood = mix(vec3(0.128, 0.110, 0.077), vec3(0.176, 0.152, 0.108), broad) * w;
     vec3 p = vInRoom;
     float x = p.x - (${f(PANE.x)}), off = p.z - (${f(PANE.z)}), low = p.y - ${f(PANE.y0)};
     // Silvered on what faces the glass and the day; damp stands at every foot of it.
-    if (${kind === 'sill'}) wood *= vec3(0.56, 0.46, 0.35);
-    float day = ${kind === 'sill' ? '0.6 * smoothstep(0.42, 0.05, off)' : 'smoothstep(0.10, 0.01, off)'};
+    bool flatDown = piece > 1.5, across = piece > 0.5;
+    if (flatDown) wood *= vec3(0.56, 0.46, 0.35);
+    float day = flatDown ? 0.6 * smoothstep(0.42, 0.05, off) : smoothstep(0.10, 0.01, off);
     wood = mix(wood, vec3(dot(wood, vec3(0.34, 0.40, 0.26))) * vec3(1.05, 1.04, 1.0) * 1.22, 0.62 * day * (0.6 + 0.6 * broad));
-    ${kind === 'sill' ? `
-    float foot = off + 0.030 * (bootNoise(vec3(x * 7.0, 1.0, 2.0)) - 0.5) + 0.022 * (bootNoise(vec3(x * 31.0, 3.0, 2.0)) - 0.5);
-    float bay = abs(fract(x / 0.95 + 0.5) - 0.5) * 0.95;
-    foot -= 0.055 * smoothstep(0.17, 0.0, bay) * bootNoise(vec3(x * 2.3, 9.0, 1.0));
-    float stood = smoothstep(0.125, 0.085, foot), tide = smoothstep(0.012, 0.0, abs(foot - 0.118)) + 0.6 * smoothstep(0.008, 0.0, abs(foot - 0.155));
-    wood = mix(wood, wood * vec3(0.36, 0.35, 0.37), 0.85 * stood);
-    wood = mix(wood, wood * 0.55, 0.55 * tide);
-    // Water off the panes lies along the back of it, and a ring where a mug has stood.
-    oakWet = smoothstep(0.078, 0.060, foot + 0.018 * bootNoise(vec3(x * 11.0, 5.0, 5.0))) * smoothstep(0.35, 0.6, bootNoise(vec3(x * 1.7, 2.0, 8.0)) + 0.25);
-    float mug = min(abs(length(vec2(x - 0.46, off - 0.235)) - 0.041), abs(length(vec2(x - 0.515, off - 0.215)) - 0.040));
-    wood = mix(wood, wood * 0.42, 0.75 * smoothstep(0.0034, 0.0014, mug) * smoothstep(0.25, 0.55, bootNoise(vec3(x * 34.0, off * 34.0, 3.0))));
-    // Worn hollow and pale where elbows go.
-    wood = mix(wood, wood * 1.34, 0.55 * smoothstep(0.27, 0.33, off) * (0.4 + 0.6 * bootNoise(vec3(x * 1.4, 0.0, 6.0))));
-    ` : `
-    float stain = smoothstep(0.42, 0.0, low + 0.22 * bootNoise(vec3(x * 26.0, 0.0, 1.0)) + 0.2 * bootNoise(vec3(x * 60.0, p.y * 3.0, 2.0)));
-    stain = max(stain, 0.75 * smoothstep(0.050, 0.012, off) * bootNoise(vec3(x * 40.0, p.y * 5.0, 4.0)));
-    for (int k = 0; k < 2; k++) { float under = (k == 0 ? ${f(BARS[0])} : ${f(BARS[1])}) - 0.05 - p.y; stain = max(stain, step(0.0, under) * smoothstep(0.34, 0.0, under) * smoothstep(0.45, 0.8, bootNoise(vec3(x * 90.0, p.y * 2.0, 5.0)))); }
-    wood = mix(wood, wood * vec3(0.37, 0.35, 0.36), 0.78 * stain);
-    // Dark in the joints: where a rail's shoulder meets an upright, where the frame sits down on the sill.
-    float post = abs(fract(x / 0.95 + 0.5) - 0.5) * 0.95 - mix(0.0375, 0.0205, smoothstep(0.041, 0.072, off));
-    ${kind === 'rail' ? 'float seam = 0.8 * smoothstep(0.0020, 0.0004, post) + 0.4 * smoothstep(0.018, 0.0, post); wood *= 1.0 - 0.85 * min(1.0, seam);' : 'float rail = min(abs(p.y - ' + f(BARS[0]) + '), abs(p.y - ' + f(BARS[1]) + ')) - 0.05; wood *= 1.0 - 0.55 * smoothstep(0.03, 0.0, abs(rail)) * smoothstep(0.03, 0.036, abs(post + 0.0375));'}
-    wood *= 1.0 - 0.6 * smoothstep(0.026, 0.0, low);
-    // Dirt in the quirks of the moulding, its edges rubbed pale.
-    float quirk = max(smoothstep(0.0032, 0.0008, abs(off - ${kind === 'rail' ? '0.0395' : '0.0420'})), smoothstep(0.0030, 0.0008, abs(off - ${kind === 'rail' ? '0.0680' : '0.0725'})));
-    wood *= 1.0 - 0.62 * quirk * (0.6 + 0.5 * broad);
-    wood *= 1.0 + 0.55 * smoothstep(0.0040, 0.0008, abs(off - ${kind === 'rail' ? '0.0905' : '0.0965'})) * (0.3 + 0.9 * broad);
-    // Handled where a hand goes to look out.
-    wood *= 1.0 + 0.30 * smoothstep(0.085, 0.10, off) * smoothstep(0.6, 0.0, abs(p.y - 4.35)) * broad;
-    `}
-    wood *= 1.0 - 0.8 * crack;
-    oakDeep += 0.00016 * (0.5 - late) * mid - 0.00022 * pore * near + 0.00006 * (fibre - 0.5) * near - 0.0012 * crack + 0.0012 * (broad - 0.5);
+    if (flatDown) {
+      float foot = off + 0.030 * (bootNoise(vec3(x * 7.0, 1.0, 2.0)) - 0.5) + 0.022 * (bootNoise(vec3(x * 31.0, 3.0, 2.0)) - 0.5);
+      float bay = abs(fract(x / 0.95 + 0.5) - 0.5) * 0.95;
+      foot -= 0.055 * smoothstep(0.17, 0.0, bay) * bootNoise(vec3(x * 2.3, 9.0, 1.0));
+      float stood = smoothstep(0.125, 0.085, foot), tide = smoothstep(0.012, 0.0, abs(foot - 0.118)) + 0.6 * smoothstep(0.008, 0.0, abs(foot - 0.155));
+      wood = mix(wood, wood * vec3(0.36, 0.35, 0.37), 0.85 * stood);
+      wood = mix(wood, wood * 0.55, 0.55 * tide);
+      // Water off the panes lies along the back of it, and a ring where a mug has stood.
+      oakWet = smoothstep(0.078, 0.060, foot + 0.018 * bootNoise(vec3(x * 11.0, 5.0, 5.0))) * smoothstep(0.35, 0.6, bootNoise(vec3(x * 1.7, 2.0, 8.0)) + 0.25);
+      float mug = min(abs(length(vec2(x - 0.46, off - 0.235)) - 0.041), abs(length(vec2(x - 0.515, off - 0.215)) - 0.040));
+      wood = mix(wood, wood * 0.42, 0.75 * smoothstep(0.0034, 0.0014, mug) * smoothstep(0.25, 0.55, bootNoise(vec3(x * 34.0, off * 34.0, 3.0))));
+      // Worn hollow and pale where elbows go.
+      wood = mix(wood, wood * 1.34, 0.55 * smoothstep(0.27, 0.33, off) * (0.4 + 0.6 * bootNoise(vec3(x * 1.4, 0.0, 6.0))));
+    } else {
+      float stain = smoothstep(0.42, 0.0, low + 0.22 * bootNoise(vec3(x * 26.0, 0.0, 1.0)) + 0.2 * bootNoise(vec3(x * 60.0, p.y * 3.0, 2.0)));
+      stain = max(stain, 0.75 * smoothstep(0.050, 0.012, off) * bootNoise(vec3(x * 40.0, p.y * 5.0, 4.0)));
+      for (int k = 0; k < 2; k++) { float under = (k == 0 ? ${f(BARS[0])} : ${f(BARS[1])}) - 0.05 - p.y; stain = max(stain, smoothstep(0.0, 0.03, under) * smoothstep(0.34, 0.0, under) * smoothstep(0.45, 0.8, bootNoise(vec3(x * 90.0, p.y * 2.0, 5.0)))); }
+      wood = mix(wood, wood * vec3(0.37, 0.35, 0.36), 0.78 * stain);
+      // Dark in the joints: where a rail's shoulder meets an upright, where the frame sits down on the sill.
+      float post = abs(fract(x / 0.95 + 0.5) - 0.5) * 0.95 - mix(0.0375, 0.0205, smoothstep(0.041, 0.072, off));
+      if (across) wood *= 1.0 - 0.85 * min(1.0, 0.8 * smoothstep(0.0020, 0.0004, post) + 0.4 * smoothstep(0.018, 0.0, post));
+      else wood *= 1.0 - 0.55 * smoothstep(0.03, 0.0, abs(min(abs(p.y - ${f(BARS[0])}), abs(p.y - ${f(BARS[1])})) - 0.05)) * smoothstep(0.03, 0.036, abs(post + 0.0375));
+      wood *= 1.0 - 0.6 * smoothstep(0.026, 0.0, low);
+      // Dirt in the quirks of the moulding, its edges rubbed pale.
+      float quirk = max(smoothstep(0.0032, 0.0008, abs(off - (across ? 0.0395 : 0.0420))), smoothstep(0.0030, 0.0008, abs(off - (across ? 0.0680 : 0.0725))));
+      wood *= 1.0 - 0.62 * quirk * (0.6 + 0.5 * broad);
+      wood *= 1.0 + 0.55 * smoothstep(0.0040, 0.0008, abs(off - (across ? 0.0905 : 0.0965))) * (0.3 + 0.9 * broad);
+      // Handled where a hand goes to look out.
+      wood *= 1.0 + 0.30 * smoothstep(0.085, 0.10, off) * smoothstep(0.6, 0.0, abs(p.y - 4.35)) * broad;
+    }
     diffuseColor.rgb = max(wood, vec3(0.004));
   }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.66, 0.09, oakWet);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = pressed(normal, oakDeep * (1.0 - oakWet));');
   };
-  m.customProgramCacheKey = () => 'boot-window-oak ' + kind;
+  m.customProgramCacheKey = () => 'boot-window-oak';
   return m;
 };
 // Milled lead gone dull, bright and lumpy at each soldered joint, black where the putty shows at its edge.
