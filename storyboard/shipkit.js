@@ -6,7 +6,7 @@ import { glyphRow } from './looks/kit.js';
 // Wear and shade for a ship's rooms (storyboard/wear): worn paint and a fill of light, and the shade
 // baked from a room's own surfaces. A ship's files may import only this kit, so they come through it.
 export { wear, relief, cheaperLamps, fill, palette, surroundings, FILL } from './wear/wear.js';
-export { occlude, bake, baking } from './wear/shade.js';
+export { occlude, bake } from './wear/shade.js';
 export { reflect } from './wear/probe.js';
 
 const HULL = '#B9C1CC';
