@@ -487,9 +487,7 @@ function stair(at) {
   const side = pile.on([0, 0, -(d + 0.06)]);
   for (let k = 0; k < n; k += 1) {
     const x = x0 + (k + 0.5) * going, y = (k + 1) * rise;
-    if (k < n - 1) {
-      pile.put(f.walnut, board(going + 0.035, wide, 0.035, 0.01), [x - 0.012, y, z], [0, 0, 0], 1, PALE[k % 4]);
-    }
+    pile.put(f.walnut, board(going + 0.035, wide, 0.035, 0.01), [x - 0.012, y, z], [0, 0, 0], 1, PALE[k % 4]);   // the last of them level with the gallery
     pile.put(f.walnut, slab(wide, rise, 0.012, 0.002, 1, true), [x - going / 2 + 0.01, y - rise / 2, z], [0, -Math.PI / 2, 0], 1, '#A8948A');
     if (k < n - 1) pile.put(f.brass, slab(wide, 0.02, 0.004, 0.001, 1, true), [x - going / 2 - 0.0295, y - 0.018, z], [0, -Math.PI / 2, 0]);
     side.put(f.dark, slab(going + 0.002, y - 0.03, 0.03, 0.001), [x, (y - 0.03) / 2, 0]);
