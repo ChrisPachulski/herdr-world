@@ -176,7 +176,7 @@ node bridge/service.mjs update     # fetch this copy's code again from where it 
 What the bridge keeps, in `~/.config/herdr-world/`:
 
 - `berths.json`: each workspace's ship, berth and the seed its solar system is worked out from.
-- `worlds.json`: the worlds you kept off the galaxy map as your spaces' own planets. Each machine's bridge keeps its own list.
+- `worlds.json`: the worlds you kept off the galaxy map as your spaces' own planets. The machines' bridges read one another's lists, and the newest word on a space stands.
 - `claims/`: ships other bridges have picked for new spaces on this machine, or on a machine with no bridge that this one berths.
 - `graphics.json`: the graphics level chosen on the page for this machine, low, medium, high or ultra; without it the page is drawn at medium.
 - `seen.json`: when each machine last answered, so a machine that is not answering when the bridge starts still has its ships drawn dark in its bay with the time it was last seen.
