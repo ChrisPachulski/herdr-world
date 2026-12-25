@@ -45,8 +45,8 @@ export const STARS = [
 export const WORLDS = [
   { kind: 'banded', hues: [0, 360], size: 1.35, ring: 0.5, weight: 4 },
   { kind: 'storm', hues: [190, 290], size: 1.3, ring: 0.35, weight: 2 },
-  { kind: 'ocean', hues: [170, 250], size: 1, ring: 0.08, weight: 4 },
-  { kind: 'garden', hues: [80, 160], size: 1, ring: 0.08, weight: 3 },
+  { kind: 'ocean', hues: [170, 250], size: 1.8, ring: 0.08, weight: 4 },
+  { kind: 'garden', hues: [80, 160], size: 1.8, ring: 0.08, weight: 3 },
   { kind: 'desert', hues: [12, 55], size: 0.95, ring: 0.12, weight: 3 },
   { kind: 'rocky', hues: [0, 360], size: 0.85, ring: 0.1, weight: 3 },
   { kind: 'ice', hues: [170, 310], size: 0.9, ring: 0.3, weight: 3 },
