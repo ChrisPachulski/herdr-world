@@ -2526,11 +2526,13 @@ float spaceOpen( vec3 p, vec3 d, float wide ) {
 const SPACE_LIGHT = `
   float under = smoothstep( ${n2(OPEN - 2.5)}, ${n2(LONG)}, vHall.x );
   outgoingLight *= mix( 1.0, ${LOW ? '0.6' : '0.42'}, under );
+  // The dark hours, with neither the world nor the sun over the room: the stars tell more, and the lamps are turned up.
+  float dark = under * ( 1.0 - clamp( 1.4 * spaceBody.w + spaceSun.w * smoothstep( 0.0, 0.4, spaceSun.y ), 0.0, 1.0 ) );
   if ( under > 0.0 ) {
     float rim = max( ( vHall.x > ${n2(LONG)} ? ${n2(RIM)} : ${n2(TALL + 0.14)} ) - vHall.y, 0.0 );
     float reachUp = vHall.x > ${n2(LONG)} ? 3.1 : 1.6;
     float sees = 1.0 - rim / sqrt( rim * rim + reachUp * reachUp );
-    vec3 sky = vec3( 0.34, 0.42, 0.66 ) * ( 0.25 + sees ) * ( 0.6 + 0.4 * hn.y ) * body;
+    vec3 sky = vec3( 0.36, 0.44, 0.68 ) * ( 1.0 + 0.6 * dark ) * ( 0.25 + sees ) * ( 0.6 + 0.4 * hn.y ) * body;
     float open = spaceOpen( vHall, spaceBody.xyz, spaceBodyWide );
     float face = dot( hn, spaceBody.xyz );
     sky += spaceBodyTint * 2.9 * spaceBody.w * open * body * max( ( face + 0.25 ) / 1.25, 0.0 );
@@ -2546,12 +2548,15 @@ const SPACE_LIGHT = `
       // And what the lit shelves and floor throw back on the rest of the room.
       sky += spaceSunTint * 0.16 * spaceSun.w * smoothstep( 0.2, 0.8, spaceSun.y ) * smoothstep( ${n2(OPEN)}, ${n2(LONG + 1.5)}, vHall.x ) * body;
     }
-    got += sky * under;
+${LOW ? `    // At this level the lamps are in the materials' own fill, which the open sky has turned down: what they
+    // still give round the room, and more in the dark hours.
+    sky += vec3( 1.0, 0.66, 0.38 ) * ( 0.12 + 0.5 * dark ) * body;
+` : ''}    got += sky * under;
   }
 `;
 const LANTERN_VERTEX = '#include <project_vertex>\nvHall = ( toHall * modelMatrix * vec4( transformed, 1.0 ) ).xyz;';
 const LAMPS = `  bool round = vHall.x > ${LONG.toFixed(2)};
-  // The four nearest lamps down the aisle, or the two nearest round the room, turned low there under the stars.
+  // The four nearest lamps down the aisle, or the two nearest round the room, turned low there under a lit sky.
   float k = clamp( floor( ( vHall.x - 2.6 ) / 2.0 + 0.5 ), 0.0, ${(PIERS.length - 2).toFixed(1)} );
   float on = vHall.x - 2.6 > k * 2.0 ? 1.0 : - 1.0;
   float bearing = atan( vHall.z, ${(LONG + FAR.round.past).toFixed(2)} - vHall.x );
@@ -2559,7 +2564,7 @@ const LAMPS = `  bool round = vHall.x > ${LONG.toFixed(2)};
   float j = clamp( floor( bearing / 0.897598 + 0.5 ), 1.0, 6.0 );
   for ( int i = 0; i < 4; i ++ ) {
     vec3 at;
-    vec3 tint = vec3( 1.0, 0.66, 0.34 ) * mix( 4.2, 2.6, under );
+    vec3 tint = vec3( 1.0, 0.66, 0.34 ) * ( mix( 4.2, 2.6, under ) + 1.8 * dark );
     float reach = 0.9;
     if ( round ) {
       if ( i > 2 ) continue;

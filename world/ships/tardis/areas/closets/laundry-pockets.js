@@ -1,7 +1,7 @@
 // What a laundry collects. FOUND IN POCKETS: a printer's cabinet of twenty-eight pigeonholes over the washing
 // machines, a little lamp in the head of each, and in each what somebody left in a coat, no two alike. And in the press by the door
 // six great jars of suds, each good for one stain, their bubbles for ever rising.
-import { THREE, showcase, withinMaterial, turned as spun, ball as sphere, hoop as torus, block, rod, swept as tube, moulded, plateOn, ticketOn, chance, stuff, LOW, TAU } from './showcase.js';
+import { THREE, reflects, showcase, withinMaterial, turned as spun, ball as sphere, hoop as torus, block, rod, swept as tube, moulded, plateOn, ticketOn, chance, stuff, LOW, TAU } from './showcase.js';
 
 // Things this small need fewer sides than what is made of the same shapes at full size.
 const turned = (points, sides = 20) => spun(points, sides < 9 ? sides : Math.max(9, Math.round(sides * 0.62)));
@@ -77,6 +77,7 @@ export function pockets(parent, at, turn, time) {
   s.put(wood, block(0.62, 0.11, 0.02, 0.006), [0, -high / 2 - 0.102, deep - 0.03]);
   for (const x of [-0.72, 0.72]) s.put(wood, block(0.04, 0.12, deep - 0.03, 0.014), [x, -high / 2 - 0.1, deep / 2 - 0.01]);
   if (!LOW) s.pane(wide, high, [0, 0, deep + 0.004]);
+  reflects(s.group, new THREE.PlaneGeometry(wide, high), [0, 0, deep + 0.006]);
   s.done();
   return s;
 }
@@ -137,7 +138,7 @@ export function stains(parent, at, turn, time, x0, x1, shelves, back) {
       s.print(cell, new THREE.PlaneGeometry(0.066, 0.049), [x + 0.006, y + tall * 0.7, z + R * 1.0 + 0.004], [-0.12, 0, (k - 1) * 0.08]);
     }
   });
-  s.print([0, 0, 640 / 1024, 116 / 256], new THREE.PlaneGeometry(0.3, 0.054), [(x0 + x1) / 2, shelves.at(-1)[0] + shelves.at(-1)[1] + 0.014, back + 0.262], [0, 0, 0], 1, { rough: 0.3, metal: 0.4 });
+  s.print([0, 0, 640 / 1024, 116 / 256], new THREE.PlaneGeometry(0.3, 0.054), [(x0 + x1) / 2, shelves.at(-1)[0] + shelves.at(-1)[1] + 0.014, back + 0.231], [0, 0, 0], 1, { rough: 0.3, metal: 0.4 });
   s.done();
   return s;
 }
