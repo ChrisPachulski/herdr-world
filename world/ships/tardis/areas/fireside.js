@@ -9,7 +9,7 @@ import { LEVEL, LIBRARY, HEARTH, ARMCHAIRS, SIDETABLE, HEARTHRUG } from '../plan
 import { wear, relief } from '../../../../storyboard/shipkit.js';
 import { LOW } from './glowing.js';
 import { turned, plank, fielded, dice } from './library.js';
-import { materials, hearthLit, layFire, flicker } from './hearthfire.js';
+import { materials, heightsOf, hearthLit, layFire, flicker } from './hearthfire.js';
 
 const Z1 = LIBRARY.at[1] + LIBRARY.half[1];         // the north wall, which the fire stands in
 const TOP = LIBRARY.deck - 0.16 - LEVEL;            // the chimney breast's top, under the gallery
@@ -986,8 +986,8 @@ export function fireplace(room, m) {
   const time = { value: 0 };
   const lamps = { now: { value: new THREE.Vector4(0, 0, 0, 1) }, each: { value: new THREE.Vector3(0.33, 0.33, 0.33) } };   // the fire's light, moving
   const pile = heap(group);
-  const heights = canvasTex(px(1024), px(640), drawCarving).image;
-  const gilded = canvasTex(px(1024), px(256), drawGiltRun).image;
+  const heights = heightsOf(1024, 640, drawCarving);
+  const gilded = heightsOf(1024, 256, drawGiltRun);
   const bumped = (material, canvas, strength, wrap = false) => { const map = relief(canvas, { strength, wrap }); if (map) { if (wrap) map.wrapS = map.wrapT = THREE.RepeatWrapping; material.normalMap = map; } return material; };
   const mapped = (draw, w, h, how) => new THREE.MeshStandardMaterial({ map: canvasTex(px(w), px(h), draw), ...how });
   const k = {
