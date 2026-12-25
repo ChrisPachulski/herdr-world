@@ -80,7 +80,7 @@ export const PLACES = {
   moment: { name: 'The box with a conscience', words: 'the round room past the further aisle, left of the lectern', room: 'library', place: { at: round(-0.1, -0.72), turn: -Math.PI / 2 }, hold: tray(0.38, 0.13, 0.42), settles: 24 },
   keytotime: { name: 'The Key to Time', words: 'the round room past the further aisle, right of the lectern', room: 'library', place: { at: round(-0.1, 0.72), turn: -Math.PI / 2 }, hold: tray(0.3, 0.1, 0.35), settles: 24 },
   // The pool.
-  nessie: { name: 'Two humps', words: 'on the water, off the side one comes in by', room: 'pool', place: { at: [WET[0], 0.3, WET[1]], lift: DEPTH, upright: true, turn: 0.2 }, reach: [0.6, 0.35, 0.4], grow: 1.35, settles: 24 },
+  nessie: { name: 'Two humps', words: 'on the water, off the side one comes in by', room: 'pool', place: { at: [WET[0], 0.3, WET[1]], lift: DEPTH, upright: true, turn: 0.2 }, reach: [0.8, 0.4, 0.5], grow: 1.8, settles: 26 },
   poolradio: { name: 'A wireless', words: 'on the bench under the mosaic', room: 'pool', place: { at: pool(0.42, 0.95, -POOL.half[1] + 0.43), turn: -0.2 }, hold: tray(0.3, 0.085, 0.14), parts: { dial: 'Its dial. Six stations, none of them local', body: 'A wireless. It responds to a good thump' } },
   atomiser: { name: 'A scent spray', words: 'on the bench under the mosaic, at its left', room: 'pool', place: { at: pool(-0.5, 0.95, -POOL.half[1] + 0.45), turn: 0.35 }, hold: tray(0.23, 0.08, 0.2) },
   daffodil: { name: 'A plastic daffodil', words: 'on the tiles beside the palm at the right, by the way in', room: 'pool', place: { at: pool(9.02, 0.5, 8.72), turn: -2.4 }, hold: tray(0.36, 0.14, 0.16) },
