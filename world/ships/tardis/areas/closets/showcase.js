@@ -7,6 +7,7 @@
 import { THREE, canvasTex } from '../../../../../storyboard/rig.js';
 import { gallifreyan, FACE, TAU } from '../../kit.js';
 import { LOW } from '../glowing.js';
+import { glimpse, GLIMPSE } from '../../self.js';
 
 export { THREE, canvasTex, gallifreyan, TAU, LOW };
 const STOOD = LOW ? 1 : 28;                           // the most things that leave a shadow at their feet
@@ -304,6 +305,30 @@ void main() {
 }`;
 export const CLEAR_BLEND = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor };
 // A flat pane: nothing but the lamps' long streaks, which slide over it as one walks, and a pale edge.
+// Flat glass as it gives back whoever stands before it, and nothing else: laid just before a pane. "geometry" lies in its
+// own z = 0 and faces +z; strong is how much is seen looked at squarely, edge at a slant; reach how near one must be.
+export function reflects(parent, geometry, place, turnTo = [0, 0, 0], { strong = 0.1, edge = 0.5, reach = 3.5 } = {}) {
+  const mesh = new THREE.Mesh(geometry);
+  const own = glimpse(mesh, { reach, px: 256 });
+  mesh.material = new THREE.ShaderMaterial({
+    uniforms: { ...own.uniforms, weigh: { value: new THREE.Vector2(strong, edge) } }, ...CLEAR_BLEND,
+    vertexShader: 'varying vec3 vShip; void main() { vShip = ( modelMatrix * vec4( position, 1.0 ) ).xyz; gl_Position = projectionMatrix * viewMatrix * vec4( vShip, 1.0 ); }',
+    fragmentShader: 'varying vec3 vShip; uniform vec2 weigh;\n' + GLIMPSE + `void main() {
+  vec4 me = glimpsed( vShip, vec2( 0.0 ), 0.0 );
+  if ( me.a < 0.004 ) discard;
+  float k = me.a * mix( weigh.x, weigh.y, pow( 1.0 - abs( dot( selfPlane.xyz, normalize( cameraPosition - vShip ) ) ), 3.0 ) );
+  gl_FragColor = vec4( me.rgb / me.a, 1.0 );
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  gl_FragColor *= k;
+}`,
+  });
+  mesh.name = 'showcase-reflects';
+  mesh.position.set(...place); mesh.rotation.set(...turnTo); mesh.renderOrder = 6;
+  parent.add(mesh);
+  return mesh;
+}
+
 const PANE_VERTEX = 'varying vec2 vOn; varying vec3 vAt; varying vec3 vEye; varying vec3 vFace; void main() { vOn = uv; vAt = position; vFace = normal; vEye = ( inverse( modelMatrix ) * vec4( cameraPosition, 1.0 ) ).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }';
 const PANE_FRAGMENT = `
 uniform vec3 keyTint;
