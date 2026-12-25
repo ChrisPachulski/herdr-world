@@ -13,6 +13,7 @@ import { glade } from './under-spares.js';
 import { THREE, std, basic, canvasTex, glow } from '../../../../storyboard/rig.js';
 import { wear, cheaperLamps, occlude, palette, surroundings } from '../../../../storyboard/shipkit.js';
 import { LOW } from './glowing.js';
+import { shine, shineOn } from '../self.js';
 import { TAU, heap, gallifreyan } from '../kit.js';
 import { LEVEL, ZERO, AREAS, BEDROOM, tollAt, ARCH } from '../plan.js';
 import { outline, standing } from './corridors.js';
@@ -531,6 +532,7 @@ function sheen(room) {
 // ringed and one blue with a moon, and the stars turning slowly past (closets/orbits.js). `at` is
 // where the window stands in that sky's metres.
 const night = { value: 0 };
+const LAMPLIT = { sky: '#8A7458', side: '#6A4E32', ground: '#4A3826', strong: 1.4 };   // what light falls on whoever is mirrored here
 function outlook(at) {
   const [x, y, z] = WINDOW;
   return heavenly({ toRoom: new THREE.Matrix4().makeTranslation(at[0] - x, at[1] - y, at[2] - z) }, night, LOW ? 1 : 2);
@@ -1521,6 +1523,8 @@ function window_(room, pile, mats) {
   const glass = new THREE.Mesh(new THREE.CircleGeometry(0.71, 48), outlook([-1, 0.8, -12]));
   glass.position.set(x, y, z + 0.012);
   room.add(glass);
+  // Whoever stands at it is in the dark of the glass.
+  shine(glass, { strong: 0.32, edge: 0.7, soft: 0, reach: 4, light: LAMPLIT });
   const lathe = (section, sides, material) => pile.put(material, sheet(sides, section.length - 1, (u, v) => {
     const [r, d] = section[Math.round(v * (section.length - 1))];
     return [Math.cos(u * TAU) * r, Math.sin(u * TAU) * r, d];
@@ -2096,6 +2100,8 @@ export function build({ scene, zones }) {
   const now = { value: 0 };
   glade(room, [anchors.fobwatch.at[0] - 0.09, anchors.fobwatch.at[1], anchors.fobwatch.at[2] - 0.13], now);
   if (!LOW) furnish(scene, stands, mats);
+  // Whoever walks here is in the polish of the flags, broken by their wear.
+  shineOn(room, [mats.stone, mats.inlay], { level: LEVEL + 0.004, strong: 0.42, edge: 0.7, soft: 0.024, broken: 0.6, grain: 0.05, reach: 3, light: LAMPLIT });
   return { now, eye, leaves, open: 0, lift: 0, ...zero, sky, base: sky.color.clone(), shell: [mats.plaster, mats.dome, mats.stone, mats.inlay].map((material) => ({ material, colour: material.color.clone(), shine: material.lightMapIntensity })) };
 }
 

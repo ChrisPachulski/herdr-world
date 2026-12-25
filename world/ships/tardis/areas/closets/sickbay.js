@@ -9,6 +9,7 @@ import { moulding, plump, crew, thrown, drawWalnut, hash, join, sheet, block } f
 import { TAU, LOW, PAGE, skin, grey, cloth, arch, swept, mirrored, clear, front as fascia } from './glazed.js';
 import { bone as pitted } from '../../worn.js';
 import { stock as shelved, nameOf } from '../../books.js';
+import { shine, shineOn } from '../../self.js';
 import { night, copied, juice, relief, glaze, lathe, rod, knob, loop, vessel, draped, creased, growth, lit, clamp, mix, ease, SHELVES, FORMS, STOPS, cased, planked, veined, drawered, cellar, drumGlass, polished, forged, framed, instruments, throughlit, cutting, keptHand } from './ward.js';
 
 const smooth = ease;
@@ -2225,6 +2226,10 @@ export function build(ctx) {
   under.done();
   onBench.done();
   store.done();
+  // Whoever walks the ward is in its polished floor, and in the dark of the window by the bed.
+  const dim = { sky: '#6A7A9A', side: '#5A5A4C', ground: '#3A3A34', strong: 1.4 };
+  shineOn(room, m.floor, { level: FLOOR_UP, strong: 0.55, edge: 0.75, soft: 0.02, broken: 0.4, grain: 0.06, reach: 3, light: dim });
+  shine(view, { strong: 0.34, edge: 0.7, soft: 0, reach: 4, light: dim });
 
   const spot = new THREE.Object3D();
   const [bedTint, scanTint, tankTint] = [light.lamps[0].clone(), light.lamps[6].clone(), light.lamps[7].clone()];

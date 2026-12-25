@@ -9,6 +9,7 @@ import { MAKES, NOISE, shoes, tallOf } from './kitchen-boots.js';
 import { furnish, turned } from './kitchen-things.js';
 import { framing, glazing, oaken, rubble } from './kitchen-window.js';
 import { prizes } from './kitchen-prizes.js';
+import { shine, shineOn } from '../../self.js';
 
 const W0 = -8, W1 = 2, D0 = 3, D1 = 14, RIDGE = -3;    // the hall: from W0 to W1 across, D0 to D1 in from the door
 const EAVES = 5.5, SLOPE = 0.58;
@@ -625,6 +626,10 @@ export function build(ctx) {
   blot.done();
   const eyeAt = [0, 1.7, -0.5];
   const shared = boots.done(room, eyeAt);
+  // Whoever walks here is in what is wet of the flags, and in the great window from the balcony.
+  const dim = { sky: '#6A5A48', side: '#6A4428', ground: '#3A2A1C', strong: 1.4 };
+  shineOn(room, floor, { level: FLOOR_UP, strong: 0.85, edge: 0.9, soft: 0.018, broken: 0.3, grain: 0.08, by: 'mix(0.6, 1.0, 1.0 - smoothstep(0.12, 0.75, roughnessFactor))', reach: 3, light: dim });
+  shine(window.mesh, { strong: 0.34, edge: 0.7, soft: 0.004, ripple: 0.01, reach: 4, light: dim });
 
   // The fire gutters, the lamps breathe, the rain runs; now and then the sky over the hills lights up.
   const base = lit.lamps.map((tint) => tint.clone());
