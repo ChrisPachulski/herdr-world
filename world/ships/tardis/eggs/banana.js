@@ -98,7 +98,9 @@ function show(f) {
   from.set(...strip(0, o.peeled[0], near)(0.5, 0.94));
   to.set(...strip(0, o.peeled[0], near)(0.5, 0.995));
   o.stalk.position.copy(to);
-  f.hold.size = 0.2 + 0.09 * smooth(clamp(o.peeled[0] * 1.5));   // held further off, so that the whole of it is in sight
+  const off = smooth(clamp(o.peeled[0] * 1.5));
+  f.hold.size = 0.2 + 0.035 * off;                  // held a little further off and lower, so that the whole of it is in sight
+  f.hold.at[2] = 0.012 - 0.026 * off;
   o.stalk.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
   o.strips.forEach(({ outer, inner }, k) => {
     bend(outer.geometry, strip(k, o.peeled[k]), NU, NV);

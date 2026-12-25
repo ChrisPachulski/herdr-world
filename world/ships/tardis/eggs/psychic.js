@@ -138,6 +138,8 @@ function make(f) {
   o.lower = f.put(join([slab(W * MM, H * MM, 1.7 * MM, { round: 5 * MM, edge: 0.7 * MM })]).rotateX(-Math.PI / 2), leather, [0, 0.85 * MM, 0]);
   o.upper = f.put(sheet(cover(0.05, 0), N, 8), leather);
   o.within = f.put(sheet(cover(0.05, -1.1 * MM), N, 8), lining);
+  // Its grain lies as evenly as the leather does, however the points of the sheet are spaced.
+  for (const { uv } of [o.upper.geometry.attributes, o.within.geometry.attributes]) for (let i = 0; i < uv.count; i += 1) uv.setX(i, 1 - (1 - uv.getX(i)) ** 2);
   // The pocket on the inner side of the lid, with the corners of a ticket and a library card in it; they go with the lid.
   const pocket = (u0, u1, v0, v1, up) => (open) => (u, v) => { return cover(open, up * MM)(1 - Math.sqrt(1 - (u1 - (u1 - u0) * u)), v1 - (v1 - v0) * v); };
   const stub = canvasTex(256, 128, (pen, w, h) => { paper(pen, w, h, { ink: '#E8C98A', age: 0.8, seed: 3 }); pen.fillStyle = '#7A2A1E'; pen.font = '700 34px ' + FACE; pen.textAlign = 'center'; pen.fillText('ADMIT  ALL', w / 2, 52); pen.font = '600 20px ' + FACE; pen.fillText('ROW 0  SEAT 0', w / 2, 86); });
