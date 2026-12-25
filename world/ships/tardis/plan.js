@@ -472,7 +472,7 @@ export const bathY = (x) => {
 // The sunken chamber: an arched passage `through` long in the well's east side, half `half` wide, its
 // head springing `spring` over the well's floor, and behind it a round room under a dome, `wall` high
 // at its side and `rise` more at its crown.
-export const GROTTO = { half: 1.1, spring: 1.25, through: 0.8, at: [POOL.water.at[0] + POOL.water.half[0] + 3.1, POOL.water.at[1]], r: 2.4, wall: 1.5, rise: 2.0 };
+export const GROTTO = { half: 1.1, spring: 1.25, through: 0.8, at: [POOL.water.at[0] + POOL.water.half[0] + 3.1, POOL.water.at[1]], r: 2.4, wall: 2.45, rise: 1.05 };
 // Down the treads (pool.js steps), which start at the water's edge and come down in six equal rises
 // to the floor at their open side, where it lies lowest; the feet go down through the middle of
 // each tread, and past their foot onto the pool's floor.
@@ -491,6 +491,8 @@ const poolSteps = { kind: 'rect', at: [STEPS_X, (BATH.steps.z[0] + BATH.steps.z[
 const EAST_SIDE = POOL.water.at[0] + POOL.water.half[0];
 const onSteps = (x, z) => x < BATH.steps.x[1] + 0.05 && z > BATH.steps.z[1] - 0.5;
 const poolRail = { kind: 'rect', at: [BATH.steps.x[1] + 0.05, (WATER_N + BATH.steps.z[1] - 0.15) / 2], half: [0.3, (WATER_N - BATH.steps.z[1] + 0.15) / 2 + 0.25] };
+// The eye keeps over the bench round the chamber and over the lamp in the middle of its floor.
+const aboveLamp = (r) => 0.5 * Math.min(1, Math.max(0, (r - 1.45) / 0.4, (0.72 - r) / 0.4));
 const swimming = (ladders) => ({
   surface: BATH.surface,
   deck: LEVEL,
@@ -498,7 +500,7 @@ const swimming = (ladders) => ({
   cells: [
     { kind: 'rect', at: POOL.water.at, half: [POOL.water.half[0] - 0.42, POOL.water.half[1] - 0.42], floor: (x, z) => (onSteps(x, z) ? stepsY(x, z) : bathY(x)), open: true },
     { kind: 'rect', at: [EAST_SIDE + 0.5, GROTTO.at[1]], half: [1.2, GROTTO.half - 0.42], floor: () => BATH.deep, ceil: (x, z) => BATH.deep + GROTTO.spring + Math.sqrt(GROTTO.half ** 2 - (z - GROTTO.at[1]) ** 2) },
-    { kind: 'circle', at: GROTTO.at, r: GROTTO.r - 0.42, floor: () => BATH.deep, ceil: (x, z) => BATH.deep + GROTTO.wall + GROTTO.rise * Math.sqrt(1 - (Math.hypot(x - GROTTO.at[0], z - GROTTO.at[1]) / GROTTO.r) ** 2) },
+    { kind: 'circle', at: GROTTO.at, r: GROTTO.r - 0.42, floor: (x, z) => BATH.deep + aboveLamp(Math.hypot(x - GROTTO.at[0], z - GROTTO.at[1])), ceil: (x, z) => BATH.deep + GROTTO.wall + GROTTO.rise * Math.sqrt(1 - (Math.hypot(x - GROTTO.at[0], z - GROTTO.at[1]) / GROTTO.r) ** 2) },
   ],
   blocks: [poolRail],
   ladders: ladders.map((x) => ({ at: [x, WATER_N], out: [0, 1] })),
