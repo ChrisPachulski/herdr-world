@@ -15,6 +15,8 @@
 //           +y stands off the surface; on a wall its +z comes out of the wall. turn is about that. tilt
 //           [x, z] tips it. lean { toward, long, foot }: it stands on what is under it and leans in the
 //           direction (radians) toward until its top, long metres up it, rests on what is there.
+//           foot: how far to each side of its middle it feels for what it lies on, metres, for a wide thing on
+//           a wall of panels with seams between them.
 //           free: true leaves it hanging at at itself, for what floats: every(f) may then move f.root.
 //   book    if it is one of the ship's great books, its name in LARGE (../books/titles.js). Optional.
 //   line    what is shown when it is pointed at, one line: a string or (f) => string.
@@ -171,7 +173,7 @@ function settle(f) {
   // comes to rest on whatever is nearest under its foot.
   const aside = new THREE.Vector3().crossVectors(way, Math.abs(way.y) > 0.5 ? new THREE.Vector3(1, 0, 0) : UP).normalize();
   const along = new THREE.Vector3().crossVectors(way, aside);
-  const foot = place.lean?.foot ?? Math.min(0.03, f.size * 0.25);
+  const foot = place.lean?.foot ?? place.foot ?? Math.min(0.03, f.size * 0.25);
   let hit = null;
   for (const [u, v] of [[0, 0], [1, 0.1], [-1, 0.1], [0.1, 1], [0.1, -1]]) {
     const got = strike(list, start.clone().addScaledVector(aside, u * foot).addScaledVector(along, v * foot), way, place.far ?? 4);
@@ -579,6 +581,7 @@ function make(f) {
 // graphics card. So a find is made unseen, all of it, its hidden parts too, is made ready a little a frame,
 // and only then shown: taking it up costs nothing. (world/hangar.js does the same for a whole room.)
 const SLICE = 3;                                    // milliseconds a frame of it
+const PIXELS = 1.2e6;                               // and of its pictures: one large one, or several small
 const PATIENCE = 10000;                             // milliseconds after which it is shown all the same
 function* warming(f, renderer, camera) {
   const { all } = f;
@@ -607,18 +610,20 @@ function* warming(f, renderer, camera) {
     program?.getUniforms();
     all.sent += performance.now() - from;
   }
-  // Its pictures, one a frame for all the finds together.
+  // Its pictures, so much a frame for all the finds together.
   const pictures = new Set();
   for (const m of materials) for (const v of [...Object.values(m), ...Object.values(m.uniforms ?? {}).map((u) => u?.value)]) if (v?.isTexture && !v.isRenderTargetTexture && v.image) pictures.add(v);
   for (const picture of pictures) {
-    while (all.sent > 0) yield;
-    all.sent = Infinity;
+    const large = (picture.image.width ?? 1024) * (picture.image.height ?? 1024);
+    while (all.pixels > 0 && all.pixels + large > PIXELS) yield;
+    all.pixels += large;
     renderer.initTexture(picture);
   }
 }
 // Those on their way, each a step further.
 function warm(all) {
   all.sent = 0;
+  all.pixels = 0;
   for (const [f, steps] of all.warming) {
     let more = false;
     if (!guard(f, () => { more = !steps.next().done; })) more = false;
@@ -650,7 +655,8 @@ export function gather(list, { zones, corridors, scene, found, known }) {
     all.by.set(spec.id, f);
   }
   all.warming = new Map();
-  all.sent = 0;
+  all.sent = 0;                                     // milliseconds, and pixels, given to it this frame
+  all.pixels = 0;
   all.veil = veilOf();
   scene.add(all.veil);
   all.ready = false;
@@ -920,7 +926,7 @@ export function run(all, t, drive, sonic = null) {
     }
   }
   // The next one, once those before it are nearly done.
-  if (next && all.warming.size < 2 && guard(next, () => make(next))) {
+  if (next && all.warming.size < 3 && guard(next, () => make(next))) {
     next.settledReady = all.ready;
     settle(next);
     next.made = !drive.renderer;
