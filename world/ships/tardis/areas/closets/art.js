@@ -12,7 +12,9 @@ import { PICTURES, farSky, city, nearGrass, bloom, dice, mix, smooth, clamp } fr
 import { FRAMES, PER, frame, joined, sheet, strip, wide } from './art-frames.js';
 import { blocks, bristles, damask, gilding, leaves, moon, pressed, rose, soft, stucco, veined, walnut } from './art-surfaces.js';
 import { circling, clock, round } from './orbits.js';
-import { angel, model, soldier } from './art-statues.js';
+import { weeper } from './angel.js';
+import { model, soldier } from './art-statues.js';
+import { weathered } from './art-stone.js';
 import { belled, eggs } from './art-cases.js';
 import { showcase } from './showcase.js';
 
@@ -40,6 +42,7 @@ const BENCH = { x: CX, d: 14.7 };
 const ROPE = { d: 16.45, x: [-1.3, 0.57, 2.43, 4.3] };
 const STANDS = [[-1.42, 5.12], [4.42, 5.12]];         // either side of the first arch: a bust, and a maker's model under glass
 const EASEL = [-3.72, 13.95];
+const FALTER = 1.4;                                   // how long the lamps fail once the angel has moved
 const VITRINE = { x: -2.5, d: 2.95, turn: 0.85 };       // the eggs' case, facing the door aslant
 
 const archAt = (x) => (abs(x - CX) < GATE.half ? GATE.spring + GATE.rise * sqrt(1 - ((x - CX) / GATE.half) ** 2) : 0);
@@ -109,6 +112,8 @@ bool solid(vec2 p) {
 // Each bay's lights stop at its walls, so a point reads only those of the bay it is in: from and to are where each bay's begin in the list.
 const WITHIN = (name, z, [a, b, c, d]) => `int ${name}0 = ${z} > ${(-SCREENS[0]).toFixed(2)} ? ${a} : ${z} > ${(-SCREENS[1]).toFixed(2)} ? ${b} : ${c};
     int ${name}1 = ${z} > ${(-SCREENS[0]).toFixed(2)} ? ${b} : ${z} > ${(-SCREENS[1]).toFixed(2)} ? ${c} : ${d};`;
+// The statue's own shade on itself, near enough: what lies on the far side of it from the moon, under its head, has it in the way.
+const SELF = `in1 *= 0.75 * max(smoothstep(-0.07, 0.07, dot(vInRoom.xz - vec2(${STATUE.x.toFixed(2)}, ${(-STATUE.d).toFixed(2)}), normalize(moonWay.xz))), smoothstep(1.56, 1.70, vInRoom.y - ${STATUE.y.toFixed(2)}));`;
 const POOLS = (o, bounds) => `
   {
     vec2 foot = (vInRoom.xz - moonWay.xz / moonWay.y * vInRoom.y - moonSpan.xy) * moonSpan.zw;
@@ -118,6 +123,7 @@ const POOLS = (o, bounds) => `
     pane.r = texture2D(moonMap, foot).r;
     float in1 = step(0.0, foot.x) * step(foot.x, 1.0) * step(0.0, foot.y) * step(foot.y, 1.0) * pane.r ${o.cast ? '' : '* (1.0 - pane.g)'} ${o.waxed ? '* (1.0 - pane.b)' : ''};
     vec3 way = normalize(moonWay);
+    ${o.cast ? SELF : ''}
     float on = max(dot(n, way), 0.0);
     vec3 mid = normalize(way + eye);
     float glint = pow(max(dot(n, mid), 0.0), power) * (0.05 + 1.1 * sharp * sharp) * step(0.001, on);
@@ -251,7 +257,8 @@ export function build(ctx) {
   const { room, tall, plain, c } = ctx;
   const V = (a) => new THREE.Vector3(...a);
   const studio = [];                                  // what is drawn, painted and carved when there is time for it
-  const later = (task, rank = 0) => studio.push(Object.assign(task, { rank }));   // the stuffs first, then what is seen from the door, then the rest
+  // The stuffs first, then what is seen from the door, then the rest; what is asked for later goes in at its rank.
+  const later = (task, rank = 0) => { const after = studio.findIndex((each) => each.rank > rank); studio.splice(after < 0 ? studio.length : after, 0, Object.assign(task, { rank })); };
   const base = lighting(ctx, {
     lamps: [
       { at: [CX, 6.6, -3.4], color: '#7A94E8', power: 0.55, reach: 3.2 },
@@ -280,7 +287,7 @@ export function build(ctx) {
   const spot = (from, to, power, reach = 1.6, far = 5) => ({ from, aim: V(to).sub(V(from)).normalize(), long: [0, 0, 0], reach, power, far: far * far });
   const pools = [
     ...lamps,
-    spot([CX + 1.6, 5.4, -(STATUE.d - 3.1)], [CX, 2.0, -STATUE.d], 0.26, 3.2, 6.5),
+    spot([CX + 1.6, 5.4, -(STATUE.d - 3.1)], [CX, 2.0, -STATUE.d], 0.46, 3.2, 6.5),
     ...STANDS.map(([x, d], k) => spot([x + (k ? -0.7 : 0.7), 3.6, -(d - 1.5)], [x, 1.3, -d], 0.42, 1.9, 4.2)),
     spot([EASEL[0] + 1.3, 3.0, -(EASEL[1] + 0.8)], [EASEL[0] - 0.1, 1.0, -(EASEL[1] - 0.5)], 0.75, 1.7, 4.2),
   ].sort((p, q) => bayOf(-p.from[2]) - bayOf(-q.from[2])).slice(0, MANY);
@@ -808,7 +815,18 @@ export function build(ctx) {
     under.put(x, -d, 0.95, 0.95);
     under.put(x, -d, 0.60, 0.60);
   }
-  pile.put(marble, lathe([[0.60, 0], [0.60, 0.10], [0.575, 0.12], [0.58, 0.15], [0.535, 0.19], [0.50, 0.215], [0.495, 0.25], [0.475, 0.80], [0.485, 0.83], [0.52, 0.85], [0.52, 0.875], [0.555, 0.91], [0.565, 0.925], [0.565, STATUE.y], [0, STATUE.y]], 36), [STATUE.x, 0, -STATUE.d]);
+  pile.put(marble, lathe([[0.60, 0], [0.60, 0.10], [0.575, 0.12], [0.58, 0.15], [0.535, 0.19], [0.50, 0.215], [0.495, 0.25], [0.475, 0.80], [0.485, 0.83], [0.52, 0.85], [0.52, 0.875], [0.555, 0.91], [0.565, 0.925], [0.565, STATUE.y - 0.006], [0.559, STATUE.y]], 36), [STATUE.x, 0, -STATUE.d]);
+  // Its top is one slab, the veins running straight across it.
+  const slab = new THREE.CircleGeometry(0.559, 36).rotateX(-PI / 2);
+  const across = slab.attributes.position;
+  for (let i = 0; i < across.count; i += 1) slab.attributes.uv.setXY(i, 0.5 + across.getX(i) * 0.8, 0.5 + across.getZ(i) * 0.8);
+  pile.put(marble, slab, [STATUE.x, STATUE.y, -STATUE.d]);
+  // The dark it stands in, close about the hem.
+  const foot = basic('#FFFFFF', { opacity: 1, depthWrite: false });
+  foot.map = canvasTex(128, 128, (pen, w, h) => { const g = pen.createRadialGradient(w / 2, h / 2, w * 0.24, w / 2, h / 2, w * 0.49); g.addColorStop(0, 'rgba(3,5,4,0.86)'); g.addColorStop(0.35, 'rgba(3,5,4,0.45)'); g.addColorStop(1, 'rgba(3,5,4,0)'); pen.clearRect(0, 0, w, h); pen.fillStyle = g; pen.fillRect(0, 0, w, h); });
+  const dim = new THREE.Mesh(new THREE.CircleGeometry(0.556, 36).rotateX(-PI / 2), foot);
+  dim.position.set(STATUE.x, STATUE.y + 0.003, -STATUE.d);
+  room.add(dim);
   pile.put(brass, new THREE.TorusGeometry(0.490, 0.012, 4, 36).rotateX(PI / 2), [STATUE.x, 0.232, -STATUE.d]);
   under.put(STATUE.x, -STATUE.d, 2.0, 2.0);
   under.put(STATUE.x, -STATUE.d, 1.5, 1.5);
@@ -882,8 +900,9 @@ export function build(ctx) {
   belled(room, [STANDS[0][0], 0.968, -STANDS[0][1]], 0.45, beat, SOLDIER, () => {});
 
   // The sculpture, carved a piece at a time when there is time for it.
-  const stone = surface([null, ridges && pitted(later)], { rough: 0.72, color: '#A8AEB8', deep: 0.8, tinted: true, side: THREE.DoubleSide }, { cast: true });
-  const figure = weeper(room, stone, later, night);
+  const stone = light(weathered(std('#FFFFFF', { rough: 0.97, flat: false, side: THREE.DoubleSide }), plain), { cast: true });
+  let faltering = 0;                                  // how much longer the lamps fail, in seconds
+  const figure = weeper({ room, at: STATUE, stone, later, night, plain, falter: () => { faltering = FALTER; } });
   later(() => {
     const made = soldier(0.86);
     const s = showcase(room, { name: 'art-soldier', at: [STANDS[0][0], 1.026, -STANDS[0][1]], turn: 0.5, sky: '#4A5068', bounce: '#241C1C', power: 1.5, fill: 0.05, key: [-0.9, 2.0, 1.6], time: beat });
@@ -909,7 +928,6 @@ export function build(ctx) {
 
   // The painting and the carving are done a piece at a time while the browser has nothing else to
   // do, and whatever is left when the door opens is done then, a little each frame.
-  studio.sort((p, q) => p.rank - q.rank);
   const work = (ms) => { const until = globalThis.performance.now() + ms; do studio.shift()?.(); while (studio.length && globalThis.performance.now() < until); };
   if (typeof globalThis.requestIdleCallback === 'function') {
     const next = (free) => {
@@ -921,6 +939,10 @@ export function build(ctx) {
 
   const here = new THREE.Vector3();
   const silver = uniforms.moonTint.value.clone();
+  const warm = uniforms.poolTint.value.clone();
+  const glows = base.lamps.map((tint) => tint.clone());
+  let last = 0;
+  let whole = 1;
   return {
     idle(t, drive = {}) {
       beat.value = t;
@@ -940,6 +962,12 @@ export function build(ctx) {
         motes.userData.home.forEach(([x, y, z, a], k) => { const h = 0.15 + ((y + t * 0.012 + 0.05 * sin(t * 0.3 + a)) % 5); at.setXYZ(k, x + h * MOON[0] + 0.16 * sin(t * 0.11 + a), h, z + h * MOON[2] * 0.4 + 0.16 * cos(t * 0.09 + a * 2)); });
         at.needsUpdate = true;
       }
+      // The lamps sink twice and come back, never fast enough to be a flash; the moon does not.
+      faltering = Math.max(0, faltering - Math.min(0.1, Math.max(0, t - last)));
+      last = t;
+      const on = 1 - faltering / FALTER;
+      const lit = faltering ? 1 - 0.88 * smooth(0, 0.10, on) * smooth(0.42, 0.22, on) - 0.62 * smooth(0.45, 0.58, on) * smooth(1, 0.72, on) : 1;
+      if (lit !== whole) { whole = lit; uniforms.poolTint.value.copy(warm).multiplyScalar(lit); glows.forEach((tint, k) => base.lamps[k].copy(tint).multiplyScalar(lit)); }
       if (drive.feet) figure(t, here.set(drive.feet.x, drive.feet.y ?? 0, drive.feet.z).applyMatrix4(ctx.toRoom));
     },
   };
@@ -1211,55 +1239,6 @@ function coralled(room, ctx, light, under, brass) {
   });
   joined(room, made, skin);
 }
-
-///////////////
-// The statue
-///////////////
-
-// The angel, its hands over its eyes. It is only ever found standing still.
-function weeper(room, stone, later, night) {
-  const group = new THREE.Group();
-  group.position.set(STATUE.x, STATUE.y, -STATUE.d);
-  group.rotation.y = 0.16;
-  room.add(group);
-  let fresh = false;
-  const still = [];
-  const poses = [null, null];
-  const stood = (pieces) => { const mesh = joined(group, pieces, stone); mesh.onBeforeRender = () => { fresh = true; }; return mesh; };
-  const carve = angel();
-  for (const piece of carve.still) later(() => still.push(stood(piece())), 1);
-  later(() => { poses[0] = stood(carve.hidden()); night.cast([...still, poses[0]]); }, 1);
-  later(() => { poses[1] = stood(carve.shown()); poses[1].visible = false; }, 2);
-  // It moves when no one is looking: turned to where one stood, and its hands are down if one was close.
-  let [gone, last, seenAt, turned] = [0, 0, 0, null];
-  return (t, feet) => {
-    const step = clamp(t - last, 0, 0.2);
-    last = t;
-    if (fresh) seenAt = t;
-    fresh = false;
-    gone = t - seenAt < 0.25 ? 0 : gone + step;
-    if (gone < 0.7 || !poses[1]) return;
-    const [dx, dz] = [feet.x - group.position.x, feet.z - group.position.z];
-    const way = Math.atan2(dx, dz);
-    const close = hypot(dx, dz) < 4.6;
-    if (turned && abs(turned[0] - way) < 0.06 && turned[1] === close) return;
-    turned = [way, close];
-    group.rotation.y = way;
-    poses[0].visible = !close;
-    poses[1].visible = close;
-    night.cast([...still, poses[close ? 1 : 0]]);
-  };
-}
-
-// Stone a long time out of doors: pores, rain's runnels, the odd chip.
-const pitted = (later) => pressed(256, 256, (pen, w, h) => {
-  const roll = dice(131);
-  pen.fillStyle = '#909090';
-  pen.fillRect(0, 0, w, h);
-  for (let k = 0; k < 130; k += 1) bloom(pen, roll() * w, roll() * h, 8 + roll() * 30, roll() > 0.5 ? [176, 176, 176] : [104, 104, 104], 0.22);
-  for (let k = 0; k < 900; k += 1) { const r = 0.5 + roll() ** 5 * 4.5; const [x, y] = [roll() * w, roll() * h]; bloom(pen, x, y, r * 1.7, [30, 30, 30], 0.8); }
-  for (let k = 0; k < 60; k += 1) { pen.strokeStyle = 'rgba(60,60,60,0.16)'; pen.lineWidth = 0.6 + roll() * 2; const x = roll() * w; pen.beginPath(); pen.moveTo(x, roll() * h); pen.lineTo(x + (roll() - 0.5) * 9, roll() * h); pen.stroke(); }
-}, 1.5, later)[1];
 
 ///////////////
 // Odds and ends
