@@ -911,7 +911,6 @@ void main() {
     float edge = min(min(e.x * 1.6, e.y), mix(9.0, (e.x * 1.6 + e.y) - 0.3 - 0.2 * n3(vec3(u * 9.0, v * 9.0, seed)), bite)) - torn;
     if (edge > 0.0) {
       vec2 uv = vec2(-u, v) * 0.5 + 0.5;
-      uv.x = side > 0.0 ? uv.x : uv.x;
       float slot = mod(vSize.z, 48.0);
       float page0 = floor(vSize.z / 48.0 + 0.001);
       float size = 2.0 * vMark.z * (A.z > 0.5 ? 1.0 : r);
@@ -942,7 +941,7 @@ void main() {
   if (!done && form == 16) {                        // white china, blue bands, crazed
     vec3 paint = mix(vec3(0.72, 0.68, 0.58), vec3(0.035, 0.075, 0.27), smoothstep(0.004, 0.0, min(abs(p.y - 0.31), min(abs(p.y - 0.69), abs(p.y - 0.1))) - 0.008));
     float stem = p.y - 0.205 - 0.03 * sin(ang * 6.0); float turn = fract(ang * 6.0 / 3.14159) - 0.5; vec2 bud = vec2(turn * 0.13, p.y - 0.205 + 0.026 * sign(sin(ang * 6.0)));
-    float leaf = max(smoothstep(0.007, 0.003, abs(stem)), max(smoothstep(0.021, 0.017, length(bud)) * smoothstep(0.007, 0.011, length(bud)), smoothstep(0.02, 0.014, length(bud * vec2(1.0, 2.2) + vec2(0.0, 0.0) - vec2(0.045 * sign(turn), 0.05))))) * step(0.13, p.y) * step(p.y, 0.285);
+    float leaf = max(smoothstep(0.007, 0.003, abs(stem)), max(smoothstep(0.021, 0.017, length(bud)) * smoothstep(0.007, 0.011, length(bud)), smoothstep(0.02, 0.014, length(bud * vec2(1.0, 2.2) - vec2(0.045 * sign(turn), 0.05))))) * step(0.13, p.y) * step(p.y, 0.285);
     paint = mix(paint, vec3(0.05, 0.1, 0.32), 0.7 * leaf);
     paint *= 0.8 + 0.25 * n3(p * 9.0 + seed) - 0.3 * smoothstep(0.03, 0.0, abs(n3(p * 26.0 + seed) - 0.5)) * 0.3;
     c = paint * lit(S, ns) + look(S, N * reflect(d, n), 2.0) * sheen;
@@ -1104,7 +1103,7 @@ export function cellar(room, { toRoom, words, crowd, pane }) {
   };
   const reach = (form, stop) => { const top = stop < 0 ? [0, 0] : [Math.max(...STOPS[stop].map(([r]) => r)), STOPS[stop].at(-1)[1]]; return [Math.max(...FORMS[form].p.map(([r]) => r), top[0] * MOUTHS[form] * 1.05) + 0.004, 1 + top[1] * MOUTHS[form] + 0.004]; };
   return {
-    uniforms, all, reach,
+    uniforms,
     put(b) { all.push(b); return b; },
     done() {
       pages ??= outlines();
