@@ -53,8 +53,8 @@ function plate(corners, uv = [0, 0, 1, 1]) {
 // Glass and flame
 ///////////////
 
-// Clear glass: all but nothing face on, bright at its edges, with the lamps' long lights down it, 'gleam' strong.
-const clear = (gleam, tint = '#E8F2EC') => new THREE.ShaderMaterial({
+// Clear glass: all but nothing face on, a little brighter at its edges, with the lamps' long lights faint down it, 'gleam' strong.
+const clear = (gleam, tint = '#D8B48C') => new THREE.ShaderMaterial({
   uniforms: { tint: { value: new THREE.Color(tint) }, gleam: { value: gleam } },
   vertexShader: 'varying vec3 n; varying vec3 eye; varying vec3 own; void main() { n = normalize(normalMatrix * normal); own = normal; vec4 seen = modelViewMatrix * vec4(position, 1.0); eye = -seen.xyz; gl_Position = projectionMatrix * seen; }',
   fragmentShader: `
@@ -67,11 +67,11 @@ const clear = (gleam, tint = '#E8F2EC') => new THREE.ShaderMaterial({
       float lean = abs(dot(normalize(n), normalize(eye)));
       float edge = pow(1.0 - lean, 2.6);
       vec3 r = reflect(-normalize(eye), normalize(n));
-      float lamp = smoothstep(0.86, 0.93, dot(normalize(r.xz + 1e-4), normalize(vec2(-0.62, 0.78)))) * smoothstep(-0.5, 0.1, r.y) * 0.62 * gleam;
-      float thin = smoothstep(0.93, 0.965, dot(normalize(r.xz + 1e-4), normalize(vec2(0.7, 0.71)))) * 0.3 * gleam;
-      float fire = smoothstep(0.2, 0.9, -own.y) * 0.3 + pow(max(0.0, -r.y), 3.0) * edge * 0.6;
-      vec3 c = tint * (edge * 0.62 + lamp + thin) + vec3(1.0, 0.42, 0.14) * fire;
-      gl_FragColor = vec4(c, clamp(edge * 0.5 + (lamp + thin) * 0.8, 0.0, 1.0));
+      float lamp = smoothstep(0.86, 0.93, dot(normalize(r.xz + 1e-4), normalize(vec2(-0.62, 0.78)))) * smoothstep(-0.5, 0.1, r.y) * 0.2 * gleam;
+      float thin = smoothstep(0.93, 0.965, dot(normalize(r.xz + 1e-4), normalize(vec2(0.7, 0.71)))) * 0.1 * gleam;
+      float fire = smoothstep(0.2, 0.9, -own.y) * 0.08 + pow(max(0.0, -r.y), 3.0) * edge * 0.25;
+      vec3 c = tint * (edge * 0.2 + lamp + thin) + vec3(1.0, 0.42, 0.14) * fire;
+      gl_FragColor = vec4(c, clamp(edge * 0.4 + (lamp + thin) * 0.8, 0.0, 1.0));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -388,7 +388,7 @@ export function mantelpiece(group, pile, k, m, shelf, z) {
   });
 
   // The sweets, each a shape of its own, heaped in their jar.
-  const sugar = new THREE.MeshStandardMaterial({ map: canvasTex(px(384), 64, drawSugar), roughness: 0.55, emissive: '#FFFFFF', emissiveIntensity: 0.22 });
+  const sugar = new THREE.MeshStandardMaterial({ map: canvasTex(px(384), 64, drawSugar), roughness: 0.6, color: '#C8B8A4', emissive: '#FFB070', emissiveIntensity: 0.05 });
   sugar.emissiveMap = sugar.map;
   worn(sugar, { grime: 0, relief: 0, mirror: 0.12 });
   const jar = [-0.44, y, z];
@@ -411,7 +411,7 @@ export function mantelpiece(group, pile, k, m, shelf, z) {
   const core = turned([[0, 0.009], [0.0385, 0.009], [0.039, 0.095], [0, 0.103]], 14);
   for (let i = 0, { uv: u, position: p } = core.attributes; i < u.count; i += 1) u.setXY(i, u.getX(i), clampTo(p.getY(i) / 0.105));
   // Those behind them, no more than their colours in the shade.
-  const deep = new THREE.MeshStandardMaterial({ map: canvasTex(px(256), px(256), drawHeaped), roughness: 0.8, emissive: '#FFFFFF', emissiveIntensity: 0.1 });
+  const deep = new THREE.MeshStandardMaterial({ map: canvasTex(px(256), px(256), drawHeaped), roughness: 0.85, color: '#A08C78', emissive: '#FFB070', emissiveIntensity: 0.03 });
   deep.emissiveMap = deep.map;
   worn(deep, { grime: 0, relief: 0, mirror: 0 });
   pile.put(deep, core, jar);
