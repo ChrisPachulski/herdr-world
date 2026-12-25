@@ -65,7 +65,6 @@ export const PLACES = {
     ],
   },
   // The wardrobe.
-  fez: { name: 'A fez', words: 'on the trunks under the stair\'s head', room: 'wardrobe', place: { at: robes(-0.147, 2.95, 1.3), turn: -2.2 }, hold: tray(0.42, 0.13, 0.3) },
   boots: { name: 'Baseball boots', words: 'on the floor before the chaise', room: 'wardrobe', place: { at: robes(-0.45, 4.2, 0.35), turn: 2.5 } },
   bowtie: { name: 'A bow tie', words: 'on the two trunks by the dressing screen', room: 'wardrobe', place: { at: robes(Math.PI + 0.3, 5.92, 1.2), turn: 0.3 }, hold: tray(0.21, 0.02, 0.6) },
   celery: { name: 'Celery', words: 'on the gallery\'s floor at its inner rail, across from the door', room: 'wardrobe', place: { at: robes(Math.PI + 0.25, 4.68, GALLERY + 0.6), turn: 0.7 }, hold: tray(0.2, 0.01, 0.85) },

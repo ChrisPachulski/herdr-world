@@ -14,7 +14,6 @@ import daffodil from '../daffodil.js';
 import detector from '../detector.js';
 import doorkey from '../doorkey.js';
 import fatling from '../fatling.js';
-import fez from '../fez.js';
 import gallifreybox from '../gallifreybox.js';
 import gravityglobe from '../gravityglobe.js';
 import hypercube from '../hypercube.js';
@@ -46,7 +45,7 @@ import { lay } from './lay.js';
 
 export const MAIN = [
   angel, atomiser, bauble, biscuit, blocks, blueletter, boots, bowtie, celery, chess, cybermat,
-  daffodil, detector, doorkey, fatling, fez, gallifreybox, gravityglobe, hypercube, isolus, jellybabies,
+  daffodil, detector, doorkey, fatling, gallifreybox, gravityglobe, hypercube, isolus, jellybabies,
   keytotime, matches, mendcup, moment, nessie, oodsphere, pandorica, poolradio, rexegg, signet,
   snowglobe, spoons, squaregun, strapjump, superphone, telephone, tellybox, tinpot, torch, umbrella,
   witchball, yoyo,
