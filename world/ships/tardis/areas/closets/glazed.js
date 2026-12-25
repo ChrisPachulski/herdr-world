@@ -485,7 +485,7 @@ export function looking(shape, [w, h], { px = 512, reach = 6, tint = '#E6E4DA', 
     q.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
     clip.multiplyScalar(2 / clip.dot(q));
     [e[2], e[6], e[10], e[14]] = [clip.x, clip.y, clip.z + 1, clip.w];
-    if (fit) { renderer.getDrawingBufferSize(page).multiplyScalar(Math.min(1, (LOW ? 640 : 1600) / page.x)).round(); target.setSize(page.x, page.y); }
+    if (fit) { renderer.getDrawingBufferSize(page).multiplyScalar(LOW ? Math.min(1, 640 / page.x) : Math.min(1.4, 1800 / page.x)).round(); target.setSize(page.x, page.y); }
     glass.visible = false;
     const before = renderer.getRenderTarget();
     const [xr, shadows] = [renderer.xr.enabled, renderer.shadowMap.autoUpdate];
