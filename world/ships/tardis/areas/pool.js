@@ -1,5 +1,6 @@
 // The swimming pool, through the arch at the end of the library's aisle: a tiled bath hall under a
-// vault with a strip of glass to the stars along its crown, a thermal window of stars at each end,
+// vault that stands open on the space round the ship, live, between a frame of coffers and fine gilt
+// ribs, with a thermal window on the same at each end,
 // water that moves and shows the vault and its lamps, light off the water rippling over the tiles
 // and the vault, a Gallifreyan seal in mosaic on the far wall and another on the pool's floor, a
 // springboard at the deep end that bows under the owner, steps down into the shallow end, brass
@@ -16,6 +17,8 @@ import { dice, arched, PASS } from './library.js';
 import { metal, shadeRoom, plain } from '../worn.js';
 import { relief } from '../../../../storyboard/shipkit.js';
 import { loadProp, placed } from '../props/props.js';
+import { openOnSpace, SPACE_LOOK } from '../openspace.js';
+import { shine } from '../self.js';
 
 const [CX, CZ] = POOL.at;
 const X0 = CX - POOL.half[0];                       // the west end
@@ -34,7 +37,7 @@ const ARCH = DOORWAYS.find((entry) => entry.id === 'pool').at;
 const GAP = Z1 - ARCH[2];                           // between the library's wall and the pool's, negative: the arch's depth
 // The vault's ribs, evenly along the long walls, the outermost 80 cm in from the end walls.
 const RIBS = [-3, -2, -1, 0, 1, 2, 3].map((k) => CX + (k * (POOL.half[0] - 0.8)) / 3);
-const SKY = 1.4;                                    // half the width of the glass along the crown
+const SKY = (POOL.half[1] * 9) / 16;                // half the width of the opening over the hall, on a line of the vault's own rows
 // The thermal windows in the end walls: half their width, their sill, and how far inside the
 // vault their heads keep.
 const FAN = { half: 3.2, sill: SPRING + 0.1, inset: 0.35 };
@@ -526,34 +529,6 @@ function drawSeal(pen, w, h) {
   }
 }
 
-// The sky seen through the glass: deep blue going to violet, a nebula, and stars.
-function drawStars(seed, nebula) {
-  return (pen, w, h) => {
-    const rand = dice(seed);
-    const sky = pen.createLinearGradient(0, 0, w, h);
-    sky.addColorStop(0, '#060A1E');
-    sky.addColorStop(0.5, '#0C1030');
-    sky.addColorStop(1, '#140A2A');
-    pen.fillStyle = sky;
-    pen.fillRect(0, 0, w, h);
-    for (let k = 0; k < nebula; k += 1) {
-      const x = rand() * w;
-      const y = rand() * h;
-      const r = (0.1 + rand() * 0.25) * Math.max(w, h) * 0.5;
-      const cloud = pen.createRadialGradient(x, y, 0, x, y, r);
-      cloud.addColorStop(0, rand() < 0.5 ? 'rgba(120,80,200,0.35)' : 'rgba(60,140,220,0.3)');
-      cloud.addColorStop(1, 'rgba(0,0,0,0)');
-      pen.fillStyle = cloud;
-      pen.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    for (let k = 0; k < (w * h) / 900; k += 1) {
-      const big = rand() < 0.06;
-      pen.fillStyle = `rgba(${220 + rand() * 35},${220 + rand() * 35},255,${0.4 + rand() * 0.6})`;
-      pen.fillRect(rand() * w, rand() * h, big ? 3 : 1.5, big ? 3 : 1.5);
-    }
-  };
-}
-
 // A clock face with Roman numerals.
 function drawClock(pen, w, h) {
   const r = w / 2;
@@ -724,22 +699,32 @@ function archMoulding(a, b, proud) {
 
 // How many coffers up a point of the vault lies, `z` from the hall's middle: 0 at the glass's edge;
 // and where the edge of the k-th is.
-const COFFERS = 4;
+const COFFERS = 2;
 const LEAN = [Math.asin(SKY / BEND), Math.asin(POOL.half[1] / BEND)];
 const cofferAt = (z) => (COFFERS * (Math.asin(Math.min(1, Math.abs(z) / BEND)) - LEAN[0])) / (LEAN[1] - LEAN[0]);
 const cofferEdge = (k) => BEND * Math.sin(LEAN[0] + ((LEAN[1] - LEAN[0]) * k) / COFFERS);
 
-// The vault over the hall, `drop` below its true surface, facing down.
-function vaulting(drop, rows = 32) {
-  const geometry = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, 1, rows).rotateX(Math.PI / 2);
+// A piece of the vault from x0 to x1 and from z0 to z1 (from the hall's middle), `drop` below its true
+// surface, facing down.
+function vaultPiece(drop, x0, x1, z0, z1, rows) {
+  const geometry = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 1, rows).rotateX(Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
   const points = geometry.attributes.position;
   for (let i = 0; i < points.count; i += 1) points.setY(i, vault(CZ + points.getZ(i)) - drop);
-  // Its coffers: two to a bay along the hall, COFFERS up each side from the glass to the wall.
+  // Its coffers: two to a bay along the hall, COFFERS up each side from the opening to the wall.
   const uv = geometry.attributes.uv;
-  for (let i = 0; i < points.count; i += 1) uv.setXY(i, (2 * (CX + points.getX(i) - RIBS[0])) / (RIBS[1] - RIBS[0]), cofferAt(points.getZ(i)));
-  geometry.translate(CX, 0, CZ);
+  for (let i = 0; i < points.count; i += 1) {
+    const z = points.getZ(i);
+    uv.setXY(i, (2 * (points.getX(i) - RIBS[0])) / (RIBS[1] - RIBS[0]), Math.abs(z) < SKY - 1e-3 ? (z * COFFERS) / (POOL.half[1] - SKY) : cofferAt(z));
+  }
+  geometry.translate(0, 0, CZ);
   geometry.computeVertexNormals();
   return geometry;
+}
+const OPEN = [RIBS[0], RIBS[RIBS.length - 1]];      // the opening's two ends
+// The vault about its opening: two rows of coffers along each side and a strip across each end.
+function vaulting(drop) {
+  const wide = POOL.half[1];
+  return mergeGeometries([[X0, X1, -wide, -SKY, 7], [X0, X1, SKY, wide, 7], [X0, OPEN[0], -SKY, SKY, 18], [OPEN[1], X1, -SKY, SKY, 18]].map((piece) => vaultPiece(drop, ...piece)));
 }
 
 // An end wall, from the floor to the vault, with its thermal window cut out. `run` is as in
@@ -825,7 +810,7 @@ function thrownMaterial(water) {
         float side = exp(-pow(min(seen.z - ${Z0.toFixed(3)}, ${Z1.toFixed(3)} - seen.z) / 2.2, 2.0));
         float post = 1.0 - smoothstep(0.4, 1.4, abs(mod(seen.x - ${(RIBS[0] - (RIBS[1] - RIBS[0]) / 2).toFixed(3)}, ${(RIBS[1] - RIBS[0]).toFixed(3)}) - ${((RIBS[1] - RIBS[0]) / 2).toFixed(3)}));
         vec3 tone = mix(vec3(0.62, 1.0, 0.95), vec3(1.0, 0.86, 0.60), 0.6 * side * post);
-        gl_FragColor = vec4(tone * lit * strength, 1.0);
+        gl_FragColor = vec4(uFall * tone * lit * strength, 1.0);
       }
     `,
     transparent: true,
@@ -841,8 +826,8 @@ function thrownMaterial(water) {
 // The hall
 ///////////////
 
-// Walls, deck, vault, ribs, the glass along the crown and the thermal windows.
-function hall(room, pile, glare, m) {
+// Walls, deck, vault, ribs, the opening on space and the thermal windows. `sky` is given its shape here.
+function hall(room, pile, glare, m, sky) {
   const north = { at: [X1, Z1], n: [0, -1], length: X1 - X0 };
   const south = { at: [X0, Z0], n: [0, 1], length: X1 - X0 };
   const east = { at: [X1, Z0], n: [-1, 0], length: Z1 - Z0 };
@@ -985,12 +970,11 @@ function hall(room, pile, glare, m) {
   pile.put(m.plaster, vaulting(0), [0, 0, 0]);
   glare.put(m.caustic, vaulting(0.015), [0, 0, 0]);
   for (const x of RIBS) {
-    const points = [];
-    for (let k = 0; k <= 16; k += 1) {
-      const z = Z0 + ((Z1 - Z0) * k) / 16;
-      points.push(new THREE.Vector3(x, vault(z) - 0.06, z));
-    }
-    pile.put(m.polished, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 12, 0.07, 5, false), [0, 0, 0]);   // the ribs polished gold (the target)
+    // The ribs polished gold (the target), finer where they cross the open sky.
+    const outer = x === OPEN[0] || x === OPEN[1];
+    pile.put(m.polished, along(x, Z0, CZ - SKY, 0.07, 3), [0, 0, 0]);
+    pile.put(m.polished, along(x, CZ - SKY, CZ + SKY, outer ? 0.07 : 0.042, 9), [0, 0, 0]);
+    pile.put(m.polished, along(x, CZ + SKY, Z1, 0.07, 3), [0, 0, 0]);
     for (const [z, n] of [[Z0, 1], [Z1, -1]]) {
       if (n < 0 && Math.abs(x - ARCH[0]) < PASS.half + 0.4) {
         pile.put(m.stone, CUBE, [x, SPRING - 0.06, z + n * 0.12], [0, 0, 0], [0.34, 0.2, 0.24]);
@@ -1019,25 +1003,23 @@ function hall(room, pile, glare, m) {
       }
     }
   }
-  // The glass along the crown, with the sky beyond it.
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(RIBS[RIBS.length - 1] - RIBS[0], SKY * 2).rotateX(Math.PI / 2), basic('#FFFFFF', { fog: false }));
-  sky.material.map = canvasTex(2048, 400, drawStars(5, 9));
-  sky.position.set(CX, TOP - 0.1, CZ);
-  room.add(sky);
-  for (const z of [CZ - SKY, CZ + SKY]) pile.put(m.brass, CUBE, [CX, TOP - 0.13, z], [0, 0, 0], [RIBS[RIBS.length - 1] - RIBS[0], 0.08, 0.1]);
-  for (let x = RIBS[0] + 0.6; x < RIBS[RIBS.length - 1]; x += 0.6) pile.put(m.brass, HUNG, [x, TOP - 0.12, CZ], [0, 0, 0], [0.025, 0.03, SKY * 2]);
-  // The thermal windows: stars beyond, brass glazing bars in a fan.
+  // The opening: a gilt roll along its sides, two fine bars its whole length and one across each bay
+  // between the ribs, and beyond them space itself.
+  for (const side of [-1, 1]) {
+    const run = (z, y, r) => strut(pile, m.polished, [X0, y, z], [X1, y, z], r, r, POST);
+    run(CZ + side * SKY, vault(CZ + SKY) - 0.02, 0.06);
+    run(CZ + (side * SKY) / 3, vault(CZ + SKY / 3) - 0.05, 0.022);
+  }
+  for (let k = 0; k < RIBS.length - 1; k += 1) pile.put(m.polished, along((RIBS[k] + RIBS[k + 1]) / 2, CZ - SKY, CZ + SKY, 0.016, 9, 3), [0, 0, 0]);
+  const beyond = [vaultPiece(-0.1, X0, X1, -SKY - 0.6, SKY + 0.6, 18)];
+  // The thermal windows: the same space beyond, brass glazing bars in a fan.
   for (const run of [east, west]) {
     const t = [run.n[1], -run.n[0]];
     const turn = [0, Math.atan2(run.n[0], run.n[1]), 0];
     const mid = run.length / 2;
     const spot = (u, y, off) => [run.at[0] + t[0] * u + run.n[0] * off, y, run.at[1] + t[1] * u + run.n[1] * off];
     const top = vault(CZ) - FAN.inset;
-    const view = new THREE.Mesh(new THREE.PlaneGeometry(FAN.half * 2 + 0.4, top - FAN.sill + 0.4), basic('#FFFFFF', { fog: false }));
-    view.material.map = canvasTex(1024, 256, drawStars(run === east ? 8 : 13, 4));
-    view.position.set(...spot(mid, (top + FAN.sill) / 2, -0.4));
-    view.rotation.y = turn[1];
-    room.add(view);
+    beyond.push(new THREE.PlaneGeometry(FAN.half * 2 + 0.4, top - FAN.sill + 0.4).rotateY(turn[1]).translate(...spot(mid, (top + FAN.sill) / 2, -0.4)));
     for (let k = 0; k <= 6; k += 1) {
       const u = mid - FAN.half + (k / 6) * FAN.half * 2;
       const head = vault(run.at[1] + t[1] * u) - FAN.inset;
@@ -1058,7 +1040,73 @@ function hall(room, pile, glare, m) {
     }
     pile.put(m.brass, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(inner), 12, 0.04, 3, false), [0, 0, 0]);
   }
+  const { geometry } = sky;
+  sky.geometry = mergeGeometries(beyond);
+  geometry.dispose();
 }
+// A bar along the vault at `x` from z0 to z1.
+function along(x, z0, z1, r, steps = 6, round = 5) {
+  const points = Array.from({ length: steps + 1 }, (_, k) => { const z = z0 + ((z1 - z0) * k) / steps; return new THREE.Vector3(x, vault(z) - 0.06, z); });
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), steps, r, round, false);
+}
+
+///////////////
+// The light of space
+///////////////
+
+const fix = (value) => value.toFixed(4);
+// How much of the way `d` from a point of the hall goes out by the opening, a light `wide` across (the
+// tangent of half its angle) laying the shadows of the ribs and bars the softer the further they are.
+const SKY_OPEN = `
+float skyVault(float z) { return ${fix(SPRING)} + sqrt(max(0.0, ${fix(BEND * BEND)} - (z - ${fix(CZ)}) * (z - ${fix(CZ)}))) - ${fix(BEND - RISE)}; }
+float skyBar(float off, float thick, float soft) { return 1.0 - min(1.0, thick / soft) * (1.0 - smoothstep(max(0.0, thick - soft), thick + soft, off)); }
+float skyOpen(vec3 p, vec3 d, float wide) {
+  if (d.y < 0.03) return 0.0;
+  float t = (${fix(TOP - 0.3)} - p.y) / d.y;
+  for (int i = 0; i < 3; i++) t = (skyVault(clamp(p.z + d.z * t, ${fix(Z0)}, ${fix(Z1)})) - p.y) / d.y;
+  vec2 q = p.xz + d.xz * t;
+  float soft = 0.012 + wide * t;
+  float on = smoothstep(-soft, soft, ${fix(OPEN[1] - CX)} - abs(q.x - ${fix(CX)})) * smoothstep(-soft, soft, ${fix(SKY)} - abs(q.y - ${fix(CZ)}));
+  float bay = abs(mod(q.x - ${fix(OPEN[0])} + ${fix((RIBS[1] - RIBS[0]) / 2)}, ${fix(RIBS[1] - RIBS[0])}) - ${fix((RIBS[1] - RIBS[0]) / 2)});
+  return on * skyBar(bay, 0.045, soft) * skyBar(abs(abs(q.y - ${fix(CZ)}) - ${fix(SKY / 3)}), 0.025, soft);
+}`;
+// Lays what falls in from space on a material of the hall: the stars' own faint light, the great
+// world's, broad and soft, and the sun's, which goes over the tiles in panes between the ribs' shadows. What
+// is wet gives back the sky itself (`wet`).
+function skylit(material, uniforms, wet = false) {
+  const [before, key] = [material.onBeforeCompile, material.customProgramCacheKey];
+  const was = key.call(material);
+  material.onBeforeCompile = (shader, renderer) => {
+    before?.call(material, shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = 'varying vec3 vSkyAt;\n' + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvSkyAt = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = `varying vec3 vSkyAt;
+uniform vec4 spaceSun;
+uniform vec3 spaceSunTint;
+uniform vec4 spaceBody;
+uniform vec3 spaceBodyTint;
+uniform float spaceBodyWide;
+${wet ? SPACE_LOOK : ''}${SKY_OPEN}
+` + shader.fragmentShader.replace('#include <opaque_fragment>', `{
+  vec3 sn = inverseTransformDirection(normal, viewMatrix);
+  vec3 own = diffuseColor.rgb * (1.0 - 0.75 * metalnessFactor);
+  vec3 falls = vec3(0.30, 0.40, 0.66) * 0.10 * (0.6 + 0.4 * sn.y);
+  falls += spaceBodyTint * ${fix(SHINE.body)} * spaceBody.w * skyOpen(vSkyAt, spaceBody.xyz, spaceBodyWide) * max((dot(sn, spaceBody.xyz) + 0.25) / 1.25, 0.0);
+  if (spaceSun.w > 0.0) {
+    falls += spaceSunTint * ${fix(SHINE.sun)} * spaceSun.w * skyOpen(vSkyAt, spaceSun.xyz, 0.009) * max(dot(sn, spaceSun.xyz), 0.0);
+    falls += spaceSunTint * 0.12 * spaceSun.w * smoothstep(0.1, 0.7, spaceSun.y);   // and what the lit floor throws back on the rest
+  }
+  outgoingLight += own * falls;
+  ${wet ? `vec3 sv = normalize(cameraPosition - vSkyAt);
+  vec3 back = reflect(-sv, sn);
+  float gives = (0.05 + 0.75 * pow(1.0 - max(dot(sn, sv), 0.0), 4.0)) * clamp(1.15 - 2.0 * roughnessFactor, 0.0, 1.0);
+  outgoingLight += gives * skyOpen(vSkyAt, back, 0.04) * min(spaceFrom(back, 0.22), vec3(2.0));` : ''}
+}
+#include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => `${was}-pool-sky${wet ? '-wet' : ''}`;
+}
+const SHINE = { body: 2.4, sun: 1.25 };               // how strongly the great world's light and the sun's fall in
 
 // The springboard at the deep end: a wooden board on a pedestal and a roller, overhanging the
 // water, and a step up onto its back end. It bows under the owner, the more the further out they
@@ -1218,14 +1266,20 @@ function fittings(room, pile, m, stands) {
 export function build({ scene, zones, mats }) {
   const room = zones.pool;
   const parts = {};
-  const leave = [];                                 // the thrown light, left out of the picture the water keeps of the hall
+  // Space round the ship, live, over the hall and at its two ends: one opening (openspace.js).
+  const sky = new THREE.Mesh(new THREE.BufferGeometry(), basic('#05070F', { fog: false }));
+  sky.name = 'tardis-pool-sky';
+  sky.userData.tightWindow = true;
+  room.add(sky);
+  const space = openOnSpace(sky, { centre: [CX, LEVEL + 1.7, CZ], round: true, rim: 0.6, seen: (eye) => eye.z < Z1 + 4 });
+  const leave = [sky];                              // left out of the picture the water keeps of the hall: space, which it looks up as it is now, and the thrown light
   const water = createWater({
     rect: WATER, level: SURFACE, plain, lamps: depths.SUNK_LAMPS,
     bed: `float u = max(0.0, x - ${WATER.x0.toFixed(4)});
   float p = clamp((u - ${BATH.shelf.toFixed(4)}) / ${(BATH.foot - BATH.shelf).toFixed(4)}, 0.0, 1.0);
   float shelf = ${BATH.shallow.toFixed(4)} - ${BATH.dip.toFixed(4)} * min(1.0, u / ${BATH.shelf.toFixed(4)});
   return mix(shelf, ${BATH.deep.toFixed(4)}, p * p * (3.0 - 2.0 * p));`,
-    hall: { at: [POOL.water.at[0], LEVEL + 1.5, POOL.water.at[1] + 1], room: [X0, Z0, X1, Z1], spring: SPRING, rise: RISE, bend: BEND, midz: CZ, lamp: [CX, TOP - 0.9, POOL.water.at[1] - 1], leave },
+    hall: { at: [POOL.water.at[0], LEVEL + 1.5, POOL.water.at[1] + 1], room: [X0, Z0, X1, Z1], spring: SPRING, rise: RISE, bend: BEND, midz: CZ, leave, space, open: SKY_OPEN },
     chamber: { at: GROTTO.at, r: GROTTO.r - 0.05, floor: BATH.deep, top: BATH.deep + GROTTO.wall + GROTTO.rise * 0.7 },
   });
   const m = {
@@ -1309,7 +1363,7 @@ export function build({ scene, zones, mats }) {
   metal(m.plaster, { scale: 0.8, grime: 0.3, chips: 0, relief: 0.2, dirt: '#4A3E2A' });
   const pile = heap(room);
   const glare = heap(room);
-  hall(room, pile, glare, m);
+  hall(room, pile, glare, m, sky);
   const sunk = depths.build(room, { water, plain, tileRelief });
   const board = springboard(room, pile, m);
   // The hand-built palms and bench: above the lowest graphics level each set is its own group, a
@@ -1390,14 +1444,18 @@ export function build({ scene, zones, mats }) {
     }
     work(...args);
   };
-  if (!plain) glow(room, '#FFCC70', 6.0, CX - 0.4, TOP - 0.5, CZ, 0.45);   // the golden bloom at the crown
   // The fronds cast no shade of their own on the walls: at the bake's coarse cells their cut-out
   // leaves read as solid dark blots (the target's palms throw only a soft lit shadow).
   const fronds = [];
   room.traverse((child) => child.material === m.frond && fronds.push(child));
-  shadeRoom(room.parent ?? room, room, { strength: 1.2, spread: 1, cell: 0.08, skip: fronds });
+  shadeRoom(room.parent ?? room, room, { strength: 1.2, spread: 1, cell: 0.08, skip: [...fronds, sky] });
+  for (const material of [m.tile, m.dado, m.fluted, m.pilaster, m.frieze, m.scales, m.mosaic, m.stone, m.nose, m.green]) skylit(material, space.uniforms);
+  for (const material of [m.deck, m.coping]) skylit(material, space.uniforms, true);
+  // Whoever stands on the wet deck is faintly in it (self.js).
+  const floor = room.children.find((child) => child.material === m.deck);
+  if (floor) shine(floor, { normal: [0, 1, 0], at: [CX, LEVEL + 0.004, CZ], strong: 0.05, edge: 0.4, soft: 0.06, reach: 3 });
   if (!plain) furnish(scene, room, stands);
-  return Object.assign(parts, { room, water, depths: sunk, under, board, hands, high, base: high.color.clone(), bend: 0, bounce: 0, later: [], guest: { x: CX, z: WATER.z1 - 0.5, up: 0, still: 0 }, last: null, drip: 0, next: 3, puff: 0, duck: { x: 0, z: 0, vx: 0, vz: 0 } });
+  return Object.assign(parts, { room, water, space, depths: sunk, under, board, hands, high, base: high.color.clone(), bend: 0, bounce: 0, later: [], guest: { x: CX, z: WATER.z1 - 0.5, up: 0, still: 0 }, last: null, drip: 0, next: 3, puff: 0, duck: { x: 0, z: 0, vx: 0, vz: 0 } });
 }
 
 // The modelled palms and bench (props/) each in its hand-built stand-in's place once its file is
@@ -1748,7 +1806,9 @@ export function idle(t, parts, drive = {}) {
   bow(parts, drive.feet);
   const bell = drive.cloister ? tollAt(t, Math.hypot(CX, CZ)) : 0;
   parts.high.color.copy(parts.base).lerp(RED, bell);
-  parts.high.intensity = 3.0 * (1 + 0.8 * bell);
+  // The hall's own light is turned down a little while the sun is not over it, for the sky's sake.
+  const { sun } = parts.space.light;
+  parts.high.intensity = (2.0 + 1.0 * sun.w * near01(sun.y, 0, 0.5)) * (1 + 0.8 * bell);
   parts.water.shared.uBell.value = bell;
   parts.under.intensity = 3.0 * (1 + 0.06 * Math.sin(t * 2.3) + 0.04 * Math.sin(t * 3.7 + 1));
   const { hour, minute, second } = parts.hands;
