@@ -13,7 +13,8 @@ import { LEVEL, LIBRARY, AREAS, DOORWAYS, SHELFSTAIR, STACKS, TABLE, SHELFLADDER
 import { wear, cheaperLamps, occlude, palette } from '../../../../storyboard/shipkit.js';
 import { pools, LOW } from './glowing.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
-import { fireplace, fireside, burn, tufted, pileOf, fringed, overcast } from './fireside.js';
+import { fireplace, fireside, burn, tufted, pileOf, fringed, overcast, woolly, roundCarpet, flatPile, cord, cordWool, squarePath, endFringe } from './fireside.js';
+import { drawAisle, drawRound } from './library-rugs.js';
 import { openOnSpace, SPACE_LOOK } from '../openspace.js';
 import { deskTop, deskStuff, turnOrrery } from './desk.js';
 import { shelves, stock, known } from '../books.js';
@@ -81,6 +82,8 @@ const RUG = [2.8, 1.78];                            // half the rug's length and
 const AISLE_FROM = 26200;                           // the numbers the further aisle's books are taken from: the room's own come before (books.js)
 const LONG = FAR.long;                              // how far the further aisle runs on past the east wall
 const WIDE = FAR.wide;                              // half the aisle's width between its shelves
+const LANE = { wide: 1.15, long: (LONG - 1.1) / 2 };  // the aisle's runner, and how much of it one drawing covers
+const ROUND_RUG = 1.95;                             // the round room's carpet, its radius
 const ROUND_X = X1 + LONG + FAR.round.past;         // the middle of the round room at its end
 
 ///////////////
@@ -2741,7 +2744,7 @@ function farAisle(room, m) {
   a.joinery.color.set('#A08068');                   // under lamps as near as these the room's own red would glow
   a.case.color.set('#AC8C70');
   a.edge.color.set('#C09068');
-  for (const name of ['case', 'edge', 'heads', 'gilt', 'joinery', 'polish', 'newel', 'rib', 'soffit', 'books', 'floor', 'runner', 'pages', 'turning', 'hide', 'leaves', 'ribbon']) lamps.light(a[name]);
+  for (const name of ['case', 'edge', 'heads', 'gilt', 'joinery', 'polish', 'newel', 'rib', 'soffit', 'books', 'floor', 'lane', 'pages', 'turning', 'hide', 'leaves', 'ribbon']) lamps.light(a[name]);
   const tall = TALL;
   const long = LONG;
   const at = (x, y, side = 0, off = 0) => [X1 + x, LEVEL + y, z + side * off];
@@ -2749,9 +2752,19 @@ function farAisle(room, m) {
   const floor = new THREE.PlaneGeometry(long + 0.5, r * 2).rotateX(-Math.PI / 2);
   for (let i = 0; i < 4; i += 1) floor.attributes.uv.setXY(i, floor.attributes.uv.getX(i) * (long + 0.5) / LONG, floor.attributes.uv.getY(i));
   pile.put(a.floor, floor, at((long + 0.5) / 2, 0.004));
-  const strip = new THREE.PlaneGeometry(1.15, long - 1.1).rotateX(-Math.PI / 2).rotateY(Math.PI / 2);
-  for (let i = 0; i < 4; i += 1) strip.attributes.uv.setY(i, strip.attributes.uv.getY(i) * ((long - 1.1) / 3));
-  pile.put(a.runner, strip, at((long + 0.1) / 2, 0.009));
+  // The runner, its pile, its bound edges and its fringed ends, its drawing gone through twice from end to end.
+  const bound = (material) => lamps.light(wear(material, { ship: 'tardis-aisle', room: 'room', ahead: 0, tint: '#FFE8D0', dirt: '#20140A', scale: 2, grime: 0.3, chips: 0, relief: 0, mirror: 0, low: 0 }));
+  const laid = new THREE.Group();
+  laid.position.set(...at((long + 0.1) / 2, 0.005));
+  const strip = flatPile(LANE.wide, LANE.long * 2, 0.012);
+  for (let i = 0; i < 4; i += 1) strip.attributes.uv.setY(i, strip.attributes.uv.getY(i) * 2);
+  const ends = new THREE.Group();
+  endFringe(ends, LANE.long, LANE.wide / 2, 0.012, { long: 0.085, seed: 41, finish: bound });
+  const cloth = new THREE.Group();
+  cloth.rotation.y = Math.PI / 2;
+  cloth.add(new THREE.Mesh(strip, a.lane), new THREE.Mesh(cord(squarePath(LANE.wide / 2, LANE.long), 0.012, 0.015), bound(cordWool(['#1A1E34', '#1A1E34', '#6A4A20']))));
+  laid.add(ends, cloth);
+  group.add(laid);
 
   // The shelves, a run between each two piers.
   const broken = (flip) => PIERS.map((x) => (flip ? [long - x - 0.1, long - x + 0.1] : [x - 0.1, x + 0.1]));
@@ -2815,9 +2828,9 @@ function farAisle(room, m) {
   const boards = new THREE.CircleGeometry(out + 0.1, 32).rotateX(-Math.PI / 2);
   for (let i = 0; i < boards.attributes.uv.count; i += 1) boards.attributes.uv.setXY(i, boards.attributes.position.getX(i) / LONG, boards.attributes.position.getZ(i) / (r * 2));
   pile.put(a.floor, boards, [ROUND_X, LEVEL + 0.003, z]);
-  const mat = new THREE.Mesh(new THREE.CircleGeometry(1.95, 48).rotateX(-Math.PI / 2), a.mat);
-  mat.position.set(ROUND_X, LEVEL + 0.008, z);
-  lamps.light(a.mat);
+  const mat = roundCarpet(lamps.light(a.mat), ROUND_RUG, 0.013, { colors: ['#45100F', '#45100F', '#8A6430'], seed: 47, finish: bound, sides: 52 });
+  mat.position.set(ROUND_X, LEVEL + 0.004, z);
+  mat.rotation.y = -Math.PI / 2;                    // read from the way in
   group.add(mat);
   const high = CASES;
   // No wall and no arch between the aisle and the room, only a pier either side as tall as its shelves.
@@ -3301,31 +3314,7 @@ export function build({ scene, zones, mats }) {
     books: new THREE.MeshStandardMaterial({ roughness: 0.72, emissive: '#FFC890', emissiveIntensity: LOW ? 0.4 : 0.1 }),
     floor: tiled(drawBoards, 1024, 1024, LONG / 1.6, ((WIDE + DEEP) * 2) / 1.6, { roughness: 0.3, color: '#B48C6C' }),
     runner: tiled(drawRunner, LOW ? 128 : 384, LOW ? 340 : 1024, 1, 1, { roughness: 0.95 }),
-    mat: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 256 : 1024, LOW ? 256 : 1024, (pen, w) => {
-      for (const [k, ink] of [[1, '#161E3A'], [0.965, '#C09448'], [0.95, '#5E1614'], [0.8, '#C09448'], [0.785, '#1A2444']]) { pen.fillStyle = ink; pen.beginPath(); pen.arc(w / 2, w / 2, (w / 2) * k, 0, TAU); pen.fill(); }
-      for (let k = 0; k < 24; k += 1) gallifreyan(pen, w / 2 + Math.cos((k / 24) * TAU) * w * 0.437, w / 2 + Math.sin((k / 24) * TAU) * w * 0.437, w * 0.026, '#C8A058', k);
-      const rand = dice(9);
-      pen.strokeStyle = '#C8A058';
-      const loop = (x, y, r, wide) => { pen.lineWidth = w * wide; pen.beginPath(); pen.arc(w * (0.5 + x), w * (0.5 + y), w * r, 0, TAU); pen.stroke(); };
-      for (const [r, wide] of [[0.365, 0.004], [0.352, 0.0016], [0.3, 0.0022], [0.1, 0.003], [0.088, 0.0014]]) loop(0, 0, r, wide);
-      for (let k = 0; k < 7; k += 1) {                // seven words round a middle one, each ringed and joined to it
-        const a = (k / 7) * TAU + 0.2;
-        const [x, y, r] = [Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0.052 + 0.014 * (k % 3)];
-        loop(x, y, r, 0.0028);
-        loop(x, y, r * 0.86, 0.0012);
-        for (let j = 0; j < 4; j += 1) { const b = a + j * 1.7 + k; loop(x + Math.cos(b) * r * 0.5, y + Math.sin(b) * r * 0.5, r * (0.16 + 0.07 * ((j + k) % 3)), 0.0015); }
-        pen.lineWidth = w * 0.0018;
-        pen.beginPath();
-        pen.moveTo(w * (0.5 + Math.cos(a) * 0.1), w * (0.5 + Math.sin(a) * 0.1));
-        pen.lineTo(w * (0.5 + Math.cos(a) * (0.2 - r)), w * (0.5 + Math.sin(a) * (0.2 - r)));
-        pen.moveTo(w * (0.5 + Math.cos(a + 0.12) * (0.2 + r)), w * (0.5 + Math.sin(a + 0.12) * (0.2 + r)));
-        pen.lineTo(w * (0.5 + Math.cos(a + 0.2) * 0.352), w * (0.5 + Math.sin(a + 0.2) * 0.352));
-        pen.stroke();
-        loop(Math.cos(a + 0.449) * 0.326, Math.sin(a + 0.449) * 0.326, 0.014, 0.0016);
-      }
-      gallifreyan(pen, w / 2, w / 2, w * 0.07, '#C8A058', 4);
-      for (let k = 0; k < 9000; k += 1) { pen.fillStyle = k % 3 ? 'rgba(20,8,6,0.16)' : 'rgba(216,176,140,0.09)'; pen.fillRect(rand() * w, rand() * w, 1 + rand() * 3, 1); }
-    }), roughness: 0.95 }),
+    mat: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 1280, LOW ? 512 : 1280, drawRound(ROUND_RUG * 2)), roughness: 0.95 }),
     pages: new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 1280, LOW ? 344 : 864, drawPages2), roughness: 0.85, emissive: '#FFE2B0', emissiveIntensity: 0.3 }),
     leaves: std('#C8AC78', { rough: 0.9, emissive: '#8A6A3A', ei: 0.3 }),
     hide: std('#4A1210', { rough: 0.45, flat: false }),
@@ -3337,6 +3326,9 @@ export function build({ scene, zones, mats }) {
     if (name !== 'pages') m.aisle[name].emissiveIntensity = LOW ? 0.5 : 0.08;
     m.aisle[name].map.anisotropy = 8;
   }
+  m.aisle.lane = new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 186 : 372, LOW ? 1360 : 2720, drawAisle(LANE.wide, LANE.long)), roughness: 0.95, emissive: '#FFE0C0', emissiveIntensity: LOW ? 0.5 : 0.08 });
+  m.aisle.lane.map.wrapT = THREE.RepeatWrapping;
+  m.aisle.lane.emissiveMap = m.aisle.lane.map;
   m.stairs = m.aisle.runner.clone();                // the same runner up the straight stair, in the room's own light
   m.stairs.emissiveIntensity = LOW ? 0.5 : 0.22;
   m.aisle.turning = m.aisle.pages.clone();
@@ -3394,7 +3386,9 @@ export function build({ scene, zones, mats }) {
   const aisled = (material, how = {}) => worn(material, { ship: 'tardis-aisle', ...how });
   aisled(m.aisle.books, { low: 0, relief: 0 });
   aisled(m.aisle.floor, { grime: 0.3, relief: 0, mirror: 0.25, low: 0 });
-  for (const name of ['runner', 'mat']) aisled(m.aisle[name], { grime: 0.3, relief: 0.3, mirror: 0, low: 0 });
+  for (const name of ['lane', 'mat']) aisled(m.aisle[name], { grime: 0.3, relief: 0.1, mirror: 0, low: 0 });
+  woolly(m.aisle.lane, { size: [LANE.wide, LANE.long], tall: 0.013, cell: LANE.wide / 186, bald: 0.6, by: 'aisle', wear: 'thin += 0.55 * exp(-pow(rug.x * 5.0, 2.0)) * smoothstep(0.35, 0.8, woolNoise(vWool * vec2(2.6, 1.1) + 7.0));' });
+  woolly(m.aisle.mat, { size: [ROUND_RUG * 2, ROUND_RUG * 2], tall: 0.014, cell: (ROUND_RUG * 2) / 640, bald: 0.4, by: 'round room', wear: 'thin += 0.5 * smoothstep(0.75, 0.3, distance(rug, vec2(0.0, -0.95))) * smoothstep(0.25, 0.7, woolNoise(vWool * 3.0));', shade: 'dim *= mix(0.42, 1.0, smoothstep(0.3, 0.62, length(rug)));' });
   for (const name of ['leaves', 'ribbon']) aisled(m.aisle[name], { grime: 0.2, relief: 0, mirror: 0, low: 0 });
   aisled(m.aisle.hide, { grime: 0.3, relief: 0.4, mirror: 0.2, low: 0 });
 
