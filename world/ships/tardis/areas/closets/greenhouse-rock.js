@@ -155,7 +155,7 @@ function quarry() {
 }
 
 // Where the water has worn it: from, to, how wide.
-const WORN = [[[-2.95, 2.86, -5.16], [-2.40, 2.58, -4.60], 0.17], [[-2.40, 1.52, -4.62], [-2.02, 1.44, -4.24], 0.12], [[-2.30, 0.33, -4.55], [-1.92, 0.28, -4.20], 0.12]];
+const WORN = [[[-2.86, 2.92, -5.22], [-2.24, 2.68, -4.74], 0.24], [[-3.00, 2.88, -5.06], [-2.50, 2.66, -4.50], 0.24], [[-2.40, 1.52, -4.62], [-2.02, 1.44, -4.24], 0.12], [[-2.30, 0.33, -4.55], [-1.92, 0.28, -4.20], 0.12]];
 
 export function makeRock() {
   const blocks = quarry();
@@ -389,6 +389,7 @@ export function skin(rock, { cell = 0.066, coarse = 0.08, wetness }) {
 // Lets water go across the notch at the rock's head and follows each thread of it: running on the rock, leaving it at a
 // lip, falling, striking, running on. Each step keeps where, how long since the head (when), how far it has fallen free (fell),
 // how lately it struck (fresh, 1 to 0), the way it goes and the way the rock faces there.
+export const BROAD = 0.30;                             // half the width it goes over the lip at
 export function run(rock, { threads = 44 } = {}) {
   const { field, face } = rock;
   const r = dice(733);
@@ -399,8 +400,9 @@ export function run(rock, { threads = 44 } = {}) {
   for (let k = 0; k < threads; k += 1) {
     const u = threads > 1 ? k / (threads - 1) : 0.5;
     const lane = (u - 0.5) * 2 + r(-0.02, 0.02);
-    let p = [-2.62 + 0.785 * lane * 0.17, 3.05, -4.84 - 0.62 * lane * 0.17];
+    let p = [-2.62 + 0.785 * lane * BROAD, 3.15, -4.84 - 0.62 * lane * BROAD];
     while (field(...p) > 0.014 && p[1] > 2) p[1] -= 0.01;
+    if (p[1] > 2.86) continue;                          // on a boulder, not in the notch
     let v = [AWAY[0] * 0.5, 0, AWAY[1] * 0.5];
     let [when, fell, fresh, air, still] = [0, 0, 0.35, 0, 0];
     const line = [];
@@ -421,7 +423,7 @@ export function run(rock, { threads = 44 } = {}) {
         // On a ledge it spreads and makes for the edge; on a face it runs down, held back by the stone.
         const across = [0.785, -0.62];
         const [ox, oz] = p[1] < -0.3 ? [0.22, 0.97] : AWAY;
-        const [ax, az] = [ox * 3.4 * lift + across[0] * lane * 1.1 * lift, oz * 3.4 * lift + across[1] * lane * 1.1 * lift];
+        const [ax, az] = [ox * 3.4 * lift + across[0] * lane * 1.5 * lift, oz * 3.4 * lift + across[1] * lane * 1.5 * lift];
         const drag = Math.exp(-dt * (2.6 + 2.6 * (1 - lift)));
         const a = [ax, -G, az];
         const wall = p[1] < 0.6 ? -2.20 : p[1] < 1.9 ? -2.06 : 0;
@@ -500,12 +502,17 @@ vec2 relief_(vec2 u) {
   h = h * (0.72 + 0.28 * split) - 0.05 * (1.0 - pit);
   return vec2(h, split * (0.6 + 0.4 * pit));
 }
+void main() { gl_FragColor = vec4(relief_(vPane), 0.0, 1.0); }`;
+// The lean of it, read off the heights once they are painted.
+export const LEANS = `
+varying vec2 vPane;
+uniform sampler2D heights;
 void main() {
-  float e = 1.0 / 2048.0;
-  vec2 c = relief_(vPane);
-  float dx = relief_(vPane + vec2(e * 1.5, 0.0)).x - relief_(vPane - vec2(e * 1.5, 0.0)).x;
-  float dy = relief_(vPane + vec2(0.0, e * 1.5)).x - relief_(vPane - vec2(0.0, e * 1.5)).x;
-  gl_FragColor = vec4(0.5 + clamp(vec2(dx, dy) / (3.0 * e) * 0.055, -0.5, 0.5), c.x, c.y);
+  float e = 1.0 / float(textureSize(heights, 0).x);
+  vec2 c = textureLod(heights, vPane, 0.0).rg;
+  float dx = textureLod(heights, vPane + vec2(e, 0.0), 0.0).r - textureLod(heights, vPane - vec2(e, 0.0), 0.0).r;
+  float dy = textureLod(heights, vPane + vec2(0.0, e), 0.0).r - textureLod(heights, vPane - vec2(0.0, e), 0.0).r;
+  gl_FragColor = vec4(0.5 + clamp(vec2(dx, dy) / (2.0 * e) * 0.055, -0.5, 0.5), c);
 }`;
 
 // The rock itself, as greenhouse.js's KIND has it. What each knot of its skin knows comes in vLore: how open, how wet, how damp, its block's tone.
@@ -559,7 +566,7 @@ export const CLIFF = `
       float f0 = noise(q) + 0.5 * noise(q * vec3(2.7, 2.1, 1.0));
       float f1 = noise(q + vec3(0.3, 0.0, 0.0)) + 0.5 * noise((q + vec3(0.3, 0.0, 0.0)) * vec3(2.7, 2.1, 1.0));
       float f2 = noise(q + vec3(0.0, 0.3, 0.0)) + 0.5 * noise((q + vec3(0.0, 0.3, 0.0)) * vec3(2.7, 2.1, 1.0));
-      M = normalize(M - film * (vec3(0.785, 0.0, -0.62) * (f1 - f0) * 0.75 + vec3(0.0, 1.0, 0.0) * (f2 - f0) * 0.45));
+      M = normalize(M - film * (vec3(0.785, 0.0, -0.62) * (f1 - f0) * 0.50 + vec3(0.0, 1.0, 0.0) * (f2 - f0) * 0.30));
     }
     diffuseColor.rgb = mix(body_, moss_, green) * mix(0.20, 1.0, open_) * mix(0.75, 1.0, open_);
     roughnessFactor = mix(mix(0.80, 0.07, film), 0.96, green);
