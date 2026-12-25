@@ -9,7 +9,8 @@ import { LOBBY } from '../../plan.js';
 import { roundel } from '../../kit.js';
 import { TAU, hash, slab, board, swept, bar, bent, hoop, dial, gear, stack, rolled, roll, engrave, star, around, hemispheres, greenGlass, bankers, heavenly, HEAVEN, SERIF } from './starry.js';
 import { DRUM, MOUTH, PORCH, LOFT, FLIGHT, WINDOW, SCOPE, CASE, STANDING, spot } from './observatory-plan.js';
-import { lighting, DOME, SLIT, MOON, DRAWN } from './observatory-light.js';
+import { lighting, DOME, SLIT, MOON, DRAWN, moonAt } from './observatory-light.js';
+import { clock, worldsAt } from './orbits.js';
 import { RAD, lathe, sector, curtain, aimed, finishes, bindings, shelve } from './observatory-parts.js';
 
 const R = DRUM.r;
@@ -84,7 +85,8 @@ export function build(ctx) {
 
   return {
     idle(t, drive = {}) {
-      now.value = t;
+      now.value = clock(t, drive);
+      moonAt(now.value);
       dome.move(t, above.steer(t, drive));
       ringed(t);
       ticking(t);
@@ -493,10 +495,10 @@ function roof({ drum, f, light, now, sky, swirl, plain }) {
   }
   // The sky, and the moon that lights the room, in the shader.
   const night = new THREE.ShaderMaterial({
-    uniforms: { ...sky.uniforms },
+    uniforms: { ...sky.uniforms, MOON: { value: MOON } },
     vertexShader: sky.vertexShader,
-    fragmentShader: 'uniform mat4 toRoom; uniform float now; varying vec3 vInRoom;\n' + HEAVEN + '\nvoid main() {\n  vec3 eye = (toRoom * vec4(cameraPosition, 1.0)).xyz;\n  vec3 w = normalize(vInRoom - eye);\n  vec3 c = heaven(eye, w, now, ' + (plain ? '1.0' : '2.0') + ') * 1.25 + vec3(0.004, 0.008, 0.026);\n'
-      + '  vec3 m = normalize(vec3(' + MOON.toArray().map((v) => v.toFixed(4)).join(', ') + '));\n  vec3 ax = normalize(cross(m, vec3(0.3, 0.2, 1.0))); vec3 ay = cross(m, ax);\n  vec2 q = vec2(dot(w, ax), dot(w, ay)) / 0.062; float d = length(q);\n'
+    fragmentShader: 'uniform mat4 toRoom; uniform float now; uniform vec3 MOON; varying vec3 vInRoom;\n' + HEAVEN + '\nvoid main() {\n  vec3 eye = (toRoom * vec4(cameraPosition, 1.0)).xyz;\n  vec3 w = normalize(vInRoom - eye);\n  vec3 c = heaven(eye, w, now, ' + (plain ? '1.0' : '2.0') + ') * 1.25 + vec3(0.004, 0.008, 0.026);\n'
+      + '  vec3 m = MOON;\n  vec3 ax = normalize(cross(m, vec3(0.3, 0.2, 1.0))); vec3 ay = cross(m, ax);\n  vec2 q = vec2(dot(w, ax), dot(w, ay)) / 0.062; float d = length(q);\n'
       + '  float on = 1.0 - smoothstep(0.97, 1.0, d);\n  float maria = texture2D(swirl, q * 0.16 + 0.31).r * 0.65 + texture2D(swirl, q * 0.5 + 0.1).g * 0.35;\n  float pits = texture2D(swirl, q * 1.3).b;\n'
       + '  vec3 face = mix(vec3(0.5, 0.56, 0.7), vec3(1.2, 1.2, 1.14), smoothstep(0.36, 0.6, maria)) * (0.86 + 0.28 * pits) * (0.8 + 0.2 * sqrt(max(1.0 - d * d, 0.0)));\n'
       + '  if (dot(w, m) > 0.0) { c = mix(c, face * 1.5, on); c += vec3(0.3, 0.42, 0.75) * (0.34 * exp(-max(d - 1.0, 0.0) * 1.1) + 0.12 * exp(-max(d - 1.0, 0.0) * 0.25)) * (1.0 - on); }\n'
@@ -716,27 +718,18 @@ function telescope(kit) {
       light.barrel[5].set(DRUM.x, 2.5, -SCOPE.pier);
       let near = 1;
       if (drive.feet) { feet.set(drive.feet.x, drive.feet.y ?? 0, drive.feet.z).applyMatrix4(ctx.toRoom); near = 1 - THREE.MathUtils.smoothstep(Math.hypot(feet.x - DRUM.x - SCOPE.off, feet.z + 5.6), 1.2, 4.5); }
-      views.show(t, near);
+      views.show(now.value, near);
     },
   };
 }
 
 // The picture on the ground glass: the sky the slit shows, brought near. Four things in turn: the
-// ringed planet, its moon, the river of lit gas, and a field of stars that a small blue box crosses.
+// ringed world, the blue one with its moon, the river of lit gas, and a field of stars that a comet crosses.
 function lens({ now, swirl }) {
-  const box = canvasTex(64, 128, (pen, w, h) => {
-    pen.clearRect(0, 0, w, h);
-    pen.fillStyle = '#1D4A9A'; pen.fillRect(6, 20, 52, 104);
-    pen.fillStyle = '#143678'; pen.fillRect(2, 116, 60, 12); pen.fillRect(10, 12, 44, 9);
-    pen.fillStyle = '#FFF6D0'; pen.beginPath(); pen.arc(32, 7, 5, 0, TAU); pen.fill();
-    pen.fillStyle = '#0A1430'; pen.fillRect(9, 23, 46, 9);
-    pen.fillStyle = '#DCE8FF'; pen.fillRect(13, 26, 38, 3);
-    for (const x of [11, 34]) for (let k = 0; k < 4; k += 1) { pen.fillStyle = k ? '#163C82' : '#FFF2C0'; pen.fillRect(x, 37 + k * 20, 19, 15); }
-  });
   const material = new THREE.ShaderMaterial({
-    uniforms: { swirl, clockNow: now, aim: { value: new THREE.Vector3(0, 0, -1) }, wide: { value: 0.3 }, bright: { value: 1 }, iris: { value: 1 }, box: { value: box }, crossing: { value: -9 } },
+    uniforms: { swirl, clockNow: now, aim: { value: new THREE.Vector3(0, 0, -1) }, wide: { value: 0.3 }, bright: { value: 1 }, iris: { value: 1 }, crossing: { value: -9 } },
     vertexShader: 'varying vec2 vAt; void main() { vAt = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform float clockNow, wide, bright, iris, crossing; uniform vec3 aim; uniform sampler2D box; varying vec2 vAt;\n' + HEAVEN + `
+    fragmentShader: 'uniform float clockNow, wide, bright, iris, crossing; uniform vec3 aim; varying vec2 vAt;\n' + HEAVEN + `
       void main() {
         float r = length(vAt);
         vec2 q = vAt * (1.0 + 0.06 * r * r);
@@ -746,9 +739,12 @@ function lens({ now, swirl }) {
         vec3 way = normalize(aim + (ax * q.x + ay * q.y) * wide);
         vec3 c = heaven(vec3(4.5, 1.7, -7.7), way, clockNow, 2.0) * 1.7 + vec3(0.006, 0.01, 0.02);
         if (crossing > -2.0 && crossing < 2.0) {
-          float a = clockNow * 0.8;
-          vec2 b = mat2(cos(a), -sin(a), sin(a), cos(a)) * (q - vec2(crossing, 0.24 - crossing * 0.2)) / vec2(0.11, 0.22);
-          if (max(abs(b.x), abs(b.y)) < 1.0) { vec4 s = texture2D(box, b * 0.5 + 0.5); c = mix(c, pow(s.rgb, vec3(2.0)) * 1.6, s.a); }
+          // Its tail streams from the sun, not from where it has been.
+          vec2 d = q - vec2(crossing, 0.24 - crossing * 0.2), tail = vec2(-0.86, 0.51);
+          float down = max(dot(d, tail), 0.0), off = dot(d, vec2(tail.y, -tail.x)), gone = max(1.0 - down / 1.15, 0.0) * smoothstep(-0.03, 0.03, dot(d, tail));
+          c += vec3(0.5, 0.75, 1.0) * exp(-pow(off / (0.014 + 0.035 * down), 2.0)) * gone * gone * 0.5;
+          c += vec3(1.0, 0.92, 0.8) * exp(-pow((off - 0.05 * down * down) / (0.03 + 0.2 * down), 2.0)) * gone * gone * 0.3;
+          c += vec3(0.85, 0.95, 1.0) * (1.6 * exp(-dot(d, d) * 3600.0) + 0.5 * exp(-dot(d, d) * 260.0));
         }
         // Hair lines across it, its edge going dark, and the grain of the glass.
         float hair = min(abs(vAt.x), abs(vAt.y)) + (r < 0.12 ? 1.0 : 0.0);
@@ -764,17 +760,19 @@ function lens({ now, swirl }) {
     toneMapped: false,
   });
   const from = new THREE.Vector3(4.5, 1.7, -7.7);
+  // The worlds are found afresh where the clock has them (orbits.js).
   const things = [
-    [new THREE.Vector3(-5.2, -1.2, -46).sub(from).normalize(), 0.44],
-    [new THREE.Vector3(4.6, 3.3, -30).sub(from).normalize(), 0.052],
+    [new THREE.Vector3(), 0.38, 'ringed'],
+    [new THREE.Vector3(), 0.16, 'blue'],
     [new THREE.Vector3(0.06, 0.52, -0.85).normalize(), 0.5],
     [new THREE.Vector3(0.62, 0.55, -0.56).normalize(), 0.36],
   ];
-  const EACH = 14;
+  const EACH = 15;                                   // seconds: the four make a minute, so midnight falls between two
   return {
     material,
     show(t, near) {
       const k = Math.floor(t / EACH) % things.length, s = (t % EACH) / EACH, u = material.uniforms;
+      if (things[k][2]) things[k][0].copy(worldsAt(now.value)[things[k][2]]).sub(from).normalize();
       u.aim.value.copy(things[k][0]);
       u.wide.value = things[k][1] * (1.06 - 0.1 * s);
       u.iris.value = 1.08 * THREE.MathUtils.smoothstep(Math.min(s, 1 - s) * EACH, 0, 0.7);
@@ -1191,18 +1189,19 @@ function upstairs(kit) {
 ///////////////
 
 function dust({ room, light, now }) {
-  const many = 420, position = new Float32Array(many * 3), seed = new Float32Array(many);
+  const many = 1500, way = new THREE.Vector3(), position = new Float32Array(many * 3), seed = new Float32Array(many);
   for (let k = 0; k < many; k += 1) {
     const psi = 0.05 + hash(k * 1.7) * 1.0, x = (hash(k * 2.9) - 0.5) * 1.8, r = Math.sqrt(DOME.r ** 2 - x * x);
-    const top = [DRUM.x + x, DOME.y + r * Math.cos(psi), -DRUM.d - r * Math.sin(psi)], s = hash(k * 5.3) * (top[1] / MOON.y);
-    position[k * 3] = top[0] - MOON.x * s; position[k * 3 + 1] = top[1] - MOON.y * s; position[k * 3 + 2] = top[2] - MOON.z * s;
+    const top = [DRUM.x + x, DOME.y + r * Math.cos(psi), -DRUM.d - r * Math.sin(psi)], s = hash(k * 5.3) * (top[1] / moonAt(k * 360 / many).y);   // some wherever its light will come in on its way round
+    way.copy(MOON);
+    position[k * 3] = top[0] - way.x * s; position[k * 3 + 1] = top[1] - way.y * s; position[k * 3 + 2] = top[2] - way.z * s;
     seed[k] = hash(k * 7.7);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
   geometry.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
   const material = new THREE.ShaderMaterial({
-    uniforms: { clockNow: now, domeTurn: light.turn, toRoom: light.shared.toRoom },
+    uniforms: { clockNow: now, domeTurn: light.turn, toRoom: light.shared.toRoom, MOON: { value: MOON } },
     vertexShader: DRAWN + `uniform float clockNow; uniform mat4 toRoom; attribute float seed; varying float vOn;
       void main() {
         vec3 p = position + 0.16 * vec3(sin(clockNow * 0.13 + seed * 40.0), sin(clockNow * 0.09 + seed * 70.0), cos(clockNow * 0.11 + seed * 55.0));

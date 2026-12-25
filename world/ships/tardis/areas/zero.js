@@ -16,6 +16,8 @@ import { TAU, heap, gallifreyan } from '../kit.js';
 import { LEVEL, ZERO, AREAS, BEDROOM, tollAt, ARCH } from '../plan.js';
 import { outline, standing } from './corridors.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
+import { heavenly } from './closets/starry.js';
+import { clock } from './closets/orbits.js';
 import {
   hash, sheet, turned, bead, block, moulding, bar, plump, crew, curtain, cover, thrown, fringe, trailing, book, SPINES,
   dataTex, skinned, drawPlaster, drawBronze, drawWalnut, drawDrape, drawQuilt, drawThrow, drawLinen, drawBrocade, drawHide, drawSpines, drawChina, drawPlaid, drawRope, lampedRoom,
@@ -523,33 +525,13 @@ function sheen(room) {
 // Shell
 ///////////////
 
-// The night outside the round window: a nebula of blue and violet, lit from within, and stars.
-function night() {
-  return canvasTex(LOW ? 256 : 768, LOW ? 256 : 768, (pen, w) => {
-    pen.fillStyle = '#050614';
-    pen.fillRect(0, 0, w, w);
-    pen.globalCompositeOperation = 'lighter';
-    for (let k = 0; k < 150; k += 1) {
-      const t = hash(k * 1.7);
-      const [x, y] = [0.5 + 0.42 * (t * 2 - 1) + 0.13 * (hash(k * 2.9) - 0.5), 0.52 - 0.3 * (t * 2 - 1) + 0.42 * (hash(k * 4.3) - 0.5)];
-      const ink = t > 0.62 ? '150,60,200' : t > 0.45 ? '90,70,210' : '26,96,190';
-      blot(pen, x * w, y * w, (0.05 + 0.16 * hash(k * 5.1)) * w, (0.04 + 0.12 * hash(k * 6.7)) * w, ink, 0.1 + 0.12 * hash(k * 8.9));
-    }
-    blot(pen, 0.66 * w, 0.36 * w, 0.16 * w, 0.13 * w, '255,150,220', 0.55);
-    blot(pen, 0.36 * w, 0.62 * w, 0.2 * w, 0.16 * w, '70,170,255', 0.4);
-    blot(pen, 0.72 * w, 0.5 * w, 0.1 * w, 0.06 * w, '255,120,120', 0.35);
-    pen.globalCompositeOperation = 'source-over';
-    // Dust across it.
-    for (let k = 0; k < 40; k += 1) blot(pen, hash(k * 9.1) * w, hash(k * 7.7) * w, (0.03 + 0.09 * hash(k * 3.3)) * w, 0.03 * w, '4,4,14', 0.35);
-    for (let i = 0; i < 520; i += 1) {
-      const [x, y, big] = [hash(i * 7.7) * w, hash(i * 9.1) * w, hash(i * 3.3) > 0.965];
-      if (big) blot(pen, x, y, 0.014 * w, 0.014 * w, '190,210,255', 0.9);
-      pen.fillStyle = 'rgba(255,' + (226 + Math.floor(hash(i) * 29)) + ',' + (214 + Math.floor(hash(i * 2) * 41)) + ',' + (0.35 + 0.65 * hash(i * 5.1)) + ')';
-      pen.beginPath();
-      pen.arc(x, y, (big ? 0.0032 : 0.0008 + 0.0014 * hash(i * 4.4)) * w, 0, TAU);
-      pen.fill();
-    }
-  });
+// The sky outside the round window is the observatory's: two worlds going round each other, one
+// ringed and one blue with a moon, and the stars turning slowly past (closets/orbits.js). `at` is
+// where the window stands in that sky's metres.
+const night = { value: 0 };
+function outlook(at) {
+  const [x, y, z] = WINDOW;
+  return heavenly({ toRoom: new THREE.Matrix4().makeTranslation(at[0] - x, at[1] - y, at[2] - z) }, night, LOW ? 1 : 2);
 }
 
 // The round wall, facing in, leaving out the door's opening below LINTEL: its plaster's coordinates in
@@ -1576,7 +1558,7 @@ function wingback(room, mats, stands) {
 // deep reveal set with small panes and studs, and an inner ring about the glass.
 function window_(room, pile, mats) {
   const [x, y, z] = WINDOW;
-  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.71, 48), new THREE.MeshBasicMaterial({ map: night(), toneMapped: false }));
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.71, 48), outlook([-1, 0.8, -12]));
   glass.position.set(x, y, z + 0.012);
   room.add(glass);
   const lathe = (section, sides, material) => pile.put(material, sheet(sides, section.length - 1, (u, v) => {
@@ -2183,6 +2165,7 @@ export function idle(t, parts, drive = {}) {
     material.lightMapIntensity = shine * (1 + 0.7 * bell);
   });
   parts.eye.rotation.y = t * 0.03;
+  night.value = clock(t, drive);
   const breath = 0.5 + 0.5 * Math.sin(t * 0.7);
   const feet = drive.feet;
   const inField = feet && Math.hypot(feet.x - CX, feet.z - CZ) < FIELD;
