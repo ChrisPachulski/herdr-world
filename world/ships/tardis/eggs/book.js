@@ -46,7 +46,7 @@ export function book(f, { w, h, thick, face, back = face, pages, page, size = [6
   // Pages: what lies to the right, and in the cover's turn what lies to the left.
   const texture = () => canvasTex(...size, (pen, cw, ch) => { pen.fillStyle = ink; pen.fillRect(0, 0, cw, ch); });
   b.maps = { left: texture(), right: texture(), over: texture(), under: texture() };
-  const leafOf = (map) => f.finish({ map, rough: 0.88, worn: 0.12, dirt: '#8A6A40', soft: 0.55 });
+  const leafOf = (map) => f.finish({ map, ink: '#D6CEC2', rough: 0.88, worn: 0.1, dirt: '#8A6A40', soft: 0.55 });
   const right = new THREE.Group();
   right.position.set(x0, BOARD, 0);
   f.body.add(right);
@@ -60,6 +60,7 @@ export function book(f, { w, h, thick, face, back = face, pages, page, size = [6
   own.right = f.put(sides(tr, (y) => y), cut, [0, 0, 0], [0, 0, 0], right);
   own.left = f.put(sides(tl, (y) => T / 2 - BOARD - y), cut, [0, 0, 0], [0, 0, 0], cover);
   b.rightPages = right;
+  Object.defineProperty(b, 'high', { get: () => tr });   // how thick the pages to the right are now
   const stack = () => {
     [tl, tr] = split();
     bend(b.right.geometry, rightAt(tr), NU, NV);

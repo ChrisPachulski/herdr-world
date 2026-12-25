@@ -3,13 +3,13 @@
 // and read too long it shuts on one's fingers.
 import { THREE, canvasTex } from '../../../../storyboard/rig.js';
 import { AREAS } from '../plan.js';
-import { MM, TAU, clamp, hand, hash, heightTex, join, paper, rope, slab } from './kit.js';
+import { MM, TAU, clamp, hand, hash, heightTex, join, paper, sheet } from './kit.js';
 import { book } from './book.js';
 
 const stand = AREAS.find((area) => area.id === 'library');
 const at = stand.anchors.diary.at;
 const W = 118 * MM, H = 168 * MM, THICK = 19 * MM;
-const INK = 'rgba(28,38,96,0.92)';
+const INK = 'rgba(18,28,92,0.98)';
 
 // Its openings: [heading, lines, what is drawn beside them].
 const ENTRIES = [
@@ -21,7 +21,7 @@ const ENTRIES = [
 ];
 
 function drawing(pen, kind, x, y, s) {
-  const h = hand(pen, { ink: INK, wide: 3, seed: 7 });
+  const h = hand(pen, { ink: INK, wide: 4.6, seed: 7 });
   if (kind === 'tie') {
     h.curve([[x - s * 0.42, y - s * 0.12], [x - s * 0.05, y], [x - s * 0.42, y + s * 0.14], [x - s * 0.42, y - s * 0.12]]);
     h.curve([[x + s * 0.42, y - s * 0.12], [x + s * 0.05, y], [x + s * 0.42, y + s * 0.14], [x + s * 0.42, y - s * 0.12]]);
@@ -71,27 +71,27 @@ export default {
       for (const c of [0, 1]) { pen.beginPath(); pen.moveTo(w * (0.13 + c * 0.41), h * 0.178); pen.lineTo(w * (0.46 + c * 0.41), h * 0.178); pen.stroke(); }
       pen.strokeStyle = 'rgba(60,60,60,0.9)';
       pen.lineWidth = 3;
-      for (let k = 0; k < 14; k += 1) { const [x, y] = [hash(k * 3.3) * w, hash(k * 8.1) * h]; pen.beginPath(); pen.moveTo(x, y); pen.quadraticCurveTo(x + 40 * (hash(k) - 0.5), y + 60 * hash(k * 2), x + 120 * (hash(k * 5) - 0.5), y + 90 * (hash(k * 7) - 0.5)); pen.stroke(); }
+      for (let k = 0; k < 5; k += 1) { const [x, y] = [hash(k * 3.3) * w, hash(k * 8.1) * h]; pen.beginPath(); pen.moveTo(x, y); pen.quadraticCurveTo(x + 40 * (hash(k) - 0.5), y + 60 * hash(k * 2), x + 120 * (hash(k * 5) - 0.5), y + 90 * (hash(k * 7) - 0.5)); pen.stroke(); }
     }, '#949494');
     const blue = canvasTex(768, 1092, (pen, w, h) => {
-      pen.fillStyle = '#FFFFFF';
+      pen.fillStyle = '#1C4290';
       pen.fillRect(0, 0, w, h);
+      for (const c of [0, 1]) { pen.fillStyle = '#B9C9D8'; pen.fillRect(w * (0.13 + c * 0.41) + 8, h * 0.09 + 8, w * 0.33 - 16, h * 0.175 - 16); }
       // Rubbed pale at edges and corners, and a ring from a cup.
-      for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) { const g = pen.createRadialGradient(x, y, 0, x, y, 150); g.addColorStop(0, 'rgba(255,240,200,1)'); g.addColorStop(1, 'rgba(255,255,255,0)'); pen.fillStyle = g; pen.fillRect(0, 0, w, h); }
+      for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) { const g = pen.createRadialGradient(x, y, 0, x, y, 150); g.addColorStop(0, 'rgba(196,186,170,0.95)'); g.addColorStop(0.4, 'rgba(120,130,160,0.4)'); g.addColorStop(1, 'rgba(60,90,150,0)'); pen.fillStyle = g; pen.fillRect(0, 0, w, h); }
       pen.strokeStyle = 'rgba(40,30,30,0.28)';
       pen.lineWidth = 9;
       pen.beginPath();
       pen.arc(w * 0.62, h * 0.7, 120, 0.4, 5.6);
       pen.stroke();
-      for (const c of [0, 1]) { pen.fillStyle = 'rgba(190,214,240,0.0)'; pen.fillRect(w * (0.13 + c * 0.41), h * 0.09, w * 0.33, h * 0.175); }
     });
-    const leather = f.finish({ ink: '#1F4590', map: blue, rough: 0.46, worn: 0.8, dirt: '#0A1630', height: cut, deep: 0.0011, side: THREE.DoubleSide });
+    const leather = f.finish({ map: blue, rough: 0.46, worn: 0.8, dirt: '#0A1630', height: cut, deep: 0.0011, side: THREE.DoubleSide });
     o.fade = 1;
     o.b = book(f, { w: W, h: H, thick: THICK, face: leather, pages: ENTRIES.length * 2, size: [560, 800], ink: '#EFE6D0', page: (i, pen, w, h) => {
       const entry = ENTRIES[Math.floor(i / 2)];
       paper(pen, w, h, { ink: '#EFE6D0', age: 0.7, seed: i + 30 });
       pen.globalAlpha = o.fade;
-      const own = hand(pen, { ink: INK, wide: 2.6, seed: i + 3 });
+      const own = hand(pen, { ink: INK, wide: 3.6, seed: i + 3 });
       if (entry.draws === 'spoilers') { if (i % 2) { own.write('Spoilers.', w * 0.52, h * 0.46, 104, { turn: -0.05 }); own.curve([[w * 0.22, h * 0.51], [w * 0.5, h * 0.495], [w * 0.8, h * 0.505]], 3); } } else if (i % 2) drawing(pen, entry.draws, w * 0.52, h * 0.42, w * 0.7);
       else {
         own.write(entry.day, w * 0.47, h * 0.17, 54);
@@ -112,7 +112,8 @@ export default {
       return [new THREE.ExtrudeGeometry(s, { depth: 0.5, bevelEnabled: true, bevelSize: 0.3, bevelThickness: 0.3, bevelSegments: 2 }).scale(MM, MM, MM).rotateX(-Math.PI / 2), [x, 0, z], [0, turn, 0]];
     };
     f.put(join([corner(W - 0.4 * MM, H / 2 - 0.4 * MM, Math.PI / 2), corner(W - 0.4 * MM, -H / 2 + 0.4 * MM, Math.PI)]), brass, [0, o.b.T / 2 - 0.2 * MM, 0], [0, 0, 0], o.b.cover);
-    f.put(rope([[-W / 2 + 0.012, 0.012, -H / 2 + 0.01], [-W / 2 + 0.02, 0.0115, H / 2 - 0.02], [-W / 2 + 0.023, 0.0112, H / 2 + 0.004], [-W / 2 + 0.028, 0.004, H / 2 + 0.014], [-W / 2 + 0.036, 0.0016, H / 2 + 0.03]], 3 * MM, { segs: 30, sides: 6, flat: 0.12 }), f.finish({ ink: '#8C1C2C', rough: 0.55, worn: 0.4, soft: 0.4 }));
+    const path = new THREE.CatmullRomCurve3([[-W / 2 + 0.02, 0.006, H / 2 - 0.02], [-W / 2 + 0.023, 0.006, H / 2 + 0.002], [-W / 2 + 0.028, 0.0026, H / 2 + 0.012], [-W / 2 + 0.036, 0.0016, H / 2 + 0.034]].map((p) => new THREE.Vector3(...p)));
+    f.put(sheet((u, v) => { const p = path.getPointAt(v); return [p.x + (u - 0.5) * 0.0055, p.y + 0.0004 * Math.sin(v * 9 + u * 2), p.z]; }, 4, 24), f.finish({ ink: '#9C1C2E', rough: 0.45, worn: 0.3, soft: 0.4, side: THREE.DoubleSide }));
   },
   work(f, part) {
     const o = f.own;

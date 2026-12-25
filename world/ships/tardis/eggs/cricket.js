@@ -144,12 +144,12 @@ export default {
       for (const x of [0, 0.5]) { pen.beginPath(); pen.moveTo(w * x, h * 0.55); pen.lineTo(w * x, h); pen.stroke(); }
     });
     const print = (worn) => canvasTex(1024, 512, (pen, w, h) => {
-      pen.fillStyle = worn ? '#8A2A1E' : '#8C1410';
+      pen.fillStyle = worn ? '#7E3A28' : '#8C1410';
       pen.fillRect(0, 0, w, h);
       for (let k = 0; k < 120; k += 1) {
         const [x, y, r] = [hash(k * 3.1) * w, hash(k * 6.7) * h, 10 + 50 * hash(k * 1.3)];
         const g = pen.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, worn ? 'rgba(170,96,66,0.35)' : 'rgba(110,8,8,0.35)');
+        g.addColorStop(0, worn ? 'rgba(186,120,84,0.4)' : 'rgba(110,8,8,0.35)');
         g.addColorStop(1, 'rgba(0,0,0,0)');
         pen.fillStyle = g;
         pen.fillRect(x - r, y - r, r * 2, r * 2);
@@ -164,7 +164,13 @@ export default {
       pen.font = '600 24px ' + FACE;
       pen.fillText('5 1/2 oz   .   NOT OUT', w * 0.5, h * 0.325);
     });
-    const half = (top) => new THREE.SphereGeometry(R, 56, 20, 0, TAU, top ? 0 : Math.PI / 2, Math.PI / 2);
+    // Half a ball, with its own half of the drawing.
+    const half = (top) => {
+      const g = new THREE.SphereGeometry(R, 56, 20, 0, TAU, top ? 0 : Math.PI / 2, Math.PI / 2);
+      const { uv } = g.attributes;
+      for (let i = 0; i < uv.count; i += 1) uv.setY(i, uv.getY(i) / 2 + (top ? 0.5 : 0));
+      return g;
+    };
     o.ball = new THREE.Group();
     o.ball.position.y = R;
     f.body.add(o.ball);

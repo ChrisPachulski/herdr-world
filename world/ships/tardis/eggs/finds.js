@@ -73,7 +73,7 @@ const BACK = 0.5;                                   // and back
 const STEP = 0.55;                                  // metres walked that put it back
 const GLINT = 7.5;                                  // seconds between one glint and the next, more or less
 const NEAREST = 0.26;                               // metres before the eye it is held at least
-const FILLS = 0.62;                                 // how much of the view's height it fills, held
+const FILLS = 0.8;                                  // how much of the view's height it fills, held
 
 const quiet = () => {};
 const ease = smooth;
@@ -220,8 +220,8 @@ function settle(f) {
 const TEAL = new THREE.Color('#5FE8CC');
 const BELL = new THREE.Color('#FF3A20');
 const white = new THREE.Color(1, 1, 1);
-const HAND_KEY = new THREE.Color(1.15, 1.0, 0.82);
-const HAND_AIR = new THREE.Color(0.56, 0.5, 0.46);
+const HAND_KEY = new THREE.Color(1.0, 0.88, 0.72);
+const HAND_AIR = new THREE.Color(0.5, 0.45, 0.41);
 // The key light where it lies: the zone's lamps weighed by how near they are; behind a sonic door, or
 // where there are none, warm and from above. A find's file may say otherwise (light: { from, tint, level }).
 function lightOf(f) {
@@ -314,9 +314,9 @@ function shadowOf(f) {
     dark ??= finish(lookOf());
     return null;
   }
-  const material = new THREE.MeshBasicMaterial({ map, color: '#000000', transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const material = new THREE.MeshBasicMaterial({ map, color: '#000000', transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), material);
-  mesh.position.set((x0 + x1) / 2, 0.0008, (z0 + z1) / 2);
+  mesh.position.set((x0 + x1) / 2, 0.00015, (z0 + z1) / 2);   // under the thinnest card
   mesh.raycast = quiet;
   mesh.renderOrder = -1;
   f.root.add(mesh);
@@ -620,6 +620,11 @@ export function putBack(f) {
 // A click on a find, from across the room or in the hand.
 export function click(f, part = null) {
   if (!f.made || f.broken) return;
+  if (!f.has(f.id)) f.after(1.4, () => {
+    // Somewhere in the library a pencil draws it.
+    const s = voice();
+    if (s) for (let k = 0; k < 6; k += 1) s.noise({ band: 3500 + 800 * Math.sin(k * 2.7), to: 4300, q: 1.6, at: k * 0.13, for: 0.1, loud: 0.07, rise: 0.03, pan: 0.4 });
+  });
   f.found();
   f.count += 1;
   if (f.worn) f.worn.back();

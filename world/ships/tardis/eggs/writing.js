@@ -88,7 +88,7 @@ export default {
       const [r0, r1] = ring.r;
       const lines = canvasTex(1024, 1024, (pen, w) => { pen.fillStyle = '#000000'; pen.fillRect(0, 0, w, w); inscribe(pen, w, ring, '#FFFFFF'); });
       const cut = heightTex(1024, 1024, (pen, w) => {
-        for (let k = 0; k < 900; k += 1) { pen.fillStyle = hash(k * 1.9) > 0.5 ? 'rgba(160,160,160,0.25)' : 'rgba(96,96,96,0.25)'; pen.beginPath(); pen.arc(hash(k * 3.7) * w, hash(k * 7.9) * w, 4 + 9 * hash(k), 0, TAU); pen.fill(); }
+        for (let k = 0; k < 700; k += 1) { pen.fillStyle = hash(k * 1.9) > 0.5 ? 'rgba(160,160,160,0.12)' : 'rgba(110,110,110,0.12)'; pen.beginPath(); pen.arc(hash(k * 3.7) * w, hash(k * 7.9) * w, 4 + 9 * hash(k), 0, TAU); pen.fill(); }
         inscribe(pen, w, ring, '#1C1C1C');
       }, '#9A9A9A');
       const face = f.finish({ ink: '#D0A050', rough: 0.3, metal: 1, worn: 0.9, dirt: '#1E1206', height: cut, deep: 0.0045, glowMap: lines, glow: '#000000' });

@@ -6,7 +6,7 @@ import { FACE } from '../kit.js';
 import { MM, TAU, bend, clamp, hash, heightTex, join, paper, script, sheet, slab } from './kit.js';
 
 const W = 98, H = 70;                               // the wallet shut, in millimetres
-const N = 18;                                       // quads across a cover, enough to bend
+const N = 24;                                       // quads across a cover, enough to bend
 const PAGE = [768, 540];
 
 // What it says, asked again and again: [big words, small words, what the owner is told]. The first
@@ -46,11 +46,12 @@ function draw(f, p) {
     pen.save();
     pen.fillStyle = pen.strokeStyle = '#1E1C3A';
     pen.textAlign = 'center';
-    for (const [words, y, size, from] of [[now[0], 0.42, 82, 0], [now[1], 0.64, 44, 0.35]]) {
+    for (const [words, y, size, from] of [[now[0], 0.42, 104, 0], [now[1], 0.64, 44, 0.35]]) {
       const q = clamp((p - from) / 0.65);
       let px = size;
-      pen.font = 'italic 600 ' + px + 'px ' + FACE;
-      while (px > 18 && pen.measureText(words).width > w * 0.86) { px -= 3; pen.font = 'italic 600 ' + px + 'px ' + FACE; }
+      const face = (own) => (y < 0.5 ? '700 ' + own + 'px "Bradley Hand", "Snell Roundhand", "Segoe Script", cursive' : 'italic 600 ' + own + 'px ' + FACE);
+      pen.font = face(px);
+      while (px > 18 && pen.measureText(words).width > w * 0.86) { px -= 3; pen.font = face(px); }
       const wide = pen.measureText(words).width || 1;
       let x = w / 2 - wide / 2;
       pen.textAlign = 'left';
@@ -84,13 +85,18 @@ function draw(f, p) {
   f.own.words.needsUpdate = true;
 }
 
-// The covers bend at the spine: u from the free edge (0) to the spine (1) of the upper one.
+// The upper cover, bent round the fold: u along it from the fold, its free corners rounded; lift is how
+// far under the leather the lining lies, the two meeting at the edge.
 const cover = (open, lift) => (u, v) => {
-  const s = u * W * MM;                             // along the leather from the spine
+  u = 1 - (1 - u) ** 2;                             // closer together toward the free edge, for its corners
+  const s = u * W * MM;
+  const past = Math.max(0, u * W - (W - 5)) / 5;
+  const half = (H / 2 - 5 + 5 * Math.sqrt(Math.max(0, 1 - past * past))) * MM;
+  lift *= Math.min(1, 6 * Math.min(v, 1 - v), 9 * (1 - u) + 0.02);
   const a = open * Math.PI;
   const r = 3.2 * MM;                               // the fold is round, never a crease
   const bow = Math.sin(u * Math.PI) * (1 - open) * 1.4 * MM + Math.sin(open * Math.PI) * Math.sin(u * Math.PI) * 5 * MM;
-  return [-W / 2 * MM + Math.cos(a) * s + Math.sin(a) * r * 0.4, r + Math.sin(a) * s + Math.cos(a) * (r + lift) + bow, (0.5 - v) * -H * MM];
+  return [-W / 2 * MM + Math.cos(a) * s + Math.sin(a) * r * 0.4, r + Math.sin(a) * s + Math.cos(a) * (r + lift) + bow, (v - 0.5) * 2 * half];
 };
 
 function make(f) {
@@ -115,6 +121,8 @@ function make(f) {
         pen.fillRect(x - (along ? 4 : 1.5), y - (along ? 1.5 : 4), along ? 8 : 3, along ? 3 : 8);
       }
     }
+    // Pressed into one corner, almost worn away, a seal.
+    script(pen, w * 0.8, h * 0.7, h * 0.13, 14, { ink: 'rgba(52,52,52,0.85)', weight: 1.6, words: 5 });
     pen.strokeStyle = 'rgba(50,50,50,0.8)';
     pen.lineWidth = 3;
     pen.beginPath();
@@ -130,9 +138,11 @@ function make(f) {
   o.lower = f.put(join([slab(W * MM, H * MM, 1.7 * MM, { round: 5 * MM, edge: 0.7 * MM })]).rotateX(-Math.PI / 2), leather, [0, 0.85 * MM, 0]);
   o.upper = f.put(sheet(cover(0.05, 0), N, 8), leather);
   o.within = f.put(sheet(cover(0.05, -1.1 * MM), N, 8), lining);
-  // The pocket on the inner side of the lid, with a corner of something in it that is nobody's business.
-  o.flap = new THREE.Group();
-  f.body.add(o.flap);
+  // The pocket on the inner side of the lid, with the corners of a ticket and a library card in it; they go with the lid.
+  const pocket = (u0, u1, v0, v1, up) => (open) => (u, v) => { return cover(open, up * MM)(1 - Math.sqrt(1 - (u1 - (u1 - u0) * u)), v1 - (v1 - v0) * v); };
+  const stub = canvasTex(256, 128, (pen, w, h) => { paper(pen, w, h, { ink: '#E8C98A', age: 0.8, seed: 3 }); pen.fillStyle = '#7A2A1E'; pen.font = '700 34px ' + FACE; pen.textAlign = 'center'; pen.fillText('ADMIT  ALL', w / 2, 52); pen.font = '600 20px ' + FACE; pen.fillText('ROW 0  SEAT 0', w / 2, 86); });
+  const card = canvasTex(256, 128, (pen, w, h) => { paper(pen, w, h, { ink: '#D8E0DC', age: 0.6, seed: 8 }); pen.fillStyle = '#24405C'; pen.font = '700 26px ' + FACE; pen.textAlign = 'center'; pen.fillText('THE LIBRARY', w / 2, 46); pen.font = '600 18px ' + FACE; pen.fillText('4 022 overdue', w / 2, 80); });
+  o.kept = [[pocket(0.12, 0.62, 0.13, 0.62, -1.5), f.finish({ map: stub, ink: '#D8D0C0', rough: 0.8, soft: 0.4, side: THREE.DoubleSide })], [pocket(0.38, 0.86, 0.2, 0.7, -1.9), f.finish({ map: card, ink: '#D8D0C0', rough: 0.6, soft: 0.4, side: THREE.DoubleSide })], [pocket(0.05, 0.94, 0.42, 0.95, -2.4), leather]].map(([at, m]) => ({ at, mesh: f.put(sheet(at(0.05), 6, 10), m) }));
 
   // The card, a hair thicker than it should be, in its frame.
   f.put(slab((W - 7) * MM, (H - 7) * MM, 1.1 * MM, { round: 3.5 * MM, edge: 0.4 * MM }).rotateX(-Math.PI / 2), lining, [1 * MM, 2.1 * MM, 0]);
@@ -153,6 +163,7 @@ function fold(f, open) {
   o.open = open;
   bend(o.upper.geometry, cover(open, 0), N, 8);
   bend(o.within.geometry, cover(open, -1.1 * MM), N, 8);
+  for (const { at, mesh } of o.kept) bend(mesh.geometry, at(open), 6, 10);
 }
 
 function asks(f) {

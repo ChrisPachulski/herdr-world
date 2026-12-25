@@ -195,17 +195,18 @@ export default {
     Object.assign(o, { turned: false, gone: false, box: 1, evening: false, e: 0 });
     // Bowed a little from its journey, one corner turned up.
     const at = (side) => (u, v) => {
-      const [x, z] = [(u - 0.5) * W * MM * (side > 0 ? 1 : -1), (0.5 - v) * -H * MM * -1 * -1];
-      const k = clamp((u + v - 1.7) / 0.3);
-      const bow = 1.1 * MM * (1 - (2 * u - 1) ** 2) + (side > 0 ? 1 : 0) * 0;
-      return [x, bow + (side > 0 ? 0.55 : 0.2) * MM + smooth(k) * 0 + 0.0004, z];
+      const [x, z] = [(u - 0.5) * W * MM * side, (0.5 - v) * H * MM];
+      const far = side > 0 ? u : 1 - u;
+      const k = clamp((far + (1 - v) - 1.72) / 0.28);
+      const bow = 1.3 * MM * (1 - (2 * u - 1) ** 2);
+      return [x, bow + (side > 0 ? 1.0 : 0.7) * MM + 5 * MM * k * k, z];
     };
     o.front = canvasTex(...PIC, (pen, w, h) => front(pen, w, h));
     o.back = canvasTex(...PIC, (pen, w, h) => back(pen, w, h, 0, false));
     const face = sheet(at(1), 20, 10);
-    const pictured = f.put(face, f.finish({ map: o.front, rough: 0.35, coat: 0.55, worn: 0.25, dirt: '#8A6A40', soft: 0.4 }));
+    const pictured = f.put(face, f.finish({ map: o.front, ink: '#E8E2D8', rough: 0.35, coat: 0.55, worn: 0.2, dirt: '#8A6A40', soft: 0.4 }));
     f.part('picture', pictured);
-    f.put(sheet(at(-1), 20, 10), f.finish({ map: o.back, rough: 0.85, worn: 0.2, dirt: '#8A6A40', soft: 0.5 }));
+    f.put(sheet(at(-1), 20, 10), f.finish({ map: o.back, ink: '#DDD6CA', rough: 0.85, worn: 0.2, dirt: '#8A6A40', soft: 0.5 }));
     o.stamped = canvasTex(256, 304, (pen, w, h) => stamp(pen, w, h, 1));
     // Its edge torn along the holes.
     const teeth = join([[new THREE.PlaneGeometry(21 * MM, 25 * MM)], ...Array.from({ length: 34 }, (_, k) => {

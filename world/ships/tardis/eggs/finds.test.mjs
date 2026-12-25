@@ -72,6 +72,19 @@ for (const find of finds) test(find.id + ' lies where it can be reached, does wh
   f.body.traverse((child) => { if (child.isMesh) triangles += ((child.isInstancedMesh ? child.count : 1) * (child.geometry.index ?? child.geometry.attributes.position).count) / 3; });
   assert.ok(triangles > 0 && triangles <= MOST, triangles + ' triangles');
   assert.ok(!f.lost, 'it lies on something that is drawn');
+  // Nothing of the room's stands in it: from over it down to just above what it lies on, the way is clear.
+  if (f.flat && !find.place.free) {
+    const around = f.solids();
+    const [lo, hi] = [f.box.min, f.box.max];
+    let through = 0;
+    let tried = 0;
+    for (let i = 0; i < 9; i += 1) for (let j = 0; j < 9; j += 1) {
+      const from = f.root.localToWorld(new THREE.Vector3(lo.x + ((hi.x - lo.x) * (i + 0.5)) / 9, hi.y + 0.005, lo.z + ((hi.z - lo.z) * (j + 0.5)) / 9));
+      tried += 1;
+      if (strike(around, from, f.lies.clone().negate(), Math.max(0.001, hi.y + 0.005 - 0.006))) through += 1;
+    }
+    assert.ok(through / tried < 0.12, 'something of the room stands in it: ' + through + ' of ' + tried);
+  }
   // Somewhere one can stand, look at it and point.
   const at = f.root.localToWorld(f.middle.clone());
   const list = [];

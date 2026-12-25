@@ -19,8 +19,8 @@ const inside = (x, y, z) => {
   d = blend(d, ball(x, y, z, [0, 77, 19], [26, 25.5, 27]), 8);
   d = blend(d, ball(x, y, z + Math.abs(x) * 0.04, [0, 101, 10], [3, 7, 9]), 6);
   const w = Math.abs(x);
-  d = blend(d, ball(w, y - (z + 10) * -0.22, z, [32, 34, -9], [6.5, 14, 27]), 4);
-  d = blend(d, ball(w, y - (z + 10) * -0.22, z, [32, 41, -30], [5, 6, 15]), 5);
+  d = blend(d, ball(w, y - (z + 10) * -0.2, z, [30.5, 33, -6], [6.5, 13, 24]), 4);
+  d = blend(d, ball(w, y - (z + 10) * -0.2, z, [30, 38, -25], [5, 6, 13]), 6);
   return Math.max(d, 1.2 - y);
 };
 const beak = (x, y, z) => {
@@ -50,18 +50,18 @@ export default {
   parts: { whistle: 'Its whistle, and where it was made' },
   make(f) {
     const o = f.own;
-    const vinyl = f.finish({ ink: '#F7C414', rough: 0.34, coat: 0.35, worn: 0.28, dirt: '#B8860E', soft: 0.45 });
+    const vinyl = f.finish({ ink: '#EFB008', rough: 0.34, coat: 0.3, worn: 0.28, dirt: '#B8860E', soft: 0.45 });
     const orange = f.finish({ ink: '#F2700E', rough: 0.36, coat: 0.35, worn: 0.25, dirt: '#8A3A08', soft: 0.35 });
     const black = f.finish({ ink: '#0A0A0C', rough: 0.12, coat: 1, worn: 0 });
     const white = f.finish({ ink: '#FFFFFF', rough: 0.3, worn: 0, glow: '#FFFFFF', bright: 0.25 });
     o.soft = new THREE.Group();
     f.body.add(o.soft);
     const small = (g) => g.scale(MM, MM, MM);
-    f.put(small(moulded(inside, [-44, -3, -70], [44, 112, 50], 46)), vinyl, [0, 0, 0], [0, 0, 0], o.soft);
+    f.put(small(moulded(inside, [-44, -3, -70], [44, 112, 50], 52)), vinyl, [0, 0, 0], [0, 0, 0], o.soft);
     f.put(small(moulded(beak, [-18, 62, 28], [18, 82, 64], 24)), orange, [0, 0, 0], [0, 0, 0], o.soft);
     for (const side of [-1, 1]) {
-      f.put(new THREE.SphereGeometry(4.6 * MM, 18, 12).scale(0.62, 1.12, 0.62), black, [side * 13.4 * MM, 83 * MM, 40.4 * MM], [0, side * 0.42, 0], o.soft);
-      f.put(new THREE.SphereGeometry(1.1 * MM, 8, 6), white, [side * 14.2 * MM, 85.4 * MM, 43 * MM], [0, 0, 0], o.soft);
+      f.put(new THREE.SphereGeometry(4.6 * MM, 18, 12).scale(0.72, 1.15, 0.42), black, [side * 13.0 * MM, 83 * MM, 40.3 * MM], [0, side * 0.42, 0], o.soft);
+      f.put(new THREE.SphereGeometry(0.95 * MM, 10, 8), white, [side * 12.2 * MM, 85.2 * MM, 41.9 * MM], [0, 0, 0], o.soft);
     }
     // Under it: the whistle in its hole, and what the maker pressed round it.
     const foot = canvasTex(512, 512, (pen, w) => {
