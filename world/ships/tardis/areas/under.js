@@ -5,6 +5,7 @@
 // Doctor's workbench, his tool chest and shelves of spare parts; a hammock slung between two
 // struts; and a mechanic's creeper left by the roots.
 import { liveSpares } from './under-spares.js';
+import { bulkhead } from './under-wall.js';
 import { THREE, std, basic, canvasTex, glow, sign, text, fitFont } from '../../../../storyboard/rig.js';
 import { TAU, FACE, disc, ring, gallifreyan, merge, rod, coral } from '../kit.js';
 import { stock } from '../books.js';
@@ -898,7 +899,9 @@ const turned = (profile, sides = 28) => new THREE.LatheGeometry(profile.map(([r,
 // with `lead` it grows out of nothing over that much of its length.
 // One picture of its skin covers BONE metres.
 const BONE = 0.95;
+// It is fluted down its length, and eaten here and there by holes a thumb would go in, each with a lip to it.
 function limb(points, r0, r1, segs, sides, seed, flare = 0, spread = 0, lead = 0) {
+  if (!plain) [segs, sides] = [Math.round(segs * 1.5), Math.round(sides * 1.5)];
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
   const frames = curve.computeFrenetFrames(segs, false);
   const long = curve.getLength();
@@ -908,6 +911,18 @@ function limb(points, r0, r1, segs, sides, seed, flare = 0, spread = 0, lead = 0
   const index = [];
   const c = new THREE.Vector3();
   const cap = 5;                                    // the last rings, drawn in to the round tip
+  const holes = plain ? [] : Array.from({ length: Math.round(long * (r0 + r1) * 62) }, (_, k) => [jit(k, seed + 601), jit(k, seed + 602) * TAU, 0.022 + 0.045 * jit(k, seed + 603) ** 2, 0.5 + 0.5 * jit(k, seed + 604)]);
+  const eaten = (u, a, r) => {
+    let deep = 0;
+    for (const [hu, ha, size, much] of holes) {
+      const along = (u - hu) * long;
+      if (Math.abs(along) > size * 1.7) continue;
+      const turn = a - ha, d = Math.hypot(along * 0.75, Math.atan2(Math.sin(turn), Math.cos(turn)) * r) / size;
+      if (d < 1) deep -= much * size * 0.75 * (1 - d * d) ** 1.5;
+      else if (d < 1.7) deep += much * size * 0.13 * Math.sin(((d - 1) / 0.7) * Math.PI);
+    }
+    return Math.max(-0.45 * r, deep);
+  };
   const neck = 1 - r1 / long;
   for (let i = 0; i <= segs; i += 1) {
     const last = i > segs - cap ? ((i - (segs - cap)) / cap) * (Math.PI / 2) : 0;
@@ -919,7 +934,9 @@ function limb(points, r0, r1, segs, sides, seed, flare = 0, spread = 0, lead = 0
     const r = (r0 + (r1 - r0) * u) * (1 + flare * (1 - u) ** 5 + spread * u ** 7) * (1 + 0.05 * Math.sin(u * 9 + seed) + 0.03 * Math.sin(u * 21 + seed * 2)) * tip * (lead && u < lead ? Math.max(0.05, Math.sin((u / lead) * (Math.PI / 2))) : 1);
     for (let j = 0; j <= sides; j += 1) {
       const a = (j / sides) * TAU;
-      const k = r * (1 + 0.09 * Math.sin(a * 2 + u * 3 + seed) + 0.045 * Math.sin(a * 3 - u * 7 + seed * 2) + 0.02 * Math.sin(a * 5 + u * 17));
+      const twist = a + 0.9 * u * Math.sin(seed * 1.7) + 0.25 * Math.sin(u * 6 + seed);
+      const flute = plain ? 0 : 0.075 * (Math.abs(Math.sin(twist * 2.5 + seed)) ** 0.7 - 0.65) + 0.035 * Math.sin(twist * 9 + u * 11 * long) * Math.sin(u * 15 * long + seed);
+      const k = r * (1 + 0.09 * Math.sin(a * 2 + u * 3 + seed) + 0.045 * Math.sin(a * 3 - u * 7 + seed * 2) + 0.02 * Math.sin(a * 5 + u * 17) + flute) + (last ? 0 : eaten(u, a, r));
       const [cos, sin] = [Math.cos(a) * k, Math.sin(a) * k];
       position.push(c.x + cos * n.x + sin * b.x, c.y + cos * n.y + sin * b.y, c.z + cos * n.z + sin * b.z);
       uv.push((j / sides) * round, (u * long) / BONE + seed);
@@ -1835,10 +1852,12 @@ function roots(room, mats, pile, look) {
     const a = (k / CAGE.roots) * TAU + CAGE.from;
     const twist = k % 2 ? CAGE.twist : -CAGE.twist;
     pile.grow(look.root, [...CAGE.path, [1.38, PIT - UNDER - 0.42, 1.05]].map(([r, h, s]) => polar(a + twist * s, r, UNDER + h)), 0.19, 0.165, 28, 12, k * 1.9, 0.7, 0.5);
+    // A thin strand off the back of each, feeling its way up to the dish.
+    pile.grow(look.root, [[0.35, 1.5, 1.35], [0.5, 1.36, 1.66], [0.62 + 0.2 * jit(k, 8), 1.3, 2.0], [0.7 + 0.2 * jit(k, 8), 1.4, PIT - UNDER - 0.42]].map(([s, r, h]) => polar(a + twist * s + 0.1 * (k % 2 ? 1 : -1), r, UNDER + h)), 0.06, 0.035, 12, 6, k * 5.3, 0.6, 1.2);
     // Its toes, spread over the plates and gone down between them.
     for (const [off, far] of [[-0.2, 0.75 + 0.2 * jit(k, 5)], [0.06, 0.95 + 0.25 * jit(k, 6)], [0.27, 0.6 + 0.2 * jit(k, 7)]]) {
       const reach = Math.abs(a + off - STAIR) < 0.6 ? 0.45 : far;   // short of the stair's foot
-      pile.grow(look.root, [[1.5, 0.22, 0], [1.72, 0.1, off * 0.45], [1.75 + reach * 0.5, 0.035, off * 0.85], [1.75 + reach, -0.05, off]].map(([r, h, s]) => polar(a + s, r, UNDER + h)), 0.17, 0.03, 14, 9, k * 3.1 + reach);
+      pile.grow(look.root, [[1.5, 0.24, 0], [1.7, 0.12, off * 0.4], [1.75 + reach * 0.3, 0.05, off * 0.6 + 0.05 * (jit(k, off * 9) - 0.5)], [1.75 + reach * 0.62, 0.035, off * 1.05 - 0.09 * (jit(k, off * 7) - 0.5)], [1.75 + reach * 0.88, 0.02, off * 1.0], [1.75 + reach * 1.04, -0.05, off * 1.12]].map(([r, h, s]) => polar(a + s, r, UNDER + h)), 0.165, 0.016, 20, 9, k * 3.1 + reach);
     }
   }
   for (let k = 0; k < 9; k += 1) {
@@ -2926,8 +2945,8 @@ function looks() {
       }
       const how = { scale: 1.5, grime: 0.3, chips: 0, relief: 0.1, dirt: '#4A3218' };
       return {
-        bone: dressed(maps, { metal: 0, glow: '#4A3620' }, how, 0.8),
-        root: dressed(finer, { metal: 0, color: '#A8987E', glow: '#1E140A' }, how, 0.5),  // the cage's and the floor's, close round the heart
+        bone: dressed(maps, { metal: 0, color: '#F2EADA', glow: '#4A3C2A' }, how, 0.7),
+        root: dressed(finer, { metal: 0, color: '#E4DAC2', glow: '#2C2216' }, how, 0.45),  // the cage's and the floor's, close round the heart
       };
     })(),
     shard: pane('#3CD8B0', 0.42, 1.3),
@@ -3035,6 +3054,7 @@ export function build({ zones, mats: shared }) {
   const core = roots(room, mats, pile, look);
   const wires = cables(room, mats, pile, look);
   shell(room, mats, pile, look);
+  bulkhead(room, mats, pile, look, { jit, bevelled, turned, worked, lamplit, plain, ROOM, TALL, PANELS }, shared);
   const bench = workbench(room, mats, pile, look);
   const chest = toolChest(room, mats, pile, look);
   const now = { value: 0 };

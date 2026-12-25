@@ -9,7 +9,8 @@ import { LOBBY } from '../../plan.js';
 import { gallifreyan, ring, disc } from '../../kit.js';
 import { sheet, turned as lathe, bead as round5, block as eased, moulding, bar as limbOf, plump, crew, thrown, fringe, drawWalnut, hash } from '../../props/bedroom-kit.js';
 import { TAU, LOW, PAGE, skin, grey, arch, swept, looking, rosette } from './glazed.js';
-import { shine } from '../../self.js';
+import { woolly, cord, cordWool, squarePath } from '../carpets.js';
+import { shine, shineOn } from '../../self.js';
 import { house, face, silvered, falling, vapour } from './bathhouse.js';
 import { seas } from './bathhouse-seas.js';
 import { linen } from './bathhouse-linen.js';
@@ -32,6 +33,7 @@ const DADO = 1.35;
 const FRIEZE = 1.62;
 const BAYS = [4.45, 6.75, 9.05];                    // the middles of the arches in the side walls, from the door
 const BATH = { long: 0.94, wide: 0.42, z: -11.22, water: 0.47 };
+const STOOD = { sky: '#B8A888', side: '#7A6644', ground: '#46584E', strong: 1.1 };   // and in its water, under its lamps
 const DUSK = { sky: '#6E7A6C', side: '#54492F', ground: '#1C2A28' };       // what whoever looks in its glass stands in (self.js)
 
 ///////////////
@@ -222,6 +224,26 @@ const towelling = (ground, band) => (pen, w, h, what) => {
   for (let k = 0; k < 4200; k += 1) { pen.fillStyle = colour ? (k % 2 ? 'rgba(255,255,255,0.12)' : 'rgba(40,20,10,0.14)') : k % 2 ? 'rgba(235,235,235,0.6)' : 'rgba(20,20,20,0.6)'; pen.fillRect(hash(k * 1.9) * w, hash(k * 2.9) * h, w / 150, w / 130); }
   for (const y of [0.1, 0.15, 0.85, 0.9]) { pen.fillStyle = colour ? band : grey(0.62); pen.fillRect(0, h * y - h * 0.014, w, h * 0.028); }
 };
+
+// The bath mat: deep teal and gold, a round word of home between two smaller, waves about them, and a rule
+// along its edge that nobody who uses this bath has ever kept.
+function drawMat(pen, w, h) {
+  pen.fillStyle = '#2C7480'; pen.fillRect(0, 0, w, h);
+  for (let k = 0; k < 900; k += 1) { pen.fillStyle = ['#368694', '#246672', '#307C88'][k % 3]; pen.fillRect(hash(k * 1.9) * w, hash(k * 2.9) * h, w / 75, w / 150); }
+  const gold = '#E6C684', knot = w / 150;
+  pen.fillStyle = '#1A5060'; pen.fillRect(0, 0, w, h * 0.2); pen.fillRect(0, h * 0.8, w, h * 0.2);
+  // Waves along the far edge, curling over one way.
+  pen.strokeStyle = '#BFE0D4'; pen.lineWidth = knot * 1.9; pen.lineCap = 'round';
+  for (let k = 0; k < 8; k += 1) { const x = ((k + 0.5) / 8) * w, r = h * 0.056; pen.beginPath(); pen.moveTo(x - w / 16, h * 0.158); pen.quadraticCurveTo(x - r * 1.3, h * 0.15, x - r, h * 0.095); pen.arc(x, h * 0.095, r, Math.PI, Math.PI * 2.45); pen.stroke(); pen.beginPath(); pen.moveTo(x + r, h * 0.13); pen.quadraticCurveTo(x + r * 1.3, h * 0.158, x + w / 16, h * 0.158); pen.stroke(); }
+  pen.fillStyle = gold;
+  for (const y of [0.2, 0.8]) pen.fillRect(0, h * y - knot * 0.7, w, knot * 1.5);
+  // Words of home, with as few strokes as tufts this size can say them in.
+  const word = (x, y, r, tone, seed) => { pen.strokeStyle = pen.fillStyle = tone; pen.lineWidth = knot * 2; ring(pen, x, y, r); for (let k = 0; k < 3; k += 1) { const a = seed + k * 2.1, s = r * (0.24 + 0.05 * ((seed + k) % 3)), [p, q] = [x + Math.cos(a) * r * 0.52, y + Math.sin(a) * r * 0.52]; pen.lineWidth = knot * 1.6; if (k % 3 === 2) disc(pen, p, q, s * 0.6); else ring(pen, p, q, s); pen.beginPath(); pen.moveTo(p + Math.cos(a) * s, q + Math.sin(a) * s); pen.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); pen.stroke(); } };
+  word(w * 0.5, h * 0.5, h * 0.25, gold, 5); word(w * 0.19, h * 0.5, h * 0.185, '#D8A85C', 8); word(w * 0.81, h * 0.5, h * 0.185, '#D8A85C', 3);
+  for (const [x, y, r] of [[0.33, 0.3, 0.018], [0.35, 0.7, 0.026], [0.66, 0.29, 0.024], [0.65, 0.72, 0.016], [0.06, 0.36, 0.02], [0.94, 0.62, 0.02]]) { pen.fillStyle = '#BFE0D4'; disc(pen, w * x, h * y, h * r * 1.3); }
+  pen.font = '700 ' + h * 0.125 + 'px Georgia, serif'; pen.textAlign = 'center'; pen.textBaseline = 'middle'; pen.fillStyle = gold;
+  [...'NO RUNNING'].forEach((ch, k) => pen.fillText(ch, w * (0.5 + (k - 4.5) * 0.074), h * 0.905));
+}
 
 // Three plates from an old book of sea things: a nautilus, a fan of weed, a fish that is mostly eye.
 function drawPlates(pen, w, h) {
@@ -665,14 +687,14 @@ export function build(ctx) {
   };
   if (PAGE) {
     water = looking(flatPool, [1.6, 1], { px: 896, reach: 16, alone: true });
-    const uniforms = face(light, water, DUSK);
+    const uniforms = face(light, water, STOOD);
     rings = uniforms.rings.value;
     falls.forEach(({ at }, k) => rings[k].set(at[0], at[1], 0.85));
     guarded(water, uniforms.nested);
   } else {
     water = new THREE.Mesh(new THREE.ShapeGeometry(flatPool, 1), light(std('#1C7A72', { rough: 0.05, flat: false, opacity: 0.72 }), 'plain'));
     water.material.depthWrite = false;
-    shine(water, { strong: 0.55, edge: 0.9, soft: 0.02, ripple: 0.03, flow: true, light: DUSK });
+    shine(water, { stands: true, normal: [0, 1, 0], ripple: 0.03, flow: true, light: STOOD });
   }
   water.position.set(px, POOL.water, pz);
   water.rotation.x = -Math.PI / 2;
@@ -1088,9 +1110,14 @@ export function build(ctx) {
     under.put(4.35, -2.3, 0.75, 0.75);
     under.put(3.1, -2.1, 1.5, 0.4);
   }
-  // A thick mat before the steps, woven with a round figure.
-  const rug = light(skin((pen, w, h, what) => { towelling('#17464E', '#17464E')(pen, w, h, what); if (what !== 'colour') return; gallifreyan(pen, w * 0.5, h * 0.5, h * 0.36, '#D8B068', 5); for (const x of [0.15, 0.85]) gallifreyan(pen, w * x, h * 0.5, h * 0.17, '#BC8C48', x > 0.5 ? 3 : 8); pen.strokeStyle = '#D8B068'; pen.lineWidth = h * 0.02; pen.strokeRect(h * 0.06, h * 0.06, w - h * 0.12, h * 0.88); }, { size: [384, 192], relief: [256, 128], per: [1, 1], rough: 0.97, strength: 2.4 }), 'plain');
-  pile.put(rug, sheet(LOW ? 10 : 15, LOW ? 6 : 8, (u, v) => { const [a, b] = [u - 0.5, 0.5 - v]; const e = Math.min(1, Math.min(0.5 - Math.abs(a), (0.5 - Math.abs(b)) * 0.55) * 26); return [a * 1.2, 0.006 + 0.02 * Math.sqrt(Math.max(0, e)) + 0.004 * Math.sin(a * 17) * Math.sin(b * 9 + a * 6), b * 0.62]; }, (u, v) => [u, 1 - v]), [MID - 0.1, DAIS.y, -10.47], [0, 0.05, 0]);
+  // A thick mat before the bath, tufted in cotton, soft enough to lose a foot in: a round figure, the sea round it.
+  const cotton = std('#FFFFFF', { rough: 0.97, flat: false });
+  cotton.map = canvasTex(LOW ? 300 : 600, LOW ? 156 : 312, drawMat);
+  const mat = light(woolly(cotton, { size: [1.2, 0.624], tall: 0.02, cell: 0.008, bald: 0, plush: 1, nap: 0.1, by: 'bath', wear: 'thin += 0.8 * max(smoothstep(0.075, 0.035, length((rug - vec2(-0.13, 0.02)) * vec2(1.0, 0.42))), smoothstep(0.075, 0.035, length((rug - vec2(0.1, -0.03)) * vec2(1.0, 0.42))));' }), 'plain');
+  const lies = [MID - 0.1, DAIS.y, -10.47], turn = [0, 0.05, 0];
+  pile.put(mat, sheet(LOW ? 10 : 20, LOW ? 6 : 12, (u, v) => { const [a, b] = [u - 0.5, 0.5 - v]; const e = Math.min(1, Math.min(0.5 - Math.abs(a), (0.5 - Math.abs(b)) * 0.55) * 34); const q = Math.hypot(Math.max(0, Math.abs(a) - 0.466) / 0.034, Math.max(0, Math.abs(b) - 0.435) / 0.065), into = q > 1 ? 1 / q : 1, sa = Math.abs(a) > 0.466 && Math.abs(b) > 0.435 ? Math.sign(a) * (0.466 + (Math.abs(a) - 0.466) * into) : a, sb = Math.abs(a) > 0.466 && Math.abs(b) > 0.435 ? Math.sign(b) * (0.435 + (Math.abs(b) - 0.435) * into) : b; return [sa * 1.2, 0.007 + 0.021 * Math.sqrt(Math.max(0, e)) + 0.003 * Math.sin(a * 17) * Math.sin(b * 9 + a * 6), sb * 0.62]; }, (u, v) => [u, v]), lies, turn);
+  pile.put(light(cordWool(['#246672']), 'plain'), cord(squarePath(0.604, 0.314, 0.04), 0.012, 0.014), lies, turn);
+  under.put(MID - 0.1, -10.47, 1.5, 0.95);
 
   ///////////////
   // Green things
@@ -1130,6 +1157,7 @@ export function build(ctx) {
   pile.done();
   under.done();
   shade.done();
+  shineOn(room, brew, { stands: true, level: DAIS.y + BATH.water, reach: 3, px: 256, ripple: 0.02, flow: true, light: STOOD });   // and whoever stands over the bath
   room.children[room.children.length - 1].position.y = DAIS.y;
   const flames = new THREE.InstancedMesh(turned([[0, 0], [0.0085, 0.014], [0.0068, 0.032], [0, 0.066]], 10), lit('#FFB648', 5), wicks.length);
   flames.frustumCulled = false;

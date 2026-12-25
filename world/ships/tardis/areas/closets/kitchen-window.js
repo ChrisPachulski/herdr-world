@@ -783,7 +783,7 @@ float oakAt(vec2 g, float px, out float deep, out float broad) {
   float pore = near > 0.0 ? smoothstep(0.66, 0.86, oakNoise(vec2(x * 390.0, g.y * 24.0))) * (1.0 - 0.6 * late) : 0.12, fibre = near > 0.0 ? oakNoise(vec2(x * 560.0, g.y * 11.0)) : 0.5;
   broad = oakNoise(vec2(g.x * 9.0 + 20.0, g.y * 1.6));
   float crack = smoothstep(0.80, 0.86, oakNoise(vec2(x * 120.0, g.y * 2.6 + 9.0))) * smoothstep(0.5, 0.75, broad) * smoothstep(0.0030, 0.0010, px);
-  float w = (0.80 + 0.42 * broad) * (1.12 - 0.50 * late - near * (0.50 * pore + 0.30 * (fibre - 0.5)) - 0.05 * (1.0 - near)) * (1.0 - 0.8 * crack);
+  float w = (0.80 + 0.42 * broad) * (1.03 - 0.32 * late - near * (0.50 * pore + 0.30 * (fibre - 0.5)) - 0.05 * (1.0 - near)) * (1.0 - 0.8 * crack);
   deep = 0.00016 * (0.5 - late) * mid * mid - 0.00022 * pore * near - 0.0012 * crack + 0.0012 * (broad - 0.5);
   if (knot < 1.6) { float in1 = smoothstep(1.35, 0.85, knot), eye1 = 0.75 + 0.25 * sin(knot * 17.0 + 3.0 * oakNoise(to * 260.0)); w *= mix(1.0, 0.42 * eye1, in1); deep -= 0.0006 * in1 * (1.0 - knot * 0.5); }
   return w;
