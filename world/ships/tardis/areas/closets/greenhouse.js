@@ -11,6 +11,10 @@ import { metal } from '../../worn.js';
 import { roundel } from '../../kit.js';
 import { CLEAR } from '../../plan.js';
 import { LEAVES, CELL, leafPicture, dice, clamp } from './greenhouse-leaves.js';
+import { CLIFF, STONE, makeRock, run as runWater, skin } from './greenhouse-rock.js';
+import { pour, voice, wetFrom } from './greenhouse-water.js';
+import { FRONDS, frondPicture, plantings } from './greenhouse-fronds.js';
+import { SHARP, SOFT } from './greenhouse-far.js';
 
 const TAU = Math.PI * 2;
 const LOW = -5;                                       // the hall's floor
@@ -266,6 +270,7 @@ const MAP = 2048;                                     // the sun's picture of th
 const AIR = `
 uniform sampler3D air;
 uniform sampler2D grain;
+uniform sampler2D stoneMap;
 uniform sampler2DShadow sunMap;
 uniform mat4 sunAtlas;
 uniform float sunReady;
@@ -444,6 +449,7 @@ const KIND = {
       vec3 ink = mix(vec3(0.10, 0.95, 0.80), vec3(0.55, 0.22, 1.0), smoothstep(-0.6, 0.9, P.x + 1.6 * (own.z - 0.5)));
       totalEmissiveRadiance += ink * disc * herd * step(0.42, own.x) * dim * (0.55 + 0.45 * sin(breeze * 0.8 + own.x * 40.0)) * 1.5;
     }`,
+  cliff: CLIFF,
   // Flags: worn smooth, water standing where they are dished, moss in the joints and against the beds.
   flag: `
     float a = noise(P * 0.9) * 0.65 + noise(P * 2.9) * 0.35;
@@ -542,6 +548,7 @@ function daylight(ctx, picture) {
   const shared = {
     air: { value: air },
     grain: { value: grain },
+    stoneMap: { value: null },
     sunMap: { value: null },
     sunAtlas: { value: sunAtlas },
     sunReady: { value: 0 },
@@ -557,7 +564,7 @@ function daylight(ctx, picture) {
   const defines = { AIR_STEPS: ctx.plain ? 4 : 9 };
   // How the day falls on a material. kind: what it is made of (KIND). through: how much comes out of
   // a leaf's far side. sway: the leaves stir.
-  const sunlit = (material, { kind = 'plain', through = 0, sway = false } = {}) => {
+  const sunlit = (material, { kind = 'plain', through = 0, sway = false, sheet = LEAVES, glow = sway } = {}) => {
     material.defines = { ...material.defines, ...defines };
     const was = material.onBeforeCompile;
     const key = material.customProgramCacheKey?.() ?? '';
@@ -571,10 +578,14 @@ function daylight(ctx, picture) {
         // thin leaves from vanishing far off.
         shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
           diffuseColor.rgb /= max(diffuseColor.a, 0.25);
-          vec2 texels = fwidth(vMapUv) * vec2(${LEAVES.map((v) => v.toFixed(1)).join(', ')});
+          vec2 texels = fwidth(vMapUv) * vec2(${sheet.map((v) => v.toFixed(1)).join(', ')});
           diffuseColor.a *= 1.0 + 0.3 * max(0.0, log2(max(texels.x, texels.y)));`);
       }
-      const glows = sway ? `
+      if (kind === 'cliff') {
+        shader.vertexShader = 'attribute vec4 lore;\nvarying vec4 vLore;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLore = lore;');
+        shader.fragmentShader = 'varying vec4 vLore;\n' + shader.fragmentShader;
+      }
+      const glows = glow ? `
         if (vMapUv.x > 0.5 && vMapUv.x < 0.625 && vMapUv.y < 0.25) outgoingLight += diffuseColor.rgb * smoothstep(0.16, 0.55, max(diffuseColor.g, diffuseColor.b)) * 3.4 * pulse;` : '';
       const body = `{
         vec3 N = normalize(mat3(toRoom) * inverseTransformDirection(normal, viewMatrix));
@@ -582,12 +593,12 @@ function daylight(ctx, picture) {
         vec3 look = normalize(E - vInRoom);
         N = normalize(N + look * max(0.0, 0.15 - dot(N, look)));   // no relief turns a face away from the eye that sees it
         vec3 sun = sunAt(vInRoom, N);
-        ${kind === 'rock' ? 'sun *= smoothstep(0.0, 0.26, dot(normalize(mat3(toRoom) * inverseTransformDirection(normalize(vNormal) * faceDirection, viewMatrix)), sunWay));' : ''}
+        ${kind === 'rock' || kind === 'cliff' ? 'sun *= smoothstep(0.0, 0.26, dot(normalize(mat3(toRoom) * inverseTransformDirection(normalize(vNormal) * faceDirection, viewMatrix)), sunWay));' : ''}
         vec4 a = airAt(vInRoom + N * 0.24);
         float toward = dot(N, sunWay);
         float keen = clamp(1.0 - roughnessFactor, 0.0, 1.0);
         vec3 body = diffuseColor.rgb * (1.0 - 0.85 * metalnessFactor);
-        vec3 gloss = mix(vec3(0.045), diffuseColor.rgb, metalnessFactor);
+        vec3 gloss = mix(vec3(0.045${kind === 'cliff' ? ' + 0.17 * smoothstep(0.62, 0.92, keen)' : ''}), diffuseColor.rgb, metalnessFactor);
         vec3 got = body * (skyTint * a.r * (0.35 + 0.65 * a.r) * (0.28 + 0.77 * pow(0.5 + 0.5 * N.y, 1.6)) + bounceTint * a.b + sunTint * sun * max(toward, 0.0));
         float power = exp2(2.0 + 8.5 * keen);
         got += sunTint * sun * gloss * pow(max(dot(N, normalize(sunWay + look)), 0.0), power) * (power + 8.0) * 0.028 * smoothstep(0.0, 0.1, toward);
@@ -606,7 +617,7 @@ function daylight(ctx, picture) {
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (KIND[kind] ? FOOT.replace('KIND_BODY', KIND[kind]) : ''))
         .replace('#include <opaque_fragment>', body);
     };
-    material.customProgramCacheKey = () => ['palmhouse', kind, through, sway, key].join(' ');
+    material.customProgramCacheKey = () => ['palmhouse', kind, through, sway, glow, sheet[1], key].join(' ');
     return material;
   };
   const vertexShader = 'uniform mat4 toRoom; varying vec3 vAt; varying vec3 vEye; varying vec2 vPane; varying vec3 vFace; void main() { vPane = uv; vFace = mat3(toRoom) * mat3(modelMatrix) * normal; vAt = (toRoom * modelMatrix * vec4(position, 1.0)).xyz; vEye = (toRoom * vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
@@ -618,71 +629,23 @@ function daylight(ctx, picture) {
     side: THREE.DoubleSide,
     ...more,
   });
-  // The far day outside, painted once, all the way round: misty trees about a lake, one line behind another,
-  // softly out of focus. Across it goes round; up it is height, finest at the horizon. Its alpha: the boughs over the roof.
-  const FAR = [2048, 768];
-  const far = new THREE.WebGLRenderTarget(...FAR, { type: THREE.HalfFloatType, depthBuffer: false });
-  far.texture.wrapS = THREE.RepeatWrapping;
-  const farPaint = new THREE.ShaderMaterial({
-    uniforms: { ...shared },
-    defines,
+  // The far day outside, painted once, all the way round (greenhouse-far.js): sharp, and then as a lens would blur it.
+  const FAR = ctx.plain ? [1024, 384] : [2048, 768];
+  const [farSharp, far] = [0, 1].map(() => {
+    const target = new THREE.WebGLRenderTarget(...FAR, { type: THREE.HalfFloatType, depthBuffer: false });
+    target.texture.wrapS = THREE.RepeatWrapping;
+    return target;
+  });
+  const painter = (fragmentShader, uniforms, more = {}) => new THREE.ShaderMaterial({
+    uniforms,
+    defines: { ...defines, ...more },
     depthTest: false,
     depthWrite: false,
     vertexShader: 'varying vec2 vPane; void main() { vPane = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: 'varying vec2 vPane;\n' + AIR + `
-float crowns(float x, float e, float seed, float blur) {
-  float c = smoothstep(blur, -blur, e - 0.30);
-  float n0 = floor(x);
-  for (int j = -1; j <= 1; j++) {
-    float n = n0 + float(j);
-    float a = noise(vec3(n * 7.3 + 0.5, seed, 1.5));
-    float b = noise(vec3(n * 3.1 + 0.5, seed, 6.5));
-    float tall = 0.45 + 0.62 * a;
-    vec2 p = vec2((x - n - 0.5 - (b - 0.5) * 0.7) / (0.42 + 0.42 * b), (e - tall * 0.58) / (tall * 0.44));
-    c = max(c, smoothstep(-blur, blur, 1.0 - length(p) + (noise(vec3(x * 4.0, e * 5.0, seed)) - 0.5) * 0.80 + (noise(vec3(x * 9.0, e * 11.0, seed)) - 0.5) * 0.22));
-  }
-  return c;
-}
-void main() {
-  float az = (vPane.x - 0.5) * 6.2831853;
-  float s = vPane.y * 2.0 - 1.0;
-  float up_ = clamp(s * (0.35 + 0.65 * abs(s)), -0.9999, 0.9999);
-  vec3 d = vec3(sin(az) * sqrt(1.0 - up_ * up_), up_, -cos(az) * sqrt(1.0 - up_ * up_));
-  float e = d.y / max(length(d.xz), 0.05);
-  float toward = 0.5 + 0.5 * cos(az - atan(sunWay.x, -sunWay.z));     // toward the sun, along the ground
-  vec3 seen = heaven(normalize(vec3(d.x, max(d.y, 0.0), d.z))) * mix(vec3(0.92, 0.80, 0.74), vec3(0.95), smoothstep(0.05, 0.75, d.y));
-  float puff = noise(vec3(d.xz / max(d.y + 0.35, 0.2) * 1.3, 2.0)) * 0.65 + noise(vec3(d.xz / max(d.y + 0.35, 0.2) * 3.1, 8.0)) * 0.35;
-  seen = mix(seen, vec3(1.20, 0.84, 0.52), smoothstep(0.48, 0.86, puff) * 0.5 * smoothstep(0.02, 0.3, d.y));
-  // The far side of the lake, the lake, and the meadow this side of it.
-  vec3 mist = mix(vec3(0.20, 0.27, 0.26), vec3(1.05, 0.64, 0.28), pow(toward, 4.0));
-  if (e < 0.02) {
-    float near = clamp(-e * 1.5, 0.0, 1.0);
-    vec2 land = d.xz / max(-d.y, 0.02);
-    vec3 grass = mix(vec3(0.075, 0.095, 0.030), vec3(0.018, 0.032, 0.012), sqrt(near)) * (0.35 + 0.8 * noise(vec3(land * 0.55, 5.0)) + 0.5 * noise(vec3(land * 2.3, 6.0)));
-    grass += vec3(0.42, 0.25, 0.05) * toward * smoothstep(0.50, 0.85, noise(vec3(land * vec2(1.6, 0.5), 9.0)) * 0.7 + noise(vec3(land * 3.1, 2.0)) * 0.3) * (1.0 - near * 0.8);
-    float shore = smoothstep(-0.20, -0.15, e + 0.05 * (noise(vec3(az * 3.0, 1.0, 2.0)) - 0.5));
-    vec3 lake = heaven(normalize(vec3(d.x, 0.10 - e * 0.6, d.z))) * vec3(0.44, 0.36, 0.32);
-    seen = mix(mix(grass, lake, shore), mist, smoothstep(-0.16, 0.0, e) * 0.6);
-  }
-  for (int k = 3; k >= 0; k--) {
-    float n = float(k);
-    float high = 0.60 - 0.11 * n;
-    float foot = -0.15 + 0.040 * n;
-    float up = (e - foot) / high;
-    if (up > 1.25 || up < -0.35) continue;
-    float cover = 0.94 * crowns(az * (2.9 + 1.5 * n) + n * 5.3, up, n * 3.0 + 2.0, 0.17 + 0.02 * n);
-    cover *= smoothstep(0.30, 0.44, noise(vec3(az * (1.5 + 0.3 * n), n * 4.0 + 0.5, 8.0)) + 0.13 * n) * smoothstep(-0.16, 0.02, up);
-    float lump = noise(vec3(az * 7.0, e * 9.0, n * 6.0)) * 0.6 + noise(vec3(az * 17.0, e * 21.0, n * 6.0 + 3.0)) * 0.4;
-    vec3 leaf = mix(vec3(0.016, 0.028, 0.012), vec3(0.085, 0.105, 0.030), smoothstep(0.35, 0.9, lump * 0.6 + up * 0.5));
-    leaf += vec3(0.80, 0.44, 0.07) * pow(toward, 4.0) * smoothstep(0.45, 0.90, lump) * 0.40;
-    leaf = mix(leaf, mist * 0.72, 0.07 + 0.17 * n);
-    leaf = mix(leaf, mist, smoothstep(0.36, -0.10, up) * 0.45);
-    seen = mix(seen, leaf, cover);
-  }
-  float high = noise(vec3(d.xz / max(d.y, 0.15) * 1.9, 11.0)) * 0.7 + noise(vec3(d.xz / max(d.y, 0.15) * 5.5, 13.0)) * 0.3;
-  gl_FragColor = vec4(seen, high);
-}`,
+    fragmentShader,
   });
+  const farPaint = painter(AIR + SHARP, { ...shared });
+  const farBlur = painter(SOFT, { sharp: { value: farSharp.texture } }, { TAPS: ctx.plain ? 60 : 160 });
   // Old glass, each pane a little out of true and green at its foot, the far day soft through it. Its uv counts panes.
   const glass = drawn(`
 uniform sampler2D farDay;
@@ -772,35 +735,11 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`, { falls: { value: new THREE.Vector2(...falls) }, power: { value: power }, deep: { value: new THREE.Color(...deep) } });
-  // Water falling: threads and beads of it running down, thinner to its sides, breaking up as it drops.
-  // Its uv: across it, and metres down from the lip.
-  const fall = drawn(`
-uniform float seed;
-uniform float drop;
-void main() {
-  float t = breeze;
-  float v = vPane.y;
-  float speed = 2.2 + 1.5 * sqrt(max(v, 0.0));
-  float x = vPane.x;
-  float bent = x + 0.05 * noise(vec3(v * 1.1 - t * 1.5, 3.0, seed));
-  float thread = noise(vec3(bent * 13.0, v * 0.22 - t * speed * 0.22, seed)) * 0.6 + noise(vec3(bent * 31.0, v * 0.45 - t * speed * 0.45, seed + 6.0)) * 0.4;
-  float bead = noise(vec3(bent * 63.0, v * 0.9 - t * speed * 0.9, seed + 3.0));
-  
-  float broke = smoothstep(0.2, drop, v);
-  float sway = 0.22 * (thread - 0.5) * (0.4 + broke);
-  float sheet = smoothstep(0.02, 0.34, x + sway) * smoothstep(0.98, 0.66, x + sway);
-  float body = smoothstep(0.24 + 0.10 * broke, 0.74, thread * 0.84 + bead * 0.16 + 0.10 * (1.0 - broke)) * sheet;
-  vec3 way = normalize(vAt - vEye);
-  vec4 a = airAt(vAt);
-  vec3 sun = sunAt(vAt, vec3(0.0));
-  float behind = pow(max(dot(way, sunWay), 0.0), 3.0);
-  vec3 c = vec3(1.25, 0.96, 0.84) * (skyTint * (0.3 + a.r) + bounceTint * a.b * 0.4) + sunTint * sun * (0.16 + 0.6 * behind) * (0.4 + 0.9 * bead);
-  c = through(c, vEye, vAt);
-  gl_FragColor = vec4(c, body * (0.55 + 0.5 * bead) * smoothstep(0.0, 0.12, v + 0.06));
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}`, { seed: { value: 1 }, drop: { value: 4 } }, { transparent: true, depthWrite: false });
-  return { shared, sunlit, glass, water, fall, eye, defines, far, farPaint };
+    // The stone's picture, big enough to stand a metre from.
+  const side = ctx.plain ? 1024 : 2048;
+  const stoneTile = new THREE.WebGLRenderTarget(side, side, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 });
+  const stonePaint = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vPane; void main() { vPane = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: STONE });
+  return { shared, sunlit, drawn, glass, water, eye, defines, far, farSharp, farPaint, farBlur, stoneTile, stonePaint };
 }
 
 // Once everything stands: the grid of the air is worked out from what is in it, and what the sun's
@@ -947,9 +886,16 @@ function settle(room, day) {
     renderer.render(scene, day.eye);
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), day.farPaint);
     sheet.frustumCulled = false;
-    renderer.setRenderTarget(day.far);
+    renderer.setRenderTarget(day.farSharp);
     renderer.render(new THREE.Scene().add(sheet), day.eye);
-    day.farPaint.dispose();
+    sheet.material = day.farBlur;
+    renderer.setRenderTarget(day.far);
+    renderer.render(sheet.parent, day.eye);
+    sheet.material = day.stonePaint;
+    renderer.setRenderTarget(day.stoneTile);
+    renderer.render(sheet.parent, day.eye);
+    day.shared.stoneMap.value = day.stoneTile.texture;
+    for (const paint of [day.farPaint, day.farBlur, day.stonePaint, day.farSharp]) paint.dispose();
     sheet.geometry.dispose();
     renderer.xr.enabled = xr;
     renderer.shadowMap.autoUpdate = shadows;
@@ -1326,6 +1272,13 @@ export function build(ctx) {
   leafy.vertexColors = true;
   leafy.alphaTest = 0.5;
 
+  const fronded = lit(soft('#FFFFFF', { rough: 0.46, side: both }), { through: 1.15, sway: true, sheet: FRONDS, glow: false });
+  fronded.map = frondPicture();
+  fronded.bumpMap = fronded.map;
+  fronded.bumpScale = 3;
+  fronded.vertexColors = true;
+  fronded.alphaTest = 0.5;
+
   const pile = heap(room);
   const put = (material, geometry, at = [0, 0, 0], turn, size) => pile.put(material, geometry, at, turn, size);
   const beam = (at, size, material = iron, turn = [0, 0, 0]) => put(material, new THREE.BoxGeometry(...size), at, turn);
@@ -1599,54 +1552,13 @@ export function build(ctx) {
     put(material, g);
     return g;
   };
-  // The rock: a stack of tufa grown up from the pool, a shelf at half its height, a spring at its head.
-  const girth = [[LOW - 0.1, 1.0], [LOW + 0.7, 0.80], [-2.6, 0.68], [-1.45, 0.94], [-0.98, 1.10], [-0.72, 0.72], [0.8, 0.50], [2.0, 0.62], [2.6, 0.66], [2.95, 0.2]];
-  const rockAt = (turn, y) => {
-    const [sx, sz] = [Math.sin(turn), Math.cos(turn)];
-    const front = Math.exp(-(((turn - 0.22) / 0.42) ** 2));    // worn back where the water runs
-    let d = table(girth, y);
-    d += 0.17 * rough(sx * 1.7 + 5, y * 0.8, sz * 1.7) + 0.10 * rough(sx * 4 + 1, y * 2.3, sz * 4) * (1 - front * 0.6) + 0.04 * rough(sx * 9, y * 6, sz * 9);
-    const lip = (((y * 1.35 + 0.55 * rough(sx * 1.6, y * 0.6, sz * 1.6 + 4)) % 1) + 1) % 1;
-    d += 0.15 * smooth(0, 0.75, lip) * smooth(1, 0.8, lip) * (1 - front * 0.6) + 0.07 * Math.abs(rough(sx * 5, y * 1.2, sz * 5 + 9)) - 0.12 * front;
-    const x = Math.min(-1.56, Math.max(-3.98, ROCK.at[0] + sx * d));
-    let z = -ROCK.at[1] + sz * d;
-    if (y > -0.7) z = Math.max(z, -NAVE + 0.06);
-    return [x, y, z];
-  };
-  sheet(40, 38, (u, v) => rockAt(u * TAU - Math.PI, 2.95 - v * (2.95 - LOW + 0.1)), tufa);
-  const falls = [[0.02, 2.62, 3.62, 0.72, 0.30, 1], [0.06, 2.60, 3.55, 0.5, 0.36, 5], [0.0, -0.98, 3.8, 0.95, 0.34, 9], [0.05, -1.0, 3.72, 0.62, 0.42, 14]];
-  const spill = [];
-  for (const [ahead, top, drop, wide, out, seed] of falls) {
-    const from = rockAt(0.22, top - 0.1);
-    const g = new THREE.PlaneGeometry(1, 1, 4, 14);
-    const { position, uv } = g.attributes;
-    for (let i = 0; i < position.count; i += 1) {
-      const [u, v] = [(i % 5) / 4, Math.floor(i / 5) / 14];
-      const fallen = v * drop;
-      const spread = wide * (0.72 + 0.36 * v);
-      const bowed = 0.10 * (1 - (2 * u - 1) ** 2);
-      position.setXYZ(i, from[0] + (u - 0.5) * spread + 0.03, top - fallen, from[2] + 0.03 + ahead + bowed + out * Math.sqrt(v) * 0.8);
-      uv.setXY(i, u, fallen);
-    }
-    g.computeVertexNormals();
-    const material = seed === 1 ? day.fall : day.fall.clone();
-    material.uniforms = { ...day.fall.uniforms, seed: { value: seed }, drop: { value: drop } };
-    const mesh = new THREE.Mesh(g, material);
-    mesh.renderOrder = 3;
-    mesh.userData.clear = true;
-    room.add(mesh);
-    spill.push(mesh);
-  }
-  const pool = { at: [-2.68, LOW + 0.17, -4.42], r: [1.04, 1.36] };
-  const basin = new THREE.Mesh(new THREE.CircleGeometry(1, 44).scale(pool.r[0], pool.r[1], 1).rotateX(-Math.PI / 2), day.water([-2.48, -3.66], 1, [0.020, 0.042, 0.030]));
-  basin.position.set(...pool.at);
-  room.add(basin);
-  for (let k = 0; k < 13; k += 1) {
-    const t = (k / 13) * TAU + r(-0.08, 0.08);
-    const size = r(0.36, 0.56);
-    const at = [Math.min(-1.5 - size * 0.56, pool.at[0] + Math.sin(t) * (pool.r[0] + 0.05)), LOW + r(0.0, 0.06), Math.min(-2.92 - size * 0.5, pool.at[2] + Math.cos(t) * (pool.r[1] + 0.05))];
-    put(tufa, boulder(k + 1, 1, [size * r(0.9, 1.15), size * r(0.42, 0.62), size]), at, [0, r(0, TAU), 0]);
-  }
+  // The rock in the corner of the open height, and the water let go at its head (greenhouse-rock.js, greenhouse-water.js).
+  const cliff = makeRock();
+  const flow = runWater(cliff);
+  const crag = new THREE.Mesh(skin(cliff, { cell: plain ? 0.1 : 0.074, coarse: plain ? 0.13 : 0.092, wetness: wetFrom(flow) }), lit(soft('#FFFFFF', { rough: 0.85 }), { kind: 'cliff' }));
+  crag.name = 'crag';
+  room.add(crag);
+  const falls = pour(room, day, cliff, flow, { plain });
   // The lily pool: a turned stone ring with the water standing near its brim.
   put(stone, turned([[1.871, 0], [1.871, 0.05], [1.833, 0.08], [1.833, 0.34], [1.9, 0.38], [1.871, 0.47], [1.672, 0.475], [1.634, 0.2]], 52), [POOL.at[0], LOW, -POOL.at[1]]);
   const lilies = new THREE.Mesh(new THREE.CircleGeometry(POOL.r + 0.01, 56).rotateX(-Math.PI / 2), day.water([POOL.at[0], -POOL.at[1]], 0.0, [0.016, 0.034, 0.026]));
@@ -1813,16 +1725,12 @@ export function build(ctx) {
   for (let q = 0; q < 4; q += 1) leaf({ at: [0.18, LOW + 0.33, -3.7 - q * 0.85], yaw: -Math.PI / 2, rise: 0.2, bend: 1.9, long: r(0.2, 0.3), wide: 0.85, segs: 3, cols: 2, cell: q % 2 ? 'moss' : 'spill', tint: hue(1.05), foot: 0.9, stir: 0.2 });
   for (let q = 0; q < 5; q += 1) leaf({ at: [0.7 + q * 0.9, LOW + 0.33, -6.62], yaw: Math.PI, rise: 0.2, bend: 1.9, long: r(0.2, 0.3), wide: 0.9, segs: 3, cols: 2, cell: q % 2 ? 'moss' : 'spill', tint: hue(1.05), foot: 0.9, stir: 0.2 });
 
-  // On the rock: ferns in its pockets, curtains from its shelf and its head.
-  for (const [turn, y, long, n] of [[-0.9, 2.55, 0.55, 8], [1.35, 2.5, 0.6, 8], [2.6, 2.6, 0.5, 6], [-1.2, -0.75, 0.55, 8], [1.25, -0.8, 0.55, 8], [-0.75, 0.9, 0.4, 6], [1.5, 0.7, 0.42, 6], [-1.0, -2.9, 0.5, 7], [1.2, -3.3, 0.5, 7], [2.4, -1.0, 0.55, 7], [2.9, -3.0, 0.5, 6]]) {
-    const at = rockAt(turn, y);
-    fern([at[0] - Math.sin(turn) * 0.06, at[1] + 0.03, at[2] - Math.cos(turn) * 0.06], n, long, { cell: n % 2 ? 'boston' : 'tree', k: 1.1, wide: 0.36, segs: 4 });
-  }
-  for (const [turn, y, long, wide] of [[-0.6, 2.35, 1.0, 0.8], [1.1, 2.3, 1.2, 0.8], [1.9, 2.4, 0.9, 0.7], [-1.3, 2.3, 1.1, 0.7], [-0.7, -1.0, 1.0, 0.8], [1.15, -1.0, 1.2, 0.9], [2.2, -1.0, 1.0, 0.9], [-1.5, -1.05, 1.0, 0.8]]) { const at = rockAt(turn, y); hang('spill', at[0], at[1], -at[2], turn, wide, long, { k: 1.05 }); }
-
   // From the gallery: curtains over its edge, troughs of flowers hung outside the rail.
-  for (const [x, wide, long, cell] of [[-2.1, 0.8, 0.9, 'spill'], [-1.35, 0.7, 0.55, 'blooms'], [0.1, 0.9, 1.1, 'spill'], [1.9, 0.8, 0.8, 'spill']]) hang(cell, x, 0.0, EDGE.front + 0.08, Math.PI, wide, long);
-  for (const [d, long] of [[2.7, 0.9], [3.4, 1.1]]) hang('spill', EDGE.wing + 0.08, 0.0, d, Math.PI / 2, 0.8, long);
+  const near = plantings(room, fronded, { giveWay });
+  const nr = near.r;
+  near.onRock(crag.geometry, plain);
+  for (let q = 0; q < (plain ? 8 : 20); q += 1) { const x = EDGE.wing + 0.15 + q * 0.24; near.trail([x, -0.02, -EDGE.front - 0.08], nr(0.35, 1.05), { yaw: Math.PI, kind: q % 4 === 1 ? 'jew' : q % 7 === 3 ? 'fig' : 'ivy' }); }
+  for (let q = 0; q < (plain ? 3 : 6); q += 1) near.trail([EDGE.wing + 0.08, -0.02, -2.45 - q * 0.26], nr(0.4, 1.0), { yaw: Math.PI / 2, kind: q % 3 === 1 ? 'jew' : 'ivy' });
   const lead = lit(metal(soft('#5E6A66', { rough: 0.55, metal: 0.3 }), { grime: 0.6 }));
   for (const [x, wide, big] of [[-2.02, 0.7, null], [-1.0, 0.62, 'taro'], [0.92, 0.62, 'calathea'], [1.9, 0.7, null]]) {
     put(lead, new THREE.CylinderGeometry(0.14, 0.105, 0.17, 4, 1, true).rotateY(Math.PI / 4).scale(wide / 0.198, 1, 1), [x, 0.72, -EDGE.front - 0.16]);
@@ -1830,13 +1738,16 @@ export function build(ctx) {
     if (big) {
       crown([x - 0.06, 0.76, -EDGE.front - 0.18], 6, big === 'taro' ? { reach: 0.36, high: 0.5, long: 0.5, wide: 0.42, k: 1.05, arc: [1.2, 5.1] } : { reach: 0.24, high: 0.34, long: 0.36, wide: 0.24, cell: 'calathea', k: 1, cols: 2, stem: [0.45, 0.3, 0.2] });
       crown([x + 0.1, 0.76, -EDGE.front - 0.14], 5, { reach: 0.2, high: 0.2, long: 0.25, wide: 0.2, cell: 'caladium', k: 1.1, segs: 3, cols: 2, stem: [0.45, 0.3, 0.2] });
-      hang('bougain', x + 0.18, 0.78, EDGE.front + 0.24, Math.PI, 0.34, 0.95, { k: 1.1, cols: 2 });
-    } else for (let q = 0; q < 2; q += 1) drift(q ? 'maiden' : 'blooms', x, 0.76, EDGE.front + 0.2 - q * 0.06, Math.PI, wide * 1.1, 0.3 + q * 0.06, { k: 1.1, bend: 0.9 });
-    hang('spill', x, 0.78, EDGE.front + 0.22, Math.PI, wide, 0.6);
-    for (let q = 0; q < 6; q += 1) leaf({ at: [x + r(-0.35, 0.35), 0.78, -EDGE.front - 0.16], yaw: Math.PI + r(-1.0, 1.0), rise: r(0.5, 1.0), bend: 2.0, long: r(0.4, 0.62), wide: 0.13, segs: 5, cell: 'ivy', tint: hue(1.1), fold: 0.2, stir: 1.4 });
+      near.maiden([x + 0.22, 0.77, -EDGE.front - 0.18], [0, 0, -1], 6, 0.26);
+      near.paper([x + 0.18, 0.78, -EDGE.front - 0.2], Math.PI + 0.3, 0.7, { rise: 0.7, bend: 2.4, n: 10 });
+    } else {
+      for (const [dx, size] of [[-0.2, 0.17], [0.12, 0.2]]) near.begonia([x + dx, 0.77, -EDGE.front - 0.18], 6, size, { bloom: 2 });
+      for (const dx of [-0.04, 0.28, -0.32]) near.maiden([x + dx, 0.77, -EDGE.front - 0.14], [nr(-0.5, 0.5), 0, dx > 0 ? -1 : 1], 6, 0.24);
+    }
+    for (let q = 0; q < 4; q += 1) near.trail([x + (q / 3 - 0.5) * wide * 0.9, 0.78, -EDGE.front - 0.24], nr(0.3, 0.7), { yaw: Math.PI, kind: q === 1 ? 'jew' : 'ivy', size: 0.06 });
   }
   // Paper flowers down from the ribs and the eaves, either side of the great window.
-  for (const [x, y, d, wide, long] of [[-3.5, 3.0, 2.7, 0.42, 1.3], [-3.72, 2.5, 3.4, 0.4, 1.2], [-3.2, 3.6, 3.1, 0.44, 1.2], [3.72, 2.5, 3.1, 0.42, 1.5], [3.6, 2.9, 3.7, 0.46, 1.6], [3.3, 3.5, 4.3, 0.44, 1.4], [3.74, 2.45, 4.4, 0.4, 1.3], [2.7, 4.3, 4.24, 0.46, 1.3], [-2.6, 4.3, 4.24, 0.42, 1.0]]) for (let q = 0; q < 2; q += 1) hang('bougain', x + r(-0.14, 0.14), y, d + r(-0.12, 0.12), q * 1.4 + d, wide, long * r(0.75, 1.05), { k: 1.05, cols: 2 });
+  for (const [x, y, d, wide, long] of [[-3.5, 3.0, 2.7, 0.42, 1.3], [-3.72, 2.5, 3.4, 0.4, 1.2], [-3.2, 3.6, 3.1, 0.44, 1.2], [3.72, 2.5, 3.1, 0.42, 1.5], [3.6, 2.9, 3.7, 0.46, 1.6], [3.3, 3.5, 4.3, 0.44, 1.4], [3.74, 2.45, 4.4, 0.4, 1.3], [2.7, 4.3, 4.24, 0.46, 1.3], [-2.6, 4.3, 4.24, 0.42, 1.0]]) for (let q = 0; q < 3; q += 1) near.paper([x + nr(-0.1, 0.1), y + nr(-0.05, 0.15), -d + nr(-0.12, 0.12)], (x < 0 ? 1.2 : -1.2) + (q - 1) * 0.8, long * nr(0.6, 0.95), { rise: 0.35, bend: 1.9, n: 12, bracts: x < -3 ? ['bractB', 'bractA'] : ['bractA', 'bractC'] });
   // Wisteria along the vault from the wing's corner, its tassels over the gallery.
   const runner = stalk([[-3.86, LOW + 5.1, -0.62], [-3.9, 1.2, -0.7], [-3.84, 2.4, -0.62], [-3.62, 3.6, -0.72], [-2.9, 4.8, -0.85], [-1.7, 5.7, -1.1], [-0.2, 5.98, -1.7], [1.2, 5.78, -1.9], [2.5, 5.2, -1.8], [3.3, 4.4, -1.85]], 0.05, 0.012, [0.42, 0.34, 0.26], 5, 26);
   for (let q = 0; q < 34; q += 1) {
@@ -1860,8 +1771,10 @@ export function build(ctx) {
   for (const [x, y, wide, long] of [[-3.3, 3.2, 1.0, 1.2], [-2.2, 4.3, 1.1, 1.1], [2.2, 3.6, 1.0, 1.2], [1.5, 4.7, 1.1, 1.0], [-3.6, -0.2, 0.9, 1.6], [0.6, -0.25, 1.0, 1.2], [-1.4, -0.25, 1.1, 1.5], [2.1, -0.25, 1.0, 1.7]]) leaf({ at: [x, y, -FRONT - 0.03], yaw: Math.PI, rise: -1.4, bend: 0.16, long, wide, segs: 4, cols: 4, cell: 'spill', tint: hue(0.95), fold: -0.12, wave: 0.14, seed: x, foot: 0.85, stir: 0.4, flip: r() < 0.5 });
 
   // Creepers down the iron and the glass of the open height.
-  for (const [x, y, d, wide, long] of [[3.9, 2.42, 2.35, 1.0, 1.4], [3.9, 2.42, 3.5, 1.1, 1.9], [3.9, 2.42, 4.7, 1.2, 2.3], [-3.9, 2.42, 1.5, 0.9, 1.0], [-3.9, 2.42, 4.9, 1.1, 1.9]]) leaf({ at: [x, y, -d], yaw: (-Math.sign(x) * Math.PI) / 2, rise: -1.42, bend: 0.12, long, wide, segs: 5, cols: 3, cell: 'spill', tint: hue(0.95), fold: -0.08, wave: 0.10, seed: d, foot: 0.85, stir: 0.8, flip: r() < 0.5 });
-  for (const [x, y, long] of [[3.62, 3.6, 1.9], [3.3, 4.2, 1.5], [-3.5, 3.9, 1.6], [2.1, 1.6, 1.3]]) for (let q = 0; q < 3; q += 1) leaf({ at: [x + r(-0.1, 0.1), y, -5.36], yaw: r(-0.8, 0.8), rise: -1.35, bend: 0.22, long: long * r(0.7, 1.1), wide: 0.24, segs: 5, cell: 'ivy', tint: hue(1), fold: 0.25, foot: 0.8, stir: 1.2, swerve: r(-0.3, 0.3) });
+  for (const [x, y, d, wide, long] of [[3.9, 2.42, 2.35, 1.0, 1.4], [3.9, 2.42, 3.5, 1.1, 1.9], [3.9, 2.42, 4.7, 1.2, 2.3]]) leaf({ at: [x, y, -d], yaw: (-Math.sign(x) * Math.PI) / 2, rise: -1.42, bend: 0.12, long, wide, segs: 5, cols: 3, cell: 'spill', tint: hue(0.95), fold: -0.08, wave: 0.10, seed: d, foot: 0.85, stir: 0.8, flip: r() < 0.5 });
+  for (let q = 0; q < (plain ? 7 : 17); q += 1) near.trail([-3.86, 2.48, -(q < 11 ? 4.0 + q * 0.12 : 1.2 + (q - 11) * 0.14)], nr(0.5, q < 11 ? 1.9 : 1.1), { yaw: Math.PI / 2, out: 0.07, size: nr(0.06, 0.085), kind: q % 5 === 4 ? 'fig' : 'ivy' });
+  for (let q = 0; q < 4; q += 1) near.trail([-3.5 + q * 0.13, 3.86 + q * 0.12, -5.34], nr(0.7, 1.3), { yaw: 0, out: 0.05, size: 0.07 });
+  for (const [x, y, long] of [[3.62, 3.6, 1.9], [3.3, 4.2, 1.5], [2.1, 1.6, 1.3]]) for (let q = 0; q < 3; q += 1) leaf({ at: [x + r(-0.1, 0.1), y, -5.36], yaw: r(-0.8, 0.8), rise: -1.35, bend: 0.22, long: long * r(0.7, 1.1), wide: 0.24, segs: 5, cell: 'ivy', tint: hue(1), fold: 0.25, foot: 0.8, stir: 1.2, swerve: r(-0.3, 0.3) });
   // The great lily: pads one could stand a child on, a flower open and one in bud.
   for (const [x, z, q, turn] of [[-0.78, 0.55, 0.56, 0.4], [0.62, 0.72, 0.5, 2.2], [0.84, -0.42, 0.46, 4], [-0.42, -0.72, 0.6, 5.2], [0.12, 0.05, 0.33, 1.2], [-1.2, -0.28, 0.3, 3], [0.42, -1.18, 0.3, 0.9], [0.0, 1.32, 0.27, 5.6]]) pad([POOL.at[0] + x, POOL.y + 0.012, -POOL.at[1] + z], q, 0.075 + q * 0.05, [r(0.85, 1.05), r(0.9, 1.05), 0.85], turn);
   const flower = (at, size, tint) => { for (const [n, rise_, len] of [[9, 0.25, 1], [8, 0.62, 0.92], [6, 1.0, 0.76]]) for (let q = 0; q < n; q += 1) leaf({ at, yaw: (q / n) * TAU + rise_ * 2, rise: rise_ - 0.2, bend: -0.8, long: size * len, wide: size * 0.42, segs: 2, cell: 'petal', tint, fold: 0.5, foot: 0.8, stir: 0, loosed: true }); };
@@ -1897,6 +1810,7 @@ export function build(ctx) {
   stalk([[-2.02, -1.15, -4.5], [-1.80, -0.95, -4.3], [-1.80, -0.4, -4.2], [-1.98, 0.35, -4.14], watch], 0.021, 0.013, [0.17, 0.24, 0.12], 5, 10);
   for (const [y, yaw] of [[-0.95, 2.6], [-0.9, 0.7], [-0.6, 1.4], [-0.15, 2.0], [0.2, 0.9]]) leaf({ at: [-1.86 - Math.max(0, y) * 0.9, y, -4.18], yaw, rise: 0.6, bend: 1.5, long: 0.42, wide: 0.2, segs: 5, cols: 4, cell: 'calathea', tint: [0.9, 0.66, 1.1], fold: 0.3, curl: 0.2 });
   const leaves = green.done('leaves');
+  near.done('fronds');
 
   const head = new THREE.Group();
   head.position.set(...watch);
@@ -1931,9 +1845,17 @@ export function build(ctx) {
     own.put(iron, new THREE.CylinderGeometry(0.005, 0.005, -at - 0.75, 5, 1, true), [0, (at + 0.75) / 2, 0]);
     own.done();
     const plants = growth(group, leafy, { free: true });
-    for (let q = 0; q < 11; q += 1) plants.leaf({ at: [Math.sin(q * 2.4) * 0.08, at + 0.03, Math.cos(q * 2.4) * 0.08], yaw: q * 2.4, rise: r(0.3, 1.2), bend: r(1.5, 2.3), long: r(0.42, 0.66), wide: 0.2, segs: 5, cell, tint: hue(k), fold: 0.15, curl: 0.25, foot: 0.5 });
-    for (let q = 0; q < 6; q += 1) plants.leaf({ at: [Math.sin(q * 1.05) * 0.16, at + 0.02, Math.cos(q * 1.05) * 0.16], yaw: q * 1.05, rise: 0.2, bend: 1.9, long: r(0.45, 0.8), wide: 0.34, segs: 5, cols: 3, cell: q % 2 ? 'spill' : y > 0 ? 'bougain' : 'blooms', tint: hue(1.1), fold: -0.2, foot: 0.8 });
-    plants.done();
+    const close = d < 4;
+    if (close) {
+      const own2 = plantings(group, fronded, { giveWay() {} });
+      own2.ladder([0, at + 0.03, 0], 13, 0.5, { k: 1.05, rise: [0.3, 1.2], bend: [1.5, 2.4], pairs: 15 });
+      for (let q = 0; q < 9; q += 1) { const t = q * 0.7; own2.trail([Math.sin(t) * 0.19, at + 0.02, Math.cos(t) * 0.19], own2.r(0.3, 0.85), { yaw: t, out: 0.06, kind: q % 3 ? 'jew' : 'ivy', size: 0.055 }); }
+      for (let q = 0; q < 3; q += 1) own2.paper([0, at + 0.03, 0], q * 2.2 + x, 0.6, { rise: 0.6, bend: 2.1, n: 11, bracts: ['bractB', 'bractA'] });
+      own2.done('basket');
+    }
+    if (!close) for (let q = 0; q < 11; q += 1) plants.leaf({ at: [Math.sin(q * 2.4) * 0.08, at + 0.03, Math.cos(q * 2.4) * 0.08], yaw: q * 2.4, rise: r(0.3, 1.2), bend: r(1.5, 2.3), long: r(0.42, 0.66), wide: 0.2, segs: 5, cell, tint: hue(k), fold: 0.15, curl: 0.25, foot: 0.5 });
+    if (!close) for (let q = 0; q < 6; q += 1) plants.leaf({ at: [Math.sin(q * 1.05) * 0.16, at + 0.02, Math.cos(q * 1.05) * 0.16], yaw: q * 1.05, rise: 0.2, bend: 1.9, long: r(0.45, 0.8), wide: 0.34, segs: 5, cols: 3, cell: q % 2 ? 'spill' : y > 0 ? 'bougain' : 'blooms', tint: hue(1.1), fold: -0.2, foot: 0.8 });
+    if (!close) plants.done();
     swing.push([group, r(0, 6), r(0.5, 0.8)]);
   }
 
@@ -2108,34 +2030,28 @@ export function build(ctx) {
     });
     return { group, wings, home, k };
   });
-  // Spray thrown up where the falls strike, and motes in the sun.
-  const drops = plain ? 90 : 320;
+  // Motes in the sun.
+  const drops = plain ? 34 : 122;
   const dots = new THREE.BufferGeometry();
   const seeds = new Float32Array(drops * 3);
   for (let k = 0; k < drops * 3; k += 1) seeds[k] = r();
   dots.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
   dots.boundingSphere = new THREE.Sphere(V(0, -1, -6), 14);
-  const shelf = rockAt(0.22, -1.05);
   const spray = new THREE.Points(dots, new THREE.ShaderMaterial({
-    uniforms: { ...day.shared, toRoom: { value: ctx.toRoom }, one: { value: V(shelf[0] + 0.05, -0.94, shelf[2] + 0.2) }, two: { value: V(-2.48, LOW + 0.2, -3.66) } },
+    uniforms: { ...day.shared, toRoom: { value: ctx.toRoom } },
     defines: day.defines,
-    vertexShader: `uniform float breeze; uniform vec3 one; uniform vec3 two; varying vec3 vAt; varying float vLit;
+    vertexShader: `uniform float breeze; varying vec3 vAt; varying float vLit;
       void main() {
         vec3 s = position;
-        float mote = step(0.62, s.z);
-        float life = 0.45 + 0.5 * s.x;
-        float t = fract(breeze / life * 0.6 + s.y * 7.0) * life;
         float a = s.x * 40.0;
-        vec3 p = (s.y > 0.45 ? two : one) + vec3(cos(a) * (0.12 + 0.5 * s.y), 0.0, sin(a) * 0.16) + vec3(cos(a) * 0.55 * t, (1.7 * s.x + 0.7) * t - 4.4 * t * t, (0.25 + 0.6 * s.z) * t);
         vec3 m = vec3(mix(-3.6, 4.0, s.x), mix(-4.4, 4.4, fract(s.y * 3.7)), -mix(0.8, 13.6, fract(s.z * 9.1)));
         m += vec3(sin(breeze * 0.13 + a), sin(breeze * 0.17 + a * 1.7), cos(breeze * 0.11 + a * 2.1)) * 0.5;
         if (m.y > -0.9) m.z = -mix(1.0, 5.2, fract(s.z * 9.1));
-        p = mix(p, m, mote);
-        vAt = p;
-        vLit = mix(1.0 - t / life, 0.55, mote);
-        vec4 v = modelViewMatrix * vec4(p, 1.0);
+        vAt = m;
+        vLit = 0.55;
+        vec4 v = modelViewMatrix * vec4(m, 1.0);
         gl_Position = projectionMatrix * v;
-        gl_PointSize = clamp(mix(13.0, 7.0, mote) / -v.z, 1.0, 9.0);
+        gl_PointSize = clamp(7.0 / -v.z, 1.0, 9.0);
       }`,
     fragmentShader: 'varying vec3 vAt; varying float vLit;\n' + AIR + `
       void main() {
@@ -2160,6 +2076,8 @@ export function build(ctx) {
   const first = settle(room, day);
   room.traverse((o) => { if (o.isMesh) o.onBeforeRender = first; });
 
+  const heard = voice([[falls.middle[0], -4.6, falls.middle[1]], [-2.05, 1.3, -4.3], [-1.95, 0.1, -4.2], [-1.95, -2.6, -4.0]]);
+  const facing = V(0, 0, 0);
   const spot = V(0, 0, 0);
   const own = light.lamps.map((lamp) => lamp.clone());
   return {
@@ -2181,6 +2099,9 @@ export function build(ctx) {
         wings[1].rotation.z = beat + 0.3;
       }
       if (feet) {
+        facing.set(-Math.sin(feet.yaw ?? 0), 0, -Math.cos(feet.yaw ?? 0)).transformDirection(ctx.toRoom);
+        spot.set(feet.x, feet.y + 1.6, feet.z).applyMatrix4(ctx.toRoom);
+        heard(t, spot.toArray(), Math.atan2(-facing.x, -facing.z));
         spot.set(feet.x, feet.y + 1.55, feet.z).applyMatrix4(ctx.toRoom).sub(head.position);
         const yaw = Math.atan2(spot.x, spot.z);
         const pitch = -Math.atan2(spot.y, Math.hypot(spot.x, spot.z));
