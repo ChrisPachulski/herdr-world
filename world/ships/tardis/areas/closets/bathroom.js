@@ -9,6 +9,7 @@ import { LOBBY } from '../../plan.js';
 import { gallifreyan, ring, disc } from '../../kit.js';
 import { sheet, turned as lathe, bead as round5, block as eased, moulding, bar as limbOf, plump, crew, thrown, fringe, drawWalnut, hash } from '../../props/bedroom-kit.js';
 import { TAU, LOW, PAGE, skin, grey, arch, swept, looking, rosette } from './glazed.js';
+import { shine } from '../../self.js';
 import { house, face, silvered, falling, vapour } from './bathhouse.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -28,6 +29,7 @@ const DADO = 1.35;
 const FRIEZE = 1.62;
 const BAYS = [4.45, 6.75, 9.05];                    // the middles of the arches in the side walls, from the door
 const BATH = { long: 0.94, wide: 0.42, z: -11.22, water: 0.47 };
+const DUSK = { sky: '#6E7A6C', side: '#54492F', ground: '#1C2A28' };       // what whoever looks in its glass stands in (self.js)
 
 ///////////////
 // Drawings
@@ -659,7 +661,7 @@ export function build(ctx) {
     mesh.onBeforeRender = (...all) => { if (nested) nested.value = light.busy ? 1 : 0; if (light.busy) return; light.busy = true; was.apply(mesh, all); light.busy = false; };
   };
   if (PAGE) {
-    water = looking(flatPool, [1.6, 1], { px: 896, reach: 16 });
+    water = looking(flatPool, [1.6, 1], { px: 896, reach: 16, light: DUSK });
     const uniforms = face(light, water);
     rings = uniforms.rings.value;
     falls.forEach(({ at }, k) => rings[k].set(at[0], at[1], 0.85));
@@ -667,6 +669,7 @@ export function build(ctx) {
   } else {
     water = new THREE.Mesh(new THREE.ShapeGeometry(flatPool, 1), light(std('#1C7A72', { rough: 0.05, flat: false, opacity: 0.72 }), 'plain'));
     water.material.depthWrite = false;
+    shine(water, { strong: 0.3, edge: 0.9, soft: 0.02, ripple: 0.03, flow: true, light: DUSK });
   }
   water.position.set(px, POOL.water, pz);
   water.rotation.x = -Math.PI / 2;
@@ -1007,7 +1010,8 @@ export function build(ctx) {
     const [gw, gh, gy] = [1.2, 1.55, 1.16];
     const headed = arch(gw, gh, LOW ? 14 : 24).map(([x, y]) => [x, y - gh / 2]);
     const shape = new THREE.Shape(headed.map(([x, y]) => new THREE.Vector2(x, y)));
-    if (PAGE) { glass = looking(shape, [gw, gh], { px: 640, reach: 4.2 }); silvered(light, glass, [gw, gh], 4.2); guarded(glass); } else glass = new THREE.Mesh(new THREE.ShapeGeometry(shape, 8), light(std('#98A098', { rough: 0.05, metal: 0.8, flat: false }), 'plain'));
+    if (PAGE) { glass = looking(shape, [gw, gh], { px: 640, reach: 4.2, fit: true, light: DUSK }); silvered(light, glass, [gw, gh], 4.2); guarded(glass); } else glass = new THREE.Mesh(new THREE.ShapeGeometry(shape, 8), light(std('#98A098', { rough: 0.05, metal: 0.8, flat: false }), 'plain'));
+    if (!PAGE) shine(glass, { strong: 0.95, edge: 1, soft: 0, reach: 6, light: DUSK });
     glass.position.set(...wash.to([0, gy + gh / 2, 0.03]));
     glass.rotation.y = -Math.PI / 2;
     glass.name = 'bathroom-mirror';
