@@ -173,7 +173,8 @@ export default {
       return { m, age: 9, long: 1, size: 0.1, k: 0 };
     });
     let nextRing = 0;
-    const ripple = (x, z, size = 0.16, k = 0.4, long = 1.8) => { const r = rings[nextRing++ % rings.length]; Object.assign(r, { age: 0, long, size, k }); r.m.position.set(x, 0.0022 + 0.0002 * (nextRing % 12), z); };
+    // On water that has waves of its own they are that water's (ctx.ring, main/lay.js), and these are left out.
+    const ripple = (x, z, size = 0.16, k = 0.4, long = 1.8) => { if (at.ring) { at.ring(x, z, size, k); return; } const r = rings[nextRing++ % rings.length]; Object.assign(r, { age: 0, long, size, k }); r.m.position.set(x, 0.0022 + 0.0002 * (nextRing % 12), z); };
     const N = 190;
     const drops = motes(g, N, '#DDF2F0', { additive: false, soft: true });
     const wet = Array.from({ length: N }, () => ({ live: false, kind: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, long: 1, size: 0.004 }));
@@ -190,7 +191,7 @@ export default {
 
     // How it lies now, where it is, and where it looks.
     const spine = LIES.rest.map(([x, y]) => [x, y]);
-    const at = { x: 0, z: 0, turn: 0, swim: 0, look: 0, side: 0, puff: 0, jaw: 0, shut: 0, count: 0, soon: 1.5, nextBlink: 3, dt: 0 };
+    const at = { x: 0, z: 0, turn: 0, swim: 0, look: 0, side: 0, puff: 0, jaw: 0, shut: 0, count: 0, soon: 1.5, nextBlink: 3, dt: 0, ring: null };
     const eye = V(0.3, 0.5, 1.2);
     const [nod, yaw] = [spring(0, 9, 0.7), spring(Math.PI / 2, 7, 0.75)];
     // From how it lies to another way, its head leading (lag > 0) or its tail (lag < 0).
@@ -378,6 +379,7 @@ export default {
       frame(t, dt, ctx) {
         dt = Math.min(dt, 0.1);
         at.dt = dt;
+        at.ring = ctx?.ring ?? null;
         play.tick(t);
         if (ctx?.eye) eye.lerp(ctx.eye, 1 - Math.exp(-dt * 5));
         beast.position.set(at.x, 0, at.z);

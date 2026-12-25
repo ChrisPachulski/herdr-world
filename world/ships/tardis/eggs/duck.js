@@ -1,6 +1,7 @@
 // A rubber duck, moulded in one piece of yellow vinyl, afloat on the pool since 1963. It drifts, and comes in
 // to the side now and then. Picked up it squeaks; it is also the best listener on the ship, as anyone who
-// has explained what is broken to a duck will know. Let go, it drops back with a splash and bobs.
+// has explained what is broken to a duck will know. Let go, it drops back with a splash and bobs. The
+// pool's own waves carry it and tip it (drive.water.afloat, areas/pool.js), and push it off before a swimmer.
 import { THREE, canvasTex } from '../../../../storyboard/rig.js';
 import { AREAS } from '../plan.js';
 import { FACE } from '../kit.js';
@@ -113,7 +114,10 @@ export default {
     f.stop('squash');
     f.say('splash');
     f.spring('bob', 0, (v) => { o.bob = v; }, { stiff: 55, damp: 3.2, from: 0, push: -0.42 });
-    o.rings.forEach((ring, k) => f.after(0.02 + k * 0.28, () => f.run('ring' + k, 1.9, (p) => {
+    // The water rings itself where there is any; these are for a pool that does not.
+    const { x, z } = f.root.position;
+    if (f.drive.water?.dropped) f.drive.water.dropped(x, z);
+    else o.rings.forEach((ring, k) => f.after(0.02 + k * 0.28, () => f.run('ring' + k, 1.9, (p) => {
       ring.visible = p < 1;
       ring.scale.setScalar(0.12 + 0.95 * p);
       ring.material.opacity = 0.6 * (1 - p) ** 1.5;
@@ -126,9 +130,11 @@ export default {
     o.lap += dt;
     const lap = (o.lap * TAU) / LAP;
     const { t } = f;
-    o.high = Math.sin(t * 1.4) * 0.005 + o.bob * 0.12 - 0.012;
-    f.root.position.set(DUCK[0] + Math.sin(lap) * 0.9, DUCK[1] + o.high, DUCK[2] + Math.cos(lap) * 2.0);
-    f.root.rotation.set(Math.sin(t * 1.1) * 0.05 + o.bob * 0.5, Math.atan2(Math.cos(lap) * 0.9, -Math.sin(lap) * 2.0) + Math.sin(t * 0.6) * 0.25, Math.sin(t * 1.7) * 0.04 + o.bob * 0.3);
+    const way = [DUCK[0] + Math.sin(lap) * 0.9, DUCK[2] + Math.cos(lap) * 2.0];
+    const wave = f.drive.water?.afloat?.(...way) ?? { x: way[0], y: DUCK[1] + Math.sin(t * 1.4) * 0.005, z: way[1], rx: 0, rz: 0 };
+    o.high = wave.y - DUCK[1] + o.bob * 0.12 - 0.012;
+    f.root.position.set(wave.x, DUCK[1] + o.high, wave.z);
+    f.root.rotation.set(Math.sin(t * 1.1) * 0.05 + o.bob * 0.5 + wave.rx, Math.atan2(Math.cos(lap) * 0.9, -Math.sin(lap) * 2.0) + Math.sin(t * 0.6) * 0.25, Math.sin(t * 1.7) * 0.04 + o.bob * 0.3 + wave.rz);
     f.root.updateMatrixWorld(true);
   },
   sound: {
