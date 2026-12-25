@@ -355,3 +355,106 @@ export function airer(pile, m, hangs, at, up, turn) {
     hangs(thrown(wide, 0.9, { front: 0.42 + 0.06 * k, seed: 7 + k * 3, nu: 14, nv: 14, gather: 0.78 }).geometry(name), [p.x, p.y, p.z], turn, k * 0.4);
   });
 }
+
+///////////////
+// Round the rose, and along the landing
+///////////////
+
+// Glazed blocks set round the rose window, a horseshoe of them that ends on two scrolls over the pipes: each a wedge
+// of its own with something of the wash on it in relief. "c" the window's middle on the wall, "r" where they begin.
+export function roseBlocks(pile, m, c, r) {
+  const s = standing(pile, c, 0);
+  const [n, a0, a1, tall] = [34, -0.94, Math.PI + 0.94, 0.33];
+  const step = (a1 - a0) / n, half = step / 2 - 0.004;
+  const wedge = new THREE.Shape();
+  for (let i = 0; i <= 4; i += 1) { const a = -half + (2 * half * i) / 4; wedge[i ? 'lineTo' : 'moveTo']((r + tall) * Math.sin(a), (r + tall) * Math.cos(a) - r - tall / 2); }
+  for (let i = 4; i >= 0; i -= 1) { const a = -half + (2 * half * i) / 4; wedge.lineTo(r * Math.sin(a), r * Math.cos(a) - r - tall / 2); }
+  const tile = new THREE.ExtrudeGeometry(wedge, { depth: 0.045, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.014, bevelOffset: -0.012, bevelSegments: 1, curveSegments: 1 });
+  const flat = (points, deep = 0.018) => new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))), { depth: deep, bevelEnabled: true, bevelSize: 0.007, bevelThickness: 0.008, bevelOffset: -0.004, bevelSegments: 1 });
+  const star = flat(Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * TAU + Math.PI / 2, q = i % 2 ? 0.036 : 0.092; return [Math.cos(a) * q, Math.sin(a) * q]; }));
+  const boot = flat([[-0.045, 0.1], [0.03, 0.1], [0.028, -0.005], [0.09, -0.05], [0.094, -0.082], [0.07, -0.1], [-0.03, -0.092], [-0.052, -0.05]]);
+  const shirt = flat([[-0.045, 0.085], [-0.02, 0.066], [0.02, 0.066], [0.045, 0.085], [0.115, 0.04], [0.088, -0.006], [0.058, 0.012], [0.058, -0.09], [-0.058, -0.09], [-0.058, 0.012], [-0.088, -0.006], [-0.115, 0.04]]);
+  const drop = lathe([[0.001, -0.075], [0.042, -0.058], [0.056, -0.02], [0.04, 0.03], [0.012, 0.078], [0.001, 0.098]], 14);
+  const peg = flat([[-0.02, 0.1], [0.02, 0.1], [0.026, 0.05], [0.018, 0.03], [0.026, -0.1], [0.009, -0.1], [0.004, -0.02], [-0.004, -0.02], [-0.009, -0.1], [-0.026, -0.1], [-0.018, 0.03], [-0.026, 0.05]]);
+  for (let k = 0; k < n; k += 1) {
+    const a = a0 + (k + 0.5) * step, spin = a - Math.PI / 2, mid = r + tall / 2;
+    const at = (x, y, z) => [Math.cos(a) * (mid + y) + Math.sin(a) * x, Math.sin(a) * (mid + y) - Math.cos(a) * x, z];
+    const [ground, ink] = [[m.sea, m.milk], [m.milk, m.sea], [m.ochre, m.milk]][k % 3];
+    s(ground, tile, at(0, 0, 0), [0, 0, spin]);
+    const what = (k * 5) % 6, z = 0.056;
+    if (what === 0) for (const [x, y, q] of [[-0.045, -0.03, 0.058], [0.05, 0.012, 0.042], [-0.01, 0.075, 0.03], [0.055, -0.07, 0.022]]) s(ink, new THREE.SphereGeometry(q, 14, 5, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.6), at(x, y, z), [0, 0, 0]);
+    else if (what === 4) s(ink, drop, at(0, 0, z), [0, 0, 0], [1, 1, 0.55]);
+    else s(what === 1 ? m.brass : ink, [null, star, boot, shirt, null, peg][what], at(0, 0, z), [0, 0, what === 1 ? spin : 0], [1.12, 1.12, 1]);
+  }
+  // A bead of brass along each edge, and the scrolls it comes down on.
+  for (const [q, t] of [[r - 0.02, 0.013], [r + tall + 0.02, 0.017]]) s(m.brass, sweep(Array.from({ length: 65 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / 64; return [Math.cos(a) * q, Math.sin(a) * q, 0.035]; }), t, { sides: 5 }));
+  for (const e of [-1, 1]) {
+    const a = e < 0 ? a1 + 0.035 : a0 - 0.035, [x, y] = [Math.cos(a) * (r + tall / 2), Math.sin(a) * (r + tall / 2)];
+    s(m.stone, facing([[0.2, 0], [0.2, 0.05], [0.17, 0.075], [0.001, 0.08]], 26), [x, y - 0.03, 0]);
+    s(m.stone, sweep(Array.from({ length: 30 }, (_, i) => { const q = i * 0.42, w = 0.155 * (1 - i / 32); return [x + e * Math.cos(q) * w, y - 0.03 + Math.sin(q) * w, 0.085]; }), 0.02, { sides: 6 }));
+    s(m.brass, facing([[0.034, 0], [0.03, 0.02], [0.001, 0.034]], 14), [x, y - 0.03, 0.085]);
+  }
+}
+
+// A brass dial as wide as a cartwheel that says what is washed when, its hand on a day there is no work for.
+export function washDays(parent, at, turn) {
+  const r = 0.5;
+  const s = showcase(parent, { name: 'laundry-days', at, turn, low: [-r, -r, 0], high: [r, r, 0.02], power: 1.1, fill: 0.6, key: [0.8, 1.2, 1.6], lamps: 2 });
+  const DAYS = [['MON', 'shirts'], ['TUE', 'scarves'], ['WED', 'wool, cold'], ['THU', 'nothing'], ['FRI', 'sheets'], ['SAT', 'capes'], ['SUN', 'which one?']];
+  s.sheet(1024, 1024, (pen) => {
+    pen.fillStyle = '#1C4A42'; pen.fillRect(0, 0, 1024, 1024);
+    DAYS.forEach(([day, what], k) => {
+      const a = (k / 7) * TAU - Math.PI / 2, h = Math.PI / 7;
+      pen.fillStyle = k % 2 ? '#EADFC2' : k === 6 ? '#D8A44A' : '#C9D8CC'; pen.beginPath(); pen.moveTo(512, 512); pen.arc(512, 512, 500, a - h, a + h); pen.fill();
+      pen.strokeStyle = '#3A2414'; pen.lineWidth = 6; pen.beginPath(); pen.moveTo(512, 512); pen.lineTo(512 + Math.cos(a + h) * 500, 512 + Math.sin(a + h) * 500); pen.stroke();
+      pen.save(); pen.translate(512, 512); pen.rotate(a + Math.PI / 2); write(pen, day, 0, -412, 92, '#2A1810', '700'); write(pen, what, 0, -330, 44, '#8E2418', 'italic 600'); pen.restore();
+    });
+    for (let i = 0; i < 40; i += 1) { const [x, y, q] = [chance(i) * 1024, chance(i * 3) * 1024, 30 + 100 * chance(i * 7)]; const g = pen.createRadialGradient(x, y, 0, x, y, q); g.addColorStop(0, 'rgba(100,60,20,0.14)'); g.addColorStop(1, 'rgba(100,60,20,0)'); pen.fillStyle = g; pen.fillRect(x - q, y - q, 2 * q, 2 * q); }
+    pen.strokeStyle = '#3A2414'; pen.lineWidth = 5; pen.beginPath(); pen.arc(512, 512, 270, 0, TAU); pen.stroke(); pen.fillStyle = '#1C4A42'; pen.beginPath(); pen.arc(512, 512, 266, 0, TAU); pen.fill(); gallifreyan(pen, 512, 512, 235, '#D8A44A', 6);
+  });
+  s.print([0, 0, 1, 1], new THREE.CircleGeometry(r, 56), [0, 0, 0.02], [0, 0, 0], 1, { rough: 0.2 });
+  s.put('brass', turned([[r + 0.07, 0], [r + 0.075, 0.03], [r + 0.05, 0.055], [r + 0.03, 0.045], [r + 0.012, 0.06], [r - 0.012, 0.045], [r - 0.012, 0.018]], 64), [0, 0, 0], [Math.PI / 2, 0, 0]);
+  for (let k = 0; k < 14; k += 1) { const a = (k / 14) * TAU; s.put('gold', ball(0.013, 10), [Math.cos(a) * (r + 0.05), Math.sin(a) * (r + 0.05), 0.055]); }
+  s.in([0, 0, 0.05], [0, 0, -(3 / 7) * TAU], () => {
+    s.put('ebony', moulded([[0, -0.012], [0.008, -0.01], [0.01, 0], [0.008, 0.01], [0, 0.012]], 0.42), [0, 0.11, 0], [0, 0, Math.PI / 2]);
+    s.put('ebony', new THREE.ConeGeometry(0.036, 0.1, 4), [0, 0.35, 0.004], [0, 0, 0], [1, 1, 0.3]); s.put('ebony', hoop(0.036, 0.009, 22, 6), [0, -0.13, 0.003]);
+  });
+  s.put('gold', turned([[0.05, 0], [0.05, 0.03], [0.03, 0.045], [0.026, 0.06], [0, 0.066]], 26), [0, 0, 0.03], [Math.PI / 2, 0, 0]);
+  s.done();
+}
+
+// A station's sign: this is where the clothes change.
+export function changeHere(parent, at, turn) {
+  const s = showcase(parent, { name: 'laundry-change', at, turn, low: [-0.6, -0.42, 0], high: [0.6, 0.42, 0.02], power: 1.1, fill: 0.6, key: [-0.8, 1.2, 1.6], lamps: 2 });
+  s.sheet(1200, 330, (pen) => { pen.fillStyle = '#1E3A78'; pen.fillRect(0, 0, 1200, 330); pen.strokeStyle = '#F0E8D2'; pen.lineWidth = 9; pen.strokeRect(20, 20, 1160, 290); write(pen, 'CHANGE HERE', 600, 128, 142, '#F4ECD8', '700'); write(pen, 'for cotton, wool and everywhere', 600, 246, 62, '#F0C868', 'italic 600'); for (const [x, y] of [[34, 34], [1166, 34], [34, 296], [1166, 296]]) for (let i = 0; i < 8; i += 1) { pen.fillStyle = i % 2 ? '#1A100C' : '#7A3A18'; pen.beginPath(); pen.arc(x + 26 * (chance(i + x) - 0.5), y + 26 * (chance(i * 3 + y) - 0.5), 4 + 8 * chance(i), 0, TAU); pen.fill(); } });
+  s.put({ color: '#B02A1C', rough: 0.14 }, turned([[0.24, 0.004], [0.245, 0.02], [0.27, 0.034], [0.37, 0.034], [0.395, 0.02], [0.4, 0]], 60), [0, 0, 0], [Math.PI / 2, 0, 0]);
+  for (let k = 0; k < 8; k += 1) { const a = (k / 8) * TAU + 0.39; s.put('brass', turned([[0.012, 0], [0.01, 0.006], [0, 0.009]], 10), [Math.cos(a) * 0.32, Math.sin(a) * 0.32, 0.034], [Math.PI / 2, 0, 0]); }
+  s.put({ color: '#F0E8D2', rough: 0.2 }, eased(1.1, 0.31, 0.03, 0.01), [0, 0, 0.045]);
+  s.print([0, 0, 1, 1], new THREE.PlaneGeometry(1.075, 0.29), [0, 0, 0.0605], [0, 0, 0], 1, { rough: 0.16 });
+  s.done();
+}
+
+// What hangs on the landing's rail toward whoever comes in: a plate to mind the drop by, odd socks pegged to its
+// upper bar to dry, and the pegs in their basket. "at" is a place on the rail's foot, x along it, z toward the door.
+export function railThings(room, pile, m, hangs, at) {
+  const s = standing(pile, at, 0);
+  const sign = showcase(room, { name: 'laundry-drop', at: [at[0], at[1] + 0.56, at[2] + 0.024], turn: 0, power: 1.0, fill: 0.6, key: [0.2, 0.9, 1.2], lamps: 1 });
+  sign.sheet(720, 300, (pen) => { pen.fillStyle = '#EDE3C8'; pen.fillRect(0, 0, 720, 300); pen.strokeStyle = '#8E2018'; pen.lineWidth = 12; pen.beginPath(); pen.ellipse(360, 150, 325, 122, 0, 0, TAU); pen.stroke(); write(pen, 'MIND THE DROP', 360, 122, 66, '#8E2018', '700'); write(pen, 'socks have not', 360, 192, 46, '#2A1810', 'italic 600'); });
+  const oval = new THREE.CircleGeometry(1, 40).scale(0.3, 0.115, 1);
+  sign.put({ color: '#5A1610', rough: 0.2 }, turned([[1.0, 0], [1.03, 0.004], [1.03, 0.012], [0.97, 0.016], [0, 0.016]], 40).rotateX(Math.PI / 2).scale(0.3, 0.115, 1), [0, 0, 0]);
+  sign.print([0, 0, 1, 1], oval, [0, 0, 0.0168], [0, 0, 0], 1, { rough: 0.15 });
+  for (const x of [-0.25, 0.25]) sign.put('brass', ball(0.009, 10), [x, 0, 0.017]);
+  sign.done();
+  ['tartan', 'butter', 'wine', 'fairisle', 'indigo'].forEach((name, k) => {
+    const x = 0.98 + k * 0.125;
+    s(m.wood, new THREE.BoxGeometry(0.012, 0.075, 0.024), [x, 0.79, 0.006], [0, 0, 0.2 * (chance(k) - 0.5)]);
+    hangs(sock(name, { side: k % 2 ? 1 : -1, seed: k * 3.1 + 2, long: 0.25 + 0.11 * chance(k * 5), wide: 0.075 }), [at[0] + x, at[1] + 0.778, at[2] + 0.014], 0, k * 0.5);
+  });
+  // The basket, woven, on a hook over the handrail, pegs standing in it.
+  const [bx, by, bz] = [0.62, 0.66, -0.085];
+  for (let i = 0; i < 9; i += 1) s(i % 2 ? m.rope : m.wood, new THREE.TorusGeometry(0.056 + i * 0.0026, 0.0088, 4, 22).rotateX(Math.PI / 2).scale(1, 1, 0.8), [bx, by + i * 0.0155, bz]);
+  for (let i = 0; i < 12; i += 1) { const a = (i / 12) * TAU; s(m.wood, sweep([[bx + Math.cos(a) * 0.054, by - 0.004, bz + Math.sin(a) * 0.043], [bx + Math.cos(a) * 0.08, by + 0.132, bz + Math.sin(a) * 0.064]], 0.0042, { sides: 3 })); }
+  s(m.rope, facing([[0.054, 0], [0.001, 0.002]], 16), [bx, by - 0.002, bz], [-Math.PI / 2, 0, 0], [1, 0.8, 1]);
+  for (let i = 0; i < 9; i += 1) { const a = i * 2.4, q = 0.05 * Math.sqrt((i + 0.4) / 9); s(m.wood, new THREE.BoxGeometry(0.012, 0.09, 0.02), [bx + Math.cos(a) * q, by + 0.115 + 0.02 * chance(i), bz + Math.sin(a) * q * 0.8], [0.35 * (chance(i * 3) - 0.5), a, 0.5 * (chance(i * 5) - 0.5)]); }
+  s(m.brass, sweep([[bx, by + 0.13, bz - 0.05], [bx, by + 0.25, bz - 0.03], [bx, by + 0.345, bz + 0.04], [bx, by + 0.36, bz + 0.09], [bx, by + 0.31, bz + 0.122]], 0.0045, { bend: 0.03, sides: 5 }));
+}

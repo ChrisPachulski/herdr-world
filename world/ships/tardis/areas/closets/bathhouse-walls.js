@@ -199,3 +199,47 @@ export function washRail(put, m, long) {
   x += 0.2; hook(x); put(m.sponge, new THREE.IcosahedronGeometry(0.068, 3), [x, -0.2, 0.09], [0.4, 0.6, 0], [1.1, 0.95, 0.85]); for (let i = 0; i < 6; i += 1) { const a = (i / 6) * TAU; put(m.linen, bar([[x, -0.05, 0.075], [x + Math.cos(a) * 0.05, -0.13, 0.09 + Math.sin(a) * 0.046], [x + Math.cos(a) * 0.077, -0.2, 0.09 + Math.sin(a) * 0.06], [x + Math.cos(a) * 0.03, -0.265, 0.09 + Math.sin(a) * 0.026]], 0.0022, 14, 4)); }
   x += 0.19; hook(x); for (let i = 0; i < 3; i += 1) { const y = -0.1 - i * 0.135; put(m.brass, bar([[x, y + 0.05, 0.07], [x, y + 0.022, 0.07]], 0.0022, 1, 4)); put([m.glazed, m.china, m.glazed][i], lathe([[0, -0.07], [0.024, -0.068], [0.03, -0.05], [0.028, -0.018], [0.011, 0], [0.011, 0.012], [0.016, 0.016], [0.014, 0.022], [0, 0.023]], 22), [x, y, 0.07]); put(m.gilt, lathe([[0.0302, -0.05], [0.0312, -0.045], [0.0302, -0.04]], 22), [x, y, 0.07]); }
 }
+
+// What has been stood on the great window's sill, against the light: a ship in a bottle, a tin steamer, shells, coral,
+// a glass on its stand, bottles of sand from beaches that are gone. put lays a shape, x along the sill, z into the room.
+export function sillThings(put, m) {
+  const lathe = (rows, n = 24) => new THREE.LatheGeometry(rows.map(([a, b]) => new THREE.Vector2(a, b)), n);
+  const tube = (points, w, n = 20, k = 8) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), n, w, k);
+  // The bottle lies in a cradle, a brig under full sail in it.
+  { const x = -0.98, y = 0.115, z = 0.1, lie = [0, 0, -Math.PI / 2];
+    put(m.glass, lathe([[0, 0], [0.07, 0.004], [0.084, 0.02], [0.084, 0.25], [0.06, 0.3], [0.028, 0.325], [0.026, 0.39], [0.033, 0.394], [0.031, 0.408]], 30), [x - 0.2, y, z], lie);
+    put(m.walnut, lathe([[0, 0], [0.025, 0.002], [0.027, 0.03], [0.02, 0.042], [0, 0.043]], 14), [x + 0.19, y, z], lie);
+    for (const e of [-0.13, 0.05]) { put(m.walnut, block(0.022, 0.034, 0.17, 0.006), [x + e, 0.019, z]); for (const s of [-1, 1]) put(m.walnut, block(0.022, 0.05, 0.026, 0.006), [x + e, 0.05, z + s * 0.066]); }
+    put(m.walnut, lathe([[0, 0], [0.012, 0.02], [0.021, 0.07], [0.021, 0.14], [0.013, 0.185], [0, 0.2]], 14), [x - 0.17, y - 0.045, z], lie, [1, 1, 0.8]);
+    for (const [e, tall] of [[-0.12, 0.09], [-0.07, 0.112], [-0.025, 0.085]]) { put(m.walnut, new THREE.CylinderGeometry(0.0022, 0.0028, tall, 6), [x + e, y - 0.03 + tall / 2, z]); for (let i = 0; i < 3; i += 1) { const w = 0.046 - i * 0.01, sail = new THREE.PlaneGeometry(w, tall * 0.27, 6, 3), p = sail.attributes.position; for (let q = 0; q < p.count; q += 1) p.setZ(q, 0.012 * (1 - (p.getX(q) / (w / 2)) ** 2)); sail.computeVertexNormals(); put(m.linen, sail, [x + e + 0.004, y - 0.03 + tall * (0.25 + i * 0.29), z], [0, 0.7, 0]); } }
+    put(m.glazed, new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2).scale(0.105, 1, 0.06), [x - 0.075, y - 0.05, z]);
+  }
+  // The steamer, wound by a key.
+  { const x = 0.84, z = 0.13;
+    put(m.copper, lathe([[0, -0.15], [0.02, -0.142], [0.046, -0.09], [0.052, 0.02], [0.042, 0.1], [0.018, 0.142], [0, 0.146]], 16), [x, 0.062, z], [0, 0, Math.PI / 2], [1, 1, 0.9]);
+    put(m.white, block(0.2, 0.022, 0.062, 0.006), [x, 0.103, z]); put(m.white, block(0.11, 0.03, 0.046, 0.006), [x - 0.01, 0.128, z]);
+    for (const e of [-0.045, 0.02]) { put(m.pipe, lathe([[0.012, 0], [0.013, 0.07], [0.016, 0.074], [0.015, 0.084]], 14), [x + e, 0.14, z], [0, 0, 0.1]); put(m.gilt, lathe([[0.0135, 0.045], [0.0145, 0.05], [0.0135, 0.056]], 14), [x + e, 0.14, z], [0, 0, 0.1]); }
+    for (let i = 0; i < 6; i += 1) put(m.gilt, new THREE.TorusGeometry(0.006, 0.0018, 5, 12), [x - 0.075 + i * 0.03, 0.068, z + 0.047]);
+    put(m.brass, new THREE.TorusGeometry(0.016, 0.004, 6, 16), [x + 0.05, 0.075, z + 0.075], [0, 0.4, 0]); put(m.brass, new THREE.CylinderGeometry(0.003, 0.003, 0.03, 6), [x + 0.05, 0.075, z + 0.055], [Math.PI / 2, 0, 0]);
+    for (const e of [-0.09, 0.09]) put(m.walnut, block(0.02, 0.026, 0.09, 0.005), [x + e, 0.013, z]);
+  }
+  // A conch, a branch of coral on a foot, and an urchin's shell.
+  put(m.china, tube(Array.from({ length: 46 }, (_, i) => { const a = i * 0.36, q = 0.085 * (1 - i / 48); return [-0.26 + Math.cos(a) * q * 0.75, 0.06 + i * 0.0016 + Math.sin(a) * q * 0.5, 0.1 + i * 0.0028]; }), 0.026, 66, 7), [0, 0, 0]);
+  put(m.gilt, lathe([[0.05, 0], [0.052, 0.01], [0.02, 0.02], [0.014, 0.05]], 20), [0.04, 0, 0.08]);
+  const grow = (x, y, a, l, r, n) => { const b = [x + Math.sin(a) * l, y + Math.cos(a) * l]; put(m.coral, tube([[x, y, 0.08], [(x + b[0]) / 2 + 0.006 * Math.sin(n * 5), (y + b[1]) / 2, 0.08 + 0.02 * (chance(x * 97 + y * 31) - 0.5)], [b[0], b[1], 0.08]], r, 4, 6)); if (n) for (const e of n > 2 ? [-0.5, 0.05, 0.5] : [-0.38, 0.36]) grow(b[0], b[1], a + e * (0.75 + 0.5 * chance(n * 3 + e * 7 + x * 50)), l * 0.76, r * 0.74, n - 1); };
+  grow(0.04, 0.045, 0, 0.088, 0.0105, 3);
+  { const urchin = new THREE.SphereGeometry(0.052, 30, 12), p = urchin.attributes.position; for (let i = 0; i < p.count; i += 1) { const a = Math.atan2(p.getZ(i), p.getX(i)), q = 1 + 0.045 * Math.cos(a * 10); p.setXYZ(i, p.getX(i) * q, p.getY(i) * 0.7, p.getZ(i) * q); } urchin.computeVertexNormals(); put(m.china, urchin, [0.2, 0.035, 0.15]); }
+  // Four bottles of sand, layer on layer, corked and waxed.
+  [[1.52, 0.044, 0.26, 0], [1.64, 0.034, 0.34, 1], [1.76, 0.05, 0.19, 2], [-1.62, 0.04, 0.3, 3]].forEach(([x, r, tall, k]) => {
+    const z = 0.1 + 0.04 * (k % 2);
+    put(m.glass, lathe([[r * 0.9, 0], [r, 0.006], [r, tall * 0.6], [r * 0.8, tall * 0.7], [r * 0.36, tall * 0.8], [r * 0.34, tall], [r * 0.42, tall + 0.003]], 24), [x, 0.001, z]);
+    let y = 0.004; [[m.gilt, 0.16], [m.white, 0.1], [m.glazed, 0.13], [m.sponge, 0.08], [m.china, 0.1]].forEach(([of, share], i) => { const h = tall * share * (0.7 + 0.6 * chance(k * 5 + i)); put(of, lathe([[0, y], [r * 0.95, y], [r * 0.95, y + h], [0, y + h + 0.004]], 20), [x, 0, z]); y += h; });
+    put(m.walnut, lathe([[0, tall - 0.01], [r * 0.31, tall - 0.01], [r * 0.34, tall + 0.018], [0, tall + 0.02]], 14), [x, 0, z]);
+  });
+  // A brass spyglass on three legs, looking out.
+  { const [cx, z, tip] = [-1.27, 0.02, 0.42];
+    for (let k = 0; k < 3; k += 1) { const a = k * (TAU / 3) + 0.5; put(m.walnut, tube([[cx + Math.sin(a) * 0.1, 0.004, z + 0.13 + Math.cos(a) * 0.08], [cx, 0.25, z + 0.13]], 0.0065, 1, 7)); }
+    put(m.brass, lathe([[0.012, 0], [0.018, 0.01], [0.012, 0.03], [0, 0.034]], 14), [cx, 0.245, z + 0.13]);
+    put(m.brass, lathe([[0.0, -0.13], [0.018, -0.13], [0.018, -0.06], [0.022, -0.058], [0.022, 0.03], [0.027, 0.032], [0.027, 0.12], [0.032, 0.124], [0.032, 0.14], [0.02, 0.138], [0, 0.13]], 20), [cx, 0.295, z + 0.13], [-Math.PI / 2 + tip, 0, 0]);
+  }
+}

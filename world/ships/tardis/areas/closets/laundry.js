@@ -12,7 +12,7 @@ import { morningView } from './laundry-morning.js';
 import { clock } from './orbits.js';
 import { pockets, stains } from './laundry-pockets.js';
 import { CLOTH, cloth, clothes, scarf, sheet, thrown, garment, legs, sock, longScarf } from './laundry-cloth.js';
-import { haberdashery, drumBoard, weather, notices, sockBoard, tools, ironShelf, drain, airer } from './laundry-walls.js';
+import { haberdashery, drumBoard, weather, notices, sockBoard, tools, ironShelf, drain, airer, roseBlocks, washDays, changeHere, railThings } from './laundry-walls.js';
 import {
   TAU, V, surface, sweep, lathe, facing, cut, rounded, block, outline, soften, seenHeap, standing, blotch, PRINT, print, prints, grain, sandstone, bricks, weave, suds, embers,
   leaning, COURSE, glazedBrick, herring, FLAG, flags, encaustic, patina, chequer,
@@ -1242,6 +1242,11 @@ export function build(ctx) {
   sockBoard(room, [HALL.x1 - 0.004, D + 1.86, -3.08], -Math.PI / 2, hangs);
   drumBoard(room, [-3.1, D + 1.02, HALL.z1 + 0.004], 0, light.uniforms.breath);
   weather(room, [WELL.x0 + 0.004, 0.86, -3.46], Math.PI / 2);
+  // Round the rose, either side of it, and along the landing's rail: what is seen from the door.
+  roseBlocks(pile, { ...stuffs, sea: plainly('#1C5E54', { rough: 0.1 }, { mirror: 1.3 }), ochre: plainly('#BE7E2A', { rough: 0.12 }, { mirror: 1.2 }) }, [ROSE.x, ROSE.y, WELL.z1], ROSE.r + 0.4);
+  washDays(room, [-3.7, 1.42, WELL.z1 + 0.004], 0);
+  changeHere(room, [2.74, 1.42, WELL.z1 + 0.004], 0);
+  railThings(room, pile, stuffs, hangs, [-0.27, 0, LANDING.edge + 0.05]);
   notices(room, [
     { at: [2.3, D + 1.95, HALL.z0 - 0.004], turn: Math.PI, w: 0.82, h: 0.34, ground: '#EDE3C8', ink: '#1E3A6A', words: 'EMPTY ALL POCKETS|planets especially' },
     { at: [HALL.x0 + 0.004, D + 1.85, -11.5], turn: Math.PI / 2, w: 0.76, h: 0.36, ground: '#1E4A3A', ink: '#EFE4C4', words: 'WOOL IS NOT BOILED|He knows why' },

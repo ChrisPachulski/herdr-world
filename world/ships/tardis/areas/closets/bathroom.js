@@ -15,7 +15,8 @@ import { house, face, silvered, falling, vapour } from './bathhouse.js';
 import { seas } from './bathhouse-seas.js';
 import { linen } from './bathhouse-linen.js';
 import { stock } from '../../books.js';
-import { soaps, shaving, papers, seaBox, relief, washRail } from './bathhouse-walls.js';
+import { soaps, shaving, papers, seaBox, relief, washRail, sillThings } from './bathhouse-walls.js';
+import { draped } from '../pool-trim.js';
 import { enamel } from './ward-walls.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -785,7 +786,8 @@ export function build(ctx) {
     wicks.push(to.to([x, y + h * 0.97, z]));
   };
   candle(across, 0.03, 0.021, -0.29, 0.028, 0.095, 1);
-  [[-2.1, 0.16, 0.036], [-1.95, 0.28, 0.03], [-1.8, 0.1, 0.038], [1.4, 0.12, 0.034], [1.95, 0.3, 0.031], [2.12, 0.13, 0.038]].forEach(([x, h, r], k) => candle(win, x, 0, 0.12 + 0.05 * (k % 2), r, h, k + 2));
+  [[-2.1, 0.16, 0.036], [-1.95, 0.28, 0.03], [-1.8, 0.1, 0.038], [1.4, 0.12, 0.034], [1.95, 0.3, 0.031], [2.12, 0.13, 0.038], [-1.42, 0.2, 0.034], [-0.52, 0.13, 0.036], [0.36, 0.24, 0.032], [0.5, 0.11, 0.04], [1.06, 0.34, 0.03]].forEach(([x, h, r], k) => candle(win, x, 0, 0.12 + 0.05 * (k % 2), r, h, k + 2));
+  sillThings(win.put, m);
   const steps = set([0, 0, 0]);
   [[0.42, 0.17, -9.62, 0.12], [0.5, 0.34, -9.92, 0.2], [0.38, 0.34, -9.98, 0.09], [4.6, 0.17, -9.6, 0.18], [4.62, 0.34, -9.9, 0.26]].forEach(([x, y, z, h], k) => { steps.put(m.brass, turned([[0.055, 0], [0.057, 0.008], [0, 0.005]], 20), [x, y, z]); candle(steps, x, y + 0.006, z, 0.034, h, k + 11); });
 
@@ -924,7 +926,9 @@ export function build(ctx) {
       at.put(m.brass, turned([[0.055, 0], [0.055, 0.012], [0.034, 0.026], [0.026, 0.05]], 20), [s * 0.6, 0, z]);
     }
     for (const y of [0.24, 0.58, 0.92]) at.put(m.pipe, bar([[-0.6, y, z], [0.6, y, z]], 0.016, 1, 12));
-    const hang = (material, y, x, wide, l0, l1, k) => at.put(material, fit(thrown([[-0.04, y - l0], [-0.036, y - l0 * 0.5], [-0.03, y - 0.03], [0, y + 0.027], [0.032, y - 0.03], [0.042, y - l1 * 0.5], [0.052, y - l1]], wide, { cols: LOW ? 8 : 10, rows: LOW ? 9 : 11, wave: 0.014, folds: 2.2, seed: k, from: 0.55 })), [x, 0, z], [0, -Math.PI / 2, 0]);
+    // Those on the top rail hang clear of the ones below; all gather in slow folds that deepen toward the hem.
+    const gathered = (made, y, k) => { const p = made.attributes.position; for (let i = 0; i < p.count; i += 1) { const low = Math.min(1, Math.max(0, (y - 0.05 - p.getY(i)) / 0.4)); p.setZ(i, p.getZ(i) + Math.sign(p.getZ(i)) * low * 0.011 * (1 + Math.sin(p.getX(i) * 31 + k * 1.7) + 0.4 * Math.sin(p.getX(i) * 67 + k))); } made.computeVertexNormals(); return made; };
+    const hang = (material, y, x, wide, l0, l1, k, clear = y > 1 ? 0.034 : 0) => at.put(material, fit(gathered(draped([[0.044 + clear, y - l1], [0.04 + clear, y - l1 * 0.5], [0.033 + clear * 0.4, y - 0.06], [0.022, y + 0.014], [0, y + 0.029], [-0.022, y + 0.014], [-0.033, y - 0.03], [-0.037, y - l0 * 0.5], [-0.04, y - l0]], wide, k, LOW), y, k)), [x, 0, z]);
     hang(towels[0], 1.255, 0.25, 0.46, 0.6, 0.74, 1);
     hang(towels[3], 1.255, -0.28, 0.4, 0.5, 0.52, 9);
     hang(towels[1], 0.925, -0.26, 0.44, 0.3, 0.6, 4);
