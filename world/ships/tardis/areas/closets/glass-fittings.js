@@ -31,6 +31,11 @@ export function fitted(put, way, { iron, silver, gold, thread }, { plain }) {
     });
   });
   const named = way.seen(PLATES, { head: 'uniform sampler2D words;\n', uniforms: { words: { value: words } } });
+  // What is cut in the floor holds the light that runs through the slab.
+  const cutIn = way.seen(`
+  float beat = gBeat(vAt.xz);
+  gl_FragColor = vec4(G_LINE * (0.13 + 0.10 * beat) + gSun(vAt) * 0.35, 1.0);
+`, { more: { side: THREE.DoubleSide } });
   const glows = (g) => { g.attributes.uv.array.fill(1); return g; };
   const n = (full, low) => (plain ? low : full);
 
@@ -103,10 +108,10 @@ export function fitted(put, way, { iron, silver, gold, thread }, { plain }) {
   }
   for (const s of [-1, 1]) for (const o of [-0.021, 0.021]) put(silver, cast([[0, -0.0045], [0.003, -0.003], [0.003, 0.003], [0, 0.0045]], [WAY.from, WAY.to].map((z) => ({ at: [s * PATH.half + o, UP, z], out: [0, 1, 0], side: [1, 0, 0] }))), [0, 0, 0]);
   for (let k = 0; k < WAY.bays; k += 1) {
-    const z = ribAt(k + 0.5), ring = (r, w, m = silver, [dx, dz] = [0, 0]) => put(m, flat(new THREE.RingGeometry(r - w / 2, r + w / 2, n(r > 0.2 ? 56 : 18, 14), 1)), [dx, UP + 0.001, z + dz]);
-    ring(0.52, 0.006); ring(0.49, 0.0025); ring(0.17, 0.004, gold);
-    for (let i = 0; i < 3 + k; i += 1) { const a = k * 1.1 + (i / (3 + k)) * TAU, r = 0.055 + 0.035 * ((i * 5 + k * 3) % 4) / 3, d = 0.49 - r * (i % 2 ? 1 : 0.4); ring(r, 0.0032, i % 3 ? silver : gold, [sin(a) * d, cos(a) * d]); if (i % 2) put(gold, flat(new THREE.CircleGeometry(r * 0.24, 12)), [sin(a) * d, UP + 0.001, z + cos(a) * d]); }
-    for (let i = 0; i < 24; i += 1) { const a = (i / 24) * TAU, long = i % 6 ? (i % 2 ? 0.022 : 0.04) : 0.085; put(i % 6 ? silver : gold, flat(new THREE.PlaneGeometry(0.0028, long)).rotateY(a), [sin(a) * (0.525 + long / 2), UP + 0.001, z + cos(a) * (0.525 + long / 2)]); }
+    const z = ribAt(k + 0.5), ring = (r, w, [dx, dz] = [0, 0]) => put(cutIn, flat(new THREE.RingGeometry(r - w / 2, r + w / 2, n(r > 0.2 ? 56 : 18, 14), 1)), [dx, UP + 0.001, z + dz]);
+    ring(0.52, 0.006); ring(0.49, 0.0025); ring(0.17, 0.004);
+    for (let i = 0; i < 3 + k; i += 1) { const a = k * 1.1 + (i / (3 + k)) * TAU, r = 0.055 + 0.035 * ((i * 5 + k * 3) % 4) / 3, d = 0.49 - r * (i % 2 ? 1 : 0.4); ring(r, 0.0032, [sin(a) * d, cos(a) * d]); if (i % 2) put(cutIn, flat(new THREE.CircleGeometry(r * 0.24, 12)), [sin(a) * d, UP + 0.001, z + cos(a) * d]); }
+    for (let i = 0; i < 24; i += 1) { const a = (i / 24) * TAU, long = i % 6 ? (i % 2 ? 0.022 : 0.04) : 0.085; put(cutIn, flat(new THREE.PlaneGeometry(0.0032, long)).rotateY(a), [sin(a) * (0.525 + long / 2), UP + 0.001, z + cos(a) * (0.525 + long / 2)]); }
   }
 }
 
