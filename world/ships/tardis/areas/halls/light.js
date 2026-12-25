@@ -61,6 +61,7 @@ uniform float leant;
 uniform float humTime;
 uniform float humSurge;
 uniform float humAlarm;
+uniform vec3 roomFront;                             // the front wall of the room behind a door that the owner stands in
 uniform float level;
 varying vec3 vAt;
 varying vec3 vFace;
@@ -135,6 +136,8 @@ vec3 mirrored(vec3 way, float blur, vec3 lampTone, vec3 amber) {
 #endif
 
 void main() {
+  // The rooms behind the doors are larger than the space the corridors leave them: from inside one, nothing of a corridor stands past its front wall.
+  if (dot(vAt.xz, roomFront.xy) > roomFront.z) discard;
   #ifdef TURNING
     // One drawing of the piece comes in as the other goes, dot by dot.
     float dot1 = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -354,7 +357,7 @@ export function finishes(hum, plain = false) {
   const made = (name, per, defines) => new THREE.ShaderMaterial({
     name: 'tardis-halls',
     defines: plain ? { ...defines, PLAIN: '' } : defines,
-    uniforms: { wear: { value: picture(name + '-wear') }, slope: { value: picture(name + '-slope') }, per: { value: per }, worn: come[name + '-wear'], leant: come[name + '-slope'], humTime: hum.time, humSurge: hum.surge, humAlarm: hum.alarm, level: { value: 1 } },
+    uniforms: { wear: { value: picture(name + '-wear') }, slope: { value: picture(name + '-slope') }, per: { value: per }, worn: come[name + '-wear'], leant: come[name + '-slope'], humTime: hum.time, humSurge: hum.surge, humAlarm: hum.alarm, roomFront: hum.front, level: { value: 1 } },
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
   });

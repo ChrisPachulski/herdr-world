@@ -169,6 +169,9 @@ export function build(ctx) {
       put(limb, grown(line, (u) => { const e = Math.abs(u * 2 - 1); return 0.085 + 0.075 * e ** 3 + 0.05 * Math.max(0, e - 0.9) * 10; }, { segs: 20, sides: 7, seed: k * 2.7 + 1 }));
     }
     const { frame, lens } = roundel(0.36, 0.05);
+    // Glass of its own, for the steam is laid on it (steamBank); its colour stays the ship's one, which swells and dims.
+    const glow = mats.lens.clone();
+    glow.color = mats.lens.color;
     const inset = (x, y, z, look, size = 1) => {
       const place = new THREE.Object3D();
       place.position.set(x, y, z);
@@ -176,7 +179,7 @@ export function build(ctx) {
       place.scale.setScalar(size);
       place.updateMatrix();
       put(fins, frame.clone().applyMatrix4(place.matrix));
-      put(mats.lens, lens.clone().applyMatrix4(place.matrix));
+      put(glow, lens.clone().applyMatrix4(place.matrix));
     };
     for (const z of [-1.55, -3.45]) for (const a of [-1.0, -0.5, 0, 0.5, 1.0]) {
       const n = V(-Math.sin(a) / 4, -Math.cos(a) / WELL.rise, 0).normalize();

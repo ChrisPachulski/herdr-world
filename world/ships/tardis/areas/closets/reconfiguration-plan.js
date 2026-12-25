@@ -60,7 +60,9 @@ const RAIL = 0.05 + OFF;                              // and from the middle of 
 export const SHUT = 4.9;                              // from here on along it the stair is closed in below, to the floor
 // What is walked: the gallery, the stair and the hall.
 export const WAYS = [
-  { at: [0.36, 0.9], half: [0.85, 0.04], y: 0 },       // where the rounded way through the door gives on it, along the wall as far as the stair
+  { at: [0, 0.9], half: [0.44, 0.04], y: 0 },          // where the rounded way through the door gives on it,
+  { at: [0.4, 1.06], r: 0.2, y: 0 },                   // round to the right with no corner to stop at,
+  { at: [0.853, 0.9125], half: [0.357, 0.0265], y: 0 },// and along the wall as far as the stair
   { at: [(-3.04 + EDGE.right - RAIL) / 2, (0.88 + EDGE.front - RAIL) / 2], half: [(EDGE.right - RAIL + 3.04) / 2, (EDGE.front - RAIL - 0.88) / 2], y: 0 },
   { at: [STAIR.x / 2, 1.19], half: [STAIR.x / 2 + 0.02, STAIR.walk], y: 0 },
   { at: [(-3.04 + EDGE.left - RAIL) / 2, (0.88 + 4.46) / 2], half: [(EDGE.left - RAIL + 3.04) / 2, (4.46 - 0.88) / 2], y: 0 },
