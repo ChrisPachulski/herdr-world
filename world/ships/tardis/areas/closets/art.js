@@ -5,7 +5,7 @@
 // has only its pictures' own lights. The pictures are painted in art-paintings.js, framed in
 // art-frames.js and hung here; the one at the far end is painted in depth, and looks different from
 // every step. The sculpture is art-statues.js's, the cloth and wood art-surfaces.js's.
-import { THREE, std, basic, canvasTex, heap, lighting, shadows, shell, tiling, FRONT } from './kit.js';
+import { FLOOR_UP, THREE, std, basic, canvasTex, heap, lighting, shadows, shell, tiling, FRONT } from './kit.js';
 import { TAU, disc, hash } from '../../kit.js';
 import { bone as worn } from '../../worn.js';
 import { PICTURES, farSky, city, nearGrass, bloom, dice, mix, smooth, clamp } from './art-paintings.js';
@@ -13,7 +13,9 @@ import { FRAMES, PER, frame, joined, sheet, strip, wide } from './art-frames.js'
 import { blocks, bristles, damask, gilding, leaves, moon, pressed, rose, soft, stucco, veined, walnut } from './art-surfaces.js';
 import { angel, model, soldier } from './art-statues.js';
 import { belled, eggs } from './art-cases.js';
-import { showcase } from './showcase.js';
+import { reflects, showcase } from './showcase.js';
+import { LEVEL } from '../../plan.js';
+import { shine } from '../../self.js';
 
 const { PI, abs, cos, hypot, max, min, sin, sqrt } = Math;
 
@@ -525,8 +527,8 @@ export function build(ctx) {
     }
     flats.grid(2, 2, (i, j) => [x + (i * 2 - 1) * (w - 0.12), tall + 0.17, -(d + (j * 2 - 1) * (l - 0.12)), i, j, 0.62], WHITE, true);
     if (lit) {
-      pile.put(brass, new THREE.RingGeometry(0.195, 0.245, 16, 1).rotateX(PI / 2), [x, tall + 0.115, -d]);
-      pile.put(lens, new THREE.CircleGeometry(0.20, 16).rotateX(PI / 2), [x, tall + 0.125, -d]);
+      pile.put(brass, new THREE.RingGeometry(0.195, 0.245, 16, 1).rotateX(PI / 2), [x, tall + 0.158, -d]);
+      pile.put(lens, new THREE.CircleGeometry(0.20, 16).rotateX(PI / 2), [x, tall + 0.163, -d]);
     }
   }
   room.add(new THREE.Mesh(cloth.make(), silk));
@@ -710,7 +712,7 @@ export function build(ctx) {
     ];
     for (const g of soft1) put(g, x, d);
     joined(room, soft1, velvet);
-    pile.put(polished, lathe([[0.86, 0.07], [0.90, 0.08], [0.915, 0.12], [0.90, 0.16], [0.905, 0.20], [0.88, 0.21]], 40), [x, 0, -d]);
+    pile.put(polished, lathe([[0.74, 0.07], [0.86, 0.07], [0.90, 0.08], [0.915, 0.12], [0.90, 0.16], [0.905, 0.20], [0.88, 0.21]], 40), [x, 0, -d]);
     pile.put(polished, lathe([[0.25, 1.02], [0.275, 1.035], [0.275, 1.055], [0.23, 1.075], [0.10, 1.085], [0.085, 1.10], [0.095, 1.12], [0.07, 1.15], [0.03, 1.16], [0.036, 1.18], [0.03, 1.205], [0, 1.215]], 20), [x, 0, -d]);
     for (let k = 0; k < 6; k += 1) { const a = (k / 6) * TAU + 0.3; pile.put(brass, lathe([[0.024, 0], [0.038, 0.035], [0.028, 0.08]], 7), [x + sin(a) * 0.80, 0, -d + cos(a) * 0.80]); }
     for (let k = 0; k < 30; k += 1) { const a = (k / 30) * TAU; pile.put(brass, new THREE.ConeGeometry(0.011, 0.010, 4, 1, true).rotateX(PI / 2), [x + sin(a) * 0.918, 0.205, -d + cos(a) * 0.918], [0, a, 0]); }
@@ -911,6 +913,25 @@ export function build(ctx) {
     };
     globalThis.requestIdleCallback(next, { timeout: 500 });
   } else work(Infinity);
+
+  // Who walks here, in the waxed floor and in the varnish of what hangs: one sheet of it to each wall of pictures.
+  {
+    let floor = null;
+    room.traverse((o) => { if (o.isMesh && o.material === oak) floor ??= o; });
+    if (floor) shine(floor, { normal: [0, 1, 0], at: [ctx.c.at[0], LEVEL + FLOOR_UP, ctx.c.at[1]], strong: 0.08, edge: 0.5, soft: 0.06, reach: 4 });
+    const walls = new Map();
+    for (const p of hung) { const far = p.at[0] * p.face[0] + p.at[2] * p.face[2], key = [p.turn.toFixed(2), far.toFixed(2)].join(); if (!walls.has(key)) walls.set(key, []); walls.get(key).push(p); }
+    for (const [first, ...rest] of walls.values()) {
+      const corners = [first, ...rest].flatMap((p) => {
+        const one = (p.frame === 'round' ? new THREE.CircleGeometry(p.w / 2, 24) : new THREE.PlaneGeometry(p.w, p.h)).toNonIndexed().attributes.position;
+        const [dx, dz] = [p.at[0] - first.at[0], p.at[2] - first.at[2]], across = dx * first.along[0] + dz * first.along[2];
+        return Array.from({ length: one.count }, (_, i) => [one.getX(i) + across, one.getY(i) + p.y - first.y, 0]).flat();
+      });
+      const sheets = new THREE.BufferGeometry();
+      sheets.setAttribute('position', new THREE.Float32BufferAttribute(corners, 3));
+      reflects(room, sheets, [first.at[0] + first.face[0] * 0.026, first.y, first.at[2] + first.face[2] * 0.026], [0, first.turn, 0], { strong: 0.09, edge: 0.4, reach: 3 });
+    }
+  }
 
   const here = new THREE.Vector3();
   const silver = uniforms.moonTint.value.clone();

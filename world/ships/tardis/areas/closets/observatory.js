@@ -155,7 +155,7 @@ function walls({ ctx, wall, pile, porch, f, light }) {
   hot.vertexColors = true;
   const ways = new THREE.IcosahedronGeometry(1, 0).attributes.position, seen = new Set();
   for (let i = 0; i < ways.count; i += 1) { const v = [ways.getX(i), ways.getY(i), ways.getZ(i)], key = v.map((q) => q.toFixed(2)).join(); if (seen.has(key)) continue; seen.add(key); for (let j = 0; j < 5; j += 1) star3.put(hot, new THREE.ConeGeometry(0.062, 0.2, 1, 1, true, (j / 5) * TAU, TAU / 5).translate(0, 0.13, 0), [0, 0, 0], aimed(v, Math.abs(v[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1]), 1, ['#FFE9B8', '#F2A848', '#FFCB78', '#C87428', '#FFDB98'][j]); }
-  star3.put(f.brass, bar([0, 0.2, 0], [0, tall - 3.15, 0], 0.005, 6));
+  star3.put(f.brass, bar([0, 0, 0], [0, tall - 3.15, 0], 0.005, 6));
   // Round the passage's mouth, from the porch.
   for (const s of [-1, 1]) if (s > 0) porch.put(f.walnut, slab(0.14, low + 0.1, 0.05, 0.018), [s * (LOBBY + 0.07), (low + 0.1) / 2, -front], [0, Math.PI, 0]);
   porch.put(f.walnut, slab(2 * LOBBY + 0.16, 0.16, 0.07, 0.03, 1, true), [0.04, low + 0.08, -front], [0, Math.PI, 0]);
@@ -554,8 +554,12 @@ function telescope(kit) {
   const box = pile.on(c0);
   clockCase(drum, c0, now);
   box.put(f.enamel, slab(0.2, 0.3, 0.24, 0.02), [0, -0.52, -0.2]);
-  for (const x of [-0.15, 0.15]) box.put(f.brass, slab(0.022, 0.6, 0.008, 0.003), [x, 0.0, -0.1]);
+  for (const x of [-0.15, 0.15]) box.put(f.brass, slab(0.022, 0.7, 0.008, 0.003), [x, 0.02, -0.1]);
   for (const y of [-0.24, 0.2]) box.put(f.brass, slab(0.32, 0.022, 0.008, 0.003), [0, y, -0.1]);
+  // The straps its arbors turn in.
+  box.put(f.brass, slab(0.022, 0.44, 0.008, 0.003), [-0.025, -0.02, -0.1]);
+  for (const [x, y, long] of [[0.065, 0.03, 0.18], [0.065, 0.108, 0.18], [-0.085, 0.15, 0.14]]) box.put(f.brass, slab(long, 0.018, 0.008, 0.003), [x, y, -0.1]);
+  box.put(f.worn, bar([0.1, 0.108, 0.04], [0.1, 0.108, -0.1], 0.007, 6));
   const wheels = [];
   const wheel = (r, teeth, [x, y, z], speed, material = f.brass) => {
     const group = new THREE.Group();
@@ -565,6 +569,7 @@ function telescope(kit) {
     parts.put(material, gear(r, teeth, r * 0.09, 0.012, r * 0.14));
     for (let k = 0; k < 5; k += 1) { const a = (k / 5) * TAU; parts.put(material, slab(r * 0.1, r * 0.7, 0.01, 0.004), [-Math.sin(a) * r * 0.42, Math.cos(a) * r * 0.42, 0], [0, 0, a]); }
     parts.put(f.worn, lathe([[r * 0.17, 0], [r * 0.17, 0.016], [r * 0.1, 0.022], [0.006, 0.024], [0.006, 0.04], [0, 0.042]], 12), [0, 0, 0], [Math.PI / 2, 0, 0]);
+    parts.put(f.worn, bar([0, 0, 0.01], [0, 0, -(z + 0.104)], 0.005, 6));
     parts.done();
     wheels.push([group, speed]);
   };
@@ -1046,7 +1051,8 @@ function instruments(kit) {
   const hand = (long, wide, z) => { const g = hung(1.66, z), h = stack(g); h.put(f.iron, slab(wide, long, 0.003, 0.001), [0, long / 2 - 0.02, 0]); h.done(); return g; };
   const short = hand(0.095, 0.011, 0.222), long = hand(0.145, 0.007, 0.226);
   const swing = hung(1.42, 0.14), q = stack(swing);
-  q.put(f.worn, bar([0, 0, 0], [0, -0.6, 0], 0.005, 6));
+  q.put(f.worn, bar([0, 0.14, 0], [0, -0.6, 0], 0.005, 6));
+  c.put(f.worn, bar([0, 1.555, 0.02], [0, 1.555, 0.215], 0.007, 6));         // the cock it hangs from, behind the dial
   q.put(f.brass, lathe([[0, -0.022], [0.06, -0.018], [0.088, 0], [0.06, 0.018], [0, 0.022]], 24, { fine: true }), [0, -0.64, 0], [Math.PI / 2, 0, 0]);
   q.done();
   [[-131, 3.05, 0.6, 0.9, 3], [-142, 3.7, 0.5, 0.74, 1]].forEach(([b, y, w, h, k]) => framed(kit, b, y, w, h, k));
