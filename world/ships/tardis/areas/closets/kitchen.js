@@ -9,6 +9,7 @@ import { MAKES, NOISE, shoes, tallOf } from './kitchen-boots.js';
 import { furnish, turned } from './kitchen-things.js';
 import { framing, glazing, oaken, rubble } from './kitchen-window.js';
 import { prizes } from './kitchen-prizes.js';
+import { cards, posted } from './kitchen-fittings.js';
 import { shine, shineOn } from '../../self.js';
 
 const W0 = -8, W1 = 2, D0 = 3, D1 = 14, RIDGE = -3;    // the hall: from W0 to W1 across, D0 to D1 in from the door
@@ -174,7 +175,8 @@ function lamps(ctx, own) {
 
 // Stone flags, no two of a size, worn hollow; the second picture beside it is their height (red) and
 // how rough they are (green): wet lies in the hollows and shines.
-function flagsPictures() {
+function flagsPictures(plain) {
+  const fine = plain ? 1024 : 2048;
   const T = [0, 0.18, 0.36, 0.61, 0.8, 1];
   const laid = [];
   T.slice(0, -1).forEach((y0, r) => {
@@ -200,7 +202,7 @@ function flagsPictures() {
     });
     pen.closePath();
   };
-  const colour = canvasTex(1024, 1024, (pen, S) => {
+  const colour = canvasTex(fine, fine, (pen, S) => {
     pen.fillStyle = '#1C1611';
     pen.fillRect(0, 0, S, S);
     for (const flag of laid) for (const dx of [0, 1]) {
@@ -210,9 +212,9 @@ function flagsPictures() {
       pen.fillStyle = 'hsl(' + (26 + scatter(seed) * 16) + ',' + (6 + scatter(seed + 1) * 9) + '%,' + (34 + scatter(seed + 2) * 13) + '%)';
       pen.fill();
       pen.clip();
-      for (let n = 0; n < 260; n += 1) {
+      for (let n = 0; n < (plain ? 260 : 900); n += 1) {
         const px = (x + dx + scatter(seed + n * 3) * w) * S, py = (y + scatter(seed + n * 5 + 1) * h) * S;
-        pen.fillStyle = n % 3 ? rgb(24, 18, 13, 0.17) : rgb(226, 212, 186, 0.12);
+        pen.fillStyle = n % 3 ? rgb(24, 18, 13, 0.2) : rgb(232, 218, 192, 0.15);
         pen.beginPath();
         pen.ellipse(px, py, 0.6 + 4 * scatter(seed + n * 7) ** 4, 0.6 + 2.6 * scatter(seed + n * 9) ** 3, scatter(n) * 3, 0, TAU);
         pen.fill();
@@ -224,15 +226,22 @@ function flagsPictures() {
       pen.fillStyle = worn;
       pen.fillRect((x + dx) * S, y * S, w * S, h * S);
       for (let n = 0; n < 5; n += 1) {                                                         // its bedding, and here and there a crack that wanders
-        const crack = n === 0 && scatter(seed * 3) > 0.66;
+        const crack = n === 0 && scatter(seed * 3) > 0.9;
         if (n === 0 && !crack) continue;
-        pen.strokeStyle = crack ? rgb(12, 8, 5, 0.62) : n % 2 ? rgb(18, 12, 8, 0.13) : rgb(230, 216, 190, 0.1);
-        pen.lineWidth = crack ? 1.3 : 2 + 5 * scatter(seed + n);
+        pen.strokeStyle = crack ? rgb(12, 8, 5, 0.62) : n % 2 ? rgb(18, 12, 8, 0.09) : rgb(230, 216, 190, 0.07);
+        pen.lineWidth = crack ? 1.3 : 6 + 22 * scatter(seed + n);
         pen.beginPath();
         let px = x + dx + w * scatter(seed + n * 40), py = y;
         pen.moveTo(px * S, py * S);
         while (py < y + h) { py += 0.012; px += (scatter(seed * 7 + py * 900 + n) - 0.5) * 0.018 + 0.003 * (scatter(seed + n) - 0.5); pen.lineTo(px * S, py * S); }
         pen.stroke();
+      }
+      // The mason's chisel, all one way on each; a shell or two that was mud before there were feet; its edges knocked off.
+      if (!plain) {
+        const way = 0.5 + 0.7 * scatter(seed + 4), [ox, oy] = [(x + dx) * S, y * S];
+        for (let n = 0; n < 240; n += 1) { const px = ox + scatter(seed + n * 11) * w * S, py = oy + scatter(seed + n * 13) * h * S, l = 6 + 20 * scatter(n * 3); pen.strokeStyle = n % 2 ? rgb(16, 10, 6, 0.16) : rgb(238, 224, 198, 0.13); pen.lineWidth = 1 + 1.2 * scatter(n); pen.beginPath(); pen.moveTo(px, py); pen.lineTo(px + Math.cos(way) * l, py + Math.sin(way) * l); pen.stroke(); }
+        if (scatter(seed + 9) > 0.94) { const px = ox + (0.3 + 0.4 * scatter(seed + 6)) * w * S, py = oy + (0.3 + 0.4 * scatter(seed + 7)) * h * S; for (const [ink, o] of [[rgb(20, 13, 8, 0.6), 0], [rgb(236, 222, 196, 0.4), 2]]) { pen.strokeStyle = ink; pen.lineWidth = 3; pen.beginPath(); for (let q = 0; q < 60; q += 1) { const a = q * 0.28, r = 3 + q * 0.62; pen.lineTo(px + o + Math.cos(a) * r, py + o + Math.sin(a) * r); } pen.stroke(); } }
+        for (let n = 0; n < 9; n += 1) { const side = Math.floor(scatter(seed + n * 21) * 4), t = scatter(seed + n * 23), px = ox + (side % 2 ? t * w : side ? w : 0) * S, py = oy + (side % 2 ? (side > 1 ? h : 0) : t * h) * S, r = 5 + 13 * scatter(seed + n * 27); pen.fillStyle = rgb(24, 17, 12, 0.6); pen.beginPath(); for (let q = 0; q < 7; q += 1) pen.lineTo(px + Math.cos(q * 0.9) * r * (0.6 + 0.6 * scatter(n + q * 3)), py + Math.sin(q * 0.9) * r * (0.6 + 0.6 * scatter(n * 3 + q))); pen.fill(); }
       }
       pen.restore();
     }
@@ -349,7 +358,7 @@ export function build(ctx) {
   const oak = wood('#705842'), rack = wood('#7A6650', 0.64, 'racks'), rackBack = boarded('#4C3F32', 0.9, 'racks'), dark = wood('#392D22', 0.62), pale = wood('#957F61', 0.52), knob = pale;
   const deck = boarded('#6B5B48', 0.56), roof = boarded('#483B2E', 0.9), lining = boarded('#584A3A', 0.7);
   const stone = lit(rubble('#8D8574')), dressed = lit(rubble('#9C927F', { dressed: true }));
-  const flags = flagsPictures();
+  const flags = flagsPictures(plain);
   tiling(flags.colour, 3.4);
   tiling(flags.how, 3.4);
   const floor = lit(Object.assign(std('#C8BCA8', { flat: false, rough: 1 }), { map: flags.colour, bumpMap: flags.how, bumpScale: 5, roughnessMap: flags.how }), 'floor');
@@ -439,6 +448,7 @@ export function build(ctx) {
       across(oak, [[x, 0.14, -d], [x, DECK - 0.25, -d]], 0.17, 0.17, { c: 0.03 });
       pile.put(stone, timber([[x, 0, -d], [x, 0.15, -d]], 0.27, 0.27, { c: 0.03, ends: true }), [0, 0, 0]);
       blot.put(x, -d, 0.62, 0.62);
+      posted({ pile, oak, iron, pale }, x, d, Math.round(d * 3 - x * 2));
       for (const [dx, dd] of ways) across(oak, Array.from({ length: 6 }, (_, i) => { const t = i / 5, a = (t * Math.PI) / 2; return [x + dx * 0.72 * (1 - Math.cos(a)), 1.92 + 0.74 * Math.sin(a), -d - dd * 0.72 * (1 - Math.cos(a))]; }), 0.1, 0.12, { c: 0 });
     };
     for (const d of [5, 7.9, 10.8]) post(EDGE, d, [[0, 1], [0, -1]]);
@@ -450,7 +460,8 @@ export function build(ctx) {
       const at = (t, y) => [mix(a[0], b[0], t), mix(y0, y1, t) + y, -mix(a[1], b[1], t)];
       across(pale, [at(0, 1.0), at(0.5, 0.994), at(1, 1.0)], 0.075, 0.055, { c: 0.018 });
       across(oak, [at(0, 0.12), at(1, 0.12)], 0.06, 0.05, { c: 0.01 });
-      for (let k = 1; k < n; k += 1) across(oak, [at(k / n, 0.12), at(k / n, 0.98)], 0.034, 0.034, { c: 0 });
+      const baluster = plain ? null : turned([[0.015, 0], [0.018, 0.03], [0.011, 0.055], [0.0215, 0.2], [0.0105, 0.36], [0.0175, 0.62], [0.0115, 0.72], [0.0155, 0.86]], 6);
+      for (let k = 1; k < n; k += 1) if (plain) across(oak, [at(k / n, 0.12), at(k / n, 0.98)], 0.034, 0.034, { c: 0 }); else pile.put(oak, baluster, at(k / n, 0.12));
     };
     const newel = (x, d, y = DECK, foot = 0) => {
       across(oak, [[x, y - foot, -d], [x, y + 1.08, -d]], 0.11, 0.11, { c: 0.018 });
@@ -477,6 +488,7 @@ export function build(ctx) {
   ///////////////
   // The racks
   ///////////////
+  const card1 = cards({ lit, brass, pile });
   const boots = shoes((m) => lit(m, 'racks'), { places: [8, 15] });
   const card = canvasTex(128, 128, (pen, S) => {
     pen.fillStyle = '#DAD2C6';
@@ -550,7 +562,12 @@ export function build(ctx) {
     for (const [from, to, posts] of spans) {
       board(wall, y, from, to, deep);
       const stops = [from, ...posts.filter((p) => p > from + 0.1 && p < to - 0.1), to];
-      for (let k = 0; k < stops.length - 1; k += 1) fill(wall, y, stops[k] + 0.03, stops[k + 1] - 0.03, clear, deep, how);
+      for (let k = 0; k < stops.length - 1; k += 1) {
+        fill(wall, y, stops[k] + 0.03, stops[k + 1] - 0.03, clear, deep, how);
+        // What stands there, or stood there once, on a card at the shelf's edge.
+        const [spot, face] = WALLS[wall], run = stops[k + 1] - stops[k];
+        if (run > 0.5 && scatter(y * 31 + from + k * 7.3) > (y > 0.3 && y < 2.4 ? 0.36 : 0.62)) card1(spot(mix(stops[k], stops[k + 1], 0.3 + 0.4 * scatter(y * 17 + k)), y - 0.014, deep), face);
+      }
     }
   };
   const every = (from, to, about) => { const n = Math.max(1, Math.round((to - from) / about)); return Array.from({ length: n + 1 }, (_, k) => from + ((to - from) * k) / n); };
@@ -618,7 +635,7 @@ export function build(ctx) {
     boots.put({ make, right: s < 0, at: [PANE.x + x + s * 0.052, PANE.y0 - 0.008, -13.775], yaw: yaw + s * 0.09, size, dye, mud, dust: 0.1, lean: [s * 0.004, 0] });
   }
 
-  const things = furnish({ room, lit, own, timber, pile, blot, boots, iron, brass, oak, pale, dark, stone, slate, plain, places: { stove: STOVE, out: OUT, great: GREAT, wheel: CHANDELIER, bench: BENCH_LAMP, passage: DOOR_LAMP, pegs: PEG_LAMP, upper: UPPER_LAMP, bucket: [-5.25, -11.3], settle: [-5.15, -8.95] } });
+  const things = furnish({ room, lit, own, timber, pile, blot, boots, iron, brass, oak, pale, dark, stone, slate, plain, places: { measures: { STAIR, DECK, EDGE }, stove: STOVE, out: OUT, great: GREAT, wheel: CHANDELIER, bench: BENCH_LAMP, passage: DOOR_LAMP, pegs: PEG_LAMP, upper: UPPER_LAMP, bucket: [-5.25, -11.3], settle: [-5.15, -8.95] } });
 
   const best = prizes(room, [0.48, DECK + FLOOR_UP, -D1 + 0.002]);
 
