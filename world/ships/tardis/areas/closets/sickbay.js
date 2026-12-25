@@ -515,7 +515,7 @@ function stock() {
     const s = shelves[c];
     const feet = [];
     const free = (x, z, r) => feet.every(([a, b, q]) => (a - x) ** 2 + (b - z) ** 2 > (q + r + 0.003) ** 2);
-    for (const [where, what, along, out, r] of KEPT) if (where === c) { const z = s.near - 0.03 - r + (along - 0.0) * -(s.w - 0.06 - 2 * r); feet.push([out, z, r]); if (what === 'box' || what === 'tubes' || what === 'ampoules' || what === 'books' || what === 'banana') feet.push([out, z - r * 0.5, r * 0.55], [out, z + r * 0.5, r * 0.55]); things.push({ what, at: [left + out, s.y, z], s }); }
+    for (const [where, what, along, out, r] of KEPT) if (where === c) { const z = s.near - 0.03 - r - along * (s.w - 0.06 - 2 * r); feet.push([out, z, r]); if (what === 'box' || what === 'tubes' || what === 'ampoules' || what === 'books' || what === 'banana') feet.push([out, z - r * 0.5, r * 0.55], [out, z + r * 0.5, r * 0.55]); things.push({ what, at: [left + out, s.y, z], s }); }
     const most = s.th - (s.j === s.tiers - 1 ? 0.115 : 0.052);
     const stand = [];
     const add = (form, high, [x0, x1], tries, how = {}) => {
@@ -1242,7 +1242,7 @@ export function build(ctx) {
     const crown = upper ? [[0.012, 0.115], [0.02, 0.118], [0.024, 0.128], [0.034, 0.132], [0.05, 0.15], [0.056, 0.166], [0.068, 0.17], [0.068, 0.186], [-deep, 0.19]] : [[0.012, 0.052], [0.02, 0.055], [0.034, 0.064], [0.04, 0.075], [-deep, 0.078]];
     pile.put(shelfWood, moulding(crown, long + 0.12), wall(mid, y1, deep), WEST);
     pile.put(shelfWood, moulding([[0.012, -0.004], [0.02, 0.0], [0.022, 0.006], [0.012, 0.012]], long + 0.07), wall(mid, y1, deep), WEST);
-    if (upper && !LOW) for (let k = 0; k < 74; k += 1) { const z = from - (k + 0.5) * (long / 74); if (Math.abs(((from - z) % w) - w / 2) < 2) pile.put(shelfWood, new THREE.BoxGeometry(0.036, 0.018, 0.02), wall(z, y1 + 0.122, deep + 0.02), WEST); }
+    if (upper && !LOW) for (let k = 0; k < 74; k += 1) { const z = from - (k + 0.5) * (long / 74); pile.put(shelfWood, new THREE.BoxGeometry(0.036, 0.018, 0.02), wall(z, y1 + 0.122, deep + 0.02), WEST); }
   });
   // The bottles, and what is kept among them.
   for (const b of kept0.bottles) store.put(b);
@@ -1317,8 +1317,7 @@ export function build(ctx) {
       const inks = ['#4E1410', '#16324A', '#5A4A1C'];
       let up = y;
       inks.forEach((ink, k) => { const t = 0.02 + 0.012 * hash(k * 3 + z); const turn = [0, 0.14 * (hash(k * 5 + z) - 0.5) * 3, 0]; const c = [x - 0.02, up + t / 2, z]; put(thing, block(0.115, t, 0.17, 0.003), c, turn, ink); put(thing, new THREE.BoxGeometry(0.112, t - 0.006, 0.1715), c, turn, '#C8B88C'); for (const q of [-0.05, 0.05]) put(shelfBrass, new THREE.BoxGeometry(0.0008, t * 0.9, 0.004), [c[0] + 0.0578, c[1], c[2] + q], turn); up += t; });
-      put(shelfBrass, new THREE.TorusGeometry(0.026, 0.0028, 5, 24), [x - 0.01, up + 0.004, z + 0.02], [Math.PI / 2, 0, 0]); put(shelfBrass, rod([[x + 0.014, up + 0.004, z + 0.008], [x + 0.055, up + 0.004, z - 0.03]], 0.0036, 1, 6)); store.put({ at: [x - 0.01, up + 0.002, z + 0.02], high: 0.05, form: 8, stop: -1, stuff: 5, cell, seed: 0.5, dust: 0 });
-      store.all.pop();
+      put(shelfBrass, new THREE.TorusGeometry(0.026, 0.0028, 5, 24), [x - 0.01, up + 0.004, z + 0.02], [Math.PI / 2, 0, 0]); put(shelfBrass, rod([[x + 0.014, up + 0.004, z + 0.008], [x + 0.055, up + 0.004, z - 0.03]], 0.0036, 1, 6));
     } else if (what === 'scales') {
       put(shelfWood, block(0.17, 0.016, 0.07, 0.005, 6), [x, y + 0.008, z], WEST);
       put(shelfBrass, lathe([[0.02, 0], [0.02, 0.004], [0.007, 0.012], [0.0045, 0.03], [0.006, 0.09], [0.0035, 0.1], [0.0035, 0.15], [0.006, 0.156], [0, 0.164]], 16), [x, y + 0.016, z]);
@@ -1337,7 +1336,6 @@ export function build(ctx) {
     } else if (what === 'fallen') {
       // One lies where it fell, its cork beside it, and what was in it has dried down the board.
       store.put({ at: [x + 0.012, y + 0.031, z + 0.07], high: 0.13, form: 6, stop: -1, stuff: 0, dye: DYES.g, level: 0.02, cell, turn: [-Math.PI / 2, 0.24, 0], seed: 0.77, label: named('LUCK'), style: 2 });
-      store.put({ at: [x + 0.035, y + 0.006, z - 0.085], high: 0.0001, form: 0, cell }); store.all.pop();
       put(thing, lathe([[0.0075, 0], [0.0095, 0.018], [0, 0.0185]], 10), [x + 0.045, y + 0.009, z - 0.082], [Math.PI / 2, 0.4, 0], '#7A5230');
     }
   }
