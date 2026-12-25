@@ -89,7 +89,7 @@ const FALL = DECK_FALL * TALL / DECK_EYE;           // metres a second, a second
 const APEX = LEAP * LEAP / (2 * FALL);              // metres the eye rises with nothing over it
 const AIRSPACE = 4.5;                               // metres round the feet in which what is over the head is gathered for a jump
 const PITCH_WET = 1.45;                             // how far the head tips in the water, where one looks straight up and down
-const DRAG = 0.5;                                   // the share of the walking pace that water a metre and more deep takes
+const WADING = 0.5;                                 // the share of the walking pace that water a metre and more deep takes
 const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 const smooth = (p) => p * p * (3 - 2 * p);
 const GAZE = { yaw: 0, pitch: 0 };                  // the head, while a thing is held up before the eye
@@ -716,7 +716,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     // The view draws in a little under the water, as it does behind a mask of it.
     if (!calm.matches && (told.under || ship.lens > 0)) {
       ship.lens = Math.min(1, Math.max(0, (ship.lens ?? 0) + (told.under ? dt : -dt) * 4));
-      if (ship.reveal === undefined || ship.reveal === null) setFov(FOV - 5 * ship.lens);
+      if (!grip && !opening && (ship.reveal === undefined || ship.reveal === null)) setFov(FOV - 5 * ship.lens);
     }
     const body = globalThis.document?.body;
     if (body?.dataset) {
@@ -884,7 +884,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     // cut just past it (walkThrough in floorplan.js), and the rest of the frame is walked on the
     // far side.
     if (ship.swim) paddle(dt, ahead, across);
-    const wading = drive.water.how === 'wade' ? 1 - DRAG * Math.min(1, drive.water.depth / 1.1) : 1;   // water about the legs holds them back
+    const wading = drive.water.how === 'wade' ? 1 - WADING * Math.min(1, drive.water.depth / 1.1) : 1;   // water about the legs holds them back
     for (let left = !ship.swim && !ship.going && (ahead || across) ? dt : 0, strides = 0; left > 1e-9 && strides < 32; strides += 1) {
       const from = { x: feet.x, y: feet.y, z: feet.z, where: ship.where };
       // In a room grown from its hull the pace comes up from the porch's, in the hull's measure,
@@ -1333,7 +1333,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       if (ship.room) ship.room.marker.visible = false;
       opening = false;
     } else if (opening) {
-      const wide = ship.sitting?.seat.fov ?? FOV;
+      const wide = ship.sitting?.seat.fov ?? FOV - 5 * (ship.lens ?? 0);
       const next = camera.fov + (wide - camera.fov) * Math.min(1, dt * 9);
       opening = Math.abs(wide - next) > 0.1;
       setFov(opening ? next : wide);

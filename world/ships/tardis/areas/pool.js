@@ -1431,19 +1431,6 @@ export function build({ scene, zones, mats }) {
   warm.position.set(ARCH[0], LEVEL + 2.4, Z1 - 1.6);
   room.add(warm);
   for (const mesh of water.meshes) room.add(mesh);
-  // The duck is set on the waves just before the room is drawn, after eggs.js has had its say.
-  const work = water.meshes[0].onBeforeRender;
-  water.meshes[0].onBeforeRender = (...args) => {
-    const { group, shown } = parts.duck;
-    if (group && shown) {
-      group.position.set(shown.x, shown.y, shown.z);
-      group.rotation.x += shown.rx;
-      group.rotation.z += shown.rz;
-      group.updateMatrixWorld(true);
-      parts.duck.shown = null;
-    }
-    work(...args);
-  };
   // The fronds cast no shade of their own on the walls: at the bake's coarse cells their cut-out
   // leaves read as solid dark blots (the target's palms throw only a soft lit shadow).
   const fronds = [];
@@ -1455,7 +1442,7 @@ export function build({ scene, zones, mats }) {
   const floor = room.children.find((child) => child.material === m.deck);
   if (floor) shine(floor, { normal: [0, 1, 0], at: [CX, LEVEL + 0.004, CZ], strong: 0.05, edge: 0.4, soft: 0.06, reach: 3 });
   if (!plain) furnish(scene, room, stands);
-  return Object.assign(parts, { room, water, space, depths: sunk, under, board, hands, high, base: high.color.clone(), bend: 0, bounce: 0, later: [], guest: { x: CX, z: WATER.z1 - 0.5, up: 0, still: 0 }, last: null, drip: 0, next: 3, puff: 0, duck: { x: 0, z: 0, vx: 0, vz: 0 } });
+  return Object.assign(parts, { room, water, space, depths: sunk, under, board, hands, high, base: high.color.clone(), bend: 0, bounce: 0, later: [], guest: { x: CX, z: WATER.z1 - 0.5, up: 0, still: 0 }, last: null, drip: 0, next: 3, puff: 0, duck: { x: 0, z: 0, vx: 0, vz: 0, last: 0, shown: null } });
 }
 
 // The modelled palms and bench (props/) each in its hand-built stand-in's place once its file is
@@ -1724,12 +1711,14 @@ function lean(parts, told, dt) {
   return [guest.x, guest.z, 0.40, guest.up];
 }
 
-// The rubber duck (eggs.js) rides these waves and is pushed off by whoever comes by.
-function rideDuck(parts, told, t, dt) {
+// Something light afloat at (x, z) on its own way about the pool (the rubber duck, eggs/duck.js, asks this
+// every frame it is on the water): where the waves have it, how they tip it, and how far whoever comes by
+// has pushed it off. The water answers its wake.
+function afloat(parts, told, t, x0, z0) {
   const d = parts.duck;
-  d.group ??= parts.room.getObjectByName('find:duck') ?? null;
-  if (!d.group) return;
-  const [x, z] = [d.group.position.x + d.x, d.group.position.z + d.z];
+  const dt = Math.min(0.05, Math.max(0, t - d.last));
+  d.last = t;
+  const [x, z] = [x0 + d.x, z0 + d.z];
   const far = Math.hypot(x - told.x, z - told.z);
   if (told.how !== 'dry' && far < 0.9 && far > 1e-3 && Math.abs(told.y - SURFACE) < 1) {
     const k = ((0.9 - far) / far) * 5 * dt;
@@ -1741,10 +1730,21 @@ function rideDuck(parts, told, t, dt) {
   d.x = (d.x + d.vx * dt) * Math.exp(-dt * 0.03);
   d.z = (d.z + d.vz * dt) * Math.exp(-dt * 0.03);
   const to = [Math.min(WATER.x1 - 0.2, Math.max(WATER.x0 + 2.8, x)), Math.min(WATER.z1 - 0.35, Math.max(WATER.z0 + 0.2, z))];
-  if (Math.hypot(to[0] - x, to[1] - z) > 0) [d.vx, d.vz] = [-d.vx * 0.4, -d.vz * 0.4];
+  if (Math.hypot(to[0] - x, to[1] - z) > 0) {
+    [d.vx, d.vz] = [-d.vx * 0.4, -d.vz * 0.4];
+    [d.x, d.z] = [to[0] - x0, to[1] - z0];
+  }
   const e = 0.12;
   const h = (px, pz) => parts.water.swellAt(px, pz, t);
-  d.shown = { x: to[0], y: SURFACE + h(...to) - 0.012, z: to[1], rx: (h(to[0], to[1] + e) - h(to[0], to[1] - e)) / (2 * e), rz: -(h(to[0] + e, to[1]) - h(to[0] - e, to[1])) / (2 * e) };
+  d.shown = { x: to[0], y: SURFACE + h(...to), z: to[1], rx: (h(to[0], to[1] + e) - h(to[0], to[1] - e)) / (2 * e), rz: -(h(to[0] + e, to[1]) - h(to[0] - e, to[1])) / (2 * e) };
+  return d.shown;
+}
+// And something dropped in: its rings and its drops.
+function dropped(parts, x, z, { r = 0.13, h = -0.075, spray = 16 } = {}) {
+  parts.water.drop(x, z, Math.max(0.05, r), h);
+  if (!spray) return;
+  parts.water.throwUp(spray, [x, z], 1.3, 0.5);
+  parts.later.push([(parts.last ?? 0) + 0.16, () => parts.water.drop(x, z, r * 0.9, -h * 0.66)]);
 }
 
 function soakRoom(t, parts, drive) {
@@ -1756,6 +1756,8 @@ function soakRoom(t, parts, drive) {
   parts.look = drive.feet;
   const stir = 1 + 1.6 * (drive.shake ?? 0);
   if (drive.water) {
+    drive.water.afloat = (x, z) => afloat(parts, told, parts.last ?? t, x, z);
+    drive.water.dropped = (x, z, how) => dropped(parts, x, z, how);
     drive.water.lap = (x, z) => (Math.abs(x - POOL.water.at[0]) < POOL.water.half[0] && Math.abs(z - POOL.water.at[1]) < POOL.water.half[1] ? water.swellAt(x, z, t, stir) : 0);
     drive.water.near = 1 - near01(Math.hypot(Math.max(Math.abs(told.x - POOL.water.at[0]) - POOL.water.half[0], 0), Math.max(Math.abs(told.z - POOL.water.at[1]) - POOL.water.half[1], 0)), 1, 9);
   }
@@ -1775,7 +1777,7 @@ function soakRoom(t, parts, drive) {
     body: wet ? [told.x, told.z, told.vx * reach, told.vz * reach] : null,
     second: parts.duck.shown ? [parts.duck.shown.x, parts.duck.shown.z, parts.duck.vx * 0.3, parts.duck.vz * 0.3] : null,
   });
-  rideDuck(parts, told, t, dt);
+  parts.duck.shown = null;                          // set again as it asks where it is; in the hand it does not
   // What the eye is given of it.
   const inside = told.x > WATER.x0 && told.x < WATER.x1 && told.z > WATER.z0 && told.z < WATER.z1;
   const stands = water.shared.uEyeLevel.value;
@@ -1802,7 +1804,10 @@ function bow(parts, feet) {
 export function idle(t, parts, drive = {}) {
   if (!parts?.water) return;
   if (parts.room.visible) soakRoom(t, parts, drive);
-  else parts.last = null;
+  else {
+    parts.last = null;
+    if (drive.water) drive.water.afloat = drive.water.dropped = null;
+  }
   bow(parts, drive.feet);
   const bell = drive.cloister ? tollAt(t, Math.hypot(CX, CZ)) : 0;
   parts.high.color.copy(parts.base).lerp(RED, bell);

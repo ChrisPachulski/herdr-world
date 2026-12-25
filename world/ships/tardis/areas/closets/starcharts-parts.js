@@ -4,6 +4,7 @@ import { THREE, std, canvasTex } from './kit.js';
 import { TAU, SERIF, hash, turned, slab, board, bar, bent, cell } from './starry.js';
 import { gallifreyan } from '../../kit.js';
 import { chart } from './starcharts-scrolls.js';
+import { laid } from './starcharts-skies.js';
 
 export const INK = '#33200E';
 export const PALE = ['#F0E0D2', '#D6C4B6', '#E6D2C2', '#C8B6AA'];
@@ -219,13 +220,10 @@ export function drawer(place, at, w, h, x, y, z, k, { out = 0, cups = 2, near = 
     const sw = (wide / many) * (0.86 + 0.3 * hash(k * 3 + q)), sheet = new THREE.PlaneGeometry(sw, deep * 0.88, 8, 3).rotateX(-Math.PI / 2), p = sheet.attributes.position;
     for (let i = 0; i < p.count; i += 1) { const a = Math.max(0, p.getX(i) / sw + p.getZ(i) / deep - 0.5); p.setY(i, 0.07 * a * a + 0.0025 * Math.sin(p.getX(i) * 9 + k)); }
     sheet.computeVertexNormals();
-    const other = (k * 3 + q) % 3 === 1, n = (k + q * 2) % 6;                       // now and then one of the single sheets
-    place.put(other ? at.tools.sheets(at) : own.drawn, cell(sheet, other ? [(n % 3) / 3 + 0.012, (n < 3 ? 0.5 : 0) + 0.03, (n % 3 + 1) / 3 - 0.012, (n < 3 ? 1 : 0.5) - 0.04] : SPREAD[(k + q) % 4]), [x - wide / 2 + (q + 0.5) * (wide / many), base + 0.026 + ((q * 2 + k) % 3) * 0.004, z + out - deep / 2 - 0.004 - 0.03 * hash(k * 5 + q * 3)], [0, (hash(k * 7 + q) - 0.5) * 0.24, 0]);
+    place.put(own.drawn, cell(sheet, laid(at.laid = (at.laid ?? -1) + 1, (deep * 0.88) / sw)), [x - wide / 2 + (q + 0.5) * (wide / many), base + 0.029 + ((q * 2 + k) % 3) * 0.004, z + out - deep / 2 - 0.004 - 0.03 * hash(k * 5 + q * 3)], [0, (hash(k * 7 + q) - 0.5) * 0.24, 0]);
   }
   if (h > 0.1) chart(place, own, 0.026, Math.min(0.55, w * 0.42), k + 3, [x - w * 0.36, base + 0.056, z + out * 0.45], [0, -Math.PI / 2 + 0.09, 0], { near: true, ribbon: true, kind: 0 });
 }
-// Parts of the two drawn charts (starcharts-wall.js opened) that a drawer shows, laid on their sides.
-export const SPREAD = [[0.02, 0.05, 0.48, 0.5], [0.52, 0.5, 0.98, 0.95], [0.02, 0.5, 0.48, 0.95], [0.52, 0.05, 0.98, 0.5]];
 // A plan chest w by h by deep, its drawers shallow; `open` lists those drawn out, [row, how far].
 export function chest(place, at, w, h, deep, rows, seed, { cols = 1, open = [], cups = 2, near = true } = {}) {
   const { f, own } = at;
