@@ -522,7 +522,7 @@ const SHADER = {
     vec2 g = q * vec2(many, many * 0.055); vec2 i = floor(g); vec2 f = fract(g);
     float k = h31(vec3(i, seed));
     float w = fwidth(g.x);
-    return step(0.94, k) * smoothstep(0.10 + w, 0.0, abs(f.x - 0.3 - 0.4 * fract(k * 17.0))) * smoothstep(0.0, 0.25, f.y) * smoothstep(1.0, 0.6, f.y) * clamp(0.35 / max(w, 0.02), 0.0, 1.0);
+    return step(0.915, k) * smoothstep(0.10 + w, 0.0, abs(f.x - 0.3 - 0.4 * fract(k * 17.0))) * smoothstep(0.0, 0.25, f.y) * smoothstep(1.0, 0.6, f.y) * clamp(0.35 / max(w, 0.02), 0.0, 1.0);
   }
   float bumps(vec3 p, float kind) {
     if (kind < 0.5) return fb(p * 11.0) * 0.0016 + nz(p * 95.0) * 0.00022;
@@ -556,10 +556,14 @@ const SHADER = {
         vec2 q = abs(N.y) > 0.8 ? vP.xz : abs(N.x) > abs(N.z) ? vP.zy : vP.xy;
         cut = max(scratch(q, 60.0, 0.5), max(scratch(q + 3.0, 95.0, 2.1), scratch(q + 7.0, 40.0, 1.2))) * smoothstep(0.35, 0.6, cloud + 0.1);
       #endif
-      C *= mix(vec3(0.82, 0.74, 0.66), vec3(1.16, 1.12, 1.02), cloud * 0.7 + fine * 0.3);
+      C *= mix(vec3(0.66, 0.56, 0.47), vec3(1.24, 1.18, 1.06), smoothstep(0.22, 0.78, cloud * 0.7 + fine * 0.3));
       C = mix(C, C * vec3(0.22, 0.18, 0.14), grime * 0.8);
-      C = mix(C, mix(C, vec3(0.92, 0.74, 0.46), 0.62), max(bare, cut * 0.45));
-      ro = clamp(ro + (fine - 0.5) * 0.22 + grime * 0.34 - bare * 0.12 - cut * 0.1, 0.12, 0.95);
+      C = mix(C, mix(C, vec3(0.92, 0.74, 0.46), 0.62), max(bare, cut * 0.62));
+      // Pocked where the casting was poor, and stained in runs under every ledge.
+      float pit = smoothstep(0.72, 0.88, nz(vP * 130.0)) * smoothstep(0.42, 0.62, cloud) * smoothstep(4.0, 1.2, far);
+      float stain = smoothstep(0.56, 0.86, run * 0.62 + cloud * 0.55) * (1.0 - bare);
+      C *= (1.0 - 0.4 * pit) * (1.0 - 0.36 * stain);
+      ro = clamp(ro + (fine - 0.5) * 0.34 + (cloud - 0.5) * 0.2 + grime * 0.34 + stain * 0.12 + pit * 0.3 - bare * 0.14 - cut * 0.1, 0.12, 0.95);
       me = mix(me, 0.25, grime * 0.7);
     } else if (kind < 1.5) {
       float dust = smoothstep(0.45, 0.8, fb(vP * 8.0)) * smoothstep(0.1, 0.8, N.y + 0.4);
@@ -768,7 +772,7 @@ function create(scene) {
     for (const [a, b] of words) if (since >= a && since < b) lit = 1;
     const v = uniforms.speech.value;
     uniforms.speech.value = lit ? Math.min(1, v + dt * 22) : v * Math.exp(-dt * 13);
-    me.stirring = pace > 0.01 || since < (words.at(-1)?.[1] ?? 0) + 0.4 || click < 0.8 || working > 0 || Object.values(s).some((q) => Math.abs(q.v) > 0.004);
+    me.stirring = pace > 0.01 || (me.taken && me.taken.face < 6) || since < (words.at(-1)?.[1] ?? 0) + 0.4 || click < 0.8 || working > 0 || Object.values(s).some((q) => Math.abs(q.v) > 0.004);
   };
 
   const heard = ['control-tip', 'toast'];
