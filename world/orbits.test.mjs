@@ -11,6 +11,7 @@ const { buildSpace } = await import('./space.js');
 const { helio, WORLDS, COMET, HOME } = await import('./sky.js');
 const { systemOf, orrery, moonOf, YEAR } = await import('./systems.js');
 const { createCosmos } = await import('./cosmos.js');
+const rooms = await import('./ships/tardis/areas/closets/orbits.js');
 
 const DEG = 180 / Math.PI;
 const FROM = new THREE.Vector3(0, 0, -88);
@@ -159,4 +160,35 @@ test('in orbit the planet turns and every moon and sun moves, the same on two ma
   assert.ok(Math.max(...rates) / Math.min(...rates) < 1.0001, 'a moon\'s time round follows its distance');
   one.dispose();
   two.dispose();
+});
+
+test('in the TARDIS the worlds beyond the observatory, the bedroom and the glass way go round, and faster nearer in', () => {
+  const { PAIR, GREAT, DAY, worldsAt, greatAt, circling } = rooms;
+  const eye = new THREE.Vector3(1, 1.6, -9);
+  const least = { ringed: 0, blue: 0, moon: 0 };
+  for (let t = 0; t < PAIR.period; t += 20) {
+    const [a, b] = [worldsAt(t), worldsAt(t + 10)];
+    for (const name of Object.keys(least)) least[name] = Math.max(least[name], a[name].clone().sub(eye).angleTo(b[name].clone().sub(eye)) * DEG);
+    assert.ok(Math.abs(a.ringed.distanceTo(a.blue) - PAIR.apart) < 1e-6 && Math.abs(a.moon.distanceTo(a.blue) - PAIR.moon.far) < 1e-6);
+    assert.ok(a.ringed.distanceTo(a.blue) > PAIR.ringed * 2.36 + PAIR.blue, 'the blue world keeps clear of the rings');
+  }
+  for (const [name, moved] of Object.entries(least)) assert.ok(moved > 3 && moved < 22, `${name} moves ${moved.toFixed(1)} degrees in ten seconds at its quickest`);
+  // The moon goes round the blue world, which is half of what holds the pair.
+  assert.ok(Math.abs(PAIR.period * Math.sqrt((PAIR.moon.far / PAIR.apart) ** 3 / 0.5) / PAIR.moon.period - 1) < 0.01);
+  assert.ok(Math.abs(GREAT.orbit * (GREAT.moon.far / GREAT.far) ** 1.5 / GREAT.moon.period - 1) < 0.01);
+  for (const period of [PAIR.period, PAIR.moon.period, PAIR.stars, GREAT.orbit, GREAT.stars, GREAT.moon.period]) assert.equal(DAY % period, 0, 'nothing jumps at midnight');
+  const sky = () => Object.fromEntries(['world', 'moon', 'sun', 'axis', 'side'].map((name) => [name, new THREE.Vector3()]));
+  const [one, two] = [sky(), sky()];
+  const from = new THREE.Vector3(...GREAT.centre);
+  for (let t = 0; t < 1440; t += 90) {
+    greatAt(t, one);
+    greatAt(t + 10, two);
+    for (const name of ['world', 'moon']) assert.ok(one[name].clone().sub(from).angleTo(two[name].clone().sub(from)) * DEG > 0.5, `${name} of the glass way hangs still`);
+    assert.ok(one.sun.angleTo(two.sun) * DEG > 1);
+    assert.ok(Math.abs(one.moon.distanceTo(one.world) / GREAT.moon.far - 1) < 0.13);
+    assert.ok(one.world.clone().sub(from).length() - GREAT.r > 25 && one.moon.distanceTo(from) > 15, 'and neither comes near the glass');
+  }
+  const moon = circling([0, 1, -0.2], [0.17, 1, -0.6], 432);
+  const [p, q] = [moon(0, new THREE.Vector3()), moon(10, new THREE.Vector3())];
+  assert.ok(p.angleTo(q) * DEG > 2 && moon(432, new THREE.Vector3()).distanceTo(p) < 1e-6);
 });

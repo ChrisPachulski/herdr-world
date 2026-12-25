@@ -11,7 +11,7 @@
 // the clock, so every machine shows the same sky. voyage.js flies the ship here, says which
 // session each body stands for and names them on screen.
 import { THREE, canvasTex } from '../storyboard/rig.js';
-import { dice, seedOf, moonOf, orrery } from './systems.js';
+import { dice, seedOf, moonOf, orrery, clock } from './systems.js';
 import { T } from './deck.js';
 import { LEVEL } from './graphics.js';
 import { piece, paint, has } from './blender/models.js';
@@ -46,8 +46,6 @@ function haze(parent, color, size, at, opacity) {
   parent.add(sprite);
   return sprite;
 }
-
-const clock = () => Date.now() / 1000;
 
 // How thick each kind of world's air is, from none to 1, and the colour it glows where that
 // is not the world's own.
