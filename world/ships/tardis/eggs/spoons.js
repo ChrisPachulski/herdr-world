@@ -163,8 +163,6 @@ const LINES = ['Two spoons. They have a number ready', 'They know a faster one',
 
 export default {
   id: 'spoons',
-  area: 'bedroom',
-  place: 'by the tea on the little table',
   line: LINES[0],
   build() {
     const g = new THREE.Group();

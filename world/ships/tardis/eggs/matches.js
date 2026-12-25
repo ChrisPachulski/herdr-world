@@ -150,8 +150,6 @@ const MARK = new THREE.CatmullRomCurve3([[0, 0.0135], [0, 0.0185], [0.0034, 0.02
 
 export default {
   id: 'matches',
-  area: 'library',
-  place: 'on the hearth, at its side, or on the reading table',
   line: 'Matches. They have never run out',
   build() {
     const g = new THREE.Group();

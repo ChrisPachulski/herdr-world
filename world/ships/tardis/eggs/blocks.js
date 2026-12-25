@@ -265,8 +265,6 @@ const turned = (face, lean) => new THREE.Quaternion().setFromAxisAngle(new THREE
 
 export default {
   id: 'blocks',
-  area: 'console',
-  place: 'on the console first, then in six other rooms one after another',
   line: LINES[0],
   build() {
     const g = new THREE.Group();

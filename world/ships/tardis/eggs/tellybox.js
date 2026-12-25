@@ -166,7 +166,7 @@ const creamMap = () => { const m = tiled(canvasTex(256, 256, (pen, w, h) => {
 })); m.repeat.set(5, 5); return m; };
 
 export default {
-  id: 'tellybox', area: 'console', place: 'under the console, among the spares', line: 'Not plugged in. It has never minded',
+  id: 'tellybox', line: 'Not plugged in. It has never minded',
   build() {
     const g = new THREE.Group();
     shade(g, W * 0.56, D * 0.62, 0.7);

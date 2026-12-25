@@ -208,8 +208,6 @@ const drawFace = (pen, w, h, skin, { look, lid, brow, round, wide, gone }) => {
 
 export default {
   id: 'atomiser',
-  area: 'pool',
-  place: 'on the ledge of the bath mosaic',
   line: 'Scent. Apply sparingly. Moisturise',
   build() {
     const g = new THREE.Group();

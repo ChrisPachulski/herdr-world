@@ -80,8 +80,6 @@ const strokes = [
 
 export default {
   id: 'signet',
-  area: 'wardrobe',
-  place: 'on the gallery floor, by a coat hem',
   line: 'Somebody will be back for this',
   build() {
     const g = new THREE.Group();

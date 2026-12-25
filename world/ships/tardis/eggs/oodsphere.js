@@ -107,8 +107,6 @@ const LADDER = [0, 2, 4, 7, 9, 12, 14, 16];         // what it sings as one come
 
 export default {
   id: 'oodsphere',
-  area: 'corridor',
-  place: 'on the floor, at the turn by the south rooms',
   line: 'A translator, between sentences',
   build() {
     const g = new THREE.Group();

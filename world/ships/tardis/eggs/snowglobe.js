@@ -26,8 +26,6 @@ function fish(material, long, deep, shark = false) {
 
 export default {
   id: 'snowglobe',
-  area: 'library',
-  place: 'on the reading table, by the lamp at its far end',
   line: 'A snow globe. Mind the fish',
   build() {
     const g = new THREE.Group();
@@ -126,8 +124,7 @@ export default {
         play.tick(t);
         if (!play.busy || state.hunt >= 0) { body.rotation.z = tip.tick(dt) * 0.2; body.rotation.x = roll.tick(dt) * 0.1; }
         const dark = ctx.hour >= 17.5 || ctx.hour < 7;
-        const day = new Date();
-        const christmas = day.getMonth() === 11 && day.getDate() >= 24 && day.getDate() <= 26;
+        const christmas = ctx.month === 12 && ctx.day >= 24 && ctx.day <= 26;
         state.light += (Math.max(state.want, dark ? 0.8 : 0.12) - state.light) * (1 - Math.exp(-dt * 2));
         const flick = 0.94 + 0.06 * Math.sin(t * 9) * Math.sin(t * 5.3);
         glazed.color.set('#FFC46A').multiplyScalar(0.1 + 1.1 * state.light * flick);

@@ -3,7 +3,7 @@
 // into it, and it rains in there; clicked again it tilts its head, the rain draws up into a small thundercloud with one flicker in it, and then the sun
 // comes out with a hand's breadth of rainbow; a third time it shakes itself dry like a dog, furls,
 // buttons itself and lies down. Every second time round the rain falls upward.
-import { THREE, mat, metals, lathe, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, tiled, scratch, hash, mix, ease, bump, back, out, bounce, clamp, bar, sheet, crew, lit, TAU, LOW } from './craft.js';
+import { THREE, mat, metals, lathe, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, tiled, scratch, hash, mix, ease, bump, back, out, bounce, clamp, bar, sheet, crew, lit, TAU, LOW, chance } from './craft.js';
 
 const RIBS = 8;
 const APEX = 0.842;                                 // where the ribs hang from, above the handle's end
@@ -56,8 +56,6 @@ function moving(n, cols, rows) {
 
 export default {
   id: 'umbrella',
-  area: 'corridor',
-  place: 'lying along the foot of the wall',
   line: 'An umbrella, with a question',
   build() {
     const g = new THREE.Group();
@@ -353,15 +351,15 @@ export default {
         // Rain: each drop falls from the cloth, rings on the floor and begins again.
         const rising = s.round % 2 === 1;
         const top = 0.38;
-        if (s.rain > 0 && t > patter.next) { patter.next = t + 0.05 + 0.09 * Math.random(); sounds.struck(1500 + 1700 * Math.random(), { of: 'glass', level: 0.006 * s.rain, len: 0.12 }); sounds.air(4200, { len: 0.05, level: 0.008 * s.rain }); }
+        if (s.rain > 0 && t > patter.next) { patter.next = t + 0.05 + 0.09 * chance(); sounds.struck(1500 + 1700 * chance(), { of: 'glass', level: 0.006 * s.rain, len: 0.12 }); sounds.air(4200, { len: 0.05, level: 0.008 * s.rain }); }
         for (let k = 0; k < DROPS; k += 1) {
           const f = fallen[k];
           f.p += d * (1.55 + 0.5 * hash(k * 13));
           if (f.p >= 1) {
             if (f.on) { Object.assign(splash[next], { age: 0, x: Math.sin(f.a) * f.r, z: Math.cos(f.a) * f.r * 0.45 - 0.5, y: rising ? -1 : 0.003 }); next = (next + 1) % RINGS; }
             f.p %= 1;
-            f.a = Math.random() * TAU;
-            f.r = Math.sqrt(Math.random()) * 0.32;
+            f.a = chance() * TAU;
+            f.r = Math.sqrt(chance()) * 0.32;
             f.on = hash(k * 17) < s.rain;
           }
           const x = Math.sin(f.a) * f.r;

@@ -153,8 +153,6 @@ function outside(pen, w, h, mode, t, name, missed) {
 
 export default {
   id: 'superphone',
-  area: 'console',
-  place: 'on the jump seat, left behind',
   line: 'Somebody left their phone. In 2005',
   build() {
     const g = new THREE.Group();

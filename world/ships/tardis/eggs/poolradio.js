@@ -175,7 +175,7 @@ function drawDial(pen, w, h) {
 }
 
 export default {
-  id: 'poolradio', area: 'pool', place: 'on the bench by the water, or the tiles beside it', line: 'A wireless. Try the dial, or a good thump',
+  id: 'poolradio', line: 'A wireless. Try the dial, or a good thump',
   build() {
     const g = new THREE.Group();
     shade(g, 0.118, 0.042, 0.72);

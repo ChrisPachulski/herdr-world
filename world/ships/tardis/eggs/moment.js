@@ -53,8 +53,6 @@ function many(from, parent, n) {
 
 export default {
   id: 'moment',
-  area: 'library',
-  place: 'on the floor of the round room at the end of the further aisle, at the foot of the lectern',
   line: 'It could end everything. It would rather not',
   build() {
     const g = new THREE.Group();

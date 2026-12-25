@@ -2,7 +2,7 @@
 // moves while it is looked at. Look away and it has changed its mind: it hides its eyes, peeps, hushes,
 // offers a jelly baby, sulks. First click: a knock, and a little dust. Second: something knocks back from
 // inside. Third: the light goes for a sixth of a second, and it stands nearer, very nearly smiling.
-import { THREE, clamp, mix, ease, mat, bar, crew, sheet, group, shade, halo, motes, clockwork, sounds, canvasTex, tiled, reliefOf, cloud, disc, hash, TAU, LOW } from './craft.js';
+import { THREE, clamp, mix, ease, mat, bar, crew, sheet, group, shade, halo, motes, clockwork, sounds, canvasTex, tiled, reliefOf, cloud, disc, hash, TAU, LOW, chance } from './craft.js';
 
 const NECK = 0.1935;                                 // where the head turns
 const [UPPER, FORE] = [0.037, 0.032];
@@ -239,7 +239,7 @@ const DEAF = { head: [0.24, 0, 0.05], arms: [ears(1), ears(-1)] };
 const LINES = ['It did not move', 'It is not peeping', 'You blinked', 'It moved. It brought a sweet', 'It is not speaking to you', 'Your turn to hide'];
 
 export default {
-  id: 'angel', area: 'hall', place: 'in the corridor, near the wall, or it was', line: 'A garden angel. A shy one',
+  id: 'angel', line: 'A garden angel. A shy one',
   build() {
     const g = new THREE.Group();
     const play = clockwork();
@@ -357,8 +357,8 @@ export default {
     const puff = (x, y, z, n) => {
       for (const p of grains) if (n > 0 && p.life <= 0) {
         n -= 1;
-        const [a, b] = [Math.random() * TAU, Math.random()];
-        Object.assign(p, { x, y, z, u: Math.cos(a) * 0.03 * b, v: 0.012 + 0.03 * Math.random(), w: Math.sin(a) * 0.03 * b + 0.018, life: 0.7 + 0.6 * Math.random() });
+        const [a, b] = [chance() * TAU, chance()];
+        Object.assign(p, { x, y, z, u: Math.cos(a) * 0.03 * b, v: 0.012 + 0.03 * chance(), w: Math.sin(a) * 0.03 * b + 0.018, life: 0.7 + 0.6 * chance() });
       }
     };
     const grit = (level = 1) => { sounds.air(1900, { to: 700, len: 0.13, level: 0.035 * level, q: 0.9 }); sounds.air(3600, { at: 0.05, to: 2200, len: 0.07, level: 0.02 * level, q: 2 }); sounds.thud(0.11, 0.035 * level, 150); };

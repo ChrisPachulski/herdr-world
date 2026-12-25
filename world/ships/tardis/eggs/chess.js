@@ -148,8 +148,6 @@ const turnTo = (a, b, p) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * p
 
 export default {
   id: 'chess',
-  area: 'library',
-  place: 'on the floor rug by the third armchair, on its own low box',
   line: 'Your move. Somebody is waiting',
   build() {
     const g = new THREE.Group();

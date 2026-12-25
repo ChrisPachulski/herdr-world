@@ -86,7 +86,7 @@ const RINGS = [
 ];
 
 export default {
-  id: 'isolus', area: 'bedroom', place: 'on the round table by the bed', line: 'Far from home. Rather likes company',
+  id: 'isolus', line: 'Far from home. Rather likes company',
   build() {
     const root = new THREE.Group();
     const under = shade(root, 0.02, 0.02, 0.6);

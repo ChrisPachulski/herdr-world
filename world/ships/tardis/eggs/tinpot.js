@@ -81,8 +81,6 @@ const lean = (y) => Math.atan2(girth(y - 0.003) - girth(y + 0.003), 0.006);
 
 export default {
   id: 'tinpot',
-  area: 'bedroom',
-  place: 'on the writing desk, a pencil lying in its way',
   line: 'Tin. Clockwork. Delusions of grandeur',
   build() {
     const g = new THREE.Group();

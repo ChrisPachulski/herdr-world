@@ -55,8 +55,6 @@ function plate(k) {
 
 export default {
   id: 'hypercube',
-  area: 'console',
-  place: 'on the iron gallery over the doors',
   line: 'A letter, folded in more ways than three',
   build() {
     const g = new THREE.Group();

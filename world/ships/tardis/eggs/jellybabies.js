@@ -193,8 +193,6 @@ function printed(pen, w, h) {
 
 export default {
   id: 'jellybabies',
-  area: 'console',
-  place: 'on the platform, by the foot of the seat',
   line: 'Jelly babies. Do have one',
   build() {
     const g = new THREE.Group();

@@ -127,7 +127,7 @@ function told(f, own) {
   const { drive } = f;
   ctx.t = own.free ? f.t : ticking(f.t);
   ctx.dt = f.dt;
-  ctx.eye = f.eye;
+  ctx.eye.copy(f.eye).divideScalar(own.grow);
   ctx.phase = drive.phase ?? 'docked';
   ctx.orbit = drive.phase === 'orbit' || drive.outside === 'orbit';
   ctx.sessions = drive.sessions ?? [];
@@ -135,6 +135,8 @@ function told(f, own) {
   ctx.cloister = !!drive.cloister;
   ctx.sonic = f.sonic?.id ?? null;
   ctx.hour = f.hour;
+  ctx.month = drive.month ?? null;                  // 1 to 12, and the day of it, where the cabin says (world/cabin.js, by the hour)
+  ctx.day = drive.day ?? null;
   ctx.k = f.k;
   if (drive.view) {
     drive.view.getWorldDirection(ctx.facing);
@@ -172,9 +174,10 @@ export function lay(spec) {
     },
     make(f) {
       const made = spec.build();
-      const o = { made, group: made.group, copies: new Map(), turn: new THREE.Quaternion(), free: spec.id === 'keytotime', station: at.stations ? Math.max(0, at.stations.indexOf(start)) : 0, said: null, until: 0 };
+      made.group.scale.setScalar(at.grow ?? 1);
+      const o = { made, group: made.group, copies: new Map(), turn: new THREE.Quaternion(), free: spec.id === 'keytotime', station: at.stations ? Math.max(0, at.stations.indexOf(start)) : 0, said: null, until: 0, grow: at.grow ?? 1 };
       o.ctx = {
-        near: true, buzz: 0, found: f.all.known, facing: new THREE.Vector3(0, 0, -1), others: {},
+        near: true, buzz: 0, eye: new THREE.Vector3(), found: f.all.known, facing: new THREE.Vector3(0, 0, -1), others: {},
         say(words, seconds = 6) { o.said = words; o.until = f.t + seconds; },
         tell(name, value) {
           if (name === 'still') { ticking(f.t); clock.still = f.t; }

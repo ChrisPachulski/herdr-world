@@ -80,8 +80,6 @@ function strap(path, wide, thick, rows, ends = 0) {
 
 export default {
   id: 'strapjump',
-  area: 'corridor',
-  place: 'on the floor of the west corridor, dropped in a hurry',
   line: 'A wrist strap. It gets about',
   build() {
     const g = new THREE.Group();

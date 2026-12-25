@@ -58,7 +58,7 @@ function drawLabel(pen, w, h) {
 }
 
 export default {
-  id: 'fez', area: 'wardrobe', place: 'on the trunks of the parlour', line: 'A fez. It is sure that it suits you',
+  id: 'fez', line: 'A fez. It is sure that it suits you',
   build() {
     const play = clockwork();
     const g = new THREE.Group();

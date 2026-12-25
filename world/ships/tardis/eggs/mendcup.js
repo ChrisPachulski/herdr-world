@@ -99,8 +99,6 @@ function border(pen, y, w, tall, n) {
 
 export default {
   id: 'mendcup',
-  area: 'library',
-  place: 'on the floor of the hearth side, by the foot of a chair',
   line: 'A broken cup. Someone is on to it',
   build() {
     const g = new THREE.Group();

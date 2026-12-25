@@ -58,8 +58,6 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export default {
   id: 'cybermat',
-  area: 'console',
-  place: 'under the console, half beneath the workbench',
   line: 'A cybermat. House-trained, mostly',
   build() {
     const g = new THREE.Group();

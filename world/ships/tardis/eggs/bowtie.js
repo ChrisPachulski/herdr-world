@@ -133,8 +133,6 @@ const PATTERNS = [
 
 export default {
   id: 'bowtie',
-  area: 'wardrobe',
-  place: 'on the edge of the chaise\'s side trunk',
   line: 'A bow tie. It has been told it is cool',
   build() {
     const g = new THREE.Group();
