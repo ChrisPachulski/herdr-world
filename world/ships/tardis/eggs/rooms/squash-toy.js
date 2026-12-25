@@ -1,4 +1,4 @@
-// Table squash: a cigar box in the club room that opens out into a tin court with two tin players in it. Wound and
+// Table squash: a cigar box on the stringer's desk that opens out into a tin court with two tin players in it. Wound and
 // served, they play. The one in the long scarf always wins, the marker's drum turns over the score, and at nine
 // they shake hands. A sonic on the ball gives them three of it, and they manage.
 import { THREE, TAU, hash, clamp, lerp, smooth, brass, steel, wood, enamel, group, words, rope, turned, slab, join, screw, windingKey, canvasTex, FACE, SERIF } from './bits.js';
@@ -43,7 +43,7 @@ export default {
   id: 'squash-toy',
   name: 'Table squash, with players',
   room: 'squash',
-  place: { at: [-2.72, -3.75, 8.47], turn: 0.12 },
+  place: { at: [3.36, -3.95, 8.72], turn: 0.12 },
   line: (f) => f.state.says ?? 'A cigar box. Something in it rattles, and complains',
   hold: { face: [0.78, 0, 0], size: 0.225, at: [0, 0.028, -0.004] },
   parts: {

@@ -12,7 +12,7 @@ export default {
   id: 'green-seedling',
   name: 'A seedling that sings when it is ready',
   room: 'greenhouse',
-  place: { at: [4.44, -3.6, 11.3], turn: -1.35 },
+  place: { at: [4.41, -3.6, 11.51], turn: -1.35 },
   line: (f) => f.state.says ?? SAYS[0],
   hold: { face: [0.2, 0, 0], size: 0.205, at: [0.012, 0.085, 0] },
   parts: { can: 'The watering can', plant: (f) => (f.state.age >= 3 ? 'Take a bow' : 'Tickle it') },

@@ -1,4 +1,4 @@
-// The club's cup, silver, two-handled, a hand high, on the stringer's table. Rubbed with a sleeve it comes up bright and the
+// The club's cup, silver, two-handled, a hand high, on the corner of the stringer's desk. Rubbed with a sleeve it comes up bright and the
 // winner's name with it. It is always the same winner; the runners-up are the interesting part. The lid lifts:
 // somebody has been keeping tea in it, and it is still hot. A third rub and it remembers the applause.
 import { THREE, TAU, hash, clamp, lerp, silver, wood, group, words, round, rope, turned, folded, slab, join, heightTex, canvasTex, own, SERIF } from './bits.js';
@@ -9,7 +9,7 @@ export default {
   id: 'squash-cup',
   name: 'A cup with one name on it',
   room: 'squash',
-  place: { at: [-1.07, -3.7, 8.44], turn: -0.25, upright: true },
+  place: { at: [3.2, -3.85, 9.44], turn: -0.25, upright: true },
   line: (f) => f.state.says ?? 'The club cup. It wants a rub',
   hold: { face: [0.16, 0, 0], size: 0.165 },
   parts: { cup: (f) => (f.state.rub ? 'Rub it again' : 'Tarnished. Use your sleeve'), lid: (f) => (f.state.off ? 'The lid' : 'The lid. It is warm') },
