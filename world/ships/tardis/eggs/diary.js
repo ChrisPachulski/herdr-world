@@ -85,7 +85,7 @@ export default {
       pen.arc(w * 0.62, h * 0.7, 120, 0.4, 5.6);
       pen.stroke();
     });
-    const leather = f.finish({ map: blue, rough: 0.46, worn: 0.8, dirt: '#0A1630', height: cut, deep: 0.0011, side: THREE.DoubleSide });
+    const leather = f.finish({ map: blue, rough: 0.42, coat: 0.4, worn: 0.7, dirt: '#0A1630', height: cut, deep: 0.0019, side: THREE.DoubleSide });
     o.fade = 1;
     o.b = book(f, { w: W, h: H, thick: THICK, face: leather, pages: ENTRIES.length * 2, size: [560, 800], ink: '#EFE6D0', page: (i, pen, w, h) => {
       const entry = ENTRIES[Math.floor(i / 2)];
@@ -105,11 +105,11 @@ export default {
     f.part('right', o.b.right);
     f.part('left', o.b.left);
     // Brass at its corners, and a ribbon that has marked the same page for years.
-    const brass = f.finish({ ink: '#C8A050', rough: 0.3, metal: 1, worn: 0.8 });
+    const brass = f.finish({ ink: '#E2BC6A', rough: 0.2, metal: 1, worn: 0.4, dirt: '#4A2E10' });
     const corner = (x, z, turn) => {
       const s = new THREE.Shape();
       s.moveTo(0, 0).lineTo(16, 0).quadraticCurveTo(7, 7, 0, 16).closePath();
-      return [new THREE.ExtrudeGeometry(s, { depth: 0.5, bevelEnabled: true, bevelSize: 0.3, bevelThickness: 0.3, bevelSegments: 2 }).scale(MM, MM, MM).rotateX(-Math.PI / 2), [x, 0, z], [0, turn, 0]];
+      return [new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: true, bevelSize: 1.3, bevelOffset: -1.3, bevelThickness: 0.9, bevelSegments: 5 }).scale(MM, MM, MM).rotateX(-Math.PI / 2), [x, 0, z], [0, turn, 0]];
     };
     f.put(join([corner(W - 0.4 * MM, H / 2 - 0.4 * MM, Math.PI / 2), corner(W - 0.4 * MM, -H / 2 + 0.4 * MM, Math.PI)]), brass, [0, o.b.T / 2 - 0.2 * MM, 0], [0, 0, 0], o.b.cover);
     const path = new THREE.CatmullRomCurve3([[-W / 2 + 0.02, 0.006, H / 2 - 0.02], [-W / 2 + 0.023, 0.006, H / 2 + 0.002], [-W / 2 + 0.028, 0.0026, H / 2 + 0.012], [-W / 2 + 0.036, 0.0016, H / 2 + 0.034]].map((p) => new THREE.Vector3(...p)));

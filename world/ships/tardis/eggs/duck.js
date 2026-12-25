@@ -57,7 +57,7 @@ export default {
     o.soft = new THREE.Group();
     f.body.add(o.soft);
     const small = (g) => g.scale(MM, MM, MM);
-    f.put(small(moulded(inside, [-44, -3, -70], [44, 112, 50], 52)), vinyl, [0, 0, 0], [0, 0, 0], o.soft);
+    f.put(small(moulded(inside, [-44, -3, -70], [44, 112, 50], 42)), vinyl, [0, 0, 0], [0, 0, 0], o.soft);
     f.put(small(moulded(beak, [-18, 62, 28], [18, 82, 64], 24)), orange, [0, 0, 0], [0, 0, 0], o.soft);
     for (const side of [-1, 1]) {
       f.put(new THREE.SphereGeometry(4.6 * MM, 18, 12).scale(0.72, 1.15, 0.42), black, [side * 13.0 * MM, 83 * MM, 40.3 * MM], [0, side * 0.42, 0], o.soft);
