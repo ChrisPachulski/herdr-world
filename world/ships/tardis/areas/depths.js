@@ -295,7 +295,7 @@ function basin(pile, m, parts) {
   const low = LEVEL - BAND;
   const per = (a, b) => [a / TILE, b / TILE];
   // Its floor, finer where it bends.
-  pile.put(m.tile, sheet(96, 20, (u, v) => [X0 + (X1 - X0) * u, bathY(X0 + (X1 - X0) * u), Z0 + (Z1 - Z0) * v], (u, v) => per((X1 - X0) * u * 1.06, (Z1 - Z0) * v), upward), [0, 0, 0]);
+  pile.put(m.tile, sheet(80, 16, (u, v) => [X0 + (X1 - X0) * u, bathY(X0 + (X1 - X0) * u), Z0 + (Z1 - Z0) * v], (u, v) => per((X1 - X0) * u * 1.06, (Z1 - Z0) * v), upward), [0, 0, 0]);
   // Its sides, from the floor to the band, and the band up to the deck.
   const side = (length, place, floor, nu, nv) => {
     pile.put(m.tile, sheet(nu, nv, (u, v) => { const [x, z] = place(u); const f = floor(x, z); return [x, f + (low - f) * v, z]; }, (u, v) => { const [x, z] = place(u); const f = floor(x, z); return per(length * u, f + (low - f) * v); }, inward), [0, 0, 0]);
@@ -347,9 +347,9 @@ function grotto(pile, m, parts) {
   pile.put(m.tile, sheet(4, 12, (u, v) => { const z = CZ - GROTTO.half + 2 * GROTTO.half * v; return [X1 - 0.03 + (intoRoom(z) + 0.06 - X1) * u, BATH.deep - 0.001, z]; }, (u, v) => [u * 2, (v * 2.2) / TILE], upward), [0, 0, 0]);
   // A gold moulding round the arch, in the well, and a keystone with the sea-shell the ship seems fond of.
   const line = new THREE.CatmullRomCurve3(profile.map(([dz, y]) => new THREE.Vector3(X1 - 0.02, y, CZ + dz * 1.06)), false, 'catmullrom', 0.05);
-  pile.put(m.brass, new THREE.TubeGeometry(line, 64, 0.05, 10, false), [0, 0, 0]);
+  pile.put(m.brass, new THREE.TubeGeometry(line, 52, 0.05, 10, false), [0, 0, 0]);
   const over = new THREE.CatmullRomCurve3(profile.map(([dz, y]) => new THREE.Vector3(X1 - 0.012, y + (y > BATH.deep + GROTTO.spring ? 0.10 : 0), CZ + dz * 1.17)), false, 'catmullrom', 0.05);
-  pile.put(m.brass, new THREE.TubeGeometry(over, 64, 0.018, 8, false), [0, 0, 0]);
+  pile.put(m.brass, new THREE.TubeGeometry(over, 52, 0.018, 6, false), [0, 0, 0]);
   for (let k = -3; k <= 3; k += 1) pile.put(m.shell, new THREE.SphereGeometry(0.16, 12, 8).scale(0.4, 1, 0.24), [X1 - 0.05, BATH.deep + CROWN + 0.12 + 0.05 * Math.cos(k * 0.5), CZ + Math.sin(k * 0.36) * 0.13], [k * 0.36, 0, 0]);
   // The round room: its floor, its wall with the arch cut in it, the bench round it, and its ceiling.
   const [cx, cz] = GROTTO.at;
@@ -369,13 +369,13 @@ function grotto(pile, m, parts) {
   }, (u, v) => [0.5 + Math.sin(u * TAU) * v * 0.5, 0.5 + Math.cos(u * TAU) * v * 0.5], (p) => [cx - p[0], -1, cz - p[2]]), m.sky);
   dome.name = 'tardis-pool-sky';
   parts.group.add(dome);
-  pile.put(m.brass, new THREE.TorusGeometry(GROTTO.r - 0.03, 0.045, 8, 72).rotateX(Math.PI / 2), [cx, BATH.deep + GROTTO.wall, cz]);
+  pile.put(m.brass, new THREE.TorusGeometry(GROTTO.r - 0.03, 0.045, 8, 60).rotateX(Math.PI / 2), [cx, BATH.deep + GROTTO.wall, cz]);
   // The bench, open at the arch.
   const seat = [[2.4, 0.46], [2.02, 0.455], [1.99, 0.43], [2.0, 0.38], [2.06, 0.34], [2.03, 0.05], [2.06, 0]].map(([r, y]) => new THREE.Vector2(r, y));
   const bench = new THREE.LatheGeometry(seat, 72, -Math.PI / 2 + gate + 0.12, TAU - 2 * gate - 0.24);
   for (let i = 0, uv = bench.attributes.uv; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * 22, uv.getY(i) * 1.6);   // in the same small glass as the floor
   pile.put(m.tile, bench, [cx, BATH.deep, cz]);
-  pile.put(m.brass, new THREE.TorusGeometry(1.995, 0.012, 8, 96, TAU - 2 * gate - 0.24).rotateX(Math.PI / 2).rotateY(Math.PI - gate - 0.12), [cx, BATH.deep + 0.43, cz]);
+  pile.put(m.brass, new THREE.TorusGeometry(1.995, 0.012, 6, 72, TAU - 2 * gate - 0.24).rotateX(Math.PI / 2).rotateY(Math.PI - gate - 0.12), [cx, BATH.deep + 0.43, cz]);
   for (const s of [-1, 1]) {
     const a = -Math.PI / 2 + s * (gate + 0.12);
     const end = new THREE.Shape([[2.42, 0], ...seat.slice().reverse().map((p) => [p.x, p.y]), [2.42, 0.46]].map(([r, y]) => new THREE.Vector2(r, y)));
@@ -416,7 +416,7 @@ function ways(pile, m) {
       const arch = [[px, LEVEL, Z1 + 0.42], [px, LEVEL + 0.5, Z1 + 0.42]];
       for (let k = 1; k < 8; k += 1) arch.push([px, LEVEL + 0.58 + Math.sin((k / 8) * Math.PI) * 0.3, Z1 + 0.13 + Math.cos((k / 8) * Math.PI) * 0.29]);
       arch.push([px, LEVEL + 0.5, Z1 - 0.16], [px, LEVEL - 0.1, Z1 - 0.16], [px, SURFACE - 0.5, Z1 - 0.16], [px, bottom, Z1 - 0.16]);
-      pile.put(m.rail, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arch.map((p) => new THREE.Vector3(...p)), false, 'centripetal'), 56, 0.027, 12, false), [0, 0, 0]);
+      pile.put(m.rail, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arch.map((p) => new THREE.Vector3(...p)), false, 'centripetal'), 46, 0.027, 10, false), [0, 0, 0]);
       pile.put(m.rail, new THREE.CylinderGeometry(0.05, 0.055, 0.02, 20), [px, LEVEL + 0.01, Z1 + 0.42]);
       pile.put(m.rail, new THREE.SphereGeometry(0.034, 12, 8), [px, bottom, Z1 - 0.16]);
     }
@@ -545,12 +545,12 @@ function treasures(group, m) {
   helm.rotation.y = at + Math.PI + 0.35;
   group.add(helm);
   const brass = heap(helm);
-  brass.put(m.copper, new THREE.SphereGeometry(0.142, 48, 32), [0, 0.235, 0]);
+  brass.put(m.copper, new THREE.SphereGeometry(0.142, 48, 32), [0, 0.188, 0]);
   brass.put(m.brass, new THREE.LatheGeometry([[0.205, 0], [0.21, 0.012], [0.19, 0.035], [0.155, 0.06], [0.125, 0.085], [0.128, 0.115], [0.118, 0.12]].map(([r, y]) => new THREE.Vector2(r, y)), 48), [0, 0, 0]);
   for (let k = 0; k < 12; k += 1) brass.put(m.brass, new THREE.SphereGeometry(0.0095, 10, 6), [Math.cos((k / 12) * TAU) * 0.186, 0.042, Math.sin((k / 12) * TAU) * 0.186]);
   for (const [turn, tip, r] of [[0, 0, 0.062], [Math.PI / 2, 0, 0.05], [-Math.PI / 2, 0, 0.05], [0, -0.95, 0.044]]) {
     const way = new THREE.Euler(tip, turn, 0, 'YXZ');
-    const put = (geometry, material, out) => brass.put(material, geometry.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(way)), new THREE.Vector3(0, 0, out).applyEuler(way).add(new THREE.Vector3(0, 0.235, 0)).toArray());
+    const put = (geometry, material, out) => brass.put(material, geometry.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(way)), new THREE.Vector3(0, 0, out).applyEuler(way).add(new THREE.Vector3(0, 0.188, 0)).toArray());
     put(new THREE.CylinderGeometry(r, r * 1.08, 0.045, 32, 1, true).rotateX(Math.PI / 2), m.brass, 0.138);
     put(new THREE.TorusGeometry(r, 0.008, 10, 36), m.brass, 0.16);
     put(new THREE.CircleGeometry(r, 28), m.pane, 0.146);
@@ -571,7 +571,7 @@ function treasures(group, m) {
     const [a, r] = [rand() * TAU, 0.06 + 0.42 * rand()];
     const size = 0.011 + 0.008 * rand();
     const lies = [(rand() - 0.5) * 0.3, rand() * TAU, (rand() - 0.5) * 0.3];
-    const coin = k % 5 === 0 ? new THREE.TorusGeometry(size, size * 0.3, 8, 24).rotateX(Math.PI / 2).scale(1, 0.5, 1) : new THREE.CylinderGeometry(size, size, 0.0025, k % 4 === 1 ? 8 : 24);
+    const coin = k % 5 === 0 ? new THREE.TorusGeometry(size, size * 0.3, 6, 16).rotateX(Math.PI / 2).scale(1, 0.5, 1) : new THREE.CylinderGeometry(size, size, 0.0025, k % 4 === 1 ? 8 : 16);
     coins.put([m.gold, m.silver, m.brass][k % 3], coin, [Math.cos(a) * r, 0.002 + 0.004 * rand(), Math.sin(a) * r], lies);
   }
   coins.done();

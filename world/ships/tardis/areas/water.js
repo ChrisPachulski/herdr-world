@@ -39,7 +39,7 @@ const ETA = 1.33;
 export function createWater({ rect, level, plain, lamps, bed, hall, chamber }) {
   const wide = rect.x1 - rect.x0;
   const deep = rect.z1 - rect.z0;
-  const size = plain ? { sim: [128, 104], surf: [256, 208], net: 256, mesh: [120, 96], rays: 7, face: [90, 72], cube: 256, sunk: 0.75, steps: 60 } : { sim: [320, 256], surf: [640, 512], net: 768, mesh: [240, 192], rays: 30, face: [144, 116], cube: 512, sunk: 1, steps: 120 };
+  const size = plain ? { sim: [128, 104], surf: [256, 208], net: 256, mesh: [120, 96], rays: 7, face: [90, 72], cube: 256, sunk: 0.75, steps: 60 } : { sim: [320, 256], surf: [640, 512], net: 768, mesh: [184, 148], rays: 30, face: [144, 116], cube: 512, sunk: 1, steps: 120 };
   const target = (w, h, more = {}) => new THREE.WebGLRenderTarget(w, h, { type: HALF, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...more });
   let state = [target(...size.sim), target(...size.sim)];
   const surf = target(...size.surf);
@@ -774,6 +774,9 @@ void main() {
   let owed = 0;                                     // seconds of waves still to be run
   let fresh = false;
   let odd = 0;
+  let gathered = false;                                 // whether the light has been gathered at all
+  let since = 0;                                    // seconds since it last was
+  let passed = 0;                                   // and since the last frame's work
   let takeHall = 0;                                 // seconds until the hall is taken again, from a list of times
   const takes = [0, 1.5, 4, 9, 20];
   let lit = false;
@@ -814,11 +817,17 @@ void main() {
     }
     if (owed > step) owed = 0;
     shared.tState.value = state[0].texture;
-    if (full) {
+    // The sheet of light is gathered no more than sixty times a second, however fast the picture is drawn;
+    // at the lowest level, thirty.
+    if (n || !gathered) {
       laying.uniforms.tWas.value = state[0].texture;
       paint(laying, surf);
     }
-    if (full && (!plain || odd % 2)) {
+    since += passed;
+    passed = 0;
+    if (!gathered || (n && since > (plain ? 0.03 : 0.0145))) {
+      gathered = true;
+      since = 0;
       renderer.setRenderTarget(net);
       renderer.render(lightScene, square);
     }
@@ -911,6 +920,7 @@ void main() {
       waves.uniforms.uT.value = t;
       waves.uniforms.uStir.value = stir;
       owed = Math.min(0.2, owed + dt);
+      passed += dt;
       takeHall += dt;
       waves.uniforms.uBody.value[0].set(...(body ?? [0, 0, 0, 0]));
       waves.uniforms.uBody.value[1].set(...(second ?? [0, 0, 0, 0]));
