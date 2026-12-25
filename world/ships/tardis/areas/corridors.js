@@ -36,7 +36,7 @@ const PLANE = DOOR_PLANE;                             // how far out a door's fa
 // rest is grown in the same proportion, and the ceiling stands high enough over a side door's face.
 const WAIST = [2.05, 1.1];                            // the waist: how far out from the middle, how high
 const ROOF = [1.35, 3.05];                            // a ceiling corner
-// Where a side door's face meets the upper wall, and the walls round from the left foot, split there.
+// Where a side door's face meets the upper wall; and the whole section round from the left foot.
 const LINTEL = WAIST[1] + ((WAIST[0] - PLANE) / (WAIST[0] - ROOF[0])) * (ROOF[1] - WAIST[1]);
 const HEX = [[-FLOOR, 0], [-WAIST[0], WAIST[1]], [-ROOF[0], ROOF[1]], [ROOF[0], ROOF[1]], [WAIST[0], WAIST[1]], [FLOOR, 0]];
 const END = { half: R + 0.25, tall: A + R + 0.3 };    // a flat face across a corridor's end or a crossing's mouth: past the walls, over the ceiling
@@ -48,7 +48,7 @@ const PAVED = 4;                                      // metres the picture of w
 ///////////////
 
 // Where the corridors' light changes: [x, z, colour, reach in metres, strength], then the colour and
-// strength it has at the lowest graphics level, whose painted boards take it whole, where they differ. Every wall,
+// strength it has at the lowest graphics level, where they differ. Every wall,
 // floor and lamp glass takes its glow from the sum of these where it stands. FIRST is given in
 // the corridors' first layout and stands where plan.js's `laid` puts it.
 const FIRST = [
@@ -570,14 +570,14 @@ function tube(at, points, o = {}) {
   const before = { '-1': '', 1: '' };
   let cells = 0;
   line.forEach((st, i) => {
-    const flat = (d) => lay(st, d, [0, UP], 1, [-1, 0], [0, 1]);
+    const flat = (d, long = 1) => lay(st, d, [0, UP], long, [-1, 0], [0, 1]);
     const roofed = (d) => lay(st, d, [0, ROOF[1]], 1, [1, 0], [0, -1]);
     const rib = (d, wide = 1, turn = 0) => {
       const lit = litAt(st.on(d, 0, 0), st);
       at.lay.put('frame', across(st, d, 1, wide, turn), lit);
       if (o.floor === false) return;
       const e = across(st, d, 1, wide, turn).elements;
-      at.lay.put('sill', new THREE.Matrix4().makeBasis(new THREE.Vector3(-e[8], 0, -e[10]), new THREE.Vector3(-e[0], 0, -e[2]), new THREE.Vector3(0, 1, 0)).setPosition(e[12], e[13] + UP, e[14]), lit);
+      at.lay.put('sill', new THREE.Matrix4().makeBasis(new THREE.Vector3(-e[8], 0, -e[10]), new THREE.Vector3(-e[0], 0, -e[2]), new THREE.Vector3(0, 1, 0)).setPosition(e[12], e[13] + UP, e[14]).scale(new THREE.Vector3(1.05, 1, 1)), lit);   // lapping the plates either side
     };
     for (const d of st.ribs) rib(d);
     if (i < line.length - 1) rib(st.long, 1 / Math.cos(st.turn[1]) + (Math.abs(st.turn[1]) > 0.3 ? 0.012 : 0), st.turn[1]);
@@ -605,7 +605,14 @@ function tube(at, points, o = {}) {
       }
       const lamped = cell.lamp ? { ...lit, a: cell.lamp, b: lit.a === cell.lamp ? lit.b : lit.a } : lit;
       at.lay.put(size === WIDE ? (cell.lamp ? 'roofLamp' : hashed(own * 2.7) < 0.6 ? 'roofTray' : 'roofVent') : cell.lamp ? 'slimLamp' : 'slimRoof', roofed(d), lamped);
-      if (o.floor !== false) at.lay.put(size === WIDE ? (cell.lamp || cell.door ? 'deck' : ['deckOpen', 'deck', 'deckSeal'][Math.floor(hashed(own * 4.1) * 3)]) : cell.lamp || hashed(own * 4.1) < 0.6 ? 'deckSlim' : 'deckOpenSlim', flat(d), lit);
+      // The deck is drawn out whole to the stretch's length, not slid as the walls are, so it is under every step
+      // as it is made; the ring let into it only where that leaves it round.
+      if (o.floor !== false) {
+        const long = ((wide - FRAME.deep) / 2 + 0.004) / size.half;
+        const plates = hashed(own * 4.1);
+        const kind = size === SLIM ? (cell.lamp || plates < 0.6 ? 'deckSlim' : 'deckOpenSlim') : cell.lamp || cell.door ? 'deck' : plates < 0.34 ? 'deckOpen' : plates > 0.66 && Math.abs(long - 1) < 0.08 ? 'deckSeal' : 'deck';
+        at.lay.put(kind, flat(d, long), { ...lit, fit: 0 });
+      }
       // The waist and the ceiling's corners, where one wall's panels meet the next.
       const c = cast();
       const half = wide / 2 - FRAME.deep / 2 + 0.04;
@@ -684,10 +691,10 @@ function moulded(at, st, d0, d1, turn, lit, floored, wall, low, high) {
   }
   if (!floored) return;
   const g = cast();
-  for (const [s0, s1] of [[-1.7, -1.0], [-0.992, 0.992], [1.0, 1.7]]) {
+  // Three plates abreast, and the bottom of the seams between them.
+  for (const [s0, s1, y] of [[-1.7, -1.0, UP], [-0.992, 0.992, UP], [1.0, 1.7, UP], [-1.003, -0.989, UP - 0.012], [0.989, 1.003, UP - 0.012]]) {
     const [[a0, a1], [b0, b1]] = [ends(s0), ends(s1)];
-    const y = UP;
-    g.quad([a0, y, s0], [b0, y, s1], [Math.max(b0, b1), y, s1], [Math.max(a0, a1), y, s0], M.tread, 0.95);
+    g.quad([a0, y, s0], [b0, y, s1], [Math.max(b0, b1), y, s1], [Math.max(a0, a1), y, s0], y < UP ? M.deep : M.tread, y < UP ? 0.15 : 0.95);
   }
   at.lay.add(g.done(false), m, lit, 'deck');
 }
