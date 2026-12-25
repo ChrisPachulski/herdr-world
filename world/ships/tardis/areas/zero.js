@@ -9,16 +9,20 @@
 // owner comes to them. Its shapes and skins are drawn in props/bedroom-kit.js; the light its lamps lay
 // on the wall, the dome and the floor is painted from where the lamps stand, and the floor's polish
 // mirrors the roundels where they hang.
+import { glade } from './under-spares.js';
 import { THREE, std, basic, canvasTex, glow } from '../../../../storyboard/rig.js';
 import { wear, cheaperLamps, occlude, palette, surroundings } from '../../../../storyboard/shipkit.js';
 import { LOW } from './glowing.js';
 import { TAU, heap, gallifreyan } from '../kit.js';
 import { LEVEL, ZERO, AREAS, BEDROOM, tollAt, ARCH } from '../plan.js';
 import { outline, standing } from './corridors.js';
+import { stock } from '../books.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
+import { heavenly } from './closets/starry.js';
+import { clock } from './closets/orbits.js';
 import {
-  hash, sheet, turned, bead, block, moulding, bar, plump, crew, curtain, cover, thrown, fringe, trailing, book, SPINES,
-  dataTex, skinned, drawPlaster, drawBronze, drawWalnut, drawDrape, drawQuilt, drawThrow, drawLinen, drawBrocade, drawHide, drawSpines, drawChina, drawPlaid, drawRope, lampedRoom,
+  hash, sheet, turned, bead, block, moulding, bar, plump, crew, curtain, cover, thrown, fringe, trailing,
+  dataTex, skinned, drawPlaster, drawBronze, drawWalnut, drawDrape, drawQuilt, drawThrow, drawLinen, drawBrocade, drawHide, drawChina, drawPlaid, drawRope, lampedRoom,
 } from '../props/bedroom-kit.js';
 
 const [CX, CZ] = ZERO.at;
@@ -523,33 +527,13 @@ function sheen(room) {
 // Shell
 ///////////////
 
-// The night outside the round window: a nebula of blue and violet, lit from within, and stars.
-function night() {
-  return canvasTex(LOW ? 256 : 768, LOW ? 256 : 768, (pen, w) => {
-    pen.fillStyle = '#050614';
-    pen.fillRect(0, 0, w, w);
-    pen.globalCompositeOperation = 'lighter';
-    for (let k = 0; k < 150; k += 1) {
-      const t = hash(k * 1.7);
-      const [x, y] = [0.5 + 0.42 * (t * 2 - 1) + 0.13 * (hash(k * 2.9) - 0.5), 0.52 - 0.3 * (t * 2 - 1) + 0.42 * (hash(k * 4.3) - 0.5)];
-      const ink = t > 0.62 ? '150,60,200' : t > 0.45 ? '90,70,210' : '26,96,190';
-      blot(pen, x * w, y * w, (0.05 + 0.16 * hash(k * 5.1)) * w, (0.04 + 0.12 * hash(k * 6.7)) * w, ink, 0.1 + 0.12 * hash(k * 8.9));
-    }
-    blot(pen, 0.66 * w, 0.36 * w, 0.16 * w, 0.13 * w, '255,150,220', 0.55);
-    blot(pen, 0.36 * w, 0.62 * w, 0.2 * w, 0.16 * w, '70,170,255', 0.4);
-    blot(pen, 0.72 * w, 0.5 * w, 0.1 * w, 0.06 * w, '255,120,120', 0.35);
-    pen.globalCompositeOperation = 'source-over';
-    // Dust across it.
-    for (let k = 0; k < 40; k += 1) blot(pen, hash(k * 9.1) * w, hash(k * 7.7) * w, (0.03 + 0.09 * hash(k * 3.3)) * w, 0.03 * w, '4,4,14', 0.35);
-    for (let i = 0; i < 520; i += 1) {
-      const [x, y, big] = [hash(i * 7.7) * w, hash(i * 9.1) * w, hash(i * 3.3) > 0.965];
-      if (big) blot(pen, x, y, 0.014 * w, 0.014 * w, '190,210,255', 0.9);
-      pen.fillStyle = 'rgba(255,' + (226 + Math.floor(hash(i) * 29)) + ',' + (214 + Math.floor(hash(i * 2) * 41)) + ',' + (0.35 + 0.65 * hash(i * 5.1)) + ')';
-      pen.beginPath();
-      pen.arc(x, y, (big ? 0.0032 : 0.0008 + 0.0014 * hash(i * 4.4)) * w, 0, TAU);
-      pen.fill();
-    }
-  });
+// The sky outside the round window is the observatory's: two worlds going round each other, one
+// ringed and one blue with a moon, and the stars turning slowly past (closets/orbits.js). `at` is
+// where the window stands in that sky's metres.
+const night = { value: 0 };
+function outlook(at) {
+  const [x, y, z] = WINDOW;
+  return heavenly({ toRoom: new THREE.Matrix4().makeTranslation(at[0] - x, at[1] - y, at[2] - z) }, night, LOW ? 1 : 2);
 }
 
 // The round wall, facing in, leaving out the door's opening below LINTEL: its plaster's coordinates in
@@ -1042,11 +1026,9 @@ function trunk(room, mats) {
   }
   // On the lid, the near end: books and a dial; over its long side, a shawl.
   const over = tall + 0.016;
-  let y = over;
-  for (const [t, w, l, turn, kind, tint] of [[0.05, 0.25, 0.33, 0.12, 1, 0.9], [0.045, 0.23, 0.3, -0.1, 6, 1], [0.05, 0.21, 0.28, 0.2, 3, 1.1]]) {
-    lying(pile, mats, [0.0, y, 0.2], t, w + 0.06, l - 0.08, turn, kind, tint, 0.12);
-    y += t;
-  }
+  const books = stock('zero', 900);
+  const y = over + books.pile({ at: [0, over, 0.2], turn: 0.12, many: 3, loose: 0.6, fits: (book) => book.h > 0.21 }).top;
+  books.done(group, BOOKISH);
   pile.put(mats.brass, turned([[0.03, 0], [0.032, 0.006], [0.012, 0.014], [0.008, 0.026]], 12), [0, y, 0.2]);
   pile.put(mats.brass, torus(0.044, 0.006, 6, 28), [0, y + 0.07, 0.2], [0, 0.5, 0]);
   pile.put(mats.brass, torus(0.03, 0.0035, 5, 22), [0, y + 0.07, 0.2], [0, 0.5, 0]);
@@ -1057,16 +1039,8 @@ function trunk(room, mats) {
   pile.done();
 }
 
-// A book lying flat at "place", its back toward local +x and "turn" of a turn round: t thick, l long, w wide.
-function lying(pile, mats, place, t, l, w, turn, kind, tint = 1, out = Math.PI / 2) {
-  const m = new THREE.Matrix4().makeRotationY(out + turn).multiply(new THREE.Matrix4().makeTranslation(l / 2, t / 2, w / 2)).multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2));
-  m.premultiply(new THREE.Matrix4().makeTranslation(...place));
-  pile.lay(mats.books, book(t, l, w, kind), m, new THREE.Color(tint, tint, tint));
-  // Its boards and leaves, which a standing book on a shelf does not show.
-  const leaves = new THREE.Matrix4().makeRotationY(out + turn).premultiply(new THREE.Matrix4().makeTranslation(...place));
-  pile.lay(mats.pages, block(l - 0.012, t - 0.008, w - 0.008, 0.002), leaves.clone().multiply(new THREE.Matrix4().makeTranslation(0, t / 2, -0.003)));
-  for (const y of [0.0035, t - 0.0035]) pile.lay(mats.leathers[kind % mats.leathers.length], block(l, 0.007, w + 0.004, 0.003), leaves.clone().multiply(new THREE.Matrix4().makeTranslation(0, y, 0)));
-}
+// What is done to the books' own material here (books.js): the room's wear and its fill.
+const BOOKISH = { emissive: '#FFB880', glow: LOW ? 0.1 : 0.24, rough: 0.6, light: (material) => wear(material, { ship: SHIP, room: SHIP, ahead: 0, tint: '#FFF0E4', dirt: '#3A2A20', scale: 2, grime: 0.2, chips: 0, relief: 0, spread: 0.2, contrast: 1.1, mirror: 0.42, low: 0 }) };
 
 ///////////////
 // The desk and its chair
@@ -1281,8 +1255,7 @@ function bookcase(room, mats) {
   const corbel = new THREE.ExtrudeGeometry(bracket, { depth: 0.018, bevelEnabled: false, curveSegments: 4 });
   const corbelLeft = corbel.clone().scale(-1, 1, 1);
   { const p = corbelLeft.attributes; for (const name of ['position', 'normal', 'uv']) { const s = p[name].itemSize; const a = p[name].array; for (let i = 0; i < a.length; i += s * 3) for (let c = 0; c < s; c += 1) [a[i + s + c], a[i + 2 * s + c]] = [a[i + 2 * s + c], a[i + s + c]]; } }
-  const tint = new THREE.Color();
-  let count = 0;
+  const books = stock('zero');
   for (let b = 0; b < BAYS; b += 1) {
     // The bay's own frame: x to the right as the room sees it, z out into the room from its front.
     const a = BOOKCASE[1] - (b + 0.5) * step;
@@ -1341,53 +1314,28 @@ function bookcase(room, mats) {
     // The books and the curios.
     SHELVES[b].forEach((row, s) => {
       const y = CASE.shelves[CASE.shelves.length - 1 - s];
-      const tones = (k) => { const t = 0.56 + 0.44 * hash(k * 4.9); return tint.setRGB(t * (0.95 + 0.12 * hash(k * 2.2)), t, t * (0.92 + 0.12 * hash(k * 6.6))).clone(); };
-      const size = (k) => [0.026 + 0.026 * hash(k * 1.7), (s === 0 ? 0.27 : 0.28) + 0.075 * hash(k * 2.3), 0.2 + 0.05 * hash(k * 3.9)];
-      const kindOf = (k, set) => Math.floor(hash(set * 3.7 + b * 1.3 + s * 5.9) * SPINES + (hash(k * 9.7) > 0.72 ? 5 : 0)) % SPINES;
-      // As wide as it all stands, so it is spread over the shelf with nothing left over at its end.
-      const seeds = [];
-      let need = 0;
-      for (const [what, much, l] of row) {
-        if (what === 'n' || what === 'lean') for (let i = 0; i < much; i += 1) { count += 1; seeds.push(count); need += size(count)[0] + 0.002 + (what === 'lean' ? 0.05 : 0); }
-        else need += what === 'gap' ? much : what === 'stack' ? l : much;
-      }
-      const slack = inner - 0.03 - need;
-      const fill = Math.max(0, Math.floor(slack / 0.041));
+      const room = (CASE.shelves[CASE.shelves.length - s] ?? CASE.tall - 0.05) - y - CASE.shelf;
+      // What stands between the curios and the stacks shares out the rest of the shelf.
+      const stood = ([what]) => what === 'n' || what === 'lean';
+      const fixed = row.reduce((sum, [what, much, l]) => sum + (stood([what]) ? 0 : what === 'stack' ? l : much), 0);
+      const many = row.reduce((sum, [what, much]) => sum + (stood([what]) ? much : 0), 0);
       let x = -inner / 2 + 0.015;
-      let n = 0;
-      const stood = (k, lean = 0) => {
-        const [t, h, d] = size(k);
-        const kind = kindOf(k, Math.floor(n / 4));
-        const z = -0.035 - 0.03 * hash(k * 8.8);
-        if (lean) {
-          const tip = 0.16 + 0.1 * hash(k * 5.1);
-          put(mats.books, book(t, h, d, kind), [x + 0.03 + t / 2, y + 0.004, z], [0, 0, lean * tip], [1, 1, 1], tones(k));
-          x += t + 0.05;
-        } else {
-          put(mats.books, book(t, h, d, kind), [x + t / 2, y + 0.001, z], [0, (hash(k * 7.1) - 0.5) * 0.05, 0], [1, 1, 1], tones(k));
-          x += t + 0.002;
-        }
-        n += 1;
-      };
+      let run = 0;
       row.forEach(([what, much, l, extra], place) => {
         if (what === 'gap') { x += much; return; }
-        if (what === 'n' || what === 'lean') {
-          for (let i = 0; i < much; i += 1) stood(seeds[n], what === 'lean' ? (l ?? 1) : 0);
-          // The shelf's spare width goes to its first run of books.
-          if (what === 'n' && place === row.findIndex(([w]) => w === 'n')) for (let i = 0; i < fill; i += 1) { count += 1; const keep = n; stood(count); n = keep; }
+        if (stood([what])) {
+          run += much;
+          if (row[place + 1] && stood(row[place + 1])) return;
+          const long = ((inner - 0.03 - fixed) * run) / many;
+          books.shelf({ frame, at: [x, y + 0.001, -0.035], long, tall: room, deep: 0.25, heads: y < 1.5, piles: 0, gaps: 0, leans: 0.12, fits: (book) => book.h > 0.2 });
+          x += long;
+          run = 0;
           return;
         }
         if (what === 'stack') {
-          let up = y;
-          for (let i = 0; i < much; i += 1) {
-            const k = b * 100 + s * 10 + i + 3;
-            const [t, bl, bw] = [0.036 + 0.018 * hash(k * 1.9), l - 0.04 - 0.03 * hash(k * 2.7), 0.21 + 0.02 * hash(k)];
-            lying(local, mats, [x + l / 2 + (hash(k * 3.1) - 0.5) * 0.02, up, -0.16], t, bl, bw, (hash(k * 4.7) - 0.5) * 0.12, Math.floor(hash(k * 5.3) * SPINES), 0.8 + 0.4 * hash(k * 6.1), 0);
-            up += t;
-          }
-          const on = [x + l / 2, up, -0.13];
+          const on = [x + l / 2, y + books.pile({ frame, at: [x + l / 2, y, -0.16], many: much, loose: 0.35, most: l - 0.01, fits: (book) => book.h > 0.19 }).top, -0.13];
           if (extra === 'geode') geode(local, mats, on, 0.085);
-          if (extra === 'crystal') { put(mats.brass, torus(0.026, 0.006, 5, 16).rotateX(Math.PI / 2), [on[0], up + 0.006, on[2]]); put(mats.ballGlass, new THREE.SphereGeometry(0.044, 18, 14), [on[0], up + 0.047, on[2]]); }
+          if (extra === 'crystal') { put(mats.brass, torus(0.026, 0.006, 5, 16).rotateX(Math.PI / 2), [on[0], on[1] + 0.006, on[2]]); put(mats.ballGlass, new THREE.SphereGeometry(0.044, 18, 14), [on[0], on[1] + 0.047, on[2]]); }
           x += l;
           return;
         }
@@ -1414,10 +1362,10 @@ function bookcase(room, mats) {
       globe(local, mats, [0.2, crown, -0.17], 0.045);
     }
     if (b === 1) {
-      lying(local, mats, [0.12, crown, -0.12], 0.045, 0.4, 0.26, 0.06, 6, 0.95, 0);
-      lying(local, mats, [0.1, crown + 0.045, -0.12], 0.04, 0.36, 0.24, -0.08, 0, 1.0, 0);
+      books.pile({ frame, at: [0.11, crown, -0.14], many: 2, loose: 0.6, most: 0.32, fits: (book) => book.h > 0.25 });
     }
   }
+  books.done(room, BOOKISH);
   pile.done();
 }
 
@@ -1576,7 +1524,7 @@ function wingback(room, mats, stands) {
 // deep reveal set with small panes and studs, and an inner ring about the glass.
 function window_(room, pile, mats) {
   const [x, y, z] = WINDOW;
-  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.71, 48), new THREE.MeshBasicMaterial({ map: night(), toneMapped: false }));
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(0.71, 48), outlook([-1, 0.8, -12]));
   glass.position.set(x, y, z + 0.012);
   room.add(glass);
   const lathe = (section, sides, material) => pile.put(material, sheet(sides, section.length - 1, (u, v) => {
@@ -1767,18 +1715,9 @@ function field(room, mats) {
     things.push(holder);
   };
   const book = new THREE.Group();
-  const cover = std('#5A1E22', { rough: 0.8 });
-  const pages = std('#F0E8D4', { rough: 0.9 });
-  for (const k of [-1, 1]) {
-    const side = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.012, 0.21), cover);
-    side.position.set(k * 0.075 * Math.cos(0.3), k * 0.0, 0);
-    side.rotation.z = -k * 0.3;
-    book.add(side);
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 0.2), pages);
-    leaf.position.set(k * 0.07 * Math.cos(0.3), 0.014, 0);
-    leaf.rotation.z = -k * 0.3;
-    book.add(leaf);
-  }
+  const adrift = stock('zero', 1000);
+  adrift.open({ at: [0, 0, 0], wide: 0.3, high: 0.21, thick: 0.02 });
+  adrift.done(book, BOOKISH);
   book.position.set(-0.98, 0, 0.2);
   add(book, 1.25, 0.11);
   const cup = new THREE.Group();
@@ -1861,10 +1800,8 @@ function materials() {
   // The bookcase stands in its own shade, its wood a tone darker.
   const shelfWood = walnut.clone();
   shelfWood.color.set('#A4745A');
-  const books = skinned(1024, 1024, drawSpines, { rough: 0.6, strength: 2, gloss: true, tinted: true });
-  if (!LOW) { books.emissiveMap = books.map; books.emissive.set('#FFB880'); books.emissiveIntensity = 0.26; }
   return {
-    plaster, dome: domed, stone, inlay, walnut, shelfWood, drape, linen, blanket, bronze, silk, lens, books,
+    plaster, dome: domed, stone, inlay, walnut, shelfWood, drape, linen, blanket, bronze, silk, lens,
     rim: skinned(small, 64, drawRim, { rough: 0.45, metal: LOW ? 0.15 : 0.5, strength: 2.4, gloss: true, tile: 1 }),
     gilt: plain('#A87434', 0.34, 0.85),
     brass: plain('#C8964A', 0.26, 0.9),
@@ -2101,7 +2038,7 @@ export function build({ scene, zones }) {
   const worn = (list, how = {}) => { for (const material of list) wear(material, { ship: SHIP, room: SHIP, ahead: 0, tint: '#FFF0E4', dirt: '#3A2A20', scale: 2, grime: 0.2, chips: 0, relief: 0.12, spread: 0.2, contrast: 1.1, mirror: 0.6, low: 0, ...how }); };
   worn([mats.bronze, mats.gilt, mats.brass, mats.oldBrass, mats.frame, mats.rim], { mirror: 0.85, relief: 0.05, grime: 0.3 });
   worn([mats.walnut, mats.shelfWood, mats.leather, mats.oxblood, mats.hide, mats.strap, mats.night, ...mats.leathers], { mirror: 0.6 });
-  worn([mats.books, mats.painted, mats.china, mats.pot, mats.ballGlass, mats.crystal, mats.green.leaf], { mirror: 0.42, relief: 0 });
+  worn([mats.painted, mats.china, mats.pot, mats.ballGlass, mats.crystal, mats.green.leaf], { mirror: 0.42, relief: 0 });
   worn([mats.drape, mats.quilt, mats.throw, mats.linen, mats.blanket, mats.brocade, mats.tawny, mats.russet, mats.plum, mats.rope, mats.tassel, mats.fringe, mats.shawl, mats.shawlThread, mats.plaid, mats.velvet, mats.tufted, mats.rug, mats.pages, mats.script], { mirror: 0.32, relief: 0, grime: 0.1 });
   worn([mats.plaster], { mirror: 0.16, grime: 0.12, relief: 0, low: 0.25, under: 0.5 });
   worn([mats.dome], { mirror: 0.2, grime: 0.1, relief: 0 });
@@ -2161,8 +2098,11 @@ export function build({ scene, zones }) {
   const open = new Set([mats.hide, mats.quilt, mats.plaid, mats.shawl, mats.shawlThread, mats.drape, mats.dome, mats.bronze, mats.rim, mats.brass, mats.oldBrass, mats.gilt, mats.rope, mats.tassel, mats.green.leaf, mats.fringe, mats.quill, mats.frame, mats.plaster, mats.stone, mats.inlay]);
   occlude(room, { skip: [...leaves, eye, zero.ring, zero.tube, ...gleams, ...zero.things], cell: 0.08, only: (mesh) => !open.has(mesh.material) });
   cheaperLamps(room);
+  // By the bed a glade under glass, for a night light.
+  const now = { value: 0 };
+  glade(room, [anchors.fobwatch.at[0] - 0.09, anchors.fobwatch.at[1], anchors.fobwatch.at[2] - 0.13], now);
   if (!LOW) furnish(scene, stands, mats);
-  return { eye, leaves, open: 0, lift: 0, ...zero, sky, base: sky.color.clone(), shell: [mats.plaster, mats.dome, mats.stone, mats.inlay].map((material) => ({ material, colour: material.color.clone(), shine: material.lightMapIntensity })) };
+  return { now, eye, leaves, open: 0, lift: 0, ...zero, sky, base: sky.color.clone(), shell: [mats.plaster, mats.dome, mats.stone, mats.inlay].map((material) => ({ material, colour: material.color.clone(), shine: material.lightMapIntensity })) };
 }
 
 // The oculus turns, the field breathes, the things in it drift and turn, and the doors slide
@@ -2174,6 +2114,7 @@ const SKY = 1.35;                                    // the oculus light's stren
 const TOLL = new THREE.Color();
 export function idle(t, parts, drive = {}) {
   if (!parts?.things) return;
+  parts.now.value = t;
   const bell = drive.cloister ? tollAt(t, Math.hypot(CX, CZ)) : 0;
   parts.sky.color.copy(parts.base).lerp(RED, bell);
   parts.sky.intensity = SKY * (1 + 0.8 * bell);
@@ -2183,6 +2124,7 @@ export function idle(t, parts, drive = {}) {
     material.lightMapIntensity = shine * (1 + 0.7 * bell);
   });
   parts.eye.rotation.y = t * 0.03;
+  night.value = clock(t, drive);
   const breath = 0.5 + 0.5 * Math.sin(t * 0.7);
   const feet = drive.feet;
   const inField = feet && Math.hypot(feet.x - CX, feet.z - CZ) < FIELD;

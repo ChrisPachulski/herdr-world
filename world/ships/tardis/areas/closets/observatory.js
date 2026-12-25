@@ -3,14 +3,17 @@
 // its wall to a ring gallery, and over it a great painted dome whose slit lets the moon in. In its
 // middle an equatorial refractor six metres long follows the sky by clockwork, and shows what it
 // sees on a ground glass at its eyepiece. observatory-plan.js has its measures, observatory-light.js
-// its light, observatory-parts.js its shapes, finishes and books.
+// its light, observatory-parts.js its shapes and finishes; its books are the ship's (books.js).
 import { THREE, std, basic, canvasTex, shadows, FLOOR_UP, FRONT } from './kit.js';
 import { LOBBY } from '../../plan.js';
 import { roundel } from '../../kit.js';
 import { TAU, hash, slab, board, swept, bar, bent, hoop, dial, gear, stack, rolled, roll, engrave, star, around, hemispheres, greenGlass, bankers, heavenly, HEAVEN, SERIF } from './starry.js';
+import { clockCase, orrery, suns } from './observatory-suns.js';
 import { DRUM, MOUTH, PORCH, LOFT, FLIGHT, WINDOW, SCOPE, CASE, STANDING, spot } from './observatory-plan.js';
-import { lighting, DOME, SLIT, MOON, DRAWN } from './observatory-light.js';
-import { RAD, lathe, sector, curtain, aimed, finishes, bindings, shelve } from './observatory-parts.js';
+import { lighting, DOME, SLIT, MOON, DRAWN, moonAt } from './observatory-light.js';
+import { clock, worldsAt } from './orbits.js';
+import { RAD, lathe, sector, curtain, aimed, finishes } from './observatory-parts.js';
+import { stock } from '../../books.js';
 
 const R = DRUM.r;
 const CLIMB = LOFT.y / (FLIGHT.foot - FLIGHT.head);   // the stair's rise to a degree
@@ -40,7 +43,7 @@ export function build(ctx) {
       { at: lamp(3.9, FLIGHT.foot, 1.62), color: '#FFCB88', power: 5.0, reach: 1.4 },            // the lantern on the stair's newel
       { at: lamp(5.05, 78, 4.35), color: '#FFD296', power: 4.6, reach: 1.2 },            // the orrery's sun
       { at: [0.35, 3.15, -3.5], color: '#FFC684', power: 5.0, reach: 1.6 },              // the star hung in the porch
-      { at: [DRUM.x + 0.1, 1.3, -6.72], color: '#FFB662', power: 1.7, reach: 0.75 },     // the driving clock's own lamp
+      { at: [DRUM.x + 0.1, 1.3, -6.72], color: '#FFB662', power: 3.6, reach: 0.9 },     // the driving clock's own lamp
     ],
     moonlight: new THREE.Color('#C6D4FF').multiplyScalar(2.7),
     cove: new THREE.Color('#FFCB94').multiplyScalar(1.9),
@@ -84,7 +87,8 @@ export function build(ctx) {
 
   return {
     idle(t, drive = {}) {
-      now.value = t;
+      now.value = clock(t, drive);
+      moonAt(now.value);
       dome.move(t, above.steer(t, drive));
       ringed(t);
       ticking(t);
@@ -154,7 +158,7 @@ function walls({ ctx, wall, pile, porch, f, light }) {
   hot.vertexColors = true;
   const ways = new THREE.IcosahedronGeometry(1, 0).attributes.position, seen = new Set();
   for (let i = 0; i < ways.count; i += 1) { const v = [ways.getX(i), ways.getY(i), ways.getZ(i)], key = v.map((q) => q.toFixed(2)).join(); if (seen.has(key)) continue; seen.add(key); for (let j = 0; j < 5; j += 1) star3.put(hot, new THREE.ConeGeometry(0.062, 0.2, 1, 1, true, (j / 5) * TAU, TAU / 5).translate(0, 0.13, 0), [0, 0, 0], aimed(v, Math.abs(v[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1]), 1, ['#FFE9B8', '#F2A848', '#FFCB78', '#C87428', '#FFDB98'][j]); }
-  star3.put(f.brass, bar([0, 0.2, 0], [0, tall - 3.15, 0], 0.005, 6));
+  star3.put(f.brass, bar([0, 0, 0], [0, tall - 3.15, 0], 0.005, 6));
   // Round the passage's mouth, from the porch.
   for (const s of [-1, 1]) if (s > 0) porch.put(f.walnut, slab(0.14, low + 0.1, 0.05, 0.018), [s * (LOBBY + 0.07), (low + 0.1) / 2, -front], [0, Math.PI, 0]);
   porch.put(f.walnut, slab(2 * LOBBY + 0.16, 0.16, 0.07, 0.03, 1, true), [0.04, low + 0.08, -front], [0, Math.PI, 0]);
@@ -493,10 +497,10 @@ function roof({ drum, f, light, now, sky, swirl, plain }) {
   }
   // The sky, and the moon that lights the room, in the shader.
   const night = new THREE.ShaderMaterial({
-    uniforms: { ...sky.uniforms },
+    uniforms: { ...sky.uniforms, MOON: { value: MOON } },
     vertexShader: sky.vertexShader,
-    fragmentShader: 'uniform mat4 toRoom; uniform float now; varying vec3 vInRoom;\n' + HEAVEN + '\nvoid main() {\n  vec3 eye = (toRoom * vec4(cameraPosition, 1.0)).xyz;\n  vec3 w = normalize(vInRoom - eye);\n  vec3 c = heaven(eye, w, now, ' + (plain ? '1.0' : '2.0') + ') * 1.25 + vec3(0.004, 0.008, 0.026);\n'
-      + '  vec3 m = normalize(vec3(' + MOON.toArray().map((v) => v.toFixed(4)).join(', ') + '));\n  vec3 ax = normalize(cross(m, vec3(0.3, 0.2, 1.0))); vec3 ay = cross(m, ax);\n  vec2 q = vec2(dot(w, ax), dot(w, ay)) / 0.062; float d = length(q);\n'
+    fragmentShader: 'uniform mat4 toRoom; uniform float now; uniform vec3 MOON; varying vec3 vInRoom;\n' + HEAVEN + '\nvoid main() {\n  vec3 eye = (toRoom * vec4(cameraPosition, 1.0)).xyz;\n  vec3 w = normalize(vInRoom - eye);\n  vec3 c = heaven(eye, w, now, ' + (plain ? '1.0' : '2.0') + ') * 1.25 + vec3(0.004, 0.008, 0.026);\n'
+      + '  vec3 m = MOON;\n  vec3 ax = normalize(cross(m, vec3(0.3, 0.2, 1.0))); vec3 ay = cross(m, ax);\n  vec2 q = vec2(dot(w, ax), dot(w, ay)) / 0.062; float d = length(q);\n'
       + '  float on = 1.0 - smoothstep(0.97, 1.0, d);\n  float maria = texture2D(swirl, q * 0.16 + 0.31).r * 0.65 + texture2D(swirl, q * 0.5 + 0.1).g * 0.35;\n  float pits = texture2D(swirl, q * 1.3).b;\n'
       + '  vec3 face = mix(vec3(0.5, 0.56, 0.7), vec3(1.2, 1.2, 1.14), smoothstep(0.36, 0.6, maria)) * (0.86 + 0.28 * pits) * (0.8 + 0.2 * sqrt(max(1.0 - d * d, 0.0)));\n'
       + '  if (dot(w, m) > 0.0) { c = mix(c, face * 1.5, on); c += vec3(0.3, 0.42, 0.75) * (0.34 * exp(-max(d - 1.0, 0.0) * 1.1) + 0.12 * exp(-max(d - 1.0, 0.0) * 0.25)) * (1.0 - on); }\n'
@@ -551,13 +555,14 @@ function telescope(kit) {
   // The driving clock in its glazed case before the pier: its train, its governor, its weight.
   const c0 = [0, 1.16, pierZ + 0.46];
   const box = pile.on(c0);
-  box.put(f.walnut, board(0.5, 0.36, 0.05, 0.016), [0, -0.33, 0]);
-  box.put(f.walnut, board(0.5, 0.36, 0.05, 0.016), [0, 0.39, 0]);
-  box.put(f.brass, board(0.46, 0.32, 0.02, 0.008), [0, 0.41, 0]);
-  box.put(f.dark, slab(0.42, 0.68, 0.01, 0.002), [0, 0, -0.145]);
-  for (const x of [-0.215, 0.215]) for (const z of [-0.14, 0.145]) box.put(f.brass, lathe([[0.012, -0.33], [0.016, -0.32], [0.012, -0.3], [0.01, 0], [0.012, 0.3], [0.016, 0.32], [0.012, 0.34]], 12), [x, 0, z]);
+  clockCase(drum, c0, now);
   box.put(f.enamel, slab(0.2, 0.3, 0.24, 0.02), [0, -0.52, -0.2]);
-  box.put(f.iron, slab(0.36, 0.62, 0.008, 0.003), [0, 0.0, -0.1]);
+  for (const x of [-0.15, 0.15]) box.put(f.brass, slab(0.022, 0.7, 0.008, 0.003), [x, 0.02, -0.1]);
+  for (const y of [-0.24, 0.2]) box.put(f.brass, slab(0.32, 0.022, 0.008, 0.003), [0, y, -0.1]);
+  // The straps its arbors turn in.
+  box.put(f.brass, slab(0.022, 0.44, 0.008, 0.003), [-0.025, -0.02, -0.1]);
+  for (const [x, y, long] of [[0.065, 0.03, 0.18], [0.065, 0.108, 0.18], [-0.085, 0.15, 0.14]]) box.put(f.brass, slab(long, 0.018, 0.008, 0.003), [x, y, -0.1]);
+  box.put(f.worn, bar([0.1, 0.108, 0.04], [0.1, 0.108, -0.1], 0.007, 6));
   const wheels = [];
   const wheel = (r, teeth, [x, y, z], speed, material = f.brass) => {
     const group = new THREE.Group();
@@ -567,6 +572,7 @@ function telescope(kit) {
     parts.put(material, gear(r, teeth, r * 0.09, 0.012, r * 0.14));
     for (let k = 0; k < 5; k += 1) { const a = (k / 5) * TAU; parts.put(material, slab(r * 0.1, r * 0.7, 0.01, 0.004), [-Math.sin(a) * r * 0.42, Math.cos(a) * r * 0.42, 0], [0, 0, a]); }
     parts.put(f.worn, lathe([[r * 0.17, 0], [r * 0.17, 0.016], [r * 0.1, 0.022], [0.006, 0.024], [0.006, 0.04], [0, 0.042]], 12), [0, 0, 0], [Math.PI / 2, 0, 0]);
+    parts.put(f.worn, bar([0, 0, 0.01], [0, 0, -(z + 0.104)], 0.005, 6));
     parts.done();
     wheels.push([group, speed]);
   };
@@ -716,27 +722,18 @@ function telescope(kit) {
       light.barrel[5].set(DRUM.x, 2.5, -SCOPE.pier);
       let near = 1;
       if (drive.feet) { feet.set(drive.feet.x, drive.feet.y ?? 0, drive.feet.z).applyMatrix4(ctx.toRoom); near = 1 - THREE.MathUtils.smoothstep(Math.hypot(feet.x - DRUM.x - SCOPE.off, feet.z + 5.6), 1.2, 4.5); }
-      views.show(t, near);
+      views.show(now.value, near);
     },
   };
 }
 
 // The picture on the ground glass: the sky the slit shows, brought near. Four things in turn: the
-// ringed planet, its moon, the river of lit gas, and a field of stars that a small blue box crosses.
+// ringed world, the blue one with its moon, the river of lit gas, and a field of stars that a comet crosses.
 function lens({ now, swirl }) {
-  const box = canvasTex(64, 128, (pen, w, h) => {
-    pen.clearRect(0, 0, w, h);
-    pen.fillStyle = '#1D4A9A'; pen.fillRect(6, 20, 52, 104);
-    pen.fillStyle = '#143678'; pen.fillRect(2, 116, 60, 12); pen.fillRect(10, 12, 44, 9);
-    pen.fillStyle = '#FFF6D0'; pen.beginPath(); pen.arc(32, 7, 5, 0, TAU); pen.fill();
-    pen.fillStyle = '#0A1430'; pen.fillRect(9, 23, 46, 9);
-    pen.fillStyle = '#DCE8FF'; pen.fillRect(13, 26, 38, 3);
-    for (const x of [11, 34]) for (let k = 0; k < 4; k += 1) { pen.fillStyle = k ? '#163C82' : '#FFF2C0'; pen.fillRect(x, 37 + k * 20, 19, 15); }
-  });
   const material = new THREE.ShaderMaterial({
-    uniforms: { swirl, clockNow: now, aim: { value: new THREE.Vector3(0, 0, -1) }, wide: { value: 0.3 }, bright: { value: 1 }, iris: { value: 1 }, box: { value: box }, crossing: { value: -9 } },
+    uniforms: { swirl, clockNow: now, aim: { value: new THREE.Vector3(0, 0, -1) }, wide: { value: 0.3 }, bright: { value: 1 }, iris: { value: 1 }, crossing: { value: -9 } },
     vertexShader: 'varying vec2 vAt; void main() { vAt = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform float clockNow, wide, bright, iris, crossing; uniform vec3 aim; uniform sampler2D box; varying vec2 vAt;\n' + HEAVEN + `
+    fragmentShader: 'uniform float clockNow, wide, bright, iris, crossing; uniform vec3 aim; varying vec2 vAt;\n' + HEAVEN + `
       void main() {
         float r = length(vAt);
         vec2 q = vAt * (1.0 + 0.06 * r * r);
@@ -746,9 +743,12 @@ function lens({ now, swirl }) {
         vec3 way = normalize(aim + (ax * q.x + ay * q.y) * wide);
         vec3 c = heaven(vec3(4.5, 1.7, -7.7), way, clockNow, 2.0) * 1.7 + vec3(0.006, 0.01, 0.02);
         if (crossing > -2.0 && crossing < 2.0) {
-          float a = clockNow * 0.8;
-          vec2 b = mat2(cos(a), -sin(a), sin(a), cos(a)) * (q - vec2(crossing, 0.24 - crossing * 0.2)) / vec2(0.11, 0.22);
-          if (max(abs(b.x), abs(b.y)) < 1.0) { vec4 s = texture2D(box, b * 0.5 + 0.5); c = mix(c, pow(s.rgb, vec3(2.0)) * 1.6, s.a); }
+          // Its tail streams from the sun, not from where it has been.
+          vec2 d = q - vec2(crossing, 0.24 - crossing * 0.2), tail = vec2(-0.86, 0.51);
+          float down = max(dot(d, tail), 0.0), off = dot(d, vec2(tail.y, -tail.x)), gone = max(1.0 - down / 1.15, 0.0) * smoothstep(-0.03, 0.03, dot(d, tail));
+          c += vec3(0.5, 0.75, 1.0) * exp(-pow(off / (0.014 + 0.035 * down), 2.0)) * gone * gone * 0.5;
+          c += vec3(1.0, 0.92, 0.8) * exp(-pow((off - 0.05 * down * down) / (0.03 + 0.2 * down), 2.0)) * gone * gone * 0.3;
+          c += vec3(0.85, 0.95, 1.0) * (1.6 * exp(-dot(d, d) * 3600.0) + 0.5 * exp(-dot(d, d) * 260.0));
         }
         // Hair lines across it, its edge going dark, and the grain of the glass.
         float hair = min(abs(vAt.x), abs(vAt.y)) + (r < 0.12 ? 1.0 : 0.0);
@@ -764,17 +764,19 @@ function lens({ now, swirl }) {
     toneMapped: false,
   });
   const from = new THREE.Vector3(4.5, 1.7, -7.7);
+  // The worlds are found afresh where the clock has them (orbits.js).
   const things = [
-    [new THREE.Vector3(-5.2, -1.2, -46).sub(from).normalize(), 0.44],
-    [new THREE.Vector3(4.6, 3.3, -30).sub(from).normalize(), 0.052],
+    [new THREE.Vector3(), 0.38, 'ringed'],
+    [new THREE.Vector3(), 0.16, 'blue'],
     [new THREE.Vector3(0.06, 0.52, -0.85).normalize(), 0.5],
     [new THREE.Vector3(0.62, 0.55, -0.56).normalize(), 0.36],
   ];
-  const EACH = 14;
+  const EACH = 15;                                   // seconds: the four make a minute, so midnight falls between two
   return {
     material,
     show(t, near) {
       const k = Math.floor(t / EACH) % things.length, s = (t % EACH) / EACH, u = material.uniforms;
+      if (things[k][2]) things[k][0].copy(worldsAt(now.value)[things[k][2]]).sub(from).normalize();
       u.aim.value.copy(things[k][0]);
       u.wide.value = things[k][1] * (1.06 - 0.1 * s);
       u.iris.value = 1.08 * THREE.MathUtils.smoothstep(Math.min(s, 1 - s) * EACH, 0, 0.7);
@@ -791,12 +793,7 @@ function lens({ now, swirl }) {
 function cases(kit) {
   const { pile, wall, soft, f, light, plain } = kit;
   const front = R - CASE + 0.03;
-  const spines = std('#FFFFFF', { rough: 0.42, flat: false });
-  spines.vertexColors = true;
-  spines.map = spines.bumpMap = bindings();
-  spines.bumpScale = 1.4;
-  light(spines, { deep: front });
-  kit.spines = spines;
+  const books = stock('observatory');
   const back = f.inside(front - 0.16);
   const rolls = light(std('#FFFFFF', { rough: 0.8, flat: false }), { deep: front });
   rolls.map = rolled();
@@ -827,7 +824,8 @@ function cases(kit) {
     // The books, and in the gaps between them other things.
     tops.forEach((y, k) => {
       const tall = roofs[k] - y;
-      const gaps = shelve(c, spines, [-h + 0.012, h - 0.012], y, CASE - 0.075, tall, n * 7 + k * 3 + 1, { heads: y < 1.4, plain: y > 1.45, far: y > 1.9, deep: 0.19 });
+      const from = X(a) - h + 0.012;
+      const gaps = books.shelf({ at: [from, y, CASE - 0.06], long: w - 0.024, tall, deep: 0.2, heads: y < 1.4, plain: y > 1.8, gaps: 0.13, piles: 0.05 }).map((gap) => gap.map((x) => x - h + 0.012));
       gaps.forEach(([x0, x1], i) => {
         const x = (x0 + x1) / 2, z = CASE - 0.19, kind = Math.floor(hash(n * 5 + k * 3 + i * 7) * 6), wide = x1 - x0;
         if (wide < 0.15) return;
@@ -837,6 +835,7 @@ function cases(kit) {
       });
     });
   });
+  books.done(kit.drum, { bent: [0, R], light, deep: front, glow: 0.02, rough: 0.6 });
 }
 
 // Small brass things a night watcher keeps: a sphere of rings, an hour glass, a sextant's arc.
@@ -1048,12 +1047,14 @@ function instruments(kit) {
   const hand = (long, wide, z) => { const g = hung(1.66, z), h = stack(g); h.put(f.iron, slab(wide, long, 0.003, 0.001), [0, long / 2 - 0.02, 0]); h.done(); return g; };
   const short = hand(0.095, 0.011, 0.222), long = hand(0.145, 0.007, 0.226);
   const swing = hung(1.42, 0.14), q = stack(swing);
-  q.put(f.worn, bar([0, 0, 0], [0, -0.6, 0], 0.005, 6));
+  q.put(f.worn, bar([0, 0.14, 0], [0, -0.6, 0], 0.005, 6));
+  c.put(f.worn, bar([0, 1.555, 0.02], [0, 1.555, 0.215], 0.007, 6));         // the cock it hangs from, behind the dial
   q.put(f.brass, lathe([[0, -0.022], [0.06, -0.018], [0.088, 0], [0.06, 0.018], [0, 0.022]], 24, { fine: true }), [0, -0.64, 0], [Math.PI / 2, 0, 0]);
   q.done();
-  [[-97, 1.8, 0.62, 0.92, 1], [-106, 1.72, 0.62, 0.92, 2], [-131, 3.05, 0.6, 0.9, 3], [-142, 3.7, 0.5, 0.74, 1]].forEach(([b, y, w, h, k]) => framed(kit, b, y, w, h, k));
+  [[-131, 3.05, 0.6, 0.9, 3], [-142, 3.7, 0.5, 0.74, 1]].forEach(([b, y, w, h, k]) => framed(kit, b, y, w, h, k));
   quadrant(kit);
   chartrack(kit);
+  suns(drum, on(R - 0.052, -99, 1.06), (-99 + 180) * RAD, kit.now);
   // The plates, held in a brass frame over a lamp.
   const plates = basic('#FFFFFF');
   plates.map = canvasTex(576, 384, exposed);
@@ -1119,26 +1120,12 @@ function chartrack({ wall, f, light, charts }) {
 // The gallery's things
 ///////////////
 
-// Up there: an orrery on its table with a lit sun, a globe of the stars at the far end, and by the
+// Up there: an orrery under its dome (observatory-suns.js), a globe of the stars at the far end, and by the
 // stair's head the wheel that turns the dome, which turns it for whoever stands at it.
 function upstairs(kit) {
-  const { ctx, drum, pile, wall, f, light, glow } = kit;
+  const { ctx, drum, pile, wall, f, light } = kit;
   const y = LOFT.y;
-  const [tx, , tz] = on(5.28, STANDING.orrery), t0 = pile.on([tx, y, tz]);
-  t0.put(f.walnut, lathe([[0.2, 0], [0.2, 0.03], [0.06, 0.09], [0.07, 0.36], [0.04, 0.54], [0.08, 0.66], [0.27, 0.695], [0.28, 0.72], [0.27, 0.735], [0, 0.735]], 22, { fine: true }));
-  t0.put(f.brass, lathe([[0.1, 0.735], [0.1, 0.75], [0.04, 0.77], [0.016, 0.8], [0.012, 1.1]], 18));
-  t0.put(glow, lathe([[0, 1.07], [0.032, 1.08], [0.053, 1.1], [0.0605, 1.13], [0.053, 1.16], [0.032, 1.18], [0, 1.19]], 16, { fine: true }));
-  const arms = [[0.11, 0.014, '#6E6256', 1.0], [0.155, 0.018, '#8A6230', 0.62], [0.2, 0.021, '#1E4A86', 0.4], [0.25, 0.028, '#8A4A1C', 0.18]].map(([long, size, tone, speed], k) => {
-    const g = new THREE.Group(); g.position.set(tx, y + 0.84 + k * 0.045, tz); drum.add(g);
-    const p = stack(g), h = 0.29 - k * 0.045;
-    p.put(f.brass, lathe([[0.02, -0.012], [0.024, 0], [0.02, 0.012]], 12));
-    p.put(f.brass, bar([0, 0, 0], [long, 0, 0], 0.0045, 6));
-    p.put(f.brass, bar([long, 0, 0], [long, h, 0], 0.0035, 5));
-    p.put(f.glaze, lathe([[0, -size], [size * 0.7, -size * 0.7], [size, 0], [size * 0.7, size * 0.7], [0, size]], 14, { fine: true }), [long, h, 0], [0, 0, 0], 1, tone);
-    if (k === 3) p.put(f.worn, lathe([[0.04, 0], [0.056, 0.001]], 24, { fine: true }), [long, h, 0], [0.4, 0, 0.2]);
-    p.done();
-    return [g, speed];
-  });
+  orrery(drum, on(5.24, STANDING.orrery, y), (STANDING.orrery + 180) * RAD, kit.now);
   // The globe of the stars in its cradle.
   const [gx, , gz] = on(4.9, STANDING.globe), s = pile.on([gx, y, gz]);
   for (let k = 0; k < 3; k += 1) { const a = (k / 3) * TAU + 0.4; s.put(f.walnut, bent([[Math.sin(a) * 0.34, 0.01, Math.cos(a) * 0.34], [Math.sin(a) * 0.2, 0.2, Math.cos(a) * 0.2], [Math.sin(a) * 0.12, 0.42, Math.cos(a) * 0.12], [Math.sin(a) * 0.37, 0.8, Math.cos(a) * 0.37]], 0.022, 7, 6)); }
@@ -1171,7 +1158,6 @@ function upstairs(kit) {
   return {
     // How far the wheel has turned the dome: slowly to and fro while one stands at it, and back again after.
     steer(t, drive) {
-      for (const [g, speed] of arms) g.rotation.y = t * speed;
       globe.rotation.y = 1 + t * 0.02;
       const step = last === null ? 0 : Math.min(0.1, Math.max(0, t - last));
       last = t;
@@ -1191,18 +1177,19 @@ function upstairs(kit) {
 ///////////////
 
 function dust({ room, light, now }) {
-  const many = 420, position = new Float32Array(many * 3), seed = new Float32Array(many);
+  const many = 1500, way = new THREE.Vector3(), position = new Float32Array(many * 3), seed = new Float32Array(many);
   for (let k = 0; k < many; k += 1) {
     const psi = 0.05 + hash(k * 1.7) * 1.0, x = (hash(k * 2.9) - 0.5) * 1.8, r = Math.sqrt(DOME.r ** 2 - x * x);
-    const top = [DRUM.x + x, DOME.y + r * Math.cos(psi), -DRUM.d - r * Math.sin(psi)], s = hash(k * 5.3) * (top[1] / MOON.y);
-    position[k * 3] = top[0] - MOON.x * s; position[k * 3 + 1] = top[1] - MOON.y * s; position[k * 3 + 2] = top[2] - MOON.z * s;
+    const top = [DRUM.x + x, DOME.y + r * Math.cos(psi), -DRUM.d - r * Math.sin(psi)], s = hash(k * 5.3) * (top[1] / moonAt(k * 360 / many).y);   // some wherever its light will come in on its way round
+    way.copy(MOON);
+    position[k * 3] = top[0] - way.x * s; position[k * 3 + 1] = top[1] - way.y * s; position[k * 3 + 2] = top[2] - way.z * s;
     seed[k] = hash(k * 7.7);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
   geometry.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
   const material = new THREE.ShaderMaterial({
-    uniforms: { clockNow: now, domeTurn: light.turn, toRoom: light.shared.toRoom },
+    uniforms: { clockNow: now, domeTurn: light.turn, toRoom: light.shared.toRoom, MOON: { value: MOON } },
     vertexShader: DRAWN + `uniform float clockNow; uniform mat4 toRoom; attribute float seed; varying float vOn;
       void main() {
         vec3 p = position + 0.16 * vec3(sin(clockNow * 0.13 + seed * 40.0), sin(clockNow * 0.09 + seed * 70.0), cos(clockNow * 0.11 + seed * 55.0));
