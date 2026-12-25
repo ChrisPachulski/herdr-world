@@ -268,6 +268,17 @@ test('the collar reads as cream, the legs as pale coral and the monitor casing a
   assert.ok(M.cream.ink.every((v) => v > 0.4), 'cream is pale');
 });
 
+test('from the doors the console is drawn in under half its faces, and in full to whoever kneels at it', () => {
+  const { root, parts } = builtConsole();
+  const drawn = () => { let n = 0; root.traverse((c) => { if (/^console-(cast|panel|housing)/.test(c.name)) n += c.geometry.index.count / 3; }); return n; };
+  const all = drawn();
+  consolePart.idle(1, parts, { feet: { x: 0, y: 0, z: 7 } }, {});
+  assert.ok(drawn() < all / 2, `${drawn()} of ${all}`);
+  root.traverse(({ geometry }) => { if (geometry?.index) assert.ok(geometry.index.array.every((i) => i < geometry.attributes.position.count), 'every face has its points'); });
+  consolePart.idle(2, parts, { feet: { x: 0, y: 0, z: 1.2 } }, {});
+  assert.equal(root.getObjectByName('console-panel-0').geometry.userData.far !== undefined, true, 'the panel before the feet is in full');
+});
+
 test('every small control stands on a plate and is named in words by it', async () => {
   const { WORDS, KNOBS, LEVERTAGS } = await import('./console/layout.js');
   const { DIALS } = await import('./console/faces.js');

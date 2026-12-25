@@ -307,6 +307,8 @@ export function saucers(f) {
   }
 }
 
+// Where its little lamps are: which trumpet, how far along it, how many, how large. light.js lights the metal by them (RINGS).
+const BULBS = [[2, 0.5, 24, 0.0095], [0, 0.55, 12, 0.0075]];
 // The housing: from the glass's head up to the canopy's collar, turned in worn bronze and steel. Each band
 // flares out to the next in a ribbed trumpet, so that from below it is all lips and hollows; its flange closes
 // on the canopy. Under it the lit grille round the glass's head, and the six lamps on their brackets.
@@ -337,6 +339,11 @@ export function housing(f, foot, crown, sides = 72) {
   });
   for (const [r, h0, h1, n, b] of [[0.441, 0.19, 0.258, 48, 0.0072], [0.788, 0.61, 0.647, 78, 0.0072]]) for (let i = 0; i < n; i += 1) { const a = ((i + 0.5) / n) * TAU; f.pipe([polar(a, r, y(h0)), polar(a, r, y(h1))], b, i % 11 === 6 ? M.dull : M.steel, { sides: 6, ends: false }); }
   for (let i = 0; i < 36; i += 1) { const a = ((i + 0.5) / 36) * TAU; f.at(...polar(a, 0.62, y(0.436)), [0, a, 0], 1, () => f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => f.ball(0.0088, i % 13 === 5 ? M.dull : M.edge, 9, { low: 0, tall: 0.65 }))); }
+  // Little lamps in brass cups, a ring in the mouth of the third trumpet and one in the first, that light the metal round them.
+  for (const [j, u, n, r] of BULBS) for (let i = 0; i < n; i += 1) {
+    const [q, h] = flare(...FLARES[j], u);
+    f.at(...polar((i / n) * TAU, q, h), [Math.PI, 0, 0], 1, () => { f.turned([[r * 1.9, -0.006, M.dull, 0.5], [r * 1.9, 0.002, M.edge], [r * 1.5, 0.006, M.brass], [r * 1.15, 0.0065, M.gilt]], M.brass, 14); f.at(0, 0.005, 0, null, 1, () => f.ball(r, lit('#FFE2B0', 1.9), 12, { low: -0.3 })); });
+  }
   f.at(0, y(0) + 0.0015, 0, [Math.PI, 0, 0], 1, () => { for (let i = 0; i < 36; i += 1) f.at(0, 0, 0, [0, (i / 36) * TAU, 0], 1, () => f.at(0, 0, 0.3155, null, 1, () => f.plate(rect(0.018, 0.022, 0.006), 0, 0.003, lit('#7CFFD6', 0.8), { bevel: 0.001 }))); });
   for (let k = 0; k < 6; k += 1) {
     const a = k * SECTION;
