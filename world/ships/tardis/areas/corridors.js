@@ -22,7 +22,7 @@ import { layer, plated } from './halls/lay.js';
 import { sight } from './halls/sight.js';
 import { within } from '../../../floorplan.js';
 import { hang, surround, stirred, tend, pulse } from './doors.js';
-import { AREAS, inRoom, LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, UPPER, CLOSETS, LATCH, DOOR_PLANE, tollAt, roomAt } from '../plan.js';
+import { AREAS, inRoom, LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, UPPER, CLOSETS, CROSSINGS, LATCH, DOOR_PLANE, tollAt, roomAt } from '../plan.js';
 
 const R = CORRIDOR.radius;
 const A = CORRIDOR.axis;
@@ -1340,10 +1340,10 @@ export function build({ zones, mats }) {
 
   // The hub at the end of the corridor from the console room, open on the shaft.
   const hub = crossing(hall, HUB, [
-    { id: 'n', from: HUB, toward: HALLS.hall[0], d: 1.9 * G, signs: ['CONSOLE ROOM'] },
-    { id: 'w', from: HALLS.west[0], toward: HALLS.west[1], d: 2.0 * G, signs: ['WARDROBE'] },
-    { id: 'e', from: HALLS.east[0], toward: HALLS.east[1], d: 2.0 * G, signs: ['LIBRARY', 'SWIMMING POOL'] },
-    { id: 's', from: HUB, toward: laid(0, -20), d: 2.4 * G, half: 1.8 * G, hole: outline('arch', 1.5 * R) },   // three quarters of the corridor's round across, as first built
+    { id: 'n', ...CROSSINGS.hub.faces.n, signs: ['CONSOLE ROOM'] },
+    { id: 'w', ...CROSSINGS.hub.faces.w, signs: ['WARDROBE'] },
+    { id: 'e', ...CROSSINGS.hub.faces.e, signs: ['LIBRARY', 'SWIMMING POOL'] },
+    { id: 's', ...CROSSINGS.hub.faces.s, hole: outline('arch', 1.5 * R) },   // three quarters of the corridor's round across, as first built
   ], { seal: 0, inset: 0, girth: 0.14 });  // its ribs stand slim in its corners, clear of the corridors west and east beside them
   // The corridor from the console room starts MOUTH.deep behind that room's wall, at a face of its
   // own with the way through the wall cut in it: seen from the corridor, the console room at its end.
@@ -1369,10 +1369,10 @@ export function build({ zones, mats }) {
   // West: from the hub to the crossing, the wardrobe beyond it, the loop south from it.
   const westAt = HALLS.west[3];
   const cw = crossing(west, westAt, [
-    { id: 'e', from: westAt, toward: HALLS.west[2], d: 2.35 * G, signs: ['CONSOLE ROOM'] },
-    { id: 'w', from: westAt, toward: HALLS.west.at(-1), d: 2.35 * G, signs: ['WARDROBE'] },
-    { id: 's', from: westAt, toward: HALLS.loopWest[1], d: 2.35 * G, signs: ['ZERO ROOM', 'UPPER CORRIDORS'] },
-    { id: 'n', from: westAt, toward: laid(-14, -15), d: 2.35 * G, door: [1.2, 2.2] },
+    { id: 'e', ...CROSSINGS.west.faces.e, signs: ['CONSOLE ROOM'] },
+    { id: 'w', ...CROSSINGS.west.faces.w, signs: ['WARDROBE'] },
+    { id: 's', ...CROSSINGS.west.faces.s, signs: ['ZERO ROOM', 'UPPER CORRIDORS'] },
+    { id: 'n', ...CROSSINGS.west.faces.n, door: [1.2, 2.2] },
   ], { seal: 1, lamp: 2.2 });   // its lamp bright over the coral and the upper walls (the target's orange-gold)
   parts.doors.push(door(west, [cw.n.q[0], LEVEL, cw.n.q[1]], [0, -1], 1.2, 2.2, { id: 'art', name: 'ART GALLERY' }));
   tube(west, [hub.w.q, HALLS.west[1], HALLS.west[2], cw.e.q], { bays: [{ at: 3.4 * G, side: -1, id: 'sickbay', name: 'SICK BAY' }, { at: 6.0 * G, side: 1, id: 'observatory', name: 'OBSERVATORY' }] });
@@ -1390,10 +1390,10 @@ export function build({ zones, mats }) {
   const spurFrom = HALLS.eastSpur[0];
   const eastAt = HALLS.east[3];
   const ce = crossing(east, laid(12, -19.6), [
-    { id: 'w', from: spurFrom, toward: HALLS.east[1], d: 2.7 * G, signs: ['CONSOLE ROOM'] },
-    { id: 'n', from: spurFrom, toward: HALLS.eastSpur[1], d: 2.7 * G },
-    { id: 's', from: eastAt, toward: HALLS.loopEast[1], d: 2.35 * G, signs: ['ZERO ROOM', 'CLOISTER ROOM'] },
-    { id: 'e', from: eastAt, toward: HALLS.east.at(-1), d: 2.35 * G, signs: ['LIBRARY', 'SWIMMING POOL'] },
+    { id: 'w', ...CROSSINGS.east.faces.w, signs: ['CONSOLE ROOM'] },
+    { id: 'n', ...CROSSINGS.east.faces.n },
+    { id: 's', ...CROSSINGS.east.faces.s, signs: ['ZERO ROOM', 'CLOISTER ROOM'] },
+    { id: 'e', ...CROSSINGS.east.faces.e, signs: ['LIBRARY', 'SWIMMING POOL'] },
   ], { seal: 2 });
   tube(east, [hub.e.q, HALLS.east[1], ce.w.q], { bays: [{ at: 3.2 * G, side: 1, id: 'bathroom', name: 'BATHROOM' }] });
   const libraryDoor = HALLS.east.at(-1);
@@ -1414,9 +1414,9 @@ export function build({ zones, mats }) {
   // The west loop: south from the west crossing to the bend where the spur leaves for the stair.
   const loopAt = HALLS.loopWest[1];
   const cl = crossing(loopWest, loopAt, [
-    { id: 'n', from: loopAt, toward: HALLS.loopWest[0], d: 2.1 * G, signs: ['WARDROBE', 'CONSOLE ROOM'] },
-    { id: 'se', from: loopAt, toward: HALLS.loopWest[2], d: 2.1 * G, signs: ['ZERO ROOM', 'CLOISTER ROOM'] },
-    { id: 'w', from: loopAt, toward: HALLS.westSpur[1], d: 2.1 * G, signs: ['UPPER CORRIDORS'] },
+    { id: 'n', ...CROSSINGS.loopWest.faces.n, signs: ['WARDROBE', 'CONSOLE ROOM'] },
+    { id: 'se', ...CROSSINGS.loopWest.faces.se, signs: ['ZERO ROOM', 'CLOISTER ROOM'] },
+    { id: 'w', ...CROSSINGS.loopWest.faces.w, signs: ['UPPER CORRIDORS'] },
   ], { seal: 3 });
   tube(loopWest, [cw.s.q, cl.n.q], { bays: [{ at: 1.275 * G, side: 1, id: 'squash', name: 'SQUASH COURT' }] });
   const stairU = UPPER.u;
@@ -1476,18 +1476,18 @@ export function build({ zones, mats }) {
 
   // The far crossing, where both loops come in and the corridor leaves for the zero room.
   const cs = crossing(south, HALLS.south[0], [
-    { id: 'w', from: HALLS.loopWest[3], toward: HALLS.loopWest[2], d: 1.3 * G, signs: ['WARDROBE'] },
-    { id: 'e', from: HALLS.loopEast[3], toward: HALLS.loopEast[2], d: 1.3 * G, signs: ['LIBRARY', 'CLOISTER ROOM'] },
-    { id: 's', from: HALLS.south[0], toward: HALLS.south.at(-1), d: 2.0 * G, signs: ['ZERO ROOM'] },
+    { id: 'w', ...CROSSINGS.south.faces.w, signs: ['WARDROBE'] },
+    { id: 'e', ...CROSSINGS.south.faces.e, signs: ['LIBRARY', 'CLOISTER ROOM'] },
+    { id: 's', ...CROSSINGS.south.faces.s, signs: ['ZERO ROOM'] },
   ], { seal: 1, rise: 1.6 });
   tube(loopWest, [cl.se.q, loopWestBend, cs.w.q], { bays: [{ at: 2.9 * G, side: 1, id: 'secondary', name: 'SECONDARY CONSOLE ROOM', w: 1.3, t: 2.15 }] });
   // The east loop: south from the east crossing to the bend where the spur leaves for the
   // cloister room, and on in to the far crossing.
   const bend = HALLS.southSpur[0];
   const cb = crossing(loopEast, bend, [
-    { id: 'ne', from: bend, toward: HALLS.loopEast[1], d: 2.35 * G, signs: ['LIBRARY', 'CONSOLE ROOM'] },
-    { id: 'w', from: bend, toward: HALLS.loopEast[3], d: 2.35 * G, signs: ['ZERO ROOM', 'WARDROBE'] },
-    { id: 's', from: bend, toward: HALLS.southSpur.at(-1), d: 2.35 * G, signs: ['CLOISTER ROOM'] },
+    { id: 'ne', ...CROSSINGS.loopEast.faces.ne, signs: ['LIBRARY', 'CONSOLE ROOM'] },
+    { id: 'w', ...CROSSINGS.loopEast.faces.w, signs: ['ZERO ROOM', 'WARDROBE'] },
+    { id: 's', ...CROSSINGS.loopEast.faces.s, signs: ['CLOISTER ROOM'] },
   ], { seal: 3 });
   tube(loopEast, [ce.s.q, HALLS.loopEast[1], cb.ne.q], { bays: [{ at: 2.0 * G, side: 1, id: 'greenhouse', name: 'GREENHOUSE' }] });
   tube(loopEast, [cb.w.q, cs.e.q], { bays: [{ at: 1.2 * G, side: -1, id: 'kitchen', name: 'BOOT CUPBOARD' }] });

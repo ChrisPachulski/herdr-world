@@ -60,7 +60,7 @@ export const PLACES = {
   bauble: { name: 'A Christmas bauble', words: 'alone, by the wall, on the way to the library', room: 'east', place: hall('east', 1, 0.22, -1) },
   yoyo: { name: 'A yo-yo', words: 'by the wall, short of the iron stair at the end of its spur', room: 'loopWest', place: hall('westSpur', 1, 0.86, -1), hold: tray(0.5, 0.2, 0.2) },
   gravityglobe: { name: 'A gravity globe', words: 'on the upper landing at the head of the iron stair, against the wall', room: 'loopWest', place: { at: [UPPER.end[0] - UPPER.on[0] * 1.3 + UPPER.u[0] * 1.38, UPPER.rise + 0.55, UPPER.end[1] - UPPER.on[1] * 1.3 + UPPER.u[1] * 1.38], turn: 0 }, far: 16, settles: 60 },
-  umbrella: { name: 'An umbrella', words: 'lying along the wall', room: 'loopEast', place: hall('loopEast', 0, 0.45, 1, WIDE), settles: 24 },
+  umbrella: { name: 'An umbrella', words: 'lying along the wall, a little past the greenhouse and across from it', room: 'loopEast', place: hall('loopEast', 0, 0.78, -1, WIDE), reach: [1.1, 0.5, 0.8], settles: 24 },   // across the corridor from the greenhouse's door and further on, so that neither is in the other's way
   oodsphere: { name: 'A translator', words: 'by the wall, short of the bedroom', room: 'south', place: hall('south', 0, 0.4, 1, WIDE), hold: tray(0.2, 0.03) },
   angel: {
     name: 'A garden angel', stations: [
