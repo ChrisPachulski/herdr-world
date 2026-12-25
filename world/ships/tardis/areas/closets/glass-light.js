@@ -324,7 +324,8 @@ ${wear}
     },
     // Nothing of a room on this ship is made ready before it is first looked at, and all this at
     // once would hold the page up. So from the first time anything near its door is drawn its programs are
-    // made off the page's thread, then its parts first drawn, one a frame. Until those "holding" is
+    // made off the page's thread, then its parts first drawn, four a frame, so that the whole of it stands
+    // within half a second, before anyone near has the door open. Until those "holding" is
     // true, and the room is not to be shown.
     ready(room) {
       const state = { holding: false };
@@ -345,7 +346,7 @@ ${wear}
               () => renderer.initTexture(shared.grain.value),
               ...[...new Set(all.map((o) => o.material))].map((one) => () => renderer.properties.get(one).currentProgram?.getUniforms()),
               () => { for (const o of all) o.visible = false; state.holding = false; },
-              ...all.map((o) => () => { o.visible = true; }),
+              ...Array.from({ length: Math.ceil(all.length / 4) }, (_, k) => () => { for (const o of all.slice(k * 4, k * 4 + 4)) o.visible = true; }),
             ];
           };
           renderer.compileAsync(room, camera, scene).then(go, go);
