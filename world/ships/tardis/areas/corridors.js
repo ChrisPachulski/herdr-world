@@ -21,7 +21,7 @@ import { finishes } from './halls/light.js';
 import { layer, plated } from './halls/lay.js';
 import { within } from '../../../floorplan.js';
 import { hang, surround, stirred, tend, pulse } from './doors.js';
-import { AREAS, inRoom, LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, UPPER, CLOSETS, LATCH, DOOR_PLANE, tollAt } from '../plan.js';
+import { AREAS, inRoom, LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, UPPER, CLOSETS, LATCH, DOOR_PLANE, tollAt, roomAt } from '../plan.js';
 
 const R = CORRIDOR.radius;
 const A = CORRIDOR.axis;
@@ -1641,6 +1641,7 @@ export function idle(t, parts, drive = {}, inner) {
   parts.tool = inner?.eggs?.finds?.tool?.mode === 'held';
   parts.feet = drive.feet;
   parts.zone = drive.zone;
+  LATCH.within = roomAt(drive.feet);                  // what is walled off from that room is not drawn (plan.js DOORWAYS)
   settle(parts, drive.zone);
   // The corridors' pieces near the feet are drawn in full, the rest more simply.
   if (drive.feet) for (const lay of parts.lays) lay.near(drive.feet);

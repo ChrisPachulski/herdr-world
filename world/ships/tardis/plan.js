@@ -16,6 +16,7 @@
 // on the floor; `low` and `high` limit a block to floors between those heights.
 // A facing is a yaw: 0 looks toward -z, PI / 2 toward -x, as the walking eye turns.
 
+import { floorsAt } from '../../floorplan.js';
 import * as OBSERVATORY from './areas/closets/observatory-plan.js';
 import { WAYS as RECONFIGURATION, STANDS as RECONFIGURED } from './areas/closets/reconfiguration-plan.js';
 
@@ -1336,6 +1337,19 @@ export const FINDS = [
 ];
 
 const TUBE = [2 * CORRIDOR.radius, CORRIDOR.axis + CORRIDOR.radius];  // a corridor's opening: as wide as its round wall, as tall as its crown
+// From inside a room behind a sonic door all that is seen of the ship is what shows through that door:
+// never the console room, and the hall from four of the rooms alone. LATCH.within is the room the owner
+// is in, set by corridors.js as they walk; tardis.test.mjs draws every line of sight to hold this true.
+const SEES_HALL = ['sickbay', 'bathroom', 'reconfiguration', 'glass'];
+const walledOff = (zone) => Boolean(LATCH.within) && (zone === 'console' || (zone === 'hall' && !SEES_HALL.includes(LATCH.within)));
+// The room whose own floor the feet are on, at least INSIDE past the line of its open leaf and on no corridor's floor besides; or null.
+export const INSIDE = 0.4;
+export function roomAt(feet) {
+  if (!feet) return null;
+  const under = floorsAt(PLAN, feet.x, feet.z).filter(({ y }) => Math.abs(y - feet.y) <= PLAN.climb);
+  const id = under[0]?.shape.latch;
+  return CLOSETS[id] && under.every(({ shape }) => shape.latch === id) && inRoom(CLOSETS[id], feet.x, feet.z)[1] >= INSIDE ? id : null;
+}
 // Where two areas meet: the middle of the opening on its floor, how wide and tall it is, and
 // `facing` from the first area into the second. A zone is drawn when the owner can see into it
 // through a doorway from the zone they are in.
@@ -1343,10 +1357,10 @@ export const DOORWAYS = [
   // The hidden leaf's: the corridor is seen from the console room only while the leaf is out of
   // its place (floorplan.js seenFrom asks `seen`), and the console room from the corridor always:
   // the leaf is drawn from the room's side only.
-  { id: 'corridor', between: ['console', 'hall'], at: [0, PIT, -WALL], span: [2 * MOUTH.r, MOUTH.crown], facing: 0, seen: (from) => from !== 'console' || (LATCH.mouth ?? 0) > 0 },
+  { id: 'corridor', between: ['console', 'hall'], at: [0, PIT, -WALL], span: [2 * MOUTH.r, MOUTH.crown], facing: 0, seen: (from, to) => (from !== 'console' || (LATCH.mouth ?? 0) > 0) && !walledOff(to) },
   { id: 'well', between: ['console', 'under'], at: down((WELL.head + WELL.foot) / 2, (PIT + UNDER) / 2), span: [2 * (WELL.half + 0.25), 3.0], facing: STAIR + Math.PI },
-  { id: 'hall-west', between: ['hall', 'west'], at: [laid(-1.6, -16.4)[0], LEVEL, laid(-1.6, -16.4)[1]], span: TUBE, facing: Math.PI / 2 },
-  { id: 'hall-east', between: ['hall', 'east'], at: [laid(1.6, -16.4)[0], LEVEL, laid(1.6, -16.4)[1]], span: TUBE, facing: -Math.PI / 2 },
+  { id: 'hall-west', between: ['hall', 'west'], at: [laid(-1.6, -16.4)[0], LEVEL, laid(-1.6, -16.4)[1]], span: TUBE, facing: Math.PI / 2, seen: (_, to) => !walledOff(to) },
+  { id: 'hall-east', between: ['hall', 'east'], at: [laid(1.6, -16.4)[0], LEVEL, laid(1.6, -16.4)[1]], span: TUBE, facing: -Math.PI / 2, seen: (_, to) => !walledOff(to) },
   { id: 'west-loop', between: ['west', 'loopWest'], at: [laid(-14, -22.35)[0], LEVEL, laid(-14, -22.35)[1]], span: TUBE, facing: 0 },   // at the crossing's face, where the one ends and the other begins
   { id: 'east-loop', between: ['east', 'loopEast'], at: [laid(14, -22.35)[0], LEVEL, laid(14, -22.35)[1]], span: TUBE, facing: 0 },
   { id: 'loop-south-west', between: ['loopWest', 'south'], at: [laid(-1.4, -33.8)[0], LEVEL, laid(-1.4, -33.8)[1]], span: TUBE, facing: -Math.PI / 2 },
