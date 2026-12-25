@@ -20,6 +20,8 @@ import { outline, standing } from './corridors.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
 import { selfIn } from '../self.js';
 import { behindDoors } from './shut.js';
+import { lining } from './doorlining.js';
+import { crew } from '../props/bedroom-kit.js';
 
 const [CX, CZ] = WARDROBE.at;
 const R = WARDROBE.r;
@@ -3367,7 +3369,14 @@ export function build({ scene, zones, mats: kit }) {
   const rail = valet(room, mats);
   const fig = figure(scene);
   dress(fig, null);
-  const leaves = doors(room, mats, doorWood());
+  const oak = doorWood();
+  const leaves = doors(room, mats, oak);
+  // The way through, lined and panelled from the corridor's frame to where the leaves shut; seen from there, so it stays.
+  const reveal = new THREE.Group();
+  room.add(reveal);
+  const lined = crew(reveal);
+  lining(lined, { wood: oak, metal: mats.brass }, { w: WARDROBE.door - 0.026, t: ARCH.tall - 0.013, z0: -0.224, z1: 0, place: standing([CX + R - 0.27, LEVEL, CZ], [-1, 0]) });
+  lined.done();
 
   const lamps = [
     ['#FFD09A', 7.0, 26, [CX, LEVEL + 6.8, CZ]],
@@ -3394,7 +3403,7 @@ export function build({ scene, zones, mats: kit }) {
   const galleryArcs = bays([[scarf + 0.24 - TAU, LADDER - 0.12], [LADDER + 0.12, scarf - 0.24]], 0.05, [...PILASTERS, ...MIDPIERS]);
   if (!LOW) furnish(scene, room, stands, mats, { front, groundArcs, galleryArcs, outfits: rail, form, hats });
   if (!LOW) pictures(scene, room, pilasterMat, (material) => woolly(worn(material, { grime: 0.25, relief: 0.1, low: 0 }), { size: [CARPET_TILE, CARPET_TILE], tall: 0.014, cell: 0.0074, bald: 0.55, by: 'wardrobe field' }));
-  return { leaves, open: 0, draw: behindDoors(room, [ground, ...leaves.map(({ hinge }) => hinge)], standing([CX + R - 0.4, LEVEL, CZ], [-1, 0]), WARDROBE.door + 1.2, ARCH.tall + 0.4, (renderer, inSight) => mirrorGlass.children[0].ahead(room, renderer, inSight)), mirror: mirrorGlass, outfits: rail, figure: fig, wearing: null, tried: {}, lamps: lit.map((lamp) => ({ lamp, base: lamp.color.clone(), full: lamp.intensity })) };
+  return { leaves, open: 0, draw: behindDoors(room, [ground, reveal, ...leaves.map(({ hinge }) => hinge)], standing([CX + R - 0.4, LEVEL, CZ], [-1, 0]), WARDROBE.door + 1.2, ARCH.tall + 0.4, (renderer, inSight) => mirrorGlass.children[0].ahead(room, renderer, inSight)), mirror: mirrorGlass, outfits: rail, figure: fig, wearing: null, tried: {}, lamps: lit.map((lamp) => ({ lamp, base: lamp.color.clone(), full: lamp.intensity })) };
 }
 
 // The doors open as the owner comes near them on the ground floor, and shut behind them. The
