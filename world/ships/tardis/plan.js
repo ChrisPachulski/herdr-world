@@ -1042,7 +1042,7 @@ export const AREAS = [
     name: 'East loop',
     zone: 'loopEast',
     origin: [HALLS.loopEast[0][0], LEVEL, HALLS.loopEast[0][1]],
-    budget: 11000 + 2 * 60000,                       // its 2 rooms behind sonic doors; its frames cast with bevels, its coral modelled round, its doors dressed (9,000 before)
+    budget: 11000 + 2 * 90000,                       // its 2 rooms behind sonic doors; its frames cast with bevels, its coral modelled round, its doors dressed (9,000 before)
     lights: 2,
     spawn: { at: [laid(14, -25)[0], LEVEL, laid(14, -25)[1]], facing: 0 },
     shapes: [...hallway(HALLS.loopEast).map(facing('loopEast')), ...closets('loopEast')],
@@ -1342,13 +1342,13 @@ export const BUDGET = {
   coatstand: 2000,
   console: 42000,
   eggs: 62000,                                      // (8,000 before) the eight Doctors' sonic screwdrivers at up to 3,500 each, and the pocket each stands in, cut from the cloth of its own outfit once that is read (sonics.js)
-  corridors: 78500 + 11 * 60000, // each room behind a sonic door up to 60,000 (tardis.test.mjs), drawn only while its door stands open; then                                 // 60,000 before their frames, coral and doors were modelled; they use some 63,500, the rest being what the room's whole limit, the sum of these, gave to pieces read after it is built
+  corridors: 78500 + 11 * 90000, // each room behind a sonic door up to 90,000 (tardis.test.mjs; 60,000 before its showcases were built), drawn only while its door stands open; then                                 // 60,000 before their frames, coral and doors were modelled; they use some 63,500, the rest being what the room's whole limit, the sum of these, gave to pieces read after it is built
   wardrobe: 291000,                                 // (238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 220000,                                  // (165,000 before its spiral stair, stacks, upper gallery and further aisle were built to be walked) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
   pool: 31000,                                      // the hall, the water and its lamps, and the modelled palms and bench read after it is built (22,000 before; 1,000 over the zone's own 30,000 so the whole room's sum holds)
   zero: 232000,                                     // (200,000 before its curtains, plants, trunk and doorway were gone over) 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round
   under: 205000,                                    // (30,000 before) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps
-  seen: 900000, // 500,000 before the rooms behind the sonic doors went from 20,000 to 60,000 each; 460,000 before the library's stair, flasks and telescope were turned in the round; with every sonic door off a corridor open at once; 346,000 before their rooms were furnished in the round;                                     // 295,000 before the wardrobe's first gallery was packed with coats; 165,000 before the corridors' frames, coral and doors, and the wardrobe's clothes, were modelled
+  seen: 1250000, // 900,000 before the rooms behind the sonic doors went from 60,000 to 90,000 each; 500,000 before the rooms behind the sonic doors went from 20,000 to 60,000 each; 460,000 before the library's stair, flasks and telescope were turned in the round; with every sonic door off a corridor open at once; 346,000 before their rooms were furnished in the round;                                     // 295,000 before the wardrobe's first gallery was packed with coats; 165,000 before the corridors' frames, coral and doors, and the wardrobe's clothes, were modelled
 };
 
 // The hidden way into the corridors is no floor the feet can simply walk: it is there only once
