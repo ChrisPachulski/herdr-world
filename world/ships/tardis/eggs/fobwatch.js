@@ -564,7 +564,7 @@ export default {
   name: 'Fob watch',
   room: 'zero',
   light: { level: 0.76 },
-  place: { at: [ZERO.at[0] - 1.7, 1.25, ZERO.at[1] - 2.6], turn: 0.5 },
+  place: { at: [ZERO.at[0] - 1.645, 1.25, ZERO.at[1] - 2.585], turn: 0.5 },
   line: (f) => (f.want ? (typeof SAYS[kind(f)] === 'function' ? SAYS[kind(f)](f) : SAYS[kind(f)]) : f.held ? 'Fob watch. Warm, as if someone had only just put it down' : 'Fob watch. Someone is hiding in it'),
   reach: [0.09, 0.03, 0.1],
   hold: { ...FULL, face: [Math.PI / 2 - 0.16, 0, 0] },

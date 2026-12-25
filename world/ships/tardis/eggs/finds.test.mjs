@@ -102,7 +102,7 @@ for (const find of finds) test(find.id + ' lies where it can be reached, does wh
     // What floats where it is too deep to stand is reached by swimming up to it.
     const water = find.room === 'pool' ? AREAS.find((area) => area.id === 'pool').water : null;
     const swum = water && cellsAt(water, x, z).some(({ cell }) => cell.open) ? [{ y: water.surface + 0.12 - 1.7 }] : [];
-    for (const stood of [...[at.y - 0.2, at.y - 0.9, at.y - 1.6].map((y) => standAt(PLAN, x, z, y, true)), ...swum]) {
+    for (const stood of [...[at.y - 0.2, at.y - 0.9, at.y - 1.6, at.y - 2.3].map((y) => standAt(PLAN, x, z, y, true)), ...swum]) {
       if (!stood) continue;
       const eye = new THREE.Vector3(x, stood.y + 1.7, z);
       const far = eye.distanceTo(at);
@@ -207,10 +207,10 @@ test('a thing of the room\'s own answers a touch and a sonic by the function the
   assert.ok(Math.abs(f.box.max.y - 1.8) < 1e-9, 'and is as tall as it can be pointed at');
 });
 
-test('where there is a renderer a find is made ready unseen, one picture a frame, and then shown', async () => {
+test('where there is a renderer a find is made ready unseen, one large picture a frame, and then shown', async () => {
   const seen = { compiled: 0, sent: 0, most: 0 };
   const renderer = { compileAsync(some) { some.traverse(() => { seen.compiled += 1; }); return Promise.resolve(); }, initTexture() { seen.sent += 1; seen.now += 1; seen.most = Math.max(seen.most, seen.now); }, properties: { get: () => ({ currentProgram: { getUniforms() {} } }) } };
-  const picture = () => new THREE.Texture({ width: 1, height: 1 });
+  const picture = () => new THREE.Texture({ width: 1024, height: 1024 });
   const later = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ map: picture() }));
   const make = (f) => { for (let k = 0; k < 3; k += 1) f.put(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial({ map: picture() })).visible = k === 0; f.warm(later); };
   const { them } = alone([{ id: 'one', name: 'One', room: 'console', place: { at: [0, 1, 0] }, line: 'One', shadow: false, make, work() {}, sketch() {} }]);
@@ -231,7 +231,7 @@ test('where there is a renderer a find is made ready unseen, one picture a frame
   assert.ok(f.made && f.root.visible && !f.broken, 'shown at last');
   assert.equal(seen.compiled, 5, 'its three pieces, hidden ones too, what it keeps for later, and the veil');
   assert.equal(seen.sent, 4);
-  assert.equal(seen.most, 1, 'one picture a frame');
+  assert.equal(seen.most, 1, 'one large picture a frame');
 });
 
 test('a find lies on furniture that its room still holds back', () => {
