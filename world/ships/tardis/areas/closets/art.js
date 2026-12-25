@@ -11,6 +11,7 @@ import { bone as worn } from '../../worn.js';
 import { PICTURES, farSky, city, nearGrass, bloom, dice, mix, smooth, clamp } from './art-paintings.js';
 import { FRAMES, PER, frame, joined, sheet, strip, wide } from './art-frames.js';
 import { blocks, bristles, damask, gilding, leaves, moon, pressed, rose, soft, stucco, veined, walnut } from './art-surfaces.js';
+import { circling, clock, round } from './orbits.js';
 import { angel, model, soldier } from './art-statues.js';
 
 const { PI, abs, cos, hypot, max, min, sin, sqrt } = Math;
@@ -29,7 +30,8 @@ const LANTERNS = [[1.3, 5.5], [7.1, 11.3], [12.9, 17.2]];   // the glazed openin
 const GLASS = 2.6;
 const KERB = 0.5;
 const RIDGE = 1.15;                                   // how high the glass climbs over its kerb
-const MOON = [0.17, 1, -0.6];                         // the way to the moon, for each metre up
+const MOON = [0.17, 1, -0.6];                         // the way to the moon, for each metre up, where its light is first laid down
+const goes = circling([0, 1, -0.2], MOON, 432);       // it goes round a point high over the lantern, and never sets
 const STATUE = { x: CX, d: 10.4, y: 0.98 };           // the angel's plinth
 const SETTEE = { x: CX + 0.1, d: 3.45 };
 const BENCH = { x: CX, d: 14.7 };
@@ -83,6 +85,7 @@ uniform vec3 poolTint;
 uniform sampler2D moonMap;
 uniform vec3 moonWay;
 uniform vec4 moonSpan;
+uniform vec3 moonLaid;
 uniform vec3 moonTint;
 ` + (mirrored ? `
 uniform sampler2D hungMap;
@@ -107,6 +110,9 @@ const POOLS = (o, bounds) => `
   {
     vec2 foot = (vInRoom.xz - moonWay.xz / moonWay.y * vInRoom.y - moonSpan.xy) * moonSpan.zw;
     vec4 pane = texture2D(moonMap, foot);
+    // The sheet was laid down for where the moon stood a moment ago; the glass is moonLaid.z over the floor.
+    foot += (moonWay.xz / moonWay.y - moonLaid.xy) * moonLaid.z * moonSpan.zw;
+    pane.r = texture2D(moonMap, foot).r;
     float in1 = step(0.0, foot.x) * step(foot.x, 1.0) * step(0.0, foot.y) * step(foot.y, 1.0) * pane.r ${o.cast ? '' : '* (1.0 - pane.g)'} ${o.waxed ? '* (1.0 - pane.b)' : ''};
     vec3 way = normalize(moonWay);
     float on = max(dot(n, way), 0.0);
@@ -288,6 +294,7 @@ export function build(ctx) {
     moonMap: { value: night.map },
     moonWay: { value: V(MOON) },
     moonSpan: { value: night.span },
+    moonLaid: { value: night.laid },
     moonTint: { value: new THREE.Color('#98B8FF') },
   };
   const small = canvasTex(ACROSS * CELL[0], DOWN * CELL[1], () => {});
@@ -914,6 +921,10 @@ export function build(ctx) {
       const veil = smooth(0.55, 1, 0.5 + 0.5 * sin(t * 0.13 + 4) * sin(t * 0.047 + 1.2) + 0.12 * sin(t * 0.31));
       sky.material.uniforms.t.value = t;
       sky.material.uniforms.veil.value = veil;
+      const now = clock(t, drive);
+      sky.material.uniforms.spun.value = round(now, 1440);
+      sky.material.uniforms.moonWay.value.copy(goes(now, uniforms.moonWay.value));
+      if (!studio.length) night.follow(uniforms.moonWay.value);
       uniforms.moonTint.value.copy(silver).multiplyScalar(2.7 * (1 - 0.62 * veil));
       if (motes) {
         const at = motes.geometry.attributes.position;
@@ -935,8 +946,9 @@ export function build(ctx) {
 function moonlight(later) {
   const [x0, z0, w, h] = [-4, -13.6, 13, 17.6];
   const [W, H] = [576, 784];
-  const X = (x, y) => ((x - MOON[0] * y - x0) / w) * W;
-  const Y = (y, z) => (1 - (z - MOON[2] * y - z0) / h) * H;
+  const way = [MOON[0], MOON[2]];                     // the moon's way for each metre up, as the sheet is being drawn
+  const X = (x, y) => ((x - way[0] * y - x0) / w) * W;
+  const Y = (y, z) => (1 - (z - way[1] * y - z0) / h) * H;
   const to = (pen, points) => { pen.beginPath(); points.forEach(([x, y, z], i) => (i ? pen.lineTo(X(x, y), Y(y, z)) : pen.moveTo(X(x, y), Y(y, z)))); pen.closePath(); };
   const top = 7.4 + KERB;
   const panes = document.createElement('canvas');
@@ -989,29 +1001,70 @@ function moonlight(later) {
   const sheet1 = canvasTex(W, H, (pen) => { pen.fillStyle = '#000000'; pen.fillRect(0, 0, W, H); });
   sheet1.colorSpace = THREE.NoColorSpace;
   later(() => { draw(panes.getContext('2d')); sheet1.image.getContext('2d').drawImage(panes, 0, 0); sheet1.needsUpdate = true; });
-  return {
-    map: sheet1,
-    span: new THREE.Vector4(x0, z0, 1 / w, 1 / h),
-    // The statue's shadow, drawn afresh from its own faces as it stands.
-    cast(meshes) {
-      const pen = sheet1.image.getContext('2d');
-      pen.globalCompositeOperation = 'source-over';
-      pen.drawImage(panes, 0, 0);
-      pen.globalCompositeOperation = 'lighter';
-      pen.fillStyle = '#00FF00';
-      const p = new THREE.Vector3();
-      for (const mesh of meshes) {
-        mesh.updateMatrix();
-        mesh.parent.updateMatrix();
-        const m = mesh.parent.matrix.clone().multiply(mesh.matrix);
-        const at = mesh.geometry.attributes.position;
-        for (let i = 0; i < at.count; i += 3) {
+  let stood = [];                                     // the statue as it was last drawn on it
+  let fresh = null;                                   // the next sheet, while it is being drawn
+  const spare = document.createElement('canvas');
+  [spare.width, spare.height] = [W, H];
+  // The statue's shadow from its own faces, sixty of them at a time.
+  function* shade(pen, meshes) {
+    const p = new THREE.Vector3();
+    for (const mesh of meshes) {
+      mesh.updateMatrix();
+      mesh.parent.updateMatrix();
+      const m = mesh.parent.matrix.clone().multiply(mesh.matrix);
+      const at = mesh.geometry.attributes.position;
+      for (let i = 0; i < at.count;) {
+        pen.globalCompositeOperation = 'lighter';
+        pen.fillStyle = '#00FF00';
+        for (const end = Math.min(at.count, i + 180); i < end; i += 3) {
           pen.beginPath();
           for (let k = 0; k < 3; k += 1) { p.fromBufferAttribute(at, i + k).applyMatrix4(m); if (k) pen.lineTo(X(p.x, p.y), Y(p.y, p.z)); else pen.moveTo(X(p.x, p.y), Y(p.y, p.z)); }
           pen.fill();
         }
+        pen.globalCompositeOperation = 'source-over';
+        yield;
       }
+    }
+  }
+  const laid = new THREE.Vector3(...way, top + RIDGE / 2);
+  return {
+    map: sheet1,
+    span: new THREE.Vector4(x0, z0, 1 / w, 1 / h),
+    laid,
+    // Drawn afresh as the moon goes on, a few milliseconds a frame on a sheet put by, which is laid down
+    // once it is done; until then the panes' light slides on by itself.
+    follow({ x, y, z }) {
+      const kept = [...way];
+      if (!fresh && hypot(x / y - way[0], z / y - way[1]) < 0.02) return;
+      fresh ??= { way: [x / y, z / y], left: null };
+      [way[0], way[1]] = fresh.way;
+      const pen = spare.getContext('2d');
+      if (!fresh.left) {
+        draw(pen);
+        fresh.left = shade(pen, stood);
+      } else {
+        const until = performance.now() + 2.5;
+        let done = false;
+        while (!done && performance.now() < until) ({ done } = fresh.left.next());
+        if (done) {
+          sheet1.image.getContext('2d').drawImage(spare, 0, 0);
+          sheet1.needsUpdate = true;
+          laid.set(...way, laid.z);
+          fresh = null;
+          return;
+        }
+      }
+      [way[0], way[1]] = kept;
+    },
+    // The statue's shadow, drawn afresh from its own faces as it stands.
+    cast(meshes) {
+      stood = meshes;
+      fresh = null;
+      draw(panes.getContext('2d'));
+      const pen = sheet1.image.getContext('2d');
       pen.globalCompositeOperation = 'source-over';
+      pen.drawImage(panes, 0, 0);
+      for (const _ of shade(pen, meshes));
       sheet1.needsUpdate = true;
     },
   };
@@ -1028,16 +1081,17 @@ function nightSky(pieces) {
   const material = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     toneMapped: false,
-    uniforms: { t: { value: 0 }, veil: { value: 0 }, moonWay: { value: new THREE.Vector3(...MOON).normalize() }, face: { value: canvasTex(256, 256, moon) } },
+    uniforms: { t: { value: 0 }, veil: { value: 0 }, spun: { value: 0 }, moonWay: { value: new THREE.Vector3(...MOON).normalize() }, face: { value: canvasTex(256, 256, moon) } },
     vertexShader: 'varying vec3 vAt; varying vec3 vEye; void main() { vAt = position; vEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
-      uniform float t; uniform float veil; uniform vec3 moonWay; uniform sampler2D face; varying vec3 vAt; varying vec3 vEye;
+      uniform float t; uniform float veil; uniform float spun; uniform vec3 moonWay; uniform sampler2D face; varying vec3 vAt; varying vec3 vEye;
       float hash1(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float noise1(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash1(i), hash1(i + vec2(1, 0)), f.x), mix(hash1(i + vec2(0, 1)), hash1(i + vec2(1, 1)), f.x), f.y); }
       float fbm(vec2 p) { float s = 0.0, k = 0.5; for (int i = 0; i < 5; i++) { s += k * noise1(p); p = p * 2.03 + 17.1; k *= 0.5; } return s; }
       void main() {
         vec3 dir = normalize(vAt - vEye);
-        vec2 q = dir.xz / max(dir.y + 0.25, 0.08);
+        vec2 drift = dir.xz / max(dir.y + 0.25, 0.08);
+        vec2 q = mat2(cos(spun), sin(spun), -sin(spun), cos(spun)) * drift;   // the stars go round overhead
         vec3 c = mix(vec3(0.030, 0.050, 0.140), vec3(0.008, 0.013, 0.050), smoothstep(0.1, 0.9, dir.y));
         float dust = fbm(q * 2.2 + 3.0);
         float band = exp(-pow((q.x * 0.8 + q.y * 0.6 + 0.35 + 0.25 * dust) * 2.0, 2.0));
@@ -1055,7 +1109,7 @@ function nightSky(pieces) {
         vec4 disc1 = texture2D(face, clamp(on, 0.0, 1.0)) * step(0.5, near);
         c = mix(c, pow(disc1.rgb, vec3(1.5)) * 1.25, disc1.a);
         c += vec3(0.42, 0.52, 0.85) * (pow(near, 260.0) * 0.55 + pow(near, 24.0) * 0.14);
-        float cloud1 = smoothstep(0.52 - 0.20 * veil, 0.78, fbm(q * 1.5 + vec2(t * 0.012, t * 0.006)) + 0.12 * fbm(q * 7.0 - t * 0.02));
+        float cloud1 = smoothstep(0.52 - 0.20 * veil, 0.78, fbm(drift * 1.5 + vec2(t * 0.012, t * 0.006)) + 0.12 * fbm(drift * 7.0 - t * 0.02));
         vec3 lit1 = vec3(0.030, 0.038, 0.075) + vec3(0.34, 0.40, 0.56) * (pow(near, 14.0) * 0.8 + pow(near, 90.0));
         c = mix(c, lit1, cloud1 * (0.55 + 0.35 * veil));
         c *= 0.80 + 0.26 * noise1(vAt.xz * 2.3 + vAt.y) + 0.10 * noise1(vAt.xz * 19.0);
