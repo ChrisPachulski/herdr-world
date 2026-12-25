@@ -56,7 +56,7 @@ export default {
   id: 'writing',
   name: 'Old High Gallifreyan',
   room: 'loopWest',
-  place: { at: [at[0], at[1] + 1.52 - hall.origin[1], at[2]], toward: [-Math.sin(facing), 0, -Math.cos(facing)], far: 3 },
+  place: { at: [at[0], at[1] + 1.75 - hall.origin[1], at[2]], toward: [-Math.sin(facing), 0, -Math.cos(facing)], foot: 0.32, lift: 0.105, far: 3 },
   line: (f) => (f.own.lit ? SAYS[f.own.read % SAYS.length] : 'Old High Gallifreyan. Nobody reads it now'),
   reach: [0.9, 0.9, 0.1],
   hold: false,
@@ -70,6 +70,8 @@ export default {
     const dark = f.finish({ ink: '#3A2A1A', rough: 0.6, metal: 0.6, worn: 0.8, dirt: '#140C06' });
     const upright = (g) => g.rotateX(Math.PI / 2);
     f.put(upright(turned([[0, 0.012], [0.41, 0.012, 1], [0.412, 0.03], [0.422, 0.044], [0.44, 0.048], [0.456, 0.04], [0.462, 0.022], [0.462, 0.0, 1]].reverse().map(([r, y, h]) => [r, y, h]), { sides: 96 })), dark);
+    // It is bolted to the post between the wall's two panels, on a drum of its own.
+    f.put(upright(turned([[0.3, 0.02], [0.3, -0.105, 1]], { sides: 48 })), dark);
     f.put(upright(new THREE.TorusGeometry(0.434, 0.013, 14, 110).rotateX(Math.PI / 2)), brass, [0, 0, 0.046]);
     // Studs round its rim, and the stone at the top the others should stand under.
     const amber = () => f.finish({ ink: '#FF9A2A', rough: 0.08, coat: 1, worn: 0, glow: '#FF8A1E', bright: 0.35 });
@@ -112,7 +114,7 @@ export default {
     // What it says, in light, under it.
     o.words = canvasTex(1024, 128, (pen, w, h) => pen.clearRect(0, 0, w, h));
     o.plate = f.finish({ map: o.words, clear: true, ink: '#000000', rough: 1, worn: 0, glowMap: o.words, glow: '#FFC458', bright: 0 });
-    o.said = f.put(new THREE.PlaneGeometry(1.3, 0.1625), o.plate, [0, -0.56, 0.03]);
+    o.said = f.put(new THREE.PlaneGeometry(1.3, 0.1625), o.plate, [0, -0.58, 0.03]);
     o.said.userData.unpointed = true;
     Object.assign(o, { stand: [4, 5, 3], angle: [4, 5, 3], read: 0, lit: false, fire: 0 });
   },

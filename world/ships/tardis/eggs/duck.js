@@ -7,7 +7,8 @@ import { FACE } from '../kit.js';
 import { MM, TAU, ball, blend, clamp, moulded, turned } from './kit.js';
 
 const pool = AREAS.find((area) => area.id === 'pool');
-const DUCK = pool.anchors.duck.at;
+const { at } = pool.anchors.duck;
+const DUCK = [at[0] - 0.45, at[1], at[2]];          // round here it passes whoever wades, and stays out of their eyes
 const LAP = 48;                                     // seconds it takes to drift once round
 
 // Its body, in millimetres: breast and back, a tail turned up, a head on a short neck, wings laid along
