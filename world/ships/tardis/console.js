@@ -10,30 +10,33 @@
 // rests on blue Gallifreyan and lists the space's sessions once it is worked or the owner is at
 // the console, each row a thing to touch; in flight it shows the vortex. The rotor answers
 // whatever is touched, and take-off shakes the whole console and throws sparks from its seams.
-import { THREE, std as rigStd, basic, box, cyl, ball, glow, sign, text, fitFont, wrap, canvasTex } from '../../../storyboard/rig.js';
-import { TAU, FACE, disc, gallifreyan, merge, rod, tube, coil, cable, heap } from './kit.js';
+//
+// What the console is made of is in the folder beside this: forge.js casts it, light.js lights it,
+// faces.js draws and writes on it, layout.js says where on the panels everything lies, fittings.js has
+// the controls' parts and the salvage, and case.js what the panels are set in.
+import { THREE, std as rigStd, basic, sign, text, fitFont, wrap, glow, canvasTex } from '../../../storyboard/rig.js';
+import { FACE, gallifreyan } from './kit.js';
 import { CROWN } from './plan.js';
-import { bone, metal, leather } from './worn.js';
+import { plain } from './worn.js';
+import { M, TAU, look, lit, jewel, ribbed, solid, forge, made, rect, circle, rounded, inset, mix as mixed } from './console/forge.js';
+import { finishes } from './console/light.js';
+import * as faces from './console/faces.js';
+import { FIT, CENTRE, SLOPE, FOOT, field, within, onPanel, PLATES, WORDS, OVER, KNOBS, LEVERTAGS, LOADS } from './console/layout.js';
+import { shapes, beds, lever, clear, SALVAGE, SMALLS } from './console/fittings.js';
+import * as casework from './console/case.js';
 
 // The console's materials are shaded smooth unless one asks for facets: cast and turned metal, not toy blocks (28, 29).
 const std = (color, o = {}) => rigStd(color, { flat: false, ...o });
 
-const FIT = 0.8;                                    // the drawing's width to the set's: 1.25 drawn to the collar is 1.0 m
-const RIM = 1.25;                                   // the collar's outside, from the console's middle
-const EDGE = 1.2;                                   // how far out the panels reach, in under the collar's lip
-const FOOT = 0.56;                                  // the drum round the rotor's foot, where the panels meet it
-// The panels' plane, where the six-sided console laid it: eggs.js lays small things on it, so it
-// stays where they lie. Its middle line climbs from the lip to the drum.
-const CENTRE = 0.925 * Math.cos(Math.PI / 6);       // a panel's middle, out from the console's middle
-const LEVEL = 1.08;                                 // the plane's height there
-const SLOPE = Math.atan2(0.2, 0.85 * Math.cos(Math.PI / 6));
+const RIM = 1.25;                                   // the collar's outside, from the console's middle, in the drawing's measure (layout.js FIT)
+const LEVEL = 1.08;                                 // the panels' height at their middle
 const BASE = 1.46;                                  // the rotor's glass stands on the upper plate (31)
 const GLASS_R = 0.33;                               // the glass's radius at its waist: the plates are 1.6 and 2 times its width
 const HOUSING = CROWN - 0.75;                       // the glass's head and the foot of the short flared collar into the ceiling (about 2.8 m of glass)
 const TRACK = 1.21;                                 // the groove round the drum the monitor's arm rides in
 const PARK = -0.78;                                 // where the monitor rests, round the console from the helm
 const FACING = 0.5;                                 // how far it is turned toward the helm while it rests
-// The monitor's glass in metres, and where its rows of sessions lie on it, as shares of its height:
+// The monitor's glass as it is drawn, in metres, and where its rows of sessions lie on it, as shares of its height:
 // below the header, as many rows as there are sessions to list, up to five, none taller than `most`.
 const SCREEN = { wide: 0.32, tall: 0.24, top: 0.145, room: 0.76, most: 0.38, rows: 5 };
 const slotOf = (n) => Math.min(SCREEN.most, SCREEN.room / Math.max(n, 2));
@@ -44,399 +47,17 @@ const PACE = [1, 0.4, 2.3];                         // the rotor's resting pace 
 const GLASS = [1, 0.62, 1.4];                       // the monitor's brightness at each place of its slider
 const REACH_REST = 6.2;                             // how far the rotor's green reaches docked: over the console to the inner faces of the struts, dying into the amber (16, 23, 19)
 const REACH_FLIGHT = 16;                            // and in flight, when the whole room goes green (25)
-// The collar's profile from its foot up over its rounded lip, [r, y]: the slots run round its
-// middle (frames 19, 29, 30).
-const COLLAR = [
-  [1.12, 0.66], [1.2, 0.675], [1.26, 0.7], [1.305, 0.735], [1.33, 0.775], [1.34, 0.815], [1.335, 0.855],
-  [1.315, 0.89], [1.285, 0.915], [1.262, 0.94], [1.262, 0.965], [1.245, 0.99], [1.21, 1.003], [1.18, 0.993], [1.16, 0.975],
-];
-// A leg's line, [r, y] round its bearing: a narrow rib on the panels' edge from the drum, over the
-// lip, down the bulging collar's face, then lying on the bowl as it turns in under it, to a foot
-// on the floor close by the pedestal, at about half the rim's radius, so the console tapers to its
-// base (17, 18, 19, 21, 39). Its girth at each point, as a radius: bony and slim at the knee, as
-// the struts' limbs are (19, 26, 39), a hand-span rib on top and a broader foot.
-const LEG = [
-  [0.62, 1.245], [0.8, 1.2], [1.0, 1.135], [1.17, 1.075], [1.31, 1.0], [1.4, 0.91], [1.44, 0.82],
-  [1.42, 0.73], [1.33, 0.635], [1.15, 0.55], [0.99, 0.46], [0.84, 0.36], [0.74, 0.22], [0.72, 0.09], [0.8, 0.02],
-];
-const GIRTH = [0.05, 0.055, 0.062, 0.068, 0.072, 0.074, 0.075, 0.075, 0.074, 0.072, 0.072, 0.074, 0.08, 0.086, 0.09];
-const SINK = 0.55;                                  // the leg's line drawn in by this share of its girth, so the flat band lies on the console
-const BRASS_BELL = '#A89058';                      // the bells under the rotor's lower plate (45)
-const SLOTS = [0.745, 0.855];                       // the slots' foot and head on the collar
-const SLOTS_ROUND = 108;                            // how many slots go round: 0.037 m wide with a gap as wide, 0.11 tall (29, 30)
 
 const hash = (n) => {
   const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
   return s - Math.floor(s);
 };
-
-// A point on a panel's plane `r` out from the console's middle and `w` round from the panel's
-// middle, in the panel's own coordinates: [x across it, z down its slope toward the rim].
-const onPanel = (r, w) => [r * Math.sin(w), (r * Math.cos(w) - CENTRE) / Math.cos(SLOPE)];
 // The old six-sided panel's coordinates, which the fittings were laid out in, on the round one.
 const fitted = (x, z) => [x * 0.72, z * 0.62];
 
 ///////////////
 // Drawing
 ///////////////
-
-// Cracks in old paint: short dark branching runs, each with a pale edge where the paint lifts.
-function cracks(pen, w, h, count, seed, dark, pale, fine = 1) {
-  for (let i = 0; i < count; i += 1) {
-    let x = hash(seed + i * 3.1) * w;
-    let y = hash(seed * 2 + i * 7.7) * h;
-    let a = hash(seed * 5 + i) * TAU;
-    const steps = 4 + Math.floor(hash(seed + i * 1.9) * 7);
-    const line = [[x, y]];
-    for (let k = 0; k < steps; k += 1) {
-      a += (hash(seed + i * 13 + k) - 0.5) * 1.6;
-      const step = 4 + hash(seed * 3 + i * 5 + k) * 10;
-      x += Math.cos(a) * step;
-      y += Math.sin(a) * step;
-      line.push([x, y]);
-    }
-    for (const wrap of [-w, 0, w]) {                // drawn again a tile to each side, so a tiled texture has no seam
-      for (const [color, dx, width] of [[pale, 1, 1.4 * fine], [dark, 0, 1.1 * fine]]) {
-        pen.strokeStyle = color;
-        pen.lineWidth = width;
-        pen.beginPath();
-        line.forEach(([px, py], k) => (k ? pen.lineTo(px + dx + wrap, py + dx) : pen.moveTo(px + dx + wrap, py + dx)));
-        pen.stroke();
-      }
-    }
-  }
-}
-
-// Grime in soft blotches.
-function grime(pen, w, h, count, seed, color) {
-  for (let i = 0; i < count; i += 1) {
-    const x = hash(seed + i * 4.3) * w;
-    const y = hash(seed * 3 + i * 2.9) * h;
-    const r = (0.04 + 0.12 * hash(seed + i * 8.1)) * Math.min(w, h * 4);
-    for (const wrap of [-w, 0, w]) {
-      const blot = pen.createRadialGradient(x + wrap, y, 0, x + wrap, y, r);
-      blot.addColorStop(0, color);
-      blot.addColorStop(1, 'rgba(0,0,0,0)');
-      pen.fillStyle = blot;
-      pen.fillRect(x + wrap - r, y - r, 2 * r, 2 * r);
-    }
-  }
-}
-
-// The collar's face, one sixth of the way round: cream paint cracked all over and dirtied toward
-// its foot, the grooves that rib it, and its row of oval slots, dark inside, lit on their lower
-// lips. The rows of the canvas follow the collar's profile, foot at the bottom.
-function drawCollar(pen, w, h) {
-  const rowAt = (y) => {
-    for (let j = 0; j < COLLAR.length - 1; j += 1) {
-      const [, y0] = COLLAR[j];
-      const [, y1] = COLLAR[j + 1];
-      if (y >= y0 && y <= y1) return h * (1 - (j + (y - y0) / (y1 - y0)) / (COLLAR.length - 1));
-    }
-    return y < COLLAR[0][1] ? h : 0;
-  };
-  pen.fillStyle = '#D9CBA6';
-  pen.fillRect(0, 0, w, h);
-  const shade = pen.createLinearGradient(0, 0, 0, h);
-  shade.addColorStop(0, 'rgba(70,52,30,0.35)');
-  shade.addColorStop(0.18, 'rgba(255,250,230,0.12)');
-  shade.addColorStop(0.45, 'rgba(0,0,0,0)');
-  shade.addColorStop(0.8, 'rgba(70,52,30,0.18)');
-  shade.addColorStop(1, 'rgba(50,36,20,0.55)');
-  pen.fillStyle = shade;
-  pen.fillRect(0, 0, w, h);
-  grime(pen, w, h, 26, 11, 'rgba(96,72,40,0.22)');
-  // The grooves round it.
-  for (const [y, dark] of [[0.765, 0.45], [0.875, 0.4], [0.94, 0.5]]) {
-    const at = rowAt(y);
-    pen.fillStyle = `rgba(60,44,26,${dark})`;
-    pen.fillRect(0, at - 2, w, 3);
-    pen.fillStyle = 'rgba(255,248,226,0.4)';
-    pen.fillRect(0, at + 1, w, 1.5);
-  }
-  // The slots: tall, narrow, packed like a comb with a gap about one slot wide (29, 30).
-  const across = SLOTS_ROUND / 6;
-  const top = rowAt(SLOTS[1]);
-  const foot = rowAt(SLOTS[0]);
-  const wide = (w / across) * 0.5;
-  const pill = (x, y0, y1, half) => {
-    pen.beginPath();
-    pen.moveTo(x - half, y0 + half);
-    pen.arc(x, y0 + half, half, Math.PI, 0);
-    pen.lineTo(x + half, y1 - half);
-    pen.arc(x, y1 - half, half, 0, Math.PI);
-    pen.closePath();
-  };
-  for (let i = 0; i < across; i += 1) {
-    const x = (i + 0.5) * (w / across);
-    pen.fillStyle = 'rgba(255,246,222,0.6)';
-    pill(x + 1, top + 2.5, foot + 3, wide / 2 + 1.5);
-    pen.fill();
-    const hole = pen.createLinearGradient(0, top, 0, foot);
-    hole.addColorStop(0, '#0C0906');
-    hole.addColorStop(0.7, '#1E1710');
-    hole.addColorStop(1, '#4A3A28');
-    pen.fillStyle = hole;
-    pill(x, top, foot, wide / 2);
-    pen.fill();
-  }
-  cracks(pen, w, h, 150, 5, 'rgba(58,42,24,0.8)', 'rgba(255,250,236,0.5)');
-}
-
-// The glass insets let into a panel's crust, as shares of its picture [x, y, wide, tall]: a few
-// rounded windows of green light, the only green on the console's top (29, 30, 43). `seed`
-// makes each panel its own.
-function insetsOf(seed) {
-  return Array.from({ length: 7 }, (_, i) => [
-    0.16 + 0.68 * hash(seed * 11 + i * 3.7),
-    0.22 + 0.5 * hash(seed * 7 + i * 5.3),
-    0.06 + 0.07 * hash(seed + i * 2.1),
-    0.07 + 0.09 * hash(seed * 3 + i * 4.9),
-  ]);
-}
-function roundRect(pen, x, y, w, h, r) {
-  pen.beginPath();
-  pen.moveTo(x + r, y);
-  pen.arcTo(x + w, y, x + w, y + h, r);
-  pen.arcTo(x + w, y + h, x, y + h, r);
-  pen.arcTo(x, y + h, x, y, r);
-  pen.arcTo(x, y, x + w, y, r);
-  pen.closePath();
-}
-
-// Verdigris worn off a panel: ragged patches gone to brown bronze, pale bloom at their edges and a
-// scatter of pits, thickest round the rim. Drawn alike on the bed and on its light, so they agree.
-function wornAway(pen, w, h, seed, strength) {
-  pen.save();
-  pen.globalAlpha = strength;
-  for (let i = 0; i < 46; i += 1) {
-    const rim = i % 2 === 0;
-    const x = hash(seed * 11 + i * 2.7) * w;
-    const y = rim ? (hash(seed + i * 6.1) > 0.5 ? h * (0.02 + 0.12 * hash(i * 3.7)) : h * (0.86 + 0.12 * hash(i * 3.7))) : hash(seed * 13 + i * 4.9) * h;
-    for (let k = 0; k < 9; k += 1) {
-      const a = hash(seed + i * 5.3 + k * 1.7) * TAU;
-      const d = w * 0.03 * hash(i * 2.9 + k * 3.1);
-      const r = w * (0.004 + 0.014 * hash(i * 7.3 + k * 2.3));
-      pen.fillStyle = k < 2 ? 'rgba(134,176,146,0.5)' : hash(i + k * 4.4) > 0.5 ? '#4A3018' : '#2A2418';
-      pen.beginPath();
-      pen.ellipse(x + d * Math.cos(a), y + d * Math.sin(a), r * 1.5, r, a, 0, TAU);
-      pen.fill();
-    }
-  }
-  for (let i = 0; i < 260; i += 1) {
-    pen.fillStyle = hash(i * 3.3 + seed) > 0.3 ? 'rgba(20,16,10,0.8)' : 'rgba(150,190,160,0.6)';
-    pen.fillRect(hash(seed * 17 + i * 1.3) * w, hash(seed * 19 + i * 2.9) * h, 1 + 2 * hash(i * 5.9), 1 + 2 * hash(i * 8.3));
-  }
-  pen.restore();
-}
-
-// The green light under a panel: lit glass over nearly all of it, brightest in the insets, a dark
-// crust only in a thin rim round the edge and in a few soot patches; the top glows cyan-green
-// (23, 24, 27, 29, 30).
-function drawPanelGlow(seed) {
-  return (pen, w, h) => {
-    const wash = pen.createLinearGradient(0, 0, 0, h);
-    wash.addColorStop(0, 'rgba(58,104,86,1)');
-    wash.addColorStop(1, 'rgba(24,50,42,1)');   // a grey-green under the crust, not a candy teal (29, 43)
-    pen.fillStyle = wash;
-    pen.fillRect(0, 0, w, h);
-    for (let i = 0; i < 44; i += 1) {
-      const x = hash(seed * 5 + i * 3.1) * w;
-      const y = hash(seed * 9 + i * 1.9) * h;
-      const r = (0.04 + 0.08 * hash(seed + i * 4.3)) * w;
-      const patch = pen.createRadialGradient(x, y, 0, x, y, r);
-      patch.addColorStop(0, hash(i * 7.7 + seed) > 0.35 ? 'rgba(0,0,0,0.4)' : 'rgba(150,225,195,0.25)');  // crust over the light in patches, the light breaking through between (29, 43)
-      patch.addColorStop(1, 'rgba(0,0,0,0)');
-      pen.fillStyle = patch;
-      pen.fillRect(x - r, y - r, 2 * r, 2 * r);
-    }
-    wornAway(pen, w, h, seed, 0.6);
-    for (const [fx, fy, fw, fh] of insetsOf(seed)) {
-      pen.fillStyle = 'rgba(96,190,156,1)';
-      roundRect(pen, fx * w, fy * h, fw * w, fh * h, Math.min(fw * w, fh * h) * 0.3);
-      pen.fill();
-    }
-    pen.strokeStyle = '#000000';
-    pen.lineWidth = w * 0.05;
-    pen.strokeRect(0, 0, w, h);
-  };
-}
-
-// The bed under the glass: a dark sea-green, mottled with olive-brown crust and paler green, the
-// insets in brass frames and a dark crust round the rim (29, 43).
-function drawPanelBed(seed) {
-  return (pen, w, h) => {
-    pen.fillStyle = '#5C8A76';
-    pen.fillRect(0, 0, w, h);
-    for (let i = 0; i < 360; i += 1) {
-      const x = hash(seed * 7 + i * 2.1) * w;
-      const y = hash(seed * 3 + i * 5.3) * h;
-      const r = (0.012 + 0.05 * hash(seed + i * 1.7)) * w;
-      const blot = pen.createRadialGradient(x, y, 0, x, y, r);
-      const pick = hash(i * 9.1 + seed);
-      blot.addColorStop(0, pick < 0.4 ? 'rgba(30,84,68,0.45)' : pick < 0.72 ? 'rgba(134,196,168,0.4)' : 'rgba(92,60,28,0.5)');
-      blot.addColorStop(1, 'rgba(0,0,0,0)');
-      pen.fillStyle = blot;
-      pen.fillRect(x - r, y - r, 2 * r, 2 * r);
-    }
-    wornAway(pen, w, h, seed, 0.75);
-    for (const [fx, fy, fw, fh] of insetsOf(seed)) {
-      const x = fx * w;
-      const y = fy * h;
-      const bw = fw * w;
-      const bh = fh * h;
-      pen.fillStyle = '#7A6636';
-      roundRect(pen, x - 4, y - 4, bw + 8, bh + 8, Math.min(bw, bh) * 0.34);
-      pen.fill();
-      pen.fillStyle = '#4FA888';
-      roundRect(pen, x, y, bw, bh, Math.min(bw, bh) * 0.3);
-      pen.fill();
-    }
-    pen.strokeStyle = '#2B221A';
-    pen.lineWidth = w * 0.05;
-    pen.strokeRect(0, 0, w, h);
-    grime(pen, w, h, 8, seed + 40, 'rgba(10,8,6,0.35)');
-  };
-}
-
-// The lumps of that crust, as a bump map: soft pale heaps on grey.
-function drawCrustBump(pen, w, h) {
-  pen.fillStyle = '#707070';
-  pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 300; i += 1) {
-    const x = hash(i * 3.3) * w;
-    const y = hash(i * 7.1) * h;
-    const r = (0.015 + 0.05 * hash(i * 1.9)) * w;
-    const heap = pen.createRadialGradient(x, y, 0, x, y, r);
-    heap.addColorStop(0, hash(i * 2.2) > 0.3 ? 'rgba(255,255,255,0.9)' : 'rgba(0,0,0,0.8)');
-    heap.addColorStop(1, 'rgba(128,128,128,0)');
-    pen.fillStyle = heap;
-    pen.fillRect(x - r, y - r, 2 * r, 2 * r);
-  }
-}
-
-// The cracked pale green-grey paint of the discs at the rotor's foot and its ceiling housing (31).
-function drawDiscs(pen, w, h, base = '#DCCFAE') {
-  pen.fillStyle = base;
-  pen.fillRect(0, 0, w, h);
-  grime(pen, w, h, 30, 3, 'rgba(96,72,40,0.28)');
-  grime(pen, w, h, 14, 9, 'rgba(230,245,236,0.25)');
-  // Hairline crackle, not veins (31, 43).
-  cracks(pen, w, h, 110, 17, 'rgba(70,54,34,0.55)', 'rgba(255,250,236,0.35)', 0.45);
-}
-
-// The helm block's cast grey metal, scratched and engraved with circular Gallifreyan (28).
-function drawEngraved(pen, w, h) {
-  const metal = pen.createLinearGradient(0, 0, 0, h);
-  metal.addColorStop(0, '#A9AFA6');
-  metal.addColorStop(0.5, '#8C928A');
-  metal.addColorStop(1, '#6E746C');
-  pen.fillStyle = metal;
-  pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = 'rgba(255,255,250,0.12)';
-  pen.lineWidth = 1;
-  for (let i = 0; i < 60; i += 1) {
-    const x = hash(i * 3.7) * w;
-    const y = hash(i * 9.1) * h;
-    pen.beginPath();
-    pen.moveTo(x, y);
-    pen.lineTo(x + 8 + 30 * hash(i), y + (hash(i * 2) - 0.5) * 6);
-    pen.stroke();
-  }
-  gallifreyan(pen, w * 0.2, h * 0.5, h * 0.36, 'rgba(28,30,26,0.85)', 4);
-  gallifreyan(pen, w * 0.52, h * 0.44, h * 0.26, 'rgba(28,30,26,0.85)', 9);
-  gallifreyan(pen, w * 0.8, h * 0.58, h * 0.3, 'rgba(28,30,26,0.85)', 15);
-  pen.strokeStyle = 'rgba(28,30,26,0.8)';
-  pen.lineWidth = 2;
-  pen.beginPath();
-  pen.moveTo(w * 0.3, h * 0.2);
-  pen.lineTo(w * 0.66, h * 0.8);
-  pen.moveTo(w * 0.38, h * 0.7);
-  pen.lineTo(w * 0.7, h * 0.3);
-  pen.stroke();
-  grime(pen, w, h, 10, 21, 'rgba(40,60,50,0.3)');
-}
-
-// The pedestal's cladding: dark perforated sheet between upright bars (19).
-function drawCladding(pen, w, h) {
-  pen.fillStyle = '#4A4844';
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#0E0C0A';
-  for (let y = 4; y < h; y += 8) for (let x = (y / 8) % 2 ? 4 : 8; x < w; x += 8) disc(pen, x, y, 2.4);
-  for (let x = 0; x < w; x += w / 4) {
-    pen.fillStyle = '#6A6660';
-    pen.fillRect(x, 0, 6, h);
-    pen.fillStyle = '#26231F';
-    pen.fillRect(x + 6, 0, 2, h);
-  }
-  grime(pen, w, h, 10, 33, 'rgba(60,40,20,0.35)');
-}
-
-// The bowl under the collar, foot (bottom of the picture) to rim: near-black bronze below, and
-// over its upper half stacked louvre slats, each a lit top edge over a dark gap (19, 21).
-function drawBowl(pen, w, h) {
-  pen.fillStyle = '#16110C';
-  pen.fillRect(0, 0, w, h);
-  for (let k = 0; k < 8; k += 1) {
-    const y = h * 0.06 + k * h * 0.062;
-    pen.fillStyle = '#060504';
-    pen.fillRect(0, y, w, h * 0.026);
-    pen.fillStyle = '#4E3A24';
-    pen.fillRect(0, y + h * 0.026, w, h * 0.022);
-    pen.fillStyle = '#8A6A40';
-    pen.fillRect(0, y + h * 0.026, w, h * 0.006);
-  }
-  grime(pen, w, h, 6, 21, 'rgba(10,8,6,0.4)');
-}
-
-// The light behind the pedestal's cladding: every hole lit amber, hottest at the middle of the
-// drum's height, the plate and its posts dark (19, 21).
-function drawCladdingGlow(pen, w, h) {
-  pen.fillStyle = '#000000';
-  pen.fillRect(0, 0, w, h);
-  for (let y = 4; y < h; y += 8) {
-    const hot = Math.round(255 * (0.45 + 0.55 * Math.sin((Math.PI * y) / h)));
-    pen.fillStyle = `rgb(${hot},${Math.round(hot * 0.62)},${Math.round(hot * 0.3)})`;
-    for (let x = (y / 8) % 2 ? 4 : 8; x < w; x += 8) if ((x % (w / 4)) > 9) disc(pen, x, y, 2.2);
-  }
-}
-
-// The Trimphone's dial: a ring of finger holes over a pale number plate, its rim faintly luminous.
-function drawPhoneDial(pen, w, h) {
-  pen.fillStyle = '#CFEFD8';
-  disc(pen, w / 2, h / 2, w * 0.48);
-  pen.fillStyle = '#E8E4DA';
-  disc(pen, w / 2, h / 2, w * 0.42);
-  pen.fillStyle = '#3A3C40';
-  for (let k = 0; k < 10; k += 1) {
-    const a = Math.PI * (0.6 + (k / 10) * 1.55);
-    disc(pen, w / 2 + Math.cos(a) * w * 0.31, h / 2 + Math.sin(a) * h * 0.31, w * 0.065);
-  }
-  pen.fillStyle = '#9EA2A6';
-  disc(pen, w / 2, h / 2, w * 0.15);
-}
-
-// The face of a gauge: cream, with its scale and a red band at the top of its range.
-function drawGauge(pen, w, h) {
-  pen.fillStyle = '#E8DFC4';
-  disc(pen, w / 2, h / 2, w * 0.5);
-  pen.strokeStyle = '#B0281C';
-  pen.lineWidth = w * 0.06;
-  pen.beginPath();
-  pen.arc(w / 2, h / 2, w * 0.36, Math.PI * 1.85, Math.PI * 2.25);
-  pen.stroke();
-  pen.strokeStyle = '#1A1A1A';
-  for (let k = 0; k <= 12; k += 1) {
-    const a = Math.PI * (0.75 + (k / 12) * 1.5);
-    pen.lineWidth = k % 3 ? w * 0.012 : w * 0.025;
-    pen.beginPath();
-    pen.moveTo(w / 2 + Math.cos(a) * w * 0.3, h / 2 + Math.sin(a) * h * 0.3);
-    pen.lineTo(w / 2 + Math.cos(a) * w * 0.42, h / 2 + Math.sin(a) * h * 0.42);
-    pen.stroke();
-  }
-  pen.fillStyle = '#1A1A1A';
-  disc(pen, w / 2, h / 2, w * 0.05);
-}
 
 // A note stuck to the monitor's casing: a few pencilled lines on paper, tinted by the instance.
 function drawNote(pen, w, h) {
@@ -909,20 +530,6 @@ function part(parent, name, x = 0, y = 0, z = 0) {
   return group;
 }
 
-// A lever on a pivot block: the arm is the group returned, turned about x to lean it.
-function lever(deck, name, x, z, length, lean, knob, mats) {
-  const control = part(deck, name, x, 0, z);
-  box(control, 0.05, 0.03, 0.09, mats.iron, 0, 0.015, 0, false);
-  cyl(control, 0.012, 0.012, 0.056, mats.brass, 0, 0.034, 0, 8, false).rotation.z = Math.PI / 2;
-  const arm = new THREE.Group();
-  arm.position.set(0, 0.034, 0);
-  arm.rotation.x = lean;
-  control.add(arm);
-  cyl(arm, 0.007, 0.01, length, mats.steel, 0, length / 2, 0, 6, false);
-  ball(arm, 0.024, mats.boss, 0, length, 0, 12, 8, false);   // every lever ends in a black ball (28, 43)
-  return arm;
-}
-
 // Small fittings of one shape and material, drawn as one instanced mesh wherever on the console
 // they sit. Each put() gives back the fitting, whose `at`, `turn` and `size` are set and then
 // `place()`d to move it.
@@ -943,8 +550,8 @@ function rack(root) {
     item.kind.mesh.setMatrixAt(item.index, out);
     item.kind.mesh.instanceMatrix.needsUpdate = true;
   }
-  function paint(item, color) {
-    item.kind.mesh.setColorAt(item.index, tint.set(color));
+  function paint(item, color, power = 1) {
+    item.kind.mesh.setColorAt(item.index, tint.set(color).multiplyScalar(power));
     item.kind.mesh.instanceColor.needsUpdate = true;
   }
   return {
@@ -955,7 +562,7 @@ function rack(root) {
       holder.updateWorldMatrix(true, false);
       const item = { kind, index: kind.items.length, base: inverse.clone().multiply(holder.matrixWorld), at: [...where], turn: [...angle], size: [...scale], color };
       item.place = () => place(item);
-      item.paint = (hue) => paint(item, hue);
+      item.paint = (hue, power) => paint(item, hue, power);
       kind.items.push(item);
       return item;
     },
@@ -974,819 +581,800 @@ function rack(root) {
   };
 }
 
-// The shapes of the small fittings, made once and placed many times.
-function shapes() {
-  return {
-    plate: new THREE.BoxGeometry(0.03, 0.008, 0.042).translate(0, 0.004, 0),
-    bat: new THREE.CylinderGeometry(0.0035, 0.005, 0.042, 5).translate(0, 0.021, 0),
-    tip: new THREE.SphereGeometry(0.0065, 6, 4),
-    button: new THREE.CylinderGeometry(0.012, 0.013, 0.014, 10).translate(0, 0.007, 0),
-    collar: new THREE.CylinderGeometry(0.018, 0.019, 0.006, 10).translate(0, 0.003, 0),
-    knob: new THREE.CylinderGeometry(0.017, 0.022, 0.028, 10).translate(0, 0.014, 0),
-    mark: new THREE.BoxGeometry(0.004, 0.004, 0.016).translate(0, 0.029, -0.008),
-    bulb: new THREE.SphereGeometry(0.012, 8, 4, 0, TAU, 0, Math.PI / 2),
-    rocker: new THREE.BoxGeometry(0.018, 0.012, 0.03).translate(0, 0.006, 0),
-    socket: new THREE.BoxGeometry(0.026, 0.006, 0.04).translate(0, 0.003, 0),
-    gauge: new THREE.CylinderGeometry(0.045, 0.048, 0.03, 16).translate(0, 0.015, 0),
-    face: new THREE.CircleGeometry(0.039, 16).rotateX(-Math.PI / 2),
-    needle: new THREE.BoxGeometry(0.003, 0.002, 0.032).translate(0, 0, -0.013),
-    track: new THREE.BoxGeometry(0.3, 0.008, 0.026).translate(0, 0.004, 0),
-    grip: new THREE.BoxGeometry(0.04, 0.022, 0.04).translate(0, 0.011, 0),
-    stalk: new THREE.CylinderGeometry(0.003, 0.003, 0.03, 4).translate(0, 0.015, 0),
-    cap: new THREE.CylinderGeometry(0.0105, 0.0105, 0.006, 8),
-    rim: new THREE.CylinderGeometry(0.0125, 0.0125, 0.004, 8),
-    lamp: new THREE.SphereGeometry(0.016, 8, 5),
-    key: new THREE.BoxGeometry(0.018, 0.01, 0.018).translate(0, 0.005, 0),
-  };
-}
-
 // Where a small fitting rests, and where it is after being worked `count` times.
-const toggleLean = (fit, on) => (fit.seed % 3 === 1 ? -0.45 : 0.45) * (on ? -1 : 1);
-const knobTurn = (fit, count) => fit.seed * 1.37 + count * (Math.PI / 3);
+const toggleLean = (fit, on) => (fit.seed % 3 === 1 ? -0.42 : 0.42) * (on ? -1 : 1);
+const knobTurn = (fit, count) => (fit.seed % 6) * (Math.PI / 3) + count * (Math.PI / 3);   // it clicks from mark to mark of its scale
 const dialRead = (fit, count) => -1.1 + 2.2 * (0.5 + 0.5 * Math.sin(fit.seed * 2.3 + count * 1.9));
 const slideAt = (fit, on) => (on ? 0.1 : -0.1) * (fit.seed % 2 ? -1 : 1);
+const LIT = { toggle: '#FFB040', rocker: '#5CFFB0' };
+const DARK = 0.05;                                  // how much of a jewel's colour is seen with its lamp out
 
 // Put a small fitting where it is after `count` workings, `on` or not, `p` of the way there from
-// where it was before. Each kind moves its own way.
+// where it was before. Each kind moves its own way, and answers: a switch snaps over and its jewel
+// lights or goes out, a button burns up under the finger, a knob clicks past its mark and back, a
+// needle overshoots, a slider leaves a row of lamps alight behind it.
 function setFit(fit, p, state) {
   const e = ease(p);
   const { x, z } = fit;
-  const [a, b] = fit.pieces;
+  const [a] = fit.pieces;
   if (fit.kind === 'toggle' || fit.kind === 'rocker') {
-    const lean = mixed(toggleLean(fit, !state.on), toggleLean(fit, state.on), e) * (fit.kind === 'rocker' ? 0.55 : 1);
+    const over = p < 0.28 ? 0.22 * ease(p / 0.28) : p < 0.5 ? mixed(0.22, 1.12, ease((p - 0.28) / 0.22)) : 1 + 0.12 * Math.cos((p - 0.5) * 26) * Math.max(0, 1 - (p - 0.5) * 3.4);
+    const lean = mixed(toggleLean(fit, !state.on), toggleLean(fit, state.on), over) * (fit.kind === 'rocker' ? 0.5 : 1);
     a.turn = [lean, 0, 0];
     a.place();
-    if (b) {
-      b.at = [x, 0.008 + 0.042 * Math.cos(lean), z + 0.042 * Math.sin(lean)];
-      b.place();
-    }
+    const lamp = fit.kind === 'rocker' ? (fit.color === RED ? '#FF6A3A' : LIT.rocker) : fit.color === RED ? '#FF4A2A' : LIT.toggle;
+    const on = p < 0.4 ? !state.on : state.on;
+    fit.pilot?.paint(lamp, on ? 0.95 + 1.6 * Math.max(0, 1 - Math.abs(p - 0.45) * 5) * (p < 1 ? 1 : 0) : DARK);
   } else if (fit.kind === 'button') {
-    a.at = [x, 0.003 - 0.008 * swing(p), z];
+    a.at = [x, fit.y - 0.0062 * Math.min(1, 1.5 * swing(p)), z];
     a.place();
+    a.paint(fit.color === INK ? CREAM : fit.color, p < 1 ? 0.3 + 2.4 * swing(Math.min(1, p * 1.15)) : 0.3);
   } else if (fit.kind === 'knob') {
-    const turn = mixed(knobTurn(fit, state.count - 1), knobTurn(fit, state.count), e);
-    a.turn = [0, turn, 0];
-    b.turn = [0, turn, 0];
+    const click = p < 1 ? 0.09 * Math.sin(p * 20) * p * (1 - p) * 4 : 0;
+    a.turn = [0, -mixed(knobTurn(fit, state.count - 1), knobTurn(fit, state.count), e) - click, 0];
     a.place();
-    b.place();
   } else if (fit.kind === 'dial') {
     const settle = Math.sin(p * Math.PI * 3) * (1 - p) * 0.35;
-    fit.reading = mixed(dialRead(fit, state.count - 1), dialRead(fit, state.count), e) + settle;
-    a.turn = [0, fit.reading, 0];
-    a.place();
+    read(fit, mixed(dialRead(fit, state.count - 1), dialRead(fit, state.count), e) + settle);
   } else if (fit.kind === 'slider') {
-    a.at = [x + mixed(slideAt(fit, !state.on), slideAt(fit, state.on), e), 0.004, z];
+    const at = mixed(slideAt(fit, !state.on), slideAt(fit, state.on), e);
+    a.at = [x + at, fit.y, z];
     a.place();
+    fit.row.forEach((lamp, i) => lamp.paint(i > 7 ? '#FF5A30' : '#FFB040', at + 0.004 >= -0.1 + i * 0.0222 ? 0.9 : DARK));
   }
 }
-
-// Join every part of the console that never moves into one mesh for each material, so the whole
-// console costs few draw calls. What moves, is pointed at, or has a picture drawn on it is left
-// as it is, but for the engraved plates, which all share one picture.
-function settle(root, moving) {
-  root.updateMatrixWorld(true);
-  const inverse = root.matrixWorld.clone().invert();
-  const loose = [];
-  root.traverse((child) => {
-    if (!child.isMesh || child.isInstancedMesh || (child.material.map && !child.material.userData.joined) || child.material.visible === false) return;
-    for (let at = child.parent; at && at !== root; at = at.parent) if (moving.has(at) || at.name.startsWith('tardis-')) return;
-    loose.push(child);
-  });
-  const piles = new Map();
-  for (const mesh of loose) {
-    const piece = (mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()).applyMatrix4(inverse.clone().multiply(mesh.matrixWorld));
-    if (!piles.has(mesh.material)) piles.set(mesh.material, []);
-    piles.get(mesh.material).push(piece);
-    mesh.removeFromParent();
-    mesh.geometry.dispose();
-  }
-  for (const [material, pieces] of piles) merge(root, pieces, material);
+// Set a dial's needle, clockwise as its reading climbs.
+function read(fit, value) {
+  fit.reading = value;
+  fit.pieces[0].turn = [0, -value, 0];
+  fit.pieces[0].place();
 }
 
-// A group lying on panel k: its origin in the middle of the panel's plane, +y out of the panel,
-// +z down its slope toward the rim.
-function deckOf(parent, k) {
-  const arm = new THREE.Group();
-  arm.rotation.y = (k * Math.PI) / 3;
-  parent.add(arm);
-  const deck = new THREE.Group();
-  deck.position.set(0, LEVEL, CENTRE);
-  deck.rotation.x = SLOPE;
-  arm.add(deck);
-  return deck;
+// The panel k's own frame in the room: its origin in the middle of the panel's plane, +y out of the
+// panel, +z down its slope toward the rim, FIT of a metre to one of it whichever way.
+function deckFrame(k) {
+  const [s, c] = [Math.sin(SLOPE), Math.cos(SLOPE)];
+  const n = new THREE.Vector3(0, FIT * c, s).normalize().multiplyScalar(FIT);
+  const frame = new THREE.Matrix4().makeBasis(new THREE.Vector3(FIT, 0, 0), n, new THREE.Vector3(0, -s, FIT * c));
+  frame.setPosition(0, LEVEL, CENTRE * FIT);
+  return new THREE.Matrix4().makeRotationY((k * Math.PI) / 3).multiply(frame);
 }
 
-// One panel's plane between its two buttresses, from the drum out under the collar's lip, `lift`
-// above the plane; its texture is laid across the panel.
-function panelGeometry(lift) {
-  const position = [];
-  const uv = [];
-  const index = [];
-  const rings = 3;
-  const round = 6;
-  for (let i = 0; i <= rings; i += 1) {
-    const r = FOOT - 0.03 + (EDGE - FOOT + 0.03) * (i / rings);
-    for (let j = 0; j <= round; j += 1) {
-      const [x, z] = onPanel(r, -Math.PI / 6 + (Math.PI / 3) * (j / round));
-      position.push(x, lift, z);
-      uv.push((x + 0.62) / 1.24, 1 - (z + 0.32) / 0.76);
-    }
-  }
-  for (let i = 0; i < rings; i += 1) {
-    for (let j = 0; j < round; j += 1) {
-      const a = i * (round + 1) + j;
-      const b = a + round + 1;
-      index.push(a, b, a + 1, a + 1, b, b + 1);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  return geometry;
+// A panel's glass, cut to its outline, with its place on the panel's pictures.
+const PLACE = [-0.62, -0.32, 1.24, 0.76];
+function paneGeometry() {
+  const f = forge();
+  const p = field(-0.02, 18);
+  f.sheet(p, 0, M.black);
+  const g = f.geometry();
+  const at = g.attributes.position;
+  const uv = g.attributes.uv;
+  for (let i = 0; i < at.count; i += 1) uv.setXY(i, (at.getX(i) - PLACE[0]) / PLACE[2], 1 - (at.getZ(i) - PLACE[1]) / PLACE[3]);
+  g.deleteAttribute('ink');
+  g.deleteAttribute('trait');
+  return g;
 }
 
-// A solid turned about the console's upright axis from a profile of [r, y], foot first.
-function lathe(parent, profile, material, segments) {
-  const mesh = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), segments), material);
-  parent.add(mesh);
-  return mesh;
-}
-
-// What else stands on each panel, as [x, z, reach] in its coordinates, so the salvage heaped
-// round it keeps clear; on the near panel, where eggs.js lays its small things.
+// What else stands on each panel, as [x, z, reach], so the salvage keeps clear of it.
 const PROPS = [
-  [[-0.02, 0.02, 0.15], [-0.158, 0.105, 0.12], [0.144, -0.074, 0.05], [0.194, -0.074, 0.05], [0.324, 0.167, 0.06], [0.1, 0.0, 0.03]],
-  [[-0.1, -0.012, 0.08], [0.144, -0.099, 0.09], [0.108, 0.155, 0.04], [0.18, 0.155, 0.04], [0.252, 0.155, 0.04], [0.317, 0.031, 0.07], [0.223, 0.068, 0.05]],
-  [[-0.173, 0.037, 0.12], [0.216, -0.074, 0.05], [-0.086, -0.167, 0.05], [0.086, -0.167, 0.05], [-0.19, 0.11, 0.06]],
-  [[0.13, -0.074, 0.09], [-0.144, 0.45, 0.06]],
-  [[0.036, -0.031, 0.08], [-0.2, -0.031, 0.08], [-0.216, 0.136, 0.05], [0.216, 0.136, 0.05], [0.324, 0.105, 0.05]],
-  [[-0.1, 0.02, 0.14], [0.1, 0.21, 0.13], [0.25, -0.16, 0.09], [0.04, 0.12, 0.03]],
+  [[-0.02, 0.02, 0.15], [-0.17, 0.1, 0.09], [0.144, -0.074, 0.05], [0.194, -0.074, 0.05], [0.324, 0.167, 0.075], [0.1, 0.0, 0.03]],
+  [[-0.1, -0.012, 0.075], [0.144, -0.099, 0.075], [0.108, 0.155, 0.045], [0.18, 0.155, 0.045], [0.252, 0.155, 0.045], [0.317, 0.031, 0.066]],
+  [[-0.173, 0.037, 0.115], [0.216, -0.074, 0.045], [-0.086, -0.167, 0.045], [0.086, -0.167, 0.045]],
+  [[0.13, -0.074, 0.085]],
+  [[0.036, -0.031, 0.075], [-0.2, -0.031, 0.08], [-0.216, 0.136, 0.05], [0.216, 0.136, 0.05]],
+  [[-0.1, 0.02, 0.15], [0.3, 0.34, 0.09]],
 ];
-const REACH = { toggle: 0.03, button: 0.025, rocker: 0.025, knob: 0.03, dial: 0.055, slider: 0.05 };
+const REACH = { toggle: 0.026, button: 0.022, rocker: 0.024, knob: 0.037, dial: 0.052, slider: 0.05 };
+const Y = 0.0105;                                   // the top of the plates the controls are set in
+const inside = (p, x, z) => { let on = false; for (let i = 0, j = p.length - 1; i < p.length; j = i, i += 1) { const [[a, b], [c, d]] = [p[i], p[j]]; if ((b > z) !== (d > z) && x < ((c - a) * (z - b)) / (d - b) + a) on = !on; } return on; };
+const offLine = (p, x, z) => Math.min(...p.map(([a, b], i) => { const [c, d] = p[(i + 1) % p.length]; const l = (c - a) ** 2 + (d - b) ** 2 || 1; const t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / l)); return Math.hypot(a + t * (c - a) - x, b + t * (d - b) - z); }));
 
-// Whether a thing `r` across at x, z on panel k is clear of the panel's edges, its buttresses and
-// everything else on it.
-function clearOn(k, x, z, r, taken) {
-  const a = CENTRE + z * Math.cos(SLOPE);
-  const out = Math.hypot(a, x);
-  if (out < FOOT + 0.04 + r || out > EDGE - 0.07 - r) return false;
-  if (Math.abs(x) > a * Math.tan(Math.PI / 6) - 0.065 - r) return false;
-  return taken.every(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) > tr + r + 0.01);
-}
-
-// A console leg along a smooth curve through `points` (in the leg's own frame: x across, z out
-// from the console), round in section with the girth `girths` gives at each point, knotted a
-// little, flattening into a broad foot over its last part. Its frames keep x across all the way,
-// so the section never flips where the line turns from curling out to curling in.
-function legGeometry(points, girths, segs, sides, seed) {
-  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  const across = new THREE.Vector3(1, 0, 0);
-  const c = new THREE.Vector3();
-  const t = new THREE.Vector3();
-  const n = new THREE.Vector3();
-  const position = [];
-  const uv = [];
-  const index = [];
-  const length = curve.getLength();
-  const round = Math.max(1, Math.round((TAU * 0.1) / 0.25));
-  for (let i = 0; i <= segs; i += 1) {
-    const u = i / segs;
-    curve.getPointAt(u, c);
-    curve.getTangentAt(u, t);
-    n.crossVectors(t, across).normalize();
-    const at = u * (girths.length - 1);
-    const j0 = Math.min(girths.length - 2, Math.floor(at));
-    const g = girths[j0] + (girths[j0 + 1] - girths[j0]) * (at - j0);
-    const foot = Math.max(0, (u - 0.82) / 0.18) ** 1.5;            // how far into the foot
-    const knot = 1 + 0.08 * Math.sin(u * 19 + seed) + 0.05 * Math.sin(u * 47 + seed * 2);
-    const w = g * knot * (0.85 + 0.3 * foot);      // a bony limb, a little wider than deep, a small flare at the floor (19, 39)
-    const h = g * knot * (0.62 - 0.12 * foot);      // and lying close on the collar
-    for (let j = 0; j <= sides; j += 1) {
-      const a = (j / sides) * TAU;
-      const k = 1 + 0.07 * Math.sin(a * 3 + u * 9 + seed) + 0.04 * Math.sin(a * 5 - u * 17);
-      const x = Math.cos(a) * w * k;
-      const y = Math.sin(a) * h * k;
-      position.push(c.x + x * across.x + y * n.x, c.y + x * across.y + y * n.y, c.z + x * across.z + y * n.z);
-      uv.push((j / sides) * round, (u * length) / 0.25 + seed);
-    }
-  }
-  for (let i = 0; i < segs; i += 1) {
-    for (let j = 0; j < sides; j += 1) {
-      const a = i * (sides + 1) + j;
-      const b = a + sides + 1;
-      index.push(a, a + 1, b, b, a + 1, b + 1);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-// The fat round console: the mesh-clad pedestal, the dark bowl, the cream collar with its slots and
-// lip, six coral legs, the six green panels under their glass crowded with controls and
-// salvage, the helm's engraved block, the bolster by the seat, the drum round the rotor's foot and
-// the monitor on its jointed arm. Returns every part that moves.
-function consoleUnit(root, mats) {
-  const lamp = basic('#FFFFFF', { fog: false });
-  const paint = std('#FFFFFF', { rough: 0.4 });
-  const red = std(RED, { rough: 0.4 });
-  const yellow = std(YELLOW, { rough: 0.4 });
-  const cream = std(CREAM, { rough: 0.6 });
-  const black = metal(std(INK, { rough: 0.4 }), { grime: 0.35, chips: 0.02, bare: '#4A3A2A', bareRough: 0.6, bareMetal: 0, relief: 0.15 });  // bakelite, rubbed
-  const wood = std('#6A4426', { rough: 0.8 });
-  const chrome = std(CHROME, { rough: 0.25, metal: 0.6 });
-  const scale = std('#FFFFFF', { rough: 0.7, emissive: '#FFFFFF', ei: 0.3 });  // cream faces, not the amber the walls throw on them
-  scale.map = canvasTex(128, 128, drawGauge);
-  scale.emissiveMap = scale.map;
+// The console: pedestal, bowl, collar and coral; six panels of green glass over cast tracery, with
+// plates let into them that carry the controls, and salvage between; the drum round the rotor's
+// foot; and the monitor on its jointed arm. Returns every part that moves.
+function consoleUnit(root) {
+  const book = faces.atlas();
+  const skin = finishes(null, faces.works());
+  const { works, clear: glazing } = skin;
   const F = shapes();
   const fits = rack(root);
   const hidden = new THREE.MeshBasicMaterial({ visible: false });
   const cell = new THREE.BoxGeometry(1, 1, 1);
+  const ghost = (holder, w, h, d, x = 0, y = 0, z = 0) => { const box = new THREE.Mesh(cell, hidden); box.scale.set(w, h, d); box.position.set(x, y, z); holder.add(box); return box; };
   const twinkle = [];
-  const bulb = (holder, x, y, z, color) => {
-    fits.put(F.collar, mats.brass, holder, [x, y, z]);
-    const item = fits.put(F.bulb, lamp, holder, [x, y + 0.005, z], [0, 0, 0], color);
+  // Everything that never moves, in the room's own metres: one mesh of metal and the rest, one of clear glass, one of coral.
+  const S = forge();
+  const G = forge();
+  const C = forge();
+  const pierced = forge();
+  casework.pedestal(S, pierced);
+  casework.bowl(S, plain ? 48 : 72);
+  casework.collar(S, plain ? 72 : 120);
+  casework.bolster(S);
+  casework.drum(S, book);
+  casework.saucers(S);
+  casework.housing(S, HOUSING, CROWN);
+  casework.legs(C, plain);
+
+  // The six panels.
+  const decks = [];
+  const lay = (k, draw) => S.under(decks[k].matrix, () => G.under(decks[k].matrix, () => draw(S, G)));
+  const spot = (x, y, z, turn, draw) => S.at(x, y, z, turn, 1, () => G.at(x, y, z, turn, 1, () => draw(S, G)));
+  for (let k = 0; k < 6; k += 1) {
+    const deck = new THREE.Group();
+    deck.matrixAutoUpdate = false;
+    deck.matrix.copy(deckFrame(k));
+    root.add(deck);
+    deck.updateMatrixWorld(true);
+    decks.push(deck);
+    lay(k, (f) => {
+      // The bronze frame the glass is held in: a flange with a rolled edge, screwed down all round.
+      const edge = field(-0.022);
+      f.loft([[edge, -0.02, M.dull, 0.4], [edge, 0.006, M.bronze, 0.7], [field(-0.016), 0.0095, M.edge], [field(0.004), 0.0095, M.bronze], [field(0.0065), 0.0125, M.edge], [field(0.0105), 0.0125, M.brass], [field(0.0135), 0.009, M.edge], [field(0.015), 0.0, M.deep, 0.4]]);
+      const mid = field(-0.006);
+      for (let i = 0; i < mid.length; i += 1) { const [a, b] = [mid[i], mid[(i + 1) % mid.length]]; const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.085)); for (let q = 0; q < n; q += 1) f.screw(mixed(a[0], b[0], (q + 0.5) / n), mixed(a[1], b[1], (q + 0.5) / n), 0.0095, 0.0042, (i + q) % 9 === 4 ? M.dull : M.brass); }
+      // The plates, standing a little over the glass on their feet.
+      for (const plate of PLATES[k]) {
+        f.plate(plate, 0.0035, Y, M.plate, { bevel: 0.0022, edge: M.edge });
+        const rail = inset(plate, 0.0052);
+        f.loft([[rail, Y, M.deep, 0.5], [inset(plate, 0.006), Y + 0.0009, M.edge], [inset(plate, 0.0072), Y + 0.0009, M.edge], [inset(plate, 0.008), Y, M.deep, 0.5]]);
+      }
+    });
+  }
+
+  const bulb = (k, x, z, color, y = 0) => {
+    const seat = y || (PLATES[k].some((p) => inside(p, x, z)) ? Y : 0.0005);
+    lay(k, () => spot(x, seat, z, null, (f) => f.turned([[0.0125, 0, M.dull, 0.5], [0.0125, 0.0016, M.edge], [0.0105, 0.0036, M.brass], [0.0078, 0.0044, M.gilt], [0.0072, 0.0018, M.deep, 0.4]], M.brass, 22)));
+    const item = fits.put(F.jewel, works, decks[k], [x, seat + 0.0022, z], [0, 0, 0], color);
     twinkle.push(item);
     return item;
   };
+  const pilot = (k, x, y, z, size = 0.62) => {
+    lay(k, () => spot(x, y, z, null, (f) => f.turned([[0.0072, 0, M.dull, 0.5], [0.0072, 0.0012, M.gilt], [0.0052, 0.0022, M.brass], [0.0046, 0.0008, M.deep, 0.4]], M.brass, 16)));
+    return fits.put(F.jewel, works, decks[k], [x, y + 0.001, z], [0, 0, 0], '#FFB040', [size, size, size]);
+  };
+  // Where there are words on each panel, so that no lead lies over them.
+  const written = decks.map(() => []);
+  const overWords = (k, x, z, room = 0.006) => written[k].some(([a, b, w, h, turn]) => { const [c, s] = [Math.cos(turn), Math.sin(turn)]; const [u, v] = [(x - a) * c - (z - b) * s, (x - a) * s + (z - b) * c]; return Math.abs(u) < w / 2 + room && Math.abs(v) < h / 2 + room; });
+  const tag = (k, words, x, z, wide, tall, style = 'ivory', turn = 0, y = Y) => {
+    const t = faces.tag(book, words, wide, tall, style);
+    written[k].push([x, z, wide, tall, turn]);
+    lay(k, () => spot(x, y, z, [0, turn, 0], (f) => { f.plate(rect(wide + 0.0024, tall + 0.0024, 0.0014, 2), 0, 0.0016, style === 'brass' ? M.brass : style === 'black' ? M.black : style === 'red' ? M.oxblood : M.ivory, { bevel: 0.0005 }); f.picture(wide, tall, 0.0018, t.shown, t); }));
+  };
 
-  // The pedestal, clad in perforated sheet, on a ring at the floor (19, 21).
-  const cladding = std('#FFFFFF', { rough: 0.6, metal: 0.4 });
-  cladding.map = canvasTex(256, 128, drawCladding);
-  cladding.map.wrapS = THREE.RepeatWrapping;
-  cladding.map.repeat.set(6, 1);
-  cladding.emissive.set('#FFB070');
-  cladding.emissiveIntensity = 0.9;
-  cladding.emissiveMap = canvasTex(256, 128, drawCladdingGlow);
-  cladding.emissiveMap.wrapS = THREE.RepeatWrapping;
-  cladding.emissiveMap.repeat.set(6, 1);
-  metal(cladding, { grime: 0.5, chips: 0, relief: 0 });
-  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 0.36, 36, 1, true), cladding);
-  pedestal.position.y = 0.18;
-  // The drum under the bowl is packed: dark ribs round the grille, small lamps, cable down to the
-  // floor (19, 21).
-  for (let i = 0; i < 12; i += 1) {
-    const a = (i / 12) * TAU;
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 0.06), mats.iron);
-    rib.position.set(0.575 * Math.sin(a), 0.18, 0.575 * Math.cos(a));
-    rib.rotation.y = a;
-    root.add(rib);
-    if (i % 2 === 1) {
-      const glowLamp = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 4), basic(i % 2 ? '#FFD890' : '#9CFFE0', { fog: false }));
-      glowLamp.position.set(0.6 * Math.sin(a + 0.26), 0.26, 0.6 * Math.cos(a + 0.26));
-      root.add(glowLamp);
-    }
-    if (i % 2 === 0) tube(root, [[0.6, 0.34], [0.62, 0.22], [0.64, 0.09], [0.76, 0.01]].map(([r, y], j) => [r * Math.sin(a + 0.09 + 0.02 * j), y, r * Math.cos(a + 0.09 + 0.02 * j)]), 0.022, mats.rubber, 6, 4);
-  }
-  root.add(pedestal);
-  lathe(root, [[0.68, 0], [0.68, 0.04], [0.62, 0.06], [0.58, 0.07]], mats.iron, 32);
-  const bowl = std('#FFFFFF', { rough: 0.5, metal: 0.4 });             // dark bronze louvres under the collar; drawBowl gives the tone (19, 21)
-  metal(bowl, { grime: 0.6, chips: 0.02, relief: 0.2 });
-  bowl.map = canvasTex(64, 256, drawBowl);
-  // The bowl under the collar: a deep round cap curving in from under the collar's bulge to the
-  // narrow pedestal, about as deep as the collar is tall, two dark bands round it (19, 21).
-  const BOWL = [[0.42, 0.34], [0.55, 0.345], [0.68, 0.37], [0.8, 0.405], [0.91, 0.45], [1.0, 0.5], [1.07, 0.56], [1.11, 0.61], [1.13, 0.665]];
-  lathe(root, BOWL, bowl, 36);
-  const ribs = new THREE.TorusGeometry(1, 0.014, 3, 32).rotateX(Math.PI / 2);
-  for (const [r, y] of [[0.8, 0.405], [1.0, 0.5]]) {
-    const band = new THREE.Mesh(ribs, mats.iron);
-    band.scale.set(r, 1, r);
-    band.position.y = y;
-    root.add(band);
-  }
-  // Cables looped under the bowl and run out across the floor.
-  for (let i = 0; i < 4; i += 1) {
-    const a = (i / 4) * TAU + 0.4;
-    const b = a + 0.3 + 0.1 * (i % 2);
-    tube(root, [[0.85, 0.4], [0.9, 0.3], [1.05, 0.12], [1.3, 0.02], [1.75, 0.015]].map(([r, y], j) => [r * Math.sin(a + 0.04 * j), y, r * Math.cos(a + 0.04 * j)]), 0.018, i % 2 ? mats.rubber : mats.iron, 12, 5);
-    tube(root, [[1.12, 0.6], [1.06, 0.5], [0.96, 0.44], [0.86, 0.4]].map(([r, y], j) => [r * Math.sin(b + 0.05 * j), y, r * Math.cos(b + 0.05 * j)]), 0.014, mats.rubber, 8, 4);
-  }
+  // A small salver on a stem over the rim, level, where a wallet or a cup may be put down.
+  S.at(-0.661, 0, 0.661, null, 1, () => {
+    S.turned([[0.022, 0.98, M.dull, 0.5], [0.022, 0.99, M.edge], [0.0085, 0.996, M.brass], [0.0065, 1.012, M.brass], [0.0095, 1.016, M.gilt], [0.0065, 1.02, M.brass], [0.02, 1.0265, M.brass, 0.6], [0.076, 1.0285, M.brass, 0.7], [0.0815, 1.0315, M.gilt], [0.0805, 1.0333, M.gilt], [0.0765, 1.0316, M.brass], [0.0752, 1.0306, M.brass]], M.brass, 48);
+    S.disc(0.0754, 1.0306, faces.engraved(book, 'salver', 0.15, 0.15, [[0.5, 0.5, 0.44, 11]], '#C2A06A', null, 2200), { metal: 0.8, gloss: 0.74 });
+  });
 
-  // The collar: cream, ribbed, slotted all round, its paint cracked, its rounded lip standing
-  // proud of the glass (19, 29, 30).
-  // The set lights it from all round, so its own paint lifts it to the pale cream the frames show
-  // where the room's amber pools and the rotor's green would leave it brown.
-  const collar = std('#F2B48C', { rough: 0.5, flat: false, emissive: '#E8B080', ei: 0.26 });
-  metal(collar, { scale: 3, grime: 0.85, chips: 0.035, bare: '#5A4A32', bareRough: 0.8, bareMetal: 0.1, relief: 0.45, dirt: '#3A2C1A' });  // aged cream: grime in the ribs and the cracks, chips through to dark (19, 29)
-  collar.map = canvasTex(1024, 256, drawCollar);
-  collar.map.wrapS = THREE.RepeatWrapping;
-  collar.map.repeat.set(6, 1);
-  collar.emissiveMap = collar.map;
-  lathe(root, COLLAR, collar, 48);
-
-  // The six coral legs between the panels (19, 21, 26, 29, 39): round, thigh-thick tan coral
-  // lying on the console, from a narrow rib on the panels' edge at the drum, over the lip, down the
-  // collar's bulge and the bowl as it curves in, to a broad foot on the floor close under it. In
-  // the struts' rough porous sand coral (mats.sand), lifted a little so the bowl's shade does not
-  // turn it orange, but not so much its round shading goes flat.
-  const limb = mats.sand.clone();
-  limb.emissive.set('#6E6048');                    // the struts' pale tan, not an orange varnish or a mossy green (19, 26, 45)
-  limb.emissiveIntensity = 0.16;                   // enough light of its own to stay tan by the top's glow; the flight's green still takes it (25)
-  bone(limb);                                      // pitted and ridged as the struts are (worn.js)
-  for (let i = 0; i < 6; i += 1) {
-    const leg = new THREE.Group();
-    leg.rotation.y = (i / 6) * TAU + Math.PI / 6;
-    root.add(leg);
-    leg.add(new THREE.Mesh(legGeometry(LEG.map(([r, y], j) => [0.015 * Math.sin(j * 1.1 + i * 2.3), y - (j < 3 ? SINK * GIRTH[j] : 0), r - (j >= 3 && j < 13 ? SINK * GIRTH[j] : 0)]), GIRTH, 22, 8, i * 2.3), limb));
-  }
-
-  // The bolster: cream padding along the collar by the seat (26).
-  const padding = leather(std('#D8CBAA', { rough: 0.6, flat: false, emissive: '#D8CBAA', ei: 0.3 }));
-  for (let i = 0; i < 6; i += 1) {
-    const a = 1.72 + i * 0.13;
-    const pillow = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), padding);
-    pillow.scale.set(0.068, 0.06, 0.092);
-    pillow.position.set(1.36 * Math.sin(a), 0.86, 1.36 * Math.cos(a));
-    pillow.rotation.y = a + Math.PI / 2;
-    root.add(pillow);
-  }
-
-  // The drum round the rotor's foot: dark metal in bands, one of them lit green (27, 29).
-  lathe(root, [[0.5, 1.1], [FOOT, 1.11], [0.575, 1.16], [0.575, 1.19], [0.548, 1.2], [0.548, 1.23], [0.565, 1.235], [0.565, 1.255], [0.53, 1.275], [0.4, 1.28]], mats.steel, 48);
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.578, 0.007, 4, 48).rotateX(Math.PI / 2), basic('#6CFFD0', { fog: false }));
-  band.position.y = 1.175;
-  root.add(band);
-
-  // The six panels: the green bed lit from under it, and the dark glass over it (24, 29, 30).
-  const decks = [];
-  const faces = [];
-  const crustBump = canvasTex(384, 236, drawCrustBump);
-  // The clear plates over the insets and the paper's place: near clear, no green of their own.
-  const glass = std('#8FB8A8', { rough: 0.3, metal: 0.1, opacity: 0.05, flat: false });
-  for (let k = 0; k < 6; k += 1) {
-    const deck = deckOf(root, k);
-    decks.push(deck);
-    const face = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.2, emissive: '#FFFFFF', emissiveIntensity: 1.1 });
-    face.map = canvasTex(384, 236, drawPanelBed(k + 1));
-    face.emissiveMap = canvasTex(384, 236, drawPanelGlow(k + 1));
-    face.bumpMap = crustBump;
-    face.bumpScale = 1.3;
-    deck.add(new THREE.Mesh(panelGeometry(-0.012), face));
-    deck.add(new THREE.Mesh(panelGeometry(0.002), glass));
-    faces.push(face);
-  }
-
-  // Every small fitting on the glass.
+  // Every small fitting, in its bed on its plate.
   const fit = {};
-  const taken = decks.map((_, k) => [...PROPS[k]]);
+  const round = PROPS.map((list) => list.map((each) => [...each]));
   for (const item of SMALL) {
-    const deck = decks[item.deck];
-    const { x, z, kind, color } = item;
-    taken[item.deck].push([x, z, REACH[kind]]);
-    if (kind === 'slider') for (const dx of [-0.12, 0.12]) taken[item.deck].push([x + dx, z, 0.03]);
+    const { x, z, kind, color, deck: k, id } = item;
+    const deck = decks[k];
+    round[k].push([x, z, REACH[kind]]);
+    if (kind === 'slider') for (const dx of [-0.12, -0.06, 0.06, 0.12]) round[k].push([x + dx, z, 0.035]);
+    const row = id.replace(/-\d+$/, '');
+    const over = OVER.has(row);
     let pieces = [];
     let size = [0.04, 0.05, 0.05];
+    const more = { y: Y };
     if (kind === 'toggle') {
-      fits.put(F.plate, mats.iron, deck, [x, 0, z]);
-      pieces = [fits.put(F.bat, chrome, deck, [x, 0.008, z]), fits.put(F.tip, paint, deck, [x, 0.05, z], [0, 0, 0], color)];
-      size = [0.034, 0.06, 0.07];
+      lay(k, () => spot(x, Y, z, null, (f) => beds.toggle(f)));
+      pieces = [fits.put(F.bat, works, deck, [x, Y + 0.0055, z], [0, 0, 0], color)];
+      more.pilot = pilot(k, x, Y, z + (over ? 0.0215 : -0.0215));
+      tag(k, WORDS[id], x, z + (over ? -0.0395 : 0.0385), 0.044, 0.0122, color === RED ? 'red' : 'ivory', Math.PI / 2);
+      size = [0.034, 0.075, 0.07];
     } else if (kind === 'button') {
-      fits.put(F.collar, mats.iron, deck, [x, 0, z]);
-      pieces = [fits.put(F.button, paint, deck, [x, 0.003, z], [0, 0, 0], color)];
-      size = [0.04, 0.03, 0.04];
+      lay(k, () => spot(x, Y, z, null, (f) => beds.button(f)));
+      more.y = Y + 0.0015;
+      pieces = [fits.put(F.cap, works, deck, [x, more.y, z], [0, 0, 0], color)];
+      const wide = row === 'back-button' ? 0.0258 : 0.0335;
+      tag(k, WORDS[id], x, z + (over ? -0.0275 : 0.0275), wide, 0.0102, 'black');
+      size = [0.04, 0.0375, 0.04];
     } else if (kind === 'rocker') {
-      fits.put(F.socket, mats.iron, deck, [x, 0, z]);
-      pieces = [fits.put(F.rocker, paint, deck, [x, 0.004, z], [0, 0, 0], color)];
-      size = [0.03, 0.03, 0.045];
+      lay(k, () => spot(x, Y, z, null, (f) => beds.rocker(f)));
+      pieces = [fits.put(F.rocker, works, deck, [x, Y + 0.0026, z], [0, 0, 0], color === INK ? '#26211E' : color)];
+      more.pilot = pilot(k, x, Y, z - 0.0265, 0.52);
+      tag(k, WORDS[id], x, z + 0.0425, 0.041, 0.0118, 'ivory', Math.PI / 2);
+      size = [0.0245, 0.0375, 0.045];
     } else if (kind === 'knob') {
-      pieces = [fits.put(F.knob, black, deck, [x, 0, z]), fits.put(F.mark, cream, deck, [x, 0, z])];
-      size = [0.05, 0.04, 0.05];
+      const [words, marks] = KNOBS[id];
+      lay(k, () => spot(x, Y, z, null, (f) => beds.knob(f, faces.scale(book, id, 0.0335, marks))));
+      pieces = [fits.put(F.knob, works, deck, [x, Y + 0.0008, z])];
+      tag(k, words, x, z + 0.0435, 0.042, 0.0108, 'brass');
+      size = [0.05, 0.05, 0.05];
     } else if (kind === 'dial') {
-      fits.put(F.gauge, mats.steel, deck, [x, 0, z]);
-      fits.put(F.face, scale, deck, [x, 0.031, z]);
-      pieces = [fits.put(F.needle, red, deck, [x, 0.033, z])];
-      size = [0.1, 0.04, 0.1];
+      lay(k, () => spot(x, Y, z, null, (f, g) => beds.dial(f, g, faces.gauge(book, id, 0.038))));
+      pieces = [fits.put(F.needle, works, deck, [x, Y + 0.0122, z])];
+      size = [0.1, 0.05, 0.1];
     } else if (kind === 'slider') {
-      fits.put(F.track, black, deck, [x, 0, z]);
-      pieces = [fits.put(F.grip, mats.steel, deck, [x, 0.004, z])];
-      size = [0.32, 0.04, 0.05];
+      lay(k, () => spot(x, Y, z, null, (f) => {
+        f.plate(rect(0.262, 0.022, 0.005), 0, 0.0028, M.black, { bevel: 0.0009 });
+        f.sheet(rect(0.236, 0.0042, 0.002, 2), 0.003, M.deep, 0.1);
+        f.at(0, 0.003, -0.0165, null, 1, () => f.picture(0.24, 0.0096, 0, faces.ruler(book), { metal: 0.5, gloss: 0.6 }));
+        for (const s of [-1, 1]) f.screw(s * 0.1255, 0, 0.0028, 0.0034);
+      }));
+      more.y = Y - 0.001;
+      pieces = [fits.put(F.grip, works, deck, [x, more.y, z])];
+      more.row = Array.from({ length: 10 }, (_, i) => fits.put(F.jewel, works, deck, [x - 0.1 + i * 0.0222, Y + 0.0022, z + 0.0142], [0, 0, 0], '#FFB040', [0.4, 0.4, 0.4]));
+      tag(k, id === 'keys-slider-1' ? 'BRIGHTNESS' : 'CONTRAST', x - 0.154, z, 0.046, 0.0112, 'ivory');
+      size = [0.32, 0.05, 0.05];
     }
-    const control = part(deck, `tardis-${item.id}`, x, 0.02, z);
-    const ghost = new THREE.Mesh(cell, hidden);
-    ghost.scale.set(...size);
-    control.add(ghost);
-    fit[item.id] = { ...item, pieces, reading: 0 };
+    const control = part(deck, `tardis-${id}`, x, 0.025, z);
+    ghost(control, ...size);
+    fit[id] = { ...item, ...more, pieces, reading: 0 };
   }
-  const [helm, right, back, far, left, near] = decks;
 
-  // The helm (28): a cast grey block engraved with circular Gallifreyan, two red lamps on its bed,
-  // a round dial in a square bezel at its front, coiled wires, and on its side the lever with the
-  // black ball that takes the ship off. The handbrake on its ratchet beside it, a pair of small
-  // levers, a crank and lamps. A lamp by each of the two that fly the ship is green when it will.
-  // Cast grey, not polished: with nothing in the room for it to mirror, a metal finish reads black.
-  const engraved = std('#BEC2C4', { rough: 0.45, metal: 0.35, emissive: '#5C6064', ei: 0.4 });
-  const cast = std('#8E9498', { rough: 0.45, metal: 0.4, emissive: '#30343A', ei: 0.3 });
-  engraved.map = canvasTex(512, 200, drawEngraved);
-  engraved.emissiveMap = engraved.map;
-  const block = part(helm, 'tardis-flight', -0.02, 0, 0.02);
-  box(block, 0.15, 0.02, 0.25, cast, 0, 0.01, 0, false);
-  for (const sx of [-0.062, 0.062]) {
-    const wall = box(block, 0.03, 0.11, 0.24, engraved, sx, 0.065, -0.005, false);
-    wall.rotation.x = 0.12;
-  }
-  box(block, 0.12, 0.13, 0.04, engraved, 0, 0.075, -0.11, false);
-  box(block, 0.1, 0.02, 0.2, cast, 0, 0.048, 0.0, false).rotation.x = -0.28;
-  const bezel = new THREE.Group();
-  bezel.position.set(0, 0.06, 0.125);
-  bezel.rotation.x = -0.2;
-  block.add(bezel);
-  box(bezel, 0.056, 0.056, 0.024, mats.steel, 0, 0, 0, false);
-  cyl(bezel, 0.019, 0.019, 0.006, mats.iron, 0, 0, 0.011, 16, false).rotation.x = Math.PI / 2;
-  const dialFaceHelm = new THREE.Mesh(new THREE.CircleGeometry(0.015, 20), scale);
-  dialFaceHelm.position.z = 0.0145;
-  bezel.add(dialFaceHelm);
-  cyl(bezel, 0.004, 0.004, 0.006, mats.steel, 0, 0, 0.017, 10, false).rotation.x = Math.PI / 2;
-  const redLamp = basic('#FF3A22', { fog: false });
-  for (const sx of [-0.026, 0.026]) {
-    cyl(block, 0.011, 0.012, 0.01, cast, sx, 0.065, 0.02, 10, false);
-    ball(block, 0.0075, redLamp, sx, 0.071, 0.02, 10, 6, false);
-  }
-  coil(block, [-0.05, 0.1, -0.12], [-0.1, 0.03, -0.2], 7, 0.012, 0.0025, mats.copper);
-  coil(block, [0.04, 0.11, -0.12], [0.07, 0.02, -0.22], 6, 0.01, 0.0022, mats.steel);
-  cyl(block, 0.02, 0.02, 0.03, mats.iron, 0.085, 0.07, 0.0, 10, false).rotation.z = Math.PI / 2;
+  // The levers, each on its quadrant with a jewel that burns while it is thrown.
+  const levers = {};
+  const throws = (k, id, x, z, length, rest, color, wide) => {
+    const control = part(decks[k], `tardis-${id}`, x, Y, z);
+    const arm = new THREE.Group();
+    arm.position.y = 0.024;
+    arm.rotation.x = rest;
+    control.add(arm);
+    lay(k, () => spot(x, Y, z, null, (f) => made(arm, works, (a) => lever(f, a, length, color, wide))));
+    ghost(control, 0.05, 0.036, 0.09, 0, 0.018, 0);
+    const lamp = pilot(k, x + (wide ?? 0.021) - 0.0062, Y + 0.0058, z, 0.45);
+    levers[`tardis-${id}`] = { arm, rest, at: rest, lamp };
+  };
+  throws(0, 'helm-lever-1', 0.144, -0.074, 0.15, 0.3, M.yellow);
+  throws(0, 'helm-lever-2', 0.194, -0.074, 0.15, -0.3, M.black);
+  tag(0, LEVERTAGS['helm-lever-1'], 0.144, -0.018, 0.04, 0.0112, 'brass');
+  tag(0, LEVERTAGS['helm-lever-2'], 0.194, -0.018, 0.04, 0.0112, 'brass');
+  [[0.108, M.black], [0.18, M.red], [0.252, M.black]].forEach(([x, color], i) => { throws(1, `right-lever-${i + 1}`, x, 0.155, 0.1, 0.4, color); tag(1, LEVERTAGS[`right-lever-${i + 1}`], x, 0.2185, 0.058, 0.0192, 'ivory'); });
+  throws(2, 'back-lever-1', -0.086, -0.167, 0.24, 0.25, M.red);
+  throws(2, 'back-lever-2', 0.086, -0.167, 0.24, 0.1, M.yellow);
+  tag(2, LEVERTAGS['back-lever-1'], -0.09, -0.111, 0.056, 0.0112, 'brass');
+  tag(2, LEVERTAGS['back-lever-2'], 0.098, -0.1085, 0.054, 0.018, 'brass');
+  throws(4, 'left-lever-1', -0.216, 0.136, 0.2, -0.3, M.yellow);
+  throws(4, 'left-lever-2', 0.216, 0.136, 0.2, 0.2, M.red);
+  tag(4, LEVERTAGS['left-lever-1'], -0.216, 0.0745, 0.046, 0.0112, 'brass');
+  tag(4, LEVERTAGS['left-lever-2'], 0.216, 0.0725, 0.05, 0.0175, 'brass');
+
+  // The helm (28): a cast grey block engraved with circular Gallifreyan, open toward the rotor, two red
+  // lamps on its sloping bed, a dial in a square bezel at its front, coiled wires, and on its side the
+  // lever with the black ball that takes the ship off.
+  const cast = look('#8E9290', 0.8, 0.62);
+  const pale = look('#D2D4CE', 0.88, 0.76);
+  const [side, bed, brow] = [
+    faces.engraved(book, 'flight-side', 0.2, 0.08, [[0.24, 0.5, 0.42, 4], [0.56, 0.42, 0.3, 9], [0.82, 0.58, 0.34, 15]]),
+    faces.engraved(book, 'flight-bed', 0.084, 0.15, [[0.5, 0.29, 0.25, 7], [0.32, 0.68, 0.12, 12], [0.7, 0.74, 0.09, 3]], '#96988E', (pen, w, h, color) => { pen.strokeStyle = color; pen.lineWidth = 3; pen.beginPath(); pen.moveTo(w * 0.5, h * 0.54); pen.lineTo(w * 0.36, h * 0.58); pen.moveTo(w * 0.6, h * 0.53); pen.lineTo(w * 0.68, h * 0.65); pen.stroke(); }, 2600),
+    faces.engraved(book, 'flight-brow', 0.034, 0.19, [[0.5, 0.12, 0.075, 5], [0.5, 0.34, 0.085, 8], [0.5, 0.58, 0.07, 13], [0.5, 0.82, 0.085, 2]], '#A2A498', null, 2600),
+  ];
+  const block = part(decks[0], 'tardis-flight', -0.02, Y, 0.02);
+  const readyLamp = (k, x, z) => { lay(k, () => spot(x, Y, z, null, (f) => f.turned([[0.0145, 0, M.dull, 0.5], [0.0145, 0.002, M.edge], [0.012, 0.005, M.chrome], [0.009, 0.0062, M.chrome], [0.0084, 0.002, M.deep, 0.4]], M.chrome, 24))); return fits.put(F.jewel, works, decks[k], [x, Y + 0.0032, z], [0, 0, 0], '#1E2A22', [1.15, 1.15, 1.15]); };
+  const ready = { flight: readyLamp(0, 0.098, 0.033), handbrake: readyLamp(0, -0.098, 0.186), keyboard: readyLamp(5, 0.032, 0.083) };
+  made(block, works, (f) => {
+    f.plate(rect(0.152, 0.246, 0.008), 0, 0.01, cast, { bevel: 0.0025, edge: pale });
+    for (const [x, z] of [[-0.067, 0.112], [0.067, 0.112]]) f.screw(x, z, 0.01, 0.005, M.steel);
+    for (const s of [-1, 1]) {
+      // A wall of the casting, highest toward its back, its brow and its outer face engraved.
+      const line = [[-0.112, 0], [0.094, 0], [0.098, 0.03], [0.07, 0.062], [0.0, 0.082], [-0.07, 0.092], [-0.1, 0.086], [-0.112, 0.066]];
+      f.at(s * 0.056, 0.01, 0, [0, 0, Math.PI / 2], 1, () => { f.plate(rounded(line.map(([z, y]) => [y, z]), 0.008), -0.016, 0.016, cast, { bevel: 0.0028, edge: pale }); f.at(0, -0.016, 0, [Math.PI, 0, 0], 1, () => f.sheet(rounded(line.map(([z, y]) => [y, -z]), 0.008), 0, cast, 0.6)); });
+      f.at(s * 0.0724, 0.049, -0.006, [0, s * Math.PI / 2, 0], 1, () => f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => f.picture(0.186, 0.066, 0, side, { metal: 0.72, gloss: 0.66 })));
+      f.at(s * 0.056, 0.0975, -0.036, [0.138, 0, 0], 1, () => f.picture(0.026, 0.074, 0.0002, { ...brow, v0: mixed(brow.v0, brow.v1, 0.5) }, { metal: 0.72, gloss: 0.7 }));
+      f.at(s * 0.056, 0.083, 0.036, [0.295, 0, 0], 1, () => f.picture(0.026, 0.064, 0.0004, { ...brow, v1: mixed(brow.v0, brow.v1, 0.45) }, { metal: 0.72, gloss: 0.7 }));
+    }
+    // The bed between, its picture cut deep, and a low sill behind so the switches beyond can be seen and reached.
+    f.at(0, 0.034, -0.012, [0.17, 0, 0], 1, () => { f.plate(rect(0.084, 0.196, 0.003), -0.022, 0, cast, { bevel: 0.0015, edge: pale }); f.at(0, 0, -0.018, null, 1, () => f.picture(0.078, 0.139, 0.0004, bed, { metal: 0.72, gloss: 0.66 })); });
+    f.at(0, 0.01, -0.114, null, 1, () => f.block(0.142, 0.046, 0.016, cast, { r: 0.004, bevel: 0.0025, edge: pale }));
+    for (const s of [-1, 1]) f.at(s * 0.026, 0.0215, 0.066, [0.17, 0, 0], 1, () => { f.turned([[0.0135, 0, M.dull], [0.0135, 0.003, M.edge], [0.0112, 0.0062, M.chrome], [0.0092, 0.0062, M.chrome], [0.009, 0.003, M.deep, 0.4]], M.chrome, 24); f.at(0, 0.0035, 0, null, 1, () => f.ball(0.0088, { ...jewel('#FF3418'), ink: jewel('#FF3418').ink.map((v) => v * 0.85) }, 18, { low: 0 })); });
+    // The square bezel at its front, its little dial.
+    f.at(0, 0.036, 0.107, [1.12, 0, 0], 1, () => {
+      f.plate(rect(0.064, 0.056, 0.006), -0.026, 0.004, M.steel, { bevel: 0.003, edge: M.chrome });
+      for (const u of [-1, 1]) for (const v of [-1, 1]) f.screw(u * 0.025, v * 0.021, 0.004, 0.0034, M.brass);
+      f.turned([[0.0232, 0.004, M.dull, 0.5], [0.0225, 0.0085, M.brass], [0.0205, 0.0098, M.gilt], [0.0188, 0.0085, M.brass], [0.0186, 0.0055, M.deep, 0.5]], M.brass, 32);
+      f.disc(0.0188, 0.0058, faces.watch(book), { glow: 0.6 });
+    });
+    // Coiled wires from the sill into the plate, and a lead to the lever's boss.
+    f.coil([-0.05, 0.05, -0.116], [-0.088, 0.004, -0.178], 9, 0.0085, 0.002, M.copper, { per: 11 });
+    f.coil([0.04, 0.054, -0.116], [0.062, 0.004, -0.176], 8, 0.0075, 0.0017, M.steel, { per: 11 });
+    f.pipe([[-0.076, 0.03, 0.04], [-0.094, 0.034, 0.03], [-0.098, 0.018, -0.02], [-0.092, 0.002, -0.05]], 0.0036, M.cloth, { sides: 8, segs: 18 });
+    f.at(0.0745, 0.056, 0, [0, 0, -Math.PI / 2], 1, () => f.turned([[0.03, 0, M.dull, 0.5], [0.03, 0.004, M.edge], [0.0235, 0.0065, M.brass], [0.0235, 0.012, ribbed(M.brass, 0)], [0.0125, 0.0135, M.gilt], [0.0125, 0.022, M.steel]], M.brass, 32));
+    f.at(0.0745, 0.056, 0, [0, 0, -Math.PI / 2], 1, () => { for (let i = 0; i < 6; i += 1) f.nut(0.0265 * Math.sin(i * 1.047), 0.0265 * Math.cos(i * 1.047), 0.0045, 0.0034, M.brass, false); });
+  });
   const flight = new THREE.Group();
-  flight.position.set(0.1, 0.07, 0.0);
+  flight.position.set(0.1, 0.056, 0);
   flight.rotation.x = -0.55;
   block.add(flight);
-  box(flight, 0.014, 0.2, 0.03, mats.steel, 0, 0.1, 0, false);
-  ball(flight, 0.03, black, 0, 0.215, 0, 14, 10, false);
-  const brake = part(helm, 'tardis-handbrake', -0.17, 0, 0.1);
+  made(flight, works, (f) => {
+    f.at(0, 0, 0, [0, 0, -Math.PI / 2], 1, () => f.cyl(0.0185, 0.0185, -0.008, 0.012, M.steel, 28, 0.0022));
+    f.at(0.012, 0, 0, [0, 0, -Math.PI / 2], 1, () => f.nut(0, 0, 0, 0.0095, M.brass));
+    // A flat bar, waisted and drilled, to the black ball.
+    f.at(0.003, 0, 0, [0, 0, Math.PI / 2], 1, () => { const l = [[0.012, 0.014], [0.05, 0.0085], [0.16, 0.0068], [0.2, 0.0062]]; f.plate([...l, ...[...l].reverse().map(([y, z]) => [y, -z])], -0.0045, 0.0045, M.chrome, { bevel: 0.0016 }); f.at(0, -0.0045, 0, [Math.PI, 0, 0], 1, () => f.sheet([...l, ...[...l].reverse().map(([y, z]) => [y, -z])], 0, M.chrome, 0.8)); });
+    f.at(0.003, 0.196, 0, null, 1, () => f.turned([[0.0092, 0, M.brass], [0.0098, 0.004, M.gilt], [0.0092, 0.0078, M.brass], [0.0105, 0.009, M.black], [0.021, 0.0155, M.black], [0.0288, 0.028, M.black], [0.0302, 0.0385, M.black], [0.0272, 0.0515, M.black], [0.018, 0.062, M.black], [0.007, 0.0668, M.black], [0.0055, 0.0672, M.brass], [0, 0.0676, M.brass]], M.black, 32, { soft: 1 }));
+  });
+  tag(0, 'DEMATERIALISE', 0.086, 0.062, 0.05, 0.0112, 'red');
+
+  // The handbrake beside it: a chromed bar with a ribbed grip on a toothed quadrant, its red catch at the top.
+  const brake = part(decks[0], 'tardis-handbrake', -0.17, Y, 0.1);
   brake.rotation.y = 0.12;
-  box(brake, 0.05, 0.03, 0.2, mats.iron, 0, 0.015, 0, false);
-  const ratchet = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.008, 4, 16, Math.PI * 0.55), mats.steel);
-  ratchet.rotation.set(0, Math.PI / 2, Math.PI * 0.22);
-  ratchet.position.set(0.02, 0.03, 0.02);
-  brake.add(ratchet);
+  made(brake, works, (f) => {
+    f.plate(rect(0.056, 0.2, 0.007), 0, 0.007, M.bronze, { bevel: 0.0022, edge: M.edge });
+    for (const [x, z] of [[-0.02, -0.088], [0.02, -0.088], [-0.02, 0.088], [0.02, 0.088]]) f.nut(x, z, 0.007, 0.0065, M.brass);
+    const teeth = [];
+    for (let i = 0; i <= 44; i += 1) { const a = 0.05 + (i / 44) * 1.75; const r = 0.088 + (i % 4 < 2 ? 0.006 : 0); teeth.push([Math.sin(a) * r, 0.062 - Math.cos(a) * r]); }
+    const arc = [...teeth.map(([y, z]) => [y, z]), ...Array.from({ length: 16 }, (_, i) => { const a = 1.8 - (i / 15) * 1.75; return [Math.sin(a) * 0.066, 0.062 - Math.cos(a) * 0.066]; })];
+    f.at(0.014, 0.006, 0, [0, 0, Math.PI / 2], 1, () => { f.plate(arc, -0.0024, 0.0024, M.steel, { bevel: 0.0006, edge: M.chrome }); f.at(0, -0.0024, 0, [Math.PI, 0, 0], 1, () => f.sheet(arc.map(([y, z]) => [y, -z]), 0, M.steel, 0.7)); });
+    for (const s of [-1, 1]) f.at(s * 0.0145, 0.006, 0.07, null, 1, () => f.block(0.007, 0.036, 0.032, M.bronze, { r: 0.003, bevel: 0.002, edge: M.edge }));
+    f.at(0, 0.027, 0.07, [0, 0, Math.PI / 2], 1, () => { f.cyl(0.0068, 0.0068, -0.024, 0.024, M.steel, 14, 0.001); f.nut(0, 0, 0.024, 0.0085, M.brass, false); });
+  });
   const handle = new THREE.Group();
   handle.position.set(0, 0.03, 0.07);
   handle.rotation.x = -0.35;
   brake.add(handle);
-  cyl(handle, 0.01, 0.013, 0.26, chrome, 0, 0.13, 0, 8, false);
-  cyl(handle, 0.018, 0.017, 0.09, mats.rubber, 0, 0.23, 0, 10, false);
-  cyl(handle, 0.008, 0.008, 0.02, red, 0, 0.285, 0, 8, false);
-  const helmLevers = [lever(helm, 'tardis-helm-lever-1', 0.144, -0.074, 0.12, 0.3, yellow, mats), lever(helm, 'tardis-helm-lever-2', 0.194, -0.074, 0.12, -0.3, black, mats)];
-  rod(helm, [0.324, 0, 0.167], [0.324, 0.06, 0.167], 0.008, mats.iron);
-  const crank = part(helm, 'tardis-crank', 0.324, 0.06, 0.167);
-  crank.add(new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.007, 4, 16), mats.brass));
-  rod(crank, [0, 0, 0], [0.042, 0.042, 0], 0.006, wood);
-  ball(crank, 0.012, wood, 0.042, 0.042, 0, 6, 4, false);
-  for (const [x, z, color] of [[0.21, 0.07, '#6CFFB8'], [0.245, 0.07, '#FFD25A'], [-0.302, -0.037, '#FFD25A'], [-0.266, -0.037, '#6CFFB8']]) bulb(helm, x, 0, z, color);
-  const ready = {};
-  const readyLamp = (holder, x, z) => {
-    fits.put(F.collar, mats.brass, holder, [x, 0, z]);
-    return fits.put(F.lamp, lamp, holder, [x, 0.012, z], [0, 0, 0], '#1E2A22', [0.8, 0.8, 0.8]);
-  };
-  ready.flight = readyLamp(helm, 0.1, 0.0);
-  ready.handbrake = readyLamp(helm, -0.1, 0.21);
+  made(handle, works, (f) => {
+    f.turned([[0.0125, -0.008, M.steel], [0.0132, 0.014, M.steel], [0.0098, 0.022, M.chrome], [0.0088, 0.17, M.chrome], [0.0125, 0.176, M.brass], [0.0132, 0.181, M.gilt], [0.0125, 0.186, M.brass], [0.0172, 0.189, M.rubber], [0.0186, 0.2, ribbed(M.rubber, 150)], [0.0182, 0.27, ribbed(M.rubber, 150)], [0.0172, 0.279, M.rubber], [0.0128, 0.283, M.brass], [0.0098, 0.2845, M.chrome], [0, 0.285, M.chrome]], M.chrome, 26);
+    f.pipe([[0, 0.05, -0.0135], [0, 0.175, -0.0125]], 0.0024, M.steel, { sides: 8 });
+    f.at(0, 0.052, -0.008, null, 1, () => f.block(0.0072, 0.012, 0.014, M.brass, { r: 0.002, bevel: 0.0012 }));
+  });
+  const catchPin = new THREE.Group();
+  handle.add(catchPin);
+  made(catchPin, works, (f) => f.at(0, 0.283, 0, null, 1, () => f.turned([[0.0076, 0, M.red], [0.0076, 0.011, M.red], [0.006, 0.0138, M.red], [0, 0.0145, M.red]], M.red, 20)));
+  tag(0, 'HANDBRAKE', -0.166, 0.2115, 0.052, 0.0125, 'red', 0.12);
 
-  // Front right: the bicycle pump standing in its clamp, its hose run to its dial; the bell on its
-  // bracket; three small levers, a valve wheel lying flat, and a glass ball in a cup.
-  const pump = part(right, 'tardis-pump', -0.1, 0, -0.012);
-  cyl(pump, 0.026, 0.028, 0.26, std('#2C4A7A', { rough: 0.35, metal: 0.2 }), 0, 0.13, 0, 12, false);
-  cyl(pump, 0.03, 0.03, 0.018, chrome, 0, 0.26, 0, 12, false);
-  box(pump, 0.12, 0.01, 0.04, mats.iron, 0, 0.005, 0, false);
-  const clamp = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.005, 4, 14), mats.steel);
-  clamp.rotation.x = Math.PI / 2;
-  clamp.position.y = 0.1;
-  pump.add(clamp);
+  // The crank: a spoked brass wheel on a pillar, its wooden handle, and the two small gears it turns.
+  lay(0, () => spot(0.324, Y, 0.167, null, (f) => {
+    f.turned([[0.0245, 0, M.dull, 0.5], [0.0245, 0.003, M.edge], [0.0115, 0.0075, M.bronze], [0.0095, 0.012, M.brass], [0.0088, 0.036, M.brass], [0.0125, 0.0385, M.gilt], [0.0125, 0.043, M.brass], [0.0085, 0.046, M.brass]], M.brass, 26);
+    for (let i = 0; i < 3; i += 1) f.screw(0.018 * Math.sin(i * 2.09 + 0.5), 0.018 * Math.cos(i * 2.09 + 0.5), 0.0055, 0.0034);
+    f.at(0, 0.06, -0.012, [Math.PI / 2, 0, 0], 1, () => f.turned([[0.0135, -0.013, M.bronze], [0.0135, 0.004, M.bronze], [0.011, 0.0065, M.edge], [0.006, 0.0068, M.brass]], M.bronze, 22));
+  }));
+  const crank = part(decks[0], 'tardis-crank', 0.324, Y + 0.06, 0.167);
+  made(crank, works, (f) => f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => {
+    f.ring(0.042, 0.0048, M.brass, 44, 10);
+    f.turned([[0.0098, -0.006, M.brass], [0.0104, 0, M.gilt], [0.0098, 0.0062, M.brass], [0.004, 0.0092, M.gilt], [0, 0.0095, M.gilt]], M.brass, 22);
+    for (let i = 0; i < 5; i += 1) { const a = (i / 5) * TAU + Math.PI * 0.75; f.pipe([[0.008 * Math.sin(a), 0, 0.008 * Math.cos(a)], [0.024 * Math.sin(a + 0.2), 0.0008, 0.024 * Math.cos(a + 0.2)], [0.0395 * Math.sin(a), 0, 0.0395 * Math.cos(a)]], (u) => 0.0032 - 0.0008 * Math.sin(u * Math.PI), M.brass, { sides: 8, segs: 9 }); }
+    f.at(0.0297, 0.004, -0.0297, null, 1, () => f.turned([[0.0062, 0, M.brass], [0.0062, 0.003, M.gilt], [0.0044, 0.0042, M.dark], [0.0074, 0.0125, M.dark], [0.0082, 0.0225, M.dark], [0.0064, 0.0325, M.dark], [0.003, 0.0352, M.dark], [0, 0.0356, M.dark]], M.dark, 20, { soft: 1 }));
+  }));
+  const cogs = [[0.281, 0.114, 18, 0.0185, M.brass], [0.3115, 0.0925, 12, 0.0118, M.copper]].map(([x, z, n, r, m]) => {
+    const cog = new THREE.Group();
+    cog.position.set(x, Y, z);
+    decks[0].add(cog);
+    made(cog, works, (f) => {
+      const p = [];
+      for (let k = 0; k < n; k += 1) for (const [u, d] of [[0.04, 0], [0.3, 0.0034], [0.5, 0.0034], [0.78, 0]]) { const a = ((k + u) / n) * TAU; p.push([(r + d) * Math.sin(a), (r + d) * Math.cos(a)]); }
+      f.plate(p, 0.002, 0.0072, m, { bevel: 0.0006, edge: M.gilt });
+      f.turned([[r * 0.8, 0.0073, M.gilt], [r * 0.74, 0.0068, M.deep, 0.5], [r * 0.36, 0.0068, M.deep, 0.5], [r * 0.32, 0.0082, M.gilt], [r * 0.16, 0.0084, M.steel], [r * 0.16, 0.0125, M.steel], [0, 0.013, M.steel]], M.brass, 24);
+      for (let k = 0; k < 4; k += 1) f.at(0, 0.0068, 0, [0, (k / 4) * TAU, 0], 1, () => f.at(0, 0, r * 0.56, null, 1, () => f.block(r * 0.13, 0.0012, r * 0.42, M.brass, { r: 0.0004, bevel: 0.0003 })));
+    });
+    return cog;
+  });
+  for (const [k, x, z, color] of [[0, 0.262, 0.055, '#6CFFB8'], [0, 0.29, 0.055, '#FFD25A'], [0, -0.302, -0.037, '#FFD25A'], [0, -0.266, -0.037, '#6CFFB8'], [1, 0.053, -0.075, '#FF6A3A'], [1, 0.053, -0.1, '#6CFFB8'], [1, 0.216, -0.037, '#FFD25A'], [2, 0.144, 0.0, '#6CFFB8'], [2, 0.18, 0.0, '#FF6A3A'], [2, 0.216, 0.0, '#FFD25A'], [3, 0.274, -0.074, '#FF6A3A'], [3, -0.274, -0.012, '#6CFFB8'], [4, -0.095, 0.03, '#6CFFB8'], [4, -0.062, 0.03, '#FFD25A'], [4, 0.144, 0.037, '#FF6A3A'], [5, -0.302, 0.112, '#FFD25A'], [5, -0.26, 0.112, '#6CFFB8']]) { bulb(k, x, z, color); round[k].push([x, z, 0.016]); }
+
+  // The bicycle pump standing in its clamp, enamelled blue with a gold line, its hose run to its dial.
+  const pump = part(decks[1], 'tardis-pump', -0.1, Y, -0.012);
+  const enamel = look('#1C3F78', 0.2, 0.86);
+  made(pump, works, (f) => {
+    f.plate(rounded([[-0.062, -0.026], [0.062, -0.026], [0.062, 0.026], [-0.062, 0.026]], 0.008), 0, 0.007, M.iron, { bevel: 0.002, edge: M.steel });
+    for (const s of [-1, 1]) f.nut(s * 0.048, 0, 0.007, 0.0085, M.brass);
+    f.turned([[0.031, 0.007, M.dull, 0.5], [0.031, 0.014, M.steel], [0.0282, 0.018, M.chrome], [0.0262, 0.022, enamel], [0.0262, 0.05, enamel], [0.0264, 0.0502, M.gilt], [0.0264, 0.0522, M.gilt], [0.0262, 0.0524, enamel], [0.0262, 0.27, enamel], [0.0264, 0.2702, M.gilt], [0.0264, 0.2722, M.gilt], [0.0262, 0.2724, enamel], [0.0262, 0.294, enamel], [0.0292, 0.297, M.chrome], [0.0302, 0.302, ribbed(M.chrome, 0)], [0.0302, 0.316, M.chrome], [0.027, 0.3215, M.chrome], [0.011, 0.3235, M.chrome], [0.009, 0.3205, M.deep, 0.4]], enamel, 36);
+    // The clamp: a strap round it, drawn tight by a wing nut.
+    for (const y of [0.105, 0.225]) {
+      f.at(0, y, 0, null, 1, () => { f.turned([[0.0268, -0.0072, M.steel], [0.0288, -0.0066, M.chrome], [0.0288, 0.0066, M.chrome], [0.0268, 0.0072, M.steel]], M.steel, 30); });
+      f.at(0.034, y, 0, null, 1, () => { f.at(0, -0.0068, 0, null, 1, () => f.block(0.0165, 0.0136, 0.011, M.steel, { r: 0.002, bevel: 0.0015 })); f.at(0, 0, 0.0055, [Math.PI / 2, 0, 0], 1, () => { f.cyl(0.0034, 0.0034, 0, 0.008, M.brass, 10); for (const s of [-1, 1]) f.at(s * 0.0062, 0.0062, 0, [0, 0, s * -0.5], 1, () => f.ball(0.0046, M.brass, 10, { tall: 0.4 })); }); });
+    }
+    // The strut that holds the clamps off the panel.
+    f.pipe([[0.0445, 0.006, -0.004], [0.0445, 0.235, -0.004]], 0.0044, M.steel, { sides: 10 });
+    f.at(0.0445, 0.235, -0.004, null, 1, () => f.ball(0.0068, M.brass, 12));
+  });
   const plunger = new THREE.Group();
   pump.add(plunger);
-  cyl(plunger, 0.006, 0.006, 0.1, chrome, 0, 0.3, 0, 6, false);
-  cyl(plunger, 0.014, 0.012, 0.15, wood, 0, 0.355, 0, 8, false).rotation.z = Math.PI / 2;
-  const [pdx, pdz] = fitted(-0.24, 0.2);
-  tube(right, [[-0.08, 0.02, 0.0], [-0.06, 0.05, 0.06], [pdx + 0.03, 0.03, pdz - 0.02], [pdx, 0.02, pdz]], 0.008, black, 14, 5);
-  for (const sx of [0.108, 0.18]) box(right, 0.01, 0.13, 0.01, mats.steel, sx, 0.065, -0.099, false);
-  box(right, 0.09, 0.012, 0.012, mats.steel, 0.144, 0.13, -0.099, false);
-  const bell = part(right, 'tardis-bell', 0.144, 0.125, -0.099);
-  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.042, 0.065, 14, 1, true), std('#C89A44', { rough: 0.3, metal: 0.3, side: THREE.DoubleSide }));
-  cup.position.y = -0.04;
-  bell.add(cup);
-  ball(bell, 0.018, mats.brass, 0, -0.007, 0, 10, 8, false);
-  ball(bell, 0.01, mats.iron, 0, -0.075, 0, 8, 6, false);
-  const rightLevers = [0.108, 0.18, 0.252].map((sx, i) => lever(right, `tardis-right-lever-${i + 1}`, sx, 0.155, 0.08, 0.4, [black, red, black][i], mats));
-  cyl(right, 0.008, 0.008, 0.04, mats.iron, 0.317, 0.02, 0.031, 6, false);
-  const valve = part(right, 'tardis-valve', 0.317, 0.04, 0.031);
-  valve.add(new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 6, 18), red).rotateX(Math.PI / 2));
-  for (const a of [0, Math.PI / 3, -Math.PI / 3]) box(valve, 0.1, 0.006, 0.006, mats.iron, 0, 0, 0, false).rotation.y = a;
-  ball(valve, 0.012, mats.brass, 0, 0.004, 0, 8, 6, false);
-  for (const [x, z, color] of [[0.058, 0.025, '#FF6A3A'], [0.094, 0.025, '#6CFFB8'], [0.216, -0.037, '#FFD25A']]) bulb(right, x, 0, z, color);
-  const glassBall = std('#D8F4FF', { rough: 0.05, metal: 0.2, opacity: 0.42, flat: false });
-  const orb = (deck, x, z) => {
-    cyl(deck, 0.032, 0.022, 0.026, mats.steel, x, 0.013, z, 12, false);
-    ball(deck, 0.036, glassBall, x, 0.058, z, 12, 8, false);
-    ball(deck, 0.012, basic('#BFFFE8', { fog: false }), x, 0.05, z, 6, 4, false);
-  };
-  orb(right, 0.223, 0.068);
+  made(plunger, works, (f) => {
+    f.cyl(0.0058, 0.0058, 0.27, 0.418, M.chrome, 14);
+    f.at(0, 0.418, 0, null, 1, () => f.turned([[0.0105, -0.004, M.brass], [0.0128, 0.002, M.gilt], [0.0128, 0.012, M.brass], [0.0105, 0.0165, M.gilt], [0, 0.0175, M.gilt]], M.brass, 20));
+    for (const s of [-1, 1]) f.at(s * 0.0105, 0.424, 0, [0, 0, s * -Math.PI / 2], 1, () => f.turned([[0.0092, 0, M.brass], [0.0092, 0.004, M.gilt], [0.0088, 0.006, M.wood], [0.0122, 0.018, M.wood], [0.0136, 0.036, M.wood], [0.0126, 0.054, M.wood], [0.0142, 0.064, M.wood], [0.0118, 0.0715, M.wood], [0, 0.0735, M.wood]], M.wood, 22, { soft: 1 }));
+  });
+  lay(1, (f) => {
+    const [px, pz] = fitted(-0.24, 0.2);
+    f.pipe([[-0.078, 0.024, 0.006], [-0.052, 0.034, 0.03], [-0.05, 0.026, 0.085], [-0.085, 0.022, 0.108], [px + 0.05, 0.02, pz]], 0.0075, ribbed(M.cloth, 330), { sides: 10, segs: 36 });
+    for (const [x, y, z, a] of [[-0.078, 0.024, 0.006, 0.8], [px + 0.052, 0.02, pz, Math.PI / 2]]) f.at(x, y, z, [Math.PI / 2, 0, -a], 1, () => f.turned([[0.0095, -0.009, M.brass], [0.0105, -0.004, ribbed(M.brass, 0)], [0.0105, 0.004, M.gilt], [0.0088, 0.009, M.brass]], M.brass, 14));
+  });
+  tag(1, 'KEEP PRESSED', -0.093, 0.0365, 0.056, 0.0112, 'brass');
 
-  // Back right: the Trimphone, its slim handset across its top and its dial in its sloping front,
-  // its coiled cord; and the spring.
+  // The ship's bell on its bracket, with the clapper hung in it.
+  lay(1, () => spot(0.144, Y, -0.099, null, (f) => {
+    for (const s of [-1, 1]) { f.at(s * 0.05, 0, 0, null, 1, () => f.turned([[0.0125, 0, M.dull, 0.5], [0.0125, 0.003, M.edge], [0.0072, 0.007, M.brass], [0.0052, 0.012, M.brass], [0.0048, 0.075, M.brass], [0.0072, 0.078, M.gilt], [0.0072, 0.083, M.gilt], [0.0045, 0.086, M.brass]], M.brass, 16)); }
+    f.pipe([[-0.05, 0.09, 0], [-0.044, 0.124, 0], [-0.02, 0.143, 0], [0, 0.148, 0], [0.02, 0.143, 0], [0.044, 0.124, 0], [0.05, 0.09, 0]], 0.0052, M.brass, { sides: 10, segs: 34 });
+    for (const s of [-1, 1]) f.coil([s * 0.049, 0.1, 0], [s * 0.026, 0.136, 0], 1.6, 0.0085, 0.0018, M.gilt, { per: 16 });
+    f.at(0, 0.148, 0, null, 1, () => f.turned([[0.0085, -0.006, M.brass], [0.0095, 0, M.gilt], [0.0072, 0.006, M.brass], [0.004, 0.0085, M.gilt], [0.0062, 0.0125, M.gilt], [0.004, 0.0165, M.gilt], [0, 0.0175, M.gilt]], M.brass, 18));
+  }));
+  const bell = part(decks[1], 'tardis-bell', 0.144, Y + 0.142, -0.099);
+  made(bell, works, (f) => {
+    f.ring(0.0052, 0.0016, M.steel, 14, 6);
+    f.turned([[0.0385, -0.072, M.deep, 0.35], [0.0432, -0.0735, M.gilt], [0.0442, -0.071, M.gilt], [0.0402, -0.064, M.brass], [0.0408, -0.0622, M.gilt], [0.0335, -0.049, M.brass], [0.0285, -0.034, M.brass], [0.0268, -0.0225, M.brass], [0.0274, -0.021, M.gilt], [0.0262, -0.0195, M.brass], [0.0225, -0.0125, M.gilt], [0.0125, -0.0072, M.brass], [0.0068, -0.0062, M.gilt], [0.0055, -0.002, M.brass], [0, -0.001, M.brass]], M.brass, 44);
+    f.turned([[0.012, -0.0095, M.deep, 0.2], [0.0245, -0.024, M.deep, 0.3], [0.0268, -0.036, M.dull, 0.35], [0.032, -0.05, M.dull, 0.45], [0.0385, -0.0635, M.brass, 0.6], [0.0412, -0.0728, M.brass, 0.8]].reverse(), M.dull, 36);
+  });
+  const clapper = new THREE.Group();
+  clapper.position.y = -0.014;
+  bell.add(clapper);
+  made(clapper, works, (f) => { f.pipe([[0, 0, 0], [0, -0.05, 0]], 0.0019, M.steel, { sides: 7 }); f.at(0, -0.056, 0, null, 1, () => f.ball(0.0085, M.iron, 16)); f.pipe([[0, -0.062, 0], [0.001, -0.08, 0.001], [-0.001, -0.096, 0]], 0.0017, M.thread, { sides: 6, segs: 8 }); });
+  tag(1, 'RING FOR ATTENTION', 0.148, -0.0735, 0.074, 0.0112, 'brass');
+
+  // The valve wheel over its gland, and the fluid it lets up into a glass.
+  lay(1, () => spot(0.317, 0.0008, 0.031, null, (f, g) => {
+    f.turned([[0.03, 0, M.dull, 0.5], [0.03, 0.004, M.edge], [0.021, 0.007, M.bronze], [0.018, 0.0095, M.edge], [0.018, 0.02, M.bronze], [0.0132, 0.023, M.edge], [0.0092, 0.0245, M.steel], [0.0062, 0.026, M.steel], [0.0062, 0.043, ribbed(M.steel, 700)]], M.bronze, 26);
+    for (let i = 0; i < 6; i += 1) f.nut(0.0255 * Math.sin(i * 1.047), 0.0255 * Math.cos(i * 1.047), 0.0042, 0.0042, M.brass);
+    const e = clear('#E0F6F0', 0.03, 0.25);
+    for (const y of [0, 0.058]) f.at(-0.062, y, 0.03, null, 1, () => f.turned([[0.0125, 0, M.dull, 0.6], [0.0125, 0.0045, M.brass], [0.0105, 0.0065, M.gilt], [0.0088, 0.0066, M.brass]], M.brass, 18));
+    f.at(-0.062, 0.0645, 0.03, null, 1, () => f.ball(0.0088, M.brass, 14, { low: 0, tall: 0.7 }));
+    g.at(-0.062, 0, 0.03, null, 1, () => g.turned([[0.0085, 0.006], [0.0085, 0.058]], e, 18));
+    f.pipe([[-0.05, 0.005, 0.028], [-0.036, 0.008, 0.02], [-0.018, 0.012, 0.004]], 0.0042, M.copper, { sides: 8, segs: 12 });
+  }));
+  round[1].push([0.255, 0.061, 0.02]);
+  const fluid = new THREE.Group();
+  fluid.position.set(0.255, 0.0065, 0.061);
+  fluid.scale.y = 0.3;
+  decks[1].add(fluid);
+  made(fluid, works, (f) => f.turned([[0.007, 0], [0.007, 0.05], [0, 0.0502]], solid('#FF8A2C', 5, 0.4, 0.0052), 16));
+  const valve = part(decks[1], 'tardis-valve', 0.317, 0.047, 0.031);
+  made(valve, works, (f) => {
+    // A cast wheel with a scalloped rim, its red enamel gone where hands have been.
+    const N = 60;
+    f.turned(Array.from({ length: 11 }, (_, i) => { const a = (i / 10) * TAU - Math.PI / 2; return [0.05 + 0.0068 * Math.cos(a), 0.0062 * Math.sin(a), Math.sin(a) > 0.75 ? M.oxblood : M.red, 0.75 + 0.25 * Math.sin(a)]; }), M.red, N, { soft: 3 });
+    for (let i = 0; i < 10; i += 1) { const a = (i / 10) * TAU; f.at(0.054 * Math.sin(a), 0, 0.054 * Math.cos(a), null, 1, () => f.ball(0.0062, M.red, 12)); }
+    for (let i = 0; i < 5; i += 1) { const a = (i / 5) * TAU + 0.3; f.pipe([[0.007 * Math.sin(a), 0.002, 0.007 * Math.cos(a)], [0.028 * Math.sin(a + 0.16), -0.002, 0.028 * Math.cos(a + 0.16)], [0.047 * Math.sin(a), 0, 0.047 * Math.cos(a)]], (u) => 0.0046 - 0.0012 * Math.sin(u * Math.PI), M.red, { sides: 8, segs: 10 }); }
+    f.turned([[0.0118, -0.006, M.red], [0.0118, 0.0052, M.red], [0.0085, 0.0062, M.steel], [0.005, 0.0062, M.steel]], M.red, 20);
+    f.nut(0, 0, 0.006, 0.0068, M.brass);
+  });
+
+  // The Trimphone (its slim handset across its top, its dial in its sloping front), its cord, and the spring.
   const phone = new THREE.Group();
-  phone.position.set(-0.173, 0, 0.037);
+  phone.position.set(-0.173, Y, 0.037);
   phone.rotation.y = 0.25;
-  back.add(phone);
-  const grey = std('#8C9094', { rough: 0.45 });
-  const ivory = std('#E8E4DA', { rough: 0.35 });
-  box(phone, 0.12, 0.022, 0.19, grey, 0, 0.011, 0, false);
-  const shell = box(phone, 0.105, 0.032, 0.15, ivory, 0, 0.036, -0.012, false);
-  shell.rotation.x = -0.1;
-  box(phone, 0.022, 0.012, 0.15, grey, 0, 0.058, -0.012, false).rotation.x = -0.1;
-  const dialFace = sign(phone, 0.056, 0.056, drawPhoneDial, { y: 0.04, z: 0.08, rx: -0.72, ppm: 1400, transparent: true });
-  const finger = new THREE.Mesh(new THREE.RingGeometry(0.024, 0.029, 20), chrome);
-  finger.rotation.x = -0.72;
-  finger.position.set(0, 0.0405, 0.0805);
-  phone.add(finger);
-  const handset = part(phone, 'tardis-phone', 0, 0.072, -0.012);
-  handset.rotation.x = -0.1;
-  box(handset, 0.03, 0.018, 0.17, ivory, 0, 0, 0, false);
-  for (const sz of [-0.072, 0.072]) box(handset, 0.042, 0.026, 0.05, ivory, 0, 0.004, sz, false);
-  box(handset, 0.044, 0.004, 0.044, grey, 0, 0.018, -0.072, false);
-  const ghostPhone = new THREE.Mesh(cell, hidden);
-  ghostPhone.scale.set(0.13, 0.1, 0.2);
-  ghostPhone.position.y = -0.03;
-  handset.add(ghostPhone);
-  coil(back, [-0.23, 0.02, 0.07], [-0.15, 0.0, 0.17], 9, 0.009, 0.0025, grey);
-  cyl(back, 0.02, 0.026, 0.02, mats.steel, 0.216, 0.01, -0.074, 10, false);
-  const spring = part(back, 'tardis-spring', 0.216, 0.02, -0.074);
-  coil(spring, [0, 0, 0], [0, 0.16, 0], 6, 0.016, 0.003, chrome);
-  ball(spring, 0.024, red, 0, 0.18, 0, 10, 8, false);
-  lever(back, 'tardis-back-lever-1', -0.086, -0.167, 0.22, 0.25, red, mats);
-  lever(back, 'tardis-back-lever-2', 0.086, -0.167, 0.22, 0.1, yellow, mats);
-  for (const [x, z, color] of [[0.144, 0.0, '#6CFFB8'], [0.18, 0.0, '#FF6A3A'], [0.216, 0.0, '#FFD25A']]) bulb(back, x, 0, z, color);
+  decks[2].add(phone);
+  const grey = look('#6E7A7C', 0.0, 0.78);
+  const shell = look('#EDE6D2', 0.0, 0.84);
+  made(phone, works, (f) => {
+    f.plate(rounded([[-0.058, -0.092], [0.058, -0.092], [0.062, 0.094], [-0.062, 0.094]], 0.016), 0.002, 0.016, grey, { bevel: 0.005 });
+    for (const x of [-0.044, 0.044]) for (const z of [-0.076, 0.076]) f.at(x, 0, z, null, 1, () => f.cyl(0.0062, 0.0062, 0, 0.004, M.rubber, 12));
+    // Its wedge of a body, higher at the back, sloped to the dial.
+    const O = (w, z0, z1, r = 0.012) => rounded([[-w, z0], [w, z0], [w, z1], [-w, z1]], r, 5);
+    f.loft([[O(0.053, -0.086, 0.09), 0.016, shell, 0.6], [O(0.0525, -0.085, 0.086), 0.03, shell], [O(0.05, -0.082, 0.04), 0.05, shell], [O(0.046, -0.078, 0.022, 0.009), 0.055, shell]]);
+    f.sheet(O(0.046, -0.078, 0.022, 0.009), 0.055, shell);
+    // The rest for the handset, a trough lined with grey.
+    f.at(0, 0.055, -0.03, null, 1, () => { f.plate(rounded([[-0.0145, -0.05], [0.0145, -0.05], [0.0145, 0.05], [-0.0145, 0.05]], 0.006), 0, 0.0052, grey, { bevel: 0.0022 }); for (const s of [-1, 1]) f.at(0, 0.004, s * 0.034, null, 1, () => f.block(0.021, 0.0062, 0.01, grey, { r: 0.003, bevel: 0.002 })); });
+    f.at(0.05, 0.036, 0.06, null, 1, () => f.ball(0.0042, jewel('#58FFA0'), 12));
+  });
+  const face = new THREE.Group();
+  face.position.set(0, 0.0452, 0.063);
+  face.rotation.x = 0.46;
+  phone.add(face);
+  made(face, works, (f) => { f.turned([[0.0365, -0.012, shell, 0.6], [0.0365, 0, shell], [0.0342, 0.002, shell], [0.0318, 0.0008, grey]], shell, 40); f.disc(0.032, 0.001, faces.phoneDial(book), { glow: 0.8, gloss: 0.6 }); f.at(0, 0.0052, 0, null, 1, () => f.disc(0.0132, 0, faces.phoneNumber(book), { glow: 0.4 })); f.turned([[0.0152, 0.0042, M.chrome], [0.0148, 0.0058, M.chrome], [0.0132, 0.0056, M.chrome]], M.chrome, 26); f.at(0.0235, 0.0022, 0.0205, [0, -0.86, 0], 1, () => f.block(0.0028, 0.0022, 0.013, M.chrome, { r: 0.0008, bevel: 0.0008 })); });
+  const fingers = new THREE.Group();
+  face.add(fingers);
+  made(fingers, works, (f) => {
+    // The finger wheel: a ring of clear dark plastic with ten holes, built of the web between them.
+    f.turned([[0.0312, 0.0025, grey], [0.0312, 0.0046, grey], [0.0295, 0.0052, grey], [0.0278, 0.005, grey]], grey, 40);
+    f.turned([[0.0155, 0.005, grey], [0.0148, 0.0052, grey], [0.0135, 0.0046, grey]], grey, 30);
+    for (let k = 0; k < 10; k += 1) { const a = 0.75 - k * 0.5; f.at(0.0214 * Math.sin(a), 0.0044, -0.0214 * Math.cos(a), null, 1, () => f.ring(0.0054, 0.0011, grey, 18, 6)); if (k) { const b = a + 0.25; f.pipe([[0.0145 * Math.sin(b), 0.0044, -0.0145 * Math.cos(b)], [0.0285 * Math.sin(b), 0.0044, -0.0285 * Math.cos(b)]], 0.0012, grey, { sides: 6 }); } }
+  });
+  const handset = part(phone, 'tardis-phone', 0, 0.072, -0.03);
+  made(handset, works, (f) => {
+    const line = [[-0.088, 0.0095, 0.018], [-0.07, 0.013, 0.02], [-0.05, 0.0098, 0.0145], [-0.02, 0.008, 0.0118], [0.02, 0.008, 0.0118], [0.05, 0.0098, 0.0145], [0.07, 0.013, 0.02], [0.088, 0.0095, 0.018]];
+    f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => f.loft([[inset(rounded([[-0.018, -0.0095], [0.018, -0.0095], [0.018, 0.0095], [-0.018, 0.0095]], 0.007, 4), 0.004), -0.0905, shell], ...line.map(([z, h, w]) => [rounded([[-w, -h], [w, -h], [w, h], [-w, h]], Math.min(h, w) * 0.75, 4), z, shell]), [inset(rounded([[-0.018, -0.0095], [0.018, -0.0095], [0.018, 0.0095], [-0.018, 0.0095]], 0.007, 4), 0.004), 0.0905, shell]]));
+    f.at(0, 0, 0.0905, [Math.PI / 2, 0, 0], 1, () => f.sheet(rect(0.028, 0.011, 0.003), 0, shell));
+    for (const s of [-1, 1]) f.at(0, 0.0128, s * 0.07, null, 1, () => { f.turned([[0.0148, 0, grey], [0.0142, 0.0012, grey], [0, 0.0008, grey]], grey, 22); for (let q = 0; q < 7; q += 1) f.at(q ? 0.0075 * Math.sin(q * 1.047) : 0, 0.0012, q ? 0.0075 * Math.cos(q * 1.047) : 0, null, 1, () => f.turned([[0.0013, 0.0001], [0, 0.0002]], M.deep, 8)); });
+    ghost(handset, 0.13, 0.13, 0.2, 0, -0.03, 0.02);
+  });
+  lay(2, (f) => { f.coil([-0.235, 0.026, 0.08], [-0.262, 0.012, 0.13], 9, 0.0075, 0.0021, grey, { per: 12 }); f.coil([-0.262, 0.012, 0.13], [-0.19, 0.009, 0.136], 11, 0.0068, 0.0021, grey, { per: 12 }); });
+  tag(2, 'POLICE PUBLIC CALL', -0.142, 0.134, 0.066, 0.0112, 'black', 0.25);
+  lay(2, () => spot(0.216, 0.0008, -0.074, null, (f) => { f.turned([[0.0262, 0, M.dull, 0.5], [0.0262, 0.004, M.edge], [0.0215, 0.0075, M.brass], [0.0205, 0.016, ribbed(M.brass, 0)], [0.0185, 0.0185, M.gilt], [0.0148, 0.018, M.deep, 0.4]], M.brass, 28); for (let i = 0; i < 3; i += 1) f.screw(0.0238 * Math.sin(i * 2.09), 0.0238 * Math.cos(i * 2.09), 0.0044, 0.003); }));
+  const spring = part(decks[2], 'tardis-spring', 0.216, 0.018, -0.074);
+  made(spring, works, (f) => {
+    f.coil([0, 0, 0], [0, 0.185, 0], 9, 0.0158, 0.0027, M.chrome, { sides: 8, per: 20, swell: (u) => 1 - 0.28 * u });
+    f.at(0, 0.205, 0, null, 1, () => f.turned([[0.012, -0.0235, M.brass], [0.0132, -0.021, M.gilt], [0.0118, -0.0185, M.red], [0.0208, -0.0115, M.red], [0.0238, 0, M.red], [0.0208, 0.0115, M.red], [0.0118, 0.0208, M.red], [0, 0.0238, M.red]], M.red, 28, { soft: 1 }));
+  });
 
-  // Back: the helmic regulator standing up, the mallet hanging ready on its hook over the collar.
-  cyl(far, 0.012, 0.012, 0.12, mats.iron, 0.13, 0.06, -0.074, 6, false);
-  const wheel = part(far, 'tardis-wheel', 0.13, 0.14, -0.074);
-  wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.01, 6, 20), red));
-  for (const a of [0, Math.PI / 3, -Math.PI / 3]) box(wheel, 0.13, 0.008, 0.008, mats.iron, 0, 0, 0, false).rotation.z = a;
-  ball(wheel, 0.016, mats.brass, 0, 0, 0, 8, 6, false);
+  // The helmic regulator standing up on its post, a pointer at its foot saying how fast; the mallet on its
+  // string over the collar.
+  lay(3, () => spot(0.13, 0.0008, -0.074, null, (f) => {
+    f.turned([[0.046, 0, M.dull, 0.5], [0.046, 0.005, M.edge], [0.043, 0.008, M.bronze], [0.0405, 0.0082, M.edge]], M.bronze, 40);
+    f.disc(0.0405, 0.0083, faces.scale(book, 'pace', 0.0405, ['AS IT WAS', 'SLOW', 'FAST'], 'ivory'), { gloss: 0.6, glow: 0.3 });
+    f.turned([[0.0142, 0.0085, M.dull, 0.6], [0.0142, 0.012, M.edge], [0.0098, 0.018, M.brass], [0.0088, 0.024, M.brass], [0.0112, 0.0275, M.gilt], [0.0085, 0.031, M.brass], [0.0078, 0.118, M.brass], [0.0112, 0.121, M.gilt], [0.0112, 0.126, M.brass]], M.brass, 22);
+    f.at(0, 0.14, -0.013, [Math.PI / 2, 0, 0], 1, () => f.turned([[0.0148, -0.015, M.bronze], [0.0148, 0.003, M.bronze], [0.0118, 0.0062, M.edge], [0.006, 0.0065, M.brass]], M.bronze, 24));
+  }));
+  const pacer = new THREE.Group();
+  pacer.position.set(0.13, 0.0095, -0.074);
+  decks[3].add(pacer);
+  made(pacer, works, (f) => { f.plate([[0, -0.0372], [0.0032, -0.0275], [0.0026, 0], [-0.0026, 0], [-0.0032, -0.0275]], 0, 0.0016, M.red, { bevel: 0.0004 }); f.turned([[0.0165, 0, M.brass], [0.0165, 0.0022, M.gilt], [0.0145, 0.003, M.brass]], M.brass, 22); });
+  const wheel = part(decks[3], 'tardis-wheel', 0.13, 0.142, -0.074);
+  made(wheel, works, (f) => f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => {
+    f.turned(Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * TAU - Math.PI / 2; return [0.07 + 0.0088 * Math.cos(a), 0.0082 * Math.sin(a), i % 12 > 9 ? M.oxblood : M.red, 0.8 + 0.2 * Math.sin(a)]; }), M.red, 64, { soft: 3 });
+    f.at(0, 0.0074, 0, null, 1, () => f.ring(0.07, 0.0016, M.gilt, 56, 6));
+    for (let i = 0; i < 6; i += 1) { const a = (i / 6) * TAU; f.at(0, 0, 0, [0, a, 0], 1, () => f.at(0, 0, 0.012, [Math.PI / 2, 0, 0], 1, () => f.turned([[0.0052, 0, M.brass], [0.0036, 0.01, M.brass], [0.0058, 0.018, M.gilt], [0.0034, 0.026, M.brass], [0.0044, 0.052, M.brass]], M.brass, 12))); }
+    f.turned([[0.0175, -0.007, M.brass], [0.0188, 0, M.gilt], [0.0175, 0.0078, M.brass], [0.0142, 0.0105, M.gilt], [0.0125, 0.0098, M.deep, 0.6], [0.0085, 0.0125, jewel('#8E2A18')], [0, 0.0148, jewel('#8E2A18')]], M.brass, 28);
+  }));
   const hook = new THREE.Group();
-  hook.position.set(-0.144, 0.07, 0.55);
-  hook.rotation.x = -SLOPE;
-  far.add(hook);
-  rod(hook, [0, -0.02, -0.14], [0, 0.02, 0], 0.008, mats.steel);
-  rod(hook, [0, 0.02, 0], [0, -0.01, 0.012], 0.006, mats.steel);
-  const mallet = part(hook, 'tardis-mallet', 0, -0.01, 0.012);
-  const loop = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.004, 4, 10), mats.rubber);
-  loop.rotation.y = Math.PI / 2;
-  loop.position.y = -0.01;
-  mallet.add(loop);
-  cyl(mallet, 0.011, 0.013, 0.22, wood, 0, -0.13, 0, 8, false);
-  const head = std('#8A5A30', { rough: 0.7 });
-  cyl(mallet, 0.038, 0.038, 0.12, head, 0, -0.26, 0, 12, false).rotation.z = Math.PI / 2;
-  for (const sx of [-0.054, 0.054]) cyl(mallet, 0.04, 0.04, 0.012, mats.steel, sx, -0.26, 0, 12, false).rotation.z = Math.PI / 2;
-  for (const [x, z, color] of [[0.274, -0.074, '#FF6A3A'], [-0.274, -0.012, '#6CFFB8']]) bulb(far, x, 0, z, color);
+  hook.position.set(-0.113, 0.985, -1.0755);
+  hook.rotation.y = Math.PI + 0.104;
+  root.add(hook);
+  made(hook, works, (f) => {
+    f.at(0, 0.004, -0.125, null, 1, () => { f.plate(rect(0.04, 0.05, 0.008), 0, 0.006, M.bronze, { bevel: 0.002, edge: M.edge }); for (const s of [-1, 1]) f.nut(0, s * 0.015, 0.006, 0.0062, M.brass); });
+    f.pipe([[0, 0.012, -0.125], [0, 0.03, -0.09], [0, 0.031, -0.03], [0, 0.018, 0.012], [0, 0.002, 0.018], [0, -0.004, 0.03], [0, 0.007, 0.04]], (u) => 0.0055 - 0.0018 * u, M.brass, { sides: 10, segs: 34 });
+    f.at(0, 0.008, 0.0405, null, 1, () => f.ball(0.0052, M.gilt, 12));
+  });
+  const mallet = part(hook, 'tardis-mallet', 0, 0, 0.027);
+  made(mallet, works, (f) => {
+    // Its string: a loop over the hook, twisted together and whipped to the shaft.
+    for (const s of [-1, 1]) f.pipe([[0, 0.003, 0], [s * 0.0075, -0.012, 0.001], [s * 0.0062, -0.034, 0], [s * 0.002, -0.05, s * 0.002], [0, -0.062, 0]], 0.0017, ribbed(M.thread, 420), { sides: 7, segs: 20 });
+    f.turned([[0.0098, -0.074, M.thread], [0.0098, -0.056, M.thread]], ribbed(M.thread, 480), 16);
+    f.pipe([[0.008, -0.07, 0.004], [0.013, -0.082, 0.006], [0.011, -0.098, 0.007]], 0.0014, M.thread, { sides: 6, segs: 8 });
+    f.turned([[0.0132, -0.262, M.wood], [0.0125, -0.2, M.wood], [0.0098, -0.13, M.wood], [0.0106, -0.08, M.wood], [0.0098, -0.05, M.wood], [0.0072, -0.045, M.wood], [0, -0.044, M.wood]], M.wood, 20, { soft: 1 });
+    f.at(0, -0.264, 0, [0, 0, Math.PI / 2], 1, () => {
+      f.turned([[0, -0.066, M.pale, 0.7], [0.031, -0.066, M.pale], [0.0345, -0.063, M.pale], [0.0372, -0.052, M.pale], [0.0368, -0.0455, M.pale], [0.0385, -0.0452, M.brass], [0.0385, -0.034, M.brass], [0.0366, -0.0338, M.pale], [0.0382, 0, M.pale], [0.0366, 0.0338, M.pale], [0.0385, 0.034, M.brass], [0.0385, 0.0452, M.brass], [0.0368, 0.0455, M.pale], [0.0372, 0.052, M.pale], [0.0345, 0.063, M.pale], [0.031, 0.066, M.pale], [0, 0.0655, M.pale]], M.pale, 32);
+    });
+  });
 
-  // Back left: the gyroscope in its hoops, the glass dome over its glowing works, two levers, and
-  // the second glass ball.
-  cyl(left, 0.008, 0.012, 0.1, mats.steel, 0.036, 0.05, -0.031, 6, false);
-  cyl(left, 0.03, 0.036, 0.016, mats.iron, 0.036, 0.008, -0.031, 12, false);
-  const gyro = part(left, 'tardis-gyro', 0.036, 0.17, -0.031);
-  for (const [rx, ry] of [[0, 0], [Math.PI / 2, 0], [0, Math.PI / 2]]) {
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.064, 0.005, 4, 24), mats.brass);
-    hoop.rotation.set(rx, ry, 0);
-    gyro.add(hoop);
-  }
-  ball(gyro, 0.018, basic('#6CFFC8', { fog: false }), 0, 0, 0, 8, 6, false);
-  const dome = part(left, 'tardis-dome', -0.2, 0, -0.031);
-  cyl(dome, 0.064, 0.072, 0.03, mats.iron, 0, 0.015, 0, 16, false);
-  const works = new THREE.Group();
-  works.position.y = 0.03;
-  dome.add(works);
-  cyl(works, 0.004, 0.004, 0.06, mats.copper, 0, 0.03, 0, 4, false);
+  // The gyroscope in its hoops, the glass dome over its glowing works.
+  lay(4, () => spot(0.036, 0.0008, -0.031, null, (f) => {
+    f.turned([[0.038, 0, M.dark, 0.5], [0.0395, 0.004, M.dark], [0.036, 0.0095, M.dark], [0.0215, 0.0135, M.brass], [0.0225, 0.0165, M.gilt], [0.0142, 0.0205, M.brass], [0.0098, 0.03, M.brass], [0.0078, 0.05, M.brass], [0.0108, 0.056, M.gilt], [0.0078, 0.062, M.brass], [0.0062, 0.082, M.brass]], M.brass, 32);
+    // The fork it is held in.
+    f.pipe(Array.from({ length: 13 }, (_, i) => { const a = -Math.PI / 2 + (i / 12 - 0.5) * Math.PI * 0.98; return [0.0855 * Math.cos(a), 0.17 + 0.0855 * Math.sin(a), 0]; }), 0.0042, M.brass, { sides: 9, segs: 40 });
+    for (const s of [-1, 1]) f.at(s * 0.0855, 0.172, 0, null, 1, () => f.ball(0.0078, M.gilt, 14));
+  }));
+  const gyro = part(decks[4], 'tardis-gyro', 0.036, 0.171, -0.031);
+  made(gyro, works, (f) => {
+    for (const [r, turn] of [[0.076, [Math.PI / 2, 0, 0]], [0.067, [0, 0, 0]]]) f.at(0, 0, 0, turn, 1, () => f.turned([[r - 0.0022, -0.0042, M.brass], [r + 0.0014, -0.0042, M.gilt], [r + 0.0022, 0, M.brass], [r + 0.0014, 0.0042, M.gilt], [r - 0.0022, 0.0042, M.brass], [r - 0.0022, -0.0042, M.dull, 0.7]], M.brass, 60));
+    for (const [x, y, z] of [[0.0715, 0, 0], [-0.0715, 0, 0], [0, 0.0665, 0], [0, -0.0665, 0]]) f.at(x, y, z, null, 1, () => f.ball(0.0048, M.steel, 12));
+    f.pipe([[0, -0.066, 0], [0, 0.066, 0]], 0.0022, M.steel, { sides: 8 });
+  });
+  const flywheel = new THREE.Group();
+  gyro.add(flywheel);
+  made(flywheel, works, (f) => {
+    f.turned([[0.04, -0.0062, M.brass], [0.05, -0.0068, M.gilt], [0.052, 0, ribbed(M.brass, 0)], [0.05, 0.0068, M.gilt], [0.04, 0.0062, M.brass], [0.038, 0.0022, M.dull, 0.7], [0.038, -0.0022, M.dull, 0.7], [0.04, -0.0062, M.brass]], M.brass, 52);
+    for (let i = 0; i < 3; i += 1) f.at(0, 0, 0, [0, (i / 3) * TAU, 0], 1, () => f.at(0, -0.0016, 0.0265, null, 1, () => f.block(0.0082, 0.0036, 0.028, M.brass, { r: 0.002, bevel: 0.001 })));
+    f.turned([[0.006, -0.012, M.steel], [0.0125, -0.006, M.gilt], [0.0125, 0.006, M.gilt], [0.006, 0.012, M.steel]], M.gilt, 22);
+    f.at(0, 0, 0, null, 1, () => f.turned([[0.0128, -0.003], [0.0128, 0.003]], lit('#6CFFC8', 1.5), 22));
+  });
+  const dome = part(decks[4], 'tardis-dome', -0.2, 0.0008, -0.031);
+  made(dome, works, (f) => {
+    f.turned([[0.0755, 0, M.dark, 0.5], [0.077, 0.006, M.dark], [0.0725, 0.0125, M.dark], [0.0705, 0.0145, M.gilt], [0.0705, 0.024, M.dark], [0.0675, 0.0285, M.dark], [0.0665, 0.03, M.brass], [0.0585, 0.0315, M.gilt], [0.056, 0.03, M.brass], [0.018, 0.031, M.dull, 0.6]], M.dark, 48);
+    for (let i = 0; i < 6; i += 1) { const a = i * 1.047 + 0.3; f.at(0.046 * Math.sin(a), 0.0305, 0.046 * Math.cos(a), null, 1, () => { f.turned([[0.0062, 0, M.brass], [0.0062, 0.003, M.gilt], [0.0036, 0.006, look('#EDE6D2', 0, 0.8)], [0.0036, 0.018, look('#EDE6D2', 0, 0.8)], [0.0044, 0.0195, M.brass], [0.0044, 0.0235, M.gilt], [0, 0.0245, M.gilt]], M.brass, 12); }); f.pipe([[0.046 * Math.sin(a), 0.053, 0.046 * Math.cos(a)], [0.036 * Math.sin(a + 0.2), 0.062, 0.036 * Math.cos(a + 0.2)], [0.016 * Math.sin(a + 0.4), 0.05, 0.016 * Math.cos(a + 0.4)], [0.0115 * Math.sin(a + 0.4), 0.034, 0.0115 * Math.cos(a + 0.4)]], 0.0011, i % 2 ? M.copper : M.red, { sides: 5, segs: 14 }); }
+    f.turned([[0.0125, 0.03, M.brass], [0.0125, 0.0375, ribbed(M.brass, 0)], [0.009, 0.0395, M.gilt], [0.0042, 0.0405, M.brass], [0.0036, 0.052, M.brass]], M.brass, 20);
+    for (const s of [-1, 1]) f.pipe([[s * 0.0036, 0.05, 0], [s * 0.012, 0.062, 0], [s * 0.012, 0.076, 0]], 0.0012, M.steel, { sides: 6, segs: 10 });
+    f.at(0, 0.0315, 0.0665, null, 1, () => {});
+  });
   const ember = basic('#FFC060', { fog: false });
-  ball(works, 0.016, ember, 0, 0.065, 0, 8, 6, false);
+  made(dome, ember, (f) => f.coil([-0.012, 0.077, 0], [0.012, 0.077, 0], 6, 0.0055, 0.0011, M.gilt, { per: 12 }));
+  const domeGlow = glow(dome, '#FFC060', 0.2, 0, 0.077, 0, 0.5);
   const lid = new THREE.Group();
   lid.position.y = 0.03;
   dome.add(lid);
-  const domeGlass = basic('#BFF2FF', { opacity: 0.2, additive: true, fog: false });
-  lid.add(new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 8, 0, TAU, 0, Math.PI / 2).scale(1, 1.4, 1), domeGlass));
-  ball(lid, 0.008, mats.steel, 0, 0.088, 0, 6, 4, false);
-  const domeGlow = glow(dome, '#FFC060', 0.2, 0, 0.09, 0, 0.5);
-  const leftLevers = [lever(left, 'tardis-left-lever-1', -0.216, 0.136, 0.18, -0.3, yellow, mats), lever(left, 'tardis-left-lever-2', 0.216, 0.136, 0.18, 0.2, red, mats)];
-  for (const [x, z, color] of [[-0.13, 0.037, '#6CFFB8'], [-0.094, 0.037, '#FFD25A'], [0.144, 0.037, '#FF6A3A']]) bulb(left, x, 0, z, color);
-  orb(left, 0.324, 0.105);
+  const pane = clear('#D6F2FF', 0.02, 0.18);
+  made(lid, glazing, (g) => g.turned(Array.from({ length: 15 }, (_, i) => { const a = (i / 14) * (Math.PI / 2); return [0.0605 * Math.cos(a) ** 0.72, 0.028 + 0.066 * Math.sin(a), pane]; }).reduce((all, each) => [...all, each], [[0.0605, 0.001, pane]]), pane, 44, { soft: 3 })).renderOrder = 4;
+  made(lid, works, (f) => { f.turned([[0.0628, 0, M.brass], [0.0636, 0.0028, M.gilt], [0.0628, 0.0056, M.brass], [0.0606, 0.006, M.brass]], M.brass, 44); f.at(0, 0.0935, 0, null, 1, () => f.turned([[0.0092, 0, M.brass], [0.0098, 0.002, M.gilt], [0.0048, 0.0042, M.brass], [0.0042, 0.007, M.brass], [0.0082, 0.0115, M.gilt], [0.0072, 0.0165, M.gilt], [0, 0.0192, M.gilt]], M.brass, 20, { soft: 1 })); });
 
-  // Front left, under the monitor: the keypad in the typewriter's place (29), a tilted pale metal
-  // panel with rows of small square keys; sliders in their tracks.
-  const keys = part(near, 'tardis-keyboard', -0.1, 0, 0.02);
+  // The keypad in the typewriter's place (29): round glass-topped keys on their stems over a sloping bank,
+  // each its own letter; sliders in their tracks behind it.
+  const keys = part(decks[5], 'tardis-keyboard', -0.1, Y, 0.02);
   keys.rotation.y = 0.08;
   const keyBed = new THREE.Group();
-  keyBed.position.y = 0.012;
-  keyBed.rotation.x = -0.22;
+  keyBed.position.y = 0.014;
+  keyBed.rotation.x = 0.13;
   keys.add(keyBed);
-  box(keys, 0.24, 0.014, 0.15, mats.iron, 0, 0.007, 0, false);
-  const pale = std('#B8C4BC', { rough: 0.45, metal: 0.45 });
-  box(keyBed, 0.23, 0.026, 0.14, pale, 0, 0.013, 0, false);
-  box(keyBed, 0.23, 0.01, 0.03, mats.steel, 0, 0.031, -0.055, false);
-  const ghostKeys = new THREE.Mesh(cell, hidden);
-  ghostKeys.scale.set(0.26, 0.1, 0.17);
-  ghostKeys.position.y = 0.04;
-  keys.add(ghostKeys);
+  made(keys, works, (f) => {
+    f.plate(rounded([[-0.124, -0.079], [0.124, -0.079], [0.124, 0.079], [-0.124, 0.079]], 0.012), 0, 0.009, M.black, { bevel: 0.003 });
+    for (const x of [-0.112, 0.112]) for (const z of [-0.067, 0.067]) f.screw(x, z, 0.009, 0.0046);
+  });
+  made(keyBed, works, (f) => {
+    const O = (d) => rounded([[-0.116 + d, -0.072 + d], [0.116 - d, -0.072 + d], [0.116 - d, 0.07 - d], [-0.116 + d, 0.07 - d]], 0.01 - d * 0.5, 5);
+    f.loft([[O(0), -0.02, M.black, 0.5], [O(0), 0.016, M.black], [O(0.0025), 0.0188, M.black], [O(0.0075), 0.0188, M.black], [O(0.0085), 0.0175, M.gilt], [O(0.0098), 0.0175, M.gilt], [O(0.0115), 0.012, M.deep, 0.4]]);
+    f.sheet(O(0.0115), 0.012, M.deep, 0.35);
+    // The bars the keys ride on, stepped up toward the rotor.
+    for (let row = 0; row < 5; row += 1) f.at(0, 0.012, -0.054 + row * 0.027, null, 1, () => f.block(0.2, 0.0022, 0.006, M.steel, { r: 0.0015, bevel: 0.0008 }));
+  });
+  ghost(keys, 0.26, 0.125, 0.17, 0, 0.05, 0);
   const typed = [];
+  const LETTERS = ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', 'L', 'O', 'P', ',', '.', '?', '!', '&', '£'];
+  const letterDisc = (() => { const f = forge(); f.disc(0.0093, 0, { u0: 0, u1: 1, v0: 0, v1: 1 }, { glow: -1, gloss: 0.86, sides: 20 }); return f.geometry(); })();
+  const letters = [];
+  const key = (x, y, z, words, dark, scale = [1, 1, 1]) => {
+    const cap = fits.put(F.key, works, keyBed, [x, y, z], [0, 0, 0], null, scale);
+    const place = faces.cap(book, words, dark);
+    const face = fits.put(letterDisc, works, keyBed, [x, y + 0.0106, z], [0, 0, 0], new THREE.Color(place.u0, place.v0, place.u1 - place.u0), scale);
+    letters.push([face, place]);
+    return { cap, face };
+  };
   for (let row = 0; row < 4; row += 1) {
     for (let col = 0; col < 8; col += 1) {
-      const x = -0.091 + col * 0.026;
-      const z = -0.028 + row * 0.027;
-      typed.push({ x, y: 0.028, z, down: 0, cap: fits.put(F.key, black, keyBed, [x, 0.028, z]) });
+      const x = -0.0925 + col * 0.0262 + (row % 2 ? 0.0032 : -0.0032);
+      const z = -0.027 + row * 0.0262;
+      const y = 0.0218 + (3 - row) * 0.0022;
+      typed.push({ x, y, z, down: 0, ...key(x, y, z, LETTERS[row * 8 + col], (row * 8 + col) % 13 !== 6) });
     }
   }
-  for (const [x, z] of [[-0.075, -0.055], [-0.025, -0.055], [0.025, -0.055], [0.075, -0.055]]) fits.put(F.key, cream, keyBed, [x, 0.038, z], [0, 0, 0], null, [1.6, 1, 0.8]);
-  for (const [x, z, color] of [[-0.302, 0.112, '#FFD25A'], [-0.26, 0.112, '#6CFFB8']]) bulb(near, x, 0, z, color);
-  ready.keyboard = readyLamp(near, 0.04, 0.12);
+  [['SHIFT', -0.078], ['BACK', -0.026], ['TAB', 0.026], ['SEND', 0.078]].forEach(([words, x]) => key(x, 0.031, -0.0545, words, false, [1.18, 1, 1.05]));
 
-  // Salvage heaped over the glass between everything else, almost no glass left bare (27, 29, 30):
-  // on each panel first the big pieces (a large glass dome over a green weight, a black tube
-  // assembly in brass collars, a ribbed hose looped round, a keypad block), then green glass
-  // paperweights, small glass domes, dark domed lids, pale coiled springs, boards and small boxes
-  // packed shoulder to shoulder, and loose cable curving over the lot. Each panel's heap is merged
-  // into a few meshes, one to a material.
-  const board = std('#5E4A32', { rough: 0.75, metal: 0.3 });
-  const weight = std('#3FCB82', { rough: 0.12, metal: 0.1, opacity: 0.85, flat: false, emissive: '#1E8A50', ei: 0.6 });
-  const bauble = std('#B8FFE0', { rough: 0.05, metal: 0.1, opacity: 0.5, flat: false, emissive: '#3FCB82', ei: 0.5 });
-  const spots = [];
-  for (let z = -0.22; z <= 0.38; z += 0.038) for (let x = -0.52; x <= 0.52; x += 0.034) spots.push([x, z]);
-  const BIG = [[0, 0.2], [-0.2, 0.06], [0.2, 0.06], [0.0, -0.06], [-0.26, 0.26], [0.26, 0.26], [-0.1, 0.3], [0.1, 0.3]];
-  decks.forEach((deck, k) => {
-    const pile = new THREE.Group();
-    const fixed = taken[k].length;
-    // Clear of the panel's edges, its buttresses and its controls; salvage may shoulder salvage.
-    const free = (x, z, r) => clearOn(k, x, z, r, taken[k].slice(0, fixed)) && taken[k].slice(fixed).every(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) > 0.62 * (tr + r));
-    let big = 0;
-    BIG.forEach(([bx, bz], j) => {
-      const kind = (j + k) % 4;
-      const reach = [0.075, 0.11, 0.09, 0.07][kind];
-      if (big >= 3 || !free(bx, bz, reach)) return;
-      taken[k].push([bx, bz, reach]);
-      big += 1;
-      const turn = hash(k * 7 + j) * Math.PI;
-      if (kind === 0) {
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 4, 0, TAU, 0, Math.PI / 2), bauble);
-        cap.position.set(bx, 0, bz);
-        pile.add(cap);
-        ball(pile, 0.03, weight, bx, 0.02, bz, 8, 5, false);
-        cyl(pile, 0.075, 0.075, 0.012, mats.brass, bx, 0.006, bz, 14, false);
-      } else if (kind === 1) {
-        // Three black tubes side by side in two brass collars, lying across the glass.
-        const along = [Math.cos(turn), 0, -Math.sin(turn)];
-        const side = [Math.sin(turn), 0, Math.cos(turn)];
-        for (const o of [-0.026, 0, 0.026]) {
-          tube(pile, [-0.1, -0.03, 0.03, 0.1].map((t, q) => [bx + along[0] * t + side[0] * o, 0.024 + 0.006 * (q % 2), bz + along[2] * t + side[2] * o]), 0.014, mats.rubber, 5, 5);
-        }
-        for (const t of [-0.055, 0.055]) {
-          const ring = cyl(pile, 0.05, 0.05, 0.022, mats.brass, bx + along[0] * t, 0.026, bz + along[2] * t, 10, false);
-          ring.rotation.set(0, turn, Math.PI / 2);
-        }
-      } else if (kind === 2) {
-        // A ribbed hose looped round on the glass.
-        const loop = Array.from({ length: 9 }, (_, q) => {
-          const a = turn + (q / 8) * Math.PI * 1.6;
-          return [bx + 0.065 * Math.cos(a), 0.016 + 0.01 * Math.sin(q), bz + 0.065 * Math.sin(a)];
-        });
-        tube(pile, loop, 0.016, mats.iron, 12, 5);
-      } else {
-        const block = box(pile, 0.12, 0.03, 0.085, mats.steel, bx, 0.015, bz, false);
-        block.rotation.y = turn;
-        for (let q = 0; q < 12; q += 1) {
-          const u = ((q % 4) - 1.5) * 0.026;
-          const v = (Math.floor(q / 4) - 1) * 0.024;
-          const key = box(pile, 0.018, 0.01, 0.017, q % 5 ? padding : mats.rubber, bx + u * Math.cos(turn) + v * Math.sin(turn), 0.034, bz - u * Math.sin(turn) + v * Math.cos(turn), false);
-          key.rotation.y = turn;
-        }
+  // The salvage: each piece as near as it can lie to where it is wished, clear of everything else and off the plates.
+  const flat = PLATES.map((list) => [...list]);
+  const WIRED = new Set(['board', 'gears', 'valve', 'terminals', 'fuses', 'bobbin', 'sight', 'level', 'quartz', 'bubbles', 'sea']);
+  const live = decks.map(() => []);
+  LOADS.forEach((list, k) => {
+    list.forEach(([name, wx, wz], n) => {
+      const thing = SALVAGE[name];
+      let best = null;
+      for (let i = 0; i < 700; i += 1) {
+        const d = 0.0125 * Math.sqrt(i);
+        const a = i * 2.39996;
+        const [x, z] = [wx + d * Math.sin(a), wz + d * Math.cos(a)];
+        if (!within(x, z, thing.r)) continue;
+        if (round[k].some(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) < tr + thing.r + 0.003)) continue;
+        if (flat[k].some((p) => inside(p, x, z) || offLine(p, x, z) < thing.r - 0.002)) continue;
+        best = [x, z];
+        break;
       }
+      if (!best || (plain && n > 6)) return;
+      round[k].push([...best, thing.r]);
+      if (WIRED.has(name)) live[k].push([...best, thing.r]);
+      lay(k, () => spot(best[0], 0.0006, best[1], [0, (hash(k * 7 + n) - 0.5) * 0.9, 0], (f, g) => thing.draw(f, g, hash(k * 13 + n * 3.7), book)));
     });
-    let n = 0;
-    let springs = 0;
-    spots.forEach(([sx, sz], i) => {
-      const x = sx + (hash(k * 13 + i) - 0.5) * 0.016;
-      const z = sz + (hash(k * 29 + i) - 0.5) * 0.016;
-      const kind = (n + k + Math.floor(hash(i * 0.7 + k) * 3)) % 9;
-      const r = kind === 0 || kind === 5 ? 0.024 + 0.014 * hash(i + k) : kind === 1 ? 0.03 + 0.012 * hash(i * 3 + k) : kind === 3 ? 0.04 : kind === 7 ? 0.026 + 0.012 * hash(i + k) : 0.024;
-      if (!free(x, z, r)) return;
-      if (kind === 2 && springs >= 1) return;
-      taken[k].push([x, z, r]);
-      n += 1;
-      const turn = hash(i * 1.3 + k) * 3;
-      if (kind === 0 || kind === 5) ball(pile, r, (k + i) % 4 === 0 ? weight : (k + i) % 2 ? mats.rust : mats.brass, x, r * 0.55, z, 6, 3, false);
-      else if (kind === 7) {
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(r, 6, 2, 0, TAU, 0, Math.PI / 2), bauble);
-        cap.position.set(x, 0, z);
-        pile.add(cap);
-      } else if (kind === 1) {
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(r, 6, 2, 0, TAU, 0, Math.PI / 2), mats.iron);
-        cap.position.set(x, 0, z);
-        pile.add(cap);
-      } else if (kind === 2) {
-        springs += 1;
-        coil(pile, [x, 0, z], [x + 0.01, 0.06, z - 0.01], 4, 0.018, 0.0028, padding);
-      } else if (kind === 3) {
-        box(pile, 0.08, 0.006, 0.06, board, x, 0.004, z, false).rotation.y = turn;   // a circuit board
-        box(pile, 0.02, 0.014, 0.016, mats.iron, x + 0.012, 0.014, z, false).rotation.y = turn;
-      } else if (kind === 4) box(pile, 0.05, 0.03, 0.04, mats.steel, x, 0.015, z, false).rotation.y = turn;
-      else if (kind === 8) {
-        const t2 = hash(i * 2.1 + k) * Math.PI;
-        tube(pile, [[x - 0.04 * Math.cos(t2), 0.014, z - 0.04 * Math.sin(t2)], [x, 0.022, z], [x + 0.04 * Math.cos(t2), 0.014, z + 0.04 * Math.sin(t2)]], 0.014, mats.rubber, 4, 4);
-      } else cyl(pile, 0.016, 0.018, 0.05 + 0.03 * hash(i + k * 7), k % 2 ? mats.brass : mats.copper, x, 0.03, z, 6, false);
-    });
-    // Loose cable curving over the heap: long, smooth sags, not kinked lines.
-    for (let c = 0; c < 2; c += 1) {
-      const flip = (k + c) % 2 ? -1 : 1;
-      const z0 = -0.14 + 0.13 * c + 0.02 * (k % 3);
-      const loose = Array.from({ length: 7 }, (_, q) => {
-        const u = q / 6;
-        return [flip * (-0.36 + 0.72 * u), 0.045 + 0.02 * Math.sin(u * Math.PI * 2 + c), z0 + 0.05 * Math.sin(u * Math.PI * 1.5 + c * 1.3)];
+    // Leads over the glass from the drum and between the plates: cloth, copper and rubber, a plug at each end.
+    const mats = [M.cloth, M.rubber, M.copper, M.thread];
+    // A short lead from each of the larger pieces to the nearest plate, so that all of it is wired in to something.
+    live[k].forEach(([x, z, r], n) => {
+      if (plain) return;
+      let to = null;
+      for (const p of PLATES[k]) for (const [u, v] of inset(p, 0.0135)) { if ([0.55, 0.7, 0.85, 1].some((q) => [-1, 0, 1].some((side) => { const l = Math.hypot(u - x, v - z) || 1; const b = side * 0.022 * 4 * q * (1 - q); return overWords(k, mixed(x, u, q) - ((v - z) / l) * b, mixed(z, v, q) + ((u - x) / l) * b); }))) continue; const d = Math.hypot(u - x, v - z); if (!to || d < to[2]) to = [u, v, d]; }
+      if (!to || to[2] > 0.13) return;
+      const [dx, dz] = [to[0] - x, to[1] - z];
+      const l = Math.hypot(dx, dz);
+      const bow = 0.022 * (hash(k * 5 + n * 3) > 0.5 ? 1 : -1);
+      const start = [x + (dx / l) * r * 0.86, z + (dz / l) * r * 0.86];
+      const mid = [mixed(start[0], to[0], 0.5) - (dz / l) * bow, mixed(start[1], to[1], 0.5) + (dx / l) * bow];
+      lay(k, (f) => {
+        f.pipe([[start[0], 0.0035, start[1]], [mixed(start[0], mid[0], 0.5), 0.0085, mixed(start[1], mid[1], 0.5)], [mid[0], 0.0115, mid[1]], [mixed(mid[0], to[0], 0.6), Y + 0.0085, mixed(mid[1], to[1], 0.6)], [to[0], Y + 0.004, to[1]]], 0.0019, [M.red, M.thread, M.copper, M.blue, M.rubber][(n + k) % 5], { sides: 6, segs: 16 });
+        f.at(to[0], Y, to[1], null, 1, () => f.turned([[0.0052, 0, M.dull], [0.0052, 0.002, M.gilt], [0.0032, 0.0042, M.brass], [0.0024, 0.0065, M.brass]], M.brass, 10));
       });
-      tube(pile, loose, 0.006 + 0.003 * (c % 2), c % 2 ? mats.rubber : mats.iron, 10, 4);
-    }
-    // One mesh a material for the whole heap.
-    const gather = heap(deck);
-    pile.updateMatrixWorld(true);
-    pile.traverse((mesh) => {
-      if (!mesh.isMesh) return;
-      gather.put(mesh.material, mesh.geometry, mesh.position.toArray(), [mesh.rotation.x, mesh.rotation.y, mesh.rotation.z], mesh.scale.toArray());
     });
-    gather.done();
+    for (let c = 0; c < 3; c += 1) {
+      const s = c % 2 ? 1 : -1;
+      const w = s * (0.3 - 0.07 * c) + 0.05 * (hash(k * 3 + c) - 0.5);
+      const from = onPanel(FOOT + 0.022, w);
+      const sway = 0.045 * (hash(k * 11 + c * 3) - 0.5) + 0.02 * s;
+      // Its far end in a clear piece of the glass, out toward the rim.
+      let to = null;
+      // Whether the way there would lie across a control.
+      const over = (x, z) => [0.3, 0.45, 0.6, 0.75, 0.9].some((u) => { const [a, b] = [mixed(from[0], x, u) + 4 * u * (1 - u) * sway * 0.8, mixed(from[1], z, u)]; return overWords(k, a, b) || round[k].slice(0, PROPS[k].length + SMALL.filter((s) => s.deck === k).length + 6).some(([tx, tz, tr]) => Math.hypot(tx - a, tz - b) < tr + 0.008); });
+      for (let i = 0; i < 90 && !to; i += 1) {
+        const [x, z] = onPanel(0.72 + 0.4 * hash(k * 5 + c * 1.7 + i * 3.1), w * 1.2 + 0.3 * (hash(k + c * 9 + i * 1.3) - 0.5));
+        if (within(x, z, 0.012) && !round[k].some(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) < tr + 0.014) && !flat[k].some((p) => inside(p, x, z) || offLine(p, x, z) < 0.013) && !over(x, z)) to = [x, z];
+      }
+      if (!to) continue;
+      lay(k, (f) => {
+        f.pipe([[from[0], 0.05, from[1] - 0.012], [from[0] + sway * 0.4, 0.052, from[1] + 0.03], [mixed(from[0], to[0], 0.5) + sway, 0.036, mixed(from[1], to[1], 0.5)], [to[0] - sway * 0.3, 0.032, to[1] - 0.03], [to[0], 0.022, to[1]], [to[0], 0.0, to[1] + 0.002]], 0.0036 + 0.0012 * (c % 2), ribbed(mats[(k + c) % 4], c === 1 ? 0 : 420), { sides: 8, segs: plain ? 14 : 34 });
+        f.at(to[0], 0, to[1] + 0.002, null, 1, () => f.turned([[0.0105, 0, M.dull, 0.5], [0.0105, 0.004, M.brass], [0.0085, 0.0062, M.gilt], [0.0068, 0.0145, M.black], [0.0055, 0.0175, M.black]], M.brass, 16));
+      });
+      round[k].push([to[0], to[1], 0.012]);
+    }
+    // And the small stuff in what is left, never two alike together.
+    for (let i = 0, n = 0; i < 900 && n < (plain ? 5 : 22); i += 1) {
+      const small = SMALLS[(n * 2 + k + Math.floor(n / 5)) % SMALLS.length];
+      const [x, z] = [(hash(i * 3.7 + k * 11) - 0.5) * 1.1, -0.24 + 0.64 * hash(i * 5.9 + k * 17)];
+      if (!within(x, z, small.r) || round[k].some(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) < tr + small.r + 0.002) || flat[k].some((p) => inside(p, x, z) || offLine(p, x, z) < small.r + 0.001)) continue;
+      round[k].push([x, z, small.r]);
+      lay(k, () => spot(x, 0.0005, z, [0, hash(i) * 6, 0], (f, g) => small.draw(f, g, hash(i * 1.7 + k))));
+      n += 1;
+    }
   });
+
+  // The glass itself, last: it knows by now what stands on it.
+  const paneShape = paneGeometry();
+  const panes = decks.map((deck, k) => {
+    const material = skin.pane(k + 1, faces.cover(round[k], flat[k], PLACE));
+    const mesh = new THREE.Mesh(paneShape, material);
+    deck.add(mesh);
+    return material;
+  });
+
   fits.done();
-  for (const each of Object.values(fit)) setFit(each, 1, { on: false, count: 0 });
-  fit['pump-dial-1'].pieces[0].turn = [0, -1.2, 0];
-  fit['pump-dial-1'].pieces[0].place();
-  for (const item of Object.values(ready)) item.paint('#1E2A22');
+  for (const [face, place] of letters) face.kind.mesh.setColorAt(face.index, new THREE.Color(place.u0, place.v0, place.u1 - place.u0));
 
   // The monitor on its jointed arm (18, 27, 29, 31): a small screen in a chunky pale casing, its
   // arm riding a groove round the drum. It rests over the keypad, turned toward the helm, and
   // swings round to whoever touches it. Its glass is blue Gallifreyan at rest and the list of
   // sessions when worked; a row of the list is touched to open that session.
-  const groove = new THREE.Mesh(new THREE.TorusGeometry(0.556, 0.012, 6, 40), mats.iron);
-  groove.rotation.x = Math.PI / 2;
-  groove.position.y = TRACK;
-  root.add(groove);
+  S.at(0, TRACK, 0, null, 1, () => { for (const y of [-0.0085, 0.0085]) S.at(0, y, 0, null, 1, () => S.ring(0.4445, 0.0042, M.steel, 96, 7)); });
   const swivel = new THREE.Group();
   swivel.rotation.y = PARK;
   root.add(swivel);
-  const carriage = part(swivel, 'tardis-scanner', 0, TRACK, 0.6);
-  box(carriage, 0.1, 0.07, 0.08, mats.steel, 0, 0, 0, false);
-  cyl(carriage, 0.028, 0.028, 0.11, mats.iron, 0, 0, 0.02, 12, false).rotation.z = Math.PI / 2;
-  const scannerLamp = basic('#1E2A22', { fog: false });
-  ball(carriage, 0.011, scannerLamp, 0, 0.04, 0.03, 8, 5, false);
-  rod(swivel, [0, TRACK + 0.02, 0.62], [0, 1.4, 0.78], 0.018, mats.iron);
-  ball(swivel, 0.03, mats.steel, 0, 1.4, 0.78, 10, 8, false);
-  rod(swivel, [0, 1.4, 0.78], [0, 1.45, 0.84], 0.016, mats.iron);
-  ball(swivel, 0.026, mats.steel, 0, 1.45, 0.84, 10, 8, false);
-  const { wide: W, tall: H } = SCREEN;
+  const carriage = part(swivel, 'tardis-scanner', 0, TRACK, 0.48);
+  made(carriage, works, (f) => {
+    f.at(0, -0.032, 0, null, 1, () => f.block(0.086, 0.062, 0.056, M.bronze, { r: 0.008, bevel: 0.004, edge: M.edge }));
+    for (const s of [-1, 1]) f.at(s * 0.03, 0.0305, -0.006, null, 1, () => f.nut(0, 0, 0, 0.0085, M.brass));
+    for (const s of [-1, 1]) f.at(s * 0.034, 0, -0.03, [0, 0, 0], 1, () => f.turned([[0.0125, -0.013, M.steel], [0.0125, -0.006, M.chrome], [0.009, -0.003, M.steel], [0.009, 0.003, M.steel], [0.0125, 0.006, M.chrome], [0.0125, 0.013, M.steel], [0, 0.013, M.steel]], M.steel, 20));
+    // The scanner's own eye, looking out from it.
+    f.at(0, -0.002, 0.028, [Math.PI / 2, 0, 0], 1, () => { f.turned([[0.0265, -0.004, M.dull, 0.6], [0.0265, 0.004, M.edge], [0.0235, 0.012, M.brass], [0.0245, 0.02, ribbed(M.brass, 0)], [0.0225, 0.0235, M.gilt], [0.0192, 0.0225, M.black], [0.0165, 0.013, M.black, 0.5]], M.brass, 34); f.at(0, 0.008, 0, null, 1, () => f.ball(0.0172, solid('#2C6AA0', 3, 0.6, 0.0172), 24, { low: 0, tall: 0.7 })); });
+  });
+  const small = (holder, x, y, z, r) => { const mat = basic('#1E2A22', { fog: false }); const f = forge(); f.at(x, y, z, null, 1, () => f.ball(r, M.ivory, 14)); f.into(holder, mat); return mat; };
+  const scannerLamp = small(carriage, 0, 0.0345, 0.012, 0.0085);
+  made(swivel, works, (f) => {
+    const joint = (x, y, z, r) => f.at(x, y, z, [0, 0, Math.PI / 2], 1, () => { f.turned([[0, -r * 1.25, M.steel], [r * 0.62, -r * 1.25, M.steel], [r * 0.62, -r * 0.92, M.edge], [r, -r * 0.8, M.brass], [r, r * 0.8, M.brass], [r * 0.62, r * 0.92, M.edge], [r * 0.62, r * 1.25, M.steel], [0, r * 1.25, M.steel]], M.brass, 26); });
+    joint(0, TRACK + 0.045, 0.488, 0.019);
+    f.at(0, TRACK + 0.028, 0.484, null, 1, () => f.block(0.022, 0.012, 0.03, M.bronze, { r: 0.003, bevel: 0.002 }));
+    // Two rods to a joint, a balancing spring between.
+    for (const s of [-1, 1]) f.pipe([[s * 0.0105, TRACK + 0.045, 0.488], [s * 0.0105, 1.4, 0.624]], 0.0068, M.steel, { sides: 12 });
+    f.coil([0, TRACK + 0.075, 0.503], [0, 1.372, 0.604], 17, 0.0072, 0.0018, M.chrome, { per: 12 });
+    joint(0, 1.4, 0.624, 0.022);
+    f.pipe([[0, 1.4, 0.624], [0, 1.446, 0.655]], 0.0125, M.bronze, { sides: 14 });
+    f.at(0, 1.45, 0.66, null, 1, () => f.ball(0.021, M.steel, 22));
+    f.pipe([[0.026, TRACK - 0.01, 0.47], [0.05, 1.27, 0.52], [0.036, 1.36, 0.6], [0.05, 1.41, 0.618], [0.03, 1.44, 0.65]], 0.0055, ribbed(M.rubber, 260), { sides: 9, segs: 44 });
+  });
+  const [W, H] = [SCREEN.wide * FIT, SCREEN.tall];
   const holder = new THREE.Group();
-  holder.position.set(0, 1.46, 0.88);
+  holder.position.set(0, 1.46, 0.704);
   holder.rotation.set(-0.16, FACING, 0);
   swivel.add(holder);
   const screen = part(holder, 'tardis-monitor');
-  const casing = metal(std('#A4ACB8', { rough: 0.34, metal: 0.55, emissive: '#5A606A', ei: 0.28 }), { grime: 0.85, chips: 0.06, bare: '#D8D4C8', dirt: '#2A2018' });  // chunky silver-grey metal (27, 29, 42), aged and grimed, in a brass rim
-  const outline = new THREE.Shape();
-  outline.moveTo(-(W + 0.09) / 2, -(H + 0.09) / 2);
-  outline.lineTo((W + 0.09) / 2, -(H + 0.09) / 2);
-  outline.lineTo((W + 0.09) / 2, (H + 0.09) / 2);
-  outline.lineTo(-(W + 0.09) / 2, (H + 0.09) / 2);
-  const bevelled = new THREE.Mesh(new THREE.ExtrudeGeometry(outline, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2 }), casing);
-  bevelled.position.z = -0.065;
-  screen.add(bevelled);
-  for (const sy of [-1, 1]) box(screen, W + 0.14, 0.014, 0.09, mats.brass, 0, sy * (H / 2 + 0.06), -0.045, false);   // the brass rim
-  for (const sx of [-1, 1]) box(screen, 0.014, H + 0.12, 0.09, mats.brass, sx * (W / 2 + 0.06), 0, -0.045, false);
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) box(screen, 0.05, 0.05, 0.012, mats.brass, sx * (W / 2 + 0.045), sy * (H / 2 + 0.045), -0.004, false);   // a bracket at each corner
-  box(screen, W + 0.012, H + 0.012, 0.01, mats.iron, 0, 0, 0.0, false);
-  box(screen, W - 0.02, H - 0.02, 0.11, casing, 0, 0.0, -0.12, false);
-  box(screen, W - 0.08, H - 0.07, 0.06, mats.iron, 0, 0.0, -0.2, false);
-  for (let i = 0; i < 6; i += 1) box(screen, 0.008, 0.06, 0.003, mats.iron, -0.1 + i * 0.04, 0.0, -0.177, false);
-  box(screen, 0.07, 0.04, 0.05, mats.steel, 0, -0.02, -0.08, false);
-  coil(screen, [W / 2 + 0.02, -0.06, -0.06], [W / 2 + 0.04, -0.2, -0.12], 7, 0.012, 0.0025, mats.rubber);
-  const monitorLamp = basic('#1E2A22', { fog: false });
-  ball(screen, 0.009, monitorLamp, W / 2 + 0.02, -H / 2 - 0.025, 0.002, 8, 5, false);
+  const casing = look('#B9BCB4', 0.12, 0.5);
+  made(screen, works, (f) => {
+    const O = (d, r = 0.022) => rounded([[-W / 2 - d, -H / 2 - d], [W / 2 + d, -H / 2 - d], [W / 2 + d, H / 2 + d], [-W / 2 - d, H / 2 + d]], Math.max(0.004, r), 6);
+    f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => {
+      // The front: a deep cast frame, its lip rubbed, sloped in to a black bezel round the glass.
+      f.loft([[O(0.034, 0.03), -0.082, casing, 0.5], [O(0.046, 0.034), -0.07, casing, 0.8], [O(0.048, 0.034), -0.012, casing], [O(0.045, 0.032), -0.002, casing], [O(0.042, 0.03), 0.0025, look('#D8DAD2', 0.3, 0.6)], [O(0.027, 0.022), 0.0025, casing], [O(0.024, 0.02), 0.0045, M.brass], [O(0.018, 0.016), 0.0045, M.gilt], [O(0.016, 0.015), 0.001, M.black], [O(0.0, 0.01), -0.002, M.black, 0.6]]);
+      f.loft([[O(-0.035, 0.03), -0.172, M.iron, 0.5], [O(-0.02, 0.034), -0.162, casing, 0.7], [O(0.012, 0.034), -0.1, casing, 0.8], [O(0.034, 0.03), -0.082, casing, 0.6]]);
+      for (const x of [-1, 1]) for (const z of [-1, 1]) f.screw(x * (W / 2 + 0.034), z * (H / 2 + 0.034), 0.0025, 0.0062, M.brass);
+    });
+    // Its back: a plate of cooling slots, and the socket its cable goes into.
+    f.at(0, 0, -0.172, [-Math.PI / 2, 0, 0], 1, () => {
+      f.plate(rounded([[-W / 2 + 0.035, -H / 2 + 0.035], [W / 2 - 0.035, -H / 2 + 0.035], [W / 2 - 0.035, H / 2 - 0.035], [-W / 2 + 0.035, H / 2 - 0.035]], 0.02), -0.002, 0.004, M.iron, { bevel: 0.002, edge: M.dull });
+      for (let i = 0; i < 9; i += 1) f.at((i - 4) * 0.0165, 0.0036, -0.018, null, 1, () => f.plate(rect(0.0072, 0.085, 0.003), 0, 0.0036, M.dull, { bevel: 0.0014 }));
+      f.at(0.045, 0.004, 0.055, null, 1, () => f.turned([[0.019, 0, M.dull], [0.019, 0.007, ribbed(M.brass, 0)], [0.0145, 0.0095, M.gilt], [0.009, 0.0125, M.rubber], [0.0075, 0.026, M.rubber]], M.brass, 24));
+      f.at(-0.03, 0.004, 0.056, null, 1, () => { const t = faces.tag(book, 'TYPE 40|MARK III', 0.05, 0.02, 'brass'); f.picture(0.05, 0.02, 0.0006, t.shown, t); });
+    });
+    f.at(0, -0.004, -0.044, [0, 0, 0], 1, () => {
+      // A handle down each side, its middle bound with leather.
+      for (const s of [-1, 1]) {
+        const x = s * (W / 2 + 0.048);
+        f.pipe([[x - s * 0.004, 0.082, 0], [x + s * 0.018, 0.078, 0], [x + s * 0.026, 0.055, 0], [x + s * 0.026, -0.055, 0], [x + s * 0.018, -0.078, 0], [x - s * 0.004, -0.082, 0]], 0.0058, M.brass, { sides: 11, segs: 44 });
+        f.at(x + s * 0.026, 0, 0, null, 1, () => f.turned([[0.0062, -0.042, M.dark], [0.0082, -0.04, M.dark], [0.0082, 0.04, ribbed(M.dark, 230)], [0.0062, 0.042, M.dark]], M.dark, 16));
+        for (const y of [-0.082, 0.082]) f.at(x - s * 0.001, y, 0, [0, 0, -s * Math.PI / 2], 1, () => f.turned([[0.0125, 0, M.dull], [0.0125, 0.003, M.edge], [0.0075, 0.0055, M.brass]], M.brass, 18));
+      }
+    });
+    // Three knobs and a maker's plate along the sill, a jack hanging from its lead.
+    for (let i = 0; i < 3; i += 1) f.at(0.032 + i * 0.024, -H / 2 - 0.0335, 0.0025, [Math.PI / 2, 0, 0], 1, () => { f.turned([[0.0085, 0, M.black], [0.0082, 0.0085, ribbed(M.black, 0)], [0.0068, 0.0102, M.black], [0.0035, 0.0105, M.brass], [0, 0.0108, M.brass]], M.black, 20); f.at(0, 0.0104, -0.0044, [0, 0, 0], 1, () => f.plate(rect(0.0012, 0.0052, 0.0003, 1), 0, 0.0005, M.ivory, { bevel: 0.0001 })); });
+    f.at(-0.045, -H / 2 - 0.0335, 0.0028, [Math.PI / 2, 0, 0], 1, () => { const t = faces.tag(book, 'SCANNER', 0.064, 0.0125, 'brass'); f.picture(0.064, 0.0125, 0.0004, t.shown, t); });
+    f.coil([W / 2 + 0.036, -0.105, -0.06], [W / 2 + 0.05, -0.215, -0.085], 13, 0.0075, 0.0018, M.rubber, { per: 11 });
+    f.at(W / 2 + 0.051, -0.226, -0.088, [0.15, 0, -0.1], 1, () => f.turned([[0.0009, -0.03, M.chrome], [0.0024, -0.026, M.chrome], [0.0024, -0.014, M.gilt], [0.0065, -0.012, M.brass], [0.0065, 0.0, M.black], [0.0048, 0.01, M.black], [0.002, 0.012, M.black]], M.black, 14));
+  });
+  const monitorLamp = small(screen, W / 2 - 0.012, -H / 2 - 0.0335, 0.004, 0.0062);
   const shown = { phase: 'docked', screen: 'idle', sessions: [], cloister: false, flight: 0, spin: 0, blink: true, flash: { row: -1, level: 0 }, call: null, draft: null, noise: 0, resting: true };
-  const face = sign(screen, W, H, (pen, w, h) => drawMonitor(pen, w, h, shown), { z: 0.006, ppm: 2000, fog: false });
+  const display = sign(screen, SCREEN.wide, SCREEN.tall, (pen, w, h) => drawMonitor(pen, w, h, shown), { z: 0.0012, ppm: 2600, fog: false });
+  display.scale.x = FIT;
+  // The tube's glass over it, a little domed, so the room lies on it.
+  made(screen, glazing, (g) => {
+    const N = 10;
+    const k = clear('#9CC8E8', 0.0, 0.0);
+    const ids = [];
+    for (let j = 0; j <= N; j += 1) for (let i = 0; i <= N; i += 1) { const [u, v] = [(i / N) * 2 - 1, (j / N) * 2 - 1]; ids.push(g.vertex([u * W / 2, v * H / 2, 0.003 + 0.0075 * (1 - u * u) * (1 - v * v * 0.8)], [u * 0.13, v * 0.11, 1], [u, v], k)); }
+    for (let j = 0; j < N; j += 1) for (let i = 0; i < N; i += 1) { const a = j * (N + 1) + i; g.tri(ids[a], ids[a + 1], ids[a + N + 1]); g.tri(ids[a + 1], ids[a + N + 2], ids[a + N + 1]); }
+  }).renderOrder = 4;
   // A row of glass for each session it can list, each a thing to touch.
   const rows = [];
   for (let i = 0; i < SCREEN.rows; i += 1) {
     const row = part(holder, `tardis-session-${i + 1}`, 0, H / 2 - H * (SCREEN.top + (i + 0.5) * slotOf(SCREEN.rows)), 0.018);
-    const ghost = new THREE.Mesh(cell, hidden);
-    ghost.scale.set(W - 0.02, H * slotOf(SCREEN.rows) - 0.006, 0.01);
-    row.add(ghost);
+    ghost(row, W - 0.016, H * slotOf(SCREEN.rows) - 0.006, 0.01);
     row.visible = false;
     rows.push(row);
   }
-  // Yellow notes stuck round the casing (42): one always, top right, and one for each session listed, in the
-  // colour of its state.
+  // Yellow notes stuck round the casing (42), their free ends curling: one always, top right, and one for each
+  // session listed, in the colour of its state.
   const noteMaterial = std('#FFFFFF', { rough: 0.9, side: THREE.DoubleSide, emissive: '#FFE060', ei: 0.4 });
-  noteMaterial.map = canvasTex(64, 64, drawNote);
+  noteMaterial.map = canvasTex(128, 128, drawNote);
   noteMaterial.emissiveMap = noteMaterial.map;
-  const notes = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.06, 0.06), noteMaterial, SCREEN.rows);
-  const spot = new THREE.Object3D();
-  [[W / 2 + 0.03, H / 2 + 0.03, -0.12], [-W / 2 - 0.02, H / 2 - 0.02, -0.2], [W / 2 + 0.022, -H / 2 + 0.01, 0.12], [-W / 2 - 0.024, -0.06, 0.16], [-0.1, -H / 2 - 0.028, 0.05]].forEach(([x, y, turn], i) => {
-    spot.position.set(x, y, 0.001 + 0.001 * i);
-    spot.rotation.set(0, 0, turn);
-    spot.updateMatrix();
-    notes.setMatrixAt(i, spot.matrix);
+  const leaf = new THREE.PlaneGeometry(0.052, 0.056, 1, 7);
+  for (let i = 0; i < leaf.attributes.position.count; i += 1) leaf.attributes.position.setZ(i, 0.016 * Math.max(0, 0.35 - leaf.attributes.position.getY(i) / 0.056) ** 2);
+  leaf.computeVertexNormals();
+  const notes = new THREE.InstancedMesh(leaf, noteMaterial, SCREEN.rows);
+  const pin = new THREE.Object3D();
+  [[W / 2 + 0.024, H / 2 + 0.03, -0.12], [-W / 2 - 0.018, H / 2 - 0.02, -0.2], [W / 2 + 0.02, -H / 2 + 0.03, 0.12], [-W / 2 - 0.02, -0.06, 0.16], [-0.09, H / 2 + 0.032, 0.05]].forEach(([x, y, turn], i) => {
+    pin.position.set(x, y, 0.006 + 0.0006 * i);
+    pin.rotation.set(0, 0, turn);
+    pin.updateMatrix();
+    notes.setMatrixAt(i, pin.matrix);
     notes.setColorAt(i, new THREE.Color(NOTE.idle));
   });
   notes.count = 1;
@@ -1794,66 +1382,41 @@ function consoleUnit(root, mats) {
 
   // Heavy round black cables and ribbed hoses hung in slack loops from the housing's collars down
   // round the rotor to the plates at its foot and to the monitor's groove (17, 20, 21, 23, 31, 40);
-  // each swings on the line between its two ends. Some leave the middle collar and sag to the
-  // panels, bundled, with a tie where they cross.
-  const ribbed = std('#2A2824', { rough: 0.42, metal: 0.1, flat: false });   // a sheen along each rib
-  ribbed.map = canvasTex(8, 64, (pen, w, h) => {
-    pen.fillStyle = '#8A8680';
-    pen.fillRect(0, 0, w, h);
-    pen.fillStyle = '#1A1816';
-    pen.fillRect(0, h * 0.5, w, h * 0.5);
-  });
-  ribbed.map.wrapS = THREE.RepeatWrapping;
-  ribbed.map.wrapT = THREE.RepeatWrapping;
-  ribbed.map.repeat.set(1, 40);
-  ribbed.bumpMap = ribbed.map;
-  ribbed.bumpScale = 2;
+  // each swings on the line between its two ends.
   const slung = [];
   const hanging = new THREE.Group();
   root.add(hanging);
-  const hang = (points, radius, material) => {
+  const hang = (points, radius, metal) => {
     const top = points[0].clone();
-    const geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => p.clone().sub(top))), 16, radius, 5, false);
-    const hose = new THREE.Mesh(geometry, material);
-    hose.position.copy(top);
-    hanging.add(hose);
-    slung.push({ cable: hose, axis: points[points.length - 1].clone().sub(top).normalize(), seed: slung.length * 1.7 });
-    return hose;
+    const group = new THREE.Group();
+    group.position.copy(top);
+    hanging.add(group);
+    made(group, works, (f) => {
+      const line = points.map((p) => p.clone().sub(top).toArray());
+      f.pipe(line, radius, metal, { sides: plain ? 6 : 11, segs: plain ? 18 : 54 });
+      const end = line[line.length - 1];
+      f.at(...end, null, 1, () => f.turned([[radius * 1.9, -radius * 0.8, M.dull, 0.6], [radius * 1.9, 0, M.edge], [radius * 1.35, radius * 0.7, M.brass], [radius * 1.35, radius * 2.2, ribbed(M.brass, 0)], [radius * 1.05, radius * 2.6, M.gilt]], M.brass, 18));
+    });
+    slung.push({ cable: group, axis: points[points.length - 1].clone().sub(top).normalize(), seed: slung.length * 1.7 });
   };
-  const ring = (r, y, a) => new THREE.Vector3(r * Math.sin(a), y, r * Math.cos(a));
+  const ring = (r, y, a) => new THREE.Vector3(FIT * r * Math.sin(a), y, FIT * r * Math.cos(a));
   for (let i = 0; i < 10; i += 2) {                 // five, not a cage of them (21, 30, 31)
     const a = (i / 10) * TAU + 0.2 + 0.15 * hash(i * 2.3);
-    const low = i % 3 === 2 ? [0.6, TRACK - 0.01] : i % 3 ? [0.52, 1.5] : [0.7, 1.35];
+    const low = i % 3 === 2 ? [0.6, TRACK - 0.01] : i % 3 ? [0.5, 1.47] : [0.62, 1.31];
     const out = 0.52 + 0.4 * hash(i * 3.1);
-    const rows = [[0.55 + 0.25 * (i % 2), CROWN - 0.35], [out + 0.3, CROWN - 1.0], [out + 0.45, CROWN - 1.8], [out + 0.3, HOUSING - 0.4], [out + 0.1, 2.5], [0.7, 1.9], [low[0] + 0.12, low[1] + 0.08], low];
-    hang(rows.map(([r, y], j) => ring(r, y, a + 0.05 * j)), 0.022 + 0.008 * (i % 3), i % 3 === 1 ? mats.rubber : ribbed);  // thick ribbed conduit, most of them (21, 31)
+    const line = [[0.55 + 0.25 * (i % 2), CROWN - 0.35], [out + 0.3, CROWN - 1.0], [out + 0.45, CROWN - 1.8], [out + 0.3, HOUSING - 0.4], [out + 0.1, 2.5], [0.7, 1.9], [low[0] + 0.12, low[1] + 0.08], low];
+    hang(line.map(([r, y], j) => ring(r, y, a + 0.05 * j)), 0.018 + 0.0064 * (i % 3), i % 3 === 1 ? M.rubber : ribbed(M.rubber, 62));  // thick ribbed conduit, most of them (21, 31)
   }
   for (let i = 0; i < 6; i += 1) {
     const a = (i / 6) * TAU + 0.5;
-    const from = ring(0.5, HOUSING + 0.15, a);
-    const to = ring(0.74, 1.3, a + 0.25);
-    const mid = ring(0.95, 2.1 - 0.2 * (i % 2), a + 0.12);
-    const mid2 = ring(0.85, 1.6, a + 0.18);
-    hang([from, ring(0.7, HOUSING - 0.4, a + 0.03), mid, mid2, to], 0.011 + 0.004 * (i % 2), i % 2 ? ribbed : mats.rubber);
+    hang([ring(0.5, HOUSING + 0.15, a), ring(0.7, HOUSING - 0.4, a + 0.03), ring(0.95, 2.1 - 0.2 * (i % 2), a + 0.12), ring(0.85, 1.6, a + 0.18), ring(0.62, 1.31, a + 0.25)], 0.009 + 0.0032 * (i % 2), i % 2 ? ribbed(M.rubber, 90) : M.cloth);
   }
 
   // The Doctor's hand in its bubbling jar on the floor at the console's foot, lit blue-violet (20, 21).
-  const jar = part(root, 'tardis-hand-jar', 1.5 * Math.sin(-1.0), 0, 1.5 * Math.cos(-1.0));
-  const violet = basic('#8F7BFF', { opacity: 0.5, additive: true, fog: false });
-  cyl(jar, 0.12, 0.13, 0.04, mats.steel, 0, 0.02, 0, 16, false);
-  cyl(jar, 0.092, 0.092, 0.3, std('#7A66E8', { rough: 0.05, metal: 0.1, opacity: 0.4, flat: false, emissive: '#6A54F0', ei: 0.9 }), 0, 0.19, 0, 16, false);
-  cyl(jar, 0.1, 0.1, 0.03, mats.brass, 0, 0.355, 0, 16, false);
-  ball(jar, 0.03, mats.brass, 0, 0.385, 0, 8, 6, false);
-  const flesh = std('#E3BA9E', { rough: 0.6, emissive: '#7A66E8', ei: 0.35 });
-  box(jar, 0.07, 0.03, 0.08, flesh, 0, 0.17, 0, false);
-  for (const [fx, len, lean] of [[-0.03, 0.07, 0.2], [-0.012, 0.085, 0.05], [0.008, 0.09, -0.05], [0.028, 0.08, -0.15]]) {
-    const finger = cyl(jar, 0.008, 0.007, len, flesh, fx, 0.19 + len / 2, 0.0, 6, false);
-    finger.rotation.z = lean;
-  }
-  cyl(jar, 0.011, 0.01, 0.06, flesh, 0.05, 0.19, 0.0, 6, false).rotation.z = -1.0;
-  box(jar, 0.05, 0.04, 0.06, flesh, 0, 0.13, 0, false);
-  for (let i = 0; i < 9; i += 1) ball(jar, 0.006 + 0.004 * hash(i), violet, 0.05 * Math.sin(i * 2.4), 0.07 + 0.026 * i, 0.04 * Math.cos(i * 1.7), 6, 4, false);
-  glow(jar, '#8F7BFF', 0.8, 0, 0.2, 0, 0.5);
+  const jar = part(root, 'tardis-hand-jar', 1.2 * Math.sin(-1.0), 0, 1.2 * Math.cos(-1.0));
+  jar.rotation.y = -1.0;
+  const bubbles = handJar(jar, works, glazing, book);
+
   // Sparks for take-off and landing: glows that fly from the seams and fall, hidden until then.
   const hot = canvasTex(32, 32, drawSpark);
   const sparks = Array.from({ length: 48 }, () => {
@@ -1862,204 +1425,193 @@ function consoleUnit(root, mats) {
     sprite.visible = false;
     return { sprite, at: new THREE.Vector3(), velocity: new THREE.Vector3(), age: 9, life: 0.4 };
   });
-  const levers = {};
-  for (const arm of [...helmLevers, ...rightLevers, ...leftLevers]) levers[arm.parent.name] = { arm, rest: arm.rotation.x, at: arm.rotation.x };
-  root.traverse((child) => {
-    if (/^tardis-back-lever-/.test(child.name)) {
-      const arm = child.children.find((each) => each.isGroup);
-      levers[child.name] = { arm, rest: arm.rotation.x, at: arm.rotation.x };
-    }
-  });
+
+  S.into(root, works).name = 'console-cast';
+  C.into(root, skin.coral);
+  pierced.into(root, skin.pierced);
+  const glass = G.into(root, glazing);
+  glass.renderOrder = 3;
+  const atlasPicture = book.texture();
+  for (const material of [works, skin.coral, skin.pierced, glazing]) material.uniforms.faces.value = atlasPicture;
+
+  for (const each of Object.values(fit)) setFit(each, 1, { on: false, count: 0 });
+  read(fit['pump-dial-1'], -1.2);
+  for (const item of Object.values(ready)) item.paint('#1E2A22');
+  for (const each of Object.values(levers)) each.lamp.paint('#FF5A30', DARK);
   return {
-    gyro, flight, handle, crank, plunger, bell, valve, keys, wheel, mallet, handset, swivel, carriage, screen: holder, face, levers,
-    fit, typed, twinkle, spring, lid, ember, domeGlow, dialFace, shown, drawn: '', faces, ready, scannerLamp, monitorLamp, rows, notes, slung, hanging, sparks,
+    gyro, flywheel, flight, handle, catchPin, crank, cogs, plunger, bell, clapper, valve, fluid, keys, wheel, pacer, mallet, handset, fingers, swivel, carriage, screen: holder, face: display, levers,
+    fit, typed, twinkle, spring, lid, ember, domeGlow, shown, drawn: '', panes, air: skin.air, ready, scannerLamp, monitorLamp, rows, notes, slung, hanging, sparks, bubbles, root,
   };
 }
 
-// The time rotor (19, 20, 21, 31, 32): two wide cracked cream plates over a dark ribbed neck, the
-// clear pale-green glass flaring at its foot with six tubes and their tiers plainly inside it, the
-// pistons rising and falling in them; above the glass a fat housing of stacked ribbed collars up
-// to the ceiling, lit green under its lowest. At rest the glass is pale; in flight it burns cyan.
-// Returns the moving parts and its green light.
-function rotorColumn(root, mats) {
-  const paint = std('#FFFFFF', { rough: 0.7, flat: false, emissive: '#FFFFFF', ei: 0.3 });
-  paint.map = canvasTex(512, 96, drawDiscs);
-  paint.map.wrapS = THREE.RepeatWrapping;
-  paint.map.repeat.set(4, 1);
-  paint.emissiveMap = paint.map;
-  const ringed = (r, y, tube) => {
-    const band = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 3, 24).rotateX(Math.PI / 2), mats.rib);
-    band.position.y = y;
-    root.add(band);
-  };
-  // The two saucers at the foot, a lens-edged plate each: the upper about 1.6 and the lower about
-  // 2 times the glass's width, over a dark ribbed neck (31, 43).
-  // Their cracks are laid flat across each plate, not dragged round it, and a dark gap stands
-  // between the two over the neck.
-  const crazed = std('#FFBE98', { rough: 0.5, flat: false, emissive: '#F0B484', ei: 0.4 });   // warm enough to stay cream under the rotor's green
-  crazed.map = canvasTex(256, 256, (pen, w, h) => drawDiscs(pen, w, h, '#DACBA4'));   // the saucers cream, as the collar is: the rotor's own light greens them (31, 45, the target)
-  crazed.emissiveMap = crazed.map;
-  const saucer = (r, y) => {
-    const mesh = lathe(root, [[0.02, y - 0.042], [r * 0.5, y - 0.044], [r * 0.75, y - 0.034], [r * 0.92, y - 0.014], [r, y - 0.002], [r * 0.96, y + 0.006], [r * 0.8, y + 0.024], [0.02, y + 0.036]], crazed, 64);   // tapering to a thin edge (45)
-    const at = mesh.geometry.attributes.position;
-    const uv = mesh.geometry.attributes.uv;
-    for (let i = 0; i < at.count; i += 1) uv.setXY(i, 0.5 + at.getX(i) / (2.2 * r), 0.5 + at.getZ(i) / (2.2 * r));
-  };
-  saucer(GLASS_R * 2, 1.29);
-  saucer(GLASS_R * 1.6, 1.43);
-  lathe(root, [[0.24, 1.25], [0.24, 1.42]], mats.iron, 24);
-  for (const y of [1.335, 1.37]) ringed(0.25, y, 0.016);
-  // A ring of brass bells round the lower plate's rim (45, 31): round brass discs like small
-  // cymbals, each with a boss at its middle, stood on edge with their faces turned out, in the gap
-  // between the plate and the console's top as that falls away from the drum, so they show from
-  // the eye's height and below (45). Laid flat before they are copied (kit.js merge).
-  // A flat brass disc, a few millimetres thick, its rim a little turned, with a small nut at its middle.
-  const bell = new THREE.LatheGeometry([[0.001, 0.016], [0.012, 0.016], [0.013, 0.006], [0.06, 0], [0.001, -0.003]].map(([r, y]) => new THREE.Vector2(r, y)), 14).toNonIndexed();
-  bell.rotateX(Math.PI / 2);
-  const bells = [];
-  for (let i = 0; i < 14; i += 1) {
-    const a = (i / 14) * TAU + 0.15;
-    bells.push(bell.clone().rotateY(a).translate(0.62 * Math.sin(a), 1.19, 0.62 * Math.cos(a)));
-  }
-  merge(root, bells, std(BRASS_BELL, { rough: 0.4, metal: 0.4, flat: true, side: THREE.DoubleSide, emissive: '#3A2C14', ei: 0.25 }));  // a warm glow of their own keeps them brass under the turquoise (45)
-  // The glass: clear, pale green, its edges brighter than its face, flaring at the foot like a
-  // bell. Its own material, so flight can burn it cyan; the tubes inside show plain.
+// The jar: a brass base with its own small gauge and lamps, a thick glass, and in the light the hand, its
+// fingers a little curled, with bubbles going up past it. Returns the bubbles.
+function handJar(jar, works, glazing, book) {
+  const violet = '#8F7BFF';
+  made(jar, works, (f) => {
+    f.turned([[0.128, 0, M.iron, 0.5], [0.13, 0.006, M.dull], [0.13, 0.036, M.black], [0.126, 0.042, M.edge], [0.112, 0.046, M.brass], [0.112, 0.052, ribbed(M.brass, 0)], [0.103, 0.056, M.gilt], [0.09, 0.056, M.brass], [0.089, 0.05, lit('#5A3AE8', 0.9)], [0, 0.05, lit('#7A5CFF', 1.1)]], M.brass, 48);
+    for (let i = 0; i < 16; i += 1) { const a = (i / 16) * TAU; f.at(0.1295 * Math.sin(a), 0.021, 0.1295 * Math.cos(a), [0, a, 0], 1, () => f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => (i === 0 ? f.disc(0.0125, 0.003, faces.gauge(book, 'pump-dial-1', 0.038), { glow: 0.8 }) : i === 1 || i === 15 ? f.ball(0.0052, { ...jewel(i === 1 ? '#FF5A30' : '#5CFFB0') }, 12, { low: 0 }) : f.screw(0, 0, 0, 0.0052)))); }
+    f.at(0, 0.021, 0.13, [Math.PI / 2, 0, 0], 1, () => f.turned([[0.0165, 0, M.dull], [0.0165, 0.004, M.gilt], [0.0128, 0.0045, M.brass], [0.0125, 0.0028, M.deep, 0.5]], M.brass, 24));
+    // The head: a brass cap with its valve, and three stays down to the base.
+    f.turned([[0.09, 0.345, M.deep, 0.4], [0.104, 0.346, M.brass, 0.7], [0.106, 0.352, M.gilt], [0.106, 0.366, ribbed(M.brass, 0)], [0.101, 0.372, M.gilt], [0.074, 0.378, M.brass], [0.07, 0.386, M.edge], [0.034, 0.392, M.bronze], [0.03, 0.398, M.edge], [0.0125, 0.401, M.brass], [0.0105, 0.418, M.brass], [0.0185, 0.421, M.gilt], [0.0185, 0.427, ribbed(M.brass, 0)], [0, 0.43, M.gilt]], M.brass, 48);
+    for (let i = 0; i < 3; i += 1) { const a = 0.55 + (i * TAU) / 3; const [x, z] = [0.1115 * Math.sin(a), 0.1115 * Math.cos(a)]; f.pipe([[x, 0.045, z], [x, 0.366, z]], 0.0042, M.brass, { sides: 10 }); for (const y of [0.046, 0.366]) f.nut(x, z, y, 0.0085, M.brass); }
+    f.pipe([[0.03, 0.392, 0.01], [0.06, 0.415, 0.02], [0.1, 0.4, 0.034], [0.128, 0.3, 0.05], [0.134, 0.12, 0.06], [0.125, 0.036, 0.05]], 0.0055, ribbed(M.rubber, 240), { sides: 9, segs: 40 });
+    // The wrist, cut clean, the palm, and each finger in its three joints.
+    const skin = { ...look('#E6B4AC', 0.0, 0.62), own: 0.34 };
+    const O = (w, d, x = 0, z = 0) => rounded([[-w + x, -d + z], [w + x, -d + z], [w + x, d + z], [-w + x, d + z]], Math.min(w, d) * 0.95, 6);
+    f.loft([[O(0.0265, 0.019), 0.088, skin, 0.7], [O(0.0258, 0.0185), 0.12, skin, 0.8], [O(0.0285, 0.018), 0.138, skin], [O(0.0365, 0.0178), 0.162, skin], [O(0.0405, 0.0165), 0.188, skin], [O(0.04, 0.0142), 0.208, skin], [O(0.036, 0.009), 0.218, skin]]);
+    f.at(0, 0.088, 0, [Math.PI, 0, 0], 1, () => f.sheet(O(0.0265, 0.019), 0, look('#B0483A', 0, 0.6)));
+    f.sheet(O(0.036, 0.009), 0.218, skin);
+    const finger = (line, r) => { f.pipe(line, (u) => r * (1 - 0.24 * u) * (1 + 0.1 * Math.exp(-(((u - 0.42) / 0.05) ** 2)) + 0.08 * Math.exp(-(((u - 0.72) / 0.05) ** 2))) * (u > 0.94 ? Math.sqrt(Math.max(0.05, 1 - ((u - 0.94) / 0.062) ** 2)) : 1), skin, { sides: 14, segs: 30 }); const [p, q] = [line[line.length - 1], line[line.length - 2]]; f.at(mixed(p[0], q[0], 0.24), mixed(p[1], q[1], 0.24), mixed(p[2], q[2], 0.24) - r * 0.78, [-Math.PI / 2 + 0.2, 0, 0], 1, () => f.plate(rect(r * 0.95, r * 1.25, r * 0.4), 0, r * 0.12, look('#F2D8C8', 0, 0.85), { bevel: r * 0.06 })); };
+    finger([[-0.029, 0.205, 0], [-0.034, 0.236, 0.003], [-0.0365, 0.256, 0.01], [-0.036, 0.27, 0.02]], 0.0078);
+    finger([[-0.0105, 0.21, 0], [-0.0125, 0.248, 0.002], [-0.0135, 0.274, 0.008], [-0.0135, 0.293, 0.018]], 0.0088);
+    finger([[0.0095, 0.21, 0], [0.0105, 0.252, 0.001], [0.0115, 0.281, 0.005], [0.012, 0.302, 0.013]], 0.009);
+    finger([[0.029, 0.206, 0], [0.034, 0.242, 0.001], [0.037, 0.267, 0.005], [0.0385, 0.285, 0.013]], 0.0085);
+    finger([[0.031, 0.15, 0.004], [0.0485, 0.172, 0.01], [0.0585, 0.194, 0.0155], [0.061, 0.213, 0.021]], 0.0102);
+  });
+  made(jar, glazing, (g) => { const e = { ...clear('#8A74FF', 0.1, 0.9) }; g.turned([[0.096, 0.055], [0.096, 0.347]], e, 48); }).renderOrder = 4;
+  glow(jar, violet, 0.8, 0, 0.2, 0, 0.42);
+  const bead = new THREE.SphereGeometry(1, 8, 6);
+  const bubbles = new THREE.InstancedMesh(bead, basic('#C8BCFF', { opacity: 0.5, additive: true, fog: false }), 26);
+  jar.add(bubbles);
+  return bubbles;
+}
+
+// The time rotor (19, 20, 21, 31, 32): the clear pale-green glass flaring at its foot with six tubes and
+// their tiers plainly inside it, the pistons rising and falling in them, hooped in brass at each tier;
+// the plates it stands on and the housing it goes up into are case.js's. At rest the glass is pale; in
+// flight it burns cyan. Returns the moving parts and its green light.
+function rotorColumn(root, fit, works) {
   const shell = std('#8AE8D4', { rough: 0.05, metal: 0, opacity: 0.08, flat: false, emissive: '#1C8468', ei: 0.3 });  // clear green-cyan, never a pale mint sleeve (31, 12)
   shell.depthWrite = false;
   shell.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));\n  totalEmissiveRadiance *= 0.3 + 1.6 * rim * rim * rim;\n  diffuseColor.a = min(1.0, diffuseColor.a + 0.5 * rim * rim * rim);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));\n  totalEmissiveRadiance *= 0.3 + 1.6 * rim * rim * rim + 2.6 * pow(rim, 14.0);\n  diffuseColor.a = min(1.0, diffuseColor.a + 0.5 * rim * rim * rim + 0.35 * pow(rim, 14.0));');
   };
   shell.customProgramCacheKey = () => 'tardis-rotor-glass-clear';
-  const flare = [[0.375, BASE], [0.365, BASE + 0.03], [0.345, BASE + 0.08], [GLASS_R, BASE + 0.16], [GLASS_R, HOUSING + 0.02]];
-  lathe(root, flare, shell, 40).renderOrder = 3;
-  // The tiers: thin clear trays across the glass at three heights, edged bright (31).
+  const flare = [[0.375, BASE], [0.365, BASE + 0.03], [0.352, BASE + 0.06], [0.341, BASE + 0.1], [0.334, BASE + 0.14], [GLASS_R, BASE + 0.18], [GLASS_R, HOUSING + 0.02]];
+  const glass = new THREE.Mesh(new THREE.LatheGeometry(flare.map(([r, y]) => new THREE.Vector2(r, y)), plain ? 40 : 96), shell);
+  glass.renderOrder = 3;
+  fit.add(glass);
+  // The tiers: thin clear trays across the glass, each hooped outside in brass with six small clamps and
+  // a bright cut edge within.
   const tray = basic('#CFFFF0', { opacity: 0.12, fog: false, depthWrite: false, side: THREE.DoubleSide });  // faint, so from above they never read as pale dots in the glass (23, 24)
-  for (const h of [0.42, 0.9, 1.4]) {
-    const plate = new THREE.Mesh(new THREE.CircleGeometry(GLASS_R - 0.01, 32).rotateX(-Math.PI / 2), tray);
+  const brim = basic('#DFFFF4', { opacity: 0.7, fog: false, depthWrite: false });
+  const R = GLASS_R * FIT;
+  const tiers = [0.42, 0.9, 1.4];
+  for (const h of tiers) {
+    const plate = new THREE.Mesh(new THREE.CircleGeometry(GLASS_R - 0.01, 64).rotateX(-Math.PI / 2), tray);
     plate.position.y = BASE + h;
     plate.renderOrder = 2;
-    root.add(plate);
-    const lip = new THREE.Mesh(new THREE.TorusGeometry(GLASS_R - 0.01, 0.006, 3, 32).rotateX(Math.PI / 2), mats.glass);
+    fit.add(plate);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(GLASS_R - 0.012, 0.0035, 6, 72).rotateX(Math.PI / 2), brim);
     lip.position.y = BASE + h;
-    root.add(lip);
+    lip.renderOrder = 2;
+    fit.add(lip);
   }
-  // The housing: a short collar flaring up into the ceiling, one dark ribbed band between cracked
-  // cream ones (17, 20, 21).
-  const collars = [[0.42, 0.16, true], [0.5, 0.12, false], [0.68, 0.2, true], [0.94, 0.16, true]];
-  let y = HOUSING;
-  const total = collars.reduce((sum, [, tall]) => sum + tall, 0);
-  const squeeze = (CROWN - HOUSING) / total;
-  for (const [r, tall, cream] of collars) {
-    const th = tall * squeeze;
-    if (cream) {
-      lathe(root, [[r - 0.06, y], [r, y + 0.025], [r, y + th - 0.025], [r - 0.06, y + th]], paint, 48);
-    } else {
-      lathe(root, [[r - 0.04, y], [r, y + 0.01], [r, y + th - 0.01], [r - 0.04, y + th]], mats.iron, 40);
-      for (let q = 1; q < 3; q += 1) ringed(r + 0.004, y + (th * q) / 3, 0.014);
-    }
-    y += th;
-  }
-  const under = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.44, 40).rotateX(Math.PI / 2), basic('#7FFFD8', { fog: false, side: THREE.DoubleSide }));
-  under.position.y = HOUSING - 0.004;
-  root.add(under);
+  made(root, works, (f) => {
+    for (const h of [...tiers, 1.88]) f.at(0, BASE + h, 0, null, 1, () => {
+      f.turned([[R + 0.0012, -0.0075, M.dull, 0.7], [R + 0.0048, -0.0068, M.gilt], [R + 0.0062, -0.002, M.brass], [R + 0.0062, 0.002, M.brass], [R + 0.0048, 0.0068, M.gilt], [R + 0.0012, 0.0075, M.brass]], M.brass, 96);
+      for (let i = 0; i < 6; i += 1) { const a = ((i + 0.5) / 6) * TAU; f.at(Math.sin(a) * (R + 0.006), 0, Math.cos(a) * (R + 0.006), [0, a, 0], 1, () => { f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => { f.plate(rect(0.022, 0.024, 0.004), -0.003, 0.0045, M.bronze, { bevel: 0.0015, edge: M.edge }); f.nut(0, 0, 0.0045, 0.0058, M.brass); }); }); }
+    });
+  });
   // Inside: six glass tubes round a bright core, each with its pistons, all turning slowly; the
   // lower pistons fall as the upper ones rise.
-  const crystal = basic('#43F2BE', { fog: false, opacity: 0.85, depthWrite: false });   // clear discs, the tubes showing through them (the target)
+  const VIEW = 'varying vec3 vNormal; varying vec3 vView; varying vec3 vOwn; void main() { vOwn = position; vec4 q = vec4(position, 1.0);\n#ifdef USE_INSTANCING\nq = instanceMatrix * q;\n#endif\nvec4 p = modelViewMatrix * q; vNormal = normalMatrix * normal; vView = -p.xyz; gl_Position = projectionMatrix * p; }';
+  const time = { value: 0 };
+  // The discs: cut crystal, clear in the middle and bright at the bevel, ringed as a lens is.
+  const crystalTint = { value: new THREE.Color('#43F2BE') };
+  const crystal = new THREE.ShaderMaterial({
+    uniforms: { tint: crystalTint }, vertexShader: VIEW,
+    fragmentShader: 'uniform vec3 tint; varying vec3 vNormal; varying vec3 vView; varying vec3 vOwn; void main() { float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vView))); float r = length(vOwn.xz) / 0.085; float ring = 0.5 + 0.5 * cos(r * 38.0); float spoke = pow(0.5 + 0.5 * cos(atan(vOwn.x, vOwn.z) * 12.0), 12.0) * step(0.34, r) * step(r, 0.8); float edge = smoothstep(0.8, 1.0, r); vec3 c = tint * (0.55 + 0.3 * ring * (1.0 - edge) + 0.4 * spoke + 0.95 * edge) + vec3(0.7, 0.9, 0.8) * pow(rim, 3.0) * 0.5; gl_FragColor = vec4(c, 0.5 + 0.4 * edge + 0.25 * rim); }',
+    transparent: true, depthWrite: false,
+  });
   // The tubes green-cyan glass lit from within, unlit by the room so the amber never pales them:
   // glowing face on and brighter and denser at their edges, so each of the six reads as its own
   // tube and the column still burns cyan, never one solid block (20, 31, 32).
   const tubeGlass = new THREE.ShaderMaterial({
-    uniforms: { tint: { value: new THREE.Color('#25C096') } },
-    vertexShader: 'varying vec3 vNormal; varying vec3 vView; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vNormal = normalMatrix * normal; vView = -p.xyz; gl_Position = projectionMatrix * p; }',
-    fragmentShader: 'uniform vec3 tint; varying vec3 vNormal; varying vec3 vView; void main() { float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vView))); float edge = rim * rim * rim; gl_FragColor = vec4(tint * (0.7 + 3.2 * edge), 0.24 + 0.6 * edge); }',
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
+    uniforms: { tint: { value: new THREE.Color('#25C096') } }, vertexShader: VIEW,
+    fragmentShader: 'uniform vec3 tint; varying vec3 vNormal; varying vec3 vView; void main() { float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vView))); float edge = rim * rim * rim; float line = pow(rim, 22.0); gl_FragColor = vec4(tint * (0.7 + 3.2 * edge) + vec3(0.5, 0.8, 0.7) * line, 0.24 + 0.6 * edge); }',
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
   });
   const frost = basic('#4FD8B0', { opacity: 0.12, fog: false, depthWrite: false });
   const tubeEdge = basic('#E8FFF8', { opacity: 0.8, fog: false, depthWrite: false });
   const spin = new THREE.Group();
   const low = new THREE.Group();
   const high = new THREE.Group();
-  root.add(spin);
+  fit.add(spin);
   spin.add(low, high);
   const tall = HOUSING - BASE;
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, tall, 8, 1, true), basic('#E8FFF8', { opacity: 0.6, fog: false, depthWrite: false }));
+  // The core and its bloom: a soft column of light brightest through its middle, with slow knots of it going up (the target).
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, tall, 14, 1, true), basic('#E8FFF8', { opacity: 0.6, fog: false, depthWrite: false }));
   core.position.y = BASE + tall / 2;
   core.renderOrder = 1;
   spin.add(core);
-  // The core's bloom: a soft column of light round it, brightest through its middle and gone at its edge (the target).
-  const bloom = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, tall, 10, 1, true), new THREE.ShaderMaterial({
-    vertexShader: 'varying vec3 vNormal; varying vec3 vView; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vNormal = normalMatrix * normal; vView = -p.xyz; gl_Position = projectionMatrix * p; }',
-    fragmentShader: 'varying vec3 vNormal; varying vec3 vView; void main() { vec2 n = normalize(normalize(vNormal).xz); vec2 v = normalize(vView.xz); float f = max(dot(n, v), 0.0); gl_FragColor = vec4(vec3(0.25, 1.0, 0.74) * (0.24 * f * f + 0.75 * pow(f, 24.0)), 1.0); }',
+  const helix = made(spin, basic('#B4FFE6', { opacity: 0.8, fog: false, depthWrite: false }), (f) => { for (const s of [0, 1]) f.at(0, 0, 0, [0, s * Math.PI, 0], 1, () => f.coil([0, BASE + 0.03, 0], [0, HOUSING - 0.02, 0], 11, 0.045, 0.0028, M.ivory, { sides: 5, per: plain ? 10 : 20 })); });
+  helix.renderOrder = 1;
+  const bloom = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, tall, 24, 1, true), new THREE.ShaderMaterial({
+    uniforms: { time }, vertexShader: VIEW,
+    fragmentShader: 'uniform float time; varying vec3 vNormal; varying vec3 vView; varying vec3 vOwn; void main() { vec2 n = normalize(normalize(vNormal).xz); vec2 v = normalize(vView.xz); float f = max(dot(n, v), 0.0); float knot = 0.82 + 0.3 * pow(0.5 + 0.5 * sin(vOwn.y * 7.0 - time * 1.3), 6.0) + 0.18 * pow(0.5 + 0.5 * sin(vOwn.y * 17.0 - time * 2.1), 8.0); gl_FragColor = vec4(vec3(0.25, 1.0, 0.74) * (0.24 * f * f + 0.75 * pow(f, 24.0)) * knot, 1.0); }',
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   }));
   bloom.position.y = BASE + tall / 2;
   bloom.renderOrder = 3;
   spin.add(bloom);
   // A thin bright rod down the middle of each tube, which its discs ride on (the target).
-  const rods = [];
-  for (let i = 0; i < 6; i += 1) rods.push(new THREE.CylinderGeometry(0.01, 0.01, tall - 0.08, 5, 1, true).translate(0.2 * Math.sin((i / 6) * TAU), BASE + tall / 2, 0.2 * Math.cos((i / 6) * TAU)));
-  merge(spin, rods, basic('#8CFFDC', { opacity: 0.9, fog: false, depthWrite: false })).renderOrder = 1;
-  const piston = new THREE.CylinderGeometry(0.085, 0.085, 0.026, 16);
+  const rods = made(spin, basic('#8CFFDC', { opacity: 0.9, fog: false, depthWrite: false }), (f) => { for (let i = 0; i < 6; i += 1) { const a = (i / 6) * TAU; const [x, z] = [0.2 * Math.sin(a), 0.2 * Math.cos(a)]; f.pipe([[x, BASE + 0.04, z], [x, HOUSING - 0.04, z]], 0.0075, M.ivory, { sides: 8 }); for (const y of [BASE + 0.04, HOUSING - 0.052]) f.at(x, y, z, null, 1, () => f.cyl(0.02, 0.02, 0, 0.012, M.ivory, 16)); } });
+  rods.renderOrder = 1;
+  const piston = new THREE.LatheGeometry([[0, -0.013], [0.074, -0.013], [0.085, -0.006], [0.085, 0.006], [0.074, 0.013], [0.028, 0.013], [0.024, 0.026], [0.012, 0.03], [0, 0.03]].map(([r, y]) => new THREE.Vector2(r, y)), plain ? 16 : 32);
+  const discs = [new THREE.InstancedMesh(piston, crystal, 12), new THREE.InstancedMesh(piston, crystal, 12)];
+  const at = new THREE.Matrix4();
   for (let i = 0; i < 6; i += 1) {
     const a = (i / 6) * TAU;
     const [x, z] = [0.2 * Math.sin(a), 0.2 * Math.cos(a)];
     // Fat tubes packed shoulder to shoulder round the core, filling the glass (31).
-    const tubeMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, tall - 0.08, 18, 1, true), tubeGlass);
+    const tubeMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, tall - 0.08, plain ? 18 : 40, 1, true), tubeGlass);
     tubeMesh.renderOrder = 2;
     tubeMesh.position.set(x, BASE + tall / 2, z);
     spin.add(tubeMesh);
     // Each tube's cut ends are bright rims and its foot is frosted white, as the pack stands in the glass (31).
-    for (const end of [0.04, tall - 0.04]) {
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.005, 3, 18).rotateX(Math.PI / 2), tubeEdge);
+    for (const end of [0.04, 0.062, tall - 0.04]) {
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.105, end === 0.062 ? 0.002 : 0.004, 6, plain ? 18 : 40).rotateX(Math.PI / 2), tubeEdge);
       rim.position.set(x, BASE + end, z);
       rim.renderOrder = 2;
       spin.add(rim);
     }
-    const fill = new THREE.Mesh(new THREE.CylinderGeometry(0.099, 0.099, 0.3, 16, 1, true), frost);
+    const fill = new THREE.Mesh(new THREE.CylinderGeometry(0.099, 0.099, 0.3, 24, 1, true), frost);
     fill.position.set(x, BASE + 0.19, z);
     fill.renderOrder = 2;
     spin.add(fill);
-    for (const [group, h] of [[low, BASE + 0.45], [low, BASE + 0.9], [high, BASE + 1.15], [high, BASE + 1.4]]) {
-      const disc = new THREE.Mesh(piston, crystal);
-      disc.position.set(x, h + 0.03 * i, z);
-      group.add(disc);
-    }
+    [[0, BASE + 0.45], [0, BASE + 0.9], [1, BASE + 1.15], [1, BASE + 1.4]].forEach(([half, h], j) => discs[half].setMatrixAt(i * 2 + (j % 2), at.makeTranslation(x, h + 0.03 * i, z)));
   }
-  // The halo's colour is still kept for flight; no ring of it is drawn at the glass's foot (31).
-  const halo = basic('#7FFFE0', { fog: false });
-  const glows = [glow(root, '#58FFD0', 1.5, 0, BASE + 0.6, 0, 0.16), glow(root, '#58FFD0', 1.3, 0, BASE + 1.3, 0, 0.12), glow(root, '#9CFFE6', 1.6, 0, HOUSING - 0.1, 0, 0.4)];
+  low.add(discs[0]);
+  high.add(discs[1]);
+  const glows = [glow(fit, '#58FFD0', 1.5, 0, BASE + 0.6, 0, 0.16), glow(fit, '#58FFD0', 1.3, 0, BASE + 1.3, 0, 0.12), glow(fit, '#9CFFE6', 1.6, 0, HOUSING - 0.1, 0, 0.4)];
   const light = new THREE.PointLight('#86EECC', 2, REACH_REST, 1);
   light.position.set(0, 2.2, 0);
-  root.add(light);
-  return { low, high, spin, light, crystal, halo, shell, glows: glows.map((sprite) => ({ sprite, rest: sprite.material.opacity })) };
+  fit.add(light);
+  return { low, high, spin, light, crystal: { color: crystalTint.value }, shell, rotorTime: time, glows: glows.map((sprite) => ({ sprite, rest: sprite.material.opacity })) };
 }
 
 // Fill the console room's zone with the console and the rotor. Returns what idle moves, and what
 // the room reads from it: the lights knob, the bell, the pump's pressure and the rotor's beat.
-export function build({ zones, mats }) {
+export function build({ zones }) {
   const root = new THREE.Group();
   root.name = 'console';
   zones.console.add(root);
-  // The console is about 2 m across (plan.js). Its fittings are laid out in the drawing's own
-  // metres, 1.25 to the collar, and the fit brings them to the set's size across (y stays as
-  // drawn: the top is 1.0 m up). Everything that never moves is baked into the root at the
-  // set's size by settle(); only what moves, answers a touch or carries a texture stays in the
-  // fit, whose scale lies across the console's axis and so commutes with every turn about it.
+  const unit = consoleUnit(root);
+  // The rotor's glass is laid out in the drawing's own metres, 1.25 to the collar, and the fit brings it
+  // to the set's size across (y stays as drawn).
   const fit = new THREE.Group();
   fit.name = 'console-fit';
   fit.scale.set(FIT, 1, FIT);
   root.add(fit);
-  const unit = consoleUnit(fit, mats);
-  const rotor = rotorColumn(fit, mats);
-  settle(root, new Set([rotor.spin, unit.swivel, unit.hanging]));
+  const rotor = rotorColumn(root, fit, root.getObjectByName('console-cast').material);
   return {
     ...rotor, ...unit,
-    twirl: 0, nudge: 0.6, feet: null, last: null, beat: 0, now: 0, tick: null, woke: -99,
-    thrown: 0, braked: 1, push: 0, pull: 0, hang: 0, ring: 0, lifted: 0, plunge: 0, whip: [0, 0], puff: false,
+    twirl: 0, whirl: 0, nudge: 0.6, feet: null, last: null, beat: 0, now: 0, tick: null, woke: -99,
+    thrown: 0, braked: 1, push: 0, pull: 0, hang: 0, ring: 0, lifted: 0, plunge: 0, whip: [0, 0], puff: false, alarm: 0,
     level: 0, pace: 0, loop: 1, glass: 0, pressure: 0, vented: -9, rang: -9, whacked: -9, called: -9, flash: { row: -1, at: -9 },
-    keyed: null, sparked: 0, spark: 0, seen: {}, listed: [],
+    keyed: null, sparked: 0, spark: 0, seen: {}, listed: [], worked: [], spread: 0,
     monitor: { at: PARK, turn: FACING, from: PARK, to: PARK, fromTurn: FACING, toTurn: FACING, count: 0 },
   };
 }
@@ -2070,7 +1622,6 @@ export function build({ zones, mats }) {
 
 const swing = (p) => Math.sin(p * Math.PI);           // out and back again
 const ease = (p) => p * p * (3 - 2 * p);
-const mixed = (a, b, p) => a + (b - a) * p;
 const wrapped = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // How hard the rotor answers a control: the levers that fly the ship most, a switch least.
@@ -2090,7 +1641,10 @@ const throwLever = (name, by) => (p, parts, state) => {
   const lever = parts.levers[name];
   if (!lever) return;
   const at = (on) => lever.rest + (on ? by : 0);
-  lever.at = mixed(at(!state.on), at(state.on), ease(p)) + 0.08 * swing(p);
+  // It is heavy to start, goes over its detent, and settles in the notch beyond.
+  const go = p < 0.62 ? ease(p / 0.62) * 1.07 : 1 + 0.07 * Math.cos((p - 0.62) * 24) * (1 - (p - 0.62) / 0.38);
+  lever.at = mixed(at(!state.on), at(state.on), go);
+  lever.lamp?.paint('#FF5A30', (p < 0.6 ? !state.on : state.on) ? 1 + 1.8 * Math.max(0, 1 - Math.abs(p - 0.62) * 6) * (p < 1 ? 1 : 0) : DARK);
   answer(parts, 0.7);
 };
 
@@ -2124,13 +1678,14 @@ const sessionAt = (parts, i) => parts?.listed?.[i] ?? null;
 // Every control on the console that can be worked: what it is called, what it does when it is
 // (see contract.md, "Controls"), and how it moves, p from 0 to 1 over `seconds`. `parts` is
 // what build() returned.
-export const controls = [
+const WORKED = [
   { id: 'flight', part: 'tardis-flight', kind: 'lever', act: 'depart', label: 'Dematerialisation lever: take off', seconds: 1.1, move: (p, parts) => {
     parts.push = swing(p);
     answer(parts, 1);
   } },
   { id: 'handbrake', part: 'tardis-handbrake', kind: 'lever', act: 'home', label: 'Handbrake: fly home', seconds: 1.0, move: (p, parts) => {
     parts.pull = swing(p);
+    parts.catchPin.position.y = -0.007 * Math.min(1, 3 * swing(p));   // the catch goes down under the thumb first
     answer(parts, 1);
   } },
   { id: 'monitor', part: 'tardis-monitor', kind: 'screen', act: 'sessions', label: 'Monitor: every session', seconds: 1.0, move: (p, parts, state) => {
@@ -2192,10 +1747,7 @@ export const controls = [
     if (fresh(parts, 'pump', state)) parts.full = n % 5 === 0;
     parts.pressure = p < 1 ? ((n - 1) % 5) + ease(p) : n % 5;
     const dial = parts.fit['pump-dial-1'];
-    if (dial) {
-      dial.pieces[0].turn = [0, p < 1 ? level(parts.pressure) : level(n % 5), 0];
-      dial.pieces[0].place();
-    }
+    if (dial) read(dial, p < 1 ? level(parts.pressure) : level(n % 5));
     if (p === 1 && parts.full) {
       parts.full = false;
       parts.vented = parts.now;
@@ -2205,20 +1757,28 @@ export const controls = [
   } },
   { id: 'bell', part: 'tardis-bell', kind: 'bell', label: 'Bell: rings round the walls in light', seconds: 1.2, move: (p, parts, state) => {
     parts.ring = 0.5 * Math.sin(p * Math.PI * 4) * (1 - p);
+    parts.clapper.rotation.z = -0.62 * Math.sin(p * Math.PI * 4 - 1.1) * (1 - p) * Math.min(1, p * 8);   // the clapper comes after the bell
     if (fresh(parts, 'bell', state)) parts.rang = parts.now;
     answer(parts, 0.5);
   } },
   { id: 'valve', part: 'tardis-valve', kind: 'wheel', label: 'Vortex fluid valve', seconds: 1.2, move: (p, parts, state) => {
     parts.valve.rotation.y = (state.count - 1 + ease(p)) * Math.PI;
+    // The fluid in the glass beside it goes to a new height, and rocks there.
+    const height = (n) => 0.3 + 0.6 * (0.5 + 0.5 * Math.sin(n * 2.1 - 1.2));
+    parts.fluid.scale.y = mixed(height(state.count - 1), height(state.count), ease(p)) + 0.05 * Math.sin(p * 22) * p * (1 - p) * 4;
     answer(parts, 0.6);
   } },
   { id: 'wheel', part: 'tardis-wheel', kind: 'wheel', label: 'Helmic regulator: the rotor\'s pace', seconds: 1.2, move: (p, parts, state) => {
-    parts.wheel.rotation.z = (state.count - 1 + ease(p)) * Math.PI;
+    parts.wheel.rotation.z = -(state.count - 1 + ease(p)) * Math.PI;
+    parts.pacer.rotation.y = -(state.count - 1 + ease(p) + 0.05 * Math.sin(p * 25) * (1 - p)) * (TAU / 3);
     parts.pace = state.count % PACE.length;
     answer(parts, 0.7);
   } },
   { id: 'crank', part: 'tardis-crank', kind: 'wheel', label: 'Crank', seconds: 1.0, move: (p, parts, state) => {
-    parts.crank.rotation.z = (state.count - 1 + ease(p)) * TAU;
+    const turned = (state.count - 1 + ease(p)) * TAU;
+    parts.crank.rotation.z = -turned;
+    parts.cogs[0].rotation.y = turned * 0.5;
+    parts.cogs[1].rotation.y = -turned * 0.75 + 0.1;
     answer(parts, 0.5);
   } },
   { id: 'mallet', part: 'tardis-mallet', kind: 'mallet', label: 'Mallet: give it a whack', seconds: 1.6, move: (p, parts, state) => {
@@ -2230,16 +1790,19 @@ export const controls = [
     answer(parts, p > 0.4 ? 0.9 : 0.3);
   } },
   { id: 'phone', part: 'tardis-phone', kind: 'phone', label: 'Telephone: who is calling', seconds: 1.6, move: (p, parts, state) => {
-    parts.lifted = swing(p);
+    parts.lifted = Math.min(1, 1.6 * swing(p));
+    parts.fingers.rotation.y = p < 0.35 ? -3.4 * ease(p / 0.35) : -3.4 * (1 - Math.min(1, (p - 0.35) / 0.5));   // drawn round to the stop, and back at its governor's pace
     if (fresh(parts, 'phone', state)) parts.called = parts.now;
     answer(parts, 0.4);
   } },
   { id: 'gyro', part: 'tardis-gyro', kind: 'dial', label: 'Gyroscope', seconds: 2, move: (p, parts) => {
     parts.twirl = 6 * swing(p);
+    parts.whirl = Math.max(parts.whirl, 26 * (1 - p * 0.3));
     answer(parts, 0.5);
   } },
   { id: 'dome', part: 'tardis-dome', kind: 'switch', label: 'Glass dome', seconds: 1.4, move: (p, parts) => {
     parts.lid.position.y = 0.03 + 0.05 * swing(p);
+    parts.lid.rotation.y = 0.5 * swing(p);
     parts.ember.color.setRGB(1, 0.75 + 0.25 * swing(p), 0.38 + 0.6 * swing(p));
     parts.domeGlow.material.opacity = 0.5 + 0.5 * swing(p);
     answer(parts, 0.6);
@@ -2275,9 +1838,29 @@ export const controls = [
   })),
 ];
 
+// Each working of a control sends a ring of light out through the glass from under it, as well as what it does itself.
+export const controls = WORKED.map((control) => ({
+  ...control,
+  move: (p, parts, state) => {
+    if (fresh(parts, `${control.id}:light`, state)) spread(parts, control.part);
+    control.move(p, parts, state);
+  },
+}));
+const from = new THREE.Vector3();
+function spread(parts, name) {
+  const part = parts.root.getObjectByName(name);
+  if (!part) return;
+  part.getWorldPosition(from);
+  parts.worked[parts.spread % 4] = { at: parts.now, spot: from.toArray() };
+  parts.spread += 1;
+}
+
 // The console's parts as last built, so a row of the monitor can say which session it holds.
 let current = null;
 
+///////////////
+// Every frame
+///////////////
 ///////////////
 // Every frame
 ///////////////
@@ -2328,7 +1911,14 @@ function vent(parts) {
 // control is worked, as hard as that control asks; at the pace the regulator sets. The levers at
 // the helm stand as the flight does; the monitor lists the sessions or shows the flight; the
 // panels glow; the lamps twinkle. Take-off and landing shake every loose part and throw sparks.
-export function idle(t, parts, drive = {}) {
+const COLUMN = new THREE.Color('#86EECC');
+const LAMP = new THREE.Color('#FFDDB8').multiplyScalar(0.5);
+const WALLS = new THREE.Color('#FFA850').multiplyScalar(1.0);
+const FLOOD = new THREE.Color('#0C8466').multiplyScalar(0.7);
+const GLOW = new THREE.Color('#4FE0AC').multiplyScalar(0.5);
+const BELL = new THREE.Color('#FF2A14').multiplyScalar(0.7);
+const bead = new THREE.Matrix4();
+export function idle(t, parts, drive = {}, all = {}) {
   current = parts;
   const dt = parts.last === null ? 0 : Math.min(0.1, Math.max(0, t - parts.last));
   parts.last = t;
@@ -2358,14 +1948,16 @@ export function idle(t, parts, drive = {}) {
 
   // Every loose part answers the shaking: the gyroscope tumbles, the bell and the spring swing, the
   // handset rattles in its cradle, the pump chatters, the monitor sways on its ring, levers tremble.
+  parts.whirl += (3 + 8 * flight - parts.whirl) * Math.min(1, dt * 0.5);
+  parts.flywheel.rotation.y += dt * parts.whirl;
   parts.gyro.rotation.set(Math.sin(t * 0.5) * 0.3 + shake * 2.2 * Math.sin(t * 3.1), t * 0.9 + parts.twirl, shake * 1.8 * Math.sin(t * 2.3 + 1));
   parts.bell.rotation.z = parts.ring + shake * 0.45 * Math.sin(t * 9.7);
   parts.bell.rotation.x = shake * 0.25 * Math.sin(t * 7.1 + 2);
   parts.spring.rotation.x = parts.whip[0] + shake * 0.5 * Math.sin(t * 15.3);
   parts.spring.rotation.z = parts.whip[1] + shake * 0.35 * Math.sin(t * 12.1 + 1);
-  parts.handset.position.y = 0.072 + 0.06 * parts.lifted + shake * Math.abs(Math.sin(t * 31)) * 0.012;
+  parts.handset.position.y = 0.072 + 0.075 * parts.lifted + shake * Math.abs(Math.sin(t * 31)) * 0.012;
   parts.handset.rotation.z = 0.5 * parts.lifted + shake * 0.08 * Math.sin(t * 37);
-  parts.plunger.position.y = parts.plunge - 0.04 * shake * Math.abs(Math.sin(t * 21));
+  parts.plunger.position.y = parts.plunge * 1.2 - 0.04 * shake * Math.abs(Math.sin(t * 21));
   parts.swivel.rotation.y = parts.monitor.at + 0.15 * shake * Math.sin(t * 2.7);
   Object.values(parts.levers).forEach((lever, i) => {
     lever.arm.rotation.x = lever.at + shake * 0.07 * Math.sin(t * 23 + i * 1.7);
@@ -2375,7 +1967,7 @@ export function idle(t, parts, drive = {}) {
   const away = FLYING.has(phase);
   parts.thrown += ((away ? 1 : 0) - parts.thrown) * Math.min(1, dt * 5);
   parts.braked += ((away ? 0 : 1) - parts.braked) * Math.min(1, dt * 4);
-  parts.flight.rotation.x = -0.55 + 1.5 * parts.thrown + 0.3 * parts.push + shake * 0.04 * Math.sin(t * 29);
+  parts.flight.rotation.x = -0.55 + 1.35 * parts.thrown + 0.3 * parts.push + shake * 0.04 * Math.sin(t * 29);
   parts.handle.rotation.x = -1.45 + 1.1 * parts.braked + 0.3 * parts.pull + shake * 0.04 * Math.sin(t * 27);
   parts.mallet.rotation.x = parts.hang + shake * 0.25 * Math.sin(t * 7.3);
   for (const { cable, axis, seed } of parts.slung) cable.quaternion.setFromAxisAngle(axis, 0.05 * Math.sin(t * 0.6 + seed) + shake * 0.16 * Math.sin(t * 4.3 + seed));
@@ -2424,6 +2016,8 @@ export function idle(t, parts, drive = {}) {
       busy ||= key.down > 0;
       key.cap.at = [key.x, key.y - 0.006 * key.down, key.z];
       key.cap.place();
+      key.face.at = [key.x, key.y + 0.0106 - 0.006 * key.down, key.z];
+      key.face.place();
     }
     if (!busy && t - parts.keyed > 1.4) parts.keyed = null;
   }
@@ -2432,9 +2026,7 @@ export function idle(t, parts, drive = {}) {
   for (const fit of Object.values(parts.fit)) {
     if (!fit.jump) continue;
     const p = Math.min(1, (t - fit.jump.at) / 1.2);
-    fit.reading = mixed(fit.jump.from, fit.jump.to, ease(p)) + Math.sin(p * Math.PI * 3) * (1 - p) * 0.4;
-    fit.pieces[0].turn = [0, fit.reading, 0];
-    fit.pieces[0].place();
+    read(fit, mixed(fit.jump.from, fit.jump.to, ease(p)) + Math.sin(p * Math.PI * 3) * (1 - p) * 0.4);
     if (p === 1) fit.jump = null;
   }
 
@@ -2442,12 +2034,41 @@ export function idle(t, parts, drive = {}) {
   // while the cloister bell rings; out at the mallet's knock and back.
   const knocked = t - parts.whacked;
   const back = knocked < 0 ? 1 : Math.min(1, Math.max(0, (knocked - 0.15) / 0.6));
-  const glowing = (0.55 + 0.05 * s + 0.75 * flight + 0.5 * touched) * (drive.cloister ? 0.45 : 1) * (LIGHTS[parts.level] ?? 1) ** 0.5;
-  parts.faces.forEach((face, k) => {
+  const shine = all?.room?.shine ?? LIGHTS[parts.level] ?? 1;
+  const wash = all?.room?.wash ?? Math.min(1, flight);
+  parts.alarm += ((drive.cloister ? 1 : 0) - parts.alarm) * Math.min(1, dt * 2);
+  const glowing = (0.78 + 0.05 * s + 0.75 * flight + 0.3 * touched) * (1 - 0.35 * parts.alarm) * shine ** 0.35;
+  let mean = 0;
+  parts.panes.forEach((pane, k) => {
     const ripple = Math.min(1, Math.max(0, back * 1.6 - k * 0.12));
-    face.emissiveIntensity = glowing * (knocked < 0.15 ? 0.1 : 0.1 + 0.9 * ripple);
-    face.emissive.setRGB(1, drive.cloister ? 0.55 : 1, drive.cloister ? 0.5 : 1);
+    const level = glowing * (knocked < 0.15 ? 0.1 : 0.1 + 0.9 * ripple);
+    pane.uniforms.level.value = level;
+    pane.uniforms.alarm.value = parts.alarm;
+    mean += level / 6;
   });
+  // What the metal and the glass are lit by: the column, the lamps under its housing, the walls, the panels.
+  const air = parts.air;
+  air.time.value = t;
+  parts.rotorTime.value = parts.beat * 1.4;
+  air.rotor.value.copy(COLUMN).multiplyScalar(0.95 + 0.14 * s + 1.15 * flight + 0.7 * touched);
+  air.lamps.value.copy(LAMP).multiplyScalar((knocked < 0.15 ? 0.15 : 0.25 + 0.75 * back) * Math.min(1.5, shine) * (1 - 0.86 * wash) * (1 - 0.4 * parts.alarm));
+  air.walls.value.copy(WALLS).multiplyScalar(Math.min(1.4, shine) * (1 - 0.35 * parts.alarm)).lerp(FLOOD, 0.92 * wash);
+  air.under.value.copy(GLOW).lerp(BELL, parts.alarm).multiplyScalar(mean);
+  const fog = all?.room?.fog;
+  if (fog) { air.fogColor.value.copy(fog.color); air.fogDensity.value = fog.density; }
+  parts.worked.forEach((each, i) => air.ripple.value[i].set(...each.spot, Math.max(0, t - each.at)));
+  // Bubbles going up past the hand, each at its own pace.
+  if (parts.bubbles) {
+    for (let i = 0; i < parts.bubbles.count; i += 1) {
+      const u = (t * (0.1 + 0.09 * hash(i * 3.3)) + hash(i * 7.1)) % 1;
+      const a = i * 2.4 + Math.sin(t * 1.3 + i) * 0.25;
+      const r = 0.03 + 0.055 * hash(i * 1.9);
+      const size = (0.0018 + 0.0036 * hash(i * 5.3)) * (0.7 + 0.5 * u);
+      bead.makeScale(size, size, size).setPosition(r * Math.sin(a), 0.058 + 0.283 * u, r * Math.cos(a));
+      parts.bubbles.setMatrixAt(i, bead);
+    }
+    parts.bubbles.instanceMatrix.needsUpdate = true;
+  }
 
   // The lamps on the panels: most steady, a few blinking, all of them quicker in flight. After the
   // mallet's knock they are out, and light again in a ripple round the console.
@@ -2456,7 +2077,8 @@ export function idle(t, parts, drive = {}) {
     parts.tick = tick;
     parts.twinkle.forEach((lamp, i) => {
       const out = knocked < 1.2 && i / parts.twinkle.length > (knocked - 0.2) / 0.9;
-      lamp.paint(out || (i * 7 + tick) % (away ? 3 : 6) === 0 ? '#3A3020' : lamp.color);
+      const dim = out || (i * 7 + tick) % (away ? 3 : 6) === 0;
+      lamp.paint(lamp.color, dim ? 0.12 : 0.95);
     });
   }
 
@@ -2472,7 +2094,7 @@ export function idle(t, parts, drive = {}) {
   const readyKey = Object.values(can).join();
   if (readyKey !== parts.readyKey) {
     parts.readyKey = readyKey;
-    for (const [id, item] of Object.entries(parts.ready)) item.paint(can[id] ? '#62FF96' : '#1E2A22');
+    for (const [id, item] of Object.entries(parts.ready)) item.paint('#62FF96', can[id] ? 1.1 : 0.05);
     parts.scannerLamp.color.set(can.scanner ? '#62FF96' : '#1E2A22');
     parts.monitorLamp.color.set(can.monitor ? '#62FF96' : '#1E2A22');
   }
