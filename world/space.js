@@ -205,13 +205,14 @@ export function buildSpace(scene, renderer, { sun, planetAt, from = new THREE.Ve
   place(clock());
   // Space with nothing of the hall in it, for a room that opens on it alone (outside.js 'space'): a
   // scene that lists these very objects, which stay the hangar's and are moved with it, and what
-  // hangs there: the giant, the way the orbit turns and the sun, whose vectors are kept as it goes.
+  // hangs there: the giant (`at` where it is, `highest` where it stands when it is highest), the axis
+  // it all wheels on and the sun, whose vectors are kept as they go.
   const open = new THREE.Scene();
   open.name = 'space';
   open.background = scene.background;
   open.backgroundRotation = scene.backgroundRotation;
   open.children = [stars, glow, neighbours.group, system, ...moons.map((moon) => moon.mesh)];
-  scene.userData.space = { scene: open, from: from.clone(), body: { at: planetAt.clone(), radius: R, tint: new THREE.Color('#8FB6EA') }, up: orbitNormal, suns: [{ dir: toSun, tint: new THREE.Color('#FFD9A8'), strength: 1 }] };
+  scene.userData.space = { scene: open, from: from.clone(), body: { at: system.position, highest: planetAt.clone(), radius: R, tint: new THREE.Color('#8FB6EA') }, up: orbitNormal, suns: [{ dir: toSun, tint: new THREE.Color('#FFD9A8'), strength: 1 }] };
   return {
     sunAt: frame.sunAt,                              // the sun's longitude among the stars, for the system chart
     year: YEAR,
