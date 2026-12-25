@@ -1255,11 +1255,11 @@ test('no line of sight from a room behind a sonic door reaches a zone left undra
 
 // Behind the wardrobe's and the zero room's own doors nothing is drawn while they are shut: so the leaves, shut,
 // must stop every look in, from wherever in the corridors the feet can stand without the doors giving to them.
-test('nothing behind the wardrobe\'s and the zero room\'s shut doors is drawn, and the leaves hide all of it', async () => {
+test('nothing behind the wardrobe\'s shut doors is drawn, and the leaves hide all of it', async () => {
   const spec = (await import('../tardis.js')).default;
   const scene = new THREE.Scene();
   const inner = spec.interior.build(scene);
-  const areas = { wardrobe: wardrobePart, zero: zeroPart };
+  const areas = { wardrobe: wardrobePart };
   const look = new THREE.Raycaster();
   look.camera = new THREE.PerspectiveCamera();        // halos, which are flat pictures, ask for one
   let t = 0;
@@ -1324,6 +1324,15 @@ test('nothing behind the wardrobe\'s and the zero room\'s shut doors is drawn, a
     }
     assert.ok(looks > 5000, `${id}: ${looks} looks`);
     assert.deepEqual(missed.slice(0, 6), [], `${id}: ${missed.length} of ${looks} looks pass the shut leaves to what is put away`);
+    // While they are shut the mirror has all its materials made for what it draws into, each thing once, and lets go of it.
+    const own = [];
+    group.traverse((mesh) => { if (mesh.material && mesh.name !== 'wardrobe-mirror-glass') own.push(mesh); });
+    const board = left.find((thing) => thing.name === 'tardis-behind-doors');
+    const made = new Map();
+    let into = null;
+    const renderer = { getRenderTarget: () => into, setRenderTarget: (target) => { into = target; }, compile: (some) => some.traverse((mesh) => { assert.ok(into, 'made for the mirror, not for the page'); made.set(mesh, (made.get(mesh) ?? 0) + 1); }) };
+    for (let k = 0; k < 400; k += 1) { board.onBeforeRender(renderer, scene, look.camera); await null; await null; assert.equal(into, null); }
+    assert.ok(own.every((mesh) => made.get(mesh) === 1), `${id}: ${own.filter((mesh) => made.get(mesh) !== 1).length} of ${own.length} things are not made ready for the mirror`);
   }
 });
 

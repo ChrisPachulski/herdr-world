@@ -8,13 +8,23 @@ import { THREE } from '../../../../storyboard/rig.js';
 // 'stays' are the leaves and the floor. Close behind the shut leaves stands a dark board, 'wide' by 'tall' on its
 // foot at 'at' (a matrix, its z into the room), so that the crack between them and round them shows dark and not
 // nothing. Call what is returned every tick with whether the room can be seen into; things that come to the room
-// later, as its models do when they have been read, are put away as they come.
-export function behindDoors(room, stays, at, wide, tall) {
+// later, as its models do when they have been read, are put away as they come. 'ahead', if there is one, is given the
+// renderer, the scene and the eye after each frame drawn with the doors shut, to ready what the room will need.
+export function behindDoors(room, stays, at, wide, tall, ahead = null) {
   const board = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall).translate(0, tall / 2, 0), new THREE.MeshBasicMaterial({ color: '#060403', side: THREE.DoubleSide }));
   board.name = 'tardis-behind-doors';
   board.matrixAutoUpdate = false;
   board.matrix.copy(at);
   board.visible = false;
+  if (ahead) {
+    let asked = false;
+    board.frustumCulled = false;                      // whichever way the eye is turned
+    board.onBeforeRender = (...drawn) => {
+      if (asked) return;
+      asked = true;
+      Promise.resolve().then(() => { asked = false; ahead(...drawn); });      // once the frame is done, not in the midst of it
+    };
+  }
   room.add(board);
   const away = new Set();
   const culled = [];                                  // of the one drawn this tick, its meshes drawn only when they are in view
