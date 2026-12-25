@@ -18,6 +18,7 @@ import { FRONDS, frondPicture, plantings } from './greenhouse-fronds.js';
 import { SHARP, SOFT } from './greenhouse-far.js';
 import { farSeat, pottingBench } from './greenhouse-bench.js';
 import { BANDED, bandedAt, clock, round } from './orbits.js';
+import { dressed, ringed } from './greenhouse-wall.js';
 
 const TAU = Math.PI * 2;
 const LOW = -5;                                       // the hall's floor
@@ -52,10 +53,10 @@ const hallWalk = (x, d) => {
   for (const [cx, cd, a, b] of STANDS) s = Math.max(s, CLEAR - box(x, d, cx, cd, a, b));
   return s;
 };
-const slantWalk = (x, d) => (x - d - CUT) / Math.SQRT2 + CLEAR;
+const slantWalk = (x, d) => (x - d - CUT) / Math.SQRT2 + CLEAR + 0.12;   // what is trained up the wall there stands out so far
 // The gallery's two inner corners, rounded about the railing's posts.
 const cornerWalk = (x, d, at, on, r) => Math.max(box(x, d, at + Math.sign(at) * 0.2, 2.01, 0.21, 0.22), r + CLEAR - Math.hypot(x - at, d - on));
-const galleryWalk = (x, d) => Math.min(Math.max(box(x, d, 0, 1.344, 3.5, 0.476), slantWalk(x, d)), box(x, d, -3.23, 2.6, 0.27, 0.94), cornerWalk(x, d, 2.41, 2.2, 0.02), cornerWalk(x, d, -2.55, 2.23, 0.05));
+const galleryWalk = (x, d) => Math.min(Math.max(Math.min(box(x, d, 0, 1.404, 3.5, 0.416), box(x, d, 0, 0.945, 0.41, 0.095)), slantWalk(x, d)), box(x, d, -3.23, 2.6, 0.27, 0.94), cornerWalk(x, d, 2.41, 2.2, 0.02), cornerWalk(x, d, -2.55, 2.23, 0.05));
 const stairWalk = (x, d) => Math.max(box(x, d, STAIR.x - 0.01, 4.675, 0.33, 2.975), slantWalk(x, d));
 const NEED = 0.43;
 // Moves a point of a leaf out of the walker's way, and says how far it had to go.
@@ -221,6 +222,13 @@ function flagPicture(size, height) {
             pen.beginPath();
             pen.ellipse(q(x0, x1), q(y0, y1), s * q(1, 2.4), s, q(0, 3), 0, TAU);
             pen.fill();
+          }
+          // Its grain, the mason's chisel all one way across it, and lichen in rounds.
+          if (size > 1024) {
+            for (let c = 0; c < 1500; c += 1) { const v = q(), s = q(1.2, 4.5); pen.fillStyle = height ? (v < 0.6 ? 'rgba(20,20,20,0.35)' : 'rgba(240,240,240,0.16)') : v < 0.55 ? 'rgba(30,24,16,0.24)' : 'rgba(232,218,190,0.17)'; pen.fillRect(q(x0, x1), q(y0, y1), s * q(1, 2), s); }
+            const way = q(0.4, 1.2);
+            for (let c = 0; c < 170; c += 1) { const [px, py, l] = [q(x0, x1), q(y0, y1), q(10, 34)]; pen.strokeStyle = height ? 'rgba(30,30,30,0.3)' : c % 2 ? 'rgba(34,26,18,0.15)' : 'rgba(236,222,194,0.12)'; pen.lineWidth = q(1, 2.6); pen.beginPath(); pen.moveTo(px, py); pen.lineTo(px + Math.cos(way) * l, py + Math.sin(way) * l); pen.stroke(); }
+            if (!height) for (let c = 0; c < 7; c += 1) { const [px, py, l] = [q(x0, x1), q(y0, y1), q(8, 34)]; pen.fillStyle = ['rgba(176,182,140,0.5)', 'rgba(150,122,52,0.45)', 'rgba(112,128,84,0.5)'][c % 3]; for (let b = 0; b < 26; b += 1) { const a = q(0, TAU), o = l * Math.sqrt(q()); pen.beginPath(); pen.arc(px + Math.cos(a) * o, py + Math.sin(a) * o, q(1.5, 5), 0, TAU); pen.fill(); } }
           }
           if (k % 2 === j % 2) {
             pen.strokeStyle = height ? 'rgba(40,40,40,0.8)' : 'rgba(40,36,20,0.75)';
@@ -1276,8 +1284,8 @@ export function build(ctx) {
   brick.bumpMap = tiling(brickPicture(512, true), 0.92);
   brick.bumpScale = 3;
   const flags = lit(soft('#C4CCCC', { rough: 0.8 }), { kind: 'flag' });
-  flags.map = tiling(flagPicture(1024, false), 3.1);
-  flags.bumpMap = tiling(flagPicture(plain ? 256 : 1024, true), 3.1);
+  flags.map = tiling(flagPicture(plain ? 1024 : 2048, false), 3.1);
+  flags.bumpMap = tiling(flagPicture(plain ? 256 : 2048, true), 3.1);
   flags.bumpScale = 3.5;
   const stone = lit(soft('#A89C84', { rough: 0.85 }), { kind: 'brick' });
   const tufa = lit(soft('#FFFFFF', { rough: 0.9, side: both }), { kind: 'rock' });
@@ -1671,7 +1679,7 @@ export function build(ctx) {
 
   // The great palm: eight metres of ringed trunk past the gallery's rail, its crown under the glass.
   const heart = [1.28, 3.3, -3.94];
-  stalk([[1.12, LOW + 0.1, -4.2], [1.1, LOW + 0.6, -4.18], [1.06, -2.4, -4.1], [1.2, 0, -4.02], [1.3, 2, -3.96], heart], 0.21, 0.125, [0.92, 0.86, 0.78], 10, 16, { cell: 'bark' });
+  const trunk = [[1.12, LOW + 0.1, -4.2], [1.1, LOW + 0.6, -4.18], [1.06, -2.4, -4.1], [1.2, 0, -4.02], [1.3, 2, -3.96], heart];
   put(tufa, boulder(33, 1, [0.74, 0.34, 0.74]), [1.12, LOW + 0.26, -4.2]);
   for (let q = 0; q < 19; q += 1) {
     const old_ = q > 14;
@@ -1687,7 +1695,7 @@ export function build(ctx) {
   }
   // A young palm by the stair, its crown at the height of the walker's eyes.
   const young = [2.0, 0.78, -3.5];
-  stalk([[1.96, LOW + 0.1, -3.75], [1.92, -2.4, -3.7], [1.97, -0.4, -3.58], young], 0.10, 0.07, [0.86, 0.80, 0.72], 8, 9, { cell: 'bark' });
+  const sapling = [[1.96, LOW + 0.1, -3.75], [1.92, -2.4, -3.7], [1.97, -0.4, -3.58], young];
   for (let q = 0; q < 13; q += 1) leaf({ at: young, yaw: q * 2.4 + 0.9, rise: r(0.5, 1.4), bend: r(1.2, 1.9), long: r(1.2, 1.65), wide: r(0.6, 0.75), segs: 6, cols: 3, cell: 'palm', tint: hue(1.05), fold: 0.42, curl: 0.45, roll: r(-0.3, 0.3), swerve: r(-0.25, 0.25), foot: 0.7, flip: q % 2 > 0, stir: 1.3 });
 
   // Tree ferns: seen from above, great wheels; from below, umbrellas with the light in them.
@@ -1792,16 +1800,16 @@ export function build(ctx) {
   }
   // Ivy over the brick about the door.
   const creep = (points, n, spread) => {
-    const curve = stalk(points, 0.012, 0.004, [0.45, 0.36, 0.24], 3, points.length * 3);
+    const curve = stalk(points, 0.0085, 0.003, [0.38, 0.3, 0.2], 4, points.length * 4);
     for (let q = 0; q < n; q += 1) {
       const p = curve.getPoint(q / n);
       const s = r(0.08, 0.15);
       leaf({ at: [p.x + r(-1, 1) * spread, p.y + r(-1, 1) * spread, -FRONT - r(0.015, 0.05)], yaw: Math.PI + r(-0.5, 0.5), rise: r(-1.35, -0.7), bend: 0.4, long: s, wide: s, segs: 1, cell: 'ivyleaf', tint: hue(1), fold: 0.25, foot: 0.85, stir: 0.3 });
     }
   };
-  creep([[-3.7, 0.0, -0.52], [-3.1, 1.1, -0.52], [-2.5, 2.0, -0.52], [-1.7, 2.6, -0.52], [-0.9, 2.75, -0.52], [0.1, 2.95, -0.52], [0.9, 3.3, -0.52]], 58, 0.24);
-  creep([[-2.9, 1.4, -0.52], [-2.7, 2.6, -0.52], [-2.0, 3.6, -0.52], [-0.9, 4.3, -0.52]], 34, 0.24);
-  creep([[2.72, 0.1, -0.52], [2.6, 1.3, -0.52], [2.3, 2.5, -0.52], [1.9, 3.5, -0.52], [1.2, 4.2, -0.52]], 44, 0.2);
+  creep([[-3.7, 0.0, -0.52], [-3.66, 0.7, -0.515], [-3.72, 1.3, -0.52], [-3.58, 1.95, -0.515], [-3.1, 2.3, -0.52], [-2.5, 2.38, -0.515], [-1.7, 2.6, -0.52], [-0.9, 2.75, -0.52], [0.1, 2.95, -0.52], [0.9, 3.3, -0.52]], 58, 0.24);
+  creep([[-3.0, 2.3, -0.52], [-2.62, 2.75, -0.515], [-2.7, 3.1, -0.52], [-2.0, 3.6, -0.52], [-0.9, 4.3, -0.52]], 34, 0.24);
+  creep([[2.66, 0.1, -0.52], [2.58, 0.5, -0.515], [2.64, 1.2, -0.52], [2.56, 1.75, -0.515], [2.36, 2.2, -0.52], [2.34, 2.6, -0.515], [1.9, 3.5, -0.52], [1.2, 4.2, -0.52]], 44, 0.2);
   for (const [x, y, wide, long] of [[-3.3, 3.2, 1.0, 1.2], [-2.2, 4.3, 1.1, 1.1], [2.2, 3.6, 1.0, 1.2], [1.5, 4.7, 1.1, 1.0], [-3.6, -0.2, 0.9, 1.6], [0.6, -0.25, 1.0, 1.2], [-1.4, -0.25, 1.1, 1.5], [2.1, -0.25, 1.0, 1.7]]) for (let q = 0; q < (plain ? 1 : 3); q += 1) near.trail([x + (q - 1) * wide * 0.34, y + nr(-0.1, 0.1), -FRONT - 0.02], long * nr(0.6, 1.0), { yaw: Math.PI, out: 0.05, spread: 0.3, size: nr(0.075, 0.1), step: 0.065, far: true, k: y > 0 ? 0.95 : 0.7 });
 
   // Creepers down the iron and the glass of the open height.
@@ -1924,6 +1932,11 @@ export function build(ctx) {
   beam([1.42, 2.62, -0.51], [0.07, 0.24, 0.02]);
   lantern(room, [4.56, LOW + 1.72, -10.5], 0.6);
   lantern(room, [-0.9, LOW + 2.62, -1.5], 1.95);
+
+  // The walls and the floors dressed, and the palms' own trunks (greenhouse-wall.js).
+  const { bark } = dressed({ room, put, lit, soft, tiling, growth, leafy, iron, brass, brick, stone, wood, earth, clays, plain });
+  put(bark, ringed(trunk, 0.17, 0.115, { rings: plain ? 34 : 74, sides: plain ? 9 : 16, seed: 5 }));
+  put(bark, ringed(sapling, 0.082, 0.062, { rings: plain ? 24 : 52, sides: plain ? 7 : 11, seed: 8 }));
 
   // The potting bench down the hall's right side, a dresser of things under glass (greenhouse-bench.js); its
   // top at "top", its head at "crown". What grows about it is the room's own.

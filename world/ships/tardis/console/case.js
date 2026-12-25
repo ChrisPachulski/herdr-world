@@ -307,27 +307,44 @@ export function saucers(f) {
   }
 }
 
-// The housing: from the glass's head up to the ceiling, stacked collars of crazed cream and ribbed bronze; under
-// it the ring the glass goes up into, and the six lamps on their brackets.
-export function housing(f, foot, crown) {
-  const y = (u) => mix(foot, crown, u);
-  const steps = [];
-  const cream = (r0, r1, a, b) => steps.push([r0 - 0.02, y(a), M.deep, 0.35], [r0 - 0.014, y(a) + 0.004, M.brass, 0.7], [r0, y(a) + 0.01, M.brass], [r0 + 0.004, y(a) + 0.018, M.cream, 0.8], [mix(r0, r1, 0.35) + 0.008, mix(y(a), y(b), 0.4), M.cream], [r1, y(b) - 0.016, M.cream], [r1 + 0.006, y(b) - 0.01, M.brass], [r1, y(b) - 0.003, M.brass, 0.7]);
-  const iron = (r, a, b) => { const n = 5; for (let k = 0; k < n; k += 1) steps.push([r - 0.016, y(mix(a, b, k / n)) + 0.002, M.deep, 0.35], [r, y(mix(a, b, (k + 0.3) / n)), M.edge, 0.8], [r, y(mix(a, b, (k + 0.7) / n)), M.bronze, 0.8]); };
-  cream(0.336, 0.352, 0, 0.23);
-  iron(0.4, 0.24, 0.42);
-  cream(0.52, 0.56, 0.43, 0.7);
-  cream(0.72, 0.752, 0.71, 0.985);
-  steps.unshift([0.262, y(0) + 0.03, M.deep, 0.4], [0.266, y(0) - 0.012, M.brass], [0.274, y(0) - 0.018, M.gilt], [0.3, y(0) - 0.016, M.bronze]);
-  f.turned(steps, M.bronze, 60, { soft: 0.4 });
-  // A lit grille round the glass's head, bolts under each collar's edge.
-  f.at(0, y(0) + 0.0015, 0, [Math.PI, 0, 0], 1, () => { for (let i = 0; i < 36; i += 1) f.at(0, 0, 0, [0, (i / 36) * TAU, 0], 1, () => f.at(0, 0, 0.314, null, 1, () => f.plate(rect(0.018, 0.026, 0.006), 0, 0.003, lit('#7CFFD6', 0.8), { bevel: 0.001 }))); });
-  for (const [r, h, n] of [[0.44, 0.436, 24], [0.64, 0.716, 30]]) f.at(0, y(h) + 0.004, 0, [Math.PI, 0, 0], 1, () => { for (let i = 0; i < n; i += 1) { const a = ((i + 0.5) / n) * TAU; f.nut(r * Math.sin(a), r * Math.cos(a), 0, 0.011, M.bronze); } });
-  // The annular undersides of the wider collars, cream, ribbed by short fins.
-  for (const [r0, r1, h] of [[0.4, 0.505, 0.43], [0.56, 0.705, 0.71]]) {
-    f.at(0, y(h) + 0.006, 0, [Math.PI, 0, 0], 1, () => f.turned([[r1, 0, M.cream, 0.75], [r0, 0, M.cream, 0.5]], M.cream, 60));
-    f.at(0, y(h) + 0.006, 0, [Math.PI, 0, 0], 1, () => { for (let i = 0; i < 48; i += 1) f.at(0, 0, 0, [0, ((i + 0.5) / 48) * TAU, 0], 1, () => f.at(0, 0, mix(r0, r1, 0.5), null, 1, () => f.plate(rect(0.007, (r1 - r0) * 0.7, 0.002, 1), 0, 0.012, M.bronze, { bevel: 0.0015, edge: M.edge }))); });
+// Where its little lamps are: which trumpet, how far along it, how many, how large. light.js lights the metal by them (RINGS).
+const BULBS = [[2, 0.5, 24, 0.0095], [0, 0.55, 12, 0.0075]];
+// The housing: from the glass's head up to the canopy's collar, turned in worn bronze and steel. Each band
+// flares out to the next in a ribbed trumpet, so that from below it is all lips and hollows; its flange closes
+// on the canopy. Under it the lit grille round the glass's head, and the six lamps on their brackets.
+export function housing(f, foot, crown, sides = 72) {
+  const high = (crown - foot) / 0.75;
+  const y = (h) => foot + h * high;
+  // A trumpet from (r0, h0) up and out to (r1, h1): the metal's worn pale toward its lip.
+  const FLARE = 7;
+  const flare = (r0, h0, r1, h1, u) => [r0 + (r1 - r0) * (1 - Math.cos((u * Math.PI) / 2)), y(h0 + (h1 - h0) * Math.sin((u * Math.PI) / 2))];
+  const trumpet = (r0, h0, r1, h1, metal) => Array.from({ length: FLARE + 1 }, (_, i) => [...flare(r0, h0, r1, h1, i / FLARE), metal, 0.72 + 0.28 * (i / FLARE)]);
+  const bead = (r, h, b, metal) => Array.from({ length: 7 }, (_, i) => { const a = -1.35 + (2.7 * i) / 6; return [r + b * Math.cos(a), y(h) + b * Math.sin(a), metal]; });
+  const FLARES = [[0.338, 0.095, 0.45, 0.155], [0.448, 0.272, 0.625, 0.365], [0.622, 0.476, 0.8, 0.57], [0.797, 0.66, 0.915, 0.705]];
+  f.turned([
+    [0.262, y(0.03), M.deep, 0.4], [0.266, y(-0.012), M.brass], [0.274, y(-0.018), M.gilt], [0.3, y(-0.016), M.bronze], [0.302, y(0), M.deep, 0.5], [0.331, y(0), M.deep, 0.5],
+    ...bead(0.334, 0, 0.012, M.brass),
+    [0.33, y(0.014), M.deep, 0.5], [0.338, y(0.018), M.steel], [0.338, y(0.05), M.steel], [0.331, y(0.053), M.deep, 0.5], [0.331, y(0.06), M.deep, 0.5], [0.338, y(0.063), M.steel], [0.338, y(0.092), M.steel],
+    ...trumpet(...FLARES[0], M.bronze), ...bead(0.452, 0.168, 0.013, M.edge),
+    [0.44, y(0.183), M.deep, 0.5], [0.44, y(0.264), M.steel, 0.7], [0.45, y(0.268), M.edge],
+    ...trumpet(...FLARES[1], M.steel), ...bead(0.628, 0.38, 0.015, M.brass),
+    [0.612, y(0.397), M.deep, 0.5], [0.62, y(0.402), M.edge], [0.62, y(0.47), M.bronze], [0.614, y(0.474), M.deep, 0.6],
+    ...trumpet(...FLARES[2], M.bronze), ...bead(0.803, 0.585, 0.015, M.edge),
+    [0.787, y(0.602), M.deep, 0.5], [0.787, y(0.652), M.steel, 0.7], [0.798, y(0.656), M.edge],
+    ...trumpet(...FLARES[3], M.steel), [0.928, y(0.707), M.edge], [0.936, y(0.714), M.brass], [0.936, y(0.737), M.bronze], [0.92, y(0.745), M.deep, 0.4],
+  ], M.bronze, sides, { soft: 0.5, girth: 0.62 });   // one width all the way up, or the wear on it is cut at every step
+  // Ribs down the hollow of each trumpet, thinning toward the lip; half round flutes about the steel bands; rivets on the bronze.
+  [[18, 0.0062, M.edge], [24, 0.0074, M.bronze], [30, 0.0074, M.edge], [36, 0.0058, M.bronze]].forEach(([n, r, metal], j) => {
+    for (let i = 0; i < n; i += 1) { const a = ((i + 0.5) / n) * TAU; f.pipe([0.02, 0.3, 0.55, 0.78, 0.97].map((u) => { const [q, h] = flare(...FLARES[j], u); return polar(a, q, h - 0.0015); }), (u) => r * (1 - 0.45 * u), metal, { sides: 5, segs: 6, ends: false }); }
+  });
+  for (const [r, h0, h1, n, b] of [[0.441, 0.19, 0.258, 48, 0.0072], [0.788, 0.61, 0.647, 78, 0.0072]]) for (let i = 0; i < n; i += 1) { const a = ((i + 0.5) / n) * TAU; f.pipe([polar(a, r, y(h0)), polar(a, r, y(h1))], b, i % 11 === 6 ? M.dull : M.steel, { sides: 6, ends: false }); }
+  for (let i = 0; i < 36; i += 1) { const a = ((i + 0.5) / 36) * TAU; f.at(...polar(a, 0.62, y(0.436)), [0, a, 0], 1, () => f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => f.ball(0.0088, i % 13 === 5 ? M.dull : M.edge, 9, { low: 0, tall: 0.65 }))); }
+  // Little lamps in brass cups, a ring in the mouth of the third trumpet and one in the first, that light the metal round them.
+  for (const [j, u, n, r] of BULBS) for (let i = 0; i < n; i += 1) {
+    const [q, h] = flare(...FLARES[j], u);
+    f.at(...polar((i / n) * TAU, q, h), [Math.PI, 0, 0], 1, () => { f.turned([[r * 1.9, -0.006, M.dull, 0.5], [r * 1.9, 0.002, M.edge], [r * 1.5, 0.006, M.brass], [r * 1.15, 0.0065, M.gilt]], M.brass, 14); f.at(0, 0.005, 0, null, 1, () => f.ball(r, lit('#FFE2B0', 1.9), 12, { low: -0.3 })); });
   }
+  f.at(0, y(0) + 0.0015, 0, [Math.PI, 0, 0], 1, () => { for (let i = 0; i < 36; i += 1) f.at(0, 0, 0, [0, (i / 36) * TAU, 0], 1, () => f.at(0, 0, 0.3155, null, 1, () => f.plate(rect(0.018, 0.022, 0.006), 0, 0.003, lit('#7CFFD6', 0.8), { bevel: 0.001 }))); });
   for (let k = 0; k < 6; k += 1) {
     const a = k * SECTION;
     f.at(...polar(a, LAMPS.r, LAMPS.y), [0, a, 0], 1, () => {

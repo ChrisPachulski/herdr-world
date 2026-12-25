@@ -232,6 +232,15 @@ vec3 gLit(vec3 p, vec3 n, vec3 e, vec3 body, vec3 sheen, float rough, float shut
   got += lamp * ((body + soft1 * sheen) * max((dot(n, way) + 0.25) / 1.25, 0.0) + sheen * pow(max(dot(n, normalize(way + e)), 0.0), power) * strong * step(0.0, dot(n, way)));
   // From the lines of light along the walk, low and to its middle.
   got += body * G_LINE * 0.22 * exp(-max(p.y, 0.0) * 1.6) * (0.55 - 0.45 * n.y);
+  // And in the gallery from the nearer of them, and from the thread under the rail on that side, close to.
+  float hall = smoothstep(-17.7, -16.8, p.z) * smoothstep(-0.9, -2.1, p.z);
+  if (hall > 0.0) {
+    float side = p.x < 0.0 ? -1.0 : 1.0, beat = 0.8 + 0.2 * gBeat(p.xz);
+    vec3 low = vec3(side * ${n1(PATH.half)}, 0.0, p.z) - p, rail = vec3(side * 2.38, 0.985, p.z) - p;
+    float l2 = dot(low, low) + 0.004, r2 = dot(rail, rail) + 0.002;
+    vec3 stuff = body + 0.42 * sheen;
+    got += hall * beat * G_LINE * stuff * (0.62 / (0.35 + 3.2 * l2) * max((dot(n, low) / sqrt(l2) + 0.3) / 1.3, 0.0) + 0.16 / (0.10 + 9.0 * r2) * max((dot(n, rail) / sqrt(r2) + 0.3) / 1.3, 0.0));
+  }
   got += (body + 0.5 * sheen) * gFire(p) * 1.6 * max(dot(n, way), 0.0);
   got += sheen * G_WARM * heart * soft1 * 0.10;
   float graze = pow(1.0 - max(dot(n, e), 0.0), 5.0);
@@ -315,7 +324,8 @@ ${wear}
     },
     // Nothing of a room on this ship is made ready before it is first looked at, and all this at
     // once would hold the page up. So from the first time anything near its door is drawn its programs are
-    // made off the page's thread, then its parts first drawn, one a frame. Until those "holding" is
+    // made off the page's thread, then its parts first drawn, four a frame, so that the whole of it stands
+    // within half a second, before anyone near has the door open. Until those "holding" is
     // true, and the room is not to be shown.
     ready(room) {
       const state = { holding: false };
@@ -336,7 +346,7 @@ ${wear}
               () => renderer.initTexture(shared.grain.value),
               ...[...new Set(all.map((o) => o.material))].map((one) => () => renderer.properties.get(one).currentProgram?.getUniforms()),
               () => { for (const o of all) o.visible = false; state.holding = false; },
-              ...all.map((o) => () => { o.visible = true; }),
+              ...Array.from({ length: Math.ceil(all.length / 4) }, (_, k) => () => { for (const o of all.slice(k * 4, k * 4 + 4)) o.visible = true; }),
             ];
           };
           renderer.compileAsync(room, camera, scene).then(go, go);

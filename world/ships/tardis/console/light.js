@@ -64,10 +64,23 @@ vec3 around(vec3 p, vec3 r, float blur) {
   vec2 q = fract(g) - 0.5;
   float s = 0.19 + blur * 1.3;
   float on = number(floor(g)) > 0.22 ? 1.0 : 0.12;
-  got += walls * vec3(1.6, 1.4, 1.1) * on * exp(-dot(q, q) / (s * s)) * (0.036 / (0.012 + s * s)) * 0.62 * smoothstep(-1.2, -0.4, h.y);
+  got += walls * vec3(1.6, 1.4, 1.1) * on * exp(-dot(q, q) / (s * s)) * smoothstep(0.5, 0.3, abs(q.x)) * smoothstep(0.5, 0.3, abs(q.y)) * (0.036 / (0.012 + s * s)) * 0.62 * smoothstep(-1.2, -0.4, h.y);
   #endif
   // The dark deck below, with a little of the glass's green on it.
   got = mix(got, under * 0.05 + walls * 0.02, smoothstep(0.0, -0.4 - blur, r.y) * 0.9);
+  // From high up, the console itself: its lit glass and its cream collar round that.
+  if (p.y > 2.2 && r.y < -0.05) {
+    vec3 c = p + r * ((p.y - 1.05) / -r.y);
+    float d = length(c.xz), s_ = 0.06 + blur * 0.9;
+    got = mix(got, under * 0.5, smoothstep(0.88 + s_, 0.88 - s_, d) * 0.9);
+    got += vec3(0.8, 0.66, 0.44) * lamps * 0.8 * smoothstep(0.86 - s_, 0.96, d) * smoothstep(1.16 + s_, 1.06, d);
+  }
+  // The canopy overhead: cream leaves lit from behind, and the housing dark in the middle of it.
+  if (p.y < 4.3 && r.y > 0.05) {
+    vec3 c = p + r * ((4.36 - p.y) / r.y);
+    float d = length(c.xz), s_ = 0.08 + blur * 0.9;
+    got = mix(got, vec3(0.8, 0.6, 0.34) * (lamps * 0.42 + walls * 0.16), smoothstep(2.3 + s_, 2.3 - s_, d) * smoothstep(0.86 - s_, 0.95 + s_, d) * 0.85);
+  }
   // The column.
   if (b < 0.0) {
     float n = -b / a;
@@ -198,7 +211,7 @@ void main() {
     for (int i = -1; i <= 1; i++) {
       float b = a + float(i) * 1.0471976;
       vec3 L = lampAt(b) - vAt;
-      got += lamps * pow(max(dot(N, normalize(normalize(L) + V)), 0.0), 3600.0) * (i == 0 ? 6.0 : 2.0) * step(out_, 1.3);
+      got += lamps * pow(max(dot(N, normalize(normalize(L) + V)), 0.0), 9000.0) * (i == 0 ? 1.5 : 0.4) * step(out_, 1.3);
     }
     vec3 tone = vInk.rgb * vTint;
     got += tone * (0.02 + 0.3 * pow(rim, 3.0)) * (lamps * 0.35 + rotor * 0.3 + under * glowing + 0.04) + tone * pow(rim, 2.5) * vTrait.w;
@@ -345,15 +358,31 @@ void main() {
     for (int i = -1; i <= 1; i++) {
       float a = a0 + float(i) * 1.0471976;
       vec3 at = lampAt(a), L = normalize(at - vAt);
-      float c = cone(vAt, at, a) + 0.05;
+      // On the housing over it a lamp's own bulb falls, close by.
+      vec3 near_ = at + vec3(0.0, 0.06, 0.0) - vAt;
+      float c = cone(vAt, at, a) + 0.05 + smoothstep(3.42, 3.55, vAt.y) * 0.13 / (0.05 + dot(near_, near_));
       float on = max(dot(N, L), 0.0) * smoothstep(-0.05, 0.15, dot(G, L));
       float glint = pow(max(dot(N, normalize(L + V)), 0.0), power) * hard * step(0.001, on);
       got += lamps * c * (body * on * 1.05 + shine * glint) * mix(open, 1.0, 0.35);
     }
+    // High up, the canopy's little lamps from beyond, and what the lit console sends back up.
+    float aloft = smoothstep(1.7, 3.4, vAt.y);
+    if (vAt.y > 3.4) {
+      // The housing's own two rings of little lamps, and the rotor's green on whatever looks down at it.
+      vec2 at = vec2(out_, vAt.y);
+      vec2 one = vec2(0.674, 4.080) - at, two = vec2(0.377, 3.679) - at;
+      vec2 leant2 = vec2(dot(N.xz, off), N.y);
+      float lit_ = 0.011 / (0.006 + dot(one, one)) * (0.35 + 0.65 * max(dot(leant2, normalize(one)), 0.0)) + 0.006 / (0.006 + dot(two, two)) * (0.35 + 0.65 * max(dot(leant2, normalize(two)), 0.0));
+      got += lamps * lit_ * (body + shine * 0.5) * (0.4 + 0.6 * open);
+      got += rotor * (body + shine * 0.35) * max(-N.y, 0.0) * 0.34 * exp(-max(out_ - 0.33, 0.0) * 5.5);
+    }
+    if (aloft > 0.0) got += body * aloft * (lamps * (0.12 + 0.34 * (0.5 + 0.5 * dot(N.xz, off)) + 0.3 * max(-N.y, 0.0)) + walls * 0.12 + under * 0.1 * max(-N.y, 0.0)) * open;
     // Up through the glass, on whatever hangs over it.
     vec3 U = facing(vAt);
     float up = dot(N, U);
-    got += under * glowing * (0.75 - 0.75 * up) * (body * 1.2 + shine * 0.7) * (1.0 + 2.5 * pulse);
+    // (Metal takes less of its hue than paint does, or brass would be lime.)
+    vec3 pale = mix(under, vec3(dot(under, vec3(0.3, 0.45, 0.25))) * vec3(1.06, 1.0, 0.86), 0.62 * metal);
+    got += pale * glowing * (0.75 - 0.75 * up) * (body * 1.2 + shine * 0.28) * (1.0 + 2.5 * pulse);
     // What it mirrors.
     vec3 R = reflect(-V, N);
     float skim = pow(1.0 - max(dot(N, V), 0.0), 5.0), blur = (1.0 - gloss) * 0.55;
@@ -364,7 +393,7 @@ void main() {
       vec3 h = vAt + R * (max(high, 0.0) / max(dn, 0.05));
       float at = length(h.xz), soft2 = 0.03 + blur * 0.4;
       float pat = mist(h.xz * 19.0) * 0.65 + mist(h.xz * 47.0) * 0.35;
-      vec3 there = mix(under * (0.05 + 1.1 * mix(pow(pat, 3.0), 0.12, clamp(blur * 2.0, 0.0, 1.0))), vec3(0.8, 0.68, 0.48) * (lamps * 0.8 + walls * 0.1), max(smoothstep(0.95 - soft2, 0.95 + soft2, at), smoothstep(0.47 + soft2, 0.47 - soft2, at)) * 0.75);
+      vec3 there = mix(pale * (0.05 + 0.7 * mix(pow(pat, 3.0), 0.12, clamp(blur * 2.0, 0.0, 1.0))), vec3(0.8, 0.68, 0.48) * (lamps * 0.8 + walls * 0.1), max(smoothstep(0.95 - soft2, 0.95 + soft2, at), smoothstep(0.47 + soft2, 0.47 - soft2, at)) * 0.75);
       seen = mix(seen, there * exp(-max(high, 0.0) * 1.6), smoothstep(0.0, 0.2, dn));
     } }
     got += seen * sheen * mix(open, 1.0, 0.15) * (0.3 + 1.7 * gloss);
