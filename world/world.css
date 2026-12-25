@@ -777,3 +777,17 @@ body[data-founder] > :not(#view, #founder) { visibility: hidden; }
 .graphics-line > span { grid-area: 1 / 1; }
 .graphics-room { visibility: hidden; }
 .graphics-said { contain: inline-size; }
+
+/* The galaxy map (galaxy.js): the whole screen is the sky; what it says of a world stands bottom left. */
+#galaxy { position: fixed; inset: 0; z-index: 13; background: #02040a; animation: systems-in 200ms var(--ease); }
+#galaxy[hidden], #galaxy [hidden] { display: none; }
+#galaxy-sky { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#galaxy > header { position: absolute; top: 16px; left: 32px; display: grid; gap: 6px; justify-items: start; padding: 16px 20px 18px; background: var(--plate); border: 1px solid var(--rule); border-radius: 4px; }
+#galaxy h2 { font: 700 2.6rem/1 var(--face); letter-spacing: 0.04em; text-transform: uppercase; }
+#galaxy-line { font: 500 1.2rem/1.2 var(--face); letter-spacing: 0.06em; text-transform: uppercase; color: var(--sub); font-variant-numeric: tabular-nums; }
+#galaxy-search { width: 19rem; margin-top: 6px; padding: 10px 12px; font: 1rem/1.3 var(--read); color: var(--ink); background: var(--plate); border: 1px solid var(--rule); border-radius: 4px; }
+#galaxy-card { position: absolute; left: 32px; bottom: 32px; width: min(25rem, calc(100vw - 64px)); display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 4px 20px; align-items: center; padding: 18px 20px; background: var(--plate); border: 1px solid var(--rule); border-radius: 4px; }
+#galaxy-card canvas { grid-row: 1 / 4; width: 112px; height: 112px; }
+#galaxy-card h3 { margin: 0; font: 700 1.9rem/1 var(--face); letter-spacing: 0.04em; text-transform: uppercase; overflow-wrap: anywhere; }
+#galaxy-card p { font: 0.98rem/1.35 var(--read); color: var(--sub); }
+#galaxy-card button { justify-self: start; margin-top: 6px; }

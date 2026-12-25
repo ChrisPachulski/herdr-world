@@ -131,6 +131,8 @@ export function createHangar(hud, canvas) {
     away: () => voyage.busy(),
     here: () => voyage.here(),
     screen: () => voyage.screen(),
+    flyTo: (world, key) => voyage.flyTo(world, key),
+    travelling: () => voyage.travelling(),
     pilots: () => pilots,
   };
   hud.attach({ ...controller, targets: createTargets(controller) });
