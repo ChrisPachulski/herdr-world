@@ -3,9 +3,10 @@
 // her eyes, her hands come down, and her hands out. She is only ever found standing still.
 import { THREE } from './kit.js';
 import { read } from '../../../hullglb.js';
-import { restand, stance } from './art-stance.js';
+import { lunge, restand, stance, touched } from './art-stance.js';
 
 const NEAR = 7;                                       // within this many metres every feather is drawn
+const DARK = 0.22;                                    // seconds after the lamps begin to fail until they are at their lowest
 
 ///////////////
 // The carving, read
@@ -60,6 +61,14 @@ export function weeper({ room, at, stone, later, night, plain, falter = () => {}
   const shade = {};
   const her = stance();
   let [pose, level, whole] = ['weeping', 'far', false];
+  let dark = 0;                                       // how long until the lamps are out, once a sonic has put them out
+  let last = 0;
+  group.userData.moved = 0;                           // how often she has been found otherwise than she was
+  // Touched or worked with a sonic (eggs/gallery-angel.js, which makes the sound).
+  group.userData.touch = (how) => {
+    if (!whole) return;
+    if (how === 'sonic') { if (!dark) { dark = DARK; falter(); } } else touched(her);
+  };
   const show = () => { for (const each of drawn) each.mesh.visible = each.level === level && (each.pose === null || each.pose === pose); };
   const cast = () => night.cast([shade.all, shade[pose]]);
   read(new URL('./angel.bin', import.meta.url)).then((bytes) => {
@@ -88,11 +97,15 @@ export function weeper({ room, at, stone, later, night, plain, falter = () => {}
     const far = Math.hypot(dx, dz);
     const want = plain || !whole || far > NEAR + (level === 'near' ? 0.6 : 0) ? 'far' : 'near';
     if (want !== level) { level = want; show(); }
-    const now = restand(her, t, fresh, dx, dz, whole);
+    const out = dark > 0 && (dark -= Math.min(0.1, Math.max(0, t - last))) <= 0;
+    last = t;
+    if (out) dark = 0;
+    const now = restand(her, t, fresh, dx, dz, whole && !dark) ?? (out ? lunge(her, dx, dz) : null);
     fresh = false;
     if (!now) return;
+    group.userData.moved += 1;
     group.rotation.y = now.way;
-    if (now.pose !== pose) { pose = now.pose; if (pose !== 'weeping') falter(); }
+    if (now.pose !== pose) { pose = now.pose; if (pose !== 'weeping' && !out) falter(); }
     show();
     cast();
   };
