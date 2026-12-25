@@ -181,8 +181,9 @@ export function shadows(parent) {
     blot.polygonOffsetUnits = -1;
   }
   const pile = heap(parent);
+  const mine = blot.clone();                           // the room's own: the laundry's steam is worked into its materials
   return {
-    put: (x, z, w, d, turn = 0) => pile.put(blot, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), [x, FLOOR_UP + 0.004, z], [0, turn, 0]),
+    put: (x, z, w, d, turn = 0) => pile.put(mine, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), [x, FLOOR_UP + 0.004, z], [0, turn, 0]),
     done: () => pile.done(),
   };
 }
