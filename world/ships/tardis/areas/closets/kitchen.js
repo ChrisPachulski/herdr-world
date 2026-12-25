@@ -7,7 +7,7 @@ import { metal } from '../../worn.js';
 import { TAU, disc, roundel } from '../../kit.js';
 import { MAKES, NOISE, shoes, tallOf } from './kitchen-boots.js';
 import { furnish, turned } from './kitchen-things.js';
-import { framing, glazing } from './kitchen-window.js';
+import { framing, glazing, oaken, rubble } from './kitchen-window.js';
 
 const W0 = -8, W1 = 2, D0 = 3, D1 = 14, RIDGE = -3;    // the hall: from W0 to W1 across, D0 to D1 in from the door
 const EAVES = 5.5, SLOPE = 0.58;
@@ -170,54 +170,6 @@ function lamps(ctx, own) {
 // Pictures
 ///////////////
 
-// Plain old oak, its grain up the picture: knots, shakes, the long scallops an adze leaves.
-const oakPicture = () => canvasTex(1024, 1024, (pen, w, h) => {
-  pen.fillStyle = '#C6B498';
-  pen.fillRect(0, 0, w, h);
-  const knots = Array.from({ length: 2 }, (_, k) => [scatter(k * 7.1) * w, scatter(k * 3.3 + 2) * h, 6 + 6 * scatter(k * 5)]);
-  const bend = (x, y) => knots.reduce((sum, [kx, ky, r]) => sum + Math.sign(x - kx || 1) * r * 2.2 * Math.exp(-(((x - kx) / (r * 3)) ** 2) - ((y - ky) / (r * 5)) ** 2), 0);
-  for (let k = 0; k < 520; k += 1) {
-    const x = scatter(k * 2.7) * w, y0 = scatter(k * 4.3 + 2) * h, l = 160 + scatter(k * 6.1) * 700;
-    pen.strokeStyle = k % 4 === 0 ? rgb(255, 232, 192, 0.12 + 0.12 * scatter(k)) : rgb(58, 40, 24, 0.05 + 0.24 * scatter(k * 9.7) ** 2);
-    pen.lineWidth = 0.8 + scatter(k * 3.1) ** 3 * 4;
-    for (const dy of [0, -h]) {
-      pen.beginPath();
-      for (let y = y0; y < y0 + l; y += 22) pen.lineTo(x + bend(x, y % h) + 3 * Math.sin(y * 0.006 + k), y + dy);
-      pen.stroke();
-    }
-  }
-  for (const [x, y, r] of knots) for (let n = 5; n > 0; n -= 1) { pen.fillStyle = n % 2 ? rgb(70, 38, 16, 0.4) : rgb(120, 78, 42, 0.45); pen.beginPath(); pen.ellipse(x, y, r * n * 0.2, r * n * 0.3, 0, 0, TAU); pen.fill(); }
-  for (let k = 0; k < 15; k += 1) {                                                            // shakes: dark, with a lit lip
-    const x = scatter(k * 11.3) * w, y = scatter(k * 5.9) * h, l = 40 + 260 * scatter(k * 7.7) ** 2;
-    for (const [dx, ink, wide] of [[0, rgb(24, 14, 6, 0.6), 1.2 + 1.4 * scatter(k)], [2.4, rgb(255, 236, 200, 0.22), 1.2]]) { pen.strokeStyle = ink; pen.lineWidth = wide; pen.beginPath(); pen.moveTo(x + dx, y); pen.quadraticCurveTo(x + dx + 5 * Math.sin(k), y + l / 2, x + dx + 2 * Math.cos(k), y + l); pen.stroke(); }
-  }
-  for (let k = 0; k < 60; k += 1) {
-    const x = scatter(k * 3.9 + 5) * w, y = scatter(k * 8.3) * h, r = 40 + 70 * scatter(k);
-    const g = pen.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, k % 2 ? rgb(255, 236, 204, 0.13) : rgb(40, 22, 8, 0.17));
-    g.addColorStop(1, rgb(80, 50, 20, 0));
-    pen.fillStyle = g;
-    pen.fillRect(x - r, y - r, 2 * r, 2 * r);
-  }
-});
-// The same laid as boards, five across, their joints and their nails.
-const boardsPicture = (oak) => canvasTex(640, 640, (pen, w, h) => {
-  for (let k = 0; k < 5; k += 1) {
-    const s = w / 5, dy = scatter(k * 3.1) * 380;
-    pen.drawImage(oak.image, 60 + k * 190, dy, 150, 640, k * s, 0, s, h);
-    pen.fillStyle = k % 2 ? rgb(30, 16, 6, 0.16 * scatter(k * 7) + 0.05) : rgb(255, 232, 200, 0.1);
-    pen.fillRect(k * s, 0, s, h);
-    pen.fillStyle = rgb(8, 4, 2, 0.92);
-    pen.fillRect(k * s - 1.5, 0, 4, h);
-    pen.fillStyle = rgb(255, 236, 206, 0.2);
-    pen.fillRect(k * s + 3, 0, 1.6, h);
-    const end = (0.2 + 0.6 * scatter(k * 5.7)) * h;
-    pen.fillStyle = rgb(8, 4, 2, 0.85);
-    pen.fillRect(k * s, end, s, 2.6);
-    for (const y of [end - 12, end + 14, (end + h * 0.5) % h]) for (const x of [0.2, 0.8]) { pen.fillStyle = '#17110C'; disc(pen, (k + x) * s, y, 2.6); }
-  }
-});
-
 // Stone flags, no two of a size, worn hollow; the second picture beside it is their height (red) and
 // how rough they are (green): wet lies in the hollows and shines.
 function flagsPictures() {
@@ -312,41 +264,6 @@ function flagsPictures() {
   return { colour, how };
 }
 
-// Rubble under old limewash: rounded stones, their joints sunk, soot and damp over them.
-const stonePicture = () => canvasTex(768, 768, (pen, S) => {
-  pen.fillStyle = '#8E826E';
-  pen.fillRect(0, 0, S, S);
-  let y = 0, r = 0;
-  while (y < S - 1) {
-    let h = 34 + 44 * scatter(r * 7.3);
-    if (S - y - h < 34) h = S - y;
-    let x = -scatter(r * 3) * 90, k = 0;
-    const first = x;
-    while (x < first + S - 2) {
-      let w = h * (0.7 + 1.7 * scatter(r * 17 + k * 5));
-      if (first + S - (x + w) < 40) w = first + S - x;
-      const seed = r * 41 + k * 3, l = 54 + 20 * scatter(seed), hue = 30 + 14 * scatter(seed + 1), full = 10 + 11 * scatter(seed + 2);
-      const corner = (n, px, py) => [px + (scatter(seed + n * 7) - 0.5) * 13, py + (scatter(seed + n * 11) - 0.5) * 10];
-      const at = [corner(1, x + 6, y + 6), corner(2, x + w * 0.5, y + 4), corner(3, x + w - 6, y + 6), corner(4, x + w - 4, y + h * 0.5), corner(5, x + w - 6, y + h - 6), corner(6, x + w * 0.5, y + h - 4), corner(7, x + 6, y + h - 6), corner(8, x + 4, y + h * 0.5)];
-      for (const dx of [0, S]) for (const [grow, ink] of [[1.0, 'hsla(' + hue + ',' + full + '%,' + (l - 15) + '%,0.5)'], [0.95, 'hsla(' + hue + ',' + full + '%,' + (l - 5) + '%,0.8)'], [0.88, 'hsl(' + hue + ',' + full + '%,' + l + '%)'], [0.72, 'hsl(' + hue + ',' + full + '%,' + (l + 2.5) + '%)']]) {
-        const mx = x + w / 2, my = y + h / 2, q = at.map(([a, b]) => [mx + (a - mx) * grow + dx, my + (b - my) * grow - (1 - grow) * 9]);
-        pen.fillStyle = ink;
-        pen.beginPath();
-        q.forEach((p, i) => { const n = q[(i + 1) % 8], m = [mix(p[0], n[0], 0.75), mix(p[1], n[1], 0.75)], o = [mix(p[0], n[0], 0.25), mix(p[1], n[1], 0.25)]; if (!i) { const was = q[7]; pen.moveTo(mix(was[0], p[0], 0.75), mix(was[1], p[1], 0.75)); } pen.quadraticCurveTo(p[0], p[1], o[0], o[1]); pen.lineTo(m[0], m[1]); });
-        pen.fill();
-      }
-      x += w;
-      k += 1;
-    }
-    y += h;
-    r += 1;
-  }
-  // Limewash gone over all of it, thick in the joints, flaked off here and there; soot and damp.
-  for (let n = 0; n < 420; n += 1) { const px = scatter(n * 3.9) * S, py = scatter(n * 7.7) * S, l = 20 + 70 * scatter(n * 2.3), a = scatter(n * 5.1) * 0.9 - 0.45; pen.strokeStyle = n % 4 ? rgb(236, 226, 204, 0.11) : rgb(60, 46, 30, 0.09); pen.lineWidth = 4 + 12 * scatter(n); pen.beginPath(); pen.moveTo(px, py); pen.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); pen.stroke(); }
-  for (let n = 0; n < 5200; n += 1) { pen.fillStyle = n % 2 ? rgb(255, 248, 230, 0.16) : rgb(44, 34, 22, 0.15); disc(pen, scatter(n * 3.3) * S, scatter(n * 5.9) * S, 0.5 + 1.5 * scatter(n * 7.1) ** 4); }
-  for (let n = 0; n < 34; n += 1) { const px = scatter(n * 9.7) * S, py = scatter(n * 4.9) * S, q = 50 + 130 * scatter(n); const g = pen.createRadialGradient(px, py, 0, px, py, q); g.addColorStop(0, n % 3 ? rgb(58, 44, 28, 0.2) : rgb(255, 246, 224, 0.14)); g.addColorStop(1, rgb(58, 44, 28, 0)); pen.fillStyle = g; pen.fillRect(px - q, py - q, 2 * q, 2 * q); }
-});
-
 ///////////////
 // Shapes
 ///////////////
@@ -426,15 +343,10 @@ export function build(ctx) {
   let window = null;
 
   // What things are made of.
-  const oakMap = oakPicture(), boardMap = tiling(boardsPicture(oakMap), 0.9);
-  tiling(oakMap, 1.1, 1.5);
-  const wood = (color, rough = 0.72, how = '', bump = 2.4) => { const m = std(color, { flat: false, rough }); m.map = m.bumpMap = oakMap; m.bumpScale = bump; return lit(m, how + ' flat'); };
-  const boarded = (color, rough, how = '') => { const m = std(color, { flat: false, rough }); m.map = m.bumpMap = boardMap; m.bumpScale = 3; return lit(m, how + ' flat'); };
-  const oak = wood('#83735E'), rack = wood('#988A74', 0.64, 'racks'), rackBack = boarded('#655A4C', 0.9, 'racks'), dark = wood('#50453A', 0.62), pale = wood('#B2A188', 0.52);
-  const knob = lit(Object.assign(std('#B2A188', { flat: false, rough: 0.42 }), { map: tiling(oakMap.clone(), 2, 0.35) }));
-  const deck = boarded('#8C7F6A', 0.56), roof = boarded('#625A4E', 0.9), lining = boarded('#776A58', 0.7);
-  const stoneMap = tiling(stonePicture(), 2.6);
-  const stone = lit(Object.assign(std('#D8CCB8', { flat: false, rough: 0.92 }), { map: stoneMap, bumpMap: stoneMap, bumpScale: 4.5 }));
+  const wood = (color, rough = 0.72, how = '') => lit(oaken(color, { rough }), how + ' flat'), boarded = (color, rough, how = '') => lit(oaken(color, { rough, laid: true }), how + ' flat');
+  const oak = wood('#705842'), rack = wood('#7A6650', 0.64, 'racks'), rackBack = boarded('#4C3F32', 0.9, 'racks'), dark = wood('#392D22', 0.62), pale = wood('#957F61', 0.52), knob = pale;
+  const deck = boarded('#6B5B48', 0.56), roof = boarded('#483B2E', 0.9), lining = boarded('#584A3A', 0.7);
+  const stone = lit(rubble('#8D8574')), dressed = lit(rubble('#9C927F', { dressed: true }));
   const flags = flagsPictures();
   tiling(flags.colour, 3.4);
   tiling(flags.how, 3.4);
@@ -485,7 +397,7 @@ export function build(ctx) {
     outline.holes.push(new THREE.Path(ring.map((p) => new THREE.Vector2(...p))));
     pile.put(stone, new THREE.ShapeGeometry(outline), [0, 0, -face]);
     const g = splay(ring.map(([x, y]) => [x, y, -face]), glass.map(([x, y]) => [x, y, PANE.z]));
-    pile.put(stone, g, [0, 0, 0]);
+    pile.put(dressed, g, [0, 0, 0]);
     window = glazing({ PANE, crown, own, plain, tints: [lit.lamps[0], lit.lamps[3], lit.lamps[5]], lamps: [FIRE, CHANDELIER, UPPER_LAMP].map(([x, y, z]) => vec([x - PANE.x, y, z - PANE.z])) });
     room.add(window.mesh);
     framing({ pile, lit, PANE, crown, glass, half, plain });
@@ -558,7 +470,7 @@ export function build(ctx) {
   ///////////////
   // The racks
   ///////////////
-  const boots = shoes((m) => lit(m, 'racks'), { places: [10, 24] });
+  const boots = shoes((m) => lit(m, 'racks'), { places: [10, 23] });
   const card = canvasTex(128, 128, (pen, S) => {
     pen.fillStyle = '#DAD2C6';
     pen.fillRect(0, 0, S, S);
@@ -694,6 +606,11 @@ export function build(ctx) {
   // The portal the passage comes out by.
   for (const s of [-1, 1]) across(oak, [[s * 1.16, 0, -D0 - 0.12], [s * 1.16, PASSAGE + 0.1, -D0 - 0.12]], 0.16, 0.26, { c: 0.025 });
   across(oak, [[-1.45, PASSAGE + 0.13, -D0 - 0.14], [1.45, PASSAGE + 0.13, -D0 - 0.14]], 0.3, 0.27, { c: 0.03, ends: true });
+
+  // Left on the window's sill to dry, by somebody small, and one that has lost its fellow.
+  for (const [make, x, size, yaw, dye, mud] of [['welly', -1.62, 0.52, 0.25, '#7E241C', 0.03], ['welly', -1.40, 0.56, -0.12, '#A67C2A', 0.05], ['army', 0.62, 0.60, 0.5, undefined, 0.02]]) for (const s of make === 'army' ? [1] : [-1, 1]) {
+    boots.put({ make, right: s < 0, at: [PANE.x + x + s * 0.052, PANE.y0 - 0.008, -13.775], yaw: yaw + s * 0.09, size, dye, mud, dust: 0.1, lean: [s * 0.004, 0] });
+  }
 
   const things = furnish({ room, lit, own, timber, pile, blot, boots, iron, brass, oak, pale, dark, stone, slate, plain, places: { stove: STOVE, out: OUT, great: GREAT, wheel: CHANDELIER, bench: BENCH_LAMP, passage: DOOR_LAMP, pegs: PEG_LAMP, upper: UPPER_LAMP, bucket: [-5.25, -11.3], settle: [-5.15, -8.95] } });
 
