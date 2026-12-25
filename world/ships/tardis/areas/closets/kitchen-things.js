@@ -504,7 +504,7 @@ let glass = null;
 function lantern({ lit, pile, brass, iron, glow }, [x, y, z], { hook, plainly = false } = {}) {
   glass ??= new WeakMap();
   if (!glass.has(lit)) { const m = std('#FFE8C0', { flat: false, rough: 0.05, opacity: 0.3, side: THREE.DoubleSide, emissive: '#FF9A3C', ei: 0.55 }); m.depthWrite = false; glass.set(lit, lit(m)); }
-  const at = [x, y, z], sides = plainly ? 8 : 16, part = (m, full, less) => pile.put(m, turned(plainly ? less : full, sides), at);
+  const at = [x, y, z], sides = plainly ? 8 : 12, part = (m, full, less) => pile.put(m, turned(plainly ? less : full, sides), at);
   part(brass, [[0.04, -0.15], [0.085, -0.146], [0.092, -0.13], [0.086, -0.1], [0.06, -0.085], [0.04, -0.075]], [[0.0, -0.15], [0.09, -0.14], [0.08, -0.1], [0.04, -0.075]]);
   part(glass.get(lit), [[0.038, -0.075], [0.06, -0.035], [0.066, 0.005], [0.056, 0.05], [0.042, 0.085]], [[0.038, -0.075], [0.066, 0.0], [0.042, 0.085]]);
   part(brass, [[0.044, 0.083], [0.062, 0.095], [0.04, 0.115], [0.042, 0.14], [0.05, 0.146], [0.03, 0.168], [0, 0.172]], [[0.062, 0.085], [0.04, 0.12], [0.046, 0.146], [0, 0.172]]);
