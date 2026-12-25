@@ -208,10 +208,10 @@ function flagPicture(size, height) {
           }
           pen.fillStyle = g;
           pen.fillRect(x0 - 4, y0 - 4, bw + 8, bh + 8);
-          for (let c = 0; c < 150; c += 1) {
-            const s = q(1, 14) * (size / 1024);
+          for (let c = 0; c < 16; c += 1) {
+            const s = q(18, 60) * (size / 1024);
             const v = q();
-            pen.fillStyle = height ? (v < 0.5 ? 'rgba(90,90,90,0.22)' : 'rgba(220,220,220,0.12)') : v < 0.4 ? 'rgba(44,36,26,0.2)' : v < 0.75 ? 'rgba(214,198,166,0.14)' : v < 0.93 ? 'rgba(88,100,44,0.2)' : 'rgba(186,184,150,0.35)';
+            pen.fillStyle = height ? (v < 0.5 ? 'rgba(90,90,90,0.12)' : 'rgba(220,220,220,0.07)') : v < 0.45 ? 'rgba(44,36,26,0.10)' : v < 0.8 ? 'rgba(214,198,166,0.08)' : 'rgba(88,100,44,0.12)';
             pen.beginPath();
             pen.ellipse(q(x0, x1), q(y0, y1), s * q(1, 2.4), s, q(0, 3), 0, TAU);
             pen.fill();
@@ -235,53 +235,23 @@ function flagPicture(size, height) {
   });
 }
 
-// The gallery's floor and the stair's treads: cast iron pierced in rings and lozenges, a quarter metre to the tile.
+// The gallery's floor and the stair's treads: cast plates, each with a pierced ring in it and studs round it, half a metre to the tile.
 function gratingPicture() {
-  return canvasTex(256, 256, (pen, w) => {
-    pen.fillStyle = '#FFFFFF';
+  return canvasTex(512, 512, (pen, w) => {
+    pen.fillStyle = '#E4E4E4';
     pen.fillRect(0, 0, w, w);
+    pen.strokeStyle = '#6A6A6A';
+    pen.lineWidth = 7;
+    pen.strokeRect(0, 0, w, w);
+    const m = w / 2;
+    for (const [d, wide, ink] of [[214, 10, '#FFFFFF'], [206, 5, '#8A8A8A'], [96, 8, '#FFFFFF'], [104, 4, '#8A8A8A']]) { pen.strokeStyle = ink; pen.lineWidth = wide; pen.beginPath(); pen.arc(m, m, d, 0, TAU); pen.stroke(); }
+    for (const x of [44, w - 44]) for (const y of [44, w - 44]) { pen.fillStyle = '#8A8A8A'; pen.beginPath(); pen.arc(x + 2, y + 3, 17, 0, TAU); pen.fill(); pen.fillStyle = '#FFFFFF'; pen.beginPath(); pen.arc(x, y, 15, 0, TAU); pen.fill(); }
     pen.globalCompositeOperation = 'destination-out';
-    const hole = (x, y, r0, a = 0, b = TAU) => { pen.beginPath(); pen.arc(x, y, r0, a, b); pen.fill(); };
-    for (const [x, y] of [[64, 64], [192, 64], [64, 192], [192, 192]]) {
-      for (let k = 0; k < 6; k += 1) { const a = (k / 6) * TAU + 0.26; hole(x + Math.cos(a) * 29, y + Math.sin(a) * 29, 11); }
-      hole(x, y, 9);
-    }
-    for (const x of [0, 128, 256]) for (const y of [0, 128, 256]) { pen.beginPath(); pen.moveTo(x - 17, y); pen.lineTo(x, y - 17); pen.lineTo(x + 17, y); pen.lineTo(x, y + 17); pen.fill(); }
-    for (const x of [0, 128, 256]) for (const y of [64, 192]) { hole(x, y, 9); hole(y, x, 9); }
+    pen.lineCap = 'round';
+    pen.lineWidth = 26;
+    for (let k = 0; k < 12; k += 1) { const a = (k / 12) * TAU; pen.beginPath(); pen.moveTo(m + Math.cos(a) * 130, m + Math.sin(a) * 130); pen.lineTo(m + Math.cos(a) * 178, m + Math.sin(a) * 178); pen.stroke(); }
+    for (let k = 0; k < 6; k += 1) { const a = (k / 6) * TAU + 0.26; pen.beginPath(); pen.arc(m + Math.cos(a) * 58, m + Math.sin(a) * 58, 17, 0, TAU); pen.fill(); }
     pen.globalCompositeOperation = 'source-over';
-  });
-}
-
-// The trees round the house, their shapes alone against the sky, all the way about it: thin at the top, solid at the foot.
-function treesPicture() {
-  return canvasTex(1024, 256, (pen, w, h) => {
-    const r = dice(5);
-    pen.clearRect(0, 0, w, h);
-    const crown = (x, y, s, ink) => {
-      for (const dx of [-w, 0, w]) for (let k = 0; k < 46; k += 1) {
-        const a = k * 2.4;
-        const d = Math.sqrt(k / 46) * s;
-        pen.fillStyle = ink;
-        pen.beginPath();
-        pen.ellipse(x + dx + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, s * 0.24, s * 0.16, a, 0, TAU);
-        pen.fill();
-      }
-    };
-    for (const [ink, foot, n, lo, hi] of [['rgba(120,138,92,0.8)', 206, 30, 18, 34], ['rgba(74,100,50,0.95)', 222, 22, 24, 50], ['rgba(34,56,26,1)', 240, 17, 24, 56]]) for (let k = 0; k < n; k += 1) {
-      const x = ((k + r(0, 0.9)) / n) * w;
-      const s = r(lo, hi);
-      pen.fillStyle = ink;
-      pen.fillRect(x - s * 0.06, foot - s * 1.3, s * 0.12, s * 1.4);
-      if (k % 4 === 3) for (let q = 0; q < 6; q += 1) crown(x, foot - q * s * 0.46, s * (0.5 - q * 0.06), ink);
-      else for (let q = 0; q < 5; q += 1) crown(x + r(-0.6, 0.6) * s, foot - s * (1.1 + r(-0.5, 0.7)), s * r(0.4, 0.7), ink);
-    }
-    const g = pen.createLinearGradient(0, h * 0.8, 0, h);
-    g.addColorStop(0, 'rgba(34,52,26,0)');
-    g.addColorStop(0.5, 'rgba(34,52,26,1)');
-    pen.fillStyle = g;
-    pen.fillRect(0, h * 0.8, w, h * 0.2);
-    // Light between the leaves.
-    for (let k = 0; k < 500; k += 1) { pen.fillStyle = k % 3 ? 'rgba(150,170,84,0.35)' : 'rgba(18,34,16,0.5)'; pen.beginPath(); pen.ellipse(r(0, w), r(h * 0.62, h), r(2, 9), r(1.5, 5), r(0, 3), 0, TAU); pen.fill(); }
   });
 }
 
@@ -315,6 +285,19 @@ float noise(vec3 p) {
   vec2 g = textureLod(grain, (i.xy + vec2(37.0, 17.0) * i.z + f.xy + 0.5) / 256.0, 0.0).rg;
   return mix(g.x, g.y, f.z);
 }
+// The same, its steps worked out in full: for relief, where the picture's own steps would show as lines.
+float relief(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  ivec2 at = ivec2(i.xy + vec2(37.0, 17.0) * i.z);
+  vec2 a = texelFetch(grain, at & 255, 0).rg;
+  vec2 b = texelFetch(grain, (at + ivec2(1, 0)) & 255, 0).rg;
+  vec2 c = texelFetch(grain, (at + ivec2(0, 1)) & 255, 0).rg;
+  vec2 d = texelFetch(grain, (at + 1) & 255, 0).rg;
+  vec2 g = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  return mix(g.x, g.y, f.z);
+}
 // How much of the sun reaches p: the room's own things in its picture, then the boughs outside stirring over the glass.
 vec3 sunAt(vec3 p, vec3 n) {
   vec3 q = (sunAtlas * vec4(p + n * 0.02 + sunWay * 0.045, 1.0)).xyz;
@@ -330,7 +313,7 @@ vec3 sunAt(vec3 p, vec3 n) {
   }
   vec2 w = vec2(sin(breeze * 0.6), cos(breeze * 0.47)) * 0.16;
   float bough = noise(vec3(q.xy * 13.0 + w, 1.0)) * 0.6 + noise(vec3(q.xy * 31.0 - w * 2.0, 5.0)) * 0.4;
-  s *= mix(0.10, 1.0, smoothstep(0.36, 0.60, bough));
+  s *= mix(0.03, 1.0, smoothstep(0.42, 0.60, bough));
   // Through the great window's coloured panes it comes coloured.
   vec3 tint = vec3(1.0);
   float t = (-${NAVE.toFixed(1)} - p.z) / sunWay.z;
@@ -347,41 +330,49 @@ vec3 heaven(vec3 d) {
   c += vec3(1.0, 0.66, 0.34) * (pow(s, 5.0) * 0.55 + pow(s, 40.0) * 1.8);
   return c;
 }
-// What a polished thing sees along r from p: the sky where the way there is clear, else the green dark.
-vec3 seenFrom(vec3 p, vec3 r) {
+// What a polished thing sees along r from p: the sky where the way there is clear, else the green dark. The roof's bars show only in what is smooth as water (sharp).
+vec3 seenFrom(vec3 p, vec3 r, float sharp) {
   vec4 a = airAt(p + r * 0.5);
   vec4 b = airAt(p + r * 1.3);
   vec4 c = airAt(p + r * 2.8);
   float open = (1.0 - 0.75 * a.a) * (1.0 - 0.75 * b.a) * (1.0 - 0.75 * c.a) * smoothstep(0.02, 0.5, c.r);
-  if (r.y > 0.12 && p.z < -4.0) {
+  if (sharp > 0.0 && r.y > 0.12 && p.z < -4.0) {
     float t = (-1.35 - p.y) / r.y;
     vec2 at = p.xz + r.xz * t;
     float soft = 0.012 + 0.012 * t;
     float bars = 1.0 - (1.0 - smoothstep(0.012, 0.012 + soft * 2.0, abs(fract((at.x + 4.0) / 0.6 + 0.5) - 0.5) * 0.6)) * 0.8;
     bars *= 1.0 - (1.0 - smoothstep(0.03, 0.03 + soft * 2.0, abs(fract((at.y + 8.6) / 1.6 + 0.5) - 0.5) * 1.6)) * 0.8;
-    open *= bars * (0.45 + 0.55 * smoothstep(0.62, 0.5, noise(vec3(at * 1.1, 11.0)) * 0.6 + noise(vec3(at * 4.0, 13.0)) * 0.4));
+    open *= mix(1.0, bars * (0.45 + 0.55 * smoothstep(0.62, 0.5, noise(vec3(at * 1.1, 11.0)) * 0.6 + noise(vec3(at * 4.0, 13.0)) * 0.4)), sharp * smoothstep(0.12, 0.30, r.y));
   }
   vec3 near = vec3(0.10, 0.13, 0.06) * (a.r + b.r) * 0.5 + bounceTint * (a.b + b.b) * 0.5;
   return mix(near, heaven(r), open);
 }
-// The damp air between the eye and p, thicker over the water and the floor, lit where the sun is in it.
+// The shafts the boughs let in, the same all down the sun's way.
+float shaft(vec3 p) {
+  vec2 q = (sunAtlas * vec4(p, 1.0)).xy;
+  return smoothstep(0.62, 0.80, noise(vec3(q * 10.0 + vec2(sin(breeze * 0.05), 0.0) * 0.3, 3.0)) * 0.72 + noise(vec3(q * 27.0, 9.0)) * 0.28);
+}
+// The air between the eye and p: clear, but for a skin of mist on the hall's floor and water, and the few shafts.
 vec3 through(vec3 c, vec3 eye, vec3 p) {
   float far = distance(eye, p);
   vec2 got = vec2(0.0);
   float thick = 0.0;
+  float beams = 0.0;
   const int STEPS = AIR_STEPS;
+  float off = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   for (int i = 0; i < STEPS; i++) {
-    vec3 q = mix(eye, p, (float(i) + 0.5) / float(STEPS));
+    vec3 q = mix(eye, p, (float(i) + 0.42 + 0.16 * off) / float(STEPS));
     vec4 a = airAt(q);
-    float d = 0.55 + 1.7 * exp(-max(q.y - ${LOW.toFixed(1)}, 0.0) / 0.9) * (0.45 + 0.75 * noise(q * 0.8 + vec3(breeze * 0.05, 0.0, breeze * 0.04)));
+    float d = 0.10 + 1.3 * exp(-max(q.y - ${LOW.toFixed(1)}, 0.0) / 0.5) * smoothstep(0.30, 0.80, noise(q * 0.8 + vec3(breeze * 0.05, 0.0, breeze * 0.04)));
     got += a.gr * d;
     thick += d;
+    beams += a.g * shaft(q);
   }
   vec2 mean = got / max(thick, 1e-3);
-  float f = 1.0 - exp(-0.014 * far * thick / float(STEPS));
+  float f = 1.0 - exp(-0.012 * far * thick / float(STEPS));
   float to = max(dot(normalize(p - eye), sunWay), 0.0);
-  vec3 glow = sunTint * mean.x * (0.09 + 0.36 * to * to) + skyTint * mean.y * 0.55;
-  return c * (1.0 - f) + glow * f;
+  vec3 glow = sunTint * mean.x * (0.07 + 0.30 * to * to) + skyTint * mean.y * 0.5;
+  return c * (1.0 - f) + glow * f + sunTint * beams / float(STEPS) * (1.0 - exp(-0.05 * far)) * (0.035 + 0.22 * to * to);
 }
 `;
 
@@ -397,43 +388,50 @@ vec3 dented(vec3 n, float h) {
   return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
 }`;
 const KIND = {
-  // Paint over iron, many coats of it: lifted, gone to rust in patches, run with it below them.
+  // Paint over iron, thick and dark: rust where water sits, at the foot of a post and where bar crosses bar, and stained below.
   iron: `
-    float near = clamp(1.4 - step_ * 90.0, 0.0, 1.0);
-    float mid = noise(P * 17.0);
-    float fine = noise(P * 71.0) * near + 0.5 * (1.0 - near);
-    float drip = noise(vec3(P.x * 31.0, P.y * 1.7, P.z * 31.0));
-    float fleck = noise(P * 163.0) * near + 0.5 * (1.0 - near);
-    float worn = noise(P * 2.3) * 0.40 + mid * 0.26 + noise(P * 39.0) * 0.24 + fine * 0.18 + fleck * 0.12 + drip * 0.14;
-    float gone = smoothstep(0.795, 0.835, worn);
-    float lift = smoothstep(0.75, 0.795, worn) - gone;
-    float run = smoothstep(0.55, 0.95, drip) * smoothstep(0.52, 0.76, worn);
-    vec3 rust = mix(vec3(0.045, 0.017, 0.009), vec3(0.17, 0.070, 0.028), fine * 0.5 + fleck * 0.5);
-    vec3 paint = diffuseColor.rgb * (0.55 + 0.6 * mid) * (1.0 + 0.4 * lift);
-    paint = mix(paint, vec3(0.20, 0.085, 0.032), run * 0.75);
-    paint = mix(paint, vec3(0.05, 0.07, 0.025), smoothstep(0.5, 0.9, rise) * 0.3 * smoothstep(0.4, 0.7, noise(P * 7.0)));
-    diffuseColor.rgb = mix(paint, rust, gone);
-    roughnessFactor = mix(roughnessFactor + 0.25 * run, 0.93, gone);
-    normal = dented(normal, (1.0 - gone) * 0.0012 * near + lift * 0.0007 * near + fine * 0.0004 * gone * near);`,
-  // Tufa: pale, pitted, laid in lips by the water that made it; moss where it is damp and level, black where it is wet.
+    float slow = noise(P * 1.9) * 0.6 + noise(P * 5.3) * 0.4;
+    float mid = noise(P * 13.0);
+    float drip = noise(vec3(P.x * 17.0, P.y * 1.3, P.z * 17.0));
+    float up = fract(P.y / 0.82 + 0.5) - 0.5;
+    float bars = max(smoothstep(-5.30, -5.42, P.z), smoothstep(3.72, 3.86, abs(P.x))) * step(-0.75, P.y);
+    float joint = bars * max(exp(-pow(up * 0.82 / 0.035, 2.0)), 0.55 * exp(-max(-up, 0.0) * 0.82 / 0.10) * step(up, 0.0) * drip * 1.6);
+    joint = max(joint, exp(-pow(P.y / 0.05, 2.0)) * step(abs(rise), 0.6));
+    joint = max(joint, exp(-(P.y - ${LOW.toFixed(1)}) / 0.10) * step(P.y, -4.0));
+    joint = max(joint, exp(-pow((P.y - ${SPRING.toFixed(1)}) / 0.07, 2.0)));
+    float eaten = joint * 0.62 + slow * 0.62 + mid * 0.16;
+    float stain = smoothstep(0.62, 1.05, eaten);
+    float gone = smoothstep(0.92, 1.20, eaten);
+    vec3 rust = mix(vec3(0.060, 0.024, 0.012), vec3(0.150, 0.066, 0.026), mid);
+    vec3 paint = diffuseColor.rgb * (0.78 + 0.34 * slow);
+    paint = mix(paint, vec3(0.040, 0.056, 0.022), smoothstep(0.5, 0.9, rise) * 0.35 * smoothstep(0.45, 0.75, slow));
+    diffuseColor.rgb = mix(mix(paint, paint * vec3(0.95, 0.62, 0.40), stain * 0.8), rust, gone);
+    // Level iron holds the wet.
+    float pooled = smoothstep(0.7, 0.95, rise) * smoothstep(0.40, 0.62, noise(P * 1.5 + 4.0) * 0.7 + noise(P * 4.1) * 0.3);
+    diffuseColor.rgb *= 1.0 - 0.45 * pooled;
+    roughnessFactor = mix(mix(roughnessFactor + 0.25 * stain, 0.90, gone), 0.10, pooled);`,
+  // Tufa: laid in broad lips and bands by the water that made it; moss where it is damp and level, dark and shining where it is wet.
   rock: `
     float near = clamp(1.3 - step_ * 40.0, 0.0, 1.0);
-    float big = noise(P * vec3(1.6, 3.1, 1.6));
-    float mid = noise(P * vec3(6.0, 11.0, 6.0));
-    float pits = noise(P * 23.0);
-    float fine = noise(P * 61.0);
-    float hole = smoothstep(0.66, 0.86, pits * 0.55 + noise(P * 37.0) * 0.25 + mid * 0.2);
-    vec3 stone = mix(vec3(0.10, 0.098, 0.082), vec3(0.30, 0.285, 0.235), big * 0.5 + mid * 0.5) * (0.75 + 0.4 * fine);
-    float crack = smoothstep(0.045, 0.0, abs(noise(P * vec3(2.1, 3.3, 2.1) + 3.0) - 0.5 + 0.10 * (mid - 0.5))) * near;
-    stone *= (1.0 - 0.5 * hole) * (1.0 - 0.62 * crack) * (0.72 + 0.56 * noise(P * 131.0) * near + 0.28 * (1.0 - near));
-    float fall = exp(-pow(length(P.xz - vec2(${(ROCK.at[0] + 0.25).toFixed(2)}, ${(-ROCK.at[1] + 0.9).toFixed(2)})) / 0.62, 2.0));
-    float wet = clamp(fall * 1.1 + smoothstep(${(LOW + 0.7).toFixed(2)}, ${(LOW + 0.1).toFixed(2)}, P.y), 0.0, 1.0);
-    float green = smoothstep(0.35, 0.75, rise * 0.75 + big * 0.62 - 0.06 + 0.34 * mid) * (1.0 - fall * 0.7);
-    vec3 moss = mix(vec3(0.035, 0.060, 0.010), vec3(0.080, 0.125, 0.024), fine * 0.6 + pits * 0.4);
-    stone *= mix(1.0, 0.34, wet);
+    float big = relief(P * vec3(0.9, 1.5, 0.9));
+    float mid = relief(P * vec3(2.7, 5.0, 2.7));
+    float fine = relief(P * vec3(7.0, 12.0, 7.0));
+    float grit = relief(P * 27.0);
+    float band = relief(vec3(P.y * 5.2 + big * 3.0 + mid * 0.8, P.x * 0.7, P.z * 0.7));
+    float hollow = smoothstep(0.52, 0.12, mid * 0.65 + fine * 0.35);
+    vec3 stone = mix(vec3(0.085, 0.080, 0.066), vec3(0.235, 0.215, 0.168), smoothstep(0.22, 0.80, mid * 0.45 + band * 0.55));
+    stone = mix(stone, vec3(0.190, 0.128, 0.074), smoothstep(0.50, 0.80, big) * 0.55);
+    float layer = relief(vec3(P.y * 19.0 + mid * 5.0 + big * 4.0, P.x * 1.4, P.z * 1.4));
+    stone *= (0.72 + 0.34 * fine + 0.16 * grit) * (1.0 - 0.45 * hollow) * (0.80 + 0.40 * smoothstep(0.2, 0.8, layer));
+    float fall = exp(-pow(length(P.xz - vec2(${(ROCK.at[0] + 0.25).toFixed(2)}, ${(-ROCK.at[1] + 0.9).toFixed(2)})) / 0.74, 2.0));
+    float weep = smoothstep(0.42, 0.86, relief(vec3(P.x * 2.6, P.y * 0.30, P.z * 2.6)) * 0.85 + fine * 0.15) * (1.0 - smoothstep(0.55, 0.85, rise));
+    float wet = clamp(fall * 1.2 + weep * 0.75 + smoothstep(${(LOW + 0.7).toFixed(2)}, ${(LOW + 0.1).toFixed(2)}, P.y), 0.0, 1.0);
+    float green = smoothstep(0.40, 0.72, rise * 0.72 + big * 0.55 + 0.22 * mid - 0.02) * (1.0 - fall * 0.7);
+    vec3 moss = mix(vec3(0.022, 0.042, 0.007), vec3(0.078, 0.118, 0.020), fine * 0.6 + mid * 0.4);
+    stone *= mix(1.0, 0.38, wet);
     diffuseColor.rgb = mix(stone, moss, green * 0.92) * diffuseColor.rgb;
-    roughnessFactor = mix(mix(0.92, 0.46, wet), 0.97, green);
-    normal = dented(normal, (big * 0.050 - crack * 0.016 + mid * 0.022 + pits * 0.008 - hole * 0.010 + fine * 0.005 * near + noise(P * 131.0) * 0.0022 * near + green * (fine * 0.006 + 0.010)) * near);
+    roughnessFactor = mix(mix(0.86, 0.30, wet), 0.96, green);
+    normal = dented(normal, (big * 0.080 + mid * 0.052 + band * 0.022 + (fine * 0.014 + layer * 0.007 + grit * 0.0028 * near) * (1.0 - 0.7 * wet) - hollow * 0.018 + green * fine * 0.008) * (0.4 + 0.6 * near));
     // Small lights live in the grotto's dark: discs of them in rings, breathing.
     float dim = smoothstep(-1.75, -1.35, P.z) * smoothstep(-1.2, -2.0, P.y) * (1.0 - smoothstep(0.02, 0.22, airAt(P + vec3(0.0, 0.0, -0.3)).g * sunAt(P, vec3(0.0)).g));
     if (dim > 0.01) {
@@ -446,20 +444,18 @@ const KIND = {
       vec3 ink = mix(vec3(0.10, 0.95, 0.80), vec3(0.55, 0.22, 1.0), smoothstep(-0.6, 0.9, P.x + 1.6 * (own.z - 0.5)));
       totalEmissiveRadiance += ink * disc * herd * step(0.42, own.x) * dim * (0.55 + 0.45 * sin(breeze * 0.8 + own.x * 40.0)) * 1.5;
     }`,
-  // Flags: wet where they are dished, moss in the joints and against the beds.
+  // Flags: worn smooth, water standing where they are dished, moss in the joints and against the beds.
   flag: `
-    float d = P.z < 0.0 ? -P.z : 0.0;
-    float a = noise(P * 1.3) * 0.65 + noise(P * 4.7) * 0.35;
-    float fine = noise(P * 55.0);
+    float a = noise(P * 0.9) * 0.65 + noise(P * 2.9) * 0.35;
+    float fine = noise(P * 21.0);
     float dark = dot(diffuseColor.rgb, vec3(0.33));
     float seam = smoothstep(0.075, 0.035, dark);
-    float green = smoothstep(0.56, 0.86, a * 0.9 + 0.35 * noise(P * 17.0) + 0.28 * seam - 0.12);
-    float wet = smoothstep(0.40, 0.62, noise(P * 0.9 + 7.0) * 0.6 + noise(P * 3.1 + 3.0) * 0.4 + 0.12 * exp(-length(P.xz - vec2(-1.6, -4.6)) * 0.7)) * (1.0 - green * 0.8);
-    vec3 moss = mix(vec3(0.020, 0.040, 0.007), vec3(0.085, 0.120, 0.022), fine);
-    diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, 0.46, wet), moss, max(green, seam * 0.7) * 0.9);
-    roughnessFactor = mix(mix(0.80, 0.10, wet), 0.96, green);
-    normal = normalize(mix(normal, dented(normal, green * fine * 0.006), green));
-    normal = normalize(mix(normal, normalize(vNormal), wet * 0.86));`,
+    float green = smoothstep(0.62, 0.86, a * 0.95 + 0.14 * noise(P * 11.0) + 0.30 * seam - 0.06);
+    float wet = smoothstep(0.36, 0.58, noise(P * 0.7 + 7.0) * 0.65 + noise(P * 2.3 + 3.0) * 0.35 + 0.12 * exp(-length(P.xz - vec2(-1.6, -4.6)) * 0.7)) * (1.0 - green * 0.8);
+    vec3 moss = mix(vec3(0.018, 0.036, 0.006), vec3(0.070, 0.102, 0.018), fine);
+    diffuseColor.rgb = mix(diffuseColor.rgb * mix(0.92, 0.42, wet), moss, max(green, seam * 0.7) * 0.9);
+    roughnessFactor = mix(mix(0.66, 0.07, wet), 0.96, green);
+    normal = normalize(mix(normal, normalize(vNormal), wet * 0.90));`,
   // Brick and coping: lime bloomed out of it, green up from the foot and down from the leaks.
   brick: `
     float a = noise(P * vec3(1.7, 0.8, 1.7));
@@ -550,15 +546,15 @@ function daylight(ctx, picture) {
     sunAtlas: { value: sunAtlas },
     sunReady: { value: 0 },
     sunWay: { value: SUN },
-    sunTint: { value: new THREE.Color('#FFCE94').multiplyScalar(6.6) },
-    skyTint: { value: new THREE.Color('#A2C4CE').multiplyScalar(0.92) },
-    bounceTint: { value: new THREE.Color('#D8C878').multiplyScalar(0.9) },
+    sunTint: { value: new THREE.Color('#FFC27A').multiplyScalar(7.6) },
+    skyTint: { value: new THREE.Color('#9CBCC8').multiplyScalar(0.74) },
+    bounceTint: { value: new THREE.Color('#D8B870').multiplyScalar(0.55) },
     breeze: { value: 0 },
     pulse: { value: 1 },
     words: { value: WORDS.map(([x, y, radius]) => V(x, y, radius)) },
     wordInk: { value: WORDS.map(([, , , ink]) => new THREE.Color(ink)) },
   };
-  const defines = { AIR_STEPS: ctx.plain ? 4 : 6 };
+  const defines = { AIR_STEPS: ctx.plain ? 4 : 9 };
   // How the day falls on a material. kind: what it is made of (KIND). through: how much comes out of
   // a leaf's far side. sway: the leaves stir.
   const sunlit = (material, { kind = 'plain', through = 0, sway = false } = {}) => {
@@ -584,19 +580,21 @@ function daylight(ctx, picture) {
         vec3 N = normalize(mat3(toRoom) * inverseTransformDirection(normal, viewMatrix));
         vec3 E = (toRoom * vec4(cameraPosition, 1.0)).xyz;
         vec3 look = normalize(E - vInRoom);
+        N = normalize(N + look * max(0.0, 0.15 - dot(N, look)));   // no relief turns a face away from the eye that sees it
         vec3 sun = sunAt(vInRoom, N);
+        ${kind === 'rock' ? 'sun *= smoothstep(0.0, 0.26, dot(normalize(mat3(toRoom) * inverseTransformDirection(normalize(vNormal) * faceDirection, viewMatrix)), sunWay));' : ''}
         vec4 a = airAt(vInRoom + N * 0.24);
         float toward = dot(N, sunWay);
         float keen = clamp(1.0 - roughnessFactor, 0.0, 1.0);
         vec3 body = diffuseColor.rgb * (1.0 - 0.85 * metalnessFactor);
         vec3 gloss = mix(vec3(0.045), diffuseColor.rgb, metalnessFactor);
-        vec3 got = body * (skyTint * a.r * (0.30 + 0.75 * pow(0.5 + 0.5 * N.y, 1.6)) + bounceTint * a.b + sunTint * sun * max(toward, 0.0));
+        vec3 got = body * (skyTint * a.r * (0.35 + 0.65 * a.r) * (0.28 + 0.77 * pow(0.5 + 0.5 * N.y, 1.6)) + bounceTint * a.b + sunTint * sun * max(toward, 0.0));
         float power = exp2(2.0 + 8.5 * keen);
         got += sunTint * sun * gloss * pow(max(dot(N, normalize(sunWay + look)), 0.0), power) * (power + 8.0) * 0.028 * smoothstep(0.0, 0.1, toward);
         ${through ? `vec3 lit = vec3(1.25, 1.18, 0.42) * diffuseColor.rgb;
-        got += lit * (sunTint * sun * (0.62 * max(-toward, 0.0) + 0.10) + skyTint * airAt(vInRoom - N * 0.24).r * 0.42) * ${through.toFixed(2)};` : ''}
+        got += lit * (sunTint * sun * (0.62 * max(-toward, 0.0) + 0.10) + skyTint * airAt(vInRoom - N * 0.24).r * 0.36) * ${through.toFixed(2)};` : ''}
         float edge = pow(1.0 - max(dot(N, look), 0.0), 5.0);
-        got += seenFrom(vInRoom, reflect(-look, N)) * (gloss + (1.0 - gloss) * edge * keen) * keen * mix(1.0, 0.85, metalnessFactor);
+        got += seenFrom(vInRoom, reflect(-look, N), smoothstep(0.80, 0.92, keen)) * (gloss + (1.0 - gloss) * edge * keen) * keen${through ? ' * 0.4' : ''} * mix(1.0, 0.85, metalnessFactor);
         outgoingLight += got;
         ${glows}
         outgoingLight = through(outgoingLight, E, vInRoom);
@@ -620,29 +618,88 @@ function daylight(ctx, picture) {
     side: THREE.DoubleSide,
     ...more,
   });
-  const trees = treesPicture();
-  trees.wrapS = THREE.RepeatWrapping;
-  // Old glass: each pane a little out of true, breathed on, run with drops, green at its foot where
-  // the water sits; the day outside comes through it soft. Its uv counts panes.
+  // The far day outside, painted once, all the way round: misty trees about a lake, one line behind another,
+  // softly out of focus. Across it goes round; up it is height, finest at the horizon. Its alpha: the boughs over the roof.
+  const FAR = [2048, 768];
+  const far = new THREE.WebGLRenderTarget(...FAR, { type: THREE.HalfFloatType, depthBuffer: false });
+  far.texture.wrapS = THREE.RepeatWrapping;
+  const farPaint = new THREE.ShaderMaterial({
+    uniforms: { ...shared },
+    defines,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: 'varying vec2 vPane; void main() { vPane = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'varying vec2 vPane;\n' + AIR + `
+float crowns(float x, float e, float seed, float blur) {
+  float c = smoothstep(blur, -blur, e - 0.30);
+  float n0 = floor(x);
+  for (int j = -1; j <= 1; j++) {
+    float n = n0 + float(j);
+    float a = noise(vec3(n * 7.3 + 0.5, seed, 1.5));
+    float b = noise(vec3(n * 3.1 + 0.5, seed, 6.5));
+    float tall = 0.45 + 0.62 * a;
+    vec2 p = vec2((x - n - 0.5 - (b - 0.5) * 0.7) / (0.42 + 0.42 * b), (e - tall * 0.58) / (tall * 0.44));
+    c = max(c, smoothstep(-blur, blur, 1.0 - length(p) + (noise(vec3(x * 4.0, e * 5.0, seed)) - 0.5) * 0.80 + (noise(vec3(x * 9.0, e * 11.0, seed)) - 0.5) * 0.22));
+  }
+  return c;
+}
+void main() {
+  float az = (vPane.x - 0.5) * 6.2831853;
+  float s = vPane.y * 2.0 - 1.0;
+  float up_ = clamp(s * (0.35 + 0.65 * abs(s)), -0.9999, 0.9999);
+  vec3 d = vec3(sin(az) * sqrt(1.0 - up_ * up_), up_, -cos(az) * sqrt(1.0 - up_ * up_));
+  float e = d.y / max(length(d.xz), 0.05);
+  float toward = 0.5 + 0.5 * cos(az - atan(sunWay.x, -sunWay.z));     // toward the sun, along the ground
+  vec3 seen = heaven(normalize(vec3(d.x, max(d.y, 0.0), d.z))) * mix(vec3(0.92, 0.80, 0.74), vec3(0.95), smoothstep(0.05, 0.75, d.y));
+  float puff = noise(vec3(d.xz / max(d.y + 0.35, 0.2) * 1.3, 2.0)) * 0.65 + noise(vec3(d.xz / max(d.y + 0.35, 0.2) * 3.1, 8.0)) * 0.35;
+  seen = mix(seen, vec3(1.20, 0.84, 0.52), smoothstep(0.48, 0.86, puff) * 0.5 * smoothstep(0.02, 0.3, d.y));
+  // The far side of the lake, the lake, and the meadow this side of it.
+  vec3 mist = mix(vec3(0.20, 0.27, 0.26), vec3(1.05, 0.64, 0.28), pow(toward, 4.0));
+  if (e < 0.02) {
+    float near = clamp(-e * 1.5, 0.0, 1.0);
+    vec2 land = d.xz / max(-d.y, 0.02);
+    vec3 grass = mix(vec3(0.075, 0.095, 0.030), vec3(0.018, 0.032, 0.012), sqrt(near)) * (0.35 + 0.8 * noise(vec3(land * 0.55, 5.0)) + 0.5 * noise(vec3(land * 2.3, 6.0)));
+    grass += vec3(0.42, 0.25, 0.05) * toward * smoothstep(0.50, 0.85, noise(vec3(land * vec2(1.6, 0.5), 9.0)) * 0.7 + noise(vec3(land * 3.1, 2.0)) * 0.3) * (1.0 - near * 0.8);
+    float shore = smoothstep(-0.20, -0.15, e + 0.05 * (noise(vec3(az * 3.0, 1.0, 2.0)) - 0.5));
+    vec3 lake = heaven(normalize(vec3(d.x, 0.10 - e * 0.6, d.z))) * vec3(0.44, 0.36, 0.32);
+    seen = mix(mix(grass, lake, shore), mist, smoothstep(-0.16, 0.0, e) * 0.6);
+  }
+  for (int k = 3; k >= 0; k--) {
+    float n = float(k);
+    float high = 0.60 - 0.11 * n;
+    float foot = -0.15 + 0.040 * n;
+    float up = (e - foot) / high;
+    if (up > 1.25 || up < -0.35) continue;
+    float cover = 0.94 * crowns(az * (2.9 + 1.5 * n) + n * 5.3, up, n * 3.0 + 2.0, 0.17 + 0.02 * n);
+    cover *= smoothstep(0.30, 0.44, noise(vec3(az * (1.5 + 0.3 * n), n * 4.0 + 0.5, 8.0)) + 0.13 * n) * smoothstep(-0.16, 0.02, up);
+    float lump = noise(vec3(az * 7.0, e * 9.0, n * 6.0)) * 0.6 + noise(vec3(az * 17.0, e * 21.0, n * 6.0 + 3.0)) * 0.4;
+    vec3 leaf = mix(vec3(0.016, 0.028, 0.012), vec3(0.085, 0.105, 0.030), smoothstep(0.35, 0.9, lump * 0.6 + up * 0.5));
+    leaf += vec3(0.80, 0.44, 0.07) * pow(toward, 4.0) * smoothstep(0.45, 0.90, lump) * 0.40;
+    leaf = mix(leaf, mist * 0.72, 0.07 + 0.17 * n);
+    leaf = mix(leaf, mist, smoothstep(0.36, -0.10, up) * 0.45);
+    seen = mix(seen, leaf, cover);
+  }
+  float high = noise(vec3(d.xz / max(d.y, 0.15) * 1.9, 11.0)) * 0.7 + noise(vec3(d.xz / max(d.y, 0.15) * 5.5, 13.0)) * 0.3;
+  gl_FragColor = vec4(seen, high);
+}`,
+  });
+  // Old glass, each pane a little out of true and green at its foot, the far day soft through it. Its uv counts panes.
   const glass = drawn(`
-uniform sampler2D trees;
-uniform sampler2D leaves;
+uniform sampler2D farDay;
 void main() {
   vec3 way = normalize(vAt - vEye);
   vec2 cell = floor(vPane);
   vec2 f = fract(vPane);
   float own = noise(vec3(cell * 1.71 + 0.5, 2.0));
-  float other = noise(vec3(cell * 2.37 + 0.5, 9.0));
-  vec3 bend = vec3(noise(vec3(vPane * 3.0, 1.0)), noise(vec3(vPane * 3.0, 4.0)), own) - 0.5;
+  vec3 bend = vec3(noise(vec3(vPane * 1.7, 1.0)), noise(vec3(vPane * 1.7, 4.0)), own) - 0.5;
   float rim = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-  float cloud = noise(vec3(vPane * 2.1, 3.0)) * 0.55 + noise(vec3(vPane * 6.3, 6.0)) * 0.3 + noise(vec3(vPane * 19.0, 6.0)) * 0.15;
-  float breath = smoothstep(0.50, 1.05, cloud + 0.30 * pow(1.0 - f.y, 3.0) + 0.30 * (other - 0.5) + 0.25 * pow(1.0 - 2.0 * rim, 5.0));
-  float run = smoothstep(0.66, 0.74, noise(vec3(vPane.x * 21.0, vPane.y * 0.9 + cell.x * 3.0, 7.0)));
-  breath *= (1.0 - 0.5 * run) * (vAt.y > ${SPRING.toFixed(1)} ? 0.55 : 1.0);
-  vec3 d = normalize(way + bend * 0.022);
-  vec3 seen = heaven(d);
-  float puff = noise(vec3(d.xz / max(d.y + 0.35, 0.2) * 1.7 + breeze * 0.006, 2.0)) * 0.6 + noise(vec3(d.xz / max(d.y + 0.35, 0.2) * 4.3, 8.0)) * 0.4;
-  seen = mix(seen, vec3(1.25, 1.12, 0.94), smoothstep(0.50, 0.82, puff) * 0.38 * smoothstep(0.02, 0.3, d.y));
+  vec3 d = normalize(way + bend * 0.016);
+  float az = atan(d.x, -d.z);
+  float to = max(dot(d, sunWay), 0.0);
+  float toward = 0.5 + 0.5 * cos(az - atan(sunWay.x, -sunWay.z));
+  vec3 mist = mix(vec3(0.20, 0.27, 0.26), vec3(1.05, 0.64, 0.28), pow(toward, 4.0));
+  vec4 day = textureLod(farDay, vec2(az / 6.2831853 + 0.5, 0.5 + 0.5 * sign(d.y) * (sqrt(0.1225 + 2.6 * abs(d.y)) - 0.35) / 1.3), 0.0);
+  vec3 seen = day.rgb;
   // A pale world, ringed and banded, hanging in the day over the great window.
   vec3 moon = normalize(vec3(-0.16, 0.62, -0.77));
   vec3 side = normalize(cross(moon, vec3(0.25, 1.0, 0.1)));
@@ -652,59 +709,27 @@ void main() {
   float disc = smoothstep(1.02, 0.96, length(m)) * front;
   float ring = length(m * vec2(1.0, 3.4));
   float hoop = smoothstep(1.35, 1.42, ring) * smoothstep(2.25, 2.12, ring) * front * (1.0 - disc * step(0.0, m.y)) * (0.45 + 0.55 * smoothstep(-0.2, 0.3, sin(ring * 23.0)));
-  vec3 world = mix(vec3(0.16, 0.17, 0.27), vec3(0.86, 0.50, 0.29), smoothstep(-0.7, 0.8, -m.x * 0.7 + m.y * 0.5)) * (0.86 + 0.14 * sin(m.y * 13.0 + sin(m.x * 3.0)));
+  vec3 world = mix(vec3(0.10, 0.12, 0.24), vec3(0.92, 0.52, 0.29), smoothstep(-0.7, 0.8, -m.x * 0.7 + m.y * 0.5)) * (0.86 + 0.14 * sin(m.y * 13.0 + sin(m.x * 3.0)));
   seen = mix(seen, world, disc * 0.94);
   seen = mix(seen, vec3(0.62, 0.40, 0.28), hoop * 0.8);
-  vec2 at = vec2(atan(d.x, -d.z) / 6.2832 + 0.5, (d.y + 0.16) / 0.86);
-  vec4 wood = textureLod(trees, vec2(at.x * 2.0, clamp(at.y, 0.02, 0.99)), 1.2 + 2.0 * breath);
-  wood.a = max(wood.a, smoothstep(0.02, -0.06, d.y));
-  float lum = dot(wood.rgb, vec3(0.33)) / max(wood.a, 0.2);
-  float bits = noise(d * 38.0) * 0.55 + noise(d * 85.0) * 0.45;
-  float to = max(dot(d, sunWay), 0.0);
-  vec3 green = mix(vec3(0.030, 0.066, 0.030), vec3(0.20, 0.29, 0.085), smoothstep(0.02, 0.20, lum) * 0.7 + 0.5 * (bits - 0.35));
-  green = mix(green, vec3(0.24, 0.31, 0.075) * (0.6 + 0.8 * noise(vec3(d.xz / max(-d.y, 0.05) * 1.3, 3.0))), smoothstep(-0.10, -0.24, d.y) * smoothstep(0.42, 0.66, noise(vec3(d.xz / max(-d.y, 0.05) * 0.9, 17.0))) * 0.75);
-  green += vec3(0.62, 0.46, 0.07) * pow(to, 4.0) * (0.35 + 0.9 * bits);
-  green = mix(green, vec3(0.62, 0.64, 0.46) * (0.7 + 0.9 * to * to), 0.14);
-  seen = mix(seen, green, clamp(wood.a, 0.0, 1.0) * 0.92);
-  // Bushes close against the walls of glass: dark, a leaf here and there with the sun through it.
-  vec3 out_ = normalize(vFace) * sign(dot(normalize(vFace), way));
-  if (abs(out_.y) < 0.4) {
-    vec3 h = vAt + way * (0.9 / max(dot(way, out_), 0.12));
-    float base = vAt.y > -0.62 ? -0.6 : ${(LOW + 0.85).toFixed(2)};
-    float x = abs(out_.x) > 0.5 ? h.z : h.x;
-    float tall = vAt.y > -0.62 ? 1.35 : 0.8;
-    // Rows of them, each grown up behind the last, darker and softer the further back.
-    for (int k = 3; k >= 0; k--) {
-      float n = float(k);
-      float up = (h.y - base - n * tall * 0.55 - (noise(vec3(x * 0.8, n * 7.0, 3.0)) - 0.35) * tall * 0.9) / tall + 0.35;
-      if (up > 1.0) continue;
-      vec2 a = vec2(abs(fract((x + 0.10 * noise(h * 4.0) + 0.55 * noise(h * 1.1 + n * 3.0)) * 0.42 / tall * 1.3 + n * 0.37) * 2.0 - 1.0), max(up + 0.10 * (noise(h * 1.9 + 7.0) - 0.5), 0.02 + 0.30 * abs(fract(up * 1.3) * 2.0 - 1.0)));
-      vec4 one = k == 2 ? textureLod(leaves, vec2(0.252 + 0.246 * a.x, 0.254 + 0.180 * a.y), 0.5 + 0.5 * n + 1.6 * breath) : textureLod(leaves, vec2(0.502 + 0.246 * a.x, 0.317 + 0.180 * a.y), 0.5 + 0.5 * n + 1.6 * breath);
-      float full = max(one.a, smoothstep(0.45, 0.25, up));
-      vec3 leaf = mix(vec3(0.012, 0.026, 0.010), one.rgb / max(one.a, 0.3), one.a) * (0.95 - 0.16 * n) * (0.35 + 0.9 * clamp(up, 0.0, 1.0));
-      leaf += vec3(0.42, 0.46, 0.05) * one.a * smoothstep(0.50, 0.78, noise(h * 2.3 + n * 5.0)) * (0.10 + 1.0 * pow(to, 3.0));
-      seen = mix(seen, mix(leaf, vec3(0.30, 0.34, 0.24), 0.07 * n), full);
-    }
-  }
-  // Boughs reach over the roof, and their leaves lie on it.
-  float high = noise(vec3(d.xz / max(d.y, 0.15) * 2.6, 11.0)) * 0.6 + noise(vec3(d.xz / max(d.y, 0.15) * 9.0, 13.0)) * 0.4;
-  seen = mix(seen, vec3(0.10, 0.145, 0.05) + vec3(0.26, 0.24, 0.05) * pow(max(dot(d, sunWay), 0.0), 3.0), smoothstep(0.55, 0.66, high) * smoothstep(0.30, 0.62, d.y) * 0.85);
+  // Boughs reach over the roof, far out of focus, the low sun in their edges.
+  float high = day.a;
+  float bough = smoothstep(0.52, 0.70, high) * smoothstep(0.34, 0.66, d.y);
+  seen = mix(seen, mix(vec3(0.030, 0.050, 0.018), vec3(0.60, 0.42, 0.08), to * to * smoothstep(0.75, 0.55, high)), bough * 0.88);
+  // Leaves lie on the roof, and dirt in the corners of every pane.
   seen *= 1.0 - 0.7 * smoothstep(0.70, 0.76, noise(vec3(vPane * 13.0, 21.0))) * smoothstep(0.55, 0.0, f.y) * step(0.3, abs(vFace.y));
-  // The breath and the dirt take the light of the whole sky.
-  float s = max(dot(d, sunWay), 0.0);
-  vec3 milk = vec3(0.34, 0.40, 0.33) + vec3(0.9, 0.62, 0.32) * (0.22 * s * s + 0.6 * pow(s, 6.0));
-  milk *= vec3(0.86, 1.0, 0.80);
-  milk = mix(milk, seen * 1.15 + 0.05, 0.45);
-  seen = mix(seen, milk, breath * 0.42);
-  float moss = smoothstep(0.13, 0.0, f.y - 0.10 * noise(vec3(vPane.x * 17.0, 1.0, own * 9.0))) + 0.7 * smoothstep(0.05, 0.0, rim - 0.03 * noise(vec3(vPane * 23.0, 5.0)));
-  seen *= mix(vec3(1.0), vec3(0.30, 0.38, 0.14), clamp(moss, 0.0, 1.0) * 0.8);
+  seen *= 0.90 + 0.16 * own;
+  float breath = smoothstep(0.30, 0.0, f.y + 0.16 * (noise(vec3(vPane * vec2(3.0, 1.0), 3.0)) - 0.5)) * 0.5;
+  seen = mix(seen, mist * 0.42, breath * (1.0 - step(0.3, abs(vFace.y))) * 0.6);
+  float moss = smoothstep(0.10, 0.0, f.y - 0.07 * noise(vec3(vPane.x * 9.0, 1.0, own * 9.0))) + 0.8 * smoothstep(0.05, 0.0, rim - 0.02 * noise(vec3(vPane * 9.0, 5.0)));
+  seen *= mix(vec3(1.0), vec3(0.26, 0.32, 0.14), clamp(moss, 0.0, 1.0) * 0.8);
   // A cracked pane or two.
   if (own > 0.86) { float c = abs(f.x - 0.3 - f.y * 0.42 + 0.05 * sin(f.y * 23.0)); seen *= 1.0 - 0.45 * smoothstep(0.012, 0.003, c); }
   seen = through(seen, vEye, vAt);
   gl_FragColor = vec4(seen, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-}`, { trees: { value: trees }, leaves: { value: picture } });
+}`, { farDay: { value: far.texture } });
   // Still water with things falling in it: rings spread from `falls`, the sky and the leaves lie in it broken.
   const water = (falls, power, deep) => drawn(`
 uniform vec2 falls;
@@ -738,7 +763,7 @@ void main() {
   float weed = noise(vec3(q * 3.1, 2.0));
   vec3 seen = mix(deep, deep * vec3(1.7, 1.9, 0.9) + vec3(0.012, 0.018, 0.0), weed) * (skyTint * a.r + sunTint * sun * (0.45 + 0.55 * net));
   vec3 back = reflect(way, n);
-  seen += seenFrom(vAt, normalize(back + vec3(0.0, 0.05, 0.0))) * edge * 1.25;
+  seen += seenFrom(vAt, normalize(back + vec3(0.0, 0.05, 0.0)), 1.0) * edge * 1.25;
   seen += sunTint * sun * pow(max(dot(back, sunWay), 0.0), 380.0) * 5.0;
   float foam = power * smoothstep(0.55, 0.88, noise(vec3(from * 13.0, t * 1.9)) * 0.6 + noise(vec3(from * 31.0, t * 2.7)) * 0.4 + 0.40 * exp(-d * 2.6) - 0.12 * d);
   seen = mix(seen, vec3(0.72, 0.78, 0.74) * (skyTint * a.r * 0.8 + sunTint * sun * 0.4), clamp(foam, 0.0, 0.8));
@@ -775,7 +800,7 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`, { seed: { value: 1 }, drop: { value: 4 } }, { transparent: true, depthWrite: false });
-  return { shared, sunlit, glass, water, fall, eye, defines };
+  return { shared, sunlit, glass, water, fall, eye, defines, far, farPaint };
 }
 
 // Once everything stands: the grid of the air is worked out from what is in it, and what the sun's
@@ -920,6 +945,12 @@ function settle(room, day) {
     renderer.state.buffers.depth.setMask(true);
     if (renderer.autoClear === false) renderer.clear();
     renderer.render(scene, day.eye);
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), day.farPaint);
+    sheet.frustumCulled = false;
+    renderer.setRenderTarget(day.far);
+    renderer.render(new THREE.Scene().add(sheet), day.eye);
+    day.farPaint.dispose();
+    sheet.geometry.dispose();
     renderer.xr.enabled = xr;
     renderer.shadowMap.autoUpdate = shadows;
     renderer.setRenderTarget(before);
@@ -1248,15 +1279,15 @@ export function build(ctx) {
   const both = THREE.DoubleSide;
 
   // What it is made of.
-  const iron = lit(soft('#7C9A88', { rough: 0.42, side: both }), { kind: 'iron' });
+  const iron = lit(soft('#4F7262', { rough: 0.42, side: both }), { kind: 'iron' });
   const pierced = (picture, w, h) => {
-    const material = lit(soft('#7C9A88', { rough: 0.5, side: both }), { kind: 'iron' });
+    const material = lit(soft('#4F7262', { rough: 0.5, side: both }), { kind: 'iron' });
     material.map = tiling(picture, w, h);
     material.alphaTest = 0.5;
     return material;
   };
   const lace = pierced(lacePicture(), 0.64, 0.16);
-  const grating = pierced(gratingPicture(), 0.25);
+  const grating = pierced(gratingPicture(), 0.5);
   const brick = lit(soft('#968E86', { rough: 0.9 }), { kind: 'brick' });
   brick.map = tiling(brickPicture(512, false), 0.92);
   brick.bumpMap = tiling(brickPicture(512, true), 0.92);
@@ -1264,7 +1295,7 @@ export function build(ctx) {
   const flags = lit(soft('#C4CCCC', { rough: 0.8 }), { kind: 'flag' });
   flags.map = tiling(flagPicture(1024, false), 3.1);
   flags.bumpMap = tiling(flagPicture(plain ? 256 : 1024, true), 3.1);
-  flags.bumpScale = 5;
+  flags.bumpScale = 3.5;
   const stone = lit(soft('#A89C84', { rough: 0.85 }), { kind: 'brick' });
   const tufa = lit(soft('#FFFFFF', { rough: 0.9, side: both }), { kind: 'rock' });
   const earth = lit(soft('#B8A890', { rough: 0.97 }), { kind: 'brick' });
@@ -1288,7 +1319,7 @@ export function build(ctx) {
   const copper = lit(metal(soft('#C87848', { rough: 0.28, metal: 0.88 }), { grime: 0.5, dirt: '#2E5A4A' }));
   const jar = lit(soft('#E8F2EA', { rough: 0.05, opacity: 0.16, side: both }));
   jar.depthWrite = false;
-  const leafy = lit(soft('#FFFFFF', { rough: 0.38, side: both }), { through: 1, sway: true });
+  const leafy = lit(soft('#FFFFFF', { rough: 0.52, side: both }), { through: 1, sway: true });
   leafy.map = picture;
   leafy.bumpMap = leafy.map;
   leafy.bumpScale = 3.4;
@@ -1424,7 +1455,7 @@ export function build(ctx) {
     else beam([0, y, face], [wide * 2, 0.026, 0.04]);
   }
   const hoop = (x, y, radius, thick, steps, sides = 5) => put(iron, new THREE.TorusGeometry(radius, thick, sides, steps), [eye[0] + x, eye[1] + y, face + 0.03]);
-  hoop(0, 0, great, 0.07, 60, 5);
+  hoop(0, 0, great, 0.07, 56, 4);
   hoop(0, 0, great - 0.17, 0.022, 44, 3);
   for (const [x, y, radius, ink] of WORDS) {
     hoop(x, y, radius, 0.028, radius > 0.4 ? 28 : 18, 4);
@@ -1439,7 +1470,7 @@ export function build(ctx) {
   put(lace, panel(6.3, 0.16), [-0.85, -0.79, -NAVE]);
   const column = (x, d, top) => {
     const h = top - LOW;
-    put(iron, turned([[0.17, 0], [0.17, 0.08], [0.13, 0.12], [0.12, 0.34], [0.14, 0.38], [0.085, 0.46], [0.07, h * 0.5], [0.066, h - 0.52], [0.1, h - 0.47], [0.07, h - 0.42], [0.15, h - 0.06], [0.17, h]], 9), [x, LOW, -d]);
+    put(iron, turned([[0.17, 0], [0.17, 0.08], [0.13, 0.12], [0.12, 0.34], [0.14, 0.38], [0.085, 0.46], [0.07, h * 0.5], [0.066, h - 0.52], [0.1, h - 0.47], [0.07, h - 0.42], [0.15, h - 0.06], [0.17, h]], 8), [x, LOW, -d]);
   };
   column(-1.64, NAVE, -0.72);
   column(1.95, NAVE, -0.72);
@@ -1491,11 +1522,11 @@ export function build(ctx) {
     bend(arm, 0.05, 0.035, 4, V(1, 0, 0));
     beam([x, -0.82, -FRONT - 0.03], [0.05, 1.5, 0.04]);
     beam([x, -0.13, -FRONT - 0.85], [0.05, 0.05, 1.7]);
-    put(iron, new THREE.TorusGeometry(0.26, 0.02, 3, 16).rotateY(Math.PI / 2), [x, -0.47, -FRONT - 0.36]);
+    put(iron, new THREE.TorusGeometry(0.26, 0.02, 3, 10).rotateY(Math.PI / 2), [x, -0.47, -FRONT - 0.36]);
   }
   // Railings: spindles between posts, a ring in every bay, a brass rail worn bright.
   const post = turned([[0.045, 0], [0.045, 0.05], [0.025, 0.08], [0.036, 0.5], [0.024, 0.95], [0.046, 1.07], [0.034, 1.13], [0, 1.155]], 8);
-  const spindle = turned([[0.012, 0], [0.009, 0.2], [0.02, 0.45], [0.009, 0.7], [0.011, 0.93]], 3);
+  const spindle = turned([[0.012, 0], [0.02, 0.45], [0.009, 0.7], [0.011, 0.93]], 3);
   const balustrade = (a, b, bays, rings = true) => {
     const at = (u) => a.clone().lerp(b, u);
     const way = b.clone().sub(a);
@@ -1582,7 +1613,7 @@ export function build(ctx) {
     if (y > -0.7) z = Math.max(z, -NAVE + 0.06);
     return [x, y, z];
   };
-  sheet(32, 34, (u, v) => rockAt(u * TAU - Math.PI, 2.95 - v * (2.95 - LOW + 0.1)), tufa);
+  sheet(40, 38, (u, v) => rockAt(u * TAU - Math.PI, 2.95 - v * (2.95 - LOW + 0.1)), tufa);
   const falls = [[0.02, 2.62, 3.62, 0.72, 0.30, 1], [0.06, 2.60, 3.55, 0.5, 0.36, 5], [0.0, -0.98, 3.8, 0.95, 0.34, 9], [0.05, -1.0, 3.72, 0.62, 0.42, 14]];
   const spill = [];
   for (const [ahead, top, drop, wide, out, seed] of falls) {
@@ -1623,7 +1654,7 @@ export function build(ctx) {
   room.add(lilies);
 
   // The grotto's back: rock laid up the wall under the gallery, thick at its foot.
-  sheet(30, 15, (u, v) => {
+  sheet(24, 12, (u, v) => {
     const x = -4 + u * 6.65;
     const y = LOW - 0.05 + (1 - v) * (3.2 + 0.7 * rough(x * 0.9, 1, 3));
     const up = clamp((y - LOW) / 3.6);
@@ -1693,15 +1724,15 @@ export function build(ctx) {
       const up = high * r(0.5, 1.15);
       const end = [at[0] + Math.sin(yaw) * o, at[1] + up, at[2] + Math.cos(yaw) * o];
       const size = r(0.72, 1.12);
-      if (leaf({ at: end, yaw: yaw + r(-0.35, 0.35), rise: r(-0.15, 0.4) - tip, bend: sag * r(0.6, 1.2), long: long * size, wide: wide * size, segs, cols, cell, tint: hue(k), fold: 0.28, curl: 0.3, roll: r(-0.35, 0.35), wave: 0.08, seed: q, foot: 0.75 })) stalk([at, [at[0] + Math.sin(yaw) * o * 0.35, at[1] + up * 0.66, at[2] + Math.cos(yaw) * o * 0.35], end], 0.006 + long * 0.014, 0.004 + long * 0.007, stem, 2, 3);
+      if (leaf({ at: end, yaw: yaw + r(-0.35, 0.35), rise: r(-0.15, 0.4) - tip, bend: sag * r(0.6, 1.2), long: long * size, wide: wide * size, segs, cols: at[1] < -4 ? 2 : cols, cell, tint: hue(k), fold: 0.28, curl: 0.3, roll: r(-0.35, 0.35), wave: 0.08, seed: q, foot: 0.75 })) stalk([at, [at[0] + Math.sin(yaw) * o * 0.35, at[1] + up * 0.66, at[2] + Math.cos(yaw) * o * 0.35], end], 0.006 + long * 0.014, 0.004 + long * 0.007, stem, 2, 3);
     }
   };
-  const drift = (cell, x, y, d, yaw, wide, high, how = {}) => leaf({ at: [x, y, -d], yaw, rise: 1.35, bend: 0.5, long: high, wide, segs: 3, cols: 3, cell, tint: hue(how.k ?? 0.9), fold: 0.15, curl: 0.25, wave: 0.14, seed: d * 9 + x, foot: 0.32, stir: 0.5, flip: r() < 0.5, ...how });
+  const drift = (cell, x, y, d, yaw, wide, high, how = {}) => leaf({ at: [x, y, -d], yaw, rise: 1.35, bend: 0.5, long: high, wide, segs: 3, cols: 2, cell, tint: hue(how.k ?? 0.9), fold: 0.15, curl: 0.25, wave: 0.14, seed: d * 9 + x, foot: 0.32, stir: 0.5, flip: r() < 0.5, ...how });
   const hang = (cell, x, y, d, yaw, wide, long, how = {}) => leaf({ at: [x, y, -d], yaw, rise: 0.2, bend: 1.72, long, wide, segs: 5, cols: 4, cell, tint: hue(how.k ?? 1), fold: -0.1, wave: 0.16, seed: d * 7 + x, foot: 0.8, stir: 0.8, flip: r() < 0.5, ...how });
 
   // The great palm: eight metres of ringed trunk past the gallery's rail, its crown under the glass.
   const heart = [1.28, 3.3, -3.94];
-  stalk([[1.12, LOW + 0.1, -4.2], [1.1, LOW + 0.6, -4.18], [1.06, -2.4, -4.1], [1.2, 0, -4.02], [1.3, 2, -3.96], heart], 0.21, 0.125, [0.92, 0.86, 0.78], 11, 24, { cell: 'bark' });
+  stalk([[1.12, LOW + 0.1, -4.2], [1.1, LOW + 0.6, -4.18], [1.06, -2.4, -4.1], [1.2, 0, -4.02], [1.3, 2, -3.96], heart], 0.21, 0.125, [0.92, 0.86, 0.78], 10, 16, { cell: 'bark' });
   put(tufa, boulder(33, 1, [0.74, 0.34, 0.74]), [1.12, LOW + 0.26, -4.2]);
   for (let q = 0; q < 19; q += 1) {
     const old_ = q > 14;
@@ -1709,12 +1740,23 @@ export function build(ctx) {
   }
   for (let q = 0; q < 9; q += 1) { const t = q * 0.7; stalk([[heart[0], 3.28, heart[2]], [heart[0] + Math.sin(t) * 0.16, 3.42, heart[2] + Math.cos(t) * 0.16], [heart[0] + Math.sin(t) * 0.24, 3.0, heart[2] + Math.cos(t) * 0.24]], 0.035, 0.012, [0.7, 0.5, 0.3], 4, 4); }
 
+  // Swiss cheese plant up it, its leaves out over the drop toward the rail.
+  for (let q = 0; q < 9; q += 1) {
+    const y = -0.5 + q * 0.34;
+    const t = 0.1 + ((q * 1.9) % 2.6) - 1.3;
+    crown([1.2 + 0.05 * y + Math.sin(t) * 0.17, y, -3.99 + Math.cos(t) * 0.17], 1, { reach: 0.36, high: 0.16, long: 0.52, wide: 0.54, cell: 'monstera', segs: 5, arc: [t - 0.2, t + 0.2], sag: 1.1, k: 1.05 });
+  }
+  // A young palm by the stair, its crown at the height of the walker's eyes.
+  const young = [2.0, 0.78, -3.5];
+  stalk([[1.96, LOW + 0.1, -3.75], [1.92, -2.4, -3.7], [1.97, -0.4, -3.58], young], 0.10, 0.07, [0.86, 0.80, 0.72], 8, 9, { cell: 'bark' });
+  for (let q = 0; q < 13; q += 1) leaf({ at: young, yaw: q * 2.4 + 0.9, rise: r(0.5, 1.4), bend: r(1.2, 1.9), long: r(1.2, 1.65), wide: r(0.6, 0.75), segs: 6, cols: 4, cell: 'palm', tint: hue(1.05), fold: 0.42, curl: 0.45, roll: r(-0.3, 0.3), swerve: r(-0.25, 0.25), foot: 0.7, flip: q % 2 > 0, stir: 1.3 });
+
   // Tree ferns: seen from above, great wheels; from below, umbrellas with the light in them.
   for (const [x, d, top, long, n] of [[0.62, 5.95, -2.55, 1.65, 15], [-3.62, 3.35, -2.35, 1.45, 13], [-3.5, 8.0, -2.75, 1.45, 13], [4.55, 9.5, -2.95, 1.25, 11]]) {
     const lean = r(-0.12, 0.12);
     stalk([[x, LOW + 0.15, -d], [x + lean * 0.4, (LOW + top) / 2, -d + 0.05], [x + lean, top, -d]], 0.115, 0.085, [0.42, 0.34, 0.28], 7, 6, { cell: 'bark' });
     const at = [x + lean, top - 0.02, -d];
-    fern(at, n, long, { k: 1.05, segs: 8, cols: 2, rise: [0.35, 0.95], bend: [1.0, 1.6], wide: 0.4 });
+    fern(at, n, long, { k: 1.05, segs: 7, cols: 2, rise: [0.35, 0.95], bend: [1.0, 1.6], wide: 0.4 });
     fern(at, 4, long * 0.6, { k: 1.25, segs: 6, cols: 2, rise: [1.2, 1.5], bend: [0.6, 2.4], wide: 0.36 });
     for (let q = 0; q < 4; q += 1) leaf({ at, yaw: q * 1.7, rise: -0.6, bend: 0.9, long: long * 0.6, wide: 0.4, segs: 4, cell: 'tree', tint: dead(), foot: 0.7 });
   }
@@ -1727,8 +1769,8 @@ export function build(ctx) {
     for (let q = 0; q < n; q += 1) leaf({ at: [top[0], top[1] - 0.06, top[2]], yaw: q * 2.4 + d, rise: r(0.85, 1.35), bend: r(1.3, 2.1), long: long * r(0.7, 1.1), wide: long * 0.27, segs: 7, cols: 4, cell: r() < 0.35 ? 'banana' : 'torn', tint: hue(k), fold: 0.45, curl: 0.55, wave: 0.12, seed: q, roll: r(-0.3, 0.3), swerve: r(-0.3, 0.3), foot: 0.65, flip: r() < 0.5, stir: 1.2 });
     return top;
   };
-  const fruiting = banana(0.55, 3.75, 3.0, 1.9, 9);
-  banana(1.75, 4.7, 2.5, 1.5, 6, 1.1);
+  const fruiting = banana(0.55, 3.75, 4.75, 1.8, 9, 1.25);
+  banana(1.75, 4.85, 3.7, 1.5, 6, 1.1);
   banana(-3.45, 13.75, 1.9, 1.35, 7);
   banana(3.75, 14.25, 1.7, 1.2, 6, 1.1);
 
@@ -1739,14 +1781,14 @@ export function build(ctx) {
   }
 
   // The floor of the beds: elephant's ears and ferns before, thickets behind, moss and small flowers at the kerbs.
-  for (const [x, d, n, long, high, k] of [[0.55, 6.25, 6, 0.55, 0.75, 1], [1.5, 6.2, 5, 0.5, 0.65, 1.1], [2.35, 3.7, 5, 0.42, 0.55, 1], [4.55, 7.2, 7, 0.6, 0.95, 1], [-3.45, 9.9, 7, 0.62, 0.9, 1.05], [-3.4, 12.4, 5, 0.5, 0.7, 1], [4.62, 5.9, 5, 0.5, 0.75, 1], [2.3, 14.3, 4, 0.34, 0.5, 1], [3.6, 2.4, 6, 0.55, 0.8, 0.95]]) crown([x, ground, -d], n, { reach: 0.42, high, long, wide: long * 0.8, k });
-  for (const [x, d, n, long, k] of [[0.5, 4.7, 9, 0.62, 1], [1.9, 3.75, 8, 0.6, 1], [1.35, 5.4, 9, 0.7, 0.95], [3.3, 3.5, 9, 0.75, 0.9], [-3.4, 7.05, 9, 0.6, 1], [-3.3, 9.0, 8, 0.55, 1.05], [-3.35, 10.9, 9, 0.65, 1], [-3.3, 13.1, 8, 0.55, 1], [4.55, 8.3, 9, 0.62, 1], [-1.7, 14.3, 8, 0.5, 1.05], [3.0, 14.3, 7, 0.46, 1], [3.1, 1.2, 9, 0.7, 0.9], [-3.55, 6.2, 8, 0.6, 1], [-1.75, 6.25, 7, 0.42, 1.05], [-3.7, 4.3, 8, 0.6, 1], [-1.72, 3.2, 6, 0.36, 1.1]]) fern([x, ground, -d], n, long, { cell: r() < 0.55 ? 'boston' : 'tree', k, wide: 0.36, segs: 4 });
+  for (const [x, d, n, long, high, k] of [[0.55, 6.25, 6, 0.55, 0.75, 1], [1.5, 6.2, 5, 0.5, 0.65, 1.1], [2.35, 3.7, 5, 0.42, 0.55, 1], [4.55, 7.2, 7, 0.6, 0.95, 1], [-3.45, 9.9, 7, 0.62, 0.9, 1.05], [-3.4, 12.4, 5, 0.5, 0.7, 1], [4.62, 5.9, 5, 0.5, 0.75, 1], [2.3, 14.3, 4, 0.34, 0.5, 1], [3.6, 2.4, 6, 0.55, 0.8, 0.95]]) crown([x, ground, -d], n - 1, { reach: 0.42, high, long: long * 1.08, wide: long * 0.86, k });
+  for (const [x, d, n, long, k] of [[0.5, 4.7, 9, 0.62, 1], [1.9, 3.75, 8, 0.6, 1], [1.35, 5.4, 9, 0.7, 0.95], [3.3, 3.5, 9, 0.75, 0.9], [-3.4, 7.05, 9, 0.6, 1], [-3.3, 9.0, 8, 0.55, 1.05], [-3.35, 10.9, 9, 0.65, 1], [-3.3, 13.1, 8, 0.55, 1], [4.55, 8.3, 9, 0.62, 1], [-1.7, 14.3, 8, 0.5, 1.05], [3.0, 14.3, 7, 0.46, 1], [3.1, 1.2, 9, 0.7, 0.9], [-3.55, 6.2, 8, 0.6, 1], [-1.75, 6.25, 7, 0.42, 1.05], [-3.7, 4.3, 8, 0.6, 1], [-1.72, 3.2, 6, 0.36, 1.1]]) fern([x, ground, -d], n - 2, long, { cell: r() < 0.55 ? 'boston' : 'tree', k, wide: 0.38, segs: 4 });
   for (const [x, d, n, cell, long] of [[0.42, 5.4, 6, 'calathea', 0.27], [2.4, 6.35, 6, 'caladium', 0.26], [-3.2, 8.35, 6, 'caladium', 0.28], [4.3, 9.0, 6, 'calathea', 0.28], [-3.2, 11.5, 6, 'calathea', 0.27], [0.45, 4.15, 5, 'caladium', 0.25], [-2.4, 14.25, 5, 'calathea', 0.25]]) crown([x, ground - 0.03, -d], n, { reach: 0.2, high: 0.3, long, wide: long * 0.82, cell, k: 0.95, segs: 3, cols: 2, stem: [0.45, 0.3, 0.2] });
   for (let q = 0; q < 9; q += 1) {
     const d = 6.95 + q * 0.86;
     drift(q % 3 ? 'thicket' : 'maiden', -3.8, ground, d, Math.PI / 2 + r(-0.3, 0.3), 1.0, r(0.8, 1.3), { segs: 4 });
     drift(q % 2 ? 'blooms' : 'thicket', -3.22 + r(-0.06, 0.06), ground - 0.04, d + 0.3, Math.PI / 2 + r(-0.4, 0.4), 0.72, r(0.24, 0.36), { k: 1 });
-    leaf({ at: [-2.99, LOW + 0.33, -d - 0.1], yaw: Math.PI / 2, rise: 0.2, bend: 1.9, long: r(0.2, 0.34), wide: 0.9, segs: 4, cols: 4, cell: q % 3 ? 'moss' : 'spill', tint: hue(1.1), foot: 0.9, stir: 0.2 });
+    leaf({ at: [-2.99, LOW + 0.33, -d - 0.1], yaw: Math.PI / 2, rise: 0.2, bend: 1.9, long: r(0.2, 0.34), wide: 0.9, segs: 3, cols: 2, cell: q % 3 ? 'moss' : 'spill', tint: hue(1.1), foot: 0.9, stir: 0.2 });
   }
   for (let q = 0; q < 6; q += 1) {
     drift(q % 2 ? 'thicket' : 'maiden', 4.85, ground, 6.95 + q * 0.58, -Math.PI / 2 + r(-0.3, 0.3), 0.9, r(0.7, 1.1), { segs: 4 });
@@ -1764,12 +1806,12 @@ export function build(ctx) {
   for (let q = 0; q < 13; q += 1) {
     const d = 6.6 + (q % 7) * 1.22 + r(-0.2, 0.2);
     const y = q < 7 ? leanY(d) - r(0.05, 0.3) : LOW + r(1.7, 2.2);
-    for (const s of [-1, 1]) if (s < 0 || d < 10.3 || q % 3) leaf({ at: [s < 0 ? -3.95 : 4.95, y, -d], yaw: (-s * Math.PI) / 2, rise: -1.3, bend: 0.25, long: r(1.0, 1.5), wide: r(1.2, 1.6), segs: 4, cols: 4, cell: 'spill', tint: wall(), fold: -0.1, wave: 0.14, seed: q * 3 + s, foot: 0.7, stir: 0.3, flip: r() < 0.5 });
+    for (const s of [-1, 1]) if (s < 0 || d < 10.3 || q % 3) leaf({ at: [s < 0 ? -3.95 : 4.95, y, -d], yaw: (-s * Math.PI) / 2, rise: -1.3, bend: 0.25, long: r(1.0, 1.5), wide: r(1.2, 1.6), segs: 3, cols: 2, cell: 'spill', tint: wall(), fold: -0.1, wave: 0.14, seed: q * 3 + s, foot: 0.7, stir: 0.3, flip: r() < 0.5 });
   }
-  for (const [d, y, s] of [[1.2, -1.4, -1], [2.4, -0.4, -1], [3.6, -0.9, -1], [1.0, -1.6, 1], [2.2, -1.3, 1], [3.6, -1.5, 1], [5.0, -1.4, 1]]) leaf({ at: [s < 0 ? -3.94 : 4.94, y, -d], yaw: (-s * Math.PI) / 2, rise: -1.35, bend: 0.2, long: r(1.3, 1.9), wide: 1.5, segs: 4, cols: 4, cell: 'spill', tint: wall(), wave: 0.14, seed: d, foot: 0.7, stir: 0.3 });
+  for (const [d, y, s] of [[1.2, -1.4, -1], [2.4, -0.4, -1], [3.6, -0.9, -1], [1.0, -1.6, 1], [2.2, -1.3, 1], [3.6, -1.5, 1], [5.0, -1.4, 1]]) leaf({ at: [s < 0 ? -3.94 : 4.94, y, -d], yaw: (-s * Math.PI) / 2, rise: -1.35, bend: 0.2, long: r(1.3, 1.9), wide: 1.5, segs: 3, cols: 2, cell: 'spill', tint: wall(), wave: 0.14, seed: d, foot: 0.7, stir: 0.3 });
   // Along the kerbs moss creeps over the coping.
-  for (let q = 0; q < 4; q += 1) leaf({ at: [0.18, LOW + 0.33, -3.7 - q * 0.85], yaw: -Math.PI / 2, rise: 0.2, bend: 1.9, long: r(0.2, 0.3), wide: 0.85, segs: 4, cols: 4, cell: q % 2 ? 'moss' : 'spill', tint: hue(1.05), foot: 0.9, stir: 0.2 });
-  for (let q = 0; q < 5; q += 1) leaf({ at: [0.7 + q * 0.9, LOW + 0.33, -6.62], yaw: Math.PI, rise: 0.2, bend: 1.9, long: r(0.2, 0.3), wide: 0.9, segs: 4, cols: 4, cell: q % 2 ? 'moss' : 'spill', tint: hue(1.05), foot: 0.9, stir: 0.2 });
+  for (let q = 0; q < 4; q += 1) leaf({ at: [0.18, LOW + 0.33, -3.7 - q * 0.85], yaw: -Math.PI / 2, rise: 0.2, bend: 1.9, long: r(0.2, 0.3), wide: 0.85, segs: 3, cols: 2, cell: q % 2 ? 'moss' : 'spill', tint: hue(1.05), foot: 0.9, stir: 0.2 });
+  for (let q = 0; q < 5; q += 1) leaf({ at: [0.7 + q * 0.9, LOW + 0.33, -6.62], yaw: Math.PI, rise: 0.2, bend: 1.9, long: r(0.2, 0.3), wide: 0.9, segs: 3, cols: 2, cell: q % 2 ? 'moss' : 'spill', tint: hue(1.05), foot: 0.9, stir: 0.2 });
 
   // On the rock: ferns in its pockets, curtains from its shelf and its head.
   for (const [turn, y, long, n] of [[-0.9, 2.55, 0.55, 8], [1.35, 2.5, 0.6, 8], [2.6, 2.6, 0.5, 6], [-1.2, -0.75, 0.55, 8], [1.25, -0.8, 0.55, 8], [-0.75, 0.9, 0.4, 6], [1.5, 0.7, 0.42, 6], [-1.0, -2.9, 0.5, 7], [1.2, -3.3, 0.5, 7], [2.4, -1.0, 0.55, 7], [2.9, -3.0, 0.5, 6]]) {
@@ -1782,13 +1824,19 @@ export function build(ctx) {
   for (const [x, wide, long, cell] of [[-2.1, 0.8, 0.9, 'spill'], [-1.35, 0.7, 0.55, 'blooms'], [0.1, 0.9, 1.1, 'spill'], [1.9, 0.8, 0.8, 'spill']]) hang(cell, x, 0.0, EDGE.front + 0.08, Math.PI, wide, long);
   for (const [d, long] of [[2.7, 0.9], [3.4, 1.1]]) hang('spill', EDGE.wing + 0.08, 0.0, d, Math.PI / 2, 0.8, long);
   const lead = lit(metal(soft('#5E6A66', { rough: 0.55, metal: 0.3 }), { grime: 0.6 }));
-  for (const [x, wide] of [[-2.02, 0.7], [1.9, 0.7]]) {
+  for (const [x, wide, big] of [[-2.02, 0.7, null], [-1.0, 0.62, 'taro'], [0.92, 0.62, 'calathea'], [1.9, 0.7, null]]) {
     put(lead, new THREE.CylinderGeometry(0.14, 0.105, 0.17, 4, 1, true).rotateY(Math.PI / 4).scale(wide / 0.198, 1, 1), [x, 0.72, -EDGE.front - 0.16]);
     put(earth, panel(wide, 0.18).rotateX(-Math.PI / 2), [x, 0.78, -EDGE.front - 0.16]);
-    for (let q = 0; q < 2; q += 1) drift(q ? 'maiden' : 'blooms', x, 0.76, EDGE.front + 0.2 - q * 0.06, Math.PI, wide * 1.1, 0.3 + q * 0.06, { k: 1.1, bend: 0.9 });
+    if (big) {
+      crown([x - 0.06, 0.76, -EDGE.front - 0.18], 6, big === 'taro' ? { reach: 0.36, high: 0.5, long: 0.5, wide: 0.42, k: 1.05, arc: [1.2, 5.1] } : { reach: 0.24, high: 0.34, long: 0.36, wide: 0.24, cell: 'calathea', k: 1, cols: 2, stem: [0.45, 0.3, 0.2] });
+      crown([x + 0.1, 0.76, -EDGE.front - 0.14], 5, { reach: 0.2, high: 0.2, long: 0.25, wide: 0.2, cell: 'caladium', k: 1.1, segs: 3, cols: 2, stem: [0.45, 0.3, 0.2] });
+      hang('bougain', x + 0.18, 0.78, EDGE.front + 0.24, Math.PI, 0.34, 0.95, { k: 1.1, cols: 2 });
+    } else for (let q = 0; q < 2; q += 1) drift(q ? 'maiden' : 'blooms', x, 0.76, EDGE.front + 0.2 - q * 0.06, Math.PI, wide * 1.1, 0.3 + q * 0.06, { k: 1.1, bend: 0.9 });
     hang('spill', x, 0.78, EDGE.front + 0.22, Math.PI, wide, 0.6);
     for (let q = 0; q < 6; q += 1) leaf({ at: [x + r(-0.35, 0.35), 0.78, -EDGE.front - 0.16], yaw: Math.PI + r(-1.0, 1.0), rise: r(0.5, 1.0), bend: 2.0, long: r(0.4, 0.62), wide: 0.13, segs: 5, cell: 'ivy', tint: hue(1.1), fold: 0.2, stir: 1.4 });
   }
+  // Paper flowers down from the ribs and the eaves, either side of the great window.
+  for (const [x, y, d, wide, long] of [[-3.5, 3.0, 2.7, 0.42, 1.3], [-3.72, 2.5, 3.4, 0.4, 1.2], [-3.2, 3.6, 3.1, 0.44, 1.2], [3.72, 2.5, 3.1, 0.42, 1.5], [3.6, 2.9, 3.7, 0.46, 1.6], [3.3, 3.5, 4.3, 0.44, 1.4], [3.74, 2.45, 4.4, 0.4, 1.3], [2.7, 4.3, 4.24, 0.46, 1.3], [-2.6, 4.3, 4.24, 0.42, 1.0]]) for (let q = 0; q < 2; q += 1) hang('bougain', x + r(-0.14, 0.14), y, d + r(-0.12, 0.12), q * 1.4 + d, wide, long * r(0.75, 1.05), { k: 1.05, cols: 2 });
   // Wisteria along the vault from the wing's corner, its tassels over the gallery.
   const runner = stalk([[-3.86, LOW + 5.1, -0.62], [-3.9, 1.2, -0.7], [-3.84, 2.4, -0.62], [-3.62, 3.6, -0.72], [-2.9, 4.8, -0.85], [-1.7, 5.7, -1.1], [-0.2, 5.98, -1.7], [1.2, 5.78, -1.9], [2.5, 5.2, -1.8], [3.3, 4.4, -1.85]], 0.05, 0.012, [0.42, 0.34, 0.26], 5, 26);
   for (let q = 0; q < 34; q += 1) {
@@ -1821,7 +1869,7 @@ export function build(ctx) {
   flower([POOL.at[0] - 0.92, POOL.y + 0.04, -POOL.at[1] - 0.95], 0.13, [1.05, 1.0, 0.92]);
 
   // Under the gallery, out of the sun: fronds and bells from darker worlds, that make their own light.
-  const night = (x, d, n, long, cell) => { for (let q = 0; q < n; q += 1) leaf({ at: [x, ground - 0.1, -d], yaw: q * 2.4, rise: r(0.8, 1.4), bend: r(0.9, 1.8), long: long * r(0.7, 1.15), wide: long * (cell === 'glow' ? 0.30 : 0.28), segs: 5, cols: 2, cell, tint: [1, 1, 1], fold: 0.35, curl: 0.2, foot: 1, swerve: r(-0.4, 0.4) }); };
+  const night = (x, d, n, long, cell) => { for (let q = 0; q < n; q += 1) leaf({ at: [x, ground - 0.1, -d], yaw: q * 2.4, rise: r(0.8, 1.4), bend: r(0.9, 1.8), long: long * r(0.7, 1.15), wide: long * (cell === 'glow' ? 0.30 : 0.28), segs: 4, cols: 2, cell, tint: [1, 1, 1], fold: 0.35, curl: 0.2, foot: 1, swerve: r(-0.4, 0.4) }); };
   for (const [x, d, n, long, cell] of [[-3.3, 1.08, 9, 0.85, 'alien'], [-2.5, 1.08, 7, 0.6, 'alien'], [1.5, 1.08, 7, 0.7, 'glow'], [2.35, 1.0, 7, 0.6, 'glow'], [3.0, 2.6, 9, 0.85, 'glow'], [3.1, 1.6, 8, 0.75, 'glow'], [3.9, 2.0, 7, 0.9, 'alien'], [-3.35, 12.85, 8, 0.75, 'alien'], [-3.3, 3.0, 5, 0.6, 'alien']]) night(x, d, n, long, cell);
   const bells = lit(soft('#0E4A4C', { rough: 0.25, emissive: '#FFFFFF', side: both }));
   bells.emissiveMap = canvasTex(64, 64, (pen, w, h) => {
@@ -1871,7 +1919,7 @@ export function build(ctx) {
   moss.map.repeat.set(5, 2);
   moss.bumpMap = moss.map;
   moss.bumpScale = 9;
-  for (const [x, d, y, top, cell, k] of [[-1.45, 2.95, 3.0, 5.85, 'boston', 1.1], [1.25, 9.6, -2.5, leanY(9.6), 'boston', 1.1], [-0.35, 11.4, -2.72, leanY(11.4), 'boston', 1.05]]) {
+  for (const [x, d, y, top, cell, k] of [[-1.2, 3.12, 2.42, 5.98, 'boston', 1.1], [2.72, 3.0, 2.62, 5.2, 'boston', 1.05], [1.25, 9.6, -2.5, leanY(9.6), 'boston', 1.1], [-0.35, 11.4, -2.72, leanY(11.4), 'boston', 1.05]]) {
     const group = new THREE.Group();
     group.position.set(x, top, -d);
     room.add(group);
@@ -1883,8 +1931,8 @@ export function build(ctx) {
     own.put(iron, new THREE.CylinderGeometry(0.005, 0.005, -at - 0.75, 5, 1, true), [0, (at + 0.75) / 2, 0]);
     own.done();
     const plants = growth(group, leafy, { free: true });
-    for (let q = 0; q < 14; q += 1) plants.leaf({ at: [Math.sin(q * 2.4) * 0.08, at + 0.03, Math.cos(q * 2.4) * 0.08], yaw: q * 2.4, rise: r(0.3, 1.2), bend: r(1.5, 2.3), long: r(0.42, 0.66), wide: 0.2, segs: 5, cell, tint: hue(k), fold: 0.15, curl: 0.25, foot: 0.5 });
-    for (let q = 0; q < 6; q += 1) plants.leaf({ at: [Math.sin(q * 1.05) * 0.16, at + 0.02, Math.cos(q * 1.05) * 0.16], yaw: q * 1.05, rise: 0.2, bend: 1.9, long: r(0.45, 0.8), wide: 0.34, segs: 5, cols: 3, cell: q % 2 ? 'spill' : 'blooms', tint: hue(1.1), fold: -0.2, foot: 0.8 });
+    for (let q = 0; q < 11; q += 1) plants.leaf({ at: [Math.sin(q * 2.4) * 0.08, at + 0.03, Math.cos(q * 2.4) * 0.08], yaw: q * 2.4, rise: r(0.3, 1.2), bend: r(1.5, 2.3), long: r(0.42, 0.66), wide: 0.2, segs: 5, cell, tint: hue(k), fold: 0.15, curl: 0.25, foot: 0.5 });
+    for (let q = 0; q < 6; q += 1) plants.leaf({ at: [Math.sin(q * 1.05) * 0.16, at + 0.02, Math.cos(q * 1.05) * 0.16], yaw: q * 1.05, rise: 0.2, bend: 1.9, long: r(0.45, 0.8), wide: 0.34, segs: 5, cols: 3, cell: q % 2 ? 'spill' : y > 0 ? 'bougain' : 'blooms', tint: hue(1.1), fold: -0.2, foot: 0.8 });
     plants.done();
     swing.push([group, r(0, 6), r(0.5, 0.8)]);
   }
@@ -1937,21 +1985,22 @@ export function build(ctx) {
   potted(pot(4.86, top + 0.638, -11.72, 0.13, 0.12), 9, 0.3, 'boston', 1.1);
   potted(pot(4.72, top, -11.12, 0.24, 0.22), 11, 0.5, 'boston', 1.05);
   // Orchids, a stick of celery coming on nicely, and two seed pods kept under glass, and wisely.
-  const orchid = (at, turns, tint) => {
-    for (let q = 0; q < 5; q += 1) more.leaf({ at, yaw: q * 1.6 + 0.4, rise: 0.75, bend: 1.4, long: 0.24, wide: 0.085, segs: 5, cell: 'taro', tint: [0.8, 0.95, 0.8], fold: 0.3 });
+  const orchid = (at, turns, tint, face = -Math.PI / 2, size = 1) => {
+    for (let q = 0; q < 5; q += 1) more.leaf({ at, yaw: q * 1.6 + 0.4, rise: 0.75, bend: 1.4, long: 0.24, wide: 0.085, segs: 3, cell: 'taro', tint: [0.8, 0.95, 0.8], fold: 0.3 });
     for (const turn of turns) {
       const out = [Math.sin(turn), Math.cos(turn)];
-      const curve = more.stalk([at, [at[0] + out[0] * 0.03, at[1] + 0.26, at[2] + out[1] * 0.03], [at[0] + out[0] * 0.12, at[1] + 0.42, at[2] + out[1] * 0.12], [at[0] + out[0] * 0.27, at[1] + 0.36, at[2] + out[1] * 0.27]], 0.005, 0.003, [0.6, 0.6, 0.32], 4, 8);
+      const curve = more.stalk([at, [at[0] + out[0] * 0.03, at[1] + 0.26 * size, at[2] + out[1] * 0.03], [at[0] + out[0] * 0.12, at[1] + 0.42 * size, at[2] + out[1] * 0.12], [at[0] + out[0] * 0.27, at[1] + 0.36 * size, at[2] + out[1] * 0.27]], 0.005, 0.003, [0.6, 0.6, 0.32], 3, 7);
       for (let q = 0; q < 6; q += 1) {
         const p = curve.getPoint(0.55 + q * 0.09);
-        const yaw = -Math.PI / 2 + r(-0.7, 0.9);
-        const s = 0.115 - q * 0.007;
+        const yaw = face + r(-0.7, 0.9);
+        const s = (0.115 - q * 0.007) * size;
         more.leaf({ at: [p.x + Math.sin(yaw) * 0.015, p.y - s * 0.55, p.z + Math.cos(yaw) * 0.015 + (q % 2 ? 0.02 : -0.02)], yaw: yaw + Math.PI, rise: 1.45, bend: 0.25, long: s, wide: s, segs: 2, cols: 2, cell: 'orchid', tint, fold: 0.3, foot: 1, stir: 2 });
       }
     }
   };
   orchid(pot(4.66, top, -12.95, 0.17, 0.16, glazed), [-1.2, 0.3], [1, 1, 1]);
   orchid(pot(4.86, top + 0.638, -12.12, 0.14, 0.13), [-1.4], [1.05, 0.95, 0.62]);
+  for (const [x, turns, tint] of [[-2.2, [-1.7, 1.2], [1.02, 1.2, 1.1]], [-1.2, [-2.1], [1.0, 0.42, 0.74]], [0.72, [-1.9, 1.5], [1.0, 0.40, 0.70]], [1.12, [2.0], [1.05, 0.88, 0.40]], [1.78, [-1.8, 1.4], [1.02, 1.2, 1.1]]]) orchid([x, 0.78, -EDGE.front - 0.2], turns, tint, 0, 1.3);
   const stick = pot(4.8, top, -12.6, 0.15, 0.14, clays[1]);
   for (let q = 0; q < 6; q += 1) {
     const t = q * 1.05;
