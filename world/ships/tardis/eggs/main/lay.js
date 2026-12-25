@@ -211,6 +211,15 @@ export function lay(spec) {
         station: at.stations ? () => o.station : undefined,
       };
       f.own.lay = o;
+      // The nearest place to (x, z), in the thing's own coordinates, within the water it may swim about in.
+      const { keep: water } = at.place ?? {};
+      if (water) o.ctx.keep = (x, z) => {
+        o.group.localToWorld(to.set(x, 0, z));
+        to.x = Math.min(water[1][0], Math.max(water[0][0], to.x));
+        to.z = Math.min(water[1][1], Math.max(water[0][1], to.z));
+        o.group.worldToLocal(to);
+        return [to.x, to.z];
+      };
       f.body.add(made.group);
       // What it throws up and leaves on the water is drawn over the water, which is itself drawn late.
       if (at.place?.afloat) made.group.traverse((child) => { if (child.material?.transparent) child.renderOrder = 3; });

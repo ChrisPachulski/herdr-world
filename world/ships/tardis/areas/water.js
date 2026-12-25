@@ -545,6 +545,9 @@ void main() {
   top.frustumCulled = false;
   // It hides what is drawn after it on its far side (the washes of light on the hall's walls).
   top.onBeforeRender = () => { face.depthWrite = true; };
+  // Nothing can lie on it: what looks for a floor (eggs/finds.js) takes what is under half there for no floor, drawn
+  // yet or not. Its shader does not read this.
+  face.opacity = 0.5;
   Object.assign(face.uniforms, glimpse(top, { normal: [0, 1, 0], at: [(rect.x0 + rect.x1) / 2, level, (rect.z0 + rect.z1) / 2], reach: 3.5, px: 512 }).uniforms);
 
   ///////////////
