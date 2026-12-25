@@ -1053,6 +1053,7 @@ const count = (object) => {
 // the ship reads: `mode` is 'held' while any of them is in the hand.
 export function pocketed({ scene, zones, home, parts }) {
   const f = { items: {}, held: null, mode: 'rest', want: 'rest', blend: 0, buzz: 0, zones, home, eye: new THREE.Vector3(0, -100, 0), feet: null, t: 0, since: -10, stride: 0, turn: 0, tried: null, ahead: new THREE.Vector3(), color: new THREE.Color('#62C4FF'), scene, wardrobe: parts?.wardrobe };
+  if (parts?.wardrobe) parts.wardrobe.tool = f;          // whoever is in the mirrors holds it too (self.js)
   for (const sonic of SONICS) {
     const pocket = POCKETS.find((entry) => entry.sonic === sonic.id);
     const made = make(sonic);
