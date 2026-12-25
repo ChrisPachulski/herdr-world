@@ -5,6 +5,14 @@ export const CLOSE = 5.5;                             // nearer than this its ha
 export const REACH = 2.4;                             // nearer than this they are held out
 export const BOLD = 3;                                // so many looks away while one is close, and they are held out all the same
 const apart = (a, b) => { const d = a - b; return abs(d - PI * 2 * Math.round(d / (PI * 2))); };
+// Touched: she keeps as still as stone, and the next look away finds her hands out.
+export const touched = (her) => { her.looks = BOLD; };
+// The lamps have failed: in the dark she has turned to whoever is there, hands out, seen or not.
+export function lunge(her, dx, dz) {
+  her.looks = BOLD;
+  her.turned = { way: atan2(dx, dz), pose: 'reaching' };
+  return her.turned;
+}
 export const stance = () => ({ gone: 0, last: 0, seenAt: 0, turned: null, looks: 0, away: false });
 // One picture later: t the time, drawn whether any of it was in the last one, (dx, dz) the way to who is there.
 // Returns the bearing it now faces and its pose (weeping, watching or reaching), or null while it stands as it did.
