@@ -532,11 +532,11 @@ const SOIL = { color: '#1E130B', rough: 1 };
 function tools(s, a) {
   // Soil spilled on the boards, trodden thin at its edge, and crumbs of it.
   const spill = (x, z, w, d, k) => { const g = new THREE.CircleGeometry(1, 26, 0, TAU), p = g.attributes.position; for (let i = 1; i < p.count; i += 1) { const t = Math.atan2(p.getY(i), p.getX(i)), r = 0.8 + 0.14 * Math.sin(t * 2 + k) + 0.09 * Math.sin(t * 5 + k * 2) + 0.05 * Math.sin(t * 9); p.setXY(i, p.getX(i) * r, p.getY(i) * r); } p.setZ(0, 0.16); a(g.rotateX(-Math.PI / 2), [x, 0.0012, z], [0, k, 0], [w, 0.05, d], { skin: MOSS, tint: '#2A1A0E', other: '#7A5230' }); for (let q = 0; q < fewer(13); q += 1) { const t = q * 2.4 + k; a(lump(0.002 + 0.004 * chance(q + k)), [x + Math.cos(t) * w * (0.7 + 0.7 * chance(q * 3)), 0.003, z + Math.sin(t) * d * (0.7 + 0.6 * chance(q * 5))], [q, 0, k], 1, { skin: MOSS, tint: '#2A1A0E', other: '#7A5230' }); } };
-  spill(0.5, 0.44, 0.13, 0.085, 1.3);
+  spill(0.45, 0.42, 0.13, 0.075, 1.3);
   spill(-0.62, 0.5, 0.07, 0.05, 4.1);
   // A trowel: steel worn bright at its edge, a grip gone dark with hands.
   const grip = (points) => turned(points, 10).rotateX(Math.PI / 2);
-  s.in([0.44, 0.02, 0.45], [0.06, 1.15, 0.12], () => {
+  s.in([0.35, 0.02, 0.425], [0.06, 1.2, 0.12], () => {
     const blade_ = new THREE.SphereGeometry(1, 12, 5, 0, TAU, 0, Math.PI / 2).scale(0.036, 0.012, 0.075).rotateX(Math.PI);
     s.put('steel', blade_, [0, 0.0, 0.075]); for (let q = 0; q < 5; q += 1) a(ball(0.012 + 0.004 * chance(q), 6), [(chance(q * 3) - 0.5) * 0.032, 0.001 + 0.004 * chance(q * 5), 0.055 + chance(q * 7) * 0.055], [q, q, 0], [1, 0.6, 1.2], { skin: MOSS, tint: '#2A1A0E', other: '#7A5230' });
     s.put('steel', swept([[0, 0.0, 0.01], [0, 0.006, -0.02], [0, 0.021, -0.036], [0, 0.021, -0.06]], 0.0045, 8, 6));
@@ -557,7 +557,7 @@ function tools(s, a) {
   // Pots: a stack gone white with lime, one on its side with the soil out of it, one holding labels and a dibber.
   const pot = (x, y, z, w, h, turnTo = [0, 0, 0], full = false, of = [0]) => { s.print(CLAY, turned([[w * 0.64, 0], [w * 0.88, h * 0.72], [w * 1.06, h * 0.75], [w * 1.08, h * 0.96], [w * 1.04, h], [w * 0.95, h], [w * 0.86, h * 0.8], ...(full ? [] : [[w * 0.6, h * 0.12]])].slice(...of), 11), [x, y, z], turnTo, 1, { rough: 0.95 }); if (full) a(turned([[w * 0.9, 0], [w * 0.5, 0.006], [0, 0.008]], 12), [x, y + h * 0.84, z], [0, 0, 0], 1, { skin: MOSS, tint: '#1E130B', other: '#5A4024' }); };
   for (let k = 0; k < 4; k += 1) pot(1.06 + 0.003 * k, k * 0.031, 0.2, 0.062, 0.112, [0.012 * (k % 2), k, 0.014 * k], false, [k ? 1 : 0, k === 3 ? 8 : 5]);
-  pot(0.62, 0.05, 0.42, 0.05, 0.092, [1.52, 0.2, 0.9]);
+  pot(0.59, 0.05, 0.4, 0.05, 0.092, [1.52, 0.2, 0.9]);
   pot(-0.6, 0, 0.215, 0.052, 0.1, [0, 0, 0], true);
   for (let q = 0; q < 6; q += 1) s.put(q % 2 ? 'paper' : { color: '#C8A870', rough: 0.9 }, block(0.015, 0.105, 0.0022, 0.0006), [-0.6 + Math.sin(q * 2.4) * 0.024, 0.135, 0.215 + Math.cos(q * 2.4) * 0.022], [0.12 * Math.sin(q * 3), q * 0.9, 0.16 * Math.cos(q * 2)]);
   s.put('walnut', turned([[0, 0], [0.006, 0.02], [0.0095, 0.06], [0.0095, 0.12], [0.014, 0.135], [0.013, 0.152], [0, 0.158]], 10), [-0.585, 0.075, 0.23], [0.1, 0, -0.24]);
