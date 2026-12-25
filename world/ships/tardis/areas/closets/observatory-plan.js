@@ -33,14 +33,14 @@ const past = (a, s) => {
 const arc = (r0, r1, a0, a1, how) => ({ at: [DRUM.x, DRUM.d], r: r1, holes: [{ at: [DRUM.x, DRUM.d], r: r0 }, past(a0, -1), past(a1, 1)], ...how });
 
 const RAIL = LOFT.r + 0.1 + CLEAR;                    // the walk's edge along the gallery's rail and the stair's
-const INNER = LOFT.r - 0.05 - CLEAR;                  // and on the floor beside the stair
+const INNER = LOFT.r - 0.21 - CLEAR;                  // and on the floor beside the stair, clear of the drawer that stands open in its side
 const SHELVED = DRUM.r - CASE - 0.075 - CLEAR;        // along the bookcases and the piers between them
 export const WAYS = [
   { at: [0.045, 3.95], half: [0.595, 2.05], y: 0 },                        // through the porch
   { at: [0.95, 3.5], half: [0.45, 1.1], y: 0 },
   { at: [DRUM.x, DRUM.d], r: INNER, y: 0 },                                // the drum's floor
   arc(INNER - 0.3, SHELVED, FLIGHT.foot - 0.9, 52, { y: 0 }),
-  arc(INNER - 0.3, SHELVED, 47, FLIGHT.head + 353.6, { y: 0 }),
+  arc(INNER - 0.3, SHELVED, 47, FLIGHT.head + 351.8, { y: 0 }),           // short of the panelled wall the stair's head stands on
   arc(RAIL, DRUM.r - CORNICE - CLEAR, FLIGHT.head - 1, FLIGHT.foot, { floor: climb }),
   arc(RAIL, DRUM.r - CORNICE - CLEAR, LOFT.from + 4.5, 105, { y: LOFT.y }),
   arc(RAIL, DRUM.r - CORNICE - CLEAR, 100, LOFT.to, { y: LOFT.y }),

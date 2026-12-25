@@ -7,12 +7,18 @@
 import { THREE, std, basic, canvasTex, shadows, FLOOR_UP, FRONT } from './kit.js';
 import { LOBBY } from '../../plan.js';
 import { roundel } from '../../kit.js';
-import { TAU, hash, slab, board, swept, bar, bent, hoop, dial, gear, stack, rolled, roll, engrave, star, around, hemispheres, greenGlass, bankers, heavenly, HEAVEN, SERIF } from './starry.js';
+import { TAU, hash, slab, board, swept, bar, bent, hoop, dial, gear, stack, rolled, roll, engrave, star, hemispheres, greenGlass, bankers, heavenly, HEAVEN, SERIF } from './starry.js';
 import { clockCase, orrery, suns } from './observatory-suns.js';
 import { DRUM, MOUTH, PORCH, LOFT, FLIGHT, WINDOW, SCOPE, CASE, STANDING, spot } from './observatory-plan.js';
 import { lighting, DOME, SLIT, MOON, DRAWN, moonAt } from './observatory-light.js';
 import { clock, worldsAt } from './orbits.js';
 import { RAD, lathe, sector, curtain, aimed, finishes } from './observatory-parts.js';
+import { others, logged, stone, STONES, platebox, eyepiece, sextant, astrolabe } from './observatory-own.js';
+import { wainscot, worldsWall } from './observatory-walls.js';
+import { stairChest, CHESTLAMP } from './observatory-chest.js';
+import { carpets } from './observatory-carpets.js';
+import { nest, deskwork, platerack, windowSeat, regulator, lofted, cushion, coathooks } from './observatory-night.js';
+import { moulded, run, drawer, held, starry as rayed } from './starcharts-parts.js';
 import { stock } from '../../books.js';
 import { shine, shineOn } from '../../self.js';
 
@@ -45,30 +51,36 @@ export function build(ctx) {
       { at: lamp(5.05, 78, 4.35), color: '#FFD296', power: 4.6, reach: 1.2 },            // the orrery's sun
       { at: [0.35, 3.15, -3.5], color: '#FFC684', power: 5.0, reach: 1.6 },              // the star hung in the porch
       { at: [DRUM.x + 0.1, 1.3, -6.72], color: '#FFB662', power: 3.6, reach: 0.9 },     // the driving clock's own lamp
+      { at: lamp(CHESTLAMP.r, CHESTLAMP.a, CHESTLAMP.y - 0.02), color: '#FFCE8C', power: 7.5, reach: 1.15 },   // the lamp on the stair's string, over the chest
+      { at: [PORCH.left + 0.5, 2.68, -4.0], color: '#FFB45C', power: 4.2, reach: 1.1 },   // the sun on the porch's wall
+      { at: lamp(4.98, -15, 1.5), color: '#FFE6BE', power: 4.4, reach: 0.8 },   // the lit pane behind the glass plates
     ],
     moonlight: new THREE.Color('#C6D4FF').multiplyScalar(2.7),
     cove: new THREE.Color('#FFCB94').multiplyScalar(1.9),
     above: '#3E445E', below: '#423328',
   });
-  const f = finishes(light, plain);
+  const f = finishes(light, plain), own = others(light);
   const drum = new THREE.Group();
   drum.position.set(DRUM.x, 0, -DRUM.d);
   room.add(drum);
   const pile = stack(drum), wall = pile.round(0, R);
   const porch = stack(room);
   const soft = shadows(drum);
-  const kit = { ctx, room, drum, pile, wall, porch, soft, f, light, now, sky, swirl, plain };
+  const kit = { ctx, room, drum, pile, wall, porch, soft, f, own, light, now, sky, swirl, plain };
   kit.glow = basic('#FFE2A8');
   kit.scale = (words, marks, w = 2048) => light(Object.assign(std('#FFFFFF', { rough: 0.28, metal: 0.55, flat: false }), { map: canvasTex(w, 64, (pen, wide, h) => graduated(pen, wide, h, words, marks)) }));
 
-  walls(kit);
+  const worlds = walls(kit);
   const laid = floors(kit);
   gallery(kit);
   flight(kit);
   const dome = roof(kit);
   const scope = telescope(kit);
   cases(kit);
+  stairChest(kit);
+  carpets(kit);
   const view = outlook(kit);
+  windowSeat(kit);
   desk(kit);
   stool(kit);
   watcher(kit);
@@ -82,7 +94,7 @@ export function build(ctx) {
   for (const a of [-128, -145, -160, -173]) for (const r of [4.3, 5.2]) eyes.push(on(r, a, sloped(a) + 1.7));
   for (const [x, z] of [[-0.6, -2.2], [1.4, -2.4], [0, -0.4], [0, -4.5]]) eyes.push([x - DRUM.x, 1.7, z + DRUM.d]);
   pile.done(eyes);
-  porch.done();
+  porch.done([...eyes.filter((_, k) => k % 3 === 0).map(([x, y, z]) => [x + DRUM.x, y, z - DRUM.d]), ...[-0.6, 0, 0.6, 1.4].flatMap((x) => [-0.4, -1.6, -2.4, -3.4, -4.6].flatMap((z) => (Math.abs(x) > 0.65 && z > -2 ? [] : [1.0, 1.7].map((y) => [x, y, z]))))]);
   soft.done();
   const motes = plain ? null : dust(kit);
   // Whoever walks here is in the polish of the boards and the sky's plates, and in the dark of the round window.
@@ -99,6 +111,7 @@ export function build(ctx) {
       moonAt(now.value);
       dome.move(t, above.steer(t, drive));
       ringed(t);
+      worlds(t);
       ticking(t);
       scope.move(t, drive);
       motes?.(t);
@@ -114,7 +127,8 @@ export function build(ctx) {
 const face2 = (w, h, cuts = 1) => { const g = new THREE.PlaneGeometry(w, h, cuts, 1), uv = g.attributes.uv; for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * h); return g; };
 const archY = (a) => { const u = (a - (MOUTH.from + MOUTH.to) / 2) / ((MOUTH.to - MOUTH.from) / 2); return MOUTH.spring + (MOUTH.crown - MOUTH.spring) * Math.sqrt(Math.max(0, 1 - u * u)); };
 
-function walls({ ctx, wall, pile, porch, f, light }) {
+function walls(kit) {
+  const { ctx, wall, pile, porch, f, light } = kit;
   const w = ctx.c.w, t = ctx.c.t, low = 2.7, front = PORCH.front;
   // The throat, and the passage: walnut to a rail, sea green over it, a dark ceiling.
   const leaf = (x, z0, z1, high, side, mat = f.dark) => porch.put(mat, slab(Math.abs(z0 - z1), high, 0.02, 0.004), [x + side * 0.02, high / 2, (z0 + z1) / 2], [0, (-side * Math.PI) / 2, 0]);
@@ -123,11 +137,7 @@ function walls({ ctx, wall, pile, porch, f, light }) {
     leaf(s * LOBBY, -FRONT, -front, low, s, f.lime);
     const run = front - FRONT, z = -(front + FRONT) / 2;
     const side = porch.on([s * LOBBY, 0, z], [0, (-s * Math.PI) / 2, 0]);
-    side.put(f.dark, slab(run, 0.16, 0.035, 0.012, 1, true), [0, 0.08, 0]);
-    side.put(f.dark, slab(run, 0.92, 0.018, 0.004), [0, 0.6, 0]);
-    side.put(f.walnut, slab(run - 0.2, 0.62, 0.032, 0.026), [0, 0.56, 0.012]);
-    side.put(f.walnut, slab(run, 0.06, 0.055, 0.02, 1, true), [0, 1.06, 0]);
-    side.put(f.brass, slab(run, 0.012, 0.06, 0.004, 1, true), [0, 1.1, 0]);
+    wainscot(side, kit, run, 2, s < 0 ? 2 : 19);
     side.put(f.walnut, slab(run, 0.1, 0.05, 0.03, 1, true), [0, low - 0.05, 0]);
     porch.put(f.dark, slab(LOBBY - w / 2, low, 0.03, 0.01), [(s * (LOBBY + w / 2)) / 2, low / 2, -FRONT + 0.005], [0, Math.PI, 0]);
     porch.put(f.walnut, slab(0.1, t + 0.05, 0.03, 0.012), [s * (w / 2 + 0.05), (t + 0.05) / 2, -FRONT - 0.01], [0, Math.PI, 0]);
@@ -150,18 +160,11 @@ function walls({ ctx, wall, pile, porch, f, light }) {
   for (let k = 0; k <= 12; k += 1) { const a = MOUTH.to + 3 + ((MOUTH.from - 4 - MOUTH.to - 3) * k) / 12, [x, d] = spot(R + 0.2, a); roofed.lineTo(Math.min(PORCH.right, Math.max(PORCH.left, x)), d); }
   porch.put(f.night, new THREE.ShapeGeometry(roofed).rotateX(Math.PI / 2).scale(1, 1, -1).scale(1, 1, 1), [0, tall + 0.001, 0]);
   const dado = porch.on([PORCH.left, 0, -(front + deep / 2)], [0, Math.PI / 2, 0]);
-  dado.put(f.dark, slab(deep, 1.0, 0.018, 0.004, 4), [0, 0.5, 0]);
-  dado.put(f.dark, slab(deep, 0.18, 0.04, 0.014, 1, true), [0, 0.09, 0]);
-  dado.put(f.walnut, slab(deep, 0.07, 0.06, 0.024, 1, true), [0, 1.04, 0]);
-  dado.put(f.brass, slab(deep, 0.012, 0.064, 0.004, 1, true), [0, 1.085, 0]);
-  for (let k = 0; k < 5; k += 1) dado.put(f.walnut, slab(deep / 5 - 0.1, 0.66, 0.034, 0.028), [((k - 2) * deep) / 5, 0.58, 0.01], [0, 0, 0], 1, k % 2 ? '#E8D8CC' : '#FFFFFF');
+  wainscot(dado, kit, deep, 6, 4);
   dado.put(f.walnut, slab(deep, 0.14, 0.07, 0.05, 1, true), [0, tall - 0.07, 0]);
   porch.put(f.walnut, slab(PORCH.right - PORCH.left, 0.14, 0.07, 0.05, 1, true), [(PORCH.left + PORCH.right) / 2, tall - 0.07, -front], [0, Math.PI, 0]);
-  // The ship's own roundels in its long wall, and a star of glass hung from its ceiling.
-  const amber0 = ctx.mats.lens.clone(), big = roundel(0.46, 0.04);
-  const rim = light(std('#FFFFFF', { rough: 0.42, metal: 0.5, flat: false, emissive: '#3A2410' }));
-  rim.map = rim.bumpMap = rim.emissiveMap = ctx.mats.fins.map; rim.bumpScale = 3;
-  for (let k = 0; k < 7; k += 1) for (const [y, at] of k % 2 ? [[1.72, 0], [3.0, 0]] : [[2.36, 0], [3.64, 0]]) { dado.put(rim, big.frame, [(k - 3) * 0.6 + at, y, 0.004]); dado.put((k * 3 + y * 10) % 5 < 1 ? f.iron : amber0, big.lens, [(k - 3) * 0.6 + at, y, 0.004], [0, 0, 0], [1.1, 1.1, 1]); }
+  // The ship's own lamps in its long wall, about a sun and its worlds (observatory-walls.js), and a star of glass hung from its ceiling.
+  const worlds = worldsWall(kit, dado, deep);
   const star3 = porch.on([0.35, 3.15, -3.5]), hot = basic('#FFFFFF');
   hot.vertexColors = true;
   const ways = new THREE.IcosahedronGeometry(1, 0).attributes.position, seen = new Set();
@@ -198,19 +201,12 @@ function walls({ ctx, wall, pile, porch, f, light }) {
   pile.put(f.lime, curtain(R, MOUTH.from, MOUTH.to, archY, DRUM.spring, { segs: 30 }));
   pile.put(f.lime, curtain(R, MOUTH.to, 182, 0, DRUM.spring, { segs: 70 }));
   // Walnut where nothing stands before it: under the front, behind the desk, under the window.
-  const panelled = (a0, a1, many) => {
-    const x = X((a0 + a1) / 2), wide = (a1 - a0) * RAD * R, one = wide / many;
-    const p = wall.on([x, 0, 0]);
-    p.put(f.dark, face2(wide, 1.0, many * 2), [0, 0.5, 0.02]);
-    p.put(f.dark, slab(wide, 0.2, 0.045, 0.016, Math.ceil(many * 1.3), true), [0, 0.1, 0]);
-    p.put(f.walnut, slab(wide, 0.075, 0.065, 0.026, Math.ceil(many * 1.3), true), [0, 1.04, 0]);
-    p.put(f.brass, slab(wide, 0.013, 0.07, 0.004, Math.ceil(many * 1.3), true), [0, 1.087, 0]);
-    for (let k = 0; k < many; k += 1) p.put(f.walnut, slab(one - 0.11, 0.66, 0.036, 0.03, 2), [(k - (many - 1) / 2) * one, 0.59, 0.012], [0, 0, 0], 1, hash(k + a0) > 0.5 ? '#EEDFD2' : '#FFFFFF');
-  };
+  let night = 10;
+  const panelled = (a0, a1, many) => { wainscot(wall.on([X((a0 + a1) / 2), 0, 0]), kit, (a1 - a0) * RAD * R, many, night); night += many; };
+  panelled(FLIGHT.foot + 5, MOUTH.from - 2.5, 5);
   panelled(-26, -4, 3);
   panelled(52, 104, 6);
   panelled(142, 176, 4);
-  panelled(FLIGHT.foot + 5, MOUTH.from - 2.5, 4);
   // The dado climbs the wall with the stair, and a rail over it.
   const climbs = (lift, section, mat) => {
     const run = [];
@@ -221,6 +217,15 @@ function walls({ ctx, wall, pile, porch, f, light }) {
   climbs(1.05, [[-0.05, 0], [-0.03, 0.06], [0.02, 0.07], [0.045, 0.045], [0.045, 0]].reverse(), f.walnut);
   climbs(1.1, [[-0.006, 0], [-0.006, 0.05], [0.006, 0.05], [0.006, 0]].reverse(), f.brass);
 
+  // Its panels, framed to the slope the feet go up by, a gilt star let in to each.
+  for (let k = 0; k < 8; k += 1) {
+    const a = FLIGHT.foot - 3.6 - k * 6.3, q = pile.on(on(R, a), [0, (a + 180) * RAD, 0]), w = 0.25, up = (x, lift) => (FLIGHT.foot - a) * CLIMB + (x / (R * RAD)) * CLIMB + lift;
+    const four = (m) => [[-w + m, 0.24 + m], [w - m, 0.24 + m], [w - m, 0.95 - m], [-w + m, 0.95 - m]].map(([x, y]) => new THREE.Vector2(x, up(x, y)));
+    const frame = new THREE.Shape(four(0)); frame.holes.push(new THREE.Path(four(0.036).reverse()));
+    q.put(f.walnut, new THREE.ExtrudeGeometry(frame, { depth: 0.016, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.008, bevelSegments: 1 }), [0, 0, 0.02], [0, 0, 0], 1, '#FFEBDA');
+    q.put(f.walnut, new THREE.ExtrudeGeometry(new THREE.Shape(four(0.075)), { depth: 0.004, bevelEnabled: true, bevelSize: 0.016, bevelThickness: 0.011, bevelSegments: 1 }), [0, 0, 0.018], [0, 0, 0], 1, hash(k * 3) > 0.5 ? '#F0DCCC' : '#FFFFFF');
+    q.put(f.brass, rayed(8, 0.042, 0.017, 0.007), [0, up(0, 0.6), 0.034]);
+  }
   // Piers of walnut under the gallery and over it, up to the cornice.
   for (const a of PIERS) {
     const p = wall.on([X(a), 0, 0]);
@@ -241,7 +246,7 @@ function walls({ ctx, wall, pile, porch, f, light }) {
   pile.put(f.walnut, lathe([[R - 0.16, 4.96], [R - 0.2, 4.9], [R - 0.17, 4.85], [R - 0.09, 4.82], [R - 0.07, 4.76], [R, 4.74]], 48));
   pile.put(f.brass, lathe([[R - 0.06, 5.0], [R - 0.2, 4.995], [R - 0.212, 4.97], [R - 0.15, 4.955]], 48));
   // The ship's roundels, all round under it.
-  const { frame, lens } = roundel(0.33, 0.03);
+  const { frame } = roundel(0.33, 0.03);
   frame.setIndex(Array.from(frame.index.array.slice(0, 72)));   // their edges, lying against the wall, left off
   const fins = light(std('#FFFFFF', { rough: 0.42, metal: 0.5, flat: false, emissive: '#3A2410' }));
   fins.map = fins.bumpMap = fins.emissiveMap = ctx.mats.fins.map;
@@ -250,8 +255,10 @@ function walls({ ctx, wall, pile, porch, f, light }) {
   for (let k = 0; k < 40; k += 1) {
     const a = k * 9 - 178.5, p = wall.on([X(a), 4.4, 0]);
     p.put(fins, frame, [0, 0, 0.004]);
-    p.put(k % 11 === 7 ? f.iron : amber, lens, [0, 0, 0.004], [0, 0, 0], [1.1, 1.1, 1]);
+    p.put(k % 11 === 7 ? f.iron : amber, new THREE.CircleGeometry(0.176, 30), [0, 0, 0.016]);
+    if (a > LOFT.from && !kit.plain) p.put(f.brass, lathe([[0.198, 0.03], [0.186, 0.044], [0.172, 0.02]], 26, { fine: true }), [0, 0, 0], [Math.PI / 2, 0, 0]);
   }
+  return worlds;
 }
 
 ///////////////
@@ -314,7 +321,7 @@ function floors({ ctx, pile, porch, f, light }) {
 ///////////////
 
 // Turned brass, bulbs and beads, from its foot at y = 0 to its head at `high`.
-const spindle = (high) => lathe([[0.013, 0], [0.009, high * 0.36], [0.02, high * 0.5], [0.009, high]], 5, { fine: true });
+const spindle = (high) => lathe([[0.014, 0], [0.009, high * 0.1], [0.0095, high * 0.34], [0.02, high * 0.47], [0.0095, high * 0.6], [0.009, high]], 8, { fine: true });
 const RAILING = [[-0.034, -0.012], [-0.04, 0.012], [-0.026, 0.036], [0.026, 0.036], [0.04, 0.012], [0.034, -0.012]].reverse();
 const newel = (place, f, high, lit = null) => {
   place.put(f.walnut, lathe([[0.066, 0], [0.066, 0.15], [0.042, 0.21], [0.05, 0.5], [0.044, high - 0.2], [0.066, high - 0.12], [0.07, high]], 8));
@@ -393,7 +400,8 @@ function gallery({ pile, f, light, glow }) {
   }
 }
 
-function flight({ pile, soft, f, glow }) {
+function flight(kit) {
+  const { pile, soft, f, glow } = kit;
   const n = FLIGHT.treads, rise = LOFT.y / n, step = (FLIGHT.foot - FLIGHT.head) / n, r0 = FLIGHT.r - 0.03, r1 = R;
   for (let k = 0; k < n; k += 1) {
     const a = FLIGHT.foot - k * step, y = (k + 1) * rise, back = a - step - 0.35;
@@ -405,26 +413,18 @@ function flight({ pile, soft, f, glow }) {
     p.put(f.dark, face2(r1 - r0, rise - 0.045, 1), [0, -0.045 - (rise - 0.045) / 2, -0.031]);
     for (const u of k % 2 ? [0.5] : [0.17, 0.83]) pile.put(f.brass, spindle(0.865 + (u - 0.3) * rise), on(FLIGHT.r + 0.03, a - step * u, y));   // three to every two treads
   }
-  // The string it is housed in, closed down to the floor, panelled, a moulding climbing over it.
-  const top = (a) => Math.max(0.02, (FLIGHT.foot - a) * CLIMB + 0.1);
-  pile.put(f.walnut, curtain(r0, FLIGHT.head, FLIGHT.foot + 1.2, 0, top, { segs: 18 }));
+  // Mouldings climbing the string it is housed in; under them the chest (observatory-chest.js).
   const line = (lift, r, section, mat, a0 = FLIGHT.foot + 1.2, a1 = FLIGHT.head, segs = 18) => pile.put(mat, swept(Array.from({ length: segs + 1 }, (_, k) => { const a = a0 + ((a1 - a0) * k) / segs; return { at: on(r, a, (FLIGHT.foot - a) * CLIMB + lift), side: [0, 1, 0], out: on(-1, a) }; }), section, false));
   line(0.1, r0, [[-0.09, 0], [-0.08, 0.022], [-0.05, 0.03], [0.0, 0.034], [0.022, 0.02], [0.022, -0.05]].reverse(), f.dark);
   line(-0.02, r0, [[-0.006, 0], [-0.006, 0.03], [0.006, 0.03], [0.006, 0]].reverse(), f.brass);
   pile.put(f.dark, lathe([[r0, 0.2], [r0 - 0.02, 0.19], [r0 - 0.028, 0.17], [r0 - 0.028, 0]], 20, { from: FLIGHT.head * RAD, arc: (FLIGHT.foot - 4.5 - FLIGHT.head) * RAD }));
-  // Raking panels between the foot and the head, each framed in a raised moulding.
-  for (let k = 0; k < 4; k += 1) {
-    const a0 = FLIGHT.foot - 12.5 - k * 10, a1 = a0 - 9, foot = 0.28;
-    const head = (a) => (FLIGHT.foot - a) * CLIMB - 0.17;
-    pile.put(f.dark, curtain(r0 - 0.004, a1, a0, foot, head, { segs: 3 }));
-    const bead = [[-0.016, 0], [-0.01, 0.018], [0.01, 0.018], [0.016, 0]].reverse();
-    const run = (points) => pile.put(f.walnut, swept(points, bead, false));
-    run([0, 1, 2, 3].map((j) => { const a = a0 + ((a1 - a0) * j) / 3; return { at: on(r0, a, foot), side: [0, 1, 0], out: on(-1, a) }; }));
-    run([0, 1, 2, 3].map((j) => { const a = a0 + ((a1 - a0) * j) / 3; return { at: on(r0, a, head(a)), side: [0, 1, 0], out: on(-1, a) }; }));
-    for (const a of [a0, a1]) run([foot, head(a)].map((y) => ({ at: on(r0, a, y), side: [Math.cos(a * RAD), 0, -Math.sin(a * RAD)], out: on(-1, a) })));
-  }
   // Its head stands on a panelled wall across to the drum's.
   pile.put(f.dark, slab(R - r0, LOFT.y - 0.2, 0.05, 0.01), on((R + r0) / 2, FLIGHT.head, (LOFT.y - 0.2) / 2), [0, (FLIGHT.head - 90) * RAD, 0]);
+  // On that wall, seen from the window's seat: the wainscot, damask over it, and an astrolabe on a nail.
+  const end = pile.on(on((R + r0) / 2, FLIGHT.head, 0), [0, (FLIGHT.head - 90) * RAD, 0]);
+  end.put(f.lime, face2(R - r0, LOFT.y - 0.24), [0, (LOFT.y - 0.24) / 2, 0.052]);
+  wainscot(end.on([0, 0, 0.046]), kit, R - r0 - 0.03, 2, 16);
+  astrolabe(end.on([0.02, 1.86, 0.054]), kit, 0.4);
   // The handrail, and the newel with its lantern at the foot.
   line(0.97, FLIGHT.r + 0.03, RAILING.map(([s, o]) => [o, s]).reverse(), f.walnut, FLIGHT.foot, FLIGHT.head, 24);
   newel(pile.on(on(FLIGHT.r + 0.03, FLIGHT.foot + 0.6, 0)), f, 1.16, glow);
@@ -444,7 +444,7 @@ function roof({ drum, f, light, now, sky, swirl, plain }) {
   const at = (az, psi, r = DOME.r) => [r * Math.sin(psi) * Math.sin(az), DOME.y + r * Math.cos(psi), r * Math.sin(psi) * Math.cos(az)];
   // Its skin, painted, left out where the slit is.
   const paint = std('#FFFFFF', { rough: 0.55, metal: 0.1, flat: false });
-  paint.map = paint.bumpMap = canvasTex(1260, 1260, (pen, w) => painted(pen, w));
+  paint.map = paint.bumpMap = canvasTex(1536, 1536, (pen, w) => painted(pen, w));
   paint.bumpScale = 0.8;
   paint.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n{ vec3 q = vInRoom - CROWN; float c = cos(domeTurn), s = sin(domeTurn); q.xz = vec2(c * q.x - s * q.z, s * q.x + c * q.z); if (abs(q.x) < ' + SLIT.half.toFixed(3) + ' && q.z < ' + SLIT.over.toFixed(3) + ' && q.y > ' + (SLIT.low - DOME.y).toFixed(3) + ') discard; }');
@@ -487,6 +487,12 @@ function roof({ drum, f, light, now, sky, swirl, plain }) {
     pile.put(f.bronze, swept(run, flat, false));
   }
   for (const st of studs) pile.put(f.brass, lathe([[0.05, 0], [0, 0.034]], 8), st.at.map((v, i) => v + st.out[i] * 0.088), aimed(st.out, [0, 0.3, 1]));
+  // The greatest of the painted stars stand out of the paint in gilt, each over its own.
+  if (!plain) for (let k = 0; k < 760; k += 1) {
+    const s = 1.5 + 5 * hash(k * 8.7) ** 5; if (s < 3.5) continue;
+    const st = station(Math.PI - hash(k * 1.9) * TAU, edge * Math.sqrt(hash(k * 4.3)) * 0.94);
+    if (!open(st)) pile.put(f.brass, rayed(8, s * 0.021, s * 0.0085, 0.02), st.at.map((v, i) => v + st.out[i] * 0.004), aimed([0, 1, 0].map((v, i) => v - st.out[i] * st.out[1]), st.out));
+  }
   // The slit: two deep rails with a rack along them, a head, a foot, and bars across the glass.
   const r2 = Math.sqrt(DOME.r ** 2 - SLIT.half ** 2), over = Math.asin(SLIT.over / r2), foot = Math.acos((SLIT.low - DOME.y) / r2);
   const rail = [[0, -0.16], [0, 0.1], [0.02, 0.12], [0.075, 0.12], [0.095, 0.1], [0.095, 0.05], [0.15, 0.04], [0.15, 0]];
@@ -552,13 +558,13 @@ function telescope(kit) {
   const pole = new THREE.Vector3(0, 0.79, -0.61).normalize();
   // The pier: a step of walnut bound in brass, and a fluted iron column enamelled green.
   const pier = pile.on([0, 0, pierZ]);
-  pier.put(f.walnut, lathe([[0.8, 0], [0.8, 0.09], [0.775, 0.115], [0.5, 0.115]], 32));
-  pier.put(f.brass, lathe([[0.802, 0.03], [0.812, 0.038], [0.812, 0.062], [0.802, 0.07]], 32));
-  pier.put(f.enamel, lathe([[0.5, 0.11], [0.5, 0.16], [0.46, 0.205], [0.38, 0.235], [0.35, 0.34]], 32));
+  pier.put(f.walnut, lathe([[0.8, 0], [0.8, 0.09], [0.775, 0.115], [0.5, 0.115]], 20, { fine: true }));
+  pier.put(f.brass, lathe([[0.802, 0.03], [0.812, 0.038], [0.812, 0.062], [0.802, 0.07]], 20, { fine: true }));
+  pier.put(f.enamel, lathe([[0.5, 0.11], [0.5, 0.16], [0.46, 0.205], [0.38, 0.235], [0.35, 0.34]], 20, { fine: true }));
   pier.put(f.enamel, lathe([[0.3, 0.4], [0.292, 0.44], [0.27, 1.1], [0.244, 1.86], [0.244, 1.9]], 80, { flutes: [16, 0.026, 0.43, 1.87] }));
-  pier.put(f.enamel, lathe([[0.25, 1.94], [0.275, 2.01], [0.345, 2.07], [0.35, 2.16], [0.24, 2.24], [0.215, 2.34], [0.23, 2.46]], 32));
-  for (const [r, y, h] of [[0.345, 0.37, 0.03], [0.262, 1.92, 0.024], [0.352, 2.13, 0.018]]) pier.put(f.brass, lathe([[r - 0.02, y - h - 0.006], [r + 0.014, y - h * 0.4], [r + 0.014, y + h * 0.4], [r - 0.02, y + h + 0.006]], 32));
-  for (let k = 0; k < 10; k += 1) { const a = ((k + 0.5) / 10) * TAU; pier.put(f.brass, lathe([[0.026, 0], [0.026, 0.02], [0.02, 0.026], [0, 0.03]], 6), [Math.sin(a) * 0.435, 0.212, Math.cos(a) * 0.435]); }
+  pier.put(f.enamel, lathe([[0.25, 1.94], [0.275, 2.01], [0.345, 2.07], [0.35, 2.16], [0.24, 2.24], [0.215, 2.34], [0.23, 2.46]], 20, { fine: true }));
+  for (const [r, y, h] of [[0.345, 0.37, 0.03], [0.262, 1.92, 0.024], [0.352, 2.13, 0.018]]) pier.put(f.brass, lathe([[r - 0.02, y - h - 0.006], [r + 0.014, y - h * 0.4], [r + 0.014, y + h * 0.4], [r - 0.02, y + h + 0.006]], 20, { fine: true }));
+  for (let k = 0; k < 10; k += 1) { const a = ((k + 0.5) / 10) * TAU; pier.put(f.brass, lathe([[0.034, 0], [0.034, 0.005], [0.022, 0.006], [0.022, 0.024], [0.016, 0.03], [0, 0.031]], 12, { fine: true }), [Math.sin(a) * 0.435, 0.212, Math.cos(a) * 0.435]); }
   soft.put(0, pierZ, 2.3, 2.3);
 
   // The driving clock in its glazed case before the pier: its train, its governor, its weight.
@@ -607,12 +613,12 @@ function telescope(kit) {
   // The polar axis in its long bearing on the pier's head.
   const lean = aimed(pole.toArray(), [0, 0.61, 0.79]);
   const axis = pile.on(P, lean);
-  axis.put(f.enamel, lathe([[0.12, -1.5], [0.2, -1.5], [0.215, -1.485], [0.215, -1.4], [0.175, -1.35], [0.16, -0.9], [0.175, -0.42], [0.215, -0.37], [0.215, -0.27], [0.19, -0.25], [0.1, -0.25]], 18));
-  for (const [r, y] of [[0.216, -1.44], [0.17, -0.62], [0.216, -0.32]]) axis.put(f.brass, lathe([[r - 0.02, y - 0.03], [r + 0.012, y - 0.015], [r + 0.012, y + 0.015], [r - 0.02, y + 0.03]], 18));
+  axis.put(f.enamel, lathe([[0.12, -1.5], [0.2, -1.5], [0.215, -1.485], [0.215, -1.4], [0.175, -1.35], [0.16, -0.9], [0.175, -0.42], [0.215, -0.37], [0.215, -0.27], [0.19, -0.25], [0.1, -0.25]], 20, { fine: true }));
+  for (const [r, y] of [[0.216, -1.44], [0.17, -0.62], [0.216, -0.32]]) axis.put(f.brass, lathe([[r - 0.02, y - 0.03], [r + 0.012, y - 0.015], [r + 0.012, y + 0.015], [r - 0.02, y + 0.03]], 20, { fine: true }));
   for (let k = 0; k < 8; k += 1) { const a = (k / 8) * TAU; axis.put(f.brass, lathe([[0.016, 0], [0.016, 0.014], [0, 0.02]], 6), [Math.sin(a) * 0.226, -1.44, Math.cos(a) * 0.226], aimed([Math.sin(a), 0, Math.cos(a)], [0, 1, 0])); }
   axis.put(f.enamel, slab(0.3, 0.62, 0.3, 0.04).rotateX(Math.PI / 2), [0, -0.86, -0.12]);
   // The rod up from the clock.
-  pile.put(f.worn, bar([0.12, c0[1] + 0.4, c0[2] - 0.02], [0.12, 2.02, 0.47], 0.009, 7));
+  pile.put(f.worn, bar([0.12, c0[1] + 0.4, c0[2] - 0.02], [0.12, 2.02, 0.47], 0.009, 12));
   pile.put(f.brass, lathe([[0.012, 1.62], [0.03, 1.63], [0.03, 1.69], [0.012, 1.7]], 10), [0.12, 0, c0[2] - 0.01]);
 
   // All that turns about the pole.
@@ -632,48 +638,62 @@ function telescope(kit) {
   low.put(f.brass, lathe([[0.445, -0.018], [0.445, 0.02], [0.4, 0.02], [0.392, 0.012], [0.392, -0.018]].map(([r, y]) => [r - 0.045, y]), 64), [0, 0, 0], [Math.PI / 2, 0, 0]);
   for (let k = 0; k < 6; k += 1) { const a = (k / 6) * TAU; low.put(f.brass, slab(0.05, 0.3, 0.028, 0.01), [Math.sin(a) * 0.22, Math.cos(a) * 0.22, -0.012], [0, 0, -a]); }
   low.put(f.brass, lathe([[0.11, -0.03], [0.11, 0.026], [0.09, 0.04], [0.06, 0.05], [0.055, 0.07], [0.03, 0.085], [0, 0.088]], 32), [0, 0, 0], [Math.PI / 2, 0, 0]);
-  p.put(f.worn, lathe([[0.09, -1.6], [0.09, -1.48]], 18));
+  p.put(f.worn, lathe([[0.09, -1.6], [0.09, -1.48]], 20, { fine: true }));
   // The other axis across it: the tube at one end, the weights that balance it at the other.
-  p.put(f.brass, lathe([[0.13, -0.26], [0.17, -0.24], [0.17, -0.19], [0.13, -0.16]], 18));
+  p.put(f.brass, lathe([[0.13, -0.26], [0.17, -0.24], [0.17, -0.19], [0.13, -0.16]], 20, { fine: true }));
   const cross = p.on([0, 0, 0], [0, 0, -Math.PI / 2]);
-  cross.put(f.enamel, lathe([[0.12, -0.36], [0.2, -0.36], [0.21, -0.34], [0.21, -0.27], [0.16, -0.22], [0.15, 0.1], [0.165, 0.34], [0.19, 0.38], [0.19, 0.46], [0.12, 0.48]], 18));
-  for (const [r, y] of [[0.211, -0.3], [0.158, 0.05], [0.191, 0.42]]) cross.put(f.brass, lathe([[r - 0.02, y - 0.03], [r + 0.012, y - 0.014], [r + 0.012, y + 0.014], [r - 0.02, y + 0.03]], 18));
+  cross.put(f.enamel, lathe([[0.12, -0.36], [0.2, -0.36], [0.21, -0.34], [0.21, -0.27], [0.16, -0.22], [0.15, 0.1], [0.165, 0.34], [0.19, 0.38], [0.19, 0.46], [0.12, 0.48]], 20, { fine: true }));
+  for (const [r, y] of [[0.211, -0.3], [0.158, 0.05], [0.191, 0.42]]) cross.put(f.brass, lathe([[r - 0.02, y - 0.03], [r + 0.012, y - 0.014], [r + 0.012, y + 0.014], [r - 0.02, y + 0.03]], 20, { fine: true }));
   cross.put(degrees, dial(0.25, 0.33, 48), [0, 0.503, 0], [-Math.PI / 2, 0, 0]);
   cross.put(f.brass, lathe([[0.06, 0.475], [0.34, 0.48], [0.346, 0.505], [0.33, 0.508], [0.33, 0.499], [0.25, 0.499], [0.24, 0.508], [0.06, 0.508]], 40));
-  cross.put(f.worn, lathe([[0.055, 0.5], [0.05, 0.53], [0.05, 1.42], [0.062, 1.43], [0.062, 1.47], [0.045, 1.49], [0, 1.5]], 18));
-  for (const [y, r, h] of [[0.88, 0.225, 0.16], [1.06, 0.225, 0.16], [1.22, 0.165, 0.12]]) cross.put(f.bronze, lathe([[0.05, y - h / 2], [r - 0.018, y - h / 2], [r, y - h / 2 + 0.02], [r, y + h / 2 - 0.02], [r - 0.018, y + h / 2], [0.05, y + h / 2]], 18));
-  for (const y of [0.72]) cross.put(f.brass, lathe([[0.05, y - 0.022], [0.082, y - 0.018], [0.09, y - 0.008], [0.09, y + 0.008], [0.082, y + 0.018], [0.05, y + 0.022]], 18));
+  cross.put(f.worn, lathe([[0.055, 0.5], [0.05, 0.53], [0.05, 1.42], [0.062, 1.43], [0.062, 1.47], [0.045, 1.49], [0, 1.5]], 20, { fine: true }));
+  for (const [y, r] of [[0.8, 0.205], [0.968, 0.23], [1.148, 0.2], [1.285, 0.15]]) cross.put(f.brass, lathe([[r - 0.03, y - 0.005], [r + 0.004, y - 0.003], [r + 0.004, y + 0.003], [r - 0.03, y + 0.005]], 20, { fine: true }));
+  for (const y of [0.88, 1.06, 1.22]) { cross.put(f.worn, bar([0.1, y, 0.12], [0.2, y, 0.24], 0.012, 10)); cross.put(f.brass, lathe([[0, -0.01], [0.022, -0.008], [0.026, 0], [0.022, 0.008], [0, 0.01]], 16, { fine: true }), [0.2, y, 0.24], aimed([0.64, 0, 0.77], [0, 1, 0])); }
+  for (const [y, r, h] of [[0.88, 0.225, 0.16], [1.06, 0.225, 0.16], [1.22, 0.165, 0.12]]) cross.put(f.bronze, lathe([[0.05, y - h / 2], [r - 0.018, y - h / 2], [r, y - h / 2 + 0.02], [r, y + h / 2 - 0.02], [r - 0.018, y + h / 2], [0.05, y + h / 2]], 20, { fine: true }));
+  for (const y of [0.72]) cross.put(f.brass, lathe([[0.05, y - 0.022], [0.082, y - 0.018], [0.09, y - 0.008], [0.09, y + 0.008], [0.082, y + 0.018], [0.05, y + 0.022]], 20, { fine: true }));
 
   // The tube, along y from its eyepiece to its great lens; its own +z is its upper side.
   const aim = new THREE.Vector3(0, Math.sin(SCOPE.lift * RAD), -Math.cos(SCOPE.lift * RAD));
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...lean)).invert();
   const own = aim.clone().applyQuaternion(q), tip = Math.atan2(own.z, own.y);
   const tube = p.on([SCOPE.off, 0, 0], [tip, 0, 0]);
-  tube.put(f.bronze, slab(0.36, 0.42, 0.1, 0.03), [0.17, 0, 0], [0, Math.PI / 2, 0]);
-  tube.put(f.bronze, slab(0.36, 0.42, 0.1, 0.03), [0.27, 0, 0], [0, -Math.PI / 2, 0]);
+  // The cradle that carries it: a turned neck off the cross axis, two straps right round the tube, their ears bolted.
+  tube.on([0, 0, 0], [0, 0, -Math.PI / 2]).put(f.enamel, lathe([[0.24, 0.1], [0.25, 0.15], [0.235, 0.19], [0.185, 0.225], [0.165, 0.28], [0.18, 0.325], [0.215, 0.34], [0.215, 0.372], [0.1, 0.378]], 36, { fine: true }));
+  tube.on([0, 0, 0], [0, 0, -Math.PI / 2]).put(f.brass, lathe([[0.17, 0.262], [0.178, 0.272], [0.178, 0.29], [0.17, 0.3]], 32, { fine: true }));
+  for (const y of [-0.27, 0.27]) {
+    tube.put(f.brass, lathe([[0.2, y - 0.044], [0.226, y - 0.038], [0.232, y - 0.03], [0.232, y + 0.03], [0.226, y + 0.038], [0.2, y + 0.044]], 36, { fine: true }));
+    for (const s of [-1, 1]) { tube.put(f.brass, slab(0.05, 0.07, 0.05, 0.008), [s * 0.024, y, 0.225]); tube.put(f.worn, lathe([[0.016, 0], [0.016, 0.012], [0.009, 0.014], [0.009, 0.022], [0, 0.024]], 6, { fine: true }), [s * 0.049, y, 0.25], [0, 0, (-s * Math.PI) / 2]); }
+  }
   const T = SCOPE.nose, B = -SCOPE.tail;
-  tube.put(f.brass, lathe([[0.19, -1.72], [0.198, -0.44]], 32));
-  tube.put(f.bronze, lathe([[0.2, -0.44], [0.216, -0.42], [0.216, -0.36], [0.206, -0.34], [0.206, 0.34], [0.216, 0.36], [0.216, 0.42], [0.2, 0.44]], 32));
-  tube.put(f.brass, lathe([[0.199, 0.44], [0.226, T - 0.86], [0.24, T - 0.82], [0.272, T - 0.72], [0.28, T - 0.7], [0.28, T - 0.56], [0.27, T - 0.53], [0.256, T - 0.52], [0.258, T - 0.08], [0.272, T - 0.06], [0.28, T - 0.03], [0.276, T], [0.262, T + 0.004], [0.25, T - 0.02], [0.246, T - 0.5]], 32));
-  tube.put(f.brass, lathe([[0.06, B + 0.44], [0.088, B + 0.46], [0.092, B + 0.5], [0.092, B + 0.62], [0.12, B + 0.66], [0.2, -1.8], [0.212, -1.78], [0.212, -1.72], [0.19, -1.7]], 32));
-  for (const y of [-1.2, -0.72, 1.0, 1.9]) tube.put(f.worn, lathe([[0.19, y - 0.034], [0.221 + y * 0.006, y - 0.016], [0.221 + y * 0.006, y + 0.016], [0.19, y + 0.034]], 32));
-  for (const y of [-1.75, T - 0.63]) for (let k = 0; k < 10; k += 1) { const a = (k / 10) * TAU, r = y > 2 ? 0.279 : y < -1 ? 0.211 : 0.215; tube.put(f.worn, lathe([[0.012, 0], [0, 0.009]], 6), [Math.sin(a) * r, y, Math.cos(a) * r], aimed([Math.sin(a), 0, Math.cos(a)], [0, 1, 0])); }
+  tube.put(f.brass, lathe([[0.19, -1.72], [0.198, -0.44]], 20, { fine: true }));
+  tube.put(f.bronze, lathe([[0.2, -0.44], [0.216, -0.42], [0.216, -0.36], [0.206, -0.34], [0.206, 0.34], [0.216, 0.36], [0.216, 0.42], [0.2, 0.44]], 20, { fine: true }));
+  tube.put(f.brass, lathe([[0.199, 0.44], [0.226, T - 0.86], [0.24, T - 0.82], [0.272, T - 0.72], [0.28, T - 0.7], [0.28, T - 0.56], [0.27, T - 0.53], [0.256, T - 0.52], [0.258, T - 0.08], [0.272, T - 0.06], [0.28, T - 0.03], [0.276, T], [0.262, T + 0.004], [0.25, T - 0.02], [0.246, T - 0.5]], 20, { fine: true }));
+  tube.put(f.brass, lathe([[0.06, B + 0.44], [0.088, B + 0.46], [0.092, B + 0.5], [0.092, B + 0.62], [0.12, B + 0.66], [0.2, -1.8], [0.212, -1.78], [0.212, -1.72], [0.19, -1.7]], 20, { fine: true }));
+  for (const y of [-1.2, -0.72, 1.0, 1.9]) tube.put(f.worn, lathe([[0.19, y - 0.034], [0.221 + y * 0.006, y - 0.016], [0.221 + y * 0.006, y + 0.016], [0.19, y + 0.034]], 20, { fine: true }));
+  for (const y of [-1.75, T - 0.63]) for (let k = 0; k < 10; k += 1) { const a = (k / 10) * TAU, r = y > 2 ? 0.279 : y < -1 ? 0.211 : 0.215; tube.put(f.worn, lathe([[0.013, 0], [0.012, 0.005], [0.006, 0.008], [0, 0.008]], 12, { fine: true }), [Math.sin(a) * r, y, Math.cos(a) * r], aimed([Math.sin(a), 0, Math.cos(a)], [0, 1, 0])); }
   // Old High script engraved round the barrel, and the lens itself, blue and violet with its bloom.
   const words = light(std('#FFFFFF', { rough: 0.3, metal: 0.8, flat: false }));
   words.map = canvasTex(1536, 96, script);
   tube.put(words, new THREE.CylinderGeometry(0.2065, 0.2045, 0.19, 32, 1, true), [0, 0.58, 0]);
   const objective = light(std('#10163E', { rough: 0.04, flat: false, emissive: '#1B1A5A', ei: 0.5 }));
-  tube.put(objective, lathe([[0.248, T - 0.42], [0.17, T - 0.385], [0.08, T - 0.365], [0, T - 0.36]], 18));
+  tube.put(objective, lathe([[0.248, T - 0.42], [0.17, T - 0.385], [0.08, T - 0.365], [0, T - 0.36]], 20, { fine: true }));
   const bump = lathe([[0.005, -0.011], [0.005, 0.011]], 4, { from: -Math.PI / 2, arc: Math.PI });
   // Its tail: the focusing tube with its rack and milled heads, and the prism that turns its light up.
-  tube.put(f.worn, lathe([[0.058, B + 0.1], [0.058, B + 0.46]], 32));
-  tube.put(f.brass, lathe([[0.058, B + 0.17], [0.072, B + 0.175], [0.072, B + 0.22], [0.058, B + 0.225]], 32));
+  tube.put(f.worn, lathe([[0.058, B + 0.1], [0.058, B + 0.46]], 20, { fine: true }));
+  tube.put(f.brass, lathe([[0.058, B + 0.17], [0.072, B + 0.175], [0.072, B + 0.22], [0.058, B + 0.225]], 20, { fine: true }));
   for (const s of [-1, 1]) {
     const knob = tube.on([0, B + 0.55, 0], [0, 0, (-s * Math.PI) / 2]);
     knob.put(f.brass, lathe([[0.014, 0.08], [0.014, 0.15], [0.056, 0.154], [0.058, 0.18], [0.05, 0.188], [0, 0.194]], 14, { fine: true }));
     for (let k = 0; k < 9; k += 1) { const a = (k / 9) * TAU; knob.put(f.worn, bump, [Math.sin(a) * 0.057, 0.17, Math.cos(a) * 0.057], [0, a, 0]); }
   }
-  tube.put(f.brass, slab(0.16, 0.17, 0.16, 0.02), [0, B + 0.03, -0.08]);
+  tube.put(f.enamel, slab(0.16, 0.17, 0.16, 0.024), [0, B + 0.03, -0.08]);
+  // Cheeks of turned brass on the prism's house, each held by six screws, the maker's word on its back, a lever to tip it.
+  for (const s of [-1, 1]) {
+    const cheek = tube.on([s * 0.079, B + 0.03, 0], [0, 0, (-s * Math.PI) / 2]);
+    cheek.put(f.brass, lathe([[0.072, 0], [0.074, 0.008], [0.068, 0.014], [0.05, 0.015], [0.046, 0.022], [0.03, 0.026], [0.026, 0.036], [0, 0.038]], 40, { fine: true }));
+    for (let k = 0; k < 6; k += 1) { const a = (k / 6) * TAU; cheek.put(f.worn, lathe([[0.006, 0.012], [0.006, 0.0165], [0, 0.0185]], 10, { fine: true }), [Math.sin(a) * 0.059, 0, Math.cos(a) * 0.059]); }
+    if (s > 0) { cheek.put(f.worn, bar([0, 0.036, 0], [0.075, 0.05, 0.02], 0.0055, 9)); cheek.put(f.walnut, lathe([[0, -0.018], [0.011, -0.012], [0.013, 0], [0.011, 0.012], [0, 0.018]], 16, { fine: true }), [0.08, 0.051, 0.021], [0, 0, 1.2]); }
+  }
   tube.put(f.brass, slab(0.16, 0.17, 0.001, 0.0005), [0, B + 0.03, -0.08], [0, Math.PI, 0]);
   // The ground glass it throws its picture on, in a deep ring, held by the prism's collar.
   const G = 0.165, z0 = 0.17;
@@ -683,17 +703,17 @@ function telescope(kit) {
   // Hand wheels on long rods, to move it by from where one stands, and the finder over it.
   for (const s of [-1, 1]) {
     const x = s * 0.2, z = -0.13;
-    tube.put(f.worn, bar([x, B + 0.62, z], [x, -0.3, z], 0.009, 7));
-    for (const y of [-1.75, -1.2, -0.4]) tube.put(f.brass, lathe([[0.012, y - 0.02], [0.022, y - 0.012], [0.022, y + 0.012], [0.012, y + 0.02]], 7), [x, 0, z]);
+    tube.put(f.worn, bar([x, B + 0.62, z], [x, -0.3, z], 0.009, 12));
+    for (const y of [-1.75, -1.2, -0.4]) tube.put(f.brass, lathe([[0.012, y - 0.02], [0.022, y - 0.012], [0.022, y + 0.012], [0.012, y + 0.02]], 18, { fine: true }), [x, 0, z]);
     const h = tube.on([x, B + 0.62, z], [Math.PI / 2, 0, 0]);
-    h.put(f.brass, hoop(0.105, 0.0095, 24, 4));
+    h.put(f.brass, hoop(0.105, 0.0095, 32, 7));
     for (let k = 0; k < 5; k += 1) { const a = (k / 5) * TAU + s; h.put(f.brass, bar([0, 0, 0], [Math.sin(a) * 0.1, Math.cos(a) * 0.1, 0], 0.0055, 6)); }
     h.put(f.brass, lathe([[0.024, -0.014], [0.026, 0], [0.02, 0.018], [0, 0.022]], 12), [0, 0, 0], [Math.PI / 2, 0, 0]);
     h.put(f.brass, lathe([[0.024, -0.014], [0.026, 0], [0.02, 0.018], [0, 0.022]], 12), [0, 0, 0], [-Math.PI / 2, 0, 0]);
   }
   const finder = (x, z, r, y0, y1) => {
     const g = tube.on([x, 0, z]);
-    g.put(f.brass, lathe([[0, y0], [r * 0.42, y0 + 0.004], [r * 0.46, y0 + 0.03], [r * 0.3, y0 + 0.05], [r * 0.3, y0 + 0.12], [r * 0.55, y0 + 0.14], [r * 0.55, y0 + 0.24], [r * 0.8, y0 + 0.28], [r * 0.8, y1 - 0.24], [r, y1 - 0.2], [r, y1], [r * 0.9, y1 + 0.004], [r * 0.86, y1 - 0.1]], 18));
+    g.put(f.brass, lathe([[0, y0], [r * 0.42, y0 + 0.004], [r * 0.46, y0 + 0.03], [r * 0.3, y0 + 0.05], [r * 0.3, y0 + 0.12], [r * 0.55, y0 + 0.14], [r * 0.55, y0 + 0.24], [r * 0.8, y0 + 0.28], [r * 0.8, y1 - 0.24], [r, y1 - 0.2], [r, y1], [r * 0.9, y1 + 0.004], [r * 0.86, y1 - 0.1]], 20, { fine: true }));
     g.put(objective, lathe([[r * 0.88, y1 - 0.09], [r * 0.4, y1 - 0.08], [0, y1 - 0.078]], 12));
     return g;
   };
@@ -809,16 +829,33 @@ function cases(kit) {
   rolls.vertexColors = true;
   kit.charts = rolls.map;
   const w = 1.585, h = w / 2;
+  const flatAt = (a) => pile.on(on(R, a), [0, (a + 180) * RAD, 0]);      // square to the wall at a bearing, for what is made straight
   CASES.forEach((a, n) => {
     const c = wall.on([X(a), 0, 0]);
-    // Its cupboards, their doors fielded, with turned knobs, and a counter over them.
-    c.put(f.dark, face2(w, 0.78, 3), [0, 0.39, CASE - 0.02]);
+    // Below, no two alike: fielded doors with their keys, banks of labelled drawers, or plates in their boxes on open shelves.
+    const kind = ['drawers', 'plates', 'doors', 'drawers', 'doors'][n], at = { f, own: kit.own };
+    if (kind !== 'plates') c.put(f.dark, face2(w, 0.78, 3), [0, 0.39, CASE - 0.02]);
     c.put(f.dark, slab(w, 0.1, CASE + 0.01, 0.012, 3, true), [0, 0.05, 0]);
-    for (const q of [-1, 1]) {
-      c.put(f.walnut, slab(w / 2 - 0.04, 0.6, 0.022, 0.008, 2), [(q * w) / 4, 0.44, CASE - 0.02], [0, 0, 0], 1, hash(n + q) > 0.5 ? '#FFF4EA' : '#E6D4C6');
-      c.put(f.dark, face2(w / 2 - 0.2, 0.44, 2), [(q * w) / 4, 0.44, CASE + 0.003]);
-      c.put(f.walnut, slab(w / 2 - 0.23, 0.41, 0.022, 0.03, 2), [(q * w) / 4, 0.44, CASE + 0.001], [0, 0, 0], 1, '#F4E4D6');
-      c.put(f.brass, lathe([[0.018, 0], [0.007, 0.012], [0.017, 0.03], [0, 0.043]], 9), [q * 0.045, 0.46, CASE + 0.002], [Math.PI / 2, 0, 0]);
+    if (kind === 'doors') for (const q of [-1, 1]) {
+      const p = c.on([(q * w) / 4, 0.44, CASE - 0.02]);
+      p.put(f.walnut, slab(w / 2 - 0.03, 0.63, 0.02, 0.006, 2), [0, 0, 0], [0, 0, 0], 1, hash(n + q) > 0.5 ? '#FFF4EA' : '#E6D4C6');
+      p.put(f.walnut, moulded(w / 2 - 0.2, 0.43, [[-0.004, 0.018], [0, 0.026], [0.008, 0.038], [0.02, 0.042], [0.032, 0.034], [0.036, 0.019]]), [0, -0.01, 0], [0, 0, 0], 1, '#FFEBDA');
+      p.put(f.dark, face2(w / 2 - 0.2, 0.43, 2), [0, -0.01, 0.0205]);
+      p.put(f.walnut, slab(w / 2 - 0.25, 0.38, 0.018, 0.018, 2), [0, -0.01, 0.0205], [0, 0, 0], 1, '#F4E4D6');
+      p.put(f.brass, rayed(8, 0.05, 0.022, 0.007), [0, -0.01, 0.0385]);
+      held(p, at, 0.11, 0.0275, 38 + n + q, [0, 0.264, 0.02]);
+      p.put(f.brass, lathe([[0.018, 0], [0.007, 0.012], [0.017, 0.03], [0, 0.043]], 16, { fine: true }), [-q * (w / 4 - 0.055), 0.04, 0.02], [Math.PI / 2, 0, 0]);
+      for (const v of [-0.22, 0.22]) p.put(f.brass, bar([q * (w / 4 - 0.018), v - 0.035, 0.022], [q * (w / 4 - 0.018), v + 0.035, 0.022], 0.006, 9));
+    } else if (kind === 'drawers') for (let j = 0; j < 2; j += 1) for (let r = 0, y = 0.115; r < 4; r += 1) { const high = [0.2, 0.17, 0.15, 0.13][r]; drawer(flatAt(a - ((j - 0.5) * (w / 2 - 0.01)) / (RAD * R)), at, w / 2 - 0.035, high - 0.012, 0, y + high / 2, CASE - 0.02, n * 9 + r * 2 + j, { cups: 2, charts: false }); y += high; }
+    else {
+      const deepIn = f.inside(front - 0.1);
+      c.put(deepIn, face2(w, 0.7, 3), [0, 0.45, 0.02]);
+      for (const y of [0.1, 0.45]) {
+        c.put(deepIn, new THREE.PlaneGeometry(w, CASE - 0.03, 2, 1).rotateX(-Math.PI / 2), [0, y + 0.012, CASE / 2]);
+        c.put(f.walnut, slab(w, 0.026, 0.03, 0.008, 3, true), [0, y, CASE - 0.035]);
+        for (let x = -h + 0.03, j = 0; x < h - 0.09; j += 1) { const t = 0.055 + 0.04 * hash(j * 3 + y * 9); if (hash(j * 5 + y * 7) > 0.08) platebox(c.on([x + t / 2, y + 0.013, CASE - 0.05 - 0.03 * hash(j)], [0, 0, hash(j * 11 + y) > 0.88 ? -0.1 : 0]), at, t, 0.17 + 0.13 * hash(j * 7 + y), 0.24, j * 5 + (y > 0.3 ? 3 : 0), false); x += t + 0.005; }
+      }
+      for (const x of [-h + 0.02, 0, h - 0.02]) c.put(f.walnut, slab(0.04, 0.72, 0.03, 0.008), [x, 0.45, CASE - 0.03]);
     }
     c.put(f.walnut, board(w, CASE + 0.045, 0.034, 0.012, 3), [0, 0.815, (CASE + 0.045) / 2]);
     c.put(back, face2(w, 1.86, 3), [0, 1.73, 0.015]);
@@ -827,20 +864,27 @@ function cases(kit) {
       c.put(back, new THREE.PlaneGeometry(w, CASE - 0.05, 2, 1).rotateX(-Math.PI / 2), [0, y, (CASE - 0.05) / 2]);
       if (y > 1.4) c.put(back, new THREE.PlaneGeometry(w, CASE - 0.05, 2, 1).rotateX(Math.PI / 2), [0, y - 0.024, (CASE - 0.05) / 2]);
       c.put(f.walnut, slab(w, 0.03, 0.016, 0.008, 2, true), [0, y - 0.013, CASE - 0.052]);
+      if (y < 2.2) for (const q of [-1, 1]) held(c, at, 0.088, 0.022, n * 7 + Math.round(y * 9) + q + 12, [q * 0.4, y - 0.013, CASE - 0.0358]);
     }
     c.put(f.walnut, slab(w, 0.24, CASE - 0.03, 0.02, 3, true), [0, 2.74, 0]);
     c.put(f.brass, slab(w, 0.012, CASE - 0.018, 0.005, 3, true), [0, 2.63, 0]);
     // The books, and in the gaps between them other things.
     tops.forEach((y, k) => {
       const tall = roofs[k] - y;
-      const from = X(a) - h + 0.012;
-      const gaps = books.shelf({ at: [from, y, CASE - 0.06], long: w - 0.024, tall, deep: 0.2, heads: y < 1.4, plain: y > 1.8, gaps: 0.13, piles: 0.05 }).map((gap) => gap.map((x) => x - h + 0.012));
-      gaps.forEach(([x0, x1], i) => {
-        const x = (x0 + x1) / 2, z = CASE - 0.19, kind = Math.floor(hash(n * 5 + k * 3 + i * 7) * 6), wide = x1 - x0;
-        if (wide < 0.15) return;
-        if (kind < 3) for (let j = 0; j < 3; j += 1) c.put(rolls, roll(0.024, 0.24, (n + k + j) % 8, 12), [x + (j === 2 ? 0 : (j - 0.5) * 0.05), y + 0.024 + (j === 2 ? 0.042 : 0), z + 0.13]);
-        else if (kind === 3 && k === 2) curio(c.on([x, y, z]), f, n + k);
-        else if (kind === 4 && k === 1) c.put(f.brass, lathe([[0.05, 0], [0.05, 0.008], [0.03, 0.014], [0.012, 0.03], [0.02, 0.05], [0.044, 0.07], [0.054, 0.1], [0.044, 0.13], [0.02, 0.15], [0.012, 0.17], [0, 0.18]], 14), [x, y, z]);
+      const from = X(a) - h + 0.012, put = (at0, long) => books.shelf({ at: [at0, y, CASE - 0.06], long, tall, deep: 0.2, heads: y < 1.4, plain: y > 1.8, gaps: 0.02, piles: 0.05 });
+      // Here and there the books stand back for something else.
+      const nook = (n * 2 + k * 3) % 5 < 3 ? 0.3 + 0.12 * hash(n * 3 + k) : 0, left = nook ? (w - 0.024 - nook) * (0.12 + 0.76 * hash(n * 7 + k * 5)) : w - 0.024;
+      put(from, left);
+      if (nook) put(from + left + nook, w - 0.024 - left - nook);
+      (nook ? [[left - h + 0.012, left + nook - h + 0.012]] : []).forEach(([x0, x1], i) => {
+        const x = (x0 + x1) / 2, z = CASE - 0.17, wide = x1 - x0, p = c.on([x, y, z]), s = n * 5 + k * 3 + i * 7;
+        const what = [0, 2, 3, 1, 4, 5, 6][(n * 3 + k * 2) % 7];
+        if (what === 0) for (let j = 0, u = -wide / 2 + 0.012; u < wide / 2 - 0.05; j += 1) { const t = 0.045 + 0.025 * hash(j + s); platebox(c.on([x + u + t / 2, y, z + 0.09]), at, t, Math.min(tall - 0.05, 0.17 + 0.07 * hash(j * 3 + s)), 0.16, s + j * 3); u += t + 0.004; }
+        else if (what === 1) for (let j = 0; j < Math.min(4, Math.floor(wide / 0.05)); j += 1) eyepiece(c.on([x + (j - (Math.min(4, Math.floor(wide / 0.05)) - 1) / 2) * 0.05, y, z + 0.05 + 0.02 * (j % 2)]), at, 0.017 + 0.007 * hash(j + s), 0.08 + 0.08 * hash(j * 3 + s), j + s);
+        else if (what === 2) { p.put(kit.own.plain, stone(Math.min(0.062, wide * 0.4), s), [0, 0.045, 0.02], [s, s * 2, 0], 1, STONES[s % 8]); held(p, at, 0.09, 0.0225, s % 12, [0, 0.014, 0.1]); }
+        else if (what === 3 && tall > 0.3) { p.put(f.walnut, lathe([[0.06, 0], [0.062, 0.01], [0.04, 0.018]], 22, { fine: true })); p.put(f.brass, bar([0, 0.01, 0], [0, 0.29, 0], 0.005, 8)); sextant(p.on([0, 0.28, 0.012]), at, Math.min(0.2, wide * 0.8)); }
+        else if (what === 4) for (let j = 0; j < 6; j += 1) p.put(rolls, roll(0.024, 0.24, (n + k + j) % 8, 14), [(j < 3 ? j - 1 : j < 5 ? j - 3.5 : 0) * 0.05, 0.024 + (j < 3 ? 0 : j < 5 ? 0.042 : 0.084), 0.11 - 0.03 * hash(j)]);
+        else curio(p, f, what);
       });
     });
   });
@@ -909,14 +953,13 @@ function desk(kit) {
   // The green lamp, an atlas open under it, loose sheets, brass dividers, a mug gone cold.
   bankers(d.on([-0.52, top, 0.3], [0, 0.3, 0]), f.brass, light(greenGlass()), glow);
   const page = light(std('#FFFFFF', { rough: 0.8, flat: false }));
-  page.map = canvasTex(768, 512, spread);
+  page.map = canvasTex(1024, 684, logged);
   const atlas = stock('large');
   atlas.open({ book: 'atlas', pages: page.map, at: [X(STANDING.desk) + 0.06, top + 0.0065, 0.42], turn: 0.05, wide: 0.6, high: 0.4, thick: 0.034 });
   atlas.done(drum, { bent: [0, R], light, glow: 0.03 });
   // Loose leaves, some of them written on.
   const written = (w, h) => { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < 4; i += 1) uv.setXY(i, 0.53 + uv.getX(i) * 0.44, 0.03 + uv.getY(i) * 0.94); return g; };
   for (let k = 0; k < 6; k += 1) d.put(k % 2 ? page : f.paper, written(0.17, 0.24).rotateX(-Math.PI / 2), [0.5 + hash(k) * 0.24, top + 0.006 + k * 0.0012, 0.34 + hash(k * 3) * 0.2], [0, hash(k * 7) * 2.4, 0], 1, ['#FFFFFF', '#E8D8B8', '#CFE0E8', '#F4E6CC', '#E0CBA0', '#FFF6E0'][k]);
-  for (let k = 0; k < 8; k += 1) for (let j = 0; j < 1 + Math.floor(hash(k * 3.3) * 3); j += 1) { const high = 0.12 + hash(k + j * 3) * 0.1; d.put((k + j) % 3 ? page : f.paper, written(0.17 + hash(k * 7 + j) * 0.06, high), [(k - 3.5) * 0.32 + (hash(k * 5 + j) - 0.5) * 0.05, top + high / 2, 0.09 + j * 0.03], [-0.16, 0, (hash(k * 9 + j) - 0.5) * 0.16], 1, ['#C8B898', '#A89468', '#94A4AC', '#B89C78'][(k + j) % 4]); }
   for (const x of [0.48, 0.36]) d.put(f.brass, bar([0.42, top + 0.016, 0.6], [x, top + 0.01, 0.46], 0.0036, 5, 0.0012));
   d.put(f.glaze, lathe([[0, 0.002], [0.036, 0.002], [0.041, 0.01], [0.041, 0.09], [0.037, 0.09], [0.036, 0.02], [0, 0.018]], 18, { fine: true }), [0.84, top, 0.5], [0, 0, 0], 1, '#7C6A56');
   d.put(f.glaze, bent([[0.038, 0.072, 0], [0.07, 0.066, 0], [0.068, 0.03, 0], [0.038, 0.024, 0]], 0.0055, 7, 5), [0.84, top, 0.5], [0, 0.7, 0], 1, '#7C6A56');
@@ -927,7 +970,9 @@ function desk(kit) {
   specs.put(f.paper, slab(0.052, 0.03, 0.003, 0.001), [0.036, 0, 0], [0, 0, 0], 1, '#1838C8');
   d.put(f.paper, lathe([[0.034, 0], [0.038, 0.03], [0.031, 0.07], [0.039, 0.1], [0.026, 0.085], [0, 0.08]], 12, { fine: true }), [-0.22, top, 0.24], [0.05, 0.4, 0.04], [1.15, 1, 0.8], '#FFFFFF');
   ['#E83A2A', '#F0B020', '#4AA040', '#E870A0', '#E87020'].forEach((tone, k) => d.put(f.paper, lathe([[0, 0], [0.008, 0.007], [0, 0.022]], 6), [-0.23 + (k < 3 ? (k - 1) * 0.02 : 0.08 + k * 0.012), top + (k < 3 ? 0.08 : 0.006), k < 3 ? 0.24 : 0.27 + k * 0.014], [k < 3 ? 0.4 : 1.4, k, 0], 1, tone));
-  // Over it a chart of the two skies, framed.
+  deskwork(kit, d, top);
+  // Over it a chart of the two skies, framed, and the notes that have grown up round it.
+  nest(kit);
   framed(kit, STANDING.desk, 1.92, 1.36, 0.94, 0);
   // To either side of it the moon as she was drawn at the glass, and the great comet.
   framed(kit, STANDING.desk - 16.5, 1.92, 0.62, 0.92, 1);
@@ -981,18 +1026,10 @@ function watcher({ pile, soft, f }) {
   }
   for (let k = 0; k < 8; k += 1) { const y = 0.24 + k * 0.165; c.put(f.brass, bar([-0.24, y, up(y)], [0.24, y, up(y)], 0.011, 8)); }
   const pad = (w, h, at, turn, buttons) => {
-    const g = new THREE.PlaneGeometry(w, h, 10, 8), p = g.attributes.position;
-    for (let i = 0; i < p.count; i += 1) {
-      const u = Math.abs(p.getX(i) / (w / 2)), v = Math.abs(p.getY(i) / (h / 2));
-      let z = 0.07 * Math.sqrt(Math.max(0, 1 - u ** 4)) * Math.sqrt(Math.max(0, 1 - v ** 4));
-      for (const [bx, by] of buttons) z -= 0.024 * Math.exp(-((p.getX(i) - bx) ** 2 + (p.getY(i) - by) ** 2) / 0.0016);
-      p.setZ(i, 0.012 + Math.max(0, z));
-    }
-    g.computeVertexNormals();
     const q = c.on(at, turn);
-    q.put(f.hide, g, [0, 0, 0], [0, 0, 0], 1, '#7A3A22');
-    q.put(f.walnut, slab(w + 0.03, h + 0.03, 0.03, 0.01), [0, 0, -0.016]);
-    for (const [bx, by] of buttons) q.put(f.brass, lathe([[0.01, 0.052], [0, 0.06]], 8), [bx, by, 0], [Math.PI / 2, 0, 0]);
+    cushion(q, f.hide, w, h, 0.085, '#7A3A22', buttons, '#4A2012', [18, 14]);
+    q.put(f.walnut, slab(w + 0.03, h + 0.03, 0.03, 0.01), [0, 0, -0.026]);
+    for (const [bx, by] of buttons) q.put(f.brass, lathe([[0.011, 0.044], [0.008, 0.052], [0, 0.055]], 12, { fine: true }), [bx, by, 0], [Math.PI / 2, 0, 0]);
   };
   pad(0.45, 0.38, [0, 0.62, up(0.62) + 0.24], [-Math.PI / 2 - 0.05, 0, 0], [-0.13, 0, 0.13].flatMap((bx) => [[bx, 0.08], [bx, -0.08]]));
   pad(0.43, 0.3, [0, 1.13, up(1.13) + 0.045], [-0.33, 0, 0], [-0.13, 0, 0.13].flatMap((bx) => [[bx, 0.055], [bx, -0.055]]));
@@ -1036,24 +1073,10 @@ function spheres({ drum, pile, soft, f, scale }) {
 function instruments(kit) {
   const { wall, drum, f, light, soft } = kit;
   const a = -84, c = wall.on([X(a), 0, 0]);
-  c.put(f.dark, slab(0.54, 0.5, 0.3, 0.018), [0, 0.25, 0]);
-  c.put(f.walnut, slab(0.4, 0.32, 0.014, 0.012), [0, 0.28, 0.3]);
-  c.put(f.dark, slab(0.46, 1.36, 0.04, 0.008), [0, 1.18, 0]);
-  for (const s of [-1, 1]) {
-    c.put(f.walnut, slab(0.05, 1.38, 0.25, 0.014), [s * 0.215, 1.19, 0]);
-    c.put(f.brass, lathe([[0.022, 0], [0.013, 0.04], [0.013, 1.22], [0.022, 1.27]], 10), [s * 0.215, 0.54, 0.265]);
-  }
-  c.put(f.walnut, slab(0.6, 0.07, 0.33, 0.026, 1, true), [0, 1.9, 0]);
-  c.put(f.dark, slab(0.5, 0.2, 0.27, 0.04, 1, true), [0, 2.03, 0]);
-  c.put(f.brass, lathe([[0.02, 0], [0.03, 0.03], [0.012, 0.045], [0, 0.09]], 10), [0, 2.13, 0.15]);
-  const face = light(std('#FFFFFF', { rough: 0.3, metal: 0.2, flat: false }));
-  face.map = canvasTex(256, 256, clockFace);
-  c.put(face, new THREE.CircleGeometry(0.155, 32), [0, 1.66, 0.215]);
-  c.put(f.brass, lathe([[0.18, 0.19], [0.174, 0.232], [0.155, 0.215]], 28, { fine: true }), [0, 1.66, 0], [Math.PI / 2, 0, 0]);
-  soft.put(...on(R - 0.18, a).filter((_, k) => k !== 1), 1.0, 0.9);
+  regulator(kit, a);
   const hung = (y, z) => { const g = new THREE.Group(); g.position.set(...on(R - z, a, y)); g.rotation.y = (a + 180) * RAD; drum.add(g); return g; };
-  const hand = (long, wide, z) => { const g = hung(1.66, z), h = stack(g); h.put(f.iron, slab(wide, long, 0.003, 0.001), [0, long / 2 - 0.02, 0]); h.done(); return g; };
-  const short = hand(0.095, 0.011, 0.222), long = hand(0.145, 0.007, 0.226);
+  const hand = (long, wide, z) => { const g = hung(1.68, z), h = stack(g); h.put(f.iron, slab(wide, long, 0.003, 0.001), [0, long / 2 - 0.02, 0]); h.done(); return g; };
+  const short = hand(0.105, 0.012, 0.222), long = hand(0.16, 0.007, 0.226);
   const swing = hung(1.42, 0.14), q = stack(swing);
   q.put(f.worn, bar([0, 0.14, 0], [0, -0.6, 0], 0.005, 6));
   c.put(f.worn, bar([0, 1.555, 0.02], [0, 1.555, 0.215], 0.007, 6));         // the cock it hangs from, behind the dial
@@ -1061,16 +1084,12 @@ function instruments(kit) {
   q.done();
   [[-131, 3.05, 0.6, 0.9, 3], [-142, 3.7, 0.5, 0.74, 1]].forEach(([b, y, w, h, k]) => framed(kit, b, y, w, h, k));
   quadrant(kit);
+  coathooks(kit, -111.5);
+  astrolabe(wall.on([X(-119.5), 3.62, 0]), kit, 0.5);
   chartrack(kit);
   suns(drum, on(R - 0.052, -99, 1.06), (-99 + 180) * RAD, kit.now);
-  // The plates, held in a brass frame over a lamp.
-  const plates = basic('#FFFFFF');
-  plates.map = canvasTex(576, 384, exposed);
-  const b = wall.on([X(-15), 1.72, 0]);
-  b.put(f.dark, slab(1.4, 0.98, 0.066, 0.02, 4));
-  b.put(plates, new THREE.PlaneGeometry(1.26, 0.84, 4, 1), [0, 0, 0.074]);
-  for (const y of [-0.43, 0, 0.43]) b.put(f.brass, slab(1.34, 0.026, 0.095, 0.007, 3, true), [0, y, 0]);
-  for (let k = 0; k < 4; k += 1) b.put(f.brass, slab(0.022, 0.88, 0.092, 0.006), [-0.64 + (k * 1.28) / 3, 0, 0]);
+  // The plates, stood before their lamp.
+  platerack(kit, canvasTex(1152, 768, (pen, w) => { pen.save(); pen.scale(w / 576, w / 576); exposed(pen, 576, 384); pen.restore(); }));
   return (t) => {
     swing.rotation.z = 0.075 * Math.sin(t * Math.PI);
     short.rotation.z = -t * 0.0006 - 1.2;
@@ -1133,6 +1152,7 @@ function chartrack({ wall, f, light, charts }) {
 function upstairs(kit) {
   const { ctx, drum, pile, wall, f, light } = kit;
   const y = LOFT.y;
+  lofted(kit, y, [[6, 1.5], [24, 1.56], [42, 1.56], [114, 1.56], [132, 1.56], [152, 1.62]]);
   orrery(drum, on(5.24, STANDING.orrery, y), (STANDING.orrery + 180) * RAD, kit.now);
   // The globe of the stars in its cradle.
   const [gx, , gz] = on(4.9, STANDING.globe), s = pile.on([gx, y, gz]);
@@ -1325,23 +1345,13 @@ function painted(pen, w) {
   for (let k = 0; k < 360; k += 1) { const a = (k / 360) * TAU, long = k % 15 ? 5 : 12; pen.save(); pen.translate(c + Math.sin(a) * r * 0.955, c - Math.cos(a) * r * 0.955); pen.rotate(a); pen.fillRect(-0.8, 0, 1.6, long); pen.restore(); }
   for (let k = 0; k < 760; k += 1) { const a = hash(k * 1.9) * TAU, q = Math.sqrt(hash(k * 4.3)) * r * 0.94, s = 1.5 + 5 * hash(k * 8.7) ** 5; pen.globalAlpha = 0.55 + 0.45 * hash(k); star(pen, c + Math.sin(a) * q, c - Math.cos(a) * q, s * 1.6, s > 3 ? 8 : 4, a); }
   pen.globalAlpha = 1;
-  const figure = (name, a, q, s) => engrave(pen, name, c + Math.sin(a) * r * q, c - Math.cos(a) * r * q, r * s, { turn: a + Math.PI, ink: '#D9A44A', gold: '#FFE2A0', wash: 'rgba(130,165,235,0.13)', hatch: 0.4, weld: true, fine: 1.25 });
+  const figure = (name, a, q, s) => engrave(pen, name, c + Math.sin(a) * r * q, c - Math.cos(a) * r * q, r * s, { turn: a + Math.PI, ink: '#D9A44A', gold: '#FFE2A0', wash: 'rgba(130,165,235,0.13)', hatch: 0.4, weld: true, fine: 1.8 });
   ['swan', 'lion', 'ship', 'whale', 'eagle', 'bull', 'scorpion', 'hare', 'bear', 'fish', 'lyre', 'serpent'].forEach((name, k) => figure(name, ((k + 0.5) / 12) * TAU, 0.76, 0.135));
   ['crown', 'goblet', 'crab', 'box', 'lyre'].forEach((name, k) => figure(name, (k / 5) * TAU + 1.1, 0.42, 0.09));
   // Time's work on it: fine cracks, and gold worn away in patches.
   pen.strokeStyle = 'rgba(3,6,20,0.4)';
   for (let k = 0; k < 40; k += 1) { let x = hash(k * 13) * w, y = hash(k * 17) * w; pen.lineWidth = 0.7; pen.beginPath(); pen.moveTo(x, y); for (let j = 0; j < 14; j += 1) { x += (hash(k * 3 + j) - 0.5) * 34; y += (hash(k * 7 + j) - 0.5) * 34; pen.lineTo(x, y); } pen.stroke(); }
   for (let k = 0; k < 130; k += 1) { const x = hash(k * 23) * w, y = hash(k * 29) * w, q = 8 + hash(k) * 46, b = pen.createRadialGradient(x, y, 0, x, y, q); b.addColorStop(0, 'rgba(20,36,84,0.5)'); b.addColorStop(1, 'rgba(20,36,84,0)'); pen.fillStyle = b; pen.fillRect(x - q, y - q, 2 * q, 2 * q); }
-}
-
-// The regulator's face: twenty-four hours, silvered.
-function clockFace(pen, w, h) {
-  pen.fillStyle = '#E4DEC8'; pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = pen.fillStyle = '#1A1410';
-  for (const r of [122, 104, 34]) { pen.lineWidth = 1.6; pen.beginPath(); pen.arc(w / 2, h / 2, r, 0, TAU); pen.stroke(); }
-  for (let k = 0; k < 120; k += 1) { const a = (k / 120) * TAU, q = k % 5 ? 114 : 106; pen.beginPath(); pen.moveTo(w / 2 + Math.sin(a) * q, h / 2 - Math.cos(a) * q); pen.lineTo(w / 2 + Math.sin(a) * 122, h / 2 - Math.cos(a) * 122); pen.stroke(); }
-  ['XXIV', 'II', 'IV', 'VI', 'VIII', 'X', 'XII', 'XIV', 'XVI', 'XVIII', 'XX', 'XXII'].forEach((word, k) => around(pen, word, w / 2, h / 2, 86, (k / 12) * TAU, '700 12px ' + SERIF, '#1A1410'));
-  engrave(pen, 'eagle', w / 2, h * 0.68, 20, { ink: '#5A4020' });
 }
 
 // The star globe's skin, unrolled.
@@ -1395,43 +1405,6 @@ function pictures(pen, w, h) {
     pen.font = 'italic 14px ' + SERIF; pen.fillText(['facies aversa', 'anno incerto visus', 'in orbibus suis'][k], x, y0 + H - 32);
     pen.restore();
   }
-}
-
-// The atlas's open pages: a figure on its grid of hours, and a table facing it.
-function spread(pen, w, h) {
-  pen.fillStyle = '#EAD9B2';
-  pen.fillRect(0, 0, w, h);
-  for (let k = 0; k < 70; k += 1) { const x = hash(k * 3) * w, y = hash(k * 5) * h, r = 10 + hash(k * 7) * 50; const g = pen.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(150,100,40,0.13)'); g.addColorStop(1, 'rgba(150,100,40,0)'); pen.fillStyle = g; pen.fillRect(x - r, y - r, r * 2, r * 2); }
-  const ink = '#3A2210';
-  pen.strokeStyle = pen.fillStyle = ink;
-  pen.lineWidth = 2;
-  pen.strokeRect(24, 24, w / 2 - 56, h - 48);
-  pen.lineWidth = 0.8;
-  pen.strokeRect(31, 31, w / 2 - 70, h - 62);
-  pen.save();
-  pen.beginPath(); pen.rect(31, 31, w / 2 - 70, h - 62); pen.clip();
-  pen.globalAlpha = 0.45;
-  for (let k = 0; k < 9; k += 1) { pen.beginPath(); pen.arc(w * 0.23, -220, 270 + k * 62, 0, TAU); pen.stroke(); pen.beginPath(); pen.moveTo(w * 0.23, -220); pen.lineTo(w * 0.23 + (k - 4) * 130, h + 80); pen.stroke(); }
-  pen.globalAlpha = 1;
-  engrave(pen, 'box', w * 0.23, h * 0.5, 150, { ink, gold: '#8A2A18', wash: 'rgba(70,110,160,0.28)', hatch: 0.5, weld: true });
-  for (let k = 0; k < 70; k += 1) star(pen, 40 + hash(k * 9) * (w / 2 - 90), 40 + hash(k * 11) * (h - 80), 1.6 + 4 * hash(k * 2) ** 4, 6);
-  pen.restore();
-  pen.textAlign = 'center';
-  pen.font = 'italic 600 25px ' + SERIF;
-  pen.fillText('Kasterborous', w * 0.755, 62);
-  pen.font = '15px ' + SERIF;
-  pen.fillText('10 · 0 · 11 · 00 : 02', w * 0.755, 88);
-  pen.textAlign = 'left';
-  for (let k = 0; k < 24; k += 1) {
-    pen.globalAlpha = 0.75;
-    let x = w / 2 + 50;
-    while (x < w - 50) { const long = 6 + hash(k * 17 + x) * 26; pen.fillRect(x, 112 + k * 15, Math.min(long, w - 48 - x), 1.8); x += long + 6; }
-  }
-  pen.globalAlpha = 1;
-  const g = pen.createLinearGradient(w / 2 - 40, 0, w / 2 + 40, 0);
-  g.addColorStop(0, 'rgba(60,34,10,0)'); g.addColorStop(0.5, 'rgba(60,34,10,0.55)'); g.addColorStop(1, 'rgba(60,34,10,0)');
-  pen.fillStyle = g;
-  pen.fillRect(w / 2 - 40, 0, 80, h);
 }
 
 // Six glass plates, dark sky on pale: spirals, a cluster, a comet, a ringed world, a field, a nebula.
