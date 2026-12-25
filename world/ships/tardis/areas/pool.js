@@ -1466,9 +1466,10 @@ export function build({ scene, zones, mats }) {
   shadeRoom(room.parent ?? room, room, { strength: 1.2, spread: 1, cell: 0.08, skip: [...fronds, sky] });
   for (const material of [m.tile, m.dado, m.fluted, m.pilaster, m.frieze, m.scales, m.mosaic, m.stone, m.nose, m.green]) skylit(material, space.uniforms);
   for (const material of [m.deck, m.coping]) skylit(material, space.uniforms, true);
-  // Whoever stands on the wet deck is in it, where it is wet (self.js).
+  // Whoever stands on the wet deck is in it, where it is wet (self.js); by the water's edge they are in the water
+  // instead, and there are never two of them.
   const floor = room.children.find((child) => child.material === m.deck);
-  if (floor) shine(floor, { normal: [0, 1, 0], at: [CX, LEVEL + 0.004, CZ], strong: 0.5, edge: 0.75, soft: 0.012, broken: 0.2, reach: 3, light: { sky: '#7C8A8E', side: '#5A5040', ground: '#3A3228', strong: 0.75 } });   // darker than the pale tiles, or it is lost in them
+  if (floor) shine(floor, { normal: [0, 1, 0], at: [CX, LEVEL + 0.004, CZ], strong: 0.5, edge: 0.75, soft: 0.012, broken: 0.2, reach: 3, by: BY_WATER, light: { sky: '#7C8A8E', side: '#5A5040', ground: '#3A3228', strong: 0.75 } });   // darker than the pale tiles, or it is lost in them
   const stars = new THREE.Mesh(sky.geometry, starsOut(space.uniforms));
   stars.name = 'tardis-pool-stars';
   room.add(stars);
@@ -1476,6 +1477,9 @@ export function build({ scene, zones, mats }) {
   if (!plain) furnish(scene, room, stands);
   return Object.assign(parts, { room, water, space, stars, depths: sunk, under, board, hands, high, base: high.color.clone(), bend: 0, bounce: 0, later: [], guest: { x: CX, z: WATER.z1 - 0.5, up: 0, still: 0 }, last: null, drip: 0, next: 3, puff: 0, duck: { x: 0, z: 0, vx: 0, vz: 0, last: 0, shown: null } });
 }
+
+// How far off the water a spot of the deck is, as GLSL: none of the deck's own mirror within a stride of it, all of it at two.
+const BY_WATER = `smoothstep(0.9, 2.2, length(max(abs(vSelfAt.xz - vec2(${POOL.water.at.map((v) => v.toFixed(3)).join(', ')})) - vec2(${POOL.water.half.map((v) => v.toFixed(3)).join(', ')}), 0.0)))`;
 
 // The modelled palms and bench (props/) each in its hand-built stand-in's place once its file is
 // read; the stand-in goes then. A file that cannot be read leaves its stand-in. The scene's

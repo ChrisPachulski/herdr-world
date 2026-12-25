@@ -4,6 +4,7 @@
 // Every pattern in it is carried down by the water itself: it is laid out by how long since the head each part of it
 // left (when), so it stretches as the water gathers speed.
 import { THREE } from './kit.js';
+import { GLIMPSE } from '../../self.js';
 import { dice, clamp } from './greenhouse-leaves.js';
 import { BROAD, LEVEL_OF_POOL, PLUNGE } from './greenhouse-rock.js';
 
@@ -385,7 +386,7 @@ vec3 swell(vec2 q, float t) {
   return s;
 }
 `;
-  const plunging = day.drawn('varying float vShore;\n' + SWELL + WHITE + `
+  const plunging = day.drawn('varying float vShore;\nuniform mat4 toRoom;\n' + GLIMPSE + SWELL + WHITE + `
 vec2 cellsAt(vec2 p) {                                // how far the nearest seed is, and the next
   vec2 i = floor(p);
   vec2 f = fract(p);
@@ -458,6 +459,8 @@ void main() {
   vec3 back = reflect(way, n);
   seen = seen * (1.0 - look) + seenFrom(vAt, normalize(back + vec3(0.0, 0.05, 0.0)), 1.0) * look * 1.15;
   seen += sunTint * sun * pow(max(dot(back, sunWay), 0.0), 420.0) * 7.0;
+  vec4 me = metIn(toRoom, vAt, way, n, 0.2);          // whoever stands by it (self.js), under the foam
+  seen = mix(seen, me.rgb, me.a);
   // Foam, carried out on the water, dying as it goes, gathering at the stones.
   float turnA = fract(t * 0.42);
   float turnB = fract(t * 0.42 + 0.5);
@@ -473,7 +476,7 @@ void main() {
   gl_FragColor = vec4(seen, 1.0);` + END, { strikes: { value: where } }, { vertexShader: 'uniform mat4 toRoom; uniform float breeze; uniform sampler2D grain; attribute float shore; varying float vShore; varying vec3 vAt; varying vec3 vEye; varying vec2 vPane; varying vec3 vFace;\nfloat noise(vec3 p) { vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 g = textureLod(grain, (i.xy + vec2(37.0, 17.0) * i.z + f.xy + 0.5) / 256.0, 0.0).rg; return mix(g.x, g.y, f.z); }\n' + SWELL + 'void main() { vPane = uv; vShore = shore; vFace = vec3(0.0, 1.0, 0.0); vec3 p = position + vec3(0.0, swell(position.xz, breeze).x, 0.0); vAt = p + vec3(0.0, ' + LEVEL_OF_POOL.toFixed(2) + ', 0.0); vEye = (toRoom * vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }' });
   const pool = add(plunge, plunging, 0);
   pool.position.y = LEVEL_OF_POOL;
-  return { strikes: where, middle, tris: index.length / 3 + ix.length / 3 + (drop.length / 3) * 2 + (puffs.length / 3) * 2, drops: drop.length / 3 };
+  return { pool, strikes: where, middle, tris: index.length / 3 + ix.length / 3 + (drop.length / 3) * 2 + (puffs.length / 3) * 2, drops: drop.length / 3 };
 }
 
 ///////////////

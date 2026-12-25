@@ -9,7 +9,7 @@ import { LOBBY } from '../../plan.js';
 import { gallifreyan, ring, disc } from '../../kit.js';
 import { sheet, turned as lathe, bead as round5, block as eased, moulding, bar as limbOf, plump, crew, thrown, fringe, drawWalnut, hash } from '../../props/bedroom-kit.js';
 import { TAU, LOW, PAGE, skin, grey, arch, swept, looking, rosette } from './glazed.js';
-import { shine } from '../../self.js';
+import { shine, shineOn } from '../../self.js';
 import { house, face, silvered, falling, vapour } from './bathhouse.js';
 import { seas } from './bathhouse-seas.js';
 import { linen } from './bathhouse-linen.js';
@@ -32,6 +32,7 @@ const DADO = 1.35;
 const FRIEZE = 1.62;
 const BAYS = [4.45, 6.75, 9.05];                    // the middles of the arches in the side walls, from the door
 const BATH = { long: 0.94, wide: 0.42, z: -11.22, water: 0.47 };
+const STOOD = { sky: '#B8A888', side: '#7A6644', ground: '#46584E', strong: 1.1 };   // and in its water, under its lamps
 const DUSK = { sky: '#6E7A6C', side: '#54492F', ground: '#1C2A28' };       // what whoever looks in its glass stands in (self.js)
 
 ///////////////
@@ -665,14 +666,14 @@ export function build(ctx) {
   };
   if (PAGE) {
     water = looking(flatPool, [1.6, 1], { px: 896, reach: 16, alone: true });
-    const uniforms = face(light, water, DUSK);
+    const uniforms = face(light, water, STOOD);
     rings = uniforms.rings.value;
     falls.forEach(({ at }, k) => rings[k].set(at[0], at[1], 0.85));
     guarded(water, uniforms.nested);
   } else {
     water = new THREE.Mesh(new THREE.ShapeGeometry(flatPool, 1), light(std('#1C7A72', { rough: 0.05, flat: false, opacity: 0.72 }), 'plain'));
     water.material.depthWrite = false;
-    shine(water, { strong: 0.55, edge: 0.9, soft: 0.02, ripple: 0.03, flow: true, light: DUSK });
+    shine(water, { stands: true, normal: [0, 1, 0], ripple: 0.03, flow: true, light: STOOD });
   }
   water.position.set(px, POOL.water, pz);
   water.rotation.x = -Math.PI / 2;
@@ -1130,6 +1131,7 @@ export function build(ctx) {
   pile.done();
   under.done();
   shade.done();
+  shineOn(room, brew, { stands: true, level: DAIS.y + BATH.water, reach: 3, px: 256, ripple: 0.02, flow: true, light: STOOD });   // and whoever stands over the bath
   room.children[room.children.length - 1].position.y = DAIS.y;
   const flames = new THREE.InstancedMesh(turned([[0, 0], [0.0085, 0.014], [0.0068, 0.032], [0, 0.066]], 10), lit('#FFB648', 5), wicks.length);
   flames.frustumCulled = false;
