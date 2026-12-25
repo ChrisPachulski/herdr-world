@@ -29,7 +29,7 @@ export const M = {
   gilt: look('#F0D190', 0.95, 0.93),
   iron: look('#3E3A36', 0.6, 0.45),
   black: look('#1E1B1A', 0.15, 0.74),
-  steel: look('#A09A8E', 0.85, 0.7),
+  steel: look('#A09A8E', 0.88, 0.82),
   chrome: look('#D6D8D6', 0.96, 0.95),
   copper: look('#C4733F', 0.88, 0.72),
   rubber: look('#211D1A', 0.03, 0.44),
@@ -166,7 +166,7 @@ export function forge(base = new THREE.Matrix4()) {
     },
     // Something turned about y: 'profile' [r, y, metal, open] from its foot up its outside and in over its
     // top, each stretch in the metal it ends in; corners sharper than 'soft' stay sharp.
-    turned(profile, metal, sides = 24, { soft = 0.6, from = 0, to = TAU } = {}) {
+    turned(profile, metal, sides = 24, { soft = 0.6, from = 0, to = TAU, girth = null } = {}) {
       const list = profile.map((p) => [p[0], p[1], p[2] ?? metal, p[3] ?? 1]);
       if (list.length > 2) sides = Math.min(sides, enough(Math.max(...list.map((p) => p[0])), (to - from) / TAU));
       const seg = [];
@@ -185,7 +185,7 @@ export function forge(base = new THREE.Matrix4()) {
         const [p, q] = [list[s], list[s + 1]];
         const n0 = joined(seg[s - 1], n) ?? n;
         const n1 = joined(n, seg[s + 1]) ?? n;
-        const wide = Math.max(p[0], q[0]);
+        const wide = girth ?? Math.max(p[0], q[0]);
         const rows = [];
         for (let i = 0; i <= sides; i += 1) {
           const a = from + (i / sides) * (to - from);
