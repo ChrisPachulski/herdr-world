@@ -1789,7 +1789,7 @@ export function build(ctx) {
 
   // Under the gallery, out of the sun: fronds and bells from darker worlds, that make their own light.
   const night = (x, d, n, long, cell) => { for (let q = 0; q < n; q += 1) leaf({ at: [x, ground - 0.1, -d], yaw: q * 2.4, rise: r(0.8, 1.4), bend: r(0.9, 1.8), long: long * r(0.7, 1.15), wide: long * (cell === 'glow' ? 0.30 : 0.28), segs: 4, cols: 2, cell, tint: [1, 1, 1], fold: 0.35, curl: 0.2, foot: 1, swerve: r(-0.4, 0.4) }); };
-  for (const [x, d, n, long, cell] of [[-3.3, 1.08, 9, 0.85, 'alien'], [-2.5, 1.08, 7, 0.6, 'alien'], [1.5, 1.08, 7, 0.7, 'glow'], [2.35, 1.0, 7, 0.6, 'glow'], [3.0, 2.6, 9, 0.85, 'glow'], [3.1, 1.6, 8, 0.75, 'glow'], [3.9, 2.0, 7, 0.9, 'alien'], [-3.35, 12.85, 8, 0.75, 'alien'], [-3.3, 3.0, 5, 0.6, 'alien']]) night(x, d, n, long, cell);
+  for (const [x, d, n, long, cell] of [[-3.3, 1.06, 9, 0.70, 'alien'], [-2.5, 1.08, 7, 0.6, 'alien'], [1.5, 1.08, 7, 0.7, 'glow'], [2.35, 1.0, 7, 0.6, 'glow'], [3.0, 2.6, 9, 0.85, 'glow'], [3.1, 1.6, 8, 0.75, 'glow'], [3.9, 2.0, 7, 0.9, 'alien'], [-3.35, 12.85, 8, 0.75, 'alien'], [-3.3, 3.0, 5, 0.6, 'alien']]) night(x, d, n, long, cell);
   const bells = lit(soft('#0E4A4C', { rough: 0.25, emissive: '#FFFFFF', side: both }));
   bells.emissiveMap = canvasTex(64, 64, (pen, w, h) => {
     const g = pen.createLinearGradient(0, 0, 0, h);

@@ -193,7 +193,7 @@ void main() {
     });
   }
   const total = legs.reduce((sum, [, life]) => sum + life, 0);
-  const many = plain ? 500 : 1450;
+  const many = plain ? 500 : 1300;
   for (const [a, life] of legs) for (let k = 0; k < Math.round((many * life) / total); k += 1) {
     const v = a.way.map((q) => q * a.pace);
     const wild = r() ** 2;

@@ -120,12 +120,22 @@ function quarry() {
     }
   }
   const lie = (x, y, z, yaw, w, h, d, tilt, roll, worn = 1) => hew([x, y, z], yaw, [w / 2, h / 2, d / 2], { tilt, roll, worn, loose: true, up: [0, 1, 0] });
-  // At its head, boulders either side of the notch the water comes through.
-  lie(-3.42, 2.98, -5.05, 0.5, 0.95, 0.66, 0.72, 0.12, 0.10, 1.2);
-  lie(-3.72, 2.72, -4.72, 0.2, 0.55, 0.5, 0.5, -0.1, -0.12, 1.2);
-  lie(-2.34, 2.80, -5.20, 0.9, 0.52, 0.52, 0.5, 0.1, -0.2, 1.2);
-  lie(-2.02, 2.42, -5.28, 1.1, 0.42, 0.36, 0.46, 0.0, -0.25, 1.1);
-  lie(-3.02, 2.82, -4.74, 0.7, 0.40, 0.34, 0.42, 0.15, 0.2, 1.2);
+  // At its head the water comes out of the dark between boulders: one lies over the spring, others shoulder up to it,
+  // the highest by the glass, the rest going down to the right.
+  lie(-3.46, 2.92, -5.08, 0.45, 1.02, 0.86, 0.76, 0.16, 0.20, 1.5);
+  lie(-3.70, 2.52, -4.70, 0.15, 0.62, 0.62, 0.56, -0.12, -0.16, 1.4);
+  lie(-3.02, 3.14, -5.22, 0.6, 0.72, 0.52, 0.46, 0.22, -0.10, 1.5);
+  lie(-2.60, 3.02, -5.24, 0.75, 0.80, 0.42, 0.48, 0.20, -0.24, 1.5);
+  lie(-2.72, 2.72, -5.34, 0.6, 1.10, 0.70, 0.30, 0.0, 0.0, 1.0);
+  lie(-2.22, 2.66, -5.18, 1.0, 0.58, 0.52, 0.56, 0.12, -0.30, 1.6);
+  lie(-1.98, 2.32, -5.22, 1.15, 0.46, 0.44, 0.50, 0.05, -0.34, 1.5);
+  lie(-3.04, 2.74, -4.78, 0.55, 0.44, 0.44, 0.44, 0.15, 0.24, 1.4);
+  // Its left side stands out in steps to the glass.
+  lie(-3.80, 1.86, -4.52, 0.05, 0.52, 0.74, 0.54, 0.06, 0.06, 1.2);
+  lie(-3.74, 1.06, -4.36, -0.10, 0.66, 0.92, 0.56, 0.05, -0.05, 1.1);
+  lie(-3.36, 1.16, -4.36, 0.12, 0.34, 0.54, 0.40, 0.08, 0.08, 1.3);
+  lie(-3.72, 0.26, -4.22, 0.05, 0.72, 0.78, 0.50, 0.08, 0.05, 1.1);
+  lie(-3.76, -0.48, -4.30, 0.0, 0.66, 0.80, 0.56, 0.05, -0.04, 1.1);
   // What parts the water: a nose under the first drop, a horn on the ledge below it, a prow before the long fall.
   lie(-2.30, 1.76, -4.72, 0.62, 0.26, 0.40, 0.40, 0.1, 0.15, 1.3);
   lie(-2.12, 0.86, -4.50, 0.75, 0.30, 0.56, 0.46, 0.18, -0.12, 1.3);
@@ -155,7 +165,7 @@ function quarry() {
 }
 
 // Where the water has worn it: from, to, how wide.
-const WORN = [[[-2.86, 2.92, -5.22], [-2.24, 2.68, -4.74], 0.24], [[-3.00, 2.88, -5.06], [-2.50, 2.66, -4.50], 0.24], [[-2.40, 1.52, -4.62], [-2.02, 1.44, -4.24], 0.12], [[-2.30, 0.33, -4.55], [-1.92, 0.28, -4.20], 0.12]];
+const WORN = [[[-2.70, 2.76, -5.08], [-2.28, 2.66, -4.74], 0.20], [[-2.86, 2.76, -5.00], [-2.50, 2.64, -4.50], 0.22], [[-2.40, 1.52, -4.62], [-2.02, 1.44, -4.24], 0.12], [[-2.30, 0.33, -4.55], [-1.92, 0.28, -4.20], 0.12]];
 
 export function makeRock() {
   const blocks = quarry();
@@ -235,7 +245,7 @@ export function makeRock() {
     // Where it meets the glass and the ways.
     best = stop(best, -3.97 - x, -1, 0, 0);
     best = y > -0.95 ? stop(best, -5.43 - z - Math.max(0, -0.75 - y), 0, 0, -1) : stop(best, -6.56 - z, 0, 0, -1);
-    if (y < -2.6) { best = stop(best, x + 1.49, 1, 0, 0); best = stop(best, z + 2.9, 0, 0, 1); }
+    if (y < -2.6) { best = stop(best, x + 1.53, 1, 0, 0); best = stop(best, z + 2.94, 0, 0, 1); }
     return best;
   };
   const slope = (x, y, z, e = 0.012) => {
@@ -400,9 +410,9 @@ export function run(rock, { threads = 44 } = {}) {
   for (let k = 0; k < threads; k += 1) {
     const u = threads > 1 ? k / (threads - 1) : 0.5;
     const lane = (u - 0.5) * 2 + r(-0.02, 0.02);
-    let p = [-2.62 + 0.785 * lane * BROAD, 3.15, -4.84 - 0.62 * lane * BROAD];
+    let p = [-2.62 + 0.785 * lane * BROAD, 2.74, -4.84 - 0.62 * lane * BROAD];
+    if (field(...p) < 0.01) continue;                   // the notch is not so wide
     while (field(...p) > 0.014 && p[1] > 2) p[1] -= 0.01;
-    if (p[1] > 2.86) continue;                          // on a boulder, not in the notch
     let v = [AWAY[0] * 0.5, 0, AWAY[1] * 0.5];
     let [when, fell, fresh, air, still] = [0, 0, 0.35, 0, 0];
     const line = [];
@@ -557,7 +567,8 @@ export const CLIFF = `
     // The wet: dark, and a skin of water over it that runs.
     float film = smoothstep(0.16, 0.62, wet + 0.16 * (0.5 - h)) * (1.0 - green * 0.85);
     body_ *= mix(1.0, 0.36, max(film, smoothstep(0.1, 0.7, damp) * 0.45));
-    lean = mix(lean, lean * 0.42, film);
+    lean = mix(lean, lean * 0.20, film);
+    M = normalize(mix(M, normalize(mat3(toRoom) * inverseTransformDirection(normal, viewMatrix)), film * 0.7));
     lean = mix(lean, pile_ * 1.6 * near, green * 0.8);
     M = normalize(M - W.x * vec3(0.0, lean.y, lean.x) - W.z * vec3(lean.x, lean.y, 0.0) - W.y * vec3(lean.x, 0.0, lean.y));
     if (film > 0.01) {
