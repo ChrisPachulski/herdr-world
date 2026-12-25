@@ -15,7 +15,7 @@
 import { THREE } from '../storyboard/rig.js';
 import { TAU, bakeSky, steadyStars, sunGlow, lightOf, gasMaterial, groundMaterial, rockMaterial, ringTexture, ringGeometry, ringMaterial, seeded } from './heavens.js';
 import { canvasTex } from '../storyboard/rig.js';
-import { paintWorld } from './systems.js';
+import { clock, paintWorld } from './systems.js';
 import { buildNeighbours } from './sky.js';
 
 const BAND = [0.42, 0.62, 0.66];                     // the galaxy's plane, by its normal: the band arcs over the dome and down past the mouth
@@ -201,7 +201,6 @@ export function buildSpace(scene, renderer, { sun, planetAt, from = new THREE.Ve
     }
     return false;
   }
-  const clock = () => Date.now() / 1000;
   place(clock());
   return {
     sunAt: frame.sunAt,                              // the sun's longitude among the stars, for the system chart

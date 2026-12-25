@@ -1406,7 +1406,7 @@ export function build(ctx) {
   way.move(0);
   const state = way.ready(room);
   let since = 0;
-  return { idle: (t) => way.move(t), holding: (open) => {
+  return { idle: (t, drive) => way.move(t, drive), holding: (open) => {
     if (!open) since = 0;
     else since ||= performance.now();
     return state.holding && !(open && performance.now() - since > 2500);   // an open door is not looked through at nothing for long
