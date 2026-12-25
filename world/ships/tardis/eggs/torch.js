@@ -18,8 +18,6 @@ const CARVED = [[0, 0.001], [0.0142, 0.001, 1], [0.0149, 0.0028], [0.0144, 0.005
 
 export default {
   id: 'torch',
-  area: 'library',
-  place: 'on the floor of the further aisle, by the shelves',
   line: 'A torch, for counting shadows by',
   build() {
     const g = new THREE.Group();

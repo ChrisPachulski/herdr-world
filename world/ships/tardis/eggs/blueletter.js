@@ -4,7 +4,7 @@
 // something still unfound is. Second: the card turns over to a map, and a trail walks across it to a
 // small cross. Third: the card goes home, the flap comes down, the crumbs hop back and the wax melts
 // whole. The number on the paper is another each time.
-import { THREE, mat, cut, roundRect, put, group, shade, halo, clockwork, sounds, canvasTex, cloud, gallifreyan, hash, mix, ease, out, bump, back, clamp, TAU } from './craft.js';
+import { THREE, mat, cut, roundRect, put, group, shade, halo, clockwork, sounds, canvasTex, cloud, gallifreyan, hash, mix, ease, out, bump, back, clamp, TAU, chance } from './craft.js';
 
 const [X, Y] = [0.075, 0.052];                      // half the envelope
 const [CW, CH] = [0.13, 0.084];                     // the card
@@ -97,8 +97,6 @@ function waxHalf(side) {
 
 export default {
   id: 'blueletter',
-  area: 'bedroom',
-  place: 'half under the pillow end of the coverlet',
   line: 'Dark blue, sealed, and addressed to you',
   build() {
     const g = new THREE.Group();
@@ -135,7 +133,7 @@ export default {
       for (const wide of [16, 10, 5]) { pen.strokeStyle = 'rgba(0,2,14,0.3)'; pen.lineWidth = wide; pen.beginPath(); edge.forEach(([x, y]) => pen.lineTo(px(-x), py(y))); pen.stroke(); pen.beginPath(); edge.forEach(([x, y]) => pen.lineTo(px(x), py(y))); pen.stroke(); }
       pen.restore();
       pen.fillStyle = '#DCE4F4'; pen.strokeStyle = '#DCE4F4'; pen.font = 'italic 44px ' + HAND; pen.textAlign = 'center';
-      pen.fillText('No. ' + (1 + Math.floor(Math.random() * 12)), 392, 314);
+      pen.fillText('No. ' + (1 + Math.floor(chance() * 12)), 392, 314);
       pen.lineWidth = 1.6; pen.beginPath(); pen.moveTo(336, 328); pen.bezierCurveTo(370, 320, 410, 336, 450, 324); pen.stroke();
       blue.needsUpdate = true;
     };

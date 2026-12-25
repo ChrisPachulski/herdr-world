@@ -30,7 +30,7 @@ const beams = (vertex, fragment, uniforms) => new THREE.ShaderMaterial({
 });
 
 export default {
-  id: 'gravityglobe', area: 'corridor', place: 'on the upper landing, at the head of the stair',
+  id: 'gravityglobe',
   line: 'A gravity globe. Up is more of a habit',
   build() {
     const g = new THREE.Group();

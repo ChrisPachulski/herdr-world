@@ -78,8 +78,6 @@ const poly = (points) => new THREE.Shape(points.map(([x, y]) => new THREE.Vector
 
 export default {
   id: 'squaregun',
-  area: 'under',
-  place: 'under the console, on the lid of the tool chest',
   line: 'Sonic blaster. Square holes, neatly',
   build() {
     const g = new THREE.Group();

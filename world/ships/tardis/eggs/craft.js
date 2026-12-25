@@ -9,6 +9,9 @@ import { LOW } from '../areas/glowing.js';
 
 export { THREE, canvasTex, basic, dataTex, reliefOf, sheet, turned, bead, block, bar, plump, join, crew, hash, gallifreyan, ring, disc, FACE, TAU, LOW };
 
+// The next of a run of numbers from 0 to 1 that seem to come by chance, the same run every time.
+let drawnSoFar = 0;
+export const chance = () => hash((drawnSoFar += 1) * 1.618);
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, t) => a + (b - a) * t;
 export const ease = (p) => p * p * (3 - 2 * p);
@@ -425,7 +428,7 @@ export const sounds = {
     if (hiss?.context !== context) {
       const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
       const data = buffer.getChannelData(0);
-      for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+      for (let i = 0; i < data.length; i += 1) data[i] = chance() * 2 - 1;
       hiss = { context, buffer };
     }
     const from = context.currentTime + at;
@@ -439,7 +442,7 @@ export const sounds = {
     n.buffer = hiss.buffer;
     n.loop = true;
     n.connect(band).connect(g);
-    n.start(from, Math.random());
+    n.start(from, chance());
     n.stop(from + len + 0.02);
     n.onended = () => g.disconnect();
   },

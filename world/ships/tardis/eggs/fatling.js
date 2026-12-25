@@ -36,8 +36,6 @@ const turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 export default {
   id: 'fatling',
-  area: 'wardrobe',
-  place: 'on a shoe shelf, between two pairs',
   line: 'A little fat, and very pleased about it',
   build() {
     const all = new THREE.Group();

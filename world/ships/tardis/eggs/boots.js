@@ -302,7 +302,7 @@ function mirrored(parent, list) {
 }
 
 export default {
-  id: 'boots', area: 'wardrobe', place: 'on the floor by the chaise', line: 'Size 44. Still warm',
+  id: 'boots', line: 'Size 44. Still warm',
   build() {
     const g = new THREE.Group();
     const all = group(g, [0, 0, 0], [0, 0.62, 0]);

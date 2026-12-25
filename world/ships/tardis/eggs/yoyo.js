@@ -142,8 +142,6 @@ function cord(parent, material, n = 44, sides = 6, thick = 0.0007) {
 
 export default {
   id: 'yoyo',
-  area: 'corridor',
-  place: 'at the foot of the iron stair',
   line: 'A yo-yo. Up is only a habit',
   build() {
     const g = new THREE.Group();

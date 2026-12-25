@@ -5,6 +5,7 @@
 //   place     { at: [x, height over the area's floor, z], turn, ... } as finds.js has it: it is let fall from
 //             there onto what is drawn below, so the height need only be over that and under what is above
 //   hold      how it is held up to the eye ({ size, at, face }), or left out for one worked where it lies
+//   grow      how many times its made size it is, for one seen only from far off
 //   stations  the places, each a room, words and place, of one that goes about the ship by itself
 import { AREAS, BEDROOM, BENCH, FAR, HALLS, HEARTH, LIBRARY, POOL, TABLE, UPPER, WARDROBE, ZERO } from '../../plan.js';
 
@@ -25,7 +26,7 @@ const hall = (id, k, u, side) => {
 };
 const GALLERY = AREAS.find((area) => area.id === 'wardrobe').anchors.gallery.at[1] - AREAS.find((area) => area.id === 'wardrobe').origin[1];
 // Off the side of the pool one comes in by, and how far the water stands over the pool's floor there.
-const WET = [POOL.water.at[0] - 1.5, POOL.water.at[1] + POOL.water.half[1] - 1.35];
+const WET = [POOL.water.at[0] - 1.5, POOL.water.at[1] + POOL.water.half[1] - 1.55];
 const BATHS = AREAS.find((area) => area.id === 'pool');
 const DEPTH = BATHS.anchors.water.at[1] - BATHS.shapes.find((shape) => shape.floor && shape.at === POOL.water.at).floor(...WET);
 // Held as on a tray: seen from a little above, near enough to fill the view.
@@ -42,9 +43,9 @@ export const PLACES = {
   pandorica: { name: 'The box', words: 'on the floor before the stacked crates', room: 'under', place: { at: polar(1.14, 5.8, 0.5), turn: 1.14 + Math.PI }, hold: tray(0.36, 0.09, 0.3) },
   cybermat: { name: 'A cybermat', words: 'half under the end of the workbench', room: 'under', place: { at: polar(2.13, 5.1, 0.4), turn: 2.13 + Math.PI } },
   rexegg: { name: 'A second chance', words: 'in the warm, between two of the roots', room: 'under', place: { at: polar(1.62, 2.02, 0.7), turn: 1.62 }, hold: tray(0.27, 0.075, 0.35) },
-  squaregun: { name: 'A sonic blaster', words: 'on top of the tool chest', room: 'under', place: { at: polar(2.87, 6.05, 1.5), turn: 2.87 + Math.PI }, hold: tray(0.3, 0.05, 0.5) },
+  squaregun: { name: 'A sonic blaster', words: 'on the lowest of the stacked crates', room: 'under', place: { at: polar(1.285, 6.4, 1.1), turn: 4.0 }, hold: tray(0.3, 0.05, 0.5) },
   tellybox: { name: 'A television', words: 'among the spares, on the middle shelf', room: 'under', place: { at: polar(3.35, 6.02, 1.14), turn: 3.35 + Math.PI }, hold: tray(0.32, 0.12, 0.12) },
-  detector: { name: 'The stuff detector', words: 'on the right of the workbench', room: 'under', place: { at: polar(2.45, 5.55, 1.4), turn: 2.45 + Math.PI }, hold: tray(0.32, 0.07, 0.4) },
+  detector: { name: 'The stuff detector', words: 'on top of the stacked crates', room: 'under', place: { at: polar(1.2, 6.47, 1.8), turn: 1.2 + Math.PI }, hold: tray(0.32, 0.07, 0.4) },
   // The corridors.
   telephone: { name: 'A telephone, not connected', words: 'on the floor by the wall, a third of the way along', room: 'hall', place: { at: [-WALLFOOT, 0.55, HALLS.hall[0][1] + (HALLS.hall[1][1] - HALLS.hall[0][1]) * 0.35], turn: Math.PI / 2 }, hold: tray(0.36, 0.08, 0.42) },
   strapjump: { name: 'A wrist strap', words: 'at the foot of the wall, half way along the straight', room: 'west', place: hall('west', 2, 0.45, 1), hold: tray(0.3, 0.05) },
@@ -80,7 +81,7 @@ export const PLACES = {
   moment: { name: 'The box with a conscience', words: 'the round room past the further aisle, left of the lectern', room: 'library', place: { at: round(-0.1, -0.72), turn: -Math.PI / 2 }, hold: tray(0.38, 0.13, 0.42), settles: 24 },
   keytotime: { name: 'The Key to Time', words: 'the round room past the further aisle, right of the lectern', room: 'library', place: { at: round(-0.1, 0.72), turn: -Math.PI / 2 }, hold: tray(0.3, 0.1, 0.35), settles: 24 },
   // The pool.
-  nessie: { name: 'Two humps', words: 'on the water, off the side one comes in by', room: 'pool', place: { at: [WET[0], 0.3, WET[1]], lift: DEPTH, upright: true, turn: 0.2 }, reach: [0.5, 0.3, 0.3], settles: 24 },
+  nessie: { name: 'Two humps', words: 'on the water, off the side one comes in by', room: 'pool', place: { at: [WET[0], 0.3, WET[1]], lift: DEPTH, upright: true, turn: 0.2 }, reach: [0.6, 0.35, 0.4], grow: 1.35, settles: 24 },
   poolradio: { name: 'A wireless', words: 'on the bench under the mosaic', room: 'pool', place: { at: pool(0.42, 0.95, -POOL.half[1] + 0.43), turn: -0.2 }, hold: tray(0.3, 0.085, 0.14), parts: { dial: 'Its dial. Six stations, none of them local', body: 'A wireless. It responds to a good thump' } },
   atomiser: { name: 'A scent spray', words: 'on the bench under the mosaic, at its left', room: 'pool', place: { at: pool(-0.5, 0.95, -POOL.half[1] + 0.45), turn: 0.35 }, hold: tray(0.23, 0.08, 0.2) },
   daffodil: { name: 'A plastic daffodil', words: 'on the tiles beside the palm at the right, by the way in', room: 'pool', place: { at: pool(9.02, 0.5, 8.72), turn: -2.4 }, hold: tray(0.36, 0.14, 0.16) },
@@ -89,12 +90,12 @@ export const PLACES = {
   blueletter: { name: 'A blue letter', words: 'on the bed, at the edge by the little table', room: 'zero', place: { at: bed(-1.72, 1.2, -1.02), turn: 1.2 }, hold: tray(0.27, 0.02, 0.8) },
   gallifreybox: { name: 'A musical box', words: 'on the trunk at the bed\'s foot, at its free end', room: 'zero', place: { at: [BEDROOM.trunk.at[0] + Math.sin(BEDROOM.trunk.turn) * -0.3, 1.0, BEDROOM.trunk.at[1] + Math.cos(BEDROOM.trunk.turn) * -0.3], turn: 0.4 }, hold: tray(0.17, 0.045, 0.45) },
   tinpot: { name: 'A tin tyrant', words: 'on the writing desk, at its right hand front corner', room: 'zero', place: { at: [BEDROOM.desk.at[0] + 0.78, 1.3, BEDROOM.desk.at[1] + 0.17], turn: 0.35 }, hold: tray(0.34, 0.05, 0.4) },
-  spoons: { name: 'Two spoons', words: 'by the tea on the little table at the wingback\'s side', room: 'zero', place: { at: bed(3.4 * Math.sin(1.93) - 0.12, 1.1, 3.4 * Math.cos(1.93) + 0.16), turn: 0.8 }, hold: tray(0.27, 0.07, 0.5) },
+  spoons: { name: 'Two spoons', words: 'on the letters, by the tea on the little table at the wingback\'s side', room: 'zero', place: { at: bed(3.4 * Math.sin(1.93) + 0.15, 0.95, 3.4 * Math.cos(1.93) + 0.09), turn: 0.45 }, hold: tray(0.27, 0.07, 0.5) },
   // One that goes about: a letter in each of seven rooms.
   blocks: {
     name: 'Seven letters', hold: tray(0.21, 0.05, 0.4), stations: [
       { room: 'console', words: 'on the platform, at the rail across from the seat', place: { at: polar(5.0, 3.12, 0.5), turn: 2.4 } },
-      { room: 'under', words: 'on the crates', place: { at: polar(1.27, 6.38, 1.1), turn: 4.2 } },
+      { room: 'under', words: 'on the floor, under the hammock', place: { at: polar(0.6, 5.3, 0.3), turn: 0.9 } },
       { room: 'west', words: 'at the foot of the wall, past its first bend', place: hall('west', 1, 0.5, -1) },
       { room: 'library', words: 'on the first gallery, by the rail', place: { at: books(-5.86, LIBRARY.deck - LEVEL_OF('library') + 0.5, 1.0), turn: -Math.PI / 2 } },
       { room: 'pool', words: 'on the edge of the pool', place: { at: [POOL.at[0] - 2.4, 0.5, POOL.water.at[1] + POOL.water.half[1] + 0.15], turn: 0.3 } },

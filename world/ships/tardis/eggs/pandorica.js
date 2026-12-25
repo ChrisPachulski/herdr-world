@@ -63,8 +63,6 @@ function half(r0, r1, side, thick) {
 
 export default {
   id: 'pandorica',
-  area: 'console',
-  place: 'under the console, on the floor by the stacked crates',
   line: 'Do not open. No, really',
   build() {
     const g = new THREE.Group();

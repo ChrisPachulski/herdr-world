@@ -109,8 +109,6 @@ function patterns() {
 
 export default {
   id: 'witchball',
-  area: 'library',
-  place: 'on the edge of a shelf in the upper gallery',
   line: 'A crystal globe. Something in it giggled',
   build() {
     const g = new THREE.Group();

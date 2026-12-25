@@ -167,8 +167,6 @@ function capGeometry() {
 
 export default {
   id: 'bauble',
-  area: 'corridor',
-  place: 'alone on the floor of the east corridor',
   line: 'Nobody hung this here. Nobody dropped it',
   build() {
     const g = new THREE.Group();
@@ -345,7 +343,7 @@ export default {
           // Nobody plays: the others go out, and it lies down again as if nothing had happened.
           if (S.idle > 16) { S.idle = 0; settle(); } else if (S.trio) wheel(TAU * 7 + S.idle * 0.5 * ease(clamp(S.idle / 1.5)), 0.105, 0);
         }
-        const warmth = (new Date().getMonth() === 11 ? 0.4 : 0.04) * (0.88 + 0.12 * Math.sin(t * 1.3));
+        const warmth = (ctx.month === 12 ? 0.4 : 0.04) * (0.88 + 0.12 * Math.sin(t * 1.3));
         // At rest the eye opens a crack now and then, and shuts at once: oftener when
         // someone is waiting for the owner.
         const beat = (t % (ctx.waiting ? 5 : 11)) / 0.9;        const peek = !S.awake && !play.busy && beat < 1 ? 0.2 * bump(beat) : 0;

@@ -60,8 +60,6 @@ function drawSticker(pen, w, h) {
 
 export default {
   id: 'daffodil',
-  area: 'pool',
-  place: 'on the tiles, by a palm\'s pot',
   line: 'A plastic daffodil. It saw you first',
   build() {
     const g = new THREE.Group();

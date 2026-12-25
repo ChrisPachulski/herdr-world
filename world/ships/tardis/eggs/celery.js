@@ -37,8 +37,6 @@ function leaflet(long, seed) {
 
 export default {
   id: 'celery',
-  area: 'wardrobe',
-  place: 'on the floor of the gallery, by the cream cricket coat',
   line: 'Celery. Worn, never explained',
   build() {
     const g = new THREE.Group();

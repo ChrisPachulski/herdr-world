@@ -79,8 +79,6 @@ function pressed(cols, rows, rule) {
 
 export default {
   id: 'nessie',
-  area: 'pool',
-  place: 'on the water near the far side of the pool',
   line: 'Two humps. Probably a toy. Probably',
   build() {
     const g = new THREE.Group();

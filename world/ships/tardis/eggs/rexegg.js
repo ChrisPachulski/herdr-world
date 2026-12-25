@@ -97,8 +97,6 @@ function scales(pen, w, h, height) {
 
 export default {
   id: 'rexegg',
-  area: 'under',
-  place: 'under the console, in the warm by the roots of the heart',
   line: 'A second chance. Keep warm',
   build() {
     const g = new THREE.Group();

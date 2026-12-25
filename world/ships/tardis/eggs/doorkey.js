@@ -119,8 +119,6 @@ function drawDoor(pen, w, h) {
 
 export default {
   id: 'doorkey',
-  area: 'console',
-  place: 'on the landing just inside the doors, by the frame',
   line: 'Spare key. She knows whose it is',
   build() {
     const g = new THREE.Group();

@@ -113,8 +113,6 @@ const HOOK = new THREE.CatmullRomCurve3([[0, 0.017], [0, 0.024], [0.004, 0.0305]
 
 export default {
   id: 'telephone',
-  area: 'corridor',
-  place: 'on the corridor floor by the wall, a step from the console room',
   line: 'Connected to nothing. Expecting a call',
   build() {
     const g = new THREE.Group();

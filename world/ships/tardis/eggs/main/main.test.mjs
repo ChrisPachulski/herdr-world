@@ -14,7 +14,7 @@ const number = (v, what) => assert.ok(Number.isFinite(v), what + ' is ' + v);
 const param = () => ({ value: 0, setValueAtTime(v, t) { number(v, 'a value'); number(t, 'a time'); }, linearRampToValueAtTime(v, t) { number(v, 'a value'); number(t, 'a time'); }, exponentialRampToValueAtTime(v, t) { assert.ok(v > 0, 'a ramp to ' + v); number(t, 'a time'); } });
 const node = () => {
   heard.nodes += 1;
-  return { frequency: param(), gain: param(), Q: param(), connect: (to) => to, disconnect() {}, start: (t = 0) => number(t, 'a start'), stop(t) { number(t, 'an end'); heard.longest = Math.max(heard.longest, t); }, getChannelData: () => new Float32Array(16) };
+  return { frequency: param(), gain: param(), Q: param(), pan: param(), playbackRate: param(), detune: param(), delayTime: param(), connect: (to) => to, disconnect() {}, start: (t = 0) => number(t, 'a start'), stop(t) { number(t, 'an end'); heard.longest = Math.max(heard.longest, t); }, getChannelData: () => new Float32Array(16) };
 };
 const context = { state: 'running', currentTime: 0, sampleRate: 8, createGain: node, createOscillator: node, createBiquadFilter: node, createBufferSource: node, createBuffer: node, createStereoPanner: node };
 globalThis.window = { herdrWorld: { sound: { level: () => 'on', tap: () => ({ context, master: node() }) } } };
@@ -116,7 +116,7 @@ test('six things give up their crystals to a sonic, and to nothing else, and the
   click(key);
   on(1);
   click(key);
-  on(1.5);
+  on(3.4);
   // Everything else stands still a while, and goes on after.
   const globe = all.by.get('moment');
   by(key);

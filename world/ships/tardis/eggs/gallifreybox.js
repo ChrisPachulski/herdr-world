@@ -12,8 +12,6 @@ const KEY = 659;
 
 export default {
   id: 'gallifreybox',
-  area: 'bedroom',
-  place: 'on the bookcase, where the lamp finds its lid',
   line: 'A musical box. It plays home',
   build() {
     const g = new THREE.Group();

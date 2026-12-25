@@ -2,7 +2,7 @@
 // like a detonator: the jam lights, a lamp comes on in each prick round it, quicker and quicker, and it stops one
 // before the last (every other time the last one comes, and it is only the oven timer). Then a bite is taken; then
 // the rest is eaten, and a fresh one comes up through the saucer in a curl of steam.
-import { THREE, mat, lathe, put, group, shade, halo, motes, reliefOf, clockwork, spring, sounds, canvasTex, hash, mix, ease, bump, clamp, back, disc, TAU } from './craft.js';
+import { THREE, mat, lathe, put, group, shade, halo, motes, reliefOf, clockwork, spring, sounds, canvasTex, hash, mix, ease, bump, clamp, back, disc, TAU, chance } from './craft.js';
 
 const R = 0.0305;                                   // the biscuit
 const SIDES = 96;
@@ -79,8 +79,6 @@ const dish = (r) => (r > 0.0585 ? 0.0006 : r < 0.027 ? 0.0024 : 0.0024 + 0.0093 
 
 export default {
   id: 'biscuit',
-  area: 'console',
-  place: 'on the rail foot at the head of the pit steps',
   line: 'Stand back. I know how to use this',
   build() {
     const g = new THREE.Group();
@@ -222,8 +220,8 @@ export default {
         from.set(x + (hash(next + n) - 0.5) * 0.012, 0.007, z + (hash(next * 3) - 0.5) * 0.012);
         cake.localToWorld(from);
         g.worldToLocal(from);
-        const a = Math.random() * TAU;
-        Object.assign(c, { x: from.x, y: from.y, z: from.z, vx: Math.sin(a) * push * Math.random(), vz: Math.cos(a) * push * Math.random(), vy: push * (0.6 + 1.4 * Math.random()), size: 0.0006 + 0.0012 * Math.random() ** 2, down: false });
+        const a = chance() * TAU;
+        Object.assign(c, { x: from.x, y: from.y, z: from.z, vx: Math.sin(a) * push * chance(), vz: Math.cos(a) * push * chance(), vy: push * (0.6 + 1.4 * chance()), size: 0.0006 + 0.0012 * chance() ** 2, down: false });
       }
     };
     // The steam of the tea it was meant for.

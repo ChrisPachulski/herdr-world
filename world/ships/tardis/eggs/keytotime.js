@@ -159,8 +159,6 @@ const feather = (light) => canvasTex(128, 256, (pen, w, h) => {
 
 export default {
   id: 'keytotime',
-  area: 'library',
-  place: 'on the floor of the round room at the end of the further aisle, by the lectern',
   line: 'Six of six, some assembly required',
   build() {
     const g = new THREE.Group();

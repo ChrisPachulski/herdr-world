@@ -31,8 +31,6 @@ function coil(a, b, r, turns, thick = 0.0007) {
 
 export default {
   id: 'detector',
-  area: 'under',
-  place: 'on the workbench under the floor, among the solder',
   line: 'It finds things. It also does eggs',
   build() {
     const g = new THREE.Group();
