@@ -1,4 +1,4 @@
-// The marker's stopwatch on the club room's long bench. One press starts it; another slows it, and with it
+// The marker's stopwatch on the club room's little table by the armchair. One press starts it; another slows it, and with it
 // everything near enough to hear it tick; a third runs it backwards to nought, taking the last half minute with it, which nobody
 // minds. In flight it cannot say what second this is, and gives several.
 import { THREE, TAU, hash, clamp, lerp, silver, steel, brass, group, words, rope, turned, join, screw, glass, heightTex, canvasTex, FACE, SERIF } from './bits.js';
@@ -10,7 +10,7 @@ export default {
   id: 'squash-watch',
   name: 'A stopwatch that means stop',
   room: 'squash',
-  place: { at: [-3.5, -4.1, 10.08], turn: -0.9 },
+  place: { at: [-1.93, -4.2, 8.6], turn: -0.9 },
   line: (f) => f.state.says ?? 'A stopwatch. Press to start. Press to stop. Do be careful which',
   hold: { face: [Math.PI / 2 - 0.2, 0, 0], size: 0.078, at: [0, 0.005, -0.006] },
   parts: { crown: (f) => ['Start', 'Slow', 'Back', 'Start'][f.state.mode], face: (f) => (f.state.mode === 2 ? 'Listen to it' : 'Sixty seconds, more or less') },

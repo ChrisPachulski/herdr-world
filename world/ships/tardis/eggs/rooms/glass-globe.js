@@ -1,4 +1,4 @@
-// A snow globe on the bench in the glass way: a street in London on Christmas Eve, two houses, a
+// A snow globe on the little glass shelf toward the glass way's end: a street in London on Christmas Eve, two houses, a
 // lamp, a tree in a tub. Shaken it snows. Shaken again it snows upwards. The third time the snow stops where it
 // is and the street lamp comes on. There are bells in it, some streets off. A sonic lights every window at once, and
 // somebody in there draws a curtain.
@@ -12,7 +12,7 @@ export default {
   id: 'glass-globe',
   name: 'A snow globe where it has not been decided',
   room: 'glass',
-  place: { at: [-1.8, 0.85, 9.5], turn: 0.9 },
+  place: { at: [-2.425, 1.0, 14.13], turn: 0.9, free: true, lies: true },
   line: (f) => f.state.says ?? 'A snow globe. London, on the twenty-fourth',
   hold: { face: [0.14, 0, 0], size: 0.128 },
   parts: { ball: (f) => ['Shake it', 'And again', 'Once more', 'Shake it'][f.state.n % 4], base: 'Made in London. Twice' },

@@ -1,4 +1,4 @@
-// Seven tuned glasses in a velvet tray, on the bench in the glass way, each with its own measure of coloured water. A wet
+// Seven tuned glasses in a velvet tray, on the glass bench in the glass way, each with its own measure of coloured water. A wet
 // finger round a rim makes it sing. It listens: when five or more have been played and one stops, the glasses
 // play it back by themselves, a little better, and then add something of their own. A sonic finds the note that
 // cracks one, and the crack thinks again.
@@ -16,7 +16,7 @@ export default {
   id: 'glass-harp',
   name: 'Seven glasses that listen',
   room: 'glass',
-  place: { at: [-1.83, 0.75, 9.95], turn: Math.PI / 2 },
+  place: { at: [-1.86, 0.466, 9.98], turn: Math.PI / 2, free: true, lies: true },
   line: (f) => f.state.says ?? 'Musical glasses. Wet your finger',
   hold: { face: [0.42, 0, 0], size: 0.215, at: [0, 0.045, 0] },
   parts: Object.fromEntries(NAMES.map((name, k) => [name, ['The low one', 'The second', 'The third', 'The middle one', 'The fifth', 'The sixth', 'The high one'][k]])),

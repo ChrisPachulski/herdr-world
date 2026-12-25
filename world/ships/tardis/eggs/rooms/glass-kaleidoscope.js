@@ -1,4 +1,4 @@
-// A brass kaleidoscope left on the ledge under the windows of the glass way, across from the bench. Taken up it is looked into; the end turns, and
+// A brass kaleidoscope left on the glass bench in the glass way. Taken up it is looked into; the end turns, and
 // each turn falls into another pattern: stars, leaves, roundels, a rose of clocks. In flight it stops pretending to
 // be bits of glass and shows where the ship is going. Turn it often enough and something at the far end
 // has its eye to the glass as well.
@@ -10,7 +10,7 @@ export default {
   id: 'glass-kaleidoscope',
   name: 'A kaleidoscope, looked into from both ends',
   room: 'glass',
-  place: { at: [2.445, 1.0, 9.6], turn: 0.5 },
+  place: { at: [-1.84, 0.466, 9.62], turn: 0.5, free: true, lies: true },
   line: (f) => f.state.says ?? 'A kaleidoscope. Put your eye to it',
   hold: { face: [0, 0, 0], size: 0.066, at: [0, 0.0215, 0.05] },
   parts: { collar: 'Turn it', eye: 'Turn it' },
