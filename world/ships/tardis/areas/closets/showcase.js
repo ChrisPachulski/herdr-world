@@ -307,9 +307,9 @@ export const CLEAR_BLEND = { transparent: true, depthWrite: false, blending: THR
 // A flat pane: nothing but the lamps' long streaks, which slide over it as one walks, and a pale edge.
 // Flat glass as it gives back whoever stands before it, and nothing else: laid just before a pane. "geometry" lies in its
 // own z = 0 and faces +z; strong is how much is seen looked at squarely, edge at a slant; reach how near one must be.
-export function reflects(parent, geometry, place, turnTo = [0, 0, 0], { strong = 0.1, edge = 0.5, reach = 3.5 } = {}) {
+export function reflects(parent, geometry, place, turnTo = [0, 0, 0], { strong = 0.2, edge = 0.5, reach = 3.5 } = {}) {
   const mesh = new THREE.Mesh(geometry);
-  const own = glimpse(mesh, { reach, px: 256 });
+  const own = glimpse(mesh, { reach, px: 256, every: LOW ? 3 : 2 });
   mesh.material = new THREE.ShaderMaterial({
     uniforms: { ...own.uniforms, weigh: { value: new THREE.Vector2(strong, edge) } }, ...CLEAR_BLEND,
     vertexShader: 'varying vec3 vShip; void main() { vShip = ( modelMatrix * vec4( position, 1.0 ) ).xyz; gl_Position = projectionMatrix * viewMatrix * vec4( vShip, 1.0 ); }',
