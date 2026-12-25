@@ -4,6 +4,7 @@
 // room seen up through it and the lamps that light it from below; cables everywhere; the
 // Doctor's workbench, his tool chest and shelves of spare parts; a hammock slung between two
 // struts; and a mechanic's creeper left by the roots.
+import { liveSpares } from './under-spares.js';
 import { THREE, std, basic, canvasTex, glow, sign, text, fitFont } from '../../../../storyboard/rig.js';
 import { TAU, FACE, disc, ring, gallifreyan, merge, rod, coral } from '../kit.js';
 import { PIT, DECK, WALL, HOLE, STAIR, UNDER, WELL, STRUTS, AREAS, PLAN, CLEAR, DANGLING, HUNG_LAMP, CRATES, CAGE, BUNDLES, toll } from '../plan.js';
@@ -2370,9 +2371,10 @@ function toolChest(room, mats, pile, look) {
   return { slide };
 }
 
-// Shelves of spare parts by the wall: crystals for the rotor, roundels, valves, coils, jars and boxes.
-function spares(room, mats, pile, look) {
+// Shelves of spare parts by the wall: handwheels, coils, jars and boxes, and what is live among them (under-spares.js).
+function spares(room, mats, pile, look, time) {
   const frame = spot(3.35, 6.1);
+  liveSpares(room, frame, time);
   pile.at(frame);
   // The rack: angle-iron posts, pressed steel shelves with turned lips.
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
@@ -2384,48 +2386,15 @@ function spares(room, mats, pile, look) {
     pile.put(look.shelf, bevelled(1.8, 0.012, 0.42, 0.003), [0, y + 0.01, 0]);
     for (const z of [-0.212, 0.212]) pile.put(look.shelf, bevelled(1.8, 0.04, 0.008, 0.002), [0, y - 0.004, z]);
   }
-  // Crystals for the rotor, racked on felt.
-  pile.put(look.wood, bevelled(0.5, 0.03, 0.36, 0.006), [-0.56, 1.281, 0]);
-  for (const x of [-0.72, -0.4]) pile.put(look.wood, bevelled(0.03, 0.06, 0.34, 0.006), [x, 1.32, 0]);
-  for (const [z, y, long] of [[-0.12, 1.38, 0.44], [0, 1.38, 0.5], [0.12, 1.38, 0.42], [-0.06, 1.465, 0.46], [0.06, 1.465, 0.4]]) {
-    const shard = new THREE.CylinderGeometry(0.04, 0.045, long, 6).rotateZ(Math.PI / 2).toNonIndexed();
-    const point = new THREE.CylinderGeometry(0.0, 0.045, 0.07, 6).rotateZ(Math.PI / 2).translate(-long / 2 - 0.035, 0, 0).toNonIndexed();
-    for (const piece of [shard, point]) {
-      piece.computeVertexNormals();
-      pile.put(look.stored, piece, [-0.55, y, z]);
-    }
-  }
-  // Spare roundels leant one on another: a finned rim round a milky glass.
-  for (let k = 0; k < 3; k += 1) {
-    const lean = -0.16 - k * 0.05;
-    const at = [0.12 + k * 0.13, 0.9, -0.12 + k * 0.05];
-    pile.put(look.rim, new THREE.TorusGeometry(0.15, 0.022, 8, 28), at, [lean, 0.12, 0]);
-    const lens = new THREE.SphereGeometry(0.3, 22, 5, 0, TAU, 0, 0.52).rotateX(Math.PI / 2).translate(0, 0, -0.252);
-    pile.put(look.spareLens, lens, at, [lean, 0.12, 0]);
-  }
   for (let k = 0; k < 3; k += 1) {
     const at = [-0.6 + k * 0.24, 0.29, 0.06];
     pile.put(look.red, new THREE.TorusGeometry(0.09, 0.013, 8, 24), at, [1.2, 0, 0.3 * k]);
     for (const turn of [0, 1.05, 2.1]) pile.put(look.red, new THREE.BoxGeometry(0.17, 0.012, 0.008), at, [1.2, 0, turn + 0.3 * k]);
   }
   for (let k = 0; k < 6; k += 1) pile.put(mats.copper, new THREE.TorusGeometry(0.12 - 0.004 * (k % 2), 0.017, 8, 30).rotateX(Math.PI / 2), [0.5, 0.185 + k * 0.032, 0]);
-  // Boxes: two of wood, one steel case, one of card tied with string.
   pile.at(null);
-  crateOf(pile, mats, look, within(frame, [0.6, 1.268, 0], [0, 0.08, 0]), 0.36, 11);
   crateOf(pile, mats, look, within(frame, [-0.62, 0.718, 0], [0, -0.06, 0]), 0.36, 14);
   pile.at(frame);
-  pile.put(look.slate, bevelled(0.52, 0.2, 0.34, 0.018), [-0.2, 1.92, 0]);
-  pile.put(look.slate, bevelled(0.535, 0.05, 0.355, 0.012), [-0.2, 2.04, 0]);
-  for (const x of [-0.34, -0.06]) pile.put(mats.brass, bevelled(0.035, 0.05, 0.014, 0.004), [x, 2.0, 0.178]);
-  pile.put(mats.brass, new THREE.TorusGeometry(0.045, 0.007, 7, 14, Math.PI).rotateX(Math.PI / 2), [-0.2, 1.93, 0.176]);
-  pile.put(look.card, new THREE.BoxGeometry(0.36, 0.22, 0.32), [0.42, 1.93, 0], [0, -0.1, 0]);
-  pile.put(look.paper, new THREE.PlaneGeometry(0.16, 0.09), [0.4, 1.94, 0.1625], [0, -0.1, 0]);
-  pile.put(look.rope, new THREE.BoxGeometry(0.368, 0.006, 0.328), [0.42, 1.99, 0], [0, -0.1, 0]);
-  for (let k = 0; k < 3; k += 1) {                  // valves: glass over a brass foot
-    const x = 0.08 + k * 0.1;
-    pile.put(mats.brass, new THREE.CylinderGeometry(0.03, 0.034, 0.05, 16), [x, 1.29, 0.08 - 0.06 * k]);
-    pile.put(look.smokeGlass, turned([[0.026, 0], [0.03, 0.03], [0.03, 0.1], [0.018, 0.14], [0.006, 0.155], [0, 0.158]], 16), [x, 1.315, 0.08 - 0.06 * k]);
-  }
   for (let k = 0; k < 6; k += 1) jar(pile, mats, look, [-0.75 + k * 0.15, 2.297, 0.05 - 0.08 * (k % 2)], 0.13 + 0.05 * jit(k, 45), 0.05 + 0.01 * jit(k, 46), [look.amberGlass, look.smokeGlass, look.greenGlass][k % 3]);
   pile.put(look.slate, bevelled(0.4, 0.16, 0.3, 0.012), [0.5, 2.376, 0], [0, 0.15, 0]);
   pile.at(null);
@@ -3072,7 +3041,8 @@ export function build({ zones, mats: shared }) {
   shell(room, mats, pile, look);
   const bench = workbench(room, mats, pile, look);
   const chest = toolChest(room, mats, pile, look);
-  spares(room, mats, pile, look);
+  const now = { value: 0 };
+  spares(room, mats, pile, look, now);
   const bed = hammock(room, mats, pile, look);
   const board = creeper(room, mats, look);
   pile.done();
@@ -3081,7 +3051,7 @@ export function build({ zones, mats: shared }) {
   room.add(heartLight);
   const work = hangingLamp(room, mats, look);
   const motes = dust(room);
-  return { ready: firstDrawn(room), over, core, wires, bench, chest, bed, board, heartLight, work, motes, red: new THREE.Color('#FF2A1A') };
+  return { ready: firstDrawn(room), now, over, core, wires, bench, chest, bed, board, heartLight, work, motes, red: new THREE.Color('#FF2A1A') };
 }
 
 ///////////////
@@ -3128,6 +3098,7 @@ const DUSK = new THREE.Color('#A0743E');              // what is left of the con
 // the working ones crackling; and the hanging lamp burns red while the cloister bell rings.
 export function idle(t, parts, drive = {}) {
   if (!parts?.core) return;
+  parts.now.value = t;
   parts.ready();
   const stir = Math.max(drive.flight ?? 0, Math.max(0, 1 - (drive.kick ?? Infinity) / 1.5) * 0.6);
   const shake = drive.shake ?? 0;
