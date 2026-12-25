@@ -9,8 +9,8 @@ export default touched({
   id: 'gallery-angel',
   name: 'A statue',
   room: 'art',
-  at: [1.5, 0.98, 10.4],
-  reach: [0.9, 2.1, 0.9],
+  at: [1.5, 1.4, 10.4],                               // from her knees up: a smaller one stands at her feet (rooms/art-angel.js)
+  reach: [0.9, 1.7, 0.9],
   on: 'weeping-angel',
   line: (f) => (f.state.lamps ? 'The sonic says stone. The lamps say otherwise' : f.state.felt ? FELT[(f.state.felt - 1) % FELT.length] : 'A statue. Do not blink'),
   sound: {
