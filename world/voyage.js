@@ -1671,7 +1671,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       // Built on the way, so arriving never waits for it.
       if (!cosmos && dest && ship && mode !== 'base') {
         const { kind } = systemOf(dest.seed, dest.custom).planet;
-        if (MADE_OF[kind]) warmLiving(renderer, kind);
+        warmLiving(renderer, MADE_OF[kind] ? kind : 'rocky');      // a gas world's moons are solid
         warmTraffic();
       }
       cosmos?.prerender(renderer);                   // the system's sky, baked the first time it is drawn
