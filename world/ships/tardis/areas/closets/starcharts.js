@@ -11,6 +11,7 @@ import { shelves, stock } from '../../books.js';
 import { INK, PALE, carded, chest, drawer, fine, flat, held, ladder, moulded, rim, ringed, starry, touch, track, written, ATLAS } from './starcharts-parts.js';
 import { LAMPS as WALLED, WALL, chartWall, edged, finished } from './starcharts-wall.js';
 import { CASE, glazedCase } from './starcharts-case.js';
+import { shineOn } from '../../self.js';
 
 const X0 = -2, X1 = 10, F = -FRONT, B = -10;           // the walls: left, right, the door's and the far one
 const SPRING = 5.36, CROWN = 7;                        // where the vault leaves the walls, and its top
@@ -156,6 +157,8 @@ export function build(ctx, only = Object.keys(PARTS)) {
   const eyes = [1.2, 4.7].flatMap((y) => [[-1.6, y, -0.6], [9.4, y, -0.6], [-1.6, y, -9.75], [9.4, y, -9.75], [-1.2, y, 3], [1.2, y, 3]]);
   for (const mesh of at.pile.done(eyes)) if (mesh.material === at.own.rolls) wound(room, mesh);
   at.soft.done();
+  // Whoever walks here is in the wax, where it is not walked off.
+  shineOn(room, at.own.parquet, { level: FLOOR_UP, run: [ctx.c.in[0] - ctx.c.in[1], ctx.c.in[0] + ctx.c.in[1]], strong: 0.62, edge: 0.75, soft: 0.022, broken: 0.45, grain: 0.08, by: 'waxed', reach: 3, light: { sky: '#54607A', side: '#5C4028', ground: '#4A3220', strong: 1.3 } });
   return { idle(t, how) { for (const each of at.idles) each(t, how); } };
 }
 
@@ -239,6 +242,7 @@ const fore = (pile) => pile.on([0, 0, F], [0, Math.PI, 0]);
 function shell({ ctx, pile, light, f, own }) {
   const w = ctx.c.w, t = ctx.c.t, long = F - B, mid = (F + B) / 2;
   const parquet = std('#FFFFFF', { rough: 0.27, flat: false, emissive: '#060301' });
+  own.parquet = parquet;
   parquet.map = own.metres(canvasTex(504, 504, herringbone), 0.76);
   parquet.bumpMap = parquet.map;
   parquet.bumpScale = 0.5;
