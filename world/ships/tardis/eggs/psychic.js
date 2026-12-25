@@ -130,7 +130,7 @@ function make(f) {
     pen.quadraticCurveTo(w * 0.42, h * 0.5, w * 0.3, 0);
     pen.stroke();
   });
-  const leather = f.finish({ ink: '#2B211E', rough: 0.42, worn: 0.75, dirt: '#5A4030', height: grain, deep: 0.0004, side: THREE.DoubleSide });
+  const leather = f.finish({ ink: '#33241E', rough: 0.36, coat: 0.45, worn: 0.7, dirt: '#6A4830', height: grain, deep: 0.0005, side: THREE.DoubleSide });
   const lining = f.finish({ ink: '#3A2C28', rough: 0.62, worn: 0.5, dirt: '#6A4A38', height: grain, deep: 0.0002 });
   const o = f.own;
   Object.assign(o, { open: 0.05, now: null, asked: 0, at: 0, shorts: false });
@@ -182,7 +182,7 @@ export default {
   id: 'psychic',
   name: 'Psychic paper',
   room: 'console',
-  place: { at: [-0.299, 1.4, 0.461], turn: -0.75 },
+  place: { at: [-0.661, 1.3, 0.661], turn: -0.5 },
   line: (f) => {
     const o = f.own;
     if (!f.held) return 'Psychic paper. It says what you need';

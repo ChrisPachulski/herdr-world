@@ -85,7 +85,7 @@ export default {
       pen.arc(w * 0.62, h * 0.7, 120, 0.4, 5.6);
       pen.stroke();
     });
-    const leather = f.finish({ map: blue, rough: 0.46, worn: 0.8, dirt: '#0A1630', height: cut, deep: 0.0011, side: THREE.DoubleSide });
+    const leather = f.finish({ map: blue, rough: 0.42, coat: 0.4, worn: 0.7, dirt: '#0A1630', height: cut, deep: 0.0019, side: THREE.DoubleSide });
     o.fade = 1;
     o.b = book(f, { w: W, h: H, thick: THICK, face: leather, pages: ENTRIES.length * 2, size: [560, 800], ink: '#EFE6D0', page: (i, pen, w, h) => {
       const entry = ENTRIES[Math.floor(i / 2)];
@@ -105,7 +105,7 @@ export default {
     f.part('right', o.b.right);
     f.part('left', o.b.left);
     // Brass at its corners, and a ribbon that has marked the same page for years.
-    const brass = f.finish({ ink: '#C8A050', rough: 0.3, metal: 1, worn: 0.8 });
+    const brass = f.finish({ ink: '#E2BC6A', rough: 0.2, metal: 1, worn: 0.4, dirt: '#4A2E10' });
     const corner = (x, z, turn) => {
       const s = new THREE.Shape();
       s.moveTo(0, 0).lineTo(16, 0).quadraticCurveTo(7, 7, 0, 16).closePath();

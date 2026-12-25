@@ -817,7 +817,7 @@ export function run(all, t, drive, sonic = null) {
     f.body.visible = true;
     // A step away puts it back.
     if (f.held && f.took && feet && Math.hypot(feet.x - f.took.x, feet.z - f.took.z) > STEP) putBack(f);
-  if (f.held && !seen) putBack(f);
+    if (f.held && !seen) putBack(f);
     carry(f, view);
     shine(f, view);
     if (!guard(f, () => stir(f, f.dt))) continue;
@@ -836,7 +836,8 @@ export function run(all, t, drive, sonic = null) {
     next.settledReady = all.ready;
     settle(next);
   }
-  const k = Math.max(0, ...[...all.by.values()].map((f) => (f.awake ? f.k : 0)));
+  let k = 0;
+  for (const f of all.by.values()) if (f.awake && f.k > k) k = f.k;
   all.veil.visible = k > 0.01;
   all.veil.material.uniforms.uDark.value = k * 0.82;
   if (drive.hand?.find && !drive.hand.find.held) drive.hand = null;
