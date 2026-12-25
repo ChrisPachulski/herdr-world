@@ -2,7 +2,7 @@
 // everything near enough to hear it tick; a third runs it backwards to nought, taking the last half minute with it, which nobody
 // minds. In flight it cannot say what second this is, and gives several.
 import { THREE, TAU, hash, clamp, lerp, silver, steel, brass, group, words, rope, turned, join, screw, glass, heightTex, canvasTex, FACE, SERIF } from './bits.js';
-import { script } from '../kit.js';
+import { script, burn } from '../kit.js';
 
 const R = 0.0265;
 
@@ -10,7 +10,8 @@ export default {
   id: 'squash-watch',
   name: 'A stopwatch that means stop',
   room: 'squash',
-  place: { at: [-1.93, -4.2, 8.6], turn: -0.9 },
+  place: { at: [-1.96, -4.2, 8.48], turn: -0.9 },
+  light: { level: 1.25 },
   line: (f) => f.state.says ?? 'A stopwatch. Press to start. Press to stop. Do be careful which',
   hold: { face: [Math.PI / 2 - 0.2, 0, 0], size: 0.078, at: [0, 0.005, -0.006] },
   parts: { crown: (f) => ['Start', 'Slow', 'Back', 'Start'][f.state.mode], face: (f) => (f.state.mode === 2 ? 'Listen to it' : 'Sixty seconds, more or less') },
@@ -59,7 +60,11 @@ export default {
     // The air gone thick round it while it is slow: motes hung where they are.
     const hung = f.motes({ count: 110, color: '#A8C8FF', size: 0.0016, spread: 0.05 });
     f.body.add(hung);
-    f.own = { crown, small, sweeps, hung, secs: 0, rate: 0, beat: 0 };
+    // Its dial is the kind that shines in the dark, seen until it is picked up.
+    const night = f.halo('#9CF0C0', 0.085);
+    night.position.set(0, 0.012, 0);
+    f.body.add(night);
+    f.own = { night, dial, crown, small, sweeps, hung, secs: 0, rate: 0, beat: 0 };
     f.state.mode = 0;
   },
   work(f, part) {
@@ -84,6 +89,8 @@ export default {
     const beat = Math.floor(o.secs * 5);
     if (beat !== o.beat && state.mode && !state.busy && f.held) { const slow = o.rate < 0.5; if (slow || beat % 5 === 0) f.say('tick', beat, slow); }
     o.beat = beat;
+    burn(o.dial.material, '#8CE8B4', 0.3 * (1 - f.k));
+    o.night.set(0.3 * (1 - f.k));
     const shown = state.busy ? o.secs : beat / 5;
     const fly = clamp((f.drive.flight ?? 0) * 1.5);
     o.sweeps.forEach((g, k) => { g.visible = !k || fly > 0.1; g.rotation.y = -(shown / 60) * TAU - fly * k * (1.7 + Math.sin(f.t * (1 + k) * 1.3) * 1.1); });

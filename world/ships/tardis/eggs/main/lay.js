@@ -147,6 +147,19 @@ function told(f, own) {
   return ctx;
 }
 
+// One that lies on a room's water goes up and down with it, and its rings are the water's own
+// (drive.water, world/ships/contract.md): ctx.ring(x, z, size, how strong), in the thing's own coordinates.
+function float(f, own) {
+  const { water } = f.drive;
+  own.level ??= f.root.position.y;
+  const { x, z } = f.root.position;
+  f.root.position.y = own.level + (water?.lap?.(x, z) ?? 0);
+  own.ctx.ring = water?.dropped ? (u, v, size, k) => {
+    own.group.localToWorld(to.set(u, 0, v));
+    water.dropped(to.x, to.z, { r: size * own.grow * 0.5, h: -0.05 * k, spray: 0 });
+  } : null;
+}
+
 ///////////////
 // As finds.js takes them
 ///////////////
@@ -198,7 +211,18 @@ export function lay(spec) {
         station: at.stations ? () => o.station : undefined,
       };
       f.own.lay = o;
+      // The nearest place to (x, z), in the thing's own coordinates, within the water it may swim about in.
+      const { keep: water } = at.place ?? {};
+      if (water) o.ctx.keep = (x, z) => {
+        o.group.localToWorld(to.set(x, 0, z));
+        to.x = Math.min(water[1][0], Math.max(water[0][0], to.x));
+        to.z = Math.min(water[1][1], Math.max(water[0][1], to.z));
+        o.group.worldToLocal(to);
+        return [to.x, to.z];
+      };
       f.body.add(made.group);
+      // What it throws up and leaves on the water is drawn over the water, which is itself drawn late.
+      if (at.place?.afloat) made.group.traverse((child) => { if (child.material?.transparent) child.renderOrder = 3; });
       for (const [name, object] of Object.entries(made.parts ?? {})) f.part(name, object);
       ready(f, o, true);
       // Its shade stays where it lies when it is taken up.
@@ -220,6 +244,7 @@ export function lay(spec) {
     every(f, dt) {
       const o = own(f);
       told(f, o);
+      if (at.place?.afloat) float(f, o);
       if (o.moving && f.k <= 0) { arrive(f, o); return; }
       if (o.free || f.t >= clock.still + STILL || f.t < clock.still) o.made.frame?.(o.ctx.t, dt, o.ctx);
       if (f.k > 0) ready(f, o, false);

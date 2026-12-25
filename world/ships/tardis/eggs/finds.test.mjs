@@ -17,6 +17,7 @@ const { THREE } = await import('../../../../storyboard/rig.js');
 const spec = (await import('../../tardis.js')).default;
 const { PLAN, CLOSETS, AREAS, LEVEL, inRoom } = await import('../plan.js');
 const { standAt } = await import('../../../floorplan.js');
+const { cellsAt } = await import('../../../swim.js');
 const { LIST } = await import('./list.js');
 const { gather, run, click, putBack, strike } = await import('./finds.js');
 const { hand } = await import('./kit.js');
@@ -98,8 +99,10 @@ for (const find of finds) test(find.id + ' lies where it can be reached, does wh
   let seen = null;
   for (let ring = 0.4; ring < 2.9 && !seen; ring += 0.2) for (let a = 0; a < 40 && !seen; a += 1) {
     const [x, z] = [at.x + Math.sin((a / 40) * Math.PI * 2) * ring, at.z + Math.cos((a / 40) * Math.PI * 2) * ring];
-    for (const y of [at.y - 0.2, at.y - 0.9, at.y - 1.6, at.y - 2.3]) {
-      const stood = standAt(PLAN, x, z, y, true);
+    // What floats where it is too deep to stand is reached by swimming up to it.
+    const water = find.room === 'pool' ? AREAS.find((area) => area.id === 'pool').water : null;
+    const swum = water && cellsAt(water, x, z).some(({ cell }) => cell.open) ? [{ y: water.surface + 0.12 - 1.7 }] : [];
+    for (const stood of [...[at.y - 0.2, at.y - 0.9, at.y - 1.6, at.y - 2.3].map((y) => standAt(PLAN, x, z, y, true)), ...swum]) {
       if (!stood) continue;
       const eye = new THREE.Vector3(x, stood.y + 1.7, z);
       const far = eye.distanceTo(at);
