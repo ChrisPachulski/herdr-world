@@ -45,6 +45,7 @@ import { ADVISER, createAdvice } from './advice.mjs';
 export { parseDialog } from './live.mjs';
 import { CATALOG } from '../world/ships/catalog.js';
 import { LEVELS, DEFAULT } from '../world/graphics.js';
+import { MANY } from '../world/galaxy.js';
 import { tidyName, defaultTab, defaultSpace, mayName, due, screenText, sessionPrompt, spacePrompt, findClaude, asker, RECHECK } from './names.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -196,6 +197,11 @@ const seenFile = path.join(keepDir, 'seen.json');
 // The graphics level chosen on the page for this machine: { level }. Read each time the page
 // is served, so the page makes its renderer at the kept level.
 const graphicsFile = path.join(keepDir, 'graphics.json');
+// The worlds off the galaxy map kept as spaces' own planets: `<machine>/<system>`, a space's seed
+// (see pair), to the world's number. By the seed, so a world stays with its space through a rename,
+// another ship, or the space being made again.
+const worldFile = path.join(keepDir, 'worlds.json');
+let homes = readWorlds(worldFile);
 for (const [id, at] of Object.entries(readJsonOr(seenFile, {}))) {
   const machine = fleet.find((item) => item.id === id);
   if (machine && Number.isFinite(at)) machine.lastSeen = at;
@@ -868,7 +874,7 @@ const PASTES = ['.cache', 'herdr-world', 'pastes'];
 // the files 0600. Other bridges read berths.json over ssh as the same account, which still works.
 export const PRIVATE_DIR = 0o700;
 export const PRIVATE_FILE = 0o600;
-export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json', 'graphics.json', 'reached.json'];
+export const KEPT = ['berths.json', 'launchers.json', 'names.json', 'seen.json', 'planets.json', 'graphics.json', 'reached.json', 'worlds.json'];
 
 // At start-up, shut what an older bridge left open: the keep folder, its claims and the pasted
 // images, folders and the bridge's own files in them. Anything else found there is left alone.
@@ -1727,6 +1733,7 @@ function picture() {
       // A machine that is not answering keeps its spaces in its bay, dark, with no sessions.
       workspaces: (machine.online ? machine.workspaces : darkSpaces(machine.workspaces, berths[machine.id]).map((workspace) => ({ ...workspace, custom: workspace.custom ?? config.systems?.[`${machine.id}/${workspace.system}`] ?? null }))).map(({ folder, ...workspace }) => ({
         ...workspace,
+        home: homes[`${machine.id}/${workspace.system}`] ?? null,
         agents: workspace.agents.map((agent) => ({ ...agent, meter: meters.get(agent.key)?.meter ?? agent.meter, dialog: dialogs.get(agent) })),
       })),
     })),
@@ -1794,6 +1801,49 @@ export function saveGraphics(file, body) {
     return { status: 500, payload: { error: `The level could not be kept: ${reason(error)}` } };
   }
   return { status: 200, payload: { level } };
+}
+
+// The worlds kept as spaces' own planets, less anything that is not a world on the map.
+export function readWorlds(file) {
+  const kept = existsSync(file) ? readJsonOr(file, null) : null;
+  return Object.fromEntries(Object.entries(kept && typeof kept === 'object' ? kept : {}).filter(([, world]) => onMap(world)));
+}
+function onMap(world) {
+  return Number.isInteger(world) && world >= 0 && world < MANY;
+}
+
+// Keep world `world` as the planet of the space whose seed is `space`, or with null give the space its
+// first planet back. A world is one space's at a time. Answers with the status and body to send, and
+// `homes`, what is kept now.
+export function saveWorld(file, space, world) {
+  const kept = readWorlds(file);
+  if (world !== null && !onMap(world)) return { status: 400, payload: { error: 'That world is not on the map.' }, homes: kept };
+  if (world !== null && Object.entries(kept).some(([id, other]) => other === world && id !== space)) return { status: 409, payload: { error: 'Another space keeps that world. Pick another.' }, homes: kept };
+  const { [space]: was, ...next } = kept;
+  if (world !== null) next[space] = world;
+  try {
+    mkdirSync(path.dirname(file), { recursive: true, mode: PRIVATE_DIR });
+    keepFile(file, `${JSON.stringify(next, null, 2)}\n`);
+  } catch (error) {
+    return { status: 500, payload: { error: `The world could not be kept: ${reason(error)}` }, homes: kept };
+  }
+  return { status: 200, payload: { world }, homes: next };
+}
+
+function keepWorld(res, body) {
+  const machine = fleet.find((entry) => entry.id === body?.machine);
+  const space = machine?.workspaces.find((workspace) => workspace.id === body.workspace);
+  if (!space?.system) {
+    send(res, 404, { error: 'That space is no longer there.' });
+    return;
+  }
+  const { status, payload, homes: now } = saveWorld(worldFile, `${machine.id}/${space.system}`, body.world);
+  homes = now;
+  if (status === 200) {
+    console.log(`${machine.id}/${space.id} ${body.world === null ? 'has its first planet back' : `keeps world ${body.world}`}`);
+    publish();
+  }
+  send(res, status, payload);
 }
 
 // The page as served: the token that lets it read and drive sessions, and the graphics level
@@ -1888,6 +1938,10 @@ async function api(req, res, url) {
   if (url.pathname === '/api/rules') {
     const { status, payload } = await advice.rules(body);
     send(res, status, payload);
+    return;
+  }
+  if (url.pathname === '/api/world') {
+    keepWorld(res, body);
     return;
   }
   if (url.pathname === '/api/ship') {

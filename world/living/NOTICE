@@ -1,0 +1,31 @@
+galaxy.webp is drawn by the hangar itself from the pictures below: one small globe for each world on
+the galaxy map (world/galaxy.js).
+
+The pictures in this folder are cut, turned and recoloured from public data for the worlds in orbit
+(world/living.js).
+
+Earth (coral, isles, gulf, fjord, spine, arc, weather): NASA Global Imagery Browse Services (GIBS),
+part of NASA's Earth Science Data and Information System (ESDIS): Blue Marble Next Generation; VIIRS
+SNPP Corrected Reflectance, 14 August 2024; VIIRS Black Marble 2016. Heights from Terrain Tiles on
+AWS Open Data (Mapzen/Tilezen), from SRTM, GMTED2010 and ETOPO1 (U.S. Geological Survey and NOAA)
+and other national sources listed at https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+Mars (canyon, shield, outflow, basin, scarp): Viking MDIM 2.1 colour mosaic, NASA/JPL/USGS, from
+NASA's Solar System Treks; heights MGS MOLA, NASA/JPL/GSFC/USGS.
+
+The Moon (seas, highland, bullseye): LRO LROC WAC colour and LOLA heights, NASA's Scientific
+Visualization Studio, CGI Moon Kit (NASA/GSFC/Arizona State University).
+
+Mercury (rays, pocked, plains): MESSENGER MDIS mosaic and stereo heights, NASA/Johns Hopkins APL/
+Carnegie Institution of Washington/USGS.
+
+Jupiter (redspot, wake, plumes, pearls, folded, churn, barges, tongues): Cassini ISS global map
+PIA07782, NASA/JPL/Space Science Institute; and Hubble OPAL maps of 2017 and 2021. This work used
+data acquired from the NASA/ESA HST Space Telescope, associated with OPAL program (PI: Simon,
+GO13937), and archived by the Space Telescope Science Institute, which is operated by the
+Association of Universities for Research in Astronomy, Inc., under NASA contract NAS 5-26555. All
+maps are available at http://dx.doi.org/10.17909/T9G593. The planet's own belts are taken out, and
+eddies finer than a tenth of a degree are drawn in along the flow the maps show.
+
+Europa (lines, chaos) and Ganymede (furrows, grooves): Voyager and Galileo SSI mosaics,
+NASA/JPL/USGS. Enceladus (stripes, folds): Cassini ISS mosaic, NASA/JPL/Space Science Institute/USGS.
