@@ -70,7 +70,7 @@ function limestone() {
   const map = tiled(canvasTex(256, 256, (pen, w, h) => draw(pen, w, h, false)));
   const relief = reliefOf(256, 256, (pen, w, h) => draw(pen, w, h, true), 1.6);
   if (relief) tiled(relief);
-  const stone = mat('#8E8B80', { rough: 0.93, map, relief, deep: 0.55, tinted: true, shine: 0.95 });
+  const stone = mat('#BBB8AB', { rough: 0.9, map, relief, deep: 0.55, tinted: true, shine: 1.7 });
   if (LOW) stone.emissive.multiplyScalar(0.35);
   return stone;
 }
