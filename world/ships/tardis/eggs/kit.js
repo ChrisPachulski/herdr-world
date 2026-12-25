@@ -29,6 +29,7 @@ export const lookOf = () => ({
   uAir: { value: new THREE.Color(0.5, 0.42, 0.34) },  // what comes from all round
   uHand: { value: 0 },                              // 0 lying in its room, 1 held before the eye
   uFront: { value: 0 },                             // 1 drawn before everything in the room
+  uWide: { value: 0.1 },                            // how large it is, metres
   uSweep: { value: -9 },                            // a glint passing over it, from -1.5 to 1.5
   uTime: { value: 0 },
 });
@@ -73,6 +74,7 @@ uniform vec3 uKey;
 uniform vec3 uAir;
 uniform float uHand;
 uniform float uSweep;
+uniform float uWide;
 uniform float uTime;
 uniform vec3 uInk;
 uniform float uRough;
@@ -201,6 +203,8 @@ void main() {
   pool = max(pool, 0.45);
   vec3 color = ink * (1.0 - metal) * (1.0 - f) * falls * shade * pool;
   vec3 seen = around(R, rough) * f * shade * mix(1.0, pool, 0.5) * mix(1.0 - 0.3 * metal, 1.0, uHand);
+  // Lying, seen small, a polished thing must not burn out to a white spot.
+  seen /= 1.0 + 0.55 * (1.0 - uHand) * max(seen.r, max(seen.g, seen.b));
   #ifdef GLASSY
   // Clear: only what its faces throw back, and its own faint tint.
   float edge = pow(1.0 - nv, 3.0);
@@ -214,7 +218,9 @@ void main() {
   color += vec3(0.62, 0.74, 1.0) * uHand * pow(1.0 - nv, 3.0) * smoothstep(0.0, 0.7, dot(N, normalize(vec3(0.75, 0.45, -0.5)))) * (0.25 + 0.75 * (1.0 - rough)) * 0.9;
   // The glint that gives it away, and the light it takes when it is pointed at.
   float gloss = 1.0 - rough;
-  color += (uKey + 0.25) * exp(-pow((dot(R, normalize(vec3(0.8, 0.5, 0.3))) - uSweep) * 7.0, 2.0)) * (0.08 + 1.5 * gloss * gloss);
+  // It crosses in a narrow band, so that a flat thing is never lit white from end to end.
+  float band = dot(R, normalize(vec3(0.8, 0.5, 0.3))) + clamp(dot(vOwn, vec3(0.8, 0.3, 0.5)) / uWide, -1.0, 1.0) * 1.1 - uSweep;
+  color += (uKey + 0.25) * exp(-pow(band * 11.0, 2.0)) * (0.06 + 1.1 * gloss * gloss);
   color += uOver * (0.05 + 0.6 * pow(1.0 - nv, 2.0)) * vec3(1.0, 0.86, 0.6);
   vec3 burns = uGlow;
   #ifdef GLOWS

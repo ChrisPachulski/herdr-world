@@ -7,7 +7,7 @@ import { MM, clamp, hash, join, paper } from './kit.js';
 
 const TOUCHED = [[0, 1.5, 0, 0.8], [0, 0.95, 6.2, 0.9]];  // the console and the doors: they have been through it more than once
 const MOST = 10;                                    // things it shows at once
-const EACH = 46;                                    // specks to a thing
+const EACH = 170;                                   // specks to a thing
 
 // The card's outline: a brow, two square eyes with round corners, a nose cut out under.
 function frame() {
@@ -126,24 +126,26 @@ function specks() {
     const m = new THREE.ShaderMaterial({
       name: 'tardis-find-void',
       vertexShader: `uniform vec4 uAt[${MOST}]; uniform float uTime, uShift, uHigh; attribute vec4 seed; attribute float which; varying float vLit;
+// The same dark card the lenses draw, for the specks are drawn over the films, in their own two colours.
+float card(vec2 p) { vec2 q = vec2(abs(p.x) - 0.5, p.y); float eye = length(max(abs(q) - vec2(0.42, 0.62), 0.0)); return clamp(smoothstep(0.02, 0.34, eye) + smoothstep(0.1, 0.0, abs(p.x)) * smoothstep(-0.1, -0.9, p.y) * 0.7, 0.0, 1.0); }
 void main() {
   vec4 at = uAt[int(which + 0.5)];
   float t = uTime * (0.1 + 0.25 * seed.w) + seed.x * 40.0;
   vec3 d = vec3(sin(t * 1.3 + seed.y * 6.3), sin(t * 0.9 + seed.z * 6.3), cos(t * 1.1 + seed.x * 6.3)) * (0.35 + 0.65 * seed.y);
   vec4 p = viewMatrix * vec4(at.xyz + d * at.w, 1.0);
   p.x += uShift * (0.004 + 0.0045 * max(0.3, -p.z));
-  vLit = at.w > 0.0 ? 0.55 + 0.45 * sin(t * 5.0) : 0.0;
   gl_Position = projectionMatrix * p;
-  gl_PointSize = clamp((0.006 + 0.009 * seed.z) * uHigh * projectionMatrix[1][1] / max(0.1, -p.z) * 0.5, 1.5, 40.0);
+  vLit = at.w > 0.0 ? (0.6 + 0.4 * sin(t * 7.0)) * (1.0 - card(gl_Position.xy / max(gl_Position.w, 0.001))) : 0.0;
+  gl_PointSize = clamp((0.009 + 0.024 * seed.z * seed.z) * uHigh * projectionMatrix[1][1] / max(0.1, -p.z) * 0.5, 3.0, 44.0);
 }`,
       fragmentShader: `uniform vec3 uInk; uniform float uOn; varying float vLit;
-void main() { float r = length(gl_PointCoord - 0.5) * 2.0; float g = exp(-r * r * 3.0) * smoothstep(1.0, 0.75, r); gl_FragColor = vec4(uInk * g * vLit * uOn * 1.5, 0.0); }`,
+void main() { float r = length(gl_PointCoord - 0.5) * 2.0; float g = exp(-r * r * 3.0) * smoothstep(1.0, 0.75, r); gl_FragColor = vec4(uInk * g * vLit * uOn * 2.4, 0.0); }`,
       uniforms: { uAt: { value: Array.from({ length: MOST }, () => new THREE.Vector4(0, -99, 0, 0)) }, uTime: { value: 0 }, uShift: { value: shift }, uHigh: { value: 900 }, uInk: { value: new THREE.Color(ink) }, uOn: { value: 0 } },
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     });
     const points = new THREE.Points(g, m);
     points.frustumCulled = false;
-    points.renderOrder = 1990;
+    points.renderOrder = 2010;
     points.raycast = () => {};
     points.onBeforeRender = (renderer) => { m.uniforms.uHigh.value = renderer.domElement?.height ?? 900; };
     group.add(points);
