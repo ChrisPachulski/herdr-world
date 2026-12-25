@@ -293,7 +293,7 @@ export const oakPicture = (plain) => canvasTex(plain ? 512 : 768, plain ? 1024 :
 
 // Boards laid and nailed, eight across 1.12 m, 2.24 m of their length, cut from `oak`: no two of one tree,
 // a dark joint between them, their ends broken, two nails to a joist, and what shoes have done.
-export const boardsPicture = (oak, plain) => canvasTex(plain ? 512 : 768, plain ? 1024 : 1536, (pen, W, H) => {
+export const boardsPicture = (oak, plain) => canvasTex(plain ? 512 : 640, plain ? 1024 : 1280, (pen, W, H) => {
   const w = 1024, h = 2048, N = 8, s = w / N, r = (k) => scatter(k * 2.117 + 5);
   pen.scale(W / w, H / h);
   const { image } = oak, [iw, ih] = [image.width, image.height];
@@ -348,7 +348,7 @@ export const boardsPicture = (oak, plain) => canvasTex(plain ? 512 : 768, plain 
 
 // Strip maple, a strip every 57 mm, end joints broken, 2.28 m square.
 export const mapleStrips = 40;
-export const maplePicture = (plain) => canvasTex(plain ? 1024 : 1280, plain ? 1024 : 1280, (pen, W) => {
+export const maplePicture = (plain) => canvasTex(1024, 1024, (pen, W) => {
   const w = 1600, h = 1600, s = w / mapleStrips, r = (k) => scatter(k * 1.193 + 2);
   pen.scale(W / w, W / w);
   for (let i = 0; i < mapleStrips; i += 1) {
