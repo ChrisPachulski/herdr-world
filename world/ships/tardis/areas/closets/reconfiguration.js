@@ -417,10 +417,10 @@ export function build(ctx) {
   pile.done();
   inside.done(lids);
   // Whoever walks here is in the hall's flags, trodden smooth, and in the gallery's boards.
-  const lit = { sky: '#5E5442', side: '#4A3A26', ground: '#5A4A34', strong: 1.6 };
+  const lit = { sky: '#7A6A50', side: '#6A5234', ground: '#7A6242', strong: 1.8 };
   const [across, inward] = [[-ctx.c.in[1], ctx.c.in[0]], ctx.c.in];
-  shineOn(room, F.floor, { level: -DROP + FLOOR_UP, run: inward, strong: 0.62, edge: 0.7, soft: 0.024, broken: 0.45, reach: 3, light: lit });
-  shineOn(room, F.boards, { level: FLOOR_UP, run: across, strong: 0.55, edge: 0.7, soft: 0.024, broken: 0.45, reach: 3, light: lit });
+  shineOn(room, F.floor, { level: -DROP + FLOOR_UP, run: inward, strong: 0.72, edge: 0.8, soft: 0.022, broken: 0.45, reach: 3, light: lit });
+  shineOn(room, F.boards, { level: FLOOR_UP, run: across, strong: 0.56, edge: 0.7, soft: 0.024, broken: 0.55, reach: 3, light: lit });
 
   const own = work.lamps.map((c) => c.clone());
   return {
