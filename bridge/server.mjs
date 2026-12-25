@@ -199,7 +199,8 @@ const seenFile = path.join(keepDir, 'seen.json');
 const graphicsFile = path.join(keepDir, 'graphics.json');
 // The worlds off the galaxy map kept as spaces' own planets: `<machine>/<system>`, a space's seed
 // (see pair), to the world's number. By the seed, so a world stays with its space through a rename,
-// another ship, or the space being made again.
+// another ship, or the space being made again. Each with when it was said, so the bridges that read
+// one another's lists (hearWorlds) all come to the newest.
 const worldFile = path.join(keepDir, 'worlds.json');
 let homes = readWorlds(worldFile);
 for (const [id, at] of Object.entries(readJsonOr(seenFile, {}))) {
@@ -1100,6 +1101,26 @@ async function readTold(machine) {
   machine.telling = false;
   if (machine.online) berth(machine);
   publish();
+  if (!machine.toldMisses) await hearWorlds(machine);
+}
+
+// Take in the worlds kept on another machine's bridge. A bridge from before there were any has no
+// such file and gives nothing; a read that fails is made again with the next.
+async function hearWorlds(machine) {
+  if (Date.now() < (machine.nextWorlds ?? 0)) return;
+  machine.nextWorlds = Date.now() + (clients.size ? HEAR_EVERY.watched : HEAR_EVERY.idle);
+  const { target } = machine.source;
+  const far = fars.get(target);
+  const command = 'cat ~/.config/herdr-world/worlds.json 2>/dev/null || true';
+  try {
+    const text = await (far?.up ? far.tell(command, POLL_TIMEOUT) : ssh(target, command, POLL_TIMEOUT));
+    if (!text.trim() || !takeWorlds(worldFile, JSON.parse(text))) return;
+    homes = readWorlds(worldFile);
+    console.log(`took in the worlds kept on ${machine.id}`);
+    publish();
+  } catch (error) {
+    console.error(`WARNING: could not take in the worlds kept on ${machine.id}: ${error.message}`);
+  }
 }
 
 // Ask the bridge that berths another machine to berth a new space there with the ship the owner
@@ -1803,10 +1824,45 @@ export function saveGraphics(file, body) {
   return { status: 200, payload: { level } };
 }
 
-// The worlds kept as spaces' own planets, less anything that is not a world on the map.
+// What is said of spaces' worlds, less anything that is not that: space -> { world, at }, with a null
+// world for a space given its first planet back. A bare number is from before the time was kept.
+function saidOf(kept, now = Date.now()) {
+  return Object.fromEntries(Object.entries(kept && typeof kept === 'object' ? kept : {})
+    .map(([space, said]) => [space, onMap(said) ? { world: said, at: 0 } : { world: said?.world, at: said?.at }])
+    .filter(([, { world, at }]) => (world === null || onMap(world)) && Number.isFinite(at) && at < now + 86400000));
+}
+function saidIn(file) {
+  return saidOf(existsSync(file) ? readJsonOr(file, null) : null);
+}
+
+// The worlds kept as spaces' own planets, space -> world. Two machines can give one world to two
+// spaces before either hears of the other: the later has it, and the other its first planet.
+function worldsOf(said) {
+  const taken = new Set();
+  const newest = Object.entries(said).filter(([, { world }]) => world !== null).sort(([a, x], [b, y]) => y.at - x.at || (a < b ? -1 : 1));
+  return Object.fromEntries(newest.filter(([, { world }]) => !taken.has(world) && taken.add(world)).map(([space, { world }]) => [space, world]));
+}
 export function readWorlds(file) {
-  const kept = existsSync(file) ? readJsonOr(file, null) : null;
-  return Object.fromEntries(Object.entries(kept && typeof kept === 'object' ? kept : {}).filter(([, world]) => onMap(world)));
+  return worldsOf(saidIn(file));
+}
+
+function writeWorlds(file, said) {
+  mkdirSync(path.dirname(file), { recursive: true, mode: PRIVATE_DIR });
+  keepFile(file, `${JSON.stringify(said, null, 2)}\n`);
+}
+
+// Join another bridge's list to this one's, the newest word on each space standing. Whether that
+// changed anything here.
+export function takeWorlds(file, theirs) {
+  const said = saidIn(file);
+  const rank = ({ world, at }) => [at, world ?? -1];
+  const newer = Object.entries(saidOf(theirs)).filter(([space, word]) => {
+    if (!Object.hasOwn(said, space)) return true;
+    const [[at, world], [wasAt, was]] = [rank(word), rank(said[space])];
+    return at > wasAt || (at === wasAt && world > was);
+  });
+  if (newer.length) writeWorlds(file, { ...said, ...Object.fromEntries(newer) });
+  return newer.length > 0;
 }
 function onMap(world) {
   return Number.isInteger(world) && world >= 0 && world < MANY;
@@ -1815,19 +1871,19 @@ function onMap(world) {
 // Keep world `world` as the planet of the space whose seed is `space`, or with null give the space its
 // first planet back. A world is one space's at a time. Answers with the status and body to send, and
 // `homes`, what is kept now.
-export function saveWorld(file, space, world) {
-  const kept = readWorlds(file);
+export function saveWorld(file, space, world, now = Date.now()) {
+  const said = saidIn(file);
+  const kept = worldsOf(said);
   if (world !== null && !onMap(world)) return { status: 400, payload: { error: 'That world is not on the map.' }, homes: kept };
   if (world !== null && Object.entries(kept).some(([id, other]) => other === world && id !== space)) return { status: 409, payload: { error: 'Another space keeps that world. Pick another.' }, homes: kept };
-  const { [space]: was, ...next } = kept;
-  if (world !== null) next[space] = world;
+  // Later than what stood, so it is the newest word even where another machine's clock runs ahead.
+  const next = { ...said, [space]: { world, at: Math.max(now, (said[space]?.at ?? 0) + 1) } };
   try {
-    mkdirSync(path.dirname(file), { recursive: true, mode: PRIVATE_DIR });
-    keepFile(file, `${JSON.stringify(next, null, 2)}\n`);
+    writeWorlds(file, next);
   } catch (error) {
     return { status: 500, payload: { error: `The world could not be kept: ${reason(error)}` }, homes: kept };
   }
-  return { status: 200, payload: { world }, homes: next };
+  return { status: 200, payload: { world }, homes: worldsOf(next) };
 }
 
 function keepWorld(res, body) {
