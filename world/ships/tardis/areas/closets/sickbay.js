@@ -8,7 +8,7 @@ import { gallifreyan, ring, disc, roundel } from '../../kit.js';
 import { moulding, plump, crew, thrown, drawWalnut, hash, join, sheet, block } from '../../props/bedroom-kit.js';
 import { TAU, LOW, PAGE, skin, grey, cloth, arch, swept, mirrored, clear, front as fascia } from './glazed.js';
 import { bone as pitted } from '../../worn.js';
-import { stock as shelved } from '../../books.js';
+import { stock as shelved, nameOf } from '../../books.js';
 import { night, copied, juice, relief, glaze, lathe, rod, knob, loop, vessel, draped, creased, growth, lit, clamp, mix, ease, SHELVES, FORMS, STOPS, cased, planked, veined, drawered, cellar, drumGlass, polished, forged, framed, instruments, throughlit, cutting, keptHand } from './ward.js';
 
 const smooth = ease;
@@ -958,7 +958,9 @@ export function build(ctx) {
   // A shape's own square laid on part of that drawing, [x, y, wide, high] in its 1536 by 1152.
   const into = (g, [x, y, a, b]) => { const uv = g.attributes.uv; for (let k = 0; k < uv.count; k += 1) uv.setXY(k, (x + uv.getX(k) * a) / 1536, 1 - (y + (1 - uv.getY(k)) * b) / 1152); return g; };
   const pile = crew(room);
-  const books = shelved('sickbay');                      // whatever is left about to read (books.js)
+  const books = shelved('sickbay');                    // whatever is left about to read (books.js), one volume of a title and no more
+  const read = new Set();
+  const unread = (fits) => (book) => { const { title } = nameOf(book.n); return !read.has(title) && fits(book) && Boolean(read.add(title)); };
   // Two of the four written pages, side by side, for a day book: the desk's from the first, the counter's from the third.
   const spread = (first) => { const map = writing.clone(); map.repeat.set(0.5, 560 / 1152); map.offset.set(first / 4, 1 - 560 / 1152); map.needsUpdate = true; return map; };
   const under = shadows(room);
@@ -1149,7 +1151,7 @@ export function build(ctx) {
   const motesAt = [WINDOW.x + 0.72, WINDOW.sill + 0.014, -BACK + 0.03];
   pile.put(m.glass, lathe([[0.07, 0], [0.085, 0.01], [0.088, 0.03], [0.088, 0.2], [0.075, 0.235], [0.05, 0.25], [0.05, 0.275], [0.058, 0.28]], 28), motesAt);
   pile.put(m.brass, lathe([[0.056, 0.268], [0.062, 0.272], [0.062, 0.3], [0.05, 0.31], [0.012, 0.316], [0.018, 0.335], [0, 0.345]], 28), motesAt);
-  books.one({ at: [WINDOW.x - 0.8, WINDOW.sill + 0.0145, -BACK + 0.02], turn: 0.35, most: 0.23, fits: (book) => book.w > 0.026 });
+  books.one({ at: [WINDOW.x - 0.8, WINDOW.sill + 0.0145, -BACK + 0.02], turn: 0.35, most: 0.23, fits: unread((book) => book.w > 0.026) });
 
   ///////////////
   // The gallery and its stair
@@ -1442,7 +1444,7 @@ export function build(ctx) {
       put(shiny, ball(0.024, 12, 8), [x, y + 0.019, z], undefined, c, [1, 0.8, 1.35]); put(shiny, ball(0.016, 12, 8), [x, y + 0.046, z + 0.014], undefined, c); put(shiny, ball(0.007, 7, 5), [x, y + 0.043, z + 0.031], undefined, '#D85A0C', [1.2, 0.5, 1.2]);
       for (const q of [-1, 1]) put(shiny, ball(0.0022, 5, 4), [x + q * 0.0095, y + 0.05, z + 0.0255], undefined, '#050505');
     } else if (what === 'books') {
-      const up = y + books.pile({ at: [x - 0.02, y, z], turn: Math.PI / 2, many: 3, loose: 0.5, most: 0.208, fits: (book) => book.w < 0.042 }).top;
+      const up = y + books.pile({ at: [x - 0.02, y, z], turn: Math.PI / 2, many: 3, loose: 0.5, most: 0.212, fits: unread((book) => book.w < 0.045 && book.deep < 0.14) }).top;
       put(shelfBrass, new THREE.TorusGeometry(0.026, 0.0028, 5, 24), [x - 0.01, up + 0.004, z + 0.02], [Math.PI / 2, 0, 0]); put(shelfBrass, rod([[x + 0.014, up + 0.004, z + 0.008], [x + 0.055, up + 0.004, z - 0.03]], 0.0036, 1, 6));
     } else if (what === 'scales') {
       put(shelfWood, block(0.17, 0.016, 0.07, 0.005, 6), [x, y + 0.008, z], WEST);
@@ -1469,7 +1471,7 @@ export function build(ctx) {
       put(thing, lathe([[0.0075, 0], [0.0095, 0.018], [0, 0.0185]], 10), [x + 0.045, y + 0.009, z - 0.082], [Math.PI / 2, 0.4, 0], '#7A5230');
     }
   }
-  // On the counter: a balance, a mortar, a spirit flask left out, a ledger open.
+  // On the counter: a balance, a mortar, a spirit flask left out, a ledger open. The places at z -4.3 and -5.7 are the pulse recorder's and the mug's (eggs/rooms).
   {
     const top = 0.94;
     const o = wall(-3.35, top, 0.405);
@@ -1481,11 +1483,11 @@ export function build(ctx) {
     pile.put(m.clay, lathe([[0.045, 0], [0.05, 0.01], [0.04, 0.025], [0.07, 0.07], [0.085, 0.11], [0.09, 0.115], [0.08, 0.11], [0.06, 0.06], [0, 0.035]], 28), g);
     pile.put(m.clay, rod([[g[0] + 0.02, top + 0.05, g[2]], [g[0] - 0.05, top + 0.2, g[2] - 0.05]], (t) => 0.02 - 0.012 * Math.min(1, t * 2.4) + 0.006 * t, 8, 10));
     const book = wall(-4.7, top, 0.412);
-    for (const [z, out, a, b] of [[-3.35, 0.405, 0.46, 0.26], [-3.88, 0.4, 0.26, 0.24], [-4.7, 0.412, 0.42, 0.28], [-3.72, 0.38, 0.2, 0.18], [-4.35, 0.42, 0.13, 0.12], [-4.45, 0.36, 0.22, 0.2], [-5.42, 0.4, 0.17, 0.16], [-5.56, 0.36, 0.14, 0.14], [-6.2, 0.38, 0.26, 0.24], [-2.5, 0.4, 0.34, 0.3]]) onBench.put(LEFT + out, z, b, a);
+    for (const [z, out, a, b] of [[-3.35, 0.405, 0.46, 0.26], [-3.88, 0.4, 0.26, 0.24], [-4.7, 0.412, 0.42, 0.28], [-3.72, 0.38, 0.2, 0.18], [-5.02, 0.42, 0.13, 0.12], [-5.15, 0.37, 0.22, 0.2], [-5.42, 0.4, 0.17, 0.16], [-5.56, 0.36, 0.14, 0.14], [-6.2, 0.38, 0.26, 0.24], [-2.5, 0.4, 0.34, 0.3]]) onBench.put(LEFT + out, z, b, a);
     onBench.put(LEFT + SHELVES.front + 0.02, mz, 0.12, span + 0.6);
     books.open({ book: 'dispensary', pages: spread(2), tint: '#F4ECD2', at: [book[0], top + 0.001, book[2]], turn: Math.PI / 2 + 0.06, wide: 0.34, high: 0.19, thick: 0.034 });
     pile.put(m.dark, rod([[book[0] + 0.02, top + 0.05, book[2] - 0.02], [book[0] + 0.12, top + 0.056, book[2] - 0.1]], (t) => 0.0055 - 0.003 * t, 4, 7));
-    for (const [z, out, high, form, stop, ink, stuff, glass, style, label] of [[-3.72, 0.38, 0.17, 3, 1, 'o', 0, 0, 0, -1], [-4.35, 0.42, 0.12, 6, 0, 'b', 0, 5, 0, named('COUGH MIXTURE')], [-4.45, 0.36, 0.2, 4, 1, 't', 3, 1, 0, -1], [-5.42, 0.4, 0.15, 0, 3, 'y', 4, 1, 7, named('SULPHUR')], [-5.56, 0.36, 0.2, 5, 0, 'r', 0, 0, 0, -1], [-6.2, 0.38, 0.22, 11, 2, 'v', 0, 0, 0, -1], [-2.5, 0.4, 0.26, 2, 0, 'a', 0, 2, 0, named('TEA')]]) store.put({ at: wall(z, top + 0.0005, out), high, form, stop, dye: tone(ink, stuff), stuff, glass: GLASSES[glass], style, label, level: FORMS[form].full * 0.85, seed: hash(z * 7), dust: 0.4, finish: stop === 0 ? 0 : 1, top: '#7A5230', turn: [0, 0.1, 0], cell: [0.94, 1.42, -2 - 1.04 * (Math.floor((-2 - z) / 1.04) + 1), -2 - 1.04 * Math.floor((-2 - z) / 1.04)] });
+    for (const [z, out, high, form, stop, ink, stuff, glass, style, label] of [[-3.72, 0.38, 0.17, 3, 1, 'o', 0, 0, 0, -1], [-5.02, 0.42, 0.12, 6, 0, 'b', 0, 5, 0, named('COUGH MIXTURE')], [-5.15, 0.37, 0.2, 4, 1, 't', 3, 1, 0, -1], [-5.42, 0.4, 0.15, 0, 3, 'y', 4, 1, 7, named('SULPHUR')], [-5.56, 0.36, 0.2, 5, 0, 'r', 0, 0, 0, -1], [-6.2, 0.38, 0.22, 11, 2, 'v', 0, 0, 0, -1], [-2.5, 0.4, 0.26, 2, 0, 'a', 0, 2, 0, named('TEA')]]) store.put({ at: wall(z, top + 0.0005, out), high, form, stop, dye: tone(ink, stuff), stuff, glass: GLASSES[glass], style, label, level: FORMS[form].full * 0.85, seed: hash(z * 7), dust: 0.4, finish: stop === 0 ? 0 : 1, top: '#7A5230', turn: [0, 0.1, 0], cell: [0.94, 1.42, -2 - 1.04 * (Math.floor((-2 - z) / 1.04) + 1), -2 - 1.04 * Math.floor((-2 - z) / 1.04)] });
   }
   // The chart of two hearts, on its rollers at the dispensary's end.
   const chart = own(std('#FFFFFF', { rough: 0.85, flat: false }), 0.4);
@@ -2167,7 +2169,7 @@ export function build(ctx) {
     pile.put(m.walnut, new THREE.BoxGeometry(1.4, 0.11, 0.48), [x, y - 0.1, z]);
     for (const s of [-1, 1]) for (const o of [-0.2, 0.2]) pile.put(m.walnut, lathe([[0.018, 0], [0.03, 0.3], [0.024, 0.56], [0.034, 0.64]], 9), [x + s * 0.64, DECK, z + o]);
     for (const s of [-1, 0, 1]) { pile.put(m.walnut, fascia(0.42, 0.08, 0.012, 0.008), [x + s * 0.45, y - 0.1, z + 0.24]); pile.put(m.brass, knob(0.012), [x + s * 0.45, y - 0.1, z + 0.262]); }
-    books.pile({ at: [x - 0.52, y + 0.001, z - 0.02], turn: 0.06, many: 5, loose: 0.8, most: 0.27, fits: (book) => book.h > 0.2 });
+    books.pile({ at: [x - 0.52, y + 0.001, z - 0.02], turn: 0.06, many: 5, loose: 0.8, most: 0.27, fits: unread((book) => book.h > 0.2) });
     // What the desk was being used for: a brass microscope, a ledger, ink and a quill, a cup gone cold.
     {
       const [a, c] = [x + 0.36, z - 0.03];
