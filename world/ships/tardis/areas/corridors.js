@@ -770,10 +770,11 @@ function door(at, where, look, w, t, b) {
   return holder;
 }
 
-// The cast frame round a way through that has no door of doors.js in it, or leaves of its room's own.
-function archway(at, where, look, w, t) {
+// The cast frame round a way through that has no door of doors.js in it, or leaves of its room's own; its timber
+// lining goes `deep` back from the hinge line.
+function archway(at, where, look, w, t, deep) {
   const base = standing([where[0] - look[0] * 0.1, where[1], where[2] - look[1] * 0.1], look);
-  surround(at.group, { w, t, base, tint: tintAt(where[0], where[2]), lamps: lampsBefore(at, base), far: Math.hypot(where[0], where[2]) });
+  surround(at.group, { w, t, base, tint: tintAt(where[0], where[2]), lamps: lampsBefore(at, base), far: Math.hypot(where[0], where[2]), deep });
 }
 
 // A door's light: glass pressed in rings, `color` through it; `rim` draws a brass ring round it on the
@@ -1503,7 +1504,7 @@ export function build({ zones, mats }) {
   const zeroDoor = HALLS.south.at(-1);
   tube(south, [cs.s.q, zeroDoor]);
   flanked(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], END.half, END.tall, outline('door', ZERO.door + 0.17, ARCH.tall + 0.085, 32), ZERO.door, ARCH.tall, wallAt);
-  archway(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], ZERO.door, ARCH.tall);
+  archway(south, [zeroDoor[0], LEVEL, zeroDoor[1]], [0, 1], ZERO.door, ARCH.tall, 0.0965);   // the bedroom lines its own way through (zero-door.js)
   const cloisterAt = HALLS.southSpur.at(-1);
   const cloisterU = unit(bend, cloisterAt);
   tube(south, [cb.s.q, cloisterAt], { bays: [{ at: 4.0 * G, side: -1, id: 'starcharts', name: 'STAR CHARTS', w: 1.0 }] });
