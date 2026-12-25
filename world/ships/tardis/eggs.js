@@ -5,7 +5,7 @@
 // through the console room while a session of the ship's space is waiting on the owner.
 import { THREE, std, basic, glow, canvasTex, fitFont } from '../../../storyboard/rig.js';
 import { TAU, FACE, gallifreyan, ring, disc, heap, tube, said } from './kit.js';
-import { AREAS, BENCH, HALLS, FINDS, toll } from './plan.js';
+import { AREAS, BENCH, HALLS, FINDS, PLAN, toll } from './plan.js';
 import { pocketed, sonicControls, carried } from './sonics.js';
 
 // The console's measurements, as console.js builds it: the psychic paper lies on one of its panels.
@@ -22,7 +22,7 @@ const RED = new THREE.Color('#FF2414');
 // Each find: its id, the area and anchor it lies at, and the line it shows when pointed at. The
 // list is the plan's.
 export const EGGS = FINDS;
-const SECONDS = { glasses: 2.6, fobwatch: 1.4, postcard: 1.1, scarf: 2.4, hat: 1.8, cricket: 1.8, journal: 1.3, banana: 1.2, duck: 2.2, writing: 2.0, psychic: 1.0, diary: 1.2 };
+const SECONDS = { glasses: 2.6, fobwatch: 1.4, postcard: 1.1, scarf: 2.4, hat: 1.8, fez: 0.9, cricket: 1.8, journal: 1.3, banana: 1.2, duck: 2.2, writing: 2.0, psychic: 1.0, diary: 1.2 };
 const LIFT = 0.35;                                  // how far the psychic paper rises toward the eye while open
 const KEEP = 'herdr-world:tardis:found';            // where the finds made are remembered, in this browser
 
@@ -396,6 +396,78 @@ function hat(group) {
   solid(group, lathe([[0.1135, 0], [0.1125, 0.032]], 18), std('#2A1A10', { rough: 0.8, flat: false, side: THREE.DoubleSide }));
 }
 
+// The fez: red felt, a blunt cone a little longer than it is wide, its top edge rubbed round and its foot turned in
+// over a leather band; from the stalk in the middle of its top a black silk cord runs over the edge to a tassel,
+// which hangs from there by itself. Gives back the tassel, to swing.
+function fez(group) {
+  const felt = std('#FFFFFF', { rough: 0.97, flat: false });
+  felt.map = canvasTex(512, 256, (pen, w, h) => {
+    pen.fillStyle = '#96101A';
+    pen.fillRect(0, 0, w, h);
+    // Its nap, brushed downward, and the pressing of the block in it.
+    for (let k = 0; k < 9000; k += 1) {
+      const [x, y] = [((k * 73.13) % 1) * w + ((k * 37) % w), (k * 91.7) % h];
+      pen.fillStyle = k % 3 ? 'rgba(60,0,6,0.13)' : 'rgba(255,96,84,0.1)';
+      pen.fillRect(x % w, y, 1, 2 + (k % 5));
+    }
+    for (let k = 0; k < 26; k += 1) {
+      const [x, y, r] = [(k * 197) % w, (k * 83) % h, 26 + ((k * 31) % 44)];
+      const soft = pen.createRadialGradient(x, y, 0, x, y, r);
+      soft.addColorStop(0, k % 2 ? 'rgba(70,0,8,0.16)' : 'rgba(255,90,80,0.09)');
+      soft.addColorStop(1, 'rgba(0,0,0,0)');
+      pen.fillStyle = soft;
+      pen.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    // (v runs from its foot, at the picture's bottom, over the edge to the middle of its top.)
+    const foot = pen.createLinearGradient(0, h, 0, h * 0.9);
+    foot.addColorStop(0, 'rgba(40,0,4,0.6)');
+    foot.addColorStop(1, 'rgba(40,0,4,0)');
+    pen.fillStyle = foot;
+    pen.fillRect(0, h * 0.9, w, h * 0.1);
+  });
+  felt.map.wrapS = THREE.RepeatWrapping;
+  felt.bumpMap = felt.map;
+  felt.bumpScale = 0.6;
+  felt.emissive = new THREE.Color('#FFFFFF');
+  felt.emissiveMap = felt.map;
+  felt.emissiveIntensity = 0.1;
+  const silk = std('#17131A', { rough: 0.36, flat: false, emissive: '#0A070B' });
+  const body = new THREE.Group();
+  body.scale.set(0.95, 1, 1.05);
+  group.add(body);
+  solid(body, lathe([[0.084, 0.003], [0.0868, 0], [0.0876, 0.0025], [0.087, 0.008], [0.0795, 0.05], [0.0715, 0.092], [0.069, 0.1065], [0.0672, 0.1115], [0.0635, 0.1142], [0.056, 0.115], [0.03, 0.1138], [0.0001, 0.1134]], 48), felt);
+  solid(body, lathe([[0.066, 0.1], [0.0815, 0.03], [0.084, 0.003]], 32), std('#3A2014', { rough: 0.6, flat: false }));
+  const pile = heap(group);
+  const [way, edge] = [-0.42, 0.0695];
+  const out = (r, y) => [Math.sin(way) * r * 0.95, y, Math.cos(way) * r * 1.05];
+  const cord = (points, segs) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), segs, 0.0017, 5);
+  pile.put(silk, new THREE.CylinderGeometry(0.0022, 0.0034, 0.009, 8), [0, 0.1175, 0]);
+  pile.put(silk, new THREE.SphereGeometry(0.0034, 8, 6), [0, 0.122, 0]);
+  pile.put(silk, cord([[0, 0.119, 0], out(0.008, 0.1162), out(0.034, 0.1158), out(0.06, 0.1168), out(edge + 0.0005, 0.1125)], 16), [0, 0, 0]);
+  pile.done();
+  // The tassel, about the point on the edge it hangs from: cord, knot, a bound neck and its loose threads.
+  const tassel = new THREE.Group();
+  tassel.position.set(...out(edge + 0.0005, 0.1125));
+  tassel.rotation.y = way;
+  group.add(tassel);
+  const threads = heap(tassel);
+  // (Lying down the felt, which leans out from under it.)
+  const down = (y, more = 0) => 0.0025 + -y * 0.176 + more;
+  threads.put(silk, cord([[0, 0, 0], [0, -0.008, down(-0.008, 0.001)], [0.0008, -0.026, down(-0.026, 0.001)], [0, -0.044, down(-0.044, 0.002)]], 8), [0, 0, 0]);
+  const hang = down(-0.05, 0.0045);
+  threads.put(silk, new THREE.SphereGeometry(0.0052, 10, 8), [0, -0.047, hang]);
+  threads.put(silk, lathe([[0.003, -0.05], [0.0062, -0.0535], [0.0066, -0.058], [0.0048, -0.0612], [0.0048, -0.0635], [0.0064, -0.068], [0.0076, -0.09], [0.0078, -0.103], [0.001, -0.106]].reverse(), 10), [0, 0, hang]);
+  for (let k = 0; k < 26; k += 1) {
+    const a = (k * TAU) / 26;
+    const spread = 0.0088 + 0.0016 * Math.sin(k * 5.1);
+    const long = 0.112 + 0.004 * Math.sin(k * 3.7);
+    const at = (r, y) => new THREE.Vector3(Math.sin(a) * r, -y, hang + Math.max(Math.cos(a) * r, -0.0045) + (y - 0.06) * 0.1);
+    threads.put(silk, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([at(0.0052, 0.0625), at(0.0078, 0.074), at(spread, 0.092), at(spread * 1.04 + 0.0006 * Math.sin(k * 9), long)]), 3, 0.00115, 3), [0, 0, 0]);
+  }
+  threads.done();
+  return { tassel };
+}
+
 // A cricket ball: red leather and its seam.
 function cricketBall(group) {
   const R = 0.036;
@@ -479,6 +551,19 @@ const SKETCH = {
     pen.moveTo(x - s * 0.22, y + s * 0.06);
     pen.quadraticCurveTo(x - s * 0.22, y - s * 0.26, x, y - s * 0.22);
     pen.quadraticCurveTo(x + s * 0.22, y - s * 0.26, x + s * 0.22, y + s * 0.06);
+    pen.stroke();
+  },
+  fez(pen, x, y, s) {
+    pen.beginPath();
+    pen.moveTo(x - s * 0.26, y + s * 0.2);
+    pen.lineTo(x - s * 0.19, y - s * 0.2);
+    pen.quadraticCurveTo(x, y - s * 0.26, x + s * 0.19, y - s * 0.2);
+    pen.lineTo(x + s * 0.26, y + s * 0.2);
+    pen.quadraticCurveTo(x, y + s * 0.28, x - s * 0.26, y + s * 0.2);
+    pen.moveTo(x, y - s * 0.24);
+    pen.quadraticCurveTo(x + s * 0.2, y - s * 0.3, x + s * 0.25, y - s * 0.12);
+    pen.lineTo(x + s * 0.27, y + s * 0.02);
+    for (const k of [-1, 0, 1]) { pen.moveTo(x + s * 0.27, y + s * 0.02); pen.lineTo(x + s * (0.28 + k * 0.03), y + s * 0.16); }
     pen.stroke();
   },
   cricket(pen, x, y, s) {
@@ -836,6 +921,28 @@ export function build({ scene, zones, mats, parts }) {
     finds.hat = { group: hatGroup, y: 1.775, turn: 0.4 };
   }
 
+  // The fez on its block beside the eleventh Doctor's clothes, on the wardrobe's ground floor; and the same on the
+  // head of the figure in the wardrobe's mirror, while it is worn.
+  {
+    const { at, zone } = where.fez;
+    const group = find(zone, 'fez', at, areaOf('wardrobe').anchors.fez.facing, [0.22, 0.17, 0.22]);
+    const own = new THREE.Group();
+    group.add(own);
+    finds.fez = { group, own, tassels: [fez(own).tassel], from: new THREE.Vector3(), on: 0 };
+    const figure = parts?.wardrobe?.figure;
+    if (figure) {
+      const worn = own.clone();
+      worn.position.set(0, PLAN.eye + 0.026, 0.012);
+      worn.rotation.set(0.1, Math.PI, 0.07);
+      worn.visible = false;
+      worn.traverse((each) => each.layers.set(1));     // the layer only that mirror draws (areas/wardrobe.js SEEN)
+      figure.body.add(worn);
+      figure.fez = finds.fez.worn = worn;
+      finds.fez.tassels.push(worn.children.find((each) => each.isGroup && each.position.y > 0.1));
+      finds.fez.figure = figure;
+    }
+  }
+
   // The cricket ball against the foot of the west corridor's wall.
   {
     const { at, zone } = where.cricket;
@@ -953,6 +1060,21 @@ const MOVES = {
     f.group.rotation.y = f.turn + ease(p) * TAU;
     f.group.rotation.z = 0.12 * (1 - a) - 0.25 * a;
   },
+  // Up off its block, over the owner's eyes and onto their head, where only the mirror shows it; or back.
+  fez(p, f, state, parts) {
+    const k = f.on = state.on ? ease(p) : 1 - ease(p);
+    const eye = parts.finds.tool.eye;
+    const rest = f.group.position;
+    if (eye.y > -50) f.from.set(eye.x - rest.x, eye.y + 0.34 - rest.y, eye.z - rest.z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -f.group.rotation.y);
+    f.own.position.copy(f.from).multiplyScalar(k);
+    f.own.position.y += 0.12 * bump(k);
+    f.own.rotation.y = k * Math.PI;
+    f.own.visible = k < 0.97;
+    if (f.worn) {
+      f.worn.visible = k > 0.9;
+      f.figure.hat.visible = !f.worn.visible && Boolean(f.figure.outfit?.hat);
+    }
+  },
   cricket(p, f) {
     const out = bump(p) * 0.6;
     f.group.position.set(f.at[0] + f.run[0] * out, f.at[1] + Math.abs(Math.sin(p * Math.PI * 3)) * 0.04 * (1 - p), f.at[2] + f.run[1] * out);
@@ -996,6 +1118,7 @@ export const controls = [...sonicControls(made('tool')), ...EGGS.filter(([id]) =
   kind: 'find',
   label,
   seconds: SECONDS[id] ?? 1.2,
+  ...(id === 'fez' ? { tip: (parts) => (parts?.finds?.fez?.on > 0.5 ? 'The fez: put it back' : label) } : {}),
   move(p, parts, state) {
     MOVES[id](p, parts.finds[id], state, parts);
     if (p >= 1) made(id)(parts);
@@ -1045,6 +1168,9 @@ export function idle(t, parts, drive = {}, inner) {
     wisp.position.set(watch.dialAt[0] + Math.cos(a) * (0.012 + rise * 0.05), watch.dialAt[1] + rise * 0.32, watch.dialAt[2] + Math.sin(a) * (0.012 + rise * 0.05));
     wisp.material.opacity = watch.open * (1 - rise) * 0.8;
   });
+
+  // The fez's tassel stirs, and swings as whoever wears it turns.
+  finds.fez.tassels.forEach((tassel, k) => { if (tassel) tassel.rotation.z = 0.03 * Math.sin(t * 1.3 + k) + (k || finds.fez.on > 0 ? 0.07 * Math.sin(t * 2.1) + finds.tool.turn * 0.5 : 0); });
 
   // The duck rides the ripples and drifts slowly round its anchor, once in a while coming in
   // near enough to the side by the door to be reached.
