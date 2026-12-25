@@ -30,14 +30,15 @@ export const SUN = new THREE.Vector3(0.52, 0.62, -0.46).normalize();         // 
 const LAMPS = [
   { at: [-0.5, 2.7, -3.75], color: '#FFE9CC', power: 1.5, reach: 2.7 },      // the sky in the rose window
   { at: [-1.0, -0.9, -3.4], color: '#DCE4EE', power: 1.9, reach: 2.3 },     // the day that falls down the well
-  { at: [-0.5, -4.45, -4.45], color: '#FF7A32', power: 3.6, reach: 0.9 },   // the great copper's fire
-  { at: [-5.35, -4.45, -2.9], color: '#FF7630', power: 3.0, reach: 0.85 },   // the fires along the range
-  { at: [-5.35, -4.45, -5.7], color: '#FF7630', power: 3.0, reach: 0.85 },
-  { at: [-5.35, -4.45, -8.6], color: '#FF7630', power: 3.0, reach: 0.85 },
-  { at: [-0.5, -1.95, -9.0], color: '#FFCB8E', power: 2.6, reach: 1.1 },    // the globes that hang in the hall
-  { at: [4.75, -1.95, -6.0], color: '#FFCB8E', power: 2.4, reach: 1.05 },
-  { at: [3.0, -1.95, -12.0], color: '#FFCB8E', power: 2.2, reach: 1.0 },
-  { at: [-0.5, -3.45, -11.75], color: '#8FE4D6', power: 2.4, reach: 1.0 },  // the light inside the great drum
+  { at: [-0.5, -4.45, -4.45], color: '#FF7A32', power: 4.6, reach: 1.15 },   // the great copper's fire
+  { at: [-5.35, -4.45, -2.9], color: '#FF7630', power: 3.4, reach: 0.9 },   // the fires along the range
+  { at: [-5.35, -4.45, -5.7], color: '#FF7630', power: 3.4, reach: 0.9 },
+  { at: [-5.35, -4.45, -8.6], color: '#FF7630', power: 3.4, reach: 0.9 },
+  { at: [-0.5, -1.95, -9.0], color: '#FFCB8E', power: 2.7, reach: 1.4 },    // the globes that hang in the hall
+  { at: [4.75, -1.95, -6.0], color: '#FFCB8E', power: 2.8, reach: 1.6 },
+  { at: [3.0, -1.95, -12.0], color: '#FFCB8E', power: 2.5, reach: 1.35 },
+  { at: [-0.5, -3.45, -11.75], color: '#8FE4D6', power: 2.7, reach: 1.3 },  // the light inside the great drum
+  { at: [-5.0, -2.6, -11.2], color: '#FFB765', power: 2.7, reach: 1.75 },    // the roundels of the far left corner, as one
   { at: [0.95, 2.35, -0.95], color: '#FFB868', power: 1.7, reach: 0.95 },    // the globe by the door
 ];
 export const FIRES = [2, 3, 4, 5];
@@ -208,9 +209,9 @@ ${wet ? `  // Water lies in the worn places and along the drain; the rest is dam
   vec3 still = normalize(vec3(0.012 * sin(p.x * 31.0 + breath * 1.3) * sin(p.z * 23.0 - breath) + 0.008 * sin(p.z * 61.0 + breath * 2.1), 1.0, 0.012 * sin(p.z * 29.0 + breath * 1.1) * sin(p.x * 19.0 + breath * 0.7)));
   n = normalize(mix(n, still, pool * 0.97));
   rough = mix(0.34, 0.035, pool);
-  skin *= mix(0.8, 0.42, pool);` : ''}
+  skin *= mix(1.05, 0.62, pool);` : ''}
   // A century of smoke on the vaults and the tops of the walls under them.
-  if (p.y < -0.62) skin *= mix(1.0, 0.5, smoothstep(-3.3, -0.9, p.y) * (0.75 + 0.25 * sin(p.x * 1.9 + sin(p.z * 1.3))) * step(metal, 0.4));
+  if (p.y < -0.62) skin = pow(max(skin, 0.0), vec3(0.9)) * mix(1.0, 0.58, smoothstep(-3.3, -0.9, p.y) * (0.75 + 0.25 * sin(p.x * 1.9 + sin(p.z * 1.3))) * step(metal, 0.4));
   float sharp = 1.0 - rough;
   float power = exp2(2.0 + 8.5 * sharp);
   vec3 body = skin * (1.0 - 0.8 * metal);
@@ -226,7 +227,7 @@ ${wet ? `  // Water lies in the worn places and along the drain; the rest is dam
   vec2 up = 1.0 - 0.45 * (exp(-max(low.xz, 0.0) / 0.3) + exp(-max(high.xz, 0.0) / 0.3)) * flatness.xz;
   vec3 down = 1.0 - 0.5 * (exp(-max(low2, 0.0) / 0.34) + vec3(1.0, 0.0, 1.0) * exp(-max(high2, 0.0) / 0.34)) * flatness;
   float shade = mix(down.x * down.y * down.z, up.x * up.y, smoothstep(-0.7, -0.5, p.y));
-  vec3 got = mix(mix(vec3(0.055, 0.038, 0.03), vec3(0.062, 0.056, 0.058), 0.5 + 0.5 * n.y), mix(vec3(0.075, 0.052, 0.036), vec3(0.125, 0.115, 0.115), 0.5 + 0.5 * n.y), day) * shade * body;
+  vec3 got = mix(mix(vec3(0.132, 0.09, 0.064), vec3(0.135, 0.107, 0.092), 0.5 + 0.5 * n.y), mix(vec3(0.075, 0.052, 0.036), vec3(0.125, 0.115, 0.115), 0.5 + 0.5 * n.y), day) * shade * body;
   for (int i = 0; i < ${N} * once; i++) {
     vec3 way = lampAt[i] - p;
     float d = length(way);

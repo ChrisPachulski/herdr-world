@@ -276,8 +276,8 @@ export function build(ctx) {
   const gloom = basic('#FFFFFF', { opacity: 1, depthWrite: false });
   gloom.map = canvasTex(64, 64, (pen, w, h) => {
     const g = pen.createRadialGradient(w / 2, h / 2, w * 0.06, w / 2, h / 2, w / 2);
-    g.addColorStop(0, 'rgba(14,9,5,0.72)');
-    g.addColorStop(0.5, 'rgba(14,9,5,0.36)');
+    g.addColorStop(0, 'rgba(14,9,5,0.52)');
+    g.addColorStop(0.5, 'rgba(14,9,5,0.25)');
     g.addColorStop(1, 'rgba(14,9,5,0)');
     pen.clearRect(0, 0, w, h);
     pen.fillStyle = g;
@@ -429,7 +429,7 @@ export function build(ctx) {
     const g = GALLERY.x0 + 0.05;
     run([LANDING.x0 + 0.05, 0, e], [g, 0, e], { knop: true });
     run([g, 0, e], [g, 0, GALLERY.z1 + 0.05], { knop: true });
-    for (const [x, z] of [[LANDING.x0 + 0.05, e], [0.45, e], [g, e], [g, -3.3]]) post(x, 0, z, 1.06, 18);
+    for (const [x, z] of [[LANDING.x0 + 0.05, e], [0.45, e], [g, e], [g, -3.3]]) post(x, 0, z, 1.06, 15);
     run([LANDING.x0 + 0.05, 0.02, z1 + 0.03], [x1 + 0.05, turn + 0.08, z1 + 0.03]);
     post(x1 + 0.05, turn, z1 + 0.03);
     run([WELL.x0 + 0.1, turn, WELL.z0 - 0.56], [WELL.x0 + 0.1, turn, z1]);
@@ -839,7 +839,7 @@ export function build(ctx) {
     s(milk, new THREE.SphereGeometry(0.043, 9, 3, 0, TAU, 0, Math.PI / 2), [0.002, 0.02, 0.09], [0, 0, 0], [0.95, 0.8, 1.05]);
     for (let k = 0; k < 4; k += 1) s(milk, sweep([[-0.022, 0.104 - k * 0.011, k * 0.02], [0.022, 0.104 - k * 0.011, 0.006 + k * 0.02]], 0.0035));
   }
-  // Folded linen in a pile, each piece's fold to the front, none quite square on the last.
+  // Folded linen in a pile, each piece's fold to the front, none quite square on the last. `nu` 3 rounds its ends too.
   function stack(s, x, y, z, names, w, d, nu = 1) {
     let up = y;
     names.forEach((name, k) => {
@@ -852,8 +852,11 @@ export function build(ctx) {
       const line = [];                                                       // front to back over the top, the folds of its edge drawn as rolls
       for (let i = 0; i <= layers * 2; i += 1) line.push([d / 2 - (i % 2 ? 0 : 0.014), (i / (layers * 2)) * thick]);
       line.push([-d / 2, thick - 0.002]);
-      s(linen, surface(nu, line.length - 1, (u, v) => { const [n, h] = line[Math.round(v * (line.length - 1))]; return [(u - 0.5) * wide, h, n]; }, { uv: (u, v) => map(u * 0.9, v * 0.6) }), at, turn);
-      for (const e of [-1, 1]) s(linen, surface(1, 1, (u, v) => [e * wide * 0.497, v * thick, (e > 0 ? 0.5 - u : u - 0.5) * d * 0.97], { uv: (u, v) => map(0.1 + u * 0.4, 0.3 + v * 0.05) }), at, turn);
+      if (nu === 3) line.push([-d / 2, 0.002]);
+      // Its edges turn over softly: the shading goes round where the top meets the ends.
+      const soft = (made, turned) => { const n = made.attributes.normal; const p = made.attributes.position; for (let i = 0; i < n.count; i += 1) n.setXYZ(i, ...turned(p.getX(i) / wide * 2, p.getY(i) / thick, p.getZ(i) / d * 2, V(n.getX(i), n.getY(i), n.getZ(i))).normalize().toArray()); return made; };
+      s(linen, soft(surface(nu, line.length - 1, (u, v) => { const [n, h] = line[Math.round(v * (line.length - 1))]; if (nu === 1) return [(u - 0.5) * wide, h, n]; const k = Math.round(u * 3); return [[-0.5, -0.455, 0.455, 0.5][k] * wide, k % 3 ? h : thick / 2, n * (k % 3 ? 1 : 0.96)]; }, { uv: (u, v) => map(u * 0.9, v * 0.6) }), (x1, y1, z1, n) => n.add(V(x1 * 0.75, 0, z1 < 0 ? -0.4 : 0))), at, turn);
+      if (nu === 1) for (const e of [-1, 1]) s(linen, soft(surface(1, 1, (u, v) => [e * wide * 0.497, v * thick, (e > 0 ? 0.5 - u : u - 0.5) * d * 0.97], { uv: (u, v) => map(0.1 + u * 0.4, 0.3 + v * 0.05) }), (x1, y1, z1) => V(e, y1 * 1.7 - 0.7, z1 * 0.5)), at, turn);
       up += thick * 0.97;
     });
     return up;
@@ -869,8 +872,8 @@ export function build(ctx) {
   function greatDrum() {
     const [x, y, z] = [-0.5, 1.5, -12.35];
     const s = standing(pile, [x, D, z]);
-    s(copper, facing([[1.45, -1.1], [1.45, -0.09], [1.42, -0.03], [1.34, 0], [1.12, 0.012]], 56), [0, y, 0]);
-    if (!plain) for (let k = 0; k < 40; k += 1) { const a = (k / 40) * TAU; s(brass, new THREE.ConeGeometry(0.022, 0.018, 6, 1, true).rotateX(Math.PI / 2), [Math.cos(a) * 1.385, y + Math.sin(a) * 1.385, -0.01]); }
+    s(copper, facing([[1.45, -1.1], [1.45, -0.09], [1.42, -0.03], [1.34, 0], [1.12, 0.012]], 48), [0, y, 0]);
+    if (!plain) for (let k = 0; k < 32; k += 1) { const a = (k / 32) * TAU; s(brass, new THREE.ConeGeometry(0.022, 0.018, 6, 1, true).rotateX(Math.PI / 2), [Math.cos(a) * 1.385, y + Math.sin(a) * 1.385, -0.01]); }
     s(brass, facing([[1.17, 0.0], [1.16, 0.06], [1.1, 0.09], [1.05, 0.13], [0.99, 0.12], [0.95, -0.02]], 36), [0, y, 0]);
     for (let k = 0; k < 16; k += 1) { const a = ((k + 0.5) / 16) * TAU; s(iron, new THREE.ConeGeometry(0.038, 0.05, 6, 1, true).rotateX(Math.PI / 2), [Math.cos(a) * 1.115, y + Math.sin(a) * 1.115, 0.072]); }
     s(brass, block(0.16, 0.5, 0.1, 0.025), [-1.2, y, 0.05]);
@@ -912,9 +915,9 @@ export function build(ctx) {
     for (const x of [-0.4, 0.4]) for (const z of [-0.98, 0.98]) t(dark, lathe([[0.045, 0], [0.034, 0.08], [0.056, 0.32], [0.036, 0.48], [0.05, 0.64], [0.05, 0.82]], 9), [x, 0, z]);
     t(wood, block(0.84, 1.9, 0.03, 0.008), [0, 0.2, 0], [Math.PI / 2, 0, 0]);
     const turned = (x, y, z, a) => standing(pile, [2.2 + x, D + y, -9.0 + z], a);
-    stack(turned(-0.2, 0.888, 0.74, -Math.PI / 2), 0, 0, 0, ['white', 'ticking', 'white', 'indigo', 'white', 'rose'], 0.44, 0.34);
-    stack(turned(-0.18, 0.888, 0.2, -Math.PI / 2 + 0.1), 0, 0, 0, ['damask', 'wine', 'paisley'], 0.42, 0.34);
-    stack(turned(0.22, 0.888, -0.3, Math.PI / 2), 0, 0, 0, ['tartan', 'butter', 'sage', 'white'], 0.42, 0.32);
+    stack(turned(-0.2, 0.888, 0.74, -Math.PI / 2), 0, 0, 0, ['white', 'ticking', 'white', 'indigo', 'white', 'rose'], 0.46, 0.34, 3);
+    stack(turned(-0.18, 0.888, 0.2, -Math.PI / 2 + 0.1), 0, 0, 0, ['damask', 'wine', 'paisley'], 0.44, 0.34, 3);
+    stack(turned(0.22, 0.888, -0.3, Math.PI / 2), 0, 0, 0, ['tartan', 'butter', 'sage', 'white'], 0.44, 0.32, 3);
     stack(turned(0, 0.215, 0.5, -Math.PI / 2), 0, 0, 0, ['white', 'white', 'gingham', 'white'], 0.6, 0.5);
     stack(turned(0, 0.215, -0.4, -Math.PI / 2), 0, 0, 0, ['moss', 'camel', 'fairisle'], 0.6, 0.5);
     irons(t, -0.16, 0.888, -0.78, 0.9);
@@ -1046,11 +1049,11 @@ export function build(ctx) {
     const g = standing(pile, [WELL.x1 - 0.12, 0, -4.28], -Math.PI / 2);
     g(cast, block(0.2, 0.5, 0.04, 0.012), [0, 1.25, -0.08]);
     g(wood, facing([[0.07, -0.03], [0.1, -0.02], [0.06, 0.0], [0.06, 0.1], [0.1, 0.12], [0.07, 0.13]], 12), [0, 1.3, 0]);
-    for (let k = 0; k < 3; k += 1) g(rope, new THREE.TorusGeometry(0.068, 0.014, 3, 9), [0, 1.3, 0.014 + k * 0.021]);
+    for (let k = 0; k < 2; k += 1) g(rope, new THREE.TorusGeometry(0.068, 0.014, 3, 9), [0, 1.3, 0.014 + k * 0.021]);
     g(brass, sweep([[0, 1.3, 0.14], [0, 1.3, 0.17], [0.13, 1.18, 0.17], [0.13, 1.18, 0.26]], 0.012, { bend: 0.02 }));
     for (const [x, y] of [[0.42, 1.45], [0.62, 1.3], [0.82, 1.45]]) {
       g(brass, sweep([[x, y + 0.08, 0.0], [x, y, 0.03], [x, y - 0.08, 0.0]], 0.012, { bend: 0.03 }));
-      for (let k = 0; k < 1; k += 1) g(rope, sweep(Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * TAU; return [x + 0.055 * Math.sin(a) * (1 + 0.1 * k), y - 0.14 - 0.17 * Math.cos(a) - 0.012 * k, 0.03 + 0.01 * k]; }), 0.0075, { sides: 4 }));
+      for (let k = 0; k < 1; k += 1) g(rope, sweep(Array.from({ length: 11 }, (_, i) => { const a = (i / 10) * TAU; return [x + 0.055 * Math.sin(a) * (1 + 0.1 * k), y - 0.14 - 0.17 * Math.cos(a) - 0.012 * k, 0.03 + 0.01 * k]; }), 0.0075, { sides: 4 }));
       g(rope, sweep([[x, y, 0.03], [x + 0.02, 3.2 + x, 0.02]], 0.0075));
     }
     for (const s of [-1, 1]) { const a = standing(pile, [s < 0 ? WELL.x0 + 0.01 : WELL.x1 - 0.01, 1.9, -3.1], (-s * Math.PI) / 2); if (s < 0) a(brass, facing([[0.07, 0], [0.07, 0.012], [0.03, 0.03], [0.02, 0.06]], 20)); }
