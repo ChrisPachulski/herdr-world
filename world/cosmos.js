@@ -24,6 +24,7 @@ const MOON_WIDE = 512;
 const SKY = 16000;                                  // how far off the sky is drawn; nothing in a system is further
 export const DEPTH = { near: 1, far: 44000 };       // what the camera must see while it is out here
 const UP = new THREE.Vector3(0, 1, 0);
+export const ARRIVES = 0.9;                         // radians past noon, along its path, that a ship arrives: on toward sunset
 const SHADOWS = 8;                                 // moons whose shadows the bodies take, the first so many
 
 let soft = null;
@@ -237,7 +238,13 @@ export function createCosmos(system) {
   });
   // A living world is drawn whole, ground, weather and air, by living.js; its face here only hides
   // what is behind it.
-  const living = LIVING.has(planet.kind) ? createLiving(light, { kind: planet.kind, hue: planet.hue, seed: planet.seed, radius: planet.radius, turn: pathPlane(system), cities: CITIES[planet.kind], moons: SHADOWS }) : null;
+  // It is turned so that the first of its places lies under the ship as it arrives (voyage.js cross).
+  const over = pathPlane(system);
+  if (LIVING.has(planet.kind)) {
+    const sunward = new THREE.Vector3(...system.suns[0].dir).applyQuaternion(over.clone().invert());
+    over.multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(-sunward.z, sunward.x) + ARRIVES + 0.12 - Math.PI / 8));
+  }
+  const living = LIVING.has(planet.kind) ? createLiving(light, { kind: planet.kind, hue: planet.hue, seed: planet.seed, radius: planet.radius, turn: over, cities: CITIES[planet.kind], moons: SHADOWS }) : null;
   const face = new THREE.Mesh(new THREE.SphereGeometry(planet.radius * (living ? 0.998 : 1), 256, 160), living ? new THREE.MeshBasicMaterial({ colorWrite: false, fog: false }) : surfaceOf(planet, light));
   if (living) scene.add(living.mesh);
   const grounds = new Map();                         // each solid body's baked ground, by its mesh
