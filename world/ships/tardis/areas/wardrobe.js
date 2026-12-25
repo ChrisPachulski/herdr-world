@@ -18,6 +18,7 @@ import { LEVEL, WARDROBE, VALET, SHOWPIECE, DRESSING, SCARF_STAND, PARLOUR, PLAN
 import { outline, standing } from './corridors.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
 import { selfIn } from '../self.js';
+import { behindDoors } from './shut.js';
 
 const [CX, CZ] = WARDROBE.at;
 const R = WARDROBE.r;
@@ -3366,7 +3367,7 @@ export function build({ scene, zones, mats: kit }) {
   const galleryArcs = bays([[scarf + 0.24 - TAU, LADDER - 0.12], [LADDER + 0.12, scarf - 0.24]], 0.05, [...PILASTERS, ...MIDPIERS]);
   if (!LOW) furnish(scene, room, stands, mats, { front, groundArcs, galleryArcs, outfits: rail, form, hats });
   if (!LOW) pictures(scene, room, pilasterMat, (material) => worn(material, { grime: 0.25, relief: 0.3, low: 0 }));
-  return { leaves, open: 0, mirror: mirrorGlass, outfits: rail, figure: fig, wearing: null, tried: {}, lamps: lit.map((lamp) => ({ lamp, base: lamp.color.clone(), full: lamp.intensity })) };
+  return { leaves, open: 0, draw: behindDoors(room, [ground, ...leaves.map(({ hinge }) => hinge)], standing([CX + R - 0.4, LEVEL, CZ], [-1, 0]), WARDROBE.door + 1.2, ARCH.tall + 0.4), mirror: mirrorGlass, outfits: rail, figure: fig, wearing: null, tried: {}, lamps: lit.map((lamp) => ({ lamp, base: lamp.color.clone(), full: lamp.intensity })) };
 }
 
 // The doors open as the owner comes near them on the ground floor, and shut behind them. The
@@ -3394,6 +3395,7 @@ export function idle(t, parts, drive = {}) {
   parts.last = t;
   parts.open = goal > parts.open ? Math.min(goal, parts.open + step * 1.4) : Math.max(goal, parts.open - step * 0.9);
   swing(parts.leaves, parts.open);
+  parts.draw(!feet || parts.open > 0 || Math.hypot(feet.x - CX, feet.z - CZ) < R);
 }
 
 // Tilting the mirror on its stand; trying on an outfit from the rail, or taking it off again.
