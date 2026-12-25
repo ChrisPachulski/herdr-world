@@ -207,13 +207,16 @@ void main() {
 }
 
 const glows = new Map();
-function glowTexture(key, stops) {
+// A round glow, `light(r)` as bright `r` of the way out from its middle, 0 at its edge. The light is
+// kept in the colour, not the alpha, whose faintest step would already show as a grey disc.
+function glowTexture(key, light) {
   if (glows.has(key)) return glows.get(key);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const g = canvas.getContext('2d');
   const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-  for (const [at, color] of stops) grad.addColorStop(at, color);
+  const shade = new THREE.Color();
+  for (let i = 0; i <= 64; i += 1) grad.addColorStop(i / 64, `#${shade.setScalar(Math.min(1, Math.max(0, light(i / 64)))).getHexString()}`);
   g.fillStyle = grad;
   g.fillRect(0, 0, 256, 256);
   const texture = new THREE.CanvasTexture(canvas);
@@ -222,12 +225,12 @@ function glowTexture(key, stops) {
   return texture;
 }
 
-// A sun: a white-hot disc in a glow of its own colour, `size` across. Returns the group, to be
-// placed where it hangs.
+// A sun: a white-hot disc in a glow of its own colour that falls away as light does, to nothing,
+// `size` across. Returns the group, to be placed where it hangs.
 export function sunGlow(color = '#FFE6CC', size = 150) {
   const group = new THREE.Group();
-  const halo = glowTexture('halo', [[0, 'rgba(255,255,255,0.55)'], [0.25, 'rgba(255,255,255,0.12)'], [1, 'rgba(255,255,255,0)']]);
-  const disc = glowTexture('disc', [[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(255,255,255,0.9)'], [1, 'rgba(255,255,255,0)']]);
+  const halo = glowTexture('halo', (r) => (0.5 * (1 - r * r) ** 2) / (1 + (r / 0.07) ** 2));
+  const disc = glowTexture('disc', (r) => (r < 0.24 ? 1 : Math.exp(-(((r - 0.24) / 0.24) ** 2)) * (1 - r ** 4)));
   for (const [map, scale, tint] of [[halo, size * 6, color], [disc, size, '#FFFFFF']]) {
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: tint, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false }));
     sprite.scale.setScalar(scale);
@@ -235,6 +238,57 @@ export function sunGlow(color = '#FFE6CC', size = 150) {
     group.add(sprite);
   }
   return group;
+}
+
+// A comet's tail on the sky, one soft ribbon of light: a thin straight blue strand of gas, and a pale
+// fan of dust that opens and falls a little behind it, both brightest at the head and gone at the end.
+// `lay(at, wide, bright)` lays it out, `at(k, into)` the point a share k down it and `wide` half its
+// width at its end.
+const TAIL = 32;
+export function cometTail(blue = '#8FC4FF', pale = '#FFF1DC') {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array((TAIL + 1) * 6), 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: TAIL + 1 }, (_, i) => [-1, i / TAIL, 1, i / TAIL]).flat(), 2));
+  geometry.setIndex(Array.from({ length: TAIL }, (_, i) => [2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2]).flat());
+  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    uniforms: { blue: { value: new THREE.Color(blue) }, pale: { value: new THREE.Color(pale) }, bright: { value: 1 } },
+    vertexShader: 'varying vec2 vAt; void main() { vAt = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 blue; uniform vec3 pale; uniform float bright; varying vec2 vAt;
+      void main() {
+        float k = clamp(vAt.y, 0.0, 1.0), wide = 0.09 + 0.91 * pow(k, 0.8);
+        float edge = (1.0 - vAt.x * vAt.x) * (1.0 - vAt.x * vAt.x), down = (1.0 - k) * (1.0 - k);
+        float gas = vAt.x * wide / (0.03 + 0.05 * k), dust = (vAt.x - 0.34 * k) / 0.42;
+        vec3 light = blue * exp(-gas * gas) * down * (0.1 + 0.3 * exp(-k * 4.0));
+        light += pale * exp(-dust * dust) * edge * down * (0.05 + 0.2 * exp(-k * 3.5) + 0.45 * exp(-k * 16.0));
+        gl_FragColor = vec4(light * bright, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+  }));
+  mesh.name = 'comet tail';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -9;
+  const [head, end, side, spot] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  return {
+    mesh,
+    lay(at, wide, bright = 1) {
+      mesh.material.uniforms.bright.value = bright;
+      at(0, head);
+      at(1, end);
+      side.crossVectors(head, end.sub(head));
+      if (side.lengthSq() < 1e-6 * head.lengthSq()) side.set(head.y, -head.x, 0);   // pointing straight at the eye
+      side.normalize();
+      const { position } = geometry.attributes;
+      for (let i = 0; i <= TAIL; i += 1) {
+        const k = i / TAIL;
+        at(k, spot);
+        const w = wide * (0.09 + 0.91 * k ** 0.8);
+        position.setXYZ(2 * i, spot.x - side.x * w, spot.y - side.y * w, spot.z - side.z * w);
+        position.setXYZ(2 * i + 1, spot.x + side.x * w, spot.y + side.y * w, spot.z + side.z * w);
+      }
+      position.needsUpdate = true;
+    },
+  };
 }
 
 // ---- light and shadow between bodies ----

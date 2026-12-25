@@ -228,3 +228,52 @@ test('the ship never sees herself: her hull is out of the picture out in a syste
   assert.ok(hull.visible && halo.visible);
   windows.dispose();
 });
+
+test('space hangs the same way whenever one comes aboard: the giant rises on one side, passes high and sets on the other', async () => {
+  const { HUNG } = await import('./ships/tardis/openspace.js');
+  const real = Date.now;
+  const round = 1 / (1 / (230 * (Math.hypot(780, 520, 1520) / 1080) ** 1.5) - 1 / 1150);
+  const turns = [];
+  const path = [];
+  try {
+    for (let k = 0; k < 10; k += 1) {
+      Date.now = () => (Math.ceil(1766500000 / round) + k / 10) * round * 1000;
+      const space = spaceOf(hangar());
+      turns.push(hang(HUNG, space));
+      path.push(space.body.at.clone().sub(space.from).normalize().applyQuaternion(turns[k].clone().invert()));
+    }
+  } finally {
+    Date.now = real;
+  }
+  for (const turn of turns) assert.ok(turn.angleTo(turns[0]) < 1e-6, 'not hung by where the giant happens to stand');
+  assert.equal(Math.max(...path.map((way) => way.y)), path[0].y, 'highest where it should be');
+  assert.ok(path[9].y > 0.3 && path[1].y > 0.3 && path[9].z * path[1].z < 0, 'up before and after, on either side');
+  assert.ok(path[5].y < 0, 'and down between');
+});
+
+test('the picture all round is not all drawn again because the page is slow, only after a while out of sight', async () => {
+  const renderer = counting();
+  const room = new THREE.Scene();
+  let open = true;
+  lidOf(room, { round: true, seen: () => open });
+  const windows = createWindows(room);
+  const outside = hangar();
+  const camera = new THREE.PerspectiveCamera(62, 1.6, 0.1, 4000);
+  const real = performance.now;
+  let time = 1e5;
+  performance.now = () => time;
+  try {
+    const frame = () => { camera.updateMatrixWorld(true); windows.render(renderer, camera, outside, new THREE.Matrix4(), null, false); };
+    const sides = (after) => { time += after; const before = renderer.drawn.length; frame(); return renderer.drawn.slice(before).filter(({ target }) => target.isWebGLCubeRenderTarget).length; };
+    await shownOnce(windows, frame);
+    sides(100);
+    assert.equal(sides(1500), 1, 'a slow frame draws one side');
+    open = false;
+    assert.equal(sides(1500), 0);
+    open = true;
+    assert.equal(sides(1500), 6, 'back in the room: all of it');
+  } finally {
+    performance.now = real;
+  }
+  windows.dispose();
+});
