@@ -11,7 +11,8 @@ import banana from './banana.js';
 import diary from './diary.js';
 import duck from './duck.js';
 import writing from './writing.js';
+import angel from './gallery-angel.js';
 import { MAIN } from './main/index.js';
 import { ROOMS } from './rooms/index.js';
 
-export const LIST = [psychic, glasses, fobwatch, postcard, cricket, journal, banana, diary, duck, writing, ...MAIN, ...ROOMS];
+export const LIST = [psychic, glasses, fobwatch, postcard, cricket, journal, banana, diary, duck, writing, angel, ...MAIN, ...ROOMS];

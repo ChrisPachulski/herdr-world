@@ -8,6 +8,7 @@ import { TAU, disc, roundel } from '../../kit.js';
 import { MAKES, NOISE, shoes, tallOf } from './kitchen-boots.js';
 import { furnish, turned } from './kitchen-things.js';
 import { framing, glazing, oaken, rubble } from './kitchen-window.js';
+import { prizes } from './kitchen-prizes.js';
 
 const W0 = -8, W1 = 2, D0 = 3, D1 = 14, RIDGE = -3;    // the hall: from W0 to W1 across, D0 to D1 in from the door
 const EAVES = 5.5, SLOPE = 0.58;
@@ -391,7 +392,9 @@ export function build(ctx) {
     // The back wall, thick about the window, whose splay goes back to the glass.
     pile.put(stone, panel(10, 8.4), [RIDGE, 4.2, -D1]);
     const face = 13.72, half = PANE.half + 0.24, edge = (x) => crown(PANE.x + ((x - PANE.x) * PANE.half) / half) + 0.2;
-    const outline = new THREE.Shape([[-5.3, 2.9], [-0.7, 2.9], [-0.7, roofAt(-0.7)], [RIDGE, roofAt(RIDGE)], [-5.3, roofAt(-5.3)]].map((p) => new THREE.Vector2(...p)));
+    const LEDGE = 5.43, FAR = 4.98;                   // over the racks the thick of it goes on out to the side walls, and carries the roundels
+    const outline = new THREE.Shape([[-5.3, 2.9], [-0.7, 2.9], [-0.7, LEDGE], [RIDGE + FAR, LEDGE], [RIDGE + FAR, roofAt(RIDGE + FAR)], [RIDGE, roofAt(RIDGE)], [RIDGE - FAR, roofAt(RIDGE - FAR)], [RIDGE - FAR, LEDGE], [-5.3, LEDGE]].map((p) => new THREE.Vector2(...p)));
+    for (const s of [-1, 1]) pile.put(stone, panel(FAR - 2.3, D1 - face).rotateX(Math.PI / 2), [RIDGE + s * (FAR + 2.3) / 2, LEDGE, -(D1 + face) / 2]);
     const N = 24, ring = [[PANE.x - half, PANE.y0 - 0.1], ...Array.from({ length: N + 1 }, (_, k) => { const x = PANE.x - half + (k / N) * 2 * half; return [x, edge(x)]; }), [PANE.x + half, PANE.y0 - 0.1]];
     const glass = [[PANE.x - PANE.half, PANE.y0], ...Array.from({ length: N + 1 }, (_, k) => { const x = PANE.x - PANE.half + (k / N) * 2 * PANE.half; return [x, crown(x)]; }), [PANE.x + PANE.half, PANE.y0]];
     outline.holes.push(new THREE.Path(ring.map((p) => new THREE.Vector2(...p))));
@@ -406,7 +409,7 @@ export function build(ctx) {
     const lens = basic('#D8A878');
     lens.map = ctx.mats.lens.map;
     const { frame, lens: eye } = roundel(0.34, 0.05);
-    for (const s of [-1, 1]) for (const [x, y] of [[2.62, 6.05], [2.62, 5.35], [2.05, 7.22]]) for (const [m, part, up] of [[fins, frame, 0], [lens, eye, 0.012]]) pile.put(m, part, [RIDGE + s * (x + (x > 2.5 ? 0.18 : 0)), y, -face + up], [0, 0, 0], [1, 1, 1]);
+    for (const s of [-1, 1]) for (const [x, y] of [[2.62, 5.98], [2.05, 7.22]]) for (const [m, part, up] of [[fins, frame, 0], [lens, eye, 0.012]]) pile.put(m, part, [RIDGE + s * (x + (x > 2.5 ? 0.18 : 0)), y, -face + up], [0, 0, 0], [1, 1, 1]);
   }
 
   ///////////////
@@ -470,7 +473,7 @@ export function build(ctx) {
   ///////////////
   // The racks
   ///////////////
-  const boots = shoes((m) => lit(m, 'racks'), { places: [10, 23] });
+  const boots = shoes((m) => lit(m, 'racks'), { places: [9, 20] });
   const card = canvasTex(128, 128, (pen, S) => {
     pen.fillStyle = '#DAD2C6';
     pen.fillRect(0, 0, S, S);
@@ -587,8 +590,8 @@ export function build(ctx) {
     for (const p of wedge) upright('under', p, 0, Math.min(2.72, stairTop(p) - 0.25), DEEP);
     const side = new THREE.Shape([[STAIR.from + 0.4, 0], [13.6, 0], [13.6, 2.75], [STAIR.to, 2.75]].map((p) => new THREE.Vector2(...p)));
     pile.put(rackBack, new THREE.ShapeGeometry(side).rotateY(-Math.PI / 2).scale(1, 1, -1).scale(-1, 1, 1), [0.74, 0, 0]);
-    // On the balcony, either side of the window.
-    for (const [from, to] of [[-7.6, -5.32], [-0.68, 1.6]]) {
+    // On the balcony, left of the window; to its right, at the head of the stair, the best of them have a case.
+    for (const [from, to] of [[-7.6, -5.32]]) {
       const ends = every(from, to, 1.1);
       for (const [y, clear] of levels(DECK + 0.1, 5.3, [0.38, 0.5, 0.31, 0.36, 0.28, 0.4])) stood('back', y, [[from, to, ends]], clear, DEEP, { muddy: 0.2, dust: 0.6 });
       for (const p of ends) upright('back', p, DECK, 5.4, DEEP);
@@ -601,7 +604,6 @@ export function build(ctx) {
     behind('front', -7.6, -1.24, 0, 5.4);
     behind('front', -1.24, 1.6, PASSAGE + 0.3, 5.4);
     behind('back', -7.6, -5.32, DECK, 5.4);
-    behind('back', -0.68, 1.6, DECK, 5.4);
   }
   // The portal the passage comes out by.
   for (const s of [-1, 1]) across(oak, [[s * 1.16, 0, -D0 - 0.12], [s * 1.16, PASSAGE + 0.1, -D0 - 0.12]], 0.16, 0.26, { c: 0.025 });
@@ -613,6 +615,8 @@ export function build(ctx) {
   }
 
   const things = furnish({ room, lit, own, timber, pile, blot, boots, iron, brass, oak, pale, dark, stone, slate, plain, places: { stove: STOVE, out: OUT, great: GREAT, wheel: CHANDELIER, bench: BENCH_LAMP, passage: DOOR_LAMP, pegs: PEG_LAMP, upper: UPPER_LAMP, bucket: [-5.25, -11.3], settle: [-5.15, -8.95] } });
+
+  const best = prizes(room, [0.48, DECK + FLOOR_UP, -D1 + 0.002]);
 
   pile.done();
   blot.done();
@@ -626,6 +630,7 @@ export function build(ctx) {
     idle(t, drive) {
       things.idle(t);
       window.tick(t);
+      best.tick(t);
       const near = t % 27;
       own.flash.value = t < 1 ? 0 : Math.max(0, Math.exp(-near * 7) * (0.55 + 0.45 * Math.sin(near * 60)) + 0.75 * Math.exp(-Math.abs(near - 0.42) * 14) * (near > 0.3 ? 1 : 0));
       const lick = 0.86 + 0.1 * Math.sin(t * 7.3) * Math.sin(t * 3.1) + 0.07 * Math.sin(t * 17.7 + 1) + 0.05 * Math.sin(t * 1.3);

@@ -397,6 +397,7 @@ void bkTry( int id, vec2 at, vec2 slide ) {
   bkBest = t; bkWho = id; bkWhat = 0; bkOn = o + v * t; bkWay = v;
 }
 // What is seen through the opening 'row' of the table at 'at', looking 'slide' sideways for every metre in.
+uniform vec3 bkWood;
 BkHit bkLook( vec2 at, vec2 slide, vec2 size, int row, vec2 dx, vec2 dy, bool fine ) {
   vec2 left = vec2( slide.x > 0.0 ? size.x - at.x : at.x, slide.y > 0.0 ? size.y - at.y : at.y ) / max( abs( slide ), vec2( 1e-4 ) );
   float most = min( BK_DEEP * 0.985, min( left.x, left.y ) );
@@ -479,7 +480,7 @@ BkHit bkLook( vec2 at, vec2 slide, vec2 size, int row, vec2 dx, vec2 dy, bool fi
   } else {
     // The shelf itself: its board, the board over it, the uprights, or its back.
     float grain = 0.82 + 0.18 * sin( ( most == left.y ? t * 210.0 : p.y * 9.0 ) + sin( p.x * 13.0 ) * 2.4 );
-    o.skin = vec3( 0.21, 0.078, 0.034 ) * grain;
+    o.skin = bkWood * grain;
     if ( most == left.y ) {
       o.face = vec3( 0.0, - sign( slide.y ), 0.0 );
       if ( slide.y > 0.0 ) o.skin *= 0.5;
