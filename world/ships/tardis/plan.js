@@ -965,7 +965,7 @@ export const AREAS = [
     name: 'Console room',
     zone: 'console',
     origin: [0, 0, 0],
-    budget: 520000,                                 // (132,000 before its walls, dome, canopy and struts were cast in the round, every copy of a roundel counted) 120,000 before the room grew 1.24 times wider (owner, 2026-11-30); 126,000 until the check counted every instanced copy, some 5,600 triangles the room always drew
+    budget: 938000,                                 // 132,000 before this round, with 388,000 for its walls, dome, canopy and struts cast in the round and 418,000 for the console's panels and what stands on them
     lights: 9,
     spawn: { at: [0, 0, SEAT.eye[2]], facing: 0 },
     shapes: [
@@ -1478,7 +1478,7 @@ export const BUDGET = {
   sills: 200,
   entry: 2000,
   coatstand: 2000,
-  console: 42000,
+  console: 460000,                                  // (42,000 before its panels, controls, salvage, collar, coral, drum and housing were cast in the round) one build of forge.js, most of it a single mesh
   eggs: 64000,                                      // (62,000 before the ninth sonic, its pocket and the fez, on its block and in the mirror; 8,000 before) the nine Doctors' sonic screwdrivers at up to 3,500 each, and the pocket each stands in, cut from the cloth of its own outfit once that is read (sonics.js)
   corridors: 200000 + 11 * 130000 + 20000 + 75000, // (78,500 before their walls, deck and coral were cast in the round) each piece's shape counted once however many copies stand of it; with the copies no more than 300,000 of it is drawn from any one spot, what is round a corner being left out; each room behind a sonic door up to 130,000, the greenhouse 150,000, the observatory 205,000 (tardis.test.mjs; 60,000 before its showcases, scrolls, bottles, rock and fountain were built), drawn only while its door stands open
   wardrobe: 311000,                                 // (291,000 before the eleventh Doctor's outfit and its stand, read after it is built; 238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
