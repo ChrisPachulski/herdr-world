@@ -3,7 +3,7 @@
 // watering it opens, clears its throat, and sings. Then it goes to seed, and the seeds go looking for somewhere;
 // one of them always comes back to the pot.
 import { THREE, TAU, hash, clamp, lerp, smooth, copper, brass, wood, group, words, rope, turned, folded, join, heightTex, canvasTex, SERIF, unpointed } from './bits.js';
-import { sheet, tint } from '../kit.js';
+import { sheet, tint, burn } from '../kit.js';
 
 const SAYS = ['A seedling. Nobody has written what it is', 'It would like some water', 'It has seen you', 'It is thinking about flowering', 'It is an alto', 'It has gone to seed. They grow up so fast', 'And again'];
 const TUNE = [[392, 0, 0.42], [494, 0.44, 0.42], [587, 0.88, 0.62], [523, 1.54, 0.3], [494, 1.86, 0.3], [440, 2.18, 0.56], [494, 2.78, 0.3], [587, 3.1, 0.3], [784, 3.44, 1.3]];
@@ -13,6 +13,7 @@ export default {
   name: 'A seedling that sings when it is ready',
   room: 'greenhouse',
   place: { at: [4.41, -3.6, 11.51], turn: -1.35 },
+  light: { level: 1.35 },
   line: (f) => f.state.says ?? SAYS[0],
   hold: { face: [0.2, 0, 0], size: 0.205, at: [0.012, 0.085, 0] },
   parts: { can: 'The watering can', plant: (f) => (f.state.age >= 3 ? 'Take a bow' : 'Tickle it') },
@@ -80,7 +81,11 @@ export default {
     f.body.add(drops);
     const joy = f.motes({ count: 60, color: '#FFD8A0', size: 0.0026, spread: 0.02 });
     f.body.add(joy);
-    f.own = { plant, stem, leaves, head, petals, disc, eyes, mouth, sepals, clock, seeds, SEEDS, can, drops, joy, earth, age: 0, open: 0, puff: 0, lean: 0, S, K, seed: Array.from({ length: SEEDS }, (_, k) => { const y = 1 - ((k + 0.5) / SEEDS) * 1.75, a = k * 2.39996, r = Math.sqrt(Math.max(0, 1 - y * y)); return new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, y); }) };
+    // Left to itself the sprout has a light of its own, very small.
+    const alive = f.halo('#8CE050', 0.065);
+    alive.position.set(0, 0.05, 0);
+    f.body.add(alive);
+    f.own = { alive, green, leafM, plant, stem, leaves, head, petals, disc, eyes, mouth, sepals, clock, seeds, SEEDS, can, drops, joy, earth, age: 0, open: 0, puff: 0, lean: 0, S, K, seed: Array.from({ length: SEEDS }, (_, k) => { const y = 1 - ((k + 0.5) / SEEDS) * 1.75, a = k * 2.39996, r = Math.sqrt(Math.max(0, 1 - y * y)); return new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, y); }) };
     f.own.bend = () => {
       const { age, lean } = f.own;
       const long = 0.012 + 0.03 * Math.min(1, age) + 0.026 * clamp(age - 1) + 0.022 * clamp(age - 2);
@@ -180,6 +185,9 @@ export default {
       o.seeds.instanceMatrix.needsUpdate = true;
     }
     if (!state.busy) o.drops.set({ bright: 0 });
+    const lying = (1 - f.k) * (0.85 + 0.15 * Math.sin(f.t * 1.1));
+    for (const m of [o.green, o.leafM]) burn(m, '#7ACC3A', 0.4 * lying);
+    o.alive.set(0.15 * lying);
   },
   left(f) { const { state, own: o } = f; for (const name of [...f.tracks.keys()]) if (name.startsWith('after-')) f.forget(name); f.stop('can'); f.stop('grow'); if (state.fly || state.age >= 4) { state.age = 0; o.age = 0; o.open = o.puff = 0; } else { state.age = Math.round(o.age); } state.song = state.fly = 0; state.busy = false; state.says = state.age ? SAYS[Math.min(4, state.age + 1)] : undefined; o.can.position.set(0.0505, 0, 0.0135); o.can.rotation.set(0, 2.3, 0); },
   sketch(pen, x, y, s, h) {

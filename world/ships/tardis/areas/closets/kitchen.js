@@ -419,7 +419,10 @@ export function build(ctx) {
   const across = (m, points, w, h, how) => pile.put(m, timber(points, w, h, how), [0, 0, 0]);
   {
     const top = DECK + FLOOR_UP, flat = (x0, x1, d0, d1) => {
-      const g = panel(d1 - d0, x1 - x0).rotateX(-Math.PI / 2).rotateY(Math.PI / 2);
+      const g = panel(d1 - d0, x1 - x0), { uv } = g.attributes;
+      // Its three pieces are one floor: the boards run on from each to the next, a whole one at the edge of it.
+      for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) + d0 - BACK + 18, uv.getY(i) - x1 + 20);
+      g.rotateX(-Math.PI / 2).rotateY(Math.PI / 2);
       pile.put(deck, g, [(x0 + x1) / 2, top, -(d0 + d1) / 2]);
       pile.put(lining, panel(d1 - d0, x1 - x0).rotateX(Math.PI / 2).rotateY(Math.PI / 2), [(x0 + x1) / 2, DECK - 0.05, -(d0 + d1) / 2]);
     };

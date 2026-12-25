@@ -934,6 +934,9 @@ function desk(kit) {
   ['#E83A2A', '#F0B020', '#4AA040', '#E870A0', '#E87020'].forEach((tone, k) => d.put(f.paper, lathe([[0, 0], [0.008, 0.007], [0, 0.022]], 6), [-0.23 + (k < 3 ? (k - 1) * 0.02 : 0.08 + k * 0.012), top + (k < 3 ? 0.08 : 0.006), k < 3 ? 0.24 : 0.27 + k * 0.014], [k < 3 ? 0.4 : 1.4, k, 0], 1, tone));
   // Over it a chart of the two skies, framed.
   framed(kit, STANDING.desk, 1.92, 1.36, 0.94, 0);
+  // To either side of it the moon as she was drawn at the glass, and the great comet.
+  framed(kit, STANDING.desk - 16.5, 1.92, 0.62, 0.92, 1);
+  framed(kit, STANDING.desk + 16.5, 1.92, 0.62, 0.92, 2);
 }
 
 // Four pictures on one sheet, each in a walnut frame with a gilt slip: `which` of them.

@@ -147,6 +147,19 @@ function told(f, own) {
   return ctx;
 }
 
+// One that lies on a room's water goes up and down with it, and its rings are the water's own
+// (drive.water, world/ships/contract.md): ctx.ring(x, z, size, how strong), in the thing's own coordinates.
+function float(f, own) {
+  const { water } = f.drive;
+  own.level ??= f.root.position.y;
+  const { x, z } = f.root.position;
+  f.root.position.y = own.level + (water?.lap?.(x, z) ?? 0);
+  own.ctx.ring = water?.dropped ? (u, v, size, k) => {
+    own.group.localToWorld(to.set(u, 0, v));
+    water.dropped(to.x, to.z, { r: size * own.grow * 0.5, h: -0.05 * k, spray: 0 });
+  } : null;
+}
+
 ///////////////
 // As finds.js takes them
 ///////////////
@@ -199,6 +212,8 @@ export function lay(spec) {
       };
       f.own.lay = o;
       f.body.add(made.group);
+      // What it throws up and leaves on the water is drawn over the water, which is itself drawn late.
+      if (at.place?.afloat) made.group.traverse((child) => { if (child.material?.transparent) child.renderOrder = 3; });
       for (const [name, object] of Object.entries(made.parts ?? {})) f.part(name, object);
       ready(f, o, true);
       // Its shade stays where it lies when it is taken up.
@@ -220,6 +235,7 @@ export function lay(spec) {
     every(f, dt) {
       const o = own(f);
       told(f, o);
+      if (at.place?.afloat) float(f, o);
       if (o.moving && f.k <= 0) { arrive(f, o); return; }
       if (o.free || f.t >= clock.still + STILL || f.t < clock.still) o.made.frame?.(o.ctx.t, dt, o.ctx);
       if (f.k > 0) ready(f, o, false);
