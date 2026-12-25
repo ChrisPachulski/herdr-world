@@ -213,6 +213,10 @@ export function moonOf(system, n) {
   };
 }
 
+// The clock every sky goes by, the hangar's, a voyage's and those of a ship's own windows, in
+// seconds: the time of day itself, so that every machine shows the same sky at the same moment.
+export const clock = () => Date.now() / 1000;
+
 // A planet's year about its suns, in seconds. The other bodies of its sky take what their own
 // distance from the suns gives them, counted from the planet's as Kepler has it.
 export const YEAR = 1500;

@@ -7,7 +7,8 @@
 // its distance: the hangar in about eight minutes, the moons inside its orbit faster, the ice
 // moon outside it slower, passing close by when the hangar overtakes it. Two small moons share the hangar's own
 // orbit, one going before it and one after, as moons do that a giant has caught there: the one
-// is up before the giant rises and the other after it has set, so the glass is seldom empty. The
+// is up before the giant rises and the other after it has set. And one great moon far out has a month
+// just as long as the hangar's day, so it comes to the glass each time the giant is down. The
 // sun keeps close to the orbit's plane, so each time round the giant hides it for the better part
 // of a minute, and the giant goes from full to a lit ring of air on a dark disc and back. Each
 // moon keeps one face to the giant; the ring and the moons throw their shadows, and take the
@@ -15,7 +16,7 @@
 import { THREE } from '../storyboard/rig.js';
 import { TAU, bakeSky, steadyStars, sunGlow, lightOf, gasMaterial, groundMaterial, rockMaterial, ringTexture, ringGeometry, ringMaterial, seeded } from './heavens.js';
 import { canvasTex } from '../storyboard/rig.js';
-import { paintWorld } from './systems.js';
+import { clock, paintWorld } from './systems.js';
 import { buildNeighbours } from './sky.js';
 
 const BAND = [0.42, 0.62, 0.66];                     // the galaxy's plane, by its normal: the band arcs over the dome and down past the mouth
@@ -25,7 +26,7 @@ const DAY = 1150;                                    // seconds the hangar takes
 const SPIN = 900;                                    // seconds the giant takes to turn once
 const INNER = 230;                                   // seconds the inner moon takes to go round
 const R = 400;                                       // the giant's radius
-const MOONS = 6;                                     // the giant's moons, each casting and taking shadow
+const MOONS = 7;                                     // the giant's moons, each casting and taking shadow
 const BETA = (9 * Math.PI) / 180;                    // how far the sun's path lies off the orbit's plane, upward: under the giant's 12.9 degrees, so the giant still hides it
 const EDGE = 2900;                                   // as far off as a moon is drawn: inside the other worlds and the stars
 
@@ -107,8 +108,10 @@ export function buildSpace(scene, renderer, { sun, planetAt, from = new THREE.Ve
 
   // Its moons, each what its place round the giant has made it: a sulphur-yellow one kneaded hot
   // by the giant's pull, closest in; the grey cratered one; a small tan one; outside the hangar's
-  // own orbit, a moon of cracked ice; and the two that share that orbit, `lead` radians before
-  // the hangar and behind it.
+  // own orbit, a moon of cracked ice; the two that share that orbit, `lead` radians before the
+  // hangar and behind it; and the great rust-red one that keeps step with the hangar's day, its
+  // distance worked out from that, so it stands always the same way from the giant as the hall sees it, a little round
+  // from where the giant is highest: from there one or other of them is always in the glass ahead.
   const moons = [
     { name: 'grey moon', a: R * 2.7, r: 62, tint: '#9A9EA6', seed: 4.1, start: 0.6, tilt: 0 },
     { name: 'tan moon', a: R * 3.45, r: 34, tint: '#B5A894', seed: 9.7, start: 3.4, tilt: 0.035 },
@@ -116,12 +119,13 @@ export function buildSpace(scene, renderer, { sun, planetAt, from = new THREE.Ve
     { name: 'ice moon', a: R * 6.3, r: 84, kind: 'ice', hue: 205, seed: 'rime moon', start: 5.0, tilt: 0.02 },
     { name: 'moon before', a: OUT, r: 78, tint: '#A88F80', seed: 15.3, lead: 0.62 },
     { name: 'moon behind', a: OUT, r: 56, tint: '#8C949C', seed: 21.9, lead: -0.6 },
+    { name: 'rust moon', a: R * 2.7 * (DAY / INNER) ** (2 / 3), r: 150, kind: 'desert', hue: 16, seed: 'rust moon', instep: 0.3 },
   ].map((moon) => {
     // One that goes farther off than EDGE is drawn nearer and smaller by as much, and so are the
     // giant, the ring and the moons its own light knows, so it looks and is shadowed the same.
     const light = moon.a + OUT > EDGE && moon.lead === undefined ? { ...lightOf({ sun: sun0, centre: planetAt, axis: axis0, planet: R, moons: MOONS }), sun: shared.sun, axis: shared.axis, ringMap: shared.ringMap } : shared;
     const material = moon.kind
-      ? groundMaterial(light, { map: canvasTex(1024, 512, (g, w, h) => paintWorld(g, w, h, moon)), air: moon.kind === 'lava' ? '#FFC870' : '#BFE0FF', thick: 0.08, molten: moon.kind === 'lava' ? 0.7 : 0, rough: 0.5, pits: moon.kind === 'ice' ? 0.25 : 0.4, seed: moon.r, moon: true, moons: MOONS, terrain: moon.kind })
+      ? groundMaterial(light, { map: canvasTex(1024, 512, (g, w, h) => paintWorld(g, w, h, moon)), air: moon.kind === 'lava' ? '#FFC870' : moon.kind === 'desert' ? '#FFB48A' : '#BFE0FF', thick: moon.kind === 'desert' ? 0.22 : 0.08, molten: moon.kind === 'lava' ? 0.7 : 0, rough: 0.5, pits: moon.kind === 'ice' ? 0.25 : 0.4, seed: moon.r, moon: true, moons: MOONS, terrain: moon.kind })
       : rockMaterial(light, { ...moon, moons: MOONS });
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(moon.r, 64, 32), material);
     mesh.name = moon.name;
@@ -165,6 +169,7 @@ export function buildSpace(scene, renderer, { sun, planetAt, from = new THREE.Ve
     spin.rotation.y = (TAU * when) / SPIN;
     moons.forEach((moon, i) => {
       if (moon.lead !== undefined) giantFrom(when, moon.lead, moon.at).multiplyScalar(-moon.a);
+      else if (moon.instep) moon.at.copy(sight).multiplyScalar(Math.cos(moon.instep)).addScaledVector(across, Math.sin(moon.instep)).multiplyScalar(moon.a);
       else {
         const angle = moon.start + (TAU * when) / moon.period;
         moon.at.set(Math.cos(angle) * moon.a, 0, -Math.sin(angle) * moon.a).applyAxisAngle(tipped, moon.tilt).applyQuaternion(system.quaternion);
@@ -201,7 +206,6 @@ export function buildSpace(scene, renderer, { sun, planetAt, from = new THREE.Ve
     }
     return false;
   }
-  const clock = () => Date.now() / 1000;
   place(clock());
   // Space with nothing of the hall in it, for a room that opens on it alone (outside.js 'space'): a
   // scene that lists these very objects, which stay the hangar's and are moved with it, and what

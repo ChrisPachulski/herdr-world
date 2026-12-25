@@ -11,12 +11,12 @@
 // the clock, so every machine shows the same sky. voyage.js flies the ship here, says which
 // session each body stands for and names them on screen.
 import { THREE, canvasTex } from '../storyboard/rig.js';
-import { dice, seedOf, moonOf, orrery } from './systems.js';
+import { dice, seedOf, moonOf, orrery, clock } from './systems.js';
 import { T } from './deck.js';
 import { LEVEL } from './graphics.js';
 import { piece, paint, has } from './blender/models.js';
 import { shuttlePaints, glowing, mergeByPaint } from './station.js';
-import { bakeSky, bakeWeather, steadyStars, sunGlow, lightOf, gasMaterial, cloudShell, airShell, ringTexture, ringGeometry, ringMaterial, rockSwarm, drawTowns } from './heavens.js';
+import { bakeSky, bakeWeather, steadyStars, sunGlow, lightOf, gasMaterial, cloudShell, airShell, ringTexture, ringGeometry, ringMaterial, rockSwarm, drawTowns, cometTail } from './heavens.js';
 import { bakeGround, warmGround, worldMaterial, solid } from './terrain.js';
 
 const CLOUD_STEPS = { low: 6, medium: 8, high: 12, ultra: 18 }[LEVEL];   // how finely a line of sight is followed through a world's clouds
@@ -46,8 +46,6 @@ function haze(parent, color, size, at, opacity) {
   parent.add(sprite);
   return sprite;
 }
-
-const clock = () => Date.now() / 1000;
 
 // How thick each kind of world's air is, from none to 1, and the colour it glows where that
 // is not the world's own.
@@ -112,11 +110,12 @@ const DRAW = {
     const color = `hsl(${feature.hue}, 80%, 78%)`;
     const head = haze(sky, '#FFFFFF', SKY * 0.03, new THREE.Vector3(), 1);
     head.name = 'comet';
-    const tail = Array.from({ length: 16 }, (_, i) => haze(sky, color, SKY * (0.05 - 0.032 * (i / 15)), new THREE.Vector3(), 0.5 * (1 - i / 15) ** 1.6));
+    const tail = cometTail(color);
+    sky.add(tail.mesh);
     return (dt, seconds, round) => {
       const now = round.comet[nth];
       head.position.set(...now.dir).multiplyScalar(SKY * 0.97);
-      tail.forEach((puff, i) => puff.position.set(...now.tail(i / 15)).multiplyScalar(SKY * 0.97));
+      tail.lay((k, into) => into.set(...now.tail(k)).multiplyScalar(SKY * 0.97), SKY * 0.05);
     };
   },
   // Another world of the same system, far off: a small lit disc in its phase, sometimes ringed,
