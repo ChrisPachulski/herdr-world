@@ -146,6 +146,27 @@ export const sidePicture = (wide, high, flip, seed, { cracks = [], tally = false
 // Plain old plaster to tile, for the walls no ball reaches.
 export const plainPicture = () => canvasTex(768, 768, (pen, w, h) => plaster(pen, w, h, 9, { px: w / 3, foot: false, marks: 0 }));
 
+// Soft shade worked into a picture already drawn: `shapes` are triangles [u, v, u, v, u, v], from its upper
+// left corner, laid down together as one, blurred `blur` of its dots and `dark` at their middle.
+export const castOn = (texture, shapes, blur, dark) => {
+  const { image } = texture, pen = image.getContext('2d'), { width: w, height: h } = image, aside = 4 * w;
+  pen.save();
+  pen.shadowColor = rgb(44, 24, 10, dark);
+  pen.shadowBlur = blur;
+  pen.shadowOffsetX = aside;                           // the shapes themselves fall outside the picture, their shade on it
+  pen.fillStyle = '#000';
+  pen.beginPath();
+  for (const [a, b, c, d, e, f] of shapes) {
+    const over = (c - a) * w * (f - b) * h - (e - a) * w * (d - b) * h;
+    pen.moveTo(a * w - aside, b * h);
+    for (const [u, v] of over > 0 ? [[c, d], [e, f]] : [[e, f], [c, d]]) pen.lineTo(u * w - aside, v * h);
+    pen.closePath();
+  }
+  pen.fill();
+  pen.restore();
+  texture.needsUpdate = true;
+};
+
 // Strip maple, a strip every 57 mm, end joints broken, worn pale down the middle of the court.
 export const mapleStrips = 40;
 export const maplePicture = () => canvasTex(1024, 1024, (pen, w, h) => {
