@@ -100,10 +100,11 @@ const FLOOR = `
   float seam = smoothstep(0.0015 + fine, 0.0, join) * min(1.0, 0.002 / fine) * step(vAt.z, -1.9);
   seen += seam * (G_LINE * 0.16 + 0.3 * sunTint);
   // Fine dust and the wear of nine hundred years of feet, seen only where light falls across it.
-  float dust = 0.35 + 0.9 * gNoise(vec3(q * 2.3, 4.0)) * gNoise(vec3(q * 60.0, 2.0)) + 0.25 * gNoise(vec3(q * 190.0, 3.0));
+  float near = smoothstep(0.006, 0.0015, length(fwidth(q)));
+  float dust = 0.55 + 0.5 * gNoise(vec3(q * 1.3, 4.0)) + near * 0.5 * (gNoise(vec3(q * 170.0, 3.0)) - 0.5);
   vec3 sun = gSun(vAt);
   float ahead = 0.5 + 1.5 * pow(max(dot(way, sunWay), 0.0), 2.0);
-  seen += sun * 0.030 * dust * ahead * max(sunWay.y, 0.0);
+  seen += sun * vec3(0.72, 0.86, 1.0) * 0.018 * dust * ahead * max(sunWay.y, 0.0);
   seen += bodyTint * 0.004 * dust * max(bodyWay.y, 0.0);
 #ifndef G_PLAIN
   seen += gFire(vAt) * 0.60;
@@ -127,7 +128,7 @@ const SLAB = `
   float F = 0.04 + 0.96 * pow(1.0 - c, 5.0);
   float side = 1.0 - smoothstep(0.5, 0.9, abs(n.y));
   vec3 seen = gAround(vAt, reflect(way, n), 0.5) * F;
-  float bands = 0.6 + 0.4 * gNoise(vec3(vAt.xz * 3.0, vAt.y * 160.0));
+  float bands = 0.25 + 1.1 * pow(gNoise(vec3(vAt.xz * 5.0, vAt.y * 110.0)), 2.0) + 0.5 * pow(1.0 - c, 2.0);
   seen += side * bands * (vec3(0.030, 0.085, 0.078) + gSun(vAt) * vec3(0.10, 0.22, 0.20) + bodyTint * 0.12);
   seen += (1.0 - side) * gSun(vAt) * 0.05;
   gl_FragColor = vec4(seen, clamp(F + 0.06 + 0.62 * side, 0.0, 1.0));
