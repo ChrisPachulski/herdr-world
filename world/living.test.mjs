@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { SETS, MADE_OF, AIR_TOP, LOW_PATH, layOut, looksOf, createLiving } from './living.js';
+import { SETS, MADE_OF, AIR_TOP, LOW_PATH, GAS_PATH, layOut, looksOf, beltsOf, createLiving } from './living.js';
 import { WORLDS, MOONS } from './systems.js';
 import { lightOf } from './heavens.js';
 import { THREE } from '../storyboard/rig.js';
@@ -22,9 +22,16 @@ test('along the ship\'s path no place lies beside itself, once round and back to
   }
 });
 
-test('every kind of world is a gas world or made of a set of places, and every moon is', () => {
-  for (const { kind } of WORLDS) assert.notEqual(kind in MADE_OF, ['banded', 'storm', 'haze'].includes(kind), kind);
-  for (const { kind } of MOONS) assert.ok(SETS[MADE_OF[kind]], kind);
+test('every kind of world and moon is made of a set of places', () => {
+  for (const { kind } of [...WORLDS, ...MOONS]) assert.ok(SETS[MADE_OF[kind]], kind);
+});
+
+test('a gas world always wears the same belts, and no two worlds the same ones', () => {
+  for (const kind of ['banded', 'storm', 'haze']) {
+    const strips = seeds.map((seed) => beltsOf(kind, 200, seed).join());
+    assert.equal(new Set(strips).size, seeds.length, kind);
+    assert.equal(strips[0], beltsOf(kind, 200, seeds[0]).join());
+  }
 });
 
 test('every place has its colours and its lie, and there are both halves of the weather', () => {
@@ -32,7 +39,7 @@ test('every place has its colours and its lie, and there are both halves of the 
 });
 
 test('the ship goes round clear of the air, and the world is lit by the lights it is given', () => {
-  assert.ok(LOW_PATH.clear > AIR_TOP && LOW_PATH.far > LOW_PATH.clear);
+  for (const path of [LOW_PATH, GAS_PATH]) assert.ok(path.clear > AIR_TOP && path.far > path.clear);
   const light = lightOf({ sun: new THREE.Vector3(1, 0, 0), centre: new THREE.Vector3(), axis: new THREE.Vector3(0, 1, 0), planet: 100, moons: 8 });
   const living = createLiving(light, { kind: 'garden', hue: 100, seed: 'x', radius: 100, turn: new THREE.Quaternion() });
   assert.equal(living.mesh.material.uniforms.sun, light.sun);

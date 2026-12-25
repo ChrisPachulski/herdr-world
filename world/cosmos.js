@@ -10,12 +10,10 @@
 import { THREE, canvasTex } from '../storyboard/rig.js';
 import { dice, seedOf, moonOf, paintWorld } from './systems.js';
 import { T } from './deck.js';
-import { LEVEL } from './graphics.js';
 import { createTraffic } from './traffic.js';
-import { bakeSky, bakeWeather, steadyStars, sunGlow, lightOf, gasMaterial, cloudShell, airShell, ringTexture, ringGeometry, ringMaterial, rockSwarm } from './heavens.js';
-import { createLiving, LOW_PATH } from './living.js';
+import { bakeSky, steadyStars, sunGlow, lightOf, ringTexture, ringGeometry, ringMaterial, rockSwarm } from './heavens.js';
+import { createLiving, LOW_PATH, GAS_PATH } from './living.js';
 
-const CLOUD_STEPS = { low: 6, medium: 8, high: 12, ultra: 18 }[LEVEL];   // how finely a line of sight is followed through a world's clouds
 const SKY = 16000;                                  // how far off the sky is drawn; nothing in a system is further
 export const DEPTH = { near: 1, far: 44000 };       // what the camera must see while it is out here
 const UP = new THREE.Vector3(0, 1, 0);
@@ -52,11 +50,6 @@ function globe(body, wide, segments) {
   );
 }
 
-// How thick each kind of world's air is, from none to 1, and the colour it glows where that
-// is not the world's own.
-const AIR = { banded: 0.7, storm: 0.7, haze: 1 };
-const airOf = ({ hue }) => hsl(hue, 0.8, 0.56);
-
 // Flat bands round a far world, as seen in a ring: `near` and `far` are its edges in radii.
 function ringOf(radius, ring, seed) {
   const rand = dice(seedOf(`ring/${seed}`));
@@ -81,19 +74,9 @@ function ringOf(radius, ring, seed) {
 
 const hsl = (h, s, l) => new THREE.Color().setHSL((((h % 360) + 360) % 360) / 360, s, l);
 
-// The colours a gas world's clouds are drawn in, by its kind and hue.
-function cloudsOf(kind, hue) {
-  if (kind === 'storm') return { deep: hsl(hue, 0.4, 0.06), mid: hsl(hue + 8, 0.34, 0.17), pale: hsl(hue + 20, 0.24, 0.42), storm: hsl(hue + 40, 0.4, 0.75), turb: 1.8 };
-  if (kind === 'haze') return { deep: hsl(hue, 0.3, 0.16), mid: hsl(hue + 10, 0.3, 0.25), pale: hsl(hue - 6, 0.26, 0.38), storm: hsl(hue, 0.2, 0.5), turb: 0.6 };
-  // Belts and zones a little apart in colour, as ammonia and what lies under it are, none of them bright.
-  return { deep: hsl(hue * 0.35 + 8, 0.4, 0.1), mid: hsl(hue * 0.5 + 12, 0.32, 0.24), pale: hsl(hue * 0.35 + 24, 0.2, 0.52), storm: hsl(hue * 0.3 + 5, 0.55, 0.3), turb: 1.5 };
-}
-
-const GAS = new Set(['banded', 'storm', 'haze']);
 const CITIES = { garden: 1, ocean: 0.8 };            // how lit a living world's night side is
 
-// A gas world's surface; the solid ones are drawn whole by living.js.
-const gasOf = (body, light) => gasMaterial(light, { ...cloudsOf(body.kind, body.hue), air: hsl(body.hue, 0.8, 0.68), seed: (seedOf(body.seed) % 1000) / 97, moons: SHADOWS, edge: 0.3 });
+const GAS = new Set(['banded', 'storm', 'haze']);
 
 // The plane the ship circles the planet in, as voyage.js lays it: its normal and the way out
 // from the middle where the circle starts.
@@ -206,7 +189,17 @@ export function createCosmos(system) {
 
   // ---- the planet: tilted on its axis, its ring and belt round its equator ----
   const axis = new THREE.Group();
-  axis.rotation.set(planet.ring?.lean ?? 0, 0, planet.tilt);
+  // A gas world turns nearly in the plane the ship circles in, so its belts run along the way the
+  // ship goes, and leans enough off it that its ring is never seen edge on.
+  const over = pathPlane(system);
+  const gas = GAS.has(planet.kind);
+  if (gas) {
+    const rand = dice(seedOf(`lean/${system.seed}`));
+    const way = rand() * Math.PI * 2;
+    axis.quaternion.copy(over).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(Math.cos(way), 0, Math.sin(way)), 0.13 + rand() * 0.12));
+  } else {
+    axis.rotation.set(planet.ring?.lean ?? 0, 0, planet.tilt);
+  }
   scene.add(axis);
   axis.updateMatrixWorld();
   const toward = (sun, k) => new THREE.Color(sun.color).lerp(new THREE.Color('#FFFFFF'), 0.82).multiplyScalar(k);
@@ -224,24 +217,13 @@ export function createCosmos(system) {
     ringMap: ring?.map ?? null,
     moons: SHADOWS,
   });
-  // A solid world is drawn whole, ground, weather and air, by living.js, turned so that the first
+  // The world is drawn whole, ground or clouds, weather and air, by living.js, turned so that the first
   // of its places lies under the ship as it arrives (voyage.js cross).
-  const gas = GAS.has(planet.kind);
-  const over = pathPlane(system);
+  if (gas) over.copy(axis.quaternion);
   const sunward = new THREE.Vector3(...system.suns[0].dir).applyQuaternion(over.clone().invert());
   over.multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(-sunward.z, sunward.x) + ARRIVES + 0.12 - Math.PI / 8));
-  const living = gas ? null : createLiving(light, { kind: planet.kind, hue: planet.hue, seed: planet.seed, radius: planet.radius, turn: over, cities: CITIES[planet.kind], moons: SHADOWS });
-  const face = living?.mesh ?? new THREE.Mesh(new THREE.SphereGeometry(planet.radius, 256, 160), gasOf(planet, light));
-  if (living) scene.add(face);
-  else axis.add(face);
-  // Its air, as thick as its kind has, glowing round its edge and burning at dusk.
-  const thick = AIR[planet.kind] ?? 0.5;
-  if (!living) scene.add(airShell(light, { inner: planet.radius, outer: planet.radius * (1.03 + 0.08 * thick), color: airOf(planet), power: (0.1 + 0.5 * thick) * 0.5 }));   // its clouds glow at the rim already
-  // Its weather, a layer over the ground that goes round a little faster than it.
-  const hues = gas ? cloudsOf(planet.kind, planet.hue) : null;
-  const weather = gas ? cloudShell(light, { radius: planet.radius, inner: planet.radius * 1.002, outer: planet.radius * 1.013, moons: SHADOWS, steps: CLOUD_STEPS, thick: 0.4, tint: hues.pale.clone().multiplyScalar(0.8), shade: hues.mid.clone().lerp(hues.deep, 0.5) }) : null;
-  let blown = null;
-  if (weather) axis.add(weather);
+  const living = createLiving(light, { kind: planet.kind, hue: planet.hue, seed: planet.seed, radius: planet.radius, turn: over, cities: CITIES[planet.kind], moons: SHADOWS });
+  scene.add(living.mesh);
   if (ring) {
     const band = new THREE.Mesh(ringGeometry(ring.inner, ring.outer), ringMaterial(light, SHADOWS));
     band.rotation.x = -Math.PI / 2;
@@ -283,7 +265,7 @@ export function createCosmos(system) {
   // ---- the bodies a session can stand for: the planet, then one moon after another ----
   // A body whose session is waiting on the owner pulses red.
   const flareFor = (body) => haze(scene, T.alert, body.radius * 3.6, body.at, 0);
-  const bodies = [{ at: new THREE.Vector3(), radius: planet.radius, kind: planet.kind, mesh: face, status: null }];
+  const bodies = [{ at: new THREE.Vector3(), radius: planet.radius, kind: planet.kind, mesh: living.mesh, status: null }];
   bodies[0].flare = flareFor(bodies[0]);
 
   function setMoons(count) {
@@ -324,7 +306,7 @@ export function createCosmos(system) {
   return {
     scene,
     system,
-    low: living ? LOW_PATH : null,                  // how close in the ship goes round, where that is not the usual way
+    low: gas ? GAS_PATH : LOW_PATH,                 // how close in the ship goes round
     count: () => bodies.length,
     setMoons,
     // Where body i is now, and how big it is.
@@ -344,18 +326,11 @@ export function createCosmos(system) {
       if (baked) return;
       baked = bakeSky(renderer, skyLook(system), 1024);
       scene.background = baked;
-      living?.load(renderer);
-      if (!weather) return;
-      blown = bakeWeather(renderer, { seed: (seedOf(planet.seed) % 1000) / 83, cover: 0.6, streak: 5 });
-      weather.material.uniforms.weather.value = blown.texture;
+      living.load(renderer);
     },
     tick(dt, seconds, camera) {
       sky.position.copy(camera.position);
-      living?.tick(dt, camera);
-      if (gas) {
-        face.rotation.y += dt * planet.spin;
-        weather.rotation.y += dt * planet.spin * 1.25;
-      }
+      living.tick(dt, camera);
       for (const each of moving) each(dt, seconds);
       bodies.forEach((body, i) => {
         if (i > 0) {
@@ -370,9 +345,8 @@ export function createCosmos(system) {
     dispose() {
       for (const swarm of keep) swarm.dispose();
       traffic.dispose();
-      living?.dispose();
+      living.dispose();
       baked?.dispose();
-      blown?.dispose();
       for (const body of bodies) body.own?.dispose();
       ring?.map.dispose();
       scene.traverse((object) => {
