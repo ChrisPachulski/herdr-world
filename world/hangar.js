@@ -216,11 +216,14 @@ export function createHangar(hud, canvas) {
   // page's thread where the browser can), then each program is first used (its uniforms looked up,
   // three's onFirstUse) a slice a frame. Once the owner is in the room and until that is done, the
   // picture before it stays on screen; a room not done in COMPILE_WAIT milliseconds is drawn all
-  // the same. A room compiled ahead (readyFaced) is readied again all the same, as its lamps may
+  // the same, and the rest of it is readied behind the picture, a slice a frame: a big ship's build
+  // holds the page so long that the wait can run out within a few frames (the TARDIS's did, with 48
+  // of its 2,600 things handed over), and what was left was then made on first sight, seconds at a
+  // time. A room compiled ahead (readyFaced) is readied again all the same, as its lamps may
   // have changed since: what is already made is only looked up.
   const COMPILE_WAIT = 6000;
   const COMPILE_SLICE = 4;                            // milliseconds a frame of it
-  const readying = new WeakMap();                     // room scene -> its readying, or 'ready'
+  const readying = new WeakMap();                     // room scene -> its readying (`free` once it is drawn all the same), or 'ready'
   function* readyRoom(room) {
     const things = [];
     room.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) things.push(o); });
@@ -341,11 +344,12 @@ export function createHangar(hud, canvas) {
       console.error('FAILED: the room did not compile ahead.', error);
       finished = true;
     }
-    if (finished || now - held.since > COMPILE_WAIT) {
+    if (finished) {
       readying.set(room, 'ready');
       return false;
     }
-    return inside;
+    if (now - held.since > COMPILE_WAIT) held.free = true;
+    return inside && !held.free;
   }
 
   renderer.info.autoReset = false;                    // counted over the whole frame: the world, then the podium's projection and its glow
