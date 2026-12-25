@@ -33,7 +33,7 @@ export default {
   room: 'art',
   place: { at: [1.18, 1.35, 9.98], turn: 0.3, upright: true },
   line: (f) => f.state.says ?? (f.held ? SAYS[f.state.pose] : SAYS[0]),
-  hold: { face: [0.1, 0, 0], size: 0.115 },
+  hold: { face: [0.1, 0, 0], size: 0.13 },
   sound: {
     blink: (s, n) => { s.noise({ band: 420 - n * 40, q: 1.6, for: 0.24, loud: 0.5, rise: 0.01 }); s.noise({ band: 2600, to: 900, q: 4, for: 0.16, at: 0.05, loud: 0.3 }); s.thud({ at: 0.17, loud: 0.4, pitch: 180 }); if (n > 2) s.tone({ wave: 'sawtooth', pitch: 62, to: 58, band: 260, for: 1.6, loud: 0.5, rise: 0.4, warble: [5, 3] }); },
     gone: (s) => { s.noise({ band: 900, to: 90, q: 0.8, for: 1.1, loud: 0.6, rise: 0.02 }); s.tone({ pitch: 90, to: 32, for: 1.2, loud: 0.7 }); },
@@ -66,7 +66,7 @@ export default {
     const pieces = [
       [folded([[0, 0], [0.0236, 0.0002], [0.0244, 0.0022], [0.0222, 0.0075], [0.0192, 0.0165], [0.0162, 0.03], [0.0134, 0.044], [0.0098, 0.0558], [0.0076, 0.0595]], fold, { sides: 77, n: 16 }), [0, 0, 0], [0, 0, 0], [1, 1, 0.8]],
       [folded([[0.0118, 0.0448], [0.0126, 0.0444], [0.0136, 0.0452], [0.0122, 0.051], [0.0098, 0.0572], [0.0082, 0.0592]], over, { sides: 65, n: 8 }), [0, 0, 0], [0, 0, 0], [1, 1, 0.8]],
-      [moulded(torso, [-0.0145, 0.0568, -0.0078], [0.0145, 0.0905, 0.0084], 32)],
+      [moulded(torso, [-0.0145, 0.0568, -0.0078], [0.0145, 0.0905, 0.0084], 28)],
       [new THREE.TorusGeometry(0.0084, 0.0008, 6, 30).rotateX(Math.PI / 2), [0, 0.0585, 0], [0, 0, 0], [1.02, 1, 0.8]],
       [new THREE.TorusGeometry(0.0084, 0.0006, 6, 30).rotateX(Math.PI / 2), [0, 0.06, 0], [0, 0, 0], [1.02, 1, 0.8]],
       [rope([[0.0012, 0.0588, 0.0068], [0.0026, 0.052, 0.0092], [0.0018, 0.042, 0.0118], [0.003, 0.033, 0.0142]], (u) => 0.0006 + 0.0004 * u, { segs: 10, sides: 6 })],
@@ -86,7 +86,7 @@ export default {
     marble.defines.DOUBLE_SIDED = '';
     f.put(join(pieces), marble, [0, 0, 0], [0, 0, 0], g);
     // Its head, on its own neck, moulded: sockets under a brow, blank lidded eyes, cheeks, a straight nose, a mouth.
-    const headOf = (fierce) => {
+    const headOf = (fierce, fine = 40) => {
       const rule = (x, y, z) => {
         const ax = Math.abs(x), drop = fierce ? 0.0013 : 0;
         let d = blend(ball(x, y, z, [0, 0.0010, -0.0004], [0.0053, 0.0062, 0.0060]), ball(x, y, z, [0, -0.0036 - drop, 0.0016], [0.0035, 0.0036, 0.0036]), 0.0022);
@@ -100,13 +100,13 @@ export default {
         d = blend(d, ball(x, y, z, [0, -0.0027, 0.0050], [0.0014, 0.00045, 0.0008]), 0.0004);
         return blend(d, ball(x, y, z, [0, -0.0037, 0.0048], [0.0011, 0.0005, 0.0008]), 0.0004);
       };
-      const face = [[moulded(rule, [-0.0066, -0.0098, -0.0012], [0.0066, 0.0082, 0.0082], 40)], [new THREE.SphereGeometry(1, 16, 10), [0, 0.0010, -0.0006], [0, 0, 0], [0.0052, 0.0061, 0.0060]]];
+      const face = [[moulded(rule, [-0.0066, -0.0098, -0.0012], [0.0066, 0.0082, 0.0082], fine)], [new THREE.SphereGeometry(1, 16, 10), [0, 0.0010, -0.0006], [0, 0, 0], [0.0052, 0.0061, 0.0060]]];
       if (fierce) for (const [x, y, l, d] of [[-0.0010, -0.0024, 0.0017, -1], [0.0010, -0.0024, 0.0017, -1], [-0.00035, -0.0022, 0.0010, -1], [0.00035, -0.0022, 0.0010, -1], [-0.0008, -0.0062, 0.0012, 1], [0.0008, -0.0062, 0.0012, 1]]) face.push([new THREE.ConeGeometry(0.00036, l, 6), [x, y + (d * l) / 2, 0.0050], [d < 0 ? Math.PI : 0, 0, 0]]);
       for (let k = 0; k < 15; k += 1) { const a = -1.75 + (k / 14) * 3.5; face.push([rope([[Math.sin(a) * 0.0015, 0.0066, 0.002], [Math.sin(a) * 0.0052, 0.0048, Math.cos(a) * 0.0046], [Math.sin(a) * 0.0062, 0.0012, Math.cos(a) * 0.0036 - 0.0012], [Math.sin(a) * 0.0044, -0.0014, -0.0054]], (u) => 0.0009 + 0.0004 * Math.sin(u * 9 + k), { segs: 7, sides: 5 })]); }
       face.push([new THREE.SphereGeometry(0.0034, 12, 10), [0, 0.0012, -0.0068], [0, 0, 0], [1, 0.95, 0.9]], [new THREE.TorusGeometry(0.0061, 0.0005, 5, 20), [0, 0.0032, -0.0002], [Math.PI / 2 - 0.35, 0, 0], [1, 1.04, 1]]);
       return join(face);
     };
-    const calmHead = headOf(false), fierceHead = headOf(true);
+    const roughHead = headOf(false, 20);                 // behind its hands, until it lowers them
     const dark = f.finish({ ink: '#0A0806', rough: 1, worn: 0 });
     // Five ways it stands, one seen at a time.
     const POSES = [
@@ -123,7 +123,10 @@ export default {
       at.visible = !k;
       return at;
     });
-    const heads = [calmHead, fierceHead].map((one, k) => { const head = group(f, [0, 0, 0], [0, 0, 0], g); f.put(one, marble, [0, 0, 0], [0, 0, 0], head); if (k) f.put(new THREE.CircleGeometry(0.0019, 20), dark, [0, -0.0043, 0.0041], [0.1, 0, 0], head).scale.y = 1.25; return head; });
+    const carvings = [];
+    const heads = [roughHead, roughHead].map((one, k) => { const head = group(f, [0, 0, 0], [0, 0, 0], g); carvings.push(f.put(one, marble, [0, 0, 0], [0, 0, 0], head)); if (k) f.put(new THREE.CircleGeometry(0.0019, 20), dark, [0, -0.0043, 0.0041], [0.1, 0, 0], head).scale.y = 1.25; return head; });
+    // Its two faces are carved only when it first moves, with the eye shut or turned away.
+    f.own.rouse = () => { if (carvings[0].geometry === roughHead) { carvings.forEach((carved, k) => { carved.geometry = headOf(!!k); }); roughHead.dispose(); } };
     f.own.look = () => { const at = f.own.poses.find((one) => one.visible); if (!at) return; const [y, z, turn, fierce] = at.userData.head; heads.forEach((head, k) => { head.visible = !!k === fierce; head.position.set(0, y, z); head.rotation.set(...turn); }); };
     f.own.look();
     // What it is shown: the tiniest hand mirror.
@@ -175,7 +178,7 @@ export default {
     }
     const next = state.pose + 1;
     f.say('blink', next);
-    blink(() => { show(next); o.g.scale.setScalar(1 + 0.05 * next); f.run('near', 0.01, () => {}); });
+    blink(() => { o.rouse(); show(next); o.g.scale.setScalar(1 + 0.05 * next); f.run('near', 0.01, () => {}); });
   },
   left(f) {
     f.own.shut(0);
@@ -200,6 +203,7 @@ export default {
       f.state.away = -1.6;
       const k = Math.min(3, f.state.pose + 1);
       f.state.pose = k;
+      f.own.rouse();
       f.own.poses.forEach((pose, i) => { pose.visible = i === k; });
       f.own.g.rotation.y = Math.atan2(f.eye.x, f.eye.z);
       f.say('creep');
