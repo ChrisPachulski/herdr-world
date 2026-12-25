@@ -1121,7 +1121,7 @@ export const AREAS = [
     name: 'West corridor',
     zone: 'west',
     origin: [HALLS.west[0][0], LEVEL, HALLS.west[0][1]],
-    budget: 115000 + 3 * 130000,                      // its 3 rooms behind sonic doors; the corridor itself as the hall's, some 59,000 from afar (13,000 before)
+    budget: 115000 + 3 * 130000 + 75000,                      // its 3 rooms behind sonic doors; the corridor itself as the hall's, some 59,000 from afar (13,000 before)
     lights: 2,
     spawn: { at: [HALLS.west[2][0], LEVEL, HALLS.west[2][1]], facing: Math.PI / 2 },
     shapes: [...hallway(HALLS.west, true).map(facing('west')), through(HALLS.west, WARDROBE.door / 2 - 0.02 - CLEAR), ...crossed(CROSSINGS.west), galleryWay(), ...closets('west')],
@@ -1480,7 +1480,7 @@ export const BUDGET = {
   coatstand: 2000,
   console: 42000,
   eggs: 64000,                                      // (62,000 before the ninth sonic, its pocket and the fez, on its block and in the mirror; 8,000 before) the nine Doctors' sonic screwdrivers at up to 3,500 each, and the pocket each stands in, cut from the cloth of its own outfit once that is read (sonics.js)
-  corridors: 200000 + 11 * 130000 + 20000, // (78,500 before their walls, deck and coral were cast in the round) each piece's shape counted once however many copies stand of it; with the copies no more than 300,000 of it is drawn from any one spot, what is round a corner being left out; each room behind a sonic door up to 130,000, the greenhouse 150,000 (tardis.test.mjs; 60,000 before its showcases, scrolls, bottles, rock and fountain were built), drawn only while its door stands open
+  corridors: 200000 + 11 * 130000 + 20000 + 75000, // (78,500 before their walls, deck and coral were cast in the round) each piece's shape counted once however many copies stand of it; with the copies no more than 300,000 of it is drawn from any one spot, what is round a corner being left out; each room behind a sonic door up to 130,000, the greenhouse 150,000, the observatory 205,000 (tardis.test.mjs; 60,000 before its showcases, scrolls, bottles, rock and fountain were built), drawn only while its door stands open
   wardrobe: 311000,                                 // (291,000 before the eleventh Doctor's outfit and its stand, read after it is built; 238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 264000,                                  // (220,000 before its fire's logs, coals, dogs, tiles and irons and what stands on its mantelshelf were modelled in the round; 165,000 before its spiral stair, stacks, upper gallery and further aisle were built to be walked) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
   pool: 253000,                                     // (123,000 before what one can touch in it was made in the round: pool-trim.js) the hall, the water and its lamps, and the modelled palms and bench read after it is built (31,000 before its water, its deep end and what lies there; 1,000 over the zone's own 122,000 so the whole room's sum holds)
