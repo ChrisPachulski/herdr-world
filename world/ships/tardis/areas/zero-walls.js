@@ -21,6 +21,42 @@ export const at = (a, r, y) => [CX + r * Math.sin(a), y, CZ + r * Math.cos(a)];
 const wrap = (a) => ((a % TAU) + TAU) % TAU;
 
 ///////////////
+// Near and far
+///////////////
+
+// What is small and many here is made twice: as it is close to, and in a lighter cast with fewer sides that is
+// drawn in its place from across the room (recast), a sixth of the wall at a time.
+export const making = { lite: false };
+export const pick = (low, lite, fine) => (LOW ? low : making.lite ? lite : fine);
+const SIXTH = TAU / 6;
+function sixths(room) {
+  const whole = crew(room);
+  const sets = Array.from({ length: 6 }, (_, k) => ({ at: [-0.3, 0, 0.3].map((d) => [CX + R * Math.sin(k * SIXTH + d), CZ + R * Math.cos(k * SIXTH + d)]), near: 3.4, casts: (LOW ? [0] : [0, 1]).map(() => { const g = new THREE.Group(); room.add(g); return g; }) }));
+  const crews = sets.map(({ casts }) => casts.map((g) => crew(g)));
+  const c = new THREE.Vector3();
+  return {
+    sets,
+    lay(material, geometry, matrix, tint = null) {
+      geometry.computeBoundingSphere();
+      if (geometry.boundingSphere.radius > 3.2) { if (!making.lite) whole.lay(material, geometry, matrix, tint); return; }
+      c.copy(geometry.boundingSphere.center).applyMatrix4(matrix);
+      crews[Math.round(wrap(Math.atan2(c.x - CX, c.z - CZ)) / SIXTH) % 6][making.lite ? 1 : 0].lay(material, geometry, matrix, tint);
+    },
+    done() { whole.done(); for (const pair of crews) for (const one of pair) one.done(); recast(sets, null); },
+  };
+}
+// Which cast of each is drawn, by how far the feet are from it.
+export function recast(sets, feet) {
+  for (const one of sets) {
+    if (one.casts.length < 2) continue;
+    const d = feet ? Math.min(...one.at.map(([x, z]) => Math.hypot(feet.x - x, feet.z - z))) : 0;
+    one.far = d > one.near - (one.far ? 0.35 : 0);
+    one.casts[0].visible = !one.far;
+    one.casts[1].visible = one.far;
+  }
+}
+
+///////////////
 // Shapes
 ///////////////
 
@@ -261,7 +297,7 @@ const VARY = '\nvarying vec3 vOnWall;';
 // Light a worn material by the wall's drawing where it stands: soft from all round, more where it turns up and
 // to the lamps, with a glint on what is polished. "door" for the leaves and their frame: what faces the
 // corridor takes the corridor's two lamps instead. "gloss" how much of the glint it keeps.
-export function onWall(materials, { door = false, gloss = 1, fill = 0.34, lift = 1.25 } = {}) {
+export function onWall(materials, { door = false, gloss = 1, fill = 0.34, lift = 1.25, keen = 0 } = {}) {
   const v3 = (p) => 'vec3(' + p.map((v) => v.toFixed(3)).join(', ') + ')';
   for (const material of materials) {
     const was = material.onBeforeCompile;
@@ -282,11 +318,11 @@ export function onWall(materials, { door = false, gloss = 1, fill = 0.34, lift =
         'vec2 there = vec2(atan(own.x, own.z) / 6.2831853, clamp(own.y / ' + WALL.toFixed(2) + ', 0.004, 0.996));\nthere.x += step(there.x, 0.0);\n' +
         'vec3 fall = texture2D(onWallMap, there).rgb * onWallPower * onWallTint;\n' +
         'vec3 inward = normalize(vec3(-own.x, 0.0, -own.z));\nvec3 side = vec3(inward.z, 0.0, -inward.x);\nvec3 from = normalize(inward * 0.72 + vec3(0.0, 0.62, 0.0) + side * 0.34);\n' +
-        'float on = ' + fill.toFixed(2) + ' + ' + (lift - fill).toFixed(2) + ' * max(0.0, dot(way, from)) + 0.1 * max(0.0, -way.y);\n' +
+        'float on = ' + fill.toFixed(2) + ' + ' + (lift - fill).toFixed(2) + ' * max(0.0, dot(way, from)) + 0.1 * max(0.0, -way.y);\n' + (keen ? 'on = on * mix(0.34, 1.0, smoothstep(-0.75, 0.1, way.y)) + ' + keen.toFixed(2) + ' * pow(max(0.0, way.y), 1.4);\n' : '') +
         'reflectedLight.indirectDiffuse += fall * on * material.diffuseColor * 0.3183;\n' +
         'reflectedLight.indirectSpecular += fall * material.specularColor * (pow(max(0.0, dot(way, normalize(from + eye))), keen) * ' + (0.55 * gloss).toFixed(2) + ' + ' + (0.04 * Math.min(1, gloss)).toFixed(3) + ') * (1.0 - 0.6 * material.roughness);\n} }');
     };
-    material.customProgramCacheKey = () => key.call(material) + '-onwall' + (door ? 'd' : '') + gloss + fill + lift;
+    material.customProgramCacheKey = () => key.call(material) + '-onwall' + (door ? 'd' : '') + gloss + fill + lift + keen;
   }
 }
 
@@ -338,7 +374,7 @@ export function glassy() {
 }
 // A dome of glass s in radius, "high" proud of its rim, its coordinates from -1 to 1 across it.
 export function dome(s, high, sides, from = 0, arc = TAU) {
-  const rows = LOW ? 2 : 4;
+  const rows = pick(2, 2, 4);
   const ball = (s * s + high * high) / (2 * high);
   const g = sheet(sides, rows, (u, v) => { const a = from + u * arc; const r = Math.max(1e-4, s * (1 - v)); return [Math.cos(a) * r, Math.sin(a) * r, Math.sqrt(ball * ball - r * r) - (ball - high)]; }, (u, v) => { const a = from + u * arc; return [Math.cos(a) * (1 - v), Math.sin(a) * (1 - v)]; });
   const [p, n] = [g.attributes.position, g.attributes.normal];
@@ -347,8 +383,8 @@ export function dome(s, high, sides, from = 0, arc = TAU) {
 }
 // A band of rounded flutes round a ring, from r0 to r1, "many" of them.
 export function gadroons(r0, r1, z, high, many, from = 0, arc = TAU) {
-  const across = LOW ? 2 : 3;
-  return sheet(many * (LOW ? 2 : 4), across, (u, out) => {
+  const across = pick(2, 2, 3);
+  return sheet(many * pick(2, 2, 4), across, (u, out) => {
     const v = 1 - out;
     const a = from + u * arc;
     const swell = Math.abs(Math.sin(u * many * Math.PI));
@@ -357,18 +393,18 @@ export function gadroons(r0, r1, z, high, many, from = 0, arc = TAU) {
 }
 
 function lampAt(pile, stucco, m, [a, y, s, kind], k) {
-  const sides = LOW ? 16 : s > 0.2 ? 44 : s > 0.14 ? 36 : 28;
+  const sides = pick(16, s > 0.2 ? 28 : s > 0.14 ? 24 : 18, s > 0.2 ? 44 : s > 0.14 ? 36 : 28);
   const place = hang(a, y);
   const d = Math.min(1, 0.55 + s * 1.9);
   // The plaster drawn up in a lip round it.
-  if (y > 0.95) stucco.put(onto(ringOf([[s * 1.02, 0.024 * d], [s * 1.17, 0.034 * d], [s * 1.32, 0.02 * d], [s * 1.55, 0]], sides), a, y));
+  if (y > 0.95 && !making.lite) stucco.put(onto(ringOf([[s * 1.02, 0.024 * d], [s * 1.17, 0.034 * d], [s * 1.32, 0.02 * d], [s * 1.55, 0]], sides), a, y));
   const put = (material, geometry, tone) => pile.lay(material, geometry, place, tone);
   const f = (list) => list.map(([r, z]) => [r * s, z * d]);
-  put(m.bronze, ringOf(f([[0.7, 0.004], [0.725, 0.034], [0.785, 0.05], [0.83, 0.042]]), sides));
+  put(m.bronze, ringOf(f(making.lite ? [[0.7, 0.004], [0.74, 0.044], [0.83, 0.042]] : [[0.7, 0.004], [0.725, 0.034], [0.785, 0.05], [0.83, 0.042]]), sides));
   if (kind === 0) put(m.brass, gadroons(s * 0.83, s * 0.98, 0.036 * d, 0.026 * d, Math.round(14 + s * 46)));
   else put(m.bronze, ringOf(f([[0.83, 0.042], [0.9, 0.03], [0.98, 0.044]]), sides));
-  put(m.bronze, ringOf(f([[0.98, 0.044], [1.02, 0.054], [1.065, 0.036], [1.075, 0]]), sides));
-  if (kind === 1) for (let q = 0; q < 12; q += 1) pile.lay(m.brass, new THREE.SphereGeometry(s * 0.055, 6, 4), shift(place, Math.cos((q / 12) * TAU) * s * 0.905, Math.sin((q / 12) * TAU) * s * 0.905, 0.034 * d));
+  put(m.bronze, ringOf(f(making.lite ? [[0.98, 0.044], [1.03, 0.052], [1.075, 0]] : [[0.98, 0.044], [1.02, 0.054], [1.065, 0.036], [1.075, 0]]), sides));
+  if (kind === 1) for (let q = 0; q < 12; q += 1) pile.lay(m.brass, new THREE.SphereGeometry(s * 0.055, pick(6, 5, 6), pick(4, 3, 4)), shift(place, Math.cos((q / 12) * TAU) * s * 0.905, Math.sin((q / 12) * TAU) * s * 0.905, 0.034 * d));
   if (kind === 2) for (let q = 0; q < 3; q += 1) { const b = (q / 3) * TAU + Math.PI / 2; pile.lay(m.brass, block(s * 0.36, s * 0.13, 0.02 * d, 0.004), shift(place, Math.cos(b) * s * 0.84, Math.sin(b) * s * 0.84, 0.052 * d, b)); }
   const strong = (y < 0.9 ? 0.62 : 0.86) + 0.2 * hash(k * 7.3);
   put(m.glass, dome(s * 0.72, 0.022 * d + s * 0.12, sides).translate(0, 0, 0.013 * d), new THREE.Color(strong, 0.35 + 0.5 * hash(k * 3.3), 0));
@@ -383,7 +419,7 @@ function dado(pile, stucco, m) {
   // Skirting, boards and rail, a line of bronze let into it; not behind the bookcase.
   for (const [a0, a1] of [[22 * DEG, 1.95], [2.755, 338 * DEG]]) {
     pile.lay(m.wood, course([[0, 0.05], [0.115, 0.05], [0.128, 0.046], [0.136, 0.034], [0.15, 0.03], [0.165, 0.028], [0.176, GROUND]], a0, a1), new THREE.Matrix4());
-    pile.lay(m.wood, course([[0.17, GROUND], [0.81, GROUND]], a0, a1), new THREE.Matrix4());
+    pile.lay(m.well, course([[0.17, GROUND], [0.81, GROUND]], a0, a1), new THREE.Matrix4());   // the ground darker than what is carved on it
     pile.lay(m.wood, course([[0.8, GROUND], [0.808, 0.03], [0.822, 0.036], [0.862, 0.036], [0.872, 0.046], [0.886, 0.064], [0.898, 0.07], [0.926, 0.072], [0.94, 0.066], [0.948, 0.05], [0.954, 0.02], [0.956, 0]], a0, a1), new THREE.Matrix4());
     pile.lay(m.bronze, course([[0.835, 0.035], [0.838, 0.041], [0.842, 0.043], [0.846, 0.041], [0.849, 0.035]], a0, a1), new THREE.Matrix4());
     pile.lay(m.bronze, course([[0.02, 0.049], [0.024, 0.054], [0.03, 0.054], [0.034, 0.049]], a0, a1), new THREE.Matrix4());
@@ -392,42 +428,44 @@ function dado(pile, stucco, m) {
   const wide = PER * R;
   const [w, y0, y1] = [wide - 0.078, 0.19, 0.795];
   const [h, mid] = [y1 - y0, (y0 + y1) / 2];
-  const bolection = [[-0.024, GROUND], [-0.021, 0.03], [-0.013, 0.042], [-0.004, 0.044], [0.003, 0.03]];
-  const sides = LOW ? 14 : 30;
+  const bolection = pick(0, 1, 0) ? [[-0.026, GROUND], [-0.016, 0.058], [0.0, 0.058], [0.007, 0.03]] : [[-0.027, GROUND], [-0.024, 0.034], [-0.018, 0.052], [-0.009, 0.061], [0.0, 0.058], [0.004, 0.044], [0.007, 0.03]];
+  const fillet = [[-0.041, GROUND], [-0.039, 0.024], [-0.034, 0.024], [-0.032, GROUND]];
+  const sides = pick(14, 18, 30);
   for (let n = 4; n < 56; n += 1) {
     const a = (n + 0.5) * PER;
     if (a + PER / 2 > 1.98 && a - PER / 2 < 2.72) continue;
     const place = hang(a, mid);
     const put = (material, geometry, x = 0, y = 0, z = 0, turn = 0) => pile.lay(material, geometry, shift(place, x, y, z, turn));
-    pile.lay(m.wood, block(0.078, h + 0.03, 0.03, 0.005, n), hang(n * PER, mid, GROUND));
+    pile.lay(m.wood, block(0.078, h + 0.03, 0.052, 0.007, n), hang(n * PER, mid, GROUND));
     const oblong = (ow, oh, y, raised = true) => {
       for (const side of border(ow, oh, bolection)) put(m.wood, side, 0, y);
+      for (const side of border(ow, oh, fillet)) put(m.bronze, side, 0, y);
       if (!raised) return;
-      for (const side of border(ow - 0.13, oh - 0.13, [[0, 0.036], [0.003, 0.034], [0.006, 0.029], [0.042, GROUND + 0.002]])) put(m.wood, side, 0, y);
-      put(m.wood, plain(ow - 0.13, oh - 0.13, 0.036), 0, y);
+      for (const side of border(ow - 0.15, oh - 0.15, [[0, 0.054], [0.004, 0.052], [0.008, 0.042], [0.04, GROUND + 0.002]])) put(m.wood, side, 0, y);
+      put(m.wood, plain(ow - 0.15, oh - 0.15, 0.054), 0, y);
     };
     const kind = nights.has(n) ? 3 : [2, 1, 0, 1, 2][n % 5];
     if (kind === 2) { oblong(w, h * 0.6, -h * 0.2); oblong(w, h * 0.34, h * 0.33); continue; }
     oblong(w, h, 0, false);
     if (kind === 0) {
       // A roundel turned in the wood, as the ship had them once.
-      put(m.wood, ringOf([[0.0, 0.05], [0.018, 0.049], [0.03, 0.04], [0.04, 0.026], [0.1, 0.02], [0.112, 0.03], [0.126, 0.044], [0.14, 0.046], [0.152, 0.036], [0.16, 0.024], [0.174, 0.032], [0.186, 0.03], [0.192, GROUND]], sides));
-      for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) put(m.wood, ringOf([[0, 0.034], [0.012, 0.032], [0.022, 0.022], [0.03, GROUND]], LOW ? 8 : 16), sx * (w / 2 - 0.06), sy * (h / 2 - 0.065));
+      put(m.wood, ringOf([[0.0, 0.07], [0.018, 0.068], [0.03, 0.054], [0.04, 0.03], [0.1, 0.02], [0.112, 0.038], [0.126, 0.062], [0.14, 0.066], [0.152, 0.05], [0.16, 0.026], [0.174, 0.044], [0.186, 0.04], [0.192, GROUND]], sides));
+      for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) put(m.wood, ringOf([[0, 0.044], [0.012, 0.042], [0.022, 0.028], [0.03, GROUND]], pick(8, 8, 16)), sx * (w / 2 - 0.06), sy * (h / 2 - 0.065));
       continue;
     }
-    if (kind === 3) { for (const s of [-1, 1]) put(m.wood, ringOf([[0, 0.034], [0.018, 0.03], [0.032, GROUND]], LOW ? 8 : 18), 0, s * (h / 2 - 0.075)); continue; }
+    if (kind === 3) { for (const s of [-1, 1]) put(m.wood, ringOf([[0, 0.044], [0.018, 0.04], [0.032, GROUND]], pick(8, 10, 18)), 0, s * (h / 2 - 0.075)); continue; }
     // A sentence carved in rings, no two the same.
-    const rim = (r, t) => [[r - t, GROUND], [r - t * 0.5, GROUND + 0.02], [r + t * 0.5, GROUND + 0.02], [r + t, GROUND]];
-    put(m.wood, ringOf(rim(0.172, 0.014), sides));
-    put(m.wood, ringOf(rim(0.128, 0.006), sides));
+    const rim = (r, t) => [[r - t, GROUND], [r - t * 0.55, GROUND + 0.034], [r + t * 0.45, GROUND + 0.034], [r + t, GROUND]];
+    put(m.wood, ringOf(rim(0.172, 0.017), sides));
+    put(m.wood, ringOf(rim(0.128, 0.008), sides));
     for (let q = 0; q < 4; q += 1) {
       const b = TAU * (q / 4 + 0.2 * hash(n * 3.1 + q)) + n;
       const r = 0.03 + 0.03 * hash(n * 5.3 + q * 2.1);
       const d = q % 2 ? 0.172 : 0.085;
-      put(m.wood, ringOf(rim(r, 0.008), LOW ? 10 : 18), Math.cos(b) * d, Math.sin(b) * d);
-      if (q % 2) put(m.gilt, ringOf([[0, GROUND + 0.02], [0.008, GROUND + 0.017], [0.013, GROUND]], LOW ? 6 : 12), Math.cos(b) * d, Math.sin(b) * d);
+      put(m.wood, ringOf(rim(r, 0.01), pick(10, 12, 18)), Math.cos(b) * d, Math.sin(b) * d);
+      if (q % 2) put(m.gilt, ringOf([[0, GROUND + 0.03], [0.009, GROUND + 0.026], [0.015, GROUND]], pick(6, 6, 12)), Math.cos(b) * d, Math.sin(b) * d);
     }
-    for (const s of [-1, 1]) put(m.wood, bar([[-w / 2 + 0.05, s * (h / 2 - 0.05), 0.016], [0, s * (h / 2 - 0.085), 0.018], [w / 2 - 0.05, s * (h / 2 - 0.05), 0.016]], 0.007, 10, 5));
+    for (const s of [-1, 1]) put(m.wood, bar([[-w / 2 + 0.05, s * (h / 2 - 0.05), 0.016], [0, s * (h / 2 - 0.085), 0.022], [w / 2 - 0.05, s * (h / 2 - 0.05), 0.016]], 0.011, pick(8, 8, 12), pick(4, 4, 6)));
   }
 }
 
@@ -450,7 +488,7 @@ function crowned(pile, stucco, m) {
     const place = hang((n + 0.5) * each, 3.768, 0.055);
     const g = strips(scroll, [{ p: [-0.032, 0, 0], e: [0, 1, 0], f: [0, 0, 1], s: 0 }, { p: [0.032, 0, 0], e: [0, 1, 0], f: [0, 0, 1], s: 0.064 }]);
     pile.lay(m.gilt, g, place);
-    if (LOW) continue;
+    if (LOW || making.lite) continue;
     const shape = new THREE.Shape([[0, 0], ...scroll.map(([y, z]) => [z, y]), [0, 0.098]].map(([z, y]) => new THREE.Vector2(z, y)));
     for (const s of [-1, 1]) pile.lay(m.gilt, new THREE.ShapeGeometry(shape).rotateY((-s * Math.PI) / 2).scale(1, 1, s < 0 ? 1 : 1), place.clone().multiply(new THREE.Matrix4().makeTranslation(s * 0.032, 0, 0)));
   }
@@ -463,13 +501,13 @@ function crowned(pile, stucco, m) {
     const [k, j, i] = [hash(n * 2.3), hash(n * 5.9), hash(n * 8.7)];
     const big = 0.07 + 0.028 * k;
     const place = hang(a, 3.58 + (big < 0.085 ? (j - 0.5) * 0.03 : 0));
-    pile.lay(m.gilt, ringOf(rim(big, 0.0065), LOW ? 14 : 24), place);
+    pile.lay(m.gilt, ringOf(rim(big, 0.0065), pick(14, 14, 24)), place);
     const b = j * TAU;
     const r = 0.02 + 0.022 * i;
-    pile.lay(m.gilt, ringOf(rim(r, 0.0045), LOW ? 8 : 13), shift(place, Math.cos(b) * (big - r * 0.3), Math.sin(b) * (big - r * 0.3), 0.001));
-    pile.lay(m.gilt, ringOf(rim(big * 0.55, 0.0035), LOW ? 10 : 16), shift(place, -Math.cos(b) * big * 0.3, -Math.sin(b) * big * 0.3, 0));
+    pile.lay(m.gilt, ringOf(rim(r, 0.0045), pick(8, 8, 13)), shift(place, Math.cos(b) * (big - r * 0.3), Math.sin(b) * (big - r * 0.3), 0.001));
+    pile.lay(m.gilt, ringOf(rim(big * 0.55, 0.0035), pick(10, 10, 16)), shift(place, -Math.cos(b) * big * 0.3, -Math.sin(b) * big * 0.3, 0));
     if (n % 2) pile.lay(m.gilt, new THREE.SphereGeometry(0.0085, 8, 5), shift(place, -Math.cos(b) * big * 0.32, -Math.sin(b) * big * 0.32, 0.016));
-    pile.lay(m.gilt, bar([[big + 0.01, 0.01, 0.014], [big + 0.09, 0.03 * (i - 0.5) - 0.01, 0.017], [step * R - 0.09, 0.012, 0.014]], 0.0042, LOW ? 4 : 8, 4), place);
+    pile.lay(m.gilt, bar([[big + 0.01, 0.01, 0.014], [big + 0.09, 0.03 * (i - 0.5) - 0.01, 0.017], [step * R - 0.09, 0.012, 0.014]], 0.0042, pick(4, 4, 8), pick(4, 3, 4)), place);
   }
   // Strapwork in the plaster: a great ring to a bay behind what hangs there, others struck through it.
   const strap = (t) => [[-t, 0], [-t * 0.45, 0.012], [t * 0.45, 0.012], [t, 0]];
@@ -482,45 +520,54 @@ function crowned(pile, stucco, m) {
 // Coral
 ///////////////
 
-// The ship's own coral up the wall between the bays, rooted over the floor's edge, parting under the cornice
-// and running on along the dome's ribs; and one either side of the door, leaning together over it.
+// The ship's own coral, as in its corridors and round its console: at each seam between bays a stem as thick as a
+// thigh, bent and fluted, rooted over the floor's edge and parted low down in two. One limb climbs on to a rib of
+// the dome and lies along it; the other leans over what hangs beside it and goes into the cornice. By the door
+// two heavier ones lean together over the arch and cross.
 function growths(pile, m, vault) {
-  const c = cast();
-  const off = (p) => new THREE.Vector3(-p.x, p.y > 3.6 ? -p.length() * 0.7 : 0.2, -p.z).normalize();
   const spot = (deg, r, y) => [Math.sin(deg * DEG) * r, y, Math.cos(deg * DEG) * r];
-  const detail = (segs, sides) => (LOW ? { segs: Math.ceil(segs / 2), sides: Math.ceil(sides / 2) + 1 } : { segs, sides });
-  const seen = (list, girth, seed, how) => c.coral(list, girth, { seed, root: 0.1, end: 0, away: off, ...how });
+  const off = (p) => new THREE.Vector3(-p.x, p.y > 3.6 ? -p.length() * 0.7 : 0.2, -p.z).normalize();
   const up = (deg, t, sink = 0.02) => { const [r, y] = vault(t); return spot(deg, r - sink, y); };
-  CORALS.forEach((deg, i) => {
+  const grown = (build) => {
+    const c = cast(99, making.lite);
+    build(c, (list, girth, seed, segs, sides, how) => c.coral(list, girth, { seed, root: 0.1, end: 0, away: off, segs: pick(Math.ceil(segs / 2), Math.ceil(segs * 0.6), segs), sides: pick(Math.ceil(sides / 2) + 1, Math.ceil(sides * 0.7), sides), ...how }));
+    const g = c.done(false);
+    // How open to the light each point is, and the browner root: a colour of its own.
+    const [trait, ink] = [g.attributes.trait, g.attributes.ink];
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: trait.count }, (_, i) => { const o = 0.16 + 0.84 * Math.min(1, Math.max(0, trait.getW(i))); return [0, 1, 2].map((q) => ink.array[i * 4 + q] * o); }).flat(), 3));
+    pile.lay(m.coral, g, new THREE.Matrix4().makeTranslation(CX, LEVEL, CZ));
+  };
+  CORALS.forEach((deg, i) => grown((c, seen) => {
     const seed = 1.3 + i * 2.9;
-    const s = (k) => (hash(seed * 3.7 + k) - 0.5) * 2.4;
-    seen([spot(deg + s(1) * 0.4, 4.86, -0.06), spot(deg + s(2) * 0.5, 4.93, 0.55), spot(deg + s(3) * 0.6, 4.97, 1.15), spot(deg + s(4) * 0.6, 4.98, 1.8), spot(deg + s(5) * 0.6, 4.97, 2.5), spot(deg + s(6) * 0.4, 4.92, 3.2), spot(deg, 4.8, 3.72), up(deg, 0.05, 0.035), up(deg, 0.16, 0.055), up(deg, 0.27, 0.06), up(deg, 0.36, -0.1)],
-      [[0.2, 0.12], [0.16, 0.1], [0.135, 0.085], [0.125, 0.08], [0.125, 0.085], [0.12, 0.095], [0.105, 0.09], [0.09, 0.08], [0.074, 0.066], [0.045, 0.04]], seed, { ...detail(40, 13), root: 0.5 });
-    c.crust([...spot(deg, 4.86, 0)], [-Math.sin(deg * DEG) * 0.3, 1, -Math.cos(deg * DEG) * 0.3], 0.27, seed + 2);
-    for (const [side, y, rise] of [[1, 2.05 + 0.4 * hash(seed), 1.1], [-1, 2.5 + 0.35 * hash(seed + 1), 0.9], [i % 2 ? 1 : -1, 1.15 + 0.3 * hash(seed + 2), 0.75]]) {
-      const g = 0.052 + 0.016 * hash(seed + side + y);
-      seen([spot(deg, 4.96, y - 0.12), spot(deg + side * 1.5, 4.965, y + 0.12), spot(deg + side * 3.2, 4.975, y + rise * 0.42), spot(deg + side * (3.6 + hash(seed * 2) * 1.2), 4.975, y + rise * 0.74), spot(deg + side * (5.2 + hash(seed * 5)), 4.985, y + rise), spot(deg + side * 6.6, 5.03, y + rise * 1.12)], [[g, g * 0.85], [g * 0.8, g * 0.7], [g * 0.55, g * 0.5], [0.014, 0.012]], seed + y, detail(14, 7));
-    }
-    for (const side of [-1, 1]) seen([spot(deg, 4.88, 0.22), spot(deg + side * 1.6, 4.8, 0.09), spot(deg + side * 3.6, 4.74, 0.02), spot(deg + side * 5.4, 4.77, -0.05)], [[0.08, 0.065], [0.055, 0.045], [0.022, 0.02]], seed + side + 4, detail(9, 7));
-  });
-  // By the door: up from the floor over the seam of the flat wall, over the arch to the rib above it.
-  for (const side of [-1, 1]) {
+    const k = i % 2 ? -1 : 1;                        // which way its second limb leans
+    const j = (n) => (hash(seed * 3.7 + n) - 0.5) * 0.7;
+    const on = (dx, r, y) => spot(deg + k * dx, r, y);
+    seen([on(0.2, 4.93, -0.1), on(-0.5 + j(1), 4.94, 0.42), on(-1.7 + j(2), 4.95, 0.95), on(-0.7, 4.95, 1.45), on(0.5, 4.95, 1.85), on(0.9, 5.06, 2.2)],
+      [[0.25, 0.15], [0.2, 0.125], [0.18, 0.115], [0.195, 0.115], [0.16, 0.09], [0.1, 0.05]], seed, 24, 15, { root: 0.5 });
+    seen([on(-1.2, 4.97, 0.9), on(-1.7, 4.94, 1.5), on(-2.5 + j(3), 4.93, 2.05), on(-2.6 + j(4), 4.93, 2.6), on(-1.5, 4.91, 3.15), on(-0.3, 4.83, 3.62), up(deg, 0.04, 0.04), up(deg, 0.14, 0.06), up(deg, 0.25, 0.06), up(deg, 0.36, 0.04), up(deg, 0.45, -0.12)],
+      [[0.1, 0.07], [0.145, 0.1], [0.15, 0.105], [0.135, 0.1], [0.14, 0.105], [0.125, 0.105], [0.12, 0.1], [0.105, 0.09], [0.09, 0.08], [0.07, 0.06]], seed + 1.1, 36, 13);
+    seen([on(-1.0, 4.97, 0.98), on(0.9, 4.94, 1.5), on(3.2, 4.94, 2.02), on(4.9 + j(5), 4.94, 2.6), on(5.6 + j(6), 4.93, 3.1), on(7.4, 4.9, 3.5), on(8.6, 4.89, 3.84)],
+      [[0.1, 0.07], [0.15, 0.105], [0.15, 0.1], [0.135, 0.095], [0.14, 0.1], [0.12, 0.09], [0.1, 0.075]], seed + 2.3, 30, 13, { end: 0.75 });
+    // A third, short, off the leaning one and back into the wall; and a stub low on the other side.
+    seen([on(4.2, 4.96, 2.35), on(3.1, 4.91, 2.8), on(2.4 + j(7), 4.92, 3.25), on(3.0, 4.91, 3.6), on(3.3, 4.91, 3.84)], [[0.075, 0.06], [0.09, 0.075], [0.08, 0.068], [0.075, 0.06]], seed + 4.1, 16, 10, { end: 0.7 });
+    seen([on(-2.0, 4.97, 2.2), on(-3.7, 4.92, 2.42), on(-4.1, 4.95, 2.64), on(-4.0, 5.08, 2.8)], [[0.08, 0.06], [0.075, 0.06], [0.06, 0.05]], seed + 5.2, 10, 9);
+    for (const [s, far, y, g] of [[1, 5.2, 0.3, 0.105], [-1, 4.4, 0.24, 0.09], [1, 2.6, 0.42, 0.08]]) seen([on(0, 4.95, y), on(s * far * 0.42, 4.84, y * 0.42), on(s * far * 0.78, 4.8 - 0.06 * (g < 0.09), 0.03), on(s * far, 4.84, -0.07)], [[g, g * 0.8], [g * 0.8, g * 0.65], [g * 0.5, g * 0.42]], seed + far, 10, 8);
+    c.crust(on(0, 4.9, -0.02), [-Math.sin(deg * DEG) * 0.4, 1, -Math.cos(deg * DEG) * 0.4], 0.33, seed + 2);
+    for (const [dx, y, r] of [[8.6, 3.74, 0.27], [-0.4, 3.74, 0.27], [3.3, 3.76, 0.2]]) c.crust(on(dx, 4.93, y), [-Math.sin(deg * DEG), -0.35, -Math.cos(deg * DEG)], r, seed + dx);
+  }));
+  for (const side of [-1, 1]) grown((c, seen) => {
     const seed = side > 0 ? 5.1 : 8.4;
     const on = (list) => list.map(([x, y, z]) => [x * side, y, z]);
-    const lean = side > 0 ? 0 : 0.05;
-    seen(on([[1.86, -0.06, 4.52], [1.82, 0.5, 4.6], [1.76, 1.1, 4.66], [1.79, 1.8, 4.655], [1.75 - lean, 2.4, 4.64], [1.6 - lean, 2.92, 4.64], [1.3, 3.36, 4.67], [0.86, 3.64 - lean, 4.7], [0.42 - lean * 3, 3.78, 4.74], [0.1, 3.9 + lean, 4.72], [0.02 * side, 4.12, 4.62], [0.0, 4.42, 4.44]]),
-      [[0.22, 0.13], [0.17, 0.11], [0.14, 0.095], [0.13, 0.09], [0.135, 0.1], [0.13, 0.1], [0.11, 0.09], [0.09, 0.075], [0.07, 0.06], [0.055, 0.05], [0.04, 0.03]], seed, { ...detail(50, 13), root: 0.5 });
-    c.crust([1.86 * side, 0, 4.5], [-0.3 * side, 1, -0.4], 0.3, seed + 2);
-    seen(on([[1.72, 2.36, 4.64], [1.95, 2.8, 4.56], [2.1, 3.2, 4.48], [2.3, 3.6, 4.36], [2.44, 3.86, 4.22], [2.45, 4.2, 4.1]]), [[0.085, 0.07], [0.075, 0.062], [0.055, 0.045], [0.03, 0.026]], seed + 1.7, detail(24, 11));
-    seen(on([[1.5, 3.1, 4.66], [1.52, 3.42, 4.68], [1.3, 3.7, 4.74], [1.24, 3.98, 4.74]]), [[0.06, 0.05], [0.045, 0.04], [0.02, 0.018]], seed + 2.9, detail(16, 9));
-    seen(on([[1.8, 1.45, 4.64], [1.98, 1.8, 4.6], [2.02, 2.2, 4.585], [2.18, 2.5, 4.52], [2.24, 2.64, 4.54]]), [[0.055, 0.045], [0.04, 0.034], [0.013, 0.012]], seed + 3.3, detail(16, 9));
-    for (const [x, z] of [[1.5, 4.5], [2.2, 4.28]]) seen(on([[1.84, 0.24, 4.54], [(1.84 + x) / 2, 0.08, (4.5 + z) / 2], [x, 0.0, z], [x + (x - 1.84) * 0.25, -0.05, z]]), [[0.085, 0.07], [0.055, 0.045], [0.022, 0.02]], seed + x, detail(11, 8));
-  }
-  const g = c.done(false);
-  // How open to the light each point is, and the browner root: a colour of its own.
-  const [trait, ink] = [g.attributes.trait, g.attributes.ink];
-  g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: trait.count }, (_, i) => { const o = 0.28 + 0.72 * Math.min(1, Math.max(0, trait.getW(i))); return [0, 1, 2].map((q) => ink.array[i * 4 + q] * o); }).flat(), 3));
-  pile.lay(m.coral, g, new THREE.Matrix4().makeTranslation(CX, LEVEL, CZ));
+    seen(on([[1.94, -0.1, 4.52], [1.9, 0.45, 4.6], [1.83, 1.0, 4.66], [1.9, 1.5, 4.65], [1.94, 1.95, 4.64], [2.0, 2.3, 4.72]]), [[0.27, 0.16], [0.21, 0.125], [0.185, 0.11], [0.2, 0.115], [0.16, 0.09], [0.1, 0.05]], seed, 24, 15, { root: 0.5 });
+    // Over the arch: one goes on across the other and up the rib over the door, the other stops in it.
+    seen([...on([[1.86, 0.95, 4.69], [1.86, 1.5, 4.66], [1.9, 2.05, 4.63], [1.83, 2.55, 4.62], [1.6, 3.0, 4.63], [1.22, 3.36, 4.66], [0.78, 3.62, 4.68]]), ...(side > 0 ? [[0.34, 3.82, 4.68], up(0.6, 0.02, 0.08), up(-0.4, 0.1, 0.075), up(0, 0.2, 0.06), up(0, 0.3, 0.05), up(0, 0.39, -0.12)] : on([[0.34, 3.7, 4.72], [0.04, 3.78, 4.74], [-0.2, 3.86, 4.86]]))],
+      [[0.1, 0.07], [0.15, 0.1], [0.155, 0.105], [0.15, 0.11], [0.15, 0.115], [0.14, 0.11], [0.125, 0.1], [0.11, 0.09], [0.08, 0.07]], seed + 1.1, 40, 13);
+    seen(on([[1.86, 1.05, 4.68], [1.98, 1.6, 4.62], [2.16, 2.1, 4.54], [2.3, 2.6, 4.45], [2.28, 3.1, 4.44], [2.44, 3.5, 4.28], [2.54, 3.84, 4.2]]), [[0.1, 0.07], [0.145, 0.1], [0.145, 0.1], [0.135, 0.095], [0.13, 0.1], [0.115, 0.09], [0.1, 0.075]], seed + 2.3, 30, 13, { end: 0.75 });
+    seen(on([[1.72, 2.75, 4.64], [1.86, 3.1, 4.6], [1.8, 3.45, 4.62], [1.55, 3.72, 4.66], [1.5, 3.98, 4.86]]), [[0.075, 0.06], [0.085, 0.07], [0.075, 0.065], [0.055, 0.05]], seed + 4.1, 16, 10);
+    for (const [x, z, y, g] of [[1.46, 4.5, 0.24, 0.09], [2.36, 4.2, 0.32, 0.11], [2.1, 4.26, 0.4, 0.08]]) seen(on([[1.9, y, 4.6], [1.9 + (x - 1.9) * 0.45, y * 0.42, 4.6 + (z - 4.6) * 0.5], [1.9 + (x - 1.9) * 0.82, 0.03, 4.6 + (z - 4.6) * 0.85], [x, -0.07, z]]), [[g, g * 0.8], [g * 0.8, g * 0.65], [g * 0.5, g * 0.42]], seed + x, 10, 8);
+    c.crust([1.92 * side, -0.02, 4.52], [-0.3 * side, 1, -0.4], 0.33, seed + 2);
+    c.crust([2.54 * side, 3.74, 4.24], [-0.5 * side, -0.3, -0.8], 0.24, seed + 6);
+  });
 }
 
 // The coral's skin: the pictures its castings in the corridors wear (halls/), here on a standard material.
@@ -537,14 +584,14 @@ export function coralled(material) {
   };
   const marks = { value: open('coral-wear', () => { come.value = 1; }) };
   if (!marks.value) return;
-  if (!LOW) { material.normalMap = open('coral-slope'); material.normalScale.set(1.5, 1.5); }
+  if (!LOW) { material.normalMap = open('coral-slope'); material.normalScale.set(2.1, 2.1); }
   const was = material.onBeforeCompile;
   const key = material.customProgramCacheKey;
   material.onBeforeCompile = (shader, renderer) => {
     was.call(material, shader, renderer);
     Object.assign(shader.uniforms, { coralMarks: marks, coralCome: come });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', (c) => c + '\nvarying vec2 vCoral;').replace('#include <uv_vertex>', (c) => c + '\nvCoral = uv;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', (c) => c + '\nvarying vec2 vCoral;\nuniform sampler2D coralMarks;\nuniform float coralCome;').replace('#include <color_fragment>', (c) => c + '\nif (coralCome > 0.5) { vec3 marks = texture2D(coralMarks, vCoral).rgb; vec3 base = diffuseColor.rgb * (0.52 + 0.96 * marks.r); base = mix(base, base * vec3(0.6, 0.44, 0.28), marks.b * 0.75); diffuseColor.rgb = mix(base * vec3(0.4, 0.28, 0.18), base, marks.g); }');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', (c) => c + '\nvarying vec2 vCoral;\nuniform sampler2D coralMarks;\nuniform float coralCome;').replace('#include <color_fragment>', (c) => c + '\nif (coralCome > 0.5) { vec3 marks = texture2D(coralMarks, vCoral).rgb; vec3 base = diffuseColor.rgb * (0.4 + 1.05 * marks.r); base = mix(base, base * vec3(0.56, 0.4, 0.24), marks.b * 0.85); diffuseColor.rgb = mix(base * vec3(0.26, 0.17, 0.1), base, marks.g); }');
   };
   material.customProgramCacheKey = () => key.call(material) + '-coral';
 }
@@ -1148,19 +1195,27 @@ function plaster(parent, material, { gap, cove }) {
 // still to be painted.
 export function walls(room, mats, how) {
   const pile = crew(room);
+  const bays = sixths(room);
   const stucco = stuccoed(room, mats.plaster);
+  const once = { put() {} };                         // the plaster is modelled once
   const drum = plaster(room, mats.plaster, how);
-  ALL.forEach((one, k) => lampAt(pile, stucco, mats, one, k));
-  dado(pile, stucco, mats);
-  crowned(pile, stucco, mats);
-  growths(pile, mats, how.vault);
+  for (const lite of LOW ? [false] : [false, true]) {
+    making.lite = lite;
+    const into = lite ? once : stucco;
+    ALL.forEach((one, k) => lampAt(bays, into, mats, one, k));
+    dado(bays, into, mats);
+    crowned(bays, into, mats);
+    growths(bays, mats, how.vault);
+  }
+  making.lite = false;
   const easel = pictures(room, pile, mats);
   tapestry(pile, mats);
   const { kept } = niche(room, pile, mats);
   const { rete, rule } = astrolabe(room, pile, mats);
   pile.done();
+  bays.done();
   stucco.done();
-  return { drum, kept, rete, rule, easel };
+  return { drum, kept, rete, rule, easel, sets: bays.sets };
 }
 const TURN = new THREE.Matrix4();
 export function turnDial(t, { rete, rule }) {

@@ -7,7 +7,7 @@ import { THREE } from '../../../../storyboard/rig.js';
 import { LOW } from './glowing.js';
 import { LEVEL, ZERO, ARCH } from '../plan.js';
 import { hash, block, bar, crew, turned } from '../props/bedroom-kit.js';
-import { strips, ringOf, border, dome, gadroons } from './zero-walls.js';
+import { strips, ringOf, border, dome, gadroons, making, pick } from './zero-walls.js';
 import { archLine, lining } from './doorlining.js';
 import { standing } from './corridors.js';
 
@@ -26,7 +26,7 @@ const DEG = Math.PI / 180;
 // Half of the round-headed opening, on the side "h": in from the arch by "o", from the middle by "m", from the floor by "b".
 function halfArch(h, o, m, b) {
   const r = W - o;
-  const n = LOW ? 8 : 26;
+  const n = pick(8, 15, 26);
   const end = Math.acos(Math.min(1, m / r));
   const points = [[m, b], [r, b]];
   for (let k = 0; k <= n; k += 1) { const a = (end * k) / n; points.push([Math.cos(a) * r, SPRING + Math.sin(a) * r]); }
@@ -36,7 +36,7 @@ function halfArch(h, o, m, b) {
 const cut = (outer, inner, depth, bevel) => {
   const shape = new THREE.Shape(outer);
   if (inner) shape.holes.push(new THREE.Path(inner));
-  return new THREE.ExtrudeGeometry(shape, { depth: depth - bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: LOW ? 1 : 2, curveSegments: 1 });
+  return new THREE.ExtrudeGeometry(shape, { depth: depth - bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: pick(1, 1, 2), curveSegments: 1 });
 };
 // How far from the seal's middle the leaf's inner border is, "a" round from straight up.
 function reach(a) {
@@ -49,41 +49,41 @@ function reach(a) {
 // One face of one leaf, drawn as whoever stands before it sees it: "h" which side of the middle it is on.
 function face(put, m, h) {
   const turn = h > 0 ? -Math.PI / 2 : Math.PI / 2;   // where a half ring on this side starts
-  const half = (section, sides = 26) => ringOf(section, LOW ? Math.ceil(sides / 3) : sides, turn, Math.PI);
+  const half = (section, sides = 26) => ringOf(section, pick(Math.ceil(sides / 3), Math.ceil(sides * 0.55), sides), turn, Math.PI);
   const FLAT = 0.025;
   // The border, a bead of bronze inside it, and a kick plate.
   put(m.wood, cut(halfArch(h, 0.004, 0.045, 0.012), halfArch(h, 0.12, 0.1, 0.165), 0.02, 0.005), 0, 0, FLAT);
   put(m.bronze, cut(halfArch(h, 0.12, 0.1, 0.165), halfArch(h, 0.142, 0.122, 0.187), 0.028, 0.007), 0, 0, FLAT);
   put(m.bronze, block(W - 0.11, 0.115, 0.006, 0.002), h * (W / 2 + 0.018), 0.082, FLAT + 0.021);
   for (const y of [0.034, 0.13]) put(m.brass, block(W - 0.15, 0.004, 0.004, 0.001), h * (W / 2 + 0.018), y, FLAT + 0.025);
-  for (const x of [0.12, 0.4, 0.75, 1.1]) for (const y of [0.047, 0.117]) put(m.brass, new THREE.SphereGeometry(0.0065, 8, 5), h * x, y, FLAT + 0.024);
+  for (const x of [0.12, 0.4, 0.75, 1.1]) for (const y of [0.047, 0.117]) put(m.brass, new THREE.SphereGeometry(0.0065, pick(8, 5, 8), pick(5, 3, 5)), h * x, y, FLAT + 0.024);
   const SET = FLAT + 0.026;                          // the seal stands on the border, so nothing of that runs through it
   // The seal: glass, its collar, a ring of flutes, the script on blue, a carved ring and a heavy outer one.
   const on = (r, a) => [h * Math.sin(a) * r, EYE + Math.cos(a) * r];
   const rim = (r, t, z = 0.014) => [[r - t, z], [r - t * 0.6, z + 0.009], [r + t * 0.6, z + 0.009], [r + t, z]];
-  put(m.glass, dome(0.15, 0.024, LOW ? 12 : 30, turn, Math.PI), 0, EYE, SET + 0.006, new THREE.Color(1.05, 0.6, 1));
+  put(m.glass, dome(0.15, 0.024, pick(12, 16, 30), turn, Math.PI), 0, EYE, SET + 0.006, new THREE.Color(1.05, 0.6, 1));
   put(m.bronze, half([[0.146, 0.004], [0.15, 0.024], [0.162, 0.034], [0.178, 0.035], [0.19, 0.028], [0.198, 0.016]]), 0, EYE, SET);
   put(m.brass, gadroons(0.198, 0.256, 0.012, 0.02, 26, turn, Math.PI), 0, EYE, SET);
   put(m.bronze, half([[0.256, 0.012], [0.262, 0.026], [0.274, 0.028], [0.282, 0.014]]), 0, EYE, SET);
   put(m.enamel, half([[0.282, 0.014], [0.452, 0.014]]), 0, EYE, SET);
   put(m.bronze, half([[0.452, 0.014], [0.458, 0.032], [0.472, 0.036], [0.484, 0.026], [0.49, 0.018]], 32), 0, EYE, SET);
   put(m.wood, half([[0.49, 0.014], [0.498, 0.02], [0.598, 0.02], [0.606, 0.014]], 38), 0, EYE, SET);
-  for (let k = 0; k < 9; k += 1) { const a = (10 + 20 * k) * DEG; const [x, y] = on(0.51, a); put(m.brass, new THREE.SphereGeometry(0.0062, 8, 5), x, y, SET + 0.021); if (k && k < 8) continue; const [u, v] = on(0.56, a); put(m.gilt, ringOf(rim(0.022, 0.0035, 0.019), 18), u, v, SET); }
+  for (let k = 0; k < 9; k += 1) { const a = (10 + 20 * k) * DEG; const [x, y] = on(0.51, a); put(m.brass, new THREE.SphereGeometry(0.0062, pick(8, 5, 8), pick(5, 3, 5)), x, y, SET + 0.021); if (k && k < 8) continue; const [u, v] = on(0.56, a); put(m.gilt, ringOf(rim(0.022, 0.0035, 0.019), pick(12, 10, 18)), u, v, SET); }
   put(m.bronze, half([[0.606, 0.014], [0.614, 0.034], [0.63, 0.036], [0.646, 0.032], [0.654, 0.022], [SEAL, 0], [SEAL + 0.002, -0.026]], 38), 0, EYE, SET);
   [16, 48, 78, 108, 136, 164].forEach((deg, k) => {
     const a = deg * DEG;
     const r = 0.036 + 0.026 * hash(k * 3.7 + h);
     const [x, y] = on(0.367 + 0.02 * (hash(k * 5 + h) - 0.5), a);
-    put(m.gilt, ringOf(rim(r, 0.0045), LOW ? 10 : 18), x, y, SET);
+    put(m.gilt, ringOf(rim(r, 0.0045), pick(10, 10, 18)), x, y, SET);
     const b = hash(k * 9.1 + h) * 6.28;
-    put(m.gilt, ringOf(rim(r * 0.44, 0.0035), LOW ? 8 : 12), x + Math.cos(b) * r * 0.62, y + Math.sin(b) * r * 0.62, SET);
+    put(m.gilt, ringOf(rim(r * 0.44, 0.0035), pick(8, 8, 12)), x + Math.cos(b) * r * 0.62, y + Math.sin(b) * r * 0.62, SET);
     if (k % 2) put(m.gilt, new THREE.SphereGeometry(0.007, 8, 5), x - Math.cos(b) * r * 0.4, y - Math.sin(b) * r * 0.4, SET + 0.018);
   });
   put(m.gilt, half(rim(0.305, 0.0025), 26), 0, EYE, SET);
   put(m.gilt, half(rim(0.43, 0.0025), 30), 0, EYE, SET);
   // The crescent to pull it by, on three posts.
   const grip = Array.from({ length: 11 }, (_, k) => { const [x, y] = on(0.548, (52 + 7.6 * k) * DEG); return [x, y, SET + 0.03 + 0.003 * Math.sin((k / 10) * Math.PI)]; });
-  put(m.brass, bar(grip, (t) => 0.0065 + 0.0045 * Math.sin(t * Math.PI), LOW ? 12 : 26, LOW ? 6 : 9));
+  put(m.brass, bar(grip, (t) => 0.0065 + 0.0045 * Math.sin(t * Math.PI), pick(12, 12, 26), pick(6, 5, 9)));
   for (const deg of [54, 126]) { const [x, y] = on(0.548, deg * DEG); put(m.brass, turned([[0.026, 0], [0.026, 0.005], [0.02, 0.009], [0.0125, 0.012], [0.012, 0.022]], 20).rotateX(Math.PI / 2), x, y, SET + 0.017); put(m.brass, new THREE.SphereGeometry(0.0135, 16, 10), x, y, SET + 0.0295); }
   // The fan: ribs from the seal to the border; above it lit ports between them, below it roses turned in the wood.
   const ribs = [20, 44, 68, 112, 138, 162];
@@ -94,7 +94,7 @@ function face(put, m, h) {
     const side = (r, a0, first) => { const d = (first ? 0.034 : 0.034) / r; return a0 === lo ? lo + (from ? d : 0.075 / r) : hi - (to === 180 ? 0.075 / r : d); };
     const near = SEAL + 0.022;
     const inner = Array.from({ length: 5 }, (_, i) => { const [p, q] = [side(near, lo), side(near, hi)]; const [x, y] = on(near, p + ((q - p) * i) / 4); return new THREE.Vector2(x, y); });
-    const outer = Array.from({ length: LOW ? 4 : 9 }, (_, i, all) => { const n = (LOW ? 4 : 9) - 1; const mid = lo + ((hi - lo) * i) / n; const r = Math.max(near + 0.03, reach(mid) - 0.024); const a = Math.min(side(r, hi), Math.max(side(r, lo), mid)); const [x, y] = on(Math.max(near + 0.03, reach(a) - 0.024), a); return new THREE.Vector2(x, y); });
+    const outer = Array.from({ length: pick(4, 6, 9) }, (_, i, all) => { const n = pick(4, 6, 9) - 1; const mid = lo + ((hi - lo) * i) / n; const r = Math.max(near + 0.03, reach(mid) - 0.024); const a = Math.min(side(r, hi), Math.max(side(r, lo), mid)); const [x, y] = on(Math.max(near + 0.03, reach(a) - 0.024), a); return new THREE.Vector2(x, y); });
     const line = [...inner, ...outer.reverse()];
     if (THREE.ShapeUtils.isClockWise(line)) line.reverse();
     put(m.wood, cut(line, null, 0.016, 0.011), 0, 0, FLAT);
@@ -115,10 +115,10 @@ function face(put, m, h) {
     if (size < 0.045) continue;
     const [x, y] = on(mid, a);
     const up = 0.013;                               // on the raised field
-    const s = (list) => ringOf(list.map(([r, z]) => [r * size, z + up]), LOW ? 12 : 40);
+    const s = (list) => ringOf(list.map(([r, z]) => [r * size, z + up]), pick(12, 20, 40));
     if (k) { put(m.wood, s([[0, 0.03], [0.12, 0.029], [0.2, 0.02], [0.28, 0.008], [0.62, 0.006], [0.7, 0.018], [0.82, 0.026], [0.92, 0.022], [1, 0]]), x, y, FLAT); put(m.wood, s([[0.36, 0.008], [0.42, 0.016], [0.5, 0.016], [0.56, 0.007]]), x, y, FLAT); put(m.brass, new THREE.SphereGeometry(size * 0.12, 12, 7), x, y, FLAT + 0.028 + up); continue; }
     put(m.bronze, s([[0.7, 0.006], [0.72, 0.022], [0.78, 0.034], [0.88, 0.036], [0.96, 0.026], [1, 0]]), x, y, FLAT);
-    put(m.glass, dome(size * 0.72, 0.018, LOW ? 12 : 40), x, y, FLAT + 0.012 + up, new THREE.Color(0.95, 0.5, 0));
+    put(m.glass, dome(size * 0.72, 0.018, pick(12, 20, 40)), x, y, FLAT + 0.012 + up, new THREE.Color(0.95, 0.5, 0));
   }
 }
 
@@ -128,6 +128,11 @@ function leaf(m, k) {
   group.userData.base = standing([CX, LEVEL, CZ + HUNG], [0, -1]);
   group.userData.k = k;
   group.matrix.copy(group.userData.base);
+  // Each made twice: as it is close to, and lighter for across the room (zero-walls.js recast).
+  group.userData.casts = (LOW ? [false] : [false, true]).map((lite) => { const own = new THREE.Group(); own.visible = !lite; group.add(own); making.lite = lite; carve(own, m, k); making.lite = false; return own; });
+  return group;
+}
+function carve(group, m, k) {
   const pile = crew(group);
   const back = new THREE.Matrix4().makeRotationY(Math.PI);
   pile.put(m.wood, cut(halfArch(k, 0.004, 0.02, 0.012), null, 0.05, 0.003), [0, 0, -0.025]);
@@ -153,7 +158,6 @@ function leaf(m, k) {
   pile.put(m.lilac, new THREE.SphereGeometry(1, 10, 14).scale(0.006, 0.148, 0.02), [k * 0.007, EYE, 0]);
   for (const y of [EYE - 0.17, EYE + 0.17]) pile.put(m.brass, block(0.006, 0.02, 0.09, 0.002), [k * 0.004, y, 0]);
   pile.done();
-  return group;
 }
 
 // The sign over it: brass-edged enamel, hung from the corridor's ceiling on two chains.
