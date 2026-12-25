@@ -154,7 +154,8 @@ function grain() {
 }
 
 // One make's upper painted into a cell N across (M for its heights).
-export function paintUpper(name, a, b, N, M) {
+// `bare`: its seams and creases left out, for a boot big enough to have real ones.
+export function paintUpper(name, a, b, N, M, bare = false) {
   const p = pens(a, b, N, M), make = MAKES[name], k = STYLES.indexOf(name);
   const V = (s) => along(name, s), last = make.rows.length - 1;
   const leather = !['welly', 'canvas', 'fur', 'space', 'clog', 'poulaine'].includes(name);
@@ -176,7 +177,7 @@ export function paintUpper(name, a, b, N, M) {
   };
   // Darker in its folds, paler where it is rubbed, and never twice alike.
   for (let n = 0; n < 34; n += 1) p.soft(scatter(n * 3 + k), scatter(n * 5 + k * 2), 0.09 + 0.2 * scatter(n * 7), n % 2 ? rgb(255, 240, 214, 0.16) : rgb(20, 10, 4, 0.2), n % 3 ? null : [90 + 80 * (n % 2), 255, 128, 0.25]);
-  if (make.fold) {
+  if (make.fold && !bare) {
     // Where the toes bend it.
     for (let n = 0; n < 9; n += 1) {
       const v = V(3.0 + n * 0.17) + 0.006 * scatter(n + k), w = 0.12 + 0.07 * scatter(n * 3), at = 0.5 + 0.03 * (scatter(n * 5) - 0.5);
@@ -250,7 +251,7 @@ export function paintUpper(name, a, b, N, M) {
     p.line([[0.18, 0.9], [0.36, 0.9]], rgb(20, 16, 10, 0.8), 9, [215, 120, 120]);
     p.ringed(0.27, 0.9, 0.022, 0.028, '#B8B4A8', 2.6, [240, 0, 230]);
   } else if (name === 'army' || name === 'walking' || name === 'suede') {
-    if (name === 'army') { seam(capped(2.6, 0.15, rgb(20, 12, 8, 0.12), [150, 255, 190, 0.7])); seam([[0, V(3)], [0.12, V(3.3)], [0.2, V(2)], [0.24, 0]]); seam([[1, V(3)], [0.88, V(3.3)], [0.8, V(2)], [0.76, 0]]); }
+    if (name === 'army' && !bare) { seam(capped(2.6, 0.15, rgb(20, 12, 8, 0.12), [150, 255, 190, 0.7])); seam([[0, V(3)], [0.12, V(3.3)], [0.2, V(2)], [0.24, 0]]); seam([[1, V(3)], [0.88, V(3.3)], [0.8, V(2)], [0.76, 0]]); }
     if (name === 'walking') {
       const rand = [[0, V(1.7)], [0.25, V(1.5)], [0.5, V(2.2)], [0.75, V(1.5)], [1, V(1.7)]];
       p.fill([...rand, [1, 0], [0, 0]], rgb(30, 18, 10, 0.42), [150, 200, 70]);
@@ -399,7 +400,7 @@ function patches(name, near, finer = null) {
   const s = (i) => { const t = i / rows; return last * (last > 6 ? t * (0.72 + 0.28 * t) : t); };
   // And its columns where the plan turns, at the toe and the heel.
   const go = (j, n = around) => { const t = j / n; return t - 0.046 * Math.sin(t * TAU * 2); };
-  const out = [{ rows, cols: around, part: 'upper', round: true, at: (i, j) => skin(name, s(i), go(j)), uv: (i, j) => [go(j), along(name, s(i))] }];
+  const out = [{ rows, cols: around, part: 'upper', round: true, at: (i, j) => skin(name, s(i), go(j), finer?.creased?.(go(j), along(name, s(i))) ?? 0), uv: (i, j) => [go(j), along(name, s(i))] }];
   const edge = (u, grow) => skin(name, 0.75, u, grow);
   const under = (p) => (p[2] < 0 ? 0 : Math.max(0, lifted(make, p[2]) - make.thick));
   const top = (p, up) => [p[0], lifted(make, p[2]) + up, p[2]], foot0 = (p, up) => [p[0], under(p) + up, p[2]];
