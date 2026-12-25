@@ -17,6 +17,7 @@ import { model, soldier } from './art-statues.js';
 import { weathered } from './art-stone.js';
 import { belled, eggs } from './art-cases.js';
 import { showcase } from './showcase.js';
+import { benched, carve, corners, drawTitles, hangLight, roped, shellPools, shells } from './art-fittings.js';
 import { LEVEL } from '../../plan.js';
 import { shine } from '../../self.js';
 
@@ -83,7 +84,7 @@ const CELL = [128, 96];
 // The lights
 ///////////////
 
-const MANY = 26;
+const MANY = 36;
 const HEAD = (mirrored) => `
 uniform vec3 poolAt[${MANY}];
 uniform vec3 poolAim[${MANY}];
@@ -291,6 +292,7 @@ export function build(ctx) {
     ...lamps,
     spot([CX + 1.6, 5.4, -(STATUE.d - 3.1)], [CX, 2.0, -STATUE.d], 0.46, 3.2, 6.5),
     ...STANDS.map(([x, d], k) => spot([x + (k ? -0.7 : 0.7), 3.6, -(d - 1.5)], [x, 1.3, -d], 0.42, 1.9, 4.2)),
+    ...shellPools(spot),
     spot([EASEL[0] + 1.3, 3.0, -(EASEL[1] + 0.8)], [EASEL[0] - 0.1, 1.0, -(EASEL[1] - 0.5)], 0.75, 1.7, 4.2),
   ].sort((p, q) => bayOf(-p.from[2]) - bayOf(-q.from[2])).slice(0, MANY);
   const ranges = (list) => [0, 1, 2, 3].map((b) => list.filter((d) => bayOf(d) < b).length);
@@ -378,8 +380,10 @@ export function build(ctx) {
   const polished = surface([again(wood.map, 3, 1), null], { rough: 0.24, color: '#C8A890', emissive: '#080301' });
   const marble = surface(pressed(320, 320, veined, 0, later, '#2E5A44'), { rough: 0.14 });
   marble.map.repeat.set(2, 1);
-  const glowing = basic('#FFE2AC');
-  const plate = surface(pressed(128, 40, engraved, 1.4, later, '#B07E34'), { rough: 0.26, metal: 0.5, emissive: '#0C0702' });
+  const glowing = basic('#FFE2AC'), ember = basic('#5A2208');
+  const braid = light(std('#C8983E', { rough: 0.45, metal: 0.35, flat: false, emissive: '#140A02' }));
+  const titles = surface(pressed(1024, 1152, drawTitles, 0, later, '#C08C3C'), { rough: 0.3, metal: 0.35, emissive: '#1A1006' });
+  const leaf = light(std('#7E4424', { rough: 0.32, flat: false, emissive: '#0C0502' })), parcel = light(std('#B4823A', { rough: 0.42, metal: 0.35, flat: false, emissive: '#140A03' }));
   const velvet = light(std('#7E1018', { rough: 0.85, flat: false, emissive: '#0C0102' }), { pile: true });
   velvet.vertexColors = true;
   const WHITE = new THREE.Color('#FFFFFF');
@@ -468,7 +472,7 @@ export function build(ctx) {
     board([[0.070, 0.0], [0.070, 0.150], [0.058, 0.168], [0.044, 0.200], [0.030, 0.206]], [0.55, 1, 1.15, 0.8, 0.5]),
   ]);
   // The panels, raised and fielded, each cut from its own part of the tree.
-  const carved = [];
+  const carved = [], panels = [];
   const fielded = (w, h, k) => {
     const out = sheet();
     const rings = [[0, 0.030, 0.8], [0.012, 0.050, 1.25], [0.030, 0.048, 1.0], [0.045, 0.012, 0.42], [0.125, 0.034, 1.05], [0.128, 0.040, 1.2], [min(w, h) / 2 - 0.002, 0.040, 1.0]];
@@ -491,9 +495,12 @@ export function build(ctx) {
     for (let k = 0; k < n; k += 1) {
       const s = 0.08 + (k + 0.5) * w;
       carved.push(put(fielded(w - 0.15, RAIL - 0.44, count), p[0] + hx * s, p[1] + hd * s, (0.20 + RAIL - 0.12) / 2, Math.atan2(hd, hx)));
+      panels.push({ x: p[0] + hx * s, d: p[1] + hd * s, y: (0.20 + RAIL - 0.12) / 2, w: w - 0.15, h: RAIL - 0.44, turn: Math.atan2(hd, hx) });
       count += 1;
     }
   });
+  carve({ pile, panels, leaf, parcel, brass, glowing: ember, plain });
+  shells({ pile, brass, glowing });
 
   // The arches: their faces up to the ceiling, their soffits, and a gilt moulding round each.
   const N = 22;
@@ -682,21 +689,7 @@ export function build(ctx) {
   });
 
   // Each picture's light: brass arms out over the frame, a trough across them, its lit slot; and a plate under the picture.
-  for (const { p, arm } of lamps) {
-    const y = p.y + p.h / 2 + p.edge;
-    const l = min(2.4, p.w * 0.66);
-    const r = l > 1.4 ? 0.050 : 0.036;
-    const to = (x, up, out) => [p.at[0] + p.along[0] * x + p.face[0] * out, up, p.at[2] + p.along[2] * x + p.face[2] * out];
-    const flat = [0, p.turn, 0];
-    pile.put(brass, new THREE.CylinderGeometry(r, r, l, 9, 1, true, -PI * 0.42, PI * 1.32).rotateZ(PI / 2), to(0, y + 0.105, arm - 0.10), flat);
-    for (const s of [-1, 1]) pile.put(brass, new THREE.CircleGeometry(r, 9).rotateY((s * PI) / 2), to((s * l) / 2, y + 0.105, arm - 0.10), flat);
-    pile.put(glowing, new THREE.CylinderGeometry(r * 0.38, r * 0.38, l * 0.95, 4, 1, true).rotateZ(PI / 2), to(0, y + 0.092, arm - 0.108), flat);
-    for (const s of l > 0.9 ? [-0.30, 0.30] : [0]) {
-      const bent = new THREE.CatmullRomCurve3([[s * l, y - 0.02, 0.03], [s * l, y + 0.10, 0.07], [s * l, y + 0.20, arm * 0.45], [s * l, y + 0.13, arm - 0.10]].map((q) => V(to(...q))));
-      pile.put(brass, new THREE.TubeGeometry(bent, 5, 0.0085, 3), [0, 0, 0]);
-    }
-    if (!p.id.startsWith('dreams') && p.id !== 'canal') pile.put(plate, new THREE.PlaneGeometry(0.19, 0.060), to(0, p.y - p.h / 2 - p.edge - 0.10 - (FRAMES[p.frame].swell ? 0.07 : 0), 0.010), flat);
-  }
+  for (const lamp of lamps) hangLight({ pile, brass, glowing, titles, plain }, lamp, FRAMES[lamp.p.frame].swell);
 
   coralled(room, ctx, light, under, brass);
 
@@ -764,16 +757,8 @@ export function build(ctx) {
     }, WHITE, true);
     joined(room, [put(pad.make(), x, d, top - 0.012)], velvet);
     const z = -d;
-    for (const s of [-1, 1]) {
-      pile.put(polished, new THREE.BoxGeometry(hx * 2, 0.085, 0.026), [x, top - 0.050, z + s * (hz - 0.006)]);
-      pile.put(polished, new THREE.BoxGeometry(0.026, 0.085, hz * 2), [x + s * (hx - 0.006), top - 0.050, z]);
-      for (let k = 0; k < 14; k += 1) pile.put(brass, new THREE.ConeGeometry(0.0115, 0.010, 4, 1, true).rotateX((s * PI) / 2), [x - hx + 0.04 + k * ((hx * 2 - 0.08) / 13), top - 0.016, z + s * (hz + 0.011)]);
-      for (const l of [-0.84, 0.84]) {
-        pile.put(polished, lathe([[0.015, 0], [0.018, 0.02], [0.012, 0.045], [0.028, 0.27], [0.017, 0.30], [0.032, 0.325], [0.017, 0.35], [0.030, 0.365], [0.030, 0.40]], 7), [x + l, 0, z + s * (hz - 0.05)]);
-        under.put(x + l, z + s * (hz - 0.05), 0.18, 0.18);
-      }
-    }
-    under.put(x, z, 2.4, 0.95);
+    benched({ pile, polished, brass, under, gold: braid }, BENCH, [hx, hz, top]);
+    for (const s of [-1, 1]) for (let k = 0; k < 27; k += 1) pile.put(brass, new THREE.SphereGeometry(0.0085, 6, 3), [x - hx + 0.04 + k * ((hx * 2 - 0.08) / 26), top - 0.026, z + s * (hz + 0.012)]);
     const paper = surface(pressed(256, 176, leaves, 0, later, '#E6DABC'), { rough: 0.8 });
     const [px, pz, py] = [x - 0.42, z + 0.02, top + 0.072];
     for (const s of [-1, 1]) {
@@ -797,17 +782,8 @@ export function build(ctx) {
 
   // A rope before the great picture, plum velvet on brass posts, no two swags alike.
   const cord = light(std('#5A1430', { rough: 0.8, flat: false, emissive: '#0A0105' }), { pile: true });
-  for (const x of ROPE.x) {
-    pile.put(brass, lathe([[0.152, 0], [0.152, 0.014], [0.065, 0.044], [0.021, 0.075], [0.020, 0.84], [0.034, 0.864], [0.021, 0.888], [0.042, 0.955], [0.030, 1.0], [0, 1.015]], 14), [x, 0, -ROPE.d]);
-    under.put(x, -ROPE.d, 0.5, 0.5);
-  }
-  for (let k = 0; k < ROPE.x.length - 1; k += 1) {
-    const [a, b] = [ROPE.x[k] + 0.030, ROPE.x[k + 1] - 0.030];
-    const sag = 0.24 + 0.07 * hash(k * 5 + 2);
-    const points = Array.from({ length: 11 }, (_, i) => { const t = i / 10; return [mix(a, b, t), 0.910 - sag * (Math.cosh(1) - Math.cosh(t * 2 - 1)) / (Math.cosh(1) - 1), -ROPE.d + 0.014 * sin(t * 5 + k)]; });
-    pile.put(cord, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => V(p))), 12, 0.021, 6), [0, 0, 0]);
-    for (const i of [0, 10]) pile.put(brass, new THREE.CylinderGeometry(0.025, 0.025, 0.05, 7, 1, true), points[i], [0, 0, i ? -0.9 : 0.9]);
-  }
+  roped({ pile, brass, under, cord, gold: braid }, ROPE);
+  corners({ pile, light, polished, brass, velvet, under, gilt, dark });
 
   // The plinths: a turned one under each bust, a broad drum under the statue.
   const column = [[0.21, 0], [0.21, 0.07], [0.195, 0.085], [0.20, 0.11], [0.142, 0.165], [0.136, 0.20], [0.124, 0.80], [0.152, 0.855], [0.152, 0.875], [0.19, 0.92], [0.19, 0.97], [0, 0.97]];
@@ -1257,20 +1233,6 @@ function coralled(room, ctx, light, under, brass) {
 ///////////////
 // Odds and ends
 ///////////////
-
-// A picture's plate: its name and its painter's, for whoever reads round writing.
-function engraved(pen, w, h) {
-  pen.fillStyle = '#C08C3C';
-  pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = '#6A4414';
-  pen.lineWidth = 2;
-  pen.strokeRect(3, 3, w - 6, h - 6);
-  pen.lineWidth = 1.5;
-  for (let k = 0; k < 6; k += 1) { const [x, r] = [24 + k * 16, 5 + (k % 3)]; pen.beginPath(); pen.arc(x, h * 0.42, r, k, k + 5); pen.stroke(); pen.beginPath(); pen.arc(x + (k % 2 ? 2 : -2), h * 0.42 + 1, r * 0.4, 0, TAU); pen.stroke(); }
-  for (const x of [8, w - 8]) { pen.fillStyle = '#5A3A10'; disc(pen, x, h / 2, 2.2); }
-  pen.fillStyle = '#6A4414';
-  pen.fillRect(w * 0.28, h * 0.74, w * 0.44, 2);
-}
 
 // The back of a canvas: linen on its stretcher, wedges in the corners; and on one of them a word to whoever buys it.
 function stretched(pen, w, h, words = true) {

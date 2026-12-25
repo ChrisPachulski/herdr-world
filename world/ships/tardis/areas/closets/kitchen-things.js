@@ -6,6 +6,7 @@ import { TAU } from '../../kit.js';
 import { loadProp, placed } from '../../props/props.js';
 import { stock } from '../../books.js';
 import { NOISE, paintUpper, shaped, skin } from './kitchen-boots.js';
+import { benchTop, creased, fittings, sewn, tools } from './kitchen-fittings.js';
 
 const mix = (a, b, t) => a + (b - a) * t;
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -230,15 +231,15 @@ function stove({ room, lit, own, blot, brass, slate, boots, plain }, at, out) {
 // The boot no shelf will take
 ///////////////
 
-function great({ room, lit, own, timber, blot, brass, iron, oak, pale }, { x, z, turn, size }) {
+function great({ room, lit, own, timber, blot, brass, iron, oak, pale, plain }, { x, z, turn, size }) {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
   group.rotation.y = turn;
   room.add(group);
   const sheets = [], colour = canvasTex(1024, 1024, (pen) => sheets.push(pen)), how = canvasTex(512, 512, (pen) => sheets.push(pen));
   how.colorSpace = THREE.NoColorSpace;
-  paintUpper('army', sheets[0], sheets[1], 1024, 512);
-  const { position, normal, uv, part, index } = shaped('army', 0, false, { rows: 22, around: 32 });
+  paintUpper('army', sheets[0], sheets[1], 1024, 512, true);
+  const { position, normal, uv, part, index } = shaped('army', 0, false, plain ? { rows: 40, around: 40, creased } : { rows: 72, around: 48, creased });
   // Half of it has been polished; whoever it was gave up for the day at the ankle.
   const finish = (material, body) => {
     material.onBeforeCompile = (shader) => {
@@ -290,9 +291,9 @@ function great({ room, lit, own, timber, blot, brass, iron, oak, pale }, { x, z,
   const s0 = 3.5, s1 = 7.75, count = 7;
   for (let n = 0; n <= count; n += 1) for (const g of [-1, 1]) {
     const s = mix(s0, s1, n / count), a = on(s, 0.5 + g * 0.074, 0.004), b = on(s, 0.5 + g * 0.074, 0.05), dir = V3(b).sub(V3(a)).normalize();
-    const eye = turned([[0.02, 0.013], [0.034, 0.012], [0.041, 0]], 9);
+    const eye = turned([[0.018, 0.004], [0.02, 0.013], [0.027, 0.017], [0.034, 0.013], [0.041, 0]], 16);
     const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));
-    pile.put(brass, eye, a, [e.x, e.y, e.z]);
+    pile.put(brass, eye, a, [e.x, e.y, e.z], [1.15, 1.2, 1.15]);
     if (n === count) continue;
     const to = mix(s0, s1, (n + 1) / count), over = g > 0 ? 0.052 : 0.026;
     pile.put(rope, bent([on(s, 0.5 - g * 0.074, 0.0), on(mix(s, to, 0.12), 0.5 - g * 0.06, 0.024), on(mix(s, to, 0.5), 0.5, over), on(mix(s, to, 0.88), 0.5 + g * 0.06, 0.024), on(to, 0.5 + g * 0.074, 0.0)], 0.0165, 6, 5), [0, 0, 0]);
@@ -304,6 +305,7 @@ function great({ room, lit, own, timber, blot, brass, iron, oak, pale }, { x, z,
   }
   pile.put(rope, new THREE.SphereGeometry(0.034, 10, 6), knot, [0, 0, 0], [1.3, 0.9, 1]);
   for (const g of [-1, 1]) pile.put(rope, bent([on(s1, 0.5 + g * 0.074, 0.0), on(s1, 0.5 + g * 0.045, 0.034), knot], 0.0165, 4, 5), [0, 0, 0]);
+  sewn({ pile, lit, size, brass });
   // The ladder up its side, and what it was being cleaned with.
   const rails = [-0.19, 0.19];
   const lean = (t, s) => [-1.0 + 0.55 * t, 2.3 * t, -0.18 + s];
@@ -448,14 +450,11 @@ function cobbler({ lit, timber, pile, blot, oak, pale, dark, iron, brass, boots,
     pen.strokeStyle = rgb(170, 150, 118, 0.5);
     pen.lineWidth = 2.4;
     const X2 = (d) => (0.5 + (d - D) / 2.2) * w, Y2 = (y) => (0.5 - (y - 1.45) / 0.72) * h;
-    for (const { d, y, l, hammer } of hung) { pen.beginPath(); pen.ellipse(X2(d), Y2(y - 0.03), 7, 21, 0, 0, TAU); if (hammer) pen.rect(X2(d) - 24, Y2(y - 0.16) - 8, 48, 16); else { pen.moveTo(X2(d) - 5, Y2(y - 0.1)); pen.lineTo(X2(d), Y2(y - 0.13 - l)); pen.lineTo(X2(d) + 5, Y2(y - 0.1)); } pen.stroke(); }
     pen.beginPath(); pen.ellipse(X2(D + 0.02), Y2(1.6), 26, 16, 0, 0, TAU); pen.stroke();         // one has not been put back in a long while
   });
   put(drawn, new THREE.PlaneGeometry(2.2, 0.72).rotateY(Math.PI / 2), [-7.937, 1.45, -D]);
-  for (const [k, { d, y, l, hammer }] of hung.entries()) {
-    put(k % 2 ? pale : oak, turned([[0.006, 0], [0.022, 0.045], [0.015, 0.09], [0.01, 0.13]], 8), [-7.915, y - 0.09, -d]);
-    if (hammer) { put(steel, new THREE.BoxGeometry(0.024, 0.04, 0.17), [-7.915, y - 0.16, -d]); put(pale, new THREE.CylinderGeometry(0.011, 0.014, 0.3, 8), [-7.915, y - 0.02, -d]); } else put(steel, new THREE.ConeGeometry(k % 3 ? 0.007 : 0.02, l, 6).rotateX(Math.PI), [-7.915, y - 0.08 - l / 2, -d], [0, 0, 0], [0.5, 1, 1]);
-  }
+  tools({ pile, steel, pale, oak, brass, dark }, -7.94, hung);
+  benchTop({ pile, lit, pale, oak, iron, brass, steel }, X, D, top);
   // The top itself: knife cuts, wax, dye, rings where tins have stood, a pattern half cut out.
   const used = basic('#FFFFFF', { opacity: 1, depthWrite: false });
   used.map = canvasTex(1024, 288, (pen, w, h) => {
@@ -580,7 +579,9 @@ export function furnish(kit) {
   // Under a leak in the roof, a bucket; the drop falls, and the rings go out.
   const [bx, bz] = places.bucket;
   const zinc = lit(metal(std('#8E979C', { flat: false, rough: 0.34, metal: 0.7, emissive: '#0A0C0E' })));
-  pile.put(zinc, turned([[0.105, 0], [0.11, 0.008], [0.145, 0.25], [0.152, 0.262], [0.145, 0.266], [0.138, 0.25], [0.104, 0.012]], 24), [bx, 0, bz]);
+  pile.put(zinc, turned([[0.103, 0], [0.112, 0.003], [0.113, 0.016], [0.108, 0.02], [0.12, 0.085], [0.126, 0.09], [0.123, 0.098], [0.135, 0.17], [0.141, 0.175], [0.138, 0.183], [0.146, 0.25], [0.154, 0.258], [0.155, 0.266], [0.147, 0.268], [0.138, 0.25], [0.104, 0.012]], 40), [bx, 0, bz]);
+  for (const s of [-1, 1]) { pile.put(zinc, new THREE.CylinderGeometry(0.022, 0.022, 0.008, 14).rotateZ(Math.PI / 2), [bx + s * 0.147, 0.235, bz]); }
+  pile.put(pale, new THREE.CylinderGeometry(0.012, 0.012, 0.1, 10).rotateZ(Math.PI / 2), [bx, 0.15, bz + 0.17]);
   pile.put(zinc, bent([[bx - 0.146, 0.235, bz], [bx - 0.12, 0.18, bz + 0.12], [bx, 0.15, bz + 0.17], [bx + 0.12, 0.18, bz + 0.12], [bx + 0.146, 0.235, bz]], 0.004, 14, 6), [0, 0, 0]);
   blot.put(bx, bz, 0.5, 0.5);
   const drip = { value: 0 };
@@ -593,6 +594,8 @@ export function furnish(kit) {
   const drop = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), basic('#9FB8D0'));
   drop.scale.y = 1.7;
   room.add(drop);
+
+  fittings({ ...kit, ...places.measures });
 
   // Bootprints, wet from the door to the fire and to the great boot.
   {
@@ -631,7 +634,12 @@ export function furnish(kit) {
       pile.put(oak, timber([at(-0.25, 0.8, s * (L + 0.02)), at(-0.1, 1.06, s * (L + 0.02)), at(-0.14, 1.36, s * (L + 0.02))], 0.2, 0.026, { c: 0, ends: true }), [0, 0, 0]);
     }
     const plush = lit(std('#6E2A30', { flat: false, rough: 0.9 }));
-    pile.put(plush, sheet(6, 14, (t, u) => { const a = u * TAU, e = (v) => Math.sign(v) * Math.abs(v) ** 0.55, h = Math.sin((t - 0.5) * Math.PI), r = Math.cos((t - 0.5) * Math.PI) ** 0.5; return [cx + 0.06 + 0.2 * e(Math.sin(a)) * r, 0.5 - 0.05 * h, cz + 0.27 + 0.22 * e(Math.cos(a)) * r]; }, undefined, true), [0, 0, 0]);
+    // Its corners drawn out, buttoned in the middle, piped round its seam.
+    const [px, pz] = [cx + 0.06, cz + 0.27], e = (v) => Math.sign(v) * Math.abs(v) ** 0.62, wide = (a) => 1 + 0.07 * Math.abs(Math.sin(2 * a)) ** 3;
+    const stuffed = (t, u) => { const a = u * TAU, h = Math.sin((t - 0.5) * Math.PI), r = Math.max(0, Math.cos((t - 0.5) * Math.PI)) ** 0.62, dip = 0.045 * Math.exp(-((r / 0.16) ** 2)), ruck = 0.005 * Math.sin(a * 9 + 1) * r * (1 - r) * 4; return [px + 0.2 * e(Math.sin(a)) * r * wide(a), 0.535 - (0.072 - dip) * h + ruck, pz + 0.22 * e(Math.cos(a)) * r * wide(a)]; };
+    pile.put(plush, sheet(14, 32, stuffed, undefined, true), [0, 0, 0]);
+    pile.put(brass, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 32 }, (_, k) => new THREE.Vector3(...stuffed(0.5, k / 32))), true), 64, 0.0065, 6, true), [0, 0, 0]);
+    pile.put(brass, new THREE.SphereGeometry(0.016, 12, 6), [px, 0.562, pz], [0, 0, 0], [1, 0.6, 1]);
     const tartan = std('#FFFFFF', { flat: false, rough: 0.96, side: THREE.DoubleSide });
     tartan.map = canvasTex(128, 128, (pen, S) => { pen.fillStyle = '#7A2420'; pen.fillRect(0, 0, S, S); for (const [p, w, ink] of [[14, 22, 'rgba(24,52,40,0.62)'], [50, 6, 'rgba(228,190,90,0.7)'], [70, 26, 'rgba(24,44,74,0.55)'], [110, 4, 'rgba(236,226,204,0.75)']]) { pen.fillStyle = ink; pen.fillRect(p, 0, w, S); pen.fillRect(0, p, S, w); } pen.fillStyle = rgb(10, 6, 4, 0.16); for (let k = 0; k < S; k += 3) pen.fillRect(0, k, S, 1.2); });
     tartan.map.wrapS = tartan.map.wrapT = THREE.RepeatWrapping;

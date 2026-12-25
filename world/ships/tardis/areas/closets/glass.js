@@ -11,6 +11,7 @@ import { openOnSpace } from '../../openspace.js';
 import { glimpse, GLIMPSE } from '../../self.js';
 import { fountain } from './glass-fountain.js';
 import { voice } from './glass-voice.js';
+import { benched, fitted, mounted } from './glass-fittings.js';
 
 const UP = 0.004;                                     // the floor, clear of what runs under the door
 const DEEP = 0.95;                                    // how far the hull goes on under the floor
@@ -294,6 +295,8 @@ export function build(ctx) {
   deck.renderOrder = 1;
   deck.material = way.seen(FLOOR, { more: { transparent: true, premultipliedAlpha: true, depthWrite: false }, head: GLIMPSE, uniforms: mirror(deck, [0, 1, 0], [0, UP, mid]).uniforms });
 
+  fitted(put, way, { iron, silver, gold, thread }, { plain });
+
   // The wall the ship's door is hung in: a plate of the same iron, all there is of the ship out here.
   const jamb = new THREE.Shape(archOf(PORTAL.half, PORTAL.spring, 28).map(([x, y]) => new THREE.Vector2(x, y)));
   const r = c.w / 2;
@@ -310,7 +313,7 @@ export function build(ctx) {
   ///////////////
   // What has been left here
   ///////////////
-  // A bench to look at the stars from: one slab of glass on two hoops of silver.
+  // A bench to look at the stars from: one slab of glass on iron swans.
   const [bx, bz] = [-1.86, bayAt(2)];
   const cold = way.seen(SLAB, { more: { transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide } });
   const things = heap(room);
@@ -319,12 +322,7 @@ export function build(ctx) {
   { const n = 24; things.put(cold, cast([[0, 0], [0.003, 0.002], [0.003, 0.012], [0, 0.014], [-0.095, 0.014]], steps(-PI / 2, PI / 2, n).map((a) => ({ at: [-2.49 + 0.098 * cos(a) * 1.55, 0.986, -14.13 + 0.098 * sin(a)], out: [cos(a), 0, sin(a)], side: [0, 1, 0] })), { ends: 0 }), [0, 0, 0]); }
   things.done();
   room.children.at(-1).renderOrder = 3;
-  for (const e of [-0.5, 0.5]) {
-    const n = 40;
-    const round = steps(0, TAU, n).slice(0, -1).map((a) => { const [x, y] = [0.21 * Math.sign(cos(a)) * Math.abs(cos(a)) ** 0.62, 0.213 * Math.sign(sin(a)) * Math.abs(sin(a)) ** 0.62]; return { at: [bx + x, 0.216 + y, bz + e], p: [x, y] }; });
-    round.forEach((s, i) => { const [p, q] = [round[(i + n - 1) % n].p, round[(i + 1) % n].p]; const t = [q[0] - p[0], q[1] - p[1]]; const l = Math.hypot(...t); s.out = [t[1] / l, -t[0] / l, 0]; s.side = [0, 0, 1]; });
-    put(silver, cast([[-0.012, -0.020], [-0.002, -0.022], [0, -0.018], [0, 0.018], [-0.002, 0.022], [-0.012, 0.020], [-0.012, -0.020]], round, { closed: true }), [0, 0, 0]);
-  }
+  benched(put, { iron, silver, gold }, [bx, bz], { plain });
   put(silver, vine([[-2.487, 0.86, -14.13, 0.006], [-2.44, 0.885, -14.13, 0.0055], [-2.39, 0.945, -14.13, 0.005], [-2.375, 0.985, -14.13, 0.0045]], 18, 8), [0, 0, 0]);
   // On the bench, a paper bag, and what has rolled out of it.
   const bag = turned([[0.0, 0.0], [0.046, 0.0], [0.05, 0.03], [0.046, 0.08], [0.049, 0.13], [0.054, 0.165], [0.049, 0.13]], 24);
@@ -340,9 +338,9 @@ export function build(ctx) {
   });
   // A spyglass on a slim pillar, turned on the stars.
   spyglass(put, { brass: silver, bronze: iron, dark: way.lit(std('#1A1614', { rough: 0.3, flat: false })), leather: way.lit(std('#4A1E12', { rough: 0.5, flat: false })) });
-  // Someone's umbrella, left on a hook on one of the blades by its red handle.
-  put(silver, vine([[2.45, 1.06, ribAt(3), 0.0055], [2.38, 1.045, ribAt(3), 0.0055], [2.31, 1.05, ribAt(3), 0.005], [2.285, 1.085, ribAt(3), 0.0045]], 18, 8), [0, 0, 0]);
-  umbrella(put, { cloth: way.lit(std('#23202C', { rough: 0.75, flat: false })), red: way.lit(std('#B01E14', { rough: 0.18, flat: false })), steel: silver, at: [2.25, 1.02, ribAt(3)] });
+  mounted(put, { iron, silver, gold }, [1.92, 0, bayAt(1)], { plain });
+  // Someone's umbrella, left on the rail by its red handle.
+  umbrella(put, { cloth: way.lit(std('#23202C', { rough: 0.75, flat: false })), red: way.lit(std('#B01E14', { rough: 0.18, flat: false })), steel: silver, at: [2.315, 1.006, ribAt(3) - 0.5] });
 
   pile.done();
   way.move(0);
