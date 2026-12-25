@@ -1109,15 +1109,9 @@ function desk(room, mats, stands) {
   // It leans on a low rest, its foot toward the chair, so its pages face whoever comes in.
   const lean = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.62, 0.05, 0, 'YXZ')).setPosition(0.02, DESK + 0.02, 0.14);
   const leaned = (material, geometry, [x, y, z]) => pile.lay(material, geometry, lean.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z - bd / 2)));
-  for (const s of [-1, 1]) {
-    const leaf = sheet(14, 4, (u, v) => {
-      const t = s < 0 ? 1 - u : u;
-      return [s * bw * t, 0.012 + 0.05 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.86) ** 0.8 * (1 - 0.55 * t) + 0.012 * (1 - t), (0.5 - v) * bd];
-    }, (u, v) => [s < 0 ? u * 0.5 : 0.5 + u * 0.5, v]);
-    leaned(mats.script, leaf, [0, 0, 0]);
-    leaned(mats.pages, block(bw - 0.006, 0.014, bd - 0.008, 0.004), [s * bw * 0.5, 0.009, 0]);
-  }
-  leaned(mats.leathers[0], block(bw * 2 + 0.03, 0.008, bd + 0.02, 0.003), [0, 0.002, 0]);
+  const dreams = stock('large');
+  dreams.open({ book: 'dreams', frame: lean, at: [0, 0, -bd / 2], wide: bw * 2, high: bd, thick: 0.05 });
+  dreams.done(group, BOOKISH);
   leaned(wood, block(0.5, 0.016, 0.3, 0.006), [0, -0.012, 0]);
   leaned(wood, block(0.56, 0.03, 0.02, 0.006), [0, 0.004, bd / 2 + 0.012]);
   for (const s of [-1, 1]) pile.put(wood, block(0.02, 0.2, 0.02, 0.005), [0.02 + s * 0.2, DESK + 0.1, -0.12]);

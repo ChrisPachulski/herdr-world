@@ -303,6 +303,7 @@ function stamps(f, side) {
 export default {
   id: 'journal',
   name: 'This journal',
+  book: 'journal',
   room: 'library',
   place: { at: [table[0], 1.25, table[2]], turn: 0.12 },
   line: (f) => {

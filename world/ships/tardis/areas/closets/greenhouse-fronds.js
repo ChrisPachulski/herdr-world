@@ -367,12 +367,13 @@ export function plantings(room, material, { giveWay }) {
     }
     for (let q = 0; q < bloom; q += 1) { const y = yaw + r(-0.8, 0.8); const s = size * r(0.8, 1.0); blade(V(...at).add(V(0, size * 0.35, 0)), dir(y, 1.15), dir(y + Math.PI, 0.4), { long: s, wide: s * 1.3, segs: 2, cols: 2, droop: 0.6, fold: 0.25, cell: 'budding', foot: 0.95, stir: 1 }); }
   };
-  // A trail that hangs from at: leaves by turns down it, each on its own short stalk, smallest at the tip.
-  const trail = (at, long, { kind = 'ivy', yaw = 0, out = 0.08, size = 0.072, step = 0.045, k = 1, spread = 0.10 } = {}) => {
+  // A trail that hangs from at: leaves by turns down it, each on its own short stalk, smallest at the tip. One
+  // that is only seen from "far" has its leaves flat.
+  const trail = (at, long, { kind = 'ivy', yaw = 0, out = 0.08, size = 0.072, step = 0.05, k = 1, spread = 0.10, far = false } = {}) => {
     const points = [V(...at)];
     const lean = r(-0.5, 0.5);
     for (let i = 1; i <= 5; i += 1) { const u = i / 5; points.push(V(at[0] + Math.sin(yaw) * out * Math.min(1, u * 3) + Math.cos(yaw) * (spread * lean * u + r(-0.03, 0.03)), at[1] + 0.03 * Math.sin(Math.min(1, u * 3) * Math.PI) - long * u, at[2] + Math.cos(yaw) * out * Math.min(1, u * 3) - Math.sin(yaw) * (spread * lean * u + r(-0.03, 0.03)))); }
-    const way = stalk(points, 0.0034, 0.0014, kind === 'jew' ? [0.62, 0.34, 0.48] : [0.52, 0.42, 0.28], { sides: 1, segs: 9, sway: [0, Math.min(3.2, long * 2.4)] });
+    const way = stalk(points, 0.0034, 0.0014, kind === 'jew' ? [0.62, 0.34, 0.48] : [0.52, 0.42, 0.28], { sides: 1, segs: far ? 5 : 8, sway: [0, Math.min(3.2, long * 2.4)] });
     const n = Math.round(long / step);
     const breed = r();
     for (let q = 0; q < n; q += 1) {
@@ -383,7 +384,7 @@ export function plantings(room, material, { giveWay }) {
       const stem = kind === 'jew' ? 0 : s * 0.35;
       c.addScaledVector(dir(wing, 0.2), stem);
       const cell = kind === 'jew' ? 'jew' : kind === 'fig' ? 'small' : u > 0.72 ? 'ivyB' : breed < 0.3 ? 'ivyC' : q % 5 === 3 ? 'ivyB' : 'ivyA';
-      blade(c, dir(wing, r(-1.15, -0.25)), dir(wing, r(0.5, 1.1)), { long: s * (kind === 'jew' ? 1.25 : 1), wide: s * (kind === 'jew' ? 0.55 : 0.98), segs: kind === 'jew' ? 2 : 1, cols: 2, droop: 0.35, fold: r(0.12, 0.4), cell, tint: tone(k, 0.2), foot: 0.8, stir: 1.2, sway0: Math.min(3.2, long * 2.4) * u, flip: q % 3 > 0 });
+      blade(c, dir(wing, r(-1.15, -0.25)), dir(wing, r(0.5, 1.1)), { long: s * (kind === 'jew' ? 1.25 : 1), wide: s * (kind === 'jew' ? 0.55 : 0.98), segs: kind === 'jew' ? 2 : 1, cols: far ? 1 : 2, droop: 0.35, fold: far ? 0 : r(0.12, 0.4), cell, tint: tone(k, 0.2), foot: 0.8, stir: 1.2, sway0: Math.min(3.2, long * 2.4) * u, flip: q % 3 > 0 });
     }
   };
   // Paper flower: a cane that arches out and over, its flowers in threes toward its end.
@@ -427,7 +428,7 @@ export function plantings(room, material, { giveWay }) {
       }
       return got;
     };
-    const part = plain ? 0.35 : 1;
+    const part = plain ? 0.35 : 0.84;
     const seen = (p) => p[0] < -3.6 && p[1] < 0 ? false : p[1] > -4.75;
     const flat = (m) => { const a = V(...m); const s = V(0, 0, 0).crossVectors(a, V(r(-1, 1), r(-1, 1), r(-1, 1))).normalize(); return [s, a]; };
     // Liverwort, flat on the wet.
