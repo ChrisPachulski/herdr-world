@@ -880,6 +880,7 @@ test('nowhere in the TARDIS does a drawn face come within 35 cm of the eye or th
   inner.corridors.tool = true;
   const door = (id) => spec.interior.controls.find((control) => control.id === `door-${id}`);
   for (const id of Object.keys(CLOSETS)) door(id).move(1, inner, { count: 1 });
+  for (const lay of inner.corridors.lays) lay.near({ x: 0, z: 0 }, Infinity);   // the corridors' every piece as it is near the feet
   scene.updateMatrixWorld(true);
   assert.ok(CLEAR >= NEAR + 0.25, 'the plan keeps the near plane and half a body at least');
   const NEED = NEAR + 0.25;
@@ -1085,6 +1086,40 @@ test('the library is walked all through: hardly a spot its plan gives cannot be 
   const all = [...spots(0.2, ['library'])];
   const lost = all.filter((spot) => !reached(spot.x, spot.y, spot.z)).map((spot) => `(${(spot.x - LIBRARY.at[0]).toFixed(1)}, ${spot.y.toFixed(1)}, ${(spot.z - LIBRARY.at[1]).toFixed(1)})`);
   assert.ok(all.length > 1500 && lost.length <= all.length * 0.02, `${lost.length} of ${all.length} spots cannot be reached, such as ${lost.slice(0, 6).join(', ')}`);
+});
+
+// What stands near the feet in a corridor is drawn in full and the rest more simply (areas/halls/lay.js), so
+// what is drawn changes as one walks: nowhere along the middles of them more than their areas' budgets, or
+// than their part of the ship's, the rooms behind their doors left out.
+test('the corridors keep to their triangles wherever one stands in them', async () => {
+  const { inner, scene } = await inside();
+  const rooms = new Set(Object.values(inner.corridors.rooms).map((holder) => holder.room?.group));
+  const drawn = (id) => {
+    let sum = 0;
+    const count = (part) => {
+      if (rooms.has(part) || !part.visible) return;
+      if (part.isMesh) sum += ((part.geometry.index ?? part.geometry.attributes.position).count / 3) * (part.isInstancedMesh ? part.count : 1);
+      part.children.forEach(count);
+    };
+    scene.getObjectByName(`zone:${id}`).children.forEach(count);
+    return sum;
+  };
+  const halls = ['hall', 'west', 'east', 'loopWest', 'loopEast', 'south'];
+  const share = Object.fromEntries(halls.map((id) => [id, PLAN.areas.find((area) => area.id === id).budget - 60000 * Object.values(CLOSETS).filter((c) => c.hall === id).length]));
+  const over = [];
+  for (const points of Object.values(HALLS)) for (let i = 0; i < points.length - 1; i += 1) for (let u = 0; u < 1; u += 0.1) {
+    const [x, z] = [0, 1].map((k) => points[i][k] + (points[i + 1][k] - points[i][k]) * u);
+    for (const lay of inner.corridors.lays) lay.near({ x, z });
+    let all = 0;
+    for (const id of halls) {
+      const n = drawn(id);
+      all += n;
+      if (n > share[id]) over.push(`${id} from (${x.toFixed(1)}, ${z.toFixed(1)}): ${n}`);
+    }
+    if (all > PLAN.budget.corridors - 60000 * 11) over.push(`all from (${x.toFixed(1)}, ${z.toFixed(1)}): ${all}`);
+  }
+  for (const lay of inner.corridors.lays) lay.near(null);
+  assert.deepEqual(over, []);
 });
 
 // Each room behind a sonic door keeps to its share of the corridors' triangles, counting every copy.
