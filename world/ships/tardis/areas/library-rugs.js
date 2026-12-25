@@ -101,6 +101,54 @@ function faded(p, w, h, m) {
 }
 
 ///////////////
+// The straight stair
+///////////////
+
+// One line of it to a riser, for whoever is going up.
+const TOLD = ['ONCE UPON A TIME', 'THERE WAS A BOX', 'BIGGER ON THE INSIDE', 'AND IN THE BOX', 'A LIBRARY', 'AND IN THE LIBRARY', 'A STAIR', 'AND ON THE STAIR', 'A CARPET', 'THAT TOLD A STORY', 'TO ANYONE WHO CLIMBED', 'NOBODY HEARD THE END', 'FOR HALFWAY UP', 'THEY FOUND A BOOK', 'AND SAT DOWN', 'MIND THE TOP STEP'];
+// `wide` metres by `long`, its foot at the picture's foot. `steps` are where each riser and each tread
+// come, { up: [from, to], on: [from, to] } in metres from the foot.
+export const drawStair = (wide, long, steps) => (p, w, h) => {
+  const m = w / wide, c = w / 2, at = (run) => h - run * m;
+  ground(p, w, h, WOOL.madder, 0.14 * m);
+  for (let k = 0; k < 420; k += 1) leaf(p, c + (hash(k * 1.3) - 0.5) * 0.76 * m, hash(k * 2.3) * h, 0.014 * m, 0.006 * m, hash(k) * TAU, [WOOL.deep, '#7A3222', '#4A3A24', '#7C4A24'][k % 4]);
+  // One vine from the foot to the head of it, crossing from side to side as it climbs.
+  const sway = (run) => c + Math.sin(run * 4.1) * 0.2 * m;
+  for (const [tone, thick] of [[WOOL.dark, 0.03], [WOOL.green, 0.02], [WOOL.gold, 0.006]]) { p.strokeStyle = tone; p.lineWidth = thick * m; p.lineCap = 'round'; p.beginPath(); for (let q = 0; q <= long; q += 0.03) p.lineTo(sway(q), at(q)); p.stroke(); }
+  steps.forEach(({ up, on }, k) => {
+    // On the tread, what grows there: a thing out of the library in a round, or a great flower.
+    const y = at((on[0] + on[1]) / 2), side = k % 2 ? 1 : -1, x = c + side * 0.13 * m;
+    vine(p, c - side * 0.22 * m, y, 0.082 * m, side > 0 ? 0 : Math.PI, side * 1.1, WOOL.gold, 0.006 * m); bloom(p, c - side * 0.22 * m, y, 0.03 * m, k + 1);
+    if (k % 3 === 2) { flower(p, x, y, 0.108 * m, 10, 0.2, WOOL.dark); bloom(p, x, y, 0.096 * m, k, k); } else {
+      flower(p, x, y, 0.112 * m, 14, 0.08, WOOL.dark); flower(p, x, y, 0.107 * m, 14, 0.08, k % 2 ? WOOL.rose : WOOL.gold); disc(p, x, y, 0.094 * m, WOOL.night);
+      p.save(); p.translate(x, y); p.fillStyle = p.strokeStyle = WOOL.ivory; p.lineCap = 'round'; HELD[(k * 7 + 3) % HELD.length](p, 0.075 * m); p.restore();
+    }
+    // On the riser, its line, on a ribbon of ivory between two of indigo.
+    const [foot, head] = [at(up[0]), at(up[1])], mid = (foot + head) / 2, tall = 0.094 * m;
+    p.fillStyle = WOOL.night; p.fillRect(0, head, w, foot - head);
+    p.fillStyle = '#A8925E'; p.fillRect(0.12 * m, mid - tall / 2, w - 0.24 * m, tall);
+    for (const e of [-1, 1]) { p.fillStyle = WOOL.gold; p.fillRect(0, mid + e * (tall / 2 + 0.008 * m) - 0.003 * m, w, 0.006 * m); }
+    const words = TOLD[k % TOLD.length];
+    let size = 0.078 * m;
+    p.font = '700 ' + size + 'px ' + SERIF;
+    const run = p.measureText(words).width, room = 0.7 * m;
+    if (run > room) { size *= room / run; p.font = '700 ' + size + 'px ' + SERIF; }
+    p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillStyle = '#2A0E0C'; p.fillText(words, c, mid + 0.004 * m);
+  });
+  // The aisle's border: indigo, a vine along it with flowers in its bends.
+  for (const s of [0, 1]) {
+    const x = (v) => (s ? w - v * m : v * m), fill = (a, b, tone) => { p.fillStyle = tone; p.fillRect(Math.min(x(a), x(b)), 0, Math.abs(x(b) - x(a)), h); };
+    fill(0, 0.01, WOOL.dark); fill(0.01, 0.112, WOOL.night); fill(0.01, 0.017, WOOL.gold); fill(0.106, 0.112, WOOL.gold); fill(0.112, 0.118, WOOL.dark);
+    const bends = Math.round(long / 0.15);
+    p.strokeStyle = WOOL.gold; p.lineWidth = 0.006 * m; p.beginPath();
+    for (let k = 0; k <= bends * 8; k += 1) p.lineTo(x(0.061 + 0.023 * Math.sin((k / 8) * Math.PI)), (k / (bends * 8)) * h);
+    p.stroke();
+    for (let k = 0; k < bends; k += 1) { const y = ((k + 0.5) / bends) * h, e = k % 2 ? -1 : 1; bloom(p, x(0.061 - e * 0.007), y, 0.019 * m, (k * 3 + s) % 4); leaf(p, x(0.061 + e * 0.029), y + 0.037 * m, 0.015 * m, 0.006 * m, 0.7 * e, WOOL.green); }
+  }
+  faded(p, w, h, m);
+};
+
+///////////////
 // The round room
 ///////////////
 

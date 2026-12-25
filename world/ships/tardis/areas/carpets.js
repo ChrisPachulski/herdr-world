@@ -189,6 +189,35 @@ export function cordWool(colors, how = {}) {
   return material;
 }
 
+// A length of carpet bent over a stair. `line` is what it lies on, [x, y] points from the foot up, climbing
+// along x; it runs `wide` across, its middle at `z`, and stands `thick` off the wood. `size` is the metres
+// one uv spans, as woolly has it. Gives the `pile`, the `edge` that binds both sides and the upper end (uv
+// in metres along, for cordWool), and `runs`, how far along the carpet each point of the line comes.
+export function bentPile(line, z, wide, thick, size) {
+  const out = line.map((p, i) => { const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]], [dx, dy] = [b[0] - a[0], b[1] - a[1]], long = Math.hypot(dx, dy) || 1; return [-dy / long, dx / long]; });
+  const top = line.map((p, i) => [p[0] + out[i][0] * thick, p[1] + out[i][1] * thick]);
+  const face = { position: [], normal: [], uv: [], index: [] }, side = { position: [], normal: [], uv: [], index: [] }, runs = [];
+  let run = 0;
+  top.forEach(([x, y], i) => {
+    if (i) run += Math.hypot(x - top[i - 1][0], y - top[i - 1][1]);
+    runs.push(run);
+    for (const e of [-1, 1]) {
+      face.position.push(x, y, z + (e * wide) / 2); face.normal.push(out[i][0], out[i][1], 0);
+      face.uv.push(0.5 + (e * 0.5 * wide) / size[0], run / size[1]);
+      for (const [q, [px, py]] of [[x, y], line[i]].entries()) { side.position.push(px, py, z + (e * (wide + 0.004)) / 2); side.normal.push(out[i][0] * 0.5, out[i][1] * 0.5, e * 0.8); side.uv.push(run, q); }
+    }
+    if (i) {
+      const a = (i - 1) * 2, s = (i - 1) * 4;
+      face.index.push(a, a + 1, a + 3, a, a + 3, a + 2);
+      side.index.push(s, s + 5, s + 1, s, s + 4, s + 5, s + 2, s + 3, s + 7, s + 2, s + 7, s + 6);
+    }
+  });
+  const s = (top.length - 1) * 4, m = side.position.length / 3;
+  for (const q of [s, s + 1, s + 2, s + 3]) { side.position.push(...side.position.slice(q * 3, q * 3 + 3)); side.normal.push(0.9, 0.4, 0); side.uv.push(q > s + 1 ? wide : 0, q % 2); }
+  side.index.push(m, m + 3, m + 1, m, m + 2, m + 3);
+  return { pile: shapeOf(face.position, face.normal, face.uv, face.index), edge: shapeOf(side.position, side.normal, side.uv, side.index), runs };
+}
+
 // Three lays of fringe, one over another, each with its own drawing and tone, `finish` putting the
 // room's light on what they are made of. Each is a band of warp left bare, then knotted tassels.
 function drawFringe(seed, { band, warp, tip }) {
