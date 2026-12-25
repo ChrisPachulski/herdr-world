@@ -102,6 +102,39 @@ test('what the visitor holds is in the plunger, and what is said on the screen i
   assert.ok(me.uniforms.speech.value < 0.01);
 });
 
+test('no more than the two nearest surfaces are drawn in a frame, one beside a real mirror, and none past its own edge', () => {
+  const scene = new THREE.Scene();
+  const me = selfIn(scene);
+  const eye = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  const camera = new THREE.PerspectiveCamera(62, 1.6, 0.1, 100);
+  camera.position.set(0, 1.7, 0);
+  camera.updateMatrixWorld();
+  let drawn = 0;
+  const renderer = { autoClear: false, xr: {}, shadowMap: {}, state: { viewport() {} }, getRenderTarget: () => null, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0, getClearAlpha: () => 1, getClearColor: (ink) => ink, setClearColor() {}, setRenderTarget() {}, render: () => { drawn += 1; } };
+  const pane = (z, x = 0) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial());
+    mesh.position.set(x, 1.5, z);
+    mesh.updateMatrixWorld();
+    mesh.geometry.computeBoundingSphere();
+    return { mesh, own: glimpse(mesh, { every: 1 }) };
+  };
+  const panes = [pane(-4), pane(-3), pane(-2), pane(-1.5)];
+  let t = 0;
+  const frame = (mirror = false) => { me.tick(t += 1 / 60, eye); drawn = 0; if (mirror) me.looked(); for (const { mesh } of panes) mesh.onBeforeRender(renderer, scene, camera); return panes.map(({ own }) => own.uniforms.selfOn.value); };
+  assert.ok(frame().reduce((a, b) => a + b, 0) <= 2);
+  for (let k = 0; k < 4; k += 1) { assert.ok(frame().reduce((a, b) => a + b, 0) <= 2); assert.ok(drawn <= 2); }
+  assert.deepEqual(frame(), [0, 0, 1, 1], 'the nearest two');
+  frame(true);
+  assert.deepEqual(frame(true), [0, 0, 0, 1], 'one beside a mirror');
+  const aside = pane(-2, 9);
+  aside.mesh.onBeforeRender(renderer, scene, camera);
+  assert.equal(aside.own.uniforms.selfOn.value, 0, 'nor on a pane they are not before');
+  camera.rotation.y = Math.PI;
+  camera.updateMatrixWorld();
+  frame();
+  assert.deepEqual([frame(), drawn], [[0, 0, 0, 0], 0], 'nothing at all with one\'s back to them');
+});
+
 test('a surface that only glimpses it draws nothing while it is out of reach, and it alone when it is leant over', () => {
   const scene = new THREE.Scene();
   const me = selfIn(scene);
