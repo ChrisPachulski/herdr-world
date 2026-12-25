@@ -67,7 +67,7 @@ const F = {
   glass: fin('#FFFFFF', 0.1, 0),
   bronze: fin('#8E5C38', 0.3, 1, PLAIN, 1),
   redCopper: fin('#C8764A', 0.24, 1),
-  ivory: fin('#A8906A', 0.46, 0),
+  ivory: fin('#94805C', 0.48, 0),
   relay: fin('#7CFFB0', 0.3, 0, LIT),
   ember: fin('#FF5A3C', 0.3, 0, LIT),
 };
@@ -388,7 +388,7 @@ export const SONICS = [
     voice: { loud: 0.54, wave: 'sawtooth', from: 980, to: 520, warble: [13, 240], chatter: [23, 0.95], band: [1500, 1.6], splutter: true } },
   { id: 'eighth', of: 'The Eighth Doctor', make: film, key: 0.45, light: '#FF2450', glass: '#B00E2A', out: [0, 34],
     voice: { loud: 0.33, wave: 'triangle', from: 1240, to: 1760, warble: [24, 260], chatter: [24, 0.45], band: [2200, 2.4] } },
-  { id: 'eleventh', of: 'The Eleventh Doctor', make: clawed, key: 0.6, light: '#46FF7E', glass: '#0B7A3A', out: [0, 5], opens: 0.72,
+  { id: 'eleventh', of: 'The Eleventh Doctor', make: clawed, key: 0.95, light: '#46FF7E', glass: '#0B7A3A', out: [0, 5], opens: 0.72,
     voice: { loud: 0.5, wave: 'sawtooth', from: 1540, to: 1960, warble: [41, 260], chatter: [82, 0.6], band: [3300, 2.8], twin: 0.5 } },
   { id: 'third', of: 'The Third Doctor', make: () => classic(pertwee), light: '#FFB42E', glass: '#6E1224', slide: 9,
     voice: { loud: 0.17, wave: 'sine', from: 720, to: 980, warble: [9, 260], chatter: [36, 0.3], band: [1100, 1.4] } },
@@ -895,6 +895,14 @@ function sew(cloth, spec, set, thread) {
     const gape = 0.003 * smooth(-0.03, 0, up) * Math.max(0, 1 - ((x - x0) / half) ** 2);
     return Math.max(flat, (crown + 0.0026 - z) * drape * held) + gape;
   };
+  // How far out the cloth is, or where the pocket runs past its edge, the nearest of it inward.
+  const near = (x, y) => {
+    for (let k = 0; k < 1; k += 0.1) {
+      const z = cloth.top(x + (x0 - x) * k, y);
+      if (z > -0.9) return z;
+    }
+    return set.off;
+  };
   const lamp = (x, y) => 1 + spec.lit * (1 - smooth(0, 0.1, Math.hypot(x - x0, (y - y0) * 0.72)));
   const piles = new Map();
   const pileOf = (mesh) => {
@@ -958,7 +966,7 @@ function sew(cloth, spec, set, thread) {
       const row = (k) => {
         const x = x0 + (k / N - 0.5) * 2 * (half - 0.0015);
         const mouth = y0 + slant * (x - x0);
-        const z = cloth.top(x, mouth);
+        const z = near(x, mouth);
         const lip = z + raised(x, mouth, z);
         const at = (y, w) => [x, y, w, 0, 0.8, 0.6, ...from.slice(6)];
         return [at(mouth, lip), at(mouth - 0.0006, lip - 0.0016), at(mouth - 0.009, z - 0.004)];
@@ -1008,7 +1016,7 @@ function sew(cloth, spec, set, thread) {
     const p = [[a, w], [a, -w], [b, -w], [b, w]].map(([at, off]) => {
       const x = at[0] + (n[0] / l) * off;
       const y = at[1] + (n[1] / l) * off + slant * (x - x0);
-      const z = cloth.top(x, y);
+      const z = near(x, y);
       return [x, y, z + raised(x, y, z) + 0.0006];
     });
     for (const i of [0, 1, 2, 0, 2, 3]) stitches.push(...p[i]);
@@ -1045,6 +1053,7 @@ const count = (object) => {
 // the ship reads: `mode` is 'held' while any of them is in the hand.
 export function pocketed({ scene, zones, home, parts }) {
   const f = { items: {}, held: null, mode: 'rest', want: 'rest', blend: 0, buzz: 0, zones, home, eye: new THREE.Vector3(0, -100, 0), feet: null, t: 0, since: -10, stride: 0, turn: 0, tried: null, ahead: new THREE.Vector3(), color: new THREE.Color('#62C4FF'), scene, wardrobe: parts?.wardrobe };
+  if (parts?.wardrobe) parts.wardrobe.tool = f;          // whoever is in the mirrors holds it too (self.js)
   for (const sonic of SONICS) {
     const pocket = POCKETS.find((entry) => entry.sonic === sonic.id);
     const made = make(sonic);
@@ -1386,7 +1395,7 @@ export function carried(t, f, drive, inner) {
       made.halo.visible = !far;
       if (item.sewn) item.sewn.visible = !far;
     }
-    const color = made.light(level, item.worked, (1.5 - 0.8 * item.blend) * (sonic.key ?? 1));
+    const color = made.light(level, item.worked, (1.5 - 0.8 * item.blend) * (sonic.key ?? 1) * (sonic.opens ? 1 + 1.6 * item.worked : 1));   // (copper takes little of a green light: at work, more of the room's)
     // Carried out of the wardrobe, it goes with the owner into whatever zone they are in.
     const zone = item.blend > 0 && drive.zone ? f.zones[drive.zone] ?? f.home : f.home;
     if (made.group.parent !== zone) zone.add(made.group);
