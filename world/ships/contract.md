@@ -698,6 +698,7 @@ any other ship is shown.
 ```js
 {
   t,                                       // seconds
+  clock,                                   // the time of day in seconds, the same on every machine: what moves in the sky outside a window goes by it
   phase,                                   // 'docked', 'lift', 'vortex' or 'jump', 'drop', 'land' or 'orbit'
   flight,                                  // 0 at rest to 1 in flight, rising in lift and falling in land
   jump,                                    // through a jump seen from the room: how far the flight effect has run, 0 to 1; else null
