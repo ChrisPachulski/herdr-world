@@ -388,7 +388,7 @@ export const SONICS = [
     voice: { loud: 0.54, wave: 'sawtooth', from: 980, to: 520, warble: [13, 240], chatter: [23, 0.95], band: [1500, 1.6], splutter: true } },
   { id: 'eighth', of: 'The Eighth Doctor', make: film, key: 0.45, light: '#FF2450', glass: '#B00E2A', out: [0, 34],
     voice: { loud: 0.33, wave: 'triangle', from: 1240, to: 1760, warble: [24, 260], chatter: [24, 0.45], band: [2200, 2.4] } },
-  { id: 'eleventh', of: 'The Eleventh Doctor', make: clawed, key: 0.95, light: '#46FF7E', glass: '#0B7A3A', out: [0, 5], opens: 0.72,
+  { id: 'eleventh', of: 'The Eleventh Doctor', make: clawed, key: 0.95, warm: 1, light: '#46FF7E', glass: '#0B7A3A', out: [0, 5], opens: 0.72,
     voice: { loud: 0.5, wave: 'sawtooth', from: 1540, to: 1960, warble: [41, 260], chatter: [82, 0.6], band: [3300, 2.8], twin: 0.5 } },
   { id: 'third', of: 'The Third Doctor', make: () => classic(pertwee), light: '#FFB42E', glass: '#6E1224', slide: 9,
     voice: { loud: 0.17, wave: 'sine', from: 720, to: 980, warble: [9, 260], chatter: [36, 0.3], band: [1100, 1.4] } },
@@ -603,13 +603,17 @@ function finish(uniforms, shift) {
       .replace('#include <common>', `#include <common>\nattribute vec4 aFin;\nattribute vec4 aBand;\nuniform float uShift;\nuniform float uTipZ;\nuniform vec3 uKeyTo;\n${VARYINGS}`)
       .replace('#include <begin_vertex>', TRAVEL);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${VARYINGS}\n${NOISE}`)
+      .replace('#include <common>', `#include <common>\nuniform float uWarm;\n${VARYINGS}\n${NOISE}`)
       .replace('#include <color_fragment>', SURFACE)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = sRough;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = sMetal;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal - sLean.x * vRound - sLean.y * vAlong);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += sLit;')
       .replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
+  // Warm in the hand: what its own light throws back on it from the room keeps to the metal's colour.
+  vec3 sKept = sInk / max(sInk.r, 0.01) * 1.1;
+  reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, min(reflectedLight.directDiffuse, reflectedLight.directDiffuse.r * sKept), uWarm);
+  reflectedLight.directSpecular = mix(reflectedLight.directSpecular, min(reflectedLight.directSpecular, reflectedLight.directSpecular.r * sKept) * 0.7, uWarm);
   {
     IncidentLight sLamp;
     sLamp.visible = true;
@@ -619,8 +623,18 @@ function finish(uniforms, shift) {
     vec3 toTip = vTipAt - geometryPosition;
     float far = length(toTip) * 1000.0;
     sLamp.direction = normalize(toTip / max(far * 0.001, 0.0001) + geometryNormal * 0.5);
-    sLamp.color = uTip / (1.0 + far * far / 260.0);
+    sLamp.color = uTip / (1.0 + far * far / 260.0) * (1.0 - uWarm);
     RE_Direct(sLamp, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+    // A warm light all over it, and its tip's only on the claws, within and round to their sides.
+    float sPower = max(uTip.r, max(uTip.g, uTip.b));
+    vec3 sDeep = uTip / max(sPower, 0.001);
+    float sFacing = smoothstep(-0.55, 0.05, dot(geometryNormal, normalize(toTip))) / (1.0 + pow(far / 24.0, 4.0));
+    reflectedLight.directSpecular *= 1.0 - 0.96 * uWarm * min(1.0, sFacing * 2.0);     // (so that its green shows as green)
+    reflectedLight.directDiffuse *= 1.0 - 0.8 * uWarm * sFacing;
+    float sOver = 0.5 + 0.5 * dot(geometryNormal, normalize(vKeyTo));
+    float sBrow = pow(1.0 - clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0), 3.0);
+    reflectedLight.directDiffuse += uWarm * sInk * vec3(1.0, 0.76, 0.52) * mix(0.3, 1.0, sMetal) * (0.09 + 0.85 * pow(sOver, 3.5) + 0.3 * sBrow) * (1.0 - 0.8 * sFacing);
+    reflectedLight.directDiffuse += uWarm * sDeep * sDeep * min(0.75, sPower * 0.3) * sFacing;
   }`);
   };
   material.customProgramCacheKey = () => 'tardis-sonic';
@@ -665,7 +679,7 @@ const offsetBy = new THREE.Vector3();
 export function make(sonic) {
   const made = sonic.make();
   const group = new THREE.Group();
-  const uniforms = { uTip: { value: new THREE.Color(0) }, uKey: { value: new THREE.Color('#FFE2B8') }, uKeyTo: { value: new THREE.Vector3(0.5, 0.8, 0.3).normalize() }, uChar: { value: sonic.char ?? 0 }, uTipZ: { value: made.tip * MM } };
+  const uniforms = { uTip: { value: new THREE.Color(0) }, uKey: { value: new THREE.Color('#FFE2B8') }, uKeyTo: { value: new THREE.Vector3(0.5, 0.8, 0.3).normalize() }, uChar: { value: sonic.char ?? 0 }, uWarm: { value: 0 }, uTipZ: { value: made.tip * MM } };
   const parts = {};
   const still = { value: 0 };
   const mesh = (name, material) => {
@@ -1396,6 +1410,7 @@ export function carried(t, f, drive, inner) {
       if (item.sewn) item.sewn.visible = !far;
     }
     const color = made.light(level, item.worked, (1.5 - 0.8 * item.blend) * (sonic.key ?? 1) * (sonic.opens ? 1 + 1.6 * item.worked : 1));   // (copper takes little of a green light: at work, more of the room's)
+    made.uniforms.uWarm.value = (sonic.warm ?? 0) * item.blend;
     // Carried out of the wardrobe, it goes with the owner into whatever zone they are in.
     const zone = item.blend > 0 && drive.zone ? f.zones[drive.zone] ?? f.home : f.home;
     if (made.group.parent !== zone) zone.add(made.group);
