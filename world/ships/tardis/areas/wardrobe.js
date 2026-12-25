@@ -12,6 +12,7 @@
 import { THREE, std, basic, canvasTex, glow } from '../../../../storyboard/rig.js';
 import { wear, relief, cheaperLamps, occlude, palette } from '../../../../storyboard/shipkit.js';
 import { pools, LOW } from './glowing.js';
+import { woolly, roundCarpet } from './carpets.js';
 import { TAU, heap, tube as bend } from '../kit.js';
 import { stand } from '../eleventh.js';
 import { LEVEL, WARDROBE, VALET, SHOWPIECE, DRESSING, SCARF_STAND, PARLOUR, PLAN, ARCH, tollAt } from '../plan.js';
@@ -1854,7 +1855,7 @@ function pictures(scene, room, pilasterMat, wearIt) {
     for (const [r0, r1] of [[WARDROBE.column + 0.12, ring - 0.18]]) {
       const mesh = new THREE.Mesh(annulus(r0, r1), material);
       mesh.name = 'wardrobe-carpet-field';
-      mesh.position.set(CX, LEVEL + 0.011, CZ);
+      mesh.position.set(CX, LEVEL + 0.0125, CZ);
       room.add(mesh);
     }
   }).catch((error) => console.warn('wardrobe: the carpet stays painted: ' + error.message));
@@ -3218,8 +3219,9 @@ export function build({ scene, zones, mats: kit }) {
   const carpet = std('#FFFFFF', { rough: 0.95, flat: false });
   carpet.map = canvasTex(LOW ? 1024 : 2048, LOW ? 1024 : 2048, drawCarpet);
   carpet.map.anisotropy = 8;
-  const rug = new THREE.Mesh(new THREE.RingGeometry(WARDROBE.column + 0.12, RUG, 72).rotateX(-Math.PI / 2), carpet);
-  rug.position.set(CX, LEVEL + 0.008, CZ);
+  const bound = [];                                 // its cord and its fringe, given the room's wear with the rest
+  const rug = roundCarpet(carpet, RUG, 0.0085, { hole: WARDROBE.column + 0.12, colors: ['#3A141A', '#3A141A', '#6E4A22'], long: 0.1, seed: 61, sides: 120, finish: (material) => { bound.push(material); return material; }, tones: { band: '#6E5432', warp: '#A8885A', tip: '#8A6A42' } });
+  rug.position.set(CX, LEVEL + 0.0032, CZ);
   room.add(rug);
   STOREYS.forEach((y, k) => gallery(room, pile, mats, floor, y, k > 0));
   stair(room, pile, mats, iron);
@@ -3350,7 +3352,8 @@ export function build({ scene, zones, mats: kit }) {
   worn(columnMat, { grime: 0.35, mirror: 0.6, relief: 0, low: 0 });
   worn(mats.vine, { grime: 0.5, mirror: 0.5, relief: 0.2, low: 0 });
   worn(fasciaMat, { grime: 0.2, mirror: 0.1, relief: 0, low: 0, tint: '#FFDCB0' });
-  worn(carpet, { grime: 0.25, relief: 0.3, low: 0 });
+  woolly(worn(carpet, { grime: 0.25, relief: 0.1, low: 0 }), { size: [RUG * 2, RUG * 2], tall: 0.014, cell: 0.0074, bald: 0.5, by: 'wardrobe' });
+  for (const each of bound) worn(each, { grime: 0.25, relief: 0, mirror: 0, low: 0 });
   for (const material of [mats.velvet, mats.teal, mats.claret]) worn(material, { grime: 0.2, relief: 0.35, mirror: 0.05, low: 0 });
   worn(clothes, { grime: 0.25, relief: 0.3, low: 0.3 });
   pile.done();
@@ -3390,7 +3393,7 @@ export function build({ scene, zones, mats: kit }) {
   cheaperLamps(room);
   const galleryArcs = bays([[scarf + 0.24 - TAU, LADDER - 0.12], [LADDER + 0.12, scarf - 0.24]], 0.05, [...PILASTERS, ...MIDPIERS]);
   if (!LOW) furnish(scene, room, stands, mats, { front, groundArcs, galleryArcs, outfits: rail, form, hats });
-  if (!LOW) pictures(scene, room, pilasterMat, (material) => worn(material, { grime: 0.25, relief: 0.3, low: 0 }));
+  if (!LOW) pictures(scene, room, pilasterMat, (material) => woolly(worn(material, { grime: 0.25, relief: 0.1, low: 0 }), { size: [CARPET_TILE, CARPET_TILE], tall: 0.014, cell: 0.0074, bald: 0.55, by: 'wardrobe field' }));
   return { leaves, open: 0, draw: behindDoors(room, [ground, ...leaves.map(({ hinge }) => hinge)], standing([CX + R - 0.4, LEVEL, CZ], [-1, 0]), WARDROBE.door + 1.2, ARCH.tall + 0.4, (renderer, inSight) => mirrorGlass.children[0].ahead(room, renderer, inSight)), mirror: mirrorGlass, outfits: rail, figure: fig, wearing: null, tried: {}, lamps: lit.map((lamp) => ({ lamp, base: lamp.color.clone(), full: lamp.intensity })) };
 }
 

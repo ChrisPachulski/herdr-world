@@ -8,7 +8,7 @@ import { circling } from './orbits.js';
 import { DRUM, LOFT, FLIGHT, WINDOW } from './observatory-plan.js';
 
 const RAD = Math.PI / 180;
-export const LAMPS = 8;
+export const LAMPS = 11;
 export const DOME = (() => { const rise = DRUM.tall - DRUM.spring, r = (DRUM.r ** 2 + rise ** 2) / (2 * rise); return { r, y: DRUM.tall - r }; })();
 export const SLIT = { half: 0.9, over: 1.15, low: DRUM.spring + 0.34, bars: 0.3 };   // half its width, how far past the crown it runs, its foot, and how far apart its bars are (radians up the dome)
 // The way to the moon that lights the room, from anywhere in it: it goes round a point high over the
@@ -179,7 +179,7 @@ const LIT = ({ deep, mirror, dim = 1 }) => `{
 }
 #include <opaque_fragment>`;
 
-// The light of the room: `lamps` up to eight of { at, color, power, reach }. Returns light(material,
+// The light of the room: `lamps` up to eleven of { at, color, power, reach }. Returns light(material,
 // { deep, mirror }): `deep` how far out the front of the shelves it stands in is, for books and the
 // insides of cases; `mirror` for the floor, that has the sky in it; `dim` how much of the moon it takes. `light.lamps` are the lamps' own
 // colours, `light.barrel` the ends of the three round things that shade the moon (the telescope, its

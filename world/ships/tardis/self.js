@@ -816,11 +816,31 @@ function create(scene) {
   ///////////////
 
   const middle = new THREE.Vector3();
+  // Out over water that lies before them, facing them as a looking glass has them: a true mirror lying flat has
+  // one's picture straight under one's own feet, and those stand on the shore. `metres` ahead the way they look,
+  // bowed toward them by `bow`, and `size` times as large as they are; null puts it back where they are.
+  let [front, bowed] = [1, 0];                      // -1 while it stands so
+  const kept = new THREE.Vector3();
+  me.before = (metres, bow = 0, size = 1) => {
+    if (metres === null) {
+      if (front < 0) { body.position.copy(kept); front = 1; body.scale.setScalar(1); body.rotation.x = s.tip.x; bowed = 0; }
+      return;
+    }
+    kept.copy(body.position);
+    body.position.x -= Math.sin(s.yaw.x) * metres;
+    body.position.z -= Math.cos(s.yaw.x) * metres;
+    body.position.y += 0.27 * size * Math.sin(bow);        // on the front of its fender, which goes no lower for it
+    front = -1;
+    body.scale.set(size, size, -size);
+    bowed = bow;
+    body.rotation.x = s.tip.x + bow;
+  };
+  me.way = () => [-Math.sin(s.yaw.x), -Math.cos(s.yaw.x)];
   // Whether any of it would be in this eye's view (its projection may be cut at the glass, so not by its planes).
   me.within = (camera) => {
-    middle.set(0, 0.95, 0.35).applyAxisAngle(THREE.Object3D.DEFAULT_UP, s.yaw.x).add(body.position).applyMatrix4(camera.matrixWorldInverse);
+    middle.set(0, 0.95, 0.35 * front).applyAxisAngle(THREE.Object3D.DEFAULT_UP, s.yaw.x).add(body.position).applyMatrix4(camera.matrixWorldInverse);
     const e = camera.projectionMatrix.elements;
-    const r = me.outfit === 'scarf' || s.lean.x > 0.05 ? 2.3 : 1.35;
+    const r = me.outfit === 'scarf' || s.lean.x > 0.05 ? 2.3 : front < 0 ? 2 : 1.35;
     if (middle.z > r) return false;
     const w = Math.max(-middle.z, 0);
     return Math.abs(middle.x * e[0]) <= w + r * Math.hypot(1, e[0]) && Math.abs(middle.y * e[5]) <= w + r * Math.hypot(1, e[5]);
@@ -831,13 +851,14 @@ function create(scene) {
     uniforms.sky.value.set(sky).multiplyScalar(strong);
     uniforms.side.value.set(side).multiplyScalar(strong);
     uniforms.ground.value.set(ground).multiplyScalar(strong);
-    const own1 = lamps ?? [{ at: outWorld(-0.9, 2.9, -1.7), color: '#FFDDB0', power: 5 }, { at: outWorld(1.6, 2.3, -0.4), color: '#FFB070', power: 2.4 }];
+    const low = clamp(bowed * 1.2);                 // bowed over water, it is lit off what it looks into
+    const own1 = lamps ?? [{ at: outWorld(-0.9, mix(2.9, 0.3, low), -1.7 - 0.7 * low), color: '#FFDDB0', power: 5 }, { at: outWorld(1.6, mix(2.3, 0.9, low), -0.4 - 1.4 * low), color: '#FFB070', power: 2.4 }];
     for (let k = 0; k < 4; k += 1) {
       const lamp = own1[k];
       if (lamp) { uniforms.lampAt.value[k].set(...lamp.at); uniforms.lampTint.value[k].set(lamp.color).multiplyScalar((lamp.power ?? 1) * strong); } else uniforms.lampTint.value[k].setRGB(0, 0, 0);
     }
   };
-  const outWorld = (x, y, z) => [body.position.x + x * Math.cos(s.yaw.x) + z * Math.sin(s.yaw.x), body.position.y + y, body.position.z - x * Math.sin(s.yaw.x) + z * Math.cos(s.yaw.x)];
+  const outWorld = (x, y, z0, z = z0 * front) => [body.position.x + x * Math.cos(s.yaw.x) + z * Math.sin(s.yaw.x), body.position.y + y, body.position.z - x * Math.sin(s.yaw.x) + z * Math.cos(s.yaw.x)];
 
   // The room about it, for its metal: six small pictures from where it stands, one a frame, taken again once
   // it has gone on a little; taken as the glass that shows it takes its own, so nothing is made anew for them.
@@ -926,7 +947,7 @@ function create(scene) {
   // Over what lies flat (water, a floor) one leans to see oneself. It has nothing to lean with: it tips, all of
   // a piece, on the front of its fender, its eye down to whoever looks up.
   me.over = (normal) => {
-    const flat = Boolean(normal && Math.abs(normal.y) > 0.8);
+    const flat = Boolean(normal && Math.abs(normal.y) > 0.8 && front > 0);
     const tip = flat ? s.lean.x : 0;
     const [foot, arm1] = [-0.22, BEHIND + 0.22];
     stood.rotation.x = -tip;
@@ -985,9 +1006,11 @@ function cutAt(virtual, where, normal) {
 //   Object.assign(shader.uniforms, own.uniforms);
 //   shader.fragmentShader = GLIMPSE + shader.fragmentShader // and in it glimpsed(where, shake, soft)
 // at: a point of the plane in the ship, or at(put) that sets it (the mesh's own place when left out); reach: how far off, in metres, the
-// eye may be; px: how fine; light: as in selfIn(scene).light.
-export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, light = null, every = LOW ? 3 : 1 } = {}) {
-  const uniforms = { selfMap: { value: null }, selfPlace: { value: new THREE.Matrix4() }, selfOn: { value: 0 }, selfMetre: { value: new THREE.Vector2(0.1, 0.1) }, selfPlane: { value: new THREE.Vector4(0, 1, 0, 0) } };
+// eye may be; px: how fine; light: as in selfIn(scene).light, or light(eye) that gives it. ahead, for water: ahead(eye, way)
+// gives [metres, bow, much, wades, size], how far before them it stands that way ([x, z]), how it bows, how much of it there
+// is, whether it stands in the water and how many times their own size it is, or null for none; then met(from, bounced, soft) has it in the shader, and it is there from under the water too.
+export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, light = null, ahead = null, every = LOW ? 3 : 1 } = {}) {
+  const uniforms = { selfStood: { value: new THREE.Vector4(0, 0, 0, -1) }, selfLies: { value: new THREE.Vector4(0, 0, 1, 0) }, selfFoot: { value: 0 }, selfMuch: { value: 1 }, selfWade: { value: 0 }, selfMap: { value: null }, selfPlace: { value: new THREE.Matrix4() }, selfOn: { value: 0 }, selfMetre: { value: new THREE.Vector2(0.1, 0.1) }, selfPlane: { value: new THREE.Vector4(0, 1, 0, 0) } };
   const n = new THREE.Vector3(...(normal ?? [0, 0, 1])).normalize();
   const where = new THREE.Vector3();
   const virtual = new THREE.PerspectiveCamera();
@@ -1005,15 +1028,33 @@ export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, 
     uniforms.selfOn.value = 0;
     if (!me || me.busy) return;
     if (typeof at === 'function') at(where); else if (at) where.set(...at); else where.setFromMatrixPosition(mesh.matrixWorld);
-    if (!normal) n.setFromMatrixColumn(mesh.matrixWorld, 2).normalize();
+    if (normal) n.set(...normal).normalize(); else n.setFromMatrixColumn(mesh.matrixWorld, 2).normalize();
     EYE1.setFromMatrixPosition(camera.matrixWorld);
     if (EYE1.distanceTo(me.body.position) > 3.2 || Math.abs(EYE1.clone().sub(where).dot(n)) > reach) return;
+    if (!ahead) { look(renderer, camera, me); return; }
+    const way = me.way();
+    const [metres, bow, much, wades = 0, size = 1] = ahead(EYE1, way) ?? [0, 0, 0];
+    if (much < 0.01) return;
+    if (EYE1.sub(where).dot(n) < 0) n.negate();     // seen from under it
+    uniforms.selfMuch.value = much;
+    uniforms.selfWade.value = wades;
+    me.before(metres, bow, size);
+    // Where the middle of its foot is, and how the line up through it to its dome lies.
+    const [lean, stands] = [Math.sin(bow), Math.cos(bow)];
+    uniforms.selfStood.value.set(me.body.position.x + way[0] * BEHIND * size * stands, me.body.position.z + way[1] * BEHIND * size * stands, ...way);
+    uniforms.selfLies.value.set(me.body.position.y + BEHIND * size * lean, lean, stands, me.uniforms.now.value);
+    uniforms.selfFoot.value = n.y > 0 ? 1 / size : 0;    // (one who wades has it under the water)
+    look(renderer, camera, me);
+    me.before(null);
+  };
+  function look(renderer, camera, me) {
     uniforms.selfPlane.value.set(n.x, n.y, n.z, -where.dot(n));
     if (!reflected(virtual, camera, where, n) || !me.within(virtual)) return;
+    EYE1.setFromMatrixPosition(camera.matrixWorld);
     // Where in the plane they would be: past the surface's own edge there is nothing to draw them on.
     const ball = mesh.geometry?.boundingSphere;
     const off0 = EYE1.sub(where).dot(n);
-    if (ball) {
+    if (ball && !ahead) {
       SPOT.copy(me.body.position).setY(me.body.position.y + 1);
       SPOT.addScaledVector(n, where.dot(n) - SPOT.dot(n));
       MIDDLE.copy(ball.center).applyMatrix4(mesh.matrixWorld);
@@ -1023,8 +1064,8 @@ export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, 
     // Its picture is only of where it is in the view: the corners of the box it stands in.
     whole.multiplyMatrices(virtual.projectionMatrix, virtual.matrixWorldInverse);
     let [x0, x1, y0, y1, near] = [1, -1, 1, -1, false];
-    const wide = me.outfit === 'scarf' || me.lean() > 0.05 ? 1.9 : 1.05;
-    for (const x of [-wide, wide]) for (const y of [-0.05, 2.05]) for (const z of [-wide, wide]) {
+    const wide = me.outfit === 'scarf' || me.lean() > 0.05 ? 1.9 : ahead ? 1.7 : 1.05;
+    for (const x of [-wide, wide]) for (const y of [-0.05, ahead ? 2.4 : 2.05]) for (const z of [-wide, wide]) {
       q.set(me.body.position.x + x, me.body.position.y + y, me.body.position.z + z, 1).applyMatrix4(whole);
       if (q.w < 0.05) { near = true; continue; }
       x0 = Math.min(x0, q.x / q.w); x1 = Math.max(x1, q.x / q.w); y0 = Math.min(y0, q.y / q.w); y1 = Math.max(y1, q.y / q.w);
@@ -1055,7 +1096,7 @@ export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, 
     me.counted += 1;
     me.near();
     me.uniforms.aroundOn.value = 0;
-    me.light(light ?? {});
+    me.light((typeof light === 'function' ? light(EYE1.setFromMatrixPosition(camera.matrixWorld)) : light) ?? {});
     me.grip.visible = true;
     me.over(n);
     me.body.visible = true;
@@ -1070,16 +1111,86 @@ export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, 
     renderer.shadowMap.autoUpdate = shadows;
     renderer.setRenderTarget(before, face, level);
     if (before === null && camera.viewport !== undefined) renderer.state.viewport(camera.viewport);
-  };
+  }
   return { uniforms };
 }
+const [HERE, GOES, INTO] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Matrix4()];
+const climb = (a, b, x) => smooth(a, b, x);
+// Where whoever is by a flat piece of water stands in it (glimpse's ahead): bowed over it, and so far before them that
+// their face lies in it some 35 degrees down, in view of one who looks out over it with the head hardly bent; nearer in small
+// water, and gone once the edge is a few strides off. How the head is tilted has no part in it, so it does not swim about. under: from under it as well, as far before them as the surface is a mirror.
+export const onWater = (mesh, { under = false } = {}) => (eye, [dx, dz]) => {
+  const { geometry } = mesh;
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox;
+  const over = eye.y - HERE.copy(min).add(max).multiplyScalar(0.5).applyMatrix4(mesh.matrixWorld).y;
+  INTO.copy(mesh.matrixWorld).invert();
+  HERE.copy(eye).applyMatrix4(INTO);
+  GOES.set(dx, 0, dz).transformDirection(INTO);
+  let [near, far] = [0, 99];
+  for (const q of ['x', 'y', 'z']) {
+    if (max[q] - min[q] < 0.02) continue;           // across its face
+    const [a, b] = [min[q], max[q]].map((side) => (side - HERE[q]) / (GOES[q] || 1e-6));
+    near = Math.max(near, Math.min(a, b));
+    far = Math.min(far, Math.max(a, b));
+  }
+  if (far <= near) return null;
+  if (over <= 0) return !under || near > 0 ? null : [Math.max(1.2, Math.min(1.6 - 2.2 * over, far - 0.5, 7)), 0, climb(0.04, 0.25, -over)];
+  const face = Math.max(Math.min(1.42 * over, near + 0.36 * (far - near)), near + 0.45);      // how far off the water shows it
+  const bow = 0.95 * climb(0.5, 1.6, over);
+  // So far off it would be small: it is given a little over their size, as if the water had it nearer.
+  const size = 1 + 0.22 * climb(0.5, 1.6, over);
+  const [lean, stands] = [Math.sin(bow) * size, Math.cos(bow) * size];
+  const high = Math.max(0.1, over - EYE + 0.71 * lean + 1.45 * stands);                       // its height over the water
+  const wading = (0.3 + 1.55 * over) * (1 - climb(1.2, 1.5, over));                           // but never on top of one who stands in it
+  return [Math.max(1.3, wading, (face * (over + high)) / over - BEHIND * stands + 1.45 * lean), bow, climb(0.08, 0.3, over) * (1 - climb(2, 2.6, near)), 1 - climb(1.4, 1.7, over), size];
+};
 // glimpsed(where, shake, soft): what the surface shows of them at the point where (in the ship): the light in rgb,
 // already as much of it as there is of them there, and in a how much of what is behind they hide. shake moves it, in metres, as
 // ripples or old glass do; soft blurs it, in metres, as wax or frost does. Weigh it by how strongly the
 // surface mirrors there: got = got * (1.0 - k * me.a) + me.rgb * k. Seen straight down true water gives back
 // a twentieth, which nobody would see: let k be 0.4 or so there. A point off the plane shows nothing.
 export const GLIMPSE = `
-uniform sampler2D selfMap; uniform mat4 selfPlace; uniform float selfOn; uniform vec2 selfMetre; uniform vec4 selfPlane;
+uniform sampler2D selfMap; uniform mat4 selfPlace; uniform float selfOn; uniform vec2 selfMetre; uniform vec4 selfPlane; uniform vec4 selfStood; uniform float selfMuch; uniform float selfWade; uniform vec4 selfLies; uniform float selfFoot;
+float metHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float metNoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(metHash(i), metHash(i + vec2(1.0, 0.0)), f.x), mix(metHash(i + vec2(0.0, 1.0)), metHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+// For what stands ahead: from a point of the water, the way the look goes on once it is thrown back there, to where
+// they stand. Ripples break them as they break whatever else is in it.
+vec4 met(vec3 from, vec3 bounced, float soft) {
+  if (selfOn < 0.5) return vec4(0.0);
+  // (far and high: from here to their foot; the look meets the upright board they are painted on, which bows as they do)
+  float far = dot(selfStood.xy - from.xz, selfStood.zw), high = selfLies.x - from.y, on = dot(bounced.xz, selfStood.zw);
+  float off = far * selfLies.z + high * selfLies.y, by = on * selfLies.z + bounced.y * selfLies.y;
+  if (on < 0.02 || off * by <= 0.0) return vec4(0.0);
+  float t = off / by;
+  vec3 to = from + bounced * t;
+  float whole = 1.0;
+  if (selfFoot > 0.0) {
+    // The last third of it, down to the foot, lies furthest off and at the flattest slant: there it comes apart into bands across
+    // the way one looks, each thinner and more to one side than the last, until only the water's shimmer is left.
+    float up = (((on * t - far) * -selfLies.y + (bounced.y * t - high) * selfLies.z) * min(selfFoot, 1.0) + 0.20) / 0.95;
+    vec2 aside = vec2(-selfStood.w, selfStood.z);
+    vec2 lies = vec2(dot(from.xz, aside), dot(from.xz, selfStood.zw));
+    float band = 0.62 * metNoise(vec2(lies.x * 1.5 + selfLies.w * 0.21, lies.y * 8.0 - selfLies.w * 0.9)) + 0.38 * metNoise(vec2(lies.x * 4.0 - selfLies.w * 0.4, lies.y * 19.0 + selfLies.w * 1.3));
+    band = clamp((band - 0.5) * 2.1 + 0.5, 0.04, 0.96);
+    whole = mix(1.0, smoothstep(band - 0.10, band + 0.10, up) * smoothstep(0.0, 0.55, up), min(1.0, selfFoot * 1.22));
+    to.xz += aside * (band - 0.5) * 0.26 * clamp(1.0 - up, 0.0, 1.0) * min(1.0, selfFoot * 1.22);
+  }
+  vec4 at = selfPlace * vec4(to, 1.0); if (at.w <= 0.0) return vec4(0.0);
+  vec2 uv = at.xy / at.w;
+  // Cut at the waterline one would look up into it there: it goes into the ripples instead.
+  float cut = mix(1.0, smoothstep(0.0, 0.03 + 0.42 * abs(bounced.y / on), abs(dot(selfPlane.xyz, to) + selfPlane.w)), selfWade);
+  return (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) ? vec4(0.0) : textureLod(selfMap, uv, soft) * (selfMuch * cut * whole);
+}
+// How plainly water with this normal shows them to a look going way: at a slant plainly, straight down the bed instead.
+float metMuch(vec3 way, vec3 n) { return mix(0.2, 0.9, smoothstep(0.02, 0.24, 1.0 - max(-dot(way, n), 0.0))); }
+// The same for water worked out in its room's own measure (into is toRoom): p, way and n the room's, calm how much of
+// its ripples they feel. In rgb what is there, in a how much of it: seen = mix(seen, me.rgb, me.a).
+vec4 metIn(mat4 into, vec3 p, vec3 way, vec3 n, float calm) {
+  n = normalize(vec3(n.x * calm, n.y, n.z * calm));
+  vec4 me = met((vec4(p - into[3].xyz, 0.0) * into).xyz, (vec4(reflect(way, n), 0.0) * into).xyz, 0.4);
+  return vec4(me.rgb / max(me.a, 1e-3), me.a * metMuch(way, n));
+}
 vec4 glimpsed(vec3 where, vec2 shake, float soft) {
   if (selfOn < 0.5 || abs(dot(selfPlane.xyz, where) + selfPlane.w) > 0.06) return vec4(0.0);
   vec4 at = selfPlace * vec4(where, 1.0); if (at.w <= 0.0) return vec4(0.0);
@@ -1112,9 +1223,10 @@ float selfDull(vec3 p) {
 // it gives back seen straight on, and edge at a glancing look; soft and ripple in metres (a ripple of two lengths,
 // moving if it is water). What is waxed or wet breaks them up: broken is how much of them is lost in its dull
 // places, run the way its boards or slabs lie ([x, z] in the ship, longer the longer their grain), and grain how far,
-// in metres, its own relief throws them; by a factor of its own shader's.
-export function shine(mesh, { strong = 0.12, edge = 0.6, soft = 0.03, ripple = 0, flow = false, broken = 0, run = [1, 0], grain = 0, by = '1.0', every = LOW ? 3 : 2, own = null, ...how } = {}) {
-  own ??= glimpse(mesh, { every, ...how });
+// in metres, its own relief throws them; by a factor of its own shader's. stands: it is water, and they stand before
+// it as onWater has them.
+export function shine(mesh, { stands = false, strong = 0.12, edge = 0.6, soft = 0.03, ripple = 0, flow = false, broken = 0, run = [1, 0], grain = 0, by = '1.0', every = LOW ? 3 : 2, own = null, ...how } = {}) {
+  own ??= glimpse(mesh, { every, ...how, ...(stands ? { ahead: onWater(mesh) } : {}) });
   const { material } = mesh;
   const more = { selfWeigh: { value: new THREE.Vector4(strong, edge, soft, ripple) }, selfTime: { value: 0 }, selfBroken: { value: new THREE.Vector4(broken, grain, ...run) } };
   if (flow) { const was = mesh.onBeforeRender; mesh.onBeforeRender = function flowing(renderer, scene, ...rest) { more.selfTime.value = scene.userData?.self?.uniforms.now.value ?? 0; was.call(this, renderer, scene, ...rest); }; }
@@ -1126,7 +1238,9 @@ export function shine(mesh, { strong = 0.12, edge = 0.6, soft = 0.03, ripple = 0
   vec3 q = vSelfAt * 9.0; float w = selfTime * 1.3;
   vec2 shake = selfWeigh.w * (vec2(sin(q.x + q.z * 0.7 + q.y + w), cos(q.z * 1.2 - q.x * 0.4 + q.y * 1.3 - w * 0.8)) + 0.5 * vec2(sin(q.z * 2.9 - w * 1.9), cos(q.x * 2.6 + q.y * 2.2 + w * 1.6)));
   ${thrown}
-  vec4 me = glimpsed(vSelfAt, shake, selfWeigh.z);`;
+  ${stands ? `vec3 lies = normalize(vec3(shake.x, 1.0, shake.y));
+  vec4 me = met(vSelfAt, reflect(-selfLook, lies), 0.4);
+  selfK = metMuch(-selfLook, lies);` : 'vec4 me = glimpsed(vSelfAt, shake, selfWeigh.z);'}`;
   if (material.isShaderMaterial) {
     Object.assign(material.uniforms, own.uniforms, more);
     material.vertexShader = 'varying vec3 vSelfAt;\n' + material.vertexShader.replace('void main() {', 'void main() { vSelfAt = (modelMatrix * vec4(position, 1.0)).xyz;');
@@ -1150,7 +1264,7 @@ ${last}`);
 }
 #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => before + ' self ' + by;
+  material.customProgramCacheKey = () => before + ' self ' + by + (stands ? ' stands' : '');
   material.needsUpdate = true;
   return own;
 }

@@ -4,9 +4,13 @@
 // the trunk's neighbours, cross theirs in a thick X at eye height to three metres, make diamonds
 // above and end round the canopy's rim just under the dome. The two either side of the walkway
 // arch over it. One has a dark hollow in its foot (16). In flight the coral washes teal.
+// They are cast as the corridors' coral is (areas/halls/shapes.js) and lit with the walls (shell-light.js):
+// gold from the wall behind them, green on the side the rotor sees.
 import { THREE, basic } from '../../../storyboard/rig.js';
 import { PIT, STRUTS, WALL, CANOPY, BAY, domeY } from './plan.js';
-import { plain, bone } from './worn.js';
+import { cast, M } from './areas/halls/shapes.js';
+import { gathering, frame, lean, walked } from './shell.js';
+import { dressed } from './shell-light.js';
 
 const TAU = Math.PI * 2;
 const SPLIT = 0.62;                                 // where a limb starts, inside its trunk
@@ -83,187 +87,243 @@ export function strutPaths() {
   });
 }
 
-// A length of coral along a smooth curve through `points`: a bony, flattened section `w0` by
-// `h0` thinning to `w1` by `h1`, fluted, knotted and uneven in girth, twisting `twist` turns
-// along its length, flared where it grows from the floor by `flare`. Its uv run round it a whole
-// number of tiles and along it a unit every quarter metre, as kit.js coral() lays them, for the
-// coral materials' drawn skin. `hold` pulls every vertex below HELD back inside `hold.r` of the
-// point `hold.at`: a trunk never reaches past its strut's girth where the owner walks.
-function growth(points, [w0, h0], [w1, h1], segs, sides, seed, twist, flare, rough = 1, hold = null) {
-  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  const frames = curve.computeFrenetFrames(segs, false);
-  const position = [];
-  const uv = [];
-  const index = [];
-  const c = new THREE.Vector3();
-  const round = Math.max(1, Math.round((Math.PI * (w0 + h0 + w1 + h1)) / 2 / 0.25));
-  const length = curve.getLength() / 0.25;
+// A bough along a smooth curve through 'points': a flattened section, 'girth(u)' its half width and half
+// thickness, drawn in long tendons that wind 'twist' turns along it, lumped, knotted and scarred, thicker where
+// it roots by 'root'. 'hold' eases every point below HELD back inside 'hold.r' of the upright through 'hold.at',
+// so a trunk never reaches past its strut's girth where the owner walks, and never shows where it was held.
+function bough(c, points, girth, { segs, sides, seed, twist = 0.5, root = 0.2, rough = 1, m = M.coral, hold = null, end = 0 }) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+  const long = curve.getLength();
+  const round = Math.max(1, Math.round(((girth(0.3)[0] + girth(0.3)[1]) * Math.PI) / 0.9));   // whole tiles round it, the same all along
+  const rows = [];
+  const [at, way, side, up] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  side.set(1, 0, 0);
+  const place = [];
   for (let i = 0; i <= segs; i += 1) {
     const u = i / segs;
-    curve.getPointAt(u, c);
-    const n = frames.normals[i];
-    const b = frames.binormals[i];
-    const swell = (1 + flare * (1 - u) ** 6) * (1 + rough * (0.12 * Math.sin(u * 13 + seed) + 0.07 * Math.sin(u * 31 + seed * 2) + 0.05 * Math.sin(u * 57 + seed * 3)));
-    const w = (w0 + (w1 - w0) * u) * swell;
-    const h = (h0 + (h1 - h0) * u) * swell;
-    const turn = seed + twist * TAU * u;
+    curve.getPointAt(u, at);
+    curve.getTangentAt(u, way);
+    side.addScaledVector(way, -side.dot(way)).normalize();     // carried along, so it never spins at a bend
+    up.crossVectors(way, side);
+    const d = u * long;
+    const [w, h] = girth(u);
+    const swell = (1 + root * (Math.exp(-d / 0.1) + 0.5 * Math.exp(-d / 0.4)) + end * Math.exp(-(long - d) / 0.16)) * (1 + rough * (0.07 * Math.sin(d * 4.1 + seed) + 0.05 * Math.sin(d * 9.7 + seed * 2.3)));
+    const row = [];
+    const spots = [];
     for (let j = 0; j <= sides; j += 1) {
       const a = (j / sides) * TAU;
-      const k = 1 + rough * (0.12 * Math.sin(a * 3 + u * 7 + seed) + 0.06 * Math.sin(a * 5 - u * 13 + seed * 2) + 0.1 * Math.exp(-((((u * 9 + seed) % 1) - 0.5) ** 2) / 0.01) * Math.max(0, Math.sin(a + seed)));
-      const x = Math.cos(a) * w * k;
-      const y = Math.sin(a) * h * k;
-      const ca = Math.cos(turn);
-      const sa = Math.sin(turn);
-      const rx = x * ca - y * sa;
-      const ry = x * sa + y * ca;
-      let px = c.x + rx * n.x + ry * b.x;
-      const py = c.y + rx * n.y + ry * b.y;
-      let pz = c.z + rx * n.z + ry * b.z;
-      if (hold && py < HELD) {
-        const dx = px - hold.at[0];
-        const dz = pz - hold.at[1];
-        const d = Math.hypot(dx, dz);
-        if (d > hold.r) {
-          px = hold.at[0] + (dx * hold.r) / d;
-          pz = hold.at[1] + (dz * hold.r) / d;
-        }
+      const t = a + seed + twist * TAU * u;
+      const ridge = (v) => 1 - 2 * Math.abs(Math.sin(v)) ** 0.8;                    // a round back, and a sharp groove between it and the next
+      const tendons = -0.1 * ridge(t * 1.5 + 0.35 * Math.sin(d * 2.1 + seed)) + 0.05 * Math.sin(t * 5 - d * 1.9 + seed * 2) - 0.055 * ridge(t * 3.5 + d * 1.1 + seed * 3) + 0.02 * Math.sin(t * 11 - d * 5.1);
+      const knot = 0.2 * Math.max(0, Math.sin(d * 3.1 + seed * 1.7) - 0.5) * Math.max(0, Math.cos(a - seed * 2.1 - d));
+      const scar = -0.13 * Math.exp(-(((d * 0.9 + seed * 0.37) % 1 - 0.5) ** 2) / 0.006) * Math.max(0, Math.cos(a - seed * 4.7)) ** 4;
+      const k = swell * (1 + rough * (tendons + knot + scar));
+      const p = at.clone().addScaledVector(side, Math.cos(a) * w * k).addScaledVector(up, Math.sin(a) * h * k);
+      if (hold) {
+        const [dx, dz] = [p.x - hold.at[0], p.z - hold.at[1]];
+        const far = Math.hypot(dx, dz) || 1;
+        const ease = Math.min(1, Math.max(0, (HELD + 0.35 - p.y) / 0.35));
+        const back = 1 / (1 + (far / hold.r) ** 10) ** 0.1;
+        p.x = hold.at[0] + dx * (1 + (back - 1) * ease);
+        p.z = hold.at[1] + dz * (1 + (back - 1) * ease);
       }
-      position.push(px, py, pz);
-      uv.push((j / sides) * round, u * length + seed);
+      spots.push(p);
+      row.push({ open: 0.78 + 1.5 * (tendons + scar) + 0.3 * knot, uv: [(j / sides) * round, d / 0.9 + seed] });
     }
+    place.push(spots);
+    rows.push(row);
   }
-  for (let i = 0; i < segs; i += 1) {
-    for (let j = 0; j < sides; j += 1) {
-      const a = i * (sides + 1) + j;
-      const b = a + sides + 1;
-      index.push(a, a + 1, b, b, a + 1, b + 1);
-    }
+  const ids = rows.map((row, i) => row.map(({ open, uv }, j) => {
+    const g = place[i][(j + 1) % sides].clone().sub(place[i][(j + sides - 1) % sides]);
+    const l = place[Math.min(segs, i + 1)][j].clone().sub(place[Math.max(0, i - 1)][j]);
+    const n = g.cross(l).normalize();
+    // Darker where it stands on the floor, and where it goes into the ceiling.
+    const d = (i / segs) * long;
+    const low = root ? 0.45 + 0.55 * Math.min(1, d / 0.4) : 1;
+    return c.vertex(place[i][j].toArray(), n.toArray(), uv, m, Math.min(1, Math.max(0.12, open)) * low);
+  }));
+  for (let i = 0; i < segs; i += 1) for (let j = 0; j < sides; j += 1) {
+    c.tri(ids[i][j], ids[i][j + 1], ids[i + 1][j + 1]);
+    c.tri(ids[i][j], ids[i + 1][j + 1], ids[i + 1][j]);
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  return geometry;
+  return curve;
 }
 
-// Pieces joined into one geometry with their indices kept, so each ring's corners share one
-// normal and the struts shade round, not as folded facets.
-function joined(pieces) {
-  let count = 0;
-  for (const piece of pieces) count += piece.attributes.position.count;
-  const merged = new THREE.BufferGeometry();
-  for (const [name, size] of [['position', 3], ['uv', 2]]) {
-    const array = new Float32Array(count * size);
-    let at = 0;
-    for (const piece of pieces) {
-      array.set(piece.attributes[name].array, at);
-      at += piece.attributes[name].array.length;
-    }
-    merged.setAttribute(name, new THREE.BufferAttribute(array, size));
-  }
-  const index = [];
-  let base = 0;
-  for (const piece of pieces) {
-    for (const v of piece.index.array) index.push(v + base);
-    base += piece.attributes.position.count;
-  }
-  merged.setIndex(index);
-  merged.computeVertexNormals();
-  return merged;
-}
-
-// The struts' modelling, baked into vertex colours: a warm key from the lit platform's edge and the
-// floor's glow on the flank facing the room, a gold rim off the wall's lamps on the flank toward
-// the wall, so a strut seen from the doors is lit at its edges and dark down its middle, the
-// undersides of the limbs in shade, and large brown stains over the crust that the bump's cracks
-// break up (12, 16, 20, 44).
-function modelled(geometry) {
-  const p = geometry.attributes.position;
-  const n = geometry.attributes.normal;
-  const color = new Float32Array(p.count * 3);
-  const mottle = (x, y, z) => 0.5 + 0.25 * Math.sin(x * 2.3 + y * 1.1) * Math.sin(z * 2.9 - y * 0.7) + 0.25 * Math.sin(x * 5.1 - z * 4.3 + y * 3.7);
-  for (let i = 0; i < p.count; i += 1) {
-    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
-    const [nx, ny, nz] = [n.getX(i), n.getY(i), n.getZ(i)];
-    const out = Math.hypot(x, z) || 1;
-    const toward = -(nx * x + nz * z) / out;                    // facing the room's middle
-    const lit = Math.max(0, (toward - 0.55 * ny) / Math.hypot(1, 0.55));
-    const back = Math.max(0, -toward * 0.8 + 0.3 * ny);         // facing the wall's lamps
-    const side = 1 - Math.abs(toward);                          // the edge where the flank turns away
-    const stain = Math.max(0, mottle(x, y, z) - 0.45) * 0.9;    // the brown patches
-    const k = 0.42 + 0.62 * lit + 0.42 * back * back + 0.3 * side ** 3 - 0.16 * Math.max(0, -ny) - 0.2 * stain;
-    const low = y < 0 ? 0.8 : 1;                                // below the platform the pit's dark takes them
-    const v = Math.max(0.16, k) * low;
-    color.set([v * 0.9, v * (0.9 - 0.06 * stain), v * (0.84 - 0.1 * stain)], i * 3);  // pale bone, a little browner in the stains (44, 19)
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  return geometry;
-}
-
-// The dark hollow in one strut's foot: a black cave in the crust, its lip a ring of the stained
-// coral, on the side that looks toward the stairs' mouth.
-function hollow(room, mats, strut) {
+// The dark hollow in one strut's foot (39): a black cave in the coral behind a thick uneven lip, on the side
+// that looks toward the stairs' mouth.
+function hollow(room, all, strut) {
   const at = [strut.r * Math.sin(strut.a), strut.r * Math.cos(strut.a)];
   const mouth = [4.7 * Math.sin(WELL_AT) - at[0], 4.7 * Math.cos(WELL_AT) - at[1]];
   const face = Math.atan2(mouth[0], mouth[1]);
   const reach = 0.31;
-  const y = PIT + 0.55;
-  const cave = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), basic('#030100'));
+  const y = PIT + 0.6;
+  const cave = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), basic('#030100'));
   cave.position.set(at[0] + reach * Math.sin(face), y, at[1] + reach * Math.cos(face));
-  cave.scale.set(0.2, 0.42, 0.12);
+  cave.scale.set(0.17, 0.4, 0.13);
   cave.rotation.y = face;
   room.add(cave);
-  const lip = new THREE.Mesh(new THREE.TorusGeometry(1, 0.2, 6, 16), mats.coralDark);
-  lip.position.set(at[0] + (reach + 0.07) * Math.sin(face), y, at[1] + (reach + 0.07) * Math.cos(face));
-  lip.scale.set(0.23, 0.47, 0.1);
-  lip.rotation.y = face;
-  room.add(lip);
+  const c = cast(99, false);
+  const ring = Array.from({ length: 25 }, (_, i) => { const a = (i / 24) * TAU; return [Math.cos(a) * (0.19 + 0.018 * Math.sin(a * 3 + 1)), Math.sin(a) * (0.42 + 0.03 * Math.sin(a * 2)), 0.06 + 0.02 * Math.sin(a * 4)]; });
+  c.pipe(ring, (u) => 0.052 + 0.014 * Math.sin(u * TAU * 5) + 0.008 * Math.sin(u * TAU * 11), M.root, lean() ? 6 : 10, lean() ? 24 : 60);
+  all.put(c.done(false), frame([at[0] + reach * Math.sin(face), y, at[1] + reach * Math.cos(face)], [0, 1, 0], [Math.sin(face), 0, Math.cos(face)]), { kind: 'coral' });
 }
 
-// Build into the console room's zone. Returns what idle moves: the coral's materials.
-export function build({ zones, mats }) {
+// How far 'p' stands out of a skin of points, and which way that is, by the points of it nearest: what each says
+// of its own side of itself, the nearer the more.
+const BY = 0.075;                                     // about how far a point's word carries
+function outOf(skin, [x, y, z]) {
+  let [sum, far, nx, ny, nz] = [0, 0, 0, 0, 0];
+  for (let i = 0; i < skin.length; i += 6) {
+    const [dx, dy, dz] = [x - skin[i], y - skin[i + 1], z - skin[i + 2]];
+    const d = dx * dx + dy * dy + dz * dz;
+    if (d > 9 * BY * BY) continue;
+    const w = Math.exp(-d / (BY * BY));
+    sum += w;
+    far += w * (dx * skin[i + 3] + dy * skin[i + 4] + dz * skin[i + 5]);
+    nx += w * skin[i + 3]; ny += w * skin[i + 4]; nz += w * skin[i + 5];
+  }
+  return sum < 1e-5 ? null : { far: far / sum, n: [nx / sum, ny / sum, nz / sum] };
+}
+// Grow two limbs into one another where they meet about 'at': each one's skin drawn out to the one skin that
+// lies round both, filled 'fill' deep in the angle between them, and swollen 'knot' over the join in lumps.
+function meld(a, b, at, { reach = 0.8, fill = 0.24, knot = 0 }) {
+  const lump = (x, y, z) => {
+    const d = (x - at[0]) ** 2 + (y - at[1]) ** 2 + (z - at[2]) ** 2;
+    return knot * Math.exp(-d / 0.1) * (0.75 + 0.45 * Math.sin(x * 13 + 1) * Math.sin(y * 15 + 2) + 0.3 * Math.sin(z * 17 + x * 9));
+  };
+  const skins = [a, b].map((g) => {
+    const [p, n] = [g.attributes.position.array, g.attributes.normal.array];
+    const skin = [];
+    for (let i = 0; i < p.length; i += 3) if (Math.hypot(p[i] - at[0], p[i + 1] - at[1], p[i + 2] - at[2]) < reach + 0.25) skin.push(p[i], p[i + 1], p[i + 2], n[i], n[i + 1], n[i + 2]);
+    return skin;
+  });
+  [a, b].forEach((g, own) => {
+    const [position, normal] = [g.attributes.position.array, g.attributes.normal.array];
+    for (let i = 0; i < position.length; i += 3) {
+      const was = [position[i], position[i + 1], position[i + 2]];
+      if (Math.hypot(...was.map((v, k) => v - at[k])) > reach) continue;
+      const other = outOf(skins[1 - own], was);
+      const deep = other?.far ?? fill;
+      if (deep >= fill && lump(...was) < 0.002) continue;
+      if (deep < -0.55 * fill) continue;                // well inside the other: never seen
+      let p = [...was];
+      let n = [normal[i], normal[i + 1], normal[i + 2]];
+      for (let step = 0; step < 4; step += 1) {
+        const [m, o] = [outOf(skins[own], p), outOf(skins[1 - own], p)];
+        if (!m) break;
+        const [s, t] = [m.far, o?.far ?? 9];
+        const h = Math.max(fill - Math.abs(s - t), 0) / fill;
+        const skinny = Math.min(s, t) - (h * h * fill) / 4 - lump(...p);
+        const k = Math.min(1, Math.max(0, 0.5 + (0.5 * (t - s)) / fill));
+        const e = 0.01;
+        const swell = [0, 1, 2].map((c) => { const [q, r] = [[...p], [...p]]; q[c] += e; r[c] -= e; return (lump(...q) - lump(...r)) / (2 * e); });
+        n = [0, 1, 2].map((c) => m.n[c] * k + (o?.n[c] ?? 0) * (1 - k) - swell[c]);
+        const l = Math.hypot(...n) || 1;
+        n = n.map((v) => v / l);
+        const go = Math.max(-0.12, Math.min(0.12, skinny)) * 0.9;
+        p = p.map((v, c) => v - n[c] * go);
+      }
+      // Let go of by degrees toward the inside of the other, and toward the edge of the join.
+      const hold = Math.min(1, (deep + 0.55 * fill) / (0.45 * fill)) * Math.min(1, (reach - Math.hypot(...was.map((v, c) => v - at[c]))) / 0.15);
+      const mixed = n.map((v, c) => normal[i + c] + (v - normal[i + c]) * hold);
+      const l = Math.hypot(...mixed) || 1;
+      for (let c = 0; c < 3; c += 1) {
+        position[i + c] = was[c] + (p[c] - was[c]) * hold;
+        normal[i + c] = mixed[c] / l;
+      }
+    }
+  });
+}
+// Where two curves come nearest: the middle between.
+function meeting(a, b) {
+  const [p, q] = [a, b].map((line) => Array.from({ length: 60 }, (_, i) => line.getPointAt(i / 59)));
+  let best = [Infinity];
+  for (const s of p) for (const t of q) { const d = s.distanceToSquared(t); if (d < best[0]) best = [d, s, t]; }
+  return best[1].clone().add(best[2]).multiplyScalar(0.5);
+}
+
+// The shoots round the knuckle over the walkway, each the way it goes and how far: some down on both its sides,
+// some up out of it, all of them over every head.
+const SHOOTS = [[-0.35, -0.7, -0.6, 0.66], [0.3, -0.5, -0.8, 0.52], [0.8, -0.55, -0.45, 0.5], [-0.75, -0.4, -0.6, 0.5], [-0.2, -0.65, 0.75, 0.62], [0.5, -0.6, 0.65, 0.5], [-0.75, -0.4, 0.6, 0.48], [0, 1, -0.3, 0.6], [0.5, 0.9, 0.3, 0.56], [-0.5, 0.9, -0.2, 0.62]];
+
+// Build into the console room's zone.
+export function build({ zones }) {
   const room = zones.console;
-  const made = { sand: [], coral: [], dark: [] };
+  const all = gathering();
+  all.twice(() => grown(all));
+  hollow(room, all, STRUTS[HOLLOW]);
+  const near = walked(all.done({ wall: room }, dressed()));
+  near(null);
+  return { near };
+}
+function grown(all) {
+  const cut = lean() ? 0.5 : 1;
+  const still = new THREE.Matrix4();
+  const struts = [];
   strutPaths().forEach(({ trunk, limbs }, i) => {
     const strut = STRUTS[i];
-    const hold = { at: [strut.r * Math.sin(strut.a), strut.r * Math.cos(strut.a)], r: strut.girth - 0.01 };
-    made.coral.push(growth(trunk, [0.4, 0.34], [0.3, 0.27], 22, 14, i * 1.7, 0.5, 0.22, 0.7, hold));
-    made.dark.push(growth(trunk.slice(0, 2), [0.41, 0.36], [0.4, 0.35], 8, 14, i * 1.3 + 0.4, -0.2, 0.1, 0.8, hold));
-    limbs.forEach((limb, k) => {
-      // Thick all the way up (18, 19, 21, 30), turning as it climbs (16, 19); its foot no fatter
-      // than before, by the walk round the pit.
-      const thick = 0.27 + 0.04 * hash(i + k * 3);
-      made[(i + k) % 2 ? 'coral' : 'sand'].push(growth(limb, [0.3 + 0.03 * hash(i + k * 5), thick], [0.16, 0.12], 30, 10, i * 2.3 + k * 0.9, k ? 0.6 : -0.6, 0, 1));
+    const hold = { at: [strut.r * Math.sin(strut.a), strut.r * Math.cos(strut.a)], r: strut.girth - 0.02 };
+    const c = cast(99, false);
+    const s = i * 1.7;
+    // Its roots, thick toes over the pit's floor.
+    for (let k = 0; k < 7; k += 1) {
+      const a = (k / 7) * TAU + 0.6 * hash(i * 5 + k);
+      const out = (d, y) => [hold.at[0] + Math.sin(a + d * 0.5) * d, y, hold.at[1] + Math.cos(a + d * 0.5) * d];
+      bough(c, [out(0.26, PIT + 0.42 + 0.14 * hash(k + i)), out(0.34, PIT + 0.22), out(0.41, PIT + 0.09), out(0.46, PIT - 0.02)], (u) => [0.1 - 0.03 * u, 0.08 - 0.02 * u], { segs: Math.round(10 * cut), sides: lean() ? 6 : 10, seed: s + k, twist: 0.2, root: 0, rough: 0.6 });
+    }
+    const grownLimbs = [];
+    limbs.forEach((own, side) => {
+      const seed = i * 2.3 + side * 0.9;
+      const thick = crossing(i, side ? 1 : -1) ? 0.245 : 0.29 + 0.03 * hash(i + side * 5);   // slimmer over the walkway, clear of whoever walks its edge
+      // One limb is the trunk itself running on; the other springs from its side, its foot sunk inside.
+      const main = side === i % 2;
+      const limb = main ? [...trunk, ...own.slice(1)] : own;
+      const foot = 2.1 / 7;                          // how much of the whole the trunk is
+      const skin = cast(99, false);
+      const line = bough(skin, limb, main
+        ? (u) => { const v = Math.max(0, (u - foot) / (1 - foot)); const k = 1 - 0.5 * v ** 1.3; const t = Math.max(0, 1 - u / foot); return [(thick + 0.05 * t) * k, (thick - 0.03 + 0.05 * t) * k]; }
+        : (u) => { const k = (1 - 0.5 * u ** 1.3) * (1 - 0.45 * Math.max(0, 1 - u / 0.11) ** 2); return [thick * k, (thick - 0.03) * k]; }, { segs: Math.round((main ? 92 : 64) * cut), sides: lean() ? 12 : 24, seed, twist: side ? 0.7 : -0.7, root: main ? 0.42 : 0, end: 0.4, hold: main ? hold : null });
+      grownLimbs.push({ line, skin: skin.done(false) });
+      // Where it goes into the ceiling it runs on over the plates in thin fingers, half sunk in them.
+      const end = limb.at(-2);
+      const r = Math.hypot(end[0], end[2]);
+      const b = Math.atan2(end[0], end[2]);
+      const on = (rr, bb, under) => { const p = polar(bb, rr, ceiling(bb, rr) - under); return p; };
+      for (let k = 0; k < 4; k += 1) {
+        const turn = (k - 1.5) * 0.085 + 0.04 * hash(seed + k);
+        const from = r - 0.02;
+        bough(c, [on(from, b + turn * 0.15, 0.03), on(from - 0.13, b + turn * 0.7, 0.012), on(from - 0.28, b + turn * 1.2, 0.004), on(from - 0.42 + 0.14 * hash(seed * 3 + k), b + turn * 1.7, -0.03)], (u) => [0.062 * (1 - 0.75 * u), 0.05 * (1 - 0.75 * u)], { segs: Math.round(14 * cut), sides: lean() ? 5 : 8, seed: seed + k, twist: 0.3, root: 0 });
+      }
+      // Shoots off it, over every head: broken short, or curling up after the light.
+      for (let k = 0; k < 4; k += 1) {
+        const u = (main ? 0.56 : 0.42) + (main ? 0.1 : 0.13) * k + 0.05 * hash(seed * 5 + k);
+        const [p, t] = [line.getPointAt(u), line.getTangentAt(u)];
+        const a = hash(seed * 7 + k * 3) * TAU;
+        const off = new THREE.Vector3(Math.cos(a), 0.3, Math.sin(a)).addScaledVector(t, -0.3).normalize();
+        const reach = (d, lift) => p.clone().addScaledVector(off, d).add(new THREE.Vector3(0, lift, 0)).toArray();
+        const long = thick * 0.8 + 0.14 + 0.24 * hash(seed + k * 9);
+        bough(c, [reach(0.08, 0), reach(long * 0.5, 0.02), reach(long * 0.8, 0.1), reach(long, 0.22)], (v) => [0.06 * (1 - 0.75 * v), 0.052 * (1 - 0.75 * v)], { segs: Math.round(12 * cut), sides: lean() ? 5 : 8, seed: seed + k * 2, twist: 0.4, root: 0.5 });
+      }
     });
+    // The limbs part from one another in one skin.
+    meld(grownLimbs[0].skin, grownLimbs[1].skin, [trunk.at(-1)[0], trunk.at(-1)[1] + 0.35, trunk.at(-1)[2]], { reach: 0.95, fill: 0.16 });
+    struts.push({ limbs: grownLimbs, rest: c, a: strut.a });
   });
-  hollow(room, mats, STRUTS[HOLLOW]);
-  const skins = [['sand', mats.sand], ['coral', mats.coral], ['dark', mats.coralDark]].map(([name, material]) => {
-    const copy = material.clone();
-    copy.vertexColors = true;
-    if (!plain) copy.color.lerp(SANDY, name === 'dark' ? 0.25 : 0.6);  // pale sand, never brown (the target)
-    copy.bumpScale = plain ? 1.8 : 3.4;                                   // the cracks and the stipple read in shade too
-    if (!plain) copy.emissiveMap = copy.map;                // its own light shows its pits and stains, never a flat tan over them
-    bone(copy, { relief: plain ? 1.2 : 2.4, grime: name === 'dark' ? 1 : 0.75 });        // bone: pitted and ridged, darker in its hollows (worn.js)
-    room.add(new THREE.Mesh(modelled(joined(made[name])), copy));
-    return { material: copy, base: copy.color.clone() };
+  // The two over the walkway have grown into one another where they cross (44, 19): a knuckle, shoots round it.
+  const [one, two] = [struts[0].limbs[0], struts.at(-1).limbs[1]];
+  const at = meeting(one.line, two.line);
+  meld(one.skin, two.skin, at.toArray(), { reach: 0.85, fill: 0.26, knot: 0.085 });
+  SHOOTS.forEach(([x, y, z, long], k) => {
+    const way = new THREE.Vector3(x, y, z).normalize();
+    const bend = new THREE.Vector3(hash(k * 7) - 0.5, 0, hash(k * 9) - 0.5).multiplyScalar(0.3);
+    const reach = (d, b, up) => at.clone().addScaledVector(way, d * long).addScaledVector(bend, b).add(new THREE.Vector3(0, up, 0)).toArray();
+    const girth = 0.036 + 0.02 * hash(k * 2.7);
+    bough(struts[0].rest, [reach(0.2, 0, 0), reach(0.55, 0, 0), reach(0.76, 0.35, 0.01), reach(0.9, 0.8, 0.05), reach(0.98, 1.1, 0.12)], (v) => [girth * (1.25 - 1.05 * v), girth * (1.15 - 0.97 * v)], { segs: Math.round(16 * cut), sides: lean() ? 5 : 9, seed: k * 1.9, twist: 0.4, root: 0.7 });
   });
-  return { skins };
+  for (const { limbs, rest, a } of struts) for (const g of [...limbs.map((limb) => limb.skin), rest.done(false)]) all.put(g, still, { kind: 'coral', seed: 0, toward: a, within: 3.6 });
 }
 
-const TEAL = new THREE.Color('#0C8466');
-const SHADE = new THREE.Color('#0C5644');
-const SANDY = new THREE.Color('#F6E8D2');
-const BONE = new THREE.Color('#2A1C0A').lerp(new THREE.Color(plain ? '#F0D0A0' : '#F0DCC0'), 0.2);  // the coral's own light under the amber: warm bone to tan, catching the wall's gold (the target)
-
-// The coral takes the flight's wash as the rest of the room does, and the room's level and lamps.
-export function idle(t, parts, drive = {}, all = {}) {
-  if (!parts?.skins) return;
-  const shell = all?.room ?? {};
-  const wash = shell.wash ?? 0;
-  const shine = shell.shine ?? 1;
-  const amber = (1 - 0.2 * (shell.away ?? 0)) * (drive.cloister ? 0.7 : 1);
-  for (const skin of parts.skins) {
-    skin.material.emissive.copy(BONE).multiplyScalar((plain ? 0.5 : 1.2) * Math.min(1.3, shine) * amber).lerp(TEAL, 0.8 * wash).multiplyScalar(1 - 0.88 * wash);
-    skin.material.color.copy(skin.base).lerp(SHADE, 0.92 * wash);
-  }
+// Which cast each is drawn in, as one walks; the light on them is the room's idle's (shell-light.js tone).
+export function idle(t, parts, drive = {}) {
+  if (!drive.zone || drive.zone === 'console') parts?.near?.(drive.feet ?? null);
 }

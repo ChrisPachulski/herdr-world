@@ -19,7 +19,7 @@ const { THREE } = await import('../../../storyboard/rig.js');
 const { standAt, walkStep, walkThrough, porchAt, walkedHalf, doorwayOf, hullMap, floorsAt, onStorey, seenFrom, reachable } = await import('../../floorplan.js');
 const { roomProbe } = await import('../probe.mjs');
 const { missedJoins } = await import('../testkit.mjs');
-const { roomAt, INSIDE, bathY, PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, inRoom, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, SPIRAL, STACKS, FAR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
+const { roomAt, INSIDE, bathY, PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, CROSSINGS, LECTERN_AT, LATCH, inRoom, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, SPIRAL, STACKS, FAR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
 const roomPart = await import('./room.js');
 const wardrobePart = await import('./areas/wardrobe.js');
 const zeroPart = await import('./areas/zero.js');
@@ -248,14 +248,35 @@ test('the console and its rotor carry one point light, the rotor\'s', () => {
   assert.equal(lights, 1);
 });
 
-test('the collar and the monitor casing read pale and the buttresses lit brown under the room\'s light', () => {
-  const pale = [];
-  builtConsole().root.traverse((child) => {
-    const m = child.material;
-    if (!child.isMesh || !m?.isMeshStandardMaterial) return;
-    if (m.emissiveIntensity > 0 && m.emissive.getHex() !== 0) pale.push(m.color.getHexString());
-  });
-  for (const hex of ['ffffff', 'd6be8a', 'a4acb8']) assert.ok(pale.includes(hex), hex);   // the casing a cool silver-grey that stays grey under the amber (42)
+test('the collar reads as cream, the legs as pale coral and the monitor casing as cool grey', async () => {
+  const { M, KIND } = await import('./console/forge.js');
+  const { root } = builtConsole();
+  // Every point of the console carries its own colour and what it is made of (console/forge.js).
+  const share = (mesh, want) => {
+    const { ink, trait } = mesh.geometry.attributes;
+    let n = 0;
+    for (let i = 0; i < ink.count; i += 1) if (want([ink.getX(i), ink.getY(i), ink.getZ(i)], trait.getZ(i))) n += 1;
+    return n;
+  };
+  const like = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-5);
+  const cast = root.getObjectByName('console-cast');
+  assert.ok(share(cast, (ink, kind) => kind === KIND.cream && like(ink, M.cream.ink)) > 5000, 'cream paint on the collar and the plates');
+  const coral = root.children.find((child) => child.material?.name === 'tardis-console-coral');
+  assert.ok(share(coral, (ink) => like(ink, M.coral.ink)) > 4000, 'coral over it');
+  const grey = share(root.getObjectByName('tardis-monitor').children.find((child) => child.isMesh), ([r, g, b]) => r > 0.4 && Math.abs(r - g) < 0.08 && Math.abs(g - b) < 0.1);
+  assert.ok(grey > 100, 'a grey casing');
+  assert.ok(M.cream.ink.every((v) => v > 0.4), 'cream is pale');
+});
+
+test('every small control stands on a plate and is named in words by it', async () => {
+  const { WORDS, KNOBS, LEVERTAGS } = await import('./console/layout.js');
+  const { DIALS } = await import('./console/faces.js');
+  for (const { id, kind } of consolePart.controls) {
+    if (['toggle', 'button', 'rocker'].includes(kind)) assert.ok(WORDS[id], id);
+    if (kind === 'knob') assert.ok(KNOBS[id]?.[0], id);
+    if (kind === 'dial' && id !== 'gyro') assert.ok(DIALS[id]?.name, id);
+    if (kind === 'lever' && /lever/.test(id)) assert.ok(LEVERTAGS[id], id);
+  }
 });
 
 // The hull: the police box outside, its doors seen from inside, and its look in flight.
@@ -836,6 +857,43 @@ test('every corridor is at least 2.4 m wide to walk, its walls further off at ev
   assert.deepEqual(narrow, []);
 });
 
+// The owner met "weird spacial blockers" in the corridors: the ends of the cuts before the doors, and the crossings,
+// of which only strips as wide as a corridor were walked. Whoever keeps to a wall is led past every door and bend.
+test('nobody who walks along a corridor, down its middle or against its wall, is stopped dead', () => {
+  const shut = { ...LATCH };
+  for (const id of Object.keys(CLOSETS)) LATCH[id] = 0;
+  const halls = { ...PLAN, areas: PLAN.areas.filter((area) => ['hall', 'west', 'east', 'loopWest', 'loopEast', 'south'].includes(area.id)) };
+  const dead = [];
+  for (const [name, line] of Object.entries(HALLS)) for (const points of [line, [...line].reverse()]) for (let i = 0; i < points.length - 1; i += 1) {
+    const [a, b] = [points[i], points[i + 1]];
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const u = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
+    for (const side of [-1.29, -1.24, -0.6, 0, 0.6, 1.24, 1.29]) {
+      let feet = { x: a[0] + u[0] * 0.4 - u[1] * side, y: LEVEL, z: a[1] + u[1] * 0.4 + u[0] * side };
+      if (!standAt(halls, feet.x, feet.z, LEVEL, true)) continue;
+      const standing = (x, z) => standAt(halls, x, z, feet.y, true);
+      for (let n = 0; n < 900 && (feet.x - a[0]) * u[0] + (feet.z - a[1]) * u[1] < long - 1.5; n += 1) {
+        const next = walkStep(feet, u[0] * 0.09, u[1] * 0.09, standing, halls);
+        if (!next || Math.hypot(next.x - feet.x, next.z - feet.z) < 0.006) { dead.push(name + ' at (' + feet.x.toFixed(2) + ', ' + feet.z.toFixed(2) + ')'); break; }
+        feet = next;
+      }
+    }
+  }
+  Object.assign(LATCH, shut);
+  assert.deepEqual(dead, []);
+});
+test('the floor of a crossing is walked out to its walls, not only in strips from corridor to corridor', () => {
+  for (const [name, { at, faces }] of Object.entries(CROSSINGS)) {
+    const bearings = Object.values(faces).map((f) => Math.atan2(f.toward[0] - f.from[0], f.toward[1] - f.from[1])).sort((a, b) => a - b);
+    bearings.forEach((from, i) => {
+      const to = bearings[i + 1] ?? bearings[0] + Math.PI * 2;
+      const a = (from + to) / 2;
+      if (to - from > Math.PI * 0.95) return;          // (one long wall across from the corridors stands nearer)
+      for (const r of [0.5, 1, 1.5, 2, 2.3]) if (Math.hypot(at[0] + r * Math.sin(a) - LECTERN_AT[0], at[1] + r * Math.cos(a) - LECTERN_AT[1]) > 1) assert.ok(standAt(PLAN, at[0] + r * Math.sin(a), at[1] + r * Math.cos(a), LEVEL, true), name + ' ' + r + ' m out at ' + a.toFixed(2));
+    });
+  }
+});
+
 // No step of any stair, and no landing, brings a drawn face down within a head's height of the
 // eye: the back steps, the iron stair round the wall, the stair down under the grating, the stair at
 // the end of the west spur with its landing, and the library's spiral, both flights and the landings.
@@ -880,7 +938,7 @@ test('nowhere in the TARDIS does a drawn face come within 35 cm of the eye or th
   inner.corridors.tool = true;
   const door = (id) => spec.interior.controls.find((control) => control.id === `door-${id}`);
   for (const id of Object.keys(CLOSETS)) door(id).move(1, inner, { count: 1 });
-  for (const lay of inner.corridors.lays) lay.near({ x: 0, z: 0 }, Infinity);   // the corridors' every piece as it is near the feet
+  for (const lay of [...inner.corridors.lays, inner.room, inner.coral]) lay.near({ x: 0, y: 0, z: 0 }, Infinity);   // the corridors' and the console room's every piece as it is near the feet
   scene.updateMatrixWorld(true);
   assert.ok(CLEAR >= NEAR + 0.25, 'the plan keeps the near plane and half a body at least');
   const NEED = NEAR + 0.25;
@@ -1175,9 +1233,11 @@ test('whoever makes for the way out of a room behind a sonic door is not caught 
   assert.deepEqual(caught.slice(0, 5), [], `${caught.length} walks out are caught`);
 });
 
-// The greenhouse's rock, its water, what grows by them and its glass cloches have more.
-const MOST = { greenhouse: 150000 };
-test('each room behind a sonic door has at most 130,000 triangles, the greenhouse 150,000', async () => {
+// The greenhouse's rock, its water, what grows by them and its glass cloches have more; so have the boot
+// cupboard's great boot and stair, the glass way's ironwork, the art gallery's carving and the observatory's
+// instruments, drawers and plates.
+const MOST = { greenhouse: 150000, kitchen: 150000, glass: 170000, art: 185000, observatory: 205000 };
+test('each room behind a sonic door has at most 130,000 triangles, five of them more', async () => {
   const spec = (await import('../tardis.js')).default;
   const inner = spec.interior.build(new THREE.Scene());
   for (const id of Object.keys(CLOSETS)) {
@@ -1501,7 +1561,8 @@ test('across the three panels of the way into the corridors, the leaf itself is 
     count += sights.count;
     onLeaf += sights.onLeaf;
   }
-  assert.ok(count > 3000 && onLeaf > count / 2, `the leaf itself is what is looked at (${onLeaf} of ${count} sights)`);
+  // The leaf is cut clean along its arch, which takes up a little under half of what is looked at here.
+  assert.ok(count > 3000 && onLeaf > count * 0.45, `the leaf itself is what is looked at (${onLeaf} of ${count} sights)`);
 });
 
 // It gives only to feet pressed against it. Standing before it does nothing, however near; a walk

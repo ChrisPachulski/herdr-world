@@ -518,6 +518,10 @@ const stepsFoot = { kind: 'rect', at: [STEPS_X, (BATH.steps.z[0] + BATH.steps.z[
 // The springboard: its back end at `back`, its tip over the water, its top, and how it bows: where
 // the feet stand `d` from the back it dips by bow * d * d.
 export const BOARD = { back: POOL.at[0] + 7.5, tip: POOL.at[0] + 4.1, top: LEVEL + 0.59, bow: 0.012, half: 0.26 };
+// Two steamer chairs in the corner left of the library's arch, their heads to its wall, and a sea chest in the other: [x, z], the way each turns.
+const POOL_WALL = POOL.at[1] + POOL.half[1];
+export const LOUNGERS = [{ at: [POOL.at[0] - 8.05, POOL_WALL - 0.3], turn: Math.PI + 0.05, k: 0 }, { at: [POOL.at[0] - 7.0, POOL_WALL - 0.26], turn: Math.PI - 0.07, k: 1 }];
+export const CHEST = { at: [POOL.at[0] + 7.65, POOL_WALL - 0.03], turn: Math.PI };
 export const MOUNT = { kind: 'rect', at: [BOARD.back - 0.15, POOL.water.at[1] - BOARD.half - 0.27], half: [0.2, 0.27] };
 export const ZERO = { at: [0, SOUTH_END[1] - 0.05 - 5], r: 5, field: 1.17, lift: 0.8, door: 2.4 };  // `door`: the doorway's width from the south corridor
 // The bedroom's writing desk under the round window, its chair before it, and the trunk at the bed's
@@ -799,7 +803,7 @@ const closets = (hall) => Object.entries(CLOSETS).filter(([, c]) => c.hall === h
 // across it, to the right going in, and d in from the doorway, or out from the back wall where it is
 // negative; then half its size across and in, or its radius alone.
 const FURNISHED = {
-  art: [...[6.3, 12.1].flatMap((d) => [-1, 1].flatMap((s) => [[1.5 + s * 4.9, d, 1.1, 0.38], [1.5 + s * 3.72, d, 0.47]])), [1.6, 3.45, 0.96], [1.5, 10.4, 0.62], [-1.42, 5.12, 0.28], [4.42, 5.12, 0.24], [-2.84, 2.56, 0.46], [-2.5, 2.95, 0.38], [-2.16, 3.34, 0.46], [1.5, 14.7, 0.94, 0.28], [1.5, 17.2, 2.95, 0.8], [1.5, 18, 6, 0.1], [-4.5, 9.2, 0.16, 8.8], [7.5, 9.2, 0.16, 8.8], [-3.8, 13.6, 0.87, 1.45], [-2.81, 0.5, 1.71, 0.12], [4.31, 0.5, 3.21, 0.12], [-0.74, 0.47, 0.15], [0.74, 0.47, 0.15]],   // the arches' piers and the coral on them, the settee, the statue, the bust and the model, the case of eggs, the bench, the rope before the great picture, the carving and panelling along the wall, begun where the round of the way in has run out into its, the easel, the frames either side of the door and its case
+  art: [...[6.3, 12.1].flatMap((d) => [-1, 1].flatMap((s) => [[1.5 + s * 4.9, d, 1.1, 0.38], [1.5 + s * 3.72, d, 0.47]])), [1.6, 3.45, 0.96], [1.5, 10.4, 0.62], [-1.42, 5.12, 0.28], [4.42, 5.12, 0.24], [-2.84, 2.56, 0.46], [-2.5, 2.95, 0.38], [-2.16, 3.34, 0.46], [1.5, 14.7, 0.94, 0.28], [1.5, 17.2, 2.95, 0.8], [1.5, 18, 6, 0.1], [-4.5, 9.2, 0.16, 8.8], [7.5, 9.2, 0.16, 8.8], [-3.8, 13.6, 0.87, 1.45], [-2.81, 0.5, 1.71, 0.12], [4.31, 0.5, 3.21, 0.12], [-0.74, 0.47, 0.15], [0.74, 0.47, 0.15], [-3.75, 11.4, 0.75, 0.34], [6.92, 11.36, 0.58, 0.38], [6.98, 1.0, 0.52, 0.4], [6.86, 17.36, 0.64, 0.5]],   // the arches' piers and the coral on them, the settee, the statue, the bust and the model, the case of eggs, the bench, the rope before the great picture, the carving and panelling along the wall, begun where the round of the way in has run out into its, the easel, the frames either side of the door and its case; and in the corners the stand of prints, the attendant's chair, the jardinière and the crate
   sickbay: [...[[-2.35, 4.6, 1.02, 1.12], [-0.92, 3.05, 0.42, 0.32], [1.42, 6.19, 0.46, 1.09], [-0.2, 6.62, 0.08, 0.63]].flatMap(([x, d, a, b]) => [[x, d, a, b - CLEAR], [x, d, a - CLEAR, b], ...[-1, 1].flatMap((s) => [-1, 1].map((q) => [x + s * a, d + q * b, 0]))]), [1.7, 2.25, 0.32, 0.98], [1.78, 4.1, 0.24, 0.66], [0.68, 6.95, 0.2, 0.28], [1.8, 4.98, 0.22, 0.14], [1.3, 0.56, 0.34, 0.08], [-1.35, 0.42, 0.28], [-2.45, 0.46, 0.1], [-3.23, 5.55, 0.28], [-1.5, 5.45, 0.24], [-5.2, 3.62, 0.6], { x: -5.2, d: 6.35, r: 0.62 }, { x: -3, d: 7.25, half: [5, 0.3], low: -1, high: 1 }, { x: -7.72, d: 4.6, half: [0.27, 2.9], low: -1, high: 1 }, [-2.42, 1.9, 0.1], { x: -6.65, d: 0.86, half: [0.69, -0.16], low: 1.2, high: 3 }, { x: -5.066, d: 0.873, half: [0.197, -0.26], turn: -0.1587, low: 1.2, high: 3 }, ...[3.7, 5.5].map((d) => ({ x: -6.22, d, r: 0.08, low: -1, high: 1 }))],  // the bed and its scanner, the trolley, the bay's bed and its curtain, their corners rounded; the trough, the instruments, the bay's locker and its curtain's other end, the sight chart, the mask, the handrail's foot, the screen, the hung bottles, the wheeled chair, the tank, the back wall's thickness, the dispensary, the stair's newel, the vault's low edge over the stair's head, the gallery's posts
   bathroom: [[4.4, 2, 3.2, 0.07], [-2.25, 2, 1, 0.08], [-2.4, 7.25, 0.135, 5.25], [7.4, 7.25, 0.135, 5.25], [2.5, 12.3, 5, 0.26], ...[1, 4].map((x) => [x, 4.9, 0.04, 0.9]), ...[-0.6, 5.6].flatMap((x) => [3.3, 5.6, 7.9, 10.2].map((d) => [x, d, 0.24])), [2.5, 8.72, 0.92, 0.14], [-0.03, 9.66, 0.38], [5.03, 9.66, 0.38], [0, 11.1, 0.03, 1.2], [5, 11.1, 0.03, 1.2], [2.4, 11.22, 1.08, 0.5], [-2.2, 4.45, 0.12, 0.62], [-2.32, 6.75, 0.13, 0.8], [-2.25, 9.05, 0.23, 0.8], [-1.6, 11.5, 0.62, 0.7], [-0.95, 11.75, 0.2, 0.25], [7.22, 4.15, 0.26, 0.3], [7.24, 4.87, 0.4, 0.4], [7.2, 6.75, 0.28, 0.84], [7.3, 9.05, 0.2, 0.8], [6.62, 11.42, 0.64], [-1.97, 2.36, 0.22, 0.36], [-1.7, 2.1, 0.06, 0.08], [3.1, 2.12, 0.78, 0.13], [4.35, 2.3, 0.32, 0.25], [6.92, 2.45, 0.35]],  // the walls' piers, the pool's rails, the columns, the swans, the newels and rails, the bath and its taps; the towels, bottles, bench, boiler and scuttle; the scales and fern, washstand, linen, shower; the throne and its paper, the hooks, the stool, the tree fern
   reconfiguration: RECONFIGURED,                                                            // the model of the ship, the roots, the bench, the cradle
@@ -841,13 +845,98 @@ export const inRoom = (c, px, pz) => [(px - c.at[0]) * -c.in[1] + (pz - c.at[1])
 // stops CLEAR short of it, so the walk keeps clear of it and of a shut leaf's handle and trim, and
 // the room's floor reaches out through the doorway over the gap (closets). The art gallery's door
 // is in a crossing's face, and the glass door ends its corridor.
+// Either end of the cut runs out at a slant to the corridor's edge, so that feet keeping to the wall are led
+// past the door and never come up square against the end of it.
 const FACE_HALF = 0.85;
 const bayHoles = (hall) => [...Object.entries(CLOSETS).filter(([id, c]) => c.hall === hall && id !== 'art' && id !== 'glass').map(([, c]) => c), ...(hall === 'loopWest' ? [SECONDARY] : [])]
-  .map((c) => ({ kind: 'rect', at: local(c, 0, (-0.1 - CLEAR) / 2), half: [FACE_HALF + CLEAR, (0.1 + CLEAR) / 2], turn: Math.atan2(c.in[0], c.in[1]) }));
+  .map((c) => ({ kind: 'poly', points: [[-1, -0.1 - CLEAR], [1, -0.1 - CLEAR], [1, 0], [-1, 0]].map(([s, d]) => local(c, s * (FACE_HALF + CLEAR + (d === 0 ? 1 : 0)), d)) }));
 // The crossing's floor runs on north between its coral to the art gallery's door, as far as CLEAR short of the face.
 const galleryWay = () => ({ kind: 'rect', at: local(CLOSETS.art, 0, (-2.6 - 0.1 - CLEAR) / 2), half: [0.7, (2.6 - 0.1 - CLEAR) / 2], y: LEVEL });
 const facing = (hall) => (shape) => ({ ...shape, holes: [...(shape.holes ?? []), ...bayHoles(hall)] });
 const SECONDARY = { at: laidDoor([-9.291, -29.362], [Math.SQRT1_2, Math.SQRT1_2], OUT), in: [Math.SQRT1_2, Math.SQRT1_2] };
+
+// The crossings, where corridors meet: for each its middle and its faces, a corridor's mouth or a door in every
+// one, as corridors.js builds them. A face stands `d` along the line from `from` toward `toward`, `half` either
+// side of it; `shut` when no corridor goes on through it.
+export const CROSSINGS = {
+  hub: { at: HUB, faces: {
+    n: { from: HUB, toward: HALLS.hall[0], d: 1.9 * GROWN },
+    w: { from: HALLS.west[0], toward: HALLS.west[1], d: 2.0 * GROWN },
+    e: { from: HALLS.east[0], toward: HALLS.east[1], d: 2.0 * GROWN },
+    s: { from: HUB, toward: laid(0, -20), d: 2.4 * GROWN, half: 1.8 * GROWN, shut: true },
+  } },
+  west: { at: HALLS.west[3], faces: {
+    e: { from: HALLS.west[3], toward: HALLS.west[2], d: 2.35 * GROWN },
+    w: { from: HALLS.west[3], toward: HALLS.west.at(-1), d: 2.35 * GROWN },
+    s: { from: HALLS.west[3], toward: HALLS.loopWest[1], d: 2.35 * GROWN },
+    n: { from: HALLS.west[3], toward: laid(-14, -15), d: 2.35 * GROWN, shut: true },
+  } },
+  east: { at: laid(12, -19.6), faces: {
+    w: { from: HALLS.eastSpur[0], toward: HALLS.east[1], d: 2.7 * GROWN },
+    n: { from: HALLS.eastSpur[0], toward: HALLS.eastSpur[1], d: 2.7 * GROWN },
+    s: { from: HALLS.east[3], toward: HALLS.loopEast[1], d: 2.35 * GROWN },
+    e: { from: HALLS.east[3], toward: HALLS.east.at(-1), d: 2.35 * GROWN },
+  } },
+  loopWest: { at: HALLS.loopWest[1], faces: {
+    n: { from: HALLS.loopWest[1], toward: HALLS.loopWest[0], d: 2.1 * GROWN },
+    se: { from: HALLS.loopWest[1], toward: HALLS.loopWest[2], d: 2.1 * GROWN },
+    w: { from: HALLS.loopWest[1], toward: HALLS.westSpur[1], d: 2.1 * GROWN },
+  } },
+  south: { at: HALLS.south[0], faces: {
+    w: { from: HALLS.loopWest[3], toward: HALLS.loopWest[2], d: 1.3 * GROWN },
+    e: { from: HALLS.loopEast[3], toward: HALLS.loopEast[2], d: 1.3 * GROWN },
+    s: { from: HALLS.south[0], toward: HALLS.south.at(-1), d: 2.0 * GROWN },
+  } },
+  loopEast: { at: HALLS.southSpur[0], faces: {
+    ne: { from: HALLS.southSpur[0], toward: HALLS.loopEast[1], d: 2.35 * GROWN },
+    w: { from: HALLS.southSpur[0], toward: HALLS.loopEast[3], d: 2.35 * GROWN },
+    s: { from: HALLS.southSpur[0], toward: HALLS.southSpur.at(-1), d: 2.35 * GROWN },
+  } },
+};
+// The half of a polygon that lies on the inner side of a line: at least `off` in from `p` along `n`.
+const trimmed = (points, p, n, off) => {
+  const depth = ([x, z]) => (x - p[0]) * n[0] + (z - p[1]) * n[1] - off;
+  return points.flatMap((a, i) => {
+    const b = points[(i + 1) % points.length];
+    const [da, db] = [depth(a), depth(b)];
+    const cut = da * db < 0 ? [[a[0] + ((b[0] - a[0]) * da) / (da - db), a[1] + ((b[1] - a[1]) * da) / (da - db)]] : [];
+    return [...(da >= 0 ? [a] : []), ...cut];
+  });
+};
+// All of a crossing's floor that is open is walked, wall to wall: clear of its faces and the walls between
+// them with what stands proud of them, and cut across its corners before the coral that climbs there, so
+// that no part of the edge turns back on the feet.
+const PROUD = 0.17;
+const crossed = ({ at: [cx, cz], faces }, rib = 0.12 + 0.38) => {
+  const ring = Object.values(faces).map((f) => {
+    const u = unitOf(f.from, f.toward);
+    const q = [f.from[0] + u[0] * f.d, f.from[1] + u[1] * f.d];
+    const half = f.half ?? CORRIDOR.radius + 0.25;
+    const bearing = (p) => Math.atan2(p[0] - cx, p[1] - cz);
+    const past = (p) => Math.atan2(Math.sin(bearing(p) - bearing(q)), Math.cos(bearing(p) - bearing(q)));
+    const ends = [-1, 1].map((k) => [q[0] - u[1] * half * k, q[1] + u[0] * half * k]).sort((a, b) => past(a) - past(b));
+    return { ...f, u, q, ends, a: bearing(q) };
+  }).sort((a, b) => a.a - b.a);
+  const corners = ring.flatMap((f) => f.ends);
+  let floor = [[cx - 9, cz - 9], [cx + 9, cz - 9], [cx + 9, cz + 9], [cx - 9, cz + 9]];
+  corners.forEach((p, i) => {
+    const q = corners[(i + 1) % corners.length];
+    const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (long > 0.02) {
+      const n = [(q[1] - p[1]) / long, -(q[0] - p[0]) / long];
+      const s = (cx - p[0]) * n[0] + (cz - p[1]) * n[1] < 0 ? -1 : 1;
+      floor = trimmed(floor, p, n.map((v) => v * s), PROUD + CLEAR);
+    }
+    const far = Math.hypot(cx - p[0], cz - p[1]);
+    floor = trimmed(floor, p, [(cx - p[0]) / far, (cz - p[1]) / far], rib + CLEAR);
+  });
+  // At a mouth the edge rounds its jambs into the corridor's floor, as a shoulder goes round a door post.
+  const mouth = ({ u, q }) => {
+    const side = [[0, 0.1], [0, -0.12], [0.05, -0.28], [0.14, -0.4], [0.3, -0.56], [0, -0.9]].map(([x, d]) => [CORRIDOR.half + x, d]);
+    return { kind: 'poly', y: LEVEL, points: [...side, ...side.map(([x, d]) => [-x, d]).reverse()].map(([x, d]) => [q[0] + u[0] * d - u[1] * x, q[1] + u[1] * d + u[0] * x]) };
+  };
+  return [{ kind: 'poly', points: floor, y: LEVEL }, ...ring.filter((f) => !f.shut).map(mouth)];
+};
 
 // The chart's lectern by the hub's balcony (corridors.js CHART), round its slanted board.
 export const LECTERN_AT = laid(0.72, -17.45);
@@ -876,7 +965,7 @@ export const AREAS = [
     name: 'Console room',
     zone: 'console',
     origin: [0, 0, 0],
-    budget: 132000,                                 // 120,000 before the room grew 1.24 times wider (owner, 2026-11-30); 126,000 until the check counted every instanced copy, some 5,600 triangles the room always drew
+    budget: 938000,                                 // 132,000 before this round, with 388,000 for its walls, dome, canopy and struts cast in the round and 418,000 for the console's panels and what stands on them
     lights: 9,
     spawn: { at: [0, 0, SEAT.eye[2]], facing: 0 },
     shapes: [
@@ -967,7 +1056,7 @@ export const AREAS = [
     name: 'Under the grating',
     zone: 'under',
     origin: [0, UNDER, 0],
-    budget: 228000,                                 // (205,000 before its shelves of spares were lit: valves, crystals, globes; 30,000 before that) its stair's grating and nosings, the bars overhead, its lamps, coral and pipes are real shapes
+    budget: 365000,                                 // (228,000 before its wall was cast in plates, pipes and working parts, its roots were fluted and its floor given its dial; 205,000 before its shelves of spares were lit: valves, crystals, globes; 30,000 before that) its stair's grating and nosings, the bars overhead, its lamps, coral and pipes are real shapes
     lights: 3,
     spawn: { at: down(WELL.foot - 0.45, UNDER), facing: STAIR + Math.PI },
     shapes: [
@@ -1019,7 +1108,7 @@ export const AREAS = [
       // The corridor, from clear of the face its mouth is cut in to the hub, and round the hub short
       // of its faces.
       { kind: 'rect', at: [0, (HALL_START + HUB[1]) / 2], half: [CORRIDOR.half, (HALL_START - HUB[1]) / 2], y: LEVEL },
-      { kind: 'circle', at: HUB, r: 2.0 * GROWN, y: LEVEL },
+      ...crossed(CROSSINGS.hub, 0.27),
       // Through the wall, from where it holds the feet to the corridor: there only while the leaf
       // is out of the way (room.js sets LATCH.mouth as it moves).
       { kind: 'rect', at: [0, (THROUGH + HALL_START - 0.1) / 2], half: [MOUTH.walk, (THROUGH - HALL_START + 0.1) / 2], floor: latched('mouth'), latch: 'mouth' },
@@ -1032,10 +1121,10 @@ export const AREAS = [
     name: 'West corridor',
     zone: 'west',
     origin: [HALLS.west[0][0], LEVEL, HALLS.west[0][1]],
-    budget: 115000 + 3 * 130000,                      // its 3 rooms behind sonic doors; the corridor itself as the hall's, some 59,000 from afar (13,000 before)
+    budget: 115000 + 3 * 130000 + 75000 + 55000,      // its 3 rooms behind sonic doors, the observatory with 75,000 more for its instruments, drawers and plates, the art gallery with 55,000 for its carved panelling, its lamps and what stands in its corners; the corridor itself as the hall's, some 59,000 from afar (13,000 before)
     lights: 2,
     spawn: { at: [HALLS.west[2][0], LEVEL, HALLS.west[2][1]], facing: Math.PI / 2 },
-    shapes: [...hallway(HALLS.west, true).map(facing('west')), through(HALLS.west, WARDROBE.door / 2 - 0.02 - CLEAR), galleryWay(), ...closets('west')],
+    shapes: [...hallway(HALLS.west, true).map(facing('west')), through(HALLS.west, WARDROBE.door / 2 - 0.02 - CLEAR), ...crossed(CROSSINGS.west), galleryWay(), ...closets('west')],
     blocks: [...furnished('west'), HUB_RIBS[0]],
     anchors: { junction: { at: [HALLS.west[3][0], LEVEL, HALLS.west[3][1]], facing: Math.PI / 2 }, cricket: { at: [laid(-7.5, -19.5)[0], LEVEL, laid(-7.5, -19.5)[1]], facing: 0 } },
   },
@@ -1044,10 +1133,10 @@ export const AREAS = [
     name: 'East corridor',
     zone: 'east',
     origin: [HALLS.east[0][0], LEVEL, HALLS.east[0][1]],
-    budget: 143000 + 3 * 130000,                      // its 3 rooms behind sonic doors; the corridor itself as the hall's, some 91,000 from afar (17,000 before)
+    budget: 143000 + 3 * 130000 + 40000,              // its 3 rooms behind sonic doors, the glass way with 40,000 more for its ironwork, its rails and its bench; the corridor itself as the hall's, some 91,000 from afar (17,000 before)
     lights: 2,
     spawn: { at: [HALLS.east[2][0], LEVEL, HALLS.east[2][1]], facing: -Math.PI / 2 },
-    shapes: [...hallway(HALLS.east, true).map(facing('east')), through(HALLS.east, underArch(LIBRARY.entry)), ...hallway(HALLS.eastSpur, true).map(facing('east')), ...closets('east')],
+    shapes: [...hallway(HALLS.east, true).map(facing('east')), through(HALLS.east, underArch(LIBRARY.entry)), ...hallway(HALLS.eastSpur, true).map(facing('east')), ...crossed(CROSSINGS.east), ...closets('east')],
     blocks: [...furnished('east'), LECTERN, HUB_RIBS[1], EAST_RIB],
     anchors: { junction: { at: [HALLS.east[3][0], LEVEL, HALLS.east[3][1]], facing: -Math.PI / 2 }, spurEnd: { at: [laid(17, -11)[0], LEVEL, laid(17, -11)[1]], facing: -Math.PI / 2 } },
   },
@@ -1062,6 +1151,7 @@ export const AREAS = [
     shapes: [
       ...hallway(HALLS.loopWest).map(facing('loopWest')),
       ...hallway(HALLS.westSpur).map(facing('loopWest')),
+      ...crossed(CROSSINGS.loopWest),
       // Up the stair and on along the level landing to its turn, then along the landing to short of
       // its blind end and what hangs on it, and off the round over the stair beside it.
       { kind: 'path', points: [HALLS.westSpur[2], UPPER.turn], half: CORRIDOR.half, floor: upperY },
@@ -1083,10 +1173,10 @@ export const AREAS = [
     name: 'East loop',
     zone: 'loopEast',
     origin: [HALLS.loopEast[0][0], LEVEL, HALLS.loopEast[0][1]],
-    budget: 123000 + 2 * 130000 + 20000,              // its 2 rooms behind sonic doors, the greenhouse with 20,000 more for its rock, its water and its glass cloches; the corridor itself as the hall's, some 62,000 from afar (11,000 before)
+    budget: 123000 + 2 * 130000 + 20000 + 20000,      // its 2 rooms behind sonic doors, the greenhouse with 20,000 more for its rock, its water and its glass cloches, the boot cupboard with 20,000 for its great boot, its stair and its tools; the corridor itself as the hall's, some 62,000 from afar (11,000 before)
     lights: 2,
     spawn: { at: [laid(14, -25)[0], LEVEL, laid(14, -25)[1]], facing: 0 },
-    shapes: [...hallway(HALLS.loopEast).map(facing('loopEast')), ...closets('loopEast')],
+    shapes: [...hallway(HALLS.loopEast).map(facing('loopEast')), ...crossed(CROSSINGS.loopEast), ...closets('loopEast')],
     blocks: [...furnished('loopEast')],
     anchors: {},
   },
@@ -1098,7 +1188,7 @@ export const AREAS = [
     budget: 103000 + 1 * 130000,                      // its room behind sonic doors; the corridor itself as the hall's, some 66,000 from afar (11,500 before)
     lights: 2,
     spawn: { at: [0, LEVEL, laid(0, -37)[1]], facing: 0 },
-    shapes: [...hallway(HALLS.south, true), through(HALLS.south, ZERO.door / 2 - 0.02 - CLEAR), { kind: 'circle', at: HALLS.south[0], r: 1.65 * GROWN, y: LEVEL }, ...hallway(HALLS.southSpur, true).map(facing('south')), ...closets('south')],
+    shapes: [...hallway(HALLS.south, true), through(HALLS.south, ZERO.door / 2 - 0.02 - CLEAR), ...crossed(CROSSINGS.south), ...hallway(HALLS.southSpur, true).map(facing('south')), ...closets('south')],
     blocks: [...furnished('south')],
     anchors: { junction: { at: [HALLS.south[0][0], LEVEL, HALLS.south[0][1]], facing: 0 }, spurEnd: { at: [SPUR_END[0], LEVEL, SPUR_END[1]], facing: Math.atan2(HALLS.southSpur[1][0] - HALLS.southSpur[0][0], HALLS.southSpur[1][1] - HALLS.southSpur[0][1]) + Math.PI } },
   },
@@ -1246,7 +1336,7 @@ export const AREAS = [
     name: 'Swimming pool',
     zone: 'pool',
     origin: [POOL.at[0], LEVEL, POOL.at[1]],
-    budget: 122000,                                 // (30,000 before its water was given a surface that moves, a diving well and the sunken chamber) 22,000 before its palms and bench were modelled pieces read after it is built
+    budget: 252000,                                 // (122,000 before its pilasters, lamps, frieze, arches, seal, board, bench and clock were made in the round and its deck was furnished) (30,000 before its water was given a surface that moves, a diving well and the sunken chamber) 22,000 before its palms and bench were modelled pieces read after it is built
     lights: 3,
     spawn: { at: [POOL.at[0], LEVEL, POOL.at[1] + 6], facing: 0 },
     shapes: [
@@ -1270,7 +1360,11 @@ export const AREAS = [
       // The palms' pots, one in each corner.
       ...pots(),
       // The bench under the mosaic, and the towels on it.
-      { at: [POOL.at[0], POOL.at[1] - POOL.half[1] + 0.43], half: [1.65 + CLEAR, 0.43], high: LEVEL + 0.15 },
+      { at: [POOL.at[0], POOL.at[1] - POOL.half[1] + 0.52], half: [1.65 + CLEAR, 0.52], high: LEVEL + 0.15 },
+      // The steamer chairs and the sea chest, each on to the palm in its corner, and the towel rail under the clock.
+      { at: [POOL.at[0] - 8.0, POOL_WALL - 1.23], half: [1.86, 1.23], high: LEVEL + 0.15 },
+      { at: [POOL.at[0] + 8.2, POOL_WALL - 0.45], half: [1.42, 0.45], high: LEVEL + 0.15 },
+      { at: [POOL.at[0] - POOL.half[0] + 0.34, POOL.at[1]], half: [0.34, 0.74 + CLEAR], high: LEVEL + 0.15 },
       // The ladders arching over the lip: on the deck, and down in the water.
       ...LADDERS.flatMap((x) => [
         { at: [x, POOL.water.at[1] + POOL.water.half[1] + 0.2], half: [0.29 + CLEAR, 0.22 + CLEAR], low: LEVEL - 0.1, high: LEVEL + 0.15 },
@@ -1380,21 +1474,21 @@ export const DOORWAYS = [
 // every file to its line and every zone to its area's budget, and no zone together with the
 // zones next to it may hold more than `seen` (design.md, "Budgets").
 export const BUDGET = {
-  room: 43000,                                      // (36,000 before the wall went out to 7.7 m) the shell: wall, finned roundels, the bay over the stair, dome, canopy, lamp band, cables, the mouth
-  coral: 14000,                                     // the six coral struts and their limbs, crossing into the X and diamonds
+  room: 210000,                                     // (43,000 before it was cast in the round as the corridors are) the shell: rimmed panels, ribs, band, dome plates, the bay, the canopy's leaves and lamps, coral at the joints, cables in their glands, the leaf; counted as from afar, 140,000; by a wall what is near is drawn in full, to 210,000
+  coral: 55000,                                     // (14,000 before their tendons, roots, shoots and the hold they take on the ceiling were modelled) the six coral struts and their limbs, crossing into the X and diamonds; 23,000 from afar, two in full 42,000
   deck: 20000,                                      // the floors: platform, pit, walkway, stairs, gallery, rails, ladder, seat
   doors: 3000,
   sills: 200,
   entry: 2000,
   coatstand: 2000,
-  console: 42000,
+  console: 460000,                                  // (42,000 before its panels, controls, salvage, collar, coral, drum and housing were cast in the round) one build of forge.js, most of it a single mesh
   eggs: 64000,                                      // (62,000 before the ninth sonic, its pocket and the fez, on its block and in the mirror; 8,000 before) the nine Doctors' sonic screwdrivers at up to 3,500 each, and the pocket each stands in, cut from the cloth of its own outfit once that is read (sonics.js)
-  corridors: 200000 + 11 * 130000 + 20000, // (78,500 before their walls, deck and coral were cast in the round) each piece's shape counted once however many copies stand of it; with the copies no more than 300,000 of it is drawn from any one spot, what is round a corner being left out; each room behind a sonic door up to 130,000, the greenhouse 150,000 (tardis.test.mjs; 60,000 before its showcases, scrolls, bottles, rock and fountain were built), drawn only while its door stands open
+  corridors: 200000 + 11 * 130000 + 20000 + 75000 + 115000, // (78,500 before their walls, deck and coral were cast in the round) each piece's shape counted once however many copies stand of it; with the copies no more than 300,000 of it is drawn from any one spot, what is round a corner being left out; each room behind a sonic door up to 130,000, the greenhouse and the boot cupboard 150,000, the glass way 170,000, the art gallery 185,000, the observatory 205,000 (tardis.test.mjs; 60,000 before its showcases, scrolls, bottles, rock and fountain were built), drawn only while its door stands open
   wardrobe: 311000,                                 // (291,000 before the eleventh Doctor's outfit and its stand, read after it is built; 238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 264000,                                  // (220,000 before its fire's logs, coals, dogs, tiles and irons and what stands on its mantelshelf were modelled in the round; 165,000 before its spiral stair, stacks, upper gallery and further aisle were built to be walked) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
-  pool: 123000,                                     // the hall, the water and its lamps, and the modelled palms and bench read after it is built (31,000 before its water, its deep end and what lies there; 1,000 over the zone's own 122,000 so the whole room's sum holds)
+  pool: 253000,                                     // (123,000 before what one can touch in it was made in the round: pool-trim.js) the hall, the water and its lamps, and the modelled palms and bench read after it is built (31,000 before its water, its deep end and what lies there; 1,000 over the zone's own 122,000 so the whole room's sum holds)
   zero: 475000,                                     // (232,000 before its wall, its door and what hangs there were modelled in the round, zero-walls.js and zero-door.js; 200,000 before its curtains, plants, trunk and doorway were gone over) 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round
-  under: 228000,                                    // (205,000 before its live spares; 30,000 before that) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps
+  under: 365000,                                    // (228,000 before its wall, roots and floor were cast in the round; 205,000 before its live spares; 30,000 before that) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps
   seen: 2100000, // 1,700,000 before the corridors were cast in the round; 900,000 before the rooms behind the sonic doors went from 60,000 to 130,000 each; 500,000 before the rooms behind the sonic doors went from 20,000 to 60,000 each; 460,000 before the library's stair, flasks and telescope were turned in the round; with every sonic door off a corridor open at once; 346,000 before their rooms were furnished in the round;                                     // 295,000 before the wardrobe's first gallery was packed with coats; 165,000 before the corridors' frames, coral and doors, and the wardrobe's clothes, were modelled
 };
 
