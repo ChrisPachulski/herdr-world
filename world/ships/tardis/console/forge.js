@@ -23,7 +23,7 @@ export const M = {
   deep: look('#2C231B', 0.45, 0.25),
   bronze: look('#8E6A40', 0.78, 0.6),
   dull: look('#6A543A', 0.55, 0.34),
-  plate: look('#7E776A', 0.88, 0.7),
+  plate: look('#8C8A84', 0.9, 0.8),
   edge: look('#D8AE70', 0.88, 0.76),
   brass: look('#D9B266', 0.93, 0.86),
   gilt: look('#F0D190', 0.95, 0.93),
@@ -109,8 +109,47 @@ const E = new THREE.Euler();
 const Q = new THREE.Quaternion();
 const A = new THREE.Vector3();
 const S = new THREE.Vector3();
+// How far the light cast of a piece may stray from its full one, in metres: under a pixel from where it is
+// first drawn (console.js REACH_FULL).
+const STRAY = 0.0013;
+// Which of a row of points, each a list of numbers, a line within 'most' of them all must keep; 'must' says more that it may not lose.
+function kept(points, most, must = () => false) {
+  const keep = points.map((_, i) => i === 0 || i === points.length - 1 || must(i));
+  const part = (a, b) => {
+    if (b - a < 2) return;
+    const [p, q] = [points[a], points[b]];
+    const way = q.map((v, i) => v - p[i]);
+    const long = way.reduce((sum, v) => sum + v * v, 0);
+    let [worst, at] = [0, 0];
+    for (let i = a + 1; i < b; i += 1) {
+      const off = points[i].map((v, j) => v - p[j]);
+      const u = long > 1e-18 ? Math.max(0, Math.min(1, off.reduce((sum, v, j) => sum + v * way[j], 0) / long)) : 0;
+      const d = Math.hypot(...off.map((v, j) => v - way[j] * u));
+      if (d > worst) [worst, at] = [d, i];
+    }
+    if (worst > most) { keep[at] = true; part(a, at); part(at, b); }
+  };
+  let last = 0;
+  for (let i = 1; i < points.length; i += 1) if (keep[i]) { part(last, i); last = i; }
+  return keep.flatMap((yes, i) => (yes ? [i] : []));
+}
+// The same for a closed outline: at least three of its corners.
+function corners(outline, most) {
+  const far = outline.reduce((best, p, i) => (Math.hypot(p[0] - outline[0][0], p[1] - outline[0][1]) > Math.hypot(outline[best][0] - outline[0][0], outline[best][1] - outline[0][1]) ? i : best), 0);
+  const got = kept([...outline, outline[0]], most, (i) => i === far).filter((i) => i < outline.length);
+  return got.length > 2 ? got : [0, Math.floor(outline.length / 3), Math.floor((outline.length * 2) / 3)];
+}
 export function forge(base = new THREE.Matrix4()) {
-  const [P, N, U, I, T, X] = [[], [], [], [], [], []];
+  const [P, N, U, I, T] = [[], [], [], [], []];
+  // Its faces, in full and in the light cast, which share their points; apart for each part it is made in (as()).
+  const heaps = new Map([['', [[], []]]]);
+  let [X, L] = heaps.get('');
+  let quiet = false;                                  // while what is laid down is for the full cast only
+  const scale = () => Math.cbrt(Math.abs(m.determinant()));
+  // How many sides the light cast gives something round, r across to its edge in this frame.
+  const few = (r, sides) => Math.min(sides, Math.max(4, Math.ceil(Math.PI / Math.acos(1 - Math.min(0.5, STRAY / Math.max(r * scale(), 1e-6))))));
+  const spread = (n, sides) => Array.from({ length: n + 1 }, (_, i) => Math.round((i * sides) / n));
+  const thin = (a, b, c) => { L.push(a, b, c); };
   let m = base.clone();
   let nm = new THREE.Matrix3().getNormalMatrix(m);
   let grain = 0.13;
@@ -119,7 +158,15 @@ export function forge(base = new THREE.Matrix4()) {
   // How many sides a round thing needs before the eye, half a metre off, sees no corner in it.
   const enough = (r, share = 1) => Math.max(5, Math.ceil(112 * Math.sqrt(r * Math.cbrt(Math.abs(m.determinant()))) * share));
   const f = {
-    get count() { return X.length / 3; },
+    get count() { let sum = 0; for (const [x] of heaps.values()) sum += x.length / 3; return sum; },
+    // What 'draw' makes belongs to the part 'name', which is a mesh of its own.
+    as(name, draw) {
+      const was = [X, L];
+      if (!heaps.has(name)) heaps.set(name, [[], []]);
+      [X, L] = heaps.get(name);
+      draw(f);
+      [X, L] = was;
+    },
     vertex(p, q, uv, k, open = 1) {
       v.set(p[0], p[1], p[2]).applyMatrix4(m);
       P.push(v.x, v.y, v.z);
@@ -131,7 +178,7 @@ export function forge(base = new THREE.Matrix4()) {
       T.push(k.metal, k.gloss, k.kind, k.own ?? 0);
       return P.length / 3 - 1;
     },
-    tri(a, b, c) { X.push(a, b, c); },
+    tri(a, b, c) { X.push(a, b, c); if (!quiet) L.push(a, b, c); },
     // Draw something in a frame of its own: where, turned how (x, then y, then z as three has it), how large.
     at(x, y, z, turn, size, draw) {
       const kept = [m, nm, grain];
@@ -161,14 +208,21 @@ export function forge(base = new THREE.Matrix4()) {
       const h = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]);
       const o = Array.isArray(open) ? open : [open, open, open, open];
       const i = [[a, 0, 0], [b, w, 0], [c, w, h], [d, 0, h]].map(([p, x, y], j) => f.vertex(p, n, [x, y], k, o[j]));
+      const tiny = Math.max(w, h) * scale() < 0.003 || Math.min(w, h) * scale() < 0.0007;
+      const was = quiet;
+      quiet ||= tiny;
       f.tri(i[0], i[1], i[2]);
       f.tri(i[0], i[2], i[3]);
+      quiet = was;
+      return i;
     },
     // Something turned about y: 'profile' [r, y, metal, open] from its foot up its outside and in over its
     // top, each stretch in the metal it ends in; corners sharper than 'soft' stay sharp.
     turned(profile, metal, sides = 24, { soft = 0.6, from = 0, to = TAU, girth = null } = {}) {
       const list = profile.map((p) => [p[0], p[1], p[2] ?? metal, p[3] ?? 1]);
-      if (list.length > 2) sides = Math.min(sides, enough(Math.max(...list.map((p) => p[0])), (to - from) / TAU));
+      // A knob or a ball of some size (soft 1) is seen by its outline, and has more.
+      const wideAt = Math.max(...list.map((p) => p[0]));
+      if (list.length > 2) sides = Math.min(soft === 1 && wideAt > 0.014 ? Math.max(sides, 30) : sides, enough(wideAt, ((to - from) / TAU) * (soft === 1 && wideAt > 0.014 ? 2 : 1)));
       const seg = [];
       for (let s = 0; s < list.length - 1; s += 1) {
         const [dr, dy] = [list[s + 1][0] - list[s][0], list[s + 1][1] - list[s][1]];
@@ -181,6 +235,8 @@ export function forge(base = new THREE.Matrix4()) {
         return [(a[0] + b[0]) / l, (a[1] + b[1]) / l];
       };
       let run = 0;
+      const all = [];
+      quiet = true;
       seg.forEach((n, s) => {
         const [p, q] = [list[s], list[s + 1]];
         const n0 = joined(seg[s - 1], n) ?? n;
@@ -201,7 +257,26 @@ export function forge(base = new THREE.Matrix4()) {
           if (p[0] > 1e-6) f.tri(a, b, c);
           if (q[0] > 1e-6) f.tri(b, d, c);
         }
+        all.push(rows);
       });
+      quiet = false;
+      const most = Math.max(...list.map((p) => p[0]));
+      if (most * scale() < 0.0016) return f;
+      const size = scale();
+      const band = (i) => { const [a, b] = [seg[i - 1], seg[i]]; return a[2] * size > 0.004 && b[2] * size > 0.004 && list[i][2].ink !== list[i + 1][2].ink; };
+      // (Crackle is laid by each band's own girth, so of cream paint every band is kept.)
+      const crazed = (i) => list[i][2].kind === KIND.cream || list[i + 1][2].kind === KIND.cream;
+      const lines = kept(list.map((p) => [p[0], p[1]]), STRAY / size, (i) => i > 0 && i < seg.length && (band(i) || crazed(i)));
+      const round = spread(Math.max((to - from) / TAU > 0.99 ? 4 : 1, Math.ceil(few(most, sides * (TAU / (to - from))) * ((to - from) / TAU))), sides);
+      for (let k = 0; k + 1 < lines.length; k += 1) {
+        const [low, high] = [all[lines[k]], all[lines[k + 1] - 1]];
+        const [p, q] = [list[lines[k]], list[lines[k + 1]]];
+        for (let i = 0; i + 1 < round.length; i += 1) {
+          const [a, b, c, d] = [low[round[i]][0], low[round[i + 1]][0], high[round[i]][1], high[round[i + 1]][1]];
+          if (p[0] > 1e-6) thin(a, b, c);
+          if (q[0] > 1e-6) thin(b, d, c);
+        }
+      }
       return f;
     },
     cyl(r0, r1, y0, y1, k, sides = 16, bevel = 0) {
@@ -221,6 +296,9 @@ export function forge(base = new THREE.Matrix4()) {
       const p = wound(points);
       const rows = [[p, y0, k, 0.42 * open], [p, y1 - bevel, k, 0.9 * open], [inset(p, bevel), y1, edge ?? k, open]];
       let run = 0;
+      const all = [[], []];
+      const K = corners(p, STRAY / scale());
+      quiet = true;
       for (let s = 0; s < (bevel > 0 ? 2 : 1); s += 1) {
         const [[a, ya, , oa], [b, yb, metal, ob]] = [rows[s], rows[s + 1]];
         const slope = s === 0 ? 0 : 0.7;
@@ -239,21 +317,41 @@ export function forge(base = new THREE.Matrix4()) {
             f.vertex([b[i][0], yb, b[i][1]], na, [run, yb], metal, ob), f.vertex([b[j][0], yb, b[j][1]], nb, [run + w, yb], metal, ob),
           ];
           run += w;
+          all[s].push(ids);
           f.tri(ids[0], ids[1], ids[2]);
           f.tri(ids[1], ids[3], ids[2]);
         }
       }
-      if (top) f.sheet(bevel > 0 ? rows[2][0] : p, y1, k, open);
+      quiet = false;
+      // In the light cast its sides go straight up to its face, the bevel left out if it is a fine one.
+      const wide = bevel * scale() > 0.0018;
+      if (Math.abs(y1 - y0) * scale() > 0.0011) K.forEach((i, n) => {
+        const j = (K[(n + 1) % K.length] + p.length - 1) % p.length;
+        for (const [low, high] of bevel <= 0 ? [[0, 0]] : wide ? [[0, 0], [1, 1]] : [[0, 1]]) {
+          const [a, b, c, d] = [all[low][i][0], all[low][j][1], all[high][i][2], all[high][j][3]];
+          thin(a, b, c);
+          thin(b, d, c);
+        }
+      });
+      if (top) f.sheet(bevel > 0 ? rows[2][0] : p, y1, k, open, K);
       return f;
     },
     // A flat face of any outline at height y.
-    sheet(points, y, k, open = 1) {
+    sheet(points, y, k, open = 1, K = null) {
       const p = wound(points);
       const ids = p.map(([x, z]) => f.vertex([x, y, z], [0, 1, 0], [x, z], k, open));
       for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(p.map(([x, z]) => new THREE.Vector2(x, z)), [])) {
         const turn = (p[b][0] - p[a][0]) * (p[c][1] - p[a][1]) - (p[c][0] - p[a][0]) * (p[b][1] - p[a][1]);
-        if (turn < 0) f.tri(ids[a], ids[b], ids[c]);
-        else f.tri(ids[a], ids[c], ids[b]);
+        if (turn < 0) X.push(ids[a], ids[b], ids[c]);
+        else X.push(ids[a], ids[c], ids[b]);
+      }
+      const across = Math.max(...p.map(([x, z]) => Math.hypot(x - p[0][0], z - p[0][1]))) * scale();
+      if (quiet || across < 0.0025) return;
+      K ??= corners(p, STRAY / scale());
+      const few_ = K.map((i) => p[i]);
+      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(few_.map(([x, z]) => new THREE.Vector2(x, z)), [])) {
+        const turn = (few_[b][0] - few_[a][0]) * (few_[c][1] - few_[a][1]) - (few_[c][0] - few_[a][0]) * (few_[b][1] - few_[a][1]);
+        thin(...(turn < 0 ? [a, b, c] : [a, c, b]).map((i) => ids[K[i]]));
       }
     },
     // A block with all its upper edges eased, its foot at y 0.
@@ -261,10 +359,23 @@ export function forge(base = new THREE.Matrix4()) {
     // Outlines of as many corners each, laid one over another: [points, y, metal, open], from the first up to the last.
     loft(loops) {
       const list = loops.map(([p, ...rest]) => [wound(p), ...rest]);
+      const all = [];
+      quiet = true;
       for (let s = 0; s < list.length - 1; s += 1) {
         const [[a, ya, , oa = 1], [b, yb, k, ob = 1]] = [list[s], list[s + 1]];
-        for (let i = 0; i < a.length; i += 1) { const j = (i + 1) % a.length; f.quad([a[i][0], ya, a[i][1]], [a[j][0], ya, a[j][1]], [b[j][0], yb, b[j][1]], [b[i][0], yb, b[i][1]], k, [oa, oa, ob, ob]); }
+        all.push(a.map((_, i) => { const j = (i + 1) % a.length; return f.quad([a[i][0], ya, a[i][1]], [a[j][0], ya, a[j][1]], [b[j][0], yb, b[j][1]], [b[i][0], yb, b[i][1]], k, [oa, oa, ob, ob]); }));
       }
+      quiet = false;
+      const most = STRAY / scale();
+      const K = corners(list.reduce((best, each) => (Math.abs(area(each[0])) > Math.abs(area(best[0])) ? each : best))[0], most);
+      const third = Math.floor(list[0][0].length / 3);
+      const lines = kept(list.map(([p, y]) => [y, ...p[0], ...p[third]]), most);
+      for (let n = 0; n + 1 < lines.length; n += 1) K.forEach((i, q) => {
+        const j = (K[(q + 1) % K.length] + all[0].length - 1) % all[0].length;
+        const [low, high] = [all[lines[n]], all[lines[n + 1] - 1]];
+        thin(low[i][0], low[j][1], high[j][2]);
+        thin(low[i][0], high[j][2], high[i][3]);
+      });
       return f;
     },
     // A bar or a cable along 'points', smooth through them; 'r' its girth, or a rule for it along its length.
@@ -288,16 +399,21 @@ export function forge(base = new THREE.Matrix4()) {
           return f.vertex([c.x + d.x * wide, c.y + d.y * wide, c.z + d.z * wide], [d.x, d.y, d.z], [a * wide, (i / n) * long], k, 0.72 + 0.28 * d.y);
         }) };
       });
-      for (let i = 0; i < n; i += 1) for (let j = 0; j < sides; j += 1) {
-        const [a, b, c, d] = [rows[i].row[j], rows[i].row[j + 1], rows[i + 1].row[j + 1], rows[i + 1].row[j]];
-        f.tri(a, b, c);
-        f.tri(a, c, d);
-      }
+      const web = (lay, lines, round) => { for (let i = 0; i + 1 < lines.length; i += 1) for (let j = 0; j + 1 < round.length; j += 1) {
+        const [a, b, c, d] = [rows[lines[i]].row[round[j]], rows[lines[i]].row[round[j + 1]], rows[lines[i + 1]].row[round[j + 1]], rows[lines[i + 1]].row[round[j]]];
+        lay(a, b, c);
+        lay(a, c, d);
+      } };
+      web((a, b, c) => X.push(a, b, c), spread(n, n), spread(sides, sides));
+      const widest = typeof r === 'function' ? Math.max(r(0), r(0.5), r(1)) : r;
+      const slight = widest * scale() < 0.0009;       // a hair, lost from any way off
+      const round = spread(widest * scale() < 0.0022 ? Math.min(3, sides) : few(widest, sides), sides);
+      if (!slight) web(thin, kept(rows.map(({ c }, i) => [c.x, c.y, c.z, girth(i / n)]), STRAY / scale()), round);
       if (ends) for (const [end, s] of [[rows[0], -1], [rows[n], 1]]) {
         const way = [end.way.x * s, end.way.y * s, end.way.z * s];
         const mid = f.vertex([end.c.x, end.c.y, end.c.z], way, [0, 0], k, 0.8);
         const rim = end.row.map((id) => { const o = id * 3; const q = new THREE.Vector3(P[o], P[o + 1], P[o + 2]).applyMatrix4(m.clone().invert()); return f.vertex([q.x, q.y, q.z], way, [q.x, q.z], k, 0.8); });
-        for (let j = 0; j < sides; j += 1) f.tri(mid, s > 0 ? rim[j] : rim[j + 1], s > 0 ? rim[j + 1] : rim[j]);
+        for (const [lay, at] of [[(a, b, c) => X.push(a, b, c), spread(sides, sides)], ...(slight ? [] : [[thin, round]])]) for (let j = 0; j + 1 < at.length; j += 1) lay(mid, rim[s > 0 ? at[j] : at[j + 1]], rim[s > 0 ? at[j + 1] : at[j]]);
       }
       return f;
     },
@@ -347,25 +463,38 @@ export function forge(base = new THREE.Matrix4()) {
       const sides = how.sides ?? 36;
       const mid = f.vertex([0, y, 0], [0, 1, 0], [cu, cv], k, how.open ?? 1);
       const rim = Array.from({ length: sides + 1 }, (_, i) => { const a = (i / sides) * TAU; const [x, z] = [Math.sin(a), Math.cos(a)]; return f.vertex([x * r, y, z * r], [0, 1, 0], [cu + x * ru, cv - z * rv], k, 0.7 * (how.open ?? 1)); });
-      for (let i = 0; i < sides; i += 1) f.tri(mid, rim[i], rim[i + 1]);
+      for (let i = 0; i < sides; i += 1) X.push(mid, rim[i], rim[i + 1]);
+      const round = spread(few(r, sides), sides);
+      for (let i = 0; i + 1 < round.length; i += 1) thin(mid, rim[round[i]], rim[round[i + 1]]);
       return f;
     },
-    geometry() {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
-      g.setAttribute('ink', new THREE.Float32BufferAttribute(I, 4));
-      g.setAttribute('trait', new THREE.Float32BufferAttribute(T, 4));
-      g.setIndex(X);
-      return g;
+    // What has been made in the part 'name', with its light cast kept by it (userData.far) where that saves anything.
+    geometry(name = '') {
+      const [x, l] = heaps.get(name);
+      f.points ??= [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['ink', I, 4], ['trait', T, 4]].map(([key, list, size]) => [key, new THREE.Float32BufferAttribute(list, size)]);
+      const cast = (index) => {
+        const g = new THREE.BufferGeometry();
+        for (const [key, attribute] of f.points) g.setAttribute(key, attribute);
+        g.setIndex(index);
+        // Its bounds by the points it uses: the other parts' are in the same list.
+        const box = new THREE.Box3();
+        for (const i of index) box.expandByPoint(v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]));
+        const round = box.getBoundingSphere(new THREE.Sphere());
+        let far = 0;
+        for (const i of index) far = Math.max(far, round.center.distanceToSquared(v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])));
+        round.radius = Math.sqrt(far);
+        g.boundingBox = box;
+        g.boundingSphere = round;
+        return g;
+      };
+      const whole = cast(x);
+      if (l.length && l.length < x.length * 0.8) { const far = cast(l); far.boundingBox = whole.boundingBox; far.boundingSphere = whole.boundingSphere; whole.userData.far = far; }
+      return whole;
     },
-    // What has been made, as one mesh under 'parent'.
+    // What has been made, as one mesh to a part under 'parent'; the first of them is given back.
     into(parent, material) {
-      if (!X.length) return null;
-      const mesh = new THREE.Mesh(f.geometry(), material);
-      parent.add(mesh);
-      return mesh;
+      const meshes = [...heaps].filter(([, [x]]) => x.length).map(([name]) => { const mesh = new THREE.Mesh(f.geometry(name), material); mesh.name = name; parent.add(mesh); return mesh; });
+      return meshes[0] ?? null;
     },
   };
   return f;
