@@ -74,11 +74,13 @@ const glow = (color, by = 1) => ({ color, rough: 0.5, glow: by });
 
 const PX = LOW ? 256 : 512;
 const LEAF = new THREE.ShapeGeometry(new THREE.Shape([[0, 0.12], [0.5, 0.34], [0.62, 0.58], [0.36, 0.86], [0, 1], [-0.36, 0.86], [-0.62, 0.58], [-0.5, 0.34]].map((q) => new THREE.Vector2(...q))));
+// Whether this pen really draws; the tests' stand-ins give back no pixels.
+const draws = (pen) => !!pen?.getImageData?.(0, 0, 1, 1)?.data?.length;
 // One of the cupboard's own makes, painted and dyed.
 function dyed(name, dye) {
   const pens = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = c.height = PX; return c.getContext('2d', { willReadFrequently: true }); });
   paintUpper(name, pens[0], pens[1], PX, PX);
-  if (!pens[0]?.getImageData?.(0, 0, 1, 1)) return pens[0]?.canvas;       // where nothing is really drawn, as in the tests
+  if (!draws(pens[0])) return pens[0]?.canvas;
   const [seen, how] = pens.map((pen) => pen.getImageData(0, 0, PX, PX)), c = new THREE.Color(dye), ink = [c.r, c.g, c.b].map((v) => Math.min(1, v * 1.25) ** (1 / 2.2));
   for (let i = 0; i < seen.data.length; i += 4) { const k = how.data[i + 1] / 255, h = 0.72 + 0.56 * (how.data[i] / 255); for (let j = 0; j < 3; j += 1) seen.data[i + j] = Math.min(255, seen.data[i + j] * mix(1, ink[j], k) * h); }
   pens[0].putImageData(seen, 0, 0);
@@ -386,7 +388,7 @@ function trodden(pen, [x, y, w, h], kinds) {
   kinds.forEach((kind, k) => {
     const c = document.createElement('canvas'), own = c.getContext('2d'), odd = k % 2 ? 1 : -1, last = kind === 'plimsoll';
     c.width = c.height = 260;
-    if (!own?.getImageData?.(0, 0, 1, 1)) return;      // where nothing is really drawn, as in the tests
+    if (!draws(own)) return;
     own.translate(130, 130); own.scale(long * 2, long * 2 * odd); own.fillStyle = own.strokeStyle = '#FFFFFF';
     TREADS[kind](own);
     // Whoever is last has stopped, feet together, and stands looking at the shoes.
