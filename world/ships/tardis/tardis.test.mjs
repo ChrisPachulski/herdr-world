@@ -1253,6 +1253,80 @@ test('no line of sight from a room behind a sonic door reaches a zone left undra
   assert.deepEqual(none.slice(0, 8), [], `${none.length} lines of sight reach a zone left undrawn`);
 });
 
+// Behind the wardrobe's and the zero room's own doors nothing is drawn while they are shut: so the leaves, shut,
+// must stop every look in, from wherever in the corridors the feet can stand without the doors giving to them.
+test('nothing behind the wardrobe\'s and the zero room\'s shut doors is drawn, and the leaves hide all of it', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const scene = new THREE.Scene();
+  const inner = spec.interior.build(scene);
+  const areas = { wardrobe: wardrobePart, zero: zeroPart };
+  const look = new THREE.Raycaster();
+  look.camera = new THREE.PerspectiveCamera();        // halos, which are flat pictures, ask for one
+  let t = 0;
+  for (const [id, { idle }] of Object.entries(areas)) {
+    const parts = inner[id];
+    const doorway = PLAN.doorways.find((one) => one.id === id);
+    const [cx, , cz] = doorway.at;
+    // Out from the doorway into the corridor, and across it.
+    const out = [Math.sin(doorway.facing), Math.cos(doorway.facing)];
+    const at = (d, side) => ({ x: cx + out[0] * d + out[1] * side, y: LEVEL, z: cz + out[1] * d - out[0] * side });
+    const group = scene.getObjectByName(`zone:${id}`);
+    const shown = () => group.children.filter((thing) => thing.visible && !thing.isLight);
+    const stay = (feet, seconds) => { for (let k = 0; k < seconds * 30; k += 1) idle((t += 1 / 30), parts, { feet }, inner); };
+    const all = shown().length;
+    const lamps = group.children.filter((thing) => thing.isLight).length;
+    stay(at(8, 0), 0.1);
+    const leaves = parts.leaves.map((leaf) => leaf.hinge ?? leaf);
+    // What is drawn every tick: the leaves, the floor before them and the dark board behind; and one thing more, never the same.
+    const seen = new Map();
+    let most = 0;
+    for (let k = 0; k < 2 * all; k += 1) { stay(at(8, 0), 1 / 30); most = Math.max(most, shown().length); for (const thing of shown()) seen.set(thing, (seen.get(thing) ?? 0) + 1); }
+    const left = [...seen].filter(([, times]) => times === 2 * all).map(([thing]) => thing);
+    assert.ok(leaves.every((leaf) => left.includes(leaf)) && left.length <= leaves.length + 3, `${id}: from down the corridor its doors are drawn and not the room, ${left.length} things`);
+    assert.ok(most === left.length + 1 && seen.size === all + 1, `${id}: behind them all ${all} are drawn in turn, one a tick (${seen.size} seen, ${most} at once)`);
+    assert.equal(group.children.filter((thing) => thing.isLight).length, lamps, `${id}: its lamps burn on`);
+    // What comes to the room later is put away too, and is there with the rest when the doors give.
+    const late = new THREE.Mesh();
+    group.add(late);
+    stay(at(8, 0), 0.2);
+    assert.ok(!late.visible || shown().length === left.length + 1, `${id}: a thing that comes late is put away`);
+    stay(at(1.5, 0), 0.04);
+    assert.ok(parts.open > 0 && shown().length === all + 1, `${id}: all of it is drawn from the moment the doors begin to give`);
+    stay(at(1.5, 0), 3);
+    stay(at(-2.5, 0), 5);
+    assert.equal(shown().length, all + 1, `${id}: and all the while the owner is in there`);
+    stay(at(8, 0), 5);
+    assert.ok(parts.open === 0 && shown().length === left.length + 1, `${id}: and put away again once they are shut`);
+    group.remove(late);
+    // Looks from all over the corridor through every part of the opening.
+    scene.updateMatrixWorld(true);
+    const w = doorway.span[0] / 2;
+    const corridor = scene.getObjectByName(`zone:${doorway.between.find((one) => one !== id)}`);
+    const put = group.children.filter((thing) => !left.includes(thing) && !thing.isLight);
+    const missed = [];
+    let looks = 0;
+    for (let d = 3.5; d <= 14; d += 0.7) for (let side = -2; side <= 2; side += 0.25) {
+      const feet = at(d, side);
+      if (!standAt(PLAN, feet.x, feet.z, LEVEL, false)) continue;
+      const eye = new THREE.Vector3(feet.x, LEVEL + PLAN.eye, feet.z);
+      for (let u = -w + 0.03; u < w; u += 0.09) for (let y = 0.04; y < 3.2; y += 0.12) {
+        if (y > 3.2 - w && Math.hypot(u, y - 3.2 + w) > w - 0.03) continue;                 // the arch's round
+        const to = at(0, u);
+        const way = new THREE.Vector3(to.x, LEVEL + y, to.z).sub(eye);
+        look.set(eye, way.clone().normalize());
+        look.far = way.length() + 1.2;
+        looks += 1;
+        // What slips by them may skim the sill, which is the corridor's; it must not come to anything put away.
+        if (look.intersectObjects(left, true).length || look.intersectObject(corridor, true).length) continue;
+        look.far = 40;
+        if (look.intersectObjects(put, true).length) missed.push([d, side, u, y].map((v) => v.toFixed(2)).join());
+      }
+    }
+    assert.ok(looks > 5000, `${id}: ${looks} looks`);
+    assert.deepEqual(missed.slice(0, 6), [], `${id}: ${missed.length} of ${looks} looks pass the shut leaves to what is put away`);
+  }
+});
+
 test('the shaft and the rooms that stand in its space are never drawn together', async () => {
   const spec = (await import('../tardis.js')).default;
   const { controls: doors, idle } = await import('./areas/corridors.js');
