@@ -15,6 +15,7 @@ import { CLIFF, LEANS, STONE, makeRock, rough, run as runWater, skin } from './g
 import { pour, voice, wetFrom } from './greenhouse-water.js';
 import { FRONDS, frondPicture, plantings } from './greenhouse-fronds.js';
 import { SHARP, SOFT } from './greenhouse-far.js';
+import { BANDED, bandedAt, clock, round } from './orbits.js';
 
 const TAU = Math.PI * 2;
 const LOW = -5;                                       // the hall's floor
@@ -655,6 +656,8 @@ function daylight(ctx, picture) {
   // Old glass, each pane a little out of true and green at its foot, the far day soft through it. Its uv counts panes.
   const glass = drawn(`
 uniform sampler2D farDay;
+uniform vec3 worldWay;
+uniform float worldTurn;
 void main() {
   vec3 way = normalize(vAt - vEye);
   vec2 cell = floor(vPane);
@@ -670,17 +673,35 @@ void main() {
   vec4 day = textureLod(farDay, vec2(az / 6.2831853 + 0.5, 0.5 + 0.5 * sign(d.y) * (sqrt(0.1225 + 2.6 * abs(d.y)) - 0.35) / 1.3), 0.0);
   vec3 seen = day.rgb;
   // A pale world, ringed and banded, hanging in the day over the great window.
-  vec3 moon = normalize(vec3(-0.16, 0.62, -0.77));
-  vec3 side = normalize(cross(moon, vec3(0.25, 1.0, 0.1)));
-  vec3 over = cross(side, moon);
+  // It goes round (orbits.js), its axis always the same way, so its ring opens, closes to a line and opens again.
+  const vec3 axis = vec3(0.4594, 0.7351, 0.4985);
+  vec3 side = normalize(cross(worldWay, axis));
+  vec3 over = cross(side, worldWay);
+  float lean = dot(axis, worldWay);
   vec2 m = vec2(dot(d, side), dot(d, over)) / 0.12;
-  float front = step(0.0, dot(d, moon));
+  float front = step(0.0, dot(d, worldWay));
   float disc = smoothstep(1.02, 0.96, length(m)) * front;
-  float ring = length(m * vec2(1.0, 3.4));
-  float hoop = smoothstep(1.35, 1.42, ring) * smoothstep(2.25, 2.12, ring) * front * (1.0 - disc * step(0.0, m.y)) * (0.45 + 0.55 * smoothstep(-0.2, 0.3, sin(ring * 23.0)));
-  vec3 world = mix(vec3(0.10, 0.12, 0.24), vec3(0.92, 0.52, 0.29), smoothstep(-0.7, 0.8, -m.x * 0.7 + m.y * 0.5)) * (0.86 + 0.14 * sin(m.y * 13.0 + sin(m.x * 3.0)));
-  seen = mix(seen, world, disc * 0.94);
-  seen = mix(seen, vec3(0.62, 0.40, 0.28), hoop * 0.8);
+  if (front > 0.0 && dot(m, m) < 6.0) {
+    // The globe: lit where the sun stands, the ring's shadow across it; its night side blue with the day between.
+    vec3 n = side * m.x + over * m.y - worldWay * sqrt(max(1.0 - dot(m, m), 0.0));
+    float lat = dot(n, axis);
+    float lon = atan(dot(n, side), dot(n, cross(axis, side))) + worldTurn;
+    float band = 0.5 + 0.5 * sin(lat * 15.0 + 0.45 * sin(lon * 3.0 + lat * 6.0) + 0.25 * sin(lon * 7.0 - lat * 11.0));
+    float off = -lat / dot(sunWay, axis);
+    float under = length(n + sunWay * off);
+    float day_ = smoothstep(-0.08, 0.45, dot(n, sunWay)) * (1.0 - 0.6 * step(0.0, off) * smoothstep(1.32, 1.42, under) * smoothstep(2.28, 2.16, under));
+    vec3 world = mix(seen * vec3(0.20, 0.27, 0.40) + vec3(0.01, 0.03, 0.07), mix(vec3(0.38, 0.11, 0.035), vec3(0.80, 0.42, 0.18), band) + seen * 0.03, day_);
+    seen = mix(seen, world, disc * 0.94);
+    // The ring: before the globe on the near side, behind it on the far one, and dark where the globe's shadow falls.
+    float s = m.y / (abs(lean) < 0.03 ? (lean < 0.0 ? -0.03 : 0.03) : lean);
+    float r = length(vec2(m.x, s));
+    vec3 at = side * m.x + (over * lean - worldWay * sqrt(1.0 - lean * lean)) * s;
+    float down = dot(at, sunWay);
+    float lost = step(down, 0.0) * smoothstep(1.04, 0.94, length(at - sunWay * down));
+    float hoop = smoothstep(1.32, 1.42, r) * smoothstep(2.28, 2.16, r) * (1.0 - 0.75 * smoothstep(0.05, 0.0, abs(r - 1.86))) * (0.6 + 0.4 * smoothstep(-0.4, 0.5, sin(r * 23.0)));
+    hoop *= (1.0 - disc * step(s, 0.0)) * smoothstep(0.0, 0.05, abs(lean));
+    seen = mix(seen, mix(vec3(0.40, 0.20, 0.10), vec3(0.08, 0.11, 0.17), lost * 0.85) * (lean < 0.0 ? 1.0 : 0.8), hoop * 0.92);
+  }
   // Boughs reach over the roof, far out of focus, the low sun in their edges.
   float high = day.a;
   float bough = smoothstep(0.52, 0.70, high) * smoothstep(0.34, 0.66, d.y);
@@ -698,7 +719,7 @@ void main() {
   gl_FragColor = vec4(seen, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-}`, { farDay: { value: far.texture } });
+}`, { farDay: { value: far.texture }, worldWay: { value: V(...BANDED.at) }, worldTurn: { value: 0 } });
   // Still water with things falling in it: rings spread from `falls`, the sky and the leaves lie in it broken.
   const water = (falls, power, deep) => drawn(`
 uniform vec2 falls;
@@ -2087,7 +2108,11 @@ export function build(ctx) {
   const spot = V(0, 0, 0);
   const own = light.lamps.map((lamp) => lamp.clone());
   return {
-    idle(t, { feet } = {}) {
+    idle(t, drive = {}) {
+      const { feet } = drive;
+      const now = clock(t, drive);
+      bandedAt(now, day.glass.uniforms.worldWay.value);
+      day.glass.uniforms.worldTurn.value = round(now, BANDED.spin);
       day.shared.breeze.value = t;
       const breath = 0.74 + 0.26 * Math.sin(t * 0.9) + 0.05 * Math.sin(t * 2.3);
       day.shared.pulse.value = breath;
