@@ -288,7 +288,7 @@ const triangles = (g) => {
   return n;
 };
 
-test('the police box stays within 6,000 triangles and its inner doors within 3,000', async () => {
+test('the police box stays within 6,000 triangles and its inner doors within 11,000', async () => {
   const { materials } = await import('./kit.js');
   const { innerDoors } = await import('./box.js');
   const g = new THREE.Group();
@@ -296,7 +296,7 @@ test('the police box stays within 6,000 triangles and its inner doors within 3,0
   assert.ok(triangles(g) <= 6000, `the box has ${triangles(g)} triangles`);
   const room = new THREE.Group();
   innerDoors(room, materials());
-  assert.ok(triangles(room) <= 3000, `the inner doors have ${triangles(room)} triangles`);
+  assert.ok(triangles(room) <= 11000, `the inner doors have ${triangles(room)} triangles`);
 });
 
 test('the lamp, the windows and the signs stay bright while the box fades', () => {

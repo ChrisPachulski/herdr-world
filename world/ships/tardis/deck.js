@@ -1,45 +1,48 @@
-// The console room's floors and what stands on them: the round platform of steel mesh on its
-// wheel of radial beams, lit white from the light boxes under it; the pit round it and the steps
-// down to it at the back; the walkway from the doors and the landing at its head; the open iron
-// stair round the wall from the landing over the ladder up to the gallery over the doors' end;
-// the iron ladder on the wall from the pit to the stair's landing; the rusty pipe rails with their yellow foam rolls; the
-// cables and clutter under the walkway; and the jump seat. Every measurement is read from
-// plan.js. The design this follows is written out in the ship's design file.
-import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
-import { TAU, heap, merge, cable, coil } from './kit.js';
-import { leather, rust, plain } from './worn.js';
-import { PIT, LANDING, FOOT, HEAD, WIDE, LAND, DECK, WALL, STAIR, STEPS, WELL, BENCH, SEAT, PERCH, GALLERY, CLIMB, climbY, LADDER, ladderAt, rampY, BULKHEAD, PIPES, HOLE as OPENING } from './plan.js';
+// The console room's floors and what stands on them, cast in the corridors' metal and lit for this
+// room (ironwork.js): the round platform, worn tread plate about the console and round it bays of
+// grating over the pipes and lamps of its underside; the pit round it, paved in plates between the
+// struts and the wall, with a channel under bars where the ship's pipes run and open bays across the
+// walk; the steps down to it at the back; the walkway from the doors and the landing at its head; the
+// open iron stair round the wall from the landing over the ladder up to the gallery over the doors' end;
+// the ladder; the rails with their padded rolls; the coral's roots where they come through the deck; the
+// jump seat; and what someone who lives here has left lying. Every measurement is read from plan.js.
+// The design this follows is written out in the ship's design file.
+import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
+import { TAU, FACE, heap, gallifreyan } from './kit.js';
+import { leather, plain } from './worn.js';
+import { M, look, shade, hash, yard, air, dark, lamp, FLAT, flat, sector, facing, between, cutAll, inside, plate, framed, girder, bulkhead, ball, prints, printed } from './ironwork.js';
+import { PIT, LANDING, FOOT, HEAD, WIDE, LAND, DECK, WALL, STAIR, STEPS, WELL, BENCH, SEAT, PERCH, GALLERY, CLIMB, climbY, LADDER, ladderAt, rampY, BULKHEAD, PIPES, STRUTS, HOLE as OPENING } from './plan.js';
 
-const FACE = BULKHEAD.face;                         // the flat wall round the doors, which the landing meets
+const FACE_Z = BULKHEAD.face;                       // the flat wall round the doors, which the landing meets
 const WALL_FOOT = WALL - 0.02;                      // where brackets meet the wall
-const TILE = [0.4, 0.35];                           // one tile of the mesh: eight holes across, eight rows of them
-const SPOKES = 12;                                  // the platform's radial beams
-const RING = DECK - 1.5;                            // the platform's inner ring beam
-const BOXES = [1.15, DECK - 0.12];                  // the light boxes run from here out to the edge
-const PIT_STRIPS = 24;                              // the long white light strips under the pit's grating, all round (16, 23)
-const LOW = -0.5;                                   // the light boxes' tops, under the mesh
-// How hard each outer bay's box burns, spoke by spoke: some blaze, some glow, some are dark, never
-// an even sheet (16, 22, 23, 24).
-const BURNS = [1, 0.25, 0.8, 1, 0.1, 0.55, 1, 0.3, 0.9, 0.15, 1, 0.6];
-const heat = (i) => (BURNS[i] >= 0.75 ? 'hot' : BURNS[i] >= 0.4 ? 'warm' : 'dark');
+const PANELS = 24;                                  // the pit is paved in as many sides as the wall has panels
+const STEP = TAU / PANELS;
+const BAY = TAU / 12;                               // the platform's bays, between its twelve spokes
+const RING = 2.04;                                  // where the platform's tread plate ends and its gratings begin
+const LOW = -0.5;                                   // the bottom of the platform, under its machinery
 const TROUGH = PIT - 0.45;                          // the floor of the hole under the walkway
-const HOLE = { ...OPENING, z1: FACE };              // the hole in the pit under the walkway (plan.js)
-const RAIL = { r: DECK - 0.08, top: 1.0, mid: 0.55, pipe: 0.025, post: 0.018 };  // the pipe's and the uprights' radii: 5 cm pipe on slim uprights (39, 44)
-// The platform's rails, in three sections (frames 14, 16, 21): bearings from, to.
+const HOLE = { ...OPENING, z1: FACE_Z };            // the hole in the pit under the walkway (plan.js)
+const RAIL = { r: DECK - 0.08, top: 1.0, mid: 0.55, pipe: 0.028 };
+// The platform's rails, in two sections (frames 14, 16, 21): bearings from, to.
 const SECTIONS = [[Math.asin((WIDE + 0.27) / RAIL.r), 1.4], [1.9, Math.PI - Math.asin((STEPS.half - 0.02) / RAIL.r)]];  // the first starts beside the walkway's rail, the second ends at the back steps'
-// Runs of yellow foam on the top pipe: section, the bearing the run starts at, how many rolls.
-const FOAM = [[0, SECTIONS[0][0] + 0.03, 4], [0, 0.96, 5], [1, 1.98, 5], [1, 2.45, 4]];
+// Runs of padded rolls on the top pipe: section, the bearing the run starts at, how many.
+const FOAM = [[0, SECTIONS[0][0] + 0.07, 3], [0, 0.96, 5], [1, 1.98, 5], [1, 2.45, 3]];
 const TREADS = 9;                                   // the open stair's treads, 0.1 m apart: no more than half that off the slope the feet walk
 // The hole in the landing the ladder comes up through: either side of the ladder, and how far in.
 export const HATCH = { half: LADDER.half, r0: LADDER.hatch, r1: PERCH.r1 };  // as far in from the ladder as the eye needs to come up through it
 const HELM = [SEAT.eye[0], SEAT.eye[2]];             // where the pilot stands at the console, on the floor
 const WELL_TOP = Math.max(WELL.foot, DECK + 0.02);  // where the well's cut in the pit starts: under the platform there is no pit
-
-const hash = (n) => {
-  const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
-  return s - Math.floor(s);
-};
+// The pit's rings from the platform's edge to the wall: the apron the struts stand in, the walk, the
+// channel under its bars, and the kerb the pipes lie on.
+const APRON = [DECK - 0.02, 4.7];
+const WALK = [4.7, 6.24];
+const CHANNEL = { r0: 6.24, r1: 6.9, deep: 0.27, a0: 1.5 * STEP, a1: TAU - 1.5 * STEP };
+const KERB = [6.9, WALL + 0.13];
+const OPEN = [3, 6, 9, 13, 19, 22];                 // the panels whose stretch of the walk is an open bay
+const HEADED = [14, 15, 16, 17, 18];                // and those one comes up toward from the room below: plate alone, no grating to meet the eye at the well's head
 const at = (a, r, y) => [r * Math.sin(a), y, r * Math.cos(a)];
+const P = (a, r, y) => [r * Math.sin(a), -r * Math.cos(a), y];  // the same in the floors' own frame (ironwork.js FLAT)
+const arcOf = (r, a0, a1, y, step = 0.13) => { const n = Math.max(2, Math.ceil((a1 - a0) / step)); return Array.from({ length: n + 1 }, (_, i) => P(a0 + ((a1 - a0) * i) / n, r, y)); };
 // A point [x, y, z] under the platform as [x, z], moved out sideways to the well's wall if it falls
 // in the well's mouth.
 const offWell = ([x, , z]) => {
@@ -49,154 +52,10 @@ const offWell = ([x, , z]) => {
   const out = Math.sign(side) * WELL.wall;
   return [along * Math.sin(STAIR) + out * Math.cos(STAIR), along * Math.cos(STAIR) - out * Math.sin(STAIR)];
 };
-const across = (a) => [Math.cos(a), 0, -Math.sin(a)];  // along the round, toward lower bearings
-const plus = (p, d, k = 1) => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
 
 ///////////////
 // Drawing
 ///////////////
-
-// Steel mesh: a plate punched with round holes in rows, the holes cut clean through (alpha), the
-// plate's lands worn paler at their edges. Eight holes across, eight rows down, more than half of
-// it open, so the light boxes under it show bright through it (16, 23).
-function drawMesh(pen, w, h, open = 0.4) {
-  pen.fillStyle = '#8C8A86';                         // grey steel; each floor's material tones it
-  pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 300; i += 1) {
-    pen.fillStyle = hash(i) > 0.5 ? 'rgba(60,56,50,0.25)' : 'rgba(210,214,212,0.18)';
-    pen.fillRect(hash(i * 3.1) * w, hash(i * 5.7) * h, 2 + 5 * hash(i * 7.3), 2 + 5 * hash(i * 9.1));
-  }
-  const dx = w / 8;
-  const dy = h / 8;
-  pen.globalCompositeOperation = 'destination-out';
-  for (let row = 0; row <= 8; row += 1) {
-    for (let col = -1; col <= 8; col += 1) {
-      const x = (col + (row % 2) * 0.5 + 0.25) * dx;
-      const y = (row + 0.5) * dy;
-      pen.beginPath();
-      pen.arc(x, y, dx * open, 0, TAU);
-      pen.fill();
-    }
-  }
-  pen.globalCompositeOperation = 'source-over';
-}
-
-// The dark under the pit's grating: near black, a little warmer toward the wall where the wall
-// lamps reach, and a pale spill round the platform's foot where the light boxes leak out.
-function drawBelow(size) {
-  return (pen, w, h) => {
-    pen.fillStyle = '#060504';
-    pen.fillRect(0, 0, w, h);
-    const s = w / size;
-    const pool = (x, z, r, color) => {
-      const cx = (x / size + 0.5) * w;
-      const cy = (z / size + 0.5) * h;
-      const light = pen.createRadialGradient(cx, cy, 0, cx, cy, r * s);
-      light.addColorStop(0, color);
-      light.addColorStop(1, 'rgba(0,0,0,0)');
-      pen.fillStyle = light;
-      pen.fillRect(0, 0, w, h);
-    };
-    pen.globalCompositeOperation = 'lighter';
-    const spill = pen.createRadialGradient(w / 2, h / 2, (DECK - 0.1) * s, w / 2, h / 2, (DECK + 1.6) * s);
-    spill.addColorStop(0, 'rgba(190,198,208,0.55)');
-    spill.addColorStop(1, 'rgba(0,0,0,0)');
-    pen.fillStyle = spill;
-    pen.fillRect(0, 0, w, h);
-    // The long strips themselves are boxes under the grating (pit()); here the ring of light along the wall's foot.
-    pen.strokeStyle = 'rgba(200,214,226,0.4)';
-    pen.lineWidth = 0.22 * s;
-    pen.beginPath();
-    pen.arc(w / 2, h / 2, 8.7 * s, 0, TAU);
-    pen.stroke();
-    for (let i = 0; i < 18; i += 1) {
-      const a = (i / 18) * TAU + 0.1;
-      const p = at(a, 9.6 - 1.2 * hash(i), 0);
-      pool(p[0], p[2], 1.1 + 0.8 * hash(i * 2.3), `rgba(150,90,40,${0.12 + 0.12 * hash(i * 4.1)})`);
-    }
-    pen.globalCompositeOperation = 'source-over';
-  };
-}
-
-// The jump seat's worn cream-tan vinyl: stained, scuffed, crazed with cracks, a seam round it.
-function drawVinyl(pen, w, h) {
-  pen.fillStyle = '#DCCA9A';
-  pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 26; i += 1) {
-    const r = 8 + 40 * hash(i * 2.7);
-    const x = hash(i * 1.3) * w;
-    const y = hash(i * 3.9) * h;
-    const stain = pen.createRadialGradient(x, y, 0, x, y, r);
-    stain.addColorStop(0, hash(i) > 0.6 ? 'rgba(200,176,130,0.16)' : 'rgba(250,242,220,0.25)');
-    stain.addColorStop(1, 'rgba(0,0,0,0)');
-    pen.fillStyle = stain;
-    pen.fillRect(x - r, y - r, 2 * r, 2 * r);
-  }
-  pen.strokeStyle = 'rgba(150,124,84,0.3)';
-  pen.lineWidth = 1;
-  for (let i = 0; i < 12; i += 1) {
-    let x = hash(i * 5.3) * w;
-    let y = hash(i * 9.1) * h;
-    pen.beginPath();
-    pen.moveTo(x, y);
-    for (let k = 0; k < 5; k += 1) {
-      x += (hash(i * 17 + k) - 0.5) * 22;
-      y += (hash(i * 23 + k) - 0.5) * 22;
-      pen.lineTo(x, y);
-    }
-    pen.stroke();
-  }
-  pen.strokeStyle = 'rgba(90,66,32,0.5)';
-  pen.lineWidth = 2;
-  pen.setLineDash([5, 4]);
-  pen.strokeRect(w * 0.05, h * 0.05, w * 0.9, h * 0.9);
-  pen.setLineDash([]);
-}
-
-// The glare of a lit bay as it shows through the mesh from above (16, 23): the holes blazing white,
-// the lands a dim steel. Added over the mesh, so it stays bright where the holes are finer than a
-// pixel and the mesh's own alpha would average the light down to grey.
-function drawGlare(pen, w, h) {
-  pen.fillStyle = '#7A8684';
-  pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#FFFFFF';
-  const dx = w / 8;
-  const dy = h / 8;
-  for (let row = 0; row <= 8; row += 1) {
-    for (let col = -1; col <= 8; col += 1) {
-      pen.beginPath();
-      pen.arc((col + (row % 2) * 0.5 + 0.25) * dx, (row + 0.5) * dy, dx * 0.45, 0, TAU);
-      pen.fill();
-    }
-  }
-}
-
-// One cell of a light box: a lamp behind smoked amber glass, a pale gold heart that falls off
-// through amber to a deep brown at the box's lip, with the lamp's two tubes just showing.
-function drawLamp(pen, w, h) {
-  pen.fillStyle = '#2A1206';
-  pen.fillRect(0, 0, w, h);
-  pen.save();
-  pen.translate(w / 2, h * 0.46);
-  pen.scale(1, h / w);
-  const heart = pen.createRadialGradient(0, 0, 0, 0, 0, w * 0.62);
-  heart.addColorStop(0, '#FFE9BE');
-  heart.addColorStop(0.22, '#FFC878');
-  heart.addColorStop(0.5, '#D9822E');
-  heart.addColorStop(0.8, '#7A3A10');
-  heart.addColorStop(1, 'rgba(42,18,6,0)');
-  pen.fillStyle = heart;
-  pen.fillRect(-w / 2, -w / 2, w, w);
-  pen.restore();
-  for (const y of [0.34, 0.58]) {
-    const tube = pen.createLinearGradient(0, h * (y - 0.07), 0, h * (y + 0.07));
-    tube.addColorStop(0, 'rgba(255,240,208,0)');
-    tube.addColorStop(0.5, 'rgba(255,240,208,0.85)');
-    tube.addColorStop(1, 'rgba(255,240,208,0)');
-    pen.fillStyle = tube;
-    pen.fillRect(w * 0.16, h * (y - 0.07), w * 0.68, h * 0.14);
-  }
-}
 
 // The green the pump fills under the console: a soft ring over the middle light boxes.
 function drawPool(pen, w, h) {
@@ -210,601 +69,1010 @@ function drawPool(pen, w, h) {
   pen.fillRect(0, 0, w, h);
 }
 
-///////////////
-// Shapes
-///////////////
-
-const UP = new THREE.Vector3(0, 1, 0);
-const aim = new THREE.Object3D();
-
-// A flat four-sided piece through a, b, c, d, facing up.
-function quad(a, b, c, d) {
-  const n = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(new THREE.Vector3(c[0] - a[0], c[1] - a[1], c[2] - a[2]));
-  const [p, q, r, s] = n.y < 0 ? [a, d, c, b] : [a, b, c, d];
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute([...p, ...q, ...r, ...p, ...r, ...s], 3));
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-// A band round the room between r0 and r1 from bearing a0 to a1, in `steps` pieces, its floor
-// at y(a).
-function band(r0, r1, a0, a1, y, steps) {
-  const pieces = [];
-  for (let i = 0; i < steps; i += 1) {
-    const u = a0 + ((a1 - a0) * i) / steps;
-    const v = a0 + ((a1 - a0) * (i + 1)) / steps;
-    pieces.push(quad(at(u, r0, y(u)), at(u, r1, y(u)), at(v, r1, y(v)), at(v, r0, y(v))));
+// The small plates' lettering: cut and filled in a worn enamel, some in the ship's own hand.
+const enamel = (ground, ink, lines, seed = 0) => (pen, w, h) => {
+  pen.fillStyle = ground;
+  pen.fillRect(0, 0, w, h);
+  pen.strokeStyle = ink;
+  pen.lineWidth = Math.max(2, h * 0.025);
+  pen.strokeRect(h * 0.06, h * 0.06, w - h * 0.12, h - h * 0.12);
+  pen.fillStyle = ink;
+  pen.textAlign = 'center';
+  pen.textBaseline = 'middle';
+  lines.forEach((line, i) => {
+    let size = (h * 0.62) / lines.length;
+    pen.font = `600 ${size}px ${FACE}`;
+    const wide = pen.measureText(line).width;
+    if (wide > w * 0.82) { size *= (w * 0.82) / wide; pen.font = `600 ${size}px ${FACE}`; }
+    pen.fillText(line, w / 2, h * (0.5 + (i - (lines.length - 1) / 2) * (0.74 / lines.length)));
+  });
+  for (let i = 0; i < 46; i += 1) {                   // chipped and rubbed
+    pen.fillStyle = hash(i + seed) > 0.45 ? 'rgba(40,26,14,0.45)' : 'rgba(255,244,214,0.16)';
+    const s = 1 + 5 * hash(i * 3.3 + seed) ** 3;
+    pen.fillRect(hash(i * 1.7 + seed) * w, hash(i * 2.9 + seed) * h, s * 2.2, s);
   }
-  return pieces;
-}
-
-// Texture coordinates laid flat in metres, one mesh tile to TILE, so the mesh is the same size
-// on every floor.
-function planar(geometry) {
-  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
-  const p = flat.attributes.position;
-  const uv = new Float32Array(p.count * 2);
-  for (let i = 0; i < p.count; i += 1) {
-    uv[i * 2] = p.getX(i) / TILE[0];
-    uv[i * 2 + 1] = p.getZ(i) / TILE[1];
+};
+const scripted = (seed) => (pen, w, h) => {
+  pen.fillStyle = '#5A4222';
+  pen.fillRect(0, 0, w, h);
+  gallifreyan(pen, w / 2, h / 2, h * 0.42, '#F0CE88', seed);
+};
+const dial = (pen, w, h) => {
+  pen.fillStyle = '#E6D8B4';
+  pen.fillRect(0, 0, w, h);
+  pen.translate(w / 2, h / 2);
+  for (let k = 0; k <= 20; k += 1) {
+    const a = -2.2 + (k / 20) * 4.4;
+    pen.strokeStyle = k > 15 ? '#A02818' : '#33241A';
+    pen.lineWidth = k % 5 ? 2 : 4;
+    pen.beginPath();
+    pen.moveTo(Math.sin(a) * w * 0.4, -Math.cos(a) * w * 0.4);
+    pen.lineTo(Math.sin(a) * w * (k % 5 ? 0.34 : 0.3), -Math.cos(a) * w * (k % 5 ? 0.34 : 0.3));
+    pen.stroke();
   }
-  flat.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  return flat;
-}
-
-// Texture coordinates that fit one picture to a piece of a band: across it from bearing a0 to a1,
-// and out along it from r0 to r1.
-function fitted(geometry, r0, r1, a0, a1) {
-  const p = geometry.attributes.position;
-  const uv = new Float32Array(p.count * 2);
-  const middle = (a0 + a1) / 2;
-  for (let i = 0; i < p.count; i += 1) {
-    const off = Math.atan2(p.getX(i), p.getZ(i)) - middle;
-    uv[i * 2] = 0.5 + Math.atan2(Math.sin(off), Math.cos(off)) / (a1 - a0);
-    uv[i * 2 + 1] = (Math.hypot(p.getX(i), p.getZ(i)) - r0) / (r1 - r0);
+  pen.strokeStyle = '#1C1410';
+  pen.lineWidth = 5;
+  pen.beginPath();
+  pen.moveTo(-w * 0.05, h * 0.08);
+  pen.lineTo(w * 0.2, -h * 0.24);
+  pen.stroke();
+};
+// A tartan, for the blanket folded at the end of the gallery.
+const tartan = (pen, w, h) => {
+  pen.fillStyle = '#6E2018';
+  pen.fillRect(0, 0, w, h);
+  for (const [k, ink, wide] of [[0.1, 'rgba(20,40,34,0.75)', 0.16], [0.34, 'rgba(214,176,90,0.6)', 0.02], [0.5, 'rgba(20,40,34,0.75)', 0.12], [0.72, 'rgba(230,214,180,0.5)', 0.018], [0.84, 'rgba(20,30,50,0.7)', 0.1]]) {
+    pen.fillStyle = ink;
+    pen.fillRect(k * w, 0, wide * w, h);
+    pen.fillRect(0, k * h, w, wide * h);
   }
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  return geometry;
-}
-
-// A round bar from a to b, put on a heap.
-function bar(pile, material, a, b, r, sides = 6) {
-  const from = new THREE.Vector3(...a);
-  const to = new THREE.Vector3(...b);
-  const turn = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, to.clone().sub(from).normalize()));
-  pile.put(material, new THREE.CylinderGeometry(r, r, from.distanceTo(to), sides, 1, true), from.clone().lerp(to, 0.5).toArray(), [turn.x, turn.y, turn.z]);
-}
-
-// A square beam `w` wide and `h` deep from a to b (not upright), put on a heap.
-function beam(pile, material, a, b, w, h) {
-  const from = new THREE.Vector3(...a);
-  const to = new THREE.Vector3(...b);
-  aim.position.copy(from).lerp(to, 0.5);
-  aim.lookAt(to);
-  pile.put(material, new THREE.BoxGeometry(w, h, from.distanceTo(to)), aim.position.toArray(), [aim.rotation.x, aim.rotation.y, aim.rotation.z]);
-}
-
-// An upright post of square section from y0 to y1.
-function post(pile, material, x, z, y0, y1, w, turn = 0) {
-  pile.put(material, new THREE.BoxGeometry(w, y1 - y0, w), [x, (y0 + y1) / 2, z], [0, turn, 0]);
-}
-
-// A pipe round the room's middle at radius r and height y, from bearing a0 to a1.
-function arc(pile, material, r, a0, a1, y, thick, radial = 5) {
-  const pipe = new THREE.TorusGeometry(r, thick, radial, Math.max(4, Math.round((a1 - a0) * r * 3)), a1 - a0);
-  pipe.rotateX(Math.PI / 2);
-  pipe.rotateY(a1 - Math.PI / 2);
-  pile.put(material, pipe, [0, y, 0]);
-}
-
-// A lumpy ball for a foam roll: an icosphere whose points are pushed in and out by a hash of where
-// they are, so shared corners move together and it stays closed. `v` picks the variant.
-function lump(v) {
-  // A soft roll: a sphere stretched along the pipe later, swelled, dented and pitted by where each
-  // point lies, so neighbouring points move together and it reads lumpy and matte (14, 21, 39).
-  const geometry = new THREE.SphereGeometry(1, 10, 7);
-  const p = geometry.attributes.position;
-  for (let i = 0; i < p.count; i += 1) {
-    const x = p.getX(i);
-    const y = p.getY(i);
-    const z = p.getZ(i);
-    const k = 1 + 0.04 * Math.sin(x * 3.1 + v * 1.7) * Math.cos(z * 2.7 + v) + 0.025 * Math.sin(y * 4.3 + v * 2.3);   // smooth stuffed rolls, barely uneven (the target)
-    p.setXYZ(i, x * k, y * k, z * k);
-  }
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-// A flat pad: a box of `w`, `h` and `d` with its edges eased a little, not puffed (21, 26, 27).
-function pad(w, h, d) {
-  const geometry = new THREE.BoxGeometry(w, h, d, 4, 2, 4);
-  const p = geometry.attributes.position;
-  for (let i = 0; i < p.count; i += 1) {
-    const nx = (2 * p.getX(i)) / w;
-    const nz = (2 * p.getZ(i)) / d;
-    const top = p.getY(i) > 0;
-    if (top) p.setY(i, p.getY(i) * (1 - 0.25 * Math.max(nx * nx, nz * nz) ** 4));
-  }
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-// A cable or coil the kit's fittings make, taken off the throwaway group it was built in and put
-// on a heap.
-const loose = new THREE.Group();
-function hang(pile, material, mesh) {
-  loose.remove(mesh);
-  pile.put(material, mesh.geometry, [0, 0, 0]);
-  mesh.geometry.dispose();
-}
+  pen.fillStyle = 'rgba(0,0,0,0.12)';
+  for (let y = 0; y < h; y += 4) pen.fillRect(0, y, w, 2);
+};
 
 ///////////////
-// Materials
+// Outlines
 ///////////////
 
-// The steel mesh the floors are made of, its holes cut clean through, so the light boxes and the
-// dark show through. Alpha to coverage with no alpha test: close to, the holes are cut sharp; far
-// off, where the holes are finer than a pixel and the picture's alpha is their average, the
-// floor is drawn that much see-through, as the real mesh looks. `tone` darkens it for the pit's
-// iron.
-function meshFloor(texture, tone, cut = 0) {
-  const material = std(tone, { rough: 0.6, metal: 0.3, side: THREE.DoubleSide });
-  material.map = texture;
-  material.alphaToCoverage = !cut;
-  material.alphaTest = cut;
-  // The platform's mesh is blended by its alpha as well, so wherever the holes are finer than a
-  // pixel the white under it still shows through in the share they are open, on any renderer;
-  // and the white from the boxes catches the lands' edges, so the steel reads grey from above.
-  material.transparent = cut > 0;
-  material.emissive.set('#000000');
-  return material;
+const area = (points) => points.reduce((sum, [x, y], i) => { const [u, v] = points[(i + 1) % points.length]; return sum + x * v - u * y; }, 0) / 2;
+const ccw = (points) => (area(points) < 0 ? [...points].reverse() : points);
+// A piece of a ring in the frame of the bearing in its middle: 'h' half its angle there, its sides straight.
+const slice = (h, r0, r1, round = 1) => [[-r0 * Math.sin(h), r0 * Math.cos(h)], [r0 * Math.sin(h), r0 * Math.cos(h)], ...Array.from({ length: round + 1 }, (_, i) => { const b = h - (2 * h * i) / round; return [r1 * Math.sin(b), r1 * Math.cos(b)]; })];
+// An outline on the plan, [x, z] points, in the frame of bearing a.
+const seenAt = (a, points) => ccw(points.map(([x, z]) => [-Math.cos(a) * x + Math.sin(a) * z, Math.sin(a) * x + Math.cos(a) * z]));
+const onWell = (r, w) => [r * Math.sin(STAIR) + w * Math.cos(STAIR), r * Math.cos(STAIR) - w * Math.sin(STAIR)];
+// What is cut out of the pit's floor: the hole under the walkway, and the well.
+const CUTS = [
+  [[-HOLE.x, 0], [HOLE.x, 0], [HOLE.x, 9], [-HOLE.x, 9]],
+  [onWell(1.5, -WELL.half), onWell(1.5, WELL.half), onWell(WELL.head, WELL.half), onWell(WELL.head, -WELL.half)],
+];
+// The underside of an outline, seen from below: whole, or a border of it 'w' wide.
+function soffit(c, points, z, w = 0, m = M.dull) {
+  if (!w) {
+    const ids = points.map(([x, y]) => c.vertex([x, y, z], [0, 0, -1], [x, y], m, 0.7));
+    for (let i = 1; i < ids.length - 1; i += 1) c.tri(ids[0], ids[i + 1], ids[i]);
+    return;
+  }
+  const inner = inside(points)(w);
+  points.forEach((p, i) => { const j = (i + 1) % points.length; c.quad([...points[j], z], [...p, z], [...inner[i], z], [...inner[j], z], m, 0.75); });
+}
+// A flat light: a lit strip in its steel tray along x or y, from [x0, y0] to [x1, y1] at z.
+function strip(c, x0, x1, y0, y1, z, m = M.strip) {
+  c.steps((d) => [[x0 - 0.03 + d, y0 - 0.03 + d], [x1 + 0.03 - d, y0 - 0.03 + d], [x1 + 0.03 - d, y1 + 0.03 - d], [x0 - 0.03 + d, y1 + 0.03 - d]], [[0, z - 0.03, M.iron, 0.4], [0, z + 0.012, M.iron, 0.9], [0.01, z + 0.014, M.edge, 1], [0.03, z, M.steel, 1]], false);
+  c.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], m);
 }
 
 ///////////////
 // The platform
 ///////////////
 
-// Light coming up through a mesh floor: drawn over the mesh, added to it, strongest through the
-// holes and seen face on, fading out toward grazing angles where the mesh's lands close up.
-function seenThrough(color, strength, map) {
-  return new THREE.ShaderMaterial({
-    uniforms: { tint: { value: new THREE.Color(color) }, strength: { value: strength }, map: { value: map } },
-    vertexShader: 'varying vec2 vUv; varying vec3 vNormal; varying vec3 vView; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vUv = uv; vNormal = normalMatrix * normal; vView = -p.xyz; gl_Position = projectionMatrix * p; }',
-    fragmentShader: 'uniform vec3 tint; uniform float strength; uniform sampler2D map; varying vec2 vUv; varying vec3 vNormal; varying vec3 vView; void main() { float facing = abs(dot(normalize(vNormal), normalize(vView))); float hole = 1.0 - texture2D(map, vUv).a; gl_FragColor = vec4(tint * strength * smoothstep(0.22, 0.8, facing) * mix(0.18, 1.0, hole), 1.0); }',
-    blending: THREE.AdditiveBlending,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
+// The round platform: tread plate in rings about the console, and out from it twelve bays between brass
+// edged spokes, most of them grating over the pipes, looms and lamps of its underside, a few of them
+// hatches of plate with their lifting rings; round it a stepped rim with its row of caged lamps, and
+// twelve girders for legs. The pool of green the pump fills lies under the middle. Returns the pool's material.
+function platform(room, iron) {
+  // Round the console: its foot, a course of grating and one of plate.
+  const [sn, cs] = [Math.sin(BAY / 2), Math.cos(BAY / 2)];
+  for (let k = 0; k < 12; k += 1) iron.metal(sector((k + 0.5) * BAY), (c) => {
+    plate(c, slice(BAY / 2, 0.0, 0.98), M.iron, { bolts: false, gap: 0.0005 });
+    const ring = [[-0.98 * sn, 0.98 * cs], [0.98 * sn, 0.98 * cs], [1.52 * sn, 1.52 * cs], [0, 1.52], [-1.52 * sn, 1.52 * cs]];
+    framed(c, ring, 0.024);
+    for (const s of [-1, 1]) plate(c, ccw([[0, 1.52], [s * 1.52 * sn, 1.52 * cs], [s * RING * sn, RING * cs], [0, RING * cs]]), M.tread);
   });
-}
-
-// The round platform: steel mesh on a wheel of twelve radial beams, a ring beam at RING and the
-// edge ring, braced across each bay; under it the white light boxes between the beams, so the
-// spokes show dark against white, and the dark drum round it all down to the pit. The pool of
-// green the pump fills lies over the middle boxes. Returns the pool's material.
-function platform(room, mats, floors, pile, glare) {
-  floors.push(new THREE.CircleGeometry(DECK, 64).rotateX(-Math.PI / 2));
-  const bay = TAU / SPOKES;
-  for (let i = 0; i < SPOKES; i += 1) {
-    const a = i * bay;
-    beam(pile, mats.iron, at(a, 1.15, -0.13), at(a, DECK - 0.05, -0.13), 0.09, 0.22);
-    // A lighter spoke down the middle of every outer bay, and braces crossing each half of it, so
-    // the light under the mesh shows in small cells between black beams, not as one wedge (16, 22, 23, 24).
-    beam(pile, mats.iron, at(a + bay / 2, RING, -0.12), at(a + bay / 2, DECK - 0.05, -0.12), 0.07, 0.2);
-    for (const [s0, s1] of [[0.04, bay / 2 - 0.04], [bay / 2 + 0.04, bay - 0.04]]) {
-      beam(pile, mats.iron, at(a + s0, DECK - 0.15, -0.09), at(a + s1, RING + 0.12, -0.09), 0.05, 0.12);
-      beam(pile, mats.iron, at(a + s1, DECK - 0.15, -0.09), at(a + s0, RING + 0.12, -0.09), 0.05, 0.12);
+  // The course nearest the console is grating, for the pump's green to come up through.
+  for (let k = 0; k < 12; k += 1) iron.grate(sector((k + 0.5) * BAY), inside([[-0.98 * sn, 0.98 * cs], [0.98 * sn, 0.98 * cs], [1.52 * sn, 1.52 * cs], [0, 1.52], [-1.52 * sn, 1.52 * cs]])(0.028), { glow: -0.35 });
+  const HATCHES = [1, 5, 8, 10];
+  const half = BAY / 2;
+  const edge = DECK - 0.17;                           // where the rim's kerb begins
+  for (let k = 0; k < 12; k += 1) {
+    const a = (k + 0.5) * BAY;
+    const frame = sector(a);
+    // The spoke on the bay's near side, a flat bar with rubbed edges down on its girder.
+    iron.metal(sector(k * BAY), (c) => {
+      c.plate(-0.05, 0.05, RING, edge, -0.03, 0.003, M.gun, 0.008);
+      if (!plain) for (let r = RING + 0.12; r < edge; r += 0.3) c.bolt(0, r, 0.003, 0.012);
+    });
+    girder(iron, at(k * BAY, 1.15, -0.15), at(k * BAY, DECK - 0.05, -0.15), 0.09, 0.2);
+    // The rim's kerb: plate to the round edge.
+    iron.metal(frame, (c) => {
+      const points = slice(half, edge, DECK - 0.03, 6);
+      c.slab(inside(points)(0.002), -0.03, 0.002, shade(M.gun, 0.85 + 0.25 * hash(k * 3.7)), 0.007, M.edge);
+      if (!plain) for (const b of [-0.18, 0, 0.18]) c.bolt(Math.sin(b) * (DECK - 0.1), Math.cos(b) * (DECK - 0.1), 0.002, 0.011);
+    });
+    // Clear of the spokes either side: a line 5 cm off each.
+    const side = (r) => { const y = r * Math.cos(half) + 0.05 * Math.sin(half); return [r * Math.sin(half) - 0.05 * Math.cos(half), y]; };
+    const [p, q] = [side(RING + 0.012), side(edge - 0.004)];
+    const bay = [[-p[0], p[1]], p, q, [-q[0], q[1]]];
+    if (HATCHES.includes(k)) {
+      iron.metal(frame, (c) => {
+        const inner = framed(c, bay, 0.03);
+        const mid = (p[1] + q[1]) / 2;
+        const cut = (y) => p[0] + ((q[0] - p[0]) * (y - p[1])) / (q[1] - p[1]) - 0.036;
+        for (const [y0, y1] of [[inner[0][1], mid], [mid, inner[2][1]]]) plate(c, [[-cut(y0), y0], [cut(y0), y0], [cut(y1), y1], [-cut(y1), y1]], M.tread, { tone: 0.8 + 0.4 * hash(k * 5.1 + y0) });
+        // Two lifting rings, each in its cup.
+        for (const x of [-0.22, 0.22]) {
+          c.turned(x, mid + 0.2, [[0.062, 0.0012, M.brass, 0.7], [0.056, 0.003, M.brass, 1], [0.046, 0.002, M.deep, 0.4], [0, 0.002, M.deep, 0.4]], 16);
+          c.pipe(Array.from({ length: 13 }, (_, i) => [x + 0.034 * Math.cos((i / 12) * TAU), mid + 0.2 + 0.034 * Math.sin((i / 12) * TAU), 0.006]), 0.005, M.steel, 5, 14);
+        }
+        if (k === 1) printed(c, 'lift', -0.13, 0.13, mid + 0.44, mid + 0.52, 0.0035);
+        if (k === 8) printed(c, 'step', -0.17, 0.17, mid - 0.36, mid - 0.27, 0.0035);
+      });
+    } else {
+      iron.metal(frame, (c) => {
+        framed(c, bay, 0.03);
+        // A crossbar in the middle, under the bars.
+        c.quad([-0.9, 2.7, -0.04], [0.9, 2.7, -0.04], [0.9, 2.74, -0.04], [-0.9, 2.74, -0.04], M.iron, 0.4);
+      });
+      iron.grate(frame, inside(bay)(0.034), { glow: 1.0, turned: k % 2 === 0 });
     }
-    // Legs under the edge down to the pit; one that would come down in the well's mouth stands
-    // beside it instead, in line with the shaft's wall, clear of a body going down the stair.
-    post(pile, mats.iron, ...offWell(at(a + bay / 2, DECK - 0.25, 0)), TROUGH, -0.24, 0.12, a + bay / 2);
   }
-  // The two lighter rings across the outer bays are drawn coarser: under the mesh no one sees their facets.
-  for (const [r, thick, per] of [[1.15, 0.06, 14], [RING, 0.07, 14], [RING + (DECK - RING) / 3, 0.05, 8], [RING + (2 * (DECK - RING)) / 3, 0.05, 8], [DECK - 0.04, 0.08, 14]]) pile.put(mats.iron, new THREE.TorusGeometry(r, thick, 4, Math.round(r * per)).rotateX(Math.PI / 2), [0, -0.1, 0]);
-  // The light boxes (16, 22, 23, 24): green-teal ones under the console in every bay, and a white
-  // one filling every outer bay between the ring beam and the edge, each a wedge clipped between
-  // its two spokes with a dark gap under every beam, so the wheel reads black over the light.
-  const lit = { hot: [], warm: [], dark: [] };
-  const teal = [];
-  const bays = { hot: [[], [], []], warm: [[], [], []], dark: [[], [], []] };  // each by its three rings of cells, inner to outer
-  const spill = { hot: [], warm: [], dark: [] };
-  const gap = 0.09;
-  const mid = (RING + DECK) / 2;
-  for (let i = 0; i < SPOKES; i += 1) {
-    const a0 = i * bay + gap / BOXES[0];
-    teal.push(...band(BOXES[0], RING - 0.1, a0, (i + 1) * bay - gap / BOXES[0], () => LOW, 4));
-    // Each outer bay in six cells, split by its middle spoke and the two ring beams, a dark gap
-    // under every beam so the light shows between them (16, 22, 23).
-    const third = (DECK - 0.14 - (RING + 0.1)) / 3;
-    for (const [h0, h1] of [[i * bay, (i + 0.5) * bay], [(i + 0.5) * bay, (i + 1) * bay]]) {
-      for (let k = 0; k < 3; k += 1) {
-        const r0 = RING + 0.1 + k * third + (k ? 0.05 : 0);
-        const r1 = RING + 0.1 + (k + 1) * third - (k < 2 ? 0.05 : 0);
-        const [b0, b1] = [h0 + gap / mid, h1 - gap / mid];
-        lit[heat(i)].push(...band(r0, r1, b0, b1, () => LOW, 2).map((g) => fitted(g, r0, r1, b0, b1)));
-        spill[heat(i)].push(...band(r0 + 0.03, r1 - 0.03, b0 + 0.02, b1 - 0.02, () => LOW + 0.25, 2));
-        bays[heat(i)][k].push(...band(r0 - 0.01, r1 + 0.01, h0 + 0.06 / mid, h1 - 0.06 / mid, () => 0.012, 2));
-      }
-    }
-    // A hot box blooms up through the mesh (16, 24).
-    if (heat(i) === 'hot') glow(room, '#FFB468', 1.2, ...at((i + 0.5) * bay, mid, 0.06), 0.3);
+  machinery(iron);
+  // The rim, turned: a nosing rubbed bright, a channel with its rivets, a lip under it.
+  iron.metal(FLAT, (c) => {
+    c.turned(0, 0, [[3.3, -0.2, M.dull, 0.5], [3.47, -0.2, M.iron, 0.6], [3.5, -0.185, M.edge, 0.9], [3.5, -0.15, M.gun, 0.9], [3.478, -0.142, M.deep, 0.5], [3.478, -0.062, M.dull, 0.8], [3.5, -0.054, M.edge, 0.9], [3.512, -0.034, M.brass, 1], [3.512, -0.012, M.brass, 1], [3.5, 0.0, M.edge, 1], [3.44, 0.0015, M.edge, 1]], plain ? 48 : 80, 0);
+  });
+  for (let k = 0; k < 12; k += 1) {
+    const a = (k + 0.5) * BAY;
+    const [x, z] = offWell(at(a, DECK - 0.25, 0));
+    const inWell = Math.abs(Math.atan2(Math.sin(a - STAIR), Math.cos(a - STAIR))) < 0.36;
+    if (!inWell && Math.abs(Math.atan2(x, z)) > 0.4) bulkhead(iron, facing(at(a, 3.478, -0.102), at(a, 1, 0)), 0.034, k % 2 ? 1.1 : 0);
+    if (!plain) for (const d of [-0.2, -0.13, -0.07, 0.07, 0.13, 0.2]) iron.metal(facing(at(a + d, 3.48, -0.102), at(a + d, 1, 0)), (c) => c.bolt(0, 0, 0, 0.011));
+    // Its legs down to the floor below, a gusset at the head of each.
+    const turn = sector(a);
+    turn.setPosition(x, 0, z);
+    iron.metal(turn, (c) => {
+      const box = (x0, x1, y0, y1, z0, z1, m) => {
+        c.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], m, [0.4, 0.4, 0.9, 0.9]);
+        c.quad([x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1], m, [0.4, 0.4, 0.9, 0.9]);
+        c.quad([x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1], m, [0.4, 0.4, 0.9, 0.9]);
+        c.quad([x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], m, [0.4, 0.4, 0.9, 0.9]);
+      };
+      const top = -0.2;
+      box(-0.065, 0.065, 0.045, 0.058, TROUGH, top, M.iron);
+      box(-0.065, 0.065, -0.058, -0.045, TROUGH, top, M.iron);
+      box(-0.007, 0.007, -0.045, 0.045, TROUGH, top, M.dull);
+      box(-0.09, 0.09, -0.08, 0.08, top - 0.02, top, M.steel);
+      box(-0.075, 0.075, -0.068, 0.068, PIT - 0.02, PIT + 0.05, M.bronze);
+      for (const s of [-1, 1]) for (const z2 of [-0.32, -0.75]) c.pipe([[s * 0.035, 0.055, z2], [s * 0.035, 0.068, z2]], 0.011, M.edge, 6);
+    });
   }
-  const lamp = canvasTex(128, 128, drawLamp);
-  for (const [cells, tone] of [[lit.hot, '#FFFFFF'], [lit.warm, '#A89A8C'], [lit.dark, '#4A423A']]) {
-    const box = basic(tone, { fog: false, side: THREE.DoubleSide });
-    box.map = lamp;
-    merge(room, cells, box);
-  }
-  // Each lit box's light blows up through the mesh as a faint amber haze over its bay.
-  merge(room, spill.hot, basic('#FFB060', { fog: false, opacity: 0.18, depthWrite: false, additive: true, side: THREE.DoubleSide }));
-  merge(room, spill.warm, basic('#FFA050', { fog: false, opacity: 0.08, depthWrite: false, additive: true, side: THREE.DoubleSide }));
-  merge(room, teal, basic('#1E9C80', { fog: false, side: THREE.DoubleSide }));
-  // The dark under the boxes.
-  const dark = basic('#050403');
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(DECK - 0.06, 48).rotateX(-Math.PI / 2), dark);  // a little in from the edge, clear of a head going down the stair under it
-  floor.position.y = LOW - 0.04;
-  room.add(floor);
-  // The edge stays open: the lower floor and its light strips show past it, between the legs (16, 22).
-  pile.put(mats.iron, new THREE.CylinderGeometry(DECK, DECK, 0.12, 64, 1, true), [0, -0.11, 0]);
-  // The pump's green, over the middle boxes.
+  // The pump's green, under the middle of the platform where its light comes up round the console's foot.
   const pool = basic('#3CF0B0', { opacity: 0, depthWrite: false });
   pool.map = canvasTex(128, 128, drawPool);
-  const sheet = new THREE.Mesh(new THREE.CircleGeometry(RING + 0.35, 40).rotateX(-Math.PI / 2), pool);
+  const sheet = new THREE.Mesh(new THREE.CircleGeometry(RING + 0.5, 40).rotateX(-Math.PI / 2), pool);
   sheet.position.y = LOW + 0.02;
-  sheet.renderOrder = 1;
+  sheet.renderOrder = -2;
   room.add(sheet);
-  return { pool, bays };
+  return pool;
+}
+
+// What lies under the platform's gratings, seen down through the bars and, past the rim, from the pit: the
+// pan of its underside, in every bay a pair of long lamps in their trays, ring pipes and looms running
+// through all of them, a box, a drum or a valve in each.
+function machinery(iron) {
+  const pan = LOW;
+  const lights = [[0.3, RING + 0.12, 0.3, 3.2], [-0.32, RING + 0.18, -0.32, 3.1]];
+  const strong = (k) => [1, 0.55, 0.9, 1, 0.5, 0.8, 1, 0.6, 0.95, 0.5, 1, 0.7][k];
+  for (let k = 0; k < 12; k += 1) {
+    const a = (k + 0.5) * BAY;
+    const s = strong(k);
+    const glows = lights.map(([x0, y0, x1, y1]) => [x0 * 0.55, y0, pan + 0.06, x1, y1, pan + 0.06, 1.5 * s]);
+    iron.metal(sector(a), (c) => {
+      const points = slice(BAY / 2, 0.5, DECK - 0.1, 3);
+      const n = 7;
+      for (let j = 0; j < n; j += 1) {                // the pan in courses, to take the lamps' light
+        const [r0, r1] = [0.5 + ((DECK - 0.6) * j) / n, 0.5 + ((DECK - 0.6) * (j + 1)) / n];
+        const h = BAY / 2;
+        for (let i = 0; i < 4; i += 1) {
+          const [b0, b1] = [-h + (i * h) / 2, -h + ((i + 1) * h) / 2];
+          c.quad([Math.sin(b0) * r0, Math.cos(b0) * r0, pan], [Math.sin(b1) * r0, Math.cos(b1) * r0, pan], [Math.sin(b1) * r1, Math.cos(b1) * r1, pan], [Math.sin(b0) * r1, Math.cos(b0) * r1, pan], shade(M.dull, 0.8 + 0.4 * hash(k + i * 3 + j)), 0.7);
+        }
+      }
+      soffit(c, points, pan - 0.03, 0, M.bronze);
+      if (k % 3 === 0) {                              // a drum on its side, banded
+        c.pipe([[-0.12, 2.36, pan + 0.14], [-0.12, 2.8, pan + 0.14]], 0.1, M.copper, 14, 4);
+        for (const y of [2.4, 2.58, 2.76]) c.pipe([[-0.12, y - 0.012, pan + 0.14], [-0.12, y + 0.012, pan + 0.14]], 0.107, M.brass, 14);
+        c.turned(-0.12, 2.58, [[0.03, pan + 0.23, M.brass, 0.8], [0.03, pan + 0.29, M.brass, 1], [0, pan + 0.3, M.brass, 1]], 10);
+      } else if (k % 3 === 1) {                       // a box of relays, its lamps lit
+        c.plate(-0.24, 0.12, 2.5, 2.78, pan, pan + 0.16, M.iron, 0.01);
+        for (let i = 0; i < 5; i += 1) c.plate(-0.21 + i * 0.062, -0.165 + i * 0.062, 2.54, 2.68, pan + 0.16, pan + 0.19 + 0.02 * hash(i + k), i % 2 ? M.brass : M.cream, 0.004);
+        for (let i = 0; i < 4; i += 1) c.turned(-0.19 + i * 0.075, 2.73, [[0.012, pan + 0.16, M.steel, 0.8], [0.01, pan + 0.17, M.steel, 1], [0, pan + 0.172, i % 3 ? M.strip : M.cold, 1]], 8);
+      } else {                                        // a valve and its wheel
+        const wheel = Array.from({ length: 17 }, (_, i) => [-0.05 + 0.13 * Math.cos((i / 16) * TAU), 2.62 + 0.13 * Math.sin((i / 16) * TAU), pan + 0.32]);
+        c.pipe(wheel, 0.013, M.red, 6, 20);
+        for (const b of [0.4, 0.4 + Math.PI / 2]) c.pipe([[-0.05 - 0.13 * Math.cos(b), 2.62 - 0.13 * Math.sin(b), pan + 0.32], [-0.05 + 0.13 * Math.cos(b), 2.62 + 0.13 * Math.sin(b), pan + 0.32]], 0.009, M.iron, 5);
+        c.turned(-0.05, 2.62, [[0.06, pan, M.iron, 0.5], [0.06, pan + 0.12, M.iron, 0.8], [0.03, pan + 0.16, M.brass, 0.9], [0.018, pan + 0.18, M.brass, 1], [0.018, pan + 0.34, M.brass, 1], [0, pan + 0.345, M.brass, 1]], 12);
+      }
+    }, glows);
+    for (const [x0, y0, x1, y1] of lights) {
+      const turn = sector(a).multiply(new THREE.Matrix4().makeRotationZ(-Math.atan2(x1 - x0 * 0.55, y1 - y0)).setPosition(x0 * 0.55, y0, pan + 0.04));
+      iron.metal(turn, (c) => strip(c, -0.035, 0.035, 0, Math.hypot(x1 - x0 * 0.55, y1 - y0), 0, shade(M.strip, 0.7 + 0.5 * s)));
+    }
+  }
+  // The rings of pipe and loom, through every bay.
+  const glow = Array.from({ length: 24 }, (_, i) => { const p = P(((i + 0.5) / 24) * TAU + (i % 2 ? 0.02 : -0.02), 2.7, 0); const q = [p[0] * 1.2, p[1] * 1.2]; return [p[0] * 0.8, p[1] * 0.8, pan + 0.04, ...q, pan + 0.04, 1.2]; });
+  iron.metal(FLAT, (c) => {
+    for (const [r, y, thick, m] of [[2.2, -0.36, 0.034, M.copper], [2.9, -0.33, 0.045, M.iron], [3.02, -0.35, 0.026, M.brass], [3.36, -0.34, 0.055, M.pipe]]) c.pipe(arcOf(r, 0, TAU, y), thick, m, plain ? 5 : 7, plain ? 48 : 60);
+    for (const [r, wave, thick, m] of [[2.42, 0.05, 0.02, M.rubber], [2.47, 0.04, 0.026, M.cloth], [3.16, 0.045, 0.024, M.rubber], [3.2, 0.03, 0.017, M.copper]]) c.pipe(Array.from({ length: 49 }, (_, i) => P((i / 48) * TAU, r + wave * Math.sin(i * 1.9 + r * 9), -0.31 + 0.05 * Math.sin(i * 1.1 + r * 5))), thick, m, 5, plain ? 48 : 72);
+  }, glow);
 }
 
 ///////////////
 // The pit
 ///////////////
 
-// The pit round the platform: dark iron mesh over the dark, cut away round the platform, under the
-// walkway and for the well; the iron coaming round the well and the pipes along the wall's foot.
-function pit(room, mats, pitFloors, pile, glare) {
-  const shape = new THREE.Shape();
-  shape.absarc(0, 0, WALL_FOOT + 0.12, 0, TAU, false);
-  // The platform, the well's mouth and the hole under the walkway, as one cut (in the shape's x,
-  // -z), so no sliver of floor is left across the well where it meets the platform's edge.
-  const edge = DECK - 0.02;
-  const weld = Math.sqrt(edge ** 2 - HOLE.z0 ** 2);
-  const cut = new THREE.Path();
-  const from = Math.atan2(weld, HOLE.z0);
-  const reach = Math.asin(WELL.half / edge);        // the bearings either side of the stair where the well's sides meet the edge
-  const onWell = (r, w, y = 0) => [r * Math.sin(STAIR) + w * Math.cos(STAIR), y, r * Math.cos(STAIR) - w * Math.sin(STAIR)];
-  const round = [];
-  let past = false;
-  for (let i = 0; i <= 72; i += 1) {
-    const a = from + ((TAU - 2 * from) * i) / 72;
-    if (Math.abs(a - STAIR) < reach) continue;
-    if (a > STAIR && !past) {
-      round.push(at(STAIR - reach, edge, 0), onWell(WELL.head, -WELL.half), onWell(WELL.head, WELL.half), at(STAIR + reach, edge, 0));
-      past = true;
+// The pit: a ring of plates to each panel of the wall, cut away round the platform, under the walkway and
+// for the well. From the platform out: the apron the struts stand in, the walk, some of it open bays of
+// grating with pipes crossing under them in the ship's cold light, the channel under its bars, and the
+// kerb with the pipes along the wall's foot. What lies under the bars is 'bilge', drawn only while the
+// eye is over the floor: from the room below, the floor's own underside is seen.
+function pit(iron, bilge) {
+  for (let k = 0; k < PANELS; k += 1) {
+    const a = k * STEP;
+    const frame = sector(a, 0, PIT);
+    const holes = CUTS.map((cut) => seenAt(a, cut));
+    const whole = (points) => { const parts = cutAll(points, holes); return parts.length === 1 && Math.abs(area(parts[0]) - area(points)) < 1e-4; };
+    const h = STEP / 2;
+    const lay = (points, m = M.tread, how) => iron.metal(frame, (c) => { for (const part of cutAll(points, holes)) plate(c, part, m, how); });
+    // The apron: two courses, their joints staggered.
+    lay(slice(h, APRON[0], 4.08), M.iron);
+    const [a0, a1] = [4.08, APRON[1]];
+    for (const s of [-1, 1]) lay(ccw([[0, a0 * Math.cos(h)], [s * a0 * Math.sin(h), a0 * Math.cos(h)], [s * a1 * Math.sin(h), a1 * Math.cos(h)], [0, a1 * Math.cos(h)]]), M.tread);
+    // The walk.
+    if (OPEN.includes(k)) {
+      const bay = slice(h, WALK[0] + 0.004, WALK[1] - 0.004);
+      iron.metal(frame, (c) => framed(c, bay, 0.04));
+      iron.grate(frame, inside(bay)(0.044), { glow: -0.6, turned: k % 2 === 0 });
+      crossing(bilge, k, frame, h);
+    } else {
+      const mid = 5.45 + 0.12 * (hash(k * 2.3) - 0.5);
+      lay(slice(h, WALK[0], mid));
+      const [m0, m1] = [mid * Math.cos(h), WALK[1] * Math.cos(h)];
+      const cut = (hash(k * 4.7) - 0.5) * 0.7;        // cut across where it suited
+      lay(ccw([[-mid * Math.sin(h), m0], [cut, m0], [cut, m1], [-WALK[1] * Math.sin(h), m1]]));
+      lay(ccw([[cut, m0], [mid * Math.sin(h), m0], [WALK[1] * Math.sin(h), m1], [cut, m1]]));
     }
-    round.push(at(a, edge, 0));
+    // The channel, and the kerb.
+    const bars = slice(h, CHANNEL.r0, CHANNEL.r1);
+    if (whole(bars) && a > CHANNEL.a0 && a < CHANNEL.a1 && !HEADED.includes(k)) {
+      iron.metal(frame, (c) => framed(c, bars, 0.035, M.bronze));
+      iron.grate(frame, inside(bars)(0.039), { glow: 0.95, turned: true });
+      channel(bilge, k, frame, h);
+    } else lay(bars, M.iron);
+    lay(slice(h, KERB[0], KERB[1]), M.iron, { bolts: false });
+    // The floor's underside.
+    iron.metal(frame, (c) => { for (const part of cutAll(slice(h, APRON[0], WALL + 0.05), holes)) soffit(c, part, -0.034, 0, M.dull); });
   }
-  round.forEach((p, i) => (i ? cut.lineTo(p[0], -p[2]) : cut.moveTo(p[0], -p[2])));
-  for (const [x, z] of [[-HOLE.x, HOLE.z0], [-HOLE.x, HOLE.z1], [HOLE.x, HOLE.z1], [HOLE.x, HOLE.z0]]) cut.lineTo(x, -z);
-  shape.holes.push(cut);
-  const ground = new THREE.ShapeGeometry(shape, 48).rotateX(-Math.PI / 2);
-  pitFloors.push(ground.clone().translate(0, PIT, 0));
-  const below = basic('#FFFFFF', { fog: false });
-  const size = 2 * (WALL_FOOT + 0.2);
-  below.map = canvasTex(512, 512, drawBelow(size));
-  // The ground's texture coordinates are its own x and -z, in metres: fit the picture to them.
-  below.map.repeat.set(1 / size, 1 / size);
-  below.map.offset.set(0.5, 0.5);
-  const under = new THREE.Mesh(ground, below);
-  under.position.y = PIT - 0.09;
-  room.add(under);
-  // The long white light strips under the grating, radiating all round (16, 23), skipped where the
-  // hole under the walkway and the well open the pit.
-  const strips = [];
-  const inHole = (x, z) => Math.abs(x) < HOLE.x + 0.3 && z > HOLE.z0 - 0.3;
-  for (let i = 0; i < PIT_STRIPS; i += 1) {
-    const a = (i / PIT_STRIPS) * TAU + 0.13;
-    const r0 = DECK + 0.5 + 0.3 * hash(i * 1.9);
-    const r1 = WALL - 1.0 - 0.3 * hash(i * 4.3);
-    const mid = (r0 + r1) / 2;
-    const [cx, , cz] = at(a, mid, 0);
-    let skip = false;
-    for (let k = 0; k <= 8; k += 1) {
-      const [px, , pz] = at(a, r0 + ((r1 - r0) * k) / 8, 0);
-      const off = Math.atan2(px, pz) - STAIR;      // the bearing's turn off the stair's, taken the short way round
-      if (inHole(px, pz) || (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.32 && Math.hypot(px, pz) < WELL.head + 0.4)) skip = true;
+  // The pipes in the channel, all the way round it.
+  const { a0, a1 } = CHANNEL;
+  const n = 60;
+  const glow = Array.from({ length: n }, (_, i) => { const [u, v] = [a0 + ((a1 - a0) * i) / n, a0 + ((a1 - a0) * (i + 1)) / n]; return [...P(u, 6.6, PIT - 0.22), ...P(v, 6.6, PIT - 0.22), 0.9]; });
+  const near = (points, r, m, sides, segs) => {       // in short lengths, so each point asks only the lights beside it
+    const parts = 12;
+    for (let q = 0; q < parts; q += 1) {
+      const from = Math.floor((q * (points.length - 1)) / parts);
+      const to = Math.floor(((q + 1) * (points.length - 1)) / parts);
+      const u = Math.floor((q * n) / parts);
+      bilge.metal(FLAT, (c) => c.pipe(points.slice(from, to + 1), r, m, sides, Math.round(segs / parts)), glow.slice(Math.max(0, u - 1), u + n / parts + 1));
     }
-    if (skip || inHole(cx, cz)) continue;
-    pile.put(mats.under, new THREE.BoxGeometry(0.2, 0.03, r1 - r0), [cx, PIT - 0.07, cz], [0, a, 0]);
-    const side = across(a);
-    // Each strip shows through the grating as a few short patches, not one long stripe (16, 23).
-    for (let k = 0; k < 2; k += 1) {
-      const s0 = r0 + ((r1 - r0) * (k + 0.1 + 0.2 * hash(i * 7.1 + k))) / 2;
-      const s1 = s0 + ((r1 - r0) * (0.3 + 0.2 * hash(i * 3.3 + k))) / 2;
-      strips.push(planar(quad(plus(at(a, s0, PIT - 0.04), side, 0.08), plus(at(a, s0, PIT - 0.04), side, -0.08), plus(at(a, s1, PIT - 0.04), side, -0.08), plus(at(a, s1, PIT - 0.04), side, 0.08))));
+  };
+  const run = (r, y, wave = 0) => Array.from({ length: 97 }, (_, i) => P(a0 + ((a1 - a0) * i) / 96, r + wave * Math.sin(i * 1.7 + r * 11), PIT + y + wave * 0.4 * Math.sin(i * 2.3 + r)));
+  near(run(6.36, -0.15), 0.05, M.copper, plain ? 5 : 8, 72);
+  near(run(6.46, -0.19), 0.03, M.brass, plain ? 5 : 6, 72);
+  near(run(6.78, -0.14), 0.042, M.iron, plain ? 5 : 7, 72);
+  near(run(6.71, -0.13, 0.03), 0.018, M.rubber, 5, 120);
+  near(run(6.7, -0.17, 0.035), 0.024, M.cloth, 5, 120);
+}
+
+// A stretch of the channel under its bars: its bed and sides, the lit strip down its middle, and in
+// some a junction the pipes and looms run through.
+function channel(bilge, k, frame, h) {
+  const z = -CHANNEL.deep;
+  const [y0, y1] = [CHANNEL.r0 * Math.cos(h) + 0.02, CHANNEL.r1 * Math.cos(h) - 0.02];
+  const x = (y) => y * Math.tan(h) + 0.004;
+  const mid = 6.58 * Math.cos(h);
+  const glows = [[-x(mid), mid, z + 0.05, x(mid), mid, z + 0.05, 1.3]];
+  bilge.metal(frame, (c) => {
+    const n = 4;
+    for (let i = 0; i < n; i += 1) {
+      const [u, v] = [y0 + ((y1 - y0) * i) / n, y0 + ((y1 - y0) * (i + 1)) / n];
+      c.quad([-x(u), u, z], [x(u), u, z], [x(v), v, z], [-x(v), v, z], shade(M.dull, 0.8 + 0.4 * hash(k + i)), 0.7);
     }
+    c.quad([x(y0), y0, z], [-x(y0), y0, z], [-x(y0), y0, -0.02], [x(y0), y0, -0.02], M.dull, [0.5, 0.5, 0.8, 0.8]);
+    c.quad([-x(y1), y1, z], [x(y1), y1, z], [x(y1), y1, -0.02], [-x(y1), y1, -0.02], M.dull, [0.5, 0.5, 0.8, 0.8]);
+    for (const s of [-1, 1]) if ((s > 0 && k === 2) || (s < 0 && k === PANELS - 2)) c.quad(...(s > 0 ? [[x(y1), y1, z], [x(y0), y0, z], [x(y0), y0, 0], [x(y1), y1, 0]] : [[-x(y0), y0, z], [-x(y1), y1, z], [-x(y1), y1, 0], [-x(y0), y0, 0]]), M.dull, 0.6);
+    // Hangers over the pipes.
+    for (const s of [-0.5, 0.35]) c.plate(s - 0.02, s + 0.02, y0 + 0.02, y0 + 0.24, -0.095, -0.083, M.iron, 0.004, M.steel);
+    if (k % 4 === 1) {
+      c.plate(-0.2, 0.16, y1 - 0.24, y1 - 0.02, z, -0.075, M.bronze, 0.01);
+      for (const dx of [-0.13, 0, 0.1]) c.turned(dx - 0.02, y1 - 0.13, [[0.022, -0.075, M.brass, 0.8], [0.018, -0.062, M.brass, 1], [0, -0.06, dx ? M.strip : M.cold, 1]], 10);
+    } else if (k % 4 === 3) {
+      c.pipe(Array.from({ length: 15 }, (_, i) => [0.1 + 0.085 * Math.cos((i / 14) * TAU), y0 + 0.13 + 0.085 * Math.sin((i / 14) * TAU), -0.06]), 0.01, M.red, 6, 18);
+      c.pipe([[0.015, y0 + 0.13, -0.06], [0.185, y0 + 0.13, -0.06]], 0.007, M.iron, 5);
+      c.turned(0.1, y0 + 0.13, [[0.02, -0.12, M.brass, 0.8], [0.016, -0.055, M.brass, 1], [0, -0.05, M.brass, 1]], 8);
+    }
+  }, glows);
+  bilge.metal(frame, (c) => strip(c, -x(mid) * 0.82, x(mid) * 0.82, mid - 0.035, mid + 0.035, z + 0.035));
+}
+
+// Under an open bay of the walk: a deeper bed with pipes crossing from the platform to the wall over a
+// cold lamp, slung cable, and a drip tray or a fan let into it.
+function crossing(bilge, k, frame, h) {
+  const z = -0.33;
+  const [y0, y1] = [WALK[0] * Math.cos(h) + 0.03, WALK[1] * Math.cos(h) - 0.03];
+  const x = (y) => y * Math.tan(h) - 0.02;
+  const lights = [[-0.28, y0 + 0.2, z + 0.05, -0.28, y1 - 0.2, z + 0.05, -1.5], [0.42, y0 + 0.3, z + 0.05, 0.42, y1 - 0.3, z + 0.05, -1.1]];
+  bilge.metal(frame, (c) => {
+    const n = 6;
+    for (let i = 0; i < n; i += 1) for (let j = 0; j < 4; j += 1) {
+      const [u, v] = [y0 + ((y1 - y0) * i) / n, y0 + ((y1 - y0) * (i + 1)) / n];
+      const [s, t] = [-1 + j / 2, -1 + (j + 1) / 2];
+      c.quad([s * x(u), u, z], [t * x(u), u, z], [t * x(v), v, z], [s * x(v), v, z], shade(M.dull, 0.8 + 0.4 * hash(k * 3 + i + j * 7)), 0.75);
+    }
+    c.quad([x(y0), y0, z], [-x(y0), y0, z], [-x(y0), y0, -0.02], [x(y0), y0, -0.02], M.dull, 0.7);
+    c.quad([-x(y1), y1, z], [x(y1), y1, z], [x(y1), y1, -0.02], [-x(y1), y1, -0.02], M.dull, 0.7);
+    c.quad([x(y1), y1, z], [x(y0), y0, z], [x(y0), y0, -0.02], [x(y1), y1, -0.02], M.dull, 0.7);
+    c.quad([-x(y0), y0, z], [-x(y1), y1, z], [-x(y1), y1, -0.02], [-x(y0), y0, -0.02], M.dull, 0.7);
+    for (const [px, r, m, dz] of [[-0.46, 0.05, M.copper, 0.12], [-0.12, 0.034, M.iron, 0.1], [0.02, 0.06, M.copper, 0.13], [0.6, 0.04, M.brass, 0.1]]) {
+      c.pipe([[px, y0, z + dz], [px, y1, z + dz]], r, m, 10, 3);
+      for (const y of [y0 + 0.24, y1 - 0.3]) c.pipe([[px, y - 0.02, z + dz], [px, y + 0.02, z + dz]], r + 0.014, M.steel, 10);
+    }
+    for (const [r, m, s] of [[0.022, M.rubber, 1], [0.017, M.cloth, 2.4], [0.026, M.rubber, 4]]) c.pipe(Array.from({ length: 8 }, (_, i) => { const u = i / 7; return [-x(y0) + 0.02 + u * 2 * (x(y0) - 0.02), y0 + 0.4 + 0.24 * s * 0.3 + 0.12 * Math.sin(u * 5 + s + k), z + 0.24 - 0.1 * Math.sin(u * Math.PI)]; }), r, m, 6, 18);
+    if (k % 2) {                                      // a fan in its cowl
+      c.turned(0.3, y1 - 0.42, [[0.2, z, M.iron, 0.5], [0.2, z + 0.09, M.iron, 0.9], [0.185, z + 0.1, M.edge, 1], [0.165, z + 0.1, M.steel, 1], [0.16, z + 0.02, M.deep, 0.4], [0, z + 0.02, M.deep, 0.3]], 22);
+      for (let i = 0; i < 5; i += 1) { const b = (i / 5) * TAU; const on = (r, d, zz) => [0.3 + Math.cos(b + d) * r, y1 - 0.42 + Math.sin(b + d) * r, zz]; c.quad(on(0.03, 0, z + 0.06), on(0.155, -0.05, z + 0.07), on(0.155, 0.7, z + 0.035), on(0.03, 0.9, z + 0.04), M.brass, [1, 1, 0.5, 0.5]); }
+      c.turned(0.3, y1 - 0.42, [[0.034, z + 0.05, M.steel, 0.8], [0.03, z + 0.085, M.steel, 1], [0, z + 0.09, M.steel, 1]], 10);
+    } else {
+      c.plate(0.16, 0.32, y0 + 0.5, y0 + 0.95, z, z + 0.14, M.bronze, 0.012);
+      printed(c, 'script1', 0.18, 0.3, y0 + 0.64, y0 + 0.76, z + 0.142);
+    }
+  }, lights);
+  for (const [px, u, , , v] of lights) bilge.metal(frame, (c) => strip(c, px - 0.03, px + 0.03, u, v, z + 0.035, M.cold));
+}
+
+// Round the pit's edges: the kerb round the platform's gap, the coaming either side of the well, and the
+// pipes along the foot of the wall, in runs with gaps between them; the gap across from the doors is
+// where the pit's floor runs on to the wall (plan.js MOUTH), and the gap behind the well's head is where
+// it is walked round (PIPES).
+function edges(iron) {
+  const side = Math.asin((WELL.half + 0.12) / DECK);
+  const door = Math.asin((HOLE.x + 0.02) / DECK);
+  for (const [a0, a1] of [[door, STAIR - side], [STAIR + side, TAU - door]]) {
+    // A toe board on the pit's lip, rolled over at its top.
+    const n = Math.round((a1 - a0) / 0.13);
+    iron.metal(FLAT, (c) => {
+      const row = [[3.462, -0.05], [3.462, 0.085], [3.468, 0.1], [3.484, 0.1], [3.49, 0.085], [3.49, 0.02], [3.55, 0.004]];
+      const metals = [M.gun, M.edge, M.edge, M.edge, M.gun, M.iron];
+      for (let i = 0; i < n; i += 1) for (let j = 0; j < row.length - 1; j += 1) {
+        const [u, v] = [a0 + ((a1 - a0) * i) / n, a0 + ((a1 - a0) * (i + 1)) / n];
+        c.quad(P(v, row[j][0], PIT + row[j][1]), P(u, row[j][0], PIT + row[j][1]), P(u, row[j + 1][0], PIT + row[j + 1][1]), P(v, row[j + 1][0], PIT + row[j + 1][1]), metals[j], 0.8);
+      }
+    });
   }
-  merge(room, strips, basic('#FFD8A8', { opacity: 0.32, additive: true, fog: false, depthWrite: false })).renderOrder = 2;
-  // The coaming round the well, on its two sides. Its foot, under the platform's edge, is left
-  // open: a head going down the stair passes through there.
-  const turn = [0, STAIR, 0];
   const mid = (WELL.head + WELL_TOP) / 2;
-  for (const sx of [-1, 1]) pile.put(mats.iron, new THREE.BoxGeometry(0.12, 0.14, WELL.head - WELL_TOP + 0.2), onWell(mid, sx * (WELL.half + 0.06), PIT + 0.05), turn);
-  // Pipes along the foot of the wall, a fat one and a thin one, rust and iron, clamped down, in
-  // runs with gaps between them; the gap across from the doors is where the pit's floor runs on to
-  // the wall (plan.js MOUTH), and the gap behind the well's head is where it is walked round (PIPES).
-  for (const [a0, a1] of PIPES) {
-    arc(pile, mats.rust, WALL - 0.3, a0, a1, PIT + 0.13, 0.11, 6);
-    arc(pile, mats.iron, WALL - 0.58, a0 + 0.04, a1 - 0.04, PIT + 0.07, 0.05, 4);
-    for (let a = a0 + 0.12; a < a1; a += 0.3) pile.put(mats.iron, new THREE.BoxGeometry(0.06, 0.28, 0.5), at(a, WALL - 0.44, PIT + 0.12), [0, a, 0]);
+  const long = WELL.head - WELL_TOP + 0.2;
+  for (const s of [-1, 1]) {
+    const [x, z] = onWell(mid, s * (WELL.half + 0.06));
+    iron.metal(sector(STAIR).setPosition(x, PIT - 0.02, z), (c) => {
+      c.plate(-0.06, 0.06, -long / 2, long / 2, 0, 0.14, M.bronze, 0.012);
+      if (!plain) for (let y = -long / 2 + 0.1; y < long / 2; y += 0.22) c.bolt(0, y, 0.14, 0.013);
+    });
   }
+  // A worn brass nosing let in across the well's head.
+  iron.metal(sector(STAIR, WELL.head + 0.06, PIT), (c) => c.plate(-WELL.half + 0.02, WELL.half - 0.02, -0.03, 0.03, -0.01, 0.004, M.brass, 0.004));
+  PIPES.forEach(([a0, a1], n) => {
+    const r = WALL - 0.3;
+    iron.metal(FLAT, (c) => {
+      const ends = (rad, y, pr, m, u = a0, v = a1) => {
+        const line = arcOf(rad, u, v, PIT + y, 0.09);
+        // Each end turns down through the kerb.
+        c.pipe([[line[0][0], line[0][1], PIT - 0.03], [line[0][0], line[0][1], PIT + y * 0.55], ...line.slice(1, -1), [line.at(-1)[0], line.at(-1)[1], PIT + y * 0.55], [line.at(-1)[0], line.at(-1)[1], PIT - 0.03]], pr, m, plain ? 7 : 14, Math.round((v - u) * 26) + 8);
+      };
+      ends(r + 0.02, 0.17, 0.095, M.pipe);
+      ends(r - 0.2, 0.1, 0.05, M.iron, a0 + 0.05, a1 - 0.05);
+      ends(r + 0.17, 0.36, 0.03, M.brass, a0 + 0.02, a1 - 0.03);
+      ends(r - 0.09, 0.055, 0.02, M.rubber, a0 + 0.09, a1 - 0.08);
+    });
+    let j = 0;
+    for (let a = a0 + 0.13; a < a1 - 0.06; a += 0.235) {
+      j += 1;
+      iron.metal(sector(a, r, PIT), (c) => {        // a sleeper under them, and a strap over each
+        c.plate(-0.035, 0.035, -0.27, 0.27, 0, 0.045, M.iron, 0.007);
+        for (const [y, z, pr] of [[0.02, 0.17, 0.095], [-0.2, 0.1, 0.05]]) c.pipe(Array.from({ length: 9 }, (_, i) => { const b = (i / 8) * Math.PI; return [0, y + Math.cos(b) * (pr + 0.007), z + Math.sin(b) * (pr + 0.007)]; }).concat([[0, y - pr - 0.007, 0.04]]), 0.011, M.steel, 5, 12);
+        c.plate(-0.02, 0.02, 0.12, 0.27, 0.045, 0.31, M.iron, 0.006);
+        if (j % 2) for (const d of [-0.016, 0.016]) c.pipe([[d - 0.012 + 0.1, 0.02, 0.17], [d + 0.012 + 0.1, 0.02, 0.17]], 0.125, d < 0 ? M.pipe : M.bronze, 14);
+      });
+    }
+    // On each run a valve on its standard; and a junction against the wall over the pipes, its lamp burning.
+    const v = a0 + (a1 - a0) * (0.3 + 0.12 * hash(n * 3.1));
+    iron.metal(sector(v, r + 0.02, PIT + 0.17), (c) => {
+      c.turned(0, 0, [[0.05, 0.06, M.brass, 0.8], [0.05, 0.13, M.brass, 1], [0.03, 0.15, M.brass, 1], [0.016, 0.16, M.steel, 1], [0.016, 0.25, M.steel, 1], [0.024, 0.255, M.brass, 1], [0, 0.27, M.brass, 1]], 14);
+      c.pipe(Array.from({ length: 21 }, (_, i) => [0.115 * Math.cos((i / 20) * TAU), 0.115 * Math.sin((i / 20) * TAU), 0.24]), 0.012, M.red, 7, 28);
+      for (let i = 0; i < 3; i += 1) { const b = (i / 3) * Math.PI; c.pipe([[-0.112 * Math.cos(b), -0.112 * Math.sin(b), 0.24], [0.112 * Math.cos(b), 0.112 * Math.sin(b), 0.24]], 0.0075, M.iron, 5); }
+    });
+    junction(iron, a0 + (a1 - a0) * (0.68 + 0.1 * hash(n * 5.3)), n);
+  });
+}
+
+// A junction box against the wall's foot: its cast case and lid, a dial, a tell-tale, its name plate, and
+// the conduits that go down from it to the pipes.
+function junction(iron, a, n) {
+  const w = 0.3 + 0.05 * (n % 2);
+  iron.metal(facing(at(a, WALL - 0.04, PIT + 0.68), at(a, -1, 0)), (c) => {
+    c.plate(-w / 2, w / 2, -0.2, 0.2, 0, 0.1, M.bronze, 0.014);
+    c.plate(-w / 2 + 0.025, w / 2 - 0.025, -0.175, 0.175, 0.1, 0.118, M.dull, 0.007);
+    for (const x of [-1, 1]) for (const y of [-1, 1]) c.bolt(x * (w / 2 - 0.045), y * 0.155, 0.118, 0.011);
+    c.turned(-0.045, 0.06, [[0.075, 0.118, M.brass, 0.7], [0.075, 0.134, M.brass, 1], [0.066, 0.14, M.edge, 1], [0.06, 0.13, M.deep, 0.5]], 20);
+    printed(c, 'dial', -0.087, -0.003, 0.018, 0.102, 0.1305);
+    c.turned(0.075, 0.085, [[0.022, 0.118, M.steel, 0.8], [0.019, 0.132, M.steel, 1], [0, 0.138, n % 2 ? M.cold : M.strip, 1]], 12);
+    c.turned(0.075, 0.03, [[0.016, 0.118, M.black, 0.8], [0.013, 0.14, M.black, 1], [0, 0.142, M.edge, 1]], 10);
+    printed(c, `box${n % 4}`, -0.11, 0.11, -0.115, -0.045, 0.1195);
+    for (const [x, r, m] of [[-0.09, 0.02, M.copper], [-0.03, 0.015, M.rubber], [0.04, 0.026, M.iron], [0.1, 0.014, M.rubber]]) {
+      c.turned(x, -0.2, [[0, 0, M.brass, 0.3]], 3);
+      c.pipe([[x, -0.18, 0.05], [x, -0.27, 0.05], [x + 0.02, -0.38, 0.08], [x + 0.015, -0.54, 0.17], [x + 0.02, -0.7, 0.2]], r, m, plain ? 6 : 9, 12);
+      c.pipe([[x, -0.225, 0.05], [x, -0.2, 0.05]], r + 0.01, M.brass, 9);
+    }
+  });
+  bulkhead(iron, facing(at(a + 0.05, WALL - 0.04, PIT + 1.0), at(a, -1, 0)), 0.04, 1.7);
+}
+
+///////////////
+// The coral through the deck
+///////////////
+
+// Where each strut comes up: it has spread over the plates in a low crust, and from that runners wander
+// out and down between them.
+function roots(iron) {
+  const up = () => new THREE.Vector3(0, 0, 1);
+  STRUTS.forEach(({ a, r }, n) => {
+    iron.put('coral', sector(a, r, PIT), (c) => {
+      for (let k = 0; k < 4; k += 1) { const b = k * 1.6 + n * 0.9; c.crust([0.27 * Math.cos(b), 0.27 * Math.sin(b), 0.012], [0, 0, 1], 0.36 + 0.07 * hash(n * 3 + k), n * 3.1 + k * 1.7); }
+      const count = plain ? 5 : 11;
+      for (let k = 0; k < count; k += 1) {
+        const b = ((k + 0.5 * hash(n * 7 + k)) / count) * TAU;
+        const inward = Math.sin(b) < -0.6;            // toward the platform's gap: short, over the edge
+        const long = inward ? 0.52 : 0.76 + 0.16 * hash(n * 3 + k * 1.7);
+        const w = [0.34, -0.5, 0.42].map((v, i) => v * (hash(n * 11 + k * 3 + i) - 0.25));
+        const on = (d, y, t = 0) => [Math.cos(b + t) * d, Math.sin(b + t) * d, y];
+        const thick = 0.026 + 0.026 * hash(k * 5.3 + n) ** 1.5;
+        c.coral([on(0.3, 0.07), on(0.45, 0.035, w[0] * 0.5), on(0.45 + (long - 0.45) * 0.45, 0.02, w[0] + w[1] * 0.6), on(0.45 + (long - 0.45) * 0.8, 0.012, w[0] + w[1] + w[2]), on(long, -0.012, w[0] + w[1] + w[2] * 1.7), on(long + 0.03, -0.05, w[0] + w[1] + w[2] * 1.9)], [[thick * 1.5, thick * 1.2], [thick * 1.15, thick * 0.85], [thick * 0.8, thick * 0.6], [thick * 0.5, thick * 0.4], [0.013, 0.011]], { segs: plain ? 8 : 13, sides: plain ? 5 : 7, seed: n * 2.1 + k * 1.3, root: 0.3, end: 0, away: up });
+      }
+    });
+  });
 }
 
 ///////////////
 // The walkway, the landing and the back steps
 ///////////////
 
-// A rail of rusty pipe through `points` (the tops of its uprights): the top pipe, a mid pipe
-// RAIL.mid lower, slim round uprights at every point (44).
-function pipeRail(pile, mats, points, foot, thin = 1) {
-  for (let i = 0; i < points.length; i += 1) {
-    const [x, y, z] = points[i];
-    bar(pile, mats.rust, [x, foot(points[i]), z], [x, y + 0.03, z], RAIL.post * thin, 6);
-    // A clamp where the upright meets each pipe.
-    for (const drop of [0, RAIL.top - RAIL.mid]) pile.put(mats.rust, new THREE.CylinderGeometry(RAIL.pipe * thin + 0.008, RAIL.pipe * thin + 0.008, 0.03, 6), [x, y - drop, z]);
-    if (i === 0) continue;
-    const prev = points[i - 1];
-    bar(pile, mats.rust, prev, points[i], RAIL.pipe * thin);
-    bar(pile, mats.rust, plus(prev, [0, -(RAIL.top - RAIL.mid), 0]), plus(points[i], [0, -(RAIL.top - RAIL.mid), 0]), RAIL.pipe * 0.7 * thin);
+// A stretch of the way in, in a frame whose y runs along it: plate down the middle, a channel under bars
+// each side with the ship's light in it, and a kerb.
+function causeway(iron, frame, y0, y1, half, lengths) {
+  const [m, k0] = [0.68, 1.02];                       // half the middle plates' width, and where the kerb begins
+  iron.metal(frame, (c) => {
+    let y = y0;
+    lengths.forEach((share, i) => {
+      const to = y + (y1 - y0) * share;
+      if (i % 2) for (const s of [-1, 1]) plate(c, s < 0 ? [[-m, y], [0, y], [0, to], [-m, to]] : [[0, y], [m, y], [m, to], [0, to]]);
+      else plate(c, [[-m, y], [m, y], [m, to], [-m, to]]);
+      y = to;
+    });
+    for (const s of [-1, 1]) {
+      const [x0, x1] = s < 0 ? [-half, -k0] : [k0, half];
+      { const n = Math.round((y1 - y0) / 0.7); for (let i = 0; i < n; i += 1) plate(c, [[x0, y0 + ((y1 - y0) * i) / n], [x1, y0 + ((y1 - y0) * i) / n], [x1, y0 + ((y1 - y0) * (i + 1)) / n], [x0, y0 + ((y1 - y0) * (i + 1)) / n]], M.gun, { bolts: false }); }
+      if (!plain) for (let q = y0 + 0.15; q < y1; q += 0.34) c.bolt(s * (half - 0.1), q, 0, 0.012);
+      framed(c, s < 0 ? [[-k0, y0], [-m, y0], [-m, y1], [-k0, y1]] : [[m, y0], [k0, y0], [k0, y1], [m, y1]], 0.022, M.iron);
+    }
+    soffit(c, [[-half, y0], [half, y0], [half, y1], [-half, y1]], -0.17, 0, M.dull);
+  });
+  for (const s of [-1, 1]) {
+    const mid = s * (m + k0) / 2;
+    iron.grate(frame, inside(s < 0 ? [[-k0, y0], [-m, y0], [-m, y1], [-k0, y1]] : [[m, y0], [k0, y0], [k0, y1], [m, y1]])(0.026), { glow: 1.0 });
+    const w = (k0 - m) / 2 - 0.01;
+    const glows = [[mid + 0.03, y0, -0.1, mid + 0.03, y1, -0.1, 1.2]];
+    iron.metal(frame, (c) => {
+      const [a, b] = [mid - w, mid + w];
+      for (const [u, v] of [[a, mid], [mid, b]]) c.quad([u, y0, -0.15], [v, y0, -0.15], [v, y1, -0.15], [u, y1, -0.15], M.dull, 0.8);
+      c.quad([a, y0, -0.15], [a, y1, -0.15], [a, y1, -0.02], [a, y0, -0.02], M.dull, 0.8);
+      c.quad([b, y1, -0.15], [b, y0, -0.15], [b, y0, -0.02], [b, y1, -0.02], M.dull, 0.8);
+      c.pipe([[mid - 0.09, y0, -0.1], [mid - 0.09, y1, -0.1]], 0.03, M.copper, 9);
+      c.pipe([[mid + 0.115, y0, -0.115], [mid + 0.115, y1, -0.115]], 0.018, M.brass, 8);
+      c.pipe(Array.from({ length: 9 }, (_, i) => [mid - 0.035 + 0.02 * Math.sin(i * 2.1 + s), y0 + ((y1 - y0) * i) / 8, -0.105]), 0.014, M.rubber, 6, 20);
+    }, glows);
+    iron.metal(frame, (c) => strip(c, mid + 0.01, mid + 0.055, y0 + 0.06, y1 - 0.06, -0.13));
   }
 }
 
-// The walkway down from the landing to the platform, and the landing inside the doors with the
-// step off its left end onto the stair: mesh on iron stringers and cross beams, posts down to the
-// hole beneath, a rusty pipe rail each side (frames 15, 14).
-function walkway(mats, floors, pile) {
-  const z0 = FOOT;
-  floors.push(quad([-WIDE, 0, z0], [WIDE, 0, z0], [WIDE, LANDING, HEAD], [-WIDE, LANDING, HEAD]));
-  for (const sx of [-1, 1]) beam(pile, mats.iron, [sx * (WIDE + 0.04), -0.14, z0], [sx * (WIDE + 0.04), LANDING - 0.14, HEAD], 0.08, 0.26);
-  for (let k = 0; k <= 6; k += 1) {
-    const z = z0 + ((HEAD - z0) * k) / 6;
-    pile.put(mats.iron, new THREE.BoxGeometry(2 * WIDE, 0.06, 0.06), [0, rampY(z) - 0.05, z]);
+// A rail of pipe along 'line' (points of the room at its top), cast balls where the uprights take it, a
+// lower pipe under it, and each upright of 'posts' ([x, y, z] at the top and its foot's height) bolted
+// down on a flange. 'curved' where the line is a round.
+function rail(iron, line, posts, { r = RAIL.pipe, curved = false, drop = RAIL.top - RAIL.mid, ends = true, second = 0 } = {}) {
+  iron.metal(FLAT, (c) => {
+    const top = line.map(flat);
+    const run = (dz, pr, m, sides) => {
+      const points = top.map(([x, y, z]) => [x, y, z - dz]);
+      if (curved) c.pipe(points, pr, m, sides, Math.round(points.length * 1.6), { open: 1.2 });
+      else for (let i = 1; i < points.length; i += 1) c.pipe([points[i - 1], points[i]], pr, m, sides, 1, { open: 1.2 });
+      if (!curved) for (const [x, y, z] of points.slice(1, -1)) ball(c, x, y, z, pr * 1.02, m, sides);
+    };
+    run(0, r, M.rail, plain ? 7 : 11);
+    run(drop, r * 0.62, M.rail, plain ? 6 : 8);
+    if (second) run(second, r * 0.5, M.post, 7);
+    if (ends) for (const [x, y, z] of [top[0], top.at(-1)]) ball(c, x, y, z, r * 1.5, M.brass, 12);
+    for (const [px, py, pz, foot] of posts) {
+      const [x, y, z] = flat([px, py, pz]);
+      c.pipe([[x, y, foot], [x, y, z]], r * 0.72, M.post, plain ? 6 : 10, 1, { open: 1.3 });
+      ball(c, x, y, z, r * 1.42, M.steel, plain ? 7 : 11);
+      ball(c, x, y, z - drop, r * 1.05, M.steel, plain ? 6 : 8);
+      c.turned(x, y, [[0.058, foot, M.iron, 0.4], [0.058, foot + 0.008, M.iron, 0.9], [0.053, foot + 0.012, M.edge, 1], [0.034, foot + 0.012, M.iron, 0.9], [0.03, foot + 0.05, M.post, 0.9], [r * 0.74, foot + 0.07, M.edge, 1]], plain ? 8 : 14);
+      if (!plain) for (let k = 0; k < 3; k += 1) c.bolt(x + 0.045 * Math.cos(k * 2.1 + x), y + 0.045 * Math.sin(k * 2.1 + x), foot + 0.012, 0.008);
+    }
+  });
+}
+
+// The walkway down from the landing to the platform, and the landing inside the doors: plate and barred
+// channels on girders, legs down to the hole beneath, a rail each side (frames 15, 14).
+function walkway(iron) {
+  const rise = Math.atan2(LANDING, HEAD - FOOT);
+  const long = Math.hypot(LANDING, HEAD - FOOT);
+  const [s, c0] = [Math.sin(rise), Math.cos(rise)];
+  const ramp = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, s, c0), new THREE.Vector3(0, c0, -s)).setPosition(0, 0.0, FOOT);
+  causeway(iron, ramp, 0, long, WIDE, [0.5, 0.5]);
+  const landing = sector(0, 0, LANDING);
+  causeway(iron, landing, HEAD, FACE_Z, LAND, [0.26, 0.24, 0.26, 0.24]);
+  // A sill over each joint: at the platform's edge, and where the ramp meets the landing.
+  iron.metal(sector(0, 0, 0.004), (c) => { c.plate(-WIDE - 0.05, WIDE + 0.05, FOOT - 0.12, FOOT + 0.05, -0.03, 0.006, M.brass, 0.006); if (!plain) for (let x = -1.1; x <= 1.1; x += 0.22) c.bolt(x, FOOT - 0.07, 0.006, 0.01); });
+  iron.metal(landing, (c) => { c.plate(-WIDE, WIDE, HEAD - 0.03, HEAD + 0.05, -0.02, 0.005, M.brass, 0.004); });
+  for (const x of [-1, 1]) {
+    girder(iron, [x * (WIDE + 0.04), -0.13, FOOT], [x * (WIDE + 0.04), LANDING - 0.13, HEAD], 0.08, 0.26, M.gun);
+    girder(iron, [x * (LAND + 0.04), LANDING - 0.13, HEAD], [x * (LAND + 0.04), LANDING - 0.13, FACE_Z], 0.08, 0.26, M.gun);
+    // Legs in the hole, tied across.
+    for (const [z, top, px] of [[HEAD + 0.4, LANDING - 0.27, LAND - 0.3], [FACE_Z - 0.3, LANDING - 0.27, LAND - 0.3], [(FOOT + HEAD) / 2, rampY((FOOT + HEAD) / 2) - 0.27, WIDE - 0.2]]) {
+      girder(iron, [x * px, TROUGH, z], [x * px, top, z], 0.12, 0.12, M.iron);
+      girder(iron, [x * px, top - 0.02, z - 0.1], [x * px, top - 0.02, z + 0.1], 0.16, 0.04, M.bronze);
+    }
+    girder(iron, [x * (LAND - 0.3), PIT - 0.2, HEAD + 0.4], [x * (LAND - 0.3), LANDING - 0.4, FACE_Z - 0.3], 0.05, 0.05);
+    girder(iron, [x * (LAND - 0.3), LANDING - 0.4, HEAD + 0.4], [x * (LAND - 0.3), PIT - 0.2, FACE_Z - 0.3], 0.05, 0.05);
+    // A lamp on the landing's side, over the pit.
+    bulkhead(iron, facing([x * (LAND + 0.034), LANDING - 0.13, 5.5], [x, 0, 0]), 0.034, 1.5);   // set back in the girder, clear of who walks under it
   }
-  // The landing.
-  floors.push(quad([-LAND, LANDING, HEAD], [LAND, LANDING, HEAD], [LAND, LANDING, FACE], [-LAND, LANDING, FACE]));
-  for (const sx of [-1, 1]) pile.put(mats.iron, new THREE.BoxGeometry(0.08, 0.26, FACE - HEAD), [sx * (LAND + 0.04), LANDING - 0.14, (HEAD + FACE) / 2]);
-  pile.put(mats.iron, new THREE.BoxGeometry(2 * LAND + 0.16, 0.26, 0.08), [0, LANDING - 0.14, HEAD]);
-  for (let k = 1; k < 4; k += 1) pile.put(mats.iron, new THREE.BoxGeometry(2 * LAND, 0.06, 0.06), [0, LANDING - 0.05, HEAD + ((FACE - HEAD) * k) / 4]);
-  for (let k = 1; k < 5; k += 1) pile.put(mats.iron, new THREE.BoxGeometry(0.06, 0.06, FACE - HEAD), [-LAND + (k * 2 * LAND) / 5, LANDING - 0.06, (HEAD + FACE) / 2]);
-  // Posts down into the hole.
-  for (const sx of [-1, 1]) {
-    post(pile, mats.iron, sx * (LAND - 0.3), HEAD + 0.4, TROUGH, LANDING - 0.27, 0.16);
-    post(pile, mats.iron, sx * (LAND - 0.3), FACE - 0.3, TROUGH, LANDING - 0.27, 0.16);
-    post(pile, mats.iron, sx * (WIDE - 0.2), (FOOT + HEAD) / 2, TROUGH, rampY((FOOT + HEAD) / 2) - 0.27, 0.12);
-  }
+  girder(iron, [-LAND, LANDING - 0.13, HEAD + 0.02], [LAND, LANDING - 0.13, HEAD + 0.02], 0.08, 0.24, M.gun);
+  for (let k = 0; k < 4; k += 1) { const z = HEAD + 0.5 + k * 0.72; girder(iron, [-LAND, LANDING - 0.22, z], [LAND, LANDING - 0.22, z], 0.06, 0.09); }
+  for (let k = 0; k < 3; k += 1) { const z = FOOT + 0.2 + k * 0.45; girder(iron, [-WIDE, rampY(z) - 0.23, z], [WIDE, rampY(z) - 0.23, z], 0.06, 0.09); }
   // The rails: up the walkway each side, and round the landing's open edges to the wall.
-  const onRamp = (x, z) => [x, rampY(z) + RAIL.top, z];
-  const onLanding = (x, z) => [x, LANDING + RAIL.top, z];
-  const footOf = (p) => (p[2] <= HEAD + 0.01 && Math.abs(p[0]) < WIDE + 0.01 ? rampY(p[2]) : LANDING);
   for (const sx of [-1, 1]) {
     const x = sx * (WIDE - 0.04);
-    pipeRail(pile, mats, [onRamp(x, FOOT + 0.12), onRamp(x, FOOT + (HEAD - FOOT) * 0.33), onRamp(x, FOOT + (HEAD - FOOT) * 0.67), onLanding(x, HEAD + 0.04), onLanding(sx * (LAND - 0.04), HEAD + 0.04)], footOf);
+    const y = (z) => rampY(z) + RAIL.top;
+    const [z0, z1] = [FOOT + 0.12, HEAD + 0.04];
+    const out = sx * (LAND - 0.04);
+    const post = (px, z) => [px, y(z), z, rampY(z)];
+    rail(iron, [[x, y(z0), z0], [x, y(z1), z1], [out, y(z1), z1], [out, y(z1), FACE_Z - 0.1]], [post(x, z0), post(x, (z0 + z1) / 2), post(x, z1), post(out, z1), post(out, (HEAD + FACE_Z) / 2), post(out, FACE_Z - 0.1)]);
   }
-  pipeRail(pile, mats, [onLanding(LAND - 0.04, HEAD + 0.04), onLanding(LAND - 0.04, (HEAD + FACE) / 2), onLanding(LAND - 0.04, FACE - 0.1)], footOf);
-  pipeRail(pile, mats, [onLanding(-LAND + 0.04, HEAD + 0.04), onLanding(-LAND + 0.04, (HEAD + FACE) / 2), onLanding(-LAND + 0.04, FACE - 0.1)], footOf);
 }
 
-// The steps down from the back of the platform into the pit, toward the corridor: five mesh
-// treads between iron stringers, a rusty pipe rail each side.
-function backSteps(mats, floors, pile) {
+// The steps down from the back of the platform into the pit: five framed treads of grating with worn
+// brass nosings lit under their lips, between channel stringers, a rail each side.
+function backSteps(iron) {
   const count = 5;
   const run = (STEPS.top - STEPS.bottom) / (count + 1);
-  for (let i = 0; i < count; i += 1) {
-    const z = STEPS.top - (i + 1) * run;
-    const y = (PIT * (i + 1)) / (count + 1);
-    floors.push(quad([-STEPS.half, y, z + run / 2 + 0.01], [STEPS.half, y, z + run / 2 + 0.01], [STEPS.half, y, z - run / 2 - 0.01], [-STEPS.half, y, z - run / 2 - 0.01]));
-    pile.put(mats.iron, new THREE.BoxGeometry(STEPS.half * 2, 0.05, 0.05), [0, y - 0.025, z + run / 2]);
-  }
-  // The head of the steps, level with the platform, from inside its edge to the first tread, so
-  // there is no gap between the platform's round edge and the steps.
-  floors.push(quad([-STEPS.half, 0, STEPS.top + 0.14], [STEPS.half, 0, STEPS.top + 0.14], [STEPS.half, 0, STEPS.top - run / 2 + 0.02], [-STEPS.half, 0, STEPS.top - run / 2 + 0.02]));
-  for (const sx of [-1, 1]) beam(pile, mats.iron, [sx * (STEPS.half + 0.03), -0.16, STEPS.top + 0.1], [sx * (STEPS.half + 0.03), PIT - 0.1, STEPS.bottom], 0.06, 0.3);
+  const wide = STEPS.half;
+  // Seen from the foot, looking in: x across, y toward the platform.
+  const frame = (y, z) => new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0)).setPosition(0, y, z);
+  for (let i = 0; i < count; i += 1) tread(iron, frame((PIT * (i + 1)) / (count + 1), STEPS.top - (i + 1) * run), [[-wide, -run / 2 - 0.012], [wide, -run / 2 - 0.012], [wide, run / 2 + 0.012], [-wide, run / 2 + 0.012]], 0);
+  // The head of the steps, level with the platform, from inside its edge to the first tread.
+  const head = [[-wide, STEPS.top - run / 2 + 0.02], [wide, STEPS.top - run / 2 + 0.02], [wide, STEPS.top + 0.2], [-wide, STEPS.top + 0.2]];
+  iron.metal(new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0)).setPosition(0, 0.003, 0), (c) => {
+    const p = ccw(head.map(([x, z]) => [x, -z]));
+    plate(c, p, M.tread);
+    c.plate(-wide, wide, -(STEPS.top - run / 2 + 0.02) - 0.02, -(STEPS.top - run / 2 + 0.02) + 0.035, -0.05, 0.002, M.brass, 0.008);
+  });
   for (const sx of [-1, 1]) {
-    const x = sx * (STEPS.half - 0.02);
-    pipeRail(pile, mats, [[x, RAIL.top, STEPS.top + 0.06], [x, RAIL.top + PIT / 2, (STEPS.top + STEPS.bottom) / 2], [x, PIT + RAIL.top, STEPS.bottom]], (p) => PIT * Math.min(1, Math.max(0, (STEPS.top - p[2]) / (STEPS.top - STEPS.bottom))));
+    girder(iron, [sx * (wide + 0.035), -0.14, STEPS.top + 0.06], [sx * (wide + 0.035), PIT - 0.06, STEPS.bottom + 0.02], 0.06, 0.28, M.gun);
+    const x = sx * (wide - 0.02);
+    const foot = (z) => PIT * Math.min(1, Math.max(0, (STEPS.top - z) / (STEPS.top - STEPS.bottom)));
+    const zs = [STEPS.top + 0.06, (STEPS.top + STEPS.bottom) / 2, STEPS.bottom];
+    rail(iron, zs.map((z) => [x, foot(z) + RAIL.top, z]), zs.map((z) => [x, foot(z) + RAIL.top, z, foot(z)]));
   }
+  lamp(0, PIT + 0.35, STEPS.top - 0.15, 0.8);
+}
+
+// One open tread: its outline in its own frame, the edge from its point 'front' on facing who climbs it. A
+// brass nosing along that edge with a row of small lit slots under its lip, and grating in a frame behind.
+function tread(iron, frame, points, front, { glow = 0.55, slots = 16, bottom = true } = {}) {
+  const [a, b] = [points[front], points[(front + 1) % 4]];
+  const [d, c0] = [points[(front + 3) % 4], points[(front + 2) % 4]];
+  const lip = (p, q) => { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [p[0] + ((q[0] - p[0]) * 0.05) / l, p[1] + ((q[1] - p[1]) * 0.05) / l]; };
+  const [e, g] = [lip(a, d), lip(b, c0)];
+  const nose = [a, b, g, e];
+  const rest = [e, g, c0, d];
+  iron.metal(frame, (c) => {
+    c.slab(nose, -0.045, 0.004, M.brass, 0.009, M.edge);
+    framed(c, rest, 0.026, M.iron);
+    // Its sides and underside.
+    rest.forEach((p, i) => { if (i === 0) return; const q = rest[(i + 1) % 4]; c.quad([...p, -0.04], [...q, -0.04], [...q, 0], [...p, 0], M.iron, 0.7); });
+    if (bottom) { soffit(c, rest, -0.042, 0.03, M.iron); soffit(c, nose, -0.046, 0, M.dull); }
+    if (plain) return;
+    const n = [(b[1] - a[1]), -(b[0] - a[0])];
+    const l = Math.hypot(...n);
+    const off = [(n[0] / l) * 0.0015, (n[1] / l) * 0.0015];
+    for (let k = 0; k < slots; k += 1) {
+      const on = (u, z) => [a[0] + (b[0] - a[0]) * u + off[0], a[1] + (b[1] - a[1]) * u + off[1], z];
+      const [u, v] = [(k + 0.22) / slots, (k + 0.78) / slots];
+      c.quad(on(u, -0.036), on(v, -0.036), on(v, -0.018), on(u, -0.018), shade(M.strip, 0.75 + 0.35 * hash(k * 3.1 + a[1])));
+    }
+  });
+  iron.grate(frame, inside(rest)(0.03), { glow });
 }
 
 ///////////////
 // The rails round the platform
 ///////////////
 
-// Three sections of rusty pipe rail round the platform's edge, the walkway's head, the back steps
-// and most of the left side left open; yellow foam rolls bound round the top pipe at the
-// walkway's head and by the seat, and black rubber sleeves on the lower pipe (14, 16, 21).
-function platformRails(mats, pile) {
-  for (const [i, [a0, a1]] of SECTIONS.entries()) {
-    arc(pile, mats.rust, RAIL.r, a0, a1, RAIL.top, RAIL.pipe, 10);
-    arc(pile, mats.rust, RAIL.r, a0, a1, RAIL.mid, RAIL.pipe * 0.7, 8);
-    const count = Math.max(2, Math.round(((a1 - a0) * RAIL.r) / 1.2) + 1);
-    for (let k = 0; k < count; k += 1) {
-      const a = a0 + ((a1 - a0) * k) / (count - 1);
-      const [x, , z] = at(a, RAIL.r, 0);
-      bar(pile, mats.rust, [x, 0, z], [x, RAIL.top + 0.03, z], RAIL.post, 6);
-    }
+// The rails round the platform's edge, the walkway's head, the back steps and most of the left side left
+// open; padded rolls bound round the top pipe at the walkway's head and by the seat (14, 16, 21), and a
+// toe board along the foot.
+function platformRails(iron) {
+  for (const [a0, a1] of SECTIONS) {
+    const n = Math.round((a1 - a0) / 0.1);
+    const line = Array.from({ length: n + 1 }, (_, i) => at(a0 + ((a1 - a0) * i) / n, RAIL.r, RAIL.top));
+    const posts = Math.round((a1 - a0) / 0.3);
+    rail(iron, line, Array.from({ length: posts + 1 }, (_, i) => [...at(a0 + ((a1 - a0) * i) / posts, RAIL.r, RAIL.top), 0]), { curved: true, second: 0.68 });
+    iron.metal(FLAT, (c) => {
+      for (let i = 0; i < n; i += 1) {
+        const [u, v] = [a0 + ((a1 - a0) * i) / n, a0 + ((a1 - a0) * (i + 1)) / n];
+        const row = [[3.462, 0.0], [3.462, 0.07], [3.452, 0.078], [3.442, 0.07], [3.442, 0.0]];
+        row.slice(1).forEach(([r, y], j) => c.quad(P(u, row[j][0], row[j][1]), P(v, row[j][0], row[j][1]), P(v, r, y), P(u, r, y), j % 3 ? M.edge : M.gun, 0.85));
+      }
+    });
   }
-  // Four lumpy rolls, each a different squashed ball, put on the pipe in fat split lengths, a
-  // forearm thick and four or five to a run (14, 21, 26, 39).
-  const rolls = [0, 1, 2, 3].map((v) => lump(v));
   for (const [s, from, count] of FOAM) {
     const a1 = SECTIONS[s][1];
     for (let k = 0; k < count; k += 1) {
       const seed = s * 13 + from * 7 + k;
-      const a = from + (k * 0.27) / RAIL.r + 0.006 * hash(seed * 2.1);
-      if (a > a1 - 0.08) break;
-      const fat = 0.085 * (0.92 + 0.16 * hash(seed));
-      pile.put(mats.foam, rolls[Math.floor(hash(seed * 3.3) * 4)], at(a, RAIL.r, RAIL.top + 0.012 * (hash(seed * 5.5) - 0.5)), [0.12 * (hash(seed * 7.7) - 0.5), a, -Math.PI / 2 + 0.08 * (hash(seed * 9.1) - 0.5)], [fat, 0.125 + 0.012 * hash(seed * 1.7), fat * (0.88 + 0.2 * hash(seed * 4.9))]);
+      const long = 0.27 + 0.03 * (hash(seed * 1.7) - 0.5);
+      const a = from + (k * 0.31) / RAIL.r;
+      if (a > a1 - 0.05) break;
+      iron.metal(facing(at(a, RAIL.r, RAIL.top - 0.004), [Math.cos(a), 0, -Math.sin(a)]), (c) => roll(c, long, 0.078 + 0.006 * hash(seed * 2.9), seed));
     }
   }
+}
+
+// A padded roll about z: stuffed hide drawn in at its ends round the pipe, creased toward them, a laced
+// seam along its underside, and a strap with its buckle round it.
+function roll(c, long, r, seed) {
+  const [n, m] = plain ? [6, 9] : [14, 20];
+  const spin = 0.5 * (hash(seed * 4.1) - 0.5);
+  const at3 = (u, b) => {
+    const e = Math.abs(u * 2 - 1);                    // 0 in its middle, 1 at an end
+    const full = 0.4 + 0.6 * (1 - e ** 3.4) ** 0.5;
+    const pucker = 0.05 * e ** 3 * Math.cos(b * 11 + seed) + 0.02 * Math.sin(b * 3 + u * 9 + seed) * (1 - e);
+    const strap = 0.13 * Math.exp(-((((u - 0.5) * long) / 0.012) ** 2));
+    const seam = 0.07 * Math.exp(-((Math.atan2(Math.sin(b - 4.4), Math.cos(b - 4.4)) / 0.09) ** 2));
+    const d = r * full * (1 + pucker - strap - seam);
+    return [Math.cos(b + spin) * d, Math.sin(b + spin) * d - 0.004 * (1 - e), (u - 0.5) * long];
+  };
+  const tone = shade(M.hide, 0.8 + 0.4 * hash(seed * 5.7));
+  const rows = [];
+  for (let i = 0; i <= n; i += 1) {
+    const u = 0.5 - 0.5 * Math.cos((i / n) * Math.PI);
+    rows.push(Array.from({ length: m + 1 }, (_, j) => {
+      const b = (j / m) * TAU;
+      const p = at3(u, b);
+      const [q, s] = [at3(u, b + 0.03), at3(Math.min(1, u + 0.01), b)];
+      const back = at3(Math.max(0, u - 0.01), b);
+      const [x1, y1, z1] = [0, 1, 2].map((k) => q[k] - p[k]);
+      const [x2, y2, z2] = [0, 1, 2].map((k) => s[k] - back[k]);
+      const w = [y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2];
+      const l = Math.hypot(...w) || 1;
+      const e = Math.abs(u * 2 - 1);
+      return c.vertex(p, w.map((v) => v / l), [b * r, u * long], tone, (0.62 + 0.38 * (w[1] / l)) * (1 - 0.5 * e ** 6) * (1 - 0.4 * Math.exp(-((((u - 0.5) * long) / 0.018) ** 2))));
+    }));
+  }
+  for (let i = 0; i < n; i += 1) for (let j = 0; j < m; j += 1) {
+    c.tri(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1]);
+    c.tri(rows[i][j], rows[i + 1][j + 1], rows[i + 1][j]);
+  }
+  for (const s of [-1, 1]) c.pipe([[0, 0, s * long * 0.485], [0, 0, s * long * 0.515]], r * 0.5, M.strap, 12);
+  const w = r * 0.955;
+  for (let j = 0; j < (plain ? 0 : 20); j += 1) {     // the strap
+    const [u, v] = [(j / 20) * TAU, ((j + 1) / 20) * TAU];
+    const on = (b, z) => [Math.cos(b) * w, Math.sin(b) * w - 0.004, z];
+    c.quad(on(u, -0.011), on(v, -0.011), on(v, 0.011), on(u, 0.011), M.strap, 0.85);
+  }
+  const b = 1.0 + 0.8 * hash(seed);
+  const on = (d, z) => [Math.cos(b + d) * (w + 0.004), Math.sin(b + d) * (w + 0.004) - 0.004, z];
+  if (!plain) c.pipe([on(-0.16, -0.016), on(0.16, -0.016), on(0.16, 0.016), on(-0.16, 0.016), on(-0.16, -0.016)], 0.0032, M.brass, 5, 18);
 }
 
 ///////////////
 // The stair and the gallery
 ///////////////
 
-// The open steel stair round the wall (frames 15, 44): from the small landing over the ladder's
-// head, deep in on the left, it climbs back toward the doors to the gallery over the doors' end.
-// Mesh treads with no risers on two curved black stringers, wall brackets under them, a rusty pipe
-// rail on the inner side; the landing and the gallery mesh on iron brackets from the wall, the
-// rail on along their inner edges and across their ends, and the hatch the ladder comes up through.
-function stairAndGallery(mats, floors, pile) {  // `floors` takes the treads, the landing's and the gallery's mesh
+// The open steel stair round the wall (frames 15, 44): from the small landing over the ladder's head, deep
+// in on the left, it climbs back toward the doors to the gallery over the doors' end. Framed treads of
+// grating with lit brass nosings between two curved channel stringers; the landing and the gallery in
+// panels of grating and plate; girders and gussets under them from the wall, a caged lamp under every
+// other one; a rail and a toe board along their inner edges and across their ends, and the hatch the
+// ladder comes up through.
+function stairAndGallery(iron) {
   const run = (CLIMB.head - CLIMB.foot) / TREADS;
   const slope = (a) => climbY(Math.sin(a), Math.cos(a));
   for (let k = 0; k < TREADS; k += 1) {
-    const lo = CLIMB.foot + k * run - run * 0.02;
-    const hi = CLIMB.foot + (k + 1) * run + run * 0.02;
+    const h = run / 2 + run * 0.02;
     const y = PERCH.y + ((GALLERY.y - PERCH.y) * (k + 0.5)) / TREADS;
-    floors.push(...band(CLIMB.r0, CLIMB.r1, lo, hi, () => y, 2));
-    for (const a of [lo, hi]) beam(pile, mats.rust, at(a, CLIMB.r0, y - 0.015), at(a, CLIMB.r1, y - 0.015), 0.015, 0.025);  // thin edges, so the mesh reads open (15)
+    // The bearing grows as it climbs, and x runs the other way: the edge at +x meets who climbs.
+    tread(iron, sector(CLIMB.foot + (k + 0.5) * run, 0, y), slice(h, CLIMB.r0, CLIMB.r1), 1, { glow: 0.5, slots: 34 });
   }
-  // The stringers, following the slope a little under the treads.
-  const along = 10;
-  for (const r of [CLIMB.r0 - 0.03, CLIMB.r1 + 0.03]) {
-    for (let i = 0; i < along; i += 1) {
-      const u = CLIMB.foot + ((CLIMB.head - CLIMB.foot) * i) / along;
-      const v = CLIMB.foot + ((CLIMB.head - CLIMB.foot) * (i + 1)) / along;
-      beam(pile, mats.iron, at(u, r, slope(u) - 0.2), at(v, r, slope(v) - 0.2), 0.05, 0.22);
+  // The stringers: channels bent to the slope, bolted to every tread.
+  const along = 12;
+  for (const r of [CLIMB.r0 - 0.03, CLIMB.r1 + 0.03]) for (let i = 0; i < along; i += 1) {
+    const [u, v] = [0, 1].map((e) => CLIMB.foot + ((CLIMB.head - CLIMB.foot) * (i + e)) / along);
+    girder(iron, at(u, r, slope(u) - 0.17), at(v, r, slope(v) - 0.17), 0.05, 0.24, M.gun);
+    if (r > CLIMB.r1) continue;
+    const [a, y] = [(u + v) / 2, slope((u + v) / 2) - 0.17];
+    iron.metal(facing(at(a, r - 0.007, y), at(a, -1, 0)), (c) => {      // a boss at each tread's end, and a cleat over the joint
+      c.turned(0, 0, [[0.062, 0, M.bronze, 0.6], [0.06, 0.012, M.edge, 1], [0.047, 0.014, M.bronze, 1], [0.04, 0.006, M.deep, 0.5], [0.026, 0.006, M.dull, 0.7], [0.022, 0.02, M.brass, 1], [0, 0.023, M.brass, 1]], plain ? 9 : 18);
+      if (!plain) for (const s of [-1, 1]) for (const z of [-0.07, 0.07]) c.bolt(s * 0.105, z, 0.0, 0.011);
+    });
+  }
+  // The landing and the gallery in panels, the hatch cut out of the one over the ladder.
+  const hatch = [[LADDER.a - HATCH.half, HATCH.r0], [LADDER.a + HATCH.half, HATCH.r0], [LADDER.a + HATCH.half, HATCH.r1 + 0.2], [LADDER.a - HATCH.half, HATCH.r1 + 0.2]].map(([a, r]) => [r * Math.sin(a), r * Math.cos(a)]);
+  for (const [from, to, y, r0, r1, n, holes] of [[PERCH.end, CLIMB.foot, PERCH.y, PERCH.r0, PERCH.r1, 3, [hatch]], [CLIMB.head, GALLERY.end, GALLERY.y, GALLERY.r0, GALLERY.r1, 3, []]]) {
+    const w = (to - from) / n;
+    const cuts = [r0, r0 + 0.42, r0 + 1.42, r1 - 0.42, r1];
+    for (let k = 0; k < n; k += 1) {
+      const a = from + (k + 0.5) * w;
+      const frame = sector(a, 0, y);
+      for (let j = 0; j < cuts.length - 1; j += 1) {
+        const points = slice(w / 2, cuts[j], cuts[j + 1]);
+        const parts = cutAll(points, holes.map((hole) => seenAt(a, hole)));
+        const grated = j === 2 ? k % 2 === 0 : j === 1 ? k % 2 === 1 : false;
+        for (const part of parts) {
+          iron.metal(frame, (c) => {
+            if (grated) { framed(c, part, 0.03, M.iron); soffit(c, part, -0.042, 0.035, M.iron); }
+            else { plate(c, part, j === 3 ? M.iron : M.tread); soffit(c, part, -0.034, 0, M.dull); }
+          });
+          if (grated) iron.grate(frame, inside(part)(0.034), { glow: 0.5, turned: k % 2 === 0 });
+        }
+      }
+      // The toe board on the inner edge, and the curb under it.
+      iron.metal(frame, (c) => {
+        const [x, yy] = [r0 * Math.sin(w / 2), r0 * Math.cos(w / 2)];
+        c.plate(-x, x, yy - 0.055, yy - 0.035, -0.2, 0.09, M.gun, 0.004);
+        if (!plain) for (const d of [-0.62, 0, 0.62]) c.bolt(d * x, yy - 0.045, 0.088, 0.008);
+        c.quad([-x, yy - 0.055, -0.2], [x, yy - 0.055, -0.2], [x, yy - 0.055, 0.086], [-x, yy - 0.055, 0.086], M.gun, 0.9);
+        c.quad([-x, yy - 0.057, -0.06], [x, yy - 0.057, -0.06], [x, yy - 0.057, -0.045], [-x, yy - 0.057, -0.045], M.brass, 1);
+      });
     }
+    // The girders along both edges and across the ends.
+    const m = 6;
+    for (const r of [r0 - 0.02, r1 + 0.03]) for (let i = 0; i < m; i += 1) girder(iron, at(from + ((to - from) * i) / m, r, y - 0.12), at(from + ((to - from) * (i + 1)) / m, r, y - 0.12), 0.05, 0.15, M.gun);
+    for (const a of [from, to]) girder(iron, at(a, r0 - 0.03, y - 0.12), at(a, WALL_FOOT, y - 0.12), 0.07, 0.15, M.gun);
   }
-  // The landing at the stair's foot, with the hatch cut out of it over the ladder, and the
-  // gallery on from the stair's head over the doors' end.
-  const low = () => PERCH.y;
-  floors.push(...band(PERCH.r0, PERCH.r1, PERCH.end, LADDER.a - HATCH.half, low, 1));
-  floors.push(...band(PERCH.r0, PERCH.r1, LADDER.a + HATCH.half, CLIMB.foot, low, 3));
-  floors.push(...band(PERCH.r0, HATCH.r0, LADDER.a - HATCH.half, LADDER.a + HATCH.half, low, 1));
-  floors.push(...band(GALLERY.r0, GALLERY.r1, CLIMB.head, GALLERY.end, () => GALLERY.y, 6));
-  for (const r of [PERCH.r0 - 0.03, PERCH.r1 + 0.03]) {
-    arc(pile, mats.iron, r, PERCH.end, CLIMB.foot, PERCH.y - 0.1, 0.06, 4);
-    arc(pile, mats.iron, r, CLIMB.head, GALLERY.end, GALLERY.y - 0.1, 0.06, 4);
-  }
-  for (const a of [LADDER.a - HATCH.half, LADDER.a + HATCH.half]) beam(pile, mats.iron, at(a, HATCH.r0, PERCH.y - 0.06), at(a, PERCH.r1, PERCH.y - 0.06), 0.05, 0.12);
-  beam(pile, mats.iron, at(LADDER.a - HATCH.half, HATCH.r0, PERCH.y - 0.06), at(LADDER.a + HATCH.half, HATCH.r0, PERCH.y - 0.06), 0.05, 0.12);
-  for (const [a, y] of [[PERCH.end, PERCH.y], [GALLERY.end, GALLERY.y]]) pile.put(mats.iron, new THREE.BoxGeometry(0.08, 0.2, WALL_FOOT - PERCH.r0), at(a, (WALL_FOOT + PERCH.r0) / 2, y - 0.1), [0, a, 0]);
-  // Brackets from the wall: an arm under the deck or the stringers and a strut below it.
+  // Round the hatch, rubbed bright by hands.
+  for (const s of [-1, 1]) girder(iron, at(LADDER.a + s * HATCH.half, HATCH.r0, PERCH.y - 0.04), at(LADDER.a + s * HATCH.half, PERCH.r1, PERCH.y - 0.04), 0.045, 0.09, M.brass);
+  girder(iron, at(LADDER.a - HATCH.half, HATCH.r0, PERCH.y - 0.04), at(LADDER.a + HATCH.half, HATCH.r0, PERCH.y - 0.04), 0.045, 0.09, M.brass);
+  // From the wall: an arm under the deck or the stringers, a strut below it, a gusset in the corner, and
+  // the plate they are bolted to the wall by.
   const brackets = [];
-  for (let a = CLIMB.foot + 0.08; a < CLIMB.head; a += 0.14) brackets.push([a, slope(a) - 0.3]);
-  for (let a = CLIMB.head + 0.06; a < GALLERY.end; a += 0.13) brackets.push([a, GALLERY.y - 0.16]);
-  for (let a = CLIMB.foot - 0.06; a > PERCH.end; a -= 0.13) if (Math.abs(a - LADDER.a) > HATCH.half + 0.04) brackets.push([a, PERCH.y - 0.16]);
-  for (const [a, y] of brackets) {
-    beam(pile, mats.iron, at(a, WALL_FOOT, y), at(a, PERCH.r0 - 0.05, y), 0.06, 0.08);
-    beam(pile, mats.iron, at(a, WALL_FOOT, y - 0.7), at(a, PERCH.r0 + 0.25, y - 0.04), 0.05, 0.05);
-  }
-  // The rail on the inner edge: from the wall across the landing's far end, along it, up the
-  // stair, along the gallery and across its end to the wall.
-  const r = PERCH.r0 - 0.06;                        // over the inner stringer, just off the walkable band, so feet stopped at its edge never reach it
-  const path = [at(PERCH.end + 0.04, PERCH.r1 + 0.28, PERCH.y + RAIL.top)];
-  for (let i = 0; i <= 3; i += 1) {
-    const a = PERCH.end + 0.04 + ((CLIMB.foot - PERCH.end - 0.04) * i) / 3;
-    path.push(at(a, r, slope(a) + RAIL.top));
-  }
-  for (let i = 1; i <= 6; i += 1) {
-    const a = CLIMB.foot + ((CLIMB.head - CLIMB.foot) * i) / 6;
-    path.push(at(a, r, slope(a) + RAIL.top));
-  }
-  for (let i = 1; i <= 4; i += 1) {
-    const a = CLIMB.head + ((GALLERY.end - 0.04 - CLIMB.head) * i) / 4;
-    path.push(at(a, r, GALLERY.y + RAIL.top));
-  }
-  path.push(at(GALLERY.end - 0.04, GALLERY.r1 + 0.28, GALLERY.y + RAIL.top));
-  pipeRail(pile, mats, path, (p) => climbY(p[0], p[2]), 0.6);
+  for (let a = CLIMB.foot + 0.1; a < CLIMB.head - 0.05; a += 0.21) brackets.push([a, slope(a) - 0.34]);
+  for (const a of [CLIMB.head + 0.09, CLIMB.head + 0.27, CLIMB.head + 0.45]) brackets.push([a, GALLERY.y - 0.23]);
+  for (const a of [CLIMB.foot - 0.06, CLIMB.foot - 0.2, PERCH.end + 0.05]) if (Math.abs(a - LADDER.a) > HATCH.half + 0.04) brackets.push([a, PERCH.y - 0.23]);
+  brackets.forEach(([a, y], k) => {
+    girder(iron, at(a, WALL_FOOT, y), at(a, PERCH.r0 - 0.04, y), 0.07, 0.1, M.gun);
+    girder(iron, at(a, WALL_FOOT - 0.03, y - 0.62), at(a, PERCH.r0 + 0.75, y - 0.07), 0.05, 0.06, M.iron);
+    iron.metal(facing(at(a, WALL_FOOT - 0.01, y - 0.3), at(a, -1, 0)), (c) => {
+      c.plate(-0.09, 0.09, -0.42, 0.4, 0, 0.022, M.dull, 0.006);
+      for (const x of [-0.06, 0.06]) for (const z of [-0.37, -0.1, 0.12, 0.35]) c.bolt(x, z, 0.022, 0.014);
+    });
+    if (k % 2 === 0) bulkhead(iron, facing(at(a + 0.03, 5.9, y - 0.05), [0, -1, 0], at(a, 1, 0)), 0.06, 1.1, 0.12);
+  });
+  // The rail on the inner edge: from the wall across the landing's far end, along it, up the stair, along
+  // the gallery and across its end to the wall. Off the walk by as much as feet stopped at its edge need.
+  const r = PERCH.r0 - 0.06;
+  const top = (a) => at(a, r, slope(a) + RAIL.top);
+  const span = (u, v, n) => Array.from({ length: n }, (_, i) => u + ((v - u) * i) / (n - 1));
+  const foot = (p) => climbY(p[0], p[2]);
+  const pipe = 0.021;
+  const low = at(PERCH.end + 0.04, PERCH.r1 + 0.28, PERCH.y + RAIL.top);
+  const high = at(GALLERY.end - 0.04, GALLERY.r1 + 0.28, GALLERY.y + RAIL.top);
+  const [corner, last] = [top(PERCH.end + 0.04), top(GALLERY.end - 0.04)];
+  const posted = (list) => list.map((p) => [...p, foot(p)]);
+  const between2 = (p, q, u) => p.map((v, i) => v + (q[i] - v) * u);
+  rail(iron, [low, corner], posted([between2(low, corner, 0.1), between2(low, corner, 0.55)]), { r: pipe, second: 0.7 });
+  rail(iron, span(PERCH.end + 0.04, CLIMB.foot, 7).map(top), posted([top(PERCH.end + 0.04), top(-1.68), top(CLIMB.foot)]), { r: pipe, curved: true, second: 0.7 });
+  rail(iron, span(CLIMB.foot, CLIMB.head, 9).map(top), posted([top(-1.21), top(-1.0)]), { r: pipe, curved: true, ends: false, second: 0.7 });
+  rail(iron, span(CLIMB.head, GALLERY.end - 0.04, 7).map(top), posted([top(CLIMB.head), top(-0.55), top(GALLERY.end - 0.04)]), { r: pipe, curved: true, second: 0.7 });
+  rail(iron, [last, high], posted([between2(last, high, 0.45), between2(last, high, 0.9)]), { r: pipe, second: 0.7 });
 }
 
 ///////////////
 // The ladder
 ///////////////
 
-// The iron ladder on the wall left of the console (frames 21, 30): two flat stiles 0.45 apart
-// stood off the wall on brackets, round rungs every 0.3 m, from the pit floor up through the
-// landing's hatch to a metre above it. Its foot and its head are each a group of their own, by
-// which the ladder is worked. Returns them.
-function ladder(room, mats, pile) {
+// The iron ladder on the wall left of the console (frames 21, 30): two channel stiles 0.45 apart stood
+// off the wall on brackets, rungs worn bright in their middles every 0.3 m, from the pit floor up through
+// the landing's hatch to a metre above it. Its foot and its head are each a group of their own, by which
+// the ladder is worked. Returns them.
+function ladder(room, iron) {
   const a = LADDER.a;
   const r = LADDER.wall - 0.02;
-  const side = across(a);
   const top = PERCH.y + 1.0;
   // The foot's group is the lowest 1.5 m only: the owner stands under a metre off the wall to work
   // it, and a group much taller would hold the eye inside its surrounds, where nothing near is
   // pointed at (cabin.js aimAt).
-  const FOOT_TOP = PIT + 1.5;
-  const ends = [['tardis-ladder-foot', PIT, FOOT_TOP], ['tardis-ladder-head', PERCH.y - 0.3, top]];
-  const groups = ends.map(([name, y0, y1]) => {
-    const group = new THREE.Group();
-    group.name = name;
-    group.position.set(...at(a, r, (y0 + y1) / 2));
-    room.add(group);
-    return { group, pile: heap(group), y0, y1 };
+  const rungs = Array.from({ length: Math.floor((top - 0.35 - PIT) / 0.3) + 1 }, (_, i) => PIT + 0.3 + i * 0.3);
+  const cuts = [PIT, PIT + 1.5, PERCH.y - 0.3, top];
+  const names = ['tardis-ladder-foot', null, 'tardis-ladder-head'];
+  const groups = [];
+  names.forEach((name, i) => {
+    const [y0, y1] = [cuts[i], cuts[i + 1]];
+    const mid = (y0 + y1) / 2;
+    let own = iron;
+    let to = facing(at(a, r, 0), at(a, -1, 0));
+    if (name) {
+      const group = new THREE.Group();
+      group.name = name;
+      group.position.set(...at(a, r, mid));
+      room.add(group);
+      groups.push(group);
+      own = yard(group, name);
+      to = facing([0, -mid, 0], at(a, -1, 0));
+    }
+    own.metal(to, (c) => {                            // x across, y up, z into the room
+      for (const s of [-1, 1]) {
+        c.plate(s * 0.225 - 0.02, s * 0.225 + 0.02, y0, y1, -0.03, 0.028, M.iron, 0.006);
+        for (const y of rungs) if (y >= y0 && y < y1) { c.turned(s * 0.225, y, [[0.024, 0.028, M.steel, 0.8], [0.02, 0.036, M.steel, 1], [0, 0.038, M.steel, 1]], 8); }
+        for (const y of [PIT + 0.4, 0.6, PERCH.y + 0.7]) if (y >= y0 && y < y1) { c.plate(s * 0.225 - 0.03, s * 0.225 + 0.03, y - 0.03, y + 0.03, -(WALL_FOOT + 0.04 - r), -0.03, M.bronze, 0.005); }
+        if (y1 === top) ball(c, s * 0.225, y1 + 0.02, 0, 0.036, M.brass, 12);
+      }
+      for (const y of rungs) if (y >= y0 && y < y1) {
+        c.pipe([[-0.205, y, 0], [-0.09, y, 0]], 0.019, M.iron, 10, 1, { open: 1.4 });
+        c.pipe([[-0.09, y, 0], [0.09, y, 0]], 0.0185, M.steel, 10, 1, { open: 1.4 });
+        c.pipe([[0.09, y, 0], [0.205, y, 0]], 0.019, M.iron, 10, 1, { open: 1.4 });
+      }
+    });
+    if (name) own.done();
   });
-  const onPile = (y) => groups.find((g) => y >= g.y0 && y <= g.y1) ?? null;
-  const put = (material, geometry, p, turn) => {
-    const owner = onPile(p[1]);
-    if (owner) owner.pile.put(material, geometry, [p[0] - owner.group.position.x, p[1] - owner.group.position.y, p[2] - owner.group.position.z], turn);
-    else pile.put(material, geometry, p, turn);
-  };
-  // The stiles, in lengths that fall in the foot, the middle and the head.
-  const cuts = [PIT, FOOT_TOP, PERCH.y - 0.3, top];
-  for (let i = 0; i < cuts.length - 1; i += 1) {
-    const mid = (cuts[i] + cuts[i + 1]) / 2;
-    for (const sx of [-1, 1]) put(mats.iron, new THREE.BoxGeometry(0.035, cuts[i + 1] - cuts[i] - 0.004, 0.07), plus(at(a, r, mid), side, sx * 0.225), [0, a, 0]);
-  }
-  for (const sx of [-1, 1]) put(mats.iron, new THREE.BoxGeometry(0.03, 0.03, 0.08), plus(at(a, r, top), side, sx * 0.225), [0, a, 0]);
-  const rung = new THREE.CylinderGeometry(0.022, 0.022, 0.45, 8, 1, true);  // dark iron, thick enough to read from the platform (30)
-  for (let y = PIT + 0.3; y < top - 0.05; y += 0.3) put(mats.iron, rung, at(a, r, y), [0, a, -Math.PI / 2]);
-  // Brackets standing it off the wall.
-  for (const y of [PIT + 0.4, 0.6, PERCH.y + 0.7]) {
-    for (const sx of [-1, 1]) put(mats.iron, new THREE.BoxGeometry(0.03, 0.04, WALL_FOOT + 0.04 - r), plus(at(a, (r + WALL_FOOT + 0.04) / 2, y), side, sx * 0.225), [0, a, 0]);
-  }
-  for (const g of groups) g.pile.done();
-  return groups.map((g) => g.group);
+  bulkhead(iron, facing(at(a + 0.07, WALL - 0.03, 0.75), at(a, -1, 0)), 0.045, 0.9);
+  return groups;
 }
 
 ///////////////
 // Under the walkway
 ///////////////
 
-// The hole in the pit under the walkway (frame 15): a dark floor below the pit's, walled round,
-// heaped with cable runs and hoses, coiled hoses, a few crates, a dust sheet and broken panels.
-function clutter(room, mats, pile) {
-  pile.put(mats.drum, new THREE.BoxGeometry(2 * HOLE.x, 0.04, HOLE.z1 - HOLE.z0), [0, TROUGH - 0.02, (HOLE.z0 + HOLE.z1) / 2]);
-  for (const sx of [-1, 1]) pile.put(mats.iron, new THREE.BoxGeometry(0.06, PIT - TROUGH, HOLE.z1 - HOLE.z0), [sx * HOLE.x, (PIT + TROUGH) / 2, (HOLE.z0 + HOLE.z1) / 2]);
-  pile.put(mats.iron, new THREE.BoxGeometry(2 * HOLE.x, PIT - TROUGH, 0.06), [0, (PIT + TROUGH) / 2, HOLE.z0]);
-  pile.put(mats.iron, new THREE.BoxGeometry(2 * HOLE.x, PIT - TROUGH + 0.3, 0.06), [0, (PIT + TROUGH) / 2, HOLE.z1 - 0.03]);
-  const y = TROUGH + 0.03;
-  // Light coming up through the walkway's mesh (15): long white strips on the floor of the hole
-  // either side, and two hung under the ramp.
-  for (const sx of [-1, 1]) {
-    pile.put(mats.under, new THREE.BoxGeometry(0.16, 0.03, HOLE.z1 - HOLE.z0 - 0.6), [sx * 2.1, TROUGH + 0.05, (HOLE.z0 + HOLE.z1) / 2]);
-    beam(pile, mats.under, [sx * 0.6, rampY(FOOT + 0.3) - 0.3, FOOT + 0.3], [sx * 0.6, rampY(HEAD - 0.1) - 0.3, HEAD - 0.1], 0.14, 0.03);
-  }
-  // Cable runs along the hole, some lying in it, some hung from under the walkway.
-  for (let i = 0; i < 16; i += 1) {
-    const x = -2.4 + 4.8 * hash(i * 3.3);
-    const r = 0.03 + 0.03 * hash(i * 5.1);
-    const thick = r > 0.035 ? mats.rubber : i % 3 ? mats.rubber : mats.iron;
-    hang(pile, thick, cable(loose, [x, y + r, HOLE.z0 + 0.4 + 0.8 * hash(i)], [x + (hash(i * 7) - 0.5) * 1.6, y + r, HOLE.z1 - 0.3 - 0.8 * hash(i * 2)], -0.06, r, thick, 14));
-  }
-  for (let i = 0; i < 8; i += 1) {
-    const z = 4.5 + 0.55 * i;
-    const sx = i % 2 ? 1 : -1;
-    const top = [sx * (LAND - 0.55), rampY(z) - 0.2, z];
-    hang(pile, mats.rubber, cable(loose, top, [sx * (1.6 + 0.8 * hash(i)), y + 0.03, z + 0.6], 0.25, 0.035, mats.rubber, 10));
-  }
-  // Coiled hoses lying on the floor.
-  for (const [x, z, turns] of [[-1.7, 6.2, 4], [1.9, 8.6, 3], [0.5, 5.2, 3]]) hang(pile, mats.rubber, coil(loose, [x, y, z], [x, y + 0.14, z], turns, 0.3, 0.03, mats.rubber));
-  // Crates, a dust sheet heaped up, and broken panels leaning on the walls.
-  for (const [x, z, w, h, d, turn, material] of [[-2.2, 8.7, 0.6, 0.45, 0.5, 0.2, mats.drum], [-2.15, 8.25, 0.42, 0.32, 0.4, -0.3, mats.bronze], [2.15, 6.9, 0.55, 0.5, 0.55, 0.5, mats.drum], [1.2, 9.2, 0.5, 0.38, 0.45, 0.1, mats.steel]]) pile.put(material, new THREE.BoxGeometry(w, h, d), [x, TROUGH + h / 2, z], [0, turn, 0]);
-  pile.put(mats.cream, new THREE.IcosahedronGeometry(0.5, 1), [-0.6, TROUGH + 0.08, 7.6], [0, 0.7, 0], [1.2, 0.22, 0.8]);
-  for (const [x, z, turn, lean] of [[2.6, 5.4, Math.PI / 2, 0.35], [-2.62, 7.3, -Math.PI / 2, -0.3], [0.3, 9.62, 0, 0.25]]) pile.put(mats.panel, new THREE.BoxGeometry(1.0, 0.7, 0.04), [x - 0.1 * Math.sign(x), TROUGH + 0.32, z], [lean, turn, 0.15]);
+// The hole in the pit under the walkway (frame 15): a plated floor below the pit's, walled round, with
+// the cable runs and hoses that come in under the doors, coiled hose, cases, and long lamps either side.
+function hold(iron) {
+  const [z0, z1] = [HOLE.z0, HOLE.z1];
+  const y = TROUGH;
+  const lights = [-1, 1].map((s) => [s * 1.3, -(z0 + 0.35), y + 0.08, s * 1.3, -(z1 - 0.35), y + 0.08, 2.2]);
+  iron.metal(FLAT, (c) => {
+    const [nx, nz] = [4, 6];
+    for (let i = 0; i < nx; i += 1) for (let j = 0; j < nz; j += 1) {
+      const [x, w] = [-HOLE.x + ((2 * HOLE.x) * i) / nx, (2 * HOLE.x) / nx];
+      const [q, d] = [-z1 + ((z1 - z0) * j) / nz, (z1 - z0) / nz];
+      plate(c, [[x, q], [x + w, q], [x + w, q + d], [x, q + d]], (i + j) % 3 ? M.tread : M.iron, { z: y, bolts: false });
+    }
+    for (const s of [-1, 1]) for (let j = 0; j < nz; j += 1) {
+      const [q, d] = [-z1 + ((z1 - z0) * j) / nz, (z1 - z0) / nz];
+      const x = s * HOLE.x;
+      c.quad(...(s < 0 ? [[x, q + d, y], [x, q, y], [x, q, PIT], [x, q + d, PIT]] : [[x, q, y], [x, q + d, y], [x, q + d, PIT], [x, q, PIT]]), M.bronze, [0.4, 0.4, 0.8, 0.8]);
+    }
+    c.quad([HOLE.x, -z0, y], [-HOLE.x, -z0, y], [-HOLE.x, -z0, PIT], [HOLE.x, -z0, PIT], M.bronze, [0.4, 0.4, 0.8, 0.8]);
+    c.quad([-HOLE.x, -z1, y], [HOLE.x, -z1, y], [HOLE.x, -z1, PIT + 0.3], [-HOLE.x, -z1, PIT + 0.3], M.bronze, [0.4, 0.4, 0.8, 0.8]);
+    // Its lip, rubbed bright where one leans on it.
+    for (const s of [-1, 1]) c.plate(...(s < 0 ? [-HOLE.x - 0.05, -HOLE.x + 0.01] : [HOLE.x - 0.01, HOLE.x + 0.05]), -z1, -z0, PIT - 0.02, PIT + 0.012, M.brass, 0.006);
+    // The looms, lying along it, thick and thin.
+    for (let i = 0; i < 13; i += 1) {
+      const x = -1.05 + 2.1 * ((i + 0.6 * hash(i * 3.3)) / 13);
+      const r = 0.018 + 0.03 * hash(i * 5.1);
+      const m = [M.rubber, M.cloth, M.rubber, M.copper, M.rubber][i % 5];
+      c.pipe(Array.from({ length: 7 }, (_, k) => [x + 0.22 * Math.sin(k * 1.3 + i * 2.1) * (k ? 1 : 0.3), -(z0 + 0.1 + (k / 6) * (z1 - z0 - 0.2)), y + r + 0.012 + 0.05 * hash(i * 7 + k)]), r, m, plain ? 5 : 6, plain ? 8 : 14);
+    }
+    // Coiled hose.
+    for (const [x, z, turns] of [[-0.8, 5.0, 4], [0.95, 6.2, 5], [0.55, 4.2, 3]]) c.pipe(Array.from({ length: turns * 12 + 1 }, (_, k) => { const b = (k / 12) * TAU; return [x + (0.22 + 0.012 * Math.sin(k * 0.7)) * Math.cos(b), -z + 0.22 * Math.sin(b), y + 0.06 + (k / 12) * 0.045]; }), 0.024, x > 0 ? M.rubber : M.red, plain ? 4 : 6, turns * (plain ? 10 : 14));
+    // Two cases, strapped and cornered.
+    for (const [x0, x1, u, v, h, m] of [[-1.35, -0.85, 6.0, 6.7, 0.36, M.wood], [0.9, 1.4, 4.5, 5.0, 0.3, M.red]]) {
+      c.plate(x0, x1, -v, -u, y, y + h, m, 0.012, shade(m, 1.5));
+      for (const q of [u + 0.1, v - 0.1]) c.plate(x0 - 0.006, x1 + 0.006, -q - 0.02, -q + 0.02, y, y + h + 0.007, M.strap, 0.003, M.strap);
+      c.plate(x0 - 0.008, x1 + 0.008, -v - 0.008, -u + 0.008, y + h * 0.66, y + h * 0.7, M.brass, 0.003);
+    }
+  }, lights);
+  for (const [x, u, , , v] of lights) iron.metal(FLAT, (c) => strip(c, x - 0.05, x + 0.05, v, u, y + 0.05));
+  // Hung from under the walkway, in loops.
+  iron.metal(FLAT, (c) => {
+    for (let i = 0; i < 6; i += 1) {
+      const s = i % 2 ? 1 : -1;
+      const z = 3.9 + 0.52 * i;
+      const top = rampY(z) - 0.28;
+      c.pipe([[s * 0.95, -z, top], [s * 0.8, -z - 0.12, top - 0.5 - 0.3 * hash(i)], [s * 0.35, -z - 0.3, top - 0.7 - 0.2 * hash(i * 3)], [-s * 0.3, -z - 0.36, top - 0.35], [-s * 0.6, -z - 0.4, top]], 0.018 + 0.014 * hash(i * 5.5), i % 3 ? M.rubber : M.cloth, plain ? 5 : 8, 20);
+    }
+  });
+  lamp(0.6, PIT + 0.25, 4.6, 0.9);
+  lamp(-0.6, PIT + 0.2, 6.3, 0.9);
+}
+
+///////////////
+// What lies about
+///////////////
+
+// The things of someone who lives here, each where it was put down and out of the feet's way: by the rail
+// on the platform a tool box with its tray drawn out, a mug, and a mallet hung by its thong; at the
+// gallery's end a cushion, a folded rug and books; before the doors a mat worn through where one steps.
+function belongings(iron) {
+  // The tool box, along the rail.
+  iron.metal(sector(1.2, 3.23, 0.003), (c) => {
+    c.plate(-0.21, 0.21, -0.085, 0.085, 0, 0.13, M.red, 0.008, shade(M.red, 1.9));
+    c.plate(-0.215, 0.215, -0.09, 0.09, 0.128, 0.137, M.black, 0.003, M.steel);
+    c.plate(-0.2, 0.2, -0.078, 0.02, 0.137, 0.165, M.red, 0.006, shade(M.red, 1.9));
+    c.quad([-0.19, -0.07, 0.1655], [0.19, -0.07, 0.1655], [0.19, 0.012, 0.1655], [-0.19, 0.012, 0.1655], M.deep, 0.5);
+    // A spanner, two drivers and a coil of solder in the tray.
+    c.pipe([[-0.17, -0.05, 0.172], [-0.02, -0.03, 0.174]], 0.0065, M.steel, 7);
+    for (const s of [-1, 1]) c.turned(s < 0 ? -0.17 : -0.02, s < 0 ? -0.05 : -0.03, [[0.016, 0.168, M.steel, 0.8], [0.016, 0.178, M.steel, 1], [0.008, 0.178, M.deep, 0.5], [0, 0.17, M.deep, 0.5]], 10);
+    for (const [y, m] of [[-0.012, M.wood], [0.0, M.red]]) { c.pipe([[0.03, y, 0.174], [0.1, y + 0.002, 0.174]], 0.0032, M.steel, 5); c.pipe([[0.1, y + 0.002, 0.175], [0.175, y + 0.004, 0.175]], 0.0085, m, 8); }
+    for (let i = 0; i < 4; i += 1) c.pipe(Array.from({ length: 11 }, (_, k) => [0.06 + 0.02 * Math.cos((k / 10) * TAU), -0.05 + 0.02 * Math.sin((k / 10) * TAU), 0.169 + i * 0.004]), 0.0022, M.edge, 4, 12);
+    c.pipe([[-0.15, 0.05, 0.135], [-0.15, 0.052, 0.21], [-0.1, 0.053, 0.225], [0.1, 0.053, 0.225], [0.15, 0.052, 0.21], [0.15, 0.05, 0.135]], 0.007, M.steel, 7, 24);
+    for (const x of [-0.12, 0.12]) c.plate(x - 0.018, x + 0.018, -0.094, -0.084, 0.09, 0.145, M.brass, 0.003);
+  });
+  // The mug, by the other section's first post.
+  iron.metal(sector(2.03, 3.24, 0.003), (c) => {
+    c.turned(0, 0, [[0.036, 0, M.cream, 0.5], [0.041, 0.006, M.cream, 0.8], [0.042, 0.088, M.cream, 1], [0.0405, 0.092, shade(M.cream, 1.2), 1], [0.038, 0.09, M.cream, 0.9], [0.037, 0.06, M.cream, 0.5], [0, 0.06, look('#3A1C0C', 0, 0.85), 0.8]], plain ? 12 : 26);
+    c.pipe([[0.04, 0, 0.075], [0.066, 0, 0.07], [0.07, 0, 0.045], [0.058, 0, 0.022], [0.039, 0, 0.02]], 0.0055, M.cream, 7, 14);
+    c.turned(0, 0, [[0.0425, 0.066, M.red, 0.9], [0.0426, 0.074, M.red, 1]], plain ? 12 : 26);
+  });
+  // The mallet, hung by its thong from the lower pipe.
+  iron.metal(facing(at(0.72, RAIL.r - 0.045, 0.0), at(0.72, -1, 0)), (c) => {
+    c.pipe([[0, 0.56, -0.03], [0.012, 0.52, 0.0], [0.004, 0.455, 0.004], [-0.012, 0.52, 0.0], [0, 0.56, -0.03]], 0.0026, M.strap, 4, 16);
+    c.pipe([[0, 0.47, 0], [0, 0.4, 0], [0.002, 0.2, 0]], (u) => 0.0135 - 0.003 * Math.sin(u * Math.PI), M.wood, 9, 8);
+    c.pipe([[-0.062, 0.185, 0], [-0.05, 0.185, 0], [0.05, 0.185, 0], [0.062, 0.185, 0]], (u) => 0.036 * (1 - 0.12 * Math.abs(2 * u - 1) ** 6), M.rubber, 16, 10);
+    for (const s of [-1, 1]) c.quad(...(s > 0 ? [[0.062, 0.16, 0.022], [0.062, 0.16, -0.022], [0.062, 0.21, -0.022], [0.062, 0.21, 0.022]] : [[-0.062, 0.16, -0.022], [-0.062, 0.16, 0.022], [-0.062, 0.21, 0.022], [-0.062, 0.21, -0.022]]), M.rubber, 0.9);
+  });
+  // The gallery's end: a corner to read in.
+  const nook = GALLERY.end - 0.047;
+  iron.metal(sector(nook, 5.35, GALLERY.y + 0.003), (c) => {     // the rug, folded in four, a corner turned back
+    for (let i = 0; i < 4; i += 1) c.plate(-0.02 - 0.004 * hash(i), 0.21 - 0.006 * hash(i * 3), -0.27, 0.27, i * 0.022, i * 0.022 + 0.021, look('#5E1E16', 0, 0.1), 0.009, look('#7A3020', 0, 0.1));
+    printed(c, 'tartan', -0.012, 0.202, -0.262, 0.262, 0.0885);
+  });
+  iron.metal(sector(nook, 5.95, GALLERY.y + 0.003), (c) => {     // three books and a pair of spectacles on them
+    [['#24443A', 0.034, 0.1], ['#6A3A1C', 0.026, -0.16], ['#2A3454', 0.04, 0.22]].reduce((z, [ink, h, turn], i) => {
+      const [s, q] = [Math.sin(turn), Math.cos(turn)];
+      const on = ([x, y]) => [0.1 + x * q - y * s, x * s + y * q];
+      const shape = (w, l) => [[-w, -l], [w, -l], [w, l], [-w, l]].map(on);
+      const m = look(ink, 0, 0.3);
+      c.slab(shape(0.07, 0.105), z, z + 0.004, m, 0.001, m);
+      c.slab(shape(0.066, 0.1), z + 0.004, z + h - 0.004, M.cream, 0.001, M.cream);
+      c.slab(shape(0.07, 0.105), z + h - 0.004, z + h, m, 0.001, shade(m, 1.5));
+      if (i === 2) printed(c, 'script2', 0.06, 0.14, -0.04, 0.04, z + h + 0.0008);
+      return z + h;
+    }, 0);
+  });
+  // The mat at the doors.
+  iron.metal(sector(0, 0, LANDING + 0.001), (c) => {
+    c.slab([[-0.44, 6.42], [0.44, 6.42], [0.44, 6.98], [-0.44, 6.98]], 0, 0.014, look('#3E2A18', 0, 0.05), 0.006, look('#5A4026', 0, 0.05));
+    printed(c, 'mat', -0.425, 0.425, 6.435, 6.965, 0.0145);
+  });
 }
 
 ///////////////
@@ -814,7 +1082,7 @@ function clutter(room, mats, pile) {
 // The jump seat (frames 21, 22, 23, 24, 26, 27, 33): the one seat in every frame is a salvaged
 // two-place bench on one pedestal by the console, turned toward the helm. Two fat rounded squabs
 // and two tall rounded backs side by side in worn, cracked cream-tan vinyl, on a steel frame; a
-// bent-tube foot rest at the front; a round foot plate bolted to the mesh.
+// bent-tube foot rest at the front; a turned pedestal bolted down on a round foot plate.
 // A cushion: a rounded box w by h by d, a sphere pushed out toward its box, soft at every edge.
 function cushion(w, h, d, sag = 0, seed = 0, segs = [16, 10]) {
   const geometry = new THREE.SphereGeometry(1, ...segs).rotateZ(Math.PI / 2);   // its poles on the pad's ends, so no seam gathers to a point on its face (19, 22, 26)
@@ -867,15 +1135,6 @@ function jumpSeat(room, mats) {
   if (worn) vinyl.customProgramCacheKey = () => kept + '-tan-worn';
   const welt = std('#7A5430', { rough: 0.45, metal: 0.04, flat: false, emissive: '#2A1A0C', ei: 0.2 });  // the piping, a shade darker
   const own = heap(seat);
-  // The pedestal: foot plate, column, a gas strut and the head the frame turns on.
-  own.put(mats.iron, new THREE.CylinderGeometry(0.28, 0.31, 0.04, 16), [0, 0.02, 0]);
-  own.put(mats.iron, new THREE.CylinderGeometry(0.07, 0.09, 0.38, 10), [0, 0.22, 0]);
-  own.put(mats.iron, new THREE.CylinderGeometry(0.02, 0.02, 0.34, 6), [0.08, 0.22, -0.1], [0.5, 0, 0.3]);
-  own.put(mats.iron, new THREE.BoxGeometry(0.34, 0.06, 0.3), [0, 0.43, 0]);
-  // The frame, dark, and the back's three struts rising behind the tall backs.
-  own.put(mats.sleeve, new THREE.BoxGeometry(1.02, 0.05, 0.44), [0, 0.48, 0.02]);
-  for (const sx of [-0.5, 0.5]) own.put(mats.iron, new THREE.BoxGeometry(0.045, 0.72, 0.04), [sx, 0.86, -0.34], [-0.16, 0, 0]);
-  own.put(mats.iron, new THREE.BoxGeometry(1.16, 0.04, 0.04), [0, 0.66, -0.32], [-0.16, 0, 0]);
   // Two fat squabs side by side and behind them two tall back pads touching, their tops a little
   // over the console's (26); chunky bolsters at the ends.
   for (const sx of [-0.27, 0.27]) {
@@ -886,97 +1145,100 @@ function jumpSeat(room, mats) {
     own.put(welt, piping(0.52, 0.66, 0.15, 'z'), [sx, 0.97, -0.28], [-0.16, 0, 0.03 - 0.06 * k]);
   }
   for (const sx of [-0.54, 0.54]) own.put(vinyl, cushion(0.1, 0.18, 0.5, 0.2, sx * 9, [10, 6]), [sx, 0.65, 0.02]);   // the bolsters coarser, to pay for the piping
-  // The foot rest: one bent tube from the column out in front and back.
-  const rest = [[-0.06, 0.14, 0.06], [-0.3, 0.15, 0.24], [-0.38, 0.19, 0.42], [-0.2, 0.22, 0.5], [0.2, 0.22, 0.5], [0.38, 0.19, 0.42], [0.3, 0.15, 0.24], [0.06, 0.14, 0.06]];
-  const curve = new THREE.CatmullRomCurve3(rest.map((p) => new THREE.Vector3(...p)));
-  own.put(mats.iron, new THREE.TubeGeometry(curve, 18, 0.016, 5, false), [0, 0, 0]);
   own.done();
+  // The pedestal, turned: a foot plate and its ring of bolts, a flared column with a greased ram out of
+  // it, and the head the frame turns on, a gas strut and a lever beside it.
+  const iron = yard(seat, 'tardis-seat');
+  iron.metal(FLAT, (c) => {
+    c.turned(0, 0, [[0.31, 0.002, M.iron, 0.4], [0.31, 0.018, M.iron, 0.8], [0.3, 0.028, M.edge, 1], [0.17, 0.034, M.iron, 0.9], [0.15, 0.05, M.edge, 1], [0.1, 0.075, M.bronze, 0.9], [0.085, 0.12, M.bronze, 1], [0.082, 0.24, M.bronze, 1], [0.092, 0.25, M.brass, 1], [0.092, 0.275, M.brass, 1], [0.06, 0.285, M.brass, 0.9], [0.052, 0.29, M.steel, 0.8], [0.052, 0.39, M.steel, 0.7], [0.12, 0.4, M.iron, 0.5], [0.12, 0.43, M.iron, 0.6]], plain ? 14 : 36);
+    for (let k = 0; k < 8; k += 1) c.bolt(Math.cos((k / 8) * TAU) * 0.245, Math.sin((k / 8) * TAU) * 0.245, 0.03, 0.019);
+    c.pipe([[0.1, 0.1, 0.06], [0.16, 0.13, 0.42]], 0.014, M.iron, 9);
+    c.pipe([[0.128, 0.114, 0.23], [0.16, 0.13, 0.42]], 0.008, M.steel, 8);
+    c.pipe([[0.1, -0.06, 0.405], [0.36, -0.14, 0.41], [0.4, -0.155, 0.43]], 0.009, M.steel, 7, 8);
+    ball(c, 0.405, -0.157, 0.438, 0.02, M.black, 12);
+    c.plate(-0.2, 0.2, -0.17, 0.17, 0.43, 0.46, M.iron, 0.01);
+    c.plate(-0.51, 0.51, -0.24, 0.2, 0.46, 0.505, M.bronze, 0.012);
+    // The rest: one bent tube from the column out in front and back, its bar worn bright.
+    const rest = [[-0.08, -0.06, 0.14], [-0.3, -0.24, 0.15], [-0.38, -0.42, 0.19], [-0.2, -0.5, 0.22], [0.2, -0.5, 0.22], [0.38, -0.42, 0.19], [0.3, -0.24, 0.15], [0.08, -0.06, 0.14]];
+    c.pipe(rest, 0.017, M.steel, plain ? 7 : 11, plain ? 18 : 36);
+    for (let k = 0; k < 5; k += 1) c.pipe([[-0.17 + k * 0.075, -0.5, 0.22], [-0.13 + k * 0.075, -0.5, 0.22]], 0.0205, M.rubber, 11);
+  });
+  iron.metal(facing([0, 0.86, -0.375], [0, 0, -1]), (c) => {      // the back's frame, and its plate
+    for (const x of [-0.4, 0.4]) c.plate(x - 0.024, x + 0.024, -0.38, 0.36, -0.02, 0.012, M.bronze, 0.006);
+    for (const y of [-0.2, 0.2]) c.plate(-0.5, 0.5, y - 0.022, y + 0.022, 0.0, 0.026, M.bronze, 0.006);
+    for (const x of [-0.4, 0.4]) for (const y of [-0.2, 0.2]) c.bolt(x, y, 0.026, 0.015);
+  });
+  iron.done();
 }
 
 ///////////////
 // The floors
 ///////////////
 
-// Build into the console room's zone. Returns what idle moves: the green pool and the white light
-// under the platform.
+// Build into the console room's zone. Returns what idle moves: the green pool, and what lies under the
+// pit's gratings.
 export function build({ zones, mats }) {
   const room = zones.console;
-  const pile = heap(room);
-  // The rails are worn copper-red pipe with a sheen and a little of their own colour as light (the
-  // target), and the stair's and walkway's iron near black (15, 39, 44).
-  const lit = { rust: rust(std('#74452A', { rough: 0.5, metal: 0.35, emissive: '#3A1C0C', ei: 0.25 })), iron: std('#241C16', { rough: 0.7, metal: 0.35 }) };
-  const floors = [];
-  const pitFloors = [];
-  const glare = basic('#FFFFFF', { opacity: 0.8, additive: true, fog: false, depthWrite: false });
-  glare.map = canvasTex(128, 112, drawGlare);
-  glare.map.wrapS = THREE.RepeatWrapping;
-  glare.map.wrapT = THREE.RepeatWrapping;
-  // The platform's wheel of spokes and rings near black against the light under it (16, 23, 24).
-  const { pool, bays } = platform(room, { ...mats, iron: std('#0C0B0A', { rough: 0.7, metal: 0.3 }) }, floors, pile, glare);
-  pit(room, mats, pitFloors, pile, glare);
-  const warm = { ...mats, rust: lit.rust, iron: lit.iron };
-  const stairFloors = [];
-  walkway(warm, floors, pile);
-  backSteps(warm, floors, pile);
-  platformRails(warm, pile);
-  stairAndGallery(warm, stairFloors, pile);
-  ladder(room, warm, pile);
-  clutter(room, mats, pile);
+  dark();
+  prints([
+    ['lift', 256, 80, enamel('#C8A050', '#2A1A0C', ['LIFT HERE'], 1)],
+    ['step', 256, 68, enamel('#7A2014', '#F0DEB0', ['NOT A STEP'], 2)],
+    ['box0', 256, 82, enamel('#D8C690', '#2A1A0C', ['HADS', 'DO NOT DISCONNECT'], 3)],
+    ['box1', 256, 82, enamel('#24483E', '#E8DCB0', ['MERCURY', 'FLUID LINK K7'], 4)],
+    ['box2', 256, 82, enamel('#D8C690', '#7A2014', ['TOP UP AT CARDIFF'], 5)],
+    ['box3', 256, 82, enamel('#2A2622', '#E0B060', ['RELATIVE DIMENSIONS', '1 : 1'], 6)],
+    ['dial', 128, 128, dial],
+    ['phone', 256, 82, enamel('#D8C690', '#2A1A0C', ['EXTERIOR TELEPHONE', 'NOT CONNECTED'], 7)],
+    ['script1', 128, 128, scripted(3)],
+    ['script2', 128, 128, (pen, w, h) => { pen.fillStyle = '#2A3454'; pen.fillRect(0, 0, w, h); gallifreyan(pen, w / 2, h / 2, h * 0.42, '#D8B45A', 8); }],
+    ['tartan', 256, 512, tartan],
+    ['mat', 720, 448, (pen, w, h) => {
+      pen.fillStyle = '#4A3420';
+      pen.fillRect(0, 0, w, h);
+      for (let i = 0; i < 9000; i += 1) { pen.fillStyle = ['rgba(120,86,48,0.55)', 'rgba(24,14,8,0.5)', 'rgba(158,120,70,0.4)'][i % 3]; pen.fillRect(hash(i * 1.3) * w, hash(i * 2.7) * h, 2, 5); }
+      pen.strokeStyle = 'rgba(22,12,6,0.85)';
+      pen.lineWidth = 14;
+      pen.strokeRect(24, 24, w - 48, h - 48);
+      pen.save();
+      pen.globalAlpha = 0.85;
+      gallifreyan(pen, w / 2, h / 2, h * 0.34, '#1A0E06', 5);
+      pen.restore();
+      for (const x of [0.36, 0.64]) {                 // worn to the backing where one stands
+        const rub = pen.createRadialGradient(w * x, h * 0.55, 0, w * x, h * 0.55, h * 0.34);
+        rub.addColorStop(0, 'rgba(150,118,76,0.55)');
+        rub.addColorStop(1, 'rgba(150,118,76,0)');
+        pen.fillStyle = rub;
+        pen.fillRect(0, 0, w, h);
+      }
+    }],
+  ]);
+  const iron = yard(room, 'tardis-deck');
+  const below = new THREE.Group();
+  below.name = 'tardis-bilge';
+  room.add(below);
+  const bilge = yard(below, 'tardis-bilge');
+  const pool = platform(room, iron);
+  pit(iron, bilge);
+  edges(iron);
+  roots(iron);
+  walkway(iron);
+  backSteps(iron);
+  platformRails(iron);
+  stairAndGallery(iron);
+  ladder(room, iron);
+  hold(iron);
+  belongings(iron);
+  iron.done();
+  bilge.done();
   jumpSeat(room, mats);
-  pile.done();
-  const texture = canvasTex(128, 112, drawMesh);
-  // The platform's own mesh: thin grey steel lands round wide holes, cut clean (alpha test as well
-  // as coverage), so the white boxes blaze up through it between the black spokes (16, 23, 24).
-  const open = canvasTex(128, 112, (pen, w, h) => drawMesh(pen, w, h, 0.36));
-  for (const each of [texture, open]) {
-    each.wrapS = THREE.RepeatWrapping;
-    each.wrapT = THREE.RepeatWrapping;
-  }
-  // Warm grey steel, a little over a third open, so the boxes glow through it amber
-  // and the lands read dark against them (16, 22, 23, 24).
-  const steel = meshFloor(open, '#6A6458', 0.02);
-  steel.emissive.set('#2E2820');                   // warm grey steel from eye level too, where the holes close up, never a black disc (39, 19)
-  steel.roughness = 0.42;                          // worn smooth by feet, so the lamps slide along it
-  // The light up through the mesh: the outer bays amber, palest by the console and deepening to the edge, the inner teal, the walkway warm; bright
-  // seen straight down and fading toward grazing, as a lit box behind a mesh does (16, 23, 24, 15).
-  const inner = [];
-  for (let i = 0; i < SPOKES; i += 1) inner.push(...band(1.22, RING - 0.12, (i * TAU) / SPOKES + 0.04, ((i + 1) * TAU) / SPOKES - 0.04, () => 0.011, 2));
-  ['#FFDCA6', '#FFBC6C', '#FF9A40'].forEach((tint, k) => {
-    for (const [cells, strength] of [[bays.hot, 1.7], [bays.warm, 0.8], [bays.dark, 0.42]]) merge(room, cells[k].map(planar), seenThrough(tint, strength * [1, 0.75, 0.5][k], open)).renderOrder = 3;
-  });                                              // no bay wholly dark: the mesh's pattern always catches some light from under it (16, 23)
-  merge(room, inner.map(planar), seenThrough('#3CDCB4', 0.28, open)).renderOrder = 3;
-  const lift = 0.012;
-  const ramp = [quad([-WIDE + 0.12, lift, FOOT + 0.1], [WIDE - 0.12, lift, FOOT + 0.1], [WIDE - 0.12, LANDING + lift, HEAD], [-WIDE + 0.12, LANDING + lift, HEAD]),
-    quad([-LAND + 0.15, LANDING + lift, HEAD + 0.1], [LAND - 0.15, LANDING + lift, HEAD + 0.1], [LAND - 0.15, LANDING + lift, FACE - 0.2], [-LAND + 0.15, LANDING + lift, FACE - 0.2])];
-  merge(room, ramp.map(planar), seenThrough('#FFE6CC', 0.42, open)).renderOrder = 3;
-  // The mesh's underside a plate's depth below it, dark: the holes show their walls and the lands
-  // of the far side shift against the near as the eye moves, so the floor reads as a grating with
-  // thickness and not a printed sheet (16, 23, 39).
-  if (!plain) merge(room, floors.map((g) => planar(g.clone().translate(0, -0.035, 0))), meshFloor(open, '#0A0C0B', 0.02));
-  merge(room, floors.map(planar), steel);
-  // The stair's and the gallery's treads: open dark rusty mesh, its holes kept open across the
-  // room by coverage rather than a cut, so the lit gold wall behind shows through a dark grid and
-  // the treads never close up into solid planks at a distance (15, 44).
-  // Lit gold from behind and below by the wall's lamps, so from the walkway the underside reads as
-  // a lit lattice over the black stringers, never solid planks (44).
-  const stairSteel = meshFloor(canvasTex(128, 112, (pen, w, h) => drawMesh(pen, w, h, 0.47)), '#7A5C36', 0);
-  stairSteel.map.wrapS = THREE.RepeatWrapping;
-  stairSteel.map.wrapT = THREE.RepeatWrapping;
-  stairSteel.map.repeat.set(0.9, 0.9);
-  stairSteel.alphaTest = 0.04;
-  stairSteel.emissive.set('#8A5A20');            // the treads lit gold from the lamps behind, a lattice, not black slats (15, 44)
-  // The gold coming through the treads' holes from the lamps behind them: a bright lattice (44).
-  merge(room, stairFloors.map((piece) => planar(piece.clone())), seenThrough('#FFB04A', 1.6, stairSteel.map)).renderOrder = 3;
-  merge(room, stairFloors.map(planar), stairSteel);
-  merge(room, pitFloors.map(planar), meshFloor(texture, '#5E5852'));
-  // The warm light from the boxes under the platform, and a dim amber one under the walkway.
+  // The warm light from under the platform and the walkway on what the room's own lamps light.
   const white = new THREE.PointLight('#FFCB94', 3.2, 8.5, 1.2);
   white.position.set(0, -0.3, 0);
   room.add(white);
   const amber = new THREE.PointLight('#FFA860', 2.2, 5.5, 1.3);
   amber.position.set(0, PIT + 0.2, 7.0);
   room.add(amber);
-  return { pool, white: { light: white, base: white.intensity }, away: 0, shine: 1, last: null };
+  return { pool, bilge: below, white: { light: white, base: white.intensity }, away: 0, shine: 1, wash: 0, last: null };
 }
 
 ///////////////
@@ -1008,10 +1270,15 @@ export const controls = [
 ///////////////
 
 const LEVELS = [1, 0.35, 1.7];                      // the console's lights knob: normal, dim, bright
+const EYE = 1.7;
+
+// How teal the room is, as the walls take it (room.js): through the take-off, the vortex and orbit, and
+// dying away as it lands home.
+const teal = ({ phase = 'docked', outside, flight = 0 }) => (['lift', 'vortex', 'orbit', 'jump', 'drop'].includes(phase) ? 1 : phase === 'land' ? (outside === 'orbit' ? 1 : flight) : 0);
 
 // The green under the console: in orbit it swells with the rotor's beat, the pump fills it, and it
-// flashes as the pump vents. The white under the platform follows the lights knob and flickers as
-// the ship lifts and lands.
+// flashes as the pump vents. The light on the ironwork follows the lights knob, turns with the room in
+// flight and flickers as the ship lifts and lands.
 export function idle(t, parts, drive = {}, all = {}) {
   if (!parts?.pool) return;
   const dt = parts.last === null ? 0 : Math.min(0.1, Math.max(0, t - parts.last));
@@ -1020,11 +1287,19 @@ export function idle(t, parts, drive = {}, all = {}) {
   const phase = drive.phase ?? 'docked';
   parts.away += ((phase === 'orbit' ? 1 : 0) - parts.away) * Math.min(1, dt * 0.8);
   parts.shine += ((LEVELS[desk.level ?? 0] ?? 1) - parts.shine) * Math.min(1, dt * 3);
+  parts.wash += (teal(drive) - parts.wash) * Math.min(1, dt * 2.2);
   const beat = 0.5 + 0.5 * Math.sin(desk.beat ?? t);
   const vented = t - (desk.vented ?? -9);
   const burst = vented >= 0 && vented < 1.5 ? (1 - vented / 1.5) ** 2 : 0;
   parts.pool.opacity = Math.min(0.85, 0.22 + 0.45 * parts.away * beat + 0.13 * (desk.pressure ?? 0) + 0.9 * burst) * Math.min(1.2, parts.shine);
   const flight = drive.flight ?? 0;
   const flicker = phase === 'lift' || phase === 'land' ? 1 - 0.3 * flight * Math.round(hash(Math.floor(t * 6))) : 1;
-  parts.white.light.intensity = parts.white.base * parts.shine * flicker * (drive.cloister ? 0.7 : 1);
+  const level = parts.shine * flicker * (drive.cloister ? 0.7 : 1);
+  parts.white.light.intensity = parts.white.base * level;
+  air.time.value = t;
+  air.wash.value = parts.wash;
+  air.shine.value = level;
+  air.beat.value = beat;
+  const feet = drive.feet;
+  parts.bilge.visible = !feet || feet.y + EYE > PIT;
 }
