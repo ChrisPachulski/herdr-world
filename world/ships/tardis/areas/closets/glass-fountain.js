@@ -155,6 +155,7 @@ const JETS = `
 uniform float jets;                                  // 0 none run, 1 all run on
 attribute vec3 aTube;
 const float FLIGHT = 0.90;
+const float LENGTH = 0.045;                          // seconds of water to a drop
 float gRuns(float arm, float t) {
   float ph = fract((flow - t) / 6.3 + arm * 0.2222);
   float share = jets < 0.5 ? jets * 1.24 : mix(0.62, 1.02, (jets - 0.5) * 2.0);
@@ -167,22 +168,38 @@ vec3 gJet(float t) {
 `;
 const JETS_SHAPE = `
   {
+    // Its rings go with the water, a set of them to each length that will be one drop: "cell" counts the
+    // lengths from the lip, "mid" is how long ago this one's middle left it, "born" tells it from the rest.
     float arm = floor(aTube.z + 0.5);
-    float t = aTube.x * FLIGHT;
-    vec3 c = gJet(t);
-    c.z += 0.006 * sin(t * 23.0 - flow * 7.0 + arm) * t + 0.004 * sin(t * 61.0 - flow * 17.0 + arm * 3.0) * t;
+    float cell = floor(aTube.x);
+    float f = clamp((aTube.x - cell - 0.001) / 0.998, 0.0, 1.0);
+    float mid = (cell - 0.5 + fract(flow / LENGTH)) * LENGTH;
+    float born = gHash(mod(floor(flow / LENGTH) - cell, 997.0) * 1.37 + arm * 31.0);
+    float on = mid > FLIGHT ? 0.0 : gRuns(arm, max(mid, 0.0));
+    // Whole from the lip, then it swells and necks, and near the top the necks part.
+    float apart = smoothstep(0.36, 0.60, mid + 0.04 * (born - 0.5));
+    float swell = 0.24 * smoothstep(0.02, 0.36, mid);
+    float speed = length(vec2(0.60, 5.50 - 9.8 * mid));
+    float quake = 0.30 * exp(-max(mid - 0.52, 0.0) * 5.0) * sin(flow * 38.0 + born * 40.0);
+    float eye = 0.0006 * length(vEye - vec3(0.0, 1.2, ${f1(ROUND.at)}));
+    float wide1 = max(0.0088 * (1.18 + 0.40 * born) * (1.0 - 0.5 * quake), eye);
+    float long1 = min(wide1 * (1.12 + quake), speed * LENGTH * 0.47);
+    float t = clamp(mid + LENGTH * (f - 0.5) * (1.0 - apart), 0.0, FLIGHT);
+    float turn = f * 3.1415927;
     vec3 along = normalize(gJet(t + 0.005) - gJet(t - 0.005));
-    float on = gRuns(arm, t);
-    float r = (0.0088 + 0.0012 * sin(t * 47.0 - flow * 13.0 + arm * 2.0) * t + 0.0016 * sin(t * 90.0 - flow * 31.0) * t * t) * sqrt(on);
+    vec3 c = gJet(t) - along * cos(turn) * long1 * apart;
+    // The lip shivers, so each length left it a little aside of the last and flies its own way.
+    float left = flow - t;
+    c += t * (vec3(0.0, 0.0, 1.0) * (0.030 * sin(left * 8.3 + arm * 2.1) + 0.016 * sin(left * 21.0 + arm)) + vec3(0.0, 1.0, 0.0) * (0.040 * sin(left * 6.1 + arm * 1.3) + 0.018 * sin(left * 27.0 + arm * 3.0)));
+    c += apart * 0.012 * (vec3(born, fract(born * 7.0), fract(born * 13.0)) - 0.5);
+    float r = mix(max(0.0088 * (1.0 - swell * cos(turn * 2.0)), eye), wide1 * sin(turn), apart) * sqrt(on);
     vec3 side = vec3(0.0, 0.0, 1.0);
     vec3 up = normalize(cross(side, along));
     vec3 way = cos(aTube.y) * up + sin(aTube.y) * side;
-    float slope = (sqrt(gRuns(arm, t + 0.004)) - sqrt(gRuns(arm, t - 0.004))) * 0.0088 / (0.008 * length((gJet(t + 0.004) - gJet(t)) / 0.004));
-    vec3 q = c + way * max(r, step(1e-3, on) * 0.0006 * length(vEye - vec3(0.0, 1.2, ${f1(ROUND.at)})));
-    vec3 m = normalize(way - along * clamp(slope, -4.0, 4.0));
+    vec3 m = normalize(mix(way, way * sin(turn) - along * cos(turn) * wide1 / long1, apart));
     float a = arm * ${f1(TAU / 9)} + 0.349066;
     mat3 round2 = mat3(cos(a), 0.0, -sin(a), 0.0, 1.0, 0.0, sin(a), 0.0, cos(a));
-    at3 = round2 * q;
+    at3 = round2 * (c + way * r);
     out3 = round2 * m;
     vMore = vec4(t, on > 1e-3 ? 1.0 : 0.0, 0.26 + 0.75 * exp(-t * 3.2), 0.0);
   }
@@ -269,7 +286,17 @@ const BELL = `
   float lip = smoothstep(0.03, 0.0, t);
   seen += lip * (lamp * 0.3 + G_WET * 0.08);
   seen *= 0.8 / (0.8 + max(seen.r, max(seen.g, seen.b)));
-  float cover = clamp(0.03 + F * 0.7 + cord * 0.08 + strand * 0.05 + lip * 0.25, 0.0, 0.9) * whole;
+  float cover = clamp(0.03 + F * 0.7 + cord * 0.08 + strand * 0.05 + lip * 0.25, 0.0, 0.9);
+  // Whoever stands before it, small in its round and shaken as it falls.
+  vec3 off = vShip - faceAt;
+  vec3 across = vec3(faceWay.z, 0.0, -faceWay.x);
+  float mirrors = 0.34 * smoothstep(2.7, 1.8, length(vec2(vEye.x, vEye.z - ${f1(ROUND.at)}))) * smoothstep(0.35, 0.75, dot(normalize(off.xz + faceWay.xz * 0.52), faceWay.xz));
+  vec4 me = glimpsed(faceAt + across * dot(off, across) * 1.25 + vec3(0.0, (off.y + 0.41) * 1.25, 0.0), vec2(ripA * 0.09 + (strand - 0.3) * 0.03, ripB * 0.05), 0.004);
+  // Water gives it back paler and cooler than it is, and what stands within still shows through.
+  float pale = dot(me.rgb, vec3(0.3, 0.6, 0.1));
+  me.rgb = mix(mix(vec3(pale) * vec3(0.75, 1.0, 1.2), me.rgb, vec3(0.25, 0.4, 0.75)) * 1.5, me.rgb * vec3(0.5, 0.8, 1.0), smoothstep(0.35, 1.0, pale));
+  seen = seen * (1.0 - mirrors * me.a) + me.rgb * mirrors;
+  cover = max(cover, mirrors * me.a * 0.8) * whole;
   seen *= whole;
   gl_FragColor = vec4(seen, cover);
 `;
@@ -415,11 +442,11 @@ const TOP = `
   vec3 to = normalize(G_HEART - vAt);
   seen += G_WARM * heart * pow(max(dot(back, to), 0.0), 500.0) * 3.0 + sunTint * pow(max(dot(back, sunWay), 0.0), 900.0) * 26.0;
   float r0 = ${f1(BOWL.r + 0.006)} + mix(0.34, 0.60, bell) * 0.46;
-  float foam = sheet * smoothstep(0.045, 0.0, abs(r - r0) - 0.022 * gNoise(vec3(c * 16.0, flow * 2.0))) * smoothstep(0.45, 0.8, gNoise(vec3(c * 70.0, flow * 5.0)));
-  // Whoever leans over it, shaken by its rings.
-  float mirrors = max(F, 0.16);
-  vec4 me = glimpsed(vShip, -lean * 0.16, 0.004);
-  seen = seen * (1.0 - mirrors * me.a) + me.rgb * mirrors;
+  // Froth where it comes down: small bubbles in drifts, drawn about so that no grid shows in them.
+  vec2 drift = c * 46.0 + 5.0 * (vec2(gNoise(vec3(c * 19.0, flow * 1.1)), gNoise(vec3(c.yx * 21.0 + 7.0, flow * 1.3))) - 0.5);
+  float froth = 0.55 * gNoise(vec3(drift, flow * 3.0)) + 0.45 * gNoise(vec3(mat2(0.8, 0.6, -0.6, 0.8) * drift * 2.7, flow * 4.0));
+  froth = smoothstep(0.42, 0.95, froth) * 0.8;
+  float foam = sheet * smoothstep(0.045, 0.0, abs(r - r0) - 0.022 * gNoise(vec3(c * 16.0, flow * 2.0))) * froth;
   seen += foam * (vec3(0.10, 0.14, 0.16) * heart + 0.4 * sunny + 0.1 * bodyTint);
   gl_FragColor = vec4(seen, clamp(0.62 + 0.38 * F + 0.3 * foam + 0.2 * rim, 0.0, 1.0));
 `;
@@ -739,22 +766,38 @@ export function fountain(ctx, way, { iron, silver, gold }) {
   const bowl = blown([27, 0.6, 1.17, 1.40]);
   add(turned([[0.0, 1.165], [0.07, 1.168], [0.16, 1.188], [0.26, 1.245], [0.34, 1.325], [0.385, 1.41], [BOWL.r, 1.462], [BOWL.r + 0.003, BOWL.y], [BOWL.r - 0.006, BOWL.y + 0.003]], far(108, 48)), bowl, { order: 8 });
   add(turned([[0.0, 1.20], [0.12, 1.21], [0.24, 1.265], [0.33, 1.345], [0.372, 1.42], [BOWL.r - 0.006, BOWL.y + 0.003]], far(72, 36)), bowl, { order: 7 });
-  const pool = add(new THREE.CircleGeometry(LIP - 0.018, far(96, 48)).rotateX(-PI / 2), null, { order: 5, at: [0, POOL, 0] });
-  const inShip = ctx.toRoom.clone().invert();
-  const [over, above] = [[0, POOL, ROUND.at], [0, HEART, ROUND.at]].map((p) => new THREE.Vector3(...p).applyMatrix4(inShip).toArray());
-  const own = glimpse(pool, { normal: [0, 1, 0], at: over, reach: 4, light: { sky: '#5A6478', side: '#343C4C', ground: '#5C7C84', lamps: [{ at: above, color: '#FFE6C2', power: 9 }] } });
-  pool.material = clear(TOP, { head: SURFACE + GLIMPSE, uniforms: own.uniforms, more: { transparent: true, premultipliedAlpha: true, depthWrite: false } });
+  add(new THREE.CircleGeometry(LIP - 0.018, far(96, 48)).rotateX(-PI / 2), clear(TOP, { head: SURFACE, more: { transparent: true, premultipliedAlpha: true, depthWrite: false } }), { order: 5, at: [0, POOL, 0] });
   add(new THREE.CircleGeometry(BOWL.r - 0.008, far(64, 32)).rotateX(-PI / 2), clear(BOWLTOP, { more: { transparent: true, premultipliedAlpha: true, depthWrite: false } }), { order: 9, at: [0, BOWL.y - 0.004, 0] });
 
   ///////////////
   // Water
   ///////////////
   const PIPE = far(8, 6);
-  add(sleeve(far(56, 32), PIPE, 9, (s, m) => { const a = (m / 9) * TAU + 0.349066; const t = s * 0.9; const r = 0.775 - 0.54 * s; return [cos(a) * r, 0.455 + 5.5 * t - 4.9 * t * t, -sin(a) * r]; }), clear('  if (vMore.y < 0.5) discard;\n' + WATER.replace('if (vMore.y < 1e-4) discard;', ''), { own: JETS, shape: JETS_SHAPE, more: { transparent: true, premultipliedAlpha: true } }), { order: 11 });
+  // Where a jet's rings lie, in lengths from the lip: few while it runs whole, then a set for each drop to be,
+  // the last of one and the first of the next lying together until they part.
+  const stops = [];
+  for (let k = 0; k < 21; k += 1) { const n = k < 8 ? far(2, 1) : far(5, 4); for (let i = 0; i < (k < 8 ? n : n + 1); i += 1) stops.push(k + 0.001 + 0.998 * (i / n)); }
+  const jetted = sleeve(stops.length - 1, 6, 9, (s, m) => { const a = (m / 9) * TAU + 0.349066; const t = s * 0.9; const r = 0.775 - 0.54 * s; return [cos(a) * r, 0.455 + 5.5 * t - 4.9 * t * t, -sin(a) * r]; });
+  { const { aTube } = jetted.attributes; for (let i = 0; i < aTube.count; i += 1) aTube.setX(i, stops[Math.round(aTube.getX(i) * (stops.length - 1))]); }
+  add(jetted, clear('  if (vMore.y < 0.5) discard;\n' + WATER.replace('if (vMore.y < 1e-4) discard;', ''), { own: JETS, shape: JETS_SHAPE, more: { transparent: true, premultipliedAlpha: true } }), { order: 11 });
   add(sleeve(far(110, 60), PIPE, 4, (s, m) => { const a = m * (PI / 2) + s * 11; const r = 0.034 + 0.215 * Math.max(0, (s - 0.8) * 5) ** 2; return [cos(a) * r, 1.442 + (HEART - 1.462) * s, sin(a) * r]; }), clear(WATER, { own: ROPES, shape: ROPES_SHAPE, more: { transparent: true, premultipliedAlpha: true } }), { order: 10 });
   const skirt = new THREE.PlaneGeometry(1, 1, far(120, 60), far(22, 14));
   { const { position, uv } = skirt.attributes; for (let i = 0; i < position.count; i += 1) { const [a, t] = [uv.getX(i) * TAU, uv.getY(i) * 0.464]; const r = BOWL.r + 0.006 + 0.34 * t; position.setXYZ(i, sin(a) * r, BOWL.y - 4.9 * t * t, cos(a) * r); } }
-  add(skirt, clear(BELL, { head: 'uniform float sheet;\n', own: 'uniform float bell;', shape: BELL_SHAPE, more: { transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide } }), { order: 10 });
+  // What it mirrors is taken in an upright plane that keeps before whoever looks, a hand's breadth of nothing.
+  const inShip = ctx.toRoom.clone().invert();
+  const [axis, above] = [1.24, HEART].map((y) => new THREE.Vector3(0, y, ROUND.at).applyMatrix4(inShip));
+  const face = { faceAt: { value: new THREE.Vector3() }, faceWay: { value: new THREE.Vector3(0, 0, 1) } };
+  const pane = add(new THREE.PlaneGeometry(0.01, 0.01), new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: false, depthTest: false }), { order: 1 });
+  pane.frustumCulled = pane.matrixWorldAutoUpdate = false;
+  const [across, upward] = [new THREE.Vector3(), new THREE.Vector3(0, 1, 0)];
+  pane.onBeforeRender = (renderer, scene, camera) => {
+    const to = face.faceWay.value.setFromMatrixPosition(camera.matrixWorld).sub(axis).setY(0).normalize();
+    face.faceAt.value.copy(axis).addScaledVector(to, 0.52);
+    pane.matrixWorld.makeBasis(across.crossVectors(upward, to), upward, to).setPosition(face.faceAt.value);
+    if (play.sheet.value < 0.05) pane.matrixWorld.setPosition(across.copy(to).multiplyScalar(-99));    // no curtain, nothing to take
+  };
+  const own = glimpse(pane, { reach: 4.5, light: { sky: '#7A8498', side: '#4A5468', ground: '#6C8C94', lamps: [{ at: above.toArray(), color: '#FFE6C2', power: 12 }] } });
+  add(skirt, clear(BELL, { uniforms: { ...own.uniforms, ...face }, head: 'uniform float sheet;\nuniform vec3 faceAt;\nuniform vec3 faceWay;\n' + GLIMPSE, own: 'uniform float bell;', shape: BELL_SHAPE, more: { transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide } }), { order: 10 });
   const grain = (count, geometry, seeds, main, options, order) => {
     const mesh = new THREE.InstancedMesh(geometry, clear(main, options), count);
     const small = new THREE.Matrix4().makeScale(0.004, 0.004, 0.004).setPosition(0, HEART, 0);
