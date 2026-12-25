@@ -4,7 +4,7 @@
 // saluting, then the small ones hop back into the first, which gulps.
 import { THREE, mat, lathe, put, group, shade, clockwork, spring, sounds, clamp, mix, ease, bump, out, TAU } from './craft.js';
 
-const PROFILE = [[0, 0.007], [0.026, 0.006], [0.039, 0.016], [0.0425, 0.034], [0.038, 0.058], [0.0315, 0.082], [0.021, 0.101], [0.009, 0.108], [0, 0.109]];
+const PROFILE = [[0, 0.007], [0.026, 0.006], [0.0405, 0.015], [0.0455, 0.032], [0.0425, 0.052], [0.0372, 0.072], [0.031, 0.089], [0.0205, 0.1025], [0.0095, 0.1083], [0, 0.1095]];
 const DEEP = 0.86;                                  // front to back it is a little flatter than round
 const curve = new THREE.SplineCurve(PROFILE.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(120);
 // How far forward its skin is at a height y and x to the side.
@@ -16,8 +16,16 @@ function front(x, y) {
 // Fat with a lamp behind it: warm where the skin turns away from the eye.
 function lard() {
   const m = mat('#F1E2D0', { rough: 0.3, shine: 0.5 });
+  // Blushing cheeks, a crease under the chins and a navel, all soft, so they are in the skin and not on it.
   m.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    shader.vertexShader = `varying vec3 vFat;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFat = position;');
+    shader.fragmentShader = `varying vec3 vFat;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float ahead = smoothstep( 0.012, 0.022, vFat.z );
+      float cheek = exp( - dot( vec2( abs( vFat.x ) - 0.0185, vFat.y - 0.0755 ), vec2( abs( vFat.x ) - 0.0185, vFat.y - 0.0755 ) ) / 0.000022 );
+      float fold = ( vFat.y - 0.0555 - 9.0 * vFat.x * vFat.x ) / 0.0011;
+      float crease = exp( - fold * fold ) * ( 1.0 - smoothstep( 0.012, 0.024, abs( vFat.x ) ) );
+      float navel = exp( - dot( vFat.xy - vec2( 0.0, 0.034 ), vFat.xy - vec2( 0.0, 0.034 ) ) / 0.0000035 );
+      diffuseColor.rgb *= 1.0 - ahead * ( cheek * vec3( 0.0, 0.42, 0.4 ) + crease * vec3( 0.12, 0.34, 0.4 ) + navel * vec3( 0.3, 0.6, 0.65 ) );
       float thin = 1.0 - abs( dot( normalize( normal ), normalize( vViewPosition ) ) );
       totalEmissiveRadiance += vec3( 0.04, 0.025, 0.02 ) + vec3( 0.75, 0.27, 0.12 ) * pow( thin, 1.8 );`);
   };
@@ -35,8 +43,8 @@ export default {
     const all = new THREE.Group();
     const play = clockwork();
     const [skin, dark, ivory, pink] = [lard(), mat('#17100E', { rough: 0.12, shine: 1.6 }), mat('#FFFDF4', { rough: 0.2 }), mat('#5A1F22', { rough: 0.35 })];
-    const body = lathe(PROFILE, 40, 2).scale(1, 1, DEEP);
-    const arm = new THREE.CapsuleGeometry(0.0078, 0.015, 5, 14).translate(0, -0.01, 0);
+    const body = lathe(PROFILE, 44, 3).scale(1, 1, DEEP);
+    const arm = new THREE.CapsuleGeometry(0.0092, 0.014, 5, 14).translate(0, -0.01, 0);
     const foot = new THREE.SphereGeometry(0.0135, 18, 10).scale(1, 0.72, 1.25);
     const dot = new THREE.SphereGeometry(0.0032, 14, 10).scale(1, 1.2, 0.55);
     const glint = new THREE.SphereGeometry(0.0008, 8, 6);
@@ -44,7 +52,7 @@ export default {
       const x = mix(-0.0095, 0.0095, k / 10);
       const y = 0.0705 + 42 * x * x;
       return new THREE.Vector3(x, y, front(x, y));
-    })), 18, 0.0009, 6);
+    })), 18, 0.0012, 6);
     const tooth = new THREE.CapsuleGeometry(0.0016, 0.0016, 4, 10).scale(1, 1, 0.7);
     const oh = new THREE.SphereGeometry(0.0036, 14, 10).scale(1, 1.25, 0.4);
 
@@ -111,14 +119,16 @@ export default {
       play.at(wait + long, () => { crowd[0].tx = 0; crowd[0].tz = 0; });
       [2, 1].forEach((k, n) => {
         const baby = crowd[k];
-        const at = wait + long + 0.6 + n * 0.75;
-        play.at(at, () => { baby.tx = 0; baby.tz = 0; squeak(1700 - n * 300); });
-        play.go(0.55, (p) => { baby.hop = 0.075 * bump(p * 0.8); baby.grown = 1 - ease(clamp(p * 2 - 1)); }, at);
-        play.at(at + 0.5, () => { crowd[0].squash.push(-6); sounds.tone(300, { to: 120, len: 0.16, level: 0.1 }); sounds.tone(180, { at: 0.13, to: 330, len: 0.09, level: 0.06 }); });
-        play.go(0.5, (p) => { crowd[0].shock = p < 0.7 ? 1 : 0; }, at + 0.3);
+        const at = wait + long + 0.6 + n * 0.95;
+        // Up over the head first, then down into the crown.
+        play.at(at, () => squeak(1700 - n * 300));
+        play.at(at + 0.16, () => { baby.tx = 0; baby.tz = 0; });
+        play.go(0.8, (p) => { baby.hop = 0.125 * out(clamp(p * 2.2)); baby.grown = 1 - ease(clamp(p * 2.2 - 1.2)); }, at);
+        play.at(at + 0.66, () => { crowd[0].squash.push(-6); sounds.tone(300, { to: 120, len: 0.16, level: 0.1 }); sounds.tone(180, { at: 0.13, to: 330, len: 0.09, level: 0.06 }); });
+        play.go(0.5, (p) => { crowd[0].shock = p < 0.7 ? 1 : 0; }, at + 0.45);
       });
-      greet(crowd[0], true, wait + long + 2.2);
-      play.at(wait + long + 2.3, () => squeak(900));
+      greet(crowd[0], true, wait + long + 2.7);
+      play.at(wait + long + 2.8, () => squeak(900));
     };
 
     return {
@@ -135,13 +145,13 @@ export default {
           squeak(1250, 0.42);
         } else if (step === 1) {
           count = 2;
-          plop(crowd[1], 0.045, 0.012, -0.038);
+          plop(crowd[1], 0.052, 0.014, -0.044);
           greet(crowd[0], false, 2.35);
           greet(crowd[1], true, 2.5);
         } else {
-          plop(crowd[2], 0.004, 0.056, -0.038);
+          plop(crowd[2], 0.004, 0.064, -0.044);
           parade(2.5);
-          play.at(10.3, () => { count = 1; });
+          play.at(10.6, () => { count = 1; });
         }
       },
       frame(t, dt, ctx) {
@@ -181,9 +191,12 @@ export default {
           // A blink every few seconds, each in its own time; tight shut when it strains.
           const beat = (t * 0.29 + f.seed * 0.37) % 1;
           const lid = Math.max(beat > 0.955 ? bump((beat - 0.955) / 0.045) : 0, clamp(strain * 3));
-          for (const g of f.eyes) g.scale.set(1 + f.shock * 0.3 + lid * 0.25, (1 + f.shock * 0.3) * (1 - 0.88 * lid), 1);
+          for (const g of f.eyes) g.scale.set(1 + f.shock * 0.3 + lid * 0.25, (1 + f.shock * 0.3) * (1 - 0.78 * lid), 1);
           f.gasp.visible = f.shock > 0.5;
           f.grin.visible = !f.gasp.visible;
+          // The smile is pressed flat while it strains.
+          f.grin.scale.set(1 + 0.12 * strain, 1 - 0.75 * strain, 1);
+          f.grin.position.y = 0.0715 * 0.75 * strain;
         });
       },
     };

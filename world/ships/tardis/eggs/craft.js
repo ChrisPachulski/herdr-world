@@ -76,6 +76,8 @@ export function carry(material, shine = 1) {
 
 const kept = new Map();
 const once = (key, make) => { if (!kept.has(key)) kept.set(key, make()); return kept.get(key); };
+// Whether a material is one that several finds share.
+export const shared = (material) => [...kept.values()].includes(material);
 
 // A plain one: colour, how rough, how metal, and a picture if it has one.
 export function mat(color, { rough = 0.55, metal = 0, map = null, relief = null, deep = 1, side = THREE.FrontSide, glow = null, power = 1, opacity, flat = false, shine = 1, tinted = false } = {}) {
@@ -268,6 +270,8 @@ export function shade(parent, x, z, strength = 0.6, at = [0, 0]) {
   const mesh = put(parent, new THREE.PlaneGeometry(x * 2.9, z * 2.9).rotateX(-Math.PI / 2), m, [at[0], 0.0012, at[1]]);
   mesh.renderOrder = -1;
   mesh.raycast = () => {};
+  mesh.userData.shade = true;
+  mesh.userData.unpointed = true;
   return mesh;
 }
 // A soft light: a sprite that glows, always facing the eye. Its strength is .material.opacity.

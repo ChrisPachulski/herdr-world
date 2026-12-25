@@ -1,5 +1,5 @@
 // A cybermat asleep under the console, half beneath the workbench: a silver creature of eight plates that
-// ride over one another, two round dark eyes with lids, a pair of antennae, small feet, and small teeth
+// ride over one another, two big dark eyes with lids, a pair of antennae, a ruby lamp between its shoulders, small feet, and small teeth
 // it would sooner not mention. First click: its eyes light and it skitters out in fits, round in a loop
 // and home. Second: it rears up at the owner, thinks better of it, and turns its back in a huff, with one
 // look over its shoulder. Third: it rolls over to be tickled, its tummy panel aglow, tail thumping, and
@@ -12,7 +12,7 @@ const LIFT = 0.024;                                 // the height it rolls about
 const BASE = 0.005;                                 // its underside over the floor
 
 // Half its width and its height over the waist, from the tip of its tail to its neck.
-const LINE = [[-0.124, 0.0045, 0.004], [-0.112, 0.0095, 0.0075], [-0.099, 0.0145, 0.011], [-0.083, 0.0212, 0.0155], [-0.065, 0.0278, 0.0205], [-0.045, 0.0338, 0.026], [-0.022, 0.0388, 0.0312], [0, 0.0416, 0.0348], [0.03, 0.0418, 0.036], [0.062, 0.0372, 0.0335]];
+const LINE = [[-0.124, 0.0045, 0.004], [-0.112, 0.0095, 0.0075], [-0.099, 0.0128, 0.0105], [-0.083, 0.0178, 0.0145], [-0.065, 0.0242, 0.0195], [-0.045, 0.0318, 0.0255], [-0.022, 0.0392, 0.0318], [0, 0.0432, 0.036], [0.03, 0.041, 0.036], [0.062, 0.0285, 0.027]];
 function girth(z) {
   let k = 0;
   while (k < LINE.length - 2 && z > LINE[k + 1][0]) k += 1;
@@ -64,8 +64,9 @@ export default {
   build() {
     const g = new THREE.Group();
     const play = clockwork();
-    const silver = worn('#AEB4BA', 0.2, 0.95, 1.7);
-    const dark = mat('#23262B', { rough: 0.42, metal: 0.6, shine: 1.3 });
+    const silver = worn('#97A2AE', 0.17, 0.96, 1.4);
+    const dark = mat('#14171B', { rough: 0.5, metal: 0.4, shine: 0.9 });
+    const brass = metals.brass();
     const mover = group(g, [0, 0, 0], [0, REST, 0]);
     const shadow = shade(mover, 0.044, 0.118, 0.8);
     const roller = group(mover, [0, LIFT, 0]);
@@ -76,65 +77,83 @@ export default {
     joint('root', inner, PLATES.root[2]);
     [['t1', 'root'], ['body', 't1'], ['chest', 'body'], ['t3', 'root'], ['t4', 't3'], ['t5', 't4'], ['tip', 't5']].forEach(([n, p]) => joint(n, bones[p], PLATES[n][2], PLATES[p][2]));
     joint('head', bones.chest, 0.06, PLATES.chest[2]);
-    const screw = new THREE.SphereGeometry(0.0021, 12, 3, 0, TAU, 0, Math.PI / 2).scale(1, 0.55, 1);
-    const slot = new THREE.BoxGeometry(0.0034, 0.0005, 0.0005).translate(0, 0.00112, 0);
-    const foot = new THREE.CapsuleGeometry(0.0021, 0.0042, 1, 8);
+    const screw = new THREE.SphereGeometry(0.0027, 10, 2, 0, TAU, 0, Math.PI / 2).scale(1, 0.6, 1);
+    const slot = new THREE.BoxGeometry(0.0038, 0.0005, 0.0006).translate(0, 0.0014, 0);
+    const foot = new THREE.CapsuleGeometry(0.0036, 0.008, 2, 8);
     Object.entries(PLATES).forEach(([name, [front, end, pivot]], n) => {
       const pile = crew(bones[name]);
       const off = (x, y, z) => [x, y - 0.012, z - pivot];
       const ring = (z, k, fat = 0) => { const [w, h] = girth(z); return [z, w * k + fat, h * k + fat]; };
       const lip = name === 'tip' ? [ring(end + 0.004, 1), ring(end + 0.0015, 0.8), ring(end, 0.45), ring(end - 0.0006, 0.05)]
         : [ring(end + 0.0062, 1), ring(end + 0.0052, 1, 0.0011), ring(end + 0.0034, 1, 0.0018), ring(end + 0.0012, 1, 0.0014), ring(end, 1, -0.0002), ring(end + 0.0004, 1, -0.0016)];
-      const rings = [ring(front, 0.8), ring(front - 0.0006, 0.88), ring(front - 0.004, 0.95), ring(front - 0.0095, 0.99), ...lip];
-      pile.put(silver, hull(rings), off(0, 0, 0));
+      const cut = front - (name === 'chest' ? 0.0145 : name === 'tip' ? 0.006 : 0.009);           // where its silver starts, clear of the dark joint
+      const rings = [ring(cut + 0.0004, 0.86), ring(cut, 0.95), ring(cut - 0.001, 0.985), ring(cut - 0.003, 1), ...lip];
+      pile.put(silver, hull(rings, 28), off(0, 0, 0));
       // The bellows between it and the next, seen when it bends.
-      pile.put(dark, hull([ring(front + 0.004, 0.6), ring(front + 0.003, 0.82), ring(front - 0.004, 0.86), ...(name === 'tip' ? [] : [ring(end + 0.004, 0.9), ring(end + 0.0008, 0.3)])], 14), off(0, 0, 0));
+      pile.put(dark, hull([ring(front + 0.004, 0.6), ring(front + 0.003, 0.82), ring(front - 0.003, 0.9), ring(front - 0.0055, 0.84), ring(cut + 0.0008, 0.92), ring(cut - 0.002, 0.88), ...(name === 'tip' ? [] : [ring(end + 0.004, 0.9), ring(end + 0.0008, 0.3)])], 16), off(0, 0, 0));
       // Its underside is dark, each plate edged with its own silver.
       if (name !== 'tip') pile.put(dark, sheet(12, 2, (u, v) => { const z = mix(front - 0.0055, end + 0.0072, v); const [w0, h0] = girth(z); const [x, y] = rim(w0, h0, -Math.PI / 2 + (0.5 - u) * 1.75); return [x, y - 0.0005, z]; }, (u, v) => [u, 1 - v]), off(0, 0, 0));
-      // A groove down its back, and a screw on either side of it.
-      const mid = name === 'tip' ? front - 0.012 : (front - 0.008 + end + 0.007) / 2;
+      // A brass keel down its back, and brass screws on either side of it.
+      const mid = name === 'tip' ? front - 0.012 : (cut + end + 0.0062) / 2;
       const [w, h] = girth(mid);
-      if (name !== 'tip') pile.put(dark, bar([[0, rim(w, girth(front - 0.011)[1], Math.PI / 2)[1] - 0.0006, front - 0.011], [0, rim(w, girth(end + 0.008)[1], Math.PI / 2)[1] - 0.0006, end + 0.008]], 0.0014, 2, 8), off(0, 0, 0));
+      if (name !== 'tip' && name !== 'chest') pile.put(brass, bar([cut - 0.003, mid, end + 0.0075].map((z) => [0, rim(...girth(z), Math.PI / 2)[1] + 0.0002, z]), (v) => 0.0006 + 0.0013 * Math.sin(Math.PI * clamp(v, 0.02, 0.98)), 5, 6), off(0, 0, 0));
       if (name !== 'tip') for (const side of [-1, 1]) for (const lift of w > 0.03 ? [0.42, 1.12] : [0.75]) {
         const a = side > 0 ? lift : Math.PI - lift;
         const [x, y] = rim(w, h, a);
         const lean = Math.atan2(Math.cos(a) / w, Math.sin(a) / h);
-        pile.put(dark, new THREE.CylinderGeometry(0.0027, 0.0027, 0.0006, 12), off(x, y, mid), [0, 0, -lean]);
-        pile.put(silver, screw, off(x, y, mid), [0, 0, -lean]);
+        pile.put(brass, screw, off(x, y, mid), [0, 0, -lean]);
         pile.put(dark, slot, off(x, y, mid), [0, hash(n * 3 + side + lift) * 3, -lean, 'ZYX']);
       }
-      for (const side of [-1, 1]) for (const z of name === 'tip' ? [] : w > 0.03 ? [mid + 0.005, mid - 0.007] : [mid]) {
-        pile.put(dark, foot, off(side * w * 0.74, 0.0042, z), [0, 0, side * 0.35]);
+      for (const side of [-1, 1]) for (const z of name === 'tip' || name === 't5' ? [] : [mid]) {
+        pile.put(silver, foot, off(side * (w + 0.003), 0.0062, z), [-0.35, 0, side * 0.95]);
+      }
+      if (name === 'chest') {
+        const y = rim(w, h, Math.PI / 2)[1];
+        pile.put(brass, new THREE.TorusGeometry(0.0072, 0.0018, 8, 28).rotateX(Math.PI / 2), off(0, y + 0.0006, mid));
+        pile.put(dark, new THREE.CylinderGeometry(0.0072, 0.0076, 0.002, 24), off(0, y - 0.0002, mid));
       }
       pile.done();
     });
+    // A ruby lamp between its shoulders, which breathes while it sleeps.
+    const lampAt = [0, rim(...girth(0.0428), Math.PI / 2)[1] - 0.0115, 0.0428 - PLATES.chest[2]];
+    const ruby = lit('#FFFFFF', 1, { map: canvasTex(8, 64, (pen, w, h) => {
+      const glow = pen.createLinearGradient(0, 0, 0, h);
+      for (const [t, k] of [[0, '#FFF0D8'], [0.22, '#FF9A78'], [0.45, '#FF2E1E'], [0.8, '#A80A08'], [1, '#4A0204']]) glow.addColorStop(t, k);
+      pen.fillStyle = glow;
+      pen.fillRect(0, 0, w, h);
+    }) });
+    put(bones.chest, new THREE.SphereGeometry(0.0062, 24, 6, 0, TAU, 0, Math.PI / 2).scale(1, 0.8, 1), ruby, lampAt);
+    const lampGlow = halo(bones.chest, '#FF3A24', 0.07, [0, lampAt[1] + 0.008, lampAt[2]], 0.3);
     // The head: a round dome with a seam across, a crest, a lip of teeth beneath.
     const head = bones.head;
     const H = (x, y, z) => [x, y - 0.012, z - 0.06];
-    const dome = Array.from({ length: 13 }, (_, k) => { const u = Math.sin(((12 - k) / 12) * (Math.PI / 2)); const s = Math.sqrt(Math.max(0, 1 - u ** 3.3)); return [0.072 + 0.049 * u, 0.0385 * s + 0.0001, 0.0345 * s + 0.0001]; });
+    const dome = Array.from({ length: 13 }, (_, k) => { const u = Math.sin(((12 - k) / 12) * (Math.PI / 2)); const s = Math.sqrt(Math.max(0, 1 - u ** 3.3)); return [0.072 + 0.049 * u, 0.0428 * s + 0.0001, 0.0345 * s + 0.0001]; });
     const pile = crew(head);
-    pile.put(silver, hull([...dome, [0.0712, 0.0374, 0.0334], [0.0704, 0.0374, 0.0334], [0.0696, 0.0386, 0.0346], [0.061, 0.0386, 0.0346], [0.0595, 0.0402, 0.0362], [0.0572, 0.0403, 0.0363], [0.0562, 0.039, 0.035], [0.0566, 0.036, 0.032]], 40), H(0, 0, 0));
-    pile.put(dark, hull([[0.066, 0.034, 0.03], [0.054, 0.033, 0.029], [0.0538, 0.01, 0.01]], 24), H(0, 0, 0));
+    pile.put(silver, hull([...dome, [0.0712, 0.0414, 0.0334], [0.0704, 0.0414, 0.0334], [0.0696, 0.0428, 0.0346], [0.0625, 0.0412, 0.0336], [0.0605, 0.0414, 0.034], [0.0585, 0.0398, 0.0326], [0.0572, 0.0368, 0.0302], [0.0578, 0.033, 0.028]], 36), H(0, 0, 0));
+    pile.put(dark, hull([[0.066, 0.036, 0.029], [0.0585, 0.033, 0.027], [0.0582, 0.01, 0.01]], 24), H(0, 0, 0));
     pile.put(silver, bar([[0, 0.0465, 0.075], [0, 0.0452, 0.088], [0, 0.0405, 0.1005], [0, 0.0315, 0.1125]], (v) => 0.0012 + 0.0013 * Math.sin(Math.PI * clamp(v)), 12, 8), H(0, 0, 0));
     for (let k = 0; k < 9; k += 1) {
       const x = (k - 4) * 0.0047;
       const z = 0.1125 - x * x * 26;
-      pile.put(metals.silver(), new THREE.ConeGeometry(0.0019, 0.0062 - Math.abs(k - 4) * 0.0004, 10), H(x, 0.0052, z), [Math.PI, 0, 0]);
+      pile.put(metals.silver(), new THREE.ConeGeometry(0.0024, 0.0064 - Math.abs(k - 4) * 0.0004, 8), H(x, 0.0052, z), [Math.PI, 0, 0]);
     }
     pile.put(dark, bar(Array.from({ length: 7 }, (_, k) => { const x = (k - 3) * 0.0072; return [x, 0.0083, 0.1138 - x * x * 26]; }), 0.0021, 12, 6), H(0, 0, 0));
+    // The ball its neck turns on, and a brass plate under its jaw.
+    pile.put(dark, new THREE.SphereGeometry(0.02, 18, 8).scale(1.5, 0.96, 1.05), H(0, 0.0215, 0.0575));
+    pile.put(brass, sheet(10, 4, (u, v) => { const z = mix(0.0745, 0.1045, v); const w = 0.0425 * Math.sqrt(1 - ((z - 0.072) / 0.049) ** 3.3); const [x, y] = rim(w, w * 0.8, -Math.PI / 2 + (u - 0.5) * 1.7 * Math.sqrt(1 - 0.85 * (2 * v - 1) ** 2)); return [x, y - 0.0005, z]; }, (u, v) => [u, v]), H(0, 0, 0));
     // Rivets round its collar, and three gills cut in either cheek.
-    const rivet = new THREE.SphereGeometry(0.0015, 10, 3, 0, TAU, 0, Math.PI / 2).scale(1, 0.6, 1);
+    const rivet = new THREE.SphereGeometry(0.0019, 10, 3, 0, TAU, 0, Math.PI / 2).scale(1, 0.6, 1);
     for (let k = 0; k < 9; k += 1) {
       const a = mix(0.2, Math.PI - 0.2, k / 8);
-      const [x, y] = rim(0.0386, 0.0346, a);
-      pile.put(silver, rivet, H(x, y, 0.0653), [0, 0, -Math.atan2(Math.cos(a) / 0.0386, Math.sin(a) / 0.0346)]);
+      const [x, y] = rim(0.0427, 0.0346, a);
+      pile.put(brass, rivet, H(x, y, 0.0653), [0, 0, -Math.atan2(Math.cos(a) / 0.0427, Math.sin(a) / 0.0346)]);
     }
     for (const side of [-1, 1]) for (let k = 0; k < 3; k += 1) {
       const z = 0.0762 + k * 0.0042;
       const s = Math.sqrt(1 - ((z - 0.072) / 0.049) ** 3.3);
-      pile.put(dark, bar(Array.from({ length: 4 }, (_, i) => { const [x, y] = rim(0.0383 * s, 0.0343 * s, 0.12 + i * (0.17 - k * 0.025)); return [x * side, y, z]; }), (v) => 0.0004 + 0.0007 * Math.sin(Math.PI * clamp(v, 0.02, 0.98)), 6, 6), H(0, 0, 0));
+      pile.put(dark, bar(Array.from({ length: 4 }, (_, i) => { const [x, y] = rim(0.0425 * s, 0.0343 * s, 0.12 + i * (0.17 - k * 0.025)); return [x * side, y, z]; }), (v) => 0.0004 + 0.0007 * Math.sin(Math.PI * clamp(v, 0.02, 0.98)), 6, 6), H(0, 0, 0));
     }
-    // Its eyes: black glass in a rolled rim, a ring of light behind, and a lid each.
+    // Its eyes: black glass in a rolled brass rim, a ring of light behind, and a lid each.
     const glassy = mat('#07090C', { rough: 0.06, metal: 0.2, shine: 1.8 });
     const iris = canvasTex(128, 128, (pen, w) => {
       pen.fillStyle = '#000000';
@@ -149,27 +168,30 @@ export default {
       for (let k = 0; k < 20; k += 1) { const a = (k / 20) * TAU; pen.beginPath(); pen.moveTo(c + Math.cos(a) * w * 0.2, c + Math.sin(a) * w * 0.2); pen.lineTo(c + Math.cos(a) * c, c + Math.sin(a) * c); pen.stroke(); }
     });
     const glowing = lit('#FFFFFF', 1, { map: iris, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    const cap = sheet(24, 5, (u, v) => { const [a, r] = [u * TAU, v * 0.95]; return [Math.sin(r) * Math.cos(a) * 0.01125, Math.sin(r) * Math.sin(a) * 0.01125, Math.cos(r) * 0.01125]; }, (u, v) => [0.5 + 0.5 * v * Math.cos(u * TAU), 0.5 + 0.5 * v * Math.sin(u * TAU)]);
+    const cap = sheet(24, 4, (u, v) => { const [a, r] = [u * TAU, v * 0.95]; return [Math.sin(r) * Math.cos(a) * 0.01505, Math.sin(r) * Math.sin(a) * 0.01505, Math.cos(r) * 0.01505]; }, (u, v) => [0.5 + 0.5 * v * Math.cos(u * TAU), 0.5 + 0.5 * v * Math.sin(u * TAU)]);
     cap.index.array.reverse();
     cap.computeVertexNormals();
+    const spark = lit('#EAF6FF', 0.9);
     const eyes = [-1, 1].map((side) => {
-      const socket = group(head, H(side * 0.0188, 0.0335, 0.0985));
-      socket.lookAt(socket.position.clone().add(new THREE.Vector3(side * 0.5, 0.42, 0.8)));
+      const socket = group(head, H(side * 0.0202, 0.0375, 0.0925));
+      socket.lookAt(socket.position.clone().add(new THREE.Vector3(side * 0.42, 0.68, 0.62)));
       socket.updateMatrix();
-      pile.lay(silver, new THREE.TorusGeometry(0.0114, 0.0019, 8, 32).translate(0, 0, 0.0018), socket.matrix);
-      pile.lay(glassy, new THREE.SphereGeometry(0.011, 32, 7, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2), socket.matrix);
+      pile.lay(brass, new THREE.TorusGeometry(0.0154, 0.0019, 6, 32).translate(0, 0, 0.0014), socket.matrix);
+      pile.lay(glassy, new THREE.SphereGeometry(0.0148, 28, 6, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2), socket.matrix);
       put(socket, cap, glowing);
-      const lid = put(socket, new THREE.SphereGeometry(0.0119, 28, 7, 0, TAU, 0, Math.PI / 2), silver);
-      return { socket, lid, shine: halo(socket, '#8FE8FF', 0.05, [0, 0, 0.014], 0) };
+      const lid = put(socket, new THREE.SphereGeometry(0.0157, 28, 6, 0, TAU, 0, Math.PI / 2), silver);
+      // The spark that makes an eye look at one.
+      put(socket, new THREE.SphereGeometry(0.0026, 12, 4, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.25), spark, [-0.0045, 0.0035, 0.01395], [-0.25, -0.31, 0]);
+      return { socket, lid, shine: halo(socket, '#8FE8FF', 0.085, [0, 0, 0.014], 0) };
     });
     pile.done();
     // Its antennae, each a sprung wire with a bead at the end.
     const feelers = [-1, 1].map((side) => {
-      const base = group(head, H(side * 0.0095, 0.0425, 0.0915));
+      const base = group(head, H(side * 0.0085, 0.0365, 0.1085));
       const p = crew(base);
-      p.put(silver, new THREE.CylinderGeometry(0.0019, 0.0027, 0.0036, 16), [0, 0.0008, 0]);
-      p.put(silver, bar([[0, 0, 0], [side * 0.003, 0.014, 0.004], [side * 0.0095, 0.0265, 0.0125], [side * 0.0175, 0.0315, 0.0245]], (v) => 0.00085 - 0.0003 * v, 12, 6), [0, 0, 0]);
-      p.put(silver, new THREE.SphereGeometry(0.0021, 14, 8), [side * 0.0175, 0.0315, 0.0245]);
+      p.put(brass, new THREE.CylinderGeometry(0.0022, 0.0034, 0.0042, 16), [0, 0.0008, 0]);
+      p.put(silver, bar([[0, 0, 0], [side * 0.004, 0.014, 0.006], [side * 0.0145, 0.025, 0.02], [side * 0.0285, 0.0255, 0.0355]], (v) => 0.0014 - 0.0005 * v, 12, 6), [0, 0, 0]);
+      p.put(brass, new THREE.SphereGeometry(0.0036, 16, 9), [side * 0.0285, 0.0255, 0.0355]);
       p.done();
       return { base, side, nod: spring(0, 17, 0.13), sway: spring(0, 14, 0.15) };
     });
@@ -198,8 +220,8 @@ export default {
       for (let k = 0; k < 12; k += 1) { const a = (k / 12) * TAU; pen.beginPath(); pen.moveTo(128 + Math.cos(a) * 34, 128 + Math.sin(a) * 34); pen.lineTo(128 + Math.cos(a) * 47, 128 + Math.sin(a) * 47); pen.stroke(); }
     });
     const tummy = lit('#FFFFFF', 0.12, { map: tummyMap });
-    for (const [name, from, to] of [['chest', 0.056, 0.0375], ['body', 0.0262, 0.0072], ['t1', -0.0035, -0.0172]]) put(bones[name], sheet(14, 1, (u, v) => { const z = mix(from, to, v); const [w, h] = girth(z); const [x, y] = rim(w, h, -Math.PI / 2 + (0.5 - u) * 0.95); return [x, y - 0.012 - 0.0011, z - PLATES[name][2]]; }, (u, v) => [u, 1 - v]), tummy);
-    const warm = halo(bones.body, '#FFA24A', 0.17, [0, -0.02, 0.015], 0);
+    for (const [name, from, to] of [['chest', 0.056, 0.0375], ['body', 0.0262, 0.0072], ['t1', -0.0035, -0.0172]]) put(bones[name], sheet(14, 1, (u, v) => { const z = mix(from, to, v); const [w, h] = girth(z); const [x, y] = rim(w, h, -Math.PI / 2 + (0.5 - u) * 1.2); return [x, y - 0.012 - 0.0011, z - PLATES[name][2]]; }, (u, v) => [u, 1 - v]), tummy);
+    const warm = halo(bones.body, '#FFA24A', 0.2, [0, -0.026, 0.015], 0);
 
     const hidden = hide(1, g, [0.02, 0.052, 0.03]);
     // How it stands now; every move ends where it began.
@@ -272,7 +294,7 @@ export default {
       sounds.air(500, { at: 0.3, to: 1100, len: 0.3, level: 0.03 });
       sounds.struck(420, { at: 0.72, of: 'tin', len: 0.4, level: 0.045 }); sounds.thud(0.72, 0.06, 140);
       move('belly', 1, 0.5, 0.75);
-      move('lid', 0.95, 0.3, 1.0);
+      move('lid', 0.42, 0.3, 1.0);
       play.go(3.6, (p) => { const k = Math.min(1, p * 8, (1 - p) * 8); pose.wag = k; pose.thump = k * Math.abs(Math.sin(p * 3.6 * Math.PI * 2.5)); pose.hop = k; }, 1.0);
       for (let k = 0; k < 9; k += 1) { sounds.thud(1.2 + k * 0.4, 0.045, 150); sounds.click(1.2 + k * 0.4, 0.02, 1500); }
       sounds.ratchet(78, 0.045, { at: 1.1, level: 0.011, f: 420 });
@@ -313,6 +335,10 @@ export default {
         state.wake += ((play.busy || t < state.awakeTill ? 1 : ctx.waiting ? 0.4 : 0) - state.wake) * (1 - Math.exp(-step * (play.busy ? 14 : 1.6)));
         const flicker = 0.93 + 0.07 * Math.sin(t * 13) * Math.sin(t * 7.1);
         glowing.color.setScalar(1.5 * state.wake * flicker + 0.03);
+        // The lamp breathes in its sleep, burns when it is up, and winks while someone waits.
+        const beat = ctx.waiting ? 0.35 + 0.85 * bump((t * 1.4) % 1) : mix(0.6 + 0.25 * Math.sin(t * 1.5), 1.25 * flicker, state.wake);
+        ruby.color.setScalar(beat);
+        lampGlow.material.opacity = 0.32 * beat;
         // Its place on the floor, and the bend of its back along the way it has come.
         const s = pose.run * way.long;
         const heading = way.turn(s) * pose.hand;
@@ -325,37 +351,37 @@ export default {
         const rear = pose.rear;
         const settle = Math.sin(t * 5.2) * 0.02 * clamp(rear);
         bones.root.position.y = 0.012 + Math.abs(wave(4)) * 0.0012;
-        bones.t1.rotation.set(-0.24 * rear + settle, bend(-0.035, -0.02) + 0.03 * wave(3) + pose.look * 0.1 + f * 0.12, 0);
-        bones.body.rotation.set(-0.38 * rear, bend(-0.02, 0.012) + 0.03 * wave(2) + pose.look * 0.2 + f * 0.2, 0);
-        bones.chest.rotation.set(-0.36 * rear + settle + f * 0.05 + pose.belly * 0.12, bend(0.012, 0.04) + 0.03 * wave(1) + pose.look * 0.36 + f * 0.36, 0);
-        head.rotation.set(0.74 * rear + pose.nod + pose.belly * (0.34 + 0.05 * Math.sin(t * 5)) + f * 0.12 - pose.huff * 0.12, bend(0.04, 0.09) + 0.04 * wave(0) + pose.look * 0.62 + f * 0.55 + shake * 0.05, pose.wag * 0.12 * Math.sin(t * 7));
+        bones.t1.rotation.set(-0.3 * rear + settle, bend(-0.035, -0.02) + 0.03 * wave(3) + pose.look * 0.1 + f * 0.12, 0);
+        bones.body.rotation.set(-0.46 * rear, bend(-0.02, 0.012) + 0.03 * wave(2) + pose.look * 0.2 + f * 0.3, 0);
+        bones.chest.rotation.set(-0.42 * rear + settle + f * 0.05 + pose.belly * 0.14, bend(0.012, 0.04) + 0.03 * wave(1) + pose.look * 0.36 + f * 0.4, 0);
+        head.rotation.set(0.78 * rear + pose.nod + pose.belly * (0.68 + 0.05 * Math.sin(t * 5)) + f * 0.12 - pose.huff * 0.12, bend(0.04, 0.09) + 0.04 * wave(0) + pose.look * 0.56 + f * 0.42 + shake * 0.05, pose.wag * 0.12 * Math.sin(t * 7));
         const lash = flick.tick(step);
-        const wag = pose.wag * Math.sin(t * 15.7) * 0.14 + lash * 0.18;
+        const wag = pose.wag * Math.sin(t * 15.7) * 0.24 + lash * 0.22;
         const tail = [['t3', -0.05], ['t4', -0.07], ['t5', -0.09], ['tip', -0.115]];
         tail.forEach(([name, z], k) => {
           const last = k ? tail[k - 1][1] : -0.035;
           // On its back "down" is up, so the thump goes the other way.
           bones[name].rotation.set(pose.thump * 0.13 - 0.012 * k * pose.huff, bend(last, z) + 0.04 * wave(5 + k) + wag * (0.5 + 0.35 * k) - f * 0.2, 0);
         });
-        const puff = 1 + 0.045 * pose.huff + (state.wake < 0.5 ? 0.006 * Math.sin(t * 1.5) : 0);
+        const puff = 1 + 0.1 * pose.huff + (state.wake < 0.5 ? 0.006 * Math.sin(t * 1.5) : 0);
         bones.body.scale.set(puff, puff, 1);
         roller.rotation.set(pose.rock * Math.sin(t * 9) + pose.wag * 0.045 * Math.sin(t * 6), 0, pose.roll + pose.wag * 0.13 * Math.sin(t * 8.3) + shake * 0.018);
         roller.position.y = LIFT + 0.019 * Math.abs(Math.sin(pose.roll)) + 0.022 * bump(Math.abs(pose.roll) / Math.PI) + pose.wag * 0.0035 * Math.abs(Math.sin(t * 8.3));
         shadow.material.opacity = 0.8 - 0.25 * clamp(rear) - 0.2 * Math.abs(Math.sin(pose.roll));
         const blink = !play.busy && state.wake > 0.5 && t % 4.3 < 0.16 ? 1 : 0;
         eyes.forEach(({ lid, shine }, k) => {
-          const shut = clamp(Math.max(pose.lid, blink, f * 0.96, pose.cross * 0.36));
-          lid.rotation.set(mix(-0.62, Math.PI / 2 - 0.02, shut), 0, 0);
+          const shut = clamp(Math.max(pose.lid, blink, f * 0.96, pose.cross * 0.17));
+          lid.rotation.set(mix(-1.2, Math.PI / 2 - 0.02, shut), 0, 0);
           lid.rotation.z = (k ? 1 : -1) * pose.cross * 0.45;
           shine.material.opacity = 0.34 * state.wake * (1 - shut) * flicker * clamp(1 - Math.abs(pose.roll) * 1.5);
         });
         feelers.forEach(({ base, side, nod, sway }) => {
-          nod.to = -f * 1.15 - clamp(rear) * 0.25 + pose.scuttle * -0.35 + 1.3 * Math.min(1, Math.abs(pose.roll) / 1.2);
+          nod.to = -f * 1.15 - clamp(rear) * 1.25 + pose.scuttle * -0.35 + 1.3 * Math.min(1, Math.abs(pose.roll) / 1.2);
           base.rotation.set(nod.tick(step) * 0.8 + 0.05 * wave(side), 0, sway.tick(step) * 0.35 - side * 0.03 * Math.sin(t * 1.1 + side));
         });
         const purr = pose.belly * (0.85 + 0.25 * Math.sin(t * 7.5));
-        tummy.color.setScalar(0.12 + 1.15 * purr);
-        warm.material.opacity = 0.3 * purr;
+        tummy.color.setScalar(0.12 + 2.1 * purr);
+        warm.material.opacity = 0.5 * purr;
       },
     };
   },

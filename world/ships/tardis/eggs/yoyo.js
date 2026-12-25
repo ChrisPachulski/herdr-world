@@ -269,7 +269,7 @@ export default {
 
     return {
       group: g,
-      line: 'A yo-yo. Up is only a habit',
+      line: () => (clicks ? hints[(clicks - 1) % 3] : 'A yo-yo. Up is only a habit'),
       click(part, ctx) {
         if (play.busy) return;
         if (hidden.click(ctx)) return;

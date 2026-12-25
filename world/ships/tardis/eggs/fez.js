@@ -12,7 +12,7 @@ const SLANT = 0.12;                                 // the shots come from a lit
 const HOLES = [{ a: -0.2, y: 0.074 }, { a: 0.5, y: 0.047 }, { a: -0.86, y: 0.054 }];
 const BORE = 0.0058;
 const STITCHES = 22;
-const TASSEL = 1.12;                                // the side it hangs on
+const TASSEL = 0.78;                                // the side it hangs on
 
 // Pressed felt: short hairs every way over a cloudy ground.
 function drawFelt(pen, w, h) {
@@ -105,7 +105,7 @@ export default {
     const rise = reliefOf(128, 128, drawFelt, 1.6);
     if (rise) tiled(rise);
     const pleats = canvasTex(1024, 8, (pen, w, h) => { for (let x = 0; x < w; x += 1) { const v = Math.round(178 + 60 * Math.sin((x / w) * TAU * 40) + 16 * hash(x)); pen.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; pen.fillRect(x, 0, 1, h); } });
-    const felt = holed(dyed(mat('#760B14', { rough: 1, map: nap, relief: rise, deep: 0.45, shine: 0.7 })), 0.3);
+    const felt = holed(dyed(mat('#820D17', { rough: 1, map: nap, relief: rise, deep: 0.95, shine: 0.85 })), 0.3);
     const silk = holed(dyed(mat('#B98E4C', { rough: 0.4, shine: 0.85, map: pleats })), 0.1);
     // Its texture laid by size, so the nap is one scale over wall and crown.
     const laid = (geometry, flat) => {
@@ -114,12 +114,12 @@ export default {
       return geometry;
     };
     put(hat, join([
-      laid(lathe([[R0 - 0.0034, 0.0008], [R0 - 0.0016, 0], [R0 + 0.0004, 0.0016], [R0 + 0.0007, 0.005], [R0 - 0.0002, 0.0086], [wide(0.0108) - 0.0007, 0.0108, 1], [wide(0.014) - 0.0001, 0.014], [wide(0.05) - 0.0004, 0.05], [wide(0.09) - 0.0004, 0.09], [wide(H - 0.008), H - 0.008], [R1 - 0.0012, H - 0.0028], [R1 - 0.0045, H - 0.0004]], 48, 2)),
+      laid(lathe([[R0 - 0.0034, 0.0008], [R0 - 0.0016, 0], [R0 - 0.0002, 0.0012], [R0 - 0.0002, 0.005], [R0 - 0.0008, 0.0088], [wide(0.0108) - 0.0007, 0.0108, 1], [wide(0.014) - 0.0001, 0.014], [wide(0.05) - 0.0004, 0.05], [wide(0.09) - 0.0004, 0.09], [wide(H - 0.008), H - 0.008], [R1 - 0.0012, H - 0.0028], [R1 - 0.0045, H - 0.0004]], 48, 2)),
       laid(lathe([[R1 - 0.0045, H - 0.0004], [R1 - 0.007, H - 0.0002], [0.036, H - 0.0012], [0.012, H - 0.0016], [0, H - 0.0014]], 48, 2), true),
     ]), felt);
     put(hat, lathe([[0, H - 0.005], [R1 - 0.008, H - 0.005], [R1 - 0.0045, H - 0.01], [wide(0.06) - 0.003, 0.06], [wide(0.018) - 0.003, 0.018]], 40, 2), silk);
     const still = crew(hat);
-    const hide = mat('#5A3018', { rough: 0.5 });
+    const hide = mat('#4A2612', { rough: 0.8 });
     still.put(hide, lathe([[wide(0.02) - 0.0029, 0.02], [wide(0.019) - 0.0044, 0.019], [wide(0.01) - 0.0048, 0.01], [R0 - 0.0045, 0.0016], [R0 - 0.0032, 0.0008]], 48, 2));
     // The maker's label, sewn into the back of the lining.
     const label = new THREE.PlaneGeometry(1, 1, 10, 1);
@@ -129,7 +129,7 @@ export default {
     // One stitch, laid along x; many of them drawn at once.
     const stitch = new THREE.CylinderGeometry(1, 1, 2, 6, 1, true).rotateZ(Math.PI / 2);
     const holder = new THREE.Object3D();
-    const thread = mat('#E0A08A', { rough: 0.6 });
+    const thread = mat('#B4603F', { rough: 0.6 });
     const hem = new THREE.InstancedMesh(stitch, thread, 96);
     for (let k = 0; k < 96; k += 1) {
       const a = (k / 96) * TAU;
@@ -153,7 +153,7 @@ export default {
       const fuzz = new THREE.BufferGeometry();
       fuzz.setAttribute('position', new THREE.BufferAttribute(p, 3));
       fuzz.setAttribute('normal', new THREE.BufferAttribute(n, 3));
-      const m = put(hat, fuzz, mat('#8E1620', { rough: 1, side: THREE.DoubleSide, opacity: 0.5, shine: 0.5 }));
+      const m = put(hat, fuzz, mat('#7C0F18', { rough: 1, side: THREE.DoubleSide, opacity: 0.5, shine: 0.5 }));
       m.raycast = () => {};
     }
 
@@ -172,6 +172,7 @@ export default {
     still.done?.();
     const hinge = group(hat, away(lip, H - 0.003).toArray(), [0, TASSEL, 0]);
     const swing = group(hinge);
+    swing.scale.setScalar(1.22);
     put(swing, new THREE.CylinderGeometry(0.0016, 0.0016, 0.026, 7, 1, true).translate(0, -0.012, 0), cord);
     put(swing, lathe([[0.0026, -0.0445], [0.0052, -0.042], [0.0062, -0.0345], [0.005, -0.0275], [0.0018, -0.0235], [0, -0.0232]], 20, 3), black);
     const gold = metals.gold();
@@ -202,7 +203,7 @@ export default {
       const holderG = group(hat);
       const cloth = mat('#FFFFFF', { rough: 0.9, map: canvasTex(128, 128, CLOTHS[n]), side: THREE.DoubleSide, shine: 1.3 });
       const spots = [];
-      const half = 0.0155;
+      const half = 0.0205;
       const skew = [0.16, -0.12, 0.3][n];
       const at = (side, x, v, off) => {
         const [c, s] = [Math.cos(skew), Math.sin(skew)];
@@ -311,7 +312,8 @@ export default {
         hot.value.setComponent(n, 1);
         state.holes = n + 1;
         state.smoke = 1;
-        flash.material.opacity = 1;        outward.push(16);
+        flash.material.opacity = 1;
+        outward.push(16);
         side.push(-22);
         sounds.air(1800, { to: 260, len: 0.16, level: 0.15, q: 0.5 });
         sounds.tone(240, { to: 60, len: 0.12, level: 0.13 });
