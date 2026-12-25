@@ -4,9 +4,10 @@
 // table with the stars standing up out of its glass, and over that, clear of the map, a great brass
 // model of the heavens. A stair made of drawers climbs to a gallery of more drawers, and a clock.
 import { THREE, std, basic, canvasTex, lighting, shadows, FLOOR_UP, FRONT } from './kit.js';
-import { TAU, SERIF, hash, turned, slab, board, bar, bent, hoop, dial, gear, swept, stack, finishes, polished, greenGlass, bankers, backs, book, engrave, star, around, hemispheres } from './starry.js';
+import { TAU, SERIF, hash, turned, slab, board, bar, bent, hoop, dial, gear, swept, stack, finishes, polished, greenGlass, bankers, engrave, star, around, hemispheres } from './starry.js';
 import { gallifreyan } from '../../kit.js';
 import { KIND, chart, rolledPaper, settle, wound } from './starcharts-scrolls.js';
+import { shelves, stock } from '../../books.js';
 import { INK, PALE, carded, chest, drawer, fine, flat, held, ladder, moulded, rim, ringed, starry, touch, track, written, ATLAS } from './starcharts-parts.js';
 import { LAMPS as WALLED, WALL, chartWall, edged, finished } from './starcharts-wall.js';
 import { CASE, glazedCase } from './starcharts-case.js';
@@ -19,6 +20,7 @@ const TABLE = [4, -5.3], TOP = 0.865, WIDE = 1.15;     // the chart table: its m
 const HUNG = 4.6;                                      // the middle of the model over it
 const MAP = { x: 1.5, y: 2.98, w: 4.2, h: 3.82, r: 1.5 };
 const GLOBE = [1.7, -3.35];
+const LOOSE = 1560;                                    // the catalogue's numbers from here on are for books that lie about the room
 
 ///////////////
 // Light
@@ -140,9 +142,20 @@ export function build(ctx, only = Object.keys(PARTS)) {
   f.walnut.color.set('#9A8268');                       // browner than the observatory's, whose lamps are cooler
   f.dark.color.set('#75624F');
   f.grain.repeat.set(1 / 0.42, 1 / 0.62);              // finer in the grain, for joinery seen from a hand's breadth
-  const at = { ctx, room, plain, light, f, own: owned(light, f, plain), pile: stack(room), soft: shadows(room), idles: [], globes: [], tools: { sparks, sheets } };
+  const at = { ctx, room, plain, light, f, own: owned(light, f, plain), pile: stack(room), soft: shadows(room), idles: [], globes: [], tools: { sparks, sheets }, books: shelves('starcharts'), loose: stock('starcharts', LOOSE) };
   for (const name of only) PARTS[name](at);
   if (at.globes.length) lampGlasses(at);
+  // The books, all from the ship's one catalogue, lettered a few a frame from the middle of the room out.
+  const spine = light(std('#FFFFFF', { rough: 0.66, flat: false, emissive: '#FFC890', ei: 0.06 }));
+  if (at.books.openings.length) {
+    at.books.done(room, spine);
+    // The boards seen between the books are the library's redder wood: here they are this room's walnut.
+    const was = spine.onBeforeCompile, key = spine.customProgramCacheKey();
+    spine.onBeforeCompile = (shader, renderer) => { was.call(spine, shader, renderer); shader.fragmentShader = shader.fragmentShader.replace('vec3( 0.21, 0.078, 0.034 )', 'vec3( 0.105, 0.046, 0.025 )'); };
+    spine.customProgramCacheKey = () => 'starcharts-walnut ' + key;
+    at.idles.push(() => at.books.idle({ x: 4, y: 1.7, z: -4 }));
+  }
+  at.loose.done(room, { light, glow: 0.05 });
   // Everywhere an eye can be: in the doorway, on the floor, on the stair and the gallery.
   const eyes = [1.2, 4.7].flatMap((y) => [[-1.6, y, -0.6], [9.4, y, -0.6], [-1.6, y, -9.75], [9.4, y, -9.75], [-1.2, y, 3], [1.2, y, 3]]);
   for (const mesh of at.pile.done(eyes)) if (mesh.material === at.own.rolls) wound(room, mesh);
@@ -161,8 +174,6 @@ function lampGlasses({ room, globes }) {
 function owned(light, f, plain) {
   const tinted = (o) => Object.assign(std('#FFFFFF', { flat: false, ...o }), { vertexColors: true });
   const metres = (map, per, up = per) => { map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(1 / per, 1 / up); return map; };
-  const spines = tinted({ rough: 0.46, emissive: '#080402' });
-  spines.map = backs();
   const lens = basic('#FFFFFF');
   lens.map = canvasTex(64, 64, (pen, w, h) => {
     const g = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
@@ -194,7 +205,7 @@ function owned(light, f, plain) {
   hide.map = canvasTex(256, 256, buttoned);
   hide.bumpMap = hide.map; hide.bumpScale = 1.4;
   return {
-    worldly: light(worldly), card: light(card), engraved: light(engraved), ...finished(light, f, plain), hide: light(hide), spines: light(spines), rolls: rolledPaper(light, plain), lens, gilt, damask: light(damask), cloth: light(cloth), metres,
+    worldly: light(worldly), card: light(card), engraved: light(engraved), ...finished(light, f, plain), hide: light(hide), rolls: rolledPaper(light, plain), lens, gilt, damask: light(damask), cloth: light(cloth), metres,
     band: light(polished(Object.assign(tinted({ rough: 0.2, metal: 0.82, emissive: '#1A1006', side: THREE.DoubleSide }), { map: f.dull, color: new THREE.Color('#D8B06A') }), { lampLine: '#FFBC6C', window: '#7A5226', to: [0.2, -0.3, -0.3] })),
     plain: light(tinted({ rough: 0.42, emissive: '#080503' })), paper: light(tinted({ rough: 0.85, emissive: '#0C0905' })),
     glass: light(greenGlass()), bulb: basic('#FFF0CC'), glow: basic('#FFD08A'),
@@ -219,6 +230,8 @@ function sheen() {
   });
   return m;
 }
+// The same as a matrix, moved x along it.
+const along = (wall, x) => new THREE.Matrix4().makeRotationY(wall === 'right' ? -Math.PI / 2 : Math.PI).setPosition(wall === 'right' ? X1 : 0, 0, wall === 'right' ? 0 : F).multiply(new THREE.Matrix4().makeTranslation(x, 0, 0));
 // Each wall as a place of its own, z out from it: along the left x is how far in from the door, along
 // the right and over the door it runs the other way.
 const left = (pile) => pile.on([X0, 0, 0], [0, Math.PI / 2, 0]);
@@ -530,8 +543,10 @@ function sheets(at) {
   if (!SHEETS.has(at.room)) { const m = std('#FFFFFF', { rough: 0.55, flat: false, emissive: '#0C0805', side: THREE.DoubleSide }); m.map = canvasTex(960, 840, (pen, W, H) => folios(pen, W, H)); SHEETS.set(at.room, at.light(m)); }
   return SHEETS.get(at.room);
 }
-function folio(at, k, w, h) {
-  const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
+function folio(at, k, w, h, curl = 0) {
+  const g = new THREE.PlaneGeometry(w, h, curl ? 6 : 1, curl ? 7 : 1), uv = g.attributes.uv, p = g.attributes.position;
+  // Pinned by its head alone, its foot and its corners come away from the wall.
+  if (curl) { for (let i = 0; i < p.count; i += 1) { const x = p.getX(i) / w, y = 0.5 - p.getY(i) / h; p.setZ(i, curl * (y * y * (0.35 + 2.2 * x * x) + 0.5 * (1 - y) ** 3 * x * x * 4 * 0.3 + 0.05 * Math.sin(y * 7 + k))); } g.computeVertexNormals(); }
   for (let i = 0; i < uv.count; i += 1) uv.setXY(i, ((k % 3) + uv.getX(i)) / 3, ((k < 3 ? 1 : 0) + uv.getY(i)) / 2);
   return [sheets(at), g];
 }
@@ -695,7 +710,7 @@ function greatMap(at) {
   touch(top, own, -0.86, 0, 0.14, 1.3, 0.36); touch(top, own, 0.64, 0, 0.13, 0.52, 0.42); touch(top, own, 1.35, 0, 0.05, 0.3, 0.3);
   chart(top, own, 0.045, 0.95, 5, [-1.35, 0.045, 0.1], [0, -Math.PI / 2 + 0.12, 0], { near: true, ribbon: true });
   chart(top, own, 0.036, 0.8, 8, [-1.2, 0.036, 0.2], [0, -Math.PI / 2 - 0.08, 0], { near: true, ribbon: true });
-  for (let k = 0; k < 4; k += 1) top.put(own.spines, book(0.05, 0.34 - k * 0.03, 0.25, k * 3 + 1), [0.62 + hash(k) * 0.03, 0.026 + k * 0.052, 0.14 - k * 0.01], [0, 0.1 - hash(k * 5) * 0.3, Math.PI / 2]);
+  at.loose.pile({ at: [2.12, 0.846, B + 0.42], turn: 0.1, many: 5, fits: (one) => !one.set });       // five that do not match
   top.put(f.brass, turned([[0.07, 0], [0.072, 0.012], [0.03, 0.022], [0.014, 0.05], [0.02, 0.07], [0.012, 0.09], [0.012, 0.13]], 12), [1.35, 0, 0.05]);
   for (const turn of [[0, 0, 0], [0, Math.PI / 2, 0], [Math.PI / 2 - 0.4, 0, 0]]) top.put(f.brass, hoop(0.13, 0.006, 16, 3), [1.35, 0.27, 0.05], turn);
   top.put(own.plain, new THREE.SphereGeometry(0.035, 9, 7), [1.35, 0.27, 0.05], [0, 0, 0], 1, '#3E78B8');
@@ -711,25 +726,14 @@ function overStair(at) {
 // Under the gallery
 ///////////////
 
-// A run of books, big atlases among them, from x0 to x1 on a shelf at y with their backs at z.
-function tomes(place, own, x0, x1, y, z, tall, seed, full = 0.92) {
-  const over = (y > 1.5 && y < 2.5) || y > DECK + 1.3;            // nobody sees the tops of the highest
-  const high = (k) => tall * (0.62 + hash(k * 2.9) * 0.36);
-  let x = x0, k = seed * 31;
-  while (x < x0 + (x1 - x0) * full) {
-    const w = (0.058 + hash(k * 1.7) ** 2 * 0.088) * (tall > 0.5 ? 1.3 : 1), h = high(k);
-    if (x + w > x1) break;
-    const last = x + w * 2.2 > x0 + (x1 - x0) * full;
-    const made = book(w * 0.96, h, 0.2, Math.floor(hash(k * 6.1) * 16), (x === x0 || high(k - 1) < h - 0.01 || last ? 1 : 0) + (last || high(k + 1) < h - 0.01 ? 2 : 0));
-    if (over) made.setIndex([...made.index.array].filter((_, i) => i < 12 || i > 17));
-    place.put(own.spines, made, [x + w / 2 + (last ? h * 0.1 : 0), y, z - hash(k * 3.1) * 0.03], [0, 0, last ? 0.17 : 0], 1, new THREE.Color().setScalar(0.72 + hash(k * 5.7) * 0.5));
-    x += w + (last ? 0.06 : 0.001);
-    k += 1;
-  }
+// A run of books on a shelf from x0 to x1 and y0 to y1, on the plane at z of a wall that `frame` stands for.
+function row(at, frame, x0, x1, y0, y1, z) {
+  const mid = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, z).applyMatrix4(frame), out = new THREE.Vector3(0, 0, 1).transformDirection(frame);
+  at.books.add(mid.toArray(), [out.x, out.z], x1 - x0, y1 - y0);
 }
 // A bookcase w wide against a wall, its shelves at the heights given, bays of its own.
-function bookcase(place, at, w, bays, foot, shelves, top, seed, { deep = 0.34, cupboard = true } = {}) {
-  const { f, own } = at;
+function bookcase(frame, at, w, bays, foot, shelves, top, seed, { deep = 0.34, cupboard = true } = {}) {
+  const { f, own } = at, turned0 = new THREE.Euler().setFromRotationMatrix(frame), place = at.pile.on(new THREE.Vector3().setFromMatrixPosition(frame).toArray(), [turned0.x, turned0.y, turned0.z]);
   place.put(f.dark, flat(w, top - foot), [0, (top + foot) / 2, 0.004], [0, 0, 0], 1, '#B09A8C');
   const wide = w / bays;
   for (let b = 0; b <= bays; b += 1) {
@@ -753,12 +757,18 @@ function bookcase(place, at, w, bays, foot, shelves, top, seed, { deep = 0.34, c
     const next = shelves[j + 1] ?? top - 0.05;
     for (let b = 0; b < bays; b += 1) {
       const x0 = -w / 2 + b * wide + 0.045, x1 = x0 + wide - 0.09, k = seed * 5 + j * 7 + b * 3, kind = hash(k * 1.9);
+      const a0 = -w / 2 + b * wide + (b ? 0.03 : 0.06), a1 = -w / 2 + (b + 1) * wide - (b + 1 === bays ? 0.06 : 0.03), roof = shelves[j + 1] ? next - 0.026 : top - 0.04;
       if (kind < 0.12) {
         const radii = Array.from({ length: 44 }, (_, q) => 0.03 + 0.032 * hash(k * 3 + q) ** 1.5);
         settle(x1 - x0 - 0.02, Math.min(0.24, next - y - 0.09), radii, k).forEach(([cx, cy, r], q) => { const n = k * 17 + q * 5, long = 0.2 + 0.05 * hash(n); chart(place, own, r, long, n, [(x0 + x1) / 2 + cx, y + cy, deep - 0.03 - 0.06 * hash(n * 3)], [0, (hash(n * 7) - 0.5) * 0.09, 0], { kind: hash(n * 9) < 0.8 ? KIND.roll : KIND.leather }); });   // none with knobs: one walks close by here
       }
-      else if (kind < 0.3) { const by = hash(k * 4.4) > 0.5 ? 1 : 0; curio(place, at, by ? x1 - 0.18 : x0 + 0.18, y, deep * 0.55, k); tomes(place, own, by ? x0 : x0 + 0.42, by ? x1 - 0.36 : x1, y, deep - 0.05, next - y - 0.04, k, 0.8); }
-      else tomes(place, own, x0, x1, y, deep - 0.05, next - y - 0.04, k, 0.72 + hash(k * 2.3) * 0.26);
+      else if (kind < 0.3) {
+        // A brass thing at one end, and a board between it and the books.
+        const by = hash(k * 4.4) > 0.5 ? 1 : 0, wall = by ? a1 - 0.36 : a0 + 0.36;
+        curio(place, at, by ? x1 - 0.18 : x0 + 0.18, y, deep * 0.55, k);
+        edged(place, f, roof - y, 0.018, [wall, (roof + y) / 2, 0], true, k, deep);
+        row(at, frame, by ? a0 : wall + 0.009, by ? wall - 0.009 : a1, y, roof, deep - 0.004);
+      } else row(at, frame, a0, a1, y, roof, deep - 0.004);
     }
   });
 }
@@ -784,8 +794,8 @@ function curio(place, { f, own }, x, y, z, k) {
 
 function underRight(at) {
   const wall = right(at.pile), { soft } = at;
-  bookcase(wall.on([-2.36, 0, 0]), at, 2.9, 2, 0, [0.74, 1.2, 1.66, 2.1], 2.59, 3);
-  bookcase(wall.on([-7.68, 0, 0]), at, 1.5, 1, 0, [0.74, 1.2, 1.66, 2.1], 2.59, 7);
+  bookcase(along('right', -2.36), at, 2.9, 2, 0, [0.74, 1.2, 1.66, 2.1], 2.59, 3);
+  bookcase(along('right', -7.68), at, 1.5, 1, 0, [0.74, 1.2, 1.66, 2.1], 2.59, 7);
   soft.put(9.78, -2.36, 0.9, 3.3);
   soft.put(9.78, -7.68, 0.9, 1.9);
 }
@@ -816,6 +826,7 @@ function desk(at) {
   bankers(wall.on([0.6, 0.79, 0.34], [0, -0.35, 0], 1.18), f.brass, own.glass, own.bulb);
   wall.on([0.6, 0.79, 0.34], [0, 0, 0], 1.18).put(f.brass, fine([[0.09, 0], [0.0905, 0.012], [0.086, 0.0165], [0.054, 0.0255], [0.03, 0.036], [0.0185, 0.05]], 34));
   touch(wall, own, 0.6, 0.789, 0.34, 0.34, 0.34); touch(wall, own, 0.34, 0.789, 0.62, 0.16, 0.16); touch(wall, own, -0.74, 0.786, 0.3, 0.24, 0.36);
+  at.loose.one({ at: [X1 - 0.62, 0.79, -5.4 + 0.66], turn: -Math.PI / 2 + 0.25, lie: 'flat', most: 0.22, fits: (one) => !one.set });
   // Ink, pens in a pot, a mug gone cold, a note of hand.
   for (const [x, tone] of [[-0.76, '#101430'], [-0.68, '#4A0E0E']]) { wall.put(own.plain, turned([[0.027, 0], [0.027, 0.03], [0.012, 0.038], [0.013, 0.05]], 10), [x, 0.79, 0.2], [0, 0, 0], 1, tone); wall.put(f.brass, turned([[0.015, 0], [0.013, 0.014], [0, 0.018]], 12), [x, 0.838, 0.2]); }
   wall.put(own.plain, turned([[0.035, 0], [0.04, 0.094], [0.036, 0.09], [0.033, 0.03], [0, 0.03]], 14), [-0.74, 0.79, 0.36], [0, 0, 0], 1, '#D8D0BC');
@@ -826,9 +837,9 @@ function desk(at) {
   // Pinned over it, and the thread from pin to pin.
   const pins = [];
   [[-1.12, 1.76, 3, 0.44, 0.58], [-0.5, 1.6, 1, 0.42, 0.54], [0.06, 1.88, 4, 0.4, 0.52], [0.62, 1.72, 2, 0.36, 0.46], [1.16, 1.84, 5, 0.42, 0.55]].forEach(([x, y, k, w, h], j) => {
-    const turn = (hash(j * 3.7) - 0.5) * 0.16, [material, sheet] = folio(at, k, w, h);
+    const turn = (hash(j * 3.7) - 0.5) * 0.16, [material, sheet] = folio(at, k, w, h, 0.05 + 0.03 * hash(j * 5));
     const q = wall.on([x, y, 0.012], [0, 0, turn]);
-    q.put(own.paper, slab(w + 0.012, h + 0.012, 0.004, 0.002), [0, 0, -0.004], [0, 0, 0], 1, '#C8AE7C');
+    q.put(own.touch, new THREE.PlaneGeometry(w * 1.22, h * 1.14), [0.012, -0.05, -0.006]);
     q.put(material, sheet, [0, 0, 0.001]);
     const pin = [x + Math.sin(-turn) * (h / 2 - 0.03), y + h / 2 - 0.03, 0.02];
     pins.push(pin);
@@ -886,7 +897,7 @@ function doorWall(at) {
   }
   for (const [x, z] of LANTERNS) lantern(pile.on([x, 0, z]), at);
   // A corridor's wall ends a hand's breadth inside this one at x = 7.77: an upright of each case stands over it.
-  bookcase(wall.on([-6.93, 0, 0]), at, 5.0, 3, 0, [0.74, 1.2, 1.66, 2.1], 2.59, 13);
+  bookcase(along('fore', -6.93), at, 5.0, 3, 0, [0.74, 1.2, 1.66, 2.1], 2.59, 13);
   soft.put(6.93, F - 0.2, 5.4, 0.9);
 }
 
@@ -915,7 +926,7 @@ function nook(at) {
   c.put(f.brass, turned([[0.075, 0.58], [0.075, 0.6], [0.018, 0.63], [0.013, 0.78], [0.02, 0.8], [0.012, 0.82], [0.011, 1.36]], 16), [-0.08, 0, 0.06]);
   c.put(own.shade ??= cone(at), turned([[0.2, 1.3], [0.11, 1.55]], 28), [-0.08, 0, 0.06]);
   c.put(own.gilt, turned([[0.198, 1.292], [0.204, 1.3], [0.198, 1.31]], 28), [-0.08, 0, 0.06]);
-  for (const s of [-1, 1]) c.put(own.paper, slab(0.13, 0.19, 0.014, 0.006).rotateX(-Math.PI / 2), [0.07 + s * 0.064, 0.582, -0.04], [0, 0.4, s * -0.09], 1, '#EADCB8');
+  at.loose.open({ at: [3.49, 0.581, -1.17], turn: 0.4, wide: 0.27, high: 0.19, thick: 0.018 });
 }
 // A stuffed cushion w by h, its middle risen by `deep`, facing +z.
 function pillow(w, h, deep) {
@@ -959,8 +970,8 @@ function galleryDrawers(at) {
 function clockWall(at) {
   const { pile, f, own, light, room, idles } = at;
   const wall = fore(pile);
-  bookcase(wall.on([-0.62, 0, 0]), at, 3.85, 3, DECK, [DECK + 0.1, DECK + 0.74, DECK + 1.42], 4.94, 21, { deep: 0.3, cupboard: false });
-  bookcase(wall.on([-7.15, 0, 0]), at, 3.8, 3, DECK, [DECK + 0.1, DECK + 0.72, DECK + 1.36], 4.94, 29, { deep: 0.3, cupboard: false });
+  bookcase(along('fore', -0.62), at, 3.85, 3, DECK, [DECK + 0.1, DECK + 0.74, DECK + 1.42], 4.94, 21, { deep: 0.3, cupboard: false });
+  bookcase(along('fore', -7.15), at, 3.8, 3, DECK, [DECK + 0.1, DECK + 0.72, DECK + 1.36], 4.94, 29, { deep: 0.3, cupboard: false });
   for (const x of [-0.35, -7.15]) bracket(wall.on([x, 4.72, 0.33]), at, 0.07, [-x, 4.72, F - 0.4], 0.055);
   const c = wall.on([-4.02, 3.94, 0]), R = 0.86;
   c.put(f.walnut, slab(2.4, 2.2, 0.05, 0.02), [0, -0.02, 0], [0, 0, 0], 1, '#D8C4B6');
