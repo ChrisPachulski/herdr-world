@@ -19,6 +19,7 @@ import { laySkin, floorMaps } from '../blender/hall/relief.js';
 import { pieces, cast, inside, M, WIDE, SLIM, FRAME } from './halls/shapes.js';
 import { finishes } from './halls/light.js';
 import { layer, plated } from './halls/lay.js';
+import { sight } from './halls/sight.js';
 import { within } from '../../../floorplan.js';
 import { hang, surround, stirred, tend, pulse } from './doors.js';
 import { AREAS, inRoom, LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, UPPER, CLOSETS, LATCH, DOOR_PLANE, tollAt } from '../plan.js';
@@ -302,7 +303,11 @@ function seals() {
 
 // Everything the corridors share: their pieces, made once (halls/shapes.js), and what they are drawn in.
 function surfaces() {
+  let looks = null;
+  const crossings = [];                               // [x, z, how far its corners stand from its middle], told by crossing()
   return {
+    crossings,
+    eyes: () => (looks ??= sight(crossings)),
     made: pieces({ foot: FLOOR, waist: WAIST, roof: ROOF, low: plain }),
     plainer: pieces({ foot: FLOOR, waist: WAIST, roof: ROOF, far: true }),
     finish: finishes(hum, plain),
@@ -319,7 +324,7 @@ function surfaces() {
 // What one zone is built into: its group, the layer its pieces are set in (halls/lay.js), a heap for its
 // fittings, and where its lamps hang.
 function place(group, mats, kit, id) {
-  return { group, mats, kit, id, lay: layer(group, kit.made, kit.plainer, kit.finish, (x, z) => tintAt(x, z, LAID)), hung: [], burning: [], signs: [], pile: heap(group), lamps: [] };
+  return { group, mats, kit, id, lay: layer(group, kit.made, kit.plainer, kit.finish, (x, z) => tintAt(x, z, LAID), kit.eyes), hung: [], burning: [], signs: [], pile: heap(group), lamps: [] };
 }
 const LAID = new THREE.Color();
 function finish(at) {
@@ -864,6 +869,7 @@ function crossing(at, centre, entries, o = {}) {
   }
   ring.sort((a, b) => a.at - b.at);
   const corners = ring.flatMap((entry) => entry.ends);
+  at.kit.crossings.push([...centre, Math.max(...corners.map((c) => Math.hypot(c.p[0] - centre[0], c.p[1] - centre[1])))]);
   const apex = [centre[0], y + tall + rise, centre[1]];
   const beam = [apex[0], apex[1] - 0.9, apex[2]];     // where its lamp's light is taken to come from
   at.hung.push(beam);
@@ -1347,7 +1353,9 @@ export function build({ zones, mats }) {
   parts.shaft = new THREE.Group();
   parts.shaft.name = 'tardis-shaft';
   zones.hall.add(parts.shaft);
-  const deep = { ...place(parts.shaft, mats, kit, 'hall'), id: 'hall' };
+  // It is seen where the opening on to it is, and from nowhere else.
+  const opening = () => { const { squares, round } = kit.eyes(); return { round, squares: () => squares([-1, 0, 1].map((k) => [hub.s.q[0] + k * R, hub.s.q[1]])) }; };
+  const deep = { ...place(parts.shaft, mats, { ...kit, eyes: opening }, 'hall'), id: 'hall' };
   shaft(deep);
   parts.chart = chart(hall);
   const hallLamp = new THREE.PointLight(lampTint(0, (start + HUB[1]) / 2), 1.6, 16, 1);
@@ -1575,6 +1583,17 @@ function settle(parts, zone) {
   if (parts.shaft) parts.shaft.visible = !gives;
 }
 
+// A door in a corridor's side is drawn only where it can be seen from, or stands open.
+function look(parts, feet) {
+  if (!parts.looked || Math.hypot(feet.x - parts.looked.x, feet.z - parts.looked.z) >= 0.5) parts.looked = { x: feet.x, z: feet.z };
+  const { round, squares } = parts.kit.eyes();
+  const sees = round(parts.looked);
+  for (const holder of Object.values(parts.rooms)) {
+    holder.squares ??= { of: squares([-1, 0, 1].map((k) => [holder.at[0] + k * holder.frame.elements[0], holder.at[1] + k * holder.frame.elements[2]])) };
+    holder.group.visible = holder.open > 0.001 || sees(holder.squares.of);
+  }
+}
+
 // The doors, then what the rooms behind them have to touch, each moved with what its room's build() gave.
 export const controls = [...SHUT.map(([id, label]) => ({
   id: `door-${id}`,
@@ -1642,8 +1661,9 @@ export function idle(t, parts, drive = {}, inner) {
   parts.feet = drive.feet;
   parts.zone = drive.zone;
   settle(parts, drive.zone);
-  // The corridors' pieces near the feet are drawn in full, the rest more simply.
-  if (drive.feet) for (const lay of parts.lays) lay.near(drive.feet);
+  // The corridors' pieces near the feet are drawn in full, the rest more simply, those out of sight not at all.
+  if (drive.feet) for (const lay of parts.lays) lay.near(drive.feet, undefined, t);
+  if (drive.feet) look(parts, drive.feet);
   // The doors' own lights, those near the owner.
   pulse(t, hum.surge.value, hum.alarm.value);
   for (const holder of Object.values(parts.rooms)) {
