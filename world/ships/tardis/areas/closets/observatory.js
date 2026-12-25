@@ -14,6 +14,7 @@ import { lighting, DOME, SLIT, MOON, DRAWN, moonAt } from './observatory-light.j
 import { clock, worldsAt } from './orbits.js';
 import { RAD, lathe, sector, curtain, aimed, finishes } from './observatory-parts.js';
 import { stock } from '../../books.js';
+import { shine, shineOn } from '../../self.js';
 
 const R = DRUM.r;
 const CLIMB = LOFT.y / (FLIGHT.foot - FLIGHT.head);   // the stair's rise to a degree
@@ -61,13 +62,13 @@ export function build(ctx) {
   kit.scale = (words, marks, w = 2048) => light(Object.assign(std('#FFFFFF', { rough: 0.28, metal: 0.55, flat: false }), { map: canvasTex(w, 64, (pen, wide, h) => graduated(pen, wide, h, words, marks)) }));
 
   walls(kit);
-  floors(kit);
+  const laid = floors(kit);
   gallery(kit);
   flight(kit);
   const dome = roof(kit);
   const scope = telescope(kit);
   cases(kit);
-  outlook(kit);
+  const view = outlook(kit);
   desk(kit);
   stool(kit);
   watcher(kit);
@@ -84,6 +85,13 @@ export function build(ctx) {
   porch.done();
   soft.done();
   const motes = plain ? null : dust(kit);
+  // Whoever walks here is in the polish of the boards and the sky's plates, and in the dark of the round window.
+  const lit = { sky: '#5A6488', side: '#5C4630', ground: '#3A2A1C', strong: 1.4 };
+  shineOn(drum, laid, { level: FLOOR_UP, run: ctx.c.in, strong: 0.8, edge: 0.85, soft: 0.02, broken: 0.4, reach: 3, light: lit });
+  const [out, down] = [Math.sin(WINDOW.a * RAD), Math.cos(WINDOW.a * RAD)], [inX, inZ] = ctx.c.in, off = R - 0.12;   // the pane is bent with the wall
+  drum.traverse((one) => {
+    if (one.isMesh && one.material === view) shine(one, { strong: 0.32, edge: 0.7, soft: 0, reach: 4, light: lit, normal: [inZ * out + inX * down, 0, inZ * down - inX * out], at: (put) => put.set(out * off, WINDOW.y, down * off).applyMatrix4(drum.matrixWorld) });
+  });
 
   return {
     idle(t, drive = {}) {
@@ -298,6 +306,7 @@ function floors({ ctx, pile, porch, f, light }) {
   porch.put(f.iron, new THREE.PlaneGeometry(PORCH.right - PORCH.left, 4.4).rotateX(-Math.PI / 2), [(PORCH.left + PORCH.right) / 2, 0.0003, -4.2], [0, 0, 0], 1, '#201410');
   porch.put(f.iron, new THREE.PlaneGeometry(2 * LOBBY, 1.6).rotateX(-Math.PI / 2), [0, 0.0003, -1.25], [0, 0, 0], 1, '#201410');
   porch.put(f.dark, new THREE.PlaneGeometry(ctx.c.w, 0.86).rotateX(-Math.PI / 2), [0, 0.0012, -0.13]);
+  return [wood, lapis];
 }
 
 ///////////////
@@ -867,6 +876,7 @@ function outlook({ wall, f, now, sky, scale, plain }) {
   p.put(f.brass, lathe([[r + 0.29, 0.02], [r + 0.27, 0.12], [r + 0.21, 0.17], [r + 0.19, 0.155], [r + 0.045, 0.155], [r + 0.03, 0.18], [r, 0.16], [r, 0.085]], 64, { fine: true }).rotateX(Math.PI / 2));
   p.put(scale(['O', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'], 30), dial(r + 0.05, r + 0.185, 64), [0, 0, 0.157]);
   for (let k = 0; k < 8; k += 1) { const b = ((k + 0.5) / 8) * TAU; p.put(f.worn, lathe([[0.045, 0.14], [0.04, 0.19], [0, 0.205]], 9), [Math.sin(b) * (r + 0.24), Math.cos(b) * (r + 0.24), 0], [Math.PI / 2, 0, 0]); }
+  return view;
 }
 
 // The writing desk in the bay on the right, following the wall, and a night's work lying on it.
@@ -900,14 +910,9 @@ function desk(kit) {
   bankers(d.on([-0.52, top, 0.3], [0, 0.3, 0]), f.brass, light(greenGlass()), glow);
   const page = light(std('#FFFFFF', { rough: 0.8, flat: false }));
   page.map = canvasTex(768, 512, spread);
-  const atlas = d.on([0.06, top + 0.012, 0.42], [-Math.PI / 2, 0, 0.05]);
-  for (const s of [-1, 1]) {
-    const leaf = new THREE.PlaneGeometry(0.3, 0.4, 6, 1), pos = leaf.attributes.position, uv = leaf.attributes.uv;
-    for (let i = 0; i < pos.count; i += 1) { const q = pos.getX(i) / 0.3 + 0.5, e = s > 0 ? q : 1 - q; pos.setZ(i, 0.012 + 0.032 * Math.sin(Math.min(1, e * 3) * Math.PI * 0.5) * (1 - e * 0.6)); uv.setX(i, (q + (s > 0 ? 1 : 0)) / 2); }
-    leaf.computeVertexNormals();
-    atlas.put(page, leaf, [s * 0.15, 0, 0]);
-  }
-  atlas.put(f.hide, slab(0.64, 0.43, 0.013, 0.005), [0, 0, -0.004], [0, 0, 0], 1, '#26386A');
+  const atlas = stock('large');
+  atlas.open({ book: 'atlas', pages: page.map, at: [X(STANDING.desk) + 0.06, top + 0.0065, 0.42], turn: 0.05, wide: 0.6, high: 0.4, thick: 0.034 });
+  atlas.done(drum, { bent: [0, R], light, glow: 0.03 });
   // Loose leaves, some of them written on.
   const written = (w, h) => { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < 4; i += 1) uv.setXY(i, 0.53 + uv.getX(i) * 0.44, 0.03 + uv.getY(i) * 0.94); return g; };
   for (let k = 0; k < 6; k += 1) d.put(k % 2 ? page : f.paper, written(0.17, 0.24).rotateX(-Math.PI / 2), [0.5 + hash(k) * 0.24, top + 0.006 + k * 0.0012, 0.34 + hash(k * 3) * 0.2], [0, hash(k * 7) * 2.4, 0], 1, ['#FFFFFF', '#E8D8B8', '#CFE0E8', '#F4E6CC', '#E0CBA0', '#FFF6E0'][k]);
@@ -924,6 +929,9 @@ function desk(kit) {
   ['#E83A2A', '#F0B020', '#4AA040', '#E870A0', '#E87020'].forEach((tone, k) => d.put(f.paper, lathe([[0, 0], [0.008, 0.007], [0, 0.022]], 6), [-0.23 + (k < 3 ? (k - 1) * 0.02 : 0.08 + k * 0.012), top + (k < 3 ? 0.08 : 0.006), k < 3 ? 0.24 : 0.27 + k * 0.014], [k < 3 ? 0.4 : 1.4, k, 0], 1, tone));
   // Over it a chart of the two skies, framed.
   framed(kit, STANDING.desk, 1.92, 1.36, 0.94, 0);
+  // To either side of it the moon as she was drawn at the glass, and the great comet.
+  framed(kit, STANDING.desk - 16.5, 1.92, 0.62, 0.92, 1);
+  framed(kit, STANDING.desk + 16.5, 1.92, 0.62, 0.92, 2);
 }
 
 // Four pictures on one sheet, each in a walnut frame with a gilt slip: `which` of them.

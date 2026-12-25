@@ -3,11 +3,14 @@
 // in through whichever side is nearest, so each has its true depth from every way round; where a wall is not
 // laid yet it is a net of light, and that edge climbs and falls back as the room is thought better of.
 import { THREE, showcase, withinMaterial, turned, eased, ball, block, rod, swept, moulded, plateOn, ticketOn, TAU } from './showcase.js';
+import { tints } from '../../books.js';
 
 export const ROOM = { library: 0, pool: 1, console: 2, bedroom: 3, cloister: 4, stair: 5, garden: 6, hearth: 7, seed: 8 };
 
 // Everything here is in lengths of the egg's own half width, from the middle of the room.
+const [ACROSS, SHELVES] = [48, 9];                    // the books on one shelf of a library's wall, and its shelves
 const GROWING = `
+uniform sampler2D tomes;
 const vec3 H = vec3( 0.7, 0.64, 0.7 );
 mat2 spin( float a ) { return mat2( cos( a ), sin( a ), - sin( a ), cos( a ) ); }
 float slab( vec3 p, vec3 b ) { vec3 q = abs( p ) - b; return length( max( q, 0.0 ) ) + min( max( q.x, max( q.y, q.z ) ), 0.0 ); }
@@ -65,9 +68,12 @@ vec4 walls( vec3 p, vec3 n, float k ) {
   float round_ = length( vec2( fract( u.x / 0.3 + 0.5 * mod( floor( u.y / 0.26 ), 2.0 ) ) - 0.5, fract( u.y / 0.26 ) - 0.5 ) );
   if ( k == 0.0 ) {
     if ( down ) c = mix( vec3( 0.5, 0.05, 0.05 ), vec3( 0.8, 0.5, 0.2 ), step( 0.42, max( abs( u.x ), abs( u.y ) ) ) * step( max( abs( u.x ), abs( u.y ) ), 0.47 ) ); else if ( up ) c = vec3( 0.25, 0.12, 0.05 );
-    else {                                               // no two books alike, on any wall of any library here: each its own leather, height and bands
-      float row = floor( u.y / 0.15 ), s = u.x * 34.0 + row * 7.0; vec2 which = vec2( floor( s ) + dot( n, vec3( 61.0, 0.0, 173.0 ) ), row + floor( vWhat.y * 389.0 ) );
-      float id = dots( which ), shade = dots( which + 31.7 ), high = 0.52 + 0.38 * dots( which + 5.3 ), tooled = 0.35 + 0.5 * dots( which + 12.9 ), v = fract( u.y / 0.15 ); c = v < 0.1 ? vec3( 0.42, 0.2, 0.08 ) : v < high ? mix( mix( vec3( 0.6, 0.08, 0.06 ), vec3( 0.08, 0.32, 0.14 ), step( 0.4, id ) ), mix( vec3( 0.1, 0.15, 0.42 ), vec3( 0.75, 0.55, 0.3 ), step( 0.85, id ) ), step( 0.65, id ) ) * mix( vec3( 0.75, 0.8, 0.7 ), vec3( 1.25, 1.1, 1.3 ), vec3( shade, fract( shade * 7.3 ), fract( shade * 17.9 ) ) ) * ( 0.5 + 0.6 * sin( fract( s ) * 3.14 ) ) : vec3( 0.05, 0.02, 0.01 ); if ( v < high && ( abs( v - high * tooled ) < 0.03 || ( shade > 0.55 && abs( v - high * ( tooled - 0.2 ) ) < 0.022 ) ) ) c = vec3( 0.9, 0.65, 0.25 ); }
+    else {                                               // the ship's own books, each its own leather, height, label and bands: four walls of nine shelves, 'what' the last telling which library
+      float row = floor( ( u.y + H.y ) / 0.15 ), v = fract( ( u.y + H.y ) / 0.15 ), s = clamp( ( u.x + H.x ) / ( 2.0 * H.x ), 0.0, 0.9999 ) * ${ACROSS}.0, wall = n.x > 0.5 ? 0.0 : n.x < -0.5 ? 1.0 : n.z > 0.5 ? 2.0 : 3.0;
+      ivec2 which = ivec2( int( s ) * 3, int( ( vWhat.w * 4.0 + wall ) * ${SHELVES}.0 + row ) ); vec4 a = texelFetch( tomes, which, 0 ), b = texelFetch( tomes, which + ivec2( 1, 0 ), 0 ), e = texelFetch( tomes, which + ivec2( 2, 0 ), 0 );
+      float high = 0.58 + 0.36 * a.a, up = ( v - 0.1 ) / ( high - 0.1 ), wide = 0.41 + 0.08 * b.a, off = abs( fract( s ) - 0.5 ), bands = floor( e.a * 255.0 / 16.0 );
+      vec3 hide = pow( a.rgb, vec3( 1.35 ) ) * 1.7 + 0.015, foil = e.rgb * e.rgb * 1.1;
+      if ( v < 0.1 ) c = vec3( 0.42, 0.2, 0.08 ); else if ( v < high && off < wide ) { c = up > 0.62 && up < 0.8 ? mix( pow( b.rgb, vec3( 1.5 ) ) * 1.2, foil, step( abs( up - 0.71 ), 0.035 ) ) : hide; if ( bands > 0.5 && up < 0.62 && abs( fract( up * ( bands + 1.0 ) ) - 0.5 ) > 0.4 ) c = mix( c, foil, 0.55 ); c *= 0.5 + 0.65 * cos( off / wide * 1.3 ); } else c = vec3( 0.09, 0.035, 0.015 ); }
   } else if ( k == 1.0 ) { if ( down ) { float w = pow( 0.5 + 0.5 * sin( u.x * 26.0 + 3.0 * sin( u.y * 13.0 + time ) + time * 1.3 ) * sin( u.y * 23.0 - 3.0 * sin( u.x * 11.0 - time * 0.8 ) ), 3.0 ); c = mix( vec3( 0.0, 0.32, 0.55 ), vec3( 0.55, 1.0, 1.0 ), w ); glow = 0.8; } else { vec2 t = fract( u * 15.0 ); c = mix( vec3( 0.05, 0.36, 0.42 ), vec3( 0.12, 0.62, 0.6 ), dots( floor( u * 15.0 ) ) ) * ( 0.6 + 0.4 * step( 0.08, min( t.x, t.y ) ) ); if ( abs( u.y - 0.1 ) < 0.03 ) c = vec3( 1.0, 0.75, 0.3 ); } }
   else if ( k == 2.0 || k == 3.0 || k == 8.0 ) { c = down ? vec3( 0.3, 0.2, 0.11 ) * ( 0.6 + 0.5 * step( 0.2, fract( u.x * 12.0 ) ) ) : vec3( 0.55, 0.32, 0.14 ); if ( ! down ) { float lit = smoothstep( 0.33, 0.29, round_ ); c = mix( c * ( 1.0 - 0.5 * smoothstep( 0.44, 0.34, round_ ) ), vec3( 1.0, 0.78, 0.42 ), lit ); glow = lit * ( k == 3.0 ? 0.5 : 0.95 ); } if ( k == 3.0 && down ) c = mix( vec3( 0.4, 0.08, 0.07 ), c, step( 0.45, length( u ) ) ); }
   else if ( k == 4.0 ) { c = vec3( 0.42, 0.43, 0.42 ) * ( 0.6 + 0.5 * dots( floor( u * vec2( 8.0, 15.0 ) + vec2( 0.5 * mod( floor( u.y * 15.0 ), 2.0 ), 0.0 ) ) ) ); c = mix( c, vec3( 0.05, 0.3, 0.09 ), smoothstep( 0.5, 0.62, mist( vec3( u * 7.0, 1.0 ) ) ) ); if ( up ) { c = vec3( 0.05, 0.1, 0.3 ) + step( 0.96, dots( floor( u * 40.0 ) ) ); glow = 1.0; } }
@@ -112,13 +118,18 @@ vec4 scene( vec3 from, vec3 way ) {
   return vec4( got, clamp( hide, 0.0, 1.0 ) );
 }`.replace(/TAU/g, '6.2831853');
 
-const growing = (time) => withinMaterial(time, GROWING, { clear: true });
+let kept = null;                                      // the libraries' books, their colours on one small picture
+const books = () => { if (!kept) { const many = 4 * 4 * SHELVES * ACROSS, { map, numbers } = tints('reconfiguration', many, ACROSS); kept = { map, of: (k) => numbers.slice((k * many) / 4, ((k + 1) * many) / 4) }; } return kept; };
+const growing = (time) => withinMaterial(time, GROWING, { clear: true, uniforms: { tomes: { value: books().map } } });
+// Which library this is, of the four; the ship's list of books is told of what stands in it.
+const shelved = (parent, k) => { const those = new THREE.Object3D(); those.name = 'tardis-books-reconfiguration'; those.userData.books = books().of(k); parent.add(those); return k; };
 
 // The rooms in the tree's own pods: pods a list of { at, high, own, room, color, up }, line the egg's outline one metre tall about its middle, full its half width.
 export function podRooms(parent, time, pods, line, full, widest) {
   const s = showcase(parent, { name: 'reconfiguration-grown', time });
   s.stuffOf('grown', growing(time), 2);
-  for (const { at, high, own, room, color, up = 1 } of pods) s.within('grown', turned(line.map(([r, y]) => [r * 0.94, y * 0.95]), 20), at, [up < 0 ? Math.PI : 0, 0, 0], high, { tint: color, what: [room, (own * 0.37) % 1, 1, 1], unit: 1 / full, foot: [at[0], at[1] + widest * high * up, at[2]] });
+  let library = 0;
+  for (const { at, high, own, room, color, up = 1 } of pods) s.within('grown', turned(line.map(([r, y]) => [r * 0.94, y * 0.95]), 20), at, [up < 0 ? Math.PI : 0, 0, 0], high, { tint: color, what: [room, (own * 0.37) % 1, 1, room === ROOM.library ? shelved(parent, library++) : 1], unit: 1 / full, foot: [at[0], at[1] + widest * high * up, at[2]] });
   s.done();
 }
 
@@ -141,6 +152,7 @@ export function nursery(parent, at, turn, time) {
   s.put('brass', moulded([[0, 0], [0.012, 0.004], [0.004, 0.014], [0.014, 0.024], [0, 0.028]], wide + 0.16), [0, head - 0.034, deep + 0.012]);
   s.put('walnut', block(wide + 0.12, 0.12, deep + 0.02, 0.01), [0, low - 0.062, deep / 2]);
   s.print([0, 0, 1, 140 / 512], new THREE.PlaneGeometry(0.62, 0.085), [0, low - 0.062, deep + 0.0125], [0, 0, 0], 1, { rough: 0.3, metal: 0.4 });
+  let library = 2;
   // The line that feeds them, along the back at the head of each row, a drip to each.
   KEPT.forEach((row, r) => {
     const y = floors[r], line = y + 0.462;
@@ -150,7 +162,7 @@ export function nursery(parent, at, turn, time) {
     row.forEach(([room, color, words], j) => {
       const x = (j - 2) * 0.388, z = 0.128, mid = y + 0.056 + 0.5 * tall, own = 0.13 + ((j * 0.23 + r * 0.41) % 0.8), k = r * 5 + j;
       const outline = Array.from({ length: 14 }, (_, i) => { const t = 0.5 - 0.5 * Math.cos((i / 13) * Math.PI), h = -0.5 + 0.97 * t, up = h + 0.09; return [0.327 * Math.sqrt(Math.max(0, 1 - (up / (up < 0 ? 0.41 : 0.56)) ** 2)), h]; });
-      s.within('grown', turned(outline.filter((_, i) => i % 2 === 0 || i === 13).map(([q, h]) => [q * 0.955, h * 0.965]), 22), [x, mid, z], [0, 0, 0], tall, { tint: color, what: [ROOM[room], own, 1, 1], unit: 1 / 0.327, foot: [x, mid - 0.09 * tall, z] });
+      s.within('grown', turned(outline.filter((_, i) => i % 2 === 0 || i === 13).map(([q, h]) => [q * 0.955, h * 0.965]), 22), [x, mid, z], [0, 0, 0], tall, { tint: color, what: [ROOM[room], own, 1, room === 'library' ? shelved(parent, library++) : 1], unit: 1 / 0.327, foot: [x, mid - 0.09 * tall, z] });
       s.glass(turned(outline, 36), [x, mid, z], [0, 0, 0], tall, color, 0.25);
       s.lamp([x, mid - 0.02, z + 0.01], color, 3.6, 0.42);
       s.foot(x, y, z, 0.06);
@@ -181,6 +193,6 @@ export function plated(parent, time, [x, y, z], r, bed) {
   b.sheet(1024, 280, (pen) => plateOn(pen, 0, 142, 1024, 136, 'SEEDLINGS', 'DO NOT TAP THE GLASS'));
   b.put('brass', block(0.52, 0.076, 0.008, 0.002), [0, 0, 0.004]);
   b.print([0, 142 / 280, 1, 278 / 280], new THREE.PlaneGeometry(0.5, 0.0665), [0, 0, 0.0095], [0, 0, 0], 1, { rough: 0.3, metal: 0.4 });
-  b.rail(-1.18, 1.18, 0.23, -0.02, 0.236, 0.05);
+  b.rail(-1.18, 1.18, 0.214, -0.02, 0.236, 0.066);
   b.done();
 }

@@ -18,6 +18,7 @@
 //           foot: how far to each side of its middle it feels for what it lies on, metres, for a wide thing on
 //           a wall of panels with seams between them.
 //           free: true leaves it hanging at at itself, for what floats: every(f) may then move f.root.
+//   book    if it is one of the ship's great books, its name in LARGE (../books/titles.js). Optional.
 //   line    what is shown when it is pointed at, one line: a string or (f) => string.
 //   reach   [w, h, d] of the box round it that can be pointed at, metres (its own size unless given).
 //   hold    how it is held up to the eye: { face: [x, y, z] the turn that brings its good side to the
@@ -70,6 +71,7 @@ import { THREE } from '../../../../storyboard/rig.js';
 import { AREAS, CLOSETS, toll } from '../plan.js';
 import { finish, halo, motes, lookOf, smooth, clamp, hash } from './kit.js';
 import { voice } from './sound.js';
+import { known } from '../books.js';
 
 export const SEEN_FROM = 11;                        // metres: further off than this a find is not drawn, unless its file says (far)
 const TAKE = 0.62;                                  // seconds from where it lies to the hand
@@ -357,6 +359,7 @@ class Reach extends THREE.Object3D {
 function begin(spec, all) {
   const root = new THREE.Group();
   root.name = `find:${spec.id}`;
+  if (spec.book) known(root, spec.book);              // one of the ship's books: the list of them has it (../books.js)
   const proxy = new Reach();
   const reach = spec.reach ?? [0.12, 0.08, 0.12];
   proxy.scale.set(...reach);

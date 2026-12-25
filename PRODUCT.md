@@ -177,6 +177,13 @@ typed in the world goes to that pane or is refused with the reason.
   the USS Enterprise, The Iron Giant) beamed into. F works the control under the dot. One
   Esc steps outside. On foot, in a room or before the doors, Space jumps as on the deck, at
   the room's measure (about 0.9 m up), with the head kept under whatever is drawn over it.
+- In a room's water (the TARDIS's pool) one wades down the steps, floats where it is too deep to
+  stand, and swims the way one looks with W A S D. Space goes up, and out over the side where the
+  owner faces it; C or Ctrl goes down; walking at a ladder climbs it. The corner has a button for
+  the same and shows its keys by itself the first time. A breath lasts three and a half minutes:
+  after the first a ring of bubbles shows what is left, in the last half minute the view's edge
+  softens, and at its end one floats up to the air. Nothing is lost by it, and any breath above water
+  fills it in seconds. In the water C does not change the ship.
 - Sitting at the helm shows the seat's card (Take off, the sessions, "New session here")
   and opens the latest session's window. A ship with no space offers to start one.
 - Getting out sets the owner down on the deck beside the ship; turned to it, F boards it

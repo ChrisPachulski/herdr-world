@@ -108,6 +108,7 @@ function lit(ctx, how) {
       was(shader, renderer);
       shader.fragmentShader = SHADE + shader.fragmentShader
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse = reflectedLight.directSpecular = vec3(0.0);   // no lamp of another room comes through the walls')
+        .replace(/vec3 way = lampAt\[i\] - (\w+);/, 'if (wallIn > 0.0 && i != 1 && i != 3) continue;     // into the holes of the wall no other lamp comes\n    $&')
         .replace('float on = max(dot(n, way), 0.0);', 'fall *= chartBar(vInRoom, lampAt[i]) * wallOpen(lampAt[i]);\n    float on = max(dot(n, way), 0.0);')
         .replace('vec3 gloss = mix(', 'wallFind(vInRoom, n);\n  body *= chartAge(vInRoom, n);\n  vec3 gloss = mix(')
         .replace('float shade = shut.x * shut.y * shut.z;', 'float shade = shut.x * shut.y * shut.z * chartNook(vInRoom, n) * wallDeep();')
@@ -158,7 +159,7 @@ export function build(ctx, only = Object.keys(PARTS)) {
   for (const mesh of at.pile.done(eyes)) if (mesh.material === at.own.rolls) wound(room, mesh);
   at.soft.done();
   // Whoever walks here is in the wax, where it is not walked off.
-  shineOn(room, at.own.parquet, { level: FLOOR_UP, run: [ctx.c.in[0] - ctx.c.in[1], ctx.c.in[0] + ctx.c.in[1]], strong: 0.62, edge: 0.75, soft: 0.022, broken: 0.45, grain: 0.08, by: 'waxed', reach: 3, light: { sky: '#54607A', side: '#5C4028', ground: '#4A3220', strong: 1.3 } });
+  shineOn(room, at.own.parquet, { level: FLOOR_UP, run: [ctx.c.in[0] - ctx.c.in[1], ctx.c.in[0] + ctx.c.in[1]], strong: 0.75, edge: 0.8, soft: 0.02, broken: 0.4, grain: 0.08, by: 'waxed', reach: 3, light: { sky: '#54607A', side: '#5C4028', ground: '#4A3220', strong: 1.3 } });
   return { idle(t, how) { for (const each of at.idles) each(t, how); } };
 }
 

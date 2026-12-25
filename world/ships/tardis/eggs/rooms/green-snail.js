@@ -13,6 +13,7 @@ export default {
   name: 'A snail with more room in it than it needs',
   room: 'greenhouse',
   place: { at: [4.42, -3.6, 12.42], turn: Math.PI / 2 + 0.15 },
+  light: { level: 1.4 },
   line: (f) => f.state.says ?? 'A snail. It has somewhere to be',
   hold: { face: [0.34, 0.75, 0], size: 0.078 },
   reach: [0.07, 0.05, 0.09],
@@ -70,7 +71,11 @@ export default {
     // Its road, silver behind it.
     const trail = f.put(new THREE.PlaneGeometry(0.011, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5), own(f, 'float e = smoothstep(0.0, 0.25, vUvs.x) * smoothstep(1.0, 0.75, vUvs.x); float g = n21(vec2(vUvs.x * 9.0, vUvs.y * 60.0)); vec3 v = normalize(eyeOwn - vOwn); float s = pow(1.0 - abs(v.y), 2.0); out_ = vec4(vec3(0.75, 0.85, 0.95) * (0.25 + 0.75 * g), e * (0.1 + 0.55 * s) * smoothstep(0.0, 0.35, 1.0 - vUvs.y) * step(0.45, g + 0.2));', { uniforms: {}, add: true }), [0, 0.0006, 0], [0, Math.PI, 0]);
     trail.userData.unpointed = true;
-    f.own = { crawl, shell, door, leaf, hall, lens, skin, stalks, feelers, trail, A, B, out: 1, long: 1, at: 0 };
+    // On the bench somebody is at home: its windows are lit, and light the wood a little.
+    const home = f.halo('#FFB648', 0.055);
+    home.position.set(0, 0.018, 0);
+    shell.add(home);
+    f.own = { home, crawl, shell, door, leaf, hall, lens, skin, stalks, feelers, trail, A, B, out: 1, long: 1, at: 0 };
     f.state.shy = 0;
   },
   work(f, part) {
@@ -153,7 +158,8 @@ export default {
     o.shell.rotation.set(-0.1 * rush + 0.02 * Math.sin(f.t * 1.3), 0, 0.03 * Math.sin(f.t * 0.7));
     o.shell.position.set(0, 0.0035 * out, 0.0012 * Math.sin(f.t * 1.3) - 0.003 * rush);
     o.hall.value = o.lamp ?? 0;
-    o.lens.uniforms.uGlow.value.set('#FFB648').multiplyScalar(0.1 + 1.1 * (o.lamp ?? 0) + 0.8 * rush + 0.04 * Math.sin(f.t * 1.6));
+    o.lens.uniforms.uGlow.value.set('#FFB648').multiplyScalar(0.1 + 1.1 * (o.lamp ?? 0) + 0.8 * rush + 0.04 * Math.sin(f.t * 1.6) + 0.9 * lie);
+    o.home.set((0.26 + 0.05 * Math.sin(f.t * 1.6)) * lie);
   },
   left(f) { const { own: o, state } = f; if (state.shy) { for (const n of [...f.tracks.keys()]) if (n.startsWith('after-')) f.forget(n); state.busy = false; state.since = f.t - 4; } if (state.busy && !state.shy) { f.stop('rush'); o.rush = 0; state.busy = false; } state.says = undefined; },
   sketch(pen, x, y, s, h) {
