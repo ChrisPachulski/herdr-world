@@ -450,9 +450,9 @@ export function steamBank(room, lit, ready) {
       shader.uniforms.steamed = uniforms.steamed;
       shader.uniforms.intoRoom = uniforms.toRoom;
       shader.vertexShader = 'uniform mat4 intoRoom;\nvarying float vThick;\n' + shader.vertexShader.replace(/\}\s*$/, '  vThick = clamp(((intoRoom * modelMatrix * vec4(position, 1.0)).y + 5.0) / 9.0, 0.0, 1.0);\n}');
-      shader.fragmentShader = 'uniform float steamed;\nvarying float vThick;\n' + shader.fragmentShader.replace('#include <tonemapping_fragment>', (material.transparent ? 'gl_FragColor.a *= 1.0 - steamed;' : `gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(${THICK[0]}, ${THICK[1]}, vThick), steamed);`) + '\n#include <tonemapping_fragment>');
+      shader.fragmentShader = 'uniform float steamed;\nvarying float vThick;\n' + shader.fragmentShader.replace('#include <tonemapping_fragment>', (material.blending === THREE.CustomBlending ? 'gl_FragColor *= 1.0 - steamed;' : material.transparent ? 'gl_FragColor.a *= 1.0 - steamed;' : `gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(${THICK[0]}, ${THICK[1]}, vThick), steamed);`) + '\n#include <tonemapping_fragment>');
     };
-    material.customProgramCacheKey = () => 'laundry-misted ' + material.transparent + ' ' + key;
+    material.customProgramCacheKey = () => 'laundry-misted ' + material.transparent + ' ' + material.blending + ' ' + key;
   };
   let by = null;                                       // what draws the room, known from the first frame it draws
   bank.onBeforeRender = (renderer, scene, camera) => { by ??= { renderer, scene, camera, target: renderer.getRenderTarget() }; };

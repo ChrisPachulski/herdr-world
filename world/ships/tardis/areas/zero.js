@@ -9,6 +9,7 @@
 // owner comes to them. Its shapes and skins are drawn in props/bedroom-kit.js; the light its lamps lay
 // on the wall, the dome and the floor is painted from where the lamps stand, and the floor's polish
 // mirrors the roundels where they hang.
+import { glade } from './under-spares.js';
 import { THREE, std, basic, canvasTex, glow } from '../../../../storyboard/rig.js';
 import { wear, cheaperLamps, occlude, palette, surroundings } from '../../../../storyboard/shipkit.js';
 import { LOW } from './glowing.js';
@@ -2143,8 +2144,11 @@ export function build({ scene, zones }) {
   const open = new Set([mats.hide, mats.quilt, mats.plaid, mats.shawl, mats.shawlThread, mats.drape, mats.dome, mats.bronze, mats.rim, mats.brass, mats.oldBrass, mats.gilt, mats.rope, mats.tassel, mats.green.leaf, mats.fringe, mats.quill, mats.frame, mats.plaster, mats.stone, mats.inlay]);
   occlude(room, { skip: [...leaves, eye, zero.ring, zero.tube, ...gleams, ...zero.things], cell: 0.08, only: (mesh) => !open.has(mesh.material) });
   cheaperLamps(room);
+  // By the bed a glade under glass, for a night light.
+  const now = { value: 0 };
+  glade(room, [anchors.fobwatch.at[0] - 0.09, anchors.fobwatch.at[1], anchors.fobwatch.at[2] - 0.13], now);
   if (!LOW) furnish(scene, stands, mats);
-  return { eye, leaves, open: 0, lift: 0, ...zero, sky, base: sky.color.clone(), shell: [mats.plaster, mats.dome, mats.stone, mats.inlay].map((material) => ({ material, colour: material.color.clone(), shine: material.lightMapIntensity })) };
+  return { now, eye, leaves, open: 0, lift: 0, ...zero, sky, base: sky.color.clone(), shell: [mats.plaster, mats.dome, mats.stone, mats.inlay].map((material) => ({ material, colour: material.color.clone(), shine: material.lightMapIntensity })) };
 }
 
 // The oculus turns, the field breathes, the things in it drift and turn, and the doors slide
@@ -2156,6 +2160,7 @@ const SKY = 1.35;                                    // the oculus light's stren
 const TOLL = new THREE.Color();
 export function idle(t, parts, drive = {}) {
   if (!parts?.things) return;
+  parts.now.value = t;
   const bell = drive.cloister ? tollAt(t, Math.hypot(CX, CZ)) : 0;
   parts.sky.color.copy(parts.base).lerp(RED, bell);
   parts.sky.intensity = SKY * (1 + 0.8 * bell);
