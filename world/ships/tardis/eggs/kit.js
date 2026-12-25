@@ -178,9 +178,9 @@ void main() {
   #endif
   // Years of hands: a cloud of tarnish and grease, dirt lying in what is cut deep, what stands proud
   // rubbed bright.
-  float cloud = grain(vOwn * 95.0);
+  float cloud = grain(vOwn * 34.0) * 0.62 + grain(vOwn * 150.0) * 0.38;
   float fine = grain(vOwn * 620.0);
-  float dirt = clamp(uWorn * (smoothstep(0.46, 0.8, cloud) * 0.55 - cavity * 2.6), 0.0, 0.92);
+  float dirt = clamp(uWorn * (smoothstep(0.4, 0.86, cloud) * 0.5 - cavity * 2.6), 0.0, 0.92);
   ink = mix(ink, uDirt * (0.4 + 0.6 * ink), dirt);
   ink *= 1.0 + uWorn * (clamp(cavity, 0.0, 0.3) * 0.7 + (fine - 0.5) * 0.12);
   float rough = clamp(uRough + uWorn * ((cloud - 0.45) * 0.34 + (fine - 0.5) * 0.16) + dirt * 0.4, 0.04, 1.0);

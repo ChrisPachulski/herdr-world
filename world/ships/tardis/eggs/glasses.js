@@ -38,10 +38,10 @@ function make(f) {
     paper(pen, w, h, { ink: '#F2ECDD', age: 0.7, seed: 9 });
     // Fairground lettering along the brow, printed twice, a little apart, as it should be.
     pen.textAlign = 'center';
-    pen.font = '800 38px "Futura", "Avenir Next Condensed", "Arial Narrow", sans-serif';
+    pen.font = '800 34px "Futura", "Avenir Next Condensed", "Arial Narrow", sans-serif';
     for (const [ink, dx] of [['rgba(214,40,40,0.8)', -3], ['rgba(20,150,190,0.8)', 3]]) {
       pen.fillStyle = ink;
-      pen.fillText('SEE  IT  COMING', w / 2 + dx, 33);
+      pen.fillText('SEE  IT  COMING', w / 2 + dx, 50);
       for (const x of [w * 0.035, w * 0.965]) for (let k = 0; k < 6; k += 1) { pen.beginPath(); pen.arc(x + dx, 60 + k * 38, 6 - k * 0.6, 0, 7); pen.fill(); }
     }
     pen.strokeStyle = 'rgba(90,70,50,0.35)';
@@ -56,7 +56,7 @@ function make(f) {
   o.specs.rotation.order = 'YXZ';
   f.body.add(o.specs);
   f.put(frame(), card, [0, 0, 0], [0, 0, 0], o.specs);
-  const film = (ink) => f.finish({ glass: true, ink, alpha: 0.72, rough: 0.12, worn: 0.3, side: THREE.DoubleSide });
+  const film = (ink) => f.finish({ glass: true, ink, alpha: 0.72, rough: 0.24, worn: 0.3, side: THREE.DoubleSide });
   // The film is not flat: it cockles, and catches the light.
   const cockled = () => {
     const g = new THREE.PlaneGeometry(56 * MM, 30 * MM, 14, 8);

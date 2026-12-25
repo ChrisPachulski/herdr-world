@@ -25,14 +25,14 @@ const round = (s, a, shrink = 1, five = 0.045) => {
   return [c.at[0] + c.out[0] * u, c.at[1] + v, c.at[2] + c.out[2] * u];
 };
 // A strip of the skin, q of the way peeled: past FROM it curls away outward from the line.
-const strip = (k, q, inner) => (u, v) => {
+const strip = (k, q, shrink = 1) => (u, v) => {
   const a = ((k + u) / 4) * TAU + 0.4;
   const s = v;
-  const shut = round(s, a, inner ? 0.955 : 1);
+  const shut = round(s, a, shrink);
   if (q <= 0 || s <= FROM) return shut;
   const c = line(FROM);
   const mid = ((k + 0.5) / 4) * TAU + 0.4;
-  const foot = round(FROM, a, inner ? 0.955 : 1);
+  const foot = round(FROM, a, shrink);
   const away = [c.out[0] * Math.cos(mid), Math.sin(mid), c.out[2] * Math.cos(mid)];
   const side = [-c.out[0] * Math.sin(mid), Math.cos(mid), -c.out[2] * Math.sin(mid)];
   const l = (s - FROM) * LONG;
@@ -49,10 +49,12 @@ const flesh = (e) => (u, v) => {
   const s = lerp(0.03, e, Math.min(1, v * 1.25));
   const k = Math.max(0, (v - 0.8) / 0.2);
   const a = u * TAU;
-  const shrink = 0.86 * (1 - k * k) + 0.0001;
-  const at = round(s, a, shrink, 0.02);
+  const shrink = 0.86 * (e > 0.95 ? 1 - k * k : k < 0.3 ? 1 - 0.12 * (k / 0.3) ** 2 : 0.88 * (1 - (k - 0.3) / 0.7)) + 0.0001;
+  // Whole, it ends in a blunt round tip of its own, clear of the skin's narrowing neck.
+  const own = e > 0.95 && s > 0.78 ? (FAT * Math.sqrt(Math.max(0, 1 - ((s - 0.78) / (e - 0.78)) ** 2.4))) / fat(s) : 1;
+  const at = round(s, a, Math.min(shrink, e > 0.95 ? 0.86 : shrink) * Math.min(1, own), 0.02);
   const c = line(e);
-  const hollow = e > 0.95 ? 0 : k * (0.0055 + 0.0014 * Math.sin(a * 5) + 0.001 * Math.sin(a * 11 + 1));
+  const hollow = e > 0.95 ? 0 : smooth(clamp((k - 0.2) / 0.8)) * 0.0075 + k * (1 - k) * (0.006 * Math.sin(a * 4 + e * 9) + 0.003 * Math.sin(a * 9 + 1));
   return at.map((x, i) => x - c.along[i] * hollow);
 };
 
@@ -85,11 +87,21 @@ function skin(pen, w, h, spots) {
   }
 }
 
+// The grower's sticker, on the first strip and going with it, its words along the fruit.
+const patch = (q) => (u, v) => strip(0, q, 1.014)((1.42 - (v - 0.5) * 0.92 - 0.4) / (TAU / 4), 0.53 + (u - 0.5) * 0.12);
+const from = new THREE.Vector3(), to = new THREE.Vector3();
 function show(f) {
   const o = f.own;
+  bend(o.label.geometry, patch(o.peeled[0]), 8, 8);
+  // The stalk stays on the end of it too.
+  const near = lerp(0.12, 0.8, smooth(clamp(o.peeled[0] * 3)));
+  from.set(...strip(0, o.peeled[0], near)(0.5, 0.94));
+  to.set(...strip(0, o.peeled[0], near)(0.5, 0.995));
+  o.stalk.position.copy(to);
+  o.stalk.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
   o.strips.forEach(({ outer, inner }, k) => {
-    bend(outer.geometry, strip(k, o.peeled[k], false), NU, NV);
-    bend(inner.geometry, strip(k, o.peeled[k], true), NU, NV);
+    bend(outer.geometry, strip(k, o.peeled[k]), NU, NV);
+    bend(inner.geometry, strip(k, o.peeled[k], 0.955), NU, NV);
   });
 }
 function fresh(f) {
@@ -98,7 +110,7 @@ function fresh(f) {
   o.next = 0;
   o.end = 0.97;
   o.meat.visible = true;
-  bend(o.meat.geometry, flesh(o.end), 20, 16);
+  bend(o.meat.geometry, flesh(o.end), 24, 30);
   show(f);
 }
 function ages(f, n) {
@@ -126,12 +138,12 @@ export default {
     o.skins = AGES.map(({ spots }) => canvasTex(256, 1024, (pen, w, h) => skin(pen, w, h, spots)));
     o.outer = f.finish({ ink: AGES[1].ink, map: o.skins[1], rough: 0.48, coat: 0.18, worn: 0.12, dirt: '#5A3A10', soft: 0.45, side: THREE.DoubleSide });
     const pith = f.finish({ ink: '#F2E6B8', rough: 0.85, worn: 0.25, dirt: '#C8A860', soft: 0.6, side: THREE.DoubleSide });
-    const cream = f.finish({ ink: '#FBEFC4', rough: 0.6, worn: 0.18, dirt: '#D8BC7C', soft: 0.7, side: THREE.DoubleSide });
-    o.strips = [0, 1, 2, 3].map((k) => ({ outer: f.put(sheet(strip(k, 0, false), NU, NV), o.outer), inner: f.put(sheet(strip(k, 0, true), NU, NV), pith) }));
-    o.meat = f.put(sheet(flesh(0.97), 20, 16), cream);
+    const cream = f.finish({ ink: '#F3DFA2', rough: 0.6, worn: 0.18, dirt: '#D8BC7C', soft: 0.7, side: THREE.DoubleSide });
+    o.strips = [0, 1, 2, 3].map((k) => ({ outer: f.put(sheet(strip(k, 0), NU, NV), o.outer), inner: f.put(sheet(strip(k, 0, 0.955), NU, NV), pith) }));
+    o.meat = f.put(sheet(flesh(0.97), 24, 30), cream);
     // The stalk goes with the first strip, the dark tip stays.
     const top = line(1);
-    o.stalk = f.put(turned([[4.6, 0], [4.0, 5], [3.6, 11], [4.4, 16], [4.8, 18, 1], [3.6, 18.6], [0, 18.2]].map(([r, y, h]) => [r * MM, y * MM, h]), { sides: 10, wave: (a) => 1 + 0.08 * Math.cos(a * 5) }).rotateZ(-Math.PI / 2), f.finish({ ink: '#8A8A34', rough: 0.7, worn: 0.6, dirt: '#3A2810' }), top.at, [0, -ARC / 2, 0]);
+    o.stalk = f.put(turned([[4.6, 0], [4.0, 5], [3.6, 11], [4.4, 16], [4.8, 18, 1], [3.6, 18.6], [0, 18.2]].map(([r, y, h]) => [r * MM, y * MM, h]), { sides: 10, wave: (a) => 1 + 0.08 * Math.cos(a * 5) }), f.finish({ ink: '#8A8A34', rough: 0.7, worn: 0.6, dirt: '#3A2810' }), top.at);
     const tip = line(0);
     f.put(new THREE.SphereGeometry(5.2 * MM, 12, 8).scale(0.6, 1, 1), f.finish({ ink: '#2A1C10', rough: 0.9, worn: 0.4 }), tip.at);
     // A grower's sticker, on the side that shows.
@@ -145,8 +157,7 @@ export default {
       pen.font = '800 36px ' + FACE; pen.fillText('VILLENGARD', w / 2, w * 0.5, w * 0.74);
       pen.font = '600 22px ' + FACE; pen.fillText('formerly weapons', w / 2, w * 0.62, w * 0.62);
     });
-    const patch = (u, v) => round(0.53 + (v - 0.5) * 0.11, 1.45 + (u - 0.5) * 0.95, 1.012);
-    o.label = f.put(sheet(patch, 8, 8), f.finish({ map: label, cut: true, rough: 0.35, coat: 0.5, worn: 0.2, side: THREE.DoubleSide }));
+    o.label = f.put(sheet(patch(0), 8, 8), f.finish({ map: label, cut: true, rough: 0.35, coat: 0.5, worn: 0.2, side: THREE.DoubleSide }));
     o.age = 1;
     fresh(f);
   },
@@ -160,8 +171,6 @@ export default {
       f.run('peel' + k, 0.75, (p) => {
         o.peeled[k] = p;
         show(f);
-        if (k === 0) { o.stalk.scale.setScalar(Math.max(0.001, 1 - p)); o.stalk.visible = p < 1; }
-        if (o.next > 1) o.label.visible = o.peeled[0] < 0.02 && o.peeled[1] < 0.02;
       });
       return;
     }
@@ -169,7 +178,7 @@ export default {
       const from = o.end;
       const to = Math.max(0.36, from - 0.16);
       f.say('bite');
-      f.run('bite', 0.18, (p) => { o.end = lerp(from, to, p); bend(o.meat.geometry, flesh(o.end), 20, 16); if (o.end < 0.4) o.end = 0.36; });
+      f.run('bite', 0.18, (p) => { o.end = lerp(from, to, p); bend(o.meat.geometry, flesh(o.end), 24, 30); if (o.end < 0.4) o.end = 0.36; });
       f.state.eaten = true;
       return;
     }
@@ -185,9 +194,6 @@ export default {
   taken(f) { f.own.said = null; },
   // Put down, it is another banana altogether.
   lain(f) {
-    f.own.stalk.visible = true;
-    f.own.stalk.scale.setScalar(1);
-    f.own.label.visible = true;
     ages(f, 1);
     fresh(f);
   },

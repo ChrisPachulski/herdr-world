@@ -11,8 +11,8 @@ import { book } from './book.js';
 const table = AREAS.find((area) => area.id === 'library').anchors.journal.at;
 const W = 164 * MM, H = 222 * MM, THICK = 31 * MM;
 const SIZE = [768, 1056];
-const LEAD = 'rgba(50,42,36,0.85)';
-const PAGES = 28;                                   // room for every room, its boards' two and the last two
+const LEAD = 'rgba(38,31,27,0.95)';
+const EACH = 6;                                     // finds to a page: a room with more runs on over the leaf
 
 const HALLS = ['hall', 'west', 'east', 'loopWest', 'loopEast', 'south'];
 const NAMES = {
@@ -27,6 +27,10 @@ function rooms(f) {
   const all = [...f.all.extra, ...[...f.all.by.values()].map(({ spec }) => spec)];
   return ORDER.map((id) => [id, all.filter((find) => pageOf(find.room) === id)]).filter(([, finds]) => finds.length);
 }
+// The same laid out on pages: [room, the finds on this page, all the room's, whether it is the room's last page].
+const leaves = (f) => rooms(f).flatMap(([id, finds]) => Array.from({ length: Math.ceil(finds.length / EACH) }, (_, k) => [id, finds.slice(k * EACH, (k + 1) * EACH), finds, (k + 1) * EACH >= finds.length]));
+// Its first two pages, those, and the last two on an opening of their own.
+const pagesOf = (f) => 2 + Math.ceil(leaves(f).length / 2) * 2 + 2;
 const full = (f, finds) => finds.every((find) => f.has(find.id));
 const tally = (f, list = rooms(f)) => list.flatMap(([, finds]) => finds).filter((find) => f.has(find.id)).length;
 const total = (f, list = rooms(f)) => list.reduce((sum, [, finds]) => sum + finds.length, 0);
@@ -67,7 +71,7 @@ function box(pen, x, y, s, lit) {
   pen.clip();
   for (let k = 0; k < 260; k += 1) { pen.strokeStyle = 'rgba(38,72,140,' + (0.16 + 0.2 * hash(k)).toFixed(2) + ')'; pen.lineWidth = 3 + 4 * hash(k * 3); const yy = y - s * 1.15 + hash(k * 7) * s * 1.3; pen.beginPath(); pen.moveTo(x - s * 0.36, yy + 26); pen.lineTo(x + s * 0.36, yy - 26 + 14 * hash(k * 5)); pen.stroke(); }
   pen.restore();
-  const h = hand(pen, { ink: LEAD, wide: 3, seed: 2 });
+  const h = hand(pen, { ink: LEAD, wide: 4.4, seed: 2 });
   h.box(x - s * 0.32, y - s, s * 0.64, s);
   h.box(x - s * 0.36, y - s * 1.07, s * 0.72, s * 0.08);
   h.box(x - s * 0.28, y - s * 1.14, s * 0.56, s * 0.07);
@@ -89,15 +93,16 @@ function slot(k, n, w, h) {
   const across = n > 4 ? 2 : n > 1 ? 2 : 1;
   const down = Math.max(2, Math.ceil(n / across));
   const [cw, ch] = [(w * 0.84) / across, (h * 0.69) / down];
-  return { x: w * 0.08 + cw * ((k % across) + 0.5), y: h * 0.165 + ch * (Math.floor(k / across) + 0.45), s: Math.min(cw * 0.92, ch * 0.78), cw, ch };
+  return { x: w * 0.08 + cw * ((k % across) + 0.5), y: h * 0.165 + ch * (Math.floor(k / across) + 0.45), s: Math.min(cw * 1.04, ch * 0.88), cw, ch };
 }
 
 function draw(f, i, pen, w, h) {
   const o = f.own;
   const list = rooms(f);
   ground(pen, i, w, h);
-  const own = hand(pen, { ink: LEAD, wide: 2.6, seed: i + 9 });
+  const own = hand(pen, { ink: LEAD, wide: 3.8, seed: i + 9 });
   const all = done(f);
+  const last = o.pages - 1;
   if (i === 0) {
     box(pen, w * 0.5, h * 0.72, h * 0.36, all);
     own.write('the blue box', w * 0.5, h * 0.82, 48, { turn: -0.02 });
@@ -113,7 +118,7 @@ function draw(f, i, pen, w, h) {
     script(pen, w * 0.52, h * 0.71, h * 0.11, 9, { ink: 'rgba(50,42,36,0.6)', weight: 1, words: 6 });
     return;
   }
-  if (i === PAGES - 1) {
+  if (i === last) {
     if (!all) {
       own.write('This page is not for paper.', w * 0.52, h * 0.3, 46, { width: w * 0.8 });
       own.box(w * 0.16, h * 0.37, w * 0.7, h * 0.42, 1.6);
@@ -121,9 +126,9 @@ function draw(f, i, pen, w, h) {
     }
     return;
   }
-  const page = list[i - 2];
+  const page = leaves(f)[i - 2];
   if (!page) {
-    if (i === PAGES - 2) {
+    if (i === last - 1) {
       own.write('What is missing', w * 0.48, h * 0.12, 56);
       list.forEach(([id, finds], k) => {
         const y = h * (0.19 + k * Math.min(0.045, 0.72 / list.length));
@@ -134,9 +139,9 @@ function draw(f, i, pen, w, h) {
     } else for (let k = 0; k < 12; k += 1) own.scrawl(w * 0.1, h * (0.12 + k * 0.068), w * 0.8, 24);
     return;
   }
-  const [id, finds] = page;
-  const have = finds.filter((find) => f.has(find.id));
-  own.write(NAMES[id], w * 0.5, h * 0.095, 62, { turn: -0.012, width: w * 0.84 });
+  const [id, finds, whole, closing] = page;
+  const have = whole.filter((find) => f.has(find.id));
+  own.write(NAMES[id] + (whole.indexOf(finds[0]) > 0 ? ', still' : ''), w * 0.5, h * 0.095, 62, { turn: -0.012, width: w * 0.84 });
   own.curve([[w * 0.12, h * 0.118], [w * 0.5, h * 0.11], [w * 0.88, h * 0.117]]);
   finds.forEach((find, k) => {
     const { x, y, s, cw } = slot(k, finds.length, w, h);
@@ -158,12 +163,12 @@ function draw(f, i, pen, w, h) {
     pen.save();
     if (p < 1) { pen.beginPath(); pen.moveTo(x - s, y - s); pen.lineTo(lerp(x - s * 0.75, x + s * 1.1, p), y - s); pen.lineTo(lerp(x - s * 1.1, x + s * 0.75, p), y + s); pen.lineTo(x - s, y + s); pen.closePath(); pen.clip(); }
     pen.fillStyle = pen.strokeStyle = LEAD;
-    pen.lineWidth = 2.4;
-    find.sketch(pen, x, y, s, hand(pen, { ink: LEAD, wide: 2.8, seed: k * 5 + 1 }));
+    pen.lineWidth = 4;
+    find.sketch(pen, x, y, s, hand(pen, { ink: LEAD, wide: 4.4, seed: k * 5 + 1 }));
     pen.restore();
-    own.write(find.name, x, y + s * 0.5 + 34, 33, { width: cw * 0.94, ink: 'rgba(40,36,60,0.9)' });
+    own.write(find.name, x, y + s * 0.5 + 34, 37, { width: cw * 0.94, ink: 'rgba(30,28,56,0.96)' });
   });
-  own.write(have.length === finds.length ? 'that is all of it' : have.length + ' of ' + finds.length, w * (i % 2 ? 0.84 : 0.16), h * 0.955, 36, { align: i % 2 ? 'right' : 'left' });
+  if (closing) own.write(have.length === whole.length ? 'that is all of it' : have.length + ' of ' + whole.length, w * (i % 2 ? 0.84 : 0.16), h * 0.968, 36, { align: i % 2 ? 'right' : 'left' });
 }
 
 ///////////////
@@ -243,14 +248,14 @@ function goes(f, id) {
   f.drop();
   f.go({ ...to, seconds: 1.4 });
 }
-const pageHere = (f, side) => rooms(f)[f.own.b.at * 2 + (side === 'right' ? 1 : 0) - 2] ?? null;
+const pageHere = (f, side) => leaves(f)[f.own.b.at * 2 + (side === 'right' ? 1 : 0) - 2] ?? null;
 
 // What stands on the opening now: a seal on each page that is full, the last page alive.
 function lay(f, stamped = null) {
   const o = f.own;
   for (const side of ['left', 'right']) {
     const page = pageHere(f, side);
-    o.seals[side].visible = !!page && full(f, page[1]) && !page[1].some((find) => o.waiting.has(find.id)) && stamped !== side;
+    o.seals[side].visible = !!page && page[3] && full(f, page[2]) && !page[2].some((find) => o.waiting.has(find.id)) && stamped !== side;
   }
   const last = o.b.at === o.b.spreads - 1 && done(f);
   o.last.visible = last;
@@ -280,7 +285,7 @@ function pencils(f) {
       o.waiting.delete(find.id);
       o.drawing = null;
       o.pencil.visible = false;
-      if (full(f, page[1])) stamps(f, side);
+      if (page[3] && full(f, page[2]) && !page[2].some((one) => o.waiting.has(one.id))) stamps(f, side);
       else lay(f);
       f.after(0.35, () => pencils(f));
     } });
@@ -305,7 +310,7 @@ export default {
     if (!f.held) return done(f) ? 'Journal of Impossible Things. Its last page is humming' : 'Journal of Impossible Things. ' + tally(f) + ' of ' + total(f);
     if (!o.wide) return 'It has been carried about a good deal';
     const pages = [pageHere(f, 'left'), pageHere(f, 'right')].filter(Boolean);
-    return o.b.at === 0 ? tally(f) + ' of ' + total(f) + ' impossible things' : pages.length ? pages.map(([id]) => NAMES[id]).join('. ') : 'What is missing';
+    return o.b.at === 0 ? tally(f) + ' of ' + total(f) + ' impossible things' : pages.length ? [...new Set(pages.map(([id]) => NAMES[id]))].join('. ') : 'What is missing';
   },
   reach: [0.18, 0.06, 0.24],
   hold: { at: [0, 0.018, 0], size: 0.25, face: [Math.PI / 2 - 0.16, 0, 0] },
@@ -331,9 +336,9 @@ export default {
       pen.font = 'italic 700 92px Georgia, "Times New Roman", serif';
       pen.fillText('Impossible', w / 2, h * 0.47);
       pen.fillText('Things', w / 2, h * 0.56);
-      pen.strokeStyle = 'rgba(40,40,40,0.9)';
-      pen.lineWidth = 3;
-      for (let k = 0; k < 22; k += 1) { const [x, y] = [hash(k * 3.3) * w, hash(k * 8.1) * h]; pen.beginPath(); pen.moveTo(x, y); pen.quadraticCurveTo(x + 90 * (hash(k) - 0.5), y + 60 * hash(k * 2), x + 190 * (hash(k * 5) - 0.5), y + 130 * (hash(k * 7) - 0.5)); pen.stroke(); }
+      pen.strokeStyle = 'rgba(92,92,92,0.7)';
+      pen.lineWidth = 5;
+      for (let k = 0; k < 5; k += 1) { const [x, y] = [hash(k * 3.3) * w, hash(k * 8.1) * h]; pen.beginPath(); pen.moveTo(x, y); pen.quadraticCurveTo(x + 90 * (hash(k) - 0.5), y + 60 * hash(k * 2), x + 190 * (hash(k * 5) - 0.5), y + 130 * (hash(k * 7) - 0.5)); pen.stroke(); }
     }, '#949494');
     const print = canvasTex(768, 1040, (pen, w, h) => {
       pen.fillStyle = '#FFFFFF';
@@ -352,22 +357,22 @@ export default {
       stain(w * 0.2, h * 0.95, 260, 'rgba(90,60,40,0.5)');
     });
     const leather = f.finish({ ink: '#7A4A28', map: print, rough: 0.5, worn: 0.9, dirt: '#2A1408', height: cut, deep: 0.001, side: THREE.DoubleSide });
-    Object.assign(o, { waiting: new Set(), drawing: null, drawn: 1, wide: false, was: 0 });
-    o.b = book(f, { w: W, h: H, thick: THICK, face: leather, pages: PAGES, size: SIZE, ink: '#E6D9BC', page: (i, pen, w, h) => draw(f, i, pen, w, h) });
+    Object.assign(o, { waiting: new Set(), drawing: null, drawn: 1, wide: false, was: 0, pages: pagesOf(f) });
+    o.b = book(f, { w: W, h: H, thick: THICK, face: leather, pages: o.pages, size: SIZE, ink: '#E6D9BC', page: (i, pen, w, h) => draw(f, i, pen, w, h) });
     f.part('cover', o.b.board);
     f.part('right', o.b.right);
     f.part('left', o.b.left);
     // Loose leaves sticking out of it, and the cord it is tied with, undone.
     const loose = f.finish({ ink: '#E2D2AC', rough: 0.9, worn: 0.7, dirt: '#8A6434', soft: 0.5 });
-    f.put(join([[slab(70 * MM, 46 * MM, 0.4 * MM, { round: 1 * MM, edge: 0 }).rotateX(-Math.PI / 2), [W / 2 - 0.028, 0.012, 0.05], [0, 0.12, 0]], [slab(54 * MM, 80 * MM, 0.4 * MM, { round: 1 * MM, edge: 0 }).rotateX(-Math.PI / 2), [0.02, 0.019, -H / 2 + 0.032], [0, -0.09, 0]]]), loose);
-    f.put(rope([[-W / 2 - 0.004, 0.012, 0.03], [-W / 2 - 0.02, 0.003, 0.055], [-W / 2 - 0.012, 0.0016, 0.1], [-W / 2 + 0.02, 0.0016, 0.135], [-W / 2 + 0.06, 0.0016, 0.128], [-W / 2 + 0.085, 0.0016, 0.14]], 1.4 * MM, { segs: 44, sides: 8 }), f.finish({ ink: '#4A2C18', rough: 0.7, worn: 0.6 }));
+    o.loose = f.put(join([[slab(70 * MM, 46 * MM, 0.4 * MM, { round: 1 * MM, edge: 0 }).rotateX(-Math.PI / 2), [W / 2 - 0.028, -0.002, 0.05], [0, 0.12, 0]], [slab(54 * MM, 80 * MM, 0.4 * MM, { round: 1 * MM, edge: 0 }).rotateX(-Math.PI / 2), [0.02, 0.002, -H / 2 + 0.032], [0, -0.09, 0]]]), loose);
+    f.put(rope([[-W / 2 + 0.004, 0.0004, 0.03], [-W / 2 - 0.014, 0.0016, 0.055], [-W / 2 - 0.012, 0.0016, 0.1], [-W / 2 + 0.02, 0.0016, 0.135], [-W / 2 + 0.06, 0.0016, 0.128], [-W / 2 + 0.085, 0.0016, 0.14]], 1.4 * MM, { segs: 44, sides: 8 }), f.finish({ ink: '#4A2C18', rough: 0.7, worn: 0.6 }));
     o.pencil = pencil(f);
     const [right, left] = [wax(f), wax(f)];
     o.sealed = { right: 0.012, left: 0 };
-    right.position.set(W * 0.5, THICK, H * 0.36);
+    right.position.set(W * 0.5, THICK, H * 0.33);
     o.b.rightPages.add(right);
     left.rotation.x = Math.PI;
-    left.position.set(W * 0.5, 0, H * 0.36);
+    left.position.set(W * 0.5, 0, H * 0.33);
     o.b.cover.add(left);
     o.seals = { left, right };
     f.part('sealLeft', left, 0.004);
@@ -405,6 +410,10 @@ export default {
     const o = f.own;
     for (const id of f.all.known) if (!o.seen.has(id)) { o.seen.add(id); o.waiting.add(id); }
     const k = clamp(o.b.open);
+    // What lies loose in it, and the seals, are where the pages now are.
+    o.loose.position.y = 0.0024 + o.b.high * 0.5;
+    if (!f.tracks.has('stamp')) { o.seals.right.position.y = o.sealed.right = o.b.high + 0.0004; o.seals.left.position.y = o.sealed.left = o.b.T / 2 - 0.0024 - (THICK - o.b.high) - 0.0004; }
+    o.last.position.y = o.b.high + 0.0009;
     f.hold.at = [-(W / 2) * k, 0.016, 0];
     f.hold.size = 0.25 + 0.035 * k;
     // Every thing found: the lamp on the blue box is lit, and lying shut there is a light in its pages.
@@ -439,7 +448,7 @@ function opens(f) {
   const o = f.own;
   o.wide = true;
   // At the page of whatever was found last, if the pencil has not drawn it yet.
-  const list = rooms(f);
+  const list = leaves(f);
   const k = list.findIndex(([, finds]) => finds.some((find) => o.waiting.has(find.id)));
   o.b.jump(k < 0 ? o.was : Math.floor((k + 2) / 2));
   lay(f);
