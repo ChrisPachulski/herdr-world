@@ -159,7 +159,7 @@ export function build(ctx, only = Object.keys(PARTS)) {
   for (const mesh of at.pile.done(eyes)) if (mesh.material === at.own.rolls) wound(room, mesh);
   at.soft.done();
   // Whoever walks here is in the wax, where it is not walked off.
-  shineOn(room, at.own.parquet, { level: FLOOR_UP, run: [ctx.c.in[0] - ctx.c.in[1], ctx.c.in[0] + ctx.c.in[1]], strong: 0.62, edge: 0.75, soft: 0.022, broken: 0.45, grain: 0.08, by: 'waxed', reach: 3, light: { sky: '#54607A', side: '#5C4028', ground: '#4A3220', strong: 1.3 } });
+  shineOn(room, at.own.parquet, { level: FLOOR_UP, run: [ctx.c.in[0] - ctx.c.in[1], ctx.c.in[0] + ctx.c.in[1]], strong: 0.75, edge: 0.8, soft: 0.02, broken: 0.4, grain: 0.08, by: 'waxed', reach: 3, light: { sky: '#54607A', side: '#5C4028', ground: '#4A3220', strong: 1.3 } });
   return { idle(t, how) { for (const each of at.idles) each(t, how); } };
 }
 

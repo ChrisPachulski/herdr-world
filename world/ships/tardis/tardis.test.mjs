@@ -1089,8 +1089,8 @@ test('the library is walked all through: hardly a spot its plan gives cannot be 
 });
 
 // What stands near the feet in a corridor is drawn in full and the rest more simply (areas/halls/lay.js), so
-// what is drawn changes as one walks: nowhere along the middles of them more than their areas' budgets, or
-// than their part of the ship's, the rooms behind their doors left out.
+// what is round a corner not at all (halls/sight.js), so what is drawn changes as one walks: nowhere along the
+// middles of them more than their areas' budgets, or than 300,000 together, the rooms behind their doors left out.
 test('the corridors keep to their triangles wherever one stands in them', async () => {
   const { inner, scene } = await inside();
   const rooms = new Set(Object.values(inner.corridors.rooms).map((holder) => holder.room?.group));
@@ -1116,7 +1116,7 @@ test('the corridors keep to their triangles wherever one stands in them', async 
       all += n;
       if (n > share[id]) over.push(`${id} from (${x.toFixed(1)}, ${z.toFixed(1)}): ${n}`);
     }
-    if (all > PLAN.budget.corridors - 130000 * 11) over.push(`all from (${x.toFixed(1)}, ${z.toFixed(1)}): ${all}`);
+    if (all > 300000) over.push(`all from (${x.toFixed(1)}, ${z.toFixed(1)}): ${all}`);
   }
   for (const lay of inner.corridors.lays) lay.near(null);
   assert.deepEqual(over, []);
@@ -1175,7 +1175,9 @@ test('whoever makes for the way out of a room behind a sonic door is not caught 
   assert.deepEqual(caught.slice(0, 5), [], `${caught.length} walks out are caught`);
 });
 
-test('each room behind a sonic door has at most 130,000 triangles', async () => {
+// The greenhouse's rock, its water, what grows by them and its glass cloches have more.
+const MOST = { greenhouse: 150000 };
+test('each room behind a sonic door has at most 130,000 triangles, the greenhouse 150,000', async () => {
   const spec = (await import('../tardis.js')).default;
   const inner = spec.interior.build(new THREE.Scene());
   for (const id of Object.keys(CLOSETS)) {
@@ -1183,7 +1185,7 @@ test('each room behind a sonic door has at most 130,000 triangles', async () => 
     inner.corridors.rooms[`tardis-door-${id}`].room.group.traverse((child) => {
       if (child.isMesh) triangles += ((child.isInstancedMesh ? child.count : child.geometry.instanceCount ?? 1) * (child.geometry.index ?? child.geometry.attributes.position).count) / 3;
     });
-    assert.ok(triangles <= 130000, `${id}: ${triangles} triangles`);
+    assert.ok(triangles <= (MOST[id] ?? 130000), `${id}: ${triangles} triangles`);
   }
 });
 

@@ -13,6 +13,7 @@ import { glade } from './under-spares.js';
 import { THREE, std, basic, canvasTex, glow } from '../../../../storyboard/rig.js';
 import { wear, cheaperLamps, occlude, palette, surroundings } from '../../../../storyboard/shipkit.js';
 import { LOW } from './glowing.js';
+import { shine, shineOn } from '../self.js';
 import { TAU, heap, gallifreyan } from '../kit.js';
 import { LEVEL, ZERO, AREAS, BEDROOM, tollAt, ARCH } from '../plan.js';
 import { outline, standing } from './corridors.js';
@@ -531,6 +532,7 @@ function sheen(room) {
 // ringed and one blue with a moon, and the stars turning slowly past (closets/orbits.js). `at` is
 // where the window stands in that sky's metres.
 const night = { value: 0 };
+const LAMPLIT = { sky: '#8A7458', side: '#6A4E32', ground: '#4A3826', strong: 1.4 };   // what light falls on whoever is mirrored here
 function outlook(at) {
   const [x, y, z] = WINDOW;
   return heavenly({ toRoom: new THREE.Matrix4().makeTranslation(at[0] - x, at[1] - y, at[2] - z) }, night, LOW ? 1 : 2);
@@ -1109,15 +1111,9 @@ function desk(room, mats, stands) {
   // It leans on a low rest, its foot toward the chair, so its pages face whoever comes in.
   const lean = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.62, 0.05, 0, 'YXZ')).setPosition(0.02, DESK + 0.02, 0.14);
   const leaned = (material, geometry, [x, y, z]) => pile.lay(material, geometry, lean.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z - bd / 2)));
-  for (const s of [-1, 1]) {
-    const leaf = sheet(14, 4, (u, v) => {
-      const t = s < 0 ? 1 - u : u;
-      return [s * bw * t, 0.012 + 0.05 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.86) ** 0.8 * (1 - 0.55 * t) + 0.012 * (1 - t), (0.5 - v) * bd];
-    }, (u, v) => [s < 0 ? u * 0.5 : 0.5 + u * 0.5, v]);
-    leaned(mats.script, leaf, [0, 0, 0]);
-    leaned(mats.pages, block(bw - 0.006, 0.014, bd - 0.008, 0.004), [s * bw * 0.5, 0.009, 0]);
-  }
-  leaned(mats.leathers[0], block(bw * 2 + 0.03, 0.008, bd + 0.02, 0.003), [0, 0.002, 0]);
+  const dreams = stock('large');
+  dreams.open({ book: 'dreams', frame: lean, at: [0, 0, -bd / 2], wide: bw * 2, high: bd, thick: 0.05 });
+  dreams.done(group, BOOKISH);
   leaned(wood, block(0.5, 0.016, 0.3, 0.006), [0, -0.012, 0]);
   leaned(wood, block(0.56, 0.03, 0.02, 0.006), [0, 0.004, bd / 2 + 0.012]);
   for (const s of [-1, 1]) pile.put(wood, block(0.02, 0.2, 0.02, 0.005), [0.02 + s * 0.2, DESK + 0.1, -0.12]);
@@ -1527,6 +1523,8 @@ function window_(room, pile, mats) {
   const glass = new THREE.Mesh(new THREE.CircleGeometry(0.71, 48), outlook([-1, 0.8, -12]));
   glass.position.set(x, y, z + 0.012);
   room.add(glass);
+  // Whoever stands at it is in the dark of the glass.
+  shine(glass, { strong: 0.32, edge: 0.7, soft: 0, reach: 4, light: LAMPLIT });
   const lathe = (section, sides, material) => pile.put(material, sheet(sides, section.length - 1, (u, v) => {
     const [r, d] = section[Math.round(v * (section.length - 1))];
     return [Math.cos(u * TAU) * r, Math.sin(u * TAU) * r, d];
@@ -2102,6 +2100,8 @@ export function build({ scene, zones }) {
   const now = { value: 0 };
   glade(room, [anchors.fobwatch.at[0] - 0.09, anchors.fobwatch.at[1], anchors.fobwatch.at[2] - 0.13], now);
   if (!LOW) furnish(scene, stands, mats);
+  // Whoever walks here is in the polish of the flags, broken by their wear.
+  shineOn(room, [mats.stone, mats.inlay], { level: LEVEL + 0.004, strong: 0.42, edge: 0.7, soft: 0.024, broken: 0.6, grain: 0.05, reach: 3, light: LAMPLIT });
   return { now, eye, leaves, open: 0, lift: 0, ...zero, sky, base: sky.color.clone(), shell: [mats.plaster, mats.dome, mats.stone, mats.inlay].map((material) => ({ material, colour: material.color.clone(), shine: material.lightMapIntensity })) };
 }
 
