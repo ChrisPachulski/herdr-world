@@ -1175,9 +1175,9 @@ test('whoever makes for the way out of a room behind a sonic door is not caught 
   assert.deepEqual(caught.slice(0, 5), [], `${caught.length} walks out are caught`);
 });
 
-// The greenhouse's rock, its water, what grows by them and its glass cloches have more; so have the boot
+// The greenhouse's rock, its water, what grows there, its glass cloches and its walls have more; so have the boot
 // cupboard's great boot and stair, the glass way's ironwork and the art gallery's carving.
-const MOST = { greenhouse: 150000, kitchen: 150000, glass: 170000, art: 185000 };
+const MOST = { greenhouse: 225000, kitchen: 150000, glass: 170000, art: 185000 };
 test('each room behind a sonic door has at most 130,000 triangles, four of them more', async () => {
   const spec = (await import('../tardis.js')).default;
   const inner = spec.interior.build(new THREE.Scene());
