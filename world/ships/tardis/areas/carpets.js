@@ -19,7 +19,7 @@ const f3 = (value) => Number(value).toFixed(5);
 // for what they read, `lead` for functions they call, and `tuft` a number of each knot's own.
 // Put a room's own light on the material before or after; a carpet needs no normals but its face's.
 export function woolly(material, { size, tall = 0.014, cell = 0.0062, bald = 0.5, silk = null, plush = 0, nap = 0.16, wear = '', shade = '', glow = '', lead = '', uniforms = {}, by = 'plain' }) {
-  if (LOW) return material;
+  if (LOW || !material.map) return material;
   const was = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   const { repeat } = material.map;
@@ -151,7 +151,7 @@ export function squarePath(rx, rz, corner = 0.03) {
 // The cord an edge is overcast with: a roll of wool wound close round it, `thick` through, a little
 // proud of the pile. Its uv runs in metres along it, and once round its section.
 export function cord(path, tall, thick = 0.017) {
-  const turns = LOW ? [[1, 0], [0.7, 1], [-1, 1]] : [[0.9, 0], [1.08, 0.3], [0.96, 0.66], [0.55, 0.98], [0, 1.1], [-0.55, 0.98], [-0.9, 0.7]];
+  const turns = LOW ? [[1, 0], [0.7, 1], [-1, 1]] : [[0.95, 0], [1.08, 0.4], [0.76, 0.88], [0.1, 1.1], [-0.55, 0.98], [-0.9, 0.7]];
   const position = [], normal = [], uv = [], index = [];
   let run = 0;
   path.forEach(({ at, out }, i) => {
@@ -197,6 +197,9 @@ function drawFringe(seed, { band, warp, tip }) {
     const rand = () => hash((n += 1) * 1.37 + seed);
     const tint = (color, v) => '#' + new THREE.Color(color).multiplyScalar(v).getHexString();
     pen.clearRect(0, 0, w, h);
+    pen.save();
+    pen.scale(w / 1530, h / 72);                     // drawn at one size, whatever the canvas
+    [w, h] = [1530, 72];
     pen.fillStyle = band;
     pen.fillRect(0, 0, w, h * 0.13);
     for (let x = 0; x < w; x += 5) { pen.fillStyle = tint(band, rand() < 0.5 ? 0.6 : 1.3); pen.fillRect(x, 0, 2.5, h * 0.13); }
@@ -220,6 +223,7 @@ function drawFringe(seed, { band, warp, tip }) {
       pen.fillStyle = tint(warp, 1.25); pen.beginPath(); pen.ellipse(x, h * 0.3, 4.4, h * 0.05, 0, 0, TAU); pen.fill();
       pen.fillStyle = 'rgba(30,18,8,0.7)'; pen.fillRect(x - 4, h * 0.34, 8, 2);
     }
+    pen.restore();
   };
 }
 function lays(seed, finish, { band = '#A8926A', warp = '#C8AE80', tip = '#B09468' } = {}) {
@@ -233,13 +237,13 @@ function lays(seed, finish, { band = '#A8926A', warp = '#C8AE80', tip = '#B09468
   });
 }
 // How a lay falls from the carpet's edge to the floor: [how far out of its length, how high].
-const FALL = [[0, 0.72], [0.12, 0.62], [0.3, 0.2], [1, 0]];
+const FALL = [[0, 0.76], [0.27, 0.26], [1, 0]];
 const PER = 2.04;                                    // metres of fringe to one drawing of it
 
 // A fringe all round a carpet `r` in radius, `long` out from its edge.
 export function roundFringe(parent, r, tall, { long = 0.09, seed = 5, finish = (m) => m, tones, sides = 96 } = {}) {
-  const pieces = lays(seed, finish, tones).slice(LOW ? 2 : 0).map((material, k, all) => {
-    const layer = LOW ? 2 : k, reach = long * (1 - layer * 0.07), turns = Math.round((TAU * r) / PER);
+  const pieces = lays(seed, finish, tones).slice(LOW ? 1 : 0).map((material, k) => {
+    const layer = LOW ? k + 1 : k, reach = long * (1 - layer * 0.07), turns = Math.round((TAU * r) / PER);
     const position = [], normal = [], uv = [], index = [];
     for (let i = 0; i <= sides; i += 1) for (const [j, [s, y]] of FALL.entries()) {
       const a = (i / sides) * TAU + layer * 0.21, d = r - 0.008 + reach * s;
@@ -257,8 +261,8 @@ export function roundFringe(parent, r, tall, { long = 0.09, seed = 5, finish = (
 }
 // The same off the two ends of a straight one, `rx` and `rz` half its size, its ends at x = -rx and rx.
 export function endFringe(parent, rx, rz, tall, { long = 0.09, seed = 5, finish = (m) => m, tones, ends = [-1, 1] } = {}) {
-  return lays(seed, finish, tones).slice(LOW ? 2 : 0).flatMap((material, k) => ends.map((end) => {
-    const layer = LOW ? 2 : k, reach = long * (1 - layer * 0.07), position = [], normal = [], uv = [], index = [];
+  return lays(seed, finish, tones).slice(LOW ? 1 : 0).flatMap((material, k) => ends.map((end) => {
+    const layer = LOW ? k + 1 : k, reach = long * (1 - layer * 0.07), position = [], normal = [], uv = [], index = [];
     for (const [i, side] of [-1, 1].entries()) for (const [j, [s, y]] of FALL.entries()) {
       position.push(end * (rx - 0.008 + reach * s), y * tall + 0.0012 + layer * 0.0021, side * end * (rz - 0.004));
       normal.push(end * 0.3, 0.95, 0);

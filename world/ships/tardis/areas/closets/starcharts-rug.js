@@ -352,7 +352,7 @@ export function laneUp(at, { x: x0, going, rise, n }, z, wide = 0.72) {
     const x = x0 + k * going, y = (k + 1) * rise, on = y + 0.004;
     line.push([x - 0.012, y - rise + (k ? 0.012 : 0.006)], [x - 0.006, y - rise + 0.03], [x - 0.006, y - 0.052], [x - 0.018, y - 0.04]);
     for (const a of [0, 0.35, 0.7, 1]) line.push([x - 0.026 - 0.012 * Math.sin(a * Math.PI * 0.5 + 0.4), y - 0.016 + 0.02 * a]);
-    if (k < n - 1) line.push([x - 0.012, on], [x + going * 0.5, on], [x + going - 0.03, on]);
+    line.push([x - 0.012, on], [x + going * 0.5, on], [x + going + (k < n - 1 ? -0.03 : 0.29), on]);     // and from the last on over the landing
   }
   // Out from the wood by its own thickness, the bends eased.
   const out = line.map((p, i) => { const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]], [dx, dy] = [b[0] - a[0], b[1] - a[1]], long = Math.hypot(dx, dy) || 1; return [-dy / long, dx / long]; });
@@ -372,6 +372,8 @@ export function laneUp(at, { x: x0, going, rise, n }, z, wide = 0.72) {
       side.index.push(s, s + 5, s + 1, s, s + 4, s + 5, s + 2, s + 3, s + 7, s + 2, s + 7, s + 6);
     }
   });
+  // Its upper end, bound across.
+  { const s = (top.length - 1) * 4, m = side.position.length / 3; for (const q of [s, s + 1, s + 2, s + 3]) { side.position.push(...side.position.slice(q * 3, q * 3 + 3)); side.normal.push(0.9, 0.4, 0); side.uv.push(q > s + 1 ? wide : 0, q % 2); } side.index.push(m, m + 3, m + 1, m, m + 2, m + 3); }
   const shape = (o) => { const made = new THREE.BufferGeometry(); for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) made.setAttribute(name, new THREE.Float32BufferAttribute(o[name], size)); made.setIndex(o.index); return made; };
   room.add(new THREE.Mesh(shape({ position, normal, uv, index }), wool), new THREE.Mesh(shape(side), own.laneCord));
   for (let k = 1; k < n; k += 1) {
