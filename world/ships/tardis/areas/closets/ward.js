@@ -684,12 +684,13 @@ function outlines() {
 }
 
 const LAST = FORMS.length - 1;                      // the brass post
-const VIAL_VERTEX = `attribute vec4 aKind; attribute vec4 aSize; attribute vec4 aDye; attribute vec4 aGlass; attribute vec4 aMark; attribute vec4 aCell; attribute vec4 aTop;
+const VIAL_VERTEX = `attribute vec4 aKind; attribute vec4 aSize; attribute vec4 aDye; attribute vec4 aGlass; attribute vec4 aMark; attribute vec4 aCell; attribute vec4 aTop; attribute vec4 aHull;
 uniform mat4 toRoom;
 flat varying vec4 vKind; flat varying vec4 vSize; flat varying vec4 vDye; flat varying vec4 vGlass; flat varying vec4 vMark; flat varying vec4 vCell; flat varying vec4 vTop;
-flat varying vec4 vFoot; flat varying vec4 vEye; flat varying vec3 vX; flat varying vec3 vY;
+flat varying vec4 vFoot; flat varying vec4 vEye; flat varying vec3 vX; flat varying vec3 vY; flat varying vec4 vHull;
 varying vec3 vAt;
 void main() {
+  vHull = aHull;
   vKind = aKind; vSize = aSize; vDye = aDye; vGlass = aGlass; vMark = aMark; vCell = aCell; vTop = aTop;
   mat4 m = toRoom * modelMatrix * instanceMatrix;
   float wide = length(m[0].xyz);
@@ -713,7 +714,7 @@ uniform float time;
 uniform vec4 formA[${FORMS.length}];
 uniform vec4 formB[${FORMS.length}];
 flat varying vec4 vKind; flat varying vec4 vSize; flat varying vec4 vDye; flat varying vec4 vGlass; flat varying vec4 vMark; flat varying vec4 vCell; flat varying vec4 vTop;
-flat varying vec4 vFoot; flat varying vec4 vEye; flat varying vec3 vX; flat varying vec3 vY;
+flat varying vec4 vFoot; flat varying vec4 vEye; flat varying vec3 vX; flat varying vec3 vY; flat varying vec4 vHull;
 varying vec3 vAt;
 ${SHELF}
 float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -721,6 +722,13 @@ float n3(vec3 x) {
   vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
     mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+vec3 h33(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(vec3(p.x * p.y, p.y * p.z, p.z * p.x) * (p.x + p.y + p.z) * vec3(1.0, 1.37, 1.71)); }
+vec3 n33(vec3 x) {                                  // three of them at once
+  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h33(i), h33(i + vec3(1, 0, 0)), f.x), mix(h33(i + vec3(0, 1, 0)), h33(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(h33(i + vec3(0, 0, 1)), h33(i + vec3(1, 0, 1)), f.x), mix(h33(i + vec3(0, 1, 1)), h33(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 
 ///// The room as the glass sees it
@@ -793,7 +801,7 @@ vec4 A;                                             // wall, foot, square, mouth
 vec4 B;                                             // ribs, their depth, twist, widest
 float stopper;
 bool rail;
-vec2 page(float k, float r, float y) { return texture(forms, vec3((clamp(r / ${f3(REACH)}, 0.0, 1.0) * ${f3(SIDE - 1)} + 0.5) / ${f3(SIDE)}, (clamp((y - ${f3(UNDER)}) / ${f3(OVER - UNDER)}, 0.0, 1.0) * ${f3(RISE - 1)} + 0.5) / ${f3(RISE)}, k)).rg; }
+vec2 page(float k, float r, float y) { return textureLod(forms, vec3((clamp(r / ${f3(REACH)}, 0.0, 1.0) * ${f3(SIDE - 1)} + 0.5) / ${f3(SIDE)}, (clamp((y - ${f3(UNDER)}) / ${f3(OVER - UNDER)}, 0.0, 1.0) * ${f3(RISE - 1)} + 0.5) / ${f3(RISE)}, k), 0.0).rg; }
 float plainly(vec3 p) {
   float r = length(p.xz);
   if (A.z > 0.5 && p.y < 0.78) r = mix(pow(pow(abs(p.x), 7.0) + pow(abs(p.z), 7.0), 1.0 / 7.0), r, smoothstep(0.64, 0.76, p.y));
@@ -830,6 +838,14 @@ float capAt(vec3 p) {
 vec3 slope(vec3 p, int what) {
   float e = rail ? 0.0008 : 0.0075;
   vec3 n = vec3(0.0);
+  if (!rail && what != 1 && A.z < 0.5 && (what == 2 || (B.x < 0.5 && (stopper >= 0.0 || form == ${LAST})))) {
+    // Turned on a wheel: its slope is that of its outline.
+    float r = length(p.xz);
+    vec2 a = page(vKind.x, abs(r + e), p.y), b = page(vKind.x, abs(r - 0.5 * e), p.y + 0.866 * e), c = page(vKind.x, abs(r - 0.5 * e), p.y - 0.866 * e);
+    vec3 g = what == 0 ? vec3(a.r, b.r, c.r) : vec3(a.g, b.g, c.g);
+    vec2 s = vec2(g.x - 0.5 * (g.y + g.z), 0.866 * (g.y - g.z));
+    return normalize(vec3(p.xz / max(r, 1e-4) * s.x, s.y).xzy + vec3(1e-6));
+  }
   for (int i = 0; i < 4; i++) {
     vec3 w = i == 0 ? vec3(1, -1, -1) : i == 1 ? vec3(-1, -1, 1) : i == 2 ? vec3(-1, 1, -1) : vec3(1, 1, 1);
     vec3 q = p + w * e;
@@ -856,6 +872,15 @@ vec3 alive(vec3 dye, vec3 at, float facing) {
   return body;
 }
 
+// Where a ray is within a drum of radius R from y0 to y1: in at x, out at y, and out before in if it never is.
+vec2 drum(vec3 o, vec3 d, float R, float y0, float y1) {
+  float a = dot(d.xz, d.xz) + 1e-8, b = dot(o.xz, d.xz), h = b * b - a * (dot(o.xz, o.xz) - R * R);
+  if (h < 0.0) return vec2(1e4, -1e4);
+  h = sqrt(h);
+  vec2 k = (vec2(y0, y1) - o.y) / (abs(d.y) < 1e-5 ? 1e-5 : d.y);
+  return vec2(max((-b - h) / a, min(k.x, k.y)), min((h - b) / a, max(k.x, k.y)));
+}
+
 void main() {
   form = int(vKind.x + 0.5);
   rail = vKind.x > 98.0;
@@ -870,15 +895,29 @@ void main() {
   vec3 o = ((vAt - vFoot.xyz) * M) / H;
   float away = length(vAt - vEye.xyz) / H;
   float slack = B.x > 0.5 || A.z > 0.5 || stopper > 3.5 ? 0.78 : 0.97;
-  float t = 0.0, least = 1e4, best = 0.0;
+  float t = 0.0, least = 1e4, best = 0.0, was = 0.0, gap = 0.0;
+  // From where it comes within the round of its body or of its neck, to where it leaves them.
+  float room0 = fine * away * 1.5;
+  vec2 low = drum(o, d, vHull.x + room0, -room0, vHull.y + room0);
+  vec2 high = drum(o, d, vHull.z + room0, vHull.y, vFoot.w + room0);
+  if (low.x > low.y) low = high;
+  if (high.x > high.y) high = low;
+  float leave = max(low.y, high.y);
+  t = max(min(low.x, high.x), 0.0);
+  if (low.x > low.y || leave < 0.0) discard;
   bool cap = false, hit = false;
-  for (int i = 0; i < ${LOW ? 18 : 30}; i++) {
+  for (int i = 0; i < ${LOW ? 10 : 11}; i++) {
     vec3 p = o + d * t;
-    if (i > 0 && (abs(p.x) > vEye.w + 0.01 || abs(p.z) > vEye.w + 0.01 || p.y > vFoot.w + 0.01 || p.y < -0.01)) break;
+    if (t > leave) break;
     float b = bodyAt(p), c = capAt(p), s = min(b, c), one = fine * (away + t);
-    if (s < least * one) { least = s / one; best = t; cap = c < b; }
-    if (s < one * 0.25) { hit = true; break; }
-    t += max(s, one * 0.25) * slack;
+    if (s >= 0.0 && s < least * one) { least = s / one; best = t; cap = c < b; }
+    if (s < one * 0.25 && (s > -one || was <= s)) { hit = true; best = t; cap = c < b; break; }
+    // As far as the last two distances say it is, which past anything round is never too far.
+    float go = max(s, one * 0.25) * slack;
+    if (s < 0.0) go = max(s * gap / (was - s), -0.9 * gap);      // too far after all: back to where it went in
+    else if (i > 0 && was > s) go = clamp(0.98 * s * gap / (was - s), go, go * (slack > 0.9 ? 3.0 : 2.0));
+    was = s; gap = go;
+    t += go;
   }
   if (!hit && least > 1.0) discard;
   float cover = hit ? 1.0 : clamp(1.0 - least, 0.0, 1.0);
@@ -979,7 +1018,7 @@ void main() {
     vec3 tint = cap ? mix(vGlass.rgb, vec3(0.86, 0.95, 0.92), 0.5) : vGlass.rgb;
     #ifdef FULL
     // Old glass is never flat: its face wanders, and seeds of air hang in it.
-    vec3 wave = vec3(n3(p * 11.0 + seed * 30.0), n3(p * 11.0 + seed * 30.0 + 7.0), n3(p * 11.0 + seed * 30.0 + 13.0)) - 0.5;
+    vec3 wave = n33(p * 11.0 + seed * 30.0) - 0.5;
     n = normalize(n + wave * 0.07);
     #endif
     vec3 back = look(S, N * reflect(d, n), 2.0);
@@ -987,7 +1026,7 @@ void main() {
     vec3 q = p;
     float t1 = 0.0;
     bool inside = false;
-    if (!cap) for (int i = 0; i < ${LOW ? 5 : 9}; i++) {
+    if (!cap) for (int i = 0; i < ${LOW ? 5 : 6}; i++) {
       q = p + g * t1;
       float s = hollow(q);
       if (s < 0.0015) { inside = true; break; }
@@ -1034,7 +1073,11 @@ void main() {
       } else {
         // On through what it holds, or the air over it, to the far side.
         float t2 = 0.01;
-        for (int i = 0; i < ${LOW ? 9 : 14}; i++) { float s = -hollow(q + way * t2); if (s < 0.0015) { t2 += min(s, 0.0) * 1.2; break; } t2 += max(s * 1.3, 0.005); }
+        // Straight across, if its wall there is as far from the axis as here; else step by step.
+        float t0 = -2.0 * dot(q.xz, way.xz) / (dot(way.xz, way.xz) + 1e-6);
+        float s0 = A.z > 0.5 ? 1.0 : -hollow(q + way * t0);
+        if (t0 > 0.02 && abs(s0) < 0.0025) t2 = t0 + s0;
+        else for (int i = 0; i < ${LOW ? 7 : 11}; i++) { float s = -hollow(q + way * t2); if (s < 0.0015) { t2 += min(s, 0.0) * 1.2; break; } t2 += max(s * 1.3, 0.005); }
         float rise = dot(way, up);
         float tp = rise == 0.0 ? 9.0 : (level - h) / rise;
         if (wet) {
@@ -1112,7 +1155,7 @@ void main() {
       lamp += 0.4 * smoothstep(0.06, 0.02, abs(to - 0.7)) * smoothstep(-0.7, -0.1, lift) * smoothstep(0.9, 0.5, lift);
       lamp += 0.22 * smoothstep(0.55, 0.9, lift) * smoothstep(0.2, 0.7, seen);
       if (A.z > 0.5 && !cap) lamp *= 0.45;
-      lamp *= 0.75 + 0.5 * n3(p * vec3(9.0, 3.0, 9.0) + seed * 7.0);
+      if (lamp > 0.0) lamp *= 0.75 + 0.5 * n3(p * vec3(9.0, 3.0, 9.0) + seed * 7.0);
       float brim = pow(1.0 - seen, 2.6);
       vec3 shone = vec3(1.0, 0.88, 0.68) * lamp * 0.8 + mix(dye * power * 1.4, vec3(1.0, 0.9, 0.74) * mix(vec3(1.0), tint, 0.6), 0.45) * brim * 0.6;
       float over = clamp(0.04 + brim * 0.4 + lamp * 0.35, 0.0, 0.9);
@@ -1121,7 +1164,8 @@ void main() {
       a = whole;
     }
     // Dust on its shoulders, a film with thumbs in it.
-    float lies = smoothstep(0.35, 0.95, dot(n, up)) * (0.16 + 0.3 * n3(p * 16.0 + seed * 3.0) + 0.4 * n3(p * 70.0));
+    float lies = smoothstep(0.35, 0.95, dot(n, up));
+    if (lies > 0.0) lies *= 0.16 + 0.3 * n3(p * 16.0 + seed * 3.0) + 0.4 * n3(p * 70.0);
     float film = 0.022 * smoothstep(0.35, 0.75, n3(p * vec3(7.0, 5.0, 7.0) + seed * 8.0));
     float dust = clamp((lies * 0.3 + film) * vGlass.a * (cap ? 0.2 : 1.0), 0.0, 0.5);
     vec3 grey = vec3(0.44, 0.36, 0.27) * lit(S, ns);
@@ -1149,6 +1193,28 @@ export function cellar(room, { toRoom, words, crowd, halo, pane }) {
     formA: { value: FORMS.map(({ wall, base, square = 0 }, k) => new THREE.Vector4(wall, base, square, MOUTHS[k])) },
     formB: { value: FORMS.map(({ ribs = [0, 0, 0], p }) => new THREE.Vector4(...ribs, Math.max(...p.map(([r]) => r)))) },
   };
+  // The rounds a bottle stands in: how far out its body comes, up to where its neck begins, and how far that.
+  const hulls = new Map();
+  const hull = (form, stop) => {
+    const key = form * 100 + stop;
+    if (hulls.has(key)) return hulls.get(key);
+    const { p, square = 0 } = FORMS[form];
+    const m = MOUTHS[form];
+    const points = [];
+    p.forEach(([r, y], i) => { const [r0, y0] = p[Math.max(0, i - 1)]; for (let q = 0; q <= 8; q += 1) points.push([mix(r0, r, q / 8) * (square && y0 < 0.76 ? 1.29 : 1), mix(y0, y, q / 8)]); });
+    if (stop >= 0) for (const [r, y] of STOPS[stop]) points.push([r * m * (stop === 5 ? 1.1 : 1.04), 1 + y * m]);
+    if (stop === 4) points.push([m * 1.12, 1 - m * 2]);
+    const high = Math.max(...points.map(([, y]) => y));
+    let best = [9, Math.max(...points.map(([r]) => r)), high, 0.001];
+    for (let y = 0.1; y < 1; y += 0.02) {
+      const [a, b] = [Math.max(...points.filter((q) => q[1] <= y + 0.02).map(([r]) => r)), Math.max(...points.filter((q) => q[1] >= y - 0.02).map(([r]) => r))];
+      const all0 = a * y + b * (high - y);
+      if (all0 < best[0]) best = [all0, a, y, b];
+    }
+    const got = [best[1] + 0.003, best[2], best[3] + 0.003, 0];
+    hulls.set(key, got);
+    return got;
+  };
   const reach = (form, stop) => { const top = stop < 0 ? [0, 0] : [Math.max(...STOPS[stop].map(([r]) => r)), STOPS[stop].at(-1)[1]]; return [Math.max(...FORMS[form].p.map(([r]) => r), top[0] * MOUTHS[form] * 1.05) + 0.004, 1 + top[1] * MOUTHS[form] + 0.004]; };
   return {
     uniforms,
@@ -1157,7 +1223,7 @@ export function cellar(room, { toRoom, words, crowd, halo, pane }) {
       pages ??= outlines();
       uniforms.forms.value = pages;
       const n = all.length;
-      const names = ['aKind', 'aSize', 'aDye', 'aGlass', 'aMark', 'aCell', 'aTop'];
+      const names = ['aKind', 'aSize', 'aDye', 'aGlass', 'aMark', 'aCell', 'aTop', 'aHull'];
       const STRIDE = names.length * 4;
       const rows = new Float32Array(n * STRIDE);
       const mats = new Float32Array(n * 16);
@@ -1174,7 +1240,7 @@ export function cellar(room, { toRoom, words, crowd, halo, pane }) {
         spin.scale.set(2 * w * high, h * high, 2 * w * high);
         spin.updateMatrix();
         mats.set(spin.matrix.elements, k * 16);
-        rows.set([form, stop, stuff, seed, high, bar ? thick / high : level, label, side, ...rgb(dye), cracked + light * 0.9, ...rgb(glass), dust, ...(f ? f.at : [0, 0, 0]), style, ...cell, ...rgb(top), finish], k * STRIDE);
+        rows.set([form, stop, stuff, seed, high, bar ? thick / high : level, label, side, ...rgb(dye), cracked + light * 0.9, ...rgb(glass), dust, ...(f ? f.at : [0, 0, 0]), style, ...cell, ...rgb(top), finish, ...(bar ? [thick / high + 0.0004, 1, 0.0001, 0] : hull(form, stop))], k * STRIDE);
         const foot = new THREE.Vector3(...at);
         return [foot, foot.clone().add(new THREE.Vector3(0, high, 0).applyEuler(spin.rotation)), bar];
       });
@@ -1205,6 +1271,37 @@ export function cellar(room, { toRoom, words, crowd, halo, pane }) {
         was.copy(eye);
       };
       sort();
+      // Nothing shows through a full bottle: a card stands in the middle of each, turned to the eye and drawn
+      // in depth alone, so that whatever is behind it is never worked out.
+      const full = all.filter((b) => b.form !== 99 && b.form < FORMS.length - 1 && !(b.turn?.[0] || b.turn?.[2]) && !b.cracked && (b.form === 16 || ((b.level ?? 0.5) > FORMS[b.form].base * 2.5 && b.stuff !== 5 && b.stuff !== 7)));
+      const card = new THREE.BufferGeometry();
+      card.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2].flatMap((j) => [-1, j, 0, 1, j, 0]), 3));
+      card.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5]);
+      const heights = new THREE.InstancedBufferAttribute(new Float32Array(full.length * 3), 3);
+      const widths = new THREE.InstancedBufferAttribute(new Float32Array(full.length * 3), 3);
+      card.setAttribute('aRise', heights);
+      card.setAttribute('aWide', widths);
+      const blind = new THREE.InstancedMesh(card, new THREE.ShaderMaterial({
+        vertexShader: 'attribute vec3 aRise; attribute vec3 aWide; void main() { mat4 m = modelMatrix * instanceMatrix; vec3 foot = m[3].xyz; float high = length(m[1].xyz); int j = int(position.y + 0.5); vec3 way = cameraPosition - foot; vec3 across = normalize(vec3(way.z, 0.0, -way.x)); gl_Position = projectionMatrix * viewMatrix * vec4(foot + high * (vec3(0.0, aRise[j], 0.0) + across * position.x * aWide[j]), 1.0); }',
+        fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }', colorWrite: false, side: THREE.DoubleSide,
+      }), full.length);
+      full.forEach((b, k) => {
+        const f = FORMS[b.form];
+        const wide = (y) => { let i = 1; while (i < f.p.length - 1 && f.p[i][1] < y) i += 1; const [[r0, y0], [r1, y1]] = [f.p[i - 1], f.p[i]]; return Math.max(0, mix(r0, r1, clamp((y - y0) / Math.max(1e-5, y1 - y0))) - f.wall * 0.5); };
+        const [y0, y1] = [f.base * 1.6 + 0.02, b.form === 16 ? 0.84 : (b.level ?? 0.5) - (b.stuff === 4 || b.stuff === 6 ? 0.06 : 0.02)];
+        const ys = [y0, (y0 + y1) / 2, y1];
+        const rs = ys.map(wide);
+        // As wide as the bottle lets it be at every height.
+        let fits = 0.94;
+        for (let q = 0; q <= 24; q += 1) { const y = mix(y0, y1, q / 24); const j = q <= 12 ? 0 : 1; const r = mix(rs[j], rs[j + 1], (q / 24 - j / 2) * 2); if (r > 1e-5) fits = Math.min(fits, (0.94 * wide(y)) / r); }
+        heights.setXYZ(k, ...ys);
+        widths.setXYZ(k, ...rs.map((r) => (y1 > y0 ? r * fits : 0)));
+        spin.position.set(...b.at); spin.rotation.set(0, 0, 0); spin.scale.setScalar(b.high); spin.updateMatrix();
+        blind.setMatrixAt(k, spin.matrix);
+      });
+      blind.frustumCulled = false;
+      blind.renderOrder = 1;                          // after all that is solid, before all that is clear
+      room.add(blind);
       mesh.onBeforeRender = (renderer, scene, camera) => { eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(uniforms.toRoom.value); if (eye.distanceToSquared(was) > 0.012) sort(); };
       room.add(mesh);
       return mesh;
