@@ -1105,7 +1105,7 @@ test('the corridors keep to their triangles wherever one stands in them', async 
     return sum;
   };
   const halls = ['hall', 'west', 'east', 'loopWest', 'loopEast', 'south'];
-  const share = Object.fromEntries(halls.map((id) => [id, PLAN.areas.find((area) => area.id === id).budget - 60000 * Object.values(CLOSETS).filter((c) => c.hall === id).length]));
+  const share = Object.fromEntries(halls.map((id) => [id, PLAN.areas.find((area) => area.id === id).budget - 130000 * Object.values(CLOSETS).filter((c) => c.hall === id).length]));
   const over = [];
   for (const points of Object.values(HALLS)) for (let i = 0; i < points.length - 1; i += 1) for (let u = 0; u < 1; u += 0.1) {
     const [x, z] = [0, 1].map((k) => points[i][k] + (points[i + 1][k] - points[i][k]) * u);
@@ -1116,7 +1116,7 @@ test('the corridors keep to their triangles wherever one stands in them', async 
       all += n;
       if (n > share[id]) over.push(`${id} from (${x.toFixed(1)}, ${z.toFixed(1)}): ${n}`);
     }
-    if (all > PLAN.budget.corridors - 60000 * 11) over.push(`all from (${x.toFixed(1)}, ${z.toFixed(1)}): ${all}`);
+    if (all > PLAN.budget.corridors - 130000 * 11) over.push(`all from (${x.toFixed(1)}, ${z.toFixed(1)}): ${all}`);
   }
   for (const lay of inner.corridors.lays) lay.near(null);
   assert.deepEqual(over, []);

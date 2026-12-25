@@ -1575,7 +1575,8 @@ function settle(parts, zone) {
   if (parts.shaft) parts.shaft.visible = !gives;
 }
 
-export const controls = SHUT.map(([id, label]) => ({
+// The doors, then what the rooms behind them have to touch, each moved with what its room's build() gave.
+export const controls = [...SHUT.map(([id, label]) => ({
   id: `door-${id}`,
   part: `tardis-door-${id}`,
   kind: 'door',
@@ -1623,7 +1624,10 @@ export const controls = SHUT.map(([id, label]) => ({
     settle(parts, parts.zone);
     LATCH[id] = holder.open;
   },
-}));
+})), ...Object.entries(CLOSET).flatMap(([id, room]) => (room.controls ?? []).map((control) => ({
+  ...control,
+  move: (p, parts, state) => control.move?.(p, parts?.rooms?.[`tardis-door-${id}`]?.room, state, parts),
+})))];
 
 // The swell along the walls, harder in flight. While a session waits on the owner the cloister
 // bell tolls: red out along every wall from the console, every lamp with it, and the cloister
@@ -1664,6 +1668,6 @@ export function idle(t, parts, drive = {}, inner) {
   }
   for (const id of Object.keys(CLOSET)) {
     const room = parts.rooms[`tardis-door-${id}`]?.room;
-    if (room?.group.visible) room.idle?.(t, drive);
+    if (room?.group.visible) room.idle?.(t, { ...drive, tool: parts.tool });   // and whether a sonic is in the hand
   }
 }
