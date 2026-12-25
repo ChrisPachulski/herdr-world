@@ -876,7 +876,7 @@ export const AREAS = [
     name: 'Console room',
     zone: 'console',
     origin: [0, 0, 0],
-    budget: 132000,                                 // 120,000 before the room grew 1.24 times wider (owner, 2026-11-30); 126,000 until the check counted every instanced copy, some 5,600 triangles the room always drew
+    budget: 292000,                                 // (132,000 before its floors, rails, stair and what lies under its gratings were cast in the round, deck.js, and its doors' inner side and coat stand) 120,000 before the room grew 1.24 times wider (owner, 2026-11-30); 126,000 until the check counted every instanced copy, some 5,600 triangles the room always drew
     lights: 9,
     spawn: { at: [0, 0, SEAT.eye[2]], facing: 0 },
     shapes: [
@@ -1379,11 +1379,11 @@ export const DOORWAYS = [
 export const BUDGET = {
   room: 43000,                                      // (36,000 before the wall went out to 7.7 m) the shell: wall, finned roundels, the bay over the stair, dome, canopy, lamp band, cables, the mouth
   coral: 14000,                                     // the six coral struts and their limbs, crossing into the X and diamonds
-  deck: 20000,                                      // the floors: platform, pit, walkway, stairs, gallery, rails, ladder, seat
-  doors: 3000,
-  sills: 200,
+  deck: 165000,                                     // (20,000 before they were cast as the corridors are, with pipes, looms and lamps under every grating) the floors: platform, pit, walkway, stairs, gallery, rails, ladder, seat
+  doors: 11000,                                     // (3,000 before their locks, hinges, telephone case and surround were cast)
+  sills: 400,
   entry: 2000,
-  coatstand: 2000,
+  coatstand: 9500,                                  // (2,000 before the coat was hung on it)
   console: 42000,
   eggs: 64000,                                      // (62,000 before the ninth sonic, its pocket and the fez, on its block and in the mirror; 8,000 before) the nine Doctors' sonic screwdrivers at up to 3,500 each, and the pocket each stands in, cut from the cloth of its own outfit once that is read (sonics.js)
   corridors: 200000 + 11 * 130000 + 20000, // (78,500 before their walls, deck and coral were cast in the round) each piece's shape counted once however many copies stand of it; with the copies no more than 300,000 of it is drawn from any one spot, what is round a corner being left out; each room behind a sonic door up to 130,000, the greenhouse 150,000 (tardis.test.mjs; 60,000 before its showcases, scrolls, bottles, rock and fountain were built), drawn only while its door stands open
