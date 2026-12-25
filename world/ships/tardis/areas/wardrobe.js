@@ -4,7 +4,8 @@
 // which is walked; the two over it are seen. Clothes of every era hang on every wall, rail over rail,
 // hats on the shelves above them and shoes on the racks beneath, between bronze pilasters that carry
 // a lantern at every storey. A cheval mirror stands by the dress form, and it is a real mirror: the
-// owner is in it, in whatever they have tried on from the rail of five outfits beside it. Across the
+// owner is in it, in whatever they have tried on from the rail of five outfits beside it, or from the
+// stand before the column, where the eleventh Doctor's has a place of its own with his fez. Across the
 // room a chaise, trunks, two dressed mannequins and a hat stand stand on a round Persian carpet.
 // Double doors open on their own as the owner comes to them.
 // Its surfaces are worn and shaded with the ship kit's wear (storyboard/shipkit.js).
@@ -12,7 +13,8 @@ import { THREE, std, basic, canvasTex, glow } from '../../../../storyboard/rig.j
 import { wear, relief, cheaperLamps, occlude, palette } from '../../../../storyboard/shipkit.js';
 import { pools, LOW } from './glowing.js';
 import { TAU, heap, tube as bend } from '../kit.js';
-import { LEVEL, WARDROBE, VALET, DRESSING, SCARF_STAND, PARLOUR, PLAN, ARCH, tollAt } from '../plan.js';
+import { stand } from '../eleventh.js';
+import { LEVEL, WARDROBE, VALET, SHOWPIECE, DRESSING, SCARF_STAND, PARLOUR, PLAN, ARCH, tollAt } from '../plan.js';
 import { outline, standing } from './corridors.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
 
@@ -103,7 +105,7 @@ const coatR = (y) => {
   return r0 + ((r1 - r0) * (y - h0)) / (h1 - h0);
 };
 // The pocket on each Doctor's outfit on the ground floor that his sonic screwdriver stands in
-// (sonics.js): on an outfit of the rail, on the dress form's coat or on one of the two mannequins, the
+// (sonics.js): on an outfit of the rail or on the stand by the column, on the dress form's coat or on one of the two mannequins, the
 // middle of its mouth across and up from the wearer's own origin as one faces them (the rail's bar,
 // the floor), how far what is in it leans, its thread, and how much of
 // the small lamp's light its cloth takes.
@@ -115,6 +117,7 @@ export const POCKETS = [
   { sonic: 'fourth', outfit: 'scarf', at: [0.19, -0.52], lean: 0.1, thread: '#8A5A3A', lit: 1.2 },
   { sonic: 'burnt', form: true, at: [0.13, 1.2], lean: 0.1, thread: '#C8A070', lit: 0.6 },
   { sonic: 'eighth', stand: 0, at: [0.062, 1.62], lean: 0.08, thread: '#A88A5A', lit: 0.6 },
+  { sonic: 'eleventh', outfit: 'eleventh', at: [0.147, -0.5], lean: 0.1, thread: '#D2B48A', lit: 1.5 },
   { sonic: 'third', stand: 1, at: [0.17, 1.62], lean: 0.08, thread: '#7A3A40', lit: 2.4 },
 ];
 // Whoever wears a pocket: their frame in the world (x across as one faces them, y up, z out of their
@@ -1116,15 +1119,17 @@ function dressing(room, mats) {
 // Trying things on
 ///////////////
 
-// The five outfits: what each is called, and what the figure in the mirror wears in it: jacket,
+// The six outfits: what each is called, and what the figure in the mirror wears in it: jacket,
 // sleeves, trousers, shoes, what shows at the neck, a tie, and a long coat over it all (how far down
-// it reaches), a scarf, a hat, a stick of celery. `own` is what the owner came in.
+// it reaches), a scarf, a hat, a stick of celery, a bow tie and braces. `apart` is the one that hangs on a
+// stand of its own (showpiece) and not on the rail. `own` is what the owner came in.
 const OUTFITS = [
   { id: 'pinstripe', name: 'Brown pinstripe and long coat', jacket: '#4A3424', sleeves: '#8E6E46', legs: '#4A3424', shoes: '#ECE4D0', neck: '#A8BCD0', tie: '#6A1E22', coat: ['#8E6E46', 1] },
   { id: 'blue', name: 'Blue suit', jacket: '#1C2A5A', sleeves: '#1C2A5A', legs: '#1C2A5A', shoes: '#B0302A', neck: '#E8E4DC', tie: '#8A2A30' },
   { id: 'leather', name: 'Leather jacket', jacket: '#141210', sleeves: '#141210', legs: '#26262C', shoes: '#141210', neck: '#4A2028' },
   { id: 'cricket', name: 'Cricket whites and a stick of celery', jacket: '#EEE6D2', sleeves: '#EEE6D2', legs: '#DCD4C0', shoes: '#F0EAE0', neck: '#E8E0CC', coat: ['#EEE6D2', 0.55], celery: true },
   { id: 'scarf', name: 'Long scarf and hat', jacket: '#6A3A2A', sleeves: '#6A3A2A', legs: '#5A4A36', shoes: '#3A2414', neck: '#D8CCB0', coat: ['#6A3A2A', 0.9], scarf: true, hat: true },
+  { id: 'eleventh', name: 'Tweed jacket, braces and bow tie', jacket: '#76604A', sleeves: '#76604A', legs: '#2C2826', shoes: '#141110', neck: '#E4DAD0', bow: '#6E1220', apart: true },
 ];
 const OWN = { jacket: '#2A3440', sleeves: '#2A3440', legs: '#2A2E3A', shoes: '#1A1410', neck: '#2A3440' };
 const SCARF = ['#A04A2A', '#C8A040', '#6A7A3A', '#8A5A7A', '#D8C8A0', '#3A5A7A', '#B07A3A'];
@@ -1186,10 +1191,18 @@ function figure(room) {
     stick.rotation.z = k * 0.15;
     celery.add(stick);
   }
+  const bow = new THREE.Group();
+  bow.position.set(0, eye - 0.215, -0.11);
+  body.add(bow);
+  for (const s of [-1, 1]) {
+    const half = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.055, 4).rotateZ((s * Math.PI) / 2), m.tie);
+    half.position.x = s * 0.027;
+    bow.add(half);
+  }
   body.traverse((part) => part.layers.set(SEEN));
   // What the modelled outfits stand in for once they are read (clothe): all but the head and hands.
   const plain = body.children.filter((part) => part.isMesh && [m.jacket, m.sleeves, m.legs, m.shoes, m.neck].includes(part.material));
-  return { body, m, tie, coat, wrap, hat, celery, plain, fits: {}, outfit: null };
+  return { body, m, tie, coat, wrap, hat, celery, bow, plain, fits: {}, outfit: null };
 }
 
 // Dress the figure in an outfit, or in the owner's own clothes.
@@ -1197,21 +1210,22 @@ function dress(fig, outfit) {
   const look = outfit ?? OWN;
   for (const slot of ['jacket', 'sleeves', 'legs', 'shoes', 'neck']) fig.m[slot].color.set(look[slot]);
   fig.tie.visible = Boolean(look.tie);
-  if (look.tie) fig.m.tie.color.set(look.tie);
+  fig.bow.visible = Boolean(look.bow);
+  if (look.tie ?? look.bow) fig.m.tie.color.set(look.tie ?? look.bow);
   fig.coat.visible = Boolean(look.coat);
   if (look.coat) {
     fig.m.coat.color.set(look.coat[0]);
     fig.coat.scale.y = look.coat[1];
   }
   fig.wrap.visible = Boolean(look.scarf);
-  fig.hat.visible = Boolean(look.hat);
+  fig.hat.visible = Boolean(look.hat) && !fig.fez?.visible;        // the fez goes over all
   fig.celery.visible = Boolean(look.celery);
   // The modelled outfit in place of all of it, where it has been read; the hat is kept.
   fig.outfit = outfit;
   const worn = fig.fits[outfit?.id ?? 'own'];
   for (const [id, fit] of Object.entries(fig.fits)) fit.visible = fit === worn && Boolean(id);
   for (const part of fig.plain) part.visible = !worn;
-  if (worn) for (const part of [fig.tie, fig.coat, fig.wrap, fig.celery]) part.visible = false;
+  if (worn) for (const part of [fig.tie, fig.coat, fig.wrap, fig.celery, fig.bow]) part.visible = false;
 }
 
 // One outfit on its hanger, front to +z, hanging from the rail at y = 0.
@@ -1225,6 +1239,14 @@ function hung(cloth, outfit) {
   cloth.add(garment(0.46, 0.17, 0.74, 1.0), at(0, 0, 0.005), outfit.jacket);
   cloth.add(new THREE.CircleGeometry(0.075, 3).rotateZ(-Math.PI / 2).scale(0.9, 1.7, 1), at(0, -0.17, 0.1), outfit.neck);
   if (outfit.tie) cloth.add(new THREE.BoxGeometry(0.045, 0.3, 0.012), at(0, -0.3, 0.104), outfit.tie);
+  if (outfit.bow) {
+    cloth.add(new THREE.BoxGeometry(0.17, 0.58, 0.006), at(0, -0.4, 0.1), outfit.neck);
+    for (const side of [-1, 1]) cloth.add(new THREE.BoxGeometry(0.13, 0.86, 0.12), at(side * 0.08, -1.25, 0), outfit.legs);
+    for (const side of [-1, 1]) {
+      cloth.add(new THREE.ConeGeometry(0.03, 0.055, 4).rotateZ((side * Math.PI) / 2), at(side * 0.027, -0.13, 0.112), outfit.bow);
+      cloth.add(new THREE.BoxGeometry(0.026, 0.56, 0.008), at(side * 0.05, -0.45, 0.106), outfit.bow);
+    }
+  }
   if (outfit.id === 'cricket') {
     for (const side of [-1, 1]) cloth.add(new THREE.BoxGeometry(0.018, 0.72, 0.008), at(side * 0.08, -0.45, 0.106), '#A02A2A');
     for (const k of [-1, 0, 1]) cloth.add(new THREE.CylinderGeometry(0.008, 0.01, 0.15, 4).rotateZ(k * 0.15 - 0.2), at(0.13 + k * 0.012, -0.22, 0.11), '#8AC050');
@@ -1259,12 +1281,19 @@ function valet(room, mats) {
   }
   pile.done();
   const shown = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
+  // The one that hangs apart, from the crook of its own stand.
+  const own = showpiece(room, mats);
   const groups = OUTFITS.map((outfit, k) => {
     const group = new THREE.Group();
     group.name = `wardrobe-outfit-${outfit.id}`;
-    group.position.set((k - 2) * (VALET.long - 0.3) / 4, high - 0.02, 0);
-    group.rotation.y = -0.5;
-    rail.add(group);
+    if (outfit.apart) {
+      group.position.set(SHOWPIECE.outfit[0], SHOWPIECE.tall + high - 0.02, SHOWPIECE.outfit[1]);
+      own.add(group);
+    } else {
+      group.position.set((k - 2) * (VALET.long - 0.3) / 4, high - 0.02, 0);
+      group.rotation.y = -0.5;
+      rail.add(group);
+    }
     const cloth = bundle();
     hung(cloth, outfit);
     cloth.done(group, shown).name = 'standin';
@@ -1277,6 +1306,16 @@ function valet(room, mats) {
     return group;
   });
   return groups;
+}
+
+// The eleventh Doctor's stand (eleventh.js), set before the column, with the light it throws on the carpet.
+function showpiece(room, mats) {
+  const own = stand(mats);
+  own.position.set(...at(SHOWPIECE.a, SHOWPIECE.r, LEVEL));
+  own.rotation.y = SHOWPIECE.turn;
+  room.add(own);
+  mats.pools.put(at(SHOWPIECE.a, SHOWPIECE.r, LEVEL + 0.014), [0, 1, 0], 2.1, 2.1, 'round', 0.42);
+  return own;
 }
 
 ///////////////
@@ -1799,7 +1838,7 @@ function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, fi
   const fits = [...OUTFITS.map(({ id }) => id), 'own'].map((id, k) => read(id + ' outfit', ['fit-' + id], (prop) => {
     const tall = FIT_TALL / prop.box.getSize(new THREE.Vector3()).y;
     if (outfits[k]) {
-      const mesh = placed(prop, [new THREE.Matrix4().makeScale(tall, tall, tall).setPosition(0, 0.09 - 1.76, 0)]);
+      const mesh = placed(prop, [new THREE.Matrix4().makeScale(tall, tall, tall).setPosition(0, (OUTFITS[k].apart ? 0.002 : 0.09) - 1.76, 0)]);
       mesh.name = 'wardrobe-fit-' + id;
       const was = gone(...outfits[k].children.filter((child) => child.name === 'standin'));
       outfits[k].add(mesh);
