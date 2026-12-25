@@ -3073,7 +3073,10 @@ const SPACE_LIGHT = `
       // And what the lit shelves and floor throw back on the rest of the room.
       sky += spaceSunTint * 0.16 * spaceSun.w * smoothstep( 0.2, 0.8, spaceSun.y ) * smoothstep( ${n2(OPEN)}, ${n2(LONG + 1.5)}, vHall.x ) * body;
     }
-    got += sky * under;
+${LOW ? `    // At this level the lamps are in the materials' own fill, which the open sky has turned down: what they
+    // still give round the room, and more in the dark hours.
+    sky += vec3( 1.0, 0.66, 0.38 ) * ( 0.12 + 0.5 * dark ) * body;
+` : ''}    got += sky * under;
   }
 `;
 const LANTERN_VERTEX = '#include <project_vertex>\nvHall = ( toHall * modelMatrix * vec4( transformed, 1.0 ) ).xyz;';
