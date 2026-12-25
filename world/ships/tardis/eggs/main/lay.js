@@ -45,6 +45,10 @@ function ready(f, own, first) {
   own.group.traverse((child) => {
     if (child.userData.risen || !child.material) return;
     child.userData.risen = true;
+    // What is deaf to pointing (light on the floor, rings, a glow) says nothing of how large the find is, nor does
+    // a shape a metre across that is made small copy by copy.
+    if (first && Object.hasOwn(child, 'raycast')) child.userData.unpointed = true;
+    if (child.isInstancedMesh) { child.geometry.computeBoundingSphere(); if (child.geometry.boundingSphere.radius >= 0.45) child.userData.unpointed = true; }
     const mine = (m) => {
       if (!shared(m)) return m;
       if (!own.copies.has(m)) {
