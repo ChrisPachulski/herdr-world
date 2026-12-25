@@ -120,7 +120,7 @@ export const frontPicture = (wide, high, cracks) => canvasTex(1040, Math.round((
   });
 });
 // A side wall, its far end (the wall it plays to) at the picture's left, or at its right where flipped.
-export const sidePicture = (wide, high, flip, seed, { cracks = [], tally = false } = {}) => canvasTex(1024, Math.round((1024 * high) / wide), (pen, w, h) => {
+export const sidePicture = (wide, high, flip, seed, { cracks = [], tally = false } = {}) => canvasTex(1000, Math.round((1000 * high) / wide), (pen, w, h) => {
   const px = w / wide;
   plaster(pen, w, h, seed, { px, cracks, marks: 1200, ball: (a, b, c, d) => { const u = (a * b) ** 0.8 * 0.97; return [(flip ? 1 - u : u) * wide, 0.15 + 2.1 * c * (0.5 + 0.5 * d)]; } });
   if (!tally) return;
