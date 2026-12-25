@@ -15,6 +15,8 @@ import { house, face, silvered, falling, vapour } from './bathhouse.js';
 import { seas } from './bathhouse-seas.js';
 import { linen } from './bathhouse-linen.js';
 import { stock } from '../../books.js';
+import { soaps, shaving, papers, seaBox, relief, washRail } from './bathhouse-walls.js';
+import { enamel } from './ward-walls.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -245,29 +247,6 @@ function drawMat(pen, w, h) {
   [...'NO RUNNING'].forEach((ch, k) => pen.fillText(ch, w * (0.5 + (k - 4.5) * 0.074), h * 0.905));
 }
 
-// Three plates from an old book of sea things: a nautilus, a fan of weed, a fish that is mostly eye.
-function drawPlates(pen, w, h) {
-  const n = w / 3;
-  for (let k = 0; k < 3; k += 1) {
-    const g = pen.createRadialGradient((k + 0.5) * n, h / 2, 0, (k + 0.5) * n, h / 2, h * 0.62);
-    g.addColorStop(0, '#EFE2C4'); g.addColorStop(1, '#B4925E');
-    pen.fillStyle = g; pen.fillRect(k * n, 0, n, h);
-    pen.strokeStyle = 'rgba(70,40,20,0.6)'; pen.lineWidth = 2; pen.strokeRect(k * n + n * 0.07, n * 0.07, n * 0.86, h - n * 0.14);
-    gallifreyan(pen, (k + 0.5) * n, h * 0.86, h * 0.055, 'rgba(90,40,24,0.85)', k * 3 + 1);
-  }
-  pen.lineCap = 'round';
-  const [cx, cy] = [n * 0.5, h * 0.43];
-  for (let i = 0; i < 90; i += 1) { const a = i * 0.16; const r = 3 * Math.exp(a * 0.215); const b = a + 0.16; const r2 = 3 * Math.exp(b * 0.215); pen.fillStyle = 'hsl(' + (20 + 14 * Math.sin(i * 0.9)) + ',58%,' + (46 + 22 * ((i % 6) / 6)) + '%)'; pen.beginPath(); pen.moveTo(cx + Math.cos(a) * r * 0.36, cy + Math.sin(a) * r * 0.36); pen.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); pen.lineTo(cx + Math.cos(b) * r2, cy + Math.sin(b) * r2); pen.lineTo(cx + Math.cos(b) * r2 * 0.36, cy + Math.sin(b) * r2 * 0.36); pen.fill(); if (i % 6 === 0) { pen.strokeStyle = 'rgba(74,30,14,0.8)'; pen.lineWidth = 1.6; pen.stroke(); } }
-  const weed = (x, y, a, l, d) => { const [p, q] = [x + Math.cos(a) * l, y + Math.sin(a) * l]; pen.strokeStyle = 'hsl(' + (350 + d * 5) + ',56%,' + (30 + d * 4) + '%)'; pen.lineWidth = d * 1.1 + 0.5; pen.beginPath(); pen.moveTo(x, y); pen.lineTo(p, q); pen.stroke(); if (d > 0) { weed(p, q, a - 0.38, l * 0.8, d - 1); weed(p, q, a + 0.34, l * 0.82, d - 1); } };
-  weed(n * 1.5, h * 0.74, -Math.PI / 2, h * 0.13, 6);
-  const [fx, fy] = [n * 2.48, h * 0.44];
-  pen.fillStyle = '#C8762A';
-  pen.beginPath(); pen.moveTo(fx + n * 0.14, fy); pen.lineTo(fx + n * 0.36, fy - h * 0.15); pen.quadraticCurveTo(fx + n * 0.28, fy, fx + n * 0.36, fy + h * 0.15); pen.fill();
-  const belly = pen.createRadialGradient(fx - n * 0.05, fy - h * 0.06, 0, fx, fy, n * 0.27);
-  belly.addColorStop(0, '#F4C870'); belly.addColorStop(1, '#A4481A');
-  pen.fillStyle = belly; pen.beginPath(); pen.ellipse(fx, fy, n * 0.27, h * 0.15, 0, 0, TAU); pen.fill();
-  for (const [r, c] of [[0.1, '#F6ECD0'], [0.068, '#3A7A8A'], [0.034, '#120C08']]) { pen.fillStyle = c; disc(pen, fx - n * 0.1, fy - h * 0.012, n * r); }
-}
 
 // A fern's frond, its leaflets paired along a rib, clear between them.
 function drawFrond(pen, w, h) {
@@ -427,7 +406,7 @@ export function build(ctx) {
     band: light(Object.assign(std('#FFFFFF', { flat: false }), { map: band }), 'mosaic', { ink: '#FFFFFF', ink2: '#2A2018', grain: [0.0135, 1.24, 0.31, 0] }),
     white: stone('#E4E0D8', '#CDC8C0', '#74747A', [1.7, 9, 0.12, 0]),
     green: stone('#0B2A20', '#1A4A38', '#9DB8A4', [2.6, 7, 0.08, 0]),
-    vault: beaten(0.3, [0.062, (Math.PI * VAULT.r) / 8, 10.2 / 9, 1], [0.54, 0, 0]),
+    vault: beaten(0.24, [0.062, (Math.PI * VAULT.r) / 8, 10.2 / 9, 1], [0.665, 0, 0], '#F2A47C'),
     drum: beaten(0.2, [0.04, 0.53, 0.5633, 0.5], [0.74, 0, 0], '#F0A078'),
     copper: beaten(0.2, [0.03, 0, 0, 0.55], [0.86, 0, 0], '#F0A078'),
     coral: light(std('#FFFFFF', { flat: false, emissive: '#2C261E' }), 'coral', { ink: '#EADFC9', ink2: '#B49A74' }),
@@ -511,6 +490,9 @@ export function build(ctx) {
       for (let k = 0; k < kp.count; k += 1) kp.setXYZ(k, kp.getX(k) - s * 0.09 * (kp.getY(k) + 0.2), kp.getY(k), kp.getZ(k) * (1 + 0.8 * kp.getY(k)));
       key.computeVertexNormals();
       pile.put(m.white, key, [x, bayH + 0.13, s * c]);
+      // A gilt rose on its keystone, and beads that follow the arch.
+      pile.put(m.gilt, turned([[0.05, 0], [0.052, 0.006], [0.036, 0.012], [0.032, 0.022], [0.014, 0.03], [0, 0.033]], 18), [x - s * 0.115, bayH + 0.17, s * c], [0, 0, (s * Math.PI) / 2]);
+      if (!LOW) for (let k = 0; k <= 44; k += 1) { const a = (Math.PI * k) / 44, r = bayW / 2 + 0.05; pile.put(m.gilt, new THREE.SphereGeometry(0.0125, 5, 3), [x - s * 0.036, bayH - bayW / 2 + Math.sin(a) * r, s * c + Math.cos(a) * r]); }
     }
     // The skirting, the rail over the band and the cornice, between the arches.
     const rail = (section, y, material) => { const cuts = [u0, ...mids.flatMap((c) => [c - bayW / 2 - 0.125, c + bayW / 2 + 0.125]), u1]; for (let k = 0; k < cuts.length; k += 2) pile.put(material, moulding(section, cuts[k + 1] - cuts[k], 0), [x, y, s * (cuts[k] + cuts[k + 1]) / 2], [0, turn, 0]); };
@@ -579,13 +561,27 @@ export function build(ctx) {
   const fins = light(mats.fins.clone(), 'plain');
   const glows = [2.1, 1.0].map((k) => { const lens = mats.lens.clone(); lens.color.multiplyScalar(k); lens.toneMapped = true; return lens; });
   const oneRound = rosette(0.27, 0.05, 11);
+  const hem = turned([[0.198, 0.004], [0.208, 0.022], [0.232, 0.026], [0.24, 0]], LOW ? 14 : 24).rotateX(Math.PI / 2);
   const facing = new THREE.Matrix4();
+  // Ribs of brass across the vault, sheet to sheet, a turned boss gilded at each crossing, and a bead let in round every sheet.
+  const stud = turned([[0.064, 0], [0.062, 0.012], [0.046, 0.022], [0.048, 0.034], [0.024, 0.05], [0, 0.066]], LOW ? 8 : 12).rotateX(Math.PI / 2);
+  const laidOn = (a, z, out) => { const [x, y] = vaultAt(a, VAULT.r - out); const v = new THREE.Vector3(Math.cos(a), -Math.sin(a), 0), along = new THREE.Vector3(0, 0, 1); return new THREE.Matrix4().makeBasis(along, v.clone().cross(along), v).setPosition(x, y, z); };
+  for (let j = 0; j <= 9; j += 1) {
+    const z = clamp(WALL.back + (j * 10.2) / 9, WALL.back + 0.03, -2.03);
+    pile.put(m.old, bar(Array.from({ length: 33 }, (_, i) => [...vaultAt((Math.PI * i) / 32, VAULT.r - 0.012), z]), 0.03, LOW ? 20 : 40, 7));
+    if (j && j < 9) for (let k = 1; k < 8; k += 1) pile.lay(m.gilt, stud, laidOn((Math.PI * k) / 8, z, 0.03));
+  }
+  if (!LOW) for (let j = 0; j < 9; j += 1) for (let k = 0; k < 8; k += 1) {
+    const [z, a0, wide, high] = [WALL.back + ((j + 0.5) * 10.2) / 9, (Math.PI * (k + 0.5)) / 8, 10.2 / 9 - 0.2, (Math.PI * VAULT.r) / 8 - 0.2];
+    for (const [len, u, v, across] of [[wide, 0, high / 2, 0], [wide, 0, -high / 2, 0], [high, wide / 2, 0, 1], [high, -wide / 2, 0, 1]]) pile.lay(m.old, new THREE.CylinderGeometry(0.011, 0.011, len, 5, 1, true).rotateZ(across ? 0 : Math.PI / 2).translate(u, 0, 0), laidOn(a0 - v / VAULT.r * (v ? 1 : 0), z, 0.016));
+  }
   const sit = (x, y, z, way, kind) => {
     const v = new THREE.Vector3(...way).normalize();
     const side = Math.abs(v.y) > 0.99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0).cross(v).normalize();
     facing.makeBasis(side, v.clone().cross(side), v).setPosition(x, y, z);
     pile.lay(fins, oneRound.frame, facing);
     pile.lay(kind === 2 ? m.old : glows[kind], oneRound.lens, facing);
+    pile.lay(m.gilt, hem, facing);
   };
   for (let i = 1; i < 7; i += 1) for (let j = 0; j < 9; j += 1) {
     const a = (Math.PI * (i + 0.5)) / 8;
@@ -919,7 +915,7 @@ export function build(ctx) {
   // The left aisle
   ///////////////
   const fit = (geometry) => { const uv = geometry.attributes.uv; let [a, b] = [0, 0]; for (let i = 0; i < uv.count; i += 1) { a = Math.max(a, uv.getX(i)); b = Math.max(b, uv.getY(i)); } for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) / a, uv.getY(i) / b); return geometry; };
-  // Towels over hot copper pipes, under three framed plates.
+  // Towels over hot copper pipes, under three boxes from the sea.
   {
     const at = left(BAYS[0]);
     const z = 0.3;
@@ -934,15 +930,7 @@ export function build(ctx) {
     hang(towels[1], 0.925, -0.26, 0.44, 0.3, 0.6, 4);
     hang(towels[2], 0.585, 0.24, 0.42, 0.24, 0.4, 7);
     under.put(-2.2, -BAYS[0], 0.75, 1.7);
-    const plates = light(std('#FFFFFF', { rough: 0.3, flat: false }), 'plain');
-    plates.map = canvasTex(600, 250, drawPlates);
-    [[-0.52, 2.2, 0], [0, 2.42, 1], [0.52, 2.2, 2]].forEach(([x, y, k]) => {
-      const p = new THREE.PlaneGeometry(0.34, 0.43);
-      const uv = p.attributes.uv;
-      for (let i = 0; i < 4; i += 1) uv.setX(i, (uv.getX(i) + k) / 3);
-      at.put(plates, p, [x, y, 0.012], [0, 0, k === 0 ? -0.025 : 0]);
-      at.put(k === 1 ? m.gilt : m.walnut, swept([[-0.17, -0.215], [-0.17, 0.215], [0.17, 0.215], [0.17, -0.215]], [[-0.008, 0.01], [-0.005, 0.026], [0.014, 0.034], [0.028, 0.022], [0.04, 0.03], [0.05, 0]], true), [x, y, 0], [0, 0, k === 0 ? -0.025 : 0]);
-    });
+    [[-0.52, 2.18, -0.025, 0], [0, 2.42, 0, 1], [0.52, 2.18, 0.012, 2]].forEach(([x, y, tilt, kind]) => seaBox(room, at.to([x, y, 0.004]), Math.PI / 2, tilt, kind));
   }
   // Shelves of seas, each in its glass (bathhouse-seas.js), in an arch of walnut.
   {
@@ -969,12 +957,20 @@ export function build(ctx) {
     at.put(straw, sheet(28, 6, (u, v) => { const a = -u * TAU; const r = mix(0.13, 0.18, v ** 0.7) * (1 + 0.03 * Math.sin(a * 14 + 1.57) * (Math.round(v * 6) % 2 ? 1 : -1)); return [Math.cos(a) * r, 0.2 * v, Math.sin(a) * r]; }, (u, v) => [u, v], true), [0.5, 0.486, 0.24]);
     at.put(straw, hoop(0.18, 0.012, 24, 3), [0.5, 0.688, 0.24], [Math.PI / 2, 0, 0]);
     for (let k = 0; k < 4; k += 1) { const a = k * 2.4; const r = k ? 0.09 : 0; at.put(towels[k % 4], turned([[0.042, 0], [0.042, 0.17], [0.034, 0.182], [0.022, 0.174], [0, 0.18]], 10), [0.5 + Math.cos(a) * r, 0.56 + 0.02 * hash(k), 0.24 + Math.sin(a) * r], [0.1 * Math.sin(a), 0, -0.1 * Math.cos(a)]); }
+    soaps(room, [-2.496, 1.28, -BAYS[2]], Math.PI / 2, S.now);
     under.put(-2.25, -BAYS[2], 0.8, 1.9);
   }
 
   ///////////////
   // The right aisle
   ///////////////
+  shaving(room, [7.496, 1.98, -BAYS[0]], -Math.PI / 2, S.now);
+  // A rail of brushes and sponges on the wall by the shower.
+  { const at = set([5.95, 1.98, WALL.back], 0); washRail(at.put, m, 0.98); }
+  // Rounds of glazed clay high over the hooks and between the arches.
+  [[1.98, 0], [2.78, 1], [3.58, 2], [4.38, 3]].forEach(([x, kind]) => { const at = doorSide(x, 2.96); relief(at.put, m, kind); });
+  for (const [k, z] of [5.6, 7.9].entries()) for (const s of [-1, 1]) { const at = set([s < 0 ? WALL.left : WALL.right, 3.42, -z], (-s * Math.PI) / 2); relief(at.put, m, (k * 2 + (s > 0 ? 1 : 0)) % 4, 0.19); }
+  enamel(room, 'bathroom-rules', [5.94, 2.13, -2.004], Math.PI, [0.86, 0.7], ['#EFE8D4', '#0C3A44'], [['BATHERS WILL NOT', 1.1], ['run', 0.8, true], ['dive from the swans', 0.8, true], ['feed the duck', 0.8, true], ['EXTERMINATE', 1.1], ['anybody', 0.8, true]]);
   // Scales to be weighed on, their dial in the ship's own numbers, and a fern on a stand.
   {
     const at = right(BAYS[0]);
@@ -1076,6 +1072,11 @@ export function build(ctx) {
     at.put(m.china, turned([[0.004, 0], [0.018, 0.015], [0.023, 0.05], [0.013, 0.085], [0.016, 0.1], [0, 0.11]], 18), [0.26, 1.23, 0.17]);
     at.put(m.brass, bar([[-0.28, 0.78, 0.0], [-0.28, 0.78, 0.09]], 0.008, 1, 8));
     at.put(m.linen, turned([[0.016, -0.05], [0.055, -0.05], [0.055, 0.05], [0.016, 0.05]], 22), [-0.28, 0.78, 0.09], [0, 0, Math.PI / 2]);
+    // A maker's plate on it, brackets to its pipe, a brass stand of spare rolls, and a rack of things to read.
+    enamel(room, 'bathroom-maker', at.to([0, 2.44, 0.247]), Math.PI, [0.2, 0.062], ['#1E3A6A', '#EFE6CC'], [['THUNDERER', 1.1], ['patent, regretted', 0.8, true]]);
+    at.put(m.brass, turned([[0.07, 0], [0.072, 0.008], [0.02, 0.018], [0.009, 0.03], [0.009, 0.62], [0.02, 0.635], [0, 0.66]], 20), [-0.42, 0, 0.14]);
+    papers(room, [WALL.left + 0.004, 0.84, -2.98], Math.PI / 2);
+    for (let k = 0; k < 4; k += 1) at.put(m.linen, turned([[0.018, 0], [0.055, 0], [0.057, 0.006], [0.057, 0.094], [0.055, 0.1], [0.018, 0.1]], 24), [-0.42 + 0.004 * (k % 2), 0.03 + k * 0.103, 0.14]);
     under.put(-1.97, -2.4, 0.8, 1.0);
   }
   for (const x of [1.62, 5.1]) { const at = doorSide(x); tulipOn(at, 0, 2.28); }
@@ -1108,6 +1109,11 @@ export function build(ctx) {
     st.put(m.walnut, turned([[0, 0.43], [0.17, 0.43], [0.185, 0.44], [0.19, 0.456], [0.18, 0.47], [0, 0.474]], 36), [0, 0, 0.3]);
     st.put(towels[2], sheet(LOW ? 10 : 15, LOW ? 10 : 13, (u, v) => { const [x, z] = [(u - 0.5) * 0.62, (v - 0.5) * 0.44]; const r = Math.hypot(x, z * 1.1); const over0 = Math.max(0, r - 0.17); const y = 0.488 + 0.018 * Math.sin(x * 21 + z * 9) * Math.sin(z * 25 - x * 7) - Math.min(0.4, over0 * 1.9 + over0 * over0 * 3); const k = r > 0.19 ? 0.19 / r + 0.18 * (1 - 0.19 / r) : 1; return [x * k + 0.012 * Math.sin(v * 17) * (over0 > 0 ? 1 : 0), y, 0.3 + z * k + 0.012 * Math.sin(u * 19) * (over0 > 0 ? 1 : 0)]; }, (u, v) => [u, v]));
     under.put(4.35, -2.3, 0.75, 0.75);
+    // Left under them: slippers, a crab's pail and its spade.
+    for (const s of [-1, 1]) { at.put(m.glazed, sheet(12, 7, (u, v) => { const a = u * Math.PI; const r = 0.044 * (1 - 0.3 * v * v); return [Math.cos(a) * r, 0.014 + Math.sin(a) * 0.052 * Math.sqrt(Math.max(0, 1 - v ** 3)), 0.02 + v * 0.12]; }), [-0.5 + s * 0.056, 0, 0.13], [0, 0.16 * s, 0]); at.put(m.dark, block(0.088, 0.014, 0.26, 0.006), [-0.5 + s * 0.056, 0.009, 0.14], [0, 0.16 * s, 0]); at.put(m.sponge, new THREE.SphereGeometry(0.02, 9, 6), [-0.5 + s * 0.056 + s * 0.012, 0.07, 0.225]); }
+    at.put(m.pipe, turned([[0, 0.004], [0.075, 0.004], [0.08, 0.012], [0.1, 0.15], [0.106, 0.154], [0.1, 0.158], [0.094, 0.15], [0.074, 0.014], [0, 0.012]], 30), [0.52, 0, 0.16]);
+    at.put(m.brass, bar([[0.42, 0.15, 0.16], [0.45, 0.235, 0.18], [0.52, 0.262, 0.19], [0.59, 0.235, 0.18], [0.62, 0.15, 0.16]], 0.0045, 22, 6));
+    at.put(m.walnut, bar([[0.6, 0.02, 0.2], [0.68, 0.32, 0.06]], 0.0085, 1, 8)); at.put(m.brass, block(0.066, 0.085, 0.006, 0.003), [0.588, 0.035, 0.208], [0.25, 0, 0.25]);
     under.put(3.1, -2.1, 1.5, 0.4);
   }
   // A thick mat before the bath, tufted in cotton, soft enough to lose a foot in: a round figure, the sea round it.
