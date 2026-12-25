@@ -655,10 +655,10 @@ function balusters({ S, pile }, long, at, rings, seed, tilt = 0) {
   const n = Math.max(2, Math.round(long / 0.17));
   for (let k = 1; k < n; k += 1) pile.put(S.bronze, rod(0.0092, 0.98, 3, true), (([x, y, z]) => [x, y + 0.5, z])(at(k / n)));
   if (!rings) return;
-  for (let k = 2; k < n; k += 11) {
+  for (let k = 2; k < n - 1; k += 11) {                // the last space is a post's, which it would not reach
     const [a, b] = [at(k / n), at((k + 1) / n)];
     const turn = Math.atan2(-(b[2] - a[2]), b[0] - a[0]);
-    const r = 0.066;
+    const r = Math.max(0.066, Math.hypot(b[0] - a[0], b[2] - a[2]) / 2 - 0.016);
     pile.put(S.brass, hoop(r, 0.0075, 3, 11), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.72 - 0.1 * (k % 4 ? 1 : 0), (a[2] + b[2]) / 2], [0, turn, 0]);
   }
 }
@@ -1148,7 +1148,12 @@ function dialOf(ctx, { S, F, pile, work, moving }) {
     own.done();
     moving.push((t) => { group.rotation.z = t * speed; });
   };
+  // What carries it: an arbor from the wall, both wheels on it by their spokes.
+  pile.put(S.bronze, rod(0.055, 0.24, 12).rotateX(Math.PI / 2), at(0.12));
+  pile.put(S.brass, lathe([[0.13, 0], [0.13, 0.02], [0.06, 0.05]], 16).rotateX(Math.PI / 2), at(0.02));
+  pile.put(S.brass, lathe([[0.075, 0], [0.08, 0.02], [0.05, 0.045], [0, 0.055]], 14).rotateX(Math.PI / 2), at(0.225));
   turning((own) => {
+    for (let k = 0; k < 6; k += 1) { const a = ((k + 0.5) / 6) * TAU; own.put(S.bronze, box(0.035, 1.26, 0.025), [Math.sin(a) * 0.68, Math.cos(a) * 0.68, 0.03], [0, 0, -a]); }
     const teeth = 32;
     const shape = new THREE.Shape();
     for (let k = 0; k < teeth; k += 1) for (const [u, r] of [[0, 1.42], [0.3, 1.42], [0.4, 1.54], [0.7, 1.54]]) { const a = ((k + u) / teeth) * TAU; shape[k + u === 0 ? 'moveTo' : 'lineTo'](Math.cos(a) * r, Math.sin(a) * r); }
@@ -1162,6 +1167,7 @@ function dialOf(ctx, { S, F, pile, work, moving }) {
     own.put(S.brass, hoop(1.1, 0.032, 3, 36));
     own.put(S.brass, hoop(0.98, 0.014, 3, 26));
     own.put(S.brass, hoop(0.5, 0.03, 4, 24));
+    for (let k = 0; k < 3; k += 1) { const a = (k / 3) * TAU; own.put(S.brass, box(0.026, 0.46, 0.018), [Math.sin(a) * 0.27, Math.cos(a) * 0.27, 0], [0, 0, -a]); }
     [[0.2, 0.2, 0.74], [1.35, 0.14, 0.8], [2.5, 0.23, 0.72], [3.9, 0.16, 0.8], [5.1, 0.2, 0.75]].forEach(([a, r, out], k) => {
       const [x, y] = [Math.sin(a) * out, Math.cos(a) * out];
       own.put(S.brass, hoop(r, 0.02, 3, 18), [x, y, 0]);
@@ -1265,11 +1271,11 @@ function engineOf(ctx, { S, F, pile, work, moving }) {
   // Gauges on a board before the wheels, and what one reads them by.
   [[-0.72, -2.02, 0.17], [2.9, -2.35, 0.15]].forEach(([x, y, r], k) => {
     const z = k === 2 ? -8.2 : -8.42;
-    pile.put(S.brass, lathe([[r, -0.05], [r * 1.16, -0.03], [r * 1.16, 0.03], [r, 0.045]], 18).rotateX(Y), [x, y, z]);
+    pile.put(S.brass, lathe([[0, -0.05], [r, -0.05], [r * 1.16, -0.03], [r * 1.16, 0.03], [r, 0.045]], 18).rotateX(Y), [x, y, z]);
     pile.put({ in: F.print, glow: 0.35, rough: 0.2 }, cell(new THREE.CircleGeometry(r, 20), 3), [x, y, z + 0.012]);
     const needle = -1.6 + k * 1.1;
     pile.put(S.iron, box(0.008, r * 0.8, 0.006), [x + Math.sin(needle) * r * 0.32, y + Math.cos(needle) * r * 0.32, z + 0.02], [0, 0, -needle]);
-    pile.put(S.iron, rod(0.03, 0.9, 8).rotateX(Y), [x, y, z - 0.45]);
+    pile.put(S.iron, rod(0.03, 1.08, 8).rotateX(Y), [x, y, z - 0.54]);
   });
   // Pipes: up from the drum to the ceiling and forward along it to the tree, and from the plinth down into the floor.
   for (const [a, b, r, style] of [[-0.75, -1.2, 0.11, S.copper], [0, 0.05, 0.1, S.brass], [0.75, 1.3, 0.11, S.brass]]) {
@@ -1374,6 +1380,7 @@ function modelOf(ctx, { S, F, pile, work, moving }) {
   pile.put(brass, lathe([[0.05, 0], [0.05, 0.02], [0.02, 0.03]], 14).rotateZ(-Math.PI / 2), [-3.49, 1.5, -4.62]);
   pile.put(S.enamel, lathe([[0.025, 0.1], [0.06, 0.085], [0.13, 0.02], [0.15, -0.03], [0.145, -0.032], [0.05, 0.07]], 18), [-2.86, 1.72, -4.3]);
   pile.put({ ...S.lit, glow: 4 }, new THREE.SphereGeometry(0.045, 10, 7), [-2.86, 1.71, -4.3]);
+  pile.put(brass, rod(0.02, 0.08, 8), [-2.86, 1.78, -4.3]);
 }
 
 // The bench on the hall's left: an oak top on turned legs, a lamp on a bent arm, and what is being finished under it.
@@ -1400,6 +1407,7 @@ function benchOf(ctx, { S, work, moving }) {
   const shade = [x - 0.16, top + 0.21, z - 0.6];
   pile.put(S.enamel, lathe([[0.02, 0.08], [0.05, 0.07], [0.1, 0.02], [0.12, -0.02], [0.115, -0.022], [0.045, 0.06]], 18), shade);
   pile.put({ ...S.lit, glow: 4 }, new THREE.SphereGeometry(0.036, 12, 8), [shade[0], shade[1] - 0.004, shade[2]]);
+  pile.put(brass, rod(0.016, 0.06, 8), [shade[0], shade[1] + 0.05, shade[2]]);
   // A glass engine: rings turning in rings on a stand.
   const engine = [x + 0.02, top, z - 0.33];
   pile.put(bronze, lathe([[0.09, 0], [0.09, 0.02], [0.03, 0.03], [0.014, 0.045], [0.014, 0.075]], 12), engine);
@@ -1414,6 +1422,7 @@ function benchOf(ctx, { S, work, moving }) {
     return group;
   });
   pile.put({ ...S.lit, color: '#8CFFD8' }, new THREE.IcosahedronGeometry(0.024, 1), [engine[0], top + 0.18, engine[2]]);
+  pile.put(steel, rod(0.003, 0.1, 6), [engine[0], top + 0.12, engine[2]]);
   moving.push((t) => {
     rings[0].rotation.set(0.3, t * 0.5, 0);
     rings[1].rotation.set(t * 0.7, 0.4, 0.2);
@@ -1491,8 +1500,8 @@ function bedOf({ S, F, pile }) {
     const glass = rod(r, top - low, 14, true);
     glass.setAttribute('more', new THREE.Float32BufferAttribute(Array.from({ length: glass.attributes.position.count }, (_, i) => [0.86, 1.1 * glass.attributes.position.getY(i) + k * 0.8]).flat(), 2));
     pile.put({ in: F.flow, color: '#5A3A1C', rough: 0.1, glow: 0.1 }, glass, [x, (low + top) / 2, -d]);
-    pile.put(stand(S.brass), lathe([[0.12, 0], [0.12, 0.05], [0.06, 0.1], [0.06, 0.4], [0.1, 0.46], [0.1, 0.53]], 11), [x, g, -d]);
-    pile.put(S.brass, lathe([[0.1, -0.05], [0.1, 0.05], [0.05, 0.12], [0.04, LOWER.y - top]], 11), [x, top, -d]);
+    pile.put(stand(S.brass), lathe([[0.12, 0], [0.12, 0.05], [0.06, 0.1], [0.06, 0.4], [0.1, 0.46], [0.1, 0.53], [0.076, 0.535]], 11), [x, g, -d]);
+    pile.put(S.brass, lathe([[0.076, -0.055], [0.1, -0.05], [0.1, 0.05], [0.05, 0.12], [0.04, LOWER.y - top]], 11), [x, top, -d]);
     pile.put(S.copper, hoop(r + 0.012, 0.016, 3, 12).rotateX(Math.PI / 2), [x, (low + top) / 2 + 0.3 * (k - 1), -d]);
   });
 }

@@ -918,7 +918,7 @@ export function build(ctx) {
   {
     let floor = null;
     room.traverse((o) => { if (o.isMesh && o.material === oak) floor ??= o; });
-    if (floor) shine(floor, { normal: [0, 1, 0], at: [ctx.c.at[0], LEVEL + FLOOR_UP, ctx.c.at[1]], strong: 0.14, edge: 0.5, soft: 0.05, reach: 4 });
+    if (floor) shine(floor, { normal: [0, 1, 0], at: [ctx.c.at[0], LEVEL + FLOOR_UP, ctx.c.at[1]], strong: 0.18, edge: 0.5, soft: 0.05, reach: 4 });
   }
 
   const here = new THREE.Vector3();
