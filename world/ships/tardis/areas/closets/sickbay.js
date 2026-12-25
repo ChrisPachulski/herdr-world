@@ -538,8 +538,8 @@ export function build(ctx) {
     ],
     boxes: [
       [[BED.x - 0.5, 0.36, headZ + 0.02], [BED.x + 0.5, 0.7, headZ + BED.long]],
-      [[-1.17, 0.78, -3.25], [-0.53, 0.86, -2.85]],
-      [[-5.4, 0.42, -3.7], [-4.85, 0.95, -3.2]],
+      [[-1.24, 0.78, -3.25], [-0.6, 0.86, -2.85]],
+      [[-5.5, 0.42, -3.87], [-4.95, 0.95, -3.37]],
       [[BAY.x - 0.45, 0.35, -BAY.head], [BAY.x + 0.45, 0.66, -BAY.head + BAY.long]],
       [[TANK.x - 0.42, 0, -TANK.d - 0.42], [TANK.x + 0.42, 2.6, -TANK.d + 0.42]],
     ],
@@ -1484,7 +1484,7 @@ export function build(ctx) {
   ///////////////
   {
     const g = new THREE.Group();
-    g.position.set(-5.1, 0, -3.45);
+    g.position.set(-5.2, 0, -3.62);
     g.rotation.y = 0.75;
     room.add(g);
     const p = crew(g);
@@ -1513,8 +1513,8 @@ export function build(ctx) {
     // A tartan rug's worth of red wool folded over one arm.
     p.put(m.wool, thrown([[-0.12, -0.3], [-0.08, -0.1], [-0.03, 0.0], [0.03, 0.0], [0.07, -0.12], [0.1, -0.34]], 0.3, { cols: 10, rows: 12, wave: 0.014, folds: 1.6, seed: 4, from: 0.55 }), [0.25, 0.79, -0.02]);
     p.done();
-    under.put(-5.1, -3.45, 1.25, 1.25);
-    under.put(-5.1, -3.4, 0.8, 0.8);
+    under.put(-5.2, -3.62, 1.25, 1.25);
+    under.put(-5.2, -3.57, 0.8, 0.8);
   }
 
   ///////////////
