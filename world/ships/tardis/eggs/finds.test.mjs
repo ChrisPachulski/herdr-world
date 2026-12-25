@@ -18,8 +18,9 @@ const spec = (await import('../../tardis.js')).default;
 const { PLAN, CLOSETS, AREAS, LEVEL, inRoom } = await import('../plan.js');
 const { standAt } = await import('../../../floorplan.js');
 const { LIST } = await import('./list.js');
-const { run, click, putBack, strike } = await import('./finds.js');
+const { gather, run, click, putBack, strike } = await import('./finds.js');
 const { hand } = await import('./kit.js');
+const { touched } = await import('./touch.js');
 
 const MOST = 30000;                                 // triangles to a find, drawn only within SEEN_FROM of the eye; most need a third of it
 const HAND = 3.4;                                   // metres the owner can point from (world/cabin.js)
@@ -70,7 +71,7 @@ for (const find of finds) test(find.id + ' lies where it can be reached, does wh
   // What it is made of.
   let triangles = 0;
   f.body.traverse((child) => { if (child.isMesh) triangles += ((child.isInstancedMesh ? child.count : 1) * (child.geometry.index ?? child.geometry.attributes.position).count) / 3; });
-  assert.ok(triangles > 0 && triangles <= MOST, triangles + ' triangles');
+  assert.ok((triangles > 0 || find.bare) && triangles <= MOST, triangles + ' triangles');
   assert.ok(!f.lost, 'it lies on something that is drawn');
   // Nothing of the room's stands in it: from over it down to just above what it lies on, the way is clear.
   if (f.flat && !find.place.free) {
@@ -165,6 +166,69 @@ test('what is pointed at is no mesh, so no room can show it, count it or be walk
     caster.set(middle, new THREE.Vector3(0, -1, 0));
     assert.equal(caster.intersectObject(f.proxy, false).length, 0, f.id + ': not from within');
   }
+});
+
+// A small ship of one room, for what no find in the list shows.
+const alone = (list) => {
+  const own = new THREE.Scene();
+  const room = new THREE.Group();
+  room.add(new THREE.Mesh(new THREE.BoxGeometry(4, 0.1, 4), new THREE.MeshBasicMaterial()));
+  own.add(room);
+  own.updateMatrixWorld(true);
+  const known = new Set();
+  const them = gather(list, { zones: new Proxy({}, { get: () => room }), corridors: { rooms: {} }, scene: own, known, found: (id) => known.add(id) });
+  return { room, them, known };
+};
+
+test('a thing of the room\'s own answers a touch and a sonic by the function the room gives it', () => {
+  const { room, them, known } = alone([touched({ id: 'statue', name: 'A statue', room: 'console', at: [0, 0, 0], reach: [0.6, 1.8, 0.5], on: 'statue', line: 'Do not blink', sketch() {} })]);
+  const statue = new THREE.Group();
+  statue.name = 'statue';
+  const had = [];
+  statue.userData.touch = (how, f) => { had.push(how, f.id); return how === 'sonic' ? false : undefined; };
+  room.add(statue);
+  const f = them.by.get('statue');
+  const said = [];
+  them.said = (g, name) => said.push(name);
+  const own = { ...drive, hand: null };
+  view.position.set(0, 1.7, 2);
+  view.updateMatrixWorld(true);
+  run(them, 1, own, null);
+  run(them, 1.1, own, null);
+  click(f);
+  run(them, 1.2, own, { id: 'tenth' });
+  click(f);
+  assert.deepEqual(had, ['touch', 'statue', 'sonic', 'statue']);
+  assert.deepEqual(said, ['grind']);
+  assert.ok(!f.held && !own.hand && known.has('statue'), 'it stays where it is, and is found');
+  assert.ok(Math.abs(f.box.max.y - 1.8) < 1e-9, 'and is as tall as it can be pointed at');
+});
+
+test('where there is a renderer a find is made ready unseen, one picture a frame, and then shown', async () => {
+  const seen = { compiled: 0, sent: 0, most: 0 };
+  const renderer = { compileAsync(some) { some.traverse(() => { seen.compiled += 1; }); return Promise.resolve(); }, initTexture() { seen.sent += 1; seen.now += 1; seen.most = Math.max(seen.most, seen.now); }, properties: { get: () => ({ currentProgram: { getUniforms() {} } }) } };
+  const picture = () => new THREE.Texture({ width: 1, height: 1 });
+  const later = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ map: picture() }));
+  const make = (f) => { for (let k = 0; k < 3; k += 1) f.put(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial({ map: picture() })).visible = k === 0; f.warm(later); };
+  const { them } = alone([{ id: 'one', name: 'One', room: 'console', place: { at: [0, 1, 0] }, line: 'One', shadow: false, make, work() {}, sketch() {} }]);
+  const f = them.by.get('one');
+  view.position.set(0, 1.7, 2);
+  view.updateMatrixWorld(true);
+  const own = { ...drive, hand: null, renderer };
+  let frames = 0;
+  for (; frames < 60 && !f.made; frames += 1) {
+    seen.now = 0;
+    run(them, 1 + frames / 60, own, null);
+    assert.ok(f.made || !f.root.visible, 'not seen before it is ready');
+    click(f);
+    assert.ok(f.made || !f.held, 'nor to be taken');
+    if (f.held) putBack(f);
+    await null;
+  }
+  assert.ok(f.made && f.root.visible && !f.broken, 'shown at last');
+  assert.equal(seen.compiled, 5, 'its three pieces, hidden ones too, what it keeps for later, and the veil');
+  assert.equal(seen.sent, 4);
+  assert.equal(seen.most, 1, 'one picture a frame');
 });
 
 test('a find lies on furniture that its room still holds back', () => {

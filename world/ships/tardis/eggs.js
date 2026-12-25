@@ -7,6 +7,7 @@ import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
 import { TAU, ring, heap, tube } from './kit.js';
 import { AREAS, FINDS, toll } from './plan.js';
 import { pocketed, sonicControls, carried } from './sonics.js';
+import { laidFez, moveFez, tipFez, stirFez, sketchFez } from './eleventh.js';
 import { LIST } from './eggs/list.js';
 import { gather, run, controlsOf } from './eggs/finds.js';
 
@@ -15,7 +16,7 @@ const RED = new THREE.Color('#FF2414');
 // The finds built here: id, the area and anchor each lies at, and the line it shows when pointed at. The
 // list is the plan's.
 export const EGGS = FINDS;
-const SECONDS = { scarf: 2.4, hat: 1.8 };
+const SECONDS = { scarf: 2.4, hat: 1.8, fez: 0.9 };
 const KEEP = 'herdr-world:tardis:found';            // where the finds made are remembered, in this browser
 
 ///////////////
@@ -227,6 +228,7 @@ const SKETCH = {
     pen.quadraticCurveTo(x + s * 0.22, y - s * 0.26, x + s * 0.22, y + s * 0.06);
     pen.stroke();
   },
+  fez: sketchFez,
 };
 
 // The finds made, remembered in this browser where it can. A browser that keeps nothing still
@@ -287,6 +289,9 @@ export function build({ scene, zones, mats, parts }) {
     finds.hat = { group: hatGroup, y: 1.775, turn: 0.4 };
   }
 
+  // The fez on its block beside the eleventh Doctor's clothes, on the wardrobe's ground floor (eleventh.js).
+  finds.fez = laidFez(find(where.fez.zone, 'fez', where.fez.at, areaOf('wardrobe').anchors.fez.facing, [0.22, 0.17, 0.22]), parts?.wardrobe?.figure);
+
   // The cloister bell, and a carried find's light: one lamp, as the console room has no other
   // to spare. The bell comes first.
   const lamp = new THREE.PointLight('#FF2414', 0, 24, 1);
@@ -327,6 +332,7 @@ const MOVES = {
     f.group.rotation.y = f.turn + ease(p) * TAU;
     f.group.rotation.z = 0.12 * (1 - a) - 0.25 * a;
   },
+  fez: moveFez,
 };
 
 // Working a find to its end is finding it: the journal gets its sketch. Any of the sonics is that find.
@@ -341,6 +347,7 @@ export const controls = [...sonicControls(made('tool')), ...EGGS.filter(([id]) =
   kind: 'find',
   label,
   seconds: SECONDS[id] ?? 1.2,
+  ...(id === 'fez' ? { tip: tipFez(label) } : {}),
   move(p, parts, state) {
     MOVES[id](p, parts.finds[id], state, parts);
     if (p >= 1) made(id)(parts);
@@ -355,6 +362,7 @@ export function idle(t, parts, drive = {}, inner) {
   if (!parts?.finds) return;
   const { finds, lamp, haze, cloister } = parts;
   const ahead = carried(t, finds.tool, drive, inner);
+  stirFez(t, finds.fez, finds.tool.turn);
 
   // The cloister bell: a stroke every 2.6 s, dying away, red through the whole room.
   if (drive.cloister) {
