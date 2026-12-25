@@ -888,7 +888,10 @@ function crossing(at, centre, entries, o = {}) {
     const il = Math.abs(toward[0] * look[0] + toward[1] * look[1]);
     if (c.f !== d.f) panelled(at, mid, look, wide, tall, lit, centre[0] + i * 2.3);
     const [e, f] = (c.p[1] - centre[1]) * (d.p[0] - centre[0]) - (c.p[0] - centre[0]) * (d.p[1] - centre[1]) > 0 ? [c.p, d.p] : [d.p, c.p];
-    ground.quad([centre[0], y, centre[1]], [centre[0], y, centre[1]], [e[0], y, e[1]], [f[0], y, f[1]], M.tread, [1, 1, 0.3, 0.3]);
+    const at0 = (q, k) => [centre[0] + (q[0] - centre[0]) * k, y, centre[1] + (q[1] - centre[1]) * k];
+    const edge = c.f === d.f && c.f.hole !== null && !c.f.door ? 0.95 : 0.3;   // shut in under a wall, and not where a corridor runs on
+    ground.quad([centre[0], y, centre[1]], [centre[0], y, centre[1]], ...[e, f].map((q) => at0(q, 0.88)), M.tread, [1, 1, 0.95, 0.95]);
+    ground.quad(at0(f, 0.88), at0(e, 0.88), at0(e, 1), at0(f, 1), M.tread, [0.95, 0.95, edge, edge]);
     // The vault: from each side a panel of cast plate leans up to the lamp, sunk within a rim, a few
     // roundels in it, fewer toward the top.
     const m = standing([mid[0], y + tall, mid[2]], look);
