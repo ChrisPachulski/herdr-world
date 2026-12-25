@@ -1218,13 +1218,14 @@ function fittings(room, pile, m, stands) {
 export function build({ scene, zones, mats }) {
   const room = zones.pool;
   const parts = {};
+  const leave = [];                                 // the thrown light, left out of the picture the water keeps of the hall
   const water = createWater({
     rect: WATER, level: SURFACE, plain, lamps: depths.SUNK_LAMPS,
     bed: `float u = max(0.0, x - ${WATER.x0.toFixed(4)});
   float p = clamp((u - ${BATH.shelf.toFixed(4)}) / ${(BATH.foot - BATH.shelf).toFixed(4)}, 0.0, 1.0);
   float shelf = ${BATH.shallow.toFixed(4)} - ${BATH.dip.toFixed(4)} * min(1.0, u / ${BATH.shelf.toFixed(4)});
   return mix(shelf, ${BATH.deep.toFixed(4)}, p * p * (3.0 - 2.0 * p));`,
-    hall: { at: [POOL.water.at[0], LEVEL + 1.5, POOL.water.at[1] + 1], room: [X0, Z0, X1, Z1], spring: SPRING, rise: RISE, bend: BEND, midz: CZ, lamp: [CX, TOP - 0.9, POOL.water.at[1] - 1] },
+    hall: { at: [POOL.water.at[0], LEVEL + 1.5, POOL.water.at[1] + 1], room: [X0, Z0, X1, Z1], spring: SPRING, rise: RISE, bend: BEND, midz: CZ, lamp: [CX, TOP - 0.9, POOL.water.at[1] - 1], leave },
     chamber: { at: GROTTO.at, r: GROTTO.r - 0.05, floor: BATH.deep, top: BATH.deep + GROTTO.wall + GROTTO.rise * 0.7 },
   });
   const m = {
@@ -1325,7 +1326,9 @@ export function build({ scene, zones, mats }) {
   const hands = fittings(room, pile, m, stands);
   pile.done();
   glare.done();
-  room.children.find((child) => child.material === m.caustic).renderOrder = 1;
+  const thrown = room.children.find((child) => child.material === m.caustic);
+  thrown.renderOrder = 1;
+  leave.push(thrown);
   // A pool of warm light on the tiles at the head of each pilaster, as a lamp over each would throw
   // (the target): drawn over the tiles by multiplying what is there, so they keep their grime.
   // A small lamp at each pilaster's capital (plain geometry, at every level).
@@ -1611,6 +1614,11 @@ function answer(t, parts, told) {
       for (const [k, wait] of [[0.25, 0.02], [0.55, 0.12], [0.95, 0.24]]) parts.later.push([t + wait, () => water.puff(Math.round(60 * v), [x, SURFACE + (down - SURFACE) * k, z], { spread: 0.30, small: 0.0015, big: 0.013, over: 0.35 })]);
     } else if (kind === 'in') {
       water.puff(26, [x, SURFACE - 0.2, z], { spread: 0.2, big: 0.009 });
+      // Going in fast, a rush of them past the eye, wherever it is by then.
+      if (event.speed > 2) for (const wait of [0, 0.05, 0.1, 0.16, 0.24, 0.34]) parts.later.push([t + wait, () => {
+        const { yaw = 0, pitch = 0 } = parts.look ?? {};
+        water.puff(26, [parts.eye.x - Math.sin(yaw) * Math.cos(pitch) * 0.55, parts.eye.y + Math.sin(pitch) * 0.55 - 0.12, parts.eye.z - Math.cos(yaw) * Math.cos(pitch) * 0.55], { spread: 0.36, small: 0.002, big: 0.014, over: 0.1 });
+      }]);
       water.drop(x, z, 0.26, -0.035);
     } else if (kind === 'out') {
       parts.drip = 1;
@@ -1686,7 +1694,8 @@ function soakRoom(t, parts, drive) {
   const told = drive.water ?? DRY;
   const dt = parts.last === null ? 0 : Math.min(0.05, Math.max(0, t - parts.last));
   parts.last = t;
-  const eye = { x: told.x, y: told.y, z: told.z };
+  const eye = parts.eye = { x: told.x, y: told.y, z: told.z };
+  parts.look = drive.feet;
   const stir = 1 + 1.6 * (drive.shake ?? 0);
   if (drive.water) {
     drive.water.lap = (x, z) => (Math.abs(x - POOL.water.at[0]) < POOL.water.half[0] && Math.abs(z - POOL.water.at[1]) < POOL.water.half[1] ? water.swellAt(x, z, t, stir) : 0);
@@ -1704,7 +1713,7 @@ function soakRoom(t, parts, drive) {
   const wet = told.how === 'wade' || told.how === 'swim';
   const reach = told.how === 'wade' ? near01(told.depth, 0.05, 0.7) : 1 - near01(SURFACE - told.y, 0.1, 1.4);
   water.tick(t, dt, {
-    eye, stir, guest: lean(parts, told, dt),
+    eye, stir, here: drive.zone === 'pool' || !drive.zone, guest: lean(parts, told, dt),
     body: wet ? [told.x, told.z, told.vx * reach, told.vz * reach] : null,
     second: parts.duck.shown ? [parts.duck.shown.x, parts.duck.shown.z, parts.duck.vx * 0.3, parts.duck.vz * 0.3] : null,
   });

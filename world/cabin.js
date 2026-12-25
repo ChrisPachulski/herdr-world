@@ -704,7 +704,6 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       ship.lens = Math.min(1, Math.max(0, (ship.lens ?? 0) + (told.under ? dt : -dt) * 4));
       if (ship.reveal === undefined || ship.reveal === null) setFov(FOV - 5 * ship.lens);
     }
-    if (!s) feet.pitch = Math.min(REACH.pitch, Math.max(-REACH.pitch, feet.pitch));
     const body = globalThis.document?.body;
     if (body?.dataset) {
       const wetNow = inWater();
@@ -856,7 +855,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
       return null;
     }
     feet.yaw += lean.yaw + turning;
-    const tips = ship.swim ? PITCH_WET : REACH.pitch;
+    // The head tips further in the water, and comes back to what it does on land over a moment.
+    ship.tips = ship.swim ? PITCH_WET : Math.max(REACH.pitch, (ship.tips ?? REACH.pitch) - dt * 1.4);
+    const tips = ship.tips;
     feet.pitch = Math.min(tips, Math.max(-tips, feet.pitch + lean.pitch));
     const ahead = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
     const across = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
@@ -1529,7 +1530,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     if (afoot) ship.looked = drive.t;
     const view = afoot ? feet : head;
     view.yaw -= event.movementX * 0.0022;
-    const tips = afoot && ship.swim ? PITCH_WET : REACH.pitch;
+    const tips = afoot ? ship.tips ?? REACH.pitch : REACH.pitch;
     view.pitch = Math.min(tips, Math.max(-tips, view.pitch - event.movementY * 0.0022));
     if (!afoot) head.yaw = Math.min(REACH.yaw, Math.max(-REACH.yaw, head.yaw));
   });

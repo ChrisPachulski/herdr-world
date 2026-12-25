@@ -39,7 +39,7 @@ const ETA = 1.33;
 export function createWater({ rect, level, plain, lamps, bed, hall, chamber }) {
   const wide = rect.x1 - rect.x0;
   const deep = rect.z1 - rect.z0;
-  const size = plain ? { sim: [128, 104], surf: [256, 208], net: 256, mesh: [120, 96], rays: 7, face: [90, 72], cube: 256, sunk: 0.75, steps: 60 } : { sim: [320, 256], surf: [640, 512], net: 768, mesh: [240, 192], rays: 22, face: [144, 116], cube: 512, sunk: 1, steps: 120 };
+  const size = plain ? { sim: [128, 104], surf: [256, 208], net: 256, mesh: [120, 96], rays: 7, face: [90, 72], cube: 256, sunk: 0.75, steps: 60 } : { sim: [320, 256], surf: [640, 512], net: 768, mesh: [240, 192], rays: 30, face: [144, 116], cube: 512, sunk: 1, steps: 120 };
   const target = (w, h, more = {}) => new THREE.WebGLRenderTarget(w, h, { type: HALF, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...more });
   let state = [target(...size.sim), target(...size.sim)];
   const surf = target(...size.surf);
@@ -75,7 +75,7 @@ uniform float uEyeWet;
 uniform float uEyeLevel;
 uniform vec3 uLamps[${lamps.length}];
 uniform vec3 uWarm[${lamps.length}];
-const vec3 TAKES = vec3(0.52, 0.082, 0.052);        // of each colour, a metre: the red goes first
+const vec3 TAKES = vec3(0.44, 0.100, 0.046);        // of each colour, a metre: the red goes first
 float netAt(vec2 p, float tile, float lod) {
   vec2 t = clamp((p - uPool.xy) / uPool.zw, 0.004, 0.996);
   return textureLod(tNet, (vec2(mod(tile, 2.0), floor(tile * 0.5)) + t) * 0.5, lod).r;
@@ -91,8 +91,8 @@ float lightAt(vec2 p, float d, float lod) {
 }
 float bedAt(float x) { ${bed} }
 // The water's own light at a depth: turquoise under the surface, blue-green below.
-vec3 seaAt(float d) { return mix(vec3(0.006, 0.245, 0.275), vec3(0.001, 0.045, 0.105), smoothstep(0.0, 4.4, d)); }
-// Seen through path metres of it. In the round room the water has stood still for so long that it is clearer.
+vec3 seaAt(float d) { return mix(vec3(0.003, 0.205, 0.285), vec3(0.001, 0.038, 0.125), smoothstep(0.0, 4.2, d)); }
+// Seen through a length of it.
 vec3 through(vec3 c, float path, float d) { return c * exp(-TAKES * path) + seaAt(d) * (1.0 - exp(-0.20 * path)); }
 // The glow a lamp has in the water, gathered along the way from ro for \`far\` metres.
 vec3 lampGlow(vec3 ro, vec3 rd, float far) {
@@ -101,9 +101,9 @@ vec3 lampGlow(vec3 ro, vec3 rd, float far) {
     vec3 to = uLamps[i] - ro;
     float b = dot(to, rd);
     float h = sqrt(max(dot(to, to) - b * b, 0.0)) + 0.05;
-    sum += uWarm[i] * (atan((far - b) / h) + atan(b / h)) / h * exp(-0.35 * max(b, 0.0));
+    sum += uWarm[i] * (atan((far - b) / h) + atan(b / h)) / h * exp(-0.25 * max(b, 0.0) - 1.9 * h);
   }
-  return sum * 0.030;
+  return sum * 0.060;
 }
 `;
 
@@ -178,7 +178,7 @@ if (soakD > 0.0) {
   vec2 at = vSoak.xz + n.xz * (0.12 + 0.42 * soakD);
   float net1 = lightAt(at, soakD, ${plain ? '0.0' : '0.6'});
   float open = max(0.0, n.y) + 0.62 * length(n.xz);
-  vec3 falls = vec3(0.92, 1.0, 0.94) * exp(-vec3(0.24, 0.085, 0.060) * soakD);
+  vec3 falls = vec3(0.92, 1.0, 0.94) * exp(-vec3(0.24, 0.100, 0.058) * soakD);
   gl_FragColor.rgb += diffuseColor.rgb * falls * (0.03 + 0.27 * net1 + 0.050 * net1 * net1) * open * ${f(shine)};
   vec3 warm = vec3(0.0);
   for (int i = 0; i < ${lamps.length}; i++) {
@@ -199,7 +199,8 @@ if (soakD > 0.0) {
     ro = vSoak - normalize(vec3(rd.x / ${f(ETA)}, -sqrt(1.0 - s2), rd.z / ${f(ETA)})) * path;
     rd = normalize(vSoak - ro);
   }
-  if (vSoak.x > uPool.x + uPool.z + 0.3) path *= 0.42;
+  // In the round room it has stood still so long that it is clearer.
+  path *= mix(1.0, 0.42, smoothstep(0.0, 1.5, vSoak.x - uPool.x - uPool.z));
   gl_FragColor.rgb = through(gl_FragColor.rgb, path, 0.5 * (soakD + max(0.0, uLevel - ro.y))) + lampGlow(ro, rd, path);
   if (uBent > 0.5) gl_FragColor.a = clamp(soakD / 5.0, 0.02, 1.0);
 }${rim ? RIM : ''}`);
@@ -377,7 +378,7 @@ vec3 hallAt(vec3 p, vec3 d, float lod) {
   vec3 h = p + d * min(tc, min(tx, tz)) - HALL_AT;
   vec3 c = textureLod(tHall, h, lod).rgb;
   float top = max(c.r, max(c.g, c.b));
-  return c * (1.0 + 2.6 * smoothstep(0.75, 1.25, top));
+  return c * (1.0 + 1.3 * smoothstep(0.75, 1.25, top)) * mix(vec3(1.0), vec3(1.0, 0.90, 0.72), smoothstep(0.75, 1.25, top));
 }`;
   const face = new THREE.ShaderMaterial({
     uniforms: { ...shared, tHall: { value: cube.texture }, tSunk: { value: sunk.texture }, uSize: { value: new THREE.Vector2(1, 1) }, uFocal: { value: 1.66 }, uLamp: { value: new THREE.Vector3(...hall.lamp) } },
@@ -453,8 +454,9 @@ void main() {
     // Its softer part, as a lamp's path lies broken and drawn out toward the eye.
     vec3 soft = hallAt(vAt, normalize(way + vec3(0.0, 0.10, 0.0) + vec3(g.x, 0.0, g.y) * 0.8), 3.4);
     shown = mix(shown, soft, 0.22);
-    float glint = pow(max(dot(way, toLamp), 0.0), 900.0) * 7.0 + pow(max(dot(way, toLamp), 0.0), 70.0) * 0.16;
-    color = mix(under, shown, fresnel) + vec3(1.0, 0.86, 0.62) * glint * (0.25 + 0.75 * fresnel);
+    float glint = pow(max(dot(way, toLamp), 0.0), 5200.0) * 9.0 + pow(max(dot(way, toLamp), 0.0), 260.0) * 0.20;
+    under = max(vec3(0.0), mix(vec3(dot(under, vec3(0.25, 0.60, 0.15))), under, 1.32));
+    color = mix(under, shown, min(fresnel, 0.80)) + vec3(1.0, 0.86, 0.62) * glint * (0.25 + 0.75 * fresnel);
     // Foam: a lace that thins as it fades, and a bright bead where the water meets the tiles.
     vec2 q = vAt.xz * 9.0 + g * 5.0;
     float lace = 1.0 - abs(noise(q + uTime * 0.15) * 2.0 - 1.0);
@@ -492,7 +494,7 @@ void main() {
     }
     color += vec3(0.35, 0.8, 0.75) * max(0.0, netAt(vAt.xz, 0.0, 1.0) - 1.0) * 0.05;
     color = mix(color, vec3(0.62, 0.86, 0.84), smoothstep(0.12, 0.8, s.w) * 0.6);
-    color = through(color, far * 0.75, 0.5 * (uLevel - cameraPosition.y)) + lampGlow(cameraPosition, -v, far);
+    color = through(color, far * 0.55, 0.5 * (uLevel - cameraPosition.y)) + lampGlow(cameraPosition, -v, far);
   }
   color += vec3(0.5, 0.02, 0.0) * uBell * 0.10;
   gl_FragColor = vec4(color, 1.0);
@@ -507,6 +509,8 @@ void main() {
   top.position.set((rect.x0 + rect.x1) / 2, level, (rect.z0 + rect.z1) / 2);
   top.renderOrder = 2;
   top.frustumCulled = false;
+  // It hides what is drawn after it on its far side (the washes of light on the hall's walls).
+  top.onBeforeRender = () => { face.depthWrite = true; };
 
   ///////////////
   // What hangs and flies in it
@@ -594,6 +598,7 @@ void main() {
   float foot = (1.0 - smoothstep(0.05, 0.34, length((p - vec2(0.15, 0.62)) * vec2(0.6, 1.4)))) * 0.45;
   gl_FragColor = vec4((vec3(0.50, 0.86, 0.84) * rim * 0.75 + vec3(0.95, 1.0, 0.98) * (crown * 0.85 + foot) + vec3(0.03, 0.09, 0.09)) * vShow, 1.0);
 }`);
+  bubbles.layers.enable(SUNK);                      // seen through the surface as well
   // Spray: thrown up and falling back.
   const SPRAY = plain ? 120 : 420;
   const spray = points(SPRAY, { aFrom: 3, aGoes: 3, aMade: 2 }, `
@@ -645,7 +650,7 @@ float stands(vec2 p) { return uLevel + textureLod(tSurf, clamp((p - uPool.xy) / 
 // A drop's lens on the glass of the view: how far it throws the picture aside, and its edge. Each cell
 // has one, running down by fits and starts with a trail of beads behind it.
 vec3 drops(vec2 uv, float t, float share) {
-  vec2 cells = vec2(9.0 * uTan.x / uTan.y, 2.4);
+  vec2 cells = vec2(6.0 * uTan.x / uTan.y, 2.0);
   uv.y += t * 0.22;
   vec2 g = uv * cells;
   float col = floor(g.x);
@@ -658,7 +663,7 @@ vec3 drops(vec2 uv, float t, float share) {
   float x = (hash(id + 2.3) - 0.5) * 0.6 + 0.06 * sin(uv.y * 40.0 + own * 6.0);
   float y = 0.42 - smoothstep(0.0, 1.0, s) * 0.84;
   vec2 to = (q - vec2(x, y)) * vec2(1.0, cells.x / cells.y);
-  float big = 0.10 + 0.13 * hash(id + 5.1);
+  float big = 0.13 + 0.15 * hash(id + 5.1);
   float r = length(to * vec2(1.0, 0.86 + 0.14 * step(0.0, to.y)));
   float in1 = 1.0 - smoothstep(big * 0.72, big, r);
   vec2 bead = vec2(q.x - x, (fract(q.y * 9.0) - 0.5) / 9.0) * vec2(1.0, cells.x / cells.y);
@@ -721,13 +726,14 @@ void main() {
       float d = uLevel - p.y;
       if (d < 0.0 || p.y < bedAt(p.x)) break;
       vec2 from = p.xz + vec2(0.24, 0.13) * d;      // the light comes in a little aslant
-      float c1 = netAt(from, 1.0, 3.2);
+      float c1 = netAt(from, 1.0, 3.8);
       vec2 in3 = min(from - uPool.xy, uPool.xy + uPool.zw - from);
-      sum += smoothstep(0.85, 2.0, c1) * exp(-0.30 * d - 0.14 * t) * smoothstep(0.0, 0.3, min(in3.x, in3.y)) * step1;
+      sum += smoothstep(0.95, 1.75, c1) * exp(-0.30 * d - 0.14 * t) * smoothstep(0.0, 0.3, min(in3.x, in3.y)) * step1;
       t += step1;
     }
     float up = 0.55 + 0.9 * smoothstep(-0.3, 0.9, rd.y);
-    c += vec3(0.34, 0.60, 0.52) * (1.0 - exp(-sum * 0.62)) * up * under * (1.0 - 0.5 * c);
+    c += vec3(0.34, 0.60, 0.52) * (1.0 - exp(-sum * 0.55)) * up * under * (1.0 - 0.6 * c);
+    c = max(vec3(0.0), mix(vec3(dot(c, vec3(0.28, 0.58, 0.14))), c, 1.0 + 0.30 * under));
     c *= 1.0 - 0.28 * under * smoothstep(0.35, 1.1, length((vUv - 0.5) * vec2(1.6, 1.4)));
   }
   // The edge itself: a dark line where the light is thrown aside, a bright one above it.
@@ -761,6 +767,10 @@ void main() {
 
   const falling = [];                               // what is still to be let into the water: [x, z, radius, height]
   const drop = (x, z, r, h) => { if (falling.length < 90) falling.push([x, z, r, h]); };
+  let nearby = true;
+  const sight = new THREE.Frustum();
+  const viewing = new THREE.Matrix4();
+  const whole = new THREE.Box3(new THREE.Vector3(rect.x0, level - 0.4, rect.z0), new THREE.Vector3(rect.x1, level + 0.4, rect.z1));
   let owed = 0;                                     // seconds of waves still to be run
   let fresh = false;
   let odd = 0;
@@ -785,8 +795,12 @@ void main() {
       renderer.render(flat, square);
     };
     const step = 1 / size.steps;
+    // Seen only from the next room the waves are run every third frame; a pool out of view asks no picture
+    // of what is in it.
+    odd += 1;
+    const full = nearby || odd % 3 === 0;
     let n = 0;
-    while (owed >= step && n < size.steps / 15) {
+    while (full && owed >= step && n < size.steps / 15) {
       for (const at of waves.uniforms.uDrops.value) {
         const next = falling.shift();
         if (next) at.set(...next);
@@ -800,17 +814,18 @@ void main() {
     }
     if (owed > step) owed = 0;
     shared.tState.value = state[0].texture;
-    laying.uniforms.tWas.value = state[0].texture;
-    paint(laying, surf);
-    odd += 1;
-    if (!plain || odd % 2) {
+    if (full) {
+      laying.uniforms.tWas.value = state[0].texture;
+      paint(laying, surf);
+    }
+    if (full && (!plain || odd % 2)) {
       renderer.setRenderTarget(net);
       renderer.render(lightScene, square);
     }
     scene.matrixWorldAutoUpdate = false;
     if (takes.length && takeHall >= takes[0]) {
       takes.shift();
-      const hidden = [top, veil, motes, bubbles, spray].filter((o) => o.visible);
+      const hidden = [top, veil, motes, bubbles, spray, ...hall.leave].filter((o) => o.visible);
       for (const o of hidden) o.visible = false;
       eyeOf.updateMatrixWorld(true);
       eyeOf.update(renderer, scene);
@@ -821,7 +836,8 @@ void main() {
     face.uniforms.uSize.value.copy(buffer);
     face.uniforms.uFocal.value = camera.projectionMatrix.elements[5];
     for (const each of [motes, bubbles, spray]) each.material.uniforms.uTall.value = buffer.y;
-    if (camera.position.y > shared.uEyeLevel.value - 0.02) {
+    sight.setFromProjectionMatrix(viewing.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    if (camera.position.y > shared.uEyeLevel.value - 0.02 && sight.intersectsBox(whole)) {
       const [w, h] = [Math.max(4, Math.round(buffer.x * size.sunk)), Math.max(4, Math.round(buffer.y * size.sunk))];
       if (sunk.width !== w || sunk.height !== h) sunk.setSize(w, h);
       const layers = camera.layers.mask;
@@ -887,8 +903,10 @@ void main() {
     meshes: [pump, top, motes, bubbles, spray, veil],
     top, veil, waves, laying, face, motes, bubbles, spray,
     // A frame on: `t` the room's time, `eye` { x, y, z }, `body` who moves through the water:
-    // [x, z, vx, vz], `guest` who the water leans to: [x, z, r, height].
-    tick(t, dt, { eye, body = null, second = null, guest = null, stir = 1 }) {
+    // [x, z, vx, vz], `guest` who the water leans to: [x, z, r, height],
+    // `here` whether the owner is in the hall itself.
+    tick(t, dt, { eye, body = null, second = null, guest = null, stir = 1, here = true }) {
+      nearby = here;
       shared.uTime.value = t;
       waves.uniforms.uT.value = t;
       waves.uniforms.uStir.value = stir;

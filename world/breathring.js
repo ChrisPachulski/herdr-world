@@ -43,7 +43,7 @@ export function createBreathRing() {
     ring.append(circle(0, 0, 40, 'line'), circle(0, 0, 33, 'line'));
     dots = Array.from({ length: COUNT }, (_, k) => {
       const a = (k / COUNT) * Math.PI * 2 - Math.PI / 2;
-      const r = [5.6, 3.8, 4.8][k % 3];
+      const r = [7.2, 5, 6.1][k % 3];
       const group = document.createElementNS(SVG, 'g');
       group.append(circle(Math.cos(a) * 40, Math.sin(a) * 40, r, 'bubble'), circle(Math.cos(a) * 40 - r * 0.32, Math.sin(a) * 40 - r * 0.36, r * 0.24, 'shine'));
       group.style.transformOrigin = `${(Math.cos(a) * 40).toFixed(1)}px ${(Math.sin(a) * 40).toFixed(1)}px`;

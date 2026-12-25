@@ -18,7 +18,7 @@ const CZ = POOL.water.at[1];
 const SURFACE = BATH.surface;
 const BAND = 0.46;                                  // metres down from the deck the gold and cobalt band runs
 const CROWN = GROTTO.spring + GROTTO.half;          // the passage's height over the well's floor
-export const DRAIN = [X1 - 0.95, BATH.deep, Z0 + 0.95];
+export const DRAIN = [X1 - 0.5, BATH.deep, Z0 + 0.52];
 const TOY = [X1 - 2.7, BATH.deep, Z1 - 1.15];
 const LOST = [GROTTO.at[0] + 2.17 * Math.sin(2.2), BATH.deep + 0.47, GROTTO.at[1] + 2.17 * Math.cos(2.2)];
 
@@ -295,7 +295,7 @@ function basin(pile, m, parts) {
   const low = LEVEL - BAND;
   const per = (a, b) => [a / TILE, b / TILE];
   // Its floor, finer where it bends.
-  pile.put(m.tile, sheet(64, 20, (u, v) => [X0 + (X1 - X0) * u, bathY(X0 + (X1 - X0) * u), Z0 + (Z1 - Z0) * v], (u, v) => per((X1 - X0) * u * 1.06, (Z1 - Z0) * v), upward), [0, 0, 0]);
+  pile.put(m.tile, sheet(96, 20, (u, v) => [X0 + (X1 - X0) * u, bathY(X0 + (X1 - X0) * u), Z0 + (Z1 - Z0) * v], (u, v) => per((X1 - X0) * u * 1.06, (Z1 - Z0) * v), upward), [0, 0, 0]);
   // Its sides, from the floor to the band, and the band up to the deck.
   const side = (length, place, floor, nu, nv) => {
     pile.put(m.tile, sheet(nu, nv, (u, v) => { const [x, z] = place(u); const f = floor(x, z); return [x, f + (low - f) * v, z]; }, (u, v) => { const [x, z] = place(u); const f = floor(x, z); return per(length * u, f + (low - f) * v); }, inward), [0, 0, 0]);
@@ -308,10 +308,10 @@ function basin(pile, m, parts) {
   for (const [a, b, n, floor] of [[Z0, CZ - GROTTO.half, 14, bed], [CZ - GROTTO.half, CZ + GROTTO.half, 24, (x, z) => archTop(z)], [CZ + GROTTO.half, Z1, 14, bed]]) side(b - a, (u) => [X1, a + (b - a) * u], floor, n, 12);
   // The lines along the floor, navy edged in gold, and the bar across each end of them.
   for (const dz of [-2.8, 2.8]) {
-    const line = (x0, x1, half, lift, material, n = 40) => pile.put(material, sheet(n, 1, (u, v) => { const x = x0 + (x1 - x0) * u; return [x, bathY(x) + lift, CZ + dz + (v * 2 - 1) * half]; }, (u, v) => per((x1 - x0) * u, v * 2 * half), upward), [0, 0, 0]);
-    line(X0 + 1, X1 - 1, 0.155, 0.004, m.gold);
-    line(X0 + 1, X1 - 1, 0.115, 0.008, m.navy);
-    for (const x of [X0 + 0.9, X1 - 1.1]) line(x, x + 0.22, 0.42, 0.009, m.navy, 1);
+    const line = (x0, x1, half, lift, material, n = 96) => pile.put(material, sheet(n, 1, (u, v) => { const x = x0 + (x1 - x0) * u; return [x, bathY(x) + lift, CZ + dz + (v * 2 - 1) * half]; }, (u, v) => per((x1 - x0) * u, v * 2 * half), upward), [0, 0, 0]);
+    line(X0 + 1, X1 - 1, 0.155, 0.010, m.gold);
+    line(X0 + 1, X1 - 1, 0.115, 0.017, m.navy);
+    for (const x of [X0 + 0.9, X1 - 1.1]) line(x, x + 0.22, 0.42, 0.018, m.navy, 1);
   }
   // Gold stars let into the shallow end.
   const star = new THREE.Shape();
@@ -371,8 +371,16 @@ function grotto(pile, m, parts) {
   parts.group.add(dome);
   pile.put(m.brass, new THREE.TorusGeometry(GROTTO.r - 0.03, 0.045, 8, 72).rotateX(Math.PI / 2), [cx, BATH.deep + GROTTO.wall, cz]);
   // The bench, open at the arch.
-  const seat = [[2.4, 0], [2.06, 0], [2.03, 0.05], [2.06, 0.34], [2.0, 0.38], [1.99, 0.43], [2.02, 0.455], [2.4, 0.46]].map(([r, y]) => new THREE.Vector2(r, y));
-  pile.put(m.stone, new THREE.LatheGeometry(seat, 56, -Math.PI / 2 + gate + 0.12, TAU - 2 * gate - 0.24), [cx, BATH.deep, cz]);
+  const seat = [[2.4, 0.46], [2.02, 0.455], [1.99, 0.43], [2.0, 0.38], [2.06, 0.34], [2.03, 0.05], [2.06, 0]].map(([r, y]) => new THREE.Vector2(r, y));
+  const bench = new THREE.LatheGeometry(seat, 72, -Math.PI / 2 + gate + 0.12, TAU - 2 * gate - 0.24);
+  for (let i = 0, uv = bench.attributes.uv; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * 22, uv.getY(i) * 1.6);   // in the same small glass as the floor
+  pile.put(m.tile, bench, [cx, BATH.deep, cz]);
+  pile.put(m.brass, new THREE.TorusGeometry(1.995, 0.012, 8, 96, TAU - 2 * gate - 0.24).rotateX(Math.PI / 2).rotateY(Math.PI - gate - 0.12), [cx, BATH.deep + 0.43, cz]);
+  for (const s of [-1, 1]) {
+    const a = -Math.PI / 2 + s * (gate + 0.12);
+    const end = new THREE.Shape([[2.42, 0], ...seat.slice().reverse().map((p) => [p.x, p.y]), [2.42, 0.46]].map(([r, y]) => new THREE.Vector2(r, y)));
+    pile.put(m.stone, new THREE.ExtrudeGeometry(end, { depth: 0.05, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2 }).translate(0, 0, -0.025), [cx, BATH.deep, cz], [0, a - Math.PI / 2, 0]);
+  }
   // The lamp in the middle of its floor: a shell of brass with a warm glass in it.
   pile.put(m.brass, new THREE.LatheGeometry([[0, 0], [0.2, 0], [0.22, 0.03], [0.10, 0.08], [0.07, 0.18], [0.12, 0.26], [0.17, 0.30], [0.155, 0.32]].map(([r, y]) => new THREE.Vector2(r, y)), 28), [cx, BATH.deep, cz]);
   pile.put(m.lens, new THREE.SphereGeometry(0.14, 24, 16), [cx, BATH.deep + 0.42, cz]);
@@ -436,7 +444,7 @@ function treasures(group, m) {
   const drain = heap(group);
   drain.put(m.dark, new THREE.CircleGeometry(0.24, 32).rotateX(-Math.PI / 2), [DRAIN[0], DRAIN[1] + 0.006, DRAIN[2]]);
   drain.put(m.brass, new THREE.TorusGeometry(0.25, 0.026, 10, 40).rotateX(Math.PI / 2), [DRAIN[0], DRAIN[1] + 0.012, DRAIN[2]]);
-  const lid = [DRAIN[0] - 0.33, DRAIN[1] + 0.045, DRAIN[2] + 0.13];
+  const lid = [DRAIN[0] - 0.36, DRAIN[1] + 0.045, DRAIN[2] + 0.10];
   drain.put(m.brass, new THREE.TorusGeometry(0.225, 0.015, 8, 36).rotateX(Math.PI / 2), lid, [0.02, 0, 0.13]);
   for (let k = -4; k <= 4; k += 1) drain.put(m.brass, new THREE.BoxGeometry(0.014, 0.014, 2 * Math.sqrt(0.225 ** 2 - (k * 0.048) ** 2)), [lid[0] + k * 0.048, lid[1] + k * 0.0063, lid[2]], [0, 0, 0.13]);
   drain.done();
@@ -529,6 +537,29 @@ function treasures(group, m) {
   piece.put(m.spark, new THREE.SphereGeometry(0.0125, 20, 14).scale(1, 1.5, 1), [0, 0.052, 0]);
   piece.put(m.wire, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, -0.05, 0], [0.004, -0.075, 0.004], [-0.006, -0.09, 0.01], [0.004, -0.105, 0.004]].map((p) => new THREE.Vector3(...p))), 16, 0.0016, 6), [0, 0, 0]);
   piece.done();
+  // A diver's helmet of the old brass kind, set down on the bench by someone who had no more use for it.
+  const helm = new THREE.Group();
+  helm.name = 'tardis-pool-helm';
+  const at = -0.55;
+  helm.position.set(GROTTO.at[0] + 2.2 * Math.sin(at), BATH.deep + 0.455, GROTTO.at[1] + 2.2 * Math.cos(at));
+  helm.rotation.y = at + Math.PI + 0.35;
+  group.add(helm);
+  const brass = heap(helm);
+  brass.put(m.copper, new THREE.SphereGeometry(0.142, 48, 32), [0, 0.235, 0]);
+  brass.put(m.brass, new THREE.LatheGeometry([[0.205, 0], [0.21, 0.012], [0.19, 0.035], [0.155, 0.06], [0.125, 0.085], [0.128, 0.115], [0.118, 0.12]].map(([r, y]) => new THREE.Vector2(r, y)), 48), [0, 0, 0]);
+  for (let k = 0; k < 12; k += 1) brass.put(m.brass, new THREE.SphereGeometry(0.0095, 10, 6), [Math.cos((k / 12) * TAU) * 0.186, 0.042, Math.sin((k / 12) * TAU) * 0.186]);
+  for (const [turn, tip, r] of [[0, 0, 0.062], [Math.PI / 2, 0, 0.05], [-Math.PI / 2, 0, 0.05], [0, -0.95, 0.044]]) {
+    const way = new THREE.Euler(tip, turn, 0, 'YXZ');
+    const put = (geometry, material, out) => brass.put(material, geometry.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(way)), new THREE.Vector3(0, 0, out).applyEuler(way).add(new THREE.Vector3(0, 0.235, 0)).toArray());
+    put(new THREE.CylinderGeometry(r, r * 1.08, 0.045, 32, 1, true).rotateX(Math.PI / 2), m.brass, 0.138);
+    put(new THREE.TorusGeometry(r, 0.008, 10, 36), m.brass, 0.16);
+    put(new THREE.CircleGeometry(r, 28), m.pane, 0.146);
+    for (const s of [-1, 0, 1]) {
+      put(new THREE.CylinderGeometry(0.0028, 0.0028, 2 * Math.sqrt(r * r - (s * r * 0.5) ** 2), 8).translate(s * r * 0.5, 0, 0), m.brass, 0.162);
+      put(new THREE.CylinderGeometry(0.0028, 0.0028, 2 * Math.sqrt(r * r - (s * r * 0.5) ** 2), 8).rotateZ(Math.PI / 2).translate(0, s * r * 0.5, 0), m.brass, 0.162);
+    }
+  }
+  brass.done();
   // Wishes: coins of several worlds under the end of the board.
   const wishes = new THREE.Group();
   wishes.name = 'tardis-pool-wishes';
@@ -559,7 +590,7 @@ export function build(room, { water, plain, tileRelief }) {
     return map;
   };
   const wet = (material, how) => water.soak(material, how);
-  const tesse = new THREE.MeshStandardMaterial({ map: wrap(canvasTex(512, 512, tesserae(8, ['#D9F0E8', '#C4E6DF', '#E9F4EA', '#B2DCD8', '#D2EADF', '#9CD0D0', '#F2F6EC', '#7FC0C6'], '#8FB8B2', 9))), roughness: 0.32, color: '#A9CFC9' });
+  const tesse = new THREE.MeshStandardMaterial({ map: wrap(canvasTex(512, 512, tesserae(8, ['#D9F0E8', '#C4E6DF', '#E9F4EA', '#B2DCD8', '#D2EADF', '#9CD0D0', '#F2F6EC', '#7FC0C6'], '#8FB8B2', 9))), roughness: 0.32, color: '#A6CDDA' });
   if (!plain) tesse.normalMap = tileRelief(8, 512, 31, 1.6);
   const solid = (color, more = {}) => std(color, { flat: false, rough: 0.4, ...more });
   const pictured = (map, glow = 0.3, more = {}) => new THREE.MeshStandardMaterial({ map, emissive: '#FFFFFF', emissiveMap: map, emissiveIntensity: glow, roughness: 0.35, ...more });
@@ -572,7 +603,9 @@ export function build(room, { water, plain, tileRelief }) {
     seal: wet(pictured(canvasTex(1024, 1024, drawSeal), 0.12, { alphaTest: 0.5 }), { key: 'seal', shine: 1.15 }),
     brass: wet(solid('#C2944A', { rough: 0.25, metal: 0.55, emissive: '#2A200A', ei: 0.9 }), { key: 'rail', shine: 0.9, polish: !plain }),
     rail: wet(solid('#B88E44', { rough: 0.18, metal: 0.65, emissive: '#2A200A', ei: 1 }), { key: 'rail', polish: !plain }),
-    lens: wet(solid('#FFE2B0', { emissive: '#FFB050', ei: 3.4 }), { key: 'plain', shine: 0.2 }),
+    copper: wet(solid('#C07A48', { rough: 0.28, metal: 0.55, emissive: '#2A1408', ei: 0.9 }), { key: 'rail', polish: !plain }),
+    pane: wet(solid('#0E2A30', { rough: 0.05, emissive: '#0A2A30', ei: 0.8 }), { key: 'plain', shine: 0.4 }),
+    lens: wet(solid('#FFE2B0', { emissive: '#FF9438', ei: 4.2 }), { key: 'plain', shine: 0.2 }),
     shell: wet(solid('#F2D8C2', { rough: 0.35, emissive: '#3A2A20', ei: 0.6 }), { key: 'plain' }),
     stone: wet(solid('#D6E6DC', { rough: 0.5 }), { key: 'plain' }),
     night: wet(pictured(wrap(canvasTex(1024, 512, drawNight)), 0.32), { key: 'pictured' }),
@@ -695,6 +728,7 @@ export function idle(t, dt, depths, { eye, pace, water }) {
 export const controls = [
   { id: 'pool-toy', part: 'tardis-pool-toy', label: 'Tin submarine. Wind it up', seconds: 0.5, move(p, parts) { if (p === 1 && parts?.depths && parts.depths.wound < 0) parts.depths.wound = 0; } },
   { id: 'pool-lost', part: 'tardis-pool-lost', label: 'Somebody\'s sonic, or the best part of it', seconds: 0.4, move(p, parts) { if (parts?.depths) parts.depths.hum = 1; } },
+  { id: 'pool-helm', part: 'tardis-pool-helm', label: 'Diving helmet. Nobody has asked for it back' },
   { id: 'pool-wishes', part: 'tardis-pool-wishes', label: 'Wishes. Granted, mostly, though not in order' },
   { id: 'pool-shy', part: 'tardis-pool-shy', label: 'It came with the drain. Do not stare' },
 ];
