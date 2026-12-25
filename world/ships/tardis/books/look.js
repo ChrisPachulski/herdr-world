@@ -283,7 +283,7 @@ export function backOf(one, own = nameOf(one.n)) {
         const at = top - long - 0.018, under = at - 0.012;      // its number large, and what it covers clear below that
         boxed(out, volume, face, w / 2, at, w * 0.84, 0.02, 0.017, 0);
         if (under > 0.04) along(out, part, second2, w / 2, (under + 0.019) / 2, under - 0.019, w * 0.46, 0.0075, down, 0);
-      } else if (author) along(out, u(9) < 0.6 ? names : author, second2, w / 2, 0.026 + (h * 0.24) / 2, h * 0.22, w * 0.46, 0.0075, down, 0);
+      } else if (author) along(out, u(9) < 0.6 ? names : author, second2, w / 2, 0.021 + h * 0.1, h * 0.19, w * 0.46, 0.0075, down, 0);      // clear of the title above it
     }
     if (own.foot && w > 0.017 && u(10) < 0.7) boxed(out, own.foot, second2, w / 2, 0.0135, w - 0.004, 0.0075, 0.0044, 0, 0.02, 1.05, 0.0017);
   }
