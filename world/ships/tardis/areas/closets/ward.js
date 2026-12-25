@@ -456,9 +456,28 @@ export const veined = (material) => chain(material, 'tardis-veined', (shader) =>
     float a = abs(nightNoise(w * 1.7) - 0.5), b = abs(nightNoise(w * 4.3 + 5.0) - 0.5), c = abs(nightNoise(w * 11.0 + 2.0) - 0.5);
     float vein = 0.55 * exp(-a * 26.0) + 0.3 * exp(-b * 34.0) + 0.14 * exp(-c * 30.0);
     diffuseColor.rgb *= 0.86 + 0.24 * nightNoise(w * 3.0);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.135, 0.14), clamp(vein * nightNoise(w * 1.1 + 3.0) * 1.5, 0.0, 0.8));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.17, 0.07), 0.45 * smoothstep(0.6, 0.85, nightNoise(vInRoom * 7.0 + 31.0)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.135, 0.14), clamp(vein * (0.35 + nightNoise(w * 1.1 + 3.0)) * 1.6, 0.0, 0.85));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.17, 0.07), 0.1 * smoothstep(0.6, 0.9, nightNoise(vInRoom * 34.0 + 31.0)));
   }`);
+});
+
+// Painted drawers "wide" by "high" about (x: the first one's near side, y: the lowest one's middle): the
+// paint rubbed to bare wood along their edges and round their handles, and run with old wax.
+export const drawered = (material, [near, y0], [wide, high]) => chain(material, 'tardis-drawered', (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  float bare;
+  {
+    vec2 at = vec2((${f3(near)} - vInRoom.z) / ${f3(wide)}, (vInRoom.y - ${f3(y0)}) / ${f3(high)} + 0.5);
+    vec2 one = floor(at); vec2 e = (0.5 - abs(fract(at) - 0.5)) * vec2(${f3(wide)}, ${f3(high)}) - 0.011;
+    float rough0 = 0.6 * nightNoise(vInRoom * vec3(30.0, 60.0, 30.0)) + 0.4 * nightNoise(vInRoom * vec3(90.0, 190.0, 90.0));
+    float used = nightHash(vec3(one, 3.0));
+    bare = smoothstep(0.006 + 0.008 * used, 0.0, min(e.x, e.y)) * smoothstep(0.46, 0.62, rough0 + 0.12 * used);
+    vec2 hand = (fract(at) - vec2(0.5, 0.33)) * vec2(${f3(wide)}, ${f3(high)});
+    bare = max(bare, 0.8 * smoothstep(0.055, 0.02, length(hand * vec2(0.75, 1.3))) * smoothstep(0.42, 0.62, rough0 + 0.14 * used));
+    diffuseColor.rgb *= 0.75 + 0.5 * used + 0.25 * nightNoise(vInRoom * 6.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.06, 0.033) * (0.5 + 0.8 * nightNoise(vInRoom * vec3(20.0, 200.0, 8.0))), bare);
+  }`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor + 0.12 * nightNoise(vInRoom * 14.0), 0.6, bare);');
 });
 
 ///////////////
@@ -478,8 +497,8 @@ const vec4 CASE_HI = ${v4(HI.slice(0, 4))};
 const float SHELF_FRONT = ${f3(SHELVES.front)};
 const vec3 TUBE_TINT = vec3(1.0, 0.69, 0.38);
 const vec3 LAMP_TINT = vec3(1.0, 0.77, 0.5);
-const vec3 WOOD_BACK = vec3(0.27, 0.142, 0.06);
-const vec3 WOOD = vec3(0.125, 0.06, 0.028);
+const vec3 WOOD_BACK = vec3(0.2, 0.112, 0.052);
+const vec3 WOOD = vec3(0.108, 0.056, 0.029);
 vec4 shelfCell(vec3 p, out vec3 where) {
   bool up = p.y > 2.55;
   vec4 c = up ? CASE_HI : CASE_LO;
@@ -497,7 +516,8 @@ float tubeOn(vec3 p, vec3 n, vec4 cell) {
   vec3 way = vec3(${f3(TU.out)}, cell.y - ${f3(TU.down)}, clamp(p.z, mid - ${f3(TU.half)}, mid + ${f3(TU.half)})) - p;
   float d2 = dot(way, way) + 1e-5;
   way *= inversesqrt(d2);
-  return (0.24 + 0.76 * max(dot(n, way), 0.0)) * (2.5 / (1.0 + d2 * 92.0) + 0.045);
+  float age = 0.74 + 0.36 * fract(sin(dot(cell.xw, vec2(12.99, 78.23))) * 437.5);      // no two of them as bright
+  return (0.24 + 0.76 * max(dot(n, way), 0.0)) * (2.5 / (1.0 + d2 * 92.0) + 0.045) * age;
 }
 // And of the picture lamps over them.
 float lampsOn(vec3 p, vec3 n) {
@@ -525,15 +545,15 @@ export const cased = (material, stains, { boards = false, thing = false } = {}) 
     vec3 at; vec4 cell = shelfCell(p, at);
     // Hands have rubbed the lips and corners down to pale wood; what they never reach is dark with wax.
     float rub = ${thing ? '0.0' : '1.0'} * smoothstep(SHELF_FRONT - 0.012, SHELF_FRONT + 0.004, p.x) * smoothstep(0.03, 0.004, min(abs(p.y - cell.x), abs(cell.y - p.y)));
-    rub *= 0.35 + 0.65 * smoothstep(0.35, 0.7, 0.6 * nightNoise(vec3(p.z * 5.0, p.y * 9.0, 2.0)) + 0.4 * nightNoise(vec3(p.z * 31.0, p.y * 60.0, 5.0)));
+    rub *= 0.3 + 0.7 * smoothstep(0.3, 0.6, 0.6 * nightNoise(vec3(p.z * 5.0, p.y * 9.0, 2.0)) + 0.4 * nightNoise(vec3(p.z * 31.0, p.y * 60.0, 5.0)));
     ${thing ? '' : `diffuseColor.rgb = mix(${boards ? 'WOOD_BACK' : 'WOOD'}, diffuseColor.rgb, 0.22);
     // The grain runs the length of each board, fine and close, darker where the rings crowd.
-    vec3 face0 = abs(cross(dFdx(vInRoom), dFdy(vInRoom))); bool stood = face0.z > face0.y || (${boards} && face0.x > face0.y);
+    vec3 face0 = abs(cross(dFdx(vInRoom), dFdy(vInRoom))); bool stood = face0.z > face0.y || (face0.x > face0.y && (${boards} || (abs(fract((CASE_LO.x - p.z + (p.y > 2.55 ? CASE_HI.x - CASE_LO.x : 0.0)) * 5.0 / (p.y > 2.55 ? CASE_HI.y : CASE_LO.y) + 0.5) - 0.5) < 0.036 && p.y < (p.y > 2.55 ? CASE_HI.w : CASE_LO.w))));
     vec2 fibre = stood ? vec2((face0.z > face0.x ? p.x : p.z), p.y) : vec2(p.x + p.y, p.z); float plank = floor((CASE_LO.x - p.z) / 0.0742 + 0.5) * ${boards ? '1.0' : '0.0'};
     float bend = fibre.x + 0.012 * nightNoise(vec3(fibre.y * 2.6, plank * 3.7, 1.0)) + 0.004 * nightNoise(vec3(fibre.y * 9.0, plank, 4.0));
     float rings = nightNoise(vec3(bend * 95.0, fibre.y * 0.8, plank * 5.0)), hair = nightNoise(vec3(bend * 640.0, fibre.y * 9.0, plank));
     diffuseColor.rgb *= 0.62 + 0.6 * rings + 0.22 * (hair - 0.5);`}
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.32, 0.17) * (0.8 + 0.4 * nightNoise(vec3(p.z * 14.0, p.y * 260.0, p.x * 260.0))), 0.8 * rub);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.42, 0.27) * (0.8 + 0.4 * nightNoise(vec3(p.z * 14.0, p.y * 260.0, p.x * 260.0))), 0.8 * rub);
     ${boards ? 'float seam = abs(fract((CASE_LO.x - p.z) / 0.0742) - 0.5) * 0.0742; diffuseColor.rgb *= 0.86 + 0.3 * nightHash(vec3(floor((CASE_LO.x - p.z) / 0.0742 + 0.5), 1.0, floor(p.y))); diffuseColor.rgb *= mix(0.16, 1.0, smoothstep(0.0004, 0.003, abs(seam - 0.0025))) * mix(0.75, 1.0, smoothstep(0.0, 0.012, seam));' : ''}
   }`)
     .replace('#include <opaque_fragment>', `{
@@ -585,7 +605,7 @@ export const FORMS = [
   { p: [[0, 0], [0.2, 0], [0.21, 0.015], [0.1, 0.05], [0.045, 0.09], [0.045, 0.16], [0.1, 0.2], [0.26, 0.28], [0.34, 0.42], [0.34, 0.56], [0.25, 0.7], [0.11, 0.77], [0.09, 0.82], [0.09, 0.92], [0.125, 0.94], [0.125, 0.985], [0.11, 1]], wall: 0.018, base: 0.2, at: [0.47, 0.085, 0.6], full: 0.62 },   // a show globe on its foot
   { p: [[0, 0], [0.13, 0], [0.145, 0.012], [0.15, 0.04], [0.15, 0.56], [0.13, 0.66], [0.07, 0.76], [0.052, 0.82], [0.05, 0.93], [0.07, 0.935], [0.072, 0.965], [0.058, 0.97], [0.055, 1]], wall: 0.014, base: 0.05, at: [0.32, 0.085, 1.0], full: 0.66 },   // a slim one
   { p: [[0, 0], [0.23, 0], [0.24, 0.03], [0.21, 0.07], [0.23, 0.12], [0.26, 0.2], [0.225, 0.45], [0.225, 0.55], [0.26, 0.78], [0.24, 0.84], [0.19, 0.87], [0.19, 0.92], [0.23, 0.94], [0.235, 0.985], [0.22, 1]], wall: 0.03, base: 0.05, at: [0.5, 0.13, 1.0], full: 0.7 },   // a drug jar in white china
-  { p: [[0, 0], [0.15, 0], [0.2, 0.03], [0.27, 0.15], [0.29, 0.32], [0.24, 0.5], [0.14, 0.64], [0.08, 0.74], [0.07, 0.82], [0.1, 0.9], [0.16, 0.97], [0.15, 1]], wall: 0.022, base: 0.04, ribs: [7, 0.03, 7], at: [0.3, 0.08, 0.6], full: 0.56 },   // one blown with a twist
+  { p: [[0, 0], [0.15, 0], [0.2, 0.03], [0.27, 0.15], [0.29, 0.32], [0.24, 0.5], [0.14, 0.64], [0.08, 0.74], [0.07, 0.82], [0.1, 0.9], [0.16, 0.97], [0.15, 1]], wall: 0.038, base: 0.05, ribs: [7, 0.028, 7], at: [0.3, 0.08, 0.6], full: 0.56 },   // one blown with a twist
   { p: [[0, 0], [0.3, 0], [0.3, 0.05], [0.13, 0.1], [0.1, 0.18], [0.2, 0.3], [0.24, 0.4], [0.2, 0.5], [0.1, 0.62], [0.15, 0.68], [0.15, 0.72], [0.1, 0.78], [0.25, 0.86], [0.25, 0.96], [0.1, 1]], wall: 0, base: 0, at: [0, 0, 0], full: 0 },                                   // the rail's turned post
 ];
 const MOUTHS = FORMS.map(({ p }) => Math.max(...p.slice(-4).map(([r]) => r)));
@@ -601,7 +621,7 @@ export const STOPS = [
   [[0, -0.55], [1.1, -0.55], [1.13, -0.5], [1.13, 0.12], [1.05, 0.22], [0, 0.26]],
   [[0, -0.4], [0.62, -0.4], [0.7, 0], [0.4, 0.1], [0.7, 0.35], [0.7, 0.55], [0.35, 0.8], [0.5, 1.1], [0.3, 1.5], [0.12, 2.6], [0, 2.9]],
 ];
-const [SIDE, RISE, REACH, UNDER, OVER] = [44, 116, 0.64, -0.06, 1.06];
+const [SIDE, RISE, REACH, UNDER, OVER] = [40, 104, 0.64, -0.06, 1.06];
 const cut = (list, times = 2) => { let p = list; for (let k = 0; k < times; k += 1) p = p.flatMap((a, i) => (i ? [[mix(p[i - 1][0], a[0], 0.22), mix(p[i - 1][1], a[1], 0.22)], [mix(p[i - 1][0], a[0], 0.78), mix(p[i - 1][1], a[1], 0.78)]] : [])); return [list[0], ...p, list.at(-1)]; };
 // How far each point of a page (out from the axis, up) is from an outline, less than nothing inside
 // it: red with its mouth shut, green with the mouth left open upward, for the hollow.
@@ -613,21 +633,35 @@ function outlines() {
     const q = spare(cut(outline), 0.0012);
     const [r1, y1] = q.at(-1);
     const m = q.length - 1;
-    const seg = new Float64Array(m * 5);
-    for (let k = 0; k < m; k += 1) { const [a, b] = [q[k], q[k + 1]]; const [dx, dy] = [b[0] - a[0], b[1] - a[1]]; seg.set([a[0], a[1], dx, dy, 1 / Math.max(1e-12, dx * dx + dy * dy)], k * 5); }
+    const seg = new Float64Array(m * 7);
+    for (let k = 0; k < m; k += 1) { const [a, b] = [q[k], q[k + 1]]; const [dx, dy] = [b[0] - a[0], b[1] - a[1]]; seg.set([a[0], a[1], dx, dy, 1 / Math.max(1e-12, dx * dx + dy * dy), Math.min(a[1], b[1]), Math.max(a[1], b[1])], k * 7); }
     for (let j = 0; j < RISE; j += 1) {
       const y = mix(UNDER, OVER, j / (RISE - 1));
       // How wide the outline is at this height, for telling inside from out: its crossings.
       const cross = [];
       for (let k = 0; k < m; k += 1) { const [a, b] = [q[k], q[k + 1]]; if ((a[1] > y) !== (b[1] > y)) cross.push(a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0])); }
+      let last = 9;
       for (let i = 0; i < SIDE; i += 1, n += 4) {
         const x = (i / (SIDE - 1)) * REACH;
-        let d2 = 9;
-        for (let k = 0; k < m * 5; k += 5) { const [px, py] = [x - seg[k], y - seg[k + 1]]; let t = (px * seg[k + 2] + py * seg[k + 3]) * seg[k + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t; const [ex, ey] = [px - seg[k + 2] * t, py - seg[k + 3] * t]; const d = ex * ex + ey * ey; if (d < d2) d2 = d; }
-        const beyond = cross.reduce((sum, c) => sum + (c > x ? 1 : 0), 0);
+        let d2 = (last + REACH / (SIDE - 1) + 1e-6) ** 2;       // no farther than its neighbour's distance and the step between them
+        for (let k = 0; k < m * 7; k += 7) {
+          const off = y < seg[k + 5] ? seg[k + 5] - y : y > seg[k + 6] ? y - seg[k + 6] : 0;
+          if (off * off >= d2) continue;
+          const px = x - seg[k];
+          const py = y - seg[k + 1];
+          let t = (px * seg[k + 2] + py * seg[k + 3]) * seg[k + 4];
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const ex = px - seg[k + 2] * t;
+          const ey = py - seg[k + 3] * t;
+          const d = ex * ex + ey * ey;
+          if (d < d2) d2 = d;
+        }
+        let beyond = 0;
+        for (let k = 0; k < cross.length; k += 1) if (cross[k] > x) beyond += 1;
         const cap = Math.hypot(Math.max(0, x - r1), y - y1);
         const mouth = Math.hypot(x - r1, Math.min(0, y - y1));
         const d = Math.sqrt(d2);
+        last = d;
         // An outline that starts on the axis at its foot and is open at its top is crossed once from within.
         const within = beyond % 2 === 1;
         data[n] = THREE.DataUtils.toHalfFloat((within ? -1 : 1) * Math.min(d, cap));
@@ -752,8 +786,13 @@ vec4 B;                                             // ribs, their depth, twist,
 float stopper;
 bool rail;
 vec2 page(float k, float r, float y) { return texture(forms, vec3((clamp(r / ${f3(REACH)}, 0.0, 1.0) * ${f3(SIDE - 1)} + 0.5) / ${f3(SIDE)}, (clamp((y - ${f3(UNDER)}) / ${f3(OVER - UNDER)}, 0.0, 1.0) * ${f3(RISE - 1)} + 0.5) / ${f3(RISE)}, k)).rg; }
-float around(vec3 p) {
-  float r = A.z > 0.5 ? pow(pow(abs(p.x), 7.0) + pow(abs(p.z), 7.0), 1.0 / 7.0) : length(p.xz);
+float plainly(vec3 p) {
+  float r = length(p.xz);
+  if (A.z > 0.5 && p.y < 0.78) r = mix(pow(pow(abs(p.x), 7.0) + pow(abs(p.z), 7.0), 1.0 / 7.0), r, smoothstep(0.64, 0.76, p.y));
+  return r;
+}
+float around(vec3 p) {                              // with its ribs, which are on its outside alone
+  float r = plainly(p);
   if (B.x > 0.5) {
     float a = atan(p.z, p.x);
     float band = smoothstep(0.03, 0.08, p.y) * smoothstep(0.66, 0.58, p.y);
@@ -762,7 +801,7 @@ float around(vec3 p) {
   }
   return r;
 }
-float hollow(vec3 p) { float r = around(p); return max(page(vKind.x, r, p.y).g + A.x, A.y * (1.25 - 0.5 * r / B.w) - p.y); }
+float hollow(vec3 p) { float r = plainly(p); return max(page(vKind.x, r, p.y).g + A.x, A.y * (1.25 - 0.5 * r / B.w) - p.y); }
 float bodyAt(vec3 p) {
   if (rail) return max(length(p.xz) - vSize.y, abs(p.y - 0.5) - 0.5);
   float r = around(p);
@@ -786,7 +825,7 @@ vec3 slope(vec3 p, int what) {
   for (int i = 0; i < 4; i++) {
     vec3 w = i == 0 ? vec3(1, -1, -1) : i == 1 ? vec3(-1, -1, 1) : i == 2 ? vec3(-1, 1, -1) : vec3(1, 1, 1);
     vec3 q = p + w * e;
-    n += w * (what == 0 ? bodyAt(q) : what == 1 ? capAt(q) : page(vKind.x, around(q), q.y).g);
+    n += w * (what == 0 ? bodyAt(q) : what == 1 ? capAt(q) : page(vKind.x, plainly(q), q.y).g);
   }
   return normalize(n + vec3(1e-6));
 }
@@ -942,7 +981,7 @@ void main() {
       vec3 T = pow(tint, vec3(clamp(t1 * H / 0.012, 0.4, 5.0)));
       vec3 behind = look(S0 + N * q * H, N * go, 2.0);
       if (!cap && level > A.y && q.y < level) behind = mix(behind, behind * dye * 1.6, 0.65);
-      c = behind * T + back * sheen * 1.3 + T * lit(S, ns) * 0.05;
+      c = behind * T * (cap ? 1.25 : 1.0) + back * sheen * (cap ? 2.0 : 1.3) + T * lit(S, ns) * (cap ? 0.09 : 0.05);
       a = cap ? (stopper > 2.5 && stopper < 3.5 ? 0.5 : 0.82) : clamp(0.55 + t1 * 14.0, 0.6, 1.0);
     } else {
       float h = dot(q, up);
@@ -958,7 +997,7 @@ void main() {
         float grit;
         if (stuff == 4.0) grit = 0.62 + 0.3 * n3(q * 150.0 + seed) + 0.3 * n3(q * 34.0) + 0.16 * sin(h * 60.0 + 5.0 * n3(q * 9.0));
         else {
-          vec2 k = vec2(ang * B.w, q.y) * 26.0 + seed * 13.0; vec2 cell = floor(k); float near = 9.0, next = 9.0, who = 0.0;
+          vec2 k = vec2(ang * B.w, q.y) * mix(16.0, 46.0, fract(seed * 17.0)) + seed * 13.0; vec2 cell = floor(k); float near = 9.0, next = 9.0, who = 0.0;
           for (int j = 0; j < 9; j++) { vec2 b = cell + vec2(float(j % 3) - 1.0, float(j / 3) - 1.0); vec2 w = k - b - 0.15 - 0.7 * vec2(h3(vec3(b, 1.0)), h3(vec3(b, 2.0))); w = mat2(1.0, 0.5, -0.5, 1.0) * w; w.x *= 1.0 + 0.9 * h3(vec3(b, 3.0)); float l = length(w); if (l < near) { next = near; near = l; who = h3(vec3(b, 4.0)); } else next = min(next, l); }
           grit = smoothstep(0.0, 0.3, next - near) * (0.5 + 0.8 * who) * (1.15 - near) + 0.2;
         }
@@ -967,7 +1006,7 @@ void main() {
       } else {
         // On through what it holds, or the air over it, to the far side.
         float t2 = 0.01;
-        for (int i = 0; i < ${LOW ? 5 : 14}; i++) { float s = -hollow(q + way * t2); if (s < 0.0015) { t2 += min(s, 0.0) * 1.2; break; } t2 += max(s * 1.3, 0.005); }
+        for (int i = 0; i < ${LOW ? 9 : 14}; i++) { float s = -hollow(q + way * t2); if (s < 0.0015) { t2 += min(s, 0.0) * 1.2; break; } t2 += max(s * 1.3, 0.005); }
         float rise = dot(way, up);
         float tp = rise == 0.0 ? 9.0 : (level - h) / rise;
         if (wet) {
@@ -1004,7 +1043,7 @@ void main() {
           if (who > many && one < 0.012) c += (smoothstep(1.0, 0.85, round0) * smoothstep(0.55, 0.9, round0) * 0.5 + smoothstep(0.35, 0.1, length(off / big - vec2(-0.3, 0.35)))) * (mixed + 0.25) * lit(Q, ns) * 0.9;
           if (who < 0.07) c *= 1.0 - 0.6 * smoothstep(0.5, 0.3, round0 * 0.8);
           #endif
-          if (stuff == 2.0) { float beat = 0.8 + 0.2 * sin(time * (0.7 + seed) + seed * 40.0); float deep = smoothstep(0.0, 0.075, through) * seen; vec3 w = q + way * t2 * 0.45; float wisp = n3(w * vec3(13.0, 7.0, 13.0) + vec3(0.0, -time * 0.25, seed * 5.0)); wisp = 0.35 + 1.1 * wisp * n3(w * 27.0 + vec3(3.0, -time * 0.4, 0.0)) * 1.6; c = c * 0.5 + (dye * (0.22 + 1.1 * deep * wisp) + vec3(1.0, 0.95, 0.85) * dye * 1.5 * deep * deep * wisp * wisp) * beat; float mote = h3(floor(vec3(ang * 14.0, q.y * 40.0 - time * 0.8, seed * 90.0))); vec2 spot = fract(vec2(ang * 14.0, q.y * 40.0 - time * 0.8)) - 0.5; c += (dye + 0.3) * 1.6 * step(0.93, mote) * smoothstep(0.22, 0.05, length(spot)); }
+          if (stuff == 2.0) { float beat = 0.8 + 0.2 * sin(time * (0.7 + seed) + seed * 40.0); float deep = smoothstep(0.0, 0.075, through) * seen; vec3 w = q + way * t2 * 0.45; float wisp = n3(w * vec3(13.0, 7.0, 13.0) + vec3(0.0, -time * 0.25, seed * 5.0)); wisp = 0.35 + 1.1 * wisp * n3(w * 27.0 + vec3(3.0, -time * 0.4, 0.0)) * 1.6; c = c * 0.5 + (dye * (0.22 + 1.1 * deep * wisp) + vec3(1.0, 0.95, 0.85) * dye * 1.5 * deep * deep * wisp * wisp) * beat * (1.25 - 0.75 * dot(dye, vec3(0.333))); float mote = h3(floor(vec3(ang * 14.0, q.y * 40.0 - time * 0.8, seed * 90.0))); vec2 spot = fract(vec2(ang * 14.0, q.y * 40.0 - time * 0.8)) - 0.5; c += (dye + 0.3) * 1.6 * step(0.93, mote) * smoothstep(0.22, 0.05, length(spot)); }
           // The bright line where it climbs the glass.
           c = mix(c, (mixed * 1.2 + 0.25) * (TUBE_TINT * 0.5 + 0.35 * lit(Q, ns)) + behind * 0.4, 0.75 * smoothstep(max(0.008, one * 1.5), 0.0, abs(h - level - 0.004)));
           c = c * mix(vec3(1.0), T, 0.8) + back * sheen;
@@ -1035,7 +1074,7 @@ void main() {
       }
     }
     // Dust on its shoulders, a film with thumbs in it.
-    float lies = smoothstep(0.35, 0.95, dot(n, up)) * (0.25 + 0.5 * n3(p * 16.0 + seed * 3.0) + 0.35 * n3(p * 70.0));
+    float lies = smoothstep(0.35, 0.95, dot(n, up)) * (0.16 + 0.3 * n3(p * 16.0 + seed * 3.0) + 0.4 * n3(p * 70.0));
     float film = 0.022 * smoothstep(0.35, 0.75, n3(p * vec3(7.0, 5.0, 7.0) + seed * 8.0));
     float dust = clamp((lies * 0.5 + film) * vGlass.a * (cap ? 0.35 : 1.0), 0.0, 0.7);
     vec3 grey = vec3(0.44, 0.36, 0.27) * lit(S, ns);

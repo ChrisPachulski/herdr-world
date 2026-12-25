@@ -7,7 +7,7 @@ import { gallifreyan, ring, disc, roundel } from '../../kit.js';
 import { moulding, plump, crew, thrown, drawWalnut, hash, join, sheet, block } from '../../props/bedroom-kit.js';
 import { TAU, LOW, PAGE, skin, grey, cloth, arch, swept, mirrored, clear, front as fascia } from './glazed.js';
 import { bone as pitted } from '../../worn.js';
-import { night, copied, juice, relief, glaze, lathe, rod, knob, loop, vessel, draped, creased, growth, lit, clamp, mix, ease, SHELVES, FORMS, STOPS, cased, planked, veined, cellar } from './ward.js';
+import { night, copied, juice, relief, glaze, lathe, rod, knob, loop, vessel, draped, creased, growth, lit, clamp, mix, ease, SHELVES, FORMS, STOPS, cased, planked, veined, drawered, cellar } from './ward.js';
 
 const smooth = ease;
 
@@ -444,6 +444,8 @@ const SAID = [
   ['QUININE', 'with gin', 'mostly gin', 0, 'c', 0], ['IODINE', 'stings', 'it is meant to', 1, 'b', 0], ['CALAMINE', 'dab, do not rub', 'pink', 6, 'p', 1], ['MERCURY', 'do not play with', 'rolls', 5, 'k', 0],
   ['SULPHUR', 'flowers of', 'smells of home', 7, 'y', 4], ['COPPER SALTS', 'blue vitriol', 'pretty. No.', 4, 'c', 6], ['PEPPERMINT', 'water of', 'for after dinner', 2, 'w', 0], ['ROSE WATER', 'keep. Keep.', 'Norway', 1, 'p', 0],
 ];
+const named = (title) => SAID.findIndex(([t]) => t === title);
+const SPENT = ['TEA', 'JELLY BABIES', 'HEART, LEFT', 'COUGH MIXTURE', 'SULPHUR', 'IODINE', 'BELLADONNA', 'LUCK', 'INK, SECRET'].map(named);      // those that stand elsewhere, by name
 // The rest of the shelves, in the Latin of the trade.
 const TRADE = 'AQ. ROSAE;TR. OPII;PULV. RHEI;SPT. AETHER;OL. RICINI;SYR. SCILLAE;EXT. ACONIT.;UNG. ZINCI;LIQ. POTASS.;TR. IODI;AQ. MENTH.;PULV. TRAG.;SOD. BICARB.;MAG. SULPH.;FER. CIT.;VIN. IPECAC.;OL. LAVAND.;SPT. CAMPH.;ACID. BORIC.;TR. ARNICA;AQ. CHLOROF.;SYR. RHEI;BALS. PERU;GUM. ACAC.;RAD. ZINGIB.;FOL. SENNAE;FLOR. SULPH.;CORT. CINCH.;SEM. LINI;CAMPHORA;ALUMEN;BORAX;TR. MYRRH.;OL. CARYOPH.;SYR. SENEG.;EXT. FILICIS;PULV. CRETAE;AQ. CINNAM.;LIQ. AMMON.;TR. ZINGIB.;OL. MORRH.;SAL VOLAT.;UNG. SIMPLEX;TR. LOBEL.;AQ. CALCIS;SPT. LAVAND.;PIL. COLOC.;TR. NUX VOM.'.split(';');
 const LABELS = 144;
@@ -504,7 +506,7 @@ function stock() {
     shelves.push({ i, j, tiers, y: y0 + j * th, near, far: near - w, th, w, cell: [y0 + j * th, y0 + (j + 1) * th, near - w, near], row: j + (tiers === low[5] ? 0 : low[5]), from, long });
   }
   const [bottles, things] = [[], []];
-  const said = SAID.map((_, k) => k).sort((a, b) => hash(a * 7.7 + 3) - hash(b * 7.7 + 3));
+  const said = SAID.map((_, k) => k).filter((k) => !SPENT.includes(k)).sort((a, b) => hash(a * 7.7 + 3) - hash(b * 7.7 + 3));
   const trade = Array.from({ length: LABELS - SAID.length }, (_, k) => SAID.length + k);
   // The shelves nearest the eye first, so that the best labels are where they are read.
   const order = shelves.map((_, k) => k).sort((a, b) => { const v = (k) => Math.abs(shelves[k].y + 0.15 - (k < 15 ? 1.65 : 4.1)) + (k < 15 ? 0.25 : 0); return v(a) - v(b); });
@@ -538,11 +540,13 @@ function stock() {
     const pick = (list, k) => list[Math.floor(hash(n * 4.3 + k) * list.length)];
     // One shelf in three has a set along its front, all of a shape.
     const set = c % 3 === 1 ? [[7, 0.15], [1, 0.16], [0, 0.17], [6, 0.17], [16, 0.17], [7, 0.13], [0, 0.15]][Math.floor(hash(c * 3.7) * 7)] : null;
-    for (let k = 0; k < 1 + (c % 2); k += 1) add(pick([2, 0, 14, 4, 11, 2, 16], k), 0.19 + 0.09 * hash(n * 2.9), [0.1, 0.14], 30);
+    for (let k = 0; k < 1 + (c % 2); k += 1) add(pick([2, 0, 14, 4, 11, 2, 0], k), 0.19 + 0.09 * hash(n * 2.9), [0.1, 0.14], 30);
     if (set) { const many = Math.floor((s.w - 0.08) / (Math.max(...FORMS[set[0]].p.map(([v]) => v)) * set[1] * 2 + 0.014)); const stop = STOPPED[set[0]][c % STOPPED[set[0]].length]; for (let k = 0; k < many; k += 1) if (hash(c * 11 + k) > 0.13) add(set[0], set[1], [0.2, 0.206], 1, { z: s.near - 0.04 - (k + 0.5) * ((s.w - 0.08) / many), stop, glass: set[0] === 1 ? (c % 2 ? '#1E3CB0' : '#2C7A40') : undefined, set: true }); }
     for (let k = 0; k < 13; k += 1) add(pick([5, 6, 7, 15, 1, 11, 12, 0, 15, 17, 13, 5], k), (k < 9 ? 0.2 : 0.17) + 0.12 * hash(n * 2.9), [0.03, 0.09], 60);
     for (let k = 0; k < 12; k += 1) add(pick([6, 7, 3, 4, 1, 12, 13, 17, 0, 16, 14, 6], k), 0.12 + 0.08 * hash(n * 2.9), [0.09, 0.19], 60);
     for (let k = 0; k < 14; k += 1) add(pick([8, 6, 7, 1, 3, 0, 8, 12, 16, 4], k), 0.06 + 0.06 * hash(n * 2.9), [0.16, 0.25], 60);
+    // The gaps between them filled, as they fill themselves, with whatever is slim enough.
+    for (let k = 0; k < 20; k += 1) add(pick([15, 5, 7, 1, 6, 15, 12], k), (k < 10 ? 0.21 : 0.12) + 0.11 * hash(n * 2.9), k < 10 ? [0.03, 0.12] : [0.06, 0.24], 70);
     // What is in each, and what it says if it can be read past those before it.
     stand.sort((a, b) => b.x - a.x);
     stand.forEach((b, k) => {
@@ -789,7 +793,7 @@ export function build(ctx) {
   stone.roughnessMap = slabs.gloss;
 
   const skins = skin(drawWalnut, { size: [384, 384], per: [0.7, 0.7], rough: 0.32, strength: 1.2, bump: 0.5 });
-  const oak = () => { const made = skins.clone(); made.color.setRGB(1.0, 1.25, 1.5); if (made.normalScale) made.normalScale.set(0.25, 0.25); return made; };
+  const oak = () => { const made = skins.clone(); made.color.setRGB(1.0, 1.25, 1.5); if (made.normalScale) made.normalScale.set(0.08, 0.08); return made; };
   const pale = () => { const made = oak(); made.color.setRGB(2.1, 3.0, 3.4); return made; };
   const m = {
     floor: own(stone, 0.55),
@@ -1114,7 +1118,7 @@ export function build(ctx) {
       pile.put(m.brass, lathe([[0.026, 0], [0.02, 0.07], [0.03, 0.08], [0, 0.1]], 8), [x, h, z]);
       pile.put(m.brass, lathe([[0.04, 0], [0.04, 0.022], [0.033, 0.022]], 14), [x, h + 0.05, z - 0.045], [-Math.PI / 2, 0, 0]);
       pile.put(m.gauge, new THREE.CircleGeometry(0.033, 14), [x, h + 0.05, z - 0.069], IN);
-      pile.put(m.hose, rod([[x + 0.02, h + 0.04, z], [x + 0.1, h + 0.06, z - 0.04], [x + 0.13, h - 0.25, z - 0.1], [x + 0.05, 0.7 - 0.1 * k, z - 0.13], [x - 0.02, 0.9 - 0.08 * k, z - 0.14]], 0.011, 26));
+      pile.put(m.hose, rod([[x + 0.02, h + 0.04, z], [x + 0.1, h + 0.06, z - 0.04], [x + 0.13, h - 0.25, z - 0.1], [x + 0.05, 0.7 - 0.1 * k, z - 0.13], [x - 0.02, 0.9 - 0.08 * k, z - 0.14]], 0.011, 40, 8, 0.16));
     });
     pile.put(m.wool, rod([[niche.x0 - 0.02, 0.92, z0 - 0.03], [mix(niche.x0, niche.x1, 0.25), 0.8, z0 - 0.035], [mx, 0.75, z0 - 0.035], [mix(niche.x0, niche.x1, 0.75), 0.8, z0 - 0.035], [niche.x1 + 0.02, 0.92, z0 - 0.03]], 0.017, 10, 9, 0.12));
     for (const x of [niche.x0 - 0.02, niche.x1 + 0.02]) pile.put(m.brass, knob(0.028), [x, 0.925, z0 - 0.03]);
@@ -1125,8 +1129,19 @@ export function build(ctx) {
   // The dispensary
   ///////////////
   const tags = own(std('#FFFFFF', { rough: 0.6, flat: false }), 0.3);
-  tags.map = canvasTex(256, 128, (pen, w, h) => { pen.fillStyle = '#D9CCA6'; pen.fillRect(0, 0, w, h); for (let k = 0; k < 8; k += 1) { const [x, y] = [(k % 4) * 64, Math.floor(k / 4) * 64]; pen.fillStyle = `rgba(110,80,40,${0.1 + 0.3 * hash(k)})`; pen.fillRect(x, y, 64, 64); pen.strokeStyle = '#3A2A18'; pen.lineWidth = 3; pen.strokeRect(x + 3, y + 3, 58, 58); gallifreyan(pen, x + 32, y + 32, 22, k % 3 ? '#2A1C12' : '#8A2418', k + 2); } });
-  const tag = (s, k) => { const g = new THREE.PlaneGeometry(s, s); const uv = g.attributes.uv; for (let e = 0; e < 4; e += 1) uv.setXY(e, (uv.getX(e) + (k % 4)) / 4, (uv.getY(e) + (Math.floor(k / 4) % 2)) / 2); return g; };
+  tags.map = canvasTex(px(960), px(200), (pen, w, h) => {
+    const [a, b] = [w / 10, h / 4];
+    'LINT;PINS;SPLINTS;SLINGS;STRING;MORE STRING;KEYS, ODD;TEETH;CORKS;WAX;LABELS;BEES;PLASTERS;BIG PLASTERS;SPOONS;NOT SPOONS;TUBING;WICKS;FUSES;SPARE FUSES;BANDAGES;BOW TIES;SEEDS;MAGNETS;GLOVES, L;GLOVES, R;GLOVES, 3RD;STAMPS;BUTTONS;LOLLIES;FEATHERS;MARBLES;NEEDLES;HAY;CANDLES;SHELLS;MATCHES;TUESDAY;IMPORTANT;MISC.'.split(';').forEach((text, k) => {
+      const [x, y] = [(k % 10) * a, Math.floor(k / 10) * b];
+      pen.fillStyle = ['#D9C99C', '#CDBA88', '#E0D4B0'][k % 3]; pen.fillRect(x, y, a, b);
+      for (let q = 0; q < 7; q += 1) { pen.fillStyle = `rgba(110,66,24,${0.08 + 0.16 * hash(q + k * 3)})`; disc(pen, x + hash(q * 3 + k) * a, y + hash(q * 5 + k) * b, b * 0.14 * hash(q * 7 + k)); }
+      pen.fillStyle = k % 7 === 3 ? '#6A120C' : '#20140C'; pen.textAlign = 'center'; pen.textBaseline = 'middle';
+      let z = b * 0.56; do { pen.font = `700 ${z}px ${FACES[[0, 4, 1][k % 3]][0]}`; z -= 0.5; } while (z > 5 && pen.measureText(text).width > a * 0.86);
+      pen.fillText(text, x + a / 2, y + b * 0.54);
+    });
+  });
+  const tag = (w, h, k) => { const g = new THREE.PlaneGeometry(w, h); const uv = g.attributes.uv; for (let e = 0; e < 4; e += 1) uv.setXY(e, (uv.getX(e) + (k % 10)) / 10, 1 - (Math.floor(k / 10) + 1 - uv.getY(e)) / 4); return g; };
+  const shelfPull = plain('#C08C3C', 0.24, 0.95, 0.5, 1.2, THREE.DoubleSide);
   const wall = (z, y, out) => [LEFT + out, y, z];        // a point of the dispensary's wall
   const [near, last] = [-2.0, -7.2];
   const span = near - last;
@@ -1137,16 +1152,19 @@ export function build(ctx) {
     pile.put(m.paint, new THREE.BoxGeometry(span, high - 0.13, deep - 0.02), wall(mz, (high + 0.1) / 2, deep / 2), WEST);
     pile.put(m.dark, new THREE.BoxGeometry(span, 0.1, deep - 0.08), wall(mz, 0.05, deep / 2 - 0.03), WEST);
     pile.put(m.marble, block(span + 0.02, 0.04, deep + 0.05, 0.014), wall(mz, high, deep / 2 + 0.02), WEST);
-    const cup = new THREE.SphereGeometry(0.0155, 6, 4).translate(0, 0, 0.012);
+    const cup = new THREE.SphereGeometry(0.03, LOW ? 6 : 10, LOW ? 3 : 5, 0, Math.PI, 0, Math.PI * 0.62).scale(1, 0.72, 0.72);      // a cupped pull
+    const holder = swept([[-0.043, -0.0175], [0.043, -0.0175], [0.043, 0.0175], [-0.043, 0.0175]], [[0.001, 0], [0.001, 0.003], [-0.004, 0.004], [-0.006, 0]], true);
+    const drawer = drawered(plain('#1E4A3A', 0.2, 0, 0.5, 0.5), [near, 0.21], [span / 10, 0.185]);
     const across = 10;
     for (let i = 0; i < across; i += 1) for (let j = 0; j < 4; j += 1) {
       const w = span / across;
       const z = near - (i + 0.5) * w;
       const out = hash(i * 7 + j * 3) > 0.95 ? 0.07 : 0;                   // one or two not quite shut
       const y = 0.21 + j * 0.185;
-      pile.put(m.paint, out ? block(w - 0.022, 0.166, 0.1, 0.008) : fascia(w - 0.022, 0.166, 0.018, 0.011), wall(z, y, deep - 0.01 + (out ? 0.03 : 0)), WEST);
-      pile.put(tags, tag(0.05, (i * 3 + j * 5) % 8), wall(z, y + 0.035, deep + 0.0095 + (out ? 0.064 : 0)), WEST);
-      pile.put(m.brass, cup, wall(z, y - 0.03, deep + 0.008 + (out ? 0.064 : 0)), WEST);
+      pile.put(drawer, out ? block(w - 0.022, 0.166, 0.1, 0.008) : fascia(w - 0.022, 0.166, 0.018, 0.011), wall(z, y, deep - 0.01 + (out ? 0.03 : 0)), WEST);
+      pile.put(tags, tag(0.086, 0.035, i + j * 10), wall(z, y + 0.034, deep + 0.0095 + (out ? 0.064 : 0)), WEST);
+      pile.put(m.brass, holder, wall(z, y + 0.034, deep + 0.0085 + (out ? 0.064 : 0)), WEST);
+      pile.put(shelfPull, cup, wall(z, y - 0.042, deep + 0.0075 + (out ? 0.064 : 0)), WEST);
     }
     under.put(LEFT + 0.36, mz, 1.0, span + 0.4);
   }
@@ -1235,7 +1253,7 @@ export function build(ctx) {
     const jar = (how) => store.put({ at: [x, y, z], form: 0, stop: 3, finish: 1, glass: '#F6FCF8', stuff: 5, cell, dust: 0.7, seed: hash(z * 7 + y), turn: [0, 0.1, 0], ...how });
     if (what === 'babies') {
       // Jelly babies, dusted with starch, heads and stomachs and stubby arms.
-      jar({ high: 0.2, label: SAID.findIndex(([t]) => t === 'JELLY BABIES'), style: 1, dye: '#B01020' });
+      jar({ high: 0.2, label: named('JELLY BABIES'), style: 1, dye: '#B01020' });
       const inks = ['#B01424', '#D86A0C', '#D8A010', '#2C7A20', '#3A1C44', '#D85C7C'];
       for (let k = 0; k < (LOW ? 14 : 30); k += 1) {
         const [r, a] = [0.041 * Math.sqrt(hash(k * 3.3)), hash(k * 5.1) * TAU];
@@ -1318,7 +1336,7 @@ export function build(ctx) {
       put(shelfWood, lathe([[0.004, 0], [0.008, 0.006], [0.0055, 0.014], [0.0085, 0.032], [0.005, 0.044], [0, 0.046]], 12), [x, y + 0.046, z]);
     } else if (what === 'fallen') {
       // One lies where it fell, its cork beside it, and what was in it has dried down the board.
-      store.put({ at: [x + 0.012, y + 0.031, z + 0.07], high: 0.13, form: 6, stop: -1, stuff: 0, dye: DYES.g, level: 0.02, cell, turn: [-Math.PI / 2, 0.24, 0], seed: 0.77, label: SAID.findIndex(([t]) => t === 'LUCK'), style: 2 });
+      store.put({ at: [x + 0.012, y + 0.031, z + 0.07], high: 0.13, form: 6, stop: -1, stuff: 0, dye: DYES.g, level: 0.02, cell, turn: [-Math.PI / 2, 0.24, 0], seed: 0.77, label: named('LUCK'), style: 2 });
       store.put({ at: [x + 0.035, y + 0.006, z - 0.085], high: 0.0001, form: 0, cell }); store.all.pop();
       put(thing, lathe([[0.0075, 0], [0.0095, 0.018], [0, 0.0185]], 10), [x + 0.045, y + 0.009, z - 0.082], [Math.PI / 2, 0.4, 0], '#7A5230');
     }
@@ -1326,21 +1344,21 @@ export function build(ctx) {
   // On the counter: a balance, a mortar, a spirit flask left out, a ledger open.
   {
     const top = 0.94;
-    const o = wall(-3.35, top, 0.33);
+    const o = wall(-3.35, top, 0.405);
     pile.put(m.walnut, block(0.34, 0.03, 0.17, 0.008), [o[0], top + 0.015, o[2]], WEST);
     pile.put(m.brass, lathe([[0.045, 0], [0.045, 0.01], [0.018, 0.022], [0.011, 0.05], [0.014, 0.14], [0.008, 0.16], [0.008, 0.29], [0.014, 0.3], [0, 0.32]], 18), [o[0], top + 0.03, o[2]]);
     pile.put(m.brass, rod([[o[0], top + 0.315, o[2] - 0.13], [o[0], top + 0.335, o[2]], [o[0], top + 0.3, o[2] + 0.13]], (t) => 0.004 + 0.003 * Math.sin(t * Math.PI), 10, 6));
     for (const [s, drop] of [[-1, 0.02], [1, 0]]) { const p = [o[0], top + 0.1 + drop * (s < 0 ? 1 : 0), o[2] + s * 0.13]; for (let k = 0; k < 3; k += 1) { const a = (k / 3) * TAU; pile.put(m.brass, rod([[p[0], top + (s < 0 ? 0.315 : 0.3), p[2]], [p[0] + Math.cos(a) * 0.05, p[1] + 0.008, p[2] + Math.sin(a) * 0.05]], 0.0014, 1, 3)); } pile.put(m.brass, lathe([[0, 0], [0.03, 0.001], [0.052, 0.01], [0.054, 0.012], [0.05, 0.012], [0.028, 0.004], [0, 0.003]], 24), p); }
-    const g = wall(-4.05, top, 0.3);
+    const g = wall(-3.88, top, 0.4);
     pile.put(m.clay, lathe([[0.045, 0], [0.05, 0.01], [0.04, 0.025], [0.07, 0.07], [0.085, 0.11], [0.09, 0.115], [0.08, 0.11], [0.06, 0.06], [0, 0.035]], 28), g);
     pile.put(m.clay, rod([[g[0] + 0.02, top + 0.05, g[2]], [g[0] - 0.05, top + 0.2, g[2] - 0.05]], (t) => 0.02 - 0.012 * Math.min(1, t * 2.4) + 0.006 * t, 8, 10));
-    const book = wall(-5.0, top, 0.27);
-    for (const [z, out, a, b] of [[-3.35, 0.33, 0.5, 0.3], [-4.05, 0.3, 0.26, 0.24], [-5.0, 0.27, 0.46, 0.36], [-3.72, 0.38, 0.2, 0.18], [-4.35, 0.42, 0.13, 0.12], [-4.45, 0.36, 0.22, 0.2], [-5.42, 0.4, 0.17, 0.16], [-5.56, 0.36, 0.14, 0.14], [-6.2, 0.38, 0.26, 0.24], [-2.5, 0.4, 0.34, 0.3]]) onBench.put(LEFT + out, z, b, a);
+    const book = wall(-4.7, top, 0.412);
+    for (const [z, out, a, b] of [[-3.35, 0.405, 0.46, 0.26], [-3.88, 0.4, 0.26, 0.24], [-4.7, 0.412, 0.42, 0.28], [-3.72, 0.38, 0.2, 0.18], [-4.35, 0.42, 0.13, 0.12], [-4.45, 0.36, 0.22, 0.2], [-5.42, 0.4, 0.17, 0.16], [-5.56, 0.36, 0.14, 0.14], [-6.2, 0.38, 0.26, 0.24], [-2.5, 0.4, 0.34, 0.3]]) onBench.put(LEFT + out, z, b, a);
     onBench.put(LEFT + SHELVES.front + 0.02, mz, 0.12, span + 0.6);
-    for (const s of [-1, 1]) pile.put(m.paper, draped(8, 1, (u, v) => { const x = s > 0 ? u : 1 - u; return [s * x * 0.17, 0.012 + 0.03 * Math.sin(Math.min(1, x * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * x), (v - 0.5) * -0.24]; }, (u, v) => [u, v], (u) => 0.55 + 0.5 * (s > 0 ? u : 1 - u)), book, [0, Math.PI / 2 + 0.15, 0]);
-    pile.put(m.leather, block(0.36, 0.01, 0.255, 0.003), [book[0], top + 0.006, book[2]], [0, Math.PI / 2 + 0.15, 0]);
+    for (const s of [-1, 1]) pile.put(m.paper, draped(8, 1, (u, v) => { const x = s > 0 ? u : 1 - u; return [s * x * 0.17, 0.012 + 0.03 * Math.sin(Math.min(1, x * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * x), (v - 0.5) * -0.19]; }, (u, v) => [u, v], (u) => 0.55 + 0.5 * (s > 0 ? u : 1 - u)), book, [0, Math.PI / 2 + 0.06, 0]);
+    pile.put(m.leather, block(0.36, 0.01, 0.2, 0.003), [book[0], top + 0.006, book[2]], [0, Math.PI / 2 + 0.06, 0]);
     pile.put(m.dark, rod([[book[0] + 0.02, top + 0.05, book[2] - 0.02], [book[0] + 0.12, top + 0.056, book[2] - 0.1]], (t) => 0.0055 - 0.003 * t, 4, 7));
-    for (const [z, out, high, form, stop, ink, stuff, glass, style, label] of [[-3.72, 0.38, 0.17, 3, 1, 'o', 0, 0, 0, -1], [-4.35, 0.42, 0.12, 6, 0, 'b', 0, 5, 1, 53], [-4.45, 0.36, 0.2, 4, 1, 't', 3, 1, 0, -1], [-5.42, 0.4, 0.15, 0, 3, 'z', 4, 1, 0, 80], [-5.56, 0.36, 0.2, 5, 0, 'r', 0, 0, 0, -1], [-6.2, 0.38, 0.22, 11, 2, 'v', 0, 0, 0, -1], [-2.5, 0.4, 0.26, 2, 0, 'a', 0, 2, 0, 0]]) store.put({ at: wall(z, top + 0.0005, out), high, form, stop, dye: DYES[ink], stuff, glass: GLASSES[glass], style, label, level: FORMS[form].full * 0.85, seed: hash(z * 7), dust: 0.4, finish: stop === 0 ? 0 : 1, top: '#7A5230', turn: [0, 0.1, 0], cell: [0.94, 1.42, -2 - 1.04 * (Math.floor((-2 - z) / 1.04) + 1), -2 - 1.04 * Math.floor((-2 - z) / 1.04)] });
+    for (const [z, out, high, form, stop, ink, stuff, glass, style, label] of [[-3.72, 0.38, 0.17, 3, 1, 'o', 0, 0, 0, -1], [-4.35, 0.42, 0.12, 6, 0, 'b', 0, 5, 0, named('COUGH MIXTURE')], [-4.45, 0.36, 0.2, 4, 1, 't', 3, 1, 0, -1], [-5.42, 0.4, 0.15, 0, 3, 'y', 4, 1, 7, named('SULPHUR')], [-5.56, 0.36, 0.2, 5, 0, 'r', 0, 0, 0, -1], [-6.2, 0.38, 0.22, 11, 2, 'v', 0, 0, 0, -1], [-2.5, 0.4, 0.26, 2, 0, 'a', 0, 2, 0, named('TEA')]]) store.put({ at: wall(z, top + 0.0005, out), high, form, stop, dye: DYES[ink], stuff, glass: GLASSES[glass], style, label, level: FORMS[form].full * 0.85, seed: hash(z * 7), dust: 0.4, finish: stop === 0 ? 0 : 1, top: '#7A5230', turn: [0, 0.1, 0], cell: [0.94, 1.42, -2 - 1.04 * (Math.floor((-2 - z) / 1.04) + 1), -2 - 1.04 * Math.floor((-2 - z) / 1.04)] });
   }
   // The chart of two hearts, on its rollers at the dispensary's end.
   const chart = own(std('#FFFFFF', { rough: 0.85, flat: false }), 0.4);
@@ -1653,7 +1671,7 @@ export function build(ctx) {
     for (const s of [-1, 1]) for (const o of [0.05, d - 0.03]) pile.put(m.chrome, lathe([[0.014, 0], [0.024, 0.14]], 9), east(cz + s * (w / 2 - 0.05), 0, o));
     for (const s of [-1, 1]) { pile.put(m.enamel, fascia(w / 2 - 0.03, y0 - 0.2, 0.014, 0.01), east(cz + s * w / 4, (y0 + 0.14) / 2, d + 0.01), EAST); pile.put(m.chrome, rod([east(cz + s * 0.05, 0.5, d + 0.02), east(cz + s * 0.05, 0.5, d + 0.045), east(cz + s * 0.05, 0.38, d + 0.045), east(cz + s * 0.05, 0.38, d + 0.02)], 0.006, 16)); }
     const backlight = own(std('#4A4436', { rough: 0.5, flat: false, emissive: '#FFFFFF', ei: 0.62 }), 0.1);
-    backlight.emissiveMap = canvasTex(256, 256, (pen, w2, h) => { for (let k = 0; k < 4; k += 1) { const g = pen.createLinearGradient(0, (k * h) / 4, 0, ((k + 1) * h) / 4); g.addColorStop(0, '#FFE8BC'); g.addColorStop(0.16, '#B0905C'); g.addColorStop(1, '#241A10'); pen.fillStyle = g; pen.fillRect(0, (k * h) / 4, w2, h / 4 + 1); } if ('filter' in pen) pen.filter = 'blur(1.2px)'; for (let k = 0; k < 4; k += 1) for (let i = 0; i < 15; i += 1) { const x = (i + 0.5) * (w2 / 15); const [y, l] = [(k * h) / 4 + 6, 20 + 26 * hash(i * 3 + k * 7)]; pen.strokeStyle = 'rgba(30,22,14,0.8)'; pen.lineWidth = 1.6; pen.beginPath(); pen.moveTo(x - 2, y); pen.lineTo(x + 1.6, y + l); pen.moveTo(x + 2, y); pen.lineTo(x - 1.6, y + l); pen.stroke(); ring(pen, x - 2.5, y + l + 2, 2.4); ring(pen, x + 2.5, y + l + 2, 2.4); } if ('filter' in pen) pen.filter = 'none'; });
+    backlight.emissiveMap = canvasTex(64, 256, (pen, w2, h) => { for (let k = 0; k < 4; k += 1) { const g = pen.createLinearGradient(0, (k * h) / 4, 0, ((k + 1) * h) / 4); g.addColorStop(0, '#FFF2D8'); g.addColorStop(0.14, '#C8AE84'); g.addColorStop(0.5, '#7A6444'); g.addColorStop(1, '#30261A'); pen.fillStyle = g; pen.fillRect(0, (k * h) / 4, w2, h / 4 + 1); } });
     pile.put(backlight, new THREE.PlaneGeometry(w - 0.04, y1 - y0), east(cz, (y0 + y1) / 2, 0.03), EAST);
     for (const s of [-1, 1]) for (const o of [0.03, d - 0.01]) pile.put(m.enamel, new THREE.BoxGeometry(0.034, y1 - y0, 0.034), east(cz + s * (w / 2 - 0.017), (y0 + y1) / 2, o), EAST);
     pile.put(m.enamel, new THREE.BoxGeometry(0.03, y1 - y0, 0.026), east(cz, (y0 + y1) / 2, d - 0.006), EAST);
@@ -1661,12 +1679,28 @@ export function build(ctx) {
     for (const s of [-1, 1]) { pile.put(m.pane, face(w / 2 - 0.05, y1 - y0 - 0.02), east(cz + s * w / 4, (y0 + y1) / 2, d - 0.004), EAST); pile.put(m.pane, face(d - 0.06, y1 - y0 - 0.02), east(cz + s * (w / 2 - 0.012), (y0 + y1) / 2, d / 2), [0, s > 0 ? 0 : Math.PI, 0]); pile.put(m.chrome, lathe([[0.008, 0], [0.008, 0.014], [0.015, 0.02], [0.012, 0.03], [0, 0.032]], 14), east(cz + s * 0.03, 1.3, d + 0.004), [0, 0, Math.PI / 2]); }
     const shelfGap = (y1 - y0) / 4;
     for (let j = 1; j < 4; j += 1) pile.put(m.glass, block(w - 0.06, 0.008, d - 0.06, 0.002), east(cz, y0 + j * shelfGap, d / 2), EAST);
-    // Rows of forceps and shears stood in racks, a bone saw.
-    const rack = (z, y, k) => { const lean = 0.05 * (hash(k) - 0.5); const h = 0.15 + 0.07 * hash(k * 3); for (const s of [-1, 1]) { pile.put(m.chrome, rod([east(z + s * 0.016, y + 0.02, 0.2), east(z + s * (0.004 + 0.01 * hash(k * 5)), y + h * 0.55, 0.2 + lean), east(z - s * 0.006 * hash(k), y + h, 0.2 + lean * 2)], 0.0042, 1, 4)); pile.put(m.chrome, loop(0.015, 0.0034, 9), east(z + s * 0.018, y + 0.012, 0.2), EAST); } };
-    for (let k = 0; k < 4; k += 1) rack(cz - 0.42 + k * 0.24, y0 + 2 * shelfGap + 0.012, k + 40);
+    // Forceps, shears and retractors hung by their rings from two steel rails, a bone saw under them.
+    const hung = (z, y, k) => {
+      const [x, long, sway] = [0.1 + 0.05 * (k % 2), 0.13 + 0.08 * hash(k * 3), 0.09 * (hash(k * 7) - 0.5)];
+      const open = 0.35 + 0.65 * hash(k * 5);
+      const at = (a, b) => east(z + a + sway * b, y - b, x);
+      if (k % 5 === 4) { pile.put(m.chrome, rod([at(0, 0.012), at(0, long * 0.7), at(0.012, long * 0.92), at(0.034, long)], (t) => 0.0042 - 0.0012 * t, 8, 6)); pile.put(m.chrome, loop(0.012, 0.0028, 14), at(0, 0), EAST); return; }
+      for (const s of [-1, 1]) {
+        pile.put(m.chrome, rod([at(s * 0.0135, 0.026), at(s * 0.009 * open, long * 0.4), at(-s * 0.002, long * 0.62), at(-s * 0.009 * open, long * 0.86), at(-s * (k % 3 ? 0.004 : 0.016) * open, long)], (t) => 0.0036 - 0.0014 * t, 6, 6));
+        pile.put(m.chrome, loop(0.0125, 0.0026, 14), at(s * 0.0145, 0.012), EAST);
+      }
+      pile.put(m.steel, knob(0.0048), at(0, long * 0.6));
+    };
+    for (const [j, many] of [[2, 11], [3, 7]]) {
+      const y = y0 + (j + 1) * shelfGap - 0.045;
+      for (const o of [0.1, 0.15]) pile.put(m.chrome, rod([east(cz - w / 2 + 0.03, y, o), east(cz + w / 2 - 0.03, y, o)], 0.0035, 1, 6));
+      for (let k = 0; k < (LOW ? Math.ceil(many / 2) : many); k += 1) hung(cz - 0.49 + (k + 0.5) * ((j === 2 ? 0.98 : 0.6) / many), y, k + j * 20);
+    }
+    // Behind the bottles in use, the ones in store.
+    for (let k = 0; k < 11; k += 1) { const q = hash(k * 4.7 + 2); const form = [5, 6, 7, 15, 1][k % 5]; store.put({ at: east(cz - 0.5 + k * 0.1, y0 + shelfGap + 0.005, 0.09), high: 0.17 + 0.05 * q, form, stop: [0, 1, 0, 0, 1][k % 5], dye: DYES['abwsgrcktyu'[k]], stuff: [0, 0, 4, 0, 1][Math.floor(q * 5)], label: 100 + k, style: [0, 6, 1][k % 3], glass: GLASSES[[0, 1, 5, 0, 7][Math.floor(hash(q * 9) * 5)]], level: FORMS[form].full * (0.5 + 0.5 * q), seed: q, dust: 0.5, finish: k % 2 ? 1 : 0, top: '#7A5230', side: -1, turn: [0, Math.PI + 0.3 * (q - 0.5), 0], cell: [y0 + shelfGap, y0 + 2 * shelfGap, cz - w / 2, cz + w / 2] }); }
     pile.put(m.chrome, lathe([[0.075, 0], [0.09, 0.008], [0.095, 0.05], [0.1, 0.052], [0.092, 0.046], [0.084, 0.012], [0, 0.008]], 32), east(cz + 0.2, y0 + 3 * shelfGap + 0.005, 0.2));
     pile.put(m.chrome, lathe([[0.05, 0], [0.056, 0.006], [0.056, 0.1], [0.06, 0.104], [0.06, 0.12], [0.01, 0.13], [0.015, 0.145], [0, 0.15]], 26), east(cz + 0.42, y0 + 3 * shelfGap + 0.005, 0.18));
-    [[-0.06, 0.2, 0, 3, 'c', 0, 98], [0.1, 0.16, 6, 0, 'b', 0, 94], [0.24, 0.2, 3, 1, 'o', 0, -1], [0.38, 0.17, 1, 0, 'v', 0, 86], [0.49, 0.13, 6, 4, 'r', 0, 51]].forEach(([z, high, form, stop, ink, stuff, label], k) => store.put({ at: east(cz + z, y0 + shelfGap + 0.005, 0.2), high, form, stop, dye: DYES[ink], stuff, label, style: 6, glass: GLASSES[k === 3 ? 7 : 0], level: FORMS[form].full * 0.9, seed: hash(k * 3 + 1), dust: 0.2, finish: [0, 1, 1, 1, 2][stop], top: stop === 4 ? '#7E0A0C' : '#7A5230', side: -1, turn: [0, Math.PI + 0.2 * (k % 2), 0], cell: [y0 + shelfGap, y0 + 2 * shelfGap, cz - w / 2, cz + w / 2] }));
+    [[-0.06, 0.2, 0, 3, 'c', 0, 98], [0.1, 0.16, 6, 0, 'b', 0, named('IODINE')], [0.24, 0.2, 3, 1, 'o', 0, -1], [0.38, 0.17, 1, 0, 'v', 0, named('BELLADONNA')], [0.49, 0.13, 6, 4, 'r', 0, named('HEART, LEFT')]].forEach(([z, high, form, stop, ink, stuff, label], k) => store.put({ at: east(cz + z, y0 + shelfGap + 0.005, 0.2), high, form, stop, dye: DYES[ink], stuff, label, style: [6, 1, 6, 3, 1][k], glass: GLASSES[k === 3 ? 7 : 0], level: FORMS[form].full * 0.9, seed: hash(k * 3 + 1), dust: 0.2, finish: [0, 1, 1, 1, 2][stop], top: stop === 4 ? '#7E0A0C' : '#7A5230', side: -1, turn: [0, Math.PI + 0.2 * (k % 2), 0], cell: [y0 + shelfGap, y0 + 2 * shelfGap, cz - w / 2, cz + w / 2] }));
     pile.put(m.steel, sheet(1, 1, (u, v) => [(u - 0.5) * 0.3, v * 0.07 * (1 - 0.4 * u), 0]), east(cz - 0.1, y0 + 0.02, 0.18), EAST);
     pile.put(m.walnut, rod([east(cz + 0.05, y0 + 0.05, 0.18), east(cz + 0.16, y0 + 0.06, 0.18), east(cz + 0.2, y0 + 0.03, 0.18)], 0.013, 10));
     for (let k = 0; k < 2; k += 1) pile.put(m.linen, block(0.24, 0.05, 0.2, 0.02, k + 5), east(cz + 0.38, y0 + 0.03 + k * 0.05, 0.2), EAST);
@@ -1888,6 +1922,28 @@ export function build(ctx) {
     for (const s of [-1, 1]) for (const o of [-0.2, 0.2]) pile.put(m.walnut, lathe([[0.018, 0], [0.03, 0.3], [0.024, 0.56], [0.034, 0.64]], 9), [x + s * 0.64, DECK, z + o]);
     for (const s of [-1, 0, 1]) { pile.put(m.walnut, fascia(0.42, 0.08, 0.012, 0.008), [x + s * 0.45, y - 0.1, z + 0.24]); pile.put(m.brass, knob(0.012), [x + s * 0.45, y - 0.1, z + 0.262]); }
     for (let k = 0; k < 4; k += 1) pile.put(m[['leather', 'paint', 'hose', 'leather'][k]], new THREE.BoxGeometry(0.2 - 0.01 * k, 0.03 + 0.012 * hash(k), 0.27 - 0.012 * k), [x - 0.52, y + 0.02 + 0.037 * k, z - 0.02], [0, 0.2 * (hash(k * 3) - 0.5) * 2, 0]);
+    // What the desk was being used for: a brass microscope, a ledger, ink and a quill, a cup gone cold.
+    {
+      const [a, c] = [x + 0.36, z - 0.03];
+      const tilt = 0.42;
+      const up = (u, v, s2 = 0) => [a + s2, y + 0.075 + v * Math.cos(tilt) + u * Math.sin(tilt), c + u * Math.cos(tilt) - v * Math.sin(tilt)];
+      pile.put(m.old, vessel([[0.05, 0.065, 0, 4], [0.053, 0.068, 0.006, 4], [0.05, 0.065, 0.014, 4], [0, 0, 0.018, 4]], 30), [a, y, c]);
+      for (const s of [-1, 1]) pile.put(m.brass, rod([[a + s * 0.022, y + 0.014, c - 0.02], [a + s * 0.02, y + 0.06, c - 0.012], [a + s * 0.014, y + 0.085, c - 0.004]], 0.006, 6, 8));
+      pile.put(m.brass, rod([up(-0.012, 0), up(-0.03, 0.08), up(-0.03, 0.15), up(-0.012, 0.19), up(0.03, 0.195)], 0.0075, 14, 9));
+      pile.put(m.brass, lathe([[0.006, 0], [0.008, 0.004], [0.0115, 0.02], [0.0115, 0.034], [0.0155, 0.036], [0.0155, 0.16], [0.018, 0.163], [0.018, 0.172], [0.0125, 0.176], [0.0125, 0.215], [0.0175, 0.219], [0.0175, 0.227], [0, 0.228]], 26, 0.0004), up(0.036, 0.07), [-tilt, 0, 0]);
+      pile.put(m.old, block(0.062, 0.005, 0.058, 0.002), up(0.032, 0.052), [-tilt, 0, 0]);
+      pile.put(m.pane, new THREE.BoxGeometry(0.056, 0.0014, 0.018), up(0.034, 0.0562), [-tilt, 0, 0]);
+      pile.put(m.chrome, lathe([[0, 0], [0.017, 0.001], [0.018, 0.004], [0, 0.0045]], 18), up(0.03, 0.006), [-0.9, 0, 0]);
+      for (const s of [-1, 1]) pile.put(m.brass, lathe([[0.003, 0], [0.003, 0.012], [0.0115, 0.013], [0.0115, 0.021], [0, 0.022]], 16), up(-0.028, 0.12), [0, 0, (-s * Math.PI) / 2]);
+      for (const s of [-1, 1]) pile.put(m.paper, draped(8, 1, (u, v) => { const q = s > 0 ? u : 1 - u; return [s * q * 0.13, 0.01 + 0.022 * Math.sin(Math.min(1, q * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * q), (v - 0.5) * -0.19]; }, (u, v) => [u, v], (u) => 0.55 + 0.5 * (s > 0 ? u : 1 - u)), [x + 0.13, y, z + 0.11], [0, 0.12, 0]);
+      pile.put(m.leather, block(0.275, 0.009, 0.2, 0.003), [x + 0.13, y + 0.005, z + 0.11], [0, 0.12, 0]);
+      const inkAt = [x + 0.2, y, z - 0.12];
+      store.put({ at: inkAt, high: 0.055, form: 8, stop: -1, dye: DYES.i, level: 0.5, label: named('INK, SECRET'), style: 6, seed: 0.4, dust: 0.3, turn: [0, -Math.PI / 2, 0], cell: [y, y + 0.4, -7.24, -6.3] });
+      pile.put(m.paper, sheet(3, 12, (u, v) => { const q = (u - 0.5) * 2; const wide = v < 0.3 ? 0.0012 : 0.016 * Math.sin(Math.min(1, (v - 0.3) / 0.7 + 0.08) * Math.PI) ** 0.6; return [q * wide + 0.05 * v * v, v * 0.24, 0.006 * q * q - 0.05 * v]; }), [inkAt[0], y + 0.012, inkAt[2]], [0, 0.5, -0.12]);
+      pile.put(m.clay, lathe([[0.02, 0], [0.024, 0.002], [0.026, 0.008], [0.036, 0.03], [0.041, 0.058], [0.0395, 0.0585], [0.034, 0.032], [0.02, 0.008], [0, 0.007]], 26, 0.0005), [x + 0.58, y, z + 0.1]);
+      pile.put(m.clay, rod([[x + 0.617, y + 0.048, z + 0.1], [x + 0.64, y + 0.044, z + 0.1], [x + 0.638, y + 0.024, z + 0.1], [x + 0.612, y + 0.02, z + 0.1]], 0.0036, 10, 7));
+      pile.put(m.hose, new THREE.CircleGeometry(0.034, 18), [x + 0.58, y + 0.034, z + 0.1], [-Math.PI / 2, 0, 0]);
+    }
     const j = [x - 0.12, y, z];
     pile.put(m.glass, lathe([[0.115, 0.05], [0.115, 0.38]], 36), j);
     pile.put(m.steel, lathe([[0.135, 0], [0.135, 0.03], [0.125, 0.04], [0.125, 0.055], [0.1, 0.055], [0, 0.055]], 36), j);
