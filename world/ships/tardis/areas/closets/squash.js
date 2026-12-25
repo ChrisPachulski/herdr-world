@@ -3,12 +3,14 @@
 // glass: the low one throws the great window's bars down the wall the ball is played to, the high one
 // lays the roof's panes on the boards. A stair goes down two sides of the well to a lane behind the
 // court's glass back wall, the lane to a club room under the corridors, and a second stair from there
-// up to the marker's balcony. The ball plays on by itself.
-import { THREE, std, basic, canvasTex, lighting, panel, tiling, shadows, vista, heap, scatter, FRONT, FLOOR_UP } from './kit.js';
+// up to the marker's balcony. The ship's coral has rooted in the corner by the wall the ball is played
+// to, and climbs past the gallery's end into the roof. The ball plays on by itself.
+import { THREE, std, basic, canvasTex, lighting, panel, tiling, vista, heap, scatter, FRONT, FLOOR_UP } from './kit.js';
 import { metal, leather, bone } from '../../worn.js';
 import { TAU, FACE, roundel } from '../../kit.js';
 import { loadProp, placed } from '../../props/props.js';
-import { rgb, frontPicture, sidePicture, plainPicture, mapleStrips, maplePicture, oakPicture, leafPicture, stringsPicture, towelPicture, bumpPicture, honoursPicture, boardPicture, numeralPicture, brickPicture, farPicture, photoPicture, rulesPicture, noticePicture, deepPicture } from './squash-pictures.js';
+import { rgb, frontPicture, sidePicture, plainPicture, mapleStrips, maplePicture, oakPicture, leafPicture, stringsPicture, towelPicture, bumpPicture, honoursPicture, boardPicture, numeralPicture, brickPicture, farPicture, photoPicture, rulesPicture, noticePicture, deepPicture, rugPicture, planPicture, scarfPicture, castOn } from './squash-pictures.js';
+import { CASE, cupsCase } from './squash-cups.js';
 
 // The room's measures, in metres: x across it, y over the door's floor, d in from the door (z = -d).
 const GROUND = -5;                                    // the court's floor
@@ -30,11 +32,18 @@ const BOW = { x: 0.46, d: -0.6, r: 4.09 };             // the gallery's bowed fr
 // The stairs, each wide enough for half a metre of clear lane: down along the door's wall from `x`, down the lane, up to the balcony.
 const FLIGHT = { x: -1.9, run: 2.5, wide: 1.38 }, LANE = { d: 2.58, run: 2.62, wide: 1.38 }, CLIMB = { x: 2.15, d: 9.6, run: 2.2, wide: 1.34 };
 const TURNPOST = LOW.x0 + LANE.wide - 0.03;             // where the first two meet, a post at this x
+// How the club room is set out: the cabinet of cups on the drum, the armchair across from it with a rug between, the
+// stringer's desk against the far wall of the way under the balcony.
+const CUPS = { x: -3.3 }, CHAIR = { x: -3.02, d: 8.78 }, RUG = { x: -3.05, d: 9.84, long: 2.2, wide: 1.0 }, DESK = { d: 8.92, long: 1.16 }, HANG = -3.19;
 const TIN = 0.43, SERVE = 1.78, OUT = 3.88, OUTBY = 2.0; // the lines, over the court's floor
 const SHORT = -1.25;                                  // the short line across it, at this x
 const DOOR = { d0: 5.33, d1: 6.69 };                    // the way through the glass wall
 const BALL = 0.026;
-const SUNS = [new THREE.Vector3(-1.4, 0.9, -1).normalize(), new THREE.Vector3(-0.25, 1, 0.35).normalize()];
+// The two suns. This world leans so far that neither sets: each goes round a small circle in the sky, `wide` radians
+// from its middle, once in `period` seconds of the clock every sky goes by (a whole number of times a day), and the
+// light on the court goes with it, never off the window or the roof.
+const SUNS = [{ middle: new THREE.Vector3(-1.4, 0.9, -1).normalize(), wide: 0.13, period: 960 }, { middle: new THREE.Vector3(-0.25, 1, 0.35).normalize(), wide: 0.1, period: 1440 }].map((sun) => ({ ...sun, first: sun.middle.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0).cross(sun.middle).normalize(), sun.wide) }));
+const sunAt = ({ first, middle, period }, seconds, out) => out.copy(first).applyAxisAngle(middle, (TAU * (seconds % period)) / period);
 const at3 = (x, y, d) => [x, y, -d];
 
 ///////////////
@@ -42,7 +51,6 @@ const at3 = (x, y, d) => [x, y, -d];
 ///////////////
 
 const f = (n) => Number(n).toFixed(4);
-const v3 = (v) => 'vec3(' + f(v.x) + ',' + f(v.y) + ',' + f(v.z) + ')';
 
 // The roof, the great window and the sky beyond them, as the shaders know them: how much of either
 // sun reaches a point and in what colour, and what is seen looking out.
@@ -50,6 +58,8 @@ const SKY = `
 uniform sampler2D leaves;
 uniform sampler2D farLand;
 uniform float sway;
+uniform vec3 sunLow;
+uniform vec3 sunHigh;
 float grain(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 float noise(vec2 p) {
   vec2 i = floor(p), u = fract(p);
@@ -76,9 +86,9 @@ float pane(vec3 q, float e) {
 // The great window: a grid below its spring, a fan of rays and rings above it.
 float casement(vec2 q, float e) {
   vec2 p = q - vec2(${f(WINDOW.x)}, ${f(WINDOW.spring)});
-  if (p.y < 0.0) return smoothstep(-e, e, ${f(WINDOW.half)} - abs(p.x)) * smoothstep(-e, e, q.y - ${f(WINDOW.sill)}) * bars(p.x, 0.8, 0.02, e) * bars(p.y, 1.0, 0.016, e);
+  if (p.y < 0.0) return smoothstep(-e, e, ${f(WINDOW.half)} - abs(p.x)) * smoothstep(-e, e, q.y - ${f(WINDOW.sill)}) * bars(p.x, 0.8, 0.03, e) * bars(p.y, 1.0, 0.024, e);
   float r = length(p);
-  float on = smoothstep(-e, e, ${f(WINDOW.half)} - r) * smoothstep(0.022 - e, 0.026 + e, p.y) * bars(r, 0.8, 0.02, e);
+  float on = smoothstep(-e, e, ${f(WINDOW.half)} - r) * smoothstep(0.022 - e, 0.026 + e, p.y) * bars(r, 0.8, 0.028, e);
   if (r > 0.8) on *= smoothstep(0.013 - e, 0.016 + e, abs(fract(atan(p.y, p.x) / 0.5236 + 0.5) - 0.5) * 0.5236 * r);
   return on;
 }
@@ -100,13 +110,13 @@ vec4 bough(vec2 at, float blur) {
 vec2 overRoof(vec3 q, vec3 d) { return q.xz + d.xz / max(d.y, 0.12) * 1.2; }
 // The low sun, through the window or over it through the roof.
 vec3 lowSun(vec3 p) {
-  vec3 s = ${v3(SUNS[0])};
+  vec3 s = sunLow;
   if (p.z < -5.35) return vec3(0.0);
   float tw = (-5.36 - p.z) / s.z, tr = toRoof(p, s), tl = p.x > -4.5 ? (-4.5 - p.x) / s.x : 0.0;
   if (tl < min(tw, tr)) return vec3(0.0);
   if (tw < tr) {
     vec3 q = p + s * tw;
-    float on = casement(q.xy, 0.004 + 0.0046 * tw);
+    float on = casement(q.xy, 0.005 + 0.0062 * tw);
     if (on < 0.001) return vec3(0.0);
     return stain(q.xy) * on * (1.0 - 0.8 * smoothstep(0.3, 1.5, tw) * bough(q.xy * 1.15 + vec2(-0.4, 0.2), 1.2).a);
   }
@@ -115,7 +125,7 @@ vec3 lowSun(vec3 p) {
 }
 // The high one, through the roof alone: the lid and the gallery stand in its way.
 vec3 highSun(vec3 p) {
-  vec3 s = ${v3(SUNS[1])};
+  vec3 s = sunHigh;
   if (p.z < -5.36 && p.y + s.y * (-5.36 - p.z) / s.z > ${f(LID)}) return vec3(0.0);
   float tr = toRoof(p, s);
   if (p.x < -4.5 || (-4.5 - p.x) / s.x < tr || (-0.5 - p.z) / s.z < tr) return vec3(0.0);
@@ -137,7 +147,7 @@ vec3 skyTo(vec3 d) {
   float lit = cloud(q * 1.15 + sway * 0.006 + vec2(-0.32, 0.26));
   vec3 puff = mix(vec3(0.24, 0.05, 0.035), vec3(1.1, 0.46, 0.14), clamp(0.5 + 2.6 * (n - lit), 0.0, 1.0));
   air = mix(air, puff, smoothstep(0.38, 0.62, n) * 0.9 * smoothstep(-0.02, 0.16, d.y));
-  float a = max(dot(d, ${v3(SUNS[0])}), 0.0), b = max(dot(d, ${v3(SUNS[1])}), 0.0);
+  float a = max(dot(d, sunLow), 0.0), b = max(dot(d, sunHigh), 0.0);
   air += vec3(1.3, 0.55, 0.14) * pow(a, 14.0) * 0.7 + vec3(30.0, 22.0, 12.0) * smoothstep(0.9982, 0.9988, a);
   return air + vec3(1.0, 0.4, 0.12) * pow(b, 60.0) + vec3(14.0, 6.0, 2.4) * smoothstep(0.9992, 0.9996, b);
 }
@@ -161,6 +171,102 @@ vec3 beyond(vec3 q, vec3 d, float blur) {
 }
 `;
 
+// What stands between a point and a sun: each sun has drawn the room's own parts once, as far as it sees
+// them (sunShades), and this looks a point up in that. The further off what shades it, the softer.
+const SHADES = (plain) => `
+uniform highp sampler2D shadeLow;
+uniform highp sampler2D shadeHigh;
+uniform mat4 toLow;
+uniform mat4 toHigh;
+uniform vec3 spanLow;
+uniform vec3 spanHigh;
+float past(highp sampler2D seen, vec3 q, vec3 span) {
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 1.0;
+  float z = q.z - 0.011 / span.z;
+  float turn = 6.2832 * fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))));
+  ${plain ? 'float r = 0.02;' : `float sum = 0.0, n = 0.0;
+  for (int k = 0; k < 7; k++) {
+    float a = turn + float(k) * 2.4;
+    float d = texture2D(seen, q.xy + vec2(cos(a), sin(a)) * 0.052 * sqrt((float(k) + 0.5) / 7.0) / span.xy).r;
+    if (d < z) { sum += d; n += 1.0; }
+  }
+  if (n < 0.5) return 1.0;
+  float r = clamp((z - sum / n) * span.z * 0.0062, 0.0085, 0.052);`}
+  float lit = 0.0;
+  for (int k = 0; k < ${plain ? 5 : 20}; k++) {
+    float a = turn + float(k) * 2.4;
+    lit += step(z, texture2D(seen, q.xy + vec2(cos(a), sin(a)) * r * sqrt((float(k) + 0.5) / ${plain ? '5.0' : '20.0'}) / span.xy).r);
+  }
+  return lit / ${plain ? '5.0' : '20.0'};
+}
+float pastLow(vec3 p) { return past(shadeLow, (toLow * vec4(p, 1.0)).xyz, spanLow); }
+float pastHigh(vec3 p) { return past(shadeHigh, (toHigh * vec4(p, 1.0)).xyz, spanHigh); }
+`;
+
+// The two suns' pictures of what stands in their way: drawn the first time the room is, and one of them again
+// whenever its sun has gone far enough round to shift a shade by a few millimetres.
+const STEP_ON = 0.0007;
+const HALVED = new THREE.Matrix4().makeScale(0.5, 0.5, 0.5);
+function sunShades(room, size) {
+  const uniforms = {}, eyes = [];
+  [['Low', SUNS[0], 5.5], ['High', SUNS[1], FAR]].forEach(([name, sun, d1]) => {
+    const eye = new THREE.OrthographicCamera(), way = sunAt(sun, 0, new THREE.Vector3());
+    const corners = [WELL.x0, WELL.x1].flatMap((x) => [GROUND, ROOF.ridge].flatMap((y) => [0.5, d1].map((d) => new THREE.Vector3(x, y, -d))));
+    const target = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthTexture: new THREE.DepthTexture(size, size, THREE.UnsignedIntType) });
+    const to = uniforms['to' + name] = { value: new THREE.Matrix4() }, span = uniforms['span' + name] = { value: new THREE.Vector3(1, 1, 1) };
+    uniforms['shade' + name] = { value: target.depthTexture };
+    uniforms['sun' + name] = { value: way };
+    const box = new THREE.Box3(), at = new THREE.Vector3();
+    // Turned to where its sun is now.
+    const aim = () => {
+      eye.position.copy(way).multiplyScalar(20);
+      eye.lookAt(0, 0, 0);
+      eye.updateMatrixWorld(true);
+      box.makeEmpty();
+      for (const p of corners) box.expandByPoint(at.copy(p).applyMatrix4(eye.matrixWorldInverse));
+      Object.assign(eye, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: -box.max.z - 1, far: -box.min.z + 0.1 });
+      eye.updateProjectionMatrix();
+      to.value.makeTranslation(0.5, 0.5, 0.5).multiply(HALVED).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
+      span.value.set(eye.right - eye.left, eye.top - eye.bottom, eye.far - eye.near);
+    };
+    eyes.push({ eye, target, sun, way, aim, drawn: new THREE.Vector3() });
+  });
+  // The suns set to a time of the clock.
+  const turn = (seconds) => { for (const { sun, way } of eyes) sunAt(sun, seconds, way); };
+  // Everything solid in the room but `bare`, the walls and floors themselves, which throw nothing on one another.
+  const watch = (bare) => {
+    const cast = new THREE.Scene(), dark = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const seen = room.children.filter((o) => o.isMesh);
+    for (const o of seen) {
+      if (!o.material.isMeshStandardMaterial || o.material.transparent || bare.has(o.material)) continue;
+      const copy = new THREE.Mesh(o.geometry, dark);
+      copy.position.copy(o.position);
+      copy.frustumCulled = false;
+      cast.add(copy);
+    }
+    const draw = (renderer) => {
+      const first = !eyes[1].drawn.lengthSq(), owed = eyes.filter(({ way, drawn }) => way.distanceToSquared(drawn) > STEP_ON * STEP_ON);
+      if (!owed.length) return;
+      const before = renderer.getRenderTarget(), [xr, auto, count] = [renderer.xr.enabled, renderer.shadowMap.autoUpdate, renderer.info.autoReset];
+      renderer.xr.enabled = renderer.shadowMap.autoUpdate = renderer.info.autoReset = false;
+      for (const one of first ? owed : owed.slice(0, 1)) {
+        one.drawn.copy(one.way);
+        one.aim();
+        renderer.setRenderTarget(one.target);
+        renderer.state.buffers.depth.setMask(true);
+        renderer.clear();
+        renderer.render(cast, one.eye);
+      }
+      renderer.xr.enabled = xr;
+      renderer.shadowMap.autoUpdate = auto;
+      renderer.info.autoReset = count;
+      renderer.setRenderTarget(before);
+    };
+    seen.forEach((o) => { o.onBeforeRender = draw; });
+  };
+  return { uniforms, watch, turn };
+}
+
 // What a look from p along w meets in the court, for what mirrors it: its walls in their own
 // pictures under their own light, the window, the roof, the marker's balcony, the lane.
 const SEEN = `
@@ -174,7 +280,7 @@ vec3 onWall(vec3 q, vec3 n) {
     float d = length(to);
     got += lampTint[k] * max(dot(n, to / d) * 0.8 + 0.2, 0.0) / (1.0 + d * d / (lampReach[k] * lampReach[k]) * 3.0);
   }
-  float s = dot(n, ${v3(SUNS[0])});
+  float s = dot(n, sunLow);
   if (s > 0.0) got += sunTint * SUNLOW * s * lowSun(q);
   return got;
 }
@@ -299,7 +405,7 @@ function maker(heaped, frame = null, off = NEARBY) {
     const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b), way = to.clone().sub(from);
     put(m, new THREE.CylinderGeometry(r, r, way.length(), sides, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize())), from.add(to).multiplyScalar(0.5).toArray());
   };
-  const bent = (m, points, r, segs = 12, closed = false) => put(m, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), closed), segs, r, sidesOf(r, off), closed), [0, 0, 0]);
+  const bent = (m, points, r, segs = 12, closed = false, sides = sidesOf(r, off)) => put(m, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), closed), segs, r, sides, closed), [0, 0, 0]);
   // A fielded panel, bevelled up from its frame, facing +z.
   // `foot` and `head` lift its lower and upper edge by so much for each metre across, as a stair's panels lean.
   const fielded = (m, w, h, at, turn, e = 0.045, z = 0.016, foot = 0, head = 0) => {
@@ -338,14 +444,15 @@ function maker(heaped, frame = null, off = NEARBY) {
   return { put, box, turned, bar, bent, fielded, cut };
 }
 
-// A ragged outline round (u, v), as plaster breaks.
-const ragged = (u, v, ru, rv, seed, n = 30) => Array.from({ length: n }, (_, k) => {
-  const a = (k / n) * TAU, r = 0.78 + 0.34 * scatter(seed + k * 3.7) + 0.13 * Math.sin(a * 3 + seed);
+// The outline plaster leaves when it comes away in slabs: long lazy edges with a few corners knocked in.
+const chipped = (u, v, ru, rv, seed, n = 34) => Array.from({ length: n }, (_, k) => {
+  const a = ((k + 0.7 * (scatter(seed + k * 1.9) - 0.5)) / n) * TAU;
+  const r = 0.9 + 0.11 * Math.sin(a * 2 + seed) + 0.09 * Math.sin(a * 3 + seed * 1.7) + 0.05 * Math.sin(a * 7 + seed * 2.3) + 0.09 * (scatter(seed + k * 3.7) - 0.5);
   return [u + Math.cos(a) * ru * r, v + Math.sin(a) * rv * r];
 });
 
 // A turned baluster `high` tall.
-const baluster = (high, k = 1) => [[0.02, 0], [0.013, 0.06], [0.025, 0.18], [0.011, 0.44], [0.02, 0.48], [0.011, 0.52], [0.02, 0.94]].map(([r, y]) => [r * k, y * high]);
+const baluster = (high, k = 1) => [[0.02, 0], [0.013, 0.06], [0.025, 0.18], [0.011, 0.44], [0.02, 0.48], [0.011, 0.52], [0.02, 1]].map(([r, y]) => [r * k, y * high]);
 
 ///////////////
 // The room
@@ -358,7 +465,52 @@ export function build(ctx) {
   let about = null;
   const within = (frame, draw) => { about = frame; draw(); about = null; };
   const settled = (g, at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1]) => (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(...size)).premultiply(about));
-  const pile = { put: (m, g, ...how) => (about ? heaped.put(m, settled(g, ...how), [0, 0, 0]) : heaped.put(m, g, ...how)), done: () => heaped.done() };
+  // The faces of whatever `draw` puts down, kept as well, for the shade it throws on the walls (thrown on them below).
+  let kept = null;
+  const noted = (draw) => { kept = []; draw(); const all = kept; kept = null; return all; };
+  const whole = new THREE.Matrix4();
+  // A face is left out where no eye that can come to see it is ever before it: the backs of what hangs on a wall,
+  // the tops of what is over every head. The eyes are the corners of where feet can go, [x0, x1, d0, d1, floor].
+  const eyes = (...spans) => spans.flatMap(([x0, x1, d0, d1, y]) => [x0, x1].flatMap((x) => [d0, d1].flatMap((d) => [y + 0.7, y + 2.2].map((h) => [x, h, -d]))));
+  const UP = [[-1.4, 1.4, -4, 1.5, 0], [-1.8, 2.2, 1.4, 3.2, STEP], [-5.2, -1.4, 1.5, 2.3, STEP]], LANES = [[-5.2, -4.4, 1.5, 9.1, MID], [-5.2, -3.2, 2.5, 9.1, GROUND]];
+  const BELOW = [[-5.3, 3.1, 8.5, 10.8, GROUND], [-0.4, 3.3, 9.8, 10.7, MID], [-3.3, 3.3, 8.5, 10.7, MID]], PLAY = [[-3.8, 2.2, 2.8, 8, GROUND], [-4.1, 2.42, 8.15, 9.3, MID]];
+  const EYES = { all: eyes(...UP, ...LANES, ...PLAY, ...BELOW), club: eyes(...BELOW), clubEnd: eyes(...BELOW, ...LANES), court: eyes(...UP, ...LANES, ...PLAY), beneath: eyes(...LANES, ...PLAY) };
+  // Who can see a thing that lies wholly between these heights and depths: the club room under its balcony is walled off from the court.
+  const lookers = (p) => {
+    let x0 = 99, x1 = -99, y1 = -99, d0 = 99, d1 = -99;
+    for (let i = 0; i < p.length; i += 3) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y1 = Math.max(y1, p[i + 1]); d0 = Math.min(d0, -p[i + 2]); d1 = Math.max(d1, -p[i + 2]); }
+    if (d0 > 8.2 && y1 < MID - 0.1) return x0 > -3.4 && d1 < 9.6 ? EYES.club : EYES.clubEnd;
+    if (d1 < 8.12) return y1 < STEP - 0.27 && d1 < 3.55 && x0 > -1.9 ? EYES.beneath : EYES.court;
+    return EYES.all;
+  };
+  const seenOnly = (g) => {
+    const p = g.attributes.position.array, stay = [], from = lookers(p);
+    for (let i = 0; i < p.length; i += 9) {
+      const [ax, ay, az] = [p[i], p[i + 1], p[i + 2]], [ux, uy, uz] = [p[i + 3] - ax, p[i + 4] - ay, p[i + 5] - az], [vx, vy, vz] = [p[i + 6] - ax, p[i + 7] - ay, p[i + 8] - az];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      if (from.some(([x, y, z]) => (x - ax) * nx + (y - ay) * ny + (z - az) * nz > 0)) stay.push(i / 3);
+    }
+    if (stay.length * 9 === p.length) return g;
+    const out = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(g.attributes)) {
+      const n = a.itemSize * 3, to = new Float32Array(stay.length * n);
+      stay.forEach((v, k) => to.set(a.array.subarray(v * a.itemSize, v * a.itemSize + n), k * n));
+      out.setAttribute(name, new THREE.BufferAttribute(to, a.itemSize));
+    }
+    return out;
+  };
+  const pile = {
+    put: (m, g, ...how) => {
+      const was = about, both = m.side === THREE.DoubleSide || g.userData.both;
+      about ??= whole;
+      const made = settled(g, ...how);
+      about = was;
+      if (kept) kept.push(made.attributes.position.array);
+      const left = both ? made : seenOnly(made);
+      if (left.attributes.position.count) heaped.put(m, left, [0, 0, 0]);
+    },
+    done: () => heaped.done(),
+  };
   const all = maker(pile);
   const { put, box, turned, bar, bent, fielded, cut } = all;
   const far = maker(pile, null, HIGH_UP);
@@ -393,12 +545,13 @@ export function build(ctx) {
     }),
     club: lighting(ctx, {
       lamps: [
-        { at: at3(-3.6, -2.98, 10.5), color: '#FFD08C', power: 2.1, reach: 1.35 },         // over the long bench
-        { at: at3(-2.1, -3.36, 8.6), color: '#FFCB88', power: 2.3, reach: 0.85 },           // the stringer's
-        { at: at3(-2.62, -3.98, 10.54), color: '#FFB868', power: 1.9, reach: 0.9 },         // by the armchair
+        { at: at3(-3.1, -2.5, 9.95), color: '#FFD08C', power: 2.2, reach: 1.45 },           // the pair before the cabinet
+        { at: at3(3.08, -3.42, 8.92), color: '#FFCB88', power: 1.9, reach: 0.8 },           // over the stringer's desk
+        { at: at3(-2.16, -3.98, 8.66), color: '#FFB868', power: 1.9, reach: 0.9 },          // by the armchair
         { at: at3(-1.6, -1.3, 9.9), color: '#FFC27A', power: 0.75, reach: 1.9 },            // up under the lid
         { at: at3(3.2, -1.6, 11.05), color: '#FFC27A', power: 1.0, reach: 1.3 },             // at the head of the stair up
-        { at: at3(1.05, -3.02, 8.62), color: '#FFC880', power: 1.1, reach: 0.95 },            // over the cups
+        { at: at3(2.1, -3.05, 8.62), color: '#FFC880', power: 1.1, reach: 0.95 },            // along the way to the desk
+        { at: at3(-3.9, -2.9, 9.95), color: '#FFBE78', power: 2.1, reach: 1.35 },            // the roundels, on the lockers
       ], sky: '#1F1A17', bounce: '#1E130B', low: [LOW.x0, GROUND, -LOW.d1], high: [LOW.x1, LID, -(FAR + 0.1)],
     }),
   };
@@ -407,7 +560,8 @@ export function build(ctx) {
   const wrapped = (texture) => { texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping; return texture; };
   const land = farPicture();
   land.wrapS = THREE.MirroredRepeatWrapping;
-  const own = { leaves: { value: wrapped(leafPicture(plain)) }, farLand: { value: land }, sway: { value: 0 }, ballAt: { value: ballAt }, sunTint: { value: new THREE.Color(SUN) } };
+  const shades = sunShades(room, plain ? 1024 : 2048);
+  const own = { leaves: { value: wrapped(leafPicture(plain)) }, farLand: { value: land }, sway: { value: 0 }, ...shades.uniforms, ballAt: { value: ballAt }, sunTint: { value: new THREE.Color(SUN) } };
 
   // The suns on a material, and the ball's shade, before the lamps are laid on it: for what stands in the well.
   const sunned = (material, light, { more = '', funcs = '', uniforms = {}, name = '' } = {}) => {
@@ -417,15 +571,15 @@ export function build(ctx) {
       was?.call(material, shader, renderer);
       Object.assign(shader.uniforms, own, uniforms);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n#define SUNLOW 1.9\n#define SUNHIGH 2.1\n' + SKY + 'uniform vec3 ballAt;\nuniform vec3 sunTint;\n' + funcs)
+        .replace('#include <common>', '#include <common>\n#define SUNLOW 1.9\n#define SUNHIGH 2.1\n' + SKY + SHADES(plain) + 'uniform vec3 ballAt;\nuniform vec3 sunTint;\n' + funcs)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
   vec3 nRoom = normalize(mat3(toRoom) * inverseTransformDirection(normal, viewMatrix));
   ${more}
-  float d1 = dot(nRoom, ${v3(SUNS[0])}), d2 = dot(nRoom, ${v3(SUNS[1])});
+  float d1 = dot(nRoom, sunLow), d2 = dot(nRoom, sunHigh);
   vec3 sun = vec3(0.0);
-  if (d1 > 0.0) sun += sunTint * SUNLOW * d1 * lowSun(vInRoom + nRoom * 0.004);
-  if (d2 > 0.0) sun += sunTint * vec3(1.0, 0.74, 0.62) * SUNHIGH * d2 * highSun(vInRoom + nRoom * 0.004);
+  if (d1 > 0.0) { vec3 s = lowSun(vInRoom + nRoom * 0.004); if (s.r + s.g + s.b > 0.004) sun += sunTint * SUNLOW * d1 * s * pastLow(vInRoom + nRoom * 0.012); }
+  if (d2 > 0.0) { vec3 s = highSun(vInRoom + nRoom * 0.004); if (s.r > 0.004) sun += sunTint * vec3(1.0, 0.74, 0.62) * SUNHIGH * d2 * s * pastHigh(vInRoom + nRoom * 0.012); }
   totalEmissiveRadiance += diffuseColor.rgb * (1.0 - 0.6 * metalnessFactor) * sun;
 }`);
     };
@@ -488,7 +642,7 @@ export function build(ctx) {
     silver: () => gleam(paint('#A8ACB0', { rough: 0.12, metal: 0.85, emissive: '#0C0C0C' }), 1.25),
     cream: () => gleam(paint('#CDBE98', { rough: 0.34, emissive: '#1A140A' }), 0.45, false),
     red: () => paint('#B02418', { rough: 0.38 }),
-    soffit: () => { const m = paint('#7E6242', { rough: 0.6, emissive: '#3A2412' }); m.map = m.emissiveMap = oakMap; return m; },
+    soffit: () => { const m = paint('#6A5038', { rough: 0.6, emissive: '#1C1008' }); m.map = m.emissiveMap = oakMap; return m; },
     cushion: () => { const m = paint('#4E1A14', { rough: 0.55, emissive: '#0A0302' }); m.bumpMap = bump; m.bumpScale = 0.8; return gleam(m, 0.25, false); },
     canvas: () => { const m = paint('#8E2A1C', { rough: 0.85, emissive: '#140402' }); m.bumpMap = bump; m.bumpScale = 0.6; return m; },
     enamel: () => gleam(paint('#1C4434', { rough: 0.18, emissive: '#04100A' }), 0.8, false),
@@ -499,12 +653,16 @@ export function build(ctx) {
     rubber: () => paint('#26262A', { rough: 0.55, emissive: '#0A0A0C' }),
     plaster: () => { const m = paint('#FFFFFF', { rough: 0.8 }); m.map = plainMap; m.bumpMap = bump; m.bumpScale = 1.2; return m; },
     crumb: () => { const m = paint('#C8B48E', { rough: 0.95 }); m.bumpMap = bump; m.bumpScale = 3; return m; },
+    coat: () => { const m = paint('#A29684', { rough: 0.98 }); m.map = plainMap; m.bumpMap = bump; m.bumpScale = 5; return m; },
+    stone: () => { const m = paint('#CFC4AC', { rough: 0.9 }); m.map = plainMap; m.bumpMap = bump; m.bumpScale = 2; return m; },
+    lath: () => { const m = paint('#8C7E6C', { rough: 0.9 }); m.map = m.bumpMap = oakMap; m.bumpScale = 1.2; return m; },
     brick: () => { const m = paint('#FFFFFF', { rough: 0.16, emissive: '#020604' }); m.map = brickMap; m.bumpMap = brickBump; m.bumpScale = 1.6; return gleam(m, 0.7, false); },
     floor: () => { const m = paint('#8E7C60', { rough: 0.2 }); m.map = oakBoards; m.bumpMap = oakBoards; m.bumpScale = 0.35; return gleam(m, 0.55, false); },
     crust: () => { const m = paint('#C0965A', { rough: 0.6, metal: 0.3, emissive: '#1C0E04' }); m.map = ctx.mats.panel.map ?? null; m.bumpMap = bump; m.bumpScale = 2.4; return m; },
     fins: () => { const m = paint('#FFFFFF', { rough: 0.36, metal: 0.35, emissive: '#6A4A24' }); m.map = m.bumpMap = m.emissiveMap = ctx.mats.fins.map; m.bumpScale = 2; return m; },
-    coral: () => { const m = paint('#F0D8B0', { rough: 0.9, emissive: '#2A1A0E' }); m.map = m.bumpMap = ctx.mats.coral.map; m.bumpScale = 1.6; return bone(m); },
+    coral: () => { const m = paint('#FFF6EA', { rough: 0.9, emissive: '#5E5040' }); m.map = m.bumpMap = m.emissiveMap = ctx.mats.coral.map; m.bumpScale = 2; return bone(m, { relief: 1.6, grime: 0.6 }); },
     towel: () => { const m = paint('#FFFFFF', { rough: 0.95, side: THREE.DoubleSide, emissive: '#1A140C' }); m.map = m.bumpMap = towelMap; m.bumpScale = 1.5; return m; },
+    scarf: () => { const m = paint('#FFFFFF', { rough: 0.95, side: THREE.DoubleSide, emissive: '#100A06' }); m.map = m.bumpMap = scarfPicture(); m.bumpScale = 1.5; return m; },
     straw: () => { const m = paint('#D8B878', { rough: 0.8, emissive: '#1C1206' }); m.bumpMap = strung; m.bumpScale = 2; return m; },
     drink: () => paint('#F0DC8C', { rough: 0.08, opacity: 0.62, emissive: '#5A3E10' }),
     clear: () => { const m = paint('#E8F4F0', { rough: 0.04, opacity: 0.28, side: THREE.DoubleSide }); m.depthWrite = false; return m; },
@@ -529,7 +687,17 @@ export function build(ctx) {
   });
   const smudges = heap(room);
   const behind = (x, y, d, w, h, yaw) => { const g = new THREE.PlaneGeometry(w, h); if (about) smudges.put(smudge, settled(g, at3(x, y, d), [0, yaw, 0]), [0, 0, 0]); else smudges.put(smudge, g, at3(x, y, d), [0, yaw, 0]); };
-  const storey = (y) => { const g = new THREE.Group(); g.position.y = y; room.add(g); return shadows(g); };
+  // Under what stands on a floor: a dark of the room's own, `w` by `d` about (x, z).
+  const pool = basic('#FFFFFF', { opacity: 1, depthWrite: false });
+  pool.map = canvasTex(64, 64, (pen, w, h) => {
+    const g = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    for (const [at, a] of [[0, 0.78], [0.45, 0.5], [1, 0]]) g.addColorStop(at, rgb(8, 4, 2, a));
+    pen.clearRect(0, 0, w, h);
+    pen.fillStyle = g;
+    pen.fillRect(0, 0, w, h);
+  });
+  Object.assign(pool, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const storey = (y) => ({ put: (x, z, w, d, turn = 0) => smudges.put(pool, new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), [x, y + FLOOR_UP + 0.004, z], [0, turn, 0]) });
   const under = { up: storey(0), front: storey(STEP), low: storey(GROUND), mid: storey(MID) };
   const TOWARD = { door: 0, back: Math.PI, right: Math.PI / 2, left: -Math.PI / 2 };       // the yaw of a face looking toward the door, away from it, to the right, to the left
 
@@ -557,7 +725,7 @@ export function build(ctx) {
     put(m.fins, frame, at, [0, yaw, 0]);
     if (!fine) { put(lens, glass, at, [0, yaw, 0]); return; }
     const r = d * 0.52, turn = new THREE.Matrix4().makeRotationY(yaw).setPosition(...at);
-    const R = maker(pile, turn);
+    const R = maker(pile, turn, m === K ? 0.006 : NEARBY);
     R.turned(m.brass, [[r * 1.1, d * 0.085], [r * 1.05, d * 0.12], [r * 0.97, d * 0.06]], [0, 0, 0], [Math.PI / 2, 0, 0]);
     const dome = new THREE.CircleGeometry(r, sidesOf(r));
     R.put(lens, dome, [0, 0, d * 0.06]);
@@ -583,15 +751,17 @@ export function build(ctx) {
     m.bumpScale = 1.5;
     return sunned(m, zone.court, { more, name });
   };
-  // Where its plaster has come away: by the coral in the corner, high up by the window, and a small patch lower down.
-  const BROKEN = [ragged(6.62, -1.62, 0.5, 0.62, 3), ragged(4.3, 1.75, 0.62, 0.98, 11, 36), ragged(2.55, 3.05, 0.3, 0.26, 19, 22)];
-  const CRACKS = [[6.62 - 0.95, 2.95, 2.5, 1.5], [6.62 - 0.5 - 0.42, 3.0, 3.9, 1.1], [4.3 - 0.5 - 0.55, 6.1, 3.6, 1.7], [4.3 - 0.4, 5.75, 4.5, 1.3], [4.3 - 0.2, 7.7, 1.9, 0.9], [2.55 - 0.75, 8.0, 3.7, 0.9], [2.55 - 0.5, 7.75, 4.9, 1.6], [0.4, 0.0, 1.4, 1.1], [2.2, 4.9, 4.4, 0.8]];
+  // Where the coral, climbing past, has sprung its plaster off the laths; the cracks run out from there and from the coral.
+  const SPRUNG = chipped(4.5, 0.62, 0.5, 0.7, 12, 38);
+  const BROKEN = [SPRUNG];
+  const CRACKS = [[4.5, 5.62, 0.5, 1.2], [3.65, 5.1, 4.3, 1.5], [4.3, 5.0, 5.2, 1.3], [4, 6.3, 1.9, 0.9], [2.95, 7.1, 1.0, 1.1], [2.6, 3.0, 5.6, 1.2], [2.7, 1.6, 0.2, 1.4], [2.75, 4.1, 0.6, 0.9], [6.6, 0.0, 1.7, 1.0]];
   const frontMap = frontPicture(7.35, 8.9, CRACKS);
   const nearMap = sidePicture(FX - BX, 3.92, false, 3, { cracks: [[2.2, 3.9, 4.9, 1.4], [5.1, 1.9, 4.2, 0.9]], tally: 5.0 });
   const farMap = sidePicture(FX - BX, MID - GROUND, true, 5, { cracks: [[1.2, 2.2, 4.6, 1.1], [4.4, 0, 1.3, 0.8]] });
   const frontWall = wallOf(frontMap, lined(`min(abs(vInRoom.y - ${f(GROUND + SERVE)}), abs(vInRoom.y - ${f(GROUND + OUT)})) + 9.0 * step(vInRoom.z, -${f(FAR)}) + 9.0 * step(-${f(NEAR)}, vInRoom.z)`, 'vInRoom.z'), 'front ');
   const slope = `mix(${f(GROUND + OUTBY)}, ${f(GROUND + OUT)}, (vInRoom.x - ${f(BX)}) / ${f(FX - BX)})`;
-  const nearWall = wallOf(nearMap, lined(`abs(vInRoom.y - ${slope})`, 'vInRoom.x'), 'near ');
+  // The roundels under the gallery light the wall behind them.
+  const nearWall = wallOf(nearMap, lined(`abs(vInRoom.y - ${slope})`, 'vInRoom.x') + [-0.42, 1.02].map((x) => `{ vec3 to = vec3(${f(x)}, ${f(STEP - 0.3)}, -3.13) - vInRoom; float r2 = dot(to, to); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.66, 0.34) * 0.62 * max(to.z * -1.0, 0.0) * max(to.y, 0.0) / (r2 * r2 + 0.12); }`).join('\n'), 'near ');
   const farWall = wallOf(farMap, lined('9.0', 'vInRoom.x'), 'far ');
   cut(frontWall, [[0.5, GROUND], [FAR, GROUND], [FAR, LID], [WELL.d1, LID], [WELL.d1, ROOF.eave], [0.5, ROOF.eave]], BROKEN, (d, y) => at3(FX, y, d), (d, y) => [(d - 0.5) / 7.35, (y - GROUND) / 8.9], [-1, 0, 0]);
   const string = [[FLIGHT.x, STEP - 0.2], [BX - 0.08, STEP - 0.2 - ((STEP - MID) / FLIGHT.run) * (FLIGHT.x - BX + 0.08)]];    // the underside of the stair over the side wall
@@ -609,14 +779,115 @@ export function build(ctx) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.computeVertexNormals();
+    g.userData.both = true;                              // seen from either side
+    pile.put(m, g, [0, 0, 0]);
+  };
+  C.crumb.side = G.crumb.side = THREE.DoubleSide;
+  // A corbel: one moulded block standing `out` from a wall, `high` and `wide`, its head at `at`, facing `yaw`.
+  const corbel = (m, at, yaw, out, high, wide) => {
+    const side = new THREE.Shape();
+    side.moveTo(0, 0);
+    side.lineTo(out, 0);
+    side.lineTo(out, -high * 0.2);
+    side.quadraticCurveTo(out * 0.99, -high * 0.42, out * 0.7, -high * 0.5);
+    side.quadraticCurveTo(out * 0.32, -high * 0.6, out * 0.28, -high * 0.82);
+    side.quadraticCurveTo(out * 0.22, -high * 0.98, 0, -high);
+    side.lineTo(0, 0);
+    put(m, new THREE.ExtrudeGeometry(side, { depth: wide - 0.016, bevelEnabled: true, bevelSize: 0.007, bevelThickness: 0.008, bevelSegments: 1, curveSegments: 3 }).translate(0, 0, 0.008 - wide / 2).rotateY(yaw), at);
+  };
+  // How plaster comes off a wall: the white skim breaks back first, then the coarse brown coat under it in a
+  // slope, down to the laths it was pushed through, some of them gone; and in the dark behind, the ship.
+  // `to(u, v, z)` is a point of the wall, z behind its face; `gone` the outline inside which the laths are out.
+  const between = (m, A, B, to) => {
+    const pos = [], uv = [], n = A.length;
+    for (let k = 0; k < n; k += 1) {
+      const j = (k + 1) % n;
+      for (const p of [A[k], A[j], B[j], A[k], B[j], B[k]]) { pos.push(...to(...p)); uv.push(p[0], p[1] + p[2] * 3); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
     put(m, g, [0, 0, 0]);
   };
-  const crumb = C.crumb, crumbUp = G.crumb;
-  crumb.side = crumbUp.side = THREE.DoubleSide;
-  for (const hole of BROKEN) brink(hole, crumb, (d, y, z) => at3(FX + z, y, d), 0.075);
-  put(C.crust, panel(4.2, 4.2).rotateY(-Math.PI / 2), at3(WELL.x1 - 0.004, 1.9, 3.4));
-  put(C.crust, panel(1.7, 2.1).rotateY(-Math.PI / 2), at3(WELL.x1 - 0.004, -1.65, 6.6));
-  for (const [d, y] of [[4.06, 2.28], [4.55, 2.28], [4.3, 1.86], [4.79, 1.86], [3.81, 1.86], [4.06, 1.44], [4.55, 1.44], [4.3, 1.02], [2.55, 3.05], [6.35, -1.4], [6.84, -1.4], [6.6, -1.82], [7.05, -1.82]]) shipRoundel(C, 0.24, at3(WELL.x1 - 0.006, y, d), TOWARD.left, false);
+  // Where the line v = y crosses an outline, in pairs from one side to the other.
+  const across = (outline, y) => {
+    const at = [];
+    outline.forEach(([u, v], k) => { const [u2, v2] = outline[(k + 1) % outline.length]; if ((v > y) !== (v2 > y)) at.push(u + ((y - v) / (v2 - v)) * (u2 - u)); });
+    return at.sort((a, b) => a - b);
+  };
+  const brokenOff = (m, outline, to, gone, seed) => {
+    const mid = [0, 1].map((k) => outline.reduce((s, p) => s + p[k], 0) / outline.length);
+    // The outline drawn in by about `by` metres, unevenly, at depth z.
+    const inward = (by, z, s) => outline.map(([u, v], k) => { const l = Math.hypot(u - mid[0], v - mid[1]), r = by * (0.35 + 1.3 * scatter(seed + s + k * 5.3)); return [u + ((mid[0] - u) / l) * r, v + ((mid[1] - v) / l) * r, z + 0.004 * (scatter(k * 3.1 + s) - 0.5) * (z > 0.01 ? 1 : 0)]; });
+    const face = outline.map(([u, v]) => [u, v, 0]), skim = inward(0.006, 0.006, 1), ledge = inward(0.05, 0.009, 2), slope = inward(0.085, 0.029, 3), foot = inward(0.092, 0.037, 4);
+    between(m.crumb, face, skim, to);
+    between(m.coat, skim, ledge, to);
+    between(m.coat, ledge, slope, to);
+    between(m.coat, slope, foot, to);
+    // Riven laths, each a little out of true, nailed across every 47 mm.
+    const low = Math.min(...outline.map((p) => p[1])), high = Math.max(...outline.map((p) => p[1]));
+    for (let k = 0, v = low + 0.02; v < high; k += 1, v += 0.047) {
+      const span = across(outline, v), out = across(gone, v);
+      for (let i = 0; i + 1 < span.length; i += 2) {
+        const runs = [];
+        let from = span[i] - 0.02;
+        for (let j = 0; j + 1 < out.length; j += 2) { runs.push([from, out[j] + 0.09 * (scatter(seed + k * 7.7) - 0.4)]); from = out[j + 1] - 0.09 * (scatter(seed + k * 9.1) - 0.4); }
+        runs.push([from, span[i + 1] + 0.02]);
+        for (const [a, b] of runs) {
+          if (b - a < 0.03) continue;
+          const tilt = 0.012 * (scatter(seed + k * 3.3 + a) - 0.5), h = 0.0145 + 0.003 * scatter(k * 1.9 + seed), z = 0.03 + 0.003 * scatter(k * 4.1 + a), pos = [], uv = [];
+          const spot = (u, up, back) => to(u, v + tilt * (u - a) + up, z + back);
+          for (const [p, q, r, s] of [[[a, h, 0], [b, h, 0], [b, -h, 0], [a, -h, 0]], [[a, h, 0.008], [b, h, 0.008], [b, h, 0], [a, h, 0]], [[a, -h, 0], [b, -h, 0], [b, -h, 0.008], [a, -h, 0.008]], [[b, h, 0], [b, h, 0.008], [b, -h, 0.008], [b, -h, 0]]]) for (const c of [p, q, r, p, r, s]) { pos.push(...spot(...c)); uv.push(c[1] + v * 7, c[0]); }
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+          g.computeVertexNormals();
+          put(m.lath, g, [0, 0, 0]);
+        }
+      }
+    }
+  };
+  for (const m of [C, G]) m.coat.side = m.lath.side = THREE.DoubleSide;
+  // The dark that gathers in under the edge of it, before what lies behind.
+  const hollow = basic('#FFFFFF', { opacity: 1, depthWrite: false });
+  hollow.map = canvasTex(128, 128, (pen, w, h) => {
+    pen.clearRect(0, 0, w, h);
+    const g = pen.createRadialGradient(w / 2, h / 2, w * 0.1, w / 2, h / 2, w / 2);
+    for (const [at, a] of [[0, 0.25], [0.45, 0.6], [0.8, 0.93], [1, 0.97]]) g.addColorStop(at, rgb(12, 6, 3, a));
+    pen.fillStyle = g;
+    pen.fillRect(0, 0, w, h);
+  });
+  // What came down: lumps of it where they fell, [x, y, d] within half of `size`.
+  const fallen = (m, [x, y, d], [wide, long], count, seed, most = 0.05) => {
+    for (let k = 0; k < count; k += 1) {
+      const s = most * (0.22 + 0.78 * scatter(seed + k * 3.7) ** 3), g = new THREE.OctahedronGeometry(1, 0), p = g.attributes.position;
+      for (let i = 0; i < p.count; i += 1) { const w = 0.75 + 0.5 * scatter(seed + k + Math.round(p.getX(i) * 3 + p.getY(i) * 5 + p.getZ(i) * 11)); p.setXYZ(i, p.getX(i) * w, p.getY(i) * w, p.getZ(i) * w); }
+      g.computeVertexNormals();
+      const near = scatter(seed + k * 5.9) - 0.5;
+      put(k % 3 ? m.coat : m.crumb, g, at3(x + (scatter(seed + k * 7.3) - 0.5) * wide, y + s * 0.3, d + near * Math.abs(near) * 2 * long), [0.5 * scatter(k), k * 1.7, 0.4 * scatter(k * 2.2)], [s, s * 0.42, s * 0.8]);
+    }
+  };
+  const onFront = (d, y, z) => at3(FX + z, y, d);
+  brokenOff(C, SPRUNG, onFront, chipped(4.44, 0.7, 0.23, 0.4, 31, 18), 11);
+  put(C.crust, panel(1.6, 1.9).rotateY(-Math.PI / 2), at3(WELL.x1 - 0.004, 0.62, 4.5));
+  for (const [d, y] of [[4.42, 0.9], [4.29, 0.56], [4.55, 0.56]]) shipRoundel(C, 0.2, at3(WELL.x1 - 0.006, y, d), TOWARD.left, false);
+  smudges.put(hollow, new THREE.PlaneGeometry(1.3, 1.6).rotateY(-Math.PI / 2), at3(FX + 0.0725, 0.64, 4.46));
+  // It lies along the foot of the wall, a few flat pieces leaning where they slid down the tin, and dust with it.
+  fallen(C, [FX - 0.17, GROUND + FLOOR_UP, 4.5], [0.26, 1.0], 26, 5);
+  for (const [d, s, lean] of [[4.18, 0.13, 0.42], [4.62, 0.17, 0.3], [4.86, 0.09, 0.55]]) {
+    const edge = chipped(0, 0, s, s * 0.72, d * 7, 13), lay = (g) => g.rotateZ(0.5 * Math.sin(d * 9)).rotateX(-lean).rotateY(-Math.PI / 2), at = at3(FX - 0.085 - s * 0.66 * Math.sin(lean), GROUND + s * 0.62 * Math.cos(lean), d);
+    const slab = new THREE.Shape(edge.map(([u, v]) => new THREE.Vector2(u, v))), skin = new THREE.Shape(edge.map(([u, v]) => new THREE.Vector2(u * 0.95, v * 0.94)));
+    put(C.coat, lay(new THREE.ExtrudeGeometry(slab, { depth: 0.022, bevelEnabled: false })), at);
+    put(C.plaster, lay(new THREE.ShapeGeometry(skin).translate(0, 0, 0.0245)), at);
+    under.low.put(FX - 0.14, -d, 0.3, s * 2.9);
+  }
+  const dusty = basic('#FFFFFF', { opacity: 0.34, depthWrite: false });
+  dusty.map = canvasTex(128, 128, (pen, w, h) => {
+    pen.clearRect(0, 0, w, h);
+    for (let k = 0; k < 60; k += 1) { const r = 6 + 20 * scatter(k * 2.3), x = w / 2 + (scatter(k * 3.1) - 0.5) * (w - 2 * r) * scatter(k * 1.3), y = h / 2 + (scatter(k * 4.7) - 0.5) * (h - 2 * r) * scatter(k * 2.9), g = pen.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgb(196, 172, 132, 0.3)); g.addColorStop(1, rgb(196, 172, 132, 0)); pen.fillStyle = g; pen.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  });
+  smudges.put(dusty, new THREE.PlaneGeometry(0.62, 1.7).rotateX(-Math.PI / 2), at3(FX - 0.3, GROUND + FLOOR_UP + 0.003, 4.5));
 
   // The tin: sheets of dented metal, a red batten along its top.
   const dented = canvasTex(1024, 80, (pen, w, h) => {
@@ -682,6 +953,11 @@ export function build(ctx) {
     float s = dot(to, way), off = length(to - way * s);
     if (s > 0.0) seen += vec3(3.2, 2.1, 1.05) * exp(-off * off / 0.006) + vec3(0.4, 0.22, 0.08) * exp(-off * off / 0.06);
   }
+  // The coral's trunk, a leaning column to it.
+  vec3 stem = vec3(-0.02, 4.1, -0.52), root = vec3(2.24, ${f(GROUND)}, -2.86), from = vInRoom - root;
+  float sw = dot(way, stem), ss = dot(stem, stem), high = clamp((dot(stem, from) - sw * dot(way, from)) / (ss - sw * sw), 0.0, 1.0);
+  float reach = dot(root + stem * high - vInRoom, way), wide = 0.19 + 0.12 * pow(1.0 - high, 6.0), miss = length(from + way * reach - stem * high);
+  if (reach > 0.0) seen = mix(seen, vec3(0.2, 0.11, 0.045) * (0.6 + 0.7 * high), 0.85 - 0.85 * smoothstep(wide - 0.05 - 0.04 * reach, wide + 0.04 * reach, miss));
   float bs = dot(toBall, way);
   if (bs > 0.0) seen *= smoothstep(0.7, 1.15, length(toBall - way * bs) / ${f(BALL)});
   float graze = 1.0 - max(dot(-look, up), 0.0);
@@ -728,7 +1004,7 @@ export function build(ctx) {
     if (d > NEAR + 0.1 && d < FAR - 0.1) { put(paneOf, new THREE.PlaneGeometry(0.12, top - GROUND), at3(BX - 0.07, (GROUND + top) / 2, d)); put(edgeGlass, new THREE.BoxGeometry(0.004, top - GROUND, 0.012), at3(BX - 0.13, (GROUND + top) / 2, d)); }
     for (const y of [GROUND + 0.09, top - 0.09]) {
       box(C.steel, 0.026, 0.11, 0.11, at3(BX, y, Math.min(FAR - 0.06, Math.max(NEAR + 0.06, d))));
-      turned(C.brass, [[0, 0.009], [0.014, 0.006], [0.02, 0]], at3(BX + 0.013, y, Math.min(FAR - 0.06, Math.max(NEAR + 0.06, d))), [0, 0, -Math.PI / 2]);
+      turned(C.brass, [[0, 0.009], [0.014, 0.006], [0.02, 0]], at3(BX + 0.013, y, Math.min(FAR - 0.06, Math.max(NEAR + 0.06, d))), [0, 0, -Math.PI / 2], 6);
     }
   }
   box(C.steel, 0.04, 0.035, FAR - NEAR, at3(BX, top + 0.012, (NEAR + FAR) / 2), undefined, 0.008);
@@ -743,7 +1019,7 @@ export function build(ctx) {
 
   // Three lamps in cages under the lid, green enamel over white.
   const caged = (m, [x, y, z], drop, k = 1) => {
-    const { bar, turned, bent } = maker(pile, null, 0.0032);
+    const { bar, turned, bent } = maker(pile, null, 0.0044);
     bar(m.iron, [x, y + 0.12 * k, z], [x, y + drop, z], 0.011);
     turned(m.brass, [[0.03, 0.17], [0.036, 0.13], [0.036, 0.08], [0.028, 0.06]].map(([r, h]) => [r * k, h * k]), [x, y, z]);
     turned(m.enamel, [[0.03, 0.135], [0.07, 0.125], [0.17, 0.07], [0.235, 0.005], [0.243, -0.004]].map(([r, h]) => [r * k, h * k]), [x, y, z]);
@@ -751,9 +1027,10 @@ export function build(ctx) {
     put(bulb, globe(0.052 * k), [x, y - 0.005, z], [0, 0, 0], [1, 1.25, 1]);
     for (let j = 0; j < 5; j += 1) {
       const a = (j / 5) * TAU + x, at = (r, dy) => [x + Math.cos(a) * r * k, y + dy * k, z + Math.sin(a) * r * k];
-      bent(m.iron, [at(0.14, 0.02), at(0.14, -0.05), at(0.11, -0.12), at(0.012, -0.155)], 0.004 * k, 4);
+      bent(m.iron, [at(0.2, 0.034), at(0.15, -0.03), at(0.11, -0.12), at(0.012, -0.155)], 0.0042 * k, 4, false, 3);
     }
     for (const [r, dy] of [[0.143, -0.03]]) put(m.iron, hoop(r * k, 0.004 * k, TAU, 0.0032).rotateX(Math.PI / 2), [x, y + dy * k, z]);
+    turned(m.brass, [[0.02, 0.04], [0.02, 0.118]].map(([r, h]) => [r * k, h * k]), [x, y, z], undefined, 8);
   };
   for (const at of COURT_LAMPS) { caged(C, at, LID - at[1]); turned(C.brass, [[0.07, 0], [0.066, -0.02], [0.02, -0.035], [0, -0.035]].reverse(), [at[0], LID, at[2]]); }
 
@@ -768,11 +1045,16 @@ export function build(ctx) {
   const clubPlan = [[LOW.x0, FAR + 0.1], [LOW.x1, FAR + 0.1], ...drum(LOW.x1, LOW.x0)];
   cut(K.plaster, clubPlan, [], (x, d) => at3(x, LID, d), (x, d) => [x, d], [0, -1, 0]);
   lidOver(C.plaster, BX, LOW.x1, FAR, FAR + 0.1);
-  box(K.oakDark, 7.6, 0.12, 0.2, at3(LOW.x0 + 3.8, LID - 0.06, 9.75), undefined, 0.02);
-  for (const x of [-4.6, -3.2, -1.7, -0.2, 1.3]) box(K.oakDark, 0.12, 0.1, drumAt(x) - 9.75, at3(x, LID - 0.05, (drumAt(x) + 9.75) / 2), undefined, 0.014);
+  box(K.oakDark, LOW.x1 - LOW.x0, 0.07, 0.22, at3((LOW.x0 + LOW.x1) / 2, LID - 0.035, 9.75), undefined, 0.02);   // shallow, for it passes over the stair's head
+  for (const x of [-4.6, -3.2, -1.7, -0.2, 1.3, 2.7]) box(K.oakDark, 0.12, 0.055, drumAt(x) - 9.75, at3(x, LID - 0.0275, (drumAt(x) + 9.75) / 2), undefined, 0.014);
   // Shallow beams across the court's lid, and boarding between them.
   for (const x of [-3.75, -1.9, 0.1, 1.95]) box(C.oakDark, 0.1, 0.05, FAR - WELL.d1, at3(x, LID - 0.02, (FAR + WELL.d1) / 2), undefined, 0.01);
-  for (const d of [5.44, FAR + 0.02]) box(C.oakDark, FX - BX, 0.06, 0.12, at3((FX + BX) / 2, LID - 0.02, d), undefined, 0.01);
+  box(C.oakDark, FX - LOW.x0, 0.06, 0.12, at3((FX + LOW.x0) / 2, LID - 0.02, FAR + 0.02), undefined, 0.01);
+  // The great beam along the lid's edge, which carries the wall above and the roof's near end: from the lane's
+  // wall to the wall the ball is played to, on a stepped corbel at either end.
+  box(C.oakDark, FX - LOW.x0, 0.2, 0.2, at3((FX + LOW.x0) / 2, LID - 0.1, WELL.d1 + 0.08), undefined, 0.024);
+  box(C.oak, FX - LOW.x0, 0.035, 0.23, at3((FX + LOW.x0) / 2, LID - 0.045, WELL.d1 + 0.08), undefined, 0.008);
+  for (const [x, s] of [[FX, -1], [LOW.x0, 1]]) corbel(C.oak, at3(x, LID - 0.2, WELL.d1 + 0.08), s > 0 ? 0 : Math.PI, 0.26, 0.34, 0.18);
 
   ///////////////
   // The well: its upper walls, the roof, the great window
@@ -846,13 +1128,16 @@ export function build(ctx) {
   far.box(G.oak, 0.14, 0.16, WELL.d1 - 0.5, at3(ROOF.mid, ROOF.ridge - 0.07, 3), undefined, 0.03);
   for (const d of TRUSS) {
     for (const s of [-1, 1]) {
-      const turn = [0, 0, -s * lean], x = ROOF.mid + s * 3.4;
+      const turn = [0, 0, -s * lean], w = s > 0 ? FX : WELL.x0, on = (out, y, d2 = d) => at3(w - s * out, ROOF.eave + y, d2);   // a point `out` from the wall it stands against
       far.box(G.iron, slant, 0.022, 0.095, roofSpot(s, 0.5, d, 0.12), turn, 0.005);
       far.box(G.iron, slant, 0.09, 0.02, roofSpot(s, 0.5, d, 0.08), turn, 0.005);
-      const foot = x - (s > 0 ? 0.08 : 0);
-      far.box(G.iron, 0.035, 0.95, 0.09, at3(foot + s * 0.06, ROOF.eave - 0.56, d), undefined, 0.008);
-      far.bent(G.iron, [at3(foot + s * 0.04, ROOF.eave - 0.98, d), at3(foot - s * 0.06, ROOF.eave - 0.5, d), at3(foot - s * 0.36, ROOF.eave - 0.12, d), at3(foot - s * 0.86, ROOF.eave + 0.3, d)], 0.024, 8);
-      for (const y of [-0.9, -0.65, -0.22]) far.turned(G.brass, [[0, 0.014], [0.014, 0.01], [0.02, 0]], at3(foot + s * 0.042, ROOF.eave + y, d), [0, 0, (s * Math.PI) / 2]);
+      // Its foot: an iron post on a plate bolted to the wall, standing on a stepped stone let into it; a brace from there up to the rafter.
+      far.box(G.iron, 0.014, 1.02, 0.15, on(0.007, -0.6));
+      far.box(G.iron, 0.05, 1.0, 0.05, on(0.036, -0.59));
+      corbel(G.stone, on(0, -1.09), s > 0 ? Math.PI : 0, 0.17, 0.27, 0.2);
+      const reach = w - s * 0.98;
+      far.bent(G.iron, [on(0.05, -1.0), on(0.12, -0.52), on(0.44, -0.12), at3(reach, roofAt(reach) - 0.15, d)], 0.024, 8);
+      for (const y of [-1.0, -0.7, -0.24]) for (const q of [-0.052, 0.052]) far.turned(G.brass, [[0, 0.016], [0.013, 0.012], [0.017, 0]], on(0.013, y, d + q), [0, 0, (s * Math.PI) / 2]);
       far.bar(G.iron, at3(ROOF.mid, ROOF.eave + 0.42, d), at3(ROOF.mid + s * 1.75, roofAt(ROOF.mid + 1.75) - 0.1, d), 0.014);
     }
     far.bar(G.iron, at3(WELL.x0 + 0.1, ROOF.eave + 0.02, d), at3(FX - 0.02, ROOF.eave + 0.02, d), 0.016);
@@ -878,9 +1163,9 @@ export function build(ctx) {
       F.box(m.brass, w, 0.008, 0.012, [0, s * (h / 2 - 0.004), 0.02]);
     }
   };
-  behind(WELL.x0 + 0.006, 1.75, 3.45, 2.5, 2.0, TOWARD.right);
-  framed(G, honoursPicture(), 1.96, 1.47, at3(WELL.x0, 1.85, 3.42), TOWARD.right, { bevel: 0.1, glow: '#4A3018' });
-  shipRoundel(G, 0.4, at3(WELL.x0 + 0.004, 1.85, 2.08), TOWARD.right);
+  behind(WELL.x0 + 0.006, 1.5, 3.45, 2.5, 2.0, TOWARD.right);
+  framed(G, honoursPicture(), 1.96, 1.47, at3(WELL.x0, 1.6, 3.42), TOWARD.right, { bevel: 0.1, glow: '#4A3018' });
+  shipRoundel(G, 0.4, at3(WELL.x0 + 0.004, 1.6, 2.08), TOWARD.right);
   for (const d of [2.5, 2.98, 3.32, 4.2, 4.66]) shipRoundel(G, 0.2, at3(WELL.x0 + 0.004, 3.35, d), TOWARD.right, false);
 
   ///////////////
@@ -902,14 +1187,14 @@ export function build(ctx) {
   };
   const facing = (F, m, points, z = 0) => F.cut(m, points, [], (u, v) => [u, v, z], flatUv, [0, 0, 1]);
   // Oak, fielded, in `n` bays between `foot(u)` and `high`, a rail at 0.95 over its foot; plaster over it to the roof.
-  const oaken = (a, b, n, foot, { low = null, top = true } = {}) => length(a, b, (F, w, xOf) => {
+  const oaken = (a, b, n, foot, { low = null, top = true, hem = 0.1 } = {}) => length(a, b, (F, w, xOf) => {
     const wide = w / n;
     facing(F, G.oakDark, [[0, low ?? foot(0)], [w, low ?? foot(w)], [w, high], [0, high]]);
     for (let k = 0; k < n; k += 1) {
       const u = (k + 0.5) * wide, y = foot(u), tilt = Math.atan2(foot(u + 0.1) - foot(u - 0.1), 0.2);
       F.fielded(G.oak, wide - 0.1, 0.72, [u, y + 0.56, 0.006], undefined, 0.05, 0.02, Math.tan(tilt), Math.tan(tilt));
       F.fielded(G.oak, wide - 0.1, high - 0.16 - y - 1.1, [u, (y + 1.1 + high - 0.16) / 2, 0.006], undefined, 0.05, 0.02, Math.tan(tilt), 0);
-      for (const e of k === n - 1 ? [0, 1] : [0]) F.box(G.oak, 0.09, high - y + 0.1, 0.032, [Math.min(w - 0.045, Math.max(0.045, (k + e) * wide)), (high + y - 0.1) / 2, 0.016]);
+      for (const e of k === n - 1 ? [0, 1] : [0]) F.box(G.oak, 0.09, high - y + hem, 0.032, [Math.min(w - 0.045, Math.max(0.045, (k + e) * wide)), (high + y - hem) / 2, 0.016]);
       F.box(G.oak, (wide + 0.02) / Math.cos(tilt), 0.09, 0.036, [u, y + 1.0, 0.018], [0, 0, tilt]);
       F.box(G.oakDark, (wide + 0.02) / Math.cos(tilt), 0.17, 0.034, [u, y + 0.085, 0.017], [0, 0, tilt]);
     }
@@ -918,7 +1203,7 @@ export function build(ctx) {
     F.box(G.oakDark, w + 0.1, 0.04, 0.17, [w / 2, high + 0.12, 0.08], undefined, 0.012);
     if (!top) return;
     const ridge = (ROOF.mid - a[0]) / ((b[0] - a[0]) || 1) * w;
-    facing(F, G.plaster, [[0, high], [w, high], [w, roofAt(xOf(w))], ...(ridge > 0 && ridge < w ? [[ridge, ROOF.ridge]] : []), [0, roofAt(xOf(0))]], 0.02);
+    facing(F, G.plaster, [[-0.021, high], [w + 0.021, high], [w + 0.021, roofAt(xOf(w + 0.021))], ...(ridge > 0 && ridge < w ? [[ridge, ROOF.ridge]] : []), [-0.021, roofAt(xOf(-0.021))]], 0.02);   // a little past its ends, to meet the next at the corner
   });
   const down = (x) => STEP + (MID - STEP) * Math.min(1, Math.max(0, (FLIGHT.x - x) / FLIGHT.run));
   const TURN = [[FX, 1.32], [1.55, face]];
@@ -927,7 +1212,7 @@ export function build(ctx) {
   oaken([-0.68, face], [-1.65, face], 2, () => STEP, { top: false });
   oaken([-1.65, face], [-1.65, HEAD], 1, () => STEP);
   oaken([-1.65, HEAD], [CANT[0], HEAD], 3, (u) => down(-1.65 - u));
-  oaken([CANT[0], HEAD], [CANT[1], CANT[2]], 2, () => -0.1);
+  oaken([CANT[0], HEAD], [CANT[1], CANT[2]], 2, () => -0.1, { hem: 0 });
   {
     // Under that turning the stair goes on down beside a lower wall, with a flat head over it.
     cut(G.oakDark, [[CANT[0], MID], [WELL.x0, MID], [WELL.x0, -0.1], [CANT[0], -0.1]], [], (x, y) => at3(x, y, HEAD), flatUv, [0, 0, -1]);
@@ -946,14 +1231,16 @@ export function build(ctx) {
   box(G.oak, c.w + 0.26, 0.13, 0.05, at3(0, c.t + 0.065, face + 0.025), undefined, 0.014);
   box(G.oakDark, c.w + 0.4, 0.05, 0.1, at3(0, c.t + 0.155, face + 0.045), undefined, 0.014);
   // Over the door plaster, most of it come down: the ship's own wall, warm and humming, where it has.
-  const overDoor = [[-1.65, high], [1.55, high], [1.55, roofAt(1.55)], [ROOF.mid, ROOF.ridge], [-1.65, roofAt(-1.65)]];
-  const gap = ragged(-0.05, 3.98, 1.36, 0.92, 23, 40).map(([x, y]) => [x, Math.min(roofAt(x) - 0.12, Math.max(high + 0.2, y))]);
+  const overDoor = [[-1.65, high], [1.63, high], [1.63, roofAt(1.63)], [ROOF.mid, ROOF.ridge], [-1.65, roofAt(-1.65)]];
+  const gap = chipped(-0.05, 3.98, 1.36, 0.92, 23, 44).map(([x, y]) => [x, Math.min(roofAt(x) - 0.12, Math.max(high + 0.2, y))]);
   cut(G.plaster, overDoor, [gap], (x, y) => at3(x, y, face + 0.08), flatUv, [0, 0, -1]);
-  brink(gap, crumbUp, (x, y, z) => at3(x, y, face + 0.08 - z), 0.075);
+  brokenOff(G, gap, (x, y, z) => at3(x, y, face + 0.08 - z), chipped(-0.1, 4.0, 1.02, 0.62, 41, 28), 23);
+  smudges.put(hollow, new THREE.PlaneGeometry(3.0, 2.1).rotateY(Math.PI), at3(-0.05, 3.98, face + 0.006));
+  fallen(G, [-1.0, STEP + FLOOR_UP, face + 0.15], [0.5, 0.16], 10, 9, 0.034);
   cut(G.crust, overDoor, [], (x, y) => at3(x, y, face + 0.004), flatUv, [0, 0, -1]);
   for (let row = 0; row < 5; row += 1) for (let col = -3; col <= 3; col += 1) {
     const x = -0.05 + (col + (row % 2) * 0.5) * 0.5, y = 3.12 + row * 0.43;
-    if ((x + 0.05) ** 2 / 1.95 + (y - 3.98) ** 2 / 0.98 < 1 && y < roofAt(x) - 0.25) shipRoundel(G, 0.25, at3(x, y, face + 0.008), TOWARD.back, false);
+    if ((x + 0.1) ** 2 / 1.3 + (y - 4.0) ** 2 / 0.5 < 1 && y < roofAt(x) - 0.25) shipRoundel(G, 0.25, at3(x, y, face + 0.008), TOWARD.back, false);
   }
 
   // The gallery is raked. From the door's platform four steps go down to its front row, which is
@@ -985,13 +1272,38 @@ export function build(ctx) {
   bent(G.oak, along(BOW.r + 0.02, -0.03), 0.038, 26);
   bent(G.oakDark, along(BOW.r + 0.015, -0.25), 0.03, 22);
   bent(G.brass, along(BOW.r + 0.018, -0.14), 0.009, 20);
-  for (const x of [-0.9, 0.45, 1.8]) {
-    far.bent(G.iron, [at3(x, STEP - 0.95, NEAR + 0.03), at3(x, STEP - 0.62, NEAR + 0.12), at3(x, STEP - 0.38, NEAR + 0.36), at3(x, STEP - 0.3, NEAR + 0.6)], 0.026, 10);
-    put(G.iron, hoop(0.1, 0.016, TAU, HIGH_UP).rotateY(Math.PI / 2), at3(x, STEP - 0.43, NEAR + 0.14));
-    box(G.iron, 0.07, 0.72, 0.03, at3(x, STEP - 0.64, NEAR + 0.02), undefined, 0.008);
-  }
-  // Small roundels let into its underside light the back of the court.
-  for (const x of [-0.25, 1.15]) { put(lens, new THREE.CircleGeometry(0.1, 20).rotateX(Math.PI / 2), at3(x, STEP - 0.29, 3.05)); turned(G.brass, [[0.1, 0], [0.135, -0.004], [0.125, -0.022], [0.1, -0.02]].reverse(), at3(x, STEP - 0.28, 3.05)); }
+  // How it is held up: joists under its boards, from a plate along the wall out to its rim; under them a beam;
+  // and under that three iron brackets, each on a plate bolted through the wall.
+  const SOFFIT = STEP - 0.28, bowAt = (x, r = BOW.r) => BOW.d + Math.sqrt(r * r - (x - BOW.x) ** 2);
+  const BEAM = { d: NEAR + 0.3, x0: -1.52, top: SOFFIT - 0.09, high: 0.13 };
+  const HELD = [-1.32, 0.12, 1.56];
+  const galleryUnder = noted(() => {
+    box(C.oak, FX - FLIGHT.x, 0.17, 0.085, at3((FX + FLIGHT.x) / 2, SOFFIT - 0.085, NEAR + 0.0425), undefined, 0.016);
+    box(C.oakDark, FX - FLIGHT.x, 0.035, 0.05, at3((FX + FLIGHT.x) / 2, SOFFIT - 0.187, NEAR + 0.025), undefined, 0.01);
+    for (let x = -1.68; x < FX - 0.05; x += 0.36) { const long = bowAt(x) - 0.03 - NEAR - 0.08; box(C.oak, 0.07, 0.09, long, at3(x, SOFFIT - 0.045, NEAR + 0.08 + long / 2), undefined, 0.008); }
+    box(C.oak, FX - BEAM.x0, BEAM.high, 0.11, at3((FX + BEAM.x0) / 2, BEAM.top - BEAM.high / 2, BEAM.d), undefined, 0.018);
+    // Where it all runs into the wall the ball is played to, a cheek of oak takes the ends.
+    box(C.oak, 0.05, 0.3, bowAt(FX) - NEAR - 0.02, at3(FX - 0.025, SOFFIT - 0.15, (bowAt(FX) + NEAR) / 2), undefined, 0.012);
+  });
+  const brackets = noted(() => HELD.forEach((x) => {
+    // In its own place: out from the wall is z, and up from the beam's underside y.
+    const B = maker(pile, new THREE.Matrix4().makeRotationY(Math.PI).setPosition(...at3(x, BEAM.top - BEAM.high, NEAR)));
+    B.box(C.iron, 0.13, 1.0, 0.016, [0, -0.5, 0.008], undefined, 0.004);
+    B.box(C.iron, 0.034, 0.96, 0.05, [0, -0.5, 0.04], undefined, 0.008);
+    B.box(C.iron, 0.05, 0.034, 0.44, [0, -0.028, 0.22], undefined, 0.008);
+    B.box(C.iron, 0.13, 0.012, 0.15, [0, -0.006, 0.3], undefined, 0.003);
+    B.bent(C.iron, [[0, -0.9, 0.055], [0, -0.62, 0.1], [0, -0.33, 0.22], [0, -0.12, 0.36], [0, -0.045, 0.42]], 0.02, 9);
+    B.put(C.iron, hoop(0.082, 0.013, TAU, 0.0045).rotateY(Math.PI / 2), [0, -0.138, 0.158]);
+    B.turned(C.iron, [[0, -0.034], [0.03, -0.012], [0.03, 0.012], [0, 0.034]], [0, -0.03, 0.445], undefined, 9);
+    B.turned(C.iron, [[0, -0.055], [0.024, -0.035], [0.028, -0.008], [0.02, 0.01]], [0, -0.97, 0.045], undefined, 9);
+    for (const [y, q] of [[-0.13, 0.042], [-0.13, -0.042], [-0.4, 0.042], [-0.4, -0.042], [-0.88, 0.042], [-0.88, -0.042]]) B.turned(C.steel, [[0.017, 0], [0.0115, 0.0095], [0, 0.0145]], [q, y, 0.015], [Math.PI / 2, 0, 0], 6);
+  }));
+  // Small roundels let into its underside, between the joists, light the back of the court.
+  const DOWN = [-0.42, 1.02];
+  for (const x of DOWN) { put(lens, new THREE.CircleGeometry(0.1, 20).rotateX(Math.PI / 2), at3(x, SOFFIT - 0.012, 3.13)); turned(G.brass, [[0.1, 0], [0.135, -0.004], [0.125, -0.022], [0.1, -0.02]].reverse(), at3(x, SOFFIT, 3.13)); }
+  // The rail dies into a half post against that wall.
+  box(G.oak, 0.06, 1.06, 0.1, at3(FX - 0.03, STEP + 0.53, bowAt(FX) - 0.045), undefined, 0.014);
+  box(G.oakRed, 0.075, 0.03, 0.13, at3(FX - 0.037, STEP + 1.07, bowAt(FX) - 0.045), undefined, 0.01);
   // Its rail: turned balusters, a moulded oak handrail with a brass line let into it, a fat newel at the stair's head.
   const railR = BOW.r - 0.04;
   const railLine = bow(railR, FX - 0.01, -1.76, 62);
@@ -1001,7 +1313,7 @@ export function build(ctx) {
     went += Math.hypot(railLine[k][0] - railLine[k - 1][0], railLine[k][1] - railLine[k - 1][1]);
     if (went < 0.165) continue;
     went = 0;
-    T5.turned(G.oak, baluster(0.86, 1.1), at3(railLine[k][0], STEP + 0.06, railLine[k][1]));
+    T5.turned(G.oak, baluster(0.9, 1.1), at3(railLine[k][0], STEP + 0.045, railLine[k][1]));
   }
   const railPath = (y) => [...bow(railR, FX - 0.005, -1.72, 14), [FLIGHT.x + 0.02, 2.66], [FLIGHT.x, 2.55]].map(([x, d]) => at3(x, STEP + y, d));
   bent(G.oakRed, railPath(0.965), 0.036, 22);
@@ -1011,7 +1323,7 @@ export function build(ctx) {
     box(m.oak, 0.1 * k, tall * 0.42, 0.1 * k, at3(x, y + tall * 0.21, d), undefined, 0.014);
     turned(m.oak, [[0.05, 0], [0.028, 0.12], [0.044, 0.24], [0.03, 0.36], [0.05, 0.4]].map(([r, h]) => [r * k, h]), at3(x, y + tall * 0.42, d));
     box(m.oak, 0.1 * k, tall * 0.2, 0.1 * k, at3(x, y + tall * 0.42 + 0.4 + tall * 0.1, d), undefined, 0.014);
-    turned(m.brass, [[0.05, 0], [0.03, 0.022], [0.048, 0.065], [0.036, 0.1], [0, 0.118]].map(([r, h]) => [r * k, h * k]), at3(x, y + tall * 0.62 + 0.4, d));
+    maker(pile, null, m === G ? 0.0012 : NEARBY).turned(m.brass, [[0.05, 0], [0.03, 0.022], [0.048, 0.065], [0.036, 0.1], [0, 0.118]].map(([r, h]) => [r * k, h * k]), at3(x, y + tall * 0.62 + 0.4, d));
   };
   newel(G, FLIGHT.x, STEP, HEAD + FLIGHT.wide - 0.03, 1.0);
   // Straight on from the door a rail to lean on; the steps go down to the right of it.
@@ -1020,7 +1332,7 @@ export function build(ctx) {
     const on = (k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
     bar(G.oakRed, at3(a[0], 0.94, a[1]), at3(b[0], 0.94, b[1]), 0.026);
     bar(G.brass, at3(a[0], 0.966, a[1]), at3(b[0], 0.966, b[1]), 0.009);
-    for (let k = 0; k < n; k += 1) { const [x, d] = on((k + (a[0] === b[0] ? 0.15 : 0.72)) / (n + (a[0] === b[0] ? 0.4 : 0.45))); T5.turned(G.oak, baluster(0.9, 1.05), at3(x, 0.02, d)); }
+    for (let k = 0; k < n; k += 1) { const [x, d] = on((k + (a[0] === b[0] ? 0.15 : 0.72)) / (n + (a[0] === b[0] ? 0.4 : 0.45))); T5.turned(G.oak, baluster(0.925, 1.05), at3(x, 0.0, d)); }
   }
   // The front row's seat: an oak settle against the platform, a buttoned cushion on it, things left there.
   box(G.oakDark, 0.6, 0.36, 0.42, at3(2.09, STEP + 0.18, RISER + 0.22), undefined, 0.01);
@@ -1030,12 +1342,13 @@ export function build(ctx) {
   for (const x of [1.89, 2.05]) for (const d of [1.51, 1.69]) turned(G.brass, [[0.016, 0], [0.012, 0.008], [0, 0.011]], at3(x, STEP + 0.476, d));
   // Two lamps on the door's wall, brass arms and frosted tulips; one more on the landing.
   const sconce = (m, [x, y, d], yaw) => {
-    const S = maker(pile, new THREE.Matrix4().makeRotationY(yaw).setPosition(...at3(x, y, d)));
+    const S = maker(pile, new THREE.Matrix4().makeRotationY(yaw).setPosition(...at3(x, y, d)), 0.002);
     S.turned(m.brass, [[0.062, 0], [0.066, 0.008], [0.05, 0.018], [0.022, 0.026], [0.014, 0.05]], [0, -0.1, 0], [Math.PI / 2, 0, 0]);
     S.bent(m.brass, [[0, -0.1, 0.03], [0, -0.13, 0.12], [0, -0.09, 0.2], [0, -0.02, 0.2]], 0.01, 14);
     S.turned(m.brass, [[0.012, -0.03], [0.034, -0.02], [0.036, 0.0], [0.028, 0.012]], [0, 0, 0.2]);
     S.turned(frost, [[0.028, 0.01], [0.052, 0.04], [0.06, 0.08], [0.056, 0.12], [0.07, 0.155]], [0, 0, 0.2]);
     S.put(bulb, globe(0.026), [0, 0.09, 0.2]);
+    S.turned(m.white, [[0.012, 0.01], [0.012, 0.07]], [0, 0, 0.2], undefined, 7);
   };
   for (const [x, y] of SCONCES) sconce(G, [x, y - 0.1, face + 0.03], Math.PI);
   
@@ -1051,7 +1364,7 @@ export function build(ctx) {
     R.bar(m[k.wood], [0, k.fork ? -0.03 : 0.035, 0], [0, -k.shaft, 0], k.fork ? 0.0085 : 0.0095);
     const grip = [];
     for (let j = 0; j <= 4; j += 1) grip.push([0.0145 + (j % 2 ? 0.002 : 0), -0.2 + j * 0.048]);
-    R.turned(m[k.grip], [[0, -0.212], [0.019, -0.21], [0.019, -0.2], ...grip, [0.0095, 0]], [0, -k.shaft + 0.02, 0]);
+    R.turned(m[k.grip], [[0, -0.212], [0.019, -0.21], [0.019, -0.2], ...grip, [0.0095, 0]], [0, -k.shaft + 0.02, 0], undefined, 6);
   };
   const hung = (x, y, d, tilt, yaw = Math.PI) => new THREE.Matrix4().makeRotationY(yaw).multiply(new THREE.Matrix4().makeRotationZ(tilt)).setPosition(...at3(x, y, d));
   const AGES = [
@@ -1074,19 +1387,6 @@ export function build(ctx) {
     behind(bx, 1.84, bd, k.a * 2.9, k.b * 2.8, turnYaw);
     behind(bx, 1.44, bd, 0.1, k.shaft * 1.5, turnYaw);
   });
-  // A bench: slats on turned legs.
-  const seat = 0.46;
-  const bench = (m, x, d, long, floorY, blot) => {
-    for (const q of [-0.135, -0.045, 0.045, 0.135]) box(m.oak, long, 0.03, 0.078, at3(x, floorY + seat, d + q), undefined, 0.008);
-    for (const q of [-0.15, 0.15]) box(m.oakDark, long - 0.08, 0.06, 0.022, at3(x, floorY + seat - 0.045, d + q), undefined, 0.005);
-    const legs = Math.max(2, Math.round(long / 0.8) + 1);
-    for (let k = 0; k < legs; k += 1) {
-      const lx = x - long / 2 + 0.09 + (k * (long - 0.18)) / (legs - 1);
-      for (const q of [-0.13, 0.13]) turned(m.oakDark, [[0.022, 0], [0.018, 0.06], [0.03, 0.2], [0.018, 0.31], [0.027, 0.35], [0.027, 0.44]], at3(lx, floorY, d + q));
-      box(m.oakDark, 0.03, 0.045, 0.32, at3(lx, floorY + seat - 0.035, d));
-    }
-    blot?.put(x, -d, long * 1.2, 0.62);
-  };
   // Towels: folded over twice, and thrown over a rail.
   const folded = (m, at, turn, k = 1) => {
     const g = new THREE.PlaneGeometry(0.62, 0.3, 18, 3).rotateX(-Math.PI / 2), p = g.attributes.position;
@@ -1098,7 +1398,7 @@ export function build(ctx) {
     put(m.towel, g, at, [0, turn, 0], [k, k, k]);
   };
   const thrown = (m, at, yaw, { w = 0.38, front = 0.6, rear = 0.36, k = 0.6 } = {}) => {
-    const long = front + rear, g = new THREE.PlaneGeometry(w, long, 8, 11), p = g.attributes.position;
+    const long = front + rear, g = new THREE.PlaneGeometry(w, long, 7, 10), p = g.attributes.position;
     for (let i = 0; i < p.count; i += 1) {
       const u = p.getX(i), s = long / 2 - p.getY(i) - rear, a = Math.abs(s);
       const waves = Math.min(1, a * 4) * 0.018 * Math.sin((u * 34 * 0.38) / w + k + s);
@@ -1127,7 +1427,7 @@ export function build(ctx) {
     blade.quadraticCurveTo(0.05, 0.56, 0.016, 0.575);
     blade.lineTo(-0.016, 0.575);
     blade.quadraticCurveTo(-0.05, 0.56, -0.054, 0.5);
-    put(G.ash, new THREE.ExtrudeGeometry(blade, { depth: 0.024, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.012, bevelSegments: 2, curveSegments: 6 }), at3(-1.28, STEP + 0.02, 0.71), [0.17, 0, -0.05]);
+    put(G.ash, new THREE.ExtrudeGeometry(blade, { depth: 0.024, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.012, bevelSegments: 1, curveSegments: 5 }), at3(-1.28, STEP + 0.02, 0.71), [0.17, 0, -0.05]);
     const grip = [];
     for (let j = 0; j <= 12; j += 1) grip.push([0.0165 + (j % 2 ? 0.002 : 0), j * 0.024]);
     turned(G.red, [...grip, [0, 0.29]], at3(-1.253, STEP + 0.575, 0.604), [0.17, 0, -0.05]);
@@ -1140,47 +1440,71 @@ export function build(ctx) {
   // Coral
   ///////////////
 
-  // A limb of the ship's coral through [x, y, d] points: fluted, knotted, uneven, flared where it breaks out.
-  const limb = (m, points, r0, r1, seed, segs = 34, sides = 14, flare = 0.7) => {
-    const line = new THREE.CatmullRomCurve3(points.map(([x, y, d]) => new THREE.Vector3(x, y, -d)));
-    const g = new THREE.TubeGeometry(line, segs, 1, sides), p = g.attributes.position, uv = g.attributes.uv;
-    const mid = new THREE.Vector3(), v = new THREE.Vector3(), long = line.getLength() / 0.25;
+  // A length of the ship's coral through [x, y, d] points, as the console room's struts are grown (coral.js): a
+  // bony section `from` [wide, deep] thinning `to` [wide, deep], fluted, knotted, turning `twist` times about on its
+  // way, flared at its foot by `flare`.
+  const grow = (m, points, from, to, { segs = 20, sides = 10, seed = 1, twist = 0.3, flare = 0, rough = 1, tip = 0 }) => {
+    const line = new THREE.CatmullRomCurve3(points.map(([x, y, d]) => new THREE.Vector3(x, y, -d))), frames = line.computeFrenetFrames(segs, false);
+    const position = [], uv = [], index = [], mid = new THREE.Vector3(), long = line.getLength() / 0.25;
+    const round = Math.max(1, Math.round((Math.PI * (from[0] + from[1] + to[0] + to[1])) / 2 / 0.25));
     for (let i = 0; i <= segs; i += 1) {
-      const u = i / segs;
+      const u = i / segs, n = frames.normals[i], b = frames.binormals[i], turn = seed + twist * TAU * u;
       line.getPointAt(u, mid);
+      const swell = (1 + flare * (1 - u) ** 5) * (1 + rough * (0.12 * Math.sin(u * 13 + seed) + 0.07 * Math.sin(u * 31 + seed * 2) + 0.05 * Math.sin(u * 57 + seed * 3))) * (tip && u > 1 - tip ? Math.sqrt(Math.max(0.03, (1 - u) / tip)) : 1);
       for (let j = 0; j <= sides; j += 1) {
-        const n = i * (sides + 1) + j, a = (j / sides) * TAU;
-        const r = (r0 + (r1 - r0) * u) * (1 + flare * (1 - u) ** 7) * (1 + 0.12 * Math.sin(u * 13 + seed) + 0.07 * Math.sin(u * 31 + seed * 2) + 0.13 * Math.sin(a * 3 + u * 8 + seed) + 0.07 * Math.sin(a * 5 - u * 17 + seed * 2)) * (u > 0.94 ? Math.sqrt(Math.max(0.02, (1 - u) / 0.06)) : 1);
-        v.fromBufferAttribute(p, n).sub(mid).multiplyScalar(r).add(mid);
-        p.setXYZ(n, v.x, v.y, v.z);
-        uv.setXY(n, (j / sides) * Math.max(1, Math.round(r0 * 14)), u * long);
+        const a = (j / sides) * TAU, k = swell * (1 + rough * (0.15 * Math.sin(a * 3 + u * 7 + seed) + 0.09 * Math.sin(a * 5 - u * 13 + seed * 2) + 0.12 * Math.exp(-((((u * 9 + seed) % 1) - 0.5) ** 2) / 0.01) * Math.max(0, Math.sin(a + seed))));
+        const p = Math.cos(a) * (from[0] + (to[0] - from[0]) * u) * k, q = Math.sin(a) * (from[1] + (to[1] - from[1]) * u) * k;
+        const x = p * Math.cos(turn) - q * Math.sin(turn), y = p * Math.sin(turn) + q * Math.cos(turn);
+        position.push(mid.x + x * n.x + y * b.x, mid.y + x * n.y + y * b.y, mid.z + x * n.z + y * b.z);
+        uv.push((j / sides) * round, u * long + seed);
       }
     }
+    for (let i = 0; i < segs; i += 1) for (let j = 0; j < sides; j += 1) { const a = i * (sides + 1) + j, b = a + sides + 1; index.push(a, a + 1, b, b, a + 1, b + 1); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(index);
     g.computeVertexNormals();
     // The seam's two edges share one normal.
     const nn = g.attributes.normal;
     for (let i = 0; i <= segs; i += 1) {
-      const a = i * (sides + 1), b = a + sides;
-      const nx = nn.getX(a) + nn.getX(b), ny = nn.getY(a) + nn.getY(b), nz = nn.getZ(a) + nn.getZ(b), l = Math.hypot(nx, ny, nz) || 1;
+      const a = i * (sides + 1), b = a + sides, nx = nn.getX(a) + nn.getX(b), ny = nn.getY(a) + nn.getY(b), nz = nn.getZ(a) + nn.getZ(b), l = Math.hypot(nx, ny, nz) || 1;
       nn.setXYZ(a, nx / l, ny / l, nz / l);
       nn.setXYZ(b, nx / l, ny / l, nz / l);
     }
     put(m, g, [0, 0, 0]);
   };
-  // Right: out through the broken plaster under the lid, up the corner by the window and along under the glass.
-  limb(G.coral, [[2.75, -2.2, 6.75], [2.5, -1.8, 6.55], [2.36, -1.35, 6.2], [2.3, -1.0, 5.75], [2.12, -0.35, 5.12], [2.18, 0.7, 5.14], [2.1, 1.8, 5.16], [2.2, 2.9, 5.1], [1.95, 3.8, 4.95], [1.3, 4.45, 4.5], [0.6, 4.86, 4.1]], 0.19, 0.07, 1.3, 36, 14, 0.35);
-  limb(G.coral, [[2.16, 1.3, 5.12], [1.98, 1.95, 5.06], [1.72, 2.6, 5.12], [1.72, 3.3, 5.16], [1.5, 4.0, 5.14], [1.0, 4.62, 5.1], [0.3, 5.02, 5.1]], 0.12, 0.035, 4.1, 26, 10, 0.3);
-  limb(G.coral, [[2.2, 2.7, 5.06], [2.3, 3.1, 4.6], [2.28, 3.42, 4.0], [2.3, 3.6, 3.3], [2.26, 3.66, 2.7]], 0.1, 0.03, 7.7, 20, 9, 0.3);
-  limb(G.coral, [[2.2, -0.6, 5.3], [1.7, -0.52, 5.12], [1.1, -0.42, 5.14], [0.5, -0.5, 5.1], [0.0, -0.44, 5.14]], 0.11, 0.03, 2.2, 20, 9, 0.4);
-  limb(C.coral, [[2.75, -1.25, 6.75], [2.46, -1.12, 6.95], [2.38, -0.98, 7.25], [2.37, -0.8, 7.6], [2.38, -0.72, 7.9]], 0.085, 0.02, 9.1, 14, 8, 0.2);
-  // Left: out of the lane's wall over the head of whoever goes by, round the end of the beam and up.
-  limb(L.coral, [[-5.95, -2.5, 7.2], [-5.4, -2.05, 6.8], [-4.95, -1.45, 6.1], [-4.62, -1.0, 5.55], [-4.34, -0.45, 5.16]], 0.2, 0.17, 5.2, 20, 12, 0.9);
-  // Where that one comes out its small shoots have run along the plaster.
-  limb(L.coral, [[-5.5, -2.0, 6.95], [-5.46, -1.78, 7.3], [-5.47, -1.72, 7.75], [-5.46, -1.5, 8.2]], 0.09, 0.016, 2.6, 11, 7, 0.2);
-  limb(G.coral, [[-4.42, -0.62, 5.2], [-4.3, 0.1, 5.14], [-4.22, 1.1, 5.14], [-4.26, 2.2, 5.12], [-4.18, 3.2, 5.05], [-3.85, 3.95, 4.8], [-3.2, 4.45, 4.35], [-2.5, 4.82, 3.95]], 0.17, 0.06, 3.7, 28, 12, 0.2);
-  limb(G.coral, [[-4.24, 1.6, 5.1], [-3.98, 2.2, 5.08], [-3.74, 2.9, 5.14], [-3.6, 3.6, 5.14], [-3.1, 4.3, 5.1], [-2.4, 4.92, 5.08]], 0.11, 0.035, 6.3, 21, 9, 0.3);
-  limb(G.coral, [[-4.28, 2.4, 5.04], [-4.36, 2.9, 4.4], [-4.38, 3.02, 3.7], [-4.36, 3.14, 3.0]], 0.09, 0.025, 8.8, 15, 8, 0.3);
-  limb(G.coral, [[-4.3, -0.55, 5.2], [-3.7, -0.5, 5.12], [-3.1, -0.42, 5.14], [-2.5, -0.5, 5.12], [-2.1, -0.46, 5.14]], 0.1, 0.03, 1.9, 17, 8, 0.4);
+  const G0 = GROUND, fine = plain ? 0.7 : 1, S = (n) => Math.max(5, Math.round(n * fine));
+  const coralLow = noted(() => {
+    // Its trunk: out of the floor in the corner, up the wall the ball is played to, past the gallery's end by a hand's breadth.
+    grow(C.coral, [[2.28, G0 - 0.12, 2.82], [2.25, G0 + 0.5, 2.85], [2.22, G0 + 1.4, 2.92], [2.2, G0 + 2.4, 3.06], [2.21, G0 + 3.3, 3.25], [2.24, -0.9, 3.4], [2.28, 0.0, 3.45], [2.3, 0.9, 3.48], [2.29, 1.7, 3.44], [2.27, 2.4, 3.36]], [0.24, 0.2], [0.13, 0.11], { segs: S(36), sides: S(15), seed: 1.3, twist: 0.7, flare: 0.1, rough: 1.25 });
+    // Two lesser stems have come up beside it and wound themselves in.
+    grow(C.coral, [[2.36, G0 - 0.1, 3.36], [2.33, G0 + 0.55, 3.2], [2.26, G0 + 1.3, 3.13], [2.13, G0 + 2.1, 3.13], [2.06, G0 + 2.9, 3.16], [2.1, G0 + 3.7, 3.26], [2.18, -0.6, 3.42]], [0.12, 0.09], [0.06, 0.05], { segs: S(22), sides: S(8), seed: 6.1, twist: 0.8, flare: 0.12, rough: 1.3 });
+    grow(C.coral, [[1.84, G0 - 0.1, 2.7], [1.98, G0 + 0.6, 2.74], [2.06, G0 + 1.5, 2.82], [2.16, G0 + 2.4, 2.92], [2.3, G0 + 3.1, 3.05], [2.36, G0 + 3.8, 3.24]], [0.11, 0.08], [0.06, 0.05], { segs: S(20), sides: S(8), seed: 2.9, twist: -0.7, flare: 0.12, rough: 1.3 });
+    // Its roots: along the foot of both walls, over the tin, and out over the boards, each running down into the floor.
+    for (const [points, from, to, seed] of [
+      [[[2.27, G0 + 1.6, 2.93], [2.31, G0 + 1.0, 3.06], [2.35, G0 + 0.52, 3.3], [2.35, G0 + 0.2, 3.66], [2.36, G0 + 0.03, 4.02], [2.37, G0 - 0.05, 4.3]], [0.12, 0.1], [0.035, 0.03], 2.1],
+      [[[2.21, G0 + 1.5, 2.86], [2.08, G0 + 0.9, 2.76], [1.8, G0 + 0.4, 2.7], [1.4, G0 + 0.12, 2.67], [1.05, G0 + 0.02, 2.65], [0.78, G0 - 0.05, 2.65]], [0.12, 0.1], [0.035, 0.028], 3.7],
+      [[[2.22, G0 + 1.35, 2.9], [2.13, G0 + 0.75, 2.98], [2.0, G0 + 0.3, 3.1], [1.82, G0 + 0.06, 3.25], [1.62, G0 - 0.005, 3.39], [1.44, G0 - 0.05, 3.5]], [0.12, 0.1], [0.036, 0.026], 5.2],
+      [[[2.25, G0 + 1.2, 2.94], [2.22, G0 + 0.65, 3.08], [2.17, G0 + 0.25, 3.28], [2.12, G0 + 0.05, 3.5], [2.06, G0 - 0.005, 3.7], [1.98, G0 - 0.05, 3.88]], [0.11, 0.09], [0.034, 0.026], 6.6],
+      [[[2.2, G0 + 1.05, 2.86], [2.08, G0 + 0.55, 2.86], [1.88, G0 + 0.18, 2.92], [1.64, G0 + 0.03, 2.98], [1.44, G0 - 0.01, 3.0], [1.25, G0 - 0.05, 3.05]], [0.11, 0.09], [0.034, 0.026], 8.3],
+    ]) {
+      grow(C.coral, points, from, to, { segs: S(11), sides: S(8), seed, twist: 0.25, flare: 0.25 });
+      // Its shade on the boards, from where it comes down to them on to its end.
+      points.slice(2).forEach(([x, y, d], k, rest) => { const [x2, , d2] = rest[k + 1] ?? [x, y, d]; if (rest[k + 1]) under.low.put((x + x2) / 2, -(d + d2) / 2, Math.hypot(x2 - x, d2 - d) * 1.5, 0.27 + 0.5 * Math.max(0, y - G0), Math.atan2(d2 - d, x2 - x)); });
+    }
+  });
+  // Over the gallery it parts. One limb climbs over the eaves toward the door, one goes along the wall past the truss
+  // and over the eaves by the window, each to a bar of the roof, and one leans in under the glass, up a bar of the roof to the ridge, throwing two more.
+  const underGlass = (x, off) => roofAt(x) - off;
+  const coralHigh = noted(() => {
+    grow(G.coral, [[2.28, 1.5, 3.45], [2.31, 2.1, 3.24], [2.33, 2.75, 2.92], [2.32, 3.35, 2.7], [2.25, 3.74, 2.6], [2.19, 3.98, 2.55], [1.98, underGlass(1.98, 0.05), 2.51], [1.62, underGlass(1.62, 0.04), 2.5]], [0.12, 0.1], [0.026, 0.024], { segs: S(19), sides: S(8), seed: 4.1, twist: -0.4, tip: 0.08 });
+    grow(G.coral, [[2.28, 1.2, 3.47], [2.32, 1.62, 3.74], [2.33, 2.02, 4.1], [2.34, 2.45, 4.45], [2.35, 3.05, 4.72], [2.31, 3.48, 4.86], [2.25, 3.75, 4.94], [2.19, 3.98, 4.98], [1.98, underGlass(1.98, 0.05), 5.0], [1.6, underGlass(1.6, 0.04), 5.0]], [0.12, 0.1], [0.026, 0.024], { segs: S(24), sides: S(8), seed: 7.7, twist: 0.5, tip: 0.08 });
+    grow(G.coral, [[2.27, 1.95, 3.42], [2.2, 2.7, 3.32], [2.06, 3.3, 3.18], [1.8, underGlass(1.8, 0.42), 3.06], [1.4, underGlass(1.4, 0.18), 3.01], [0.8, underGlass(0.8, 0.12), 3.0], [0.1, underGlass(0.1, 0.1), 3.0], [-0.5, underGlass(-0.5, 0.1), 3.0], [-1.0, underGlass(-1.0, 0.12), 3.0]], [0.12, 0.1], [0.045, 0.04], { segs: S(28), sides: S(9), seed: 2.2, twist: 0.6 });
+    grow(G.coral, [[1.62, underGlass(1.62, 0.3), 3.04], [1.25, underGlass(1.25, 0.2), 2.86], [0.8, underGlass(0.8, 0.13), 2.62], [0.2, underGlass(0.2, 0.08), 2.5], [-0.45, underGlass(-0.45, 0.05), 2.49]], [0.07, 0.06], [0.025, 0.02], { segs: S(14), sides: S(7), seed: 9.1, twist: 0.4, tip: 0.1 });
+    grow(G.coral, [[1.2, underGlass(1.2, 0.15), 3.0], [0.85, underGlass(0.85, 0.16), 3.2], [0.4, underGlass(0.4, 0.12), 3.42], [-0.1, underGlass(-0.1, 0.06), 3.5], [-0.6, underGlass(-0.6, 0.05), 3.5]], [0.06, 0.05], [0.022, 0.02], { segs: S(13), sides: S(7), seed: 5.5, twist: -0.4, tip: 0.1 });
+  });
+  under.low.put(2.1, -2.95, 1.5, 1.1);
 
   ///////////////
   // The stairs
@@ -1192,15 +1516,15 @@ export function build(ctx) {
   const stair = (m, frame, { run, rise, n, wide, rails: [r0, r1], to = 1 }) => {
     const S = maker(pile, frame, 0.0052);
     const g = run / n, r = rise / n, tilt = Math.atan2(rise, run), long = Math.hypot(run, rise);
-    const riser = new THREE.PlaneGeometry(wide, r);
+    const riser = new THREE.PlaneGeometry(wide - 0.05, r);
     for (let i = 0; i < 4; i += 1) riser.attributes.uv.setXY(i, riser.attributes.position.getX(i), riser.attributes.position.getY(i));
     for (let k = 1; k <= n; k += 1) {
       const y = -(k - 0.5) * r;
-      S.box(m.oak, g + 0.035, 0.036, wide, [(k - 0.5) * g + 0.012, y - 0.018, wide / 2], undefined, m === G ? 0.009 : 0);
+      S.box(m.oak, g + 0.035, 0.036, wide - 0.05, [(k - 0.5) * g + 0.012, y - 0.018, wide / 2], undefined, m === G ? 0.009 : 0);
       S.box(m.brass, 0.03, 0.006, wide - 0.24, [k * g + 0.008, y + 0.0015, wide / 2]);
       S.put(m.oakDark, riser, [(k - 1) * g + 0.018, y + r / 2 - 0.036, wide / 2], [0, Math.PI / 2, 0]);
     }
-    S.box(m.oakDark, 0.02, r / 2, wide, [run + 0.004, -rise + r / 4, wide / 2]);
+    S.box(m.oakDark, 0.02, r / 2, wide - 0.05, [run + 0.004, -rise + r / 4, wide / 2]);
     for (const z of [0.018, wide - 0.018]) {
       S.box(m.oakRed, long + 0.1, 0.34, 0.036, [run / 2, -rise / 2 - 0.02, z], [0, 0, -tilt], 0.008);
       S.box(m.oak, long + 0.1, 0.03, 0.056, [run / 2 + 0.17 * Math.sin(tilt), -rise / 2 - 0.02 + 0.17 * Math.cos(tilt) + 0.005, z], [0, 0, -tilt], 0.008);
@@ -1217,7 +1541,7 @@ export function build(ctx) {
       }
       S.bar(m.oakRed, [0, h, z], [run * to, h - rise * to, z], 0.024);
       S.bar(m.brass, [0, h + 0.024, z], [run * to, h - rise * to + 0.024, z], 0.008);
-      for (let k = 0; k < n * to - 0.5; k += 1) if (m === G) S.turned(m.oak, baluster(h - 0.2, 0.8), [(k + 0.5) * g, 0.17 - (k + 0.5) * r, z]); else for (const q of [0.28, 0.78]) S.bar(m.iron, [(k + q) * g, 0.1 - (k + q) * r, z], [(k + q) * g, h - (k + q) * r, z], 0.01);
+      for (let k = 0; k < n * to - 0.5; k += 1) if (m === G) S.turned(m.oak, baluster(h - 0.17, 0.8), [(k + 0.5) * g, 0.155 - (k + 0.5) * r, z]); else for (const q of [0.28, 0.78]) S.bar(m.iron, [(k + q) * g, 0.1 - (k + q) * r, z], [(k + q) * g, h - (k + q) * r, z], 0.01);
     });
   };
   const basis = (ax, ay, az, o) => new THREE.Matrix4().makeBasis(new THREE.Vector3(...ax), new THREE.Vector3(...ay), new THREE.Vector3(...az)).setPosition(...o);
@@ -1255,7 +1579,7 @@ export function build(ctx) {
   const bulkhead = (m, at, yaw) => {
     const S = maker(pile, new THREE.Matrix4().makeRotationY(yaw).setPosition(...at));
     S.turned(m.brass, [[0.13, 0], [0.135, 0.012], [0.125, 0.03], [0.105, 0.036]], [0, 0, 0], [Math.PI / 2, 0, 0]);
-    S.turned(lens, [[0.106, 0.03], [0.1, 0.055], [0.075, 0.085], [0.035, 0.1], [0, 0.103]], [0, 0, 0], [Math.PI / 2, 0, 0]);
+    S.turned(lens, [[0.106, 0.03], [0.095, 0.064], [0.055, 0.095], [0, 0.103]], [0, 0, 0], [Math.PI / 2, 0, 0]);
     S.bent(m.brass, [-1, -0.7, 0, 0.7, 1].map((u) => [u * 0.081, u * 0.081, 0.028 + 0.084 * Math.sqrt(1 - u * u * 0.98)]), 0.006, 6);
   };
   for (const [y, d] of [[-1.62, 3.9], [-2.42, 6.6]]) bulkhead(L, at3(LOW.x0 + 0.004, y, d), TOWARD.right);
@@ -1268,7 +1592,7 @@ export function build(ctx) {
   framed(L, notices, 0.42, 0.588, at3(LOW.x0 + 0.002, -1.2, 1.88), TOWARD.right, { mat: [0, 0, 0.5, 1], bevel: 0.03, glow: '#3A2C1C', rough: 0.3 });
   framed(K, notices, 0.42, 0.588, at3(LOW.x1 - 0.002, -1.2, CLIMB.d + CLIMB.wide / 2), TOWARD.left, { mat: [0.5, 0, 0.5, 1], bevel: 0.03, glow: '#3A2C1C', rough: 0.3 });
   framed(L, rulesPicture(), 0.3, 0.4, at3(LOW.x0 + 0.002, -2.98, 5.36), TOWARD.right, { bevel: 0.03, glow: '#3A2C1C', rough: 0.2 });
-  for (const [d, y] of [[2.7, -1.1], [3.35, -1.1], [5.0, -1.6], [5.55, -1.6]]) shipRoundel(L, 0.3, at3(LOW.x0 + 0.004, y, d), TOWARD.right);
+  for (const [d, y] of [[2.7, -1.1], [3.35, -1.1], [5.0, -1.6], [5.55, -1.6]]) shipRoundel(L, 0.3, at3(LOW.x0 + 0.004, y, d), TOWARD.right, false);
 
   ///////////////
   // The club room, under the corridors
@@ -1305,13 +1629,13 @@ export function build(ctx) {
   round2(K.crust, GROUND + 1.08, LID, DRUM.r);
   const onDrum = (x, y, out = 0) => { const a = Math.asin((x - DRUM.x) / DRUM.r); return [[DRUM.x + Math.sin(a) * (DRUM.r + out), y, -(DRUM.d - Math.cos(a) * (DRUM.r + out))], a]; };
   const hoopAt = (m, y, r, t, n) => bent(m, Array.from({ length: 9 }, (_, k) => { const x = LOW.x0 + 0.02 + (k * (LOW.x1 - LOW.x0 - 0.04)) / 8, a = Math.asin((x - DRUM.x) / r); return [x, y, -(DRUM.d - Math.cos(a) * r)]; }), t, n);
-  hoopAt(K.oakRed, GROUND + 1.1, DRUM.r + 0.1, 0.045, 16);
+  hoopAt(K.oakRed, GROUND + 1.1, DRUM.r + 0.1, 0.045, 14);
   hoopAt(K.brass, -2.72, DRUM.r + 0.07, 0.034, 16);
   hoopAt(K.brass, -0.76, DRUM.r + 0.07, 0.03, 13);
   for (let k = 0; k < 7; k += 1) { const x = -5.1 + k * 1.4, [at, a] = onDrum(x, (LID + GROUND + 1.1) / 2, 0.02); box(K.crust, 0.17, LID - GROUND - 1.1, 0.09, at, [0, a, 0], 0.03); }
   for (let k = 0; k < 6; k += 1) {
     const x = -4.4 + k * 1.4;
-    for (const [dx, y, d] of [[0, -1.72, 0.56], [-0.27, -3.16, 0.27], [0.27, -3.16, 0.27]]) if (x + dx > -5.2 && x + dx < (y < -3 ? 0.95 : 3.3)) { const [at, a] = onDrum(x + dx, y, 0.004); shipRoundel(K, d, at, a, d > 0.5); }
+    for (const [dx, y, d] of [[0, -1.72, 0.56], [-0.27, -3.16, 0.27], [0.27, -3.16, 0.27]]) if (x + dx > -5.2 && x + dx < (y < -3 ? 0.95 : 3.3) && (y > -3 || Math.abs(x + dx - CUPS.x) > 0.95)) { const [at, a] = onDrum(x + dx, y, 0.004); shipRoundel(K, d, at, a, d > 0.5); }
   }
   shipRoundel(K, 0.4, at3(LOW.x0 + 0.004, -1.7, 9.4), TOWARD.right, false);
   shipRoundel(K, 0.4, at3(LOW.x0 + 0.004, -1.7, 10.5), TOWARD.right, false);
@@ -1328,7 +1652,7 @@ export function build(ctx) {
   const numberFace = paint('#FFFFFF', { rough: 0.3, metal: 0.3, emissive: '#3A2810' });
   numberFace.map = numbers;
   const numbered = lay(numberFace, 'club');
-  const lockW = 0.43, lockH = 1.98, lockers = 5;
+  const lockW = 0.52, lockH = 1.98, lockers = 4;
   // Their own frame: along the wall from its near end, up from the floor, out from the wall.
   const row = new THREE.Matrix4().makeRotationY(TOWARD.right).setPosition(...at3(LOW.x0 + 0.02, GROUND, 9.25)), B = maker(pile, row);
   const long = lockW * lockers;
@@ -1345,7 +1669,7 @@ export function build(ctx) {
     D.box(K.oak, lockW - 0.034, lockH - 0.02, 0.022, [0, lockH / 2, 0], undefined, 0.006);
     if (open) { D.fielded(K.oak, lockW - 0.12, 1.2, [0, 0.86, -0.012], [0, Math.PI, 0]); continue; }
     D.fielded(K.oakRed, lockW - 0.11, 1.12, [0, 0.86, 0.0115], undefined, 0.035, 0.014);
-    for (const y0 of [0.1, 1.56]) for (let j = 0; j < 4; j += 1) D.box(K.oakDark, lockW - 0.13, 0.024, 0.012, [0, y0 + j * 0.036, 0.014], [0.7, 0, 0]);
+    for (const y0 of [0.1, 1.56]) for (let j = 0; j < 3; j += 1) D.box(K.oakDark, lockW - 0.13, 0.03, 0.012, [0, y0 + j * 0.048, 0.014], [0.7, 0, 0]);
     const plate = new THREE.CircleGeometry(0.03, 22);
     for (let i = 0; i < plate.attributes.uv.count; i += 1) plate.attributes.uv.setX(i, ([1, 2, 0, 6, 7][k] + plate.attributes.uv.getX(i)) / 8);
     D.put(numbered, plate, [0, 1.82, 0.0165]);
@@ -1358,151 +1682,107 @@ export function build(ctx) {
   deep.position.set(...at3(LOW.x0 + 0.22, GROUND + 0.1 + lockH / 2, 9.25 + 2.5 * lockW));
   deep.rotation.y = TOWARD.right;
   room.add(deep);
-  // What stands on top of them: a straw boater and a wicker hamper.
+  // What stands on top of them: a straw boater and a leather case.
+  // And over the open door the scarf that was found.
+  {
+    const over = new THREE.Matrix4().makeTranslation(3 * lockW, 0.1, 0.51).multiply(new THREE.Matrix4().makeRotationY(2.92)).multiply(new THREE.Matrix4().makeTranslation(0.05 - lockW / 2, lockH - 0.01, 0));
+    const g = new THREE.PlaneGeometry(1, 1, 5, 9), p = g.attributes.position;
+    for (let i = 0; i < p.count; i += 1) {
+      const across = p.getX(i), row1 = Math.floor(i / 6), down = Math.max(0, row1 - 2) / 7;      // up the back, over the edge, and down
+      const fall = 1.56 * down + 0.03 * across * Math.sin(3 * down), wave = row1 < 2 ? 0 : (0.5 + 0.5 * Math.sin(across * 9 + 1.2 + 2.2 * down)) * 0.026 * Math.min(1, 0.35 + down * 2);
+      p.setXYZ(i, across * (0.225 - 0.03 * Math.sin(down * 2.6)) + 0.02 * Math.sin(down * 4.2), row1 ? 0.004 - fall : -0.25, -(row1 < 2 ? -0.014 : 0.0145 + 0.018 * Math.min(1, down * 4) + wave));
+    }
+    g.computeVertexNormals();
+    maker(pile, row.clone().multiply(over)).put(K.scarf, g, [0, 0, 0]);
+  }
   const boater = (m, at, turn = [0, 0, 0]) => {
     turned(m.straw, [[0.165, 0], [0.168, 0.006], [0.1, 0.012], [0.098, 0.085], [0.09, 0.094], [0, 0.096]], at, turn);
     turned(m.red, [[0.1012, 0.014], [0.1005, 0.046]], at, turn);
   };
   const shelfTop = 0.1 + lockH + 0.07;
-  boater(K, at3(-5.2, GROUND + shelfTop, 9.6), [0.06, 0.4, 0]);
-  B.box(K.straw, 0.52, 0.26, 0.34, [1.6, shelfTop + 0.13, 0.26], [0, 0.1, 0], 0.03);
-  for (const u of [1.46, 1.74]) B.box(K.hide, 0.03, 0.27, 0.35, [u, shelfTop + 0.133, 0.26 + (u - 1.6) * -0.1], [0, 0.1, 0], 0.004);
-  const cup = (m, x, y, d, h, handles = true) => {
-    const { turned, bent } = maker(pile, null, 0.0042);
-    const k = h / 0.3;
-    turned(m.black, [[0.06, 0], [0.06, 0.03], [0.048, 0.045]].map((p) => p.map((v) => v * k)), at3(x, y, d));
-    turned(m.silver, [[0.046, 0.045], [0.02, 0.07], [0.014, 0.1], [0.022, 0.112], [0.014, 0.125], [0.04, 0.15], [0.07, 0.19], [0.082, 0.24], [0.08, 0.28], [0.088, 0.3]].map((p) => p.map((v) => v * k)), at3(x, y, d));
-    turned(m.brass, [[0.085, 0.299], [0.075, 0.25], [0.05, 0.19], [0, 0.16]].map((p) => p.map((v) => v * k)), at3(x, y, d));
-    if (handles) for (const s of [-1, 1]) bent(m.silver, [[0.078, 0.27], [0.125, 0.275], [0.13, 0.22], [0.09, 0.185], [0.062, 0.175]].map(([r, v]) => at3(x + s * r * k, y + v * k, d)), 0.006 * k, 7);
-  };
+  boater(K, at3(-5.2, GROUND + shelfTop, 9.72), [0, 0.4, 0]);
+  B.box(K.hide, 0.52, 0.26, 0.34, [1.5, shelfTop + 0.13, 0.26], [0, 0.1, 0], 0.03);
+  for (const u of [1.36, 1.64]) B.box(K.oakDark, 0.03, 0.27, 0.35, [u, shelfTop + 0.133, 0.26 + (u - 1.5) * -0.1], [0, 0.1, 0], 0.004);
 
-  // The long bench before them, and what is on it and under it: laid out along x, then turned to stand along the lockers.
-  within(new THREE.Matrix4().makeTranslation(...at3(-3.6, 0, 10.5)).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(3.4, 0, 10.62)), () => {
-    bench(K, -3.4, 10.62, 1.15, GROUND, null);
-    const S = GROUND + seat + 0.016;
-    folded(K, at3(-3.8, S, 10.6), 0.3);
-    folded(K, at3(-3.82, S + 0.07, 10.61), 0.1, 0.94);
-    thrown(K, at3(-2.92, S + 0.01, 10.79), Math.PI, { w: 0.42, front: 0.34, rear: 0.3, k: 1.8 });
-    {
-      // A leather holdall, its mouth open, handles fallen to one side.
-      const g = new THREE.SphereGeometry(1, 20, 11), p = g.attributes.position;
-      const pinch = (v, k) => Math.sign(v) * Math.abs(v) ** k;
-      for (let i = 0; i < p.count; i += 1) {
-        const x = pinch(p.getX(i), 0.42), y = pinch(p.getY(i), 0.55), z = pinch(p.getZ(i), 0.6);
-        p.setXYZ(i, x * 0.25 * (1 - 0.1 * y), y * 0.13 - (y > 0.6 ? 0.03 * (1 - x * x) : 0), z * 0.12 * (1 - 0.35 * Math.max(0, y)) + 0.006 * Math.sin(x * 9 + y * 5));
-      }
-      g.computeVertexNormals();
-      put(K.hide, g, at3(-3.3, S + 0.128, 10.6), [0, 0.22, 0]);
-      for (const s of [-1, 1]) bent(K.hide, [[-0.12, 0.05, 0.1], [-0.11, 0.16, 0.13], [0, 0.22, 0.17], [0.11, 0.16, 0.13], [0.12, 0.05, 0.1]].map(([x, y, z]) => [-3.3 + x, S + 0.13 + y * (s > 0 ? 1 : 0.9), -10.6 + s * z * (s > 0 ? 1.1 : 0.7)]), 0.009, 11);
-      bar(K.brass, [-3.52, S + 0.243, -10.55], [-3.08, S + 0.243, -10.65], 0.006);
-    }
-    racket(K, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0.5, 'YXZ')).setPosition(...at3(-3.02, S + 0.022, 10.66)), AGES[0]);
-    for (const [x, d] of [[-3.62, 10.72], [-3.64, 10.52]]) put(K.rubber, globe(BALL), at3(x, S + BALL, d));
-    // Canvas boots with white toes, the left where it fell; and a pair of white plimsolls.
-    const shoe = (m, at, turn, upper, tall, size = 1) => {
-      const B = maker(pile, new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn, 'YXZ')), new THREE.Vector3(size, size, size)));
-      const width = (t) => 0.036 + 0.014 * Math.sin(Math.min(1, t * 1.35) * Math.PI * 0.62) - 0.02 * Math.max(0, t - 0.8) * 5 * Math.max(0, t - 0.8) * 5;
-      const crown = (t) => (t < 0.34 ? 0.075 : 0.075 - 0.042 * Math.min(1, (t - 0.34) / 0.45)) * (t > 0.92 ? Math.sqrt(Math.max(0.05, (1.0 - t) / 0.08)) : 1) * (t < 0.05 ? 0.75 + 5 * t : 1);
-      const sides = 7, segs = 8;
-      const loft = (from, to, at2) => {
-        const g = new THREE.PlaneGeometry(1, 1, sides, segs), p = g.attributes.position;
-        for (let i = 0; i <= segs; i += 1) for (let j = 0; j <= sides; j += 1) p.setXYZ(i * (sides + 1) + j, ...at2(from + ((to - from) * i) / segs, j / sides));
-        g.computeVertexNormals();
-        return g;
-      };
-      const L2 = 0.29;
-      const skin = (t, u) => { const a = u * Math.PI, w = width(t); return [-Math.cos(a) * w * (1 - 0.18 * Math.sin(a)), 0.024 + Math.sin(a) ** 0.75 * crown(t), t * L2]; };
-      upper.side = THREE.DoubleSide;
-      B.put(upper, loft(0, 0.84, skin), [0, 0, 0]);
-      B.put(m.white, loft(0.8, 1, (t, u) => { const [x, y, z] = skin(t, u); return [x * 1.03, 0.022 + (y - 0.022) * 1.05, z]; }), [0, 0, 0]);
-      // The sole, white, with its red line.
-      for (const [mat, y0, y1, grow] of [[m.white, 0, 0.028, 0.004], [m.red, 0.013, 0.017, 0.0052]]) {
-        B.put(mat, loft(0, 1, (t, u) => { const a = t * TAU, s = 0.5 - 0.5 * Math.cos(a), w = width(s) + grow; return [Math.sin(a) >= 0 ? w * Math.min(1, Math.abs(Math.sin(a)) * 2.4) : -w * Math.min(1, Math.abs(Math.sin(a)) * 2.4), y0 + (y1 - y0) * u, s * (L2 + 2 * grow) - grow]; }), [0, 0, 0]);
-      }
-      mat2(B, m, tall, upper);
-    };
-    const mat2 = (B, m, tall, upper) => {
-      // The ankle, the tongue and the laces.
-      const g = new THREE.CylinderGeometry(1, 1, 1, 20, 5, true), p = g.attributes.position;
-      for (let i = 0; i < p.count; i += 1) { const v = p.getY(i) + 0.5; p.setXYZ(i, p.getX(i) * (0.035 - 0.003 * v), 0.07 + v * tall, 0.058 + p.getZ(i) * (0.052 - 0.006 * v) - 0.012 * v + (p.getZ(i) > 0.3 ? 0.012 * (1 - v) : 0)); }
-      g.computeVertexNormals();
-      B.put(upper, g, [0, 0, 0]);
-      for (let j = 0; j < 6; j += 1) B.bar(m.white, [-0.02, 0.066 + j * 0.017 + (j > 2 ? (j - 2) * tall * 0.12 : 0), 0.165 - j * 0.013], [0.02, 0.069 + j * 0.017 + (j > 2 ? (j - 2) * tall * 0.12 : 0), 0.163 - j * 0.013], 0.0032);
-    };
-    shoe(K, at3(-3.22, GROUND + FLOOR_UP, 10.42), [0, 0.35, 0], K.canvas, 0.085);
-    shoe(K, at3(-2.98, GROUND + 0.05, 10.5), [0, 1.3, 1.45], K.canvas, 0.085);
-    // Over it a pair of lamps on a bar, green glass, hung on chains.
+  // The cabinet of cups, against the drum across from the door, a pair of lamps hung before it.
+  {
+    const [at, a] = onDrum(CUPS.x, GROUND, 0.15);
+    cupsCase({ room, frame: new THREE.Matrix4().makeRotationY(a).setPosition(...at), maker: (frame, off, into = pile) => maker(into, frame, off), m: K, plain, time: own.sway });
+    under.low.put(at[0], at[2] + CASE.deep / 2, CASE.wide * 1.2, 0.85, a);
     const shade = (m, x, y, d) => {
+      const { turned } = maker(pile, null, 0.0046);
       turned(m.brass, [[0.012, 0.22], [0.03, 0.2], [0.034, 0.15], [0.05, 0.14]], at3(x, y, d));
       turned(m.enamel, [[0.045, 0.15], [0.09, 0.14], [0.17, 0.08], [0.215, 0.0], [0.218, -0.012]], at3(x, y, d));
       turned(m.lining, [[0.216, -0.012], [0.212, 0], [0.165, 0.072], [0.088, 0.13], [0, 0.14]], at3(x, y, d), undefined, undefined, true);
       put(bulb, globe(0.045), at3(x, y + 0.035, d));
+      turned(m.brass, [[0.02, 0.07], [0.02, 0.139]], at3(x, y, d), undefined, 8);
     };
-    for (const x of [-3.8, -3.0]) { shade(K, x, -2.95, 10.62); bar(K.iron, at3(x, -2.73, 10.62), at3(x, LID, 10.62), 0.007); }
-    bar(K.brass, at3(-3.92, -2.68, 10.62), at3(-2.88, -2.68, 10.62), 0.014);
-  });
-  under.low.put(-3.6, -10.5, 0.7, 1.5);
-  under.low.put(-3.3, -10.8, 0.5, 0.6);
-
-  // Under the balcony: the stringer's table, a racket clamped on it half strung, and rackets waiting on the wall.
-  within(new THREE.Matrix4().makeTranslation(-1.35, 0, 0), () => {
-    const T = GROUND + 0.88, tx = -0.75, td = 8.48;
-    box(K.oak, 2.26, 0.055, 0.44, at3(tx, T - 0.028, td), undefined, 0.014);
-    box(K.oakDark, 2.1, 0.12, 0.38, at3(tx, T - 0.115, td), undefined, 0.008);
-    for (const x of [-1.72, 0.22]) for (const q of [-0.17, 0.17]) turned(K.oakDark, [[0.026, 0], [0.026, 0.08], [0.044, 0.3], [0.026, 0.54], [0.04, 0.6], [0.04, 0.71]], at3(x, GROUND, td + q));
-    box(K.oakDark, 1.98, 0.04, 0.3, at3(tx, GROUND + 0.2, td), undefined, 0.008);
-    for (const [x, k] of [[-1.45, 0], [-0.95, 1], [-0.4, 2]]) { box(K.oakRed, 0.3, 0.13, 0.22, at3(x, T - 0.115, td + 0.085), undefined, 0.01); turned(K.brass, [[0.009, 0], [0.01, 0.01], [0.019, 0.017], [0.017, 0.029], [0, 0.034]], at3(x, T - 0.115, td + 0.195), [-Math.PI / 2, 0, 0]); }
-    box(K.iron, 0.3, 0.02, 0.2, at3(-0.72, T + 0.01, td + 0.05), undefined, 0.005);
-    for (const s of [-1, 1]) { turned(K.steel, [[0.014, 0], [0.014, 0.05], [0.022, 0.055], [0.022, 0.07], [0, 0.072]], at3(-0.72 + s * 0.115, T + 0.018, td + 0.05)); box(K.steel, 0.06, 0.012, 0.03, at3(-0.72 + s * 0.1, T + 0.086, td + 0.05), undefined, 0.003); }
-    racket(K, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, 0, 1.45, 'YXZ')).setPosition(...at3(-0.58, T + 0.078, td + 0.04)), { ...AGES[0], wood: 'oakRed' });
-    for (const [x, d, r] of [[-1.5, 8.48, 0.055], [-1.4, 8.6, 0.045]]) for (let j = 0; j < 1; j += 1) put(K.lining, hoop(r + j * 0.004, 0.0035, TAU, 0.0009).rotateX(Math.PI / 2), at3(x + j * 0.003, T + 0.004 + j * 0.005, d));
-    turned(K.enamel, [[0, 0], [0.045, 0.001], [0.047, 0.1], [0.043, 0.1], [0.041, 0.01]], at3(0.12, T, td - 0.06));
-    for (let j = 0; j < 5; j += 1) { const a = j * 1.3, x = 0.12 + Math.cos(a) * 0.02, d = td - 0.06 + Math.sin(a) * 0.02; bar([K.oak, K.steel, K.red, K.steel, K.oakRed][j], at3(x, T + 0.02, d), at3(x + Math.cos(a) * 0.03, T + 0.17 + 0.03 * scatter(j), d + Math.sin(a) * 0.03), 0.006); }
-    cup(K, 0.28, T, td + 0.08, 0.14, false);
+    const [x0, y, d] = [-3.1, -2.42, 9.95];
+    for (const x of [x0 - 0.45, x0 + 0.45]) { shade(K, x, y, d); bar(K.iron, at3(x, y + 0.22, d), at3(x, LID, d), 0.007); }
+    bar(K.brass, at3(x0 - 0.57, y + 0.27, d), at3(x0 + 0.57, y + 0.27, d), 0.014);
+  }
+  // At the end of the way under the balcony the stringer's desk, a racket clamped on it half strung, its lamp, and
+  // two rackets waiting on the wall. Laid out in its own frame: x to the right as one stands at it, z out from the wall.
+  {
+    const T = 0.8, z0 = 0.27, F = maker(pile, new THREE.Matrix4().makeRotationY(TOWARD.left).setPosition(...at3(LOW.x1, GROUND, DESK.d)));
+    F.box(K.oak, DESK.long, 0.04, 0.5, [0, T - 0.02, z0], undefined, 0.012);
+    F.box(K.oakDark, DESK.long - 0.12, 0.12, 0.42, [0, T - 0.1, z0], undefined, 0.008);
+    for (const x of [-1, 1]) for (const z of [-0.18, 0.18]) F.turned(K.oakDark, [[0.026, 0], [0.026, 0.08], [0.042, 0.28], [0.026, 0.5], [0.038, 0.55], [0.038, 0.685]], [x * (DESK.long / 2 - 0.09), 0, z0 + z]);
+    F.box(K.oakDark, DESK.long - 0.16, 0.03, 0.32, [0, 0.2, z0], undefined, 0.008);
+    for (const x of [-0.27, 0.27]) { F.fielded(K.oakRed, 0.42, 0.09, [x, T - 0.1, z0 + 0.211], undefined, 0.012, 0.008); F.turned(K.brass, [[0.009, 0], [0.01, 0.01], [0.019, 0.017], [0.017, 0.029], [0, 0.034]], [x, T - 0.1, z0 + 0.218], [Math.PI / 2, 0, 0]); }
+    // The clamp, the racket in it, its string running off to the coil.
+    F.box(K.iron, 0.3, 0.02, 0.2, [-0.3, T + 0.01, z0 + 0.03], undefined, 0.005);
+    for (const s of [-1, 1]) { F.turned(K.steel, [[0.014, 0], [0.014, 0.05], [0.022, 0.055], [0.022, 0.07], [0, 0.072]], [-0.3 + s * 0.115, T + 0.018, z0 + 0.03]); F.box(K.steel, 0.06, 0.012, 0.03, [-0.3 + s * 0.1, T + 0.086, z0 + 0.03], undefined, 0.003); }
+    racket(K, new THREE.Matrix4().makeRotationY(TOWARD.left).setPosition(...at3(LOW.x1, GROUND, DESK.d)).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, 0, 1.5, 'YXZ')).setPosition(-0.15, T + 0.078, z0 + 0.03)), { ...AGES[0], wood: 'oakRed' });
+    F.put(K.lining, hoop(0.055, 0.004, TAU, 0.0009).rotateX(Math.PI / 2), [0.3, T + 0.005, z0 + 0.16]);
+    F.turned(K.enamel, [[0, 0], [0.04, 0.001], [0.042, 0.095], [0.038, 0.095], [0.036, 0.01]], [0.42, T, z0 - 0.15]);
+    for (let j = 0; j < 3; j += 1) { const a = 0.6 + j * 2.1, x = 0.42 + Math.cos(a) * 0.018, z = z0 - 0.15 + Math.sin(a) * 0.018; F.bar([K.oak, K.steel, K.red, K.oakRed][j], [x, T + 0.012, z], [x + Math.cos(a) * 0.022, T + 0.17 + 0.03 * scatter(j), z + Math.sin(a) * 0.022], 0.0055); }
     // Its lamp, on a jointed arm off the wall.
-    bent(K.brass, [at3(-0.75, -3.02, FAR + 0.1), at3(-0.75, -3.0, 8.4), at3(-0.75, -3.05, 8.54), at3(-0.75, -3.18, 8.59)], 0.01, 16);
-    turned(K.brass, [[0.05, 0], [0.052, 0.008], [0.03, 0.02], [0.012, 0.026]], at3(-0.75, -3.02, FAR + 0.1), [-Math.PI / 2, 0, 0]);
-    turned(K.enamel, [[0.03, 0.02], [0.06, 0.0], [0.115, -0.07], [0.118, -0.08]].reverse(), at3(-0.75, -3.2, 8.59));
-    turned(K.lining, [[0.116, -0.08], [0.112, -0.072], [0.058, -0.008], [0, 0.0]], at3(-0.75, -3.2, 8.59), undefined, undefined, true);
-    put(bulb, globe(0.03), at3(-0.75, -3.25, 8.59));
-    box(K.oakRed, 2.0, 0.1, 0.03, at3(-0.75, -3.42, FAR + 0.115), undefined, 0.01);
-    [[-1.58, 1], [-1.22, 3], [0.02, 0]].forEach(([x, i]) => { racket(K, hung(x, -3.44, FAR + 0.17, 0.04 * (i - 1.5)), { ...AGES[i], wood: ['oakRed', 'ash', 'steel', 'oakDark'][i], gut: i === 1 ? 'nylon' : 'gut' }); peg(K, x + 0.02, -3.42, FAR + 0.13); behind(x + 0.03, -3.3, FAR + 0.108, 0.3, 0.36, Math.PI); });
-    framed(K, photos, 0.52, 0.39, at3(-2.33, -3.24, FAR + 0.1), TOWARD.back, { mat: shots4[1], bevel: 0.035, glow: '#3A2C1C', rough: 0.2 });
-  });
-  under.low.put(-2.1, -8.5, 2.7, 0.75);
+    F.turned(K.brass, [[0.05, 0], [0.052, 0.008], [0.03, 0.02], [0.012, 0.026]], [0, 1.78, 0], [Math.PI / 2, 0, 0]);
+    F.bent(K.brass, [[0, 1.78, 0], [0, 1.8, 0.16], [0, 1.77, 0.33], [0, 1.65, 0.4]], 0.01, 14);
+    F.turned(K.enamel, [[0.118, -0.08], [0.115, -0.07], [0.06, 0], [0.03, 0.02]], [0, 1.63, 0.4]);
+    F.turned(K.lining, [[0.116, -0.08], [0.112, -0.072], [0.058, -0.008], [0, 0]], [0, 1.63, 0.4], undefined, undefined, true);
+    F.put(bulb, globe(0.03), [0, 1.58, 0.4]);
+    F.box(K.oakRed, DESK.long, 0.09, 0.026, [0, 1.6, 0.013], undefined, 0.01);
+    [[-0.38, 1], [0.38, 2]].forEach(([x, i]) => {
+      racket(K, hung(LOW.x1 - 0.075, GROUND + 1.58, DESK.d - x, 0, TOWARD.left), { ...AGES[i], wood: ['', 'ash', 'steel'][i], gut: i === 1 ? 'nylon' : 'gut' });
+      peg(K, LOW.x1 - 0.024, GROUND + 1.6, DESK.d - x - 0.02, TOWARD.left);
+    });
+    under.low.put(LOW.x1 - 0.27, -DESK.d, 0.85, DESK.long * 1.2);
+  }
   // An oak post where the court's front wall ends at the balcony.
   box(K.oak, 0.14, LID - MID, 0.14, at3(FX + 0.04, (LID + MID) / 2, FAR + 0.05), undefined, 0.02);
   // On the shelf under it a basket of old balls gone grey.
-  within(new THREE.Matrix4().makeTranslation(-4.15, 0.22, 0.09), () => {
+  within(new THREE.Matrix4().makeTranslation(LOW.x1 - 0.27 - 1.45, 0.215, 8.56 - DESK.d), () => {
     turned(K.straw, [[0.15, 0], [0.19, 0.12], [0.215, 0.27], [0.228, 0.3], [0.21, 0.305], [0.2, 0.27], [0.17, 0.1]], at3(1.45, GROUND, 8.56));
-    for (let k = 0; k < 8; k += 1) { const a = k * 2.4, r = 0.042 * Math.sqrt(k); put(k % 7 === 3 ? K.red : K.rubber, globe(0.031, 0.0032), at3(1.45 + Math.cos(a) * r, GROUND + 0.285 + 0.035 * Math.cos(r * 9) + 0.006 * scatter(k), 8.56 + Math.sin(a) * r)); }
+    turned(K.black, [[0.2, 0.262], [0, 0.275]], at3(1.45, GROUND, 8.56));
+    for (let k = 0; k < 7; k += 1) { const a = k * 2.4, r = 0.042 * Math.sqrt(k); put(k % 7 === 3 ? K.red : K.rubber, globe(0.031, 0.0045), at3(1.45 + Math.cos(a) * r, GROUND + 0.285 + 0.035 * Math.cos(r * 9) + 0.006 * scatter(k), 8.56 + Math.sin(a) * r)); }
   });
-  // Along from it a shelf of cups, and beneath it a radiator with a towel drying on it, under a lamp.
-  within(new THREE.Matrix4().makeTranslation(...at3(1.05, 0, FAR + 0.1)).multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0.6, 0, LOW.d1)), () => {
-    for (let k = 0; k < 11; k += 1) { const { turned } = maker(pile, new THREE.Matrix4().makeScale(1, 1, 1.9).setPosition(...at3(-1.475 + k * 0.101, GROUND + 0.11, 12.36))); turned(K.cream, [[0.03, 0], [0.043, 0.035], [0.043, 0.58], [0.028, 0.615], [0, 0.625]], [0, 0, 0]); }
+  // On the way to it a radiator, and over that a photograph and a lamp.
+  within(new THREE.Matrix4().makeTranslation(...at3(0.62, 0, FAR + 0.1)).multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0.6, 0, LOW.d1)), () => {
+    for (let k = 0; k < 10; k += 1) { const { turned } = maker(pile, new THREE.Matrix4().makeScale(1, 1, 1.9).setPosition(...at3(-1.475 + k * 0.101, GROUND + 0.11, 12.36))); turned(K.cream, [[0.03, 0], [0.043, 0.035], [0.043, 0.58], [0.028, 0.615], [0, 0.625]], [0, 0, 0]); }
     for (const y of [0.17, 0.67]) bar(K.cream, at3(-1.53, GROUND + y, 12.36), at3(-0.41, GROUND + y, 12.36), 0.03);
     for (const x of [-1.4, -0.54]) box(K.cream, 0.05, 0.12, 0.13, at3(x, GROUND + 0.06, 12.36), undefined, 0.014);
     bent(K.brass, [at3(-0.41, GROUND + 0.17, 12.36), at3(-0.28, GROUND + 0.17, 12.36), at3(-0.24, GROUND + 0.12, 12.36), at3(-0.24, GROUND, 12.36)], 0.014, 12);
     turned(K.red, [[0, 0.02], [0.034, 0.018], [0.036, 0.0], [0.012, -0.012]].reverse(), at3(-0.24, GROUND + 0.23, 12.36));
-    thrown(K, at3(-1.1, GROUND + 0.735, 12.36), 0, { w: 0.44, front: 0.42, rear: 0.3 });
-    box(K.oak, 2.0, 0.04, 0.24, at3(-0.6, -3.35, 12.37), undefined, 0.012);
-    for (const x of [-1.4, 0.2]) bent(K.iron, [at3(x, -3.37, 12.28), at3(x, -3.45, 12.4), at3(x, -3.62, 12.49)], 0.012, 10);
-    [[-1.3, 0.3], [-0.72, 0.44], [0.02, 0.24]].forEach(([x, h], k) => { cup(K, x, -3.33, 12.36, h, k !== 2); });
+    bar(K.brass, at3(-0.255, GROUND + 0.14, 12.36), at3(-0.24, GROUND + 0.225, 12.36), 0.012);
   });
-  under.low.put(1.35, -8.4, 1.5, 0.5);
-  bulkhead(K, at3(1.05, -2.99, FAR + 0.104), TOWARD.back);
-  // By the armchair a little table, its lamp, a letter and a book.
-  within(new THREE.Matrix4().makeTranslation(-1.8, 0, 1.2), () => {
-    const lx = -0.82, ld = 11.75, lt = GROUND + 0.56;
+  under.low.put(0.95, -8.4, 1.5, 0.5);
+  framed(K, photos, 0.52, 0.39, at3(1.0, HANG, FAR + 0.1), TOWARD.back, { mat: shots4[1], bevel: 0.035, glow: '#3A2C1C', rough: 0.2 });
+  framed(K, planPicture(), 0.66, 0.4, at3(CHAIR.x, HANG, FAR + 0.1), TOWARD.back, { bevel: 0.035, glow: '#3A2C1C', rough: 0.2 });
+  bulkhead(K, at3(2.3, -3.04, FAR + 0.104), TOWARD.back);
+  // By the armchair a little table, its lamp and a letter. There is room by the letter for a book.
+  within(new THREE.Matrix4().makeTranslation(-1.28, 0, 11.75 - 8.6), () => {
+    const lx = -0.82, ld = 11.75, lt = GROUND + 0.56, { turned } = maker(pile, null, 0.0042);
     turned(K.oakRed, [[0.17, 0], [0.18, 0.02], [0.06, 0.05], [0.03, 0.1], [0.045, 0.2], [0.026, 0.34], [0.04, 0.5], [0.24, 0.525], [0.265, 0.535], [0.265, 0.555], [0, 0.56]], at3(lx, GROUND, ld));
-    turned(K.brass, [[0.07, 0], [0.074, 0.012], [0.04, 0.026], [0.014, 0.05], [0.02, 0.1], [0.012, 0.16], [0.012, 0.3], [0.024, 0.31]], at3(lx - 0.06, lt, ld + 0.06));
+    turned(K.brass, [[0.07, 0], [0.074, 0.012], [0.04, 0.026], [0.014, 0.05], [0.02, 0.1], [0.012, 0.16], [0.012, 0.3], [0.006, 0.31], [0.005, 0.424]], at3(lx - 0.06, lt, ld + 0.06));
     turned(K.lining, [[0.07, 0.42], [0.09, 0.415], [0.15, 0.27], [0.152, 0.265]].reverse(), at3(lx - 0.06, lt, ld + 0.06));
     turned(frost, [[0.15, 0.266], [0.088, 0.412]], at3(lx - 0.06, lt, ld + 0.06), undefined, undefined, true);
     put(bulb, globe(0.03), at3(lx - 0.06, lt + 0.33, ld + 0.06));
-    box(K.lining, 0.2, 0.012, 0.27, at3(lx + 0.08, lt + 0.007, ld - 0.08), [0, 0.5, 0]);
-    box(K.hide, 0.13, 0.022, 0.19, at3(lx + 0.09, lt + 0.025, ld - 0.07), [0, 0.2, 0], 0.004);
+    for (const [a, b] of [[0.085, 0], [0, 0.085]]) bar(K.brass, at3(lx - 0.06 - a, lt + 0.415, ld + 0.06 - b), at3(lx - 0.06 + a, lt + 0.415, ld + 0.06 + b), 0.004);
+    box(K.white, 0.15, 0.004, 0.21, at3(lx + 0.02, lt + 0.002, ld - 0.13), [0, 0.35, 0]);
   });
-  under.low.put(-2.62, -10.55, 0.8, 0.8);
+  under.low.put(-2.1, -8.6, 0.8, 0.8);
   // Beneath the stair up to the balcony and its head, a cupboard, shut.
   cut(K.oakDark, [[CLIMB.x - CLIMB.run, GROUND], [LOW.x1, GROUND], [LOW.x1, MID - 0.1], [CLIMB.x, MID - 0.1]], [], (x, y) => at3(x, y, CLIMB.d + 0.012), flatUv, [0, 0, 1]);
   for (const x of [2.64, 3.18]) fielded(K.oak, 0.46, 1.86, at3(x, GROUND + 1.08, 9.609), undefined, 0.05, 0.02);
@@ -1511,19 +1791,19 @@ export function build(ctx) {
   boardsAt(K.boards, CLIMB.x, LOW.x1, CLIMB.d, 10.96, MID + FLOOR_UP, true);
   box(K.oak, LOW.x1 - CLIMB.x, 0.15, 0.05, at3((LOW.x1 + CLIMB.x) / 2, MID - 0.065, 10.96), undefined, 0.014);
   bulkhead(K, at3(LOW.x1 - 0.004, -1.6, 11.25), TOWARD.left);
-  // On the right wall under the balcony: pegs, a towel, a net of balls, an umbrella with a handle that asks a question.
-  within(new THREE.Matrix4().makeTranslation(LOW.x1, 0, -18.82).multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(-LOW.x0, 0, 0)), () => {
-    box(K.oakRed, 0.03, 0.12, 1.1, at3(LOW.x0 + 0.02, -3.18, 9.94), undefined, 0.01);
-    for (const k of [0, 1, 2, 3]) peg(K, LOW.x0 + 0.035, -3.18, 9.52 + k * 0.28, TOWARD.right);
-    thrown(K, at3(LOW.x0 + 0.1, -3.17, 9.52), Math.PI / 2, { w: 0.3, front: 0.72, rear: 0.5, k: 2.2 });
-    boater(K, at3(LOW.x0 + 0.06, -3.13, 10.36), [0.2, 0, -1.45]);
-    bent(K.straw, [at3(LOW.x0 + 0.11, -3.19, 10.08), at3(LOW.x0 + 0.13, -3.42, 10.1), at3(LOW.x0 + 0.14, -3.6, 10.08)], 0.006, 8);
-    for (let k = 0; k < 5; k += 1) put(k % 4 === 1 ? K.white : K.rubber, globe(0.036), at3(LOW.x0 + 0.13 + 0.035 * Math.cos(k * 2.4), -3.66 - 0.045 * Math.floor(k / 2), 10.08 + 0.042 * Math.sin(k * 2.4)));
+  // Between the armchair and the radiator three pegs: a towel, a net of balls, an umbrella with a handle that asks a question.
+  within(new THREE.Matrix4().makeTranslation(...at3(-0.85, 0, FAR + 0.1)).multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(-LOW.x0, 0, 9.94)), () => {
+    box(K.oakRed, 0.03, 0.12, 1.0, at3(LOW.x0 + 0.02, -3.18, 9.94), undefined, 0.01);
+    for (const d of [9.58, 9.94, 10.3]) peg(K, LOW.x0 + 0.035, -3.18, d, TOWARD.right);
+    thrown(K, at3(LOW.x0 + 0.1, -3.17, 10.3), Math.PI / 2, { w: 0.3, front: 0.72, rear: 0.5, k: 2.2 });
+    bent(K.straw, [at3(LOW.x0 + 0.11, -3.19, 9.94), at3(LOW.x0 + 0.13, -3.42, 9.96), at3(LOW.x0 + 0.14, -3.6, 9.94)], 0.006, 8);
+    turned(K.gut, [[0, -0.2], [0.05, -0.19], [0.092, -0.13], [0.09, -0.04], [0.05, 0.03], [0.014, 0.09]], at3(LOW.x0 + 0.13, -3.62, 9.94), undefined, 12);
+    for (let k = 0; k < 5; k += 1) put(k % 4 === 1 ? K.white : K.rubber, globe(0.036, 0.0045), at3(LOW.x0 + 0.13 + 0.035 * Math.cos(k * 2.4), -3.66 - 0.045 * Math.floor(k / 2), 9.94 + 0.042 * Math.sin(k * 2.4)));
     {
-      const x = LOW.x0 + 0.13, d = 9.8;
+      const x = LOW.x0 + 0.13, d = 9.58;
       turned(K.black, [[0.004, 0], [0.012, 0.05], [0.03, 0.2], [0.036, 0.4], [0.028, 0.58], [0.016, 0.62]], at3(x, -4.06, d));
-      bent(K.red, [[0, 0], [0, 0.09], [0.055, 0.135], [0.06, 0.2], [0, 0.235], [-0.055, 0.195]].map(([u, y]) => at3(x, -3.44 + y, d + u)), 0.011, 26);
-      put(K.red, globe(0.013), at3(x, -3.45, d));
+      bent(K.red, [[0, 0], [0, 0.09], [0.055, 0.135], [0.06, 0.2], [0, 0.235], [-0.055, 0.195]].map(([u, y]) => at3(x, -3.44 + y, d + u)), 0.011, 17);
+      put(K.red, globe(0.013, 0.006), at3(x, -3.45, d));
     }
   });
 
@@ -1588,21 +1868,48 @@ export function build(ctx) {
   }
   // At the balcony's end his stool, his bell and his speaking trumpet.
   const sx = BX + 0.32, sd = 8.86;
-  turned(K.hide, [[0.15, 0], [0.165, 0.02], [0.16, 0.05], [0.1, 0.07], [0, 0.072]], at3(sx, MID + 0.7, sd));
+  turned(K.hide, [[0, 0], [0.15, 0], [0.165, 0.02], [0.16, 0.05], [0.1, 0.07], [0, 0.072]], at3(sx, MID + 0.7, sd));
   for (let k = 0; k < 4; k += 1) { const a = (k / 4) * TAU + 0.78; bar(K.oakRed, at3(sx + Math.cos(a) * 0.1, MID + 0.71, sd + Math.sin(a) * 0.1), at3(sx + Math.cos(a) * 0.19, MID, sd + Math.sin(a) * 0.19), 0.016); }
   put(K.brass, hoop(0.15, 0.01).rotateX(Math.PI / 2), at3(sx, MID + 0.26, sd));
   under.mid.put(sx, -sd, 0.6, 0.6);
   turned(K.brass, [[0.085, 0], [0.088, 0.008], [0.06, 0.04], [0.045, 0.1], [0.028, 0.125], [0, 0.13]], at3(-3.35, MID + 1.2, PD));
   bent(K.iron, [at3(-3.35, MID + 0.98, PD), at3(-3.22, MID + 1.12, PD), at3(-3.24, MID + 1.32, PD), at3(-3.35, MID + 1.34, PD)], 0.012, 14);
 
+  // The shade that the coral, the gallery and its brackets throw on the walls behind them, from the lamps
+  // (thrown along each lamp's own lines) and from being near (straight back, soft), worked into the walls' pictures.
+  const FRONT_AT = { map: frontMap, off: (p, i) => FX - p[i], a: (p, i) => -p[i + 2], lamp: ([x, y, z]) => [FX - x, -z, y], to: (d, y) => [(d - 0.5) / 7.35, 1 - (y - GROUND) / 8.9] };
+  const NEAR_AT = { map: nearMap, off: (p, i) => -p[i + 2] - NEAR, a: (p, i) => p[i], lamp: ([x, y, z]) => [-z - NEAR, x, y], to: (x, y) => [(FX - x) / (FX - BX), 1 - (y - GROUND) / 3.92] };
+  const throwOn = (wall, things, lamp, reach, blur, dark) => {
+    const [h0, a0, y0] = lamp ? wall.lamp(lamp) : [0, 0, 0], shapes = [];
+    for (const p of things.flat()) for (let i = 0; i + 8 < p.length; i += 9) {
+      const spots = [0, 3, 6].map((q) => { const h = Math.max(0, wall.off(p, i + q)), a = wall.a(p, i + q), y = p[i + q + 1], k = lamp ? h0 / Math.max(h0 - h, 1e-3) : 1; return [h, a0 + (a - a0) * k, y0 + (y - y0) * k]; });
+      if (spots.some(([h]) => h > reach)) continue;
+      shapes.push(spots.flatMap(([, a, y]) => wall.to(a, y)));
+    }
+    castOn(wall.map, shapes, blur, dark);
+  };
+  const DOWNLIGHTS = DOWN.map((x) => at3(x, SOFFIT - 0.01, 3.13));
+  throwOn(FRONT_AT, [coralLow, coralHigh], null, 0.5, 26, 0.4);
+  throwOn(FRONT_AT, [coralLow, coralHigh, galleryUnder], null, 0.16, 8, 0.45);
+  throwOn(FRONT_AT, [coralLow], COURT_LAMPS[2], 0.7, 10, 0.42);
+  throwOn(NEAR_AT, [galleryUnder], null, 0.7, 22, 0.42);
+  throwOn(NEAR_AT, [brackets, coralLow], null, 0.12, 7, 0.5);
+  for (const lamp of COURT_LAMPS) throwOn(NEAR_AT, [brackets, coralLow], lamp, 0.7, 7, 0.16);
+  for (const lamp of DOWNLIGHTS) throwOn(NEAR_AT, [brackets], lamp, 0.3, 16, 0.13);
+
+  under.low.put(CHAIR.x, -CHAIR.d, 1.3, 1.25);
+  // The rug between it and the cabinet.
+  const rug = paint('#FFFFFF', { rough: 0.95 });
+  rug.map = rugPicture();
+  box(K.canvas, RUG.long, 0.009, RUG.wide, at3(RUG.x, GROUND + FLOOR_UP + 0.0045, RUG.d));
+  put(lay(rug, 'club'), new THREE.PlaneGeometry(RUG.long, RUG.wide).rotateX(-Math.PI / 2), at3(RUG.x, GROUND + FLOOR_UP + 0.0125, RUG.d));
   pile.done();
   smudges.done();
-  Object.values(under).forEach((blots) => blots.done());
 
-  // An old wing armchair turned toward the balcony: a plain one built here, the modelled one once it is read.
+  // An old wing armchair under the balcony, across from the cups: a plain one built here, the modelled one once it is read.
   const chair = new THREE.Group();
-  chair.position.set(...at3(-1.72, GROUND + FLOOR_UP, 10.38));
-  chair.rotation.y = -0.22;
+  chair.position.set(...at3(CHAIR.x, GROUND + FLOOR_UP, CHAIR.d));
+  chair.rotation.y = Math.PI + 0.1;
   room.add(chair);
   {
     const seatPile = heap(chair), H = maker(seatPile);
@@ -1612,9 +1919,6 @@ export function build(ctx) {
     for (const s of [-1, 1]) { H.box(K.hide, 0.14, 0.36, 0.62, [s * 0.36, 0.45, 0.02], undefined, 0.05); H.box(K.hide, 0.12, 0.4, 0.24, [s * 0.35, 0.86, -0.2], undefined, 0.05); for (const z of [-0.24, 0.26]) H.turned(K.oakDark, [[0.02, 0], [0.03, 0.05], [0.026, 0.24]], [s * 0.3, 0, z]); }
     seatPile.done();
   }
-  const lowBlot = storey(GROUND);
-  lowBlot.put(-1.72, -10.38, 1.3, 1.25);
-  lowBlot.done();
   if (!plain) loadProp('armchair').then((prop) => {
     const material = prop.material.clone();
     material.emissive.set('#180804');
@@ -1650,7 +1954,8 @@ export function build(ctx) {
     room.add(dust);
   }
 
-  return { idle: rally({ ball, ballAt, own, cards, show, toRoom: ctx.toRoom }) };
+  shades.watch(new Set([frontWall, nearWall, farWall, courtFloor, G.plaster, C.plaster, L.plaster, K.plaster, C.crust, G.crust, C.rubber]));
+  return { idle: rally({ ball, ballAt, own, cards, show, turnSuns: shades.turn, toRoom: ctx.toRoom }) };
 }
 
 ///////////////
@@ -1660,7 +1965,7 @@ export function build(ctx) {
 // The ball's round: where it touches, [x, over the floor, d], and how long it takes to get there from
 // the place before. It falls as a ball does between them. It ends in the tin, lies a moment, and
 // starts again of itself.
-function rally({ ball, ballAt, own, cards, show, toRoom }) {
+function rally({ ball, ballAt, own, cards, show, turnSuns, toRoom }) {
   const wall = FX - BALL, near = NEAR + BALL, far = FAR - BALL;
   const TOUCH = [
     [-2.2, 0, 7.0, 0], [-2.2, 0, 7.0, 1.6], [-1.2, 1.1, 6.4, 0.62],
@@ -1678,6 +1983,7 @@ function rally({ ball, ballAt, own, cards, show, toRoom }) {
   let round = -1;
   return (t, drive = {}) => {
     own.sway.value = t;
+    turnSuns(drive.clock ?? t);
     const now = t % whole;
     let k = 1;
     while (k < TOUCH.length - 1 && ends[k] < now) k += 1;
