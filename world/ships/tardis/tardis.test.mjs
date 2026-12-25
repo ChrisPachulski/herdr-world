@@ -248,14 +248,35 @@ test('the console and its rotor carry one point light, the rotor\'s', () => {
   assert.equal(lights, 1);
 });
 
-test('the collar and the monitor casing read pale and the buttresses lit brown under the room\'s light', () => {
-  const pale = [];
-  builtConsole().root.traverse((child) => {
-    const m = child.material;
-    if (!child.isMesh || !m?.isMeshStandardMaterial) return;
-    if (m.emissiveIntensity > 0 && m.emissive.getHex() !== 0) pale.push(m.color.getHexString());
-  });
-  for (const hex of ['ffffff', 'd6be8a', 'a4acb8']) assert.ok(pale.includes(hex), hex);   // the casing a cool silver-grey that stays grey under the amber (42)
+test('the collar reads as cream, the legs as pale coral and the monitor casing as cool grey', async () => {
+  const { M, KIND } = await import('./console/forge.js');
+  const { root } = builtConsole();
+  // Every point of the console carries its own colour and what it is made of (console/forge.js).
+  const share = (mesh, want) => {
+    const { ink, trait } = mesh.geometry.attributes;
+    let n = 0;
+    for (let i = 0; i < ink.count; i += 1) if (want([ink.getX(i), ink.getY(i), ink.getZ(i)], trait.getZ(i))) n += 1;
+    return n;
+  };
+  const like = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-5);
+  const cast = root.getObjectByName('console-cast');
+  assert.ok(share(cast, (ink, kind) => kind === KIND.cream && like(ink, M.cream.ink)) > 5000, 'cream paint on the collar and the plates');
+  const coral = root.children.find((child) => child.material?.name === 'tardis-console-coral');
+  assert.ok(share(coral, (ink) => like(ink, M.coral.ink)) > 4000, 'coral over it');
+  const grey = share(root.getObjectByName('tardis-monitor').children.find((child) => child.isMesh), ([r, g, b]) => r > 0.4 && Math.abs(r - g) < 0.08 && Math.abs(g - b) < 0.1);
+  assert.ok(grey > 100, 'a grey casing');
+  assert.ok(M.cream.ink.every((v) => v > 0.4), 'cream is pale');
+});
+
+test('every small control stands on a plate and is named in words by it', async () => {
+  const { WORDS, KNOBS, LEVERTAGS } = await import('./console/layout.js');
+  const { DIALS } = await import('./console/faces.js');
+  for (const { id, kind } of consolePart.controls) {
+    if (['toggle', 'button', 'rocker'].includes(kind)) assert.ok(WORDS[id], id);
+    if (kind === 'knob') assert.ok(KNOBS[id]?.[0], id);
+    if (kind === 'dial' && id !== 'gyro') assert.ok(DIALS[id]?.name, id);
+    if (kind === 'lever' && /lever/.test(id)) assert.ok(LEVERTAGS[id], id);
+  }
 });
 
 // The hull: the police box outside, its doors seen from inside, and its look in flight.
