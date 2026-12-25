@@ -118,34 +118,103 @@ function solids(group) {
   walk(group);
   return list;
 }
+// Casting at what is drawn. The rays of one call go side by side, so each thing's triangles are gone through once
+// for all of them, and only those by their way are tried in earnest. (three tries every ray on every triangle, and
+// a room is a few meshes of a hundred thousand.)
 const ray = new THREE.Raycaster();
-const both = (mesh, act) => {
-  // A floor seen from above may be drawn facing down: hit it all the same.
-  const m = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-  const side = m.side;
-  m.side = THREE.DoubleSide;
-  const got = act();
-  m.side = side;
-  return got;
-};
-// The first thing drawn from a point in a direction, both in the world: { point, normal }.
-export function strike(list, from, way, far = 4) {
-  ray.set(from, way.clone().normalize());
+const PAD = 0.001;                                  // metres round the rays' way, against rounding
+const beside = new THREE.Box3();                    // the way of all of them, in the world
+const inside = new THREE.Box3();                    // and in a thing's own measure
+const round = new THREE.Sphere();
+const inward = new THREE.Matrix4();
+const placed = new THREE.Matrix4();
+const end = new THREE.Vector3();
+// A stand-in with only those triangles. A floor seen from above may be drawn facing down: hit it all the same.
+const few = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+few.matrixAutoUpdate = false;
+function sift(geometry, box) {
+  const { index, drawRange } = geometry;
+  const p = geometry.attributes.position;
+  const plain = !p.isInterleavedBufferAttribute && !p.normalized && p.itemSize === 3 && p.array instanceof Float32Array;
+  const v = plain ? p.array : null;
+  const at = index?.array;
+  const { min, max } = box;
+  const last = Math.min((index ?? p).count, drawRange.start + drawRange.count) - 2;
+  const out = [];
+  for (let j = Math.max(0, drawRange.start); j < last; j += 3) {
+    const a = at ? at[j] : j, b = at ? at[j + 1] : j + 1, c = at ? at[j + 2] : j + 2;
+    const ax = v ? v[a * 3] : p.getX(a), bx = v ? v[b * 3] : p.getX(b), cx = v ? v[c * 3] : p.getX(c);
+    if ((ax < min.x && bx < min.x && cx < min.x) || (ax > max.x && bx > max.x && cx > max.x)) continue;
+    const az = v ? v[a * 3 + 2] : p.getZ(a), bz = v ? v[b * 3 + 2] : p.getZ(b), cz = v ? v[c * 3 + 2] : p.getZ(c);
+    if ((az < min.z && bz < min.z && cz < min.z) || (az > max.z && bz > max.z && cz > max.z)) continue;
+    const ay = v ? v[a * 3 + 1] : p.getY(a), by = v ? v[b * 3 + 1] : p.getY(b), cy = v ? v[c * 3 + 1] : p.getY(c);
+    if ((ay < min.y && by < min.y && cy < min.y) || (ay > max.y && by > max.y && cy > max.y)) continue;
+    out.push(a, b, c);
+  }
+  return out;
+}
+// Puts the stand-in where a thing is, with what of it is by the rays' way; false where nothing is.
+function narrow(geometry, matrix) {
+  if (matrix.determinant() === 0) return false;
+  if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
+  if (!round.copy(geometry.boundingSphere).applyMatrix4(matrix).intersectsBox(beside)) return false;
+  inside.copy(beside).applyMatrix4(inward.copy(matrix).invert());
+  if (geometry.boundingBox !== null && !inside.intersectsBox(geometry.boundingBox)) return false;
+  const near = sift(geometry, inside);
+  if (!near.length) return false;
+  const lite = few.geometry;
+  lite.setAttribute('position', geometry.attributes.position);
+  lite.setIndex(new THREE.BufferAttribute(new Uint32Array(near), 1));
+  lite.boundingSphere = geometry.boundingSphere;
+  lite.boundingBox = geometry.boundingBox;
+  few.matrixWorld.copy(matrix);
+  return true;
+}
+// The first thing drawn from each of several points in one direction, all in the world: { distance, point, normal }.
+export function strikes(list, froms, way, far = 4) {
+  const along = way.clone().normalize();
   ray.near = 0;
   ray.far = far;
-  let best = null;
+  beside.makeEmpty();
+  for (const from of froms) beside.expandByPoint(from).expandByPoint(end.copy(from).addScaledVector(along, far));
+  beside.expandByScalar(PAD);
+  const best = froms.map(() => null);
+  const hits = [];
+  // Asked of the thing itself, whatever layers it is on: a room may keep its furniture back while it warms up.
+  const cast = (mesh, matrix) => froms.forEach((from, k) => {
+    ray.set(from, along);
+    hits.length = 0;
+    mesh.raycast(ray, hits);
+    let hit = null;
+    for (const one of hits) if (!hit || one.distance < hit.distance) hit = one;
+    if (!hit?.face || (best[k] && hit.distance >= best[k].distance)) return;
+    const placing = hit.instanceId === undefined ? matrix : placed.multiplyMatrices(matrix, new THREE.Matrix4().fromArray(mesh.instanceMatrix.array, hit.instanceId * 16));
+    const normal = hit.face.normal.clone().transformDirection(placing);
+    if (normal.dot(along) > 0) normal.negate();
+    best[k] = { distance: hit.distance, point: hit.point.clone(), normal };
+  });
   for (const mesh of list) {
-    // Asked of the mesh itself, whatever layers it is on: a room may keep its furniture back while it warms up.
-    const hit = both(mesh, () => { const hits = []; mesh.raycast(ray, hits); return hits.sort((a, b) => a.distance - b.distance)[0]; });
-    if (hit?.face && (!best || hit.distance < best.distance)) {
-      const matrix = hit.instanceId === undefined ? mesh.matrixWorld : new THREE.Matrix4().multiplyMatrices(mesh.matrixWorld, new THREE.Matrix4().fromArray(mesh.instanceMatrix.array, hit.instanceId * 16));
-      const normal = hit.face.normal.clone().transformDirection(matrix);
-      if (normal.dot(ray.ray.direction) > 0) normal.negate();
-      best = { distance: hit.distance, point: hit.point.clone(), normal };
-    }
+    const { geometry, material, matrixWorld } = mesh;
+    const own = mesh.raycast !== THREE.Mesh.prototype.raycast && mesh.raycast !== THREE.InstancedMesh.prototype.raycast;
+    if (own || Array.isArray(material) || geometry.morphAttributes.position || !geometry.attributes.position) {
+      // One that answers in its own way, or changes its shape as it is drawn, is asked as three has it.
+      const m = Array.isArray(material) ? material[0] : material;
+      const { side } = m;
+      m.side = THREE.DoubleSide;
+      cast(mesh, matrixWorld);
+      m.side = side;
+    } else if (mesh.isInstancedMesh) {
+      if (mesh.boundingSphere === null) mesh.computeBoundingSphere();
+      if (!round.copy(mesh.boundingSphere).applyMatrix4(matrixWorld).intersectsBox(beside)) continue;
+      for (let k = 0; k < mesh.count; k += 1) {
+        mesh.getMatrixAt(k, placed);
+        if (narrow(geometry, placed.premultiply(matrixWorld))) cast(few, few.matrixWorld);
+      }
+    } else if (narrow(geometry, matrixWorld)) cast(few, matrixWorld);
   }
   return best;
 }
+export const strike = (list, from, way, far) => strikes(list, [from], way, far)[0];
 
 const UP = new THREE.Vector3(0, 1, 0);
 // Set a find down: its root's place and turn in its room's group.
@@ -175,11 +244,9 @@ function settle(f) {
   const aside = new THREE.Vector3().crossVectors(way, Math.abs(way.y) > 0.5 ? new THREE.Vector3(1, 0, 0) : UP).normalize();
   const along = new THREE.Vector3().crossVectors(way, aside);
   const foot = place.lean?.foot ?? place.foot ?? Math.min(0.03, f.size * 0.25);
+  const feet = [[0, 0], [1, 0.1], [-1, 0.1], [0.1, 1], [0.1, -1]].map(([u, v]) => start.clone().addScaledVector(aside, u * foot).addScaledVector(along, v * foot));
   let hit = null;
-  for (const [u, v] of [[0, 0], [1, 0.1], [-1, 0.1], [0.1, 1], [0.1, -1]]) {
-    const got = strike(list, start.clone().addScaledVector(aside, u * foot).addScaledVector(along, v * foot), way, place.far ?? 4);
-    if (got && (!hit || got.distance < hit.distance - 1e-5)) hit = got;
-  }
+  for (const got of strikes(list, feet, way, place.far ?? 4)) if (got && (!hit || got.distance < hit.distance - 1e-5)) hit = got;
   if (hit) hit.point.copy(start).addScaledVector(way, hit.distance);
   f.lost = !hit;
   hit ??= { point: start, normal: way.clone().negate() };
