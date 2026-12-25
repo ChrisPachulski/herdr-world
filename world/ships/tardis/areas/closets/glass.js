@@ -3,10 +3,11 @@
 // panes three metres wide held in blades of meteoric iron no thicker than a finger, over one's head, on
 // either side and under one's feet; between two lines of light one walks out among the stars. What is
 // beyond the glass is the space the ship hangs in, live: one shell round all of it opens on that
-// (world/outside.js 'space'), and nothing else is drawn there.
-import { THREE, std, heap, scatter } from './kit.js';
+// (openspace.js), and nothing else is drawn there.
+import { THREE, std, heap } from './kit.js';
 import { TAU, steps, both, cast, turned, vine, tube, hoop, ball, bare, block, sheet } from './glass-cast.js';
-import { glasslight, WAY, ROUND, NECK, PORTAL, PATH } from './glass-light.js';
+import { glasslight, WAY, ROUND, NECK, PORTAL } from './glass-light.js';
+import { openOnSpace } from '../../openspace.js';
 import { fountain } from './glass-fountain.js';
 import { voice } from './glass-voice.js';
 
@@ -60,12 +61,14 @@ const PANES = `
   vec3 slow = vAt * vec3(1.1, 0.8, 1.1) + floor((-2.0 - vAt.z) / 3.0) * 3.1;
   n = normalize(n + (vec3(gNoise(slow), gNoise(slow + 9.0), gNoise(slow + 19.0)) - 0.5) * 0.014);
   float c = clamp(-dot(way, n), 0.0, 1.0);
-  float F = 0.035 + 0.55 * pow(1.0 - c, 5.0);
-#ifdef G_PLAIN
-  vec3 seen = gSky(reflect(way, n), 1.0) * F;
-#else
-  vec3 seen = min(gAround(vAt + n * 0.02, reflect(way, n), 0.8), vec3(0.55)) * F;
-#endif
+  float F = 0.030 + 0.24 * pow(1.0 - c, 5.0);
+  vec3 back = reflect(way, n);
+  vec3 seen = min(gSky(back, 1.4), vec3(0.8));
+  // The fountain's heart, a point of light in each pane.
+  vec3 to = G_HEART - vAt;
+  float miss = length(to - back * dot(to, back));
+  seen += G_WARM * heart * step(0.0, dot(to, back)) * (1.6 * exp(-miss * miss / 0.004) + 0.06 * exp(-miss * miss / 0.06));
+  seen *= F;
   // Dust, which only the sun shows.
   float motes = gNoise(vAt * 55.0) * gNoise(vAt * 7.0);
   seen += gSun(vAt) * 0.006 * motes;
@@ -82,7 +85,8 @@ const FLOOR = `
 #ifdef G_PLAIN
   vec3 seen = gSky(reflect(way, n), 1.0) * F;
 #else
-  vec3 seen = gAround(vAt + vec3(0.0, 0.002, 0.0), reflect(way, n), 0.8) * F;
+  vec3 back = reflect(way, n);
+  vec3 seen = gBehind(back, vec3(F)) + gRoom(vAt + vec3(0.0, 0.002, 0.0), back, 0.8, vec3(0.0)) * F;
 #endif
   float fine = length(fwidth(q)) * 0.7;
   float k = gPath(q);
@@ -94,7 +98,7 @@ const FLOOR = `
   float along = mod(-2.0 - vAt.z, 3.0);
   float join = vAt.z > -17.1 ? min(along, 3.0 - along) : 9.0;
   float seam = smoothstep(0.0015 + fine, 0.0, join) * min(1.0, 0.002 / fine) * step(vAt.z, -1.9);
-  seen += seam * (G_LINE * 0.16 + 0.3 * gSun(vAt));
+  seen += seam * (G_LINE * 0.16 + 0.3 * sunTint);
   // Fine dust and the wear of nine hundred years of feet, seen only where light falls across it.
   float dust = 0.35 + 0.9 * gNoise(vec3(q * 2.3, 4.0)) * gNoise(vec3(q * 60.0, 2.0)) + 0.25 * gNoise(vec3(q * 190.0, 3.0));
   vec3 sun = gSun(vAt);
@@ -140,7 +144,7 @@ export function build(ctx) {
   const { room, c, plain } = ctx;
   const way = glasslight(ctx);
   const metal = (color, rough, much, wear, own = '', uniforms = {}) => way.lit(std(color, { rough, metal: much, flat: false }), { wear, own, uniforms });
-  const iron = metal('#9A9A9C', 0.24, 0.95, SKYIRON, 'uniform float grainy;\n', { grainy: { value: 330 } });
+  const iron = metal('#84878E', 0.24, 0.95, SKYIRON, 'uniform float grainy;\n', { grainy: { value: 330 } });
   const silver = metal('#D9D6CF', 0.13, 0.97, SILVER);
   const gold = metal('#E8B66A', 0.16, 0.96, SILVER);
   const pile = heap(room);
@@ -155,9 +159,7 @@ export function build(ctx) {
   // One shell round all of it, out of the glass's reach, a hole in it where the ship's own wall and door are.
   const [low, high] = [-1.7, 7.3];
   const plan = [[1.32, 0], [1.32, -0.9], [2.78, -1.75], [2.78, -17.4]];
-  const a0 = Math.atan2(2.78, ROUND.at + 17.4 + 5.2);
-  const turnAt = 1.02;
-  for (const a of steps(turnAt, PI, 14)) plan.push([sin(a) * 2.95, ROUND.at + cos(a) * 2.95]);
+  for (const a of steps(1.02, PI, 14)) plan.push([sin(a) * 2.95, ROUND.at + cos(a) * 2.95]);
   const all = [...plan, ...plan.slice(0, -1).reverse().map(([x, z]) => [-x, z])];
   const hull = [];
   const quad = (p, q, s, t) => hull.push(...p, ...q, ...s, ...p, ...s, ...t);
@@ -173,12 +175,9 @@ export function build(ctx) {
   const space = new THREE.Mesh(shellGeometry, new THREE.MeshBasicMaterial({ color: '#010208', side: THREE.DoubleSide }));
   space.name = 'tardis-glass-space';
   space.renderOrder = -1;
-  space.userData.outside = 'space';
-  space.userData.tightWindow = true;
-  // The world the ship goes round rises beyond the fountain and passes over the gallery's length.
-  const ship = (v) => new THREE.Vector3(...v).applyMatrix3(way.fromRoom);
-  const ahead = ship([0.34, 0, -1]);
-  space.userData.space = { over: [ahead.x, ahead.z], top: 0.86, roll: 0.9, centre: new THREE.Vector3(0, 1.7, mid).applyMatrix4(ctx.toRoom.clone().invert()).toArray(), light: way.told };
+  // The world the ship goes round stands highest beyond the fountain, and wheels on over the gallery and under it.
+  const ahead = new THREE.Vector3(0.34, 0, -1).applyMatrix3(way.fromRoom);
+  way.open(openOnSpace(space, { centre: new THREE.Vector3(0, 1.7, mid).applyMatrix4(ctx.toRoom.clone().invert()).toArray(), all: true, round: true, rim: -1.5, hung: { over: [ahead.x, ahead.z], top: 0.86, roll: 0.9 } }));
   room.add(space);
 
   ///////////////
@@ -291,6 +290,8 @@ export function build(ctx) {
   const cold = way.seen(SLAB, { more: { transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide } });
   const things = heap(room);
   things.put(cold, block(0.36, 0.036, 1.56, 0.006), [bx, 0.43, bz]);
+  // A small shelf of the same glass on the last blade but one, for whatever anyone wants to put down.
+  { const n = 24; things.put(cold, cast([[0, 0], [0.003, 0.002], [0.003, 0.012], [0, 0.014], [-0.095, 0.014]], steps(-PI / 2, PI / 2, n).map((a) => ({ at: [-2.49 + 0.098 * cos(a) * 1.55, 0.986, -14.13 + 0.098 * sin(a)], out: [cos(a), 0, sin(a)], side: [0, 1, 0] })), { ends: 0 }), [0, 0, 0]); }
   things.done();
   room.children.at(-1).renderOrder = 3;
   for (const e of [-0.5, 0.5]) {
@@ -299,7 +300,8 @@ export function build(ctx) {
     round.forEach((s, i) => { const [p, q] = [round[(i + n - 1) % n].p, round[(i + 1) % n].p]; const t = [q[0] - p[0], q[1] - p[1]]; const l = Math.hypot(...t); s.out = [t[1] / l, -t[0] / l, 0]; s.side = [0, 0, 1]; });
     put(silver, cast([[-0.012, -0.020], [-0.002, -0.022], [0, -0.018], [0, 0.018], [-0.002, 0.022], [-0.012, 0.020], [-0.012, -0.020]], round, { closed: true }), [0, 0, 0]);
   }
-  // On it, a paper bag, and what has rolled out of it.
+  put(silver, vine([[-2.487, 0.86, -14.13, 0.006], [-2.44, 0.885, -14.13, 0.0055], [-2.39, 0.945, -14.13, 0.005], [-2.375, 0.985, -14.13, 0.0045]], 18, 8), [0, 0, 0]);
+  // On the bench, a paper bag, and what has rolled out of it.
   const bag = turned([[0.0, 0.0], [0.046, 0.0], [0.05, 0.03], [0.046, 0.08], [0.049, 0.13], [0.054, 0.165], [0.049, 0.13]], 24);
   { const p = bag.attributes.position; for (let i = 0; i < p.count; i += 1) { const a = Math.atan2(p.getZ(i), p.getX(i)); const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)]; const q = (1 + 0.10 * sin(a * 3 + y * 60) * (0.2 + y * 6)) / Math.max(Math.abs(sin(a)) ** 1.6 + Math.abs(cos(a)) ** 1.6, 0.001) ** 0.6; p.setXYZ(i, x * q * 1.1 + 0.05 * y, y + (y > 0.16 ? 0.007 * (Math.round((a / TAU) * 16) % 2 ? 1 : -1) : 0), z * q * 0.62); } bag.computeVertexNormals(); }
   put(way.lit(std('#E9DFC6', { rough: 0.9, flat: false, side: THREE.DoubleSide }), { wear: `
@@ -320,30 +322,10 @@ export function build(ctx) {
   pile.done();
   way.move(0);
   well.move(0, null);
-  // Glass and water bend what the shell shows: its picture, and which way each point of that is.
-  const spun = new THREE.Matrix4();
+  // Glass and water bend what the shell shows: which way each point of its picture is.
+  const spun = new THREE.Matrix4().setFromMatrix3(way.fromRoom);
   space.onBeforeRender = (renderer, scene, camera) => {
-    const { map } = space.material.uniforms ?? {};
-    way.shared.skyPic.value = map?.value ?? null;
-    way.shared.hasPic.value = map?.value ? 1 : 0;
-    spun.setFromMatrix3(way.fromRoom);
     way.shared.toPic.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(spun);
-    devSky(renderer);
-  };
-  // DEV: until the sky by direction comes from outside.js
-  let cube = null; let turnOf = 0;
-  const devSky = (renderer) => {
-    const open = globalThis.herdrWorld?.scene?.userData?.space;
-    if (!open) return;
-    if (!cube) { const t = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); cube = new THREE.CubeCamera(1, 4000, t); }
-    turnOf += 1;
-    if (turnOf % 20 !== 1) return;
-    cube.position.copy(open.from);
-    const tone = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
-    cube.update(renderer, open.scene);
-    renderer.toneMapping = tone;
-    way.shared.skyMap.value = cube.renderTarget.texture;
-    way.shared.skyTurn.value.copy(globalThis.__glassTurn ? new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(globalThis.__glassTurn)).multiply(way.fromRoom) : way.fromRoom);
   };
   const state = way.ready(room);
   const feet = new THREE.Vector3();
