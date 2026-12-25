@@ -841,13 +841,98 @@ export const inRoom = (c, px, pz) => [(px - c.at[0]) * -c.in[1] + (pz - c.at[1])
 // stops CLEAR short of it, so the walk keeps clear of it and of a shut leaf's handle and trim, and
 // the room's floor reaches out through the doorway over the gap (closets). The art gallery's door
 // is in a crossing's face, and the glass door ends its corridor.
+// Either end of the cut runs out at a slant to the corridor's edge, so that feet keeping to the wall are led
+// past the door and never come up square against the end of it.
 const FACE_HALF = 0.85;
 const bayHoles = (hall) => [...Object.entries(CLOSETS).filter(([id, c]) => c.hall === hall && id !== 'art' && id !== 'glass').map(([, c]) => c), ...(hall === 'loopWest' ? [SECONDARY] : [])]
-  .map((c) => ({ kind: 'rect', at: local(c, 0, (-0.1 - CLEAR) / 2), half: [FACE_HALF + CLEAR, (0.1 + CLEAR) / 2], turn: Math.atan2(c.in[0], c.in[1]) }));
+  .map((c) => ({ kind: 'poly', points: [[-1, -0.1 - CLEAR], [1, -0.1 - CLEAR], [1, 0], [-1, 0]].map(([s, d]) => local(c, s * (FACE_HALF + CLEAR + (d === 0 ? 1 : 0)), d)) }));
 // The crossing's floor runs on north between its coral to the art gallery's door, as far as CLEAR short of the face.
 const galleryWay = () => ({ kind: 'rect', at: local(CLOSETS.art, 0, (-2.6 - 0.1 - CLEAR) / 2), half: [0.7, (2.6 - 0.1 - CLEAR) / 2], y: LEVEL });
 const facing = (hall) => (shape) => ({ ...shape, holes: [...(shape.holes ?? []), ...bayHoles(hall)] });
 const SECONDARY = { at: laidDoor([-9.291, -29.362], [Math.SQRT1_2, Math.SQRT1_2], OUT), in: [Math.SQRT1_2, Math.SQRT1_2] };
+
+// The crossings, where corridors meet: for each its middle and its faces, a corridor's mouth or a door in every
+// one, as corridors.js builds them. A face stands `d` along the line from `from` toward `toward`, `half` either
+// side of it; `shut` when no corridor goes on through it.
+export const CROSSINGS = {
+  hub: { at: HUB, faces: {
+    n: { from: HUB, toward: HALLS.hall[0], d: 1.9 * GROWN },
+    w: { from: HALLS.west[0], toward: HALLS.west[1], d: 2.0 * GROWN },
+    e: { from: HALLS.east[0], toward: HALLS.east[1], d: 2.0 * GROWN },
+    s: { from: HUB, toward: laid(0, -20), d: 2.4 * GROWN, half: 1.8 * GROWN, shut: true },
+  } },
+  west: { at: HALLS.west[3], faces: {
+    e: { from: HALLS.west[3], toward: HALLS.west[2], d: 2.35 * GROWN },
+    w: { from: HALLS.west[3], toward: HALLS.west.at(-1), d: 2.35 * GROWN },
+    s: { from: HALLS.west[3], toward: HALLS.loopWest[1], d: 2.35 * GROWN },
+    n: { from: HALLS.west[3], toward: laid(-14, -15), d: 2.35 * GROWN, shut: true },
+  } },
+  east: { at: laid(12, -19.6), faces: {
+    w: { from: HALLS.eastSpur[0], toward: HALLS.east[1], d: 2.7 * GROWN },
+    n: { from: HALLS.eastSpur[0], toward: HALLS.eastSpur[1], d: 2.7 * GROWN },
+    s: { from: HALLS.east[3], toward: HALLS.loopEast[1], d: 2.35 * GROWN },
+    e: { from: HALLS.east[3], toward: HALLS.east.at(-1), d: 2.35 * GROWN },
+  } },
+  loopWest: { at: HALLS.loopWest[1], faces: {
+    n: { from: HALLS.loopWest[1], toward: HALLS.loopWest[0], d: 2.1 * GROWN },
+    se: { from: HALLS.loopWest[1], toward: HALLS.loopWest[2], d: 2.1 * GROWN },
+    w: { from: HALLS.loopWest[1], toward: HALLS.westSpur[1], d: 2.1 * GROWN },
+  } },
+  south: { at: HALLS.south[0], faces: {
+    w: { from: HALLS.loopWest[3], toward: HALLS.loopWest[2], d: 1.3 * GROWN },
+    e: { from: HALLS.loopEast[3], toward: HALLS.loopEast[2], d: 1.3 * GROWN },
+    s: { from: HALLS.south[0], toward: HALLS.south.at(-1), d: 2.0 * GROWN },
+  } },
+  loopEast: { at: HALLS.southSpur[0], faces: {
+    ne: { from: HALLS.southSpur[0], toward: HALLS.loopEast[1], d: 2.35 * GROWN },
+    w: { from: HALLS.southSpur[0], toward: HALLS.loopEast[3], d: 2.35 * GROWN },
+    s: { from: HALLS.southSpur[0], toward: HALLS.southSpur.at(-1), d: 2.35 * GROWN },
+  } },
+};
+// The half of a polygon that lies on the inner side of a line: at least `off` in from `p` along `n`.
+const trimmed = (points, p, n, off) => {
+  const depth = ([x, z]) => (x - p[0]) * n[0] + (z - p[1]) * n[1] - off;
+  return points.flatMap((a, i) => {
+    const b = points[(i + 1) % points.length];
+    const [da, db] = [depth(a), depth(b)];
+    const cut = da * db < 0 ? [[a[0] + ((b[0] - a[0]) * da) / (da - db), a[1] + ((b[1] - a[1]) * da) / (da - db)]] : [];
+    return [...(da >= 0 ? [a] : []), ...cut];
+  });
+};
+// All of a crossing's floor that is open is walked, wall to wall: clear of its faces and the walls between
+// them with what stands proud of them, and cut across its corners before the coral that climbs there, so
+// that no part of the edge turns back on the feet.
+const PROUD = 0.17;
+const crossed = ({ at: [cx, cz], faces }, rib = 0.12 + 0.38) => {
+  const ring = Object.values(faces).map((f) => {
+    const u = unitOf(f.from, f.toward);
+    const q = [f.from[0] + u[0] * f.d, f.from[1] + u[1] * f.d];
+    const half = f.half ?? CORRIDOR.radius + 0.25;
+    const bearing = (p) => Math.atan2(p[0] - cx, p[1] - cz);
+    const past = (p) => Math.atan2(Math.sin(bearing(p) - bearing(q)), Math.cos(bearing(p) - bearing(q)));
+    const ends = [-1, 1].map((k) => [q[0] - u[1] * half * k, q[1] + u[0] * half * k]).sort((a, b) => past(a) - past(b));
+    return { ...f, u, q, ends, a: bearing(q) };
+  }).sort((a, b) => a.a - b.a);
+  const corners = ring.flatMap((f) => f.ends);
+  let floor = [[cx - 9, cz - 9], [cx + 9, cz - 9], [cx + 9, cz + 9], [cx - 9, cz + 9]];
+  corners.forEach((p, i) => {
+    const q = corners[(i + 1) % corners.length];
+    const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (long > 0.02) {
+      const n = [(q[1] - p[1]) / long, -(q[0] - p[0]) / long];
+      const s = (cx - p[0]) * n[0] + (cz - p[1]) * n[1] < 0 ? -1 : 1;
+      floor = trimmed(floor, p, n.map((v) => v * s), PROUD + CLEAR);
+    }
+    const far = Math.hypot(cx - p[0], cz - p[1]);
+    floor = trimmed(floor, p, [(cx - p[0]) / far, (cz - p[1]) / far], rib + CLEAR);
+  });
+  // At a mouth the edge rounds its jambs into the corridor's floor, as a shoulder goes round a door post.
+  const mouth = ({ u, q }) => {
+    const side = [[0, 0.1], [0, -0.12], [0.05, -0.28], [0.14, -0.4], [0.3, -0.56], [0, -0.9]].map(([x, d]) => [CORRIDOR.half + x, d]);
+    return { kind: 'poly', y: LEVEL, points: [...side, ...side.map(([x, d]) => [-x, d]).reverse()].map(([x, d]) => [q[0] + u[0] * d - u[1] * x, q[1] + u[1] * d + u[0] * x]) };
+  };
+  return [{ kind: 'poly', points: floor, y: LEVEL }, ...ring.filter((f) => !f.shut).map(mouth)];
+};
 
 // The chart's lectern by the hub's balcony (corridors.js CHART), round its slanted board.
 export const LECTERN_AT = laid(0.72, -17.45);
@@ -1019,7 +1104,7 @@ export const AREAS = [
       // The corridor, from clear of the face its mouth is cut in to the hub, and round the hub short
       // of its faces.
       { kind: 'rect', at: [0, (HALL_START + HUB[1]) / 2], half: [CORRIDOR.half, (HALL_START - HUB[1]) / 2], y: LEVEL },
-      { kind: 'circle', at: HUB, r: 2.0 * GROWN, y: LEVEL },
+      ...crossed(CROSSINGS.hub, 0.27),
       // Through the wall, from where it holds the feet to the corridor: there only while the leaf
       // is out of the way (room.js sets LATCH.mouth as it moves).
       { kind: 'rect', at: [0, (THROUGH + HALL_START - 0.1) / 2], half: [MOUTH.walk, (THROUGH - HALL_START + 0.1) / 2], floor: latched('mouth'), latch: 'mouth' },
@@ -1035,7 +1120,7 @@ export const AREAS = [
     budget: 115000 + 3 * 130000,                      // its 3 rooms behind sonic doors; the corridor itself as the hall's, some 59,000 from afar (13,000 before)
     lights: 2,
     spawn: { at: [HALLS.west[2][0], LEVEL, HALLS.west[2][1]], facing: Math.PI / 2 },
-    shapes: [...hallway(HALLS.west, true).map(facing('west')), through(HALLS.west, WARDROBE.door / 2 - 0.02 - CLEAR), galleryWay(), ...closets('west')],
+    shapes: [...hallway(HALLS.west, true).map(facing('west')), through(HALLS.west, WARDROBE.door / 2 - 0.02 - CLEAR), ...crossed(CROSSINGS.west), galleryWay(), ...closets('west')],
     blocks: [...furnished('west'), HUB_RIBS[0]],
     anchors: { junction: { at: [HALLS.west[3][0], LEVEL, HALLS.west[3][1]], facing: Math.PI / 2 }, cricket: { at: [laid(-7.5, -19.5)[0], LEVEL, laid(-7.5, -19.5)[1]], facing: 0 } },
   },
@@ -1047,7 +1132,7 @@ export const AREAS = [
     budget: 143000 + 3 * 130000,                      // its 3 rooms behind sonic doors; the corridor itself as the hall's, some 91,000 from afar (17,000 before)
     lights: 2,
     spawn: { at: [HALLS.east[2][0], LEVEL, HALLS.east[2][1]], facing: -Math.PI / 2 },
-    shapes: [...hallway(HALLS.east, true).map(facing('east')), through(HALLS.east, underArch(LIBRARY.entry)), ...hallway(HALLS.eastSpur, true).map(facing('east')), ...closets('east')],
+    shapes: [...hallway(HALLS.east, true).map(facing('east')), through(HALLS.east, underArch(LIBRARY.entry)), ...hallway(HALLS.eastSpur, true).map(facing('east')), ...crossed(CROSSINGS.east), ...closets('east')],
     blocks: [...furnished('east'), LECTERN, HUB_RIBS[1], EAST_RIB],
     anchors: { junction: { at: [HALLS.east[3][0], LEVEL, HALLS.east[3][1]], facing: -Math.PI / 2 }, spurEnd: { at: [laid(17, -11)[0], LEVEL, laid(17, -11)[1]], facing: -Math.PI / 2 } },
   },
@@ -1062,6 +1147,7 @@ export const AREAS = [
     shapes: [
       ...hallway(HALLS.loopWest).map(facing('loopWest')),
       ...hallway(HALLS.westSpur).map(facing('loopWest')),
+      ...crossed(CROSSINGS.loopWest),
       // Up the stair and on along the level landing to its turn, then along the landing to short of
       // its blind end and what hangs on it, and off the round over the stair beside it.
       { kind: 'path', points: [HALLS.westSpur[2], UPPER.turn], half: CORRIDOR.half, floor: upperY },
@@ -1086,7 +1172,7 @@ export const AREAS = [
     budget: 123000 + 2 * 130000 + 20000,              // its 2 rooms behind sonic doors, the greenhouse with 20,000 more for its rock, its water and its glass cloches; the corridor itself as the hall's, some 62,000 from afar (11,000 before)
     lights: 2,
     spawn: { at: [laid(14, -25)[0], LEVEL, laid(14, -25)[1]], facing: 0 },
-    shapes: [...hallway(HALLS.loopEast).map(facing('loopEast')), ...closets('loopEast')],
+    shapes: [...hallway(HALLS.loopEast).map(facing('loopEast')), ...crossed(CROSSINGS.loopEast), ...closets('loopEast')],
     blocks: [...furnished('loopEast')],
     anchors: {},
   },
@@ -1098,7 +1184,7 @@ export const AREAS = [
     budget: 103000 + 1 * 130000,                      // its room behind sonic doors; the corridor itself as the hall's, some 66,000 from afar (11,500 before)
     lights: 2,
     spawn: { at: [0, LEVEL, laid(0, -37)[1]], facing: 0 },
-    shapes: [...hallway(HALLS.south, true), through(HALLS.south, ZERO.door / 2 - 0.02 - CLEAR), { kind: 'circle', at: HALLS.south[0], r: 1.65 * GROWN, y: LEVEL }, ...hallway(HALLS.southSpur, true).map(facing('south')), ...closets('south')],
+    shapes: [...hallway(HALLS.south, true), through(HALLS.south, ZERO.door / 2 - 0.02 - CLEAR), ...crossed(CROSSINGS.south), ...hallway(HALLS.southSpur, true).map(facing('south')), ...closets('south')],
     blocks: [...furnished('south')],
     anchors: { junction: { at: [HALLS.south[0][0], LEVEL, HALLS.south[0][1]], facing: 0 }, spurEnd: { at: [SPUR_END[0], LEVEL, SPUR_END[1]], facing: Math.atan2(HALLS.southSpur[1][0] - HALLS.southSpur[0][0], HALLS.southSpur[1][1] - HALLS.southSpur[0][1]) + Math.PI } },
   },
