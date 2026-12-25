@@ -19,7 +19,7 @@ const { THREE } = await import('../../../storyboard/rig.js');
 const { standAt, walkStep, walkThrough, porchAt, walkedHalf, doorwayOf, hullMap, floorsAt, onStorey, seenFrom, reachable } = await import('../../floorplan.js');
 const { roomProbe } = await import('../probe.mjs');
 const { missedJoins } = await import('../testkit.mjs');
-const { PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, SPIRAL, STACKS, FAR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
+const { PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, inRoom, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, SPIRAL, STACKS, FAR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
 const roomPart = await import('./room.js');
 const wardrobePart = await import('./areas/wardrobe.js');
 const zeroPart = await import('./areas/zero.js');
@@ -1111,6 +1111,33 @@ test('nothing that stands in a room behind a sonic door keeps the feet from a co
   }
   Object.assign(LATCH, shut);
   assert.deepEqual(lost.slice(0, 6), [], `${lost.length} spots of corridor are lost`);
+});
+
+test('whoever makes for the way out of a room behind a sonic door is not caught on its jamb', () => {
+  const caught = [];
+  for (const id of Object.keys(CLOSETS).filter((each) => !process.env.ROOMS || process.env.ROOMS.split(',').includes(each))) {
+    const c = CLOSETS[id];
+    const was = LATCH[id];
+    LATCH[id] = 1;
+    const at = (x, d) => [c.at[0] - c.in[1] * x + c.in[0] * d, c.at[1] + c.in[0] * x + c.in[1] * d];
+    const goal = at(0, -1.2);
+    for (const fps of [60, 120, 240]) for (let x = -0.4; x <= 0.4; x += 0.05) for (const d of [1.2, 1.45, 1.7]) {
+      const from = at(x, d);
+      const floor = standAt(PLAN, from[0], from[1], LEVEL, true);
+      if (!floor) continue;
+      let feet = { x: from[0], y: floor.y, z: from[1] };
+      let steps = 0;
+      for (; steps < fps * 3; steps += 1) {
+        const [dx, dz] = [goal[0] - feet.x, goal[1] - feet.z];
+        const far = Math.hypot(dx, dz);
+        if (far < 0.15) break;
+        feet = walkStep(feet, ((dx / far) * 5.5) / fps, ((dz / far) * 5.5) / fps, (a, b) => standAt(PLAN, a, b, feet.y, true), PLAN) ?? feet;
+      }
+      if (steps >= fps * 3) caught.push(`${id} from ${x.toFixed(2)}, ${d} at ${fps} frames a second: held at ${inRoom(c, feet.x, feet.z).map((v) => v.toFixed(2))}`);
+    }
+    LATCH[id] = was;
+  }
+  assert.deepEqual(caught.slice(0, 5), [], `${caught.length} walks out are caught`);
 });
 
 test('each room behind a sonic door has at most 60,000 triangles', async () => {
