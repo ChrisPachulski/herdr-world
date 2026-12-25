@@ -232,8 +232,9 @@ void main() {
           float seam = min(abs(r - 1.02), min(abs(r - 1.95), abs(r - 2.95)));
           float n = r < 1.02 ? 0.0 : r < 1.95 ? 8.0 : r < 2.95 ? 14.0 : 20.0;
           if (n > 0.0) seam = min(seam, abs(fract(a * n + 0.25) - 0.5) / n * 6.28318 * r);
-          open *= mix(0.12, 1.0, smoothstep(0.003, 0.011, seam));
-          base = mix(vec3(0.42, 0.27, 0.12), base, smoothstep(0.016, 0.02, seam));
+          float fine = clamp(5.0 / far, 0.0, 1.0);        // lost in the plates far off, where they would only glitter
+          open *= mix(1.0, mix(0.12, 1.0, smoothstep(0.003, 0.011, seam)), fine);
+          base = mix(base, mix(vec3(0.42, 0.27, 0.12), base, smoothstep(0.016, 0.02, seam)), fine * fine);
           base *= 0.86 + 0.28 * number(floor(a * max(n, 1.0) + 0.25) + n * 3.0);
         }
       }
@@ -274,7 +275,7 @@ void main() {
     vec3 off = vLampA.xyz - vAt;
     round += lampTone * vLampA.w * exp(-dot(off.xz, off.xz) / 5.0) * mix(0.3, 0.05, up);
     #ifdef DECK
-      round *= 0.75;
+      round *= crossing ? 1.7 : 0.75;                 // a crossing's floor lies open to its whole vault
     #endif
     got = body * round * open;
     vec3 lit = vec3(0.0);

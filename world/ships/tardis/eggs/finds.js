@@ -15,6 +15,8 @@
 //           +y stands off the surface; on a wall its +z comes out of the wall. turn is about that. tilt
 //           [x, z] tips it. lean { toward, long, foot }: it stands on what is under it and leans in the
 //           direction (radians) toward until its top, long metres up it, rests on what is there.
+//           foot: how far to each side of its middle it feels for what it lies on, metres, for a wide thing on
+//           a wall of panels with seams between them.
 //           free: true leaves it hanging at at itself, for what floats: every(f) may then move f.root.
 //   book    if it is one of the ship's great books, its name in LARGE (../books/titles.js). Optional.
 //   line    what is shown when it is pointed at, one line: a string or (f) => string.
@@ -116,34 +118,103 @@ function solids(group) {
   walk(group);
   return list;
 }
+// Casting at what is drawn. The rays of one call go side by side, so each thing's triangles are gone through once
+// for all of them, and only those by their way are tried in earnest. (three tries every ray on every triangle, and
+// a room is a few meshes of a hundred thousand.)
 const ray = new THREE.Raycaster();
-const both = (mesh, act) => {
-  // A floor seen from above may be drawn facing down: hit it all the same.
-  const m = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-  const side = m.side;
-  m.side = THREE.DoubleSide;
-  const got = act();
-  m.side = side;
-  return got;
-};
-// The first thing drawn from a point in a direction, both in the world: { point, normal }.
-export function strike(list, from, way, far = 4) {
-  ray.set(from, way.clone().normalize());
+const PAD = 0.001;                                  // metres round the rays' way, against rounding
+const beside = new THREE.Box3();                    // the way of all of them, in the world
+const inside = new THREE.Box3();                    // and in a thing's own measure
+const round = new THREE.Sphere();
+const inward = new THREE.Matrix4();
+const placed = new THREE.Matrix4();
+const end = new THREE.Vector3();
+// A stand-in with only those triangles. A floor seen from above may be drawn facing down: hit it all the same.
+const few = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+few.matrixAutoUpdate = false;
+function sift(geometry, box) {
+  const { index, drawRange } = geometry;
+  const p = geometry.attributes.position;
+  const plain = !p.isInterleavedBufferAttribute && !p.normalized && p.itemSize === 3 && p.array instanceof Float32Array;
+  const v = plain ? p.array : null;
+  const at = index?.array;
+  const { min, max } = box;
+  const last = Math.min((index ?? p).count, drawRange.start + drawRange.count) - 2;
+  const out = [];
+  for (let j = Math.max(0, drawRange.start); j < last; j += 3) {
+    const a = at ? at[j] : j, b = at ? at[j + 1] : j + 1, c = at ? at[j + 2] : j + 2;
+    const ax = v ? v[a * 3] : p.getX(a), bx = v ? v[b * 3] : p.getX(b), cx = v ? v[c * 3] : p.getX(c);
+    if ((ax < min.x && bx < min.x && cx < min.x) || (ax > max.x && bx > max.x && cx > max.x)) continue;
+    const az = v ? v[a * 3 + 2] : p.getZ(a), bz = v ? v[b * 3 + 2] : p.getZ(b), cz = v ? v[c * 3 + 2] : p.getZ(c);
+    if ((az < min.z && bz < min.z && cz < min.z) || (az > max.z && bz > max.z && cz > max.z)) continue;
+    const ay = v ? v[a * 3 + 1] : p.getY(a), by = v ? v[b * 3 + 1] : p.getY(b), cy = v ? v[c * 3 + 1] : p.getY(c);
+    if ((ay < min.y && by < min.y && cy < min.y) || (ay > max.y && by > max.y && cy > max.y)) continue;
+    out.push(a, b, c);
+  }
+  return out;
+}
+// Puts the stand-in where a thing is, with what of it is by the rays' way; false where nothing is.
+function narrow(geometry, matrix) {
+  if (matrix.determinant() === 0) return false;
+  if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
+  if (!round.copy(geometry.boundingSphere).applyMatrix4(matrix).intersectsBox(beside)) return false;
+  inside.copy(beside).applyMatrix4(inward.copy(matrix).invert());
+  if (geometry.boundingBox !== null && !inside.intersectsBox(geometry.boundingBox)) return false;
+  const near = sift(geometry, inside);
+  if (!near.length) return false;
+  const lite = few.geometry;
+  lite.setAttribute('position', geometry.attributes.position);
+  lite.setIndex(new THREE.BufferAttribute(new Uint32Array(near), 1));
+  lite.boundingSphere = geometry.boundingSphere;
+  lite.boundingBox = geometry.boundingBox;
+  few.matrixWorld.copy(matrix);
+  return true;
+}
+// The first thing drawn from each of several points in one direction, all in the world: { distance, point, normal }.
+export function strikes(list, froms, way, far = 4) {
+  const along = way.clone().normalize();
   ray.near = 0;
   ray.far = far;
-  let best = null;
+  beside.makeEmpty();
+  for (const from of froms) beside.expandByPoint(from).expandByPoint(end.copy(from).addScaledVector(along, far));
+  beside.expandByScalar(PAD);
+  const best = froms.map(() => null);
+  const hits = [];
+  // Asked of the thing itself, whatever layers it is on: a room may keep its furniture back while it warms up.
+  const cast = (mesh, matrix) => froms.forEach((from, k) => {
+    ray.set(from, along);
+    hits.length = 0;
+    mesh.raycast(ray, hits);
+    let hit = null;
+    for (const one of hits) if (!hit || one.distance < hit.distance) hit = one;
+    if (!hit?.face || (best[k] && hit.distance >= best[k].distance)) return;
+    const placing = hit.instanceId === undefined ? matrix : placed.multiplyMatrices(matrix, new THREE.Matrix4().fromArray(mesh.instanceMatrix.array, hit.instanceId * 16));
+    const normal = hit.face.normal.clone().transformDirection(placing);
+    if (normal.dot(along) > 0) normal.negate();
+    best[k] = { distance: hit.distance, point: hit.point.clone(), normal };
+  });
   for (const mesh of list) {
-    // Asked of the mesh itself, whatever layers it is on: a room may keep its furniture back while it warms up.
-    const hit = both(mesh, () => { const hits = []; mesh.raycast(ray, hits); return hits.sort((a, b) => a.distance - b.distance)[0]; });
-    if (hit?.face && (!best || hit.distance < best.distance)) {
-      const matrix = hit.instanceId === undefined ? mesh.matrixWorld : new THREE.Matrix4().multiplyMatrices(mesh.matrixWorld, new THREE.Matrix4().fromArray(mesh.instanceMatrix.array, hit.instanceId * 16));
-      const normal = hit.face.normal.clone().transformDirection(matrix);
-      if (normal.dot(ray.ray.direction) > 0) normal.negate();
-      best = { distance: hit.distance, point: hit.point.clone(), normal };
-    }
+    const { geometry, material, matrixWorld } = mesh;
+    const own = mesh.raycast !== THREE.Mesh.prototype.raycast && mesh.raycast !== THREE.InstancedMesh.prototype.raycast;
+    if (own || Array.isArray(material) || geometry.morphAttributes.position || !geometry.attributes.position) {
+      // One that answers in its own way, or changes its shape as it is drawn, is asked as three has it.
+      const m = Array.isArray(material) ? material[0] : material;
+      const { side } = m;
+      m.side = THREE.DoubleSide;
+      cast(mesh, matrixWorld);
+      m.side = side;
+    } else if (mesh.isInstancedMesh) {
+      if (mesh.boundingSphere === null) mesh.computeBoundingSphere();
+      if (!round.copy(mesh.boundingSphere).applyMatrix4(matrixWorld).intersectsBox(beside)) continue;
+      for (let k = 0; k < mesh.count; k += 1) {
+        mesh.getMatrixAt(k, placed);
+        if (narrow(geometry, placed.premultiply(matrixWorld))) cast(few, few.matrixWorld);
+      }
+    } else if (narrow(geometry, matrixWorld)) cast(few, matrixWorld);
   }
   return best;
 }
+export const strike = (list, from, way, far) => strikes(list, [from], way, far)[0];
 
 const UP = new THREE.Vector3(0, 1, 0);
 // Set a find down: its root's place and turn in its room's group.
@@ -162,6 +233,7 @@ function settle(f) {
   }
   group.updateWorldMatrix(true, true);
   const list = solids(group);
+  f.among = list.length;
   const back = group.matrixWorld.clone().invert();
   const from = f.room.point(place.at);
   const start = from.clone().applyMatrix4(group.matrixWorld);
@@ -171,12 +243,10 @@ function settle(f) {
   // comes to rest on whatever is nearest under its foot.
   const aside = new THREE.Vector3().crossVectors(way, Math.abs(way.y) > 0.5 ? new THREE.Vector3(1, 0, 0) : UP).normalize();
   const along = new THREE.Vector3().crossVectors(way, aside);
-  const foot = place.lean?.foot ?? Math.min(0.03, f.size * 0.25);
+  const foot = place.lean?.foot ?? place.foot ?? Math.min(0.03, f.size * 0.25);
+  const feet = [[0, 0], [1, 0.1], [-1, 0.1], [0.1, 1], [0.1, -1]].map(([u, v]) => start.clone().addScaledVector(aside, u * foot).addScaledVector(along, v * foot));
   let hit = null;
-  for (const [u, v] of [[0, 0], [1, 0.1], [-1, 0.1], [0.1, 1], [0.1, -1]]) {
-    const got = strike(list, start.clone().addScaledVector(aside, u * foot).addScaledVector(along, v * foot), way, place.far ?? 4);
-    if (got && (!hit || got.distance < hit.distance - 1e-5)) hit = got;
-  }
+  for (const got of strikes(list, feet, way, place.far ?? 4)) if (got && (!hit || got.distance < hit.distance - 1e-5)) hit = got;
   if (hit) hit.point.copy(start).addScaledVector(way, hit.distance);
   f.lost = !hit;
   hit ??= { point: start, normal: way.clone().negate() };
@@ -373,6 +443,7 @@ function begin(spec, all) {
     rest: { key: new THREE.Color(1, 0.8, 0.6), air: new THREE.Color(0.4, 0.32, 0.24), studio: new THREE.Quaternion() },
     hold: { ...(spec.hold || {}) },                 // as its file gives it; a find may move it as it opens
     spin: new THREE.Quaternion(), eye: new THREE.Vector3(), made: false, placed: false, awake: false, lost: false,
+    among: 0, looks: LOOKS, looked: 0,              // how many things there were to lie on, and how often it still looks again
     finish: (o) => finish(look, o),
     halo: (color, size) => halo(look, color, size),
     motes: (o) => motes(look, o),
@@ -519,8 +590,12 @@ function measure(f) {
   joined.makeEmpty();
   f.body.traverse((child) => {
     if (!child.isMesh || child.userData.unpointed || !child.visible) return;
-    child.geometry.computeBoundingBox();
-    joined.union(one.copy(child.geometry.boundingBox).applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, child.matrixWorld)));
+    // Many of one shape: where they all are, not the shape they share.
+    if (child.isInstancedMesh) child.computeBoundingBox();
+    else child.geometry.computeBoundingBox();
+    const own = child.isInstancedMesh ? child.boundingBox : child.geometry.boundingBox;
+    if (own.isEmpty()) return;
+    joined.union(one.copy(own).applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, child.matrixWorld)));
   });
   // With nothing of its own to see it is as large as it can be pointed at.
   const [w, h, d] = f.spec.reach ?? [0.06, 0.03, 0.06];
@@ -579,6 +654,7 @@ function make(f) {
 // graphics card. So a find is made unseen, all of it, its hidden parts too, is made ready a little a frame,
 // and only then shown: taking it up costs nothing. (world/hangar.js does the same for a whole room.)
 const SLICE = 3;                                    // milliseconds a frame of it
+const PIXELS = 1.2e6;                               // and of its pictures: one large one, or several small
 const PATIENCE = 10000;                             // milliseconds after which it is shown all the same
 function* warming(f, renderer, camera) {
   const { all } = f;
@@ -607,18 +683,29 @@ function* warming(f, renderer, camera) {
     program?.getUniforms();
     all.sent += performance.now() - from;
   }
-  // Its pictures, one a frame for all the finds together.
+  // Its pictures, so much a frame for all the finds together.
   const pictures = new Set();
   for (const m of materials) for (const v of [...Object.values(m), ...Object.values(m.uniforms ?? {}).map((u) => u?.value)]) if (v?.isTexture && !v.isRenderTargetTexture && v.image) pictures.add(v);
   for (const picture of pictures) {
-    while (all.sent > 0) yield;
-    all.sent = Infinity;
+    const large = (picture.image.width ?? 1024) * (picture.image.height ?? 1024);
+    while (all.pixels > 0 && all.pixels + large > PIXELS) yield;
+    all.pixels += large;
     renderer.initTexture(picture);
   }
+}
+// A room may show its furniture a piece at a time as it warms up. For a while after it is set down a find looks
+// again, and where there is more or less to lie on than there was it is set down anew.
+const LOOKS = 12;                                   // times, a second apart
+function look(f, t) {
+  f.looked = t;
+  f.looks -= 1;
+  if (f.spec.place.free || f.room.holding() || solids(f.room.group).length === f.among) return;
+  settle(f);
 }
 // Those on their way, each a step further.
 function warm(all) {
   all.sent = 0;
+  all.pixels = 0;
   for (const [f, steps] of all.warming) {
     let more = false;
     if (!guard(f, () => { more = !steps.next().done; })) more = false;
@@ -650,7 +737,8 @@ export function gather(list, { zones, corridors, scene, found, known }) {
     all.by.set(spec.id, f);
   }
   all.warming = new Map();
-  all.sent = 0;
+  all.sent = 0;                                     // milliseconds, and pixels, given to it this frame
+  all.pixels = 0;
   all.veil = veilOf();
   scene.add(all.veil);
   all.ready = false;
@@ -896,10 +984,11 @@ export function run(all, t, drive, sonic = null) {
       }
       continue;
     }
-    if (f.settledReady !== all.ready && !f.lifted) {
+    if (f.settledReady !== all.ready && !f.lifted && !f.room.holding()) {
       f.settledReady = all.ready;
       settle(f);                                    // again, on the models read after the ship was built
     }
+    if (f.looks > 0 && !f.lifted && !f.held && !f.worn && !f.loose && f.k === 0 && t > f.looked + 1) look(f, t);
     f.awake = true;
     f.body.visible = true;
     // A step away puts it back.
@@ -920,7 +1009,7 @@ export function run(all, t, drive, sonic = null) {
     }
   }
   // The next one, once those before it are nearly done.
-  if (next && all.warming.size < 2 && guard(next, () => make(next))) {
+  if (next && all.warming.size < 3 && guard(next, () => make(next))) {
     next.settledReady = all.ready;
     settle(next);
     next.made = !drive.renderer;
