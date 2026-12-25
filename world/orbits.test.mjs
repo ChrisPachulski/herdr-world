@@ -186,6 +186,39 @@ test('in orbit the planet turns and every moon and sun moves, the same on two ma
   two.dispose();
 });
 
+test("the greenhouse's world goes round over the great window, above the trees and clear of the sun", () => {
+  const { BANDED, DAY, bandedAt } = rooms;
+  const sun = new THREE.Vector3(0.40, 0.70, -0.59).normalize();
+  assert.ok(DAY % BANDED.period === 0 && DAY % BANDED.spin === 0);
+  for (let t = 0; t < BANDED.period; t += 5) {
+    const [now, next] = [bandedAt(t, new THREE.Vector3()), bandedAt(t + 10, new THREE.Vector3())];
+    const moved = now.angleTo(next) * DEG;
+    assert.ok(moved > 3 && moved < 6, `it moves ${moved.toFixed(1)} degrees in ten seconds`);
+    const up = Math.asin(now.y) * DEG;
+    assert.ok(up > 22 && up < 56 && now.z < -0.35, 'it stands over the window');
+    assert.ok(now.angleTo(sun) * DEG > 7 + 15 + 8, 'its ring keeps clear of the sun');
+  }
+});
+
+test("the laundry's two suns go round the middle between them, never out of the window's picture", () => {
+  const { DAWN, DAY, dawnAt } = rooms;
+  const pair = () => [new THREE.Vector3(), new THREE.Vector3()];
+  assert.equal(DAY % DAWN.period, 0);
+  let [quick, before, behind] = [0, 0, 0];
+  for (let t = 0; t < DAWN.period; t += 5) {
+    const [now, next] = [dawnAt(t, pair()), dawnAt(t + 10, pair())];
+    now.forEach((sun, k) => {
+      assert.ok(sun.x > 0.2 && sun.x < 1.4 && sun.y > 0.3 && sun.y < 0.62, 'they stay low over the hills');
+      if (k) quick = Math.max(quick, sun.distanceTo(next[k]));
+    });
+    // Three to one in weight, so one to three in distance, on opposite sides.
+    assert.ok(Math.abs((now[0].x - DAWN.middle[0]) * 3 + now[1].x - DAWN.middle[0]) < 1e-9 && now[0].z * now[1].z <= 0);
+    if (now[1].z > 0) before += 1; else behind += 1;
+  }
+  assert.ok(quick > 0.08, 'the small one is seen to move in ten seconds');
+  assert.ok(before > 20 && behind > 20, 'now before the other, now behind it');
+});
+
 test('in the TARDIS the worlds beyond the observatory, the bedroom and the glass way go round, and faster nearer in', () => {
   const { PAIR, GREAT, DAY, worldsAt, greatAt, circling } = rooms;
   const eye = new THREE.Vector3(1, 1.6, -9);

@@ -11,6 +11,7 @@ import { TAU, FACE, roundel } from '../../kit.js';
 import { loadProp, placed } from '../../props/props.js';
 import { rgb, frontPicture, sidePicture, plainPicture, mapleStrips, maplePicture, oakPicture, leafPicture, stringsPicture, towelPicture, bumpPicture, honoursPicture, boardPicture, numeralPicture, brickPicture, farPicture, photoPicture, rulesPicture, noticePicture, deepPicture, rugPicture, planPicture, scarfPicture, castOn } from './squash-pictures.js';
 import { CASE, cupsCase } from './squash-cups.js';
+import { stock } from '../../books.js';
 
 // The room's measures, in metres: x across it, y over the door's floor, d in from the door (z = -d).
 const GROUND = -5;                                    // the court's floor
@@ -199,6 +200,13 @@ float past(highp sampler2D seen, vec3 q, vec3 span) {
   }
   return lit / ${plain ? '5.0' : '20.0'};
 }
+// Four looks at the low sun's, for what is only seen mirrored.
+float roughly(vec3 p) {
+  vec3 q = (toLow * vec4(p, 1.0)).xyz;
+  float lit = 0.0;
+  for (int k = 0; k < 4; k++) lit += step(q.z - 0.02 / spanLow.z, texture2D(shadeLow, q.xy + vec2(k < 2 ? -0.035 : 0.035, k == 0 || k == 3 ? -0.035 : 0.035) / spanLow.xy).r);
+  return lit * 0.25;
+}
 float pastLow(vec3 p) { return past(shadeLow, (toLow * vec4(p, 1.0)).xyz, spanLow); }
 float pastHigh(vec3 p) { return past(shadeHigh, (toHigh * vec4(p, 1.0)).xyz, spanHigh); }
 `;
@@ -281,10 +289,16 @@ vec3 onWall(vec3 q, vec3 n) {
     got += lampTint[k] * max(dot(n, to / d) * 0.8 + 0.2, 0.0) / (1.0 + d * d / (lampReach[k] * lampReach[k]) * 3.0);
   }
   float s = dot(n, sunLow);
-  if (s > 0.0) got += sunTint * SUNLOW * s * lowSun(q);
+  if (s > 0.0) {
+    vec3 sun = lowSun(q);
+#ifdef SHADED
+    if (sun.r > 0.004) sun *= roughly(q + n * 0.012);
+#endif
+    got += sunTint * SUNLOW * s * sun;
+  }
   return got;
 }
-vec3 seenIn(vec3 p, vec3 w, float blur) {
+vec3 seenPast(vec3 p, vec3 w, float blur) {
   float tx = (w.x > 0.0 ? ${f(FX)} - p.x : ${f(BX)} - p.x) / (abs(w.x) < 1e-4 ? 1e-4 : w.x);
   float tz = (w.z > 0.0 ? -${f(NEAR)} - p.z : -${f(FAR)} - p.z) / (abs(w.z) < 1e-4 ? (w.z < 0.0 ? -1e-4 : 1e-4) : w.z);
   float t = min(tx, tz);
@@ -309,6 +323,32 @@ vec3 seenIn(vec3 p, vec3 w, float blur) {
     if (up < tr) return vec3(0.12, 0.055, 0.022);
   }
   return mix(vec3(0.09, 0.05, 0.026), min(through(p + w * tr, w, blur + 1.0), vec3(4.0)), pane(p + w * tr, 0.01 + 0.012 * tr));
+}
+// The same with the gallery in the way: its underside from below, and from beside it its edge and its balusters.
+vec3 seenIn(vec3 p, vec3 w, float blur) {
+  vec2 o = vec2(p.x - ${f(BOW.x)}, -p.z - ${f(BOW.d)}), v = vec2(w.x, -w.z);
+  float a = max(dot(v, v), 1e-5), b = dot(o, v), c = dot(o, o) - ${f(BOW.r * BOW.r)}, under = 0.0, veil = 0.0;
+  vec3 wood = vec3(0.0);
+  if (w.y > 1e-3 && p.y < ${f(STEP - 0.27)}) {
+    float up = (${f(STEP - 0.27)} - p.y) / w.y;
+    vec3 g = p + w * up;
+    float in1 = ${f(BOW.r)} - length(vec2(g.x - ${f(BOW.x)}, -g.z - ${f(BOW.d)})), e = 0.012 + 0.012 * up;
+    under = smoothstep(-e, e, in1) * smoothstep(-e, e, g.x - ${f(FLIGHT.x)}) * step(g.z, -${f(NEAR)});
+    wood = vec3(0.05, 0.021, 0.01) * (0.55 + 0.9 * bars(g.x, 0.42, 0.045, 0.02 + e));
+    for (int k = 0; k < 2; k++) { float r = length(g.xz - vec2(-0.42 + 1.44 * float(k), -3.13)); wood += vec3(2.4, 1.35, 0.5) * smoothstep(0.1 + e, 0.1 - e, r) + vec3(0.3, 0.13, 0.04) * exp(-r * r * 14.0); }
+  }
+  if (under > 0.99) return wood;
+  float d = b * b - a * c;
+  if (b < 0.0 && c > 0.0 && d > 0.0) {
+    float far = (-b - sqrt(d)) / a, y = p.y + w.y * far;
+    vec3 g = p + w * far;
+    if (g.x > ${f(FLIGHT.x)} && g.x < ${f(FX)}) {
+      float e = 0.012 + 0.012 * far, rim = smoothstep(${f(STEP - 0.27)} - e, ${f(STEP - 0.27)} + e, y) * smoothstep(${f(STEP + 0.05)} + e, ${f(STEP + 0.05)} - e, y);
+      float rail = smoothstep(${f(STEP + 0.93)} - e, ${f(STEP + 0.93)} + e, y) * smoothstep(${f(STEP + 1.0)} + e, ${f(STEP + 1.0)} - e, y);
+      veil = max(max(rim, rail), step(${f(STEP)}, y) * step(y, ${f(STEP + 0.95)}) * 0.32);
+    }
+  }
+  return mix(mix(seenPast(p, w, blur), vec3(0.17, 0.07, 0.028), veil), wood, under);
 }
 `;
 const SUN = '#FFAB60';
@@ -571,7 +611,7 @@ export function build(ctx) {
       was?.call(material, shader, renderer);
       Object.assign(shader.uniforms, own, uniforms);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n#define SUNLOW 1.9\n#define SUNHIGH 2.1\n' + SKY + SHADES(plain) + 'uniform vec3 ballAt;\nuniform vec3 sunTint;\n' + funcs)
+        .replace('#include <common>', '#include <common>\n#define SUNLOW 1.9\n#define SUNHIGH 2.1\n' + SKY + SHADES(plain) + 'uniform vec3 ballAt;\nuniform vec3 sunTint;\n#define SHADED\n' + funcs)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
   vec3 nRoom = normalize(mat3(toRoom) * inverseTransformDirection(normal, viewMatrix));
@@ -1771,7 +1811,7 @@ export function build(ctx) {
   framed(K, photos, 0.52, 0.39, at3(1.0, HANG, FAR + 0.1), TOWARD.back, { mat: shots4[1], bevel: 0.035, glow: '#3A2C1C', rough: 0.2 });
   framed(K, planPicture(), 0.66, 0.4, at3(CHAIR.x, HANG, FAR + 0.1), TOWARD.back, { bevel: 0.035, glow: '#3A2C1C', rough: 0.2 });
   bulkhead(K, at3(2.3, -3.04, FAR + 0.104), TOWARD.back);
-  // By the armchair a little table, its lamp and a letter. There is room by the letter for a book.
+  // By the armchair a little table, its lamp and a letter. Two books by the letter (books.js).
   within(new THREE.Matrix4().makeTranslation(-1.28, 0, 11.75 - 8.6), () => {
     const lx = -0.82, ld = 11.75, lt = GROUND + 0.56, { turned } = maker(pile, null, 0.0042);
     turned(K.oakRed, [[0.17, 0], [0.18, 0.02], [0.06, 0.05], [0.03, 0.1], [0.045, 0.2], [0.026, 0.34], [0.04, 0.5], [0.24, 0.525], [0.265, 0.535], [0.265, 0.555], [0, 0.56]], at3(lx, GROUND, ld));
@@ -1782,6 +1822,9 @@ export function build(ctx) {
     for (const [a, b] of [[0.085, 0], [0, 0.085]]) bar(K.brass, at3(lx - 0.06 - a, lt + 0.415, ld + 0.06 - b), at3(lx - 0.06 + a, lt + 0.415, ld + 0.06 + b), 0.004);
     box(K.white, 0.15, 0.004, 0.21, at3(lx + 0.02, lt + 0.002, ld - 0.13), [0, 0.35, 0]);
   });
+  const read = stock('squash');
+  read.pile({ at: [-1.99, GROUND + 0.565, -8.66], turn: 0.55, many: 2, loose: 0.6, most: 0.215, fits: (book) => book.w < 0.04 });
+  read.done(room, { light: zone.club, glow: 0.04 });
   under.low.put(-2.1, -8.6, 0.8, 0.8);
   // Beneath the stair up to the balcony and its head, a cupboard, shut.
   cut(K.oakDark, [[CLIMB.x - CLIMB.run, GROUND], [LOW.x1, GROUND], [LOW.x1, MID - 0.1], [CLIMB.x, MID - 0.1]], [], (x, y) => at3(x, y, CLIMB.d + 0.012), flatUv, [0, 0, 1]);

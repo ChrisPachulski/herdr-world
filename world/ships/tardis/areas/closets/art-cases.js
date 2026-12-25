@@ -2,7 +2,7 @@
 // round: eight enamelled eggs on midnight velvet, four to a side, each engraved under its enamel so that it
 // shimmers as one moves, each with something in it. And on the two plinths by the first arch a soldier's
 // head and a maker's model, each under its own bell with its own light.
-import { THREE, showcase, withinMaterial, turned, eased, ball, hoop, block, rod, swept, moulded, plateOn, ticketOn, chance, stuff, LOW, TAU } from './showcase.js';
+import { THREE, reflects, showcase, withinMaterial, turned, eased, ball, hoop, block, rod, swept, moulded, plateOn, ticketOn, chance, stuff, LOW, TAU } from './showcase.js';
 
 const SHAPE = (t) => 0.365 * Math.sqrt(Math.max(0, 1 - ((t - 0.43) / (t < 0.43 ? 0.43 : 0.57)) ** 2));   // an egg one high
 const shell = (t0, t1, n = 14) => Array.from({ length: n + 1 }, (_, i) => { const t = t0 + (t1 - t0) * (i / n); return [SHAPE(t), t]; });
@@ -167,7 +167,7 @@ export function eggs(parent, at, turn, time) {
   // The glass and its frame.
   for (const x of [-1, 1]) for (const z of [-1, 1]) { s.put('brass', block(0.014, head - foot, 0.014, 0.004), [x * (long / 2), (foot + head) / 2, z * (deep / 2)]); s.put('gold', turned([[0.013, 0], [0.013, 0.006], [0.005, 0.012], [0.011, 0.024], [0.007, 0.036], [0, 0.04]], 12), [x * long / 2, head + 0.004, z * deep / 2]); }
   for (const y of [foot + 0.008, head]) { for (const z of [-1, 1]) s.put('brass', block(long, 0.014, 0.012, 0.004), [0, y, z * deep / 2]); for (const x of [-1, 1]) s.put('brass', block(0.012, 0.014, deep, 0.004), [x * long / 2, y, 0]); }
-  for (const z of [-1, 1]) s.pane(long, head - foot, [0, (foot + head) / 2, z * deep / 2]);
+  for (const z of [-1, 1]) { s.pane(long, head - foot, [0, (foot + head) / 2, z * deep / 2]); reflects(s.group, new THREE.PlaneGeometry(long - 0.02, head - foot - 0.02), [0, (foot + head) / 2, z * (deep / 2 + 0.002)], [0, z > 0 ? 0 : Math.PI, 0]); }
   for (const x of [-1, 1]) s.pane(deep, head - foot, [x * long / 2, (foot + head) / 2, 0], [0, Math.PI / 2, 0]);
   s.pane(long, deep, [0, head + 0.004, 0], [-Math.PI / 2, 0, 0]);
   for (const z of [-1, 1]) s.print([0, 0, 1, 148 / 512], new THREE.PlaneGeometry(0.46, 0.066), [0, foot - 0.1, z * (deep / 2 - 0.007)], [0, z > 0 ? 0 : Math.PI, 0], 1, { rough: 0.3, metal: 0.4 });
@@ -201,7 +201,7 @@ export function eggs(parent, at, turn, time) {
     s.foot(x, y, z, 0.05);
     // What it holds.
     const mid = [x, base + 0.5 * tall, z];
-    const world = (kind, r, up, tint, other) => s.within('world', ball(r, 16), [x, base + up * tall, z], [0, 0, 0], 1, { tint, other, what: [kind, 0, r * 10, r * 20], unit: 10, foot: [x, base + up * tall - r, z] });
+    const world = (kind, r, up, tint, other) => { s.put('gold', rod(0.0016, up * tall, 5), [x, base + up * tall / 2, z]); s.within('world', ball(r, 16), [x, base + up * tall, z], [0, 0, 0], 1, { tint, other, what: [kind, 0, r * 10, r * 20], unit: 10, foot: [x, base + up * tall - r, z] }); };
     if (e.holds === 'planet') { world(0, 0.052, 0.5, '#FFFFFF', '#FFFFFF'); s.lamp(mid, '#4C9CFF', 2.2, 0.34); }
     else if (e.holds === 'sun') { world(1, 0.034, 0.5, '#FF8A1C', '#FFFFFF'); s.lamp(mid, '#FF9A34', 3.0, 0.36); for (const [r, a] of [[0.045, 0.4], [0.053, -0.7]]) s.put('gold', hoop(r, 0.0013, 30, 4), mid, [Math.PI / 2 + a, a, 0]); }
     else if (e.holds === 'cloud') { world(2, 0.052, 0.62, '#2C6AFF', '#FF5AB4'); s.lamp([x, base + 0.7 * tall, z + 0.03], '#9A8CFF', 2.4, 0.34); }
@@ -247,8 +247,8 @@ export function eggs(parent, at, turn, time) {
 export function belled(parent, at, turn, time, { name, words, small, r = 0.17, tall = 0.5, light, cloth, throws = 1.6 }, stands) {
   const s = showcase(parent, { name, at, turn, sky: '#3A3C4C', bounce: '#2A1C14', power: 0.95, key: [-0.9, 2.6, 1.6], fill: 0.4, time });
   s.sheet(512, 128, (pen) => plateOn(pen, 0, 0, 512, 128, words, small));
-  s.put('ebony', turned([[r + 0.03, 0], [r + 0.034, 0.008], [r + 0.028, 0.02], [r + 0.03, 0.03], [r + 0.02, 0.044], [r + 0.012, 0.05], [0, 0.05]], 44));
-  s.put('gold', turned([[r + 0.012, 0.046], [r + 0.016, 0.05], [r + 0.012, 0.062], [r + 0.004, 0.064]], 44));
+  s.put('ebony', turned([[r * 0.7, 0], [r + 0.03, 0], [r + 0.034, 0.008], [r + 0.028, 0.02], [r + 0.03, 0.03], [r + 0.02, 0.044], [r + 0.012, 0.05]], 38));
+  s.put('gold', turned([[r + 0.012, 0.046], [r + 0.016, 0.05], [r + 0.012, 0.062], [r + 0.004, 0.064]], 38));
   s.put(stuff('velvet', { color: cloth }), turned([[r, 0.05], [r - 0.004, 0.06], [r * 0.7, 0.066], [0, 0.066]], 36));
   for (let k = 0; k < 16; k += 1) { const a = (k / 16) * TAU; s.put({ color: light, glow: 1.5, rough: 0.3 }, ball(0.0055, 7), [Math.sin(a) * (r - 0.012), 0.064, Math.cos(a) * (r - 0.012)]); }
   for (const a of [-0.6, 0.6, Math.PI]) s.lamp([Math.sin(a) * (r - 0.015), 0.09, Math.cos(a) * (r - 0.015)], light, throws, 0.42);

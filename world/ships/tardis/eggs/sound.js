@@ -103,6 +103,18 @@ export function speak(context, master) {
       s.tone({ pitch, to: pitch * 0.55, for: 0.14, loud, at, rise: 0.002 });
       return s.noise({ band: pitch * 6, q: 0.8, for: 0.05, loud: loud * 0.5, at, rise: 0.001 });
     },
+    // Stone moved over stone, slow and low: a shudder in the floor, grit catching, and the weight coming to rest.
+    stone({ at = 0, for: long = 1.6, loud = 0.5, pitch = 44, pan = 0 } = {}) {
+      s.tone({ wave: 'triangle', pitch: pitch * 1.12, to: pitch, warble: [9, pitch * 0.12], for: long, loud: loud * 0.8, at, pan, rise: long * 0.18, fall: 'held' });
+      s.noise({ type: 'lowpass', band: 170, to: 120, q: 0.9, for: long, loud: loud * 0.9, at, pan, rise: long * 0.2, fall: 'held' });
+      for (let k = 0, t = 0.04; t < long - 0.1; k += 1) {
+        const hard = 0.35 + 0.65 * hash(k * 5.3 + pitch);
+        s.noise({ band: 150 + 330 * hash(k * 3.1), to: 120 + 160 * hash(k * 7.7), q: 3.5, for: 0.07 + 0.08 * hash(k), loud: loud * hard, at: at + t, pan, rise: 0.012 });
+        if (hard > 0.75) s.noise({ band: 1500 + 900 * hash(k * 2.3), q: 1.4, for: 0.035, loud: loud * 0.14, at: at + t + 0.01, pan, rise: 0.004 });
+        t += 0.05 + 0.09 * hash(k * 9.1);
+      }
+      return s.thud({ at: at + long - 0.05, loud: loud * 0.9, pitch: pitch * 1.4 });
+    },
     // A page turned.
     page({ at = 0, loud = 0.35 } = {}) {
       s.noise({ band: 2400, to: 5200, q: 0.7, for: 0.22, loud, at, rise: 0.08 });

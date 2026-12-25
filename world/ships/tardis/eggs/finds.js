@@ -42,6 +42,8 @@
 //   f.after(seconds, act)                              something later.
 //   f.spring(name, to, (v) => ..., { stiff, damp })    something on a spring, from where it now is.
 //   f.stop(name)         end one at once, where it would have ended.
+//   f.warm(object)       in make(): something drawn later and not in f.body, to be made ready with the rest. What is in
+//                        f.body is, hidden or not; so make it all in make(), and show it when it is wanted.
 //   f.say(sound, ...)    make a sound.   f.found()  it is found (done for you at the first click).
 //   f.hold               its hold, which it may move as it opens (at, size).
 //   f.turnTo([x, y, z])  turn it over in the hand to show another side; [0, 0, 0] is its face again.
@@ -129,7 +131,8 @@ export function strike(list, from, way, far = 4) {
   ray.far = far;
   let best = null;
   for (const mesh of list) {
-    const hit = both(mesh, () => ray.intersectObject(mesh, false)[0]);
+    // Asked of the mesh itself, whatever layers it is on: a room may keep its furniture back while it warms up.
+    const hit = both(mesh, () => { const hits = []; mesh.raycast(ray, hits); return hits.sort((a, b) => a.distance - b.distance)[0]; });
     if (hit?.face && (!best || hit.distance < best.distance)) {
       const matrix = hit.instanceId === undefined ? mesh.matrixWorld : new THREE.Matrix4().multiplyMatrices(mesh.matrixWorld, new THREE.Matrix4().fromArray(mesh.instanceMatrix.array, hit.instanceId * 16));
       const normal = hit.face.normal.clone().transformDirection(matrix);
@@ -328,16 +331,34 @@ function shadowOf(f) {
 ///////////////
 
 const REACH = new THREE.BoxGeometry(1, 1, 1);
-const UNSEEN = new THREE.MeshBasicMaterial({ color: '#000000' });
+// What is pointed at: a box that is never drawn. It is no mesh, so nothing that goes through a room's meshes, to
+// warm them, count them or walk round them, can show it or take it for a thing standing there.
+class Reach extends THREE.Object3D {
+  constructor() {
+    super();
+    this.geometry = REACH;                          // how large it is, for whoever measures it
+  }
+
+  raycast(caster, hits) {
+    const back = this.matrixWorld.clone().invert();
+    const own = caster.ray.clone().applyMatrix4(back);
+    if (!REACH.boundingBox) REACH.computeBoundingBox();
+    if (REACH.boundingBox.containsPoint(own.origin)) return;   // with the eye in it, everything would point at it
+    const point = own.intersectBox(REACH.boundingBox, new THREE.Vector3());
+    if (!point) return;
+    point.applyMatrix4(this.matrixWorld);
+    const distance = caster.ray.origin.distanceTo(point);
+    if (distance >= caster.near && distance <= caster.far) hits.push({ distance, point, object: this });
+  }
+}
 
 function begin(spec, all) {
   const root = new THREE.Group();
   root.name = `find:${spec.id}`;
-  const proxy = new THREE.Mesh(REACH, UNSEEN);
+  const proxy = new Reach();
   const reach = spec.reach ?? [0.12, 0.08, 0.12];
   proxy.scale.set(...reach);
   proxy.position.y = spec.place.toward && spec.place.toward !== 'down' ? (spec.place.toward === 'up' ? -reach[1] / 2 : 0) : reach[1] / 2;
-  proxy.visible = false;
   root.add(proxy);
   const body = new THREE.Group();
   root.add(body);
@@ -395,6 +416,11 @@ function begin(spec, all) {
       const from = f.spin.clone();
       const to = new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn));
       f.run('turning', seconds, (p) => { f.spin.copy(from).slerp(to, p); });
+    },
+    kept: [],
+    warm(object) {
+      f.kept.push(object);
+      return object;
     },
     forget: (name) => f.tracks.delete(name),
     busy: () => f.tracks.size > 0 || [...f.springs.values()].some((s) => !s.still),
@@ -493,7 +519,9 @@ function measure(f) {
     child.geometry.computeBoundingBox();
     joined.union(one.copy(child.geometry.boundingBox).applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, child.matrixWorld)));
   });
-  if (joined.isEmpty()) joined.set(new THREE.Vector3(-0.03, 0, -0.03), new THREE.Vector3(0.03, 0.03, 0.03));
+  // With nothing of its own to see it is as large as it can be pointed at.
+  const [w, h, d] = f.spec.reach ?? [0.06, 0.03, 0.06];
+  if (joined.isEmpty()) joined.set(new THREE.Vector3(-w / 2, 0, -d / 2), new THREE.Vector3(w / 2, h, d / 2));
   f.box = joined.clone();
   f.middle = f.box.getCenter(new THREE.Vector3());
   f.size = Math.max(...f.box.getSize(new THREE.Vector3()).toArray());
@@ -516,7 +544,6 @@ function guard(f, act) {
 
 function make(f) {
   f.spec.make(f);
-  f.made = true;
   measure(f);
   // Only its box is pointed at from across the room: what it is made of is far too fine to try each frame.
   f.meshes = [];
@@ -544,6 +571,60 @@ function make(f) {
   f.proxy.position.copy(f.middle);
   f.dark = shadowOf(f);
 }
+
+// What is drawn the first time holds the picture up while its shaders are compiled and its pictures go to the
+// graphics card. So a find is made unseen, all of it, its hidden parts too, is made ready a little a frame,
+// and only then shown: taking it up costs nothing. (world/hangar.js does the same for a whole room.)
+const SLICE = 3;                                    // milliseconds a frame of it
+const PATIENCE = 10000;                             // milliseconds after which it is shown all the same
+function* warming(f, renderer, camera) {
+  const { all } = f;
+  const things = [];
+  const gather = (at) => at.traverse((o) => { if (o.material) things.push(o); });
+  gather(f.root);
+  f.kept.forEach(gather);
+  if (!all.veiled) gather(all.veil);
+  all.veiled = true;
+  const materials = new Set(things.flatMap((o) => o.material));
+  const waits = [];
+  for (let i = 0; i < things.length; yield) {
+    const until = performance.now() + SLICE;
+    do {
+      const some = things.slice(i, i + 6);
+      i += some.length;
+      waits.push(renderer.compileAsync({ traverse: (act) => some.forEach(act), traverseVisible() {} }, camera, f.scene));
+    } while (i < things.length && performance.now() < until);
+  }
+  let done = false;
+  Promise.allSettled(waits).then(() => { done = true; });
+  for (const end = performance.now() + PATIENCE; !done && performance.now() < end;) yield;
+  for (const program of new Set([...materials].map((m) => renderer.properties.get(m).currentProgram))) {
+    if (all.sent > SLICE) yield;
+    const from = performance.now();
+    program?.getUniforms();
+    all.sent += performance.now() - from;
+  }
+  // Its pictures, one a frame for all the finds together.
+  const pictures = new Set();
+  for (const m of materials) for (const v of [...Object.values(m), ...Object.values(m.uniforms ?? {}).map((u) => u?.value)]) if (v?.isTexture && !v.isRenderTargetTexture && v.image) pictures.add(v);
+  for (const picture of pictures) {
+    while (all.sent > 0) yield;
+    all.sent = Infinity;
+    renderer.initTexture(picture);
+  }
+}
+// Those on their way, each a step further.
+function warm(all) {
+  all.sent = 0;
+  for (const [f, steps] of all.warming) {
+    let more = false;
+    if (!guard(f, () => { more = !steps.next().done; })) more = false;
+    if (more) continue;
+    all.warming.delete(f);
+    f.root.visible = true;
+    f.made = !f.broken;
+  }
+}
 const partAt = (object) => {
   for (let at = object; at; at = at.parent) if (at.userData.part) return at.userData.part;
   return null;
@@ -565,6 +646,8 @@ export function gather(list, { zones, corridors, scene, found, known }) {
     room.group.add(f.root);
     all.by.set(spec.id, f);
   }
+  all.warming = new Map();
+  all.sent = 0;
   all.veil = veilOf();
   scene.add(all.veil);
   all.ready = false;
@@ -804,7 +887,7 @@ export function run(all, t, drive, sonic = null) {
       continue;
     }
     if (!f.made) {
-      if (far < nearest && !f.room.holding()) {
+      if (far < nearest && !all.warming.has(f) && !f.room.holding()) {
         nearest = far;
         next = f;
       }
@@ -833,10 +916,17 @@ export function run(all, t, drive, sonic = null) {
       f.dark.material.opacity = 0.85 * (1 - f.k) ** 2;
     }
   }
-  if (next && guard(next, () => make(next))) {
+  // The next one, once those before it are nearly done.
+  if (next && all.warming.size < 2 && guard(next, () => make(next))) {
     next.settledReady = all.ready;
     settle(next);
+    next.made = !drive.renderer;
+    if (drive.renderer) {
+      next.root.visible = false;
+      all.warming.set(next, warming(next, drive.renderer, view));
+    }
   }
+  if (all.warming.size) warm(all);
   let k = 0;
   for (const f of all.by.values()) if (f.awake && f.k > k) k = f.k;
   all.veil.visible = k > 0.01;

@@ -17,6 +17,7 @@ import { stand } from '../eleventh.js';
 import { LEVEL, WARDROBE, VALET, SHOWPIECE, DRESSING, SCARF_STAND, PARLOUR, PLAN, ARCH, tollAt } from '../plan.js';
 import { outline, standing } from './corridors.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
+import { selfIn } from '../self.js';
 
 const [CX, CZ] = WARDROBE.at;
 const R = WARDROBE.r;
@@ -898,15 +899,13 @@ function shoes(cloth, pile, mats, a0, a1, seed, pairs = null) {
 // The mirror
 ///////////////
 
-// The layer only the mirror sees: the owner's own figure is on it.
-const SEEN = 1;
-
 // A mirror that shows the room: each frame it is seen, the room is drawn again from the eye's
 // reflection in its plane, clipped at the glass, and laid on it. The same way three.js's own
-// Reflector does it, written here with the core classes. Farther than `reach` it keeps its last
-// picture.
-function mirror(width, height, shape, reach = 14) {
-  const target = new THREE.WebGLRenderTarget(512, Math.round((512 * height) / width), { type: THREE.HalfFloatType });
+// Reflector does it, written here with the core classes, as finely as the page is drawn. Farther than
+// `reach` it keeps its last picture. `light` is what whoever looks in it stands in (self.js).
+function mirror(width, shape, light, reach = 14) {
+  const target = new THREE.WebGLRenderTarget(512, 320, { type: THREE.HalfFloatType, samples: LOW ? 0 : 4 });
+  const page = new THREE.Vector2();
   const textureMatrix = new THREE.Matrix4();
   const material = new THREE.ShaderMaterial({
     uniforms: { tint: { value: new THREE.Color('#D8D0C0') }, picture: { value: target.texture }, textureMatrix: { value: textureMatrix } },
@@ -926,7 +925,6 @@ function mirror(width, height, shape, reach = 14) {
   const clip = new THREE.Vector4();
   const q = new THREE.Vector4();
   const virtual = new THREE.PerspectiveCamera();
-  virtual.layers.enable(SEEN);
   glass.onBeforeRender = (renderer, scene, camera) => {
     where.setFromMatrixPosition(glass.matrixWorld);
     eye.setFromMatrixPosition(camera.matrixWorld);
@@ -957,6 +955,8 @@ function mirror(width, height, shape, reach = 14) {
     e[6] = clip.y;
     e[10] = clip.z + 1;
     e[14] = clip.w;
+    renderer.getDrawingBufferSize(page).multiplyScalar(Math.min(1, (LOW ? 640 : 1920) / page.x)).round();
+    target.setSize(page.x, page.y);
     glass.visible = false;
     const before = renderer.getRenderTarget();
     const xr = renderer.xr.enabled;
@@ -966,7 +966,7 @@ function mirror(width, height, shape, reach = 14) {
     renderer.setRenderTarget(target);
     renderer.state.buffers.depth.setMask(true);
     if (renderer.autoClear === false) renderer.clear();
-    renderer.render(scene, virtual);
+    selfIn(scene).seen(renderer, virtual, { at: where, normal, light }, () => renderer.render(scene, virtual));
     renderer.xr.enabled = xr;
     renderer.shadowMap.autoUpdate = shadows;
     renderer.setRenderTarget(before);
@@ -980,7 +980,13 @@ function mirror(width, height, shape, reach = 14) {
 function cheval(room, mats, frameMat) {
   const w = 0.92;
   const t = 1.95;
-  const hole = outline('door', w, t);
+  // Straight sides, a round head and eased corners at its foot.
+  const [spring, ease] = [t - w * 0.6, 0.07];
+  const hole = [
+    ...Array.from({ length: 7 }, (_, k) => { const a = Math.PI * (1.5 - k / 12); return [-w / 2 + ease + Math.cos(a) * ease, ease + Math.sin(a) * ease]; }),
+    ...Array.from({ length: LOW ? 13 : 41 }, (_, k) => { const a = Math.PI * (1 - k / ((LOW ? 13 : 41) - 1)); return [Math.cos(a) * (w / 2), spring + Math.sin(a) * (t - spring)]; }),
+    ...Array.from({ length: 7 }, (_, k) => { const a = -Math.PI * (k / 12); return [w / 2 - ease + Math.cos(a) * ease, ease + Math.sin(a) * ease]; }),
+  ];
   const shape = new THREE.Shape(hole.map(([p, q]) => new THREE.Vector2(p, q - t / 2)));
   const stand = new THREE.Group();
   stand.matrixAutoUpdate = false;
@@ -993,25 +999,31 @@ function cheval(room, mats, frameMat) {
   pivot.name = 'wardrobe-mirror';
   pivot.position.set(0, 0.3 + t / 2, 0);
   stand.add(pivot);
-  const glass = mirror(w, t, shape);
+  const glass = mirror(w, shape, {
+    sky: '#9A7C56', side: '#6E5034', ground: '#332014',
+    lamps: [{ at: [CX, LEVEL + 4.6, CZ], color: '#FFDDB4', power: 13 }, { at: at(MIRROR, R - 2.2, LEVEL + 2.7), color: '#FFE0BC', power: 4.6 }, { at: at(MIRROR + 0.35, R - 0.5, LEVEL + 2.5), color: '#FFB878', power: 1.4 }],
+  });
   pivot.add(glass);
   const rim = hole.map(([p, q]) => [p, q - t / 2, 0]);
   rim.push(rim[0]);
-  bend(pivot, rim.map(([p, q]) => [p, q, 0.01]), 0.045, frameMat, 48, 6);
+  // (Its long sides are given in short steps, so that the bend runs straight down them.)
+  const line = rim.slice(1).flatMap(([p, q], i) => { const [a, b] = rim[i]; const n = Math.max(1, Math.ceil(Math.hypot(p - a, q - b) / 0.07)); return Array.from({ length: n }, (_, k) => [a + ((p - a) * k) / n, b + ((q - b) * k) / n, 0.01]); });
+  bend(pivot, [...line, line[0]], 0.036, frameMat, LOW ? 64 : 200, LOW ? 6 : 14);
+  if (!LOW) bend(pivot, [...line, line[0]].map(([p, q]) => [p * 1.045, q * 1.022, 0.03]), 0.016, frameMat, 200, 8);
   const back = new THREE.Mesh(new THREE.ShapeGeometry(shape, 8).rotateY(Math.PI).translate(0, 0, -0.02), mats.drum);
   pivot.add(back);
   for (const k of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 1.75, 8), frameMat);
+    const post = new THREE.Mesh(new THREE.LatheGeometry([[0.001, -0.875], [0.046, -0.875], [0.046, -0.82], [0.034, -0.79], [0.03, -0.74], [0.036, -0.7], [0.03, -0.66], [0.027, 0.02], [0.031, 0.06], [0.04, 0.085], [0.04, 0.115], [0.031, 0.14], [0.026, 0.18], [0.023, 0.78], [0.032, 0.81], [0.034, 0.83], [0.022, 0.855], [0.02, 0.875]].map(([x, y]) => new THREE.Vector2(x, y)), LOW ? 10 : 32), frameMat);
     post.position.set(k * (w / 2 + 0.1), 0.875, 0);
     stand.add(post);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), frameMat);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.046, LOW ? 10 : 32, LOW ? 8 : 20), frameMat);
     knob.position.set(k * (w / 2 + 0.1), 1.78, 0);
     stand.add(knob);
     const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.6), frameMat);
     foot.position.set(k * (w / 2 + 0.1), 0.03, 0);
     stand.add(foot);
   }
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, w + 0.2, 6).rotateZ(Math.PI / 2), frameMat);
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, w + 0.2, LOW ? 6 : 20).rotateZ(Math.PI / 2), frameMat);
   bar.position.set(0, 0.22, 0);
   stand.add(bar);
   return pivot;
@@ -1119,10 +1131,11 @@ function dressing(room, mats) {
 // Trying things on
 ///////////////
 
-// The six outfits: what each is called, and what the figure in the mirror wears in it: jacket,
+// The six outfits: what each is called, and what hangs on its hanger until its model is read: jacket,
 // sleeves, trousers, shoes, what shows at the neck, a tie, and a long coat over it all (how far down
 // it reaches), a scarf, a hat, a stick of celery, a bow tie and braces. `apart` is the one that hangs on a
-// stand of its own (showpiece) and not on the rail. `own` is what the owner came in.
+// stand of its own (showpiece) and not on the rail.
+// How each sits on whoever tries it on is self.js's (WORN, by its id).
 const OUTFITS = [
   { id: 'pinstripe', name: 'Brown pinstripe and long coat', jacket: '#4A3424', sleeves: '#8E6E46', legs: '#4A3424', shoes: '#ECE4D0', neck: '#A8BCD0', tie: '#6A1E22', coat: ['#8E6E46', 1] },
   { id: 'blue', name: 'Blue suit', jacket: '#1C2A5A', sleeves: '#1C2A5A', legs: '#1C2A5A', shoes: '#B0302A', neck: '#E8E4DC', tie: '#8A2A30' },
@@ -1131,7 +1144,6 @@ const OUTFITS = [
   { id: 'scarf', name: 'Long scarf and hat', jacket: '#6A3A2A', sleeves: '#6A3A2A', legs: '#5A4A36', shoes: '#3A2414', neck: '#D8CCB0', coat: ['#6A3A2A', 0.9], scarf: true, hat: true },
   { id: 'eleventh', name: 'Tweed jacket, braces and bow tie', jacket: '#76604A', sleeves: '#76604A', legs: '#2C2826', shoes: '#141110', neck: '#E4DAD0', bow: '#6E1220', apart: true },
 ];
-const OWN = { jacket: '#2A3440', sleeves: '#2A3440', legs: '#2A2E3A', shoes: '#1A1410', neck: '#2A3440' };
 const SCARF = ['#A04A2A', '#C8A040', '#6A7A3A', '#8A5A7A', '#D8C8A0', '#3A5A7A', '#B07A3A'];
 
 // The scarf's stripes, `n` of them, `each` long, falling from (x, y) in front.
@@ -1139,93 +1151,18 @@ function scarfFall(cloth, x, y, z, n, each, seed) {
   for (let i = 0; i < n; i += 1) cloth.add(new THREE.BoxGeometry(0.12, each, 0.02), new THREE.Matrix4().makeTranslation(x + Math.sin(i * 0.7 + seed) * 0.01, y - each * (i + 0.5), z), SCARF[(i + seed) % SCARF.length]);
 }
 
-// The owner as the mirror sees them: a plain figure standing where the owner stands, facing where
-// they look, on the layer only the mirror draws. Its pieces each keep their own material, so an
-// outfit is a change of colours and of what shows.
-function figure(room) {
-  const body = new THREE.Group();
-  body.visible = false;
-  room.add(body);
-  const paint = (color, extra = {}) => std(color, { rough: 0.85, flat: false, ...extra });
-  const m = { skin: paint('#D8A888'), hair: paint('#3A2418'), jacket: paint('#2A3440'), sleeves: paint('#2A3440'), legs: paint('#2A2E3A'), shoes: paint('#1A1410'), neck: paint('#2A3440'), tie: paint('#6A1E22'), coat: paint('#8E6E46', { side: THREE.DoubleSide }), hat: paint('#5A3A22'), celery: paint('#8AC050') };
-  const add = (geometry, material, at, turn = [0, 0, 0]) => {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(...at);
-    mesh.rotation.set(...turn);
-    body.add(mesh);
-    return mesh;
-  };
-  const eye = PLAN.eye;
-  add(new THREE.SphereGeometry(0.105, 8, 6).scale(0.9, 1.05, 1), m.skin, [0, eye - 0.02, 0]);
-  add(new THREE.SphereGeometry(0.11, 8, 3, 0, TAU, 0, 1.3).scale(0.92, 1, 1.02), m.hair, [0, eye - 0.01, 0.01]);
-  add(new THREE.CylinderGeometry(0.045, 0.05, 0.12, 6, 1, true), m.skin, [0, eye - 0.15, 0]);
-  add(new THREE.CylinderGeometry(0.19, 0.16, 0.6, 8).scale(1, 1, 0.62), m.jacket, [0, eye - 0.5, 0]);
-  add(new THREE.CircleGeometry(0.07, 3).rotateZ(-Math.PI / 2).scale(0.9, 1.6, 1).rotateY(Math.PI), m.neck, [0, eye - 0.3, -0.103]);
-  const tie = add(new THREE.BoxGeometry(0.045, 0.34, 0.012), m.tie, [0, eye - 0.42, -0.106]);
-  for (const side of [-1, 1]) {
-    add(new THREE.CylinderGeometry(0.052, 0.045, 0.6, 6), m.sleeves, [side * 0.235, eye - 0.52, 0], [0, 0, side * 0.08]);
-    add(new THREE.SphereGeometry(0.045, 6, 4), m.skin, [side * 0.26, eye - 0.86, 0]);
-    add(new THREE.CylinderGeometry(0.07, 0.055, 0.86, 6), m.legs, [side * 0.09, 0.47, 0]);
-    add(new THREE.BoxGeometry(0.1, 0.07, 0.25), m.shoes, [side * 0.09, 0.035, -0.04]);
-  }
-  const coat = add(new THREE.CylinderGeometry(0.2, 0.27, 1, 8, 1, true).translate(0, -0.5, 0).scale(1, 1, 0.7), m.coat, [0, eye - 0.32, 0.005]);
-  const scarf = bundle();
-  scarf.add(new THREE.TorusGeometry(0.075, 0.03, 4, 10).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, eye - 0.2, 0), SCARF[0]);
-  scarfFall(scarf, -0.07, eye - 0.22, -0.11, 7, 0.16, 1);
-  scarfFall(scarf, 0.08, eye - 0.22, -0.11, 9, 0.16, 4);
-  const wrap = scarf.done(body, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
-  const hat = new THREE.Group();
-  hat.position.set(0, eye + 0.06, 0.01);
-  body.add(hat);
-  hat.add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.012, 12), m.hat));
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.115, 0.13, 10), m.hat);
-  crown.position.y = 0.07;
-  hat.add(crown);
-  const celery = new THREE.Group();
-  celery.position.set(0.1, eye - 0.32, -0.1);
-  celery.rotation.z = -0.15;
-  body.add(celery);
-  for (const k of [-1, 0, 1]) {
-    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.14, 4), m.celery);
-    stick.position.set(k * 0.012, 0.03, 0);
-    stick.rotation.z = k * 0.15;
-    celery.add(stick);
-  }
-  const bow = new THREE.Group();
-  bow.position.set(0, eye - 0.215, -0.11);
-  body.add(bow);
-  for (const s of [-1, 1]) {
-    const half = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.055, 4).rotateZ((s * Math.PI) / 2), m.tie);
-    half.position.x = s * 0.027;
-    bow.add(half);
-  }
-  body.traverse((part) => part.layers.set(SEEN));
-  // What the modelled outfits stand in for once they are read (clothe): all but the head and hands.
-  const plain = body.children.filter((part) => part.isMesh && [m.jacket, m.sleeves, m.legs, m.shoes, m.neck].includes(part.material));
-  return { body, m, tie, coat, wrap, hat, celery, bow, plain, fits: {}, outfit: null };
+// The owner as the mirror sees them (self.js), and what they have on. What eggs.js puts on their head hangs on
+// `body`, which is drawn nowhere: whether it is worn is all that is read of it.
+function figure(scene) {
+  return { scene, self: null, body: new THREE.Group(), hat: { visible: false }, fits: {}, outfit: null, capped: false };
 }
 
-// Dress the figure in an outfit, or in the owner's own clothes.
+// Dress them in an outfit, or in nothing but themselves.
 function dress(fig, outfit) {
-  const look = outfit ?? OWN;
-  for (const slot of ['jacket', 'sleeves', 'legs', 'shoes', 'neck']) fig.m[slot].color.set(look[slot]);
-  fig.tie.visible = Boolean(look.tie);
-  fig.bow.visible = Boolean(look.bow);
-  if (look.tie ?? look.bow) fig.m.tie.color.set(look.tie ?? look.bow);
-  fig.coat.visible = Boolean(look.coat);
-  if (look.coat) {
-    fig.m.coat.color.set(look.coat[0]);
-    fig.coat.scale.y = look.coat[1];
-  }
-  fig.wrap.visible = Boolean(look.scarf);
-  fig.hat.visible = Boolean(look.hat) && !fig.fez?.visible;        // the fez goes over all
-  fig.celery.visible = Boolean(look.celery);
-  // The modelled outfit in place of all of it, where it has been read; the hat is kept.
-  fig.outfit = outfit;
-  const worn = fig.fits[outfit?.id ?? 'own'];
-  for (const [id, fit] of Object.entries(fig.fits)) fit.visible = fit === worn && Boolean(id);
-  for (const part of fig.plain) part.visible = !worn;
-  if (worn) for (const part of [fig.tie, fig.coat, fig.wrap, fig.celery, fig.bow]) part.visible = false;
+  fig.outfit = outfit ?? null;
+  fig.capped = Boolean(fig.fez?.visible);
+  fig.hat.visible = Boolean(outfit?.hat) && !fig.capped;             // the fez goes over all
+  fig.self?.wear(outfit?.id ?? null, { fez: fig.capped });
 }
 
 // One outfit on its hanger, front to +z, hanging from the rail at y = 0.
@@ -1708,7 +1645,7 @@ function furnish(scene, room, stands, mats, clothing) {
 }
 // The modelled clothes (props/) in place of the hand-built ones, once read: coats packed along the
 // ground rail and standing out from the painted rows on the first gallery, the long coat on the
-// dress form, the hat stand, the outfits on the rail by the mirror and the figure in it that wears
+// dress form, the hat stand, the outfits on the rail by the mirror, which whoever is in it wears
 // them; and the galleries' painted rows drawn over with a picture of the same coats. Whatever
 // cannot be read stays hand-built.
 const DYES = ['#2E4A34', '#4A5630', '#7A5424', '#9A7638', '#6E4A2E', '#8A4A26', '#A0562C', '#5A2026', '#742C30', '#26324E', '#34405E', '#5E5244', '#7C6A52', '#2C4A4C', '#4A3A30'];
@@ -1722,7 +1659,7 @@ const GALLERY_APART = 0.226;                        // the same on the first gal
 const SIDE_ON = 1.0;                                // how far a ground rail's coat turns to face the room from side on, in radians: enough that its front, both sleeves and its collar show from the middle of the room
 const PRESSED = 0.36;                               // a packed coat's depth, as its neighbours press it
 const FIT_TALL = 1.6;                               // metres: an outfit from its soles to its collar
-function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, fig, form, hats }) {
+function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, form, hats }) {
   const gone = (...parts) => parts.reduce((sum, part) => {
     const was = trianglesIn(part);
     part.removeFromParent();
@@ -1833,9 +1770,8 @@ function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, fi
     room.add(mesh);
     count(trianglesIn(mesh) - gone(hats));
   });
-  // Each outfit on its hanger on the rail, and again on the figure, on the layer only the mirror sees.
-  const eye = PLAN.eye;
-  const fits = [...OUTFITS.map(({ id }) => id), 'own'].map((id, k) => read(id + ' outfit', ['fit-' + id], (prop) => {
+  // Each outfit on its hanger on the rail.
+  const fits = OUTFITS.map(({ id }, k) => read(id + ' outfit', ['fit-' + id], (prop) => {
     const tall = FIT_TALL / prop.box.getSize(new THREE.Vector3()).y;
     if (outfits[k]) {
       const mesh = placed(prop, [new THREE.Matrix4().makeScale(tall, tall, tall).setPosition(0, (OUTFITS[k].apart ? 0.002 : 0.09) - 1.76, 0)]);
@@ -1844,14 +1780,6 @@ function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, fi
       outfits[k].add(mesh);
       count(trianglesIn(mesh) - was);
     }
-    const on = (eye - 0.13) / FIT_TALL * tall;
-    const worn = placed(prop, [new THREE.Matrix4().makeRotationY(Math.PI).scale(new THREE.Vector3(on, on, on))]);
-    worn.name = 'wardrobe-worn-' + id;
-    worn.layers.set(SEEN);
-    fig.body.add(worn);
-    fig.fits[id] = worn;
-    count(trianglesIn(worn));
-    dress(fig, fig.outfit);
   }));
   const row = loadPicture('coats.webp').then((bitmap) => {
     if (!bitmap) return;
@@ -3403,10 +3331,13 @@ export function build({ scene, zones, mats: kit }) {
   pile.done();
   if (!LOW) for (const stand of Object.values(stands)) stand.pile.done();
 
-  const mirrorGlass = cheval(room, mats, gilt);
+  // The mirror's own frame is turned in the round, not in facets.
+  const round = std('#C8A050', { rough: 0.3, metal: 0.6, flat: false });
+  worn(round, { grime: 0.2, mirror: 0.75, relief: 0.1, low: 0 });
+  const mirrorGlass = cheval(room, mats, round);
   const form = dressing(room, mats);
   const rail = valet(room, mats);
-  const fig = figure(room);
+  const fig = figure(scene);
   dress(fig, null);
   const leaves = doors(room, mats, doorWood());
 
@@ -3430,17 +3361,17 @@ export function build({ scene, zones, mats: kit }) {
   // its plain garments instead.
   const front = LOW ? [] : frontRow(room, groundArcs, GROUND_RAIL);
   const footwear = pairs ? shod(room, pairs) : [];
-  occlude(room, { skip: [...footwear, ...leaves.map(({ hinge }) => hinge), mirrorGlass, ...rail, fig.body, form, hats, ...painted, hung, ...cards, ...front], cell: 0.1 });
+  occlude(room, { skip: [...footwear, ...leaves.map(({ hinge }) => hinge), mirrorGlass, ...rail, form, hats, ...painted, hung, ...cards, ...front], cell: 0.1 });
   cheaperLamps(room);
   const galleryArcs = bays([[scarf + 0.24 - TAU, LADDER - 0.12], [LADDER + 0.12, scarf - 0.24]], 0.05, [...PILASTERS, ...MIDPIERS]);
-  if (!LOW) furnish(scene, room, stands, mats, { front, groundArcs, galleryArcs, outfits: rail, fig, form, hats });
+  if (!LOW) furnish(scene, room, stands, mats, { front, groundArcs, galleryArcs, outfits: rail, form, hats });
   if (!LOW) pictures(scene, room, pilasterMat, (material) => worn(material, { grime: 0.25, relief: 0.3, low: 0 }));
   return { leaves, open: 0, mirror: mirrorGlass, outfits: rail, figure: fig, wearing: null, tried: {}, lamps: lit.map((lamp) => ({ lamp, base: lamp.color.clone(), full: lamp.intensity })) };
 }
 
 // The doors open as the owner comes near them on the ground floor, and shut behind them. The
-// lamps go red with each stroke of the cloister bell. The figure in the mirror stands where the
-// owner stands.
+// lamps go red with each stroke of the cloister bell. Whoever is in the mirrors
+// stands where the owner stands (self.js).
 const RED = new THREE.Color('#FF2A18');
 export function idle(t, parts, drive = {}) {
   if (!parts?.leaves) return;
@@ -3450,12 +3381,13 @@ export function idle(t, parts, drive = {}) {
     lamp.intensity = full * (1 + 0.8 * bell);
   }
   const feet = drive.feet;
-  const inside = Boolean(feet && Math.hypot(feet.x - CX, feet.z - CZ) < R);
-  parts.figure.body.visible = inside;
-  if (inside) {
-    parts.figure.body.position.set(feet.x, feet.y, feet.z);
-    parts.figure.body.rotation.y = feet.yaw ?? 0;
-  }
+  // Whoever looks in it goes where they go all over the ship, for every glass there is.
+  const fig = parts.figure;
+  if (!fig.self) {
+    fig.self = selfIn(fig.scene);
+    dress(fig, fig.outfit);
+  } else if (fig.capped !== Boolean(fig.fez?.visible)) dress(fig, fig.outfit);
+  fig.self.tick(t, feet, parts.tool);
   const near = feet && feet.y < LEVEL + 1 && Math.hypot(feet.x - (CX + R), feet.z - CZ) < 3.4;
   const goal = near ? 1 : 0;
   const step = Math.min(0.1, Math.max(0, t - (parts.last ?? t)));

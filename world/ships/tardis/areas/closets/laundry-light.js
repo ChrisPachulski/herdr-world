@@ -4,6 +4,7 @@
 // polished thing shows of the room, from two pictures of it taken all round, one in the well by the
 // door and one in the hall below. The wet floor shows the room itself, drawn again from under it.
 import { THREE, basic, scatter } from './kit.js';
+import { selfIn } from '../../self.js';
 
 // The room's measures, in its own coordinates (kit.js), z in from the door being negative: the well the
 // landing hangs in, and the vaulted hall under it, whose columns stand where the lines cross.
@@ -401,7 +402,7 @@ export function selfSeen(room, lit, floor) {
     clip.multiplyScalar(2 / clip.dot(q));
     [e[2], e[6], e[10], e[14]] = [clip.x, clip.y, clip.z + 1, clip.w];
     hidden.forEach((mesh) => { mesh.visible = false; });
-    paint(renderer, scene, flat, 0, virtual);
+    selfIn(scene).seen(renderer, virtual, { at: where, normal, coded: true, survey: false }, () => paint(renderer, scene, flat, 0, virtual));
     hidden.forEach((mesh) => { mesh.visible = true; });
     uniforms.wetPicture.value = flat.texture;
     uniforms.wetOn.value = 1;
