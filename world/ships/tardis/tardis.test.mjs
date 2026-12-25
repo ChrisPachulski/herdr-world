@@ -413,7 +413,7 @@ async function inside() {
     }
     return best;
   };
-  drawn = { cast, floor };
+  drawn = { cast, floor, inner, scene };
   return drawn;
 }
 

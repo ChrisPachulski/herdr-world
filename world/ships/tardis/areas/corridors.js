@@ -21,7 +21,7 @@ import { finishes } from './halls/light.js';
 import { layer, plated } from './halls/lay.js';
 import { within } from '../../../floorplan.js';
 import { hang, surround, stirred, tend, pulse } from './doors.js';
-import { AREAS, inRoom, LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, mouthOver, UPPER, CLOSETS, LATCH, DOOR_PLANE, tollAt } from '../plan.js';
+import { AREAS, inRoom, LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, UPPER, CLOSETS, LATCH, DOOR_PLANE, tollAt } from '../plan.js';
 
 const R = CORRIDOR.radius;
 const A = CORRIDOR.axis;
@@ -395,15 +395,21 @@ function face(at, where, look, half, tall, hole, lit = litNear(at, where, look),
   at.lay.add(c.done(false), m, lit);
 }
 
-// A roundel by itself on a face: `x`, `y` on it, `size` from its middle to a corner.
-const boss = (at, m, x, y, size, lit, name = 'boss') => at.lay.put(name, m.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, 0)).multiply(new THREE.Matrix4().makeScale(size, size, size)), lit);
+// A roundel by itself on a face: `x`, `y` on it, `size` from its middle to a corner, `proud` its thickness where that is not to go with its size.
+const boss = (at, m, x, y, size, lit, name = 'boss', proud = size) => at.lay.put(name, m.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, 0)).multiply(new THREE.Matrix4().makeScale(size, size, proud)), lit);
 
 // The face a corridor ends at with a doorway `w` by `t` in it: roundels one over another between the
 // doorway's frame and the walls that meet the face (`reach(h)` out from its middle, `h` up).
 function flanked(at, where, look, half, tall, hole, w, t, reach, lit = litNear(at, where, look)) {
-  face(at, where, look, half, tall, hole, lit);
-  const m = standing(where, look);
+  // The wall lies a hand's breadth back from the doorway's own surround, so nothing on it stands nearer the feet.
+  const back = 0.06;
+  face(at, [where[0] - look[0] * back, where[1], where[2] - look[1] * back], look, half, tall, hole, lit);
   const edge = w / 2 + 0.17;
+  const c = cast();
+  c.steps(inside([[-edge, -0.3], [edge, -0.3], [edge, t + 0.1], [edge * 0.72, t + 0.3], [-edge * 0.72, t + 0.3], [-edge, t + 0.1]]), [[0, -back, M.dull, 0.4], [0, -0.012, M.bronze, 0.8], [0.012, 0, M.edge, 1]], false);
+  at.lay.add(c.done(false), standing(where, look), lit);
+  at.lay.add(plated(new THREE.ShapeGeometry(new THREE.Shape([[edge - 0.012, 0], [edge - 0.012, t + 0.095], [edge * 0.72 - 0.006, t + 0.288], [-edge * 0.72 + 0.006, t + 0.288], [-edge + 0.012, t + 0.095], [-edge + 0.012, 0], ...hole].map(([x, y]) => new THREE.Vector2(x, y))), 1), M.bronze), standing(where, look), lit);
+  const m = standing([where[0] - look[0] * back, where[1], where[2] - look[1] * back], look);
   let h = 0.12;
   for (const want of [0.2, 0.34, 0.24]) {
     let size = want;
@@ -412,7 +418,7 @@ function flanked(at, where, look, half, tall, hole, w, t, reach, lit = litNear(a
     if (size <= 0.07 || h + 2 * size > t + 0.4) continue;
     const y = h + size;
     const x = (edge + Math.min(reach(h), reach(y), reach(h + 2 * size)) - 0.06) / 2;
-    for (const s of [-1, 1]) boss(at, m, s * x, y, size, { ...lit, seed: y * 3.7 + s + where[0] });
+    for (const s of [-1, 1]) boss(at, m, s * x, y, size, { ...lit, seed: y * 3.7 + s + where[0] }, 'boss', 0.21);
     h += 2 * size + 0.06;
   }
 }
@@ -498,7 +504,7 @@ function tube(at, points, o = {}) {
     const at3d = (d, s, h) => [st.from[0] + st.ahead[0] * d + st.side[0] * s, st.from[1] + st.ahead[1] * d + h, st.from[2] + st.ahead[2] * d + st.side[1] * s];
     st.on = at3d;
     st.lane = [st.from[0], st.from[2], st.ahead[0], st.ahead[2]];
-    const keep = st.turn.map((a) => (Math.abs(a) > 1e-4 ? WAIST[0] * Math.tan(Math.abs(a)) + 0.06 : 0) + FRAME.deep / 2);
+    const keep = st.turn.map((a) => (Math.abs(a) > 1e-4 ? WAIST[0] * Math.tan(Math.abs(a)) + 0.14 : 0) + FRAME.deep / 2);
     const own = bays.filter((b) => b.at >= st.run && b.at < st.run + st.long).map((b) => ({ ...b, on: b.at - st.run }));
     const doors = own.flatMap((b) => [b.on - 1.05, b.on + 1.05]);
     // A rib at each end unless a door's own stands close by, and one either side of every door.
@@ -574,7 +580,7 @@ function tube(at, points, o = {}) {
       at.lay.put('sill', new THREE.Matrix4().makeBasis(new THREE.Vector3(-e[8], 0, -e[10]), new THREE.Vector3(-e[0], 0, -e[2]), new THREE.Vector3(0, 1, 0)).setPosition(e[12], e[13] + UP, e[14]), lit);
     };
     for (const d of st.ribs) rib(d);
-    if (i < line.length - 1) rib(st.long, 1 / Math.cos(st.turn[1]), st.turn[1]);
+    if (i < line.length - 1) rib(st.long, 1 / Math.cos(st.turn[1]) + (Math.abs(st.turn[1]) > 0.3 ? 0.012 : 0), st.turn[1]);
     // Between the last rib and a turn, or the whole of a straight too short for any: the walls' mouldings run on.
     const [first, end] = st.stops.length ? [st.stops[0] - FRAME.deep / 2, st.stops.at(-1) + FRAME.deep / 2] : [null, null];
     if (first === null) moulded(at, st, 0, st.long, st.turn, litAt(st.on(st.long / 2, 0, 0), st), o.floor !== false, wall, low, high);
@@ -909,9 +915,7 @@ function crossing(at, centre, entries, o = {}) {
     c3.coral([[p[0], y - 0.04, p[1]], lean(0.008, 0.3), lean(0.014, 0.6), lean(0.016, 0.84), lerp(0.075, 0.24), lerp(0.22, 0.17), lerp(0.5, 0.13), lerp(0.78, 0.13), lerp(0.93, 0.2)], [[g * 0.95, g * 0.95], [g * 0.82, g * 0.82], [g * 0.8, g * 0.78], [g * 0.85, g * 0.85], [g * 0.8, g * 0.75], [g * 0.66, g * 0.6], [g * 0.6, g * 0.5]], { segs: plain ? 18 : 30, sides: plain ? 7 : 11, seed, root: 0.45, end: 0.3, away });
     c3.crust([p[0], y + UP, p[1]], [toward[0] / tl * 0.2, 1, toward[1] / tl * 0.2], g * 1.7, seed, M.root);
     for (const s of plain ? [] : i % 2 ? [-1, 1] : [1]) {
-      const end = lerp(0.33, -0.03, s * (0.78 + 0.2 * hashed(seed + 3)));
-      c3.crust(end, [(toward[0] / tl) * 0.35, -1, (toward[1] / tl) * 0.35], g * 1.15, seed + s);
-      c3.coral([lean(0.016, 0.86), lerp(0.1, 0.16, s * 0.16), lerp(0.24, 0.06, s * (0.5 + 0.2 * hashed(seed))), lerp(0.31, 0.05, s * (0.72 + 0.2 * hashed(seed + 3))), lerp(0.33, -0.3, s * (0.78 + 0.2 * hashed(seed + 3)))], [[g * 0.55, g * 0.5], [g * 0.4, g * 0.36], [g * 0.26, g * 0.22]], { segs: 14, sides: 8, seed: seed + s, root: 0.1, end: 1.3, into: 0.24, away });
+      c3.coral([lean(0.016, 0.86), lerp(0.1, 0.16, s * 0.16), lerp(0.22, 0.1, s * (0.5 + 0.2 * hashed(seed))), lerp(0.3, 0.05, s * (0.76 + 0.2 * hashed(seed + 3))), lerp(0.38, 0.02, s * (0.86 + 0.2 * hashed(seed + 3))), lerp(0.42, -0.08, s * (0.88 + 0.2 * hashed(seed + 3))), lerp(0.43, -0.22, s * (0.89 + 0.2 * hashed(seed + 3)))], [[g * 0.55, g * 0.5], [g * 0.42, g * 0.38], [g * 0.3, g * 0.24], [g * 0.2, g * 0.17]], { segs: 14, sides: 8, seed: seed + s, root: 0.1, end: 0, away });
     }
     at.lay.add(c3.done(false), new THREE.Matrix4(), lit, 'coral');
   });
@@ -1089,12 +1093,6 @@ function ending(at, where, look, kind, b) {
 ///////////////
 // Behind the doors
 ///////////////
-
-// A number from 0 to 1 that is always the same for the same `n`.
-const scatter = (n) => {
-  const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return v - Math.floor(v);
-};
 
 // The rooms behind the metal doors, walked into through the leaf: a throat the door's width, then
 // a room with its own walls, ceiling and floor at the corridor's level, each lit by its own walls
