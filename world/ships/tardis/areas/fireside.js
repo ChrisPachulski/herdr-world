@@ -1,14 +1,17 @@
-// The library's fireside: a carved stone chimneypiece with tiled cheeks and an iron fireback, a log
-// fire on its dogs that burns and lights what is before it, a fender and irons, a painting of
-// Gallifrey over the mantel and what has been left on it, a hand-knotted rug, a side table laid for
-// tea, a standing lamp, and what lies on the armchairs. The chimneypiece is drawn in its own frame:
-// x to the right as one faces the fire, y up from the floor, z out from the wall.
+// The library's fireside: a carved stone chimneypiece round the fire and its hearth (hearthfire.js),
+// which lights what is before it, a fender, a painting of Gallifrey over the mantel and what has been
+// left on it, a hand-knotted rug, a side table laid for tea, a standing lamp, and what lies on the
+// armchairs. The chimneypiece is drawn in its own frame: x to the right as one faces the fire, y up
+// from the floor, z out from the wall.
 import { THREE, std, basic, canvasTex, glow } from '../../../../storyboard/rig.js';
 import { TAU, heap, gallifreyan } from '../kit.js';
 import { LEVEL, LIBRARY, HEARTH, ARMCHAIRS, SIDETABLE, HEARTHRUG } from '../plan.js';
 import { wear, relief } from '../../../../storyboard/shipkit.js';
 import { LOW } from './glowing.js';
 import { turned, plank, fielded, dice } from './library.js';
+import { materials, heightsOf, hearthLit, layFire, flicker } from './hearthfire.js';
+import { mantelpiece } from './mantel.js';
+import { stock } from '../books.js';
 
 const Z1 = LIBRARY.at[1] + LIBRARY.half[1];         // the north wall, which the fire stands in
 const TOP = LIBRARY.deck - 0.16 - LEVEL;            // the chimney breast's top, under the gallery
@@ -16,7 +19,6 @@ const MOUTH = { half: 0.62, high: 1.02 };           // the fire's opening
 const JAMB = 0.98;                                  // half the stone's width
 const FACE_Z = 0.6;                                 // how far the stone's face stands out from the wall
 const SHELF = 1.41;                                 // the mantelshelf's top
-const FIRE_AT = new THREE.Vector3(0, 0.36, 0.33);   // the middle of the flames
 const px = (n) => (LOW ? Math.round(n / 2) : n);    // a canvas's size, halved at the lowest graphics level
 export const worn = (material, how = {}) => wear(material, { ship: 'tardis-library', room: 'room', ahead: 0, tint: '#FFE8D0', dirt: '#20140A', scale: 2, grime: 0.3, chips: 0, relief: 0.12, contrast: 1.2, mirror: 0.12, low: 0, ...how });
 
@@ -380,219 +382,6 @@ function drawCarvedStone(heights) {
   };
 }
 
-// The fireback, as height: cast iron, arched, with the great seal, a rope border and stars.
-function drawFireback(pen, w, h) {
-  pen.fillStyle = 'rgb(70,70,70)';
-  pen.fillRect(0, 0, w, h);
-  const rand = dice(5);
-  for (let k = 0; k < 2400; k += 1) { const v = 40 + rand() * 90; pen.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',0.3)'; pen.fillRect(rand() * w, rand() * h, 2, 2); }
-  sealUp(pen, w / 2, h * 0.46, w * 0.31);
-  for (let k = 0; k < 26; k += 1) for (const x of [w * 0.06, w * 0.94]) ballUp(pen, x, h * (0.34 + (k / 26) * 0.64), w * 0.016, 210);
-  for (let k = 0; k <= 26; k += 1) { const a = Math.PI + (k / 26) * Math.PI; ballUp(pen, w / 2 + Math.cos(a) * w * 0.44, h * 0.33 + Math.sin(a) * h * 0.28, w * 0.016, 210); }
-  for (const [x, y] of [[0.2, 0.86], [0.8, 0.86], [0.5, 0.9]]) for (let k = 0; k < 6; k += 1) leafUp(pen, w * x, h * y, w * 0.06, w * 0.016, (k / 6) * TAU, 215);
-}
-
-// The plate itself, blacked, rubbed brighter where it stands proud and burnt grey behind the fire.
-function drawIron(heights) {
-  return (pen, w, h) => {
-    pen.fillStyle = '#5A504A';
-    pen.fillRect(0, 0, w, h);
-    pen.globalCompositeOperation = 'multiply';
-    if (heights.width) pen.drawImage(heights, 0, 0, w, h);
-    pen.globalCompositeOperation = 'source-over';
-    const burnt = pen.createRadialGradient(w / 2, h, 0, w / 2, h, h * 0.62);
-    burnt.addColorStop(0, 'rgba(132,112,98,0.5)');
-    burnt.addColorStop(1, 'rgba(132,112,98,0)');
-    pen.fillStyle = burnt;
-    pen.fillRect(0, 0, w, h);
-  };
-}
-
-// Eight glazed tiles, hand painted in blues, greens and copper on a cream slip, the glaze crazed.
-function drawTiles(pen, w, h) {
-  const rand = dice(88);
-  const c = w / 4;
-  const [onCream, onGlaze] = [{ blue: '#1A4272', deep: '#12294A', sea: '#1E6A6E', leaf: '#2E5A40', copper: '#8E4020', gold: '#A8782E' }, { blue: '#C2B58E', deep: '#CDBF98', sea: '#5E9E98', leaf: '#7E9A5E', copper: '#C07434', gold: '#C99C46' }];
-  let ink = onCream;                                // what the design now drawn is painted in
-  const petals = (x, y, n, r, long, wide, color, turn = 0) => {
-    pen.fillStyle = color;
-    for (let k = 0; k < n; k += 1) { const a = turn + (k / n) * TAU; pen.beginPath(); pen.ellipse(x + Math.cos(a) * r, y + Math.sin(a) * r, long, wide, a, 0, TAU); pen.fill(); }
-  };
-  const disc = (x, y, r, color) => { pen.fillStyle = color; pen.beginPath(); pen.arc(x, y, r, 0, TAU); pen.fill(); };
-  const designs = [
-    (r) => { petals(0, 0, 8, r * 0.48, r * 0.34, r * 0.15, ink.blue); petals(0, 0, 8, r * 0.38, r * 0.2, r * 0.09, ink.sea, 0.39); disc(0, 0, r * 0.2, ink.copper); disc(0, 0, r * 0.1, ink.gold); for (let k = 0; k < 4; k += 1) { const a = (k / 4) * TAU + 0.785; petals(Math.cos(a) * r * 1.18, Math.sin(a) * r * 1.18, 6, r * 0.16, r * 0.13, r * 0.06, ink.leaf, a); } },
-    (r) => { pen.strokeStyle = ink.sea; pen.lineWidth = r * 0.07; for (let k = 0; k < 4; k += 1) { pen.save(); pen.rotate((k * TAU) / 4); pen.beginPath(); pen.moveTo(0, 0); pen.bezierCurveTo(r * 0.5, -r * 0.1, r * 0.9, -r * 0.5, r * 0.45, -r * 0.8); pen.stroke(); petals(r * 0.45, -r * 0.8, 5, r * 0.1, r * 0.12, r * 0.07, ink.copper, 1); petals(r * 0.62, -r * 0.28, 1, 0, r * 0.2, r * 0.08, ink.leaf, 2.3); pen.restore(); } disc(0, 0, r * 0.14, ink.deep); },
-    (r) => { gallifreyan(pen, 0, 0, r * 0.86, ink.deep, 2); },
-    (r) => { // a galleon
-      pen.fillStyle = ink.blue; for (const y of [0.55, 0.72, 0.88]) { pen.beginPath(); for (let k = 0; k <= 12; k += 1) pen.lineTo(-r + (k / 6) * r, r * y + Math.sin(k * 1.9) * r * 0.05); pen.lineTo(r, r * (y + 0.07)); pen.lineTo(-r, r * (y + 0.07)); pen.fill(); }
-      pen.fillStyle = ink.copper; pen.beginPath(); pen.moveTo(-r * 0.62, r * 0.18); pen.lineTo(r * 0.7, r * 0.08); pen.lineTo(r * 0.45, r * 0.5); pen.lineTo(-r * 0.42, r * 0.5); pen.fill();
-      for (const [x, y, k] of [[-0.3, -0.1, 0.8], [0.12, -0.22, 1], [0.5, -0.06, 0.66]]) { pen.fillStyle = ink.sea; pen.beginPath(); pen.moveTo(r * x, r * (y - 0.42 * k)); pen.quadraticCurveTo(r * (x + 0.46 * k), r * y, r * x, r * (y + 0.28 * k)); pen.fill(); pen.fillStyle = ink.deep; pen.fillRect(r * x - 2, r * (y - 0.52 * k), 4, r * 0.9 * k); }
-    },
-    (r) => { petals(0, r * 0.1, 14, r * 0.46, r * 0.24, r * 0.08, ink.gold); disc(0, r * 0.1, r * 0.3, ink.copper); disc(0, r * 0.1, r * 0.2, '#5A2412'); petals(0, 0, 2, r * 0.86, r * 0.24, r * 0.12, ink.leaf, 0.9); },
-    (r) => { // a small blue box, its lamp lit
-      pen.fillStyle = ink.deep; pen.fillRect(-r * 0.42, -r * 0.62, r * 0.84, r * 1.4); pen.fillRect(-r * 0.32, -r * 0.74, r * 0.64, r * 0.14); disc(0, -r * 0.84, r * 0.08, ink.gold);
-      pen.fillStyle = '#D8C89A'; for (const x of [-0.32, 0.05]) { pen.fillRect(r * x, -r * 0.4, r * 0.27, r * 0.24); }
-      pen.strokeStyle = '#4A78A8'; pen.lineWidth = r * 0.035; for (const x of [-0.32, 0.05]) for (const y of [-0.08, 0.2, 0.48]) pen.strokeRect(r * x, r * y, r * 0.27, r * 0.22);
-      for (let k = 0; k < 9; k += 1) { const a = rand() * TAU; petals(Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86, 4, r * 0.04, r * 0.05, r * 0.018, ink.sea); }
-    },
-    (r) => { for (const [x, y, a] of [[-0.3, -0.35, 0.3], [0.32, 0.05, 3.5], [-0.2, 0.52, 0.1]]) { pen.save(); pen.translate(x * r, y * r); pen.rotate(a); pen.fillStyle = ink.sea; pen.beginPath(); pen.ellipse(0, 0, r * 0.36, r * 0.15, 0, 0, TAU); pen.fill(); pen.fillStyle = ink.copper; pen.beginPath(); pen.moveTo(-r * 0.3, 0); pen.lineTo(-r * 0.56, -r * 0.15); pen.lineTo(-r * 0.5, r * 0.16); pen.fill(); pen.strokeStyle = ink.deep; pen.lineWidth = r * 0.03; for (let k = 0; k < 4; k += 1) { pen.beginPath(); pen.arc(-r * 0.12 + k * r * 0.1, 0, r * 0.1, -1, 1); pen.stroke(); } disc(r * 0.26, -r * 0.03, r * 0.03, ink.deep); pen.restore(); } },
-    (r) => { petals(0, 0, 4, r * 0.62, r * 0.4, r * 0.2, ink.leaf, 0.785); petals(0, 0, 4, r * 0.4, r * 0.3, r * 0.14, ink.copper); disc(0, 0, r * 0.16, ink.deep); },
-  ];
-  designs.forEach((draw, k) => {
-    const [x, y] = [(k % 4) * c, Math.floor(k / 4) * c];
-    const glazed = k !== 3 && k !== 5 && k !== 2;    // the galleon, the box and the seal are on cream
-    ink = glazed ? onGlaze : onCream;
-    pen.save();
-    pen.beginPath();
-    pen.rect(x, y, c, c);
-    pen.clip();
-    pen.fillStyle = glazed ? ['#143E5C', '#142C58', '#17485A', '#10345E'][k % 4] : '#B0A078';
-    pen.fillRect(x, y, c, c);
-    pen.translate(x + c / 2, y + c / 2);
-    draw(c * 0.44);
-    pen.restore();
-    pen.save();
-    pen.beginPath();
-    pen.rect(x, y, c, c);
-    pen.clip();
-    pen.strokeStyle = 'rgba(70,44,20,0.26)';
-    pen.lineWidth = 0.8;
-    for (let q = 0; q < 34; q += 1) {
-      let [a, b] = [x + rand() * c, y + rand() * c];
-      let way = rand() * TAU;
-      pen.beginPath();
-      pen.moveTo(a, b);
-      for (let i = 0; i < 6; i += 1) { way += (rand() - 0.5) * 1.6; a += Math.cos(way) * c * 0.07; b += Math.sin(way) * c * 0.07; pen.lineTo(a, b); }
-      pen.stroke();
-    }
-    const rim = pen.createRadialGradient(x + c / 2, y + c / 2, c * 0.4, x + c / 2, y + c / 2, c * 0.72);
-    rim.addColorStop(0, 'rgba(40,22,8,0)');
-    rim.addColorStop(1, 'rgba(40,22,8,0.5)');
-    pen.fillStyle = rim;
-    pen.fillRect(x, y, c, c);
-    pen.restore();
-  });
-}
-
-// Firebrick, black with soot to the top and burnt clean and red low down behind the fire.
-function drawBricks(pen, w, h) {
-  const rand = dice(14);
-  pen.fillStyle = '#0E0A08';
-  pen.fillRect(0, 0, w, h);
-  const [bw, bh] = [w / 5, h / 14];
-  for (let r = 0; r < 14; r += 1) for (let k = -1; k < 6; k += 1) {
-    const t = rand();
-    pen.fillStyle = 'rgb(' + Math.round(64 + t * 40) + ',' + Math.round(36 + t * 20) + ',' + Math.round(24 + t * 12) + ')';
-    pen.fillRect((k + (r % 2) / 2) * bw + 3, r * bh + 3, bw - 6, bh - 6);
-  }
-  mottle(pen, w, h, 90, rand, ['10,6,4', '30,16,10'], [10, 70], 0.5);
-  const soot = pen.createLinearGradient(0, 0, 0, h);
-  soot.addColorStop(0, 'rgba(6,4,3,0.95)');
-  soot.addColorStop(0.55, 'rgba(8,5,3,0.75)');
-  soot.addColorStop(1, 'rgba(10,6,4,0.25)');
-  pen.fillStyle = soot;
-  pen.fillRect(0, 0, w, h);
-}
-
-// Bark in the left three quarters, split and scaly; at the right a sawn end and a charred one.
-function drawBark(pen, w, h) {
-  const rand = dice(52);
-  pen.fillStyle = '#3A281A';
-  pen.fillRect(0, 0, w, h);
-  const wide = w * 0.75;
-  for (let k = 0; k < 900; k += 1) {
-    const [x, y] = [rand() * wide, rand() * h];
-    const long = w * (0.02 + rand() * 0.07);
-    const v = 34 + rand() * 62;
-    pen.fillStyle = 'rgba(' + Math.round(v * 1.18) + ',' + Math.round(v * 0.86) + ',' + Math.round(v * 0.62) + ',0.8)';
-    pen.beginPath();
-    pen.ellipse(x, y, long, h * (0.008 + rand() * 0.016), (rand() - 0.5) * 0.3, 0, TAU);
-    pen.fill();
-    pen.strokeStyle = 'rgba(8,4,2,0.75)';
-    pen.lineWidth = 1.6;
-    pen.stroke();
-  }
-  for (let k = 0; k < 60; k += 1) {
-    pen.strokeStyle = 'rgba(6,3,2,0.9)';
-    pen.lineWidth = 2 + rand() * 4;
-    let [x, y] = [rand() * wide, rand() * h];
-    pen.beginPath();
-    pen.moveTo(x, y);
-    for (let i = 0; i < 6; i += 1) { x += w * 0.025; y += (rand() - 0.5) * h * 0.07; pen.lineTo(x, y); }
-    pen.stroke();
-  }
-  for (const [y0, burnt] of [[0, false], [h / 2, true]]) {
-    const [cx, cy, r] = [w * 0.875, y0 + h / 4, h / 4];
-    pen.fillStyle = burnt ? '#120C09' : '#A87C4C';
-    pen.fillRect(w * 0.75, y0, w * 0.25, h / 2);
-    for (let k = 14; k > 0; k -= 1) {
-      pen.strokeStyle = burnt ? 'rgba(70,46,34,0.5)' : k % 2 ? 'rgba(92,56,26,0.7)' : 'rgba(202,158,104,0.5)';
-      pen.lineWidth = 2.4;
-      pen.beginPath();
-      pen.ellipse(cx + (14 - k) * 0.6, cy, (r * k) / 14, (r * k) / 14.6, 0.3, 0, TAU);
-      pen.stroke();
-    }
-    pen.strokeStyle = 'rgba(20,10,4,0.8)';
-    pen.lineWidth = 2;
-    for (let k = 0; k < 7; k += 1) { const a = rand() * TAU; pen.beginPath(); pen.moveTo(cx, cy); pen.lineTo(cx + Math.cos(a) * r * 0.9, cy + Math.sin(a) * r * 0.9); pen.stroke(); }
-  }
-}
-
-// Where the logs glow: cracks and edges eaten by the fire, and the burnt end all over.
-function drawGlow(pen, w, h) {
-  const rand = dice(61);
-  pen.fillStyle = '#000000';
-  pen.fillRect(0, 0, w, h);
-  for (let k = 0; k < 90; k += 1) {
-    let [x, y] = [rand() * w * 0.72, h * (0.5 + (rand() - 0.5) * 0.9)];
-    const hot = rand();
-    pen.strokeStyle = 'rgba(255,' + Math.round(90 + hot * 110) + ',' + Math.round(20 + hot * 50) + ',' + (0.1 + hot ** 3 * 0.8) + ')';
-    pen.lineWidth = 0.8 + hot ** 3 * 2.4;
-    pen.beginPath();
-    pen.moveTo(x, y);
-    for (let i = 0; i < 4; i += 1) { x += (rand() - 0.2) * w * 0.016; y += (rand() - 0.5) * h * 0.035; pen.lineTo(x, y); }
-    pen.stroke();
-  }
-  mottle(pen, w * 0.73, h, 34, rand, ['255,84,16', '255,52,8'], [16, 90], 0.34);
-  const end = pen.createRadialGradient(w * 0.875, h * 0.75, 0, w * 0.875, h * 0.75, h * 0.25);
-  end.addColorStop(0, 'rgba(255,120,30,0.5)');
-  end.addColorStop(0.8, 'rgba(255,80,16,0.9)');
-  end.addColorStop(1, 'rgba(120,20,0,0.6)');
-  pen.fillStyle = end;
-  pen.fillRect(w * 0.76, h * 0.5, w * 0.24, h * 0.5);
-}
-
-// Hot coals: bright where they touch, skinned over with ash where they do not.
-function drawEmbers(pen, w, h) {
-  const rand = dice(9);
-  pen.fillStyle = '#5A1404';
-  pen.fillRect(0, 0, w, h);
-  mottle(pen, w, h, 80, rand, ['255,160,60', '255,110,24', '255,206,110'], [8, 50], 1);
-  mottle(pen, w, h, 34, rand, ['16,8,6', '60,26,16'], [5, 26], 0.8);
-}
-
-// The floor of the firebox: ash, white where it is new, going out into soot; and how it glows.
-function drawAsh(pen, w, h) {
-  const rand = dice(36);
-  pen.fillStyle = '#120D0A';
-  pen.fillRect(0, 0, w, h);
-  pen.save();
-  pen.translate(w / 2, h * 0.5);
-  pen.scale(1, h / w);
-  const bed = pen.createRadialGradient(0, 0, 0, 0, 0, w * 0.44);
-  for (const [at, color] of [[0, 'rgba(120,112,102,1)'], [0.5, 'rgba(92,84,76,0.9)'], [0.8, 'rgba(48,40,34,0.6)'], [1, 'rgba(18,13,10,0)']]) bed.addColorStop(at, color);
-  pen.fillStyle = bed;
-  pen.fillRect(-w / 2, -w / 2, w, w);
-  pen.restore();
-  mottle(pen, w, h, 200, rand, ['18,12,9', '150,142,132', '40,32,26'], [3, 26], 0.6);
-}
-function drawAshGlow(pen, w, h) {
-  const rand = dice(37);
-  pen.fillStyle = '#000000';
-  pen.fillRect(0, 0, w, h);
-  for (let k = 0; k < 150; k += 1) { const a = rand() * TAU; const d = Math.sqrt(rand()); const [x, y, r] = [w / 2 + Math.cos(a) * d * w * 0.3, h / 2 + Math.sin(a) * d * h * 0.3, 3 + rand() * 16]; const g = pen.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(255,' + Math.round(90 + rand() * 90) + ',30,' + (1 - d * 0.7) + ')'); g.addColorStop(1, 'rgba(200,30,0,0)'); pen.fillStyle = g; pen.fillRect(x - r, y - r, r * 2, r * 2); }
-}
-
 // The gilt frame's running ornament, as height, from its inner lip (at the top) out to the wall: a
 // bead, a plain hollow, and leaves lapped one on another along its crown.
 function drawGiltRun(pen, w, h) {
@@ -748,7 +537,7 @@ function inOils(draw, ridges) {
     const rand = dice(31);
     ridges.width = w;
     ridges.height = h;
-    const raised = ridges.getContext('2d');
+    const raised = ridges.getContext('2d', { willReadFrequently: true });
     raised.fillStyle = 'rgb(120,120,120)';
     raised.fillRect(0, 0, w, h);
     pen.lineCap = raised.lineCap = 'round';
@@ -838,7 +627,7 @@ function drawHearthRug(pen, w, h) {
   const rand = dice(415);
   const small = document.createElement('canvas');
   [small.width, small.height] = KNOTS;
-  const p = small.getContext('2d');
+  const p = small.getContext('2d', { willReadFrequently: true });
   const [W, H] = KNOTS;
   const wool = { madder: '#64190F', deep: '#4A100D', night: '#131A32', blue: '#2A4266', ivory: '#BFA97E', gold: '#96692C', green: '#3A4A30', rose: '#94452F', dark: '#1E0E0B' };
   const bar4 = (inset, wide, color) => { p.strokeStyle = color; p.lineWidth = wide; p.strokeRect(inset + wide / 2, inset + wide / 2, W - 2 * inset - wide, H - 2 * inset - wide); };
@@ -1093,7 +882,7 @@ function drawPierced(pen, w, h) {
 }
 
 // The mantel clock's dial: enamel, its hours in Roman figures and round them the circles of home.
-function drawDial(pen, w, h) {
+export function drawDial(pen, w, h) {
   const c = w / 2;
   pen.fillStyle = '#6A4818';
   pen.fillRect(0, 0, w, h);
@@ -1108,34 +897,6 @@ function drawDial(pen, w, h) {
   pen.font = '600 ' + Math.round(c * 0.2) + 'px Georgia, serif';
   ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach((n, k) => { pen.save(); pen.translate(c, c); pen.rotate((k / 12) * TAU); pen.fillText(n, 0, -c * 0.72); pen.restore(); });
   for (let k = 0; k < 60; k += 1) { pen.save(); pen.translate(c, c); pen.rotate((k / 60) * TAU); pen.fillRect(-1, -c * 0.93, k % 5 ? 1.4 : 3.4, c * 0.06); pen.restore(); }
-}
-
-// Letters kept behind the clock, one sheet: an invitation, a card, an envelope.
-function drawLetters(pen, w, h) {
-  const card = (x, wide, color, draw) => { pen.fillStyle = color; pen.fillRect(x, 0, wide, h); pen.save(); pen.translate(x, 0); draw(wide); pen.restore(); };
-  card(0, w / 3, '#E6D8B4', (c) => {
-    pen.strokeStyle = '#A8803A'; pen.lineWidth = 3; pen.strokeRect(8, 8, c - 16, h - 16);
-    pen.fillStyle = '#4A2A14'; pen.textAlign = 'center';
-    [['You are invited to', 0.2, 13], ['A PARTY', 0.36, 24], ['AT VERSAILLES', 0.49, 17], ['by the fireplace', 0.62, 13], ['R. P.', 0.82, 17]].forEach(([s, y, size]) => { pen.font = 'italic 600 ' + size + 'px Georgia, serif'; pen.fillText(s, c / 2, h * y); });
-  });
-  card(w / 3, w / 3, '#C8B48A', (c) => { pen.strokeStyle = 'rgba(80,50,26,0.6)'; pen.lineWidth = 2; pen.beginPath(); pen.moveTo(0, 0); pen.lineTo(c / 2, h * 0.42); pen.lineTo(c, 0); pen.stroke(); pen.fillStyle = '#7A1A14'; pen.beginPath(); pen.arc(c / 2, h * 0.42, h * 0.08, 0, TAU); pen.fill(); });
-  card((w * 2) / 3, w / 3, '#D8CCB0', (c) => { const g = pen.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#8AA8B8'); g.addColorStop(0.6, '#D8B888'); g.addColorStop(1, '#8A6A48'); pen.fillStyle = g; pen.fillRect(8, 8, c - 16, h - 16); pen.fillStyle = 'rgba(60,40,30,0.7)'; pen.beginPath(); pen.moveTo(c * 0.44, h * 0.7); pen.lineTo(c * 0.5, h * 0.2); pen.lineTo(c * 0.56, h * 0.7); pen.fill(); });
-}
-
-// Sweets in a jar, every colour, dusted with sugar.
-function drawSweets(pen, w, h) {
-  const rand = dice(12);
-  pen.fillStyle = '#5A2A18';
-  pen.fillRect(0, 0, w, h);
-  for (let k = 0; k < 420; k += 1) {
-    const [x, y, a] = [rand() * w, rand() * h, rand() * TAU];
-    pen.fillStyle = ['#D8482A', '#E8A02A', '#5A9A3A', '#E0C040', '#B83A6A', '#7A3A8A', '#241410'][Math.floor(rand() * 7)];
-    pen.save(); pen.translate(x, y); pen.rotate(a);
-    pen.beginPath(); pen.ellipse(0, 0, 7, 4.4, 0, 0, TAU); pen.fill();
-    pen.beginPath(); pen.arc(8, 0, 3.6, 0, TAU); pen.fill();
-    pen.fillStyle = 'rgba(255,250,236,0.4)'; pen.beginPath(); pen.ellipse(-1, -1.5, 4, 1.4, 0, 0, TAU); pen.fill();
-    pen.restore();
-  }
 }
 
 // A lampshade of old parchment, its bulb showing through it, ribbed and scorched at the top.
@@ -1186,102 +947,6 @@ function drawButtons(pen, w, h) {
 // The fire
 ///////////////
 
-// What stands about the fire is lit by it: a lamp of its own worked out in the material, near and
-// quick to fall away, that leaps as the flames do. 'at' is the fire in the piece's own frame.
-function fireLit(material, now, at = FIRE_AT, power = 1) {
-  const was = material.onBeforeCompile;
-  const key = material.customProgramCacheKey();
-  material.onBeforeCompile = function onBeforeCompile(shader, renderer) {
-    was.call(this, shader, renderer);
-    Object.assign(shader.uniforms, { fireAt: { value: at }, fireNow: now, firePower: { value: power } });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', () => '#include <common>\nuniform vec3 fireAt;\nuniform vec4 fireNow;\nvarying vec3 vFireTo;').replace('#include <begin_vertex>', () => '#include <begin_vertex>\nvFireTo = normalMatrix * (fireAt + fireNow.xyz - position);');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', () => '#include <common>\nuniform vec4 fireNow;\nuniform float firePower;\nvarying vec3 vFireTo;')
-      .replace('#include <emissivemap_fragment>', () => `#include <emissivemap_fragment>
-      float fireFar = length(vFireTo);
-      totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.4, 0.12) * fireNow.w * firePower * max(0.0, dot(normal, vFireTo / fireFar) * 0.9 + 0.1) / (0.22 + 5.0 * fireFar * fireFar);`);
-  };
-  material.customProgramCacheKey = () => key + '-fire';
-  return material;
-}
-
-// Flames: sheets standing one behind another over the logs, each a crowd of tongues that draw up,
-// part and let go, red at the edge and near white where they are thickest.
-const flames = (time) => new THREE.ShaderMaterial({
-  uniforms: { time },
-  vertexShader: `
-    attribute vec3 sheet;
-    varying vec2 at;
-    varying vec3 own;
-    void main() { at = uv; own = sheet; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `
-    uniform float time;
-    varying vec2 at;
-    varying vec3 own;
-    float hash(vec2 c) { return fract(sin(dot(c, vec2(41.3, 289.1))) * 27183.1); }
-    float noise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
-    void main() {
-      float t = time + own.x * 17.0;
-      float x = (at.x - 0.5) * own.y;
-      float y = at.y * own.z;
-      x += (noise(vec2(x * 6.0 + own.x * 3.0, y * 5.0 - t * 2.3)) - 0.5) * 0.22 * at.y + (noise(vec2(own.x * 5.0, t * 0.9)) - 0.5) * 0.1 * at.y;
-      float side = max(0.0, 1.0 - pow(abs(x) / (own.y * 0.46), 2.6));
-      float column = 0.22 + 0.78 * noise(vec2(x * 11.0 + own.x * 5.0, t * 1.1));
-      float lick = 0.62 * noise(vec2(x * 19.0 + own.x * 9.0, y * 10.0 - t * 4.4)) + 0.38 * noise(vec2(x * 43.0, y * 23.0 - t * 7.5));
-      float f = column * side - at.y + (lick - 0.52) * 0.62 * (0.2 + at.y);
-      float body = smoothstep(0.0, 0.13, f);
-      vec3 c = mix(vec3(0.62, 0.07, 0.005), vec3(1.0, 0.3, 0.035), smoothstep(0.0, 0.18, f));
-      c = mix(c, vec3(1.0, 0.68, 0.24), smoothstep(0.16, 0.52, f));
-      float root = 0.3 + 0.7 * smoothstep(0.0, 0.2, at.y);
-      gl_FragColor = vec4(c * body * root * 0.95, 1.0);
-    }`,
-  transparent: true,
-  depthWrite: false,
-  blending: THREE.AdditiveBlending,
-  side: THREE.DoubleSide,
-});
-function sheets(list) {
-  const [position, normal, uv, sheet] = [[], [], [], []];
-  for (const [x, y, z, wide, tall, turn, seed] of list) {
-    for (const [s, k] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
-      position.push(x + Math.cos(turn) * (s - 0.5) * wide, y + k * tall, z - Math.sin(turn) * (s - 0.5) * wide);
-      normal.push(Math.sin(turn), 0, Math.cos(turn));
-      uv.push(s, k);
-      sheet.push(seed, wide, tall);
-    }
-  }
-  const shape = shapeOf(position, normal, uv);
-  shape.setAttribute('sheet', new THREE.Float32BufferAttribute(sheet, 3));
-  return shape;
-}
-
-// Sparks, a few at a time, up out of the logs and gone.
-function sparks(time) {
-  const rand = dice(70);
-  const shape = new THREE.BufferGeometry();
-  const count = 16;
-  shape.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: count }, () => [(rand() - 0.5) * 0.5, 0.26, 0.2 + rand() * 0.22]).flat(), 3));
-  shape.setAttribute('own', new THREE.Float32BufferAttribute(Array.from({ length: count * 2 }, rand), 2));
-  shape.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.6, 0.3), 0.8);
-  return new THREE.Points(shape, new THREE.ShaderMaterial({
-    uniforms: { time },
-    vertexShader: `
-      uniform float time;
-      attribute vec2 own;
-      varying float life;
-      void main() {
-        float run = time * (0.22 + 0.25 * own.x) + own.y * 7.0;
-        life = fract(run);
-        vec3 p = position + vec3(sin(run * 9.0 + own.x * 20.0) * 0.05 * life, life * (0.35 + 0.4 * own.y), 0.06 * life);
-        life = step(0.45, fract(sin(floor(run) * 91.7 + own.x * 40.0) * 437.5)) * (1.0 - life);
-        vec4 seen = modelViewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * seen;
-        gl_PointSize = clamp(7.0 / -seen.z, 1.0, 5.0);
-      }`,
-    fragmentShader: 'varying float life; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (life < 0.02 || r > 1.0) discard; gl_FragColor = vec4(vec3(1.0, 0.5, 0.14) * life * 1.7 * (1.0 - r * r), 1.0); }',
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  }));
-}
-
 ///////////////
 // The chimneypiece
 ///////////////
@@ -1293,39 +958,23 @@ export function fireplace(room, m) {
   group.rotation.y = Math.PI;
   room.add(group);
   const time = { value: 0 };
-  const now = { value: new THREE.Vector4(0, 0, 0, 1) };
+  const lamps = { now: { value: new THREE.Vector4(0, 0, 0, 1) }, each: { value: new THREE.Vector3(0.33, 0.33, 0.33) } };   // the fire's light, moving
   const pile = heap(group);
-  const heights = canvasTex(px(1024), px(640), drawCarving).image;
-  const stamped = canvasTex(px(512), px(560), drawFireback).image;
-  const gilded = canvasTex(px(1024), px(256), drawGiltRun).image;
+  const heights = heightsOf(1024, 640, drawCarving);
+  const gilded = heightsOf(1024, 256, drawGiltRun);
   const bumped = (material, canvas, strength, wrap = false) => { const map = relief(canvas, { strength, wrap }); if (map) { if (wrap) map.wrapS = map.wrapT = THREE.RepeatWrapping; material.normalMap = map; } return material; };
   const mapped = (draw, w, h, how) => new THREE.MeshStandardMaterial({ map: canvasTex(px(w), px(h), draw), ...how });
   const k = {
+    ...materials(time, lamps),
     stone: mapped(drawStone, 1350, 800, { roughness: 0.6 }),
     carve: bumped(mapped(drawCarvedStone(heights), 1024, 640, { roughness: 0.58 }), heights, 3.4),
-    slate: mapped(drawSlate, 512, 512, { roughness: 0.3 }),
-    tile: mapped(drawTiles, 1024, 512, { roughness: 0.16 }),
-    brick: mapped(drawBricks, 512, 512, { roughness: 0.95 }),
-    back: bumped(mapped(drawIron(stamped), 512, 560, { roughness: 0.5, metalness: 0.35 }), stamped, 4),
-    bark: mapped(drawBark, 1024, 512, { roughness: 0.95 }),
-    ember: std('#1A0C06', { rough: 1 }),
-    timber: null,                                   // the same bark on logs not yet on the fire
-    ash: mapped(drawAsh, 512, 256, { roughness: 1 }),
-    iron: std('#2A2624', { rough: 0.45, metal: 0.5, flat: false }),
+    slate: mapped(drawSlate, 512, 512, { roughness: 0.42 }),
     gilt: bumped(mapped(drawGilt(gilded), 1024, 256, { roughness: 0.34, metalness: 0.6 }), gilded, 2.6, true),
     pierced: mapped(drawPierced, 512, 128, { roughness: 0.3, metalness: 0.7, alphaTest: 0.5, side: THREE.DoubleSide }),
-    copper: std('#8E4A2A', { rough: 0.26, metal: LOW ? 0.3 : 0.95, flat: false, emissive: '#3A160A', ei: 0.2 }),
   };
   k.stone.map.wrapS = k.stone.map.wrapT = THREE.RepeatWrapping;
   k.gilt.map.wrapS = k.gilt.map.wrapT = THREE.RepeatWrapping;
   k.pierced.map.wrapS = THREE.RepeatWrapping;
-  k.bark.emissiveMap = canvasTex(px(1024), px(512), drawGlow);
-  k.bark.emissive.set('#FF9050');
-  k.timber = new THREE.MeshStandardMaterial({ map: k.bark.map, roughness: 0.95 });
-  k.ash.emissiveMap = canvasTex(px(512), px(256), drawAshGlow);
-  k.ash.emissive.set('#FF7A28');
-  k.ember.emissiveMap = canvasTex(px(256), px(256), drawEmbers);
-  k.ember.emissive.set('#FF7A30');
   k.gilt.emissiveMap = k.gilt.map;
   k.gilt.emissive.set('#FFC070');
   k.gilt.emissiveIntensity = 0.14;
@@ -1335,17 +984,10 @@ export function fireplace(room, m) {
   worn(k.stone, { grime: 0.28, relief: 0.22, mirror: 0.1 });
   worn(k.carve, { grime: 0.2, relief: 0.08, mirror: 0.1 });
   worn(k.slate, { grime: 0.3, relief: 0.14, mirror: 0.55 });
-  worn(k.tile, { grime: 0.22, relief: 0.03, mirror: 0.95 });
-  worn(k.brick, { grime: 0.4, relief: 0.3, mirror: 0 });
-  worn(k.back, { grime: 0.4, relief: 0.2, mirror: 0.35 });
-  worn(k.bark, { grime: 0.2, relief: 0.4, mirror: 0 });
-  worn(k.timber, { grime: 0.2, relief: 0.4, mirror: 0 });
-  worn(k.ash, { grime: 0.2, relief: 0.5, mirror: 0 });
-  worn(k.iron, { grime: 0.3, relief: 0.2, mirror: 0.5 });
   worn(k.gilt, { grime: 0.3, relief: 0.04, mirror: 0.8 });
   worn(k.pierced, { grime: 0.15, relief: 0, mirror: 0.7 });
-  worn(k.copper, { grime: 0.35, relief: 0.45, mirror: 1.3 });
-  for (const [name, power] of [['stone', 0.2], ['carve', 0.2], ['slate', 0.8], ['tile', 0.85], ['brick', 1.2], ['back', 1.1], ['bark', 0.6], ['timber', 0.6], ['ash', 0.5], ['iron', 1.2], ['pierced', 0.8], ['copper', 0.7]]) fireLit(k[name], now, FIRE_AT, power);
+  for (const [name, power, gloss] of [['stone', 0.17, 0.5], ['carve', 0.17, 0.5], ['pierced', 0.6, 0.8]]) hearthLit(k[name], lamps, { power, gloss });
+  hearthLit(k.slate, lamps, { power: 2.7, gloss: 0.4, floor: new THREE.Matrix4() });
 
   // Stone laid by where it stands: [w, h, d] with its middle at 'at', its edges eased.
   const stone = (shape) => pile.put(k.stone, quarried(shape), [0, 0, 0]);
@@ -1365,41 +1007,9 @@ export function fireplace(room, m) {
   pile.put(k.slate, moulding([[0, 0], [0.006, 0.004], [0.006, 0.036], [-0.004, 0.05]].map(([o, y]) => [o, y]), ways(slab.half, 0.42, slab.out)), [0, 0, 0]);
   flat(k.slate, [[-slab.half, 0.05, slab.out], [slab.half, 0.05, slab.out], [slab.half, 0.05, 0.1], [-slab.half, 0.05, 0.1]], [[0.3, 0], [2.1, 0], [2.1, 0.9], [0.3, 0.9]]);
   k.slate.map.wrapS = k.slate.map.wrapT = THREE.MirroredRepeatWrapping;
-  // The firebox: its back, its throat, and its cheeks splayed and tiled.
+  // The firebox, its cheeks splayed, and the fire in it.
   const deep = { back: 0.075, half: 0.42, front: 0.48 };
-  flat(k.brick, [[-0.47, 0.05, deep.back], [0.47, 0.05, deep.back], [0.47, 1.12, deep.back], [-0.47, 1.12, deep.back]]);
-  flat(m.soot, [[-0.7, 1.03, 0.06], [0.7, 1.03, 0.06], [0.7, 1.03, 0.6], [-0.7, 1.03, 0.6]]);
-  const rand = dice(140);
-  for (const side of [-1, 1]) {
-    const a = [side * MOUTH.half, deep.front];
-    const b = [side * deep.half, deep.back];
-    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const t = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
-    const n = [-side * Math.abs(t[1]), Math.abs(t[0])];
-    const across = 3;
-    const size = long / across;
-    // Grout behind them, and each tile pillowed, set a little out of true.
-    const wall = [[a[0], 0.05, a[1]], [b[0], 0.05, b[1]], [b[0], 1.03, b[1]], [a[0], 1.03, a[1]]];
-    flat(m.soot, side < 0 ? wall : [wall[1], wall[0], wall[3], wall[2]]);
-    const tall = 0.98 / 6;
-    for (let r = 0; r < 6; r += 1) for (let c = 0; c < across; c += 1) {
-      const design = Math.floor(rand() * 8);
-      const [u0, v0] = [(design % 4) / 4, 1 - (Math.floor(design / 4) + 1) / 2];
-      const shape = pillowed(size - 0.003, tall - 0.003, 0.0075, 0.008);
-      const [p, uv] = [shape.attributes.position, shape.attributes.uv];
-      for (let i = 0; i < p.count; i += 1) uv.setXY(i, u0 + 0.25 * (p.getX(i) / size + 0.5), v0 + 0.5 * (p.getY(i) / tall + 0.5));
-      const s = (c + 0.5) * size;
-      pile.put(k.tile, shape, [a[0] + t[0] * s, 0.05 + (r + 0.5) * tall, a[1] + t[1] * s], [(rand() - 0.5) * 0.02, Math.atan2(n[0], n[1]) + (rand() - 0.5) * 0.02, 0]);
-    }
-  }
-  // The iron fireback, arched, leaning on the bricks.
-  const plate = new THREE.Shape();
-  plate.moveTo(-0.32, 0); plate.lineTo(0.32, 0); plate.lineTo(0.32, 0.5);
-  plate.quadraticCurveTo(0.3, 0.6, 0.18, 0.62); plate.absarc(0, 0.62, 0.18, 0, Math.PI, false);
-  plate.quadraticCurveTo(-0.3, 0.6, -0.32, 0.5); plate.closePath();
-  const back = new THREE.ExtrudeGeometry(plate, { depth: 0.02, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.01, bevelSegments: 1, curveSegments: 8 });
-  for (let i = 0, { position: p, uv } = back.attributes; i < p.count; i += 1) uv.setXY(i, p.getX(i) / 0.67 + 0.5, p.getY(i) / 0.82);
-  pile.put(k.back, back, [0, 0.055, 0.09], [-0.03, 0, 0]);
+  layFire(group, pile, k, { time, lamps, mouth: MOUTH, deep });
 
   // The jambs: plinth, pilaster with its drop in a sunk panel, and the bracket on its head.
   const read = readerOf(heights);
@@ -1429,15 +1039,14 @@ export function fireplace(room, m) {
   const shelf = [JAMB + 0.2, FACE_Z + 0.2];
   stone(new THREE.PlaneGeometry(shelf[0] * 2, shelf[1] - 0.42, 1, 1).rotateX(-Math.PI / 2).translate(0, SHELF, (shelf[1] + 0.42) / 2));
 
-  fuel(group, pile, k, m, time);
   overmantel(group, pile, k, m);
-  const clock = mantelpiece(group, pile, k, m);
-  irons(group, pile, k, m, slab);
+  const clock = mantelpiece(group, pile, k, m, SHELF, FACE_Z + 0.07);
+  fender(pile, k, slab);
   pile.done();
   // Soft dark under what stands on the shelf and the slab, and where the shelf keeps the light off.
-  const halo = glow(group, '#FF7A30', 1.5, 0, 0.42, 0.42, 0.3);
+  const halo = glow(group, '#FF7A30', 1.3, 0, 0.45, 0.42, 0.1);
   const candles = clock.candles.map(([x, y, z], i) => ({ glow: glow(group, '#FFB860', 0.5, x, y, z, 0.5), i }));
-  return { time, now, bark: k.bark, ember: k.ember, ash: k.ash, halo, candles, clock, light: [HEARTH.x, LEVEL + 0.62, Z1 - 0.98] };
+  return { time, lamps, halo, candles, clock, light: [HEARTH.x, LEVEL + 0.95, Z1 - 1.05] };
 }
 
 // A scrolled bracket under the shelf, with a long leaf laid down its face.
@@ -1472,52 +1081,6 @@ function bracket(pile, k, stone, x, read) {
   for (const e of [-1, 1]) for (const [px2, py, r] of [[0.128, -0.105, 0.052], [0.036, -0.334, 0.028]]) stone(turned([[r, 0], [r, 0.006], [r * 0.78, 0.01], [r * 0.7, 0.005], [r * 0.34, 0.012], [0, 0.015]], 12).rotateZ((-e * Math.PI) / 2).translate(x + e * wide * 0.5, top + py, FACE_Z + px2));
 }
 
-// The dogs, the logs across them, the coals under and the flames over.
-function fuel(group, pile, k, m, time) {
-  const rand = dice(204);
-  for (const side of [-1, 1]) {
-    const x = side * 0.27;
-    pile.put(k.iron, limb([[x, 0.1, 0.1], [x, 0.15, 0.16], [x, 0.16, 0.3], [x, 0.16, 0.47], [x, 0.14, 0.52]], 0.014, 5, 6), [0, 0, 0]);
-    for (const e of [-1, 1]) pile.put(k.iron, limb([[x, 0.17, 0.515], [x + e * 0.06, 0.15, 0.53], [x + e * 0.09, 0.09, 0.54], [x + e * 0.115, 0.052, 0.55]], (s) => 0.013 - s * 0.003, 4, 6), [0, 0, 0]);
-    pile.put(k.iron, turned([[0.016, 0.14], [0.014, 0.2], [0.02, 0.21], [0.02, 0.222], [0.011, 0.235], [0.011, 0.3], [0.019, 0.318], [0.019, 0.33], [0.012, 0.35]], 9), [x, 0, 0.52]);
-    pile.put(m.polish, turned([[0.021, 0.352], [0.021, 0.362], [0.012, 0.37], [0.026, 0.388], [0.0315, 0.41], [0.026, 0.432], [0.011, 0.446], [0.011, 0.462], [0, 0.472]], 11), [x, 0, 0.52]);
-  }
-  for (const [y, z] of [[0.17, 0.47], [0.125, 0.4], [0.125, 0.3], [0.125, 0.2]]) pile.put(k.iron, limb([[-0.32, y, z], [0, y, z], [0.32, y, z]], 0.0075, 1, 6), [0, 0, 0]);
-  // Logs, each with a bend and knots of its own.
-  const log = (a, b, r, seed, burnt, sides = 12) => {
-    const own = dice(seed);
-    const waves = Array.from({ length: 5 }, () => [2 + Math.floor(own() * 4), own() * TAU, 1 + own() * 5, 0.03 + own() * 0.05]);
-    const bend = [0, 1, 2].map(() => (own() - 0.5) * r * 0.7);
-    const mid = a.map((v, i) => (v + b[i]) / 2 + bend[i]);
-    pile.put(k.bark, limb([a, mid, b], (s, t) => r * (1 - 0.12 * s) * (1 + waves.reduce((sum, [n, p, f, d]) => sum + d * Math.sin(t * n + p + s * f), 0)), 7, sides, { cap: [0.875, burnt ? 0.25 : 0.75, 0.115], span: [0.02, 0.73] }), [0, 0, 0]);
-  };
-  log([-0.42, 0.245, 0.19], [0.41, 0.25, 0.2], 0.074, 3, true, 9);
-  log([-0.38, 0.228, 0.37], [0.4, 0.232, 0.355], 0.058, 8, true);
-  log([-0.31, 0.35, 0.31], [0.35, 0.372, 0.24], 0.054, 14, false);
-  log([-0.24, 0.43, 0.3], [0.16, 0.395, 0.215], 0.036, 21, false);
-  log([0.33, 0.1, 0.5], [0.12, 0.3, 0.3], 0.028, 33, true);
-  // Coals, and the ash they fall to.
-  const lump = (x, y, z, r, material) => {
-    const shape = new THREE.IcosahedronGeometry(r, 0);
-    const p = shape.attributes.position;
-    const [a, b, c] = [0.7 + rand() * 0.6, 0.6 + rand() * 0.4, 0.7 + rand() * 0.6];
-    for (let i = 0; i < p.count; i += 1) p.setXYZ(i, p.getX(i) * a, p.getY(i) * b, p.getZ(i) * c);
-    shape.computeVertexNormals();
-    pile.put(material, shape, [x, y, z], [rand() * 3, rand() * 3, rand() * 3]);
-  };
-  for (let i = 0; i < 24; i += 1) { const a = i * 2.4; const d = Math.sqrt((i + 0.5) / 24); lump(Math.cos(a) * d * 0.3, 0.1 + (1 - d) * 0.05, 0.3 + Math.sin(a) * d * 0.13, 0.029 + rand() * 0.018, i % 11 === 10 ? k.timber : k.ember); }
-  const heapAt = (x, z) => 0.0515 + 0.036 * Math.exp(-((x / 0.32) ** 2) - ((z - 0.3) / 0.15) ** 2) * (1 + 0.1 * Math.sin(x * 23 + z * 17));
-  const ash = new THREE.PlaneGeometry(1.24, 0.5, 12, 5).rotateX(-Math.PI / 2).translate(0, 0, 0.31);
-  for (let i = 0, p = ash.attributes.position; i < p.count; i += 1) p.setY(i, heapAt(p.getX(i), p.getZ(i)));
-  ash.computeVertexNormals();
-  pile.put(k.ash, ash, [0, 0, 0]);
-  const fire = new THREE.Mesh(sheets([[0, 0.2, 0.17, 0.78, 0.66, 0, 0.1], [0.05, 0.19, 0.27, 0.7, 0.54, 0.12, 0.47], [-0.06, 0.18, 0.36, 0.62, 0.36, -0.1, 0.83], [-0.1, 0.2, 0.26, 0.42, 0.5, 0.95, 0.31], [0.12, 0.2, 0.26, 0.42, 0.46, -0.95, 0.66]]), flames(time));
-  fire.renderOrder = 3;
-  fire.name = 'tardis-library-flames';
-  group.add(fire);
-  if (!LOW) { const up = sparks(time); up.renderOrder = 3; group.add(up); }
-}
-
 // Over the shelf: mahogany pilasters and an entablature round the painting in its carved gilt frame,
 // with a brass lamp over it.
 function overmantel(group, pile, k, m) {
@@ -1548,7 +1111,9 @@ function overmantel(group, pile, k, m) {
   // The painting, under old varnish, its strokes standing in the light of its lamp.
   const [w, h, y] = [1.42, 0.95, 2.205];
   const ridges = document.createElement('canvas');
-  const oil = canvasTex(px(1420), px(950), inOils(drawGallifrey, ridges));
+  const oil = new THREE.CanvasTexture(heightsOf(1420, 950, inOils(drawGallifrey, ridges)));
+  oil.colorSpace = THREE.SRGBColorSpace;
+  oil.anisotropy = 8;
   const paint = new THREE.MeshStandardMaterial({ map: oil, emissiveMap: oil, emissive: '#FFE2B8', emissiveIntensity: 0.2, color: '#D8CCB8', roughness: 0.42 });
   const raised = relief(ridges, { strength: 1.5 });
   if (raised) paint.normalMap = raised;
@@ -1584,148 +1149,17 @@ function overmantel(group, pile, k, m) {
 const HALF = 1.35;                                  // half the chimney breast's width
 const ways3 = (x, half, from, to) => [[x - half, from], [x - half, to], [x + half, to], [x + half, from]];
 
-// What has been left on the shelf: a bracket clock that runs the wrong way, candles burnt to
-// different heights, letters, a jar of sweets, a tin dog, and red grass and silver leaves in a jug.
-function mantelpiece(group, pile, k, m) {
-  const rand = dice(55);
-  const y = SHELF;
-  const z = FACE_Z + 0.07;
-  // Candlesticks, near enough a pair.
-  const stick = [[0.054, 0], [0.056, 0.012], [0.02, 0.032], [0.011, 0.055], [0.019, 0.07], [0.01, 0.086], [0.0165, 0.14], [0.009, 0.165], [0.018, 0.18], [0.011, 0.19], [0.026, 0.218], [0, 0.224]];
-  const candles = [];
-  for (const [x, zz, tall] of [[-0.99, z, 0.15], [-0.865, z + 0.045, 0.075], [1.0, z + 0.01, 0.11]]) {
-    pile.put(m.polish, turned(stick, 10), [x, y, zz]);
-    pile.put(m.wax, turned([[0.0125, 0], [0.0125, tall * 0.96], [0.009, tall], [0, tall - 0.004]], 9), [x, y + 0.222, zz]);
-    for (let i = 0; i < 2; i += 1) { const a = rand() * TAU; const long = tall * (0.3 + rand() * 0.5); pile.put(m.wax, limb([[0, 0, 0], [0.001, -long * 0.6, 0], [0, -long, 0]], (s) => 0.0032 + s * 0.0016, 1, 4), [x + Math.cos(a) * 0.012, y + 0.222 + tall * 0.97, zz + Math.sin(a) * 0.012]); }
-    pile.put(m.iron, new THREE.CylinderGeometry(0.0011, 0.0011, 0.012, 4), [x, y + 0.222 + tall + 0.004, zz]);
-    const flame = new THREE.Mesh(turned([[0, 0], [0.0042, 0.006], [0.0052, 0.013], [0.0034, 0.026], [0, 0.044]], 8), candleFlame);
-    flame.position.set(x, y + 0.222 + tall + 0.004, zz);
-    group.add(flame);
-    candles.push([x, y + 0.222 + tall + 0.022, zz, flame]);
-  }
-  // The clock: an ebony case with a caddy top, brass at its feet, handle and dial.
-  const c = [0.02, y, z - 0.005];
-  const ebony = std('#1C120E', { rough: 0.22, flat: false, emissive: '#1C100A', ei: 0.4 });
-  worn(ebony, { grime: 0.2, relief: 0.03, mirror: 0.7 });
-  const [cw, cd] = [0.105, 0.062];
-  const cased = (section) => pile.put(ebony, moulding(section, [[-cw, cd], [cw, cd], [cw, -cd], [-cw, -cd]], true), c);
-  cased([[0.018, 0.014], [0.02, 0.026], [0.014, 0.036], [0.004, 0.044], [0, 0.05], [0, 0.236], [0.006, 0.24], [0.016, 0.25], [0.018, 0.26], [0.008, 0.266], [-0.02, 0.29], [-0.03, 0.3], [-0.062, 0.306]]);
-  for (const a of [-1, 1]) for (const b of [-1, 1]) pile.put(m.polish, turned([[0.008, 0], [0.012, 0.005], [0.008, 0.014]], 8), [c[0] + a * (cw + 0.004), y, c[2] + b * (cd + 0.004)]);
-  pile.put(m.polish, limb([[-0.034, 0.3, 0], [-0.036, 0.326, 0], [0, 0.342, 0], [0.036, 0.326, 0], [0.034, 0.3, 0]], (s) => 0.0042 + 0.0022 * Math.sin(Math.PI * s), 7, 6), c);
-  const dial = new THREE.MeshStandardMaterial({ map: canvasTex(px(384), px(384), drawDial), roughness: 0.4, emissive: '#FFE0B0', emissiveIntensity: 0.16 });
-  dial.emissiveMap = dial.map;
-  worn(dial, { grime: 0.2, relief: 0, mirror: 0.1 });
-  const face = [c[0], y + 0.15, c[2] + cd];
-  pile.put(dial, new THREE.CircleGeometry(0.076, 24), [face[0], face[1], face[2] + 0.002]);
-  pile.put(m.polish, turned([[0.092, 0], [0.093, 0.004], [0.086, 0.01], [0.079, 0.006], [0.075, 0.002]], 24).rotateX(Math.PI / 2), face);
-  const hands = [[0.034, 0.0052, 0.004], [0.056, 0.0036, 0.0055], [0.06, 0.0012, 0.007]].map(([long, wide, out]) => {
-    const hand = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([[-wide * 0.5, -long * 0.18], [wide * 0.5, -long * 0.18], [wide * 0.5, long * 0.5], [wide, long * 0.72], [0, long], [-wide, long * 0.72], [-wide * 0.5, long * 0.5]].map(([a, b]) => new THREE.Vector2(a, b)))), m.soot);
-    hand.position.set(face[0], face[1], face[2] + out);
-    group.add(hand);
-    return hand;
-  });
-  // The letters behind it.
-  const letters = new THREE.MeshStandardMaterial({ map: canvasTex(px(480), px(220), drawLetters), roughness: 0.9, emissive: '#FFE0B8', emissiveIntensity: 0.12, side: THREE.DoubleSide });
-  letters.emissiveMap = letters.map;
-  worn(letters, { grime: 0.15, relief: 0, mirror: 0 });
-  [[0.19, 0.115, 0.17, 0.12], [0.275, 0.13, 0.09, -0.16], [-0.155, 0.1, 0.14, 0.06]].forEach(([x, wide, high, turn], i) => {
-    const sheet = new THREE.PlaneGeometry(wide, high).translate(0, high / 2, 0);
-    for (let q = 0, uv = sheet.attributes.uv; q < uv.count; q += 1) uv.setX(q, (i + uv.getX(q)) / 3);
-    pile.put(letters, sheet, [x, y + 0.001, FACE_Z - 0.105 + i * 0.012], [-0.16, turn, turn * 0.3]);
-  });
-  // The sweets.
-  const sweets = new THREE.MeshStandardMaterial({ map: canvasTex(px(384), px(256), drawSweets), roughness: 0.6, emissive: '#FFD8B0', emissiveIntensity: 0.16 });
-  sweets.emissiveMap = sweets.map;
-  const jar = [-0.44, y, z];
-  sweets.map.wrapS = sweets.map.wrapT = THREE.RepeatWrapping;
-  const sugar = turned([[0, 0.006], [0.046, 0.006], [0.049, 0.02], [0.05, 0.085], [0.042, 0.1], [0, 0.112]], 14);
-  for (let i = 0, uv = sugar.attributes.uv; i < uv.count; i += 1) uv.setY(i, uv.getY(i) * 5);
-  pile.put(sweets, sugar, jar);
-  const glass = new THREE.MeshStandardMaterial({ color: '#CFE0DC', roughness: 0.05, metalness: 0, transparent: true, opacity: 0.22, depthWrite: false, envMap: m.polish.envMap ?? null, envMapIntensity: 2.4 });
-  pile.put(glass, turned([[0.05, 0], [0.0545, 0.006], [0.0545, 0.12], [0.046, 0.136], [0.046, 0.148]], 18), jar);
-  pile.put(m.polish, turned([[0.047, 0.146], [0.049, 0.15], [0.049, 0.16], [0.03, 0.17], [0.009, 0.174], [0.012, 0.185], [0, 0.196]], 14), jar);
-  // A tin dog, ears up, tail up, in a tartan collar: a good one.
-  const tin = std('#A8A49A', { rough: 0.3, metal: 0.45, flat: false, emissive: '#5A5650', ei: 0.4 });
-  worn(tin, { grime: 0.35, relief: 0.2, mirror: 0.7 });
-  const dog = [0.5, y, z];
-  const cut = (outline, wide, material = tin, z0 = 0, ease = 0.0025) => {
-    const shape = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([a, b]) => new THREE.Vector2(a, b))), { depth: wide - ease * 2, bevelEnabled: true, bevelSize: ease, bevelThickness: ease, bevelSegments: 1 });
-    pile.put(material, shape.translate(0, 0, z0 - wide / 2 + ease).rotateY(-0.42), dog);
-  };
-  cut([[-0.062, 0.004], [0.052, 0.004], [0.056, 0.014], [-0.066, 0.014]], 0.066, ebony);
-  cut([[-0.056, 0.016], [0.05, 0.016], [0.034, 0.066], [-0.04, 0.066]], 0.056);
-  cut([[-0.034, 0.026], [0.012, 0.026], [0.006, 0.056], [-0.03, 0.056]], 0.061, ebony, 0, 0.001);
-  cut([[0.016, 0.066], [0.036, 0.066], [0.046, 0.088], [0.03, 0.088]], 0.02);
-  cut([[0.02, 0.084], [0.092, 0.08], [0.094, 0.094], [0.066, 0.112], [0.022, 0.112]], 0.036);
-  cut([[0.058, 0.0935], [0.086, 0.0915], [0.086, 0.0965], [0.068, 0.104], [0.058, 0.104]], 0.0385, m.redBook, 0, 0.0008);
-  for (const e of [-1, 1]) cut([[0.026, 0.112], [0.031, 0.112], [0.038, 0.13], [0.019, 0.13]], 0.004, tin, e * 0.011, 0.0008);
-  cut([[-0.04, 0.066], [-0.0375, 0.066], [-0.052, 0.104], [-0.0545, 0.104]], 0.0024, tin, 0, 0.0004);
-  // The jug, blue and white, and what grows on the slopes in the painting.
-  const china = new THREE.MeshStandardMaterial({ map: canvasTex(px(512), px(128), drawChina), roughness: 0.18, emissive: '#FFE8D0', emissiveIntensity: 0.1 });
-  china.emissiveMap = china.map;
-  china.map.wrapS = THREE.RepeatWrapping;
-  worn(china, { grime: 0.12, relief: 0, mirror: 0.6 });
-  const jug = [0.76, y, z + 0.005];
-  const body = turned([[0.028, 0], [0.032, 0.004], [0.046, 0.035], [0.05, 0.062], [0.044, 0.09], [0.029, 0.116], [0.026, 0.128], [0.033, 0.146], [0.022, 0.126]], 16);
-  for (let i = 0, uv = body.attributes.uv; i < uv.count; i += 1) uv.setY(i, uv.getY(i) / 0.146);
-  pile.put(china, body, jug);
-  pile.put(china, limb([[0.028, 0.132, 0], [0.066, 0.128, 0], [0.07, 0.09, 0], [0.046, 0.05, 0]], 0.0052, 7, 6), jug);
-  const grass = std('#7A2A16', { rough: 0.8, flat: false, side: THREE.DoubleSide, emissive: '#4A1408', ei: 0.3 });
-  const silver = std('#8E9088', { rough: 0.5, metal: 0.3, flat: false, side: THREE.DoubleSide, emissive: '#3A3A34', ei: 0.3 });
-  for (let i = 0; i < 24; i += 1) {
-    const a = rand() * TAU;
-    const [lean, long] = [0.03 + rand() * 0.1, 0.13 + rand() * 0.13];
-    const blade = (s) => [Math.cos(a) * (0.012 + lean * s ** 2), 0.12 + long * s * (1 - 0.18 * s), Math.sin(a) * (0.012 + lean * 0.6 * s ** 2)];
-    const leafy = i % 4 === 0;
-    const position = [];
-    const steps = leafy ? 1 : 3;
-    const side = [-Math.sin(a), 0, Math.cos(a)];
-    for (let q = 0; q < steps; q += 1) { const [s0, s1] = [q / steps, (q + 1) / steps]; const wide = (s) => (leafy ? 0.0012 : 0.0036 * (1 - s) + 0.0004); const [p0, p1] = [blade(s0), blade(s1)]; const e = (p, w2, d) => p.map((v, x) => v + side[x] * w2 * d); position.push(...e(p0, wide(s0), -1), ...e(p0, wide(s0), 1), ...e(p1, wide(s1), 1), ...e(p0, wide(s0), -1), ...e(p1, wide(s1), 1), ...e(p1, wide(s1), -1)); }
-    if (leafy) for (let q = 4; q < 9; q += 1) { const p = blade(q / 8); const turn = q * 2.4 + a; const [dx, dz] = [Math.cos(turn), Math.sin(turn)]; position.push(...p, p[0] + dx * 0.011 - dz * 0.0045, p[1] + 0.008, p[2] + dz * 0.011 + dx * 0.0045, p[0] + dx * 0.024, p[1] + 0.002, p[2] + dz * 0.024, ...p, p[0] + dx * 0.024, p[1] + 0.002, p[2] + dz * 0.024, p[0] + dx * 0.011 + dz * 0.0045, p[1] + 0.008, p[2] + dz * 0.011 - dx * 0.0045); }
-    const shape = shapeOf(position, new Array(position.length).fill(0), new Array((position.length / 3) * 2).fill(0));
-    shape.computeVertexNormals();
-    pile.put(leafy ? silver : grass, shape, jug);
-  }
-  return { hands, candles: candles.map(([x, yy, zz]) => [x, yy, zz]), flames: candles.map((spot) => spot[3]) };
-}
-const candleFlame = basic('#FFD48A');
-
-// The fender round the hearthstone, the irons on their stand, and logs in a copper pan.
-function irons(group, pile, k, m, slab) {
-  const rand = dice(91);
+// The fender round the hearthstone.
+function fender(pile, k, slab) {
   const [half, out, r, from] = [slab.half - 0.05, slab.out - 0.05, 0.1, FACE_Z + 0.03];
   const path = [[-half, from], ...Array.from({ length: 4 }, (_, i) => { const a = Math.PI + (i / 3) * (Math.PI / 2); return [-half + r + Math.cos(a) * r, out - r - Math.sin(a) * r]; }), ...Array.from({ length: 4 }, (_, i) => { const a = -Math.PI / 2 + (i / 3) * (Math.PI / 2); return [half - r + Math.cos(a) * r, out - r - Math.sin(a) * r]; }), [half, from]];
-  pile.put(m.polish, moulding([[-0.012, 0.052], [0.016, 0.052], [0.02, 0.06], [0.016, 0.07], [0.006, 0.076], [0.004, 0.084], [-0.004, 0.084]], path), [0, 0, 0]);
+  pile.put(k.brass, moulding([[-0.012, 0.052], [0.016, 0.052], [0.02, 0.06], [0.016, 0.07], [0.006, 0.076], [0.004, 0.084], [-0.004, 0.084]], path), [0, 0, 0]);
   const gallery = moulding([[0, 0.082], [0, 0.196]], path);
   for (let i = 0, uv = gallery.attributes.uv; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) / 0.456, uv.getY(i) / 0.114);
   pile.put(k.pierced, gallery, [0, 0, 0]);
-  pile.put(m.polish, moulding([[-0.004, 0.194], [0.006, 0.194], [0.013, 0.202], [0.014, 0.211], [0.007, 0.219], [-0.004, 0.22], [-0.012, 0.213], [-0.013, 0.203], [-0.006, 0.194]], path), [0, 0, 0]);
-  for (const side of [-1, 1]) pile.put(m.polish, turned([[0.024, 0.05], [0.024, 0.06], [0.014, 0.07], [0.012, 0.19], [0.022, 0.205], [0.012, 0.22], [0.027, 0.25], [0.024, 0.274], [0, 0.29]], 9), [side * half, 0, from]);
-  // The irons.
-  const at = [1.04, 0.05, 0.85];
-  pile.put(m.polish, turned([[0.085, 0], [0.088, 0.006], [0.082, 0.016], [0.03, 0.03], [0.01, 0.05], [0.0095, 0.3], [0.016, 0.314], [0.0095, 0.328], [0.0095, 0.6], [0.017, 0.617], [0.009, 0.636]], 11), at);
-  pile.put(m.polish, new THREE.TorusGeometry(0.026, 0.006, 5, 14), [at[0], at[1] + 0.662, at[2]], [0, 0.6, 0]);
-  for (let i = 0; i < 4; i += 1) {
-    const a = 0.6 + (i * TAU) / 4;
-    const [x, z] = [Math.cos(a), Math.sin(a)];
-    pile.put(m.polish, limb([[0, 0.565, 0], [x * 0.03, 0.572, z * 0.03], [x * 0.06, 0.56, z * 0.06], [x * 0.066, 0.575, z * 0.066]], 0.0045, 4, 5), at);
-    const hung = [at[0] + x * 0.062, at[1], at[2] + z * 0.062];
-    pile.put(m.polish, turned([[0.004, 0.47], [0.0055, 0.49], [0.0085, 0.53], [0.0055, 0.57], [0.012, 0.588], [0, 0.606]], 8), hung);
-    pile.put(k.iron, limb([[0, 0.48, 0], [0, 0.3, 0.001], [0, i === 1 ? 0.2 : 0.09, 0]], 0.0045, 2, 6), hung);
-    if (i === 0) pile.put(k.iron, limb([[0, 0.09, 0], [0, 0.06, 0], [x * 0.012, 0.045, z * 0.012], [x * 0.03, 0.05, z * 0.03]], (s) => 0.0048 - 0.003 * s, 4, 6), hung);
-    if (i === 1) pile.put(k.timber, turned([[0.012, 0.2], [0.02, 0.19], [0.03, 0.07], [0, 0.075]], 12), hung);
-    if (i === 2) pile.put(k.iron, new THREE.CylinderGeometry(0.046, 0.04, 0.12, 10, 1, true, 0, Math.PI).rotateY(-a + Math.PI), [hung[0], at[1] + 0.07, hung[2]]);
-    if (i === 3) for (const e of [-1, 1]) pile.put(k.iron, limb([[0, 0.3, 0], [-z * e * 0.014, 0.18, x * e * 0.014], [-z * e * 0.004, 0.05, x * e * 0.004]], 0.0036, 3, 5), hung);
-  }
-  // The pan, hammered, with an iron bail, and four logs stood in it.
-  const pan = [-1.02, 0.05, 0.86];
-  pile.put(k.copper, turned([[0.1, 0], [0.128, 0.012], [0.152, 0.08], [0.158, 0.16], [0.152, 0.2], [0.164, 0.21], [0.166, 0.218], [0.146, 0.2], [0.14, 0.1]], 20), pan);
-  pile.put(m.polish, turned([[0.155, 0.118], [0.161, 0.122], [0.1555, 0.138]], 22), pan);
-  pile.put(k.iron, limb([[-0.158, 0.2, 0], [-0.165, 0.25, 0.06], [-0.1, 0.27, 0.16], [0, 0.262, 0.2], [0.1, 0.27, 0.16], [0.165, 0.25, 0.06], [0.158, 0.2, 0]], 0.005, 10, 5), pan);
-  for (const [x, z, lean, turn, r, long] of [[-0.05, -0.02, 0.16, 0.4, 0.05, 0.4], [0.06, 0.02, -0.2, 0.2, 0.044, 0.34], [0.01, -0.075, -0.1, 0.7, 0.04, 0.3]]) {
-    const p = rand() * TAU;
-    pile.put(k.timber, limb([[0, 0, 0], [0.008, long * 0.5, 0], [0, long, 0]], (s, a) => r * (1 + 0.07 * Math.sin(a * 3 + p) + 0.04 * Math.sin(a * 5 + s * 4)), 3, 11, { cap: [0.875, 0.75, 0.115], span: [0.05, 0.4] }), [pan[0] + x, pan[1] + 0.09, pan[2] + z], [lean, turn, lean * 0.7]);
-  }
+  if (!LOW) for (const s of [0.9985, 0.997]) pile.put(k.pierced, gallery, [0, 0, (1 - s) * 0.86], [0, 0, 0], [s, 1, s]);   // cut from plate, not paper
+  pile.put(k.brass, moulding([[-0.004, 0.194], [0.006, 0.194], [0.013, 0.202], [0.014, 0.211], [0.007, 0.219], [-0.004, 0.22], [-0.012, 0.213], [-0.013, 0.203], [-0.006, 0.194]], path), [0, 0, 0]);
+  for (const side of [-1, 1]) pile.put(k.brass, turned([[0.024, 0.05], [0.024, 0.06], [0.014, 0.07], [0.012, 0.19], [0.022, 0.205], [0.012, 0.22], [0.027, 0.25], [0.024, 0.274], [0, 0.29]], 9), [side * half, 0, from]);
 }
 
 ///////////////
@@ -1748,7 +1182,8 @@ export function fireside(room, m, fire) {
   worn(wool, { grime: 0.2, relief: 0.2, mirror: 0 });
   // The fire where the rug sees it, in the rug's own frame.
   const lit = new THREE.Vector3(-(HEARTHRUG.at[0] - HEARTH.x), 0.55, Z1 - 0.75 - HEARTHRUG.at[1]);
-  fireLit(wool, fire.now, lit, 0.5);
+  const place = new THREE.Matrix4().makeRotationY(HEARTHRUG.turn).setPosition(HEARTHRUG.at[0] - HEARTH.x, 0, HEARTHRUG.at[1] - Z1).premultiply(new THREE.Matrix4().makeRotationY(Math.PI));
+  hearthLit(wool, fire.lamps, { at: lit, power: 0.75, gloss: 0, floor: place });
   tufted(wool, tall);
   const rug = new THREE.Mesh(pileOf(rx * 2, rz * 2, tall, 6), wool);
   rug.name = 'tardis-library-hearthrug';
@@ -1931,13 +1366,9 @@ function strewn(floor, m, fire) {
   const second = seat(1);
   second.add(new THREE.Mesh(cloth, plaid));
   // A book left open, face down, over the first chair's near arm.
-  const first = heap(seat(0));
-  for (const e of [-1, 1]) {
-    first.put(m.boards, bound(new THREE.BoxGeometry(0.15, 0.004, 0.215), 2), [0.4 + e * 0.066, 0.697 + 0.012, 0.1], [0, 0.1, -e * 0.42]);
-    first.put(m.paper, new THREE.BoxGeometry(0.138, 0.014, 0.2), [0.4 + e * 0.062, 0.697 + 0.002, 0.1], [0, 0.1, -e * 0.4]);
-  }
-  first.put(m.boards, bound(limb([[0.4, 0.742, 0.206], [0.4, 0.742, -0.006]], 0.013, 1, 8), 2, true), [0, 0, 0]);
-  first.done();
+  const first = stock('hearth', 50);
+  first.one({ at: [0.4, 0.682, 0.1], turn: 0.1, lie: 'face', slope: 0.42, most: 0.215, fits: (book) => book.bound === 'cloth' && book.h > 0.185 && book.w < 0.034 });
+  first.done(seat(0), { light: (material) => worn(material, { grime: 0.2, relief: 0, mirror: 0.05 }) });
   // The cushion in the third, and its stool.
   const third = seat(2);
   const kilim = canvasTex(px(512), px(512), drawKilim);
@@ -1962,7 +1393,7 @@ function strewn(floor, m, fire) {
   stool.position.set(HEARTH.stool[0], 0, HEARTH.stool[1]);
   stool.rotation.y = 0.35;
   floor.add(stool);
-  const buttons = canvasTex(px(384), px(288), drawButtons).image;
+  const buttons = heightsOf(384, 288, drawButtons);
   const hide = std('#3E2016', { rough: 0.42, flat: false, emissive: '#2A120A', ei: 0.3 });
   const dents = relief(buttons, { strength: 2.4 });
   if (dents) hide.normalMap = dents;
@@ -2001,19 +1432,14 @@ export { smoothTop, shapeOf };
 // The fire leaps and sinks, never twice the same, and everything lit by it with it; its logs glow
 // and dull as it draws; the candles duck in the draught; the clock runs, backwards.
 export function burn(t, fire, hearth) {
-  const low = 0.5 + 0.5 * Math.sin(t * 1.7 + Math.sin(t * 0.61) * 2.2);
-  const quick = 0.5 + 0.28 * Math.sin(t * 11.3 + Math.sin(t * 3.1)) + 0.22 * Math.sin(t * 19.7 + 1.3);
-  const power = 0.7 + 0.2 * low + 0.24 * quick;
+  const { power } = flicker(t, fire.lamps);
   fire.time.value = t % 3600;
   steaming.value = t % 3600;
-  fire.now.value.set(0.05 * Math.sin(t * 7.1), 0.03 * Math.sin(t * 9.7), 0.02 * Math.sin(t * 5.3), 1.5 * power);
-  hearth.intensity = 2.1 * power;
-  hearth.position.set(fire.light[0] + 0.05 * Math.sin(t * 7.1), fire.light[1] + 0.04 * Math.sin(t * 9.7), fire.light[2]);
-  fire.bark.emissiveIntensity = 1.0 + 0.5 * low + 0.2 * quick;
-  fire.ash.emissiveIntensity = 1.0 + 0.7 * low;
-  fire.ember.emissiveIntensity = 2.0 + 0.9 * low;
-  fire.halo.material.opacity = 0.2 + 0.12 * power;
-  for (const mesh of fire.spill) mesh.material.color.copy(mesh.userData.full).multiplyScalar(power);
+  const { x, y } = fire.lamps.now.value;
+  hearth.intensity = 1.9 * power;
+  hearth.position.set(fire.light[0] - x, fire.light[1] + y, fire.light[2]);
+  fire.halo.material.opacity = 0.05 + 0.05 * power;
+  for (const mesh of fire.spill) mesh.material.color.copy(mesh.userData.full).multiplyScalar(power * 0.3);
   fire.candles.forEach(({ glow: halo, i }) => {
     const duck = 0.86 + 0.09 * Math.sin(t * 6.3 + i * 2.1) + 0.05 * Math.sin(t * 15.1 + i);
     halo.material.opacity = 0.42 * duck;

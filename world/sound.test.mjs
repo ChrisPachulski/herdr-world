@@ -135,3 +135,13 @@ test('a sound straight ahead is in the middle, and one beside the eye is not flu
   assert.equal(placed({ x: 30, y: 2, z: 0 }, EYE, RIGHT).pan, 0.8);
   assert.equal(placed(EYE, EYE, RIGHT).gain, 1);
 });
+
+test('the water closes over the ship\'s sounds, laps beside one and is heard as one moves', async () => {
+  const { soaked } = await import('./sound.js');
+  const told = { how: 'dry', under: false, near: 1, vx: 0, vy: 0, vz: 0 };
+  assert.deepEqual(soaked(null), { shut: 20000, lap: 0, hum: 0, wash: 0 });
+  assert.ok(soaked(told).lap > 0 && soaked({ ...told, near: 0 }).lap === 0);
+  const under = soaked({ ...told, how: 'swim', under: true, vx: 2.7 });
+  assert.ok(under.shut < 600 && under.hum > 0 && under.lap === 0 && under.wash > soaked({ ...told, how: 'swim', vx: 2.7 }).wash);
+  assert.equal(soaked({ ...told, how: 'swim', under: true }).wash, 0);
+});

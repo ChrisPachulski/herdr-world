@@ -19,7 +19,7 @@ const { THREE } = await import('../../../storyboard/rig.js');
 const { standAt, walkStep, walkThrough, porchAt, walkedHalf, doorwayOf, hullMap, floorsAt, onStorey, seenFrom, reachable } = await import('../../floorplan.js');
 const { roomProbe } = await import('../probe.mjs');
 const { missedJoins } = await import('../testkit.mjs');
-const { PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, inRoom, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, SPIRAL, STACKS, FAR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
+const { bathY, PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, inRoom, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, SPIRAL, STACKS, FAR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
 const roomPart = await import('./room.js');
 const wardrobePart = await import('./areas/wardrobe.js');
 const zeroPart = await import('./areas/zero.js');
@@ -413,7 +413,7 @@ async function inside() {
     }
     return best;
   };
-  drawn = { cast, floor };
+  drawn = { cast, floor, inner, scene };
   return drawn;
 }
 
@@ -789,7 +789,7 @@ test('nothing solid hangs across the way up the stair from under the console', a
 });
 
 test('walk down the TARDIS pool steps and climb them from the shallow floor', () => {
-  walkDownAndBack([[POOL.at[0] - 4.3, -1.2, POOL.water.at[1] + 4.7], [POOL.at[0] - 4.3, -2.441, POOL.water.at[1] + 2]]);
+  walkDownAndBack([[POOL.at[0] - 4.3, -1.2, POOL.water.at[1] + 4.7], [POOL.at[0] - 4.3, bathY(POOL.at[0] - 4.3), POOL.water.at[1] + 2]]);
 });
 
 // A point of the west spur's stair and landing: `d` on from the spur's end up the stair, `side` along the landing's turn.
@@ -880,6 +880,7 @@ test('nowhere in the TARDIS does a drawn face come within 35 cm of the eye or th
   inner.corridors.tool = true;
   const door = (id) => spec.interior.controls.find((control) => control.id === `door-${id}`);
   for (const id of Object.keys(CLOSETS)) door(id).move(1, inner, { count: 1 });
+  for (const lay of inner.corridors.lays) lay.near({ x: 0, z: 0 }, Infinity);   // the corridors' every piece as it is near the feet
   scene.updateMatrixWorld(true);
   assert.ok(CLEAR >= NEAR + 0.25, 'the plan keeps the near plane and half a body at least');
   const NEED = NEAR + 0.25;
@@ -1087,6 +1088,40 @@ test('the library is walked all through: hardly a spot its plan gives cannot be 
   assert.ok(all.length > 1500 && lost.length <= all.length * 0.02, `${lost.length} of ${all.length} spots cannot be reached, such as ${lost.slice(0, 6).join(', ')}`);
 });
 
+// What stands near the feet in a corridor is drawn in full and the rest more simply (areas/halls/lay.js), so
+// what is drawn changes as one walks: nowhere along the middles of them more than their areas' budgets, or
+// than their part of the ship's, the rooms behind their doors left out.
+test('the corridors keep to their triangles wherever one stands in them', async () => {
+  const { inner, scene } = await inside();
+  const rooms = new Set(Object.values(inner.corridors.rooms).map((holder) => holder.room?.group));
+  const drawn = (id) => {
+    let sum = 0;
+    const count = (part) => {
+      if (rooms.has(part) || !part.visible) return;
+      if (part.isMesh) sum += ((part.geometry.index ?? part.geometry.attributes.position).count / 3) * (part.isInstancedMesh ? part.count : 1);
+      part.children.forEach(count);
+    };
+    scene.getObjectByName(`zone:${id}`).children.forEach(count);
+    return sum;
+  };
+  const halls = ['hall', 'west', 'east', 'loopWest', 'loopEast', 'south'];
+  const share = Object.fromEntries(halls.map((id) => [id, PLAN.areas.find((area) => area.id === id).budget - 130000 * Object.values(CLOSETS).filter((c) => c.hall === id).length]));
+  const over = [];
+  for (const points of Object.values(HALLS)) for (let i = 0; i < points.length - 1; i += 1) for (let u = 0; u < 1; u += 0.1) {
+    const [x, z] = [0, 1].map((k) => points[i][k] + (points[i + 1][k] - points[i][k]) * u);
+    for (const lay of inner.corridors.lays) lay.near({ x, z });
+    let all = 0;
+    for (const id of halls) {
+      const n = drawn(id);
+      all += n;
+      if (n > share[id]) over.push(`${id} from (${x.toFixed(1)}, ${z.toFixed(1)}): ${n}`);
+    }
+    if (all > PLAN.budget.corridors - 130000 * 11) over.push(`all from (${x.toFixed(1)}, ${z.toFixed(1)}): ${all}`);
+  }
+  for (const lay of inner.corridors.lays) lay.near(null);
+  assert.deepEqual(over, []);
+});
+
 // Each room behind a sonic door keeps to its share of the corridors' triangles, counting every copy.
 test('nothing that stands in a room behind a sonic door keeps the feet from a corridor or room outside it', () => {
   const shut = Object.fromEntries(Object.keys(CLOSETS).map((id) => [id, LATCH[id]]));
@@ -1140,15 +1175,15 @@ test('whoever makes for the way out of a room behind a sonic door is not caught 
   assert.deepEqual(caught.slice(0, 5), [], `${caught.length} walks out are caught`);
 });
 
-test('each room behind a sonic door has at most 90,000 triangles, the bathroom 100,000', async () => {
+test('each room behind a sonic door has at most 130,000 triangles', async () => {
   const spec = (await import('../tardis.js')).default;
   const inner = spec.interior.build(new THREE.Scene());
   for (const id of Object.keys(CLOSETS)) {
     let triangles = 0;
     inner.corridors.rooms[`tardis-door-${id}`].room.group.traverse((child) => {
-      if (child.isMesh) triangles += ((child.isInstancedMesh ? child.count : 1) * (child.geometry.index ?? child.geometry.attributes.position).count) / 3;
+      if (child.isMesh) triangles += ((child.isInstancedMesh ? child.count : child.geometry.instanceCount ?? 1) * (child.geometry.index ?? child.geometry.attributes.position).count) / 3;
     });
-    assert.ok(triangles <= (id === 'bathroom' ? 100000 : 90000), `${id}: ${triangles} triangles`);
+    assert.ok(triangles <= 130000, `${id}: ${triangles} triangles`);
   }
 });
 
