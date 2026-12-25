@@ -3,7 +3,7 @@
 // lit shelves mirrored in every glaze), its tiles' relief, and shapes round enough to stand beside.
 import { THREE, std, canvasTex } from './kit.js';
 import { LOW, PAGE, TAU } from './glazed.js';
-import { hash, sheet, turned } from '../../props/bedroom-kit.js';
+import { hash, sheet, turned, block, moulding } from '../../props/bedroom-kit.js';
 
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -854,6 +854,37 @@ vec3 slope(vec3 p, int what) {
   return normalize(n + vec3(1e-6));
 }
 
+// A trade label, set as a printer sets one from his cases: a name, a line under it, a number of its own and
+// a border. "at" is in 256ths of the label's width, from its top left; the type lies in the blue of "words".
+float type(vec2 corner, vec2 size, vec2 at, float lod) {
+  if (at.x < 0.0 || at.y < 0.0 || at.x > size.x || at.y > size.y) return 0.0;
+  vec2 inner = clamp(at, vec2(0.6), size - 0.6) + corner;
+  return textureLod(words, vec2(inner.x / 2048.0, 1.0 - inner.y / 768.0), min(lod, 3.0)).b;
+}
+float composed(float code, vec2 at, float lod) {
+  float name = mod(code, 64.0), line = mod(floor(code / 64.0 + 0.001), 56.0), number = floor(code / 3584.0 + 0.0001);
+  float how = mod(number, 5.0), top = how == 1.0 || how == 4.0 ? 1.0 : 0.0;
+  float ink = type(vec2(mod(name, 8.0) * 256.0, floor(name / 8.0) * 64.0), vec2(256.0, 64.0), (at - vec2(12.0, top > 0.5 ? 31.0 : 14.0)) / 0.906, lod);
+  vec2 under = line < 48.0 ? vec2(mod(line, 8.0) * 256.0, 512.0 + floor(line / 8.0) * 32.0) : vec2(mod(line, 8.0) * 256.0, 736.0);
+  ink = max(ink, type(under, vec2(256.0, 32.0), (at - vec2(20.0, top > 0.5 ? 89.0 : 72.0)) / 0.844, lod));
+  // Its number, a figure at a time.
+  vec2 n = (at - vec2(96.0, top > 0.5 ? 10.0 : 96.0)) / vec2(0.6, 0.62);
+  float k = floor(n.x / 21.333);
+  if (k >= 0.0 && k < 5.0 && k != 1.0) {
+    float figure = k < 0.5 ? 10.0 : k < 2.5 ? floor(number / 100.0) : k < 3.5 ? mod(floor(number / 10.0), 10.0) : mod(number, 10.0);
+    ink = max(ink, type(vec2(mod(floor(number / 7.0), 8.0) * 256.0 + figure * 21.333, 704.0), vec2(21.0, 32.0), n - vec2(k * 21.333, 0.0), lod));
+  }
+  float soft = 0.7 * exp2(lod), b = min(min(at.x, 256.0 - at.x), min(at.y, 128.0 - at.y));
+  float rule = how == 0.0 ? max(1.0 - smoothstep(1.3, 1.3 + soft, abs(b - 8.0)), 0.8 - smoothstep(0.5, 0.5 + soft, abs(b - 13.0)))
+    : how == 1.0 ? max(1.0 - smoothstep(0.9, 0.9 + soft, abs(b - 9.0)), 1.0 - smoothstep(4.5, 4.5 + soft, length(vec2(min(at.x, 256.0 - at.x), min(at.y, 128.0 - at.y)) - 9.0)))
+    : how == 2.0 ? 1.0 - smoothstep(2.2, 2.2 + soft, abs(min(at.y, 128.0 - at.y) - 10.0))
+    : how == 3.0 ? 1.0 - smoothstep(1.6, 1.6 + soft, abs(b - 7.0) - 1.0)
+    : (1.0 - smoothstep(0.8, 0.8 + soft, abs(b - 7.0))) * step(0.35, fract((at.x + at.y) / 9.0));
+  if (at.x > 256.0 || at.x < 0.0) rule = 0.0;
+  float hair = (1.0 - smoothstep(0.5, 0.5 + soft, abs(at.y - (top > 0.5 ? 87.0 : 71.0)))) * step(54.0, at.x) * step(at.x, 202.0) * 0.8;
+  return clamp(max(ink, max(rule, hair)), 0.0, 1.0);
+}
+
 // What a liquid gives of itself: lit from within, deep at its edges, slow bright threads turning in it, motes rising.
 vec3 alive(vec3 dye, vec3 at, float facing) {
   vec3 q = at * 46.0 + vKind.w * 90.0;
@@ -977,12 +1008,13 @@ void main() {
     float edge = min(min(e.x * 1.6, e.y), mix(9.0, (e.x * 1.6 + e.y) - 0.3 - 0.2 * n3(vec3(u * 9.0, v * 9.0, seed)), bite)) - torn;
     if (edge > 0.0) {
       vec2 uv = vec2(-u, v) * 0.5 + 0.5;
-      float slot = mod(vSize.z, 48.0);
+      float slot = mod(min(vSize.z, 95.0), 48.0);
       float page0 = floor(vSize.z / 48.0 + 0.001);
       float size = 2.0 * vMark.z * (A.z > 0.5 ? 1.0 : r);
       float lod = log2(max(one * 256.0 / size / max(seen, 0.35), 1e-3)) - 0.35;
       vec3 got = textureLod(words, vec2((mod(slot, 8.0) + clamp(uv.x, 0.01, 0.99)) / 8.0, 1.0 - (floor(slot / 8.0) + 1.0 - clamp(uv.y, 0.02, 0.98)) / 6.0), max(lod, 0.0)).rgb;
-      float ink = page0 < 0.5 ? got.r : page0 < 1.5 ? got.g : got.b;
+      float ink = page0 < 0.5 ? got.r : got.g;
+      if (vSize.z > 143.5) ink = composed(vSize.z - 144.0, vec2(uv.x * 256.0, (1.0 - uv.y) * 128.0), max(lod, 0.0));
       int s = int(vMark.w + 0.5);
       vec3 paper = s == 0 ? vec3(0.8, 0.68, 0.45) : s == 1 ? vec3(0.76, 0.62, 0.38) : s == 2 ? vec3(0.03, 0.1, 0.06) : s == 3 ? vec3(0.42, 0.03, 0.02) : s == 4 ? vec3(0.03, 0.06, 0.2) : s == 5 ? vec3(0.02, 0.017, 0.015) : s == 6 ? vec3(0.82, 0.78, 0.66) : vec3(0.44, 0.28, 0.14);
       vec3 pen = s == 0 ? vec3(0.03, 0.02, 0.015) : s == 1 ? vec3(0.34, 0.02, 0.01) : s == 2 ? vec3(0.8, 0.58, 0.24) : s == 3 ? vec3(0.85, 0.74, 0.5) : s == 4 ? vec3(0.8, 0.76, 0.62) : s == 5 ? vec3(0.82, 0.56, 0.2) : s == 6 ? vec3(0.02, 0.05, 0.22) : vec3(0.03, 0.015, 0.01);
@@ -1273,7 +1305,7 @@ export function cellar(room, { toRoom, words, crowd, halo, pane }) {
       sort();
       // Nothing shows through a full bottle: a card stands in the middle of each, turned to the eye and drawn
       // in depth alone, so that whatever is behind it is never worked out.
-      const full = all.filter((b) => b.form !== 99 && b.form < FORMS.length - 1 && !(b.turn?.[0] || b.turn?.[2]) && !b.cracked && (b.form === 16 || ((b.level ?? 0.5) > FORMS[b.form].base * 2.5 && b.stuff !== 5 && b.stuff !== 7)));
+      const full = all.filter((b) => b.form !== 99 && b.high > 0.15 && b.form < FORMS.length - 1 && !(b.turn?.[0] || b.turn?.[2]) && !b.cracked && (b.form === 16 || ((b.level ?? 0.5) > FORMS[b.form].base * 2.5 && b.stuff !== 5 && b.stuff !== 7)));
       const card = new THREE.BufferGeometry();
       card.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2].flatMap((j) => [-1, j, 0, 1, j, 0]), 3));
       card.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5]);
@@ -1331,6 +1363,437 @@ export const drumGlass = (low, high) => new THREE.ShaderMaterial({
     }`,
   transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
 });
+
+// Polished metal in a lit case: not the room's whole light, which turns it white, but what a photographer
+// would set round it: a dark ward, the tube over it, a tall window to one side, the green lining behind.
+// Its colour is its pieces' own.
+export const polished = (toRoom) => new THREE.ShaderMaterial({
+  uniforms: { toRoom: { value: toRoom } }, vertexColors: true,
+  vertexShader: 'uniform mat4 toRoom; varying vec3 vN; varying vec3 vAt; varying vec3 vSee; varying vec3 vInk; void main() { mat4 m = toRoom * modelMatrix; vN = mat3(m) * normal; vAt = (m * vec4(position, 1.0)).xyz; vSee = vAt - (toRoom * vec4(cameraPosition, 1.0)).xyz; vInk = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `varying vec3 vN; varying vec3 vAt; varying vec3 vSee; varying vec3 vInk;
+    float band(float x, float a, float b, float s) { return smoothstep(a - s, a + s, x) * smoothstep(b + s, b - s, x); }
+    void main() {
+      vec3 n = normalize(vN), v = normalize(vSee);
+      if (dot(n, v) > 0.0) n = -n;
+      n = normalize(n + 0.02 * sin(vAt.yzx * 61.0 + 2.0 * sin(vAt.zxy * 37.0)));      // no old steel is quite true
+      float soft = clamp(1.6 * length(fwidth(n)), 0.02, 0.5);          // nor sparkles where it turns too fast to be seen
+      vec3 r = reflect(v, n);
+      float turn = atan(r.z, -r.x);                      // round from the ward's middle: less than nothing toward the window
+      vec3 c = mix(vec3(0.02, 0.018, 0.016), vec3(0.075, 0.07, 0.07), smoothstep(-0.7, 0.2, r.y));
+      c += vec3(0.30, 0.21, 0.12) * band(r.y, -0.02, 0.16, 0.05 + soft) * step(r.x, 0.2);
+      c += vec3(2.3, 1.75, 1.1) * band(r.y, 0.42, 0.66, 0.05 + soft) / (1.0 + 2.5 * soft);
+      c += vec3(0.62, 0.78, 1.05) * band(turn, -1.15, -0.72, 0.05 + soft) * band(r.y, -0.45, 0.4, 0.08);
+      c += vec3(1.25, 0.98, 0.66) * band(turn, 0.5, 0.72, 0.04 + soft) / (1.0 + 2.0 * soft) * band(r.y, -0.6, 0.5, 0.1);
+      c = mix(c, vec3(0.03, 0.14, 0.10), smoothstep(0.25, 0.7, r.x) * 0.8 * smoothstep(0.75, 0.3, abs(r.y)));
+      float rim = pow(1.0 - max(-dot(n, v), 0.0), 4.0);
+      c = c * (vInk + (1.0 - vInk) * rim * 0.6) + vInk * 0.025;
+      gl_FragColor = vec4(c, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+// A flat thing cut from plate, its edges ground to a bevel: "outline" round it, less any holes.
+export function forged(outline, thick, bevel = thick * 0.3, holes = []) {
+  const s = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
+  for (const hole of holes) s.holes.push(new THREE.Path(hole.map(([x, y]) => new THREE.Vector2(x, y))));
+  return new THREE.ExtrudeGeometry(s, { depth: thick - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 1, steps: 1, curveSegments: 1 }).translate(0, 0, bevel - thick / 2);
+}
+// Four lengths of one moulding round an oblong, mitred: "section" from its inner edge out, each point [how
+// far in from the oblong, how far it stands out].
+export const framed = (wide, high, section) => [0, 1, 2, 3].map((k) => { const [long, off] = k % 2 ? [high, wide / 2] : [wide, high / 2]; return moulding(section, long, -1).rotateX(Math.PI / 2).translate(0, off, 0).rotateZ((k * Math.PI) / 2); });
+
+// Ten instruments, each lying in the plane it is hung in, about its own middle: { name, note, at, parts },
+// a part being [what of, shape, where, how turned, how large, its colour].
+export function instruments() {
+  const ring0 = (n, rx, ry, x = 0, y = 0, from = 0) => Array.from({ length: n }, (_, k) => { const a = from + (k / n) * TAU; return [x + Math.cos(a) * rx, y + Math.sin(a) * ry]; });
+  const bow = (r, thick) => new THREE.TorusGeometry(r, thick, thick < 0.0016 ? 3 : LOW ? 4 : 6, r < 0.0105 ? 12 : LOW ? 12 : 16);
+  const S = 'bright';
+  const E = 'ebony';
+  const B = 'brassy';
+  const screw = (x, y, z, r = 0.005) => [[S, lathe([[r, 0], [r * 0.96, 0.0012], [r * 0.6, 0.0024], [0, 0.0027]], 12, 0.0001), [x, y, z], [Math.PI / 2, 0, 0]], [E, new THREE.BoxGeometry(r * 1.4, r * 0.24, 0.0006), [x, y, z + 0.0026], [0, 0, 0.6]]];
+  const end = (r, at, m = S) => [m, new THREE.SphereGeometry(r, 9, 6), at];
+  const both = (make) => [-1, 1].flatMap((s) => make(s));
+  const list = [];
+  // A saw, its back stiffened, its grip cast through for four fingers.
+  {
+    const teeth = LOW ? 10 : 24;
+    const blade = [[-0.155, 0.012], [0.095, 0.02], [0.095, -0.036]];
+    for (let k = 0; k <= teeth; k += 1) { const x = 0.088 - (k / teeth) * 0.24; blade.push([x, -0.036 + 0.012 * (k / teeth)], [x - 0.0055, -0.0425 + 0.012 * (k / teeth)]); }
+    const grip = [[0.085, 0.036], [0.118, 0.046], [0.15, 0.044], [0.172, 0.026], [0.18, -0.004], [0.176, -0.036], [0.158, -0.057], [0.13, -0.062], [0.108, -0.054], [0.096, -0.04], [0.085, -0.03]];
+    list.push({ name: 'BONE SAW', note: 'not for wood', at: [-0.365, 1.83], parts: [
+      [S, forged(blade, 0.003, 0.0008), [0, 0, 0]],
+      [S, block(0.262, 0.011, 0.01, 0.0025), [-0.026, 0.0185, 0], [0, 0, 0.033]],
+      [E, forged(grip, 0.02, 0.0055, [ring0(LOW ? 8 : 14, 0.0245, 0.0275, 0.136, -0.01)]), [0, 0, 0.001]],
+      ...[[0.1, 0.022], [0.1, -0.026], [0.156, 0.03]].flatMap(([x, y]) => [[B, lathe([[0.0058, 0], [0.005, 0.0015], [0, 0.002]], 12, 0.0001), [x, y, 0.0108], [Math.PI / 2, 0, 0]]]),
+      [S, bow(0.008, 0.0022), [-0.148, 0.002, 0]],
+    ] });
+  }
+  // A trephine: a crown of teeth on a stem, a turned cross-handle.
+  list.push({ name: 'TREPHINE', note: 'for headaches (1720)', at: [-0.108, 1.835], parts: [
+    [E, lathe([[0, -0.052], [0.008, -0.051], [0.0115, -0.044], [0.0085, -0.03], [0.011, -0.014], [0.0085, -0.008], [0.0085, 0.008], [0.011, 0.014], [0.0085, 0.03], [0.0115, 0.044], [0.008, 0.051], [0, 0.052]], 14, 0.0003), [0, 0.062, 0], [0, 0, Math.PI / 2]],
+    ...both((s) => [[B, lathe([[0.0092, 0], [0.0098, 0.001], [0.0098, 0.004], [0.0092, 0.005]], 14, 0.0001), [s * 0.0085 - 0.0025, 0.062, 0], [0, 0, -Math.PI / 2]]]),
+    [S, lathe([[0.0155, -0.068], [0.0165, -0.066], [0.0165, -0.034], [0.0145, -0.031], [0.0085, -0.028], [0.006, -0.022], [0.0045, -0.01], [0.0045, 0.028], [0.007, 0.034], [0.0085, 0.044], [0.0085, 0.054]], 18, 0.0002)],
+    ...Array.from({ length: LOW ? 8 : 14 }, (_, k) => { const a = (k / (LOW ? 8 : 14)) * TAU; return [S, new THREE.ConeGeometry(0.0034, 0.009, 4), [Math.cos(a) * 0.0152, -0.0705, Math.sin(a) * 0.0152], [Math.PI, a, 0]]; }),
+    [S, bow(0.0172, 0.0009), [0, -0.05, 0], [Math.PI / 2, 0, 0]],
+  ] });
+  // Callipers, bowed to go round a head, a brass scale between their legs.
+  list.push({ name: 'CALLIPERS', note: 'hat sizes', at: [0.13, 1.825], parts: [
+    ...both((s) => [[S, rod([[s * 0.004, 0.072, s * 0.002], [s * 0.034, 0.052, s * 0.002], [s * 0.055, 0.012, s * 0.002], [s * 0.05, -0.034, s * 0.002], [s * 0.02, -0.068, s * 0.002]], (t) => 0.0062 - 0.0022 * t, LOW ? 6 : 12, 8), [0, 0, 0]], end(0.0058, [s * 0.018, -0.07, s * 0.002])]),
+    [B, forged([...Array.from({ length: 9 }, (_, k) => { const a = Math.PI * (0.16 + 0.085 * k); return [Math.cos(a) * 0.062, 0.002 + Math.sin(a) * 0.04]; }), ...Array.from({ length: 9 }, (_, k) => { const a = Math.PI * (0.84 - 0.085 * k); return [Math.cos(a) * 0.054, -0.006 + Math.sin(a) * 0.036]; })], 0.003, 0.0006), [0, -0.004, 0.0075]],
+    ...Array.from({ length: LOW ? 0 : 9 }, (_, k) => { const a = Math.PI * (0.2 + 0.075 * k); return [E, new THREE.BoxGeometry(0.0009, k % 4 ? 0.003 : 0.0052, 0.0004), [Math.cos(a) * 0.058, -0.005 + Math.sin(a) * 0.0385, 0.0092], [0, 0, a - Math.PI / 2]]; }),
+    [S, lathe([[0.0105, -0.004], [0.0115, 0], [0.0105, 0.004], [0.005, 0.0065], [0, 0.007]], 16, 0.0001), [0, 0.074, 0.003], [Math.PI / 2, 0, 0]],
+    [S, bow(0.0085, 0.0022), [0, 0.09, 0]],
+  ] });
+  // Cutters with a double joint, stout as pliers.
+  list.push({ name: 'CUTTERS', note: 'locks, mostly', at: [0.285, 1.825], parts: [
+    ...both((s) => [
+      [S, rod([[s * 0.005, -0.03, 0], [s * 0.012, 0.0, 0], [s * 0.026, 0.035, 0], [s * 0.029, 0.062, 0], [s * 0.021, 0.094, 0]], (t) => 0.0068 - 0.0012 * Math.sin(t * Math.PI) + 0.001 * t, LOW ? 6 : 12, 9), [0, 0, 0], [0, 0, 0], [1, 1, 0.8]], end(0.0078, [s * 0.021, 0.095, 0]),
+      [S, forged([[s * 0.001, -0.088], [s * 0.0065, -0.08], [s * 0.0125, -0.058], [s * 0.0165, -0.034], [s * 0.011, -0.018], [-s * 0.006, -0.02], [-s * 0.004, -0.044], [s * 0.0004, -0.052]].slice()[s > 0 ? 'slice' : 'reverse'](), 0.0125, 0.0028), [0, 0, s * 0.0012]],
+      [S, rod([[s * 0.0185, 0.03, -0.001], [s * 0.004, 0.036, -0.001], [-s * 0.004, 0.05, -0.001]], (t) => 0.0021 - 0.0008 * t, 4, 5)],
+    ]), ...screw(0, -0.026, 0.0068, 0.0075), ...screw(0, -0.042, 0.0068, 0.0045),
+  ] });
+  // Shears bent at the knee.
+  list.push({ name: 'SHEARS', note: 'truly sharp', at: [0.435, 1.825], parts: [
+    ...both((s) => [
+      [S, forged((s > 0 ? (l) => l : (l) => l.map(([x, y]) => [-x, y]).reverse())([[-0.0015, -0.09], [0.006, -0.066], [0.0105, -0.03], [0.0105, 0.002], [0.004, 0.014], [-0.0065, 0.012], [-0.007, -0.006], [-0.003, -0.032]]), 0.0045, 0.0014), [0, 0, s * 0.0024], [0, 0, s * 0.045]],
+      [S, rod([[-s * 0.003, 0.004, s * 0.0024], [-s * 0.008, 0.026, s * 0.0024], [-s * 0.0105, 0.046, s * 0.0022]], (t) => 0.0052 - 0.0008 * t, 6, 8)],
+      [S, bow(0.0145, 0.0038), [-s * 0.0175, 0.066, s * 0.0022], [0, 0, 0], [0.92, 1.22, 1]],
+    ]), ...screw(0, 0.004, 0.0048, 0.0052),
+  ] });
+  // Great tongs, their spoons open, ebony on their handles.
+  list.push({ name: 'TONGS', note: 'for custard', at: [-0.46, 1.536], parts: [
+    ...both((s) => [
+      [S, rod([[s * 0.002, -0.004, s * 0.003], [s * 0.014, -0.022, s * 0.003], [s * 0.033, -0.05, s * 0.003], [s * 0.041, -0.082, s * 0.003], [s * 0.032, -0.112, s * 0.003], [s * 0.017, -0.12, s * 0.003], [s * 0.014, -0.1, s * 0.003], [s * 0.017, -0.07, s * 0.003], [s * 0.012, -0.036, s * 0.003], [s * 0.002, -0.01, s * 0.003]], 0.0043, LOW ? 9 : 18, 8)],
+      [S, rod([[s * 0.001, -0.008, s * 0.003], [-s * 0.004, 0.012, s * 0.003], [-s * 0.011, 0.03, s * 0.003]], 0.0055, 5, 8)],
+      [E, lathe([[0.0062, 0], [0.0085, 0.004], [0.0078, 0.012], [0.0098, 0.024], [0.0088, 0.036], [0.0102, 0.05], [0.0112, 0.066], [0.0085, 0.076], [0, 0.079]], 12, 0.0003), [-s * 0.011, 0.028, s * 0.003], [0, 0, s * 0.11]],
+      [B, lathe([[0.007, 0], [0.0088, 0.001], [0.0088, 0.004], [0.007, 0.005]], 12, 0.0001), [-s * 0.0105, 0.025, s * 0.003], [0, 0, s * 0.11]],
+    ]), ...screw(0, -0.006, 0.0082, 0.0062),
+  ] });
+  // A long knife, ground both sides to a ridge, laid along the top.
+  {
+    const long = 0.158;
+    const blade = sheet(4, LOW ? 6 : 12, (u, v) => { const [x, wide] = [v * long, 0.0105 * Math.sqrt(Math.max(0, 1 - v ** 3.2)) * (1 - 0.18 * v)]; const k = Math.round(u * 4) % 4; return [-x, [wide, 0, -wide, 0][k], [0, 0.0028, 0, -0.0028][k] * (1 - 0.6 * v)]; }).toNonIndexed();
+    blade.computeVertexNormals();
+    list.push({ name: 'LONG KNIFE', note: 'for cake', at: [-0.2, 1.615], tag: [0.0, -0.027], parts: [
+      [S, blade, [-0.004, 0, 0]],
+      [B, lathe([[0.0095, 0], [0.011, 0.002], [0.011, 0.007], [0.0085, 0.009]], 14, 0.0001), [-0.006, 0, 0], [0, 0, -Math.PI / 2], [1, 1, 0.8]],
+      [E, lathe([[0.0085, 0], [0.0105, 0.012], [0.0088, 0.035], [0.0102, 0.06], [0.0118, 0.082], [0.0095, 0.094], [0, 0.097]], 14, 0.0003), [0.002, 0, 0], [0, 0, -Math.PI / 2], [1, 1, 0.78]],
+      ...[0.03, 0.05, 0.07].map((x) => [B, new THREE.SphereGeometry(0.0026, 7, 5), [x, 0, 0.0076], [0, 0, 0], [1, 1, 0.5]]),
+    ] });
+  }
+  // Forceps that lock, slender, their jaws ribbed.
+  list.push({ name: 'FORCEPS', note: 'they hold on', at: [-0.305, 1.5], parts: [
+    ...both((s) => [
+      [S, rod([[-s * 0.0135, 0.046, s * 0.0022], [-s * 0.008, 0.026, s * 0.0022], [0, 0.002, s * 0.0022], [s * 0.0042, -0.022, s * 0.0022], [s * 0.0026, -0.044, s * 0.0022], [s * 0.007, -0.068, s * 0.0022]], (t) => 0.0042 - 0.0017 * t, LOW ? 6 : 12, 8)],
+      [S, bow(0.0115, 0.0034), [-s * 0.0175, 0.0585, s * 0.0022], [0, 0, 0], [0.95, 1.15, 1]],
+      [S, block(0.0135, 0.0052, 0.0034, 0.0008), [-s * 0.0058, 0.0385 + s * 0.0014, s * 0.0024]],
+    ]), ...screw(0, 0.001, 0.0056, 0.0044),
+  ] });
+  // A mallet for persuading, its head faced in brass.
+  list.push({ name: 'MALLET', note: 'sleep, one dose', at: [-0.135, 1.495], parts: [
+    [S, lathe([[0, -0.031], [0.0165, -0.031], [0.0185, -0.028], [0.0185, -0.014], [0.0155, -0.01], [0.0155, 0.01], [0.0185, 0.014], [0.0185, 0.028], [0.0165, 0.031], [0, 0.031]], LOW ? 12 : 20, 0.0003), [0, 0.048, 0.002], [0, 0, Math.PI / 2]],
+    ...both((s) => [[B, lathe([[0.0168, 0], [0.0172, 0.003], [0.0135, 0.0055], [0, 0.006]], LOW ? 12 : 20, 0.0002), [s * 0.0305, 0.048, 0.002], [0, 0, -s * Math.PI / 2]]]),
+    [E, lathe([[0, -0.078], [0.0085, -0.076], [0.0105, -0.068], [0.0098, -0.05], [0.0075, -0.03], [0.0066, 0.0], [0.0066, 0.035]], 12, 0.0003), [0, 0, 0.002]],
+    ...(LOW ? [] : [0, 1, 2, 3].map((k) => [E, bow(0.0093, 0.0011), [0, -0.044 - 0.0075 * k, 0.002], [Math.PI / 2, 0, 0]])),
+    [B, lathe([[0.0072, 0], [0.0092, 0.0012], [0.0092, 0.005], [0.0072, 0.006]], 12, 0.0001), [0, 0.022, 0.002]],
+  ] });
+  // A rake to hold things open.
+  list.push({ name: 'RETRACTOR', note: 'also sand castles', at: [0.17, 1.505], parts: [
+    [S, rod([[0, 0.052, 0], [0, 0.01, 0], [0, -0.04, 0]], (t) => 0.0058 - 0.0012 * Math.sin(t * Math.PI), 4, 9)],
+    [S, bow(0.0135, 0.0036), [0, 0.0685, 0]],
+    [S, forged([[-0.021, -0.046], [-0.0185, -0.0375], [-0.006, -0.032], [0.006, -0.032], [0.0185, -0.0375], [0.021, -0.046], [0.018, -0.049], [-0.018, -0.049]], 0.006, 0.0018)],
+    ...[-1.5, -0.5, 0.5, 1.5].flatMap((k) => [[S, rod([[k * 0.0118, -0.046, 0], [k * 0.0125, -0.066, 0.002], [k * 0.013, -0.078, 0.011], [k * 0.013, -0.074, 0.022]], (t) => 0.0031 - 0.0021 * t, LOW ? 4 : 8, 6)]]),
+    ...(LOW ? [] : [0, 1, 2].map((k) => [S, bow(0.0056, 0.0012), [0, 0.034 - 0.007 * k, 0], [Math.PI / 2, 0, 0]])),
+  ] });
+  return list;
+}
+
+// Coral lit a little through itself, most where it is thin.
+export const throughlit = (material) => chain(material, 'tardis-throughlit', (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  { float edge = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))); totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.66, 0.46) * (0.16 + 0.55 * edge * edge); }`);
+});
+// A cutting of the ship's coral: a stem that forks and forks again, every limb out of the side of the one
+// before, thinning all the way to a small blunt tip, with buds where the next will come. "reach" bounds
+// it: [how far from its axis, how high]. Returns shapes, their colours paler toward the tips.
+export function cutting(seed, [reach, top]) {
+  const shapes = [];
+  let count = 0;
+  const limb = (from, way, long, r0, depth) => {
+    count += 1;
+    const id = seed + count * 7.31;
+    const points = [from.clone()];
+    const dir = way.clone();
+    const at = from.clone();
+    const steps = 4;
+    for (let k = 0; k < steps; k += 1) {
+      dir.x += (hash(id + k * 3.1) - 0.5) * 0.5; dir.z += (hash(id + k * 5.3) - 0.5) * 0.5; dir.y += 0.16;
+      const out = Math.hypot(at.x, at.z);
+      if (out > reach * 0.62) { dir.x -= (at.x / out) * 0.55 * (out / reach); dir.z -= (at.z / out) * 0.55 * (out / reach); }
+      dir.normalize();
+      at.addScaledVector(dir, long / steps);
+      if (at.y > top) at.y = top - 0.02 * hash(id + k);
+      points.push(at.clone());
+    }
+    const tip = [0.5, 0.46, 0.44, 0.5][depth];
+    const round0 = clamp((1.5 * r0 * tip) / long, 0.012, 0.3);
+    const thick = (v) => { const cap = v > 1 - round0 ? Math.sqrt(Math.max(0, 1 - ((v - 1 + round0) / round0) ** 2)) : 1; return r0 * mix(1, tip, v ** 0.85) * (1 + (depth ? 0.1 : 0.5) * Math.exp(-v * (depth ? 9 : 16)) + 0.05 * Math.sin(v * 17 + id)) * cap; };
+    const curve = new THREE.CatmullRomCurve3(points);
+    const [n, m] = [LOW ? 8 : [15, 11, 8, 7][depth], LOW ? 5 : [11, 8, 6, 5][depth]];
+    const frames = curve.computeFrenetFrames(n, false);
+    const tone = [];
+    // Its last three rings go round the tip.
+    const across = (v) => { const i = Math.round(v * n); return i > n - 3 ? 1 - round0 * (1 - Math.sin(((i - n + 3) / 3) * Math.PI * 0.5)) : (i / (n - 3)) * (1 - round0); };
+    const g = sheet(m, n, (u, v0) => {
+      const i = Math.round(v0 * n);
+      const v = across(v0);
+      const [c, p, q] = [curve.getPointAt(Math.min(1, v)), frames.normals[i], frames.binormals[i]];
+      const a = u * TAU;
+      const s = v * long;
+      const lump = 1 + 0.1 * Math.sin(a * 2 + s * 21 + id) + 0.07 * Math.sin(a * 3 - s * 37 + id * 2);
+      const k = Math.max(thick(v) * lump, 0.0004);
+      const pale = 0.6 + 0.07 * depth + 0.3 * (lump - 0.9) * 2 + (0.3 + 0.16 * depth) * v ** 2;
+      tone.push(clamp(pale, 0.4, 1.35));
+      const [x, y] = [Math.cos(a) * k, Math.sin(a) * k];
+      return [c.x + p.x * x + q.x * y, c.y + p.y * x + q.y * y, c.z + p.z * x + q.z * y];
+    }, (u, v) => [u * Math.max(1, Math.round(r0 * 20)), v * long * 3.4 + id], true);
+    const color = new Float32Array(tone.length * 3);
+    tone.forEach((t, i) => color.set([t, t * 0.97, t * 0.9], i * 3));
+    g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    shapes.push(g);
+    const side = new THREE.Vector3();
+    const fork = (v, spread, share, to, turn0) => {
+      const [p, t] = [curve.getPointAt(v), curve.getTangentAt(v)];
+      const a = turn0 + hash(id * 1.7 + v * 11 + spread) * 1.1;
+      side.set(Math.cos(a), 0.15, Math.sin(a)).addScaledVector(t, -side.dot(t)).normalize();
+      limb(p, t.clone().multiplyScalar(Math.cos(spread)).addScaledVector(side, Math.sin(spread)).normalize(), long * share, Math.max(0.0062, thick(v) * 0.76), to);
+    };
+    if (depth < 3) {
+      const list = depth === 0 ? [[0.16, 1.05, 0.5], [0.27, 0.95, 0.6], [0.4, 0.85, 0.6], [0.52, 0.9, 0.52], [0.66, 0.8, 0.46], [0.8, 0.75, 0.38]] : depth === 1 ? [[0.34, 0.85, 0.5], [0.56, 0.8, 0.46], [0.78, 0.7, 0.4]] : [[0.5, 0.85, 0.55]];
+      list.forEach(([v, spread, share], k) => { if (!(LOW && depth > 1)) fork(v + 0.05 * (hash(id + k * 2.3) - 0.5), spread * (0.85 + 0.3 * hash(id + k * 4.1)), share * (0.85 + 0.35 * hash(id + k * 6.7)), depth + 1, k * 2.4 + id); });
+    }
+    // Buds.
+    for (let k = 0; k < (LOW ? 0 : depth < 2 ? 2 : hash(id * 3.3) > 0.55 ? 1 : 0); k += 1) {
+      const v = 0.35 + 0.45 * hash(id + k * 9.1);
+      const [p, i] = [curve.getPointAt(v), Math.round(v * n)];
+      const a = hash(id * 2.9 + k) * TAU;
+      const r = thick(v);
+      const out = frames.normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(frames.binormals[i], Math.sin(a));
+      const bud = new THREE.SphereGeometry(r * 0.42 + 0.003, 7, 5).scale(1, 1.25, 1).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), out)).translate(p.x + out.x * r * 0.92, p.y + out.y * r * 0.92, p.z + out.z * r * 0.92);
+      bud.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: bud.attributes.position.count }, () => [1.15, 1.08, 0.98]).flat(), 3));
+      shapes.push(bud);
+    }
+  };
+  limb(new THREE.Vector3(0, 0.44, 0), new THREE.Vector3(0.05, 1, 0.02), 1.32, 0.06, 0);
+  return shapes;
+}
+
+// A hand kept in a jar, his, the right one. Jar, brine and hand are all solved in the glass's own points,
+// as the bottles are: a ray goes in through the glass, bends, and is followed among bubbles and drifting
+// threads to the skin, which has its knuckles, creases, tendons and nails. "J" are the joints, five
+// fingers of four, thumb first; move(t) sets them, for it is not quite still.
+const JAR = { r: 0.115, inner: 0.108, low: 0.052, high: 0.372, brim: 0.342 };
+export function keptHand() {
+  const joints = Array.from({ length: 20 }, () => new THREE.Vector3());
+  const uniforms = { time: { value: 0 }, eyeAt: { value: new THREE.Vector3() }, turn: { value: 0.4 }, J: { value: joints } };
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: 'varying vec3 vAt; flat varying vec3 vEye; void main() { vAt = position; vEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `precision highp float;
+uniform float time; uniform float turn; uniform vec3 J[20];
+varying vec3 vAt; flat varying vec3 vEye;
+const float FLOOR = ${f3(JAR.low)}; const float BRIM = ${f3(JAR.brim)}; const float INNER = ${f3(JAR.inner)};
+float h1(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h1(i), h1(i + vec3(1, 0, 0)), f.x), mix(h1(i + vec3(0, 1, 0)), h1(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(h1(i + vec3(0, 0, 1)), h1(i + vec3(1, 0, 1)), f.x), mix(h1(i + vec3(0, 1, 1)), h1(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float both(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
+float limb(vec3 p, vec3 a, vec3 b, float r0, float r1, out float along) { vec3 q = p - a, d = b - a; along = clamp(dot(q, d) / dot(d, d), 0.0, 1.0); return length(q - d * along) - mix(r0, r1, along); }
+const vec2 LEAN = vec2(0.9359, 0.3523);              // it leans back a little, to be seen from over it
+vec3 turned(vec3 p) { p = vec3(p.x, p.y - 0.066, p.z - 0.026); p = vec3(p.x, LEAN.x * p.y - LEAN.y * p.z, LEAN.y * p.y + LEAN.x * p.z); float c = cos(turn), s = sin(turn); return vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z) / 0.77; }
+// Its shape; "fine" adds what is only skin deep. "on" says where: finger, bone, how far along it.
+float hand(vec3 p, bool fine, out vec3 on) {
+  float a; on = vec3(-1.0, 0.0, 0.0);
+  float wrist = length(p.xz * vec2(0.76, 1.08) - vec2(0.0, 0.0)) - 0.0208 - 0.004 * smoothstep(0.03, 0.0, p.y);
+  wrist = max(wrist, max(-p.y - 0.002, p.y - 0.062)) ;
+  vec3 q = p - vec3(0.0005, 0.094, 0.0);
+  q.x /= mix(0.76, 1.0, smoothstep(-0.045, 0.03, q.y));
+  q.z += 0.0035 * cos(q.x * 40.0) - 0.0035;                 // the back of it arched, the palm hollow
+  vec3 e = abs(q) - vec3(0.0285, 0.0335, 0.0015);
+  float d = length(max(e, 0.0)) + min(max(e.x, max(e.y, e.z)), 0.0) - 0.0112;
+  d = both(d, wrist, 0.026);
+  d = both(d, limb(p, vec3(0.014, 0.05, 0.006), vec3(0.031, 0.092, 0.0105), 0.0135, 0.0108, a), 0.014);
+  d = both(d, limb(p, vec3(-0.021, 0.05, 0.005), vec3(-0.0285, 0.108, 0.005), 0.0118, 0.0098, a), 0.013);
+  if (fine) {
+    float back = smoothstep(0.002, -0.004, p.z), front = smoothstep(0.004, 0.009, p.z);
+    for (int f = 1; f < 5; f++) { vec3 k = J[f * 4]; float x = mix(k.x * 0.35, k.x, smoothstep(0.055, 0.13, p.y)); d -= back * 0.0011 * exp(-pow((p.x - x) / 0.0026, 2.0)) * smoothstep(0.06, 0.085, p.y) * smoothstep(0.137, 0.12, p.y); }
+    vec2 m = p.xy;
+    float life = abs(length((m - vec2(0.041, 0.080)) * vec2(1.0, 0.80)) - 0.033) + 9.0 * max(m.x - 0.030, 0.0);
+    float head = abs(m.y - 0.1065 - 0.32 * (m.x - 0.02) + 4.0 * pow(min(m.x + 0.01, 0.0), 2.0) * 8.0) + 4.0 * max(-m.x - 0.027, 0.0) + 4.0 * max(m.x - 0.031, 0.0);
+    float heart = abs(m.y - 0.1165 - 0.0085 * smoothstep(-0.03, 0.014, m.x)) + 4.0 * max(m.x - 0.017, 0.0);
+    float lines = min(min(life, head), heart);
+    d += front * 0.0010 * exp(-pow(lines / 0.0015, 2.0));
+    d += 0.0007 * exp(-pow((p.y - 0.052) / 0.0008, 2.0)) * front + 0.0006 * exp(-pow((p.y - 0.0465) / 0.0008, 2.0)) * front;
+  }
+  for (int f = 0; f < 5; f++) {
+    vec3 lo = J[f * 4], hi = J[f * 4 + 3];
+    float size = f == 0 ? 1.22 : f == 4 ? 0.84 : f == 2 ? 1.03 : 1.0;
+    float near = limb(p, lo, hi, 0.018, 0.016, a);
+    if (near > 0.012) { d = min(d, near + 0.004); continue; }
+    float g = 1.0; vec3 where = vec3(float(f), 0.0, 0.0);
+    for (int b = 0; b < 3; b++) {
+      vec3 s0 = J[f * 4 + b], s1 = J[f * 4 + b + 1];
+      float r0 = (b == 0 ? 0.0094 : b == 1 ? 0.0085 : 0.0077) * size, r1 = (b == 0 ? 0.0083 : b == 1 ? 0.0076 : 0.0062) * size;
+      float one = limb(p, s0, s1, r0, r1, a);
+      one += 0.0003 * size * sin(a * 3.14159);              // waisted between its joints
+      if (one < g) where = vec3(float(f), float(b), a);
+      g = both(g, one, 0.0055);
+      if (fine) {
+        vec3 w = s1 - s0; float len = length(w); w /= len;
+        vec3 up = normalize(vec3(0.0, 0.0, -1.0) + w * w.z);          // the back of the finger
+        float side = dot(normalize(p - s0 - w * dot(p - s0, w) + vec3(1e-6)), up);
+        float s = dot(p - s0, w);
+        if (b > 0) {
+          // The folds over each knuckle, and the crease under it.
+          float folds = 0.0; for (int k = -1; k <= 1; k++) folds += exp(-pow((s - float(k) * 0.0021 * size) / 0.0006, 2.0));
+          g += 0.0004 * folds * smoothstep(0.3, 0.9, side) + 0.0006 * exp(-pow(s / 0.0013, 2.0)) * smoothstep(0.1, -0.6, side);
+          g -= 0.0009 * exp(-pow(s / 0.005, 2.0)) * smoothstep(0.3, 1.0, side);
+        }
+        if (b == 2) {
+          // Its nail: a plate let in, a moat round it.
+          vec3 r = cross(w, up); vec3 q2 = p - s0; vec2 n = vec2(dot(q2, r) / (0.0054 * size), (s / len - 0.72) / 0.36);
+          float rim = length(max(abs(n) - vec2(0.62, 0.58), 0.0)) + min(max(abs(n.x) - 0.62, abs(n.y) - 0.58), 0.0) - 0.36;
+          g += smoothstep(0.2, 0.5, side) * (0.0008 * exp(-pow(rim / 0.09, 2.0)) * smoothstep(1.05, 0.7, n.y) - 0.0002 * smoothstep(0.0, -0.1, rim));
+        }
+      }
+    }
+    if (g < d) on = where;
+    d = both(d, g, 0.0085);
+  }
+  return d;
+}
+vec3 skinAt(vec3 p, vec3 on, vec3 n) {
+  vec3 c = mix(vec3(0.44, 0.17, 0.10), vec3(0.56, 0.25, 0.155), 0.35 + 0.5 * noise(p * 160.0));
+  c = mix(c, vec3(0.62, 0.23, 0.17), 0.45 * smoothstep(0.5, 0.8, noise(p * 60.0 + 4.0)));
+  c = mix(c, vec3(0.34, 0.33, 0.38), 0.35 * smoothstep(0.035, 0.0, abs(noise(p * vec3(70.0, 28.0, 70.0) + 9.0) - 0.5)) * smoothstep(0.0, -0.006, p.z));
+  if (on.x >= 0.0) {
+    int f = int(on.x + 0.5), b = int(on.y + 0.5);
+    c = mix(c, vec3(0.62, 0.20, 0.15), 0.42 * smoothstep(1.9, 3.0, on.y + on.z));
+    c = mix(c, vec3(0.54, 0.18, 0.12), 0.25 * exp(-pow(min(on.z, 1.0 - on.z) / 0.2, 2.0)));
+    if (b == 2) {
+      vec3 s0 = J[f * 4 + 2], w = J[f * 4 + 3] - s0; float len = length(w); w /= len; vec3 up = normalize(vec3(0.0, 0.0, -1.0) + w * w.z), r = cross(w, up), q = p - s0;
+      float size = f == 0 ? 1.22 : f == 4 ? 0.84 : f == 2 ? 1.03 : 1.0;
+      vec2 k = vec2(dot(q, r) / (0.0054 * size), (dot(q, w) / len - 0.72) / 0.36);
+      float rim = length(max(abs(k) - vec2(0.62, 0.58), 0.0)) + min(max(abs(k.x) - 0.62, abs(k.y) - 0.58), 0.0) - 0.36;
+      float plate = smoothstep(0.03, -0.05, rim) * smoothstep(0.2, 0.45, dot(n, up));
+      vec3 nail = mix(vec3(0.86, 0.60, 0.52), vec3(0.93, 0.87, 0.78), max(smoothstep(0.72, 0.86, k.y), smoothstep(0.34, 0.24, length(k - vec2(0.0, -0.98)))));
+      c = mix(c, nail, plate);
+    }
+  }
+  return c;
+}
+vec3 glow(vec3 p) { float h = clamp((p.y - FLOOR) / (BRIM - FLOOR), 0.0, 1.0); return mix(vec3(0.17, 0.40, 0.11), vec3(0.008, 0.115, 0.078), smoothstep(0.0, 0.5, pow(h, 0.7))) * (1.0 - 0.4 * h) + vec3(0.03, 0.16, 0.11) * smoothstep(0.86, 1.0, h); }
+float threads(vec3 at) {
+  vec3 q = at * 46.0; q.x += 1.3 * sin(q.y * 0.7 - time * 0.45); q.z += 1.3 * cos(q.y * 0.6 + time * 0.38);
+  float a = sin(q.x + 1.7 * sin(q.y * 0.9 - time * 0.6) + 1.2 * sin(q.z * 1.3)), b = sin(q.z * 1.2 - 1.5 * sin(q.x * 0.8 + time * 0.33) + q.y * 0.8);
+  return pow(1.0 - abs(a * 0.6 + b * 0.4), 11.0);
+}
+void main() {
+  vec3 dir = normalize(vAt - vEye);
+  vec3 n = normalize(vec3(vAt.x, 0.0, vAt.z));
+  float seen = max(-dot(n, dir), 0.0);
+  vec3 c;
+  bool wet = vAt.y < BRIM;
+  vec3 d = wet ? refract(dir, n, 0.75) : dir;
+  vec3 o = vAt;
+  { float b = dot(o.xz, d.xz), a = dot(d.xz, d.xz), k = b * b - a * (dot(o.xz, o.xz) - INNER * INNER); if (k > 0.0) o += d * ((-b - sqrt(k)) / a); }
+  float across = -2.0 * dot(o.xz, d.xz) / max(dot(d.xz, d.xz), 1e-5);
+  float down = d.y < 0.0 ? ((wet ? FLOOR : BRIM) - o.y) / d.y : 1e3;
+  float up = wet && d.y > 0.0 ? (BRIM - o.y) / d.y : 1e3;
+  float far = min(min(across, down), up);
+  if (!wet) {
+    // Over the brine: the dry glass, and its surface seen from above, a bright line where it climbs.
+    vec3 p = o + d * far;
+    c = far == down ? glow(vec3(p.x, BRIM, p.z)) * (0.8 + 0.5 * smoothstep(0.8, 1.0, length(p.xz) / INNER)) + vec3(0.5, 0.62, 0.5) * pow(1.0 + d.y, 4.0) : vec3(0.02, 0.05, 0.04);
+  } else {
+    float t = 0.0; bool hit = false; vec3 on;
+    float side = length(o.xz + d.xz * (across * 0.5));
+    if (side < 0.088) for (int i = 0; i < ${LOW ? 26 : 44}; i++) { float s = 0.77 * hand(turned(o + d * t), false, on); if (s < 0.0003) { hit = true; break; } t += s * 0.92; if (t > far) break; }
+    float end = hit ? t : far;
+    vec3 p = o + d * end;
+    if (hit) {
+      vec3 q = turned(p); vec3 m = vec3(0.0); vec3 no; vec2 e = vec2(1.0, -1.0) * 0.00035;
+      m += e.xyy * hand(q + e.xyy, true, no); m += e.yyx * hand(q + e.yyx, true, no); m += e.yxy * hand(q + e.yxy, true, no); m += e.xxx * hand(q + e.xxx, true, no);
+      m = normalize(m);
+      vec3 paint = skinAt(q, on, m);
+      float cs = cos(turn), sn = sin(turn);
+      vec3 w = vec3(cs * m.x + sn * m.z, m.y, -sn * m.x + cs * m.z);
+      w = vec3(w.x, LEAN.x * w.y + LEAN.y * w.z, LEAN.x * w.z - LEAN.y * w.y);
+      // Lit from the foot of the jar, by the desk's lamp from over one's shoulder, and by the brine itself.
+      vec3 key = normalize(vec3(0.45, 0.62, 0.85));
+      float shut = clamp(hand(q + m * 0.006, false, no) / 0.006, 0.25, 1.0);
+      vec3 light = vec3(1.0, 0.86, 0.66) * (0.08 + 0.72 * max(dot(w, key), 0.0)) + vec3(0.55, 0.9, 0.45) * max(-w.y * 0.6 + 0.35, 0.0) * exp(-(p.y - FLOOR) / 0.09) * 1.1 + vec3(0.05, 0.22, 0.16) * (0.6 + 0.4 * w.y);
+      float cut = hand(q, true, no) - hand(q, false, no);       // darker and redder in every crease
+      paint = mix(paint, paint * vec3(0.66, 0.42, 0.38), smoothstep(0.0001, 0.0012, cut));
+      c = paint * light * shut * 1.3;
+      c += vec3(0.5, 0.12, 0.06) * paint * pow(1.0 - max(-dot(w, d), 0.0), 2.0) * 0.8;                 // light come through the edges of it
+      c += vec3(0.9, 1.0, 0.85) * pow(max(dot(reflect(d, w), key), 0.0), 34.0) * 0.22;
+    } else if (end == up) c = glow(vec3(p.x, BRIM - 0.02, p.z)) * 0.55 + vec3(0.12, 0.3, 0.22) * smoothstep(0.7, 1.0, length(p.xz) / INNER);
+    else if (end == down) c = vec3(0.55, 0.85, 0.28) * (0.9 - 0.74 * length(p.xz) / INNER);
+    else c = glow(p) * (0.42 + 0.3 * noise(vec3(p.xz * 26.0, p.y * 9.0 - time * 0.05))) * vec3(0.55, 0.8, 0.72);
+    // The brine before it.
+    float thick = end;
+    vec3 mid = o + d * min(end, across * 0.5);
+    c *= exp(-thick * vec3(2.6, 0.5, 1.3));
+    c += glow(mid) * (1.0 - exp(-thick * 2.6)) * (0.6 + 0.5 * noise(mid * 40.0 + vec3(0.0, -time * 0.12, 0.0)));
+    c += (glow(mid) + vec3(0.10, 0.30, 0.2)) * threads(o + d * min(end * 0.55, 0.06)) * 0.32;
+    vec3 g = (o + d * min(end * 0.4, 0.04)) * 210.0; g.y -= time * 1.1;
+    c += vec3(0.8, 1.0, 0.8) * step(0.984, h1(floor(g))) * smoothstep(0.4, 0.0, length(fract(g) - 0.5)) * 0.8;
+    // Bubbles, wobbling up in two strings and here and there alone.
+    for (int k = 0; k < ${LOW ? 8 : 18}; k++) {
+      float f = float(k), own = fract(sin(f * 12.989) * 43758.5), rise = fract(time * (0.07 + 0.05 * own) + own * 7.0);
+      float a = f < 7.0 ? 2.2 : f < 13.0 ? 4.4 : own * 40.0, r0 = f < 13.0 ? 0.078 : 0.04 + 0.05 * fract(own * 9.0);
+      vec3 b = vec3(cos(a) * r0 + 0.003 * sin(time * 3.0 + f), mix(FLOOR + 0.004, BRIM - 0.002, rise), sin(a) * r0 + 0.003 * cos(time * 2.6 + f * 2.0));
+      float big = (0.0016 + 0.0026 * fract(own * 5.0)) * (0.6 + 0.5 * rise);
+      vec3 v = b - o; float tb = dot(v, d); float off = length(v - d * tb) / big;
+      if (tb > 0.0 && tb < end && off < 1.0) { vec3 nb = normalize(o + d * (tb - big * sqrt(1.0 - off * off)) - b); c = mix(c, c * 1.12 + 0.05, 0.6) + vec3(0.8, 1.0, 0.85) * (0.55 * smoothstep(0.72, 0.98, off) * smoothstep(1.0, 0.97, off) + 1.3 * smoothstep(0.93, 0.98, dot(nb, normalize(vec3(-0.4, 0.7, 0.0) - d)))); }
+    }
+    c = mix(c, vec3(0.75, 1.0, 0.82) * 1.1, 0.8 * smoothstep(0.0032, 0.0012, abs(vAt.y - BRIM + 0.0012)));       // where it climbs the glass
+  }
+  // The glass: two long lights down one side of it, one down the other, its wall seen edge on, its foot bright.
+  float to = dot(n, normalize(cross(vec3(0.0, 1.0, 0.0), -dir)));
+  float lamp = smoothstep(0.075, 0.03, abs(to + 0.58)) + 0.5 * smoothstep(0.024, 0.008, abs(to + 0.43)) + 0.45 * smoothstep(0.05, 0.015, abs(to - 0.7));
+  lamp *= smoothstep(FLOOR, FLOOR + 0.03, vAt.y) * smoothstep(${f3(JAR.high)}, ${f3(JAR.high - 0.02)}, vAt.y);
+  float rim = pow(1.0 - seen, 2.4);
+  c = c * (1.0 - 0.5 * rim) + vec3(1.0, 0.9, 0.72) * lamp * 0.36 + vec3(0.25, 0.85, 0.5) * (rim * 0.55 + 0.5 * smoothstep(0.95, 0.965, abs(to)) * smoothstep(0.995, 0.98, abs(to)));
+  c += vec3(0.6, 1.0, 0.45) * exp(-(vAt.y - FLOOR) / 0.005) * 0.6;
+  gl_FragColor = vec4(c, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
+  });
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(JAR.r, JAR.r, JAR.high - JAR.low, LOW ? 28 : 64, 1, true).translate(0, (JAR.high + JAR.low) / 2, 0), material);
+  // Where each finger springs from, which way it leans, its three bones; index, middle, ring, little.
+  const FINGERS = [[0.0285, 0.1295, 0.11, 0.041, 0.025, 0.0205], [0.0095, 0.1335, 0.02, 0.0455, 0.0285, 0.0215], [-0.0098, 0.13, -0.07, 0.0425, 0.0268, 0.021], [-0.0276, 0.1205, -0.2, 0.0325, 0.0195, 0.0185]];
+  const move = (t) => {
+    uniforms.time.value = t;
+    uniforms.turn.value = 0.24 + 0.3 * Math.sin(t * 0.11);
+    // Every so often one finger lifts, as if to ask something.
+    const beat = (k) => { const f = (t * 0.09 + k * 0.23) % 1; return f < 0.16 ? Math.sin((f / 0.16) * Math.PI) ** 2 : 0; };
+    joints[0].set(0.024, 0.066, 0.006); joints[1].set(0.0475, 0.094, 0.0125); joints[2].set(0.0605, 0.1195, 0.0165); joints[3].set(0.0665 - 0.004 * beat(4), 0.1435, 0.0145 + 0.006 * beat(4));
+    FINGERS.forEach(([x, y, lean, ...bones], k) => {
+      let bend = -0.02 + 0.035 * k + 0.04 * Math.sin(t * 0.4 + k) + 0.5 * beat(k);
+      const at = new THREE.Vector3(x, y, -0.001);
+      joints[k * 4 + 4].copy(at);
+      bones.forEach((long, b) => {
+        at.add(new THREE.Vector3(Math.sin(lean) * long * Math.cos(bend), Math.cos(lean) * long * Math.cos(bend), long * Math.sin(bend)));
+        joints[k * 4 + 5 + b].copy(at);
+        bend += (b === 0 ? 0.13 : 0.09) + 0.03 * k + 0.35 * beat(k);
+      });
+    });
+  };
+  move(0);
+  return { mesh, move, jar: JAR };
+}
 
 // A plain lit colour for a lamp's own glass.
 export const lit = (color, power = 1) => Object.assign(new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) }), { toneMapped: true });
