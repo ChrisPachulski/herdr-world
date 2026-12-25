@@ -33,14 +33,17 @@ export const ROOMS = {
   wardrobe: { from: 61901, many: 200, of: ['arts', 'hands', 'music'] },
   art: { from: 62201, many: 400, of: ['arts', 'lives', 'history'] },
   bathroom: { from: 62701, many: 200, of: ['crime', 'pulp', 'sea'] },
-  reconfiguration: { from: 63001, many: 400, of: ['manual', 'time', 'numbers'] },
   greenhouse: { from: 63501, many: 300, of: ['nature', 'hands'] },
   glass: { from: 63901, many: 200, of: ['arts', 'physick'] },
   pool: { from: 64201, many: 200, of: ['sea', 'crime', 'pulp'] },
   console: { from: 64501, many: 200, of: ['manual', 'time', 'worlds'] },
   halls: { from: 64801, many: 300, of: ['odd', 'travel', 'novel'] },
   eggs: { from: 65201, many: 200, of: ['odd', 'time'] },
+  large: { from: 65401, many: 7, of: EVERY, single: true },      // the great open ones, by name: LARGE
+  reconfiguration: { from: 66001, many: 7000, of: EVERY },       // four libraries not yet grown, a few inches across
 };
+// The numbers of the great books that lie in places of their own.
+export const LARGE = Object.fromEntries(['folio', 'scribes', 'dreams', 'atlas', 'journal', 'diary', 'play'].map((name, k) => [name, 65401 + k]));
 const RANGES = Object.entries(ROOMS).sort((a, b) => a[1].from - b[1].from);
 export const roomOf = (n) => RANGES.findLast(([, room]) => n >= room.from)?.[0] ?? 'library';
 
@@ -141,6 +144,7 @@ const PARTS = [
 // three to eight; now and then a long one, ten to eighteen, runs over three.
 export function setOf(n) {
   const room = ROOMS[roomOf(n)];
+  if (room.single) return null;
   const at = n - room.from;
   const big = Math.floor(at / 192);
   if (room.many > 1000 && chance(big + room.from, 611) < 0.24) {
@@ -161,11 +165,11 @@ export function setOf(n) {
 const HAND = new Map();
 for (const [name, hand] of Object.entries(BY_HAND)) {
   const { from, many } = ROOMS[name];
-  const every = name === 'library' ? (many * 0.89) / hand.length : 3;
+  const every = name === 'library' ? (many * 0.89) / hand.length : ROOMS[name].single ? 1 : 3;
   hand.forEach((_, k) => {
     let n = from + Math.floor(k * every) + (name === 'library' ? 5 : 0);
     while (HAND.has(n) || setOf(n)) n += 1;
-    HAND.set(n, hand[(k * 131) % hand.length]);
+    HAND.set(n, hand[ROOMS[name].single ? k : (k * 131) % hand.length]);
   });
 }
 
