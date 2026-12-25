@@ -24,11 +24,11 @@ const hash = (n) => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; ret
 
 // What the shader makes of each part (KIND in SHADER).
 const KIND = { metal: 0, rubber: 1, mesh: 2, lamp: 3, eye: 4, wool: 5, leather: 6, pinstripe: 7, tweed: 8, glass: 9, stripes: 10, linen: 11 };
-const BRONZE = { c: '#B8874E', r: 0.44, m: 0.9, k: KIND.metal };
-const GOLD = { c: '#DFB36A', r: 0.38, m: 0.93, k: KIND.metal };
+const BRONZE = { c: '#C2925A', r: 0.46, m: 0.74, k: KIND.metal };
+const GOLD = { c: '#E0B672', r: 0.45, m: 0.82, k: KIND.metal };
 const DARK = { c: '#7C6242', r: 0.48, m: 0.85, k: KIND.metal };
 const STEEL = { c: '#B4B0A6', r: 0.3, m: 0.95, k: KIND.metal };
-const RUBBER = { c: '#15130F', r: 0.55, m: 0.0, k: KIND.rubber };
+const RUBBER = { c: '#12110F', r: 0.82, m: 0.0, k: KIND.rubber };
 
 // A surface laid out by at(u, v), u to its right as it faces -z and v up it, so that it faces out. Each
 // corner knows how far it stands out of its neighbours (rubbed there) or lies in among them (grimed).
@@ -181,12 +181,17 @@ const outAt = (a, r, y) => [Math.sin(a) * r, y, -Math.cos(a) * r];
 const rivet = turned([[0.0078, 0], [0.0066, 0.004], [0.0004, 0.006]], few(8, 5));
 const SOCKET = [0.155, 1.06, -0.405];               // where the arm and the gun are hung, either side
 
+const ball2 = (r) => grid(few(20, 10), few(6, 4), (u, v) => { const f = v * Math.PI * 0.5; return [Math.cos(u * TAU) * Math.cos(f) * r, Math.sin(u * TAU) * Math.cos(f) * r, Math.sin(f) * r]; }, { closed: true });
 function trunk() {
   const b = pile();
   // The fender: a heavy black apron with a bronze tread round its top, clear of the floor by a finger.
   const around = few(84);
   const wide = Array.from({ length: around + 1 }, (_, i) => { let r = 0; for (const d of [-0.12, -0.06, 0, 0.06, 0.12]) r += reachAt((i / around) * TAU + d, FOOT) / 5; return r; });
   const loop = (rows) => grid(around, rows.length - 1, (u, v) => { const [o, y] = rows[Math.round(v * (rows.length - 1))]; return outAt(u * TAU, wide[Math.round(u * around)] + o, y); }, { closed: true, uv: (u, v) => [u * 3.6, rows[Math.round(v * (rows.length - 1))][1]] });
+  // Under it, for what lies flat to see: a plate, a ring of bronze and what it glides on.
+  b.put(grid(around, 1, (u, v) => outAt(u * TAU, (wide[Math.round(u * around)] - 0.05) * (1 - v), 0.03), { closed: true }), DARK, null, { dark: () => 0.55 });
+  b.put(upright([[0.3, 0.03], [0.302, 0.018], [0.32, 0.014], [0.338, 0.018], [0.34, 0.03]], few(48, 20)), BRONZE);
+  for (let i = 0; i < 3; i += 1) { const a = (i / 3) * TAU; b.put(ball2(0.06), GOLD, seat(outAt(a, 0.17, 0.034), [0, -1, 0], [0, 0, 1]).scale(new THREE.Vector3(1, 1, 0.4))); }
   b.put(loop([[-0.1, 0.014], [0.05, 0.014], [0.062, 0.02], [0.068, 0.034], [0.07, 0.084], [0.066, 0.092]]), RUBBER, null, { dark: (x, y) => mix(0.3, 1, smooth(0.0, 0.06, y)) });
   b.put(loop([[0.06, 0.09], [0.076, 0.093], [0.079, 0.099], [0.076, 0.106], [0.05, 0.128], [0.044, 0.136], [0.014, 0.14], [0.008, 0.146], [-0.02, 0.15]]), DARK);
   for (let i = 0; i < 36; i += 1) { const a = ((i + 0.5) / 36) * TAU; const r = reachAt(a, FOOT); b.put(rivet, BRONZE, seat(outAt(a, r + 0.062, 0.1165), [Math.sin(a) * 0.62, 0.78, -Math.cos(a) * 0.62])); }
@@ -339,7 +344,7 @@ function gun() {
 export const WORN = {
   pinstripe: { coats: [{ c: '#4A3222', k: 'pinstripe', hem: 0.9, close: true }, { c: '#8A6238', k: 'wool', hem: 0.24, buttons: '#2A1A0E' }], tie: '#7A1C22' },
   blue: { coats: [{ c: '#1E3070', k: 'pinstripe', hem: 0.8, buttons: '#10142A' }], tie: '#8A2A30' },
-  leather: { coats: [{ c: '#2C221A', k: 'leather', hem: 0.74, buttons: '#8A8478' }] },
+  leather: { coats: [{ c: '#1F1813', k: 'leather', hem: 0.74, buttons: '#8A8478' }] },
   cricket: { coats: [{ c: '#E6DCC2', k: 'linen', hem: 0.46, trim: '#A8262A', buttons: '#C8A868' }], celery: true },
   scarf: { coats: [{ c: '#6A3224', k: 'wool', hem: 0.36, buttons: '#3A2414' }], scarf: true, hat: true },
   eleventh: { coats: [{ c: '#7A634A', k: 'tweed', hem: 0.76, patches: '#4A2C18', buttons: '#3A2414' }], bow: '#7A1424' },
@@ -517,7 +522,7 @@ const SHADER = {
     vec2 g = q * vec2(many, many * 0.055); vec2 i = floor(g); vec2 f = fract(g);
     float k = h31(vec3(i, seed));
     float w = fwidth(g.x);
-    return step(0.86, k) * smoothstep(0.10 + w, 0.0, abs(f.x - 0.3 - 0.4 * fract(k * 17.0))) * smoothstep(0.0, 0.25, f.y) * smoothstep(1.0, 0.6, f.y) * clamp(0.35 / max(w, 0.02), 0.0, 1.0);
+    return step(0.94, k) * smoothstep(0.10 + w, 0.0, abs(f.x - 0.3 - 0.4 * fract(k * 17.0))) * smoothstep(0.0, 0.25, f.y) * smoothstep(1.0, 0.6, f.y) * clamp(0.35 / max(w, 0.02), 0.0, 1.0);
   }
   float bumps(vec3 p, float kind) {
     if (kind < 0.5) return fb(p * 11.0) * 0.0016 + nz(p * 95.0) * 0.00022;
@@ -553,7 +558,7 @@ const SHADER = {
       #endif
       C *= mix(vec3(0.82, 0.74, 0.66), vec3(1.16, 1.12, 1.02), cloud * 0.7 + fine * 0.3);
       C = mix(C, C * vec3(0.22, 0.18, 0.14), grime * 0.8);
-      C = mix(C, mix(C, vec3(0.92, 0.74, 0.46), 0.62), max(bare, cut * 0.75));
+      C = mix(C, mix(C, vec3(0.92, 0.74, 0.46), 0.62), max(bare, cut * 0.45));
       ro = clamp(ro + (fine - 0.5) * 0.22 + grime * 0.34 - bare * 0.12 - cut * 0.1, 0.12, 0.95);
       me = mix(me, 0.25, grime * 0.7);
     } else if (kind < 1.5) {
@@ -583,7 +588,7 @@ const SHADER = {
       float weave = 1.0 + close * 0.32 * (sin(q.x * 2100.0) * sin(q.y * 2100.0));
       float wear = fb(vP * 6.0);
       sheen = 0.35;
-      if (kind > 5.5 && kind < 6.5) { float rub = smoothstep(0.35, 0.8, fb(vP * 15.0) + vLaid.z * 0.4); C = mix(C, C * 2.6 + vec3(0.016, 0.010, 0.006), rub * 0.6); ro = mix(0.32, 0.55, wear); sheen = 0.05; weave = 1.0; }
+      if (kind > 5.5 && kind < 6.5) { float rub = smoothstep(0.35, 0.8, fb(vP * 15.0) + vLaid.z * 0.4); C = mix(C, C * 2.0 + vec3(0.010, 0.006, 0.004), rub * 0.45); ro = mix(0.26, 0.46, wear); sheen = 0.0; weave = 1.0; }
       else if (kind > 6.5 && kind < 7.5) { float s = abs(fract(q.x * 46.0) - 0.5) / 46.0; float line = smoothstep(0.0007 + w * 0.8, 0.0002, s) * clamp(0.0016 / max(w, 1e-5), 0.35, 1.0); C = mix(C, C * 1.7 + vec3(0.09, 0.08, 0.07), line * 0.6); }
       else if (kind > 7.5 && kind < 8.5) { float z = abs(fract(q.x * 24.0) - 0.5) * 2.0; float t = sin((q.y * 130.0 + z * 3.4) * 6.2832); C *= 1.0 + 0.30 * t * clamp(0.0045 / max(w, 1e-5), 0.0, 1.0); C = mix(C, vec3(0.30, 0.19, 0.09), step(0.9, h31(floor(vec3(q * 420.0, 1.0)))) * 0.35 * close); C *= 1.0 - 0.18 * smoothstep(0.0009, 0.0, abs(fract(q.x * 9.0) - 0.5) / 9.0 - w * 0.3); }
       else if (kind > 9.5 && kind < 10.5) {
@@ -668,7 +673,7 @@ function create(scene) {
   own(body);
   scene.add(body);
 
-  const s = { yaw: { x: 0, v: 0 }, head: { x: 0, v: 0 }, pitch: { x: 0, v: 0 }, out: { x: 0.5, v: 0 }, lift: { x: 0, v: 0 }, tip: { x: 0, v: 0 } };
+  const s = { yaw: { x: 0, v: 0 }, head: { x: 0, v: 0 }, pitch: { x: 0, v: 0 }, lean: { x: 0, v: 0 }, out: { x: 0.5, v: 0 }, lift: { x: 0, v: 0 }, tip: { x: 0, v: 0 } };
   const me = { body, stood, head, eye, reach, grip, uniforms, material, outfit: null, clothes: {}, held: null, busy: false, stirring: true, at: new THREE.Vector3(0, -999, 0), taken: null };
   let [last0, was, pressed, said, words, speaking] = [0, null, -9, '', [], -9];
   let ahead = 9;
@@ -727,6 +732,7 @@ function create(scene) {
     follow(s.head, s.head.x + turnTo(s.head.x, feet.yaw ?? 0), 15, 0.58, dt);
     follow(s.yaw, s.yaw.x + turnTo(s.yaw.x, feet.yaw ?? 0), 8, 0.72, dt);
     follow(s.pitch, pitch, 13, 0.55, dt);
+    follow(s.lean, 0.88 * smooth(-0.3, -0.85, feet.pitch ?? 0), 7, 0.62, dt);
     follow(s.tip, clamp(toward * -0.006, -0.02, 0.02), 9, 0.4, dt);
     body.rotation.set(s.tip.x, s.yaw.x, 0, 'YXZ');
     head.rotation.y = clamp(turnTo(s.yaw.x, s.head.x), -2.4, 2.4);
@@ -809,7 +815,7 @@ function create(scene) {
   me.within = (camera) => {
     middle.set(0, 0.95, 0.35).applyAxisAngle(THREE.Object3D.DEFAULT_UP, s.yaw.x).add(body.position).applyMatrix4(camera.matrixWorldInverse);
     const e = camera.projectionMatrix.elements;
-    const r = me.outfit === 'scarf' ? 2.2 : 1.35;
+    const r = me.outfit === 'scarf' || s.lean.x > 0.05 ? 2.3 : 1.35;
     if (middle.z > r) return false;
     const w = Math.max(-middle.z, 0);
     return Math.abs(middle.x * e[0]) <= w + r * Math.hypot(1, e[0]) && Math.abs(middle.y * e[5]) <= w + r * Math.hypot(1, e[5]);
@@ -880,14 +886,27 @@ function create(scene) {
     // (A mirror that draws everything has the sonic itself, where the plunger is: sonics.js carry.)
     grip.visible = !(mask & 1);
     camera.layers.enable(SELF);
+    me.over(normal);
     body.visible = true;
     draw();
     body.visible = false;
+    me.over(null);
     camera.layers.mask = mask;
     me.busy = false;
     return true;
   };
   me.near = () => { ahead = 9; };
+  // Over what lies flat (water, a floor) one leans to see oneself. It has nothing to lean with: it tips, all of
+  // a piece, on the front of its fender, its eye down to whoever looks up.
+  me.over = (normal) => {
+    const flat = Boolean(normal && Math.abs(normal.y) > 0.8);
+    const tip = flat ? s.lean.x : 0;
+    const [foot, arm1] = [-0.22, BEHIND + 0.22];
+    stood.rotation.x = -tip;
+    stood.position.set(0, arm1 * Math.sin(tip), foot + arm1 * Math.cos(tip));
+    eye.rotation.x = flat ? mix(s.pitch.x, -0.95, clamp(tip / 0.88)) : s.pitch.x;
+    me.tipped = tip;
+  };
   return me;
 }
 
@@ -958,8 +977,8 @@ export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, 
     // Its picture is only of where it is in the view: the corners of the box it stands in.
     whole.multiplyMatrices(virtual.projectionMatrix, virtual.matrixWorldInverse);
     let [x0, x1, y0, y1, near] = [1, -1, 1, -1, false];
-    const wide = me.outfit === 'scarf' ? 1.7 : 1.05;
-    for (const x of [-wide, wide]) for (const y of [0, 2.05]) for (const z of [-wide, wide]) {
+    const wide = me.outfit === 'scarf' || s.lean.x > 0.05 ? 1.9 : 1.05;
+    for (const x of [-wide, wide]) for (const y of [-0.05, 2.05]) for (const z of [-wide, wide]) {
       q.set(me.body.position.x + x, me.body.position.y + y, me.body.position.z + z, 1).applyMatrix4(whole);
       if (q.w < 0.05) { near = true; continue; }
       x0 = Math.min(x0, q.x / q.w); x1 = Math.max(x1, q.x / q.w); y0 = Math.min(y0, q.y / q.w); y1 = Math.max(y1, q.y / q.w);
@@ -991,10 +1010,12 @@ export function glimpse(mesh, { normal = null, at = null, reach = 12, px = 384, 
     me.uniforms.aroundOn.value = 0;
     me.light(light ?? {});
     me.grip.visible = true;
+    me.over(n);
     me.body.visible = true;
     renderer.setRenderTarget(target);
     renderer.render(me.body, virtual);
     me.body.visible = false;
+    me.over(null);
     me.busy = false;
     renderer.setClearColor(ink, alpha);
     renderer.autoClear = clear;

@@ -979,7 +979,13 @@ function mirror(width, shape, light, reach = 14) {
 function cheval(room, mats, frameMat) {
   const w = 0.92;
   const t = 1.95;
-  const hole = outline('door', w, t);
+  // Straight sides, a round head and eased corners at its foot.
+  const [spring, ease] = [t - w * 0.6, 0.07];
+  const hole = [
+    ...Array.from({ length: 7 }, (_, k) => { const a = Math.PI * (1.5 - k / 12); return [-w / 2 + ease + Math.cos(a) * ease, ease + Math.sin(a) * ease]; }),
+    ...Array.from({ length: LOW ? 13 : 41 }, (_, k) => { const a = Math.PI * (1 - k / ((LOW ? 13 : 41) - 1)); return [Math.cos(a) * (w / 2), spring + Math.sin(a) * (t - spring)]; }),
+    ...Array.from({ length: 7 }, (_, k) => { const a = -Math.PI * (k / 12); return [w / 2 - ease + Math.cos(a) * ease, ease + Math.sin(a) * ease]; }),
+  ];
   const shape = new THREE.Shape(hole.map(([p, q]) => new THREE.Vector2(p, q - t / 2)));
   const stand = new THREE.Group();
   stand.matrixAutoUpdate = false;
@@ -3390,7 +3396,10 @@ export function build({ scene, zones, mats: kit }) {
   pile.done();
   if (!LOW) for (const stand of Object.values(stands)) stand.pile.done();
 
-  const mirrorGlass = cheval(room, mats, gilt);
+  // The mirror's own frame is turned in the round, not in facets.
+  const round = std('#C8A050', { rough: 0.3, metal: 0.6, flat: false });
+  worn(round, { grime: 0.2, mirror: 0.75, relief: 0.1, low: 0 });
+  const mirrorGlass = cheval(room, mats, round);
   const form = dressing(room, mats);
   const rail = valet(room, mats);
   const fig = figure(scene);
