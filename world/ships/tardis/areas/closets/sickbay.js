@@ -7,7 +7,7 @@ import { gallifreyan, ring, disc, roundel } from '../../kit.js';
 import { moulding, plump, crew, thrown, drawWalnut, hash, join, sheet, block } from '../../props/bedroom-kit.js';
 import { TAU, LOW, PAGE, skin, grey, cloth, arch, swept, mirrored, clear, front as fascia } from './glazed.js';
 import { bone as pitted } from '../../worn.js';
-import { night, copied, juice, relief, glaze, lathe, rod, knob, loop, vessel, draped, creased, growth, lit, clamp, mix, ease, SHELVES, FORMS, STOPS, cased, planked, veined, drawered, cellar, drumGlass } from './ward.js';
+import { night, copied, juice, relief, glaze, lathe, rod, knob, loop, vessel, draped, creased, growth, lit, clamp, mix, ease, SHELVES, FORMS, STOPS, cased, planked, veined, drawered, cellar, drumGlass, polished, forged, framed, instruments, throughlit, cutting, keptHand } from './ward.js';
 
 const smooth = ease;
 
@@ -447,16 +447,21 @@ const SAID = [
 const named = (title) => SAID.findIndex(([t]) => t === title);
 const SPENT = ['TEA', 'JELLY BABIES', 'HEART, LEFT', 'COUGH MIXTURE', 'SULPHUR', 'IODINE', 'BELLADONNA', 'LUCK', 'INK, SECRET'].map(named);      // those that stand elsewhere, by name
 // The rest of the shelves, in the Latin of the trade.
-const TRADE = 'AQ. ROSAE;TR. OPII;PULV. RHEI;SPT. AETHER;OL. RICINI;SYR. SCILLAE;EXT. ACONIT.;UNG. ZINCI;LIQ. POTASS.;TR. IODI;AQ. MENTH.;PULV. TRAG.;SOD. BICARB.;MAG. SULPH.;FER. CIT.;VIN. IPECAC.;OL. LAVAND.;SPT. CAMPH.;ACID. BORIC.;TR. ARNICA;AQ. CHLOROF.;SYR. RHEI;BALS. PERU;GUM. ACAC.;RAD. ZINGIB.;FOL. SENNAE;FLOR. SULPH.;CORT. CINCH.;SEM. LINI;CAMPHORA;ALUMEN;BORAX;TR. MYRRH.;OL. CARYOPH.;SYR. SENEG.;EXT. FILICIS;PULV. CRETAE;AQ. CINNAM.;LIQ. AMMON.;TR. ZINGIB.;OL. MORRH.;SAL VOLAT.;UNG. SIMPLEX;TR. LOBEL.;AQ. CALCIS;SPT. LAVAND.;PIL. COLOC.;TR. NUX VOM.'.split(';');
-const LABELS = 144;
+const TRADE = 'AQ. ROSAE;TR. OPII;PULV. RHEI;SPT. AETHER;OL. RICINI;SYR. SCILLAE;EXT. ACONIT.;UNG. ZINCI;LIQ. POTASS.;TR. IODI;AQ. MENTH.;PULV. TRAG.;SOD. BICARB.;MAG. SULPH.;FER. CIT.;VIN. IPECAC.;OL. LAVAND.;SPT. CAMPH.;ACID. BORIC.;TR. ARNICA;AQ. CHLOROF.;SYR. RHEI;BALS. PERU;GUM. ACAC.;RAD. ZINGIB.;FOL. SENNAE;FLOR. SULPH.;CORT. CINCH.;SEM. LINI;CAMPHORA;ALUMEN;BORAX;TR. MYRRH.;OL. CARYOPH.;SYR. SENEG.;EXT. FILICIS;PULV. CRETAE;AQ. CINNAM.;LIQ. AMMON.;TR. ZINGIB.;OL. MORRH.;SAL VOLAT.;UNG. SIMPLEX;TR. LOBEL.;AQ. CALCIS;SPT. LAVAND.;PIL. COLOC.;TR. NUX VOM.;OL. EUCALYP.;TR. DIGIT.;VIN. COLCH.;SYR. TOLUT.;PULV. DOVERI;TR. BENZ. CO.;INF. GENT.;EXT. GLYCYR.;LIN. SAPON.;AQ. ANETHI;TR. CAPSICI;OL. TEREB.;PULV. ALOES;MIST. ALBA;FOL. BUCHU;RESINA'.split(';');
+// What a printer would set under them, and what somebody has written there since.
+const UNDER = 'Sick Bay;Dispensary;to be shaken;external use only;one drop, in water;thrice daily;3 March 1897;at bedtime;before landing;after landing;Paternoster Row;bottled Whitby, 1890;do not sniff;keep from light;keep from cats;two, with tea;12 May 1941;not in the eye;in the eye;for two hearts;for one heart;halve for humans;Bristol, 1840;Kew, 6 June 1851;stir anticlockwise;with a biscuit;poison to dogs;smells of Tuesday;Harley Street;by the spoon;refill from sea;Padua, 1563;never on Sundays;ask first;ask twice;for the nerves;for a nerve;Edinburgh, 1827;in case of moths;rub in well;5 Nov. 1955;if swallowed, sing;Florence, 1505;old stock;older stock;new recipe;same recipe;for giants, double;1 Jan. 2000;mild. Ha;Deptford, 1599;third shelf, left;return the bottle;best cold;warm gently;I forget. D.'.split(';');
+// Every bottle of the trade's own label, by its place in the count: its name, the line under that and a number
+// that no other has, in one figure for the glass to take apart.
+const latin = (n) => 96 + 48 + (n % 64) + 64 * ((n * 11 + Math.floor(n / 64) * 5) % 56) + 3584 * (100 + ((n * 397) % 900));
 const DYES = { a: '#C86E10', r: '#8E0610', u: '#0E34C0', t: '#0A7C78', g: '#1C7A2A', v: '#4C169A', p: '#CC4A66', w: '#DCEBDD', b: '#7A3208', y: '#E8A414', l: '#86B010', k: '#120B09', m: '#C6B48C', o: '#D8480A', s: '#E8CC78', i: '#1C2474', c: '#1E8CD0', z: '#C4B28E', q: '#8E3212' };
 // The same colours with a lamp behind them, for what is clear enough to be lit through.
 const LIT = { ...DYES, a: '#FF961A', r: '#FF2438', u: '#2A74FF', t: '#12D2C4', g: '#1FE082', v: '#9444FF', p: '#FF3C78', w: '#A8D8FF', b: '#C2560E', y: '#FFBE28', l: '#A4F028', m: '#F0D8A8', o: '#FF5414', s: '#FFDC84', i: '#4048FF', c: '#36B4FF' };
 const tone = (ink, stuff) => (stuff === 4 || stuff === 6 ? DYES : LIT)[ink];
 const GLASSES = ['#F6FCF8', '#EDF9F2', '#D2F0E4', '#E2E8DC', '#F2F6F8', '#C98A40', '#B87A34', '#3458D8', '#4CA864', '#B08AD0'];
 
-// Every label in one drawing, eight across and six down, three deep: one in its red, one in its green,
-// one in its blue, only where there is ink. The glass's own shader has the papers.
+// Every label in one drawing. The 96 with a story to tell stand whole, eight across and six down, one lot in
+// its red and one in its green, only where there is ink. In its blue lies type for all the rest, to be set in
+// the glass's own shader: 64 names, 56 lines to go under them, and figures in eight hands.
 const FACES = [['Didot, "Bodoni MT", "Playfair Display", Georgia, serif', 'italic', 700], ['"Copperplate", "Copperplate Gothic Bold", Georgia, serif', '', 700], ['"Baskerville", "Libre Baskerville", Georgia, serif', 'italic', 700], ['"American Typewriter", "Courier New", monospace', '', 400], ['"Rockwell", "Clarendon", Georgia, serif', '', 700], ['"Snell Roundhand", "Apple Chancery", cursive', '', 700], ['"Hoefler Text", Georgia, serif', 'italic', 900]];
 function drawWords(pen, w, h) {
   const [cw, ch] = [w / 8, h / 6];
@@ -465,12 +470,17 @@ function drawWords(pen, w, h) {
   pen.globalCompositeOperation = 'lighter';
   pen.textAlign = 'center';
   pen.textBaseline = 'alphabetic';
-  for (let k = 0; k < LABELS; k += 1) {
-    const ink = ['#FF0000', '#00FF00', '#0000FF'][Math.floor(k / 48)];
+  const u = w / 2048;
+  pen.fillStyle = '#0000FF';
+  const set = (text, x, y, wide, size, k, how) => { const [face, slant, weight] = FACES[k % FACES.length]; let z = size; do { pen.font = (how ? slant + ' 400 ' : weight + ' ') + Math.round(z * u) + 'px ' + face; z -= 1; } while (z > 8 && pen.measureText(text).width > wide * u); pen.fillText(text, x * u, y * u); };
+  TRADE.forEach((text, k) => set(text, (k % 8) * 256 + 128, Math.floor(k / 8) * 64 + 48, 236, 52, [0, 4, 6, 1, 2, 0][k % 6]));
+  UNDER.forEach((text, k) => set(text, (k % 8) * 256 + 128, k < 48 ? 512 + Math.floor(k / 8) * 32 + 23 : 759, 244, 25, [0, 2, 5, 3, 6, 2, 4][k % 7], true));
+  for (let k = 0; k < 8; k += 1) for (let q = 0; q < 11; q += 1) set(q === 10 ? 'No' : String(q), k * 256 + (q + 0.5) * 21.333, 704 + 25, 19, 27, [0, 5, 2, 3, 4, 5, 6, 2][k], true);
+  for (let k = 0; k < SAID.length; k += 1) {
+    const ink = ['#FF0000', '#00FF00'][Math.floor(k / 48)];
     const slot = k % 48;
-    const s = SAID[k] ?? [TRADE[k - SAID.length] ?? '', ['', 'Sick Bay', 'Dispensary', 'to be shaken'][k % 4], 'No. ' + (11 + ((k * 37) % 880)), 0];
-    const old = k >= SAID.length;
-    const [face, slant, weight] = FACES[old ? [0, 4, 6, 1][k % 4] : k % FACES.length];
+    const s = SAID[k];
+    const [face, slant, weight] = FACES[k % FACES.length];
     const fit = (text, size, wide, how = '') => { let z = size; do { pen.font = `${how} ${Math.round(z * (cw / 256))}px ${face}`; z -= 2; } while (z > 10 && pen.measureText(text).width > wide); pen.fillText(text, 0, 0); };
     pen.save();
     pen.translate((slot % 8) * cw, Math.floor(slot / 8) * ch);
@@ -480,9 +490,9 @@ function drawWords(pen, w, h) {
     const rim = (o, wide) => { pen.lineWidth = wide; pen.strokeRect(o, o, 256 - 2 * o, 128 - 2 * o); };
     if (k % 5 === 0) { rim(8, 3); rim(14, 1.2); } else if (k % 5 === 1) { rim(9, 2); for (const [x, y] of [[9, 9], [247, 9], [9, 119], [247, 119]]) { disc(pen, x, y, 5); } } else if (k % 5 === 2) { pen.lineWidth = 2.4; pen.beginPath(); pen.ellipse(128, 64, 119, 56, 0, 0, TAU); pen.stroke(); pen.lineWidth = 1; pen.beginPath(); pen.ellipse(128, 64, 113, 50, 0, 0, TAU); pen.stroke(); } else if (k % 5 === 3) { pen.fillRect(10, 10, 236, 4); pen.fillRect(10, 114, 236, 4); } else { rim(8, 1.6); }
     const round = k % 5 === 2;
-    const script = !old && k % FACES.length === 5;
+    const script = k % FACES.length === 5;
     const title = script ? s[0].charAt(0) + s[0].slice(1).toLowerCase() : s[0];
-    pen.save(); pen.translate(128, s[1] ? 58 : 72); fit(title, script ? 46 : old ? 44 : 40, round ? 196 : 218, `${weight}`); pen.restore();
+    pen.save(); pen.translate(128, s[1] ? 58 : 72); fit(title, script ? 46 : 40, round ? 196 : 218, `${weight}`); pen.restore();
     pen.fillRect(round ? 74 : 54, 67, round ? 108 : 148, 1.6);
     if (s[1]) { pen.save(); pen.translate(128, 86); fit(s[1], s[1] === 'POISON' ? 25 : 20, round ? 180 : 214, `${slant} ${s[1] === 'POISON' ? 700 : 400}`); pen.restore(); }
     if (s[2]) { pen.save(); pen.translate(128, 106); fit(s[2], 16, round ? 130 : 200, `${slant ? '' : 'italic'} 400`); pen.restore(); }
@@ -510,7 +520,6 @@ function stock() {
   }
   const [bottles, things] = [[], []];
   const said = SAID.map((_, k) => k).filter((k) => !SPENT.includes(k)).sort((a, b) => hash(a * 7.7 + 3) - hash(b * 7.7 + 3));
-  const trade = Array.from({ length: LABELS - SAID.length }, (_, k) => SAID.length + k);
   // The shelves nearest the eye first, so that the best labels are where they are read.
   const order = shelves.map((_, k) => k).sort((a, b) => { const v = (k) => Math.abs(shelves[k].y + 0.15 - (k < 15 ? 1.65 : 4.1)) + (k < 15 ? 0.25 : 0); return v(a) - v(b); });
   let [n, told, sold] = [0, 0, 0];
@@ -561,7 +570,7 @@ function stock() {
       const tells = shown && f.at[1] * b.high > 0.0085 && (b.set || hash(q * 23) > 0.12);
       if (tells) {
         const story = told < said.length && (!b.set || hash(q * 31) > 0.7) && b.form !== 16;
-        const k2 = story ? said[told] : trade[sold % trade.length];
+        const k2 = story ? said[told] : latin(sold);
         if (story) told += 1; else sold += 1;
         b.label = k2;
         const w = SAID[k2];
@@ -706,6 +715,66 @@ function drawSigns(pen, w, h) {
     pen.fillStyle = k % 2 ? '#5A0E0A' : '#1A1420'; pen.textAlign = 'center'; pen.textBaseline = 'middle';
     lines.forEach((text, j) => { let z = ch * 0.27; do { pen.font = `italic 700 ${z}px "Bradley Hand", "Segoe Print", "Snell Roundhand", cursive`; z -= 1; } while (z > 6 && pen.measureText(text).width > cw * 0.86); pen.save(); pen.translate(x + cw / 2, y + ch * (0.22 + 0.28 * j)); pen.rotate(-0.04 + 0.03 * hash(k + j)); pen.fillText(text, 0, 0); pen.restore(); });
   });
+}
+
+// Pages 384 by 560, four of them; then a band of engraving, the cabinet's title, and twelve small labels.
+const PAGE_AT = (k) => [k * 384, 0, 384, 560];
+const DAYBOOK = [
+  ['Day Book', 'Mon. Knee, grazed. Hers.', 'Plaster, and a story.', '', 'Tues. Hiccups (mine). Held', 'breath 4 hrs. No change.', 'Hiccups left of own accord.', '', 'Wed. No patients.', 'Reorganised bottles by', 'colour of the smell.', '', 'Thurs. See Wednesday. Undid it.'],
+  ['', 'Fri. Hand still in jar.', 'Waved at it. It waved back.', 'Reassuring!!', '', 'Sat. Cough, Judoon. Used the', 'BIG spoon.', '', 'Sun. Lost: one spoon, big.', '', 'NB. order more jelly babies', 'NB. who keeps eating them', 'NB. ah'],
+  ['Dispensed', 'Ood, one: song, hoarse.', 'Honey. Listened to all of it.', '', 'Sontaran: refuses to be ill.', 'Prescribed a rest. Refused.', 'Prescribed a battle. Better.', '', 'Lady, 1562: headache.', 'Two aspirin. NOT for me.', '', 'Cat: nothing wrong with cat.'],
+  ['', 'Self: new kidneys. Dislike', 'the colour.', '', 'Tea, 1 pot, hourly.', 'Works on everything.', '', 'Bandages running low. Have', 'used scarf. Scarf will', 'outlast us all.', '', 'Closed early. Moon was out.', '           D.'],
+];
+function drawWriting(pen, w, h, tools) {
+  const u = w / 1536;
+  pen.save();
+  pen.scale(u, h / 1152);
+  pen.fillStyle = '#FFFFFF';
+  pen.fillRect(0, 0, 1536, 1152);
+  const HANDS = '"Bradley Hand", "Segoe Print", "Snell Roundhand", cursive';
+  DAYBOOK.forEach((lines, p) => {
+    const [x, y, a, b] = PAGE_AT(p);
+    pen.fillStyle = '#F2E6C4';
+    pen.fillRect(x, y, a, b);
+    for (let k = 0; k < 60; k += 1) { pen.fillStyle = `rgba(140,92,40,${0.03 + 0.07 * hash(k * 3 + p)})`; disc(pen, x + hash(k * 1.7 + p) * a, y + hash(k * 2.9 + p) * b, 2 + 26 * hash(k * 5 + p) ** 3); }
+    for (const e of [0, 1]) { const g = pen.createLinearGradient(x + e * a, 0, x + e * a + (e ? -40 : 40), 0); g.addColorStop(0, 'rgba(120,78,34,0.4)'); g.addColorStop(1, 'rgba(120,78,34,0)'); pen.fillStyle = g; pen.fillRect(x, y, a, b); }
+    pen.strokeStyle = 'rgba(70,104,140,0.35)'; pen.lineWidth = 1.2;
+    for (let k = 0; k < 14; k += 1) { pen.beginPath(); pen.moveTo(x + 18, y + 72 + k * 34.5); pen.lineTo(x + a - 18, y + 72 + k * 34.5); pen.stroke(); }
+    pen.strokeStyle = 'rgba(170,50,40,0.4)'; pen.beginPath(); pen.moveTo(x + 46, y + 14); pen.lineTo(x + 46, y + b - 14); pen.stroke();
+    pen.textAlign = 'left'; pen.textBaseline = 'alphabetic';
+    lines.forEach((text, k) => {
+      if (!text) return;
+      const title = k === 0;
+      pen.fillStyle = title ? '#4A1410' : ['#16204A', '#1A1A30', '#121E40'][k % 3];
+      let z = title ? 40 : 27; do { pen.font = `italic 700 ${z}px ${HANDS}`; z -= 1; } while (z > 12 && pen.measureText(text).width > a - 76);
+      pen.save(); pen.translate(x + 54 + 5 * hash(k * 3 + p), y + 66 + k * 34.5); pen.rotate(-0.012 + 0.02 * (hash(k + p * 7) - 0.5)); pen.fillText(text, 0, 0); pen.restore();
+    });
+    // A blot, and on two of them the ring of a cup.
+    pen.fillStyle = 'rgba(22,28,64,0.85)'; disc(pen, x + a * (0.72 + 0.1 * hash(p)), y + b * 0.93, 4 + 5 * hash(p * 3)); disc(pen, x + a * (0.75 + 0.1 * hash(p)), y + b * 0.945, 2.4);
+    if (p === 1 || p === 2) { pen.strokeStyle = 'rgba(120,70,24,0.28)'; pen.lineWidth = 5; ring(pen, x + a * 0.7, y + b * 0.62, 62); }
+  });
+  // Engraved: dark in the cut, the light catching its lower edge.
+  const cut = (text, x, y, size, face) => { pen.font = `700 ${size}px ${face}`; pen.fillStyle = '#FFFFFF'; pen.fillText(text, x + 0.8, y + 1.4); pen.fillStyle = '#2A1608'; pen.fillText(text, x, y); };
+  const CAPS = '"Copperplate", "Copperplate Gothic Bold", Didot, Georgia, serif';
+  pen.fillStyle = '#E8E0D0'; pen.fillRect(0, 560, 1536, 40);
+  pen.fillStyle = '#4A2C12'; pen.fillRect(0, 563, 1536, 1.6); pen.fillRect(0, 595, 1536, 1.6);
+  pen.textAlign = 'center'; pen.textBaseline = 'middle';
+  for (const x of [384, 1152]) { cut('ONE HAND, RIGHT.  MINE.  LONDON, CHRISTMAS DAY', x, 580, 25, CAPS); }
+  for (const x of [0, 768, 1536]) gallifreyan(pen, x, 580, 13, '#2A1608', 5);
+  // The cabinet's title, and its labels in ivory.
+  pen.fillStyle = '#0F3428'; pen.fillRect(0, 616, 768, 96);
+  pen.strokeStyle = '#D8AE5C'; pen.lineWidth = 3; pen.strokeRect(9, 625, 750, 78); pen.lineWidth = 1.2; pen.strokeRect(16, 632, 736, 64);
+  pen.fillStyle = '#EBC77C'; pen.font = `700 47px ${CAPS}`; pen.fillText('INSTRUMENTS', 384, 659);
+  pen.font = 'italic 400 21px Baskerville, Georgia, serif'; pen.fillText('please put them back. Please', 384, 688);
+  tools.forEach(({ name, note }, k) => {
+    const [x, y] = [(k % 4) * 384, 736 + Math.floor(k / 4) * 104];
+    pen.fillStyle = '#EDE3C6'; pen.fillRect(x, y, 384, 104);
+    for (let q = 0; q < 12; q += 1) { pen.fillStyle = `rgba(150,104,50,${0.04 + 0.08 * hash(q + k * 3)})`; disc(pen, x + hash(q * 3 + k) * 384, y + hash(q * 5 + k) * 104, 30 * hash(q * 7 + k) ** 2 + 2); }
+    pen.strokeStyle = '#5A3A1C'; pen.lineWidth = 3; pen.strokeRect(x + 8, y + 8, 368, 88);
+    pen.fillStyle = '#1C120A'; pen.font = `700 41px ${CAPS}`; pen.fillText(name, x + 192, y + 42);
+    pen.fillStyle = '#5A1A12'; pen.font = 'italic 400 25px Baskerville, Georgia, serif'; pen.fillText(note, x + 192, y + 77);
+  });
+  pen.restore();
 }
 
 export function build(ctx) {
@@ -874,6 +943,23 @@ export function build(ctx) {
   bone.vertexColors = true;
   light(bone, 0.3);
 
+  // What is written: two day books' pages, a jar's engraving, the cabinet's title and its ivory labels, all in one drawing.
+  const tools = instruments();
+  const writing = canvasTex(px(1536), px(1152), (pen, w, h) => drawWriting(pen, w, h, tools));
+  writing.anisotropy = 8;
+  const written = (material) => { material.map = writing; return material; };
+  m.page = written(plain('#F4ECD2', 0.85, 0, 0.15, 0.3, THREE.DoubleSide));
+  m.ivory = written(plain('#FFFFFF', 0.3, 0, 0.1, 0.4));
+  m.ivory.emissive = new THREE.Color('#FFE9C4');      // the case's tube on them
+  m.ivory.emissiveMap = writing;
+  m.ivory.emissiveIntensity = 0.42;
+  m.napkin = own(std('#FFFFFF', { rough: 0.95, flat: false, emissive: '#B8AE98', ei: 0.16, side: THREE.DoubleSide }), 0.05, 0.2);
+  m.india = plain('#7A2A1C', 0.34, 0, 0.1, 0.5);
+  m.graven = written(plain('#C8923E', 0.24, 0.95, 0.2, 1.2));
+  m.bright = polished(ctx.toRoom);
+  m.ebony = plain('#1C110C', 0.2, 0, 0.15, 0.6);
+  // A shape's own square laid on part of that drawing, [x, y, wide, high] in its 1536 by 1152.
+  const into = (g, [x, y, a, b]) => { const uv = g.attributes.uv; for (let k = 0; k < uv.count; k += 1) uv.setXY(k, (x + uv.getX(k) * a) / 1536, 1 - (y + (1 - uv.getY(k)) * b) / 1152); return g; };
   const pile = crew(room);
   const under = shadows(room);
   const bench = new THREE.Group();                  // the same soft dark on the dispensary's counter
@@ -1209,7 +1295,9 @@ export function build(ctx) {
   const thing = cased(plain('#FFFFFF', 0.55, 0, 0.3, 0.25), cast, { thing: true });
   const shiny = cased(plain('#FFFFFF', 0.16, 0, 0.2, 0.6), cast, { thing: true });
   const signs = cased(own(std('#FFFFFF', { rough: 0.45, flat: false }), 0.4), cast, { thing: true });
-  signs.map = canvasTex(px(512), px(512), drawSigns);
+  signs.map = signs.emissiveMap = canvasTex(px(512), px(512), drawSigns);
+  signs.emissive = new THREE.Color('#FFFFFF');
+  signs.emissiveIntensity = 0.5;
   const card = (k, w, h) => { const g = new THREE.PlaneGeometry(w, h); const uv = g.attributes.uv; const [x, y, a, b] = k < 10 ? [(k % 2) / 2, 1 - (Math.floor(k / 2) + 1) / 10, 0.5, 0.1] : [((k - 10) % 3) / 3, 0.25 - Math.floor((k - 10) / 3) / 4, 1 / 3, 0.25]; for (let e = 0; e < 4; e += 1) uv.setXY(e, x + uv.getX(e) * a, y + uv.getY(e) * b); return g; };
   const tubes = lit('#FFC27A', 2.6);
   const { front: deep, tube: TUBE, lamp: LAMP } = SHELVES;
@@ -1242,7 +1330,7 @@ export function build(ctx) {
         // The tube in its brass gutter.
         pile.put(tubes, new THREE.CylinderGeometry(0.0062, 0.0062, TUBE.half * 2, 8, 1, true), wall(zc, y + th - TUBE.down, TUBE.out), [Math.PI / 2, 0, 0]);
         pile.put(shelfBrass, moulding([[0.012, 0.011], [0.034, 0.014], [0.05, 0.008], [0.058, -0.006], [0.0565, -0.007], [0.049, 0.006], [0.034, 0.012]], TUBE.half * 2 + 0.05), wall(zc, y + th - TUBE.down, 0), WEST);
-        for (const s of [-1, 1]) pile.put(shelfBrass, new THREE.CylinderGeometry(0.0085, 0.0085, 0.016, 8), wall(zc + s * (TUBE.half + 0.006), y + th - TUBE.down, TUBE.out), [Math.PI / 2, 0, 0]);
+        for (const s of [-1, 1]) pile.put(shelfBrass, new THREE.CylinderGeometry(0.0085, 0.0085, 0.016, 6), wall(zc + s * (TUBE.half + 0.006), y + th - TUBE.down, TUBE.out), [Math.PI / 2, 0, 0]);
         // The gallery rail, turned posts under it.
         store.put({ at: wall(near + 0.006, y + 0.0525, deep - 0.013), high: near - far + 0.012, thick: 0.0042, form: 99, turn: [-Math.PI / 2, 0, 0], cell, seed: hash(i * 3 + j) });
         for (let k = 0; k < 6; k += 1) store.put({ at: wall(near - 0.022 - (k / 5) * (near - far - 0.044), y, deep - 0.013), high: 0.0525, form: FORMS.length - 1, cell });
@@ -1250,7 +1338,7 @@ export function build(ctx) {
     }
     // The arched heads: a board cut to a flat arch, a bead of gilt and a moulding round its edge, a keystone.
     const [a, h] = [w / 2 - 0.034, 0.1];
-    const n = LOW ? 12 : 26;
+    const n = LOW ? 12 : 20;
     const curve = Array.from({ length: n + 1 }, (_, k) => { const t = Math.PI * (1 - k / n); return [Math.cos(t) * a, -h - 0.004 + Math.sin(t) * (h - 0.012)]; });
     for (let i = 0; i < bays; i += 1) {
       const at = wall(from - (i + 0.5) * w, y1 - 0.02, deep - 0.016);
@@ -1258,9 +1346,6 @@ export function build(ctx) {
       pile.put(shelfWood, swept(curve, [[-0.001, -0.012], [-0.001, 0.014], [0.004, 0.021], [0.01, 0.019], [0.013, 0.012]]), at, WEST);
       pile.put(shelfBrass, swept(curve, [[0.014, 0.012], [0.0155, 0.0165], [0.019, 0.0165], [0.0205, 0.012]]), at, WEST);
       pile.put(shelfWood, block(0.05, 0.062, 0.034, 0.008, i), [at[0] + 0.018, at[1] - 0.004, at[2]], WEST);
-      const top = y1 + (upper ? 0.062 : 0.026);
-      pile.put(signs, card(i + upper * 5, 0.42, upper ? 0.072 : 0.05), wall(from - (i + 0.5) * w, top, deep + 0.0125 + 0.004), WEST);
-      pile.put(shelfBrass, swept([[-0.21, -0.036], [0.21, -0.036], [0.21, 0.036], [-0.21, 0.036]].map(([x, y]) => [x, y * (upper ? 1 : 0.7)]), [[0, 0], [0, 0.005], [-0.005, 0.005], [-0.007, 0]], true), wall(from - (i + 0.5) * w, top, deep + 0.0125), WEST);
       // The picture lamp: a brass arm out of the cornice, a half round shade, the light in it.
       const z = from - (i + 0.5) * w;
       const [x, y] = [LEFT + lamp[0], lamp[1]];
@@ -1269,6 +1354,13 @@ export function build(ctx) {
       pile.put(shelfBrass, sheet(LOW ? 5 : 9, 1, (u, v) => { const t = -0.35 + u * 3.5; return [Math.cos(t) * 0.036, Math.sin(t) * 0.036, (v - 0.5) * 0.26]; }), [x, y, z]);
       for (const s of [-1, 1]) pile.put(shelfBrass, new THREE.CircleGeometry(0.036, 12, -0.35, 3.5), [x, y, z + s * 0.13]);
       pile.put(tubes, new THREE.CylinderGeometry(0.011, 0.011, 0.2, 8, 1, true), [x, y - 0.002, z], [Math.PI / 2, 0, 0]);
+      // The bay's name on an enamel plate carried before its lamp, tipped to whoever stands below, with nothing before it.
+      const lean = [0.42, Math.PI / 2, 0, 'YXZ'];
+      const [px0, py0] = [x + 0.05, y + 0.036];
+      pile.put(signs, card(i + upper * 5, 0.42, 0.072), [px0 + 0.0045, py0 - 0.002, z], lean);
+      pile.put(shelfBrass, swept([[-0.21, -0.036], [0.21, -0.036], [0.21, 0.036], [-0.21, 0.036]], [[0, 0], [0, 0.005], [-0.005, 0.005], [-0.007, 0]], true), [px0, py0, z], lean);
+      pile.put(shelfBrass, new THREE.PlaneGeometry(0.424, 0.076), [px0 - 0.001, py0, z], [-0.42, -Math.PI / 2, 0, 'YXZ']);
+      for (const s of [-1, 1]) pile.put(shelfBrass, rod([[x - 0.01, y + 0.034, z + s * 0.1], [px0 - 0.004, py0 + 0.01, z + s * 0.1]], 0.004, 1, 6));
     }
     // The cornice, with a course of teeth on the upper one.
     pile.put(shelfWood, face(long + 0.06, upper ? 0.16 : 0.07), wall(mid, y1 + (upper ? 0.08 : 0.03), deep + 0.012), WEST);
@@ -1288,11 +1380,11 @@ export function build(ctx) {
       // Jelly babies, dusted with starch, heads and stomachs and stubby arms.
       jar({ high: 0.2, label: named('JELLY BABIES'), style: 1, dye: '#B01020' });
       const inks = ['#B01424', '#D86A0C', '#D8A010', '#2C7A20', '#3A1C44', '#D85C7C'];
-      for (let k = 0; k < (LOW ? 14 : 30); k += 1) {
+      for (let k = 0; k < (LOW ? 14 : 28); k += 1) {
         const [r, a] = [0.041 * Math.sqrt(hash(k * 3.3)), hash(k * 5.1) * TAU];
         const p = [x + Math.cos(a) * r, y + 0.024 + 0.105 * (k / 30) + 0.008 * hash(k), z + Math.sin(a) * r];
         const turn = [hash(k * 7) * TAU, hash(k * 9) * TAU, hash(k * 11) * TAU];
-        const g = join([ball(0.0085, 7, 5).scale(1, 1.3, 0.72), ball(0.0062, 7, 5).translate(0, 0.0148, 0), new THREE.CylinderGeometry(0.0032, 0.0036, 0.026, 5).rotateZ(Math.PI / 2).translate(0, 0.0045, 0.002), new THREE.CylinderGeometry(0.0036, 0.004, 0.012, 5).translate(0.004, -0.0125, 0), new THREE.CylinderGeometry(0.0036, 0.004, 0.012, 5).translate(-0.004, -0.0125, 0)]);
+        const g = join([ball(0.0085, 6, 4).scale(1, 1.3, 0.72), ball(0.0062, 6, 4).translate(0, 0.0148, 0), new THREE.CylinderGeometry(0.0032, 0.0036, 0.026, 5, 1, true).rotateZ(Math.PI / 2).translate(0, 0.0045, 0.002), new THREE.CylinderGeometry(0.0036, 0.004, 0.012, 5, 1, true).translate(0.004, -0.0125, 0), new THREE.CylinderGeometry(0.0036, 0.004, 0.012, 5, 1, true).translate(-0.004, -0.0125, 0)]);
         put(shiny, g, p, turn, inks[Math.floor(hash(k * 13) * 6)]);
       }
     } else if (what === 'eyes') {
@@ -1390,7 +1482,7 @@ export function build(ctx) {
     const book = wall(-4.7, top, 0.412);
     for (const [z, out, a, b] of [[-3.35, 0.405, 0.46, 0.26], [-3.88, 0.4, 0.26, 0.24], [-4.7, 0.412, 0.42, 0.28], [-3.72, 0.38, 0.2, 0.18], [-4.35, 0.42, 0.13, 0.12], [-4.45, 0.36, 0.22, 0.2], [-5.42, 0.4, 0.17, 0.16], [-5.56, 0.36, 0.14, 0.14], [-6.2, 0.38, 0.26, 0.24], [-2.5, 0.4, 0.34, 0.3]]) onBench.put(LEFT + out, z, b, a);
     onBench.put(LEFT + SHELVES.front + 0.02, mz, 0.12, span + 0.6);
-    for (const s of [-1, 1]) pile.put(m.paper, draped(8, 1, (u, v) => { const x = s > 0 ? u : 1 - u; return [s * x * 0.17, 0.012 + 0.03 * Math.sin(Math.min(1, x * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * x), (v - 0.5) * -0.19]; }, (u, v) => [u, v], (u) => 0.55 + 0.5 * (s > 0 ? u : 1 - u)), book, [0, Math.PI / 2 + 0.06, 0]);
+    for (const s of [-1, 1]) pile.put(m.page, draped(8, 1, (u, v) => { const x = s > 0 ? u : 1 - u; return [s * x * 0.17, 0.012 + 0.03 * Math.sin(Math.min(1, x * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * x), (v - 0.5) * -0.19]; }, (u, v) => [((s > 0 ? 3 : 2) + u) / 4, 1 - ((1 - v) * 560) / 1152], (u) => 0.7 + 0.35 * (s > 0 ? u : 1 - u)), book, [0, Math.PI / 2 + 0.06, 0]);
     pile.put(m.leather, block(0.36, 0.01, 0.2, 0.003), [book[0], top + 0.006, book[2]], [0, Math.PI / 2 + 0.06, 0]);
     pile.put(m.dark, rod([[book[0] + 0.02, top + 0.05, book[2] - 0.02], [book[0] + 0.12, top + 0.056, book[2] - 0.1]], (t) => 0.0055 - 0.003 * t, 4, 7));
     for (const [z, out, high, form, stop, ink, stuff, glass, style, label] of [[-3.72, 0.38, 0.17, 3, 1, 'o', 0, 0, 0, -1], [-4.35, 0.42, 0.12, 6, 0, 'b', 0, 5, 0, named('COUGH MIXTURE')], [-4.45, 0.36, 0.2, 4, 1, 't', 3, 1, 0, -1], [-5.42, 0.4, 0.15, 0, 3, 'y', 4, 1, 7, named('SULPHUR')], [-5.56, 0.36, 0.2, 5, 0, 'r', 0, 0, 0, -1], [-6.2, 0.38, 0.22, 11, 2, 'v', 0, 0, 0, -1], [-2.5, 0.4, 0.26, 2, 0, 'a', 0, 2, 0, named('TEA')]]) store.put({ at: wall(z, top + 0.0005, out), high, form, stop, dye: tone(ink, stuff), stuff, glass: GLASSES[glass], style, label, level: FORMS[form].full * 0.85, seed: hash(z * 7), dust: 0.4, finish: stop === 0 ? 0 : 1, top: '#7A5230', turn: [0, 0.1, 0], cell: [0.94, 1.42, -2 - 1.04 * (Math.floor((-2 - z) / 1.04) + 1), -2 - 1.04 * Math.floor((-2 - z) / 1.04)] });
@@ -1699,58 +1791,156 @@ export function build(ctx) {
     }
     under.put(RIGHT - 0.28, cz, 0.85, 2.1);
   }
-  // The cabinet of instruments: white enamelled steel, glass on three sides, chrome laid out on its shelves.
+  // The cabinet of instruments: white enamelled steel on a moulded plinth, round posts and a cornice, two doors
+  // of bevelled plate on brass hinges, and in it, on green velvet under a warm tube, ten things one would
+  // rather not need, each with its ivory label.
   {
     const [cz, w, d, y0, y1] = [-4.1, 1.16, 0.4, 0.72, 1.98];
-    pile.put(m.enamel, block(w, y0 - 0.14, d, 0.016), east(cz, (y0 + 0.14) / 2, d / 2 + 0.01), EAST);
-    for (const s of [-1, 1]) for (const o of [0.05, d - 0.03]) pile.put(m.chrome, lathe([[0.014, 0], [0.024, 0.14]], 9), east(cz + s * (w / 2 - 0.05), 0, o));
-    for (const s of [-1, 1]) { pile.put(m.enamel, fascia(w / 2 - 0.03, y0 - 0.2, 0.014, 0.01), east(cz + s * w / 4, (y0 + 0.14) / 2, d + 0.01), EAST); pile.put(m.chrome, rod([east(cz + s * 0.05, 0.5, d + 0.02), east(cz + s * 0.05, 0.5, d + 0.045), east(cz + s * 0.05, 0.38, d + 0.045), east(cz + s * 0.05, 0.38, d + 0.02)], 0.006, 16)); }
-    const backlight = own(std('#0C2A20', { rough: 0.95, flat: false, emissive: '#FFFFFF', ei: 0.6 }), 0.1);
-    backlight.emissiveMap = canvasTex(64, 256, (pen, w2, h) => { for (let k = 0; k < 4; k += 1) { const g = pen.createLinearGradient(0, (k * h) / 4, 0, ((k + 1) * h) / 4); g.addColorStop(0, '#CDE8C8'); g.addColorStop(0.07, '#4E8A6A'); g.addColorStop(0.3, '#17402F'); g.addColorStop(0.7, '#0A1E17'); g.addColorStop(1, '#040C09'); pen.fillStyle = g; pen.fillRect(0, (k * h) / 4, w2, h / 4 + 1); } });
-    pile.put(backlight, new THREE.PlaneGeometry(w - 0.04, y1 - y0), east(cz, (y0 + y1) / 2, 0.03), EAST);
-    for (const s of [-1, 1]) for (const o of [0.03, d - 0.01]) pile.put(m.enamel, new THREE.BoxGeometry(0.034, y1 - y0, 0.034), east(cz + s * (w / 2 - 0.017), (y0 + y1) / 2, o), EAST);
-    pile.put(m.enamel, new THREE.BoxGeometry(0.03, y1 - y0, 0.026), east(cz, (y0 + y1) / 2, d - 0.006), EAST);
-    pile.put(m.enamel, vessel([[w / 2, d / 2 + 0.01, 0, 12], [w / 2 + 0.03, d / 2 + 0.035, 0.02, 12], [w / 2 + 0.03, d / 2 + 0.035, 0.05, 12], [w / 2, d / 2, 0.08, 10], [w / 2 - 0.14, d / 2 - 0.1, 0.12, 8], [0, 0, 0.13, 8]], 40), east(cz, y1 - 0.01, d / 2), [0, Math.PI / 2, 0]);
-    for (const s of [-1, 1]) { pile.put(m.pane, face(w / 2 - 0.05, y1 - y0 - 0.02), east(cz + s * w / 4, (y0 + y1) / 2, d - 0.004), EAST); pile.put(m.pane, face(d - 0.06, y1 - y0 - 0.02), east(cz + s * (w / 2 - 0.012), (y0 + y1) / 2, d / 2), [0, s > 0 ? 0 : Math.PI, 0]); pile.put(m.chrome, lathe([[0.008, 0], [0.008, 0.014], [0.015, 0.02], [0.012, 0.03], [0, 0.032]], 14), east(cz + s * 0.03, 1.3, d + 0.004), [0, 0, Math.PI / 2]); }
-    const shelfGap = (y1 - y0) / 4;
-    for (let j = 1; j < 4; j += 1) pile.put(m.glass, block(w - 0.06, 0.008, d - 0.06, 0.002), east(cz, y0 + j * shelfGap, d / 2), EAST);
-    // Forceps, shears and retractors hung by their rings from two steel rails, a bone saw under them.
-    const hung = (z, y, k) => {
-      const [x, long, sway] = [0.1 + 0.05 * (k % 2), 0.13 + 0.08 * hash(k * 3), 0.09 * (hash(k * 7) - 0.5)];
-      const open = 0.35 + 0.65 * hash(k * 5);
-      const at = (a, b) => east(z + a + sway * b, y - b, x);
-      if (k % 5 === 4) { pile.put(m.chrome, rod([at(0, 0.012), at(0, long * 0.7), at(0.012, long * 0.92), at(0.034, long)], (t) => 0.0042 - 0.0012 * t, 8, 6)); pile.put(m.chrome, loop(0.012, 0.0028, 14), at(0, 0), EAST); return; }
-      for (const s of [-1, 1]) {
-        pile.put(m.chrome, rod([at(s * 0.0135, 0.026), at(s * 0.009 * open, long * 0.4), at(-s * 0.002, long * 0.62), at(-s * 0.009 * open, long * 0.86), at(-s * (k % 3 ? 0.004 : 0.016) * open, long)], (t) => 0.0048 - 0.002 * t, 6, 6));
-        pile.put(m.chrome, loop(0.0128, 0.0034, 16), at(s * 0.0145, 0.012), EAST);
-      }
-      pile.put(m.steel, knob(0.0048), at(0, long * 0.6));
-    };
-    for (const [j, many] of [[2, 11], [3, 7]]) {
-      const y = y0 + (j + 1) * shelfGap - 0.045;
-      for (const o of [0.1, 0.15]) pile.put(m.chrome, rod([east(cz - w / 2 + 0.03, y, o), east(cz + w / 2 - 0.03, y, o)], 0.0035, 1, 6));
-      for (let k = 0; k < (LOW ? Math.ceil(many / 2) : many); k += 1) hung(cz - 0.49 + (k + 0.5) * ((j === 2 ? 0.98 : 0.6) / many), y, k + j * 20);
+    const [shelfGap, face0] = [(y1 - y0) / 4, d + 0.012];
+    // In its own measure: x to the right as one faces it, y from the floor, z out from the wall.
+    const base = new THREE.Matrix4().compose(new THREE.Vector3(RIGHT, 0, cz), new THREE.Quaternion().setFromEuler(new THREE.Euler(...EAST)), new THREE.Vector3(1, 1, 1));
+    const spin = new THREE.Object3D();
+    const cab = (material, g, at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1], tint = null, within = null) => { spin.position.set(...at); spin.rotation.set(turn[0], turn[1], turn[2], turn[3] ?? 'XYZ'); spin.scale.set(...size); spin.updateMatrix(); const all = base.clone(); if (within) all.multiply(within); pile.lay(material, g, all.multiply(spin.matrix), tint ? new THREE.Color(tint) : null); };
+    const [STEEL, BRASS] = ['#DCE2E6', '#F0A848'];
+    const m2 = { bright: [m.bright, STEEL], brassy: [m.bright, BRASS], ebony: [m.ebony, null] };
+    // The cupboard under it, its two doors panelled, on a plinth and four turned feet.
+    cab(m.enamel, block(w, y0 - 0.17, d - 0.01, 0.01), [0, (y0 + 0.11) / 2, d / 2 + 0.01]);
+    for (const s of [-1, 1]) for (const o of [0.06, d - 0.05]) cab(m.brass, lathe([[0.016, 0], [0.02, 0.006], [0.013, 0.02], [0.021, 0.05], [0.026, 0.07], [0.018, 0.09]], 14, 0.0005), [s * (w / 2 - 0.06), 0, o]);
+    const plinth = [[0.018, -0.05], [0.024, -0.046], [0.024, -0.012], [0.017, -0.004], [0.009, 0.0], [0.006, 0.012], [0, 0.014]];
+    const slab = [[0, -0.034], [0.006, -0.032], [0.01, -0.022], [0.02, -0.016], [0.026, -0.008], [0.026, 0.0], [0.02, 0.006], [-0.01, 0.006]];
+    const crown = [[0, -0.075], [0.005, -0.073], [0.005, -0.03], [0.012, -0.027], [0.013, -0.018], [0.022, -0.004], [0.036, 0.008], [0.041, 0.018], [0.05, 0.022], [0.052, 0.034], [0.046, 0.04], [-0.04, 0.043]];
+    const round = (section, y, out = 0) => { cab(m.enamel, moulding(section, w + 2 * out, 1), [0, y, d + 0.004 + out]); for (const s of [-1, 1]) cab(m.enamel, moulding(section, d + 0.01 + 2 * out, 1), [s * (w / 2 + out), y, d / 2], [0, (s * Math.PI) / 2, 0]); };
+    round(plinth, 0.14);
+    round(slab, y0);
+    for (const s of [-1, 1]) {
+      cab(m.enamel, fascia(w / 2 - 0.045, y0 - 0.27, 0.012, 0.008), [s * (w / 4 - 0.004), 0.415, d + 0.005]);
+      for (const g of framed(w / 2 - 0.13, y0 - 0.36, [[0.018, -0.002], [0.014, 0.004], [0.009, 0.005], [0.005, 0.0085], [0, 0.0085], [0, 0]])) cab(m.enamel, g, [s * (w / 4 - 0.004), 0.415, d + 0.017]);
+      cab(m.brass, lathe([[0.012, 0], [0.013, 0.002], [0.006, 0.006], [0.0055, 0.014], [0.0125, 0.02], [0.0135, 0.027], [0.009, 0.033], [0, 0.034]], 16, 0.0003), [s * 0.035, 0.49, d + 0.017], [Math.PI / 2, 0, 0]);
+      for (const y of [0.24, 0.59]) cab(m.brass, lathe([[0, -0.03], [0.004, -0.028], [0.0062, -0.022], [0.0062, 0.022], [0.004, 0.028], [0, 0.03]], 10, 0.0002), [s * (w / 2 - 0.018), y, d + 0.012]);
     }
-    // On the glass under them: a tray of scalpels, three syringes, an ear trumpet in brass, a stethoscope let fall in a coil.
+    // Its lining, in pleated velvet: a pool of light at the head of every shelf, the shadow of what hangs there.
+    const velvet = own(std('#04100C', { rough: 0.95, flat: false, emissive: '#FFFFFF', ei: 0.8 }), 0);
+    velvet.emissiveMap = canvasTex(px(512), px(512), (pen, a, b) => {
+      const [X, Y] = [(x) => (x / (w - 0.03) + 0.5) * a, (y) => b * (1 - (y - y0) / (y1 - y0))];
+      pen.fillStyle = '#020806'; pen.fillRect(0, 0, a, b);
+      for (let k = 0; k < 4; k += 1) for (const [x0, r, power] of [[0, 0.62, 0.9], [-0.3, 0.3, 0.5], [0.3, 0.3, 0.5]]) {
+        pen.save(); pen.beginPath(); pen.rect(0, Y(y0 + (k + 1) * shelfGap), a, b / 4 + 1); pen.clip(); pen.globalCompositeOperation = 'lighter';
+        pen.translate(X(x0), Y(y0 + (k + 1) * shelfGap - 0.015)); pen.scale((r * a) / w, b * 0.2);
+        const g = pen.createRadialGradient(0, 0, 0, 0, 0, 1); for (const [t, c] of [[0, 1], [0.25, 0.55], [0.6, 0.18], [1, 0]]) g.addColorStop(t, `rgba(${k > 1 ? '44,128,88' : '30,84,60'},${c * power})`); pen.fillStyle = g; pen.fillRect(-1, -1, 2, 2); pen.restore();
+      }
+      for (let k = 0; k < 96; k += 1) { pen.fillStyle = k % 2 ? 'rgba(0,0,0,0.34)' : 'rgba(150,230,180,0.035)'; pen.fillRect((k / 96) * a, 0, a / 96, b); }
+      for (const { name, at: [x, y] } of tools) for (const [dx, dy, r, q] of name === 'BONE SAW' ? [[-0.05, 0, 0.1, 0.035], [0.13, -0.01, 0.055, 0.055]] : name === 'LONG KNIFE' ? [[-0.03, 0, 0.13, 0.02]] : [[0, 0, 0.05, 0.095]]) {
+        pen.save(); pen.translate(X(x + dx + 0.008), Y(y + dy - 0.024)); pen.scale((r * a) / w, (q * b) / (y1 - y0)); const g = pen.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, 'rgba(0,0,0,0.8)'); g.addColorStop(0.5, 'rgba(0,0,0,0.5)'); g.addColorStop(1, 'rgba(0,0,0,0)'); pen.fillStyle = g; pen.fillRect(-1, -1, 2, 2); pen.restore();
+      }
+    });
+    cab(velvet, new THREE.PlaneGeometry(w - 0.03, y1 - y0), [0, (y0 + y1) / 2, 0.025]);
+    cab(m.enamel, new THREE.BoxGeometry(w, 0.02, d - 0.02), [0, y1 + 0.02, d / 2]);
+    // Round posts at its corners, ringed with brass; flat ones at the wall.
+    const post = [[0.021, 0], [0.021, 0.03], [0.0165, 0.036], [0.019, 0.044], [0.019, 0.052], [0.0145, 0.06], [0.0135, 0.075], [0.0135, y1 - y0 - 0.115], [0.0145, y1 - y0 - 0.1], [0.019, y1 - y0 - 0.092], [0.019, y1 - y0 - 0.084], [0.0165, y1 - y0 - 0.076], [0.021, y1 - y0 - 0.07], [0.021, y1 - y0]];
+    for (const s of [-1, 1]) {
+      cab(m.enamel, lathe(post, LOW ? 10 : 18, 0.0004), [s * (w / 2 - 0.017), y0, d - 0.012]);
+      for (const y of [y0 + 0.064, (y0 + y1) / 2, y1 - 0.105]) cab(m.brass, lathe([[0.0145, -0.005], [0.0172, -0.003], [0.0172, 0.003], [0.0145, 0.005]], 16, 0.0002), [s * (w / 2 - 0.017), y, d - 0.012]);
+      cab(m.enamel, new THREE.BoxGeometry(0.03, y1 - y0, 0.03), [s * (w / 2 - 0.015), (y0 + y1) / 2, 0.03]);
+      cab(m.pane, face(d - 0.06, y1 - y0 - 0.02), [s * (w / 2 - 0.012), (y0 + y1) / 2, d / 2], [0, (s * Math.PI) / 2, 0]);
+    }
+    // The cornice, its frieze with the title on it, and a low pediment.
+    round(crown, y1 + 0.05, -0.002);
+    cab(m.ivory, into(new THREE.PlaneGeometry(0.33, 0.04125), [0, 616, 768, 96]), [0, y1 + 0.0005, d + 0.0128]);
+    for (const g of framed(0.336, 0.047, [[0.004, 0], [0.0035, 0.003], [0.0005, 0.003], [0, 0]])) cab(m.brass, g, [0, y1 + 0.0005, d + 0.0125]);
+    cab(m.enamel, vessel([[w / 2 + 0.03, d / 2 + 0.012, 0, 12], [w / 2 - 0.06, d / 2 - 0.05, 0.03, 10], [w / 2 - 0.2, d / 2 - 0.1, 0.045, 8], [0, 0, 0.05, 8]], 40), [0, y1 + 0.09, d / 2]);
+    // The doors: moulded frames, plate glass ground to a bevel round its edge, three hinges each, a lever and a lock.
+    const [dw, dh] = [w / 2 - 0.0365, y1 - y0 - 0.052];
+    for (const s of [-1, 1]) {
+      const at = [s * (dw / 2 + 0.0015), (y0 + y1) / 2 - 0.018, face0 - 0.006];
+      for (const g of framed(dw, dh, [[0.036, 0], [0.036, 0.003], [0.031, 0.006], [0.029, 0.011], [0.022, 0.0135], [0.009, 0.0145], [0.005, 0.0125], [0.002, 0.012], [0, 0.009], [0, 0]])) cab(m.enamel, g, at);
+      for (const g of framed(dw - 0.071, dh - 0.071, [[0.0035, 0.0035], [0.001, 0.005], [0, 0.0035]])) cab(m.brass, g, at);
+      cab(m.pane, face(dw - 0.1, dh - 0.1), [at[0], at[1], at[2] + 0.005]);
+      for (const g of framed(dw - 0.074, dh - 0.074, [[0.016, 0.005], [0, 0.0012]])) cab(m.glass, g, at);
+      for (const y of [-0.43, 0, 0.43]) {
+        const hx = s * (w / 2 - 0.037);
+        cab(m.brass, lathe([[0, -0.034], [0.0028, -0.032], [0.0036, -0.028], [0.0024, -0.0245], [0.0058, -0.023], [0.0058, -0.0082], [0.0049, -0.0078], [0.0049, -0.007], [0.0058, -0.0066], [0.0058, 0.0066], [0.0049, 0.007], [0.0049, 0.0078], [0.0058, 0.0082], [0.0058, 0.023], [0.0024, 0.0245], [0.0036, 0.028], [0.0028, 0.032], [0, 0.034]], 8, 0.0006), [hx, at[1] + y, face0 + 0.0065]);
+        cab(m.brass, block(0.021, 0.045, 0.002, 0.0006), [hx - s * 0.0125, at[1] + y, face0 + 0.0082]);
+        for (const q of [-0.015, 0.015]) cab(m.old, new THREE.OctahedronGeometry(0.0023), [hx - s * 0.0155, at[1] + y + q, face0 + 0.0094], [0, 0, 0], [1, 1, 0.5]);
+      }
+      cab(m.brass, block(0.017, 0.082, 0.0026, 0.0009), [s * 0.0195, at[1] - 0.02, face0 + 0.0098]);
+      cab(m.brass, lathe([[0.0062, 0], [0.0052, 0.004], [0.0046, 0.016], [0.0062, 0.02], [0.0062, 0.026], [0, 0.0275]], 12, 0.0002), [s * 0.0195, at[1] - 0.002, face0 + 0.011], [Math.PI / 2, 0, 0]);
+      cab(m.brass, rod([[s * 0.0195, at[1] - 0.002, face0 + 0.033], [s * 0.038, at[1] - 0.003, face0 + 0.035], [s * 0.06, at[1] - 0.008, face0 + 0.032]], (t) => 0.0052 - 0.0012 * Math.sin(t * Math.PI) + 0.0008 * t, 8, 8));
+      cab(m.brass, new THREE.SphereGeometry(0.0066, 10, 7), [s * 0.0605, at[1] - 0.008, face0 + 0.032]);
+    }
+    cab(m.dark, forged([[-0.0018, -0.009], [0.0018, -0.009], [0.0012, -0.001], [0.0028, 0.002], [0, 0.0052], [-0.0028, 0.002], [-0.0012, -0.001]], 0.0008, 0.0002), [-0.0195, (y0 + y1) / 2 - 0.066, face0 + 0.0113]);
+    // A key left in the other lock, a luggage label on it.
+    cab(m.brass, rod([[0.0195, (y0 + y1) / 2 - 0.064, face0 + 0.01], [0.0195, (y0 + y1) / 2 - 0.064, face0 + 0.03]], 0.0022, 1, 7));
+    cab(m.brass, loop(0.0082, 0.0017, 16), [0.0195, (y0 + y1) / 2 - 0.064, face0 + 0.038], [0, Math.PI / 2, 0]);
+    // Shelves of plate glass on brass pins, the light coming green out of their edges; a tube under the cornice and each of the two above.
+    const cut = lit('#4FB08C', 0.55);
+    for (let j = 1; j < 4; j += 1) {
+      cab(m.glass, block(w - 0.05, 0.008, d - 0.06, 0.002), [0, y0 + j * shelfGap, d / 2 - 0.004]);
+      cab(cut, new THREE.PlaneGeometry(w - 0.056, 0.0066), [0, y0 + j * shelfGap, d - 0.0335]);
+      for (const s of [-1, 1]) for (const o of [0.06, d - 0.075]) cab(m.brass, lathe([[0.004, 0], [0.007, 0.004], [0.007, 0.007], [0, 0.0075]], 10, 0.0002), [s * (w / 2 - 0.042), y0 + j * shelfGap - 0.0118, o]);
+    }
+    for (const j of [2, 3]) {
+      const y = y0 + (j + 1) * shelfGap - (j === 3 ? 0.024 : 0.012);
+      cab(tubes, new THREE.CylinderGeometry(0.0048, 0.0048, w - 0.16, 8, 1, true), [0, y, 0.062], [0, 0, Math.PI / 2]);
+      cab(m.brass, moulding([[-0.012, 0.004], [-0.006, 0.0095], [0.004, 0.011], [0.012, 0.007], [0.0145, -0.002], [0.0135, -0.0055]], w - 0.13), [0, y, 0.064]);
+    }
+    // The ten of them, each on two brass pins, each with its label under it.
+    tools.forEach(({ at: [x, y], tag, parts }, k) => {
+      const lie = new THREE.Matrix4().makeScale(1.13, 1.13, 1.13).setPosition(x, y, 0.052);
+      for (const [kind, g, at, turn, size] of parts) cab(m2[kind][0], g, at, turn, size, m2[kind][1], lie);
+      const [tx0, ty0] = tag ? [x + tag[0], y + tag[1]] : [x, y0 + (y > y0 + 3 * shelfGap ? 3 : 2) * shelfGap + 0.026];
+      cab(m.ivory, into(new THREE.PlaneGeometry(0.1, 0.0271), [(k % 4) * 384, 736 + Math.floor(k / 4) * 104, 384, 104]), [tx0, ty0, 0.0335]);
+      for (const g of framed(0.1025, 0.0296, [[0.0022, 0.003], [0.0012, 0.0044], [0, 0.0035], [0, 0]])) cab(m.brass, g, [tx0, ty0, 0.029]);
+    });
+    // A stethoscope hung by its spring, its tubes falling to a bell; under it, on the glass, cloths folded for use.
     {
-      const y = y0 + 2 * shelfGap + 0.005;
-      pile.put(m.steel, vessel([[0.13, 0.07, 0, 6], [0.138, 0.078, 0.004, 6], [0.145, 0.085, 0.016, 6], [0.138, 0.078, 0.013, 6], [0, 0, 0.005, 6]], 28), east(cz - 0.34, y, 0.24), [0, Math.PI / 2, 0]);
-      for (let k = 0; k < 5; k += 1) { const z = cz - 0.44 + k * 0.045; pile.put(k % 2 ? m.brass : m.chrome, rod([east(z, y + 0.014, 0.29), east(z + 0.004, y + 0.014, 0.215)], (t) => 0.0042 - 0.0012 * t, 1, 7)); pile.put(m.chrome, sheet(1, 5, (u, v) => [(u - 0.5) * 0.009 * (1 - v ** 2.5), 0, -v * 0.034]), east(z + 0.004, y + 0.0145, 0.215), [0, -Math.PI / 2, 0]); }
-      for (let k = 0; k < 3; k += 1) { const z = cz - 0.1 + k * 0.05; const a = [east(z, y + 0.013, 0.31), east(z + 0.012, y + 0.013, 0.21)]; pile.put(m.glass, rod(a, 0.0105, 1, 14)); for (const e of a) pile.put(m.chrome, new THREE.SphereGeometry(0.0118, 10, 6), e, [0, 0, 0], [0.6, 1, 1]); pile.put(m.chrome, rod([a[1], east(z + 0.019, y + 0.013, 0.155)], 0.0014, 1, 5)); pile.put(m.chrome, rod([a[0], east(z - 0.004, y + 0.013, 0.345)], 0.0032, 1, 7)); pile.put(m.chrome, loop(0.0095, 0.0022, 14), east(z - 0.005, y + 0.014, 0.354), [Math.PI / 2, 0, 0]); }
-      pile.put(m.brass, lathe([[0.004, 0], [0.0055, 0.01], [0.0045, 0.03], [0.006, 0.09], [0.012, 0.13], [0.026, 0.165], [0.046, 0.185], [0.047, 0.188], [0.024, 0.166], [0, 0.12]], 26, 0.0004), east(cz + 0.09, y + 0.007, 0.2), [Math.PI / 2 - 0.215, 0, 0]);
-      pile.put(m.rubber, rod(Array.from({ length: 15 }, (_, k) => { const t = k / 14; const w0 = t * TAU * 1.6; return east(cz + 0.4 + Math.cos(w0) * (0.075 - 0.03 * t), y + 0.007 + 0.006 * t, 0.22 + Math.sin(w0) * (0.075 - 0.03 * t)); }), 0.0052, 34, 7, 0.2));
-      pile.put(m.chrome, lathe([[0.02, 0], [0.023, 0.003], [0.021, 0.009], [0.008, 0.013], [0.006, 0.022], [0, 0.024]], 22, 0.0003), east(cz + 0.475, y, 0.22));
-      for (const s of [-1, 1]) pile.put(m.chrome, rod([east(cz + 0.355, y + 0.012, 0.22), east(cz + 0.33 + s * 0.012, y + 0.012, 0.28), east(cz + 0.33 + s * 0.03, y + 0.014, 0.33), east(cz + 0.33 + s * 0.012, y + 0.02, 0.36)], 0.0034, 12, 7));
+      const [x, y] = [0.4, y0 + 3 * shelfGap - 0.045];
+      cab(m.brass, rod([[x, y + 0.012, 0.027], [x, y + 0.01, 0.06], [x, y + 0.02, 0.066]], 0.0032, 6, 6));
+      cab(m.bright, rod([[x - 0.045, y - 0.075, 0.056], [x - 0.052, y - 0.03, 0.058], [x - 0.03, y + 0.004, 0.056], [x, y + 0.013, 0.055], [x + 0.03, y + 0.004, 0.056], [x + 0.052, y - 0.03, 0.058], [x + 0.045, y - 0.075, 0.056]], 0.0034, 18, 8), [0, 0, 0], [0, 0, 0], [1, 1, 1], STEEL);
+      for (const s of [-1, 1]) {
+        cab(m.ebony, new THREE.SphereGeometry(0.0072, 9, 6), [x + s * 0.0445, y - 0.079, 0.056]);
+        cab(m.india, rod([[x + s * 0.052, y - 0.028, 0.06], [x + s * 0.066, y - 0.09, 0.064], [x + s * 0.05, y - 0.15, 0.07], [x + s * 0.012, y - 0.186, 0.076], [x + 0.004, y - 0.196, 0.08]], 0.0046, 16, 8));
+      }
+      cab(m.india, rod([[x + 0.004, y - 0.192, 0.08], [x + 0.012, y - 0.212, 0.1], [x + 0.05, y - 0.2175, 0.15], [x + 0.036, y - 0.2175, 0.215], [x - 0.02, y - 0.2175, 0.235]], 0.0046, 18, 8));
+      cab(m.bright, lathe([[0.0195, 0], [0.0225, 0.0015], [0.0225, 0.005], [0.0195, 0.0085], [0.009, 0.0115], [0.0058, 0.016], [0.0058, 0.024], [0, 0.026]], 22, 0.0002), [x - 0.042, y0 + 2 * shelfGap + 0.0045, 0.24], [0, 0, 0], [1, 1, 1], STEEL);
+    }
+    {
+      const y = y0 + 2 * shelfGap + 0.0045;
+      // A steel tray of scalpels, two glass syringes, an ear trumpet.
+      cab(m.steel, vessel([[0.122, 0.062, 0, 6], [0.13, 0.07, 0.004, 6], [0.137, 0.077, 0.015, 6], [0.141, 0.081, 0.0165, 6], [0.139, 0.079, 0.0175, 6], [0.131, 0.071, 0.0135, 6], [0, 0, 0.005, 6]], 34), [-0.36, y, 0.23], [0, 0.06, 0]);
+      for (let k = 0; k < 5; k += 1) {
+        const lie = new THREE.Matrix4().compose(new THREE.Vector3(-0.44 + k * 0.04, y + 0.0095, 0.232), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0.06 + 0.1 * (hash(k * 3) - 0.5))), new THREE.Vector3(1, 1, 1));
+        cab(k % 2 ? m.ebony : m.bright, forged([[-0.0035, -0.05], [0.0035, -0.05], [0.0042, -0.02], [0.003, 0.012], [-0.003, 0.012], [-0.0042, -0.02]], 0.005, 0.0014), [0, 0, 0], [0, 0, 0], [1, 1, 1], k % 2 ? null : STEEL, lie);
+        cab(m.bright, forged([[-0.0024, 0.01], [0.0034, 0.01], [0.0056, 0.024], [0.004, 0.038], [-0.0022, 0.047]], 0.0016, 0.0005), [0, 0, 0], [0, 0, 0], [1, 1, 1], STEEL, lie);
+      }
+      for (let k = 0; k < 2; k += 1) {
+        const lie = new THREE.Matrix4().compose(new THREE.Vector3(-0.145 + k * 0.05, y + 0.0135, 0.25), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0.12 * k)), new THREE.Vector3(1, 1, 1));
+        cab(m.glass, lathe([[0.0115, -0.04], [0.0115, 0.04]], 16), [0, 0, 0], [0, 0, 0], [1, 1, 1], null, lie);
+        for (const [q, r] of [[-0.043, 0.0132], [0.038, 0.0128]]) cab(m.bright, lathe([[0, 0], [r, 0.0005], [r, 0.0065], [0, 0.007]], 16, 0.0001), [0, q, 0], [0, 0, 0], [1, 1, 1], STEEL, lie);
+        cab(m.bright, lathe([[0.0042, 0], [0.003, 0.01], [0.0009, 0.012], [0.0006, 0.05], [0, 0.052]], 8, 0.0001), [0, 0.045, 0], [0, 0, 0], [1, 1, 1], STEEL, lie);
+        cab(m.bright, lathe([[0.0028, 0], [0.0028, 0.032]], 8), [0, -0.075, 0], [0, 0, 0], [1, 1, 1], STEEL, lie);
+        cab(m.bright, loop(0.0095, 0.0026, 16), [0, -0.0845, 0], [0, 0, 0], [1, 1, 1], STEEL, lie);
+        cab(m.hose, lathe([[0, 0], [0.0102, 0], [0.0102, 0.009], [0, 0.009]], 14), [0, -0.012 + k * 0.018, 0], [0, 0, 0], [1, 1, 1], null, lie);
+      }
+      cab(m.bright, lathe([[0.004, 0], [0.0062, 0.003], [0.0045, 0.012], [0.0055, 0.05], [0.0088, 0.1], [0.0155, 0.135], [0.029, 0.165], [0.0475, 0.182], [0.0495, 0.186], [0.047, 0.1865], [0.028, 0.168], [0.012, 0.13], [0, 0.11]], 26, 0.0003), [0.035, y + 0.0075, 0.17], [Math.PI / 2 - 0.23, 0, -0.5, 'YXZ'], [1, 1, 1], BRASS);
+      // Cloths, their folds toward one, a red thread along each hem.
+      for (let k = 0; k < 4; k += 1) {
+        const [a, b, t] = [0.2 - 0.006 * k, 0.15 - 0.004 * k, 0.0165];
+        const fold = [[-0.01, 0], [0.0, 0.0008], [0.0048, 0.003], [0.0068, 0.0055], [0.0052, 0.0078], [-0.001, 0.0083], [0.0054, 0.009], [0.0072, 0.0116], [0.005, 0.0146], [0, 0.0162], [-0.01, t]];
+        const at = [0.42 + 0.004 * (hash(k * 5) - 0.5), y + 0.0006 + k * 0.0168, 0.2];
+        const turn = [0, 0.07 * (hash(k * 7 + 2) - 0.5), 0];
+        const lie = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(1, 1, 1));
+        cab(m.napkin, block(a, t, b - 0.012, 0.005, k), [0, t / 2, -0.004], [0, 0, 0], [1, 1, 1], ['#F2EEE2', '#DDE6DE', '#F4F0E6', '#EDE6D4'][k], lie);
+        cab(m.napkin, moulding(fold, a - 0.004), [0, 0, b / 2 - 0.006], [0, 0, 0], [1, 1, 1], ['#F2EEE2', '#DDE6DE', '#F4F0E6', '#EDE6D4'][k], lie);
+        cab(m.hose, new THREE.BoxGeometry(0.0022, 0.0004, b - 0.02), [a / 2 - 0.018, t + 0.0003, 0], [0, 0, 0], [1, 1, 1], null, lie);
+      }
     }
     // Behind the bottles in use, the ones in store.
-    for (let k = 0; k < 11; k += 1) { const q = hash(k * 4.7 + 2); const form = [5, 6, 7, 15, 1][k % 5]; store.put({ at: east(cz - 0.5 + k * 0.1, y0 + shelfGap + 0.005, 0.09), high: 0.17 + 0.05 * q, form, stop: [0, 1, 0, 0, 1][k % 5], dye: LIT['abwsgrcktyu'[k]], stuff: [0, 0, 4, 0, 1][Math.floor(q * 5)], label: 100 + k, style: [0, 6, 1][k % 3], glass: GLASSES[[0, 1, 5, 0, 7][Math.floor(hash(q * 9) * 5)]], level: FORMS[form].full * (0.5 + 0.5 * q), seed: q, dust: 0.5, finish: k % 2 ? 1 : 0, top: '#7A5230', side: -1, turn: [0, Math.PI + 0.3 * (q - 0.5), 0], cell: [y0 + shelfGap, y0 + 2 * shelfGap, cz - w / 2, cz + w / 2] }); }
-    pile.put(m.chrome, lathe([[0.075, 0], [0.09, 0.008], [0.095, 0.05], [0.1, 0.052], [0.092, 0.046], [0.084, 0.012], [0, 0.008]], 32), east(cz + 0.2, y0 + 3 * shelfGap + 0.005, 0.2));
-    pile.put(m.chrome, lathe([[0.05, 0], [0.056, 0.006], [0.056, 0.1], [0.06, 0.104], [0.06, 0.12], [0.01, 0.13], [0.015, 0.145], [0, 0.15]], 26), east(cz + 0.42, y0 + 3 * shelfGap + 0.005, 0.18));
-    [[-0.06, 0.2, 0, 3, 'c', 0, 98], [0.1, 0.16, 6, 0, 'b', 0, named('IODINE')], [0.24, 0.2, 3, 1, 'o', 0, -1], [0.38, 0.17, 1, 0, 'v', 0, named('BELLADONNA')], [0.49, 0.13, 6, 4, 'r', 0, named('HEART, LEFT')]].forEach(([z, high, form, stop, ink, stuff, label], k) => store.put({ at: east(cz + z, y0 + shelfGap + 0.005, 0.2), high, form, stop, dye: tone(ink, stuff), stuff, label, style: [6, 1, 6, 3, 1][k], glass: GLASSES[k === 3 ? 7 : 0], level: FORMS[form].full * 0.9, seed: hash(k * 3 + 1), dust: 0.2, finish: [0, 1, 1, 1, 2][stop], top: stop === 4 ? '#7E0A0C' : '#7A5230', side: -1, turn: [0, Math.PI + 0.2 * (k % 2), 0], cell: [y0 + shelfGap, y0 + 2 * shelfGap, cz - w / 2, cz + w / 2] }));
-    pile.put(m.steel, sheet(1, 1, (u, v) => [(u - 0.5) * 0.3, v * 0.07 * (1 - 0.4 * u), 0]), east(cz - 0.1, y0 + 0.02, 0.18), EAST);
-    pile.put(m.walnut, rod([east(cz + 0.05, y0 + 0.05, 0.18), east(cz + 0.16, y0 + 0.06, 0.18), east(cz + 0.2, y0 + 0.03, 0.18)], 0.013, 10));
-    for (let k = 0; k < 2; k += 1) pile.put(m.linen, block(0.24, 0.05, 0.2, 0.02, k + 5), east(cz + 0.38, y0 + 0.03 + k * 0.05, 0.2), EAST);
-    pile.put(m.chrome, vessel([[0.16, 0.08, 0, 7], [0.17, 0.09, 0.01, 7], [0.17, 0.09, 0.09, 7], [0.176, 0.096, 0.095, 7], [0.176, 0.096, 0.11, 7], [0, 0, 0.12, 7]], 32), east(cz - 0.36, y0 + 0.005, 0.2), [0, Math.PI / 2, 0]);
+    for (let k = 0; k < 11; k += 1) { const q = hash(k * 4.7 + 2); const form = [5, 6, 7, 15, 1][k % 5]; store.put({ at: east(cz - 0.5 + k * 0.1, y0 + shelfGap + 0.005, 0.09), high: 0.17 + 0.05 * q, form, stop: [0, 1, 0, 0, 1][k % 5], dye: LIT['abwsgrcktyu'[k]], stuff: [0, 0, 4, 0, 1][Math.floor(q * 5)], label: latin(701 + k), style: [0, 6, 1][k % 3], glass: GLASSES[[0, 1, 5, 0, 7][Math.floor(hash(q * 9) * 5)]], level: FORMS[form].full * (0.5 + 0.5 * q), seed: q, dust: 0.5, finish: k % 2 ? 1 : 0, top: '#7A5230', side: -1, turn: [0, Math.PI + 0.3 * (q - 0.5), 0], cell: [y0 + shelfGap, y0 + 2 * shelfGap, cz - w / 2, cz + w / 2] }); }
+    [[-0.06, 0.2, 0, 3, 'c', 0, latin(700)], [0.1, 0.16, 6, 0, 'b', 0, named('IODINE')], [0.24, 0.2, 3, 1, 'o', 0, -1], [0.38, 0.17, 1, 0, 'v', 0, named('BELLADONNA')], [0.49, 0.13, 6, 4, 'r', 0, named('HEART, LEFT')]].forEach(([z, high, form, stop, ink, stuff, label], k) => store.put({ at: east(cz + z, y0 + shelfGap + 0.005, 0.2), high, form, stop, dye: tone(ink, stuff), stuff, label, style: [6, 1, 6, 3, 1][k], glass: GLASSES[k === 3 ? 7 : 0], level: FORMS[form].full * 0.9, seed: hash(k * 3 + 1), dust: 0.2, finish: [0, 1, 1, 1, 2][stop], top: stop === 4 ? '#7E0A0C' : '#7A5230', side: -1, turn: [0, Math.PI + 0.2 * (k % 2), 0], cell: [y0 + shelfGap, y0 + 2 * shelfGap, cz - w / 2, cz + w / 2] }));
+    // Below: a drum for boiling them, a bowl, more cloths.
+    cab(m.steel, vessel([[0.16, 0.08, 0, 7], [0.17, 0.09, 0.01, 7], [0.17, 0.09, 0.09, 7], [0.176, 0.096, 0.095, 7], [0.176, 0.096, 0.11, 7], [0, 0, 0.12, 7]], 32), [-0.34, y0 + 0.012, 0.2]);
+    cab(m.bright, lathe([[0.075, 0], [0.09, 0.008], [0.095, 0.05], [0.1, 0.052], [0.092, 0.046], [0.084, 0.012], [0, 0.008]], 30, 0.0005), [0.02, y0 + 0.012, 0.21], [0, 0, 0], [1, 1, 1], STEEL);
+    for (let k = 0; k < 3; k += 1) cab(m.linen, block(0.24, 0.04, 0.2, 0.014, k + 5), [0.34, y0 + 0.034 + k * 0.041, 0.2]);
     under.put(RIGHT - 0.24, cz, 0.85, 1.6);
   }
   // The clock over them: an opal dial lit from behind, in a bronze case.
@@ -1842,6 +2032,7 @@ export function build(ctx) {
       }`,
   });
   const [tx, tz] = [TANK.x, -TANK.d];
+  const flecks = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.0042), lit('#FFE6B0', 1.1), LOW ? 10 : 30);      // adrift in it
   const bubbles = new THREE.InstancedMesh(LOW ? new THREE.OctahedronGeometry(0.009, 0) : new THREE.SphereGeometry(0.009, 8, 6), basic('#B8FFE0', { opacity: 0.6 }), LOW ? 10 : 20);
   {
     const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.72, LOW ? 24 : 44, 1, true).translate(0, 1.36, 0), water);
@@ -1870,27 +2061,20 @@ export function build(ctx) {
     pile.put(m.hose, block(0.005, 0.055, 0.002, 0.0005), [tx + 0.048, 0.25, tz + 0.524], [0, 0, 0.6]);
     pile.put(m.hose, loop(0.05, 0.009, 24), [tx + 0.32, 0.23, tz + 0.45], [0, 0.6, 0]);
     pile.put(m.brass, rod([[tx + 0.24, 0.23, tz + 0.4], [tx + 0.32, 0.23, tz + 0.46]], 0.012));
-    // The cutting: a knuckled stem that forks and forks again.
-    const young = copied(mats.coral);               // paler than the ship's own, the water's light coming through it
-    young.color.setRGB(2.5, 2.45, 2.3);
-    young.emissive = new THREE.Color('#0C2A20');
+    // The cutting: the ship's own coral, forking and forking again, thin and pale where it is newest.
+    const young = copied(mats.coral);
+    young.color.setRGB(2.5, 2.3, 2.15);
+    young.emissive = new THREE.Color('#000000');
     young.bumpScale = 3;
     young.vertexColors = true;
-    light(young, 0.1);
-    const twig = (list, r, s) => { pile.put(young, growth(list, r * 1.35, r * 1.35, 0.6, 14, 8, s, list[0][1] < 0.45 ? 0.6 : 0), [tx, 0, tz]); const e = list.at(-1); pile.put(young, new THREE.SphereGeometry(r * 0.6, 8, 6), [tx + e[0], e[1] - r * 0.3, tz + e[2]], [0, s, 0], [1.1, 1.3, 1.1]); };
-    twig([[0, 0.42, 0], [0.03, 0.72, 0.02], [-0.02, 1.0, 0.03], [0.02, 1.26, 0]], 0.062, 3);
-    twig([[0.02, 0.75, 0.02], [0.13, 0.95, 0.06], [0.17, 1.2, 0.03], [0.24, 1.42, 0.05]], 0.036, 5);
-    twig([[-0.01, 0.9, 0.03], [-0.12, 1.08, 0.0], [-0.17, 1.34, 0.05], [-0.14, 1.6, 0.08]], 0.034, 7);
-    twig([[0.0, 1.18, 0], [0.06, 1.38, -0.05], [0.05, 1.6, -0.04], [0.1, 1.78, 0.0]], 0.03, 9);
-    twig([[-0.01, 0.62, 0.02], [-0.1, 0.72, 0.1], [-0.2, 0.92, 0.12]], 0.028, 11);
-    twig([[0.16, 1.16, 0.04], [0.12, 1.36, 0.12], [0.15, 1.52, 0.14]], 0.022, 13);
-    twig([[0.03, 0.5, -0.02], [0.14, 0.62, -0.1], [0.22, 0.84, -0.12], [0.2, 1.04, -0.14]], 0.03, 15);
-    twig([[-0.15, 1.2, 0.03], [-0.24, 1.34, -0.02], [-0.25, 1.5, 0.0]], 0.02, 17);
-    twig([[0.22, 1.34, 0.05], [0.28, 1.5, 0.0], [0.27, 1.66, 0.02]], 0.019, 19);
+    if (!LOW) pitted(young, { relief: 2, grime: 0.12 });
+    light(throughlit(young), 0.05);
+    for (const g of cutting(4, [0.33, 1.98])) pile.put(young, g, [tx, 0, tz]);
+    pile.put(young, new THREE.SphereGeometry(0.115, 14, 7).scale(1.25, 0.34, 1), [tx, 0.462, tz]);
     // Pebbles and a few shells it was brought home on.
-    for (let k = 0; k < (LOW ? 8 : 22); k += 1) { const [q, a] = [0.12 + 0.24 * hash(k * 3.1), k * 2.4]; pile.put(k % 4 ? young : m.clay, new THREE.SphereGeometry(0.018 + 0.026 * hash(k * 5.3), 8, 5), [tx + Math.cos(a) * q, 0.47, tz + Math.sin(a) * q], [0, a, 0], [1.3, 0.6, 1]); }
-    bubbles.frustumCulled = false;
-    room.add(bubbles);
+    for (let k = 0; k < (LOW ? 8 : 22); k += 1) { const [q, a] = [0.12 + 0.24 * hash(k * 3.1), k * 2.4]; pile.put(k % 4 ? young : m.clay, new THREE.SphereGeometry(0.018 + 0.026 * hash(k * 5.3), 7, 4), [tx + Math.cos(a) * q, 0.47, tz + Math.sin(a) * q], [0, a, 0], [1.3, 0.6, 1]); }
+    bubbles.frustumCulled = flecks.frustumCulled = false;
+    room.add(bubbles, flecks);
     under.put(tx, tz, 1.7, 1.7);
     under.put(tx, tz, 1.35, 1.35);
   }
@@ -1976,7 +2160,7 @@ export function build(ctx) {
   // At the gallery's far end
   ///////////////
   // A desk under the vault, and on it a jar in which a right hand is kept, and moves.
-  const kept = new THREE.Group();
+  const kept = keptHand();
   {
     const [x, z, y] = [-7.05, -6.92, DECK + 0.78];
     pile.put(m.walnut, block(1.5, 0.045, 0.56, 0.014, 5), [x, y - 0.022, z]);
@@ -1997,7 +2181,7 @@ export function build(ctx) {
       pile.put(m.pane, new THREE.BoxGeometry(0.056, 0.0014, 0.018), up(0.034, 0.0562), [-tilt, 0, 0]);
       pile.put(m.chrome, lathe([[0, 0], [0.017, 0.001], [0.018, 0.004], [0, 0.0045]], 18), up(0.03, 0.006), [-0.9, 0, 0]);
       for (const s of [-1, 1]) pile.put(m.brass, lathe([[0.003, 0], [0.003, 0.012], [0.0115, 0.013], [0.0115, 0.021], [0, 0.022]], 16), up(-0.028, 0.12), [0, 0, (-s * Math.PI) / 2]);
-      for (const s of [-1, 1]) pile.put(m.paper, draped(8, 1, (u, v) => { const q = s > 0 ? u : 1 - u; return [s * q * 0.13, 0.01 + 0.022 * Math.sin(Math.min(1, q * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * q), (v - 0.5) * -0.19]; }, (u, v) => [u, v], (u) => 0.55 + 0.5 * (s > 0 ? u : 1 - u)), [x + 0.13, y, z + 0.11], [0, 0.12, 0]);
+      for (const s of [-1, 1]) pile.put(m.page, draped(8, 1, (u, v) => { const q = s > 0 ? u : 1 - u; return [s * q * 0.13, 0.01 + 0.022 * Math.sin(Math.min(1, q * 1.4) * Math.PI) ** 0.7 * (1 - 0.4 * q), (v - 0.5) * -0.19]; }, (u, v) => [((s > 0 ? 1 : 0) + u) / 4, 1 - ((1 - v) * 560) / 1152], (u) => 0.7 + 0.35 * (s > 0 ? u : 1 - u)), [x + 0.13, y, z + 0.11], [0, 0.12, 0]);
       pile.put(m.leather, block(0.275, 0.009, 0.2, 0.003), [x + 0.13, y + 0.005, z + 0.11], [0, 0.12, 0]);
       const inkAt = [x + 0.2, y, z - 0.12];
       store.put({ at: inkAt, high: 0.055, form: 8, stop: -1, dye: LIT.i, level: 0.5, label: named('INK, SECRET'), style: 6, seed: 0.4, dust: 0.3, turn: [0, -Math.PI / 2, 0], cell: [y, y + 0.4, -7.24, -6.3] });
@@ -2007,22 +2191,21 @@ export function build(ctx) {
       pile.put(m.hose, new THREE.CircleGeometry(0.034, 18), [x + 0.58, y + 0.034, z + 0.1], [-Math.PI / 2, 0, 0]);
     }
     const j = [x - 0.12, y, z];
-    pile.put(m.glass, lathe([[0.115, 0.05], [0.115, 0.38]], 36), j);
-    pile.put(m.steel, lathe([[0.135, 0], [0.135, 0.03], [0.125, 0.04], [0.125, 0.055], [0.1, 0.055], [0, 0.055]], 36), j);
-    pile.put(m.steel, lathe([[0.1, 0.37], [0.125, 0.37], [0.125, 0.395], [0.11, 0.42], [0.05, 0.43], [0.02, 0.45], [0, 0.45]], 36), j);
-    const brine = new THREE.Mesh(new THREE.CylinderGeometry(0.111, 0.111, 0.32, 32, 1, true).translate(0, 0.21, 0), new THREE.MeshBasicMaterial({ color: '#3A8A70', side: THREE.BackSide, transparent: false }));
-    brine.material.map = canvasTex(16, 128, (pen, w, h) => { const g = pen.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#103028'); g.addColorStop(0.6, '#3A8A78'); g.addColorStop(1, '#E8FFE8'); pen.fillStyle = g; pen.fillRect(0, 0, w, h); });
-    brine.position.set(...j);
-    room.add(brine);
-    kept.position.set(j[0], y + 0.07, j[2]);
-    room.add(kept);
-    const p = crew(kept);
-    const flesh = own(std('#C08A6E', { rough: 0.5, flat: false, emissive: '#2A3A2A', ei: 0.8 }), 0, 0.2);
-    p.put(flesh, lathe([[0.0, 0], [0.026, 0.002], [0.029, 0.02], [0.025, 0.05]], 18), [0, 0, 0], [0, 0, 0], [1.1, 1, 0.8]);
-    p.put(flesh, vessel([[0.027, 0.02, 0.045, 2.4], [0.036, 0.018, 0.08, 2.6], [0.042, 0.016, 0.115, 2.8], [0.04, 0.013, 0.135, 2.8], [0.03, 0.007, 0.142, 2.6], [0, 0, 0.143, 2]], 22));
-    for (let k = 0; k < 4; k += 1) { const a = (k - 1.5) * 0.021; const long = [0.066, 0.076, 0.07, 0.052][k]; p.put(flesh, rod([[a, 0.128, 0], [a * 1.15, 0.128 + long * 0.45, 0.006], [a * 1.22, 0.128 + long * 0.8, 0.016], [a * 1.22, 0.128 + long, 0.026]], (t) => 0.0092 * (1 - 0.22 * t) * Math.sqrt(Math.max(0.05, 1 - Math.max(0, t - 0.86) ** 2 * 45)), 6, 8)); }
-    p.put(flesh, rod([[0.026, 0.06, 0.004], [0.046, 0.088, 0.012], [0.056, 0.112, 0.022], [0.058, 0.13, 0.03]], (t) => 0.0125 * (1 - 0.3 * t) * Math.sqrt(Math.max(0.05, 1 - Math.max(0, t - 0.86) ** 2 * 45)), 12, 10));
-    p.done();
+    kept.mesh.position.set(...j);
+    room.add(kept.mesh);
+    // Its foot turned in brass and engraved, a lamp under the glass; its lid with a knob and a tap for the gas.
+    const round = LOW ? 24 : 48;
+    pile.put(m.brass, lathe([[0.153, 0], [0.153, 0.005], [0.149, 0.0085], [0.1425, 0.0105], [0.1405, 0.0125], [0.1405, 0.0365], [0.1425, 0.0385], [0.147, 0.0405], [0.147, 0.0445], [0.139, 0.0475], [0.126, 0.05], [0.1195, 0.0545], [0.1195, 0.0585], [0.1155, 0.0595]], round, 0.0004), j);
+    pile.put(m.graven, into(new THREE.CylinderGeometry(0.1412, 0.1412, 0.0235, round, 1, true), [0, 560, 1536, 40]), [j[0], y + 0.0245, j[2]], [0, 0.35, 0]);
+    pile.put(m.brass, lathe([[0.1155, 0.363], [0.121, 0.3645], [0.1235, 0.368], [0.1235, 0.374], [0.1205, 0.3765], [0.1205, 0.3855], [0.1235, 0.388], [0.1235, 0.3925], [0.117, 0.3985], [0.1, 0.4045], [0.07, 0.4125], [0.04, 0.4175], [0.018, 0.4205], [0.0125, 0.4255], [0.0125, 0.4325], [0.019, 0.4385], [0.0215, 0.4465], [0.018, 0.4545], [0.008, 0.459], [0, 0.4595]], round, 0.0004), j);
+    for (let k = 0; k < 8; k += 1) { const a = (k / 8) * TAU + 0.2; pile.put(m.brass, lathe([[0.0052, 0], [0.0046, 0.002], [0, 0.0032]], 8, 0.0001), [j[0] + Math.sin(a) * 0.1, y + 0.4038, j[2] + Math.cos(a) * 0.1], [0.28 * Math.cos(a), 0, -0.28 * Math.sin(a)]); }
+    pile.put(m.brass, rod([[j[0] - 0.055, y + 0.41, j[2] - 0.02], [j[0] - 0.055, y + 0.436, j[2] - 0.02], [j[0] - 0.09, y + 0.446, j[2] - 0.03], [j[0] - 0.145, y + 0.4, j[2] - 0.045], [j[0] - 0.158, y + 0.2, j[2] - 0.05], [j[0] - 0.156, y + 0.012, j[2] - 0.05]], 0.0038, 24, 7, 0.24));
+    pile.put(m.brass, new THREE.BoxGeometry(0.022, 0.0035, 0.0075), [j[0] - 0.055, y + 0.43, j[2] - 0.007], [0, 0.5, 0]);
+    // The light it throws on the desk and the wall.
+    const spill = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    spill.map = canvasTex(64, 64, (pen, w) => { pen.fillStyle = '#000000'; pen.fillRect(0, 0, w, w); const g = pen.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); for (const [at, ink] of [[0, '#1B5A3A'], [0.3, '#103A26'], [0.65, '#051510'], [1, '#000000']]) g.addColorStop(at, ink); pen.fillStyle = g; pen.fillRect(0, 0, w, w); });
+    pile.put(spill, new THREE.PlaneGeometry(0.72, 0.52), [j[0], y + 0.0016, j[2] + 0.01], [-Math.PI / 2, 0, 0]);
+    pile.put(spill, new THREE.PlaneGeometry(1.1, 1.0), [j[0], y + 0.26, -BACK + 0.012]);
   }
   // Books and jars on the gallery's floor by the stair, set down and forgotten.
   // Drops from the taps and the hung bottles.
@@ -2064,8 +2247,9 @@ export function build(ctx) {
     bubbles.instanceMatrix.needsUpdate = true;
     for (let k = 0; k < motes.count; k += 1) { const [a, b2, c2] = [hash(k * 3.1), hash(k * 5.3), hash(k * 7.7)]; const r = 0.066 * Math.sqrt(b2); const w = t * (0.25 + 0.5 * a) * (k % 2 ? 1 : -1) + c2 * TAU; set(motes, k, motesAt[0] + Math.cos(w) * r, motesAt[1] + 0.03 + 0.18 * (0.5 + 0.5 * Math.sin(t * (0.2 + 0.3 * c2) + a * TAU)), motesAt[2] + Math.sin(w) * r, 0.5 + 0.7 * (0.5 + 0.5 * Math.sin(t * (1 + 2 * b2) + k))); }
     motes.instanceMatrix.needsUpdate = true;
-    kept.rotation.y = 0.5 + 0.25 * Math.sin(t * 0.13);
-    kept.rotation.z = 0.05 * Math.sin(t * 0.31);
+    kept.move(t);
+    for (let k = 0; k < flecks.count; k += 1) { const [a, b2, c2] = [hash(k * 3.7), hash(k * 6.1), hash(k * 8.3)]; const w = t * (0.05 + 0.06 * a) * (k % 2 ? 1 : -1) + c2 * TAU; const r = 0.1 + 0.27 * Math.sqrt(b2); set(flecks, k, tx + Math.cos(w) * r, 0.62 + 1.36 * (0.5 + 0.5 * Math.sin(t * (0.05 + 0.05 * c2) + a * TAU)), tz + Math.sin(w) * r, 0.45 + 0.8 * (0.5 + 0.5 * Math.sin(t * (0.6 + b2) + k))); }
+    flecks.instanceMatrix.needsUpdate = true;
     hands[2].rotation.z = -(Math.floor(t) + ease(clamp((t % 1) * 7))) * (TAU / 60);
     hands[1].rotation.z = -(t / 3600 + 0.17) * TAU;
     hands[0].rotation.z = -(t / 43200 + 0.93) * TAU;

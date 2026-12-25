@@ -1141,8 +1141,8 @@ test('whoever makes for the way out of a room behind a sonic door is not caught 
 });
 
 // The sick bay's dispensary, two storeys of shelves and all that stands on them, has more.
-const MOST = { sickbay: 110000 };
-test('each room behind a sonic door has at most 60,000 triangles, the sick bay 110,000', async () => {
+const MOST = { sickbay: 120000 };
+test('each room behind a sonic door has at most 60,000 triangles, the sick bay 120,000', async () => {
   const spec = (await import('../tardis.js')).default;
   const inner = spec.interior.build(new THREE.Scene());
   for (const id of Object.keys(CLOSETS)) {
