@@ -241,41 +241,6 @@ function topping(desk, pile, m) {
   desk.add(top);
 }
 
-// A book lying open: two blocks of leaves that swell from the gutter and fall to their edges, each
-// drawn over with half of 'map', between boards.
-export function opened(pile, { at, turn, w, h, thick }, pages, cover, edge) {
-  const nx = 10;
-  const put = (material, shape) => pile.put(material, shape, at, [0, turn, 0]);
-  const rise = (t) => thick * (0.32 + 0.68 * Math.sin(Math.PI * (0.08 + 0.72 * t ** 0.62)) ** 1.0) * (1 - 0.18 * t);
-  for (const side of [-1, 1]) {
-    const tall = side < 0 ? 1 : 0.8;
-    const [position, normal, uv] = [[], [], []];
-    const [ePos, eNor, eUv] = [[], [], []];
-    const lift = (t) => 0.006 + rise(t) * tall;
-    for (let i = 0; i < nx; i += 1) {
-      const [t0, t1] = [i / nx, (i + 1) / nx];
-      const p = (t, k) => [side * t * w, lift(t), (k - 0.5) * h];
-      const slope = (t) => { const e = 0.01; const d = (lift(Math.min(1, t + e)) - lift(Math.max(0, t - e))) / ((Math.min(1, t + e) - Math.max(0, t - e)) * w); const l = Math.hypot(d, 1); return [(-side * d) / l, 1 / l, 0]; };
-      const corners = side > 0 ? [[t0, 1], [t1, 1], [t1, 0], [t0, 0]] : [[t1, 1], [t0, 1], [t0, 0], [t1, 0]];
-      for (const q of [0, 1, 2, 0, 2, 3]) { const [t, k] = corners[q]; position.push(...p(t, k)); normal.push(...slope(t)); uv.push(0.5 + side * t * 0.5, 1 - k); }
-      // The leaves' edges at head and tail.
-      for (const e of [-1, 1]) { const z = (e * h) / 2; const row = [[side * t0 * w, 0.006, z], [side * t1 * w, 0.006, z], [side * t1 * w, lift(t1), z], [side * t0 * w, lift(t0), z]]; const order = side * e > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]; for (const q of order) { ePos.push(...row[q]); eNor.push(0, 0, e); eUv.push(row[q][0] * 3, row[q][1] * 60); } }
-    }
-    const x = side * w;
-    const row = [[x, 0.006, h / 2], [x, 0.006, -h / 2], [x, lift(1), -h / 2], [x, lift(1), h / 2]];
-    for (const q of side > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { ePos.push(...row[q]); eNor.push(side, 0, 0); eUv.push(row[q][2] * 3, row[q][1] * 60); }
-    put(pages, shapeOf(position, normal, uv));
-    put(edge, shapeOf(ePos, eNor, eUv));
-    put(cover, bound(new THREE.BoxGeometry(w + 0.012, 0.005, h + 0.022), 0, true).translate(side * (w + 0.012) / 2, 0.0035, 0));
-  }
-}
-
-// Leaves seen edge on.
-const edges = () => {
-  const map = canvasTex(64, 128, (pen, w, h) => { const rand = dice(2); pen.fillStyle = '#C8B488'; pen.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 2) { pen.fillStyle = 'rgba(' + (rand() < 0.6 ? '84,56,28' : '240,224,184') + ',' + rand() * 0.55 + ')'; pen.fillRect(0, y, w, 1.2); } });
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  return map;
-};
 const lit = (map, how = {}, wearing = {}) => {
   const material = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#FFE4C0', emissiveIntensity: 0.14, roughness: 0.85, ...how });
   map.anisotropy = 8;
@@ -283,9 +248,9 @@ const lit = (map, how = {}, wearing = {}) => {
 };
 
 function folio(desk, pile, m, [x, z], turn) {
-  const pages = m.folio = lit(canvasTex(px(1536), px(1080), drawFolio), { emissiveIntensity: 0.14, color: '#D8CCB0' });
-  m.leafEdge = lit(edges(), { emissiveIntensity: 0.1 });
-  opened(pile, { at: [x, BOARD + 0.0045, z], turn, w: 0.25, h: 0.35, thick: 0.03 }, pages, m.redBook, m.leafEdge);
+  const book = stock('large');
+  book.open({ book: 'folio', pages: canvasTex(px(1536), px(1080), drawFolio), tint: '#D8CCB0', at: [x, BOARD + 0.0045, z], turn, wide: 0.5, high: 0.35, thick: 0.03 });
+  book.done(desk, { emissive: '#FFE4C0', glow: 0.14, light: (material) => worn(material, { grime: 0.12, relief: 0, mirror: 0 }) });
   // Its ribbon, down the gutter and off over the hide.
   const [c, s] = [Math.cos(turn), Math.sin(turn)];
   const on = (u, y, v) => [x + u * c + v * s, BOARD + y, z - u * s + v * c];
@@ -397,7 +362,7 @@ function volumes(desk, [sx, sz, many, turn]) {
   const { top } = books.pile({ at: [sx, y, sz], turn, many, loose: 0.7, fits: (book) => book.h > 0.21 && book.w > 0.022 });
   books.pile({ at: [0.86, y, -0.5], turn: Math.PI + 0.3, many: 3 });
   books.pile({ at: [-1.12, y, -0.52], turn: Math.PI - 0.5, many: 4 });
-  books.pile({ at: [1.88, y, 0.36], turn: 0.7, many: 2 });
+  books.pile({ at: [1.96, y, -0.52], turn: Math.PI - 0.7, many: 2 });      // clear of the snow globe at that end (eggs/main/places.js)
   books.one({ at: [0.02, y, 0.58], turn: 0.35, fits: (book) => book.bound === 'bands' || book.bound === 'half' });
   books.done(desk, { glow: 0.2, rough: 0.62, light: (material) => worn(material, { grime: 0.2, relief: 0, mirror: 0.14 }) });
   return y + top;
