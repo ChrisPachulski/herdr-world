@@ -1,24 +1,33 @@
-// The living worlds, seen from orbit: real ground under real weather. The ground is cut from
-// satellite pictures and height maps of six places on Earth (living/NOTICE says whose), each a
-// square 45 degrees across that ends in open sea, so any one lies beside any other, turned over
-// or not. A world's seed says which lie where, how each is turned, its colours, its weather and
-// how much of it there is: six places make as many worlds as there are seeds.
+// The solid worlds, seen from orbit: real ground under real weather. The ground is cut from
+// satellite pictures and height maps (living/NOTICE says whose) as squares, places, in four sets:
+// Earth's coasts for worlds with seas, Mars for deserts and for the crust of lava worlds, the Moon
+// and Mercury for bare rock, and three icy moons for ice. An Earth place ends in open sea, so any
+// one lies beside any other; the rest are cut wider than the ground they cover and melt into their
+// neighbours. A world's seed says which places lie where and which way over, its colours, its air,
+// its weather and how much of it there is, so there are as many worlds as there are seeds.
 //
 // The whole world is drawn in one pass on the shell of its air. Each line of sight is met with the
-// clouds and the ground, lit, and then followed through the air, which scatters blue and stands
-// thickest at the ground: so the horizon, the haze over far land and the colours of dusk all come
-// of the one rule. The ship's own path runs down the middle of the band the places lie along, and
-// only the places near it are held at full size.
+// clouds and the ground, lit, and then followed through the air, which scatters its own colour and
+// stands thickest at the ground: so the horizon, the haze over far land and the colours of dusk all
+// come of the one rule. The ship's own path runs down the middle of the band the places lie along,
+// and only the places near it are held at full size.
 import { THREE } from '../storyboard/rig.js';
 import { LEVEL } from './graphics.js';
 import { dice, seedOf } from './systems.js';
 import { SHADE, lightOf } from './heavens.js';
 
-export const PLACES = ['coral', 'isles', 'gulf', 'fjord', 'spine', 'arc'];
+// The sets of places, how wide each is cut (radians), and the set each kind of world is made of.
+export const SETS = {
+  coast: { places: ['coral', 'isles', 'gulf', 'fjord', 'spine', 'arc'], wide: Math.PI / 4 },
+  mars: { places: ['canyon', 'shield', 'outflow', 'basin', 'scarp'], wide: (Math.PI / 4) * (8 / 7) },
+  bare: { places: ['seas', 'highland', 'bullseye', 'rays', 'pocked', 'plains'], wide: (Math.PI / 4) * (8 / 7) },
+  icy: { places: ['lines', 'chaos', 'furrows', 'grooves', 'stripes', 'folds'], wide: (Math.PI / 4) * (8 / 7) },
+};
+export const MADE_OF = { ocean: 'coast', garden: 'coast', desert: 'mars', lava: 'mars', rocky: 'bare', ice: 'icy' };
 const ROUND = 8;                                    // places along the ship's path, once round the world
 const BESIDE = 6;                                   // and round the world to either side of them
 const HELD = 4;                                     // places held at full size: the one below, the ones on either side, and the one after
-const SMALL = 512;                                  // pixels a side of the small copy of every place, always held
+const SMALL = { low: 512, medium: 512, high: 1024, ultra: 1024 }[LEVEL];                                  // pixels a side of the small copy of every place, always held
 const WIDE = { low: 1024, medium: 2048, high: 3072, ultra: 4096 }[LEVEL];          // pixels a side of a place
 const SKY_HIGH = { low: 1024, medium: 2048, high: 4096, ultra: 4096 }[LEVEL];      // and of the band of weather, four times as long
 const AIR_STEPS = { low: 8, medium: 10, high: 14, ultra: 18 }[LEVEL];
@@ -30,13 +39,13 @@ const PAGE = typeof document !== 'undefined' && typeof document.createElementNS 
 // Which place lies in each of a world's cells, and how it is turned over: the eight along the
 // path first, then the six to one side of them, then the six to the other. No place lies beside
 // itself along the path.
-export function layOut(seed) {
+export function layOut(seed, many = SETS.coast.places.length) {
   const rand = dice(seedOf(`living/${seed}`));
   const cells = [];
   for (const count of [ROUND, BESIDE, BESIDE]) {
     const row = [];
     for (let i = 0; i < count; i += 1) {
-      const free = PLACES.map((_, k) => k).filter((k) => k !== row[i - 1]?.place && (i < count - 1 || k !== row[0].place));
+      const free = Array.from({ length: many }, (_, k) => k).filter((k) => k !== row[i - 1]?.place && (i < count - 1 || k !== row[0].place));
       row.push({ place: free[Math.floor(rand() * free.length)], flipX: rand() < 0.5, flipY: rand() < 0.5 });
     }
     cells.push(...row);
@@ -44,20 +53,61 @@ export function layOut(seed) {
   return cells;
 }
 
-// What sets one living world apart from another, by its kind and seed.
+// What sets one world apart from another, by its kind, hue and seed.
+//   leaf, sea     what the land and the water of a coast world are multiplied by
+//   turn          how far round the wheel its plants' colour is turned, radians: 0 as on Earth
+//   ramp          the colours bare ground runs through, dark to pale, and how far it is held to them
+//   air           how much of each colour its air turns aside; clouds, what colour they are
+//   cover         where the weather shows at all: more, clearer skies, over 2 none
+//   melt          the share of the ground under molten rock; cap, how much of the poles is white
+const rgb = (h, s, l) => new THREE.Color().setHSL((((h % 360) + 360) % 360) / 360, s, l).toArray();
 export function looksOf(kind, hue, seed) {
   const rand = dice(seedOf(`living looks/${seed}`));
-  const garden = kind === 'garden';
-  const lean = rand();
-  return {
-    leaf: garden ? [0.85 + 0.5 * rand(), 0.95 + 0.2 * rand(), 0.75 + 0.5 * rand()] : [0.9 + 0.25 * rand(), 0.95 + 0.15 * rand(), 0.85 + 0.3 * rand()],
-    sea: [0.6 + 0.8 * rand(), 0.8 + 0.4 * lean, 1.15 - 0.3 * lean],
-    cover: (garden ? 0.42 : 0.38) + 0.2 * rand(),    // where the weather shows at all: more, clearer skies
-    along: rand(), upside: rand() < 0.5,            // where in the band of weather it starts, and which way up
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  const about = (x, by) => x + (rand() - 0.5) * 2 * by;
+  const looks = {
+    leaf: [1, 1, 1], sea: [1, 1, 1], turn: 0, ramp: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], hold: 0, air: [6, 15, 38], clouds: [1, 1, 1],
+    cover: 9, melt: 0, cap: 0, along: rand(), upside: rand() < 0.5,
   };
+  if (kind === 'ocean' || kind === 'garden') {
+    const strange = rand();                          // most are green and blue; some have plants, seas and skies of their own
+    looks.turn = strange < 0.55 ? about(0, 0.25) : pick([-1.5, -1.05, -0.6, 0.7, 1.4, 2.6, 3.6]) + about(0, 0.2);
+    looks.leaf = [about(1, 0.2), about(1, 0.12), about(1, 0.2)];
+    looks.sea = pick([[0.7, 0.95, 1.1], [0.9, 1.05, 1], [0.6, 1.5, 0.75], [1.4, 1.9, 0.6], [3.2, 0.7, 1.1], [0.5, 0.5, 1.0], [5, 1.3, 0.5], [0.8, 0.8, 0.45], [1.2, 1.7, 1.25]]).map((x) => about(x, 0.12));
+    looks.air = pick([[6, 15, 38], [6, 15, 38], [6, 15, 38], [5, 20, 32], [11, 14, 36], [16, 15, 26], [7, 24, 24]]).map((x) => about(x, x * 0.15));
+    looks.cover = (kind === 'garden' ? 0.42 : 0.38) + 0.24 * rand();
+  } else if (kind === 'desert') {
+    const h = hue + about(0, 8);
+    looks.ramp = [rgb(h - 10, 0.55, about(0.07, 0.03)), rgb(h, about(0.6, 0.15), about(0.3, 0.05)), rgb(h + 14, about(0.5, 0.2), about(0.62, 0.08))];
+    looks.hold = 0.35 + 0.6 * rand();
+    looks.air = pick([[13, 9, 5], [18, 11, 5], [7, 8, 11], [5, 9, 16], [12, 7, 9]]).map((x) => about(x, x * 0.2));
+    looks.clouds = [1, 0.93, 0.84];
+    looks.cover = rand() < 0.55 ? 0.62 + 0.14 * rand() : 9;
+    looks.cap = rand() < 0.6 ? 0.4 + 0.6 * rand() : 0;
+  } else if (kind === 'lava') {
+    looks.ramp = [rgb(hue * 0.5, 0.3, 0.01), rgb(hue * 0.5, about(0.28, 0.18), about(0.045, 0.02)), rgb(hue * 0.5 + 6, about(0.25, 0.18), about(0.13, 0.04))];
+    looks.hold = 1;
+    looks.air = pick([[14, 6, 3], [20, 10, 4], [9, 8, 8], [16, 12, 3]]).map((x) => about(x, x * 0.2));
+    looks.clouds = [0.12, 0.1, 0.095];
+    looks.cover = rand() < 0.6 ? 0.62 + 0.14 * rand() : 9;
+    looks.melt = 0.13 + 0.3 * rand() * rand() + 0.06 * rand();
+  } else if (kind === 'ice') {
+    const h = hue + about(0, 12);
+    looks.ramp = [rgb(h, about(0.55, 0.2), about(0.1, 0.05)), rgb(h - 8, about(0.24, 0.16), about(0.52, 0.08)), rgb(h - 20, 0.2, 0.86)];
+    looks.hold = 0.55 + 0.4 * rand();
+    looks.air = pick([[3, 7, 13], [4, 8, 10], [6, 6, 12], [1, 2, 4], [0.4, 0.8, 1.5]]).map((x) => about(x, x * 0.2));
+    looks.cover = rand() < 0.6 ? 0.5 + 0.2 * rand() : 9;
+  } else {
+    const h = hue + about(0, 15);
+    const s = 0.04 + 0.3 * rand() * rand();
+    looks.ramp = [rgb(h, s, about(0.035, 0.015)), rgb(h + 8, s, about(0.2, 0.09)), rgb(h + 20, s * 0.8, about(0.6, 0.08))];
+    looks.hold = 0.75 + 0.25 * rand();
+    looks.air = rand() < 0.7 ? [0.02, 0.03, 0.05] : [about(2, 0.8), about(2, 0.8), about(3, 1.2)];
+  }
+  return looks;
 }
 
-const FRAGMENT = (moons) => `
+const FRAGMENT = (moons, melts, moon) => `
 precision highp int; precision highp sampler2DArray;
 uniform sampler2D skinA; uniform sampler2D skinB; uniform sampler2D skinC; uniform sampler2D skinD;
 uniform sampler2D lieA; uniform sampler2D lieB; uniform sampler2D lieC; uniform sampler2D lieD;
@@ -65,12 +115,13 @@ uniform sampler2DArray skins; uniform sampler2DArray lies;
 uniform vec4 held; uniform vec4 shown;               // which cell of the path each full-sized place lies in, and how far it has come up
 uniform vec3 cells[${ROUND + 2 * BESIDE}];           // place, and which way over
 uniform sampler2D weather; uniform float weathered; uniform float drift; uniform float upside; uniform float cover;
-uniform vec3 leaf; uniform vec3 seaTint; uniform vec3 airTint; uniform float cities; uniform float ready; uniform float radius;
-varying vec3 vAt; varying vec3 vEye; varying mat3 vTurn;
+uniform vec3 leaf; uniform vec3 seaTint; uniform vec3 scatter; uniform vec3 cloudTint; uniform float cities; uniform float radius; uniform float leafTurn; uniform float seconds;
+uniform vec3 ramp[3]; uniform float hold; uniform float melt; uniform float cap; uniform float relief;
+varying vec3 vAt; varying vec3 vEye; varying mat3 vTurn; varying vec3 vMiddle;
 ${SHADE(moons)}
 const float PI = 3.14159265; const float SPAN = 0.78539816;
 const float HAZE = 0.0028;                           // how high the air thins to about a third, in radii
-const vec3 SCATTER = vec3(6.0, 15.0, 38.0);          // how much of each colour it turns aside, a radius of it at the ground
+#define SCATTER scatter                              // how much of each colour it turns aside, a radius of it at the ground
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 vec4 sloped(vec3 x) {
   vec3 i = floor(x); vec3 w = fract(x);
@@ -110,6 +161,52 @@ void place(vec3 o, vec3 ox, vec3 oy, out vec4 skin, out vec4 lie) {
   }
   lie = lie.bgra;                                     // land and lamps first, then the slope up, then across
   lie.yz = 0.5 + (lie.yz - 0.5) * vec2(turned.y, turned.x);     // turned over, a slope runs the other way
+}
+// The same for places that melt into one another: the ground is shared, near the edge of a cell,
+// among the cells that meet there, along edges that wander. lie.x is how high it stands.
+void full(float k, vec2 uv, vec2 dx, vec2 dy, inout vec4 skin, inout vec4 lie) {
+  vec4 s; vec4 l; float f = 0.0;
+  if (k == held.x) { f = shown.x; if (f > 0.0) { s = textureGrad(skinA, uv, dx, dy); l = textureGrad(lieA, uv, dx, dy); } }
+  else if (k == held.y) { f = shown.y; if (f > 0.0) { s = textureGrad(skinB, uv, dx, dy); l = textureGrad(lieB, uv, dx, dy); } }
+  else if (k == held.z) { f = shown.z; if (f > 0.0) { s = textureGrad(skinC, uv, dx, dy); l = textureGrad(lieC, uv, dx, dy); } }
+  else if (k == held.w) { f = shown.w; if (f > 0.0) { s = textureGrad(skinD, uv, dx, dy); l = textureGrad(lieD, uv, dx, dy); } }
+  if (f > 0.0) { skin = mix(skin, s, f); lie = mix(lie, l, f); }
+}
+void meltedPlace(vec3 o, vec3 ox, vec3 oy, out vec4 skin, out vec4 lie) {
+  const float WIDE = SPAN * 8.0 / 7.0; const float LAP = 0.036;
+  float the = asin(clamp(o.y, -1.0, 1.0)); float phi = atan(-o.z, o.x); if (phi < 0.0) phi += 2.0 * PI;
+  float across = max(sqrt(1.0 - o.y * o.y), 0.05);
+  vec3 east = vec3(o.z, 0.0, -o.x) / across; vec3 north = cross(o, east);
+  vec2 dx = vec2(dot(ox, east) / across, dot(ox, north)); vec2 dy = vec2(dot(oy, east) / across, dot(oy, north));
+  vec4 stray = 0.011 * sloped(o * 14.0) + 0.006 * sloped(o * 47.0);
+  float theW = the + stray.x; float phiW = phi + stray.y * 0.4;
+  float row = clamp(floor(theW / SPAN + 0.5), -1.0, 1.0); float up = theW - row * SPAN;
+  float besideRow = clamp(row + sign(up), -1.0, 1.0);
+  float shareRow = besideRow == row ? 0.0 : 0.5 * smoothstep(0.5 * SPAN - LAP, 0.5 * SPAN, abs(up));
+  skin = vec4(0.0); lie = vec4(0.0);
+  for (int i = 0; i < 2; i++) {
+    float r = i == 0 ? row : besideRow; float wr = i == 0 ? 1.0 - shareRow : shareRow;
+    if (wr <= 0.0) continue;
+    float many = r == 0.0 ? ${ROUND}.0 : ${BESIDE}.0; float pitch = 2.0 * PI / many; float squeeze = r == 0.0 ? 1.0 : 0.75;
+    float at = phiW / pitch; float k = floor(at); float in1 = (at - k - 0.5) * SPAN;
+    float share = 0.5 * smoothstep(0.5 * SPAN - LAP, 0.5 * SPAN, abs(in1));
+    for (int j = 0; j < 2; j++) {
+      float w = wr * (j == 0 ? 1.0 - share : share);
+      if (w <= 0.0) continue;
+      float kk = j == 0 ? k : k + sign(in1);
+      vec2 a = vec2((phi - (kk + 0.5) * pitch) * squeeze, the - r * SPAN);
+      kk = mod(kk + many, many);
+      vec3 cell = cells[int(kk) + (r == 0.0 ? 0 : r > 0.0 ? ${ROUND} : ${ROUND + BESIDE})];
+      vec2 turned = 1.0 - 2.0 * cell.yz; vec2 rate = vec2(squeeze, -1.0) / WIDE * turned;
+      vec2 uv = 0.5 + vec2(a.x, -a.y) / WIDE * turned;
+      vec4 s = textureGrad(skins, vec3(uv, cell.x), dx * rate, dy * rate); vec4 l = textureGrad(lies, vec3(uv, cell.x), dx * rate, dy * rate);
+      if (r == 0.0) full(kk, uv, dx * rate, dy * rate, s, l);
+      l.xy = 0.5 + (l.xy - 0.5) * turned;
+      skin += w * s; lie += w * l;
+    }
+  }
+  float pole = smoothstep(1.02, 1.2, abs(the));
+  skin = mix(skin, vec4(0.52, 0.52, 0.52, 1.0), pole); lie = mix(lie, vec4(0.5, 0.5, 0.6, 1.0), pole).bgra;
 }
 vec2 skyAt(vec3 o) {
   float the = asin(clamp(o.y, -1.0, 1.0));
@@ -153,12 +250,30 @@ void main() {
   vec3 ox = dFdx(o); vec3 oy = dFdy(o);
   vec3 col = vec3(0.0); float solid = 0.0;
   vec3 light = sunColor * 3.0;
-  float shade = ringShade(vTurn * o * radius + centre) * moonsShade(vTurn * o * radius + centre);
+  vec3 there = vTurn * o * radius + vMiddle;
+  float shade = ringShade(there) * ${moon ? 'sphereShade(there, centre, planet)' : 'moonsShade(there)'};
   if (hit) {
-    vec4 skin; vec4 lie; place(o, ox, oy, skin, lie);
+    vec4 skin; vec4 lie; float high = 0.0;
+#ifdef MELTED
+    meltedPlace(o, ox, oy, skin, lie);
+    high = lie.x; float land = 1.0; float lamp = 0.0;
+    vec3 ground = pow(skin.rgb, vec3(2.2));
+    // Its own colours: the picture's light and dark run through this world's three.
+    float tone = clamp(0.47 + (sqrt(dot(ground, vec3(0.3, 0.59, 0.11))) * 1.12 - 0.53) * 1.9, 0.0, 1.0);
+    vec3 own = tone < 0.5 ? mix(ramp[0], ramp[1], smoothstep(0.12, 0.5, tone)) : mix(ramp[1], ramp[2], smoothstep(0.5, 0.9, tone));
+    ground = mix(ground * (0.35 + 1.5 * ramp[1] / max(dot(ramp[1], vec3(0.3333)), 0.02) * 0.45), own, hold);
+    ground = mix(ground, vec3(0.80, 0.82, 0.86), cap * smoothstep(0.90, 0.96, abs(o.y) + 0.03 * (high - 0.5)));
+#else
+    place(o, ox, oy, skin, lie);
     float land = smoothstep(0.06, 0.2, lie.x); float lamp = clamp((lie.x - 0.27) / 0.73, 0.0, 1.0);
     vec3 ground = pow(skin.rgb, vec3(2.2));
+    // Its plants: what is green in the picture turned round the wheel, its sand and rock let be.
+    float green = land * smoothstep(0.0, 0.35, (ground.g - max(ground.b, ground.r * 0.82)) / max(ground.g, 0.01));
+    vec3 grey = vec3(0.57735); float ct = cos(leafTurn); float st = sin(leafTurn);
+    vec3 other = max(ground * ct + cross(grey, ground) * st + grey * dot(grey, ground) * (1.0 - ct), 0.0);
+    ground = mix(ground, other, green);
     ground *= mix(seaTint, leaf * 1.08, land);
+#endif
     float foot = length(max(abs(ox), abs(oy)));
     // Finer ground than the pictures hold, each scale let in only where a pixel can show it.
     vec3 slope = vec3(0.0); float grain = 0.0; float a = 0.5; float f = 1900.0;
@@ -169,7 +284,7 @@ void main() {
     }
     slope -= o * dot(slope, o);
     vec3 east = normalize(vec3(o.z, 0.0, -o.x)); vec3 north = cross(o, east);
-    vec2 g = (lie.zy - 0.5) * 2.0; g = sign(g) * g * g * 2.1;
+    vec2 g = (lie.zy - 0.5) * 2.0; g = sign(g) * g * g * 2.1 * relief;
     float steep = min(length(g) * 3.0, 1.0);
     vec3 n = normalize(o - land * (east * g.x + north * g.y) - land * (0.02 + 0.09 * steep) * slope);
     ground *= 1.0 + grain * mix(0.03, 0.13, land);
@@ -179,9 +294,9 @@ void main() {
     // The clouds' shadow, thrown as far as they stand high and the sun stands low.
     vec3 above = normalize(o + (s - o * up) * 0.0013 / max(up, 0.12));
     float lod = max(log2(foot * ${(SKY_HIGH / 0.785398).toFixed(1)}), 0.0);
-    float veil = cloudAt(above, lod + 0.7);
+    float veil = cover < 2.0 ? cloudAt(above, lod + 0.7) : 0.0;
     float direct = max(dot(n, s), 0.0) * (1.0 - 0.9 * min(veil * 1.5, 1.0));
-    vec3 dome = light * vec3(0.055, 0.085, 0.13) * smoothstep(-0.12, 0.35, up) * shade;
+    vec3 dome = light * (0.011 + scatter * 0.0033) * smoothstep(-0.12, 0.35, up) * shade;
     col = ground * (sunlight * direct * 0.95 + dome);
     // The sun on the sea, spread by the swell, and the sky it mirrors near the edge.
     vec3 h = normalize(s - rd); vec3 wave = normalize(o + 0.03 * slope);
@@ -195,13 +310,20 @@ void main() {
       col += dark * cities * mix(vec3(1.0, 0.42, 0.10), vec3(1.0, 0.78, 0.46), smoothstep(0.2, 0.9, lamp)) * lamp * (0.35 + lamp) * spark * 2.4 * land * (1.0 - 0.8 * cloudAt(o, lod));
     }
     col += ground * vec3(0.022, 0.028, 0.050);
-    solid = 1.0;
+${melts ? `    // Molten rock in the low ground, white in the middle, crusting red toward its shores.
+    float crust = 0.5 + 0.45 * sloped(o * 260.0 + 1.6 * sloped(o * 110.0).yzw * 0.2 + vec3(seconds * 0.02)).x + 0.3 * sloped(o * 900.0).x + 0.22 * sloped(o * 3100.0).x * (1.0 - smoothstep(0.2, 0.7, foot * 3100.0));
+    float deepness = (melt - high) / max(melt, 0.02) + 0.22 * (crust - 0.5);
+    float heat = smoothstep(-0.03, 0.10, deepness);
+    float ember = heat * (0.35 + 0.65 * smoothstep(0.1, 0.8, deepness)) * (0.45 + 0.75 * smoothstep(0.25, 0.75, crust));
+    float near1 = exp(-max(high - melt, 0.0) * 26.0) * (1.0 - heat);
+    col = mix(col, col * 0.2, heat) + vec3(1.0, 0.10, 0.008) * (1.1 * ember + 0.12 * near1) + vec3(1.0, 0.36, 0.04) * 1.2 * smoothstep(0.4, 1.0, ember) + vec3(0.7, 0.6, 0.25) * smoothstep(0.92, 1.2, ember);
+` : ''}    solid = 1.0;
   }
   // The clouds: a thin layer with a height of its own, met step by step from above.
   {
     float high = 1.0015; float low = 1.0009;
     float dh = b * b - c + high * high; float dl = b * b - c + low * low;
-    if (dh > 0.0 && b < 0.0 && weathered > 0.0) {
+    if (dh > 0.0 && b < 0.0 && weathered > 0.0 && cover < 2.0) {
       float ta = -b - sqrt(dh); float tb = dl > 0.0 ? -b - sqrt(dl) : -b;
       vec3 first = normalize(ro + rd * ta);
       float flat1 = max(-dot(rd, first), 0.03);
@@ -224,8 +346,8 @@ void main() {
         float behind = max(cloudAt(normalize(q + way * 0.0009), lod + 0.3) - hgt * 0.8, 0.0) + 0.6 * max(cloudAt(normalize(q + way * 0.0024), lod + 1.0) - hgt * 0.8 - 0.05, 0.0);
         float lift = exp(-1.5 * behind / max(up + 0.25, 0.3));
         vec3 sunlight = light * exp(-SCATTER * road) * clear * shade;
-        vec3 lit = sunlight * smoothstep(-0.05, 0.45, up) * lift * (0.55 + 0.45 * hgt) * 0.86 + light * vec3(0.12, 0.155, 0.21) * smoothstep(-0.12, 0.4, up) * shade + vec3(0.004, 0.005, 0.009);
-        sum += open * take * lit; open *= 1.0 - take;
+        vec3 lit = sunlight * smoothstep(-0.05, 0.45, up) * lift * (0.55 + 0.45 * hgt) * 0.86 + light * (0.10 + scatter * 0.0028) * smoothstep(-0.12, 0.4, up) * shade + vec3(0.004, 0.005, 0.009);
+        sum += open * take * lit * cloudTint; open *= 1.0 - take;
         if (open < 0.02) break;
       }
       col = col * open + sum; solid = max(solid, 1.0 - open);
@@ -235,17 +357,17 @@ void main() {
   float mid = hit ? tg : -b;
   float mu = dot(rd, s); float phase = 0.1875 * (1.0 + mu * mu) + 0.05 * pow(max(mu, 0.0), 12.0);
   vec3 thick = vec3(0.0); vec3 glow = vec3(0.0);
-  float fine = hash(vec3(gl_FragCoord.yx, 9.0)) - 0.5;
+  float grit = hash(vec3(gl_FragCoord.yx, 9.0)) - 0.5;
   float from = -1.0; float to = hit ? 0.0 : 1.0; float dk = (to - from) / float(${AIR_STEPS});
   for (int i = 0; i < ${AIR_STEPS}; i++) {
-    float k = from + dk * (float(i) + 0.5 + 0.35 * fine);
+    float k = from + dk * (float(i) + 0.5 + 0.35 * grit);
     float reach = k < 0.0 ? mid - t0 : t1 - mid;
     float t = mid + sign(k) * k * k * reach; float dt = 2.0 * abs(k) * reach * dk;
     vec3 p = ro + rd * t; float h = max(length(p) - 1.0, 0.0);
-    vec3 dens = SCATTER * airTint * exp(-h / HAZE) * dt;
+    vec3 dens = SCATTER * exp(-h / HAZE) * dt;
     thick += 0.5 * dens;
     float clear; float road = sunward(p, s, clear);
-    glow += exp(-thick - SCATTER * airTint * road) * dens * clear + exp(-thick) * dens * vec3(0.10, 0.09, 0.07) * smoothstep(-0.2, 0.3, dot(p, s));
+    glow += exp(-thick - SCATTER * road) * dens * clear + exp(-thick) * dens * vec3(0.10, 0.09, 0.07) * smoothstep(-0.2, 0.3, dot(p, s));
     thick += 0.5 * dens;
   }
   vec3 through = exp(-thick);
@@ -281,20 +403,21 @@ function read(names, wide, high, strip) {
 }
 const plain = (texture) => Object.assign(texture, { colorSpace: THREE.NoColorSpace, flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 16 });
 
-// The small copies of every place, as two stacks of pictures: read once and kept.
-let small = null;
-function smallCopies() {
-  small ??= (async () => {
+// The small copies of a set's places, as two stacks of pictures: read once and kept.
+const small = new Map();
+function smallCopies(set) {
+  if (!small.has(set)) small.set(set, (async () => {
+    const { places } = SETS[set];
     const stacks = [];
     for (const tail of ['', '-lie']) {
-      const { bytes } = await read(PLACES.map((name) => name + tail), SMALL, SMALL, 0);
-      const stack = plain(new THREE.DataArrayTexture(bytes, SMALL, SMALL, PLACES.length));
+      const { bytes } = await read([set + '-small' + tail], SMALL, SMALL * places.length, 0);
+      const stack = plain(new THREE.DataArrayTexture(bytes, SMALL, SMALL, places.length));
       stack.needsUpdate = true;
       stacks.push(stack);
     }
     return stacks;
-  })();
-  return small;
+  })());
+  return small.get(set);
 }
 
 // Pictures as big as these stop the page when they go to the graphics card whole, so they go a
@@ -327,29 +450,45 @@ const sheet = (wide, high, format = THREE.RGBAFormat) => {
   return target;
 };
 
-// Fetch what every living world needs, and have the driver build what draws them, while the ship
-// is still on its way.
-let built = null;
-export function warmLiving(renderer) {
+// The band of weather every world takes its own from, read once and kept.
+let sky = null;
+function weatherOf() {
+  sky ??= read(['weather-0', 'weather-1'], SKY_HIGH * 2, SKY_HIGH, STRIP).then(({ strips }) => new Promise((ok) => {
+    const band = sheet(SKY_HIGH * 4, SKY_HIGH, THREE.RedFormat);
+    band.texture.wrapS = THREE.RepeatWrapping;
+    band.texture.wrapT = THREE.MirroredRepeatWrapping;
+    pour(strips, band, () => ok(band.texture), () => true);
+  }));
+  return sky;
+}
+
+// Fetch what a kind of world needs, and have the driver build what draws it, while the ship is
+// still on its way.
+const built = new Map();
+export function warmLiving(renderer, kind) {
   if (!PAGE) return Promise.resolve();
-  if (!built) {
+  if (!built.has(kind)) {
     const light = lightOf({ sun: new THREE.Vector3(1, 0, 0), centre: new THREE.Vector3(), axis: new THREE.Vector3(0, 1, 0), planet: 1, moons: 8 });
-    built = new THREE.Scene();                       // kept, so what was built for it is kept
-    built.add(createLiving(light, { kind: 'ocean', hue: 200, seed: 'warm', radius: 1, turn: new THREE.Quaternion() }).mesh);
-    renderer.compileAsync(built, new THREE.PerspectiveCamera()).catch((error) => console.error('FAILED: the living worlds did not compile.', error));
+    const stage = new THREE.Scene();
+    stage.add(createLiving(light, { kind, hue: 200, seed: 'warm', radius: 1, turn: new THREE.Quaternion() }).mesh);
+    built.set(kind, stage);                          // kept, so what was built for it is kept
+    renderer.compileAsync(stage, new THREE.PerspectiveCamera()).catch((error) => console.error('FAILED: a living world did not compile.', error));
   }
-  return smallCopies().catch((error) => console.error('FAILED: the living worlds did not load.', error));
+  return smallCopies(MADE_OF[kind]).catch((error) => console.error('FAILED: the living worlds did not load.', error));
 }
 
 let blankPicture = null;
 let blankStack = null;
 const blank = () => (blankPicture ??= Object.assign(new THREE.DataTexture(new Uint8Array([20, 60, 110, 255]), 1, 1), { needsUpdate: true }));
-const blanks = () => (blankStack ??= Object.assign(new THREE.DataArrayTexture(new Uint8Array(PLACES.length * 4), 1, 1, PLACES.length), { needsUpdate: true }));
+const blanks = () => (blankStack ??= Object.assign(new THREE.DataArrayTexture(new Uint8Array(4 * 8), 1, 1, 8), { needsUpdate: true }));
 
-// A living world. `light` is lightOf()'s, `turn` the plane the ship circles in, as a rotation.
-// Returns the mesh; load(renderer), once; and tick(dt, camera), every frame.
-export function createLiving(light, { kind, hue, seed, radius, turn, cities = 1, moons = 8 }) {
-  const cells = layOut(seed);
+// A solid world. `light` is lightOf()'s, `turn` how it is turned: a planet's first places lie along
+// the plane the ship circles in. A `moon` can be moved and turned afterwards, by its mesh, and goes
+// dark in its planet's shadow. Returns the mesh; load(renderer), once; tick(dt, camera), every frame.
+export function createLiving(light, { kind, hue, seed, radius, turn, cities = 0, moons = 8, moon = false }) {
+  const set = MADE_OF[kind];
+  const { places } = SETS[set];
+  const cells = layOut(seed, places.length);
   const looks = looksOf(kind, hue, seed);
   const uniforms = {
     ...light,
@@ -358,13 +497,16 @@ export function createLiving(light, { kind, hue, seed, radius, turn, cities = 1,
     held: { value: new THREE.Vector4(-1, -1, -1, -1) }, shown: { value: new THREE.Vector4(0, 0, 0, 0) },
     cells: { value: cells.map((cell) => new THREE.Vector3(cell.place, cell.flipX ? 1 : 0, cell.flipY ? 1 : 0)) },
     weather: { value: blank() }, weathered: { value: 0 }, drift: { value: looks.along * 2 }, upside: { value: looks.upside ? 1 : 0 }, cover: { value: looks.cover },
-    leaf: { value: new THREE.Vector3(...looks.leaf) }, seaTint: { value: new THREE.Vector3(...looks.sea) }, airTint: { value: new THREE.Vector3(1, 1, 1) },
-    cities: { value: cities }, ready: { value: 0 }, radius: { value: radius },
+    leaf: { value: new THREE.Vector3(...looks.leaf) }, seaTint: { value: new THREE.Vector3(...looks.sea) }, leafTurn: { value: looks.turn },
+    ramp: { value: looks.ramp.map((color) => new THREE.Vector3(...color)) }, hold: { value: looks.hold }, melt: { value: looks.melt }, cap: { value: looks.cap }, relief: { value: { coast: 1, mars: 0.8, bare: 0.26, icy: 0.8 }[set] },
+    scatter: { value: new THREE.Vector3(...looks.air) }, cloudTint: { value: new THREE.Vector3(...looks.clouds) },
+    cities: { value: cities }, radius: { value: radius }, seconds: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
-    vertexShader: 'varying vec3 vAt; varying vec3 vEye; varying mat3 vTurn; void main() { vAt = position; vTurn = mat3(modelMatrix); vEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; vTurn = mat3(normalize(vTurn[0]), normalize(vTurn[1]), normalize(vTurn[2])); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: FRAGMENT(moons),
+    vertexShader: 'varying vec3 vAt; varying vec3 vEye; varying mat3 vTurn; varying vec3 vMiddle; void main() { vAt = position; vMiddle = modelMatrix[3].xyz; vTurn = mat3(modelMatrix); vEye = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz; vTurn = mat3(normalize(vTurn[0]), normalize(vTurn[1]), normalize(vTurn[2])); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    defines: set === 'coast' ? {} : { MELTED: 1 },
+    fragmentShader: FRAGMENT(moons, kind === 'lava', moon),
     transparent: true, depthWrite: false, fog: false, toneMapped: false, premultipliedAlpha: true,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   });
@@ -372,10 +514,11 @@ export function createLiving(light, { kind, hue, seed, radius, turn, cities = 1,
   mesh.scale.setScalar(radius);
   mesh.quaternion.copy(turn);
   mesh.renderOrder = -1;
+  // What is behind it is hidden by a plain ball a little within it.
+  mesh.add(new THREE.Mesh(new THREE.SphereGeometry(0.998, 96, 48), new THREE.MeshBasicMaterial({ colorWrite: false, fog: false })));
   const slots = Array.from({ length: HELD }, () => ({ cell: -1, textures: null, ready: false }));
   const names = ['A', 'B', 'C', 'D'];
   let gone = false;
-  let sky = null;
   let engine = null;
   const failed = (error) => console.error('FAILED: a living world is missing its ground or its weather.', error);
 
@@ -388,7 +531,7 @@ export function createLiving(light, { kind, hue, seed, radius, turn, cities = 1,
     Object.assign(slot, { cell: k, textures: null, ready: false });
     uniforms.held.value.setComponent(at, k);
     uniforms.shown.value.setComponent(at, 0);
-    const name = PLACES[cells[k].place];
+    const name = places[cells[k].place];
     const wanted = () => !gone && slot.cell === k;
     Promise.all([read([name], WIDE, WIDE, STRIP), read([name + '-lie'], WIDE / 2, WIDE / 2, STRIP)]).then(([skin, lie]) => {
       if (!wanted()) return [...skin.strips, ...lie.strips].forEach(({ picture }) => picture.close());
@@ -401,34 +544,27 @@ export function createLiving(light, { kind, hue, seed, radius, turn, cities = 1,
   }
 
   const local = new THREE.Vector3();
-  const back = turn.clone().invert();
+  const back = new THREE.Quaternion();
   return {
     mesh,
     load(renderer) {
       if (engine || !PAGE) return;
       engine = renderer;
-      smallCopies().then(([skins, lies]) => {
+      smallCopies(set).then(([skins, lies]) => {
         uniforms.skins.value = skins;
         uniforms.lies.value = lies;
-        uniforms.ready.value = 1;
       }).catch(failed);
-      read(['weather-0', 'weather-1'], SKY_HIGH * 2, SKY_HIGH, STRIP).then(({ strips }) => {
-        if (gone) return strips.forEach(({ picture }) => picture.close());
-        sky = sheet(SKY_HIGH * 4, SKY_HIGH, THREE.RedFormat);
-        sky.texture.wrapS = THREE.RepeatWrapping;
-        sky.texture.wrapT = THREE.MirroredRepeatWrapping;
-        pour(strips, sky, () => { uniforms.weather.value = sky.texture; }, () => !gone);
-        return undefined;
-      }).catch(failed);
+      if (looks.cover < 2) weatherOf().then((band) => { uniforms.weather.value = band; }).catch(failed);
     },
     tick(dt, camera) {
       uniforms.drift.value += dt * 0.00012;
-      if (sky && uniforms.weather.value === sky.texture) uniforms.weathered.value = Math.min(1, uniforms.weathered.value + dt * 1.5);
+      uniforms.seconds.value += dt;
+      if (uniforms.weather.value !== blank()) uniforms.weathered.value = Math.min(1, uniforms.weathered.value + dt * 1.5);
       slots.forEach((slot, i) => { if (slot.ready) uniforms.shown.value.setComponent(i, Math.min(1, uniforms.shown.value.getComponent(i) + dt * 1.5)); });
       if (!engine) return;
       drip(engine);
-      local.copy(camera.position).applyQuaternion(back);
-      if (local.length() > radius * 1.6) return;    // too far off for any place to need its full size
+      local.copy(camera.position).sub(mesh.position).applyQuaternion(back.copy(mesh.quaternion).invert());
+      if (moon || local.length() > radius * 1.6) return;    // too far off for any place to need its full size
       const under = ((Math.atan2(-local.z, local.x) / (Math.PI * 2)) * ROUND + ROUND) % ROUND;
       const first = Math.floor(under);
       for (const step of [0, 1, -1, under - first > 0.5 ? 2 : -2]) hold((first + step + ROUND) % ROUND);
@@ -436,7 +572,6 @@ export function createLiving(light, { kind, hue, seed, radius, turn, cities = 1,
     dispose() {
       gone = true;
       for (const slot of slots) slot.textures?.forEach((target) => target.dispose());
-      sky?.dispose();
     },
   };
 }

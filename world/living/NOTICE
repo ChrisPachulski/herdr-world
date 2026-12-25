@@ -1,9 +1,20 @@
-The pictures in this folder are cut, turned and recoloured from public data for the living worlds (world/living.js).
+The pictures in this folder are cut, turned and recoloured from public data for the worlds in orbit
+(world/living.js).
 
-Ground, clouds and town lights: NASA Global Imagery Browse Services (GIBS), part of NASA's Earth
-Science Data and Information System (ESDIS): Blue Marble Next Generation; VIIRS SNPP Corrected
-Reflectance, 14 August 2024; VIIRS Black Marble 2016.
+Earth (coral, isles, gulf, fjord, spine, arc, weather): NASA Global Imagery Browse Services (GIBS),
+part of NASA's Earth Science Data and Information System (ESDIS): Blue Marble Next Generation; VIIRS
+SNPP Corrected Reflectance, 14 August 2024; VIIRS Black Marble 2016. Heights from Terrain Tiles on
+AWS Open Data (Mapzen/Tilezen), from SRTM, GMTED2010 and ETOPO1 (U.S. Geological Survey and NOAA)
+and other national sources listed at https://github.com/tilezen/joerd/blob/master/docs/attribution.md
 
-Heights: Terrain Tiles on AWS Open Data (Mapzen/Tilezen), from SRTM, GMTED2010 and ETOPO1 (U.S.
-Geological Survey and NOAA) and other national sources listed at
-https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+Mars (canyon, shield, outflow, basin, scarp): Viking MDIM 2.1 colour mosaic, NASA/JPL/USGS, from
+NASA's Solar System Treks; heights MGS MOLA, NASA/JPL/GSFC/USGS.
+
+The Moon (seas, highland, bullseye): LRO LROC WAC colour and LOLA heights, NASA's Scientific
+Visualization Studio, CGI Moon Kit (NASA/GSFC/Arizona State University).
+
+Mercury (rays, pocked, plains): MESSENGER MDIS mosaic and stereo heights, NASA/Johns Hopkins APL/
+Carnegie Institution of Washington/USGS.
+
+Europa (lines, chaos) and Ganymede (furrows, grooves): Voyager and Galileo SSI mosaics,
+NASA/JPL/USGS. Enceladus (stripes, folds): Cassini ISS mosaic, NASA/JPL/Space Science Institute/USGS.

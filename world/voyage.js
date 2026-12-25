@@ -37,10 +37,8 @@ import { SHIPS, buildShip, setGear, hideGround } from './ships/index.js';
 import { createCabin, helmKey, helmCall, listKept, departCall, CLOSING } from './cabin.js';
 import { systemOf, seedOf, paintWorld } from './systems.js';
 import { createCosmos, DEPTH, ARRIVES } from './cosmos.js';
-import { warmGround } from './terrain.js';
-import { warmTowns } from './towns.js';
 import { warmTraffic } from './traffic.js';
-import { warmLiving } from './living.js';
+import { warmLiving, MADE_OF } from './living.js';
 import { STATE_LABEL, known, nameOf, tabOf, ctxOf, sinceShort, strand, darkLine } from './words.js';
 import { banked, homeward, orbitStep, smooth, HOME } from './turns.js';
 import { CZ, HALL, NEAR, HIGH, MOUTH } from './bowl.js';
@@ -1673,11 +1671,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       // Built on the way, so arriving never waits for it.
       if (!cosmos && dest && ship && mode !== 'base') {
         const { kind } = systemOf(dest.seed, dest.custom).planet;
-        if (kind === 'ocean' || kind === 'garden') warmLiving(renderer);
-        else {
-          warmGround(renderer, kind);
-          warmTowns(renderer);
-        }
+        if (MADE_OF[kind]) warmLiving(renderer, kind);
         warmTraffic();
       }
       cosmos?.prerender(renderer);                   // the system's sky, baked the first time it is drawn
