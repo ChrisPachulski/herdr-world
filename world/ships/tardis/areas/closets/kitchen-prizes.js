@@ -1,7 +1,7 @@
 // The case at the head of the boot cupboard's stair: the dozen nobody is lent. Each has its own shape,
-// its own ticket and its own coloured lamp behind it (showcase.js makes the case and its light;
+// its own engraved plate and its own coloured lamp behind it (showcase.js makes the case and its light;
 // kitchen-boots.js has the lasts they are drawn on). kitchen.js says where it stands.
-import { THREE, LOW, TAU, ball, block, canvasTex, chance, hoop, moulded, plateOn, rod, showcase, stuff, swept, ticketOn, turned } from './showcase.js';
+import { THREE, LOW, TAU, ball, block, canvasTex, chance, hoop, moulded, plateOn, rod, showcase, stuff, swept, turned } from './showcase.js';
 import { MAKES, along, lifted, paintUpper, shaped, skin, soon } from './kitchen-boots.js';
 import { sheet } from './kitchen-things.js';
 
@@ -19,7 +19,7 @@ Object.assign(MAKES, {
 ///////////////
 
 // A last's skin from row s0 to row s1, standing out by grow; its picture runs round it and up it.
-const upper = (name, { rows = 9, around = 20, grow = 0, s0 = 0, s1 = MAKES[name].rows.length - 1, u0 = 0, u1 = 1 } = {}) => {
+const upper = (name, { rows = 8, around = 20, grow = 0, s0 = 0, s1 = MAKES[name].rows.length - 1, u0 = 0, u1 = 1 } = {}) => {
   const [n, m] = [fine(rows), fine(around)], go = (j) => mix(u0, u1, j / m);
   return sheet(n, m, (t, u) => skin(name, mix(s0, s1, t), mix(u0, u1, u), grow), (i, j) => [go(j), along(name, mix(s0, s1, i / n))], u1 - u0 === 1);
 };
@@ -27,7 +27,7 @@ const upper = (name, { rows = 9, around = 20, grow = 0, s0 = 0, s1 = MAKES[name]
 const lining = (name, down = 2.2) => { const last = MAKES[name].rows.length - 1; return sheet(2, fine(20), (t, u) => skin(name, last - down * t, u, -0.0012 - 0.011 * Math.min(0.5, t)), undefined, true); };
 const bed = (name, s = 0.4) => sheet(1, fine(12), (t, u) => { const p = skin(name, s, u, -0.002); return t ? p : [0, mix(p[1], lifted(MAKES[name], p[2]), 0.5), p[2]]; }, undefined, true);
 // The sole's edge, thick deep, and its underside.
-const sole = (name, thick = MAKES[name].thick, out = 0.003, around = 22) => {
+const sole = (name, thick = MAKES[name].thick, out = 0.003, around = 18) => {
   const edge = (u, grow) => { const p = skin(name, 0, u, grow); return p; };
   const rings = [(u) => { const p = edge(u, out - 0.002); return [p[0] * 0.1, p[1] - thick, p[2]]; }, (u) => { const p = edge(u, out - 0.001); return [p[0], p[1] - thick, p[2]]; }, (u) => { const p = edge(u, out); return [p[0], p[1], p[2]]; }, (u) => { const p = edge(u, -0.003); return [p[0], p[1] + 0.0015, p[2]]; }];
   return sheet(rings.length - 1, fine(around), (t, u) => rings[Math.round(t * (rings.length - 1))](u), undefined, true);
@@ -113,16 +113,27 @@ const PICTURES = [
   (pen) => pen.drawImage(dyed('poulaine', '#5A1EA8'), 0, 0),
   (pen) => pen.drawImage(dyed('space', '#D8DEE6'), 0, 0),
   (pen) => pen.drawImage(dyed('riding', '#7A3E1C'), 0, 0),
-  (pen) => pen.drawImage(dyed('strapped', '#8A6A3E'), 0, 0),
+  (pen) => pen.drawImage(dyed('welly', '#465A30'), 0, 0),
 ];
+// A small brass plate with two lines cut in it: the light catches the lower lip of each stroke.
+function engraved(pen, x, y, w, h, lines) {
+  plateOn(pen, x, y, w, h, ' ');
+  pen.save();
+  pen.textAlign = 'center';
+  pen.textBaseline = 'middle';
+  let size = h * 0.29;
+  do { pen.font = '600 ' + Math.round(size) + 'px Georgia, serif'; size *= 0.96; } while (Math.max(...lines.map((l) => pen.measureText?.(l)?.width ?? 0)) > w - h * 0.42 && size > 6);
+  lines.forEach((l, i) => { for (const [ink, off] of [['rgba(255,240,196,0.75)', 1.6], ['#20120A', 0]]) { pen.fillStyle = ink; pen.fillText(l, x + w / 2, y + h * (0.35 + 0.31 * i) + off); } });
+  pen.restore();
+}
 const TALL = 1480, cellOf = (k) => [((k % 4) * 512 + 1) / 2048, (Math.floor(k / 4) * 512 + 1) / TALL, ((k % 4) * 512 + 511) / 2048, (Math.floor(k / 4) * 512 + 511) / TALL];
-const ticketAt = (k) => [(k % 6) * 341, 1200 + Math.floor(k / 6) * 140];
+const plateAt = (k) => [(k % 6) * 341, 1200 + Math.floor(k / 6) * 140];
 
 ///////////////
 // The dozen
 ///////////////
 
-// Each: its ticket, the colour of its lamp, the cloth it stands on, and what draws it: pair(draw) sets a
+// Each: the words on its plate, the colour of its lamp, the cloth it stands on, and what draws it: pair(draw) sets a
 // left and a right one on their two steps, one(draw, ...) a single one.
 const DOZEN = [
   ['Ruby. Do not|click the heels', '#FF1C38', '#2A0410', ({ pair, s }) => pair((p) => {
@@ -144,7 +155,7 @@ const DOZEN = [
       p.put(glow('#BFE0FF', 0.9), new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 24 }, (_, k) => new THREE.Vector3(...skin('court', 4, k / 24))), true), fine(34), 0.0011, 3, true)); p.put({ color: '#5C9CE8', rough: 0.1, glow: 0.34 }, bed('court'));
       p.glass(sole('court', 0.009), '#A8D4FF', 0.8); p.glass(heel('court', { w: 0.028, d: 0.028, z: -0.044, waist: 0.4, foot: 0.46 }), '#D8ECFF', 1);
       p.glass(turned([[0.001, 0], [0.012, 0.004], [0.015, 0.009], [0.009, 0.014], [0, 0.017]], 8), '#FFFFFF', 1, skin('court', 3.2, 0.5, 0.0));
-      for (let k = 0; k < 26; k += 1) p.put(glow('#E4F2FF', 1.5), new THREE.OctahedronGeometry(0.0011 + 0.0016 * chance(k) ** 2, 0), skin('court', 0.4 + 3.3 * chance(k * 3.1), 0.2 + 0.6 * chance(k * 5.3), 0.0008), [0, 0, 0], [1, 1.7, 1]);
+      for (let k = 0; k < 16; k += 1) p.put(glow('#E4F2FF', 1.5), new THREE.OctahedronGeometry(0.0011 + 0.0016 * chance(k) ** 2, 0), skin('court', 0.4 + 3.3 * chance(k * 3.1), 0.2 + 0.6 * chance(k * 5.3), 0.0008), [0, 0, 0], [1, 1.7, 1]);
     }, { at: [-0.035, 0.066, 0.005], yaw: 1.05, size: 1.26 });
   }],
   ['Borrowed from|a messenger', '#FFB428', '#3A1C04', ({ pair }) => pair((p) => {
@@ -158,8 +169,8 @@ const DOZEN = [
     // The wings, folded: three rows of quills one over another, from the ankle back.
     for (const u of [0.25, 0.75]) {
       const root = skin('bare', 5.7, u, 0.006), side = u < 0.5 ? -1 : 1;
-      for (let row = 0; row < 3; row += 1) for (let k = 0; k < 6 - row; k += 1) {
-        const a = 0.1 + 0.25 * k + 0.08 * row, long = (0.142 - 0.036 * row) * (1 - 0.085 * k), wide = 0.029 - 0.0022 * k;
+      for (let row = 0; row < 3; row += 1) for (let k = 0; k < 5 - row; k += 1) {
+        const a = 0.1 + 0.3 * k + 0.08 * row, long = (0.142 - 0.036 * row) * (1 - 0.085 * k), wide = 0.033 - 0.0026 * k;
         p.put({ color: ['#FFF4DC', '#FFE2A4', '#FFC860'][row], rough: 0.5, glow: 0.1 }, sheet(3, 2, (t, v) => { const w = wide * Math.sin(Math.PI * (0.1 + 0.87 * t)) ** 0.62, r = long * t; return [side * (0.003 * row + 0.014 * t * t + 0.0035 * (1 - (2 * v - 1) ** 2)), r * Math.cos(a) + (v - 0.5) * w * Math.sin(a), -r * Math.sin(a) + (v - 0.5) * w * Math.cos(a)]; }), root);
       }
       p.put(gold, turned([[0.012, 0], [0.011, 0.003], [0.006, 0.006], [0, 0.0065]], 10), root, [0, 0, -side * Math.PI / 2]);
@@ -212,7 +223,7 @@ const DOZEN = [
     for (let k = 0; k < 7; k += 1) {
       const u = (k + 0.5) / 7, a = skin('poulaine', last, u - 0.069, 0.004), b = skin('poulaine', last, u + 0.069, 0.004), c = skin('poulaine', last - 1.15, u, 0.012);
       p.put({ color: k % 2 ? '#E8B030' : '#C01850', rough: 0.6, glow: 0.08 }, sheet(3, 2, (t, v) => { const m = mix(0.5, v, 1 - t); return [0, 1, 2].map((i) => mix(mix(a[i], b[i], m), c[i], t) + (i === 1 ? 0.004 * (1 - t) : 0)); }));
-      p.put(gold, new THREE.OctahedronGeometry(0.0058, 1), [c[0], c[1] - 0.004, c[2]]);
+      p.put(gold, new THREE.OctahedronGeometry(0.0062, 0), [c[0], c[1] - 0.004, c[2]]);
     }
   }, { size: 1.08, rise: 0.07 })],
   ['Kyoto, 1864.|Leave at the door', '#FF5A1C', '#1C0806', ({ pair }) => pair((p) => {
@@ -255,11 +266,11 @@ const DOZEN = [
     for (const [u, turn] of [[0, Math.PI], [0.24, -Math.PI / 2], [0.76, Math.PI / 2]]) { const at = skin('riding', 7.0, u, -0.002); p.put(red, flat([[0, 0.07], [0.012, 0.03], [0.05, -0.05], [0.052, -0.085], [0.014, -0.045], [0, -0.04]], 0.004, 0.001), at, [0, turn - Math.PI / 2, 0]); }
     for (const e of [-1, 1]) p.at([e * 0.058, 0.075, -0.05], [0.12, 0, e * 0.1], () => {
       p.put(chrome, turned([[0.0, 0.074], [0.01, 0.066], [0.017, 0.044], [0.0175, 0.01], [0.012, -0.004], [0.0205, -0.034], [0.017, -0.033]].reverse(), 9));
-      for (const y of [0.012, 0.042]) p.put('brass', hoop(0.018, 0.0018, 10, 3), [0, y, 0], [Math.PI / 2, 0, 0]);
+      for (const y of [0.03]) p.put('brass', hoop(0.018, 0.0018, 10, 3), [0, y, 0], [Math.PI / 2, 0, 0]);
       p.put(glow('#7CE0FF', 2.2), new THREE.CircleGeometry(0.0135, 14).rotateX(Math.PI / 2), [0, -0.02, 0]); p.put(glow('#2C8CFF', 1.5), turned([[0, -0.058], [0.006, -0.04], [0.0095, -0.024]], 8));
       p.put(chrome, box(0.022, 0.01, 0.012), [-e * 0.016, 0.03, 0.004]);
     });
-    const dial = skin('riding', 6.6, 0.5, 0.004); p.at(dial, [-0.05, 0, 0], () => { p.put('brass', hoop(0.017, 0.0028, 16, 4)); p.put(glow('#FFF0C8', 0.7), new THREE.CircleGeometry(0.0165, 18), [0, 0, 0.0005]); p.put({ color: '#C01010', rough: 0.4 }, new THREE.PlaneGeometry(0.0018, 0.013), [0.003, 0.004, 0.0015], [0, 0, -0.7]); for (let k = 0; k < 7; k += 1) { const a = -2.1 + 0.7 * k; p.put({ color: '#201008', rough: 0.6 }, new THREE.PlaneGeometry(0.0012, 0.0036), [0.0125 * Math.sin(a), 0.0125 * Math.cos(a), 0.001], [0, 0, -a]); } });
+    const dial = skin('riding', 6.6, 0.5, 0.004); p.at(dial, [-0.05, 0, 0], () => { p.put('brass', hoop(0.017, 0.0028, 12, 3)); p.put(glow('#FFF0C8', 0.7), new THREE.CircleGeometry(0.0165, 18), [0, 0, 0.0005]); p.put({ color: '#C01010', rough: 0.4 }, new THREE.PlaneGeometry(0.0018, 0.013), [0.003, 0.004, 0.0015], [0, 0, -0.7]); for (let k = 0; k < 7; k += 1) { const a = -2.1 + 0.7 * k; p.put({ color: '#201008', rough: 0.6 }, new THREE.PlaneGeometry(0.0012, 0.0036), [0.0125 * Math.sin(a), 0.0125 * Math.cos(a), 0.001], [0, 0, -a]); } });
   }, { rise: 0.03 })],
   ['Seven leagues.|Mind the gap', '#34E884', '#04200E', ({ pair }) => pair((p) => {
     p.print(6, upper('riding'), { rough: 0.3, glow: 0.06 });
@@ -275,19 +286,19 @@ const DOZEN = [
     p.put(gold, flat(Array.from({ length: 14 }, (_, k) => { const a = (k / 14) * TAU, r = k % 2 ? 0.008 : 0.021; return [r * Math.cos(a), r * Math.sin(a)]; }), 0.0024), [back[0] - 0.0012, back[1], back[2] - 0.038], [0, Math.PI / 2, 0]);
     p.put({ color: '#3CFF90', rough: 0.05, glow: 1.0 }, ball(0.006, 8), skin('riding', 6.2, 0.5, 0.004));
   }, { rise: 0.03 })],
-  ['Lead. A stone|and a half each', '#1CD8C0', '#031E20', ({ pair }) => pair((p) => {
-    const copper = stuff('copper', { rough: 0.3, glow: 0.1 }), round = Array.from({ length: 9 }, (_, i) => i / 8);
-    p.print(7, upper('strapped'), { rough: 0.75, glow: 0.05 });
-    p.put({ color: '#3A2A1C', rough: 0.9 }, lining('strapped'));
-    p.put({ color: '#70747C', rough: 0.5, metal: 0.6, kind: 2 }, sole('strapped', 0.03, 0.006)); p.put({ color: '#70747C', rough: 0.5, metal: 0.6, kind: 2 }, heel('strapped', { w: 0.05, d: 0.05, z: -0.03, waist: 1, foot: 1, thick: 0.02 }));
-    p.put(copper, upper('strapped', { rows: 6, around: 16, grow: 0.0045, s1: 2.5, u0: 0.31, u1: 0.69 })); p.put(copper, upper('strapped', { rows: 3, around: 12, grow: 0.0045, s1: 2.4, u0: -0.16, u1: 0.16 }));
-    for (let k = 0; k < 7; k += 1) { const u = 0.325 + 0.35 * (k / 6); p.put('brass', turned([[0.004, 0], [0, 0.003]], 6), skin('strapped', 2.35, u, 0.0045), [0.9 * Math.cos((u - 0.5) * 8), 0, 0]); }
-    for (const q of MAKES.strapped.strap) {
-      p.put({ color: '#3A1E0E', rough: 0.4 }, strap('strapped', round.map((u) => [q, u]), 0.021, { grow: 0.0045, many: 12 }));
-      const a = Math.PI + 0.62 * TAU, at = skin('strapped', q, 0.62, 0.0085); p.at(at, [0, Math.atan2(Math.sin(a), Math.cos(a)), 0], () => { for (const [w, h, x, y] of [[0.03, 0.005, 0, 0.0145], [0.03, 0.005, 0, -0.0145], [0.005, 0.033, 0.0135, 0], [0.005, 0.033, -0.0135, 0]]) p.put('brass', box(w, h, 0.005), [x, y, 0]); p.put('brass', box(0.02, 0.0035, 0.0035), [0.003, 0, 0.0015]); });
-    }
-    p.put(copper, block(0.04, 0.05, 0.004, 0.0015), skin('strapped', 4.6, 0.25, 0.006), [0, -Math.PI / 2, 0]);
-  }, { rise: 0.04 })],
+  ['Waterloo, 1815.|The Duke has mine', '#FFB050', '#2A0C10', ({ pair, s }) => {
+    pair((p) => {
+      const last = MAKES.welly.rows.length - 1, rubber = { color: '#1E2C1E', rough: 0.35 }, clay = { color: '#6A4A2A', rough: 0.95 };
+      p.print(7, upper('welly', { rows: 10 }), { rough: 0.22, glow: 0.08 });
+      p.put({ color: '#C8B488', rough: 0.9 }, lining('welly')); p.put(rubber, sole('welly', undefined, 0.005)); p.put(rubber, heel('welly', { w: 0.046, d: 0.046, z: -0.034, waist: 0.96, foot: 0.96 }));
+      p.put({ color: '#2A3E28', rough: 0.3 }, strap('welly', [0.6, 0.68, 0.76, 0.84, 0.92].map((u) => [last - 0.55, u]), 0.016, { grow: 0.004, many: 6 }));
+      const a = Math.PI + 0.72 * TAU; p.at(skin('welly', last - 0.55, 0.72, 0.0075), [0, Math.atan2(Math.sin(a), Math.cos(a)), 0], () => { for (const [w, h, x, y] of [[0.026, 0.004, 0, 0.0115], [0.026, 0.004, 0, -0.0115], [0.004, 0.027, 0.012, 0], [0.004, 0.027, -0.012, 0]]) p.put('brass', box(w, h, 0.004), [x, y, 0]); });
+      // The field it was, still on them.
+      for (let k = 0; k < 8; k += 1) p.put(clay, new THREE.IcosahedronGeometry(0.011 + 0.011 * chance(k * 3), 0), skin('welly', 0.1 + 0.8 * chance(k * 5), chance(k * 7), 0.003), [k, k * 2, 0], [1, 0.7, 1]);
+    }, { rise: 0.04, size: 1.06 });
+    // What went by overhead, and stopped here.
+    s.put(stuff('iron', { color: '#4A4A50', rough: 0.42 }), ball(0.034, 13), [-0.185, 0.05, 0.075]); s.put('brass', hoop(0.022, 0.0035, 14, 4), [-0.185, 0.022, 0.075], [Math.PI / 2, 0, 0]);
+  }],
 ];
 
 ///////////////
@@ -300,7 +311,7 @@ export function prizes(parent, at) {
   const s = showcase(parent, { name: 'kitchen-prizes', at, low: [-inner, foot, 0.012], high: [inner, head + 0.09, deep - 0.02], boards: [rows[1] - 0.024, rows[2] - 0.024, head + 0.09], sky: '#333E52', bounce: '#2E1C0E', key: [-2.5, 2.3, 1.7], keyTint: '#FFD6A2', power: 0.5, fill: 0.7, lamps: LOW ? 12 : 24 });
   s.sheet(2048, TALL, (pen) => {
     plateOn(pen, 0, 1030, 1400, 160, 'BEST FOOT FORWARD', 'NOT TO BE BORROWED. THIS MEANS YOU');
-    DOZEN.forEach(([words], k) => ticketOn(pen, ...ticketAt(k), 336, 134, k, words));
+    DOZEN.forEach(([words], k) => engraved(pen, ...plateAt(k), 336, 134, words.split('|')));
   });
   // The carcass: a plinth, two sides, a post between, shelves, an arched head to each bay, a cornice.
   const wood = 'mahogany', dark = stuff('walnut', { color: '#3E1E10' });
@@ -310,7 +321,7 @@ export function prizes(parent, at) {
   for (const x of bays) { s.put(dark, block(0.86, 0.13, 0.006, 0.002), [x, 0.18, deep - 0.009]); for (const y of [-1, 1]) s.put('brass', box(0.87, 0.004, 0.004), [x, 0.18 + y * 0.067, deep - 0.005]); for (const e of [-1, 1]) s.put('brass', box(0.004, 0.138, 0.004), [x + e * 0.433, 0.18, deep - 0.005]); }
   for (const e of [-1, 1]) { s.put(wood, block(0.07, tall - foot - 0.12, deep - 0.01, 0.008), [e * (wide / 2 - 0.035), (tall + foot - 0.12) / 2, (deep - 0.01) / 2]); }
   s.put(wood, block(0.05, head - foot + 0.1, deep - 0.02, 0.006), [0, (head + foot + 0.1) / 2, (deep - 0.02) / 2]);
-  for (const x of [-(wide / 2 - 0.035), 0, wide / 2 - 0.035]) { s.put(wood, turned([[0.016, 0], [0.02, 0.02], [0.014, 0.04], [0.017, 0.07], [0.017, 1.68], [0.013, 1.71], [0.021, 1.73], [0.021, 1.75]], 10), [x, foot + 0.02, deep - 0.012]); for (const y of [foot + 0.066, foot + 1.72]) s.put('gold', hoop(0.0165, 0.0032, 12, 4), [x, y, deep - 0.012], [Math.PI / 2, 0, 0]); }
+  for (const x of [-(wide / 2 - 0.035), 0, wide / 2 - 0.035]) { s.put(wood, turned([[0.016, 0], [0.02, 0.02], [0.014, 0.04], [0.017, 0.07], [0.017, 1.68], [0.013, 1.71], [0.021, 1.73], [0.021, 1.75]], 10), [x, foot + 0.02, deep - 0.012]); for (const y of [foot + 0.066, foot + 1.72]) s.put('gold', hoop(0.0165, 0.0032, 8, 3), [x, y, deep - 0.012], [Math.PI / 2, 0, 0]); }
   s.put(dark, new THREE.PlaneGeometry(inner * 2, head - foot + 0.1), [0, (head + foot + 0.1) / 2, 0.012]);
   s.put(dark, block(inner * 2, 0.012, deep - 0.03, 0.003), [0, foot - 0.002, (deep - 0.03) / 2]);
   for (const y of rows.slice(1)) for (const x of bays) { s.put(wood, block(1.036, 0.024, deep - 0.05, 0.005), [x, y - 0.012, (deep - 0.05) / 2]); s.put('brass', box(1.036, 0.004, 0.003), [x, y - 0.012, deep - 0.049]); }
@@ -369,10 +380,10 @@ export function prizes(parent, at) {
       // Its lamp behind it, whose colour the wood takes; and a small warm one under a brass hood over its toes.
       lamps.push(s.lamp([0.02, 0.2, -0.105], light, row ? 4.0 : 4.6, 0.5));
       if (!LOW) s.lamp([0.06, ceiling - y - 0.055, 0.115], new THREE.Color(light).lerp(new THREE.Color('#FFE8C8'), 0.72), row ? 1.8 : 1.9, 0.48);
-      s.put('brass', turned([[0.021, 0], [0.017, 0.009], [0.004, 0.018], [0.004, row === 2 ? 0.125 : 0.032]], 10), [0.06, ceiling - y - 0.03, 0.115]); s.put(glow('#FFE4B4', 2.0), new THREE.OctahedronGeometry(0.0095, 1), [0.06, ceiling - y - 0.032, 0.115]);
+      s.put('brass', turned([[0.021, 0], [0.017, 0.009], [0.004, 0.018], [0.004, row === 2 ? 0.125 : 0.032]], 8), [0.06, ceiling - y - 0.03, 0.115]); s.put(glow('#FFE4B4', 2.0), new THREE.OctahedronGeometry(0.0095, 1), [0.06, ceiling - y - 0.032, 0.115]);
     });
-    const [tx, ty] = ticketAt(k);
-    s.print([(tx + 1) / 2048, (ty + 1) / TALL, (tx + 335) / 2048, (ty + 133) / TALL], new THREE.PlaneGeometry(0.135, 0.054), [x - (row ? 0.075 : 0.13), y + 0.024, deep - 0.035], [-0.42, 0, 0], 1, { glow: 0.1 });
+    const [tx, ty] = plateAt(k);
+    s.print([(tx + 1) / 2048, (ty + 1) / TALL, (tx + 335) / 2048, (ty + 133) / TALL], new THREE.PlaneGeometry(0.135, 0.054), [x - (row ? 0.075 : 0.13), y + 0.024, deep - 0.035], [-0.42, 0, 0], 1, { rough: 0.3, metal: 0.4, glow: 0.12 });
     s.put('brass', box(0.141, 0.004, 0.008), [x - (row ? 0.075 : 0.13), y + 0.002, deep - 0.029]);
   });
   if (!LOW) for (const x of bays) s.pane(1.036, head - foot + 0.02, [x, (head + foot) / 2, deep - 0.026]);
