@@ -14,6 +14,7 @@ export const REACH = 4;                               // how near a piece must s
 const SLACK = 0.5;                                    // and how much further off again before it is not
 const STEP = 0.5;                                     // how far the feet go before it is asked again
 const STRETCH = 7;                                    // metres to a stretch of what is built in place
+const NOTHING = new THREE.BufferAttribute(new Uint16Array(3), 1);
 const [NEAR, FAR, NONE] = [0, 1, 2];                  // how a copy is drawn
 
 // The corners of a box round some points, on the floor plan, and its middle.
@@ -93,7 +94,7 @@ export function layer(group, made, plainer, finish, tintAt, eyes) {
           const whole = all[name];
           const geometry = new THREE.BufferGeometry();
           for (const [key, attribute] of Object.entries(whole.attributes)) geometry.setAttribute(key, attribute);
-          geometry.setIndex(whole.index);
+          geometry.setIndex(NOTHING);                  // its faces are handed to it once a copy is drawn this way (near)
           for (const [key, size] of k < 2 ? NEEDS : [...NEEDS, TURN]) geometry.setAttribute(key, new THREE.InstancedBufferAttribute(new Float32Array(set.length * size), size).setUsage(THREE.DynamicDrawUsage));
           const mesh = new THREE.InstancedMesh(geometry, (k < 2 ? finish : finish.turning)[FINISH(name)], set.length);
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -117,7 +118,7 @@ export function layer(group, made, plainer, finish, tintAt, eyes) {
           copy.as = null;
           copy.turn = [-1e3, 1];
         }
-        sets.push({ set, drawn, said: null });
+        sets.push({ name, set, drawn, said: null });
       }
       for (const parts of loose.values()) {
         const geometry = new THREE.BufferGeometry();
@@ -176,6 +177,7 @@ export function layer(group, made, plainer, finish, tintAt, eyes) {
           }
           mesh.count = n;
           mesh.visible = n > 0;
+          mesh.geometry.setIndex(n ? (k % 2 ? plainer : made)[each.name].index : NOTHING);
           if (!n) return;
           mesh.instanceMatrix.needsUpdate = true;
           for (const [key] of k < 2 ? NEEDS : [...NEEDS, TURN]) mesh.geometry.attributes[key].needsUpdate = true;

@@ -173,7 +173,8 @@ export default {
       return { m, age: 9, long: 1, size: 0.1, k: 0 };
     });
     let nextRing = 0;
-    const ripple = (x, z, size = 0.16, k = 0.4, long = 1.8) => { const r = rings[nextRing++ % rings.length]; Object.assign(r, { age: 0, long, size, k }); r.m.position.set(x, 0.0022 + 0.0002 * (nextRing % 12), z); };
+    // On water that has waves of its own they are that water's (ctx.ring, main/lay.js), and these are left out.
+    const ripple = (x, z, size = 0.16, k = 0.4, long = 1.8) => { if (at.ring) { at.ring(x, z, size, k); return; } const r = rings[nextRing++ % rings.length]; Object.assign(r, { age: 0, long, size, k }); r.m.position.set(x, 0.0022 + 0.0002 * (nextRing % 12), z); };
     const N = 190;
     const drops = motes(g, N, '#DDF2F0', { additive: false, soft: true });
     const wet = Array.from({ length: N }, () => ({ live: false, kind: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, long: 1, size: 0.004 }));
@@ -190,7 +191,7 @@ export default {
 
     // How it lies now, where it is, and where it looks.
     const spine = LIES.rest.map(([x, y]) => [x, y]);
-    const at = { x: 0, z: 0, turn: 0, swim: 0, look: 0, side: 0, puff: 0, jaw: 0, shut: 0, count: 0, soon: 1.5, nextBlink: 3, dt: 0 };
+    const at = { x: 0, z: 0, turn: 0, swim: 0, look: 0, side: 0, puff: 0, jaw: 0, shut: 0, count: 0, soon: 1.5, nextBlink: 3, dt: 0, ring: null };
     const eye = V(0.3, 0.5, 1.2);
     const [nod, yaw] = [spring(0, 9, 0.7), spring(Math.PI / 2, 7, 0.75)];
     // From how it lies to another way, its head leading (lag > 0) or its tail (lag < 0).
@@ -289,6 +290,7 @@ export default {
       click(part, ctx) {
         if (play.busy) return;
         if (ctx?.eye) eye.copy(ctx.eye);
+        const within = ctx?.keep ?? ((x, z) => [x, z]);   // clear of what stands in the water
         const n = at.count % 3;
         const round = Math.floor(at.count / 3);
         at.count += 1;
@@ -305,7 +307,7 @@ export default {
           play.go(0.5, (p) => { at.look = 1 - ease(p); }, 4.4);
           play.at(4.3, () => {
             dive();
-            swimTo(s * 0.4, -0.22, s < 0 ? 0.35 : -0.35, 2.2, 0.95);
+            swimTo(...within(s * 0.4, -0.22), s < 0 ? 0.35 : -0.35, 2.2, 0.95);
             rise(3.3);
           });
         }
@@ -314,7 +316,7 @@ export default {
           const [dx, dz] = [eye.x - at.x, eye.z - at.z];
           const far = Math.hypot(dx, dz) || 1;
           const go = Math.min(0.4, Math.max(0.05, far - 0.66));
-          const [x, z] = [at.x + (dx / far) * go, at.z + (dz / far) * go];
+          const [x, z] = within(at.x + (dx / far) * go, at.z + (dz / far) * go);
           const facing = Math.atan2(-dz, dx);
           swimTo(x, z, facing + 0.75, 2.4, 1);
           for (let k = 0; k < 16; k += 1) {
@@ -378,6 +380,7 @@ export default {
       frame(t, dt, ctx) {
         dt = Math.min(dt, 0.1);
         at.dt = dt;
+        at.ring = ctx?.ring ?? null;
         play.tick(t);
         if (ctx?.eye) eye.lerp(ctx.eye, 1 - Math.exp(-dt * 5));
         beast.position.set(at.x, 0, at.z);

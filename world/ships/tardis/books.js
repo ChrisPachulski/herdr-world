@@ -9,7 +9,7 @@
 //   books.shelf({ at: [x, y, z], turn, long, tall, deep });        // a shelf filled, backs to +z before 'turn'; gives the gaps left
 //   books.pile({ at: [x, y, z], turn, many });                     // some lying one on another; gives { top, books }
 //   books.one({ at: [x, y, z], turn, lie: 'stand' | 'flat' | 'face' }); // one on its foot, on its side, or open face down ('slope': how far its boards are let down)
-//   books.open({ at: [x, y, z], turn, wide, high });               // one lying open, its two pages printed
+//   books.open({ at: [x, y, z], turn, wide, high });               // one lying open, its two pages printed; 'book' a name in LARGE, 'pages' its own picture
 //   books.done(parent, { light, emissive, glow });                 // one mesh for the books and one for each open pair of pages
 //
 // 'at' is where the books' left front foot stands in the parent's own frame (a pile's, an open one's: its
@@ -17,14 +17,14 @@
 // for a place already turned. 'light' is the room's own light() (closets/kit.js) or anything else done
 // to the material. A second lot in the same room says how many numbers to leave free: stock('kitchen', 200).
 import { THREE } from '../../../storyboard/rig.js';
-import { ROOMS, chance, nameOf } from './books/titles.js';
+import { ROOMS, LARGE, chance, nameOf } from './books/titles.js';
 import { lookOf } from './books/look.js';
 import { sorts, grain, tables } from './books/press.js';
 import { PAINT, SHELF, CASE_CELLS } from './books/shader.js';
 import { printed } from './books/pages.js';
 import { plain as LOW } from './worn.js';
 
-export { ROOMS, nameOf, lookOf };
+export { ROOMS, LARGE, nameOf, lookOf };
 
 ///////////////
 // Taking books down and standing them up
@@ -306,9 +306,9 @@ export function stock(room, skip = 0) {
       return one;
     },
     // A book lying open at its middle, 'wide' across both pages by 'high': gives it, with its title on its pages.
-    open({ at, turn = 0, frame, wide = 0.42, high = 0.29, thick = 0.026, fits = () => true }) {
-      const one = books.next((b) => b.bound !== 'paper' && b.bound !== 'file' && fits(b), 40);
-      opened.push({ one, matrix: about(at, turn, frame), wide, high, thick });
+    open({ at, turn = 0, frame, wide = 0.42, high = 0.29, thick = 0.026, book = null, pages = null, tint = '#FFFFFF', fits = () => true }) {
+      const one = book ? lookOf(LARGE[book]) : books.next((b) => b.bound !== 'paper' && b.bound !== 'file' && fits(b), 40);
+      opened.push({ one, matrix: about(at, turn, frame), wide, high, thick, pages, tint });
       return one;
     },
     // Whatever was set out, drawn: 'light' is done to each material; 'emissive' and 'glow' give the books back
@@ -328,16 +328,18 @@ export function stock(room, skip = 0) {
       }
       const group = new THREE.Group();
       group.name = 'tardis-books-' + room;
+      const round = ({ position: p, normal: n }) => {
+        if (!bent) return;
+        const [cz, r] = bent;
+        for (let i = 0; i < p.length; i += 3) { const a = p[i] / r, away = r - p[i + 2], [c, s] = [Math.cos(a), Math.sin(a)], [nx, nz] = [n[i], n[i + 2]]; p[i] = away * s; p[i + 2] = cz - away * c; n[i] = nx * c - nz * s; n[i + 2] = nx * s + nz * c; }
+      };
       for (const each of opened) {
         const slot = press.put(each.one);
         if (!numbers.includes(each.one.n)) numbers.push(each.one.n);
-        if (each.face) faceDown(out, slot, each); else lyingOpen(out, slot, each, group, lit, { emissive, glow });
+        if (each.face) faceDown(out, slot, each); else lyingOpen(out, slot, each, group, lit, { emissive, glow, round });
       }
       for (let slot = 0; slot < slots; slot += 1) press.letter(slot);
-      if (bent) {
-        const [cz, r] = bent, { position: p, normal: n } = out;
-        for (let i = 0; i < p.length; i += 3) { const a = p[i] / r, away = r - p[i + 2], [c, s] = [Math.cos(a), Math.sin(a)], [nx, nz] = [n[i], n[i + 2]]; p[i] = away * s; p[i + 2] = cz - away * c; n[i] = nx * c - nz * s; n[i + 2] = nx * s + nz * c; }
-      }
+      round(out);
       const { about: bkAbout, lines, cells } = press.sent();
       const shape = new THREE.BufferGeometry();
       for (const [name, size] of [['position', 3], ['normal', 3], ['bk', 4]]) shape.setAttribute(name, new THREE.Float32BufferAttribute(out[name], size));
@@ -377,7 +379,7 @@ function faceDown(out, slot, { one, matrix, s, slope }) {
 
 // A book lying open on its boards about (0, 0, 0), its foot to +z: two blocks of leaves that swell from the
 // gutter and fall to their edges, each with a printed page on it.
-function lyingOpen(out, slot, { one, matrix, wide, high, thick }, group, lit, { emissive, glow }) {
+function lyingOpen(out, slot, { one, matrix, wide, high, thick, pages, tint }, group, lit, { emissive, glow, round }) {
   const at = new THREE.Vector3(), toward = new THREE.Vector3();
   const half = wide / 2, n = LOW ? 5 : 12, page = { position: [], normal: [], uv: [] };
   const push = (into, p, nor) => { at.set(...p).applyMatrix4(matrix); toward.set(...nor).transformDirection(matrix); into.position.push(at.x, at.y, at.z); into.normal.push(toward.x, toward.y, toward.z); };
@@ -397,12 +399,30 @@ function lyingOpen(out, slot, { one, matrix, wide, high, thick }, group, lit, { 
     quad([[s * (half + b), 0, high / 2 + b], [s * (half + b), 0, -high / 2 - b], [s * (half + b), 0.005, -high / 2 - b], [s * (half + b), 0.005, high / 2 + b]], [s, 0, 0], [[0, 0], [0.01, 0], [0.01, 0.005], [0, 0.005]], 4, s);
     for (const e of [1, -1]) { const z = e * (high / 2 + b); quad([[0, 0, z], [s * (half + b), 0, z], [s * (half + b), 0.005, z], [0, 0.005, z]], [0, 0, e], [[0, 0], [0.01, 0], [0.01, 0.005], [0, 0.005]], 4, s * e); }
   }
+  round(page);
   const shape = new THREE.BufferGeometry();
   for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) shape.setAttribute(name, new THREE.Float32BufferAttribute(page[name], size));
-  const map = printed(one.n, wide / high, wide);
-  const leaf = new THREE.Mesh(shape, lit(new THREE.MeshStandardMaterial({ map, roughness: 0.88, emissive, emissiveMap: map, emissiveIntensity: glow })));
+  const map = pages ?? printed(one.n, wide / high, wide);
+  const leaf = new THREE.Mesh(shape, lit(new THREE.MeshStandardMaterial({ map, color: tint, roughness: 0.88, emissive, emissiveMap: map, emissiveIntensity: glow })));
   leaf.name = 'tardis-book-pages';
   group.add(leaf);
+}
+
+// 'thing', drawn elsewhere, is this one of the great books: so the ship's list has it.
+export function known(thing, name) { thing.userData.books = [LARGE[name]]; return thing; }
+
+// 'many' of a room's books as bare colours, for backs too small to letter: three texels each, in rows of
+// 'across' books: its colour and how tall it is, its label's and how thick it is, its foil's and how it is bound.
+export function tints(room, many, across) {
+  const bytes = new Uint8Array(many * 12), numbers = [];
+  for (let k = 0; k < many; k += 1) {
+    const one = lookOf(ROOMS[room].from + k);
+    numbers.push(one.n);
+    bytes.set([...one.a, Math.round(255 * Math.min(1, Math.max(0, (one.h - 0.15) / 0.18))), ...one.b, Math.min(255, Math.round(one.w * 2500)), ...one.foil, one.bands * 16 + one.kind], k * 12);
+  }
+  const map = new THREE.DataTexture(bytes, across * 3, many / across, THREE.RGBAFormat);
+  map.needsUpdate = true;
+  return { map, numbers };
 }
 
 ///////////////
@@ -410,7 +430,7 @@ function lyingOpen(out, slot, { one, matrix, wide, high, thick }, group, lit, { 
 ///////////////
 
 const FINE = LOW ? 0.0105 : 0.0056;                   // a texel of the far sheet, in metres of shelf
-const ATONCE = 60;                                    // openings painted afresh in one frame
+const ATONCE = 24;                                    // openings painted afresh in one frame
 const WIDE = LOW ? 2048 : 4096;                       // and how wide that sheet is
 
 // A room's walls of shelves, tens of thousands of books: only each shelf's opening is a face, and what
@@ -497,6 +517,7 @@ export function shelves(room, skip = 0, { wood = new THREE.Color(0.21, 0.078, 0.
             brush.paint(renderer, target, 0, openings.length, false);
             uniforms.bkFar.value = target.texture;
           } else if (!waiting.length) {
+            target.texture.generateMipmaps = painted + ATONCE >= openings.length;
             brush.paint(renderer, target, painted, Math.min(ATONCE, openings.length - painted), true);
             painted += ATONCE;
             if (painted >= openings.length) { painted = Infinity; brush.done(); }
@@ -507,7 +528,7 @@ export function shelves(room, skip = 0, { wood = new THREE.Color(0.21, 0.078, 0.
       });
     },
     // Letters more of the books, for as many milliseconds as there are to spare. Says whether any are left.
-    idle(eye, spare = 3.5) {
+    idle(eye, spare = 3) {
       if (!waiting.length || !press) return false;
       const { x: ex, y: ey, z: ez } = eye;
       if (!near || set > 40 || Math.hypot(ex - near.x, ez - near.z) > 0.8) {
@@ -517,8 +538,11 @@ export function shelves(room, skip = 0, { wood = new THREE.Color(0.21, 0.078, 0.
         const from = new Map(waiting.map((k) => [k, far(k)]));
         waiting.sort((p, q) => from.get(q) - from.get(p));
       }
+      // Close by, words are wanted soon; further off a band stands for them (shader.js) and they can take their time.
+      const [ax, , az] = openings[waiting.at(-1)].at;
+      const some = Math.hypot(ax - ex, az - ez) < 4 ? spare : spare * 0.2;
       const start = performance.now();
-      while (waiting.length && performance.now() - start < spare) {
+      while (waiting.length && performance.now() - start < some) {
         const { first, many } = openings[waiting.pop()];
         for (let k = 0; k < many; k += 1) press.letter(first + 1 + k);
         set += 1;
@@ -633,7 +657,7 @@ ${PAINT}${SHELF}`,
   vec2 slide = - vEyeAt.xy / max( vEyeAt.z, 0.03 );
   // Seen aslant, a pixel is long one way only: what counts is how much of the shelf it covers.
   float px = sqrt( length( dx ) * length( dy ) );
-  float far = smoothstep( 0.75, 1.15, px / ( bkTexel * ( 1.0 + 0.8 * min( length( slide ), 1.6 ) ) ) );
+  float far = smoothstep( 0.72, 0.92, px / ( bkTexel * ( 1.0 + 0.8 * min( length( slide ), 1.6 ) ) ) );
   vec3 skin = vec3( 0.0 );
   vec3 face = vec3( 0.0, 0.0, 1.0 );
   bkGilt = 0.0;
@@ -652,13 +676,15 @@ ${PAINT}${SHELF}`,
     float most = min( 0.12, min( left.x, left.y ) );
     vec2 gx = dx * by, gy = dy * by;
     float was = 0.0, t = most;
-    float steps = floor( clamp( most * length( slide ) / 0.012, 2.0, 9.0 ) );
+    // As many steps as what is met could shift by pixels, each a cheap look; only the last is a good one.
+    float steps = floor( clamp( most * length( slide ) / max( 0.012, px * 1.6 ), 1.0, 9.0 ) );
+    float lod = max( 0.0, log2( px / bkTexel ) );
     vec4 seen = vec4( 0.0 );
     for ( int i = 1; i <= 9; i ++ ) {
       float s = float( i ) / steps;
       if ( s > 1.001 ) break;
       t = most * s;
-      seen = textureGrad( bkFar, from + ( at + slide * t ) * by, gx, gy );
+      seen.a = textureLod( bkFar, from + ( at + slide * t ) * by, lod ).a;
       if ( t >= seen.a * BK_DEEP ) break;
       was = t;
     }

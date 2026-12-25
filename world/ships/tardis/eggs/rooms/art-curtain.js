@@ -246,7 +246,7 @@ export default {
   id: 'art-curtain',
   name: 'A picture behind a curtain',
   room: 'art',
-  place: { at: [2.0, 1.05, 14.7], turn: 0.24, upright: true },
+  place: { at: [1.5, 1.05, 14.7], turn: 0.24, upright: true },
   line: (f) => ['A small picture, curtained. Pull the cord', 'It is only paint. Touch it', 'It goes back a very long way', 'Something has blown out of it', 'Best to leave them to it'][f.state.step ?? 0],
   hold: { face: [0.06, 0, 0], size: 0.23 },
   parts: {

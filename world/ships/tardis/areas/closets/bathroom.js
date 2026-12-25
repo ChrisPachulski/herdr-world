@@ -12,6 +12,7 @@ import { TAU, LOW, PAGE, skin, grey, arch, swept, looking, rosette } from './gla
 import { shine } from '../../self.js';
 import { house, face, silvered, falling, vapour } from './bathhouse.js';
 import { seas } from './bathhouse-seas.js';
+import { linen } from './bathhouse-linen.js';
 import { stock } from '../../books.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -644,7 +645,7 @@ export function build(ctx) {
     pile.put(m.gilt, bar([[x, tip[1] + 0.05, tip[2] + 0.0], [x, tip[1] - 0.005, tip[2] + 0.03], [x, tip[1] - 0.05, tip[2] + 0.044]], (t) => 0.026 - 0.008 * t, 5, 10), [0, 0, 0]);
     for (const s of [-1, 1]) pile.put(m.dark, ball(0.0065, 8), [x + s * 0.035, tip[1] + 0.055, tip[2] - 0.018]);
     // Two half-raised wings of bronze about the foot of the neck.
-    for (const s of [-1, 1]) for (let f = 0; f < 3; f += 1) pile.put(m.old, sheet(2, 4, (u, v) => [s * (0.05 + 0.035 * f + 0.05 * Math.sin(v * 2.4)) , 0.15 + (0.24 - 0.035 * f) * v, -0.02 + (0.2 - 0.02 * f) * v * v * -1 + (u - 0.5) * 0.09 * Math.sin(Math.PI * (0.15 + 0.8 * v))]), [x, 0, zb]);
+    for (const s of [-1, 1]) for (let f = 0; f < 3; f += 1) pile.put(m.old, sheet(2, 4, (u, v) => [s * (0.05 + 0.021 * f + 0.05 * Math.sin(v * 2.4)) , 0.15 + (0.24 - 0.035 * f) * v, -0.02 + (0.2 - 0.02 * f) * v * v * -1 + (u - 0.5) * 0.09 * Math.sin(Math.PI * (0.15 + 0.8 * v))]), [x, 0, zb]);
     const [y0, z0] = [tip[1] - 0.055, tip[2] + 0.046];
     const [drop, out] = [y0 - POOL.water, 0.13];
     const jet = bar(Array.from({ length: 7 }, (_, i) => { const t = i / 6; return [x, y0 - drop * t * t, z0 + out * t]; }), (t) => 0.0135 + 0.007 * t + 0.012 * t ** 6, 12, 8);
@@ -711,7 +712,7 @@ export function build(ctx) {
   const cols = LOW ? 28 : 42;
   const shell = (rows, high) => sheet(cols, rows.length - 1, (u, v) => { const [d, y] = rows[Math.round(v * (rows.length - 1))]; const [x, z] = oval(-u * TAU, d, d * 1.45); return [x, high(y, x), z]; }, (u, v) => [u * 4, v], true);
   const wallY = (y, x) => (y < 0.5 ? mix(y * 0.61, y * rimAt(x), y / 0.5) : y * rimAt(x));
-  tub.put(m.china, shell([[0.3, 0.215], [0.2, 0.235], [0.13, 0.29], [0.08, 0.39], [0.052, 0.51], [0.034, 0.68], [0.024, 0.86], [0.03, 0.945]], wallY));
+  tub.put(m.china, shell([[0.3, 0.215], [0.2, 0.235], [0.13, 0.29], [0.08, 0.39], [0.052, 0.51], [0.034, 0.68], [0.024, 0.86], [0.0, 0.915]], wallY));
   tub.put(m.china, shell(Array.from({ length: 9 }, (_, i) => { const a = -1.0 + (i / 8) * 4.5; return [0.016 - 0.036 * Math.cos(a), 0.036 * Math.sin(a)]; }), (y, x) => rimAt(x) - 0.032 + y));
   tub.put(m.china, shell([[0.05, 0.95], [0.058, 0.82], [0.08, 0.6]], wallY));
   for (const [d, y] of [[0.021, 0.86]]) tub.put(m.gilt, bar(Array.from({ length: 40 }, (_, i) => { const [x, z] = oval((i / 40) * TAU, d, d * 1.45); return [x, wallY(y, x), z]; }), 0.0045, 60, 3, { closed: true }));
@@ -746,7 +747,7 @@ export function build(ctx) {
   room.add(duck);
 
   // A rack across the bath: a book left open on its face, a glass, a banana, a candle.
-  const across = set([MID + 0.4, DAIS.y + rimAt(0.4) + 0.022, BATH.z], 0.05);
+  const across = set([MID + 0.4, DAIS.y + rimAt(0.4) + 0.015, BATH.z], 0.05);
   for (const s of [-1, 1]) across.put(m.walnut, block(0.026, 0.02, 0.98, 0.005, s), [s * 0.09, 0, 0]);
   for (let k = 0; k < 10; k += 1) across.put(m.walnut, block(0.2, 0.012, 0.046, 0.004, k), [0, 0.014, (k - 4.5) * 0.068]);
   for (const s of [-1, 1]) across.put(m.brass, bar([[-0.095, 0.01, s * 0.46], [-0.06, 0.05, s * 0.46], [0.06, 0.05, s * 0.46], [0.095, 0.01, s * 0.46]], 0.006, 12, 8));
@@ -846,7 +847,7 @@ export function build(ctx) {
     const y = 0.5 + k * 0.29;
     cage.put(m.pipe, bar(Array.from({ length: 15 }, (_, i) => { const [x, z] = atRing(mix(-reach, reach, i / 14)); return [x, y, z]; }), 0.0155, LOW ? 20 : 34, 8));
   }
-  for (const a of [-reach, -0.75, 0.75, reach]) { const [x, z] = atRing(a); cage.put(m.pipe, bar([[x, 0.08, z], [x, 2.12, z]], 0.019, 1, 14)); cage.put(m.brass, turned([[0.045, 0], [0.045, 0.012], [0.026, 0.026], [0.022, 0.05]], 18), [x, 0.12, z]); cage.put(m.brass, turned([[0.02, 0], [0.034, 0.026], [0.012, 0.06], [0, 0.09]], 9), [x, 2.11, z]); }
+  for (const a of [-reach, -0.75, 0.75, reach]) { const [x, z] = atRing(a); cage.put(m.pipe, bar([[x, 0.045, z], [x, 2.12, z]], 0.019, 1, 14)); cage.put(m.brass, turned([[0.045, 0], [0.045, 0.012], [0.026, 0.026], [0.022, 0.05]], 18), [x, 0.12, z]); cage.put(m.brass, turned([[0.02, 0], [0.034, 0.026], [0.012, 0.06], [0, 0.09]], 9), [x, 2.11, z]); }
   { const [x, z] = atRing(0); cage.put(m.pipe, bent([[x, 0.6, z], [x, 2.6, z], [0, 2.6, 0], [0, 2.44, 0]], 0.02, 0.14)); for (const y of [0.98, 1.22]) { cage.put(m.brass, turned([[0.036, 0], [0.04, 0.01], [0.04, 0.05], [0.03, 0.06], [0.014, 0.07], [0.012, 0.1]], 20), [x, y, z], [Math.PI / 2, 0, 0]); cross(cage, [x, y, z + 0.11], [Math.PI / 2, 0, 0], 1.15); } }
   cage.put(m.brass, turned([[0, 0], [0.17, 0], [0.178, 0.008], [0.172, 0.02], [0.08, 0.042], [0.035, 0.07], [0.026, 0.1], [0.03, 0.11], [0.022, 0.12]], 40), [0, 2.34, 0]);
   if (!LOW) for (let k = 0; k < 22; k += 1) { const r = 0.155 * Math.sqrt((k + 0.5) / 22); const a = k * 2.39996; cage.put(m.dark, new THREE.CircleGeometry(0.006, 5).rotateX(Math.PI / 2), [Math.cos(a) * r, 2.339, Math.sin(a) * r]); }
@@ -880,7 +881,9 @@ export function build(ctx) {
       const made = crew(one);
       const y = -0.9;
       made.put(m.brass, turned([[0.012, -0.05], [0.05, -0.03], [0.064, 0]], 9));
-      made.put(m.brass, bar([[0, -0.04, 0], [0, y + r * 1.2, 0]], 0.0055, 1, 6));
+      made.put(m.brass, bar([[0, -0.04, 0], [0, y + 0.036, 0]], 0.0055, 1, 6));
+      made.put(m.brass, turned([[0.016, 0.034], [0.018, 0.06], [0.006, 0.075]], 8), [0, y, 0]);
+      made.put(m.brass, turned([[0.03, -0.012], [0.024, 0.006], [0.006, 0.02]], 8), [0, y + r * 1.24, 0]);
       made.put(amberGlass, star, [0, y, 0]);
       made.put(bulb, ball(0.042, 7), [0, y, 0]);
       made.done();
@@ -1016,21 +1019,12 @@ export function build(ctx) {
     for (const [s, c] of [[-1, '#C81616'], [1, '#1A48C8']]) { const e = light(std(c, { rough: 0.15, flat: false, side: THREE.DoubleSide, emissive: c, ei: 0.35 }), 'plain'); wash.put(e, new THREE.PlaneGeometry(0.044, 0.032), [-0.2 + s * 0.031, 0.8285, 0.4], [-Math.PI / 2 + 0.06, 0, 0.3]); wash.put(card, hoop(0.026, 0.0045, 4, 4).rotateZ(Math.PI / 4), [-0.2 + s * 0.031, 0.8285, 0.4], [-Math.PI / 2 + 0.06, 0, 0.3], [1.12, 0.86, 1]); }
     under.put(7.2, -BAYS[1], 0.95, 2.1);
   }
-  // Open shelves of linen, a hamper under them.
+  // The linen cupboard (bathhouse-linen.js).
+  let sleeper = null;
   {
     const at = right(BAYS[2]);
-    for (const x of [-0.74, 0, 0.74]) at.put(m.walnut, block(0.036, 2.2, 0.36, 0.008, x), [x, 1.1, 0.19]);
-    [0.09, 0.62, 1.1, 1.58, 2.18].forEach((y, k) => at.put(m.walnut, block(1.52 + (k === 4 ? 0.12 : 0), 0.036, 0.36 + (k === 4 ? 0.06 : 0), 0.009, y), [0, y, 0.19]));
-    at.put(m.walnut, plane(1.5, 2.1), [0, 1.13, 0.015]);
-    at.put(m.walnut, moulding([[0, 0], [0.02, 0.01], [0.03, 0.05], [0.06, 0.08], [0.065, 0.1], [0, 0.1]], 1.6, 0), [0, 2.19, 0.37]);
-    for (const [col, row, many, kind] of [[-1, 1, 4, 0], [1, 1, 3, 3], [-1, 2, 4, 1], [1, 2, 0, 0], [-1, 3, 3, 2], [1, 3, 5, 0]]) {
-      const [x, y] = [col * 0.37, [0, 0.638, 1.118, 1.598][row]];
-      for (let k = 0; k < many; k += 1) at.put(towels[(kind + (hash(k * 3 + row) > 0.7 ? 1 : 0)) % 4], folded(0.54 - 0.05 * hash(k * 5 + col), 0.066, 0.3, k + row * 3), [x + 0.03 * (hash(k * 7 + row) - 0.5), y + 0.034 + k * 0.061, 0.2], [0, 0.05 * (hash(k * 9) - 0.5), 0]);
-    }
-    for (let k = 0; k < 4; k += 1) at.put(towels[(k * 2 + 1) % 4], turned([[0.058, 0], [0.058, 0.29], [0.046, 0.304], [0.028, 0.293], [0, 0.3]], 12), [[0.2, 0.325, 0.45, 0.262][k], [1.178, 1.178, 1.178, 1.28][k], 0.05], [Math.PI / 2, 0, 0]);
-    // Two hampers under them, and a glass jar of sponges on top.
-    const wicker = plain('#9A6E36', 0.85, { side: THREE.DoubleSide });
-    for (const x of [-0.37, 0.37]) { at.put(wicker, sheet(24, 5, (u, v) => { const a = -u * TAU; const p = (q) => Math.sign(q) * Math.abs(q) ** 0.4; const k = 1 + 0.035 * Math.sin(a * 12 + 1.57) * (Math.round(v * 5) % 2 ? 1 : -1); return [p(Math.cos(a)) * 0.29 * k, 0.11 + 0.36 * v, 0.2 + p(Math.sin(a)) * 0.145 * k]; }, (u, v) => [u, v], true), [x, 0, 0]); at.put(m.linen, plump(0.52, 0.12, 0.26, 4, x), [x, 0.48, 0.2]); }
+    sleeper = linen(room, [7.5, 0, -BAYS[2]], -Math.PI / 2, S.now);
+    // A glass jar of sponges on top.
     for (const [x, r, h, k] of [[-0.5, 0.085, 0.27, 1]]) {
       at.put(m.glass, turned([[r * 0.95, 0], [r, 0.008], [r, h * 0.8], [r * 0.8, h * 0.93], [r * 0.82, h]], 28), [x, 2.2, 0.2]);
       at.put(m.brass, turned([[r * 0.86, 0], [r * 0.9, 0.012], [r * 0.4, 0.026], [0.008, 0.034], [0.014, 0.05], [0, 0.062]], 24), [x, 2.2 + h, 0.2]);
@@ -1149,6 +1143,7 @@ export function build(ctx) {
   let [was, stir] = [null, 0];
   const idle = (t, drive = {}) => {
     S.now.value = t;
+    sleeper?.(t);
     // The duck rides the water and comes slowly about.
     const drift = t * 0.11;
     duck.position.set(MID - 0.28 + 0.09 * Math.sin(drift * 1.7), DAIS.y + BATH.water - 0.004 + 0.004 * Math.sin(t * 1.4), BATH.z + 0.1 + 0.05 * Math.cos(drift));

@@ -421,6 +421,7 @@ is not as it was stored, is made in code.
     shapes: [ ... ],                       // where the floor is
     blocks: [ ... ],                       // where the feet may not go
     anchors: { name: { at: [x, y, z], facing } },
+    water,                                 // left out, or water to wade and swim in (see Water)
   }],
   doorways: [{ id, between: [a, b], at: [x, y, z], span: [wide, tall], facing, seen(from, to) }],
   links: [{ at: [x, y, z], reach, to: [x, y, z] }],
@@ -605,6 +606,33 @@ the feet walk on over the plan below it. No room has to say how high it is: the 
 under the faces the room draws (or the hull's, on the porch), measured as it goes
 (world/headroom.js), so a ceiling, a hatch frame or a lintel lower than a jump stops it there.
 A part that should stop the head must be drawn as a face; a glow (added light) does not.
+
+### Water
+
+An area whose `water` is given can be waded into and swum in (world/swim.js, driven by cabin.js; the
+TARDIS's pool is the one there is). W A S D swim the way the owner looks, Space goes up and hauls out over
+the side they face, C or Ctrl goes down, and walking at a ladder climbs it.
+
+```js
+water: {
+  surface, deck,                           // heights: the water's, and the floor's round it
+  basin: { at: [x, z], half: [x, z] },     // the open water, seen from above
+  cells: [{ kind, at, half or r, floor(x, z), ceil(x, z), open }],   // where a swimmer may be; open: up to the air
+  blocks: [ ... ],                         // as the plan's own, for what stands in it
+  ladders: [{ at: [x, z], out: [x, z] }],  // at the edge, and which way is out
+  board: { half },                         // a springboard over it, or left out
+  rise: [x, z],                            // where whoever is out of breath is carried up
+}
+```
+
+- The area's floor runs on under the water as far as one can stand; past that one floats. Cells must
+  overlap where one swims from one to the next.
+- A breath lasts 210 seconds (`AIR` in world/swim.js), shows from the first minute on, and gives out
+  gently: the swimmer is carried to `rise` and the air. It stands still while the owner reads or types.
+- The room is told of it in `drive.water`: `how` ('dry', 'wade', 'fall', 'swim'), `under`, where the eye is and
+  how it goes, `air`, and `events` of this frame (splash, in, out, stroke, puff, climb, gasp). The room may set
+  `lap(x, z)`, how far its surface stands over its level there, `afloat(x, z)`, where its waves have a light
+  thing and how they tip it, and `dropped(x, z, { r, h, spray })`, for what falls in it or rings it.
 
 ### Beaming in
 

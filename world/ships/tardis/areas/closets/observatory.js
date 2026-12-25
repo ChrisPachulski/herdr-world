@@ -900,14 +900,9 @@ function desk(kit) {
   bankers(d.on([-0.52, top, 0.3], [0, 0.3, 0]), f.brass, light(greenGlass()), glow);
   const page = light(std('#FFFFFF', { rough: 0.8, flat: false }));
   page.map = canvasTex(768, 512, spread);
-  const atlas = d.on([0.06, top + 0.012, 0.42], [-Math.PI / 2, 0, 0.05]);
-  for (const s of [-1, 1]) {
-    const leaf = new THREE.PlaneGeometry(0.3, 0.4, 6, 1), pos = leaf.attributes.position, uv = leaf.attributes.uv;
-    for (let i = 0; i < pos.count; i += 1) { const q = pos.getX(i) / 0.3 + 0.5, e = s > 0 ? q : 1 - q; pos.setZ(i, 0.012 + 0.032 * Math.sin(Math.min(1, e * 3) * Math.PI * 0.5) * (1 - e * 0.6)); uv.setX(i, (q + (s > 0 ? 1 : 0)) / 2); }
-    leaf.computeVertexNormals();
-    atlas.put(page, leaf, [s * 0.15, 0, 0]);
-  }
-  atlas.put(f.hide, slab(0.64, 0.43, 0.013, 0.005), [0, 0, -0.004], [0, 0, 0], 1, '#26386A');
+  const atlas = stock('large');
+  atlas.open({ book: 'atlas', pages: page.map, at: [X(STANDING.desk) + 0.06, top + 0.0065, 0.42], turn: 0.05, wide: 0.6, high: 0.4, thick: 0.034 });
+  atlas.done(drum, { bent: [0, R], light, glow: 0.03 });
   // Loose leaves, some of them written on.
   const written = (w, h) => { const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv; for (let i = 0; i < 4; i += 1) uv.setXY(i, 0.53 + uv.getX(i) * 0.44, 0.03 + uv.getY(i) * 0.94); return g; };
   for (let k = 0; k < 6; k += 1) d.put(k % 2 ? page : f.paper, written(0.17, 0.24).rotateX(-Math.PI / 2), [0.5 + hash(k) * 0.24, top + 0.006 + k * 0.0012, 0.34 + hash(k * 3) * 0.2], [0, hash(k * 7) * 2.4, 0], 1, ['#FFFFFF', '#E8D8B8', '#CFE0E8', '#F4E6CC', '#E0CBA0', '#FFF6E0'][k]);
@@ -924,6 +919,9 @@ function desk(kit) {
   ['#E83A2A', '#F0B020', '#4AA040', '#E870A0', '#E87020'].forEach((tone, k) => d.put(f.paper, lathe([[0, 0], [0.008, 0.007], [0, 0.022]], 6), [-0.23 + (k < 3 ? (k - 1) * 0.02 : 0.08 + k * 0.012), top + (k < 3 ? 0.08 : 0.006), k < 3 ? 0.24 : 0.27 + k * 0.014], [k < 3 ? 0.4 : 1.4, k, 0], 1, tone));
   // Over it a chart of the two skies, framed.
   framed(kit, STANDING.desk, 1.92, 1.36, 0.94, 0);
+  // To either side of it the moon as she was drawn at the glass, and the great comet.
+  framed(kit, STANDING.desk - 16.5, 1.92, 0.62, 0.92, 1);
+  framed(kit, STANDING.desk + 16.5, 1.92, 0.62, 0.92, 2);
 }
 
 // Four pictures on one sheet, each in a walnut frame with a gilt slip: `which` of them.
