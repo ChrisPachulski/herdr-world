@@ -459,8 +459,20 @@ export const POOL = { at: [LIBRARY.at[0], POOL_NORTH - POOL_HALF[1]], half: POOL
 // 2.4 m wide from the water's west side, and from the coping's lip 1.7 m in along it.
 const WATER_W = POOL.water.at[0] - POOL.water.half[0];
 const WATER_N = POOL.water.at[1] + POOL.water.half[1];
-export const BATH = { surface: LEVEL - 0.15, shallow: LEVEL - 1.15, deep: LEVEL - 2.45, steps: { x: [WATER_W, WATER_W + 2.4], z: [WATER_N + 0.3, WATER_N - 1.4] } };
-const bathY = (x) => BATH.shallow + (BATH.deep - BATH.shallow) * (x - (POOL.water.at[0] - POOL.water.half[0])) / (POOL.water.half[0] * 2);
+// `shelf` is how far from the west side the shallow end runs, dropping `dip` on the way, `foot` where
+// the floor has come down to the diving well, and `wade` how far out it is still walked: past there
+// one swims.
+export const BATH = { surface: LEVEL - 0.15, shallow: LEVEL - 1.15, dip: 0.25, shelf: 3.6, foot: 6.8, wade: 4.4, deep: LEVEL - 4.55, steps: { x: [WATER_W, WATER_W + 2.4], z: [WATER_N + 0.3, WATER_N - 1.4] } };
+export const bathY = (x) => {
+  const u = Math.max(0, x - WATER_W);
+  const p = Math.min(1, Math.max(0, (u - BATH.shelf) / (BATH.foot - BATH.shelf)));
+  const shelf = BATH.shallow - BATH.dip * Math.min(1, u / BATH.shelf);
+  return shelf + (BATH.deep - shelf) * p * p * (3 - 2 * p);
+};
+// The sunken chamber: an arched passage `through` long in the well's east side, half `half` wide, its
+// head springing `spring` over the well's floor, and behind it a round room under a dome, `wall` high
+// at its side and `rise` more at its crown.
+export const GROTTO = { half: 1.1, spring: 1.25, through: 0.8, at: [POOL.water.at[0] + POOL.water.half[0] + 3.1, POOL.water.at[1]], r: 2.4, wall: 1.5, rise: 2.0 };
 // Down the treads (pool.js steps), which start at the water's edge and come down in six equal rises
 // to the floor at their open side, where it lies lowest; the feet go down through the middle of
 // each tread, and past their foot onto the pool's floor.
@@ -472,6 +484,27 @@ const stepsY = (x, z) => Math.max(bathY(x), LEVEL - ((LEVEL - bathY(BATH.steps.x
 // It runs on past their foot onto the pool's floor, over the edge of the floor's own walkable part.
 const STEPS_X = (BATH.steps.x[0] + BATH.steps.x[1] + 0.02) / 2;
 const poolSteps = { kind: 'rect', at: [STEPS_X, (BATH.steps.z[0] + BATH.steps.z[1] - 0.8) / 2], half: [(BATH.steps.x[1] - BATH.steps.x[0] + 0.02) / 2 - 0.05 - CLEAR, (BATH.steps.z[0] - BATH.steps.z[1] + 0.8) / 2] };
+// Where the water can be swum, for the eye (world/swim.js): the pool between its sides, the passage and
+// the chamber, each with its floor and, where it has one, its ceiling; what stands in the water; the
+// ladders, by the wall they climb; and the point under the open water that whoever runs out of
+// breath in the chamber is brought to on the way up.
+const EAST_SIDE = POOL.water.at[0] + POOL.water.half[0];
+const onSteps = (x, z) => x < BATH.steps.x[1] + 0.05 && z > BATH.steps.z[1] - 0.5;
+const poolRail = { kind: 'rect', at: [BATH.steps.x[1] + 0.05, (WATER_N + BATH.steps.z[1] - 0.15) / 2], half: [0.3, (WATER_N - BATH.steps.z[1] + 0.15) / 2 + 0.25] };
+const swimming = (ladders) => ({
+  surface: BATH.surface,
+  deck: LEVEL,
+  basin: { at: POOL.water.at, half: POOL.water.half },
+  cells: [
+    { kind: 'rect', at: POOL.water.at, half: [POOL.water.half[0] - 0.42, POOL.water.half[1] - 0.42], floor: (x, z) => (onSteps(x, z) ? stepsY(x, z) : bathY(x)), open: true },
+    { kind: 'rect', at: [EAST_SIDE + 0.5, GROTTO.at[1]], half: [1.2, GROTTO.half - 0.42], floor: () => BATH.deep, ceil: (x, z) => BATH.deep + GROTTO.spring + Math.sqrt(GROTTO.half ** 2 - (z - GROTTO.at[1]) ** 2) },
+    { kind: 'circle', at: GROTTO.at, r: GROTTO.r - 0.42, floor: () => BATH.deep, ceil: (x, z) => BATH.deep + GROTTO.wall + GROTTO.rise * Math.sqrt(1 - (Math.hypot(x - GROTTO.at[0], z - GROTTO.at[1]) / GROTTO.r) ** 2) },
+  ],
+  blocks: [poolRail],
+  ladders: ladders.map((x) => ({ at: [x, WATER_N], out: [0, 1] })),
+  board: { half: BOARD.half, tip: BOARD.tip, top: BOARD.top },
+  rise: [EAST_SIDE - 1.4, GROTTO.at[1]],
+});
 // And all they stand on, with the handrail, which the pool's floor keeps clear of.
 const stepsFoot = { kind: 'rect', at: [STEPS_X, (BATH.steps.z[0] + BATH.steps.z[1]) / 2], half: [(BATH.steps.x[1] - BATH.steps.x[0] + 0.02) / 2 + 0.07 + CLEAR, (BATH.steps.z[0] - BATH.steps.z[1]) / 2 + 0.17 + CLEAR] };
 // The springboard: its back end at `back`, its tip over the water, its top, and how it bows: where
@@ -1203,7 +1236,7 @@ export const AREAS = [
     name: 'Swimming pool',
     zone: 'pool',
     origin: [POOL.at[0], LEVEL, POOL.at[1]],
-    budget: 30000,                                  // 22,000 before its palms and bench were modelled pieces read after it is built
+    budget: 122000,                                 // (30,000 before its water was given a surface that moves, a diving well and the sunken chamber) 22,000 before its palms and bench were modelled pieces read after it is built
     lights: 3,
     spawn: { at: [POOL.at[0], LEVEL, POOL.at[1] + 6], facing: 0 },
     shapes: [
@@ -1214,8 +1247,8 @@ export const AREAS = [
       // From the shallow end the feet meet the treads as soon as they enter the stair, which they go
       // down between the pool's side and the handrail.
       { ...poolSteps, floor: stepsY },
-      // The pool's floor, clear of its sides and the lamps set in them.
-      { kind: 'rect', at: POOL.water.at, half: [POOL.water.half[0] - 0.05 - CLEAR, POOL.water.half[1] - 0.05 - CLEAR], floor: (x) => bathY(x), holes: [stepsFoot] },
+      // The pool's floor as far out as it is waded, clear of its sides and the lamps set in them.
+      { kind: 'rect', at: [WATER_W + (0.05 + CLEAR + BATH.wade) / 2, POOL.water.at[1]], half: [(BATH.wade - 0.05 - CLEAR) / 2, POOL.water.half[1] - 0.05 - CLEAR], floor: (x) => bathY(x), holes: [stepsFoot] },
       { kind: 'rect', at: [(BOARD.back + BOARD.tip) / 2 + 0.025, POOL.water.at[1]], half: [(BOARD.back - BOARD.tip) / 2 - 0.075, BOARD.half], floor: (x) => BOARD.top - BOARD.bow * (BOARD.back - x) ** 2 },
       { ...MOUNT, y: LEVEL + 0.3 },                                 // the step up onto the board
     ],
@@ -1235,10 +1268,8 @@ export const AREAS = [
       ]),
       // The top of the stair's handrail, where it stands on the deck.
       { at: [BATH.steps.x[1] + 0.05, BATH.steps.z[0] + 0.05], r: 0.03 + CLEAR, low: LEVEL - 0.1, high: LEVEL + 0.15 },
-      // Under the duck, everywhere it drifts round its anchor (eggs.js), wherever the eye is near
-      // the surface.
-      { at: [DUCK[0], DUCK[1]], half: [0.9 + 0.15 + CLEAR, 2.0 + 0.15 + CLEAR], high: LEVEL - 0.5 },
     ],
+    water: swimming(LADDERS),
     anchors: {
       door: { at: [POOL.at[0], LEVEL, POOL.at[1] + POOL.half[1]], facing: 0 },
       water: { at: [POOL.water.at[0], LEVEL - 0.15, POOL.water.at[1]], facing: 0 },
@@ -1345,7 +1376,7 @@ export const BUDGET = {
   corridors: 78500 + 11 * 60000, // each room behind a sonic door up to 60,000 (tardis.test.mjs), drawn only while its door stands open; then                                 // 60,000 before their frames, coral and doors were modelled; they use some 63,500, the rest being what the room's whole limit, the sum of these, gave to pieces read after it is built
   wardrobe: 291000,                                 // (238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 220000,                                  // (165,000 before its spiral stair, stacks, upper gallery and further aisle were built to be walked) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
-  pool: 31000,                                      // the hall, the water and its lamps, and the modelled palms and bench read after it is built (22,000 before; 1,000 over the zone's own 30,000 so the whole room's sum holds)
+  pool: 123000,                                     // the hall, the water and its lamps, and the modelled palms and bench read after it is built (22,000 before; 1,000 over the zone's own 30,000 so the whole room's sum holds)
   zero: 232000,                                     // (200,000 before its curtains, plants, trunk and doorway were gone over) 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round
   under: 205000,                                    // (30,000 before) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps
   seen: 900000, // 500,000 before the rooms behind the sonic doors went from 20,000 to 60,000 each; 460,000 before the library's stair, flasks and telescope were turned in the round; with every sonic door off a corridor open at once; 346,000 before their rooms were furnished in the round;                                     // 295,000 before the wardrobe's first gallery was packed with coats; 165,000 before the corridors' frames, coral and doors, and the wardrobe's clothes, were modelled
