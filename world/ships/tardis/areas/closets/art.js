@@ -13,7 +13,7 @@ import { FRAMES, PER, frame, joined, sheet, strip, wide } from './art-frames.js'
 import { blocks, bristles, damask, gilding, leaves, moon, pressed, rose, soft, stucco, veined, walnut } from './art-surfaces.js';
 import { angel, model, soldier } from './art-statues.js';
 import { belled, eggs } from './art-cases.js';
-import { reflects, showcase } from './showcase.js';
+import { showcase } from './showcase.js';
 import { LEVEL } from '../../plan.js';
 import { shine } from '../../self.js';
 
@@ -914,23 +914,11 @@ export function build(ctx) {
     globalThis.requestIdleCallback(next, { timeout: 500 });
   } else work(Infinity);
 
-  // Who walks here, in the waxed floor and in the varnish of what hangs: one sheet of it to each wall of pictures.
+  // Who walks here, in the waxed floor. (What hangs is hung too high to show an eye itself.)
   {
     let floor = null;
     room.traverse((o) => { if (o.isMesh && o.material === oak) floor ??= o; });
-    if (floor) shine(floor, { normal: [0, 1, 0], at: [ctx.c.at[0], LEVEL + FLOOR_UP, ctx.c.at[1]], strong: 0.08, edge: 0.5, soft: 0.06, reach: 4 });
-    const walls = new Map();
-    for (const p of hung) { const far = p.at[0] * p.face[0] + p.at[2] * p.face[2], key = [p.turn.toFixed(2), far.toFixed(2)].join(); if (!walls.has(key)) walls.set(key, []); walls.get(key).push(p); }
-    for (const [first, ...rest] of walls.values()) {
-      const corners = [first, ...rest].flatMap((p) => {
-        const one = (p.frame === 'round' ? new THREE.CircleGeometry(p.w / 2, 24) : new THREE.PlaneGeometry(p.w, p.h)).toNonIndexed().attributes.position;
-        const [dx, dz] = [p.at[0] - first.at[0], p.at[2] - first.at[2]], across = dx * first.along[0] + dz * first.along[2];
-        return Array.from({ length: one.count }, (_, i) => [one.getX(i) + across, one.getY(i) + p.y - first.y, 0]).flat();
-      });
-      const sheets = new THREE.BufferGeometry();
-      sheets.setAttribute('position', new THREE.Float32BufferAttribute(corners, 3));
-      reflects(room, sheets, [first.at[0] + first.face[0] * 0.026, first.y, first.at[2] + first.face[2] * 0.026], [0, first.turn, 0], { strong: 0.09, edge: 0.4, reach: 3 });
-    }
+    if (floor) shine(floor, { normal: [0, 1, 0], at: [ctx.c.at[0], LEVEL + FLOOR_UP, ctx.c.at[1]], strong: 0.14, edge: 0.5, soft: 0.05, reach: 4 });
   }
 
   const here = new THREE.Vector3();
