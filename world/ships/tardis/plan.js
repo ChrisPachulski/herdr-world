@@ -1385,7 +1385,7 @@ export const AREAS = [
     name: 'Bedroom and zero room',
     zone: 'zero',
     origin: [ZERO.at[0], LEVEL, ZERO.at[1]],
-    budget: 475000,                                 // (232,000 before its wall was panelled, carved, lit and hung in the round, its door modelled and its rug given a pile; 200,000 before its curtains, plants, trunk and doorway were gone over; 40,000 before its rims, posts, curtains, bedding, books and carpentry were cut in the round) the dressed bedroom, with the modelled wingback and lamp read after it is built
+    budget: 595000,                                 // (475,000 before what is small on its walls and its door was made a second time, lighter, to be drawn in its place from across the room, its dome given skies and its coral thickened; 232,000 before its wall was panelled, carved, lit and hung in the round, its door modelled and its rug given a pile; 200,000 before its curtains, plants, trunk and doorway were gone over; 40,000 before its rims, posts, curtains, bedding, books and carpentry were cut in the round) the dressed bedroom, with the modelled wingback and lamp read after it is built
     lights: 4,                                      // the oculus, the bed's lamp, the tea table's and the desk's
     spawn: { at: [0, LEVEL, ZERO.at[1] + 3.5], facing: 0 },
     shapes: [
@@ -1408,8 +1408,8 @@ export const AREAS = [
       { at: [ZERO.at[0] + 3.25 * Math.sin(2.35), ZERO.at[1] + 3.25 * Math.cos(2.35)], r: 0.84 + CLEAR },
       { at: [ZERO.at[0] + 3.4 * Math.sin(1.93), ZERO.at[1] + 3.4 * Math.cos(1.93)], r: 0.31 + CLEAR },
       // The coral up the wall, slight, and the two growths either side of the door (zero-walls.js).
-      ...[60, 90, 210, 270, 300].map((deg) => ({ at: [ZERO.at[0] + 5 * Math.sin((deg * Math.PI) / 180), ZERO.at[1] + 5 * Math.cos((deg * Math.PI) / 180)], r: 0.215 + CLEAR })),
-      ...[-1, 1].map((side) => ({ at: [side * 1.8, ZERO.at[1] + 4.67], r: 0.2 + CLEAR })),
+      ...[60, 90, 210, 270, 300].map((deg) => ({ at: [ZERO.at[0] + 5 * Math.sin((deg * Math.PI) / 180), ZERO.at[1] + 5 * Math.cos((deg * Math.PI) / 180)], r: 0.36 + CLEAR })),
+      ...[-1, 1].map((side) => ({ at: [side * 1.9, ZERO.at[1] + 4.64], r: 0.3 + CLEAR })),
       // The writing desk under the window and its chair, and the trunk at the bed's foot (zero.js).
       { at: BEDROOM.desk.at, half: [BEDROOM.desk.half[0] + CLEAR, BEDROOM.desk.half[1] + CLEAR] },
       { at: BEDROOM.seat.at, r: BEDROOM.seat.r + CLEAR },
@@ -1487,7 +1487,7 @@ export const BUDGET = {
   wardrobe: 311000,                                 // (291,000 before the eleventh Doctor's outfit and its stand, read after it is built; 238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 264000,                                  // (220,000 before its fire's logs, coals, dogs, tiles and irons and what stands on its mantelshelf were modelled in the round; 165,000 before its spiral stair, stacks, upper gallery and further aisle were built to be walked) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
   pool: 253000,                                     // (123,000 before what one can touch in it was made in the round: pool-trim.js) the hall, the water and its lamps, and the modelled palms and bench read after it is built (31,000 before its water, its deep end and what lies there; 1,000 over the zone's own 122,000 so the whole room's sum holds)
-  zero: 475000,                                     // (232,000 before its wall, its door and what hangs there were modelled in the round, zero-walls.js and zero-door.js; 200,000 before its curtains, plants, trunk and doorway were gone over) 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round
+  zero: 595000,                                     // (475,000 before its lamps, carving and door had a lighter cast for across the room, only one of the two ever drawn, and its dome its skies; 232,000 before its wall, its door and what hangs there were modelled in the round, zero-walls.js and zero-door.js; 200,000 before its curtains, plants, trunk and doorway were gone over) 38,000 before its bed, roundels, bookcase, desk and trunk were modelled in the round
   under: 365000,                                    // (228,000 before its wall, roots and floor were cast in the round; 205,000 before its live spares; 30,000 before that) the stair's grating bar by bar, the bars overhead, the coral and the pipes round, the wall's ribs and lamps
   seen: 2100000, // 1,700,000 before the corridors were cast in the round; 900,000 before the rooms behind the sonic doors went from 60,000 to 130,000 each; 500,000 before the rooms behind the sonic doors went from 20,000 to 60,000 each; 460,000 before the library's stair, flasks and telescope were turned in the round; with every sonic door off a corridor open at once; 346,000 before their rooms were furnished in the round;                                     // 295,000 before the wardrobe's first gallery was packed with coats; 165,000 before the corridors' frames, coral and doors, and the wardrobe's clothes, were modelled
 };

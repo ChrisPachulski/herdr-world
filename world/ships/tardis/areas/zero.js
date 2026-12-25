@@ -16,8 +16,9 @@ import { shine, shineOn } from '../self.js';
 import { TAU, heap, gallifreyan } from '../kit.js';
 import { LEVEL, ZERO, AREAS, BEDROOM, tollAt, ARCH } from '../plan.js';
 import { outline, standing } from './corridors.js';
-import { WALL, at, blot, walls, turnDial, paintOn, drawWallLight, drawMirrored, wallLight, onWall, relieved, coralled, glassy, drawTapestry, drawDial, drawFaces, drawPlates, drawShell } from './zero-walls.js';
+import { WALL, at, blot, walls, turnDial, paintOn, recast, drawWallLight, drawMirrored, wallLight, onWall, relieved, coralled, glassy, drawTapestry, drawDial, drawFaces, drawPlates, drawShell } from './zero-walls.js';
 import { hangDoor, drawSign } from './zero-door.js';
+import { skies } from './zero-dome.js';
 import { woolly, roundCarpet } from './carpets.js';
 import { gilding, pressed } from './closets/art-surfaces.js';
 import { stock } from '../books.js';
@@ -1424,9 +1425,9 @@ function wallMaterials(mats) {
   const page = (w, h, draw) => { const map = canvasTex(LOW ? w / 2 : w, LOW ? h / 2 : h, draw); map.anisotropy = 8; return map; };
   const made = {
     ...metals(), plaster: mats.plaster, glass, framed,
-    coral: Object.assign(plain('#FFFFFF', 0.86), { vertexColors: true, color: new THREE.Color(1.55, 1.68, 1.95) }),
+    coral: Object.assign(plain('#FFFFFF', 0.86), { vertexColors: true, color: new THREE.Color(1.02, 1.04, 0.98) }),
     baize: plain('#2A141C', 0.95), box: plain('#B98A4C', 0.4),
-    lining: copy(mats.walnut, '#C8A88E'),
+    lining: copy(mats.walnut, '#C8A88E'), well: copy(mats.walnut, '#7E5C48'),
     tapestry: skinned(640, 896, drawTapestry, { rough: 0.95, strength: 1.4, side: THREE.DoubleSide }),
     braid: Object.assign(copy(mats.rope, '#FFF0D0'), { side: THREE.DoubleSide, emissive: new THREE.Color('#5A3A14') }),
     dial: skinned(768, 768, drawDial, { rough: 0.34, metal: LOW ? 0.25 : 0.8, strength: 1.4, gloss: true }),
@@ -1635,7 +1636,7 @@ export function build({ scene, zones }) {
   worn([mats.china, mats.pot, mats.ballGlass, mats.crystal, mats.green.leaf], { mirror: 0.42, relief: 0 });
   worn([mats.drape, mats.quilt, mats.throw, mats.linen, mats.blanket, mats.brocade, mats.tawny, mats.russet, mats.plum, mats.rope, mats.tassel, mats.fringe, mats.shawl, mats.shawlThread, mats.plaid, mats.velvet, mats.tufted, mats.rug, mats.pages, mats.script], { mirror: 0.32, relief: 0, grime: 0.1 });
   // The wall's and the door's own.
-  worn([wall.wood, wall.lining, wall.door.wood], { mirror: 0.6 });
+  worn([wall.wood, wall.well, wall.lining, wall.door.wood], { mirror: 0.6 });
   worn([wall.bronze, wall.brass, wall.gilt, wall.dial, wall.framed, wall.door.bronze, wall.door.brass, wall.door.gilt], { mirror: 0.8, relief: 0.05, grime: 0.3 });
   worn([wall.enamel, wall.door.enamel, wall.door.sign, wall.china, wall.shell, wall.plates], { mirror: 0.4, relief: 0 });
   worn([wall.tapestry, wall.braid, wall.baize, wall.box, wall.door.dark, wall.faces, wall.ink, wall.wax, wall.coral], { mirror: 0.12, relief: 0, grime: 0.1 });
@@ -1654,7 +1655,7 @@ export function build({ scene, zones }) {
   for (const [shell, k, keep] of [[mats.plaster, 1.6, 0.88], [mats.dome, 2.6, 0.84]]) graded([shell], '-shell' + k, carve(k) + 'reflectedLight.directDiffuse *= 0.22; reflectedLight.directSpecular *= 0.15; reflectedLight.indirectSpecular *= 0.3;' + kept, soft(keep));
   graded([mats.stone, mats.inlay], '-stone', carve(2.2) + 'reflectedLight.directDiffuse *= 0.45; reflectedLight.directSpecular *= 0.008; reflectedLight.indirectSpecular *= 0.7;' + kept, soft(0.84));
   const face = 'float face = saturate(dot(geometryNormal, geometryViewDir));';
-  graded([mats.walnut, mats.shelfWood, wall.wood, wall.lining, wall.door.wood], '-wood', face + ' float low = smoothstep(0.02, 0.45, face); reflectedLight.directSpecular = min(reflectedLight.directSpecular * low, vec3(0.5)) * vec3(0.55, 0.31, 0.17); reflectedLight.indirectSpecular *= low * vec3(0.55, 0.31, 0.17);', soft(0.88));
+  graded([mats.walnut, mats.shelfWood, wall.wood, wall.well, wall.lining, wall.door.wood], '-wood', face + ' float low = smoothstep(0.02, 0.45, face); reflectedLight.directSpecular = min(reflectedLight.directSpecular * low, vec3(0.5)) * vec3(0.55, 0.31, 0.17); reflectedLight.indirectSpecular *= low * vec3(0.55, 0.31, 0.17);', soft(0.88));
   // Each keeps one narrow gold glint along its length, on the side it turns to the lamps above, broken where
   // the metal is worn dull. On a bent tube the glint is found across it: "along" is the way its drawing runs.
   const gold = ` vec3 half2 = normalize(geometryViewDir + 0.8 * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
@@ -1673,7 +1674,8 @@ export function build({ scene, zones }) {
   graded([mats.drape, mats.quilt, mats.throw, mats.linen, mats.blanket, mats.brocade, mats.tawny, mats.russet, mats.plum, mats.shawl, mats.plaid], '-cloth', face + ' vec3 silk = vec3(0.5, 0.34, 0.2) * smoothstep(0.15, 0.75, face); reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.3)) * silk; reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular, vec3(0.25)) * silk;');
   relieved([mats.plaster]);
   coralled(wall.coral);
-  onWall([wall.wood], { fill: 0.16, lift: 1.9, gloss: 1.8 });
+  onWall([wall.wood], { fill: 0.22, lift: 2.2, gloss: 1.8, keen: 1.5 });
+  onWall([wall.well], { fill: 0.16, lift: 1.4, gloss: 0.8 });
   onWall([wall.baize], { gloss: 0.04 });
   onWall([wall.lining, wall.box, wall.gilt, wall.brass, wall.enamel, wall.dial, wall.framed, wall.plates, wall.faces, wall.china, wall.shell, wall.ink, wall.wax, wall.bronze]);
   onWall([wall.coral, wall.tapestry, wall.braid], { gloss: 0.25 });
@@ -1689,7 +1691,9 @@ export function build({ scene, zones }) {
   flatWall(room, mats);
   const made = walls(room, wall, { gap: GAP, cove: COVE, vault: (t) => [DOME * Math.sin(RIM - t), BASE - LEVEL + DOME * Math.cos(RIM - t)] });
   made.kept.done(room, BOOKISH);
+  const twinkle = skies(room, { around: [CX, BASE, CZ], radius: DOME, rim: RIM, eye: EYE }, wall.gilt);
   const leaves = hangDoor(room, wall.door);
+  const casts = [...made.sets, ...leaves.map((leaf) => ({ at: [[CX, CZ + R]], near: 3.6, casts: leaf.userData.casts }))];
   const zero = field(room, mats);
   const gleams = sheen(room);
 
@@ -1716,7 +1720,7 @@ export function build({ scene, zones }) {
   // floats in the field.
   const open = new Set([mats.hide, mats.quilt, mats.plaid, mats.shawl, mats.shawlThread, mats.drape, mats.dome, mats.bronze, mats.brass, mats.oldBrass, mats.gilt, mats.rope, mats.tassel, mats.green.leaf, mats.fringe, mats.quill, mats.frame, mats.plaster, mats.stone, mats.inlay]);
   for (const own of [...Object.values(wall), ...Object.values(wall.door)]) if (own?.isMaterial) open.add(own);
-  occlude(room, { skip: [...leaves, made.rete, made.rule, eye, zero.ring, zero.tube, ...gleams, ...zero.things], cell: 0.08, only: (mesh) => !open.has(mesh.material) && mesh.name !== 'tardis-zero-picture' });
+  occlude(room, { skip: [...leaves, made.rete, made.rule, eye, zero.ring, zero.tube, ...gleams, ...zero.things], cell: 0.08, only: (mesh) => !open.has(mesh.material) && mesh.name !== 'tardis-zero-picture' && mesh.name !== 'tardis-zero-sky' });
   cheaperLamps(room);
   // By the bed a glade under glass, for a night light.
   const now = { value: 0 };
@@ -1725,7 +1729,7 @@ export function build({ scene, zones }) {
   // Whoever walks here is in the polish of the flags, broken by their wear.
   shineOn(room, [mats.stone, mats.inlay], { level: LEVEL + 0.004, strong: 0.42, edge: 0.7, soft: 0.024, broken: 0.6, grain: 0.05, reach: 3, light: LAMPLIT });
   turnDial(0, made);
-  return { now, eye, leaves, made, open: 0, lift: 0, ...zero, sky, base: sky.color.clone(), shell: [mats.plaster, mats.dome, mats.stone, mats.inlay].map((material) => ({ material, colour: material.color.clone(), shine: material.lightMapIntensity })) };
+  return { now, eye, leaves, made, casts, twinkle, open: 0, lift: 0, ...zero, sky, base: sky.color.clone(), shell: [mats.plaster, mats.dome, mats.stone, mats.inlay].map((material) => ({ material, colour: material.color.clone(), shine: material.lightMapIntensity })) };
 }
 
 // The oculus turns, the field breathes, the things in it drift and turn, and the doors slide
@@ -1750,6 +1754,8 @@ export function idle(t, parts, drive = {}) {
   wallLight.power.value = 6.6 * (1 + 0.7 * bell);
   turnDial(t, parts.made);
   paintOn(parts.made);
+  parts.twinkle.value = t;
+  recast(parts.casts, drive.feet);
   parts.eye.rotation.y = t * 0.03;
   night.value = clock(t, drive);
   const breath = 0.5 + 0.5 * Math.sin(t * 0.7);
