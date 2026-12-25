@@ -1,7 +1,7 @@
 // One very small boot on a cobbler's last, half made, with its hammer lying by it. Pick the hammer and it does the rest itself:
 // nails go in in time, the sole is drawn on, the lace finds its own way up the hooks, and the boot gets down and walks. It
 // goes four steps, minds the edge, and comes back to be finished another day. Whoever these are for has not been in.
-import { THREE, TAU, hash, clamp, lerp, smooth, iron, steel, brass, wood, group, rope, turned, slab, join, heightTex, canvasTex } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, smooth, iron, steel, brass, wood, group, rope, turned, slab, weld, heightTex, canvasTex } from './bits.js';
 import { sheet } from '../kit.js';
 
 const TAPS = 9;
@@ -30,7 +30,7 @@ export default {
     const spine = (v) => 0.0018 * Math.sin((v - 0.3) * 3.2) * (v > 0.3 ? 1 : 0);
     const outline = Array.from({ length: 64 }, (_, k) => { const s = k < 32 ? 1 : -1, v = clamp((k < 32 ? k / 31 : (63 - k) / 31)); return new THREE.Vector2(spine(v) + s * half(v), (v - 0.5) * L); });
     const soleOf = (grow, depth, bevel = 0.0003) => new THREE.ExtrudeGeometry(new THREE.Shape(outline.map((p) => new THREE.Vector2(p.x * grow, -p.y * grow))), { depth: depth - 2 * bevel, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2 }).rotateX(-Math.PI / 2).translate(0, bevel, 0);
-    f.put(join([[turned([[0.0125, 0], [0.0132, 0.0012], [0.0082, 0.0036], [0.0054, 0.0082], [0.0048, 0.0292], [0.0066, 0.0342], [0.0074, 0.036]], { sides: 40 }), [-0.012, 0.0148, 0]], [soleOf(0.94, 0.0044, 0.0014), [-0.012, 0.0498, 0], [0, 0, Math.PI]]]), cast);
+    f.put(weld([[turned([[0.0125, 0], [0.0132, 0.0012], [0.0082, 0.0036], [0.0054, 0.0082], [0.0048, 0.0292], [0.0066, 0.0342], [0.0074, 0.036]], { sides: 40 }), [-0.012, 0.0148, 0]], [soleOf(0.94, 0.0044, 0.0014), [-0.012, 0.0498, 0], [0, 0, Math.PI]]]), cast);
 
     // The boot, built standing on its sole with the toe toward +z; the group turns it over onto the last.
     const boot = group(f, [-0.012, 0.0, 0]);
@@ -58,18 +58,18 @@ export default {
     f.put(sheet((u, v) => { const [x, y, z] = upper(u, lerp(0.55, 1, v)); const c = (0.215 - 0.5) * L; return [x * 0.93, y, c + (z - c) * 0.93]; }, 40, 8), f.finish({ ink: '#D8B07A', rough: 0.8, worn: 0.4, side: THREE.DoubleSide }), [0, 0, 0], [0, 0, 0], inner);
     f.put(rope(Array.from({ length: 24 }, (_, k) => { const [x, y, z] = upper(k / 24, 1); return [x * 0.97, y, z]; }), 0.00075, { segs: 60, sides: 8, closed: true }), f.finish({ ink: '#6A2410', rough: 0.4, coat: 0.5, worn: 0.4 }), [0, 0, 0], [0, 0, 0], inner);
     // The tongue and its loop at the heel.
-    f.put(join([[sheet((u, v) => [(u - 0.5) * 0.0084, lerp(0.0185, 0.0425, v), lerp(0.0062, -0.0018, v ** 0.8) - 0.0014 * (2 * u - 1) ** 2 + 0.0012 * v * v], 8, 14)], [rope([[-0.0022, 0.0325, -0.0222], [-0.002, 0.0405, -0.0236], [0.002, 0.0405, -0.0236], [0.0022, 0.0325, -0.0222]], 0.0006, { segs: 18, sides: 7, flat: 2 })]]), hide, [0, 0, 0], [0, 0, 0], inner);
+    f.put(weld([[sheet((u, v) => [(u - 0.5) * 0.0084, lerp(0.0185, 0.0425, v), lerp(0.0062, -0.0018, v ** 0.8) - 0.0014 * (2 * u - 1) ** 2 + 0.0012 * v * v], 8, 14)], [rope([[-0.0022, 0.0325, -0.0222], [-0.002, 0.0405, -0.0236], [0.002, 0.0405, -0.0236], [0.0022, 0.0325, -0.0222]], 0.0006, { segs: 18, sides: 7, flat: 2 })]]), hide, [0, 0, 0], [0, 0, 0], inner);
     // Welt and stitches are there; the sole and heel come.
     f.put(soleOf(1.05, 0.0016), f.finish({ ink: '#B07A44', rough: 0.7, worn: 0.5 }), [0, 0.0012, 0], [0, 0, 0], inner);
-    f.put(join(outline.filter((_, k) => k % 2 === 0).map((p) => [new THREE.CapsuleGeometry(0.00022, 0.0009, 3, 6), [p.x * 1.03, 0.0029, p.y * 1.02], [Math.PI / 2, 0, 0]])), f.finish({ ink: '#F0E2BC', rough: 0.8, worn: 0.2 }), [0, 0, 0], [0, 0, 0], inner);
+    f.put(weld(outline.filter((_, k) => k % 2 === 0).map((p) => [new THREE.CapsuleGeometry(0.00022, 0.0009, 3, 6), [p.x * 1.03, 0.0029, p.y * 1.02], [Math.PI / 2, 0, 0]])), f.finish({ ink: '#F0E2BC', rough: 0.8, worn: 0.2 }), [0, 0, 0], [0, 0, 0], inner);
     const sole = group(f, [0, 0, 0], [0, 0, 0], inner);
-    f.put(join([[soleOf(1.05, 0.0022, 0.0004), [0, -0.0011, 0]]]), f.finish({ ink: '#6A4222', rough: 0.55, worn: 0.6 }), [0, 0, 0], [0, 0, 0], sole);
-    f.put(join([[turned([[0, 0], [0.0072, 0], [0.0076, 0.0008], [0.007, 0.0052], [0, 0.0052]], { sides: 34 }), [0, -0.0062, -0.0162], [0, 0, 0], [0.94, 1, 1]]]), f.finish({ ink: '#3A2012', rough: 0.45, coat: 0.3, worn: 0.5 }), [0, 0, 0], [0, 0, 0], sole);
+    f.put(weld([[soleOf(1.05, 0.0022, 0.0004), [0, -0.0011, 0]]]), f.finish({ ink: '#6A4222', rough: 0.55, worn: 0.6 }), [0, 0, 0], [0, 0, 0], sole);
+    f.put(weld([[turned([[0, 0], [0.0072, 0], [0.0076, 0.0008], [0.007, 0.0052], [0, 0.0052]], { sides: 34 }), [0, -0.0062, -0.0162], [0, 0, 0], [0.94, 1, 1]]]), f.finish({ ink: '#3A2012', rough: 0.45, coat: 0.3, worn: 0.5 }), [0, 0, 0], [0, 0, 0], sole);
     const nails = Array.from({ length: TAPS }, (_, k) => { const p = outline[Math.floor(((k + 0.5) / TAPS) * 64)]; const n = f.put(turned([[0, 0.0005], [0.0007, 0.0003], [0.0008, 0], [0.0002, -0.0001], [0.0001, -0.0036], [0, -0.0038]], { sides: 12 }), brass(f), [p.x * 0.84, -0.0014, p.y * 0.9], [Math.PI, 0, 0], sole); n.visible = false; return n; });
     sole.visible = false;
     // Hooks, five a side, and the lace: drawn on point by point.
     const hookAt = (k, s) => { const v = lerp(0.34, 0.93, k / 4); const y = welt + v * H + 0.001; const z = lerp(0.0112, -0.0016, (k / 4) ** 0.8) + 0.0012; return [s * lerp(0.0052, 0.0046, k / 4), y, z]; };
-    f.put(join([0, 1, 2, 3, 4].flatMap((k) => [-1, 1].map((s) => [new THREE.TorusGeometry(0.00085, 0.0003, 7, 14), hookAt(k, s), [-0.7, 0, 0]]))), brass(f), [0, 0, 0], [0, 0, 0], inner);
+    f.put(weld([0, 1, 2, 3, 4].flatMap((k) => [-1, 1].map((s) => [new THREE.TorusGeometry(0.00085, 0.0003, 7, 14), hookAt(k, s), [-0.7, 0, 0]]))), brass(f), [0, 0, 0], [0, 0, 0], inner);
     const zig = [];
     for (let k = 0; k < 5; k += 1) for (const s of k % 2 ? [1, -1] : [-1, 1]) { const [x, y, z] = hookAt(k, s); zig.push([x, y + 0.0004, z + 0.0011]); }
     const [lx, ly, lz] = zig.at(-1);
@@ -79,11 +79,11 @@ export default {
 
     // The hammer: a cobbler's, its face broad and round, its cheek thin, the handle ash and worn.
     const hammer = group(f, [0.05, 0.0072, 0.016], [0, 0.6, 0]);
-    f.put(join([[rope([[-0.0125, 0, 0], [-0.006, 0.0004, 0], [0.002, 0.0006, 0], [0.011, -0.0004, 0], [0.0185, -0.0036, 0]], (u) => 0.0034 + 0.0006 * Math.sin(u * 6) - (u > 0.7 ? (u - 0.7) * 0.0082 : 0), { segs: 34, sides: 20 })], [turned([[0, 0.0024], [0.0052, 0.002], [0.0066, 0.0008], [0.0066, -0.0008], [0.0042, -0.003]], { sides: 36 }), [-0.0128, 0, 0], [0, 0, Math.PI / 2]]]), steel(f, { ink: '#A8ACB2', worn: 0.6 }), [0, 0, 0], [0, 0, 0], hammer);
+    f.put(weld([[rope([[-0.0125, 0, 0], [-0.006, 0.0004, 0], [0.002, 0.0006, 0], [0.011, -0.0004, 0], [0.0185, -0.0036, 0]], (u) => 0.0034 + 0.0006 * Math.sin(u * 6) - (u > 0.7 ? (u - 0.7) * 0.0082 : 0), { segs: 34, sides: 20 })], [turned([[0, 0.0024], [0.0052, 0.002], [0.0066, 0.0008], [0.0066, -0.0008], [0.0042, -0.003]], { sides: 36 }), [-0.0128, 0, 0], [0, 0, Math.PI / 2]]]), steel(f, { ink: '#A8ACB2', worn: 0.6 }), [0, 0, 0], [0, 0, 0], hammer);
     f.put(rope([[0, 0, -0.0042], [0, 0, 0.012], [0, 0.0002, 0.034], [0, 0, 0.0585]], (u) => 0.0022 + 0.0011 * smooth(clamp((u - 0.35) / 0.4)), { segs: 40, sides: 16 }), wood(f, 'beech', { worn: 0.7 }), [0, 0, 0], [0, 0, 0], hammer);
     f.part('hammer', hammer, 0.004);
     // A tin lid of tacks.
-    f.put(join([[turned([[0, 0.0005], [0.0098, 0.0005], [0.0104, 0], [0.0106, 0.0036], [0.01, 0.0036], [0.0098, 0.0012], [0, 0.001]], { sides: 40 }), [0.0545, 0, -0.022]], ...Array.from({ length: 20 }, (_, k) => { const a = hash(k * 3) * TAU, r = 0.0078 * Math.sqrt(hash(k * 5)); return [new THREE.ConeGeometry(0.0007, 0.0036, 7), [0.0545 + Math.cos(a) * r, 0.0018 + 0.0012 * hash(k), -0.022 + Math.sin(a) * r], [Math.PI / 2 - 0.2, 0, hash(k * 7) * 6]]; })]), brass(f));
+    f.put(weld([[turned([[0, 0.0005], [0.0098, 0.0005], [0.0104, 0], [0.0106, 0.0036], [0.01, 0.0036], [0.0098, 0.0012], [0, 0.001]], { sides: 40 }), [0.0545, 0, -0.022]], ...Array.from({ length: 20 }, (_, k) => { const a = hash(k * 3) * TAU, r = 0.0078 * Math.sqrt(hash(k * 5)); return [new THREE.ConeGeometry(0.0007, 0.0036, 7), [0.0545 + Math.cos(a) * r, 0.0018 + 0.0012 * hash(k), -0.022 + Math.sin(a) * r], [Math.PI / 2 - 0.2, 0, hash(k * 7) * 6]]; })]), brass(f));
     // Upside down on the last, or on its feet: over is 1 and 0.
     const pose = (over, x = 0, z = 0, lift = 0, turn = 0, lean = 0) => { boot.position.set(-0.012 + x, lerp(0.0062, 0.0538, over) + lift, z); boot.rotation.set(lean, turn, 0); inner.rotation.z = Math.PI * over; };
     pose(1);

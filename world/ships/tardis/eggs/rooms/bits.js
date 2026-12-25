@@ -2,7 +2,7 @@
 // made of, small fittings (screws, keys, hinges, feet), lettering, and a shader of one's own that
 // keeps its place in the hand.
 import { THREE, canvasTex } from '../../../../../storyboard/rig.js';
-import { TAU, hash, turned, join, rope, slab, heightTex, clamp, smooth, lerp } from '../kit.js';
+import { TAU, hash, turned, weld, rope, slab, heightTex, clamp, smooth, lerp } from '../kit.js';
 
 export { THREE, canvasTex, TAU, hash, clamp, smooth, lerp };
 export const FACE = '"Gill Sans", "Gill Sans MT", "Trebuchet MS", "Helvetica Neue", Arial, sans-serif';
@@ -57,14 +57,14 @@ export const wood = (f, tone = 'walnut', o = {}) => {
 ///////////////
 
 // A slotted screw's head, lying in the ground plane, its slot turned.
-export const screw = (r = 0.0022, turn = 0.6) => join([
+export const screw = (r = 0.0022, turn = 0.6) => weld([
   [turned([[0, 0.0009], [r * 0.6, 0.00085], [r * 0.92, 0.0005], [r, 0]], { sides: 18 })],
   [new THREE.BoxGeometry(r * 1.7, 0.0004, r * 0.26), [0, 0.00075, 0], [0, turn, 0]],
 ]);
 // A bun foot.
 export const foot = (r = 0.008, h = 0.008) => turned([[0, 0], [r * 0.6, 0], [r * 0.95, h * 0.25], [r, h * 0.5], [r * 0.8, h * 0.85], [r * 0.62, h]], { sides: 20 });
 // A clock key: a bow of two loops on a stem, its middle on the stem's axis, the stem along -z from the origin.
-export const windingKey = (size = 0.016) => join([
+export const windingKey = (size = 0.016) => weld([
   [new THREE.TorusGeometry(size * 0.42, size * 0.11, 10, 26), [-size * 0.5, 0, size * 0.55], [0, 0, 0], [1, 0.8, 0.8]],
   [new THREE.TorusGeometry(size * 0.42, size * 0.11, 10, 26), [size * 0.5, 0, size * 0.55], [0, 0, 0], [1, 0.8, 0.8]],
   [turned([[0, 0], [size * 0.15, 0], [size * 0.15, size * 0.5], [size * 0.21, size * 0.56], [size * 0.21, size * 0.72], [0, size * 0.74]], { sides: 16 }), [0, 0, -size * 0.12], [Math.PI / 2, 0, 0]],
@@ -96,7 +96,7 @@ export function chain(points, link = 0.004, thick = 0.0007) {
   const n = Math.max(2, Math.round(curve.getLength() / (link * 0.72)));
   const one = new THREE.TorusGeometry(link * 0.42, thick, 6, 14).scale(1.25, 0.8, 1);
   const m = new THREE.Object3D();
-  return join(Array.from({ length: n + 1 }, (_, i) => {
+  return weld(Array.from({ length: n + 1 }, (_, i) => {
     const at = curve.getPointAt(i / n), way = curve.getTangentAt(i / n);
     m.position.set(0, 0, 0);
     m.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), way);
@@ -226,4 +226,4 @@ export const group = (f, at = [0, 0, 0], turn = [0, 0, 0], parent = f.body) => {
   parent.add(g);
   return g;
 };
-export { rope, slab, turned, join, heightTex };
+export { rope, slab, turned, weld, heightTex };

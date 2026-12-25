@@ -141,7 +141,7 @@ function sheet(pen, w, h, [name, ground, ink, gold, wash, plan, figures], k) {
   PLANS[plan](pen, x, y, r, k, { ink, gold, wash, k }, w, h);
   pen.strokeStyle = pen.fillStyle = ink;
   const seats = plan === 'wheel' ? [[x / w, y / h, 0.6], [0.24, 0.77, 0.4], [0.75, 0.76, 0.38]] : tall ? [[0.72, 0.78, 0.44], [0.24, 0.8, 0.34]] : plan === 'net' ? [[0.3, 0.42, 0.72], [0.74, 0.5, 0.66]] : [[x > w / 2 ? 0.16 : 0.84, 0.36, 0.5]];
-  figures.slice(0, tall ? 3 : 2).forEach((each, q) => { const [a, b, s] = !tall && plan === 'wheel' && q ? [x > w / 2 ? 0.16 : 0.84, 0.5, 0.5] : seats[q]; engrave(pen, each, a * w, b * h, r * s, { ink, gold, wash: 'rgba(' + wash + ',0.3)', hatch: 0.4, join: true, fine: 1.3 }); });
+  figures.slice(0, tall ? 3 : 2).forEach((each, q) => { const [a, b, s] = !tall && plan === 'wheel' && q ? [x > w / 2 ? 0.16 : 0.84, 0.5, 0.5] : seats[q]; engrave(pen, each, a * w, b * h, r * s, { ink, gold, wash: 'rgba(' + wash + ',0.3)', hatch: 0.4, weld: true, fine: 1.3 }); });
   pen.fillStyle = gold;
   for (let q = 0; q < (tall ? 110 : 60); q += 1) star(pen, 20 + hash(q * 3 + k * 9) * (w - 40), 20 + hash(q * 7 + k * 5) * (h - 40), 1.3 + 4 * hash(q * 5 + k) ** 4, 5);
   if (tall && plan !== 'comet') { pen.strokeStyle = gold; pen.lineWidth = 1.9; pen.setLineDash([8, 5]); pen.beginPath(); pen.moveTo(30, h * (0.58 + 0.06 * hash(k))); pen.bezierCurveTo(w * 0.3, h * 0.5, w * 0.6, h * 0.74, w - 34, h * (0.52 + 0.1 * hash(k * 3))); pen.stroke(); pen.setLineDash([]); }

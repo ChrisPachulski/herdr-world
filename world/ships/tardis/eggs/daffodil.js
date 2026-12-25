@@ -3,7 +3,7 @@
 // puffs glitter at them; clicked again it hums the advertisement it was sold by, its trumpet for a
 // mouth; a third time it bows to the ground with a creak and lays a bud beside the vase. When there are
 // three it counts them, thinks better of it and takes two back.
-import { THREE, mat, glass, lathe, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, sheet, join, hash, mix, ease, bump, clamp, out, TAU } from './craft.js';
+import { THREE, mat, glass, lathe, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, sheet, weld, hash, mix, ease, bump, clamp, out, TAU } from './craft.js';
 
 const MOUTH = 0.1;                                  // the vase's lip over the ground
 const LONG = 0.165;                                 // the stem from there to the flower
@@ -94,7 +94,7 @@ export default {
       const [a, r] = [k * 2.4, 0.0205 * Math.sqrt((k % 8 + 0.4) / 8)];
       nuggets.push(new THREE.SphereGeometry(0.0052 + 0.0016 * hash(k), 9, 5).scale(1, 0.72, 1).translate(Math.sin(a) * r, 0.0105 + (k > 7 ? 0.0068 : 0), Math.cos(a) * r));
     }
-    put(g, join(nuggets), mat('#2F9A62', { rough: 0.1, shine: 1.3 }));
+    put(g, weld(nuggets), mat('#2F9A62', { rough: 0.1, shine: 1.3 }));
     // The sticker, put on in a hurry.
     const ticket = sheet(14, 6, (u, v) => {
       const [x, y] = [(u - 0.5) * 0.031, (v - 0.5) * 0.021];
@@ -128,7 +128,7 @@ export default {
       const one = blade(12, 11, 0.039, (v) => 0.0135 * Math.sin(Math.PI * (0.13 + 0.87 * v ** 0.88)) ** 0.72 + 0.0002, (x, v) => [0.1 + v * 0.95, 0.007 * v * v - 0.004 * v + 0.0032 * x * x * bump(v) + 0.0016 * Math.sin(v * 5 + k) - inner * 0.0016 + 0.0009 * Math.cos(x * 9) * bump(v)], 0.0005);
       petals.push(one.rotateZ((k / 6) * TAU + 0.06 * Math.sin(k * 4)));
     }
-    put(head, join(petals), petalMat);
+    put(head, weld(petals), petalMat);
     // The trumpet, open and shut: out along its outside, over the frilled lip, back down its throat.
     const horn = (shut) => sheet(63, 14, (u, v) => {
       const a = u * TAU;
@@ -149,7 +149,7 @@ export default {
     trumpet.updateMorphTargets();
     const inside = [new THREE.SphereGeometry(0.0021, 10, 6).translate(0, 0, 0.023), new THREE.CylinderGeometry(0.0009, 0.0011, 0.022, 6).rotateX(Math.PI / 2).translate(0, 0, 0.012)];
     for (let k = 0; k < 6; k += 1) { const a = (k / 6) * TAU; inside.push(new THREE.CapsuleGeometry(0.0009, 0.004, 2, 6).rotateX(Math.PI / 2).translate(Math.sin(a) * 0.004, Math.cos(a) * 0.004, 0.017), new THREE.CylinderGeometry(0.0004, 0.0004, 0.016, 4, 1, true).rotateX(Math.PI / 2).translate(Math.sin(a) * 0.004, Math.cos(a) * 0.004, 0.008)); }
-    put(head, join(inside), mat('#FFE27A', { rough: 0.4 }));
+    put(head, weld(inside), mat('#FFE27A', { rough: 0.4 }));
     put(head, new THREE.SphereGeometry(0.0088, 20, 5, 0, TAU, 0, Math.PI / 2).scale(1, 0.25, 1).rotateX(Math.PI / 2).translate(0, 0, 0.0005), mat('#C9610A', { rough: 0.4, shine: 0.6 }));
     // Behind it the green cup it is plugged into, and the papery sheath.
     put(head, lathe([[0.0027, -0.021], [0.0036, -0.0195], [0.0036, -0.017], [0.003, -0.0155], [0.0052, -0.011], [0.0058, -0.006], [0.0086, -0.0006]], 20, 2).rotateX(Math.PI / 2), green);

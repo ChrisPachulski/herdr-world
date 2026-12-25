@@ -4,7 +4,7 @@
 // floats over with its wheels hanging and its eye half shut, horribly smug. Third: it goes home the long way
 // round the pencil, as it could have all along, runs down, and has the last word. One of the six segments
 // hides in it.
-import { THREE, canvasTex, mat, metals, lathe, cut, shape, circle, put, group, shade, halo, lit, clockwork, spring, sounds, join, hash, clamp, mix, ease, bump, back, TAU } from './craft.js';
+import { THREE, canvasTex, mat, metals, lathe, cut, shape, circle, put, group, shade, halo, lit, clockwork, spring, sounds, weld, hash, clamp, mix, ease, bump, back, TAU } from './craft.js';
 import { hide } from './segments.js';
 
 const HOME = [-0.095, 0.012, 0.55];                 // x, z and the way it faces
@@ -117,25 +117,25 @@ export default {
     // The grille it barks through, between its arms.
     for (const y of [0.0612, 0.0637, 0.0662, 0.0687]) studs.push(new THREE.TorusGeometry(0.0229, 0.0006, 4, 7, 0.5).rotateZ(Math.PI / 2 - 0.25).rotateX(Math.PI / 2).translate(0, y, 0));
     for (let k = 0; k < 18; k += 1) { const a = (k / 18) * TAU; if (Math.abs(Math.sin(a / 2)) > 0.45) studs.push(new THREE.CapsuleGeometry(0.0014, 0.0088, 2, 6).translate(0, 0.0646, 0.0228).rotateY(a)); }
-    put(body, join(studs), gold);
+    put(body, weld(studs), gold);
     // Two halves of tin meet at its sides, tabs of one folded through the other.
     const seams = [];
     for (const side of [-1, 1]) {
       seams.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(BELLY.map(([r, y]) => new THREE.Vector3(side * (r + 0.0001), y, 0))), 12, 0.0006, 5));
       for (const y of [0.0245, 0.036, 0.047]) seams.push(new THREE.CapsuleGeometry(0.0011, 0.0036, 2, 6).rotateX(Math.PI / 2).rotateZ(side * lean(y)).translate(side * (girth(y) + 0.0004), y, 0.0012));
     }
-    put(body, join(seams), steel);
+    put(body, weld(seams), steel);
     // The medals it gave itself.
     const pin = (geometry, a) => geometry.scale(1.3, 1.3, 1).rotateX(-lean(0.049)).translate(0, 0.0478, girth(0.0478) + 0.0012).rotateY(a);
-    put(body, join([-0.11, 0.11].map((a) => pin(new THREE.CylinderGeometry(0.0023, 0.0023, 0.0008, 24).rotateX(Math.PI / 2).translate(0, -0.0012, 0), a))), brass);
-    put(body, join([-0.11, 0.11].map((a) => pin(new THREE.CapsuleGeometry(0.0013, 0.0016, 2, 8).scale(1, 1, 0.4).translate(0, 0.0026, 0), a))), mat('#2E5A7C', { rough: 0.7 }));
+    put(body, weld([-0.11, 0.11].map((a) => pin(new THREE.CylinderGeometry(0.0023, 0.0023, 0.0008, 24).rotateX(Math.PI / 2).translate(0, -0.0012, 0), a))), brass);
+    put(body, weld([-0.11, 0.11].map((a) => pin(new THREE.CapsuleGeometry(0.0013, 0.0016, 2, 8).scale(1, 1, 0.4).translate(0, 0.0026, 0), a))), mat('#2E5A7C', { rough: 0.7 }));
     // Two wheels under the hem, that hang when there is nothing under them.
-    const wheels = [-1, 1].map((x) => { const w = group(body, [x * 0.019, 0.0062, 0]); put(w, new THREE.CylinderGeometry(0.0062, 0.0062, 0.0036, 28).rotateZ(Math.PI / 2), mat('#3A3230', { rough: 0.8 })); put(w, join([0, 1, 2, 3].map((k) => new THREE.CylinderGeometry(0.0009, 0.0009, 0.0042, 8).rotateZ(Math.PI / 2).translate(0, 0.0036 * Math.sin(k * TAU / 4), 0.0036 * Math.cos(k * TAU / 4)))), brass); return w; });
+    const wheels = [-1, 1].map((x) => { const w = group(body, [x * 0.019, 0.0062, 0]); put(w, new THREE.CylinderGeometry(0.0062, 0.0062, 0.0036, 28).rotateZ(Math.PI / 2), mat('#3A3230', { rough: 0.8 })); put(w, weld([0, 1, 2, 3].map((k) => new THREE.CylinderGeometry(0.0009, 0.0009, 0.0042, 8).rotateZ(Math.PI / 2).translate(0, 0.0036 * Math.sin(k * TAU / 4), 0.0036 * Math.cos(k * TAU / 4)))), brass); return w; });
     // Arms: a whisk and a plunger, each in a ball.
     const arm = (x) => { const a = group(body, [x, 0.0635, 0.0205]); put(a, new THREE.SphereGeometry(0.005, 18, 9), brass); put(a, new THREE.CylinderGeometry(0.0012, 0.0012, 0.022, 12).rotateX(Math.PI / 2).translate(0, 0, 0.013), steel); return a; };
     const [whisk, plunger] = [arm(-0.0115), arm(0.0115)];
     [whisk.rotation.y, plunger.rotation.y] = [-0.22, 0.22];
-    put(whisk, join([0, 1, 2].map((k) => new THREE.TorusGeometry(0.0042, 0.00045, 4, 18).scale(1, 1.8, 1).rotateX(Math.PI / 2).rotateZ((k / 3) * Math.PI).translate(0, 0, 0.0305))), steel);
+    put(whisk, weld([0, 1, 2].map((k) => new THREE.TorusGeometry(0.0042, 0.00045, 4, 18).scale(1, 1.8, 1).rotateX(Math.PI / 2).rotateZ((k / 3) * Math.PI).translate(0, 0, 0.0305))), steel);
     put(plunger, lathe([[0, 0], [0.0018, 0, 1], [0.0024, 0.002], [0.0064, 0.006], [0.0069, 0.0076], [0.0058, 0.0072], [0.001, 0.003]], 32, 2).rotateX(Math.PI / 2).translate(0, 0, 0.0235), mat('#7A2E22', { rough: 0.7, side: THREE.DoubleSide }));
     // The head turns on its collar; the eye nods on its stalk.
     const head = group(body, [0, 0.0744, 0]);
@@ -144,17 +144,17 @@ export default {
     put(head, lathe(dome, 44, 1), crown);
     put(head, new THREE.TorusGeometry(0.0232, 0.0008, 5, 40).rotateX(Math.PI / 2).translate(0, 0.0064, 0), gold);
     const lamp = mat('#F0A040', { rough: 0.12, glow: '#FF9A30', power: 0.35 });
-    const ears = (geometry, up) => join([-1, 1].map((x) => geometry().translate(0, up, 0).rotateZ(-x * 0.62).translate(x * 0.0135, 0.0262, 0)));
+    const ears = (geometry, up) => weld([-1, 1].map((x) => geometry().translate(0, up, 0).rotateZ(-x * 0.62).translate(x * 0.0135, 0.0262, 0)));
     put(head, ears(() => lathe([[0.0022, 0, 1], [0.0026, 0.002], [0.004, 0.0034], [0.0041, 0.0042], [0.003, 0.0043, 1]], 24, 1), 0), brass);
     put(head, ears(() => new THREE.SphereGeometry(0.0032, 18, 6, 0, TAU, 0, Math.PI / 2).scale(1, 1.25, 1), 0.0041), lamp);
     const glow = halo(head, '#FFB45A', 0.05, [0, 0.03, 0.002], 0);
     const eye = group(head, [0, 0.0165, 0.0195]);
     put(eye, new THREE.SphereGeometry(0.0046, 18, 9), brass);
-    put(eye, join([new THREE.CylinderGeometry(0.0013, 0.0013, 0.015, 12).rotateX(Math.PI / 2).translate(0, 0, 0.0085), ...[0.007, 0.0095, 0.012].map((z) => new THREE.TorusGeometry(0.0021, 0.0006, 4, 14).translate(0, 0, z))]), steel);
+    put(eye, weld([new THREE.CylinderGeometry(0.0013, 0.0013, 0.015, 12).rotateX(Math.PI / 2).translate(0, 0, 0.0085), ...[0.007, 0.0095, 0.012].map((z) => new THREE.TorusGeometry(0.0021, 0.0006, 4, 14).translate(0, 0, z))]), steel);
     // The eye itself, and the tin lid that tells its mood.
     const cap = (r, wide, x = 0, y = 0) => new THREE.SphereGeometry(r, 24, 5, 0, TAU, 0, wide).rotateX(Math.PI / 2).rotateY(x).rotateX(-y);
     const ball = group(eye, [0, 0, 0.0205]);
-    put(ball, join([new THREE.SphereGeometry(0.006, 24, 12), cap(0.00625, 0.11, 0.2, 0.22)]), mat('#F4EBD6', { rough: 0.18 }));
+    put(ball, weld([new THREE.SphereGeometry(0.006, 24, 12), cap(0.00625, 0.11, 0.2, 0.22)]), mat('#F4EBD6', { rough: 0.18 }));
     put(ball, cap(0.00607, 0.66), mat('#C4801E', { rough: 0.2 }));
     put(ball, cap(0.00614, 0.38), mat('#120C0A', { rough: 0.12 }));
     const lid = put(ball, new THREE.SphereGeometry(0.0067, 28, 8, 0, TAU, 0, Math.PI / 2), mat('#A8201A', { rough: 0.3, metal: 0.4, side: THREE.DoubleSide }));

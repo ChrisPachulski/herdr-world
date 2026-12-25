@@ -532,7 +532,7 @@ export function tint(geometry, color) {
 
 const spot = new THREE.Object3D();
 // Pieces [geometry, at, turn, size] joined into one geometry.
-export function join(pieces) {
+export function weld(pieces) {
   const made = pieces.map((piece) => {
     const [geometry, at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1]] = Array.isArray(piece) ? piece : [piece];
     spot.position.set(...at);

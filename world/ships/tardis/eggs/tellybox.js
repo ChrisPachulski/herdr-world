@@ -4,7 +4,7 @@
 // very prim, leans in, and static feels its way out of the glass towards you. Click again: she objects,
 // and goes to a line, a dot and a tut. The lower knob changes the channel: fog, a rocket, a weather
 // map with two suns. Once she is on, she is on all of them.
-import { THREE, canvasTex, clamp, mix, ease, bump, out, clockwork, spring, sounds, mat, metals, stuffs, glass, lathe, cut, shape, roundRect, put, group, shade, halo, crew, join, bar, sheet, block, tiled, cloud, hash, gallifreyan, ring, disc, FACE, TAU } from './craft.js';
+import { THREE, canvasTex, clamp, mix, ease, bump, out, clockwork, spring, sounds, mat, metals, stuffs, glass, lathe, cut, shape, roundRect, put, group, shade, halo, crew, weld, bar, sheet, block, tiled, cloud, hash, gallifreyan, ring, disc, FACE, TAU } from './craft.js';
 
 const [W, H, D] = [0.22, 0.185, 0.15];
 const FOOT = 0.009;

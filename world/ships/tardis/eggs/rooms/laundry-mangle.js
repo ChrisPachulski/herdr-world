@@ -1,7 +1,7 @@
 // A table mangle for one sock at a time, on the wash-house table. It is where the odd socks go. A sock is fed in,
 // the handle turned, and what comes out the other side is a sock, but not that one: one with stars on, one a metre long and
 // striped, one with question marks. Turn it until it gives a pair and it rings its bell, quite overcome.
-import { THREE, TAU, hash, clamp, lerp, smooth, brass, iron, steel, wood, enamel, cloth, group, words, rope, turned, slab, join, gear, screw, foot, heightTex, canvasTex, FACE, SERIF } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, smooth, brass, iron, steel, wood, enamel, cloth, group, words, rope, turned, slab, weld, gear, screw, foot, heightTex, canvasTex, FACE, SERIF } from './bits.js';
 import { sheet, bend } from '../kit.js';
 
 const NIP = 0.079;                                    // the height of the place between its rollers
@@ -51,24 +51,24 @@ export default {
     side.holes.push(slot);
     for (const s of [-1, 1]) { const h = new THREE.Path(); h.absellipse(s * 0.0142, 0.0195, 0.0032, 0.0058, 0, TAU, true, s * -0.6); side.holes.push(h); }
     const casting = () => new THREE.ExtrudeGeometry(side, { depth: 0.0052, bevelEnabled: true, bevelSize: 0.0013, bevelThickness: 0.0013, bevelSegments: 3, curveSegments: 16 }).rotateY(Math.PI / 2);
-    f.put(join([[casting(), [-0.0505, 0.0098, 0]], [casting(), [0.0453, 0.0098, 0]], [slab(0.094, 0.0088, 0.0125, { round: 0.003 }), [0, 0.1085, 0]], [new THREE.CylinderGeometry(0.0032, 0.0032, 0.094, 18), [0, 0.0262, 0], [0, 0, Math.PI / 2]]]), cast);
+    f.put(weld([[casting(), [-0.0505, 0.0098, 0]], [casting(), [0.0453, 0.0098, 0]], [slab(0.094, 0.0088, 0.0125, { round: 0.003 }), [0, 0.1085, 0]], [new THREE.CylinderGeometry(0.0032, 0.0032, 0.094, 18), [0, 0.0262, 0], [0, 0, Math.PI / 2]]]), cast);
     f.put(slab(0.062, 0.0062, 0.0006, { round: 0.0006 }), brass(f, { map: canvasTex(620, 62, (pen, w, h) => { pen.fillStyle = '#FFFFFF'; pen.fillRect(0, 0, w, h); words(pen, 'THE RETURN, No. 1', w / 2, h / 2, 40, { width: w * 0.92, spread: 0.12 }); }) }), [0, 0.1085, 0.0067]);
     const screwed = group(f, [0, 0.1128, 0]);
-    f.put(join([[turned([[0.0028, -0.006], [0.0028, 0.006], [0.0052, 0.0068], [0.0062, 0.009], [0.0052, 0.0112], [0.0026, 0.0126], [0, 0.013]], { sides: 30 })], [rope([[-0.014, 0.0092, 0], [-0.006, 0.0088, 0], [0.006, 0.0088, 0], [0.014, 0.0092, 0]], (u) => 0.0018 + 0.0014 * Math.abs(u - 0.5) * 2, { segs: 18, sides: 12 })]]), metal, [0, 0, 0], [0, 0, 0], screwed);
+    f.put(weld([[turned([[0.0028, -0.006], [0.0028, 0.006], [0.0052, 0.0068], [0.0062, 0.009], [0.0052, 0.0112], [0.0026, 0.0126], [0, 0.013]], { sides: 30 })], [rope([[-0.014, 0.0092, 0], [-0.006, 0.0088, 0], [0.006, 0.0088, 0], [0.014, 0.0092, 0]], (u) => 0.0018 + 0.0014 * Math.abs(u - 0.5) * 2, { segs: 18, sides: 12 })]]), metal, [0, 0, 0], [0, 0, 0], screwed);
     f.part('screwed', screwed, 0.002);
     // The rollers, sycamore, scrubbed pale, one over the other; their gears; the handle.
     const pale = wood(f, 'beech', { coat: 0.1, rough: 0.7, worn: 0.5, dirt: '#8A6A44' });
     const roll = () => turned([[0, -LONG / 2 - 0.0085], [0.0042, -LONG / 2 - 0.0085], [0.0042, -LONG / 2 - 0.001], [R * 0.9, -LONG / 2], [R, -LONG / 2 + 0.0015], [R, LONG / 2 - 0.0015], [R * 0.9, LONG / 2], [0.0042, LONG / 2 + 0.001], [0.0042, LONG / 2 + 0.0085], [0, LONG / 2 + 0.0085]], { sides: 48, flat: false }).rotateZ(-Math.PI / 2);
     const rollers = [1, -1].map((s) => { const g = group(f, [0, NIP + s * (R + 0.0006), 0]); f.put(roll(), pale, [0, 0, 0], [0, 0, 0], g); f.put(gear(R * 1.06, 22, 0.0042, 0.2, 5).rotateZ(-Math.PI / 2), iron(f, { ink: '#6A6A6E', rough: 0.4 }), [0.0535, 0, 0], [s > 0 ? 0 : 0.142, 0, 0], g); return g; });
     const handle = group(f, [0.0588, NIP - R - 0.0006, 0]);
-    f.put(join([[rope([[0, 0, 0], [0.0045, 0, 0], [0.0062, 0.0075, 0], [0.0062, 0.034, 0], [0.0095, 0.0395, 0]], (u) => 0.0026 - 0.0006 * Math.sin(u * Math.PI), { segs: 26, sides: 12 })], [turned([[0.0035, 0], [0.0042, 0.0008], [0.0035, 0.0022]], { sides: 22 }), [0.0085, 0.0395, 0], [0, 0, -Math.PI / 2]]]), bare, [0, 0, 0], [0, 0, 0], handle);
+    f.put(weld([[rope([[0, 0, 0], [0.0045, 0, 0], [0.0062, 0.0075, 0], [0.0062, 0.034, 0], [0.0095, 0.0395, 0]], (u) => 0.0026 - 0.0006 * Math.sin(u * Math.PI), { segs: 26, sides: 12 })], [turned([[0.0035, 0], [0.0042, 0.0008], [0.0035, 0.0022]], { sides: 22 }), [0.0085, 0.0395, 0], [0, 0, -Math.PI / 2]]]), bare, [0, 0, 0], [0, 0, 0], handle);
     f.put(turned([[0, 0], [0.0036, 0.0004], [0.0052, 0.0032], [0.0044, 0.0092], [0.0056, 0.0166], [0.0046, 0.0212], [0, 0.0222]], { sides: 30 }), wood(f, 'rosewood', { coat: 0.8 }), [0.0108, 0.0395, 0], [0, 0, -Math.PI / 2], handle);
     f.part('handle', handle, 0.005);
     // A bell on the side, for when it does well.
     const bell = group(f, [-0.0535, 0.096, 0.0]);
-    f.put(join([[turned([[0.0092, 0], [0.0098, 0.0008], [0.0082, 0.0028], [0.0062, 0.0066], [0.0026, 0.0086], [0, 0.009]], { sides: 36 }), [-0.0035, 0, 0], [0, 0, Math.PI / 2]], [new THREE.SphereGeometry(0.0018, 12, 10), [-0.0016, -0.0036, 0]]]), Object.assign(metal), [0, 0, 0], [0, 0, 0], bell);
+    f.put(weld([[turned([[0.0092, 0], [0.0098, 0.0008], [0.0082, 0.0028], [0.0062, 0.0066], [0.0026, 0.0086], [0, 0.009]], { sides: 36 }), [-0.0035, 0, 0], [0, 0, Math.PI / 2]], [new THREE.SphereGeometry(0.0018, 12, 10), [-0.0016, -0.0036, 0]]]), Object.assign(metal), [0, 0, 0], [0, 0, 0], bell);
     // The table it feeds from, and the basket it falls into.
-    f.put(join([[slab(0.082, 0.034, 0.003, { round: 0.002 }), [0, NIP - 0.0042, 0.0335], [-Math.PI / 2 - 0.06, 0, 0]], [slab(0.082, 0.032, 0.003, { round: 0.002 }), [0, NIP - 0.0082, -0.0335], [-Math.PI / 2 + 0.26, 0, 0]]]), wood(f, 'beech', { worn: 0.6 }));
+    f.put(weld([[slab(0.082, 0.034, 0.003, { round: 0.002 }), [0, NIP - 0.0042, 0.0335], [-Math.PI / 2 - 0.06, 0, 0]], [slab(0.082, 0.032, 0.003, { round: 0.002 }), [0, NIP - 0.0082, -0.0335], [-Math.PI / 2 + 0.26, 0, 0]]]), wood(f, 'beech', { worn: 0.6 }));
     // The sock: a flat knitted thing that goes in at the front, thins between the rollers and comes out behind.
     const knit = heightTex(256, 512, (pen, w, h) => { pen.lineWidth = 2.6; for (let y = 0; y < 64; y += 1) for (let x = 0; x < 26; x += 1) for (const s of [-1, 1]) { pen.strokeStyle = 'rgba(236,236,236,0.8)'; pen.beginPath(); pen.moveTo(x * 10 + 5 + s * 4, y * 8); pen.quadraticCurveTo(x * 10 + 5 + s * 4.4, y * 8 + 5, x * 10 + 5, y * 8 + 9); pen.stroke(); } });
     const wool = (draw) => cloth(f, '#FFFFFF', { map: canvasTex(256, 512, draw), height: knit, deep: 0.0007, soft: 0.8 });

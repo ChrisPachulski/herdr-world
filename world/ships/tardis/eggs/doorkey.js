@@ -3,7 +3,7 @@
 // like a water diviner, then lies level on the air and points to the console. Touched again it finds a
 // keyhole of light, goes in and turns, and a small blue door opens a crack on somewhere warm. A third
 // time it goes cold and drops, its chain running after it. In flight it glows by itself, slowly.
-import { THREE, mat, metals, lit, cut, shape, circle, put, group, shade, halo, motes, clockwork, sounds, canvasTex, dataTex, cloud, scratch, hash, mix, ease, bump, back, clamp, disc, ring, join, TAU } from './craft.js';
+import { THREE, mat, metals, lit, cut, shape, circle, put, group, shade, halo, motes, clockwork, sounds, canvasTex, dataTex, cloud, scratch, hash, mix, ease, bump, back, clamp, disc, ring, weld, TAU } from './craft.js';
 
 const MID = 0.028;                                  // from its tip to where it balances
 const LINKS = 72;
@@ -136,7 +136,7 @@ export default {
     const eye = [0, 0.0523];
     const blank = own(cut(shape(outline(), [circle(0.0024, ...eye)]), 0.0022, 0.0004, 12).translate(0, 0, -0.0011));
     const rims = [1, -1].map((side) => own(new THREE.TorusGeometry(0.0062, 0.0004, 5, 34).translate(0, 0.0425, side * 0.0011)));
-    put(body, join([blank, ...rims]), brass).renderOrder = 6;
+    put(body, weld([blank, ...rims]), brass).renderOrder = 6;
     const loop = put(body, new THREE.TorusGeometry(0.0036, 0.00048, 6, 28), silver, [0, 0.0553, 0]);
     const glint = halo(body, '#FFF0C8', 0.02, [-0.0085, 0.0525, 0.0016], 0);
     const glow = halo(key, '#FF9A3C', 0.075, [0, -0.012, 0], 0);

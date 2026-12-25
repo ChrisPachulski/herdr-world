@@ -4,7 +4,7 @@
 // Second: a gold one and a green one come out of nothing and the three go round each other, faster.
 // Third: they line up, sing a carol of their own on glass, burst one, two, three into glitter that falls
 // as snow, and the red one comes rolling back from the wall, whole. In December it is already warm.
-import { THREE, canvasTex, mat, metals, lit, put, group, shade, halo, motes, join, clockwork, sounds, clamp, mix, ease, bump, out, back, hash, disc, TAU, LOW } from './craft.js';
+import { THREE, canvasTex, mat, metals, lit, put, group, shade, halo, motes, weld, clockwork, sounds, clamp, mix, ease, bump, out, back, hash, disc, TAU, LOW } from './craft.js';
 
 const R = 0.04;
 const HIGH = 0.3;
@@ -156,7 +156,7 @@ function capGeometry() {
   }
   skirt.computeVertexNormals();
   const top = new THREE.LatheGeometry([[0, 0.0012], [0.0045, 0.0011], [0.0074, 0.0006], [0.0084, -0.0003]].reverse().map(([r, y]) => new THREE.Vector2(r, y)), 40);
-  return join([
+  return weld([
     skirt.translate(0, R + 0.0022, 0),
     top.translate(0, R + 0.0061, 0),
     new THREE.TorusGeometry(0.0085, 0.00045, 6, 36).rotateX(Math.PI / 2).translate(0, R + 0.0058, 0),

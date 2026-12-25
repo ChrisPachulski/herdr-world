@@ -109,8 +109,8 @@ const FLOOR = `
   seen += G_LINE * (0.045 * exp(-k / 0.05) + 0.007 * exp(-k / 0.25)) * beat;
   // Where slab meets slab, over the hull's blades.
   float along = mod(-2.0 - vAt.z, 3.0);
-  float join = vAt.z > -17.1 ? min(along, 3.0 - along) : 9.0;
-  float seam = smoothstep(0.0015 + fine, 0.0, join) * min(1.0, 0.002 / fine) * step(vAt.z, -1.9);
+  float weld = vAt.z > -17.1 ? min(along, 3.0 - along) : 9.0;
+  float seam = smoothstep(0.0015 + fine, 0.0, weld) * min(1.0, 0.002 / fine) * step(vAt.z, -1.9);
   seen += seam * (G_LINE * 0.16 + 0.3 * sunTint);
   // Fine dust and the wear of nine hundred years of feet, seen only where light falls across it.
   float near = smoothstep(0.006, 0.0015, length(fwidth(q)));

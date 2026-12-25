@@ -2,7 +2,7 @@
 // Click one: it turns purple from the leaves down, as it would with a certain gas about, thinks again and
 // goes green. Click two: somebody unseen takes a crisp bite, chews, and nibbles its leaves down to the
 // last one. Click three: it grows back with a crackle, the stalk first and then leaf by leaf.
-import { THREE, canvasTex, mat, metals, glass, put, group, shade, motes, LOW, clockwork, spring, sounds, sheet, bar, join, clamp, mix, ease, back, bump, hash, TAU } from './craft.js';
+import { THREE, canvasTex, mat, metals, glass, put, group, shade, motes, LOW, clockwork, spring, sounds, sheet, bar, weld, clamp, mix, ease, back, bump, hash, TAU } from './craft.js';
 
 const LONG = 0.17;
 const BUTT = -LONG / 2;
@@ -134,7 +134,7 @@ export default {
       for (const [a, back0, part] of [[0, 0, 1], [0.95, 0.24, 0.74], [-0.95, 0.24, 0.74]]) {
         pieces.push(leaflet(size * part, k * 2 + a).rotateZ(a ? 0.1 : -0.12).rotateY(a).translate(tip[0] * (1 - back0), tip[1] * (1 - back0 * 0.7) + 0.0002, 0));
       }
-      const geometry = join(pieces);
+      const geometry = weld(pieces);
       const at = [NECK, 0.0056 + (k === 5 ? 0.002 : 0), z + bend(NECK)[1]];
       const mesh = put(rod, geometry, green, at, [0, turn, 0]);
       // Nothing dips through the floor.
@@ -199,7 +199,7 @@ export default {
       const r = 0.0008 + 0.0011 * hash(k * 7.7);
       return new THREE.SphereGeometry(r, 9, 5).scale(1.25, 0.7, 1).translate(x, y + bend(x)[0] + r * 0.2, z + bend(x)[1]);
     });
-    put(rod, join(dew), water).renderOrder = 2;
+    put(rod, weld(dew), water).renderOrder = 2;
 
     // The strings a bite leaves behind.
     const thread = mat('#D6E6A0', { rough: 0.4 });

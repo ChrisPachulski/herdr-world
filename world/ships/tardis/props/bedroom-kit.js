@@ -167,11 +167,11 @@ export function plump(w, h, d, n = 14, seed = 0) {
     const puff = (Math.max(0, ex * ey) ** 0.42) * (1 + crease);
     return [side * (w / 2) * x * (1 - 0.075 * ey), (h / 2) * y * (1 - 0.075 * ex), side * (d / 2) * puff];
   }, (u, v) => [u, v]);
-  return join([face(1), face(-1)]);
+  return weld([face(1), face(-1)]);
 }
 
 // Geometries joined into one, each with a position, a normal and texture coordinates.
-export function join(list) {
+export function weld(list) {
   const total = list.reduce((sum, g) => sum + g.attributes.position.count, 0);
   const out = new THREE.BufferGeometry();
   const index = [];
@@ -218,7 +218,7 @@ export function crew(parent) {
     done() {
       const meshes = [];
       for (const [material, pieces] of piles) {
-        const geometry = join(pieces.map(([g]) => g));
+        const geometry = weld(pieces.map(([g]) => g));
         if (material.vertexColors) {
           const color = new Float32Array(geometry.attributes.position.count * 3);
           let at = 0;

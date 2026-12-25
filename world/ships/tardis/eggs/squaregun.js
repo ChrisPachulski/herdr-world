@@ -2,7 +2,7 @@
 // blue-grey and brass, a lit panel, a grip worn by somebody else's hand. Clicked, it whirs up and takes a
 // neat square out of what it lay on, with stars at the bottom, and puts it back; clicked again it goes
 // pop and is a banana; and the banana, pointed with great conviction, goes pop and is a blaster.
-import { THREE, mat, metals, stuffs, ownSkin, skins, cut, roundRect, lathe, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, tiled, sheet, hash, mix, ease, bump, clamp, out, back, bounce, crew, join, block, bar, TAU, lit } from './craft.js';
+import { THREE, mat, metals, stuffs, ownSkin, skins, cut, roundRect, lathe, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, tiled, sheet, hash, mix, ease, bump, clamp, out, back, bounce, crew, weld, block, bar, TAU, lit } from './craft.js';
 
 const SIDE = 0.1;                                   // the square it cuts
 const HOLE = new THREE.Vector3(0.04, 0, 0.012);    // and its middle
@@ -154,7 +154,7 @@ export default {
       const m = lit(BLUE);
       const x = -0.026 + k * 0.0125;
       const parts = k < 5 ? [new THREE.BoxGeometry(0.0062, 0.0016, 0.0062).translate(x, 0.0288, 0), ...[-1, 1].map((s) => new THREE.BoxGeometry(0.0044, 0.0036, 0.0009).translate(x - 0.008, 0.0171, s * 0.0152))] : [-1, 1].map((s) => new THREE.BoxGeometry(0.0036, 0.016, 0.0024).translate(0.0471 + (k - 4) * 0.0096 - 0.0002, 0, s * 0.0133));
-      put(gun, join(parts), m);
+      put(gun, weld(parts), m);
       return m;
     });
     const lens = canvasTex(128, 128, (pen, w) => {

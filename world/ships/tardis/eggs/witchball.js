@@ -3,7 +3,7 @@
 // and cackle; clicked again they chant, the globe rocks on its claws and a crack of violet light runs
 // down it, and heals; the third click names them, which is the one thing they cannot bear: they turn
 // their backs and sulk, three noses in profile. Between midnight and one they dance.
-import { THREE, LOW, worn, glass, put, group, shade, halo, clockwork, spring, sounds, hash, mix, ease, bump, clamp, crew, join, TAU, lit } from './craft.js';
+import { THREE, LOW, worn, glass, put, group, shade, halo, clockwork, spring, sounds, hash, mix, ease, bump, clamp, crew, weld, TAU, lit } from './craft.js';
 
 const R = 0.045;                                    // the globe
 const UP = 0.0605;                                  // its middle over the shelf
@@ -95,12 +95,12 @@ function patterns() {
   const nose = rod([[0, 0.0014, 0.002], [0, 0.0012, 0.0052], [0, -0.0002, 0.0077], [0, -0.0024, 0.0082]], [0.0021, 0.0016, 0.0013, 0.0003], 7, 8);
   const chin = rod([[0, -0.0022, 0.0012], [0, -0.0043, 0.0036], [0, -0.0041, 0.0062]], [0.0015, 0.0011, 0.0002], 6, 5);
   const locks = [-1, 1].flatMap((k) => [0, 1].map((j) => rod([[k * 0.0026, 0.001, 0.0012 - j * 0.0012], [k * (0.0036 + j * 0.0006), -0.0024, 0.0014], [k * 0.0033, -0.0055 - j * 0.002, 0.0022 - j * 0.001]], [0.0006, 0.0005, 0.0001], 4, 4)));
-  const head = join([skull, hood, nose, chin, ...locks]);
-  const eyes = join([-1, 1].map((k) => new THREE.SphereGeometry(0.0007, 6, 5).scale(1, 0.7, 1).translate(k * 0.0019, 0.0011, 0.0032)));
+  const head = weld([skull, hood, nose, chin, ...locks]);
+  const eyes = weld([-1, 1].map((k) => new THREE.SphereGeometry(0.0007, 6, 5).scale(1, 0.7, 1).translate(k * 0.0019, 0.0011, 0.0032)));
   const sleeve = rod([[0, 0.0008, 0], [0, -0.003, 0], [0, -0.007, -0.0004]], [0.0013, 0.0018, 0.0026], 8, 4);
   const wrist = rod([[0, -0.003, 0], [0, -0.0085, 0], [0, -0.0098, 0], [0, -0.0119, 0]], [0.0009, 0.0006, 0.0008, 0.0014], 6, 6);
   const fingers = [-1.05, -0.42, 0, 0.42, 0.8].map((a, k) => { const long = k ? 0.0062 - 0.0012 * Math.abs(a) : 0.0042; return rod([[Math.sin(a) * 0.0009, -0.0114, 0], [Math.sin(a) * long * 0.6, -0.0112 - Math.cos(a) * long * 0.6, 0.0002], [Math.sin(a * 0.92) * long, -0.0112 - Math.cos(a) * long, 0.0004]], [0.0007, 0.00056, 0.0003], 5, 3); });
-  return { robe, head, eyes, arm: join([sleeve, wrist, ...fingers]) };
+  return { robe, head, eyes, arm: weld([sleeve, wrist, ...fingers]) };
 }
 
 ///////////////

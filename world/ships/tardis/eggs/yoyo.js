@@ -3,7 +3,7 @@
 // the air and climbs home; then goes once round the world; then walks the dog, which has something to say
 // at the far end. It is a gravity gauge: on the ground it runs out dead straight, and under way it floats
 // a little off the floor and its tricks curl to one side. One of the six segments passes for it.
-import { THREE, mat, metals, lathe, put, group, shade, motes, clockwork, spring, sounds, canvasTex, tiled, cloud, disc, hash, mix, ease, bump, clamp, join, TAU } from './craft.js';
+import { THREE, mat, metals, lathe, put, group, shade, motes, clockwork, spring, sounds, canvasTex, tiled, cloud, disc, hash, mix, ease, bump, clamp, weld, TAU } from './craft.js';
 import { hide } from './segments.js';
 
 const R = 0.0285;                                   // the yo-yo, rim to middle
@@ -99,7 +99,7 @@ function half() {
       else uv.setXY(k, 0.5 + at.getX(k) / R / 2.02, (384 + (at.getY(k) / R / 2.02) * 512) / 640);
     }
   }
-  return join([within, rim, face]);
+  return weld([within, rim, face]);
 }
 
 // The string: a soft tube laid anew along its curve every frame.

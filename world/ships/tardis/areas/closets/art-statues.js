@@ -14,8 +14,8 @@ const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t *
 // The chisel
 ///////////////
 
-const join = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; };
-const cut = (a, b, k) => -join(-a, b, k);             // a with b taken out of it
+const weld = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; };
+const cut = (a, b, k) => -weld(-a, b, k);             // a with b taken out of it
 const egg = (x, y, z, cx, cy, cz, rx, ry, rz) => {
   const [a, b, c] = [x - cx, y - cy, z - cz];
   const k0 = hypot(a / rx, b / ry, c / rz);
@@ -141,16 +141,16 @@ export function soldier(fine = 1) {
   const f = (x, y, z) => {
     const m = abs(x);
     const jaw = 1 - 0.20 * smooth(0.40, 0.29, y);
-    let d = join(block(x / jaw, y, z, 0, 0.405, 0.000, 0.082, 0.112, 0.094, 0.052), egg(x, y, z, 0, 0.455, -0.012, 0.086, 0.088, 0.100), 0.03);
-    d = join(d, block(x, y, z, 0, 0.318, 0.062, 0.046, 0.026, 0.026, 0.014), 0.018);
+    let d = weld(block(x / jaw, y, z, 0, 0.405, 0.000, 0.082, 0.112, 0.094, 0.052), egg(x, y, z, 0, 0.455, -0.012, 0.086, 0.088, 0.100), 0.03);
+    d = weld(d, block(x, y, z, 0, 0.318, 0.062, 0.046, 0.026, 0.026, 0.014), 0.018);
     // The brow, the eyes sunk under it, the slot below.
-    d = join(d, limb(m, y, z, [0, 0.447, 0.092], [0.066, 0.440, 0.074], 0.0085, 0.0075), 0.010);
+    d = weld(d, limb(m, y, z, [0, 0.447, 0.092], [0.066, 0.440, 0.074], 0.0085, 0.0075), 0.010);
     
-    d = join(d, limb(m, y, z, [0.074, 0.408, -0.004], [0.098, 0.408, -0.004], 0.030, 0.026), 0.006);
+    d = weld(d, limb(m, y, z, [0.074, 0.408, -0.004], [0.098, 0.408, -0.004], 0.030, 0.026), 0.006);
     // The neck, ringed; the breast, plated, a round plate set in its middle.
-    d = join(d, hypot(x, z + 0.012) - 0.054 + max(0, y - 0.30) * 6 + max(0, 0.18 - y) * 6, 0.006);
+    d = weld(d, hypot(x, z + 0.012) - 0.054 + max(0, y - 0.30) * 6 + max(0, 0.18 - y) * 6, 0.006);
     let chest = block(x, y, z, 0, 0.165, -0.012, 0.205 - 0.25 * max(0, y - 0.17), 0.072, 0.086, 0.045);
-    chest = join(chest, egg(m, y, z, 0.165, 0.190, -0.012, 0.062, 0.048, 0.062), 0.03);
+    chest = weld(chest, egg(m, y, z, 0.165, 0.190, -0.012, 0.062, 0.048, 0.062), 0.03);
     chest = max(chest, 0.095 + 0.7 * x * x - y);
     return min(d, chest) * 0.8;
   };

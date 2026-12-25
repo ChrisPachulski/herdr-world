@@ -432,7 +432,7 @@ function walls(room, mats) {
       rowsOf(rise, ROW0, EAVE + OVER - FLATS).forEach((y, row) => {
         const onLeaf = back && nearMouth(at(u, y), y);                 // a roundel on the leaf, or over its edge, goes with it
         if (k === ladder && Math.abs(u - uOn(LADDER.a, a0, a1)) < 0.55 && y < PERCH.y + 1.3) return;
-        if (Math.abs(wrap(mid + (u / wide) * (a1 - a0))) < doorEdge + 0.06) return;  // behind the flat wall's end: never half a roundel at the join (13, 14)
+        if (Math.abs(wrap(mid + (u / wide) * (a1 - a0))) < doorEdge + 0.06) return;  // behind the flat wall's end: never half a roundel at the weld (13, 14)
         flatPut(at(u, y, 0.002 + 0.003 * ((row + c) % 2)), mid + Math.PI, y, undefined, 1, onLeaf ? leaf.marks : marks);
       });
     });

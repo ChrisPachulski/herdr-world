@@ -1,7 +1,7 @@
 // A clinical thermometer in its fitted case, on the trolley. Taken out it is shaken down, held, and read;
 // it is never satisfied with the reading. In flight it runs high, late at night low. Shown a sonic it goes
 // down to fifteen, which for some patients is quite normal.
-import { THREE, TAU, hash, clamp, lerp, brass, silver, glass, cloth, group, words, slab, turned, join, canvasTex, screw, own, SERIF, FACE } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, brass, silver, glass, cloth, group, words, slab, turned, weld, canvasTex, screw, own, SERIF, FACE } from './bits.js';
 
 const LOW = 34, HIGH = 43, L = 0.112;
 const along = (degrees) => lerp(-0.026, 0.044, clamp((degrees - LOW) / (HIGH - LOW), -0.12, 1.08));
@@ -27,13 +27,13 @@ export default {
     const metal = brass(f);
     // The lower half: a shagreen tray with a bed cut for the glass.
     f.put(slab(0.142, 0.03, 0.0088, { round: 0.006, edge: 0.0022 }), shell, [0, 0.0044, 0], [-Math.PI / 2, 0, 0]);
-    f.put(join([[slab(0.135, 0.0098, 0.0022, { round: 0.004 }), [0, 0.0092, -0.0082], [-Math.PI / 2, 0, 0]], [slab(0.135, 0.0098, 0.0022, { round: 0.004 }), [0, 0.0092, 0.0082], [-Math.PI / 2, 0, 0]], [slab(0.135, 0.024, 0.001, { round: 0.004 }), [0, 0.0088, 0], [-Math.PI / 2, 0, 0]]]), velvet);
+    f.put(weld([[slab(0.135, 0.0098, 0.0022, { round: 0.004 }), [0, 0.0092, -0.0082], [-Math.PI / 2, 0, 0]], [slab(0.135, 0.0098, 0.0022, { round: 0.004 }), [0, 0.0092, 0.0082], [-Math.PI / 2, 0, 0]], [slab(0.135, 0.024, 0.001, { round: 0.004 }), [0, 0.0088, 0], [-Math.PI / 2, 0, 0]]]), velvet);
     f.put(slab(0.1428, 0.0306, 0.0013, { round: 0.006, edge: 0.0004 }), metal, [0, 0.0084, 0], [-Math.PI / 2, 0, 0]);
     const hinge = group(f, [0, 0.0094, -0.0152]);
     f.put(slab(0.142, 0.03, 0.0072, { round: 0.006, edge: 0.0022 }), shell, [0, 0.0045, 0.0152], [-Math.PI / 2, 0, 0], hinge);
     f.put(slab(0.134, 0.024, 0.0016, { round: 0.004 }), cloth(f, '#D8C49A', { map: canvasTex(1072, 192, (pen, w, h) => { pen.fillStyle = '#FFFFFF'; pen.fillRect(0, 0, w, h); words(pen, 'Dr. J. Smith', w / 2, h * 0.36, 58, { color: '#6A2A1A', style: 'italic 600' }); words(pen, 'INSTRUMENTS FOR MOST SPECIES', w / 2, h * 0.7, 34, { color: '#6A2A1A', spread: 0.12, width: w * 0.8 }); }), soft: 0.8 }), [0, 0.0002, 0.0152], [Math.PI / 2, 0, 0], hinge);
     f.put(slab(0.03, 0.009, 0.0008, { round: 0.0012 }), brass(f, { map: canvasTex(300, 90, (pen, w, h) => { pen.fillStyle = '#FFFFFF'; pen.fillRect(0, 0, w, h); words(pen, 'J. S.', w / 2, h / 2, 54, { style: 'italic 600' }); }) }), [0, 0.0083, 0.0152], [-Math.PI / 2, 0, 0], hinge);
-    f.put(join([[turned([[0, 0.0026], [0.0022, 0.0024], [0.0026, 0], [0, 0]], { sides: 24 }), [0, 0.0014, 0.0304], [Math.PI / 2, 0, 0]], ...[-0.05, 0.05].map((x) => [new THREE.CylinderGeometry(0.0014, 0.0014, 0.014, 16), [x, 0, -0.0002], [0, 0, Math.PI / 2]])]), metal, [0, 0, 0], [0, 0, 0], hinge);
+    f.put(weld([[turned([[0, 0.0026], [0.0022, 0.0024], [0.0026, 0], [0, 0]], { sides: 24 }), [0, 0.0014, 0.0304], [Math.PI / 2, 0, 0]], ...[-0.05, 0.05].map((x) => [new THREE.CylinderGeometry(0.0014, 0.0014, 0.014, 16), [x, 0, -0.0002], [0, 0, Math.PI / 2]])]), metal, [0, 0, 0], [0, 0, 0], hinge);
     f.part('lid', hinge, 0.003);
     // The thermometer: a three-sided glass stem that magnifies its thread, the scale burnt on white behind it, a bulb
     // of quicksilver at one end and a knob of glass at the other.
@@ -52,7 +52,7 @@ export default {
     const quick = { value: 0.4 };
     f.put(new THREE.CylinderGeometry(0.00042, 0.00042, 1, 12).rotateZ(-Math.PI / 2).translate(0.5, 0, 0), silver(f, { rough: 0.1, worn: 0 }), [-0.05, -0.0002, 0], [0, 0, 0], stem);
     const thread = stem.children.at(-1);
-    f.put(join([[new THREE.CylinderGeometry(0.0029, 0.0029, L, 3, 1).rotateZ(-Math.PI / 2).rotateX(Math.PI)], [new THREE.SphereGeometry(0.0027, 18, 12), [L / 2 + 0.0008, 0, 0]]]), glass(f, '#E8F4F0', { alpha: 0.08 }), [0, 0.0006, 0], [0, 0, 0], stem);
+    f.put(weld([[new THREE.CylinderGeometry(0.0029, 0.0029, L, 3, 1).rotateZ(-Math.PI / 2).rotateX(Math.PI)], [new THREE.SphereGeometry(0.0027, 18, 12), [L / 2 + 0.0008, 0, 0]]]), glass(f, '#E8F4F0', { alpha: 0.08 }), [0, 0.0006, 0], [0, 0, 0], stem);
     f.put(new THREE.CapsuleGeometry(0.0017, 0.0066, 8, 18).rotateZ(Math.PI / 2), silver(f, { rough: 0.08, worn: 0 }), [-L / 2 - 0.0046, 0, 0], [0, 0, 0], stem);
     f.put(new THREE.CapsuleGeometry(0.0022, 0.0072, 8, 20).rotateZ(Math.PI / 2), glass(f), [-L / 2 - 0.0046, 0, 0], [0, 0, 0], stem);
     f.part('glass', stem, 0.003);

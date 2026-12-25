@@ -5,7 +5,7 @@
 // Click 3: a small green claw feels round the edge, holds itself out, is offered nothing, draws the piece
 // of shell back and shuts the door. It fits exactly. A hiccup. In flight it hums.
 import {
-  THREE, canvasTex, dataTex, sheet, bar, join, crew, hash, TAU,
+  THREE, canvasTex, dataTex, sheet, bar, weld, crew, hash, TAU,
   clamp, mix, ease, bump, out, back, mat, metals, put, group, shade, halo, motes, clockwork, spring, sounds,
 } from './craft.js';
 
@@ -57,7 +57,7 @@ function piece(door, rows, deep) {
     g.setIndex(index);
     return g;
   });
-  return join(halves);
+  return weld(halves);
 }
 // The thickness of the shell, seen along the break. Drawn from both sides.
 const edge = (deep) => sheet(COLS, 1, (u, v) => { const k = Math.round(u * COLS); return shellAt(way(k, jag(k)), v * deep).p.toArray(); });
@@ -199,7 +199,7 @@ export default {
       const tip = new THREE.SphereGeometry(0.00135, 7, 5).translate(...line[3]);
       for (const part of [stem, tip]) { tufts.push(part); for (let i = 0; i < part.attributes.position.count; i += 1) roots.push([a, from.y, long, k]); }
     }
-    const weed = put(egg, join(tufts), flesh);
+    const weed = put(egg, weld(tufts), flesh);
     const sea = weed.geometry.attributes.position;
     sea.setUsage(THREE.DynamicDrawUsage);
     const dry = Float32Array.from(sea.array);
@@ -211,7 +211,7 @@ export default {
     });
     const green = mat('#FFFFFF', { map: hide, rough: 0.45, shine: 0.9 });
     const head = group(egg, C.clone().addScaledVector(D, -0.027).toArray(), [-LAT * 0.6, 0, 0]);
-    put(head, join([
+    put(head, weld([
       new THREE.SphereGeometry(0.029, 28, 16).scale(1.05, 0.95, 0.56),
       new THREE.TorusGeometry(0.0114, 0.0032, 8, 26).translate(0, 0.001, 0.0135),
     ]), green);
@@ -233,7 +233,7 @@ export default {
 
     // The claw: a forearm, a palm, three fingers and a thumb, each with its small nail.
     const hand = group(egg);
-    put(hand, join([
+    put(hand, weld([
       bar([[0, 0, 0.001], [0, -0.0006, -0.012], [0, -0.001, -0.042]], (v) => 0.0029 + 0.0016 * v, 8, 10),
       new THREE.SphereGeometry(0.0043, 16, 12).scale(1.12, 0.72, 1.1).translate(0, 0, 0.002),
     ]), green);

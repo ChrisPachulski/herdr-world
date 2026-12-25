@@ -1,7 +1,7 @@
 // A silver hand mirror face down on the washstand, its back chased with swans. Turned over it shows a face,
 // though not the one that is looking: it has not kept up. Breathe on it and it tries again. It has
 // known thirteen of them, and there is always one it is saving.
-import { THREE, TAU, hash, clamp, lerp, silver, own, group, words, rope, turned, folded, join, heightTex, canvasTex, SERIF } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, silver, own, group, words, rope, turned, folded, weld, heightTex, canvasTex, SERIF } from './bits.js';
 
 // Thirteen faces by what one remembers of each: skin, hair and how it falls, brows, and what is worn at the neck.
 const FACES = [
@@ -175,7 +175,7 @@ export default {
     const RIM = 0.0505;
     f.put(turned([[0, 0.0062], [RIM * 0.6, 0.0056], [RIM * 0.9, 0.0036], [RIM * 0.985, 0.0014], [RIM, -0.0008], [RIM * 0.985, -0.003], [RIM * 0.93, -0.0044], [RIM * 0.885, -0.0036]].reverse(), { sides: 88 }), plate, [0, 0, 0], [0, 0, 0], flip).scale.set(...oval);
     const handle = group(f, [0, 0, RIM * 1.16 - 0.001], [0, 0, 0], flip);
-    f.put(join([
+    f.put(weld([
       [rope([[0, 0, 0], [0, 0.0006, 0.012], [0, 0.0012, 0.03], [0, 0.001, 0.055], [0, 0, 0.082], [0, 0, 0.0955]], (u) => 0.0052 + 0.0026 * Math.sin(u * 9.5) ** 2 * (1 - 0.35 * u) + (u > 0.93 ? 0.0012 : 0), { segs: 60, sides: 22 }), [0, 0, 0], [0, 0, 0], [1.32, 0.86, 1]],
       ...[-1, 1].flatMap((s) => [[rope([[s * 0.003, 0, 0.012], [s * 0.013, 0.0008, 0.005], [s * 0.0195, 0.0012, -0.004], [s * 0.0245, 0.001, -0.0025], [s * 0.0225, 0.0008, 0.003]], (u) => 0.0023 * (1 - 0.6 * u), { segs: 22, sides: 10 })]]),
       [new THREE.TorusGeometry(0.0046, 0.0013, 10, 26), [0, 0, 0.1005], [Math.PI / 2, 0, 0]],

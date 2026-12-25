@@ -5,7 +5,7 @@
 // it parts down the middle, and out over the floor on its own small stage comes a comfortable chair with
 // a mirror behind it, and whoever opened the box is in the mirror. A fifth click and it is shut, lock by
 // lock, and hums. While somebody aboard waits for an answer its light knocks twice, from inside.
-import { THREE, mat, metals, ownSkin, skins, lathe, cut, shape, circle, block, plump, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, dataTex, reliefOf, cloud, scratch, gallifreyan, ring, disc, crew, lit, hash, mix, ease, back, bump, bounce, clamp, TAU, LOW, worn, join } from './craft.js';
+import { THREE, mat, metals, ownSkin, skins, lathe, cut, shape, circle, block, plump, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, dataTex, reliefOf, cloud, scratch, gallifreyan, ring, disc, crew, lit, hash, mix, ease, back, bump, bounce, clamp, TAU, LOW, worn, weld } from './craft.js';
 
 const S = 0.19;                                     // the whole cube
 const H = S / 2;
@@ -129,7 +129,7 @@ export default {
       pile.put(bronze, boss, new THREE.Vector3(a * (H - 0.0105), b * (H - 0.0105), H - 0.0004).applyEuler(new THREE.Euler(...turn)).toArray(), turn);
     }
     pile.done();
-    const head = join([domed(26, 1), new THREE.CylinderGeometry(0.0052, 0.0052, 0.024, 16, 1, true).rotateX(Math.PI / 2).translate(0, 0, -0.0119), ...[0, 1].map((k) => new THREE.TorusGeometry(0.0053, 0.0006, 4, 14).translate(0, 0, -0.004 - k * 0.004)), block(0.0085, 0.0015, 0.0012, 0.0003).translate(0, 0, 0.0056)]);
+    const head = weld([domed(26, 1), new THREE.CylinderGeometry(0.0052, 0.0052, 0.024, 16, 1, true).rotateX(Math.PI / 2).translate(0, 0, -0.0119), ...[0, 1].map((k) => new THREE.TorusGeometry(0.0053, 0.0006, 4, 14).translate(0, 0, -0.004 - k * 0.004)), block(0.0085, 0.0015, 0.0012, 0.0003).translate(0, 0, 0.0056)]);
     const bolts = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => {
       const bolt = group(box, [a * (H - 0.0105), b * (H - 0.0105), H - 0.0004]);
       put(bolt, head, metals.brass());
@@ -187,7 +187,7 @@ export default {
     const hinge = 0.0785;
     const doors = [-1, 1].map((side) => {
       const leaf = group(box, [side * hinge, 0, FACE_AT - 0.006]);
-      put(leaf, join([-0.0125, 0, 0.0125].map((y) => new THREE.CylinderGeometry(0.0028, 0.0028, 0.0115, 16).translate(0, y, 0.005))), bright);
+      put(leaf, weld([-0.0125, 0, 0.0125].map((y) => new THREE.CylinderGeometry(0.0028, 0.0028, 0.0115, 16).translate(0, y, 0.005))), bright);
       const halves = RINGS.map(([r0, r1], k) => {
         const turn = group(leaf, [-side * hinge, 0, -0.006 + k * 0.0012]);
         put(turn, half(r0, r1, side, 0.013), locks[k]);

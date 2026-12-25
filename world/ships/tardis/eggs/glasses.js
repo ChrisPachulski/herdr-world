@@ -3,7 +3,7 @@
 // this ship is a good deal, and thickest to the small things nobody has found yet.
 import { THREE, canvasTex } from '../../../../storyboard/rig.js';
 import { BENCH } from '../plan.js';
-import { MM, clamp, hash, join, paper } from './kit.js';
+import { MM, clamp, hash, weld, paper } from './kit.js';
 
 const TOUCHED = [[0, 1.2, 0, 1.25], [0, 1.7, 0, 1.9], [0, 0.95, 6.2, 0.9]];  // the console and the doors: they have been through it more than once
 const MOST = 10;                                    // things it shows at once

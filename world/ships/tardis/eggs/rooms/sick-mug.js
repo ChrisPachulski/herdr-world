@@ -2,7 +2,7 @@
 // is not dust. Let out, the dust mends the mug. Let out again it cannot find anything wrong, so it improves it:
 // a second handle, then a face with a gas mask, which looks at you. It will want its mother. The third time it has
 // understood, and puts the tea in.
-import { THREE, TAU, hash, clamp, lerp, smooth, enamel, brass, glass, group, words, rope, turned, join, canvasTex, cloth, steel, unpointed, FACE } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, smooth, enamel, brass, glass, group, words, rope, turned, weld, canvasTex, cloth, steel, unpointed, FACE } from './bits.js';
 
 const R = 0.0385, H = 0.088;
 const BITE = { a: 0.55, wide: 0.62, deep: 0.022 };    // the piece out of the rim: where, how far round, how far down
@@ -71,7 +71,7 @@ export default {
     const T = 0.0027;
     f.put(wall(() => 0.004, top, R * 0.95, R, 3), china, [0, 0, 0], [0, 0, 0], mug);
     f.put(wall(() => 0.006, top, R * 0.95 - T, R - T, 2), enamel(f, '#EFE8D6', { rough: 0.25, coat: 0.8, worn: 0.5, dirt: '#6A4218', side: THREE.DoubleSide }), [0, 0, 0], [0, 0, 0], mug);
-    f.put(join([[turned([[0, 0.0062], [R * 0.95 - T, 0.0062]], { sides: 48 })], [turned([[0, 0.0018], [R * 0.72, 0.0018], [R * 0.76, 0], [R * 0.82, 0], [R * 0.86, 0.0016], [R * 0.95, 0.0042]], { sides: 64 })]]), enamel(f, '#F3EEE0', { side: THREE.DoubleSide }), [0, 0, 0], [0, 0, 0], mug);
+    f.put(weld([[turned([[0, 0.0062], [R * 0.95 - T, 0.0062]], { sides: 48 })], [turned([[0, 0.0018], [R * 0.72, 0.0018], [R * 0.76, 0], [R * 0.82, 0], [R * 0.86, 0.0016], [R * 0.95, 0.0042]], { sides: 64 })]]), enamel(f, '#F3EEE0', { side: THREE.DoubleSide }), [0, 0, 0], [0, 0, 0], mug);
     // The rim: glazed where it is whole, raw where it is broken. The piece has the same, and closes on it.
     const rim = (in_, raw_) => { const position = [], index = [], uv = []; let n = 0; for (let j = 0; j <= 240; j += 1) { const a = -Math.PI + (j / 240) * TAU, b = broken(a); const on = in_(b); for (const [r, up] of [[R, 0], [R - T / 2, b > 0 ? 0 : 0.0011], [R - T, 0]]) { position.push(Math.sin(a) * r, H - (raw_ ? b : 0) + up, Math.cos(a) * r); uv.push(0.5, 0.99); } if (j && on && in_(broken(-Math.PI + ((j - 1) / 240) * TAU))) for (const q of [0, 1]) index.push(n - 3 + q, n - 2 + q, n + q, n - 2 + q, n + 1 + q, n + q); n += 3; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals(); return g; };
     const gilt = enamel(f, '#C9A24A', { side: THREE.DoubleSide, metal: 0.7, rough: 0.3 });
@@ -95,10 +95,10 @@ export default {
     // The face: rubber, two glass eyes and the drum of the filter, coming up out of the china.
     const mask = group(f, [0, 0.047, R - 0.0035], [0, 0, 0], mug);
     const rubber = f.finish({ ink: '#2A2A26', rough: 0.6, coat: 0.2, worn: 0.5, dirt: '#5A5240' });
-    f.put(join([[new THREE.SphereGeometry(0.0285, 40, 26), [0, 0, -0.0035], [0, 0, 0], [0.92, 1.06, 0.36]], [new THREE.SphereGeometry(0.011, 24, 16), [0, -0.0125, 0.0055], [0, 0, 0], [1, 0.95, 0.8]], ...[-1, 1].map((s) => [rope([[s * 0.022, 0.013, 0.001], [s * 0.031, 0.017, -0.008], [s * 0.0385, 0.02, -0.024]], 0.0022, { segs: 12, sides: 8, flat: 0.4 })])]), rubber, [0, 0, 0], [0, 0, 0], mask);
-    f.put(join([[turned([[0.0105, 0], [0.0112, 0.0006], [0.0112, 0.0085], [0.0104, 0.0092], [0.0072, 0.0092], [0.007, 0.0084], [0, 0.0084]], { sides: 44 }), [0, -0.0135, 0.0105], [Math.PI / 2 + 0.24, 0, 0]], ...[-1, 1].map((s) => [new THREE.TorusGeometry(0.0086, 0.0013, 10, 40), [s * 0.0112, 0.0075, 0.0052], [-0.12, s * 0.34, 0]])]), steel(f, { rough: 0.4 }), [0, 0, 0], [0, 0, 0], mask);
+    f.put(weld([[new THREE.SphereGeometry(0.0285, 40, 26), [0, 0, -0.0035], [0, 0, 0], [0.92, 1.06, 0.36]], [new THREE.SphereGeometry(0.011, 24, 16), [0, -0.0125, 0.0055], [0, 0, 0], [1, 0.95, 0.8]], ...[-1, 1].map((s) => [rope([[s * 0.022, 0.013, 0.001], [s * 0.031, 0.017, -0.008], [s * 0.0385, 0.02, -0.024]], 0.0022, { segs: 12, sides: 8, flat: 0.4 })])]), rubber, [0, 0, 0], [0, 0, 0], mask);
+    f.put(weld([[turned([[0.0105, 0], [0.0112, 0.0006], [0.0112, 0.0085], [0.0104, 0.0092], [0.0072, 0.0092], [0.007, 0.0084], [0, 0.0084]], { sides: 44 }), [0, -0.0135, 0.0105], [Math.PI / 2 + 0.24, 0, 0]], ...[-1, 1].map((s) => [new THREE.TorusGeometry(0.0086, 0.0013, 10, 40), [s * 0.0112, 0.0075, 0.0052], [-0.12, s * 0.34, 0]])]), steel(f, { rough: 0.4 }), [0, 0, 0], [0, 0, 0], mask);
     const eyes = f.finish({ ink: '#11161A', rough: 0.05, coat: 1, worn: 0.05, glow: '#FFD070', bright: 0 });
-    f.put(join([-1, 1].map((s) => [new THREE.SphereGeometry(0.0084, 24, 12), [s * 0.0112, 0.0075, 0.0046], [-0.12, s * 0.34, 0], [1, 1, 0.22]])), eyes, [0, 0, 0], [0, 0, 0], mask);
+    f.put(weld([-1, 1].map((s) => [new THREE.SphereGeometry(0.0084, 24, 12), [s * 0.0112, 0.0075, 0.0046], [-0.12, s * 0.34, 0], [1, 1, 0.22]])), eyes, [0, 0, 0], [0, 0, 0], mask);
     mask.visible = false;
     // The tea that comes in the end, and its steam.
     const tea = f.put(turned([[0, 0], [R - T - 0.0002, 0], [R - T, 0.0004]], { sides: 48 }), f.finish({ ink: '#9A4E1C', rough: 0.06, coat: 1, worn: 0, soft: 0.6 }), [0, 0.02, 0], [0, 0, 0], mug);
@@ -107,7 +107,7 @@ export default {
 
     // The tube: brass foot and collar, a cork, the gold in it.
     const tube = group(f, [0.0455, 0, -0.012]);
-    f.put(join([[turned([[0, 0], [0.0128, 0], [0.0132, 0.0014], [0.0115, 0.003], [0.0105, 0.0062], [0, 0.0062]], { sides: 40 })], [turned([[0.0102, 0.0555], [0.0112, 0.056], [0.0112, 0.0605], [0.0102, 0.061]], { sides: 40 })]]), Object.assign(brass(f), { side: THREE.DoubleSide }), [0, 0, 0], [0, 0, 0], tube);
+    f.put(weld([[turned([[0, 0], [0.0128, 0], [0.0132, 0.0014], [0.0115, 0.003], [0.0105, 0.0062], [0, 0.0062]], { sides: 40 })], [turned([[0.0102, 0.0555], [0.0112, 0.056], [0.0112, 0.0605], [0.0102, 0.061]], { sides: 40 })]]), Object.assign(brass(f), { side: THREE.DoubleSide }), [0, 0, 0], [0, 0, 0], tube);
     const inside = f.finish({ ink: '#FFC23C', rough: 0.4, worn: 0, glow: '#FFA51E', bright: 0.85, glowMap: canvasTex(128, 256, (pen, w, h) => { pen.fillStyle = '#4A4A4A'; pen.fillRect(0, 0, w, h); for (let k = 0; k < 700; k += 1) { pen.fillStyle = `rgba(255,255,255,${hash(k) * 0.9})`; pen.fillRect(hash(k * 3) * w, hash(k * 5) * h, 2.2, 2.2); } }) });
     const dust = f.put(new THREE.CylinderGeometry(0.0088, 0.0088, 0.036, 32).translate(0, 0.018, 0), inside, [0, 0.0066, 0], [0, 0, 0], tube);
     f.put(new THREE.CylinderGeometry(0.0101, 0.0101, 0.053, 40, 1, true), glass(f, '#FFF0D0'), [0, 0.0325, 0], [0, 0, 0], tube);

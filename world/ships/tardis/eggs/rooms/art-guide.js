@@ -1,7 +1,7 @@
 // The gallery's audio guide: a black bakelite handset with a brass horn at one end and three keys down
 // its back, left on the round settee by the last visitor. Each key has something to say about the pictures, and
 // something else the next time. Its opinions get worse. The needle in its little window swings with its voice.
-import { THREE, TAU, hash, brass, silver, own, group, words, rope, slab, turned, join, heightTex, canvasTex, knob, screw, glass, folded, FACE } from './bits.js';
+import { THREE, TAU, hash, brass, silver, own, group, words, rope, slab, turned, weld, heightTex, canvasTex, knob, screw, glass, folded, FACE } from './bits.js';
 
 const TALKS = {
   one: ['Room one. The frames are original', 'Room one. The pictures are not', 'Room one. The guide is also a forgery', 'Room one. You are my favourite visitor. I say that to everyone'],
@@ -45,7 +45,7 @@ export default {
     const bar = rope([[0, 0.013, -L * 0.78], [0, 0.0155, -L * 0.3], [0, 0.0155, L * 0.3], [0, 0.013, L * 0.8]], (u) => 0.0132 - 0.0028 * Math.sin(u * Math.PI) ** 2, { segs: 40, sides: 28 });
     body.push([bar, [0, 0, 0], [0, 0, 0], [1.42, 1, 1]]);
     body.push([turned([[0, -0.012], [0.02, -0.012], [0.0245, -0.0095], [0.0252, -0.004], [0.0236, 0.002], [0.0165, 0.008], [0.009, 0.0125], [0, 0.0135]], { sides: 48 }), [0, 0.0142, -L * 0.8]]);
-    f.put(join(body), black);
+    f.put(weld(body), black);
     // The ear cap's ring of holes, seen from above as a brass grille.
     f.put(turned([[0, 0.0009], [0.012, 0.0008], [0.0136, 0.0003], [0.0138, -0.001]], { sides: 40 }), brass(f, { map: canvasTex(256, 256, (pen, w) => { pen.fillStyle = '#FFFFFF'; pen.fillRect(0, 0, w, w); pen.fillStyle = '#120A06'; for (const [n, r] of [[1, 0], [6, 0.13], [12, 0.25], [18, 0.37]]) for (let k = 0; k < n; k += 1) { pen.beginPath(); pen.arc(w / 2 + Math.sin((k * TAU) / n) * r * w, w / 2 + Math.cos((k * TAU) / n) * r * w, w * 0.032, 0, TAU); pen.fill(); } }) }), [0, 0.0284, -L * 0.8]);
     // The horn: a small lily of brass, lapped at its rim.
@@ -53,7 +53,7 @@ export default {
     f.part('horn', horn);
     // Three ivory keys in a brass plate, each numbered; the needle's window above them.
     f.put(slab(0.0175, 0.064, 0.0022, { round: 0.004 }), metal, [0, 0.0286, -0.003], [-Math.PI / 2, 0, 0]);
-    f.put(join([-1, 1].map((s) => [screw(0.0015, s), [0, 0.0297, -0.003 + s * 0.0288]])), silver(f));
+    f.put(weld([-1, 1].map((s) => [screw(0.0015, s), [0, 0.0297, -0.003 + s * 0.0288]])), silver(f));
     const keys = {};
     KEYS.forEach((name, k) => {
       const key = group(f, [0, 0.0297, 0.0205 - k * 0.0135]);

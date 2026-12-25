@@ -2,7 +2,7 @@
 // back in ten minutes and it has gone on. Touched, it draws in; knocked at, a light comes on behind the
 // roundels and a very small door opens; wait, and one eye comes out, and then the other, and it goes on.
 // Shown a sonic it takes itself for something faster.
-import { THREE, TAU, hash, clamp, lerp, smooth, group, rope, join, heightTex, canvasTex, brass, own } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, smooth, group, rope, weld, heightTex, canvasTex, brass, own } from './bits.js';
 import { sheet, bend } from '../kit.js';
 
 const PACE = 0.00034;                                 // metres a second
@@ -49,16 +49,16 @@ export default {
     const lens = f.finish({ ink: '#D8B070', rough: 0.15, coat: 1, worn: 0, glow: '#FFB648', bright: 0.1 });
     const rings = [], lenses = [];
     for (let k = 0; k < 15; k += 1) { const t = 0.055 + (k / 15) ** 1.15 * 0.62; const { a, r, tube, side } = at(t); { const b = -1.22; const n = new THREE.Vector3(Math.sin(b), -Math.cos(a - 0.55) * Math.cos(b), -Math.sin(a - 0.55) * Math.cos(b)); const p = new THREE.Vector3(side + Math.sin(b) * tube, centre[1] - Math.cos(a - 0.55) * (r + Math.cos(b) * tube), centre[2] - Math.sin(a - 0.55) * (r + Math.cos(b) * tube)); const m = new THREE.Object3D(); m.position.copy(p); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); m.updateMatrix(); rings.push([new THREE.TorusGeometry(tube * 0.3, tube * 0.05, 7, 20).applyMatrix4(m.matrix)]); lenses.push([new THREE.SphereGeometry(tube * 0.29, 16, 10).scale(1, 1, 0.3).applyMatrix4(m.matrix)]); } }
-    f.put(join(rings), brass(f, { rough: 0.3 }), [0, 0, 0], [0, 0, 0], shell);
-    f.put(join(lenses), lens, [0, 0, 0], [0, 0, 0], shell);
+    f.put(weld(rings), brass(f, { rough: 0.3 }), [0, 0, 0], [0, 0, 0], shell);
+    f.put(weld(lenses), lens, [0, 0, 0], [0, 0, 0], shell);
     f.part('shell', shell);
     // The door, in the mouth of the shell when it is in: planked, blue, with its own small lamp. It opens on light.
     const door = group(f, [0, 0.0071, 0.0044], [-0.55, 0, 0], shell);
     f.put(new THREE.CircleGeometry(0.0073, 36), own(f, 'float r = length(vUvs - 0.5) * 2.0; vec2 p = (vUvs - 0.5) * 2.0; float hall = smoothstep(0.95, 0.0, r); float arches = 0.7 + 0.3 * smoothstep(0.0, 0.12, abs(fract(r * 4.0 - uTime * 0.12) - 0.5) - 0.2); out_.rgb = mix(vec3(0.5, 0.18, 0.04), vec3(1.0, 0.8, 0.46), hall) * arches * uLit + vec3(0.02);', { uniforms: { uLit: { value: 0 } } }), [0, 0, -0.0004], [0, 0, 0], door);
     const hall = door.children[0].material.uniforms.uLit;
     const leaf = group(f, [-0.0072, 0, 0], [0, 0, 0], door);
-    f.put(join([[new THREE.CylinderGeometry(0.0072, 0.0072, 0.0007, 36).rotateX(Math.PI / 2), [0.0072, 0, 0.0002]]]), f.finish({ rough: 0.5, coat: 0.4, worn: 0.4, dirt: '#C8A878', map: canvasTex(256, 256, (pen, w) => { pen.fillStyle = '#1E4A9A'; pen.fillRect(0, 0, w, w); pen.fillStyle = 'rgba(8,18,50,0.7)'; for (let k = 1; k < 6; k += 1) pen.fillRect((k * w) / 6 - 2, 0, 4, w); pen.strokeStyle = 'rgba(180,210,250,0.35)'; pen.lineWidth = 3; for (let k = 0; k < 6; k += 1) pen.strokeRect((k * w) / 6 + 4, -5, w / 6 - 9, w + 10); }) }), [0, 0, 0], [0, 0, 0], leaf);
-    f.put(join([[new THREE.SphereGeometry(0.0006, 12, 9), [0.0125, 0, 0.001]], [new THREE.TorusGeometry(0.0072, 0.0003, 6, 36), [0.0072, 0, 0.0004]]]), brass(f), [0, 0, 0], [0, 0, 0], leaf);
+    f.put(weld([[new THREE.CylinderGeometry(0.0072, 0.0072, 0.0007, 36).rotateX(Math.PI / 2), [0.0072, 0, 0.0002]]]), f.finish({ rough: 0.5, coat: 0.4, worn: 0.4, dirt: '#C8A878', map: canvasTex(256, 256, (pen, w) => { pen.fillStyle = '#1E4A9A'; pen.fillRect(0, 0, w, w); pen.fillStyle = 'rgba(8,18,50,0.7)'; for (let k = 1; k < 6; k += 1) pen.fillRect((k * w) / 6 - 2, 0, 4, w); pen.strokeStyle = 'rgba(180,210,250,0.35)'; pen.lineWidth = 3; for (let k = 0; k < 6; k += 1) pen.strokeRect((k * w) / 6 + 4, -5, w / 6 - 9, w + 10); }) }), [0, 0, 0], [0, 0, 0], leaf);
+    f.put(weld([[new THREE.SphereGeometry(0.0006, 12, 9), [0.0125, 0, 0.001]], [new THREE.TorusGeometry(0.0072, 0.0003, 6, 36), [0.0072, 0, 0.0004]]]), brass(f), [0, 0, 0], [0, 0, 0], leaf);
     f.part('door', door);
     door.visible = false;
     // The foot and head: one soft skin, bent again each frame as it goes; frilled at the hem.
@@ -66,7 +66,7 @@ export default {
     const A = 20, B = 40;
     const skin = f.put(sheet(() => [0, 0, 0], A, B), wet, [0, 0, 0], [0, 0, 0], crawl);
     f.part('head', skin);
-    const stalks = [-1, 1].map((s) => { const g = group(f, [0, 0, 0], [0, 0, 0], crawl); const inner = group(f, [0, 0, 0], [0, 0, 0], g); f.put(join([[rope([[0, 0, 0], [0, 0.0042, 0.0004], [0, 0.0082, 0.001]], (u) => 0.00085 - 0.00035 * u, { segs: 12, sides: 10 })], [new THREE.SphereGeometry(0.00092, 14, 10), [0, 0.0086, 0.0011]]]), wet, [0, 0, 0], [0, 0, 0], inner); f.put(new THREE.SphereGeometry(0.00052, 12, 9), f.finish({ ink: '#0E0A0A', rough: 0.04, coat: 1, worn: 0 }), [0, 0.0089, 0.0017], [0, 0, 0], inner); f.part('head', g, 0.002); return { g, inner, s, out: 1 }; });
+    const stalks = [-1, 1].map((s) => { const g = group(f, [0, 0, 0], [0, 0, 0], crawl); const inner = group(f, [0, 0, 0], [0, 0, 0], g); f.put(weld([[rope([[0, 0, 0], [0, 0.0042, 0.0004], [0, 0.0082, 0.001]], (u) => 0.00085 - 0.00035 * u, { segs: 12, sides: 10 })], [new THREE.SphereGeometry(0.00092, 14, 10), [0, 0.0086, 0.0011]]]), wet, [0, 0, 0], [0, 0, 0], inner); f.put(new THREE.SphereGeometry(0.00052, 12, 9), f.finish({ ink: '#0E0A0A', rough: 0.04, coat: 1, worn: 0 }), [0, 0.0089, 0.0017], [0, 0, 0], inner); f.part('head', g, 0.002); return { g, inner, s, out: 1 }; });
     const feelers = [-1, 1].map((s) => { const m = f.put(rope([[0, 0, 0], [0, -0.0004, 0.0018], [0, -0.0012, 0.0032]], (u) => 0.0006 - 0.0002 * u, { segs: 7, sides: 8 }), wet, [0, 0, 0], [0, 0, 0], crawl); m.userData.s = s; return m; });
     // Its road, silver behind it.
     const trail = f.put(new THREE.PlaneGeometry(0.011, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5), own(f, 'float e = smoothstep(0.0, 0.25, vUvs.x) * smoothstep(1.0, 0.75, vUvs.x); float g = n21(vec2(vUvs.x * 9.0, vUvs.y * 60.0)); vec3 v = normalize(eyeOwn - vOwn); float s = pow(1.0 - abs(v.y), 2.0); out_ = vec4(vec3(0.75, 0.85, 0.95) * (0.25 + 0.75 * g), e * (0.1 + 0.55 * s) * smoothstep(0.0, 0.35, 1.0 - vUvs.y) * step(0.45, g + 0.2));', { uniforms: {}, add: true }), [0, 0.0006, 0], [0, Math.PI, 0]);

@@ -2,7 +2,7 @@
 // either side, and a leaf that curls as it is turned. Shut, it lies on its back board, its face up,
 // its back toward -x. page(i, pen, w, h) draws page i: 0 the left of the first opening, 1 its right.
 import { THREE, canvasTex } from '../../../../storyboard/rig.js';
-import { MM, clamp, hash, join, lerp, sheet, slab, smooth, bend } from './kit.js';
+import { MM, clamp, hash, weld, lerp, sheet, slab, smooth, bend } from './kit.js';
 
 const BOARD = 2.4 * MM;
 const OVER = 3 * MM;                                // how far the boards stand out past the pages
@@ -23,7 +23,7 @@ export function book(f, { w, h, thick, face, back = face, pages, page, size = [6
     for (let k = 0; k < 90; k += 1) { pen.fillStyle = 'rgba(70,46,20,' + (0.1 + 0.4 * hash(k * 3.1)).toFixed(2) + ')'; pen.fillRect(0, hash(k * 1.7) * ch, cw, 0.8 + 1.4 * hash(k)); }
   });
   const cut = f.finish({ ink, map: edges, rough: 0.9, worn: 0.5, dirt: '#7A5A34', soft: 0.4, side: THREE.DoubleSide });
-  const sides = (t, y) => join([
+  const sides = (t, y) => weld([
     [sheet((u, v) => [u * pw, y(v * rise(u * pw, t)), ph / 2], NU, 1)], [sheet((u, v) => [u * pw, y(v * rise(u * pw, t)), -ph / 2], NU, 1)], [sheet((u, v) => [pw, y(v * rise(pw, t)), (0.5 - u) * ph], 1, 1)],
   ]);
 

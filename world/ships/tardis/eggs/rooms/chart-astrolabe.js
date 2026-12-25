@@ -1,7 +1,7 @@
 // An astrolabe on the map chests, brass, the size of a saucer. Its pierced star map turns under one's finger, and what it is turned to comes up
 // off it and stands in the air: an umbrella, a scarf, an empty chair, a dog. The dog is a star short.
 // A sonic is the right pitch to light one, and then it is a whole dog, and does what a dog does.
-import { THREE, TAU, hash, clamp, lerp, smooth, brass, steel, group, words, round, rope, turned, slab, join, screw, heightTex, canvasTex, own, SERIF, FACE } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, smooth, brass, steel, group, words, round, rope, turned, slab, weld, screw, heightTex, canvasTex, own, SERIF, FACE } from './bits.js';
 
 const R = 0.05;
 // Figures, their stars in a square from -1 to 1, y up, and the lines between them.
@@ -60,20 +60,20 @@ export default {
     f.put(new THREE.CircleGeometry(R * 0.968, 90).rotateX(-Math.PI / 2), brass(f, { map: limb, worn: 0.3, rough: 0.3 }), [0, 0.0044, 0]);
     f.put(turned([[R * 0.968, 0.0044], [R * 0.985, 0.0056], [R * 0.95, 0.0056], [R * 0.945, 0.0044]].reverse(), { sides: 90 }), bright);
     // The throne and the ring it hangs by.
-    f.put(join([[rope([[-0.017, 0.0028, -R * 0.94], [-0.0135, 0.0028, -R * 1.1], [-0.006, 0.0028, -R * 1.13], [0, 0.0028, -R * 1.24], [0.006, 0.0028, -R * 1.13], [0.0135, 0.0028, -R * 1.1], [0.017, 0.0028, -R * 0.94]], 0.0017, { segs: 44, sides: 10 })], ...[-1, 1].map((s) => [rope(Array.from({ length: 12 }, (_, k) => { const a = k * 0.55, r = 0.0052 * (1 - k / 13); return [s * (0.0068 + Math.cos(a) * r), 0.0028, -R * 1.05 + Math.sin(a) * r]; }), 0.0009, { segs: 26, sides: 7 })]), [new THREE.TorusGeometry(0.0072, 0.0013, 9, 36), [0, 0.0034, -R * 1.24 - 0.0072], [Math.PI / 2 - 0.12, 0, 0]], [new THREE.SphereGeometry(0.0026, 16, 12), [0, 0.0028, -R * 1.24]]]), bright);
+    f.put(weld([[rope([[-0.017, 0.0028, -R * 0.94], [-0.0135, 0.0028, -R * 1.1], [-0.006, 0.0028, -R * 1.13], [0, 0.0028, -R * 1.24], [0.006, 0.0028, -R * 1.13], [0.0135, 0.0028, -R * 1.1], [0.017, 0.0028, -R * 0.94]], 0.0017, { segs: 44, sides: 10 })], ...[-1, 1].map((s) => [rope(Array.from({ length: 12 }, (_, k) => { const a = k * 0.55, r = 0.0052 * (1 - k / 13); return [s * (0.0068 + Math.cos(a) * r), 0.0028, -R * 1.05 + Math.sin(a) * r]; }), 0.0009, { segs: 26, sides: 7 })]), [new THREE.TorusGeometry(0.0072, 0.0013, 9, 36), [0, 0.0034, -R * 1.24 - 0.0072], [Math.PI / 2 - 0.12, 0, 0]], [new THREE.SphereGeometry(0.0026, 16, 12), [0, 0.0028, -R * 1.24]]]), bright);
     // The star map: a pierced plate of arcs and flames, each flame's point a star.
     const rete = group(f, [0, 0.0058, 0]);
     const ring = (r, wide, x = 0, z = 0) => [new THREE.TorusGeometry(r, wide, 6, 80).rotateX(Math.PI / 2).scale(1, 0.55, 1), [x, 0, z]];
     const flames = Array.from({ length: 17 }, (_, k) => { const a = k * 2.4 + 0.4, r = R * (0.24 + 0.46 * hash(k * 3.7)); return { at: [Math.sin(a) * r, Math.cos(a) * r], a }; });
-    f.put(join([ring(R * 0.772, 0.0014), ring(R * 0.4, 0.001, 0, R * 0.33), ring(R * 0.19, 0.0009),
+    f.put(weld([ring(R * 0.772, 0.0014), ring(R * 0.4, 0.001, 0, R * 0.33), ring(R * 0.19, 0.0009),
       ...[0, 1, 2, 3].map((k) => [new THREE.BoxGeometry(0.0019, 0.0009, R * 1.54), [0, 0, 0], [0, (k / 4) * Math.PI + 0.2, 0]]).slice(0, 2),
       ...flames.map(({ at: [x, z], a }) => { const turn = a + 1.1; return [rope([[-0.0068, 0, -0.0012], [-0.0038, 0, 0.0014], [-0.0014, 0.0002, -0.0004], [0.001, 0.0006, 0]], (q) => 0.0011 * (1 - q) + 0.00012, { segs: 12, sides: 6 }), [x, 0, z], [0, turn, 0]]; })]), bright, [0, 0, 0], [0, 0, 0], rete);
     f.part('rete', rete, 0.0006);
     // The rule over it, its pin, and the wedge like a horse's head that keeps the whole thing together.
     const rule = group(f, [0, 0.0074, 0], [0, 0.7, 0]);
-    f.put(join([[slab(0.0052, R * 1.82, 0.0009, { round: 0.0022 }), [0, 0, 0], [-Math.PI / 2, 0, 0]], ...[-1, 1].map((s) => [slab(0.0052, 0.0052, 0.0009, { round: 0.0008 }), [0, 0.0026, s * R * 0.72]])]), blue, [0, 0, 0], [0, 0, 0], rule);
+    f.put(weld([[slab(0.0052, R * 1.82, 0.0009, { round: 0.0022 }), [0, 0, 0], [-Math.PI / 2, 0, 0]], ...[-1, 1].map((s) => [slab(0.0052, 0.0052, 0.0009, { round: 0.0008 }), [0, 0.0026, s * R * 0.72]])]), blue, [0, 0, 0], [0, 0, 0], rule);
     f.part('rule', rule, 0.001);
-    f.put(join([[turned([[0, 0.0032], [0.0022, 0.003], [0.0036, 0.0018], [0.0038, 0]], { sides: 30 }), [0, 0.0078, 0]], [rope([[-0.0034, 0.0096, 0], [0.001, 0.0098, 0], [0.0042, 0.0104, 0], [0.0056, 0.0122, 0], [0.0076, 0.0118, 0]], (q) => 0.0009 + 0.0005 * Math.sin(q * 3), { segs: 20, sides: 8 })]]), metal);
+    f.put(weld([[turned([[0, 0.0032], [0.0022, 0.003], [0.0036, 0.0018], [0.0038, 0]], { sides: 30 }), [0, 0.0078, 0]], [rope([[-0.0034, 0.0096, 0], [0.001, 0.0098, 0], [0.0042, 0.0104, 0], [0.0056, 0.0122, 0], [0.0076, 0.0118, 0]], (q) => 0.0009 + 0.0005 * Math.sin(q * 3), { segs: 20, sides: 8 })]]), metal);
 
     // What comes up: stars, and the lines somebody drew between them.
     const sky = group(f, [0, 0.03, -0.004]);

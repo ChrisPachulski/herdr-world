@@ -2,7 +2,7 @@
 // clockwork, a rubber bulb on a tube, and two needles. One needle is usual. Wound, it draws a pulse; the bulb
 // pressed, it draws yours, one heart; the second needle let down, it draws the doctor's, whose two
 // hearts answer each other. A sonic makes it draw a word instead.
-import { THREE, TAU, hash, clamp, lerp, brass, steel, wood, silver, group, words, rope, turned, slab, join, gear, screw, foot, knob, windingKey, folded, heightTex, canvasTex, FACE, SERIF } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, brass, steel, wood, silver, group, words, rope, turned, slab, weld, gear, screw, foot, knob, windingKey, folded, heightTex, canvasTex, FACE, SERIF } from './bits.js';
 import { script } from '../kit.js';
 
 const PW = 1024, PH = 256;                            // the smoked paper, once round
@@ -34,8 +34,8 @@ export default {
   },
   make(f) {
     const metal = brass(f), dark = steel(f, { ink: '#4E5A68', rough: 0.26 });
-    f.put(join([[slab(0.158, 0.098, 0.014, { round: 0.006, edge: 0.004 }), [0, 0.0135, 0], [-Math.PI / 2, 0, 0]], [slab(0.146, 0.086, 0.007, { round: 0.005, edge: 0.0025 }), [0, 0.0235, 0], [-Math.PI / 2, 0, 0]]]), wood(f, 'mahogany'));
-    f.put(join([-1, 1].flatMap((x) => [-1, 1].map((z) => [foot(0.007, 0.0075), [x * 0.066, 0, z * 0.037]]))), metal);
+    f.put(weld([[slab(0.158, 0.098, 0.014, { round: 0.006, edge: 0.004 }), [0, 0.0135, 0], [-Math.PI / 2, 0, 0]], [slab(0.146, 0.086, 0.007, { round: 0.005, edge: 0.0025 }), [0, 0.0235, 0], [-Math.PI / 2, 0, 0]]]), wood(f, 'mahogany'));
+    f.put(weld([-1, 1].flatMap((x) => [-1, 1].map((z) => [foot(0.007, 0.0075), [x * 0.066, 0, z * 0.037]]))), metal);
     f.put(slab(0.046, 0.0115, 0.0012, { round: 0.001 }), brass(f, { map: canvasTex(460, 115, (pen, w, h) => { pen.fillStyle = '#FFFFFF'; pen.fillRect(0, 0, w, h); words(pen, 'ROYAL HOPE, WARD 11', w / 2, h * 0.36, 36, { width: w * 0.88, spread: 0.06 }); words(pen, 'return to the Moon', w / 2, h * 0.72, 30, { style: 'italic 500', width: w * 0.8 }); }) }), [0.033, 0.0136, 0.0494]);
 
     // The drum on its spindle, the paper blackened over a lamp and pasted round it.
@@ -65,13 +65,13 @@ export default {
     trace.anisotropy = 8;
     const drum = group(f, [DRUM.x, DRUM.y, 0]);
     f.put(new THREE.CylinderGeometry(DRUM.r, DRUM.r, DRUM.h, 72, 1, true).translate(0, DRUM.h / 2 + 0.002, 0), f.finish({ map: trace, rough: 0.75, worn: 0.1 }), [0, 0, 0], [0, 0, 0], drum);
-    f.put(join([0, DRUM.h + 0.002].map((y, k) => [turned(k ? [[DRUM.r + 0.0006, -0.001], [DRUM.r + 0.0014, 0.0004], [DRUM.r, 0.0018], [DRUM.r * 0.82, 0.0018], [DRUM.r * 0.78, 0.0008], [0.006, 0.0008], [0.005, 0.003], [0.0028, 0.0036], [0.0026, 0.012], [0.0034, 0.0132], [0.002, 0.0155], [0, 0.016]] : [[0, 0], [DRUM.r, 0], [DRUM.r + 0.0014, 0.0012], [DRUM.r + 0.0006, 0.0026]], { sides: 64 }), [0, y, 0]])), metal, [0, 0, 0], [0, 0, 0], drum);
+    f.put(weld([0, DRUM.h + 0.002].map((y, k) => [turned(k ? [[DRUM.r + 0.0006, -0.001], [DRUM.r + 0.0014, 0.0004], [DRUM.r, 0.0018], [DRUM.r * 0.82, 0.0018], [DRUM.r * 0.78, 0.0008], [0.006, 0.0008], [0.005, 0.003], [0.0028, 0.0036], [0.0026, 0.012], [0.0034, 0.0132], [0.002, 0.0155], [0, 0.016]] : [[0, 0], [DRUM.r, 0], [DRUM.r + 0.0014, 0.0012], [DRUM.r + 0.0006, 0.0026]], { sides: 64 }), [0, y, 0]])), metal, [0, 0, 0], [0, 0, 0], drum);
     f.part('drum', drum);
     f.put(gear(DRUM.r * 1.02, 60, 0.0016, 0.1, 6), metal, [DRUM.x, 0.0278, 0]);
     // The clockwork, in a glazed brass box: two wheels one can see, and the key at its side.
     const box = [0.037, 0.027, -0.0235];
-    f.put(join([[slab(0.052, 0.034, 0.0016, { round: 0.003 }), [box[0], 0.027 + 0.017, -0.0335]], [slab(0.052, 0.034, 0.0016, { round: 0.003 }), [box[0], 0.027 + 0.017, -0.0135]], ...[-1, 1].flatMap((x) => [-1, 1].map((y) => [new THREE.CylinderGeometry(0.0013, 0.0013, 0.022, 14), [box[0] + x * 0.0225, 0.044 + y * 0.0135, -0.0235], [Math.PI / 2, 0, 0]]))]), metal);
-    f.put(join([-1, 1].flatMap((x) => [-1, 1].map((y) => [screw(0.0021, x + y), [box[0] + x * 0.0225, 0.044 + y * 0.0135, -0.0127], [Math.PI / 2, 0, 0]]))), dark);
+    f.put(weld([[slab(0.052, 0.034, 0.0016, { round: 0.003 }), [box[0], 0.027 + 0.017, -0.0335]], [slab(0.052, 0.034, 0.0016, { round: 0.003 }), [box[0], 0.027 + 0.017, -0.0135]], ...[-1, 1].flatMap((x) => [-1, 1].map((y) => [new THREE.CylinderGeometry(0.0013, 0.0013, 0.022, 14), [box[0] + x * 0.0225, 0.044 + y * 0.0135, -0.0235], [Math.PI / 2, 0, 0]]))]), metal);
+    f.put(weld([-1, 1].flatMap((x) => [-1, 1].map((y) => [screw(0.0021, x + y), [box[0] + x * 0.0225, 0.044 + y * 0.0135, -0.0127], [Math.PI / 2, 0, 0]]))), dark);
     const wheels = [[-0.008, 0.044, 0.0125, 34], [0.0105, 0.0475, 0.0085, 22], [0.0125, 0.0365, 0.006, 16]].map(([x, y, r, teeth]) => { const at = group(f, [box[0] + x, y, -0.0118], [Math.PI / 2, 0, 0]); f.put(gear(r, teeth, 0.0013, 0.18, 5), metal, [0, 0, 0], [0, 0, 0], at); f.put(screw(0.0017, 0.4), dark, [0, 0.0013, 0], [0, 0, 0], at); return at; });
     const key = group(f, [0.063, 0.044, -0.0235], [0, Math.PI / 2, 0]);
     const keyTurn = group(f, [0, 0, 0.002], [0, 0, 0], key);
@@ -79,12 +79,12 @@ export default {
     f.part('key', key, 0.004);
 
     // Two needles, each on its own pillar's pivot, the second folded up out of the way.
-    f.put(join([[turned([[0.006, 0], [0.0062, 0.0014], [0.003, 0.003], [0.0022, 0.006], [0.0022, 0.064], [0.0034, 0.0655], [0.0036, 0.068], [0.002, 0.0705], [0, 0.0712]], { sides: 28 }), [0.031, 0.027, 0.0145]]]), metal);
+    f.put(weld([[turned([[0.006, 0], [0.0062, 0.0014], [0.003, 0.003], [0.0022, 0.006], [0.0022, 0.064], [0.0034, 0.0655], [0.0036, 0.068], [0.002, 0.0705], [0, 0.0712]], { sides: 28 }), [0.031, 0.027, 0.0145]]]), metal);
     const needle = (y) => {
       const pivot = group(f, [0.031, y, 0.0145]);
       const arm = group(f, [0, 0, 0], [0, 0, 0], pivot);
       const tip = [DRUM.x + 0.0095 - 0.031, 0, DRUM.r * 0.955 - 0.0145];
-      f.put(join([[rope([[0.013, 0, -0.0052], [0, 0, 0], [tip[0] * 0.5, 0.0008, tip[2] * 0.5 + 0.0024], [tip[0], 0, tip[2] + 0.0009]], (u) => 0.00072 - 0.00046 * u, { segs: 22, sides: 8 })], [turned([[0, 0.0036], [0.0028, 0.0034], [0.0032, 0], [0.0028, -0.0034], [0, -0.0036]], { sides: 22 })], [new THREE.SphereGeometry(0.0026, 16, 12), [0.013, 0, -0.0052]]]), dark, [0, 0, 0], [0, 0, 0], arm);
+      f.put(weld([[rope([[0.013, 0, -0.0052], [0, 0, 0], [tip[0] * 0.5, 0.0008, tip[2] * 0.5 + 0.0024], [tip[0], 0, tip[2] + 0.0009]], (u) => 0.00072 - 0.00046 * u, { segs: 22, sides: 8 })], [turned([[0, 0.0036], [0.0028, 0.0034], [0.0032, 0], [0.0028, -0.0034], [0, -0.0036]], { sides: 22 })], [new THREE.SphereGeometry(0.0026, 16, 12), [0.013, 0, -0.0052]]]), dark, [0, 0, 0], [0, 0, 0], arm);
       return { pivot, arm };
     };
     const first = needle(DRUM.y + 0.002 + DRUM.h * 0.68), second = needle(DRUM.y + 0.002 + DRUM.h * 0.3);

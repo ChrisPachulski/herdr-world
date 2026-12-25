@@ -469,9 +469,9 @@ function pit(room, mats, pitFloors, pile, glare) {
   // The platform, the well's mouth and the hole under the walkway, as one cut (in the shape's x,
   // -z), so no sliver of floor is left across the well where it meets the platform's edge.
   const edge = DECK - 0.02;
-  const join = Math.sqrt(edge ** 2 - HOLE.z0 ** 2);
+  const weld = Math.sqrt(edge ** 2 - HOLE.z0 ** 2);
   const cut = new THREE.Path();
-  const from = Math.atan2(join, HOLE.z0);
+  const from = Math.atan2(weld, HOLE.z0);
   const reach = Math.asin(WELL.half / edge);        // the bearings either side of the stair where the well's sides meet the edge
   const onWell = (r, w, y = 0) => [r * Math.sin(STAIR) + w * Math.cos(STAIR), y, r * Math.cos(STAIR) - w * Math.sin(STAIR)];
   const round = [];

@@ -2,7 +2,7 @@
 // little older: a cloud, a young sun, a red giant that leans on the glass, a flash that lights the whole
 // book, and then a thing the size of a pea that ticks. One more turn and it is a cloud again. It hums a
 // different note at each age, and warms the hand.
-import { THREE, TAU, hash, clamp, lerp, brass, copper, glass, own, group, words, round, rope, turned, join, knob, screw, heightTex, canvasTex, FACE, unpointed } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, brass, copper, glass, own, group, words, round, rope, turned, weld, knob, screw, heightTex, canvasTex, FACE, unpointed } from './bits.js';
 
 // How it is at each age: its size, its heart's colour and its rim's, how it boils, how bright its light is about it.
 const AGES = [
@@ -32,8 +32,8 @@ export default {
     // Foot, six bars, crown and chimney, all turned.
     f.put(turned([[0, 0.002], [0.027, 0.002], [0.0285, 0], [0.0335, 0], [0.0345, 0.0018], [0.0345, 0.0048], [0.0318, 0.0062], [0.0312, 0.0135], [0.0328, 0.0148], [0.0328, 0.0178], [0.0298, 0.0192], [0.0288, 0.0225], [0.024, 0.0232], [0, 0.0228]], { sides: 84 }), metal);
     f.put(turned([[0.0295, 0], [0.0325, 0.0012], [0.0325, 0.0038], [0.0288, 0.0056], [0.0252, 0.0118], [0.0158, 0.0162], [0.0148, 0.0186], [0.0148, 0.0252], [0.0172, 0.0262], [0.0172, 0.0284], [0.0108, 0.0328], [0.0052, 0.0342], [0.0046, 0.037], [0.0062, 0.0388], [0.0046, 0.0408], [0, 0.0412]], { sides: 84 }), Object.assign(metal), [0, 0.0838, 0]);
-    f.put(join(Array.from({ length: 6 }, (_, k) => { const a = (k / 6) * TAU; return [rope([[Math.sin(a) * 0.0296, 0.0195, Math.cos(a) * 0.0296], [Math.sin(a) * 0.0326, 0.032, Math.cos(a) * 0.0326], [Math.sin(a) * 0.0332, 0.052, Math.cos(a) * 0.0332], [Math.sin(a) * 0.0326, 0.074, Math.cos(a) * 0.0326], [Math.sin(a) * 0.0302, 0.087, Math.cos(a) * 0.0302]], 0.00125, { segs: 18, sides: 9 })]; })), red);
-    f.put(join(Array.from({ length: 12 }, (_, k) => { const a = (k / 12) * TAU; return [new THREE.CylinderGeometry(0.0017, 0.0017, 0.002, 14), [Math.sin(a) * 0.0151, 0.106, Math.cos(a) * 0.0151], [Math.PI / 2, 0, -a]]; }).map(([g, at], k) => { const m = new THREE.Object3D(); m.rotation.order = 'YXZ'; m.rotation.set(Math.PI / 2, (k / 12) * TAU, 0); m.position.set(...at); m.updateMatrix(); return [g.applyMatrix4(m.matrix)]; })), f.finish({ ink: '#140A06', rough: 0.9, worn: 0, glow: '#FF9A3A', bright: 0.25 }));
+    f.put(weld(Array.from({ length: 6 }, (_, k) => { const a = (k / 6) * TAU; return [rope([[Math.sin(a) * 0.0296, 0.0195, Math.cos(a) * 0.0296], [Math.sin(a) * 0.0326, 0.032, Math.cos(a) * 0.0326], [Math.sin(a) * 0.0332, 0.052, Math.cos(a) * 0.0332], [Math.sin(a) * 0.0326, 0.074, Math.cos(a) * 0.0326], [Math.sin(a) * 0.0302, 0.087, Math.cos(a) * 0.0302]], 0.00125, { segs: 18, sides: 9 })]; })), red);
+    f.put(weld(Array.from({ length: 12 }, (_, k) => { const a = (k / 12) * TAU; return [new THREE.CylinderGeometry(0.0017, 0.0017, 0.002, 14), [Math.sin(a) * 0.0151, 0.106, Math.cos(a) * 0.0151], [Math.PI / 2, 0, -a]]; }).map(([g, at], k) => { const m = new THREE.Object3D(); m.rotation.order = 'YXZ'; m.rotation.set(Math.PI / 2, (k / 12) * TAU, 0); m.position.set(...at); m.updateMatrix(); return [g.applyMatrix4(m.matrix)]; })), f.finish({ ink: '#140A06', rough: 0.9, worn: 0, glow: '#FF9A3A', bright: 0.25 }));
     const vents = f.body.children.at(-1).material;
     // The collar one turns: knurled, with its two words and an arrow.
     const collar = group(f, [0, 0.0066, 0]);

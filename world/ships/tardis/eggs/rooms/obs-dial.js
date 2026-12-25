@@ -2,7 +2,7 @@
 // gnomon that folds flat, and thirteen hours. Set up, it finds light of its own and tells the true time where the
 // owner is. Asked twice it goes round to the thirteenth hour, which is short, and quiet. After dark it goes by the
 // moon. In flight the shadow cannot make up its mind.
-import { THREE, TAU, hash, clamp, lerp, brass, steel, silver, glass, own, group, words, rope, turned, join, screw, heightTex, canvasTex, SERIF, FACE } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, brass, steel, silver, glass, own, group, words, rope, turned, weld, screw, heightTex, canvasTex, SERIF, FACE } from './bits.js';
 
 const R = 0.034;
 const NAMES = ['XII', 'XIII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
@@ -80,7 +80,7 @@ export default {
     leaf.holes.push(hole);
     const gnomon = group(f, [0, 0.0027, 0]);
     f.put(new THREE.ExtrudeGeometry(leaf, { depth: 0.0007, bevelEnabled: true, bevelSize: 0.0002, bevelThickness: 0.0002, bevelSegments: 2, curveSegments: 14 }).translate(-0.004, 0, -0.00035).rotateY(Math.PI / 2), brass(f, { rough: 0.18 }), [0, 0.0004, 0], [0, 0, 0], gnomon);
-    f.put(join([-1, 1].map((s) => [new THREE.CylinderGeometry(0.0011, 0.0011, 0.0026, 16), [0, 0.0006, s * 0.0068 - 0.0062], [Math.PI / 2, 0, 0]])), metal, [0, 0, 0], [0, 0, 0], gnomon);
+    f.put(weld([-1, 1].map((s) => [new THREE.CylinderGeometry(0.0011, 0.0011, 0.0026, 16), [0, 0.0006, s * 0.0068 - 0.0062], [Math.PI / 2, 0, 0]])), metal, [0, 0, 0], [0, 0, 0], gnomon);
     f.part('gnomon', gnomon, 0.004);
     // The compass, let in below the middle.
     const well = group(f, [0, 0.0026, 0.0232]);
@@ -91,7 +91,7 @@ export default {
     f.put(new THREE.ExtrudeGeometry(point, { depth: 0.0002, bevelEnabled: false }).rotateX(-Math.PI / 2), steel(f, { ink: '#3A5A9A', rough: 0.2 }), [0, 0, 0], [0, 0, 0], needle);
     f.put(turned([[0.0074, 0.0008], [0.005, 0.0016], [0, 0.002]], { sides: 36 }), glass(f), [0, 0, 0], [0, 0, 0], well);
     f.part('compass', well, 0.002);
-    f.put(join([[0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].map(([x, z]) => [screw(0.0013, x * 3 + z), [x * R * 0.99, 0.0024, z * R * 0.99]])), steel(f));
+    f.put(weld([[0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].map(([x, z]) => [screw(0.0013, x * 3 + z), [x * R * 0.99, 0.0024, z * R * 0.99]])), steel(f));
     const sun = f.halo('#FFE2A0', 0.02);
     f.body.add(sun);
     f.own = { gnomon, u, needle, sun, spin: 0.7, speed: 0, at: 0 };

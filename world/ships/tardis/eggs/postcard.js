@@ -4,7 +4,7 @@
 import { THREE, canvasTex } from '../../../../storyboard/rig.js';
 import { ZERO } from '../plan.js';
 import { FACE } from '../kit.js';
-import { MM, TAU, clamp, hand, hash, join, lerp, paper, sheet, smooth } from './kit.js';
+import { MM, TAU, clamp, hand, hash, weld, lerp, paper, sheet, smooth } from './kit.js';
 
 const W = 148, H = 105;
 const PIC = [888, 630];
@@ -210,7 +210,7 @@ export default {
     f.put(sheet(at(-1), 20, 10), f.finish({ map: o.back, ink: '#DDD6CA', rough: 0.85, worn: 0.2, dirt: '#8A6A40', soft: 0.5 }));
     o.stamped = canvasTex(256, 304, (pen, w, h) => stamp(pen, w, h, 1));
     // Its edge torn along the holes.
-    const teeth = join([[new THREE.PlaneGeometry(21 * MM, 25 * MM)], ...Array.from({ length: 34 }, (_, k) => {
+    const teeth = weld([[new THREE.PlaneGeometry(21 * MM, 25 * MM)], ...Array.from({ length: 34 }, (_, k) => {
       const side = k % 4, n = side % 2 ? 8 : 9, i = Math.floor(k / 4);
       const u = (i + 0.5) / n - 0.5;
       const g = new THREE.CircleGeometry(0.85 * MM, 8);

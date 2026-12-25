@@ -3,7 +3,7 @@
 // handle inside, think, and build it right, gold in every crack. Second: they draw a teapot in the air
 // and pour. Third: they look the owner over, find nothing to mend (or tidy whoever is kept waiting), go
 // down into the cup and drink it, and then break it again on purpose, so as to have something to do.
-import { THREE, mat, metals, lathe, put, group, shade, halo, motes, clockwork, sounds, canvasTex, tiled, hash, mix, ease, bump, back, out, clamp, join, TAU } from './craft.js';
+import { THREE, mat, metals, lathe, put, group, shade, halo, motes, clockwork, sounds, canvasTex, tiled, hash, mix, ease, bump, back, out, clamp, weld, TAU } from './craft.js';
 
 const T = 0.0021;                                   // the thickness of the china
 const LIFT = 0.0052;                                // the cup's foot over the floor, in the saucer's well
@@ -163,7 +163,7 @@ export default {
     };
     // The foot, with its ring.
     add([
-      [join([
+      [weld([
         skinOf(56, 5, (u, j) => { const a = u * TAU; const h = torn(a) * (j / 5); const [r, y] = outer(h); return [r, y, a, ...slope(outer, h, 1), u, 0.5 + h * 0.5]; }),
         skinOf(56, 7, (u, j) => { const a = u * TAU; if (j > 5) return [0.0164 * (7 - j) / 2, 0.0064, a, 0, 1, u, 0.004]; const h = torn(a) * (1 - j / 5); const [r, y] = inner(h); return [r, y, a, ...slope(inner, h, -1), u, Math.max(0.006, h * 0.5)]; }),
       ]), glaze],
@@ -183,7 +183,7 @@ export default {
           const face = j <= 7 ? outer : inner;
           return [...face(h), a, ...slope(face, h, j <= 7 ? 1 : -1), a / TAU, (j <= 7 ? 0.5 : 0) + h * 0.496];
         }), glaze],
-        [join([
+        [weld([
           breakOf(18, (v) => { const a = split(k, v); return [a, mix(torn(a), 1, v)]; }),
           breakOf(18, (v) => { const a = split(k + 1, v); return [a, mix(torn(a), 1, v)]; }),
           breakOf(26, (u) => { const a = across(u, 0); return [a, torn(a)]; }),
@@ -197,7 +197,7 @@ export default {
     const blue = mat(BLUE, { rough: 0.2 });
     // A blue stroke of the brush down its back.
     const stroke = new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, k) => { const u = 0.12 + 0.76 * (k / 12); const p = bend.getPoint(u); const w = bend.getTangent(u); return new THREE.Vector3(p.x + w.y * -0.00205, p.y + w.x * 0.00205, 0); }));
-    add([[new THREE.TubeGeometry(stroke, 24, 0.0008, 6), blue], [ear.scale(1, 1, 1.35), plain], [join(ends).scale(1, 1, 1.35), raw], [new THREE.SphereGeometry(0.0024, 14, 10).scale(1.5, 0.8, 1.2).translate(0.0555, 0.0522, 0), blue]]);
+    add([[new THREE.TubeGeometry(stroke, 24, 0.0008, 6), blue], [ear.scale(1, 1, 1.35), plain], [weld(ends).scale(1, 1, 1.35), raw], [new THREE.SphereGeometry(0.0024, 14, 10).scale(1.5, 0.8, 1.2).translate(0.0555, 0.0522, 0), blue]]);
 
     // How each lies when it is broken: turned, then let down until it touches the saucer or the floor.
     const lay = (piece, x, z, q) => {
@@ -237,7 +237,7 @@ export default {
     const veins = [vein(40, (u) => [u * TAU, torn(u * TAU), outer], true), vein(30, (u) => [u * TAU, torn(u * TAU), inner], true)];
     for (let k = 0; k < 3; k += 1) for (const face of [outer, inner]) veins.push(vein(12, (v) => { const a = split(k, v); return [a, mix(torn(a), 1, v), face]; }));
     const gold = mat('#F0B848', { rough: 0.2, metal: 0.9, glow: '#FFB030', power: 0, opacity: 1 });
-    const seams = put(cup, join(veins), gold);
+    const seams = put(cup, weld(veins), gold);
     seams.visible = false;
 
     // The tea, the stream it comes in, and its steam.

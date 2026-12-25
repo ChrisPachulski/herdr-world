@@ -11,8 +11,8 @@ const TAU = PI * 2;
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a = 0, b = 1) => min(b, max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
-const join = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; };
-const cut = (a, b, k) => -join(-a, b, k);
+const weld = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; };
+const cut = (a, b, k) => -weld(-a, b, k);
 const hash = (n) => { const s = sin(n * 127.1 + 11.7) * 43758.5453; return s - floor(s); };
 const along = (run) => (v) => { if (v <= run[0][0]) return run[0][1]; for (let i = 1; i < run.length; i += 1) if (v <= run[i][0]) return mix(run[i - 1][1], run[i][1], smooth(run[i - 1][0], run[i][0], v)); return run[run.length - 1][1]; };
 const egg = (x, y, z, cx, cy, cz, rx, ry, rz) => { const [a, b, c] = [x - cx, y - cy, z - cz]; const k0 = hypot(a / rx, b / ry, c / rz); const k1 = hypot(a / (rx * rx), b / (ry * ry), c / (rz * rz)); return k1 < 1e-9 ? -min(rx, ry, rz) : (k0 * (k0 - 1)) / k1; };
@@ -52,7 +52,7 @@ function skirt(x, y, z) {
   let d = ring - f - gathers(a, y);
   // The knee she stands easy on, the shin under it, and the cloth drawn tight over both, creased from the hip.
   const leg = min(limb(x, y, z, [0.078, 0.95, 0.02], [0.092, 0.54, 0.148], 0.072, 0.063), limb(x, y, z, [0.092, 0.54, 0.148], [0.097, 0.08, 0.120], 0.059, 0.046));
-  d = join(d, leg - 0.0042 * sin((y + abs(x - 0.090) * 1.7) * 60) * smooth(0.97, 0.6, y) * smooth(0.25, 0.45, y), 0.045);
+  d = weld(d, leg - 0.0042 * sin((y + abs(x - 0.090) * 1.7) * 60) * smooth(0.97, 0.6, y) * smooth(0.25, 0.45, y), 0.045);
   d = max(d, HEM(a) - y, y - 1.09);
   // The hem stands off the stone, and one can see under it.
   return cut(d, max(ring + 0.030 - f * 0.80, y - 0.095), 0.008);
@@ -77,8 +77,8 @@ const foot = (x, y, z, cx, cz, turn) => {
   const [c, s] = [cos(turn), sin(turn)];
   const [u, w] = [(x - cx) * c - (z - cz) * s, (x - cx) * s + (z - cz) * c];
   let d = limb(u, y, w, [0, 0.045, 0], [0.002, 0.026, 0.115], 0.036, 0.029);
-  d = join(d, limb(u, y, w, [0, 0.105, -0.02], [0, 0.040, 0.02], 0.034, 0.034), 0.03);
-  [[-0.024, 0.176, 0.0125], [-0.007, 0.180, 0.0095], [0.007, 0.174, 0.0088], [0.019, 0.164, 0.0082], [0.030, 0.150, 0.0078]].forEach(([o, l, r]) => { d = join(d, limb(u, y, w, [o * 0.8, 0.018, 0.115], [o, r + 0.001, l], r * 1.05, r), 0.006); d = join(d, egg(u, y, w, o, r + 0.0015, l + 0.002, r * 1.05, r, r * 1.2), 0.002); });
+  d = weld(d, limb(u, y, w, [0, 0.105, -0.02], [0, 0.040, 0.02], 0.034, 0.034), 0.03);
+  [[-0.024, 0.176, 0.0125], [-0.007, 0.180, 0.0095], [0.007, 0.174, 0.0088], [0.019, 0.164, 0.0082], [0.030, 0.150, 0.0078]].forEach(([o, l, r]) => { d = weld(d, limb(u, y, w, [o * 0.8, 0.018, 0.115], [o, r + 0.001, l], r * 1.05, r), 0.006); d = weld(d, egg(u, y, w, o, r + 0.0015, l + 0.002, r * 1.05, r, r * 1.2), 0.002); });
   return max(d, -y);
 };
 const twist = (a, r, many) => 0.0032 * abs(sin(a * many + atan2(r[1], r[0])));
@@ -113,34 +113,34 @@ function face(x, y, z, open, fury = 0) {
   const s = abs(x);
   const drop = 0.020 * fury;                          // how far the jaw hangs
   let d = egg(x, y, z, 0, 0.030, -0.014, 0.073, 0.098, 0.090);
-  d = join(d, egg(x, y + drop * 0.5, z, 0, -0.022, 0.022, 0.058, 0.086, 0.064), 0.030);
-  d = join(d, limb(s, y, z, [0.0455, -0.043, 0.008], [0.007, -0.094 - drop, 0.058], 0.0150, 0.0138), 0.026);
-  d = join(d, egg(x, y, z, 0, -0.095 - drop, 0.065, 0.017, 0.013, 0.014), 0.014);
-  d = join(d, egg(s, y, z, 0.039, -0.010 + 0.004 * fury, 0.052, 0.022, 0.019 + 0.002 * fury, 0.022), 0.028);
+  d = weld(d, egg(x, y + drop * 0.5, z, 0, -0.022, 0.022, 0.058, 0.086, 0.064), 0.030);
+  d = weld(d, limb(s, y, z, [0.0455, -0.043, 0.008], [0.007, -0.094 - drop, 0.058], 0.0150, 0.0138), 0.026);
+  d = weld(d, egg(x, y, z, 0, -0.095 - drop, 0.065, 0.017, 0.013, 0.014), 0.014);
+  d = weld(d, egg(s, y, z, 0.039, -0.010 + 0.004 * fury, 0.052, 0.022, 0.019 + 0.002 * fury, 0.022), 0.028);
   // The brow: level when calm; drawn down and together, and knotted, when not.
-  d = join(d, limb(s, y, z, [0.010, 0.031 - 0.015 * fury, 0.082 + 0.005 * fury], [0.047, 0.032 + 0.013 * fury, 0.061], 0.0045 + 0.0022 * fury, 0.0035), 0.016);
+  d = weld(d, limb(s, y, z, [0.010, 0.031 - 0.015 * fury, 0.082 + 0.005 * fury], [0.047, 0.032 + 0.013 * fury, 0.061], 0.0045 + 0.0022 * fury, 0.0035), 0.016);
   d = cut(d, egg(s, y, z, 0.0305, 0.012, 0.094, 0.0190, 0.0128, 0.0185), 0.011);
   const ball = egg(s, y, z, 0.0305, 0.010, 0.0662, 0.0152, 0.0147, 0.0147);
   const bow = (s - 0.0305) ** 2;
   if (open) {
     // Blind stone eyes, wide, between lids as thick as a chisel leaves them.
     const slant = fury * (s - 0.030) * 0.30;
-    d = join(d, ball, 0.0016);
-    d = join(d, max(ball - 0.0042, 0.0165 + slant - bow * 24 - y), 0.0030);
-    d = join(d, max(ball - 0.0034, y - 0.0016 - bow * 10), 0.0030);
+    d = weld(d, ball, 0.0016);
+    d = weld(d, max(ball - 0.0042, 0.0165 + slant - bow * 24 - y), 0.0030);
+    d = weld(d, max(ball - 0.0034, y - 0.0016 - bow * 10), 0.0030);
     if (!fury) d = cut(d, limb(s, y, z, [0.0165, 0.0225, 0.0830], [0.0440, 0.0215, 0.0700], 0.0008, 0.0006), 0.005);
   } else {
-    d = join(d, ball - 0.0016, 0.003);
+    d = weld(d, ball - 0.0016, 0.003);
     d = cut(d, max(abs(y - 0.0045 + bow * 14) - 0.0007, abs(ball) - 0.0022), 0.0012);
   }
-  d = join(d, limb(x, y, z, [0, 0.031, 0.0815], [0, -0.016, 0.0995], 0.0047, 0.0060), 0.011);
-  d = join(d, egg(x, y, z, 0, -0.019, 0.0992, 0.0072, 0.0066, 0.0080), 0.006);
-  d = join(d, egg(s, y, z, 0.0086 + 0.002 * fury, -0.0210 + 0.002 * fury, 0.0900, 0.0056, 0.0052, 0.0080), 0.005);
+  d = weld(d, limb(x, y, z, [0, 0.031, 0.0815], [0, -0.016, 0.0995], 0.0047, 0.0060), 0.011);
+  d = weld(d, egg(x, y, z, 0, -0.019, 0.0992, 0.0072, 0.0066, 0.0080), 0.006);
+  d = weld(d, egg(s, y, z, 0.0086 + 0.002 * fury, -0.0210 + 0.002 * fury, 0.0900, 0.0056, 0.0052, 0.0080), 0.005);
   d = cut(d, egg(s, y, z, 0.0048, -0.0270, 0.0935, 0.0027, 0.0027, 0.0050), 0.002);
   if (!fury) {
     d = cut(d, limb(x, y, z, [0, -0.034, 0.0925], [0, -0.043, 0.0930], 0.0022, 0.0030), 0.004);
-    d = join(d, limb(s, y, z, [0.0033, -0.0465, 0.0872], [0.0225, -0.0512, 0.0745], 0.0044, 0.0024), 0.006);
-    d = join(d, limb(s, y, z, [0, -0.0578, 0.0852], [0.0180, -0.0535, 0.0750], 0.0062, 0.0024), 0.004);
+    d = weld(d, limb(s, y, z, [0.0033, -0.0465, 0.0872], [0.0225, -0.0512, 0.0745], 0.0044, 0.0024), 0.006);
+    d = weld(d, limb(s, y, z, [0, -0.0578, 0.0852], [0.0180, -0.0535, 0.0750], 0.0062, 0.0024), 0.004);
     return cut(d, max(abs(y + 0.0520 + s * 0.02) - 0.0006, s - 0.020, 0.066 - z), 0.0014);
   }
   // Furrows from the nose, between the brows and across it, the lips drawn back off the dark of the mouth.
@@ -150,7 +150,7 @@ function face(x, y, z, open, fury = 0) {
   // The mouth is wider below than above, its corners dragged down, the upper lip lifted off the long teeth.
   const v = y + 0.0660;
   const mouth = (g) => (hypot(x / (0.0225 + g - 0.22 * v), v / ((v > 0 ? 0.0175 : 0.0245) + g + 0.10 * s * (v > 0 ? 1 : -0.6))) - 1) * (0.021 + g);
-  d = join(d, max(abs(mouth(0.0032)) - 0.0034, abs(d) - 0.0034, 0.045 - z), 0.006);
+  d = weld(d, max(abs(mouth(0.0032)) - 0.0034, abs(d) - 0.0034, 0.045 - z), 0.006);
   d = cut(d, max(mouth(-0.0002), 0.012 - z), 0.0030);
   // A tongue of stone drawn back in the dark.
   d = min(d, egg(x, y, z, 0, -0.0800, 0.040, 0.0125, 0.0060, 0.0260));
@@ -179,16 +179,16 @@ const hair = (x, y, z) => {
   const lock = 0.0050 * (valley(wave) - 0.55) + 0.0013 * sin(wave * 3 + 0.8);
   let d = egg(x, y, z, 0, 0.032, -0.016, 0.0815, 0.1015, 0.0965) - lock * smooth(0.002, 0.014, s) + 0.0030 * exp(-((s / 0.0035) ** 2)) * smooth(-0.09, -0.02, z);
   // Over the ears it is fuller, and turns under.
-  d = join(d, egg(s, y, z, 0.066, -0.014, -0.010, 0.0185, 0.034, 0.042) - lock * 0.8, 0.016);
+  d = weld(d, egg(s, y, z, 0.066, -0.014, -0.010, 0.0185, 0.034, 0.042) - lock * 0.8, 0.016);
   d = cut(d, egg(x, y, z, 0, -0.038, 0.096, 0.0660 - 0.16 * clamp(y - 0.015, 0, 0.3), 0.108, 0.070), 0.010);
   d = max(d, -0.062 - y + 0.5 * (z + 0.02));
   // The knot, wound on itself, and what has come loose from it on her neck.
   const q = atan2(x, y - 0.030);
-  d = join(d, egg(x, y, z, 0, 0.022, -0.124, 0.046, 0.044, 0.036) - 0.0045 * abs(sin(q * 1.5 + hypot(x, y - 0.03) * 150)) - 0.0010 * sin(q * 30), 0.010);
+  d = weld(d, egg(x, y, z, 0, 0.022, -0.124, 0.046, 0.044, 0.036) - 0.0045 * abs(sin(q * 1.5 + hypot(x, y - 0.03) * 150)) - 0.0010 * sin(q * 30), 0.010);
   for (const k of [-1, 1]) d = min(d, limb(x, y, z, [k * 0.030, -0.050, -0.066], [k * 0.044 + 0.006 * sin(y * 60), -0.118, -0.050], 0.0085, 0.0028) - 0.0010 * sin(y * 330));
   // The band, a plain fillet a finger wide.
   const lie = y - 0.082 - 0.55 * (z - 0.03);
-  return join(d, max(egg(x, y, z, 0, 0.032, -0.016, 0.0860, 0.1060, 0.1010), abs(lie) - 0.0062), 0.003);
+  return weld(d, max(egg(x, y, z, 0, 0.032, -0.016, 0.0860, 0.1060, 0.1010), abs(lie) - 0.0062), 0.003);
 };
 
 ///////////////
@@ -228,11 +228,11 @@ function hand({ wrist, way, palm, side, bend, thumb = 0.5, claw = 0, fan = 0.10 
   const pads = [[at(0.018, 0.010, 0), at(0.074, 0.021, 0)], [at(0.018, -0.010, 0), at(0.070, -0.022, 0)], [at(0.018, 0, 0), at(0.076, 0, 0)]];
   const f = (x, y, z) => {
     let d = 9;
-    for (const [a, b] of pads) d = join(d, limb(x, y, z, a, b, 0.0165, 0.0135), 0.012);
+    for (const [a, b] of pads) d = weld(d, limb(x, y, z, a, b, 0.0165, 0.0135), 0.012);
     let fingers = 9;
-    for (const [a, b, r0, r1] of bones) fingers = join(fingers, limb(x, y, z, a, b, r0, r1), 0.0022);
-    d = join(d, fingers, 0.007);
-    for (const [a, b] of tendons) d = join(d, limb(x, y, z, a, b, 0.0022, 0.0026), 0.004);
+    for (const [a, b, r0, r1] of bones) fingers = weld(fingers, limb(x, y, z, a, b, r0, r1), 0.0022);
+    d = weld(d, fingers, 0.007);
+    for (const [a, b] of tendons) d = weld(d, limb(x, y, z, a, b, 0.0022, 0.0026), 0.004);
     if (!claw) for (const [n, r] of nails) d = cut(d, hypot(x - n[0], y - n[1], z - n[2]) - r * 0.62, 0.0012);
     return d;
   };
@@ -246,13 +246,13 @@ function bare(x, y, z, { shoulder, elbow, wrist }) {
   const bend = V.unit(V.sub(V.unit(V.sub(shoulder, elbow)), fore));                       // out of the crook, behind the elbow
   const inner = V.add([0, 0, 0], V.unit(V.sub(fore, V.add([0, 0, 0], up, up[0] * fore[0] + up[1] * fore[1] + up[2] * fore[2]))), 1);
   let d = limb(x, y, z, shoulder, elbow, 0.044, 0.032);
-  d = join(d, limb(x, y, z, V.add(mixed(shoulder, elbow, 0.30), inner, 0.012), V.add(mixed(shoulder, elbow, 0.72), inner, 0.012), 0.033, 0.026), 0.02);
-  d = join(d, limb(x, y, z, V.add(mixed(shoulder, elbow, 0.22), inner, -0.014), V.add(mixed(shoulder, elbow, 0.62), inner, -0.012), 0.032, 0.024), 0.02);
-  d = join(d, limb(x, y, z, elbow, wrist, 0.030, 0.0205), 0.018);
-  d = join(d, limb(x, y, z, mixed(elbow, wrist, 0.10), mixed(elbow, wrist, 0.46), 0.036, 0.026), 0.024);
-  d = join(d, limb(x, y, z, elbow, V.add(elbow, V.unit(V.add(up, fore, -1)), 0.012), 0.022, 0.017), 0.012);
+  d = weld(d, limb(x, y, z, V.add(mixed(shoulder, elbow, 0.30), inner, 0.012), V.add(mixed(shoulder, elbow, 0.72), inner, 0.012), 0.033, 0.026), 0.02);
+  d = weld(d, limb(x, y, z, V.add(mixed(shoulder, elbow, 0.22), inner, -0.014), V.add(mixed(shoulder, elbow, 0.62), inner, -0.012), 0.032, 0.024), 0.02);
+  d = weld(d, limb(x, y, z, elbow, wrist, 0.030, 0.0205), 0.018);
+  d = weld(d, limb(x, y, z, mixed(elbow, wrist, 0.10), mixed(elbow, wrist, 0.46), 0.036, 0.026), 0.024);
+  d = weld(d, limb(x, y, z, elbow, V.add(elbow, V.unit(V.add(up, fore, -1)), 0.012), 0.022, 0.017), 0.012);
   const side = V.unit(V.cross(fore, bend));
-  for (const k of [-1, 1]) d = join(d, egg(x, y, z, ...V.add(mixed(elbow, wrist, 0.95), side, k * 0.0165), 0.0075, 0.0085, 0.0075), 0.008);
+  for (const k of [-1, 1]) d = weld(d, egg(x, y, z, ...V.add(mixed(elbow, wrist, 0.95), side, k * 0.0165), 0.0075, 0.0085, 0.0075), 0.008);
   return d;
 }
 // A short sleeve caught along the arm: thin cloth standing off it, open at the end, in ringed folds.
@@ -264,20 +264,20 @@ function sleeve(x, y, z, { shoulder, elbow }) {
   const q = atan2(z - shoulder[2], y - mix(shoulder[1], elbow[1], t * 0.6));
   const ripple = 0.0075 * sin(t * 9 + q * 1.5 + 0.9 * sin(q * 2)) * (1 - 0.6 * t) + 0.0090 * t * cos(q * 5 + 1);
   const low = V.add(end, [0, -1, 0], 0.030);
-  let d = join(limb(x, y, z, shoulder, end, 0.056, 0.061), limb(x, y, z, mixed(shoulder, end, 0.4), low, 0.050, 0.050), 0.03) - ripple;
+  let d = weld(limb(x, y, z, shoulder, end, 0.056, 0.061), limb(x, y, z, mixed(shoulder, end, 0.4), low, 0.050, 0.050), 0.03) - ripple;
   d = cut(d, -(past + 0.008 * sin(q * 3 + 1)), 0.012);
-  const inside = max(join(limb(x, y, z, shoulder, V.add(end, up, 0.04), 0.040, 0.043), limb(x, y, z, mixed(shoulder, end, 0.6), V.add(low, up, 0.03), 0.031, 0.031), 0.03) - ripple * 0.8, -past - 0.045);
+  const inside = max(weld(limb(x, y, z, shoulder, V.add(end, up, 0.04), 0.040, 0.043), limb(x, y, z, mixed(shoulder, end, 0.6), V.add(low, up, 0.03), 0.031, 0.031), 0.03) - ripple * 0.8, -past - 0.045);
   return cut(d, inside, 0.012);
 }
 const trunk = (x, y, z) => {
   const s = abs(x);
   const a = atan2(x, z);
   let d = egg(x, y, z, 0, 1.245, -0.004, 0.147, 0.225, 0.104);
-  d = join(d, egg(x, y, z, 0, 1.095, 0, 0.128, 0.12, 0.100), 0.06);
-  d = join(d, egg(s, y, z, 0.066, 1.285, 0.070, 0.060, 0.060, 0.050), 0.034);
-  d = join(d, limb(s, y, z, [0, 1.418, -0.018], [0.160, 1.402, -0.012], 0.050, 0.048), 0.055);
+  d = weld(d, egg(x, y, z, 0, 1.095, 0, 0.128, 0.12, 0.100), 0.06);
+  d = weld(d, egg(s, y, z, 0.066, 1.285, 0.070, 0.060, 0.060, 0.050), 0.034);
+  d = weld(d, limb(s, y, z, [0, 1.418, -0.018], [0.160, 1.402, -0.012], 0.050, 0.048), 0.055);
   // Shoulder blades and the long hollow of the back.
-  d = join(d, egg(s, y, z, 0.078, 1.315, -0.078, 0.044, 0.070, 0.026), 0.03);
+  d = weld(d, egg(s, y, z, 0.078, 1.315, -0.078, 0.044, 0.070, 0.026), 0.03);
   // The bodice hangs in swags from shoulder to shoulder, deeper toward the breast, and gathers to the cord.
   const front = smooth(-0.03, 0.05, z);
   const hang = y + 4.6 * x * x + 0.20 * x * smooth(1.2, 1.4, y);
@@ -287,11 +287,11 @@ const trunk = (x, y, z) => {
   d -= swag + pull + spine + gathers(a, y);
   // The neck of the gown: cloth stops at a rolled edge, and skin goes on over the collar bones.
   const edge = y - (1.372 + 0.9 * x * x + 0.05 * smooth(0.02, -0.06, z));
-  let skin = join(limb(s, y, z, [0, 1.415, -0.014], [0.160, 1.402, -0.012], 0.047, 0.046), egg(x, y, z, 0, 1.330, 0.004, 0.120, 0.120, 0.082), 0.05);
-  skin = join(skin, limb(s, y, z, [0.012, 1.418, 0.036], [0.130, 1.440, 0.012], 0.0068, 0.0058), 0.012);
+  let skin = weld(limb(s, y, z, [0, 1.415, -0.014], [0.160, 1.402, -0.012], 0.047, 0.046), egg(x, y, z, 0, 1.330, 0.004, 0.120, 0.120, 0.082), 0.05);
+  skin = weld(skin, limb(s, y, z, [0.012, 1.418, 0.036], [0.130, 1.440, 0.012], 0.0068, 0.0058), 0.012);
   skin = cut(skin, egg(x, y, z, 0, 1.446, 0.062, 0.016, 0.016, 0.020), 0.022);
-  skin = join(skin, limb(s, y, z, [0.010, 1.424, 0.030], [0.044, 1.545, -0.010], 0.0075, 0.0090), 0.014);
-  d = join(max(d, edge), max(abs(d + 0.002) - 0.0062, abs(edge) - 0.0050), 0.004);
+  skin = weld(skin, limb(s, y, z, [0.010, 1.424, 0.030], [0.044, 1.545, -0.010], 0.0075, 0.0090), 0.014);
+  d = weld(max(d, edge), max(abs(d + 0.002) - 0.0062, abs(edge) - 0.0050), 0.004);
   return max(min(d, skin), 1.03 - y);
 };
 
@@ -336,7 +336,7 @@ const faced = (pose, [u, v, w]) => { const f = turner(...pose.head); let q = [0,
 // The sleeves, the arms and the breast run together where they meet.
 const upper = (pose) => (x, y, z) => {
   let d = trunk(x, y, z);
-  for (const each of pose.arms) d = min(join(d, sleeve(x, y, z, each), 0.016), bare(x, y, z, each));
+  for (const each of pose.arms) d = min(weld(d, sleeve(x, y, z, each), 0.016), bare(x, y, z, each));
   return d;
 };
 const REGION = [0.062, 0.022, 0.092, 0.034];
@@ -347,8 +347,8 @@ const top = (pose, part) => {
     const p = local(x, y, z);
     // The neck, its two cords, and its set on the shoulders.
     let neck = limb(x, y, z, [0, 1.40, -0.014], [0, 1.545, -0.002], 0.048, 0.043);
-    for (const s of [-1, 1]) neck = join(neck, limb(x, y, z, [s * 0.012, 1.425, 0.028], [s * 0.047, 1.560, -0.012], 0.0080, 0.0100), 0.014);
-    let d = join(face(...p, pose.open, pose.fury), neck, 0.016);
+    for (const s of [-1, 1]) neck = weld(neck, limb(x, y, z, [s * 0.012, 1.425, 0.028], [s * 0.047, 1.560, -0.012], 0.0080, 0.0100), 0.014);
+    let d = weld(face(...p, pose.open, pose.fury), neck, 0.016);
     d = min(d, hair(...p));
     if (pose.fury) d = min(d, teeth(...p));
     d = max(d, 1.415 - y);

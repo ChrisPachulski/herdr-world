@@ -1,7 +1,7 @@
 // Brass dividers asleep on a scrap of sea chart, on the big chart table. Touched, they get up on their points and walk the course to where
 // the cross is, leg over leg, leaving ink. Asked again they come back a shorter way, which is longer. The third time
 // they go round the cross on one toe and draw a ring about everything they know. A sonic makes them waltz.
-import { THREE, TAU, hash, clamp, lerp, smooth, brass, steel, group, words, rope, turned, slab, join, canvasTex, SERIF } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, smooth, brass, steel, group, words, rope, turned, slab, weld, canvasTex, SERIF } from './bits.js';
 import { sheet } from '../kit.js';
 
 const LONG = 0.074;
@@ -73,9 +73,9 @@ export default {
     // The dividers: two legs of brass with steel points, shaped and chamfered, a round joint with a milled screw.
     const metal = brass(f, { worn: 0.5 }), steely = steel(f, { rough: 0.2, ink: '#B8BEC6' });
     const pair = group(f);
-    const legs = [0, 1].map((k) => { const g = group(f, [0, 0, 0], [0, 0, 0], pair); const s = k ? 1 : -1; f.put(join([[rope([[s * 0.0008, 0, 0], [s * 0.0024, -0.008, 0], [s * 0.0022, -0.022, 0], [s * 0.0012, -0.036, 0], [0, -0.049, 0]], (q) => 0.0027 - 0.0011 * q + 0.0005 * Math.exp(-(((q - 0.32) / 0.06) ** 2)), { segs: 34, sides: 14, flat: 1.25 })], [turned([[0.0019, -0.0014], [0.0025, -0.0006], [0.0025, 0.0006], [0.0019, 0.0014]], { sides: 24 }), [0, -0.0482, 0]]]), metal, [0, 0, 0], [0, 0, 0], g); f.put(turned([[0.0016, -0.048], [0.0013, -0.058], [0.0004, -0.072], [0, -LONG]].reverse(), { sides: 18 }), steely, [0, 0, 0], [0, 0, 0], g); return g; });
+    const legs = [0, 1].map((k) => { const g = group(f, [0, 0, 0], [0, 0, 0], pair); const s = k ? 1 : -1; f.put(weld([[rope([[s * 0.0008, 0, 0], [s * 0.0024, -0.008, 0], [s * 0.0022, -0.022, 0], [s * 0.0012, -0.036, 0], [0, -0.049, 0]], (q) => 0.0027 - 0.0011 * q + 0.0005 * Math.exp(-(((q - 0.32) / 0.06) ** 2)), { segs: 34, sides: 14, flat: 1.25 })], [turned([[0.0019, -0.0014], [0.0025, -0.0006], [0.0025, 0.0006], [0.0019, 0.0014]], { sides: 24 }), [0, -0.0482, 0]]]), metal, [0, 0, 0], [0, 0, 0], g); f.put(turned([[0.0016, -0.048], [0.0013, -0.058], [0.0004, -0.072], [0, -LONG]].reverse(), { sides: 18 }), steely, [0, 0, 0], [0, 0, 0], g); return g; });
     const head = group(f, [0, 0, 0], [0, 0, 0], pair);
-    f.put(join([[turned([[0, -0.0034], [0.0052, -0.0034], [0.0058, -0.0026], [0.0058, -0.0006], [0.0048, 0], [0.0058, 0.0006], [0.0058, 0.0026], [0.0052, 0.0034], [0, 0.0034]], { sides: 40 }).rotateX(Math.PI / 2)], [turned([[0.0011, 0.0045], [0.0016, 0.0058], [0.0011, 0.0068], [0.0021, 0.0092], [0.0028, 0.0122], [0.0016, 0.0146], [0, 0.015]], { sides: 26 })]]), metal, [0, 0, 0], [0, 0, 0], head);
+    f.put(weld([[turned([[0, -0.0034], [0.0052, -0.0034], [0.0058, -0.0026], [0.0058, -0.0006], [0.0048, 0], [0.0058, 0.0006], [0.0058, 0.0026], [0.0052, 0.0034], [0, 0.0034]], { sides: 40 }).rotateX(Math.PI / 2)], [turned([[0.0011, 0.0045], [0.0016, 0.0058], [0.0011, 0.0068], [0.0021, 0.0092], [0.0028, 0.0122], [0.0016, 0.0146], [0, 0.015]], { sides: 26 })]]), metal, [0, 0, 0], [0, 0, 0], head);
     f.put(turned([[0.0028, 0.0034], [0.0032, 0.0038], [0.0032, 0.0052], [0.0026, 0.0057], [0, 0.0058]], { sides: 60, wave: (a, i) => (i === 1 || i === 2 ? 1 + 0.04 * Math.sign(Math.sin(a * 15)) : 1) }).rotateX(Math.PI / 2), steely, [0, 0, 0], [0, 0, 0], head);
     f.part('dividers', pair, 0.004);
     // The ink they leave: three bottles of it.

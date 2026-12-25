@@ -1,7 +1,7 @@
 // The marker's stopwatch on the club room's little table by the armchair. One press starts it; another slows it, and with it
 // everything near enough to hear it tick; a third runs it backwards to nought, taking the last half minute with it, which nobody
 // minds. In flight it cannot say what second this is, and gives several.
-import { THREE, TAU, hash, clamp, lerp, silver, steel, brass, group, words, rope, turned, join, screw, glass, heightTex, canvasTex, FACE, SERIF } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, silver, steel, brass, group, words, rope, turned, weld, screw, glass, heightTex, canvasTex, FACE, SERIF } from './bits.js';
 import { script, burn } from '../kit.js';
 
 const R = 0.0265;
@@ -25,7 +25,7 @@ export default {
     const cased = silver(f, { worn: 0.5 });
     const back = heightTex(512, 512, (pen, w) => { script(pen, w / 2, w / 2, w * 0.33, 19, { ink: '#0C0C0C', weight: 1.4 }); });
     f.put(turned([[0, -0.0002], [R * 0.6, 0], [R * 0.86, 0.0008], [R * 0.97, 0.0026], [R, 0.005], [R * 0.985, 0.0072], [R * 0.94, 0.0086], [R * 0.9, 0.0092], [R * 0.872, 0.0089], [R * 0.866, 0.0078]], { sides: 96 }), silver(f, { height: back, deep: 0.0006, worn: 0.6 }));
-    f.put(join([[new THREE.TorusGeometry(R * 0.985, 0.0005, 8, 90).rotateX(Math.PI / 2), [0, 0.005, 0]], [turned([[0.0048, 0], [0.0042, 0.0014], [0.0034, 0.002], [0.0034, 0.0052], [0.0042, 0.0058], [0.0042, 0.0068]], { sides: 32 }), [0, 0.005, -R * 0.97], [-Math.PI / 2, 0, 0]], [rope([[-0.0052, 0.005, -R - 0.0036], [-0.0098, 0.005, -R - 0.0098], [-0.0072, 0.005, -R - 0.0178], [0, 0.005, -R - 0.0205], [0.0072, 0.005, -R - 0.0178], [0.0098, 0.005, -R - 0.0098], [0.0052, 0.005, -R - 0.0036]], 0.0012, { segs: 46, sides: 10 })]]), cased);
+    f.put(weld([[new THREE.TorusGeometry(R * 0.985, 0.0005, 8, 90).rotateX(Math.PI / 2), [0, 0.005, 0]], [turned([[0.0048, 0], [0.0042, 0.0014], [0.0034, 0.002], [0.0034, 0.0052], [0.0042, 0.0058], [0.0042, 0.0068]], { sides: 32 }), [0, 0.005, -R * 0.97], [-Math.PI / 2, 0, 0]], [rope([[-0.0052, 0.005, -R - 0.0036], [-0.0098, 0.005, -R - 0.0098], [-0.0072, 0.005, -R - 0.0178], [0, 0.005, -R - 0.0205], [0.0072, 0.005, -R - 0.0178], [0.0098, 0.005, -R - 0.0098], [0.0052, 0.005, -R - 0.0036]], 0.0012, { segs: 46, sides: 10 })]]), cased);
     const crown = group(f, [0, 0.005, -R - 0.0058]);
     f.put(turned([[0, 0.0062], [0.0036, 0.0061], [0.0046, 0.0054], [0.0049, 0.0044], [0.0049, 0.0012], [0.0044, 0.0002], [0.0022, 0], [0.0022, -0.003]].reverse(), { sides: 108, wave: (a, i) => (i > 2 && i < 6 ? 1 + 0.035 * Math.sign(Math.sin(a * 27)) : 1) }).rotateX(-Math.PI / 2), cased, [0, 0, 0], [0, 0, 0], crown);
     f.part('crown', crown, 0.005);

@@ -2,13 +2,13 @@
 // up to comes into being over the frame, out of light and then in solid stone: a four-sided thing, a cube, eight
 // sides, twelve, twenty. Five sums right and it does the one everybody asks for, which is a teapot. A sonic adds
 // it up wrong on purpose.
-import { THREE, TAU, hash, clamp, lerp, brass, wood, group, words, rope, turned, slab, join, screw, enamel, canvasTex, unpointed, own, SERIF } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, brass, wood, group, words, rope, turned, slab, weld, screw, enamel, canvasTex, unpointed, own, SERIF } from './bits.js';
 
 const SUMS = [
   { says: 'Four sides. It exists now', beads: '#C8462A' }, { says: 'Six. A plain cube, and it is heavier than it looks', beads: '#D8A83A' },
   { says: 'Eight sides, and not one of them there a minute ago', beads: '#3A8A5A' }, { says: 'Twelve. Plato would be sick', beads: '#2A6AB0' }, { says: 'Twenty. Do check your working', beads: '#7A3E9A' },
 ];
-const teapot = () => join([
+const teapot = () => weld([
   [turned([[0, -0.0135], [0.0092, -0.0135], [0.0098, -0.0122], [0.0162, -0.0058], [0.0178, 0.0015], [0.0148, 0.0088], [0.0092, 0.0116], [0.009, 0.0128], [0.0066, 0.0148], [0.0022, 0.0162], [0.0018, 0.0176], [0.0032, 0.0192], [0.0018, 0.0208], [0, 0.0211]], { sides: 42 })],
   [rope([[0.0148, -0.0052, 0], [0.0205, -0.0036, 0], [0.0232, 0.0035, 0], [0.0268, 0.0092, 0], [0.0292, 0.0106, 0]], (u) => 0.0042 - 0.0021 * u, { segs: 20, sides: 12 })],
   [rope([[-0.0152, 0.0072, 0], [-0.0232, 0.0098, 0], [-0.0272, 0.0042, 0], [-0.0242, -0.0028, 0], [-0.0168, -0.0056, 0]], 0.0018, { segs: 24, sides: 10 })],
@@ -34,14 +34,14 @@ export default {
     const frame = group(f, [0, 0.0, 0]);
     const ebony = wood(f, 'ebony', { coat: 0.9 }), metal = brass(f);
     const y0 = 0.018;
-    f.put(join([
+    f.put(weld([
       [slab(W + 0.012, 0.011, 0.013, { round: 0.003, edge: 0.0016 }), [0, y0, 0]], [slab(W + 0.012, 0.011, 0.013, { round: 0.003, edge: 0.0016 }), [0, y0 + H, 0]],
       ...[-1, 1].map((s) => [slab(0.011, H, 0.013, { round: 0.002, edge: 0.0016 }), [s * (W / 2), y0 + H / 2, 0]]),
       ...[-1, 1].map((s) => [slab(0.012, 0.012, 0.062, { round: 0.004, edge: 0.0018 }), [s * (W / 2), 0.0062, 0]]),
     ]), ebony, [0, 0, 0], [0, 0, 0], frame);
     const corners = [];
     for (const x of [-1, 1]) for (const y of [0, 1]) for (const z of [-1, 1]) { corners.push([slab(0.0165, 0.0165, 0.0009, { round: 0.003 }), [x * (W / 2 - 0.0005), y0 + y * H, z * 0.0069]], [screw(0.0014, x + y * 2), [x * (W / 2 + 0.003), y0 + y * H + (y ? 0.003 : -0.003), z * 0.0074], [z > 0 ? Math.PI / 2 : -Math.PI / 2, 0, 0]]); }
-    f.put(join([...corners, ...Array.from({ length: 5 }, (_, k) => [new THREE.CylinderGeometry(0.0011, 0.0011, W - 0.008, 14), [0, y0 + H - 0.0135 - k * 0.0152, 0], [0, 0, Math.PI / 2]])]), metal, [0, 0, 0], [0, 0, 0], frame);
+    f.put(weld([...corners, ...Array.from({ length: 5 }, (_, k) => [new THREE.CylinderGeometry(0.0011, 0.0011, W - 0.008, 14), [0, y0 + H - 0.0135 - k * 0.0152, 0], [0, 0, Math.PI / 2]])]), metal, [0, 0, 0], [0, 0, 0], frame);
     f.put(slab(0.062, 0.0062, 0.0008, { round: 0.0008 }), brass(f, { map: canvasTex(620, 62, (pen, w, h) => { pen.fillStyle = '#FFFFFF'; pen.fillRect(0, 0, w, h); words(pen, 'SAY IT ALOUD AND IT IS SO', w / 2, h / 2, 32, { width: w * 0.92, spread: 0.08 }); }) }), [0, y0, 0.0069], [0, 0, 0], frame);
     const names = ['first', 'second', 'third', 'fourth', 'fifth'];
     const rods = names.map((name, k) => {
@@ -70,7 +70,7 @@ export default {
       const edges = new THREE.EdgesGeometry(g, k === 5 ? 50 : 12).attributes.position;
       const bars = [];
       if (k < 5) for (let i = 0; i < edges.count; i += 2) { const a = new THREE.Vector3().fromBufferAttribute(edges, i), b = new THREE.Vector3().fromBufferAttribute(edges, i + 1); const m = new THREE.Object3D(); m.position.copy(a).lerp(b, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); m.updateMatrix(); bars.push([new THREE.CylinderGeometry(0.00042, 0.00042, a.distanceTo(b), 6).applyMatrix4(m.matrix)]); }
-      const wire = bars.length ? f.put(join(bars), f.finish({ ink: '#FFFFFF', glow: SUMS[k].beads, bright: 2, worn: 0 }), [0, 0, 0], [0, 0, 0], one) : null;
+      const wire = bars.length ? f.put(weld(bars), f.finish({ ink: '#FFFFFF', glow: SUMS[k].beads, bright: 2, worn: 0 }), [0, 0, 0], [0, 0, 0], one) : null;
       one.visible = false;
       one.scale.setScalar(0.001);
       return { one, face, wire };

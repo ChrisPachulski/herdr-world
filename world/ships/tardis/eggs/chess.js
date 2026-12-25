@@ -8,7 +8,7 @@
 //      left with nobody and the cold light goes out with a sigh
 //   5  the kings bow to each other and all the men walk home, bowing
 // Then it goes round: the next click plays the opening again at speed, and the first exchange.
-import { THREE, canvasTex, clamp, mix, ease, bump, out, hash, TAU, mat, metals, stuffs, sounds, clockwork, spring, put, group, shade, halo, join, crew, block, LOW, cut, shape, lathe, roundRect, cloud } from './craft.js';
+import { THREE, canvasTex, clamp, mix, ease, bump, out, hash, TAU, mat, metals, stuffs, sounds, clockwork, spring, put, group, shade, halo, weld, crew, block, LOW, cut, shape, lathe, roundRect, cloud } from './craft.js';
 
 const S = 0.0285;                                  // a square
 const BOX = 0.066;                                 // how high the lacquered box stands
@@ -32,7 +32,7 @@ function aged(g, tone = null) {
   return g;
 }
 function whole(list) {
-  const g = join(list.map(([piece]) => piece));
+  const g = weld(list.map(([piece]) => piece));
   const c = new Float32Array(list.flatMap(([piece, tone]) => [...aged(piece, tone).attributes.color.array]));
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   return g;

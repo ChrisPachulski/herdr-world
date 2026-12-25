@@ -2,7 +2,7 @@
 // at all. Worked, it buzzes along, its aerial runs out, it flips open and the bars go up and up while the
 // year runs away; again and Mum is on, seventeen missed calls and a good deal to say, which sets the
 // telephone in the corridor ringing; a third time, or in the middle of Mum, it snaps shut on her. A session that waits is who is calling.
-import { THREE, mat, carry, metals, glass, lit, put, group, shade, halo, clockwork, spring, sounds, canvasTex, sheet, bar, lathe, block, crew, join, circle, cut, roundRect, hash, mix, ease, bump, clamp, out, disc, TAU, FACE, LOW } from './craft.js';
+import { THREE, mat, carry, metals, glass, lit, put, group, shade, halo, clockwork, spring, sounds, canvasTex, sheet, bar, lathe, block, crew, weld, circle, cut, roundRect, hash, mix, ease, bump, clamp, out, disc, TAU, FACE, LOW } from './craft.js';
 
 const [WIDE, LONG] = [0.047, 0.09];
 const BASE = 0.0112;                                // how thick the half with the keys is
@@ -206,7 +206,7 @@ export default {
     };
     const cap = mat('#FFFFFF', { map: canvasTex(256, 370, legend('#5C646E', '#E8F0F8')), rough: 0.4, metal: 0.2, shine: 0.45, glow: '#6AB4FF', power: 0 });
     cap.emissiveMap = canvasTex(256, 370, legend('#000000', '#FFFFFF'));
-    const pads = join(keys);
+    const pads = weld(keys);
     const pv = pads.attributes.position;
     for (let i = 0; i < pv.count; i += 1) pads.attributes.uv.setXY(i, pv.getX(i) / padWide + 0.5, 0.5 - (pv.getZ(i) - padMid) / padLong);
     put(body, pads, cap);

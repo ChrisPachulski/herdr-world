@@ -2,7 +2,7 @@
 // lamp, a tree in a tub. Shaken it snows. Shaken again it snows upwards. The third time the snow stops where it
 // is and the street lamp comes on. There are bells in it, some streets off. A sonic lights every window at once, and
 // somebody in there draws a curtain.
-import { THREE, TAU, hash, clamp, lerp, brass, wood, glass, own, group, words, rope, turned, join, screw, canvasTex, SERIF, enamel } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, brass, wood, glass, own, group, words, rope, turned, weld, screw, canvasTex, SERIF, enamel } from './bits.js';
 import { tint } from '../kit.js';
 
 const R = 0.0415, Y = 0.0655;                         // the ball, and its middle's height
@@ -59,12 +59,12 @@ export default {
     house(-0.0142, -0.0082, 0.42, 0.0135, 0.0235, 0.0105, '#A85A40', 3, 3);
     house(0.0008, -0.0128, 0, 0.0128, 0.0282, 0.0105, '#C8A878', 4, 3);
     house(0.0152, -0.0072, -0.46, 0.0132, 0.0205, 0.0105, '#8A9A8E', 3, 3);
-    f.put(join(solid), f.finish({ tinted: true, rough: 0.8, worn: 0.2, soft: 0.2 }), [0, 0, 0], [0, 0, 0], town);
+    f.put(weld(solid), f.finish({ tinted: true, rough: 0.8, worn: 0.2, soft: 0.2 }), [0, 0, 0], [0, 0, 0], town);
     // Windows: dim, lit when they are told, one with somebody in it.
-    const panes = f.put(join(glow), f.finish({ ink: '#2A3040', rough: 0.15, coat: 1, worn: 0, glow: '#FFB84A', bright: 0.12 }), [0, 0, 0], [0, 0, 0], town);
+    const panes = f.put(weld(glow), f.finish({ ink: '#2A3040', rough: 0.15, coat: 1, worn: 0, glow: '#FFB84A', bright: 0.12 }), [0, 0, 0], [0, 0, 0], town);
     const someone = f.put(new THREE.PlaneGeometry(0.0015, 0.0026), f.finish({ ink: '#140A06', rough: 1, worn: 0 }), [0.0008, 0.0177, -0.0068], [0, 0, 0], town);
     someone.visible = false;
-    f.put(join([[turned([[0.0014, 0], [0.0009, 0.0012], [0.0005, 0.002], [0.0004, 0.0142], [0.0007, 0.0146], [0.0004, 0.015]], { sides: 14 }), [0.0072, 0.001, 0.0092]], [turned([[0.0008, 0.0015], [0.0014, 0.0042], [0.0016, 0.0044], [0.0004, 0.0056], [0, 0.0062]], { sides: 6 }), [0.0072, 0.0148, 0.0092]], [rope([[0.0056, 0.0145, 0.0092], [0.0072, 0.0146, 0.0092], [0.0088, 0.0145, 0.0092]], 0.0002, { segs: 6, sides: 5 })]]), f.finish({ ink: '#1E2A26', rough: 0.4, coat: 0.5, worn: 0.1 }), [0, 0, 0], [0, 0, 0], town);
+    f.put(weld([[turned([[0.0014, 0], [0.0009, 0.0012], [0.0005, 0.002], [0.0004, 0.0142], [0.0007, 0.0146], [0.0004, 0.015]], { sides: 14 }), [0.0072, 0.001, 0.0092]], [turned([[0.0008, 0.0015], [0.0014, 0.0042], [0.0016, 0.0044], [0.0004, 0.0056], [0, 0.0062]], { sides: 6 }), [0.0072, 0.0148, 0.0092]], [rope([[0.0056, 0.0145, 0.0092], [0.0072, 0.0146, 0.0092], [0.0088, 0.0145, 0.0092]], 0.0002, { segs: 6, sides: 5 })]]), f.finish({ ink: '#1E2A26', rough: 0.4, coat: 0.5, worn: 0.1 }), [0, 0, 0], [0, 0, 0], town);
     const flame = f.finish({ ink: '#FFE6B0', rough: 0.3, worn: 0, glow: '#FFC46A', bright: 0.1 });
     f.put(new THREE.CylinderGeometry(0.0012, 0.0007, 0.0026, 6), flame, [0.0072, 0.0176, 0.0092], [0, 0, 0], town);
     const pool = f.halo('#FFC878', 0.03);
@@ -73,9 +73,9 @@ export default {
     const tree = [];
     for (let k = 0; k < 5; k += 1) tree.push([tint(turned([[0, 0.0052 - k * 0.0004], [0.0012, 0.0036], [0.0056 - k * 0.0009, 0], [0.0036 - k * 0.0006, 0.0005], [0, 0.0006]].reverse(), { sides: 22, wave: (a, i) => (i === 2 ? 1 + 0.12 * Math.sin(a * 8 + k) : 1) }), k % 2 ? '#1E5A34' : '#246A3C'), [-0.0062, 0.0034 + k * 0.0026, 0.0088]]);
     tree.push([tint(new THREE.CylinderGeometry(0.0018, 0.0014, 0.0026, 16), '#8A3A24'), [-0.0062, 0.0024, 0.0088]]);
-    f.put(join(tree), f.finish({ tinted: true, rough: 0.7, soft: 0.4, worn: 0.1 }), [0, 0, 0], [0, 0, 0], town);
+    f.put(weld(tree), f.finish({ tinted: true, rough: 0.7, soft: 0.4, worn: 0.1 }), [0, 0, 0], [0, 0, 0], town);
     const baubles = f.finish({ tinted: true, rough: 0.1, coat: 1, worn: 0, glow: '#000000' });
-    f.put(join(Array.from({ length: 16 }, (_, k) => { const u = k / 16, a = u * 21; return [tint(new THREE.SphereGeometry(0.00042, 8, 6), ['#F2C83A', '#D8341E', '#4A8AE8'][k % 3]), [-0.0062 + Math.cos(a) * 0.0052 * (1 - u * 0.86), 0.0044 + u * 0.0118, 0.0088 + Math.sin(a) * 0.0052 * (1 - u * 0.86)]]; }).concat([[tint(new THREE.OctahedronGeometry(0.0012), '#FFE27A'), [-0.0062, 0.0192, 0.0088]]])), baubles, [0, 0, 0], [0, 0, 0], town);
+    f.put(weld(Array.from({ length: 16 }, (_, k) => { const u = k / 16, a = u * 21; return [tint(new THREE.SphereGeometry(0.00042, 8, 6), ['#F2C83A', '#D8341E', '#4A8AE8'][k % 3]), [-0.0062 + Math.cos(a) * 0.0052 * (1 - u * 0.86), 0.0044 + u * 0.0118, 0.0088 + Math.sin(a) * 0.0052 * (1 - u * 0.86)]]; }).concat([[tint(new THREE.OctahedronGeometry(0.0012), '#FFE27A'), [-0.0062, 0.0192, 0.0088]]])), baubles, [0, 0, 0], [0, 0, 0], town);
     const star = f.halo('#FFE08A', 0.008);
     star.position.set(-0.0062, 0.0192, 0.0092);
     town.add(star);

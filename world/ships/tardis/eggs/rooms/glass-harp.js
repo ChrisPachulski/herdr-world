@@ -2,7 +2,7 @@
 // finger round a rim makes it sing. It listens: when five or more have been played and one stops, the glasses
 // play it back by themselves, a little better, and then add something of their own. A sonic finds the note that
 // cracks one, and the crack thinks again.
-import { THREE, TAU, hash, clamp, lerp, brass, silver, wood, cloth, glass, own, group, words, rope, turned, slab, join, screw, canvasTex, SERIF } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, brass, silver, wood, cloth, glass, own, group, words, rope, turned, slab, weld, screw, canvasTex, SERIF } from './bits.js';
 
 // A scale with no wrong neighbours in it.
 const NOTES = [392, 440, 494, 587, 659, 784, 880];
@@ -27,10 +27,10 @@ export default {
   },
   make(f) {
     // The tray: rosewood, lined, a brass handle at each end.
-    f.put(join([[slab(0.316, 0.062, 0.006, { round: 0.006, edge: 0.0022 }), [0, 0.005, 0], [-Math.PI / 2, 0, 0]], ...[-1, 1].map((s) => [slab(0.316, 0.0125, 0.0045, { round: 0.002, edge: 0.0012 }), [0, 0.0125, s * 0.029]]), ...[-1, 1].map((s) => [slab(0.0535, 0.0125, 0.0045, { round: 0.002, edge: 0.0012 }), [s * 0.1557, 0.0125, 0], [0, Math.PI / 2, 0]])]), wood(f, 'rosewood', { coat: 0.8 }));
+    f.put(weld([[slab(0.316, 0.062, 0.006, { round: 0.006, edge: 0.0022 }), [0, 0.005, 0], [-Math.PI / 2, 0, 0]], ...[-1, 1].map((s) => [slab(0.316, 0.0125, 0.0045, { round: 0.002, edge: 0.0012 }), [0, 0.0125, s * 0.029]]), ...[-1, 1].map((s) => [slab(0.0535, 0.0125, 0.0045, { round: 0.002, edge: 0.0012 }), [s * 0.1557, 0.0125, 0], [0, Math.PI / 2, 0]])]), wood(f, 'rosewood', { coat: 0.8 }));
     f.put(slab(0.306, 0.0525, 0.0018, { round: 0.001 }), cloth(f, '#1E2A6A', { soft: 0.9, worn: 0.35 }), [0, 0.0088, 0], [-Math.PI / 2, 0, 0]);
     const metal = brass(f);
-    f.put(join([...[-1, 1].flatMap((s) => [[rope([[s * 0.158, 0.012, -0.013], [s * 0.1655, 0.013, -0.011], [s * 0.1675, 0.0135, 0], [s * 0.1655, 0.013, 0.011], [s * 0.158, 0.012, 0.013]], 0.0017, { segs: 24, sides: 10 })], [screw(0.0015, 1), [s * 0.1584, 0.0165, 0.0195], [0, 0, -s * Math.PI / 2]], [screw(0.0015, 2), [s * 0.1584, 0.0165, -0.0195], [0, 0, -s * Math.PI / 2]]]), [slab(0.052, 0.0068, 0.0007, { round: 0.0008 }), [0, 0.0128, 0.0315]]]), metal);
+    f.put(weld([...[-1, 1].flatMap((s) => [[rope([[s * 0.158, 0.012, -0.013], [s * 0.1655, 0.013, -0.011], [s * 0.1675, 0.0135, 0], [s * 0.1655, 0.013, 0.011], [s * 0.158, 0.012, 0.013]], 0.0017, { segs: 24, sides: 10 })], [screw(0.0015, 1), [s * 0.1584, 0.0165, 0.0195], [0, 0, -s * Math.PI / 2]], [screw(0.0015, 2), [s * 0.1584, 0.0165, -0.0195], [0, 0, -s * Math.PI / 2]]]), [slab(0.052, 0.0068, 0.0007, { round: 0.0008 }), [0, 0.0128, 0.0315]]]), metal);
     f.put(new THREE.PlaneGeometry(0.05, 0.0058), brass(f, { map: canvasTex(500, 58, (pen, w, h) => { pen.fillStyle = '#FFFFFF'; pen.fillRect(0, 0, w, h); words(pen, 'PLEASE DO NOT TEACH IT ANYTHING RUDE', w / 2, h / 2, 26, { width: w * 0.95 }); }) }), [0, 0.0128, 0.03195]);
     // Each goblet: foot, knopped stem, a bowl cut with a band of stars, its water higher for the lower notes.
     const clear = glass(f, '#B8CCC8', { alpha: 0.03, rough: 0.09 });
@@ -38,7 +38,7 @@ export default {
       const g = group(f, [X(k), 0.0098, 0]);
       const big = 1.08 - k * 0.028;
       const R = 0.0172 * big, y1 = 0.058, foot = [[0, 0.0014], [0.006, 0.0016], [0.0132, 0.0006], [0.0142, 0], [0.0142, 0.0008], [0.0112, 0.002], [0.0048, 0.0038], [0.0026, 0.0072], [0.0022, 0.0125], [0.0042, 0.0152], [0.0046, 0.0168], [0.003, 0.019], [0.0024, 0.0218], [0.0052, 0.0242]];
-      f.put(join([[turned([...foot, [R * 0.62, 0.0282], [R * 0.93, 0.0368], [R, 0.0445], [R * 0.97, y1 - 0.003], [R * 0.945, y1]], { sides: 36 })], [turned([[R * 0.945, y1], [R * 0.9, y1 - 0.0004], [R * 0.93, y1 - 0.004], [R * 0.955, 0.0445], [R * 0.88, 0.0372], [R * 0.56, 0.0292], [0, 0.0262]], { sides: 36 })]]), clear, [0, 0, 0], [0, 0, 0], g).renderOrder = 4;
+      f.put(weld([[turned([...foot, [R * 0.62, 0.0282], [R * 0.93, 0.0368], [R, 0.0445], [R * 0.97, y1 - 0.003], [R * 0.945, y1]], { sides: 36 })], [turned([[R * 0.945, y1], [R * 0.9, y1 - 0.0004], [R * 0.93, y1 - 0.004], [R * 0.955, 0.0445], [R * 0.88, 0.0372], [R * 0.56, 0.0292], [0, 0.0262]], { sides: 36 })]]), clear, [0, 0, 0], [0, 0, 0], g).renderOrder = 4;
       f.put(new THREE.TorusGeometry(R * 0.925, 0.00042, 6, 40).rotateX(Math.PI / 2), f.finish({ ink: '#F2D28A', metal: 1, rough: 0.2, worn: 0.4 }), [0, y1 + 0.0001, 0], [0, 0, 0], g);
       const level = lerp(0.0535, 0.0335, k / 6);
       const at = (y) => (y < 0.0372 ? lerp(R * 0.55, R * 0.875, (y - 0.0292) / 0.008) : y < 0.0445 ? lerp(R * 0.875, R * 0.95, (y - 0.0372) / 0.0073) : R * 0.945);
@@ -58,7 +58,7 @@ export default {
       f.put(turned([...rows], { sides: 30 }), water, [0, 0, 0], [0, 0, 0], g);
       f.put(turned([[at(level), level], [at(level) * 0.96, level - 0.0002], [0, level - 0.0002]], { sides: 30 }), water, [0, 0, 0], [0, 0, 0], g);
       // A crack, for the one that finds out about sonics.
-      const crack = f.put(join([rope([[R * 0.98, y1, 0], [R * 0.99, 0.05, 0.0022], [R * 0.99, 0.045, -0.0012], [R * 0.93, 0.037, 0.0018]], 0.00022, { segs: 20, sides: 5 }), rope([[R * 0.99, 0.0475, 0.0008], [R * 0.95, 0.044, 0.0052], [R * 0.9, 0.041, 0.0072]], 0.00018, { segs: 14, sides: 5 }), rope([[R * 0.99, 0.0445, 0], [R * 0.95, 0.04, -0.0048]], 0.00016, { segs: 8, sides: 5 })].map((one) => [one])), f.finish({ ink: '#FFFFFF', glow: '#FFFFFF', bright: 0.7, worn: 0 }), [0, 0, 0], [0, -Math.PI / 2, 0], g);
+      const crack = f.put(weld([rope([[R * 0.98, y1, 0], [R * 0.99, 0.05, 0.0022], [R * 0.99, 0.045, -0.0012], [R * 0.93, 0.037, 0.0018]], 0.00022, { segs: 20, sides: 5 }), rope([[R * 0.99, 0.0475, 0.0008], [R * 0.95, 0.044, 0.0052], [R * 0.9, 0.041, 0.0072]], 0.00018, { segs: 14, sides: 5 }), rope([[R * 0.99, 0.0445, 0], [R * 0.95, 0.04, -0.0048]], 0.00016, { segs: 8, sides: 5 })].map((one) => [one])), f.finish({ ink: '#FFFFFF', glow: '#FFFFFF', bright: 0.7, worn: 0 }), [0, 0, 0], [0, -Math.PI / 2, 0], g);
       crack.visible = false;
       f.part(name, g, 0.002);
       const halo = f.halo(TINTS[k], 0.05);

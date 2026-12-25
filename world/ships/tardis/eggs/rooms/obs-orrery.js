@@ -2,7 +2,7 @@
 // of a sky. Open, a sun stands up on a pin and the worlds rise on their arms and go round. One arm carries an
 // empty claw: a world is missing. It has rolled as far as the star chart room. Once that one has been found the
 // claw can be touched, the world comes home, and all of them draw up in a line and sing.
-import { THREE, TAU, hash, clamp, lerp, brass, silver, steel, group, words, round, rope, turned, join, gear, screw, foot, knob, heightTex, canvasTex, SERIF, FACE } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, brass, silver, steel, group, words, round, rope, turned, weld, gear, screw, foot, knob, heightTex, canvasTex, SERIF, FACE } from './bits.js';
 import { script } from '../kit.js';
 
 const R = 0.05;
@@ -70,16 +70,16 @@ export default {
       pen.fillStyle = '#F2D88A';
       for (let k = 0; k < 230; k += 1) { const a = hash(k * 3.3) * TAU, q = Math.sqrt(hash(k * 5.1)) * c * 0.92, s = 0.8 + 3.4 * hash(k * 9.7) ** 4; pen.beginPath(); for (let j = 0; j < 8; j += 1) { const b = (j * TAU) / 8; pen.lineTo(c + Math.cos(a) * q + Math.cos(b) * s * (j % 2 ? 0.45 : 1.7), c + Math.sin(a) * q + Math.sin(b) * s * (j % 2 ? 0.45 : 1.7)); } pen.fill(); }
     }) }), [0, 0.0072, 0]);
-    f.put(join([[knob(0.0034, 0.0062), [0, 0.0066, R * 1.01], [Math.PI / 2, 0, 0]], [new THREE.TorusGeometry(0.0068, 0.0011, 10, 36), [0, 0.0066, R + 0.0145], [Math.PI / 2 - 0.2, 0, 0]]]), metal);
+    f.put(weld([[knob(0.0034, 0.0062), [0, 0.0066, R * 1.01], [Math.PI / 2, 0, 0]], [new THREE.TorusGeometry(0.0068, 0.0011, 10, 36), [0, 0.0066, R + 0.0145], [Math.PI / 2 - 0.2, 0, 0]]]), metal);
     // Under the enamel's edge, seen through three cut windows, its wheels.
     const wheel = f.put(gear(0.0085, 26, 0.0012, 0.2, 5), bright, [0, 0.0078, 0]);
     // The sun, on a pin that telescopes, and the worlds on their arms, each its own pipe round the pin.
     const pin = group(f, [0, 0.0075, 0]);
-    f.put(join([[turned([[0.0021, 0], [0.0021, 0.0165], [0.0014, 0.0168], [0.0014, 0.0245], [0.0024, 0.0252], [0, 0.0262]], { sides: 24 })]]), bright, [0, 0, 0], [0, 0, 0], pin);
+    f.put(weld([[turned([[0.0021, 0], [0.0021, 0.0165], [0.0014, 0.0168], [0.0014, 0.0245], [0.0024, 0.0252], [0, 0.0262]], { sides: 24 })]]), bright, [0, 0, 0], [0, 0, 0], pin);
     const fire = f.finish({ ink: '#FFC24A', rough: 0.35, worn: 0, glow: '#FF9A1E', bright: 0.7 });
     const spikes = [[new THREE.SphereGeometry(0.0052, 30, 20)]];
     for (let k = 0; k < 16; k += 1) { const a = (k / 16) * TAU, l = k % 2 ? 0.0026 : 0.0044; spikes.push([new THREE.ConeGeometry(0.0011, l, 8), [Math.sin(a) * (0.0049 + l / 2), 0, Math.cos(a) * (0.0049 + l / 2)], [Math.PI / 2, 0, -a]].map((v, i) => (i === 2 ? [Math.PI / 2, a, 0] : v))); }
-    const sun = f.put(join(spikes.map(([g, at, turn]) => { if (!turn) return [g]; const m = new THREE.Object3D(); m.rotation.order = 'YXZ'; m.rotation.set(turn[0], turn[1], 0); m.position.set(...at); m.updateMatrix(); return [g.applyMatrix4(m.matrix)]; })), fire, [0, 0.0305, 0], [0, 0, 0], pin);
+    const sun = f.put(weld(spikes.map(([g, at, turn]) => { if (!turn) return [g]; const m = new THREE.Object3D(); m.rotation.order = 'YXZ'; m.rotation.set(turn[0], turn[1], 0); m.position.set(...at); m.updateMatrix(); return [g.applyMatrix4(m.matrix)]; })), fire, [0, 0.0305, 0], [0, 0, 0], pin);
     f.part('sun', pin, 0.003);
     const shine = f.halo('#FFB042', 0.05);
     shine.position.y = 0.0305;
@@ -87,14 +87,14 @@ export default {
     const arms = WORLDS.map((world, k) => {
       const { r, big, y } = world;
       const arm = group(f, [0, 0.0078, 0]);
-      f.put(join([[turned([[0.0023 + 0.00022 * (7 - k), 0], [0.0023 + 0.00022 * (7 - k), 0.0014], [0.0021, 0.0014]], { sides: 22 }), [0, y * 0.62, 0]], [rope([[0.0022, y * 0.62 + 0.0007, 0], [r * 0.62, y * 0.62 + 0.0007, 0], [r * 0.93, y * 0.62 + 0.0008, 0], [r, y * 0.62 + 0.003, 0], [r, y + 0.0035 - big, 0]], 0.00048, { segs: 18, sides: 7 })]]), bright, [0, 0, 0], [0, 0, 0], arm);
+      f.put(weld([[turned([[0.0023 + 0.00022 * (7 - k), 0], [0.0023 + 0.00022 * (7 - k), 0.0014], [0.0021, 0.0014]], { sides: 22 }), [0, y * 0.62, 0]], [rope([[0.0022, y * 0.62 + 0.0007, 0], [r * 0.62, y * 0.62 + 0.0007, 0], [r * 0.93, y * 0.62 + 0.0008, 0], [r, y * 0.62 + 0.003, 0], [r, y + 0.0035 - big, 0]], 0.00048, { segs: 18, sides: 7 })]]), bright, [0, 0, 0], [0, 0, 0], arm);
       const seat = group(f, [r, y + 0.0035, 0], [0, 0, 0], arm);
       const ball = f.put(new THREE.SphereGeometry(big, 26, 18), f.finish({ map: skin(world, k * 11), rough: 0.35, coat: 0.6, worn: 0.1, glow: '#000000' }), [0, 0, 0], [0.3, 0, 0.2], seat);
       if (world.ring) f.put(turned([[big * 1.35, 0.0001, true], [big * 2.15, 0.0001, true], [big * 2.15, -0.0001, true], [big * 1.35, -0.0001]], { sides: 48 }), gold2(f), [0, 0, 0], [0.42, 0, 0.12], seat);
       if (k === 4) f.put(new THREE.SphereGeometry(0.0006, 10, 8), silver(f), [big * 1.7, 0.0008, 0], [0, 0, 0], seat);
       if (world.missing) {
         ball.visible = false;
-        f.put(join([0, 1, 2, 3].map((q) => { const a = (q / 4) * TAU + 0.4; return [rope([[0, -big, 0], [Math.cos(a) * big * 0.7, -big * 0.85, Math.sin(a) * big * 0.7], [Math.cos(a) * big * 1.12, -big * 0.05, Math.sin(a) * big * 1.12], [Math.cos(a) * big * 0.92, big * 0.42, Math.sin(a) * big * 0.92]], 0.00026, { segs: 10, sides: 6 })]; })), bright, [0, 0, 0], [0, 0, 0], seat);
+        f.put(weld([0, 1, 2, 3].map((q) => { const a = (q / 4) * TAU + 0.4; return [rope([[0, -big, 0], [Math.cos(a) * big * 0.7, -big * 0.85, Math.sin(a) * big * 0.7], [Math.cos(a) * big * 1.12, -big * 0.05, Math.sin(a) * big * 1.12], [Math.cos(a) * big * 0.92, big * 0.42, Math.sin(a) * big * 0.92]], 0.00026, { segs: 10, sides: 6 })]; })), bright, [0, 0, 0], [0, 0, 0], seat);
         f.part('claw', seat, 0.004);
       }
       return { arm, seat, ball, turn: k * 2.4 + 0.5, world };
@@ -104,7 +104,7 @@ export default {
     const cut = heightTex(768, 768, (pen, w) => { pen.strokeStyle = '#101010'; script(pen, w / 2, w / 2, w * 0.36, 23, { ink: '#0A0A0A', weight: 1.5, words: 7 }); pen.lineWidth = 5; for (const k of [0.42, 0.455]) { pen.beginPath(); pen.arc(w / 2, w / 2, w * k, 0, TAU); pen.stroke(); } for (let k = 0; k < 72; k += 1) { const a = (k / 72) * TAU; pen.beginPath(); pen.arc(w / 2 + Math.cos(a) * w * 0.438, w / 2 + Math.sin(a) * w * 0.438, k % 6 ? 3 : 7, 0, TAU); pen.fill(); } });
     f.put(turned([[0, 0.0068], [R * 0.4, 0.0064], [R * 0.78, 0.0046], [R * 0.94, 0.0024], [R * 1.0, 0.0012], [R * 1.012, 0.0004], [R * 1.012, 0]].reverse(), { sides: 96 }), Object.assign(brass(f, { height: cut, deep: 0.0011, worn: 0.55 })), [0, 0, R * 0.99], [0, 0, 0], lid);
     f.put(turned([[0, 0.0058], [R * 0.4, 0.0054], [R * 0.78, 0.0036], [R * 0.96, 0.0009]].reverse(), { sides: 72 }), f.finish({ ink: '#F4ECD8', side: THREE.DoubleSide, rough: 0.5, worn: 0.3, map: canvasTex(640, 640, (pen, w) => { pen.fillStyle = '#EFE2C2'; pen.fillRect(0, 0, w, w); pen.translate(0, w); pen.scale(1, -1); round(pen, 'SEVEN WORLDS, ONE SUN, NO GUARANTEE', w / 2, w / 2, w * 0.41, 25, { color: '#5A2A18', spread: 1.2 }); words(pen, 'Returned to the', w / 2, w * 0.4, 34, { style: 'italic 500', color: '#5A2A18' }); words(pen, 'Medusa Cascade', w / 2, w * 0.48, 46, { style: 'italic 600', color: '#5A2A18' }); words(pen, 'with thanks', w / 2, w * 0.56, 34, { style: 'italic 500', color: '#5A2A18' }); pen.strokeStyle = '#5A2A18'; pen.lineWidth = 3; for (let k = 0; k < 9; k += 1) { const [x, y] = [w * (0.3 + 0.05 * k), w * (0.68 + 0.05 * Math.sin(k * 1.7))]; pen.beginPath(); pen.arc(x, y, 3 + 4 * hash(k), 0, TAU); pen.stroke(); if (k) { pen.beginPath(); pen.moveTo(x - 6, y); pen.lineTo(w * (0.3 + 0.05 * (k - 1)) + 6, w * (0.68 + 0.05 * Math.sin((k - 1) * 1.7))); pen.stroke(); } } }) }), [0, 0, R * 0.99], [0, 0, 0], lid);
-    f.put(join([-1, 0, 1].map((k) => [new THREE.CylinderGeometry(0.0018, 0.0018, 0.0062, 18), [k * 0.0068, 0, 0], [0, 0, Math.PI / 2]])), metal, [0, 0, 0], [0, 0, 0], lid);
+    f.put(weld([-1, 0, 1].map((k) => [new THREE.CylinderGeometry(0.0018, 0.0018, 0.0062, 18), [k * 0.0068, 0, 0], [0, 0, Math.PI / 2]])), metal, [0, 0, 0], [0, 0, 0], lid);
     f.part('lid', lid);
     const beam = f.halo('#FFD58A', 0.03);
     f.body.add(beam);

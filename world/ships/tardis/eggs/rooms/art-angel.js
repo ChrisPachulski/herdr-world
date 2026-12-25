@@ -2,7 +2,7 @@
 // it is watched. Left unwatched it moves; taken to the hand, each click is a blink, and it is nearer at
 // the end of every one. The fifth blink it is gone, back at its place with its face covered, as if
 // nothing had been said. Whoever has found the hand mirror in the bathroom has something to show it.
-import { THREE, TAU, hash, clamp, lerp, stone, silver, group, rope, turned, folded, join, heightTex } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, stone, silver, group, rope, turned, folded, weld, heightTex } from './bits.js';
 import { sheet, moulded, ball, blend } from '../kit.js';
 
 const SAYS = ['A little stone angel. Do keep looking at it', 'You blinked', 'It was not reaching a moment ago', 'It definitely had its mouth shut', 'Do not blink again'];
@@ -84,7 +84,7 @@ export default {
     }
     marble.side = THREE.DoubleSide;
     marble.defines.DOUBLE_SIDED = '';
-    f.put(join(pieces), marble, [0, 0, 0], [0, 0, 0], g);
+    f.put(weld(pieces), marble, [0, 0, 0], [0, 0, 0], g);
     // Its head, on its own neck, moulded: sockets under a brow, blank lidded eyes, cheeks, a straight nose, a mouth.
     const headOf = (fierce, fine = 40) => {
       const rule = (x, y, z) => {
@@ -104,7 +104,7 @@ export default {
       if (fierce) for (const [x, y, l, d] of [[-0.0010, -0.0024, 0.0017, -1], [0.0010, -0.0024, 0.0017, -1], [-0.00035, -0.0022, 0.0010, -1], [0.00035, -0.0022, 0.0010, -1], [-0.0008, -0.0062, 0.0012, 1], [0.0008, -0.0062, 0.0012, 1]]) face.push([new THREE.ConeGeometry(0.00036, l, 6), [x, y + (d * l) / 2, 0.0050], [d < 0 ? Math.PI : 0, 0, 0]]);
       for (let k = 0; k < 15; k += 1) { const a = -1.75 + (k / 14) * 3.5; face.push([rope([[Math.sin(a) * 0.0015, 0.0066, 0.002], [Math.sin(a) * 0.0052, 0.0048, Math.cos(a) * 0.0046], [Math.sin(a) * 0.0062, 0.0012, Math.cos(a) * 0.0036 - 0.0012], [Math.sin(a) * 0.0044, -0.0014, -0.0054]], (u) => 0.0009 + 0.0004 * Math.sin(u * 9 + k), { segs: 7, sides: 5 })]); }
       face.push([new THREE.SphereGeometry(0.0034, 12, 10), [0, 0.0012, -0.0068], [0, 0, 0], [1, 0.95, 0.9]], [new THREE.TorusGeometry(0.0061, 0.0005, 5, 20), [0, 0.0032, -0.0002], [Math.PI / 2 - 0.35, 0, 0], [1, 1.04, 1]]);
-      return join(face);
+      return weld(face);
     };
     const roughHead = headOf(false, 20);                 // behind its hands, until it lowers them
     const dark = f.finish({ ink: '#0A0806', rough: 1, worn: 0 });
@@ -118,7 +118,7 @@ export default {
     ];
     f.own.poses = POSES.map((pose, k) => {
       const at = group(f, [0, 0, 0], [0, 0, 0], g);
-      f.put(join(pose.arms.flatMap(([elbow, wrist, ...more], i) => armOf(i ? -1 : 1, elbow, wrist, ...more))), marble, [0, 0, 0], [0, 0, 0], at);
+      f.put(weld(pose.arms.flatMap(([elbow, wrist, ...more], i) => armOf(i ? -1 : 1, elbow, wrist, ...more))), marble, [0, 0, 0], [0, 0, 0], at);
       at.userData.head = [0.0928, 0.0006 + (k > 2 ? 0.0022 : 0), pose.head, !!pose.fierce];
       at.visible = !k;
       return at;
@@ -131,7 +131,7 @@ export default {
     f.own.look();
     // What it is shown: the tiniest hand mirror.
     const mirror = group(f, [0.0008, 0.0705, 0.0262], [-0.35, Math.PI, 0], g);
-    f.put(join([[turned([[0, 0.0012], [0.0052, 0.0011], [0.0062, 0.0016], [0.0068, 0.0008], [0.0062, 0], [0, 0]], { sides: 28 }), [0, 0, 0], [Math.PI / 2, 0, 0]], [rope([[0, -0.0062, 0.0005], [0, -0.011, 0.0005], [0, -0.0165, 0.0005]], (u) => 0.0009 + 0.0006 * Math.sin(u * 7) ** 2, { segs: 10, sides: 8 })]]), silver(f, { rough: 0.12 }), [0, 0, 0], [0, 0, 0], mirror);
+    f.put(weld([[turned([[0, 0.0012], [0.0052, 0.0011], [0.0062, 0.0016], [0.0068, 0.0008], [0.0062, 0], [0, 0]], { sides: 28 }), [0, 0, 0], [Math.PI / 2, 0, 0]], [rope([[0, -0.0062, 0.0005], [0, -0.011, 0.0005], [0, -0.0165, 0.0005]], (u) => 0.0009 + 0.0006 * Math.sin(u * 7) ** 2, { segs: 10, sides: 8 })]]), silver(f, { rough: 0.12 }), [0, 0, 0], [0, 0, 0], mirror);
     mirror.visible = false;
     f.own.mirror = mirror;
     // A blink: the whole view shut for a moment.
