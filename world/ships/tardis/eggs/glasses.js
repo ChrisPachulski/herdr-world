@@ -61,15 +61,15 @@ function make(f) {
   const cockled = () => {
     const g = new THREE.PlaneGeometry(56 * MM, 30 * MM, 14, 8);
     const at = g.attributes.position;
-    for (let i = 0; i < at.count; i += 1) at.setZ(i, 0.35 * MM * Math.sin(at.getX(i) * 260 + at.getY(i) * 140) + 0.25 * MM * Math.sin(at.getY(i) * 420));
+    for (let i = 0; i < at.count; i += 1) at.setZ(i, 0.2 * MM * Math.sin(at.getX(i) * 260 + at.getY(i) * 140) + 0.12 * MM * Math.sin(at.getY(i) * 420));
     g.computeVertexNormals();
     return g;
   };
-  f.put(cockled(), film('#FF2A2E'), [-40 * MM, -1 * MM, 0.1 * MM], [0, 0, 0], o.specs);
-  f.put(cockled(), film('#18C8F0'), [40 * MM, -1 * MM, 0.1 * MM], [0, 0, 0.02], o.specs);
+  f.put(cockled(), film('#FF2A2E'), [-40 * MM, -1 * MM, 0.35 * MM], [0, 0, 0], o.specs);
+  f.put(cockled(), film('#18C8F0'), [40 * MM, -1 * MM, 0.35 * MM], [0, 0, 0.02], o.specs);
   o.arms = [-1, 1].map((side) => {
     const hinge = new THREE.Group();
-    hinge.position.set(side * 75 * MM, 7 * MM, 0);
+    hinge.position.set(side * 75 * MM, 7 * MM, -0.9 * MM);   // the arms fold behind the film, clear of it
     o.specs.add(hinge);
     f.put(arm(), card, [0, 0, 0], [0, 0, 0], hinge);
     return hinge;

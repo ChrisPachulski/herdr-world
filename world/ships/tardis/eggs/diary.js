@@ -109,7 +109,7 @@ export default {
     const corner = (x, z, turn) => {
       const s = new THREE.Shape();
       s.moveTo(0, 0).lineTo(16, 0).quadraticCurveTo(7, 7, 0, 16).closePath();
-      return [new THREE.ExtrudeGeometry(s, { depth: 0.5, bevelEnabled: true, bevelSize: 0.3, bevelThickness: 0.3, bevelSegments: 2 }).scale(MM, MM, MM).rotateX(-Math.PI / 2), [x, 0, z], [0, turn, 0]];
+      return [new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: true, bevelSize: 1.3, bevelOffset: -1.3, bevelThickness: 0.9, bevelSegments: 5 }).scale(MM, MM, MM).rotateX(-Math.PI / 2), [x, 0, z], [0, turn, 0]];
     };
     f.put(join([corner(W - 0.4 * MM, H / 2 - 0.4 * MM, Math.PI / 2), corner(W - 0.4 * MM, -H / 2 + 0.4 * MM, Math.PI)]), brass, [0, o.b.T / 2 - 0.2 * MM, 0], [0, 0, 0], o.b.cover);
     const path = new THREE.CatmullRomCurve3([[-W / 2 + 0.02, 0.006, H / 2 - 0.02], [-W / 2 + 0.023, 0.006, H / 2 + 0.002], [-W / 2 + 0.028, 0.0026, H / 2 + 0.012], [-W / 2 + 0.036, 0.0016, H / 2 + 0.034]].map((p) => new THREE.Vector3(...p)));
