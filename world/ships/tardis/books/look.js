@@ -1,7 +1,7 @@
 // What each of the ship's books looks like, from its number: its size, what it is bound in, its
 // leathers and cloths, its bands, rules, tools and labels, how rubbed and faded it is, and where the
 // words go on its back. Sizes are in metres; a back is drawn from its foot's left corner up.
-import { chance, subjectOf, setOf, nameOf } from './titles.js';
+import { chance, subjectOf, setOf, nameOf, LARGE } from './titles.js';
 import { REPAINTED } from './mended.js';
 
 const pick = (from, u) => from[Math.floor(u * from.length)];
@@ -43,6 +43,12 @@ const dyed = (hex, a, b, c, by = 1) => {
   return [r * (1 + warm), g, u * (1 - warm)].map((v) => Math.round(clamp((v + (mean - v) * gray) * lift, 0, 255)));
 };
 const packed = ([r, g, b]) => r * 65536 + g * 256 + b;
+
+// The great books, bound by hand: how, in what colour, and how thick, tall and deep each is shut.
+const BOUND_BY_HAND = new Map(Object.entries({
+  folio: ['bands', '#8A2A1C', 0.06, 0.35, 0.25], scribes: ['bands', '#4A1210', 0.1, 0.58, 0.43], dreams: ['flat', '#5A3420', 0.09, 0.42, 0.4],
+  atlas: ['cloth', '#26386A', 0.055, 0.4, 0.3], journal: ['flat', '#4E2C1A', 0.03, 0.235, 0.17], diary: ['cloth', '#1C4290', 0.019, 0.168, 0.118], play: ['flat', '#3A1A16', 0.008, 0.29, 0.21],
+}).map(([name, [bound, color, w, h, deep]]) => [LARGE[name], { bound, kind: BOUND[bound], a: rgb(color), w, h, deep, bands: bound === 'bands' ? 5 : 0, metal: 1, pale: false, foil: rgb(FOIL[0]), slip: null, ribbon: null }]));
 
 // The binding of number n. A set's volumes share theirs, but for their width, height and wear.
 export function lookOf(n, salt = REPAINTED[n] ?? 0) {
@@ -102,7 +108,7 @@ export function lookOf(n, salt = REPAINTED[n] ?? 0) {
     ribbon: bound !== 'paper' && bound !== 'file' && mine(34) < 0.1 ? dyed(pick(['#8A1A1A', '#1A2A6A', '#C09030', '#2A5A3A', '#5A1A4A'], mine(35)), mine(36), 0.5, 0) : null,
     slip: mine(37) < 0.05 ? { x: 0.3 + mine(38) * 0.4, up: 0.008 + mine(39) * 0.022, color: dyed(pick(['#E8DCB8', '#D8E0D8', '#E0B0A0', '#C8D4E4'], mine(40)), mine(41), 0.5, 0) } : null,
   };
-  return one;
+  return BOUND_BY_HAND.has(n) ? { ...one, ...BOUND_BY_HAND.get(n) } : one;
 }
 export const TOOLS = 80;                              // the ornaments on the sheet (press.js)
 

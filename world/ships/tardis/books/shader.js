@@ -112,6 +112,12 @@ BkSkin bkBack( int id, vec2 p, vec2 gx, vec2 gy ) {
   float joint = smoothstep( 0.72, 1.0, abs( s ) );
   float beside, panel;
   float band = bkBands( p.y, h, bands, beside, panel );
+  // Not lettered yet: a band where its title will be, and two dim lines on it.
+  bool waits = texelFetch( bkLines, ivec2( ( id & 255 ) * ${LINES}, id >> 8 ), 0 ).w < 0.5;
+  if ( waits ) {
+    float n = kind < 2.5 ? ( bands > 0.5 ? bands : 5.0 ) : 0.0, pitch = h * 0.91 / ( n + 1.0 );
+    d = n > 0.5 ? vec4( h * 0.045 + ( n - 1.0 ) * pitch + 0.0052, h * 0.045 + n * pitch - 0.0052, 1.0, 1.0 ) : vec4( h * 0.66, h * 0.86, 1.0, 1.0 );
+  }
   BkSkin o;
   o.slope = vec2( 0.0 );
   o.gilt = 0.0;
@@ -280,7 +286,9 @@ BkSkin bkBack( int id, vec2 p, vec2 gx, vec2 gy ) {
     rub *= 0.35;
   }
   float ink;
-  float words = bkWords( id, p, gx, gy, px, ink );
+  float words = 0.0;
+  if ( waits ) { ink = 0.0; float high = d.y - d.x, up = p.y - d.x; words = 0.3 * ( step( abs( s ), 0.62 ) * bkBar( up - high * 0.62, high * 0.09, px ) + step( abs( s ), 0.4 ) * bkBar( up - high * 0.36, high * 0.07, px ) ); }
+  else words = bkWords( id, p, gx, gy, px, ink );
   if ( ink > 0.5 ) {
     vec3 dye = ink < 1.5 ? vec3( 0.03, 0.02, 0.016 ) : vec3( 0.6, 0.53, 0.4 );
     o.color = mix( o.color, dye, words * ( 0.75 + 0.25 * near.r ) );
