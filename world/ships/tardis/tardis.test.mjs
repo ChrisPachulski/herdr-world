@@ -1253,6 +1253,22 @@ test('no line of sight from a room behind a sonic door reaches a zone left undra
   assert.deepEqual(none.slice(0, 8), [], `${none.length} lines of sight reach a zone left undrawn`);
 });
 
+// The laundry's door opens on steam, laid on everything in it until that door has been opened (laundry-light.js
+// steamBank): so none of what it is laid on may be drawn anywhere else in the ship.
+test("the laundry's opening steam lies on nothing that stands outside the laundry", async () => {
+  const spec = (await import('../tardis.js')).default;
+  const scene = new THREE.Scene();
+  const inner = spec.interior.build(scene);
+  const own = new Set();
+  const laundry = inner.corridors.rooms['tardis-door-laundry'].room.group;
+  const isMisted = (material) => /^laundry-misted/.test(material.customProgramCacheKey());
+  laundry.traverse((o) => { own.add(o); });
+  assert.ok([...own].some((o) => [o.material ?? []].flat().some(isMisted)), 'the steam is laid on what is in the laundry');
+  const caught = [];
+  scene.traverse((o) => { if (!own.has(o) && [o.material ?? []].flat().some(isMisted)) caught.push(o.name || o.type); });
+  assert.deepEqual(caught, []);
+});
+
 // Behind the wardrobe's and the zero room's own doors nothing is drawn while they are shut: so the leaves, shut,
 // must stop every look in, from wherever in the corridors the feet can stand without the doors giving to them.
 test('nothing behind the wardrobe\'s shut doors is drawn, and the leaves hide all of it', async () => {

@@ -108,7 +108,7 @@ export function lampTint(x, z) {
 
 // The swell that runs out from the console along every glowing wall: its clock, how hard it runs,
 // and `alarm`, 1 while the cloister bell tolls.
-export const hum = { time: { value: 0 }, surge: { value: 0.2 }, alarm: { value: 0 } };
+export const hum = { time: { value: 0 }, surge: { value: 0.2 }, alarm: { value: 0 }, front: { value: new THREE.Vector3(0, 0, 1) } };
 
 // Make a standard material take its glow from a `glow` colour on each vertex, swelling with `hum`:
 // the doors' leaves and the copper round them (blender/doors).
@@ -1664,6 +1664,9 @@ export function idle(t, parts, drive = {}, inner) {
   parts.feet = drive.feet;
   parts.zone = drive.zone;
   LATCH.within = roomAt(drive.feet);                  // what is walled off from that room is not drawn (plan.js DOORWAYS)
+  const own = CLOSETS[LATCH.within];                  // nor what of a corridor stands past its front wall (halls/light.js)
+  if (own) hum.front.value.set(own.in[0], own.in[1], own.at[0] * own.in[0] + own.at[1] * own.in[1] + 0.43);
+  else hum.front.value.set(0, 0, 1);
   settle(parts, drive.zone);
   // The corridors' pieces near the feet are drawn in full, the rest more simply, those out of sight not at all.
   if (drive.feet) for (const lay of parts.lays) lay.near(drive.feet, undefined, t);
