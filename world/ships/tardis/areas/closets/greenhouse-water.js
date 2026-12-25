@@ -5,7 +5,7 @@
 // left (when), so it stretches as the water gathers speed.
 import { THREE } from './kit.js';
 import { dice, clamp } from './greenhouse-leaves.js';
-import { LEVEL_OF_POOL, PLUNGE } from './greenhouse-rock.js';
+import { BROAD, LEVEL_OF_POOL, PLUNGE } from './greenhouse-rock.js';
 
 const TAU = Math.PI * 2;
 const G = 9.8;
@@ -103,7 +103,7 @@ export function pour(room, day, rock, flow, { plain }) {
       for (const u of [-1, 0, 1]) {
         const lift = out + (u ? 0 : bulge * (p.air ? 1 : 0.25));
         for (let q = 0; q < 3; q += 1) { spots.push(p.at[q] + a[q] * u * half + n[q] * flip * lift); faces.push(n[q] * flip); ways.push(a[q] * flip); }
-        banks.push(u, lane * 0.17 + u * half, p.when, p.fell);
+        banks.push(u, lane * BROAD + u * half, p.when, p.fell);
         states.push(p.fresh, p.air, seed, half);
       }
       rows += 1;

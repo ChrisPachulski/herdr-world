@@ -11,7 +11,7 @@ import { metal } from '../../worn.js';
 import { roundel } from '../../kit.js';
 import { CLEAR } from '../../plan.js';
 import { LEAVES, CELL, leafPicture, dice, clamp } from './greenhouse-leaves.js';
-import { CLIFF, STONE, makeRock, rough, run as runWater, skin } from './greenhouse-rock.js';
+import { CLIFF, LEANS, STONE, makeRock, rough, run as runWater, skin } from './greenhouse-rock.js';
 import { pour, voice, wetFrom } from './greenhouse-water.js';
 import { FRONDS, frondPicture, plantings } from './greenhouse-fronds.js';
 import { SHARP, SOFT } from './greenhouse-far.js';
@@ -598,7 +598,7 @@ function daylight(ctx, picture) {
         float toward = dot(N, sunWay);
         float keen = clamp(1.0 - roughnessFactor, 0.0, 1.0);
         vec3 body = diffuseColor.rgb * (1.0 - 0.85 * metalnessFactor);
-        vec3 gloss = mix(vec3(0.045${kind === 'cliff' ? ' + 0.17 * smoothstep(0.62, 0.92, keen)' : ''}), diffuseColor.rgb, metalnessFactor);
+        vec3 gloss = mix(vec3(0.045${kind === 'cliff' ? ' + 0.09 * smoothstep(0.62, 0.92, keen)' : ''}), diffuseColor.rgb, metalnessFactor);
         vec3 got = body * (skyTint * a.r * (0.35 + 0.65 * a.r) * (0.28 + 0.77 * pow(0.5 + 0.5 * N.y, 1.6)) + bounceTint * a.b + sunTint * sun * max(toward, 0.0));
         float power = exp2(2.0 + 8.5 * keen);
         got += sunTint * sun * gloss * pow(max(dot(N, normalize(sunWay + look)), 0.0), power) * (power + 8.0) * 0.028 * smoothstep(0.0, 0.1, toward);
@@ -651,7 +651,7 @@ function daylight(ctx, picture) {
     fragmentShader,
   });
   const farPaint = painter(AIR + SHARP, { ...shared });
-  const farBlur = painter(SOFT, { sharp: { value: farSharp.texture } }, { TAPS: ctx.plain ? 60 : 160 });
+  const farBlur = painter(SOFT, { sharp: { value: farSharp.texture } }, { TAPS: ctx.plain ? 48 : 110 });
   // Old glass, each pane a little out of true and green at its foot, the far day soft through it. Its uv counts panes.
   const glass = drawn(`
 uniform sampler2D farDay;
@@ -744,8 +744,10 @@ void main() {
     // The stone's picture, big enough to stand a metre from.
   const side = ctx.plain ? 1024 : 2048;
   const stoneTile = new THREE.WebGLRenderTarget(side, side, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 });
-  const stonePaint = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vPane; void main() { vPane = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: STONE });
-  return { shared, sunlit, drawn, glass, water, eye, defines, far, farSharp, farPaint, farBlur, stoneTile, stonePaint };
+  const stoneHigh = new THREE.WebGLRenderTarget(side, side, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
+  const stonePaint = painter(STONE, {});
+  const stoneLean = painter(LEANS, { heights: { value: stoneHigh.texture } });
+  return { shared, sunlit, drawn, glass, water, eye, defines, far, farSharp, farPaint, farBlur, stoneTile, stoneHigh, stonePaint, stoneLean };
 }
 
 // Once everything stands: the grid of the air is worked out from what is in it, and what the sun's
@@ -898,10 +900,13 @@ function settle(room, day) {
     renderer.setRenderTarget(day.far);
     renderer.render(sheet.parent, day.eye);
     sheet.material = day.stonePaint;
+    renderer.setRenderTarget(day.stoneHigh);
+    renderer.render(sheet.parent, day.eye);
+    sheet.material = day.stoneLean;
     renderer.setRenderTarget(day.stoneTile);
     renderer.render(sheet.parent, day.eye);
     day.shared.stoneMap.value = day.stoneTile.texture;
-    for (const paint of [day.farPaint, day.farBlur, day.stonePaint, day.farSharp]) paint.dispose();
+    for (const paint of [day.farPaint, day.farBlur, day.farSharp, day.stonePaint, day.stoneLean, day.stoneHigh]) paint.dispose();
     sheet.geometry.dispose();
     renderer.xr.enabled = xr;
     renderer.shadowMap.autoUpdate = shadows;
@@ -1773,7 +1778,7 @@ export function build(ctx) {
 
   // Creepers down the iron and the glass of the open height.
   for (let q = 0; q < (plain ? 6 : 13); q += 1) near.trail([3.86, 2.48, -([2.5, 2.56, 2.63, 3.4, 3.46, 3.5, 3.57, 4.5, 4.56, 4.62, 4.7, 4.76, 4.82][q] + nr(-0.03, 0.03))], nr(0.6, 1.8) * (q % 4 === 2 ? 0.6 : 1), { yaw: -Math.PI / 2, out: 0.07, spread: 0.22, size: nr(0.062, 0.085), kind: q % 5 === 4 ? 'fig' : 'ivy' });
-  for (let q = 0; q < (plain ? 7 : 17); q += 1) near.trail([-3.86, 2.48, -([4.05, 4.12, 4.16, 4.22, 4.55, 4.6, 4.66, 5.0, 5.05, 5.12, 5.18, 1.2, 1.26, 1.33, 1.85, 1.9, 1.98][q] + nr(-0.03, 0.03))], nr(0.5, q < 11 ? 1.9 : 1.1) * (q % 4 === 1 ? 0.6 : 1), { yaw: Math.PI / 2, out: 0.07, spread: 0.22, size: nr(0.06, 0.085), kind: q % 5 === 4 ? 'fig' : 'ivy' });
+  for (let q = 0; q < (plain ? 7 : 17); q += 1) near.trail([-3.86, 2.48, -([4.05, 4.12, 4.16, 4.22, 4.55, 4.6, 4.66, 5.0, 5.05, 5.12, 5.18, 1.2, 1.26, 1.33, 1.85, 1.9, 1.98][q] + nr(-0.03, 0.03))], q < 11 ? nr(0.5, 1.9) * (q % 4 === 1 ? 0.6 : 1) : nr(0.22, 0.34), { yaw: Math.PI / 2, out: 0.07, spread: 0.22, size: nr(0.06, 0.085), kind: q % 5 === 4 ? 'fig' : 'ivy' });
   for (let q = 0; q < 4; q += 1) near.trail([-3.5 + q * 0.13, 3.86 + q * 0.12, -5.34], nr(0.7, 1.3), { yaw: 0, out: 0.05, size: 0.07 });
   for (const [x, y] of [[3.62, 3.5], [3.5, 3.6], [3.3, 4.0], [3.2, 4.05]]) near.trail([x, y, -5.34], nr(0.8, 1.6), { yaw: 0, out: 0.05, size: 0.07 });
   // The great lily: pads one could stand a child on, a flower open and one in bud.
