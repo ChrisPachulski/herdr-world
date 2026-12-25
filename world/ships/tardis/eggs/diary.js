@@ -47,6 +47,7 @@ function drawing(pen, kind, x, y, s) {
 export default {
   id: 'diary',
   name: 'A blue diary',
+  book: 'diary',
   room: 'library',
   place: { at: [at[0], at[1] + 0.35 - stand.origin[1], at[2]], turn: stand.anchors.diary.facing + Math.PI },
   line: (f) => {
