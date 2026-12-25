@@ -29,6 +29,16 @@ const LOGS = [
 // Patterns, worked out once
 ///////////////
 
+// A drawing of heights, which is read back point by point: kept where reading it does not wait for the
+// graphics card.
+export function heightsOf(w, h, draw) {
+  const canvas = document.createElement('canvas');
+  canvas.width = px(w);
+  canvas.height = px(h);
+  draw(canvas.getContext('2d', { willReadFrequently: true }), canvas.width, canvas.height);
+  return canvas;
+}
+
 // A tile of cracked ground: red how far a point is from the nearest crack, green a number for each
 // piece between them, blue and alpha two clouds. Burnt wood, coals, bark and crazed glaze all read it.
 function crackled() {
@@ -1075,8 +1085,8 @@ const drawWillow = (high) => (pen, w, h) => {
 export function materials(time, lamps) {
   const cracks = crackled();
   const mapped = (draw, w, h, how) => new THREE.MeshStandardMaterial({ map: canvasTex(px(w), px(h), draw), ...how });
-  const raised = (material, w, h, draw, strength, wrap = false) => { const map = relief(canvasTex(px(w), px(h), draw).image, { strength, wrap }); if (map) { if (wrap) map.wrapS = map.wrapT = THREE.RepeatWrapping; material.normalMap = map; } return material; };
-  const cast = canvasTex(px(768), px(860), drawFireback).image;
+  const raised = (material, w, h, draw, strength, wrap = false) => { const map = relief(heightsOf(w, h, draw), { strength, wrap }); if (map) { if (wrap) map.wrapS = map.wrapT = THREE.RepeatWrapping; material.normalMap = map; } return material; };
+  const cast = heightsOf(768, 860, drawFireback);
   const k = {
     wood: burning(cracks, time, lamps, 0.2),
     tile: raised(mapped(drawTiles(false), 1280, 960, { roughness: 0.17 }), 1280, 960, drawTiles(true), 2.6),
