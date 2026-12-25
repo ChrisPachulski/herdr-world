@@ -1214,7 +1214,12 @@ function grown(points, [w0, h0], [w1, h1], segs, sides, seed, twist, flare) {
   return out;
 }
 function coralled(room, ctx, light, under, brass) {
-  const skin = ctx.mats.coral.clone();
+  // A copy without what the coral carries: copied with it, its pictures would each be written out as a PNG.
+  const { coral } = ctx.mats;
+  const kept = coral.userData;
+  coral.userData = {};
+  const skin = coral.clone();
+  coral.userData = kept;
   skin.vertexColors = true;
   skin.color.setRGB(1.75, 1.72, 1.62);
   skin.bumpScale = 1.4;

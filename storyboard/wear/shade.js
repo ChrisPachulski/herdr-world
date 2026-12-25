@@ -16,39 +16,34 @@
 // is worn.
 import { THREE } from '../rig.js';
 import { wear } from './wear.js';
+import { WORK, cells, counter } from './shadecells.js';
 
-const ROUNDS = 2;                                   // times round the three axes the nearest points are handed on
-const SLICE = 10;                                   // milliseconds of bake between frames
-const WORK = 40000;                                 // points laid or cells handed on between hand-backs
-const CELLS = 2 ** 21;                             // most cells worked out at once (32 MB of floats), a big zone baked a block at a time
+const SLICE = 10;                                   // milliseconds of work on the page between frames
+const PATIENCE = 60000;                             // milliseconds the worker is given for one room before the page does it
+const ARRIVE = 3000;                                // milliseconds a room waits to be seen where the visitor stands, before the first that asked is taken
 const FADE = 500;                                   // milliseconds the shade takes to come on once baked
+
+const clock = () => globalThis.performance?.now?.() ?? 0;
+// A generator worked through to its end.
+const whole = (steps) => {
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+};
 
 // The room's surroundings, baked: `zone` the room's group; `skip` the parts that move or come
 // and go, left out; `cell` the grid's cell in metres; `reach` the farthest distance kept (all
-// beyond reads as open). Every triangle is laid into the grid as points under half a cell apart;
-// each cell takes the point nearest its middle, then hands it on to its neighbours, along each
-// axis both ways, twice over, each keeping the nearest it is handed. Returns the distances as a
-// one-channel 3D texture of the cells and where it lies in the zone, or null with nothing to bake.
-// bake() works it out at once; baking() is the same work in short steps, yielding between them.
+// beyond reads as open). The page gathers the triangles (gathering), shadecells.js works out how
+// far each cell lies from the nearest (cells), and textured() makes the one-channel 3D texture of
+// them, with where it lies in the zone. bake() is all of it at once; null with nothing to bake.
 export function bake(zone, how = {}) {
-  const steps = baking(zone, how);
-  for (;;) {
-    const { done, value } = steps.next();
-    if (done) return value;
-  }
+  const asked = whole(gathering(zone, how));
+  return asked && textured(asked, whole(cells(asked)));
 }
 
-const clock = () => globalThis.performance?.now?.() ?? 0;
-
-export function* baking(zone, { skip = [], cell = 0.06, reach = 0.32, around = null } = {}) {
-  let spent = 0;
-  let since = clock();
-  // Hands back to the caller, keeping count of the time worked between hand-backs.
-  const pause = function* pause() {
-    spent += clock() - since;
-    yield spent;
-    since = clock();
-  };
+// What cells() is asked for a zone, in short steps, yielding between them; null with nothing to bake.
+export function* gathering(zone, { skip = [], cell = 0.06, reach = 0.32, around = null } = {}) {
+  const { pause, spent } = counter();
   zone.updateWorldMatrix(true, true);
   const into = zone.matrixWorld.clone().invert();
   const left = new Set([...skip, ...(zone.userData.shadeSkip ?? [])]);
@@ -97,133 +92,11 @@ export function* baking(zone, { skip = [], cell = 0.06, reach = 0.32, around = n
   lo.divideScalar(cell).floor().multiplyScalar(cell);
   hi.divideScalar(cell).ceil().multiplyScalar(cell);
   const size = [Math.round((hi.x - lo.x) / cell), Math.round((hi.y - lo.y) / cell), Math.round((hi.z - lo.z) / cell)];
-  const [nx, ny, nz] = size;
-  const n = nx * ny * nz;
-  const far = reach * reach;
-  const data = new Uint8Array(n);
-  const [ox, oy, oz] = [lo.x, lo.y, lo.z];
-  const middles = [nx, ny, nz].map((count, a) => Float32Array.from({ length: count }, (_, i) => lo.getComponent(a) + (i + 0.5) * cell));
-  // A big zone is baked a block of cells at a time, each worked out with a border of `margin`
-  // cells round it, and only its own cells kept: a point farther off than the border lies beyond
-  // `reach` and reads as open all the same. The working grid (four floats a cell) is then never
-  // more than CELLS cells, however big the zone (Enterprise engineering is sixteen million).
-  const margin = Math.ceil(reach / cell) + 1;
-  const span = [...size];
-  const most = () => span.reduce((p, s, a) => p * Math.min(size[a], s + 2 * margin), 1);
-  while (most() > CELLS && Math.max(...span) > 1) {
-    const a = span.indexOf(Math.max(...span));
-    span[a] = Math.ceil(span[a] / 2);
-  }
-  const best = new Float32Array(most());
-  const near = new Float32Array(best.length * 3);
-  // Each triangle as points (the parallelogram on two of its sides, folded onto it).
-  const step = cell * 0.45;
-  // Hands back every WORK points or cells or so, however big one triangle or one row of the grid is.
-  let laid = 0;
-  // Each cell's nearest point handed on to the next along axis `a` (0 x, 1 y, 2 z), one way, in a
-  // block `dims` cells big whose first cell is `base` in the whole grid.
-  const hand = function* hand(dims, base, a, back) {
-    const [b, c] = [(a + 1) % 3, (a + 2) % 3];
-    const strides = [1, dims[0], dims[0] * dims[1]];
-    const count = dims[a];
-    const stride = back ? -strides[a] : strides[a];
-    const along = middles[a];
-    const from = base[a];
-    let worked = 0;
-    for (let kc = 0; kc < dims[c]; kc += 1) {
-      const fc = middles[c][base[c] + kc];
-      for (let kb = 0; kb < dims[b]; kb += 1) {
-        const fb = middles[b][base[b] + kb];
-        worked += count;
-        if (worked > WORK) {
-          worked = 0;
-          yield* pause();
-        }
-        let j = kb * strides[b] + kc * strides[c] + (back ? (count - 1) * strides[a] : 0);
-        for (let s = 1; s < count; s += 1) {
-          const i = j + stride;
-          if (best[j] < far) {
-            const da = near[j * 3 + a] - along[from + (back ? count - 1 - s : s)];
-            const db = near[j * 3 + b] - fb;
-            const dc = near[j * 3 + c] - fc;
-            const d = da * da + db * db + dc * dc;
-            if (d < best[i]) { best[i] = d; near[i * 3] = near[j * 3]; near[i * 3 + 1] = near[j * 3 + 1]; near[i * 3 + 2] = near[j * 3 + 2]; }
-          }
-          j = i;
-        }
-      }
-    }
-  };
-  for (let cz = 0; cz < nz; cz += span[2]) for (let cy = 0; cy < ny; cy += span[1]) for (let cx = 0; cx < nx; cx += span[0]) {
-    const core = [[cx, Math.min(nx, cx + span[0])], [cy, Math.min(ny, cy + span[1])], [cz, Math.min(nz, cz + span[2])]];
-    const base = core.map(([from]) => Math.max(0, from - margin));
-    const dims = core.map(([, to], a) => Math.min(size[a], to + margin) - base[a]);
-    const [mx, my, mz] = dims;
-    const [bx, by, bz] = base;
-    best.fill(far, 0, mx * my * mz);
-    // The block with its border, in the zone's metres, for the triangles that reach it.
-    const x0 = ox + bx * cell, x1 = ox + (bx + mx) * cell;
-    const y0 = oy + by * cell, y1 = oy + (by + my) * cell;
-    const z0 = oz + bz * cell, z1 = oz + (bz + mz) * cell;
-    for (const at of tris) {
-      for (let t = 0; t + 8 < at.length; t += 9) {
-        laid += 9;
-        if (laid > WORK) {
-          laid = 0;
-          yield* pause();
-        }
-        if (Math.max(at[t], at[t + 3], at[t + 6]) < x0 || Math.min(at[t], at[t + 3], at[t + 6]) > x1
-          || Math.max(at[t + 1], at[t + 4], at[t + 7]) < y0 || Math.min(at[t + 1], at[t + 4], at[t + 7]) > y1
-          || Math.max(at[t + 2], at[t + 5], at[t + 8]) < z0 || Math.min(at[t + 2], at[t + 5], at[t + 8]) > z1) continue;
-        // From the corner facing the longest side, so a sliver is not sampled along two long sides.
-        const e0 = (at[t + 3] - at[t + 6]) ** 2 + (at[t + 4] - at[t + 7]) ** 2 + (at[t + 5] - at[t + 8]) ** 2;
-        const e1 = (at[t] - at[t + 6]) ** 2 + (at[t + 1] - at[t + 7]) ** 2 + (at[t + 2] - at[t + 8]) ** 2;
-        const e2 = (at[t] - at[t + 3]) ** 2 + (at[t + 1] - at[t + 4]) ** 2 + (at[t + 2] - at[t + 5]) ** 2;
-        const k0 = t + 3 * (e0 >= e1 && e0 >= e2 ? 0 : e1 >= e2 ? 1 : 2);
-        const k1 = t + ((k0 - t + 3) % 9), k2 = t + ((k0 - t + 6) % 9);
-        const ax = at[k0], ay = at[k0 + 1], az = at[k0 + 2];
-        const ux = at[k1] - ax, uy = at[k1 + 1] - ay, uz = at[k1 + 2] - az;
-        const wx = at[k2] - ax, wy = at[k2 + 1] - ay, wz = at[k2 + 2] - az;
-        const su = Math.max(1, Math.ceil(Math.hypot(ux, uy, uz) / step));
-        const sw = Math.max(1, Math.ceil(Math.hypot(wx, wy, wz) / step));
-        for (let i = 0; i <= su; i += 1) {
-          laid += sw + 1;
-          if (laid > WORK) {
-            laid = 0;
-            yield* pause();
-          }
-          for (let j = 0; j <= sw; j += 1) {
-            let a = i / su, b = j / sw;
-            if (a + b > 1) { a = 1 - a; b = 1 - b; }
-            const px = ax + a * ux + b * wx, py = ay + a * uy + b * wy, pz = az + a * uz + b * wz;
-            const gx = Math.floor((px - ox) / cell), gy = Math.floor((py - oy) / cell), gz = Math.floor((pz - oz) / cell);
-            const lx = gx - bx, ly = gy - by, lz = gz - bz;
-            if (lx < 0 || ly < 0 || lz < 0 || lx >= mx || ly >= my || lz >= mz) continue;
-            const k = (lz * my + ly) * mx + lx;
-            const dx = px - (ox + (gx + 0.5) * cell), dy = py - (oy + (gy + 0.5) * cell), dz = pz - (oz + (gz + 0.5) * cell);
-            const d = dx * dx + dy * dy + dz * dz;
-            if (d < best[k]) { best[k] = d; near[k * 3] = px; near[k * 3 + 1] = py; near[k * 3 + 2] = pz; }
-          }
-        }
-      }
-    }
-    for (let round = 0; round < ROUNDS; round += 1) for (const a of [0, 1, 2]) for (const back of [false, true]) yield* hand(dims, base, a, back);
-    // The block's own cells kept, its border left to the blocks round it.
-    let kept = 0;
-    for (let gz = core[2][0]; gz < core[2][1]; gz += 1) {
-      for (let gy = core[1][0]; gy < core[1][1]; gy += 1) {
-        let k = ((gz - bz) * my + (gy - by)) * mx + (core[0][0] - bx);
-        let i = (gz * ny + gy) * nx + core[0][0];
-        for (let gx = core[0][0]; gx < core[0][1]; gx += 1, k += 1, i += 1) data[i] = Math.round(Math.sqrt(best[k]) / reach * 255);
-        kept += core[0][1] - core[0][0];
-        if (kept > WORK * 4) {
-          kept = 0;
-          yield* pause();
-        }
-      }
-    }
-  }
-  const texture = new THREE.Data3DTexture(data, nx, ny, nz);
+  return { tris, from: lo.toArray(), size, cell, reach, parts: parts.length, ms: spent() };
+}
+
+function textured({ from, size, cell, reach, parts, ms }, worked) {
+  const texture = new THREE.Data3DTexture(worked.data, ...size);
   texture.format = THREE.RedFormat;
   texture.type = THREE.UnsignedByteType;
   texture.minFilter = texture.magFilter = THREE.LinearFilter;
@@ -231,9 +104,7 @@ export function* baking(zone, { skip = [], cell = 0.06, reach = 0.32, around = n
   texture.unpackAlignment = 1;
   texture.generateMipmaps = false;
   texture.needsUpdate = true;
-  const ms = spent + clock() - since;
-  const bytes = data.byteLength + best.byteLength + near.byteLength + tris.reduce((sum, at) => sum + at.byteLength, 0);
-  return { texture, origin: lo.clone(), extent: new THREE.Vector3(nx * cell, ny * cell, nz * cell), size, reach, ms, parts: parts.length, bytes };
+  return { texture, origin: new THREE.Vector3(...from), extent: new THREE.Vector3(...size).multiplyScalar(cell), size, reach, ms: ms + worked.ms, parts, bytes: worked.bytes };
 }
 
 // The room's shade on what is worn in it: bakes the zone (bake, with `how`) and shades each worn
@@ -316,44 +187,163 @@ export function occlude(zone, { near = 0.06, wide = 0.22, strength = 1, spread =
     const before = mesh.onBeforeRender;
     mesh.onBeforeRender = function onBeforeRender(...args) {
       follow();
+      if (waiting.length) seen(...args);
       before.apply(this, args);
     };
   }
   follow();
-  // The bake, a few milliseconds at a time between frames, so boarding is not held up; it starts
-  // once the room is built, every part of the zone in it. zone.userData.shades says how long each
-  // worked and how long each took.
+  // The bake starts once the room is built, every part of the zone in it. zone.userData.shades says
+  // how long each worked and how long each took from the asking.
   const begun = clock();
-  let steps = null;
   zone.userData.shades = [...(zone.userData.shades ?? []), state];
-  // Worked through SLICE milliseconds at a time; true once done.
-  const slice = (until) => {
-    steps ??= baking(zone, { ...how, around });
-    let step = steps.next();
-    while (!step.done && clock() < until) step = steps.next();
-    if (!step.done) return false;
-    const baked = step.value;
-    if (!baked) return true;
+  const land = (baked, by) => {
     shade.wearAoMap.value = baked.texture;
     shade.wearAoBox.value.set(baked.origin.x, baked.origin.y, baked.origin.z, baked.reach);
     shade.wearAoExtent.value.copy(baked.extent);
     shade.wearAoTune.value.x = shade.wearAoTune.value.y = 0;
     landed = clock();
-    Object.assign(state, { done: true, ms: baked.ms, wall: clock() - begun, size: baked.size, parts: baked.parts, bytes: baked.bytes });
-    return true;
+    Object.assign(state, { done: true, by, ms: baked.ms, wall: landed - begun, size: baked.size, parts: baked.parts, bytes: baked.bytes });
   };
-  queue.push(slice);
-  if (queue.length === 1) setTimeout(pump, 0);
+  waiting.push({ zone, how: { ...how, around }, around, land });
+  if (!job) soon();
   return state;
 }
 
-// The bakes waiting, done one after another in the order the rooms asked, SLICE milliseconds
-// between frames, so each room's shade comes on as soon as its own bake is done.
-const queue = [];
-function pump() {
-  const until = clock() + SLICE;
-  while (queue.length && clock() < until) if (queue[0](until)) queue.shift();
-  if (queue.length) setTimeout(pump, 0);
+///////////////
+// The bakes waiting
+///////////////
+
+// One room at a time, the one the visitor stands in first and then the nearest, so each room's
+// shade comes on as soon as its own bake is done and no more than one is held in memory. The page
+// gathers a room's triangles, SLICE milliseconds between frames, and a worker (shadeworker.js) does
+// the rest; the worker goes once no room is waiting. Where there can be no worker, or it fails, the
+// page works the cells out too, SLICE milliseconds between frames.
+const waiting = [];                                 // { zone, how, around, land }
+let job = null;                                     // the one being baked: also { id, asked, late }
+let due = null;
+let since = null;                                   // when the first of those waiting could have been begun: the build holds the page till then
+let ids = 0;
+let worker = null;
+let alone = false;                                  // no worker is to be had
+
+// Where the visitor last looked from, of what is drawn straight to the screen (not a mirror's or a sky's view).
+let eye = null;
+function seen(renderer, scene, camera) {
+  if (renderer?.getRenderTarget?.() === null) eye = { scene, camera };
+}
+const spot = new THREE.Vector3();
+const inward = new THREE.Matrix4();
+function distance({ zone, around }) {
+  if (!eye) return Infinity;
+  let root = zone;
+  while (root.parent) root = root.parent;
+  if (root !== eye.scene) return Infinity;
+  return around.distanceToPoint(spot.setFromMatrixPosition(eye.camera.matrixWorld).applyMatrix4(inward.copy(zone.matrixWorld).invert()));
+}
+
+function soon(ms = 0) {
+  clearTimeout(due);
+  due = setTimeout(next, ms);
+}
+function next() {
+  if (job) return;
+  if (!waiting.length) {
+    worker?.terminate();
+    worker = eye = since = null;
+    return;
+  }
+  let [pick, least] = [0, Infinity];
+  waiting.forEach((entry, i) => {
+    const d = distance(entry);
+    if (d < least) [pick, least] = [i, d];          // of those as near, the first that asked
+  });
+  since ??= clock();
+  if (least === Infinity && clock() - since < ARRIVE) {
+    soon(50);
+    return;
+  }
+  [job] = waiting.splice(pick, 1);
+  job.id = ids += 1;
+  work(gathering(job.zone, job.how), hand);
+}
+// Work through `steps` between frames, then call `then` with what they come to.
+function work(steps, then) {
+  const turn = () => {
+    const until = clock() + SLICE;
+    try {
+      let step = steps.next();
+      while (!step.done && clock() < until) step = steps.next();
+      if (step.done) then(step.value);
+      else setTimeout(turn, 0);
+    } catch (error) {
+      console.error('FAILED: a room is left without its shade.', error);
+      done();
+    }
+  };
+  setTimeout(turn, 0);
+}
+function done() {
+  clearTimeout(job?.late);
+  job = null;
+  soon();
+}
+function finish(worked, by) {
+  job.land(textured(job.asked, worked), by);
+  done();
+}
+// What was gathered goes to the worker; its triangles are then the page's no more.
+function hand(asked) {
+  if (!asked) {
+    done();
+    return;
+  }
+  job.asked = asked;
+  if (!hire()) {
+    here();
+    return;
+  }
+  const { tris, from, size, cell, reach } = asked;
+  job.late = setTimeout(() => failed('no answer'), PATIENCE);
+  try {
+    worker.postMessage({ id: job.id, tris, from, size, cell, reach }, tris.map((list) => list.buffer));
+  } catch (error) {
+    failed(error);
+  }
+}
+function here() {
+  work(cells(job.asked), (worked) => finish(worked, 'page'));
+}
+function hire() {
+  if (worker || alone) return worker;
+  try {
+    worker = new Worker(new URL('./shadeworker.js', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }) => {
+      if (data.id !== job?.id) return;
+      if (data.error) failed(data.error);
+      else finish(data, 'worker');
+    };
+    worker.onerror = (event) => failed(event?.message || 'it did not start');
+    worker.onmessageerror = () => failed('its answer could not be read');
+  } catch {
+    alone = true;
+    worker = null;
+  }
+  return worker;
+}
+// The worker is given up for good, and the room it had, if any, is gathered again and done by the page.
+function failed(why) {
+  console.warn('Rooms take their shade from the page itself, as its worker failed:', why);
+  alone = true;
+  worker?.terminate();
+  worker = null;
+  if (!job?.late) return;
+  clearTimeout(job.late);
+  job.late = null;
+  work(gathering(job.zone, job.how), (asked) => {
+    job.asked = asked;
+    if (asked) here();
+    else done();
+  });
 }
 
 // The shade before a bake is done: one cell, as far from everything as the shade looks.
