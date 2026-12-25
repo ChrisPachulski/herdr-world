@@ -1628,8 +1628,8 @@ export function createHud({ token, canvas, stale }) {
   // In a room's water (cabin.js says so on the page) C and Space are the water's.
   const swimming = () => document.body.dataset.swim === 'yes';
   const strike = (code, ms) => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
-    setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true })), ms);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+    setTimeout(() => document.body.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true })), ms);
   };
   let dived = false;
   const swimTool = { id: 'swim', name: 'Dive, and rise', key: 'C / Space', icon: 'swim', once: 'herdr-world-swum', act: () => { dived = !dived; strike(dived ? 'KeyC' : 'Space', 1100); }, when: swimming };

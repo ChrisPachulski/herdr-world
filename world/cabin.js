@@ -235,8 +235,9 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
   const drive = { t: 0, flight: 0, phase: 'docked', shake: 0, kick: Infinity, cloister: false, screen: 'idle', sessions: [], ajar: 0, zone: null, outside: 'hangar', sky: null, feet };
   // How the owner is in a room's water, for the room to answer and the ear to hear: `how` is dry, wade,
   // fall or swim; `lap`, the room's own word (set by it), is how far the surface stands over its level at
-  // (x, z) now; `events` what happened this frame; `air` as swim.js airOf has it.
-  drive.water = { how: 'dry', under: false, depth: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, air: { left: 1, sign: 0, faint: 0 }, spent: false, still: false, lap: null, events: [], since: 0, rate: 1 };
+  // (x, z) now; `events` what happened this frame; `air` as swim.js airOf has it;
+  // `rate` how fast a breath is used up, for a check that cannot wait three minutes.
+  drive.water = { how: 'dry', under: false, depth: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, air: { left: 1, sign: 0, faint: 0 }, spent: false, lap: null, events: [], said: 0, rate: 1 };
   const breath = createBreath();
   const ring = createBreathRing();
   const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? { matches: false };
@@ -679,7 +680,6 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     told.under = !!s?.under;
     const h = eyeHeight();
     Object.assign(told, { x: feet.x, y: feet.y + h, z: feet.z, vx: (feet.x - from.x) / Math.max(dt, 1e-3), vy: s ? s.vy : 0, vz: (feet.z - from.z) / Math.max(dt, 1e-3) });
-    told.still = s ? s.still > 1 : false;
     const said = breathe(breath, dt * told.rate, { under: told.under, paused: readingNow() });
     if (said) {
       told.events.push({ kind: said, x: feet.x, y: told.y, z: feet.z });
@@ -712,13 +712,14 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
         else delete body.dataset.swim;
       }
     }
+    told.said = told.events.length;
     wet.now = told;
     wet.tick += 1;
   }
 
   // Out of the ship, or its room no longer about the owner.
   function dried() {
-    Object.assign(drive.water, { how: 'dry', under: false, depth: 0, spent: false, events: [], air: airOf(createBreath(), false) });
+    Object.assign(drive.water, { how: 'dry', under: false, depth: 0, spent: false, events: [], said: 0, air: airOf(createBreath(), false) });
     Object.assign(breath, createBreath());
     ring.away();
     wet.now = null;
@@ -832,7 +833,8 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
 
   // Walk. Returns 'out' when the owner has walked out of the ship.
   function stroll(dt, seconds) {
-    drive.water.events.length = 0;
+    drive.water.events.splice(0, drive.water.said);   // what the last frame told; a key since then may have added to it
+    drive.water.said = 0;
     const lean = edge.turn(dt);
     const turning = ((keys.has('KeyQ') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyE') || keys.has('ArrowRight') ? 1 : 0)) * TURN * dt;
     if (ship.sitting || ship.going || ship.beaming) {

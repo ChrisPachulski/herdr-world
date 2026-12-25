@@ -437,8 +437,9 @@ void main() {
     vec4 clear = texture2D(tSunk, uv);
     float d = clear.a * 5.0;
     vec3 shift = (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz;
-    vec2 off = shift.xy * vec2(uSize.y / uSize.x, 1.0) * uFocal * 0.5 * 0.36 * min(d, 2.6) / max(far, 0.6);
-    off = clamp(off, -0.09, 0.09);
+    vec2 off = shift.xy * vec2(uSize.y / uSize.x, 1.0) * uFocal * 0.5 * 0.36 * min(d, 2.6) / max(far, 1.3);
+    off *= 1.0 / (1.0 + length(off) * 9.0);          // a steep wave close by bends no more than a glass does
+    float drawn = smoothstep(0.015, 0.06, length(off));
     vec4 bent = texture2D(tSunk, uv + off);
     ${plain ? '' : `bent.r = texture2D(tSunk, uv + off * 0.955).r;
     bent.b = texture2D(tSunk, uv + off * 1.05).b;`}
@@ -455,7 +456,7 @@ void main() {
     vec3 soft = hallAt(vAt, normalize(way + vec3(0.0, 0.10, 0.0) + vec3(g.x, 0.0, g.y) * 0.8), 3.4);
     shown = mix(shown, soft, 0.22);
     float glint = pow(max(dot(way, toLamp), 0.0), 5200.0) * 9.0 + pow(max(dot(way, toLamp), 0.0), 260.0) * 0.20;
-    under = max(vec3(0.0), mix(vec3(dot(under, vec3(0.25, 0.60, 0.15))), under, 1.32));
+    under = max(vec3(0.0), mix(vec3(dot(under, vec3(0.25, 0.60, 0.15))), under, 1.32 - 0.42 * drawn));
     color = mix(under, shown, min(fresnel, 0.80)) + vec3(1.0, 0.86, 0.62) * glint * (0.25 + 0.75 * fresnel);
     // Foam: a lace that thins as it fades, and a bright bead where the water meets the tiles.
     vec2 q = vAt.xz * 9.0 + g * 5.0;
