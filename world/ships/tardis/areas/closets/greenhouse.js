@@ -1558,7 +1558,7 @@ export function build(ctx) {
   const known = [];
   for (let i = 0; i < back.attributes.position.count; i += 1) {
     const [u, v] = [(i % 39) / 38, Math.floor(i / 39) / 20];
-    const x = -4 + u * 6.65;
+    const x = 2.65 - u * 6.65;                         // from right to left, so that it faces the room
     const y = LOW - 0.05 + (1 - v) * (3.2 + 0.7 * rough(x * 0.9, 1, 3));
     const up = clamp((y - LOW) / 3.6);
     // Laid in beds: each stands out by its own measure and breaks off short above.
@@ -1640,7 +1640,6 @@ export function build(ctx) {
     }
   };
   const drift = (cell, x, y, d, yaw, wide, high, how = {}) => leaf({ at: [x, y, -d], yaw, rise: 1.35, bend: 0.5, long: high, wide, segs: 3, cols: 2, cell, tint: hue(how.k ?? 0.9), fold: 0.15, curl: 0.25, wave: 0.14, seed: d * 9 + x, foot: 0.32, stir: 0.5, flip: r() < 0.5, ...how });
-  const hang = (cell, x, y, d, yaw, wide, long, how = {}) => leaf({ at: [x, y, -d], yaw, rise: 0.2, bend: 1.72, long, wide, segs: 5, cols: 4, cell, tint: hue(how.k ?? 1), fold: -0.1, wave: 0.16, seed: d * 7 + x, foot: 0.8, stir: 0.8, flip: r() < 0.5, ...how });
 
   // The great palm: eight metres of ringed trunk past the gallery's rail, its crown under the glass.
   const heart = [1.28, 3.3, -3.94];
@@ -1773,10 +1772,10 @@ export function build(ctx) {
   for (const [x, y, wide, long] of [[-3.3, 3.2, 1.0, 1.2], [-2.2, 4.3, 1.1, 1.1], [2.2, 3.6, 1.0, 1.2], [1.5, 4.7, 1.1, 1.0], [-3.6, -0.2, 0.9, 1.6], [0.6, -0.25, 1.0, 1.2], [-1.4, -0.25, 1.1, 1.5], [2.1, -0.25, 1.0, 1.7]]) leaf({ at: [x, y, -FRONT - 0.03], yaw: Math.PI, rise: -1.4, bend: 0.16, long, wide, segs: 4, cols: 4, cell: 'spill', tint: hue(0.95), fold: -0.12, wave: 0.14, seed: x, foot: 0.85, stir: 0.4, flip: r() < 0.5 });
 
   // Creepers down the iron and the glass of the open height.
-  for (const [x, y, d, wide, long] of [[3.9, 2.42, 2.35, 1.0, 1.4], [3.9, 2.42, 3.5, 1.1, 1.9], [3.9, 2.42, 4.7, 1.2, 2.3]]) leaf({ at: [x, y, -d], yaw: (-Math.sign(x) * Math.PI) / 2, rise: -1.42, bend: 0.12, long, wide, segs: 5, cols: 3, cell: 'spill', tint: hue(0.95), fold: -0.08, wave: 0.10, seed: d, foot: 0.85, stir: 0.8, flip: r() < 0.5 });
+  for (let q = 0; q < (plain ? 6 : 13); q += 1) near.trail([3.86, 2.48, -([2.5, 2.56, 2.63, 3.4, 3.46, 3.5, 3.57, 4.5, 4.56, 4.62, 4.7, 4.76, 4.82][q] + nr(-0.03, 0.03))], nr(0.6, 1.8) * (q % 4 === 2 ? 0.6 : 1), { yaw: -Math.PI / 2, out: 0.07, spread: 0.22, size: nr(0.062, 0.085), kind: q % 5 === 4 ? 'fig' : 'ivy' });
   for (let q = 0; q < (plain ? 7 : 17); q += 1) near.trail([-3.86, 2.48, -([4.05, 4.12, 4.16, 4.22, 4.55, 4.6, 4.66, 5.0, 5.05, 5.12, 5.18, 1.2, 1.26, 1.33, 1.85, 1.9, 1.98][q] + nr(-0.03, 0.03))], nr(0.5, q < 11 ? 1.9 : 1.1) * (q % 4 === 1 ? 0.6 : 1), { yaw: Math.PI / 2, out: 0.07, spread: 0.22, size: nr(0.06, 0.085), kind: q % 5 === 4 ? 'fig' : 'ivy' });
   for (let q = 0; q < 4; q += 1) near.trail([-3.5 + q * 0.13, 3.86 + q * 0.12, -5.34], nr(0.7, 1.3), { yaw: 0, out: 0.05, size: 0.07 });
-  for (const [x, y, long] of [[3.62, 3.6, 1.9], [3.3, 4.2, 1.5], [2.1, 1.6, 1.3]]) for (let q = 0; q < 3; q += 1) leaf({ at: [x + r(-0.1, 0.1), y, -5.36], yaw: r(-0.8, 0.8), rise: -1.35, bend: 0.22, long: long * r(0.7, 1.1), wide: 0.24, segs: 5, cell: 'ivy', tint: hue(1), fold: 0.25, foot: 0.8, stir: 1.2, swerve: r(-0.3, 0.3) });
+  for (const [x, y] of [[3.62, 3.5], [3.5, 3.6], [3.3, 4.0], [3.2, 4.05]]) near.trail([x, y, -5.34], nr(0.8, 1.6), { yaw: 0, out: 0.05, size: 0.07 });
   // The great lily: pads one could stand a child on, a flower open and one in bud.
   for (const [x, z, q, turn] of [[-0.78, 0.55, 0.56, 0.4], [0.62, 0.72, 0.5, 2.2], [0.84, -0.42, 0.46, 4], [-0.42, -0.72, 0.6, 5.2], [0.12, 0.05, 0.33, 1.2], [-1.2, -0.28, 0.3, 3], [0.42, -1.18, 0.3, 0.9], [0.0, 1.32, 0.27, 5.6]]) pad([POOL.at[0] + x, POOL.y + 0.012, -POOL.at[1] + z], q, 0.075 + q * 0.05, [r(0.85, 1.05), r(0.9, 1.05), 0.85], turn);
   const flower = (at, size, tint) => { for (const [n, rise_, len] of [[9, 0.25, 1], [8, 0.62, 0.92], [6, 1.0, 0.76]]) for (let q = 0; q < n; q += 1) leaf({ at, yaw: (q / n) * TAU + rise_ * 2, rise: rise_ - 0.2, bend: -0.8, long: size * len, wide: size * 0.42, segs: 2, cell: 'petal', tint, fold: 0.5, foot: 0.8, stir: 0, loosed: true }); };

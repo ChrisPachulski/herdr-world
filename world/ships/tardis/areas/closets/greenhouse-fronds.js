@@ -241,6 +241,8 @@ export function plantings(room, material, { giveWay }) {
   const blade = (at, way, up, { long, wide, segs = 1, cols = 2, droop = 0.4, fold = 0.3, cup = 0, twist = 0, cell, tint = [1, 1, 1], stir = 1, foot = 0.62, flip = false, sway0 = 0 }) => {
     const [cx, cy, cw, ch] = CELL[cell];
     const first = position.length / 3;
+    const was = [position, normal, uv, color, loose, index].map((list) => list.length);
+    let moved = 0;
     P.set(at.x ?? at[0], at.y ?? at[1], at.z ?? at[2]);
     T.set(way.x ?? way[0], way.y ?? way[1], way.z ?? way[2]).normalize();
     N.set(up.x ?? up[0], up.y ?? up[1], up.z ?? up[2]);
@@ -260,7 +262,7 @@ export function plantings(room, material, { giveWay }) {
         const q = (j / cols) * 2 - 1;
         const m = Math.abs(q);
         Q.copy(P).addScaledVector(S, q * wide * 0.5 * Math.cos(fold)).addScaledVector(N, (m * Math.sin(fold) - cup * m * m) * wide * 0.5);
-        giveWay(Q);
+        moved = Math.max(moved, giveWay(Q) ?? 0);
         position.push(Q.x, Q.y, Q.z);
         const tilt = -q * Math.sin(fold) * 0.8 + q * cup;
         normal.push(N.x + S.x * tilt, N.y + S.y * tilt, N.z + S.z * tilt);
@@ -272,6 +274,8 @@ export function plantings(room, material, { giveWay }) {
         if (i < segs && j < cols) { const a = first + i * (cols + 1) + j; index.push(a, a + cols + 1, a + 1, a + 1, a + cols + 1, a + cols + 2); }
       }
     }
+    // One that would have to go far out of a walker's way is not grown at all.
+    if (moved > 0.03) [position, normal, uv, color, loose, index].forEach((list, k) => { list.length = was[k]; });
     return P.clone();
   };
   // A stalk through points, sides round (2: a flat one, seen from either face).
@@ -438,6 +442,8 @@ export function plantings(room, material, { giveWay }) {
     for (const { p, m } of pick(8 * part, 0.55, (q, n, open, wet, damp) => seen(q) && n[1] > 0.25 && wet < 0.2 && damp > 0.06 && q[1] > -4.4)) ladder(p, 7, r(0.42, 0.62), { yaw: Math.atan2(m[0], m[2]), arc: 3.0, k: 1.05, pairs: 14 });
     for (const { p, m } of pick(5 * part, 0.6, (q, n, open, wet, damp) => seen(q) && n[1] > 0.5 && wet < 0.25 && damp > 0.25)) begonia(p, 5, r(0.13, 0.18), { yaw: Math.atan2(m[0], m[2]), arc: 3.4 });
     for (const { p, m } of pick(17 * part, 0.16, (q, n, open, wet, damp) => q[1] > -1.1 && q[2] > -5.2 && n[1] > 0.0 && n[1] < 0.8 && open > 0.6 && wet < 0.12 && damp < 0.5)) trail(p, r(0.35, 0.95), { yaw: Math.atan2(m[0], m[2]), k: 1.0, kind: r() < 0.3 ? 'fig' : 'ivy', size: 0.062 });
+    // On its dry side, over the hall, fig and ivy come down from the shelf.
+    for (const { p, m } of pick(8 * part, 0.24, (q, n, open) => q[2] < -5.45 && q[1] > -2.2 && q[1] < -0.7 && n[2] < 0.1 && n[1] < 0.7 && open > 0.5)) trail(p, r(0.5, 1.7), { yaw: Math.atan2(m[0], m[2]), kind: r() < 0.6 ? 'fig' : 'ivy', size: 0.066, step: 0.05, out: 0.05 });
   };
   const done = (name) => {
     const geometry = new THREE.BufferGeometry();
