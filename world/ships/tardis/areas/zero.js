@@ -16,9 +16,9 @@ import { shine, shineOn } from '../self.js';
 import { TAU, heap, gallifreyan } from '../kit.js';
 import { LEVEL, ZERO, AREAS, BEDROOM, tollAt, ARCH } from '../plan.js';
 import { outline, standing } from './corridors.js';
-import { WALL, at, blot, walls, turnDial, paintOn, drawWallLight, drawMirrored, wallLight, onWall, relieved, coralled, glassy, strips, drawTapestry, drawDial, drawFaces, drawPlates, drawShell } from './zero-walls.js';
+import { WALL, at, blot, walls, turnDial, paintOn, drawWallLight, drawMirrored, wallLight, onWall, relieved, coralled, glassy, drawTapestry, drawDial, drawFaces, drawPlates, drawShell } from './zero-walls.js';
 import { hangDoor, drawSign } from './zero-door.js';
-import { tufted, drawFringe } from './fireside.js';
+import { woolly, roundCarpet } from './carpets.js';
 import { gilding, pressed } from './closets/art-surfaces.js';
 import { stock } from '../books.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
@@ -667,39 +667,16 @@ function bed(room, mats) {
   pile.put(mats.gilt, torus(0.382, 0.009, 6, 40), [0, 1.28, back - 0.02]);
   pile.put(mats.lilac, new THREE.CircleGeometry(0.385, 36).rotateY(Math.PI), [0, 1.28, back + 0.01]);
   pile.done();
-  // One round rug under it, of deep pile, its edge overcast with cord and fringed all round.
-  const lie = (geometry, material, y) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(0, y, -0.16); group.add(mesh); };
-  lie(roundPile(RUG[0], RUG[1], 0.015, LOW ? 1 : 7), mats.rug, 0.005);
-  const rim = (grow) => Array.from({ length: (LOW ? 48 : 128) + 1 }, (_, k) => { const a = (k / (LOW ? 48 : 128)) * TAU; return { p: [Math.cos(a) * (RUG[0] + grow), 0, Math.sin(a) * (RUG[1] + grow)], e: [Math.cos(a), 0, Math.sin(a)], f: [0, 1, 0], s: a * 1.8 }; });
-  lie(strips([[-0.008, 0.015], [-0.002, 0.02], [0.006, 0.018], [0.011, 0.01], [0.01, 0]], rim(0)), mats.plum, 0.003);
-  if (LOW) return;
-  for (const layer of [0, 1, 2]) {
-    const strands = canvasTex(2048, 72, drawFringe(41 + layer));
-    strands.wrapS = THREE.RepeatWrapping;
-    strands.anisotropy = 8;
-    const long = 0.085 - 0.007 * layer;
-    const lying = sheet(144, 3, (u, v) => { const a = u * TAU; const d = -0.004 + v * long + 0.006 * Math.sin(a * 23 + layer * 2) * v; return [Math.cos(a) * (RUG[0] + d), Math.max(0.002 + layer * 0.0025, 0.014 + layer * 0.002 - v * 0.02), Math.sin(a) * (RUG[1] + d)]; }, (u, v) => [u * 9 + layer * 0.37, 1 - v]);
-    const material = new THREE.MeshStandardMaterial({ map: strands, emissiveMap: strands, emissive: '#FFD8A8', emissiveIntensity: 0.12, color: ['#7A6A52', '#988868', '#B4A484'][layer], roughness: 0.95, alphaTest: 0.4, side: THREE.DoubleSide });
-    lie(lying, material, 0);
-  }
+  // One round rug under it, of deep pile (carpets.js), its edge overcast with cord and fringed all round: made a
+  // true circle and drawn out to its oval.
+  const mean = (RUG[0] + RUG[1]) / 2;
+  const warm = (material) => { material.emissiveMap = material.map; material.emissive.set('#FFD8A8'); material.emissiveIntensity = 0.12; return material; };
+  const rug = roundCarpet(mats.rug, mean, 0.014, { colors: ['#4A1610', '#6A4426'], long: 0.085, seed: 41, finish: warm });
+  rug.position.set(0, 0.003, -0.16);
+  rug.scale.set(RUG[0] / mean, 1, RUG[1] / mean);
+  group.add(rug);
 }
 const RUG = [1.62, 1.98];
-
-// A round rug's pile, half rx by rz: the same disc over and over up to "tall", for tufted() (fireside.js) to cut.
-function roundPile(rx, rz, tall, layers) {
-  const [position, normal, uv, index] = [[], [], [], []];
-  const n = 96;
-  for (let k = layers - 1; k >= 0; k -= 1) {
-    const base = position.length / 3;
-    const y = layers > 1 ? (tall * k) / (layers - 1) : tall / 2;
-    for (let i = 0; i <= n; i += 1) { const [c, s, r] = i ? [Math.cos((i / n) * TAU), Math.sin((i / n) * TAU), 1] : [0, 0, 0]; position.push(c * rx * r, y, s * rz * r); normal.push(0, 1, 0); uv.push(0.5 + 0.5 * c * r, 0.5 - 0.5 * s * r); }
-    for (let i = 1; i <= n; i += 1) index.push(base, base + (i % n) + 1, base + i);
-  }
-  const geometry = new THREE.BufferGeometry();
-  for (const [name, list, size] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2]]) geometry.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
-  geometry.setIndex(index);
-  return geometry;
-}
 
 // The trunk at the bed's foot: dark scuffed hide bound in brass, two hasps on its long side and a
 // handle on its end, a few books with a small brass dial on its lid, and a fringed shawl thrown over.
@@ -1691,7 +1668,7 @@ export function build({ scene, zones }) {
     float glint = pow(saturate(dot(geometryNormal, half2)), 36.0) * (0.12 + 0.88 * rub);`;
   graded([mats.bronze, mats.frame, mats.oldBrass, wall.bronze, wall.door.bronze], '-bronze', '', face + gold + ' outgoingLight = min(outgoingLight, vec3(0.34, 0.165, 0.062)) * mix(0.18, 1.0, smoothstep(0.05, 0.7, face)) + glint * vec3(1.05, 0.52, 0.13);');
   graded([wall.brass, wall.gilt, wall.framed, wall.door.brass, wall.door.gilt], '-gold', '', face + ' vec3 lamp2 = normalize(geometryViewDir + 0.8 * (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); outgoingLight = outgoingLight * mix(0.3, 0.92, smoothstep(0.08, 0.85, face)) + pow(saturate(dot(geometryNormal, lamp2)), 48.0) * vec3(0.62, 0.38, 0.13) * smoothstep(0.02, 0.2, dot(outgoingLight, vec3(0.4)));');
-  tufted(mats.rug, 0.015, 0.0058);
+  woolly(mats.rug, { size: [RUG[0] * 2, RUG[1] * 2], tall: 0.014, cell: 0.0056, bald: 0.45, by: 'bedroom' });
   // No cloth turns to foil at a low look: its sheen is warm, small, and gone toward the edge.
   graded([mats.drape, mats.quilt, mats.throw, mats.linen, mats.blanket, mats.brocade, mats.tawny, mats.russet, mats.plum, mats.shawl, mats.plaid], '-cloth', face + ' vec3 silk = vec3(0.5, 0.34, 0.2) * smoothstep(0.15, 0.75, face); reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(0.3)) * silk; reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular, vec3(0.25)) * silk;');
   relieved([mats.plaster]);
