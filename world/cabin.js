@@ -93,7 +93,7 @@ const WADING = 0.5;                                 // the share of the walking 
 const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 const smooth = (p) => p * p * (3 - 2 * p);
 const GAZE = { yaw: 0, pitch: 0 };                  // the head, while a thing is held up before the eye
-const DRAG = 6;                                     // pixels: a press that moves less is a click, not a turn of what is in the hand
+const PULLED = 6;                                   // pixels: a press that moves less is a click, not a turn of what is in the hand
 
 // The keys that take the owner aboard straight to the helm (voyage.js): N, as on the deck it goes
 // to whoever needs them, and H. Shift N is a new space, and a key held with Cmd, Ctrl or Alt is the browser's.
@@ -1881,7 +1881,7 @@ export function createCabin({ canvas, camera, scene, sorties, shade, tip, onSeat
     click() {
       if (mode !== 'seated' || !steering || !ship) return false;
       if (inHand()) {
-        if (pulled < DRAG) inHand().click();        // a drag turned it
+        if (pulled < PULLED) inHand().click();        // a drag turned it
         return true;
       }
       if (ship.where === 'room' && hover) {
