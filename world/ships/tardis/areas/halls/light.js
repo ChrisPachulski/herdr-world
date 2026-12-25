@@ -15,6 +15,11 @@ attribute vec4 lampB;
 attribute vec4 tint;
 attribute vec4 lane;
 attribute float fit;
+#ifdef TURNING
+  attribute vec2 turn;
+  uniform float humTime;
+  varying vec2 vTurn;
+#endif
 varying vec3 vAt;
 varying vec3 vFace;
 varying vec2 vLaid;
@@ -41,6 +46,9 @@ void main() {
   vLampB = lampB;
   vTint = tint;
   vLane = lane;
+  #ifdef TURNING
+    vTurn = vec2(clamp((humTime - turn.x) / TURNING, 0.0, 1.0), turn.y);
+  #endif
   gl_Position = projectionMatrix * viewMatrix * world;
 }`;
 
@@ -63,6 +71,9 @@ varying vec4 vLampA;
 varying vec4 vLampB;
 varying vec4 vTint;
 varying vec4 vLane;
+#ifdef TURNING
+  varying vec2 vTurn;
+#endif
 const vec3 AMBER = vec3(1.0, 0.5, 0.15);
 float number(float n) { return fract(sin(n * 91.7) * 4375.85); }
 
@@ -94,7 +105,22 @@ vec3 mirrored(vec3 way, float blur, vec3 lampTone, vec3 amber) {
     vec2 far = normalize(way.xz + 1e-5);
     float a = dot(off, far);
     float b = dot(off, vec2(-far.y, far.x));
-    got += above * lampTone * vLampA.w * (open ? 3.2 : 1.5) * exp(-(b * b) / (spread * spread + 0.03) - (a * a) / (spread * spread * (open ? 45.0 : 7.0) + 0.2)) * (0.05 / (0.03 + spread * spread * 0.9) + 0.15);
+    got += above * lampTone * vLampA.w * (open ? 3.2 : 1.5) * exp(-(b * b) / (spread * spread + 0.03) - (a * a) / (spread * spread * (open ? 130.0 : 7.0) + 0.2)) * (0.05 / (0.03 + spread * spread * 0.9) + 0.15);
+  }
+  if (open) {
+    // A crossing's walls stand round it, and its vault leans in from them: lit roundels in both.
+    vec2 from = vAt.xz - vLane.xy;
+    float q = dot(way.xz, way.xz) + 1e-4;
+    float p = dot(from, way.xz) / q;
+    float to = -p + sqrt(max(p * p - (dot(from, from) - 18.0) / q, 0.0));
+    vec3 on = vAt + way * to;
+    float up = on.y - vAt.y;
+    float turn = atan(on.x - vLane.x, on.z - vLane.y);
+    float soft = 0.1 + blur * min(to, 6.0) * 0.16;
+    float low = exp(-pow((up - 0.7) / (0.2 + soft), 2.0)) + exp(-pow((up - 1.6) / (0.24 + soft), 2.0)) + exp(-pow((up - 2.3) / (0.2 + soft), 2.0));
+    float vault = smoothstep(3.0, 3.5, up) * exp(-max(up - 3.6, 0.0) / 3.0);
+    float cell = pow(0.5 + 0.5 * cos(turn * 20.0), 2.0);
+    got += amber * (low * mix(0.25, 1.0, cell) + vault * mix(0.45, 1.1, cell)) * 0.55 * smoothstep(0.02, 0.12, way.y);
   }
   if (above < 1.0) {
     vec3 on = vAt + way * tw;
@@ -109,6 +135,11 @@ vec3 mirrored(vec3 way, float blur, vec3 lampTone, vec3 amber) {
 #endif
 
 void main() {
+  #ifdef TURNING
+    // One drawing of the piece comes in as the other goes, dot by dot.
+    float dot1 = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (vTurn.y > 0.0 ? dot1 >= vTurn.x : dot1 < vTurn.x) discard;
+  #endif
   vec3 N = normalize(vFace);
   vec3 way = cameraPosition - vAt;
   float far = length(way);
@@ -316,6 +347,8 @@ const picture = (name) => {
 // The three finishes a corridor's pieces are drawn in: its metal, its deck, its coral. 'hum' is the
 // swell and the bell that run along it (corridors.js).
 // 'plain' leaves the lean of the surfaces out, for the lowest graphics level.
+// 'turning' the same again for a piece that is changing between its full and its simpler self.
+export const TURNING = 0.45;                          // seconds that takes
 export function finishes(hum, plain = false) {
   const made = (name, per, defines) => new THREE.ShaderMaterial({
     name: 'tardis-halls',
@@ -324,5 +357,6 @@ export function finishes(hum, plain = false) {
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
   });
-  return { metal: made('metal', 1.6, {}), deck: made('metal', 1.6, { DECK: '' }), coral: made('coral', 1, { CORAL: '' }) };
+  const three = (more) => ({ metal: made('metal', 1.6, { ...more }), deck: made('metal', 1.6, { DECK: '', ...more }), coral: made('coral', 1, { CORAL: '', ...more }) });
+  return { ...three({}), turning: three({ TURNING: TURNING.toFixed(2) }) };
 }

@@ -1089,8 +1089,8 @@ test('the library is walked all through: hardly a spot its plan gives cannot be 
 });
 
 // What stands near the feet in a corridor is drawn in full and the rest more simply (areas/halls/lay.js), so
-// what is drawn changes as one walks: nowhere along the middles of them more than their areas' budgets, or
-// than their part of the ship's, the rooms behind their doors left out.
+// what is round a corner not at all (halls/sight.js), so what is drawn changes as one walks: nowhere along the
+// middles of them more than their areas' budgets, or than 300,000 together, the rooms behind their doors left out.
 test('the corridors keep to their triangles wherever one stands in them', async () => {
   const { inner, scene } = await inside();
   const rooms = new Set(Object.values(inner.corridors.rooms).map((holder) => holder.room?.group));
@@ -1116,7 +1116,7 @@ test('the corridors keep to their triangles wherever one stands in them', async 
       all += n;
       if (n > share[id]) over.push(`${id} from (${x.toFixed(1)}, ${z.toFixed(1)}): ${n}`);
     }
-    if (all > PLAN.budget.corridors - 130000 * 11) over.push(`all from (${x.toFixed(1)}, ${z.toFixed(1)}): ${all}`);
+    if (all > 300000) over.push(`all from (${x.toFixed(1)}, ${z.toFixed(1)}): ${all}`);
   }
   for (const lay of inner.corridors.lays) lay.near(null);
   assert.deepEqual(over, []);
