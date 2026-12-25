@@ -1,0 +1,159 @@
+// Checks on every small find of the ship (eggs/): each lies on something drawn, where one can stand, see and
+// point at it; has a line, a sketch, a sound and more than one step; ends at rest where it lay; and
+// is neither drawn nor reckoned while its room is out of sight.
+//
+//   node --test world/ships/tardis/eggs/finds.test.mjs          FINDS=fobwatch,duck only those
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const drawn = { strokes: 0 };
+const pen = new Proxy({}, { get: (target, key) => {
+  if (key === 'getImageData') return undefined;
+  if (['stroke', 'fill', 'fillRect', 'strokeRect', 'fillText'].includes(key)) return () => { drawn.strokes += 1; };
+  return () => ({ addColorStop() {}, width: 10 });
+} });
+globalThis.document = { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => pen }) };
+const { THREE } = await import('../../../../storyboard/rig.js');
+const spec = (await import('../../tardis.js')).default;
+const { PLAN, CLOSETS, AREAS, LEVEL, inRoom } = await import('../plan.js');
+const { standAt } = await import('../../../floorplan.js');
+const { LIST } = await import('./list.js');
+const { run, click, putBack, strike } = await import('./finds.js');
+const { hand } = await import('./kit.js');
+
+const MOST = 30000;                                 // triangles to a find, drawn only within SEEN_FROM of the eye; most need a third of it
+const HAND = 3.4;                                   // metres the owner can point from (world/cabin.js)
+const only = process.env.FINDS?.split(',');
+const finds = LIST.filter((find) => !only || only.includes(find.id));
+
+const scene = new THREE.Scene();
+const inner = spec.interior.build(scene);
+await scene.userData.ready?.catch?.(() => {});
+await new Promise((done) => setTimeout(done, 50));
+// Every sonic door open, so that every room behind one is in sight.
+const doors = (count) => { for (const id of Object.keys(CLOSETS)) spec.interior.controls.find((control) => control.id === 'door-' + id).move(1, inner, { count }); };
+inner.corridors.tool = true;
+doors(1);
+for (const holder of Object.values(inner.corridors.rooms)) if (holder.room) holder.room.group.visible = true;
+scene.updateMatrixWorld(true);
+const { all } = inner.eggs;
+const view = new THREE.PerspectiveCamera(62, 1.6, 0.1, 100);
+const drive = { flight: 0, phase: 'docked', sessions: [], hour: 15, view, hand: null };
+let t = 1;
+const near = (f) => {
+  const at = f.root.getWorldPosition(new THREE.Vector3());
+  view.position.set(at.x + 0.6, at.y + 0.5, at.z + 0.6);
+  view.lookAt(at);
+  view.updateMatrixWorld(true);
+  drive.feet = { x: at.x + 0.6, y: at.y - 1.2, z: at.z + 0.6, yaw: 0, pitch: 0 };
+};
+const pass = (seconds) => { for (const end = t + seconds; t < end; t += 1 / 30) run(all, t, drive); };
+const ready = (f) => { near(f); for (let n = 0; n < 400 && !f.made && !f.broken; n += 1) pass(1 / 20); pass(0.1); assert.ok(!f.broken, String(f.broken?.stack)); assert.ok(f.made, f.id + ' is made once it is in sight'); };
+const sayings = [];
+all.said = (f, name) => sayings.push([f.id, name]);
+
+test('no two finds share an id, and each names a room, a name and a line', () => {
+  assert.equal(new Set(LIST.map((find) => find.id)).size, LIST.length);
+  for (const find of LIST) {
+    assert.match(find.id, /^[a-z][a-z0-9-]*$/);
+    assert.ok(CLOSETS[find.room] || AREAS.some((area) => area.id === find.room), find.id + ': a room of the ship');
+    assert.ok(find.name && find.line, find.id + ': a name and a line');
+    assert.equal(typeof find.sketch, 'function', find.id + ': a sketch');
+    assert.ok(Object.keys(find.sound ?? {}).length > 0, find.id + ': a sound');
+    assert.equal(typeof find.work, 'function', find.id + ': something it does');
+  }
+});
+
+for (const find of finds) test(find.id + ' lies where it can be reached, does what it does, and ends as it began', () => {
+  const f = all.by.get(find.id);
+  ready(f);
+  // What it is made of.
+  let triangles = 0;
+  f.body.traverse((child) => { if (child.isMesh) triangles += ((child.isInstancedMesh ? child.count : 1) * (child.geometry.index ?? child.geometry.attributes.position).count) / 3; });
+  assert.ok(triangles > 0 && triangles <= MOST, triangles + ' triangles');
+  assert.ok(!f.lost, 'it lies on something that is drawn');
+  // Somewhere one can stand, look at it and point.
+  const at = f.root.localToWorld(f.middle.clone());
+  const list = [];
+  scene.traverse((child) => {
+    if (!child.isMesh || !child.visible || child.material.visible === false || child.material.depthWrite === false || child.material.transparent) return;
+    for (let up = child; up; up = up.parent) if (!up.visible || up.name.startsWith('find:') || up.name.startsWith('sonic:')) return;
+    child.geometry.computeBoundingSphere();
+    if (child.isInstancedMesh || new THREE.Sphere().copy(child.geometry.boundingSphere).applyMatrix4(child.matrixWorld).distanceToPoint(at) < HAND) list.push(child);
+  });
+  let seen = null;
+  for (let ring = 0.4; ring < 2.9 && !seen; ring += 0.2) for (let a = 0; a < 40 && !seen; a += 1) {
+    const [x, z] = [at.x + Math.sin((a / 40) * Math.PI * 2) * ring, at.z + Math.cos((a / 40) * Math.PI * 2) * ring];
+    for (const y of [at.y - 0.2, at.y - 0.9, at.y - 1.6]) {
+      const stood = standAt(PLAN, x, z, y, true);
+      if (!stood) continue;
+      const eye = new THREE.Vector3(x, stood.y + 1.7, z);
+      const far = eye.distanceTo(at);
+      if (far > HAND - 0.2) continue;
+      const hit = strike(list, eye, at.clone().sub(eye), far - f.size * 0.6 - 0.02);
+      if (!hit) { seen = eye; break; }
+    }
+  }
+  assert.ok(seen, 'there is a spot to stand where nothing hides it');
+  // Taken up, worked twelve times over all its parts and put back, it lies as it lay, everything still.
+  const still = () => f.body.matrix.clone();
+  f.body.updateMatrix();
+  const was = still();
+  const said = sayings.length;
+  const lines = new Set([f.line()]);
+  click(f);
+  pass(1);
+  if (find.hold !== false) assert.ok(f.held && f.k > 0.99, 'it comes to the hand');
+  lines.add(f.line());
+  const names = [null, ...Object.keys(f.parts)];
+  for (const name of Object.keys(find.parts ?? {})) assert.ok(f.parts[name], 'make() says which object its ' + name + ' is');
+  for (let k = 0; k < 14; k += 1) {
+    if (find.hold !== false && !f.held) { click(f); pass(1); }
+    const name = names[k % names.length];
+    click(f, name);
+    assert.ok(!name || f.lineOf(name), name + ' has a line');
+    pass(k % 3 ? 0.4 : 3);
+    lines.add(f.line());
+  }
+  assert.ok(!f.broken, String(f.broken?.stack));
+  assert.ok(sayings.length > said, 'it makes a sound');
+  assert.ok(lines.size > 1 || names.length > 2, 'more than one step, or an answer that changes');
+  putBack(f);
+  pass(find.settles ?? 12);
+  f.body.updateMatrix();
+  assert.ok(f.k === 0 && !f.held, 'it is back');
+  for (let i = 0; i < 16; i += 1) assert.ok(Math.abs(f.body.matrix.elements[i] - was.elements[i]) < 1e-3, 'it lies as it lay');
+  assert.ok(!f.busy(), 'nothing of it is still on its way: ' + [...f.tracks.keys()].join(', '));
+  assert.ok(all.known.has(find.id), 'and it is found');
+  // Its sounds, played on a stand-in for the page's own, throw nothing and end.
+  let nodes = 0;
+  const param = () => new Proxy({ value: 0 }, { get: (target, key) => (key === 'value' ? 0 : () => {}), set: () => true });
+  const node = () => { nodes += 1; const n = { connect: (to) => to, disconnect() {}, start() {}, stop(end) { assert.ok(Number.isFinite(end) && end < 40, 'a sound that ends'); }, getChannelData: () => new Float32Array(8), sampleRate: 8 }; return new Proxy(n, { get: (target, key) => (key in target ? target[key] : key === 'then' ? undefined : param()), set: () => true }); };
+  const context = { currentTime: 0, sampleRate: 8, createGain: node, createOscillator: node, createBiquadFilter: node, createBufferSource: node, createStereoPanner: node, createBuffer: node };
+  return import('./sound.js').then(({ speak }) => {
+    for (const [name, act] of Object.entries(find.sound)) act(speak(context, node()), 1, 1, 1);
+    assert.ok(nodes > 0);
+    // Its sketch draws something.
+    const before = drawn.strokes;
+    find.sketch(pen, 100, 100, 120, hand(pen));
+    assert.ok(drawn.strokes > before, 'a sketch is drawn');
+  });
+});
+
+test('nothing of a find is drawn or reckoned while its room is out of sight', () => {
+  for (const find of finds) {
+    const f = all.by.get(find.id);
+    ready(f);
+    const { group } = f.room;
+    group.visible = false;
+    pass(0.2);
+    let reckoned = 0;
+    const every = f.spec.every;
+    f.spec.every = () => { reckoned += 1; };
+    pass(0.5);
+    f.spec.every = every;
+    group.visible = true;
+    assert.ok(!f.body.visible && reckoned === 0, find.id);
+    pass(0.1);
+  }
+});

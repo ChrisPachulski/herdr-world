@@ -7,6 +7,8 @@ import { THREE, std, basic, glow, canvasTex, fitFont } from '../../../storyboard
 import { TAU, FACE, gallifreyan, ring, disc, heap, tube, said } from './kit.js';
 import { AREAS, BENCH, HALLS, FINDS, toll } from './plan.js';
 import { pocketed, sonicControls, carried } from './sonics.js';
+import { LIST } from './eggs/list.js';
+import { gather, run, controlsOf } from './eggs/finds.js';
 
 // The console's measurements, as console.js builds it: the psychic paper lies on one of its panels.
 const RIM = 1.08;                                   // its six corners, from its middle
@@ -22,7 +24,7 @@ const RED = new THREE.Color('#FF2414');
 // Each find: its id, the area and anchor it lies at, and the line it shows when pointed at. The
 // list is the plan's.
 export const EGGS = FINDS;
-const SECONDS = { glasses: 2.6, fobwatch: 1.4, postcard: 1.1, scarf: 2.4, hat: 1.8, cricket: 1.8, journal: 1.3, banana: 1.2, duck: 2.2, writing: 2.0, psychic: 1.0, diary: 1.2 };
+const SECONDS = { glasses: 2.6, postcard: 1.1, scarf: 2.4, hat: 1.8, cricket: 1.8, journal: 1.3, banana: 1.2, duck: 2.2, writing: 2.0, psychic: 1.0, diary: 1.2 };
 const LIFT = 0.35;                                  // how far the psychic paper rises toward the eye while open
 const KEEP = 'herdr-world:tardis:found';            // where the finds made are remembered, in this browser
 
@@ -179,44 +181,6 @@ function glasses(group) {
     return arm;
   });
   return { specs, arms };
-}
-
-// A Time Lord's fob watch, as in Human Nature: a silver hunter case, its lid engraved in circular
-// Gallifreyan; open, the writing inside burns gold and the light of what it holds rises.
-function fobWatch(group, zone, at) {
-  const R = 0.028;
-  const silver = std('#D4D6D8', { rough: 0.3, metal: 0.35, flat: false });
-  solid(group, lathe([[0, 0], [R * 0.9, 0], [R, 0.003], [R, 0.009], [R * 0.96, 0.011]], 28), silver);
-  const dial = new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, (pen, w) => {
-    pen.fillStyle = '#2A1A08';
-    pen.fillRect(0, 0, w, w);
-    gallifreyan(pen, w / 2, w / 2, w * 0.42, '#FFC44A', 3);
-  }), toneMapped: false });
-  dial.color.setScalar(0.35);
-  solid(group, new THREE.CircleGeometry(R * 0.93, 28).rotateX(-Math.PI / 2), dial, [0, 0.0095, 0]);
-  solid(group, new THREE.CylinderGeometry(0.0035, 0.0035, 0.007, 8).rotateX(Math.PI / 2), silver, [0, 0.0055, R + 0.003]);
-  solid(group, new THREE.TorusGeometry(0.0075, 0.0016, 5, 16).rotateX(Math.PI / 2), silver, [0, 0.0055, R + 0.013]);
-  tube(group, [[0, 0.002, R + 0.02], [0.03, 0.0018, R + 0.05], [0.07, 0.0018, R + 0.045], [0.09, 0.0018, R + 0.08], [0.075, 0.0018, R + 0.11]], 0.0013, std('#C9A040', { rough: 0.35, metal: 0.6 }), 24, 4);
-  const hinge = new THREE.Group();
-  hinge.position.set(-R, 0.011, 0);
-  group.add(hinge);
-  solid(hinge, lathe([[0, 0.0038], [R * 0.94, 0.0034], [R, 0.0012], [R, 0]], 28), silver, [R, 0, 0]);
-  const engraved = canvasTex(128, 128, (pen, w) => {
-    pen.fillStyle = '#B8BBBE';
-    pen.fillRect(0, 0, w, w);
-    gallifreyan(pen, w / 2, w / 2, w * 0.44, '#4A4C50', 3);
-  });
-  solid(hinge, new THREE.CircleGeometry(R * 0.86, 28).rotateX(-Math.PI / 2), std('#FFFFFF', { rough: 0.3, metal: 0.6, flat: false }), [R, 0.0039, 0]).material.map = engraved;
-  const inside = new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, (pen, w) => {
-    pen.fillStyle = '#3A2408';
-    pen.fillRect(0, 0, w, w);
-    gallifreyan(pen, w / 2, w / 2, w * 0.4, '#FFD27A', 5);
-  }), toneMapped: false });
-  solid(hinge, new THREE.CircleGeometry(R * 0.9, 28).rotateX(Math.PI / 2), inside, [R, -0.0002, 0]);
-  const dialAt = [at[0], at[1] + 0.012, at[2]];
-  const halo = glow(zone, '#FFB838', 0.2, ...dialAt, 0);
-  const wisps = [0, 1, 2, 3, 4].map(() => glow(zone, '#FFD27A', 0.08, ...dialAt, 0));
-  return { hinge, dial, halo, wisps, dialAt, open: 0 };
 }
 
 // A postcard from Barcelona, the planet: two suns over a purple sea on the front, a few lines and
@@ -526,7 +490,7 @@ const SKETCH = {
 function remembered() {
   try {
     const kept = JSON.parse(globalThis.window?.localStorage?.getItem(KEEP) ?? '[]');
-    return new Set(Array.isArray(kept) ? kept.filter((id) => EGGS.some(([find]) => find === id)) : []);
+    return new Set(Array.isArray(kept) ? kept.filter((id) => typeof id === 'string') : []);
   } catch {
     return new Set();
   }
@@ -801,10 +765,9 @@ export function build({ scene, zones, mats, parts }) {
     restGlasses(finds.glasses);
   }
 
-  // The fob watch and the postcard on the bedside table.
+  // The postcard on the bedside table.
   {
-    const { at, zone } = where.fobwatch;
-    finds.fobwatch = fobWatch(find(zone, 'fobwatch', at, 0.5, [0.09, 0.03, 0.09]), zone, at);
+    const { at, zone } = where.postcard;
     finds.postcard = postcard(find(zone, 'postcard', [at[0] + 0.15, at[1], at[2] + 0.04], -0.25, [0.16, 0.03, 0.12]));
   }
 
@@ -897,7 +860,9 @@ export function build({ scene, zones, mats, parts }) {
   haze.scale.set(10.2, 9.5, 10.2);
   haze.visible = false;
   zones.console.add(haze);
-  return { finds, lamp, haze, cloister, found };
+  const all = gather(LIST, { zones, corridors: parts?.corridors, scene, known: found, found: (id) => made(id)({ found }) });
+  scene.userData.finds = { all };                   // for a look from outside, as userData.spent is
+  return { finds, lamp, haze, cloister, found, all };
 }
 
 function restGlasses(f) {
@@ -931,11 +896,6 @@ const MOVES = {
     f.specs.rotation.set((-Math.PI / 2 + 0.06) * (1 - a), toward * a, 0);
     f.arms[0].rotation.y = (-Math.PI / 2 + 0.06) * (1 - a);
     f.arms[1].rotation.y = (Math.PI / 2 - 0.06) * (1 - a);
-  },
-  fobwatch(p, f, state) {
-    f.open = state.on ? ease(p) : 1 - ease(p);
-    f.hinge.rotation.z = f.open * 1.95;
-    f.dial.color.setScalar(0.35 + 0.9 * f.open);
   },
   postcard(p, f, state) {
     const k = state.on ? ease(p) : 1 - ease(p);
@@ -1000,7 +960,7 @@ export const controls = [...sonicControls(made('tool')), ...EGGS.filter(([id]) =
     MOVES[id](p, parts.finds[id], state, parts);
     if (p >= 1) made(id)(parts);
   },
-}))];
+})), ...controlsOf(LIST)];
 
 ///////////////
 // Every frame
@@ -1035,17 +995,6 @@ export function idle(t, parts, drive = {}, inner) {
     haze.visible = false;
   }
 
-  // The fob watch's light, rising while it is open.
-  const watch = finds.fobwatch;
-  watch.halo.material.opacity = watch.open * (0.7 + 0.2 * Math.sin(t * 3.1));
-  watch.halo.scale.setScalar(0.1 + 0.26 * watch.open);
-  watch.wisps.forEach((wisp, i) => {
-    const rise = (t * 0.35 + i / watch.wisps.length) % 1;
-    const a = t * 1.3 + i * 1.7 + rise * 4;
-    wisp.position.set(watch.dialAt[0] + Math.cos(a) * (0.012 + rise * 0.05), watch.dialAt[1] + rise * 0.32, watch.dialAt[2] + Math.sin(a) * (0.012 + rise * 0.05));
-    wisp.material.opacity = watch.open * (1 - rise) * 0.8;
-  });
-
   // The duck rides the ripples and drifts slowly round its anchor, once in a while coming in
   // near enough to the side by the door to be reached.
   const d = finds.duck;
@@ -1055,6 +1004,9 @@ export function idle(t, parts, drive = {}, inner) {
 
   // The psychic paper says what the owner needs, and while open is held up to their eye.
   paperIdle(finds.psychic, drive, finds.tool.eye);
+
+  // The finds of eggs/, each only while its room is in sight.
+  run(parts.all, t, drive, finds.tool.held?.sonic ?? null);
 
   // The journal keeps up with what has been found.
   turnPages(finds.journal, parts.found);
