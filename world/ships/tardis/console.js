@@ -693,7 +693,7 @@ function consoleUnit(root) {
   casework.bolster(S);
   casework.drum(S, book);
   casework.saucers(S);
-  casework.housing(S, HOUSING, CROWN);
+  casework.housing(S, HOUSING, CROWN, plain ? 48 : 72);
   casework.legs(C, plain);
 
   // The six panels.
@@ -1380,37 +1380,57 @@ function consoleUnit(root) {
   notes.count = 1;
   holder.add(notes);
 
-  // Heavy round black cables and ribbed hoses hung in slack loops from the housing's collars down
-  // round the rotor to the plates at its foot and to the monitor's groove (17, 20, 21, 23, 31, 40);
-  // each swings on the line between its two ends.
+  // Heavy round hoses hung slack from the housing down round the rotor to the plates at its foot
+  // (17, 20, 21, 23, 31, 40), one over each coral leg but the monitor's, so that none crosses a panel; a
+  // lighter line is strapped to each and sags between its clamps. Each swings on the line between its two ends.
   const slung = [];
   const hanging = new THREE.Group();
   root.add(hanging);
-  const hang = (points, radius, metal) => {
-    const top = points[0].clone();
+  const upright = new THREE.Vector3(0, 1, 0);
+  // Something turned, set on the line at 'at' along 'way'.
+  const seated = (f, at, way, draw) => f.under(new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromUnitVectors(upright, way), new THREE.Vector3(1, 1, 1)), draw);
+  const gland = (r) => [[r * 1.02, -r * 2.4, M.deep, 0.5], [r * 1.36, -r * 2.2, M.gilt], [r * 1.36, -r * 0.9, ribbed(M.brass, 0)], [r * 1.7, -r * 0.7, M.edge], [r * 1.95, -r * 0.4, M.bronze], [r * 1.95, r * 0.5, M.bronze, 0.7], [r * 1.5, r * 0.9, M.deep, 0.5]];
+  const hang = (a, from, to, slack, sway, girth, metal, mate) => {
+    const spot = ([r, y], turn = 0) => new THREE.Vector3(r * Math.sin(a + turn), y, r * Math.cos(a + turn));
+    const top = spot(from);
+    // One curve from end to end: down out of the housing, slack outward, and in to its socket.
+    const line = new THREE.CubicBezierCurve3(new THREE.Vector3(), spot(slack[0], sway).sub(top), spot(slack[1], -sway).sub(top), spot(to).sub(top));
     const group = new THREE.Group();
     group.position.copy(top);
     hanging.add(group);
     made(group, works, (f) => {
-      const line = points.map((p) => p.clone().sub(top).toArray());
-      f.pipe(line, radius, metal, { sides: plain ? 6 : 11, segs: plain ? 18 : 54 });
-      const end = line[line.length - 1];
-      f.at(...end, null, 1, () => f.turned([[radius * 1.9, -radius * 0.8, M.dull, 0.6], [radius * 1.9, 0, M.edge], [radius * 1.35, radius * 0.7, M.brass], [radius * 1.35, radius * 2.2, ribbed(M.brass, 0)], [radius * 1.05, radius * 2.6, M.gilt]], M.brass, 18));
+      const [sides, segs] = plain ? [9, 28] : [13, 46];
+      const along = (n, off = null) => Array.from({ length: n + 1 }, (_, i) => { const p = line.getPoint(i / n); return (off ? off(i / n, p) : p).toArray(); });
+      f.pipe(along(24), girth, metal, { sides, segs, ends: false });
+      const ends = [[0, 1], [1, -1]].map(([t, s]) => [line.getPoint(t), line.getTangent(t).multiplyScalar(s)]);
+      for (const [at, way] of ends) seated(f, at, way.clone().negate(), () => f.turned(gland(girth), M.brass, 22, { soft: 0.4 }));
+      if (!mate) return;
+      const [thin, paint] = mate;
+      const side = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a));
+      const CLAMPS = [0.1, 0.42, 0.74, 0.93];
+      // How far the lighter line has sagged from the hose at t: not at all at a clamp.
+      const sag = (t) => { const k = CLAMPS.findIndex((c) => t < c); if (k < 1) return 0; const u = (t - CLAMPS[k - 1]) / (CLAMPS[k] - CLAMPS[k - 1]); return Math.sin(u * Math.PI) ** 2 * (0.016 + 0.014 * hash(k * 3.1 + a)); };
+      f.pipe(along(48, (t, p) => p.addScaledVector(side, girth + thin + 0.001 + sag(t)).add(new THREE.Vector3(0, -0.6 * sag(t), 0))), thin, paint, { sides: plain ? 6 : 9, segs: plain ? 36 : 60 });
+      for (const t of CLAMPS) seated(f, line.getPoint(t), line.getTangent(t), () => {
+        const w = 0.011;
+        f.turned([[girth * 1.01, -w, M.deep, 0.5], [girth + 0.0035, -w, M.edge], [girth + 0.0045, -w * 0.7, M.bronze], [girth + 0.0045, w * 0.7, M.bronze], [girth + 0.0035, w, M.edge], [girth * 1.01, w, M.deep, 0.5]], M.bronze, 22);
+        // The smaller loop that holds the line, and the bolt that draws both shut.
+        const q = side.clone().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(upright, line.getTangent(t)).invert()).multiplyScalar(girth + thin + 0.001);
+        f.at(q.x, 0, q.z, null, 1, () => f.turned([[thin * 1.01, -w * 0.9, M.deep, 0.5], [thin + 0.0032, -w * 0.9, M.edge], [thin + 0.0032, w * 0.9, M.bronze], [thin * 1.01, w * 0.9, M.deep, 0.5]], M.bronze, 14));
+        f.at(-q.x * 1.03, 0, -q.z * 1.03, [0, Math.atan2(-q.x, -q.z), 0], 1, () => f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => f.nut(0, 0, 0, 0.0062, M.steel)));
+      });
     });
-    slung.push({ cable: group, axis: points[points.length - 1].clone().sub(top).normalize(), seed: slung.length * 1.7 });
+    slung.push({ cable: group, axis: line.v3.clone().normalize(), seed: slung.length * 1.7 });
   };
-  const ring = (r, y, a) => new THREE.Vector3(FIT * r * Math.sin(a), y, FIT * r * Math.cos(a));
-  for (let i = 0; i < 10; i += 2) {                 // five, not a cage of them (21, 30, 31)
-    const a = (i / 10) * TAU + 0.2 + 0.15 * hash(i * 2.3);
-    const low = i % 3 === 2 ? [0.6, TRACK - 0.01] : i % 3 ? [0.5, 1.47] : [0.62, 1.31];
-    const out = 0.52 + 0.4 * hash(i * 3.1);
-    const line = [[0.55 + 0.25 * (i % 2), CROWN - 0.35], [out + 0.3, CROWN - 1.0], [out + 0.45, CROWN - 1.8], [out + 0.3, HOUSING - 0.4], [out + 0.1, 2.5], [0.7, 1.9], [low[0] + 0.12, low[1] + 0.08], low];
-    hang(line.map(([r, y], j) => ring(r, y, a + 0.05 * j)), 0.018 + 0.0064 * (i % 3), i % 3 === 1 ? M.rubber : ribbed(M.rubber, 62));  // thick ribbed conduit, most of them (21, 31)
-  }
-  for (let i = 0; i < 6; i += 1) {
-    const a = (i / 6) * TAU + 0.5;
-    hang([ring(0.5, HOUSING + 0.15, a), ring(0.7, HOUSING - 0.4, a + 0.03), ring(0.95, 2.1 - 0.2 * (i % 2), a + 0.12), ring(0.85, 1.6, a + 0.18), ring(0.62, 1.31, a + 0.25)], 0.009 + 0.0032 * (i % 2), i % 2 ? ribbed(M.rubber, 90) : M.cloth);
-  }
+  const hose = look('#4A4139', 0.05, 0.66);
+  const conduit = ribbed(look('#7C6F5E', 0.7, 0.62), 78);
+  const FOOTED = [0.462, 1.316];                    // on the lower plate, within its studs
+  [[30, conduit, 0.021], [90, hose, 0.024], [150, hose, 0.02], [210, conduit, 0.024], [270, hose, 0.022]].forEach(([deg, metal, girth], i) => {
+    const h = hash(i * 3.1 + 0.4);
+    hang((deg * Math.PI) / 180, [0.715, HOUSING + 0.5], FOOTED, [[0.86 + 0.08 * h, 3.0], [0.96 + 0.1 * hash(i * 5.7), 1.74 + 0.08 * h]], (h - 0.5) * 0.36, girth, metal, [0.0085 + 0.002 * (i % 2), [M.oxblood, M.copper, hose, M.oxblood, M.dull][i]]);
+  });
+  // And three lighter ones, closer in, to the upper plate.
+  [44, 164, 284].forEach((deg, i) => hang((deg * Math.PI) / 180, [0.535, HOUSING + 0.295], [0.352, 1.462], [[0.6, 2.95], [0.72 + 0.05 * i, 1.95]], 0.16 - 0.13 * i, 0.0125, i === 1 ? conduit : hose, null));
 
   // The Doctor's hand in its bubbling jar on the floor at the console's foot, lit blue-violet (20, 21).
   const jar = part(root, 'tardis-hand-jar', 1.2 * Math.sin(-1.0), 0, 1.2 * Math.cos(-1.0));
