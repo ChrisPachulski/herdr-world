@@ -11,7 +11,7 @@ import { metal } from '../../worn.js';
 import { roundel } from '../../kit.js';
 import { CLEAR } from '../../plan.js';
 import { LEAVES, CELL, leafPicture, dice, clamp } from './greenhouse-leaves.js';
-import { CLIFF, STONE, makeRock, run as runWater, skin } from './greenhouse-rock.js';
+import { CLIFF, STONE, makeRock, rough, run as runWater, skin } from './greenhouse-rock.js';
 import { pour, voice, wetFrom } from './greenhouse-water.js';
 import { FRONDS, frondPicture, plantings } from './greenhouse-fronds.js';
 import { SHARP, SOFT } from './greenhouse-far.js';
@@ -26,7 +26,6 @@ const STAIR = { x: 3.13, half: 0.73, from: 2.2, to: 7.65, steps: 26 };
 const EDGE = { front: 2.24, wing: -2.56, end: 3.94 }; // the gallery's railings: along its front, down its wing, across the wing's end
 const CUT = 2.06;                                     // a corridor's round wall stands in the gallery's near right corner: a wall goes across it there, along x - d = CUT
 const POOL = { at: [0.5, 10.7], r: 1.63, y: LOW + 0.4 };
-const ROCK = { at: [-2.75, 5.12] };
 const EYE = { y: 2.35, r: 1.75 };                     // the great window's ring over the hall's girder, and the circles in it: x, y from its middle, radius, glass
 const WORDS = [[-0.62, 0.52, 0.62, '#FFB040'], [0.74, 0.44, 0.44, '#3CC8C0'], [0.16, -0.78, 0.55, '#FF8A3A'], [-0.98, -0.44, 0.3, '#48D0B8'], [0.94, -0.44, 0.26, '#FFD060'], [0.1, 0.08, 0.2, '#FF5A40'], [0.1, 1.12, 0.2, '#48D0B8']];
 const SUN = new THREE.Vector3(0.40, 0.70, -0.59).normalize();
@@ -392,6 +391,19 @@ vec3 dented(vec3 n, float h) {
   float det = dot(sx, r1);
   return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
 }`;
+// Small lights live in the grotto's dark: discs of them in rings, breathing.
+const LAMPS = `
+    float dim = smoothstep(-1.75, -1.35, P.z) * smoothstep(-1.2, -2.0, P.y) * (1.0 - smoothstep(0.02, 0.22, airAt(P + vec3(0.0, 0.0, -0.3)).g * sunAt(P, vec3(0.0)).g));
+    if (dim > 0.01) {
+      vec3 cell = floor(P * 7.0);
+      vec3 own = vec3(noise(cell * 1.7 + 0.5), noise(cell * 2.3 + 9.5), noise(cell * 3.1 + 4.5));
+      float d = length((fract(P * 7.0) - 0.12 - 0.76 * own) / 7.0);
+      float size = 0.006 + 0.020 * own.y * own.y;
+      float disc = smoothstep(size, size * 0.72, d) * (0.35 + 0.65 * smoothstep(size * 0.45, size * 0.8, d)) + 0.10 * exp(-d * 34.0);
+      float herd = smoothstep(0.50, 0.68, noise(P * 1.5 + 21.0));
+      vec3 ink = mix(vec3(0.10, 0.95, 0.80), vec3(0.55, 0.22, 1.0), smoothstep(-0.6, 0.9, P.x + 1.6 * (own.z - 0.5)));
+      totalEmissiveRadiance += ink * disc * herd * step(0.42, own.x) * dim * (0.55 + 0.45 * sin(breeze * 0.8 + own.x * 40.0)) * 1.5;
+    }`;
 const KIND = {
   // Paint over iron, thick and dark: rust where water sits, at the foot of a post and where bar crosses bar, and stained below.
   iron: `
@@ -428,7 +440,7 @@ const KIND = {
     stone = mix(stone, vec3(0.190, 0.128, 0.074), smoothstep(0.50, 0.80, big) * 0.55);
     float layer = relief(vec3(P.y * 19.0 + mid * 5.0 + big * 4.0, P.x * 1.4, P.z * 1.4));
     stone *= (0.72 + 0.34 * fine + 0.16 * grit) * (1.0 - 0.45 * hollow) * (0.80 + 0.40 * smoothstep(0.2, 0.8, layer));
-    float fall = exp(-pow(length(P.xz - vec2(${(ROCK.at[0] + 0.25).toFixed(2)}, ${(-ROCK.at[1] + 0.9).toFixed(2)})) / 0.74, 2.0));
+    float fall = 0.0;
     float weep = smoothstep(0.42, 0.86, relief(vec3(P.x * 2.6, P.y * 0.30, P.z * 2.6)) * 0.85 + fine * 0.15) * (1.0 - smoothstep(0.55, 0.85, rise));
     float wet = clamp(fall * 1.2 + weep * 0.75 + smoothstep(${(LOW + 0.7).toFixed(2)}, ${(LOW + 0.1).toFixed(2)}, P.y), 0.0, 1.0);
     float green = smoothstep(0.40, 0.72, rise * 0.72 + big * 0.55 + 0.22 * mid - 0.02) * (1.0 - fall * 0.7);
@@ -436,20 +448,8 @@ const KIND = {
     stone *= mix(1.0, 0.38, wet);
     diffuseColor.rgb = mix(stone, moss, green * 0.92) * diffuseColor.rgb;
     roughnessFactor = mix(mix(0.86, 0.30, wet), 0.96, green);
-    normal = dented(normal, (big * 0.080 + mid * 0.052 + band * 0.022 + (fine * 0.014 + layer * 0.007 + grit * 0.0028 * near) * (1.0 - 0.7 * wet) - hollow * 0.018 + green * fine * 0.008) * (0.4 + 0.6 * near));
-    // Small lights live in the grotto's dark: discs of them in rings, breathing.
-    float dim = smoothstep(-1.75, -1.35, P.z) * smoothstep(-1.2, -2.0, P.y) * (1.0 - smoothstep(0.02, 0.22, airAt(P + vec3(0.0, 0.0, -0.3)).g * sunAt(P, vec3(0.0)).g));
-    if (dim > 0.01) {
-      vec3 cell = floor(P * 7.0);
-      vec3 own = vec3(noise(cell * 1.7 + 0.5), noise(cell * 2.3 + 9.5), noise(cell * 3.1 + 4.5));
-      float d = length((fract(P * 7.0) - 0.12 - 0.76 * own) / 7.0);
-      float size = 0.006 + 0.020 * own.y * own.y;
-      float disc = smoothstep(size, size * 0.72, d) * (0.35 + 0.65 * smoothstep(size * 0.45, size * 0.8, d)) + 0.10 * exp(-d * 34.0);
-      float herd = smoothstep(0.50, 0.68, noise(P * 1.5 + 21.0));
-      vec3 ink = mix(vec3(0.10, 0.95, 0.80), vec3(0.55, 0.22, 1.0), smoothstep(-0.6, 0.9, P.x + 1.6 * (own.z - 0.5)));
-      totalEmissiveRadiance += ink * disc * herd * step(0.42, own.x) * dim * (0.55 + 0.45 * sin(breeze * 0.8 + own.x * 40.0)) * 1.5;
-    }`,
-  cliff: CLIFF,
+    normal = dented(normal, (big * 0.080 + mid * 0.052 + band * 0.022 + (fine * 0.014 + layer * 0.007 + grit * 0.0028 * near) * (1.0 - 0.7 * wet) - hollow * 0.018 + green * fine * 0.008) * (0.4 + 0.6 * near));`,
+  cliff: CLIFF + LAMPS,
   // Flags: worn smooth, water standing where they are dished, moss in the joints and against the beds.
   flag: `
     float a = noise(P * 0.9) * 0.65 + noise(P * 2.9) * 0.35;
@@ -594,7 +594,7 @@ function daylight(ctx, picture) {
         N = normalize(N + look * max(0.0, 0.15 - dot(N, look)));   // no relief turns a face away from the eye that sees it
         vec3 sun = sunAt(vInRoom, N);
         ${kind === 'rock' || kind === 'cliff' ? 'sun *= smoothstep(0.0, 0.26, dot(normalize(mat3(toRoom) * inverseTransformDirection(normalize(vNormal) * faceDirection, viewMatrix)), sunWay));' : ''}
-        vec4 a = airAt(vInRoom + N * 0.24);
+        vec4 a = airAt(vInRoom + N * 0.24);${kind === 'cliff' ? '\n        a.r = min(1.0, a.r * 1.25 + 0.05);' : ''}
         float toward = dot(N, sunWay);
         float keen = clamp(1.0 - roughnessFactor, 0.0, 1.0);
         vec3 body = diffuseColor.rgb * (1.0 - 0.85 * metalnessFactor);
@@ -607,6 +607,12 @@ function daylight(ctx, picture) {
         float edge = pow(1.0 - max(dot(N, look), 0.0), 5.0);
         got += seenFrom(vInRoom, reflect(-look, N), smoothstep(0.80, 0.92, keen)) * (gloss + (1.0 - gloss) * edge * keen) * keen${through ? ' * 0.4' : ''} * mix(1.0, 0.85, metalnessFactor);
         outgoingLight += got;
+        ${kind === 'cliff' ? `// The panes of the vault and of the glass wall, lying in what is wet.
+        float shine = smoothstep(0.62, 0.92, keen) * a.r;
+        outgoingLight += skyTint * shine * (1.15 * pow(max(dot(N, normalize(look + vec3(-0.25, 0.90, 0.45))), 0.0), 110.0) + 0.9 * pow(max(dot(N, normalize(look + vec3(-1.0, 0.25, 0.05))), 0.0), 110.0) + 0.7 * pow(max(dot(N, normalize(look + vec3(0.5, 0.35, -0.9))), 0.0), 110.0));` : ''}${sway && !glow ? `// Thin leaves with the day behind them are lit through.
+        vec3 past = vInRoom - look * 0.45;
+        float behind = past.x < -4.0 || past.x > 5.0 || past.z < -5.5 && past.y > -0.6 ? 1.0 : airAt(past).r;
+        outgoingLight += vec3(1.10, 1.22, 0.50) * diffuseColor.rgb * skyTint * behind * 0.95;` : ''}
         ${glows}
         outgoingLight = through(outgoingLight, E, vInRoom);
       }
@@ -684,8 +690,8 @@ void main() {
   seen *= 0.90 + 0.16 * own;
   float breath = smoothstep(0.30, 0.0, f.y + 0.16 * (noise(vec3(vPane * vec2(3.0, 1.0), 3.0)) - 0.5)) * 0.5;
   seen = mix(seen, mist * 0.42, breath * (1.0 - step(0.3, abs(vFace.y))) * 0.6);
-  float moss = smoothstep(0.10, 0.0, f.y - 0.07 * noise(vec3(vPane.x * 9.0, 1.0, own * 9.0))) + 0.8 * smoothstep(0.05, 0.0, rim - 0.02 * noise(vec3(vPane * 9.0, 5.0)));
-  seen *= mix(vec3(1.0), vec3(0.26, 0.32, 0.14), clamp(moss, 0.0, 1.0) * 0.8);
+  float moss = smoothstep(0.06, 0.0, f.y - 0.022 * noise(vec3(vPane.x * 7.0, 1.0, own * 9.0))) + 0.6 * smoothstep(0.05, 0.0, rim);
+  seen *= mix(vec3(1.0), vec3(0.26, 0.32, 0.14), clamp(moss, 0.0, 1.0) * 0.38);
   // A cracked pane or two.
   if (own > 0.86) { float c = abs(f.x - 0.3 - f.y * 0.42 + 0.05 * sin(f.y * 23.0)); seen *= 1.0 - 0.45 * smoothstep(0.012, 0.003, c); }
   seen = through(seen, vEye, vAt);
@@ -1272,7 +1278,7 @@ export function build(ctx) {
   leafy.vertexColors = true;
   leafy.alphaTest = 0.5;
 
-  const fronded = lit(soft('#FFFFFF', { rough: 0.46, side: both }), { through: 1.15, sway: true, sheet: FRONDS, glow: false });
+  const fronded = lit(soft('#FFFFFF', { rough: 0.46, side: both }), { through: 2.1, sway: true, sheet: FRONDS, glow: false });
   fronded.map = frondPicture();
   fronded.bumpMap = fronded.map;
   fronded.bumpScale = 3;
@@ -1534,28 +1540,10 @@ export function build(ctx) {
   ///////////////
   // Rock and water
   ///////////////
-  // Smooth noise for shapes, -1 to 1.
-  const knot = (i, j, k) => { const s = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; };
-  const rough = (x, y, z) => {
-    const [i, j, k] = [Math.floor(x), Math.floor(y), Math.floor(z)];
-    const [u, v, w] = [x - i, y - j, z - k].map((t) => t * t * (3 - 2 * t));
-    const mix = (a, b, t) => a + (b - a) * t;
-    const slab = (q) => mix(mix(knot(i, j, q), knot(i + 1, j, q), u), mix(knot(i, j + 1, q), knot(i + 1, j + 1, q), u), v);
-    return mix(slab(k), slab(k + 1), w);
-  };
-  const table = (list, y) => { for (let k = 1; k < list.length; k += 1) if (y <= list[k][0]) { const [a, b] = [list[k - 1], list[k]]; const t = clamp((y - a[0]) / (b[0] - a[0])); return a[1] + (b[1] - a[1]) * t * t * (3 - 2 * t); } return list.at(-1)[1]; };
-  const sheet = (nu, nv, spot, material) => {
-    const g = new THREE.PlaneGeometry(1, 1, nu, nv);
-    const { position } = g.attributes;
-    for (let i = 0; i < position.count; i += 1) position.setXYZ(i, ...spot((i % (nu + 1)) / nu, Math.floor(i / (nu + 1)) / nv));
-    g.computeVertexNormals();
-    put(material, g);
-    return g;
-  };
   // The rock in the corner of the open height, and the water let go at its head (greenhouse-rock.js, greenhouse-water.js).
   const cliff = makeRock();
   const flow = runWater(cliff);
-  const crag = new THREE.Mesh(skin(cliff, { cell: plain ? 0.1 : 0.074, coarse: plain ? 0.13 : 0.092, wetness: wetFrom(flow) }), lit(soft('#FFFFFF', { rough: 0.85 }), { kind: 'cliff' }));
+  const crag = new THREE.Mesh(skin(cliff, { cell: plain ? 0.1 : 0.080, coarse: plain ? 0.13 : 0.106, wetness: wetFrom(flow) }), lit(soft('#FFFFFF', { rough: 0.85 }), { kind: 'cliff' }));
   crag.name = 'crag';
   room.add(crag);
   const falls = pour(room, day, cliff, flow, { plain });
@@ -1565,14 +1553,26 @@ export function build(ctx) {
   lilies.position.set(POOL.at[0], POOL.y, -POOL.at[1]);
   room.add(lilies);
 
-  // The grotto's back: rock laid up the wall under the gallery, thick at its foot.
-  sheet(24, 12, (u, v) => {
+  // The grotto's back: rock laid up the wall under the gallery, thick at its foot, of the crag's own stone.
+  const back = new THREE.PlaneGeometry(1, 1, 38, 20);
+  const known = [];
+  for (let i = 0; i < back.attributes.position.count; i += 1) {
+    const [u, v] = [(i % 39) / 38, Math.floor(i / 39) / 20];
     const x = -4 + u * 6.65;
     const y = LOW - 0.05 + (1 - v) * (3.2 + 0.7 * rough(x * 0.9, 1, 3));
     const up = clamp((y - LOW) / 3.6);
-    const out = 0.44 * (1 - up) ** 0.8 + 0.16 * rough(x * 1.3, y * 1.6, 2) * (1 - up * 0.5) + 0.08 * rough(x * 4, y * 4.5, 6) + 0.05 * Math.abs(Math.sin(y * 5 + x));
-    return [Math.min(x, 2.6), y, -FRONT + 0.04 - clamp(out, v === 0 ? 0 : 0.03, 0.62)];
-  }, tufa);
+    // Laid in beds: each stands out by its own measure and breaks off short above.
+    const bed = y * 2.7 + 0.35 * rough(x * 0.8, y, 7);
+    const lip = (bed - Math.floor(bed)) ** 2 * 0.13 + 0.10 * rough(Math.floor(bed) * 3.7, x * 1.4, 4);
+    const out = 0.40 * (1 - up) ** 0.8 + (0.14 * rough(x * 1.3, y * 1.6, 2) + lip) * (1 - up * 0.5) + 0.05 * rough(x * 5, y * 5.5, 6);
+    back.attributes.position.setXYZ(i, Math.min(x, 2.6), y, -FRONT + 0.04 - clamp(out, v === 0 ? 0 : 0.03, 0.62));
+    known.push(0.55 + 0.45 * clamp(1 - lip * 3), 0.10 + 0.5 * clamp(rough(x * 1.7, 2, 9)), 0.5, 0.35 + 0.4 * rough(Math.floor(bed) * 5.1, Math.floor(x * 1.6), 1));
+  }
+  back.computeVertexNormals();
+  back.setAttribute('lore', new THREE.Float32BufferAttribute(known, 4));
+  const grotto = new THREE.Mesh(back, crag.material);
+  grotto.name = 'grotto';
+  room.add(grotto);
 
   ///////////////
   // Beds
@@ -1694,7 +1694,7 @@ export function build(ctx) {
 
   // The floor of the beds: elephant's ears and ferns before, thickets behind, moss and small flowers at the kerbs.
   for (const [x, d, n, long, high, k] of [[0.55, 6.25, 6, 0.55, 0.75, 1], [1.5, 6.2, 5, 0.5, 0.65, 1.1], [2.35, 3.7, 5, 0.42, 0.55, 1], [4.55, 7.2, 7, 0.6, 0.95, 1], [-3.45, 9.9, 7, 0.62, 0.9, 1.05], [-3.4, 12.4, 5, 0.5, 0.7, 1], [4.62, 5.9, 5, 0.5, 0.75, 1], [2.3, 14.3, 4, 0.34, 0.5, 1], [3.6, 2.4, 6, 0.55, 0.8, 0.95]]) crown([x, ground, -d], n - 1, { reach: 0.42, high, long: long * 1.08, wide: long * 0.86, k });
-  for (const [x, d, n, long, k] of [[0.5, 4.7, 9, 0.62, 1], [1.9, 3.75, 8, 0.6, 1], [1.35, 5.4, 9, 0.7, 0.95], [3.3, 3.5, 9, 0.75, 0.9], [-3.4, 7.05, 9, 0.6, 1], [-3.3, 9.0, 8, 0.55, 1.05], [-3.35, 10.9, 9, 0.65, 1], [-3.3, 13.1, 8, 0.55, 1], [4.55, 8.3, 9, 0.62, 1], [-1.7, 14.3, 8, 0.5, 1.05], [3.0, 14.3, 7, 0.46, 1], [3.1, 1.2, 9, 0.7, 0.9], [-3.55, 6.2, 8, 0.6, 1], [-1.75, 6.25, 7, 0.42, 1.05], [-3.7, 4.3, 8, 0.6, 1], [-1.72, 3.2, 6, 0.36, 1.1]]) fern([x, ground, -d], n - 2, long, { cell: r() < 0.55 ? 'boston' : 'tree', k, wide: 0.38, segs: 4 });
+  for (const [x, d, n, long, k] of [[0.5, 4.7, 9, 0.62, 1], [1.9, 3.75, 8, 0.6, 1], [1.35, 5.4, 9, 0.7, 0.95], [3.3, 3.5, 9, 0.75, 0.9], [-3.4, 7.05, 9, 0.6, 1], [-3.3, 9.0, 8, 0.55, 1.05], [-3.35, 10.9, 9, 0.65, 1], [-3.3, 13.1, 8, 0.55, 1], [4.55, 8.3, 9, 0.62, 1], [-1.7, 14.3, 8, 0.5, 1.05], [3.0, 14.3, 7, 0.46, 1], [3.1, 1.2, 9, 0.7, 0.9]]) fern([x, ground, -d], n - 2, long, { cell: r() < 0.55 ? 'boston' : 'tree', k, wide: 0.38, segs: 4 });
   for (const [x, d, n, cell, long] of [[0.42, 5.4, 6, 'calathea', 0.27], [2.4, 6.35, 6, 'caladium', 0.26], [-3.2, 8.35, 6, 'caladium', 0.28], [4.3, 9.0, 6, 'calathea', 0.28], [-3.2, 11.5, 6, 'calathea', 0.27], [0.45, 4.15, 5, 'caladium', 0.25], [-2.4, 14.25, 5, 'calathea', 0.25]]) crown([x, ground - 0.03, -d], n, { reach: 0.2, high: 0.3, long, wide: long * 0.82, cell, k: 0.95, segs: 3, cols: 2, stem: [0.45, 0.3, 0.2] });
   for (let q = 0; q < 9; q += 1) {
     const d = 6.95 + q * 0.86;
@@ -1729,6 +1729,8 @@ export function build(ctx) {
   const near = plantings(room, fronded, { giveWay });
   const nr = near.r;
   near.onRock(crag.geometry, plain);
+  // At the rock's foot, among the stones.
+  if (!plain) for (const [x, y, d, n, long] of [[-3.55, -4.85, 3.3, 9, 0.55], [-3.62, -4.6, 6.35, 9, 0.6], [-1.62, -4.92, 6.42, 7, 0.36], [-1.66, -4.92, 3.02, 6, 0.3]]) near.ladder([x, y, -d], n, long, { pairs: 14, k: 1.05 });
   for (let q = 0; q < (plain ? 8 : 20); q += 1) { const x = EDGE.wing + 0.15 + q * 0.24; near.trail([x, -0.02, -EDGE.front - 0.08], nr(0.35, 1.05), { yaw: Math.PI, kind: q % 4 === 1 ? 'jew' : q % 7 === 3 ? 'fig' : 'ivy' }); }
   for (let q = 0; q < (plain ? 3 : 6); q += 1) near.trail([EDGE.wing + 0.08, -0.02, -2.45 - q * 0.26], nr(0.4, 1.0), { yaw: Math.PI / 2, kind: q % 3 === 1 ? 'jew' : 'ivy' });
   const lead = lit(metal(soft('#5E6A66', { rough: 0.55, metal: 0.3 }), { grime: 0.6 }));
@@ -1772,7 +1774,7 @@ export function build(ctx) {
 
   // Creepers down the iron and the glass of the open height.
   for (const [x, y, d, wide, long] of [[3.9, 2.42, 2.35, 1.0, 1.4], [3.9, 2.42, 3.5, 1.1, 1.9], [3.9, 2.42, 4.7, 1.2, 2.3]]) leaf({ at: [x, y, -d], yaw: (-Math.sign(x) * Math.PI) / 2, rise: -1.42, bend: 0.12, long, wide, segs: 5, cols: 3, cell: 'spill', tint: hue(0.95), fold: -0.08, wave: 0.10, seed: d, foot: 0.85, stir: 0.8, flip: r() < 0.5 });
-  for (let q = 0; q < (plain ? 7 : 17); q += 1) near.trail([-3.86, 2.48, -(q < 11 ? 4.0 + q * 0.12 : 1.2 + (q - 11) * 0.14)], nr(0.5, q < 11 ? 1.9 : 1.1), { yaw: Math.PI / 2, out: 0.07, size: nr(0.06, 0.085), kind: q % 5 === 4 ? 'fig' : 'ivy' });
+  for (let q = 0; q < (plain ? 7 : 17); q += 1) near.trail([-3.86, 2.48, -([4.05, 4.12, 4.16, 4.22, 4.55, 4.6, 4.66, 5.0, 5.05, 5.12, 5.18, 1.2, 1.26, 1.33, 1.85, 1.9, 1.98][q] + nr(-0.03, 0.03))], nr(0.5, q < 11 ? 1.9 : 1.1) * (q % 4 === 1 ? 0.6 : 1), { yaw: Math.PI / 2, out: 0.07, spread: 0.22, size: nr(0.06, 0.085), kind: q % 5 === 4 ? 'fig' : 'ivy' });
   for (let q = 0; q < 4; q += 1) near.trail([-3.5 + q * 0.13, 3.86 + q * 0.12, -5.34], nr(0.7, 1.3), { yaw: 0, out: 0.05, size: 0.07 });
   for (const [x, y, long] of [[3.62, 3.6, 1.9], [3.3, 4.2, 1.5], [2.1, 1.6, 1.3]]) for (let q = 0; q < 3; q += 1) leaf({ at: [x + r(-0.1, 0.1), y, -5.36], yaw: r(-0.8, 0.8), rise: -1.35, bend: 0.22, long: long * r(0.7, 1.1), wide: 0.24, segs: 5, cell: 'ivy', tint: hue(1), fold: 0.25, foot: 0.8, stir: 1.2, swerve: r(-0.3, 0.3) });
   // The great lily: pads one could stand a child on, a flower open and one in bud.
