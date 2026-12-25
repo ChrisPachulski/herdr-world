@@ -107,6 +107,7 @@ function lit(ctx, how) {
       was(shader, renderer);
       shader.fragmentShader = SHADE + shader.fragmentShader
         .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n  reflectedLight.directDiffuse = reflectedLight.directSpecular = vec3(0.0);   // no lamp of another room comes through the walls')
+        .replace(/vec3 way = lampAt\[i\] - (\w+);/, 'if (wallIn > 0.0 && i != 1 && i != 3) continue;     // into the holes of the wall no other lamp comes\n    $&')
         .replace('float on = max(dot(n, way), 0.0);', 'fall *= chartBar(vInRoom, lampAt[i]) * wallOpen(lampAt[i]);\n    float on = max(dot(n, way), 0.0);')
         .replace('vec3 gloss = mix(', 'wallFind(vInRoom, n);\n  body *= chartAge(vInRoom, n);\n  vec3 gloss = mix(')
         .replace('float shade = shut.x * shut.y * shut.z;', 'float shade = shut.x * shut.y * shut.z * chartNook(vInRoom, n) * wallDeep();')

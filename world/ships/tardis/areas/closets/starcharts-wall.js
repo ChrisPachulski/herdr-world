@@ -4,10 +4,11 @@
 import { THREE, std, basic, canvasTex } from './kit.js';
 import { TAU, SERIF, hash, turned, slab, bar, bent, hoop, engrave, star } from './starry.js';
 import { gallifreyan } from '../../kit.js';
-import { KIND, chart, settle } from './starcharts-scrolls.js';
+import { FACE, KIND, chart, settle } from './starcharts-scrolls.js';
+import { SKIES, hung, isDark, laid, skies } from './starcharts-skies.js';
 import { PALE, fine, flat, touch, moulded, starry, run, upright, bayed, tagged, slipped, held, chest, ladder, ream, track } from './starcharts-parts.js';
 
-const X0 = -2, FROM = 2.46, W = 1.87, D = 0.4, BAYS = 4, PIL = 0.06, LONG = BAYS * W;
+const { x: X0, from: FROM, deep: D } = FACE, W = 1.87, BAYS = 4, PIL = 0.06, LONG = BAYS * W;
 // Each bay's rows of holes from the lowest up: from, to, how many across.
 const ROWS = [
   [[0.95, 1.4, 3], [1.4, 1.74, 4], [1.74, 2.06, 5], [2.06, 2.43, 4], [2.43, 2.8, 4], [2.99, 3.43, 4], [3.43, 3.8, 5], [3.8, 4.33, 3], [4.33, 4.87, 4]],
@@ -44,6 +45,12 @@ void wallFind(vec3 p, vec3 n) {
     wallCell = vec4(c + 0.009, c + wide - 0.009, r.x + 0.012, r.y - 0.012); wallAt = vec2(u, q.y); wallIn = ${g3(D)} - z;
     return;
   }
+}
+// The same where the hole is known.
+void wallHeld(vec3 p, vec3 n, vec4 hole) {
+  vec3 q = p + n * 0.006; float z = q.x - ${g3(X0)};
+  if (z > ${g3(D - 0.004)}) return;
+  wallCell = hole; wallAt = vec2(-q.z - ${g3(FROM)}, q.y); wallIn = ${g3(D)} - z;
 }
 // How much of a lamp is seen from there, past the hole's four edges.
 float wallOpen(vec3 l) {
@@ -97,34 +104,6 @@ vec3 wallLit(vec3 p, vec3 n, vec3 eye, vec3 body, vec3 gloss, float power, float
 // Its own finishes
 ///////////////
 
-// Two charts opened out, side by side: gold on night blue, and a sea chart of the sky on old vellum.
-function opened(pen, w, h) {
-  const s = w / 2;
-  for (const n of [0, 1]) {
-    pen.save(); pen.beginPath(); pen.rect(n * s, 0, s, h); pen.clip(); pen.translate(n * s, 0);
-    const ink = n ? '#3A2210' : '#F0C468';
-    const g = pen.createLinearGradient(0, 0, s, h);
-    for (const [q, tone] of n ? [[0, '#EAD6A4'], [0.5, '#E2C88C'], [1, '#D2B070']] : [[0, '#102A5C'], [0.5, '#1A3E80'], [1, '#0C2048']]) g.addColorStop(q, tone);
-    pen.fillStyle = g; pen.fillRect(0, 0, s, h);
-    for (let k = 0; k < 40; k += 1) { const x = hash(k * 3 + n) * s, y = hash(k * 7 + n) * h, r = 20 + hash(k) * 60, q = pen.createRadialGradient(x, y, 0, x, y, r), c = n ? (k % 3 ? '120,70,20' : '60,110,160') : (k % 3 ? '60,120,200' : '120,60,160'); q.addColorStop(0, 'rgba(' + c + ',0.16)'); q.addColorStop(1, 'rgba(' + c + ',0)'); pen.fillStyle = q; pen.fillRect(x - r, y - r, 2 * r, 2 * r); }
-    pen.strokeStyle = pen.fillStyle = ink;
-    pen.lineWidth = 4; pen.strokeRect(10, 10, s - 20, h - 20); pen.lineWidth = 1.2; pen.strokeRect(18, 18, s - 36, h - 36);
-    for (let k = 0; k < 44; k += 1) if (k % 2) { pen.fillRect(18, 18 + (k / 44) * (h - 36), 6, (h - 36) / 44); pen.fillRect(s - 24, 18 + (k / 44) * (h - 36), 6, (h - 36) / 44); }
-    const cx = s * (n ? 0.42 : 0.56), cy = h * (n ? 0.4 : 0.36);
-    for (const [r, wide] of [[150, 2.6], [142, 0.9], [104, 1.2], [58, 1.2]]) { pen.lineWidth = wide; pen.beginPath(); pen.arc(cx, cy, r, 0, TAU); pen.stroke(); }
-    pen.lineWidth = 0.9; pen.globalAlpha = 0.6;
-    for (let k = 0; k < 24; k += 1) { const a = (k / 24) * TAU; pen.beginPath(); pen.moveTo(cx + Math.sin(a) * 58, cy + Math.cos(a) * 58); pen.lineTo(cx + Math.sin(a) * (k % 2 ? 142 : 320), cy + Math.cos(a) * (k % 2 ? 142 : 320)); pen.stroke(); }
-    pen.globalAlpha = 1;
-    (n ? [['ship', 0.42, 0.4, 88], ['whale', 0.7, 0.75, 66], ['serpent', 0.26, 0.78, 50]] : [['lion', 0.56, 0.36, 90], ['swan', 0.28, 0.76, 62], ['scorpion', 0.74, 0.76, 56]]).forEach(([name, x, y, size]) => engrave(pen, name, x * s, y * h, size, { ink, gold: n ? '#8A1E10' : '#FFF0C0', wash: n ? 'rgba(40,90,150,0.42)' : 'rgba(240,196,104,0.24)', hatch: 0.4, join: true, fine: 1.4 }));
-    pen.fillStyle = n ? '#8A1E10' : '#FFEDBC';
-    for (let k = 0; k < 130; k += 1) star(pen, 28 + hash(k * 3 + n * 9) * (s - 56), 28 + hash(k * 7 + n * 5) * (h - 56), 1.6 + 5 * hash(k * 5) ** 4, 5);
-    // A course laid off across it, dashed, with its pricks.
-    pen.strokeStyle = n ? '#A02A18' : '#7AD0FF'; pen.lineWidth = 2.2; pen.setLineDash([9, 6]); pen.beginPath(); pen.moveTo(40, h * 0.62); pen.bezierCurveTo(s * 0.3, h * 0.5, s * 0.6, h * 0.72, s - 44, h * 0.54); pen.stroke(); pen.setLineDash([]);
-    gallifreyan(pen, s * (n ? 0.82 : 0.16), h * 0.12, 26, ink, 4 + n);
-    pen.fillStyle = ink; pen.textAlign = 'center'; pen.font = '700 25px ' + SERIF; pen.fillText(n ? 'MARE STELLARVM' : 'NOX PROFVNDA', s / 2, h - 38);
-    pen.restore();
-  }
-}
 // A map nobody here drew: threads and nodes of light, for the glasses that shine.
 function foreign(pen, w, h) {
   const g = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.7);
@@ -154,7 +133,7 @@ function webbed(pen, w, h) {
 export function finished(light, f, plain) {
   const tinted = (o) => Object.assign(std('#FFFFFF', { flat: false, ...o }), { vertexColors: true });
   const drawn = std('#FFFFFF', { rough: 0.62, flat: false, emissive: '#0A0806', side: THREE.DoubleSide });
-  drawn.map = canvasTex(768, 512, opened);
+  drawn.map = canvasTex(...SKIES, skies);
   const leaf = tinted({ rough: 0.88, emissive: '#0A0805' });
   leaf.map = canvasTex(64, 64, (pen, w, h) => { pen.fillStyle = '#FFFFFF'; pen.fillRect(0, 0, w, h); for (let k = 0; k < 32; k += 1) { pen.fillStyle = 'rgba(60,34,12,' + (0.1 + 0.4 * hash(k * 3)) + ')'; pen.fillRect(0, k * 2, w, 1); } });
   leaf.map.wrapS = leaf.map.wrapT = THREE.RepeatWrapping; leaf.map.repeat.set(9, 26);
@@ -300,15 +279,15 @@ function pressed(place, at, h, k) {
 }
 // A chart let hang half unrolled from a hole's edge, its drawn face out, the rest still wound at its foot.
 export function unrolled(place, at, x, y, w, drop, k, sheet) {
-  const { own } = at, [face, part] = typeof sheet === 'number' ? [at.tools.sheets(at), [(sheet % 3) / 3, sheet < 3 ? 0.5 : 0, (sheet % 3 + 1) / 3, sheet < 3 ? 1 : 0.5]] : [own.drawn, sheet];
+  const { own } = at, part = hung(sheet);
   const line = [[D - 0.14, y + 0.05], [D - 0.05, y + 0.035], [D + 0.004, y + 0.016], [D + 0.022, y - 0.02], [D + 0.02, y - drop * 0.4], [D + 0.03, y - drop * 0.75], [D + 0.05, y - drop]];
   const curve = new THREE.CatmullRomCurve3(line.map(([z, q]) => new THREE.Vector3(0, q, z))), N = 18, position = [], uv = [], index = [];
-  for (let i = 0; i <= N; i += 1) { const p = curve.getPointAt(i / N); for (const s of [0, 1]) { position.push((s - 0.5) * w, p.y, p.z + 0.004 * Math.sin(i * 0.9 + s * 2 + k)); uv.push(part[0] + s * (part[2] - part[0]), part[3] + (i / N) * (part[1] - part[3])); } if (i) { const a = i * 2 - 2; index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+  for (let i = 0; i <= N; i += 1) { const p = curve.getPointAt(i / N); for (const s of [0, 1]) { position.push((s - 0.5) * w, p.y, p.z + 0.004 * Math.sin(i * 0.9 + s * 2 + k)); uv.push(part[0] + s * (part[2] - part[0]), Math.min(0.997, part[1] + (((1 - i / N) * curve.getLength()) / w) * (part[2] - part[0]) * (SKIES[0] / SKIES[1]))); } if (i) { const a = i * 2 - 2; index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
   const made = new THREE.BufferGeometry();
   made.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); made.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); made.setIndex(index); made.computeVertexNormals();
   const hang = place.on([x, 0, 0], [0, 0, (hash(k) - 0.5) * 0.05]);
-  hang.put(face, made);
-  chart(hang, own, 0.021, w + 0.012, k * 3 + 1, [w / 2 + 0.006, y - drop - 0.012, D + 0.062], [0, Math.PI / 2, 0], { kind: KIND.roller, tied: 0, sheet: part[0] < 0.4 ? 4 : 0 });
+  hang.put(own.drawn, made);
+  chart(hang, own, 0.021, w + 0.012, k * 3 + 1, [w / 2 + 0.006, y - drop - 0.012, D + 0.062], [0, Math.PI / 2, 0], { kind: KIND.roller, tied: 0, sheet: isDark(sheet) ? 4 : 0 });
 }
 // The things that shine: a slab of glass with a chart of light in it on a brass foot, or a ball of the same.
 function shining(place, at, h, k, tone, round) {
@@ -360,6 +339,7 @@ function filled(at) {
     ROWS[b].forEach(([y0, , n], j) => {
       for (let i = 0; i < n; i += 1) {
         const h = holeOf(b, j, i), k = b * 97 + j * 31 + i * 13 + 5, chance = hash(k * 1.3), what = SET[[b, j, i]] ?? (chance < 0.09 && n < 6 ? 'pile' : chance < 0.105 && n < 5 ? 'press' : 'heap');
+        bay.hole = [at.along - FROM + h.x - h.w / 2, at.along - FROM + h.x + h.w / 2, h.y, h.y + h.h];
         const glow = GLOWS.findIndex(([p, q, r]) => p === b && q === j && r === i);
         if (glow >= 0) shining(bay, at, h, k, GLOWS[glow][3], glow === 1 || glow === 3);
         else if (what === 'gap') {
@@ -398,13 +378,13 @@ export function chartWall(at) {
   // Let down here and there, half open.
   const bays = [0, 1, 2, 3].map((b) => wall.on([spread(b), 0, 0]));
   const drop = (b, j, i, w, long, k, part) => { const h = holeOf(b, j, i); unrolled(bays[b], at, h.x, h.y, w, long, k, part); };
-  drop(0, 2, 3, 0.24, 0.42, 5, [0.0, 0.0, 0.5, 1.0]); drop(1, 3, 2, 0.27, 0.46, 9, [0.5, 0.0, 1.0, 1.0]); drop(3, 7, 1, 0.24, 0.4, 33, 2); drop(3, 3, 3, 0.25, 0.5, 14, [0.0, 0.0, 0.5, 1.0]); drop(2, 7, 0, 0.33, 0.5, 21, 1); drop(0, 8, 2, 0.3, 0.6, 27, [0.0, 0.0, 0.5, 1.0]);
+  drop(0, 2, 3, 0.25, 0.42, 5, 0); drop(1, 3, 2, 0.27, 0.46, 9, 1); drop(3, 7, 1, 0.25, 0.42, 33, 3); drop(3, 3, 3, 0.26, 0.45, 14, 2); drop(2, 7, 0, 0.31, 0.5, 21, 5); drop(0, 8, 2, 0.32, 0.54, 27, 4);
   // What has been left on the ledge.
   const ledge = wall.on([0, 0.901, 0.515]);
   const long = (x, z, r, l, k, turn, o) => { touch(ledge, own, x + l / 2, 0, z, l * 1.1, r * 4); chart(ledge, own, r, l, k, [x, r, z], [0, -Math.PI / 2 + turn, 0], o); };
   long(2.62, 0.02, 0.036, 0.62, 11, 0.03, { kind: 0, tied: 2 }); long(3.55, 0.0, 0.03, 0.46, 24, -0.05, { kind: KIND.leather }); long(5.5, 0.01, 0.03, 0.6, 23, -0.04, { kind: KIND.roller, tied: 4 }); long(7.5, 0.0, 0.034, 0.56, 31, 0.04, { kind: 0, tied: 3, sheet: 4 }); long(9.0, 0.02, 0.026, 0.52, 37, 0.0, { kind: KIND.lacquer });
   loupe(ledge.on([4.3, 0, 0.03]), at, 1.2); dividers(ledge.on([6.45, 0, 0.02]), at, 1.35);
-  { const sheet = new THREE.PlaneGeometry(0.44, 0.15, 12, 1).rotateX(-Math.PI / 2), p = sheet.attributes.position; for (let i = 0; i < p.count; i += 1) p.setY(i, 0.004 + 0.02 * Math.max(0, Math.abs(p.getX(i)) / 0.22 - 0.72) ** 1.5 * 6); sheet.computeVertexNormals(); const uv = sheet.attributes.uv; for (let i = 0; i < uv.count; i += 1) uv.setXY(i, 0.52 + 0.46 * uv.getX(i), 0.45 + 0.3 * uv.getY(i)); ledge.put(own.drawn, sheet, [6.72, 0, 0.0], [0, 0.03, 0]); }
+  { const part = laid(at.laid += 1, 0.34), sheet = new THREE.PlaneGeometry(0.44, 0.15, 12, 1).rotateX(-Math.PI / 2), p = sheet.attributes.position; for (let i = 0; i < p.count; i += 1) p.setY(i, 0.004 + 0.02 * Math.max(0, Math.abs(p.getX(i)) / 0.22 - 0.72) ** 1.5 * 6); sheet.computeVertexNormals(); const uv = sheet.attributes.uv; for (let i = 0; i < uv.count; i += 1) uv.setXY(i, part[0] + (part[2] - part[0]) * uv.getX(i), part[1] + (part[3] - part[1]) * uv.getY(i)); ledge.put(own.drawn, sheet, [6.72, 0, 0.0], [0, 0.03, 0]); }
   ledge.put(f.bronze, turned([[0.02, 0], [0.022, 0.006], [0.016, 0.014], [0.006, 0.018], [0.009, 0.028], [0, 0.034]], 18), [6.86, 0.004, 0.02]);
   // On top of all, under the frieze, what nobody has had down in a century.
   for (let k = 0; k < 11; k += 1) { const r = 0.03 + 0.025 * hash(k * 3), x = FROM + 0.4 + k * 0.62 + 0.2 * hash(k); chart(wall, own, r, 0.4 + 0.4 * hash(k * 5), k * 13 + 400, [x, 5.04 + r, 0.4 - 0.12 * hash(k * 7)], [0, -Math.PI / 2 + (hash(k * 9) - 0.5) * 0.2, 0], { tint: '#B8A890' }); }
