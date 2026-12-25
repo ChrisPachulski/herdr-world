@@ -22,9 +22,9 @@ const seat = (a, off) => { const [y, z] = loop(off)(a); const n = [Math.cos(a) /
 
 // The outline of a cut strap: round edges, a flat face with a little give in its middle.
 const EDGE = [];
-for (let k = 0; k <= 6; k += 1) { const q = (-90 + k * 30) * DEG; EDGE.push([1, Math.cos(q), Math.sin(q)]); }
-for (const x of [0.5, 0, -0.5]) EDGE.push([x, 0, 1.08]);
-for (let k = 0; k <= 6; k += 1) { const q = (90 + k * 30) * DEG; EDGE.push([-1, Math.cos(q), Math.sin(q)]); }
+for (let k = 0; k <= 4; k += 1) { const q = (-90 + k * 45) * DEG; EDGE.push([1, Math.cos(q), Math.sin(q)]); }
+for (const x of [0]) EDGE.push([x, 0, 1.08]);
+for (let k = 0; k <= 4; k += 1) { const q = (90 + k * 45) * DEG; EDGE.push([-1, Math.cos(q), Math.sin(q)]); }
 EDGE.push([0, 0, -1], EDGE[0]);
 // Leather led along a path of [y, z], with its ends rounded over the length "ends".
 function strap(path, wide, thick, rows, ends = 0) {
@@ -99,41 +99,41 @@ export default {
     // The strap itself: wide under the face, narrower round the back of the wrist.
     const body = group(g);
     const still = crew(body);
-    const needle = new THREE.CylinderGeometry(1, 1, 1.75, 5, 1, true).rotateX(Math.PI / 2);
+    const needle = new THREE.CylinderGeometry(1, 1, 1.75, 3, 1, true).rotateX(Math.PI / 2);
     const sew = (pile, lines) => { for (const [at, turn] of lines) pile.put(thread, needle, at, turn, [0.0005, 0.00042, 0.0016]); };
     const width = (a) => mix(0.04, 0.057, ease(clamp((Math.cos(a - TILT) + 0.35) / 1.1)));
     const turn = (v) => (v * 360 + 180) * DEG;
-    const cuff = strap((v) => loop()(turn(v)), (v) => width(turn(v)), THICK, 60);
+    const cuff = strap((v) => loop()(turn(v)), (v) => width(turn(v)), THICK, 52);
     still.put(hide, cuff.g);
     sew(still, cuff.lines);
     // The belt sewn round it, its hole punched end through the buckle.
     const [from, to] = [70 * DEG, 292 * DEG];
-    const belt = strap((v) => loop(0.0031)(mix(from, to, v)), () => 0.021, 0.0026, 36, 0.009);
+    const belt = strap((v) => loop(0.0031)(mix(from, to, v)), () => 0.021, 0.0026, 30, 0.009);
     still.put(dark, belt.g);
     sew(still, belt.lines);
     const buckle = seat(94 * DEG, 0.0046);
     const frame = roundRect(0.031, 0.024, 0.0045);
     const eye = roundRect(0.0242, 0.0172, 0.0026);
-    frame.holes.push(new THREE.Path(eye.getPoints(6).reverse()));
-    still.put(brass, cut(frame, 0.0026, 0.0008, 5), buckle.at, [buckle.turn, 0, 0]);
+    frame.holes.push(new THREE.Path(eye.getPoints(3).reverse()));
+    still.put(brass, cut(frame, 0.0026, 0.0008, 4), buckle.at, [buckle.turn, 0, 0]);
     const pin = seat(94 * DEG, 0.0066);
     still.put(old, new THREE.CapsuleGeometry(0.00095, 0.0165, 3, 8), pin.at, [pin.turn, 0, 0]);
-    for (const a of [118, 130, 154]) { const h = seat(a * DEG, 0.0044); still.put(brass, new THREE.TorusGeometry(0.0013, 0.0004, 5, 12), h.at, [h.turn, 0, 0]); still.put(black, new THREE.CircleGeometry(0.0012, 14), h.at, [h.turn, 0, 0]); }
+    for (const a of [118, 130, 154]) { const h = seat(a * DEG, 0.0044); still.put(brass, new THREE.TorusGeometry(0.0013, 0.0004, 4, 10), h.at, [h.turn, 0, 0]); still.put(black, new THREE.CircleGeometry(0.0012, 14), h.at, [h.turn, 0, 0]); }
     const keeper = seat(142 * DEG, 0.0046);
     still.put(hide, block(0.0265, 0.0062, 0.0022, 0.0009), keeper.at, [keeper.turn, 0, 0]);
-    for (const x of [-1, 1]) for (const a of [76, 280]) { const r = seat(a * DEG, 0.0042); still.put(brass, new THREE.SphereGeometry(0.0016, 12, 4, 0, TAU, 0, Math.PI / 2), [x * 0.0062, r.at[1], r.at[2]], [r.turn + Math.PI / 2, 0, 0], [1, 0.6, 1]); }
+    for (const x of [-1, 1]) for (const a of [76, 280]) { const r = seat(a * DEG, 0.0042); still.put(brass, new THREE.SphereGeometry(0.0016, 10, 3, 0, TAU, 0, Math.PI / 2), [x * 0.0062, r.at[1], r.at[2]], [r.turn + Math.PI / 2, 0, 0], [1, 0.6, 1]); }
 
     // The control face: a black case with a brass rim, sunk in the leather.
     const top = seat(TILT, 0.0028);
     const lean = top.turn + Math.PI / 2;
     const face = group(body, top.at, [lean, 0, 0]);
     const fixed = crew(face);
-    const flat = (w, d, r, high, bevel) => cut(roundRect(w - bevel * 2, d - bevel * 2, r), high, bevel, 6).rotateX(-Math.PI / 2);
+    const flat = (w, d, r, high, bevel) => cut(roundRect(w - bevel * 2, d - bevel * 2, r), high, bevel, 4).rotateX(-Math.PI / 2);
     fixed.put(black, flat(0.049, 0.039, 0.005, 0.009, 0.0008), [0, -0.0046, 0]);
     const rim = roundRect(0.0475, 0.0375, 0.005);
-    rim.holes.push(new THREE.Path(roundRect(0.0437, 0.0337, 0.0036).getPoints(4).reverse()));
-    fixed.put(brass, cut(rim, 0.0018, 0.0006, 6).rotateX(-Math.PI / 2), [0, 0.0042, 0]);
-    for (const x of [-1, 1]) for (const z of [-1, 1]) fixed.put(brass, new THREE.SphereGeometry(0.0011, 10, 3, 0, TAU, 0, Math.PI / 2), [x * 0.0202, 0.0045, z * 0.0152], [0, 0, 0], [1, 0.6, 1]);
+    rim.holes.push(new THREE.Path(roundRect(0.0437, 0.0337, 0.0036).getPoints(3).reverse()));
+    fixed.put(brass, cut(rim, 0.0018, 0.0006, 4).rotateX(-Math.PI / 2), [0, 0.0042, 0]);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) fixed.put(brass, new THREE.SphereGeometry(0.0011, 8, 2, 0, TAU, 0, Math.PI / 2), [x * 0.0202, 0.0045, z * 0.0152], [0, 0, 0], [1, 0.6, 1]);
     const plate = canvasTex(512, 396, (pen, w, h) => {
       pen.fillStyle = '#1B1813';
       pen.fillRect(0, 0, w, h);
@@ -176,7 +176,7 @@ export default {
     window.name = 'window';
     const lip = roundRect(0.027, 0.0108, 0.0016);
     lip.holes.push(new THREE.Path(roundRect(0.0246, 0.0085, 0.0008).getPoints(2).reverse()));
-    fixed.put(old, cut(lip, 0.0012, 0.0004, 3).rotateX(-Math.PI / 2), [0.0072, 0.0046, -0.0083]);
+    fixed.put(old, cut(lip, 0.0012, 0, 2).rotateX(-Math.PI / 2), [0.0072, 0.0046, -0.0083]);
     // The keys, two rows of five, each lit from under.
     const cap = block(0.0066, 0.0021, 0.0046, 0.0007).translate(0, 0.0008, 0);
     const hues = ['#FF9428', '#FF9428', '#2F9CFF', '#FF9428', '#FF3C14'];
@@ -187,7 +187,7 @@ export default {
     // The dish: folded flat under the flap, up on its stalk when it is open.
     const dish = group(face, [-0.0142, 0.0054, -0.008]);
     dish.name = 'dish';
-    put(dish, lathe([[0, 0], [0.0025, 0.0002], [0.0048, 0.0012], [0.0059, 0.0025], [0.0062, 0.0027], [0.0057, 0.0027], [0.0045, 0.0016], [0.0022, 0.0007], [0, 0.0005]], 32, 1), brass);
+    put(dish, lathe([[0, 0], [0.0025, 0.0002], [0.0048, 0.0012], [0.0059, 0.0025], [0.0062, 0.0027], [0.0057, 0.0027], [0.0045, 0.0016], [0.0022, 0.0007], [0, 0.0005]], 22, 1), brass);
     put(dish, lathe([[0.0004, 0], [0.0004, 0.0028, 1], [0.0009, 0.0031], [0.0006, 0.0039], [0, 0.0041]], 12, 2), metals.copper());
     fixed.done();
     still.done();
@@ -198,16 +198,16 @@ export default {
     const run = new THREE.CatmullRomCurve3([[-0.0035, -0.0012], [0.0028, 0.0012], [0.0062, 0.0085], [0.0072, 0.021], [0.0062, 0.0335], [0.0022, 0.0418], [-0.0062, 0.0448], [-0.0125, 0.0452]].map(([y, z]) => new THREE.Vector3(0, y, z)));
     const over = (v) => { const p = run.getPoint(clamp(v)); const e = v < 0 ? v : v > 1 ? v - 1 : 0; const q = e ? run.getTangent(e < 0 ? 0 : 1) : null; return q ? [p.y + q.y * e * 0.06, p.z + q.z * e * 0.06] : [p.y, p.z]; };
     const lid = crew(flap);
-    const cover = strap(over, () => 0.0525, 0.0028, 26, 0.0085);
+    const cover = strap(over, () => 0.0525, 0.0028, 22, 0.0085);
     lid.put(hide, cover.g);
     sew(lid, cover.lines);
-    lid.put(brass, new THREE.CylinderGeometry(0.0016, 0.0016, 0.044, 14).rotateZ(Math.PI / 2), [0, -0.0005, -0.0008]);
+    lid.put(brass, new THREE.CylinderGeometry(0.0016, 0.0016, 0.044, 10).rotateZ(Math.PI / 2), [0, -0.0005, -0.0008]);
     let end = 0.6;
     while (end < 0.95 && over(end)[0] > -0.0035) end += 0.005;
     const [here, past] = [over(end), over(end + 0.01)];
     const slope = Math.atan2(past[0] - here[0], past[1] - here[1]);
-    lid.put(brass, lathe([[0.0033, 0], [0.003, 0.0008], [0.0018, 0.0018], [0, 0.002]], 24, 3).rotateX(Math.PI / 2), [0, here[0] + Math.cos(slope) * 0.0013, here[1] - Math.sin(slope) * 0.0013], [-slope - Math.PI / 2, 0, 0], [1.1, 1.1, 1.1]);
-    lid.put(brass, lathe([[0.0098, 0], [0.0099, 0.0008], [0.0092, 0.0014], [0.0084, 0.0011], [0.008, 0.0007]], 40, 2), [0, 0.0083, 0.0205], [0.02, 0, 0]);
+    lid.put(brass, lathe([[0.0033, 0], [0.003, 0.0008], [0.0018, 0.0018], [0, 0.002]], 20, 2).rotateX(Math.PI / 2), [0, here[0] + Math.cos(slope) * 0.0013, here[1] - Math.sin(slope) * 0.0013], [-slope - Math.PI / 2, 0, 0], [1.1, 1.1, 1.1]);
+    lid.put(brass, lathe([[0.0098, 0], [0.0099, 0.0008], [0.0092, 0.0014], [0.0084, 0.0011], [0.008, 0.0007]], 36, 1), [0, 0.0083, 0.0205], [0.02, 0, 0]);
     lid.done();
     const badge = canvasTex(256, 256, (pen, w) => {
       pen.fillStyle = '#A87A38';
@@ -247,7 +247,7 @@ export default {
     put(flap, slip, mat('#FFFFFF', { map: label, rough: 0.85 }), [0, 0, 0.021]);
     // A pilot light on the side of the case, never quite off.
     const pilot = lit('#FF8A3A', 1);
-    put(face, new THREE.SphereGeometry(0.0011, 10, 6), pilot, [0.0246, 0.0012, 0.006]);
+    put(face, new THREE.SphereGeometry(0.0011, 8, 5), pilot, [0.0246, 0.0012, 0.006]);
     const ember = halo(face, '#FF8A3A', 0.016, [0.0252, 0.0012, 0.006], 0.3);
     const glow = halo(face, '#FFB468', 0.075, [0, 0.012, 0.002], 0);
 
