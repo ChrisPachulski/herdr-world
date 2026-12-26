@@ -564,8 +564,6 @@ function innerFittings(left, right) {
   }
 }
 
-let built = null;                                   // the doors in the room, for idle to light by what is outside
-
 // The inside of the police box doors, set in the bulkhead at the top of the ramp. They are the
 // box's own front doors, both faces of them, standing where the box's doors stand once the box is
 // moved into the room (THRESHOLD.room minus THRESHOLD.ship), so the doors seen from the hangar
@@ -667,8 +665,7 @@ export function innerDoors(scene, mats) {
   const lit = new THREE.Mesh(floor, daylight);
   lit.visible = false;
   scene.add(lit);
-  built = { left: hinges[0], right: hinges[1], lit, panes: [pane], open: 0, strength: HANGAR.strength };
-  return built;
+  return { left: hinges[0], right: hinges[1], lit, panes: [pane], open: 0, strength: HANGAR.strength };
 }
 
 ///////////////
@@ -685,9 +682,8 @@ const FIRE = new THREE.Color(1.0, 0.5, 0.16);
 const ICE = new THREE.Color(0.3, 0.52, 1.0);
 const TINT = new THREE.Color();
 
-// `parts` is what inside() returned; left out, the doors built last. Every frame while aboard.
-export function idle(t, parts, drive = {}) {
-  const doors = parts?.panes ? parts : built;
+// `doors` is what inside() returned, or nothing where no room is built. Every frame while aboard.
+export function idle(t, doors, drive = {}) {
   if (!doors) return;
   const flying = drive.phase === 'lift' || drive.phase === 'vortex' || drive.phase === 'land';
   if (flying) {
