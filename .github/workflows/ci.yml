@@ -38,6 +38,10 @@ jobs:
           node-version: ${{ matrix.node }}
       # No npm install: there are no dependencies, and no Herdr on these machines.
       - name: Bridge, world and demo tests
+        # One TARDIS test keeps every drawn triangle of the ship, and needs more heap than the 2 GB node
+        # allows itself on the 7 GB macOS machines. On Linux node already allows 4 GB.
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: node tests/run.mjs all --test-shard=${{ matrix.part.shard }}
       # These two run once on each system and each Node, beside the first part of the tests.
       - name: Every ship against the ship contract
