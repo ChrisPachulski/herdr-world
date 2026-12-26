@@ -1764,7 +1764,7 @@ const WORKED = [
     act: 'sessions',
     label: 'Monitor: open this session',
     seconds: 0.6,
-    session: () => sessionAt(current?.deref(), i),
+    session: () => sessionAt(current, i),
     move: (p, parts) => {
       parts.flash = { row: i, at: parts.now };
       parts.woke = parts.now;
@@ -1906,8 +1906,8 @@ function spread(parts, name) {
   parts.spread += 1;
 }
 
-// The console's parts as last idled, so a row of the monitor can say which session it holds: held
-// weakly, so a room no longer used is not kept by it.
+// The console's parts as last idled, so a row of the monitor can say which session it holds. It keeps
+// that one room and no more. (A WeakRef here kept every room a test built until its file's run turned.)
 let current = null;
 
 ///////////////
@@ -2009,7 +2009,7 @@ function castBy(parts, feet) {
   }
 }
 export function idle(t, parts, drive = {}, all = {}) {
-  if (current?.deref() !== parts) current = new WeakRef(parts);
+  current = parts;
   const dt = parts.last === null ? 0 : Math.min(0.1, Math.max(0, t - parts.last));
   parts.last = t;
   parts.now = t;
