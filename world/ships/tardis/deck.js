@@ -11,6 +11,7 @@ import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
 import { TAU, FACE, heap, gallifreyan } from './kit.js';
 import { plain } from './worn.js';
 import { dressed } from './shell-light.js';
+import { woolly, flatPile, squarePath, cord, cordWool } from './areas/carpets.js';
 import { M, look, shade, hash, yard, air, dark, lamp, FLAT, flat, sector, facing, between, cutAll, inside, plate, framed, girder, bulkhead, ball, prints, printed } from './ironwork.js';
 import { PIT, LANDING, FOOT, HEAD, WIDE, LAND, DECK, WALL, STAIR, STEPS, WELL, BENCH, SEAT, PERCH, GALLERY, CLIMB, climbY, LADDER, ladderAt, rampY, BULKHEAD, PIPES, STRUTS, HOLE as OPENING } from './plan.js';
 
@@ -1091,11 +1092,49 @@ function belongings(iron) {
       return z + h;
     }, 0);
   });
-  // The mat at the doors.
-  iron.metal(sector(0, 0, LANDING + 0.001), (c) => {
-    c.slab([[-0.44, 6.42], [0.44, 6.42], [0.44, 6.98], [-0.44, 6.98]], 0, 0.014, look('#3E2A18', 0, 0.05), 0.006, look('#5A4026', 0, 0.05));
-    printed(c, 'mat', -0.425, 0.425, 6.435, 6.965, 0.0145);
-  });
+}
+
+// The mat at the doors: coir, bound with a cord, worn down where one stands. It reads from inside.
+const matPicture = () => canvasTex(720, 448, (pen, w, h) => {
+  pen.fillStyle = '#4A3420';
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 9000; i += 1) { pen.fillStyle = ['rgba(120,86,48,0.55)', 'rgba(24,14,8,0.5)', 'rgba(158,120,70,0.4)'][i % 3]; pen.fillRect(hash(i * 1.3) * w, hash(i * 2.7) * h, 2, 5); }
+  pen.strokeStyle = 'rgba(22,12,6,0.85)';
+  pen.lineWidth = 14;
+  pen.strokeRect(24, 24, w - 48, h - 48);
+  pen.save();
+  pen.globalAlpha = 0.85;
+  gallifreyan(pen, w / 2, h / 2, h * 0.34, '#1A0E06', 5);
+  pen.restore();
+  for (const x of [0.36, 0.64]) {                 // worn to the backing where one stands
+    const rub = pen.createRadialGradient(w * x, h * 0.55, 0, w * x, h * 0.55, h * 0.34);
+    rub.addColorStop(0, 'rgba(150,118,76,0.55)');
+    rub.addColorStop(1, 'rgba(150,118,76,0)');
+    pen.fillStyle = rub;
+    pen.fillRect(0, 0, w, h);
+  }
+});
+// What the roundels throw on the landing, for wool: it follows the lights knob and turns with the room in flight, as the ironwork does.
+function landingLit(material, strength) {
+  const key = 'landing-lit ' + strength;
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { matWash: air.wash, matShine: air.shine });
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', () => '#include <common>\nuniform float matWash, matShine;')
+      .replace('#include <lights_fragment_begin>', () => `totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.0, 0.73, 0.47), vec3(0.09, 0.27, 0.23), matWash) * matShine * ${strength.toFixed(2)};\n#include <lights_fragment_begin>`);
+  };
+  material.customProgramCacheKey = () => key;
+  return material;
+}
+function doorMat(room) {
+  const pile = heap(room), size = [0.86, 0.54], at = [0, LANDING + 0.001, 6.7], turn = [0, Math.PI, 0];
+  const coir = std('#FFFFFF', { flat: false, rough: 1 });
+  coir.map = matPicture();
+  landingLit(coir, plain ? 1.5 : 1.9);
+  woolly(coir, { size, tall: 0.014, cell: 0.0042, bald: 0, plush: 0.55, nap: 0.1, by: 'doormat', wear: 'thin += 0.7 * max(smoothstep(0.15, 0.05, length((rug - vec2(-0.12, -0.03)) * vec2(1.0, 0.6))), smoothstep(0.15, 0.05, length((rug - vec2(0.12, -0.03)) * vec2(1.0, 0.6))));' });
+  pile.put(coir, flatPile(...size, 0.0145), at, turn);
+  pile.put(landingLit(cordWool(['#3E2A18']), plain ? 1.5 : 1.8), cord(squarePath(0.4355, 0.2755, 0.012), 0.0155, 0.017), at, turn);
+  pile.done();
 }
 
 ///////////////
@@ -1210,25 +1249,6 @@ export function build({ zones, mats }) {
     ['script1', 128, 128, scripted(3)],
     ['script2', 128, 128, (pen, w, h) => { pen.fillStyle = '#2A3454'; pen.fillRect(0, 0, w, h); gallifreyan(pen, w / 2, h / 2, h * 0.42, '#D8B45A', 8); }],
     ['tartan', 256, 512, tartan],
-    ['mat', 720, 448, (pen, w, h) => {
-      pen.fillStyle = '#4A3420';
-      pen.fillRect(0, 0, w, h);
-      for (let i = 0; i < 9000; i += 1) { pen.fillStyle = ['rgba(120,86,48,0.55)', 'rgba(24,14,8,0.5)', 'rgba(158,120,70,0.4)'][i % 3]; pen.fillRect(hash(i * 1.3) * w, hash(i * 2.7) * h, 2, 5); }
-      pen.strokeStyle = 'rgba(22,12,6,0.85)';
-      pen.lineWidth = 14;
-      pen.strokeRect(24, 24, w - 48, h - 48);
-      pen.save();
-      pen.globalAlpha = 0.85;
-      gallifreyan(pen, w / 2, h / 2, h * 0.34, '#1A0E06', 5);
-      pen.restore();
-      for (const x of [0.36, 0.64]) {                 // worn to the backing where one stands
-        const rub = pen.createRadialGradient(w * x, h * 0.55, 0, w * x, h * 0.55, h * 0.34);
-        rub.addColorStop(0, 'rgba(150,118,76,0.55)');
-        rub.addColorStop(1, 'rgba(150,118,76,0)');
-        pen.fillStyle = rub;
-        pen.fillRect(0, 0, w, h);
-      }
-    }],
   ]);
   const iron = yard(room, 'tardis-deck');
   const below = new THREE.Group();
@@ -1246,6 +1266,7 @@ export function build({ zones, mats }) {
   ladder(room, iron);
   hold(iron);
   belongings(iron);
+  doorMat(room);
   iron.done({ bone: dressed().coral });
   bilge.done();
   jumpSeat(room);

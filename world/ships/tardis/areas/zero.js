@@ -27,7 +27,7 @@ import { heavenly } from './closets/starry.js';
 import { clock } from './closets/orbits.js';
 import {
   hash, sheet, turned, bead, block, moulding, bar, plump, crew, curtain, cover, thrown, fringe, trailing,
-  dataTex, skinned, drawPlaster, drawBronze, drawWalnut, drawDrape, drawQuilt, drawThrow, drawLinen, drawBrocade, drawHide, drawChina, drawPlaid, drawRope, lampedRoom,
+  dataTex, reliefOf, skinned, drawPlaster, drawBronze, drawWalnut, drawDrape, drawQuilt, drawThrow, drawLinen, drawBrocade, drawHide, drawChina, drawPlaid, drawRope, lampedRoom,
 } from '../props/bedroom-kit.js';
 
 const [CX, CZ] = ZERO.at;
@@ -138,6 +138,16 @@ function drawFloorLight(pen, w) {
 ///////////////
 // The floor
 ///////////////
+
+// The height of stone nine hundred years walked on: worn into low hollows as wide as a foot and smooth over all, with a
+// few pores still open. No line in it anywhere. It runs on over its own edges.
+function drawTrodden(pen, w, h) {
+  pen.fillStyle = 'rgb(128,128,128)';
+  pen.fillRect(0, 0, w, h);
+  const soft = (x, y, r, ink, a) => { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) if (x + dx + r > 0 && x + dx - r < w && y + dy + r > 0 && y + dy - r < h) blot(pen, x + dx, y + dy, r, r * 0.86, ink, a); };
+  for (let k = 0; k < 150; k += 1) soft(hash(k * 1.7) * w, hash(k * 2.9) * h, w * (0.05 + 0.13 * hash(k * 4.3)), k % 2 ? '96,96,96' : '160,160,160', 0.3);
+  for (let k = 0; k < 340; k += 1) soft(hash(k * 3.1 + 5) * w, hash(k * 5.3 + 2) * h, w * (0.002 + 0.0035 * hash(k * 7.7)), '40,40,40', 0.35 + 0.3 * hash(k));
+}
 
 // Broad brown flags laid in two rings round the zero field, fine dark seams between them, each its
 // own shade, clouded and finely crazed. Its colour, or its gloss (green how rough, blue how metal).
@@ -672,10 +682,48 @@ function bed(room, mats) {
   // true circle and drawn out to its oval.
   const mean = (RUG[0] + RUG[1]) / 2;
   const warm = (material) => { material.emissiveMap = material.map; material.emissive.set('#FFD8A8'); material.emissiveIntensity = 0.12; return material; };
-  const rug = roundCarpet(mats.rug, mean, 0.014, { colors: ['#4A1610', '#6A4426'], long: 0.085, seed: 41, finish: warm });
+  const rug = roundCarpet(mats.rug, mean, 0.014, { colors: ['#4A1610', '#6A4426'], long: 0.085, seed: 41, finish: warm, sides: LOW ? 72 : 168 });
   rug.position.set(0, 0.003, -0.16);
-  rug.scale.set(RUG[0] / mean, 1, RUG[1] / mean);
+  // Woven for this place: an oval, but where it comes to the zero ring its edge draws back round it, its borders with it.
+  const home = new THREE.Vector3(CX, 0, CZ).sub(new THREE.Vector3(where[0], 0, where[2])).applyAxisAngle(new THREE.Vector3(0, 1, 0), -facing);
+  shaped(rug, mean, roundTheRing([home.x, home.z + 0.16], FIELD + 0.18));
   group.add(rug);
+}
+// The rug's outline, as a place and the way out from it at each of its bearings: an oval, drawn in wherever it would
+// come within "clear" of "ring".
+function roundTheRing([rx, rz], clear) {
+  const n = 256;
+  let far = Array.from({ length: n }, (_, i) => {
+    const [x, z] = [Math.sin((i / n) * TAU) * RUG[0], Math.cos((i / n) * TAU) * RUG[1]];
+    if (Math.hypot(x - rx, z - rz) >= clear) return 1;
+    const [a, b, c] = [x * x + z * z, -2 * (x * rx + z * rz), rx * rx + rz * rz - clear * clear];
+    return Math.min(1, (-b - Math.sqrt(Math.max(0, b * b - 4 * a * c))) / (2 * a));
+  });
+  for (let k = 0; k < 14; k += 1) far = far.map((v, i) => (far[(i + n - 1) % n] + 2 * v + far[(i + 1) % n]) / 4);   // its two corners turned, not sharp
+  const spot = (i) => { const j = ((i % n) + n) % n; return [Math.sin((j / n) * TAU) * RUG[0] * far[j], Math.cos((j / n) * TAU) * RUG[1] * far[j]]; };
+  return (a) => {
+    const f = ((a / TAU) * n + n) % n, i = Math.floor(f), q = f - i;
+    const [p0, p1, p2, p3] = [spot(i - 1), spot(i), spot(i + 1), spot(i + 2)];
+    const along = [p2[0] - p0[0] + (p3[0] - p1[0] - p2[0] + p0[0]) * q, p2[1] - p0[1] + (p3[1] - p1[1] - p2[1] + p0[1]) * q];
+    const l = Math.hypot(...along);
+    return { at: [p1[0] + (p2[0] - p1[0]) * q, p1[1] + (p2[1] - p1[1]) * q], out: [-along[1] / l, along[0] / l] };
+  };
+}
+// A round carpet r in radius (carpets.js) drawn to an outline: whatever lay at its rim, or so far out from it, lies so from that.
+function shaped(carpet, r, outline) {
+  for (const { geometry } of carpet.children) {
+    const [p, n] = [geometry.attributes.position, geometry.attributes.normal];
+    for (let i = 0; i < p.count; i += 1) {
+      const [x, z] = [p.getX(i), p.getZ(i)];
+      const d = Math.hypot(x, z);
+      if (d < r / 2) continue;
+      const { at: [ox, oz], out } = outline(Math.atan2(x, z));
+      p.setX(i, ox + out[0] * (d - r)); p.setZ(i, oz + out[1] * (d - r));
+      const [across, along] = [(n.getX(i) * x + n.getZ(i) * z) / d, (n.getX(i) * z - n.getZ(i) * x) / d];
+      n.setX(i, across * out[0] + along * out[1]); n.setZ(i, across * out[1] - along * out[0]);
+    }
+    geometry.computeBoundingSphere();
+  }
 }
 const RUG = [1.62, 1.98];
 
@@ -1342,14 +1390,14 @@ function materials() {
   const stone = new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 2048, LOW ? 512 : 2048, drawStone('colour')), roughness: 0.36 });
   const inlay = new THREE.MeshStandardMaterial({ map: canvasTex(LOW ? 512 : 1024, LOW ? 512 : 1024, drawInlay('colour')), roughness: 0.34 });
   if (!LOW) {
-    const grain = domed.normalMap;                  // the same trowelled relief, laid finer on the stone
-    for (const [material, gloss, size, repeat] of [[stone, drawStone('gloss'), 1024, 10], [inlay, drawInlay('gloss'), 1024, 3.4]]) {
+    const grain = reliefOf(512, 512, drawTrodden, 1.1);
+    for (const [material, gloss, size, repeat] of [[stone, drawStone('gloss'), 1024, 5], [inlay, drawInlay('gloss'), 1024, 1.72]]) {
       material.roughnessMap = material.metalnessMap = dataTex(size, size, gloss);
       material.roughness = material.metalness = 1;
       if (grain) {
         material.normalMap = grain.clone();
         material.normalMap.repeat.set(repeat, repeat);
-        material.normalScale.set(0.3, 0.3);
+        material.normalScale.set(0.5, 0.5);
       }
     }
   }
