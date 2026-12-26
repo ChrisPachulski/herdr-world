@@ -10,6 +10,7 @@ import { cast, inside, M as CAST } from './areas/halls/shapes.js';
 import { WALL, EAVE, CANOPY, PIT, STRUTS, BENCH, GALLERY, PERCH } from './plan.js';
 import { FOOT } from './shell-light.js';
 import { plain } from './worn.js';
+import { known, numbers, once, solid } from './once.js';
 
 const TAU = Math.PI * 2;
 export const hash = (n) => {
@@ -466,13 +467,16 @@ function light(geometry, all, parent) {
 
 // Everything cast is gathered here by its finish and drawn as one mesh to each. 'glows' are the lights a
 // piece stands by, [x0, y0, z0, x1, y1, z1, strength] in its own frame (under nought a cold one): what each
-// point takes from them is worked out as it is laid.
-export function yard(parent, name) {
+// point takes from them is worked out as it is laid. With 'keep' what it comes to is kept by its name, which must
+// then be this yard's alone: a second build lays nothing again and draws the first one's (once.js).
+export function yard(parent, name, { keep = false } = {}) {
+  const held = keep ? known(name) : null;
   const piles = {};
   let laid = 0;
   const [p, n] = [new THREE.Vector3(), new THREE.Vector3()];
   const out = {
     put(kind, matrix, build, glows = [], more = 0) {
+      if (held) return;
       const c = cast(99, false);
       build(c);
       const geometry = c.done(false);
@@ -519,14 +523,19 @@ export function yard(parent, name) {
     done(more = {}) {
       const finish = { ...finishes(), ...more };
       const meshes = {};
-      for (const [kind, all] of Object.entries(piles)) {
+      const cast = Object.entries(piles).map(([kind, all]) => {
         const geometry = new THREE.BufferGeometry();
         for (const [key, size] of [['position', 3], ['normal', 3], ['uv', 2], ['ink', 4], ['trait', 4]]) geometry.setAttribute(key, new THREE.Float32BufferAttribute(all[key], size));
         light(geometry, all, parent);
         geometry.setIndex(all.index);
-        const solid = kind === 'metal' && !plain;   // a builder's own finish is drawn at one go
-        if (solid) for (const k of [0, 1]) geometry.addGroup(0, all.index.length, k);
-        const mesh = new THREE.Mesh(geometry, solid ? [finish.first, finish[kind]] : finish[kind]);
+        if (kind === 'metal' && !plain) for (const k of [0, 1]) geometry.addGroup(0, all.index.length, k);
+        return [kind, geometry];
+      });
+      if (held) parent.updateWorldMatrix(true, false);
+      else if (keep) once(name, () => cast.map(([kind, geometry]) => [kind, numbers(geometry)]));
+      for (const [kind, geometry] of held ? held.map(([kind, all]) => [kind, solid(all)]) : cast) {
+        const twice = kind === 'metal' && !plain;   // a builder's own finish is drawn at one go
+        const mesh = new THREE.Mesh(geometry, twice ? [finish.first, finish[kind]] : finish[kind]);
         mesh.name = `${name}-${kind}`;
         if (kind === 'grate') mesh.renderOrder = -1;    // before whatever else is seen through, so a glow this side of it stays
         parent.add(mesh);
