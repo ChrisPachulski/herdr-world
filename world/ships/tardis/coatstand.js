@@ -70,7 +70,7 @@ export function build({ zones }) {
   stand.name = 'tardis-coatstand';
   stand.position.set(COAT[0], LANDING, COAT[1]);
   zones.console.add(stand);
-  const wood = yard(stand, 'tardis-coatstand');
+  const wood = yard(stand, 'tardis-coatstand', { keep: true });
   const [sides, segs] = plain ? [6, 12] : [8, 18];
   wood.metal(sector(0), (c) => {
     // The pole, turned: a foot, a bead where the ring's stays meet it, a collar over the hooks, a ball and a spire.

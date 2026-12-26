@@ -373,9 +373,10 @@ function pictures() {
   return { colour, how, turns };
 }
 // Long work done in short turns after the ship is built, so nobody waits on it: the door is shut meanwhile.
-// Where there is no page it is done at once.
+// Where there is no page it is done at once, and a test's stand-in for the window, which draws no
+// frames, is no page: turns left waiting there kept every room a test had built and left.
 export function soon(turns) {
-  if (typeof window === 'undefined') { for (const turn of turns) turn(); return; }
+  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') { for (const turn of turns) turn(); return; }
   const next = () => {
     const from = performance.now();
     while (turns.length && performance.now() - from < 6) turns.shift()();
