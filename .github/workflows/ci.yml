@@ -14,14 +14,23 @@ concurrency:
 
 jobs:
   test:
-    name: ${{ matrix.os }}, Node ${{ matrix.node }}
-    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.part.os }}, Node ${{ matrix.node }}, tests ${{ matrix.part.shard }}
+    runs-on: ${{ matrix.part.os }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
         node: [22, 26]
+        # The test files are dealt out over several machines (node --test --test-shard): four on
+        # Linux and two on macOS, where an account runs at most five jobs at once. Every file still
+        # runs once on each system and each Node.
+        part:
+          - { os: ubuntu-latest, shard: 1/4 }
+          - { os: ubuntu-latest, shard: 2/4 }
+          - { os: ubuntu-latest, shard: 3/4 }
+          - { os: ubuntu-latest, shard: 4/4 }
+          - { os: macos-latest, shard: 1/2 }
+          - { os: macos-latest, shard: 2/2 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -29,8 +38,11 @@ jobs:
           node-version: ${{ matrix.node }}
       # No npm install: there are no dependencies, and no Herdr on these machines.
       - name: Bridge, world and demo tests
-        run: node tests/run.mjs all
+        run: node tests/run.mjs all --test-shard=${{ matrix.part.shard }}
+      # These two run once on each system and each Node, beside the first part of the tests.
       - name: Every ship against the ship contract
+        if: startsWith(matrix.part.shard, '1/')
         run: node world/ships/check.mjs
       - name: The package holds what it runs on
+        if: startsWith(matrix.part.shard, '1/')
         run: node tests/package.mjs
