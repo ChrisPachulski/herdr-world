@@ -940,7 +940,7 @@ const crossed = ({ at: [cx, cz], faces }, rib = 0.12 + 0.38) => {
 
 // The chart on its stand by the hub's balcony (areas/halls/chart.js), round its slanted board.
 export const LECTERN_AT = laid(0.72, -17.45);
-const LECTERN = { at: LECTERN_AT, r: 0.5 + CLEAR };
+const LECTERN = { at: LECTERN_AT, r: 0.51 + CLEAR };   // the board's brass corners come to 0.508 m from the stand's middle
 // The slim ribs in the corners of the hub's face over the shaft, which the corridors west and east
 // start beside, and the one where the east crossing's faces north and east meet, its corridor going by.
 const HUB_RIBS = [-1, 1].map((s) => vaultRib(HUB, HUB, laid(0, -20), 2.4 * GROWN, 1.8 * GROWN, s, 0, 0.14));
