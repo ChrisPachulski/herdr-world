@@ -17,12 +17,13 @@ import { ROOMS as CLOSET } from './closets/index.js';
 import { metal, plain } from '../worn.js';
 import { laySkin, floorMaps } from '../blender/hall/relief.js';
 import { pieces, cast, inside, M, WIDE, SLIM, FRAME } from './halls/shapes.js';
+import { chart, showFeet } from './halls/chart.js';
 import { finishes } from './halls/light.js';
 import { layer, plated } from './halls/lay.js';
 import { sight } from './halls/sight.js';
 import { within } from '../../../floorplan.js';
 import { hang, surround, stirred, tend, pulse } from './doors.js';
-import { AREAS, inRoom, LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, LECTERN_AT, laid, UPPER, CLOSETS, CROSSINGS, LATCH, DOOR_PLANE, tollAt, roomAt } from '../plan.js';
+import { AREAS, inRoom, LEVEL, CORRIDOR, ARCH, WALL, WARDROBE, ZERO, LIBRARY, POOL, HALLS, HUB, GROWN, MOUTH, laid, UPPER, CLOSETS, CROSSINGS, LATCH, DOOR_PLANE, tollAt, roomAt } from '../plan.js';
 
 const R = CORRIDOR.radius;
 const A = CORRIDOR.axis;
@@ -1134,122 +1135,6 @@ function closet(at, holder, id) {
 // The chart
 ///////////////
 
-// The plan of the corridors and rooms, engraved on brass, drawn from the plan itself so it can
-// never be wrong. Seen from the hub looking away from the console: +x to the right, -z up.
-const MAP = { x: [-46, 50], z: [-80, 9], px: 7 };
-function engraving() {
-  const w = (MAP.x[1] - MAP.x[0]) * MAP.px;
-  const h = (MAP.z[1] - MAP.z[0]) * MAP.px;
-  const X = (x) => (x - MAP.x[0]) * MAP.px;
-  const Y = (z) => (z - MAP.z[0]) * MAP.px;
-  return canvasTex(w, h, (pen) => {
-    const face = pen.createLinearGradient(0, 0, w, h);
-    face.addColorStop(0, '#D8B464');
-    face.addColorStop(0.5, '#B48C3E');
-    face.addColorStop(1, '#8E6A28');
-    pen.fillStyle = face;
-    pen.fillRect(0, 0, w, h);
-    pen.strokeStyle = '#4A3410';
-    pen.lineWidth = 6;
-    pen.strokeRect(8, 8, w - 16, h - 16);
-    pen.lineCap = 'round';
-    pen.lineJoin = 'round';
-    const line = (points, width, color) => {
-      pen.strokeStyle = color;
-      pen.lineWidth = width;
-      pen.beginPath();
-      points.forEach(([x, z], i) => (i ? pen.lineTo(X(x), Y(z)) : pen.moveTo(X(x), Y(z))));
-      pen.stroke();
-    };
-    const halls = [...Object.values(HALLS), [HALLS.westSpur[2], UPPER.turn, UPPER.end]];
-    for (const points of halls) line(points, CORRIDOR.half * 2 * MAP.px + 6, '#3A2808');
-    for (const points of halls) line(points, CORRIDOR.half * 2 * MAP.px - 4, '#E6C878');
-    pen.strokeStyle = '#3A2808';
-    pen.fillStyle = '#E6C878';
-    pen.lineWidth = 4;
-    const round = (x, z, r) => {
-      pen.beginPath();
-      pen.arc(X(x), Y(z), r * MAP.px, 0, TAU);
-      pen.fill();
-      pen.stroke();
-    };
-    const box = (x, z, hx, hz) => {
-      pen.fillRect(X(x - hx), Y(z - hz), hx * 2 * MAP.px, hz * 2 * MAP.px);
-      pen.strokeRect(X(x - hx), Y(z - hz), hx * 2 * MAP.px, hz * 2 * MAP.px);
-    };
-    round(0, 0, WALL);
-    round(WARDROBE.at[0], WARDROBE.at[1], WARDROBE.r);
-    round(ZERO.at[0], ZERO.at[1], ZERO.r);
-    box(LIBRARY.at[0], LIBRARY.at[1], LIBRARY.half[0], LIBRARY.half[1]);
-    box(POOL.at[0], POOL.at[1], POOL.half[0], POOL.half[1]);
-    pen.fillStyle = '#6A9AA0';
-    box(POOL.water.at[0], POOL.water.at[1], POOL.water.half[0], POOL.water.half[1]);
-    // The console in the console room, and the shaft in the loop.
-    pen.fillStyle = '#4A3410';
-    pen.beginPath();
-    for (let k = 0; k <= 6; k += 1) pen.lineTo(X(1.6 * Math.sin((k * TAU) / 6)), Y(1.6 * Math.cos((k * TAU) / 6)));
-    pen.fill();
-    pen.setLineDash([8, 8]);
-    pen.lineWidth = 3;
-    ring(pen, X(SHAFT.at[0]), Y(SHAFT.at[1]), SHAFT.r * MAP.px);
-    pen.setLineDash([]);
-    gallifreyan(pen, X(SHAFT.at[0]), Y(SHAFT.at[1]), (SHAFT.r - 2.4) * MAP.px, 'rgba(74,52,16,0.7)', 4);
-    // The names.
-    const name = (words, x, z, size = 22) => text(pen, words, X(x), Y(z), { font: `700 ${size}px ${FACE}`, color: '#2A1A06', align: 'center', track: '1px' });
-    name('CONSOLE ROOM', 0, 3.2);
-    name('WARDROBE', WARDROBE.at[0], WARDROBE.at[1] + 1);
-    name('LIBRARY', LIBRARY.at[0], LIBRARY.at[1] + 1);
-    name('SWIMMING POOL', POOL.at[0], POOL.at[1] + 5.6, 20);
-    name('ZERO ROOM', ZERO.at[0], ZERO.at[1] + 1);
-    name('CLOISTER', HALLS.southSpur.at(-1)[0] + 2.2, HALLS.southSpur.at(-1)[1] + 3.2, 20);
-    name('UPPER', UPPER.end[0] - 0.6, UPPER.end[1] + 3.4, 20);
-    name('CORRIDORS', UPPER.end[0] - 0.6, UPPER.end[1] + 5.4, 20);
-  });
-}
-
-// The chart on its lectern by the hub's balcony, slanted toward the owner, with a light that
-// shows where they stand. Returns what idle moves.
-const CHART = { at: LECTERN_AT, wide: 0.76, slant: 0.62, high: 1.02 };
-function chart(at) {
-  const lectern = new THREE.Group();
-  lectern.position.set(CHART.at[0], LEVEL, CHART.at[1]);
-  lectern.rotation.y = -0.25;
-  at.group.add(lectern);
-  const pile = heap(lectern);
-  pile.put(at.mats.brass, new THREE.CylinderGeometry(0.035, 0.05, CHART.high - 0.08, 8), [0, (CHART.high - 0.08) / 2, -0.05]);
-  pile.put(at.mats.bronze, new THREE.CylinderGeometry(0.2, 0.24, 0.05, 10), [0, 0.025, -0.05]);
-  pile.done();
-  const tall = CHART.wide * ((MAP.z[1] - MAP.z[0]) / (MAP.x[1] - MAP.x[0]));
-  const board = new THREE.Group();
-  board.position.set(0, CHART.high, 0);
-  board.rotation.x = -CHART.slant;
-  lectern.add(board);
-  const engraved = std('#FFFFFF', { rough: 0.4, metal: 0.45, emissive: '#FFFFFF', ei: 0.3 });
-  engraved.map = engraving();
-  engraved.emissiveMap = engraved.map;
-  const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(CHART.wide, tall), engraved);
-  board.add(plateMesh);
-  const rim = new THREE.Mesh(new THREE.BoxGeometry(CHART.wide + 0.05, tall + 0.05, 0.03), at.mats.bronze);
-  rim.position.z = -0.02;
-  board.add(rim);
-  const here = glow(board, '#FF6A30', 0.07, 0, 0, 0.01, 1);
-  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.009, 10), basic('#FFF2D0'));
-  board.add(dot);
-  return { here, dot, wide: CHART.wide, tall };
-}
-
-// Put the chart's light where the feet are.
-function showFeet(c, feet, t) {
-  if (!feet) return;
-  const u = Math.min(1, Math.max(0, (feet.x - MAP.x[0]) / (MAP.x[1] - MAP.x[0])));
-  const v = Math.min(1, Math.max(0, (feet.z - MAP.z[0]) / (MAP.z[1] - MAP.z[0])));
-  const x = (u - 0.5) * c.wide;
-  const y = (0.5 - v) * c.tall;
-  c.here.position.set(x, y, 0.012);
-  c.dot.position.set(x, y, 0.004);
-  c.here.material.opacity = 0.7 + 0.3 * Math.sin(t * 3);
-}
-
 ///////////////
 // The network
 ///////////////
@@ -1361,7 +1246,6 @@ export function build({ zones, mats }) {
   const opening = () => { const { squares, round } = kit.eyes(); return { round, squares: () => squares([-1, 0, 1].map((k) => [hub.s.q[0] + k * R, hub.s.q[1]])) }; };
   const deep = { ...place(parts.shaft, mats, { ...kit, eyes: opening }, 'hall'), id: 'hall' };
   shaft(deep);
-  parts.chart = chart(hall);
   const hallLamp = new THREE.PointLight(lampTint(0, (start + HUB[1]) / 2), 1.6, 16, 1);
   hallLamp.position.set(0, LEVEL + 3.2, (start + HUB[1]) / 2);
   zones.hall.add(hallLamp);
@@ -1541,6 +1425,8 @@ export function build({ zones, mats }) {
       parts.lamps.push(lamp);
     }
   }
+  const second = parts.rooms['tardis-door-secondary'];
+  parts.chart = chart(hall, { at: second.at, in: [-second.frame.elements[8], -second.frame.elements[10]] });
   parts.doors = Object.values(parts.rooms);
   parts.signs = [hall, west, east, loopWest, loopEast, south].flatMap((at) => at.signs);
   return parts;

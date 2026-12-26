@@ -1821,3 +1821,15 @@ test('every walkway, stair and path is at least half as wide again to walk as it
   console.log(table.join('\n'));
   assert.deepEqual(narrow, []);
 });
+
+test('the ship\'s chart has a seal of its own for every room behind a corridor door, clear of the others and of its edge', async () => {
+  const { listed, MAP } = await import('./areas/halls/chart.js');
+  const { all, west, east } = listed({ at: [-14.5, -52.5], in: [0.707, 0.707] });
+  assert.equal(all.length, Object.keys(CLOSETS).length + 3, 'the closets, the secondary console room, the cloister room and the upper corridors');
+  assert.deepEqual([...west, ...east].map(({ n }) => n), all.map((_, i) => i + 1));
+  for (const c of Object.values(CLOSETS)) assert.equal(all.filter(({ at }) => Math.hypot(at[0] - c.at[0], at[1] - c.at[1]) < 3.2).length >= 1, true, 'a seal at the door at ' + c.at);
+  for (const { name, at } of all) {
+    assert.ok(at[0] > MAP.x[0] + 5 && at[0] < MAP.x[1] - 5 && at[1] > MAP.z[0] + 5 && at[1] < MAP.z[1] - 5, name + ' is well inside the edge');
+    for (const other of all) if (other.name !== name) assert.ok(Math.hypot(at[0] - other.at[0], at[1] - other.at[1]) > 4.7, name + ' is clear of ' + other.name);
+  }
+});
