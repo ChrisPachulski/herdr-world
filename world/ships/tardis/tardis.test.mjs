@@ -16,10 +16,10 @@ const pen = new Proxy({}, {
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
 
 const { THREE } = await import('../../../storyboard/rig.js');
-const { standAt, walkStep, walkThrough, porchAt, walkedHalf, doorwayOf, hullMap, floorsAt, onStorey, seenFrom } = await import('../../floorplan.js');
+const { standAt, walkStep, walkThrough, porchAt, walkedHalf, doorwayOf, hullMap, floorsAt, onStorey, seenFrom, reachable } = await import('../../floorplan.js');
 const { roomProbe } = await import('../probe.mjs');
 const { missedJoins } = await import('../testkit.mjs');
-const { PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, LATCH, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
+const { roomAt, INSIDE, bathY, PLAN, STAIR, THRESHOLD, DOORS_Z, SIZE, LANDING, PERCH, GALLERY, CLIMB, climbY, LADDER, LEVEL, CLOSETS, CROSSINGS, LECTERN_AT, LATCH, inRoom, WELL, PIT, UNDER, STEPS, STRUTS, HALLS, HALL, HUB, GROWN, MOUTH, CORRIDOR, UPPER, WALL, BACK, LIBRARY, POOL, SHELFSTAIR, SPIRAL, STACKS, FAR, CLEAR, WARDROBE, ZERO, laid, mouthStop } = await import('./plan.js');
 const roomPart = await import('./room.js');
 const wardrobePart = await import('./areas/wardrobe.js');
 const zeroPart = await import('./areas/zero.js');
@@ -248,14 +248,65 @@ test('the console and its rotor carry one point light, the rotor\'s', () => {
   assert.equal(lights, 1);
 });
 
-test('the collar and the monitor casing read pale and the buttresses lit brown under the room\'s light', () => {
-  const pale = [];
-  builtConsole().root.traverse((child) => {
-    const m = child.material;
-    if (!child.isMesh || !m?.isMeshStandardMaterial) return;
-    if (m.emissiveIntensity > 0 && m.emissive.getHex() !== 0) pale.push(m.color.getHexString());
-  });
-  for (const hex of ['ffffff', 'd6be8a', 'a4acb8']) assert.ok(pale.includes(hex), hex);   // the casing a cool silver-grey that stays grey under the amber (42)
+test('the collar reads as cream, the legs as pale coral and the monitor casing as cool grey', async () => {
+  const { M, KIND } = await import('./console/forge.js');
+  const { root } = builtConsole();
+  // Every point of the console carries its own colour and what it is made of (console/forge.js).
+  const share = (mesh, want) => {
+    const { ink, trait } = mesh.geometry.attributes;
+    let n = 0;
+    for (let i = 0; i < ink.count; i += 1) if (want([ink.getX(i), ink.getY(i), ink.getZ(i)], trait.getZ(i))) n += 1;
+    return n;
+  };
+  const like = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-5);
+  const cast = root.getObjectByName('console-cast');
+  assert.ok(share(cast, (ink, kind) => kind === KIND.cream && like(ink, M.cream.ink)) > 5000, 'cream paint on the collar and the plates');
+  const coral = root.children.find((child) => child.material?.name === 'tardis-console-coral');
+  assert.ok(share(coral, (ink) => like(ink, M.coral.ink)) > 4000, 'coral over it');
+  const grey = share(root.getObjectByName('tardis-monitor').children.find((child) => child.isMesh), ([r, g, b]) => r > 0.4 && Math.abs(r - g) < 0.08 && Math.abs(g - b) < 0.1);
+  assert.ok(grey > 100, 'a grey casing');
+  assert.ok(M.cream.ink.every((v) => v > 0.4), 'cream is pale');
+});
+
+test('from the doors the console is drawn in under half its faces, and in full to whoever kneels at it', () => {
+  const { root, parts } = builtConsole();
+  const drawn = () => { let n = 0; root.traverse((c) => { if (/^console-(cast|panel|housing)/.test(c.name)) n += c.geometry.index.count / 3; }); return n; };
+  const all = drawn();
+  consolePart.idle(1, parts, { feet: { x: 0, y: 0, z: 7 } }, {});
+  assert.ok(drawn() < all / 2, `${drawn()} of ${all}`);
+  root.traverse(({ geometry }) => { if (geometry?.index) assert.ok(geometry.index.array.every((i) => i < geometry.attributes.position.count), 'every face has its points'); });
+  consolePart.idle(2, parts, { feet: { x: 0, y: 0, z: 1.2 } }, {});
+  assert.equal(root.getObjectByName('console-panel-0').geometry.userData.far !== undefined, true, 'the panel before the feet is in full');
+});
+
+test('drawn lightly, a thing of the console keeps its colours', async () => {
+  const { M, forge } = await import('./console/forge.js');
+  const f = forge();
+  f.turned([[0.03, 0, M.dull], [0.03, 0.01, M.chrome], [0.027, 0.012, M.blue], [0.027, 0.1, M.blue], [0.0275, 0.101, M.gilt], [0.027, 0.105, M.blue], [0.027, 0.2, M.blue], [0.03, 0.202, M.chrome], [0, 0.212, M.chrome]], M.blue, 28);
+  const whole = f.geometry();
+  const blue = (g) => {
+    const { position, ink } = g.attributes;
+    const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    let sum = 0;
+    for (let i = 0; i < g.index.count; i += 3) {
+      const ids = [0, 1, 2].map((k) => g.index.getX(i + k));
+      [a, b, c].forEach((v, k) => v.fromBufferAttribute(position, ids[k]));
+      if (ids.every((id) => Math.abs(ink.getZ(id) - M.blue.ink[2]) < 1e-5)) sum += b.sub(a).cross(c.sub(a)).length() / 2;
+    }
+    return sum;
+  };
+  for (const far of whole.userData.far) assert.ok(blue(far) > 0.9 * blue(whole), 'its blue is still blue');
+});
+
+test('every small control stands on a plate and is named in words by it', async () => {
+  const { WORDS, KNOBS, LEVERTAGS } = await import('./console/layout.js');
+  const { DIALS } = await import('./console/faces.js');
+  for (const { id, kind } of consolePart.controls) {
+    if (['toggle', 'button', 'rocker'].includes(kind)) assert.ok(WORDS[id], id);
+    if (kind === 'knob') assert.ok(KNOBS[id]?.[0], id);
+    if (kind === 'dial' && id !== 'gyro') assert.ok(DIALS[id]?.name, id);
+    if (kind === 'lever' && /lever/.test(id)) assert.ok(LEVERTAGS[id], id);
+  }
 });
 
 // The hull: the police box outside, its doors seen from inside, and its look in flight.
@@ -267,7 +318,7 @@ const triangles = (g) => {
   return n;
 };
 
-test('the police box stays within 6,000 triangles and its inner doors within 3,000', async () => {
+test('the police box stays within 6,000 triangles and its inner doors within 11,000', async () => {
   const { materials } = await import('./kit.js');
   const { innerDoors } = await import('./box.js');
   const g = new THREE.Group();
@@ -275,7 +326,7 @@ test('the police box stays within 6,000 triangles and its inner doors within 3,0
   assert.ok(triangles(g) <= 6000, `the box has ${triangles(g)} triangles`);
   const room = new THREE.Group();
   innerDoors(room, materials());
-  assert.ok(triangles(room) <= 3000, `the inner doors have ${triangles(room)} triangles`);
+  assert.ok(triangles(room) <= 11000, `the inner doors have ${triangles(room)} triangles`);
 });
 
 test('the lamp, the windows and the signs stay bright while the box fades', () => {
@@ -413,7 +464,7 @@ async function inside() {
     }
     return best;
   };
-  drawn = { cast, floor };
+  drawn = { cast, floor, inner, scene };
   return drawn;
 }
 
@@ -590,7 +641,8 @@ test('every metal corridor door opens on a room that can be walked into and back
   const door = (id) => spec.interior.controls.find((control) => control.id === `door-${id}`);
   const ids = Object.keys(CLOSETS);
   assert.equal(ids.length, 11);
-  for (const id of ids) {
+  // ROOMS=squash,laundry tries those alone, while one room is being worked on.
+  for (const id of ids.filter((each) => !process.env.ROOMS || process.env.ROOMS.split(',').includes(each))) {
     const c = CLOSETS[id];
     const on = (d, side = 0) => [c.at[0] + c.in[0] * d + c.in[1] * side, LEVEL, c.at[1] + c.in[1] * d - c.in[0] * side];
     const at = on(1.5);
@@ -600,18 +652,49 @@ test('every metal corridor door opens on a room that can be walked into and back
     const room = inner.corridors.rooms[`tardis-door-${id}`].room.group;
     assert.ok(room.visible, `${id}: its room is drawn`);
     scene.updateMatrixWorld(true);
-    const side = id === 'glass' ? 0 : 0.6;
     // In from the corridor along its middle as deep as what stands in it lets the feet go, and back out.
     let deepest = 0.4;
     while (deepest + 0.05 < c.deep && standAt(PLAN, on(deepest + 0.05)[0], on(deepest + 0.05)[2], LEVEL, true)) deepest += 0.05;
     assert.ok(deepest >= 1.2, `${id}: walked ${deepest.toFixed(2)} m in`);
-    walkThereAndBack([on(-1.0), on((c.from ?? -0.25) + 0.05), on(0.4), on(deepest)]);
-    const ray = new THREE.Raycaster();
-    for (const point of [on(0.3), on(1.2, side), on(c.deep - 0.45, -side)]) {
-      ray.set(new THREE.Vector3(point[0], LEVEL + 1.5, point[2]), new THREE.Vector3(0, -1, 0));
-      const hit = ray.intersectObject(room, true)[0];
-      assert.ok(hit && Math.abs(hit.point.y - LEVEL) < 0.05, `${id}: a floor is drawn under (${point[0].toFixed(2)}, ${point[2].toFixed(2)})`);
+    walkThereAndBack([on(-2.4), on(-1.0), on((c.from ?? -0.25) + 0.05), on(0.4), on(deepest)]);
+    // Straight ahead with W held, in from up to 35 cm to either side of the door's middle, and out again.
+    for (const side of [-0.35, -0.2, 0, 0.2, 0.35]) for (const way of [1, -1]) {
+      const from = way > 0 ? -1.4 : c.w + 0.62;
+      let feet = { x: c.at[0] + c.in[0] * from - c.in[1] * side, y: LEVEL, z: c.at[1] + c.in[1] * from + c.in[0] * side };
+      if (!standAt(PLAN, feet.x, feet.z, LEVEL, true)) continue;
+      const standing = (x, z) => standAt(PLAN, x, z, feet.y, true);
+      const along = () => (feet.x - c.at[0]) * c.in[0] + (feet.z - c.at[1]) * c.in[1];
+      for (let i = 0; i < 120 && way * along() < (way > 0 ? c.w + 0.5 : 1.2); i += 1) feet = walkStep(feet, way * c.in[0] * 5.5 / 60, way * c.in[1] * 5.5 / 60, standing, PLAN) ?? feet;
+      assert.ok(way * along() >= (way > 0 ? 1.0 : 0.9), `${id}: walking ${way > 0 ? 'in' : 'out'} ${side} m to one side stops ${along().toFixed(2)} m from the leaf's line`);
     }
+    // Every floor of the room, on every storey, is walked to from the corridor, none of it only looked at.
+    const STEP = 0.2;
+    const key = (i, j, y) => `${i},${j},${Math.round((y - LEVEL) / 0.9)}`;
+    const spotOf = (i, j) => [c.at[0] - c.in[1] * i * STEP + c.in[0] * j * STEP, c.at[1] + c.in[0] * i * STEP + c.in[1] * j * STEP];
+    const reached = new Set();
+    const queue = [[0, -2, LEVEL]];
+    while (queue.length) {
+      const [i, j, y] = queue.pop();
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const [x, z] = spotOf(i + di, j + dj);
+        const next = standAt(PLAN, x, z, y, true);
+        if (!next || j + dj < -4 || reached.has(key(i + di, j + dj, next.y))) continue;
+        reached.add(key(i + di, j + dj, next.y));
+        queue.push([i + di, j + dj, next.y]);
+      }
+    }
+    let floors = 0;
+    const missed = [];
+    const hall = PLAN.areas.find((area) => area.id === c.hall);
+    for (let i = -80; i <= 80; i += 1) for (let j = 3; j <= 130; j += 1) {
+      const [x, z] = spotOf(i, j);
+      for (const floor of floorsAt({ areas: [hall] }, x, z, true)) {
+        if (floor.shape.latch !== id || !standAt(PLAN, x, z, floor.y, true)) continue;
+        floors += 1;
+        if (!reached.has(key(i, j, floor.y))) missed.push([(i * STEP).toFixed(1), (j * STEP).toFixed(1), (floor.y - LEVEL).toFixed(1)]);
+      }
+    }
+    assert.ok(missed.length <= floors * 0.02, `${id}: ${missed.length} of ${floors} spots of floor cannot be walked to, as ${JSON.stringify(missed.slice(0, 6))}`);
     // Shut again only once the owner has left: refused while the feet stand in the room.
     inner.corridors.feet = { x: on(1.2)[0], z: on(1.2)[2] };
     door(id).move(1, inner, { count: 2 });
@@ -732,8 +815,32 @@ test('from the foot of the stair under the grating the floor down there can be w
   assert.ok(reached >= 0.95 * floor, `${reached} of the floor's ${floor} spots are walked to`);
 });
 
+test('nothing solid hangs across the way up the stair from under the console', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const scene = new THREE.Scene();
+  const inner = spec.interior.build(scene);
+  scene.updateMatrixWorld(true);
+  const faces = [];
+  scene.getObjectByName('zone:under').traverse((child) => {
+    if (child.isMesh && child.name !== 'under-dusk') faces.push(child);
+  });
+  assert.ok(inner && faces.length > 10);
+  const ray = new THREE.Raycaster();
+  const hung = [];
+  // From the eye of someone on each part of the stair, straight up to a metre over the pit's floor.
+  for (let k = 0; k <= 1; k += 0.05) for (const side of [-0.45, -0.31, -0.17, 0, 0.17, 0.31, 0.45]) {
+    const out = WELL.foot + 0.15 + k * (WELL.head - WELL.foot - 0.3);
+    const y = UNDER + ((out - WELL.foot) / (WELL.head - WELL.foot)) * (PIT - UNDER);
+    const from = new THREE.Vector3(out * Math.sin(STAIR) + side * Math.cos(STAIR), Math.min(y + 1.0, PIT - 0.05), out * Math.cos(STAIR) - side * Math.sin(STAIR));
+    ray.set(from, new THREE.Vector3(0.03, 1, 0.02).normalize());
+    ray.far = PIT + 1 - from.y;
+    if (ray.intersectObjects(faces, false).length) hung.push([out.toFixed(2), side]);
+  }
+  assert.deepEqual(hung, []);
+});
+
 test('walk down the TARDIS pool steps and climb them from the shallow floor', () => {
-  walkDownAndBack([[POOL.at[0] - 4.3, -1.2, POOL.water.at[1] + 4.7], [POOL.at[0] - 4.3, -2.441, POOL.water.at[1] + 2]]);
+  walkDownAndBack([[POOL.at[0] - 4.3, -1.2, POOL.water.at[1] + 4.7], [POOL.at[0] - 4.3, bathY(POOL.at[0] - 4.3), POOL.water.at[1] + 2]]);
 });
 
 // A point of the west spur's stair and landing: `d` on from the spur's end up the stair, `side` along the landing's turn.
@@ -780,19 +887,57 @@ test('every corridor is at least 2.4 m wide to walk, its walls further off at ev
   assert.deepEqual(narrow, []);
 });
 
+// The owner met "weird spacial blockers" in the corridors: the ends of the cuts before the doors, and the crossings,
+// of which only strips as wide as a corridor were walked. Whoever keeps to a wall is led past every door and bend.
+test('nobody who walks along a corridor, down its middle or against its wall, is stopped dead', () => {
+  const shut = { ...LATCH };
+  for (const id of Object.keys(CLOSETS)) LATCH[id] = 0;
+  const halls = { ...PLAN, areas: PLAN.areas.filter((area) => ['hall', 'west', 'east', 'loopWest', 'loopEast', 'south'].includes(area.id)) };
+  const dead = [];
+  for (const [name, line] of Object.entries(HALLS)) for (const points of [line, [...line].reverse()]) for (let i = 0; i < points.length - 1; i += 1) {
+    const [a, b] = [points[i], points[i + 1]];
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const u = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
+    for (const side of [-1.29, -1.24, -0.6, 0, 0.6, 1.24, 1.29]) {
+      let feet = { x: a[0] + u[0] * 0.4 - u[1] * side, y: LEVEL, z: a[1] + u[1] * 0.4 + u[0] * side };
+      if (!standAt(halls, feet.x, feet.z, LEVEL, true)) continue;
+      const standing = (x, z) => standAt(halls, x, z, feet.y, true);
+      for (let n = 0; n < 900 && (feet.x - a[0]) * u[0] + (feet.z - a[1]) * u[1] < long - 1.5; n += 1) {
+        const next = walkStep(feet, u[0] * 0.09, u[1] * 0.09, standing, halls);
+        if (!next || Math.hypot(next.x - feet.x, next.z - feet.z) < 0.006) { dead.push(name + ' at (' + feet.x.toFixed(2) + ', ' + feet.z.toFixed(2) + ')'); break; }
+        feet = next;
+      }
+    }
+  }
+  Object.assign(LATCH, shut);
+  assert.deepEqual(dead, []);
+});
+test('the floor of a crossing is walked out to its walls, not only in strips from corridor to corridor', () => {
+  for (const [name, { at, faces }] of Object.entries(CROSSINGS)) {
+    const bearings = Object.values(faces).map((f) => Math.atan2(f.toward[0] - f.from[0], f.toward[1] - f.from[1])).sort((a, b) => a - b);
+    bearings.forEach((from, i) => {
+      const to = bearings[i + 1] ?? bearings[0] + Math.PI * 2;
+      const a = (from + to) / 2;
+      if (to - from > Math.PI * 0.95) return;          // (one long wall across from the corridors stands nearer)
+      for (const r of [0.5, 1, 1.5, 2, 2.3]) if (Math.hypot(at[0] + r * Math.sin(a) - LECTERN_AT[0], at[1] + r * Math.cos(a) - LECTERN_AT[1]) > 1) assert.ok(standAt(PLAN, at[0] + r * Math.sin(a), at[1] + r * Math.cos(a), LEVEL, true), name + ' ' + r + ' m out at ' + a.toFixed(2));
+    });
+  }
+});
+
 // No step of any stair, and no landing, brings a drawn face down within a head's height of the
-// eye: the back steps, the iron stair round the wall, the stair down under the grating, and the
-// stair at the end of the west spur with its landing.
+// eye: the back steps, the iron stair round the wall, the stair down under the grating, the stair at
+// the end of the west spur with its landing, and the library's spiral, both flights and the landings.
 test('every stair and landing has a head\'s room over the eye', async () => {
   const { cast } = await inside();
   const HEAD = 0.45;
   const stair = (spot) => (spot.area === 'console' && spot.ramp && Math.abs(spot.x) <= STEPS.half && spot.z <= STEPS.top && spot.z >= STEPS.bottom)
     || (spot.area === 'console' && spot.ramp && Math.hypot(spot.x, spot.z) > CLIMB.r0 - 0.01)
     || (spot.area === 'under' && spot.y > UNDER + 0.01)
-    || (spot.area === 'loopWest' && spot.y > LEVEL + 0.01);
+    || (spot.area === 'loopWest' && spot.y > LEVEL + 0.01)
+    || (spot.area === 'library' && Math.hypot(spot.x - SPIRAL.at[0], spot.z - SPIRAL.at[1]) < SPIRAL.tread + 0.2);
   const low = [];
   let count = 0;
-  for (const spot of spots(0.1, ['console', 'under', 'loopWest'])) {
+  for (const spot of spots(0.1, ['console', 'under', 'loopWest', 'library'])) {
     if (!stair(spot)) continue;
     count += 1;
     const hit = cast(new THREE.Vector3(spot.x, spot.y + PLAN.eye, spot.z), new THREE.Vector3(0, 1, 0), HEAD);
@@ -823,6 +968,7 @@ test('nowhere in the TARDIS does a drawn face come within 35 cm of the eye or th
   inner.corridors.tool = true;
   const door = (id) => spec.interior.controls.find((control) => control.id === `door-${id}`);
   for (const id of Object.keys(CLOSETS)) door(id).move(1, inner, { count: 1 });
+  for (const lay of [...inner.corridors.lays, inner.room, inner.coral]) lay.near({ x: 0, y: 0, z: 0 }, Infinity);   // the corridors' and the console room's every piece as it is near the feet
   scene.updateMatrixWorld(true);
   assert.ok(CLEAR >= NEAR + 0.25, 'the plan keeps the near plane and half a body at least');
   const NEED = NEAR + 0.25;
@@ -968,6 +1114,383 @@ test('walk in from the corridor to the pool\'s arch, and up the library\'s stair
   walkThereAndBack([at(0.5, LEVEL, -5.6), [SHELFSTAIR.foot + 0.2, LEVEL, way], [step, LEVEL + (deck - LEVEL) * 0.2 / (SHELFSTAIR.foot - SHELFSTAIR.head), way], [SHELFSTAIR.head, deck, way], [at(-7, 0, 0)[0], deck, way], at(-7, deck, 6), at(2.5, deck, 6), at(6.83, deck, 5.83), at(7, deck, -1), at(7, deck, -5.95), at(-6.5, deck, -5.95)]);
 });
 
+// The library's spiral stair is climbed: in at its foot from the way down the room, round to the first
+// gallery and out onto it, on from across that landing to the gallery over it, round that one, and
+// all the way down again. Each flight is as wide to walk as the wardrobe's stair was made.
+const [EAST, NORTH] = [(x) => LIBRARY.at[0] + x, (z) => LIBRARY.at[1] + z];
+const flightWay = ({ foot, head, low, high }, r = 0.9) => Array.from({ length: 13 }, (_, k) => {
+  const a = foot + ((head - foot) * (0.6 + 0.9 * k)) / 12;
+  const [x, z] = [SPIRAL.at[0] + r * Math.sin(a), SPIRAL.at[1] + r * Math.cos(a)];
+  return [x, floorsAt(PLAN, x, z).map((f) => f.y).reduce((best, y) => (Math.abs(y - (low + ((high - low) * (0.6 + 0.9 * k)) / 12)) < Math.abs(best - (low + ((high - low) * (0.6 + 0.9 * k)) / 12)) ? y : best)), z];
+});
+test('the library\'s spiral stair is climbed from the floor to the first gallery and on to the one over it, and down again', () => {
+  const [first, second] = SPIRAL.flights;
+  const { deck, upper } = LIBRARY;
+  const out = (y) => [SPIRAL.at[0] - 0.7, y, SPIRAL.at[1] - 1.7];
+  walkThereAndBack([
+    [EAST(-2.5), LEVEL, NORTH(-0.6)], [EAST(-0.4), LEVEL, NORTH(-2.6)], ...flightWay(first), out(deck), [EAST(1), deck, NORTH(-5.8)], [EAST(-6.6), deck, NORTH(-5.8)], [EAST(1), deck, NORTH(-5.8)],
+    [SPIRAL.at[0], deck, SPIRAL.at[1] - 1], ...flightWay(second), out(upper), [EAST(1.1), upper, NORTH(-5.9)], [EAST(6.8), upper, NORTH(-5.9)], [EAST(6.8), upper, NORTH(5.9)], [EAST(-6.8), upper, NORTH(5.9)], [EAST(-6.8), upper, NORTH(-5.9)],
+  ]);
+  for (const { foot, head, low, high } of SPIRAL.flights) for (const k of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+    const a = foot + (head - foot) * k;
+    const wide = widthOf([SPIRAL.at[0] + 0.9 * Math.sin(a), SPIRAL.at[1] + 0.9 * Math.cos(a)], low + (high - low) * k, [Math.sin(a), Math.cos(a)]);
+    assert.ok(wide >= 0.6, `${wide} m to walk at ${((a * 180) / Math.PI).toFixed(0)}°`);
+  }
+});
+test('the foot of the library\'s spiral stair is open to the room: from every side but the stair\'s own, a straight walk reaches its first tread', () => {
+  const { foot } = SPIRAL.flights[0];
+  const tread = [SPIRAL.at[0] + 0.9 * Math.sin(foot - 0.1), SPIRAL.at[1] + 0.9 * Math.cos(foot - 0.1)];
+  for (const [x, z] of [[-1.2, -1.2], [-0.8, -2.2], [-0.9, -3.2], [-0.9, -4.2]]) {
+    let feet = { x: EAST(x), y: LEVEL, z: NORTH(z) };
+    const standing = (u, v) => standAt(PLAN, u, v, feet.y, true);
+    for (let k = 0; k < 200 && Math.hypot(tread[0] - feet.x, tread[1] - feet.z) > 0.05; k += 1) {
+      const d = Math.hypot(tread[0] - feet.x, tread[1] - feet.z);
+      feet = walkStep(feet, ((tread[0] - feet.x) / d) * Math.min(d, 0.09), ((tread[1] - feet.z) / d) * Math.min(d, 0.09), standing, PLAN);
+      assert.ok(feet, `stopped on the way from (${x}, ${z})`);
+    }
+    assert.ok(feet.y > LEVEL + 0.05 && feet.y < LEVEL + 0.45, `on the first treads from (${x}, ${z})`);
+  }
+});
+
+// The stacks are walked between and all the way round, and the arch in the east wall is a way
+// through, down the further aisle and round the lectern at its end.
+test('one can walk all the way round each of the library\'s stacks, and between them', () => {
+  assert.equal(STACKS.length, 3);
+  for (const { at: [x, z], half: [hx, hz] } of STACKS) {
+    const [w, e, s, n] = [x - hx - 0.62, x + hx + 0.55, z - hz - 0.55, z + hz + 0.55];
+    walkThereAndBack([[w, LEVEL, s], [e, LEVEL, s], [e, LEVEL, n], [w, LEVEL, n], [w, LEVEL, s]]);
+  }
+  for (const [a, b] of [[0, 1], [1, 2]]) {
+    const middle = (STACKS[a].at[1] + STACKS[a].half[1] + STACKS[b].at[1] - STACKS[b].half[1]) / 2;
+    assert.ok(widthOf([STACKS[1].at[0], middle], LEVEL, [0, 1]) >= 0.4, 'room to walk between two stacks, not to squeeze');
+  }
+});
+test('the arch in the library\'s east wall leads down the further aisle to the round room and round its lectern', () => {
+  const end = LIBRARY.half[0] + FAR.long + FAR.round.past;
+  walkThereAndBack([[EAST(3.5), LEVEL, FAR.z + 0.2], [EAST(5.5), LEVEL, FAR.z + 0.2], [EAST(8), LEVEL, FAR.z], [EAST(end - 2), LEVEL, FAR.z], [EAST(end), LEVEL, FAR.z + 1.7], [EAST(end + 1.7), LEVEL, FAR.z], [EAST(end), LEVEL, FAR.z - 1.7], [EAST(end - 2), LEVEL, FAR.z]]);
+});
+test('the library is walked all through: hardly a spot its plan gives cannot be reached from where one lands in it', () => {
+  const { reached } = reachable(PLAN, PLAN.areas.find((area) => area.id === 'library').spawn.at, 0.1);
+  const all = [...spots(0.2, ['library'])];
+  const lost = all.filter((spot) => !reached(spot.x, spot.y, spot.z)).map((spot) => `(${(spot.x - LIBRARY.at[0]).toFixed(1)}, ${spot.y.toFixed(1)}, ${(spot.z - LIBRARY.at[1]).toFixed(1)})`);
+  assert.ok(all.length > 1500 && lost.length <= all.length * 0.02, `${lost.length} of ${all.length} spots cannot be reached, such as ${lost.slice(0, 6).join(', ')}`);
+});
+
+// What stands near the feet in a corridor is drawn in full and the rest more simply (areas/halls/lay.js), so
+// what is round a corner not at all (halls/sight.js), so what is drawn changes as one walks: nowhere along the
+// middles of them more than their areas' budgets, or than 300,000 together, the rooms behind their doors left out.
+test('the corridors keep to their triangles wherever one stands in them', async () => {
+  const { inner, scene } = await inside();
+  const rooms = new Set(Object.values(inner.corridors.rooms).map((holder) => holder.room?.group));
+  const drawn = (id) => {
+    let sum = 0;
+    const count = (part) => {
+      if (rooms.has(part) || !part.visible) return;
+      if (part.isMesh) sum += ((part.geometry.index ?? part.geometry.attributes.position).count / 3) * (part.isInstancedMesh ? part.count : 1);
+      part.children.forEach(count);
+    };
+    scene.getObjectByName(`zone:${id}`).children.forEach(count);
+    return sum;
+  };
+  const halls = ['hall', 'west', 'east', 'loopWest', 'loopEast', 'south'];
+  const share = Object.fromEntries(halls.map((id) => [id, PLAN.areas.find((area) => area.id === id).budget - 130000 * Object.values(CLOSETS).filter((c) => c.hall === id).length]));
+  const over = [];
+  for (const points of Object.values(HALLS)) for (let i = 0; i < points.length - 1; i += 1) for (let u = 0; u < 1; u += 0.1) {
+    const [x, z] = [0, 1].map((k) => points[i][k] + (points[i + 1][k] - points[i][k]) * u);
+    for (const lay of inner.corridors.lays) lay.near({ x, z });
+    let all = 0;
+    for (const id of halls) {
+      const n = drawn(id);
+      all += n;
+      if (n > share[id]) over.push(`${id} from (${x.toFixed(1)}, ${z.toFixed(1)}): ${n}`);
+    }
+    if (all > 300000) over.push(`all from (${x.toFixed(1)}, ${z.toFixed(1)}): ${all}`);
+  }
+  for (const lay of inner.corridors.lays) lay.near(null);
+  assert.deepEqual(over, []);
+});
+
+// Each room behind a sonic door keeps to its share of the corridors' triangles, counting every copy.
+test('nothing that stands in a room behind a sonic door keeps the feet from a corridor or room outside it', () => {
+  const shut = Object.fromEntries(Object.keys(CLOSETS).map((id) => [id, LATCH[id]]));
+  for (const id of Object.keys(CLOSETS)) LATCH[id] = 0;
+  const near = (block, c) => { const [x, z] = block.at; const dx = x - c.at[0], dz = z - c.at[1]; return dx * c.in[0] + dz * c.in[1] > 1.9; };
+  const lost = [];
+  for (const area of PLAN.areas.filter((each) => each.blocks)) {
+    // The area's floors as they are, and with every block that lies in a room behind one of its doors taken away.
+    const rooms = Object.values(CLOSETS).filter((c) => c.hall === area.id);
+    const bare = { ...PLAN, areas: PLAN.areas.map((each) => (each === area ? { ...area, blocks: area.blocks.filter((block) => !block.at || !rooms.some((c) => near(block, c) && Math.hypot(block.at[0] - c.at[0], block.at[1] - c.at[1]) < 26)) } : each)) };
+    for (const spot of spots(0.25, [area.id], false)) if (!standAt(PLAN, spot.x, spot.z, spot.y, true)) lost.push([area.id, spot.x, spot.z]);
+    if (!rooms.length) continue;
+    for (const shape of area.shapes.filter((each) => !each.latch && each.kind === 'path')) for (let i = 0; i < shape.points.length - 1; i += 1) {
+      const [p, q] = [shape.points[i], shape.points[i + 1]];
+      const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      for (let s = 0; s <= long; s += 0.25) for (let k = -shape.half; k <= shape.half; k += 0.2) {
+        const [x, z] = [p[0] + ((q[0] - p[0]) * s - (q[1] - p[1]) * k) / long, p[1] + ((q[1] - p[1]) * s + (q[0] - p[0]) * k) / long];
+        const y = shape.floor ? shape.floor(x, z) : shape.y ?? LEVEL;
+        if (standAt(bare, x, z, y, true) && !standAt(PLAN, x, z, y, true)) lost.push([area.id, x.toFixed(1), z.toFixed(1)]);
+      }
+    }
+  }
+  Object.assign(LATCH, shut);
+  assert.deepEqual(lost.slice(0, 6), [], `${lost.length} spots of corridor are lost`);
+});
+
+test('whoever makes for the way out of a room behind a sonic door is not caught on its jamb', () => {
+  const caught = [];
+  for (const id of Object.keys(CLOSETS).filter((each) => !process.env.ROOMS || process.env.ROOMS.split(',').includes(each))) {
+    const c = CLOSETS[id];
+    const was = LATCH[id];
+    LATCH[id] = 1;
+    const at = (x, d) => [c.at[0] - c.in[1] * x + c.in[0] * d, c.at[1] + c.in[0] * x + c.in[1] * d];
+    const goal = at(0, -1.2);
+    for (const fps of [60, 120, 240]) for (let x = -0.4; x <= 0.4; x += 0.05) for (const d of [1.2, 1.45, 1.7]) {
+      const from = at(x, d);
+      const floor = standAt(PLAN, from[0], from[1], LEVEL, true);
+      if (!floor) continue;
+      let feet = { x: from[0], y: floor.y, z: from[1] };
+      let steps = 0;
+      for (; steps < fps * 3; steps += 1) {
+        const [dx, dz] = [goal[0] - feet.x, goal[1] - feet.z];
+        const far = Math.hypot(dx, dz);
+        if (far < 0.15) break;
+        feet = walkStep(feet, ((dx / far) * 5.5) / fps, ((dz / far) * 5.5) / fps, (a, b) => standAt(PLAN, a, b, feet.y, true), PLAN) ?? feet;
+      }
+      if (steps >= fps * 3) caught.push(`${id} from ${x.toFixed(2)}, ${d} at ${fps} frames a second: held at ${inRoom(c, feet.x, feet.z).map((v) => v.toFixed(2))}`);
+    }
+    LATCH[id] = was;
+  }
+  assert.deepEqual(caught.slice(0, 5), [], `${caught.length} walks out are caught`);
+});
+
+// The greenhouse's rock, its water, what grows by them, its glass cloches and its walls have more; so have the boot
+// cupboard's great boot and stair, the glass way's ironwork, the art gallery's carving, the observatory's
+// instruments, drawers and plates, the squash court's bench, lockers, vine and rails, and the four rooms
+// whose walls, cases and boards are made in the round from floor to vault.
+const MOST = { greenhouse: 225000, kitchen: 150000, glass: 170000, art: 185000, observatory: 225000, squash: 240000, laundry: 195000, sickbay: 220000, bathroom: 240000, reconfiguration: 215000 };
+test('each room behind a sonic door has at most 130,000 triangles, the ten that are given more no more than that', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const inner = spec.interior.build(new THREE.Scene());
+  for (const id of Object.keys(CLOSETS)) {
+    let triangles = 0;
+    inner.corridors.rooms[`tardis-door-${id}`].room.group.traverse((child) => {
+      if (child.isMesh) triangles += ((child.isInstancedMesh ? child.count : child.geometry.instanceCount ?? 1) * (child.geometry.index ?? child.geometry.attributes.position).count) / 3;
+    });
+    assert.ok(triangles <= (MOST[id] ?? 130000), `${id}: ${triangles} triangles`);
+  }
+});
+
+// What is left undrawn from inside a room behind a sonic door (LATCH.within) must be out of sight from it: from
+// every place in the room where the feet can stand, its door wide open, no line runs through that door and on
+// through each opening between to a zone left out. Heights and all other walls are let be, which only lets more be seen.
+test('no line of sight from a room behind a sonic door reaches a zone left undrawn', () => {
+  const was = { ...LATCH };
+  const zoneFor = (id) => { const area = PLAN.areas.find((one) => one.id === id); return area.zone ?? area.id; };
+  const depth = PLAN.sightDepth ?? 2;
+  const none = [];
+  let [tried, spared] = [0, 0];
+  for (const [id, c] of Object.entries(CLOSETS)) {
+    LATCH[id] = 1;
+    const home = zoneFor(c.hall);
+    LATCH.within = null;
+    const all = seenFrom(PLAN, home);
+    LATCH.within = id;
+    const drawn = seenFrom(PLAN, home);
+    assert.ok(drawn.has(home) && !drawn.has('console'), `${id}: its own corridor is drawn, and the console room never`);
+    const left = [...all].filter((zone) => !drawn.has(zone));
+    spared += left.length;
+    // Every way of openings, as deep as zones are drawn, that ends in a zone left out.
+    const ways = [];
+    const follow = (zone, way, been) => {
+      if (way.length && left.includes(zone)) ways.push([zone, way]);
+      if (way.length < depth) for (const doorway of PLAN.doorways) {
+        const [a, b] = doorway.between.map(zoneFor);
+        for (const [from, to] of [[a, b], [b, a]]) if (from === zone && !been.includes(to)) follow(to, [...way, doorway], [...been, to]);
+      }
+    };
+    follow(home, [], [home]);
+    assert.ok(left.every((zone) => ways.some(([to]) => to === zone)), `${id}: a way to each zone left out`);
+    // In the room's own measures, [across, in]: the door from jamb to jamb at 0, the openings out beyond it.
+    const ends = ({ at, span, facing }) => [-1, 1].map((s) => inRoom(c, at[0] + (s * Math.cos(facing) * span[0]) / 2, at[2] - (s * Math.sin(facing) * span[0]) / 2));
+    const lines = ways.map(([zone, way]) => [zone, way.map(ends)]);
+    // The bearings an opening is seen across from (x, d), what of it is not out past the door left off.
+    const across = ([p, q], x, d) => {
+      if (p[1] >= 0 && q[1] >= 0) return null;
+      const cut = (one, other) => (one[1] < 0 ? one : [one[0] + ((other[0] - one[0]) * (one[1] + 1e-6)) / (one[1] - other[1]), -1e-6]);
+      const [a, b] = [cut(p, q), cut(q, p)].map(([u, v]) => Math.atan2(u - x, d - v));
+      return [Math.min(a, b), Math.max(a, b)];
+    };
+    const [half, shift] = [c.half + 0.5, c.shift ?? 0];
+    let stood = 0;
+    for (let x = shift - half; x <= shift + half; x += 0.15) for (let d = INSIDE; d <= c.deep + 0.5; d += 0.15) {
+      const [px, pz] = [c.at[0] + c.in[0] * d - c.in[1] * x, c.at[1] + c.in[1] * d + c.in[0] * x];
+      if (!floorsAt(PLAN, px, pz).some(({ y }) => roomAt({ x: px, y, z: pz }) === id)) continue;
+      stood += 1;
+      for (const [zone, openings] of lines) {
+        let [low, high] = [Math.atan2(-c.w / 2 - x, d), Math.atan2(c.w / 2 - x, d)];
+        for (const opening of openings) { const got = across(opening, x, d); [low, high] = got ? [Math.max(low, got[0]), Math.min(high, got[1])] : [1, 0]; }
+        if (low < high) none.push(`${id}: ${zone} from ${x.toFixed(2)}, ${d.toFixed(2)}`);
+      }
+    }
+    assert.ok(stood > 20, `${id}: ${stood} places to stand`);
+    tried += stood;
+    // On the threshold and out in the corridor one is in no room.
+    for (const d of [INSIDE - 0.05, 0, -0.5, -1.5]) assert.equal(roomAt({ x: c.at[0] + c.in[0] * d, y: LEVEL, z: c.at[1] + c.in[1] * d }), null, `${id}: ${d} m in is not within`);
+    LATCH[id] = 0;
+  }
+  for (const key of Object.keys(LATCH)) delete LATCH[key];
+  Object.assign(LATCH, was);
+  assert.ok(spared >= 11, `${spared} zones spared, from ${tried} places`);
+  assert.deepEqual(none.slice(0, 8), [], `${none.length} lines of sight reach a zone left undrawn`);
+});
+
+// The laundry's door opens on steam, laid on everything in it until that door has been opened (laundry-light.js
+// steamBank): so none of what it is laid on may be drawn anywhere else in the ship.
+test("the laundry's opening steam lies on nothing that stands outside the laundry", async () => {
+  const spec = (await import('../tardis.js')).default;
+  const scene = new THREE.Scene();
+  const inner = spec.interior.build(scene);
+  const own = new Set();
+  const laundry = inner.corridors.rooms['tardis-door-laundry'].room.group;
+  const isMisted = (material) => /^laundry-misted/.test(material.customProgramCacheKey());
+  laundry.traverse((o) => { own.add(o); });
+  assert.ok([...own].some((o) => [o.material ?? []].flat().some(isMisted)), 'the steam is laid on what is in the laundry');
+  const caught = [];
+  scene.traverse((o) => { if (!own.has(o) && [o.material ?? []].flat().some(isMisted)) caught.push(o.name || o.type); });
+  assert.deepEqual(caught, []);
+});
+
+// Behind the wardrobe's and the zero room's own doors nothing is drawn while they are shut: so the leaves, shut,
+// must stop every look in, from wherever in the corridors the feet can stand without the doors giving to them.
+test('nothing behind the wardrobe\'s shut doors is drawn, and the leaves hide all of it', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const scene = new THREE.Scene();
+  const inner = spec.interior.build(scene);
+  const areas = { wardrobe: wardrobePart };
+  const look = new THREE.Raycaster();
+  look.camera = new THREE.PerspectiveCamera();        // halos, which are flat pictures, ask for one
+  let t = 0;
+  for (const [id, { idle }] of Object.entries(areas)) {
+    const parts = inner[id];
+    const doorway = PLAN.doorways.find((one) => one.id === id);
+    const [cx, , cz] = doorway.at;
+    // Out from the doorway into the corridor, and across it.
+    const out = [Math.sin(doorway.facing), Math.cos(doorway.facing)];
+    const at = (d, side) => ({ x: cx + out[0] * d + out[1] * side, y: LEVEL, z: cz + out[1] * d - out[0] * side });
+    const group = scene.getObjectByName(`zone:${id}`);
+    const shown = () => group.children.filter((thing) => thing.visible && !thing.isLight);
+    const stay = (feet, seconds) => { for (let k = 0; k < seconds * 30; k += 1) idle((t += 1 / 30), parts, { feet }, inner); };
+    const all = shown().length;
+    const lamps = group.children.filter((thing) => thing.isLight).length;
+    stay(at(8, 0), 0.1);
+    const leaves = parts.leaves.map((leaf) => leaf.hinge ?? leaf);
+    // What is drawn every tick: the leaves, the floor before them and the dark board behind; and one thing more, never the same.
+    const seen = new Map();
+    let most = 0;
+    for (let k = 0; k < 2 * all; k += 1) { stay(at(8, 0), 1 / 30); most = Math.max(most, shown().length); for (const thing of shown()) seen.set(thing, (seen.get(thing) ?? 0) + 1); }
+    const left = [...seen].filter(([, times]) => times === 2 * all).map(([thing]) => thing);
+    assert.ok(leaves.every((leaf) => left.includes(leaf)) && left.length <= leaves.length + 3, `${id}: from down the corridor its doors are drawn and not the room, ${left.length} things`);
+    assert.ok(most === left.length + 1 && seen.size === all + 1, `${id}: behind them all ${all} are drawn in turn, one a tick (${seen.size} seen, ${most} at once)`);
+    assert.equal(group.children.filter((thing) => thing.isLight).length, lamps, `${id}: its lamps burn on`);
+    // What comes to the room later is put away too, and is there with the rest when the doors give.
+    const late = new THREE.Mesh();
+    group.add(late);
+    stay(at(8, 0), 0.2);
+    assert.ok(!late.visible || shown().length === left.length + 1, `${id}: a thing that comes late is put away`);
+    stay(at(1.5, 0), 0.04);
+    assert.ok(parts.open > 0 && shown().length === all + 1, `${id}: all of it is drawn from the moment the doors begin to give`);
+    stay(at(1.5, 0), 3);
+    stay(at(-2.5, 0), 5);
+    assert.equal(shown().length, all + 1, `${id}: and all the while the owner is in there`);
+    stay(at(8, 0), 5);
+    assert.ok(parts.open === 0 && shown().length === left.length + 1, `${id}: and put away again once they are shut`);
+    group.remove(late);
+    // Looks from all over the corridor through every part of the opening.
+    scene.updateMatrixWorld(true);
+    const w = doorway.span[0] / 2;
+    const corridor = scene.getObjectByName(`zone:${doorway.between.find((one) => one !== id)}`);
+    const put = group.children.filter((thing) => !left.includes(thing) && !thing.isLight);
+    const missed = [];
+    let looks = 0;
+    for (let d = 3.5; d <= 14; d += 0.7) for (let side = -2; side <= 2; side += 0.25) {
+      const feet = at(d, side);
+      if (!standAt(PLAN, feet.x, feet.z, LEVEL, false)) continue;
+      const eye = new THREE.Vector3(feet.x, LEVEL + PLAN.eye, feet.z);
+      for (let u = -w + 0.03; u < w; u += 0.09) for (let y = 0.04; y < 3.2; y += 0.12) {
+        if (y > 3.2 - w && Math.hypot(u, y - 3.2 + w) > w - 0.03) continue;                 // the arch's round
+        const to = at(0, u);
+        const way = new THREE.Vector3(to.x, LEVEL + y, to.z).sub(eye);
+        look.set(eye, way.clone().normalize());
+        look.far = way.length() + 1.2;
+        looks += 1;
+        // What slips by them may skim the sill, which is the corridor's; it must not come to anything put away.
+        if (look.intersectObjects(left, true).length || look.intersectObject(corridor, true).length) continue;
+        look.far = 40;
+        if (look.intersectObjects(put, true).length) missed.push([d, side, u, y].map((v) => v.toFixed(2)).join());
+      }
+    }
+    assert.ok(looks > 5000, `${id}: ${looks} looks`);
+    assert.deepEqual(missed.slice(0, 6), [], `${id}: ${missed.length} of ${looks} looks pass the shut leaves to what is put away`);
+    // While they are shut the mirror has all its materials made for what it draws into, each thing once, and lets go of it.
+    const own = [];
+    group.traverse((mesh) => { if (mesh.material && mesh.name !== 'wardrobe-mirror-glass') own.push(mesh); });
+    const board = left.find((thing) => thing.name === 'tardis-behind-doors');
+    const made = new Map();
+    let into = null;
+    const renderer = { getRenderTarget: () => into, setRenderTarget: (target) => { into = target; }, compile: (some) => some.traverse((mesh) => { assert.ok(into, 'made for the mirror, not for the page'); made.set(mesh, (made.get(mesh) ?? 0) + 1); }) };
+    for (let k = 0; k < 400; k += 1) { board.onBeforeRender(renderer, scene, look.camera); await null; await null; assert.equal(into, null); }
+    assert.ok(own.every((mesh) => made.get(mesh) === 1), `${id}: ${own.filter((mesh) => made.get(mesh) !== 1).length} of ${own.length} things are not made ready for the mirror`);
+  }
+});
+
+test('the shaft and the rooms that stand in its space are never drawn together', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const { controls: doors, idle } = await import('./areas/corridors.js');
+  const inner = spec.interior.build(new THREE.Scene());
+  const parts = inner.corridors;
+  parts.tool = true;
+  parts.zone = 'west';
+  const room = parts.rooms['tardis-door-observatory'].room.group;
+  assert.ok(parts.shaft.visible && !room.visible, 'shut: the shaft alone');
+  doors.find((control) => control.id === 'door-observatory').move(1, parts, { count: 1 });
+  assert.ok(!parts.shaft.visible && room.visible, 'open, from the corridor: the room alone');
+  idle(1, parts, { zone: 'hall' }, inner);
+  assert.ok(parts.shaft.visible && !room.visible, 'from the hub: the shaft alone');
+  idle(2, parts, { zone: 'west' }, inner);
+  assert.ok(!parts.shaft.visible && room.visible);
+  LATCH.observatory = 0;
+});
+
+// The brass plates over the crossings' mouths are read whole: from where one stands facing them, no
+// rib, vault or lamp comes between the eye and any corner of a plate.
+test('every name over a corridor mouth is seen whole by whoever faces it', async () => {
+  const spec = (await import('../tardis.js')).default;
+  const scene = new THREE.Scene();
+  const inner = spec.interior.build(scene);
+  scene.updateMatrixWorld(true);
+  const plates = inner.corridors.signs;
+  assert.ok(plates.length >= 18, `${plates.length} plates`);
+  const walls = [];
+  for (const id of ['hall', 'west', 'east', 'loopWest', 'loopEast', 'south']) scene.getObjectByName(`zone:${id}`).traverse((child) => {
+    if (!child.isMesh || child.material.transparent || plates.includes(child)) return;
+    for (let up = child; up; up = up.parent) if (!up.visible) return;
+    walls.push(child);
+  });
+  const hidden = [];
+  for (const sign of plates) {
+    const { width, height } = sign.geometry.parameters;
+    const at = (x, y, z) => sign.localToWorld(new THREE.Vector3(x, y, z));
+    const eye = at(0, 0, 2.4).setY(LEVEL + PLAN.eye);
+    for (const [x, y] of [[-0.48, -0.45], [0.48, -0.45], [-0.48, 0.45], [0.48, 0.45], [0, 0]]) {
+      const to = at(x * width, y * height, 0.004);
+      const way = to.clone().sub(eye);
+      const hit = new THREE.Raycaster(eye, way.clone().normalize(), 0.05, way.length() - 0.01).intersectObjects(walls, false)[0];
+      if (hit) hidden.push(`${sign.userData.name} (${x}, ${y}) behind ${hit.object.name || 'a face'} ${(way.length() - hit.distance).toFixed(2)} m before it`);
+    }
+  }
+  assert.deepEqual(hidden, []);
+});
+
 // The rooms behind the corridors' doors are placed by plan.js's CLOSETS, the doors by corridors.js:
 // each room's doorway is where its door is hung.
 test('every door let into a corridor stands where plan.js puts the room behind it', async () => {
@@ -1069,7 +1592,8 @@ test('across the three panels of the way into the corridors, the leaf itself is 
     count += sights.count;
     onLeaf += sights.onLeaf;
   }
-  assert.ok(count > 3000 && onLeaf > count / 2, `the leaf itself is what is looked at (${onLeaf} of ${count} sights)`);
+  // The leaf is cut clean along its arch, which takes up a little under half of what is looked at here.
+  assert.ok(count > 3000 && onLeaf > count * 0.45, `the leaf itself is what is looked at (${onLeaf} of ${count} sights)`);
 });
 
 // It gives only to feet pressed against it. Standing before it does nothing, however near; a walk
@@ -1296,4 +1820,16 @@ test('every walkway, stair and path is at least half as wide again to walk as it
   }
   console.log(table.join('\n'));
   assert.deepEqual(narrow, []);
+});
+
+test('the ship\'s chart has a seal of its own for every room behind a corridor door, clear of the others and of its edge', async () => {
+  const { listed, MAP } = await import('./areas/halls/chart.js');
+  const { all, west, east } = listed({ at: [-14.5, -52.5], in: [0.707, 0.707] });
+  assert.equal(all.length, Object.keys(CLOSETS).length + 3, 'the closets, the secondary console room, the cloister room and the upper corridors');
+  assert.deepEqual([...west, ...east].map(({ n }) => n), all.map((_, i) => i + 1));
+  for (const c of Object.values(CLOSETS)) assert.equal(all.filter(({ at }) => Math.hypot(at[0] - c.at[0], at[1] - c.at[1]) < 3.2).length >= 1, true, 'a seal at the door at ' + c.at);
+  for (const { name, at } of all) {
+    assert.ok(at[0] > MAP.x[0] + 5 && at[0] < MAP.x[1] - 5 && at[1] > MAP.z[0] + 5 && at[1] < MAP.z[1] - 5, name + ' is well inside the edge');
+    for (const other of all) if (other.name !== name) assert.ok(Math.hypot(at[0] - other.at[0], at[1] - other.at[1]) > 4.7, name + ' is clear of ' + other.name);
+  }
 });

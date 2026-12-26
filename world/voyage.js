@@ -37,7 +37,7 @@
 import { THREE } from '../storyboard/rig.js';
 import { SHIPS, buildShip, setGear, hideGround } from './ships/index.js';
 import { createCabin, helmKey, helmCall, listKept, departCall, CLOSING } from './cabin.js';
-import { systemOf, seedOf, skyOf, paintWorld } from './systems.js';
+import { systemOf, seedOf, skyOf, paintWorld, clock } from './systems.js';
 import { worlds } from './galaxy.js';
 import { createCosmos, DEPTH, ARRIVES } from './cosmos.js';
 import { warmTraffic } from './traffic.js';
@@ -1831,6 +1831,7 @@ export function createVoyage({ canvas, camera, scene, sorties, walker, openPanel
       const text = mode === 'aboard' && panelOpen() ? el('panel-text') : null;
       drive.draft = text?.value ? text.value : null;
       drive.typed = text ? text.value.length : null;
+      drive.clock = clock();                          // the time the skies go by, for a ship's own windows
       cabin.tick(dt, seconds);
       if (helmAsked !== null) settleHelm();
       cutFrame();                                   // a cut's black lifts whatever the ship is doing now

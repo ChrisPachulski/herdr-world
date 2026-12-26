@@ -5,6 +5,7 @@
 import { THREE, std, basic, box, cyl, ball, glow, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
 import { hinge } from '../stock.js';
 import { FACE, heap } from './kit.js';
+import { M, yard, facing, ball as knob, printed } from './ironwork.js';
 import { SIZE, THRESHOLD, PIT, EAVE, HEAD, BULKHEAD } from './plan.js';
 
 export const OPEN = 1.4;                            // how far each door swings in, in radians
@@ -512,22 +513,55 @@ export function build(g) {
 // The doors from inside
 ///////////////
 
-// What the doors carry on their inner side: on the left door, the back of the telephone
-// cupboard and a bolt at its head; on the right door, the Yale night latch and a pull.
-function innerFittings(left, right, paint, brass) {
-  // The back of the telephone cupboard: a black box at chest height on the left leaf (13, 34).
-  const back = heap(left);
-  const black = std('#151311', { rough: 0.5, metal: 0.2 });
-  back.put(black, new THREE.BoxGeometry(0.33, 0.31, 0.09), [0.2675, HATCH, -0.085]);
-  back.put(black, new THREE.BoxGeometry(0.35, 0.025, 0.1), [0.2675, HATCH + 0.1675, -0.085]);
-  back.done();
-  // The one lock: a brass rim lock at waist height on the right leaf's meeting stile, its knob
-  // and keyhole dark (13, 34).
-  const latch = heap(right);
-  latch.put(brass, new THREE.BoxGeometry(0.1, 0.15, 0.035), [-0.445, 1.05, -0.08]);
-  latch.put(black, new THREE.CylinderGeometry(0.022, 0.022, 0.03, 10).rotateX(Math.PI / 2), [-0.42, 1.08, -0.105]);
-  latch.put(black, new THREE.BoxGeometry(0.008, 0.024, 0.004), [-0.465, 1.01, -0.099]);
-  latch.done();
+// What the doors carry on their inner side, each piece cast (ironwork.js): on the left door the back of
+// the telephone cupboard, a japanned steel case with its cable stapled down the stile, and a bolt at its
+// head; on the right door the brass rim lock, its knob and its key plate, and a pull; and on both their
+// butt hinges and a kick plate worn bright at the toe (13, 34).
+function innerFittings(left, right) {
+  const face = facing([0, 0, -0.063], [0, 0, -1]);    // seen from the room: x runs to the left leaf's hinge, z out of the door
+  for (const [door, s] of [[left, -1], [right, 1]]) {
+    const iron = yard(door, 'tardis-door-iron');
+    iron.metal(face, (c) => {
+      const span = (a, b) => (s < 0 ? [-b, -a] : [a, b]);
+      for (const y of [0.32, 1.073, 1.82]) {
+        c.plate(...span(0.006, 0.066), y - 0.062, y + 0.062, 0, 0.006, M.brass, 0.002);
+        for (const [dx, dy] of [[0.022, -0.045], [0.05, 0], [0.022, 0.045]]) c.turned(s * dx, y + dy, [[0.007, 0.006, M.steel, 0.9], [0.0055, 0.0078, M.steel, 1], [0, 0.007, M.deep, 0.6]], 9);
+        for (const k of [-2, -1, 0, 1, 2]) c.pipe([[0, y + k * 0.025 - 0.0115, 0.006], [0, y + k * 0.025 + 0.0115, 0.006]], 0.0105, M.brass, 10);
+        for (const k of [-1, 1]) knob(c, 0, y + k * 0.068, 0.006, 0.009, M.brass, 9);
+      }
+      c.plate(...span(0.045, 0.485), 0.108, 0.232, 0, 0.004, M.brass, 0.002);
+      for (const dx of [0.065, 0.2, 0.33, 0.465]) for (const y of [0.122, 0.218]) c.turned(s * dx, y, [[0.006, 0.004, M.steel, 0.9], [0.0045, 0.0058, M.steel, 1], [0, 0.0055, M.deep, 0.7]], 8);
+      if (s < 0) {
+        const [x0, x1, y0, y1] = [-0.4325, -0.1025, HATCH - 0.155, HATCH + 0.155];
+        c.plate(x0, x1, y0, y1, 0, 0.078, M.black, 0.012, M.iron);
+        c.plate(x0 + 0.018, x1 - 0.018, y0 + 0.018, y1 - 0.018, 0.078, 0.088, M.black, 0.005, M.steel);
+        for (const x of [x0 + 0.034, x1 - 0.034]) for (const y of [y0 + 0.034, y1 - 0.034]) c.turned(x, y, [[0.009, 0.088, M.brass, 0.9], [0.007, 0.092, M.brass, 1], [0, 0.0925, M.brass, 1]], 10);
+        for (let k = 0; k < 5; k += 1) c.quad([x0 + 0.06, y1 - 0.075 - k * 0.018, 0.0885], [x1 - 0.06, y1 - 0.075 - k * 0.018, 0.0885], [x1 - 0.06, y1 - 0.065 - k * 0.018, 0.096], [x0 + 0.06, y1 - 0.065 - k * 0.018, 0.096], M.iron, [0.4, 0.4, 1, 1]);
+        printed(c, 'phone', -0.35, -0.185, y0 + 0.055, y0 + 0.108, 0.0892);
+        c.turned(x1 - 0.032, HATCH - 0.02, [[0.012, 0.088, M.brass, 0.9], [0.01, 0.1, M.brass, 1], [0, 0.101, M.brass, 1]], 12);
+        // The cable, down to the lower rail and across to the hinge.
+        c.pipe([[-0.26, y0 + 0.02, 0.04], [-0.262, y0 - 0.03, 0.03], [-0.24, 1.075, 0.012], [-0.12, 1.07, 0.01], [-0.06, 1.0, 0.01], [-0.048, 0.8, 0.01], [-0.05, 0.42, 0.01], [-0.02, 0.26, 0.012]], 0.0065, M.cloth, 8, 40);
+        for (const [x, y] of [[-0.18, 1.0735], [-0.05, 0.9], [-0.049, 0.66], [-0.05, 0.47]]) c.plate(x - 0.011, x + 0.011, y - 0.006, y + 0.006, 0.004, 0.019, M.brass, 0.003);
+        // The bolt at its head.
+        c.plate(-0.5, -0.462, 1.78, 1.95, 0, 0.005, M.brass, 0.002);
+        c.pipe([[-0.481, 1.79, 0.013], [-0.481, 2.02, 0.013]], 0.008, M.steel, 9);
+        for (const y of [1.81, 1.92]) c.plate(-0.495, -0.467, y - 0.01, y + 0.01, 0.004, 0.024, M.brass, 0.004);
+        knob(c, -0.481, 1.79, 0.02, 0.013, M.brass, 12);
+      } else {
+        const [x, y] = [0.445, 1.05];
+        c.plate(x - 0.058, x + 0.05, y - 0.085, y + 0.085, 0, 0.034, M.brass, 0.006);
+        c.plate(x - 0.048, x + 0.04, y - 0.075, y + 0.075, 0.034, 0.038, M.bronze, 0.003);
+        for (const dx of [-0.049, 0.041]) for (const dy of [-0.076, 0.076]) c.turned(x + dx, y + dy, [[0.0055, 0.034, M.steel, 0.9], [0.004, 0.0375, M.steel, 1], [0, 0.037, M.deep, 0.7]], 8);
+        c.turned(x - 0.018, y + 0.032, [[0.021, 0.038, M.brass, 0.8], [0.018, 0.043, M.brass, 1], [0.0085, 0.046, M.brass, 0.9], [0.008, 0.058, M.brass, 0.9], [0.018, 0.066, M.brass, 1], [0.0235, 0.078, M.brass, 1], [0.021, 0.09, M.brass, 1], [0.011, 0.0965, M.brass, 1], [0, 0.0975, M.edge, 1]], 22);
+        c.turned(x - 0.012, y - 0.034, [[0.017, 0.038, M.brass, 0.9], [0.0155, 0.041, M.brass, 1], [0.0045, 0.0412, M.brass, 1], [0.0042, 0.036, M.deep, 0.2], [0, 0.036, M.deep, 0.2]], 18);
+        c.quad([x - 0.0145, y - 0.0525, 0.0414], [x - 0.0095, y - 0.0525, 0.0414], [x - 0.0105, y - 0.036, 0.0414], [x - 0.0135, y - 0.036, 0.0414], M.deep, 0.2);
+        // The pull under it, its grip bright with use.
+        c.pipe([[x, 0.72, 0.0], [x, 0.722, 0.035], [x, 0.75, 0.05], [x, 0.85, 0.05], [x, 0.878, 0.035], [x, 0.88, 0.0]], 0.0085, M.brass, 10, 30);
+        for (const dy of [0.72, 0.88]) c.turned(x, dy, [[0.02, 0, M.brass, 0.7], [0.018, 0.006, M.brass, 1], [0.01, 0.008, M.brass, 1]], 14);
+      }
+    });
+    iron.done();
+  }
 }
 
 let built = null;                                   // the doors in the room, for idle to light by what is outside
@@ -580,17 +614,26 @@ export function innerDoors(scene, mats) {
   frame.put(within.blue, new THREE.BoxGeometry(1.36, 0.05, 0.2), [0, 2.4, 0.6]);
   frame.put(within.edge, new THREE.BoxGeometry(1.36, 0.03, 0.05), [0, 2.005, 0.5]);
   // The bronze surround in the bulkhead, stepped out round the box's frame.
-  for (const sx of [-1, 1]) frame.put(mats.bronze, new THREE.BoxGeometry(0.2, 2.5, 0.06), [sx * 0.78, 1.25, 0.6]);
-  frame.put(mats.bronze, new THREE.BoxGeometry(1.76, 0.2, 0.06), [0, 2.48, 0.6]);
-  for (const sx of [-1, 1]) frame.put(mats.brass, new THREE.BoxGeometry(0.03, 2.5, 0.07), [sx * 0.69, 1.25, 0.6]);
-  frame.put(mats.brass, new THREE.BoxGeometry(1.4, 0.03, 0.07), [0, 2.395, 0.6]);
-  // Round studs up the posts and the surround, and an inner step on the surround (13, 34).
-  const stud = new THREE.CylinderGeometry(0.8, 1, 0.6, 6).rotateX(-Math.PI / 2);
-  for (const sx of [-1, 1]) {
-    for (let k = 0; k < 5; k += 1) frame.put(mats.brass, stud, [sx * 0.6, 0.4 + k * 0.38, 0.515], [0, 0, 0], [0.018, 0.018, 0.018]);
-    for (let k = 0; k < 4; k += 1) frame.put(mats.brass, stud, [sx * 0.8, 0.35 + k * 0.6, 0.565], [0, 0, 0], [0.03, 0.03, 0.03]);
-    frame.put(mats.iron, new THREE.BoxGeometry(0.05, 2.4, 0.03), [sx * 0.86, 1.2, 0.56]);
-  }
+  // Cast plates with a rolled brass bead along their inner edge, a stepped rib outside it, and round studs
+  // up the posts and the plates (13, 34).
+  const stud = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2);
+  for (const sx of [-1, 1]) for (let k = 0; k < 5; k += 1) frame.put(mats.brass, stud, [sx * 0.6, 0.4 + k * 0.38, 0.52], [0, 0, 0], [0.016, 0.016, 0.012]);
+  const cast = yard(inner, 'tardis-doors-surround');
+  cast.metal(facing([0, 0, 0.57], [0, 0, -1]), (c) => {
+    for (const sx of [-1, 1]) {
+      const span = (a, b) => (sx < 0 ? [-b, -a] : [a, b]);
+      for (const [y0, y1] of [[0, 0.84], [0.846, 1.66], [1.666, 2.375]]) c.plate(...span(0.682, 0.88), y0, y1, -0.05, 0, M.bronze, 0.008);
+      c.plate(...span(0.835, 0.875), 0, 2.375, 0, 0.014, M.dull, 0.005);
+      c.pipe([[sx * 0.69, 0, 0.004], [sx * 0.69, 2.39, 0.004]], 0.014, M.brass, 12);
+      for (let k = 0; k < 9; k += 1) c.turned(sx * 0.77, 0.13 + k * 0.27, [[0.021, 0, M.brass, 0.7], [0.019, 0.007, M.brass, 1], [0.011, 0.013, M.brass, 1], [0, 0.015, M.brass, 1]], 14);
+    }
+    c.plate(-0.88, 0.88, 2.381, 2.58, -0.05, 0, M.bronze, 0.008);
+    c.plate(-0.86, 0.86, 2.535, 2.57, 0, 0.014, M.dull, 0.005);
+    c.pipe([[-0.69, 2.39, 0.004], [0.69, 2.39, 0.004]], 0.014, M.brass, 12);
+    for (const s of [-1, 1]) knob(c, s * 0.69, 2.39, 0.004, 0.015, M.brass, 12);
+    for (let k = 0; k < 7; k += 1) c.turned(-0.78 + k * 0.26, 2.465, [[0.021, 0, M.brass, 0.7], [0.019, 0.007, M.brass, 1], [0.011, 0.013, M.brass, 1], [0, 0.015, M.brass, 1]], 14);
+  });
+  cast.done();
   frame.done();
   // Four bulbs along the foot of the band, lit (14).
   const bulbs = heap(inner);
@@ -613,7 +656,7 @@ export function innerDoors(scene, mats) {
     return door;
   });
   frontFittings(hinges[0], hinges[1], outer);
-  innerFittings(hinges[0], hinges[1], within, std('#C8A262', { rough: 0.35, metal: 0.35, flat: false, emissive: '#6A5024', ei: 0.7 }));  // bright brass, the lock plate reads on the white leaf (13)
+  innerFittings(hinges[0], hinges[1]);
   // What comes in from outside while they stand open, across the landing to its edge.
   const daylight = new THREE.MeshBasicMaterial({ map: canvasTex(32, 128, drawDaylight), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const [x0, y0, z0] = room;

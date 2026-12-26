@@ -1686,13 +1686,23 @@ export function createHud({ token, canvas, stale }) {
     return head;
   };
   // The seat's and the room's screens, which offer New space, offer Change ship just after it.
-  const changeAboard = { id: 'change-ship', name: 'Change this ship for another', key: 'C', icon: 'swap', act: () => changeShip(seatSwap()), when: () => Boolean(seatSwap()) && storesHold() };
+  const changeAboard = { id: 'change-ship', name: 'Change this ship for another', key: 'C', icon: 'swap', act: () => changeShip(seatSwap()), when: () => Boolean(seatSwap()) && storesHold() && !swimming() };
+  // In a room's water (cabin.js says so on the page) C and Space are the water's.
+  const swimming = () => document.body.dataset.swim === 'yes';
+  const strike = (code, ms) => {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+    setTimeout(() => document.body.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true })), ms);
+  };
+  let dived = false;
+  const swimTool = { id: 'swim', name: 'Dive, and rise', key: 'C / Space', icon: 'swim', once: 'herdr-world-swum', act: () => { dived = !dived; strike(dived ? 'KeyC' : 'Space', 1100); }, when: swimming };
+  const SWIM_KEYS = { title: 'In the water', rows: [['W A S D', 'Swim the way you look'], ['Space', 'Up, and out over the side'], ['C / Ctrl', 'Down']] };
   const wrapped = new WeakMap();
   const graphicsOn = (screen) => {
     if (!screen) return null;
     if (!wrapped.has(screen)) {
       const tools = screen.tools?.flatMap((tool) => (tool.id === 'new-space' ? [tool, changeAboard] : [tool]));
-      wrapped.set(screen, { ...screen, tools: [...(tools ?? []), mapTool, deskTool, findTool], head: () => withGraphics(screen.head?.()) });
+      const afoot = screen.title === 'On foot aboard';
+      wrapped.set(screen, { ...screen, ...(afoot ? { keys: [...(screen.keys ?? []), SWIM_KEYS] } : {}), tools: [...(afoot ? [swimTool] : []), ...(tools ?? []), mapTool, deskTool, findTool], head: () => withGraphics(screen.head?.()) });
     }
     return wrapped.get(screen);
   };
@@ -1868,7 +1878,7 @@ export function createHud({ token, canvas, stale }) {
       return;
     }
     // C aboard a ship in its bay changes its space's ship, as C facing it on the deck does.
-    if (event.code === 'KeyC' && !event.shiftKey && !event.repeat && !openKey && away() && !typing(event.target) && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (event.code === 'KeyC' && !swimming() && !event.shiftKey && !event.repeat && !openKey && away() && !typing(event.target) && !event.metaKey && !event.ctrlKey && !event.altKey) {
       const swap = seatSwap();
       if (swap && storesHold()) {
         event.preventDefault();

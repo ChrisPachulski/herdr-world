@@ -167,11 +167,11 @@ export function plump(w, h, d, n = 14, seed = 0) {
     const puff = (Math.max(0, ex * ey) ** 0.42) * (1 + crease);
     return [side * (w / 2) * x * (1 - 0.075 * ey), (h / 2) * y * (1 - 0.075 * ex), side * (d / 2) * puff];
   }, (u, v) => [u, v]);
-  return join([face(1), face(-1)]);
+  return weld([face(1), face(-1)]);
 }
 
 // Geometries joined into one, each with a position, a normal and texture coordinates.
-export function join(list) {
+export function weld(list) {
   const total = list.reduce((sum, g) => sum + g.attributes.position.count, 0);
   const out = new THREE.BufferGeometry();
   const index = [];
@@ -218,7 +218,7 @@ export function crew(parent) {
     done() {
       const meshes = [];
       for (const [material, pieces] of piles) {
-        const geometry = join(pieces.map(([g]) => g));
+        const geometry = weld(pieces.map(([g]) => g));
         if (material.vertexColors) {
           const color = new Float32Array(geometry.attributes.position.count * 3);
           let at = 0;
@@ -422,49 +422,6 @@ export function trailing(pile, { leaf, stem }, at, { heap = 90, spread = 0.24, t
       one(p[0], p[1], p[2], a + (i % 2 ? 0.9 : -0.9) + (hash(k) - 0.5), 1.9 + 0.7 * hash(k * 3.1), size * (0.62 + 0.55 * hash(k * 5.7)) * (1 - 0.35 * (i / leaves)), k);
     }
   });
-}
-
-///////////////
-// Books
-///////////////
-
-export const SPINES = 16;                           // the bindings drawn on the books' sheet, in two rows of eight
-
-// A book standing on its foot at the origin, its rounded back to +z: "thick" along x, "tall" and
-// "deep", bound in the binding "kind" of the books' sheet (spines()).
-export function book(thick, tall, deep, kind) {
-  const [cu, cv] = [(kind % 8) / 8, kind < 8 ? 0.5 : 0];
-  const at = (u, v) => [cu + (0.04 + 0.92 * u) / 8, cv + (0.02 + 0.96 * v) / 2];
-  const position = [];
-  const normal = [];
-  const uv = [];
-  const index = [];
-  const quad = (corners, normals, coords) => {
-    const n = position.length / 3;
-    corners.forEach((p, i) => { position.push(...p); normal.push(...normals[i]); uv.push(...coords[i]); });
-    index.push(n, n + 1, n + 2, n, n + 2, n + 3);
-  };
-  const w = thick / 2;
-  const bulge = Math.min(0.012, thick * 0.28);
-  const arc = [-1, -0.45, 0.45, 1].map((t) => [t * w, bulge * (1 - t * t), [0.75 * t, 0, Math.sqrt(1 - 0.5625 * t * t)], (t + 1) / 2]);
-  for (let i = 0; i < 3; i += 1) {
-    const [[x0, z0, n0, u0], [x1, z1, n1, u1]] = [arc[i], arc[i + 1]];
-    quad([[x0, 0, z0], [x1, 0, z1], [x1, tall, z1], [x0, tall, z0]], [n0, n1, n1, n0], [at(u0, 0), at(u1, 0), at(u1, 1), at(u0, 1)]);
-  }
-  for (const s of [-1, 1]) {
-    const c = [[s * w, 0, -deep], [s * w, 0, 0], [s * w, tall, 0], [s * w, tall, -deep]];
-    const uvs = [at(0.03, 0.1), at(0.08, 0.1), at(0.08, 0.2), at(0.03, 0.2)];
-    quad(s < 0 ? c : [c[1], c[0], c[3], c[2]], c.map(() => [s, 0, 0]), uvs);
-  }
-  // Its leaves' top edge, a little below the boards.
-  const page = [0.002, 0.004].map((v) => v);
-  quad([[-w, tall - page[0], 0], [w, tall - page[0], 0], [w, tall - page[0], -deep], [-w, tall - page[0], -deep]], [0, 1, 2, 3].map(() => [0, 1, 0]), [[0.002, 0.996], [0.004, 0.996], [0.004, 0.998], [0.002, 0.998]]);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  return geometry;
 }
 
 ///////////////
@@ -906,57 +863,6 @@ export function drawHide(pen, w, h, what) {
     }
     pen.stroke();
   }
-}
-
-// Sixteen leather backs side by side, two rows of eight: raised bands, gilt rules and tooling, a
-// title's label, the leather rubbed pale down its joints.
-const LEATHERS = ['#5E2A22', '#70402C', '#6E5238', '#3C4234', '#2E3C50', '#582428', '#886644', '#4C3426', '#6E3E2E', '#465240', '#4A323C', '#785C3E', '#5E3426', '#36485C', '#7C5A38', '#363A3C'];
-export function drawSpines(pen, w, h, what) {
-  const [cw, ch] = [w / 8, h / 2];
-  for (let k = 0; k < SPINES; k += 1) {
-    const [x, y] = [(k % 8) * cw, k < 8 ? 0 : ch];
-    const put = (u, v, a, b, colour, height, shine) => {
-      pen.fillStyle = what === 'colour' ? colour : what === 'height' ? height : shine;
-      pen.fillRect(x + u * cw, y + v * ch, a * cw, b * ch);
-    };
-    put(0, 0, 1, 1, LEATHERS[k], 'rgb(120,120,120)', gloss(0.52, 0));
-    if (what !== 'gloss') for (let i = 0; i < 46; i += 1) {
-      const v = hash(k * 91 + i * 3.7);
-      put(hash(k * 53 + i * 1.3), v, 0.05 + 0.2 * hash(i * 2.2 + k), 0.004 + 0.02 * hash(i * 5.2), i % 2 ? 'rgba(255,214,160,0.07)' : 'rgba(0,0,0,0.14)', i % 2 ? 'rgba(160,160,160,0.3)' : 'rgba(80,80,80,0.3)', '#000');
-    }
-    const gilt = ['#D8A24A', '#C8903C', '#E0B468'][k % 3];
-    const bands = 3 + (k % 3);
-    for (let b = 0; b <= bands; b += 1) {
-      const v = 0.07 + (0.84 * b) / bands;
-      put(0, v - 0.011, 1, 0.022, 'rgba(255,190,120,0.16)', 'rgb(230,230,230)', gloss(0.44, 0));
-      put(0, v + 0.012, 1, 0.008, 'rgba(0,0,0,0.45)', 'rgb(70,70,70)', gloss(0.7, 0));
-      if ((b + k) % 4 !== 3) for (const d of [-0.022, 0.026]) put(0.04, v + d, 0.92, 0.006, gilt, 'rgb(140,140,140)', gloss(0.32, 0.9));
-      if (b < bands && (b + k) % 2 === 0) {
-        // A tooled flower between two bands.
-        pen.strokeStyle = what === 'colour' ? gilt : what === 'height' ? 'rgb(90,90,90)' : gloss(0.32, 0.9);
-        pen.lineWidth = cw * 0.035;
-        for (const r of [0.07, 0.15]) {
-          pen.beginPath();
-          pen.arc(x + cw / 2, y + (v + 0.42 / bands) * ch, r * cw, 0, TAU);
-          pen.stroke();
-        }
-      }
-    }
-    // The title, on a label of another leather.
-    const t = 0.07 + 0.84 / bands + 0.03;
-    put(0.08, t, 0.84, 0.84 / bands - 0.06, k % 2 ? 'rgba(20,8,6,0.75)' : 'rgba(120,30,20,0.7)', 'rgb(132,132,132)', gloss(0.5, 0));
-    for (let l = 0; l < 3; l += 1) put(0.2 + 0.06 * hash(k + l), t + 0.022 + l * 0.034, 0.6 - 0.14 * hash(k * 3 + l), 0.012, gilt, 'rgb(110,110,110)', gloss(0.32, 0.9));
-    // The joints either side rounded away into shade.
-    if (what === 'colour') for (const s of [0, 1]) {
-      const edge = pen.createLinearGradient(x + s * cw, 0, x + (s ? 0.76 : 0.24) * cw, 0);
-      edge.addColorStop(0, 'rgba(0,0,0,0.6)');
-      edge.addColorStop(1, 'rgba(0,0,0,0)');
-      pen.fillStyle = edge;
-      pen.fillRect(x, y, cw, ch);
-    }
-  }
-  // The paper of every book's top edge, in the sheet's corner.
-  if (what === 'colour') { pen.fillStyle = '#B89A6C'; pen.fillRect(0, 0, w * 0.006, h * 0.006); }
 }
 
 // White china painted in cobalt: scrolling stems and flowers between ruled bands.
