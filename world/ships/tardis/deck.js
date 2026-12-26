@@ -9,7 +9,8 @@
 // The design this follows is written out in the ship's design file.
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
 import { TAU, FACE, heap, gallifreyan } from './kit.js';
-import { leather, plain } from './worn.js';
+import { plain } from './worn.js';
+import { dressed } from './shell-light.js';
 import { woolly, flatPile, squarePath, cord, cordWool } from './areas/carpets.js';
 import { M, look, shade, hash, yard, air, dark, lamp, FLAT, flat, sector, facing, between, cutAll, inside, plate, framed, girder, bulkhead, ball, prints, printed } from './ironwork.js';
 import { PIT, LANDING, FOOT, HEAD, WIDE, LAND, DECK, WALL, STAIR, STEPS, WELL, BENCH, SEAT, PERCH, GALLERY, CLIMB, climbY, LADDER, ladderAt, rampY, BULKHEAD, PIPES, STRUTS, HOLE as OPENING } from './plan.js';
@@ -491,7 +492,7 @@ function edges(iron) {
       };
       ends(r + 0.02, 0.17, 0.095, M.pipe);
       ends(r - 0.2, 0.1, 0.05, M.iron, a0 + 0.05, a1 - 0.05);
-      ends(r + 0.17, 0.36, 0.03, M.brass, a0 + 0.02, a1 - 0.03);
+      ends(r + 0.135, 0.275, 0.026, M.brass, a0 + 0.02, a1 - 0.03);   // under the lamps at the ribs' feet
       ends(r - 0.09, 0.055, 0.02, M.rubber, a0 + 0.09, a1 - 0.08);
     });
     let j = 0;
@@ -500,7 +501,7 @@ function edges(iron) {
       iron.metal(sector(a, r, PIT), (c) => {        // a sleeper under them, and a strap over each
         c.plate(-0.035, 0.035, -0.27, 0.27, 0, 0.045, M.iron, 0.007);
         for (const [y, z, pr] of [[0.02, 0.17, 0.095], [-0.2, 0.1, 0.05]]) c.pipe(Array.from({ length: 9 }, (_, i) => { const b = (i / 8) * Math.PI; return [0, y + Math.cos(b) * (pr + 0.007), z + Math.sin(b) * (pr + 0.007)]; }).concat([[0, y - pr - 0.007, 0.04]]), 0.011, M.steel, 5, 12);
-        c.plate(-0.02, 0.02, 0.12, 0.27, 0.045, 0.31, M.iron, 0.006);
+        c.plate(-0.02, 0.02, 0.125, 0.165, 0.045, 0.25, M.iron, 0.006);
         if (j % 2) for (const d of [-0.016, 0.016]) c.pipe([[d - 0.012 + 0.1, 0.02, 0.17], [d + 0.012 + 0.1, 0.02, 0.17]], 0.125, d < 0 ? M.pipe : M.bronze, 14);
       });
     }
@@ -511,14 +512,17 @@ function edges(iron) {
       c.pipe(Array.from({ length: 21 }, (_, i) => [0.115 * Math.cos((i / 20) * TAU), 0.115 * Math.sin((i / 20) * TAU), 0.24]), 0.012, M.red, 7, 28);
       for (let i = 0; i < 3; i += 1) { const b = (i / 3) * Math.PI; c.pipe([[-0.112 * Math.cos(b), -0.112 * Math.sin(b), 0.24], [0.112 * Math.cos(b), 0.112 * Math.sin(b), 0.24]], 0.0075, M.iron, 5); }
     });
-    junction(iron, a0 + (a1 - a0) * (0.68 + 0.1 * hash(n * 5.3)), n);
+    // Between the two columns of roundels of a panel that has them: on none of those with other things in them.
+    const clear = Array.from({ length: PANELS }, (_, k) => k + 1).filter((k) => ![2, 3, 5, 6, 9, 15, 17, 18, 20, 22].includes(k)).flatMap((k) => [k * STEP, k * STEP - TAU]).filter((a) => a > a0 + 0.1 && a < a1 - 0.1 && Math.abs(a - v) > 0.1);
+    const want = a0 + (a1 - a0) * 0.72;
+    if (clear.length) junction(iron, clear.sort((p, q) => Math.abs(p - want) - Math.abs(q - want))[0], n);
   });
 }
 
 // A junction box against the wall's foot: its cast case and lid, a dial, a tell-tale, its name plate, and
 // the conduits that go down from it to the pipes.
 function junction(iron, a, n) {
-  const w = 0.3 + 0.05 * (n % 2);
+  const w = 0.29 + 0.03 * (n % 2);
   iron.metal(facing(at(a, WALL - 0.04, PIT + 0.68), at(a, -1, 0)), (c) => {
     c.plate(-w / 2, w / 2, -0.2, 0.2, 0, 0.1, M.bronze, 0.014);
     c.plate(-w / 2 + 0.025, w / 2 - 0.025, -0.175, 0.175, 0.1, 0.118, M.dull, 0.007);
@@ -534,29 +538,48 @@ function junction(iron, a, n) {
       c.pipe([[x, -0.225, 0.05], [x, -0.2, 0.05]], r + 0.01, M.brass, 9);
     }
   });
-  bulkhead(iron, facing(at(a + 0.05, WALL - 0.04, PIT + 1.0), at(a, -1, 0)), 0.04, 1.7);
+  bulkhead(iron, facing(at(a, WALL - 0.04, PIT + 1.02), at(a, -1, 0)), 0.04, 1.7);
 }
 
 ///////////////
 // The coral through the deck
 ///////////////
 
-// Where each strut comes up: it has spread over the plates in a low crust, and from that runners wander
-// out and down between them.
+// Where each strut comes up: it has spread over the plates in a low crust whose fingers feel their
+// way out and sink between them. It is the struts' own coral (shell-light.js).
 function roots(iron) {
-  const up = () => new THREE.Vector3(0, 0, 1);
+  const [sides, rings] = plain ? [36, 4] : [132, 9];
   STRUTS.forEach(({ a, r }, n) => {
-    iron.put('coral', sector(a, r, PIT), (c) => {
-      for (let k = 0; k < 4; k += 1) { const b = k * 1.6 + n * 0.9; c.crust([0.27 * Math.cos(b), 0.27 * Math.sin(b), 0.012], [0, 0, 1], 0.36 + 0.07 * hash(n * 3 + k), n * 3.1 + k * 1.7); }
-      const count = plain ? 5 : 11;
-      for (let k = 0; k < count; k += 1) {
-        const b = ((k + 0.5 * hash(n * 7 + k)) / count) * TAU;
-        const inward = Math.sin(b) < -0.6;            // toward the platform's gap: short, over the edge
-        const long = inward ? 0.52 : 0.76 + 0.16 * hash(n * 3 + k * 1.7);
-        const w = [0.34, -0.5, 0.42].map((v, i) => v * (hash(n * 11 + k * 3 + i) - 0.25));
-        const on = (d, y, t = 0) => [Math.cos(b + t) * d, Math.sin(b + t) * d, y];
-        const thick = 0.026 + 0.026 * hash(k * 5.3 + n) ** 1.5;
-        c.coral([on(0.3, 0.07), on(0.45, 0.035, w[0] * 0.5), on(0.45 + (long - 0.45) * 0.45, 0.02, w[0] + w[1] * 0.6), on(0.45 + (long - 0.45) * 0.8, 0.012, w[0] + w[1] + w[2]), on(long, -0.012, w[0] + w[1] + w[2] * 1.7), on(long + 0.03, -0.05, w[0] + w[1] + w[2] * 1.9)], [[thick * 1.5, thick * 1.2], [thick * 1.15, thick * 0.85], [thick * 0.8, thick * 0.6], [thick * 0.5, thick * 0.4], [0.013, 0.011]], { segs: plain ? 8 : 13, sides: plain ? 5 : 7, seed: n * 2.1 + k * 1.3, root: 0.3, end: 0, away: up });
+    const own = (k) => hash(n * 11.3 + k * 2.9);
+    const fingers = Array.from({ length: 7 }, (_, k) => {
+      const b = ((k + 0.6 * own(k)) / 7) * TAU;
+      return { b, long: 0.16 + 0.34 * own(k + 20) ** 1.4, wide: 0.17 + 0.12 * own(k + 40), bend: (own(k + 60) - 0.5) * 1.5 };
+    });
+    // On the platform's side the lip is near: there it stops short of it.
+    const lip = (b) => Math.min(1, Math.max(0, (Math.sin(b) + 0.75) / 0.5));
+    const near = (b) => fingers.map((one) => [one, Math.exp(-(((Math.atan2(Math.sin(b - one.b), Math.cos(b - one.b))) / one.wide) ** 2))]).reduce((p, q) => (q[1] * q[0].long > p[1] * p[0].long ? q : p));
+    const edge = (b) => 0.5 + 0.09 * lip(b) + 0.03 * Math.sin(b * 3 + n) + 0.018 * Math.sin(b * 11 + n * 2.3) + near(b)[1] * near(b)[0].long * lip(b);
+    const point = (b, t) => {
+      const [one, much] = near(b);
+      const d = 0.3 + (edge(b) - 0.3) * t;
+      const turn = b + one.bend * much * lip(b) * Math.max(0, d - 0.48);
+      const high = 0.1 * (1 - t) ** 2.2 + 0.05 * much * (1 - t) ** 0.8 * (0.8 + 0.2 * Math.sin(d * 31 + n)) + 0.012 * (1 - t) * Math.sin(b * 17 + d * 9) - 0.008 * t;
+      return new THREE.Vector3(Math.cos(turn) * d, Math.sin(turn) * d, high);
+    };
+    iron.put('bone', sector(a, r, PIT), (c) => {
+      const rows = Array.from({ length: rings + 1 }, (_, i) => Array.from({ length: sides + 1 }, (_, j) => {
+        const [b, t] = [(j / sides) * TAU, i / rings];
+        const p = point(b, t);
+        const across = point(b + 0.02, t).sub(point(b - 0.02, t));
+        const out = point(b, Math.min(1, t + 0.03)).sub(point(b, Math.max(0, t - 0.03)));
+        const way = out.cross(across);
+        if (way.z < 0) way.negate();
+        way.normalize();
+        return c.vertex(p.toArray(), way.toArray(), [p.x + n * 0.37, p.y + n * 0.61], M.coral, 0.5 + 0.45 * Math.min(1, t * 1.6) * (1 - 0.35 * t));
+      }));
+      for (let i = 0; i < rings; i += 1) for (let j = 0; j < sides; j += 1) {
+        c.tri(rows[i][j], rows[i + 1][j], rows[i + 1][j + 1]);
+        c.tri(rows[i][j], rows[i + 1][j + 1], rows[i][j + 1]);
       }
     });
   });
@@ -875,14 +898,14 @@ function stairAndGallery(iron) {
   girder(iron, at(LADDER.a - HATCH.half, HATCH.r0, PERCH.y - 0.04), at(LADDER.a + HATCH.half, HATCH.r0, PERCH.y - 0.04), 0.045, 0.09, M.brass);
   // From the wall: an arm under the deck or the stringers, a strut below it, a gusset in the corner, and
   // the plate they are bolted to the wall by.
+  const NOTICE = -6 * STEP;                          // the bell's notice hangs in the middle of this one: its bracket goes to the rib beside
   const brackets = [];
-  for (let a = CLIMB.foot + 0.1; a < CLIMB.head - 0.05; a += 0.21) brackets.push([a, slope(a) - 0.34]);
-  for (const a of [CLIMB.head + 0.09, CLIMB.head + 0.27, CLIMB.head + 0.45]) brackets.push([a, GALLERY.y - 0.23]);
-  for (const a of [CLIMB.foot - 0.06, CLIMB.foot - 0.2, PERCH.end + 0.05]) if (Math.abs(a - LADDER.a) > HATCH.half + 0.04) brackets.push([a, PERCH.y - 0.23]);
-  brackets.forEach(([a, y], k) => {
+  // One to each of the wall's panels, up its middle, so none stands before a roundel.
+  for (let a = -8 * STEP; a < GALLERY.end; a += STEP) if (a > PERCH.end + 0.03 && Math.abs(a - LADDER.a) > HATCH.half + 0.04) brackets.push(Math.abs(a - NOTICE) < 0.01 ? [a + STEP / 2, PERCH.y - 0.23, true] : [a, slope(a) - (a > CLIMB.foot && a < CLIMB.head ? 0.34 : 0.23)]);
+  brackets.forEach(([a, y, ribbed], k) => {
     girder(iron, at(a, WALL_FOOT, y), at(a, PERCH.r0 - 0.04, y), 0.07, 0.1, M.gun);
     girder(iron, at(a, WALL_FOOT - 0.03, y - 0.62), at(a, PERCH.r0 + 0.75, y - 0.07), 0.05, 0.06, M.iron);
-    iron.metal(facing(at(a, WALL_FOOT - 0.01, y - 0.3), at(a, -1, 0)), (c) => {
+    if (!ribbed) iron.metal(facing(at(a, WALL_FOOT - 0.01, y - 0.3), at(a, -1, 0)), (c) => {
       c.plate(-0.09, 0.09, -0.42, 0.4, 0, 0.022, M.dull, 0.006);
       for (const x of [-0.06, 0.06]) for (const z of [-0.37, -0.1, 0.12, 0.35]) c.bolt(x, z, 0.022, 0.014);
     });
@@ -1156,38 +1179,33 @@ function piping(w, h, d, axis) {
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, true), 16, 0.009, 3, true);
 }
 
-function jumpSeat(room, mats) {
+const TAN = look('#8C7257', 0, 0.42);
+function jumpSeat(room) {
   const seat = new THREE.Group();
   seat.position.set(BENCH[0], 0, BENCH[1]);
   seat.rotation.y = Math.atan2(HELM[0] - BENCH[0], HELM[1] - BENCH[1]);
   room.add(seat);
-  const vinyl = leather(std('#8E6232', { rough: 0.38, metal: 0.04, flat: false, emissive: '#6A4422' }), { grime: 0.45, relief: 0.35, dirt: '#5A3A1E' });  // tan leather with a slight sheen and a few creases, darker in its seams (the target; worn.js)
-  vinyl.emissiveIntensity = 0.36;                 // a warm fill from the lit wall behind, so the squab tops read tan in the shade of the console (the target)
-  // The console's green glow falls on the squabs too, but leather under it reads as tan leather
-  // in the warm room (the target): the light it gives back (linear) is pulled toward a warm tan of about the same weight.
-  const worn = plain ? null : vinyl.onBeforeCompile;
-  const kept = vinyl.customProgramCacheKey?.call(vinyl) ?? '';
-  if (worn) vinyl.onBeforeCompile = (shader, renderer) => {
-    worn?.call(vinyl, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', 'float seatLight = dot(outgoingLight, vec3(0.3, 0.55, 0.15));\nseatLight *= mix(0.8, 1.7, smoothstep(0.03, 0.3, seatLight));\noutgoingLight = mix(outgoingLight, seatLight * vec3(1.55, 0.84, 0.36), 0.9);\n#include <opaque_fragment>');
-  };
-  if (worn) vinyl.customProgramCacheKey = () => kept + '-tan-worn';
-  const welt = std('#7A5430', { rough: 0.45, metal: 0.04, flat: false, emissive: '#2A1A0C', ei: 0.2 });  // the piping, a shade darker
-  const own = heap(seat);
+  const iron = yard(seat, 'tardis-seat');
   // Two fat squabs side by side and behind them two tall back pads touching, their tops a little
-  // over the console's (26); chunky bolsters at the ends.
+  // over the console's (26); chunky bolsters at the ends. Tan hide, piped a shade darker, a button in
+  // each back and squab where it is drawn down.
+  const lay = (geometry, m, at, turn = [0, 0, 0]) => iron.metal(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn)).setPosition(...at), (c) => {
+    const { position: p, normal: n, uv } = geometry.attributes;
+    const ids = Array.from({ length: p.count }, (_, i) => c.vertex([p.getX(i), p.getY(i), p.getZ(i)], [n.getX(i), n.getY(i), n.getZ(i)], [uv.getX(i) * 1.4, uv.getY(i) * 0.7], m, 0.95));
+    for (let i = 0; i < geometry.index.count; i += 3) c.tri(...[0, 1, 2].map((e) => ids[geometry.index.getX(i + e)]));
+  });
+  const fine = plain ? [16, 10] : [30, 20];
   for (const sx of [-0.27, 0.27]) {
     const k = sx > 0 ? 1 : 0;
-    own.put(vinyl, cushion(0.46, 0.17, 0.48, 0.15, k), [sx, 0.57 - 0.015 * k, 0.04], [0.05 * k, 0, 0.04 - 0.08 * k]);
-    own.put(welt, piping(0.46, 0.17, 0.48, 'y'), [sx, 0.57 - 0.015 * k, 0.04], [0.05 * k, 0, 0.04 - 0.08 * k]);
-    own.put(vinyl, cushion(0.52, 0.66, 0.15, 0.1, k + 2), [sx, 0.97, -0.28], [-0.16, 0, 0.03 - 0.06 * k]);
-    own.put(welt, piping(0.52, 0.66, 0.15, 'z'), [sx, 0.97, -0.28], [-0.16, 0, 0.03 - 0.06 * k]);
+    const [squab, back] = [[[sx, 0.57 - 0.015 * k, 0.04], [0.05 * k, 0, 0.04 - 0.08 * k]], [[sx, 0.97, -0.28], [-0.16, 0, 0.03 - 0.06 * k]]];
+    lay(cushion(0.46, 0.17, 0.48, 0.15, k, fine), shade(TAN, 1.02 - 0.1 * k), ...squab);
+    lay(piping(0.46, 0.17, 0.48, 'y'), M.strap, ...squab);
+    lay(cushion(0.52, 0.66, 0.15, 0.1, k + 2, fine), shade(TAN, 0.94 + 0.09 * k), ...back);
+    lay(piping(0.52, 0.66, 0.15, 'z'), M.strap, ...back);
   }
-  for (const sx of [-0.54, 0.54]) own.put(vinyl, cushion(0.1, 0.18, 0.5, 0.2, sx * 9, [10, 6]), [sx, 0.65, 0.02]);   // the bolsters coarser, to pay for the piping
-  own.done();
+  for (const sx of [-0.54, 0.54]) lay(cushion(0.1, 0.18, 0.5, 0.2, sx * 9, plain ? [10, 6] : [20, 12]), shade(TAN, 0.88), [sx, 0.65, 0.02]);
   // The pedestal, turned: a foot plate and its ring of bolts, a flared column with a greased ram out of
   // it, and the head the frame turns on, a gas strut and a lever beside it.
-  const iron = yard(seat, 'tardis-seat');
   iron.metal(FLAT, (c) => {
     c.turned(0, 0, [[0.31, 0.002, M.iron, 0.4], [0.31, 0.018, M.iron, 0.8], [0.3, 0.028, M.edge, 1], [0.17, 0.034, M.iron, 0.9], [0.15, 0.05, M.edge, 1], [0.1, 0.075, M.bronze, 0.9], [0.085, 0.12, M.bronze, 1], [0.082, 0.24, M.bronze, 1], [0.092, 0.25, M.brass, 1], [0.092, 0.275, M.brass, 1], [0.06, 0.285, M.brass, 0.9], [0.052, 0.29, M.steel, 0.8], [0.052, 0.39, M.steel, 0.7], [0.12, 0.4, M.iron, 0.5], [0.12, 0.43, M.iron, 0.6]], plain ? 14 : 36);
     for (let k = 0; k < 8; k += 1) c.bolt(Math.cos((k / 8) * TAU) * 0.245, Math.sin((k / 8) * TAU) * 0.245, 0.03, 0.019);
@@ -1249,9 +1267,9 @@ export function build({ zones, mats }) {
   hold(iron);
   belongings(iron);
   doorMat(room);
-  iron.done();
+  iron.done({ bone: dressed().coral });
   bilge.done();
-  jumpSeat(room, mats);
+  jumpSeat(room);
   // The warm light from under the platform and the walkway on what the room's own lamps light.
   const white = new THREE.PointLight('#FFCB94', 3.2, 8.5, 1.2);
   white.position.set(0, -0.3, 0);
