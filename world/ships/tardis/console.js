@@ -687,12 +687,10 @@ function consoleUnit(root) {
   const G = forge();
   const C = forge();
   const pierced = forge();
-  casework.pedestal(S, pierced);
-  casework.bowl(S, plain ? 48 : 72);
+  S.as('console-cast-base', () => { casework.pedestal(S, pierced); casework.bowl(S, plain ? 48 : 72); });
   casework.collar(S, plain ? 72 : 120);
   casework.bolster(S);
-  casework.drum(S, book);
-  casework.saucers(S);
+  S.as('console-cast-top', () => { casework.drum(S, book); casework.saucers(S); });
   S.as('console-housing', () => casework.housing(S, HOUSING, CROWN, plain ? 48 : 72));
   casework.legs(C, plain);
 
@@ -1281,7 +1279,7 @@ function consoleUnit(root) {
   // arm riding a groove round the drum. It rests over the keypad, turned toward the helm, and
   // swings round to whoever touches it. Its glass is blue Gallifreyan at rest and the list of
   // sessions when worked; a row of the list is touched to open that session.
-  S.at(0, TRACK, 0, null, 1, () => { for (const y of [-0.0085, 0.0085]) S.at(0, y, 0, null, 1, () => S.ring(0.4445, 0.0042, M.steel, 96, 7)); });
+  S.as('console-cast-top', () => S.at(0, TRACK, 0, null, 1, () => { for (const y of [-0.0085, 0.0085]) S.at(0, y, 0, null, 1, () => S.ring(0.4445, 0.0042, M.steel, 96, 7)); }));
   const swivel = new THREE.Group();
   swivel.rotation.y = PARK;
   root.add(swivel);
@@ -1603,6 +1601,10 @@ function rotorColumn(root, fit, works) {
   const rods = made(spin, basic('#8CFFDC', { opacity: 0.9, fog: false, depthWrite: false }), (f) => { for (let i = 0; i < 6; i += 1) { const a = (i / 6) * TAU; const [x, z] = [0.2 * Math.sin(a), 0.2 * Math.cos(a)]; f.pipe([[x, BASE + 0.04, z], [x, HOUSING - 0.04, z]], 0.0075, M.ivory, { sides: 8 }); for (const y of [BASE + 0.04, HOUSING - 0.052]) f.at(x, y, z, null, 1, () => f.cyl(0.02, 0.02, 0, 0.012, M.ivory, 16)); } });
   rods.renderOrder = 1;
   const piston = new THREE.LatheGeometry([[0, -0.013], [0.074, -0.013], [0.085, -0.006], [0.085, 0.006], [0.074, 0.013], [0.028, 0.013], [0.024, 0.026], [0.012, 0.03], [0, 0.03]].map(([r, y]) => new THREE.Vector2(r, y)), plain ? 16 : 32);
+  const spare = new THREE.LatheGeometry([[0, -0.013], [0.085, -0.008], [0.085, 0.008], [0, 0.016]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
+  spare.computeBoundingSphere();
+  piston.computeBoundingSphere();
+  piston.userData.far = [piston, spare];
   const discs = [new THREE.InstancedMesh(piston, crystal, 12), new THREE.InstancedMesh(piston, crystal, 12)];
   const at = new THREE.Matrix4();
   for (let i = 0; i < 6; i += 1) {
@@ -1969,12 +1971,13 @@ const BELL = new THREE.Color('#FF2A14').multiplyScalar(0.7);
 const bead = new THREE.Matrix4();
 
 // What is drawn in full near the eye and lightly further off (forge.js): every mesh that has both casts.
-const FULL = 2.2;                                   // how near the eye comes before a thing is drawn in full, in metres from about its edge
-const ACROSS = 1.15;                                // and on the far side of the console, turned away and half behind the rotor
+const FULL = 1.7;                                   // how near the eye comes before a thing is drawn in full, in metres from about its edge
+const ACROSS = 0.7;                                 // and on any panel but the one or two before the feet, which is turned aside or away
+const LIGHT = 4.6;                                  // and how far off it is drawn more lightly still
 const EYE = 1.7;
 function castsOf(root) {
   const casts = [];
-  root.traverse((mesh) => { if (mesh.isMesh && mesh.geometry.userData.far) casts.push({ mesh, full: mesh.geometry, light: mesh.geometry.userData.far }); });
+  root.traverse((mesh) => { if (mesh.isMesh && mesh.geometry.userData.far) casts.push({ mesh, casts: [mesh.geometry, ...mesh.geometry.userData.far], at: 0 }); });
   return { root, all: casts, stood: null };
 }
 const eye = new THREE.Vector3();
@@ -1990,16 +1993,18 @@ function castBy(parts, feet) {
   if (feet) eye.set(feet.x, feet.y + EYE, feet.z);
   const out = feet ? Math.hypot(feet.x, feet.z) : 0;
   for (const cast of casts.all) {
-    const { mesh, full, light } = cast;
-    let near = true;
+    const { mesh, casts: [full] } = cast;
+    let way = 0;
     if (feet) {
       const { center, radius } = mesh.boundingSphere ?? full.boundingSphere;
       middle.copy(center).applyMatrix4(mesh.matrixWorld).applyMatrix4(inward);
       const r = Math.hypot(middle.x, middle.z);
-      const away = out > 0.9 && r > 0.25 && middle.x * feet.x + middle.z * feet.z < -0.17 * r * out;
-      near = eye.distanceTo(middle) - radius * 0.6 < (away ? ACROSS : FULL) + (mesh.geometry === full ? 0.25 : 0);
+      const away = out > 0.9 && r > 0.25 && r < 1.1 && middle.y < 1.6 && middle.x * feet.x + middle.z * feet.z < 0.6 * r * out;
+      const off = eye.distanceTo(middle) - radius * 0.6;
+      way = off < (away ? ACROSS : FULL) + (cast.at < 1 ? 0.25 : 0) ? 0 : off < LIGHT + (cast.at < 2 ? 0.4 : 0) ? 1 : 2;
     }
-    mesh.geometry = near ? full : light;
+    cast.at = way;
+    mesh.geometry = cast.casts[way];
   }
 }
 export function idle(t, parts, drive = {}, all = {}) {

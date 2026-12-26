@@ -122,11 +122,14 @@ export function collar(f, sides = 120) {
       hole.map((p) => put(a, [p[0] * 0.86, mix(p[1], 0.804, 0.045)], 0.005, out, M.dull, 0.45)),
       hole.map((p) => put(a, [p[0] * 0.84, mix(p[1], 0.804, 0.05)], 0.034, [Math.sin(a - Math.sign(p[0]) * 1.4), 0, Math.cos(a - Math.sign(p[0]) * 1.4)], M.deep, 0.25)),
     ];
-    for (let k = 0; k < 3; k += 1) for (let i = 0; i < P; i += 1) {
+    // Across the room the eased edge is left out: it is thinner than can be seen, and stretched it would be a pale fringe.
+    const cut = (lay, rings) => { for (let k = 0; k + 1 < rings.length; k += 1) for (let i = 0; i < P; i += 1) {
       const j = (i + 1) % P;
-      f.tri(rows[k][i], rows[k + 1][i], rows[k][j]);
-      f.tri(rows[k][j], rows[k + 1][i], rows[k + 1][j]);
-    }
+      const [u, v] = [rows[rings[k]], rows[rings[k + 1]]];
+      lay(u[i], v[i], u[j]);
+      lay(u[j], v[i], v[j]);
+    } };
+    f.twice(() => cut(f.tri, [0, 1, 2, 3]), (stray, lay) => { if (stray < 0.002) cut(lay, [0, 1, 2, 3]); else { cut(lay, [0, 1]); cut(lay, [2, 3]); } });
   }
   // Behind them the ship's own amber, a lamp to every other slot or so, some of them gone.
   const n = 216;
@@ -192,21 +195,23 @@ function limb(f, points, girth, { segs = 60, sides = 16, seed = 1, flat = 1, ton
   const w = [(b0[1] - a0[1]) * (c0[2] - a0[2]) - (b0[2] - a0[2]) * (c0[1] - a0[1]), (b0[2] - a0[2]) * (c0[0] - a0[0]) - (b0[0] - a0[0]) * (c0[2] - a0[2]), (b0[0] - a0[0]) * (c0[1] - a0[1]) - (b0[1] - a0[1]) * (c0[0] - a0[0])];
   const d0 = rows[0][0].d;
   const flip = w[0] * d0[0] + w[1] * d0[1] + w[2] * d0[2] < 0;
-  for (let i = 0; i < segs; i += 1) for (let j = 0; j < sides; j += 1) {
-    const [a, b1, c1, d1] = [ids[i][j], ids[i][j + 1], ids[i + 1][j], ids[i + 1][j + 1]];
-    if (flip) { f.tri(a, c1, b1); f.tri(b1, c1, d1); } else { f.tri(a, b1, c1); f.tri(b1, d1, c1); }
-  }
+  const web = (lay, rows, round) => { for (let i = 0; i + 1 < rows.length; i += 1) for (let j = 0; j + 1 < round.length; j += 1) {
+    const [a, b1, c1, d1] = [ids[rows[i]][round[j]], ids[rows[i]][round[j + 1]], ids[rows[i + 1]][round[j]], ids[rows[i + 1]][round[j + 1]]];
+    if (flip) { lay(a, c1, b1); lay(b1, c1, d1); } else { lay(a, b1, c1); lay(b1, d1, c1); }
+  } };
+  const every = (n, step) => [...Array.from({ length: Math.ceil(n / step) }, (_, i) => i * step), n];
+  f.twice(() => web(f.tri, every(segs, 1), every(sides, 1)), (stray, lay) => (stray < 0.002 ? web(lay, every(segs, 2), every(sides, 1)) : web(lay, every(segs, 4), every(sides, 2))));
 }
 export function legs(f, low = false) {
   const line = new THREE.CatmullRomCurve3(LEG.map(([r, y]) => new THREE.Vector3(r, y, 0)));
   const spot = (a, u, side, up = 0) => { const p = line.getPointAt(Math.max(0, Math.min(1, u))); const t = line.getTangentAt(Math.max(0, Math.min(1, u))); return polar(a + side / Math.max(p.x, 0.3), p.x - t.y * up, p.y + t.x * up); };
   const girthAt = (u) => { const at = u * (GIRTH.length - 1); const j = Math.min(GIRTH.length - 2, Math.floor(at)); return mix(GIRTH[j], GIRTH[j + 1], at - j); };
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 6; i += 1) f.as(`console-coral-${i}`, () => {
     const a = i * SECTION + SECTION / 2;
     const s = i * 2.3 + 1;
     const n = 15;
     limb(f, Array.from({ length: n }, (_, k) => spot(a, k / (n - 1), 0.012 * Math.sin(k * 1.1 + s), -0.012)), girthAt, { segs: low ? 26 : 60, sides: low ? 9 : 16, seed: s, flat: 0.78 });
-    if (low) continue;
+    if (low) return;
     // Tendons over it: each leaves the drum, wanders across the limb, and lets go where it likes, on the panel's edge, the collar or the deck.
     for (const [k, side] of [[0, 1], [1, -1], [2, i % 2 ? 1 : -1]]) {
       const from = k === 2 ? 0.34 + 0.05 * hash(s) : 0.02 + 0.05 * hash(s + k);
@@ -226,7 +231,7 @@ export function legs(f, low = false) {
       const p = spot(a, 0.1 + 0.8 * hash(s * 5 + k), (hash(s + k * 3) - 0.5) * 0.09, 0.012);
       f.at(...p, [hash(k + s) - 0.5, k, 0.3], 1, () => f.ball(0.011 + 0.012 * hash(s * 2 + k), k % 2 ? M.root : M.coral, 10, { tall: 0.8 }));
     }
-  }
+  });
 }
 
 // The bolster by the seat: six quilted lobes of cream leather on a brass rail, each buttoned and strapped.
