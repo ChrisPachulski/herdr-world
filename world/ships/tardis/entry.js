@@ -108,8 +108,8 @@ export function cockpit(g) {
 
 // The light grows as the doors open: brighter, and the wedge on the deck wider. The doors in
 // the room are lit by what is outside them here too, as this is called every frame aboard.
-export function idle(t, fittings, drive) {
-  doorsIdle(t, null, drive);
+export function idle(t, fittings, drive, doors) {
+  doorsIdle(t, doors, drive);
   if (!fittings?.spill) return;
   const open = drive.ajar ?? 0;
   const lit = open * open * (3 - 2 * open);
