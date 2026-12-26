@@ -8,6 +8,14 @@
 //   mesh.userData.outside = 'screen'          // a picture: the main viewer, a monitor
 //   mesh.userData.view = 'aft'                // optional, on a screen: a camera of its own
 //
+// A room may also open on space alone, without the hall or the ship herself:
+//
+//   mesh.userData.outside = 'space'
+//   mesh.userData.space = { centre, seen, all, rim, round, hung, light, uniforms }
+//
+// The TARDIS's rooms have that laid on the mesh by one call, and what each part of it means is told
+// there: openOnSpace in ships/tardis/openspace.js.
+//
 // Their materials are replaced here once the room is built. A window shows, at each pixel it
 // covers on screen, what the owner's eye would see there if the hull were glass: the hangar on
 // the berth, the system in orbit, the ship's own flight effect in between. A screen is mapped
@@ -20,10 +28,16 @@
 // picture only over the part of the view the windows cover, through a view cut down to that
 // part, so what lies outside it is culled rather than drawn and thrown away.
 import { THREE } from '../storyboard/rig.js';
+import { LEVEL } from './graphics.js';
 
 const SAMPLES = 4;                                  // smoothed edges, as the canvas has them
 const PICTURE = [768, 432];                         // the screens' picture, in pixels
 const ONE = new THREE.Vector3(1, 1, 1);
+const STILL = 31;                                   // milliseconds a picture of space stands while the eye is still: the sky turns under a third of a pixel in that
+const PATIENCE = 4000;                              // milliseconds its programs may take to compile before it is drawn all the same
+const SPACE_SAMPLES = LEVEL === 'low' ? 2 : SAMPLES;
+const ROUND_WIDE = LEVEL === 'low' ? 256 : 512;     // pixels a side of the picture of space all round
+const ROUND_EVERY = 64;                             // milliseconds between two of its six sides: the sky turns under a quarter of a degree in a whole round
 
 // Reuse a docked picture briefly while the view is stationary. A changed camera, projection,
 // drawable size or scene needs a fresh image even between timed refreshes.
@@ -90,6 +104,117 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+// ---- an opening on space alone ----
+
+// What hangs in the space round the ship: { scene, from, body: { at, highest, radius, tint }, up,
+// suns: [{ dir, tint, strength }], near, far, craft }. The hangar says so itself (space.js), the hall
+// left out. Out in a system it is read from the scene (cosmos.js): the body that fills most of the
+// sky from the ship, and the suns as its lights stand. Anything else is drawn as it is, with no
+// body in it. What moves is read afresh each frame (follow()).
+const DAY = new THREE.Color('#A9C4E8');
+const WARM = new THREE.Color('#FFD9A8');
+export function spaceOf(outside) {
+  const told = outside.scene.userData.space;
+  if (told) return { near: 1, far: 4000, ...told, follow() {} };
+  const { craft, scene } = outside;
+  craft.updateWorldMatrix(true, false);
+  const from = new THREE.Vector3().setFromMatrixPosition(craft.matrixWorld);
+  const at = new THREE.Vector3();
+  let body = null;
+  scene.traverse((child) => {
+    if (!child.isMesh || child.geometry?.type !== 'SphereGeometry' || child.material.transparent) return;
+    child.updateWorldMatrix(true, false);
+    const radius = child.geometry.parameters.radius * child.matrixWorld.getMaxScaleOnAxis();
+    const wide = radius / Math.max(1e-6, at.setFromMatrixPosition(child.matrixWorld).distanceTo(from));
+    if (wide >= 1 || (body && wide <= body.wide)) return;
+    const { pale, air } = child.material.uniforms ?? {};
+    const own = child.userData.tint ?? (pale ?? air)?.value;
+    body = { wide, at: at.clone(), radius, tint: own?.isColor ? own.clone().lerp(DAY, 0.5) : DAY.clone() };
+  });
+  // It keeps its place as the ship on its path has it, so it hangs over the rooms as it did.
+  const ship = craft.getWorldQuaternion(new THREE.Quaternion());
+  const off = body?.at.clone().sub(from).applyQuaternion(ship.clone().invert());
+  const lamps = scene.children.filter((child) => child.isDirectionalLight);
+  const suns = lamps.map((lamp) => ({ dir: lamp.position.clone().normalize(), tint: lamp.color.clone().lerp(WARM, 0.4), strength: Math.min(1, lamp.intensity / 2.1) }));
+  return {
+    scene, from, body, suns, craft, ship, before: outside.before,
+    up: new THREE.Vector3(1, 0, 0).transformDirection(craft.matrixWorld),
+    near: outside.depth?.near ?? 1,
+    far: outside.depth?.far ?? 4000,
+    follow() {
+      craft.updateWorldMatrix(true, false);
+      craft.getWorldQuaternion(ship);
+      from.setFromMatrixPosition(craft.matrixWorld);
+      body?.at.copy(off).applyQuaternion(ship).add(from);
+      suns.forEach((sun, i) => sun.dir.copy(lamps[i].position).normalize());
+    },
+  };
+}
+
+// The turn from the room's coordinates to space's that hangs it as the room asks: the body, where it is
+// highest over the hangar, toward `over` ([x, z]) with its upper edge `top` radians up, or `limb` if it is
+// so near that it looks wider than NEAR to either side, and the axis it all wheels on leaned `roll` radians off the level.
+const NEAR = 0.6;
+const basis = (sight, up) => {
+  const y = up.clone().addScaledVector(sight, -up.dot(sight)).normalize();
+  return new THREE.Matrix4().makeBasis(sight, y, new THREE.Vector3().crossVectors(sight, y));
+};
+export function hang({ over, top, limb = top, roll }, { body, from, up: axis }) {
+  const sight = body ? (body.highest ?? body.at).clone().sub(from) : new THREE.Vector3(0, 0, 1);
+  const disc = body ? Math.asin(Math.min(0.99, body.radius / sight.length())) : 0.2;
+  const rise = (disc > NEAR ? limb : top) - disc;
+  const [x, z] = over.map((v) => v / Math.hypot(...over));
+  const there = new THREE.Vector3(x * Math.cos(rise), Math.sin(rise), z * Math.cos(rise));
+  const level = new THREE.Vector3(z, 0, -x);         // square to the way to it, and level
+  const aloft = new THREE.Vector3().crossVectors(there, level);   // square to both, and up
+  const up = level.multiplyScalar(Math.cos(roll)).addScaledVector(aloft, Math.sin(roll));
+  return new THREE.Quaternion().setFromRotationMatrix(basis(sight.normalize(), axis).multiply(basis(there, up).transpose()));
+}
+
+// The light that falls into a room from `space`, hung by `turn`, between walls `rim` high.
+const back = new THREE.Quaternion();
+const way = new THREE.Vector3();
+const seenAt = new THREE.Vector3();
+export function lightFrom(space, turn, light, rim = 0.35) {
+  back.copy(turn).invert();
+  const [sun] = space.suns;
+  let disc = 0;
+  if (space.body) {
+    seenAt.copy(space.body.at).sub(space.from);
+    disc = Math.asin(Math.min(0.99, space.body.radius / seenAt.length()));
+    seenAt.normalize();
+  }
+  if (sun) {
+    const shown = space.body ? THREE.MathUtils.smoothstep(sun.dir.angleTo(seenAt), disc * 0.94, disc * 1.05) : 1;
+    way.copy(sun.dir).applyQuaternion(back);
+    light.sun.set(way.x, way.y, way.z, shown * sun.strength);
+    light.sunTint.copy(sun.tint);
+  } else light.sun.w = 0;
+  if (!space.body) {
+    light.body.w = 0;
+    return;
+  }
+  // As a dull ball's light falls with its phase: 1 full, 0 new.
+  const phase = sun ? Math.acos(Math.min(1, Math.max(-1, -sun.dir.dot(seenAt)))) : Math.PI / 2;
+  const full = (Math.sin(phase) + (Math.PI - phase) * Math.cos(phase)) / Math.PI;
+  way.copy(seenAt).applyQuaternion(back);
+  const rise = Math.asin(Math.min(1, Math.max(-1, way.y)));
+  const top = rise + disc;
+  const foot = Math.max(rim, rise - disc);
+  let shows = 1;
+  if (foot > rise - disc) {
+    // Only its upper part stands over the walls, as when it rises and sets, or all along for a world as
+    // near as one in orbit: its light comes from the middle of that part, and goes as it does.
+    shows = Math.min(1, Math.max(0, (top - foot) / Math.min(disc * 2, 0.5)));
+    const mid = Math.min(1.5, Math.max(rim, (Math.min(top, Math.PI / 2) + foot) / 2));
+    const flat = Math.cos(mid) / Math.max(1e-6, Math.hypot(way.x, way.z));
+    way.set(way.x * flat, Math.sin(mid), way.z * flat);
+  }
+  light.wide.value = Math.tan(Math.min(1.2, Math.max(0.04, (Math.min(top, Math.PI / 2) - foot) / 2)));
+  light.body.set(way.x, way.y, way.z, shows * (0.06 + 0.94 * full) * 2.4 * Math.sin(disc) ** 0.7);
+  light.bodyTint.copy(space.body.tint);
+}
+
 // Whether every group above an object is on show.
 function shown(object) {
   for (let at = object; at; at = at.parent) if (!at.visible) return false;
@@ -100,12 +225,14 @@ function shown(object) {
 export function createWindows(scene, { reuseBerthShadows = false, docked = null } = {}) {
   const panes = [];
   const screens = [];
+  const skies = [];
   scene.traverse((child) => {
     if (!child.isMesh) return;
-    if (child.userData.outside === 'window') panes.push(child);
+    if (child.userData.outside === 'space') skies.push(child);
+    else if (child.userData.outside === 'window') panes.push(child);
     else if (child.userData.outside === 'screen') screens.push(child);
   });
-  if (!panes.length && !screens.length) return null;
+  if (!panes.length && !screens.length && !skies.length) return null;
   const live = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: true, samples: SAMPLES });
   live.texture.name = 'outside-window';
   const refresh = docked && dockedPicture(docked.interval);
@@ -267,9 +394,209 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
     }
   }
 
+  const space = skies.length ? createSpace() : null;
+
+  // What the ship's openings on space show. Those hung the same way up share one
+  // picture, drawn once a frame, from the owner's own eye, over the part of the view they cover, so it
+  // keeps its place as the head turns and moves against an opening's edge as one walks; and again only
+  // every STILL milliseconds while the eye is still. Rooms whose shaders look space up by direction share
+  // one picture of it all round, drawn a side at a time. Nothing is drawn with no opening in sight.
+  function createSpace() {
+    const views = new Map();                        // by the way up: { turn, held, target, stale, meshes }
+    for (const mesh of skies) {
+      const { hung, uniforms } = mesh.userData.space;
+      const key = JSON.stringify([hung.over, hung.top, hung.limb, hung.roll]);
+      if (!views.has(key)) {
+        // Drawn into in the page's own colours, toned and laid one light over another as on the page
+        // itself: so this is the hangar's sky to the last glow, which in linear light it would not be
+        // (the sun came out grey, in a halo with an edge). Three asks that of a target by this name.
+        const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, colorSpace: THREE.SRGBColorSpace, depthBuffer: true, samples: SPACE_SAMPLES });
+        target.isXRRenderTarget = true;
+        target.texture.name = 'outside-space';
+        const material = new THREE.ShaderMaterial({
+          uniforms: { map: { value: target.texture }, size: { value: new THREE.Vector2(1, 1) } },
+          vertexShader,
+          fragmentShader: 'uniform sampler2D map; uniform vec2 size; void main() { gl_FragColor = vec4(texture2D(map, gl_FragCoord.xy / size).rgb, 1.0); }',
+          side: THREE.DoubleSide,
+          toneMapped: false,
+        });
+        views.set(key, { hung, target, material, meshes: [], turn: new THREE.Quaternion(), held: new THREE.Quaternion(), stale: dockedPicture(STILL) });
+      }
+      const view = views.get(key);
+      view.meshes.push(mesh);
+      mesh.material = view.material;
+      mesh.renderOrder = -1;
+      uniforms.spacePicture.value = view.target.texture;
+      uniforms.spaceSize.value = view.material.uniforms.size.value;
+    }
+    // Space all round, in linear light, with the smaller pictures of it that a blurred look wants.
+    const asked = skies.some((mesh) => mesh.userData.space.round);
+    const round = asked ? new THREE.WebGLCubeRenderTarget(ROUND_WIDE, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }) : null;
+    if (round) round.texture.name = 'outside-space-round';
+    const eyes = round && new THREE.CubeCamera(1, 4000, round);
+    let side = 0;
+    let sided = 0;
+    let owed = 6;                                   // sides that show an older sky, or none: one is drawn each frame till none is
+    let looking = false;                            // whether a room that asked for it was in sight last frame
+    for (const mesh of round ? skies : []) mesh.userData.space.uniforms.spaceRound.value = round.texture;
+    const facing = new THREE.Quaternion();
+    const gaze = new THREE.Vector3();
+    const matrix = new THREE.Matrix4();
+    const warmed = new WeakMap();                   // each scene's programs: 'made', or when they were asked for
+    let now = null;                                 // what lies outside, as last hung
+
+    function follow(outside) {
+      if (now?.outside === outside && now.scene === outside.scene) {
+        now.space.follow();
+      } else {
+        const space = spaceOf(outside);
+        owed = 6;
+        now = { outside, scene: outside.scene, space, points: [], drawn: { scene: space.scene, craft: space.craft, before: space.before, kind: 'space' } };
+        space.scene.traverse((child) => { if (child.isPoints && child.material.uniforms?.scale) now.points.push(child.material.uniforms.scale); });
+        for (const view of views.values()) {
+          view.turn.copy(hang(view.hung, space));
+          if (space.craft) view.held.copy(space.ship).invert().multiply(view.turn);
+        }
+      }
+      // Out in a system it turns with the ship on its path.
+      if (now.space.craft) for (const view of views.values()) view.turn.copy(now.space.ship).multiply(view.held);
+      return now;
+    }
+    // Draw with nothing of the ship herself in sight, whatever is on her; her own lights stay, so that
+    // no program is made again without them.
+    function alone(paint) {
+      const parts = now.space.craft?.children.filter((child) => child.visible && !child.isLight) ?? [];
+      for (const part of parts) part.visible = false;
+      try {
+        paint();
+      } finally {
+        for (const part of parts) part.visible = true;
+      }
+    }
+    // The next side of the picture all round: never more than one a frame, however old the rest is, or a slow
+    // page would be made slower by it. A star is a few pixels wide on the page and one
+    // of these is wider than those, so they are drawn as small as they go.
+    function turnRound(renderer) {
+      if (eyes.coordinateSystem !== renderer.coordinateSystem) {
+        eyes.coordinateSystem = renderer.coordinateSystem;
+        eyes.updateCoordinateSystem();
+      }
+      eyes.position.copy(now.space.from);
+      eyes.updateMatrixWorld(true);
+      const before = [renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel()];
+      const sizes = now.points.map((scale) => scale.value);
+      for (const scale of now.points) scale.value = 0.4;
+      try {
+        const lens = eyes.children[side];
+        if (lens.near !== now.space.near || lens.far !== now.space.far) {
+          [lens.near, lens.far] = [now.space.near, now.space.far];
+          lens.updateProjectionMatrix();
+        }
+        now.space.before?.(lens);
+        renderer.setRenderTarget(round, side);
+        renderer.clear();
+        renderer.render(now.space.scene, lens);
+        side = (side + 1) % 6;
+      } finally {
+        now.points.forEach((scale, i) => { scale.value = sizes[i]; });
+        renderer.setRenderTarget(...before);
+      }
+    }
+    // Its programs are made ahead, off the page's thread where the browser can, and used once on a
+    // picture of a few pixels, so the first look up is not held up by them.
+    function ready(renderer) {
+      const { scene: at } = now.drawn;
+      const state = warmed.get(at);
+      if (state === 'made') return true;
+      if (state?.done || (state && performance.now() - state.since > PATIENCE)) {
+        warmed.set(at, 'made');
+        const [first] = views.values();
+        alone(() => draw(renderer, now.drawn, eye, first.target, null, false));
+        return true;
+      }
+      if (!state) {
+        const begun = { since: performance.now(), done: false };
+        warmed.set(at, begun);
+        const before = [renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel()];
+        const done = () => { begun.done = true; };
+        try {
+          const [first] = views.values();
+          Promise.all([first.target, round].filter(Boolean).map((target) => {
+            renderer.setRenderTarget(target);
+            return renderer.compileAsync(at, eye);
+          })).then(done, done);
+        } finally {
+          renderer.setRenderTarget(...before);
+        }
+      }
+      return false;
+    }
+    return {
+      render(renderer, camera, outside) {
+        const { space } = follow(outside);
+        gaze.setFromMatrixPosition(camera.matrixWorld);
+        const made = ready(renderer);
+        let mirrored = false;
+        for (const view of views.values()) {
+          const open = [];
+          for (const mesh of view.meshes) {
+            const told = mesh.userData.space;
+            if (!shown(mesh)) continue;
+            lightFrom(space, view.turn, told.light, told.rim);
+            told.uniforms.spaceTurn.value.setFromMatrix4(matrix.makeRotationFromQuaternion(view.turn));
+            if (told.seen && !told.seen(gaze)) continue;
+            mirrored ||= told.round;
+            open.push(mesh);
+          }
+          if (!made || !open.length) continue;
+          const all = open.some((mesh) => mesh.userData.space.all);
+          const seen = all ? open : inView(open, camera);
+          if (!seen.length) continue;
+          const { target, material, turn } = view;
+          renderer.getDrawingBufferSize(pixels);
+          const [w, h] = [Math.max(4, pixels.x), Math.max(4, pixels.y)];
+          if (target.width !== w || target.height !== h) target.setSize(w, h);
+          material.uniforms.size.value.copy(pixels);
+          if (!view.stale(camera, space.scene, true, performance.now(), w, h)) continue;
+          const rect = all ? null : cover(seen, camera, w, h);
+          if (rect && !(rect[2] > 0 && rect[3] > 0)) continue;
+          camera.matrixWorld.decompose(place, facing, grown);
+          place.sub(corner.set(...seen[0].userData.space.centre)).applyQuaternion(turn).add(space.from);
+          eye.matrixWorld.compose(place, facing.premultiply(turn), ONE);
+          eye.matrixWorldInverse.copy(eye.matrixWorld).invert();
+          eye.fov = camera.fov;
+          eye.aspect = camera.aspect;
+          eye.near = space.near;
+          eye.far = space.far;
+          if (rect) eye.setViewOffset(w, h, rect[0], h - rect[1] - rect[3], rect[2], rect[3]);
+          else eye.clearViewOffset();
+          eye.updateProjectionMatrix();
+          alone(() => draw(renderer, now.drawn, eye, target, rect, false, !!rect));
+        }
+        // The picture all round, a side at a time, for as long as a room that asked for it is in sight,
+        // whether or not its opening is: its water shows the sky while one looks down.
+        const time = performance.now();
+        if (mirrored && !looking && time - sided > 1000) owed = 6;   // out of sight a while
+        looking = mirrored;
+        if (!made || !mirrored || (!owed && time - sided < ROUND_EVERY)) return;
+        sided = time;
+        owed = Math.max(0, owed - 1);
+        alone(() => turnRound(renderer));
+      },
+      dispose() {
+        round?.dispose();
+        for (const { target, material } of views.values()) {
+          target.dispose();
+          material.dispose();
+        }
+      },
+    };
+  }
+
   return {
     panes,
     screens,
+    skies,
     // Draw what the windows and screens in view show, before the frame itself is drawn.
     // `camera` is the owner's eye in the room; `shipFromRoom` turns the room's coordinates
     // into the hull's; `outside` is what lies outside now: { scene, craft, depth, before };
@@ -278,6 +605,7 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
     render(renderer, camera, outside, shipFromRoom, ahead, keepHull, settled = false) {
       if (!outside?.scene) return;
       outside.craft.updateWorldMatrix(true, false);
+      space?.render(renderer, camera, outside);
       const near = outside.depth?.near ?? 0.1;
       const far = outside.depth?.far ?? 4000;
       const seen = inView(panes, camera);
@@ -357,6 +685,7 @@ export function createWindows(scene, { reuseBerthShadows = false, docked = null 
       glass.dispose();
       tinted?.dispose();
       screen.dispose();
+      space?.dispose();
       for (const view of named.values()) {
         view.target.dispose();
         view.material.dispose();

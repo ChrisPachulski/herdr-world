@@ -4,17 +4,25 @@
 // which is walked; the two over it are seen. Clothes of every era hang on every wall, rail over rail,
 // hats on the shelves above them and shoes on the racks beneath, between bronze pilasters that carry
 // a lantern at every storey. A cheval mirror stands by the dress form, and it is a real mirror: the
-// owner is in it, in whatever they have tried on from the rail of five outfits beside it. Across the
+// owner is in it, in whatever they have tried on from the rail of five outfits beside it, or from the
+// stand before the column, where the eleventh Doctor's has a place of its own with his fez. Across the
 // room a chaise, trunks, two dressed mannequins and a hat stand stand on a round Persian carpet.
 // Double doors open on their own as the owner comes to them.
 // Its surfaces are worn and shaded with the ship kit's wear (storyboard/shipkit.js).
 import { THREE, std, basic, canvasTex, glow } from '../../../../storyboard/rig.js';
 import { wear, relief, cheaperLamps, occlude, palette } from '../../../../storyboard/shipkit.js';
 import { pools, LOW } from './glowing.js';
+import { woolly, roundCarpet } from './carpets.js';
 import { TAU, heap, tube as bend } from '../kit.js';
-import { LEVEL, WARDROBE, VALET, DRESSING, SCARF_STAND, PARLOUR, PLAN, ARCH, tollAt } from '../plan.js';
+import { stand } from '../eleventh.js';
+import { LEVEL, WARDROBE, VALET, SHOWPIECE, DRESSING, SCARF_STAND, PARLOUR, PLAN, ARCH, tollAt } from '../plan.js';
 import { outline, standing } from './corridors.js';
 import { loadProp, loadPicture, placed } from '../props/props.js';
+import { selfIn } from '../self.js';
+import { behindDoors } from './shut.js';
+import { lining } from './doorlining.js';
+import { tailored, hangWardrobe, lanternLit, coralSkin, tint } from './wardrobe-door.js';
+import { crew } from '../props/bedroom-kit.js';
 
 const [CX, CZ] = WARDROBE.at;
 const R = WARDROBE.r;
@@ -91,11 +99,9 @@ function bays(arcs, gap = 0.075, piers = PILASTERS) {
   return out;
 }
 
-// The dress form by the mirror, where it stands and which way it faces; `onForm` gives a point
-// of its own coordinates (across, up, out of its front) in the room's, and the coat's pick box.
+// The dress form by the mirror, where it stands and which way it faces, and its coat's radius.
 const FORM_AT = at(DRESSING.form.a, DRESSING.form.r, LEVEL);
 const FORM_TURN = DRESSING.form.a + Math.PI + 0.4;
-const onForm = (x, y, z) => [FORM_AT[0] + x * Math.cos(FORM_TURN) + z * Math.sin(FORM_TURN), FORM_AT[1] + y, FORM_AT[2] - x * Math.sin(FORM_TURN) + z * Math.cos(FORM_TURN)];
 const COAT_R = [[0.62, 0.27], [0.85, 0.24], [1.15, 0.21], [1.42, 0.23], [1.56, 0.25]];   // the coat's radius up its length
 const coatR = (y) => {
   const k = COAT_R.findIndex(([h]) => h >= y);
@@ -104,10 +110,43 @@ const coatR = (y) => {
   const [h1, r1] = COAT_R[k];
   return r0 + ((r1 - r0) * (y - h0)) / (h1 - h0);
 };
-export const FORM = {
-  rest: { at: onForm(0.09, 1.12, 0.075), turn: FORM_TURN, dir: [-0.03, 0.8, 0.6] },     // the rest pose of what the coat holds, in the form's turn
-  box: { at: onForm(0, 1.15, 0), turn: FORM_TURN, size: [0.66, 1.3, 0.56] },           // what is pointed at
-};
+// The pocket on each Doctor's outfit on the ground floor that his sonic screwdriver stands in
+// (sonics.js): on an outfit of the rail or on the stand by the column, on the dress form's coat or on one of the two mannequins, the
+// middle of its mouth across and up from the wearer's own origin as one faces them (the rail's bar,
+// the floor), how far what is in it leans, its thread, and how much of
+// the small lamp's light its cloth takes.
+export const POCKETS = [
+  { sonic: 'tenth', outfit: 'pinstripe', at: [0.136, -0.49], lean: 0.1, thread: '#C49A68', lit: 0.75 },
+  { sonic: 'river', outfit: 'blue', at: [0.108, -0.45], lean: 0.1, thread: '#56608A', lit: 2.2 },
+  { sonic: 'ninth', outfit: 'leather', at: [0.125, -0.47], lean: 0.08, thread: '#4A423A', lit: 1.8 },
+  { sonic: 'fifth', outfit: 'cricket', at: [0.14, -0.52], lean: 0.1, thread: '#C43A34', lit: 0.22 },
+  { sonic: 'fourth', outfit: 'scarf', at: [0.19, -0.52], lean: 0.1, thread: '#8A5A3A', lit: 1.2 },
+  { sonic: 'burnt', form: true, at: [0.13, 1.2], lean: 0.1, thread: '#C8A070', lit: 0.6 },
+  { sonic: 'eighth', stand: 0, at: [0.062, 1.62], lean: 0.08, thread: '#A88A5A', lit: 0.6 },
+  { sonic: 'eleventh', outfit: 'eleventh', at: [0.147, -0.5], lean: 0.1, thread: '#D2B48A', lit: 1.5 },
+  { sonic: 'third', stand: 1, at: [0.17, 1.62], lean: 0.08, thread: '#7A3A40', lit: 2.4 },
+];
+// Whoever wears a pocket: their frame in the world (x across as one faces them, y up, z out of their
+// front), the meshes of their clothes, whether those are the modelled ones yet, and what the pocket is
+// to hang with.
+export function wearer(room, parts, pocket) {
+  const meshes = [];
+  const all = (from) => from.traverse((child) => child.isMesh && !child.isInstancedMesh && child.material.visible !== false && child.layers.isEnabled(0) && meshes.push(child));
+  if (pocket.outfit) {
+    const host = parts?.outfits?.find((group) => group.name === `wardrobe-outfit-${pocket.outfit}`) ?? room.getObjectByName(`wardrobe-outfit-${pocket.outfit}`);
+    const real = host.children.find((child) => child.name === `wardrobe-fit-${pocket.outfit}`);
+    host.updateWorldMatrix(true, false);
+    all(real ?? host.children.find((child) => child.name === 'standin') ?? host);
+    return { frame: host.matrixWorld.clone(), meshes, real: Boolean(real), host };
+  }
+  const real = room.getObjectByName(pocket.form ? 'wardrobe-dress-form' : `wardrobe-form-${pocket.stand}`);
+  const { a, r } = pocket.form ? DRESSING.form : PARLOUR.forms[pocket.stand];
+  const turn = pocket.form ? FORM_TURN : a + Math.PI + FORM_TURNS[pocket.stand];
+  const frame = new THREE.Matrix4().makeRotationY(turn).setPosition(...(pocket.form ? FORM_AT : square(a, r)(0, 0, 0)));
+  all(real ?? room);
+  room.updateWorldMatrix(true, false);
+  return { frame: frame.premultiply(room.matrixWorld), meshes, real: Boolean(real), host: room };
+}
 
 // No chance: a number from 0 to 1 that is always the same for the same `n`.
 export const hash = (n) => {
@@ -865,15 +904,13 @@ function shoes(cloth, pile, mats, a0, a1, seed, pairs = null) {
 // The mirror
 ///////////////
 
-// The layer only the mirror sees: the owner's own figure is on it.
-const SEEN = 1;
-
 // A mirror that shows the room: each frame it is seen, the room is drawn again from the eye's
 // reflection in its plane, clipped at the glass, and laid on it. The same way three.js's own
-// Reflector does it, written here with the core classes. Farther than `reach` it keeps its last
-// picture.
-function mirror(width, height, shape, reach = 14) {
-  const target = new THREE.WebGLRenderTarget(512, Math.round((512 * height) / width), { type: THREE.HalfFloatType });
+// Reflector does it, written here with the core classes, as finely as the page is drawn. Farther than
+// `reach` it keeps its last picture. `light` is what whoever looks in it stands in (self.js).
+function mirror(width, shape, light, reach = 14) {
+  const target = new THREE.WebGLRenderTarget(512, 320, { type: THREE.HalfFloatType, samples: LOW ? 0 : 4 });
+  const page = new THREE.Vector2();
   const textureMatrix = new THREE.Matrix4();
   const material = new THREE.ShaderMaterial({
     uniforms: { tint: { value: new THREE.Color('#D8D0C0') }, picture: { value: target.texture }, textureMatrix: { value: textureMatrix } },
@@ -893,7 +930,6 @@ function mirror(width, height, shape, reach = 14) {
   const clip = new THREE.Vector4();
   const q = new THREE.Vector4();
   const virtual = new THREE.PerspectiveCamera();
-  virtual.layers.enable(SEEN);
   glass.onBeforeRender = (renderer, scene, camera) => {
     where.setFromMatrixPosition(glass.matrixWorld);
     eye.setFromMatrixPosition(camera.matrixWorld);
@@ -924,6 +960,8 @@ function mirror(width, height, shape, reach = 14) {
     e[6] = clip.y;
     e[10] = clip.z + 1;
     e[14] = clip.w;
+    renderer.getDrawingBufferSize(page).multiplyScalar(Math.min(1, (LOW ? 640 : 1920) / page.x)).round();
+    target.setSize(page.x, page.y);
     glass.visible = false;
     const before = renderer.getRenderTarget();
     const xr = renderer.xr.enabled;
@@ -933,12 +971,36 @@ function mirror(width, height, shape, reach = 14) {
     renderer.setRenderTarget(target);
     renderer.state.buffers.depth.setMask(true);
     if (renderer.autoClear === false) renderer.clear();
-    renderer.render(scene, virtual);
+    selfIn(scene).seen(renderer, virtual, { at: where, normal, light }, () => renderer.render(scene, virtual));
     renderer.xr.enabled = xr;
     renderer.shadowMap.autoUpdate = shadows;
     renderer.setRenderTarget(before);
     if (camera.viewport !== undefined) renderer.state.viewport(camera.viewport);
     glass.visible = true;
+  };
+  // Every material is made anew for what is drawn into a target, and to make them all in the first frame that shows
+  // the glass holds it up most of a second. ahead() has them made before, for some 2 ms at each call, of all that is in
+  // `room` and all else in sight; and it looks again now and then for what has come since.
+  const queue = [];
+  const known = new WeakSet();
+  let rest = 0;
+  glass.ahead = (room, renderer, scene) => {
+    if (!queue.length) {
+      if ((rest -= 1) > 0) return;
+      rest = 60;
+      const take = (o) => { if (o.material && o !== glass && !known.has(o)) { known.add(o); queue.push(o); } };
+      room.traverse(take);
+      scene.traverseVisible(take);
+      if (!queue.length) return;
+    }
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    const start = performance.now();
+    while (queue.length && performance.now() - start < 2) {
+      const mesh = queue.pop();
+      renderer.compile({ traverse: (act) => act(mesh), traverseVisible() {} }, virtual, scene);
+    }
+    renderer.setRenderTarget(before);
   };
   return glass;
 }
@@ -947,7 +1009,13 @@ function mirror(width, height, shape, reach = 14) {
 function cheval(room, mats, frameMat) {
   const w = 0.92;
   const t = 1.95;
-  const hole = outline('door', w, t);
+  // Straight sides, a round head and eased corners at its foot.
+  const [spring, ease] = [t - w * 0.6, 0.07];
+  const hole = [
+    ...Array.from({ length: 7 }, (_, k) => { const a = Math.PI * (1.5 - k / 12); return [-w / 2 + ease + Math.cos(a) * ease, ease + Math.sin(a) * ease]; }),
+    ...Array.from({ length: LOW ? 13 : 41 }, (_, k) => { const a = Math.PI * (1 - k / ((LOW ? 13 : 41) - 1)); return [Math.cos(a) * (w / 2), spring + Math.sin(a) * (t - spring)]; }),
+    ...Array.from({ length: 7 }, (_, k) => { const a = -Math.PI * (k / 12); return [w / 2 - ease + Math.cos(a) * ease, ease + Math.sin(a) * ease]; }),
+  ];
   const shape = new THREE.Shape(hole.map(([p, q]) => new THREE.Vector2(p, q - t / 2)));
   const stand = new THREE.Group();
   stand.matrixAutoUpdate = false;
@@ -960,25 +1028,31 @@ function cheval(room, mats, frameMat) {
   pivot.name = 'wardrobe-mirror';
   pivot.position.set(0, 0.3 + t / 2, 0);
   stand.add(pivot);
-  const glass = mirror(w, t, shape);
+  const glass = mirror(w, shape, {
+    sky: '#9A7C56', side: '#6E5034', ground: '#332014',
+    lamps: [{ at: [CX, LEVEL + 4.6, CZ], color: '#FFDDB4', power: 13 }, { at: at(MIRROR, R - 2.2, LEVEL + 2.7), color: '#FFE0BC', power: 4.6 }, { at: at(MIRROR + 0.35, R - 0.5, LEVEL + 2.5), color: '#FFB878', power: 1.4 }],
+  });
   pivot.add(glass);
   const rim = hole.map(([p, q]) => [p, q - t / 2, 0]);
   rim.push(rim[0]);
-  bend(pivot, rim.map(([p, q]) => [p, q, 0.01]), 0.045, frameMat, 48, 6);
+  // (Its long sides are given in short steps, so that the bend runs straight down them.)
+  const line = rim.slice(1).flatMap(([p, q], i) => { const [a, b] = rim[i]; const n = Math.max(1, Math.ceil(Math.hypot(p - a, q - b) / 0.07)); return Array.from({ length: n }, (_, k) => [a + ((p - a) * k) / n, b + ((q - b) * k) / n, 0.01]); });
+  bend(pivot, [...line, line[0]], 0.036, frameMat, LOW ? 64 : 200, LOW ? 6 : 14);
+  if (!LOW) bend(pivot, [...line, line[0]].map(([p, q]) => [p * 1.045, q * 1.022, 0.03]), 0.016, frameMat, 200, 8);
   const back = new THREE.Mesh(new THREE.ShapeGeometry(shape, 8).rotateY(Math.PI).translate(0, 0, -0.02), mats.drum);
   pivot.add(back);
   for (const k of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 1.75, 8), frameMat);
+    const post = new THREE.Mesh(new THREE.LatheGeometry([[0.001, -0.875], [0.046, -0.875], [0.046, -0.82], [0.034, -0.79], [0.03, -0.74], [0.036, -0.7], [0.03, -0.66], [0.027, 0.02], [0.031, 0.06], [0.04, 0.085], [0.04, 0.115], [0.031, 0.14], [0.026, 0.18], [0.023, 0.78], [0.032, 0.81], [0.034, 0.83], [0.022, 0.855], [0.02, 0.875]].map(([x, y]) => new THREE.Vector2(x, y)), LOW ? 10 : 32), frameMat);
     post.position.set(k * (w / 2 + 0.1), 0.875, 0);
     stand.add(post);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), frameMat);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.046, LOW ? 10 : 32, LOW ? 8 : 20), frameMat);
     knob.position.set(k * (w / 2 + 0.1), 1.78, 0);
     stand.add(knob);
     const foot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.6), frameMat);
     foot.position.set(k * (w / 2 + 0.1), 0.03, 0);
     stand.add(foot);
   }
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, w + 0.2, 6).rotateZ(Math.PI / 2), frameMat);
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, w + 0.2, LOW ? 6 : 20).rotateZ(Math.PI / 2), frameMat);
   bar.position.set(0, 0.22, 0);
   stand.add(bar);
   return pivot;
@@ -1031,12 +1105,6 @@ function dressing(room, mats) {
     button.position.set(0.02, y, coatR(y) * 0.82 + 0.004);
     form.add(button);
   }
-  // The slit in the left breast, a dark line where the lining shows.
-  const [rx, ry, rz] = FORM.rest.dir;
-  const slit = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.012, 0.012), horn);
-  slit.position.set(0.09 + rx * 0.15, 1.12 + ry * 0.15 - 0.012, 0.075 + rz * 0.15 - 0.012);
-  slit.rotation.x = -0.2;
-  form.add(slit);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.62, 6), mats.brass);
   pole.position.y = 0.31;
   form.add(pole);
@@ -1092,17 +1160,19 @@ function dressing(room, mats) {
 // Trying things on
 ///////////////
 
-// The five outfits: what each is called, and what the figure in the mirror wears in it: jacket,
+// The six outfits: what each is called, and what hangs on its hanger until its model is read: jacket,
 // sleeves, trousers, shoes, what shows at the neck, a tie, and a long coat over it all (how far down
-// it reaches), a scarf, a hat, a stick of celery. `own` is what the owner came in.
+// it reaches), a scarf, a hat, a stick of celery, a bow tie and braces. `apart` is the one that hangs on a
+// stand of its own (showpiece) and not on the rail.
+// How each sits on whoever tries it on is self.js's (WORN, by its id).
 const OUTFITS = [
   { id: 'pinstripe', name: 'Brown pinstripe and long coat', jacket: '#4A3424', sleeves: '#8E6E46', legs: '#4A3424', shoes: '#ECE4D0', neck: '#A8BCD0', tie: '#6A1E22', coat: ['#8E6E46', 1] },
   { id: 'blue', name: 'Blue suit', jacket: '#1C2A5A', sleeves: '#1C2A5A', legs: '#1C2A5A', shoes: '#B0302A', neck: '#E8E4DC', tie: '#8A2A30' },
   { id: 'leather', name: 'Leather jacket', jacket: '#141210', sleeves: '#141210', legs: '#26262C', shoes: '#141210', neck: '#4A2028' },
   { id: 'cricket', name: 'Cricket whites and a stick of celery', jacket: '#EEE6D2', sleeves: '#EEE6D2', legs: '#DCD4C0', shoes: '#F0EAE0', neck: '#E8E0CC', coat: ['#EEE6D2', 0.55], celery: true },
   { id: 'scarf', name: 'Long scarf and hat', jacket: '#6A3A2A', sleeves: '#6A3A2A', legs: '#5A4A36', shoes: '#3A2414', neck: '#D8CCB0', coat: ['#6A3A2A', 0.9], scarf: true, hat: true },
+  { id: 'eleventh', name: 'Tweed jacket, braces and bow tie', jacket: '#76604A', sleeves: '#76604A', legs: '#2C2826', shoes: '#141110', neck: '#E4DAD0', bow: '#6E1220', apart: true },
 ];
-const OWN = { jacket: '#2A3440', sleeves: '#2A3440', legs: '#2A2E3A', shoes: '#1A1410', neck: '#2A3440' };
 const SCARF = ['#A04A2A', '#C8A040', '#6A7A3A', '#8A5A7A', '#D8C8A0', '#3A5A7A', '#B07A3A'];
 
 // The scarf's stripes, `n` of them, `each` long, falling from (x, y) in front.
@@ -1110,84 +1180,18 @@ function scarfFall(cloth, x, y, z, n, each, seed) {
   for (let i = 0; i < n; i += 1) cloth.add(new THREE.BoxGeometry(0.12, each, 0.02), new THREE.Matrix4().makeTranslation(x + Math.sin(i * 0.7 + seed) * 0.01, y - each * (i + 0.5), z), SCARF[(i + seed) % SCARF.length]);
 }
 
-// The owner as the mirror sees them: a plain figure standing where the owner stands, facing where
-// they look, on the layer only the mirror draws. Its pieces each keep their own material, so an
-// outfit is a change of colours and of what shows.
-function figure(room) {
-  const body = new THREE.Group();
-  body.visible = false;
-  room.add(body);
-  const paint = (color, extra = {}) => std(color, { rough: 0.85, flat: false, ...extra });
-  const m = { skin: paint('#D8A888'), hair: paint('#3A2418'), jacket: paint('#2A3440'), sleeves: paint('#2A3440'), legs: paint('#2A2E3A'), shoes: paint('#1A1410'), neck: paint('#2A3440'), tie: paint('#6A1E22'), coat: paint('#8E6E46', { side: THREE.DoubleSide }), hat: paint('#5A3A22'), celery: paint('#8AC050') };
-  const add = (geometry, material, at, turn = [0, 0, 0]) => {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(...at);
-    mesh.rotation.set(...turn);
-    body.add(mesh);
-    return mesh;
-  };
-  const eye = PLAN.eye;
-  add(new THREE.SphereGeometry(0.105, 8, 6).scale(0.9, 1.05, 1), m.skin, [0, eye - 0.02, 0]);
-  add(new THREE.SphereGeometry(0.11, 8, 3, 0, TAU, 0, 1.3).scale(0.92, 1, 1.02), m.hair, [0, eye - 0.01, 0.01]);
-  add(new THREE.CylinderGeometry(0.045, 0.05, 0.12, 6, 1, true), m.skin, [0, eye - 0.15, 0]);
-  add(new THREE.CylinderGeometry(0.19, 0.16, 0.6, 8).scale(1, 1, 0.62), m.jacket, [0, eye - 0.5, 0]);
-  add(new THREE.CircleGeometry(0.07, 3).rotateZ(-Math.PI / 2).scale(0.9, 1.6, 1).rotateY(Math.PI), m.neck, [0, eye - 0.3, -0.103]);
-  const tie = add(new THREE.BoxGeometry(0.045, 0.34, 0.012), m.tie, [0, eye - 0.42, -0.106]);
-  for (const side of [-1, 1]) {
-    add(new THREE.CylinderGeometry(0.052, 0.045, 0.6, 6), m.sleeves, [side * 0.235, eye - 0.52, 0], [0, 0, side * 0.08]);
-    add(new THREE.SphereGeometry(0.045, 6, 4), m.skin, [side * 0.26, eye - 0.86, 0]);
-    add(new THREE.CylinderGeometry(0.07, 0.055, 0.86, 6), m.legs, [side * 0.09, 0.47, 0]);
-    add(new THREE.BoxGeometry(0.1, 0.07, 0.25), m.shoes, [side * 0.09, 0.035, -0.04]);
-  }
-  const coat = add(new THREE.CylinderGeometry(0.2, 0.27, 1, 8, 1, true).translate(0, -0.5, 0).scale(1, 1, 0.7), m.coat, [0, eye - 0.32, 0.005]);
-  const scarf = bundle();
-  scarf.add(new THREE.TorusGeometry(0.075, 0.03, 4, 10).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, eye - 0.2, 0), SCARF[0]);
-  scarfFall(scarf, -0.07, eye - 0.22, -0.11, 7, 0.16, 1);
-  scarfFall(scarf, 0.08, eye - 0.22, -0.11, 9, 0.16, 4);
-  const wrap = scarf.done(body, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
-  const hat = new THREE.Group();
-  hat.position.set(0, eye + 0.06, 0.01);
-  body.add(hat);
-  hat.add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.012, 12), m.hat));
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.115, 0.13, 10), m.hat);
-  crown.position.y = 0.07;
-  hat.add(crown);
-  const celery = new THREE.Group();
-  celery.position.set(0.1, eye - 0.32, -0.1);
-  celery.rotation.z = -0.15;
-  body.add(celery);
-  for (const k of [-1, 0, 1]) {
-    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.14, 4), m.celery);
-    stick.position.set(k * 0.012, 0.03, 0);
-    stick.rotation.z = k * 0.15;
-    celery.add(stick);
-  }
-  body.traverse((part) => part.layers.set(SEEN));
-  // What the modelled outfits stand in for once they are read (clothe): all but the head and hands.
-  const plain = body.children.filter((part) => part.isMesh && [m.jacket, m.sleeves, m.legs, m.shoes, m.neck].includes(part.material));
-  return { body, m, tie, coat, wrap, hat, celery, plain, fits: {}, outfit: null };
+// The owner as the mirror sees them (self.js), and what they have on. What eggs.js puts on their head hangs on
+// `body`, which is drawn nowhere: whether it is worn is all that is read of it.
+function figure(scene) {
+  return { scene, self: null, body: new THREE.Group(), hat: { visible: false }, fits: {}, outfit: null, capped: false };
 }
 
-// Dress the figure in an outfit, or in the owner's own clothes.
+// Dress them in an outfit, or in nothing but themselves.
 function dress(fig, outfit) {
-  const look = outfit ?? OWN;
-  for (const slot of ['jacket', 'sleeves', 'legs', 'shoes', 'neck']) fig.m[slot].color.set(look[slot]);
-  fig.tie.visible = Boolean(look.tie);
-  if (look.tie) fig.m.tie.color.set(look.tie);
-  fig.coat.visible = Boolean(look.coat);
-  if (look.coat) {
-    fig.m.coat.color.set(look.coat[0]);
-    fig.coat.scale.y = look.coat[1];
-  }
-  fig.wrap.visible = Boolean(look.scarf);
-  fig.hat.visible = Boolean(look.hat);
-  fig.celery.visible = Boolean(look.celery);
-  // The modelled outfit in place of all of it, where it has been read; the hat is kept.
-  fig.outfit = outfit;
-  const worn = fig.fits[outfit?.id ?? 'own'];
-  for (const [id, fit] of Object.entries(fig.fits)) fit.visible = fit === worn && Boolean(id);
-  for (const part of fig.plain) part.visible = !worn;
-  if (worn) for (const part of [fig.tie, fig.coat, fig.wrap, fig.celery]) part.visible = false;
+  fig.outfit = outfit ?? null;
+  fig.capped = Boolean(fig.fez?.visible);
+  fig.hat.visible = Boolean(outfit?.hat) && !fig.capped;             // the fez goes over all
+  fig.self?.wear(outfit?.id ?? null, { fez: fig.capped });
 }
 
 // One outfit on its hanger, front to +z, hanging from the rail at y = 0.
@@ -1201,6 +1205,14 @@ function hung(cloth, outfit) {
   cloth.add(garment(0.46, 0.17, 0.74, 1.0), at(0, 0, 0.005), outfit.jacket);
   cloth.add(new THREE.CircleGeometry(0.075, 3).rotateZ(-Math.PI / 2).scale(0.9, 1.7, 1), at(0, -0.17, 0.1), outfit.neck);
   if (outfit.tie) cloth.add(new THREE.BoxGeometry(0.045, 0.3, 0.012), at(0, -0.3, 0.104), outfit.tie);
+  if (outfit.bow) {
+    cloth.add(new THREE.BoxGeometry(0.17, 0.58, 0.006), at(0, -0.4, 0.1), outfit.neck);
+    for (const side of [-1, 1]) cloth.add(new THREE.BoxGeometry(0.13, 0.86, 0.12), at(side * 0.08, -1.25, 0), outfit.legs);
+    for (const side of [-1, 1]) {
+      cloth.add(new THREE.ConeGeometry(0.03, 0.055, 4).rotateZ((side * Math.PI) / 2), at(side * 0.027, -0.13, 0.112), outfit.bow);
+      cloth.add(new THREE.BoxGeometry(0.026, 0.56, 0.008), at(side * 0.05, -0.45, 0.106), outfit.bow);
+    }
+  }
   if (outfit.id === 'cricket') {
     for (const side of [-1, 1]) cloth.add(new THREE.BoxGeometry(0.018, 0.72, 0.008), at(side * 0.08, -0.45, 0.106), '#A02A2A');
     for (const k of [-1, 0, 1]) cloth.add(new THREE.CylinderGeometry(0.008, 0.01, 0.15, 4).rotateZ(k * 0.15 - 0.2), at(0.13 + k * 0.012, -0.22, 0.11), '#8AC050');
@@ -1235,12 +1247,19 @@ function valet(room, mats) {
   }
   pile.done();
   const shown = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
+  // The one that hangs apart, from the crook of its own stand.
+  const own = showpiece(room, mats);
   const groups = OUTFITS.map((outfit, k) => {
     const group = new THREE.Group();
     group.name = `wardrobe-outfit-${outfit.id}`;
-    group.position.set((k - 2) * (VALET.long - 0.3) / 4, high - 0.02, 0);
-    group.rotation.y = -0.5;
-    rail.add(group);
+    if (outfit.apart) {
+      group.position.set(SHOWPIECE.outfit[0], SHOWPIECE.tall + high - 0.02, SHOWPIECE.outfit[1]);
+      own.add(group);
+    } else {
+      group.position.set((k - 2) * (VALET.long - 0.3) / 4, high - 0.02, 0);
+      group.rotation.y = -0.5;
+      rail.add(group);
+    }
     const cloth = bundle();
     hung(cloth, outfit);
     cloth.done(group, shown).name = 'standin';
@@ -1253,6 +1272,16 @@ function valet(room, mats) {
     return group;
   });
   return groups;
+}
+
+// The eleventh Doctor's stand (eleventh.js), set before the column, with the light it throws on the carpet.
+function showpiece(room, mats) {
+  const own = stand(mats);
+  own.position.set(...at(SHOWPIECE.a, SHOWPIECE.r, LEVEL));
+  own.rotation.y = SHOWPIECE.turn;
+  room.add(own);
+  mats.pools.put(at(SHOWPIECE.a, SHOWPIECE.r, LEVEL + 0.014), [0, 1, 0], 2.1, 2.1, 'round', 0.42);
+  return own;
 }
 
 ///////////////
@@ -1645,7 +1674,7 @@ function furnish(scene, room, stands, mats, clothing) {
 }
 // The modelled clothes (props/) in place of the hand-built ones, once read: coats packed along the
 // ground rail and standing out from the painted rows on the first gallery, the long coat on the
-// dress form, the hat stand, the outfits on the rail by the mirror and the figure in it that wears
+// dress form, the hat stand, the outfits on the rail by the mirror, which whoever is in it wears
 // them; and the galleries' painted rows drawn over with a picture of the same coats. Whatever
 // cannot be read stays hand-built.
 const DYES = ['#2E4A34', '#4A5630', '#7A5424', '#9A7638', '#6E4A2E', '#8A4A26', '#A0562C', '#5A2026', '#742C30', '#26324E', '#34405E', '#5E5244', '#7C6A52', '#2C4A4C', '#4A3A30'];
@@ -1659,7 +1688,7 @@ const GALLERY_APART = 0.226;                        // the same on the first gal
 const SIDE_ON = 1.0;                                // how far a ground rail's coat turns to face the room from side on, in radians: enough that its front, both sleeves and its collar show from the middle of the room
 const PRESSED = 0.36;                               // a packed coat's depth, as its neighbours press it
 const FIT_TALL = 1.6;                               // metres: an outfit from its soles to its collar
-function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, fig, form, hats }) {
+function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, form, hats }) {
   const gone = (...parts) => parts.reduce((sum, part) => {
     const was = trianglesIn(part);
     part.removeFromParent();
@@ -1770,25 +1799,16 @@ function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, fi
     room.add(mesh);
     count(trianglesIn(mesh) - gone(hats));
   });
-  // Each outfit on its hanger on the rail, and again on the figure, on the layer only the mirror sees.
-  const eye = PLAN.eye;
-  const fits = [...OUTFITS.map(({ id }) => id), 'own'].map((id, k) => read(id + ' outfit', ['fit-' + id], (prop) => {
+  // Each outfit on its hanger on the rail.
+  const fits = OUTFITS.map(({ id }, k) => read(id + ' outfit', ['fit-' + id], (prop) => {
     const tall = FIT_TALL / prop.box.getSize(new THREE.Vector3()).y;
     if (outfits[k]) {
-      const mesh = placed(prop, [new THREE.Matrix4().makeScale(tall, tall, tall).setPosition(0, 0.09 - 1.76, 0)]);
+      const mesh = placed(prop, [new THREE.Matrix4().makeScale(tall, tall, tall).setPosition(0, (OUTFITS[k].apart ? 0.002 : 0.09) - 1.76, 0)]);
       mesh.name = 'wardrobe-fit-' + id;
       const was = gone(...outfits[k].children.filter((child) => child.name === 'standin'));
       outfits[k].add(mesh);
       count(trianglesIn(mesh) - was);
     }
-    const on = (eye - 0.13) / FIT_TALL * tall;
-    const worn = placed(prop, [new THREE.Matrix4().makeRotationY(Math.PI).scale(new THREE.Vector3(on, on, on))]);
-    worn.name = 'wardrobe-worn-' + id;
-    worn.layers.set(SEEN);
-    fig.body.add(worn);
-    fig.fits[id] = worn;
-    count(trianglesIn(worn));
-    dress(fig, fig.outfit);
   }));
   const row = loadPicture('coats.webp').then((bitmap) => {
     if (!bitmap) return;
@@ -1838,7 +1858,7 @@ function pictures(scene, room, pilasterMat, wearIt) {
     for (const [r0, r1] of [[WARDROBE.column + 0.12, ring - 0.18]]) {
       const mesh = new THREE.Mesh(annulus(r0, r1), material);
       mesh.name = 'wardrobe-carpet-field';
-      mesh.position.set(CX, LEVEL + 0.011, CZ);
+      mesh.position.set(CX, LEVEL + 0.0125, CZ);
       room.add(mesh);
     }
   }).catch((error) => console.warn('wardrobe: the carpet stays painted: ' + error.message));
@@ -2803,20 +2823,29 @@ function pier(y0, y1, w0, w1, reach) {
   const position = [];
   const uv = [];
   const index = [];
-  const rows = LOW ? 3 : 10;
-  const cols = LOW ? 4 : 8;
+  const rows = LOW ? 3 : 14;
+  const cols = LOW ? 4 : 12;
   for (let j = 0; j <= rows; j += 1) {
     const t = j / rows;
     const y = y0 + (y1 - y0) * t;
     const flare = Math.max(0, (t - 0.25) / 0.75) ** 2.6;
-    const wide = w0 + (w1 - w0) * flare;
-    const deep = 0.2 + (reach - 0.2) * flare;
+    const root = LOW ? 0 : Math.exp(-(y - y0) / 0.16);   // it spreads where it stands
+    const wide = w0 + (w1 - w0) * flare + 0.16 * root;
+    const deep = 0.2 + (reach - 0.2) * flare + 0.05 * root;
     for (let i = 0; i <= cols; i += 1) {
       const u = (i / cols) * Math.PI;
-      const knot = 1 + 0.07 * Math.sin(y * 5.1 + i * 1.7) + 0.05 * Math.sin(y * 11.3 + i * 2.9);
+      const knot = 1 + (0.07 * Math.sin(y * 5.1 + u * 4.3) + 0.05 * Math.sin(y * 11.3 + u * 7.4) + 0.07 * Math.sin(u * 7 + y * 2.1)) * (1 - 0.8 * flare);
       position.push(-Math.cos(u) * (wide / 2) * knot, y, R - deep * Math.sin(u) ** 0.6 * knot);
-      uv.push((i / cols) * (wide + deep), y);
     }
+  }
+  // The skin laid by the shape's own lengths, out from the middle of each row and up its middle, so no flare draws it out.
+  const long = (a, b) => Math.hypot(...[0, 1, 2].map((k) => position[a * 3 + k] - position[b * 3 + k]));
+  for (let j = 0, up = 0; j <= rows; j += 1) {
+    const mid = j * (cols + 1) + cols / 2;
+    if (j) up += long(mid, mid - cols - 1);
+    const run = [0];
+    for (let i = 1; i <= cols; i += 1) run.push(run[i - 1] + long(j * (cols + 1) + i, j * (cols + 1) + i - 1));
+    for (const s of run) uv.push(s - run[cols / 2], y0 + up);
   }
   const n = cols + 1;
   for (let j = 0; j < rows; j += 1) for (let i = 0; i < cols; i += 1) {
@@ -2854,6 +2883,7 @@ function pilasters(room, pile, mats) {
   for (const [n, p] of [...PILASTERS, ...MIDPIERS].entries()) {
     const main = n < PILASTERS.length;
     tiers.forEach(([y, over], k) => {
+      if (!k && Math.cos(p - DOOR) > 0.99) return;    // none hangs before the doors' own arch
       // (The slimmer ones between spring from over the ground rail, so its clothes run on behind.)
       const foot = !k && !main ? y + 2.62 : y;
       const head = over - (k === 3 ? 0 : 0.2);
@@ -2916,94 +2946,6 @@ function dome(room, pile, mats) {
   pile.put(mats.brass, new THREE.CylinderGeometry(0.1, DOME.lantern + 0.05, 0.5, 16, 1, true).scale(-1, 1, 1), [CX, base + 1.35, CZ]);
   pile.put(mats.lanternGlass, new THREE.CircleGeometry(0.12, 12).rotateX(Math.PI / 2), [CX, base + 1.58, CZ]);
   glow(room, '#FFD890', 3.4, CX, base + 0.6, CZ, 0.45);
-}
-
-// Polished dark mahogany, its grain running up the leaf; the texture's metres are the leaf's own.
-function drawMahogany(pen, w, h) {
-  pen.fillStyle = '#5A3420';
-  pen.fillRect(0, 0, w, h);
-  for (let k = 0; k < 240; k += 1) {
-    const x = hash(k * 1.9) * w;
-    pen.strokeStyle = k % 3 ? 'rgba(34,16,8,' + (0.05 + 0.14 * hash(k * 4.1)) + ')' : 'rgba(150,96,56,' + (0.05 + 0.09 * hash(k * 2.7)) + ')';
-    pen.lineWidth = 0.6 + 2.2 * hash(k * 6.1);
-    pen.beginPath();
-    for (let i = 0; i <= 16; i += 1) pen.lineTo(x + Math.sin((i / 16) * TAU + k) * w * 0.012, (i / 16) * h);
-    pen.stroke();
-  }
-}
-function doorWood() {
-  const wood = std(LOW ? '#4A2A16' : '#FFFFFF', { rough: 0.38, flat: false });
-  if (LOW) return wood;
-  wood.map = canvasTex(256, 512, drawMahogany);
-  wood.map.wrapS = wood.map.wrapT = THREE.RepeatWrapping;
-  wood.map.repeat.set(1.6, 0.8);
-  wood.emissive = new THREE.Color('#FFC890');
-  wood.emissiveMap = wood.map;
-  wood.emissiveIntensity = 0.12;
-  return wood;
-}
-
-// The double doors from the corridor, in a frame of the corridor's own round. Each leaf turns
-// into the room about its outer edge.
-function doors(room, mats, oak) {
-  const x = CX + R - 0.27;
-  const look = [-1, 0];
-  const hole = outline('door', WARDROBE.door, ARCH.tall);
-  const frame = new THREE.Shape([[FRAME, 0], [FRAME, LINTEL], [-FRAME, LINTEL], [-FRAME, 0], ...hole].map(([p, q]) => new THREE.Vector2(p, q)));
-  const plate = new THREE.Mesh(new THREE.ShapeGeometry(frame, 1), mats.drum);
-  plate.matrixAutoUpdate = false;
-  plate.matrix.copy(standing([x, LEVEL, CZ], look));
-  room.add(plate);
-  const leaves = [];
-  for (const k of [-1, 1]) {
-    const half = hole.filter(([p]) => p * k >= -0.001).map(([p, q]) => [p, q]);
-    if (k < 0) half.push([0, 0]);
-    else half.unshift([0, 0]);
-    const shape = new THREE.Shape(half.map(([p, q]) => new THREE.Vector2(p - k * LEAF, q)));
-    const leaf = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false, curveSegments: 4 }).translate(0, 0, -0.025), oak);
-    const hinge = new THREE.Group();
-    hinge.matrixAutoUpdate = false;
-    hinge.userData.base = standing([x - 0.06, LEVEL, CZ], look).multiply(new THREE.Matrix4().makeTranslation(k * LEAF, 0, 0));
-    hinge.matrix.copy(hinge.userData.base);
-    hinge.add(leaf);
-    // Panels on both faces, two square ones under one that follows the arch: each a moulding round a
-    // raised field. Then a long brass handle by the meeting edge, on brass plates.
-    const topAt = (p) => {
-      const r = WARDROBE.door / 2;
-      return ARCH.tall - r + Math.sqrt(Math.max(0, r * r - p * p));
-    };
-    const panel = (inset, q0, q1) => {
-      const [p0, p1] = [0.2 + inset, LEAF - 0.16 - inset];
-      const points = [[p0, q0 + inset], [p1, q0 + inset]];
-      if (q1) points.push([p1, q1 - inset], [p0, q1 - inset]);
-      else for (let i = 0; i <= 10; i += 1) {
-        const p = p1 + ((p0 - p1) * i) / 10;
-        points.push([p, Math.max(q0 + inset + 0.02, topAt(p + 0.1) - 0.14 - inset)]);
-      }
-      return points.map(([p, q]) => new THREE.Vector2(k * (p - LEAF), q));
-    };
-    const slab = (shape, deep) => hinge.add(new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: deep, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.016, bevelSegments: 1, curveSegments: 1 }).translate(0, 0, -deep / 2), oak));
-    for (const [q0, q1] of [[0.16, 0.8], [0.92, 0]]) {
-      const moulding = new THREE.Shape(panel(0, q0, q1));
-      moulding.holes.push(new THREE.Path(panel(0.055, q0, q1)));
-      slab(moulding, 0.078);
-      slab(new THREE.Shape(panel(0.12, q0, q1)), 0.062);
-    }
-    const grip = k * (0.09 - LEAF);
-    for (const face of [-1, 1]) {
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.5, 8), mats.brass);
-      bar.position.set(grip, 1.15, face * 0.062);
-      hinge.add(bar);
-      for (const h of [0.93, 1.37]) {
-        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.034, 0.05, 8).rotateX(Math.PI / 2), mats.brass);
-        foot.position.set(grip, h, face * 0.042);
-        hinge.add(foot);
-      }
-    }
-    room.add(hinge);
-    leaves.push({ hinge, k });
-  }
-  return leaves;
 }
 
 // Turn the doors `open`, 0 shut to 1 wide.
@@ -3169,19 +3111,12 @@ export function build({ scene, zones, mats: kit }) {
   // The first gallery's painted row, a stand-in that goes once its coats are read (clothe).
   if (!LOW) mats.bayFirst = mats.bay.clone();
   if (!LOW) {
-    const aged = canvasTex(512, 512, drawAged);
-    aged.wrapS = aged.wrapT = THREE.RepeatWrapping;
-    aged.repeat.set(0.6, 0.6);
-    mats.pier.map = aged;
-    const bumpy = relief(aged.image, { strength: 3.5, wrap: true });
-    if (bumpy) {
-      bumpy.wrapS = bumpy.wrapT = THREE.RepeatWrapping;
-      bumpy.repeat.copy(aged.repeat);
-      mats.pier.normalMap = bumpy;
-    }
+    // The piers' skin is the ship's coral (wardrobe-door.js coralSkin), theirs only the gold of it.
+    mats.pier.color.set('#CC9C58');
+    mats.pier.roughness = 0.62;
+    mats.pier.metalness = 0.2;
     mats.pier.emissive = new THREE.Color('#FFE09A');
-    mats.pier.emissiveMap = aged;
-    mats.pier.emissiveIntensity = 0.3;
+    mats.pier.emissiveIntensity = 0.34;
     mats.burst.map = canvasTex(128, 128, drawBurst);
     mats.burst.emissive = new THREE.Color('#FFCE88');
     mats.burst.emissiveMap = mats.burst.map;
@@ -3202,8 +3137,9 @@ export function build({ scene, zones, mats: kit }) {
   const carpet = std('#FFFFFF', { rough: 0.95, flat: false });
   carpet.map = canvasTex(LOW ? 1024 : 2048, LOW ? 1024 : 2048, drawCarpet);
   carpet.map.anisotropy = 8;
-  const rug = new THREE.Mesh(new THREE.RingGeometry(WARDROBE.column + 0.12, RUG, 72).rotateX(-Math.PI / 2), carpet);
-  rug.position.set(CX, LEVEL + 0.008, CZ);
+  const bound = [];                                 // its cord and its fringe, given the room's wear with the rest
+  const rug = roundCarpet(carpet, RUG, 0.0085, { hole: WARDROBE.column + 0.12, colors: ['#3A141A', '#3A141A', '#6E4A22'], long: 0.1, seed: 61, sides: 120, finish: (material) => { bound.push(material); return material; }, tones: { band: '#6E5432', warp: '#A8885A', tip: '#8A6A42' } });
+  rug.position.set(CX, LEVEL + 0.0032, CZ);
   room.add(rug);
   STOREYS.forEach((y, k) => gallery(room, pile, mats, floor, y, k > 0));
   stair(room, pile, mats, iron);
@@ -3317,7 +3253,8 @@ export function build({ scene, zones, mats: kit }) {
   for (const material of [...(LOW ? [wood] : []), floor, mats.drum, mats.soffit, iron, mats.iron, mats.oak, mats.trunk, mats.strap, mats.form, mats.cushion, mats.throw, mats.domeWood, ground.material]) worn(material);
   for (const material of [mats.brass, gilt]) worn(material, { grime: 0.2, mirror: 0.75, relief: 0.1, low: 0 });
   worn(mats.bronze, { grime: 0.15, mirror: 0.12, relief: 0.25, low: 0, tint: '#FFDCA0' });
-  worn(mats.pier, { grime: 0.25, mirror: 0.25, relief: 0.2, low: 0 });
+  worn(mats.pier, { grime: 0.25, mirror: 0.1, relief: 0.1, low: 0 });
+  if (!LOW) coralSkin(mats.pier);
   worn(mats.burst, { grime: 0.2, mirror: 0.1, relief: 0, low: 0 });
   worn(mats.collar, { grime: 0.3, mirror: 0.3, relief: 0.1, low: 0 });
   worn(mats.pilaster, { grime: 0.05, mirror: 0, relief: 0.1, low: 0, fill: 0 });
@@ -3334,18 +3271,32 @@ export function build({ scene, zones, mats: kit }) {
   worn(columnMat, { grime: 0.35, mirror: 0.6, relief: 0, low: 0 });
   worn(mats.vine, { grime: 0.5, mirror: 0.5, relief: 0.2, low: 0 });
   worn(fasciaMat, { grime: 0.2, mirror: 0.1, relief: 0, low: 0, tint: '#FFDCB0' });
-  worn(carpet, { grime: 0.25, relief: 0.3, low: 0 });
+  woolly(worn(carpet, { grime: 0.25, relief: 0.1, low: 0 }), { size: [RUG * 2, RUG * 2], tall: 0.014, cell: 0.0074, bald: 0.5, by: 'wardrobe' });
+  for (const each of bound) worn(each, { grime: 0.25, relief: 0, mirror: 0, low: 0 });
   for (const material of [mats.velvet, mats.teal, mats.claret]) worn(material, { grime: 0.2, relief: 0.35, mirror: 0.05, low: 0 });
   worn(clothes, { grime: 0.25, relief: 0.3, low: 0.3 });
   pile.done();
   if (!LOW) for (const stand of Object.values(stands)) stand.pile.done();
 
-  const mirrorGlass = cheval(room, mats, gilt);
+  // The mirror's own frame is turned in the round, not in facets.
+  const round = std('#C8A050', { rough: 0.3, metal: 0.6, flat: false });
+  worn(round, { grime: 0.2, mirror: 0.75, relief: 0.1, low: 0 });
+  const mirrorGlass = cheval(room, mats, round);
   const form = dressing(room, mats);
   const rail = valet(room, mats);
-  const fig = figure(room);
+  const fig = figure(scene);
   dress(fig, null);
-  const leaves = doors(room, mats, doorWood());
+  // The doors and what stands round them (wardrobe-door.js).
+  const made = tailored();
+  for (const [name, material] of Object.entries(made)) worn(material, { grime: 0.2, relief: 0.05, low: 0, mirror: { gilt: 0.7, steel: 0.7, plate: 0.5, wood: 0.35, dark: 0.3 }[name] ?? 0.05 });
+  lanternLit(Object.values(made));
+  const { leaves, round: casing } = hangWardrobe(room, made);
+  // The way through, lined and panelled from the corridor's frame to where the leaves shut; seen from there, so it stays.
+  const reveal = new THREE.Group();
+  room.add(reveal);
+  const lined = crew(reveal);
+  lining(lined, { wood: made.wood, metal: made.gilt }, { w: WARDROBE.door - 0.026, t: ARCH.tall - 0.013, z0: -0.224, z1: 0, place: standing([CX + R - 0.27, LEVEL, CZ], [-1, 0]) });
+  lined.done();
 
   const lamps = [
     ['#FFD09A', 7.0, 26, [CX, LEVEL + 6.8, CZ]],
@@ -3367,17 +3318,17 @@ export function build({ scene, zones, mats: kit }) {
   // its plain garments instead.
   const front = LOW ? [] : frontRow(room, groundArcs, GROUND_RAIL);
   const footwear = pairs ? shod(room, pairs) : [];
-  occlude(room, { skip: [...footwear, ...leaves.map(({ hinge }) => hinge), mirrorGlass, ...rail, fig.body, form, hats, ...painted, hung, ...cards, ...front], cell: 0.1 });
+  occlude(room, { skip: [...footwear, ...leaves.map(({ hinge }) => hinge), casing, reveal, mirrorGlass, ...rail, form, hats, ...painted, hung, ...cards, ...front], cell: 0.1 });
   cheaperLamps(room);
   const galleryArcs = bays([[scarf + 0.24 - TAU, LADDER - 0.12], [LADDER + 0.12, scarf - 0.24]], 0.05, [...PILASTERS, ...MIDPIERS]);
-  if (!LOW) furnish(scene, room, stands, mats, { front, groundArcs, galleryArcs, outfits: rail, fig, form, hats });
-  if (!LOW) pictures(scene, room, pilasterMat, (material) => worn(material, { grime: 0.25, relief: 0.3, low: 0 }));
-  return { leaves, open: 0, mirror: mirrorGlass, outfits: rail, figure: fig, wearing: null, tried: {}, lamps: lit.map((lamp) => ({ lamp, base: lamp.color.clone(), full: lamp.intensity })) };
+  if (!LOW) furnish(scene, room, stands, mats, { front, groundArcs, galleryArcs, outfits: rail, form, hats });
+  if (!LOW) pictures(scene, room, pilasterMat, (material) => woolly(worn(material, { grime: 0.25, relief: 0.1, low: 0 }), { size: [CARPET_TILE, CARPET_TILE], tall: 0.014, cell: 0.0074, bald: 0.55, by: 'wardrobe field' }));
+  return { leaves, open: 0, draw: behindDoors(room, [ground, reveal, ...leaves.map(({ hinge }) => hinge)], standing([CX + R - 0.4, LEVEL, CZ], [-1, 0]), WARDROBE.door + 1.2, ARCH.tall + 0.4, (renderer, inSight) => mirrorGlass.children[0].ahead(room, renderer, inSight)), mirror: mirrorGlass, outfits: rail, figure: fig, wearing: null, tried: {}, lamps: lit.map((lamp) => ({ lamp, base: lamp.color.clone(), full: lamp.intensity })) };
 }
 
 // The doors open as the owner comes near them on the ground floor, and shut behind them. The
-// lamps go red with each stroke of the cloister bell. The figure in the mirror stands where the
-// owner stands.
+// lamps go red with each stroke of the cloister bell. Whoever is in the mirrors
+// stands where the owner stands (self.js).
 const RED = new THREE.Color('#FF2A18');
 export function idle(t, parts, drive = {}) {
   if (!parts?.leaves) return;
@@ -3386,19 +3337,22 @@ export function idle(t, parts, drive = {}) {
     lamp.color.copy(base).lerp(RED, bell);
     lamp.intensity = full * (1 + 0.8 * bell);
   }
+  tint.value.setRGB(1, 1 - 0.78 * bell, 1 - 0.8 * bell);
   const feet = drive.feet;
-  const inside = Boolean(feet && Math.hypot(feet.x - CX, feet.z - CZ) < R);
-  parts.figure.body.visible = inside;
-  if (inside) {
-    parts.figure.body.position.set(feet.x, feet.y, feet.z);
-    parts.figure.body.rotation.y = feet.yaw ?? 0;
-  }
+  // Whoever looks in it goes where they go all over the ship, for every glass there is.
+  const fig = parts.figure;
+  if (!fig.self) {
+    fig.self = selfIn(fig.scene);
+    dress(fig, fig.outfit);
+  } else if (fig.capped !== Boolean(fig.fez?.visible)) dress(fig, fig.outfit);
+  fig.self.tick(t, feet, parts.tool);
   const near = feet && feet.y < LEVEL + 1 && Math.hypot(feet.x - (CX + R), feet.z - CZ) < 3.4;
   const goal = near ? 1 : 0;
   const step = Math.min(0.1, Math.max(0, t - (parts.last ?? t)));
   parts.last = t;
   parts.open = goal > parts.open ? Math.min(goal, parts.open + step * 1.4) : Math.max(goal, parts.open - step * 0.9);
   swing(parts.leaves, parts.open);
+  parts.draw(!feet || parts.open > 0 || Math.hypot(feet.x - CX, feet.z - CZ) < R);
 }
 
 // Tilting the mirror on its stand; trying on an outfit from the rail, or taking it off again.

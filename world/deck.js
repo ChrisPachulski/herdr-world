@@ -289,9 +289,10 @@ export function buildDeck(scene, renderer = null) {
   hall.target.position.set(0, 0, CZ);
   scene.add(hall, hall.target);
   const mouthZ = CZ - HALL;
-  // Space beyond the glass (space.js): the galaxy, the stars, the sun, and the ringed giant the
-  // hangar goes round, high off to the right so the podium's projection still stands against
-  // dark space. The key light is the sun's: space.js keeps it on the sun as the hangar turns.
+  // Space beyond the glass (space.js): the galaxy, the stars, the sun and the ringed giant the
+  // hangar goes round. The giant rises, crosses the glass ahead of the podium and sets, about
+  // fourteen minutes from one rising to the next; `planetAt` is where it stands at its highest.
+  // The key light is the sun's: space.js keeps it on the sun as the hangar turns.
   const sky = buildSpace(scene, renderer, { sun: SUN, planetAt: new THREE.Vector3(780, 520, CZ - 1520), from: new THREE.Vector3(0, 0, CZ), light: key, hall });
   // The station the hangar is part of (station.js), out behind the stores and off both flanks,
   // and the system chart over the stores' doorway (chart.js), both kept moving with the sky.

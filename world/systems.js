@@ -219,6 +219,86 @@ export function moonOf(system, n) {
   };
 }
 
+// The clock every sky goes by, the hangar's, a voyage's and those of a ship's own windows, in
+// seconds: the time of day itself, so that every machine shows the same sky at the same moment.
+export const clock = () => Date.now() / 1000;
+
+// A planet's year about its suns, in seconds. The other bodies of its sky take what their own
+// distance from the suns gives them, counted from the planet's as Kepler has it.
+export const YEAR = 1500;
+export const yearAt = (a) => YEAR * a ** 1.5;
+const FAR_SUN = 7;                                  // a third sun's distance, in the planet's own distances from its suns
+
+const add = (a, b, k = 1) => a.map((v, i) => v + b[i] * k);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => a.map((v) => v / (Math.hypot(...a) || 1));
+const turned = (v, n, angle) => add(add(v.map((x) => x * Math.cos(angle)), cross(n, v), Math.sin(angle)), n, dot(n, v) * (1 - Math.cos(angle)));   // v turned about n
+
+// What goes round in a system's sky, worked out once: returns `at(seconds)`, where each of it is
+// at that time of the clock, seen from the planet. At 0 all of it is where the system says.
+//   suns   a direction for each: one stays in the middle; a close pair goes round its common
+//          middle; a third goes round them both, far out
+//   far    for a far world: { dir, off, sun } its direction, how far off it is and which way its suns lie
+//   comet  { dir, off, tail(k) }: its direction, how far off it is, and the direction of the point a share k down its
+//          tail, which streams away from the suns
+// Distances are in the planet's own from its suns.
+export function orrery(system) {
+  const lit = system.suns.map((sun) => sun.dir);
+  const pair = lit.length > 1;
+  const weight = pair ? system.suns[1].light / (system.suns[0].light + system.suns[1].light) : 0;
+  const middle = unit(pair ? add(lit[0].map((v) => v * (1 - weight)), lit[1], weight) : lit[0]);   // from the planet to the suns' middle
+  const up = unit(add([0, 1, 0], middle, -middle[1]));                                              // square to the planet's orbit
+  const home = (seconds) => turned(middle, up, (2 * Math.PI * (seconds % YEAR)) / YEAR);           // to the suns' middle, now
+  // The pair, at its widest at 0, going round the same way as everything else.
+  const apart = pair ? add(add(lit[1], lit[0], -1), middle, -dot(add(lit[1], lit[0], -1), middle)) : [0, 0, 0];
+  const pole = pair ? unit(add(up, unit(apart), -dot(up, unit(apart)))) : up;
+  // From the suns to a body seen toward `dir` from the planet at 0 that is `a` from them.
+  const outTo = (dir, a) => { const b = dot(dir, middle); return add(dir.map((v) => v * (b + Math.sqrt(b * b + a * a - 1))), middle, -1); };
+  const poleOf = (at) => unit(add(up, unit(at), -dot(up, unit(at))));
+  const third = lit[2] ? outTo(lit[2], FAR_SUN) : null;
+  const worlds = system.features.filter((feature) => feature.id === 'far world').map((feature) => {
+    const a = 1.7 + (feature.hue % 90) / 100;
+    const at = outTo(unit(feature.dir), a);
+    return { a, at, pole: poleOf(at) };
+  });
+  const comets = system.features.filter((feature) => feature.id === 'comet').map((feature) => {
+    const e = 0.5;
+    const a = 1.3;
+    const near = 2.1;                                // how far round from its closest it is at 0, falling in
+    const at = outTo(unit(feature.dir), (a * (1 - e * e)) / (1 + e * Math.cos(near)));
+    const pole = turned(poleOf(at), unit(at), 0.7 * Math.sin(feature.lean));
+    const E = 2 * Math.atan(Math.sqrt((1 - e) / (1 + e)) * Math.tan(-near / 2));
+    return { a, e, pole, closest: turned(unit(at), pole, near), mean: E - e * Math.sin(E), long: feature.long };
+  });
+  const seen = (out, sun) => { const to = add(out, sun); return { dir: unit(to), off: Math.hypot(...to) }; };
+  const round = (at, pole, seconds, period) => turned(at, pole, (2 * Math.PI * (seconds % period)) / period);
+  return {
+    years: { pair: pair ? yearAt(Math.hypot(...apart)) : null, third: third ? yearAt(FAR_SUN) : null, far: worlds.map(({ a }) => yearAt(a)), comet: comets.map(({ a }) => yearAt(a)) },
+    at(seconds) {
+      const sun = home(seconds);
+      const swing = pair ? round(apart, pole, seconds, yearAt(Math.hypot(...apart))) : apart;
+      const suns = lit.map((_, i) => unit(i === 2 ? add(round(third, poleOf(third), seconds, yearAt(FAR_SUN)), sun) : add(sun, swing, i ? 1 - weight : -weight)));
+      return {
+        suns,
+        far: worlds.map(({ a, at, pole: n }) => {
+          const out = round(at, n, seconds, yearAt(a));
+          return { ...seen(out, sun), sun: unit(out.map((v) => -v)) };
+        }),
+        comet: comets.map(({ a, e, pole: n, closest, mean, long }) => {
+          const period = yearAt(a);
+          const M = mean + 2 * Math.PI * ((seconds % period) / period);
+          let E = M;
+          for (let i = 0; i < 14; i += 1) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+          const r = a * (1 - e * Math.cos(E));
+          const out = turned(closest, n, 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2))).map((v) => v * r);
+          return { ...seen(out, sun), tail: (k) => seen(out.map((v) => v * (1 + (k * long * 3) / r)), sun).dir };
+        }),
+      };
+    },
+  };
+}
+
 // Paint a world's whole surface on a canvas twice as wide as it is tall, the way a map of
 // a globe is laid out. Anything near the left or right edge is drawn again on the other
 // side so the seam does not show. `body` gives kind, hue and seed.
