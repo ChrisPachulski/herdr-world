@@ -1687,6 +1687,15 @@ const COAT_APART = 0.202;                           // metres of rail to a coat
 const GALLERY_APART = 0.226;                        // the same on the first gallery, whose coats are smaller
 const SIDE_ON = 1.0;                                // how far a ground rail's coat turns to face the room from side on, in radians: enough that its front, both sleeves and its collar show from the middle of the room
 const PRESSED = 0.36;                               // a packed coat's depth, as its neighbours press it
+// Written out here and not where a coat is hung: the cloths are read once and kept for every room built
+// (props.js), and a function made in there would keep the first room with them.
+function dyedGlow(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        #ifdef USE_COLOR
+          totalEmissiveRadiance *= vColor.rgb;
+        #endif`);
+}
+const clothKey = () => 'tardis-wardrobe-cloth';
 const FIT_TALL = 1.6;                               // metres: an outfit from its soles to its collar
 function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, form, hats }) {
   const gone = (...parts) => parts.reduce((sum, part) => {
@@ -1712,13 +1721,8 @@ function clothe(scene, room, mats, { front, groundArcs, galleryArcs, outfits, fo
       material.envMap = mats.brass.envMap;
       material.envMapIntensity = 0.35;
     }
-    material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        #ifdef USE_COLOR
-          totalEmissiveRadiance *= vColor.rgb;
-        #endif`);
-    };
-    material.customProgramCacheKey = () => 'tardis-wardrobe-cloth';
+    material.onBeforeCompile = dyedGlow;
+    material.customProgramCacheKey = clothKey;
     return prop;
   };
   const read = (what, names, done, fill) => Promise.all(names.map(loadProp))
