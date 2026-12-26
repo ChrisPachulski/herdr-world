@@ -938,7 +938,7 @@ const crossed = ({ at: [cx, cz], faces }, rib = 0.12 + 0.38) => {
   return [{ kind: 'poly', points: floor, y: LEVEL }, ...ring.filter((f) => !f.shut).map(mouth)];
 };
 
-// The chart's lectern by the hub's balcony (corridors.js CHART), round its slanted board.
+// The chart on its stand by the hub's balcony (areas/halls/chart.js), round its slanted board.
 export const LECTERN_AT = laid(0.72, -17.45);
 const LECTERN = { at: LECTERN_AT, r: 0.5 + CLEAR };
 // The slim ribs in the corners of the hub's face over the shaft, which the corridors west and east
