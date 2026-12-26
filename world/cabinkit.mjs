@@ -13,7 +13,10 @@ const pen = new Proxy({}, {
     return true;
   },
 });
-const heard = { window: new Map(), document: new Map() };
+// What listens is kept by the boarding it began in (boardShip), so a ship once left is not kept by them.
+const ears = () => ({ window: new Map(), document: new Map() });
+const always = ears();                              // what listened before any boarding
+let heard = always;
 const listen = (on) => (type, fn) => {
   if (!heard[on].has(type)) heard[on].set(type, []);
   heard[on].get(type).push(fn);
@@ -47,6 +50,9 @@ export function boardShip(id, { at = [0, 0, 0], yaw = 0, area, busy = () => fals
   const camera = new THREE.PerspectiveCamera(62, 1280 / 800, 0.1, 4000);
   const canvas = { addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 800 }) };
   const told = { seated: 0, sits: [], left: [], controls: [] };
+  const own = ears();
+  heard = own;
+  const hearing = (type) => [always, own].flatMap(({ window }) => window.get(type) ?? []);
   const cabin = createCabin({
     canvas, camera, scene,
     sorties: { craft: (key) => (key === id ? { craft } : null) },
@@ -81,9 +87,9 @@ export function boardShip(id, { at = [0, 0, 0], yaw = 0, area, busy = () => fals
     // A key pressed and let go, as the page's own listeners hear it.
     key(code, held = 0) {
       const event = { code, key: code, target: null, repeat: false, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, preventDefault() {} };
-      for (const fn of heard.window.get('keydown') ?? []) fn(event);
+      for (const fn of hearing('keydown')) fn(event);
       if (held) kit.run(held);
-      for (const fn of heard.window.get('keyup') ?? []) fn(event);
+      for (const fn of hearing('keyup')) fn(event);
       return kit;
     },
     // A key event of `type` ('keydown' or 'keyup') with `more` over a plain press, as the page's
@@ -91,7 +97,7 @@ export function boardShip(id, { at = [0, 0, 0], yaw = 0, area, busy = () => fals
     send(type, code, more = {}) {
       let cancelled = false;
       const event = { code, key: code, target: null, repeat: false, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, preventDefault: () => (cancelled = true), ...more };
-      for (const fn of heard.window.get(type) ?? []) fn(event);
+      for (const fn of hearing(type)) fn(event);
       return cancelled;
     },
     // Walk to (x, z) of where the feet are (the room's coordinates, or the hull's on the porch) with
@@ -100,7 +106,7 @@ export function boardShip(id, { at = [0, 0, 0], yaw = 0, area, busy = () => fals
     walkTo([x, z], { tol = 0.08, most = 20, dt = 1 / 60 } = {}) {
       const feet = cabin.drive.feet;
       const down = { code: 'KeyW', key: 'w', target: null, repeat: false, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, preventDefault() {} };
-      for (const fn of heard.window.get('keydown') ?? []) fn(down);
+      for (const fn of hearing('keydown')) fn(down);
       let still = 0;
       let reached = false;
       for (let left = most; left > 0 && !reached && still < 30; left -= dt) {
@@ -110,7 +116,7 @@ export function boardShip(id, { at = [0, 0, 0], yaw = 0, area, busy = () => fals
         reached = Math.hypot(feet.x - x, feet.z - z) < tol;
         still = cabin.where() === was[2] && Math.hypot(feet.x - was[0], feet.z - was[1]) < 1e-4 ? still + 1 : 0;
       }
-      for (const fn of heard.window.get('keyup') ?? []) fn(down);
+      for (const fn of hearing('keyup')) fn(down);
       return reached;
     },
     report: () => cabin.report(),
