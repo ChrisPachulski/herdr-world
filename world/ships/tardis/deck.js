@@ -1185,7 +1185,7 @@ function jumpSeat(room) {
   seat.position.set(BENCH[0], 0, BENCH[1]);
   seat.rotation.y = Math.atan2(HELM[0] - BENCH[0], HELM[1] - BENCH[1]);
   room.add(seat);
-  const iron = yard(seat, 'tardis-seat');
+  const iron = yard(seat, 'tardis-seat', { keep: true });
   // Two fat squabs side by side and behind them two tall back pads touching, their tops a little
   // over the console's (26); chunky bolsters at the ends. Tan hide, piped a shade darker, a button in
   // each back and squab where it is drawn down.
@@ -1250,11 +1250,11 @@ export function build({ zones, mats }) {
     ['script2', 128, 128, (pen, w, h) => { pen.fillStyle = '#2A3454'; pen.fillRect(0, 0, w, h); gallifreyan(pen, w / 2, h / 2, h * 0.42, '#D8B45A', 8); }],
     ['tartan', 256, 512, tartan],
   ]);
-  const iron = yard(room, 'tardis-deck');
+  const iron = yard(room, 'tardis-deck', { keep: true });
   const below = new THREE.Group();
   below.name = 'tardis-bilge';
   room.add(below);
-  const bilge = yard(below, 'tardis-bilge');
+  const bilge = yard(below, 'tardis-bilge', { keep: true });
   const pool = platform(room, iron);
   pit(iron, bilge);
   edges(iron);

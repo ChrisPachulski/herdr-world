@@ -249,7 +249,7 @@ const SHOOTS = [[-0.35, -0.7, -0.6, 0.66], [0.3, -0.5, -0.8, 0.52], [0.8, -0.55,
 // Build into the console room's zone.
 export function build({ zones }) {
   const room = zones.console;
-  const all = gathering();
+  const all = gathering('coral');
   all.twice(() => grown(all));
   hollow(room, all, STRUTS[HOLLOW]);
   const near = walked(all.done({ wall: room }, dressed()));

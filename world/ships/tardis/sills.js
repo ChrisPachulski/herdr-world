@@ -22,7 +22,7 @@ export function build({ zones, mats }) {
     const turn = way.facing + Math.PI;
     pileOf(way.between[0]).put(mats.iron, new THREE.BoxGeometry(Math.min(way.span[0], CORRIDOR.half * 2), THICK, DEPTH), [way.at[0], way.at[1] - THICK / 2, way.at[2]], [0, turn, 0]);
   }
-  const brass = yard(zones.console, 'tardis-sill');
+  const brass = yard(zones.console, 'tardis-sill', { keep: true });
   brass.metal(sector(0, 0, LANDING), (c) => {
     c.plate(-0.56, 0.56, DOORS_Z - 0.03, DOORS_Z + 0.3, -0.05, 0.004, M.brass, 0.004);
     for (let k = 0; k < 9; k += 1) c.plate(-0.53, 0.53, DOORS_Z + 0.0 + k * 0.031, DOORS_Z + 0.014 + k * 0.031, 0.003, 0.009, M.brass, 0.003);
