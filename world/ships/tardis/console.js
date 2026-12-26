@@ -683,10 +683,10 @@ function consoleUnit(root) {
   const ghost = (holder, w, h, d, x = 0, y = 0, z = 0) => { const box = new THREE.Mesh(cell, hidden); box.scale.set(w, h, d); box.position.set(x, y, z); holder.add(box); return box; };
   const twinkle = [];
   // Everything that never moves, in the room's own metres: one mesh of metal and the rest, one of clear glass, one of coral.
-  const S = forge();
-  const G = forge();
-  const C = forge();
-  const pierced = forge();
+  const S = forge(undefined, 'console-metal');
+  const G = forge(undefined, 'console-glass');
+  const C = forge(undefined, 'console-coral');
+  const pierced = forge(undefined, 'console-pierced');
   S.as('console-cast-base', () => { casework.pedestal(S, pierced); casework.bowl(S, plain ? 48 : 72); });
   casework.collar(S, plain ? 72 : 120);
   casework.bolster(S);

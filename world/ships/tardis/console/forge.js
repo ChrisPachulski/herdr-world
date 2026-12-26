@@ -3,6 +3,7 @@
 // metallic, how polished, what kind of stuff it is and one number of its own ('trait'), as light.js
 // reads them. Lengths are in metres of whatever frame it is given; +y is out of the face.
 import { THREE } from '../../../../storyboard/rig.js';
+import { known, once } from '../once.js';
 
 export const TAU = Math.PI * 2;
 export const hash = (n) => {
@@ -139,7 +140,9 @@ function corners(outline, most) {
   const got = kept([...outline, outline[0]], most, (i) => i === far).filter((i) => i < outline.length);
   return got.length > 2 ? got : [0, Math.floor(outline.length / 3), Math.floor((outline.length * 2) / 3)];
 }
-export function forge(base = new THREE.Matrix4()) {
+// 'name' is what it is kept by, where what is drawn is the same in every build: a second build draws the first one's (once.js).
+export function forge(base = new THREE.Matrix4(), name = null) {
+  if (known(name)) return again(known(name));
   const [P, N, U, I, T] = [[], [], [], [], []];
   // Its faces, in full and in the light cast, which share their points; apart for each part it is made in (as()).
   const heaps = new Map([['', [[], ...STRAYS.map(() => [])]]]);
@@ -535,11 +538,53 @@ export function forge(base = new THREE.Matrix4()) {
     },
     // What has been made, as one mesh to a part under 'parent'; the first of them is given back.
     into(parent, material) {
-      const meshes = [...heaps].filter(([, [x]]) => x.length).map(([name]) => { const mesh = new THREE.Mesh(f.geometry(name), material); mesh.name = name; parent.add(mesh); return mesh; });
-      return meshes[0] ?? null;
+      const parts = [...heaps].filter(([, [x]]) => x.length).map(([part]) => [part, f.geometry(part)]);
+      if (name) once(name, () => ({
+        verbs: Object.keys(f).filter((key) => key !== 'points'),
+        count: f.count,
+        points: (f.points ?? []).map(([key, { array, itemSize }]) => [key, array, itemSize]),
+        parts: parts.map(([part, whole]) => {
+          const { far = [] } = whole.userData;
+          const casts = [...new Set([whole, ...far])];
+          return [part, casts.map((g) => ({ index: g.index.array, box: g.boundingBox.clone(), sphere: g.boundingSphere.clone() })), far.map((g) => casts.indexOf(g))];
+        }),
+      }));
+      return hang(parts, parent, material);
     },
   };
   return f;
+}
+function hang(parts, parent, material) {
+  const meshes = parts.map(([part, geometry]) => { const mesh = new THREE.Mesh(geometry, material); mesh.name = part; parent.add(mesh); return mesh; });
+  return meshes[0] ?? null;
+}
+// The same forge in a later build: what is drawn in it is only run through, for whatever else it asks for on the way
+// (a place in the atlas), and its parts are the first one's points and faces in geometries of this build's own.
+function again({ verbs, count, points, parts }) {
+  const f = Object.fromEntries(verbs.map((verb) => [verb, () => f]));
+  return Object.assign(f, {
+    count,
+    vertex: () => 0,
+    as(part, draw) { draw(f); },
+    at(x, y, z, turn, size, draw) { draw(f); return f; },
+    under(matrix, draw) { draw(f); return f; },
+    shaded(k, draw) { draw(f); },
+    into(parent, material) {
+      const shared = points.map(([key, array, size]) => [key, new THREE.BufferAttribute(array, size)]);
+      return hang(parts.map(([part, casts, far]) => {
+        const made = casts.map(({ index, box, sphere }) => {
+          const g = new THREE.BufferGeometry();
+          for (const [key, attribute] of shared) g.setAttribute(key, attribute);
+          g.setIndex(new THREE.BufferAttribute(index, 1));
+          g.boundingBox = box.clone();
+          g.boundingSphere = sphere.clone();
+          return g;
+        });
+        if (far.length) made[0].userData.far = far.map((k) => made[k]);
+        return [part, made[0]];
+      }), parent, material);
+    },
+  });
 }
 // One moving piece, made in its parent's own frame.
 export const made = (parent, material, draw) => { const f = forge(); draw(f); return f.into(parent, material); };

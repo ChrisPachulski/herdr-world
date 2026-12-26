@@ -10,6 +10,7 @@ import { PIT, LANDING, WALL, EAVE, CROWN, CANOPY, BACK, BAY, BULKHEAD, THRESHOLD
 import { cast, pieces, M, box, inside } from './areas/halls/shapes.js';
 import { dressed, tone, ATLAS, FOOT } from './shell-light.js';
 import { plain } from './worn.js';
+import { known, once, solid } from './once.js';
 
 const TAU = Math.PI * 2;
 export const PANELS = 24;                           // panels round, a rib between each two: panel k is centred on (k + 1) x 15 degrees
@@ -401,7 +402,9 @@ class Pile {
 }
 
 // Everything built in place, gathered by finish, by who carries it (the wall or its leaf) and by sector.
-export function gathering() {
+// 'name' is what it is kept by: a second build lays nothing again and draws what the first one laid (once.js).
+export function gathering(name) {
+  const laid = known(name);
   const bins = new Map();
   let count = 0;
   let detail = 'always';
@@ -414,6 +417,7 @@ export function gathering() {
   return {
     // Lay 'all()' twice, in full and spare: each part is drawn in full to one 'within' so many metres of it.
     twice(all) {
+      if (laid) return;
       for (const each of ['full', 'spare']) {
         detail = each;
         spare = each === 'spare';
@@ -427,6 +431,7 @@ export function gathering() {
     // 'take' how much of it, 'lit' what falls on the piece from lamps of its own; 'mouth' parts it along the way
     // into the corridors; 'keep(p)' keeps one side of a line; 'toward' the bearing it is drawn with, if not where it stands; 'gild' gives its dull faces the plates' gold.
     put(geometry, matrix, { kind = 'metal', pan = null, take = 1, seed = null, mouth = false, keep = null, fit = 0, warm = 1, lit = 0, toward = null, gild = false, within = 3.6 } = {}) {
+      if (laid) return;
       count += 1;
       const own = seed ?? (count * 0.6180339) % 1;
       const turn = new THREE.Matrix3().getNormalMatrix(matrix);
@@ -489,28 +494,32 @@ export function gathering() {
     // one drawn has any faces, so what is counted is what is drawn.
     done(groups, finish) {
       const swaps = [];
-      for (const { into, kind, within, ...casts } of bins.values()) {
-        const made = Object.entries(casts).map(([name, pile]) => {
-          const geometry = new THREE.BufferGeometry();
+      const all = once(name, () => [...bins.values()].map(({ into, kind, within, ...casts }) => {
+        const shapes = Object.entries(casts).map(([each, pile]) => {
           let from = 0;
-          for (const [each, size] of SIZES) {
+          const attributes = SIZES.map(([key, size]) => {
             const array = new Float32Array(pile.count * size);
             for (let i = 0, w = from; i < array.length; w += WHOLE) for (let k = 0; k < size; k += 1) array[i++] = pile.at[w + k];
-            geometry.setAttribute(each, new THREE.BufferAttribute(array, size));
             from += size;
-          }
-          const index = new THREE.BufferAttribute(new Uint32Array(pile.index), 1);
-          geometry.setIndex(index);
-          const mesh = new THREE.Mesh(geometry, finish[kind]);
-          mesh.name = `tardis-shell-${into}-${kind}-${name}`;
-          groups[into].add(mesh);
-          return { name, mesh, index };
+            return [key, array, size, false];
+          });
+          return [each, { attributes, index: new Uint32Array(pile.index), groups: [] }];
         });
-        if (!casts.full || !casts.spare) continue;
+        if (!casts.full || !casts.spare) return { into, kind, within, shapes, spots: null };
         // Where it stands: some of its points, near enough together to measure by.
         const { at, count: many } = casts.full;
         const spots = Array.from({ length: 64 }, (_, i) => Math.floor((i / 64) * many) * WHOLE).map((w) => [at[w], at[w + 1], at[w + 2]]);
-        swaps.push({ made, within, spots, close: null });
+        return { into, kind, within, shapes, spots };
+      }));
+      for (const { into, kind, within, shapes, spots } of all) {
+        const made = shapes.map(([each, shape]) => {
+          const geometry = solid(shape);
+          const mesh = new THREE.Mesh(geometry, finish[kind]);
+          mesh.name = `tardis-shell-${into}-${kind}-${each}`;
+          groups[into].add(mesh);
+          return { name: each, mesh, index: geometry.index };
+        });
+        if (spots) swaps.push({ made, within, spots, close: null });
       }
       return (feet, everything = false) => {
         for (const each of swaps) {
@@ -603,10 +612,10 @@ export function shell(room, fittings) {
   const leaf = new THREE.Group();
   leaf.name = 'tardis-mouth-leaf';
   room.add(leaf);
-  const all = gathering();
-  const marks = [];                                   // the roundels: { matrix, level, own, pan, into, high }
-  const lights = [];
-  const runs = [];
+  const all = gathering('shell');
+  let marks = [];                                     // the roundels: { matrix, level, own, pan, into, high }
+  let lights = [];
+  let runs = [];
   const round = (b, mid) => ((mid + wrap(b - mid)) / TAU) * ATLAS.long;
   const onWall = (k, base) => (p, uv, o) => [round(Math.atan2(p.x, p.z), middleOf(k)), base + o.y];
   const light = (x, s, r, reach, strength, channel) => lights.push([x, s, WALL / r, reach, strength, channel]);
@@ -740,6 +749,7 @@ export function shell(room, fittings) {
     lay();
     if (again) [marks.length, lights.length, runs.length] = [a, b, c];
   });
+  ({ marks, lights, runs } = once('shell-marks', () => ({ marks, lights, runs })));
   reveal(all);
   const engraved = brass(room, all, wallAt);
 
