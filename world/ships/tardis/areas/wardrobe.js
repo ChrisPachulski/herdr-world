@@ -21,6 +21,7 @@ import { loadProp, loadPicture, placed } from '../props/props.js';
 import { selfIn } from '../self.js';
 import { behindDoors } from './shut.js';
 import { lining } from './doorlining.js';
+import { tailored, hangWardrobe, lanternLit, coralSkin, tint } from './wardrobe-door.js';
 import { crew } from '../props/bedroom-kit.js';
 
 const [CX, CZ] = WARDROBE.at;
@@ -2822,20 +2823,29 @@ function pier(y0, y1, w0, w1, reach) {
   const position = [];
   const uv = [];
   const index = [];
-  const rows = LOW ? 3 : 10;
-  const cols = LOW ? 4 : 8;
+  const rows = LOW ? 3 : 14;
+  const cols = LOW ? 4 : 12;
   for (let j = 0; j <= rows; j += 1) {
     const t = j / rows;
     const y = y0 + (y1 - y0) * t;
     const flare = Math.max(0, (t - 0.25) / 0.75) ** 2.6;
-    const wide = w0 + (w1 - w0) * flare;
-    const deep = 0.2 + (reach - 0.2) * flare;
+    const root = LOW ? 0 : Math.exp(-(y - y0) / 0.16);   // it spreads where it stands
+    const wide = w0 + (w1 - w0) * flare + 0.16 * root;
+    const deep = 0.2 + (reach - 0.2) * flare + 0.05 * root;
     for (let i = 0; i <= cols; i += 1) {
       const u = (i / cols) * Math.PI;
-      const knot = 1 + 0.07 * Math.sin(y * 5.1 + i * 1.7) + 0.05 * Math.sin(y * 11.3 + i * 2.9);
+      const knot = 1 + (0.07 * Math.sin(y * 5.1 + u * 4.3) + 0.05 * Math.sin(y * 11.3 + u * 7.4) + 0.07 * Math.sin(u * 7 + y * 2.1)) * (1 - 0.8 * flare);
       position.push(-Math.cos(u) * (wide / 2) * knot, y, R - deep * Math.sin(u) ** 0.6 * knot);
-      uv.push((i / cols) * (wide + deep), y);
     }
+  }
+  // The skin laid by the shape's own lengths, out from the middle of each row and up its middle, so no flare draws it out.
+  const long = (a, b) => Math.hypot(...[0, 1, 2].map((k) => position[a * 3 + k] - position[b * 3 + k]));
+  for (let j = 0, up = 0; j <= rows; j += 1) {
+    const mid = j * (cols + 1) + cols / 2;
+    if (j) up += long(mid, mid - cols - 1);
+    const run = [0];
+    for (let i = 1; i <= cols; i += 1) run.push(run[i - 1] + long(j * (cols + 1) + i, j * (cols + 1) + i - 1));
+    for (const s of run) uv.push(s - run[cols / 2], y0 + up);
   }
   const n = cols + 1;
   for (let j = 0; j < rows; j += 1) for (let i = 0; i < cols; i += 1) {
@@ -2873,6 +2883,7 @@ function pilasters(room, pile, mats) {
   for (const [n, p] of [...PILASTERS, ...MIDPIERS].entries()) {
     const main = n < PILASTERS.length;
     tiers.forEach(([y, over], k) => {
+      if (!k && Math.cos(p - DOOR) > 0.99) return;    // none hangs before the doors' own arch
       // (The slimmer ones between spring from over the ground rail, so its clothes run on behind.)
       const foot = !k && !main ? y + 2.62 : y;
       const head = over - (k === 3 ? 0 : 0.2);
@@ -2935,94 +2946,6 @@ function dome(room, pile, mats) {
   pile.put(mats.brass, new THREE.CylinderGeometry(0.1, DOME.lantern + 0.05, 0.5, 16, 1, true).scale(-1, 1, 1), [CX, base + 1.35, CZ]);
   pile.put(mats.lanternGlass, new THREE.CircleGeometry(0.12, 12).rotateX(Math.PI / 2), [CX, base + 1.58, CZ]);
   glow(room, '#FFD890', 3.4, CX, base + 0.6, CZ, 0.45);
-}
-
-// Polished dark mahogany, its grain running up the leaf; the texture's metres are the leaf's own.
-function drawMahogany(pen, w, h) {
-  pen.fillStyle = '#5A3420';
-  pen.fillRect(0, 0, w, h);
-  for (let k = 0; k < 240; k += 1) {
-    const x = hash(k * 1.9) * w;
-    pen.strokeStyle = k % 3 ? 'rgba(34,16,8,' + (0.05 + 0.14 * hash(k * 4.1)) + ')' : 'rgba(150,96,56,' + (0.05 + 0.09 * hash(k * 2.7)) + ')';
-    pen.lineWidth = 0.6 + 2.2 * hash(k * 6.1);
-    pen.beginPath();
-    for (let i = 0; i <= 16; i += 1) pen.lineTo(x + Math.sin((i / 16) * TAU + k) * w * 0.012, (i / 16) * h);
-    pen.stroke();
-  }
-}
-function doorWood() {
-  const wood = std(LOW ? '#4A2A16' : '#FFFFFF', { rough: 0.38, flat: false });
-  if (LOW) return wood;
-  wood.map = canvasTex(256, 512, drawMahogany);
-  wood.map.wrapS = wood.map.wrapT = THREE.RepeatWrapping;
-  wood.map.repeat.set(1.6, 0.8);
-  wood.emissive = new THREE.Color('#FFC890');
-  wood.emissiveMap = wood.map;
-  wood.emissiveIntensity = 0.12;
-  return wood;
-}
-
-// The double doors from the corridor, in a frame of the corridor's own round. Each leaf turns
-// into the room about its outer edge.
-function doors(room, mats, oak) {
-  const x = CX + R - 0.27;
-  const look = [-1, 0];
-  const hole = outline('door', WARDROBE.door, ARCH.tall);
-  const frame = new THREE.Shape([[FRAME, 0], [FRAME, LINTEL], [-FRAME, LINTEL], [-FRAME, 0], ...hole].map(([p, q]) => new THREE.Vector2(p, q)));
-  const plate = new THREE.Mesh(new THREE.ShapeGeometry(frame, 1), mats.drum);
-  plate.matrixAutoUpdate = false;
-  plate.matrix.copy(standing([x, LEVEL, CZ], look));
-  room.add(plate);
-  const leaves = [];
-  for (const k of [-1, 1]) {
-    const half = hole.filter(([p]) => p * k >= -0.001).map(([p, q]) => [p, q]);
-    if (k < 0) half.push([0, 0]);
-    else half.unshift([0, 0]);
-    const shape = new THREE.Shape(half.map(([p, q]) => new THREE.Vector2(p - k * LEAF, q)));
-    const leaf = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false, curveSegments: 4 }).translate(0, 0, -0.025), oak);
-    const hinge = new THREE.Group();
-    hinge.matrixAutoUpdate = false;
-    hinge.userData.base = standing([x - 0.06, LEVEL, CZ], look).multiply(new THREE.Matrix4().makeTranslation(k * LEAF, 0, 0));
-    hinge.matrix.copy(hinge.userData.base);
-    hinge.add(leaf);
-    // Panels on both faces, two square ones under one that follows the arch: each a moulding round a
-    // raised field. Then a long brass handle by the meeting edge, on brass plates.
-    const topAt = (p) => {
-      const r = WARDROBE.door / 2;
-      return ARCH.tall - r + Math.sqrt(Math.max(0, r * r - p * p));
-    };
-    const panel = (inset, q0, q1) => {
-      const [p0, p1] = [0.2 + inset, LEAF - 0.16 - inset];
-      const points = [[p0, q0 + inset], [p1, q0 + inset]];
-      if (q1) points.push([p1, q1 - inset], [p0, q1 - inset]);
-      else for (let i = 0; i <= 10; i += 1) {
-        const p = p1 + ((p0 - p1) * i) / 10;
-        points.push([p, Math.max(q0 + inset + 0.02, topAt(p + 0.1) - 0.14 - inset)]);
-      }
-      return points.map(([p, q]) => new THREE.Vector2(k * (p - LEAF), q));
-    };
-    const slab = (shape, deep) => hinge.add(new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: deep, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.016, bevelSegments: 1, curveSegments: 1 }).translate(0, 0, -deep / 2), oak));
-    for (const [q0, q1] of [[0.16, 0.8], [0.92, 0]]) {
-      const moulding = new THREE.Shape(panel(0, q0, q1));
-      moulding.holes.push(new THREE.Path(panel(0.055, q0, q1)));
-      slab(moulding, 0.078);
-      slab(new THREE.Shape(panel(0.12, q0, q1)), 0.062);
-    }
-    const grip = k * (0.09 - LEAF);
-    for (const face of [-1, 1]) {
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.5, 8), mats.brass);
-      bar.position.set(grip, 1.15, face * 0.062);
-      hinge.add(bar);
-      for (const h of [0.93, 1.37]) {
-        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.034, 0.05, 8).rotateX(Math.PI / 2), mats.brass);
-        foot.position.set(grip, h, face * 0.042);
-        hinge.add(foot);
-      }
-    }
-    room.add(hinge);
-    leaves.push({ hinge, k });
-  }
-  return leaves;
 }
 
 // Turn the doors `open`, 0 shut to 1 wide.
@@ -3188,19 +3111,12 @@ export function build({ scene, zones, mats: kit }) {
   // The first gallery's painted row, a stand-in that goes once its coats are read (clothe).
   if (!LOW) mats.bayFirst = mats.bay.clone();
   if (!LOW) {
-    const aged = canvasTex(512, 512, drawAged);
-    aged.wrapS = aged.wrapT = THREE.RepeatWrapping;
-    aged.repeat.set(0.6, 0.6);
-    mats.pier.map = aged;
-    const bumpy = relief(aged.image, { strength: 3.5, wrap: true });
-    if (bumpy) {
-      bumpy.wrapS = bumpy.wrapT = THREE.RepeatWrapping;
-      bumpy.repeat.copy(aged.repeat);
-      mats.pier.normalMap = bumpy;
-    }
+    // The piers' skin is the ship's coral (wardrobe-door.js coralSkin), theirs only the gold of it.
+    mats.pier.color.set('#CC9C58');
+    mats.pier.roughness = 0.62;
+    mats.pier.metalness = 0.2;
     mats.pier.emissive = new THREE.Color('#FFE09A');
-    mats.pier.emissiveMap = aged;
-    mats.pier.emissiveIntensity = 0.3;
+    mats.pier.emissiveIntensity = 0.34;
     mats.burst.map = canvasTex(128, 128, drawBurst);
     mats.burst.emissive = new THREE.Color('#FFCE88');
     mats.burst.emissiveMap = mats.burst.map;
@@ -3337,7 +3253,8 @@ export function build({ scene, zones, mats: kit }) {
   for (const material of [...(LOW ? [wood] : []), floor, mats.drum, mats.soffit, iron, mats.iron, mats.oak, mats.trunk, mats.strap, mats.form, mats.cushion, mats.throw, mats.domeWood, ground.material]) worn(material);
   for (const material of [mats.brass, gilt]) worn(material, { grime: 0.2, mirror: 0.75, relief: 0.1, low: 0 });
   worn(mats.bronze, { grime: 0.15, mirror: 0.12, relief: 0.25, low: 0, tint: '#FFDCA0' });
-  worn(mats.pier, { grime: 0.25, mirror: 0.25, relief: 0.2, low: 0 });
+  worn(mats.pier, { grime: 0.25, mirror: 0.1, relief: 0.1, low: 0 });
+  if (!LOW) coralSkin(mats.pier);
   worn(mats.burst, { grime: 0.2, mirror: 0.1, relief: 0, low: 0 });
   worn(mats.collar, { grime: 0.3, mirror: 0.3, relief: 0.1, low: 0 });
   worn(mats.pilaster, { grime: 0.05, mirror: 0, relief: 0.1, low: 0, fill: 0 });
@@ -3369,13 +3286,16 @@ export function build({ scene, zones, mats: kit }) {
   const rail = valet(room, mats);
   const fig = figure(scene);
   dress(fig, null);
-  const oak = doorWood();
-  const leaves = doors(room, mats, oak);
+  // The doors and what stands round them (wardrobe-door.js).
+  const made = tailored();
+  for (const [name, material] of Object.entries(made)) worn(material, { grime: 0.2, relief: 0.05, low: 0, mirror: { gilt: 0.7, steel: 0.7, plate: 0.5, wood: 0.35, dark: 0.3 }[name] ?? 0.05 });
+  lanternLit(Object.values(made));
+  const { leaves, round: casing } = hangWardrobe(room, made);
   // The way through, lined and panelled from the corridor's frame to where the leaves shut; seen from there, so it stays.
   const reveal = new THREE.Group();
   room.add(reveal);
   const lined = crew(reveal);
-  lining(lined, { wood: oak, metal: mats.brass }, { w: WARDROBE.door - 0.026, t: ARCH.tall - 0.013, z0: -0.224, z1: 0, place: standing([CX + R - 0.27, LEVEL, CZ], [-1, 0]) });
+  lining(lined, { wood: made.wood, metal: made.gilt }, { w: WARDROBE.door - 0.026, t: ARCH.tall - 0.013, z0: -0.224, z1: 0, place: standing([CX + R - 0.27, LEVEL, CZ], [-1, 0]) });
   lined.done();
 
   const lamps = [
@@ -3398,7 +3318,7 @@ export function build({ scene, zones, mats: kit }) {
   // its plain garments instead.
   const front = LOW ? [] : frontRow(room, groundArcs, GROUND_RAIL);
   const footwear = pairs ? shod(room, pairs) : [];
-  occlude(room, { skip: [...footwear, ...leaves.map(({ hinge }) => hinge), mirrorGlass, ...rail, form, hats, ...painted, hung, ...cards, ...front], cell: 0.1 });
+  occlude(room, { skip: [...footwear, ...leaves.map(({ hinge }) => hinge), casing, reveal, mirrorGlass, ...rail, form, hats, ...painted, hung, ...cards, ...front], cell: 0.1 });
   cheaperLamps(room);
   const galleryArcs = bays([[scarf + 0.24 - TAU, LADDER - 0.12], [LADDER + 0.12, scarf - 0.24]], 0.05, [...PILASTERS, ...MIDPIERS]);
   if (!LOW) furnish(scene, room, stands, mats, { front, groundArcs, galleryArcs, outfits: rail, form, hats });
@@ -3417,6 +3337,7 @@ export function idle(t, parts, drive = {}) {
     lamp.color.copy(base).lerp(RED, bell);
     lamp.intensity = full * (1 + 0.8 * bell);
   }
+  tint.value.setRGB(1, 1 - 0.78 * bell, 1 - 0.8 * bell);
   const feet = drive.feet;
   // Whoever looks in it goes where they go all over the ship, for every glass there is.
   const fig = parts.figure;
