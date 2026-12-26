@@ -279,6 +279,25 @@ test('from the doors the console is drawn in under half its faces, and in full t
   assert.equal(root.getObjectByName('console-panel-0').geometry.userData.far !== undefined, true, 'the panel before the feet is in full');
 });
 
+test('drawn lightly, a thing of the console keeps its colours', async () => {
+  const { M, forge } = await import('./console/forge.js');
+  const f = forge();
+  f.turned([[0.03, 0, M.dull], [0.03, 0.01, M.chrome], [0.027, 0.012, M.blue], [0.027, 0.1, M.blue], [0.0275, 0.101, M.gilt], [0.027, 0.105, M.blue], [0.027, 0.2, M.blue], [0.03, 0.202, M.chrome], [0, 0.212, M.chrome]], M.blue, 28);
+  const whole = f.geometry();
+  const blue = (g) => {
+    const { position, ink } = g.attributes;
+    const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    let sum = 0;
+    for (let i = 0; i < g.index.count; i += 3) {
+      const ids = [0, 1, 2].map((k) => g.index.getX(i + k));
+      [a, b, c].forEach((v, k) => v.fromBufferAttribute(position, ids[k]));
+      if (ids.every((id) => Math.abs(ink.getZ(id) - M.blue.ink[2]) < 1e-5)) sum += b.sub(a).cross(c.sub(a)).length() / 2;
+    }
+    return sum;
+  };
+  for (const far of whole.userData.far) assert.ok(blue(far) > 0.9 * blue(whole), 'its blue is still blue');
+});
+
 test('every small control stands on a plate and is named in words by it', async () => {
   const { WORDS, KNOBS, LEVERTAGS } = await import('./console/layout.js');
   const { DIALS } = await import('./console/faces.js');
