@@ -6,6 +6,7 @@
 // Every point carries its metal's colour and the light its own piece's roundels throw on it ('ink'), and
 // how metallic, how polished and how open to the light it is and whether it is glass ('trait').
 import { THREE } from '../../../../../storyboard/rig.js';
+import { numbers, once, solid } from '../../once.js';
 
 const TAU = Math.PI * 2;
 const hash = (n) => {
@@ -363,7 +364,12 @@ export const FRAME = { deep: 0.36 };                  // a rib's measure along t
 // Every piece, by name, for a cross-section 'hex' ([across, up] from the left foot over the ceiling to
 // the right one), its waist and its ceiling's corner. 'low' leaves out what the lowest graphics level does,
 // 'far' what is not seen of a piece eight metres off.
+// Modelled once for each cross-section and kept (once.js); whoever asks has geometries of their own over the same numbers.
 export function pieces({ foot, waist, roof, low = false, far = false }) {
+  const all = once(`pieces:${JSON.stringify([foot, waist, roof, low, far])}`, () => Object.entries(modelled({ foot, waist, roof, low, far })).map(([name, piece]) => [name, numbers(piece)]));
+  return Object.fromEntries(all.map(([name, piece]) => [name, solid(piece)]));
+}
+function modelled({ foot, waist, roof, low, far }) {
   const upper = Math.hypot(waist[0] - roof[0], roof[1] - waist[1]);
   const lower = Math.hypot(waist[0] - foot, waist[1]);
   low ||= far;

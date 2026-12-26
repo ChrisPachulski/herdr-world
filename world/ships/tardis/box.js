@@ -618,7 +618,7 @@ export function innerDoors(scene, mats) {
   // up the posts and the plates (13, 34).
   const stud = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2);
   for (const sx of [-1, 1]) for (let k = 0; k < 5; k += 1) frame.put(mats.brass, stud, [sx * 0.6, 0.4 + k * 0.38, 0.52], [0, 0, 0], [0.016, 0.016, 0.012]);
-  const cast = yard(inner, 'tardis-doors-surround');
+  const cast = yard(inner, 'tardis-doors-surround', { keep: true });
   cast.metal(facing([0, 0, 0.57], [0, 0, -1]), (c) => {
     for (const sx of [-1, 1]) {
       const span = (a, b) => (sx < 0 ? [-b, -a] : [a, b]);
