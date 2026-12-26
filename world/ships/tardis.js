@@ -71,7 +71,7 @@ export default {
   depart,
   gear: 'none',
   idle(t, parts, fittings, inner, drive = {}) {
-    entry.idle(t, fittings, drive);
+    entry.idle(t, fittings, drive, inner?.doors);
     inside.idle(t, inner, drive);
   },
 };

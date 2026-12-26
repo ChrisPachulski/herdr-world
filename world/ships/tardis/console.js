@@ -1764,7 +1764,7 @@ const WORKED = [
     act: 'sessions',
     label: 'Monitor: open this session',
     seconds: 0.6,
-    session: () => sessionAt(current, i),
+    session: () => sessionAt(current?.deref(), i),
     move: (p, parts) => {
       parts.flash = { row: i, at: parts.now };
       parts.woke = parts.now;
@@ -1906,7 +1906,8 @@ function spread(parts, name) {
   parts.spread += 1;
 }
 
-// The console's parts as last built, so a row of the monitor can say which session it holds.
+// The console's parts as last idled, so a row of the monitor can say which session it holds: held
+// weakly, so a room no longer used is not kept by it.
 let current = null;
 
 ///////////////
@@ -2008,7 +2009,7 @@ function castBy(parts, feet) {
   }
 }
 export function idle(t, parts, drive = {}, all = {}) {
-  current = parts;
+  if (current?.deref() !== parts) current = new WeakRef(parts);
   const dt = parts.last === null ? 0 : Math.min(0.1, Math.max(0, t - parts.last));
   parts.last = t;
   parts.now = t;
