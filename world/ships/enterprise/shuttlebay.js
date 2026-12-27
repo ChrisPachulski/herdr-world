@@ -540,17 +540,19 @@ function worn(zones, arrival) {
     lamps: [[[5, 6, 6.4], 0.9, 6, 0.006], [[5, 3.8, 2.2], 0.15, 9, 0.004]],
   }));
   const base = { ship, room: ship, ahead: 0, tint: '#F0F6F2', dirt: '#252A26', scale: 1.4, grime: 0.32, chips: 0.006, relief: 0.15, bare: '#A9B2B0', contrast: 1.2, mirror: 0.35 };
-  const enamel = { set: 'plastic', setScale: 0.6, setStrength: [2, 2.5, 3] };
+  // The enamel's fingermarks show as dark spots on dark paint, so its roughness is held back there.
+  const enamel = { set: 'plastic', setScale: 0.6, setStrength: [2, 2.5, 1.5] };
+  const painted = { ...enamel, setStrength: [2.5, 3.5, 0.6], grime: 0.2, chips: 0, relief: 0.05, spread: 0.1 };
   const brushed = { set: 'metal', setScale: 0.45, setStrength: [2, 2, 2.5] };
   const finishes = {
     deck: { set: 'plate', setScale: 1.1, setStrength: [1.1, 3, 1.6], grime: 0.45, chips: 0, relief: 0.15, mirror: 0.8, spread: 0.2 },
     tiles: { set: 'rubber', setScale: 1.2, setStrength: [1.4, 2, 1.4], grime: 0.35, chips: 0, relief: 0.1, mirror: 0.8, spread: 0.2 },
     liner: { ...brushed, setScale: 0.7, setStrength: [1.4, 0.9, 1.5], grime: 0.35, chips: 0, relief: 0.08 },
-    walls: { ...enamel, setScale: 1, grime: 0.2, chips: 0, relief: 0.05, spread: 0.1 },
+    walls: painted,
     alloy: { ...brushed, mirror: 0.8, chips: 0.01 },
     truss: { ...enamel, mirror: 0.45 },
-    paint: { ...enamel, grime: 0.2, chips: 0, relief: 0.05, spread: 0.1 },
-    dark: { ...enamel, grime: 0.2, chips: 0, relief: 0.05, spread: 0.1 },
+    paint: painted,
+    dark: painted,
     shell: { ...enamel, grime: 0.16, chips: 0.003, relief: 0.06, mirror: 0.6 },
     glass: { grime: 0.1, chips: 0, relief: 0, spread: 0.05, mirror: 3.5 },
     marks: { grime: 0.5, chips: 0.04, relief: 0.2, bare: '#6E7470' },
