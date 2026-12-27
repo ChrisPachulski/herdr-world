@@ -295,7 +295,7 @@ export const COCKPIT = {
   name: 'Cockpit',
   zone: 'cockpit',
   origin: [0, CY, 0],
-  budget: 33000,
+  budget: 51000,
   lights: 3,
   spawn: { at: LANDING.floor, facing: Math.PI },
   shapes: [
@@ -363,10 +363,10 @@ export const PORCH = {
 // contract's 12,000: the hull itself (hull.js) and the gantry and cradles (gantry.js).
 export const BUDGET = {
   boarding: 11700,                                  // the tube: housing, arm, the ladder's head
-  cockpit: 21000,                                   // the ball's shell: lining, window, seat, hatches, console, stalk, the gun game
+  cockpit: 39000,                                   // the ball's shell: lining, window, seat, hatches, console, stalk, the gun game
   fittings: 12000,                                  // on the lining: glyph panels, canisters, conduits, panes, gauges, lamps
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 44500,
+  seen: 62500,
 };
 export const HULL = { hull: 9200, gantry: 2600 };
 
