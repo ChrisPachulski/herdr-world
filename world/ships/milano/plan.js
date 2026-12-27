@@ -485,7 +485,7 @@ const COCKPIT_AREAS = [
     id: 'cockpit',
     name: 'The cockpit',
     zone: 'cockpit',
-    budget: 38800,
+    budget: 79000,
     lights: 2,
     spawn: { at: [0, COCKPIT, 4.8], facing: Math.PI },
     shapes: [{
@@ -546,9 +546,9 @@ export const BUDGET = {
   ways: 10800,                                      // the tube, the hatch bay, the hex door, the ladder and its hatch
   deck: 33800,                                      // the lounge
   quarters: 19000,
-  cockpit: 38400,
+  cockpit: 79000,
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 63200,
+  seen: 79000,
 };
 
 ///////////////
