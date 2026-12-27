@@ -2,6 +2,7 @@
 // The lift casing meets the moving car in cockpit.js. The ramp well and corridor meet their
 // adjoining parts at the dimensions in plan.js. Static fittings share one heap per finish.
 import { THREE, std, sign } from '../../../storyboard/rig.js';
+import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { RAMP_ROOM, RAMP_WAY, TARGET_AREAS, TARGET_DOORWAYS, TARGET_FITTINGS, THRESHOLD } from './plan.js';
 import { bin, quad, block, cube, rod, mesh, hitBox, unit, painted, smoothPanel, fabric, GLOWS, roundHead, openWall, roundel } from './kit.js';
 
@@ -137,7 +138,7 @@ function tri(into, a, b, c, facing) {
   }
 }
 
-function annulus(into, c, r0, r1, up, sides = 20) {
+function annulus(into, c, r0, r1, up, sides = 64) {
   for (let k = 0; k < sides; k += 1) {
     const p = (i, r) => {
       const t = (i / sides) * TAU;
@@ -147,28 +148,148 @@ function annulus(into, c, r0, r1, up, sides = 20) {
   }
 }
 
-function cylinder(into, [x, y, z], height, radius, sides = 16) {
-  rod(into, [x, y, z], [x, y + height, z], radius, sides);
-  roundel(into, [x, y + height, z], [0, 1, 0], radius, sides);
+// A profile with its corners eased: each sharp turn becomes a short curve, `most` metres either side
+// of the corner and never past a third of the piece it is cut from.
+function eased(profile, most) {
+  return profile.flatMap((p, i) => {
+    if (i === 0 || i === profile.length - 1) return [p];
+    const [a, b] = [profile[i - 1], profile[i + 1]];
+    const [la, lb] = [a, b].map((q) => Math.hypot(q[0] - p[0], q[1] - p[1]));
+    const [ua, ub] = [[a, la], [b, lb]].map(([q, l]) => [(q[0] - p[0]) / l, (q[1] - p[1]) / l]);
+    if (ua[0] * ub[0] + ua[1] * ub[1] < -0.94) return [p];
+    const cut = Math.min(most, la / 3, lb / 3);
+    const [start, end] = [ua, ub].map((u) => [p[0] + cut * u[0], p[1] + cut * u[1]]);
+    return [start, [0, 1].map((k) => (start[k] + end[k]) / 4 + p[k] / 2), end];
+  });
 }
 
-// A turned rim or pedestal. The profile is written from bottom to top as [height, radius].
-function turned(into, [x, y, z], profile, sides = 36) {
-  for (let i = 1; i < profile.length; i += 1) {
-    const [a, ra] = profile[i - 1];
-    const [b, rb] = profile[i];
+// The way each end of each piece of a profile looks: `side` gives a piece's own way, and pieces that
+// turn gently into each other share theirs, the longer piece counting for more.
+function looks(profile, side) {
+  const own = profile.slice(1).map((q, i) => ({ n: unit([...side(profile[i], q), 0]), long: Math.hypot(q[0] - profile[i][0], q[1] - profile[i][1]) }));
+  const shared = (i, j) => {
+    const [a, b] = [own[i], own[j]];
+    if (!b || dot(a.n, b.n) < 0.6) return a.n;
+    return unit([0, 1, 2].map((k) => a.n[k] * a.long + b.n[k] * b.long));
+  };
+  return own.map((_, i) => [shared(i, i - 1), shared(i, i + 1)]);
+}
+
+// A turned rim or pedestal. The profile is written from bottom to top as [height, radius]; its
+// corners are eased and its curve is lit as a curve.
+function turned(into, [x, y, z], profile, asked = 36, ease = 0.012) {
+  const turns = eased(profile, ease);
+  const widest = Math.max(...profile.map(([, r]) => r));
+  const sides = Math.max(asked, widest >= 0.4 ? 72 : widest >= 0.15 ? 36 : 20);
+  const ways = looks(turns, ([a, ra], [b, rb]) => [b - a, ra - rb]);
+  for (const [i, [low, high]] of ways.entries()) {
+    const [[a, ra], [b, rb]] = [turns[i], turns[i + 1]];
     for (let k = 0; k < sides; k += 1) {
       const angle = (step) => step / sides * TAU;
       const at = (step, h, r) => [x + r * Math.cos(angle(step)), y + h, z + r * Math.sin(angle(step))];
-      const normal = (theta) => unit([(b - a) * Math.cos(theta), ra - rb, (b - a) * Math.sin(theta)]);
+      const normal = (step, [out, up]) => [out * Math.cos(angle(step)), up, out * Math.sin(angle(step))];
       quad(into, [at(k, a, ra), at(k + 1, a, ra), at(k + 1, b, rb), at(k, b, rb)],
-        normal(angle(k + 0.5)), undefined, [normal(angle(k)), normal(angle(k + 1)), normal(angle(k + 1)), normal(angle(k))]);
+        normal(k + 0.5, low), undefined, [normal(k, low), normal(k + 1, low), normal(k + 1, high), normal(k, high)]);
+    }
+  }
+}
+
+function cylinder(into, [x, y, z], height, radius, sides = 20) {
+  const lip = Math.min(radius * 0.2, height * 0.3, 0.006);
+  turned(into, [x, y, z], [[0, radius], [height - lip, radius], [height, radius - lip]], sides);
+  roundel(into, [x, y + height, z], [0, 1, 0], radius - lip, sides);
+}
+
+// A round bar or bolster from a to b with closed ends, their edges rolled over by `lip`.
+function capped(into, a, b, radius, lip = radius * 0.3, sides = 20) {
+  const axis = unit(sub(b, a));
+  const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
+  const up = cross(side, axis);
+  const long = Math.hypot(...sub(b, a));
+  // Each ring: how far along, how wide, and its normal's share along the axis and outward.
+  const turn = [0, 0.5, 1].map((k) => k * Math.PI / 2);
+  const rings = [
+    ...turn.map((t) => [lip * (1 - Math.sin(t)), radius - lip * (1 - Math.cos(t)), -Math.sin(t), Math.cos(t)]).reverse(),
+    ...turn.map((t) => [long - lip * (1 - Math.sin(t)), radius - lip * (1 - Math.cos(t)), Math.sin(t), Math.cos(t)]),
+  ];
+  const out = (k) => [0, 1, 2].map((d) => Math.cos(k / sides * TAU) * side[d] + Math.sin(k / sides * TAU) * up[d]);
+  const at = ([far, wide], o) => a.map((v, d) => v + far * axis[d] + wide * o[d]);
+  const normal = ([, , along, outward], o) => o.map((v, d) => outward * v + along * axis[d]);
+  for (let k = 0; k < sides; k += 1) {
+    const [o, q] = [out(k), out(k + 1)];
+    for (let i = 1; i < rings.length; i += 1) {
+      const [r, t] = [rings[i - 1], rings[i]];
+      const normals = [normal(r, o), normal(t, o), normal(t, q), normal(r, q)];
+      quad(into, [at(r, o), at(t, o), at(t, q), at(r, q)], [0, 1, 2].map((d) => normals.reduce((sum, n) => sum + n[d], 0)), undefined, normals);
+    }
+  }
+  roundel(into, a, axis.map((v) => -v), radius - lip, sides);
+  roundel(into, b, axis, radius - lip, sides);
+}
+
+// A ball, to close the bend where two round bars meet.
+function ball(into, c, r, sides = 12) {
+  const rings = sides / 2;
+  const look = (i, k) => {
+    const [a, b] = [(i / rings) * Math.PI, (k / sides) * TAU];
+    return [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)];
+  };
+  const corner = (n) => {
+    into.position.push(...c.map((v, d) => v + r * n[d]));
+    into.normal.push(...n);
+    into.uv.push(0, 0);
+  };
+  for (let i = 0; i < rings; i += 1) {
+    for (let k = 0; k < sides; k += 1) {
+      const [p, q, s, t] = [look(i, k), look(i, k + 1), look(i + 1, k + 1), look(i + 1, k)];
+      if (i > 0) [p, q, s].forEach(corner);
+      if (i < rings - 1) [p, s, t].forEach(corner);
+    }
+  }
+}
+
+// A moulded or padded box about `c`, its edges and corners rounded to `radius`; `u` and `v` the ways
+// its width and its height run.
+function soft(into, [w, h, d], radius, c, steps = 2, u = [1, 0, 0], v = [0, 1, 0]) {
+  const axes = [u, v, cross(u, v)];
+  const { position, normal } = roundedBox(w, h, d, radius, steps).attributes;
+  const turn = (from, i) => [0, 1, 2].map((k) => from.getX(i) * axes[0][k] + from.getY(i) * axes[1][k] + from.getZ(i) * axes[2][k]);
+  for (let i = 0; i < position.count; i += 1) {
+    into.position.push(...turn(position, i).map((value, k) => value + c[k]));
+    into.normal.push(...turn(normal, i));
+    into.uv.push(0, 0);
+  }
+}
+
+// The outline of a moulding cut across, `wide` by `proud`, its two outer edges rolled over: each
+// point as [across, out], with the way it looks.
+function section(wide, proud, most = 0.024) {
+  const r = Math.min(most, wide * 0.35, proud * 0.45);
+  const steps = r < 0.01 ? 1 : 3;
+  const edge = (x, from) => Array.from({ length: steps + 1 }, (_, i) => {
+    const a = from - (i / steps) * (Math.PI / 2);
+    return [[x + r * Math.cos(a), proud - r + r * Math.sin(a)], [Math.cos(a), Math.sin(a)]];
+  });
+  return [[[0, 0], [-1, 0]], ...edge(r, Math.PI), ...edge(wide - r, Math.PI / 2), [[wide, 0], [1, 0]]];
+}
+
+// A moulding carried along its stations, each { at, across, out, cut } with `cut` the section there,
+// and `look` where its face leans away from `out`.
+function moulding(into, stations) {
+  const point = ({ at, across, out, cut }, k) => at.map((v, d) => v + cut[k][0][0] * across[d] + cut[k][0][1] * out[d]);
+  const normal = ({ across, out, look = out, cut }, k) => unit([0, 1, 2].map((d) => cut[k][1][0] * across[d] + cut[k][1][1] * look[d]));
+  for (let i = 1; i < stations.length; i += 1) {
+    const [a, b] = [stations[i - 1], stations[i]];
+    for (let k = 1; k < a.cut.length; k += 1) {
+      const normals = [normal(a, k - 1), normal(b, k - 1), normal(b, k), normal(a, k)];
+      quad(into, [point(a, k - 1), point(b, k - 1), point(b, k), point(a, k)], [0, 1, 2].map((d) => normals.reduce((sum, n) => sum + n[d], 0)), undefined, normals);
     }
   }
 }
 
 // A flat plate of any outline, cut `thick` deep: the outline as [u, v] about `o`, across `u` and up
-// `v`, its face toward `n`; the face's picture spread over the outline's box, and its edges.
+// `v`, its face toward `n`; the face's picture spread over the outline's box, and its edges, eased
+// where the plate is stout enough to show them.
 function plate(into, outline, o, u, v, n, thick, holes = []) {
   const place = ([a, b], back = 0) => [0, 1, 2].map((d) => o[d] + a * u[d] + b * v[d] - back * n[d]);
   const contourOf = (points, clockwise) => {
@@ -177,47 +298,61 @@ function plate(into, outline, o, u, v, n, thick, holes = []) {
   };
   const contour = contourOf(outline, false);
   const voids = holes.map((shape) => contourOf(shape, true));
-  const vertices = [...contour, ...voids.flat()];
+  const lip = thick < 0.03 ? 0 : Math.min(0.009, thick * 0.22);
+  // Round each rim: the way each edge looks, the way each corner does from the edge before it and the
+  // edge after, and the corner drawn in by the lip.
+  const rims = [contour, ...voids].map((rim) => {
+    const count = rim.length;
+    const ways = rim.map((p, i) => {
+      const q = rim[(i + 1) % count];
+      const long = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+      return [(q.y - p.y) / long, (p.x - q.x) / long];
+    });
+    return rim.map((p, i) => {
+      const [a, b] = [ways[(i + count - 1) % count], ways[i]];
+      const along = a[0] * b[0] + a[1] * b[1];
+      const mean = [a[0] + b[0], a[1] + b[1]];
+      const pull = lip / Math.max(0.4, 1 + along);
+      return { p, inner: new THREE.Vector2(p.x - pull * mean[0], p.y - pull * mean[1]), before: along > 0.8 ? mean : a, after: along > 0.8 ? mean : b };
+    });
+  });
+  const [face, ...cuts] = rims.map((rim) => rim.map(({ inner }) => inner));
+  const vertices = [...face, ...cuts.flat()];
   const xs = contour.map((p) => p.x);
   const ys = contour.map((p) => p.y);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  for (const corners of THREE.ShapeUtils.triangulateShape(contour, voids)) {
+  for (const corners of THREE.ShapeUtils.triangulateShape(face, cuts)) {
     const at = corners.map((i) => place([vertices[i].x, vertices[i].y]));
-    const face = unit(cross(sub(at[1], at[0]), sub(at[2], at[0])));
-    for (const k of dot(face, n) >= 0 ? [0, 1, 2] : [0, 2, 1]) {
+    const way = unit(cross(sub(at[1], at[0]), sub(at[2], at[0])));
+    for (const k of dot(way, n) >= 0 ? [0, 1, 2] : [0, 2, 1]) {
       into.position.push(...at[k]);
       into.normal.push(...n);
       into.uv.push((vertices[corners[k]].x - x0) / (x1 - x0), (vertices[corners[k]].y - y0) / (y1 - y0));
     }
   }
-  for (const rim of [contour, ...voids]) {
-    for (let i = 0; i < rim.length; i += 1) {
-      const p = rim[i];
-      const q = rim[(i + 1) % rim.length];
-      const out = unit([0, 1, 2].map((d) => (q.y - p.y) * u[d] - (q.x - p.x) * v[d]));
-      quad(into, [place([p.x, p.y]), place([q.x, q.y]), place([q.x, q.y], thick), place([p.x, p.y], thick)], out);
+  const look = ([a, b]) => unit([0, 1, 2].map((d) => a * u[d] + b * v[d]));
+  for (const rim of rims) {
+    for (const [i, from] of rim.entries()) {
+      const to = rim[(i + 1) % rim.length];
+      const [a, b] = [look(from.after), look(to.before)];
+      const out = [0, 1, 2].map((d) => a[d] + b[d]);
+      const [p, q] = [from.p, to.p].map(({ x, y }) => [x, y]);
+      quad(into, [place(p, lip), place(q, lip), place(q, thick), place(p, thick)], out, undefined, [a, b, b, a]);
+      if (lip) quad(into, [place(from.inner.toArray()), place(to.inner.toArray()), place(q, lip), place(p, lip)], n.map((k, d) => k + out[d]), undefined, [n, n, b, a]);
     }
   }
 }
 
 // The moulded frame round a round-headed opening, standing `proud` of its wall: its face, its outer
-// edge and its inner edge, `width` wide. `at`, `along` and `facing` as openWall has them.
-function band(into, { at, along, facing, half, high, width, proud, sides = 14 }) {
-  const up = [0, 1, 0];
-  const place = ([u, v], out = 0) => [0, 1, 2].map((d) => at[d] + u * along[d] + v * up[d] + out * facing[d]);
-  const inner = roundHead(half, high, sides);
-  const outer = roundHead(half + width, high + width, sides);
+// edge and its inner edge, `width` wide, the edges rolled over. `at`, `along` and `facing` as openWall
+// has them.
+function band(into, { at, along, facing, half, high, width, proud, sides = 64 }) {
   const spring = high - half;
-  for (let i = 0; i < inner.length - 1; i += 1) {
-    const [a, b] = [inner[i], inner[i + 1]];
-    const [c, d] = [outer[i], outer[i + 1]];
-    quad(into, [place(a, proud), place(b, proud), place(d, proud), place(c, proud)], facing);
-    const mid = [(c[0] + d[0]) / 2, (c[1] + d[1]) / 2];
-    const away = mid[1] > spring + 1e-6 ? [mid[0], mid[1] - spring] : [Math.sign(mid[0]), 0];
-    const toward = unit([0, 1, 2].map((k) => away[0] * along[k] + away[1] * up[k]));
-    quad(into, [place(c), place(d), place(d, proud), place(c, proud)], toward);
-    quad(into, [place(a), place(b), place(b, proud), place(a, proud)], toward.map((k) => -k));
-  }
+  const cut = section(width, proud);
+  moulding(into, roundHead(half, high, sides).map(([u, v]) => {
+    const [x, y] = v > spring ? [u / half, (v - spring) / half] : [Math.sign(u), 0];
+    return { at: at.map((k, d) => k + u * along[d] + (d === 1 ? v : 0)), across: [0, 1, 2].map((d) => x * along[d] + (d === 1 ? y : 0)), out: facing, cut };
+  }));
 }
 
 ///////////////
@@ -329,7 +464,7 @@ function tabletopFinish(pen, w, h) {
 
 // The cove's profile on side s from the top of the wall (a = 0) to the ceiling (a = PI / 2): its
 // points, and their normals toward the room.
-const BEND = Array.from({ length: 9 }, (_, k) => (k / 8) * (Math.PI / 2));
+const BEND = Array.from({ length: 17 }, (_, k) => (k / 16) * (Math.PI / 2));
 const coveAt = (s, a) => [s * (EDGE + SWEEP * Math.cos(a)), COVE + (ROOF - COVE) * Math.sin(a)];
 const coveNormal = (s, a) => unit([-s * (ROOF - COVE) * Math.cos(a), -SWEEP * Math.sin(a), 0]);
 
@@ -390,16 +525,9 @@ function walls(f) {
 // A white rib up a side wall and over its cove, at z (the beam across the ceiling is laid in build).
 function rib(f, s, z) {
   const half = 0.08;
-  const proud = 0.06;
   const points = [[s * W, 0, [-s, 0, 0]], [s * W, COVE, [-s, 0, 0]], ...BEND.slice(1).map((a) => [...coveAt(s, a), coveNormal(s, a)])];
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const [x0, y0, n0] = points[i];
-    const [x1, y1, n1] = points[i + 1];
-    const f0 = [x0 + n0[0] * proud, y0 + n0[1] * proud];
-    const f1 = [x1 + n1[0] * proud, y1 + n1[1] * proud];
-    quad(f.white, [[f0[0], f0[1], z - half], [f1[0], f1[1], z - half], [f1[0], f1[1], z + half], [f0[0], f0[1], z + half]], n0, undefined, [n0, n1, n1, n0]);
-    for (const e of [-1, 1]) quad(f.white, [[x0, y0, z + e * half], [x1, y1, z + e * half], [f1[0], f1[1], z + e * half], [f0[0], f0[1], z + e * half]], [0, 0, e]);
-  }
+  const cut = section(2 * half, 0.06, 0.02);
+  moulding(f.white, points.map(([x, y, out]) => ({ at: [x, y, z - half], across: [0, 0, 1], out, cut })));
 }
 
 // The car's lamp reads through the layered surround and the collar above its curved leaf.
@@ -412,7 +540,7 @@ function closetTrim(closet) {
   const r = CLOSET.r + 0.1;
   turned(closet.pale, [x, 0, z], [[2.39, r - 0.028], [2.47, r + 0.056], [2.58, r + 0.09], [2.67, r + 0.07]]);
   turned(closet.lampWhite, [x, 0, z], [[2.52, r + 0.075], [2.556, r + 0.088]]);
-  annulus(closet.silver, [x, 0.008, z], r - 0.035, r + 0.022, 1, 32);
+  annulus(closet.silver, [x, 0.008, z], r - 0.035, r + 0.022, 1);
 }
 
 function ends(f) {
@@ -431,26 +559,27 @@ function ends(f) {
 }
 
 // The ceiling's lamp disc over the middle (31): a broad lit disc under a drum hung a little below
-// the ceiling, a silver ring round it; the slot lamps high in the coves between the ribs; and dark
+// the ceiling, a silver ring round it; the slot lamps high in the coves between the ribs, each a moulded lens in a white bezel; and dark
 // louvred vents in white surrounds on the walls.
 function fittings(f) {
   const [x, z] = TABLE.at;
   turned(f.pale, [x, 0, z], [[2.52, 0.59], [2.56, 0.72], [2.71, 1.11], [2.84, 1.31], [ROOF, 1.36]]);
   turned(f.silver, [x, 0, z], [[2.5, 0.54], [2.51, 0.67], [2.55, 0.74]]);
-  annulus(f.pale, [x, 2.506, z], 0.48, 0.66, -1, 36);
-  roundel(f.lampWhite, [x, 2.503, z], [0, -1, 0], 0.48, 36);
+  annulus(f.pale, [x, 2.506, z], 0.48, 0.66, -1);
+  roundel(f.lampWhite, [x, 2.503, z], [0, -1, 0], 0.48, 64);
   const a = 0.42;
   for (const s of [-1, 1]) {
     const [cx, cy] = coveAt(s, a);
     const n = coveNormal(s, a);
     const tan = unit([-s * SWEEP * Math.sin(a), (ROOF - COVE) * Math.cos(a), 0]);
-    const p = (h, zz) => [cx + n[0] * 0.006 + tan[0] * h, cy + n[1] * 0.006 + tan[1] * h, zz];
+    const p = (out, zz) => [cx + n[0] * out, cy + n[1] * out, zz];
     const stops = [AFT, ...RIBS, FORE];
     for (let i = 0; i < stops.length - 1; i += 1) {
       const [z0, z1] = [stops[i] + 0.45, stops[i + 1] - 0.45];
       for (let z2 = z0; z2 + 0.6 <= z1; z2 += 1.05) {
         if (s < 0 && DORMERS.some((d) => z2 + 0.6 > d.from - 0.1 && z2 < d.to + 0.1)) continue;
-        quad(f.lampWhite, [p(-0.05, z2), p(-0.05, z2 + 0.6), p(0.05, z2 + 0.6), p(0.05, z2)], n);
+        soft(f.white, [0.15, 0.022, 0.66], 0.01, p(0.006, z2 + 0.3), 1, tan, n);
+        soft(f.lampWhite, [0.1, 0.02, 0.6], 0.009, p(0.014, z2 + 0.3), 1, tan, n);
       }
     }
   }
@@ -468,11 +597,10 @@ function canopy(f) {
   const [from, to] = [DESKS.from - 0.24, DESKS.to + 0.93];
   const span = to - from;
   const center = (to + from) / 2;
-  const profile = [[W, 2.31], [W - 0.54, 2.31], [W - 0.72, 2.36], [W - 1.03, 2.64], [W - 1.08, 2.75], [W - 1.08, ROOF]];
-  for (let i = 1; i < profile.length; i += 1) {
-    const [[x0, y0], [x1, y1]] = profile.slice(i - 1, i + 1);
-    const face = unit([y0 - y1, x1 - x0, 0]);
-    quad(f.cove, [[x0, y0, from], [x1, y1, from], [x1, y1, to], [x0, y0, to]], face);
+  const profile = eased([[W, 2.31], [W - 0.54, 2.31], [W - 0.72, 2.36], [W - 1.03, 2.64], [W - 1.08, 2.75], [W - 1.08, ROOF]], 0.07);
+  for (const [i, [a, b]] of looks(profile, ([x0, y0], [x1, y1]) => [y0 - y1, x1 - x0]).entries()) {
+    const [[x0, y0], [x1, y1]] = profile.slice(i, i + 2);
+    quad(f.cove, [[x0, y0, from], [x1, y1, from], [x1, y1, to], [x0, y0, to]], a, undefined, [a, b, b, a]);
   }
   for (const [z, s] of [[from, -1], [to, 1]]) {
     plate(f.cove, [...profile, [W, ROOF]], [0, 0, z], [1, 0, 0], [0, 1, 0], [0, 0, s], 0.016);
@@ -492,15 +620,12 @@ function canopy(f) {
 // back to the wall under the cove (32).
 function jamb(f, z) {
   const half = 0.07;
-  const steps = 10;
-  const out = (y) => 0.1 + 0.32 * Math.sin(Math.PI * Math.min(1, y / (COVE * 1.15)));
-  for (let i = 0; i < steps; i += 1) {
-    const [y0, y1] = [(i / steps) * COVE, ((i + 1) / steps) * COVE];
-    const [x0, x1] = [W - out(y0), W - out(y1)];
-    const n = unit([-(y1 - y0), x1 - x0, 0]);
-    quad(f.white, [[x0, y0, z - half], [x1, y1, z - half], [x1, y1, z + half], [x0, y0, z + half]], n);
-    for (const e of [-1, 1]) quad(f.white, [[W, y0, z + e * half], [W, y1, z + e * half], [x1, y1, z + e * half], [x0, y0, z + e * half]], [0, 0, e]);
-  }
+  const steps = 20;
+  const bow = Math.PI / (COVE * 1.15);
+  moulding(f.white, Array.from({ length: steps + 1 }, (_, i) => {
+    const y = (i / steps) * COVE;
+    return { at: [W, y, z - half], across: [0, 0, 1], out: [-1, 0, 0], look: unit([-1, -0.32 * bow * Math.cos(bow * y), 0]), cut: section(2 * half, 0.1 + 0.32 * Math.sin(bow * y), 0.022) };
+  }));
 }
 
 // Each station is an alcove with a sloped equipment panel, recessed kneehole and a dark shelf.
@@ -551,7 +676,7 @@ function desk(f, zone, z0, z1) {
     panel(f.dark, u, 0.92, 0.16, 0.29, 0.052);
     for (let i = 0; i < 8; i += 1) panel(f.cove, u, 0.81 + i * 0.033, 0.153, 0.012, 0.068);
     for (const v of [0.39, 0.52]) {
-      rod(f.dark, at(u, v, 0.023), at(u, v, 0.058), 0.039, 12);
+      capped(f.dark, at(u, v, 0.023), at(u, v, 0.058), 0.039, 0.006);
       roundel(f.silver, at(u, v, 0.059), normal, 0.032, 12);
       panel(f.dark, u, v + 0.014, 0.005, 0.017, 0.062, 0.004);
     }
@@ -583,8 +708,9 @@ function desk(f, zone, z0, z1) {
   const head = [mic[0] - 0.085, top + 0.24, mic[2] - 0.02];
   rod(f.silver, [mic[0], top + 0.02, mic[2]], neck, 0.009, 8);
   rod(f.silver, neck, head, 0.009, 8);
-  rod(f.dark, head, [head[0] - 0.06, head[1] + 0.02, head[2]], 0.021, 10);
-  roundel(f.lampRed, [head[0] - 0.06, head[1] + 0.02, head[2]], [-1, 0.3, 0], 0.012, 10);
+  capped(f.dark, head, [head[0] - 0.06, head[1] + 0.02, head[2]], 0.021, 0.006);
+  ball(f.silver, neck, 0.009, 10);
+  roundel(f.lampRed, [head[0] - 0.062, head[1] + 0.0207, head[2]], [-1, 0.3, 0], 0.012);
   instrument(f, front + 0.17, top, z - width * 0.28);
 }
 
@@ -604,8 +730,7 @@ function instrument(f, x, y, z) {
 
 // A padded roll lying across the ship about `c`, `r` round and `half` either side, its ends closed.
 function roll(into, c, r, half) {
-  rod(into, [c[0], c[1], c[2] - half], [c[0], c[1], c[2] + half], r, 12);
-  for (const e of [-1, 1]) roundel(into, [c[0], c[1], c[2] + e * half], [0, 0, e], r, 12);
+  capped(into, [c[0], c[1], c[2] - half], [c[0], c[1], c[2] + half], r, r * 0.4);
 }
 
 // A black office chair at [x, z], facing the port wall (+x): five silver feet, a silver column, a
@@ -619,10 +744,10 @@ function chair(f, [x, z], angle = 0) {
     rod(f.silver, [x, 0.09, z], tip, 0.014, 5);
     cube(f.dark, 0.05, 0.05, 0.05, tip[0], 0.025, tip[2]);
   }
-  turned(f.pale, [x, 0, z], [[0.02, 0.22], [0.046, 0.22], [0.11, 0.142], [0.19, 0.069]], 20);
+  turned(f.pale, [x, 0, z], [[0.02, 0.22], [0.046, 0.22], [0.11, 0.142], [0.19, 0.069]]);
   rod(f.silver, [x, 0.08, z], [x, 0.42, z], 0.026, 8);
-  rod(f.dark, [x, 0.4, z], [x, 0.44, z], 0.12, 10);
-  cube(f.leather, 0.44, 0.07, 0.46, x, 0.475, z);
+  capped(f.dark, [x, 0.4, z], [x, 0.44, z], 0.12, 0.01, 24);
+  soft(f.leather, [0.44, 0.07, 0.46], 0.03, [x, 0.475, z], 3);
   roll(f.leather, [x + 0.22, 0.48, z], 0.045, 0.23);
   const lean = 0.2;
   for (const y of [0.62, 0.702, 0.784, 0.866]) roll(f.leather, [x - 0.25 - (y - 0.6) * Math.tan(lean), y, z], 0.043, 0.224);
@@ -638,7 +763,8 @@ function chair(f, [x, z], angle = 0) {
     const edge = z + e * 0.265;
     const arm = [[x - 0.23, 0.55, edge], [x - 0.08, 0.72, edge], [x + 0.17, 0.72, edge], [x + 0.24, 0.66, edge], [x + 0.15, 0.49, edge]];
     for (let i = 1; i < arm.length; i += 1) rod(f.silver, arm[i - 1], arm[i], 0.017, 10);
-    cube(f.leather, 0.21, 0.034, 0.046, x + 0.044, 0.728, edge);
+    for (const bend of arm.slice(1, -1)) ball(f.silver, bend, 0.017);
+    soft(f.leather, [0.21, 0.034, 0.046], 0.015, [x + 0.044, 0.728, edge]);
   }
   if (angle === 0) return;
   const c = Math.cos(angle);
@@ -663,8 +789,8 @@ function worktable(f) {
   const top = TABLE.high;
   // The rug is cut straight where it meets the kerb round the ramp's well.
   const from = [f.rug, f.inlay].map(({ position }) => position.length);
-  roundel(f.rug, [x, 0.009, z - 0.12], [0, 1, 0], 1.24, 48);
-  annulus(f.inlay, [x, 0.011, z - 0.12], 1.22, 1.24, 1, 48);
+  roundel(f.rug, [x, 0.009, z - 0.12], [0, 1, 0], 1.24, 72);
+  annulus(f.inlay, [x, 0.011, z - 0.12], 1.22, 1.24, 1, 72);
   for (const [i, { position }] of [f.rug, f.inlay].entries()) {
     for (let k = from[i]; k < position.length; k += 3) position[k] = Math.min(position[k], RAMP_X - GUARD.half);
   }
@@ -672,7 +798,7 @@ function worktable(f) {
   turned(f.pale, [x, 0, z], [[0.07, 0.45], [0.12, 0.46], [0.26, 0.53], [0.5, 0.7], [0.68, 0.88], [0.705, 0.91]], 40);
   turned(f.dark, [x, 0, z], [[top - 0.072, r - 0.03], [top - 0.052, r], [top - 0.018, r]], 48);
   turned(f.silver, [x, 0, z], [[top - 0.02, r], [top - 0.004, r], [top, r - 0.012]], 48);
-  roundel(f.worktop, [x, top, z], [0, 1, 0], r - 0.012, 48);
+  roundel(f.worktop, [x, top, z], [0, 1, 0], r - 0.012, 72);
 
   for (const [dx, dz, angle] of [[-0.38, 0.2, -0.34], [0.37, 0.29, 0.43], [0.15, -0.37, 0.09]]) {
     const c = [x + dx, top + 0.014, z + dz];
@@ -695,7 +821,7 @@ function worktable(f) {
     cylinder(f.silver, [caseX + dx, top + 0.088, caseZ], 0.012, 0.023, 16);
     cylinder(f.dark, [caseX + dx, top + 0.101, caseZ], 0.002, 0.013, 12);
   }
-  rod(f.silver, [x - 0.68, top + 0.016, z + 0.16], [x - 0.51, top + 0.016, z + 0.05], 0.012, 12);
+  capped(f.silver, [x - 0.68, top + 0.016, z + 0.16], [x - 0.51, top + 0.016, z + 0.05], 0.012);
   for (const [cx, cz, angle] of TABLE_SEATS) chair(f, [cx, cz], angle);
 }
 
@@ -713,14 +839,14 @@ function cargoRack(f) {
     cube(f.silver, 0.035, 1.86, 0.023, front - 0.07, 1.18, z + e * 0.765);
   }
   for (const [offset, y, r] of [[-0.51, 1.18, 0.24], [0.19, 1.17, 0.28], [-0.32, 0.31, 0.21]]) {
-    const profile = Array.from({ length: 13 }, (_, i) => {
-      const a = (i / 12) * Math.PI;
+    const profile = Array.from({ length: 21 }, (_, i) => {
+      const a = (i / 20) * Math.PI;
       return [r * (1 - Math.cos(a)), Math.max(0.002, r * Math.sin(a))];
     });
-    turned(f.console, [W - 0.22, y, z + offset], profile, 18);
-    turned(f.silver, [W - 0.22, y, z + offset], [[r - 0.018, r], [r + 0.018, r]], 18);
+    turned(f.console, [W - 0.22, y, z + offset], profile);
+    turned(f.silver, [W - 0.22, y, z + offset], [[r - 0.018, r], [r + 0.018, r]]);
   }
-  cube(f.leather, 0.24, 0.36, 0.42, W - 0.2, 0.51, z + 0.42);
+  soft(f.leather, [0.24, 0.36, 0.42], 0.045, [W - 0.2, 0.51, z + 0.42], 3);
   cube(f.silver, 0.035, 0.354, 0.043, front - 0.035, 0.51, z + 0.42);
   cube(f.lampStrip, 0.035, 0.012, 1.47, front + 0.034, 2.115, z);
   for (const [low, high] of [[0.28, 1.12], [1.12, 2.14]]) {
@@ -744,22 +870,22 @@ function arm(f) {
     for (const z of [PIPES.from + 0.2, PIPES.to - 0.2]) cube(f.dark, 0.08, 0.1, 0.05, W - 0.04, y, z);
   });
   for (const z of [PIPES.from + 0.45, sz, PIPES.to - 0.45]) {
-    rod(f.cove, [W - 0.08, PIPES.y[0], z], [W - 0.2, PIPES.y[0] - 0.05, z], 0.05, 10);
-    roundel(f.lampRed, [W - 0.201, PIPES.y[0] - 0.05, z], [-1, -0.4, 0], 0.035, 10);
+    capped(f.cove, [W - 0.08, PIPES.y[0], z], [W - 0.2, PIPES.y[0] - 0.05, z], 0.05, 0.012);
+    roundel(f.lampRed, [W - 0.203, PIPES.y[0] - 0.0513, z], [-0.12, -0.05, 0], 0.035);
   }
   for (const z of [JAMBS[0] - 0.2, JAMBS[1] + 0.2]) rod(f.cove, [W - 0.07, PIPES.y[0], z], [W - 0.07, 0, z], 0.03, 8);
   const [rx, ry, rz] = ARM.root;
   const elbow = [rx - 0.07, ry - 0.15, rz + 0.12];
   const wrist = [rx - ARM.reach * 0.72, ry - 0.29, rz - 0.12];
-  rod(f.white, [rx, ry, rz], [rx, ry - 0.04, rz], 0.16, 12);
+  capped(f.white, [rx, ry, rz], [rx, ry - 0.04, rz], 0.16, 0.012, 32);
   rod(f.white, [rx, ry - 0.04, rz], elbow, 0.05, 10);
-  rod(f.dark, [elbow[0], elbow[1], elbow[2] - 0.08], [elbow[0], elbow[1], elbow[2] + 0.08], 0.075, 10);
+  capped(f.dark, [elbow[0], elbow[1], elbow[2] - 0.08], [elbow[0], elbow[1], elbow[2] + 0.08], 0.075, 0.014);
   rod(f.white, elbow, wrist, 0.042, 10);
-  rod(f.dark, [wrist[0], wrist[1], wrist[2] - 0.07], [wrist[0], wrist[1], wrist[2] + 0.07], 0.06, 10);
+  capped(f.dark, [wrist[0], wrist[1], wrist[2] - 0.07], [wrist[0], wrist[1], wrist[2] + 0.07], 0.06, 0.012);
   for (const [dx, dy, dz] of [[-0.12, -0.12, 0.1], [-0.16, -0.06, -0.08], [-0.08, -0.16, -0.02]]) {
     const a = [wrist[0] + dx * 0.35, wrist[1] + dy * 0.35, wrist[2] + dz * 0.35];
     const b = [wrist[0] + dx, wrist[1] + dy, wrist[2] + dz];
-    rod(f.white, a, b, 0.055, 10);
+    capped(f.white, a, b, 0.055, 0.012);
     const n = unit([dx, dy, dz]);
     roundel(f.lampRed, [b[0] + n[0] * 0.002, b[1] + n[1] * 0.002, b[2] + n[2] * 0.002], n, 0.04, 10);
   }
@@ -793,7 +919,7 @@ function bay(h, bank) {
   const leaf = bx0 - 0.06;
   openWall(h.wall, { at: [bx0, 0, zc], along: [0, 0, 1], facing: [1, 0, 0], half: door.half, high: door.high, from: z0 - zc, to: z1 - zc, top, depth: 0.12 });
   band(h.white, { at: [bx0, 0, zc], along: [0, 0, 1], facing: [1, 0, 0], half: door.half, high: door.high, width: 0.12, proud: 0.06 });
-  plate(h.plates, roundHead(door.half, door.high, 14), [leaf, 0, zc], [0, 0, 1], [0, 1, 0], [1, 0, 0], 0.04);
+  plate(h.plates, roundHead(door.half, door.high), [leaf, 0, zc], [0, 0, 1], [0, 1, 0], [1, 0, 0], 0.04);
   for (const [a, b] of [[[-0.38, 0.5], [0.1, 1.2]], [[0.1, 1.2], [0.1, 1.9]], [[-0.38, 1.6], [0.38, 1.6]]]) {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const d = unit([0, b[1] - a[1], b[0] - a[0]]);
@@ -801,7 +927,7 @@ function bay(h, bank) {
   }
   cube(h.dark, 0.03, 0.3, 0.05, leaf + 0.015, 1.05, zc + 0.36);
   cube(h.white, bx1 - bx0 - 0.3, 0.06, 0.42, (bx0 + bx1) / 2, top - 0.03, zc, ['+v']);
-  quad(h.lampWhite, [[bx0 + 0.2, top - 0.061, zc - 0.15], [bx1 - 0.2, top - 0.061, zc - 0.15], [bx1 - 0.2, top - 0.061, zc + 0.15], [bx0 + 0.2, top - 0.061, zc + 0.15]], [0, -1, 0]);
+  soft(h.lampWhite, [bx1 - bx0 - 0.4, 0.024, 0.3], 0.011, [(bx0 + bx1) / 2, top - 0.062, zc]);
   for (const s of [-1, 1]) housings(h, bank, s);
 }
 
@@ -829,7 +955,7 @@ function guardFinish({ contour, holes }) {
   const x1 = Math.max(...xs);
   const y0 = Math.min(...ys);
   const y1 = Math.max(...ys);
-  return painted((pen, w, h) => {
+  const finish = painted((pen, w, h) => {
     const point = ([x, y]) => [(x - x0) / (x1 - x0) * w, (y1 - y) / (y1 - y0) * h];
     const path = (points) => {
       pen.beginPath();
@@ -878,6 +1004,7 @@ function guardFinish({ contour, holes }) {
       for (let i = 0; i < 4; i += 1) pen.fillRect(x + 5 + 5 * i, y + 10, 2, 8 - i);
     }
   }, [512, 256], { rough: 0.48, metal: 0.13 });
+  return wear(finish, { ...WORN, ...ENAMEL });
 }
 
 // A single routed luminous trace on the backplane.
@@ -922,10 +1049,11 @@ function housings(h, bank, side) {
     const height = 1.92 + 0.14 * Math.cos(u * 5);
     const stem = [at(u, 0.34, -0.12), at(u, height - 0.13, -0.12), at(u, height, -0.16), at(u + 0.085, height + 0.03, -0.23)];
     for (let i = 1; i < stem.length; i += 1) rod(h.silver, stem[i - 1], stem[i], 0.021, 10);
+    for (const bend of stem.slice(1)) ball(h.silver, bend, 0.021);
     for (const py of [0.45, 0.79, 1.42, height - 0.2]) rod(h.pale, at(u, py - 0.025, -0.12), at(u, py + 0.025, -0.12), 0.035, 10);
     const manifold = [at(u, 1.2, -0.17), at(u, 1.34, -0.075), at(u + 0.12, 1.34, -0.075)];
-    rod(h.dark, manifold[0], manifold[1], 0.037, 10);
-    rod(h.silver, manifold[1], manifold[2], 0.027, 10);
+    capped(h.dark, manifold[0], manifold[1], 0.037, 0.008, 16);
+    capped(h.silver, manifold[1], manifold[2], 0.027, 0.007, 16);
   }
   for (const y of [0.49, 0.91, 1.73]) {
     rod(h.machined, at(-1.04, y, -0.15), at(1.04, y + 0.08, -0.15), 0.037, 12);
@@ -986,6 +1114,33 @@ function generator(zone, h, shared) {
 }
 
 ///////////////
+// What the hold's own finishes are made of close to
+///////////////
+
+// A photographed set over the colour each finish has, as kit.js lays them on the shared ones: the
+// Queen's ship is polished daily, so hardly any grime. The painted faces keep their pictures.
+const WORN = { ship: 'naboo', room: 'room', ahead: 0, dirt: '#5A5450', scale: 1.4, grime: 0.03, chips: 0, relief: 0, spread: 0.04, mirror: 0.25 };
+const ENAMEL = { set: 'plastic', setScale: 0.6, setStrength: [0.5, 2.2, 1], fill: 0.8 };
+// The walls, and the ceiling over the lamps, where every smudge of the set's own would show in the shine.
+const LINING = { ...ENAMEL, setStrength: [0.4, 1.8, 0.4], grime: 0, spread: 0 };
+const CEILING = { ...LINING, setStrength: [0.15, 0.7, 0] };
+const BRUSHED = { set: 'metal', setScale: 0.4, setStrength: [0.8, 1.2, 1], mirror: 0.6 };
+const GRAINS = {
+  wall: LINING,
+  cove: CEILING,
+  pale: ENAMEL,
+  console: ENAMEL,
+  plates: ENAMEL,
+  leather: { set: 'leather', setScale: 0.5, setStrength: [0.8, 4, 2] },
+  net: { set: 'canvas', setScale: 0.12, setStrength: [0.8, 1.6, 0.8], mirror: 0.05 },
+  rug: { set: 'carpet', setScale: 0.7, setStrength: [0.8, 2.5, 1], mirror: 0 },
+  worktop: { set: 'metal', setScale: 0.6, setStrength: [0.5, 0.8, 0.8], mirror: 0.4 },
+  glowBack: BRUSHED,
+  silver: { ...BRUSHED, fill: 0.4, mirror: 0.45 },
+  machined: BRUSHED,
+};
+
+///////////////
 // Build
 ///////////////
 
@@ -1004,7 +1159,7 @@ export function build({ zones }) {
     net: std('#27282C', { rough: 0.87, flat: false }),
     rug: std('#87828A', { rough: 0.96, flat: false }),
     worktop: painted(tabletopFinish, [256, 256], { rough: 0.53, metal: 0.04 }),
-    glowBack: std('#353A47', { rough: 0.64, metal: 0.2, emissive: '#131D2A', ei: 0.46 }),
+    glowBack: std('#353A47', { rough: 0.64, metal: 0.2, flat: false }),
     dark: shared.machinery,
     silver: std('#C5C8D0', { rough: 0.31, metal: 0.38, flat: false }),
     machined: std('#666A75', { rough: 0.39, metal: 0.35, flat: false }),
@@ -1017,6 +1172,7 @@ export function build({ zones }) {
     lampStrip: shared.lampStrip,
     blue: shared.lampBlue,
   };
+  for (const [name, grain] of Object.entries(GRAINS)) wear(materials[name], { ...WORN, ...grain });
   const f = Object.fromEntries(Object.keys(materials).map((name) => [name, bin()]));
   const h = Object.fromEntries(Object.keys(materials).map((name) => [name, bin()]));
   const closet = Object.fromEntries(['dark', 'pale', 'silver', 'lampWhite'].map((name) => [name, bin()]));
