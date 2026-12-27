@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { THREE } from '../../../storyboard/rig.js';
 import { missedJoins } from '../testkit.mjs';
 import enterprise from '../enterprise.js';
@@ -7,6 +8,7 @@ import { circuitBeams, roomBeams } from './boarding.js';
 import { BRIDGE, ENGINEERING, SHUTTLEBAY, SICKBAY, toShip } from './plan.js';
 import { idle as bridgeIdle } from './bridge.js';
 import { slideDoors } from './turbolift.js';
+import { wear } from '../../../storyboard/shipkit.js';
 import { standAt, within } from '../../floorplan.js';
 
 // The panels are drawn on canvases. Here a canvas that draws nothing stands in.
@@ -281,4 +283,41 @@ test('Enterprise floors are drawn wherever the plan lets the feet stand', async 
   if (process.env.PROBE_DUMP) await (await import('node:fs/promises')).writeFile(process.env.PROBE_DUMP, JSON.stringify(gaps));
   assert.ok(stood > 1000, 'the grid found ' + stood + ' places to stand');
   assert.deepEqual(gaps.slice(0, 20), [], gaps.length + ' of ' + stood + ' standing points have no drawn floor within 5 cm');
+});
+
+// A photographed set (storyboard/wear/wear.js) is only for the materials given one: every other worn
+// material, in any ship, keeps the shader it had before there were sets. The print is of that
+// shader; a change meant for every ship's wear takes a new one.
+test('A worn material with no photographed set keeps its shader, and one with a set has its own', () => {
+  const was = globalThis.document;
+  globalThis.document = { createElementNS: () => ({ addEventListener() {}, removeEventListener() {} }) };
+  const chunks = (...names) => names.map((name) => `#include <${name}>`).join('\n');
+  const made = (how) => {
+    const material = wear(new THREE.MeshStandardMaterial(), { low: 0.2, ship: 'enterprise-bridge', ...how });
+    const shader = {
+      uniforms: {}, numPointLights: 0, numPointLightShadows: 0,
+      vertexShader: chunks('common', 'project_vertex'),
+      fragmentShader: chunks('common', 'color_fragment', 'roughnessmap_fragment', 'metalnessmap_fragment', 'normal_fragment_maps', 'lights_fragment_end', 'aomap_fragment', 'dithering_fragment'),
+    };
+    material.onBeforeCompile(shader);
+    return { material, shader, key: material.customProgramCacheKey(), text: shader.vertexShader + shader.fragmentShader };
+  };
+  try {
+    const plain = made({});
+    assert.equal(createHash('sha256').update(plain.text).digest('hex'), '291a3350b1f3f60302a28b78f1a12167d9381ec136cd7531d363c8667e83745f');
+    assert.equal(plain.key, 'enterprise-bridge-wear');
+    assert.deepEqual(Object.keys(plain.material.defines).sort(), ['STANDARD', 'WEAR_CHIPS', 'WEAR_LOW', 'WEAR_RELIEF']);
+    assert.deepEqual(Object.keys(plain.shader.uniforms).filter((name) => name.startsWith('wearSet')), []);
+    const hide = made({ set: 'leather', setScale: 0.4, setStrength: [1, 6, 3] });
+    assert.ok('WEAR_SET' in hide.material.defines, 'a set is named in the program');
+    for (const name of ['wearSetColor', 'wearSetNormal', 'wearSetRough']) {
+      assert.ok(hide.shader.uniforms[name]?.value?.isTexture, name);
+      assert.ok(hide.text.includes(`texture2D( ${name}, wearSetUv )`), name + ' is read');
+    }
+    wear(hide.material, {});
+    assert.ok(!('WEAR_SET' in hide.material.defines), 'worn again without a set, it is let go');
+    assert.throws(() => made({ set: 'velvet' }), /no set called velvet/);
+  } finally {
+    globalThis.document = was;
+  }
 });

@@ -1313,18 +1313,27 @@ function worn(room, m, moving) {
     lamps: [[[5, 4, 3], 0.9, 6, 0.004], [[5, 4.2, 3.2], 0.42, 14, 0.0015], [[6, 5.4, 4.6], 0.1, 22, 0.0012], [[0.4, 1.6, 1.8], 1.4, 1, 0.08]],
   }));
   const base = { ship, room: ship, ahead: 0, tint: '#FBFAF6', dirt: '#3A3634', scale: 2.4, grime: 0.4, chips: 0.006, relief: 0.2, bare: '#D4D8DA', contrast: 1.2, mirror: 0, fill: 0.9 };
+  // The photographed sets (wear.js SETS): the grain of each is laid a little larger than life and
+  // stronger than photographed, so that it still shows from across the room.
+  const enamel = { set: 'plastic', setScale: 0.6, setStrength: [2.5, 3.5, 3.5], grime: 0.14, mirror: 0.6 };
+  const brushed = { set: 'metal', setScale: 0.3, setStrength: [2, 2, 2.5] };
+  const hide = { set: 'leather', setScale: 0.5, setStrength: [1, 8, 4], fill: 1.8, mirror: 0.8 };
+  const boards = { set: 'veneer', setStrength: [6, 1.2, 2] };
   const tuned = {
+    shell: enamel,
+    helmShell: enamel,
+    porcelain: enamel,
     floor: { grime: 0.25, chips: 0, relief: 0.1, mirror: 3.6, spread: 0.12, dirt: '#2A1614', bare: '#8A5A50' },
-    floorFinish: { grime: 0.2, chips: 0, relief: 0.1, mirror: 3.6, spread: 0.12, dirt: '#2A1614', bare: '#8A5A50' },
-    wood: { grime: 0.25, chips: 0, relief: 0.1, mirror: 0.8, spread: 0.12, dirt: '#2A1614' },
+    floorFinish: { ...boards, setScale: 1.4, grime: 0.2, chips: 0, relief: 0.1, mirror: 3.6, spread: 0.12, dirt: '#2A1614', bare: '#8A5A50' },
+    wood: { ...boards, setScale: 0.5, grime: 0.25, chips: 0, relief: 0.1, mirror: 0.8, spread: 0.12, dirt: '#2A1614' },
     deck: { grime: 0.2, chips: 0, relief: 0.1, mirror: 4, spread: 0.12 },
-    chrome: { grime: 0.3, chips: 0, relief: 0.1, mirror: 1.5 },
-    alloy: { grime: 0.35, chips: 0, relief: 0.15, mirror: 0.55 },
-    trim: { grime: 0.45, mirror: 0.8 },
-    leather: { grime: 0.35, chips: 0, relief: 0.2, spread: 0.2, dirt: '#2A1210' },
-    cushion: { grime: 0.35, chips: 0, relief: 0.2 },
+    chrome: { ...brushed, grime: 0.3, chips: 0, relief: 0.1, mirror: 1.5 },
+    alloy: { ...brushed, grime: 0.35, chips: 0, relief: 0.15, mirror: 0.55 },
+    trim: { ...brushed, grime: 0.45, mirror: 0.8 },
+    leather: { ...hide, grime: 0.35, chips: 0, relief: 0.2, spread: 0.2, dirt: '#2A1210' },
+    cushion: { ...hide, grime: 0.35, chips: 0, relief: 0.2 },
     deckLens: { grime: 0.05, chips: 0, relief: 0, spread: 0, mirror: 3, fill: 0.6 },
-    wall: { grime: 0.5, chips: 0.004 },
+    wall: { ...enamel, setScale: 1.2, grime: 0.2, chips: 0.004 },
   };
   // The ceiling is left unworn, smooth and dark; the white deck tiles mirror the lamps.
   m.deckLens.roughness = 0.1;
