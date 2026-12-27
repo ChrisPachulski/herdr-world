@@ -2,7 +2,7 @@
 // Unwrapped it lights. Touched, it lights the inside of one's head: rings go out from it and the thought it
 // is having is told. A small blue spider comes round from behind to see who has it, and would like it back. Asked by a sonic it
 // sings, and the spider dances, since nobody is looking.
-import { THREE, TAU, hash, clamp, lerp, smooth, cloth, own, group, rope, weld, canvasTex, turned, words, SERIF } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, smooth, cloth, steel, own, group, rope, weld, canvasTex, turned, words } from './bits.js';
 import { sheet, bend } from '../kit.js';
 
 const THOUGHTS = ['It thinks you are holding it upside down', 'It is thinking of a mountain, and home', 'It thinks you ought to telephone your mother', 'It is thinking of a number. It is always eleven', 'It thinks you have a kind face. The spider is less sure'];
@@ -12,9 +12,9 @@ export default {
   id: 'green-crystal',
   name: 'A blue crystal, on loan',
   room: 'greenhouse',
-  place: { at: [2.18, -4.0, 9.9], turn: -0.9 },
+  place: { at: [2.18, -4.0, 9.9], turn: 0.25 },
   line: (f) => f.state.says ?? 'Somebody’s handkerchief, tied round something blue',
-  hold: { face: [0.5, 0, 0], size: 0.125, at: [0, 0.022, 0] },
+  hold: { face: [0.5, 0, 0], size: 0.135, at: [0, 0.03, 0] },
   parts: { cloth: (f) => (f.state.open ? 'Wrap it up again' : 'Undo it'), crystal: 'Touch it, and think of nothing', spider: 'She would like it back. She has filled in a form' },
   sound: {
     cloth: (s) => s.noise({ band: 1300, to: 500, q: 0.8, for: 0.6, loud: 0.26, rise: 0.12 }),
@@ -24,55 +24,62 @@ export default {
     dance: (s) => { const tune = [587, 659, 740, 880, 740, 659, 587, 494]; tune.forEach((p, k) => { s.ring(p, { at: k * 0.26, for: 0.8, loud: 0.17 }); s.ring(p * 1.5, { at: k * 0.26 + 0.13, for: 0.5, loud: 0.09 }); for (let q = 0; q < 4; q += 1) s.tick({ at: k * 0.26 + q * 0.06, loud: 0.07, pitch: 3500 }); }); s.tone({ pitch: 147, for: 2.2, loud: 0.2, rise: 0.2 }); },
   },
   make(f) {
-    // The crystal: a cluster, one tall six-sided point and four lesser, each cut to its own chisel.
-    const point = (r, h, tip, seed) => {
-      const ring = (k, y, s) => { const a = (k / 6) * TAU + seed; const q = r * s * (0.86 + 0.28 * hash(seed * 7 + (k % 6))); return new THREE.Vector3(Math.cos(a) * q, y + (y > 0 ? 0.0022 * (hash(seed + (k % 6) * 3) - 0.5) : 0), Math.sin(a) * q); };
-      const position = [], uv = [], index = [];
-      const top = new THREE.Vector3(r * 0.22 * (hash(seed) - 0.5), h + tip, r * 0.22 * (hash(seed * 2) - 0.5));
-      const tri = (a, b, c) => { [a, b, c].forEach((v) => position.push(v.x, v.y, v.z)); uv.push(0, 0, 1, 0, 0.5, 1); index.push(index.length, index.length + 1, index.length + 2); };
-      for (let k = 0; k < 6; k += 1) { const [a, b, c, d] = [ring(k, 0, 0.82), ring((k + 1) % 6, 0, 0.82), ring(k, h, 1), ring((k + 1) % 6, h, 1)]; tri(a, c, b); tri(b, c, d); tri(c, top, d); }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      g.computeVertexNormals();
-      return g;
-    };
+    // One ten-sided stone. The broad central belt and two flat ends are cut across
+    // the long axis. Its little folding stand rises as the linen falls away.
     const u = { uLit: { value: 0.12 }, uPulse: { value: -9 } };
-    const crystal = group(f, [0, 0.0035, 0]);
+    const crystal = group(f, [0, 0.002, 0]);
+    const fork = group(f, [0, 0.004, 0], [-0.38, 0, 0], crystal);
+    const height = 0.05;
+    const profile = [[0, -0.037], [0.004, -0.037], [0.0055, -0.0355],
+      [0.0148, -0.0105], [0.0148, 0.0105], [0.0055, 0.0355], [0.004, 0.037], [0, 0.037]];
+    const stone = turned(profile, { sides: 10 }).rotateZ(-Math.PI / 2).toNonIndexed();
+    stone.computeVertexNormals();
     const cut = own(f, `
       vec3 v = normalize(eyeOwn - vOwn), n = normalize(nOwn);
-      if (!gl_FrontFacing) n = -n;
       float nv = clamp(dot(n, v), 0.0, 1.0);
-      // Looked into: the far faces seen broken through the near ones, veils and motes hung inside.
-      vec3 into = refract(-v, n, 0.64);
-      vec3 p = vOwn * 90.0 + into * 1.1;
-      float veil = fbm(p.xy + p.z * 0.7) * 0.7 + fbm(p.yz * 2.1 - uTime * 0.05) * 0.5;
-      float facet = 0.5 + 0.5 * sin(dot(into, vec3(23.0, 31.0, 17.0)));
-      float spark = smoothstep(0.86, 0.97, n21(p.xy * 9.0 + p.z * 5.0));
-      float height = clamp(vOwn.y * 24.0, 0.0, 1.0);
-      float pulse = exp(-pow((length(vOwn - vec3(0.0, 0.012, 0.0)) * 40.0 - uPulse * 4.0), 2.0) * 2.0);
-      vec3 blue = mix(vec3(0.02, 0.05, 0.34), vec3(0.1, 0.42, 1.0), clamp(veil * 0.8 + 0.35 * facet, 0.0, 1.0));
-      vec3 c = blue * (0.32 + 0.95 * uLit) * (0.55 + 0.6 * height);
-      c += vec3(0.4, 0.8, 1.0) * (spark * 0.45 + veil * veil * 0.34 * uLit + pulse * 0.6);
-      c += vec3(0.75, 0.9, 1.0) * (pow(1.0 - nv, 3.0) * 0.55 + 0.75 * smoothstep(0.93, 0.985, dot(reflect(-v, n), normalize(vec3(-0.4, 0.7, 0.55)))));
-      out_.rgb = c;`, { uniforms: u, side: THREE.DoubleSide });
-    f.put(weld([[point(0.0088, 0.0245, 0.0118, 1), [0, 0, 0], [0.06, 0, -0.08]], [point(0.0056, 0.0135, 0.0075, 2), [0.0098, -0.001, 0.0034], [0.2, 0, -0.56]], [point(0.005, 0.0115, 0.0068, 3), [-0.0092, -0.001, 0.0042], [0.3, 0, 0.62]], [point(0.0044, 0.0088, 0.0056, 4), [0.0022, -0.001, 0.0094], [0.74, 0, -0.12]], [point(0.0048, 0.0152, 0.0066, 5), [-0.0042, -0.001, -0.0082], [-0.42, 0, 0.26]], [point(0.0032, 0.0058, 0.0042, 6), [0.0082, -0.001, -0.0076], [-0.6, 0, -0.66]]]), cut, [0, 0, 0], [0, 0, 0], crystal);
+      vec3 p = vOwn * 90.0 + refract(-v, n, 0.69) * 0.65;
+      float veil = fbm(p.xy + p.z * 0.7) * 0.7 + fbm(p.yz * 2.1 - uTime * 0.05) * 0.3;
+      float belt = exp(-abs(vOwn.x) * 175.0);
+      float wave = length(vOwn) * 40.0 - uPulse * 4.0;
+      float pulse = exp(-wave * wave * 2.0);
+      vec3 milk = mix(vec3(0.22, 0.55, 0.99), vec3(0.34, 1.02, 1.22), belt);
+      float facet = 0.66 + 0.22 * nv + 0.23 * veil;
+      out_.rgb = milk * facet * (0.33 + 0.88 * uLit)
+        + vec3(0.58,0.92,1.0) * (0.51 * pulse + 0.19 * pow(1.0 - nv, 4.0)
+        + 0.33 * smoothstep(0.93, 0.99, dot(reflect(-v,n), normalize(vec3(-0.4,0.7,0.55)))));
+    `, { uniforms: u, raw: true });
+    f.put(stone, cut, [0, height, 0], [0, 0, 0], fork);
+    const metal = steel(f, { ink: '#C1C7CC', metal: 0.66, rough: 0.32 });
+    f.put(turned([[0.012, 0], [0.012, 0.002, 1], [0.01, 0.003], [0.005, 0.005], [0, 0.005]],
+      { sides: 24 }), metal, [0, 0, 0], [0, 0, 0], crystal);
+    const fittings = [turned([[0.005, 0], [0.005, 0.011, 1], [0.0036, 0.012], [0.0036, 0.023, 1],
+      [0.0028, 0.0235], [0.0028, 0.037]], { sides: 24 })];
+    for (const side of [-1, 1]) {
+      fittings.push(rope([[0, 0.006, 0], [0.008 * side, 0.007, 0], [0.049 * side, 0.039, 0],
+        [0.051 * side, 0.042, 0], [0.051 * side, height, 0]], 0.00125, { sides: 8, segs: 24 }));
+      fittings.push([new THREE.BoxGeometry(0.018, 0.0031, 0.005), [side * 0.0458, height, 0]]);
+      for (let k = 0; k < 4; k += 1) {
+        fittings.push([new THREE.BoxGeometry(0.0029, 0.0046, 0.0056),
+          [side * (0.0415 + k * 0.0036), height + 0.0025, 0], [0, 0, -side * 0.53]]);
+      }
+    }
+    f.put(weld(fittings), metal, [0, 0, 0], [0, 0, 0], fork);
     f.part('crystal', crystal, 0.002);
-    const shine = f.halo('#3E8CFF', 0.12);
-    shine.position.set(0, 0.022, 0);
-    f.body.add(shine);
+    const shine = f.halo('#79EFFF', 0.13);
+    shine.position.y = height;
+    fork.add(shine);
     // The rings it sends out, over the stone.
     const ringed = { uAt: { value: 9 } };
     const rings = f.put(new THREE.PlaneGeometry(0.2, 0.2).rotateX(-Math.PI / 2), own(f, 'float r = length(vUvs - 0.5) * 2.0; float k = 0.0; for (int i = 0; i < 3; i++) { float at = uAt - float(i) * 0.22; k += smoothstep(0.05, 0.0, abs(r - at)) * step(0.0, at) * (1.0 - clamp(at, 0.0, 1.0)); } out_ = vec4(vec3(0.3, 0.65, 1.0), k * 0.2);', { uniforms: ringed, add: true }), [0, 0.0085, 0]);
     rings.userData.unpointed = true;
     // The handkerchief: linen, a blue border, an initial; folded up round it, or let fall open.
-    const linen = cloth(f, '#FFFFFF', { soft: 0.8, worn: 0.2, map: canvasTex(512, 512, (pen, w) => { pen.fillStyle = '#F2EEE2'; pen.fillRect(0, 0, w, w); pen.strokeStyle = '#2A4A9A'; pen.lineWidth = 9; pen.strokeRect(26, 26, w - 52, w - 52); pen.lineWidth = 3; pen.strokeRect(42, 42, w - 84, w - 84); pen.strokeStyle = 'rgba(120,120,130,0.12)'; pen.lineWidth = 1; for (let k = 0; k < 128; k += 1) { pen.strokeRect(k * 4, 0, 0.1, w); pen.strokeRect(0, k * 4, w, 0.1); } words(pen, 'D', w * 0.86, w * 0.86, 70, { style: 'italic 600', color: '#2A4A9A' }); }) });
+    const linen = cloth(f, '#C3B9AB', { soft: 0.65, worn: 0.2, map: canvasTex(512, 512, (pen, w) => { pen.fillStyle = '#F2EEE2'; pen.fillRect(0, 0, w, w); pen.strokeStyle = '#2A4A9A'; pen.lineWidth = 9; pen.strokeRect(26, 26, w - 52, w - 52); pen.lineWidth = 3; pen.strokeRect(42, 42, w - 84, w - 84); pen.strokeStyle = 'rgba(120,120,130,0.12)'; pen.lineWidth = 1; for (let k = 0; k < 128; k += 1) { pen.strokeRect(k * 4, 0, 0.1, w); pen.strokeRect(0, k * 4, w, 0.1); } words(pen, 'D', w * 0.86, w * 0.86, 70, { style: 'italic 600', color: '#2A4A9A' }); }) });
     const S = 0.118;
     const shape = (open) => (a, b) => {
       const x = (a - 0.5) * 2, z = (b - 0.5) * 2;
       const r = Math.hypot(x, z), t = Math.atan2(z, x);
       // Open: laid flat with its creases and a little rumple. Shut: drawn up, gathered to a neck, its corners out.
-      const flat = [x * S * 0.5, 0.0008 + 0.0022 * Math.abs(Math.sin(x * 3.1 + 0.4) * Math.sin(z * 2.7)) + 0.0026 * smooth(clamp(r - 0.75)) * (0.5 + 0.5 * Math.sin(t * 4 + 1)), z * S * 0.5];
+      const flat = [x * S * 0.5, 0.0008 + 0.004 * Math.abs(Math.sin(x * 4.3 + 0.3) * Math.sin(z * 4.1)) + 0.0026 * smooth(clamp(r - 0.75)) * (0.5 + 0.5 * Math.sin(t * 4 + 1)), z * S * 0.5];
       const s = r * S * 0.5;
       const belly = 0.0195, neck = 0.0046, folds = 1 + 0.17 * Math.sin(t * 9) * clamp(r * 1.4 - 0.2);
       let q, y;
@@ -95,9 +102,15 @@ export default {
     f.part('spider', spider, 0.005);
     spider.visible = false;
     f.own = { crystal, u, shine, ringed, cloth: cloth_, shape, knot, spider, body, legs, open: 0, walk: 0, at: 0 };
-    f.own.fold = (v) => { f.own.open = v; bend(cloth_.geometry, shape(v), N, N); knot.visible = v < 0.12; crystal.visible = v > 0.04; };
+    f.own.fold = (v) => {
+      f.own.open = v;
+      bend(cloth_.geometry, shape(v), N, N);
+      knot.visible = v < 0.12;
+      crystal.visible = v > 0.04;
+      crystal.position.z = 0.021 * v;
+      crystal.scale.setScalar(0.23 + 0.77 * smooth(clamp((v - 0.14) / 0.86)));
+    };
     f.own.fold(0);
-    crystal.visible = false;
     Object.assign(f.state, { open: false, n: 0 });
   },
   work(f, part) {
@@ -135,7 +148,7 @@ export default {
     const { own: o, state } = f;
     const lit = (o.glow ?? 0) * (0.62 + 0.12 * Math.sin(f.t * 1.9)) + (state.dance ? 0.4 * Math.abs(Math.sin(f.t * 6)) : 0);
     o.u.uLit.value = 0.1 + lit;
-    o.shine.set(lit * 0.15, 0.1);
+    o.shine.set(lit * 0.105, 0.124);
     f.look.uAir.value.lerp(o.tone ??= new THREE.Color('#1E3E9A'), 0.45 * lit);
     if (!o.spider.visible) return;
     // Round from behind, by the left, to stand at the corner and look up.
