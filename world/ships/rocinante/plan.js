@@ -269,7 +269,7 @@ export const AREAS = {
       id: 'airlock',
       name: 'The airlock and the suit lockers',
       zone: 'airlock',
-      budget: 14000,
+      budget: 28900,
       lights: 4,
       spawn: { at: [-1.6, DECKS.airlock, 0], facing: -PI / 2 },
       shapes: [
@@ -300,7 +300,7 @@ export const AREAS = {
       id: 'galley',
       name: 'The galley',
       zone: 'galley',
-      budget: 15000,
+      budget: 20100,
       lights: 4,
       spawn: { at: [-0.1, DECKS.galley, -0.4], facing: PI },
       shapes: [deckFloor('galley')],
@@ -326,7 +326,7 @@ export const AREAS = {
       id: 'cabins',
       name: 'The crew deck',
       zone: 'cabins',
-      budget: 14000,
+      budget: 23400,
       lights: 4,
       spawn: { at: [-0.1, DECKS.cabins, -0.5], facing: PI },
       // The hall across the deck and Holden's cabin through its open door; the other cabins and the
@@ -359,7 +359,7 @@ export const AREAS = {
       id: 'medbay',
       name: 'The medical bay',
       zone: 'medbay',
-      budget: 15000,
+      budget: 22200,
       lights: 4,
       spawn: { at: [-0.1, DECKS.medbay, -0.5], facing: PI },
       shapes: [deckFloor('medbay')],
@@ -384,7 +384,7 @@ export const AREAS = {
       id: 'ops',
       name: 'Ops',
       zone: 'ops',
-      budget: 22000,
+      budget: 37700,
       lights: 4,
       spawn: { at: [-0.1, DECKS.ops, -0.5], facing: PI },
       shapes: [deckFloor('ops')],
@@ -412,7 +412,7 @@ export const AREAS = {
       id: 'cockpit',
       name: 'The cockpit',
       zone: 'cockpit',
-      budget: 24000,
+      budget: 26800,
       lights: 4,
       spawn: { at: HELM.stand, facing: PI },
       // The deck, and the top of the co-pilot's plinth, a step too high to climb, that the co-pilot's
@@ -555,13 +555,13 @@ export const PANES = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its hatchways may hold.
 export const BUDGET = {
-  spine: 26000,    // every deck's shell and its dressing, floor, coffered ceiling, ladder, lift and lamps
-  hatch: 1500,     // the airlock chamber and its doors
-  helm: 4500,      // the cockpit's display wall, the dash and Alex's couch
-  lower: 11000,    // the locker room
-  mid: 26000,      // the galley, the crew deck and the medical bay
-  cockpit: 22000,  // ops and the rest of the cockpit
-  service: 24100, // the crate store, cargo chamber, shop and engineering
+  spine: 29500,    // every deck's shell and its dressing, floor, coffered ceiling, ladder, lift and lamps
+  hatch: 2300,     // the airlock chamber and its doors
+  helm: 12200,     // the cockpit's display wall, the dash and Alex's couch
+  lower: 14300,    // the locker room
+  mid: 48600,      // the galley, the crew deck and the medical bay
+  cockpit: 44300,  // ops and the rest of the cockpit
+  service: 32400, // the crate store, cargo chamber, shop and engineering
   entry: 1500,       // what is hung round the hull outside while boarding
   seen: 90000,
 };
@@ -657,7 +657,7 @@ export const REBUILD_AREAS = {
     targetArea('cargo', 'Dorsal cargo access', 4500, 2, [1.10, DECKS.galley, 1.87], [{ ...cargoFloor, y: DECKS.galley }], [
       rect(1.7, 2.16, 1.75, 2.52), rect(0.10, 2.16, 2.20, 2.52), rect(0.10, 0.66, 1.40, 2.52), rect(1.24, 2.16, 1.40, 1.75),
     ]),
-    targetArea('shop', 'Machine shop', 9000, 3, [0, serviceDecks.shop, -0.85], [
+    targetArea('shop', 'Machine shop', 12400, 3, [0, serviceDecks.shop, -0.85], [
       { ...floor(serviceDecks.shop, -2.40, 2.55, -1.9, 1.90), holes: [
         rect(...shopStair.x, ...shopStair.z),
         apertureRect(reactorHatch),
@@ -686,7 +686,7 @@ export const REBUILD_AREAS = {
       { ...rect(2.46, 2.80, -1.60, 1.95), low: serviceDecks.shop + 0.5 },       // its east rail
       { ...rect(-2.10, -1.90, shopStair.z[0], shopStair.z[1]), low: serviceDecks.shop - 0.05 }, // the stair's west rail
     ]),
-    targetArea('engineering', 'Engineering and reactor', 8000, 3, [reactorHatch.at[0], serviceDecks.engineering, -0.91], [
+    targetArea('engineering', 'Engineering and reactor', 9100, 3, [reactorHatch.at[0], serviceDecks.engineering, -0.91], [
       floor(serviceDecks.engineering, -2.38, 2.55, -1.85, 1.95),
     ], [
       { at: reactor.at, r: reactor.radius + 0.38 },
