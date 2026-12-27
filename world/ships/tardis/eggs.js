@@ -4,7 +4,7 @@
 // The cloister bell is red light tolling through the console room while a session of the ship's space is
 // waiting on the owner.
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
-import { TAU, ring, heap, tube } from './kit.js';
+import { TAU, ring, heap, tube, hash } from './kit.js';
 import { AREAS, FINDS, toll } from './plan.js';
 import { pocketed, sonicControls, carried } from './sonics.js';
 import { laidFez, moveFez, tipFez, stirFez, sketchFez } from './eleventh.js';
@@ -65,49 +65,115 @@ function solid(parent, geometry, material, at = [0, 0, 0], turn = [0, 0, 0]) {
 
 // The fourth Doctor's scarf in its stripes, hung over a peg of a bentwood stand with his hat on
 // top, the rest of it heaped on the floor. In the stand's coordinates: +x is the peg it hangs from.
-const STRIPES = [['#5A2A40', 5], ['#C4943A', 3], ['#9C4A2A', 4], ['#6A7034', 2], ['#8E6070', 5], ['#A89470', 2], ['#5A2A40', 3], ['#D0A848', 4], ['#4E5A30', 3], ['#9C4A2A', 2], ['#8E6070', 3], ['#B8A07A', 4]];
-function ribbon(points, ups, width, thick, material) {
-  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  const length = curve.getLength();
-  const segs = Math.round(length / 0.05);
-  const sides = 5;
-  const position = [];
-  const uv = [];
-  const index = [];
-  const c = new THREE.Vector3();
-  const along = new THREE.Vector3();
-  const up = new THREE.Vector3();
-  const wide = new THREE.Vector3();
-  const face = new THREE.Vector3();
-  for (let i = 0; i <= segs; i += 1) {
-    const u = i / segs;
-    curve.getPoint(u, c);
-    curve.getTangent(u, along);
-    const k = u * (ups.length - 1);
-    const a = ups[Math.floor(k)];
-    const b = ups[Math.min(ups.length - 1, Math.floor(k) + 1)];
-    up.set(...a).lerp(new THREE.Vector3(...b), k - Math.floor(k)).normalize();
-    wide.crossVectors(along, up).normalize();
-    face.crossVectors(wide, along).normalize();
-    for (let j = 0; j <= sides; j += 1) {
-      const t = (j / sides) * TAU;
-      const p = c.clone().addScaledVector(wide, Math.cos(t) * width * 0.5).addScaledVector(face, Math.sin(t) * thick * 0.5);
-      position.push(p.x, p.y, p.z);
-      uv.push(j / sides, (u * length) / 1.5);
+const STRIPES = [
+  ['#462F46', 4], ['#8F8741', 2], ['#AFA597', 6], ['#731D2B', 5], ['#535833', 4], ['#482F48', 2],
+  ['#68778E', 6], ['#AFA597', 2], ['#5D603C', 5], ['#731D2B', 3], ['#918242', 2], ['#73869B', 3],
+];
+const WIDTH = 0.3;
+const REPEAT = 1.64;
+
+// One circuit of the stripes. The two legs of each stitch lean towards one another. Broken
+// strands catch a little light over the stitches and soften the changes of colour.
+function knit(pen, w, h) {
+  const total = STRIPES.reduce((sum, [, n]) => sum + n, 0);
+  let y = 0;
+  for (const [color, n] of STRIPES) {
+    pen.fillStyle = color;
+    pen.fillRect(0, y, w, (n / total) * h + 1);
+    y += (n / total) * h;
+  }
+  const cloth = pen.getImageData?.(0, 0, w, h);
+  if (!cloth?.data) return;
+  const pixels = cloth.data;
+  for (let j = 0; j < h; j += 1) for (let i = 0; i < w; i += 1) {
+    const k = j * w + i;
+    const row = j / 4;
+    const stitch = i / 4 + 0.08 * Math.sin(row * 0.6 + i * 0.13);
+    const loop = 2 * Math.abs(stitch % 1 - 0.5);
+    const nap = hash(k);
+    const thread = 1 + 0.082 * Math.sin(TAU * (row - loop * 0.48)) + 0.32 * (nap - 0.5);
+    const other = ((j + Math.round(8 * (nap - 0.5)) + h) % h) * w + i;
+    for (let n = 0; n < 3; n += 1) {
+      pixels[4 * k + n] = thread * (0.65 * pixels[4 * k + n] + 0.35 * pixels[4 * other + n]);
     }
   }
-  for (let i = 0; i < segs; i += 1) {
-    for (let j = 0; j < sides; j += 1) {
-      const a = i * (sides + 1) + j;
-      index.push(a, a + sides + 1, a + 1, a + 1, a + sides + 1, a + sides + 2);
+  pen.putImageData(cloth, 0, 0);
+}
+
+// Fit a soft, rolled cross section to the stand and the floor. Sample the tight bend over the
+// peg as carefully as the long drops, but measure the pattern in metres of wool.
+function ribbon(points, ups, material) {
+  const path = points.map((p) => new THREE.Vector3(...p));
+  const curve = new THREE.CatmullRomCurve3(path);
+  const across = 8;
+  const ring = 2 * (across + 1);
+  const position = [], uv = [], index = [], shade = [];
+  const ends = [];
+  const c = new THREE.Vector3();
+  const along = new THREE.Vector3();
+  // Ease the selvages round each bend: following every change of tangent pinches the inside edge.
+  const widths = new THREE.CatmullRomCurve3(ups.map((v, i) =>
+    curve.getTangent(i / (path.length - 1)).cross(new THREE.Vector3(...v)).normalize()));
+  const wide = new THREE.Vector3();
+  const face = new THREE.Vector3();
+  let length = 0;
+  for (let k = 0; k < path.length - 1; k += 1) {
+    const steps = Math.max(3, Math.round(path[k].distanceTo(path[k + 1]) / 0.047));
+    for (let i = k ? 1 : 0; i <= steps; i += 1) {
+      const u = (k + i / steps) / (path.length - 1);
+      const last = c.clone();
+      curve.getPoint(u, c);
+      if (u) length += last.distanceTo(c);
+      curve.getTangent(u, along);
+      widths.getPoint(u, wide).normalize();
+      face.crossVectors(wide, along).normalize();
+      const start = position.length / 3;
+      const peg = ease(Math.min(1, Math.max(0, (c.y - 1.32) / 0.35)));
+      const floor = ease(Math.min(1, Math.max(0, 1 - (c.y - 0.21) / 0.3)));
+      const half = WIDTH * 0.5 * (1 - 0.38 * peg + 0.035 * Math.sin(12 * length));
+      const edge = [];
+      for (let j = 0; j <= across; j += 1) {
+        const x = 1 - (2 * j) / across;
+        const fold = Math.sin(5.6 * x + 3.5 * length) + 0.48 * Math.cos(9 * x - 5 * length);
+        const lift = (0.024 - 0.009 * floor - 0.018 * peg) * fold + 0.016 * x * x;
+        const p = c.clone().addScaledVector(wide, x * half).addScaledVector(face, lift);
+        p.y -= (0.022 + 0.055 * peg) * (1 - floor) * x * x;
+        p.y = Math.max(0.012, p.y);
+        edge.push(p);
+      }
+      for (let j = 0; j < ring; j += 1) {
+        const front = j <= across;
+        const col = front ? j : ring - 1 - j;
+        const thick = col === 0 || col === across ? 0.004 : 0.009;
+        const p = edge[col].clone().addScaledVector(face, front ? thick : -thick);
+        position.push(p.x, p.y, p.z);
+        uv.push(col / across, length / REPEAT);
+        // Soft shade in the troughs and under the next turn of wool.
+        const ridge = edge[col].clone().sub(c).dot(face) * (front ? 1 : -1);
+        const light = (0.82 + 6 * ridge) * (0.6 + 0.4 * Math.min(1, p.y / 0.13));
+        shade.push(light, light, light);
+        if (start) {
+          const a = start + j, b = start + (j + 1) % ring;
+          index.push(a - ring, a, b - ring, b - ring, a, b);
+        }
+      }
+      if (u === 0 || u === 1) {
+        ends.push({ edge, out: along.clone().multiplyScalar(u ? 1 : -1) });
+        for (let j = 0; j < across; j += 1) {
+          const a = start + j, b = start + ring - 1 - j;
+          if (u) index.push(a, b, a + 1, b, b - 1, a + 1);
+          else index.push(a, a + 1, b, b, a + 1, b - 1);
+        }
+      }
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  return { mesh: new THREE.Mesh(geometry, material), curve };
+  return { mesh: new THREE.Mesh(geometry, material), ends };
 }
 
 // The bentwood stand: a turned pole on three curved feet, four pegs near the top, a knob on each.
@@ -129,46 +195,49 @@ function stand(group, mats) {
 }
 
 function scarf(group) {
-  const stripes = canvasTex(8, 256, (pen, w, h) => {
-    const total = STRIPES.reduce((sum, [, n]) => sum + n, 0);
-    let y = 0;
-    for (const [color, n] of STRIPES) {
-      pen.fillStyle = color;
-      pen.fillRect(0, y, w, (n / total) * h + 1);
-      y += (n / total) * h;
-    }
-    pen.fillStyle = 'rgba(0,0,0,0.12)';
-    for (let k = 0; k < h; k += 3) pen.fillRect(0, k, w, 1);
-  });
+  const stripes = canvasTex(256, 1024, knit);
   stripes.wrapT = THREE.RepeatWrapping;
   const wool = std('#FFFFFF', { rough: 0.98, flat: false, side: THREE.DoubleSide });
   wool.map = stripes;
-  const Z = [0, 0, 1];
-  const B = [0, 0, -1];
-  const U = [0, 1, 0];
-  // Down the front from its end to the peg, over it, down the back to the floor, and folded back
-  // and forth there between two of the stand's feet.
+  wool.bumpMap = stripes;
+  wool.bumpScale = 0.001;
+  const Z = [0, 0, 1], B = [0, 0, -1], U = [0, 1, 0];
+  // Two hanging folds, a loose coil between the feet, then a second turn over it and a trailing end.
   const points = [
-    [0.15, 0.6, 0.05], [0.14, 1.0, 0.045], [0.135, 1.42, 0.035], [0.128, 1.62, 0.02], [0.12, 1.665, 0], [0.128, 1.62, -0.022],
-    [0.135, 1.2, -0.04], [0.15, 0.6, -0.06], [0.16, 0.16, -0.1], [0.17, 0.03, -0.27], [0.05, 0.035, -0.46], [0.1, 0.06, -0.6],
-    [0.32, 0.07, -0.5], [0.36, 0.085, -0.34], [0.18, 0.09, -0.38], [0.02, 0.07, -0.54], [-0.1, 0.035, -0.7], [-0.06, 0.02, -0.86],
+    [0.18, 0.52, 0.09], [0.19, 0.91, 0.08], [0.15, 1.38, 0.065], [0.128, 1.62, 0.047],
+    [0.12, 1.684, 0], [0.128, 1.62, -0.048], [0.155, 1.2, -0.074], [0.184, 0.68, -0.081],
+    [0.19, 0.32, -0.092], [0.205, 0.1, -0.145], [0.225, 0.03, -0.31],
+    [0.23, 0.027, -0.5], [0.125, 0.029, -0.655], [-0.085, 0.029, -0.69], [-0.28, 0.032, -0.58],
+    [-0.317, 0.041, -0.38], [-0.182, 0.075, -0.263], [0.018, 0.123, -0.327], [0.221, 0.156, -0.37],
+    [0.365, 0.123, -0.517], [0.305, 0.11, -0.681], [0.115, 0.138, -0.735], [-0.097, 0.17, -0.61],
+    [-0.29, 0.14, -0.53], [-0.47, 0.098, -0.556], [-0.614, 0.019, -0.64],
   ];
-  const T = [0.35, 1, 0.1];
-  const ups = [Z, Z, Z, Z, U, B, B, B, B, U, U, T, U, T, U, U, U, U];
-  const { mesh, curve } = ribbon(points, ups, 0.2, 0.024, wool);
+  const ups = [
+    Z, [0.22, 0, 1], Z, Z, U, B, B, [-0.18, 0, -1], [0.3, 0, -1], [0.14, 1, -0.7], U,
+    U, U, U, U, U, [0, 1, 0.21], [0, 1, -0.13], U, [0.45, 1, 0.08], U, [0, 1, -0.22],
+    [0.12, 1, 0.24], [-0.05, 1, 0.15], U, U,
+  ];
+  const cloth = wool.clone();
+  cloth.vertexColors = true;
+  const { mesh, ends } = ribbon(points, ups, cloth);
   group.add(mesh);
-  // A fringe of loose wool at each end.
+  // Fringe follows the curved hem. Each bundle is one yarn colour all the way to its tip.
+  wool.color.set('#B6B7BD');
   const pile = heap(group);
-  const strand = new THREE.BoxGeometry(0.008, 0.004, 0.07);
-  for (const [u, sign] of [[0, -1], [1, 1]]) {
-    const at = curve.getPoint(u);
-    const along = curve.getTangent(u).multiplyScalar(sign);
-    const wide = new THREE.Vector3().crossVectors(along, new THREE.Vector3(...(u ? U : Z))).normalize();
-    for (let k = 0; k < 9; k += 1) {
-      const p = at.clone().addScaledVector(wide, (k / 8 - 0.5) * 0.18).addScaledVector(along, 0.035);
-      const turn = new THREE.Object3D();
-      turn.lookAt(along);
-      pile.put(wool, strand, p.toArray(), [turn.rotation.x, turn.rotation.y, turn.rotation.z]);
+  for (const { edge, out } of ends) {
+    for (let k = 0; k < 15; k += 1) {
+      const at = ((k + 0.5) / 15) * (edge.length - 1);
+      const j = Math.floor(at);
+      const root = edge[j].clone().lerp(edge[j + 1], at - j);
+      const tip = root.clone().addScaledVector(out, 0.046 + 0.028 * hash(k + 3));
+      tip.x += 0.024 * (hash(k) - 0.5);
+      tip.y = Math.max(0.006, tip.y - 0.02);
+      const mid = root.clone().lerp(tip, 0.55);
+      mid.x += 0.008 * Math.sin(k * 4);
+      const yarn = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([root, mid, tip]), 3, 0.005, 4);
+      const uv = yarn.attributes.uv;
+      for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * 0.22, (k % 7 + 0.5) / 7 + 0.01 * uv.getY(i));
+      pile.put(wool, yarn, [0, 0, 0]);
     }
   }
   pile.done();
