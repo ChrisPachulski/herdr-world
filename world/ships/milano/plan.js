@@ -422,7 +422,7 @@ const DECK_AREAS = [
     id: 'lounge',
     name: 'The lounge',
     zone: 'lounge',
-    budget: 36900,
+    budget: 88000,
     lights: 3,
     spawn: { at: [-2.0, DECK, 4.1], facing: 0 },
     shapes: [
@@ -544,11 +544,11 @@ export const ROOM_PLAN = { climb: MAX_STEP, eye: EYE, threshold: THRESHOLD, porc
 // zones through its doorways may hold.
 export const BUDGET = {
   ways: 10800,                                      // the tube, the hatch bay, the hex door, the ladder and its hatch
-  deck: 33800,                                      // the lounge
+  deck: 84000,                                      // the lounge
   quarters: 32500,
   cockpit: 79000,
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 79000,
+  seen: 114000,
 };
 
 ///////////////
