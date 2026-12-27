@@ -167,7 +167,7 @@ export const LAYOUT = { ramp: RAMP_ROOM };
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold. Each area's own budget and lamps are in design.md's table.
 export const BUDGET = {
-  ramp: 6000,                                       // the ramp's tread, tunnel and well, the arch, the ramp control
+  ramp: 17500,                                      // the ramp's tread, tunnel and well, the arch, the ramp control
   hold: 83000,                                      // the hold and the hyperdrive bay
   corridor: 82500,                                  // the passage, the curved corridor and the storage bay
   throne: 26000,
@@ -242,7 +242,7 @@ const astromechPath = [[-5.9, -10.6], [-7.05, -10.65], [-7.15, -9.55], [-6.8, -8
 const shaftFootprint = circle(DROID_LIFT, 0.96);
 
 export const TARGET_AREAS = {
-  ramp: [area('ramp', 'Ventral ramp', 6000, 1, [RAMP_X, rampY(5.4), 5.4], [
+  ramp: [area('ramp', 'Ventral ramp', 17500, 1, [RAMP_X, rampY(5.4), 5.4], [
     rampDeck(RAMP_ROOM.head - 0.2, RAMP_ROOM.door, false),
     rampDeck(RAMP_ROOM.door, RAMP_ROOM.outer, true),
   ])],
@@ -336,5 +336,5 @@ export const TARGET_PLAN = {
   ],
   doorways: Object.values(TARGET_DOORWAYS).flat(),
   lifts: TARGET_LIFTS,
-  budget: { ramp: 6000, hold: 35000, cockpit: 29000, throne: 26000, corridor: 27500, entry: 3000, seen: 90000 },
+  budget: { ramp: 17500, hold: 35000, cockpit: 29000, throne: 26000, corridor: 27500, entry: 3000, seen: 90000 },
 };
