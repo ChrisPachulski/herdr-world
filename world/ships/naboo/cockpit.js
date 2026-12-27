@@ -1,6 +1,7 @@
 // The upper-deck bridge, under the hull dome. The set photograph supplies the six panes, four
 // seats and central spine. Frames 19–27 show the red side stations, aft arch and the instruments.
 import { THREE, std, basic, canvasTex, sign, text, fitFont } from '../../../storyboard/rig.js';
+import { wear } from '../../../storyboard/shipkit.js';
 import { reading, readout } from '../../hyperdrive.js';
 import { TARGET_AREAS, TARGET_DOORWAYS, TARGET_FITTINGS, TARGET_HELM, TARGET_LIFTS, LOWER_DECK_AREAS } from './plan.js';
 import { bin, block, quad, rod, cube, mesh, hitBox, surfaces, fabric, painted, unit, soften, roundHead, openWall, GLOWS, FACE, STATE, WORD, EMPTY, ranked, sessionKey, blink } from './kit.js';
@@ -38,10 +39,13 @@ const RAKE = Math.tan(53 * DEG);
 const IN = unit([0, -1 / RAKE, -1]);
 const windZ = (y) => SILL.z - (y - SILL.y) / RAKE;
 const windAt = (x, y, inset = 0) => add([x, y, windZ(y)], scale(IN, inset));
-const CURVE = spread(0, Math.PI, 29);
+// The cabin's outline across the ship, from one foot over the crown to the other, with a point at the
+// height of the panes' sill, where the forward wall turns aft along the windscreen.
 const section = (width, crown = FIT.roof) => [
   [width, 0],
-  ...CURVE.map((a) => [width * Math.cos(a), SHOULDER + (crown - SHOULDER) * Math.sin(a)]),
+  [width, SILL.y],
+  ...spread(0, Math.PI, 57).map((a) => [width * Math.cos(a), SHOULDER + (crown - SHOULDER) * Math.sin(a)]),
+  [-width, SILL.y],
   [-width, 0],
 ];
 const PANE_TOPS = [2.12, 2.32, 2.44, 2.44, 2.32, 2.12];
@@ -176,7 +180,7 @@ function flat(into, outline, holes, place, facing, uv = (p) => p) {
 }
 
 // A padded piece: a rounded slab w by h, d thick, about `c`, laid on the axes given (across, up,
-// and the way its face looks), its edges rolled.
+// and the way its face looks), its edges rolled: the wider the roll, the more faces it takes.
 function slab(into, c, axes, w, h, d, r) {
   const shape = new THREE.Shape();
   const [x0, y0, x1, y1] = [-w / 2, -h / 2, w / 2, h / 2];
@@ -190,7 +194,8 @@ function slab(into, c, axes, w, h, d, r) {
   shape.lineTo(x0, y0 + r);
   shape.quadraticCurveTo(x0, y0, x0 + r, y0);
   const bevel = Math.min(r, d / 2) * 0.9;
-  let geometry = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.001, d - 2 * bevel), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.9, bevelSegments: 1, curveSegments: 3 });
+  const [round, roll] = bevel > 0.1 ? [8, 6] : bevel > 0.03 ? [5, 3] : r > 0.06 ? [6, 2] : bevel > 0.012 ? [4, 2] : [3, 1];
+  let geometry = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.001, d - 2 * bevel), bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.9, bevelSegments: roll, curveSegments: round });
   if (geometry.index) geometry = geometry.toNonIndexed();
   soften(geometry);
   const [u, v, n] = axes.map(unit);
@@ -216,7 +221,7 @@ function frame3(n) {
   const side = unit(Math.abs(n[1]) > 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0]));
   return [side, cross(n, side)];
 }
-function ring(into, c, normal, r0, r1, sides = 24) {
+function ring(into, c, normal, r0, r1, sides = 40) {
   const n = unit(normal);
   const [s, u] = frame3(n);
   const at = (t, r) => add(c, add(scale(s, Math.cos(t) * r), scale(u, Math.sin(t) * r)));
@@ -336,6 +341,14 @@ function carFloor(pen, w, h) {
 
 // An orange-lit display (25): a warm glow, a fine grid, a schematic in dark line, small blocks of
 // colour, and the darker rim of its oval.
+// The materials of the cockpit and the car are the ones the ship's other rooms are made of (kit.js):
+// enamel, brushed metal, leather and polished stone, photographed, laid over the colour each has. A
+// royal yacht's: hardly any grime. `fill` is how much of the room's own soft light each takes back.
+const WORN = { ship: 'naboo', room: 'room', ahead: 0, dirt: '#5A5450', scale: 1.4, grime: 0.03, chips: 0, relief: 0, spread: 0.04, mirror: 0.25 };
+const ENAMEL = { ...WORN, set: 'plastic', setScale: 0.6, setStrength: [0.5, 1.6, 1] };
+const BRUSHED = { ...WORN, set: 'metal', setScale: 0.4, setStrength: [1.2, 1.6, 1.2], mirror: 0.55 };
+const LEATHER = { ...WORN, set: 'leather', setScale: 0.5, setStrength: [0.8, 5, 2.5], mirror: 0.35 };
+
 const DARK_LINE = 'rgba(92, 26, 4, 0.85)';
 function orange(kind) {
   return (pen, w, h) => {
@@ -508,7 +521,7 @@ const AT = {
   ovalGraph: [256, 520, 320, 144],
   ovalBars: [576, 520, 256, 128],
   radar: [832, 520, 160, 160],
-  gauge: [0, 680, 160, 160],
+  gauge: [560, 680, 160, 160],
   grille: [160, 680, 192, 96],
   readings: [352, 680, 192, 96],
   sideScan: [0, 784, 464, 224],
@@ -564,19 +577,26 @@ function picture(into, key, c, across, up, w, h) {
 let made = null;
 function own() {
   if (made) return made;
-  // The frames between the panes catch the day through them, so they glow a little of their own and
-  // read pale and ruled against the glass (24, 25), not as dark bars in the room's red.
+  // The frames between the panes catch the day through them, so they take the most of the room's soft
+  // light and read pale and ruled against the glass (24, 25), not as dark bars in the room's red.
   const frame = painted(framePanel, [256, 256], { rough: 0.45, metal: 0.05 });
-  frame.emissive = new THREE.Color('#C6CAD4');
-  frame.emissiveMap = frame.map;
-  frame.emissiveIntensity = 0.25;
-  // The alcove in the back wall is the reddest place aboard (18, 20): pale, and glowing red of its own
-  // so it stays red however far the room's lamps reach into it.
+  wear(frame, { ...ENAMEL, fill: 4.5 });
+  // The alcove in the back wall is the reddest place aboard (18, 20): pale, and lit by the red lamp
+  // that stands before it.
   const alcove = std('#7F7B7F', { rough: 0.6, metal: 0.02 });
-  alcove.emissive = new THREE.Color('#681A19');
-  alcove.emissiveIntensity = 0.25;
+  wear(alcove, { ...ENAMEL, fill: 1.4, tint: '#FF8A84' });
+  // The car's walls, floor and leaves are enamel too, drawn on the same picture: inside, under the
+  // big lamp of its ceiling, and outside, in whatever light the hold throws on them.
+  const picture = canvasTex(ATLAS, ATLAS, atlas);
+  const enamelled = (light) => {
+    const material = std('#FFFFFF', { rough: 0.42, metal: 0.04, flat: false });
+    material.map = picture;
+    return wear(material, { ...ENAMEL, fill: light, tint: '#FFF8F0' });
+  };
   made = {
-    atlas: new THREE.MeshBasicMaterial({ map: canvasTex(ATLAS, ATLAS, atlas), toneMapped: false, fog: false }),
+    atlas: new THREE.MeshBasicMaterial({ map: picture, toneMapped: false, fog: false }),
+    lamplit: enamelled(11),
+    casing: enamelled(1.2),
     shaft: basic('#2A2E33', { fog: false, side: THREE.DoubleSide }),
     frame,
     strip: basic('#B8F2F4', { fog: false }),
@@ -894,15 +914,18 @@ function car(parent, level) {
   group.name = `naboo-lift-car-${level < 0 ? 'lower' : 'hold'}`;
   group.position.set(CAR.x, level, CAR.z);
   parent.add(group);
-  const body = bin();
+  const body = bin();                               // inside, under the car's lamp
+  const shell = bin();                              // outside
+  const lit = bin();                                // the lamp and the keys
   const [R, I, D, Y, T] = [CAR.r, CAR.inner, CAR.door, CAR.high, CAR.tall];
   for (const [r, inward, key, y0, y1] of [[I, true, 'wall', 0, T], [R, false, 'outer', -0.1, CAR.top]]) {
     const edge = Math.asin(D / r);
     // The wall either side, between the doorways, full height; over each doorway, above its head.
-    skin(body, r, y0, y1, edge, Math.PI - edge, 10, inward, key);
-    skin(body, r, y0, y1, Math.PI + edge, TAU - edge, 10, inward, key);
-    skin(body, r, Y, y1, -edge, edge, 4, inward, key);
-    skin(body, r, Y, y1, Math.PI - edge, Math.PI + edge, 4, inward, key);
+    const side = inward ? body : shell;
+    skin(side, r, y0, y1, edge, Math.PI - edge, 24, inward, key);
+    skin(side, r, y0, y1, Math.PI + edge, TAU - edge, 24, inward, key);
+    skin(side, r, Y, y1, -edge, edge, 12, inward, key);
+    skin(side, r, Y, y1, Math.PI - edge, Math.PI + edge, 12, inward, key);
   }
   // The jambs between the skins, and the head of each doorway.
   for (const end of [1, -1]) {
@@ -911,7 +934,7 @@ function car(parent, level) {
       const zo = end * Math.sqrt(R * R - D * D);
       quad(body, [[side * D, 0, zi], [side * D, 0, zo], [side * D, Y, zo], [side * D, Y, zi]], [-side, 0, 0], uvRect('white'));
     }
-    const round = spread(-Math.asin(D / R), Math.asin(D / R), 5);
+    const round = spread(-Math.asin(D / R), Math.asin(D / R), 13);
     const head = round.map((a) => [R * Math.sin(a), Y, end * R * Math.cos(a)]);
     const back = round.map((a) => {
       const x = R * Math.sin(a);
@@ -920,12 +943,12 @@ function car(parent, level) {
     ribbon(body, head, back, () => [0, -1, 0], () => uvRect('white'));
   }
   // The floor inside, the ceiling with its lamp, the top over it, and the floor's underside.
-  disc(body, [0, 0.002, 0], [1, 0, 0], [0, 0, -1], I, I, 28, (u, v) => uvOf('floor', u, v));
-  disc(body, [0, T, 0], [1, 0, 0], [0, 0, 1], I, I, 28, (u, v) => uvOf('ceiling', u, v));
-  let from = body.uv.length;
-  disc(body, [0, CAR.top, 0], [1, 0, 0], [0, 0, -1], R, R, 20, () => [0, 0]);
-  disc(body, [0, -0.1, 0], [1, 0, 0], [0, 0, 1], R, R, 20, () => [0, 0]);
-  solid(body, from, 'white');
+  disc(body, [0, 0.002, 0], [1, 0, 0], [0, 0, -1], I, I, 48, (u, v) => uvOf('floor', u, v));
+  disc(lit, [0, T, 0], [1, 0, 0], [0, 0, 1], I, I, 48, (u, v) => uvOf('ceiling', u, v));
+  let from = shell.uv.length;
+  disc(shell, [0, CAR.top, 0], [1, 0, 0], [0, 0, -1], R, R, 48, () => [0, 0]);
+  disc(shell, [0, -0.1, 0], [1, 0, 0], [0, 0, 1], R, R, 48, () => [0, 0]);
+  solid(shell, from, 'white');
   // The call keys inside, on the wall by the forward doorway to starboard: a white plate, two lit keys.
   const keyAt = (a, y, lift) => [(I - lift) * Math.sin(a), y, (I - lift) * Math.cos(a)];
   const plateA = -58 * DEG;
@@ -933,11 +956,13 @@ function car(parent, level) {
   block(body, keyAt(plateA, 1.2, 0.012), [[Math.cos(plateA), 0, -Math.sin(plateA)], UP, [-Math.sin(plateA), 0, -Math.cos(plateA)]], [0.07, 0.12, 0.012]);
   solid(body, from, 'white');
   for (const [dy, key] of [[0.05, 'green'], [-0.05, 'amber']]) {
-    from = body.uv.length;
-    block(body, keyAt(plateA, 1.2 + dy, 0.03), [[Math.cos(plateA), 0, -Math.sin(plateA)], UP, [-Math.sin(plateA), 0, -Math.cos(plateA)]], [0.035, 0.022, 0.008]);
-    solid(body, from, key);
+    from = lit.uv.length;
+    block(lit, keyAt(plateA, 1.2 + dy, 0.03), [[Math.cos(plateA), 0, -Math.sin(plateA)], UP, [-Math.sin(plateA), 0, -Math.cos(plateA)]], [0.035, 0.022, 0.008]);
+    solid(lit, from, key);
   }
-  mesh(group, body, o.atlas, 'naboo-car-inside');
+  mesh(group, body, o.lamplit, 'naboo-car-inside');
+  mesh(group, shell, o.casing, 'naboo-car-casing');
+  mesh(group, lit, o.atlas, 'naboo-car-lamp');
   if (level < 0) {
     hitBox(group, 'naboo-lift-call-deck', 0.14, 0.32, 0.15, ...keyAt(plateA, 1.2, 0.034));
   }
@@ -950,20 +975,20 @@ function car(parent, level) {
     leaf.userData.end = end;
     leaf.userData.r = r;
     group.add(leaf);
-    const faces = bin();
     const span = Math.asin(D / r) + LEAF.over;
     const base = end > 0 ? 0 : Math.PI;
-    const round = spread(base - span, base + span, 9);
+    const round = spread(base - span, base + span, 17);
     const point = (a, rr, y) => [rr * Math.sin(a), y, rr * Math.cos(a) - end * r];
-    for (const [rr, out, key] of [[r - 0.005, false, 'leaf'], [r + 0.005, true, 'outer']]) {
+    for (const [rr, out, key, material] of [[r - 0.005, false, 'leaf', o.lamplit], [r + 0.005, true, 'outer', o.casing]]) {
+      const faces = bin();
       for (let i = 0; i < round.length - 1; i += 1) {
         const [a, b] = [round[i], round[i + 1]];
         const n = scale([Math.sin((a + b) / 2), 0, Math.cos((a + b) / 2)], out ? 1 : -1);
         const [u0, u1] = [i / (round.length - 1), (i + 1) / (round.length - 1)];
         quad(faces, [point(a, rr, 0.01), point(b, rr, 0.01), point(b, rr, Y + 0.04), point(a, rr, Y + 0.04)], n, uvRect(key, [u0, 0, u1, (Y + 0.04) / T]));
       }
+      mesh(leaf, faces, material, 'naboo-car-leaf');
     }
-    mesh(leaf, faces, o.atlas, 'naboo-car-leaf');
     leaves[end > 0 ? 'fore' : 'aft'].push(leaf);
   }
   return { group, leaves, level };
@@ -1024,16 +1049,22 @@ const finish = {
   gasket: std('#202A32', { rough: 0.54, metal: 0.06 }),
   glove: std('#3F3C40', { rough: 0.53, metal: 0.07 }),
 };
-for (const key of ['ivory', 'edge', 'cushion', 'trim', 'gasket']) {
-  finish[key].emissive.copy(finish[key].color);
-  finish[key].emissiveIntensity = key === 'ivory' ? 0.12 : 0.07;
-}
+for (const [key, grain] of Object.entries({
+  ivory: { ...ENAMEL, fill: 2.2 },
+  edge: { ...ENAMEL, fill: 2 },
+  seam: BRUSHED,
+  cushion: { ...LEATHER, fill: 2.4 },
+  trim: { ...BRUSHED, setStrength: [0.7, 1.4, 1], mirror: 0.2, fill: 0.6 },
+  gasket: { ...ENAMEL, setStrength: [0.5, 2, 1.4], fill: 2 },
+  glove: { ...LEATHER, fill: 2 },
+})) wear(finish[key], grain);
+const POLISHED = { ...WORN, set: 'marble', setScale: 2.4, setStrength: [0.14, 0.2, 0.06], mirror: 0.45, fill: 1.4 };
 
 const MATERIALS = () => {
   const f = fabric();
   const o = own();
   return {
-    ...finish, floor: painted(deckFinish, [896, 960], { rough: 0.53, metal: 0.05 }),
+    ...finish, floor: wear(painted(deckFinish, [896, 960], { rough: 0.4, metal: 0.05 }), POLISHED),
     wall: f.white, frame: o.frame, lit: o.atlas, alcove: o.alcove, tell: o.tell,
     lampWhite: f.lampWhite, red: f.lampRed, green: f.lampGreen,
     amber: basic('#FF951F', { fog: false }), strip: o.strip,
@@ -1061,13 +1092,20 @@ function shell(h) {
 
   const sections = [[BACK, 1.95], [-3.52, 2.44], [-2.72, 2.77], [-1.8, 2.84], [-0.8, 2.85], [0.04, 2.84], [0.66, 2.71], [SILL.z, 2.53]];
   const boundary = (x, y) => x < -1.85 ? SILL.z : y > SILL.y ? windZ(y) + 0.001 : SILL.z;
-  const rows = sections.map(([z, w]) => section(w).map(([x, y]) => [x < -1.85 && z > 0.04 ? x - 0.2 : x, y, Math.min(z, boundary(x, y))]));
+  // From z = -0.8 forward each line of the wall is drawn in to end on the windscreen's rake; toward
+  // the aisle to starboard, where the wall runs on past the panes, it is cut off there instead.
+  const drawn = (z, end, x) => {
+    const cut = Math.min(z, end);
+    if (z <= -0.8) return cut;
+    return cut + (-0.8 + ((z + 0.8) * (end + 0.8)) / (SILL.z + 0.8) - cut) * clamp((x + 1.85) / 1.2);
+  };
+  const rows = sections.map(([z, w]) => section(w).map(([x, y]) => [x < -1.85 && z > 0.04 ? x - 0.2 : x, y, drawn(z, boundary(x, y), x)]));
   sheet(h.wall, rows, ([x, y]) => [-x, 1.05 - y, 0]);
   // The coaming below the panes ends short of the starboard access aisle.
-  const upper = section(2.53).slice(1, -1).map(([x, y]) => [Math.max(-1.86, x), y]);
+  const upper = section(2.53).slice(2, -2).map(([x, y]) => [Math.max(-1.86, x), y]);
   const face = [[-1.86, SILL.y], [2.53, SILL.y], ...upper];
   flat(h.frame, face, PANES, (x, y) => windAt(x, y), IN, ([x, y]) => [x * 1.4, y]);
-  quad(h.wall, [[-1.86, 0, SILL.z], [2.51, 0, SILL.z], [2.51, SILL.y, SILL.z], [-1.86, SILL.y, SILL.z]], AFT);
+  quad(h.wall, [[-1.86, 0, SILL.z], [2.54, 0, SILL.z], [2.54, SILL.y, SILL.z], [-1.86, SILL.y, SILL.z]], AFT);
 
   // The hold passage turns around the side of the forward console and behind the panes.
   const returnZ = SILL.z - 0.035;
@@ -1085,7 +1123,7 @@ function shell(h) {
   cube(h.lampWhite, 0.11, 0.014, 0.52, -2.24, 2.403, 1.07);
 
   const rearSection = section(1.95);
-  const bulkhead = [...rearSection, ...roundHead(ARCH.half, ARCH.high, 32).reverse()];
+  const bulkhead = [...rearSection, ...roundHead(ARCH.half, ARCH.high).reverse()];
   flat(h.wall, bulkhead, [], (x, y) => [x, y, BACK], FORE);
   aftArch(h);
   for (const [z, w, breadth] of [[-3.25, 2.56, 0.28], [-1.97, 2.84, 0.26], [-0.74, 2.85, 0.18]]) cabinRib(h, z, w, breadth);
@@ -1096,20 +1134,22 @@ function wallPanel(heap, a, b, high, facing) {
 }
 
 function aftArch(h) {
-  const positions = (z, trim) => roundHead(ARCH.half + trim, ARCH.high + trim, 32).map(([x, y]) => [x, y, z]);
-  const reveal = positions(BACK - 0.24, 0);
-  const inner = positions(BACK + 0.01, 0);
-  const lip = positions(BACK + 0.17, 0.045);
-  const face = positions(BACK + 0.16, 0.18);
-  const outer = positions(BACK + 0.014, 0.25);
-  ribbon(h.ivory, outer, face, () => FORE);
-  ribbon(h.edge, face, lip, () => FORE);
-  ribbon(h.ivory, lip, inner, () => FORE);
+  // The surround, moulded: its outer shoulder, its face and its lip each roll into the next, every
+  // row [how far out from the bulkhead, how far outside the opening].
+  const positions = (z, trim) => roundHead(ARCH.half + trim, ARCH.high + trim).map(([x, y]) => [x, y, z]);
+  const rows = (profile) => profile.map(([out, trim]) => positions(BACK + out, trim));
+  // The lining stands a hair inside the lobby's own, which runs on behind the lip, so it covers it.
+  const reveal = positions(BACK - 0.24, -0.003);
+  const inner = positions(BACK + 0.062, -0.003);
+  sheet(h.ivory, rows([[0.014, 0.25], [0.07, 0.247], [0.11, 0.238], [0.138, 0.223], [0.154, 0.203], [0.16, 0.18]]), () => FORE);
+  sheet(h.edge, rows([[0.16, 0.18], [0.167, 0.14], [0.17, 0.1], [0.17, 0.045]]), () => FORE);
+  sheet(h.ivory, rows([[0.17, 0.045], [0.166, 0.033], [0.153, 0.02], [0.135, 0.009], [0.11, 0.001], [0.062, -0.003]]), () => FORE);
   const spring = ARCH.high - ARCH.half;
-  ribbon(h.ivory, inner, reveal, (i) => {
+  const within = (i) => {
     const [x, y] = lerp(inner[i], inner[i + 1], 0.5);
     return unit([-x, Math.min(0, spring - y), 0]);
-  });
+  };
+  ribbon(h.ivory, inner, reveal, within);
   cube(h.trim, 2.29, 0.017, 0.39, 0, 0.007, BACK - 0.045);
   for (const s of [-1, 1]) {
     const start = [s * 1.20, 0.80, BACK + 0.174];
@@ -1120,8 +1160,8 @@ function aftArch(h) {
 
   // The curved leaf is parked alongside the open arch. The working throne doors sit in the lobby.
   const at = (u, v, lift = 0) => [1.52 + u, v, BACK + 0.022 + lift + 0.17 * (1 - (u / 0.36) ** 2)];
-  const head = roundHead(0.36, 2.15, 16);
-  const strip = spread(-0.36, 0.36, 13);
+  const head = roundHead(0.36, 2.15, 32);
+  const strip = spread(-0.36, 0.36, 25);
   const top = (u) => 1.79 + Math.sqrt(Math.max(0, 0.36 ** 2 - u * u));
   sheet(h.edge, [strip.map((u) => at(u, 0.02)), strip.map((u) => at(u, top(u)))], () => FORE);
   ribbon(h.trim, head.map(([u, v]) => at(u, v)), head.map(([u, v]) => at(u, v, -0.025)), () => FORE);
@@ -1133,22 +1173,27 @@ function aftArch(h) {
 function cabinRib(h, z, w, width) {
   const profile = section(w);
   const outer = profile.map(([x, y]) => [x, y, z]);
-  const inner = profile.map(([x, y]) => [x * 0.953, y - (y > SHOULDER ? 0.075 : 0), z]);
+  const inner = profile.map(([x, y]) => [x * 0.953, y - 0.075 * clamp((y - SHOULDER) / 0.4), z]);
   const front = (p, s) => [p[0], p[1], p[2] + s * width / 2];
-  for (const s of [-1, 1]) ribbon(h.edge, outer.map((p) => front(p, s)), inner.map((p) => front(p, s)), () => [0, 0, s]);
-  const inward = (i) => {
-    const [a, b] = [inner[i], inner[i + 1]];
-    return unit([-(b[1] - a[1]), b[0] - a[0], 0]);
-  };
-  ribbon(h.ivory, inner.map((p) => front(p, -1)), inner.map((p) => front(p, 1)), inward);
+  // Its face rolls into its two sides, `ROLL` wide.
+  const ROLL = 0.026;
+  const turn = spread(0, Math.PI / 2, 5);
+  const rolled = (s) => turn.map((a) => inner.map((p, i) => {
+    const back = lerp(p, outer[i], (ROLL * (1 - Math.sin(a))) / Math.hypot(...sub(outer[i], p)));
+    return [back[0], back[1], z + s * (width / 2 - ROLL * (1 - Math.cos(a)))];
+  }));
+  for (const s of [-1, 1]) ribbon(h.edge, outer.map((p) => front(p, s)), rolled(s)[0], () => [0, 0, s]);
+  sheet(h.ivory, [...rolled(-1), ...rolled(1).reverse()], ([x, y]) => [-x, 1.05 - y, 0]);
+  const inward = (a, b) => unit([-(b[1] - a[1]), b[0] - a[0], 0]);
   for (const i of [2, 4, 6, 9, 12, 15, 18, 21, 23]) {
-    const [a, b] = [inner[i], inner[i + 1]];
-    const n = inward(i);
+    // The fittings keep to the two steps of the curve they cover.
+    const [a, b] = [inner[2 * i], inner[2 * i + 2]];
+    const n = inward(a, b);
     const shaft = sub(b, a);
     const c = add(lerp(a, b, 0.5), scale(n, 0.004));
     const axes = [unit(shaft), FORE, n];
-    block(h.gasket, c, axes, [Math.hypot(...shaft) * 0.42, width * 0.21, 0.004]);
-    if (i % 3 === 0) block(h.lampWhite, add(c, scale(n, 0.005)), axes, [Math.hypot(...shaft) * 0.35, width * 0.13, 0.003]);
+    slab(h.gasket, c, axes, Math.hypot(...shaft) * 0.84 - 0.006, width * 0.42 - 0.006, 0.008, 0.016);
+    if (i % 3 === 0) slab(h.lampWhite, add(c, scale(n, 0.005)), axes, Math.hypot(...shaft) * 0.7 - 0.004, width * 0.26 - 0.004, 0.006, 0.012);
   }
 }
 
@@ -1158,12 +1203,15 @@ function windscreen(zone, h) {
   for (const [i, pane] of PANES.entries()) {
     const back = reveal(pane, 0, 0);
     const trim = reveal(pane, 0.062, 0.016);
-    const lip = reveal(pane, 0.074, 0.04);
-    const root = reveal(pane, 0.007, 0.062);
     const loop = (points) => [...points, points[0]];
     ribbon(h.gasket, loop(back), loop(trim), () => IN);
-    ribbon(h.edge, loop(trim), loop(lip), () => IN);
-    ribbon(h.ivory, loop(lip), loop(root), () => IN);
+    // The moulding round the pane: up from the seal, over a rounded lip and down to the frame.
+    const moulding = (steps) => steps.map(([inset, grow]) => loop(reveal(pane, inset, grow)));
+    const [seal, roll] = [moulding([[0.062, 0.016], [0.07, 0.021], [0.074, 0.029], [0.0745, 0.037]]), moulding([[0.0745, 0.037], [0.073, 0.045], [0.067, 0.052], [0.055, 0.057], [0.007, 0.062]])];
+    for (let k = 0; k < 4; k += 1) {
+      sheet(h.edge, seal.map((row) => row.slice(k, k + 2)), () => IN);
+      sheet(h.ivory, roll.map((row) => row.slice(k, k + 2)), () => IN);
+    }
     const beam = bin();
     quad(beam, back, IN);
     const opening = mesh(zone, beam, glass, `naboo-windscreen-${i}`);
@@ -1246,7 +1294,8 @@ function fairings(h) {
     const z = -0.19;
     const x = side * (side < 0 ? 1.50 : 1.66);
     const straight = [FORE, UP, [side, 0, 0]];
-    slab(h.edge, [x, 0.38, z], straight, 1.24, 0.72, 0.52, 0.16);
+    // The plinth turns its corners as the pod over it does, a little inside it, so they meet level.
+    slab(h.edge, [x, 0.38, z], straight, 1.084, 0.62, 0.52, 0.22);
     slab(h.ivory, [x, 0.67, z + 0.035], straight, 1.18, 0.52, 0.56, 0.22);
     const inside = [x - side * 0.29, 0.66, z];
     const out = [-side, 0, 0];
@@ -1312,9 +1361,9 @@ function stations(h) {
     slab(h.lampWhite, [-2.542, 0.93 + i * 0.135, z], axes, w, 0.048, 0.011, 0.02);
   }
   const gaugeAt = [-2.7, 1.58, -1.10];
-  rod(h.edge, add(gaugeAt, [-0.03, 0, 0]), add(gaugeAt, [0.04, 0, 0]), 0.175, 24);
-  ring(h.trim, add(gaugeAt, [0.043, 0, 0]), inward, 0.147, 0.172, 24);
-  disc(h.lit, add(gaugeAt, [0.041, 0, 0]), AFT, UP, 0.147, 0.147, 24, (u, v) => uvOf('gauge', u, v));
+  rod(h.edge, add(gaugeAt, [-0.03, 0, 0]), add(gaugeAt, [0.04, 0, 0]), 0.175, 40);
+  ring(h.trim, add(gaugeAt, [0.043, 0, 0]), inward, 0.147, 0.172, 40);
+  disc(h.lit, add(gaugeAt, [0.041, 0, 0]), AFT, UP, 0.147, 0.147, 40, (u, v) => uvOf('gauge', u, v));
   const root = [-2.49, 2.05, -1.28];
   const tube = [-2.34, 1.95, -1.24];
   rod(h.edge, root, tube, 0.026, 9);
@@ -1324,12 +1373,12 @@ function stations(h) {
 
 function display(h, at, axes, rx, ry, key, rim) {
   const [across, up, normal] = axes;
-  const outline = (grow, depth) => spread(0, TAU, 29).map((a) => (
+  const outline = (grow, depth) => spread(0, TAU, 49).map((a) => (
     add(at, add(scale(across, grow * rx * Math.cos(a)), add(scale(up, grow * ry * Math.sin(a)), scale(normal, depth))))
   ));
   ribbon(h.edge, outline(1.135, 0), outline(1.035, -rim / 2), () => normal);
   ribbon(h.gasket, outline(1.035, -rim / 2), outline(1, -rim), () => normal);
-  disc(h.lit, add(at, scale(normal, -rim)), across, up, rx * 1.001, ry * 1.001, 28, (u, v) => uvOf(key, u, v));
+  disc(h.lit, add(at, scale(normal, -rim)), across, up, rx * 1.001, ry * 1.001, 48, (u, v) => uvOf(key, u, v));
 }
 
 function dash(h) {
@@ -1347,15 +1396,23 @@ function dash(h) {
   const length = Math.hypot(DECK.back[0] - DECK.front[0], DECK.back[1] - DECK.front[1]);
   const cut = displays.map(([x, t, rx, ry]) => {
     // The display seal is drawn with the same perimeter as the cut.
-    return spread(0, TAU, 29).slice(0, -1).map((a) => [x - 1.135 * rx * Math.cos(a), t + 1.135 * ry / length * Math.sin(a)]);
+    return spread(0, TAU, 49).slice(0, -1).map((a) => [x - 1.135 * rx * Math.cos(a), t + 1.135 * ry / length * Math.sin(a)]);
   });
   const face = [[-1.87, 0.10], [-1.73, 0.047], [1.62, 0.047], [1.88, 0.15],
     [1.88, 0.86], [1.73, 1.003], [-1.68, 1.003], [-1.87, 0.89]];
-  flat(h.ivory, face, cut, (x, t) => deckAt(x, t, 0.009), DECK_N);
+  // The deck's edge rolls over from its face, the roll drawn in from the deck's own outline.
+  const roll = 0.02;
+  const drawn = (k) => face.map(([x, t]) => [x - Math.sign(x) * k, t - (Math.sign(t - 0.5) * k) / length]);
+  flat(h.ivory, drawn(roll), cut, (x, t) => deckAt(x, t, 0.009), DECK_N);
+  const rolls = spread(0, Math.PI / 2, 5).map((a) => [roll * (1 - Math.sin(a)), 0.009 - roll * (1 - Math.cos(a))]);
+  const rims = rolls.map(([k, lift]) => drawn(k).map((p) => deckAt(...p, lift)));
+  const under = deckAt(0, 0.5, -0.4);
+  const outward = (p) => sub(p, [p[0] * 0.6, under[1], under[2]]);
   for (let i = 0; i < face.length; i += 1) {
-    const [a, b] = [face[i], face[(i + 1) % face.length]];
-    quad(h.edge, [deckAt(...a, -0.022), deckAt(...b, -0.022), deckAt(...b, 0.009), deckAt(...a, 0.009)],
-      unit(cross(sub(deckAt(...b), deckAt(...a)), DECK_N)));
+    const [a, b] = [i, (i + 1) % face.length];
+    sheet(h.ivory, rims.map((row) => [row[a], row[b]]), outward);
+    const [p, q] = [face[a], face[b]];
+    quad(h.edge, [deckAt(...p, -0.022), deckAt(...q, -0.022), rims.at(-1)[b], rims.at(-1)[a]], outward(rims.at(-1)[a]));
   }
   for (const [x, t, rx, ry, key, rim] of displays) display(h, deckAt(x, t, 0.009), axes, rx, ry, key, rim);
 
@@ -1379,7 +1436,7 @@ function dash(h) {
   // Cap and lower pedestal carry the paired flight levers and the navigator's rotary.
   const [px, z] = PED.at;
   slab(h.edge, [px, 0.25, z], [FORE, UP, RIGHT], 0.86, 0.51, 0.40, 0.14);
-  slab(h.ivory, [px, 0.45, z], [FORE, UP, RIGHT], 0.80, 0.51, 0.35, 0.11);
+  slab(h.ivory, [px, 0.45, z], [FORE, UP, RIGHT], 0.75, 0.46, 0.35, 0.14);
   slab(h.gasket, [px, PED.top, z + 0.05], [RIGHT, FORE, UP], 0.27, 0.64, 0.036, 0.07);
   for (const side of [-1, 1]) {
     rod(h.trim, [side * 0.153, PED.top + 0.01, z - 0.24], [side * 0.153, PED.top + 0.01, z + 0.26], 0.012, 8);
@@ -1393,9 +1450,9 @@ function scope(zone, h) {
   const toward = unit(sub(HELM.eye, face));
   const n = unit(lerp(DECK_N, toward, SCOPE.lean));
   const rim = add(face, scale(n, 0.018));
-  rod(h.edge, add(base, scale(n, -0.075)), rim, SCOPE.rim, 32);
-  ring(h.trim, rim, n, SCOPE.r + 0.012, SCOPE.rim, 36);
-  ring(h.gasket, add(rim, scale(n, -0.004)), n, SCOPE.r - 0.002, SCOPE.r + 0.012, 36);
+  rod(h.edge, add(base, scale(n, -0.075)), rim, SCOPE.rim, 56);
+  ring(h.trim, rim, n, SCOPE.r + 0.012, SCOPE.rim, 56);
+  ring(h.gasket, add(rim, scale(n, -0.004)), n, SCOPE.r - 0.002, SCOPE.r + 0.012, 56);
   const keys = [RIGHT, DECK_ALONG, DECK_N];
   for (const x of [SCOPE.x - 0.34, SCOPE.x + 0.35]) {
     const p = deckAt(x, 0.48, 0.015);
@@ -1426,7 +1483,7 @@ function yoke(zone, h) {
   const frame = bin();
   const grips = bin();
   const r = YOKE.r;
-  const hoop = new THREE.Mesh(new THREE.TorusGeometry(r, YOKE.tube, 9, 24, Math.PI), finish.trim);
+  const hoop = new THREE.Mesh(new THREE.TorusGeometry(r, YOKE.tube, 14, 40, Math.PI), finish.trim);
   hoop.rotation.z = Math.PI;
   hoop.position.y = 0.045;
   group.add(hoop);
@@ -1435,8 +1492,8 @@ function yoke(zone, h) {
     rod(frame, [s * r * 0.95, 0.015, 0], [s * r * 0.95, 0.072, z], 0.022, 8);
     rod(grips, [s * r * 0.95, 0.062, z], [s * r * 0.95, 0.151, z - 0.018], 0.026, 10);
   }
-  rod(frame, [0, -0.08, 0.048], [0, -0.08, -0.028], 0.082, 20);
-  ring(grips, [0, -0.08, -0.03], AFT, 0.051, 0.075, 20);
+  rod(frame, [0, -0.08, 0.048], [0, -0.08, -0.028], 0.082, 32);
+  ring(grips, [0, -0.08, -0.03], AFT, 0.051, 0.075, 32);
   mesh(group, frame, finish.trim, 'naboo-yoke-frame');
   mesh(group, grips, finish.glove, 'naboo-yoke-grips');
   // Its reach stops at the grips' shoulders, so the scope beyond the hoop is pointed at over it.
@@ -1503,7 +1560,8 @@ function sideScan(zone, h) {
   const axes = [across, up, normal];
   slab(h.ivory, center, axes, 1.17, 0.66, 0.14, 0.21);
   slab(h.edge, add(center, scale(normal, 0.053)), axes, 1.06, 0.55, 0.053, 0.18);
-  const outline = [[-.44, -.17], [-.49, -.095], [-.47, .10], [-.39, .177], [-.21, .216], [.22, .217], [.42, .17], [.46, .10], [.49, -.093], [.43, -.16], [.24, -.21], [-.25, -.21]];
+  const corners = [[-.44, -.17], [-.49, -.095], [-.47, .10], [-.39, .177], [-.21, .216], [.22, .217], [.42, .17], [.46, .10], [.49, -.093], [.43, -.16], [.24, -.21], [-.25, -.21]];
+  const outline = new THREE.CatmullRomCurve3(corners.map(([u, v]) => new THREE.Vector3(u, v, 0)), true, 'centripetal').getPoints(60).slice(0, -1).map(({ x, y }) => [x, y]);
   const map = (points, amount, depth) => points.map(([u, v]) => add(center, add(scale(across, u * amount), add(scale(up, v * amount), scale(normal, depth)))));
   const loop = (points) => [...points, points[0]];
   ribbon(h.seam, loop(map(outline, 1.06, 0.118)), loop(map(outline, 1, 0.121)), () => normal);
@@ -1581,8 +1639,8 @@ export function build({ zones }) {
     return { lamp, power, colour: new THREE.Color(colour) };
   };
   const lights = {
-    wash: light([-2.41, 1.15, -2.76], '#EF272C', 1.62, 1.7),
-    low: light([2.39, 1.18, -2.74], '#FF4734', 1.46, 1.65),
+    wash: light([-2.41, 1.15, -2.76], '#EF272C', 2, 1.7),
+    low: light([2.39, 1.18, -2.74], '#FF4734', 1.8, 1.65),
     day: light([0.46, 2.07, -0.16], '#EDDFDB', 3.7, 4.8),
     aft: light([0.03, 2.25, -3.98], '#F1E2DC', 2.6, 2.5),
   };
