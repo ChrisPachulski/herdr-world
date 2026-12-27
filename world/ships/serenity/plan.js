@@ -329,7 +329,7 @@ export const AREAS = {
       id: 'bay',
       name: 'The cargo bay',
       zone: 'bay',
-      budget: 30000,
+      budget: 62400,
       lights: 4,
       spawn: { at: [0, BAY, -2.2], facing: 0 },
       shapes: [
@@ -395,7 +395,7 @@ export const AREAS = {
       id: 'hall',
       name: 'The foredeck hall',
       zone: 'hall',
-      budget: 10000,
+      budget: 10100,
       lights: 2,
       spawn: { at: [0, HALL, 4.5], facing: PI },
       shapes: [
@@ -430,7 +430,7 @@ export const AREAS = {
       id: 'galley',
       name: 'The galley',
       zone: 'galley',
-      budget: 14000,
+      budget: 21600,
       lights: 2,
       spawn: { at: [1.1, GALLEY, -2.0], facing: 0 },
       shapes: [
@@ -461,7 +461,7 @@ export const AREAS = {
       id: 'afthall',
       name: 'The aft hall',
       zone: 'aft',
-      budget: 3000,
+      budget: 5100,
       lights: 0,
       spawn: { at: [0.1, UP, -11.0], facing: 0 },
       shapes: [
@@ -492,7 +492,7 @@ export const AREAS = {
       id: 'lower',
       name: 'The common area',
       zone: 'lower',
-      budget: 7000,
+      budget: 10200,
       lights: 1,
       spawn: { at: [0.6, BAY, -10.0], facing: 0 },
       shapes: [
@@ -749,11 +749,11 @@ const crew = CREW_CABINS.map(({ id, name, hatch, x, z, y }) => {
     const center = LAYOUT.hatches[hatch].at[2];
     blocks.push(box(side * 1.41, side * 1.70, center - 0.47, center + 0.47));
   }
-  return room(id, name, 1300, 1, [side * 0.85, y, (z[0] + z[1]) / 2], -side * PI / 2, shapes, blocks);
+  return room(id, name, 1600, 1, [side * 0.85, y, (z[0] + z[1]) / 2], -side * PI / 2, shapes, blocks);
 });
 const { center: passageX, x: [passageLeft, passageRight], sill: upperSill, fore: passageFore, hall: behind,
   landing, foot: upperFoot, stairFoot, turn: upperTurn, turnFore, serviceWall, serviceChair } = AFT_PASSAGE;
-const upperPassage = room('aft-upper', 'Aft passage from the galley', 1400, 1, [passageX, GALLEY, -9.45], 0, [
+const upperPassage = room('aft-upper', 'Aft passage from the galley', 3100, 1, [passageX, GALLEY, -9.45], 0, [
   { ...box(passageX - upperSill.half, passageX + upperSill.half, passageFore + 0.003, upperSill.aft - 0.001), y: GALLEY + upperSill.rise },
   { ...box(passageLeft + 0.13, passageRight - 0.2, upperSill.aft + 0.001, landing), y: GALLEY },
   { ...box(passageX - 0.45, passageX + 0.45, landing, stairFoot + 0.001), floor: (_, z) => treadAt(z, stairFoot, landing, UP, GALLEY) },
@@ -766,7 +766,7 @@ const aftRecess = room('aft-service', 'Aft side compartment', 1100, 0, [passageL
   { ...box(passageLeft - 0.36, serviceWall + 0.18, -10.65, -9.74), y: GALLEY },
 ], [rect(serviceChair, [0.30, 0.25])]);
 
-const dormExtension = room('dorm-extension', 'Passenger deck passage', 1200, 1, [0.25, BAY, -15.25], 0, [
+const dormExtension = room('dorm-extension', 'Passenger deck passage', 2900, 1, [0.25, BAY, -15.25], 0, [
   { ...box(-0.65, 1.35, -14.7, -21.38), y: BAY },
 ]);
 const passengerCabins = BERTH_ROWS.flatMap((z, row) => [1, -1].flatMap((side) => {
@@ -774,7 +774,7 @@ const passengerCabins = BERTH_ROWS.flatMap((z, row) => [1, -1].flatMap((side) =>
   const id = `passenger-${row + 1}-${side > 0 ? 'port' : 'starboard'}`;
   const edge = side > 0 ? 1.35 : -0.65;
   const bulkhead = edge + side * 1.95;
-  return [room(id, 'Passenger dorm', 650, 0, [edge + side * 0.63, BAY, z], -side * PI / 2, [
+  return [room(id, 'Passenger dorm', 1100, 0, [edge + side * 0.63, BAY, z], -side * PI / 2, [
     { ...box(edge - side * 0.06, edge + side * 0.42, z - 0.42, z + 0.42), y: BAY },
     { ...box(edge + side * 0.36, bulkhead, z - 0.68, z + 0.68), y: BAY },
   ], [box(bulkhead, bulkhead - side * 0.72, z - 0.76, z + 0.76)])];
@@ -877,12 +877,12 @@ export function fittedPlan(name, fitted) {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  cargo: 44000,
-  galley: 35200,
-  infirmary: 39900,
+  cargo: 73700,
+  galley: 40900,
+  infirmary: 48500,
   bridge: 29500,
   entry: 3000,       // what is hung round the hull outside while boarding
-  seen: 100000,
+  seen: 105700,
 };
 
 // The aft monitor's camera, on a mast over the port shoulder looking back at the drive, in the hull:
