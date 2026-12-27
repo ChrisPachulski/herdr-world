@@ -12,7 +12,7 @@
 // y = 0, the saucer's middle at the origin, bearings atan2(x, z).
 import { surfaces } from './kit.js';
 import { ringDeckMaterial, ringDeckUV } from './ramp.js';
-import { wear, cheaperLamps, occlude } from '../../../storyboard/shipkit.js';
+import { wear, cheaperLamps, occlude, relief, roundedBox, smoothed } from '../../../storyboard/shipkit.js';
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
 import { within } from '../../floorplan.js';
 import { RING, ring, SMUGGLING, SMUGGLING_BAYS, PLATES, SMUGGLING_FLOOR, plateSpot, compartmentFloor, downAt, upAt, hideAt } from './plan.js';
@@ -140,9 +140,12 @@ function heap(parent) {
     put(material, geometry, at, turn = [0, 0, 0], size = [1, 1, 1]) {
       dummy.position.set(...at);
       dummy.rotation.set(turn[0], turn[1], turn[2], turn[3] ?? 'XYZ');
-      dummy.scale.set(...size);
+      // A box is made at its own size, so its edges are eased alike however long it is.
+      const box = geometry === CUBE;
+      if (box) dummy.scale.set(1, 1, 1);
+      else dummy.scale.set(...size);
       dummy.updateMatrix();
-      const piece = (geometry.index ? geometry.toNonIndexed() : geometry.clone()).applyMatrix4(dummy.matrix);
+      const piece = (box ? eased(...size) : geometry.index ? geometry.toNonIndexed() : geometry.clone()).applyMatrix4(dummy.matrix);
       if (!piles.has(material)) piles.set(material, []);
       piles.get(material).push(piece);
     },
@@ -174,13 +177,80 @@ function heap(parent) {
 }
 
 const CUBE = new THREE.BoxGeometry(1, 1, 1);
-const ROUND = new THREE.CylinderGeometry(1, 1, 1, 10);
-const FINE = new THREE.CylinderGeometry(1, 1, 1, 6);
-const DISC = new THREE.CircleGeometry(1, 10);
-const CYL_SHELL = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
-const HATCH_COAMING = new THREE.LatheGeometry([
-  [0.427, -0.015], [0.435, 0.031], [0.414, 0.076], [0.376, 0.076], [0.344, 0.042],
-].map(([r, depth]) => new THREE.Vector2(r, depth)), 18).rotateX(Math.PI / 2);
+const SLAT = CUBE.clone();                          // a box whose edges stay square: seen from too far off for an eased edge to fill a pixel
+const ROUND = new THREE.CylinderGeometry(1, 1, 1, 16);
+const FINE = new THREE.CylinderGeometry(1, 1, 1, 10);
+const DISC = new THREE.CircleGeometry(1, 16);
+const CYL_SHELL = new THREE.CylinderGeometry(1, 1, 1, 18, 1, true);
+
+// A box with its edges broken to `r`, the light rolling over them: each face keeps its own normal
+// and the narrow strips between two faces turn from one to the other. For the small parts.
+function broken(w, h, d, r) {
+  const half = [w / 2, h / 2, d / 2];
+  const position = [];
+  const normal = [];
+  // The corner of the face across `axis` nearest the box's corner on the sides `s`.
+  const corner = (s, axis) => ({ at: s.map((side, i) => side * (half[i] - (i === axis ? 0 : r))), n: s.map((side, i) => (i === axis ? side : 0)) });
+  const face = (a, b, c) => {
+    const [u, v] = [b, c].map((p) => p.at.map((value, i) => value - a.at[i]));
+    const across = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const out = across.reduce((sum, value, i) => sum + value * (a.n[i] + b.n[i] + c.n[i]), 0) > 0;
+    for (const p of out ? [a, b, c] : [a, c, b]) {
+      position.push(...p.at);
+      normal.push(...p.n);
+    }
+  };
+  const sides = (pairs) => pairs.reduce((s, [axis, side]) => { s[axis] = side; return s; }, [1, 1, 1]);
+  for (let a = 0; a < 3; a += 1) {
+    const [b, c] = [(a + 1) % 3, (a + 2) % 3];
+    for (const i of [-1, 1]) {
+      const flat = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([j, k]) => corner(sides([[a, i], [b, j], [c, k]]), a));
+      face(flat[0], flat[1], flat[2]);
+      face(flat[0], flat[2], flat[3]);
+      for (const j of [-1, 1]) {
+        const [p, q] = [-1, 1].map((k) => sides([[a, i], [b, j], [c, k]]));
+        face(corner(p, a), corner(q, a), corner(q, b));
+        face(corner(p, a), corner(q, b), corner(p, b));
+        if (a < 2) face(corner([i, j, a ? 1 : -1], 0), corner([i, j, a ? 1 : -1], 1), corner([i, j, a ? 1 : -1], 2));
+      }
+    }
+  }
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+}
+
+// A box of a part's true size with eased edges: the big ones rounded, the small ones broken, the
+// long rails more than the rest. Its faces carry the uvs a plain box's do, for the drawn crate sides.
+function eased(w, h, d) {
+  const thin = Math.min(w, h, d);
+  const box = thin > 0.09 ? roundedBox(w, h, d, Math.min(0.022, thin * 0.14)) : broken(w, h, d, Math.min(0.012, thin * (Math.max(w, h, d) > 0.6 ? 0.34 : 0.2)));
+  const { position, normal } = box.attributes;
+  const uv = [];
+  for (let i = 0; i < position.count; i += 3) {
+    const n = [0, 1, 2].map((c) => normal.array[i * 3 + c] + normal.array[i * 3 + 3 + c] + normal.array[i * 3 + 6 + c]);
+    const axis = n.reduce((best, value, c) => (Math.abs(value) > Math.abs(n[best]) + 1e-6 ? c : best), 0);
+    const side = Math.sign(n[axis]);
+    for (let k = i; k < i + 3; k += 1) {
+      const [x, y, z] = [position.getX(k) / w, position.getY(k) / h, position.getZ(k) / d];
+      if (axis === 0) uv.push(0.5 - side * z, 0.5 + y);
+      else if (axis === 1) uv.push(0.5 + x, 0.5 - side * z);
+      else uv.push(0.5 + side * x, 0.5 + y);
+    }
+  }
+  return box.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+}
+
+const turned = (points, segments) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), segments);
+// A drum standing on end, `e` of its rims rolled over.
+const drum = (r, h, e, segments) => smoothed(turned([
+  [r - e, -h / 2], [r - e * 0.3, -h / 2 + e * 0.3], [r, -h / 2 + e], [r, h / 2 - e], [r - e * 0.3, h / 2 - e * 0.3], [r - e, h / 2], [0, h / 2],
+], segments), 0.9);
+// A pipe's clamp, a band with sloped shoulders round a pipe of 0.68 of its size.
+const CLAMP = smoothed(turned([[0.68, -0.5], [1, -0.3], [1, 0.3], [0.68, 0.5]], 14), 1.2);
+const HATCH_COAMING = turned([
+  [0.427, -0.015], [0.435, 0.026], [0.431, 0.052], [0.419, 0.07], [0.404, 0.077], [0.385, 0.077], [0.367, 0.068], [0.344, 0.042],
+], 28).rotateX(Math.PI / 2);
 const PORTS = Array.from({ length: 7 }, (_, i) => {
   const angle = (i - 3) * 0.47;
   return [0.274 * Math.sin(angle), 0.274 * Math.cos(angle)];
@@ -192,12 +262,11 @@ for (const [x, y] of PORTS) {
   cut.absarc(x, y, 0.044, 0, 2 * Math.PI, true);
   hatchFace.holes.push(cut);
 }
-const HATCH_FACE = new THREE.ShapeGeometry(hatchFace, 4);
-const FLAT_HATCH = new THREE.CircleGeometry(0.367, 18);
-const PORT_SEAT = new THREE.LatheGeometry([[0.062, -0.013], [0.052, 0.037], [0.042, -0.024]]
-  .map(([r, y]) => new THREE.Vector2(r, y)), 8).rotateX(Math.PI / 2);
-const PORT_RIM = new THREE.RingGeometry(0.046, 0.054, 8);
-const PORT_GLASS = new THREE.ConeGeometry(1, 1, 8, 1, true).rotateX(Math.PI / 2);
+const HATCH_FACE = new THREE.ShapeGeometry(hatchFace, 7);
+const FLAT_HATCH = new THREE.CircleGeometry(0.367, 28);
+const PORT_SEAT = turned([[0.062, -0.013], [0.06, 0.028], [0.053, 0.037], [0.046, 0.03], [0.042, -0.024]], 18).rotateX(Math.PI / 2);
+const PORT_RIM = turned([[0.055, -0.002], [0.05, 0.004], [0.045, -0.002]], 18).rotateX(Math.PI / 2);
+const PORT_GLASS = new THREE.ConeGeometry(1, 1, 14, 1, true).rotateX(Math.PI / 2);
 
 // A blaster pistol lying on its side, its barrel along +x: a heavy pistol with a long barrel, a
 // flared muzzle, a sight on top and the grip raked back. Built at the origin, then put by `at`.
@@ -269,7 +338,7 @@ function compartmentHatch(pile, m, x, y, z, deep) {
     pile.put(m.tin, FINE, [x + side * 0.21, y - 0.242, z + 0.035], [Math.PI / 2, 0, 0], [0.022, 0.042, 0.022]);
   }
   for (const offset of [-0.052, -0.026, 0, 0.026, 0.052]) {
-    pile.put(m.socket, CUBE, [x + offset, y - 0.217, z + 0.025], [0, 0, 0], [0.012, 0.065, 0.016]);
+    pile.put(m.socket, SLAT, [x + offset, y - 0.217, z + 0.025], [0, 0, 0], [0.012, 0.065, 0.016]);
   }
   for (const [u, v] of PORTS) {
     if (deep) {
@@ -281,7 +350,7 @@ function compartmentHatch(pile, m, x, y, z, deep) {
     pile.put(m.ring, PORT_RIM, [x + u, y + v, z + (deep ? 0.071 : 0.045)]);
   }
   for (const side of [-1, 1]) {
-    pile.put(m.rib, CUBE, [x + side * 0.395, y - 0.025, z + 0.043], [0, 0, side * 0.12], [0.061, 0.143, 0.061]);
+    pile.put(m.rib, CUBE, [x + side * 0.395, y - 0.025, z + 0.043], [0, 0, side * 0.12], [0.061, 0.143, 0.093]);
   }
 }
 
@@ -309,14 +378,14 @@ function pipeRun(zone, m) {
   const along = (r, y) => new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => new THREE.Vector3(...ring(SMUGGLING.from - 0.08 + ((SMUGGLING.to - SMUGGLING.from + 0.16) * i) / 12, r, y))));
   const run = new THREE.Group();
   run.name = 'falcon-smuggling-pipes';
-  for (const [r, y, thick] of [[RING.r0 + 0.14, 2.0, 0.028], [RING.r0 + 0.2, 2.07, 0.022]]) run.add(new THREE.Mesh(new THREE.TubeGeometry(along(r, y), 16, thick, 8), m.pipeRun));
+  for (const [r, y, thick] of [[RING.r0 + 0.14, 2.0, 0.028], [RING.r0 + 0.2, 2.07, 0.022]]) run.add(new THREE.Mesh(new THREE.TubeGeometry(along(r, y), 16, thick, 10), m.pipeRun));
   const box = new THREE.Mesh(new THREE.TubeGeometry(along(RING.r0 + 0.1, 1.9), 16, 0.034, 4), m.conduit);
   run.add(box);
   const span = SMUGGLING.to - SMUGGLING.from + 0.16;
   const clamps = Math.round((span * (RING.r0 + 0.15)) / 0.5);
   for (let k = 0; k <= clamps; k += 1) {
     const b = SMUGGLING.from - 0.08 + (span * k) / clamps;
-    const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.15), m.socket);
+    const clamp = new THREE.Mesh(eased(0.03, 0.22, 0.15), m.socket);
     clamp.position.set(...ring(b, RING.r0 + 0.14, 1.98));
     clamp.rotation.y = b;
     run.add(clamp);
@@ -329,44 +398,61 @@ export function build({ zones }) {
   const shared = surfaces();
   const m = {
     deck: ringDeckMaterial(),
-    under: std('#B9B4AC', { rough: 0.6, metal: 0.35, emissive: '#4A4640', ei: 0.05 }),
-    edge: std('#96989A', { rough: 0.62, metal: 0.35 }),
+    under: std('#B9B4AC', { rough: 0.6, metal: 0.35, flat: false }),
+    edge: std('#96989A', { rough: 0.62, metal: 0.35, flat: false }),
     rim: shared.frame.clone(),
-    hold: std('#FFFFFF', { rough: 0.85, metal: 0.25, side: THREE.BackSide }),
-    rib: std('#55585D', { rough: 0.7, metal: 0.4 }),
-    olive: std('#B1AC9E', { rough: 0.75, metal: 0.15 }),
+    hold: std('#FFFFFF', { rough: 0.85, metal: 0.25, side: THREE.BackSide, flat: false }),
+    rib: std('#55585D', { rough: 0.7, metal: 0.4, flat: false }),
+    olive: std('#B1AC9E', { rough: 0.75, metal: 0.15, flat: false }),
     rust: std('#ABA29A', { rough: 0.75, metal: 0.15 }),
-    case: std('#A3AAA8', { rough: 0.71, metal: 0.12 }),
-    tin: std('#8A8C8E', { rough: 0.5, metal: 0.6 }),
+    case: std('#A3AAA8', { rough: 0.71, metal: 0.12, flat: false }),
+    tin: std('#8A8C8E', { rough: 0.5, metal: 0.6, flat: false }),
     spice: std('#82929D', { rough: 0.6, metal: 0.1 }),
-    cloth: std('#5A2721', { rough: 1 }),
-    gun: std('#42464C', { rough: 0.47, metal: 0.51 }),
+    cloth: std('#5A2721', { rough: 1, flat: false }),
+    gun: std('#42464C', { rough: 0.47, metal: 0.51, flat: false }),
     steel: shared.grip.clone(),
-    grip: std('#4A3A2E', { rough: 0.8 }),
-    cell: std('#9A9DA2', { rough: 0.4, metal: 0.6 }),
-    cap: std('#B5552F', { rough: 0.6 }),
-    cable: std('#1A1A1C', { rough: 0.7 }),
+    grip: std('#4A3A2E', { rough: 0.8, flat: false }),
+    cell: std('#9A9DA2', { rough: 0.4, metal: 0.6, flat: false }),
+    cap: std('#B5552F', { rough: 0.6, flat: false }),
+    cable: std('#1A1A1C', { rough: 0.7, flat: false }),
     strip: basic('#D4DBE2'),
-    ring: std('#B8AB65', { rough: 0.44, metal: 0.32, emissive: '#8D804F', ei: 0.36 }),
-    glass: std('#50616A', { rough: 0.18, metal: 0.26, emissive: '#3A555E', ei: 0.2, flat: false }),
-    socket: std('#1E1F21', { rough: 0.6, metal: 0.3 }),
+    ring: std('#B8AB65', { rough: 0.44, metal: 0.32, flat: false }),
+    glass: std('#50616A', { rough: 0.18, metal: 0.26, flat: false }),
+    socket: std('#1E1F21', { rough: 0.6, metal: 0.3, flat: false }),
     pipeRun: std('#6E6A64', { rough: 0.45, metal: 0.6, flat: false }),
     conduit: std('#3E3C3A', { rough: 0.6, metal: 0.4 }),
     slit: basic('#FFF1D6', { opacity: 0, additive: true }),
     hit: new THREE.MeshBasicMaterial({ visible: false }),
   };
   m.under.map = plateUnder();
-  m.under.emissiveMap = m.under.map;
+  m.under.normalMap = relief(m.under.map.image);
+  m.rim.flatShading = false;
   m.olive.map = crateSide('#737C7D', '#B2B6B4');
   m.rust.map = crateSide('#656D70', '#A7AEAE');
   m.hold.map = holdWall();
+  m.hold.normalMap = relief(m.hold.map.image, { strength: 3 });
   // The plates, the compartments and the cargo are worn as the corridor over them is (wear.js).
   const worn = (material, o = {}) => wear(material, { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0.006, relief: 0.45, bare: '#6E6A64', contrast: 1.4, mirror: 0.3, fill: 1, ...o });
   // Little bare metal down here: chips catch what light there is and read as dust.
-  for (const material of [m.under, m.edge, m.rim, m.hold, m.rib, m.olive, m.rust, m.case, m.spice, m.socket]) worn(material);
-  for (const material of [m.tin, m.gun, m.steel, m.cell, m.pipeRun]) worn(material, { chips: 0.015, mirror: 0.6, bare: '#8A857D' });
-  worn(m.conduit, { chips: 0.01 });
-  worn(m.cloth, { grime: 0.6, chips: 0, relief: 0.2, spread: 0.2 });
+  // Over the wear, photographed grain: mottled steel on what the ship is built of, brushed metal on
+  // what is handled, moulded enamel on the cases, cloth, rubber and leather on the rest.
+  const bareSteel = { set: 'steel', setScale: 0.6, setStrength: [0.6, 1.3, 1] };
+  const brushed = { set: 'metal', setScale: 0.3, setStrength: [1.2, 2, 1.4], chips: 0, mirror: 0.6 };
+  const enamel = { set: 'plastic', setScale: 0.4, setStrength: [1.5, 3, 1.5] };
+  const rubber = { set: 'rubber', setScale: 0.4, setStrength: [0.5, 1, 1], chips: 0 };
+  for (const material of [m.under, m.rim, m.hold, m.rib, m.rust, m.conduit]) worn(material, bareSteel);
+  for (const material of [m.edge, m.gun, m.steel, m.cell]) worn(material, brushed);
+  for (const material of [m.tin, m.pipeRun]) worn(material, { ...bareSteel, chips: 0, mirror: 0.6 });
+  worn(m.case, enamel);
+  worn(m.cap, { ...enamel, grime: 0.5 });
+  worn(m.olive, { ...bareSteel, setScale: 0.5, setStrength: [0.45, 1.6, 1] });
+  for (const material of [m.socket, m.cable]) worn(material, rubber);
+  worn(m.grip, { set: 'leather', setScale: 0.2, setStrength: [0.6, 3, 1.5], chips: 0 });
+  worn(m.cloth, { set: 'canvas', setScale: 0.3, setStrength: [0.7, 1.6, 0.8], grime: 0.6, chips: 0, relief: 0.2, spread: 0.2 });
+  worn(m.spice);
+  // The portholes' brass and glass shine by the lamp over them, not from within.
+  worn(m.ring, { ...brushed, grime: 0.5, fill: 1.8 });
+  worn(m.glass, { grime: 0.3, chips: 0, relief: 0, mirror: 1.4, fill: 6 });
   // What goes dark down in a compartment once the plates are shut over the owner: the corridor's
   // lamps light everything under the deck as well, so the walls and the cargo are dimmed instead.
   const dims = [m.hold, m.rib, m.rim, m.olive, m.rust, m.case, m.tin, m.cloth, m.gun, m.steel, m.grip, m.cell, m.cap, m.cable, m.under, m.edge, m.socket].map((material) => ({ material, base: material.color.clone() }));
@@ -419,16 +505,16 @@ export function build({ zones }) {
     for (const side of [-1, 1]) {
       for (const k of [-0.55, 0.55]) pile.put(m.rib, CUBE, [bx + k, (upper - DEEP) / 2, bz + side * (hz - 0.015)], [0, 0, 0], [0.05, DEEP + upper, 0.03]);
       pile.put(m.rib, CUBE, [bx, -DEEP * 0.45, bz + side * (hz - 0.02)], [0, 0, 0], [hx * 2, 0.05, 0.03]);
-      for (const end of [-1, 1]) pile.put(m.rim, CUBE, [end * (ALONG / 2 - 0.05), -0.06, side * (ACROSS / 2 - 0.05)], [0, 0, 0], [0.1, 0.03, 0.1]);
-      pile.put(m.rim, CUBE, [0, -0.022, side * (ACROSS / 2 - 0.005)], [0, 0, 0], [ALONG + 0.018, 0.036, 0.034]);
-      pile.put(m.rim, CUBE, [side * (ALONG / 2 - 0.005), -0.022, 0], [0, 0, 0], [0.034, 0.036, ACROSS + 0.018]);
+      for (const end of [-1, 1]) pile.put(m.rim, SLAT, [end * (ALONG / 2 - 0.05), -0.06, side * (ACROSS / 2 - 0.05)], [0, 0, 0], [0.1, 0.03, 0.1]);
+      pile.put(m.rim, SLAT, [0, -0.022, side * (ACROSS / 2 - 0.005)], [0, 0, 0], [ALONG + 0.018, 0.036, 0.034]);
+      pile.put(m.rim, SLAT, [side * (ALONG / 2 - 0.005), -0.022, 0], [0, 0, 0], [0.034, 0.036, ACROSS + 0.018]);
     }
-    for (const k of [-0.25, 0.25]) pile.put(m.rib, CUBE, [0, -DEEP + 0.01, k], [0, 0, 0], [ALONG, 0.02, 0.05]);
+    for (const k of [-0.25, 0.25]) pile.put(m.rib, SLAT, [0, -DEEP + 0.01, k], [0, 0, 0], [ALONG, 0.02, 0.05]);
     // Raised service runs and the small, warm portholes on the circular hatch (23, 24).
     for (const [y, r, offset] of [[-0.265, 0.029, 0.15], [-0.376, 0.02, 0.098]]) {
       const z = bz - hz + offset;
       pile.put(m.steel, CYL_SHELL, [bx, y, z], [0, 0, Math.PI / 2], [r, hx * 1.89, r]);
-      for (const k of [-0.41, 0.46]) pile.put(m.tin, FINE, [bx + k, y, z], [0, 0, Math.PI / 2], [r * 1.45, 0.044, r * 1.45]);
+      for (const k of [-0.41, 0.46]) pile.put(m.tin, CLAMP, [bx + k, y, z], [0, 0, Math.PI / 2], [r * 1.45, 0.044, r * 1.45]);
     }
     if (wide) {
       const z = bz - hz + 0.11;
@@ -445,7 +531,7 @@ export function build({ zones }) {
           [bx + 0.72, -0.43 - offset * 0.52, z + offset],
           [bx + 0.72, -0.68 - offset * 0.52, z + offset],
         ].map((p) => new THREE.Vector3(...p)));
-        pile.put(i === 1 ? m.tin : m.cable, new THREE.TubeGeometry(run, 7, 0.017, 4, false), [0, 0, 0]);
+        pile.put(i === 1 ? m.tin : m.cable, new THREE.TubeGeometry(run, 13, 0.017, 7, false), [0, 0, 0]);
       }
     }
     const wall = bz + hz;
@@ -469,11 +555,11 @@ export function build({ zones }) {
         }
       }
       const [x, z] = tank;
-      pile.put(m.tin, ROUND, [x, floor + 0.24, z], [0, 0, 0], [0.16, 0.48, 0.16]);
+      pile.put(m.tin, drum(0.16, 0.48, 0.03, 22), [x, floor + 0.24, z]);
       pile.put(m.rib, CYL_SHELL, [x, floor + 0.31, z], [0, 0, 0], [0.166, 0.043, 0.166]);
       pile.put(m.steel, FINE, [x, floor + 0.48, z], [0, 0, 0], [0.051, 0.04, 0.051]);
       const top = floor + 0.62;
-      pile.put(m.tin, ROUND, [0.49, top + 0.04, 0.25], [0, 0, 0], [0.08, 0.08, 0.08]);
+      pile.put(m.tin, drum(0.08, 0.08, 0.01, 22), [0.49, top + 0.04, 0.25]);
       for (let i = 0; i < 7; i += 1) {
         const a = i * 0.9;
         pile.put(m.spice, new THREE.OctahedronGeometry(1, 0), [0.49 + Math.cos(a) * 0.045 * hash(i), top + 0.085, 0.25 + Math.sin(a) * 0.045 * hash(i)], [hash(i + 1) * 3, hash(i + 2) * 3, 0], [0.018, 0.026, 0.018]);
@@ -487,8 +573,8 @@ export function build({ zones }) {
       blaster(pile, m, [0.44, top + 0.03, -0.06], 0.25 + Math.PI / 2);
       pile.put(m.cell, CUBE, [0.45, top + 0.05, 0.28], [0, 0.3, 0], [0.2, 0.1, 0.13]);
       for (let i = 0; i < 4; i += 1) pile.put(m.cap, ROUND, [0.45 + Math.cos(0.3) * (i - 1.5) * 0.045, top + 0.105, 0.28 - Math.sin(0.3) * (i - 1.5) * 0.045], [0, 0, 0], [0.016, 0.012, 0.016]);
-      pile.put(m.cable, new THREE.TorusGeometry(1, 0.13, 5, 14), [0.33, floor + 0.015, 0.33], [Math.PI / 2, 0, 0], [0.12, 0.12, 0.1]);
-      pile.put(m.cable, new THREE.TorusGeometry(1, 0.13, 5, 14), [0.34, floor + 0.04, 0.34], [Math.PI / 2, 0, 0.4], [0.1, 0.1, 0.1]);
+      pile.put(m.cable, new THREE.TorusGeometry(1, 0.13, 6, 20), [0.33, floor + 0.015, 0.33], [Math.PI / 2, 0, 0], [0.12, 0.12, 0.1]);
+      pile.put(m.cable, new THREE.TorusGeometry(1, 0.13, 6, 20), [0.34, floor + 0.04, 0.34], [Math.PI / 2, 0, 0.4], [0.1, 0.1, 0.1]);
     }
     pile.done();
     // The light in the slits round the plate, on the tops of the walls just under the deck: it
@@ -530,18 +616,18 @@ export function build({ zones }) {
     frame.add(hinge);
     const lid = target(`smuggling-plate-${plate.id}`, [ALONG - SLIT * 2, 0.06, ACROSS - SLIT * 2], [0, -0.02, ACROSS / 2], hinge);
     hinge.add(new THREE.Mesh(plateTop(plate), m.deck));
-    const slab = new THREE.Mesh(CUBE, [m.edge, m.edge, m.edge, m.under, m.edge, m.edge]);
-    slab.scale.set(ALONG - SLIT * 2, 0.012, ACROSS - SLIT * 2);
+    const slab = new THREE.Mesh(eased(ALONG - SLIT * 2, 0.012, ACROSS - SLIT * 2), m.edge);
     slab.position.set(0, -0.007, ACROSS / 2);
     hinge.add(slab);
+    const under = new THREE.Mesh(new THREE.PlaneGeometry(ALONG - SLIT * 2 - 0.008, ACROSS - SLIT * 2 - 0.008).rotateX(Math.PI / 2), m.under);
+    under.position.set(0, -0.0135, ACROSS / 2);
+    hinge.add(under);
     for (const k of [-0.42, 0, 0.42]) {
-      const strut = new THREE.Mesh(CUBE, m.rib);
-      strut.scale.set(0.035, 0.015, ACROSS - 0.22);
+      const strut = new THREE.Mesh(eased(0.035, 0.015, ACROSS - 0.22), m.rib);
       strut.position.set(k, -0.020, ACROSS / 2);
       hinge.add(strut);
     }
-    const grip = new THREE.Mesh(CUBE, m.steel);
-    grip.scale.set(0.2, 0.025, 0.03);
+    const grip = new THREE.Mesh(eased(0.2, 0.025, 0.03), m.steel);
     grip.position.set(-0.2, -0.036, ACROSS / 2 + 0.1);
     hinge.add(grip);
     plates.push({ ...plate, hinge, lid, down, up, hide, slits, click: 0, holed: false, open: 0, target: false });
