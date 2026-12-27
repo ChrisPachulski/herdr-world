@@ -849,7 +849,7 @@ const SMUGGLING_AREAS = [
     name: 'Smuggling holds',
     zone: 'ring',
     origin: ring(SM_MID, RING.mid),
-    budget: 3500,
+    budget: 10500,
     lights: 1,
     spawn: { at: ring(SM_MID, RING.r1 - 0.4), facing: SM_MID - 0.5 },
     shapes: [SMUGGLING_FLOOR],
@@ -860,7 +860,7 @@ const SMUGGLING_AREAS = [
     name: `Smuggling hold, ${plate.name}`,
     zone: 'ring',
     origin: downAt(plate),
-    budget: 250,
+    budget: 750,
     lights: 0,
     spawn: { at: downAt(plate), facing: plate.bearing - Math.PI / 2 },
     shapes: [compartmentFloor(plate)],
@@ -1050,7 +1050,7 @@ export const BUDGET = {
   cockpit: 125000,                                      // the tube and the cockpit
   hold: 112000,                                         // with the angled corner at the starboard door and the bay behind the port one
   turrets: 27300,                                       // the well, its padded shaft and the two pods
-  smuggling: 4800,
+  smuggling: 14400,
   quarters: 90000,                                      // the bunks, the engine room and the access bay
   entry: 3000,                                          // what is built round the hull outside while boarding
   seen: 299500,
