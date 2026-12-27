@@ -2,7 +2,8 @@
 // The ring, room spurs, ladder and four lift stops share their walkable joins in plan.js.
 import { THREE, std, basic, box, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
 import { DECKS, MIDDLE, TURBOLIFT } from './plan.js';
-import { alarm, alertPanel, flash, hitBox } from './kit.js';
+import { alarm, alertPanel, flash, hitBox, mirrorRoom, roundedBox } from './kit.js';
+import { occlude, palette, surroundings, wear } from '../../../storyboard/shipkit.js';
 import { join, made, markOf } from '../fixed.js';
 
 const { SX, SZ, CAR, HALF, R, IN, OUT, TALL, COVE, LINE, SPUR, DOOR, FACE, TAU, ARCHES, LADDER, ROUND, BITE, round, spurs, gapOf, LOBBY, LOBBY_GAPS, spans, STOPS, carPoint, CAR_DOORS, SERVICE_DOORS } = TURBOLIFT;
@@ -13,7 +14,16 @@ export const { AREAS, DOORWAYS } = TURBOLIFT;
 ///////////////
 
 // Shapes of one material gathered and drawn as one mesh each: quads given by their corners, and
-// any three.js shape moved, turned and sized.
+// any three.js shape moved, turned and sized. A quad may give the way its surface faces at each
+// corner, into the room, so that a curve built of flats is lit as a curve. A box is given rounded
+// edges to catch the light, but for slivers and lamps, where nothing would show.
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+const EDGE = 0.012;
+const eased = (material, w, h, d, r = EDGE) => {
+  const thin = Math.min(w, h, d);
+  const sliver = thin < 0.025 || (thin < 0.035 && Math.max(w, h, d) < 0.5);
+  return sliver || !material.isMeshStandardMaterial ? 0 : Math.min(r, thin * 0.34);
+};
 const dummy = new THREE.Object3D();
 function pile() {
   const by = new Map();
@@ -21,20 +31,27 @@ function pile() {
     if (!by.has(material)) by.set(material, []);
     by.get(material).push(piece);
   };
-  const placed = ({ geometry: given, at, turn, size }) => {
-    const geometry = made(given);
+  const placed = ({ geometry: given, at, turn, size, r }) => {
+    const geometry = r ? roundedBox(...size, r) : made(given);
     dummy.position.set(...at);
     dummy.rotation.set(...turn);
-    dummy.scale.set(...size);
+    dummy.scale.set(...(r ? [1, 1, 1] : size));
     dummy.updateMatrix();
     const piece = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     piece.applyMatrix4(dummy.matrix);
     piece.dispose();
-    return { array: piece.attributes.position.array };
+    return { array: piece.attributes.position.array, normals: piece.attributes.normal.array };
   };
+  // A quad is wound so that its front is the side its normals are on.
   const ORDER = [0, 1, 2, 0, 2, 3];
-  const flat = ({ corners, normals, uv }) => ({ array: ORDER.flatMap((i) => [...corners[i]]), normals: normals && ORDER.flatMap((i) => normals[i]), uv: uv && ORDER.flatMap((i) => uv[i]) });
-  const joined = ([material, pieces]) => {
+  const BACK = [0, 2, 1, 0, 3, 2];
+  const flat = ({ corners: [a, b, c, d], normals }) => {
+    const face = cross(less(c, a), less(d, b));
+    const order = normals && dot(face, normals[0]) + dot(face, normals[2]) < 0 ? BACK : ORDER;
+    const ends = [a, b, c, d];
+    return { array: order.flatMap((i) => ends[i]), normals: normals && order.flatMap((i) => normals[i]) };
+  };
+  const joined = ([, pieces]) => {
     const arrays = pieces.map((piece) => (piece.corners ? flat(piece) : placed(piece)));
     const count = arrays.reduce((sum, { array }) => sum + array.length, 0);
     const position = new Float32Array(count);
@@ -46,22 +63,19 @@ function pile() {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
     geometry.computeVertexNormals();
-    const coords = material.map ? new Float32Array(count / 3 * 2) : null;
     at = 0;
-    for (const { array, normals, uv } of arrays) {
+    for (const { array, normals } of arrays) {
       if (normals) geometry.attributes.normal.array.set(normals, at);
-      if (coords && uv) coords.set(uv, at / 3 * 2);
       at += array.length;
     }
-    if (coords) geometry.setAttribute('uv', new THREE.BufferAttribute(coords, 2));
     return geometry;
   };
   return {
-    quad: (material, a, b, c, d, normals, uv) => add(material, { corners: [a, b, c, d], normals, uv }),
-    put: (material, geometry, at, turn = [0, 0, 0], size = [1, 1, 1]) => add(material, { geometry, at, turn, size }),
+    quad: (material, a, b, c, d, normals) => add(material, { corners: [a, b, c, d], normals }),
+    put: (material, geometry, at, turn = [0, 0, 0], size = [1, 1, 1]) => add(material, { geometry, at, turn, size, r: geometry === BOX ? eased(material, ...size) : 0 }),
     done(parent) {
       const pieces = [...by.values()].flat();
-      const mark = pieces.reduce((sum, { corners, at, turn, size }) => (corners ?? [at, turn, size]).reduce((all, list) => markOf(list, all), sum), 0);
+      const mark = pieces.reduce((sum, { corners, at, turn, size, r }) => (corners ?? [at, turn, size, [r]]).reduce((all, list) => markOf(list, all), sum), 0);
       const geometries = join({ finishes: by.size, pieces: pieces.length, mark }, () => [...by].map(joined));
       [...by.keys()].forEach((material, i) => parent.add(new THREE.Mesh(geometries[i], material)));
       by.clear();
@@ -69,37 +83,48 @@ function pile() {
   };
 }
 
-const BOX = new THREE.BoxGeometry(1, 1, 1);
+const less = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => {
+  const long = Math.hypot(...a) || 1;
+  return [a[0] / long, a[1] / long, a[2] / long];
+};
+const mix = (a, k, b, n) => unit([0, 1, 2].map((i) => a[i] * k + b[i] * n));
 
+// A box of its own (a part that moves, or stands in the car), its edges eased the same way.
+function soft(parent, w, h, d, material, x, y, z, r) {
+  const mesh = box(parent, w, h, d, material, x, y, z, false);
+  const round = eased(material, w, h, d, r);
+  if (round) mesh.geometry = roundedBox(w, h, d, round);
+  return mesh;
+}
 
-const lit = (color, o = {}) => std(color, {
-  rough: o.rough ?? 0.52, metal: o.metal ?? 0.06, flat: false,
-  emissive: color, ei: o.ei ?? 0.30, side: THREE.DoubleSide,
-});
+// Nothing painted glows from within: the lamps and the fill light it (worn, below).
+const lit = (color, o = {}) => std(color, { rough: o.rough ?? 0.52, metal: o.metal ?? 0.06, flat: false, side: THREE.DoubleSide });
 
 function materials() {
   return {
-    carpet: lit('#22272C', { rough: 0.23, metal: 0.18, ei: 0.10 }),
-    wall: lit('#D2D6CD'),
-    panelEdge: lit('#C3CEC6', { rough: 0.39, ei: 0.29 }),
-    panelBevel: lit('#CCD5CE', { rough: 0.37, ei: 0.28 }),
-    panel: lit('#C6D0C6', { rough: 0.41 }),
-    panelSkin: panelSkin(),
-    rib: lit('#DAE0D6'),
-    base: lit('#5C6765'),
-    trim: lit('#A1ADAA'),
-    ceiling: lit('#D7DBD1'),
+    carpet: lit('#1E2429', { rough: 0.2, metal: 0.15 }),
+    wall: lit('#C6CCC7', { rough: 0.36 }),
+    panel: lit('#D9DFDA', { rough: 0.24 }),
+    rib: lit('#D3DAD5', { rough: 0.34, metal: 0.4 }),
+    panelEdge: lit('#A9B4B0', { rough: 0.36, metal: 0.4 }),
+    base: lit('#4A5454'),
+    trim: lit('#A1ADAA', { rough: 0.36, metal: 0.4 }),
+    ceiling: lit('#D7DBD1', { rough: 0.6 }),
     strip: basic('#E9F5EF', { side: THREE.DoubleSide }),
-    bar: lit('#58676A', { ei: 0.18 }),
-    frame: lit('#30383B', { ei: 0.12 }),
-    door: lit('#ABB5AE'),
-    seam: lit('#242E33', { ei: 0.09 }),
+    bar: lit('#58676A'),
+    frame: lit('#1F2629', { rough: 0.38 }),
+    door: lit('#ABB5AE', { rough: 0.38, metal: 0.45 }),
+    leaf: lit('#ABB5AE', { rough: 0.38, metal: 0.45 }),
+    leafSteel: lit('#ACC0BD', { metal: 0.5, rough: 0.34 }),
     grey: lit('#C2CBC2'),
-    car: lit('#CFD5CF'),
+    car: lit('#CFD5CF', { rough: 0.38 }),
     round: lit('#9CA9A8'),
     yellow: lit('#CEAB56'),
-    steel: lit('#ACC0BD', { metal: 0.32, rough: 0.37 }),
-    black: lit('#253035', { ei: 0.13 }),
+    steel: lit('#ACC0BD', { metal: 0.5, rough: 0.34 }),
+    black: lit('#253035'),
     lamp: basic('#F3B795'),
     dim: basic('#2F6269'),
     button: basic('#C8E8EC'),
@@ -124,19 +149,47 @@ const roofNormal = (u, width, x = 1, z = 0) => {
 const DOOR_HEAD = 2.08;
 const turnOf = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+// How a wall leans at each height of VAULT: the way its curve runs there, the two flats that meet averaged.
+const RUN = VAULT.map((_, i) => {
+  const ways = [[i - 1, i], [i, i + 1]].filter(([a, b]) => VAULT[a] && VAULT[b]).map(([a, b]) => {
+    const [l, h] = [VAULT[b][0] - VAULT[a][0], VAULT[b][1] - VAULT[a][1]];
+    return [l / Math.hypot(l, h), h / Math.hypot(l, h)];
+  });
+  return [0, 1].map((k) => ways.reduce((sum, way) => sum + way[k], 0) / ways.length);
+});
+const STEP = 0.001;
 function wallStrip(p, m, point, a, b, low = 0) {
+  const facing = (s, i) => {
+    const [l, h] = VAULT[i];
+    const from = point(s, l, h);
+    const n = unit(cross(less(point(s + STEP, l, h), point(s - STEP, l, h)), less(point(s, l + RUN[i][0] * STEP, h + RUN[i][1] * STEP), from)));
+    return dot(n, less(point(s, l + STEP, h), from)) < 0 ? n.map((v) => -v) : n;
+  };
+  const [near, far] = [a, b].map((s) => VAULT.map((_, i) => facing(s, i)));
   for (let i = 0; i < SKIN.length; i += 1) {
     const [l0, h0] = VAULT[i];
     const [l1, h1] = VAULT[i + 1];
     if (h1 <= low) continue;
     const h = Math.max(h0, low);
     const lean = l0 + ((h - h0) / (h1 - h0)) * (l1 - l0);
-    p.quad(m[SKIN[i]], point(a, lean, h), point(b, lean, h), point(b, l1, h1), point(a, l1, h1));
+    p.quad(m[SKIN[i]], point(a, lean, h), point(b, lean, h), point(b, l1, h1), point(a, l1, h1), [near[i], far[i], far[i + 1], near[i + 1]]);
   }
 }
 
+// Where a wall of the ring meets a straight one: a strip that turns from the one to the other.
+// Each end is the point of its wall at (lean, height), and the way that wall faces.
+function turnIn(p, m, y, [ringAt, ringWay], [flatAt, flatWay]) {
+  const facing = (way, i) => unit([way[0] * RUN[i][1], -RUN[i][0], way[1] * RUN[i][1]]);
+  for (let i = 0; i < SKIN.length; i += 1) {
+    const [[l0, h0], [l1, h1]] = [VAULT[i], VAULT[i + 1]];
+    p.quad(m[SKIN[i]], ringAt(l0, y + h0), flatAt(l0, y + h0), flatAt(l1, y + h1), ringAt(l1, y + h1),
+      [facing(ringWay, i), facing(flatWay, i), facing(flatWay, i + 1), facing(ringWay, i + 1)]);
+  }
+}
+
+const FINE = 16;                                    // flats to a radian of the ring: none is seen as one
 function arcStrip(p, material, y, a0, a1, r0, r1, offset = 0) {
-  const steps = Math.max(1, Math.ceil((a1 - a0) * 8));
+  const steps = Math.max(1, Math.ceil((a1 - a0) * FINE));
   for (let i = 0; i < steps; i += 1) {
     const a = a0 + ((a1 - a0) * i) / steps;
     const b = a0 + ((a1 - a0) * (i + 1)) / steps;
@@ -148,7 +201,7 @@ function ringSide(p, m, y, r, inward, runs, cut = []) {
   const at = (b, l, h) => round(b, r + inward * l, y + h);
   const draw = (list, low) => {
     for (const [a0, a1] of list) {
-      const n = Math.max(1, Math.ceil((a1 - a0) * 8));
+      const n = Math.max(1, Math.ceil((a1 - a0) * FINE));
       for (let i = 0; i < n; i += 1) wallStrip(p, m, at, a0 + (a1 - a0) * i / n, a0 + (a1 - a0) * (i + 1) / n, low);
     }
   };
@@ -156,7 +209,7 @@ function ringSide(p, m, y, r, inward, runs, cut = []) {
   draw(cut, DOOR_HEAD);
 }
 
-function flatWall(p, m, y, a, b, normal, cuts = [], head = DOOR_HEAD, detail = false) {
+function flatWall(p, m, y, a, b, normal, cuts = [], head = DOOR_HEAD) {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const along = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
   const at = (s, lean, h) => [a[0] + along[0] * s + normal[0] * lean, y + h, a[1] + along[1] * s + normal[1] * lean];
@@ -169,7 +222,7 @@ function flatWall(p, m, y, a, b, normal, cuts = [], head = DOOR_HEAD, detail = f
   wallStrip(p, m, at, from, length);
   for (let s = 0.7; s < length - 0.54; s += 1.18) {
     if (cuts.every(([c0, c1]) => s < c0 - 0.65 || s > c1 + 0.65)) {
-      recesses(p, m, at, s, 1.02, detail && s > length - 6);
+      recesses(p, m, at, s, 1.02);
     }
   }
 }
@@ -180,62 +233,56 @@ const corners = (w, h, r, turns = [0, 0.5, 1]) => [[1, -1], [1, 1], [-1, 1], [-1
     return [x * (w / 2 - r) + r * Math.cos(a), y * (h / 2 - r) + r * Math.sin(a)];
   }));
 
-function panelSkin() {
-  const material = lit('#FFFFFF', { rough: 0.47, ei: 0.21 });
-  material.map = canvasTex(256, 144, (pen, w, h) => {
-    const bevel = pen.createLinearGradient(0, 0, w * 0.32, h);
-    bevel.addColorStop(0, '#E3E3D9');
-    bevel.addColorStop(0.35, '#A9B6AD');
-    bevel.addColorStop(1, '#D9DCD3');
-    pen.fillStyle = bevel;
-    pen.beginPath();
-    pen.roundRect(1, 1, w - 2, h - 2, 30);
-    pen.fill();
-    const face = pen.createLinearGradient(0, 0, 0, h);
-    face.addColorStop(0, '#A9B5AA');
-    face.addColorStop(0.24, '#C1CDC1');
-    face.addColorStop(0.78, '#C6CFC3');
-    face.addColorStop(1, '#D7DDD1');
-    pen.fillStyle = face;
-    pen.beginPath();
-    pen.roundRect(8, 8, w - 16, h - 16, 25);
-    pen.fill();
-  });
-  material.alphaTest = 0.40;
-  return material;
-}
-
-// Use physical profiles in the near spur and shallow moulded skins along the long corridor runs.
-function recesses(p, m, at, centre, width, detail = false, divisions = 1) {
+// Moulded panels, three to a bay, one over the other: each stands proud of the wall in a rounded
+// rim and dishes in to its face, with a slot of light in a steel channel along its foot. A panel is
+// given in flats enough (`divisions`) to follow the ring's curve. Each loop round it is
+// [in from its edge, out from the wall, how far it turns out toward the edge in radians].
+const LOOPS = [[0, -0.004, 1.15], [0.014, 0.026, 0.1], [0.062, 0.015, 0]];
+const BEND = 5;                                     // points to a rounded corner
+function recesses(p, m, at, centre, width, divisions = 1) {
   for (const [[l0, h0], [l1, h1]] of [[PROFILE[2], PROFILE[3]], [PROFILE[3], PROFILE[4]], [PROFILE[4], PROFILE[5]]]) {
     const rise = h1 - h0;
     const height = rise - 0.055;
     const mid = (h0 + h1) / 2;
     const lean = (h) => l0 + ((h - h0) / rise) * (l1 - l0);
     const point = (s, h, d) => at(centre + s, lean(mid + h) + d, mid + h);
-    if (detail) {
-      const radius = Math.min(0.17, height * 0.43);
-      const turns = [0, 0.25, 0.5, 0.75, 1];
-      const border = corners(width, height, radius, turns).map(([s, h]) => point(s, h, 0.032));
-      const dish = corners(width - 0.078, height - 0.066, radius - 0.033, turns).map(([s, h]) => point(s, h, 0.010));
-      for (let i = 0; i < border.length; i += 1) {
-        const j = (i + 1) % border.length;
-        p.quad(i < border.length / 2 ? m.panelBevel : m.panelEdge, border[i], border[j], dish[j], dish[i]);
-      }
-      for (let i = 1; i < dish.length - 1; i += 2) p.quad(m.panel, dish[0], dish[i], dish[i + 1], dish[i + 2]);
-    } else {
-      const edge = (u, h) => point((u - 0.5) * width, h * height / 2, 0.018);
+    const radius = Math.min(0.17, height * 0.43);
+    const inward = (s, h) => unit(less(point(s, h, STEP), point(s, h, 0)));
+    const loops = LOOPS.map(([inset, d, tilt]) => {
+      const [w, tall, r] = [width - 2 * inset, height - 2 * inset, radius - inset];
+      const turned = corners(w, tall, r, Array.from({ length: BEND }, (_, i) => i / (BEND - 1))).map(([s, h], i) => {
+        const a = (Math.floor(i / BEND) - 1 + (i % BEND) / (BEND - 1)) * Math.PI / 2;
+        return [s, h, Math.cos(a), Math.sin(a)];
+      });
+      const along = (side) => Array.from({ length: divisions - 1 }, (_, i) => [side * (w / 2 - r) * (1 - 2 * (i + 1) / divisions), side * tall / 2, 0, side]);
+      return [...turned.slice(0, 2 * BEND), ...along(1), ...turned.slice(2 * BEND), ...along(-1)].map(([s, h, x, y]) => {
+        const out = unit(less(point(s + x * STEP, h + y * STEP, 0), point(s, h, 0)));
+        return { at: point(s, h, d), n: mix(inward(s, h), Math.cos(tilt), out, Math.sin(tilt)), s, h };
+      });
+    });
+    for (let k = 1; k < loops.length; k += 1) {
+      const [outer, inner] = [loops[k - 1], loops[k]];
+      outer.forEach((from, i) => {
+        const [to, near, far] = [outer[(i + 1) % outer.length], inner[(i + 1) % outer.length], inner[i]];
+        p.quad(m.panel, from.at, to.at, near.at, far.at, [from.n, to.n, near.n, far.n]);
+      });
+    }
+    // The face, in upright strips between the top of the last loop and its foot.
+    const depth = LOOPS.at(-1)[1];
+    const top = loops.at(-1).slice(BEND, 3 * BEND + divisions - 1);
+    for (let i = 1; i < top.length; i += 1) {
+      const [a, b] = [top[i - 1], top[i]];
+      p.quad(m.panel, a.at, b.at, point(b.s, -b.h, depth), point(a.s, -a.h, depth), [a.n, b.n, inward(b.s, -b.h), inward(a.s, -a.h)]);
+    }
+    const foot = -height / 2 + 0.1;
+    const band = (material, reach, low, high, d) => {
       for (let i = 0; i < divisions; i += 1) {
-        const a = i / divisions, b = (i + 1) / divisions;
-        p.quad(m.panelSkin, edge(a, -1), edge(b, -1), edge(b, 1), edge(a, 1), null, [[a, 0], [b, 0], [b, 1], [a, 1]]);
+        const [a, b] = [i, i + 1].map((j) => (j / divisions * 2 - 1) * reach * width);
+        p.quad(material, point(a, foot + low, d), point(b, foot + low, d), point(b, foot + high, d), point(a, foot + high, d));
       }
-    }
-    const bottom = -height / 2 + 0.085;
-    for (let i = 0; i < divisions; i += 1) {
-      const a = i / divisions * 0.62 - 0.31, b = (i + 1) / divisions * 0.62 - 0.31;
-      p.quad(m.strip, point(width * a, bottom, 0.030), point(width * b, bottom, 0.030),
-        point(width * b * 0.94, bottom + 0.017, 0.030), point(width * a * 0.94, bottom + 0.017, 0.030));
-    }
+    };
+    band(m.panelEdge, 0.325, -0.013, 0.03, 0.019);
+    band(m.strip, 0.31, 0, 0.017, 0.023);
   }
 }
 
@@ -244,17 +291,7 @@ function nearBearing(b, centre, radius, clearance) {
 }
 
 function arch(p, m, y, b) {
-  const section = ribProfile(HALF).map(([x, h]) => [R + x, h]);
-  const end = 0.13 / R;
-  const front = section.map(([r, h]) => round(b - end, r, y + h));
-  const back = section.map(([r, h]) => round(b + end, r, y + h));
-  for (let i = 0; i < section.length - 1; i += 1) {
-    p.quad(m.rib, front[i], back[i], back[i + 1], front[i + 1]);
-  }
-  for (const [at, bb] of [[front, b - end], [back, b + end]]) {
-    const seam = section.map(([r, h]) => round(bb, r + Math.sign(r - R) * 0.043, y + h + (h > 2.6 ? 0.038 : 0)));
-    for (let i = 0; i < section.length - 1; i += 1) p.quad(m.panelEdge, seam[i], at[i], at[i + 1], seam[i + 1]);
-  }
+  rib(p, m, HALF, 0.13, (x, h, z) => round(b + z / R, R + x, y + h));
 }
 
 function fixtureAt(at, facing) {
@@ -287,21 +324,36 @@ function ribProfile(half) {
 }
 
 function spurRib(p, m, at, half, direction) {
-  const cross = ribProfile(half);
-  const point = fixtureAt(at, direction);
-  for (let i = 0; i < cross.length - 1; i += 1) {
-    const [x, y] = cross[i];
-    const [u, v] = cross[i + 1];
-    p.quad(m.rib, point(x, y, -0.107), point(x, y, 0.107), point(u, v, 0.107), point(u, v, -0.107));
-    for (const z of [-0.107, 0.107]) p.quad(m.panelEdge, point(x + Math.sign(x) * 0.046, y + (y > 2.6 ? 0.050 : 0), z),
-      point(x, y, z), point(u, v, z), point(u + Math.sign(u) * 0.046, v + (v > 2.6 ? 0.050 : 0), z));
+  rib(p, m, half, 0.107, fixtureAt(at, direction));
+}
+
+// A rib round the corridor, `deep` each way along it from its middle: a smooth curve over the wall's
+// shoulders and the crown, its two edges rounded and a steel flange down each side to the wall.
+function rib(p, m, half, deep, place) {
+  const given = ribProfile(half).map(([x, h]) => new THREE.Vector3(x, h, 0));
+  const line = new THREE.CatmullRomCurve3(given).getPoints(Math.round((given.length - 1) * 1.5));
+  const section = [[-deep, 0.05, -1.57], [-deep, 0.016, -1.2], [-deep + 0.016, 0, -0.2], [deep - 0.016, 0, 0.2], [deep, 0.016, 1.2], [deep, 0.05, 1.57]];
+  const rows = line.map(({ x, y: h }, i) => {
+    const [a, b] = [line[Math.max(0, i - 1)], line[Math.min(line.length - 1, i + 1)]];
+    const long = Math.hypot(b.x - a.x, b.y - a.y);
+    const [ox, oh] = [-(b.y - a.y) / long, (b.x - a.x) / long];
+    const from = place(x, h, 0);
+    const inward = unit(less(place(x - ox * STEP, h - oh * STEP, 0), from));
+    const along = unit(less(place(x, h, STEP), from));
+    return section.map(([z, out, turn]) => ({ at: place(x + ox * out, h + oh * out, z), n: mix(inward, Math.cos(turn), along, Math.sin(turn)) }));
+  });
+  for (let i = 1; i < rows.length; i += 1) {
+    for (let k = 1; k < section.length; k += 1) {
+      const ends = [rows[i - 1][k - 1], rows[i][k - 1], rows[i][k], rows[i - 1][k]];
+      p.quad(k === 1 || k === section.length - 1 ? m.panelEdge : m.rib, ...ends.map((end) => end.at), ends.map((end) => end.n));
+    }
   }
 }
 
 function roundFittings(p, m, at, facing) {
   const point = fixtureAt(at, facing);
-  const plate = new THREE.CircleGeometry(0.092, 16);
-  const rim = new THREE.RingGeometry(0.095, 0.119, 16);
+  const plate = new THREE.CircleGeometry(0.092, 28);
+  const rim = new THREE.RingGeometry(0.095, 0.119, 28);
   p.put(m.panelEdge, BOX, point(0, 0, 0.009), [0, facing, 0], [0.39, 0.70, 0.039]);
   p.put(m.ceiling, BOX, point(0, 0, 0.035), [0, facing, 0], [0.36, 0.66, 0.02]);
   for (const y of [-0.16, 0.16]) {
@@ -319,7 +371,7 @@ function frame(p, m, at, facing, wide = DOOR, head = DOOR_HEAD) {
     p.put(m.steel, BOX, part(k * (wide / 2 + 0.035), head / 2, 0.21), [0, facing, 0], [0.065, head, 0.02]);
     p.put(m.strip, BOX, part(k * (wide / 2 + 0.034), head / 2, 0.224), [0, facing, 0], [0.028, head * 0.85, 0.013]);
   }
-  const arc = [-1, -0.75, -0.4, 0, 0.4, 0.75, 1].map((x) => [
+  const arc = [-1, -0.96, -0.86, -0.7, -0.5, -0.25, 0, 0.25, 0.5, 0.7, 0.86, 0.96, 1].map((x) => [
     x * (wide / 2 + 0.145), head + 0.14 * Math.sqrt(1 - x * x),
   ]);
   for (let i = 1; i < arc.length; i += 1) {
@@ -469,11 +521,15 @@ function wallTerminal(p, m, zone, at, facing, title) {
   }, { x, y, z, ry: facing, ppm: 520 });
 }
 
-function ceilingLamps(views, x, y, z, yaw, across, width = HALF - COVE) {
+// Lamps let into the ceiling in pairs, each in a steel rim.
+const RIM = () => new THREE.LatheGeometry([new THREE.Vector2(0.083, -0.004), new THREE.Vector2(0.118, 0.016)], 12);
+function ceilingLamps(p, m, views, x, y, z, yaw, across, width = HALF - COVE) {
   for (const side of [-1, 1]) {
     const u = side * across;
     views.lights.push({ x: x + u * Math.cos(yaw), y: y + TALL + roofHeight((across + 0.09) / width) - 0.012,
       z: z - u * Math.sin(yaw), yaw, w: 0.205, h: 0.205 });
+    const { x: lx, y: ly, z: lz } = views.lights.at(-1);
+    p.put(m.steel, RIM, [lx, ly, lz]);
     views.floor.push({ x: x + u * Math.cos(yaw), y: y + 0.002, z: z - u * Math.sin(yaw), yaw, w: 0.29, h: 0.92 });
   }
 }
@@ -583,10 +639,12 @@ function corridor(zone, m, deck) {
   const width = HALF - COVE;
   const at = (b, u) => round(b, R + u * width, y + TALL + roofHeight(u));
   const normal = (b, u) => roofNormal(u, width, Math.sin(b), Math.cos(b));
-  for (let i = 0; i < 51; i += 1) {
-    const a = -Math.PI + i * TAU / 51, b = a + TAU / 51;
+  const bays = Math.ceil(TAU * FINE);
+  for (let i = 0; i < bays; i += 1) {
+    const a = -Math.PI + i * TAU / bays, b = a + TAU / bays;
     for (let j = 1; j < CROSS.length; j += 1) {
-      const u = CROSS[j - 1], v = CROSS[j];
+      // The outer edges run a little way behind the top of the walls, so that no gap shows between.
+      const [u, v] = [CROSS[j - 1], CROSS[j]].map((k) => (Math.abs(k) === 1 ? k * 1.03 : k));
       p.quad(m.ceiling, at(a, u), at(b, u), at(b, v), at(a, v), [normal(a, u), normal(b, u), normal(b, v), normal(a, v)]);
     }
   }
@@ -596,7 +654,7 @@ function corridor(zone, m, deck) {
   }
   for (let i = 0; i < 60; i += 1) {
     const b = TAU * (i + 0.5) / 60;
-    ceilingLamps(views, ...round(b, R, y), b, 0.52);
+    ceilingLamps(p, m, views, ...round(b, R, y), b, 0.52);
   }
 
   const arches = Array.from({ length: ARCHES }, (_, i) => -Math.PI + (i + 0.5) * TAU / ARCHES)
@@ -621,7 +679,7 @@ function corridor(zone, m, deck) {
       if (!clear(b, r, 1.24)) continue;
       if (r === OUT && windows.some((a) => nearBearing(b, a, r, 1.44))) continue;
       if (r === IN && terminals.some((a) => nearBearing(b, a, r, 1.14))) continue;
-      recesses(p, m, (s, l, h) => round(s / r, r + inward * l, y + h), b * r, 2.14, false, 3);
+      recesses(p, m, (s, l, h) => round(s / r, r + inward * l, y + h), b * r, 2.14, 3);
     }
   }
 
@@ -636,9 +694,15 @@ function corridor(zone, m, deck) {
   const lobbyStart = MIDDLE - Math.sqrt(IN * IN - CAR * CAR);
   const under = MIDDLE - IN - COVE - 0.1;
   for (const k of [-1, 1]) flatWall(p, m, y, [k * CAR, lobbyStart], [k * CAR, lobbyEnd], [-k, 0]);
+  // The ring's inner wall is carried round into the lobby's, as it is into the spurs.
+  for (const k of [-1, 1]) {
+    const b = Math.PI - k * LOBBY;
+    turnIn(p, m, y, [(l, h) => round(b, IN + l, h), [Math.sin(b), Math.cos(b)]], [(l, h) => [k * (CAR - l), h, lobbyStart], [-k, 0]]);
+  }
+  p.put(m.ceiling, BOX, [SX, y + TALL + CROWN / 2 + 0.03, lobbyEnd + 0.01], [0, 0, 0], [CAR * 2, CROWN + 0.06, 0.05]);
   p.put(m.carpet, BOX, [SX, y - 0.007, (under + lobbyEnd) / 2], [0, 0, 0], [CAR * 2, 0.012, lobbyEnd - under]);
   spurVault(p, m, SX, y, under, lobbyEnd, CAR);
-  for (let z = lobbyStart + 0.53; z < lobbyEnd - 0.24; z += 0.82) ceilingLamps(views, SX, y, z, 0, 0.46, CAR - COVE);
+  for (let z = lobbyStart + 0.53; z < lobbyEnd - 0.24; z += 0.82) ceilingLamps(p, m, views, SX, y, z, 0, 0.46, CAR - COVE);
   spurRib(p, m, [SX, y, lobbyStart + 0.22], CAR, 0);
   plate(zone, 'TURBOLIFT', [SX, y + 2.43, lobbyEnd - 0.051], Math.PI, 0.8, 0.17);
   own.intercoms.push(intercom(p, m, zone, [SX - CAR + 0.11, y + 1.3, lobbyEnd - 0.75], Math.PI / 2, `deck${deck}-intercom`));
@@ -655,17 +719,12 @@ function corridor(zone, m, deck) {
     const width = isTransporter ? 1.50 : DOOR;
     const head = isTransporter ? 2.30 : DOOR_HEAD;
     const cut = [Math.abs(spur.door - wallFrom) - width / 2, Math.abs(spur.door - wallFrom) + width / 2];
-    flatWall(p, m, y, [inside, z(end * nearWall)], [inside, z(spur.far)], [side, 0], [], DOOR_HEAD, isTransporter);
-    flatWall(p, m, y, [outside, z(wallFrom)], [outside, z(spur.far)], [-side, 0], [cut], head, isTransporter);
+    flatWall(p, m, y, [inside, z(end * nearWall)], [inside, z(spur.far)], [side, 0]);
+    flatWall(p, m, y, [outside, z(wallFrom)], [outside, z(spur.far)], [-side, 0], [cut], head);
     // The transition joins the two cross-sections where the round wall meets a straight spur.
     for (const [x, dz, lean] of [[inside, end * nearWall, side], [outside, wallFrom, -side]]) {
       const b = Math.atan2(x, dz);
-      for (let i = 0; i < SKIN.length; i += 1) {
-        const [l0, h0] = VAULT[i];
-        const [l1, h1] = VAULT[i + 1];
-        p.quad(m[SKIN[i]], round(b, OUT - l0, y + h0), [x + lean * l0, y + h0, z(dz)],
-          [x + lean * l1, y + h1, z(dz)], round(b, OUT - l1, y + h1));
-      }
+      turnIn(p, m, y, [(l, h) => round(b, OUT - l, h), [-Math.sin(b), -Math.cos(b)]], [(l, h) => [x + lean * l, h, z(dz)], [lean, 0]]);
     }
     const facing = end > 0 ? Math.PI : 0;
     const stop = [spur.x, y, z(spur.far)];
@@ -683,7 +742,7 @@ function corridor(zone, m, deck) {
     p.put(m.carpet, BOX, [spur.x, y - 0.007, mid], [0, 0, 0], [HALF * 2, 0.012, length]);
     spurVault(p, m, spur.x, y, z(from), z(spur.far), HALF);
     for (let along = nearWall + 0.49; along < Math.abs(spur.far) - 0.3; along += 0.98) {
-      ceilingLamps(views, spur.x, y, z(end * along), 0, 0.50);
+      ceilingLamps(p, m, views, spur.x, y, z(end * along), 0, 0.50);
     }
     const open = [outside, y, z(spur.door)];
     frame(p, m, open, -side * Math.PI / 2, width, head);
@@ -714,6 +773,15 @@ function corridor(zone, m, deck) {
     lamps.push(lamp);
   }
   own.alert = alarm(lamps);
+  // Four more, fore and aft on the ring and one down each spur, which keep their white at red alert.
+  for (const [at, power, reach] of [
+    [round(Math.PI, R, y + TALL - 0.4), 1.4, 12], [round(0, R, y + TALL - 0.4), 3.2, 12],
+    ...list.map((spur) => [[spur.x, y + TALL - 0.4, MIDDLE + (spur.end * OUT + spur.far) / 2], 1.5, 12]),
+  ]) {
+    const lamp = new THREE.PointLight('#EDF7EB', power, reach, 1.2);
+    lamp.position.set(...at);
+    zone.add(lamp);
+  }
   for (const b of arches) {
     const [x, h, z] = round(b, R, y + TALL - 0.11);
     alertPanel(zone, own.alert, 0.38, 0.065, x, h, z, b + Math.PI / 2);
@@ -799,30 +867,33 @@ function car(zone, m, stop, alerts, slats) {
   const open = Math.acos(BITE / ROUND);
   const a = Math.PI + open;
   const span = TAU - 2 * open;
-  const sides = 28;
+  const sides = 48;
   const gate = 2.1;
-  const floor = (mat, inner, outer, y) => p.put(mat, () => new THREE.RingGeometry(inner, outer, 32), [0, y, 0], [-Math.PI / 2, 0, 0]);
-  box(g, W * 2, 0.035, W * 2, m.car, 0, -0.018, 0, false);
+  const floor = (mat, inner, outer, y) => p.put(mat, () => new THREE.RingGeometry(inner, outer, 56), [0, y, 0], [-Math.PI / 2, 0, 0]);
+  const slab = [ROUND * 2 + 0.04, W + ROUND + 0.02];   // out behind the round wall all the way
+  box(g, slab[0], 0.035, slab[1], m.car, 0, -0.018, slab[1] / 2 - W, false);
   box(g, DOOR, 0.038, 0.24, m.steel, 0, -0.019, -W - 0.086, false);
-  box(g, W * 2, 0.04, W * 2, m.car, 0, H + 0.02, 0, false);
+  box(g, slab[0], 0.04, slab[1], m.car, 0, H + 0.02, slab[1] / 2 - W, false);
   floor(m.base, 0, 1.007, 0.001);
   floor(m.strip, 0.72, 0.974, 0.004);
   floor(m.car, 0, 0.72, 0.005);
   p.put(m.trim, BOX, [0, 0.005, -W + 0.12], [0, 0, 0], [0.087, 0.009, 0.63]);
   p.put(m.round, BOX, [0, H - 0.012, 0.04], [0, 0, 0], [1.35, 0.024, 1.08]);
-  p.put(m.strip, () => new THREE.CircleGeometry(0.53, 24), [0, H - 0.027, 0.04], [Math.PI / 2, 0, 0]);
+  p.put(m.strip, () => new THREE.CircleGeometry(0.53, 48), [0, H - 0.027, 0.04], [Math.PI / 2, 0, 0]);
 
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(ROUND, ROUND, H - 0.14, sides, 1, true, a, span), slats);
   wall.position.y = (H + 0.10) / 2;
   g.add(wall);
-  const ring = (mat, r, y, h) => p.put(mat, () => new THREE.CylinderGeometry(r, r, h, sides, 1, true, a, span), [0, y, 0]);
+  const ring = (mat, r, y, h, n = sides) => p.put(mat, () => new THREE.CylinderGeometry(r, r, h, n, 1, true, a, span), [0, y, 0]);
   ring(m.base, ROUND - 0.01, 0.054, 0.11);
   ring(m.steel, ROUND - 0.017, 0.115, 0.025);
   ring(m.steel, ROUND - 0.024, H - 0.04, 0.072);
+  // Hoops standing off the lit slats, rounded top and foot.
+  const hoop = () => new THREE.LatheGeometry([[0.012, -0.0275], [0.037, -0.0275], [0.047, -0.017], [0.047, 0.017], [0.037, 0.0275], [0.012, 0.0275]].map(([r, h]) => new THREE.Vector2(ROUND - r, h)), 28, a, span);
   for (let i = 0; i < 9; i += 1) {
     const y = 0.24 + 0.224 * i;
-    ring(m.car, ROUND - 0.047, y, 0.055);
-    ring(m.steel, ROUND - 0.034, y - 0.028, 0.015);
+    p.put(m.car, hoop, [0, y, 0]);
+    ring(m.steel, ROUND - 0.034, y - 0.028, 0.015, 28);
   }
   for (let i = 0; i <= 6; i += 1) {
     const b = a + (i * span) / 6;
@@ -855,10 +926,10 @@ function car(zone, m, stop, alerts, slats) {
   column.position.set(0.84, 0, -0.18);
   column.rotation.y = -Math.PI / 2 + 0.15;
   g.add(column);
-  box(column, 0.42, 2.07, 0.14, m.car, 0, 1.103, 0, false);
-  box(column, 0.36, 1.78, 0.033, m.steel, 0, 1.10, 0.082, false);
+  soft(column, 0.42, 2.07, 0.14, m.car, 0, 1.103, 0, 0.02);
+  soft(column, 0.36, 1.78, 0.033, m.steel, 0, 1.10, 0.082);
   const indicator = (r, h, mat, z) => {
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 16), mat);
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 36), mat);
     mesh.position.set(0, 1.91, z);
     mesh.rotation.x = Math.PI / 2;
     column.add(mesh);
@@ -881,8 +952,8 @@ function car(zone, m, stop, alerts, slats) {
   const handle = new THREE.Group();
   handle.position.set(0, 0.92, 0.135);
   column.add(handle);
-  box(handle, 0.045, 0.107, 0.055, m.frame, 0, -0.021, 0.003, false);
-  box(handle, 0.23, 0.083, 0.087, m.car, 0, 0.035, 0.039, false);
+  soft(handle, 0.045, 0.107, 0.055, m.frame, 0, -0.021, 0.003);
+  soft(handle, 0.23, 0.083, 0.087, m.car, 0, 0.035, 0.039, 0.02);
   box(handle, 0.16, 0.026, 0.01, m.strip, 0, 0.048, 0.086, false);
   const slot = sign(column, 0.19, 0.24, (pen, w, h) => {
     pen.fillStyle = '#223B41';
@@ -898,8 +969,8 @@ function car(zone, m, stop, alerts, slats) {
   const status = alertPanel(zone, alerts[stop.zone] ?? alerts.none, 0.42, 0.045, ...alertAt, stop.turn);
   status.visible = !!alerts[stop.zone];
   const leaves = [-1, 1].map((k) => {
-    const leaf = box(g, DOOR / 2 - 0.014, gate, 0.057, m.door, k * DOOR / 4, gate / 2, -W - 0.035, false);
-    box(leaf, 0.026, 1.86, 0.067, m.steel, -k * 0.16, 0, 0, false);
+    const leaf = soft(g, DOOR / 2 - 0.014, gate, 0.057, m.leaf, k * DOOR / 4, gate / 2, -W - 0.035);
+    soft(leaf, 0.026, 1.86, 0.067, m.leafSteel, -k * 0.16, 0, 0);
     box(leaf, 0.024, 1.66, 0.074, m.strip, -k * 0.19, 0, 0, false);
     return { leaf, k };
   });
@@ -925,7 +996,53 @@ export function build({ zones }) {
     own.doors.push({ ...made.door, leaves: made.leaves, wide: DOOR / 2 });
   }
   own.lit = m.lamp;
+  worn(m, zones, own);
   return own;
+}
+
+// The corridors are kept clean: moulded enamel walls and panels, brushed metal ribs, rims and doors,
+// rubber tiles underfoot, each a photographed set (wear.js) with only a faint film of grime. What
+// the lamps do not reach is lit by the fill, near as bright as the white walls would throw back, and
+// the rims, the panels and the deck mirror a white corridor with its rows of lamps. Then the shade
+// (shade.js), each deck's corridor and each car a bake of its own, the sliding doors left out.
+function worn(m, zones, own) {
+  const ship = 'enterprise-turbolift';
+  palette(ship, {
+    sky: new THREE.Color('#F0F6F2').multiplyScalar(0.36),
+    ground: new THREE.Color('#C6CFCC').multiplyScalar(0.34),
+    ahead: new THREE.Color('#DDEBE8').multiplyScalar(0.2),
+  });
+  surroundings(ship, mirrorRoom({
+    ceiling: [0.3, 0.32, 0.31], floor: [0.03, 0.035, 0.04], walls: [0.32, 0.34, 0.33], bays: 8,
+    lamps: [[[6, 6.4, 6.1], 1.0, 8, 0.004], [[5, 5.3, 5.1], 0.55, 14, 0.0016]],
+  }));
+  const base = { ship, room: ship, ahead: 0, dirt: '#4A4C48', scale: 1.6, grime: 0.07, chips: 0, relief: 0.05, spread: 0.1, contrast: 1.2, mirror: 0.3, bare: '#C4CACA' };
+  const enamel = { set: 'plastic', setScale: 0.6, setStrength: [0.8, 3.5, 1.2] };
+  const brushed = { set: 'metal', setScale: 0.4, setStrength: [1.7, 2.5, 1.2], mirror: 0.9, grime: 0.05, spread: 0.04, fill: 1.2 };
+  const tiles = { set: 'rubber', setScale: 2.2, setStrength: [1, 1.4, 0.8], spread: 0.04 };
+  const tuned = {
+    carpet: { ...tiles, mirror: 1.4, grime: 0.06 },
+    base: { ...tiles, setScale: 0.6 },
+    wall: { ...enamel, mirror: 0.6 },
+    ceiling: { ...enamel, setScale: 1.2 },
+    panel: { ...enamel, mirror: 0.8 },
+    car: { ...enamel, mirror: 0.7, fill: 1.8 },
+    grey: enamel, round: enamel, red: enamel, yellow: { ...enamel, chips: 0.02 },
+    frame: { ...enamel, mirror: 0.3 }, bar: { ...enamel, mirror: 0.5 },
+  };
+  for (const name of ['rib', 'panelEdge', 'trim', 'door', 'leaf', 'leafSteel', 'steel']) tuned[name] = brushed;
+  for (const [name, how] of Object.entries(tuned)) wear(m[name], { ...base, ...how });
+  const cars = STOPS.map((stop) => ({ zone: zones[stop.zone], ...own.cars[stop.id] }));
+  const within = (group) => (mesh) => {
+    for (let at = mesh; at; at = at.parent) if (at === group) return true;
+    return false;
+  };
+  const skip = cars.flatMap(({ leaves }) => leaves.map(({ leaf }) => leaf));
+  for (const deck of [5, 6]) {
+    const lift = within(own.cars[`lift-${deck}`].group);
+    occlude(zones[`deck${deck}`], { skip, strength: 0.8, floor: 0.25, only: (mesh) => !lift(mesh) });
+  }
+  for (const { zone, group } of cars) occlude(zone, { skip, strength: 0.8, floor: 0.25, only: within(group) });
 }
 
 ///////////////
