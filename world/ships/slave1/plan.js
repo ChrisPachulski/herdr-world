@@ -466,7 +466,7 @@ export const BUDGET = {
   hold: 86000,                                      // inside the doorway, the passage, the hold and the ladder
   cockpit: 58000,
   entry: 2500,                                      // what is built round the hull outside while boarding
-  seen: 95000,
+  seen: 131500,
 };
 export const HULL_BUDGET = { hull: 5900, gear: 6100 };   // hull skin, then the mechanisms and magazine
 export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
