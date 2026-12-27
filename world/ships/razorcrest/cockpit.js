@@ -21,7 +21,7 @@ import { glyphRow } from '../../../storyboard/looks/kit.js';
 import { COCKPIT, CANOPY, LADDER, PILOT, FIT, DASH_FACE, PORT_CONSOLE as PORT, THROTTLE_BANK as BANK, STARBOARD_CONSOLE as STAR, HYPERDRIVE } from './plan.js';
 import { LAMPS, DISPLAY, FACE, sessionList, sessionKey, blink, hash, unit, surfaces, painted, wallPlate, bin, quad, block, cube, rod, mesh, hitBox } from './kit.js';
 import { reading, readout, word } from '../../hyperdrive.js';
-import { wear, occlude } from '../../../storyboard/shipkit.js';
+import { wear, occlude, smoothed, roundedBox } from '../../../storyboard/shipkit.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
@@ -136,25 +136,127 @@ function tri(into, a, b, c, facing, uv = [[0, 0], [1, 0], [1, 1]]) {
   }
 }
 
-// A pressed panel with a bevel on both faces, in local coordinates.
-function pressed(into, outline, rear, front, bevel, at) {
-  const mid = outline.reduce((sum, [x, y]) => [sum[0] + x / outline.length, sum[1] + y / outline.length], [0, 0]);
-  const rims = [[rear, bevel], [rear + bevel, 0], [front - bevel, 0], [front, bevel]].map(([z, inset]) => outline.map(([x, y]) => {
-    const [dx, dy] = unit([mid[0] - x, mid[1] - y, 0]);
-    return at([x + dx * inset, y + dy * inset, z]);
-  }));
-  const n = unit(sub(at(Z), at([0, 0, 0])));
-  const uv = outline.map(([x, y]) => [x * 2, y * 2]);
-  const faces = THREE.ShapeUtils.triangulateShape(outline.map(([x, y]) => new THREE.Vector2(x, y)), []);
-  for (const [ring, face] of [[rims[0], n.map((v) => -v)], [rims[3], n]]) {
-    for (const [a, b, c] of faces) tri(into, ring[a], ring[b], ring[c], face, [uv[a], uv[b], uv[c]]);
+// One piece through three or four corners with a normal at each, wound to face them; one with no
+// area is left out.
+function facet(into, points, normals, uvs = [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+  for (const three of points.length > 3 ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 2]]) {
+    const [a, b, c] = three.map((k) => points[k]);
+    const n = cross(sub(b, a), sub(c, a));
+    if (Math.hypot(...n) < 1e-10) continue;
+    const facing = three.reduce((sum, k) => add(sum, normals[k]), [0, 0, 0]);
+    const back = n[0] * facing[0] + n[1] * facing[1] + n[2] * facing[2] < 0;
+    for (const k of back ? [three[0], three[2], three[1]] : three) {
+      into.position.push(...points[k]);
+      into.normal.push(...normals[k]);
+      into.uv.push(...uvs[k]);
+    }
   }
-  for (let r = 0; r < rims.length - 1; r += 1) {
-    for (let i = 0; i < outline.length; i += 1) {
-      const j = (i + 1) % outline.length;
-      const edge = outline[i].map((v, k) => (v + outline[j][k]) / 2);
-      const out = sub(at([...edge, 0]), at([...mid, 0]));
-      quad(into, [rims[r][i], rims[r][j], rims[r + 1][j], rims[r + 1][i]], out);
+}
+
+// An outline with its corners rounded, each over at most `reach` of the edges beside it, as
+// [x, y, nx, ny] a point: `steps` pieces to a corner, the normals pointing out of the outline.
+function rounded(outline, reach, steps = 2) {
+  const n = outline.length;
+  const turn = Math.sign(outline.reduce((sum, [x, y], i) => sum + x * outline[(i + 1) % n][1] - y * outline[(i + 1) % n][0], 0)) || 1;
+  const edges = outline.map(([x, y], i) => {
+    const [dx, dy] = [outline[(i + 1) % n][0] - x, outline[(i + 1) % n][1] - y];
+    const long = Math.hypot(dx, dy) || 1;
+    return { long, along: [dx / long, dy / long], out: [(dy / long) * turn, (-dx / long) * turn] };
+  });
+  return outline.flatMap(([x, y], i) => {
+    const [before, next] = [edges[(i + n - 1) % n], edges[i]];
+    const d = Math.min(reach, 0.46 * before.long, 0.46 * next.long);
+    return Array.from({ length: steps + 1 }, (_, k) => {
+      const s = k / steps;
+      const [p, q] = [-d * (1 - s) ** 2, d * s * s];
+      const [nx, ny] = unit([0, 1].map((c) => before.out[c] * (1 - s) + next.out[c] * s).concat(0));
+      return [x + before.along[0] * p + next.along[0] * q, y + before.along[1] * p + next.along[1] * q, nx, ny];
+    });
+  });
+}
+
+// An outline moved in by `inset` all round, by less where that would turn an edge about.
+function drawnIn(outline, inset) {
+  const n = outline.length;
+  const sharp = rounded(outline, 0, 1);
+  for (let by = inset; by > 1e-4; by *= 0.8) {
+    const moved = outline.map(([x, y], i) => {
+      const [[, , ax, ay], [, , bx, by1]] = [sharp[i * 2], sharp[i * 2 + 1]];
+      const k = by / Math.max(0.3, 1 + ax * bx + ay * by1);
+      return [x - (ax + bx) * k, y - (ay + by1) * k];
+    });
+    const holds = moved.every(([x, y], i) => {
+      const j = (i + 1) % n;
+      return (moved[j][0] - x) * (outline[j][0] - outline[i][0]) + (moved[j][1] - y) * (outline[j][1] - outline[i][1]) > 0;
+    });
+    if (holds) return moved;
+  }
+  return outline;
+}
+
+// A pressed panel, in local coordinates: its corners rounded, and its edges rolled over to both
+// faces by `bevel`, or further in for a heap of padding (`soft`). `square` keeps the corners of a
+// piece that meets another.
+function pressed(into, outline, rear, front, bevel, at, square = false) {
+  const deep = Math.min(bevel, (front - rear) / 2);
+  const steps = bevel < 0.012 ? 1 : 2;
+  const corner = into.soft || bevel >= 0.009 ? 2 : 1;
+  const reach = square ? 0 : Math.max(bevel * 2.2, into.soft ? 0.05 : 0);
+  const inner = drawnIn(outline, into.soft ? bevel * 1.8 : bevel);
+  const wide = Math.max(1e-4, Math.hypot(inner[0][0] - outline[0][0], inner[0][1] - outline[0][1]));
+  const outside = rounded(outline, reach, corner);
+  const inside = rounded(inner, reach, corner);
+  const zero = at([0, 0, 0]);
+  const axes = [X, Y, Z].map((axis) => sub(at(axis), zero));
+  const turned = [cross(axes[1], axes[2]), cross(axes[2], axes[0]), cross(axes[0], axes[1])];
+  const hand = Math.sign(turned[0][0] * axes[0][0] + turned[0][1] * axes[0][1] + turned[0][2] * axes[0][2]) || 1;
+  const carry = (n) => unit([0, 1, 2].map((c) => hand * (n[0] * turned[0][c] + n[1] * turned[1][c] + n[2] * turned[2][c])));
+  const rings = [];
+  for (const side of [-1, 1]) {
+    for (let k = 0; k <= steps; k += 1) {
+      const a = (Math.PI / 2) * (side < 0 ? 1 - k / steps : k / steps);
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const z = side < 0 ? rear + deep * (1 - s) : front - deep * (1 - s);
+      rings.push(outside.map(([x, y, nx, ny], i) => ({
+        p: at([x + (inside[i][0] - x) * (1 - c), y + (inside[i][1] - y) * (1 - c), z]),
+        n: carry([(nx * c) / wide, (ny * c) / wide, (side * s) / Math.max(1e-4, deep)]),
+      })));
+    }
+  }
+  const count = outside.length;
+  for (let r = 0; r < rings.length - 1; r += 1) {
+    for (let i = 0; i < count; i += 1) {
+      const j = (i + 1) % count;
+      const four = [rings[r][i], rings[r][j], rings[r + 1][j], rings[r + 1][i]];
+      facet(into, four.map(({ p }) => p), four.map(({ n }) => n));
+    }
+  }
+  const uv = inside.map(([x, y]) => [x * 2, y * 2]);
+  const faces = THREE.ShapeUtils.triangulateShape(inside.map(([x, y]) => new THREE.Vector2(x, y)), []);
+  for (const [ring, side] of [[rings[0], -1], [rings.at(-1), 1]]) {
+    const n = carry([0, 0, side]);
+    for (const three of faces) facet(into, three.map((i) => ring[i].p), [n, n, n], three.map((i) => uv[i]));
+  }
+}
+
+// A small lit block of a lamp, w by h by d about a point, its corners rounded.
+const lampBlock = (into, w, h, d, x, y, z) => pressed(into, [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], -d / 2, d / 2, Math.min(w, h) * 0.14, ([a, b, c]) => [x + a, y + b, z + c]);
+
+// A turned piece about c: `profile` is [radius, height, how far its normal leans out, and up] from
+// its foot to its top, the radius counted along u and v and the height along n.
+function turnedPiece(into, c, u, v, n, profile, sides, uvAt = () => [0, 0]) {
+  const [uu, vv] = [unit(u), unit(v)];
+  const ring = ([r, h, out, up]) => Array.from({ length: sides }, (_, k) => {
+    const a = (k / sides) * TAU;
+    const [cos, sin] = [Math.cos(a), Math.sin(a)];
+    return { p: add(add(add(c, u, r * cos), v, r * sin), n, h), n: unit(add(add([n[0] * up, n[1] * up, n[2] * up], uu, out * cos), vv, out * sin)), uv: uvAt(r * cos, r * sin) };
+  });
+  const rings = profile.map(ring);
+  for (let r = 0; r < rings.length - 1; r += 1) {
+    for (let k = 0; k < sides; k += 1) {
+      const j = (k + 1) % sides;
+      const four = [rings[r][k], rings[r][j], rings[r + 1][j], rings[r + 1][k]];
+      facet(into, four.map((e) => e.p), four.map((e) => e.n), four.map((e) => e.uv));
     }
   }
 }
@@ -168,7 +270,7 @@ const slab = (into, c, axes, half) => block(into, c, axes, half);
 // A rod bent through points.
 function bent(into, points, r, sides = 6) {
   const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  const tube = new THREE.TubeGeometry(path, points.length * 3, r, sides, false);
+  const tube = new THREE.TubeGeometry(path, points.length * 3, r, Math.max(sides, 8), false);
   append(into, tube);
   tube.dispose();
 }
@@ -282,21 +384,47 @@ function plate(pen, w, h, tone, seed) {
   }
 }
 
+// What stands up off a painted cell: its round lamps, its keys and its toggle switches, gathered as
+// the cell is painted for face() to build.
+let STANDING = null;
+const FITTED = {};
+function gather() {
+  const pen = new Proxy({}, { get: (own, name) => own[name] ?? (() => ({ width: 0, addColorStop() {} })), set: (own, name, value) => { own[name] = value; return true; } });
+  for (const [name, [, , w, h]] of Object.entries(CELL)) {
+    STANDING = FITTED[name] = [];
+    PAINT[name](pen, w, h);
+  }
+  STANDING = null;
+}
+
+// The colour of a domed lens from its bright spot to its rim.
+const TONE = new THREE.Color();
+const toned = (color, to, k) => `#${TONE.set(color).lerp(new THREE.Color(to), k).getHexString()}`;
+function lens(pen, x, y, r, color) {
+  const shade = pen.createRadialGradient(x - r * 0.22, y - r * 0.28, r * 0.05, x, y, r);
+  shade.addColorStop(0, toned(color, '#FFFFFF', 0.4));
+  shade.addColorStop(0.4, color);
+  shade.addColorStop(1, toned(color, '#000000', 0.72));
+  return shade;
+}
+
 // A round lamp, lit or dark; a lit one glows.
 function lamp(pen, x, y, r, color, lit = true) {
+  STANDING?.push({ lamp: true, x, y, r });
   pen.fillStyle = '#0E0F10';
   pen.beginPath();
   pen.arc(x, y, r * 1.45, 0, TAU);
   pen.fill();
-  pen.fillStyle = lit ? color : '#2A2624';
+  pen.fillStyle = lens(pen, x, y, r, lit ? color : '#2A2624');
   pen.beginPath();
   pen.arc(x, y, r, 0, TAU);
   pen.fill();
-  if (lit) GLOWS.push({ x: AT[0] + x, y: AT[1] + y, r, color });
+  if (lit) GLOWS.push({ x: AT[0] + x, y: AT[1] + y, r, color, lens: true });
 }
 
 // A square key in a dark bezel, lit or dark.
 function key(pen, x, y, w, h, color, lit = true) {
+  STANDING?.push({ key: true, x: x + w / 2, y: y + h / 2, w, h });
   pen.fillStyle = '#0B0C0D';
   pen.fillRect(x - 3, y - 3, w + 6, h + 6);
   pen.fillStyle = lit ? color : '#34373B';
@@ -308,7 +436,7 @@ function key(pen, x, y, w, h, color, lit = true) {
   }
 }
 
-// A row of toggle switches: a dark collar, the bat thrown up or down.
+// A row of toggle switches: a dark collar, for the bat that stands in it, thrown up or down.
 function toggles(pen, x, y, n, gap, size, seed) {
   for (let i = 0; i < n; i += 1) {
     const cx = x + i * gap;
@@ -316,9 +444,7 @@ function toggles(pen, x, y, n, gap, size, seed) {
     pen.beginPath();
     pen.arc(cx, y, size * 0.5, 0, TAU);
     pen.fill();
-    pen.fillStyle = '#B9BEC3';
-    const up = hash(seed + i) > 0.4;
-    pen.fillRect(cx - size * 0.12, up ? y - size * 0.9 : y, size * 0.24, size * 0.9);
+    STANDING?.push({ toggle: true, x: cx, y, size, up: hash(seed + i) > 0.4 });
   }
 }
 
@@ -411,10 +537,24 @@ const PAINT = {
     plate(pen, w, h, '#24272A', 131);
     for (let i = 0; i < 3; i += 1) {
       const [cx, cy, r] = [w * (0.2 + i * 0.3), h * 0.5, h * 0.36];
-      pen.fillStyle = '#C9D6D2';
+      // The face is a shallow dish: paler in the middle, shaded under its rim, ticked round.
+      const dish = pen.createRadialGradient(cx, cy, r * 0.2, cx, cy, r);
+      dish.addColorStop(0, '#C9D6D2');
+      dish.addColorStop(0.75, '#AEBBB7');
+      dish.addColorStop(1, '#56605D');
+      pen.fillStyle = dish;
       pen.beginPath();
       pen.arc(cx, cy, r, 0, TAU);
       pen.fill();
+      pen.strokeStyle = '#2A2F31';
+      pen.lineWidth = r * 0.025;
+      for (let k = 0; k < 36; k += 1) {
+        const a = (k * TAU) / 36;
+        pen.beginPath();
+        pen.moveTo(cx + Math.cos(a) * r * 0.86, cy + Math.sin(a) * r * 0.86);
+        pen.lineTo(cx + Math.cos(a) * r * 0.95, cy + Math.sin(a) * r * 0.95);
+        pen.stroke();
+      }
       GLOWS.push({ x: AT[0] + cx, y: AT[1] + cy, r, color: '#7E8C88', disc: true });
       pen.strokeStyle = '#1C1F22';
       pen.lineWidth = r * 0.08;
@@ -493,13 +633,8 @@ function atlases() {
   const glow = canvasTex(ATLAS, ATLAS, (pen) => {
     pen.fillStyle = '#000000';
     pen.fillRect(0, 0, ATLAS, ATLAS);
-    if (map.image?.width) {
-      pen.globalAlpha = 0.3;
-      pen.drawImage(map.image, 0, 0);
-      pen.globalAlpha = 1;
-    }
     for (const g of GLOWS) {
-      pen.fillStyle = g.color;
+      pen.fillStyle = g.lens ? lens(pen, g.x, g.y, g.r, g.color) : g.color;
       if (g.w !== undefined) {
         pen.fillRect(g.x, g.y, g.w, g.h);
         if (g.mesh) {
@@ -529,6 +664,51 @@ function face(into, cell, c, right, up, w, h, lift = 0.003) {
   const n = cross(right, up);
   const at = (i, j) => [0, 1, 2].map((d) => c[d] + n[d] * lift + (right[d] * i * w) / 2 + (up[d] * j * h) / 2);
   quad(into, [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], n, cellUv(cell));
+  if (into.trim) stand(into, cell, at, right, up, n, w, h);
+}
+
+// The lamps, keys and toggles of a cell, standing off its face: a domed lens in a turned bezel, a
+// keycap with rolled edges, a bat in its collar. Lens and cap take the paint under them.
+function stand(into, cell, at, right, up, n, w, h) {
+  const [cx, cy, cw, ch] = CELL[cell];
+  const [sx, sy] = [w / cw, h / ch];
+  const { edge, bat } = into.trim;
+  for (const item of FITTED[cell]) {
+    const c = at((item.x / cw) * 2 - 1, 1 - (item.y / ch) * 2);
+    const uvAt = (x, y) => [(cx + item.x + x) / ATLAS, 1 - (cy + item.y - y) / ATLAS];
+    if (item.lamp) {
+      const [u, v] = [right.map((x) => x * item.r * sx), up.map((x) => x * item.r * sy)];
+      const thin = item.r * Math.min(sx, sy);
+      const tall = Math.min(0.007, thin * 0.55);
+      const sides = thin > 0.006 ? 10 : 8;
+      turnedPiece(into, c, u, v, n, [[1.02, 0, 1, 0.2], [0.72, tall * 0.75, 0.6, 1], [0, tall, 0, 1]], sides, (x, y) => uvAt(x * item.r * 0.94, y * item.r * 0.94));
+      if (thin > 0.0025) turnedPiece(edge, c, u, v, n, [[1.45, 0, 1, 0.2], [1.32, tall * 0.55, 0.3, 1], [1.02, tall * 0.35, -0.8, 1]], sides);
+    } else if (item.key) {
+      const [a, b] = [(item.w * sx) / 2, (item.h * sy) / 2];
+      const thin = Math.min(a, b);
+      const tall = Math.min(0.006, thin * 0.6);
+      const corner = (i, j, inset, lift) => add(add(add(c, right, i * (a - inset)), up, j * (b - inset)), n, lift);
+      const ends = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      const uv = ends.map(([i, j]) => uvAt((i * item.w) / 2.05, (j * item.h) / 2.05));
+      const foot = ends.map(([i, j]) => corner(i, j, 0, 0));
+      const lip = ends.map(([i, j]) => corner(i, j, thin * 0.12, tall * 0.75));
+      const top = ends.map(([i, j]) => corner(i, j, thin * 0.34, tall));
+      facet(into, top, ends.map(() => n), uv);
+      ends.forEach(([i, j], k) => {
+        const m = (k + 1) % 4;
+        const out = add(add([0, 0, 0], right, (i + ends[m][0]) / 2), up, (j + ends[m][1]) / 2);
+        const mid = unit(add(out, n, 0.8));
+        facet(into, [foot[k], foot[m], lip[m], lip[k]], [out, out, mid, mid], [uv[k], uv[m], uv[m], uv[k]]);
+        facet(into, [lip[k], lip[m], top[m], top[k]], [mid, mid, n, n], [uv[k], uv[m], uv[m], uv[k]]);
+      });
+    } else {
+      const size = Math.min(0.024, item.size * Math.min(sx, sy));
+      const tip = add(add(c, n, size * 0.95), up, size * (item.up ? 0.5 : -0.5));
+      turnedPiece(edge, c, right, up, n, [[size * 0.48, 0, 1, 0.2], [size * 0.4, size * 0.2, 0.4, 1], [0, size * 0.24, 0, 1]], 8);
+      rod(bat, c, tip, size * 0.1, 6);
+      turnedPiece(bat, tip, right, up, n, [[size * 0.13, -size * 0.06, 1, 0.3], [0, size * 0.08, 0, 1]], 6);
+    }
+  }
 }
 
 ///////////////
@@ -715,31 +895,26 @@ function seatBase(b, x, z, half, pad) {
 }
 
 function webbing(b, points, width) {
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const [a, c] = points.slice(i, i + 2);
-    const out = unit(cross(sub(c, a), X));
-    const edge = (p, w) => add(p, X, w);
-    const corners = (left, right) => [edge(a, left), edge(c, left), edge(c, right), edge(a, right)];
-    const uv = [[0, i], [0, i + 1], [1, i + 1], [1, i]];
-    quad(b.strap, corners(-width / 2, width / 2), out, uv);
-    quad(b.strap, corners(-width / 2, width / 2), out.map((v) => -v), uv);
-    for (const side of [-1, 1]) {
-      const seam = side * width * 0.37;
-      const [p, q] = [a, c].map((p) => edge(p, seam));
-      rod(b.seam, p, q, 0.0018, 4);
-    }
+  const way = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+  const laid = way.getPoints((points.length - 1) * 3).map((p) => p.toArray());
+  const outs = laid.map((p, i) => unit(cross(sub(laid[Math.min(i + 1, laid.length - 1)], laid[Math.max(i - 1, 0)]), X)));
+  const edge = (p, w) => add(p, X, w);
+  for (let i = 0; i < laid.length - 1; i += 1) {
+    const [a, c] = [laid[i], laid[i + 1]];
+    const corners = [edge(a, -width / 2), edge(c, -width / 2), edge(c, width / 2), edge(a, width / 2)];
+    const uv = [[0, i / 3], [0, (i + 1) / 3], [1, (i + 1) / 3], [1, i / 3]];
+    const normals = [outs[i], outs[i + 1], outs[i + 1], outs[i]];
+    facet(b.strap, corners, normals, uv);
+    facet(b.strap, corners, normals.map((n) => n.map((v) => -v)), uv);
+    for (const side of [-1, 1]) rod(b.seam, edge(a, side * width * 0.37), edge(c, side * width * 0.37), 0.0018, 4);
   }
 }
 
+// A round cap standing on `at`, its top gently domed.
 function roundCap(into, at, axis, r = 0.009) {
-  rod(into, at, add(at, axis, 0.005), r, 6);
-  const end = add(at, axis, 0.006);
   const u = unit(cross(axis, Math.abs(axis[1]) > 0.9 ? X : Y));
-  const v = cross(axis, u);
-  for (let i = 0; i < 6; i += 1) {
-    const rim = (k) => add(add(end, u, r * Math.cos(k * TAU / 6)), v, r * Math.sin(k * TAU / 6));
-    tri(into, end, rim(i), rim(i + 1), axis);
-  }
+  const sides = r < 0.004 ? 6 : r < 0.012 ? 10 : r < 0.025 ? 16 : 28;
+  turnedPiece(into, at, u, cross(axis, u), axis, [[r, 0, 1, 0], [r, 0.0028, 1, 0.3], [r * 0.86, 0.005, 0.4, 1], [0, 0.006, 0, 1]], sides);
 }
 
 function pilotSeat(b) {
@@ -821,11 +996,13 @@ function buildCanopy(b) {
   const pane = (id) => b.glass[id] ??= bin();
   const middle = [0, SILL + 0.3, 8.6];
   [[BACK, TOPS, 0], [TOPS, 8.0, 1], [8.0, 8.18, 0], [8.18, GLASS, 1], [GLASS, ARCH, 2]].forEach(([z0, z1, row], band) => {
-    for (let i = 0; i < N; i += 1) {
-      const corners = [skin(ang(i), z0), skin(ang(i + 1), z0), skin(ang(i + 1), z1), skin(ang(i), z1)];
+    for (let h = 0; h < N * 2; h += 1) {
+      const i = Math.floor(h / 2);
+      const [a0, a1] = [ang(h / 2), ang((h + 1) / 2)];
+      const corners = [skin(a0, z0), skin(a1, z0), skin(a1, z1), skin(a0, z1)];
       const mid = corners.reduce((sum, p) => add(sum, p, 0.25), [0, 0, 0]);
       const side = i < N / 2 ? 'port' : 'starboard';
-      quad(glassAt(row, i) ? pane(`${side}-${band}`) : b.wall, corners, sub(middle, mid));
+      quad(glassAt(row, i) ? pane(`${side}-${band}`) : b.wall, corners, sub(middle, mid), undefined, [a0, a1, a1, a0].map((a) => inward(a)));
     }
   });
   const STEPS = 6;
@@ -840,14 +1017,22 @@ function buildCanopy(b) {
   }
 
   // ---- The canopy's frame ----
+  // Its section's two inner corners are turned, and it runs round in twice the dome's steps.
+  const TURN = 2;
   const arc = (z, thick, depth, i0 = 0, i1 = N) => {
-    const profile = [[0, -0.5], [0.69, -0.5], [1, -0.31], [1, 0.31], [0.69, 0.5], [0, 0.5]];
-    const section = (i) => profile.map(([a, d]) => add(skin(ang(i), z, a * thick), Z, d * depth));
-    for (let i = i0; i < i1; i += 1) {
-      const [p, q] = [section(i), section(i + 1)];
-      const radial = inward(ang(i + 0.5));
-      const normals = [AFT, add(radial, AFT), radial, add(radial, Z), Z];
-      normals.forEach((n, k) => quad(k === 1 || k === 3 ? b.edge : b.frame, [p[k], q[k], q[k + 1], p[k + 1]], n));
+    const corner = (end) => Array.from({ length: TURN + 1 }, (_, k) => {
+      const [s, c] = [Math.sin((k / TURN) * (Math.PI / 2)), Math.cos((k / TURN) * (Math.PI / 2))];
+      return { a: 0.69 + 0.31 * s, d: end * (0.31 + 0.19 * c), in: s / (0.31 * thick), on: (end * c) / (0.19 * depth) };
+    });
+    const profile = [{ a: 0, d: -0.5, in: 0, on: -1 }, ...corner(-1), ...corner(1).reverse(), { a: 0, d: 0.5, in: 0, on: 1 }];
+    const section = (i) => profile.map((e) => ({ p: add(skin(ang(i), z, e.a * thick), Z, e.d * depth), n: unit(add(inward(ang(i)).map((v) => v * e.in), Z, e.on)) }));
+    for (let h = i0 * 2; h < i1 * 2; h += 1) {
+      const [p, q] = [section(h / 2), section((h + 1) / 2)];
+      for (let k = 0; k < profile.length - 1; k += 1) {
+        const flat = k === 0 || k === TURN + 1 || k === profile.length - 2;
+        const four = [p[k], q[k], q[k + 1], p[k + 1]];
+        facet(flat ? b.frame : b.edge, four.map((e) => e.p), four.map((e) => e.n));
+      }
     }
   };
   // A frame along the dome at angle a, from z0 to z1.
@@ -880,13 +1065,27 @@ function buildCanopy(b) {
     const points = [foot, add(foot, sub(head, foot), 0.37), add(foot, sub(head, foot), 0.74), head];
     points[1][2] += 0.065;
     points[2][2] += 0.08;
-    const rings = points.map((p, i) => chamfer(0.091 - i * 0.008, 0.051 - i * 0.003, 0.022).map(([x, z]) => add(p, [x, 0, z])));
-    for (let i = 0; i < rings.length - 1; i += 1) {
-      const [a, c] = rings.slice(i, i + 2);
-      a.forEach((p, k) => {
-        const j = (k + 1) % a.length;
-        const radial = sub(add(p, a[j]), add(points[i], points[i]));
-        quad(k % 2 ? b.edge : b.frame, [p, a[j], c[j], c[k]], radial);
+    // Curved from foot to crown, its four corners turned; the corners are the worn edge.
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+    const STEP = 12;
+    const rings = Array.from({ length: STEP + 1 }, (_, r) => {
+      const k = (r / STEP) * 3;
+      const [w, d, c] = [0.091 - k * 0.008, 0.051 - k * 0.003, 0.022];
+      const p = curve.getPoint(r / STEP).toArray();
+      const run = curve.getTangent(r / STEP).toArray();
+      return [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sx, sz], quarter) => [0, 1, 2, 3].map((e) => {
+        const a = (quarter + e / 3) * (Math.PI / 2);
+        const out = [Math.cos(a), 0, Math.sin(a)];
+        const lean = out[0] * run[0] + out[2] * run[2];
+        return { p: add(p, [sx * (w - c) + c * out[0], 0, sz * (d - c) + c * out[2]]), n: unit(add(out, run, -lean)), turned: e < 3 };
+      }));
+    });
+    for (let r = 0; r < STEP; r += 1) {
+      const [lo, hi] = [rings[r], rings[r + 1]];
+      lo.forEach((point, k) => {
+        const j = (k + 1) % lo.length;
+        const four = [lo[k], lo[j], hi[j], hi[k]];
+        facet(point.turned ? b.edge : b.frame, four.map((e) => e.p), four.map((e) => e.n));
       });
     }
     for (const a of [0.13, 0.24]) roundCap(b.pipe, [foot[0] + side * 0.035, foot[1] + a, foot[2] - a * 0.18 - 0.057], AFT, 0.007);
@@ -902,7 +1101,7 @@ function buildCanopy(b) {
       for (let k = 0; k < 8; k += 1) {
         if (hash(k * 1.7 + row * 5 + side) < 0.12) continue;
         const white = hash(k * 3.1 + row * 7 + (side > 0 ? 0 : 11)) > 0.72;
-        cube(white ? b.white : b.amber, 0.03, 0.018, 0.006, side * (LAMPBOX.from + 0.04 + k * 0.064), LAMPBOX.low + 0.028 + row * 0.035, LAMPBOX.z0 - 0.003);
+        lampBlock(white ? b.white : b.amber, 0.03, 0.018, 0.006, side * (LAMPBOX.from + 0.04 + k * 0.064), LAMPBOX.low + 0.028 + row * 0.035, LAMPBOX.z0 - 0.003);
       }
     }
   }
@@ -925,16 +1124,29 @@ function buildCanopy(b) {
     for (const [i, outline] of PANELS.entries()) {
       const cx = outline.reduce((sum, [x]) => sum + x, 0) / outline.length;
       const cy = outline.reduce((sum, [, y]) => sum + y, 0) / outline.length;
-      const contour = (xScale, yScale, z) => outline.map(([x, y]) => [side * (cx + (x - cx) * xScale), cy + (y - cy) * yScale, BACK + z]);
-      const base = contour(1, 1, 0.007);
-      const lip = contour(0.92, 0.93, i % 2 ? 0.084 : 0.103);
-      const well = contour(0.74, 0.79, 0.023);
-      for (let k = 0; k < base.length; k += 1) {
-        const j = (k + 1) % base.length;
-        quad(i % 2 ? b.raised : b.edge, [base[k], base[j], lip[j], lip[k]], Z);
-        quad(b.frame, [lip[k], lip[j], well[j], well[k]], Z);
+      // Its rings from the wall up over the lip and down into the well, corners rounded; the
+      // slopes take smooth normals together, so the lip rolls the light.
+      const high = i % 2 ? 0.084 : 0.103;
+      const contour = ([kx, ky, z]) => rounded(outline.map(([x, y]) => [side * (cx + (x - cx) * kx), cy + (y - cy) * ky]), 0.035, 3).map(([x, y]) => [x, y, BACK + z]);
+      const rings = [[1, 1, 0.007], [0.945, 0.952, high * 0.8], [0.937, 0.945, high * 0.94], [0.92, 0.93, high], [0.898, 0.912, high * 0.94], [0.885, 0.9, high * 0.8],
+        [0.765, 0.81, 0.036], [0.75, 0.797, 0.026], [0.73, 0.78, 0.023]].map(contour);
+      const slopes = bin();
+      for (let r = 0; r < rings.length - 1; r += 1) {
+        for (let k = 0; k < rings[r].length; k += 1) {
+          const j = (k + 1) % rings[r].length;
+          quad(slopes, [rings[r][k], rings[r][j], rings[r + 1][j], rings[r + 1][k]], Z);
+        }
       }
-      for (let k = 1; k < well.length - 1; k += 1) tri(i % 2 ? b.dark : b.wall, well[0], well[k], well[k + 1], Z);
+      const eased = smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(slopes.position, 3)), 1);
+      const outer = 3 * rings[0].length * 6;
+      for (let v = 0; v < slopes.position.length / 3; v += 1) {
+        const into = v >= outer ? b.frame : i % 2 ? b.raised : b.edge;
+        into.position.push(...slopes.position.slice(v * 3, v * 3 + 3));
+        into.normal.push(...new THREE.Vector3().fromBufferAttribute(eased.attributes.normal, v).toArray());
+        into.uv.push(...slopes.uv.slice(v * 2, v * 2 + 2));
+      }
+      const floor = rings.at(-1);
+      for (let k = 1; k < floor.length - 1; k += 1) tri(i % 2 ? b.dark : b.wall, floor[0], floor[k], floor[k + 1], Z);
     }
     const lockerAt = ([x, y, d]) => [side * 1.05 + x, F + 1.42 + y, BACK + d];
     pressed(b.raised, chamfer(0.115, 0.138, 0.035), 0.035, 0.125, 0.022, lockerAt);
@@ -961,10 +1173,10 @@ function buildCanopy(b) {
     }
     // Lamp columns in the outer upper panel and the inner one: red and amber, a white one or two.
     for (let k = 0; k < 6; k += 1) {
-      cube(hash(k * 1.9 + side) > 0.65 ? b.red : b.amber, 0.025, 0.018, 0.008, side * 0.72, 3.2 + k * 0.07, BACK + 0.083);
-      if (k < 4) cube(hash(k * 2.7 + side) > 0.5 ? b.red : b.white, 0.025, 0.018, 0.008, side * 0.78, 3.27 + k * 0.07, BACK + 0.083);
+      lampBlock(hash(k * 1.9 + side) > 0.65 ? b.red : b.amber, 0.025, 0.018, 0.008, side * 0.72, 3.2 + k * 0.07, BACK + 0.083);
+      if (k < 4) lampBlock(hash(k * 2.7 + side) > 0.5 ? b.red : b.white, 0.025, 0.018, 0.008, side * 0.78, 3.27 + k * 0.07, BACK + 0.083);
     }
-    for (let k = 0; k < 3; k += 1) cube(b.white, 0.02, 0.04, 0.008, side * 0.3, 3.45 + k * 0.1, BACK + 0.102);
+    for (let k = 0; k < 3; k += 1) lampBlock(b.white, 0.02, 0.04, 0.008, side * 0.3, 3.45 + k * 0.1, BACK + 0.102);
     // A small box on the outer lower panel, its face a column of lamps.
     cube(b.raised, 0.16, 0.2, 0.08, side * 1.24, 2.62, BACK + 0.07);
     face(b.panel, 'column', [side * 1.24, 2.62, BACK + 0.11], X, Y, 0.06, 0.18, 0.001);
@@ -977,7 +1189,7 @@ function buildCanopy(b) {
   for (let k = 0; k < 9; k += 1) {
     const x = (k - 4) * 0.105;
     cube(b.edge, 0.082, 0.021, 0.09, x, strip, BACK + 0.2);
-    cube(b.white, 0.062, 0.01, 0.07, x, strip - 0.012, BACK + 0.2);
+    pressed(b.white, chamfer(0.031, 0.035, 0.008), -0.005, 0.005, 0.004, ([a, c, d]) => [x + a, strip - 0.012 - d, BACK + 0.2 + c]);
   }
 
   // ---- The side walls under the sill and the dome's solid sides aft ----
@@ -996,7 +1208,7 @@ function buildCanopy(b) {
       const n = inward(a);
       const tangent = unit([-Math.sin(a) * HALF, Math.cos(a) * RISE, 0]);
       const wide = Math.hypot(...sub(skin(ang(i1), BACK), skin(ang(i0), BACK))) - 0.06;
-      slab(b.raised, c, [tangent, n, Z], [wide / 2, 0.015, 0.5]);
+      pressed(b.raised, chamfer(wide / 2, 0.5, 0.03), -0.015, 0.016, 0.014, ([x, y, d]) => add(add(add(c, tangent, x), Z, y), n, d));
       face(b.panel, 'column', add(c, n, 0.016), unit(cross(Z, n)), Z, Math.min(wide, 0.3), 0.85, 0.001);
     }
     const panelX = side * 1.27;
@@ -1030,15 +1242,15 @@ function buildConsoles(zone, b, look, s) {
   }
   for (const side of [-1, 1]) {
     cube(b.raised, 0.16, 0.08, 0.14, side * 1.05, DASH.top + 0.04, DASH.face + 0.25);
-    cube(b.amber, 0.03, 0.012, 0.006, side * 1.0, DASH.top + 0.055, DASH.face + 0.177);
-    cube(b.red, 0.03, 0.012, 0.006, side * 1.08, DASH.top + 0.055, DASH.face + 0.177);
+    lampBlock(b.amber, 0.03, 0.012, 0.006, side * 1.0, DASH.top + 0.055, DASH.face + 0.177);
+    lampBlock(b.red, 0.03, 0.012, 0.006, side * 1.08, DASH.top + 0.055, DASH.face + 0.177);
   }
 
   // ---- The port consoles and the lever on its stalk (frame 28) ----
   for (const box of [PORT, WALL]) {
     cube(b.wall, box.x1 - box.x0, box.top - box.low, box.z1 - box.z0, (box.x0 + box.x1) / 2, (box.top + box.low) / 2, (box.z0 + box.z1) / 2);
     face(b.panel, 'column', [(box.x0 + box.x1) / 2, box.top, (box.z0 + box.z1) / 2], [-1, 0, 0], Z, box.x1 - box.x0 - 0.03, box.z1 - box.z0 - 0.04, 0.002);
-    face(b.panel, 'column', [box.x0, (box.top + box.low) / 2, (box.z0 + box.z1) / 2], [0, 0, 1], Y, Math.min(0.5, box.z1 - box.z0 - 0.04), box.top - box.low - 0.03, 0.002);
+    face(b.panel, 'column', [box.x0, (box.top + box.low) / 2, (box.z0 + box.z1) / 2], Y, AFT, box.top - box.low - 0.03, Math.min(0.5, box.z1 - box.z0 - 0.04), 0.002);
     cube(b.frame, 0.03, 0.03, box.z1 - box.z0, box.x0 + 0.015, box.top + 0.012, (box.z0 + box.z1) / 2);
   }
   const [sx, sy, sz] = FIT.stalk;
@@ -1104,7 +1316,7 @@ function buildConsoles(zone, b, look, s) {
   cube(b.raised, 0.1, 0.012, 0.13, kx, KNOB.foot + 0.006, kz);
   rod(b.chrome, [kx, KNOB.foot, kz], [kx, ky - KNOB.r, kz], 0.004, 6);
   const knob = part(zone, 'razorcrest-knob', 0, 0, 0);
-  knob.add(new THREE.Mesh(new THREE.SphereGeometry(KNOB.r, 18, 12), look.silver));
+  knob.add(new THREE.Mesh(new THREE.SphereGeometry(KNOB.r, 20, 14), look.silver));
   hitBox(knob, '', 0.08, 0.08, 0.08, 0, 0, 0);
 
   // ---- The hooded nav screen ahead and right (frame 30), and the panel beside it ----
@@ -1136,7 +1348,7 @@ function buildConsoles(zone, b, look, s) {
     [[0.095, -0.029], [0.135, -0.029], [0.102, -0.088], [0.064, -0.088], [0.074, -0.059]],
     [[-0.074, -0.059], [0.074, -0.059], [0.102, -0.088], [-0.102, -0.088]],
   ];
-  pull.forEach((outline) => pressed(navHeap.raised, outline, -0.027, 0.014, 0.005, pullAt));
+  pull.forEach((outline) => pressed(navHeap.raised, outline, -0.027, 0.014, 0.005, pullAt, true));
   const hoodAt = ([x, d, y]) => [x, nh / 2 + 0.035 - d * 0.11 + y, d + 0.035];
   pressed(navHeap.raised, chamfer(nw / 2 + 0.109, 0.091, 0.018), -0.008, 0.021, 0.009, hoodAt);
   for (const side of [-1, 1]) {
@@ -1147,7 +1359,7 @@ function buildConsoles(zone, b, look, s) {
   }
   mesh(nav, navHeap.dark, look.shell);
   mesh(nav, navHeap.raised, look.navMetal);
-  mesh(nav, navHeap.recess, s.raised);
+  mesh(nav, navHeap.recess, look.raised);
   mesh(nav, navHeap.chrome, look.edge);
   const navScreen = display(nav, 'razorcrest-nav-screen', nw, nh, 900, 0, 0, 0.003);
   hitBox(nav, '', nw + 0.24, nh + 0.12, 0.2, 0, 0, 0.02);
@@ -1163,7 +1375,7 @@ function buildConsoles(zone, b, look, s) {
   mesh(navSide, sidePanel, look.panel);
   const redLamps = [basic(RED), basic(RED)];
   redLamps.forEach((material, i) => {
-    const made = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.01, 10), material);
+    const made = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.012, 0.01, 24), material);
     made.rotation.x = Math.PI / 2;
     made.position.set((i ? 1 : -1) * 0.028, 0.06, 0.008);
     navSide.add(made);
@@ -1174,7 +1386,7 @@ function buildConsoles(zone, b, look, s) {
     rod(navKeys.edge, [x, -0.028, 0.007], [x, -0.019, 0.024], 0.004, 8);
   }
   for (let k = 0; k < 5; k += 1) roundCap(navKeys.amber, [(k - 2) * 0.025, -0.074, 0.002], Z, 0.004);
-  mesh(navSide, navKeys.dark, s.charcoal);
+  mesh(navSide, navKeys.dark, look.charcoal);
   mesh(navSide, navKeys.edge, look.edge);
   mesh(navSide, navKeys.amber, s.amberLamp);
 
@@ -1214,19 +1426,23 @@ function buildConsoles(zone, b, look, s) {
   // ---- The roof over the front: the round gauges (frame 27) and the row of switches ----
   const roof = faced(zone, 'razorcrest-overhead', GAUGES.at, GAUGES.n);
   const [gw, gh] = GAUGES.size;
-  const roofHeap = { dark: bin(), raised: bin(), panel: bin() };
+  const roofHeap = { dark: bin(), raised: bin(), edge: bin(), panel: bin() };
   slab(roofHeap.dark, [0, 0, -0.03], [X, Y, Z], [gw / 2 + 0.03, gh / 2 + 0.03, 0.03]);
   face(roofHeap.panel, 'gauges', [0, 0, 0], X, Y, gw, gh, 0.002);
-  for (let i = 0; i < 3; i += 1) rod(roofHeap.raised, [gw * (-0.3 + i * 0.3), 0, 0], [gw * (-0.3 + i * 0.3), 0, 0.022], gh * 0.39, 14);
+  for (let i = 0; i < 3; i += 1) {
+    // A turned bezel standing round each face, rolled over at its lip.
+    turnedPiece(roofHeap.edge, [gw * (-0.3 + i * 0.3), 0, 0], X, Y, Z, [[0.0895, 0, 1, 0], [0.0895, 0.017, 1, 0.2], [0.0875, 0.0205, 0.7, 0.7], [0.0845, 0.022, 0, 1], [0.0815, 0.0205, -0.7, 0.7], [0.079, 0.016, -1, 0.3], [0.077, 0.003, -1, 0.3]], 48);
+  }
   slab(roofHeap.raised, [0, -gh / 2 - 0.03, 0.0], [X, Y, Z], [gw / 2 + 0.03, 0.022, 0.035]);
-  mesh(roof, roofHeap.dark, s.charcoal);
-  mesh(roof, roofHeap.raised, s.raised);
+  mesh(roof, roofHeap.dark, look.charcoal);
+  mesh(roof, roofHeap.raised, look.raised);
+  mesh(roof, roofHeap.edge, look.edge);
   mesh(roof, roofHeap.panel, look.panel);
   hitBox(roof, '', gw + 0.1, gh + 0.12, 0.12, 0, -0.03, 0);
   // Under the gauges, the row of slanted lamps and the row of switches that throws them.
   const roofLamps = [];
   for (let k = 0; k < 5; k += 1) {
-    const made = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.016, 0.006), basic('#EDEDE6'));
+    const made = new THREE.Mesh(roundedBox(0.05, 0.016, 0.008, 0.004, 2), basic('#EDEDE6'));
     made.position.set(-0.2 + k * 0.1, -gh / 2 - 0.03, 0.037);
     made.rotation.z = 0.5;
     roof.add(made);
@@ -1265,7 +1481,7 @@ function buildSeating(zone, b, look, s) {
     .multiply(new THREE.Matrix4().makeScale(1, 0.83, 1.09))
     .setPosition(0, 0.034, -0.044);
   const shell = (matrix, start, heap, radius) => {
-    const dome = new THREE.SphereGeometry(radius, 24, 10, 0, TAU, start, Math.PI / 2);
+    const dome = new THREE.SphereGeometry(radius, 32, 12, 0, TAU, start, Math.PI / 2);
     append(heap, dome, matrix);
     dome.dispose();
   };
@@ -1275,7 +1491,7 @@ function buildSeating(zone, b, look, s) {
   shell(shellAt, Math.PI / 2, lining, pr * 0.91);
   shell(pramHood, 0, cradle.hull, pr * 0.986);
   shell(pramHood, 0, lid, pr * 0.927);
-  const lip = new THREE.TorusGeometry(pr * 0.95, 0.008, 6, 28);
+  const lip = new THREE.TorusGeometry(pr * 0.95, 0.008, 10, 48);
   lip.rotateX(Math.PI / 2);
   append(cradle.lip, lip, shellAt);
   append(cradle.lip, lip, pramHood);
@@ -1299,9 +1515,9 @@ function buildSeating(zone, b, look, s) {
     cube(cradle.trim, 0.016, 0.009, 0.004, x, -0.043, z);
     cube(cradle.light, 0.008, 0.004, 0.003, x, -0.043, z + 0.003);
   }
-  mesh(pram, cradle.hull, s.pramMetal);
+  mesh(pram, cradle.hull, look.pramShell);
   mesh(pram, cradle.lip, look.edge);
-  mesh(pram, cradle.trim, s.raised);
+  mesh(pram, cradle.trim, look.raised);
   mesh(pram, cradle.light, s.amberLamp);
   mesh(pram, lining, look.lining);
   mesh(pram, lid, look.lidLining);
@@ -1402,10 +1618,10 @@ export function build({ zones }) {
     glass: basic('#9DB0C2', { opacity: 0.05 }),
     panel: std('#FFFFFF', { rough: 0.6, metal: 0.3, flat: false }),
     shell: painted((pen, w, h) => wallPlate(pen, w, h, '#45494B'), [128, 128], { rough: 0.76, metal: 0.22, bump: 0.004, metre: true }),
-    edge: std('#646A6D', { rough: 0.63, metal: 0.25, emissive: '#22282B', ei: 0.3 }),
+    edge: std('#646A6D', { rough: 0.63, metal: 0.25, flat: false }),
     seatMetal: painted((pen, w, h) => wallPlate(pen, w, h, '#52565A'), [128, 128], { rough: 0.67, metal: 0.2, bump: 0.003, metre: true }),
     navMetal: painted((pen, w, h) => wallPlate(pen, w, h, '#444A4E'), [128, 128], { rough: 0.94, metal: 0.16, bump: 0.006, metre: true }),
-    pad: std('#55504C', { rough: 0.91, metal: 0.03, emissive: '#302D2A', ei: 0.24 }),
+    pad: std('#55504C', { rough: 0.91, metal: 0.03, flat: false }),
     lining: std('#928163', { rough: 0.95, flat: false, side: THREE.BackSide }),
     lidLining: std('#575250', { rough: 0.88, flat: false, side: THREE.BackSide }),
     strap: painted((pen, w, h) => {
@@ -1414,12 +1630,16 @@ export function build({ zones }) {
       pen.fillStyle = '#5A544E';
       for (let y = 0; y < h; y += 4) for (let x = (y % 8) / 2; x < w; x += 4) pen.fillRect(x, y, 2, 3);
     }, [32, 32], { rough: 0.94, metal: 0, bump: 0.002 }),
-    seam: std('#ADA191', { rough: 0.9 }),
-    silver: std('#A9B0B3', { rough: 0.51, metal: 0.39, flat: false, emissive: '#252B2D' }),
-    cableDark: std('#6C2D25', { rough: 0.77, metal: 0.08, flat: false, emissive: '#3B1B14', ei: 0.64 }),
+    seam: std('#ADA191', { rough: 0.9, flat: false }),
+    silver: std('#A9B0B3', { rough: 0.51, metal: 0.39, flat: false }),
+    cableDark: std('#6C2D25', { rough: 0.77, metal: 0.08, flat: false }),
     recess: painted((pen, w, h) => wallPlate(pen, w, h, '#584F43'), [128, 128], { rough: 0.78, metal: 0.18, bump: 0.006, metre: true }),
-    warmBack: std('#786B52', { rough: 0.82, emissive: '#594932', ei: 0.55 }),
+    warmBack: std('#786B52', { rough: 0.82, flat: false }),
+    pramShell: std('#62645E', { rough: 0.72, metal: 0.3, flat: false }),
+    charcoal: s.charcoal.clone(),
+    raised: s.raised.clone(),
   };
+  gather();
   const { map, glow: emissiveMap } = atlases();
   look.panel.map = map;
   look.panel.emissiveMap = emissiveMap;
@@ -1430,6 +1650,9 @@ export function build({ zones }) {
     chrome: bin(), pipe: bin(), grille: bin(), cable: bin(), panel: bin(), glass: {}, amber: bin(), white: bin(), red: bin(),
     strip: bin(), edge: bin(), seatMetal: bin(), seam: bin(), cableDark: bin(), service: bin(), warmBack: bin(),
   };
+
+  for (const heap of [b.pad, b.maroon, b.grey]) heap.soft = true;
+  b.panel.trim = { edge: b.edge, bat: b.chrome };
 
   buildCanopy(b);
   const consoles = buildConsoles(zone, b, look, s);
@@ -1447,25 +1670,40 @@ export function build({ zones }) {
   // The cockpit's metal is worn (wear.js): gunmetal grimed brown, paint chipped through to bare
   // steel on the frames and the deck, the pads and straps only soiled. The shared materials are
   // worn as copies, so the rooms behind keep their own; glass, screens and lamps are left alone.
-  const cabin = { room: 'room', ahead: 0.3, tint: '#E8DCCC', dirt: '#2E241A', scale: 2.2, grime: 0.9, chips: 0.02, relief: 0.6, bare: '#8E8A84', contrast: 1.6, mirror: 0.2, fill: 0.45 };
-  const worn = (material, o = {}) => wear(material, { ...cabin, ...o });
+  // Each lies under a photographed set: mottled steel on the shell and the arches, brushed metal on
+  // the raised panels and fittings, leather on the pads, woven cloth on the straps, moulded enamel on
+  // the painted panels and the cables. None lights itself: the dim fill does, more on what the
+  // two lamps do not reach.
+  const cabin = { ship: 'razorcrest', room: 'room', ahead: 0.3, tint: '#F0E6D8', dirt: '#2E241A', scale: 2.2, grime: 0.7, chips: 0.012, relief: 0.4, bare: '#8E8A84', contrast: 1.5, mirror: 0.4, fill: 4 };
+  const STEEL = { set: 'steel', setScale: 1.3, setStrength: [0.8, 1.3, 0.8] };
+  const BRUSHED = { set: 'metal', setScale: 0.45, setStrength: [1.1, 1.6, 0.9] };
+  const TREAD = { set: 'plate', setScale: 0.7, setStrength: [0.7, 1.6, 0.8] };
+  const HIDE = { set: 'leather', setScale: 0.45, setStrength: [0.7, 3.5, 1.5], grime: 0.45, chips: 0, relief: 0.12, spread: 0.15, mirror: 0 };
+  const WOVEN = { set: 'canvas', setScale: 0.25, setStrength: [0.8, 2, 1], grime: 0.45, chips: 0, relief: 0.1, spread: 0.15, mirror: 0 };
+  const MOULDED = { set: 'plastic', setScale: 0.5, setStrength: [1.2, 2.5, 1.2], grime: 0.4, chips: 0, relief: 0.15 };
+  const worn = (material, o) => wear(material, { ...cabin, ...o });
   const copy = (name, o) => worn(s[name].clone(), o);
+  worn(look.charcoal, BRUSHED);
+  worn(look.raised, BRUSHED);
   const metal = {
-    charcoal: copy('charcoal', { grime: 0.9 }), raised: copy('raised'), frame: copy('frame', { grime: 1, chips: 0.025, relief: 0.8, contrast: 1.8, dirt: '#3A281A' }),
-    deck: copy('deck', { scale: 1.4, grime: 0.95, chips: 0.045, relief: 0.6, low: 0.3 }), maroon: copy('maroon', { chips: 0.02 }),
-    greyPad: copy('greyPad', { chips: 0, relief: 0.2, spread: 0.15 }), pipe: copy('pipe', { chips: 0.015, mirror: 0.6 }),
-    grille: copy('grille', { chips: 0, relief: 0.3 }), cable: copy('cable', { chips: 0, relief: 0.2 }),
+    charcoal: look.charcoal, raised: look.raised, frame: copy('frame', { ...STEEL, chips: 0.014, relief: 0.55, dirt: '#3A281A' }),
+    deck: copy('deck', { ...TREAD, scale: 1.8, grime: 0.8, chips: 0.02, low: 0.3 }), maroon: copy('maroon', HIDE), greyPad: copy('greyPad', { ...HIDE, grime: 0.75, tint: '#F2DCC2' }),
+    pipe: copy('pipe', { ...BRUSHED, mirror: 0.6 }), grille: copy('grille', { ...BRUSHED, chips: 0, relief: 0.3 }), cable: copy('cable', MOULDED),
   };
   // The canopy's arches and the shell a step darker, as the films' sooted gunmetal is.
   metal.frame.color.multiplyScalar(0.62);
   look.shell.color.multiplyScalar(0.8);
-  for (const name of ['shell', 'seatMetal', 'navMetal', 'recess']) worn(look[name]);
+  for (const name of ['shell', 'seatMetal', 'navMetal', 'recess', 'warmBack', 'pramShell']) worn(look[name], STEEL);
   // The bevels of the canopy's arches and bars (and the consoles' trim) are the edge: sooted
   // gunmetal, its paint worn through at the corners.
   look.edge.color.set('#3C3E3C');
-  look.edge.emissiveIntensity = 0.08;
-  worn(look.edge, { grime: 1, chips: 0.06, relief: 0.8, contrast: 1.8, bare: '#A09C94', dirt: '#2A2018' });
-  for (const name of ['pad', 'strap']) worn(look[name], { grime: 0.55, chips: 0, relief: 0.15, spread: 0.15 });
+  worn(look.edge, { ...BRUSHED, grime: 0.8, chips: 0.02, relief: 0.5, bare: '#A09C94', dirt: '#2A2018' });
+  worn(look.pad, HIDE);
+  worn(look.lidLining, HIDE);
+  for (const name of ['strap', 'seam', 'lining']) worn(look[name], WOVEN);
+  worn(look.panel, { ...MOULDED, grime: 0.25, fill: 18 });
+  worn(look.cableDark, MOULDED);
+  worn(look.silver, { ...BRUSHED, grime: 0.2, chips: 0, relief: 0.1, mirror: 0.9 });
   for (const [into, material] of [
     [b.wall, look.shell], [b.dark, metal.charcoal], [b.raised, metal.raised], [b.frame, metal.frame], [b.deck, metal.deck], [b.pad, look.pad],
     [b.maroon, metal.maroon], [b.grey, metal.greyPad], [b.strap, look.strap], [b.chrome, s.chrome], [b.pipe, metal.pipe], [b.grille, metal.grille],
