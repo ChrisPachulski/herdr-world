@@ -128,7 +128,7 @@ export const ladderAt = (r, y) => [r * Math.sin(LADDER.a), y, r * Math.cos(LADDE
 // r = WELL.head, running in under the platform's edge to its foot at r = WELL.foot on the floor
 // below, by the roots under the console. The stair is as steep as a body going down it allows:
 // the nosing of a tread rises half a riser over the line of the stair, and no tread may stand
-// within the body's reach of the walker higher than its 50 cm from the feet (tardis.test.mjs).
+// within the body's reach of the walker higher than its 50 cm from the feet (tardis.parts.mjs).
 // Its foot is open to either side: the handrails start at their newel posts only where the treads
 // stand 0.4 m over the floor, so the floor runs on round the stair's foot between it and the roots,
 // out to the rest of the floor down there.
@@ -566,7 +566,7 @@ const DOOR_HALF = IN(THRESHOLD.half - 0.52);        // half the doorway's floor 
 // facing the doors; the floor round the box (the hangar deck and the plinth); the box's
 // footprint, which cannot be walked through, with how far either side of the doorway's middle
 // the feet are let across the sill (`sill`: between the leaves standing open inside, where the
-// room has a floor for them; tardis.test.mjs holds it to that floor); and how far away walking
+// room has a floor for them; tardis.parts.mjs holds it to that floor); and how far away walking
 // gets the owner out.
 export const PORCH = {
   stand: [0, 1.7, 5.6],
@@ -940,7 +940,7 @@ const crossed = ({ at: [cx, cz], faces }, rib = 0.12 + 0.38) => {
 
 // The chart on its stand by the hub's balcony (areas/halls/chart.js), round its slanted board.
 export const LECTERN_AT = laid(0.72, -17.45);
-const LECTERN = { at: LECTERN_AT, r: 0.5 + CLEAR };
+const LECTERN = { at: LECTERN_AT, r: 0.51 + CLEAR };   // the board's brass corners come to 0.508 m from the stand's middle
 // The slim ribs in the corners of the hub's face over the shaft, which the corridors west and east
 // start beside, and the one where the east crossing's faces north and east meet, its corridor going by.
 const HUB_RIBS = [-1, 1].map((s) => vaultRib(HUB, HUB, laid(0, -20), 2.4 * GROWN, 1.8 * GROWN, s, 0, 0.14));
@@ -987,7 +987,7 @@ export const AREAS = [
       { kind: 'rect', at: [THRESHOLD.room[0], (DOORS_Z - 0.25 + DOORS_Z + IN(0.55)) / 2], half: [DOOR_HALF, (IN(0.55) + 0.25) / 2], y: LANDING, door: true },
       // The funnel takes in feet that come at the doorway as much as a stride to either side of it,
       // and stops short of the open leaves and of the jambs, so the eye never
-      // comes nearer a drawn face than the camera's near plane and its margin (tardis.test.mjs).
+      // comes nearer a drawn face than the camera's near plane and its margin (tardis.parts.mjs).
       { kind: 'poly', points: [
         [THRESHOLD.room[0] - DOOR_HALF - IN(0.6), DOORS_Z - 0.41], [THRESHOLD.room[0] + DOOR_HALF + IN(0.6), DOORS_Z - 0.41],
         [THRESHOLD.room[0] + DOOR_HALF, DOORS_Z - IN(0.2)], [THRESHOLD.room[0] - DOOR_HALF, DOORS_Z - IN(0.2)],
@@ -1436,7 +1436,7 @@ export const FINDS = [
 const TUBE = [2 * CORRIDOR.radius, CORRIDOR.axis + CORRIDOR.radius];  // a corridor's opening: as wide as its round wall, as tall as its crown
 // From inside a room behind a sonic door all that is seen of the ship is what shows through that door:
 // never the console room, and the hall from four of the rooms alone. LATCH.within is the room the owner
-// is in, set by corridors.js as they walk; tardis.test.mjs draws every line of sight to hold this true.
+// is in, set by corridors.js as they walk; tardis.parts.mjs draws every line of sight to hold this true.
 const SEES_HALL = ['sickbay', 'bathroom', 'reconfiguration', 'glass'];
 const walledOff = (zone) => Boolean(LATCH.within) && (zone === 'console' || (zone === 'hall' && !SEES_HALL.includes(LATCH.within)));
 // The room whose own floor the feet are on, at least INSIDE past the line of its open leaf and on no corridor's floor besides; or null.
@@ -1484,7 +1484,7 @@ export const BUDGET = {
   console: 460000,                                  // (42,000 before its panels, controls, salvage, collar, coral, drum and housing were cast in the round) one build of forge.js, most of it a single mesh
   eggs: 64000,                                      // (62,000 before the ninth sonic, its pocket and the fez, on its block and in the mirror; 8,000 before) the nine Doctors' sonic screwdrivers at up to 3,500 each, and the pocket each stands in, cut from the cloth of its own outfit once that is read (sonics.js)
   copies: 130000,                                   // no builder's own: each line here counts a repeated shape once, while the whole ship's count takes every copy
-  corridors: 200000 + 11 * 130000 + 95000 + 95000 + 115000 + 110000 + 350000, // (78,500 before their walls, deck and coral were cast in the round) each piece's shape counted once however many copies stand of it; with the copies no more than 300,000 of it is drawn from any one spot, what is round a corner being left out; each room behind a sonic door up to 130,000, the greenhouse 225,000, the boot cupboard 150,000, the glass way 170,000, the art gallery 185,000, the observatory 225,000, the squash court 240,000, the laundry 195,000, the sick bay 220,000, the bathroom 240,000, the reconfiguration room 215,000 (tardis.test.mjs; 60,000 before its showcases, scrolls, bottles, rock and fountain were built), drawn only while its door stands open
+  corridors: 200000 + 11 * 130000 + 95000 + 95000 + 115000 + 110000 + 350000, // (78,500 before their walls, deck and coral were cast in the round) each piece's shape counted once however many copies stand of it; with the copies no more than 300,000 of it is drawn from any one spot, what is round a corner being left out; each room behind a sonic door up to 130,000, the greenhouse 225,000, the boot cupboard 150,000, the glass way 170,000, the art gallery 185,000, the observatory 225,000, the squash court 240,000, the laundry 195,000, the sick bay 220,000, the bathroom 240,000, the reconfiguration room 215,000 (tardis.parts.mjs; 60,000 before its showcases, scrolls, bottles, rock and fountain were built), drawn only while its door stands open
   wardrobe: 420000,                                 // (311,000 before its doors, their coat, buttons, stitches and reels were modelled: wardrobe-door.js; 291,000 before the eleventh Doctor's outfit and its stand, read after it is built; 238,000 before the first gallery's coats, read after it is built, and the dome's roundels; 97,000 before its clothes were modelled) three storeys of clothes, shelves and shoes round the wall, the dome and its lantern, the parlour
   library: 267500,                                  // (264,000 before its straight stair's runner was bent over the treads; 220,000 before its fire's logs, coals, dogs, tiles and irons and what stands on its mantelshelf were modelled in the round; 165,000 before its spiral stair, stacks, upper gallery and further aisle were built to be walked) the vault run on over the east and west galleries and fan-ribbed, the shelves' lit edges, the gallery's close brass balusters, and the modelled table, chairs, armchairs, globe, lamps and books read after it is built
   pool: 253000,                                     // (123,000 before what one can touch in it was made in the round: pool-trim.js) the hall, the water and its lamps, and the modelled palms and bench read after it is built (31,000 before its water, its deep end and what lies there; 1,000 over the zone's own 122,000 so the whole room's sum holds)
