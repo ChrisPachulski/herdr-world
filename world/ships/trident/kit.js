@@ -5,6 +5,7 @@
 // screen that holds its picture between takes, a lamp, an unseen box to point at, and the plain
 // shell of a room. Everything is in the hull's coordinates, which are the room's (plan.js).
 import { THREE, std, basic, box, sign, text, fitFont } from '../../../storyboard/rig.js';
+import { palette, wear } from '../../../storyboard/shipkit.js';
 
 const TAU = Math.PI * 2;
 export const FACE = '"Avenir Next Condensed", "Arial Narrow", sans-serif';
@@ -69,27 +70,58 @@ export const LAMPS = {
 };
 export const SCREEN = { glass: '#061019', rule: '#1C3040', caption: '#DCE8F4', dim: '#8FA6B8', blue: '#7CCBFF', amber: '#FFB627', green: '#6DFFA8', red: '#FF8A6A' };
 
+// What the surfaces are made of close to: a photographed set (storyboard/wear/sets) laid over the
+// colour each has, under the light handling dirt of a well-kept survey ship, with no chipped paint.
+// Nothing here glows by itself: the fill stands in for what the white liner throws back. Every one
+// mirrors the room a little, cloth hardly at all, so that all of them are drawn with one shader.
+palette('trident', {
+  sky: new THREE.Color('#DCE4EC').multiplyScalar(0.1),
+  ground: new THREE.Color('#8A919C').multiplyScalar(0.08),
+  ahead: new THREE.Color(0),
+});
+const KEPT = { ship: 'trident', room: 'room', ahead: 0, scale: 1.3, grime: 0.16, chips: 0, relief: 0.06, spread: 0.08, dirt: '#2C2B2A', mirror: 0.03 };
+const MADE = {
+  padding: { set: 'canvas', setScale: 0.3, setStrength: [0.5, 1.5, 0.7] },                       // the liner's cloth face
+  enamel: { set: 'plastic', setScale: 0.6, setStrength: [1.2, 2.6, 1.4], mirror: 0.2 },          // painted panels, surrounds, rails
+  coated: { set: 'metal', setScale: 0.35, setStrength: [0.9, 1.6, 1.2], mirror: 0.25 },          // the black window frames, dark fittings
+  brushed: { set: 'metal', setScale: 0.35, setStrength: [1.5, 2, 1.4], mirror: 0.5 },            // bare aluminium
+  carpet: { set: 'carpet', setScale: 0.5, setStrength: [0.9, 1.6, 0.6], grime: 0.28 },
+  cloth: { set: 'canvas', setScale: 0.25, setStrength: [0.8, 1.8, 0.8] },
+  wood: { set: 'veneer', setScale: 0.8, setStrength: [3, 1, 1.4], mirror: 0.15 },
+  seal: { set: 'plastic', setScale: 0.4, setStrength: [0.8, 1.6, 1.2] },
+};
+// A standard material worn as what it is `made` of. A copy of it is worn the same way.
+function worn(material, made) {
+  // Kept out of what a copy carries over: it holds the loaded maps themselves.
+  Object.defineProperty(material.userData, 'wear', { value: undefined, writable: true, configurable: true, enumerable: false });
+  wear(material, { ...KEPT, ...MADE[made] });
+  material.clone = () => worn(THREE.MeshStandardMaterial.prototype.clone.call(material), made);
+  return material;
+}
+// Shaded by the normals its parts carry, so an eased edge rolls the light and a tube reads round.
+const finished = (colour, made, o) => worn(std(colour, { flat: false, ...o }), made);
+
 // Made once and shared by every file of the inside; one a file changes as it runs (a lamp that
 // blinks, a screen that is redrawn) it makes for itself.
 let shared = null;
 export function surfaces() {
   if (shared) return shared;
   shared = {
-    liner: std(COLOURS.liner, { rough: 0.9 }),
-    seam: std(COLOURS.seam, { rough: 0.9 }),
-    panel: std(COLOURS.panel, { rough: 0.6, metal: 0.2 }),
-    panelDark: std(COLOURS.panelDark, { rough: 0.6, metal: 0.2 }),
-    frame: std(COLOURS.frame, { rough: 0.5, metal: 0.4 }),
-    hatch: std(COLOURS.hatch, { rough: 0.5, metal: 0.2 }),
-    handle: std(COLOURS.handle, { rough: 0.45, metal: 0.2 }),
-    carpet: std(COLOURS.carpet, { rough: 0.95 }),
-    track: std(COLOURS.track, { rough: 0.4, metal: 0.65 }),
-    rack: std(COLOURS.rack, { rough: 0.4, metal: 0.6 }),
-    seat: std(COLOURS.seat, { rough: 0.9 }),
-    bag: std(COLOURS.bag, { rough: 0.95 }),
-    wood: std(COLOURS.wood, { rough: 0.7 }),
-    red: std(COLOURS.red, { rough: 0.6 }),
-    dark: std(COLOURS.dark, { rough: 0.6, metal: 0.4 }),
+    liner: finished(COLOURS.liner, 'padding', { rough: 0.9 }),
+    seam: finished(COLOURS.seam, 'padding', { rough: 0.9 }),
+    panel: finished(COLOURS.panel, 'enamel', { rough: 0.6, metal: 0.2 }),
+    panelDark: finished(COLOURS.panelDark, 'enamel', { rough: 0.6, metal: 0.2 }),
+    frame: finished(COLOURS.frame, 'coated', { rough: 0.5, metal: 0.4 }),
+    hatch: finished(COLOURS.hatch, 'enamel', { rough: 0.5, metal: 0.2 }),
+    handle: finished(COLOURS.handle, 'enamel', { rough: 0.45, metal: 0.2 }),
+    carpet: finished(COLOURS.carpet, 'carpet', { rough: 0.95 }),
+    track: finished(COLOURS.track, 'brushed', { rough: 0.4, metal: 0.65 }),
+    rack: finished(COLOURS.rack, 'brushed', { rough: 0.4, metal: 0.6 }),
+    seat: finished(COLOURS.seat, 'cloth', { rough: 0.9 }),
+    bag: finished(COLOURS.bag, 'cloth', { rough: 0.95 }),
+    wood: finished(COLOURS.wood, 'wood', { rough: 0.7 }),
+    red: finished(COLOURS.red, 'seal', { rough: 0.6 }),
+    dark: finished(COLOURS.dark, 'coated', { rough: 0.6, metal: 0.4 }),
     glass: basic('#A8D0F0', { opacity: 0.12, side: THREE.DoubleSide, fog: false, depthWrite: false }),
     screen: lit(SCREEN.glass),
     lamp: lit(LAMPS.strip),
@@ -117,52 +149,188 @@ export function rounded(w, h, r) {
   return shape;
 }
 
+// Corners with a normal each, gathered triangle by triangle into one geometry.
+const gathered = () => ({ position: [], normal: [], uv: [] });
+function facet(into, corners) {
+  const [a, b, c] = corners.map(({ p }) => p);
+  const [u, v] = [b.map((k, i) => k - a[i]), c.map((k, i) => k - a[i])];
+  const turn = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  if (Math.hypot(...turn) < 1e-10) return;
+  const out = corners.reduce((sum, { n }) => sum + n[0] * turn[0] + n[1] * turn[1] + n[2] * turn[2], 0) >= 0;
+  for (const { p, n } of out ? corners : [corners[0], corners[2], corners[1]]) {
+    into.position.push(...p);
+    into.normal.push(...n);
+    into.uv.push(p[0], p[1]);
+  }
+}
+// The skin from one closed ring of corners to the next, point to point.
+function skin(into, low, high) {
+  for (let i = 0; i < low.length; i += 1) {
+    const j = (i + 1) % low.length;
+    facet(into, [low[i], low[j], high[j]]);
+    facet(into, [low[i], high[j], high[i]]);
+  }
+}
+// The flat inside a closed ring that bulges everywhere, facing n.
+function cap(into, ring, n) {
+  for (let i = 1; i < ring.length - 1; i += 1) facet(into, [ring[0], ring[i], ring[i + 1]].map(({ p }) => ({ p, n })));
+}
+const solid = ({ position, normal, uv }) => new THREE.BufferGeometry()
+  .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+  .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3))
+  .setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+
+// The outline of rounded() as points in order round it, each with its way out: `fine` faces to a
+// corner. One that is all corner, as high as wide, is a true circle.
+function outline(w, h, r, fine) {
+  const [x, y] = [w / 2, h / 2];
+  const round = Math.abs(w - 2 * r) < 1e-6 && Math.abs(h - 2 * r) < 1e-6;
+  const points = [];
+  [[1, -1], [1, 1], [-1, 1], [-1, -1]].forEach(([sx, sy], corner) => {
+    const [a, b] = corner % 2 ? [[0, -sy * r], [-sx * r, 0]] : [[-sx * r, 0], [0, -sy * r]];
+    for (let i = 0; i <= fine; i += 1) {
+      const t = i / fine;
+      const angle = (corner - 1 + t) * (Math.PI / 2);
+      const way = round ? [Math.cos(angle), Math.sin(angle)] : (() => {
+        const run = [0, 1].map((k) => -a[k] * (1 - t) + b[k] * t);
+        const long = Math.hypot(...run);
+        return [run[1] / long, -run[0] / long];
+      })();
+      const at = round ? way.map((v) => v * r) : [0, 1].map((k) => [sx * x, sy * y][k] + a[k] * (1 - t) ** 2 + b[k] * t ** 2);
+      points.push({ at, way });
+    }
+  });
+  return points;
+}
+// The outline moved `out` along its way out and set at height z; its corners face `lean` of the way
+// out and `up` of +z.
+const ringOf = (points, out, z, lean, up) => points.map(({ at, way }) => ({ p: [at[0] + way[0] * out, at[1] + way[1] * out, z], n: [way[0] * lean, way[1] * lean, up] }));
+
 // A frame round a rounded opening w by h (corner r), `band` wide and `deep` thick, facing +z with
-// its back on z = 0: a hatch's surround, a window's bolted frame. Returns the mesh.
+// its back on z = 0: a hatch's surround, a window's bolted frame. The edges of its face are rolled
+// over, and those of its back as well where it is thick enough to go through a wall. Returns the mesh.
 export function frame(parent, w, h, r, band, deep, material, x = 0, y = 0, z = 0) {
-  const outer = rounded(w + band * 2, h + band * 2, r + band);
-  outer.holes.push(rounded(w, h, r));
-  const geometry = new THREE.ExtrudeGeometry(outer, { depth: deep, bevelEnabled: false, curveSegments: 4 });
-  const made = new THREE.Mesh(geometry, material);
+  const fine = r > 0.119 ? 8 : 4;  // the hatches' and ports' wide corners in more faces
+  const inner = outline(w, h, r, fine);
+  const outer = outline(w + band * 2, h + band * 2, r + band, fine);
+  const thin = deep <= 0.03;
+  const [over, down] = thin ? [Math.min(band * 0.3, deep), deep] : [Math.min(band * 0.3, 0.016), Math.min(deep * 0.45, 0.016)];
+  const through = deep > 0.12;
+  const rings = [
+    ...(through ? [ringOf(inner, over, 0, 0, -1), ringOf(inner, 0, down, -1, 0)] : [ringOf(inner, 0, 0, -1, 0)]),
+    ...(thin ? [] : [ringOf(inner, 0, deep - down, -1, 0)]),
+    ringOf(inner, over, deep, 0, 1),
+    ringOf(outer, -over, deep, 0, 1),
+    ...(thin ? [] : [ringOf(outer, 0, deep - down, 1, 0)]),
+    ...(through ? [ringOf(outer, 0, down, 1, 0), ringOf(outer, -over, 0, 0, -1)] : [ringOf(outer, 0, 0, 1, 0)]),
+  ];
+  const into = gathered();
+  for (let i = 1; i < rings.length; i += 1) skin(into, rings[i - 1], rings[i]);
+  const edge = through ? over : 0;
+  skin(into, ringOf(inner, edge, 0, 0, -1), ringOf(outer, -edge, 0, 0, -1));
+  const made = new THREE.Mesh(solid(into), material);
   made.position.set(x, y, z);
   parent.add(made);
   return made;
 }
 
-// A flat rounded panel w by h (corner r), `deep` thick, facing +z with its back on z = 0.
+// A flat rounded panel w by h (corner r), `deep` thick, facing +z with its back on z = 0, its edges
+// rolled over front and back: a door's leaf by a little, a cushion or a screen's case by more.
 export function plate(parent, w, h, r, deep, material, x = 0, y = 0, z = 0) {
-  const geometry = new THREE.ExtrudeGeometry(rounded(w, h, r), { depth: deep, bevelEnabled: false, curveSegments: 4 });
-  const made = new THREE.Mesh(geometry, material);
+  const points = outline(w, h, r, 4);
+  const ease = Math.min(deep * 0.45, r * 0.6, w * h > 0.5 ? 0.014 : 0.035);
+  const steps = ease > 0.02 ? 3 : 1;
+  const turn = (i) => (i / steps) * (Math.PI / 2);
+  const rings = [];
+  for (let i = 0; i <= steps; i += 1) rings.push(ringOf(points, -ease * (1 - Math.sin(turn(i))), ease * (1 - Math.cos(turn(i))), Math.sin(turn(i)), -Math.cos(turn(i))));
+  for (let i = 0; i <= steps; i += 1) rings.push(ringOf(points, -ease * (1 - Math.cos(turn(i))), deep - ease * (1 - Math.sin(turn(i))), Math.cos(turn(i)), Math.sin(turn(i))));
+  const into = gathered();
+  for (let i = 1; i < rings.length; i += 1) skin(into, rings[i - 1], rings[i]);
+  cap(into, rings[0], [0, 0, -1]);
+  cap(into, rings.at(-1), [0, 0, 1]);
+  const made = new THREE.Mesh(solid(into), material);
   made.position.set(x, y, z);
   parent.add(made);
   return made;
+}
+
+// A square bar `thick` across and `long` along z, centred: its long edges rolled over, and the edges
+// of its ends too on one thick enough for them to be seen.
+function easedBar(thick, long) {
+  const half = thick / 2;
+  const ease = Math.min(thick * 0.28, 0.014);
+  const section = [[1, 0], [0, 1], [-1, 0], [0, -1]].flatMap(([nx, ny]) => [-1, 1].map((s) => ({
+    at: [nx * half - ny * s * (half - ease), ny * half + nx * s * (half - ease)], way: [nx, ny],
+  })));
+  const into = gathered();
+  const end = thick >= 0.03 && long > ease * 4 ? ease : 0;
+  const ring = (z) => ringOf(section, 0, z, 1, 0);
+  const shut = (s) => ringOf(section, 0, s * (long / 2), 0, s).map(({ p, n }) => ({ p: [p[0] * (1 - end / half), p[1] * (1 - end / half), p[2]], n }));
+  skin(into, ring(end - long / 2), ring(long / 2 - end));
+  for (const s of [-1, 1]) {
+    const face = shut(s);
+    if (end) skin(into, ring(s * (long / 2 - end)), face);
+    cap(into, face, [0, 0, s]);
+  }
+  return solid(into);
 }
 
 // A thin bar from a to b, `thick` square: a frame member, a strut.
 export function bar(parent, a, b, thick, material) {
   const from = new THREE.Vector3(...a);
   const to = new THREE.Vector3(...b);
-  const made = box(parent, thick, thick, from.distanceTo(to), material, 0, 0, 0, false);
+  const made = new THREE.Mesh(easedBar(thick, from.distanceTo(to)), material);
   made.position.copy(from).lerp(to, 0.5);
   made.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), to.clone().sub(from).normalize());
+  parent.add(made);
   return made;
 }
 
-// A round tube along the points, radius r: a handrail, a ladder rail, a pipe. Returns the meshes.
-const TUBE = new THREE.CylinderGeometry(1, 1, 1, 8, 1, false);
+// A round tube along the points, radius r: a handrail, a ladder rail, a pipe. It is bent round at
+// each sharp turn, not cut and butted. Returns the meshes, one to a run, parted at the bends.
 export function rail(parent, points, r, material) {
-  const made = [];
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const from = new THREE.Vector3(...points[i]);
-    const to = new THREE.Vector3(...points[i + 1]);
-    const piece = new THREE.Mesh(TUBE, material);
-    piece.scale.set(r, from.distanceTo(to), r);
-    piece.position.copy(from).lerp(to, 0.5);
-    piece.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
-    parent.add(piece);
-    made.push(piece);
+  const sides = r < 0.008 ? 6 : r < 0.012 ? 8 : 12;
+  const at = points.map((p) => new THREE.Vector3(...p));
+  const ways = at.slice(1).map((p, i) => p.clone().sub(at[i]).normalize());
+  // The stops of each run: where along it, and which way the tube goes there.
+  const runs = ways.map(() => []);
+  runs[0].push({ p: at[0], way: ways[0] });
+  for (let i = 1; i < ways.length; i += 1) {
+    const [before, after] = [ways[i - 1], ways[i]];
+    const way = before.clone().add(after).normalize();
+    if (before.dot(after) > 0.93 || way.lengthSq() < 0.5) {
+      const joint = { p: at[i], way: way.lengthSq() < 0.5 ? before : way };
+      runs[i - 1].push(joint);
+      runs[i].push(joint);
+      continue;
+    }
+    const back = Math.min(r * 2.5, at[i].distanceTo(at[i - 1]) * 0.4, at[i].distanceTo(at[i + 1]) * 0.4);
+    const [from, to] = [at[i].clone().addScaledVector(before, -back), at[i].clone().addScaledVector(after, back)];
+    const middle = { p: from.clone().add(to).multiplyScalar(0.25).addScaledVector(at[i], 0.5), way };
+    runs[i - 1].push({ p: from, way: before }, middle);
+    runs[i].push(middle, { p: to, way: after });
   }
-  return made;
+  runs.at(-1).push({ p: at.at(-1), way: ways.at(-1) });
+  let side = new THREE.Vector3(...(Math.abs(ways[0].y) > 0.9 ? [1, 0, 0] : [0, 1, 0])).cross(ways[0]).normalize();
+  return runs.map((run, k) => {
+    const middle = at[k].clone().lerp(at[k + 1], 0.5);
+    const rings = run.map(({ p, way }) => {
+      side = side.clone().addScaledVector(way, -side.dot(way)).normalize();
+      const up = way.clone().cross(side);
+      return Array.from({ length: sides }, (_, i) => {
+        const n = side.clone().multiplyScalar(Math.cos((i / sides) * TAU)).addScaledVector(up, Math.sin((i / sides) * TAU));
+        return { p: p.clone().sub(middle).addScaledVector(n, r).toArray(), n: n.toArray() };
+      });
+    });
+    const into = gathered();
+    for (let i = 1; i < rings.length; i += 1) skin(into, rings[i - 1], rings[i]);
+    if (k === 0) cap(into, rings[0], ways[0].clone().negate().toArray());
+    if (k === runs.length - 1) cap(into, rings.at(-1), ways.at(-1).toArray());
+    const piece = new THREE.Mesh(solid(into), material);
+    piece.position.copy(middle);
+    parent.add(piece);
+    return piece;
+  });
 }
 
 // A flat four-cornered pane through the given points.
@@ -221,9 +389,22 @@ export function switches(pen, w, h, { seed = 1, title = '', ground = '#7E858C' }
       const cx = c * cw + cw / 2;
       const cy = r * rh + rh / 2;
       pen.strokeRect(c * cw + 2, r * rh + 2, cw - 4, rh - 4);
+      // Each plate stands a little proud: light along its upper edges, shade along its lower ones.
+      const lip = Math.max(1, Math.round(Math.min(cw, rh) * 0.035));
+      const [px, py, pw, ph] = [c * cw + 3, r * rh + 3, cw - 6, rh - 6];
+      pen.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      pen.fillRect(px, py, pw, lip);
+      pen.fillRect(px, py, lip, ph);
+      pen.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      pen.fillRect(px, py + ph - lip, pw, lip);
+      pen.fillRect(px + pw - lip, py, lip, ph);
       if (k < 0.3) {
         // A round dial with its needle.
         const dr = Math.min(cw, rh) * 0.32;
+        pen.fillStyle = '#4A5056';
+        pen.beginPath();
+        pen.arc(cx, cy, dr * 1.14, 0, TAU);
+        pen.fill();
         pen.fillStyle = '#101214';
         pen.beginPath();
         pen.arc(cx, cy, dr, 0, TAU);
@@ -289,10 +470,15 @@ export function lamp(zone, at, colour, { power = 6, distance = 7, decay = 1.6, l
   light.position.set(...at);
   zone.add(light);
   if (lens) {
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.12, 12), lit(colour));
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.12, 24), lit(colour));
     disc.rotation.x = Math.PI / 2;
     disc.position.set(at[0], at[1] + 0.07, at[2]);
     zone.add(disc);
+    // Its bezel, a rolled ring round the lens.
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.122, 0.009, 5, 24), surfaces().rack);
+    bezel.rotation.x = Math.PI / 2;
+    bezel.position.copy(disc.position);
+    zone.add(bezel);
   }
   return light;
 }
