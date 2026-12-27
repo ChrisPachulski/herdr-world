@@ -4,6 +4,7 @@
 // lights, the cockpit's near-black pod and its round red instruments, the engines' white-orange
 // burn, and the helpers every part gathers its small pieces with. The measurements are plan.js's.
 import { THREE, std, text, canvasTex } from '../../../storyboard/rig.js';
+import { palette, smoothed, wear } from '../../../storyboard/shipkit.js';
 
 const TAU = Math.PI * 2;
 export const FACE = '"Avenir Next Condensed", "Arial Narrow", sans-serif';
@@ -335,6 +336,7 @@ export function hullSkins(livery = 'boba', { model = false } = {}) {
   skins.back.emissive.set('#7D6E5F');
   skins.back.emissiveMap = skins.back.map;
   skins.back.emissiveIntensity = 0.25;
+  for (const skin of Object.values(skins)) skin.userData.outside = true;   // mesh() leaves the hull's paint as it is
   skinSets.set(key, skins);
   return skins;
 }
@@ -497,12 +499,10 @@ function metres(draw, px, tile) {
   return map;
 }
 
-// Deck plate: worn diamond tread in dark gunmetal.
+// Deck plate: scuffed dark gunmetal, a seam round each plate. Its diamonds are the photographed set's.
 function tread(pen, w, h) {
-  pen.fillStyle = '#3C4247';
+  pen.fillStyle = '#42484D';
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = 'rgba(120, 130, 140, 0.25)';
-  for (let y = 0; y < h; y += 16) for (let x = (y / 16) % 2 ? 8 : 0; x < w; x += 16) pen.fillRect(x, y, 8, 3);
   pen.strokeStyle = 'rgba(10, 12, 14, 0.8)';
   pen.lineWidth = 3;
   pen.strokeRect(1, 1, w - 2, h - 2);
@@ -522,6 +522,54 @@ function frost(pen, w, h) {
   }
 }
 
+// What the inside is made of close to: a photographed set (storyboard/wear/sets) laid over the colour
+// each surface has, under a hard-used ship's grime, and a dim cool fill for the light the dark walls
+// throw back.
+palette('slave1', {
+  sky: new THREE.Color('#AABDCF').multiplyScalar(0.16),
+  ground: new THREE.Color('#5A5048').multiplyScalar(0.16),
+  ahead: new THREE.Color('#000000'),
+});
+const WORN = { ship: 'slave1', room: 'room', ahead: 0, dirt: '#2A231C', scale: 1.3, grime: 0.3, chips: 0, relief: 0.15, spread: 0.2, contrast: 1.2, mirror: 0.2, bare: '#8A8A86' };
+const FINISH = {
+  plate: { set: 'plate', setScale: 0.5, setStrength: [0.7, 1.1, 0.8], mirror: 0.3 },               // diamond deck plate
+  paint: { set: 'steel', setScale: 1.1, setStrength: [0.45, 0.9, 0.8], chips: 0.004 },             // gunmetal under old paint
+  enamel: { set: 'plastic', setScale: 0.5, setStrength: [1, 1.8, 1.2] },                           // moulded faces
+  metal: { set: 'metal', setScale: 0.35, setStrength: [0.8, 1.3, 1], mirror: 0.5 },                // machined, brushed
+  steel: { set: 'steel', setScale: 0.6, setStrength: [0.7, 1.1, 1], mirror: 0.45, chips: 0.006 },  // bare and handled
+  leather: { set: 'leather', setScale: 0.4, setStrength: [0.7, 2.4, 1.3], mirror: 0.25 },
+  cloth: { set: 'canvas', setScale: 0.25, setStrength: [0.7, 1.6, 0.6], mirror: 0 },
+  chipped: { set: 'painted', setScale: 0.8, setStrength: [0.2, 0.9, 0.8], chips: 0.01 },           // warning paint
+};
+function finished(material, finish) {
+  material.flatShading = false;                     // its parts carry normals of their own, eased at the edges
+  return wear(material, { ...WORN, ...FINISH[finish] });
+}
+
+// A room's own material, finished as what it says it is made of: cloth is the roughest, bare metal
+// shines, plate under paint a little, and the rest is moulded. One worn already, a see-through or
+// self-lit one and the hull's paint are left as they are.
+function finish(material) {
+  if (!material.isMeshStandardMaterial || material.transparent || material.userData.wearWith || material.userData.outside) return;
+  const { roughness, metalness } = material;
+  finished(material, roughness >= 0.9 ? 'cloth' : metalness >= 0.4 ? 'metal' : metalness >= 0.2 ? 'paint' : 'enamel');
+}
+
+// How far two flat faces may turn from each other, in radians, and still be drawn as one curve: the
+// faces of an arch or of a drum of ten sides or more.
+const CURVE = 0.64;
+
+// Smooth normals where flat faces stand for a curve. A piece given normals of its own keeps them.
+function curved(geometry) {
+  const given = geometry.attributes.normal.array.slice();
+  smoothed(geometry, CURVE);
+  const made = geometry.attributes.normal.array;
+  for (let i = 0; i < given.length; i += 9) {
+    const flat = [3, 4, 5, 6, 7, 8].every((k) => Math.abs(given[i + k] - given[i + (k % 3)]) < 1e-5);
+    if (!flat) made.set(given.subarray(i, i + 9), i);
+  }
+}
+
 // Every surface inside, made once and shared by the hold and the cockpit. Those flagged `metres`
 // are mapped in room metres by mesh(), whatever their uvs.
 let inside = null;
@@ -537,19 +585,19 @@ export function surfaces() {
   carbonite.map = metres(frost, 128, 0.5);
   carbonite.userData.metres = true;
   inside = {
-    deck,                                                         // deck plate, worn tread
-    machinery: machine,                                           // the machinery walls, drawn (07)
-    gunmetal: std(INSIDE.gunmetal, { rough: 0.6, metal: 0.45 }),  // frames, ribs, bulkheads
-    pod: std(INSIDE.pod, { rough: 0.75, metal: 0.2 }),            // the cockpit's shell, near black
-    rib: std(INSIDE.rib, { rough: 0.6, metal: 0.35 }),            // its ribs and the arch's frame
-    panel: std(INSIDE.panel, { rough: 0.7, metal: 0.25 }),        // console faces
-    bezel: std(INSIDE.bezel, { rough: 0.4, metal: 0.6 }),         // round instruments' bezels
-    steel: std(INSIDE.steel, { rough: 0.5, metal: 0.55 }),        // ladder, rails, cage bars
-    carbonite,                                                    // the slab: gunmetal, frosted
-    seat: std(INSIDE.seat, { rough: 0.9, flat: false }),          // the seats' padding
-    sleeve: std(INSIDE.sleeve, { rough: 0.7 }),                   // tan sleeves on the seat posts
-    harness: std(INSIDE.harness, { rough: 0.95 }),                // harness straps
-    red: std('#6E1E14', { rough: 0.6 }),                          // warning paint
+    deck: finished(deck, 'plate'),                                // deck plate, worn tread
+    machinery: finished(machine, 'paint'),                        // the machinery walls, drawn (07)
+    gunmetal: finished(std(INSIDE.gunmetal, { rough: 0.6, metal: 0.45 }), 'paint'),  // frames, ribs, bulkheads
+    pod: finished(std(INSIDE.pod, { rough: 0.75, metal: 0.2 }), 'enamel'),  // the cockpit's shell, near black
+    rib: finished(std(INSIDE.rib, { rough: 0.6, metal: 0.35 }), 'paint'),  // its ribs and the arch's frame
+    panel: finished(std(INSIDE.panel, { rough: 0.7, metal: 0.25 }), 'enamel'),  // console faces
+    bezel: finished(std(INSIDE.bezel, { rough: 0.4, metal: 0.6 }), 'metal'),  // round instruments' bezels
+    steel: finished(std(INSIDE.steel, { rough: 0.5, metal: 0.55 }), 'steel'),  // ladder, rails, cage bars
+    carbonite: finished(carbonite, 'metal'),                      // the slab: gunmetal, frosted
+    seat: finished(std(INSIDE.seat, { rough: 0.9, flat: false }), 'leather'),  // the seats' padding
+    sleeve: finished(std(INSIDE.sleeve, { rough: 0.7 }), 'cloth'),  // tan sleeves on the seat posts
+    harness: finished(std(INSIDE.harness, { rough: 0.95 }), 'cloth'),  // harness straps
+    red: finished(std('#6E1E14', { rough: 0.6 }), 'chipped'),  // warning paint
   };
   return inside;
 }
@@ -582,27 +630,112 @@ export function quad(into, corners, facing, uvs = [[0, 0], [1, 0], [1, 1], [0, 1
   }
 }
 
+// How far a box's edges are eased: up to 2 cm, less on a slim one; the thinnest plates stay square,
+// and an edge eased by `twice` or more is turned in two faces.
+const EASED = { most: 0.02, share: 0.36, least: 0.007, twice: 0.014 };
+
+// The point of an eased edge half way round from p to q, which lie on the two faces it joins: the
+// arc bulges out past the middle of the straight line between them, by (sqrt(2) - 1) / 2 of `r` each way.
+function between(p, q, r) {
+  const bulge = r * (Math.SQRT1_2 - 0.5);
+  return p.map((x, d) => (x + q[d]) / 2 + (Math.abs(x - q[d]) > 1e-9 ? Math.sign(x + q[d]) * bulge : 0));
+}
+
+// The three pairs of faces of a box, each its own axis and the two its uvs run along, for the far
+// face and for the near one.
+const FACES = [
+  { name: 'u', far: [1, 2], near: [2, 1] },
+  { name: 'v', far: [2, 0], near: [0, 2] },
+  { name: 'w', far: [0, 1], near: [1, 0] },
+];
+
 // A box about `c` with its three axes, half sizes along them, and which faces to leave off
-// ('+u', '-u', '+v', '-v', '+w', '-w').
+// ('+u', '-u', '+v', '-v', '+w', '-w'). Its edges are eased within that size: a narrow face along
+// each, its normals turning from the one side's to the other's, so a lamp rolls round it. An edge
+// beside a face left off stays square, so the box still meets what it stands against.
 export function block(into, c, axes, half, skip = []) {
-  const [u, v, w] = axes.map(unit);
-  const corner = (i, j, k) => [0, 1, 2].map((d) => c[d] + i * half[0] * u[d] + j * half[1] * v[d] + k * half[2] * w[d]);
-  const faces = [
-    ['+u', u, [corner(1, -1, -1), corner(1, 1, -1), corner(1, 1, 1), corner(1, -1, 1)]],
-    ['-u', u.map((x) => -x), [corner(-1, -1, -1), corner(-1, -1, 1), corner(-1, 1, 1), corner(-1, 1, -1)]],
-    ['+v', v, [corner(-1, 1, -1), corner(-1, 1, 1), corner(1, 1, 1), corner(1, 1, -1)]],
-    ['-v', v.map((x) => -x), [corner(-1, -1, -1), corner(1, -1, -1), corner(1, -1, 1), corner(-1, -1, 1)]],
-    ['+w', w, [corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)]],
-    ['-w', w.map((x) => -x), [corner(-1, -1, -1), corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1)]],
-  ];
-  for (const [name, facing, corners] of faces) if (!skip.includes(name)) quad(into, corners, facing);
+  const frame = axes.map(unit);
+  const least = Math.min(...half);
+  const r = least < EASED.least ? 0 : Math.min(EASED.most, least * EASED.share);
+  const drawn = (axis, side) => !skip.includes((side > 0 ? '+' : '-') + FACES[axis].name);
+  const world = (p) => [0, 1, 2].map((d) => c[d] + p[0] * frame[0][d] + p[1] * frame[1][d] + p[2] * frame[2][d]);
+  const facing = (axis, side) => frame[axis].map((x) => side * x);
+  // The corner at `sides` as the face across `axis` has it: drawn in from each edge that is eased.
+  const corner = (axis, sides) => sides.map((side, d) => side * (half[d] - (d !== axis && drawn(axis, sides[axis]) && drawn(d, side) ? r : 0)));
+  const uvOn = (axis, side, p) => FACES[axis][side > 0 ? 'far' : 'near'].map((d) => 0.5 + p[d] / (2 * half[d]));
+  const put = (points, out, uvs, normals) => quad(into, points.map(world), out, uvs, normals);
+  for (let axis = 0; axis < 3; axis += 1) {
+    for (const side of [-1, 1]) {
+      if (!drawn(axis, side)) continue;
+      const [s, t] = FACES[axis][side > 0 ? 'far' : 'near'];
+      const points = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => {
+        const sides = [0, 0, 0];
+        sides[axis] = side;
+        sides[s] = i;
+        sides[t] = j;
+        return corner(axis, sides);
+      });
+      put(points, facing(axis, side), points.map((p) => uvOn(axis, side, p)));
+    }
+  }
+  if (!r) return;
+  // The eased edges, each between two faces and along the third axis.
+  for (let along = 0; along < 3; along += 1) {
+    const [a, b] = [(along + 1) % 3, (along + 2) % 3];
+    for (const i of [-1, 1]) for (const j of [-1, 1]) {
+      if (!drawn(a, i) || !drawn(b, j)) continue;
+      const at = (axis, k) => {
+        const sides = [0, 0, 0];
+        sides[a] = i;
+        sides[b] = j;
+        sides[along] = k;
+        return corner(axis, sides);
+      };
+      const points = [at(a, -1), at(a, 1), at(b, 1), at(b, -1)];
+      const [na, nb] = [facing(a, i), facing(b, j)];
+      const out = unit([0, 1, 2].map((d) => na[d] + nb[d]));
+      if (r < EASED.twice) {
+        put(points, out, points.map((p) => uvOn(a, i, p)), [na, na, nb, nb]);
+        continue;
+      }
+      const [m, n] = [-1, 1].map((k) => between(at(a, k), at(b, k), r));
+      const [first, second] = [[points[0], points[1], n, m], [m, n, points[2], points[3]]];
+      put(first, out, first.map((p) => uvOn(a, i, p)), [na, na, out, out]);
+      put(second, out, second.map((p) => uvOn(b, j, p)), [out, out, nb, nb]);
+    }
+  }
+  // And the corners where three of them meet.
+  for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) {
+    const sides = [i, j, k];
+    if (!sides.every((side, axis) => drawn(axis, side))) continue;
+    const points = sides.map((_, axis) => corner(axis, sides));
+    const normals = sides.map((side, axis) => facing(axis, side));
+    const [p, q, s] = points.map(world);
+    const turned = dot(cross(sub(q, p), sub(s, p)), unit([0, 1, 2].map((d) => normals[0][d] + normals[1][d] + normals[2][d]))) < 0;
+    if (r >= EASED.twice) {
+      // The middles of its three sides, 3 to 5, each a corner of the edge it ends.
+      for (const [f, g] of [[0, 1], [1, 2], [2, 0]]) {
+        points.push(between(points[f], points[g], r));
+        normals.push(unit([0, 1, 2].map((d) => normals[f][d] + normals[g][d])));
+      }
+    }
+    for (const piece of points.length > 3 ? [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]] : [[0, 1, 2]]) {
+      for (const n of turned ? [piece[0], piece[2], piece[1]] : piece) {
+        into.position.push(...world(points[n]));
+        into.normal.push(...normals[n]);
+        into.uv.push(...uvOn(0, i, points[n]));
+      }
+    }
+  }
 }
 
 // An upright box, the commonest part: its middle [x, y, z] and its full size [w, h, d].
 export const cube = (into, [x, y, z], [w, h, d], skip = []) => block(into, [x, y, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [w / 2, h / 2, d / 2], skip);
 
-// A round bar from a to b, with `sides` faces.
-export function bar(into, a, b, radius, sides = 6) {
+// A round bar from a to b, with `sides` faces; a bar thicker than a finger that asks for five to
+// eight is given twice as many, so its outline is round.
+export function bar(into, a, b, radius, asked = 6) {
+  const sides = radius >= 0.015 && asked > 4 && asked <= 8 ? asked * 2 : asked;
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
@@ -636,7 +769,8 @@ export function lampRow(into, a, b, n, size, facing, deep = 0.02) {
 
 // What was gathered into `into`, as one mesh of `material` added to `parent`, named `name`. A
 // material flagged `metres` is mapped in metres, each face on the plane it most nearly lies in,
-// so a tile is the same size on a long plate and a short one.
+// so a tile is the same size on a long plate and a short one. Inside the ship its curves are
+// smoothed and its material finished (finish).
 export function mesh(parent, into, material, name = '') {
   if (!into.position.length) return null;
   const geometry = new THREE.BufferGeometry();
@@ -662,6 +796,10 @@ export function mesh(parent, into, material, name = '') {
   }
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.computeBoundingSphere();
+  if (material.isMeshStandardMaterial && !material.userData.outside) {
+    curved(geometry);
+    finish(material);
+  }
   const made = new THREE.Mesh(geometry, material);
   made.name = name;
   parent.add(made);
