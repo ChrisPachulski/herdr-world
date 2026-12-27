@@ -395,7 +395,7 @@ export const AREAS = {
       id: 'hall',
       name: 'The foredeck hall',
       zone: 'hall',
-      budget: 10100,
+      budget: 17500,
       lights: 2,
       spawn: { at: [0, HALL, 4.5], facing: PI },
       shapes: [
@@ -413,7 +413,7 @@ export const AREAS = {
       id: 'bunk',
       name: "The captain's bunk",
       zone: 'bunk',
-      budget: 6000,
+      budget: 7600,
       lights: 1,
       spawn: { at: [-1.15, BUNK, 2.0], facing: PI / 2 },
       shapes: [{ ...box(LAYOUT.bunk.x[0] + 0.1, LAYOUT.bunk.x[1] - 0.2, LAYOUT.bunk.z[0] + 0.3, LAYOUT.bunk.z[1] - 0.15), y: BUNK }],
@@ -430,7 +430,7 @@ export const AREAS = {
       id: 'galley',
       name: 'The galley',
       zone: 'galley',
-      budget: 21600,
+      budget: 63000,
       lights: 2,
       spawn: { at: [1.1, GALLEY, -2.0], facing: 0 },
       shapes: [
@@ -749,7 +749,7 @@ const crew = CREW_CABINS.map(({ id, name, hatch, x, z, y }) => {
     const center = LAYOUT.hatches[hatch].at[2];
     blocks.push(box(side * 1.41, side * 1.70, center - 0.47, center + 0.47));
   }
-  return room(id, name, 1600, 1, [side * 0.85, y, (z[0] + z[1]) / 2], -side * PI / 2, shapes, blocks);
+  return room(id, name, 2700, 1, [side * 0.85, y, (z[0] + z[1]) / 2], -side * PI / 2, shapes, blocks);
 });
 const { center: passageX, x: [passageLeft, passageRight], sill: upperSill, fore: passageFore, hall: behind,
   landing, foot: upperFoot, stairFoot, turn: upperTurn, turnFore, serviceWall, serviceChair } = AFT_PASSAGE;
@@ -878,11 +878,11 @@ export function fittedPlan(name, fitted) {
 // zones through its doorways may hold.
 export const BUDGET = {
   cargo: 73700,
-  galley: 40900,
+  galley: 97000,
   infirmary: 48500,
   bridge: 29500,
   entry: 3000,       // what is hung round the hull outside while boarding
-  seen: 105700,
+  seen: 123000,
 };
 
 // The aft monitor's camera, on a mast over the port shoulder looking back at the drive, in the hull:
