@@ -168,12 +168,12 @@ export const LAYOUT = { ramp: RAMP_ROOM };
 // zones through its doorways may hold. Each area's own budget and lamps are in design.md's table.
 export const BUDGET = {
   ramp: 6000,                                       // the ramp's tread, tunnel and well, the arch, the ramp control
-  hold: 32000,                                      // the hold and the hyperdrive bay
+  hold: 83000,                                      // the hold and the hyperdrive bay
   corridor: 27500,                                  // the passage, the curved corridor and the storage bay
   throne: 26000,
   cockpit: 32000,                                   // the cockpit, and the lift car in the hold
   entry: 3000,                                      // the opening's lining and the rams round the hull outside
-  seen: 90000,
+  seen: 115000,
 };
 
 // The rework's shared measurements. The live parts still use the dimensions above until their
@@ -247,11 +247,11 @@ export const TARGET_AREAS = {
     rampDeck(RAMP_ROOM.door, RAMP_ROOM.outer, true),
   ])],
   hold: [
-    area('hold', 'Main hold', 23000, 2, [-2.15, 0, 5.9], [holdDeck], {
+    area('hold', 'Main hold', 59000, 2, [-2.15, 0, 5.9], [holdDeck], {
       blocks: [{ at: TARGET_FITTINGS.hold.table.at, r: 0.98 }],
       anchors: { table: { at: [-2.05, 0, 5.9], facing: -Math.PI / 2 } },
     }),
-    area('hyperdrive', 'Hyperdrive access', 9000, 1, [-4.1, 0, 4.6], [rect([-4.12, 4.6], [0.8, 1.2])]),
+    area('hyperdrive', 'Hyperdrive access', 18000, 1, [-4.1, 0, 4.6], [rect([-4.12, 4.6], [0.8, 1.2])]),
     area('lift', 'Interdeck lift', 3000, 0, [HUMAN_LIFT[0], 0, HUMAN_LIFT[1]], [circle(HUMAN_LIFT, 0.64)]),
   ],
   cockpit: [
