@@ -99,7 +99,7 @@ export const BUDGET = {
   turbolift: 140000,                                // the lift and the corridors of every deck
   quarters: 82000,                                  // the captain's quarters and the briefing room, their furniture padded and rounded
   engineering: 122000,                              // its pipes, rails, cabinets and wall panels are rounded too
-  sickbay: 25000,
+  sickbay: 87500,                                   // its beds, cabinets and fittings are rounded, not boxed
   shuttlebay: 20000,
   entry: 3000,                                      // what is built round the hull outside
   seen: 215000,
@@ -854,7 +854,7 @@ export const SICKBAY = (() => {
       name: 'Sickbay',
       zone: 'sickbay',
       origin: point(0, Y, 0),
-      budget: 11000,
+      budget: 38500,
       lights: 1,
       spawn: { at: SPAWN, facing: IN },
       shapes: [
@@ -876,7 +876,7 @@ export const SICKBAY = (() => {
       name: 'Sickbay ward',
       zone: 'sickbay',
       origin: point((WARD[0] + WARD[1]) / 2, Y, 0),
-      budget: 9000,
+      budget: 31500,
       lights: 1,
       spawn: { at: point(WARD[1] - 1.4, Y, INNER.v), facing: BEARING + Math.PI / 2 },
       shapes: [
@@ -898,7 +898,7 @@ export const SICKBAY = (() => {
       name: "Doctor's office",
       zone: 'sickbay',
       origin: point((OFFICE[0] + OFFICE[1]) / 2, Y, 0),
-      budget: 5000,
+      budget: 17500,
       lights: 1,
       spawn: { at: point(OFFICE[0] + 1.1, Y, INNER.v), facing: BEARING - Math.PI / 2 },
       shapes: [
