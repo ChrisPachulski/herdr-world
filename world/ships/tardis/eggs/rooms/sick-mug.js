@@ -2,10 +2,72 @@
 // is not dust. Let out, the dust mends the mug. Let out again it cannot find anything wrong, so it improves it:
 // a second handle, then a face with a gas mask, which looks at you. It will want its mother. The third time it has
 // understood, and puts the tea in.
-import { THREE, TAU, hash, clamp, lerp, smooth, enamel, brass, glass, group, words, rope, turned, weld, canvasTex, cloth, steel, unpointed, FACE } from './bits.js';
+import { THREE, TAU, hash, clamp, lerp, enamel, brass, glass, group, words, rope, turned, weld, canvasTex, FACE } from './bits.js';
 
 const R = 0.0385, H = 0.088;
 const BITE = { a: 0.55, wide: 0.62, deep: 0.022 };    // the piece out of the rim: where, how far round, how far down
+
+// A moulded face tapering from the brow to the socket of the respirator.
+function gasMask(f, mask) {
+  const rubber = f.finish({ ink: '#5E6069', rough: 0.76, worn: 0.48, dirt: '#39373A' });
+  const ivory = f.finish({ ink: '#EDEBE9', rough: 0.42, worn: 0.3, dirt: '#7B746C' });
+  const eyes = f.finish({ ink: '#191B16', rough: 0.36, coat: 0.16, worn: 0.27, glow: '#FFD070', bright: 0 });
+  const cheeks = turned([
+    [0, -0.033], [0.014, -0.03], [0.018, -0.018], [0.027, -0.006],
+    [0.034, 0.01], [0.032, 0.025], [0.026, 0.033], [0.014, 0.037], [0, 0.038],
+  ], { sides: 48 }).scale(1, 1, 0.56);
+  const grey = [[cheeks, [0, 0, -0.003]]], white = [], lenses = [], dark = [];
+  for (const s of [-1, 1]) {
+    grey.push([rope([[s * 0.026, 0.013, 0], [s * 0.034, 0.016, -0.012], [s * 0.039, 0.018, -0.032]], 0.003, { segs: 12, sides: 8, flat: 0.4 })]);
+    // The rubber sockets splay apart. Each pane sits just behind two rolled, pale lips.
+    const at = [s * 0.0156, 0.009, 0.0145], turn = [Math.PI / 2 - 0.08, 0, -s * 0.37];
+    grey.push([turned([[0.015, -0.01], [0.015, 0], [0.014, 0.001], [0, 0.001]], { sides: 40 }), at, turn]);
+    // The tiny dark fasteners sit on the rubber just outside the white rim.
+    const rivets = [];
+    for (let i = 0; i < 20; i += 1) {
+      const a = TAU * i / 20;
+      rivets.push([new THREE.SphereGeometry(0.00059, 6, 4), [0.0146 * Math.sin(a), 0.0005, 0.0146 * Math.cos(a)]]);
+    }
+    dark.push([weld(rivets), at, turn]);
+    white.push([turned([
+      [0.014, 0], [0.014, 0.0025], [0.0135, 0.0034], [0.0129, 0.0035],
+      [0.0124, 0.0029], [0.0118, 0.0034], [0.0112, 0.0033], [0.0106, 0.0028], [0.0105, 0.001],
+    ], { sides: 40 }), at, turn]);
+    lenses.push([turned([[0.011, 0.0015], [0.009, 0.0021], [0, 0.0026]], { sides: 40 }), at, turn]);
+  }
+  // A white binding around the filter canister and a recessed dark backing behind the holes.
+  const at = [0, -0.021, 0.012], turn = [Math.PI / 2 + 0.91, 0, 0];
+  grey.push([turned([[0.015, -0.012], [0.0165, 0.004], [0.0165, 0.007], [0.015, 0.009]], { sides: 40 }), at, turn]);
+  white.push([turned([[0.0157, 0.007], [0.0166, 0.008], [0.0163, 0.009], [0.0161, 0.013], [0.0164, 0.014], [0.0161, 0.015], [0.0154, 0.0155], [0.014, 0.0155]], { sides: 40 }), at, turn]);
+  const holes = canvasTex(256, 256, (pen, w) => {
+    pen.fillStyle = '#FFFFFF';
+    pen.fillRect(0, 0, w, w);
+    pen.globalCompositeOperation = 'destination-out';
+    for (const [r, count] of [[0, 1], [32, 6], [64, 12], [96, 18]]) {
+      for (let i = 0; i < count; i += 1) {
+        const a = TAU * i / count;
+        pen.beginPath();
+        pen.arc(w / 2 + r * Math.cos(a), w / 2 + r * Math.sin(a), 9, 0, TAU);
+        pen.fill();
+      }
+    }
+  });
+  dark.push([turned([[0.015, 0.0163], [0, 0.0163]], { sides: 40 }), at, turn]);
+  f.put(weld(dark), f.finish({ ink: '#19211D', rough: 0.72 }), [0, 0, 0], [0, 0, 0], mask);
+  f.put(turned([[0.015, 0.015], [0.015, 0.0165], [0.0145, 0.017, 1], [0, 0.017]], { sides: 40 }),
+    f.finish({ ink: '#689372', rough: 0.58, soft: 0.85, worn: 0.32, map: holes, cut: true }), at, turn, mask);
+  for (const [parts, material] of [[grey, rubber], [white, ivory], [lenses, eyes]]) {
+    f.put(weld(parts), material, [0, 0, 0], [0, 0, 0], mask);
+  }
+  return eyes;
+}
+
+// Lift the face into view as it grows, then tip back towards the rim for tea.
+const pose = (amount) => ({
+  size: lerp(0.165, 0.138, amount),
+  face: [lerp(0.42, 0.06, amount), 0.24 * amount, 0],
+  at: [lerp(0.018, -0.018, amount), 0.045, 0.026 * amount],
+});
 
 export default {
   id: 'sick-mug',
@@ -13,7 +75,7 @@ export default {
   room: 'sickbay',
   place: { at: [-7.62, 1.25, 5.7], turn: 1.3 },
   line: (f) => f.state.says ?? 'A chipped mug, and a tube of something gold',
-  hold: { face: [0.42, 0, 0], size: 0.165, at: [0.018, 0.045, 0] },
+  hold: pose(0),
   parts: { cork: (f) => (f.state.out ? 'They are busy' : 'The cork. They only want to help'), mug: (f) => (['Best china. Not at its best', 'As new', 'Two handles. Well, it is a view', 'It is asking for somebody', 'Tea. There is no trouble it cannot help'][f.state.n]) },
   sound: {
     pop: (s) => { s.tone({ pitch: 420, to: 1150, for: 0.07, loud: 0.7 }); s.noise({ band: 1800, q: 1, for: 0.05, loud: 0.4 }); },
@@ -94,11 +156,7 @@ export default {
     f.part('mug', mug);
     // The face: rubber, two glass eyes and the drum of the filter, coming up out of the china.
     const mask = group(f, [0, 0.047, R - 0.0035], [0, 0, 0], mug);
-    const rubber = f.finish({ ink: '#2A2A26', rough: 0.6, coat: 0.2, worn: 0.5, dirt: '#5A5240' });
-    f.put(weld([[new THREE.SphereGeometry(0.0285, 40, 26), [0, 0, -0.0035], [0, 0, 0], [0.92, 1.06, 0.36]], [new THREE.SphereGeometry(0.011, 24, 16), [0, -0.0125, 0.0055], [0, 0, 0], [1, 0.95, 0.8]], ...[-1, 1].map((s) => [rope([[s * 0.022, 0.013, 0.001], [s * 0.031, 0.017, -0.008], [s * 0.0385, 0.02, -0.024]], 0.0022, { segs: 12, sides: 8, flat: 0.4 })])]), rubber, [0, 0, 0], [0, 0, 0], mask);
-    f.put(weld([[turned([[0.0105, 0], [0.0112, 0.0006], [0.0112, 0.0085], [0.0104, 0.0092], [0.0072, 0.0092], [0.007, 0.0084], [0, 0.0084]], { sides: 44 }), [0, -0.0135, 0.0105], [Math.PI / 2 + 0.24, 0, 0]], ...[-1, 1].map((s) => [new THREE.TorusGeometry(0.0086, 0.0013, 10, 40), [s * 0.0112, 0.0075, 0.0052], [-0.12, s * 0.34, 0]])]), steel(f, { rough: 0.4 }), [0, 0, 0], [0, 0, 0], mask);
-    const eyes = f.finish({ ink: '#11161A', rough: 0.05, coat: 1, worn: 0.05, glow: '#FFD070', bright: 0 });
-    f.put(weld([-1, 1].map((s) => [new THREE.SphereGeometry(0.0084, 24, 12), [s * 0.0112, 0.0075, 0.0046], [-0.12, s * 0.34, 0], [1, 1, 0.22]])), eyes, [0, 0, 0], [0, 0, 0], mask);
+    const eyes = gasMask(f, mask);
     mask.visible = false;
     // The tea that comes in the end, and its steam.
     const tea = f.put(turned([[0, 0], [R - T - 0.0002, 0], [R - T, 0.0004]], { sides: 48 }), f.finish({ ink: '#9A4E1C', rough: 0.06, coat: 1, worn: 0, soft: 0.6 }), [0, 0.02, 0], [0, 0, 0], mug);
@@ -155,10 +213,10 @@ export default {
         state.says = 'Nothing was wrong with it, so they improved it';
       } else if (n === 3) {
         o.mask.visible = true;
-        f.run('mend', 1.1, (p) => { o.mask.scale.set(p, p, 0.05 + 0.95 * p); }, { then: () => { f.say('mummy'); f.run('stare', 1.8, (p) => { o.eyes.uniforms.uGlow.value.set('#FFD070').multiplyScalar(Math.sin(p * Math.PI)); }); } });
+        f.run('mend', 1.1, (p) => { o.mask.scale.set(p, p, 0.05 + 0.95 * p); f.hold = pose(p); }, { then: () => { f.say('mummy'); f.run('stare', 1.8, (p) => { o.eyes.uniforms.uGlow.value.set('#FFD070').multiplyScalar(Math.sin(p * Math.PI)); }); } });
         state.says = 'Oh dear. That is what they think a mug looks like';
       } else if (n === 4) {
-        f.run('off', 0.7, (p) => { o.mask.scale.setScalar(Math.max(0.001, 1 - p)); }, { then: () => { o.mask.visible = false; } });
+        f.run('off', 0.7, (p) => { o.mask.scale.setScalar(Math.max(0.001, 1 - p)); f.hold = pose(1 - p); }, { then: () => { o.mask.visible = false; } });
         f.after(0.5, () => { f.say('pour'); o.tea.visible = true; f.run('tea', 1.4, (p) => { o.tea.position.y = lerp(0.012, H - 0.011, p); o.tea.scale.setScalar(lerp(0.95, 0.99, p)); }); });
         state.says = 'Somebody has told them. Just this once, everybody has tea';
       } else {

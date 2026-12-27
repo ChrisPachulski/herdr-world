@@ -1,9 +1,9 @@
-// 3D glasses, cardboard, one eye red and one eye cyan, left on the jump seat. Unfolded and put on,
+// 3D glasses, cardboard, one eye red and one eye blue, left on the jump seat. Unfolded and put on,
 // they show the Void stuff: specks in red and blue clinging to whatever has crossed the Void, which on
 // this ship is a good deal, and thickest to the small things nobody has found yet.
 import { THREE, canvasTex } from '../../../../storyboard/rig.js';
-import { BENCH } from '../plan.js';
-import { MM, clamp, hash, weld, paper } from './kit.js';
+import { BENCH, SEAT } from '../plan.js';
+import { MM, clamp, hash, paper } from './kit.js';
 
 const TOUCHED = [[0, 1.2, 0, 1.25], [0, 1.7, 0, 1.9], [0, 0.95, 6.2, 0.9]];  // the console and the doors: they have been through it more than once
 const MOST = 10;                                    // things it shows at once
@@ -15,7 +15,11 @@ function frame() {
   s.moveTo(-71, 20).lineTo(71, 20).quadraticCurveTo(75, 20, 75, 16).lineTo(75, -14).quadraticCurveTo(75, -21, 68, -21).lineTo(19, -21).quadraticCurveTo(12, -21, 10, -13).quadraticCurveTo(6, -2, 0, -2).quadraticCurveTo(-6, -2, -10, -13).quadraticCurveTo(-12, -21, -19, -21).lineTo(-68, -21).quadraticCurveTo(-75, -21, -75, -14).lineTo(-75, 16).quadraticCurveTo(-75, 20, -71, 20);
   for (const x of [-40, 40]) {
     const eye = new THREE.Path();
-    eye.moveTo(x - 24, 13).lineTo(x + 24, 13).quadraticCurveTo(x + 27, 13, x + 27, 10).lineTo(x + 27, -11).quadraticCurveTo(x + 27, -15, x + 23, -15).lineTo(x - 23, -15).quadraticCurveTo(x - 27, -15, x - 27, -11).lineTo(x - 27, 10).quadraticCurveTo(x - 27, 13, x - 24, 13);
+    eye.moveTo(x - 12, 13).lineTo(x + 12, 13)
+      .quadraticCurveTo(x + 21, 13, x + 21, 3).lineTo(x + 21, -4)
+      .quadraticCurveTo(x + 21, -14, x + 12, -14).lineTo(x - 12, -14)
+      .quadraticCurveTo(x - 21, -14, x - 21, -4).lineTo(x - 21, 3)
+      .quadraticCurveTo(x - 21, 13, x - 12, 13);
     s.holes.push(eye);
   }
   const g = new THREE.ExtrudeGeometry(s, { depth: 0.5, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.12, bevelSegments: 1, curveSegments: 6 }).scale(MM, MM, MM);
@@ -34,39 +38,23 @@ function arm() {
 
 function make(f) {
   const o = f.own;
-  const print = canvasTex(1024, 296, (pen, w, h) => {
-    paper(pen, w, h, { ink: '#F2ECDD', age: 0.7, seed: 9 });
-    // Fairground lettering along the brow, printed twice, a little apart, as it should be.
-    pen.textAlign = 'center';
-    pen.font = '800 34px "Futura", "Avenir Next Condensed", "Arial Narrow", sans-serif';
-    for (const [ink, dx] of [['rgba(214,40,40,0.8)', -3], ['rgba(20,150,190,0.8)', 3]]) {
-      pen.fillStyle = ink;
-      pen.fillText('SEE  IT  COMING', w / 2 + dx, 50);
-      for (const x of [w * 0.035, w * 0.965]) for (let k = 0; k < 6; k += 1) { pen.beginPath(); pen.arc(x + dx, 60 + k * 38, 6 - k * 0.6, 0, 7); pen.fill(); }
-    }
-    pen.strokeStyle = 'rgba(90,70,50,0.35)';
-    pen.lineWidth = 2;
-    pen.beginPath();
-    pen.moveTo(w * 0.72, 0);
-    pen.quadraticCurveTo(w * 0.7, h * 0.4, w * 0.76, h);
-    pen.stroke();
-  });
-  const card = f.finish({ map: print, rough: 0.8, worn: 0.5, dirt: '#8A6A48', soft: 0.4 });
+  const stock = canvasTex(512, 148, (pen, w, h) => paper(pen, w, h, { ink: '#FFFFFF', age: 0.05, seed: 9 }));
+  const card = f.finish({ map: stock, rough: 0.88, worn: 0.08, dirt: '#A8A49E', soft: 0.4 });
   o.specs = new THREE.Group();
   o.specs.rotation.order = 'YXZ';
   f.body.add(o.specs);
   f.put(frame(), card, [0, 0, 0], [0, 0, 0], o.specs);
-  const film = (ink) => f.finish({ glass: true, ink, alpha: 0.72, rough: 0.24, worn: 0.3, side: THREE.DoubleSide });
+  const film = (ink) => f.finish({ glass: true, ink, alpha: 0.91, rough: 0.3, worn: 0.09, side: THREE.DoubleSide });
   // The film is not flat: it cockles, and catches the light.
   const cockled = () => {
-    const g = new THREE.PlaneGeometry(56 * MM, 30 * MM, 14, 8);
+    const g = new THREE.PlaneGeometry(44 * MM, 29 * MM, 14, 8);
     const at = g.attributes.position;
     for (let i = 0; i < at.count; i += 1) at.setZ(i, 0.2 * MM * Math.sin(at.getX(i) * 260 + at.getY(i) * 140) + 0.12 * MM * Math.sin(at.getY(i) * 420));
     g.computeVertexNormals();
     return g;
   };
-  f.put(cockled(), film('#FF2A2E'), [-40 * MM, -1 * MM, 0.35 * MM], [0, 0, 0], o.specs);
-  f.put(cockled(), film('#18C8F0'), [40 * MM, -1 * MM, 0.35 * MM], [0, 0, 0.02], o.specs);
+  f.put(cockled(), film('#134C8C'), [-40 * MM, -0.5 * MM, 0.24 * MM], [0, 0, 0], o.specs);
+  f.put(cockled(), film('#AD1747'), [40 * MM, -0.5 * MM, 0.24 * MM], [0, 0, 0.02], o.specs);
   o.arms = [-1, 1].map((side) => {
     const hinge = new THREE.Group();
     hinge.position.set(side * 75 * MM, 7 * MM, -0.9 * MM);   // the arms fold behind the film, clear of it
@@ -197,13 +185,14 @@ function every(f) {
   }
 }
 
-const seat = Math.atan2(-BENCH[0], -BENCH[1]);
-const across = 0.42, out = 0.06;
+// Follow the swivel of the jump seat and leave room for the folded arms on the cushion.
+const seat = Math.atan2(SEAT.eye[0] - BENCH[0], SEAT.eye[2] - BENCH[1]) + 0.32;
+const across = 0.275, out = 0.18;
 export default {
   id: 'glasses',
   name: '3D glasses',
   room: 'console',
-  place: { at: [BENCH[0] + Math.cos(seat) * across + Math.sin(seat) * out, 0.95, BENCH[1] - Math.sin(seat) * across + Math.cos(seat) * out], turn: seat + 0.35 },
+  place: { at: [BENCH[0] + Math.cos(seat) * across + Math.sin(seat) * out, 0.95, BENCH[1] - Math.sin(seat) * across + Math.cos(seat) * out], turn: seat + Math.PI / 2 + 0.45 },
   line: (f) => (f.worn ? 'Take them off' : !f.held ? '3D glasses. For seeing the Void stuff' : f.own.wide > 0.5 ? 'Put them on. Esc takes them off' : 'Cardboard, one eye each colour'),
   reach: [0.17, 0.05, 0.08],
   hold: { at: [0, 0.01, 0], size: 0.17, face: [Math.PI / 2 - 0.12, 0, 0] },
