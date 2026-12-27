@@ -460,7 +460,7 @@ const QUARTERS_AREAS = [
     id: 'quarters',
     name: "Quill's quarters",
     zone: 'quarters',
-    budget: 19000,
+    budget: 32500,
     lights: 2,
     spawn: { at: [1.3, DECK, 5.4], facing: Math.PI },
     shapes: [{ kind: 'poly', points: between([FAR + 0.05, 6.5, QUARTERS_END - 0.3], 1, 0.3), floor: flat(DECK) }],
@@ -545,7 +545,7 @@ export const ROOM_PLAN = { climb: MAX_STEP, eye: EYE, threshold: THRESHOLD, porc
 export const BUDGET = {
   ways: 10800,                                      // the tube, the hatch bay, the hex door, the ladder and its hatch
   deck: 33800,                                      // the lounge
-  quarters: 19000,
+  quarters: 32500,
   cockpit: 79000,
   entry: 1500,                                      // what is built round the hull outside while boarding
   seen: 79000,
