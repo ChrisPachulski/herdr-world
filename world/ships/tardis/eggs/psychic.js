@@ -8,6 +8,7 @@ import { MM, TAU, bend, clamp, hash, heightTex, weld, paper, script, sheet, slab
 const W = 98, H = 70;                               // the wallet shut, in millimetres
 const N = 24;                                       // quads across a cover, enough to bend
 const PAGE = [768, 540];
+const OFFSET = 19 * MM;
 
 // What it says, asked again and again: [big words, small words, what the owner is told]. The first
 // is always who needs them.
@@ -34,6 +35,34 @@ function says(f, n) {
 }
 const LAST = 6;                                     // the lie that shorts it
 
+// A last instruction left in the wallet. Broad felt tip, the downstrokes
+// meeting at different heights and the bowl of the D left just open.
+function ward(pen) {
+  pen.save();
+  pen.translate(0, -48);
+  pen.scale(1, 1.2);
+  pen.lineCap = pen.lineJoin = 'round';
+  pen.strokeStyle = '#222634';
+  pen.lineWidth = 10;
+  pen.beginPath();
+  pen.moveTo(178, 153); pen.lineTo(189, 227); pen.lineTo(219, 176);
+  pen.lineTo(245, 224); pen.lineTo(279, 157);
+  pen.moveTo(290, 234); pen.lineTo(351, 134); pen.lineTo(357, 235);
+  pen.moveTo(315, 193); pen.lineTo(363, 196);
+  pen.moveTo(391, 227); pen.lineTo(402, 171);
+  pen.bezierCurveTo(468, 162, 490, 185, 403, 192); pen.lineTo(469, 228);
+  pen.moveTo(500, 231); pen.lineTo(513, 178);
+  pen.moveTo(503, 177); pen.bezierCurveTo(591, 174, 598, 198, 494, 226);
+  pen.stroke();
+  pen.beginPath();
+  pen.moveTo(300, 299); pen.bezierCurveTo(379, 280, 352, 316, 291, 356);
+  pen.quadraticCurveTo(325, 350, 363, 355);
+  pen.moveTo(446, 296); pen.bezierCurveTo(384, 291, 366, 380, 436, 353);
+  pen.bezierCurveTo(480, 330, 438, 306, 412, 350);
+  pen.stroke();
+  pen.restore();
+}
+
 // Draw p of the way through the words coming up, like ink through blotting paper.
 function draw(f, p) {
   const pen = f.own.words.image?.getContext?.('2d');
@@ -44,12 +73,12 @@ function draw(f, p) {
   if (now) {
     const wavy = f.own.shorts ? 1 : 0;
     pen.save();
-    pen.fillStyle = pen.strokeStyle = '#1E1C3A';
+    pen.fillStyle = pen.strokeStyle = '#161823';
     pen.textAlign = 'center';
-    for (const [words, y, size, from] of [[now[0], 0.42, 104, 0], [now[1], 0.64, 44, 0.35]]) {
+    for (const [words, y, size, from] of [[now[0].toUpperCase(), 0.45, 98, 0], [now[1], 0.64, 44, 0.35]]) {
       const q = clamp((p - from) / 0.65);
       let px = size;
-      const face = (own) => (y < 0.5 ? '700 ' + own + 'px "Bradley Hand", "Snell Roundhand", "Segoe Script", cursive' : 'italic 600 ' + own + 'px ' + FACE);
+      const face = (own) => '600 ' + own + 'px "Chalkboard SE", "Comic Sans MS", sans-serif';
       pen.font = face(px);
       while (px > 18 && pen.measureText(words).width > w * 0.86) { px -= 3; pen.font = face(px); }
       const wide = pen.measureText(words).width || 1;
@@ -59,7 +88,12 @@ function draw(f, p) {
         const letter = words[i];
         const k = clamp(q * (words.length + 5) - i, 0, 5) / 5;
         pen.globalAlpha = k * (wavy ? 0.9 : 1);
-        pen.fillText(letter, x, h * y + (1 - k) * 7 + wavy * Math.sin(i * 1.3 + f.t * 9) * 16);
+        pen.save();
+        pen.translate(x, h * y + (1 - k) * 7 + wavy * Math.sin(i * 1.3 + f.t * 9) * 16 + px * 0.06 * (hash(i) - 0.5));
+        pen.rotate(0.11 * (hash(7 * i) - 0.5));
+        pen.transform(1, 0, -0.12, 0.9 + 0.16 * hash(i + 2), 0, 0);
+        pen.fillText(letter, 0, 0);
+        pen.restore();
         x += pen.measureText(letter).width;
       }
     }
@@ -92,11 +126,11 @@ const cover = (open, lift) => (u, v) => {
   const s = u * W * MM;
   const past = Math.max(0, u * W - (W - 5)) / 5;
   const half = (H / 2 - 5 + 5 * Math.sqrt(Math.max(0, 1 - past * past))) * MM;
-  lift *= Math.min(1, 6 * Math.min(v, 1 - v), 9 * (1 - u) + 0.02);
+  const depth = lift * Math.min(1, 6 * Math.min(v, 1 - v), 9 * (1 - u) + 0.02);
   const a = open * Math.PI;
   const r = 3.2 * MM;                               // the fold is round, never a crease
   const bow = Math.sin(u * Math.PI) * (1 - open) * 1.4 * MM + Math.sin(open * Math.PI) * Math.sin(u * Math.PI) * 5 * MM;
-  return [-W / 2 * MM + Math.cos(a) * s + Math.sin(a) * r * 0.4, r + Math.sin(a) * s + Math.cos(a) * (r + lift) + bow, (v - 0.5) * 2 * half];
+  return [-W / 2 * MM + Math.cos(a) * s + Math.sin(a) * r * 0.4, r + Math.sin(a) * s + Math.cos(a) * (r + depth) + bow, (v - 0.5) * 2 * half];
 };
 
 function make(f) {
@@ -130,35 +164,84 @@ function make(f) {
     pen.quadraticCurveTo(w * 0.42, h * 0.5, w * 0.3, 0);
     pen.stroke();
   });
-  const leather = f.finish({ ink: '#33241E', rough: 0.36, coat: 0.45, worn: 0.7, dirt: '#6A4830', height: grain, deep: 0.0005, side: THREE.DoubleSide });
-  const lining = f.finish({ ink: '#3A2C28', rough: 0.62, worn: 0.5, dirt: '#6A4A38', height: grain, deep: 0.0002 });
+  // Faded blue thread, with a little exposed hide along the binding.
+  const seams = canvasTex(512, 384, (pen, w, h) => {
+    pen.fillStyle = '#1B2C3D';
+    pen.fillRect(0, 0, w, h);
+    pen.lineWidth = 7;
+    pen.strokeStyle = '#425461';
+    pen.strokeRect(5, 5, w - 10, h - 10);
+    pen.strokeStyle = '#080E18';
+    pen.strokeRect(14, 14, w - 28, h - 28);
+    pen.setLineDash([9, 5]);
+    pen.lineWidth = 2.5;
+    pen.strokeStyle = '#677782';
+    pen.strokeRect(14, 14, w - 28, h - 28);
+  });
+  const leather = f.finish({ map: seams, rough: 0.83, worn: 0.54, dirt: '#080F1A', height: grain, deep: 0.00024, side: THREE.DoubleSide });
+  const lining = f.finish({ ink: '#142030', rough: 0.88, worn: 0.44, dirt: '#08131E', height: grain, deep: 0.00015 });
   const o = f.own;
-  Object.assign(o, { open: 0.05, now: null, asked: 0, at: 0, shorts: false });
+  Object.assign(o, { open: 0.99, now: null, asked: 0, at: 0, shorts: false });
 
   o.lower = f.put(weld([slab(W * MM, H * MM, 1.7 * MM, { round: 5 * MM, edge: 0.7 * MM })]).rotateX(-Math.PI / 2), leather, [0, 0.85 * MM, 0]);
-  o.upper = f.put(sheet(cover(0.05, 0), N, 8), leather);
-  o.within = f.put(sheet(cover(0.05, -1.1 * MM), N, 8), lining);
+  o.upper = f.put(sheet(cover(o.open, 0), N, 8), leather);
+  o.within = f.put(sheet(cover(o.open, -1.1 * MM), N, 8), lining);
   // Its grain lies as evenly as the leather does, however the points of the sheet are spaced.
   for (const { uv } of [o.upper.geometry.attributes, o.within.geometry.attributes]) for (let i = 0; i < uv.count; i += 1) uv.setX(i, 1 - (1 - uv.getX(i)) ** 2);
   // The pocket on the inner side of the lid, with the corners of a ticket and a library card in it; they go with the lid.
-  const pocket = (u0, u1, v0, v1, up) => (open) => (u, v) => { return cover(open, up * MM)(1 - Math.sqrt(1 - (u1 - (u1 - u0) * u)), v1 - (v1 - v0) * v); };
+  const pocket = (u0, u1, v0, v1, up) => (open) => {
+    const surface = cover(open, up * MM);
+    return (u, v) => surface(1 - Math.sqrt(1 - (u1 - (u1 - u0) * u)), v1 - (v1 - v0) * v);
+  };
   const stub = canvasTex(256, 128, (pen, w, h) => { paper(pen, w, h, { ink: '#E8C98A', age: 0.8, seed: 3 }); pen.fillStyle = '#7A2A1E'; pen.font = '700 34px ' + FACE; pen.textAlign = 'center'; pen.fillText('ADMIT  ALL', w / 2, 52); pen.font = '600 20px ' + FACE; pen.fillText('ROW 0  SEAT 0', w / 2, 86); });
   const card = canvasTex(256, 128, (pen, w, h) => { paper(pen, w, h, { ink: '#D8E0DC', age: 0.6, seed: 8 }); pen.fillStyle = '#24405C'; pen.font = '700 26px ' + FACE; pen.textAlign = 'center'; pen.fillText('THE LIBRARY', w / 2, 46); pen.font = '600 18px ' + FACE; pen.fillText('4 022 overdue', w / 2, 80); });
-  o.kept = [[pocket(0.12, 0.62, 0.13, 0.62, -1.5), f.finish({ map: stub, ink: '#D8D0C0', rough: 0.8, soft: 0.4, side: THREE.DoubleSide })], [pocket(0.38, 0.86, 0.2, 0.7, -1.9), f.finish({ map: card, ink: '#D8D0C0', rough: 0.6, soft: 0.4, side: THREE.DoubleSide })], [pocket(0.05, 0.94, 0.42, 0.95, -2.4), leather]].map(([at, m]) => ({ at, mesh: f.put(sheet(at(0.05), 6, 10), m) }));
+  o.kept = [[pocket(0.12, 0.62, 0.13, 0.62, -1.5), f.finish({ map: stub, ink: '#D8D0C0', rough: 0.8, soft: 0.4, side: THREE.DoubleSide })], [pocket(0.38, 0.86, 0.2, 0.7, -1.9), f.finish({ map: card, ink: '#D8D0C0', rough: 0.6, soft: 0.4, side: THREE.DoubleSide })], [pocket(0.05, 0.94, 0.42, 0.95, -2.4), leather]].map(([at, m]) => ({ at, mesh: f.put(sheet(at(o.open), 6, 10), m) }));
 
   // The card, a hair thicker than it should be, in its frame.
   f.put(slab((W - 7) * MM, (H - 7) * MM, 1.1 * MM, { round: 3.5 * MM, edge: 0.4 * MM }).rotateX(-Math.PI / 2), lining, [1 * MM, 2.1 * MM, 0]);
-  const blank = canvasTex(...PAGE, (pen, w, h) => paper(pen, w, h, { ink: '#F3F0E6', age: 0.22, seed: 4 }));
-  f.put(slab(80 * MM, 56 * MM, 0.6 * MM, { round: 2 * MM, edge: 0.2 * MM }).rotateX(-Math.PI / 2), f.finish({ map: blank, rough: 0.55, worn: 0.1, soft: 0.5 }), [2 * MM, 2.8 * MM, 0]);
-  o.words = canvasTex(...PAGE, (pen, w, h) => pen.clearRect(0, 0, w, h));
+  const blank = canvasTex(...PAGE, (pen, w, h) => {
+    paper(pen, w, h, { ink: '#CCCBD9', age: 0.65, seed: 4 });
+    for (let k = 0; k < 55; k += 1) {
+      const x = hash(k + 1) * w, y = hash(k + 19) * h;
+      const smudge = pen.createRadialGradient(x, y, 0, x, y, 24 + 107 * hash(k + 42));
+      smudge.addColorStop(0, k % 3 ? 'rgba(255,251,242,0.24)' : 'rgba(83,68,68,0.13)');
+      smudge.addColorStop(1, 'rgba(114,103,104,0)');
+      pen.fillStyle = smudge;
+      pen.fillRect(x - 132, y - 132, 264, 264);
+    }
+    // Ridges catch light on one side, soot from the frame settles in the other.
+    for (const [x, y, a, length] of [[0, 402, -0.54, 470], [515, 0, 1.72, 550], [615, 540, -0.91, 292], [80, 0, 1.15, 225]]) {
+      pen.save();
+      pen.translate(x, y);
+      pen.rotate(a);
+      const g = pen.createLinearGradient(0, -21, 0, 21);
+      g.addColorStop(0, 'rgba(87,79,76,0)');
+      g.addColorStop(0.47, 'rgba(87,79,76,0.11)');
+      g.addColorStop(0.52, 'rgba(255,255,255,0.35)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      pen.fillStyle = g;
+      pen.fillRect(0, -21, length, 42);
+      pen.restore();
+    }
+  });
+  f.put(slab(80 * MM, 56 * MM, 0.6 * MM, { round: 2 * MM, edge: 0.2 * MM }).rotateX(-Math.PI / 2), f.finish({ map: blank, rough: 0.91, worn: 0.21, soft: 0.5 }), [2 * MM, 2.8 * MM, 0]);
+  o.words = canvasTex(...PAGE, ward);
   f.put(new THREE.PlaneGeometry(79 * MM, 55 * MM).rotateX(-Math.PI / 2), f.finish({ map: o.words, clear: true, rough: 0.8, worn: 0 }), [2 * MM, 3.2 * MM, 0]);
   // The frame's lip over the card's edge.
   const lip = (w, d, x, z) => [slab(w * MM, d * MM, 0.9 * MM, { round: 1.2 * MM, edge: 0.35 * MM }).rotateX(-Math.PI / 2), [x * MM, 3.3 * MM, z * MM]];
-  f.put(weld([lip(W - 7, 5, 1, -29), lip(W - 7, 5, 1, 29), lip(5, H - 7, 44.5, 0), lip(5, H - 7, -42.5, 0)]), leather);
+  const rim = weld([lip(W - 7, 5, 1, -29), lip(W - 7, 5, 1, 29), lip(5, H - 7, 44.5, 0), lip(5, H - 7, -42.5, 0)]);
+  // Project one continuous seam around the four strips.
+  const { position, uv } = rim.attributes;
+  for (let i = 0; i < position.count; i += 1) uv.setXY(i, (position.getX(i) - MM) / (91 * MM) + 0.5, 0.5 - position.getZ(i) / (63 * MM));
+  f.put(rim, leather);
   o.spark = f.halo('#9AC8FF', 0.05);
   o.spark.position.set(0.01, 0.006, 0);
   f.body.add(o.spark);
-  fold(f, 0.05);
+  // Balance both halves on the tray until the first reader takes it.
+  o.display = new THREE.Group();
+  o.display.add(...f.body.children);
+  f.body.add(o.display);
+  o.display.position.x = OFFSET;
 }
 function fold(f, open) {
   const o = f.own;
@@ -184,7 +267,7 @@ export default {
   id: 'psychic',
   name: 'Psychic paper',
   room: 'console',
-  place: { at: [-0.661, 1.3, 0.661], turn: -0.5 },
+  place: { at: [-0.661, 1.3, 0.661], turn: 0.12 },
   line: (f) => {
     const o = f.own;
     if (!f.held) return 'Psychic paper. It says what you need';
@@ -192,9 +275,22 @@ export default {
     if (o.shorts) return 'A lie too big. Even the paper won\'t';
     return o.now ? o.now[2] : o.asked ? 'Blank. Only a genius ever sees that' : 'Blank, until you look';
   },
-  reach: [0.12, 0.03, 0.09],
+  reach: [2 * W * MM, 0.03, 0.09],
   hold: { at: [0, 0.006, 0], size: 0.105, face: [Math.PI / 2 - 0.1, 0, 0] },
   make,
+  taken(f) {
+    if (f.count !== 1) return;
+    const o = f.own;
+    f.run('lift', 0.4, (p) => { o.display.position.x = (1 - p) * OFFSET; });
+    f.spring('open', 0.05, (v) => fold(f, clamp(v)), { stiff: 140, damp: 22, from: o.open });
+    draw(f, 0);
+    if (f.dark) {
+      f.dark.scale.x = 0.5;
+      f.dark.position.x = 0;
+    }
+    f.proxy.position.x = 0;
+    f.proxy.scale.x *= 0.12 / (2 * W * MM);
+  },
   work(f) {
     const o = f.own;
     if (!o.wide) {
