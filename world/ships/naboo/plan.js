@@ -169,7 +169,7 @@ export const LAYOUT = { ramp: RAMP_ROOM };
 export const BUDGET = {
   ramp: 6000,                                       // the ramp's tread, tunnel and well, the arch, the ramp control
   hold: 32000,                                      // the hold and the hyperdrive bay
-  corridor: 27500,                                  // the passage, the curved corridor and the storage bay
+  corridor: 82500,                                  // the passage, the curved corridor and the storage bay
   throne: 26000,
   cockpit: 32000,                                   // the cockpit, and the lift car in the hold
   entry: 3000,                                      // the opening's lining and the rams round the hull outside
@@ -269,11 +269,11 @@ export const TARGET_AREAS = {
     ], { anchors: { holo: { at: [0, 0, -7.7], facing: 0 } } }),
   ],
   corridor: [
-    area('passage', 'Aft lobby', 3000, 1, [0, 0, -4.7], [lobby]),
-    area('corridor', 'Curved corridor', 5000, 1, [-4.73, 0, 6.95], [path(corridorPath, 0.91)]),
-    area('storage', 'Storage', 12000, 2, [-6.5, 0, 4.55], [rect([-6.55, 3.35], [2.05, 2.35])]),
-    area('astromech', 'Astromech bay', 10300, 1, [-7.2, 0, -9.7], [path(astromechPath, 0.9)]),
-    area('droid-lift', 'Astromech lift', 2000, 1, [DROID_LIFT[0], 0, DROID_LIFT[1]], [circle(DROID_LIFT, 0.81)]),
+    area('passage', 'Aft lobby', 7500, 1, [0, 0, -4.7], [lobby]),
+    area('corridor', 'Curved corridor', 14500, 1, [-4.73, 0, 6.95], [path(corridorPath, 0.91)]),
+    area('storage', 'Storage', 29000, 2, [-6.5, 0, 4.55], [rect([-6.55, 3.35], [2.05, 2.35])]),
+    area('astromech', 'Astromech bay', 30900, 1, [-7.2, 0, -9.7], [path(astromechPath, 0.9)]),
+    area('droid-lift', 'Astromech lift', 4000, 1, [DROID_LIFT[0], 0, DROID_LIFT[1]], [circle(DROID_LIFT, 0.81)]),
   ],
 };
 
