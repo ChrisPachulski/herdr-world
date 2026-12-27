@@ -329,7 +329,7 @@ export const AREAS = {
       id: 'bay',
       name: 'The cargo bay',
       zone: 'bay',
-      budget: 62400,
+      budget: 91000,
       lights: 4,
       spawn: { at: [0, BAY, -2.2], facing: 0 },
       shapes: [
@@ -715,13 +715,13 @@ const room = (id, name, budget, lights, at, facing, shapes, blocks = []) => ({
 const airlockAt = [4.48, BAY, -2.62];
 export const AIRLOCK_END = 5.89;
 const airlockFloor = (x) => 0.36 * clamp((x - airlockAt[0]) / 1.18, 0, 1);
-const airlock = room('airlock-7g', '7G pressure passage', 1600, 1, [4.95, airlockFloor(4.95), airlockAt[2]], -PI / 2, [
+const airlock = room('airlock-7g', '7G pressure passage', 2400, 1, [4.95, airlockFloor(4.95), airlockAt[2]], -PI / 2, [
   { ...box(4.18, AIRLOCK_END - 0.26, airlockAt[2] - 0.36, airlockAt[2] + 0.36), floor: airlockFloor },
 ]);
 const shuttles = [1, -1].map((side, i) => {
   const z = LAYOUT.shuttles.z;
   const entry = 5.36;  // on the shuttle side of the join, at the inboard edge of the compartment
-  return room(`shuttle-${i + 1}`, LAYOUT.shuttles.names[i], i ? 3000 : 3400, 1, [side * entry, UP, z], -side * PI / 2, [
+  return room(`shuttle-${i + 1}`, LAYOUT.shuttles.names[i], i ? 5600 : 9200, 1, [side * entry, UP, z], -side * PI / 2, [
     { ...box(side * 4.57, side * 5.35, z - 0.285, z + 0.285), y: UP },
     { ...box(side * 5.57, side * 6.58, z - 1.57, z + 1.57), y: UP },
     { ...box(side * 5.30, side * 5.59, z - 0.285, z + 0.285), y: UP },
@@ -877,7 +877,7 @@ export function fittedPlan(name, fitted) {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  cargo: 73700,
+  cargo: 114000,
   galley: 97000,
   infirmary: 48500,
   bridge: 47500,
