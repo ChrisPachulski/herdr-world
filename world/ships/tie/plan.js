@@ -366,7 +366,7 @@ export const BUDGET = {
   cockpit: 39000,                                   // the ball's shell: lining, window, seat, hatches, console, stalk, the gun game
   fittings: 12000,                                  // on the lining: glyph panels, canisters, conduits, panes, gauges, lamps
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 68000,
+  seen: 87000,
 };
 export const HULL = { hull: 9200, gantry: 2600 };
 
