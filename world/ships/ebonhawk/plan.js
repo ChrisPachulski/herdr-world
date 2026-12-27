@@ -607,7 +607,7 @@ export const BUDGET = {
   quarters: 22000,                                  // both crew quarters and the med bay
   aft: 67000,                                       // the aft corridor, the turret, the cargo hold, the garage and the engine room
   entry: 3000,                                      // what is built round the hull outside while boarding
-  seen: 96000,
+  seen: 107500,
 };
 
 export const ROOM_PLAN = { climb: CLIMB, eye: EYE, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
