@@ -22,11 +22,12 @@
 //
 // Everything is in the room's coordinates (plan.js).
 import { THREE, std, sign } from '../../../storyboard/rig.js';
-import { AREAS as ALL, DOORWAYS as WAYS, LAYOUT, ROOMS, OPENINGS, RZ, BUNK_STORE } from './plan.js';
+import { AREAS as ALL, DOORWAYS as WAYS, LAYOUT, ROOMS, OPENINGS, HATCHWAY, RZ, BUNK_STORE } from './plan.js';
 import {
   COLOURS, FACE, hash, unit, bin, quad, block, cube, rod, pipe, mesh, meshes, hitBox, plate, wall, rounded, openingHole,
-  band, reveal, onWall, hatchRim, roundWindow, lamp, fill, gate, painted, quilting, quiltRise, surfaces,
+  band, reveal, onWall, hatchRim, roundHole, roundWindow, bag, lamp, fill, gate, painted, quilting, quiltRise, surfaces,
 } from './kit.js';
+import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 
 export const AREAS = ALL.hab;
 export const DOORWAYS = WAYS.hab;
@@ -50,7 +51,7 @@ const FORE = RZ[1];
 // The recesses in the aft wall (plan.js LAYOUT.recesses: `at` the middle of the sill): their rounded
 // corners, the black bolted frame round each, how far it stands proud and how far its black runs in,
 // how deep each runs back, and the bolts' spacing.
-const RECESS = { corner: 0.3, frame: 0.095, proud: 0.043, black: 0.11, deep: [0.58, 0.48, 0.56], bolts: 0.14 };
+const RECESS = { corner: 0.3, frame: 0.095, proud: 0.043, black: 0.11, deep: [0.58, 0.48, 0.56], bolts: 0.22 };
 const RECESSES = LAYOUT.recesses.map((r) => ({ ...r, wide: 1.85, tall: 1.96 }));
 const PDOOR = { wide: 1.02, tall: 1.55, corner: 0.21, ring: 0.105, sill: 0.15, stand: 0.09, port: 0.165 };
 
@@ -83,13 +84,96 @@ const BUNK = (() => {
 // Small makers
 ///////////////
 
-// A shared material with a glow of its own: `colour` at `k`, through its pattern when it has one.
-function lit(material, colour, k, patterned = true) {
-  const made = material.clone();
-  made.emissive = new THREE.Color(colour);
-  if (patterned && made.map) made.emissiveMap = made.map;
-  made.emissiveIntensity = k;
-  return made;
+// A material worn for these rooms: a copy of a shared one, or one made here, taking `share` of the
+// ship's fill (the light the pale rooms throw back on themselves) and what else `how` asks for.
+const CLEAN = { ship: 'endurance', ahead: 0, scale: 1.4, grime: 0.12, chips: 0, relief: 0.02, spread: 0.05, dirt: '#2C2D2C' };
+const MOULDED = { ...CLEAN, set: 'plastic', setScale: 0.6, setStrength: [0.8, 1.6, 1.4] };
+const BRUSHED = { ...CLEAN, set: 'metal', setScale: 0.32, setStrength: [1.4, 1.8, 1.5] };
+const WOVEN = { ...CLEAN, set: 'canvas', setScale: 0.22, setStrength: [0.9, 2.2, 0.8] };
+const worn = (material, share, how = material.userData.wearWith ?? MOULDED) => wear(material, { ...how, fill: share });
+const copy = (material, share, how) => worn(material.clone(), share, how);
+
+// An outline with its corners rounded off, each cut back `r` and turned in `steps`; two outlines with
+// as many corners keep as many points.
+function soften(outline, r, steps = 2) {
+  return outline.flatMap((p, i) => {
+    const toward = (q) => {
+      const [a, b] = [q[0] - p[0], q[1] - p[1]];
+      const long = Math.hypot(a, b) || 1;
+      const k = Math.min(r, long * 0.45) / long;
+      return [p[0] + a * k, p[1] + b * k];
+    };
+    const from = toward(outline[(i + outline.length - 1) % outline.length]);
+    const to = toward(outline[(i + 1) % outline.length]);
+    return Array.from({ length: steps + 1 }, (_, k) => {
+      const t = k / steps;
+      return [0, 1].map((d) => (1 - t) ** 2 * from[d] + 2 * t * (1 - t) * p[d] + t * t * to[d]);
+    });
+  });
+}
+
+// A skin through rings of points, each [outline, depth, lean]: the outline put in the room at that
+// depth by `place(a, b, depth)`, the light leaning there from straight out of the outline (0) to
+// along the depth (a quarter turn) to straight in (a half turn), so it rolls from ring to ring.
+const FRONT = PI / 2;
+function skin(into, rings, place) {
+  const [first] = rings[0];
+  const n = first.length;
+  const area = first.reduce((sum, [a, b], i) => sum + a * first[(i + 1) % n][1] - first[(i + 1) % n][0] * b, 0);
+  const out = first.map((_, i) => {
+    const [p, q] = [first[(i + n - 1) % n], first[(i + 1) % n]];
+    const [a, b] = [(q[1] - p[1]) * Math.sign(area), (p[0] - q[0]) * Math.sign(area)];
+    const long = Math.hypot(a, b) || 1;
+    return [a / long, b / long];
+  });
+  const zero = place(0, 0, 0);
+  const made = rings.map(([outline, depth, lean]) => outline.map(([a, b], i) => ({
+    p: place(a, b, depth),
+    n: unit(place(out[i][0] * Math.cos(lean), out[i][1] * Math.cos(lean), Math.sin(lean)).map((v, d) => v - zero[d])),
+  })));
+  for (let k = 1; k < made.length; k += 1) {
+    for (let i = 0; i < n; i += 1) {
+      const j = (i + 1) % n;
+      const four = [made[k - 1][i], made[k - 1][j], made[k][j], made[k][i]];
+      const facing = unit([0, 1, 2].map((d) => four.reduce((sum, c) => sum + c.n[d], 0)));
+      quad(into, four.map((c) => c.p), facing, undefined, four.map((c) => c.n));
+    }
+  }
+}
+
+// A moulded frame round a rounded-square opening `w` by `h` about [a, y] of a wall: its reveal from
+// `deep` behind its face, both edges of the face rolled over, its outer side back to the wall. The
+// opening is a hair inside the kit's coarser outline of the same, so it covers that one's corners.
+function frameRound(into, at, a, y, w, h, { r, frame, deep, proud = 0.03 }) {
+  const less = r * (1 - Math.cos(PI / 16));
+  const ring = (grow) => rounded(a, y, w + 2 * grow, h + 2 * grow, r + grow, 6);
+  const roll = 0.014;
+  skin(into, [
+    [ring(-less), proud - deep, PI], [ring(-less), proud - roll, PI], [ring(roll - less), proud, FRONT],
+    [ring(frame - roll), proud, FRONT], [ring(frame), proud - roll, 0], [ring(frame), 0, 0],
+  ], at);
+}
+
+// The round hatchway's black rim, truly round from this side: the kit's bolts on a finer ring that lies
+// a hair inside the kit's own.
+function roundRim(bins, o) {
+  const { at } = onWall(o.room, o.wall);
+  const [proud, roll, less] = [0.06, 0.024, HATCHWAY.r * (1 - Math.cos(PI / 28))];
+  const ring = (grow) => roundHole(o.middle, ROOMS[o.room].floor, grow, 44);
+  hatchRim(bin(), bins.bolt, o, { proud });
+  skin(bins.rim, [
+    [ring(-less), -0.12, PI], [ring(-less), proud - roll, PI], [ring(roll - less), proud, FRONT],
+    [ring(HATCHWAY.rim - roll), proud, FRONT], [ring(HATCHWAY.rim), proud - roll, 0], [ring(HATCHWAY.rim), 0, 0],
+  ], at);
+}
+
+// A thin shelf `w` by `d` and `h` thick about [x, y, z], its corners and its upper edge rounded.
+function slab(into, w, h, d, x, y, z) {
+  const ring = (inset) => rounded(x, z, w - 2 * inset, d - 2 * inset, 0.03 - inset, 1);
+  const roll = Math.min(0.012, h * 0.45);
+  skin(into, [[ring(0), y - h / 2, 0], [ring(0), y + h / 2 - roll, 0], [ring(roll), y + h / 2, FRONT]], (a, b, up) => [a, up, b]);
+  plate(into, ring(roll), y + h / 2, 1);
+  plate(into, ring(0), y - h / 2, -1);
 }
 
 // Any geometry of three.js, placed, turned and scaled, put into a heap of triangles.
@@ -102,7 +186,7 @@ function put(into, geometry, at, turn = [0, 0, 0], scale = [1, 1, 1]) {
   shape.applyMatrix4(placing);
   into.position.push(...shape.attributes.position.array);
   into.normal.push(...shape.attributes.normal.array);
-  into.uv.push(...shape.attributes.uv.array);
+  into.uv.push(...(shape.attributes.uv?.array ?? new Float32Array(shape.attributes.position.count * 2)));
   shape.dispose();
   geometry.dispose();
 }
@@ -182,33 +266,18 @@ function around(outline, step) {
   return points;
 }
 
-// A fabric pack with rounded gussets, a square label, and buckles on the two webbing straps.
+// A soft pack, the kit's strapped bag, with a square label and a buckle on each of its straps.
 function pack(bins, c, [w, h, d], facing) {
   const side = [facing[2], 0, -facing[0]];
   const at = (a, y, depth) => c.map((v, k) => v + side[k] * a + (k === 1 ? y : 0) + facing[k] * depth);
-  const radius = Math.min(w, h) * 0.16;
-  const outer = rounded(0, 0, w, h, radius, 3);
-  const inner = rounded(0, 0, w - 0.065, h - 0.052, radius * 0.6, 3);
-  for (let i = 0; i < outer.length; i += 1) {
-    const j = (i + 1) % outer.length;
-    const [a, y] = outer[i];
-    const [b, z] = outer[j];
-    const normal = unit(side.map((v, k) => v * (a + b) + (k === 1 ? y + z : 0)));
-    quad(bins.bagCloth, [at(a, y, -d / 2), at(b, z, -d / 2), at(b, z, d * 0.27), at(a, y, d * 0.27)], normal);
-    quad(bins.bagCloth, [at(a, y, d * 0.27), at(b, z, d * 0.27), at(...inner[j], d / 2), at(...inner[i], d / 2)], facing);
-  }
-  sheet(bins.bagCloth, inner, [], (a, y) => at(a, y, d / 2), facing);
+  bag(bins.bagCloth, bins.strap, c, [w, h, d], facing);
   const axes = [side, [0, 1, 0], facing];
-  for (const x of [-0.31 * w, 0.31 * w]) {
-    block(bins.strap, at(x, 0, d / 2 + 0.001), axes, [0.019, h / 2, 0.004]);
-    for (const direction of [-1, 1]) {
-      block(bins.strap, at(x, direction * h / 2, d * 0.02), axes, [0.019, 0.005, d * 0.49]);
-    }
-    block(bins.hardware, at(x, -h * 0.21, d / 2 + 0.009), axes, [0.024, 0.018, 0.006]);
-    block(bins.dark, at(x, -h * 0.21, d / 2 + 0.016), axes, [0.016, 0.006, 0.002]);
+  for (const x of [-0.28 * w, 0.28 * w]) {
+    block(bins.hardware, at(x, -h * 0.21, d / 2 + 0.009), axes, [0.026, 0.018, 0.005], ['-w']);
+    block(bins.dark, at(x, -h * 0.21, d / 2 + 0.015), axes, [0.016, 0.006, 0.002], ['-w']);
   }
-  block(bins.hardware, at(0, h * 0.12, d / 2 + 0.003), axes, [w * 0.14, h * 0.088, 0.002]);
-  for (const y of [0.1, 0.15]) block(bins.frame, at(0, h * y, d / 2 + 0.006), axes, [w * 0.105, h * 0.009, 0.001]);
+  block(bins.hardware, at(0, h * 0.12, d / 2 + 0.002), axes, [w * 0.14, h * 0.088, 0.002], ['-w']);
+  for (const y of [0.1, 0.15]) block(bins.frame, at(0, h * y, d / 2 + 0.005), axes, [w * 0.105, h * 0.009, 0.001], ['-w']);
 }
 
 // A flat panel `w` by `h` whose face is drawn on a canvas and lit like the wall it hangs on (a sign
@@ -231,14 +300,11 @@ function decal(parent, w, h, draw, { at, rx = 0, ry = 0, ppm = 300, transparent 
 // A rectangular ceiling lamp in its white frame (24), `w` by `d` about [x, z] under the ceiling y: the
 // frame's face and its edge, the lit panel set up in it, and the white bars across the panel.
 function ceilingLamp(bins, x, z, y, [w, d] = [1.0, 0.34]) {
-  const box = (hx, hz) => [[x - hx, z - hz], [x + hx, z - hz], [x + hx, z + hz], [x - hx, z + hz]];
-  const outer = box(w / 2, d / 2);
-  const inner = box(w / 2 - 0.07, d / 2 - 0.06);
-  plate(bins.trim, outer, y - 0.037, -1, [inner]);
-  prism(bins.trim, outer, y - 0.037, y, { top: false });
-  prism(bins.hardware, inner, y - 0.037, y - 0.006, { top: false });
+  const ring = (inset, r) => rounded(x, z, w - 2 * inset, d - 2 * inset, r, 2);
+  const inner = rounded(x, z, w - 0.14, d - 0.12, 0.022, 2);
+  skin(bins.lampFrame, [[ring(0, 0.05), 0, 0], [ring(0.016, 0.036), 0.037, FRONT], [inner, 0.037, FRONT], [inner, 0.006, PI]], (a, b, down) => [a, y - down, b]);
   plate(bins.tubeLamp, inner, y - 0.018, -1);
-  for (const f of [-0.15, 0.15]) cube(bins.frame, 0.028, 0.02, d - 0.12, x + f * w, y - 0.023, z);
+  for (const f of [-0.15, 0.15]) cube(bins.lampFrame, 0.028, 0.02, d - 0.12, x + f * w, y - 0.023, z, ['+v', '+w', '-w']);
 }
 
 ///////////////
@@ -264,7 +330,7 @@ function cryoShell(bins) {
     const holes = OPENINGS.filter((o) => o.room === 'cryo' && o.wall === side).map((o) => openingHole(o));
     wall(bins.tile, { across: 'x', at: side === '-x' ? x[0] : x[1], from: z[0], to: z[1], low: Y0, high: Y1, facing: side === '-x' ? 1 : -1, holes });
   }
-  for (const o of OPENINGS.filter((entry) => entry.room === 'cryo')) hatchRim(bins.rim, bins.bolt, o);
+  for (const o of OPENINGS.filter((entry) => entry.room === 'cryo')) roundRim(bins, o);
   for (const [zz, s] of [[AFT, 1], [FORE, -1]]) {
     cube(bins.trim, x[1] - x[0], 0.035, 0.035, (x[0] + x[1]) / 2, Y0 + 0.018, zz + s * 0.012);
     for (const px of [x[0] + 0.25, x[1] - 0.25]) cube(bins.trim, 0.12, 2.4, 0.075, px, (Y0 + Y1) / 2, zz + s * 0.035);
@@ -284,11 +350,8 @@ function windowBay(bins, zone) {
   band(bins.frame, bay, trim, (a, y) => at(a, y, 0.015), [0, 0, -1]);
   edge(bins.frame, trim, at, 0, 0.015);
   const panes = PANES.map(({ a, y, w, h }, i) => {
-    const pane = roundWindow(zone, bins.frame, 'cryo', '+z', a, y, w, h, { r: 0.16, frame: 0.104, deep: 0.072, name: `endurance-hab-cryo-window${i + 1}` });
-    const inner = rounded(a, y, w, h, 0.16, 8);
-    const flange = rounded(a, y, w + 0.035, h + 0.035, 0.178, 8);
-    band(bins.hardware, inner, flange, (px, py) => at(px, py, -0.008), [0, 0, -1]);
-    reveal(bins.gasket, inner, (px, py, d) => at(px, py, -0.009 - d), 0.031, [a, y]);
+    const pane = roundWindow(zone, bin(), 'cryo', '+z', a, y, w, h, { r: 0.16, frame: 0.104, deep: 0.072, name: `endurance-hab-cryo-window${i + 1}` });
+    frameRound(bins.frame, at, a, y, w, h, { r: 0.16, frame: 0.104, deep: 0.072 });
     for (const dx of [-0.32, 0, 0.32]) for (const dy of [-1, 1]) {
       cube(bins.hardware, 0.018, 0.018, 0.004, a + dx, y + dy * (h / 2 + 0.042), FORE - 0.033);
     }
@@ -383,19 +446,20 @@ function pressureDoor(bins, zone, r, deep, glass) {
   const back = AFT - deep;
   const cx = r.at[0];
   const cy = r.at[1] + PDOOR.sill + PDOOR.tall / 2;
-  const leaf = rounded(cx, cy, PDOOR.wide, PDOOR.tall, PDOOR.corner, 4);
-  const surround = (grow) => rounded(cx, cy, PDOOR.wide + 2 * grow, PDOOR.tall + 2 * grow, PDOOR.corner + grow, 8);
+  const leaf = rounded(cx, cy, PDOOR.wide, PDOOR.tall, PDOOR.corner, 6);
+  const surround = (grow) => rounded(cx, cy, PDOOR.wide + 2 * grow, PDOOR.tall + 2 * grow, PDOOR.corner + grow, 6);
   const gasket = surround(0.016);
   const ring = surround(PDOOR.ring);
   const at = (a, y, d = 0) => [a, y, back + d];
   sheet(bins.door, leaf, [], (a, y) => at(a, y, 0.02), [0, 0, 1]);
-  band(bins.trim, gasket, ring, (a, y) => at(a, y, 0.02 + PDOOR.stand), [0, 0, 1]);
-  band(bins.gasket, surround(0), gasket, (a, y) => at(a, y, 0.02 + PDOOR.stand), [0, 0, 1]);
-  edge(bins.door, ring, at, 0, 0.02 + PDOOR.stand);
-  reveal(bins.door, gasket, (a, y, d) => at(a, y, 0.02 + PDOOR.stand - d), PDOOR.stand, [cx, cy]);
+  const face = 0.02 + PDOOR.stand;
+  skin(bins.trim, [[gasket, face - 0.014, PI], [surround(0.03), face, FRONT], [surround(PDOOR.ring - 0.024), face, FRONT], [ring, face - 0.024, 0]], at);
+  band(bins.gasket, surround(0), gasket, (a, y) => at(a, y, face - 0.016), [0, 0, 1]);
+  edge(bins.door, ring, at, 0, face - 0.024);
+  reveal(bins.door, gasket, (a, y, d) => at(a, y, face - 0.014 - d), PDOOR.stand - 0.014, [cx, cy]);
   const py = cy + 0.005;
   for (const [r, lip, d, material] of [[0.195, 0.027, 0.046, 'trim'], [0.174, 0.017, 0.07, 'hardware'], [0.162, 0.009, 0.071, 'gasket']]) {
-    put(bins[material], new THREE.TorusGeometry(r, lip, 6, 28), [cx, py, back + d]);
+    put(bins[material], new THREE.TorusGeometry(r, lip, lip > 0.02 ? 8 : 4, 32), [cx, py, back + d]);
   }
   const pane = new THREE.Mesh(new THREE.CircleGeometry(PDOOR.port, 32), glass);
   pane.position.set(cx, py, back + 0.055);
@@ -410,10 +474,10 @@ function pressureDoor(bins, zone, r, deep, glass) {
   for (const s of [-1, 1]) {
     const px = cx + s * 0.81;
     cube(bins.hardware, 0.044, 1.46, 0.068, px, r.at[1] + 0.95, back + 0.15);
-    cube(bins.frame, 0.25, 0.034, 0.34, cx + s * 0.7, r.at[1] + 0.59, back + 0.25);
+    slab(bins.frame, 0.25, 0.034, 0.34, cx + s * 0.7, r.at[1] + 0.59, back + 0.25);
     cube(bins.trim, 0.24, 0.013, 0.32, cx + s * 0.7, r.at[1] + 0.613, back + 0.252);
-    cube(bins.hardware, 0.22, 0.025, 0.23, cx + s * 0.71, r.at[1] + 0.85, back + 0.19);
-    cube(bins.hardware, 0.2, 0.025, 0.2, cx + s * 0.72, r.at[1] + 1.39, back + 0.18);
+    slab(bins.hardware, 0.22, 0.025, 0.23, cx + s * 0.71, r.at[1] + 0.85, back + 0.19);
+    slab(bins.hardware, 0.2, 0.025, 0.2, cx + s * 0.72, r.at[1] + 1.39, back + 0.18);
     rod(bins.hardware, [px, r.at[1] + 0.42, back + 0.13], [px, r.at[1] + 0.58, back + 0.39], 0.012, 6);
   }
   const [sx, sz] = [cx + 0.12, AFT - 0.2];
@@ -442,7 +506,7 @@ function aftFittings(bins, zone) {
   cube(bins.trim, 0.365, 0.305, 0.053, mx, Y0 + 1.82, z + 0.083);
   cube(bins.gasket, 0.318, 0.221, 0.009, mx, Y0 + 1.84, z + 0.113);
   sign(zone, 0.29, 0.194, monitorScreen, { x: mx, y: Y0 + 1.84, z: z + 0.12, ppm: 700, fog: false });
-  for (let k = 0; k < 6; k += 1) cube(bins.hardware, 0.02, 0.011, 0.008, mx + (k - 2.5) * 0.048, Y0 + 1.691, z + 0.112);
+  for (let k = 0; k < 6; k += 1) cube(bins.hardware, 0.02, 0.011, 0.008, mx + (k - 2.5) * 0.048, Y0 + 1.691, z + 0.112, ['-w']);
   const dx = (r1.at[0] + r2.at[0]) / 2 + 0.05;
   cube(bins.rim, 0.27, 0.12, 0.1, dx, Y0 + 1.5, z + 0.05, ['-w']);
   cube(bins.rim, 0.27, 0.36, 0.02, dx, Y0 + 1.27, z + 0.01, ['-w']);
@@ -479,9 +543,9 @@ function bed(bins, zone, b, n) {
     for (const railY of [0.075, 0.145]) rod(bins.hardware, [runner, y(railY), head + 0.21], [runner, y(railY), foot - 0.12], 0.013, 8);
     for (const zz of [head + 0.23, z, foot - 0.13]) cube(bins.trim, 0.047, 0.187, 0.048, runner - s * 0.024, y(0.102), zz);
   }
-  const outline = bedOutline(b, foot);
-  const sill = bedOutline(b, foot - 0.026, 0.026);
-  prism(bins.frame, outline, y(BED.plinth + 0.045), y(BED.top - 0.032), { top: false });
+  const outline = soften(bedOutline(b, foot), 0.06);
+  const sill = soften(bedOutline(b, foot - 0.026, 0.026), 0.05);
+  skin(bins.frame, [[outline, y(BED.plinth + 0.045), 0], [outline, y(BED.top - 0.032), 0], [sill, y(BED.top), FRONT]], (a, c, up) => [a, up, c]);
   prism(bins.gasket, sill, y(BED.plinth + 0.006), y(BED.plinth + 0.041), { top: false });
   for (let i = 0; i < outline.length; i += 1) {
     const j = (i + 1) % outline.length;
@@ -489,7 +553,6 @@ function bed(bins, zone, b, n) {
     const [d, dz] = outline[j];
     const corners = (outerY, innerY) => [[a, y(outerY), az], [d, y(outerY), dz], [sill[j][0], y(innerY), sill[j][1]], [sill[i][0], y(innerY), sill[i][1]]];
     quad(bins.trim, corners(BED.plinth + 0.045, BED.plinth + 0.015), [0, -1, 0]);
-    quad(bins.frame, corners(BED.top - 0.032, BED.top), [0, 1, 0]);
   }
   const tub = bedOutline(b, deck - 0.02, BED.rim);
   const seal = bedOutline(b, deck - 0.04, BED.rim + 0.021);
@@ -509,11 +572,12 @@ function bed(bins, zone, b, n) {
   sheetOver(bins.sheet, bins.strap, x, cut + 0.024, deck - 0.092, hw - BED.rim - 0.072);
   for (const s of [-1, 1]) {
     const railX = x + s * (hw - BED.rim - 0.04);
-    pipe(bins.cradle, [[railX - s * 0.12, y(0.608), cut - 0.107], [railX, y(0.655), cut + 0.07], [railX, y(0.655), deck - 0.082], [railX - s * 0.054, y(0.612), deck - 0.042]], 0.011, 8);
+    pipe(bins.cradle, [[railX - s * 0.12, y(0.608), cut - 0.107], [railX, y(0.655), cut + 0.07], [railX, y(0.655), deck - 0.082], [railX - s * 0.054, y(0.612), deck - 0.042]], 0.011, 6);
     for (const zz of [cut + 0.09, cut + 0.7, deck - 0.09]) cube(bins.hardware, 0.048, 0.115, 0.035, railX + s * 0.024, y(0.584), zz);
     for (const zz of [z - 0.67, z + 0.42]) {
-      cube(bins.trim, 0.006, 0.092, 0.29, x + s * hw, y(0.595), zz);
-      cube(bins.gasket, 0.005, 0.048, 0.237, x + s * (hw + 0.005), y(0.591), zz);
+      for (const [name, tall, long, r, up, out] of [['trim', 0.092, 0.29, 0.024, 0.595, 0.003], ['gasket', 0.048, 0.237, 0.018, 0.591, 0.0075]]) {
+        sheet(bins[name], rounded(zz, y(up), long, tall, r, 2), [], (a, h) => [x + s * (hw + out), h, a], [s, 0, 0]);
+      }
       cube(bins.hardware, 0.009, 0.017, 0.188, x + s * (hw + 0.009), y(0.601), zz);
     }
   }
@@ -533,14 +597,14 @@ function bed(bins, zone, b, n) {
 }
 
 // The wet clear sheet over a bed (26): a shallow mound in the tub from z0 to z1, `half` either side
-// of x, each cell its own facet so the light breaks on it, and the beige strip along it.
+// of x, softly creased so the light runs over it, and the beige strip along it.
 function sheetOver(into, stripInto, x, z0, z1, half) {
-  const [nu, nv] = [12, 22];
+  const [nu, nv] = [9, 16];
   const at = (u, v) => {
     const px = x + (u * 2 - 1) * half;
     const pz = z0 + v * (z1 - z0);
     const edge = Math.sin(PI * u) * Math.sin(PI * v);
-    const crease = Math.sin(u * 31 + v * 12) * 0.012 + Math.cos(u * 18 - v * 35) * 0.008;
+    const crease = Math.sin(u * 13 + v * 9) * 0.011 + Math.cos(u * 8 - v * 21) * 0.008;
     const rise = Math.pow(Math.max(0, edge), 0.55) * (0.035 + crease);
     return [px, Y0 + BED.sheet + rise, pz];
   };
@@ -556,7 +620,7 @@ function sheetOver(into, stripInto, x, z0, z1, half) {
   };
   for (let j = 0; j < nv; j += 1) {
     const [v0, v1] = [j / nv, (j + 1) / nv];
-    quad(stripInto, [lift(4 / nu, v0), lift(5 / nu, v0), lift(5 / nu, v1), lift(4 / nu, v1)], [0, 1, 0]);
+    quad(stripInto, [lift(3 / nu, v0), lift(4 / nu, v0), lift(4 / nu, v1), lift(3 / nu, v1)], [0, 1, 0]);
   }
 }
 
@@ -587,15 +651,14 @@ function lid(zone, s, b, n) {
     [x + span - inset, foot - chamfer], [x + span - chamfer, foot - inset],
     [x - span + chamfer, foot - inset], [x - span + inset, foot - chamfer],
   ];
-  const base = outline(0);
-  const crown = outline(0.038);
-  prism(cap, base, y0 + 0.01, y0 + 0.058, { top: false });
+  // Its shoulder keeps the slope the handles lie on, rolled over into the side below and the top.
+  const ring = (inset) => soften(outline(inset), 0.05);
+  const [base, crown] = [ring(0), ring(0.05)];
+  const slope = Math.atan2(0.038, 0.052);
+  skin(cap, [
+    [base, y0 + 0.01, 0], [base, y0 + 0.048, 0], [ring(0.0055), y0 + 0.0655, slope], [ring(0.0327), y0 + 0.1027, slope], [crown, y1, FRONT],
+  ], (a, c, up) => [a, up, c]);
   plate(slots, base, y0 + 0.011, -1);
-  for (let i = 0; i < base.length; i += 1) {
-    const j = (i + 1) % base.length;
-    const point = ([px, pz], py) => [px, py, pz];
-    quad(cap, [point(base[i], y0 + 0.058), point(base[j], y0 + 0.058), point(crown[j], y1), point(crown[i], y1)], [0, 1, 0]);
-  }
   plate(cap, crown, y1, 1);
   for (const fz of [z - 0.41, z + 0.49]) {
     put(fittings, new THREE.CylinderGeometry(0.06, 0.072, 0.011, 20), [x + 0.035, y1 + 0.005, fz]);
@@ -640,7 +703,7 @@ function bunkShell(bins) {
     cube(bins.trim, x[1] - x[0], 0.079, 0.031, (x[0] + x[1]) / 2, Y0 + 0.04, pz);
     cube(bins.trim, x[1] - x[0], 0.11, 0.035, (x[0] + x[1]) / 2, Y1 - 0.055, pz);
   }
-  for (const o of OPENINGS.filter((entry) => entry.room === 'bunks')) hatchRim(bins.rim, bins.bolt, o);
+  for (const o of OPENINGS.filter((entry) => entry.room === 'bunks')) roundRim(bins, o);
 }
 
 // The column of three panels on the far wall: the window at the top; under it two hatch covers,
@@ -648,23 +711,21 @@ function bunkShell(bins) {
 // bosses, small label plates by it; and the blue hose running down beside them.
 function column(bins, zone) {
   const { at } = onWall('bunks', '+x');
-  const pane = roundWindow(zone, bins.frame, 'bunks', '+x', COLUMN.z, COLUMN.ys[2], COLUMN.w, COLUMN.h, { r: COLUMN.r, frame: COLUMN.frame, name: 'endurance-hab-bunks-window' });
+  const pane = roundWindow(zone, bin(), 'bunks', '+x', COLUMN.z, COLUMN.ys[2], COLUMN.w, COLUMN.h, { r: COLUMN.r, frame: COLUMN.frame, name: 'endurance-hab-bunks-window' });
+  frameRound(bins.frame, at, COLUMN.z, COLUMN.ys[2], COLUMN.w, COLUMN.h, { r: COLUMN.r, frame: COLUMN.frame, deep: 0.12 });
   for (const y of COLUMN.ys.slice(0, 2)) {
-    const inner = rounded(COLUMN.z, y, COLUMN.w, COLUMN.h, COLUMN.r);
-    const outer = rounded(COLUMN.z, y, COLUMN.w + 2 * COLUMN.frame, COLUMN.h + 2 * COLUMN.frame, COLUMN.r + COLUMN.frame);
-    band(bins.frame, inner, outer, (a, b) => at(a, b, 0.03), [-1, 0, 0]);
-    edge(bins.frame, outer, at, 0, 0.03);
-    reveal(bins.frame, inner, (a, b, d) => at(a, b, 0.03 - d), 0.02, [COLUMN.z, y]);
+    const inner = rounded(COLUMN.z, y, COLUMN.w, COLUMN.h, COLUMN.r, 6);
+    frameRound(bins.frame, at, COLUMN.z, y, COLUMN.w, COLUMN.h, { r: COLUMN.r, frame: COLUMN.frame, deep: 0.025 });
     sheet(bins.cover, inner, [], (a, b) => at(a, b, 0.01), [-1, 0, 0]);
     const lo = at(COLUMN.z + COLUMN.w / 2 - 0.08, y - COLUMN.h / 2 + 0.08, 0.035);
     const hi = at(COLUMN.z - COLUMN.w / 2 + 0.08, y + COLUMN.h / 2 - 0.08, 0.035);
     rod(bins.barBlue, lo, hi, 0.016, 6);
-    for (const p of [lo, hi]) put(bins.steel, new THREE.CylinderGeometry(0.026, 0.026, 0.03, 10), [p[0] + 0.005, p[1], p[2]], [0, 0, PI / 2]);
+    for (const p of [lo, hi]) put(bins.steel, new THREE.CylinderGeometry(0.021, 0.026, 0.03, 18), [p[0] + 0.005, p[1], p[2]], [0, 0, PI / 2]);
     const plateAt = at(COLUMN.z - 0.025, y + COLUMN.h / 2 - 0.043, 0.017);
     decal(zone, 0.185, 0.04, boxLabel, { at: plateAt, ry: -PI / 2, ppm: 720, name: 'endurance-hab-access-plate' });
     rod(bins.hardware, at(COLUMN.z - 0.084, y - COLUMN.h / 2 + 0.046, 0.027), at(COLUMN.z + 0.075, y - COLUMN.h / 2 + 0.046, 0.027), 0.009, 6);
   }
-  pipe(bins.barBlue, [[BUNKS.x[1] - 0.02, Y0 + 2.1, COLUMN.z + 0.42], [BUNKS.x[1] - 0.04, Y0 + 1.4, COLUMN.z + 0.4], [BUNKS.x[1] - 0.03, Y0 + 0.6, COLUMN.z + 0.44], [BUNKS.x[1] - 0.06, Y0 + 0.05, COLUMN.z + 0.5]], 0.012, 5);
+  pipe(bins.barBlue, [[BUNKS.x[1] - 0.02, Y0 + 2.1, COLUMN.z + 0.42], [BUNKS.x[1] - 0.04, Y0 + 1.4, COLUMN.z + 0.4], [BUNKS.x[1] - 0.03, Y0 + 0.6, COLUMN.z + 0.44], [BUNKS.x[1] - 0.06, Y0 + 0.05, COLUMN.z + 0.5]], 0.012, 10);
   return pane;
 }
 
@@ -685,9 +746,11 @@ function bunkStowage(bins, zone) {
     pack(bins, [x, Y0 + 0.36, AFT + 0.224], [w, 0.46, 0.39], [0, 0, 1]);
   }
   for (const [i, x] of [s1 - 1.02, s1 - 0.43].entries()) {
-    cube(bins.trim, 0.54, 0.51, 0.386, x, Y0 + 0.374, face - 0.194);
-    cube(bins.frame, 0.49, 0.457, 0.014, x, Y0 + 0.374, face + 0.005);
-    cube(bins.gasket, 0.16, 0.039, 0.01, x, Y0 + 0.445, face + 0.015);
+    put(bins.trim, roundedBox(0.54, 0.51, 0.386, 0.035, 2), [x, Y0 + 0.374, face - 0.194]);
+    const front = (inset) => rounded(x, Y0 + 0.374, 0.49 - 2 * inset, 0.457 - 2 * inset, 0.05 - inset, 3);
+    skin(bins.frame, [[front(0), face - 0.002, 0], [front(0.008), face + 0.012, FRONT]], (a, y, d) => [a, y, d]);
+    sheet(bins.frame, front(0.008), [], (a, y) => [a, y, face + 0.012], [0, 0, 1]);
+    sheet(bins.gasket, rounded(x, Y0 + 0.445, 0.16, 0.039, 0.017, 3), [], (a, y) => [a, y, face + 0.0135], [0, 0, 1]);
     rod(bins.hardware, [x - 0.065, Y0 + 0.451, face + 0.025], [x + 0.065, Y0 + 0.451, face + 0.025], 0.009, 6);
     decal(zone, 0.19, 0.046, (pen, w, h) => storeLabel(pen, w, h, i), { at: [x, Y0 + 0.31, face + 0.014], ppm: 700, name: 'endurance-hab-berth-bin-label' });
   }
@@ -715,28 +778,30 @@ function bunk(bins, zone) {
   cube(bins.trim, s1 - s0, 0.11, sz1 - sz0, (s0 + s1) / 2, shelf - 0.055, (sz0 + sz1) / 2);
   for (const lx of [s0 + 0.08, s1 - 0.1]) cube(bins.hardware, 0.055, shelf - Y0 - 0.10, 0.07, lx, (Y0 + shelf - 0.10) / 2, sz0 + 0.046);
   const mattress = rounded((s0 + s1) / 2, (sz0 + sz1) / 2, s1 - s0 - 0.07, sz1 - sz0 - 0.039, 0.095);
-  prism(bins.bedding, mattress, shelf, shelf + 0.102);
+  const crown = rounded((s0 + s1) / 2, (sz0 + sz1) / 2, s1 - s0 - 0.12, sz1 - sz0 - 0.089, 0.07);
+  skin(bins.bedding, [[mattress, shelf, 0], [mattress, shelf + 0.072, 0], [mattress.map((p, i) => p.map((v, d) => v + (crown[i][d] - v) * 0.3)), shelf + 0.093, FRONT / 2], [crown, shelf + 0.102, FRONT]], (a, c, up) => [a, up, c]);
+  plate(bins.bedding, crown, shelf + 0.102, 1);
   rod(bins.hardware, [s0 + 0.12, shelf + 0.095, sz0 + 0.015], [s1 - 0.17, shelf + 0.095, sz0 + 0.015], 0.019, 8);
   // The bedding, rumpled: a fixed scatter of folds over the mattress, and the pillow at the wall end.
-  const [nu, nv] = [12, 5];
+  const [nu, nv] = [26, 11];
   const fold = (u, v) => {
     const px = s0 + 0.03 + u * (s1 - s0 - 0.36);
     const pz = sz0 + 0.02 + v * (sz1 - sz0 - 0.04);
     const rise = Math.min(1, v * 6, (1 - v) * 6, u * 8);
-    return [px, shelf + 0.106 + rise * (0.026 + 0.02 * Math.sin(u * 31 + v * 11) + 0.032 * Math.sin(u * 19 + v * 7) ** 2), pz];
+    return [px, shelf + 0.11 + ease(rise) * (0.03 + 0.012 * Math.sin(u * 17 + v * 6) + 0.012 * Math.sin(u * 9 - v * 8) + 0.02 * Math.sin(u * 12 + v * 5) ** 2), pz];
   };
   for (let i = 0; i < nu; i += 1) {
     for (let j = 0; j < nv; j += 1) quad(bins.blanket, [fold(i / nu, j / nv), fold((i + 1) / nu, j / nv), fold((i + 1) / nu, (j + 1) / nv), fold(i / nu, (j + 1) / nv)], [0, 1, 0]);
   }
-  put(bins.bedding, new THREE.SphereGeometry(1, 18, 10), [s1 - 0.224, shelf + 0.119, (sz0 + sz1) / 2], [0, 0.1, 0], [0.188, 0.068, 0.275]);
+  put(bins.bedding, new THREE.SphereGeometry(1, 24, 14), [s1 - 0.224, shelf + 0.119, (sz0 + sz1) / 2], [0, 0.1, 0], [0.188, 0.068, 0.275]);
   pack(bins, [(s0 + s1) / 2 + 0.2, Y0 + 0.18, (sz0 + sz1) / 2 + 0.05], [0.7, 0.34, 0.35], [0, 0, -1]);
   cube(bins.gasket, s1 - s0, shelf - Y0 - 0.1, 0.02, (s0 + s1) / 2, (Y0 + shelf - 0.1) / 2, b0 - 0.012);
-  cube(bins.hardware, 0.4, 0.057, 0.082, s1 - 0.36, Y0 + 1.49, b0 - 0.04);
+  put(bins.hardware, roundedBox(0.4, 0.057, 0.082, 0.014, 1), [s1 - 0.36, Y0 + 1.49, b0 - 0.04]);
   cube(bins.tubeLamp, 0.34, 0.018, 0.042, s1 - 0.36, Y0 + 1.478, b0 - 0.082);
   const face = p0;
   const rz = pz0 + 0.17;
   for (const y of [Y0 + 0.72, Y0 + 0.98, Y0 + 1.24]) {
-    put(bins.frame, new THREE.CylinderGeometry(0.11, 0.11, 0.09, 18), [face - 0.045, y, rz], [0, 0, PI / 2]);
+    put(bins.frame, new THREE.LatheGeometry([[0.11, -0.045], [0.11, 0.031], [0.106, 0.041], [0.096, 0.045], [0, 0.045]].map(([a, d]) => new THREE.Vector2(a, d)), 26), [face - 0.045, y, rz], [0, 0, PI / 2]);
     put(bins.steel, new THREE.CylinderGeometry(0.03, 0.03, 0.1, 10), [face - 0.05, y, rz], [0, 0, PI / 2]);
     for (let k = 0; k < 3; k += 1) {
       const a = (k / 3) * PI;
@@ -748,7 +813,7 @@ function bunk(bins, zone) {
   const lz = [b1 - 0.22, b1 - 0.04];
   for (const rail of lz) rod(bins.steel, [face - 0.04, Y0 + 0.12, rail], [face - 0.04, Y1 - 0.1, rail], 0.014, 6);
   for (let y = Y0 + 0.35; y < Y1 - 0.2; y += 0.3) {
-    rod(bins.steel, [face - 0.04, y, lz[0]], [face - 0.04, y, lz[1]], 0.011, 5);
+    rod(bins.steel, [face - 0.04, y, lz[0]], [face - 0.04, y, lz[1]], 0.011, 8);
     for (const rail of lz) rod(bins.steel, [face, y, rail], [face - 0.04, y, rail], 0.008, 4);
   }
 }
@@ -973,9 +1038,14 @@ function dial(pen, w, h) {
 // black notices. Drawn over the grey leaf.
 function doorFace(pen, w, h) {
   pen.clearRect(0, 0, w, h);
-  for (let i = 0; i < 260; i += 1) {
-    pen.fillStyle = `rgba(${i % 3 ? '60, 64, 68' : '230, 232, 230'}, ${0.08 + 0.1 * hash(i + 5)})`;
-    pen.fillRect(w * hash(i + 21), h * hash(i + 77), 2 + 6 * hash(i + 3), 1 + 2 * hash(i + 4));
+  for (let i = 0; i < 150; i += 1) {
+    const [x, y] = [w * hash(i + 21), h * hash(i * 3 + 77)];
+    pen.strokeStyle = `rgba(${i % 3 ? '60, 64, 68' : '230, 232, 230'}, ${0.05 + 0.07 * hash(i + 5)})`;
+    pen.lineWidth = 0.6 + 0.6 * hash(i + 4);
+    pen.beginPath();
+    pen.moveTo(x, y);
+    pen.lineTo(x + 26 * (hash(i + 3) - 0.5), y + 12 * (hash(i + 9) - 0.5));
+    pen.stroke();
   }
   const cx = w / 2;
   const cy = h / 2;
@@ -1165,30 +1235,36 @@ function materialsForRooms() {
   const glass = painted(portGlass, [128, 128], { rough: 0.19, metal: 0.2 });
   const materials = {
     ...s,
-    navy: lit(painted(quilting('#202E3B', 5), [256, 256], { rough: 0.95, metal: 0, rise: quiltRise(5), metre: true }), '#343C43', 0.28),
-    tile: lit(s.tile, '#999990', 0.72),
-    deckTile: lit(s.tile, '#858A83', 0.32),
-    ceil: lit(s.tile, '#A0A19A', 0.74),
-    frame: lit(s.frame, '#72726B', 0.57, false),
-    door: lit(s.door, '#686D6C', 0.54, false),
-    tealQuilt: lit(painted(quilting('#526D69', 5), [256, 256], { rough: 0.95, rise: quiltRise(5), metre: true }), '#666962', 0.4),
-    tealTile: lit(s.tealTile, '#44625D', 0.46),
+    rim: copy(s.rim, 6),
+    navy: worn(painted(quilting('#202E3B', 5), [256, 256], { rough: 0.95, metal: 0, rise: quiltRise(5), metre: true }), 4, WOVEN),
+    tile: copy(s.tile, 3.2),
+    deckTile: copy(s.tile, 1.2, { ...MOULDED, setStrength: [1.2, 1.6, 2.4], grime: 0.22 }),
+    ceil: copy(s.tile, 7),
+    frame: copy(s.frame, 3),
+    door: copy(s.door, 3),
+    tealQuilt: worn(painted(quilting('#526D69', 5), [256, 256], { rough: 0.95, rise: quiltRise(5), metre: true }), 3.2, WOVEN),
+    tealTile: copy(s.tealTile, 4),
     mesh: painted(grille, [256, 256], { rough: 0.58, metal: 0.26, metre: true }),
-    enamel: lit(painted(enamel, [256, 256], { rough: 0.48, metal: 0.04, metre: true }), '#5D5D55', 0.48),
-    trim: std('#B1B4AD', { rough: 0.56, metal: 0.14, emissive: '#4C504B', ei: 0.45 }),
-    gasket: std('#292D2D', { rough: 0.79, emissive: '#363B3B', ei: 0.29 }),
-    hardware: std('#A4A7A1', { rough: 0.46, metal: 0.31, flat: false, emissive: '#585D57', ei: 0.38 }),
-    cradle: std('#CACCC1', { rough: 0.31, metal: 0.44, flat: false, emissive: '#888E86', ei: 0.42 }),
-    hose: std('#505B61', { rough: 0.67, metal: 0.11, flat: false }),
-    yellow: std(COLOURS.yellow, { rough: 0.5, metal: 0.05, emissive: '#79642A', ei: 0.5 }),
-    sheet: lit(film, '#ADBFC4', 0.27),
-    cushion: std('#4F6068', { rough: 0.83 }),
-    cover: lit(std('#AAB1A8', { rough: 0.6, metal: 0.15 }), '#6E776F', 0.36, false),
-    barBlue: std('#325776', { rough: 0.4, metal: 0.3, flat: false }),
-    bedding: std('#D5D6C9', { rough: 0.95, flat: false }),
-    blanket: painted(quilting('#A5AEAA', 3), [256, 256], { rough: 0.95, metre: true }),
+    enamel: worn(painted(enamel, [256, 256], { rough: 0.48, metal: 0.04, metre: true }), 3),
+    trim: worn(std('#B1B4AD', { rough: 0.56, metal: 0.14, flat: false }), 3),
+    lampFrame: worn(std('#B1B4AD', { rough: 0.56, metal: 0.14, flat: false }), 6),
+    gasket: worn(std('#292D2D', { rough: 0.79, flat: false }), 2),
+    hardware: worn(std('#A4A7A1', { rough: 0.46, metal: 0.31, flat: false }), 2.4, BRUSHED),
+    cradle: worn(std('#CACCC1', { rough: 0.31, metal: 0.44, flat: false }), 2.6, BRUSHED),
+    hose: worn(std('#505B61', { rough: 0.67, metal: 0.11, flat: false }), 2),
+    yellow: worn(std(COLOURS.yellow, { rough: 0.5, metal: 0.05, flat: false }), 3),
+    sheet: film,
+    cushion: worn(std('#4F6068', { rough: 0.83, flat: false }), 2, WOVEN),
+    cover: worn(std('#AAB1A8', { rough: 0.6, metal: 0.15, flat: false }), 3),
+    barBlue: worn(std('#325776', { rough: 0.4, metal: 0.3, flat: false }), 2),
+    bedding: worn(std('#D5D6C9', { rough: 0.95, flat: false }), 2, WOVEN),
+    blanket: worn(painted(quilting('#A5AEAA', 3), [256, 256], { rough: 0.95, metre: true }), 2, WOVEN),
   };
-  roomMaterials = { materials, glass: lit(glass, '#92DCE6', 0.85) };
+  // The porthole looks into a lit chamber, so its glass alone keeps a light behind it.
+  glass.emissive = new THREE.Color('#92DCE6');
+  glass.emissiveMap = glass.map;
+  glass.emissiveIntensity = 0.45;
+  roomMaterials = { materials, glass };
   return roomMaterials;
 }
 
@@ -1211,7 +1287,7 @@ export function build({ zones }) {
   });
   for (const lx of [-14.83, -13.0, -11.0, -9.16]) for (const lz of [1.02, 3.42, 5.35]) ceilingLamp(cryo, lx, lz, Y1, [1.18, 0.36]);
   meshes(zones.cryo, cryo, materials, 'hab-cryo');
-  const lights = LAYOUT.cryoLamps.map(([x, y, z]) => lamp(zones.cryo, [x, y - 0.51, z - 1.24], '#F3F2EB', { power: 1.86, reach: 5.2, decay: 1.75 }));
+  const lights = LAYOUT.cryoLamps.map(([x, y, z]) => lamp(zones.cryo, [x, y - 0.8, z - 1.24], '#F3F2EB', { power: 3.6, reach: 7, decay: 1.6 }));
 
   // The crew quarters.
   const bunks = heaps();
@@ -1221,9 +1297,9 @@ export function build({ zones }) {
   bunk(bunks, zones.bunks);
   for (const [x, , z] of LAYOUT.bunkLamps) ceilingLamp(bunks, x, z, Y1, [1.32, 0.37]);
   meshes(zones.bunks, bunks, materials, 'hab-bunks');
-  lights.push(...LAYOUT.bunkLamps.map(([x, y, z]) => lamp(zones.bunks, [x + 0.34, y - 0.14, z + 0.43], '#F2EEE7', { power: 2.85, reach: 6, decay: 1.8 })));
+  lights.push(...LAYOUT.bunkLamps.map(([x, y, z]) => lamp(zones.bunks, [x + 0.34, y - 0.6, z + 0.43], '#F2EEE7', { power: 3.8, reach: 7, decay: 1.6 })));
 
-  const fills = { cryo: fill(zones.cryo, 0.60), bunks: fill(zones.bunks, 0.55) };
+  const fills = { cryo: fill(zones.cryo, 1.0, '#DDE2E2', '#B0B3AE'), bunks: fill(zones.bunks, 0.95, '#DDE2E2', '#B0B3AE') };
   current = { beds, lids: beds.map((b) => b.hinge), panes, lights, fills, open: LAYOUT.beds.map(() => false) };
   return current;
 }
