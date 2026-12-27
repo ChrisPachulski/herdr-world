@@ -96,7 +96,7 @@ export const SCREEN = {
 export const BUDGET = {
   transporter: 15000,
   bridge: 150000,                                   // its chairs, rails and consoles are rounded, not boxed
-  turbolift: 40000,                                 // the lift and the corridors of every deck
+  turbolift: 140000,                                // the lift and the corridors of every deck
   quarters: 25000,                                  // the captain's quarters and the briefing room
   engineering: 35000,
   sickbay: 25000,
@@ -226,7 +226,7 @@ export const TURBOLIFT = (() => {
       name: `Deck ${deck} corridor`,
       zone,
       origin: [0, y, MIDDLE],
-      budget: 13000,
+      budget: 45500,
       lights: 8,
       spawn: { at: [0, y, MIDDLE - R], facing: Math.PI / 2 },
       shapes,
@@ -247,7 +247,7 @@ export const TURBOLIFT = (() => {
       name: `Turbolift, ${stop.name.toLowerCase() === 'bridge' ? 'the bridge' : stop.name}`,
       zone: stop.zone,
       origin: stop.at,
-      budget: 2600,
+      budget: 9100,
       lights: stop.apron ? 0 : 1,
       spawn: { at: stop.at, facing: stop.turn },
       shapes,
