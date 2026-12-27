@@ -5,10 +5,11 @@
 // materials and the static instruments use two texture atlases.
 import { THREE, basic, std, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
 import { reading, readout } from '../../hyperdrive.js';
+import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, HELM, LAYOUT } from './plan.js';
 import {
-  LAMPS, DISPLAY, FACE, STATE, WORD, EMPTY, ranked, sessionKey, blink, hash, unit,
-  bin, quad, block, cube, rod, mesh, meshes, hitBox, surfaces, ringDoor, ringShape, ringCut, circlePanel, barLamp,
+  INSIDE, LAMPS, DISPLAY, FACE, STATE, WORD, EMPTY, ranked, sessionKey, blink, hash, unit,
+  bin, quad, block, cube, rod, mesh, meshes, hitBox, surfaces, ringDoor, ringShape, ringCut, circlePanel, barLamp, painted,
 } from './kit.js';
 
 const P = Math.PI;
@@ -226,6 +227,131 @@ function lunes(into, x0, z, facing) {
       const lo = (d) => Math.max(0, RING_C - span(d));
       const hi = (d) => RING_C + span(d);
       quad(into, [[x0 + side * d0, lo(d0), z], [x0 + side * d1, lo(d1), z], [x0 + side * d1, hi(d1), z], [x0 + side * d0, hi(d0), z]], facing);
+    }
+  }
+}
+
+// Rings of points, each as many, skinned one to the next; the first and last closed when `closed`.
+// Its faces look out from the first ring's middle, and its normals run on across every edge gentler
+// than `crease`, so what is built of flats is lit as a curve.
+function loft(into, rings, closed = false, crease = 0.95) {
+  const at = [];
+  const middle = (ring) => [0, 1, 2].map((d) => ring.reduce((sum, p) => sum + p[d], 0) / ring.length);
+  for (let i = 1; i < rings.length; i += 1) {
+    const [lo, hi] = [rings[i - 1], rings[i]];
+    for (let k = 0; k < lo.length; k += 1) {
+      const j = (k + 1) % lo.length;
+      at.push(lo[k], lo[j], hi[j], lo[k], hi[j], hi[k]);
+    }
+  }
+  if (closed) {
+    for (const [ring, s] of [[rings[0], -1], [rings.at(-1), 1]]) {
+      const c = middle(ring);
+      ring.forEach((p, k) => {
+        const q = ring[(k + 1) % ring.length];
+        at.push(c, ...(s > 0 ? [p, q] : [q, p]));
+      });
+    }
+  }
+  const from = middle(rings[0]);
+  let volume = 0;
+  for (let i = 0; i < at.length; i += 3) volume += dot3(sub(at[i], from), cross(sub(at[i + 1], from), sub(at[i + 2], from)));
+  if (volume < 0) for (let i = 0; i < at.length; i += 3) [at[i + 1], at[i + 2]] = [at[i + 2], at[i + 1]];
+  pour(into, smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at.flat(), 3)), crease));
+}
+
+// A three.js shape put in a heap as it lies, or moved by `matrix`.
+function pour(into, geometry, matrix = null) {
+  if (matrix) geometry.applyMatrix4(matrix);
+  const { position, normal } = geometry.attributes;
+  for (let i = 0; i < position.count; i += 1) {
+    into.position.push(position.getX(i), position.getY(i), position.getZ(i));
+    into.normal.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+    into.uv.push(0, 0);
+  }
+  geometry.dispose();
+}
+
+// The outline of a rectangle, half `w` by half `h`, its corners round.
+function roundRect(w, h, r, n = 4) {
+  return [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([su, sv], q) => Array.from({ length: n + 1 }, (_, i) => {
+    const t = ((q + i / n) * P) / 2;
+    return [su * (w - r) + r * Math.cos(t), sv * (h - r) + r * Math.sin(t)];
+  }));
+}
+
+// A moulded frame round an opening half `w` by half `h`: `wide` across, standing from `foot` to
+// `high` off the surface, its lip turned down to `floor` inside. `point(u, v, depth)` places it.
+function bezel(into, point, w, h, { wide = 0.03, high = 0.03, foot = 0, floor = 0, ease = 0.008, round = 0.03 } = {}) {
+  const ring = (out, depth) => roundRect(w + out, h + out, round + out).map(([u, v]) => point(u, v, depth));
+  const e = ease * 0.3;
+  loft(into, [ring(wide, foot), ring(wide, high - ease), ring(wide - e, high - e), ring(wide - ease, high),
+    ring(ease, high), ring(e, high - e), ring(0, high - ease), ring(0, floor)]);
+}
+
+// A solid of one outline, convex, drawn out `half` each way: `at(p, w)` places a corner of the
+// outline at `w`. Its corners, and the edges round its two ends, are turned to `r`.
+function prism(into, outline, at, half, r) {
+  const n = outline.length;
+  const turn = Math.sign(outline.reduce((sum, [u, v], i) => sum + u * outline[(i + 1) % n][1] - outline[(i + 1) % n][0] * v, 0));
+  const way = (a, b) => {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  };
+  const ring = (less, w) => outline.flatMap((p, i) => {
+    const [a, b] = [way(outline[(i + n - 1) % n], p), way(p, outline[(i + 1) % n])];
+    const [na, nb] = [a, b].map(([u, v]) => [-v * turn, u * turn]);
+    const k = less / (1 + na[0] * nb[0] + na[1] * nb[1]);
+    const c = [p[0] + (na[0] + nb[0]) * k, p[1] + (na[1] + nb[1]) * k];
+    const t = r * Math.tan(Math.acos(clamp(a[0] * b[0] + a[1] * b[1], -1, 1)) / 2);
+    return [0, 1 / 3, 2 / 3, 1].map((s) => at([0, 1].map((d) => c[d] - a[d] * t * (1 - s) ** 2 + b[d] * t * s * s), w));
+  });
+  const ends = [[r, 0], [r * 0.3, r * 0.3], [0, r]];
+  loft(into, [...ends.map(([less, w]) => ring(less, w - half)), ...ends.toReversed().map(([less, w]) => ring(less, half - w))], true, 0.75);
+}
+
+// A round bar from a to b with domed ends, for what a hand rests on.
+function grip(into, a, b, radius, sides = 14) {
+  const axis = unit(sub(b, a));
+  const u = unit(cross(axis, Math.abs(axis[1]) > 0.9 ? X : Y));
+  const v = cross(axis, u);
+  const ring = (c, r) => Array.from({ length: sides }, (_, k) => add(add(c, u, Math.cos((k / sides) * TAU) * r), v, Math.sin((k / sides) * TAU) * r));
+  const dome = [[0, 0.35], [0.3, 0.75], [1, 1]].map(([k, r]) => [k * radius * 0.7, r * radius]);
+  loft(into, [...dome.map(([d, r]) => ring(add(a, axis, d), r)), ...dome.toReversed().map(([d, r]) => ring(add(b, axis, -d), r))], true);
+}
+
+// A bar as `bar` lays it, with well rounded edges, for the frames that stand at eye height.
+function roundBar(into, a, b, w, d, hint, r) {
+  const along = sub(b, a);
+  const u = unit(along);
+  const h = unit(sub(hint, u.map((v) => v * dot3(hint, u))));
+  const matrix = new THREE.Matrix4().makeBasis(new THREE.Vector3(...cross(u, h)), new THREE.Vector3(...u), new THREE.Vector3(...h));
+  matrix.setPosition(...add(add(a, along, 0.5), h, d / 2));
+  pour(into, roundedBox(w, Math.hypot(...along), d, r, 2), matrix);
+}
+
+// A section swept along a path as `sweep` does, seen from outside, its corners turned to `r`.
+function softSweep(into, path, profile, r) {
+  const ways = profile.slice(1).map((p, i) => unit([p[0] - profile[i][0], p[1] - profile[i][1], 0]));
+  const out = ([o, y]) => [-y, o];
+  const line = profile.flatMap((p, i) => {
+    if (i === 0) return [[p, out(ways[0])]];
+    if (i === profile.length - 1) return [[p, out(ways.at(-1))]];
+    const [a, b] = [ways[i - 1], ways[i]];
+    const t = r * Math.tan(Math.acos(clamp(dot3(a, b), -1, 1)) / 2);
+    return [0, 1 / 3, 2 / 3, 1].map((s) => [
+      [0, 1].map((d) => p[d] - a[d] * t * (1 - s) ** 2 + b[d] * t * s * s),
+      out(unit([0, 1, 2].map((d) => a[d] * (1 - s) + b[d] * s))),
+    ]);
+  });
+  const lines = line.map(([[o]]) => offsetPath(path, o));
+  for (let j = 1; j < line.length; j += 1) {
+    const [[[, y0], n0], [[, y1], n1]] = [line[j - 1], line[j]];
+    for (let i = 0; i < path.length - 1; i += 1) {
+      const [a, b, c, d] = [lines[j - 1][i], lines[j - 1][i + 1], lines[j][i + 1], lines[j][i]];
+      const [nx, nz] = portward(path[i], path[i + 1]);
+      const [low, high] = [n0, n1].map(([o, y]) => [nx * o, y, nz * o]);
+      quad(into, [[a[0], y0, a[1]], [b[0], y0, b[1]], [c[0], y1, c[1]], [d[0], y1, d[1]]], add(low, high), undefined, [low, low, high, high]);
     }
   }
 }
@@ -703,64 +829,89 @@ function drawFlight(pen, w, h, view) {
   scan(pen, w, h);
 }
 
+// How a panel of switchgear is divided: rows of boxes of varied size, each with what it holds.
+function boxes(seed, w, h) {
+  const all = [];
+  for (let y = 0, row = 0; y < h - 4; row += 1) {
+    const tall = Math.min(h - y, h * (0.16 + 0.2 * hash(seed + row * 7)));
+    for (let x = 0, col = 0; x < w - 4; col += 1) {
+      const wide = Math.min(w - x, w * (0.12 + 0.22 * hash(seed + row * 13 + col * 5)));
+      const k = seed + row * 37 + col * 11;
+      all.push({ x, y, wide, tall, k, kind: Math.floor(hash(k * 1.7) * 5) });
+      x += wide;
+    }
+    y += tall;
+  }
+  return all;
+}
+
 // A panel of switchgear (38): a grey plate in boxes of varied tone, each with toggles, knobs,
 // small dark windows, grilles and labels; and the darker plate of a console's switches.
-function switchgear(seed, base = '#4A5254') {
+function switchgear(seed, base = '#4A5254', lever = '#C9CED2') {
   return (pen, w, h) => {
     pen.fillStyle = '#1C2022';
     pen.fillRect(0, 0, w, h);
-    let y = 0;
-    let row = 0;
-    while (y < h - 4) {
-      const tall = Math.min(h - y, h * (0.16 + 0.2 * hash(seed + row * 7)));
-      let x = 0;
-      let col = 0;
-      while (x < w - 4) {
-        const wide = Math.min(w - x, w * (0.12 + 0.22 * hash(seed + row * 13 + col * 5)));
-        const k = seed + row * 37 + col * 11;
-        const c = new THREE.Color(base).multiplyScalar(0.75 + 0.45 * hash(k));
-        pen.fillStyle = `#${c.getHexString()}`;
-        pen.fillRect(x + 2, y + 2, wide - 4, tall - 4);
-        pen.fillStyle = 'rgba(255, 255, 255, 0.1)';
-        pen.fillRect(x + 2, y + 2, wide - 4, 2);
-        const kind = Math.floor(hash(k * 1.7) * 5);
-        if (kind === 0) {
-          for (let i = 0; i < Math.floor(wide / 14); i += 1) {
-            pen.fillStyle = '#15181A';
-            pen.fillRect(x + 8 + i * 14, y + tall * 0.35, 6, tall * 0.4);
-            pen.fillStyle = '#C9CED2';
-            pen.fillRect(x + 9 + i * 14, y + tall * (hash(k + i) > 0.5 ? 0.35 : 0.55), 4, tall * 0.2);
-          }
-        } else if (kind === 1) {
-          for (let i = 0; i < Math.floor(wide / 22); i += 1) {
-            pen.fillStyle = '#16191B';
-            pen.beginPath();
-            pen.arc(x + 14 + i * 22, y + tall / 2, Math.min(8, tall * 0.25), 0, TAU);
-            pen.fill();
-          }
-        } else if (kind === 2) {
-          pen.fillStyle = '#0B0E10';
-          pen.fillRect(x + wide * 0.15, y + tall * 0.2, wide * 0.7, tall * 0.6);
-          pen.fillStyle = 'rgba(120, 200, 255, 0.35)';
-          pen.fillRect(x + wide * 0.2, y + tall * 0.3, wide * 0.4 * hash(k + 3) + 6, 3);
-        } else if (kind === 3) {
-          pen.fillStyle = '#202426';
-          for (let i = 0; i < Math.floor(tall / 7); i += 1) pen.fillRect(x + 6, y + 6 + i * 7, wide - 12, 3);
-        } else {
-          pen.fillStyle = '#D9D2B8';
-          pen.fillRect(x + 6, y + 6, wide * 0.5, 6);
-          for (let i = 0; i < 4; i += 1) {
-            pen.fillStyle = ['#7A2A20', '#2A6A3A', '#8A6A20', '#2A4A7A'][Math.floor(hash(k + i * 3) * 4)];
-            pen.fillRect(x + 8 + i * 14, y + tall * 0.55, 9, 9);
-          }
+    for (const { x, y, wide, tall, k, kind } of boxes(seed, w, h)) {
+      const c = new THREE.Color(base).multiplyScalar(0.75 + 0.45 * hash(k));
+      pen.fillStyle = `#${c.getHexString()}`;
+      pen.fillRect(x + 2, y + 2, wide - 4, tall - 4);
+      pen.fillStyle = 'rgba(255, 255, 255, 0.1)';
+      pen.fillRect(x + 2, y + 2, wide - 4, 2);
+      if (kind === 0) {
+        for (let i = 0; i < Math.floor(wide / 14); i += 1) {
+          pen.fillStyle = '#15181A';
+          pen.fillRect(x + 8 + i * 14, y + tall * 0.35, 6, tall * 0.4);
+          pen.fillStyle = lever;
+          pen.fillRect(x + 9 + i * 14, y + tall * (hash(k + i) > 0.5 ? 0.35 : 0.55), 4, tall * 0.2);
         }
-        x += wide;
-        col += 1;
+      } else if (kind === 1) {
+        for (let i = 0; i < Math.floor(wide / 22); i += 1) {
+          pen.fillStyle = '#16191B';
+          pen.beginPath();
+          pen.arc(x + 14 + i * 22, y + tall / 2, Math.min(8, tall * 0.25), 0, TAU);
+          pen.fill();
+        }
+      } else if (kind === 2) {
+        pen.fillStyle = '#0B0E10';
+        pen.fillRect(x + wide * 0.15, y + tall * 0.2, wide * 0.7, tall * 0.6);
+        pen.fillStyle = 'rgba(120, 200, 255, 0.35)';
+        pen.fillRect(x + wide * 0.2, y + tall * 0.3, wide * 0.4 * hash(k + 3) + 6, 3);
+      } else if (kind === 3) {
+        pen.fillStyle = '#202426';
+        for (let i = 0; i < Math.floor(tall / 7); i += 1) pen.fillRect(x + 6, y + 6 + i * 7, wide - 12, 3);
+      } else {
+        pen.fillStyle = '#D9D2B8';
+        pen.fillRect(x + 6, y + 6, wide * 0.5, 6);
+        for (let i = 0; i < 4; i += 1) {
+          pen.fillStyle = ['#7A2A20', '#2A6A3A', '#8A6A20', '#2A4A7A'][Math.floor(hash(k + i * 3) * 4)];
+          pen.fillRect(x + 8 + i * 14, y + tall * 0.55, 9, 9);
+        }
       }
-      y += tall;
-      row += 1;
     }
   };
+}
+
+// The toggles and knobs of a panel of switchgear, standing where its picture has them: the picture's
+// seed and size in pixels, and where it lies, as `paste` has it.
+function switches(levers, knobs, seed, [pw, ph], c, right, up, w, h) {
+  const out = cross(right, up);
+  const point = (px, py, depth) => add(add(add(c, right, (px / pw - 0.5) * w), up, (0.5 - py / ph) * h), out, depth);
+  const px = w / pw;
+  for (const { x, y, wide, tall, k, kind } of boxes(seed, pw, ph)) {
+    if (kind === 0) {
+      for (let i = 0; i < Math.floor(wide / 14); i += 1) {
+        const down = hash(k + i) <= 0.5;
+        const at = point(x + 11 + i * 14, y + tall * (down ? 0.65 : 0.45), 0.006);
+        const lift = unit(add(up, out, down ? -0.45 : 0.45));
+        block(levers, at, [right, lift, cross(right, lift)], [2.2 * px, tall * 0.1 * px, 0.005], ['-w']);
+      }
+    } else if (kind === 1) {
+      const r = Math.min(8, tall * 0.25);
+      for (let i = 0; i < Math.floor(wide / 22); i += 1) {
+        loft(knobs, [[0.92, 0], [0.84, 0.009], [0.66, 0.0115]].map(([size, depth]) => Array.from({ length: 10 }, (_, q) => point(x + 14 + i * 22 + Math.cos((q / 10) * TAU) * r * size, y + tall / 2 + Math.sin((q / 10) * TAU) * r * size, depth))), true, 0.7);
+      }
+    }
+  }
 }
 
 // A dark grille of slots in a frame.
@@ -773,6 +924,43 @@ function grille(pen, w, h) {
   pen.strokeStyle = '#4A5052';
   pen.lineWidth = 3;
   pen.strokeRect(1.5, 1.5, w - 3, h - 3);
+}
+
+// One metre of the forward rooms' wall: the kit's gunmetal plates in its colours, drawn sharp
+// enough to stand beside: a sunk seam with a lit lip, a dished fastener with its slot, grime low.
+function wallPlate(pen, w, h) {
+  const u = w / 512;
+  pen.fillStyle = INSIDE.wall;
+  pen.fillRect(0, 0, w, h);
+  for (let i = 0; i < 160; i += 1) {
+    pen.fillStyle = `rgba(16, 20, 20, ${0.05 + 0.07 * hash(i + 11)})`;
+    pen.fillRect(w * hash(i + 31), h * (0.35 + 0.65 * hash(i + 77)), (4 + 44 * hash(i + 5)) * u, 1.6 * u);
+  }
+  const seam = (x, y, wide, tall) => {
+    pen.fillStyle = INSIDE.seam;
+    pen.fillRect(x, y, wide, tall);
+    pen.fillStyle = '#161A1B';
+    pen.fillRect(x + (wide > tall ? 0 : 2 * u), y + (wide > tall ? 2 * u : 0), Math.max(wide - 4 * u, 3 * u), Math.max(tall - 4 * u, 3 * u));
+    pen.fillStyle = 'rgba(255, 255, 255, 0.10)';
+    if (wide > tall) pen.fillRect(x, y + tall, wide, 1.5 * u);
+    else pen.fillRect(x + wide, y, 1.5 * u, tall);
+  };
+  seam(0, 0, w, 8 * u);
+  seam(0, h / 2 - 4 * u, w, 7 * u);
+  seam(0, 0, 8 * u, h);
+  for (const y of [30 * u, h / 2 + 28 * u]) {
+    for (const x of [32, 250, 486]) {
+      const cx = x * u;
+      for (const [r, color] of [[7.5, '#1C2122'], [5.8, '#4C5450'], [4.6, '#434B47']]) {
+        pen.fillStyle = color;
+        pen.beginPath();
+        pen.arc(cx, y, r * u, 0, TAU);
+        pen.fill();
+      }
+      pen.fillStyle = '#1C2122';
+      pen.fillRect(cx - 3.6 * u, y - 0.8 * u, 7.2 * u, 1.6 * u);
+    }
+  }
 }
 
 // The galaxy map bank's face (23): a grey-blue frame round four screens, rows of small lamps under
@@ -821,27 +1009,35 @@ function servicePlate(base, seed, grating = false) {
 // The seats
 ///////////////
 
-// A padded profile lofted through bevelled transverse sections. The narrow sections at
-// each end keep the edge highlights on the upholstery and leave the panel seams visible.
+// A padded profile lofted through transverse sections, [height, half width, aft, fore]: its outline
+// runs smoothly from one section to the next, its corners are round and its two ends are turned in,
+// so upholstery and cast shells alike read as one soft shape.
 function upholstery(into, point, sections) {
-  const ring = ([y, half, aft, fore]) => {
-    const c = Math.min(0.055, half / 3, (fore - aft) * 0.32);
-    return [
-      [-half + c, y, aft], [half - c, y, aft], [half, y, aft + c], [half, y, fore - c],
-      [half - c, y, fore], [-half + c, y, fore], [-half, y, fore - c], [-half, y, aft + c],
-    ];
+  const steps = 3;
+  const slopes = sections.slice(1).map((s, i) => s.map((v, d) => (v - sections[i][d]) / (s[0] - sections[i][0])));
+  // The slope at a section: between its neighbours' where both lean one way, upright where they turn.
+  const lean = (i, d) => {
+    const [a, b] = [slopes[Math.max(0, i - 1)][d], slopes[Math.min(slopes.length - 1, i)][d]];
+    return a * b > 0 ? (2 * a * b) / (a + b) : 0;
   };
-  const rings = sections.map(ring);
-  poly(into, rings[0].map((p) => point(...p)), [0, -1, 0]);
-  poly(into, rings.at(-1).map((p) => point(...p)), Y);
-  for (let i = 1; i < rings.length; i += 1) {
-    const [lo, hi] = [rings[i - 1], rings[i]];
-    for (let k = 0; k < lo.length; k += 1) {
-      const j = (k + 1) % lo.length;
-      const [x, y, z] = lo[k].map((v, d) => (v + lo[j][d]) / 2);
-      quad(into, [lo[k], hi[k], hi[j], lo[j]].map((p) => point(...p)), sub(point(x, y, z), point(0, y, (lo[0][2] + lo[4][2]) / 2)));
-    }
-  }
+  const between = (i, k) => sections[i].map((v, d) => {
+    const next = sections[i + 1][d];
+    const long = sections[i + 1][0] - sections[i][0];
+    const [k2, k3] = [k * k, k * k * k];
+    return d === 0 ? v + long * k : v * (2 * k3 - 3 * k2 + 1) + next * (3 * k2 - 2 * k3) + long * (lean(i, d) * (k3 - 2 * k2 + k) + lean(i + 1, d) * (k3 - k2));
+  });
+  const rows = slopes.flatMap((_, i) => Array.from({ length: steps }, (_, k) => between(i, k / steps)));
+  rows.push(sections.at(-1));
+  const end = (row, next, s) => {
+    const e = Math.min(0.02, Math.abs(next[0] - row[0]) * 0.8);
+    const at = (up, less) => [row[0] + s * up * e, row[1] - less * e, row[2] + less * e, row[3] - less * e];
+    return [at(0, 1), at(0.3, 0.3), at(1, 0)];
+  };
+  const all = [...end(rows[0], rows[1], 1), ...rows.slice(1, -1), ...end(rows.at(-1), rows.at(-2), -1).toReversed()];
+  loft(into, all.map(([y, half, aft, fore]) => {
+    const deep = (fore - aft) / 2;
+    return roundRect(half, deep, Math.min(0.07, half * 0.45, deep * 0.94)).map(([u, w]) => point(u, y, (aft + fore) / 2 + w));
+  }), true);
 }
 
 // Four low pilot chairs, with a cast carriage, a curved shell and separate lumbar and
@@ -876,8 +1072,8 @@ function chair(b, at, dir, tall = 1.25) {
   ]);
   for (const side of [-1, 1]) {
     rod(b.gunmetal, p(side * 0.23, 0.39, -0.12), p(side * 0.29, 0.61, -0.015), 0.032, 8);
-    rod(b.gunmetal, p(side * 0.29, 0.61, -0.09), p(side * 0.29, 0.61, 0.20), 0.024, 8);
-    rod(b.leather, p(side * 0.29, 0.63, -0.075), p(side * 0.29, 0.63, 0.188), 0.034, 8);
+    grip(b.gunmetal, p(side * 0.29, 0.61, -0.09), p(side * 0.29, 0.61, 0.20), 0.024);
+    grip(b.leather, p(side * 0.29, 0.63, -0.085), p(side * 0.29, 0.63, 0.198), 0.034);
     bar(b.trim, p(side * 0.095, 0.53, -0.322), p(side * 0.11, tall - 0.25, -0.387), 0.023, 0.014, dir.map((v) => -v));
     rod(b.pipe, p(side * 0.21, tall - 0.23, -0.352), p(side * 0.17, tall - 0.15, -0.367), 0.009, 6);
   }
@@ -954,6 +1150,13 @@ function buildCorridor(c, g, pl, zone, sheets) {
   const bend = offsetPath(HALL_PATH, HALL.half);
   const mid = [(bend[1][0] + bend[2][0]) / 2, (bend[1][1] + bend[2][1]) / 2];
   circlePanel(zone, 3, { x: mid[0] - 0.009, y: 1.5, z: mid[1] - 0.009, ry: (-3 * P) / 4, size: 0.26, name: 'ebonhawk-corridor-circles' });
+  // Each lies in a moulded frame, as does the dogleg's switchgear (below).
+  const frame = (at, right, w, h, o) => {
+    const out = cross(right, Y);
+    bezel(c.rib, (u, v, depth) => add(add(add(at, right, u), Y, v), out, depth), w / 2, h / 2, o);
+  };
+  frame([port, 1.38, DOOR['d-comms'].at[2]], Z, 0.46, 0.8, { wide: 0.035, high: 0.034, floor: 0.004 });
+  frame([mid[0], 1.5, mid[1]], unit([bend[2][0] - bend[1][0], 0, bend[2][1] - bend[1][1]]), 0.9, 0.38, { wide: 0.032, high: 0.036, floor: 0.004 });
   // The small wall console near the hold (29): a box, its purple screen and keys.
   const box = { z: HALL_FROM + 0.75, y: 1.36 };
   cube(c.console, 0.07, 0.26, 0.3, port - 0.035, box.y, box.z, ['+u']);
@@ -968,6 +1171,7 @@ function buildCorridor(c, g, pl, zone, sheets) {
   const sdir = unit([sb[2][0] - sb[1][0], 0, sb[2][1] - sb[1][1]]);
   const smid = [(sb[1][0] + sb[2][0]) / 2, (sb[1][1] + sb[2][1]) / 2];
   paste(pl, sheets.plate, 'gear2', [smid[0] + 0.006, 1.35, smid[1] - 0.006], sdir.map((v) => -v), Y, 1.0, 0.8);
+  frame([smid[0], 1.35, smid[1]], sdir.map((v) => -v), 1.0, 0.8, { wide: 0.03, high: 0.03, floor: 0.004, round: 0.012 });
 }
 
 // The communications room, into the heaps `m`.
@@ -1028,6 +1232,7 @@ function buildComms(m, g, pl, sheets) {
   for (const [x, width, name] of [[-1.83, 0.55, 'gear2'], [-1.17, 0.70, 'gear1'], [-0.59, 0.38, 'gear2']]) {
     cube(m.gunmetal, width, 0.51, 0.064, x, 1.66, z0 + 0.031, ['-w']);
     paste(pl, sheets.plate, name, [x, 1.66, z0 + 0.065], X, Y, width - 0.04, 0.44);
+    switches(m.chrome, m.gunmetal, name === 'gear1' ? 211 : 241, [512, 320], [x, 1.66, z0 + 0.068], X, Y, width - 0.04, 0.44);
     cube(m.rib, width + 0.016, 0.028, 0.045, x, 1.937, z0 + 0.047);
   }
   cube(m.gunmetal, dw, 0.075, deck - z0, dmid, DESK.top - 0.038, (z0 + deck) / 2, ['-w']);
@@ -1064,6 +1269,8 @@ function buildComms(m, g, pl, sheets) {
   cube(m.console, 0.41, 0.17, 0.046, dmid + 0.16, 0.654, deck - 0.025, ['-w']);
   paste(pl, sheets.plate, 'sw3', [dmid + 0.16, 0.654, deck], X, Y, 0.37, 0.14);
   paste(pl, sheets.plate, 'gear2', [x0 + 0.005, 1.64, 4.03], [0, 0, -1], Y, 0.97, 0.41);
+  switches(m.chrome, m.gunmetal, 241, [512, 320], [x0 + 0.008, 1.64, 4.03], [0, 0, -1], Y, 0.97, 0.41);
+  bezel(m.gunmetal, (u, v, depth) => [x0 + depth, 1.64 + v, 4.03 - u], 0.485, 0.205, { wide: 0.03, high: 0.034, floor: 0.004, round: 0.012 });
 
   // The outboard relay stack faces the passage. The forward station sits separately under it.
   const [cx0, cx1] = COUNTER.x;
@@ -1209,7 +1416,7 @@ function buildGlass(b, zone, panes, shades) {
   // front window's transom and its four struts; the side windows' end posts.
   const framed = (a, end, normal, wide = 0.11, deep = 0.11) => {
     bar(b.console, a, end, wide + 0.038, 0.024, normal);
-    bar(b.panel, add(a, normal, 0.012), add(end, normal, 0.012), wide, deep, normal);
+    roundBar(b.panel, add(a, normal, 0.012), add(end, normal, 0.012), wide, deep, normal, Math.min(wide, deep) * 0.32);
     bar(b.gunmetal, add(a, normal, deep * 0.5 + 0.017), add(end, normal, deep * 0.5 + 0.017), wide * 0.63, 0.014, normal);
   };
   const fz = FRONT - 0.001;
@@ -1237,8 +1444,8 @@ function buildGlass(b, zone, panes, shades) {
 
 // The wrap-round console, the pedestal, the overhead console and the levers, into `b`.
 function buildConsoles(b, g, pl, zone, sheets) {
-  sweep(b.gunmetal, CON_PATH, CON_PROFILE.slice(3), -1);
-  sweep(b.console, CON_PATH, CON_PROFILE.slice(0, 4), -1);
+  softSweep(b.gunmetal, CON_PATH, CON_PROFILE.slice(3), 0.03);
+  softSweep(b.console, CON_PATH, CON_PROFILE.slice(0, 4), 0.02);
   // The lip along the top of the upright front, and a lit seam under the raked face.
   const lip = offsetPath(CON_PATH, 0.015);
   for (let i = 0; i < lip.length - 1; i += 1) rod(b.rib, [lip[i][0], 0.48, lip[i][1]], [lip[i + 1][0], 0.48, lip[i + 1][1]], 0.018, 6);
@@ -1274,24 +1481,11 @@ function buildConsoles(b, g, pl, zone, sheets) {
     const out = cross(run.t, up);
     const center = onRake(run, distance, 0.52);
     const point = (u, v, depth) => add(add(add(center, run.t, u), up, v), out, depth);
-    const rim = (w, h, depth) => {
-      const c = 0.038;
-      return [[-w, -h + c], [-w + c, -h], [w - c, -h], [w, -h + c],
-        [w, h - c], [w - c, h], [-w + c, h], [-w, h - c]].map(([u, v]) => point(u, v, depth));
-    };
-    const rear = rim(width / 2 + 0.06, height / 2 + 0.055, -0.035);
-    const bezel = rim(width / 2 + 0.045, height / 2 + 0.035, 0.052);
-    const inset = rim(width / 2 + 0.005, height / 2 + 0.005, 0.039);
-    for (let i = 0; i < rear.length; i += 1) {
-      const j = (i + 1) % rear.length;
-      const side = sub(inset[i], add(center, out, 0.039));
-      quad(b.panel, [rear[i], rear[j], bezel[j], bezel[i]], side);
-      quad(b.rib, [bezel[i], bezel[j], inset[j], inset[i]], out);
-    }
-    poly(b.console, inset, out);
+    bezel(b.panel, point, width / 2 + 0.003, height / 2 + 0.003, { wide: 0.05, high: 0.054, foot: -0.035, floor: 0.036, ease: 0.012, round: 0.012 });
+    quad(b.console, [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => point(u * (width / 2 + 0.006), v * (height / 2 + 0.006), 0.039)), out);
     if (name) paste(g, sheets.glow, name, add(center, out, 0.042), run.t, up, width, height);
     for (const side of [-1, 1]) {
-      block(b.chrome, point(side * (width / 2 + 0.022), 0.02, 0.052), [run.t, up, out], [0.007, 0.012, 0.005]);
+      block(b.chrome, point(side * (width / 2 + 0.028), 0.02, 0.054), [run.t, up, out], [0.007, 0.012, 0.005]);
     }
     return add(center, out, 0.044);
   };
@@ -1337,12 +1531,7 @@ function buildConsoles(b, g, pl, zone, sheets) {
   const [pz0, pz1] = PED_Z;
   const th = TOWER.half;
   const tower = [[TOWER.z[0], 0], [TOWER.z[1], 0], [TOWER.z[1], TOWER.high - 0.08], [TOWER.z[1] - 0.08, TOWER.high], [pz0 + 0.1, TOWER.high], [pz0, TOWER.high - 0.1]];
-  for (const side of [-1, 1]) poly(b.panel, tower.map(([z, y]) => [side * th, y, z]), [side, 0, 0]);
-  for (let i = 0; i < tower.length; i += 1) {
-    const [[za, ya], [zb, yb]] = [tower[i], tower[(i + 1) % tower.length]];
-    if (ya === 0 && yb === 0) continue;
-    quad(b.panel, [[-th, ya, za], [th, ya, za], [th, yb, zb], [-th, yb, zb]], [0, -(zb - za), yb - ya]);
-  }
+  prism(b.panel, tower, ([z, y], x) => [x, y, z], th, 0.022);
   const capZ = (pz0 + 0.1 + TOWER.z[1] - 0.08) / 2;
   for (const side of [-1, 1]) {
     cube(b.rib, 0.225, 0.021, 0.43, side * 0.125, TOWER.high + 0.01, capZ, ['-v']);
@@ -1368,23 +1557,19 @@ function buildConsoles(b, g, pl, zone, sheets) {
   const nh = NOSE.half;
   const noseZ = [TOWER.z[1], pz1];
   const nose = [[noseZ[0], 0], [noseZ[1], 0], [noseZ[1], NOSE.high], [noseZ[0], NOSE.low]];
-  for (const side of [-1, 1]) poly(b.console, nose.map(([z, y]) => [side * nh, y, z]), [side, 0, 0]);
+  prism(b.console, nose, ([z, y], x) => [x, y, z], nh, 0.016);
   const noseUp = unit([0, NOSE.high - NOSE.low, noseZ[1] - noseZ[0]]);
   const noseOut = [0, noseUp[2], -noseUp[1]];
-  quad(b.console, [[-nh, NOSE.low, noseZ[0]], [nh, NOSE.low, noseZ[0]], [nh, NOSE.high, noseZ[1]], [-nh, NOSE.high, noseZ[1]]], noseOut);
   const noseMid = [0, (NOSE.low + NOSE.high) / 2, (noseZ[0] + noseZ[1]) / 2];
   const noseLong = Math.hypot(NOSE.high - NOSE.low, noseZ[1] - noseZ[0]);
   for (const side of [-1, 1]) paste(g, sheets.glow, side > 0 ? 'lines1' : 'sch1', add(noseMid, X, side * 0.11), [-1, 0, 0], noseUp, 0.2, noseLong * 0.7, 0.004);
-  bar(b.rib, [0, NOSE.low, noseZ[0]], [0, NOSE.high, noseZ[1]], 0.02, 0.012, noseOut.map((v) => -v));
+  bar(b.console, add([0, NOSE.low, noseZ[0]], noseUp, 0.02), add([0, NOSE.high, noseZ[1]], noseUp, -0.04), 0.02, 0.012, noseOut.map((v) => -v));
   paste(g, sheets.glow, 'keys2', [0, TOWER.high - 0.04, TOWER.z[1] - 0.012], [-1, 0, 0], Y, 0.3, 0.05, 0.001);
 
   // ---- The overhead console over the front window (22) ----
   const over = { half: 0.6, z: [10.95, 11.35], low: 2.12 };
   const overUp = unit([0, ROOF - over.low, 0.12]);
-  const overOut = [0, -overUp[2], overUp[1]].map((v) => -v);
-  quad(b.console, [[over.half, over.low, over.z[0]], [-over.half, over.low, over.z[0]], [-over.half, ROOF, over.z[0] + 0.12], [over.half, ROOF, over.z[0] + 0.12]], overOut);
-  quad(b.console, [[-over.half, over.low, over.z[0]], [over.half, over.low, over.z[0]], [over.half, over.low, over.z[1]], [-over.half, over.low, over.z[1]]], [0, -1, 0]);
-  for (const side of [-1, 1]) poly(b.console, [[side * over.half, over.low, over.z[0]], [side * over.half, over.low, over.z[1]], [side * over.half, ROOF, over.z[1]], [side * over.half, ROOF, over.z[0] + 0.12]], [side, 0, 0]);
+  prism(b.console, [[over.z[0], over.low], [over.z[1], over.low], [over.z[1], ROOF], [over.z[0] + 0.12, ROOF]], ([z, y], x) => [x, y, z], over.half, 0.016);
   const overMid = [0, (over.low + ROOF) / 2, over.z[0] + 0.06];
   for (const side of [-1, 1]) paste(g, sheets.glow, side > 0 ? 'over1' : 'over2', add(overMid, X, side * 0.29), [-1, 0, 0], overUp, 0.52, 0.2, 0.004);
   bar(b.rib, [-over.half - 0.02, over.low, over.z[0]], [over.half + 0.02, over.low, over.z[0]], 0.03, 0.03, [0, 0, 1]);
@@ -1392,19 +1577,19 @@ function buildConsoles(b, g, pl, zone, sheets) {
   // ---- The hyperdrive levers, on the pilot's console by the pedestal ----
   const levers = part(zone, 'ebonhawk-levers', ...PIVOT);
   const metal = bin();
-  const grip = bin();
+  const handle = bin();
   const tip = bin();
   for (const side of [-1, 1]) {
     const x = side * LEVER.apart;
     rod(metal, [x, 0, 0], [x, LEVER.long - 0.06, 0], 0.008, 8);
-    rod(grip, [x, LEVER.long - 0.07, 0], [x, LEVER.long - 0.005, 0], 0.016, 10);
-    rod(tip, [x, LEVER.long - 0.005, 0], [x, LEVER.long + 0.006, 0], 0.016, 10);
+    grip(handle, [x, LEVER.long - 0.07, 0], [x, LEVER.long - 0.002, 0], 0.016);
+    grip(tip, [x, LEVER.long - 0.012, 0], [x, LEVER.long + 0.006, 0], 0.0163);
     cube(metal, 0.022, 0.03, 0.03, x, 0.015, 0);
   }
   rod(metal, [-LEVER.apart, LEVER.long - 0.1, 0], [LEVER.apart, LEVER.long - 0.1, 0], 0.007, 8);
   const s = surfaces();
   mesh(levers, metal, s.chrome);
-  mesh(levers, grip, s.console);
+  mesh(levers, handle, s.console);
   mesh(levers, tip, s.rust);
   hitBox(levers, '', 0.2, 0.32, 0.16, 0, LEVER.long / 2, 0);
   // Their gate in the top, and a plate round it.
@@ -1477,6 +1662,7 @@ function buildAft(b, g, pl, sheets) {
   const rl = rack.z[1] - rack.z[0];
   cube(b.panel, 0.12, COVE.y - 0.04, rl, rack.x, (COVE.y - 0.04) / 2, rz, ['-u']);
   paste(pl, sheets.plate, 'gear1', [rack.x + 0.062, 1.45, rz], [0, 0, -1], Y, rl - 0.06, 0.95);
+  switches(b.chrome, b.gunmetal, 211, [512, 320], [rack.x + 0.065, 1.45, rz], [0, 0, -1], Y, rl - 0.06, 0.95);
   paste(pl, sheets.plate, 'sw3', [rack.x + 0.062, 0.55, rz], [0, 0, -1], Y, rl - 0.06, 0.7);
   paste(g, sheets.glow, 'redout', [rack.x + 0.064, 1.04, rz], [0, 0, -1], Y, 0.5, 0.08);
   // The free-standing console: a box, its upper part raked toward the room with the big blue screen,
@@ -1484,14 +1670,10 @@ function buildAft(b, g, pl, sheets) {
   const [ax, az] = AFTER.at;
   const [hx, hz] = AFTER.half;
   const box = { x: [ax - hx, ax + hx], z: [az - hz, az + hz], low: 0.72, high: 1.12, back: ax - hx + 0.22 };
-  cube(b.console, 2 * hx, box.low, 2 * hz, ax, box.low / 2, az, ['-v']);
+  prism(b.console, [[box.x[1], 0], [box.x[1], box.low], [box.back, box.high], [box.x[0], box.high], [box.x[0], 0]], ([x, y], z) => [x, y, az + z], hz, 0.018);
   cube(b.rib, 2 * hx + 0.02, 0.06, 2 * hz + 0.02, ax, 0.03, az);
-  const side = [[box.x[1], box.low], [box.back, box.high], [box.x[0], box.high], [box.x[0], box.low]];
-  for (const z of box.z) poly(b.console, side.map(([x, y]) => [x, y, z]), [0, 0, z > az ? 1 : -1]);
-  quad(b.console, [[box.x[0], box.high, box.z[0]], [box.back, box.high, box.z[0]], [box.back, box.high, box.z[1]], [box.x[0], box.high, box.z[1]]], Y);
   const up = unit([box.back - box.x[1], box.high - box.low, 0]);
   const out = [up[1], -up[0], 0];
-  quad(b.console, [[box.x[1], box.low, box.z[0]], [box.x[1], box.low, box.z[1]], [box.back, box.high, box.z[1]], [box.back, box.high, box.z[0]]], out);
   const rakeMid = [(box.x[1] + box.back) / 2, (box.low + box.high) / 2, az];
   const rakeLong = Math.hypot(box.x[1] - box.back, box.high - box.low);
   paste(g, sheets.glow, 'scope', rakeMid, [0, 0, -1], up, 2 * hz - 0.1, rakeLong - 0.08, 0.004);
@@ -1527,7 +1709,7 @@ export function build({ zones }) {
     plate: atlas(2048, 1024, [
       ['sw1', 256, 256, switchgear(101, '#3E4548')], ['sw2', 256, 256, switchgear(131, '#3A4144')], ['sw3', 256, 256, switchgear(151, '#363C3F')],
       ['ped1', 256, 256, switchgear(171, '#2E3436')], ['ped2', 256, 320, switchgear(191, '#30373A')],
-      ['gear1', 512, 320, switchgear(211)], ['gear2', 512, 320, switchgear(241)],
+      ['gear1', 512, 320, switchgear(211, undefined, '#7C8285')], ['gear2', 512, 320, switchgear(241, undefined, '#7C8285')],
       ['grille', 256, 128, grille],
       ['floorA', 256, 256, servicePlate('#5C6666', 53)],
       ['floorB', 256, 256, servicePlate('#556160', 31, true)],
@@ -1536,8 +1718,15 @@ export function build({ zones }) {
   };
   const glowMaterial = new THREE.MeshBasicMaterial({ map: sheets.glow.map, toneMapped: false, fog: false });
   const plateMaterial = std('#FFFFFF', { rough: 0.62, metal: 0.25 });
-  plateMaterial.map = sheets.plate.map;
-  plateMaterial.needsUpdate = true;
+  // The drawn switches and covers stand in relief, and wear the brushed metal they are set in.
+  plateMaterial.map = plateMaterial.bumpMap = sheets.plate.map;
+  plateMaterial.bumpScale = 0.004;
+  plateMaterial.flatShading = false;
+  wear(plateMaterial, { ship: 'ebonhawk', room: 'room', ahead: 0, set: 'metal', setScale: 0.45, setStrength: [0.8, 1.2, 1.2], grime: 0.35, chips: 0, relief: 0.2, spread: 0.2, dirt: '#2A241D', mirror: 0.3 });
+  // The walls of these rooms, worn as the kit's are.
+  const wallMaterial = painted(wallPlate, [512, 512], { rough: 0.62, metal: 0.15, bump: 0.006, metre: true });
+  wallMaterial.map.anisotropy = 8;
+  wear(wallMaterial, { ...surfaces().wall.userData.wearWith, setScale: 0.6, setStrength: [0.55, 1.6, 1.6], grime: 0.26, mirror: 0.5 });
   const [cg, cpl, bg, bpl, mg, mpl] = [bin(), bin(), bin(), bin(), bin(), bin()];
 
   // ---- The forward corridor and its round doorways ----
@@ -1565,6 +1754,10 @@ export function build({ zones }) {
   hitBox(copilot, '', 0.62, 1.42, 0.8, 0, 0.71, -0.05);
 
   // ---- Into meshes ----
+  for (const [at, heap, name] of [[zone, c, 'corridor'], [zone, b, 'cockpit'], [commsZone, m, 'comms']]) {
+    mesh(at, heap.wall, wallMaterial, `ebonhawk-${name}-wall`);
+    delete heap.wall;
+  }
   meshes(zone, c, 'ebonhawk-corridor');
   meshes(zone, b, 'ebonhawk-cockpit');
   meshes(commsZone, m, 'ebonhawk-comms');
