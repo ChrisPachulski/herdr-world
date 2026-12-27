@@ -666,7 +666,7 @@ const HOLD_AREAS = [
     name: 'Main hold',
     zone: 'hold',
     origin: [1.9, 0, 4.6],
-    budget: 44500,
+    budget: 112000,
     lights: 7,
     spawn: { at: [2.78, 0, 4.1], facing: 1.1 },
     shapes: [
@@ -1048,12 +1048,12 @@ export const DOORWAYS = {
 export const BUDGET = {
   ramp: 51900,                                          // the ramp, the way in and the whole ring corridor with its arches
   cockpit: 55000,                                       // the tube and the cockpit
-  hold: 44500,                                          // with the angled corner at the starboard door and the bay behind the port one
+  hold: 112000,                                         // with the angled corner at the starboard door and the bay behind the port one
   turrets: 27300,                                       // the well, its padded shaft and the two pods
   smuggling: 4800,
   quarters: 31300,                                      // the bunks, the engine room and the access bay
   entry: 3000,                                          // what is built round the hull outside while boarding
-  seen: 154600,
+  seen: 222000,
 };
 
 // Lower the eye on the way down before the opening gives way to the under-deck ceiling.
