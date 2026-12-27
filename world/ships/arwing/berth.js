@@ -1,30 +1,111 @@
 // The Walker's port boarding stand and the Great Fox service bay (frames 08, 18, 21–22).
 // The scissor chassis supports the cantilever from outboard. Only the portal shroud
 // and the padded sill shoe hang from its inner end. All of it stays on the deck.
-import { THREE, std, place, glow, sign, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { THREE, std, place, glow, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { wear } from '../../../storyboard/shipkit.js';
 import { ground, hinge } from '../stock.js';
-import { FACE, PAL, batch, hash, lit } from './kit.js';
+import { FACE, PAL, barMatrix, batch, hash, lit } from './kit.js';
 import { DECK, STAND, STAIR, LIFT, DRESS, SKIN, THRESHOLD, WALKER_FEET, WALKER_RISE } from './plan.js';
 
+// Ground equipment kept in good order: a little grime, the paint worn at a few edges, and a
+// photographed set for the grain. The hangar's own lamps light it, so it takes none of the ship's fill.
+const KEPT = { ship: 'arwing', ahead: 0, fill: 0, dirt: '#1B1F26', scale: 0.9, grime: 0.3, chips: 0.004, relief: 0.15, spread: 0.2 };
+const ENAMEL = { ...KEPT, set: 'plastic', setScale: 0.5, setStrength: [0.8, 2.5, 1.4] };
+const PAINTED = { ...KEPT, set: 'painted', setScale: 1.1, setStrength: [0.06, 0.8, 0.6], grime: 0.16 };
+const STEEL = { ...KEPT, set: 'steel', setScale: 0.9, setStrength: [0.6, 1.3, 0.9] };
+const BRUSHED = { ...KEPT, set: 'metal', setScale: 0.35, setStrength: [1.3, 1.6, 1.2] };
+const TREAD = { ...KEPT, set: 'plate', setScale: 0.8, setStrength: [0.7, 1.8, 1], grime: 0.2 };
+const TILES = { ...KEPT, set: 'rubber', setScale: 0.6, setStrength: [0.8, 1.4, 0.8], chips: 0 };
+const PLATES = { ...KEPT, set: 'panels', setScale: 2.4, setStrength: [0.24, 0.5, 0.8], grime: 0.2 };
+const GRIT = { ...KEPT, set: 'grit', setScale: 1.3, setStrength: [0.45, 1, 0.8], chips: 0 };
+const fitted = (color, look, how) => wear(std(color, { flat: false, ...look }), how);
+
 const materials = () => ({
-  green: std(PAL.liftGreen, { rough: 0.7 }),
-  arm: std('#254E2D', { rough: 0.68 }),
-  silver: std('#B3BEC9', { rough: 0.61, metal: 0.14 }),
-  wall: std('#A3B5C5', { rough: 0.74 }),
-  grey: std('#667584', { rough: 0.78 }),
-  dark: std('#303B49', { rough: 0.85 }),
-  rubber: std('#20262F', { rough: 0.94 }),
-  warn: std('#E9C433', { rough: 0.7 }),
-  ivory: std('#D5DEE4', { rough: 0.55, metal: 0.1, flat: false }),
-  gold: std('#BE9645', { rough: 0.55, metal: 0.17 }),
-  bronze: std('#8C754C', { rough: 0.68 }),
+  green: fitted(PAL.liftGreen, { rough: 0.7 }, PAINTED),
+  arm: fitted('#254E2D', { rough: 0.68 }, PAINTED),
+  silver: fitted('#B3BEC9', { rough: 0.61, metal: 0.14 }, BRUSHED),
+  wall: fitted('#A3B5C5', { rough: 0.74 }, PLATES),
+  grey: fitted('#667584', { rough: 0.78 }, STEEL),
+  tread: fitted('#667584', { rough: 0.78 }, TREAD),
+  dark: fitted('#303B49', { rough: 0.85 }, ENAMEL),
+  rubber: fitted('#20262F', { rough: 0.94 }, TILES),
+  warn: fitted('#E9C433', { rough: 0.7 }, ENAMEL),
+  ivory: fitted('#D5DEE4', { rough: 0.55, metal: 0.1 }, ENAMEL),
+  gold: fitted('#BE9645', { rough: 0.55, metal: 0.17 }, BRUSHED),
+  bronze: fitted('#8C754C', { rough: 0.68 }, BRUSHED),
   lens: lit('#D6F1FF'),
 });
 
+// A box with its edges eased by r, one narrow face to an edge whose normals roll the light round it.
+// The faces named in `open` lie against another part and are left out; those in `square` are drawn
+// with hard edges. The deck's gear is held to few triangles: a rail let into its posts takes 16.
+const SIDES = [['left', 'right'], ['bottom', 'top'], ['back', 'front']];
+function soft(size, r, open = '', square = '') {
+  const half = size.map((length) => length / 2);
+  const ease = Math.min(r, ...half.map((length) => length * 0.6));
+  const kind = (axis, side) => {
+    const name = SIDES[axis][side > 0 ? 1 : 0];
+    if (open.includes(name)) return 0;
+    return ease <= 0 || square.includes(name) ? 1 : 2;
+  };
+  const positions = [];
+  const normals = [];
+  const way = (axis, side) => [0, 1, 2].map((k) => (k === axis ? side : 0));
+  // Where the face across `axis` ends at the corner `signs`.
+  const at = (signs, axis) => half.map((length, k) => {
+    const eased = k !== axis && kind(axis, signs[axis]) === 2 && kind(k, signs[k]) === 2;
+    return signs[k] * (length - (eased ? ease : 0));
+  });
+  const trim = (signs, axis, u, v) => {
+    if (kind(axis, signs[axis]) === 2 || kind(u, signs[u]) < 2 || kind(v, signs[v]) < 2) return [at(signs, axis)];
+    return signs[u] * signs[v] > 0 ? [at(signs, u), at(signs, v)] : [at(signs, v), at(signs, u)];
+  };
+  const face = (points, facing) => {
+    const out = new THREE.Vector3(...facing.reduce((sum, n) => sum.map((value, k) => value + n[k])));
+    for (let i = 2; i < points.length; i += 1) {
+      const [a, b, c] = [0, i - 1, i].map((k) => new THREE.Vector3(...points[k]));
+      const turned = b.sub(a).cross(c.sub(a)).dot(out) < 0;
+      for (const k of turned ? [0, i, i - 1] : [0, i - 1, i]) {
+        positions.push(...points[k]);
+        normals.push(...facing[k % facing.length]);
+      }
+    }
+  };
+  for (let axis = 0; axis < 3; axis += 1) {
+    const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
+    const signed = (a, b, c) => { const s = []; s[axis] = a; s[u] = b; s[v] = c; return s; };
+    for (const side of [-1, 1]) {
+      if (!kind(axis, side)) continue;
+      face([[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([b, c]) => trim(signed(side, b, c), axis, u, v)), [way(axis, side)]);
+      for (const next of [-1, 1]) {
+        if (kind(axis, side) < 2 || kind(u, next) < 2) continue;
+        const ends = [signed(side, next, -1), signed(side, next, 1)];
+        const [n, m] = [way(axis, side), way(u, next)];
+        face([at(ends[0], axis), at(ends[1], axis), at(ends[1], u), at(ends[0], u)], [n, n, m, m]);
+        for (const signs of axis ? [] : ends) if (kind(v, signs[v]) === 2) face([at(signs, 0), at(signs, 1), at(signs, 2)], [n, m, way(2, signs[2])]);
+      }
+    }
+  }
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+}
+const block = (kit, material, size, at, { r = 0.012, open, square, yaw = 0, pitch = 0 } = {}) =>
+  kit.add(soft(size, r, open, square), material, ...at, yaw, pitch);
+// A bar from a to b with its long edges eased, open at the ends that are let into another part.
+const rail = (kit, material, a, b, w, h, { grow = 0, r = 0.01, open = 'back front' } = {}) =>
+  kit.put(soft([w, h, 1], r, open, 'back front'), material, barMatrix(a, b, grow));
+// A flat disc facing +z, with no point at its middle.
+const disc = (r, sides) => new THREE.ShapeGeometry(new THREE.Shape(Array.from({ length: sides }, (_, i) =>
+  new THREE.Vector2(r * Math.cos((i * 2 * Math.PI) / sides), r * Math.sin((i * 2 * Math.PI) / sides)))));
+
 const box = (kit, material, w, h, d, x, y, z, yaw = 0, pitch = 0) =>
   kit.add(new THREE.BoxGeometry(w, h, d), material, x, y, z, yaw, pitch);
-const wheel = (kit, mat, x, y, z, r, deep, yaw = 0) =>
-  kit.add(new THREE.CylinderGeometry(r, r, deep, 5), mat, x, y, z, yaw, 0, Math.PI / 2);
+// A caster: its tread and the `faces` that can be seen (1 or -1 along its axle).
+function wheel(kit, mat, x, y, z, r, deep, faces, yaw = 0) {
+  kit.add(new THREE.CylinderGeometry(r, r, deep, 6, 1, true), mat, x, y, z, yaw, 0, Math.PI / 2);
+  for (const side of faces) kit.add(disc(r, 6), mat, x + Math.cos(yaw) * side * deep / 2, y, z - Math.sin(yaw) * side * deep / 2, yaw + side * Math.PI / 2);
+}
 const mid = (a, b) => (a + b) / 2;
 
 export function podY(x, z) {
@@ -50,11 +131,11 @@ export const PORT = { from: [0.55, 0.30, -0.24], to: [0.66, 0.30, -0.24] };
 function scissors(kit, m, { x0, x1, z0, z1, chassis, under, stages }, casters) {
   const [cx, cz] = [mid(x0, x1), mid(z0, z1)];
   const [width, depth] = [x1 - x0, z1 - z0];
-  box(kit, m.dark, width, chassis - 0.10, depth, cx, mid(chassis, 0.10), cz);
-  box(kit, m.green, width + 0.06, 0.065, depth + 0.06, cx, chassis, cz);
+  block(kit, m.dark, [width, chassis - 0.10, depth], [cx, mid(chassis, 0.10), cz], { r: 0, open: 'top bottom' });
+  block(kit, m.green, [width + 0.06, 0.065, depth + 0.06], [cx, chassis, cz], { r: 0, open: 'bottom' });
   const [xa, xb] = [x0 + 0.11, x1 - 0.11];
   if (casters) {
-    for (const x of [xa, xb]) for (const z of [z0 + 0.09, z1 - 0.09]) wheel(kit, m.rubber, x, 0.073, z, 0.073, 0.065);
+    for (const x of [xa, xb]) for (const z of [z0 + 0.09, z1 - 0.09]) wheel(kit, m.rubber, x, 0.073, z, 0.073, 0.065, [x === xa ? -1 : 1]);
   }
   const low = chassis + 0.045;
   const step = (under - low) / stages;
@@ -72,20 +153,20 @@ function scissors(kit, m, { x0, x1, z0, z1, chassis, under, stages }, casters) {
     pin(xb, under);
     const piston = [mid(xa, cx), low + step * 0.34, cz];
     kit.bar([xa, low, cz], piston, 0.11, 0.09, m.grey);
-    kit.bar(piston, [cx, low + step * 0.51, cz], 0.042, 0.048, m.silver, 0.03);
+    rail(kit, m.silver, piston, [cx, low + step * 0.51, cz], 0.042, 0.048, { grow: 0.03, r: 0 });
   }
 }
 
 function platform(kit, m) {
-  const { lip, inner, gate, outer, z0, z1, rail } = STAND;
+  const { lip, inner, gate, outer, z0, z1, rail: high } = STAND;
   const [z, depth] = [mid(z0, z1), z1 - z0];
   const tray = LIFT.x0 - 0.10;
   const top = DECK - 0.078;
   scissors(kit, m, LIFT, true);
-  box(kit, m.arm, outer - tray, top - LIFT.under, depth, mid(tray, outer), mid(top, LIFT.under), z);
-  box(kit, m.green, outer - inner, 0.078, depth, mid(inner, outer), DECK - 0.039, z);
-  box(kit, m.grey, outer - inner - 0.14, 0.006, depth - 0.12, mid(inner, outer), DECK + 0.003, z);
-  box(kit, m.silver, 0.028, 0.008, depth - 0.04, tray, DECK + 0.004, z);
+  block(kit, m.arm, [outer - tray, top - LIFT.under, depth], [mid(tray, outer), mid(top, LIFT.under), z], { r: 0, open: 'top' });
+  block(kit, m.green, [outer - inner, 0.078, depth], [mid(inner, outer), DECK - 0.039, z], { r: 0.016, square: 'bottom' });
+  block(kit, m.tread, [outer - inner - 0.14, 0.006, depth - 0.12], [mid(inner, outer), DECK + 0.003, z], { r: 0, open: 'bottom' });
+  block(kit, m.silver, [0.028, 0.008, depth - 0.04], [tray, DECK + 0.004, z], { r: 0, open: 'bottom' });
 
   // A plated top chord and two tapered truss webs carry the extension back to the lift tray.
   for (const edge of [z0 + 0.026, z1 - 0.026]) {
@@ -97,24 +178,24 @@ function platform(kit, m) {
       const span = heel[0] - toe[0];
       const [a, b] = [toe[0] + span * k / 3, toe[0] + span * (k + 1) / 3];
       const y = toe[1] + (heel[1] - toe[1]) * k / 3;
-      kit.bar([a, y, edge], [b, top - 0.045, edge], 0.047, 0.054, m.silver);
+      rail(kit, m.silver, [a, y, edge], [b, top - 0.045, edge], 0.047, 0.054, { r: 0 });
     }
-    for (const x of [gate, tray, outer - 0.045]) box(kit, m.green, 0.055, rail, 0.055, x, DECK + rail / 2, edge);
-    box(kit, m.warn, 0.068, 0.045, 0.068, gate, DECK + rail, edge);
-    for (const h of [0.48, rail - 0.045]) kit.bar([gate, DECK + h, edge], [outer - 0.025, DECK + h, edge], 0.045, 0.045, m.green);
-    box(kit, m.green, outer - gate, 0.10, 0.025, mid(gate, outer), DECK + 0.045, edge);
+    for (const x of [gate, tray, outer - 0.045]) block(kit, m.green, [0.055, high, 0.055], [x, DECK + high / 2, edge], { r: 0.014, open: x === gate ? 'top bottom' : 'bottom' });
+    block(kit, m.warn, [0.068, 0.045, 0.068], [gate, DECK + high, edge], { r: 0.014, open: 'bottom' });
+    for (const h of [0.48, high - 0.045]) rail(kit, m.green, [gate, DECK + h, edge], [outer - 0.025, DECK + h, edge], 0.045, 0.045, { r: 0.014 });
+    block(kit, m.green, [outer - gate, 0.10, 0.025], [mid(gate, outer), DECK + 0.045, edge], { r: 0, open: 'bottom' });
   }
 
-  box(kit, m.rubber, inner - lip, 0.09, depth - 0.065, mid(inner, lip), DECK - 0.045, z);
+  block(kit, m.rubber, [inner - lip, 0.09, depth - 0.065], [mid(inner, lip), DECK - 0.045, z], { r: 0.022, open: 'right' });
   const foot = (z) => Math.min(DECK - 0.11, Math.max(DECK - 0.64, (STAND.contact ?? podY)(lip + 0.03, z) + 0.005));
   const [za, zb] = [z0 + 0.04, z1 - 0.04];
   const pad = new THREE.Shape([[za, top], [za, foot(za)], [zb, foot(zb)], [zb, top]].map(([z, y]) => new THREE.Vector2(z, y)));
   kit.add(new THREE.ExtrudeGeometry(pad, { depth: 0.055, bevelEnabled: false }), m.dark, lip + 0.057, 0, 0, -Math.PI / 2);
-  box(kit, m.warn, 0.035, 0.008, depth - 0.08, lip + 0.066, DECK + 0.004, z);
+  block(kit, m.warn, [0.035, 0.008, depth - 0.08], [lip + 0.066, DECK + 0.004, z], { r: 0, open: 'bottom' });
 
-  const lampAt = [outer - 0.045, DECK + rail + 0.055, z0 + 0.055];
-  box(kit, m.dark, 0.16, 0.12, 0.14, ...lampAt);
-  box(kit, m.lens, 0.12, 0.07, 0.012, lampAt[0], lampAt[1], lampAt[2] + 0.074);
+  const lampAt = [outer - 0.045, DECK + high + 0.055, z0 + 0.055];
+  block(kit, m.dark, [0.16, 0.12, 0.14], lampAt, { r: 0.022 });
+  block(kit, m.lens, [0.12, 0.07, 0.012], [lampAt[0], lampAt[1], lampAt[2] + 0.074], { r: 0, open: 'back' });
   return lampAt;
 }
 
@@ -125,16 +206,16 @@ function joins(kit, m, base) {
     const x = foot - i * tread;
     const y = i * rise;
     const nosing = z1 - z0 - 0.016;
-    box(kit, m.grey, tread, 0.045, z1 - z0, x - tread / 2, y - 0.0225, edge);
+    block(kit, m.tread, [tread, 0.045, z1 - z0], [x - tread / 2, y - 0.0225, edge], { r: 0, open: 'back front' });
     kit.add(new THREE.PlaneGeometry(0.04, nosing), m.warn, x - 0.02, y + 0.002, edge, 0, -Math.PI / 2);
     kit.add(new THREE.PlaneGeometry(nosing, 0.038), m.warn, x + 0.002, y - 0.018, edge, Math.PI / 2);
   }
   for (const z of [z0 - 0.035, z1 + 0.035]) {
     kit.bar([foot - 0.06, 0.09, z], [head, DECK - 0.10, z], 0.075, 0.15, m.arm, 0.06);
-    kit.bar([foot, 0.92, z], [head, DECK + STAND.rail - 0.045, z], 0.047, 0.047, m.green, 0.09);
+    rail(kit, m.green, [foot, 0.92, z], [head, DECK + STAND.rail - 0.045, z], 0.047, 0.047, { grow: 0.09, r: 0.014, open: 'front' });
     for (const k of [0, 0.36, 0.72]) {
       const x = foot - (foot - head) * k;
-      box(kit, m.green, 0.048, 0.94, 0.048, x, DECK * k + 0.47, z);
+      block(kit, m.green, [0.048, 0.94, 0.048], [x, DECK * k + 0.47, z], { r: 0.014, open: 'top bottom' });
     }
   }
 
@@ -147,18 +228,18 @@ function joins(kit, m, base) {
   box(kit, m.grey, deep + 0.022, tall + 0.018, wide + 0.014, mx, my, gz);
   const coverX = gx + 0.012;
   const coverW = wide - 0.12;
-  box(kit, m.dark, 0.012, tall * 0.66, coverW, coverX, my, gz);
-  box(kit, m.silver, 0.012, tall * 0.66 - 0.038, coverW - 0.045, coverX + 0.008, my, gz);
-  for (const k of [-0.16, 0, 0.16]) box(kit, m.grey, 0.01, 0.025, coverW * 0.6, coverX + 0.016, my + tall * k, gz);
-  box(kit, m.warn, 0.05, 0.008, STAND.z1 - STAND.z0 - 0.13, gx, DECK + 0.005, gz);
+  block(kit, m.dark, [0.012, tall * 0.66, coverW], [coverX, my, gz], { r: 0, open: 'left' });
+  block(kit, m.silver, [0.012, tall * 0.66 - 0.038, coverW - 0.045], [coverX + 0.008, my, gz], { r: 0, open: 'left' });
+  for (const k of [-0.16, 0, 0.16]) block(kit, m.grey, [0.01, 0.025, coverW * 0.6], [coverX + 0.016, my + tall * k, gz], { r: 0, open: 'left back front' });
+  block(kit, m.warn, [0.05, 0.008, STAND.z1 - STAND.z0 - 0.13], [gx, DECK + 0.005, gz], { r: 0, open: 'bottom' });
 
   const leaf = hinge(base, gx, DECK, STAND.z1 - 0.026);
   leaf.name = 'arwing-boarding-gate';
   const gate = batch();
   const span = STAND.z1 - STAND.z0 - 0.052;
-  for (const y of [0.48, STAND.rail - 0.045]) gate.bar([0, y, -0.015], [0, y, -span], 0.043, 0.044, m.green);
-  box(gate, m.green, 0.055, STAND.rail - 0.12, 0.053, 0, STAND.rail / 2, -span);
-  box(gate, m.warn, 0.075, 0.095, 0.063, 0, STAND.rail - 0.045, -span);
+  for (const y of [0.48, STAND.rail - 0.045]) rail(gate, m.green, [0, y, -0.015], [0, y, -span], 0.043, 0.044, { r: 0.014, open: 'front' });
+  block(gate, m.green, [0.055, STAND.rail - 0.12, 0.053], [0, STAND.rail / 2, -span], { r: 0.014, open: 'top', square: 'bottom' });
+  block(gate, m.warn, [0.075, 0.095, 0.063], [0, STAND.rail - 0.045, -span], { r: 0.016, square: 'bottom' });
   gate.done(leaf, false);
   return leaf;
 }
@@ -242,7 +323,7 @@ function deck(base) {
     pen.fillStyle = '#CAD7DC';
     pen.fillRect(0, py + height + ppm * 0.06, pw, ppm * 0.045);
   });
-  const mat = std('#FFFFFF', { rough: 0.93 });
+  const mat = fitted('#FFFFFF', { rough: 0.93 }, GRIT);
   mat.map = map;
   mat.alphaTest = 0.35;
   mat.polygonOffset = true;
@@ -265,8 +346,8 @@ function tanks(kit, m) {
     for (const side of [-1, 1]) {
       const far = side * (long / 2 - 0.055);
       const yaw = side * Math.PI / 2;
-      kit.add(new THREE.CircleGeometry(r * 0.822, 10), m.bronze, x + far, y, zz, yaw);
-      kit.add(new THREE.CircleGeometry(r * 0.44, 8), m.dark, x + far + side * 0.023, y, zz, yaw);
+      kit.add(disc(r * 0.822, 10), m.bronze, x + far, y, zz, yaw);
+      kit.add(disc(r * 0.44, 8), m.dark, x + far + side * 0.023, y, zz, yaw);
       if (side > 0) kit.add(new THREE.RingGeometry(r * 0.30, r * 0.39, 8), m.silver, x + far + 0.033, y, zz, yaw);
       const ring = new THREE.RingGeometry(r * 0.88, r, 6);
       kit.add(ring, m.gold, x + far + side * 0.063, y, zz, side * Math.PI / 2);
@@ -274,15 +355,16 @@ function tanks(kit, m) {
     for (let k = 0; k < 6; k += 1) {
       const a = k * Math.PI / 3;
       const [yy, zzz] = [y + r * Math.sin(a) * 0.965, zz + r * Math.cos(a) * 0.965];
-      kit.bar([x - long / 2, yy, zzz], [x + long / 2, yy, zzz], 0.076, 0.076, m.gold);
+      rail(kit, m.gold, [x - long / 2, yy, zzz], [x + long / 2, yy, zzz], 0.076, 0.076, { r: 0 });
     }
   }
   box(kit, m.arm, 0.13, 0.06, 3.8 * r, x, 4 * apothem + 0.05, z);
-  for (const offset of [-0.68, 0.68]) box(kit, m.dark, 0.18, 0.07, 3.6 * r, x + offset, 0.035, z);
+  for (const offset of [-0.68, 0.68]) block(kit, m.dark, [0.18, 0.07, 3.6 * r], [x + offset, 0.035, z], { r: 0, open: 'bottom' });
 }
 
 // Both cart faces have their own heading, instrument plot and physical controls.
-function cartFace(pen, w, h, diagnostic) {
+// With `lamps` only what shines is drawn, the screen and the keys, on black.
+function cartFace(pen, w, h, diagnostic, lamps = false) {
   pen.fillStyle = '#333F4B';
   pen.fillRect(0, 0, w, h);
   pen.fillStyle = '#95A4AD';
@@ -292,6 +374,10 @@ function cartFace(pen, w, h, diagnostic) {
   const title = diagnostic ? 'FLIGHT CHECK' : 'GROUND POWER';
   const font = fitFont(pen, title, w * 0.82, Math.round(h * 0.13), FACE, 800, 1);
   text(pen, title, w * 0.10, h * 0.24, { font, color: '#D8EAE4', track: '1px' });
+  if (lamps) {
+    pen.fillStyle = '#000000';
+    pen.fillRect(0, 0, w, h);
+  }
   const screen = pen.createLinearGradient(0, h * 0.31, 0, h * 0.68);
   screen.addColorStop(0, '#245C39');
   screen.addColorStop(1, '#123A28');
@@ -315,25 +401,32 @@ function cartFace(pen, w, h, diagnostic) {
 function cart(base, kit, m, layout, diagnostic) {
   const { half: [hw, hd], high, turn } = layout;
   const on = (p) => cartPoint(layout, p);
-  const block = (material, w, h, d, at, pitch = 0) => box(kit, material, w, h, d, ...on(at), turn, pitch);
-  block(m.grey, hw * 2, high - 0.33, hd * 2, [0, (high + 0.015) / 2, 0]);
-  block(m.dark, hw * 2 + 0.04, 0.07, hd * 2 + 0.035, [0, 0.165, 0]);
-  block(m.silver, hw * 2 + 0.04, 0.09, hd * 2 + 0.03, [0, high - 0.15, 0]);
+  const panel = (material, size, at, how) => block(kit, material, size, on(at), { yaw: turn, ...how });
+  panel(m.grey, [hw * 2, high - 0.33, hd * 2], [0, (high + 0.015) / 2, 0], { r: 0.03, open: 'top bottom' });
+  panel(m.dark, [hw * 2 + 0.04, 0.07, hd * 2 + 0.035], [0, 0.165, 0], { r: 0, open: 'bottom' });
+  panel(m.silver, [hw * 2 + 0.04, 0.09, hd * 2 + 0.03], [0, high - 0.15, 0], { r: 0.024, open: 'bottom' });
   const pitch = diagnostic ? -0.52 : -0.19;
   const shoulder = [0, high - 0.26, hd + (diagnostic ? 0.080 : 0.025)];
-  block(m.dark, hw * 1.83, 0.53, 0.10, shoulder, pitch);
+  panel(m.dark, [hw * 1.83, 0.53, 0.10], shoulder, { r: 0.022, open: 'back', pitch });
   const offset = 0.052;
   const onFace = [0, shoulder[1] - Math.sin(pitch) * offset, shoulder[2] + Math.cos(pitch) * offset];
-  const face = sign(base, hw * 1.71, 0.49, (pen, w, h) => cartFace(pen, w, h, diagnostic), { ppm: 310 });
+  // A painted fascia the hangar lights, whose screen and keys shine of themselves.
+  const [across, tall] = [hw * 1.71, 0.49];
+  const drawn = (lamps) => canvasTex(Math.round(across * 310), Math.round(tall * 310), (pen, w, h) => cartFace(pen, w, h, diagnostic, lamps));
+  const fascia = fitted('#FFFFFF', { rough: 0.5, emissive: '#FFFFFF', ei: 0.7 }, { ...ENAMEL, chips: 0, grime: 0.1 });
+  fascia.map = drawn(false);
+  fascia.emissiveMap = drawn(true);
+  const face = place(base, new THREE.Mesh(new THREE.PlaneGeometry(across, tall), fascia), 0, 0, 0, false);
   face.name = diagnostic ? 'arwing-diagnostics' : 'arwing-power';
   face.position.set(...on(onFace));
   face.rotation.set(pitch, turn, 0, 'YXZ');
 
   for (const side of [-1, 1]) {
-    block(m.warn, 0.012, 0.09, hd * 1.32, [side * (hw + 0.006), high * 0.59, 0]);
-    block(m.dark, 0.012, 0.13, hd * 1.38, [side * (hw + 0.006), high * 0.38, 0]);
-    for (const end of [-1, 1]) wheel(kit, m.rubber, ...on([side * (hw - 0.075), 0.077, end * (hd - 0.065)]), 0.077, 0.06, turn);
-    kit.bar(on([side * hw * 0.81, high - 0.29, -hd]), on([side * hw * 0.81, high + 0.04, -hd - 0.09]), 0.035, 0.035, m.dark);
+    const inward = side > 0 ? 'left' : 'right';
+    panel(m.warn, [0.012, 0.09, hd * 1.32], [side * (hw + 0.006), high * 0.59, 0], { r: 0, open: inward });
+    panel(m.dark, [0.012, 0.13, hd * 1.38], [side * (hw + 0.006), high * 0.38, 0], { r: 0, open: inward });
+    for (const end of [-1, 1]) wheel(kit, m.rubber, ...on([side * (hw - 0.075), 0.077, end * (hd - 0.065)]), 0.077, 0.06, [-1, 1], turn);
+    rail(kit, m.dark, on([side * hw * 0.81, high - 0.29, -hd]), on([side * hw * 0.81, high + 0.04, -hd - 0.09]), 0.035, 0.035, { r: 0 });
   }
   kit.bar(on([-hw * 0.81, high + 0.04, -hd - 0.09]), on([hw * 0.81, high + 0.04, -hd - 0.09]), 0.037, 0.037, m.silver, 0.03);
 }
@@ -363,32 +456,33 @@ function workStands(kit, m) {
   for (const [x, z, top] of [[-3.65, -2.85, 0.58], [3.88, 1.46, 1.25]]) {
     const lift = { x0: x - 0.53, x1: x + 0.53, z0: z - 0.36, z1: z + 0.36, chassis: 0.16, under: top - 0.08, stages: 1 };
     scissors(kit, m, lift, false);
-    box(kit, m.green, 1.14, 0.10, 0.80, x, top - 0.05, z);
-    box(kit, m.grey, 0.94, 0.013, 0.58, x, top + 0.006, z);
-    for (const sx of [-1, 1]) box(kit, m.green, 0.044, 0.28, 0.043, x + sx * 0.48, top + 0.14, z - 0.33);
+    block(kit, m.green, [1.14, 0.10, 0.80], [x, top - 0.05, z], { r: 0 });
+    block(kit, m.tread, [0.94, 0.013, 0.58], [x, top + 0.006, z], { r: 0, open: 'bottom' });
+    for (const sx of [-1, 1]) block(kit, m.green, [0.044, 0.28, 0.043], [x + sx * 0.48, top + 0.14, z - 0.33], { r: 0, open: 'top bottom' });
     kit.bar([x - 0.49, top + 0.27, z - 0.33], [x + 0.49, top + 0.27, z - 0.33], 0.043, 0.043, m.green);
   }
   for (const [x, z, turn] of [[-3.5, 3.8, -0.4], [1.76, -3.65, 0.3], [4.1, -0.85, -0.4]]) {
-    box(kit, m.dark, 0.45, 0.06, 0.30, x, 0.04, z, turn);
-    box(kit, m.grey, 0.31, 0.19, 0.17, x, 0.17, z, turn, -0.45);
+    block(kit, m.dark, [0.45, 0.06, 0.30], [x, 0.04, z], { r: 0, open: 'bottom', yaw: turn });
+    block(kit, m.grey, [0.31, 0.19, 0.17], [x, 0.17, z], { r: 0, open: 'bottom', yaw: turn, pitch: -0.45 });
     kit.add(new THREE.PlaneGeometry(0.26, 0.09), m.lens, x + Math.sin(turn) * 0.079, 0.208, z + Math.cos(turn) * 0.079, turn, -0.45);
   }
   // Portable hose reel with a pale end plate and a darker recessed hub.
   const [x, y, z] = [-4.08, 0.225, 8.29];
-  box(kit, m.grey, 0.42, 0.045, 0.34, x, 0.025, z);
-  kit.add(new THREE.CylinderGeometry(0.20, 0.20, 0.24, 8), m.silver, x, y, z, 0, 0, Math.PI / 2);
-  kit.add(new THREE.CircleGeometry(0.123, 8), m.dark, x + 0.122, y, z, Math.PI / 2);
-  kit.add(new THREE.CircleGeometry(0.073, 6), m.bronze, x + 0.124, y, z, Math.PI / 2);
+  block(kit, m.grey, [0.42, 0.045, 0.34], [x, 0.025, z], { r: 0, open: 'bottom' });
+  kit.add(new THREE.CylinderGeometry(0.20, 0.20, 0.24, 12, 1, true), m.silver, x, y, z, 0, 0, Math.PI / 2);
+  for (const side of [-1, 1]) kit.add(disc(0.20, 12), m.silver, x + side * 0.12, y, z, side * Math.PI / 2);
+  kit.add(disc(0.123, 10), m.dark, x + 0.122, y, z, Math.PI / 2);
+  kit.add(disc(0.073, 8), m.bronze, x + 0.124, y, z, Math.PI / 2);
 }
 
 // A partial bulkhead leaves the hangar opening visible off the port side. The ceiling rail
 // has its own practicals and the crane hook hangs from a compact trolley on twin cables.
 function bulkhead(kit, m) {
   const z = -7.45;
-  box(kit, m.dark, 8.8, 7.72, 0.19, -0.3, 3.865, z);
+  block(kit, m.dark, [8.8, 7.72, 0.19], [-0.3, 3.865, z], { r: 0, open: 'bottom' });
   for (const x of [-3.2, -0.32, 2.56]) {
-    box(kit, m.wall, 2.70, 7.48, 0.16, x, 3.87, z + 0.12);
-    box(kit, m.silver, 1.64, 1.52, 0.066, x, 1.02, z + 0.205);
+    block(kit, m.wall, [2.70, 7.48, 0.16], [x, 3.87, z + 0.12], { r: 0, open: 'back bottom' });
+    block(kit, m.silver, [1.64, 1.52, 0.066], [x, 1.02, z + 0.205], { r: 0, open: 'back' });
     for (const i of [0, 1, 2]) kit.add(new THREE.PlaneGeometry(0.34, 0.026), m.dark, x - 0.49, 0.48 + i * 0.074, z + 0.24);
   }
   for (const x of [-4.66, -1.80, 1.08, 3.97]) {
@@ -401,17 +495,17 @@ function bulkhead(kit, m) {
       kit.add(new THREE.CylinderGeometry(0.043, 0.043, 6.86, 5, 1, true), m.grey, x + dx, 3.80, z + 0.32);
     }
   }
-  box(kit, m.dark, 0.18, 5.86, 2.9, 4.04, 2.93, -6.08);
-  box(kit, m.wall, 0.06, 5.52, 2.72, 3.93, 2.95, -6.10);
+  block(kit, m.dark, [0.18, 5.86, 2.9], [4.04, 2.93, -6.08], { r: 0, open: 'bottom' });
+  block(kit, m.wall, [0.06, 5.52, 2.72], [3.93, 2.95, -6.10], { r: 0, open: 'right' });
 
   box(kit, m.grey, 11.45, 0.22, 0.48, -1.13, 7.66, -6.7);
   for (const x of [-5.77, -3.74, -1.71, 0.32, 2.35, 4.12]) {
-    box(kit, m.dark, 1.54, 0.15, 0.33, x, 7.54, -6.65);
+    block(kit, m.dark, [1.54, 0.15, 0.33], [x, 7.54, -6.65], { r: 0, open: 'top' });
     kit.add(new THREE.PlaneGeometry(1.32, 0.25), m.lens, x, 7.464, -6.65, 0, Math.PI / 2);
   }
   const [x, hookZ] = [-5.74, -6.60];
   box(kit, m.gold, 0.60, 0.27, 0.40, x, 7.35, hookZ);
-  for (const dx of [-0.105, 0.105]) kit.bar([x + dx, 7.26, hookZ], [x + dx, 5.16, hookZ], 0.041, 0.041, m.grey);
+  for (const dx of [-0.105, 0.105]) rail(kit, m.grey, [x + dx, 7.26, hookZ], [x + dx, 5.16, hookZ], 0.041, 0.041, { r: 0 });
   box(kit, m.gold, 0.38, 0.25, 0.22, x, 5.12, hookZ);
   const hook = new THREE.Shape([[-0.11, 0.05], [0.08, 0.05], [0.10, -0.18], [0.23, -0.20], [0.32, -0.08],
     [0.38, -0.15], [0.34, -0.30], [0.23, -0.40], [0.05, -0.39], [-0.08, -0.28]].map(([x, y]) => new THREE.Vector2(x, y)));
