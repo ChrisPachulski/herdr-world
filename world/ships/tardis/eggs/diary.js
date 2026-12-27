@@ -1,4 +1,4 @@
-// A blue diary, its cover panelled like the doors of the box, worn white at the corners. It does not want to
+// A blue diary, its cover panelled like the doors of the box, rubbed bare at the corners. It does not want to
 // be read by the wrong person at the wrong time: it opens where it likes, the ink goes as one reads it,
 // and read too long it shuts on one's fingers.
 import { THREE, canvasTex } from '../../../../storyboard/rig.js';
@@ -8,7 +8,7 @@ import { book } from './book.js';
 
 const stand = AREAS.find((area) => area.id === 'library');
 const at = stand.anchors.diary.at;
-const W = 118 * MM, H = 168 * MM, THICK = 19 * MM;
+const W = 118 * MM, H = 168 * MM, THICK = 31 * MM;
 const INK = 'rgba(18,28,92,0.98)';
 
 // Its openings: [heading, lines, what is drawn beside them].
@@ -44,11 +44,91 @@ function drawing(pen, kind, x, y, s) {
   }
 }
 
+// The same die sinks all eight panels. A worn lip catches the light just inside each cut.
+function binding(pen, w, h, relief) {
+  const fill = (colour, depth) => { pen.fillStyle = relief ? depth : colour; };
+  fill('#051638', '#969696');
+  pen.fillRect(0, 0, w, h);
+  fill('#020B1D', '#404040');
+  pen.fillRect(37, 0, 11, h);
+  fill('#223758', '#B8B8B8');
+  pen.fillRect(49, 0, 6, h);
+  for (let row = 0; row < 4; row += 1) for (let col = 0; col < 2; col += 1) {
+    const x = 111 + 330 * col, y = 77 + 247 * row;
+    for (const [inset, colour, depth] of [
+      [-13, '#172F52', '#AEAEAE'], [-6, '#1C3456', '#C4C4C4'], [0, '#020718', '#505050'],
+      [10, '#030D20', '#383838'], [19, '#04142F', '#656565'],
+    ]) {
+      fill(colour, depth);
+      pen.beginPath();
+      pen.roundRect(x + inset, y + inset, 265 - 2 * inset, 198 - 2 * inset, 8);
+      pen.fill();
+    }
+    fill('#1B2D4B', '#777777');
+    pen.fillRect(x + 14, y + 178, 237, 7);
+  }
+  // Broken grain, with the dye rubbed off along the folds and corners.
+  for (let k = 1; k <= 5600; k += 1) {
+    const x = hash(k * 1.3) * w, y = hash(k * 2.9) * h;
+    const a = hash(k) * TAU;
+    pen.strokeStyle = relief ? 'rgba(48,48,48,0.3)' : 'rgba(127,145,162,0.12)';
+    pen.lineWidth = 1.4;
+    pen.beginPath();
+    pen.arc(x, y, 2 + 5 * hash(k * 4.7), a, a + 2.2);
+    pen.stroke();
+  }
+  for (let side = 0; side < 4; side += 1) {
+    pen.save();
+    pen.translate(side === 1 || side === 2 ? w : 0, side >= 2 ? h : 0);
+    pen.rotate(side * TAU / 4);
+    for (let k = 1; k < 800; k += 1) {
+      const t = hash(k * 2.3 + side), edge = Math.abs(2 * t - 1) ** 12;
+      const d = hash(k * 7.1) ** 3 * (15 + 55 * edge);
+      fill('rgba(174,148,110,0.32)', 'rgba(42,42,42,0.42)');
+      pen.fillRect(t * (side % 2 ? h : w), d, 2 + 15 * hash(k), 1 + 4 * hash(k * 3.1));
+    }
+    pen.restore();
+  }
+}
+
+// Groups of pages project a little at the edges. Both stacks change height as the leaves turn.
+function gatherings(f, b) {
+  const strips = [];
+  const width = W - 3 * MM, end = H / 2 - 3 * MM;
+  // One continuous fold round the three exposed edges, tapering into the binding.
+  for (let i = 0; i < 11; i += 1) {
+    const reach = 0.35 + 1.7 * hash(i + 3);
+    const middle = (i + 0.45 + 0.16 * hash(i)) / 11;
+    strips.push(sheet((u, v) => {
+      const k = Math.round(56 * u);
+      const start = MM * (17 + 12 * hash(i * 5.3));
+      const x = start + (width - start) * Math.min(1, k / 16, (56 - k) / 16);
+      const z = end * (1 - 2 * clamp((k - 16) / 24));
+      const edge = Math.min(1, k / 3, (56 - k) / 3);
+      const lip = MM * (edge * (reach + 0.38 * Math.sin(i + 48 * u) + 0.45 * hash(i + k * 7.1)) * Math.sin(v * Math.PI) - 0.14);
+      const ripple = 0.45 * Math.sin(32 * u + i) + 0.28 * hash(k + i * 4.2);
+      const y = THICK * middle + MM * (ripple + (v - 0.5) * (0.68 + 1.3 * hash(i * 7.1)));
+      return [x + (k >= 16 && k <= 40 ? lip : 0), y, z + (k <= 16 ? lip : k >= 40 ? -lip : 0)];
+    }, 56, 2));
+  }
+  const stock = f.finish({ ink: '#81734F', rough: 0.95, worn: 0.94, dirt: '#42341B', side: THREE.DoubleSide });
+  const edges = weld(strips);
+  const right = f.put(edges, stock, [0, 0, 0], [0, 0, 0], b.rightPages);
+  const left = f.put(edges, stock, [0, THICK / 2, 0], [Math.PI, 0, 0], b.cover);
+  const stack = () => {
+    right.scale.y = b.high / THICK;
+    left.scale.y = 1 - right.scale.y;
+  };
+  stack();
+  return stack;
+}
+
 export default {
   id: 'diary',
   name: 'A blue diary',
   book: 'diary',
   room: 'library',
+  light: { tint: '#FCF5EA', level: 0.8 },
   place: { at: [at[0], at[1] + 0.35 - stand.origin[1], at[2]], turn: stand.anchors.diary.facing + Math.PI },
   line: (f) => {
     const o = f.own;
@@ -61,36 +141,14 @@ export default {
   parts: { cover: (f) => (f.own.wide ? 'Shut it, before it does' : 'Try it'), right: 'Turn the page', left: 'Back a page' },
   make(f) {
     const o = f.own;
-    const cut = heightTex(768, 1092, (pen, w, h) => {
-      for (let k = 0; k < 5200; k += 1) { pen.strokeStyle = hash(k * 6.1) > 0.5 ? 'rgba(84,84,84,0.4)' : 'rgba(166,166,166,0.32)'; pen.lineWidth = 1.2; pen.beginPath(); pen.arc(hash(k * 1.3) * w, hash(k * 2.9) * h, 2 + 5 * hash(k * 4.7), hash(k) * TAU, hash(k) * TAU + 2.2); pen.stroke(); }
-      // Two leaves of four panels, the top pair glazed, as on the box, framed and sunk.
-      const panel = (x, y, pw, ph) => { pen.fillStyle = '#C8C8C8'; pen.fillRect(x - 9, y - 9, pw + 18, ph + 18); pen.fillStyle = '#3A3A3A'; pen.fillRect(x, y, pw, ph); pen.fillStyle = '#6E6E6E'; pen.fillRect(x + 8, y + 8, pw - 16, ph - 16); };
-      for (const c of [0, 1]) for (let r = 0; r < 4; r += 1) panel(w * (0.13 + c * 0.41), h * (0.09 + r * 0.213), w * 0.33, h * 0.175);
-      pen.strokeStyle = '#D0D0D0';
-      pen.lineWidth = 6;
-      for (const c of [0, 1]) for (let k = 1; k < 3; k += 1) { pen.beginPath(); pen.moveTo(w * (0.13 + c * 0.41) + (w * 0.33 * k) / 3, h * 0.095); pen.lineTo(w * (0.13 + c * 0.41) + (w * 0.33 * k) / 3, h * 0.26); pen.stroke(); }
-      for (const c of [0, 1]) { pen.beginPath(); pen.moveTo(w * (0.13 + c * 0.41), h * 0.178); pen.lineTo(w * (0.46 + c * 0.41), h * 0.178); pen.stroke(); }
-      pen.strokeStyle = 'rgba(60,60,60,0.9)';
-      pen.lineWidth = 3;
-      for (let k = 0; k < 5; k += 1) { const [x, y] = [hash(k * 3.3) * w, hash(k * 8.1) * h]; pen.beginPath(); pen.moveTo(x, y); pen.quadraticCurveTo(x + 40 * (hash(k) - 0.5), y + 60 * hash(k * 2), x + 120 * (hash(k * 5) - 0.5), y + 90 * (hash(k * 7) - 0.5)); pen.stroke(); }
-    }, '#949494');
-    const blue = canvasTex(768, 1092, (pen, w, h) => {
-      pen.fillStyle = '#1C4290';
-      pen.fillRect(0, 0, w, h);
-      for (const c of [0, 1]) { pen.fillStyle = '#B9C9D8'; pen.fillRect(w * (0.13 + c * 0.41) + 8, h * 0.09 + 8, w * 0.33 - 16, h * 0.175 - 16); }
-      // Rubbed pale at edges and corners, and a ring from a cup.
-      for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) { const g = pen.createRadialGradient(x, y, 0, x, y, 150); g.addColorStop(0, 'rgba(196,186,170,0.95)'); g.addColorStop(0.4, 'rgba(120,130,160,0.4)'); g.addColorStop(1, 'rgba(60,90,150,0)'); pen.fillStyle = g; pen.fillRect(0, 0, w, h); }
-      pen.strokeStyle = 'rgba(40,30,30,0.28)';
-      pen.lineWidth = 9;
-      pen.beginPath();
-      pen.arc(w * 0.62, h * 0.7, 120, 0.4, 5.6);
-      pen.stroke();
-    });
-    const leather = f.finish({ map: blue, rough: 0.42, coat: 0.4, worn: 0.7, dirt: '#0A1630', height: cut, deep: 0.0019, side: THREE.DoubleSide });
+    const cut = heightTex(768, 1092, (pen, w, h) => binding(pen, w, h, true));
+    const blue = canvasTex(768, 1092, (pen, w, h) => binding(pen, w, h, false));
+    const leather = f.finish({ map: blue, rough: 0.74, worn: 0.65, dirt: '#050B1D', height: cut, deep: 0.0026, side: THREE.DoubleSide });
+    const back = f.finish({ ink: '#0D2243', rough: 0.65, worn: 0.8, dirt: '#140E0A', side: THREE.DoubleSide });
     o.fade = 1;
-    o.b = book(f, { w: W, h: H, thick: THICK, face: leather, pages: ENTRIES.length * 2, size: [560, 800], ink: '#EFE6D0', page: (i, pen, w, h) => {
+    o.b = book(f, { w: W, h: H, thick: THICK, face: leather, back, pages: ENTRIES.length * 2, size: [560, 800], ink: '#756642', page: (i, pen, w, h) => {
       const entry = ENTRIES[Math.floor(i / 2)];
-      paper(pen, w, h, { ink: '#EFE6D0', age: 0.7, seed: i + 30 });
+      paper(pen, w, h, { ink: '#DECEA5', age: 0.9, seed: i + 30 });
       pen.globalAlpha = o.fade;
       const own = hand(pen, { ink: INK, wide: 3.6, seed: i + 3 });
       if (entry.draws === 'spoilers') { if (i % 2) { own.write('Spoilers.', w * 0.52, h * 0.46, 104, { turn: -0.05 }); own.curve([[w * 0.22, h * 0.51], [w * 0.5, h * 0.495], [w * 0.8, h * 0.505]], 3); } } else if (i % 2) drawing(pen, entry.draws, w * 0.52, h * 0.42, w * 0.7);
@@ -105,16 +163,10 @@ export default {
     f.part('cover', o.b.board);
     f.part('right', o.b.right);
     f.part('left', o.b.left);
-    // Brass at its corners, and a ribbon that has marked the same page for years.
-    const brass = f.finish({ ink: '#E2BC6A', rough: 0.2, metal: 1, worn: 0.4, dirt: '#4A2E10' });
-    const corner = (x, z, turn) => {
-      const s = new THREE.Shape();
-      s.moveTo(0, 0).lineTo(16, 0).quadraticCurveTo(7, 7, 0, 16).closePath();
-      return [new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: true, bevelSize: 1.3, bevelOffset: -1.3, bevelThickness: 0.9, bevelSegments: 5 }).scale(MM, MM, MM).rotateX(-Math.PI / 2), [x, 0, z], [0, turn, 0]];
-    };
-    f.put(weld([corner(W - 0.4 * MM, H / 2 - 0.4 * MM, Math.PI / 2), corner(W - 0.4 * MM, -H / 2 + 0.4 * MM, Math.PI)]), brass, [0, o.b.T / 2 - 0.2 * MM, 0], [0, 0, 0], o.b.cover);
+    o.stack = gatherings(f, o.b);
+    // A ribbon that has marked the same page for years.
     const path = new THREE.CatmullRomCurve3([[-W / 2 + 0.02, 0.006, H / 2 - 0.02], [-W / 2 + 0.023, 0.006, H / 2 + 0.002], [-W / 2 + 0.028, 0.0026, H / 2 + 0.012], [-W / 2 + 0.036, 0.0016, H / 2 + 0.034]].map((p) => new THREE.Vector3(...p)));
-    f.put(sheet((u, v) => { const p = path.getPointAt(v); return [p.x + (u - 0.5) * 0.0055, p.y + 0.0004 * Math.sin(v * 9 + u * 2), p.z]; }, 4, 24), f.finish({ ink: '#9C1C2E', rough: 0.45, worn: 0.3, soft: 0.4, side: THREE.DoubleSide }));
+    f.put(sheet((u, v) => { const p = path.getPointAt(v); return [p.x + (u - 0.5) * 0.0055, p.y + 0.0004 * Math.sin(v * 9 + u * 2), p.z]; }, 4, 24), f.finish({ ink: '#611624', rough: 0.45, worn: 0.3, soft: 0.4, side: THREE.DoubleSide }));
   },
   work(f, part) {
     const o = f.own;
@@ -143,6 +195,7 @@ export default {
   every(f) {
     const o = f.own;
     const k = clamp(o.b.open);
+    o.stack();
     f.hold.at = [-(W / 2) * k, 0.01, 0];
     f.hold.size = 0.19 + 0.045 * k;
   },
