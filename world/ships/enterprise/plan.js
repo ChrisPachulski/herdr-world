@@ -100,7 +100,7 @@ export const BUDGET = {
   quarters: 25000,                                  // the captain's quarters and the briefing room
   engineering: 35000,
   sickbay: 25000,
-  shuttlebay: 20000,
+  shuttlebay: 70000,                                // its ribs, columns, pipes and shuttles are rounded
   entry: 3000,                                      // what is built round the hull outside
   seen: 215000,
 };
@@ -979,7 +979,7 @@ export const SHUTTLEBAY = {
   berth: { at: [0, 0, -10.6], radius: 1.25 },
   AREAS: [
     {
-      id: 'shuttlebay', name: 'Aft shuttlebay', zone: 'shuttlebay', budget: 12000, lights: 3,
+      id: 'shuttlebay', name: 'Aft shuttlebay', zone: 'shuttlebay', budget: 42000, lights: 3,
       origin: [0, bayY, -210.5],
       spawn: { at: [0, bayY, -226.2], facing: Math.PI },
       shapes: [{
@@ -992,7 +992,7 @@ export const SHUTTLEBAY = {
       ],
     },
     {
-      id: 'shuttle-hall', name: 'Shuttle arrival hall', zone: 'shuttle-hall', budget: 8000, lights: 2,
+      id: 'shuttle-hall', name: 'Shuttle arrival hall', zone: 'shuttle-hall', budget: 28000, lights: 2,
       origin: [0, bayY, -190],
       spawn: { at: [0, bayY, -196.8], facing: Math.PI },
       shapes: [bayFloor([4.15, 8.65], -190), bayFloor([1.65, 0.6], -199)],
