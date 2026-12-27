@@ -1,11 +1,12 @@
 // The Kelvin transporter chamber and the glazed 3110 operator booth on Deck 6.
 // boarding.js supplies the independently addressed beam columns and the transfer.
-import { THREE, std, basic, box, sign, glow, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { THREE, std, basic, box, place, sign, glow, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
 import { hash, LIGHTS } from './hull.js';
 import { KELVIN, TRANSPORTER } from './plan.js';
 import { circuitBeams, roomBeams } from './boarding.js';
+import { fill, occlude, palette, reflect, surroundings, wear } from '../../../storyboard/shipkit.js';
 import { join, made, markOf } from '../fixed.js';
-import { STATE, WORD, FACE, EMPTY, ranked, sessionKey, alarm, alertPanel, flash, found, findable, hitBox } from './kit.js';
+import { STATE, WORD, FACE, EMPTY, ranked, sessionKey, alarm, alertPanel, flash, found, findable, hitBox, mirrorRoom, roundedBox, smoothed } from './kit.js';
 
 const { X, Y, Z, HX, RISE, HIGH, NOOK_HIGH, DISC, HUB, BAY, BOOTH, boothWall, DESK, DOOR, POCKET, CHAIR, LOCKER, ARMED, CIRCUITS, CASES, SIX, CORRIDOR, z1 } = TRANSPORTER;
 export const DOORWAY = TRANSPORTER.DOORWAY;
@@ -18,6 +19,16 @@ const bump = (p) => Math.sin(Math.PI * clamp(p));
 ///////////////
 // Building
 ///////////////
+
+// A box with its edges eased to `r`, so they catch the light. Slivers, glass and lamps keep plain
+// edges: nothing would show on them.
+function eased(material, w, h, d, r = 0.012, steps = 1) {
+  const thin = Math.min(w, h, d);
+  if (thin < 0.018 || !material.isMeshStandardMaterial) return new THREE.BoxGeometry(w, h, d);
+  return roundedBox(w, h, d, Math.min(r, thin * 0.4), steps);
+}
+const block = (parent, w, h, d, material, x, y, z, r, steps) =>
+  place(parent, new THREE.Mesh(eased(material, w, h, d, r, steps), material), x, y, z, false);
 
 // Static parts that share a material are gathered and drawn as one mesh, so the room costs a few
 // draw calls, not hundreds. add() takes a geometry and where it goes in the zone, and how turned.
@@ -39,8 +50,8 @@ function heap() {
       const data = new Float32Array(total * size);
       let offset = 0;
       for (const g of parts) {
-        data.set(g.attributes[name].array, offset);
-        offset += g.attributes[name].count * size;
+        if (g.attributes[name]) data.set(g.attributes[name].array, offset);   // an eased box has no uv: only a plain face carries a picture
+        offset += g.attributes.position.count * size;
       }
       merged.setAttribute(name, new THREE.BufferAttribute(data, size));
     }
@@ -51,7 +62,11 @@ function heap() {
       if (!lots.has(material)) lots.set(material, []);
       lots.get(material).push({ geometry, to: [x, y, z, rx, ry, rz] });
     },
-    box(material, w, h, d, x, y, z, rx, ry, rz) {
+    box(material, w, h, d, x, y, z, rx, ry, rz, r, steps) {
+      this.add(material, () => eased(material, w, h, d, r, steps), x, y, z, rx, ry, rz);
+    },
+    // A plain slab, for what meets its neighbours edge to edge: walls, floors, ceilings.
+    slab(material, w, h, d, x, y, z, rx, ry, rz) {
       this.add(material, () => new THREE.BoxGeometry(w, h, d), x, y, z, rx, ry, rz);
     },
     into(zone) {
@@ -71,10 +86,29 @@ function heap() {
 const TAU = Math.PI * 2;
 const DAIS = KELVIN.transporter.dais.radius;
 const point = (a, r, y) => [X + r * Math.sin(a), Y + y, HUB + r * Math.cos(a)];
-const lathe = (profile, sides = 40) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+const lathe = (profile, sides = 40) => smoothed(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides), 0.6);
 
+// An ordinary finish: lit by the room's lamps and its fill (worn), never from within.
 function satin(color, rough = 0.44, metal = 0.08) {
-  return std(color, { rough, metal, flat: false, emissive: color, ei: 0.13 });
+  return std(color, { rough, metal, flat: false });
+}
+
+// A wall's face: panels with eased edges and a fine joint between them, standing in the plane the
+// plain wall had. `along` is the axis it runs on from a to b, `face` where it stands on the other
+// and `into` the way behind it.
+function panelled(pile, material, along, face, into, a, b, low = 0, high = HIGH) {
+  const count = Math.max(1, Math.round((b - a) / 1.2));
+  const wide = (b - a) / count;
+  const rows = low < 0.94 ? [[low, 0.94], [0.94, high]] : [[low, high]];
+  const deep = face + into * 0.02;
+  for (let i = 0; i < count; i += 1) {
+    const mid = a + (i + 0.5) * wide;
+    for (const [y0, y1] of rows) {
+      const y = Y + (y0 + y1) / 2;
+      if (along === 'x') pile.box(material, wide - 0.004, y1 - y0 - 0.004, 0.04, mid, y, deep, 0, 0, 0, 0.012);
+      else pile.box(material, 0.04, y1 - y0 - 0.004, wide - 0.004, deep, y, mid, 0, 0, 0, 0.012);
+    }
+  }
 }
 
 function frostFace(pen, w, h) {
@@ -110,6 +144,22 @@ function slattedLamp(pen, w, h) {
     pen.fillRect(0, y, w, 2);
     pen.fillStyle = '#F7FFFF';
     for (let x = (y % 4) * 2; x < w; x += 14) pen.fillRect(x, y, 10, 2);
+  }
+}
+
+// The lit cover of a bay's lamp: brightest down its middle, fading toward its edges and ends.
+function tubeFace(pen, w, h) {
+  pen.fillStyle = '#E9F3F0';
+  pen.fillRect(0, 0, w, h);
+  for (const [x, y] of [[w, 0], [0, h]]) {
+    const edge = pen.createLinearGradient(0, 0, x, y);
+    const near = x ? 0.3 : 0.05;
+    edge.addColorStop(0, 'rgba(112,156,166,0.62)');
+    edge.addColorStop(near, 'rgba(112,156,166,0)');
+    edge.addColorStop(1 - near, 'rgba(112,156,166,0)');
+    edge.addColorStop(1, 'rgba(112,156,166,0.62)');
+    pen.fillStyle = edge;
+    pen.fillRect(0, 0, w, h);
   }
 }
 
@@ -153,13 +203,14 @@ function buildChamber(zone, pile, m) {
     color: '#B7DDE0', roughness: 0.14, metalness: 0.07, clearcoat: 0.85, clearcoatRoughness: 0.09,
     emissive: '#74A3AB', emissiveIntensity: 0.24, transparent: true, opacity: 0.49, depthWrite: false,
   });
-  const reflector = std('#6D929B', { rough: 0.23, metal: 0.45, emissive: '#314B54', ei: 0.20 });
-  const diffuser = basic('#DEEAE6');
-  const daisShape = lathe([[0, 0], [DAIS - 0.06, 0], [DAIS, 0.035], [DAIS, RISE - 0.035], [DAIS - 0.025, RISE], [0, RISE]], 64);
+  const reflector = std('#6D929B', { rough: 0.23, metal: 0.45, flat: false });
+  const diffuser = basic('#FFFFFF');
+  diffuser.map = canvasTex(64, 512, tubeFace);
+  const daisShape = lathe([[0, 0], [DAIS - 0.06, 0], [DAIS, 0.035], [DAIS, RISE - 0.035], [DAIS - 0.025, RISE], [0, RISE]], 112);
   pile.add(deck, daisShape, X, Y, HUB);
-  pile.add(black, () => lathe([[DAIS - 0.02, 0.017], [DAIS + 0.045, 0.026], [DAIS + 0.072, 0.009]], 64), X, Y, HUB);
-  pile.add(floorBand, () => new THREE.CylinderGeometry(DAIS + 0.003, DAIS + 0.003, 0.104, 64, 1, true), X, Y + 0.084, HUB);
-  pile.add(steel, () => lathe([[DAIS, RISE - 0.034], [DAIS, RISE - 0.023], [DAIS - 0.025, RISE - 0.012]], 64), X, Y, HUB);
+  pile.add(black, () => lathe([[DAIS - 0.02, 0.017], [DAIS + 0.045, 0.026], [DAIS + 0.072, 0.009]], 112), X, Y, HUB);
+  pile.add(floorBand, () => new THREE.CylinderGeometry(DAIS + 0.003, DAIS + 0.003, 0.104, 112, 1, true), X, Y + 0.084, HUB);
+  pile.add(steel, () => lathe([[DAIS, RISE - 0.034], [DAIS, RISE - 0.023], [DAIS - 0.025, RISE - 0.012]], 112), X, Y, HUB);
   pile.add(floor, () => new THREE.CylinderGeometry(BAY.r + 0.01, BAY.r + 0.01, 0.04, 64), X, Y - 0.021, HUB);
   pile.add(roof, () => new THREE.CylinderGeometry(BAY.r, BAY.r, 0.14, 64), X, Y + HIGH - 0.035, HUB);
 
@@ -170,12 +221,13 @@ function buildChamber(zone, pile, m) {
     const a = BAY.opening + (i + 0.5) * pitch;
     const width = 2 * BAY.r * Math.sin(pitch / 2);
     const chord = BAY.r * Math.cos(pitch / 2);
-    const face = (mat, w, h, depth, across, y, r) => {
+    const face = (mat, w, h, depth, across, y, r, edge, steps) => {
       const [x, vy, z] = point(a, r, y);
-      pile.box(mat, w, h, depth, x + across * Math.cos(a), vy, z - across * Math.sin(a), 0, a);
+      pile.box(mat, w, h, depth, x + across * Math.cos(a), vy, z - across * Math.sin(a), 0, a, 0, edge, steps);
     };
-    face(black, width + 0.005, 2.96, 0.14, 0, 1.48, chord + 0.055);
-    face(trim, width + 0.015, 0.18, 0.31, 0, 2.63, chord - 0.09);
+    const [backX, backY, backZ] = point(a, chord + 0.055, 1.48);
+    pile.slab(black, width + 0.005, 2.96, 0.14, backX, backY, backZ, 0, a);
+    face(trim, width + 0.015, 0.18, 0.31, 0, 2.63, chord - 0.09, 0.026, 2);
     face(black, width + 0.012, 0.27, 0.22, 0, 0.15, chord - 0.035);
     face(steel, 0.035, 2.12, 0.075, width * 0.47, 1.36, chord - 0.07);
     face(steel, width * 0.78, 0.031, 0.13, -width * 0.03, 0.302, chord - 0.073);
@@ -188,44 +240,44 @@ function buildChamber(zone, pile, m) {
   }
 
   // The ring of cooling louvres sits between two raised shoulders of the canopy.
-  pile.add(steel, () => lathe([[2.48, 2.76], [2.45, 2.72], [2.3, 2.72], [2.22, 2.78], [2.16, 2.92]], 56), X, Y, HUB);
-  const louvres = std('#C6CCCA', { rough: 0.7, side: THREE.DoubleSide, emissive: '#576267', ei: 0.14 });
+  pile.add(steel, () => lathe([[2.48, 2.76], [2.45, 2.72], [2.3, 2.72], [2.22, 2.78], [2.16, 2.92]], 96), X, Y, HUB);
+  const louvres = std('#C6CCCA', { rough: 0.7, side: THREE.DoubleSide, flat: false });
   louvres.map = canvasTex(768, 96, crownFace);
   louvres.map.wrapS = THREE.RepeatWrapping;
   louvres.map.repeat.x = 4;
-  pile.add(louvres, () => lathe([[1.82, 2.91], [1.87, 2.78], [2.09, 2.78], [2.17, 2.91]], 64), X, Y, HUB);
+  pile.add(louvres, () => lathe([[1.82, 2.91], [1.87, 2.78], [2.09, 2.78], [2.17, 2.91]], 96), X, Y, HUB);
   for (let i = 0; i < 48; i += 1) {
     const a = i * TAU / 48;
     pile.box(steel, 0.032, 0.024, 0.27, ...point(a, 1.995, 2.777), 0, a);
   }
-  pile.add(roof, () => lathe([[1.88, 2.93], [1.71, 2.855], [0.46, 2.855], [0.42, 2.97]], 48), X, Y, HUB);
-  pile.add(black, () => new THREE.CylinderGeometry(0.51, 0.47, 0.07, 32), X, Y + 2.85, HUB);
-  pile.add(steel, () => lathe([[0.51, 2.83], [0.45, 2.79], [0.39, 2.81]], 40), X, Y, HUB);
-  const dome = lathe([[0.423, 0], [0.398, 0.078], [0.329, 0.15], [0.231, 0.201], [0.119, 0.227], [0, 0.235]], 32);
-  pile.add(reflector, () => new THREE.RingGeometry(0.23, 0.397, 32), X, Y + RISE + 0.008, HUB, -Math.PI / 2);
+  pile.add(roof, () => lathe([[1.88, 2.93], [1.71, 2.855], [0.46, 2.855], [0.42, 2.97]], 72), X, Y, HUB);
+  pile.add(black, () => new THREE.CylinderGeometry(0.51, 0.47, 0.07, 48), X, Y + 2.85, HUB);
+  pile.add(steel, () => lathe([[0.51, 2.83], [0.45, 2.79], [0.39, 2.81]], 56), X, Y, HUB);
+  const dome = lathe([[0.423, 0], [0.398, 0.078], [0.329, 0.15], [0.231, 0.201], [0.119, 0.227], [0, 0.235]], 48);
+  pile.add(reflector, () => new THREE.RingGeometry(0.23, 0.397, 48), X, Y + RISE + 0.008, HUB, -Math.PI / 2);
   pile.add(m.blue, () => lathe([[0.225, 0], [0.192, 0.042], [0.105, 0.064], [0, 0.068]], 20), X, Y + RISE + 0.009, HUB);
   pile.add(steel, () => new THREE.RingGeometry(0.21, 0.235, 24), X, Y + 2.813, HUB, Math.PI / 2);
   pile.add(m.blue, () => lathe([[0, 0], [0.11, 0.014], [0.18, 0.038], [0.205, 0.075]], 20), X, Y + 2.74, HUB);
   pile.add(glass, dome, X, Y + RISE + 0.015, HUB);
-  pile.add(steel, () => lathe([[0.5, 0.002], [0.49, 0.024], [0.44, 0.029], [0.423, 0.012]], 40), X, Y + RISE, HUB);
-  pile.add(glass, () => lathe([[0, 0], [0.119, 0.011], [0.231, 0.037], [0.329, 0.086], [0.398, 0.158], [0.423, 0.236]], 32), X, Y + 2.592, HUB);
+  pile.add(steel, () => lathe([[0.5, 0.002], [0.49, 0.024], [0.44, 0.029], [0.423, 0.012]], 56), X, Y + RISE, HUB);
+  pile.add(glass, () => lathe([[0, 0], [0.119, 0.011], [0.231, 0.037], [0.329, 0.086], [0.398, 0.158], [0.423, 0.236]], 48), X, Y + 2.592, HUB);
 
   const mounts = [[DISC + 0.057, 0], [DISC + 0.057, 0.011], [DISC + 0.029, 0.023], [DISC, 0.014]];
   const cover = [[DISC, 0.010], [DISC * 0.93, 0.019], [DISC * 0.66, 0.030], [DISC * 0.33, 0.036], [0, 0.039]];
   const cups = [];
   const pads = SIX.map(([x, z]) => {
-    pile.add(black, () => new THREE.RingGeometry(DISC + 0.036, DISC + 0.080, 24), x, Y + RISE + 0.004, z, -Math.PI / 2);
-    pile.add(steel, () => lathe(mounts, 28), x, Y + RISE, z);
+    pile.add(black, () => new THREE.RingGeometry(DISC + 0.036, DISC + 0.080, 40), x, Y + RISE + 0.004, z, -Math.PI / 2);
+    pile.add(steel, () => lathe(mounts, 44), x, Y + RISE, z);
     const material = std('#D8ECEE', { metal: 0.1, rough: 0.28, flat: false, emissive: '#BBDDEB', ei: 0.29 });
     material.map = lensTex;
-    const pad = new THREE.Mesh(lathe(cover, 24), material);
+    const pad = new THREE.Mesh(lathe(cover, 40), material);
     pad.position.set(x, Y + RISE, z);
     zone.add(pad);
-    pile.add(steel, () => new THREE.CylinderGeometry(0.32, 0.29, 0.13, 24), x, Y + 2.825, z);
-    pile.add(cup, () => lathe([[0.21, 2.65], [0.263, 2.666], [0.293, 2.72], [0.29, 2.765]], 24), x, Y, z);
+    pile.add(steel, () => new THREE.CylinderGeometry(0.32, 0.29, 0.13, 40), x, Y + 2.825, z);
+    pile.add(cup, () => lathe([[0.21, 2.65], [0.263, 2.666], [0.293, 2.72], [0.29, 2.765]], 40), x, Y, z);
     const lit = basic('#CFE1E3');
     cups.push(lit);
-    pile.add(lit, () => new THREE.CircleGeometry(0.194, 24), x, Y + 2.65, z, Math.PI / 2);
+    pile.add(lit, () => new THREE.CircleGeometry(0.194, 40), x, Y + 2.65, z, Math.PI / 2);
     for (let k = 0; k < 3; k += 1) {
       const a = TAU * k / 3;
       pile.box(cup, 0.093, 0.074, 0.056, x + 0.277 * Math.sin(a), Y + 2.676, z + 0.277 * Math.cos(a), 0, a);
@@ -252,7 +304,7 @@ function buildChamber(zone, pile, m) {
   const idleColor = new THREE.Color('#E2F4FF');
   const beamColor = new THREE.Color('#F14937');
   return {
-    pads, cups,
+    pads, cups, finishes: { cup, louvres, reflector },
     setBeam(levels, time) {
       show(levels, time);
       const peak = Math.max(0, ...levels);
@@ -368,9 +420,9 @@ function booth(zone, pile, m) {
   const back = bz + hd;
   const sideZ = (back + boothWall) / 2;
 
-  pile.box(black, hw * 2, 2.46, 0.08, bx, Y + 1.23, back);
-  pile.box(black, 0.08, 2.46, back - boothWall, bx + hw, Y + 1.23, sideZ);
-  pile.box(roof, hw * 2, 0.09, hd * 2, bx, Y + 2.46, bz);
+  pile.slab(black, hw * 2, 2.46, 0.08, bx, Y + 1.23, back);
+  pile.slab(black, 0.08, 2.46, back - boothWall, bx + hw, Y + 1.23, sideZ);
+  pile.box(roof, hw * 2, 0.09, hd * 2, bx, Y + 2.46, bz, 0, 0, 0, 0.03);
   // Leave the top half of the operator's side open for the pane.
   const glassStart = paneZ - width / 2;
   const glassEnd = paneZ + width / 2;
@@ -404,8 +456,14 @@ function booth(zone, pile, m) {
   pile.box(lamp, 0.03, 1.83, 0.035, side - 0.164, Y + 1.3, frameStart);
   pile.box(black, 0.096, 2.43, 0.24, side - 0.13, Y + 1.215, glassEnd + 0.119);
   sign(zone, 0.18, 1.20, numberPlate, { x: side - 0.181, y: Y + 1.38, z: glassEnd + 0.119, ry: -Math.PI / 2, ppm: 650, transparent: true });
-  sign(zone, 1.95, 2.2, boothBacking, { x: bx, y: Y + 1.18, z: back - 0.043, ry: Math.PI, ppm: 220 });
-  sign(zone, back - boothWall - 0.08, 2.2, boothBacking, { x: bx + hw - 0.043, y: Y + 1.18, z: sideZ, ry: -Math.PI / 2, ppm: 220 });
+  // The perforated lining is a surface like any other: the booth's lamp lights it.
+  return [[1.95, bx, back - 0.043, Math.PI], [back - boothWall - 0.08, bx + hw - 0.043, sideZ, -Math.PI / 2]].map(([wide, x, z, turn]) => {
+    const lining = satin('#FFFFFF', 0.6);
+    lining.map = canvasTex(Math.round(wide * 220), 484, boothBacking);
+    const sheet = place(zone, new THREE.Mesh(new THREE.PlaneGeometry(wide, 2.2), lining), x, Y + 1.18, z, false);
+    sheet.rotation.y = turn;
+    return lining;
+  });
 }
 
 function deskInstruments(desk, top, body, black) {
@@ -418,11 +476,11 @@ function deskInstruments(desk, top, body, black) {
       new THREE.Vector3(x - side * 0.036, 0.40, -0.19),
       new THREE.Vector3(x - side * 0.093, 0.34, -0.073),
     ]);
-    top.add(new THREE.Mesh(new THREE.TubeGeometry(neck, 9, 0.013, 6, false), black));
-    box(top, 0.08, 0.028, 0.046, body, x - side * 0.098, 0.335, -0.066, false).rotation.x = -0.4;
+    top.add(new THREE.Mesh(new THREE.TubeGeometry(neck, 16, 0.013, 10, false), black));
+    block(top, 0.08, 0.028, 0.046, body, x - side * 0.098, 0.335, -0.066, false).rotation.x = -0.4;
     box(top, 0.063, 0.008, 0.031, basic('#E8F9EA'), x - side * 0.098, 0.318, -0.063, false).rotation.x = -0.4;
   }
-  box(desk, 0.73, 0.45, 0.10, body, 0, 1.32, -0.375, false);
+  block(desk, 0.73, 0.45, 0.10, body, 0, 1.32, -0.375, 0.022, 2);
   const screen = sign(desk, 0.65, 0.37, (pen, w, h) => {
     pen.fillStyle = '#163641';
     pen.fillRect(0, 0, w, h);
@@ -560,32 +618,41 @@ export function build({ zones }) {
   const roof = satin('#899293');
   const black = satin('#2A333A');
   const steel = satin('#A9B6BB', 0.34, 0.28);
+  const door = satin('#9DA9AA', 0.36, 0.34);
   const lamp = basic('#EDF9F9');
   const blue = basic('#7198A9');
   const m = { black, deck, floor, lamp, roof, steel, trim, blue };
   const x0 = X - HX;
   const x1 = X + HX;
   const depth = z1 - BAY.front;
-  pile.box(floor, HX * 2, 0.08, depth, X, Y - 0.04, (BAY.front + z1) / 2);
-  pile.box(roof, HX * 2, 0.1, depth, X, Y + HIGH + 0.025, (BAY.front + z1) / 2);
-  pile.box(wall, 0.12, HIGH, depth, x0 - 0.06, Y + HIGH / 2, (BAY.front + z1) / 2);
-  pile.box(wall, HX * 2, HIGH, 0.12, X, Y + HIGH / 2, z1 + 0.06);
+  pile.slab(floor, HX * 2, 0.08, depth, X, Y - 0.04, (BAY.front + z1) / 2);
+  pile.slab(roof, HX * 2, 0.1, depth, X, Y + HIGH + 0.025, (BAY.front + z1) / 2);
+  pile.slab(wall, 0.10, HIGH, depth, x0 - 0.07, Y + HIGH / 2, (BAY.front + z1) / 2);
+  panelled(pile, wall, 'z', x0, -1, BAY.front, z1);
+  pile.slab(wall, HX * 2, HIGH, 0.10, X, Y + HIGH / 2, z1 + 0.07);
+  panelled(pile, wall, 'x', z1, 1, x0, x1);
   const d0 = DOOR.z - DOOR.wide / 2;
   const d1 = DOOR.z + DOOR.wide / 2;
-  for (const [a, b] of [[BAY.front, d0], [d1, z1]]) pile.box(wall, POCKET, HIGH, b - a, x1 + POCKET / 2, Y + HIGH / 2, (a + b) / 2);
-  pile.box(wall, POCKET, HIGH - DOOR.high, DOOR.wide, x1 + POCKET / 2, Y + (HIGH + DOOR.high) / 2, DOOR.z);
-  pile.box(floor, POCKET, 0.06, DOOR.wide, x1 + POCKET / 2, Y - 0.03, DOOR.z);
+  for (const [a, b] of [[BAY.front, d0], [d1, z1]]) {
+    pile.slab(wall, POCKET - 0.02, HIGH, b - a, x1 + POCKET / 2 + 0.01, Y + HIGH / 2, (a + b) / 2);
+    panelled(pile, wall, 'z', x1, 1, a, b);
+  }
+  pile.slab(wall, POCKET - 0.02, HIGH - DOOR.high, DOOR.wide, x1 + POCKET / 2 + 0.01, Y + (HIGH + DOOR.high) / 2, DOOR.z);
+  panelled(pile, wall, 'z', x1, 1, d0, d1, DOOR.high);
+  pile.slab(floor, POCKET, 0.06, DOOR.wide, x1 + POCKET / 2, Y - 0.03, DOOR.z);
   for (const side of [-1, 1]) {
     const z = DOOR.z + side * (DOOR.wide / 2 + 0.07);
     pile.box(black, POCKET + 0.11, DOOR.high, 0.14, x1 + POCKET / 2, Y + DOOR.high / 2, z);
     pile.box(lamp, POCKET + 0.12, 1.92, 0.026, x1 + POCKET / 2, Y + 1.17, z - side * 0.05);
   }
-  pile.box(trim, POCKET + 0.11, 0.15, DOOR.wide + 0.28, x1 + POCKET / 2, Y + DOOR.high + 0.075, DOOR.z);
+  pile.box(trim, POCKET + 0.11, 0.15, DOOR.wide + 0.28, x1 + POCKET / 2, Y + DOOR.high + 0.075, DOOR.z, 0, 0, 0, 0.022, 2);
 
   const [reach] = point(BAY.opening, BAY.r, 0);
   const halfOpening = reach - X;
   for (const side of [-1, 1]) {
-    pile.box(wall, HX - halfOpening, HIGH, 0.15, X + side * (HX + halfOpening) / 2, Y + HIGH / 2, BAY.front);
+    pile.slab(wall, HX - halfOpening, HIGH, 0.13, X + side * (HX + halfOpening) / 2, Y + HIGH / 2, BAY.front - 0.01);
+    const [near, far] = [X + side * halfOpening, X + side * HX];
+    panelled(pile, wall, 'x', BAY.front + 0.075, -1, Math.min(near, far), Math.max(near, far));
     pile.box(black, 0.18, HIGH, 0.25, X + side * (halfOpening + 0.025), Y + HIGH / 2, BAY.front + 0.055);
     pile.box(steel, 0.049, 2.36, 0.28, X + side * (halfOpening - 0.067), Y + 1.18, BAY.front + 0.055);
   }
@@ -601,7 +668,7 @@ export function build({ zones }) {
   boothZone.name = 'enterprise-transporter-booth';
   zone.add(boothZone);
   const boothPile = heap();
-  booth(boothZone, boothPile, m);
+  const lining = booth(boothZone, boothPile, m);
   boothPile.into(boothZone);
 
   // The status board on the forward wall: a lit row for each session.
@@ -614,12 +681,12 @@ export function build({ zones }) {
   chair.position.set(CHAIR[0], Y, CHAIR[1]);
   chair.rotation.y = Math.PI;
   zone.add(chair);
-  const cushion = std('#B22A26', { rough: 0.6 });
-  box(chair, 0.44, 0.04, 0.44, steel, 0, 0.02, 0, false);
-  box(chair, 0.07, 0.38, 0.07, steel, 0, 0.21, 0, false);
-  box(chair, 0.56, 0.1, 0.5, cushion, 0, 0.45, 0, false);
-  box(chair, 0.56, 0.5, 0.08, cushion, 0, 0.76, 0.24, false);
-  box(chair, 0.6, 0.06, 0.06, steel, 0, 0.5, 0.26, false);
+  const cushion = std('#B22A26', { rough: 0.6, flat: false });
+  block(chair, 0.44, 0.04, 0.44, steel, 0, 0.02, 0, 0.014, 2);
+  block(chair, 0.07, 0.38, 0.07, steel, 0, 0.21, 0, 0.026, 3);
+  block(chair, 0.56, 0.1, 0.5, cushion, 0, 0.45, 0, 0.04, 4);
+  block(chair, 0.56, 0.5, 0.08, cushion, 0, 0.76, 0.24, 0.032, 4);
+  block(chair, 0.6, 0.06, 0.06, steel, 0, 0.5, 0.26, 0.022, 3);
   const viewerZ = BOOTH.at[1] + BOOTH.half[1] - 0.052;
   pile.box(trim, 1.30, 0.55, 0.028, BOOTH.at[0], Y + 1.95, viewerZ);
   const viewer = sign(zone, 1.23, 0.48, (pen, w, h) => drawViewer(pen, w, h, { sessions: [], empty: false }),
@@ -637,9 +704,10 @@ export function build({ zones }) {
   const hinge = new THREE.Group();
   hinge.position.set(LOCKER.x + LOCKER.w / 2 - 0.02, Y + LOCKER.tall / 2, lz - LOCKER.deep / 2 - 0.012);
   zone.add(hinge);
-  const lockerDoor = box(hinge, LOCKER.w - 0.04, LOCKER.tall - 0.06, 0.03, std('#6F7782', { rough: 0.5, metal: 0.3 }), -(LOCKER.w - 0.04) / 2, 0, 0, false);
+  const cabinet = satin('#6F7782', 0.5, 0.3);
+  const lockerDoor = block(hinge, LOCKER.w - 0.04, LOCKER.tall - 0.06, 0.03, cabinet, -(LOCKER.w - 0.04) / 2, 0, 0, 0.012, 2);
   lockerDoor.name = 'enterprise-transporter-locker';
-  box(lockerDoor, 0.04, 0.16, 0.03, black, -(LOCKER.w - 0.04) / 2 + 0.08, 0, -0.03, false);
+  block(lockerDoor, 0.04, 0.16, 0.03, black, -(LOCKER.w - 0.04) / 2 + 0.08, 0, -0.03, 0.012, 2);
   box(lockerDoor, LOCKER.w * 0.6, 0.05, 0.005, basic('#E8392E'), 0, 0.72, -0.02, false);
   // The phaser: a black grip with its small type 1 on top.
   const phaser = findable(zone, 'find:enterprise-phaser', [LOCKER.x - 0.16, Y + 0.96, lz], [0.22, 0.12, 0.2]);
@@ -675,21 +743,26 @@ export function build({ zones }) {
   desk.position.set(DESK[0], Y, DESK[1]);
   desk.rotation.y = Math.PI;
   boothZone.add(desk);
-  const body = std('#BAC4C3', { rough: 0.48, emissive: '#576B6D', ei: 0.21 });
-  box(desk, 0.9, 0.08, 0.5, black, 0, 0.04, 0, false);
-  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.36, 0.72, 4, 1).rotateY(Math.PI / 4), body);
-  pedestal.scale.set(1.1, 1, 0.55);
-  pedestal.position.y = 0.44;
-  desk.add(pedestal);
+  const body = satin('#BAC4C3', 0.48, 0);
+  block(desk, 0.9, 0.08, 0.5, black, 0, 0.04, 0, 0.018, 2);
+  // The pedestal: a rounded block drawn in toward its foot.
+  const flare = roundedBox(0.964, 0.72, 0.482, 0.03, 2);
+  const corners = flare.attributes.position;
+  for (let i = 0; i < corners.count; i += 1) {
+    const taper = 0.5806 + 0.4194 * (corners.getY(i) / 0.72 + 0.5);
+    corners.setX(i, corners.getX(i) * taper);
+    corners.setZ(i, corners.getZ(i) * taper);
+  }
+  place(desk, new THREE.Mesh(smoothed(flare), body), 0, 0.44, 0, false);
   const top = new THREE.Group();
   top.position.set(0, 0.95, 0);
   top.rotation.x = 0.32;
   desk.add(top);
-  box(top, 1.35, 0.105, 0.75, body, 0, 0, 0, false);
-  box(top, 1.29, 0.026, 0.68, black, 0, 0.05, 0, false);
+  block(top, 1.35, 0.105, 0.75, body, 0, 0, 0, 0.026, 2);
+  block(top, 1.29, 0.026, 0.68, black, 0, 0.05, 0, 0.008, 2);
   sign(top, 1.24, 0.63, consoleTop, { y: 0.064, rx: -Math.PI / 2, ppm: 620 });
-  const bezel = new THREE.RingGeometry(0.053, 0.061, 24).rotateX(-Math.PI / 2);
-  const brushedGold = std('#C3A26D', { rough: 0.32, metal: 0.49, emissive: '#6C5336', ei: 0.22 });
+  const bezel = new THREE.RingGeometry(0.053, 0.061, 48).rotateX(-Math.PI / 2);
+  const brushedGold = std('#C3A26D', { rough: 0.32, metal: 0.49, flat: false });
   for (const side of [0.18, 0.82]) {
     for (const [i, row] of [0.22, 0.47, 0.72].entries()) {
       const rim = new THREE.Mesh(bezel, brushedGold);
@@ -702,8 +775,8 @@ export function build({ zones }) {
     const knob = new THREE.Group();
     knob.position.set(x, 0.06, 0.2);
     top.add(knob);
-    box(knob, 0.068, 0.032, 0.082, body, 0, 0.025, 0, false);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.044, 12, 6), std('#54C3D0', { rough: 0.17, emissive: '#549DAA', ei: 0.7, flat: false }));
+    block(knob, 0.068, 0.032, 0.082, body, 0, 0.025, 0, 0.01, 2);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.044, 18, 10), std('#54C3D0', { rough: 0.17, emissive: '#549DAA', ei: 0.7, flat: false }));
     cap.scale.set(0.66, 0.38, 0.82);
     cap.position.set(0, 0.048, 0);
     knob.add(cap);
@@ -712,7 +785,7 @@ export function build({ zones }) {
   });
   // A black collar under the top, and on its side toward the platform a row of lamps that blink
   // as the console works.
-  box(desk, 1.2, 0.14, 0.62, black, 0, 0.82, 0, false);
+  block(desk, 1.2, 0.14, 0.62, black, 0, 0.82, 0, 0.02, 2);
   const blinkers = LIGHTS.slice(0, 5).map((color, i) => box(desk, 0.1, 0.05, 0.02, basic(color), -0.4 + i * 0.2, 0.82, -0.315, false));
   // The communicator left on the console's corner: its gold lid flips open on a little screen.
   const communicator = findable(top, 'find:enterprise-communicator', [0.51, 0.066, 0.19], [0.14, 0.08, 0.18]);
@@ -726,8 +799,8 @@ export function build({ zones }) {
 
   // The doors slide apart into the bulkhead.
   const leaves = [-1, 1].map((s) => {
-    const leaf = box(zone, 0.06, DOOR.high, DOOR.wide / 2, trim, x1 + 0.1, Y + DOOR.high / 2, DOOR.z + s * DOOR.wide / 4, false);
-    box(leaf, 0.02, DOOR.high, 0.03, black, -0.03, 0, -s * (DOOR.wide / 4 - 0.015), false);
+    const leaf = block(zone, 0.06, DOOR.high, DOOR.wide / 2, door, x1 + 0.1, Y + DOOR.high / 2, DOOR.z + s * DOOR.wide / 4, 0.016, 2);
+    block(leaf, 0.02, DOOR.high, 0.03, black, -0.03, 0, -s * (DOOR.wide / 4 - 0.015), 0.006);
     for (const side of [-1, 1]) box(leaf, 0.009, 1.66, 0.045, lamp, side * 0.032, 0, -s * 0.22, false);
     leaf.userData.rest = leaf.position.z;
     leaf.userData.side = s;
@@ -736,13 +809,13 @@ export function build({ zones }) {
 
   // The pad circuits on the outboard wall: a panel on a pale backing plate, a lamp for each pad in a
   // ring as the pads lie, and the scales either side whose pointers stand at the beam's energy.
-  pile.box(trim, 0.06, 0.98, 1.36, x0 + 0.03, Y + 1.5, CIRCUITS);
+  pile.box(trim, 0.06, 0.98, 1.36, x0 + 0.03, Y + 1.5, CIRCUITS, 0, 0, 0, 0.018, 2);
   pile.box(black, 0.24, 0.06, 1.3, x0 + 0.12, Y + 0.98, CIRCUITS);
   sign(zone, 1.24, 0.86, circuitsFace, { x: x0 + 0.065, y: Y + 1.5, z: CIRCUITS, ry: Math.PI / 2, ppm: 300 });
   const circuitLamps = SIX.map((_, i) => {
     const a = (i * Math.PI) / 3;
     const lit = basic('#34414A');
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.03, 12), lit);
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.03, 28), lit);
     lens.rotation.z = Math.PI / 2;
     lens.position.set(x0 + 0.075, Y + 1.5 + 0.43 - 0.86 * 0.47 + Math.cos(a) * 0.86 * 0.2, CIRCUITS - Math.sin(a) * 1.24 * 0.17);
     zone.add(lens);
@@ -755,20 +828,73 @@ export function build({ zones }) {
   const shellGrey = satin('#85959D', 0.43, 0.16);
   for (const [dx, dz, w, h, d, y, turn] of [[0, 0, 0.72, 0.42, 0.56, 0, 0], [0.04, 0.02, 0.6, 0.34, 0.46, 0.42, 0.12], [0.12, -0.42, 0.5, 0.3, 0.36, 0, -0.2]]) {
     const at = [CASES[0] + dx, Y + y + h / 2, CASES[1] + dz];
-    pile.box(shellGrey, w, h, d, at[0], at[1], at[2], 0, turn, 0);
-    pile.box(black, w + 0.01, 0.04, d + 0.01, at[0], at[1] - h / 2 + 0.03, at[2], 0, turn, 0);
-    pile.box(trim, w + 0.012, 0.025, d + 0.012, at[0], at[1] + h * 0.28, at[2], 0, turn, 0);
-    pile.box(black, 0.18, 0.039, 0.04, at[0], at[1] + h / 2 + 0.018, at[2], 0, turn, 0);
+    pile.box(shellGrey, w, h, d, at[0], at[1], at[2], 0, turn, 0, 0.03, 2);
+    pile.box(black, w + 0.01, 0.04, d + 0.01, at[0], at[1] - h / 2 + 0.03, at[2], 0, turn, 0, 0.015);
+    pile.box(trim, w + 0.012, 0.025, d + 0.012, at[0], at[1] + h * 0.28, at[2], 0, turn, 0, 0.009);
+    pile.box(black, 0.18, 0.039, 0.04, at[0], at[1] + h / 2 + 0.018, at[2], 0, turn, 0, 0.014);
     for (const side of [-1, 1]) pile.box(steel, 0.043, 0.056, 0.042, at[0] + side * 0.09, at[1] + h / 2 + 0.013, at[2], 0, turn, 0);
   }
 
   pile.into(zone);
+  worn(zone, { ...m, ...chamber.finishes, wall, door, cushion, cabinet, body, brushedGold, shellGrey }, lining, [...leaves, hinge, ...sliders, ...blinkers, ...needles, communicator, phaser, tricorder]);
 
   return {
     ...chamber, sliders, blinkers, leaves, platform: lights[0], energy: 0, open: 0,
     ceiling: lamp, white: lamp.color.clone(), dark: 0, shown: 1, circuitLamps, needles, test: -1,
     alert, board, viewer, hinge, lid, commScreen, muzzle, readout, raised: [0, 0, 0], levels: [0, 0, 0], armed: -1, now: 0, drawn: '', said: null,
   };
+}
+
+// The room is kept, not grimy: its finishes take only a little wear (wear.js) and each a photographed
+// set of what it is, laid a little larger and stronger than life so that it shows from across the
+// room. What the lamps do not reach is lit by the fill (palette), which goes down with them while
+// the beam holds (idle). The floor and the platform mirror the lit bays. Then the room's own shade
+// (shade.js), leaving out what moves. Lamps, lenses, glass and screens are left as they are.
+const SHIP = 'enterprise-transporter';
+function worn(zone, m, lining, moving) {
+  palette(SHIP, {
+    sky: new THREE.Color('#C4D8DE').multiplyScalar(0.46),
+    ground: new THREE.Color('#5E6468').multiplyScalar(0.5),
+    ahead: new THREE.Color('#000000'),
+  });
+  // What its enamel and brushed metal mirror: the ring of tall lit bays at eye height, the ceiling
+  // panels, and the dark floor.
+  surroundings(SHIP, mirrorRoom({
+    ceiling: [0.10, 0.12, 0.13], floor: [0.015, 0.017, 0.02], walls: [0.5, 0.62, 0.64], bays: 13,
+    lamps: [[[5, 5.6, 5.8], 1.0, 5, 0.006], [[3, 3.6, 3.8], 0.1, 13, 0.003]],
+  }));
+  const base = { ship: SHIP, room: SHIP, ahead: 0, tint: '#F4FAFA', dirt: '#33383A', scale: 2.2, grime: 0.1, chips: 0, relief: 0.08, bare: '#D4D8DA', contrast: 1.2, spread: 0.1, mirror: 0.4, fill: 0.9 };
+  const enamel = { set: 'plastic', setScale: 0.5, setStrength: [1.2, 3, 3] };
+  const brushed = { set: 'metal', setScale: 0.35, setStrength: [0.8, 2, 2], mirror: 0.8 };
+  const tuned = {
+    wall: { ...enamel, setScale: 0.8, setStrength: [0.9, 1.8, 3], grime: 0.14, fill: 0.85 },
+    roof: { ...enamel, setScale: 0.8, setStrength: [0.7, 1, 2], grime: 0.06, mirror: 0.2, fill: 0.55 },
+    trim: { ...enamel, fill: 0.72 },
+    cup: { ...enamel, setScale: 0.5, grime: 0.05, fill: 0.7 },
+    body: { ...enamel, setScale: 0.5, fill: 1.1 },
+    shellGrey: { ...enamel, setScale: 0.35, grime: 0.3, chips: 0.006 },
+    cabinet: { ...brushed, setScale: 0.6 },
+    black: { ...enamel, setScale: 0.4, setStrength: [1.5, 2.5, 2] },
+    steel: { ...brushed, fill: 0.72 },
+    door: { ...brushed, setScale: 0.6 },
+    brushedGold: brushed,
+    reflector: { mirror: 1 },
+    louvres: { mirror: 0.2 },
+    cushion: { set: 'leather', setScale: 0.5, setStrength: [1, 6, 3], mirror: 0.5, dirt: '#2A1210' },
+    floor: { set: 'rubber', setScale: 1.2, setStrength: [0.8, 0.9, 0.8], grime: 0.2, mirror: 0.7, spread: 0.12, fill: 0.65 },
+    deck: { set: 'plate', setScale: 0.8, setStrength: [1, 1.4, 1], grime: 0.15, mirror: 0.8, spread: 0.12, fill: 0.4 },
+  };
+  // At the lowest graphics level nothing is worn, so nothing takes the fill: there each finish keeps
+  // a little glow of its own colour in its place.
+  const finish = (material, how) => {
+    wear(material, { ...base, ...how });
+    if (!material.userData.wear) Object.assign(material, { emissive: material.color.clone(), emissiveMap: material.map, emissiveIntensity: 0.13 });
+  };
+  for (const [name, how] of Object.entries(tuned)) finish(m[name], how);
+  for (const sheet of lining) finish(sheet, { ...brushed, setStrength: [0.5, 1.2, 1.5], mirror: 0.2, fill: 3 });
+  occlude(zone, { skip: moving, strength: 0.7, spread: 0.55, floor: 0.25, direct: 0.6 });
+  // The floor and the platform mirror the room itself (probe.js): its lamps and bays where they stand.
+  reflect(zone, { only: (o) => o.material === m.floor || o.material === m.deck, mirror: 0.6, bulbs: 0.08, glow: 12, dim: 0.7, sharp: 0.8, streak: 0.08 });
 }
 
 // The words the communicator shows, as last read, so pointing at it can say them.
@@ -932,6 +1058,7 @@ export function idle(t, own, drive = {}) {
   if (Math.abs(shown - own.shown) > 0.004) {
     own.shown = shown;
     own.ceiling.color.copy(own.white).multiplyScalar(shown);
+    fill(shown, null, 0, SHIP);
     for (const lamp of own.alert.lamps) {
       lamp.base ??= lamp.power;
       lamp.power = lamp.base * shown;
