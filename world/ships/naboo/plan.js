@@ -171,9 +171,9 @@ export const BUDGET = {
   hold: 32000,                                      // the hold and the hyperdrive bay
   corridor: 27500,                                  // the passage, the curved corridor and the storage bay
   throne: 26000,
-  cockpit: 32000,                                   // the cockpit, and the lift car in the hold
+  cockpit: 71000,                                   // the cockpit, and the lift car in the hold
   entry: 3000,                                      // the opening's lining and the rams round the hull outside
-  seen: 90000,
+  seen: 100000,
 };
 
 // The rework's shared measurements. The live parts still use the dimensions above until their
@@ -255,7 +255,7 @@ export const TARGET_AREAS = {
     area('lift', 'Interdeck lift', 3000, 0, [HUMAN_LIFT[0], 0, HUMAN_LIFT[1]], [circle(HUMAN_LIFT, 0.64)]),
   ],
   cockpit: [
-    area('cockpit', 'Cockpit', 29000, 4, [0, 0, -1.2], [
+    area('cockpit', 'Cockpit', 68000, 4, [0, 0, -1.2], [
       ellipse(TARGET_FITTINGS.cockpit.at, TARGET_FITTINGS.cockpit.half),
       rect([0, HOLD_JOIN], [0.72, 0.4]),
       rect([0, CAB_AFT], [CAB_DOOR_HALF - 0.22, 0.4]),
