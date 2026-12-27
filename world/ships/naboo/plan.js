@@ -173,7 +173,7 @@ export const BUDGET = {
   throne: 26000,
   cockpit: 71000,                                   // the cockpit, and the lift car in the hold
   entry: 3000,                                      // the opening's lining and the rams round the hull outside
-  seen: 100000,
+  seen: 114000,
 };
 
 // The rework's shared measurements. The live parts still use the dimensions above until their
