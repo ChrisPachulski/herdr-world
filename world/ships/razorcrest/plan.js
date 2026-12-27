@@ -468,11 +468,11 @@ export const FIT = {
 // zones through its doorways may hold.
 export const BUDGET = {
   ramp: 4000,                                       // the inside of the stern doorway
-  hold: 48500,
+  hold: 82500,
   bunk: 15750,                                      // the alcove, the corridor and the ladder
   cockpit: 30000,                                   // the cockpit, the ladder's head and the crawlspace
   entry: 3000,                                      // what is hung round the hull outside while boarding
-  seen: 92800,
+  seen: 127000,
 };
 
 // How long the jump to hyperspace plays, seconds.
@@ -577,7 +577,7 @@ export const AREAS = {
       id: 'hold',
       name: 'Main hold',
       zone: 'hold',
-      budget: 48900,
+      budget: 82500,
       lights: 3,
       spawn: { at: [0, 0, -8.6], facing: Math.PI },
       // The floor runs on a little under the ramp's sill and through the forward bulkhead's opening
