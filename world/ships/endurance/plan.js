@@ -424,7 +424,7 @@ export const AREAS = {
     {
       id: 'tube',
       name: ROOMS.tube.name,
-      budget: 6000,
+      budget: 6500,
       lights: 1,
       spawn: { at: [0, CRAFT, 3.8], facing: PI },
       shapes: [{ ...box(-TUBE.walk, TUBE.walk, ROOMS.tube.z[0], TUBE.end), y: CRAFT }],
@@ -443,7 +443,7 @@ export const AREAS = {
     {
       id: 'tunnel',
       name: ROOMS.tunnel.name,
-      budget: 6000,
+      budget: 6600,
       lights: 1,
       spawn: { at: spawnOf('tunnel', 1.0), facing: PI / 2 },
       shapes: deck('tunnel', THROUGH),
@@ -453,7 +453,7 @@ export const AREAS = {
     {
       id: 'corridor',
       name: ROOMS.corridor.name,
-      budget: 5000,
+      budget: 6800,
       lights: 1,
       spawn: { at: spawnOf('corridor', 1.0), facing: PI / 2 },
       shapes: deck('corridor', THROUGH),
@@ -597,7 +597,7 @@ export const PORCH = {
 // zones through its doorways may hold.
 export const BUDGET = {
   command: 31000,  // the airlock and the cockpit
-  dock: 31000,     // the docking tube, the supply module, the tunnel and the corridor
+  dock: 33900,     // the docking tube, the supply module, the tunnel and the corridor
   hab: 27000,      // the cryo-lab and the crew quarters
   lab: 31000,      // the command module's flight deck and comms room
   entry: 3000,     // what is hung round the hull outside while boarding
