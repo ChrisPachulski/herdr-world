@@ -3,7 +3,8 @@
 import { THREE, std, basic, box, cyl, glow, sign, text, fitFont } from '../../../storyboard/rig.js';
 import { KELVIN, SICKBAY } from './plan.js';
 import { FACE, hash, pile, tiled, board, keys, placard } from './engineering.js';
-import { alarm, alertPanel, flash, hitBox, findable, found } from './kit.js';
+import { alarm, alertPanel, flash, hitBox, findable, found, mirrorRoom, roundedBox, smoothed } from './kit.js';
+import { occlude, palette, surroundings, wear } from '../../../storyboard/shipkit.js';
 
 const { Y, BEARING, DEEP, C, TALL, EXAM, WARD, OFFICE, V, DOOR, INNER, BEDS, PANEL, BARS, FRAME, point, IN, ALONE, STAND_IN, SPAWN } = SICKBAY;
 export const { AREAS, DOORWAYS } = SICKBAY;
@@ -20,18 +21,33 @@ const BED = KELVIN.sickbay.bed;
 const WARD_END = WARD[1];
 const DIAGNOSTIC = { u: OFFICE[0] - 0.12, v: 1.65, y: 1.77, w: 3.28, h: 1.72 };
 
+// None of these glows: the lamps, the room's soft light and the fill (worn, below) light them.
 function finish(kelvin) {
+  const textile = std('#FFFFFF', { rough: 0.98 });
+  textile.map = tiled(128, ribbing, (EXAM[1] - WARD[0]) / 0.6, 1);
+  const paint = (color, rough, metal = 0, side = THREE.FrontSide) => std(color, { rough, metal, side, flat: false });
   return {
     ...kelvin,
-    ivory: std('#DFE2D9', { rough: 0.44, emissive: '#919C94', ei: 0.13 }),
-    wall: std('#ACB9B2', { rough: 0.64, emissive: '#819B95', ei: 0.1 }),
-    navy: std('#334852', { rough: 0.46, metal: 0.08, emissive: '#52687B', ei: 0.16 }),
-    walnut: std('#634236', { rough: 0.42, emissive: '#674335', ei: 0.12 }),
-    ceiling: std('#28373C', { rough: 0.77, emissive: '#61727A', ei: 0.13 }),
-    linen: std('#9EA5A8', { rough: 0.86, flat: false }),
-    cushion: std('#737E82', { rough: 0.7, flat: false }),
-    curtain: std('#9A9891', { rough: 0.9, flat: false, side: THREE.DoubleSide }),
-    chrome: std('#ABB9BD', { rough: 0.35, metal: 0.3, emissive: '#73868D', ei: 0.16 }),
+    textile,
+    floor: paint('#B3B6AC', 0.42),
+    ivory: paint('#DFE2D9', 0.4),
+    wall: paint('#ACB9B2', 0.6),
+    navy: paint('#3A5261', 0.44, 0.12),
+    walnut: paint('#6E4636', 0.4),
+    ceiling: paint('#28373C', 0.77),
+    graphite: paint('#202B33', 0.5, 0.19),
+    linen: paint('#9EA5A8', 0.86),
+    cushion: paint('#737E82', 0.6),
+    curtain: paint('#9A9891', 0.9, 0, THREE.DoubleSide),
+    chrome: paint('#ABB9BD', 0.32, 0.45),
+    hood: paint('#E5E9E6', 0.42, 0, THREE.DoubleSide),
+    steel: paint('#B9C1C6', 0.3, 0.7),
+    brass: paint('#B08A3C', 0.35, 0.7),
+    satchel: paint('#4A3324', 0.6),
+    shade: paint('#2E5A3A', 0.5),
+    pot: paint('#6A4A2E', 0.8),
+    leaf: paint('#3E7C4A', 0.7),
+    bottles: ['#5E8A82', '#AF815E', '#7192AF'].map((color) => paint(color, 0.25)),
   };
 }
 
@@ -47,7 +63,9 @@ function ribbing(pen, w, h) {
   }
 }
 
-function roundSolid(w, h, d, r, segments = 4) {
+// A plate or a cushion with rounded corners, its rims eased by `ease`.
+function roundSolid(w, h, d, r, ease = 0.012) {
+  const soft = Math.min(ease, d * 0.36, r * 0.6);
   const a = w / 2;
   const b = h / 2;
   const edge = new THREE.Shape();
@@ -60,7 +78,59 @@ function roundSolid(w, h, d, r, segments = 4) {
   edge.quadraticCurveTo(-a, b, -a, b - r);
   edge.lineTo(-a, -b + r);
   edge.quadraticCurveTo(-a, -b, -a + r, -b);
-  return new THREE.ExtrudeGeometry(edge, { depth: d, bevelEnabled: false, curveSegments: segments }).translate(0, 0, -d / 2);
+  const deep = d - soft * 2;
+  return smoothed(new THREE.ExtrudeGeometry(edge, {
+    depth: deep, curveSegments: r > 0.06 ? 5 : 3, bevelEnabled: true, bevelSegments: soft > 0.0125 ? 2 : 1, bevelSize: soft, bevelThickness: soft, bevelOffset: -soft,
+  }).translate(0, 0, -deep / 2), 0.9);
+}
+
+// A box with its edges eased, so they catch the light. Slivers and lamps keep plain edges: nothing
+// would show on them.
+function eased(material, w, h, d, r = 0.012) {
+  const thin = Math.min(w, h, d);
+  const sliver = thin < 0.02 || (thin < 0.035 && Math.max(w, h, d) < 0.2);
+  return sliver || !material.isMeshStandardMaterial ? new THREE.BoxGeometry(w, h, d) : roundedBox(w, h, d, Math.min(r, thin * 0.34));
+}
+
+// A turned part from the profile up its side, [radius, height] from the foot.
+const turned = (profile, sides) => smoothed(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides), 0.9);
+
+// A round part, its rims eased the same way.
+function drum(top, base, h, sides = 10) {
+  const wide = Math.max(top, base);
+  const n = Math.max(sides, wide > 0.1 ? 40 : wide > 0.036 ? 24 : 14);
+  if (h < 0.015 || wide < 0.02) return new THREE.CylinderGeometry(top, base, h, n);
+  const r = Math.min(0.01, h * 0.3, top * 0.4, base * 0.4);
+  const rim = (radius, end) => [0, 1, 2].map((i) => {
+    const a = (Math.PI / 4) * (end < 0 ? i : 2 - i);
+    return [radius - r + r * Math.sin(a), end * (h / 2 - r + r * Math.cos(a))];
+  });
+  return turned([[0, -h / 2], ...rim(base, -1), ...rim(top, 1), [0, h / 2]], n);
+}
+
+// A pile of eased parts. The fourth number of a part's place moves nothing: it counts in the mark
+// its join is known by (fixed.js), so a join stored when the parts were sharp is not taken for it.
+const EASED = 0.01;
+function heaped(parent) {
+  const heap = pile(parent);
+  const put = (material, geometry, at = [0, 0, 0], turn) => heap.put(material, geometry, [...at, EASED], turn);
+  return {
+    put,
+    done: heap.done,
+    // Walls, floors and ceilings, whose edges meet others.
+    plain: (material, w, h, d, at, turn) => put(material, () => new THREE.BoxGeometry(w, h, d), at, turn),
+    box: (material, w, h, d, at, turn, r) => put(material, () => eased(material, w, h, d, r), at, turn),
+    cyl: (material, r0, r1, h, at, turn, sides) => put(material, () => drum(r0, r1, h, sides), at, turn),
+    rod: (material, a, b, r) => heap.rod(material, a, b, r, 12),
+  };
+}
+
+// One eased part on its own.
+function part(parent, geometry, material, x, y, z) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
 }
 
 // The medical viewer: the outline of a body, front on, its organs lit within it, a grid behind
@@ -247,44 +317,42 @@ function readout(entry, line, tag) {
 
 // The slate and walnut equipment wall is continuous across the open treatment aisle.
 function shell(areas, m) {
-  const floor = std('#B3B6AC', { rough: 0.6, emissive: '#696F6B', ei: 0.15 });
-  const textile = std('#FFFFFF', { rough: 0.98 });
-  textile.map = tiled(128, ribbing, (EXAM[1] - WARD[0]) / 0.6, 1);
-  const shells = areas.map(pile);
+  const { floor, textile } = m;
+  const shells = areas.map(heaped);
   for (const [i, [u0, u1]] of [WARD, EXAM, OFFICE].entries()) {
     const p = shells[i];
     const w = u1 - u0;
     const u = (u1 + u0) / 2;
-    p.box(floor, w, 0.1, DEEP, [u, -0.05, 0]);
-    p.box(i < 2 ? m.ceiling : m.wall, w, 0.12, DEEP, [u, TALL + 0.04, 0]);
-    p.box(m.wall, w, TALL, 0.16, [u, TALL / 2, V[1] + 0.08]);
+    p.plain(floor, w, 0.1, DEEP, [u, -0.05, 0]);
+    p.plain(i < 2 ? m.ceiling : m.wall, w, 0.12, DEEP, [u, TALL + 0.04, 0]);
+    p.plain(m.wall, w, TALL, 0.16, [u, TALL / 2, V[1] + 0.08]);
     p.box(m.navy, w, 0.1, 0.08, [u, 0.05, V[1] - 0.04]);
     for (const v of [-2.6, 0.6, 2.85]) {
       p.box(m.navy, w, 0.09, 0.21, [u, TALL - 0.056, v]);
       for (const k of [-1, 1]) p.box(m.white, w * 0.43, 0.012, 0.064, [u + k * w * 0.245, TALL - 0.103, v]);
     }
     if (i < 2) {
-      for (const v of [-1.5, 1.5]) p.box(textile, w, 0.012, 1.43, [u, 0.002, v]);
+      for (const v of [-1.5, 1.5]) p.plain(textile, w, 0.012, 1.43, [u, 0.002, v]);
       p.box(m.walnut, w, 0.18, 0.22, [u, TALL - 0.12, V[1] - 0.16]);
     }
   }
   const [wardShell, examShell, officeShell] = shells;
   for (const [p, u, side] of [[wardShell, WARD[0], -1], [officeShell, OFFICE[1], 1]]) {
-    p.box(m.wall, 0.16, TALL, DEEP, [u + side * 0.08, TALL / 2, 0]);
+    p.plain(m.wall, 0.16, TALL, DEEP, [u + side * 0.08, TALL / 2, 0]);
     p.box(m.navy, 0.065, 0.12, DEEP, [u - side * 0.035, 0.06, 0]);
   }
   for (const [p, lo, hi] of [[wardShell, WARD[0], WARD_END], [examShell, WARD_END, -DOOR.wide / 2], [examShell, DOOR.wide / 2, EXAM[1]], [officeShell, OFFICE[0], OFFICE[1]]]) {
     const u = (lo + hi) / 2;
     const wide = hi - lo;
-    p.box(m.wall, wide, TALL, 0.18, [u, TALL / 2, V[0]]);
+    p.plain(m.wall, wide, TALL, 0.18, [u, TALL / 2, V[0]]);
     p.box(m.navy, wide, 0.12, 0.06, [u, 0.06, V[0] + 0.105]);
     p.box(m.walnut, wide, 0.11, 0.035, [u, 2.71, V[0] + 0.105]);
   }
   const u = OFFICE[0];
   const d0 = INNER.v - INNER.wide / 2;
   const d1 = INNER.v + INNER.wide / 2;
-  for (const [lo, hi] of [[V[0], d0], [d1, V[1]]]) examShell.box(m.wall, 0.19, TALL, hi - lo, [u, TALL / 2, (lo + hi) / 2]);
-  examShell.box(m.wall, 0.19, TALL - INNER.high, INNER.wide, [u, (TALL + INNER.high) / 2, INNER.v]);
+  for (const [lo, hi] of [[V[0], d0], [d1, V[1]]]) examShell.plain(m.wall, 0.19, TALL, hi - lo, [u, TALL / 2, (lo + hi) / 2]);
+  examShell.plain(m.wall, 0.19, TALL - INNER.high, INNER.wide, [u, (TALL + INNER.high) / 2, INNER.v]);
   for (const k of [-1, 1]) {
     examShell.box(m.chrome, 0.22, INNER.high, 0.045, [u, INNER.high / 2, INNER.v + k * INNER.wide / 2]);
     examShell.box(m.chrome, 0.052, DOOR.high, 0.24, [k * DOOR.wide / 2, DOOR.high / 2, V[0]]);
@@ -303,10 +371,10 @@ function doors(room, own, m) {
   const pair = (at, open, wide, high, material, across) => {
     const leaves = [-1, 1].map((s) => {
       const leaf = across
-        ? box(room, wide / 2, high, 0.05, material, at[0] + s * (wide / 4), high / 2, at[1], false)
-        : box(room, 0.05, high, wide / 2, material, at[0], high / 2, at[1] + s * (wide / 4), false);
+        ? part(room, eased(material, wide / 2, high, 0.05), material, at[0] + s * (wide / 4), high / 2, at[1])
+        : part(room, eased(material, 0.05, high, wide / 2), material, at[0], high / 2, at[1] + s * (wide / 4));
       const [wx, wz] = across ? [wide / 2 - 0.05, 0.018] : [0.018, wide / 2 - 0.05];
-      box(leaf, wx, 0.08, wz, m.chrome, across ? 0 : -0.031, 0.66, across ? 0.031 : 0, false);
+      part(leaf, eased(m.chrome, wx, 0.08, wz), m.chrome, across ? 0 : -0.031, 0.66, across ? 0.031 : 0);
       leaf.userData.home = across ? leaf.position.x : leaf.position.z;
       leaf.userData.side = s;
       return leaf;
@@ -319,18 +387,18 @@ function doors(room, own, m) {
 
 // Treatment beds have separate upholstered leaves, with metal pivots and a tapered pedestal.
 function biobed(p, m, u, v, raised = 0.08) {
-  p.put(m.ivory, () => roundSolid(0.72, 1.12, 0.10, 0.14, 3), [u, 0.07, v], [-Math.PI / 2, 0, 0]);
+  p.put(m.ivory, () => roundSolid(0.72, 1.12, 0.10, 0.14, 0.03), [u, 0.07, v], [-Math.PI / 2, 0, 0]);
   p.cyl(m.ivory, 0.24, 0.31, 0.58, [u, 0.36, v], [0, 0, 0], 18);
   p.cyl(m.chrome, 0.25, 0.26, 0.055, [u, 0.49, v], [0, 0, 0], 18);
-  p.put(m.navy, () => roundSolid(BED.width + 0.03, BED.length - 0.20, 0.085, 0.12, 3), [u, 0.65, v], [-Math.PI / 2, 0, 0]);
+  p.put(m.navy, () => roundSolid(BED.width + 0.03, BED.length - 0.20, 0.085, 0.12, 0.02), [u, 0.65, v], [-Math.PI / 2, 0, 0]);
   for (const [offset, length, angle] of [[-0.83, 0.46, 0.17], [-0.16, 0.85, 0], [0.61, 0.76, -raised]]) {
     const y = 0.78 + (offset > 0 ? raised * 0.35 : 0);
-    p.put(m.ivory, () => roundSolid(BED.width, length, 0.095, 0.09), [u, y, v + offset], [-Math.PI / 2 + angle, 0, 0]);
-    p.put(m.cushion, () => roundSolid(BED.width - 0.08, length - 0.028, 0.054, 0.075), [u, y + 0.075, v + offset], [-Math.PI / 2 + angle, 0, 0]);
+    p.put(m.ivory, () => roundSolid(BED.width, length, 0.095, 0.09, 0.022), [u, y, v + offset], [-Math.PI / 2 + angle, 0, 0]);
+    p.put(m.cushion, () => roundSolid(BED.width - 0.08, length - 0.028, 0.054, 0.075, 0.019), [u, y + 0.075, v + offset], [-Math.PI / 2 + angle, 0, 0]);
   }
   for (const k of [-1, 1]) p.cyl(m.chrome, 0.052, 0.052, 0.05, [u + k * 0.4, 0.77, v + 0.22], [0, 0, Math.PI / 2], 10);
   p.put(m.linen, () => roundSolid(BED.width + 0.009, 0.32, 0.036, 0.04), [u, BED.height, v - 0.46], [-Math.PI / 2, 0, 0]);
-  for (const k of [-1, 1]) p.put(m.linen, () => roundSolid(0.32, 0.17, 0.02, 0.035, 3), [u + k * 0.417, 0.82, v - 0.46], [0, Math.PI / 2, 0]);
+  for (const k of [-1, 1]) p.put(m.linen, () => roundSolid(0.32, 0.17, 0.02, 0.035), [u + k * 0.417, 0.82, v - 0.46], [0, Math.PI / 2, 0]);
   p.box(m.chrome, 0.56, 0.13, 0.025, [u, 0.73, v - 1.07], [-0.17, 0, 0]);
 }
 
@@ -370,8 +438,8 @@ function treatmentLamp(parent, p, m, joints, radius, turn) {
   head.position.set(...joints[3]);
   head.rotation.set(...turn);
   parent.add(head);
-  cyl(head, radius * 0.77, radius, 0.11, m.ivory, 0, 0, -0.01, 20, false).rotation.x = Math.PI / 2;
-  cyl(head, radius * 0.96, radius * 0.96, 0.027, m.chrome, 0, 0, 0.055, 20, false).rotation.x = Math.PI / 2;
+  part(head, drum(radius * 0.77, radius, 0.11, 40), m.ivory, 0, 0, -0.01).rotation.x = Math.PI / 2;
+  part(head, drum(radius * 0.96, radius * 0.96, 0.027, 40), m.chrome, 0, 0, 0.055).rotation.x = Math.PI / 2;
   const face = sign(head, radius * 2, radius * 2, (pen, w, h) => {
     pen.save();
     pen.beginPath();
@@ -419,7 +487,7 @@ function diagnostic(room, own, m) {
   wall.position.set(u, y, v);
   wall.rotation.y = -Math.PI / 2;
   room.add(wall);
-  const p = pile(wall);
+  const p = heaped(wall);
   p.box(m.ceiling, w + 0.79, h + 0.43, 0.039, [0, -0.02, -0.015]);
   p.put(m.walnut, () => roundSolid(w + 0.14, h + 0.14, 0.06, 0.10), [0, 0, 0]);
   p.put(m.chrome, () => roundSolid(w, h, 0.065, 0.09), [0, 0, 0.03]);
@@ -442,9 +510,7 @@ function diagnostic(room, own, m) {
       p.box(m.chrome, 0.24, 0.016, 0.031, [k * 1.27, cy + 0.029, 0.179]);
       for (const dx of [-0.18, -0.068]) {
         const x = k * (1.16 + dx);
-        p.put(m.chrome, () => new THREE.LatheGeometry([
-          [0.021, 0.008], [0.035, 0.023], [0.041, 0.018], [0.041, 0],
-        ].map(([r, y]) => new THREE.Vector2(r, y)), 10), [x, cy, 0.168], [Math.PI / 2, 0, 0]);
+        p.put(m.chrome, () => turned([[0.041, 0], [0.041, 0.018], [0.035, 0.023], [0.021, 0.008]], 18), [x, cy, 0.168], [Math.PI / 2, 0, 0]);
         const light = (j + (dx === -0.18 ? 0 : 2)) % 4 ? m.amber : m.red;
         p.cyl(light, 0.021, 0.024, 0.011, [x, cy, 0.175], [Math.PI / 2, 0, 0], 10);
         if (j % 2 === 0) glow(wall, light === m.amber ? '#FFC184' : '#FA6249', 0.19, x, cy, 0.200, 0.43);
@@ -464,7 +530,7 @@ function diagnostic(room, own, m) {
     monitor.position.set(-1.56, dy, 0.49);
     monitor.rotation.set(pitch, 0.13, 0.055);
     wall.add(monitor);
-    const housing = pile(monitor);
+    const housing = heaped(monitor);
     housing.put(m.ivory, () => roundSolid(0.61, 0.43, 0.12, 0.045), [0, 0, 0]);
     housing.put(m.graphite, () => roundSolid(0.55, 0.36, 0.09, 0.031), [0, 0.015, 0.03]);
     housing.done();
@@ -494,17 +560,16 @@ function cabinets(p, m, u, width, v, rows) {
 }
 
 function examination(room, own, m) {
-  const p = pile(room);
+  const p = heaped(room);
   biobed(p, m, 0, 1.25);
   sign(room, 0.48, 0.09, keys(7, 2, 9, '#213340'), { y: 0.748, z: 0.16, ry: Math.PI, rx: 0.17, ppm: 360 });
   for (const s of [-1, 1]) p.rod(m.chrome, [s * 0.43, 0.89, 0.22], [s * 0.43, 0.89, 2.18], 0.019);
   const frame = new THREE.Group();
   frame.position.set(0, 0, FRAME.shut);
   room.add(frame);
-  const scanner = pile(frame);
-  const hood = std('#E5E9E6', { rough: 0.42, side: THREE.DoubleSide });
-  const arch = (r, length) => new THREE.CylinderGeometry(r, r, length, 16, 1, true, Math.PI / 2, Math.PI);
-  scanner.put(hood, arch(0.48, 0.24), [0, 1.10, 0], [Math.PI / 2, 0, 0]);
+  const scanner = heaped(frame);
+  const arch = (r, length) => new THREE.CylinderGeometry(r, r, length, 40, 1, true, Math.PI / 2, Math.PI);
+  scanner.put(m.hood, arch(0.48, 0.24), [0, 1.10, 0], [Math.PI / 2, 0, 0]);
   scanner.put(m.curtain, arch(0.466, 0.20), [0, 1.10, 0], [Math.PI / 2, 0, 0]);
   for (const k of [-1, 1]) scanner.box(m.chrome, 0.055, 0.22, 0.16, [k * 0.47, 1.0, 0]);
   const frameLamps = basic('#77DCF5');
@@ -576,7 +641,7 @@ function curtain(p, m, u, length, fraction) {
   const top = high - 0.08;
   const start = V[1] - 0.18;
   const drawn = length * fraction;
-  const cloth = new THREE.PlaneGeometry(drawn, top - 0.45, 32, 3);
+  const cloth = new THREE.PlaneGeometry(drawn, top - 0.45, 96, 4);
   const points = cloth.attributes.position;
   for (let i = 0; i < points.count; i += 1) {
     const across = points.getX(i) / drawn + 0.5;
@@ -588,7 +653,7 @@ function curtain(p, m, u, length, fraction) {
   cloth.computeVertexNormals();
   p.put(m.curtain, cloth, [u, (top + 0.45) / 2, start]);
   p.rod(m.chrome, [u, high, start], [u, high, start - length], 0.024);
-  for (let i = 0; i < 7; i += 1) p.rod(m.chrome, [u, high, start - drawn * (i + 0.5) / 7], [u, top, start - drawn * (i + 0.5) / 7], 0.014, 6);
+  for (let i = 0; i < 7; i += 1) p.rod(m.chrome, [u, high, start - drawn * (i + 0.5) / 7], [u, top, start - drawn * (i + 0.5) / 7], 0.014);
 }
 
 // Four suspended monitors keep the existing live session bars, pulse lamps and context pointers.
@@ -598,7 +663,7 @@ function bedMonitor(room, m, u, i) {
   screen.position.set(u, y, 3.62);
   screen.rotation.set(0, Math.PI, 0);
   room.add(screen);
-  const housing = pile(screen);
+  const housing = heaped(screen);
   housing.put(m.ivory, () => roundSolid(PANEL.w + 0.14, PANEL.h + 0.15, 0.12, 0.055), [0, 0, 0]);
   housing.put(m.navy, () => roundSolid(PANEL.w + 0.032, PANEL.h + 0.025, 0.025, 0.035), [0, 0, 0.066]);
   housing.rod(m.chrome, [0.46, PANEL.h / 2 + 0.06, -0.03], [0.46, TALL - y, -0.03], 0.028);
@@ -635,13 +700,13 @@ function bedMonitor(room, m, u, i) {
 function swivel(p, m, u, v, turn) {
   p.cyl(m.chrome, 0.25, 0.28, 0.05, [u, 0.033, v], [0, 0, 0], 16);
   p.cyl(m.chrome, 0.039, 0.052, 0.42, [u, 0.24, v]);
-  p.put(m.ivory, () => roundSolid(0.57, 0.54, 0.105, 0.10), [u, 0.47, v], [-Math.PI / 2, 0, 0]);
-  p.put(m.linen, () => roundSolid(0.46, 0.46, 0.075, 0.09), [u, 0.53, v], [-Math.PI / 2, 0, 0]);
-  p.put(m.ivory, () => roundSolid(0.55, 0.47, 0.11, 0.10), [u, 0.72, v + turn * 0.24], [-turn * 0.13, 0, 0]);
+  p.put(m.ivory, () => roundSolid(0.57, 0.54, 0.105, 0.10, 0.03), [u, 0.47, v], [-Math.PI / 2, 0, 0]);
+  p.put(m.linen, () => roundSolid(0.46, 0.46, 0.075, 0.09, 0.027), [u, 0.53, v], [-Math.PI / 2, 0, 0]);
+  p.put(m.ivory, () => roundSolid(0.55, 0.47, 0.11, 0.10, 0.035), [u, 0.72, v + turn * 0.24], [-turn * 0.13, 0, 0]);
 }
 
 function ward(room, own, m) {
-  const p = pile(room);
+  const p = heaped(room);
   own.beds = BEDS.map((u, i) => {
     const v = 2.81;
     p.box(m.walnut, 1.61, 2.82, 0.075, [u, 1.41, 3.96]);
@@ -668,7 +733,7 @@ function ward(room, own, m) {
     cabinet.rotation.y = Math.PI;
     cabinet.position.set(u, 0, -3.72);
     room.add(cabinet);
-    const join = pile(cabinet);
+    const join = heaped(cabinet);
     cabinets(join, m, 0, 1.24, 0, 6);
     join.box(m.graphite, 0.95, 0.08, 0.108, [0, 1.98, -0.263]);
     join.box(m.amber, 0.82, 0.024, 0.014, [0, 1.968, -0.32]);
@@ -701,12 +766,12 @@ function ward(room, own, m) {
 // The doctor's office: the desk with its viewer, his chair behind it and one before it, the
 // shelves on the wall behind him with their bottles, and a picture on the end wall.
 function office(room, own, m) {
-  const heap = pile(room);
+  const heap = heaped(room);
   const top = m.navy;
   const side = m.ivory;
   const shelf = m.chrome;
   const u = 4.6;
-  heap.box(top, 2.2, 0.06, 0.95, [u, 0.76, 0.95]);
+  heap.box(top, 2.2, 0.06, 0.95, [u, 0.76, 0.95], [0, 0, 0], 0.02);
   for (const s of [-1, 1]) heap.box(side, 0.08, 0.73, 0.85, [u + s * 1.0, 0.365, 0.95]);
   heap.box(side, 1.9, 0.5, 0.05, [u, 0.45, 1.35]);
   // The chair for whoever comes to see him, and the doctor's own, which can be sat in.
@@ -716,21 +781,20 @@ function office(room, own, m) {
   room.add(chair);
   for (const [group, v, back] of [[room, -0.25, -0.26], [chair, 0, 0.26]]) {
     const x = group === room ? u : 0;
-    const sit = pile(group);
+    const sit = heaped(group);
     swivel(sit, m, x, v, Math.sign(back));
     sit.done();
   }
   // Shelves on the outer wall, with bottles and jars along them.
   for (const y of [1.0, 1.45, 1.9]) heap.box(shelf, 3.4, 0.04, 0.32, [u, y, V[1] - 0.18]);
   heap.done();
-  const steel = std('#B9C1C6', { rough: 0.3, metal: 0.7 });
-  const glass = [std('#5E8A82', { rough: 0.25 }), std('#AF815E', { rough: 0.25 }), std('#7192AF', { rough: 0.25 })];
-  const jars = pile(room);
+  const jars = heaped(room);
   for (let i = 0; i < 18; i += 1) {
     const row = i % 3;
     const x = u - 1.5 + (i / 18) * 3.1 + hash(i) * 0.08;
     const h = 0.14 + hash(i + 40) * 0.16;
-    jars.cyl(glass[Math.floor(hash(i + 7) * 3)], 0.04, 0.05, h, [x, 1.02 + row * 0.45 + h / 2, V[1] - 0.18], [0, 0, 0], 8);
+    // A shouldered bottle with a stopper.
+    jars.put(m.bottles[Math.floor(hash(i + 7) * 3)], () => turned([[0, 0], [0.045, 0], [0.05, 0.005], [0.05, h * 0.6], [0.045, h * 0.69], [0.02, h * 0.79], [0.018, h * 0.87], [0.026, h * 0.88], [0.026, h * 0.98], [0.022, h], [0, h]], 16), [x, 1.02 + row * 0.45, V[1] - 0.18]);
   }
   jars.done();
   // The viewer on the desk, which shows every session.
@@ -739,19 +803,19 @@ function office(room, own, m) {
   screen.position.set(u - 0.65, 0.99, 1.15);
   screen.rotation.x = -0.2;
   room.add(screen);
-  box(screen, 0.46, 0.34, 0.08, top, 0, 0, 0, false);
+  part(screen, eased(top, 0.46, 0.34, 0.08, 0.02), top, 0, 0, 0);
   own.desk = board(screen, 0.4, 0.28, deskSessions([], false), { z: 0.045, ppm: 600 });
   // His things: a lamp on the desk, his bag, a model of a molecule, a plant, and his diploma.
-  const brass = std('#B08A3C', { rough: 0.35, metal: 0.7 });
-  const things = pile(room);
+  const { brass, steel } = m;
+  const things = heaped(room);
   things.cyl(brass, 0.08, 0.1, 0.03, [u + 0.75, 0.805, 1.2], [0, 0, 0], 12);
   things.cyl(brass, 0.012, 0.012, 0.36, [u + 0.75, 0.98, 1.2], [0, 0, 0], 6);
-  things.cyl(std('#2E5A3A', { rough: 0.6 }), 0.13, 0.07, 0.12, [u + 0.75, 1.16, 1.15], [0.4, 0, 0], 12);
-  things.box(std('#3A2A1E', { rough: 0.8 }), 0.42, 0.24, 0.2, [u + 0.25, 0.91, 0.75]);
+  things.cyl(m.shade, 0.13, 0.07, 0.12, [u + 0.75, 1.16, 1.15], [0.4, 0, 0], 12);
+  things.box(m.satchel, 0.42, 0.24, 0.2, [u + 0.25, 0.91, 0.75], [0, 0, 0], 0.035);
   things.box(brass, 0.3, 0.02, 0.02, [u + 0.25, 1.04, 0.75]);
   for (let i = 0; i < 7; i += 1) things.cyl(i % 2 ? steel : brass, 0.03, 0.03, 0.06, [u - 0.1 + Math.cos(i * 0.9) * 0.08, 0.86 + i * 0.05, 1.2 + Math.sin(i * 0.9) * 0.08], [0, 0, 0], 8);
-  things.cyl(std('#6A4A2E', { rough: 0.8 }), 0.16, 0.12, 0.34, [OFFICE[1] - 0.35, 0.17, V[1] - 0.45], [0, 0, 0], 12);
-  for (let i = 0; i < 6; i += 1) things.box(std('#3E7C4A', { rough: 0.8 }), 0.05, 0.5, 0.18, [OFFICE[1] - 0.35, 0.55, V[1] - 0.45], [0.35 * Math.cos(i), (i / 6) * Math.PI, 0.35 * Math.sin(i)]);
+  things.cyl(m.pot, 0.16, 0.12, 0.34, [OFFICE[1] - 0.35, 0.17, V[1] - 0.45], [0, 0, 0], 12);
+  for (let i = 0; i < 6; i += 1) things.box(m.leaf, 0.05, 0.5, 0.18, [OFFICE[1] - 0.35, 0.55, V[1] - 0.45], [0.35 * Math.cos(i), (i / 6) * Math.PI, 0.35 * Math.sin(i)]);
   things.box(brass, 0.56, 0.42, 0.03, [OFFICE[0] + 0.12, 1.75, 0.9], [0, Math.PI / 2, 0]);
   things.done();
   sign(room, 0.48, 0.34, placard('MEDICAL DEGREE', '#324752', '#E4E6DB'), { x: OFFICE[0] + 0.14, y: 1.75, z: 0.9, ry: Math.PI / 2, ppm: 300 });
@@ -803,8 +867,59 @@ export function build({ zones, mats }) {
   own.alert = alarm(lamps);
   alertPanel(examArea, own.alert, 0.9, 0.08, 0, DOOR.high + 0.6, V[0] + 0.12);
   alertPanel(wardArea, own.alert, 0.6, 0.08, WARD[0] + 0.15, 2.58, -1.54, Math.PI / 2);
-  zone.add(new THREE.HemisphereLight('#DCE8F0', '#685B51', 0.73));
+  zone.add(new THREE.HemisphereLight('#DCE8F0', '#8A7D70', 0.74));
+  worn(zone, own, m);
   return own;
+}
+
+// Sickbay is kept clean: hardly any grime and no chipped paint, but every surface has the grain of
+// what it is made of, from the photographed sets (wear.js SETS), laid a little stronger than life so
+// that it shows from across the room. Screens, lamps and light bars are left as they are.
+function worn(zone, own, m) {
+  const ship = 'enterprise-sickbay';
+  palette(ship, {
+    sky: new THREE.Color('#C9DADF').multiplyScalar(0.2),
+    ground: new THREE.Color('#8E8478').multiplyScalar(0.14),
+    ahead: new THREE.Color('#9FC8D0').multiplyScalar(0.2),
+  });
+  // What its polished floor and metal mirror: a dark ceiling crossed by white light bars over pale
+  // walls, with the lit screens at eye height.
+  surroundings(ship, mirrorRoom({
+    ceiling: [0.05, 0.06, 0.065], floor: [0.05, 0.05, 0.045], walls: [0.2, 0.21, 0.2], bays: 6,
+    lamps: [[[5, 5.4, 5.6], 0.9, 8, 0.005], [[4, 4.4, 4.6], 0.45, 12, 0.002], [[0.5, 1.6, 1.8], 0.1, 9, 0.006]],
+  }));
+  const base = { ship, room: ship, ahead: 0, tint: '#F6FAF8', dirt: '#4A4A44', scale: 1.6, grime: 0.08, chips: 0, relief: 0.05, contrast: 1.1, mirror: 0.3, spread: 0.04 };
+  const enamel = { set: 'plastic', setScale: 0.6, setStrength: [1.6, 3.5, 3], mirror: 0.6 };
+  const brushed = { set: 'metal', setScale: 0.3, setStrength: [1.2, 2, 1.2] };
+  const hide = { set: 'leather', setScale: 0.7, setStrength: [1.4, 11, 4], mirror: 0.6 };
+  const cloth = { set: 'suede', setScale: 0.4, setStrength: [0.35, 9, 1], mirror: 0 };
+  const boards = { set: 'veneer', setScale: 0.7, setStrength: [5, 1.2, 2], mirror: 0.6 };
+  const tuned = {
+    floor: { set: 'rubber', setScale: 1.2, setStrength: [0.7, 3, 1.5], grime: 0.2, mirror: 0.8 },
+    textile: { set: 'carpet', setScale: 0.7, setStrength: [0.8, 3, 1], mirror: 0 },
+    ivory: enamel,
+    hood: enamel,
+    wall: { ...enamel, setScale: 0.8, setStrength: [1.3, 4, 3], mirror: 0.3 },
+    ceiling: { ...enamel, setStrength: [0.8, 1.5, 0.5], mirror: 0.1, fill: 2 },
+    navy: { ...brushed, setScale: 0.5, setStrength: [1.5, 2.5, 0.9], mirror: 0.6 },
+    graphite: { ...brushed, mirror: 0.4 },
+    chrome: { ...brushed, mirror: 1.3 },
+    steel: { ...brushed, mirror: 1.3 },
+    brass: { ...brushed, mirror: 1.3 },
+    walnut: boards,
+    cushion: hide,
+    satchel: { ...hide, setScale: 0.3 },
+    linen: cloth,
+    curtain: { ...cloth, setScale: 0.45 },
+  };
+  for (const [name, how] of Object.entries(tuned)) wear(m[name], { ...base, ...how });
+  for (const material of [...m.bottles, m.shade, m.pot, m.leaf]) wear(material, { ...base, mirror: 0.7 });
+  // Neither what moves nor the unseen boxes for pointing take part in the shade.
+  const skip = [own.frame, own.sweep, own.hiss, ...own.doors.flatMap(({ leaves }) => leaves)];
+  for (const bed of own.beds) skip.push(...bed.bars, ...bed.marks, ...bed.pulse, bed.pointer);
+  zone.traverse((o) => { if (o.isMesh && o.material.visible === false) skip.push(o); });
+  // Softer than the other rooms': pale walls would draw a full shade as black lines in the corners.
+  occlude(zone, { skip, strength: 0.4, spread: 0.55, floor: 0.35, direct: 0.6 });
 }
 
 ///////////////
