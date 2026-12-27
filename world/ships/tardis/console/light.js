@@ -17,6 +17,7 @@ uniform vec3 rotor;                                 // the column's light, the l
 uniform vec3 lamps;
 uniform vec3 walls;
 uniform vec3 under;
+uniform float alarm;
 uniform vec4 ripple[4];                             // where a control was last worked, and how long ago
 uniform vec3 fogColor;
 uniform float fogDensity;
@@ -28,6 +29,35 @@ varying vec4 vTrait;
 varying vec3 vTint;
 float number(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float mist(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(number(i), number(i + vec2(1.0, 0.0)), f.x), mix(number(i + vec2(0.0, 1.0)), number(i + 1.0), f.x), f.y); }
+// Light gathered into narrow folds by the hammered glass. The outer bevel
+// and the panes share the same ripples, measured in the room's metres.
+vec3 water(vec2 p, float pulse) {
+  float t = time * 0.065;
+  vec2 q = p * vec2(18.0, 28.0);
+  vec2 bend = vec2(mist(q * 0.52 + t), mist(q * 0.73 - t + 8.3));
+  q += 2.8 * bend;
+  float wave = mist(q + t);
+  float fine = mist(q * 3.3 - t + 5.1);
+  float crest = abs(wave + 0.44 * fine - 0.72);
+  float line = 1.0 - smoothstep(0.0, 0.085, crest);
+  float fleck = mist(p * 148.0 + bend * 4.0);
+  float pool = smoothstep(0.18, 0.8, bend.x * 0.6 + bend.y * 0.4);
+  float power = (0.16 + 1.24 * pool) * (0.17 + 1.34 * fine * fine + 0.78 * wave);
+  vec3 light = vec3(0.004, 1.65, 1.0) * power * (0.35 + 1.5 * fleck);
+  light += vec3(0.85, 1.9, 1.72) * line * (0.2 + fine);
+  light += vec3(1.7, 2.1, 2.0) * smoothstep(0.82, 0.99, fleck);
+  return light * (1.0 + pulse) + vec3(1.15, 2.5, 2.2) * pulse;
+}
+vec3 backlit(vec3 light, float level) {
+  // Let the hot spots go dark with the rest of the pane at the mallet's knock.
+  return mix(light, light.g * vec3(1.0, 0.16, 0.08), alarm) * level * smoothstep(0.0, 0.28, level);
+}
+// The filmic curve bleaches bright cyan. Keep the glass tinted until the
+// crests turn white, leaving the red alarm and reflections alone.
+vec3 turquoise(vec3 c) {
+  float tint = smoothstep(0.0, 0.12, c.g - c.r);
+  return c * mix(vec3(1.0), vec3(0.075 + 0.88 * smoothstep(0.64, 0.97, c.r), 1.17, 1.0), tint);
+}
 // The panel a place is over: its middle's bearing.
 float bearing(vec3 p) { return floor(atan(p.x, p.z) / 1.0471976 + 0.5) * 1.0471976; }
 float over(vec3 p) { float a = bearing(p); return p.y - (${f1(TOP.at)} - (dot(p.xz, vec2(sin(a), cos(a))) - ${f1(TOP.middle)}) * ${f1(TOP.fall)}); }
@@ -196,8 +226,8 @@ void main() {
   float kind = floor(vTrait.z + 0.5);
   float high = over(vAt);
   float out_ = length(vAt.xz);
-  float onTop = smoothstep(${f1(TOP.edge + 0.02)}, ${f1(TOP.edge - 0.06)}, out_) * step(-0.05, high);
-  float glowing = onTop * exp(-max(high, 0.0) / 0.055);
+  float onTop = (1.0 - smoothstep(${f1(TOP.edge - 0.02)}, ${f1(TOP.edge + 0.05)}, out_)) * step(-0.05, high);
+  float glowing = onTop * exp(-max(high, 0.0) / 0.13) * smoothstep(0.23, 0.46, out_);
   float pulse = onTop > 0.0 ? swell(vAt) : 0.0;
   vec3 got = vec3(0.0);
   #ifdef CLEAR
@@ -222,6 +252,10 @@ void main() {
   float open = clamp(vInk.a, 0.0, 1.0);
   float metal = vTrait.x;
   float gloss = vTrait.y;
+  // The glass bevel, enamel and porcelain have their own lamp strengths in case.js.
+  bool bevel = kind == 0.0 && abs(vTrait.w - 0.48) < 0.001;
+  bool enamel = kind == 0.0 && abs(vTrait.w - 0.12) < 0.001;
+  bool porcelain = kind == 0.0 && abs(vTrait.w - 0.3) < 0.001;
   if (kind < 0.5) base *= vTint;
   if (kind == 2.0) {
     got = base * vTint;
@@ -236,6 +270,12 @@ void main() {
     got += around(vAt, reflect(-V, N), 0.03) * (0.04 + 0.7 * pow(1.0 - edge, 4.0));
     vec3 L = lampAt(bearing(vAt)) - vAt;
     got += lamps * pow(max(dot(N, normalize(normalize(L) + V)), 0.0), 400.0) * 2.5;
+  } else if (bevel) {
+    // The bevel's ink records the irregular falloff between the clips.
+    vec2 at = vAt.xz * (1.0 + (0.97 - vAt.y) * 1.7);
+    vec3 bed = water(at, swell(vAt));
+    got = backlit(bed, under.g * 3.5 + under.r * 1.4) * base.g * (0.24 + 1.25 * mist(at * 47.0));
+    got += around(vAt, reflect(-V, N), 0.08) * 0.06;
   } else if (kind == 4.0) {
     // Solid glass: the look bends in, and is met by the picture in its foot or by the far side.
     float pattern = floor(vTrait.w), R_ = fract(vTrait.w) , seed = gloss;
@@ -247,9 +287,24 @@ void main() {
     vec2 q = vec2(dot(hit, X), dot(hit, Z)) / R_;
     vec3 tone = base * vTint;
     vec3 light = under * 1.25 + lamps * 0.5 + rotor * 0.12;
-    vec3 seen = dot(d, U) < 0.0 && dot(q, q) < 1.0 ? heart(q, pattern, seed, tone) * light : around(vAt, d, 0.12) * 0.5 + tone * light * 0.35;
+    vec3 seen;
+    if (pattern == 6.0) {
+      // Fractures in a green glass ball, with a second layer seen through it.
+      vec2 front = vec2(dot(N, X), dot(N, Z)) + dot(N, U) * vec2(0.55, -0.8);
+      vec2 back = front + vec2(dot(d, X), dot(d, Z)) * (-2.0 * dot(N, d));
+      vec3 shard = crazed(front * 7.5 + seed * 41.0 + 0.32 * mist(front * 22.0));
+      vec3 farShard = crazed(back * 8.5 - seed * 31.0);
+      float fire = (1.0 - smoothstep(0.0, 0.1, shard.x)) * shard.z
+                 + (1.0 - smoothstep(0.0, 0.08, farShard.x)) * farShard.z;
+      seen = tone * light * (0.085 + 0.56 * shard.z * farShard.z + 0.68 * fire);
+      seen += vec3(1.6, 2.0, 0.8) * light * fire * fire * fire;
+      seen *= 0.53 + 0.76 * max(dot(N, V), 0.0);
+      seen += 0.17 * around(vAt, reflect(-V, N), 0.05);
+    } else {
+      seen = dot(d, U) < 0.0 && dot(q, q) < 1.0 ? heart(q, pattern, seed, tone) * light : around(vAt, d, 0.12) * 0.5 + tone * light * 0.35;
+    }
     // Bubbles hung in it, in a ring about its middle.
-    if (pattern < 0.5 || pattern > 4.5) for (int i = 0; i < 7; i++) {
+    if (pattern == 0.0 || pattern == 5.0) for (int i = 0; i < 7; i++) {
       float b = float(i) * 1.0472 + seed * 6.0;
       vec3 m = c + (i == 6 ? U * 0.55 : X * cos(b) * 0.46 + Z * sin(b) * 0.46 + U * 0.34) * R_;
       vec3 e = vAt - m; float br = R_ * (i == 6 ? 0.2 : 0.12), bb = dot(e, d), cc = dot(e, e) - br * br, disc = bb * bb - cc;
@@ -304,20 +359,36 @@ void main() {
       open *= 0.68 + 0.32 * marks.g;
       lean.xy *= 0.9;
     #else
-      if (kind == 5.0) {
+      if (kind == 5.0 || enamel) {
         // Cream paint, nine hundred years old: crazed in two sizes, lifted at the cracks, grimed, gone to bronze at its worst.
         vec2 warp = vLaid + 0.012 * vec2(mist(vLaid * 34.0), mist(vLaid * 34.0 + 9.0));
+        if (enamel) warp += 0.004 * vec2(mist(vLaid * 118.0), mist(vLaid * 101.0));
         vec3 big = crazed(warp * 24.0), small = crazed(warp * 62.0 + 4.0);
         vec2 px = fwidth(vLaid); float pw = min(px.x + px.y, 0.004); float w1 = 0.016 + pw * 14.0, w2 = 0.02 + pw * 36.0;
         float c1 = (1.0 - smoothstep(0.0, w1, big.x)) * (0.55 + 0.45 * mist(vLaid * 31.0)), c2 = 1.0 - smoothstep(0.0, w2, small.x);
         float fade = clamp(1.3 - far * 0.24, 0.0, 1.0);
         float dirt = mist(vLaid * 5.0) * 0.55 + 0.45 * mist(vLaid * 19.0 + 7.0);
         float gone = smoothstep(0.74, 0.8, mist(vLaid * 14.0 + 31.0) * 0.55 + 0.5 * big.z * mist(vLaid * 5.5 + 2.0) + (1.0 - open) * 0.12);
-        base *= 0.86 + 0.2 * big.z;
+        base *= enamel ? 0.91 + 0.12 * marks.r : 0.86 + 0.2 * big.z;
+        if (enamel) {
+          // The thumb marks in the roll collect grime. Only the lips polish bright.
+          float lip = smoothstep(0.52, 0.8, open);
+          float dent = smoothstep(0.823, 0.835, vAt.y) * (1.0 - lip);
+          base *= vec3(1.26, 1.14, 1.41) * (1.23 - 0.84 * dent);
+          open += 0.13 * (1.0 - open);
+          float chip = smoothstep(0.38, 0.84, mist(vLaid * 19.0 + 32.0));
+          c1 *= (0.24 + 0.64 * chip) * smoothstep(0.6, 1.0, open);
+          // A split follows the grain just below the row of dents.
+          float split = vAt.y - 0.798 + 0.01 * mist(vLaid * 18.0) + 0.005 * mist(vLaid * 130.0);
+          c1 = max(c1, (1.0 - smoothstep(0.0, 0.0028, abs(split))) * (0.58 + 0.42 * chip));
+          fade *= 1.0 - smoothstep(1.25, 2.7, far);
+          dirt *= 0.76;
+          gone *= 0.22;
+        }
         base = mix(base, base * vec3(0.66, 0.5, 0.33), smoothstep(0.35, 0.85, dirt + (1.0 - open) * 0.45) * 0.8);
         base = mix(base, vec3(0.05, 0.032, 0.018), max(c1 * 0.82, c2 * 0.24 * clamp(1.9 - far * 1.5, 0.0, 1.0)) * fade);
         base = mix(base, vec3(0.2, 0.13, 0.07), gone * 0.85);
-        gloss = mix(0.5 - 0.3 * dirt, 0.4, gone);
+        gloss = mix((enamel ? 0.76 : 0.5) - 0.3 * dirt, 0.4, gone);
         metal = gone * 0.5;
         lean.xy = mix(lean.xy * 0.35, vec2(dFdx(big.x), dFdy(big.x)) * 3.0 * fade, c1 * 0.4);
       } else if (kind == 0.0) {
@@ -380,9 +451,10 @@ void main() {
     // Up through the glass, on whatever hangs over it.
     vec3 U = facing(vAt);
     float up = dot(N, U);
-    // (Metal takes less of its hue than paint does, or brass would be lime.)
-    vec3 pale = mix(under, vec3(dot(under, vec3(0.3, 0.45, 0.25))) * vec3(1.06, 1.0, 0.86), 0.62 * metal);
-    got += pale * glowing * (0.75 - 0.75 * up) * (body * 1.2 + shine * 0.28) * (1.0 + 2.5 * pulse);
+    // Cool reflected light wraps the sides of the fittings, strongest under a lip.
+    vec3 pale = under * vec3(1.0, 1.0, 1.72);
+    got *= 1.0 - glowing * mix(vec3(0.72, 0.28, 0.18), vec3(0.12, 0.42, 0.48), alarm);
+    got += pale * glowing * (1.25 - 0.76 * up) * (body * 3.2 + shine * 1.05) * (1.0 + 2.5 * pulse);
     // What it mirrors.
     vec3 R = reflect(-V, N);
     float skim = pow(1.0 - max(dot(N, V), 0.0), 5.0), blur = (1.0 - gloss) * 0.55;
@@ -393,17 +465,30 @@ void main() {
       vec3 h = vAt + R * (max(high, 0.0) / max(dn, 0.05));
       float at = length(h.xz), soft2 = 0.03 + blur * 0.4;
       float pat = mist(h.xz * 19.0) * 0.65 + mist(h.xz * 47.0) * 0.35;
-      vec3 there = mix(pale * (0.05 + 0.7 * mix(pow(pat, 3.0), 0.12, clamp(blur * 2.0, 0.0, 1.0))), vec3(0.8, 0.68, 0.48) * (lamps * 0.8 + walls * 0.1), max(smoothstep(0.95 - soft2, 0.95 + soft2, at), smoothstep(0.47 + soft2, 0.47 - soft2, at)) * 0.75);
+      vec3 there = mix(pale * (0.55 + 4.0 * mix(pat * pat, 0.25, clamp(blur * 2.0, 0.0, 1.0))), vec3(0.8, 0.68, 0.48) * (lamps * 0.8 + walls * 0.1), max(smoothstep(0.95 - soft2, 0.95 + soft2, at), smoothstep(0.47 + soft2, 0.47 - soft2, at)) * 0.75);
       seen = mix(seen, there * exp(-max(high, 0.0) * 1.6), smoothstep(0.0, 0.2, dn));
     } }
     got += seen * sheen * mix(open, 1.0, 0.15) * (0.3 + 1.7 * gloss);
+    // Light comes through on both sides of the narrow frame next to the bevel.
+    float frame = glowing * metal * smoothstep(0.875, 0.924, out_);
+    got = mix(got, got * 0.43 + pale * (0.32 + 0.45 * gloss), frame);
     // What has a light of its own on it: a face with a lamp behind it, or a thing in a lit jar.
     if (kind == 0.0 && vTrait.w > 0.0 && vTrait.w < 0.5) glowOwn = vTrait.w * 3.0;
     got += base * glowOwn * (under * 0.2 + 0.16);
+    if (porcelain) got += pale * base * (0.08 + 1.65 * (1.0 - smoothstep(0.29, 0.46, out_)));
+    if (enamel) {
+      // Grazing streaks on the rolled edge and the sides of the pressed slots.
+      float side = dot(N.xz, vec2(-off.y, off.x));
+      float slot = smoothstep(0.16, 0.42, side) * smoothstep(0.56, 0.86, open);
+      got += (lamps + 0.35 * rotor) * (0.41 * slot + 0.26 * pow(max(0.0, N.y), 6.0)) * open;
+    }
   }
   gl_FragColor = vec4(misted(max(got, vec3(0.0))), 1.0);
   #endif
   #include <tonemapping_fragment>
+  #ifndef CLEAR
+    if (bevel || porcelain) gl_FragColor.rgb = turquoise(gl_FragColor.rgb);
+  #endif
   #include <colorspace_fragment>
 }`;
 
@@ -437,7 +522,6 @@ uniform sampler2D works;                            // what lies under the glass
 uniform sampler2D cover;                            // what stands on it, soft
 uniform float own;
 uniform float level;
-uniform float alarm;
 ${SHARED}
 varying vec2 vOn;
 varying vec3 vSide;
@@ -453,26 +537,20 @@ void main() {
   mat2 spin = mat2(c, -s, s, c);
   vec2 shift = vec2(own * 0.37, own * 0.21);
   float standing = texture2D(cover, vLaid).r;
-  vec2 p1 = vOn + aside * 0.014, p2 = vOn + aside * 0.042, p3 = vOn + aside * 0.1;
+  vec2 p1 = vOn + aside * 0.014, p2 = vOn + aside * 0.042;
   float web = texture2D(works, spin * p1 * 1.15 + shift).r;
   float webEdge = web - texture2D(works, spin * (p1 + vec2(0.0, 0.004)) * 1.15 + shift).r;
   float deep = roots(spin * p2 * 0.95 + shift.yx);
-  // The light far down: slow clouds, brighter in pools, and motes rising through it.
-  float t = time * 0.05;
-  float cloud = mist(p3 * 6.0 + own * 7.0 + t) * 0.6 + mist(p3 * 15.0 - t * 1.7 + own) * 0.4;
-  float pool = smoothstep(0.6, 1.02, mist(p3 * 3.6 + own * 13.0) + 0.2 * cloud);
-  float pulse = swell(vAt);
-  float light = (0.07 + 0.3 * cloud * cloud + 0.72 * pool * (0.4 + 0.7 * cloud)) * (1.0 + 1.8 * pulse) + 0.4 * pulse;
+  // The moving light sits well below the face, behind the branches and the motes.
+  vec3 tone = water(vAt.xz + (X.xz * aside.x + Z.xz * aside.y) * 0.064, swell(vAt));
   vec2 cell = p2 * 46.0 + vec2(0.0, time * 0.22 + own * 3.0), in_ = fract(cell) - 0.5;
   float id = number(floor(cell));
   float mote = step(0.9, id) * smoothstep(0.13, 0.03, length(in_ + 0.25 * vec2(sin(time * 0.7 + id * 40.0), 0.0))) * (0.4 + 0.6 * sin(time + id * 60.0));
-  vec3 dark = vec3(0.002, 0.014, 0.012), mid = vec3(0.012, 0.17, 0.115), hot = vec3(0.25, 0.86, 0.56);
-  vec3 tone = light < 0.5 ? mix(dark, mid, light * 2.0) : mix(mid, hot, clamp((light - 0.5) * 1.1, 0.0, 1.0));
-  tone = mix(tone, tone.ggg * vec3(1.0, 0.16, 0.08), alarm);
-  vec3 got = tone * level * (1.0 - 0.8 * deep) + hot * mote * 0.5 * level * (1.0 - web);
+  tone += vec3(1.2, 2.0, 1.9) * mote;
+  vec3 got = backlit(tone, level) * (1.0 - 0.62 * deep);
   // The tracery catches the light from below on its edges and the lamps' on its face.
   vec3 cast_ = vec3(0.40, 0.23, 0.09) * (lamps * 0.32 + walls * 0.08) + vec3(0.2, 0.7, 0.5) * level * 0.05;
-  got = mix(got, cast_ * (0.75 + 2.2 * webEdge), web * 0.94);
+  got = mix(got, cast_ * (0.75 + 2.2 * webEdge), web * 0.45);
   // Under what stands on it the glass is dark, and a little beyond.
   got *= 1.0 - 0.72 * standing;
   // Its own face: dust, scratches where sleeves have gone, and what it mirrors.
@@ -488,6 +566,7 @@ void main() {
   got += lamps * on * (smoothstep(0.999962, 0.999982, cut) * 7.0 + pow(max(cut, 0.0), 5000.0) * 0.5 + pow(max(cut, 0.0), 420.0) * 0.07 + scratch * pow(max(cut, 0.0), 60.0) * 0.4 + dust * 0.02 + scratch * 0.012);
   gl_FragColor = vec4(misted(got), 1.0);
   #include <tonemapping_fragment>
+  gl_FragColor.rgb = turquoise(gl_FragColor.rgb);
   #include <colorspace_fragment>
 }`;
 
@@ -514,7 +593,7 @@ function picture(name) {
 // Every material of the console, sharing one set of lights. 'faces' the atlas (faces.js), 'works' what lies under the glass.
 export function finishes(faces, works) {
   const air = {
-    time: { value: 0 },
+    time: { value: 0 }, alarm: { value: 0 },
     rotor: { value: new THREE.Color() }, lamps: { value: new THREE.Color() }, walls: { value: new THREE.Color() }, under: { value: new THREE.Color() },
     ripple: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 9)) },
     fogColor: { value: new THREE.Color('#140A04') }, fogDensity: { value: 0.018 },
@@ -533,7 +612,7 @@ export function finishes(faces, works) {
     clear: one('tardis-console-clear', 'metal', 0.55, { CLEAR: '' }, { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }),
     pane: (own, cover) => new THREE.ShaderMaterial({
       name: 'tardis-console-pane', defines: base, vertexShader: PANE_VERTEX, fragmentShader: PANE,
-      uniforms: { ...air, works: { value: works }, cover: { value: cover }, own: { value: own }, level: { value: 1 }, alarm: { value: 0 } },
+      uniforms: { ...air, works: { value: works }, cover: { value: cover }, own: { value: own }, level: { value: 1 } },
     }),
   };
 }
