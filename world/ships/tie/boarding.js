@@ -1,7 +1,7 @@
 // The boarding tube from inside: the fixed housing at the head of the gantry and the arm run out
-// of it over the ball. Berth equipment with dark grey walls in banded panels over a dark kick
-// plate, columns of stacked white light bars, round red lamps in black square housings at head height, ribbed
-// frames every half metre or so, a plain dark ceiling, black floor grating. At the after end the
+// of it over the ball. Berth equipment with dark grey walls in bands of moulded panels over a dark
+// kick plate, columns of stacked white light bars, round red lamps in black square housings at head
+// height, ribbed frames every half metre or so, a plain dark ceiling, black floor grating. At the after end the
 // doorway onto the platform and the inside of the sliding door, with its control panel beside it;
 // where the arm leaves the housing a heavy collar; along each side of the arm a slit viewport of
 // dark glass at eye height, the hangar and the top of the wing beyond it. At the forward end the
@@ -25,9 +25,10 @@
 //
 // Everything here is in the hull's own coordinates (plan.js): the room is the hull at scale 1.
 import { THREE, std, basic, glow, sign, canvasTex, text } from '../../../storyboard/rig.js';
+import { roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { between } from '../stock.js';
 import { doors as hullDoors } from './gantry.js';
-import { surfaces, lit, batch, imperialPanel, lampRow, lightBars, hash, PAL, FACE } from './kit.js';
+import { surfaces, lit, batch, lampRow, hash, PAL, FACE } from './kit.js';
 import { TUBE, DECK, LIP, HATCH, ARM, HOUSING, DOOR, TIMING, LANDING, LADDER_APPROACH, PILOT } from './plan.js';
 
 export const AREAS = [TUBE];
@@ -66,6 +67,13 @@ const RIBS = {
 const BARS = { housing: [[-3.18, [-1, 1]], [-2.08, [-1]]], arm: [[-1.47, [-1, 1]]], wide: [0.26, 0.17], foot: 0.32, head: 1.92 };
 // The round red wall lamps in their black square housings, at head height, either side.
 const WALL_LAMPS = { at: [-3.68, -2.62], y: 1.78, box: 0.17, lens: 0.055 };
+// The panels the walls and the ceiling are lined with: their faces are on the walls' own planes and
+// the seams between them this deep; how far a panel stops short of a rib's middle; its edges' round.
+const PANEL = { deep: 0.012, rib: 0.052, seam: 0.003, round: 0.007 };
+// The floor grating's bars: how far apart, how wide and how deep, those across the tube and along it.
+const GRATE = { pitch: 0.06, wide: 0.026, along: 0.12, thin: 0.018, deep: 0.014 };
+// The louvred vents low on the walls: [side, z, half width there], their middle over the floor and size.
+const VENTS = { at: [-1, 1].flatMap((side) => [[side, -3.66, HW], [side, -2.625, HW], [side, -0.9, AW], [side, -0.1, AW]]).concat([[1, -2.08, HW]]), y: 0.36, wide: 0.22, high: 0.15 };
 // The tube's two lights: the cold white of the light-bar columns, and the red lamp over the hatch.
 const STRIP = { white: 2.6, reach: 6.0, decay: 1.6, z: -2.4, y: 1.4 };
 const RED = { power: 1.7, reach: 3.2, decay: 1.5, z: 0.06 };
@@ -117,35 +125,20 @@ function sealStencil(pen, w, h) {
   text(pen, 'HATCH SEAL  -  PRESSURE', w / 2, h * 0.36, { font: `600 ${Math.round(h * 0.26)}px ${FACE}`, color: '#B8C0C8', track: '3px', align: 'center' });
 }
 
-// Black deck grating: rows of narrow openings in a dark steel plate, a pale edge on each bar.
-function grating(pen, w, h) {
-  pen.fillStyle = '#2E343B';
+// The glow across one light bar: white along its middle, falling off as its glass turns away.
+function barGlow(pen, w, h) {
+  const across = pen.createLinearGradient(0, 0, w, 0);
+  for (const [at, color] of [[0, '#7F899C'], [0.22, '#D5DBE8'], [0.5, '#FFFFFF'], [0.78, '#D5DBE8'], [1, '#7F899C']]) across.addColorStop(at, color);
+  pen.fillStyle = across;
   pen.fillRect(0, 0, w, h);
-  const rows = 8;
-  const cols = 3;
-  for (let r = 0; r < rows; r += 1) {
-    for (let c = 0; c < cols; c += 1) {
-      const x = (c + 0.08) * (w / cols);
-      const y = (r + 0.22) * (h / rows);
-      pen.fillStyle = '#07090B';
-      pen.fillRect(x, y, (w / cols) * 0.84, (h / rows) * 0.56);
-      pen.fillStyle = '#4A525B';
-      pen.fillRect(x, y + (h / rows) * 0.56, (w / cols) * 0.84, 2);
-    }
-  }
 }
 
-// The ceiling between the ribs: dark grey plates with a seam down each side.
-function ceilingPlate(pen, w, h) {
-  pen.fillStyle = '#2A2F35';
+// The glow of a domed lamp, from the middle of its glass (the top) out to its rim.
+function lensGlow(pen, w, h) {
+  const out = pen.createLinearGradient(0, 0, 0, h / 2);
+  for (const [at, color] of [[0, '#FFFFFF'], [0.45, '#E4E4E4'], [1, '#6E6E6E']]) out.addColorStop(at, color);
+  pen.fillStyle = out;
   pen.fillRect(0, 0, w, h);
-  pen.fillStyle = '#1A1E22';
-  pen.fillRect(w * 0.18, 0, 3, h);
-  pen.fillRect(w * 0.82 - 3, 0, 3, h);
-  for (let k = 0; k < 4; k += 1) {
-    pen.fillStyle = '#3A4047';
-    pen.fillRect(w * (0.05 + 0.3 * k), h * 0.48, w * 0.06, h * 0.04);
-  }
 }
 
 // The door's control panel: a call button lit green or red, a row of small status lamps and a
@@ -205,7 +198,6 @@ function quad(kit, material, a, b, c, d, uvOf) {
 }
 
 const wallUV = ([, y, z]) => [z / 0.5, (y - DECK) / HH];
-const floorUV = ([x, , z]) => [x, -z];
 const flatUV = ([x, , z]) => [x, z];
 
 // A side wall at x = side * across, facing the tube's middle, from z0 to z1 and y0 to y1.
@@ -227,29 +219,109 @@ function level(kit, material, facing, y, x0, x1, z0, z1, uvOf = flatUV) {
   else quad(kit, material, [x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], uvOf);
 }
 
+// A moulded panel with rounded edges, its face at `face` along `axis` (0 x, 1 y, 2 z) and turned
+// toward `facing`, over the spans [from, to] of the other two axes in their order. Only the
+// face and the turn of its edges are drawn: the rest is behind the seams.
+function slab(kit, material, axis, facing, face, one, two) {
+  const thick = 0.03;
+  const size = [];
+  const mid = [];
+  const spans = [one, two];
+  for (let k = 0; k < 3; k += 1) {
+    const [from, to] = k === axis ? [face - facing * thick, face] : spans.shift();
+    size.push(Math.abs(to - from) - (k === axis ? 0 : 2 * PANEL.seam));
+    mid.push((from + to) / 2);
+  }
+  const whole = roundedBox(...size, PANEL.round);
+  const [at, normals] = [whole.attributes.position.array, whole.attributes.normal.array];
+  const kept = [];
+  for (let i = 0; i < at.length; i += 9) if ([0, 3, 6].some((k) => at[i + k + axis] * facing > thick / 2 - PANEL.round + 1e-5)) kept.push(i);
+  const g = new THREE.BufferGeometry();
+  for (const [name, from] of [['position', at], ['normal', normals]]) g.setAttribute(name, new THREE.Float32BufferAttribute(kept.flatMap((i) => [...from.slice(i, i + 9)]), 3));
+  kit.add(g, material, ...mid);
+}
+
+// The bays between ribs at `ribs` from `from` to `to`, each [its start, its end], clear of the ribs.
+function bays(ribs, from, to) {
+  const ends = [from, ...ribs.flatMap((z) => [z - PANEL.rib, z + PANEL.rib]), to];
+  return ends.flatMap((z, i) => (i % 2 === 0 && ends[i + 1] - z > 0.03 ? [[z, ends[i + 1]]] : []));
+}
+
+// The rows between the heights `ys` over the floor.
+const rows = (...ys) => ys.slice(1).map((y, i) => [DECK + ys[i], DECK + y]);
+
+// A panel's bezel on a side wall or the end wall: four bars round w by h, standing `proud` of it.
+function bezel(kit, material, [x, y, z], w, h, facing, proud = 0.02) {
+  const flat = facing === 'z';
+  const size = (wide, high) => (flat ? [wide, high, proud] : [proud, high, wide]);
+  const thick = 0.018;
+  for (const s of [-1, 1]) {
+    kit.add(new THREE.BoxGeometry(...size(w + 2 * thick, thick)), material, x, y + (s * (h + thick)) / 2, z);
+    const off = (s * (w + thick)) / 2;
+    kit.add(new THREE.BoxGeometry(...size(thick, h)), material, x + (flat ? off : 0), y, z + (flat ? 0 : off));
+  }
+}
+
 ///////////////
 // The tube
 ///////////////
 
 // The arm's floor round the hole over the hatch: one piece aft of the hole and one forward of it,
 // each running to the hole's edge, which meets the walls either side.
-function armFloor(kit, material) {
+function armFloor(kit, material, y) {
   const n = 24;
+  const [side, end] = [AW + PANEL.deep, NOSE + PANEL.deep];
   const aft = new THREE.Shape();
-  aft.moveTo(AW, -JOIN);
-  aft.lineTo(-AW, -JOIN);
+  aft.moveTo(side, -JOIN);
+  aft.lineTo(-side, -JOIN);
   for (let k = 0; k <= n; k += 1) {
     const a = Math.PI - (k * Math.PI) / n;
     aft.lineTo(HOLE * Math.cos(a), HOLE * Math.sin(a));
   }
   const fore = new THREE.Shape();
-  fore.moveTo(-AW, -NOSE);
-  fore.lineTo(AW, -NOSE);
+  fore.moveTo(-side, -end);
+  fore.lineTo(side, -end);
   for (let k = 0; k <= n; k += 1) {
     const a = -(k * Math.PI) / n;
     fore.lineTo(HOLE * Math.cos(a), HOLE * Math.sin(a));
   }
-  for (const shape of [aft, fore]) kit.add(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), material, 0, DECK, 0);
+  for (const shape of [aft, fore]) kit.add(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), material, 0, y, 0);
+}
+
+// The floor grating from z0 to z1 between walls `half` out: bars across the tube over bars along it,
+// their tops at the floor, over the dark under them, and cut short where the hole over the hatch is.
+function grating(kit, material, half, z0, z1) {
+  const { pitch, wide, along, thin, deep } = GRATE;
+  const hole = HOLE - 0.02;
+  const cross = Math.round((z1 - z0) / pitch);
+  for (let k = 0; k < cross; k += 1) {
+    const z = z0 + ((k + 0.5) * (z1 - z0)) / cross;
+    const near = Math.abs(z) < hole ? Math.sqrt(hole * hole - z * z) : 0;
+    if (half - near < 0.02) continue;
+    if (!near) kit.add(new THREE.BoxGeometry(2 * half, deep, wide), material, 0, DECK - deep / 2, z);
+    else for (const side of [-1, 1]) kit.add(new THREE.BoxGeometry(half - near, deep, wide), material, (side * (half + near)) / 2, DECK - deep / 2, z);
+  }
+  for (let x = -Math.floor(half / along) * along; x < half; x += along) {
+    const near = z1 > 0 && Math.abs(x) < hole ? Math.sqrt(hole * hole - x * x) : 0;
+    for (const [a, b] of near ? [[z0, -near], [near, z1]] : [[z0, z1]]) kit.add(new THREE.BoxGeometry(thin, deep, b - a), material, x, DECK - deep / 2 - 0.002, (a + b) / 2);
+  }
+}
+
+// The vents: a dark opening in a rounded rim, with louvres across it.
+function vents(kit, dark, rim) {
+  const { y, wide, high } = VENTS;
+  for (const [side, z, half] of VENTS.at) {
+    slab(kit, dark, 0, -side, side * (half - 0.003), [DECK + y - high / 2, DECK + y + high / 2], [z - wide / 2, z + wide / 2]);
+    bezel(kit, rim, [side * (half - 0.004), DECK + y, z], wide - 0.01, high - 0.01, 'x', 0.02);
+    for (let k = 0; k < 4; k += 1) kit.add(new THREE.BoxGeometry(0.008, 0.02, wide - 0.012), rim, side * (half - 0.007), DECK + y + (k - 1.5) * 0.034, z, 0, 0, side * 0.6);
+  }
+}
+
+// The ceiling `tall` over the floor from z0 to z1: in each bay a wide plate and a narrow one either side.
+function ceiling(kit, material, behind, half, tall, z0, z1, spans) {
+  level(kit, behind, -1, DECK + tall + PANEL.deep, -half - PANEL.deep, half + PANEL.deep, z0, z1 + PANEL.deep);
+  const edge = half * 0.64;
+  for (const bay of spans) for (const across of [[-half, -edge], [-edge, edge], [edge, half]]) slab(kit, material, 1, -1, DECK + tall, across, bay);
 }
 
 // One rib: a post up each wall, a beam over, gussets in the upper corners and a floor plate.
@@ -262,21 +334,48 @@ function rib(kit, material, z, half, tall, floor = true) {
   if (floor) kit.add(new THREE.BoxGeometry(half * 2, 0.014, 0.08), material, 0, DECK + 0.007, z);
 }
 
-// The columns of white light bars standing on both walls (31): each a lit panel of rounded bars in
-// tiers, in a dark frame proud of the wall. `half` is the tube's half width there.
-function wallBars(kit, glowing, frame, columns, wide, half) {
+// One light bar, long up y and its glass turned toward `facing` along x: half a rod with round ends,
+// its uv running across it.
+function lightBar(r, long, facing) {
+  const rod = new THREE.CapsuleGeometry(r, long - 2 * r, 3, 10).toNonIndexed();
+  const at = rod.attributes.position.array;
+  const kept = [];
+  const uv = [];
+  for (let i = 0; i < at.length; i += 9) {
+    if (![0, 3, 6].some((k) => at[i + k] * facing > 1e-5)) continue;
+    kept.push(...at.slice(i, i + 9));
+    for (const k of [2, 5, 8]) uv.push(0.5 + at[i + k] / (2.02 * r), 0.5);
+  }
+  const bar = new THREE.BufferGeometry();
+  bar.setAttribute('position', new THREE.Float32BufferAttribute(kept, 3));
+  bar.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  bar.computeVertexNormals();
+  return bar;
+}
+
+// The columns of white light bars standing on both walls (31): each three rounded bars in four
+// tiers, set in a tray with a dark frame proud of the wall. `half` is the tube's half width there.
+function wallBars(kit, glowing, frame, tray, columns, wide, half) {
   const tall = BARS.head - BARS.foot;
   const mid = DECK + (BARS.foot + BARS.head) / 2;
+  const [cell, tier] = [(wide * 0.76) / 3, (tall * 0.92) / 4];
   for (const [z, sides] of columns) {
     for (const side of sides) {
       const x = side * (half - 0.02);
-      kit.add(new THREE.BoxGeometry(0.03, tall + 0.06, wide + 0.06), frame, x + side * 0.005, mid, z);
-      kit.add(new THREE.PlaneGeometry(wide, tall).rotateY((-side * Math.PI) / 2), glowing, x - side * 0.012, mid, z);
+      slab(kit, tray, 0, -side, side * (half - 0.012), [mid - tall / 2, mid + tall / 2], [z - wide / 2, z + wide / 2]);
+      for (const s of [-1, 1]) {
+        kit.add(new THREE.BoxGeometry(0.03, tall + 0.06, 0.03), frame, x + side * 0.005, mid, z + s * (wide / 2 + 0.015));
+        kit.add(new THREE.BoxGeometry(0.028, 0.03, wide + 0.02), frame, x + side * 0.005, mid + s * (tall / 2 + 0.015), z);
+      }
+      for (let k = 0; k < 4; k += 1) {
+        for (const c of [-1, 0, 1]) kit.add(lightBar(cell * 0.21, tier * 0.78, -side), glowing, side * (half - 0.015), mid + (k - 1.5) * tier, z + c * cell);
+      }
     }
   }
 }
 
-// The round red lamps in black square housings, one each side at head height (31).
+// The round red lamps in black square housings, one each side at head height (31): a domed glass
+// in a round rim.
 function wallLamps(kit, box, lens, ring) {
   const { y, box: size, lens: r } = WALL_LAMPS;
   for (const side of [-1, 1]) {
@@ -284,7 +383,8 @@ function wallLamps(kit, box, lens, ring) {
       const x = side * (HW - 0.02);
       kit.add(new THREE.BoxGeometry(0.04, size, size), box, x, DECK + y, z);
       kit.add(new THREE.CylinderGeometry(r + 0.012, r + 0.012, 0.02, 16).rotateZ(Math.PI / 2), ring, x - side * 0.025, DECK + y, z);
-      kit.add(new THREE.CylinderGeometry(r, r * 0.8, 0.03, 16).rotateZ(Math.PI / 2), lens, x - side * 0.04, DECK + y, z);
+      kit.add(new THREE.TorusGeometry(r + 0.005, 0.007, 8, 20).rotateY(Math.PI / 2), ring, x - side * 0.035, DECK + y, z);
+      kit.add(new THREE.SphereGeometry(r, 32, 5, 0, TAU, 0, Math.PI / 2).scale(1, 0.4, 1).rotateZ((side * Math.PI) / 2), lens, x - side * 0.034, DECK + y, z);
     }
   }
 }
@@ -326,7 +426,7 @@ function hatchHole(kit, s, trim) {
   const rim = new THREE.TorusGeometry(HOLE - 0.012, 0.022, 6, 40).rotateX(Math.PI / 2);
   kit.add(rim, trim, 0, DECK + 0.004, 0);
   const deep = DECK - LIP + 0.03;
-  const skirt = std('#30363C', { rough: 0.7, metal: 0.3, side: THREE.BackSide });
+  const skirt = worn(std('#30363C', { rough: 0.7, metal: 0.3, side: THREE.BackSide }), { set: 'rubber', setScale: 0.8, setStrength: [1, 1.4, 0.8] });
   kit.add(new THREE.CylinderGeometry(HOLE - 0.01, HATCH.hole + 0.02, deep, 32, 1, true), skirt, 0, LIP + deep / 2 - 0.03, 0);
   kit.add(new THREE.RingGeometry(HATCH.hole, HATCH.hole + 0.03, 32).rotateX(-Math.PI / 2), s.steel, 0, LIP + 0.004, 0);
   for (let k = 0; k < 12; k += 1) {
@@ -406,7 +506,7 @@ function doorLeaf(zone, s) {
   const leaf = new THREE.Group();
   zone.add(leaf);
   const kit = batch();
-  const plate = std('#56606A', { rough: 0.6, metal: 0.3 });
+  const plate = worn(std('#56606A', { rough: 0.6, metal: 0.3 }), ENAMEL);
   const w = DOOR.wide - 0.004;
   kit.add(new THREE.BoxGeometry(w, DOOR.high, 0.04), plate, 0, DECK + DOOR.high / 2, LEAF - 0.02);
   for (const y of [0.5, 1.0, 1.55]) kit.add(new THREE.BoxGeometry(w - 0.12, 0.045, 0.022), s.steel, 0, DECK + y, LEAF + 0.011);
@@ -417,39 +517,45 @@ function doorLeaf(zone, s) {
   return leaf;
 }
 
+// The photographed grain the tube's own surfaces wear over their colours (wear.js): moulded enamel
+// on the panels, brushed metal on the ribs and the trim, kept clean as the rest of the ship is.
+const WORN = { ship: 'tie', room: 'room', ahead: 0, scale: 1, grime: 0.12, chips: 0, relief: 0.1, spread: 0.12, dirt: '#15171A', fill: 2 };
+const ENAMEL = { set: 'plastic', setScale: 0.35, setStrength: [0.25, 2, 0.7], mirror: 0.35 };
+const BRUSHED = { set: 'metal', setScale: 0.4, setStrength: [1.4, 1.8, 1.2], mirror: 0.55 };
+const worn = (material, how) => wear(material, { ...WORN, ...how });
+
 export function build({ zones }) {
   const zone = zones.tube;
   const s = surfaces();
   const kit = batch();
 
-  const panel = std('#FFFFFF', { rough: 0.75, metal: 0.15 });
-  panel.map = canvasTex(232, 1024, (pen, w, h) => imperialPanel(pen, w, h, 5));
-  panel.map.wrapS = THREE.RepeatWrapping;
-  const deck = std('#FFFFFF', { rough: 0.8, metal: 0.3 });
-  deck.map = canvasTex(192, 256, grating);
-  deck.map.wrapS = THREE.RepeatWrapping;
-  deck.map.wrapT = THREE.RepeatWrapping;
-  deck.map.repeat.set(1 / 0.36, 1 / 0.48);
-  const roof = std('#FFFFFF', { rough: 0.85 });
-  roof.map = canvasTex(256, 128, ceilingPlate);
-  roof.map.wrapS = THREE.RepeatWrapping;
-  roof.map.wrapT = THREE.RepeatWrapping;
-  const kick = std('#1C2025', { rough: 0.7, metal: 0.3 });
-  const ribs = std('#3A4047', { rough: 0.6, metal: 0.3, emissive: '#15181C' });
-  const trim = std('#7A838C', { rough: 0.45, metal: 0.5 });
-  const trough = std('#15181C', { rough: 0.8 });
+  const panel = worn(std('#2E3339', { rough: 0.6, metal: 0.15 }), ENAMEL);
+  const deck = worn(std('#343B43', { rough: 0.65, metal: 0.4 }), { set: 'steel', setScale: 0.6, setStrength: [1, 1, 1], mirror: 0.3 });
+  const roof = worn(std('#2A2F35', { rough: 0.75 }), { ...ENAMEL, mirror: 0.15 });
+  const kick = worn(std('#1C2025', { rough: 0.7, metal: 0.3 }), { set: 'rubber', setScale: 1.2, setStrength: [1, 1.2, 1], mirror: 0.2 });
+  const ribs = worn(std('#3A4047', { rough: 0.55, metal: 0.35 }), { ...BRUSHED, fill: 3 });
+  const trim = worn(std('#7A838C', { rough: 0.45, metal: 0.5 }), BRUSHED);
+  const trough = worn(std('#15181C', { rough: 0.6 }), ENAMEL);
+  const tray = worn(std('#24282D', { rough: 0.5, metal: 0.3 }), { ...ENAMEL, fill: 7 });
+  const lens = std('#5A0C08', { rough: 0.2, emissive: PAL.red, ei: 0.95 });
+  lens.emissiveMap = canvasTex(4, 64, lensGlow);
   const slot = basic('#06080A');
-  const roofUV = ([x, , z]) => [(x + HW) / (2 * HW), z / 0.5];
+  const seam = PANEL.deep;
 
   // The housing: grating from the door's slot to the collar, the walls over their kick plates,
   // the ceiling, and the after wall round the doorway.
-  level(kit, deck, 1, DECK, -HW, HW, SILL, JOIN, floorUV);
+  level(kit, slot, 1, DECK - GRATE.deep, -HW - seam, HW + seam, SILL, JOIN);
+  grating(kit, deck, HW, SILL, JOIN);
   level(kit, slot, 1, DECK, -HW, HW, BACK, SILL);
+  const housing = bays(RIBS.housing, BACK, JOIN);
   for (const side of [-1, 1]) {
-    wall(kit, kick, side, HW, BACK, JOIN, DECK, DECK + KICK);
-    wall(kit, panel, side, HW, BACK, JOIN, DECK + KICK, DECK + HH);
+    wall(kit, trough, side, HW + seam, BACK, JOIN, DECK - GRATE.deep, DECK + HH + seam);
+    for (const bay of housing) {
+      slab(kit, kick, 0, -side, side * HW, ...rows(0, KICK), bay);
+      for (const row of rows(KICK, HH / 4, HH / 2, (HH * 3) / 4, HH)) slab(kit, panel, 0, -side, side * HW, row, bay);
+    }
   }
-  level(kit, roof, -1, DECK + HH, -HW, HW, BACK, JOIN, roofUV);
+  ceiling(kit, roof, trough, HW, HH, BACK, JOIN, housing);
   const half = DOOR.wide / 2;
   for (const side of [-1, 1]) across(kit, panel, 1, BACK, side > 0 ? half : -HW, side > 0 ? HW : -half, DECK, DECK + HH);
   across(kit, panel, 1, BACK, -half, half, DECK + DOOR.high, DECK + HH);
@@ -469,25 +575,38 @@ export function build({ zones }) {
 
   // The arm: the floor round the hole, the walls with the slits cut in them, the ceiling and the
   // closed forward end.
-  armFloor(kit, deck);
+  armFloor(kit, slot, DECK - GRATE.deep);
+  grating(kit, deck, AW, JOIN, NOSE);
+  const arm = bays(RIBS.arm, JOIN, NOSE);
+  const [under, over] = [SLIT.y0 - DECK, SLIT.y1 - DECK];
   for (const side of [-1, 1]) {
-    wall(kit, kick, side, AW, JOIN, NOSE, DECK, DECK + KICK);
-    wall(kit, panel, side, AW, JOIN, NOSE, DECK + KICK, SLIT.y0);
-    wall(kit, panel, side, AW, JOIN, NOSE, SLIT.y1, DECK + AH);
-    wall(kit, panel, side, AW, JOIN, SLIT.z0, SLIT.y0, SLIT.y1);
-    wall(kit, panel, side, AW, SLIT.z1, NOSE, SLIT.y0, SLIT.y1);
+    wall(kit, trough, side, AW + seam, JOIN, NOSE + seam, DECK - GRATE.deep, SLIT.y0);
+    wall(kit, trough, side, AW + seam, JOIN, NOSE + seam, SLIT.y1, DECK + AH + seam);
+    wall(kit, trough, side, AW + seam, JOIN, SLIT.z0, SLIT.y0, SLIT.y1);
+    wall(kit, trough, side, AW + seam, SLIT.z1, NOSE + seam, SLIT.y0, SLIT.y1);
+    for (const bay of arm) {
+      slab(kit, kick, 0, -side, side * AW, ...rows(0, KICK), bay);
+      const cut = bay[1] > SLIT.z0 && bay[0] < SLIT.z1;
+      for (const row of cut ? [...rows(KICK, HH / 4, HH / 2, under), ...rows(over, AH)] : rows(KICK, HH / 4, HH / 2, (HH * 3) / 4, AH)) slab(kit, panel, 0, -side, side * AW, row, bay);
+    }
   }
-  level(kit, roof, -1, DECK + AH, -AW, AW, JOIN, NOSE, roofUV);
-  across(kit, panel, -1, NOSE, -AW, AW, DECK, DECK + AH);
+  ceiling(kit, roof, trough, AW, AH, JOIN, NOSE, arm);
+  across(kit, trough, -1, NOSE + seam, -AW - seam, AW + seam, DECK - GRATE.deep, DECK + AH + seam);
+  for (const row of rows(0, KICK, HH / 4, HH / 2, (HH * 3) / 4, AH)) slab(kit, row[0] === DECK ? kick : panel, 2, -1, NOSE, [-AW, AW], row);
 
   // The ribs, the light down the ceiling, the slits, the hole, the rails and the panels.
   for (const z of RIBS.housing) rib(kit, ribs, z, HW, HH);
   for (const z of RIBS.arm) rib(kit, ribs, z, AW, AH, Math.abs(z) > HOLE + 0.04);
   const bars = basic('#FFFFFF', { fog: false });
-  bars.map = canvasTex(96, 512, (pen, w, h) => lightBars(pen, w, h, 3, 4));
-  wallBars(kit, bars, trough, BARS.housing, BARS.wide[0], HW);
-  wallBars(kit, bars, trough, BARS.arm, BARS.wide[1], AW);
-  wallLamps(kit, trough, lit(PAL.red), s.frame);
+  bars.map = canvasTex(64, 4, barGlow);
+  wallBars(kit, bars, trough, tray, BARS.housing, BARS.wide[0], HW);
+  wallBars(kit, bars, trough, tray, BARS.arm, BARS.wide[1], AW);
+  wallLamps(kit, trough, lens, s.frame);
+  vents(kit, slot, ribs);
+  // The bezels round the door's panel, the seal's by the collar and the seal's on the end wall.
+  bezel(kit, ribs, [-HW + 0.008, DECK + 1.25, BACK + 0.38], 0.2, 0.3, 'x', 0.024);
+  bezel(kit, ribs, [HW - 0.008, DECK + 1.3, JOIN - 0.35], 0.36, 0.26, 'x', 0.024);
+  bezel(kit, ribs, [-0.12, DECK + 1.32, NOSE - 0.018], 0.36, 0.26, 'z', 0.016);
   const panes = slits(zone, kit, s, trim);
   hatchHole(kit, s, trim);
   grabRails(kit, trim);
