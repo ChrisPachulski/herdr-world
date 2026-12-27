@@ -469,10 +469,10 @@ export const FIT = {
 export const BUDGET = {
   ramp: 4000,                                       // the inside of the stern doorway
   hold: 48500,
-  bunk: 15750,                                      // the alcove, the corridor and the ladder
+  bunk: 43900,                                      // the alcove, the corridor and the ladder
   cockpit: 30000,                                   // the cockpit, the ladder's head and the crawlspace
   entry: 3000,                                      // what is hung round the hull outside while boarding
-  seen: 92800,
+  seen: 120800,
 };
 
 // How long the jump to hyperspace plays, seconds.
@@ -607,7 +607,7 @@ export const AREAS = {
       id: 'alcove',
       name: 'The alcove',
       zone: 'hold',
-      budget: 10000,
+      budget: 30000,
       lights: 1,
       spawn: { at: [0, 0, 3.0], facing: Math.PI },
       shapes: [
@@ -627,7 +627,7 @@ export const AREAS = {
       id: 'corridor',
       name: 'The corridor to the ladder',
       zone: 'hold',
-      budget: 4000,
+      budget: 12000,
       lights: 1,
       spawn: { at: [0, 0, 6.3], facing: Math.PI },
       shapes: [
