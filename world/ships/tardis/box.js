@@ -5,7 +5,7 @@
 import { THREE, std, basic, box, ball, glow, sign, text, canvasTex } from '../../../storyboard/rig.js';
 import { hinge } from '../stock.js';
 import { FACE, heap } from './kit.js';
-import { M, yard, facing, ball as knob, printed } from './ironwork.js';
+import { M, yard, facing, look } from './ironwork.js';
 import { SIZE, THRESHOLD, PIT, EAVE, HEAD, BULKHEAD } from './plan.js';
 
 export const OPEN = 1.4;                            // how far each door swings in, in radians
@@ -26,10 +26,8 @@ export const HALO = 1.6;                            // the halo's size round the
 const WEAR = 193;
 const PAINT = { body: '#436E81', panel: '#446A7E', edge: '#5A8292', roof: '#91A7AC', glow: '#578BA1', lift: 0.15 };
 const SERIF = '"Times New Roman", Georgia, "Liberation Serif", serif';
-// The cream the doors are painted inside (14), about #E4DED0, under a paler wear texture whose
-// ground is CREAM.ground of white. Lifted by its own cream glow, so the green rotor light does
-// not turn it olive.
-const CREAM = { body: '#FBF9F2', panel: '#E4DECE', edge: '#FFFFFA', ground: 240, glow: '#EEF2F2', lift: 0.1 };  // the sunk panels a clear step darker, so their shadow reads on the leaf (13)
+// The old cream undercoat shows through the grey-green wash where the paint has chipped.
+const CREAM = '#FBF9F2';
 
 // A number from 0 to 1 that is always the same for the same `n`.
 const hash = (n) => {
@@ -150,12 +148,12 @@ function drawWear(pen, w, h, rubbed, ground = WEAR, calm = 0) {
 // Pebbled glass, six lights divided by fine bars. Only the outside has a pool of
 // overexposed light behind each pane. The inner panes still take their colour from idle().
 const FROSTED = { top: [198, 211, 224], foot: [186, 203, 211], frame: '#314B59' };
-const WHITE = { top: [255, 255, 255], foot: [236, 238, 242], frame: '#CEC7B6' };
+const AMBER = { top: [98, 77, 68], foot: [137, 104, 80], frame: '#36302C' };
 export function drawWindow(pen, w, h, glass = FROSTED) {
   pen.fillStyle = glass.frame;
   pen.fillRect(0, 0, w, h);
   const bar = Math.max(2, Math.round(w * 0.026));
-  const inset = Math.round(w * (glass === WHITE ? 0.05 : 0.033));
+  const inset = Math.round(w * 0.033);
   const cw = (w - inset * 2 - bar * 2) / 3;
   const ch = (h - inset * 2 - bar) / 2;
   const tone = (rgb, k) => `rgb(${rgb.map((c) => Math.min(255, Math.round(c * k))).join(',')})`;
@@ -165,8 +163,9 @@ export function drawWindow(pen, w, h, glass = FROSTED) {
       const y = inset + r * (ch + bar);
       const k = 0.96 + 0.08 * hash(r * 3 + c + 40);
       const shade = pen.createLinearGradient(x, y, x + cw * 0.3, y + ch);
-      shade.addColorStop(0, tone(glass.top, k));
-      shade.addColorStop(1, tone(glass.foot, k));
+      const cool = glass === AMBER && r === 0;
+      shade.addColorStop(0, tone(cool ? [48, 60, 62] : glass.top, k));
+      shade.addColorStop(1, tone(cool ? [92, 84, 79] : glass.foot, k));
       pen.save();
       if (glass === FROSTED) {
         pen.shadowColor = 'rgba(226,243,255,0.8)';
@@ -185,6 +184,23 @@ export function drawWindow(pen, w, h, glass = FROSTED) {
         flare.addColorStop(1, 'rgba(255,255,255,0)');
         pen.fillStyle = flare;
         pen.fillRect(x, y, cw, ch);
+      } else {
+        // The top edge of each light sits in the shadow of its glazing bar.
+        const lip = pen.createLinearGradient(x, y, x, y + ch * 0.22);
+        lip.addColorStop(0, 'rgba(17,14,13,0.66)');
+        lip.addColorStop(1, 'rgba(17,14,13,0)');
+        pen.fillStyle = lip;
+        pen.fillRect(x, y, cw, ch);
+        pen.fillStyle = 'rgba(243,214,170,0.32)';
+        pen.fillRect(x, y, 1, ch);
+      }
+      pen.save();
+      if (glass === AMBER) {
+        pen.beginPath();
+        pen.rect(x, y, cw, ch);
+        pen.clip();
+        mottling(pen, w, h, 0.023);
+        pen.globalAlpha = 0.21;
       }
       for (let i = 0; i < 90; i += 1) {
         const n = (r * 3 + c) * 100 + i;
@@ -193,6 +209,7 @@ export function drawWindow(pen, w, h, glass = FROSTED) {
         pen.ellipse(x + hash(n + 7100) * cw, y + hash(n + 7200) * ch, 0.5 + hash(n + 7300) * 1.1, 0.5 + hash(n + 7400) * 1.0, 0, 0, Math.PI * 2);
         pen.fill();
       }
+      pen.restore();
       pen.fillStyle = 'rgba(90,92,110,0.3)';
       pen.fillRect(x, y + ch - 2, cw, 2);
     }
@@ -216,7 +233,7 @@ function windowSpill() {
   return material;
 }
 
-const drawPanes = (pen, w, h) => drawWindow(pen, w, h, WHITE);
+const drawPanes = (pen, w, h) => drawWindow(pen, w, h, AMBER);
 
 // The separate Blender hull still imports the fluted glass texture.
 export function drawRibs(pen, w, h) {
@@ -302,15 +319,9 @@ function drawBand(pen, w, h) {
   pen.save();
   pen.translate(w, 0);
   pen.scale(-1, 1);
-  signWords(pen, w, h, '#F8F4E8');
+  signWords(pen, w, h, '#655954');
   pen.restore();
-  // The small bare bulbs, crisp dots at the strip's two ends, clear of the lettering.
-  for (const x of [0.03, 0.97]) {
-    pen.fillStyle = '#FFF6E0';
-    pen.beginPath();
-    pen.arc(w * x, h * 0.5, h * 0.05, 0, Math.PI * 2);
-    pen.fill();
-  }
+  mottling(pen, w, h, 0.14);
 }
 
 // The plate on the left door: aged silver-white metal, tarnished at its edges, black lettering
@@ -420,15 +431,75 @@ export function paints(lift = 0) {
   };
 }
 
-// The cream the doors are painted inside, worn the same way.
-function creams() {
-  const rubbed = canvasTex(128, 256, (pen, w, h) => drawWear(pen, w, h, true, CREAM.ground, 0.88));  // painted white, the grain all but gone (13, 34)
-  const paint = (color) => {
-    const material = std(color, { rough: 0.5, emissive: CREAM.glow, ei: CREAM.lift });
-    material.map = rubbed;
+// Cool wash over the old undercoat. The rails are turned with their grain, and
+// the panel has its own grime line where it disappears under the moulding.
+function insidePaint() {
+  const paint = (wash, panel = false, phone = false) => {
+    const material = std(CREAM, { rough: 0.79, emissive: '#82CCE6', ei: 0.21 });
+    material.map = material.emissiveMap = material.bumpMap = canvasTex(panel ? 320 : 128, 512, (pen, w, h) => {
+      drawWear(pen, w, h, !panel, WEAR, 0.48);
+      // Smooth the long streaks beneath a second coat, leaving scattered chips.
+      pen.fillStyle = 'rgba(193,193,193,0.45)';
+      pen.fillRect(0, 0, w, h);
+      mottling(pen, w, h, panel ? 0.026 : 0.06);
+      pen.globalCompositeOperation = 'multiply';
+      pen.fillStyle = wash;
+      pen.fillRect(0, 0, w, h);
+      pen.globalCompositeOperation = 'source-over';
+      // Darken the joints, with broken slivers of old paint at their lips.
+      const end = pen.createLinearGradient(0, 0, 0, h);
+      end.addColorStop(0, 'rgba(14,18,15,0.46)');
+      end.addColorStop(0.08, 'rgba(14,18,15,0.12)');
+      end.addColorStop(0.22, 'rgba(14,18,15,0)');
+      end.addColorStop(0.93, 'rgba(14,18,15,0)');
+      end.addColorStop(1, 'rgba(14,18,15,0.24)');
+      pen.fillStyle = end;
+      pen.fillRect(0, 0, w, h);
+      for (let i = 0; i < 115; i += 1) {
+        const d = w * 0.16 * hash(i + 21) ** 3;
+        const x = i % 2 ? d : w - d;
+        const y = h * hash(211 + i);
+        const length = 1 + 14 * hash(900 + i) ** 3;
+        pen.fillStyle = 'rgba(31,26,23,0.47)';
+        pen.fillRect(x, y, 1.9, length);
+        pen.fillStyle = 'rgba(238,233,207,0.42)';
+        pen.fillRect(x + 1, y + 1, 1.4, length * 0.85);
+      }
+      if (panel) {
+        for (const [width, alpha] of [[0.16, 0.1], [0.08, 0.2], [0.036, 0.42]]) {
+          pen.strokeStyle = `rgba(26,23,18,${alpha})`;
+          pen.lineWidth = w * width;
+          pen.strokeRect(0, 0, w, h);
+        }
+      }
+      if (phone) {
+        // The cabinet and hanging receiver shade the timber behind them.
+        pen.shadowColor = 'rgba(12,10,5,0.63)';
+        pen.shadowBlur = 18;
+        pen.shadowOffsetX = w - 6;
+        pen.shadowOffsetY = 25;
+        pen.fillStyle = '#24221B';
+        pen.fillRect(-0.8 * w, 0.2 * h, 0.59 * w, 0.66 * h);
+        pen.shadowBlur = 7;
+        pen.shadowOffsetX = w + 5;
+        pen.shadowOffsetY = 13;
+        pen.lineWidth = 7;
+        pen.beginPath();
+        for (const [x, y] of FLEX) pen.lineTo(w * (x / PHONE_WIDTH - 0.5), h * (0.5 - y / PHONE_HEIGHT));
+        pen.stroke();
+        pen.shadowBlur = 14;
+        pen.translate(-0.91 * w, 0.27 * h);
+        pen.rotate(0.22);
+        pen.fillRect(0, 0, 0.1 * w, 0.29 * h);
+      }
+    });
+    material.bumpScale = 0.001;
     return material;
   };
-  return { blue: paint(CREAM.body), panel: paint(CREAM.panel), edge: paint(CREAM.edge) };
+  return {
+    board: paint('#B5D4DD'), shaded: paint('#91A7AA'), edge: paint('#BCDADD'), panel: paint('#98B2B0', true),
+    mount: paint('#CAEAEE', true, true), post: paint('#284D6A'), seam: paint('#373834'),
+  };
 }
 
 // A flat face drawn once and shared by every mesh that shows it: the windows, the sign.
@@ -441,15 +512,13 @@ export const drawn = (w, h, draw, ppm) => new THREE.MeshBasicMaterial({ map: can
 // One door leaf, built from its hinge: the hinge stands at the post on `side` (-1 left, +1
 // right, seen from outside), 0.52 m out from the middle, and the leaf reaches to the meeting
 // stile in the middle of the face. Three sunk panels in raised frames, each with a moulding
-// round it, under a window on a sill. `back` builds only the board, frame, panels and window,
-// to lay over the slab's other side. Returns the window.
-function leaf(p, side, paint, glass, back = false) {
+// round it, under a window on a sill. Returns the window.
+function leaf(p, side, paint, glass) {
   const across = (d) => -side * d;                  // `d` metres from the hinge toward the middle
   const mid = across(0.2675);
-  if (!back) box(p, DOOR, 1.93, 0.035, paint.panel, across(0.26), 1.065, -0.0125);
+  box(p, DOOR, 1.93, 0.035, paint.panel, across(0.26), 1.065, -0.0125);
   const frame = heap(p);
   const cube = new THREE.BoxGeometry(1, 1, 1);
-  if (back) frame.put(paint.panel, cube, [across(0.26), 1.065, 0.007], [0, 0, 0], [DOOR, 1.93, 0.006]);
   frame.put(paint.blue, cube, [across(0.03), 1.065, 0.0225], [0, 0, 0], [0.06, 1.93, 0.035]);
   frame.put(paint.blue, cube, [across(0.4975), 1.065, 0.0225], [0, 0, 0], [0.045, 1.93, 0.035]);
   // Turn the board with the rail so its grain runs along the timber.
@@ -470,7 +539,7 @@ function leaf(p, side, paint, glass, back = false) {
   for (const d of [0.06 + sides, 0.475 - sides]) frame.put(paint.edge, cube, [across(d), (y0 + y1) / 2, 0.03], [0, 0, 0], [0.012, y1 - y0, 0.02]);
   frame.done();
   const pane = new THREE.Mesh(new THREE.PlaneGeometry(...PANE), glass);
-  pane.position.set(mid, (y0 + y1) / 2, back ? 0.012 : 0.0066);
+  pane.position.set(mid, (y0 + y1) / 2, 0.0066);
   p.add(pane);
   return pane;
 }
@@ -705,46 +774,191 @@ export function build(g) {
 // The doors from inside
 ///////////////
 
-// What the doors carry on their inner side, each piece cast (ironwork.js): on the left door the back of
-// the telephone cupboard, a japanned steel case with its cable stapled down the stile, and a bolt at its
-// head; on the right door the brass rim lock, its knob and its key plate, and a pull; and on both their
-// butt hinges and a kick plate worn bright at the toe (13, 34).
+// The room side has wider stiles and a taller, separately framed telephone panel.
+// Work from its hinge with +z towards the room, so the receiver hangs on the viewer's left.
+const INNER_RAILS = [[0.1, 0.24], [0.55, 0.62], [0.927, 1.00], [1.503, 1.568], [1.97, 2.03]];
+const PHONE_Y = (INNER_RAILS[2][1] + INNER_RAILS[3][0]) / 2;
+const PHONE_RIM = 0.034;
+const PHONE_WIDTH = PANE[0] - 2 * PHONE_RIM;
+const PHONE_HEIGHT = INNER_RAILS[3][0] - INNER_RAILS[2][1] - 2 * PHONE_RIM;
+
+function innerLeaf(door, side, paint, glass) {
+  const back = new THREE.Group();
+  back.rotation.y = Math.PI;
+  back.position.set(-side * 0.2675, 0, -0.03);
+  door.add(back);
+  const frame = heap(back);
+  const cube = new THREE.BoxGeometry();
+  const flipped = cube.clone().rotateZ(Math.PI);
+  const board = (mat, x, y, w, h, depth, across = false) => {
+    // Vary the grain across adjoining boards. The phone shadow stays upright.
+    const turn = mat !== paint.mount && (x < 0 || (x === 0 && y > 1.5));
+    frame.put(mat, turn ? flipped : cube, [x, y, depth / 2], [0, 0, across ? Math.PI / 2 : 0], across ? [h, w, depth] : [w, h, depth]);
+  };
+  const timber = side < 0 ? paint.board : paint.shaded;
+  const trim = side < 0 ? paint.edge : paint.board;
+  board(timber, -side * 0.2225, 1.065, 0.09, 1.93, 0.035);
+  board(timber, side * 0.215, 1.065, 0.075, 1.93, 0.035);
+  board(paint.seam, side * 0.25, 1.065, 0.005, 1.93, 0.036);
+  for (const [a, b] of INNER_RAILS) board(timber, 0, (a + b) / 2, PANE[0], b - a, 0.035, true);
+  for (let i = 0; i < 3; i += 1) {
+    const bottom = INNER_RAILS[i][1];
+    const top = INNER_RAILS[i + 1][0];
+    const h = top - bottom;
+    const y = (bottom + top) / 2;
+    const mount = i === 2 && side < 0;
+    const rim = mount ? PHONE_RIM : 0.015;
+    board(paint.seam, 0, y, PANE[0], h, 0.004);
+    board(mount ? paint.mount : paint.panel, 0, y, PANE[0] - 2 * rim, h - 2 * rim, 0.006);
+    for (const s of [-1, 1]) {
+      if (mount) {
+        board(paint.board, s * (PANE[0] / 2 - rim), y, 0.006, h - 2 * rim, 0.014);
+        board(paint.board, 0, y + s * (h / 2 - rim), PANE[0] - 2 * rim, 0.006, 0.014, true);
+      }
+      board(trim, s * (PANE[0] - rim) / 2, y, rim - 0.006, h - 0.006, 0.023);
+      board(trim, 0, y + s * (h - rim) / 2, PANE[0] - 2 * rim, rim - 0.006, 0.023, true);
+    }
+  }
+  const sill = INNER_RAILS[3][1];
+  const head = INNER_RAILS[4][0];
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(PANE[0], head - sill), glass);
+  pane.position.set(0, (sill + head) / 2, 0.007);
+  back.add(pane);
+  for (const s of [-1, 1]) {
+    board(paint.edge, s * 0.173, pane.position.y, 0.009, head - sill, 0.025);
+    board(paint.edge, s * 0.057, pane.position.y, 0.008, head - sill, 0.02);
+  }
+  board(paint.edge, 0, pane.position.y, PANE[0], 0.009, 0.022, true);
+  board(paint.edge, 0, sill, PANE[0], 0.014, 0.029, true);
+  board(paint.edge, 0, sill - 0.012, PANE[0] + 0.016, 0.01, 0.04, true);
+  frame.done();
+}
+
+// One path for the cloth flex and its shadow. Space the turns by distance
+// along the hanging cable so the coils stay separate around the bend.
+function telephoneCord() {
+  const bend = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.143, -0.029, 0.062), new THREE.Vector3(-0.14, -0.081, 0.056),
+    new THREE.Vector3(-0.12, -0.13, 0.06), new THREE.Vector3(-0.095, -0.121, 0.07),
+    new THREE.Vector3(-0.089, -0.078, 0.07), new THREE.Vector3(-0.071, -0.067, 0.061),
+  ]);
+  const flex = [];
+  for (let i = 0; i <= 96; i += 1) {
+    const u = i / 96;
+    const a = u * Math.PI * 20;
+    const r = 0.011 * Math.min(1, 18 * u, 18 * (1 - u));
+    const p = bend.getPointAt(u);
+    const t = bend.getTangentAt(u);
+    flex.push([p.x - t.y * r * Math.cos(a), p.y + t.x * r * Math.cos(a), p.z + r * Math.sin(a)]);
+  }
+  return flex;
+}
+const FLEX = telephoneCord();
+
+// A polished walnut wall set. All the turned pieces share the door's ironwork
+// mesh, including the two bell domes and the earpiece hanging at a slight slant.
+function telephone(iron) {
+  const walnut = look('#2B1613', 0.1, 0.45);
+  const worn = look('#51332C', 0.15, 0.5);
+  const ebony = look('#151416', 0.28, 0.88);
+  const brass = look('#685848', 0.59, 0.57);
+  const glint = look('#B1B8BE', 0, 0, 3);
+  const bell = look('#594C3A', 0.55, 0.59);
+  const nickel = look('#727F9E', 0.61, 0.77);
+  const face = (x, y, z, out = [0, 0, 1]) => facing([0.2675 - x, PHONE_Y + y, -0.036 - z], [-out[0], out[1], -out[2]], [0, 1, 1]);
+  iron.metal(face(0, 0, 0), (c) => {
+    // Backboard, deep case and the bevel of its hinged front.
+    const panel = (x, y, w, h, z0, z1) => {
+      const r = 0.012;
+      const corners = [[w - r, h - r], [r, h - r], [r, r], [w - r, r]];
+      const outline = Array.from({ length: 16 }, (_, i) => {
+        const [u, v] = corners[Math.floor(i / 4)];
+        const angle = (Math.floor(i / 4) + (i % 4) / 3) * Math.PI / 2;
+        return [x + u + r * Math.cos(angle), y + v + r * Math.sin(angle)];
+      });
+      c.slab(outline, z0, z1, walnut, 0.006, worn);
+    };
+    panel(-0.091, -0.151, 0.182, 0.301, 0, 0.022);
+    c.plate(-0.073, 0.094, -0.138, 0.092, 0.022, 0.098, walnut, 0.005, worn);
+    panel(-0.076, -0.14, 0.173, 0.234, 0.098, 0.11);
+    // A narrow bead catches the light down the lid, beside the hinge barrels.
+    c.pipe([[-0.07, -0.128, 0.109], [-0.07, 0.084, 0.109]], 0.0025, worn, 8);
+    for (const y of [-0.091, 0.05]) c.pipe([[-0.076, y - 0.012, 0.098], [-0.076, y + 0.012, 0.098]], 0.004, brass, 8);
+    c.bolt(0, 0.137, 0.022, 0.005, nickel);
+    // A few fine streaks of exposed heartwood under the dark varnish.
+    for (let i = 0; i < 40; i += 1) {
+      const x = -0.066 + 0.153 * hash(i + 25);
+      const y = -0.128 + 0.15 * hash(i + 28);
+      const h = 0.018 + 0.04 * hash(i + 90);
+      c.quad([x, y, 0.1101], [x + 0.001, y, 0.1101], [x + 0.002, y + h, 0.1101], [x + 0.001, y + h, 0.1101], worn, [0.38, 0.4, 0.6, 0.43]);
+    }
+    for (const x of [-0.056, 0.078]) for (const y of [-0.12, 0.074]) c.bolt(x, y, 0.11, 0.003, brass);
+    // The flared transmitter has a rolled nickel lip and a dark hollow throat.
+    c.turned(0.011, 0.04, [
+      [0.042, 0.11, ebony], [0.04, 0.119, ebony], [0.031, 0.123, brass],
+      [0.026, 0.137, ebony], [0.038, 0.165, ebony], [0.038, 0.171, nickel],
+      [0.034, 0.173, nickel], [0.029, 0.169, ebony], [0.016, 0.144, ebony, 0.64],
+      [0.014, 0.143, brass, 0.55], [0, 0.143, M.black, 0.2],
+    ], 24);
+    for (let i = 0; i < 7; i += 1) {
+      const a = i * Math.PI / 3;
+      const r = i ? 0.008 : 0;
+      c.turned(0.011 + r * Math.cos(a), 0.04 + r * Math.sin(a), [[0.0025, 0.1435, ebony], [0, 0.1435, ebony, 0]], 6);
+    }
+    for (const x of [-0.021, 0.042]) {
+      c.turned(x, -0.071, [
+        [0.018, 0.11, ebony], [0.017, 0.118, brass], [0.012, 0.12, ebony],
+        [0.013, 0.134, ebony], [0.01, 0.137, brass], [0, 0.137, M.iron],
+      ], 12);
+    }
+    // Forked switch hook beneath the receiver's cap.
+    for (const z of [0.042, 0.082]) {
+      c.pipe([[-0.066, 0.075, 0.061], [-0.091, 0.079, z], [-0.132, 0.078, z], [-0.139, 0.085, z]], 0.0045, brass, 6, 7);
+    }
+    c.pipe(FLEX, 0.0034, M.strap, 6, 124);
+  });
+  for (const x of [-0.031, 0.052]) {
+    iron.metal(face(x, 0.094, 0.059, [0, 1, 0]), (c) => {
+      c.turned(0, 0, [
+        [0.037, 0, ebony], [0.037, 0.005, bell, 0.55], [0.035, 0.015, bell, 0.56],
+        [0.028, 0.026, bell, 0.69], [0.018, 0.032, bell, 0.58], [0.006, 0.034, bell, 0.52], [0.005, 0.038, brass], [0, 0.038, ebony],
+      ], 16);
+    });
+  }
+  iron.metal(face(-0.143, -0.029, 0.062, [0.22, 1, 0]), (c) => {
+    c.turned(0, 0, [
+      [0, 0, ebony], [0.015, 0, ebony], [0.016, 0.011, brass], [0.012, 0.018, ebony], [0.013, 0.022, nickel],
+      [0.015, 0.092, ebony], [0.019, 0.098, brass], [0.019, 0.108, ebony],
+      [0.031, 0.116, ebony], [0.032, 0.134, ebony], [0.031, 0.138, nickel],
+      [0.027, 0.141, ebony], [0.015, 0.135, ebony], [0, 0.135, M.black],
+    ], 20);
+    // A strip of the bright window reflected in the polished black handle.
+    c.pipe([[-0.016, -0.026, 0.117], [-0.016, -0.027, 0.133]], 0.0028, glint, 6);
+    c.pipe([[-0.007, -0.011, 0.028], [-0.007, -0.012, 0.061], [-0.0075, -0.0126, 0.087]], (u) => 0.0027 * Math.sin(u * Math.PI) + 0.0002, glint, 6, 7);
+  });
+}
+
+// The fittings swing with their leaves, including the lock and pull opposite the phone.
 function innerFittings(left, right) {
   const face = facing([0, 0, -0.063], [0, 0, -1]);    // seen from the room: x runs to the left leaf's hinge, z out of the door
   for (const [door, s] of [[left, -1], [right, 1]]) {
     const iron = yard(door, 'tardis-door-iron');
+    if (s < 0) telephone(iron);
     iron.metal(face, (c) => {
       const span = (a, b) => (s < 0 ? [-b, -a] : [a, b]);
       for (const y of [0.32, 1.073, 1.82]) {
-        c.plate(...span(0.006, 0.066), y - 0.062, y + 0.062, 0, 0.006, M.brass, 0.002);
-        for (const [dx, dy] of [[0.022, -0.045], [0.05, 0], [0.022, 0.045]]) c.turned(s * dx, y + dy, [[0.007, 0.006, M.steel, 0.9], [0.0055, 0.0078, M.steel, 1], [0, 0.007, M.deep, 0.6]], 9);
-        for (const k of [-2, -1, 0, 1, 2]) c.pipe([[0, y + k * 0.025 - 0.0115, 0.006], [0, y + k * 0.025 + 0.0115, 0.006]], 0.0105, M.brass, 10);
-        for (const k of [-1, 1]) knob(c, 0, y + k * 0.068, 0.006, 0.009, M.brass, 9);
+        c.plate(...span(0.003, 0.024), y - 0.031, y + 0.031, 0, 0.004, M.iron, 0.001, M.iron);
+        c.pipe([[0, y - 0.035, 0.005], [0, y + 0.035, 0.005]], 0.005, M.iron, 8);
+        for (const dy of [-0.019, 0.019]) c.bolt(s * 0.015, y + dy, 0.004, 0.003, M.steel);
       }
       c.plate(...span(0.045, 0.485), 0.108, 0.232, 0, 0.004, M.brass, 0.002);
       for (const dx of [0.065, 0.2, 0.33, 0.465]) for (const y of [0.122, 0.218]) c.turned(s * dx, y, [[0.006, 0.004, M.steel, 0.9], [0.0045, 0.0058, M.steel, 1], [0, 0.0055, M.deep, 0.7]], 8);
-      if (s < 0) {
-        const [x0, x1, y0, y1] = [-0.4325, -0.1025, HATCH - 0.155, HATCH + 0.155];
-        c.plate(x0, x1, y0, y1, 0, 0.078, M.black, 0.012, M.iron);
-        c.plate(x0 + 0.018, x1 - 0.018, y0 + 0.018, y1 - 0.018, 0.078, 0.088, M.black, 0.005, M.steel);
-        for (const x of [x0 + 0.034, x1 - 0.034]) for (const y of [y0 + 0.034, y1 - 0.034]) c.turned(x, y, [[0.009, 0.088, M.brass, 0.9], [0.007, 0.092, M.brass, 1], [0, 0.0925, M.brass, 1]], 10);
-        for (let k = 0; k < 5; k += 1) c.quad([x0 + 0.06, y1 - 0.075 - k * 0.018, 0.0885], [x1 - 0.06, y1 - 0.075 - k * 0.018, 0.0885], [x1 - 0.06, y1 - 0.065 - k * 0.018, 0.096], [x0 + 0.06, y1 - 0.065 - k * 0.018, 0.096], M.iron, [0.4, 0.4, 1, 1]);
-        printed(c, 'phone', -0.35, -0.185, y0 + 0.055, y0 + 0.108, 0.0892);
-        c.turned(x1 - 0.032, HATCH - 0.02, [[0.012, 0.088, M.brass, 0.9], [0.01, 0.1, M.brass, 1], [0, 0.101, M.brass, 1]], 12);
-        // The cable, down to the lower rail and across to the hinge.
-        c.pipe([[-0.26, y0 + 0.02, 0.04], [-0.262, y0 - 0.03, 0.03], [-0.24, 1.075, 0.012], [-0.12, 1.07, 0.01], [-0.06, 1.0, 0.01], [-0.048, 0.8, 0.01], [-0.05, 0.42, 0.01], [-0.02, 0.26, 0.012]], 0.0065, M.cloth, 8, 40);
-        for (const [x, y] of [[-0.18, 1.0735], [-0.05, 0.9], [-0.049, 0.66], [-0.05, 0.47]]) c.plate(x - 0.011, x + 0.011, y - 0.006, y + 0.006, 0.004, 0.019, M.brass, 0.003);
-        // The bolt at its head.
-        c.plate(-0.5, -0.462, 1.78, 1.95, 0, 0.005, M.brass, 0.002);
-        c.pipe([[-0.481, 1.79, 0.013], [-0.481, 2.02, 0.013]], 0.008, M.steel, 9);
-        for (const y of [1.81, 1.92]) c.plate(-0.495, -0.467, y - 0.01, y + 0.01, 0.004, 0.024, M.brass, 0.004);
-        knob(c, -0.481, 1.79, 0.02, 0.013, M.brass, 12);
-      } else {
-        const [x, y] = [0.445, 1.05];
-        c.plate(x - 0.058, x + 0.05, y - 0.085, y + 0.085, 0, 0.034, M.brass, 0.006);
-        c.plate(x - 0.048, x + 0.04, y - 0.075, y + 0.075, 0.034, 0.038, M.bronze, 0.003);
+      if (s > 0) {
+        const [x, y] = [0.456, 0.98];
+        c.plate(x - 0.058, x + 0.05, y - 0.085, y + 0.085, 0, 0.034, M.iron, 0.006, M.iron);
+        c.plate(x - 0.048, x + 0.04, y - 0.075, y + 0.075, 0.034, 0.038, M.dull, 0.003, M.iron);
         for (const dx of [-0.049, 0.041]) for (const dy of [-0.076, 0.076]) c.turned(x + dx, y + dy, [[0.0055, 0.034, M.steel, 0.9], [0.004, 0.0375, M.steel, 1], [0, 0.037, M.deep, 0.7]], 8);
-        c.turned(x - 0.018, y + 0.032, [[0.021, 0.038, M.brass, 0.8], [0.018, 0.043, M.brass, 1], [0.0085, 0.046, M.brass, 0.9], [0.008, 0.058, M.brass, 0.9], [0.018, 0.066, M.brass, 1], [0.0235, 0.078, M.brass, 1], [0.021, 0.09, M.brass, 1], [0.011, 0.0965, M.brass, 1], [0, 0.0975, M.edge, 1]], 22);
+        c.turned(x - 0.018, y + 0.032, [[0.021, 0.038, M.bronze, 0.8], [0.018, 0.043, M.bronze, 1], [0.0085, 0.046, M.bronze, 0.9], [0.008, 0.058, M.bronze, 0.9], [0.018, 0.066, M.bronze, 1], [0.0235, 0.078, M.bronze, 1], [0.021, 0.09, M.bronze, 1], [0.011, 0.0965, M.bronze, 1], [0, 0.0975, M.dull, 1]], 22);
         c.turned(x - 0.012, y - 0.034, [[0.017, 0.038, M.brass, 0.9], [0.0155, 0.041, M.brass, 1], [0.0045, 0.0412, M.brass, 1], [0.0042, 0.036, M.deep, 0.2], [0, 0.036, M.deep, 0.2]], 18);
         c.quad([x - 0.0145, y - 0.0525, 0.0414], [x - 0.0095, y - 0.0525, 0.0414], [x - 0.0105, y - 0.036, 0.0414], [x - 0.0135, y - 0.036, 0.0414], M.deep, 0.2);
         // The pull under it, its grip bright with use.
@@ -760,8 +974,8 @@ function innerFittings(left, right) {
 // box's own front doors, both faces of them, standing where the box's doors stand once the box is
 // moved into the room (THRESHOLD.room minus THRESHOLD.ship), so the doors seen from the hangar
 // through the doorway are these, swinging in as the box's swing in. Inside they are painted
-// cream, the frame round them too, and over them the back of the sign box is a black band, the
-// sign's words lit through it and reversed (14), set in a bronze surround in the bulkhead.
+// grey-green, and over them the back of the sign box is a black band, the
+// sign's words lit through it and reversed (14), set in a dark iron surround in the bulkhead.
 // Returns the two hinges, left then right seen from outside, the windows' inner panes and the
 // light let in across the landing.
 export function innerDoors(scene, mats) {
@@ -779,9 +993,8 @@ export function innerDoors(scene, mats) {
   box(scene, gap * 2, wall[1] - top, 0.25, mats.panel, 0, (wall[1] + top) / 2, back);
   box(scene, gap * 2, room[1] - wall[0], 0.25, mats.panel, 0, (wall[0] + room[1]) / 2, back);
   // The recess the doors stand in: two olive-bronze jambs proud of the bulkhead, outboard of the
-  // bronze surround so the studded posts show between them, up to the surround's head. The black
-  // band over the doors is the recess's head, as in the source: nothing crosses in front of it, so
-  // its reversed lit words and the bulbs at its foot read from the platform and the landing (14, 34).
+  // iron surround so the blue posts show between them, up to the surround's head. The black
+  // band carries the reversed words with the bulbs standing just in front of them.
   const reveal = 0.14;
   const face = back - 0.125 - reveal / 2;
   const jamb = 0.88 * size + 0.08;                  // the jambs' middles: clear of the surround and of the open leaves
@@ -793,56 +1006,58 @@ export function innerDoors(scene, mats) {
   inner.scale.setScalar(size);
   scene.add(inner);
   const outer = paints(0.1);
-  const within = creams();
-  // The box's front posts and the back of its sign box, seen from inside.
+  const within = insidePaint();
+  // Blue-black posts, a narrow stop on each, and a deep lintel beneath the sign.
   const frame = heap(inner);
   for (const sx of [-1, 1]) {
-    frame.put(within.blue, new THREE.BoxGeometry(0.16, 2.28, 0.16), [sx * 0.6, 1.24, 0.6]);
-    frame.put(within.edge, new THREE.BoxGeometry(0.03, 1.88, 0.04), [sx * 0.535, 1.08, 0.505]);  // stops at the band's foot, so the band's ends run straight (13)
+    frame.put(within.post, new THREE.BoxGeometry(0.16, 2.28, 0.16), [sx * 0.6, 1.24, 0.6]);
+    frame.put(within.post, new THREE.BoxGeometry(0.03, 1.88, 0.04), [sx * 0.535, 1.08, 0.505]);
   }
-  frame.put(outer.black, new THREE.BoxGeometry(1.04, 0.36, 0.15), [0, 2.2, 0.6]);  // between the posts and a little behind their faces: no shared plane at the corners (13, 34)
-  frame.put(within.blue, new THREE.BoxGeometry(1.36, 0.05, 0.2), [0, 2.4, 0.6]);
-  frame.put(within.edge, new THREE.BoxGeometry(1.36, 0.03, 0.05), [0, 2.005, 0.5]);
-  // The bronze surround in the bulkhead, stepped out round the box's frame.
-  // Cast plates with a rolled brass bead along their inner edge, a stepped rib outside it, and round studs
-  // up the posts and the plates (13, 34).
-  const stud = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2);
-  for (const sx of [-1, 1]) for (let k = 0; k < 5; k += 1) frame.put(mats.brass, stud, [sx * 0.6, 0.4 + k * 0.38, 0.52], [0, 0, 0], [0.016, 0.016, 0.012]);
+  frame.put(outer.black, new THREE.BoxGeometry(1.04, 0.36, 0.15), [0, 2.2, 0.6]);
+  frame.put(within.post, new THREE.BoxGeometry(1.36, 0.05, 0.2), [0, 2.4, 0.6]);
+  frame.put(within.post, new THREE.BoxGeometry(1.36, 0.068, 0.065), [0, 2.038, 0.5]);
+  const iron = look('#243751', 0.42, 0.37);
   const cast = yard(inner, 'tardis-doors-surround', { keep: true });
   cast.metal(facing([0, 0, 0.57], [0, 0, -1]), (c) => {
     for (const sx of [-1, 1]) {
       const span = (a, b) => (sx < 0 ? [-b, -a] : [a, b]);
-      for (const [y0, y1] of [[0, 0.84], [0.846, 1.66], [1.666, 2.375]]) c.plate(...span(0.682, 0.88), y0, y1, -0.05, 0, M.bronze, 0.008);
-      c.plate(...span(0.835, 0.875), 0, 2.375, 0, 0.014, M.dull, 0.005);
-      c.pipe([[sx * 0.69, 0, 0.004], [sx * 0.69, 2.39, 0.004]], 0.014, M.brass, 12);
-      for (let k = 0; k < 9; k += 1) c.turned(sx * 0.77, 0.13 + k * 0.27, [[0.021, 0, M.brass, 0.7], [0.019, 0.007, M.brass, 1], [0.011, 0.013, M.brass, 1], [0, 0.015, M.brass, 1]], 14);
+      c.plate(...span(0.682, 0.88), 0, 2.375, -0.05, 0, iron, 0.008, iron);
+      c.plate(...span(0.835, 0.875), 0, 2.375, 0, 0.014, iron, 0.005, M.iron);
+      for (let k = 0; k < 6; k += 1) c.bolt(sx * 0.78, 0.22 + k * 0.38, 0, 0.012, M.iron);
     }
-    c.plate(-0.88, 0.88, 2.381, 2.58, -0.05, 0, M.bronze, 0.008);
-    c.plate(-0.86, 0.86, 2.535, 2.57, 0, 0.014, M.dull, 0.005);
-    c.pipe([[-0.69, 2.39, 0.004], [0.69, 2.39, 0.004]], 0.014, M.brass, 12);
-    for (const s of [-1, 1]) knob(c, s * 0.69, 2.39, 0.004, 0.015, M.brass, 12);
-    for (let k = 0; k < 7; k += 1) c.turned(-0.78 + k * 0.26, 2.465, [[0.021, 0, M.brass, 0.7], [0.019, 0.007, M.brass, 1], [0.011, 0.013, M.brass, 1], [0, 0.015, M.brass, 1]], 14);
+    c.plate(-0.88, 0.88, 2.381, 2.58, -0.05, 0, iron, 0.008, iron);
+    c.plate(-0.86, 0.86, 2.535, 2.57, 0, 0.014, iron, 0.005, M.iron);
   });
   cast.done();
+  sign(inner, 1.04, 0.16, drawBand, { y: 2.173, z: 0.517, ry: Math.PI, ppm: 650 }).name = 'tardis-band';
+  // Amber bulbs in dark sockets, with hot cores against the reversed letters.
+  const bulb = basic('#FFFFFF', { fog: false });
+  bulb.map = canvasTex(32, 64, (pen, w, h) => {
+    const amber = pen.createLinearGradient(0, 0, 0, h);
+    amber.addColorStop(0, '#883918');
+    amber.addColorStop(0.38, '#F39850');
+    amber.addColorStop(0.68, '#D96A3C');
+    amber.addColorStop(1, '#77341F');
+    pen.fillStyle = amber;
+    pen.fillRect(0, 0, w, h);
+  });
+  const hot = basic('#FFE4B9', { fog: false });
+  for (const x of [-0.45, -0.15, 0.15, 0.45]) {
+    frame.put(outer.black, new THREE.CylinderGeometry(0.015, 0.021, 0.055, 10), [x, 2.099, 0.488]);
+    frame.put(outer.brass, new THREE.CylinderGeometry(0.016, 0.016, 0.005, 12), [x, 2.123, 0.488]);
+    frame.put(bulb, new THREE.SphereGeometry(0.017, 12, 7), [x, 2.145, 0.488], [0, 0, 0], [1, 1.55, 1]);
+    frame.put(hot, new THREE.SphereGeometry(0.008, 10, 5), [x, 2.145, 0.472], [0, 0, 0], [1, 1.7, 1]);
+    glow(inner, '#FF5A27', 0.15, x, 2.146, 0.461, 0.56);
+  }
   frame.done();
-  // Four bulbs along the foot of the band, lit (14).
-  const bulbs = heap(inner);
-  const bulbLit = basic('#FFF4DC', { fog: false });
-  for (const x of [-0.45, -0.15, 0.15, 0.45]) bulbs.put(bulbLit, new THREE.SphereGeometry(0.028, 8, 4), [x, 2.08, 0.505]);
-  bulbs.done();
-  sign(inner, 1.04, 0.2, drawBand, { y: 2.2, z: 0.517, ry: Math.PI, ppm: 520 }).name = 'tardis-band';  // between the posts' inner faces, so its ends run straight down them, no notch (13)
   // The two leaves on their hinges: the outer face as on the box, and the inner face laid over
   // the slab's other side.
   const outside = drawn(...PANE, drawWindow, 300);
-  const pane = drawn(...PANE, drawPanes, 300);
+  const pane = drawn(...PANE, drawPanes, 740);
   const hinges = [-1, 1].map((side) => {
     const door = hinge(inner, side * DOOR, 0, 0.6);
     leaf(door, side, outer, outside);
-    const back = new THREE.Group();
-    back.position.z = -0.025;
-    back.scale.z = -1;
-    door.add(back);
-    leaf(back, side, within, pane, true);
+    innerLeaf(door, side, within, pane);
     return door;
   });
   frontFittings(hinges[0], hinges[1], outer);
@@ -864,8 +1079,8 @@ export function innerDoors(scene, mats) {
 // What is outside, seen from in
 ///////////////
 
-// The light through the doors' frosted panes and across the landing, by where the box is. In
-// the hangar the panes blaze near white, as the daylit panes do in frames 13 and 14. In orbit
+// The light through the doors' frosted panes and across the landing, by where the box is. The
+// hangar's white light passes through the amber inner glass. In orbit
 // the panes are dark, with the sun's colour in them, and so is the light let in. Taking off and
 // landing, the vortex's fire and blue flicker in the glass.
 const HANGAR = { panes: '#ECEEF2', light: '#C8D8F0', strength: 0.4 };
