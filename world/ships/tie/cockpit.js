@@ -35,7 +35,8 @@
 //   idle(t, own, drive)             every frame aboard
 // and, for the tests, the gun game's sums: fighterAt, hitTest, shoot and line.
 import { THREE, std, basic, canvasTex, glow, text, fitFont } from '../../../storyboard/rig.js';
-import { PAL, FACE, hash, batch, barMatrix, onBall, facets, lit, glyphPanel, treadPlate, VOLLEY, PULSE_RADIUS, muzzleFlash, pulse, posePulse, sampleVolley } from './kit.js';
+import { roundedBox, smoothed, wear, relief } from '../../../storyboard/shipkit.js';
+import { PAL, FACE, hash, batch, barMatrix, onBall, inset, facets, lit, glyphPanel, VOLLEY, PULSE_RADIUS, muzzleFlash, pulse, posePulse, sampleVolley } from './kit.js';
 import { COCKPIT, HATCHWAY, CY, RI, FLOOR, WINDOW, HATCH, LIP, HELM, LANDING, LINING, SEAT, REAR, MUZZLES, STALK, LIGHT, PILOT, CLIMB_UP } from './plan.js';
 
 export const AREAS = [COCKPIT];
@@ -64,7 +65,7 @@ const PANE = WINDOW.plane - 0.005;                  // z of the panes
 const RIM = WINDOW.r;                               // the round frame's opening
 const OCT = WINDOW.octagon;                         // the octagon's corners
 const SPOKES = Array.from({ length: 8 }, (_, k) => WINDOW.inside + (k * TAU) / 8);
-const BAR = { deep: 0.045, back: PANE - 0.002, bevel: 0.018, bevelDepth: 0.024 };
+const BAR = { deep: 0.045, back: PANE - 0.002, bevel: 0.018, bevelDepth: 0.024, roll: 0.003 };
 // A point on the window's plane, r from its middle at bearing b (0 up, PI / 2 toward -x).
 const onPane = (r, b, z = PANE) => [-r * Math.sin(b), CY + r * Math.cos(b), z];
 
@@ -86,6 +87,8 @@ const SCOPE = { yaw: 0.55, pitch: 0.38 };           // the half sweep across and
 
 // The yoke, under the view: the grips' middles and their height, the bar under them, and where the
 // column stands.
+// The grips' turned shape: each radius at its share of the grip's height from the middle.
+const GRIP = [[0, -0.5], [0.021, -0.5], [0.025, -0.46], [0.0245, -0.34], [0.0212, -0.22], [0.0236, -0.08], [0.0204, 0.05], [0.0228, 0.18], [0.0202, 0.31], [0.0212, 0.42], [0.018, 0.49], [0, 0.5]];
 const YOKE = { grip: [0.17, CY - 0.44, 0.22], tall: 0.16, bar: CY - 0.60, foot: FLOOR };
 
 // The panels low either side of the view, each facing the seated eye, placed by how they are seen
@@ -275,23 +278,105 @@ function triangle(points) {
   return g;
 }
 
-// A box of padding w by h by d, its edges rounded by r, centred on its middle.
-function padded(w, h, d, r) {
-  const shape = new THREE.Shape();
-  const [x, y] = [w / 2 - r, h / 2 - r];
-  shape.moveTo(-x, -h / 2);
-  shape.lineTo(x, -h / 2);
-  shape.absarc(x, -y, r, -Math.PI / 2, 0, false);
-  shape.lineTo(w / 2, y);
-  shape.absarc(x, y, r, 0, Math.PI / 2, false);
-  shape.lineTo(-x, h / 2);
-  shape.absarc(-x, y, r, Math.PI / 2, Math.PI, false);
-  shape.lineTo(-w / 2, -y);
-  shape.absarc(-x, -y, r, Math.PI, Math.PI * 1.5, false);
-  const bevel = Math.min(r, d / 3);
-  const g = new THREE.ExtrudeGeometry(shape, { depth: d - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: 2, curveSegments: 3 });
-  g.translate(0, 0, -d / 2 + bevel);
-  return g;
+// The lining's plates pressed out of sheet: each outline's middle stands in the plate's own plane, and
+// its margin rolls down 9 mm where it goes under the frames, so light turns at every edge. The
+// outlines are sunk away from the ball's middle, so plates that share an edge still meet. Aft of BARE,
+// where no frame covers an edge, and on a sliver too small for a margin, a plate stays flat.
+const BARE = -0.35;
+const PRESSED = { from: 0.028, to: 0.046, deep: 0.009 };
+function pressed(polys) {
+  const parts = [];
+  for (const { points, n } of polys) {
+    const u = points[1].clone().sub(points[0]).normalize();
+    const v = new THREE.Vector3().crossVectors(n, u);
+    const flat = points.map((p) => p.clone().sub(points[0])).map((p) => [p.dot(u), p.dot(v)]);
+    const deep = points.map((p) => (p.z < BARE ? 0 : PRESSED.deep));
+    const ring = (d, down) => inset(flat, d).map(([x, y], i) => points[0].clone().addScaledVector(u, x).addScaledVector(v, y).addScaledVector(n, -down * deep[i]));
+    const [low, high] = [ring(PRESSED.from, 1), ring(PRESSED.to, 0)];
+    const holds = high.every((p, i) => {
+      const next = (i + 1) % points.length;
+      return high[next].clone().sub(p).dot(points[next].clone().sub(points[i])) > 0;
+    });
+    const under = points.map((p, i) => p.clone().sub(MIDDLE).multiplyScalar(1 + deep[i] / RI).add(MIDDLE));
+    if (!holds) {
+      parts.push({ points, n });
+      continue;
+    }
+    points.forEach((_, i) => {
+      const k = (i + 1) % points.length;
+      for (const [a, b] of [[under, low], [low, high]]) parts.push({ points: [a[i], a[k], b[k]], n }, { points: [a[i], b[k], b[i]], n });
+    });
+    parts.push({ points: high, n });
+  }
+  return smoothed(fans(parts), 0.9);
+}
+
+// A six-sided nut or boss h tall about y, as CylinderGeometry stands, its upper rim cut back.
+function nut(top, bottom, h) {
+  const c = Math.min(top, h) * 0.3;
+  const profile = [[bottom, -h / 2], [top + (bottom - top) * (c / h), h / 2 - c], [top - c, h / 2], [0, h / 2]];
+  return smoothed(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 6).toNonIndexed(), 0.3);
+}
+
+// A padded cushion w by h, d thick at its middle, facing +z: every edge full round, the face crowned,
+// and a stitched seam pressed across it at each y of `seams`.
+function cushion(w, h, d, seams = []) {
+  const r = d / 2;
+  const turns = [-1, -0.67, -0.35, 0].map((k) => Math.tan((k * Math.PI) / 4) * r);
+  const along = (half, extra = []) => {
+    const flat = half - r;
+    const inner = [...Array.from({ length: 5 }, (_, i) => flat * (-0.67 + i * 0.335)), ...extra].filter((q) => Math.abs(q) < flat - 0.004);
+    return [...turns.map((q) => q - flat), ...inner.sort((a, b) => a - b), ...[...turns].reverse().map((q) => flat - q)];
+  };
+  const near = seams.flatMap((y) => [-0.02, -0.01, -0.004, 0, 0.004, 0.01, 0.02].map((q) => y + q));
+  const [xs, ys] = [along(w / 2), along(h / 2, near)];
+  const point = (x, y, side) => {
+    const core = [clamp(x, r - w / 2, w / 2 - r), clamp(y, r - h / 2, h / 2 - r)];
+    const out = new THREE.Vector3(x - core[0], y - core[1], side * r).normalize().multiplyScalar(r);
+    const p = [core[0] + out.x, core[1] + out.y, out.z];
+    if (side > 0) {
+      const crown = (1 - (2 * p[0] / w) ** 2) * (1 - (2 * p[1] / h) ** 2);
+      const seam = seams.reduce((sum, at) => sum + Math.exp(-(((p[1] - at) / 0.007) ** 2)), 0);
+      p[2] -= (out.z / r) * (0.012 * (1 - crown) + 0.009 * seam * Math.min(1, crown * 4));
+    }
+    return p;
+  };
+  const position = [];
+  for (const side of [-1, 1]) {
+    for (let i = 1; i < xs.length; i += 1) {
+      for (let j = 1; j < ys.length; j += 1) {
+        const [a, b, c, e] = [[i - 1, j - 1], [i, j - 1], [i, j], [i - 1, j]].map(([p, q]) => point(xs[p], ys[q], side));
+        position.push(...(side > 0 ? [a, b, c, a, c, e] : [a, c, b, a, e, c]).flat());
+      }
+    }
+  }
+  // The half-round edge between the face's outermost row and the back's.
+  const walk = [
+    ...xs.map((x) => [x, ys[0]]), ...ys.slice(1).map((y) => [xs.at(-1), y]),
+    ...xs.slice(0, -1).reverse().map((x) => [x, ys.at(-1)]), ...ys.slice(0, -1).reverse().map((y) => [xs[0], y]),
+  ];
+  const side = ([x, y], t) => {
+    const core = [clamp(x, r - w / 2, w / 2 - r), clamp(y, r - h / 2, h / 2 - r)];
+    const long = Math.hypot(x - core[0], y - core[1]) || 1;
+    const out = new THREE.Vector3((x - core[0]) / long, (y - core[1]) / long, 0);
+    const from = Math.atan2(r, long);
+    const a = from - 2 * from * t;
+    return [core[0] + out.x * r * Math.cos(a), core[1] + out.y * r * Math.cos(a), r * Math.sin(a)];
+  };
+  for (let i = 1; i < walk.length; i += 1) {
+    for (let k = 0; k < 4; k += 1) {
+      const ends = (row) => (row === 0 ? [point(...walk[i - 1], 1), point(...walk[i], 1)] : row === 4 ? [point(...walk[i - 1], -1), point(...walk[i], -1)] : [side(walk[i - 1], row / 4), side(walk[i], row / 4)]);
+      const [[a, b], [e, c]] = [ends(k), ends(k + 1)];
+      position.push(...a, ...e, ...c, ...a, ...c, ...b);
+    }
+  }
+  return smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(position, 3)), 1.1);
+}
+
+// A cut shape `depth` thick from z = 0, its edges rolled by `r` inside its own outline.
+function moulded(shape, depth, r, curveSegments = 6) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * r, bevelEnabled: true, bevelSize: r, bevelOffset: -r, bevelThickness: r, bevelSegments: 2, curveSegments });
+  return smoothed(g.translate(0, 0, r), 0.8);
 }
 
 // A plate of the rear hatch's rim: the ring from r0 to r1 between bearings a0 and a1, d thick,
@@ -301,7 +386,7 @@ function sector(r0, r1, a0, a1, d) {
   shape.absarc(0, 0, r1, a0, a1, false);
   shape.lineTo(r0 * Math.cos(a1), r0 * Math.sin(a1));
   shape.absarc(0, 0, r0, a1, a0, true);
-  return new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false, curveSegments: 3 });
+  return moulded(shape, d, Math.min(0.005, d * 0.3));
 }
 
 // The T-65 X-wing, one unit across its wing tips (11.76 m), its nose toward +z: the long fuselage
@@ -640,6 +725,38 @@ function pick(parent, name, boxes) {
   return group;
 }
 
+// The photographed grain on each surface (wear.js), over the colour it has: an Imperial cockpit is kept
+// clean, its plates mill-marked steel, its frames and cases enamel, its fittings brushed metal. Nothing
+// here glows of itself but its lamps and screens; `fill` is the room's dim light on each instead.
+const WORN = { ship: 'tie', room: 'room', ahead: 0, scale: 1, grime: 0.22, chips: 0, relief: 0.1, spread: 0.12, dirt: '#15171A', fill: 1.4 };
+const PLATED = { set: 'steel', setScale: 0.7, setStrength: [0.9, 1.6, 1.3], mirror: 0.35, fill: 1.8 };
+const BRUSHED = { set: 'metal', setScale: 0.4, setStrength: [1.3, 1.8, 1.1], mirror: 0.6 };
+const ENAMEL = { set: 'plastic', setScale: 0.5, setStrength: [1, 3, 1.4], mirror: 0.3 };
+const COLD = '#A9C8F0';                              // the fill on the blue-grey metals
+const HIDE = { set: 'leather', setScale: 0.45, setStrength: [0.9, 5, 1.8], mirror: 0.45, fill: 2.6 };
+const GRAIN = {
+  plateA: PLATED,
+  plateB: PLATED,
+  frame: ENAMEL,
+  boss: ENAMEL,
+  well: ENAMEL,
+  black: { ...ENAMEL, mirror: 0.55, fill: 2.4 },
+  edge: { ...BRUSHED, setStrength: [1, 1.4, 1] },
+  gunmetal: { ...BRUSHED, fill: 2.4, tint: COLD },
+  bevel: { ...BRUSHED, setStrength: [1, 1.2, 1], fill: 2.2, tint: COLD },
+  rim: { ...BRUSHED, fill: 2 },
+  hatchShoulder: { ...BRUSHED, fill: 3, tint: COLD },
+  chrome: { ...BRUSHED, setStrength: [0.7, 0.9, 0.8], mirror: 1 },
+  buckle: { ...BRUSHED, setStrength: [0.7, 0.9, 0.8], mirror: 0.9 },
+  steel: BRUSHED,
+  deck: { set: 'grit', setScale: 0.5, setStrength: [1, 2, 1], fill: 2 },
+  tread: { set: 'plate', setScale: 0.5, setStrength: [1.2, 1, 1], mirror: 0.6, fill: 2 },
+  seat: HIDE,
+  grip: { set: 'rubber', setScale: 0.3, setStrength: [1, 1.6, 1], mirror: 0.3, fill: 2.4 },
+  strap: { set: 'canvas', setScale: 0.12, setStrength: [1.2, 2.5, 1], fill: 2.6 },
+  red: { ...ENAMEL, setStrength: [0.2, 0.5, 0.5], mirror: 0.15, fill: 4 },
+};
+
 export function build({ zones, scene }) {
   const zone = zones.cockpit;
   const kit = batch();
@@ -649,20 +766,24 @@ export function build({ zones, scene }) {
     plateB: std('#33373E', { rough: 0.8, metal: 0.12 }),
     frame: std('#41454D', { rough: 0.5, metal: 0.35 }),
     boss: std('#3C4048', { rough: 0.5, metal: 0.35 }),
-    gunmetal: std('#1E252F', { rough: 0.48, metal: 0.25, side: both, emissive: '#0A0C0F' }),
-    bevel: std('#A5B1BF', { rough: 0.32, metal: 0.18, side: both, emissive: '#141D26' }),
-    chrome: std('#46505B', { rough: 0.39, metal: 0.35, emissive: '#15191E' }),
-    rim: std('#545A64', { rough: 0.42, metal: 0.3, emissive: '#14171D' }),
-    hatchShoulder: std('#657180', { rough: 0.43, metal: 0.2, emissive: '#243143', ei: 0.52 }),
+    gunmetal: std('#1E252F', { rough: 0.48, metal: 0.25, side: both }),
+    bevel: std('#A5B1BF', { rough: 0.32, metal: 0.18, side: both }),
+    chrome: std('#46505B', { rough: 0.39, metal: 0.35 }),
+    rim: std('#545A64', { rough: 0.42, metal: 0.3 }),
+    hatchShoulder: std('#657180', { rough: 0.43, metal: 0.2 }),
     steel: std(PAL.steel, { rough: 0.55, metal: 0.4 }),
     black: std(PAL.console, { rough: 0.65, metal: 0.25, side: both }),
+    deck: std(PAL.console, { rough: 0.75, metal: 0.2 }),
+    tread: std('#1B1E22', { rough: 0.55, metal: 0.4 }),
     edge: std('#2C3035', { rough: 0.45, metal: 0.45 }),
-    seat: std('#17191C', { rough: 0.9, metal: 0.02, flat: false }),
+    seat: std('#17191C', { rough: 0.7, metal: 0.02 }),
+    grip: std('#0D0E10', { rough: 0.7 }),
     strap: std('#0D0E10', { rough: 0.8 }),
     buckle: std('#8A949E', { rough: 0.35, metal: 0.7 }),
     well: std(PAL.frame, { rough: 0.6, metal: 0.3, side: THREE.BackSide }),
-    red: lit('#E0261C'),
+    red: std('#E0261C', { rough: 0.72 }),
   };
+  for (const [name, grain] of Object.entries(GRAIN)) wear(mat[name], { ...WORN, ...grain });
   const picks = [];
 
   // ---- the lining ----
@@ -685,11 +806,11 @@ export function build({ zones, scene }) {
       for (const c of [a, b]) if (!corner.has(key(c))) corner.set(key(c), c);
     });
   }
-  kit.add(fans(shades[0]), mat.plateA);
-  kit.add(fans(shades[1]), mat.plateB);
+  kit.add(pressed(shades[0]), mat.plateA);
+  kit.add(pressed(shades[1]), mat.plateB);
   let nth = 0;
   for (const { a, b, n } of edges.values()) {
-    if ((inHole(a) && inHole(b)) || (a.z < -0.35 && b.z < -0.35)) continue;
+    if ((inHole(a) && inHole(b)) || (a.z < BARE && b.z < BARE)) continue;
     const [p, q] = inHole(a) ? [crossing(a, b), b] : inHole(b) ? [a, crossing(b, a)] : [a, b];
     const bar = along(p.toArray(), q.toArray(), n.normalize(), LINING.stand / 2);
     kit.put(new THREE.BoxGeometry(LINING.frame, LINING.stand, bar.long + 0.03), mat.frame, bar.m);
@@ -702,30 +823,27 @@ export function build({ zones, scene }) {
     }
   }
   for (const c of corner.values()) {
-    if (inHole(c) || c.z < -0.35) continue;
+    if (inHole(c) || c.z < BARE) continue;
     const inward = MIDDLE.clone().sub(c).normalize();
-    kit.put(new THREE.CylinderGeometry(0.02, 0.024, 0.03, 6), mat.boss, standAt(c.clone().addScaledVector(inward, 0.012), inward));
+    kit.put(nut(0.02, 0.024, 0.03), mat.boss, standAt(c.clone().addScaledVector(inward, 0.012), inward));
   }
 
   // The hatch well: a collar over the lining's cut round the hole, the well's wall up to the rim,
   // and a ring of bolts in the collar.
   const sphereY = (r, down) => CY + Math.sqrt(RI * RI - r * r) - down;
   const collar = [[WELL.lip, WELL.foot + 0.012], [WELL.r + 0.01, WELL.foot - 0.005], [WELL.r + 0.06, sphereY(WELL.r + 0.06, 0.07)], [WELL.collar, sphereY(WELL.collar, 0.085)]];
-  kit.add(new THREE.LatheGeometry(collar.map(([r, y]) => new THREE.Vector2(r, y)), 32), mat.edge);
-  kit.add(new THREE.CylinderGeometry(WELL.r, WELL.r, LIP - WELL.foot + 0.01, 24, 1, true), mat.well, 0, (LIP + WELL.foot) / 2, 0);
+  kit.add(new THREE.LatheGeometry(collar.map(([r, y]) => new THREE.Vector2(r, y)), 48), mat.edge);
+  kit.add(new THREE.CylinderGeometry(WELL.r, WELL.r, LIP - WELL.foot + 0.01, 48, 1, true), mat.well, 0, (LIP + WELL.foot) / 2, 0);
   for (let k = 0; k < 10; k += 1) {
     const b = (k * TAU) / 10 + TAU / 20;
     const r = WELL.r + 0.1;
-    kit.add(new THREE.CylinderGeometry(0.011, 0.011, 0.012, 6), mat.chrome, -r * Math.sin(b), sphereY(r, 0.083) - 0.006, r * Math.cos(b));
+    kit.add(nut(0.011, 0.011, 0.012).rotateX(Math.PI), mat.chrome, -r * Math.sin(b), sphereY(r, 0.083) - 0.006, r * Math.cos(b));
   }
 
   // The floor: a dark deck in the bottom of the ball and the tread plate on it.
   const deckR = Math.sqrt(RI * RI - (CY - FLOOR) ** 2);
-  kit.add(new THREE.CircleGeometry(deckR, 28).rotateX(-Math.PI / 2), mat.black, 0, FLOOR - 0.006, 0);
-  const tread = std('#FFFFFF', { rough: 0.6, metal: 0.4 });
-  tread.map = canvasTex(240, 288, treadPlate);
-  tread.color.set('#5A5E64');
-  kit.add(new THREE.BoxGeometry(0.56, 0.02, 0.62), tread, 0, FLOOR - 0.01, 0);
+  kit.add(new THREE.CircleGeometry(deckR, 48).rotateX(-Math.PI / 2), mat.deck, 0, FLOOR - 0.006, 0);
+  kit.add(new THREE.BoxGeometry(0.56, 0.02, 0.62), mat.tread, 0, FLOOR - 0.01, 0);
 
   // ---- the forward viewport ----
   // From the lining's first ring, a short sleeve out to the round frame on the glass and the frame's
@@ -736,16 +854,17 @@ export function build({ zones, scene }) {
   const sleeve = [];
   first.forEach((c, j) => {
     const d = first[(j + 1) % first.length];
-    for (let s = 0; s < 4; s += 1) {
-      const [p0, p1] = [c.clone().lerp(d, s / 4), c.clone().lerp(d, (s + 1) / 4)];
+    for (let s = 0; s < 8; s += 1) {
+      const [p0, p1] = [c.clone().lerp(d, s / 8), c.clone().lerp(d, (s + 1) / 8)];
       const out = (p) => v3(onPane(RIM - 0.03, Math.atan2(-p.x, p.y - CY), PANE - 0.006));
       const [q0, q1] = [out(p0), out(p1)];
       const n = MIDDLE.clone().setZ(p0.z).sub(p0).normalize();
       sleeve.push({ points: [p0, p1, q1], n }, { points: [p0, q1, q0], n });
     }
   });
-  kit.add(fans(sleeve), mat.gunmetal);
-  kit.add(new THREE.RingGeometry(RIM - 0.035, RIM + 0.03, 48), mat.gunmetal, 0, CY, PANE - 0.004);
+  kit.add(smoothed(fans(sleeve), 0.9), mat.gunmetal);
+  kit.add(new THREE.TorusGeometry(RIM - 0.028, 0.007, 10, 64), mat.gunmetal, 0, CY, PANE - 0.01);
+  kit.add(new THREE.RingGeometry(RIM - 0.035, RIM + 0.03, 64), mat.gunmetal, 0, CY, PANE - 0.004);
   const toward = new THREE.Vector3(0, 0, -1);
   const slat = (a, b, w, pickedEdge) => {
     const bar = along(a, b, toward);
@@ -757,11 +876,29 @@ export function build({ zones, scene }) {
       [-x, -y], [x, -y], [x, y - BAR.bevelDepth], [x - c, y], [-x + c, y], [-x, y - BAR.bevelDepth],
     ];
     const at = ([u, v], z) => new THREE.Vector3(u, v, z).applyMatrix4(bar.m);
-    section.forEach((p, i) => {
+    // Its faces, each stopping short of its corners, and a narrow roll round each corner from one
+    // face's normal to the next's.
+    const faces = section.map((p, i) => {
       const q = section[(i + 1) % section.length];
+      const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const cut = BAR.roll / long;
+      const lerp = (f) => [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
       const n = bar.x.clone().multiplyScalar(q[1] - p[1]).addScaledVector(bar.y, p[0] - q[0]).normalize();
-      const surface = i === pickedEdge ? mat.bevel : i === 2 || i === 4 ? mat.rim : mat.gunmetal;
-      kit.add(fans([{ points: [at(p, -end), at(q, -end), at(q, end), at(p, end)], n }]), surface);
+      return { from: lerp(cut), to: lerp(1 - cut), n, surface: i === pickedEdge ? mat.bevel : i === 2 || i === 4 ? mat.rim : mat.gunmetal };
+    });
+    faces.forEach((face, i) => {
+      const next = faces[(i + 1) % faces.length];
+      kit.add(fans([{ points: [at(face.from, -end), at(face.to, -end), at(face.to, end), at(face.from, end)], n: face.n }]), face.surface);
+      const n = face.n.clone().add(next.n).normalize();
+      const roll = fans([{ points: [at(face.to, -end), at(next.from, -end), at(next.from, end), at(face.to, end)], n }]);
+      const { position, normal } = roll.attributes;
+      const near = at(face.to, 0);
+      for (let v = 0; v < position.count; v += 1) {
+        const off = new THREE.Vector3().fromBufferAttribute(position, v).sub(near);
+        const own = off.addScaledVector(bar.z, -off.dot(bar.z)).length() < 1e-5 ? face.n : next.n;
+        normal.setXYZ(v, own.x, own.y, own.z);
+      }
+      kit.add(roll, i === pickedEdge || next.surface === mat.bevel ? mat.bevel : mat.rim);
     });
     for (const side of [-1, 1]) {
       kit.add(fans([{ points: section.map((p) => at(p, side * end)), n: bar.z.clone().multiplyScalar(side) }]), mat.gunmetal);
@@ -810,9 +947,18 @@ export function build({ zones, scene }) {
   // The sill under the window, out of the seated view, with the computer's track along its top.
   const side = new THREE.Shape();
   [[SILL.back, SILL.top], [SILL.front, SILL.top], [0.42, FLOOR], [SILL.back, FLOOR]].forEach(([z, y], i) => (i ? side.lineTo(z, y) : side.moveTo(z, y)));
-  kit.add(new THREE.ExtrudeGeometry(side, { depth: 2 * SILL.half, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(SILL.half, 0, 0), mat.black);
+  kit.add(moulded(side, 2 * SILL.half, 0.01).rotateY(-Math.PI / 2).translate(SILL.half, 0, 0), mat.black);
   kit.add(new THREE.BoxGeometry(0.03, 0.004, SILL.front - SILL.back - 0.06), lit('#050606'), 0, SILL.top + 0.002, (SILL.front + SILL.back) / 2);
   for (const sx of [-1, 1]) kit.add(new THREE.BoxGeometry(0.012, 0.012, SILL.front - SILL.back - 0.04), mat.edge, sx * 0.025, SILL.top + 0.006, (SILL.front + SILL.back) / 2);
+  // Either side of the track two rubber pads, screwed down at their corners.
+  const run = (SILL.front - SILL.back - 0.05) / 2;
+  for (const sx of [-1, 1]) {
+    for (const f of [-1, 1]) {
+      const z = (SILL.front + SILL.back) / 2 + f * (run / 2 + 0.005);
+      kit.add(roundedBox(0.13, 0.008, run, 0.004, 2), mat.grip, sx * 0.115, SILL.top + 0.002, z);
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) kit.add(nut(0.005, 0.006, 0.004), mat.chrome, sx * 0.115 + dx * 0.054, SILL.top + 0.008, z + dz * (run / 2 - 0.011));
+    }
+  }
   // The computer: the small dark box with its red lamp on top of its face, the display under the
   // lamp (the score, the scope, the range), on the stalk, whose foot rides its carriage on the
   // track. The box faces -z, toward the pilot; the screen's own +x is the pilot's right.
@@ -820,13 +966,13 @@ export function build({ zones, scene }) {
   computer.name = 'tie-targeting-box';
   zone.add(computer);
   const box = batch();
-  box.add(new THREE.BoxGeometry(BOX.w, BOX.h, BOX.d), mat.black);
+  box.add(roundedBox(BOX.w, BOX.h, BOX.d, 0.007, 2), mat.black);
   box.add(new THREE.BoxGeometry(BOX.w + 0.006, 0.008, BOX.d + 0.006), mat.edge, 0, BOX.h / 2 - 0.004, 0);
   box.add(new THREE.BoxGeometry(BOX.w + 0.006, 0.008, BOX.d + 0.006), mat.edge, 0, -BOX.h / 2 + 0.004, 0);
   box.add(new THREE.CylinderGeometry(0.016, 0.016, 0.012, 10), mat.edge, 0, -BOX.h / 2 - 0.004, 0);
   box.add(new THREE.CylinderGeometry(0.014, 0.016, 0.006, 12).rotateX(Math.PI / 2), mat.chrome, 0, BOX.h / 2 - 0.016, -BOX.d / 2 - 0.002);
   box.done(computer, false);
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(STALK.lamp, 10, 5, 0, TAU, 0, Math.PI / 2).rotateX(-Math.PI / 2), lit('#FF2A1C'));
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(STALK.lamp, 20, 8, 0, TAU, 0, Math.PI / 2).rotateX(-Math.PI / 2), lit('#FF2A1C'));
   lamp.position.set(0, BOX.h / 2 - 0.016, -BOX.d / 2 - 0.004);
   computer.add(lamp);
   const lampGlow = glow(computer, '#FF3A22', 0.05, 0, BOX.h / 2 - 0.016, -BOX.d / 2 - 0.01, 0.5);
@@ -852,9 +998,9 @@ export function build({ zones, scene }) {
   const score = display(screen, 'tie-targeting-score', SCREEN.w, 0.011, 4000, [0, SCREEN.h / 2 + 0.0075, 0]);
   const range = display(screen, 'tie-targeting-range', SCREEN.w, 0.010, 4000, [0, -SCREEN.h / 2 - 0.007, 0]);
   // The stalk and its carriage, posed with the box (poseComputer).
-  const stalk = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 8).rotateX(Math.PI / 2), mat.steel);
+  const stalk = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 20).rotateX(Math.PI / 2), mat.steel);
   stalk.name = 'tie-targeting-stalk';
-  const carriage = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.07), mat.edge);
+  const carriage = new THREE.Mesh(roundedBox(0.05, 0.03, 0.07, 0.007, 2), mat.edge);
   zone.add(stalk, carriage);
   const arm = { computer, links: [stalk, carriage], k: 0, down: false };
   poseComputer(arm);
@@ -942,9 +1088,9 @@ export function build({ zones, scene }) {
   const triggers = [];
   for (const sx of [-1, 1]) {
     yk.bar([sx * gx, 0, 0], [sx * gx, gy, gz], 0.028, 0.028, mat.edge, 0.01);
-    yk.add(new THREE.CylinderGeometry(0.021, 0.025, YOKE.tall, 8), mat.strap, sx * gx, gy + YOKE.tall / 2, gz);
+    yk.add(new THREE.LatheGeometry(GRIP.map(([r, f]) => new THREE.Vector2(r, f * YOKE.tall)), 24), mat.grip, sx * gx, gy + YOKE.tall / 2, gz);
     yk.add(new THREE.CylinderGeometry(0.012, 0.012, 0.012, 8), mat.red, sx * gx, gy + YOKE.tall + 0.004, gz);
-    const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.03, 0.018), mat.red);
+    const trigger = new THREE.Mesh(roundedBox(0.014, 0.03, 0.018, 0.005, 2), mat.red);
     trigger.position.set(sx * gx, gy + YOKE.tall * 0.62, gz + 0.028);
     trigger.userData.rest = trigger.position.z;
     yoke.add(trigger);
@@ -1013,7 +1159,7 @@ export function build({ zones, scene }) {
   commBox.add(new THREE.BoxGeometry(0.07, 0.05, 0.022), mat.edge, 0, 0, 0.011);
   for (let k = 0; k < 4; k += 1) commBox.add(new THREE.BoxGeometry(0.036, 0.004, 0.004), mat.black, -0.012, 0.015 - k * 0.01, 0.023);
   commBox.done(comm, false);
-  const commButton = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.01), lit('#FF5A2A'));
+  const commButton = new THREE.Mesh(roundedBox(0.018, 0.018, 0.01, 0.003, 2), lit('#FF5A2A'));
   commButton.position.set(0.019, 0, 0.026);
   commButton.userData.rest = 0.026;
   comm.add(commButton);
@@ -1030,8 +1176,8 @@ export function build({ zones, scene }) {
   toggle.position.set(0, 0, 0.012);
   toggle.rotation.x = -0.5;
   nav.add(toggle);
-  toggle.add(new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.034, 8).translate(0, 0.017, 0), mat.chrome));
-  const navLamp = new THREE.Mesh(new THREE.PlaneGeometry(0.01, 0.01), basic('#3A0E0A', { fog: false }));
+  toggle.add(new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.034, 16).translate(0, 0.017, 0), mat.chrome));
+  const navLamp = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 14, 6, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2), basic('#3A0E0A', { fog: false }));
   navLamp.position.set(0.0, -0.015, 0.0125);
   nav.add(navLamp);
   picks.push(pick(nav, 'tie-nav', [[0.06, 0.06, 0.05, 0, 0, 0.025]]));
@@ -1039,7 +1185,13 @@ export function build({ zones, scene }) {
   const navShown = display(right.panel, 'tie-nav-readout', rw, rh, 3000, [rx, ry, 0.009]);
   right.put(new THREE.BoxGeometry(rw + 0.01, rh + 0.01, 0.014), mat.edge, rx, ry, 0.0);
   // The left panel, calm: a dim glyph face, two knobs and a row of slow lamps.
-  const calm = new THREE.Mesh(new THREE.PlaneGeometry(PANELS.left.w, PANELS.left.h), new THREE.MeshBasicMaterial({ map: canvasTex(480, 360, calmFace), color: '#5E5E5E', toneMapped: false, fog: false }));
+  const drawing = canvasTex(480, 360, calmFace);
+  const calmMat = std('#FFFFFF', { rough: 0.45, metal: 0.1, flat: false, emissive: '#5E5E5E' });
+  calmMat.map = drawing;
+  calmMat.emissiveMap = drawing;
+  calmMat.normalMap = relief(drawing.image);
+  wear(calmMat, { ...WORN, ...ENAMEL });
+  const calm = new THREE.Mesh(new THREE.PlaneGeometry(PANELS.left.w, PANELS.left.h), calmMat);
   calm.position.z = 0.002;
   calm.name = 'tie-panel-left';
   left.panel.add(calm);
@@ -1048,7 +1200,7 @@ export function build({ zones, scene }) {
     left.put(new THREE.CylinderGeometry(0.011, 0.012, 0.016, 10).rotateX(Math.PI / 2), mat.steel, kx, 0.03, 0.02);
   }
   const blinkAt = Array.from({ length: 8 }, (_, k) => ({ on: k % 3 === 2 ? PAL.amber : '#FF2A1C', at: [0.035 + (k % 4) * 0.022, -0.035 - Math.floor(k / 4) * 0.02] }));
-  const blinkers = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.012, 0.008), basic('#FFFFFF', { fog: false }), blinkAt.length);
+  const blinkers = new THREE.InstancedMesh(roundedBox(0.012, 0.008, 0.005, 0.0024), basic('#FFFFFF', { fog: false }), blinkAt.length);
   blinkAt.forEach((lamp, k) => {
     blinkers.setMatrixAt(k, new THREE.Matrix4().makeTranslation(lamp.at[0], lamp.at[1], 0.003));
     blinkers.setColorAt(k, new THREE.Color(lamp.on));
@@ -1067,8 +1219,8 @@ export function build({ zones, scene }) {
   zone.add(throttle);
   const lever = batch();
   lever.add(new THREE.CylinderGeometry(0.008, 0.01, THROTTLE.long, 8), mat.steel, 0, THROTTLE.long / 2, 0);
-  lever.add(new THREE.BoxGeometry(0.046, 0.04, 0.038), mat.strap, 0, THROTTLE.long, 0);
-  lever.add(new THREE.BoxGeometry(0.048, 0.008, 0.04), mat.red, 0, THROTTLE.long + 0.024, 0);
+  lever.add(roundedBox(0.046, 0.04, 0.038, 0.007, 2), mat.grip, 0, THROTTLE.long, 0);
+  lever.add(roundedBox(0.048, 0.008, 0.04, 0.0035, 2), mat.red, 0, THROTTLE.long + 0.024, 0);
   lever.done(throttle, false);
   picks.push(pick(throttle, 'tie-throttle', [[0.07, THROTTLE.long + 0.06, 0.06, 0, (THROTTLE.long + 0.06) / 2, 0]]));
 
@@ -1091,7 +1243,7 @@ export function build({ zones, scene }) {
   lid.position.set(0, LIP, HATCH.hinge);
   zone.add(lid);
   const under = batch();
-  under.add(new THREE.CircleGeometry(HATCH.hole + 0.02, 28).rotateX(Math.PI / 2), mat.black, 0, -0.004, -HATCH.hinge);
+  under.add(new THREE.CircleGeometry(HATCH.hole + 0.02, 48).rotateX(Math.PI / 2), mat.black, 0, -0.004, -HATCH.hinge);
   under.add(new THREE.TorusGeometry(HATCH.hole - 0.04, 0.012, 5, 28).rotateX(Math.PI / 2), mat.edge, 0, -0.012, -HATCH.hinge);
   for (let k = 0; k < 4; k += 1) {
     const b = (k * TAU) / 4 + TAU / 8;
@@ -1110,15 +1262,15 @@ export function build({ zones, scene }) {
 
   // ---- the rear hatch (24) ----
   const shutAt = STERN + 0.006;
-  kit.add(new THREE.CircleGeometry(REAR.r + 0.01, 32), mat.edge, 0, CY, shutAt);
+  kit.add(new THREE.CircleGeometry(REAR.r + 0.01, 64), mat.edge, 0, CY, shutAt);
   kit.add(new THREE.TorusGeometry(REAR.r - 0.03, 0.013, 6, 32), mat.gunmetal, 0, CY, shutAt + 0.012);
-  kit.add(new THREE.CylinderGeometry(0.11, 0.12, 0.04, 6).rotateX(Math.PI / 2), mat.edge, 0, CY, shutAt + 0.02, 0, 0, Math.PI / 6);
-  kit.add(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 6).rotateX(Math.PI / 2), mat.gunmetal, 0, CY, shutAt + 0.03, 0, 0, Math.PI / 6);
+  kit.add(nut(0.11, 0.12, 0.04).rotateX(Math.PI / 2), mat.edge, 0, CY, shutAt + 0.02, 0, 0, Math.PI / 6);
+  kit.add(nut(0.05, 0.05, 0.05).rotateX(Math.PI / 2), mat.gunmetal, 0, CY, shutAt + 0.03, 0, 0, Math.PI / 6);
   for (let k = 0; k < 6; k += 1) {
     const b = (k * TAU) / 6;
     kit.bar([-0.12 * Math.sin(b), CY + 0.12 * Math.cos(b), shutAt + 0.012], [-(REAR.r - 0.06) * Math.sin(b), CY + (REAR.r - 0.06) * Math.cos(b), shutAt + 0.012], 0.03, 0.018, mat.edge);
   }
-  kit.add(new THREE.RingGeometry(REAR.r - 0.013, REAR.r + REAR.rim + 0.02, 40), mat.gunmetal, 0, CY, shutAt + 0.008);
+  kit.add(new THREE.RingGeometry(REAR.r - 0.013, REAR.r + REAR.rim + 0.02, 64), mat.gunmetal, 0, CY, shutAt + 0.008);
   const plates = [
     [-11, 23, 0.043, 0.005], [25, 61, 0.139, 0.100], [63, 115, 0.123, 0.056],
     [117, 150, 0.151, 0.092], [152, 190, 0.045, 0.012], [192, 217, 0.051, -0.004],
@@ -1138,7 +1290,7 @@ export function build({ zones, scene }) {
       const r = THREE.MathUtils.lerp(REAR.r, outer, 0.47);
       const x = r * Math.cos(a);
       const y = CY + r * Math.sin(a);
-      kit.add(new THREE.CylinderGeometry(0.012, 0.017, 0.013, 6).rotateX(Math.PI / 2), mat.chrome, x, y, shutAt + deep + 0.018);
+      kit.add(nut(0.012, 0.017, 0.013).rotateX(Math.PI / 2), mat.chrome, x, y, shutAt + deep + 0.018);
     }
   }
   // The crown keeper and the hinge at the left pier project from the backing ring.
@@ -1153,14 +1305,14 @@ export function build({ zones, scene }) {
     const [x, y] = front;
     const shape = new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(u, v)));
     const keeper = new THREE.ExtrudeGeometry(shape, {
-      depth, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1,
+      depth, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 3,
     });
-    kit.add(keeper, y > 0.3 ? mat.hatchShoulder : mat.rim, x, CY + y, shutAt + 0.045, 0, 0, spin);
+    kit.add(smoothed(keeper, 0.6), y > 0.3 ? mat.hatchShoulder : mat.rim, x, CY + y, shutAt + 0.045, 0, 0, spin);
   }
   kit.add(new THREE.BoxGeometry(0.173, 0.028, 0.022), mat.edge, -0.025, CY + 0.411, shutAt + 0.205);
   kit.add(new THREE.CylinderGeometry(0.021, 0.021, 0.21, 8).rotateZ(Math.PI / 2), mat.steel, -0.02, CY + 0.413, shutAt + 0.216);
   for (const [x, y] of [[-0.15, 0.40], [0.117, 0.42], [-0.383, 0.138], [0.421, 0.059]]) {
-    kit.add(new THREE.CylinderGeometry(0.012, 0.017, 0.016, 6).rotateX(Math.PI / 2), mat.chrome, x, CY + y, shutAt + 0.201);
+    kit.add(nut(0.012, 0.017, 0.016).rotateX(Math.PI / 2), mat.chrome, x, CY + y, shutAt + 0.201);
   }
   for (const side of [-1, 1]) {
     const x = side * 0.393;
@@ -1183,15 +1335,14 @@ export function build({ zones, scene }) {
   kit.add(new THREE.CylinderGeometry(0.06, 0.08, SEAT.top - FLOOR - 0.12, 12), mat.edge, 0, (SEAT.top - 0.12 + FLOOR) / 2, SEAT.z - 0.04);
   kit.add(new THREE.BoxGeometry(0.36, 0.03, 0.4), mat.edge, 0, FLOOR + 0.015, SEAT.z - 0.04);
   kit.add(new THREE.BoxGeometry(0.42, 0.05, 0.38), mat.edge, 0, SEAT.top - 0.115, SEAT.z);
-  kit.add(padded(SEAT.wide, deep, 0.09, 0.045).rotateX(-Math.PI / 2), mat.seat, 0, SEAT.top - 0.045, SEAT.z);
+  kit.add(cushion(SEAT.wide + 0.048, deep + 0.048, 0.09, [-0.07, 0.07]).rotateX(-Math.PI / 2), mat.seat, 0, SEAT.top - 0.045, SEAT.z);
   const backMid = onBack(0, 0.5, -0.045);
-  kit.add(padded(SEAT.wide - 0.02, tall, 0.09, 0.045), mat.seat, backMid.x, backMid.y, backMid.z, 0, -lean);
+  kit.add(cushion(SEAT.wide + 0.028, tall + 0.048, 0.09, [-0.2 * tall, 0.16 * tall]), mat.seat, backMid.x, backMid.y, backMid.z, 0, -lean);
   for (const bx of [-1, 1]) {
     kit.bar(onBack(bx * (SEAT.wide / 2 - 0.03), -0.05, -0.11).toArray(), onBack(bx * (SEAT.wide / 2 - 0.03), 0.96, -0.11).toArray(), 0.03, 0.03, mat.steel);
     kit.bar([bx * (SEAT.wide / 2 + 0.015), SEAT.top - 0.06, SEAT.z + deep / 2 - 0.03], [bx * (SEAT.wide / 2 + 0.015), SEAT.top - 0.06, SEAT.z - deep / 2 + 0.03], 0.025, 0.03, mat.steel);
   }
   kit.bar(onBack(-SEAT.wide / 2 + 0.03, 0.96, -0.11).toArray(), onBack(SEAT.wide / 2 - 0.03, 0.96, -0.11).toArray(), 0.03, 0.03, mat.steel);
-  for (const f of [0.3, 0.66]) kit.bar(onBack(-SEAT.wide / 2 + 0.07, f, 0.003).toArray(), onBack(SEAT.wide / 2 - 0.07, f, 0.003).toArray(), 0.006, 0.01, mat.strap);
   const buckle = [0, SEAT.top + 0.15, SEAT.z - deep / 2 + 0.17];
   kit.add(new THREE.BoxGeometry(0.07, 0.07, 0.014), mat.buckle, ...buckle);
   for (const bx of [-1, 1]) {
