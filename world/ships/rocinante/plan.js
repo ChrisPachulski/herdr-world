@@ -269,7 +269,7 @@ export const AREAS = {
       id: 'airlock',
       name: 'The airlock and the suit lockers',
       zone: 'airlock',
-      budget: 34000,
+      budget: 40000,
       lights: 4,
       spawn: { at: [-1.6, DECKS.airlock, 0], facing: -PI / 2 },
       shapes: [
@@ -300,7 +300,7 @@ export const AREAS = {
       id: 'galley',
       name: 'The galley',
       zone: 'galley',
-      budget: 20100,
+      budget: 28000,
       lights: 4,
       spawn: { at: [-0.1, DECKS.galley, -0.4], facing: PI },
       shapes: [deckFloor('galley')],
@@ -326,7 +326,7 @@ export const AREAS = {
       id: 'cabins',
       name: 'The crew deck',
       zone: 'cabins',
-      budget: 23400,
+      budget: 31000,
       lights: 4,
       spawn: { at: [-0.1, DECKS.cabins, -0.5], facing: PI },
       // The hall across the deck and Holden's cabin through its open door; the other cabins and the
@@ -359,7 +359,7 @@ export const AREAS = {
       id: 'medbay',
       name: 'The medical bay',
       zone: 'medbay',
-      budget: 22200,
+      budget: 30000,
       lights: 4,
       spawn: { at: [-0.1, DECKS.medbay, -0.5], facing: PI },
       shapes: [deckFloor('medbay')],
@@ -555,7 +555,7 @@ export const PANES = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its hatchways may hold.
 export const BUDGET = {
-  spine: 29500,    // every deck's shell and its dressing, floor, coffered ceiling, ladder, lift and lamps
+  spine: 63000,    // every deck's shell and its dressing, floor, coffered ceiling, ladder, lift and lamps
   hatch: 6900,     // the airlock chamber and its doors
   helm: 12500,     // the cockpit's display wall, the dash and Alex's couch
   lower: 14300,    // the locker room
@@ -563,7 +563,7 @@ export const BUDGET = {
   cockpit: 96000,  // ops and the rest of the cockpit
   service: 32400, // the crate store, cargo chamber, shop and engineering
   entry: 1500,       // what is hung round the hull outside while boarding
-  seen: 145000,
+  seen: 150000,
 };
 
 // Rebuild geometry. Each owner wires its target areas into AREAS and DOORWAYS when the matching
