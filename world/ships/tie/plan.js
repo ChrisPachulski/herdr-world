@@ -269,7 +269,7 @@ export const TUBE = {
   name: 'Boarding tube',
   zone: 'tube',
   origin: [0, DECK, -2.0],
-  budget: 11700,
+  budget: 35000,
   lights: 2,
   spawn: { at: [0, DECK, -3.30], facing: Math.PI },
   shapes: [
@@ -362,11 +362,11 @@ export const PORCH = {
 // zone with the zones through its doorways may hold. HULL holds what is built outside, under the
 // contract's 12,000: the hull itself (hull.js) and the gantry and cradles (gantry.js).
 export const BUDGET = {
-  boarding: 11700,                                  // the tube: housing, arm, the ladder's head
+  boarding: 35000,                                  // the tube: housing, arm, the ladder's head
   cockpit: 39000,                                   // the ball's shell: lining, window, seat, hatches, console, stalk, the gun game
   fittings: 12000,                                  // on the lining: glyph panels, canisters, conduits, panes, gauges, lamps
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 62500,
+  seen: 68000,
 };
 export const HULL = { hull: 9200, gantry: 2600 };
 
