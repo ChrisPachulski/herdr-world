@@ -5,7 +5,7 @@
 // the third and the button goes down, half way: everything stops, and in the quiet two warm eyes open in the
 // dark of it and look at whoever pressed. The fourth and it shakes its head, shuts petal by petal, and hands
 // up a flower of wood shavings instead, which lies on its lid until it is opened again.
-import { THREE, mat, metals, ownSkin, skins, lathe, cut, shape, circle, sheet, bar, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, cloud, scratch, gallifreyan, ring, crew, lit, hash, mix, ease, back, bump, bounce, clamp, TAU, LOW } from './craft.js';
+import { THREE, mat, metals, worn, reliefOf, lathe, cut, shape, circle, sheet, bar, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, cloud, scratch, ring, crew, lit, hash, mix, ease, back, bump, bounce, clamp, TAU, LOW } from './craft.js';
 
 const W = 0.072;                                    // half its width, at the panels
 const TOP = 0.146;                                  // where the lid is hinged
@@ -58,86 +58,160 @@ export default {
     const g = new THREE.Group();
     const play = clockwork();
     const [brass, old, copper, steel] = [metals.brass(), metals.oldBrass(), metals.copper(), metals.steel()];
-    const wood = ownSkin(skins.walnut, { rough: 0.5, strength: 1.5, gloss: true, tile: 0.2 }, '#8A4028');
-    if (!LOW) wood.envMapIntensity = 0.42;
-    const dark = wood;
-    const night = mat('#0C0705', { rough: 0.8, shine: 0.3 });
+    // Deep compass cuts run off the edges of the wooden rails.
+    const engrave = (pen, ink, width) => {
+      pen.strokeStyle = ink;
+      pen.lineWidth = width;
+      for (const [x, y, r] of [[17, 70, 35], [100, 20, 16], [149, -17, 51], [300, 72, 72], [354, 24, 10], [461, 66, 43]]) {
+        for (const k of [1, 0.84, 0.59]) ring(pen, x, y, r * k);
+        ring(pen, x - r * 0.52, y + r * 0.2, r * 0.19);
+      }
+      pen.beginPath(); pen.moveTo(192, 0); pen.lineTo(284, 64); pen.stroke();
+    };
+    const timber = canvasTex(512, 64, (pen, w, h) => {
+      pen.fillStyle = '#925C42';
+      pen.fillRect(0, 0, w, h);
+      cloud(pen, w, h, 24, 'rgba(58,17,6,', 0.36, 3);
+      for (let k = 0; k < 100; k += 1) {
+        pen.fillStyle = k % 3 ? 'rgba(77,27,14,0.18)' : 'rgba(255,202,124,0.2)';
+        pen.fillRect(hash(k) * w - w / 2, hash(3 * k) * h, w * hash(5 * k), 0.8);
+      }
+      pen.save(); pen.translate(0, 1.6); engrave(pen, '#A67150', 3); pen.restore();
+      engrave(pen, '#35190F', 3);
+      for (let k = 0; k < 28; k += 1) scratch(pen, w, h, k, 'rgba(245,195,137,0.25)');
+    });
+    const relief = reliefOf(512, 64, (pen, w, h) => {
+      pen.fillStyle = '#CCCCCC';
+      pen.fillRect(0, 0, w, h);
+      engrave(pen, '#171717', 3);
+    }, 1.15);
+    const wood = mat('#FFFFFF', { map: timber, relief, rough: 0.52, shine: 0.58 });
+    const night = mat('#0C0907', { rough: 0.8, shine: 0.3 });
+    const iron = worn('#434340', 0.55, 0.72, 2);
+    const trim = worn('#B8BABC', 0.4, 0.82, 1.6);
+    const plate = worn('#D3B178', 0.43, 0.87, 1.6);
+    const underPlate = worn('#907247', 0.51, 0.78, 1.9);
+    const recess = worn('#767872', 0.46, 0.79, 2.1);
+    const backing = worn('#34302B', 0.57, 0.77, 2.7);
+    trim.envMapIntensity = 0.68;
+    plate.envMapIntensity = 0.85;
+    recess.envMapIntensity = 0.72;
+    const pin = worn('#5C3E34', 0.36, 0.74, 1.8);
+    const glow = lit('#FF2A18', 0.6);
     shade(g, 0.092, 0.092, 0.8);
     const box = group(g);
-
-    // The carcass: a stepped foot, four turned corner posts, rails, and in each side a round window.
     const still = crew(box);
-    const slab = (half, r, thick, y, m) => { const s = new THREE.Shape(); const k = half - r; s.moveTo(-k, -half); s.lineTo(k, -half); s.absarc(k, -k, r, -Math.PI / 2, 0); s.lineTo(half, k); s.absarc(k, k, r, 0, Math.PI / 2); s.lineTo(-k, half); s.absarc(-k, k, r, Math.PI / 2, Math.PI); s.lineTo(-half, -k); s.absarc(-k, -k, r, Math.PI, Math.PI * 1.5); still.put(m, cut(s, thick, 0.0016, 3), [0, y, 0], FLAT); };
-    slab(0.0795, 0.012, 0.01, 0.006, dark);
-    slab(0.0765, 0.011, 0.0035, 0.0155, brass);
-    // The rim the lid shuts on, open in the middle.
-    const rim = shape([[-0.0775, -0.0775], [0.0775, -0.0775], [0.0775, 0.0775], [-0.0775, 0.0775]], [circle(0.062)]);
-    still.put(dark, cut(rim, 0.009, 0.0014, 14), [0, 0.1365, 0], FLAT);
-    still.put(brass, hoop(0.0635, 0.0016, 36), [0, 0.1453, 0], FLAT);
-    still.put(night, new THREE.CylinderGeometry(0.0625, 0.0625, 0.03, 32, 1, true).scale(-1, 1, 1), [0, 0.13, 0]);
-    still.put(night, new THREE.CircleGeometry(0.063, 40), [0, 0.112, 0], FLAT);
-    for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      const post = lathe([[0.0062, 0.019, 1], [0.0072, 0.021], [0.0072, 0.026], [0.0052, 0.0285, 1], [0.0056, 0.04], [0.0066, 0.077], [0.0056, 0.114], [0.0052, 0.1255, 1], [0.0072, 0.128], [0.0072, 0.133], [0.0062, 0.1365, 1]], 12, 1);
-      still.put(dark, post, [x * 0.07, 0, z * 0.07]);
-      still.put(brass, new THREE.SphereGeometry(0.0062, 8, 4).scale(1, 0.75, 1), [x * 0.064, 0.0045, z * 0.064]);
-    }
-    // The engraving of the dials: a sentence that runs round, and wheels within it.
-    const written = canvasTex(384, 384, (pen, w, h) => {
-      pen.fillStyle = '#C08F42'; pen.fillRect(0, 0, w, h);
-      cloud(pen, w, h, 40, 'rgba(70,36,10,', 0.3, 5);
-      gallifreyan(pen, w / 2, w / 2, w * 0.45, '#3A1E08', 7);
-      pen.strokeStyle = '#3A1E08'; pen.lineWidth = 3; ring(pen, w / 2, w / 2, w * 0.485);
-      for (let k = 0; k < 60; k += 1) { const a = (k / 60) * TAU; pen.lineWidth = k % 5 ? 1.5 : 4; pen.beginPath(); pen.moveTo(w / 2 + Math.cos(a) * w * 0.455, w / 2 + Math.sin(a) * w * 0.455); pen.lineTo(w / 2 + Math.cos(a) * w * 0.485, w / 2 + Math.sin(a) * w * 0.485); pen.stroke(); }
-      for (let k = 0; k < 60; k += 1) scratch(pen, w, h, k, 'rgba(255,226,160,0.25)');
-    });
-    const dialFace = mat('#FFFFFF', { map: written, rough: 0.34, metal: 0.8, shine: 1.2 });
-    const glow = lit('#FF2A18', 0.6);
-    // Each side: a carved panel, a toothed ring that turns in it, a written dial that turns against it.
+    const h = 0.061;                                 // inner edge of the rail, and hinge line
+    still.put(wood, new THREE.BoxGeometry(0.158, 0.015, 0.158), [0, 0.011, 0]);
+    still.put(night, new THREE.BoxGeometry(0.135, 0.008, 0.135), [0, 0.111, 0]);
     const dials = [];
-    const spandrel = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+    // The counter-rotating works are glimpsed through the square fretwork on all four sides.
+    const fret = [
+      '11111111111111111',
+      '10001000100010001',
+      '10111010111010111',
+      '10100010001010001',
+      '10101111101011101',
+      '10001000101000101',
+      '11101010111110101',
+      '10101010000010101',
+      '10111011101110111',
+      '10000010101000101',
+      '10111110101011101',
+      '10100000101010001',
+      '11101110111010111',
+      '10001010000010001',
+      '11111111111111111',
+    ];
     for (let k = 0; k < 4; k += 1) {
       const a = (k * Math.PI) / 2;
-      const at = (x, y, out) => [Math.sin(a) * (W + out) + Math.cos(a) * x, 0.0778 + y, Math.cos(a) * (W + out) - Math.sin(a) * x];
+      const at = (x, y, z) => [Math.sin(a) * z + Math.cos(a) * x, y, Math.cos(a) * z - Math.sin(a) * x];
       const turn = [0, a, 0];
-      const panel = shape([[-0.0665, -0.0585], [0.0665, -0.0585], [0.0665, 0.0585], [-0.0665, 0.0585]], [circle(0.0495)]);
-      still.put(wood, new THREE.ShapeGeometry(panel, 16), at(0, 0, 0.002), turn);
-      still.put(night, new THREE.CircleGeometry(0.051, 24), at(0, 0, -0.0068), turn);
-      still.put(night, new THREE.CylinderGeometry(0.05, 0.05, 0.009, 32, 1, true).rotateX(Math.PI / 2).scale(-1, 1, 1), at(0, 0, -0.0025), turn);
-      still.put(brass, hoop(0.0505, 0.002, 40), at(0, 0, 0.0019), turn);
-      still.put(copper, new THREE.RingGeometry(0.0545, 0.0561, 36), at(0, 0, 0.0026), turn);
-      still.put(brass, hoop(0.0264, 0.0015, 32), at(0, 0, 0.001), turn);
-      still.put(brass, hoop(0.0068, 0.0022, 16), at(0, 0, 0.0011), turn);
-      still.put(glow, new THREE.SphereGeometry(0.0047, 12, 6).scale(1, 1, 0.6), at(0, 0, 0.0028), turn);
-      for (const [x, y] of spandrel) {
-        still.put(brass, hoop(0.0066, 0.0011, 13), at(x * 0.0545, y * 0.0465, 0.0022), turn);
-        still.put(copper, stud(0.0032, 8), at(x * 0.0545, y * 0.0465, 0.002), turn);
+      const rail = new THREE.BoxGeometry(0.122, 0.019, 0.018);
+      const uv = rail.attributes.uv;
+      for (let j = 0; j < uv.count; j += 1) {
+        const u = k % 2 ? 1 - uv.getX(j) : uv.getX(j);
+        uv.setXY(j, u * (1 - k * 0.05) + k * 0.03, k > 1 ? 1 - uv.getY(j) : uv.getY(j));
       }
-      const side = group(box, at(0, 0, 0), turn);
-      const outer = put(side, cog(0.0485, 28, 0.0032, 5, 0.56, 4), old, [0, 0, -0.0045]);
-      const inner = put(side, new THREE.CircleGeometry(0.0262, 24), dialFace, [0, 0, 0.0011]);
+      still.put(wood, rail, at(0, 0.145, 0.07), turn);
+      still.put(night, new THREE.BoxGeometry(0.125, 0.12, 0.004), at(0, 0.077, 0.058), turn);
+      still.put(iron, new THREE.BoxGeometry(0.016, 0.12, 0.016), at(0.07, 0.077, 0.07), turn);
+      for (let row = 0; row < fret.length; row += 1) {
+        for (const run of fret[row].matchAll(/1+/g)) {
+          const length = run[0].length;
+          const x = (run.index + length / 2 - 8.5) * 0.0075;
+          const y = 0.077 + (7 - row) * 0.008;
+          still.put(iron, new THREE.BoxGeometry(length * 0.0075, 0.008, 0.006), at(x, y, 0.073), turn);
+        }
+      }
+      const side = group(box, at(0, 0.077, W), turn);
+      const outer = put(side, cog(0.052, 24, 0.003, 6, 0.55, 1), metals.pewter(), [0, 0, -0.009]);
+      const inner = put(side, cog(0.027, 15, 0.002, 4, 0.35, 1), steel, [0, 0, -0.005]);
+      put(side, new THREE.CircleGeometry(0.006, 12), glow, [0, 0, -0.0025]);
       dials.push({ outer, inner, side, out: [Math.sin(a), Math.cos(a)] });
+
+      // A folded steel shoe over each corner, riveted on all three faces.
+      for (const y of [0.012, 0.145]) {
+        const top = y > 0.1;
+        still.put(trim, new THREE.BoxGeometry(0.02, 0.02, 0.02), at(0.07, y, 0.07), turn);
+        still.put(trim, new THREE.BoxGeometry(0.021, 0.002, 0.021), at(0.07, y + (top ? 0.01 : -0.01), 0.07), turn);
+        for (const x of [-0.07, 0.07]) still.put(steel, stud(0.0053), at(x, y, 0.08), turn);
+        if (top) still.put(steel, stud(0.0058, 16), at(0.07, 0.156, 0.07), FLAT);
+      }
     }
 
-    // The lid: four leaves of wood that meet in the middle, circles let into them that close as they close.
-    const lid = [];
-    const h = 0.0765;
-    const lidShape = shape([[-h + 0.0012, 0], [h - 0.0012, 0], [0, h - 0.0012]]);
-    const backed = old;
-    {
-      const pattern = new THREE.Group();
-      const c = crew(pattern);
-      c.put(dark, cut(lidShape, 0.0062, 0.0011, 2), [0, 0.0012, 0], FLAT);
-      c.put(backed, cut(lidShape, 0.0014, 0.0004, 2), [0, 0, 0], FLAT, [0.97, 0.97, 0.97]);
-      for (const [r, tube, m] of [[0.066, 0.0011, brass], [0.0605, 0.0008, copper], [0.041, 0.0013, brass], [0.0225, 0.001, copper], [0.0115, 0.0022, brass]]) c.put(m, hoop(r, tube * 1.25, 9, -Math.PI / 4 + 0.012, Math.PI / 2 - 0.024), [0, 0.0072, -h], FLAT);
-      for (const [x, r, s] of [[0, 0.051, 0.0068], [0.021, 0.0465, 0.0036], [-0.021, 0.0465, 0.0036], [0, 0.0318, 0.0052]]) {
-        c.put(brass, hoop(s, 0.0009, 10), [x, 0.0072, r - h], FLAT);
-        c.put(copper, stud(s * 0.42, 6), [x, 0.0072, r - h], FLAT);
-        c.put(copper, hoop(s * 1.15, 0.0007, 10), [x, 0.0001, r - h], [Math.PI / 2, 0, 0]);
-      }
-      for (const x of [-0.045, 0.045]) c.put(brass, new THREE.CylinderGeometry(0.0026, 0.0026, 0.017, 10).rotateZ(Math.PI / 2), [x, 0.001, 0.0005]);
-      c.done();
-      lid.push(...many(pattern, box, 4));
+    // A pierced wheel split diagonally into four hinged quadrants. The steel gears,
+    // arms and cut brass above them travel together as each quarter folds away.
+    const pattern = new THREE.Group();
+    const c = crew(pattern);
+    const strip = (material, r, width, y, start = -0.78, end = 0.78) => {
+      const s = new THREE.Shape();
+      s.absarc(0, 0, r, -Math.PI / 2 + start, -Math.PI / 2 + end);
+      s.absarc(0, 0, r - width, -Math.PI / 2 + end, -Math.PI / 2 + start, true);
+      const band = cut(s, 0.002, 0, 6);
+      const { uv, position } = band.attributes;
+      for (let i = 0; i < uv.count; i += 1) uv.setXY(i, 8 * position.getX(i), 8 * position.getY(i));
+      c.put(material, band, [0, y, -h], FLAT);
+    };
+    const arm = (material, start, end, width, angle, y) => {
+      const mid = (start + end) / 2;
+      c.put(material, new THREE.BoxGeometry(width, 0.002, end - start), [mid * Math.sin(angle), y, mid * Math.cos(angle) - h], [0, angle, 0]);
+    };
+    strip(backing, 0.059, 0.052, -0.017);
+    strip(recess, 0.035, 0.007, -0.012);
+    for (const x of [-0.015, 0.015]) {
+      c.put(recess, cog(0.0105, 10, 0.0025, 3, 0.32, 1, true), [x, -0.009, -0.033], FLAT);
+      c.put(pin, stud(0.003), [x, -0.0065, -0.033], FLAT);
     }
+    strip(recess, 0.057, 0.005, -0.013);
+    for (const x of [-0.027, 0.027]) {
+      c.put(recess, cog(0.014, 13, 0.003, 4, 0.34, 1, true), [x, -0.012, -0.012], FLAT);
+      c.put(trim, hoop(0.005, 0.0013, 12), [x, -0.009, -0.012], FLAT);
+      c.put(pin, stud(0.003), [x, -0.008, -0.012], FLAT);
+      c.put(plate, new THREE.BoxGeometry(0.006, 0.012, 0.005), [x * 1.32, 0, -0.0025]);
+      arm(underPlate, 0.034, 0.071, 0.0032, Math.sign(x) * 0.55, -0.002);
+    }
+    strip(underPlate, 0.058, 0.0045, -0.004, -0.75, 0.63);
+    strip(plate, 0.049, 0.005, -0.001, -0.78, 0.34);
+    strip(plate, 0.041, 0.0045, 0.002);
+    strip(plate, 0.026, 0.003, 0.001, -0.67, 0.44);
+    strip(plate, 0.018, 0.003, 0.001, -0.54, 0.78);
+    strip(plate, 0.009, 0.0088, 0.002);
+    arm(plate, 0.006, 0.024, 0.0055, 0, 0.0035);
+    arm(plate, 0.03, 0.048, 0.0055, 0, 0.0035);
+    arm(plate, 0.006, 0.054, 0.0032, -0.75, 0.0033);
+    arm(plate, 0.014, 0.027, 0.0025, 0.56, 0.0033);
+    for (const [r, radius, hole] of [[0.047, 0.007, 0.003], [0.027, 0.0056, 0.0023]]) {
+      const boss = new THREE.Shape();
+      boss.absarc(0, 0, radius, 0, TAU);
+      boss.holes.push(circle(hole));
+      c.put(plate, cut(boss, 0.002, 0, 9), [0, 0.003, r - h], FLAT);
+      if (r > 0.04) c.put(pin, stud(0.0032), [0, 0.005, r - h], FLAT);
+      else c.put(backing, new THREE.CircleGeometry(hole, 16), [0, 0.0025, r - h], FLAT);
+    }
+    c.put(pin, new THREE.SphereGeometry(0.0032, 5, 3, Math.PI / 4, Math.PI / 2, 0, Math.PI / 2), [0, 0.004, -h]);
+    c.done();
+    const lid = many(pattern, box, 4);
     still.done();
     const seam = halo(box, '#FF3018', 0.05, [0, TOP + 0.011, 0], 0);
 
@@ -306,7 +380,7 @@ export default {
         const b = (t * pace) % 1;
         const pulse = state.hush ? 0 : Math.exp(-(((b - 0.12) / 0.06) ** 2)) + 0.7 * Math.exp(-(((b - 0.36) / 0.07) ** 2));
         glow.color.set('#FF2A18').multiplyScalar(state.hush ? 0.08 : 0.3 + 0.9 * pulse);
-        seam.material.opacity = (0.14 + 0.5 * pulse) * (1 - clamp(v.lid[0] * 3)) * (v.gift ? 0.5 : 1);
+        seam.material.opacity = (0.07 + 0.36 * pulse) * (1 - clamp(v.lid[0] * 3)) * (v.gift ? 0.5 : 1);
         works.visible = v.lid[0] > 0.02 || v.leaf > 0.01;
         flower.visible = v.gift > 0;
         flower.position.set(0, TOP + 0.0085 + (v.giftUp < 0 ? v.giftUp * 0.03 : v.giftUp * 0.034), 0.004);
