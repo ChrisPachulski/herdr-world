@@ -11,7 +11,7 @@ import { book } from './book.js';
 const table = AREAS.find((area) => area.id === 'library').anchors.journal.at;
 const W = 164 * MM, H = 222 * MM, THICK = 31 * MM;
 const SIZE = [768, 1056];
-const LEAD = 'rgba(38,31,27,0.95)';
+const LEAD = 'rgba(15,21,25,0.96)';
 const EACH = 6;                                     // finds to a page: a room with more runs on over the leaf
 
 const HALLS = ['hall', 'west', 'east', 'loopWest', 'loopEast', 'south'];
@@ -45,14 +45,119 @@ function ground(pen, i, w, h) {
   const side = i % 2;
   if (!bases[side]) {
     bases[side] = canvasTex(w, h, (own) => {
-      paper(own, w, h, { ink: '#EBDFC4', age: 0.85, seed: 50 + side });
+      paper(own, w, h, { ink: '#F1F7FF', age: 0.19, seed: 50 + side });
       // The other side's writing, just showing through.
-      const ghost = hand(own, { ink: 'rgba(90,70,50,0.06)', wide: 3, seed: 4 + side });
+      const ghost = hand(own, { ink: 'rgba(33,59,68,0.12)', wide: 3, seed: 4 + side });
       for (let k = 0; k < 13; k += 1) ghost.scrawl(w * 0.1, h * (0.1 + k * 0.066), w * 0.8, 26);
     }).image;
   }
   if (bases[side]?.width && pen.drawImage) pen.drawImage(bases[side], 0, 0, w, h);
-  else paper(pen, w, h, { ink: '#EBDFC4', age: 0.85, seed: 50 + side });
+  else paper(pen, w, h, { ink: '#F1F7FF', age: 0.19, seed: 50 + side });
+}
+
+// A wet brush dragged beyond the pen line. Each pass leaves a darker tide
+// at one edge and a few dry bristles running out of ink at the other.
+function wash(pen, points, width, seed) {
+  pen.save();
+  pen.lineCap = pen.lineJoin = 'round';
+  for (let k = 0; k < 18; k += 1) {
+    const offset = (hash(seed + k) - 0.5) * width;
+    pen.lineWidth = width * (k < 6 ? 0.62 : 0.04 + 0.16 * hash(k * 3));
+    pen.strokeStyle = k < 6 ? 'rgba(46,73,66,0.2)' : 'rgba(17,35,32,0.19)';
+    pen.beginPath();
+    points.forEach(([x, y], j) => {
+      const slip = (hash(seed + k * 11 + j) - 0.5) * width * 0.32;
+      pen.lineTo(x + offset + slip, y + slip);
+    });
+    pen.stroke();
+  }
+  pen.restore();
+}
+
+// The dreamer's coat, drawn from the high collar down. Leave the paper
+// bare for the shirt and the turn of each lapel.
+function coat(pen) {
+  const h = hand(pen, { ink: LEAD, wide: 5, wobble: 2.1, seed: 33 });
+  wash(pen, [[87, 948], [105, 662], [160, 441], [217, 393]], 110, 7);
+  wash(pen, [[104, 940], [326, 700], [410, 561], [365, 470]], 96, 46);
+  wash(pen, [[121, 786], [196, 549], [255, 508]], 52, 93);
+  wash(pen, [[97, 876], [196, 661], [300, 567]], 67, 9);
+  h.curve([[41, 1012], [58, 775], [75, 599], [110, 450], [164, 385], [296, 345], [410, 411], [453, 499], [474, 628]], 8);
+  h.curve([[58, 939], [164, 812], [361, 691], [440, 596], [404, 481]]);
+  h.curve([[107, 840], [157, 460], [271, 377], [224, 514], [108, 831]], 9);
+  h.curve([[144, 808], [344, 563], [321, 502], [377, 511], [322, 404], [419, 469]]);
+  h.curve([[275, 376], [332, 403], [279, 519], [243, 483], [226, 557], [201, 510]]);
+  h.curve([[105, 806], [197, 643], [253, 582], [283, 520], [251, 485]]);
+  for (let k = 0; k < 11; k += 1) {
+    const d = k * 5;
+    h.curve([[155 + d, 628 - d], [210 + d, 526], [230, 494], [261 - d, 522]], 4);
+    h.curve([[62, 869 + d], [183 + d, 706], [348 + d, 572 - d]], 2);
+    h.curve([[58, 506 + d], [142, 469 + d], [202, 433 + d]], 3);
+  }
+  // The knot and the diagonal pinstripes, some little more than scratches.
+  h.curve([[206, 515], [235, 476], [277, 523], [236, 551], [217, 538], [206, 515]], 7);
+  h.curve([[226, 542], [211, 581], [187, 646], [243, 597], [250, 539]], 4);
+  for (let k = 0; k < 13; k += 1) {
+    const d = 9 * k;
+    h.curve([[120 + d, 788 - d], [160 + d, 707 - d], [207 + d, 640 - d]], 1.6 + hash(k));
+    h.curve([[65 + d, 834 - d], [103 + d, 620 - d], [145 + d, 424 - d * 0.5]], 1.4);
+  }
+  h.loop(312, 679, 12, 15);
+  h.loop(319, 678, 9, 12, 0, 2);
+}
+
+// A watch, its bow, and the loose end of the chain.
+function watch(pen, x, y) {
+  const h = hand(pen, { ink: LEAD, wide: 4.2, seed: 53, wobble: 2 });
+  wash(pen, [[x - 103, y - 80], [x - 133, y + 23], [x - 80, y + 118], [x + 27, y + 141], [x + 126, y + 83]], 68, 19);
+  for (const r of [109, 117, 131, 143]) h.loop(x, y, r, r * 1.04, 0.3);
+  h.loop(x + 44, y - 165, 25, 31, 0.2);
+  for (let k = 0; k < 12; k += 1) {
+    const a = k * TAU / 12;
+    const p = (r) => [x + r * Math.cos(a), y + r * Math.sin(a)];
+    h.line(p(90), p(106), 6);
+    h.loop(x + 58 + k * 18, y - 191 + k * 6 + 16 * Math.sin(k * 0.6), 14, 7, 0.3);
+  }
+  h.curve([[x - 54, y - 39], [x, y], [x + 81, y - 37]], 7);
+  h.dot(x, y, 8);
+  h.loop(x, y + 57, 22);
+  for (let k = 0; k < 60; k += 1) {
+    const a = k * TAU / 60;
+    const tick = (r) => [x + r * Math.cos(a), y + r * Math.sin(a)];
+    h.line(tick(100), tick(106), 1.4);
+  }
+  h.line([x, y + 57], [x + 9, y + 41], 2);
+}
+
+// Lines wander uphill. Let words run close together and give the downstrokes
+// a second pass. Each row is fitted to the space left beside the drawing.
+function notes(pen, x, y, width, rows, seed) {
+  rows.forEach((line, i) => {
+    const n = seed + i * 13;
+    pen.save();
+    pen.translate(x + 13 * hash(n), y + i * 44 + 6 * hash(n + 3));
+    pen.rotate(-0.018 - Math.min(0.068, 22 / width) * hash(n + 2));
+    pen.transform(1, 0, -0.11 - 0.28 * hash(n + 7), 1, 0, 0);
+    pen.font = (38 + 6 * hash(n + 1)) + 'px "Snell Roundhand", "Bradley Hand", cursive';
+    const span = (width - 22) * (0.84 + 0.16 * hash(n + 4));
+    pen.scale(span / (pen.measureText(line).width || 1), 1);
+    pen.fillStyle = pen.strokeStyle = LEAD;
+    pen.lineWidth = 1.2 + 1.5 * hash(n + 5);
+    pen.lineJoin = 'round';
+    pen.globalAlpha = 0.72 + 0.25 * hash(n + 6);
+    let advance = 0;
+    for (const word of line.split(' ')) {
+      const drift = 6 * hash(n + advance) - 3;
+      pen.save();
+      pen.translate(advance, drift);
+      pen.rotate(0.1 * (hash(n + advance + 11) - 0.5));
+      pen.fillText(word, 0, 0);
+      pen.strokeText(word, 0, 0);
+      pen.restore();
+      advance += pen.measureText(word + ' ').width;
+    }
+    pen.restore();
+  });
 }
 
 // The blue box in pencil, blue chalk rubbed over it, its lamp lit once every page is full.
@@ -104,18 +209,31 @@ function draw(f, i, pen, w, h) {
   const all = done(f);
   const last = o.pages - 1;
   if (i === 0) {
-    box(pen, w * 0.5, h * 0.72, h * 0.36, all);
-    own.write('the blue box', w * 0.5, h * 0.82, 48, { turn: -0.02 });
-    own.write('(it is bigger inside. it always was)', w * 0.5, h * 0.87, 30, { turn: -0.02 });
+    notes(pen, 27, 67, 421, [
+      'I saw him again last night.', 'The same man, standing', 'beside a box of a quite', 'extraordinary blue.', 'I knew the sound before', 'I saw the lamp. Why?', 'I must write it all down.',
+    ], 5);
+    coat(pen);
+    box(pen, w * 0.74, h * 0.29, h * 0.19, all);
+    own.write('the blue box', w * 0.74, h * 0.34, 39, { turn: -0.05 });
+    notes(pen, 492, 423, 249, [
+      'His collar', 'turned up', 'against the rain.', 'A thin suit', 'of brown cloth', 'with a line of', 'blue drawn', 'through it.', 'I could draw', 'every stitch.', 'But his face?',
+    ], 19);
+    notes(pen, 244, 927, 493, ['The doors opened inwards.', 'It is bigger inside.', 'It always was.'], 65);
     return;
   }
   if (i === 1) {
-    own.write('A Journal of', w * 0.52, h * 0.2, 56, { turn: -0.015 });
-    own.write('Impossible Things', w * 0.52, h * 0.275, 78, { turn: -0.015 });
-    own.curve([[w * 0.16, h * 0.305], [w * 0.5, h * 0.295], [w * 0.88, h * 0.302]]);
-    own.write(tally(f, list) + ' of ' + total(f, list), w * 0.52, h * 0.46, 92, { turn: -0.02 });
-    own.write(all ? 'Every impossible thing. Look at the last page.' : 'seen so far, awake or dreaming', w * 0.52, h * 0.51, 34, { width: w * 0.8 });
-    script(pen, w * 0.52, h * 0.71, h * 0.11, 9, { ink: 'rgba(50,42,36,0.6)', weight: 1, words: 6 });
+    notes(pen, 60, 62, 670, ['The dreams return as soon as I wake.'], 51);
+    notes(pen, 66, 119, 477, ['I have called this book'], 64);
+    own.write('A Journal of', w * 0.52, h * 0.19, 56, { turn: -0.035 });
+    own.write('Impossible Things', w * 0.52, h * 0.265, 78, { turn: -0.035, width: w * 0.87 });
+    own.curve([[w * 0.16, h * 0.305], [w * 0.5, h * 0.287], [w * 0.88, h * 0.282]]);
+    own.write(tally(f, list) + ' of ' + total(f, list), w * 0.52, h * 0.41, 88, { turn: -0.02 });
+    own.write(all ? 'Every impossible thing. Look at the last page.' : 'seen so far, awake or dreaming', w * 0.52, h * 0.46, 34, { width: w * 0.8 });
+    notes(pen, 59, 561, 269, [
+      'The watch', 'is quite silent.', 'And yet when', 'I put it to', 'my ear I hear', 'a voice. It is', 'my own, I am', 'almost certain.', 'I dare not', 'wind it.',
+    ], 98);
+    watch(pen, 522, 784);
+    notes(pen, 124, 1024, 603, ['What would happen if I opened it?'], 3);
     return;
   }
   if (i === last) {
@@ -164,7 +282,8 @@ function draw(f, i, pen, w, h) {
     if (p < 1) { pen.beginPath(); pen.moveTo(x - s, y - s); pen.lineTo(lerp(x - s * 0.75, x + s * 1.1, p), y - s); pen.lineTo(lerp(x - s * 1.1, x + s * 0.75, p), y + s); pen.lineTo(x - s, y + s); pen.closePath(); pen.clip(); }
     pen.fillStyle = pen.strokeStyle = LEAD;
     pen.lineWidth = 4;
-    find.sketch(pen, x, y, s, hand(pen, { ink: LEAD, wide: 4.4, seed: k * 5 + 1 }));
+    wash(pen, [[x - s * 0.22, y - s * 0.29], [x - s * 0.31, y + s * 0.22], [x + s * 0.18, y + s * 0.31]], s * 0.22, i * 13 + k);
+    find.sketch(pen, x, y, s, hand(pen, { ink: LEAD, wide: 4.4, wobble: 1.5, seed: k * 5 + 1 }));
     pen.restore();
     own.write(find.name, x, y + s * 0.5 + 34, 37, { width: cw * 0.94, ink: 'rgba(30,28,56,0.96)' });
   });
@@ -305,7 +424,8 @@ export default {
   name: 'This journal',
   book: 'journal',
   room: 'library',
-  place: { at: [table[0], 1.25, table[2]], turn: 0.12 },
+  light: { tint: '#C5E1F4', level: 1.18 },
+  place: { at: [table[0], 1.25, table[2]], turn: 1.49 },
   line: (f) => {
     const o = f.own;
     if (!f.held) return done(f) ? 'Journal of Impossible Things. Its last page is humming' : 'Journal of Impossible Things. ' + tally(f) + ' of ' + total(f);
@@ -313,7 +433,7 @@ export default {
     const pages = [pageHere(f, 'left'), pageHere(f, 'right')].filter(Boolean);
     return o.b.at === 0 ? tally(f) + ' of ' + total(f) + ' impossible things' : pages.length ? [...new Set(pages.map(([id]) => NAMES[id]))].join('. ') : 'What has been found, and what has not';
   },
-  reach: [0.18, 0.06, 0.24],
+  reach: [2 * W, 0.06, 0.24],
   hold: { at: [0, 0.018, 0], size: 0.25, face: [Math.PI / 2 - 0.16, 0, 0] },
   parts: {
     cover: (f) => (f.own.wide ? 'Shut it' : 'Open it'),
@@ -359,12 +479,12 @@ export default {
     });
     const leather = f.finish({ ink: '#7A4A28', map: print, rough: 0.44, coat: 0.3, worn: 0.8, dirt: '#2A1408', height: cut, deep: 0.0014, side: THREE.DoubleSide });
     Object.assign(o, { waiting: new Set(), drawing: null, drawn: 1, wide: false, was: 0, pages: pagesOf(f) });
-    o.b = book(f, { w: W, h: H, thick: THICK, face: leather, pages: o.pages, size: SIZE, ink: '#E6D9BC', page: (i, pen, w, h) => draw(f, i, pen, w, h) });
+    o.b = book(f, { w: W, h: H, thick: THICK, face: leather, pages: o.pages, size: SIZE, ink: '#DCDFE1', page: (i, pen, w, h) => draw(f, i, pen, w, h) });
     f.part('cover', o.b.board);
     f.part('right', o.b.right);
     f.part('left', o.b.left);
     // Loose leaves sticking out of it, and the cord it is tied with, undone.
-    const loose = f.finish({ ink: '#E2D2AC', rough: 0.9, worn: 0.7, dirt: '#8A6434', soft: 0.5 });
+    const loose = f.finish({ ink: '#D5D7D5', rough: 0.9, worn: 0.7, dirt: '#8A6434', soft: 0.5 });
     o.loose = f.put(weld([[slab(70 * MM, 46 * MM, 0.4 * MM, { round: 1 * MM, edge: 0 }).rotateX(-Math.PI / 2), [W / 2 - 0.028, -0.002, 0.05], [0, 0.12, 0]], [slab(54 * MM, 80 * MM, 0.4 * MM, { round: 1 * MM, edge: 0 }).rotateX(-Math.PI / 2), [0.02, 0.002, -H / 2 + 0.032], [0, -0.09, 0]]]), loose);
     f.put(rope([[-W / 2 + 0.004, 0.0004, 0.03], [-W / 2 - 0.014, 0.0016, 0.055], [-W / 2 - 0.012, 0.0016, 0.1], [-W / 2 + 0.02, 0.0016, 0.135], [-W / 2 + 0.06, 0.0016, 0.128], [-W / 2 + 0.085, 0.0016, 0.14]], 1.4 * MM, { segs: 44, sides: 8 }), f.finish({ ink: '#4A2C18', rough: 0.7, worn: 0.6 }));
     o.pencil = pencil(f);
@@ -384,8 +504,24 @@ export default {
     f.part('last', o.last);
     o.shine = f.halo('#FFD060', 0.09);
     f.body.add(o.shine);
+    // The first reader finds the book spread on the table, centred on its spine.
+    o.display = new THREE.Group();
+    o.display.add(...f.body.children);
+    f.body.add(o.display);
+    o.display.position.x = W / 2;
+    o.b.draw();
+    o.b.swing(1);
     o.seen = new Set(f.all.known);
     lay(f);
+  },
+  taken(f) {
+    if (f.count !== 1) return;
+    const o = f.own;
+    f.run('lift', 0.5, (p) => { o.display.position.x = (1 - p) * W / 2; });
+    f.spring('swing', 0, (v) => o.b.swing(clamp(v)), { stiff: 110, damp: 21, from: o.b.open });
+    // Once returned it rests shut. Keep its shadow and clickable width on the boards.
+    if (f.dark) f.dark.scale.x = 0.5;
+    f.proxy.scale.x *= 0.18 / (2 * W);
   },
   work(f, part) {
     const o = f.own;
@@ -409,7 +545,9 @@ export default {
   },
   every(f) {
     const o = f.own;
+    const seen = o.seen.size;
     for (const id of f.all.known) if (!o.seen.has(id)) { o.seen.add(id); o.waiting.add(id); }
+    if (!f.count && o.seen.size !== seen) o.b.draw();
     const k = clamp(o.b.open);
     // What lies loose in it, and the seals, are where the pages now are.
     o.loose.position.y = 0.0024 + o.b.high * 0.5;
@@ -421,7 +559,7 @@ export default {
     f.hold.size = 0.25 + 0.035 * k;
     // Every thing found: the lamp on the blue box is lit, and lying shut there is a light in its pages.
     const all = done(f);
-    if (all && k > 0.9 && o.b.at === 0) o.shine.position.set(-W / 2 - (W - 3 * MM) * 0.5, 0.012, (0.72 - 0.36 * 1.27 * (H / H) - 0.5) * H * 0.98);
+    if (all && k > 0.9 && o.b.at === 0) o.shine.position.set(-W / 2 - (W - 3 * MM) * 0.26, 0.012, (0.29 - 0.19 * 1.27 - 0.5) * H * 0.98);
     else o.shine.position.set(W / 2, 0.016, 0);
     o.shine.set(all ? (k > 0.9 ? (o.b.at === 0 ? 0.4 : 0) : 0.12 * (1 - k)) * (0.75 + 0.25 * Math.sin(f.t * 2.2)) : 0, 0.09);
   },
