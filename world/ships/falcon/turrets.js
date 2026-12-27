@@ -27,11 +27,11 @@
 //   build({ zones })               builds into zones[<zone>] and returns what idle moves
 //   controls                       the controls in it
 //   idle(t, own, drive)            every frame aboard
-import { bin, cushion, mesh, quad as wallQuad, ribbedHose, rod, surfaces } from './kit.js';
+import { bin, cushion, mesh, quad as wallQuad, rod, surfaces } from './kit.js';
 import { THREE, std, basic, canvasTex, glow } from '../../../storyboard/rig.js';
 import { RING, TURRETS, wellAt, ring } from './plan.js';
 import { liner, paddedArch, padding as corridorPadding } from './ramp.js';
-import { wear, cheaperLamps, occlude } from '../../../storyboard/shipkit.js';
+import { wear, relief, cheaperLamps, occlude, roundedBox, smoothed } from '../../../storyboard/shipkit.js';
 
 const IN = TURRETS.in;                              // the bearing the passage comes in along
 const FACE = TURRETS.face;                          // the way the turrets look out, a bearing
@@ -170,9 +170,28 @@ function arc(cx, cz, r0, r1, a0, a1, y0, y1, n, faces = 'top inner outer ends') 
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.computeVertexNormals();
-  return g;
+  return smoothed(g);
 }
+
+// A box with eased edges, its faces mapped as a plain box's are, so a painted plate keeps its
+// lettering. The edge is as round as the part is thick, up to 14 mm unless given.
+function box(w, h, d, round = Math.min(0.014, Math.min(w, h, d) * 0.32), steps = 1) {
+  const g = roundedBox(w, h, d, round, steps);
+  const at = g.attributes.position;
+  const uv = new Float32Array(at.count * 2);
+  const face = at.count / 6;                        // two sides of x, then of y, then of z
+  for (let i = 0; i < at.count; i += 1) {
+    const side = Math.floor(i / face);
+    const sign = side % 2 ? 1 : -1;
+    const [x, y, z] = [at.getX(i) / w, at.getY(i) / h, at.getZ(i) / d];
+    const [u, v] = [[-sign * z, y], [x, -sign * z], [sign * x, y]][side >> 1];
+    uv.set([u + 0.5, v + 0.5], i * 2);
+  }
+  return g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+// The round head of a bolt or a stud, standing out along z.
+const stud = (r, high) => new THREE.SphereGeometry(r, 8, 2, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, high / r);
 
 // A texture that repeats every `size` metres, drawn once.
 function tile(px, draw, size = 1) {
@@ -360,11 +379,11 @@ function shaftPad(into, radius, bearing, y, width, height) {
 }
 
 // A rolled section of the ladder well. The lathe gives the ridges a continuous highlight.
-function sleeve(profile, start = IN, span = TAU, sides = 24) {
+function sleeve(profile, start = IN, span = TAU, sides = 48) {
   return new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides, start, span);
 }
 
-function rolledRib(add, mat, y, r, start = IN, span = TAU, sides = 24) {
+function rolledRib(add, mat, y, r, start = IN, span = TAU, sides = 48) {
   const profile = [[r + 0.008, y - 0.09], [r - 0.029, y - 0.073], [r - 0.062, y - 0.029],
     [r - 0.062, y + 0.029], [r - 0.029, y + 0.073], [r + 0.008, y + 0.09]];
   add(sleeve(profile, start, span, sides), mat.boreRib, OX, 0, OZ);
@@ -379,23 +398,23 @@ function wellLanding(add, mat) {
   shape.moveTo(...edge(-join));
   for (let i = 1; i <= 8; i += 1) shape.lineTo(...edge(-join + 2 * join * i / 8));
   shape.lineTo(...edge(Math.PI / 2, HATCH));
-  for (let i = 1; i <= 12; i += 1) shape.lineTo(...edge(Math.PI / 2 - Math.PI * i / 12, HATCH));
+  for (let i = 1; i <= 24; i += 1) shape.lineTo(...edge(Math.PI / 2 - Math.PI * i / 24, HATCH));
   shape.closePath();
   const floor = new THREE.ShapeGeometry(shape);
   floor.rotateX(-Math.PI / 2);
   add(floor, mat.deck, OX, 0.007, OZ);
   add(arc(OX, OZ, HATCH - 0.002, HATCH + 0.024, IN, IN + TAU,
-    -0.023, 0.019, 18, 'top inner'), mat.boreRib);
+    -0.023, 0.019, 40, 'top inner'), mat.boreRib);
 }
 
 function ladder(add, mat, low, high) {
   const [lx, lz] = at(0.29);
   for (const s of [-1, 1]) {
     const [x, z] = at(0.29, s * 0.235);
-    add(new THREE.BoxGeometry(0.047, high - low, 0.053), mat.rail, x, (high + low) / 2, z, FACE);
+    add(box(0.047, high - low, 0.053), mat.rail, x, (high + low) / 2, z, FACE);
     for (const y of [BOTTOM + 0.38, 0.23, 1.45, 2.62, TOP + 0.37]) {
       if (y <= low || y >= high) continue;
-      add(new THREE.BoxGeometry(0.074, 0.079, 0.078), mat.rib, x, y, z, FACE);
+      add(box(0.074, 0.079, 0.078), mat.rib, x, y, z, FACE);
       // Bolted through at two corners of the face toward the middle.
       for (const d of [-1, 1]) {
         const [bx, bz] = at(0.29 - 0.041, s * 0.235 + d * 0.024);
@@ -405,7 +424,7 @@ function ladder(add, mat, low, high) {
   }
   for (let y = BOTTOM + RUNG; y < TOP + 0.92; y += RUNG) {
     if (y <= low || y >= high) continue;
-    add(new THREE.CylinderGeometry(0.023, 0.023, 0.456, 8, 1, true).rotateZ(Math.PI / 2), mat.rung, lx, y, lz, FACE);
+    add(new THREE.CylinderGeometry(0.023, 0.023, 0.456, 18, 1, true).rotateZ(Math.PI / 2), mat.rung, lx, y, lz, FACE);
   }
 }
 
@@ -425,7 +444,11 @@ function buildWell(zone, mat) {
   const out = [Math.sin(IN), 0, Math.cos(IN)];
   const up = [0, 1, 0];
   const [mx, , mz] = passage((r0 + mouth) / 2, 0, 0);
-  add(new THREE.PlaneGeometry(PASS.half * 2, length).rotateX(-Math.PI / 2), mat.grating, mx, 0.002, mz, IN);
+  // Mapped in metres, so the grating runs down the middle of the walk, its bars as close as drawn.
+  const walk = new THREE.PlaneGeometry(PASS.half * 2, length);
+  const cells = walk.attributes.uv;
+  for (let i = 0; i < cells.count; i += 1) cells.setXY(i, cells.getX(i) * PASS.half * 2, cells.getY(i) * length);
+  add(walk.rotateX(-Math.PI / 2), mat.grating, mx, 0.002, mz, IN);
 
   // Straight jambs merge into a barrel vault. The last bay runs behind the shaft's cutout.
   const profile = [[-PASS.half, 0], ...Array.from({ length: 7 }, (_, i) => {
@@ -434,10 +457,22 @@ function buildWell(zone, mat) {
   }), [PASS.half, 0]];
   const bays = Math.ceil(length / 2.15);
   const pitch = length / bays;
+  // The lining behind the pads: one smooth vault, however few pads go round it.
+  const vault = [[-PASS.half, 0], ...Array.from({ length: 25 }, (_, i) => {
+    const a = Math.PI * (1 - i / 24);
+    return [PASS.half * Math.cos(a), spring + PASS.half * Math.sin(a)];
+  }), [PASS.half, 0]];
+  const lining = vault.slice(1).flatMap(([c, d], i) => {
+    const [a, b] = vault[i];
+    const [p, q, r, s] = [[mouth, a, b], [r0, a, b], [r0, c, d], [mouth, c, d]].map(([o, x, y]) => passage(o, x * 1.07, y + 0.05));
+    return [p, q, r, p, r, s];
+  });
+  const shell = new THREE.BufferGeometry();
+  shell.setAttribute('position', new THREE.Float32BufferAttribute(lining.flat(), 3));
+  shell.setAttribute('uv', new THREE.Float32BufferAttribute(lining.flatMap(([x, y, z]) => [Math.hypot(x, z) / length, y / 2.4]), 2));
+  add(smoothed(shell), mat.bore);
   for (let i = 1; i < profile.length; i += 1) {
     const [[a, b], [c, d]] = [profile[i - 1], profile[i]];
-    add(quad(passage(mouth, a * 1.07, b + 0.05), passage(r0, a * 1.07, b + 0.05),
-      passage(r0, c * 1.07, d + 0.05), passage(mouth, c * 1.07, d + 0.05)), mat.bore);
     const span = Math.hypot(c - a, d - b);
     const tangent = across.map((v, j) => (v * (c - a) + up[j] * (d - b)) / span);
     const normal = across.map((v, j) => (v * (d - b) - up[j] * (c - a)) / span);
@@ -447,7 +482,7 @@ function buildWell(zone, mat) {
       for (let k = 0; k < bays; k += 1) {
         const taper = k === 0 ? 0.30 : 0.04;
         const centre = passage(r0 + (k + 0.5) * pitch + taper / 2, a + (c - a) * t, b + (d - b) * t);
-        liner(pad, centre, [out, tangent, normal], [pitch / 2 - 0.034 - taper / 2, span / (2 * rows) - 0.018, 0.05], { corner: 0.039 });
+        liner(pad, centre, [out, tangent, normal], [pitch / 2 - 0.034 - taper / 2, span / (2 * rows) - 0.018, 0.05], { corner: 0.05, curve: 3 });
       }
     }
   }
@@ -459,8 +494,8 @@ function buildWell(zone, mat) {
   }
   for (let i = -2; i <= 2; i += 1) {
     const [x, y, z] = passage(throat + 0.37, i * 0.15, PASS.high - Math.abs(i) * 0.024 - 0.072);
-    add(new THREE.CylinderGeometry(0.071, 0.064, 0.027, 8).scale(1, 1, 0.76), mat.frame, x, y, z, IN);
-    add(new THREE.CylinderGeometry(0.051, 0.053, 0.012, 8).scale(1, 1, 0.76), mat.lamp, x, y - 0.017, z, IN);
+    add(new THREE.CylinderGeometry(0.071, 0.064, 0.027, 18).scale(1, 1, 0.76), mat.frame, x, y, z, IN);
+    add(new THREE.CylinderGeometry(0.051, 0.053, 0.012, 18).scale(1, 1, 0.76), mat.lamp, x, y - 0.017, z, IN);
   }
 
   // The side entry interrupts the bore at the main deck. Keep the liner and ribs running
@@ -472,7 +507,7 @@ function buildWell(zone, mat) {
   const openingY = (a) => {
     return spring + Math.sqrt(Math.max(0, PASS.half ** 2 - (WELL * Math.sin(a)) ** 2));
   };
-  for (const [start, span, count, cut] of [[-sweep, 2 * sweep, 10, true], [sweep, TAU - 2 * sweep, 22, false]]) {
+  for (const [start, span, count, cut] of [[-sweep, 2 * sweep, 20, true], [sweep, TAU - 2 * sweep, 44, false]]) {
     for (let i = 0; i < count; i += 1) {
       const a = start + i * span / count;
       const b = start + (i + 1) * span / count;
@@ -494,10 +529,10 @@ function buildWell(zone, mat) {
       const [a0, a1] = [FACE + side * 0.85, FACE + side * 1.95].sort((p, q) => p - q);
       const off = (a) => Math.abs(Math.atan2(Math.sin(a - IN), Math.cos(a - IN)));
       if (y - 0.12 < PASS.high + 0.1 && Math.min(off(a0), off(a1), off((a0 + a1) / 2)) < cut + 0.15) continue;
-      if (Math.round((y - 0.16) / 0.4) % 2 === 1) add(arc(OX, OZ, WELL - 0.006, WELL, a0, a1, y - 0.116, y - 0.106, 8, 'inner'), mat.slit);
+      if (Math.round((y - 0.16) / 0.4) % 2 === 1) add(arc(OX, OZ, WELL - 0.006, WELL, a0, a1, y - 0.116, y - 0.106, 16, 'inner'), mat.slit);
     }
   }
-  add(sleeve([[WELL, shoulder], [WELL - 0.03, shoulder + 0.08], [HATCH + 0.062, TOP - 0.12], [HATCH, TOP - 0.06], [HATCH, TOP]], IN, TAU, 32),
+  add(sleeve([[WELL, shoulder], [WELL - 0.03, shoulder + 0.08], [HATCH + 0.062, TOP - 0.12], [HATCH, TOP - 0.06], [HATCH, TOP]], IN, TAU, 56),
     mat.boreRib, OX, 0, OZ);
   for (const side of [-1, 1]) {
     const a = side * sweep;
@@ -510,7 +545,8 @@ function buildWell(zone, mat) {
   }
   mesh(zone, backing, mat.bore, 'falcon-gun-well-liner');
   const covers = corridorPadding();
-  mesh(zone, pad, covers.pad);
+  // The corridor's own cover, with the grain of leather unless the corridor gives it a set.
+  mesh(zone, pad, wear(covers.pad.clone(), { set: 'leather', setScale: 0.5, setStrength: [0.3, 1, 0.8], ...covers.pad.userData.wearWith }));
   mesh(zone, arch, covers.hoop);
   mesh(zone, archRib, covers.ring);
   mesh(zone, hose, mat.hose);
@@ -533,7 +569,7 @@ function buildWell(zone, mat) {
   down.name = 'falcon-ladder-down';
   zone.add(down);
 
-  const shaftLamp = new THREE.PointLight('#DFE5EE', 2.7, 6.1, 1.45);
+  const shaftLamp = new THREE.PointLight('#DFE5EE', 3, 6.1, 1.45);
   shaftLamp.position.fromArray(passage(-0.08, -0.39, 0.88));
   const passageLamp = new THREE.PointLight('#FFF4E2', 3.45, 5.1, 1.5);
   passageLamp.position.fromArray(passage((r0 + mouth) / 2 + 0.5, 0, 2.02));
@@ -693,10 +729,45 @@ function quad(a, b, c, d) {
   return g;
 }
 
-// A thin bar from a to b.
+// A wall panel pressed out of its sheet: the quad's own outline, its face raised toward `into` with
+// the edge rolled up to it. Mapped as the quad is.
+const ROLL = [0, 0.4, 1];                           // where across its edge a panel turns
+function pressed(a, b, c, d, into, lift = 0.016, edge = 0.05) {
+  const [A, B, C, D] = [a, b, c, d].map(v3);
+  const n = new THREE.Vector3().crossVectors(B.clone().sub(A), D.clone().sub(A)).normalize();
+  if (n.dot(v3(into).sub(A)) < 0) n.negate();
+  const steps = (long) => ROLL.map((k) => (k * edge) / long);
+  const [across, tall] = [steps(A.distanceTo(B)), steps(A.distanceTo(D))].map((k) => [...k, ...[...k].reverse().map((v) => 1 - v)]);
+  const rise = (i) => Math.sin((Math.PI / 2) * ROLL[Math.min(i, 5 - i)]);
+  const position = [];
+  const uv = [];
+  const corner = (i, j) => {
+    const [u, v] = [across[i], tall[j]];
+    const p = A.clone().lerp(B, u).lerp(D.clone().lerp(C, u), v);
+    position.push(...p.addScaledVector(n, lift * Math.min(rise(i), rise(j))).toArray());
+    uv.push(u, v);
+  };
+  for (let i = 1; i < 6; i += 1) {
+    for (let j = 1; j < 6; j += 1) for (const [p, q] of [[i - 1, j - 1], [i, j - 1], [i, j], [i - 1, j - 1], [i, j], [i - 1, j]]) corner(p, q);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return smoothed(g, 0.9);
+}
+
+// A round bar from a to b.
+function bar(a, b, r, sides = 12) {
+  const [p, q] = [v3(a), v3(b)];
+  const g = new THREE.CylinderGeometry(r, r, p.distanceTo(q), sides, 1, true);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), q.clone().sub(p).normalize()));
+  return g.translate(...p.add(q).multiplyScalar(0.5).toArray());
+}
+
+// A thin squared bar from a to b, its edges eased.
 function strut(a, b, thick) {
   const [p, q] = [v3(a), v3(b)];
-  const g = new THREE.BoxGeometry(thick, thick, p.distanceTo(q));
+  const g = box(thick, thick, p.distanceTo(q));
   const m = new THREE.Matrix4().lookAt(q, p, new THREE.Vector3(0, 1, 0));
   if (Math.abs(q.clone().sub(p).normalize().y) > 0.99) m.lookAt(q, p, new THREE.Vector3(1, 0, 0));
   g.applyMatrix4(m.setPosition(p.clone().add(q).multiplyScalar(0.5)));
@@ -730,15 +801,15 @@ function breech(add, mat, deck, side) {
   const axis = new THREE.Vector3(-side * E[0], 0.06, -side * E[1]).normalize();
   const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
   const depth = 0.94;
-  const cast = (profile, material, sides = 18) => {
+  const cast = (profile, material, sides = 40) => {
     const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y * depth)), sides);
     add(g.applyQuaternion(turn), material, x, h, z);
   };
   cast([[0.68, -0.021], [0.754, 0.008], [0.735, 0.066], [0.705, 0.085]], mat.rib);
-  cast(BREECH.slice(0, 11), mat.enamel, 22);
-  cast(BREECH.slice(10), mat.casting, 18);
-  cast([[0.28, 0.328], [0.245, 0.353], [0.204, 0.353], [0.188, 0.315]], mat.enamel, 12);
-  cast([[0.165, 0.288], [0.164, 0.319], [0.119, 0.335], [0, 0.337]], mat.casting, 12);
+  cast(BREECH.slice(0, 11), mat.enamel);
+  cast(BREECH.slice(10), mat.casting);
+  cast([[0.28, 0.328], [0.245, 0.353], [0.204, 0.353], [0.188, 0.315]], mat.enamel, 36);
+  cast([[0.165, 0.288], [0.164, 0.319], [0.119, 0.335], [0, 0.337]], mat.casting, 36);
   // The service hub and short gussets stay inside the rolled edge of the casting.
   const u = new THREE.Vector3(D[0], 0, D[1]).projectOnPlane(axis).normalize();
   const v = new THREE.Vector3().crossVectors(axis, u).normalize();
@@ -746,7 +817,7 @@ function breech(add, mat, deck, side) {
   for (let i = 0; i < 6; i += 1) {
     const a = (i + 0.3) * (Math.PI * 2) / 6;
     const point = (r, dep) => on(r * Math.cos(a), r * Math.sin(a), dep);
-    const bolt = new THREE.CylinderGeometry(0.021, 0.026, 0.024, 5).applyQuaternion(turn);
+    const bolt = new THREE.SphereGeometry(0.026, 12, 4, 0, TAU, 0, Math.PI / 2).applyQuaternion(turn);
     add(bolt, mat.rail, ...point(0.503, 0.455));
   }
   for (const s of [-1, 1]) {
@@ -763,16 +834,16 @@ function topHatch(zone, mat, roof) {
   const { add } = kit;
   const { r, height } = HATCH_SHAFT;
   const y = roof + height;
-  add(arc(OX, OZ, r - 0.027, r + 0.075, 0, TAU, roof - 0.055, roof + 0.082, 20, 'inner bottom'), mat.rail);
-  add(arc(OX, OZ, r + 0.012, r + 0.012, 0, TAU, roof, y, 24, 'inner'), mat.frame);
+  add(arc(OX, OZ, r - 0.027, r + 0.075, 0, TAU, roof - 0.055, roof + 0.082, 44, 'inner bottom'), mat.rail);
+  add(arc(OX, OZ, r + 0.012, r + 0.012, 0, TAU, roof, y, 44, 'inner'), mat.frame);
   add(sleeve([[r, y - 0.13], [0.58, y - 0.055], [0.51, y - 0.022], [0.50, y + 0.025]]), mat.rail, OX, 0, OZ);
-  add(new THREE.CylinderGeometry(0.504, 0.504, 0.055, 20), mat.hatchSkin, OX, y + 0.045, OZ);
+  add(new THREE.CylinderGeometry(0.504, 0.504, 0.055, 48), mat.hatchSkin, OX, y + 0.045, OZ);
   const pads = bin();
   const span = TAU / 6;
   for (let col = 0; col < 6; col += 1) {
     const edge = FACE + col * span;
     const [x, z] = [OX + r * Math.sin(edge), OZ + r * Math.cos(edge)];
-    add(new THREE.BoxGeometry(0.033, height - 0.13, 0.038), mat.rib, x, roof + height / 2 - 0.01, z, edge);
+    add(box(0.033, height - 0.13, 0.038), mat.rib, x, roof + height / 2 - 0.01, z, edge);
     const a = edge + span / 2;
     for (let row = 0; row < 3; row += 1) {
       const h = roof + 0.293 + row * 0.456;
@@ -785,17 +856,17 @@ function topHatch(zone, mat, roof) {
   mesh(hatch, pads, mat.hatchPadding, 'falcon-hatch-shaft-pads');
   for (const s of [-1, 1]) {
     const [x, z] = at(-0.26, s * 0.20);
-    add(new THREE.BoxGeometry(0.09, 0.07, 0.11), mat.rib, x, y + 0.008, z, FACE);
+    add(box(0.09, 0.07, 0.11), mat.rib, x, y + 0.008, z, FACE);
   }
   const [x, z] = at(0.22);
-  add(new THREE.BoxGeometry(0.25, 0.022, 0.08), mat.rib, x, y + 0.01, z, FACE);
+  add(box(0.25, 0.022, 0.08), mat.rib, x, y + 0.01, z, FACE);
   for (const s of [-1, 1]) {
     const [ux, uz] = at(0.22, s * 0.07);
-    add(new THREE.BoxGeometry(0.028, 0.065, 0.027), mat.rail, ux, y - 0.026, uz, FACE);
+    add(box(0.028, 0.065, 0.027), mat.rail, ux, y - 0.026, uz, FACE);
   }
-  add(new THREE.CylinderGeometry(0.017, 0.017, 0.16, 7).rotateZ(Math.PI / 2), mat.rail, x, y - 0.052, z, FACE);
+  add(new THREE.CylinderGeometry(0.017, 0.017, 0.16, 12).rotateZ(Math.PI / 2), mat.rail, x, y - 0.052, z, FACE);
   const [ix, iz] = at(0.42);
-  add(new THREE.BoxGeometry(0.074, 0.014, 0.021), mat.amber, ix, y + 0.016, iz, FACE);
+  add(box(0.074, 0.014, 0.021), mat.amber, ix, y + 0.016, iz, FACE);
   kit.done(hatch);
   zone.add(hatch);
 }
@@ -808,12 +879,12 @@ function lowerWell(add, mat) {
   const start = FACE + cut;
   const span = TAU - 2 * cut;
   add(sleeve([[0.72, y], [0.75, y + 0.43], [0.81, y + 0.83], [0.88, LOWER_ROOF - 0.26], [WELL, LOWER_ROOF]],
-    start, span, 14), mat.bore, OX, 0, OZ);
+    start, span, 28), mat.bore, OX, 0, OZ);
   for (const [h, radius] of [[-1.49, 0.75], [-1.05, 0.82], [-0.60, 0.86]]) {
-    rolledRib(add, mat, h, radius, start, span, 14);
+    rolledRib(add, mat, h, radius, start, span, 28);
   }
   add(sleeve([[WELL + 0.035, LOWER_ROOF + 0.095], [WELL - 0.037, LOWER_ROOF + 0.065], [WELL - 0.055, LOWER_ROOF],
-    [WELL - 0.025, LOWER_ROOF - 0.12], [WELL + 0.064, LOWER_ROOF - 0.21]], IN, TAU, 28), mat.boreRib, OX, 0, OZ);
+    [WELL - 0.025, LOWER_ROOF - 0.12], [WELL + 0.064, LOWER_ROOF - 0.21]], IN, TAU, 48), mat.boreRib, OX, 0, OZ);
 }
 
 // One turret pod: its round wall, the bulkhead ahead with the gunport in it, the glass tube and
@@ -853,21 +924,21 @@ function buildPod(zone, mat, which) {
     const rows = [[deck, 0.15], [skirt, 0], [shoulder, 0], [roof, 0.17]];
     for (let j = 1; j < rows.length; j += 1) {
       const [[low, bot], [high, top]] = [rows[j - 1], rows[j]];
-      add(quad(facetAt(a, bot, low), facetAt(b, bot, low), facetAt(b, top, high), facetAt(a, top, high)),
+      add(pressed(facetAt(a, bot, low), facetAt(b, bot, low), facetAt(b, top, high), facetAt(a, top, high), [cx, (low + high) / 2, cz]),
         j === 3 && i % 3 !== 1 ? mat.redSkin : mat.works);
     }
     add(strut(facetAt(a, 0.025, skirt), facetAt(a, 0.025, shoulder), 0.044), mat.rib);
     add(strut(facetAt(a, 0.025, shoulder), facetAt(a, 0.19, roof), 0.048), mat.rail);
-    add(strut(facetAt(a, 0.038, deck + 0.83), facetAt(b, 0.038, deck + 0.83), 0.025), i % 2 ? mat.pipe : mat.rust);
+    add(bar(facetAt(a, 0.038, deck + 0.83), facetAt(b, 0.038, deck + 0.83), 0.0145), i % 2 ? mat.pipe : mat.rust);
     if (i % 3 !== 1) {
       const [x, z] = wallAt(mid, 0.17);
-      add(new THREE.BoxGeometry(0.49, 0.30, 0.043), i % 2 ? mat.panel : mat.redSkin, x, deck + 1.07, z, mid);
+      add(box(0.49, 0.30, 0.043), i % 2 ? mat.panel : mat.redSkin, x, deck + 1.07, z, mid);
     }
   }
   const edges = [-1, 1].map((s) => {
     const a = FACE + s * POD.cut;
     const [x, z] = wallAt(a);
-    add(new THREE.BoxGeometry(0.2, roof - deck, 0.36), mat.dark, x + 0.08 * Math.sin(a), (deck + roof) / 2, z + 0.08 * Math.cos(a), a);
+    add(box(0.2, roof - deck, 0.36, 0.035, 2), mat.dark, x + 0.08 * Math.sin(a), (deck + roof) / 2, z + 0.08 * Math.cos(a), a);
     return { x, z, u: Math.sign((x - p.port[0]) * R.x + (z - p.port[2]) * R.z) };
   });
   // The bulkhead, square to the port's axis, from the deck to the ceiling, with the port in it.
@@ -881,7 +952,7 @@ function buildPod(zone, mat, which) {
   const hole = new THREE.Path();
   hole.absarc(0, 0, PORT.r, 0, Math.PI * 2, true);
   plate.holes.push(hole);
-  const bulk = new THREE.ShapeGeometry(plate, 28);
+  const bulk = new THREE.ShapeGeometry(plate, 56);
   bulk.applyMatrix4(toPort);
   add(bulk, mat.bulkhead);
   // Its cheeks back to the wall's edges, and the deck and ceiling run forward to meet it.
@@ -895,35 +966,36 @@ function buildPod(zone, mat, which) {
   // Bolted strakes up the bulkhead either side of the port, a red panel over it and a dark one
   // under it.
   for (const s of [-1, 1]) {
-    add(new THREE.BoxGeometry(0.07, vRoof - vDeck, 0.05).translate(s * (PORT.r + 0.12), (vRoof + vDeck) / 2, 0.025).applyMatrix4(toPort), mat.rib);
-    for (let v = vDeck + 0.2; v < vRoof; v += 0.32) add(new THREE.BoxGeometry(0.03, 0.03, 0.02).translate(s * (PORT.r + 0.12), v, 0.06).applyMatrix4(toPort), mat.rail);
+    add(box(0.07, vRoof - vDeck, 0.05).translate(s * (PORT.r + 0.12), (vRoof + vDeck) / 2, 0.025).applyMatrix4(toPort), mat.rib);
+    for (let v = vDeck + 0.2; v < vRoof; v += 0.32) add(stud(0.017, 0.012).translate(s * (PORT.r + 0.12), v, 0.05).applyMatrix4(toPort), mat.rail);
   }
-  add(new THREE.BoxGeometry(0.7, Math.min(0.3, vRoof - PORT.r - 0.12), 0.04).translate(0, (vRoof + PORT.r + 0.06) / 2, 0.02).applyMatrix4(toPort), mat.redSkin);
-  add(new THREE.BoxGeometry(0.8, 0.24, 0.05).translate(0, vDeck + 0.3, 0.025).applyMatrix4(toPort), mat.panel);
+  add(box(0.7, Math.min(0.3, vRoof - PORT.r - 0.12), 0.04).translate(0, (vRoof + PORT.r + 0.06) / 2, 0.02).applyMatrix4(toPort), mat.redSkin);
+  add(box(0.8, 0.24, 0.05).translate(0, vDeck + 0.3, 0.025).applyMatrix4(toPort), mat.panel);
   // A tube lamp up the bulkhead's left edge, small red lamps either side of the port, and a pipe
   // along its top in brackets.
   const lampU = -(PORT.half - 0.1);
-  add(new THREE.BoxGeometry(0.075, 0.74, 0.05).translate(lampU, 0.45, 0.04).applyMatrix4(toPort), mat.dark);
-  add(new THREE.BoxGeometry(0.04, 0.64, 0.012).translate(lampU, 0.45, 0.07).applyMatrix4(toPort), mat.tubeLamp);
+  add(box(0.075, 0.74, 0.05).translate(lampU, 0.45, 0.04).applyMatrix4(toPort), mat.dark);
+  add(new THREE.CapsuleGeometry(0.018, 0.604, 4, 14).translate(lampU, 0.45, 0.066).applyMatrix4(toPort), mat.tubeLamp);
   for (const s of [-1, 1]) {
     for (const v of [-0.08, -0.22]) {
-      add(new THREE.BoxGeometry(0.05, 0.05, 0.03).translate(s * (PORT.r + 0.24), v, 0.03).applyMatrix4(toPort), mat.dark);
-      add(new THREE.BoxGeometry(0.026, 0.026, 0.01).translate(s * (PORT.r + 0.24), v, 0.05).applyMatrix4(toPort), v < -0.15 ? mat.amber : mat.red);
+      add(box(0.05, 0.05, 0.03).translate(s * (PORT.r + 0.24), v, 0.03).applyMatrix4(toPort), mat.dark);
+      add(box(0.026, 0.026, 0.01).translate(s * (PORT.r + 0.24), v, 0.05).applyMatrix4(toPort), v < -0.15 ? mat.amber : mat.red);
     }
   }
-  add(new THREE.CylinderGeometry(0.026, 0.026, 2 * PORT.half - 0.1, 8, 1, true).rotateZ(Math.PI / 2).translate(0, vRoof - 0.1, 0.07).applyMatrix4(toPort), mat.pipe);
-  for (const u of [-0.6, 0, 0.6]) add(new THREE.BoxGeometry(0.03, 0.06, 0.08).translate(u, vRoof - 0.1, 0.04).applyMatrix4(toPort), mat.rib);
+  add(new THREE.CylinderGeometry(0.026, 0.026, 2 * PORT.half - 0.1, 18, 1, true).rotateZ(Math.PI / 2).translate(0, vRoof - 0.1, 0.07).applyMatrix4(toPort), mat.pipe);
+  for (const u of [-0.6, 0, 0.6]) add(box(0.03, 0.06, 0.08).translate(u, vRoof - 0.1, 0.04).applyMatrix4(toPort), mat.rib);
   // Round the port on the bulkhead: a flat frame in eight bolted segments, a conduit pair arched
   // over it from either side, and a cluster of three small lamps each side (white, red, amber).
-  const frameFlat = new THREE.RingGeometry(PORT.r + 0.03, PORT.r + 0.17, 24, 1);
-  add(frameFlat.translate(0, 0, 0.012).applyMatrix4(toPort), mat.grey);
+  const frameRing = new THREE.LatheGeometry([[0.176, 0], [0.174, 0.008], [0.166, 0.013], [0.155, 0.014], [0.05, 0.014], [0.036, 0.013], [0.028, 0.008]]
+    .map(([r, y]) => new THREE.Vector2(PORT.r + r, y)), 48);
+  add(frameRing.rotateX(Math.PI / 2).applyMatrix4(toPort), mat.grey);
   for (let k = 0; k < 8; k += 1) {
     const a = ((k + 0.5) / 8) * TAU;
-    add(new THREE.BoxGeometry(0.14, 0.012, 0.01).translate(PORT.r + 0.1, 0, 0.018).applyMatrix4(new THREE.Matrix4().makeRotationZ(a)).applyMatrix4(toPort), mat.dark);
+    add(box(0.14, 0.012, 0.01).translate(PORT.r + 0.1, 0, 0.018).applyMatrix4(new THREE.Matrix4().makeRotationZ(a)).applyMatrix4(toPort), mat.dark);
   }
   for (let k = 0; k < 16; k += 1) {
     const a = (k / 16) * TAU;
-    add(new THREE.BoxGeometry(0.022, 0.022, 0.014).translate((PORT.r + 0.135) * Math.cos(a), (PORT.r + 0.135) * Math.sin(a), 0.022).applyMatrix4(toPort), mat.rail);
+    add(stud(0.013, 0.01).translate((PORT.r + 0.135) * Math.cos(a), (PORT.r + 0.135) * Math.sin(a), 0.013).applyMatrix4(toPort), mat.rail);
   }
   for (const [lift, thick] of [[0.24, 0.016], [0.29, 0.012]]) {
     const R = PORT.r + lift;
@@ -931,34 +1003,34 @@ function buildPod(zone, mat, which) {
       const a = Math.PI - (i / 8) * Math.PI;
       return [R * Math.cos(a), R * Math.sin(a)];
     }), [R, -0.2], [R, -0.75]].map(([u, v]) => new THREE.Vector3(u, v, 0.03 + thick)));
-    add(new THREE.TubeGeometry(path, 20, thick, 5).applyMatrix4(toPort), mat.pipe);
+    add(new THREE.TubeGeometry(path, 40, thick, 8).applyMatrix4(toPort), mat.pipe);
   }
   for (const s of [-1, 1]) {
     [mat.cream, mat.red, mat.amber].forEach((lamp, i) => {
       const [u, v] = [s * (PORT.r + 0.27), 0.62 - i * 0.075];
-      add(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 8).rotateX(Math.PI / 2).translate(u, v, 0.03).applyMatrix4(toPort), mat.dark);
-      add(new THREE.CylinderGeometry(0.02, 0.02, 0.012, 8).rotateX(Math.PI / 2).translate(u, v, 0.05).applyMatrix4(toPort), lamp);
+      add(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 18).rotateX(Math.PI / 2).translate(u, v, 0.03).applyMatrix4(toPort), mat.dark);
+      add(new THREE.CylinderGeometry(0.02, 0.02, 0.012, 18).rotateX(Math.PI / 2).translate(u, v, 0.05).applyMatrix4(toPort), lamp);
     });
   }
   // The port's frame: a heavy ring at the bulkhead, a lighter one where the tube meets the dome,
   // a hub ring at the dome's crown, and eight spokes from the frame along the tube and over the
   // dome to the hub, all just inside the glass.
-  const ringAt = (radius, thick, w, segs) => add(new THREE.TorusGeometry(radius, thick, 4, segs).translate(0, 0, -w).applyMatrix4(toPort), mat.rib);
-  ringAt(PORT.r + 0.01, 0.055, 0, 24);
-  ringAt(PORT.r - 0.03, 0.025, PORT.tube, 20);
+  const ringAt = (radius, thick, w, segs) => add(new THREE.TorusGeometry(radius, thick, 8, segs).translate(0, 0, -w).applyMatrix4(toPort), mat.rib);
+  ringAt(PORT.r + 0.01, 0.055, 0, 48);
+  ringAt(PORT.r - 0.03, 0.025, PORT.tube, 40);
   const crown = PORT.dome * Math.sqrt(1 - (0.1 / PORT.r) ** 2);
-  ringAt(0.1, 0.028, PORT.tube + crown - 0.03, 14);
+  ringAt(0.1, 0.028, PORT.tube + crown - 0.03, 24);
   for (let k = 0; k < 8; k += 1) {
     const a = (k / 8) * Math.PI * 2;
     const point = (radius, w) => on(radius * Math.cos(a), radius * Math.sin(a), w);
     const inset = PORT.r - 0.035;
-    add(strut(point(inset, 0), point(inset, PORT.tube), 0.03), k % 2 ? mat.rib : mat.rail);
+    add(bar(point(inset, 0), point(inset, PORT.tube), 0.016), k % 2 ? mat.rib : mat.rail);
     let last = point(inset, PORT.tube);
-    for (let j = 1; j <= 3; j += 1) {
-      const angle = (j / 3) * Math.acos(0.1 / PORT.r);
+    for (let j = 1; j <= 6; j += 1) {
+      const angle = (j / 6) * Math.acos(0.1 / PORT.r);
       const radius = Math.max(0.1, inset * Math.cos(angle));
-      const next = point(radius, PORT.tube + (PORT.dome - 0.03) * Math.sin(angle) * (j === 3 ? crown / PORT.dome : 1));
-      add(strut(last, next, 0.028), mat.rib);
+      const next = point(radius, PORT.tube + (PORT.dome - 0.03) * Math.sin(angle) * (j === 6 ? crown / PORT.dome : 1));
+      add(bar(last, next, 0.015, 8), mat.rib);
       last = next;
     }
   }
@@ -971,7 +1043,7 @@ function buildPod(zone, mat, which) {
       gap.absarc(OX, -OZ, bore, 0, TAU, true);
       shape.holes.push(gap);
     }
-    const g = new THREE.ShapeGeometry(shape, 20);
+    const g = new THREE.ShapeGeometry(shape, 48);
     g.rotateX(-Math.PI / 2);
     g.translate(0, y, 0);
     return g;
@@ -979,7 +1051,7 @@ function buildPod(zone, mat, which) {
   add(disc(deck, POD.r + 0.18, up > 0 ? HATCH : 0), mat.deck);
   add(disc(roof, POD.r + (up > 0 ? 0.18 : 0.32), up > 0 ? HATCH_SHAFT.r : WELL), mat.ceiling);
   if (up > 0) {
-    add(arc(OX, OZ, HATCH, HATCH + 0.08, 0, TAU, deck - 0.04, deck + 0.019, 20, 'inner outer top'), mat.rib);
+    add(arc(OX, OZ, HATCH, HATCH + 0.08, 0, TAU, deck - 0.04, deck + 0.019, 44, 'inner outer top'), mat.rib);
     ladder(add, mat, TOP, TOP + 0.95);
     topHatch(zone, mat, roof);
   } else {
@@ -994,15 +1066,15 @@ function buildPod(zone, mat, which) {
     panel.rotation.set(0, FACE, -s * tilt, 'YXZ');
     panel.updateMatrix();
     const fit = (g, m, x, y, z) => add(g.translate(x, y, z).applyMatrix4(panel.matrix), m);
-    fit(new THREE.BoxGeometry(0.56, 0.034, 0.72), mat.grey, 0, 0, 0);
-    fit(new THREE.BoxGeometry(0.45, 0.015, 0.245), mat.instruments, 0, -0.024, 0.195);
+    fit(box(0.56, 0.034, 0.72), mat.grey, 0, 0, 0);
+    fit(box(0.45, 0.015, 0.245), mat.instruments, 0, -0.024, 0.195);
     for (let k = 0; k < colours.length; k += 1) {
       const x = ((k % 2) - 0.5) * 0.25;
       const z = -0.25 + Math.floor(k / 2) * 0.18;
-      fit(new THREE.CylinderGeometry(0.060, 0.058, 0.024, 8), mat.rib, x, -0.027, z);
-      fit(new THREE.SphereGeometry(0.047, 10, 3, 0, TAU, Math.PI * 0.5, Math.PI * 0.5), colours[k], x, -0.041, z);
+      fit(new THREE.CylinderGeometry(0.060, 0.058, 0.024, 18), mat.rib, x, -0.027, z);
+      fit(new THREE.SphereGeometry(0.047, 18, 5, 0, TAU, Math.PI * 0.5, Math.PI * 0.5), colours[k], x, -0.041, z);
     }
-    for (const x of [-0.17, -0.06, 0.05, 0.16]) fit(new THREE.BoxGeometry(0.023, 0.034, 0.024), mat.grip, x, -0.044, -0.335);
+    for (const x of [-0.17, -0.06, 0.05, 0.16]) fit(box(0.023, 0.034, 0.024), mat.grip, x, -0.044, -0.335);
   };
   instrument(-side, 0.58, 0.20, 0.67, [mat.red, mat.cream, mat.amber, mat.red]);
   instrument(side, -0.19, 0.93, 1.3, [mat.red, mat.amber, mat.cream, mat.red]);
@@ -1012,25 +1084,37 @@ function buildPod(zone, mat, which) {
   for (const gap of [-0.16, 0.16]) {
     const a = ladderSide + gap;
     const [x, z] = wallAt(a, 0.17);
-    add(new THREE.BoxGeometry(0.022, 0.84, 0.028), mat.rail, x, deck + 0.96, z, a);
+    add(box(0.022, 0.84, 0.028), mat.rail, x, deck + 0.96, z, a);
     for (let k = 0; k < 5; k += 1) {
-      add(new THREE.BoxGeometry(0.125, 0.015, 0.019), mat.rib, x, deck + 0.65 + 0.15 * k, z, a);
+      add(box(0.125, 0.015, 0.019), mat.rib, x, deck + 0.65 + 0.15 * k, z, a);
     }
   }
   const [px, pz] = wallAt(ladderSide, 0.18);
-  add(new THREE.BoxGeometry(0.25, 0.82, 0.03), mat.redSkin, px, deck + 0.96, pz, ladderSide);
+  add(box(0.25, 0.82, 0.03), mat.redSkin, px, deck + 0.96, pz, ladderSide);
 
   breech(add, mat, deck, side);
   kit.done(zone);
-  const hose = bin();
+  // The hose from the breech to the ceiling: one smooth run, with a rolled rib every few centimetres.
+  const hose = new THREE.Group();
+  hose.name = `falcon-turret-${which}-hose`;
   const [hx, hz] = at(0.43, side * 0.83);
   const [tx, tz] = at(0.27, side * 0.77);
-  ribbedHose(hose, [[hx, deck + 1.26, hz], [hx, deck + 1.61, hz], [tx, roof - 0.31, tz], [tx, roof, tz]], 0.039, 0.097, 14, { rolled: true });
-  mesh(zone, hose, mat.column, `falcon-turret-${which}-hose`);
+  const run = new THREE.CatmullRomCurve3([[hx, deck + 1.26, hz], [hx, deck + 1.61, hz], [tx, roof - 0.31, tz], [tx, roof, tz]].map(v3), false, 'centripetal');
+  const lengths = batch();
+  lengths.add(new THREE.TubeGeometry(run, 16, 0.039, 18), mat.column);
+  const ribs = Math.floor(run.getLength() / 0.097);
+  for (let i = 0; i < ribs; i += 1) {
+    const u = (i + 0.5) / ribs;
+    const rib = new THREE.TorusGeometry(0.039, 0.0094, 5, 18);
+    rib.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), run.getTangentAt(u)));
+    lengths.add(rib, mat.column, ...run.getPointAt(u).toArray());
+  }
+  lengths.done(hose);
+  zone.add(hose);
   // The seat's foot.
   const [sx, sz] = at(SEAT_OUT);
-  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.05, 12), mat.dark);
-  foot.position.set(sx, deck + 0.025, sz);
+  const foot = new THREE.Mesh(new THREE.LatheGeometry([[0.26, 0], [0.259, 0.016], [0.25, 0.027], [0.21, 0.044], [0.196, 0.05], [0, 0.05]].map(([r, y]) => new THREE.Vector2(r, y)), 40), mat.dark);
+  foot.position.set(sx, deck, sz);
   zone.add(foot);
 
   // The glass: a tube out from the port and a dome closing it, both showing the world outside.
@@ -1076,7 +1160,7 @@ function buildPod(zone, mat, which) {
   });
 
   // The seat: a post, and on it the seat, its back and the arms, all turning together.
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.42, 8), mat.rail);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.42, 18), mat.rail);
   post.position.set(sx, deck + 0.25, sz);
   zone.add(post);
   const seat = new THREE.Group();
@@ -1084,21 +1168,20 @@ function buildPod(zone, mat, which) {
   seat.position.set(sx, deck + 0.42, sz);
   const rest = FACE - up * 0.51;                    // parked toward the hatch, angled away from the yoke
   seat.rotation.y = rest;
-  const cloth = bin();
-  const shell = bin();
-  const seatAxes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  cushion(cloth, [0, 0, 0.005], seatAxes, [0.233, 0.051, 0.216]);
-  cushion(cloth, [0, 0.246, 0.204], seatAxes, [0.188, 0.215, 0.055], true);
-  cushion(cloth, [0, 0.465, 0.219], seatAxes, [0.114, 0.062, 0.055], true);
-  cushion(shell, [0, -0.055, 0], seatAxes, [0.242, 0.024, 0.226]);
-  cushion(shell, [0, 0.25, 0.255], seatAxes, [0.205, 0.231, 0.029], true);
-  mesh(seat, cloth, mat.cushion);
-  mesh(seat, shell, mat.casting);
-  const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.019), mat.panel);
+  // Upholstery stuffed round at every edge, on a pressed shell.
+  const chair = batch();
+  chair.add(box(0.466, 0.102, 0.432, 0.046, 3), mat.cushion, 0, 0, 0.005);
+  chair.add(box(0.376, 0.43, 0.11, 0.05, 3), mat.cushion, 0, 0.246, 0.204);
+  chair.add(box(0.228, 0.124, 0.11, 0.05, 3), mat.cushion, 0, 0.465, 0.219);
+  chair.add(box(0.484, 0.048, 0.452, 0.022, 2), mat.casting, 0, -0.055, 0);
+  chair.add(box(0.41, 0.462, 0.058, 0.027, 2), mat.casting, 0, 0.25, 0.255);
+  for (const s of [-1, 1]) chair.add(bar([s * 0.27, 0.19, 0.17], [s * 0.21, -0.05, 0.12], 0.014), mat.rail);
+  chair.done(seat);
+  const seatBack = new THREE.Mesh(box(0.18, 0.11, 0.019), mat.panel);
   seatBack.position.set(0, 0.26, 0.282);
   seat.add(seatBack);
   for (const side of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.36), mat.dark);
+    const arm = new THREE.Mesh(box(0.06, 0.05, 0.36, 0.022, 3), mat.dark);
     arm.position.set(side * 0.27, 0.2, 0.02);
     seat.add(arm);
   }
@@ -1116,16 +1199,16 @@ function buildPod(zone, mat, which) {
   const yokeKit = batch();
   const { add: fit } = yokeKit;
   const footZ = grips.z + 0.11;
-  fit(new THREE.CylinderGeometry(0.095, 0.12, 0.081, 10), mat.frame, 0, 0.045, footZ);
-  fit(new THREE.BoxGeometry(0.116, grips.y * 0.88, 0.091), mat.dark, 0, grips.y / 2, footZ, 0, 0.14);
-  fit(new THREE.BoxGeometry(0.148, 0.15, 0.128), mat.control, 0, grips.y - 0.15, footZ - 0.039);
-  fit(new THREE.BoxGeometry(0.20, 0.038, 0.105), mat.rail, 0, grips.y - 0.12, grips.z);
-  fit(new THREE.BoxGeometry(0.186, 0.164, 0.104), mat.control, 0, grips.y + 0.014, grips.z - 0.019);
-  fit(new THREE.BoxGeometry(0.198, 0.024, 0.119), mat.rail, 0, grips.y + 0.105, grips.z - 0.019);
-  fit(new THREE.BoxGeometry(0.186, 0.026, 0.109), mat.rib, 0, grips.y - 0.074, grips.z - 0.019);
-  fit(new THREE.BoxGeometry(0.14, 0.014, 0.042), mat.bus, 0, grips.y + 0.123, grips.z - 0.015);
+  fit(new THREE.CylinderGeometry(0.095, 0.12, 0.081, 24), mat.frame, 0, 0.045, footZ);
+  fit(box(0.116, grips.y * 0.88, 0.091), mat.dark, 0, grips.y / 2, footZ, 0, 0.14);
+  fit(box(0.148, 0.15, 0.128), mat.control, 0, grips.y - 0.15, footZ - 0.039);
+  fit(box(0.20, 0.038, 0.105), mat.rail, 0, grips.y - 0.12, grips.z);
+  fit(box(0.186, 0.164, 0.104), mat.control, 0, grips.y + 0.014, grips.z - 0.019);
+  fit(box(0.198, 0.024, 0.119), mat.rail, 0, grips.y + 0.105, grips.z - 0.019);
+  fit(box(0.186, 0.026, 0.109), mat.rib, 0, grips.y - 0.074, grips.z - 0.019);
+  fit(box(0.14, 0.014, 0.042), mat.bus, 0, grips.y + 0.123, grips.z - 0.015);
   for (const x of [-0.047, 0, 0.047]) {
-    fit(new THREE.CylinderGeometry(0.014, 0.015, 0.027, 6, 1, true), mat.rail, x, grips.y + 0.137, grips.z - 0.015);
+    fit(new THREE.CylinderGeometry(0.014, 0.015, 0.027, 12, 1, true), mat.rail, x, grips.y + 0.137, grips.z - 0.015);
   }
   for (const x of [-0.094, 0.094]) {
     fit(new THREE.BoxGeometry(0.0025, 0.06, 0.068), mat.instruments, x, grips.y + 0.021, grips.z - 0.018);
@@ -1136,21 +1219,21 @@ function buildPod(zone, mat, which) {
         -0.048 + k * 0.032, grips.y + 0.063, grips.z - 0.019 + face * 0.055);
     }
     for (const x of [-0.068, 0.051]) {
-      fit(new THREE.CylinderGeometry(0.018, 0.018, 0.015, 6), mat.rail, x, grips.y - 0.016, grips.z - 0.019 + face * 0.057, 0, Math.PI / 2);
+      fit(new THREE.CylinderGeometry(0.018, 0.018, 0.015, 12), mat.rail, x, grips.y - 0.016, grips.z - 0.019 + face * 0.057, 0, Math.PI / 2);
     }
   }
 
   const handles = [-1, 1].map((s) => {
     fit(strut([s * 0.07, grips.y - 0.13, footZ], [s * 0.245, grips.y - 0.12, grips.z + 0.025], 0.038), mat.frame);
-    fit(new THREE.CylinderGeometry(0.048, 0.047, 0.044, 9), mat.rail, s * 0.245, grips.y - 0.12, grips.z + 0.025);
+    fit(new THREE.CylinderGeometry(0.048, 0.047, 0.044, 20), mat.rail, s * 0.245, grips.y - 0.12, grips.z + 0.025);
     const pivot = new THREE.Group();
     pivot.position.set(s * 0.245, grips.y - 0.098, grips.z + 0.025);
     const handle = batch();
-    handle.add(new THREE.CylinderGeometry(0.023, 0.026, 0.192, 9), mat.brass, 0, 0.116);
-    handle.add(new THREE.CylinderGeometry(0.033, 0.035, 0.047, 9), mat.grip, 0, 0.027);
-    handle.add(new THREE.CylinderGeometry(0.026, 0.027, 0.065, 9), mat.grip, 0, 0.205);
-    handle.add(new THREE.CylinderGeometry(0.019, 0.022, 0.018, 9), mat.red, 0, 0.243);
-    handle.add(new THREE.BoxGeometry(0.018, 0.044, 0.018), mat.rail, 0, 0.168, 0.023);
+    handle.add(new THREE.CylinderGeometry(0.023, 0.026, 0.192, 20), mat.brass, 0, 0.116);
+    handle.add(new THREE.CylinderGeometry(0.033, 0.035, 0.047, 20), mat.grip, 0, 0.027);
+    handle.add(new THREE.CylinderGeometry(0.026, 0.027, 0.065, 20), mat.grip, 0, 0.205);
+    handle.add(new THREE.CylinderGeometry(0.019, 0.022, 0.018, 20), mat.red, 0, 0.243);
+    handle.add(box(0.018, 0.044, 0.018), mat.rail, 0, 0.168, 0.023);
     handle.done(pivot);
     yoke.add(pivot);
     return pivot;
@@ -1166,8 +1249,8 @@ function buildPod(zone, mat, which) {
   for (const x of [-0.062, 0.062]) {
     fit(strut([x, grips.y + 0.043, grips.z - 0.015], [x, shown.y + 0.004, shown.z - 0.038], 0.018), mat.rail);
   }
-  fit(new THREE.BoxGeometry(SCOPE.w + 0.044, SCOPE.h + 0.033, 0.071), mat.control, 0, shown.y, shown.z, 0, tiltBack);
-  fit(new THREE.BoxGeometry(SCOPE.w + 0.056, 0.016, 0.076), mat.rib, 0, shown.y + 0.084, shown.z, 0, tiltBack);
+  fit(box(SCOPE.w + 0.044, SCOPE.h + 0.033, 0.071), mat.control, 0, shown.y, shown.z, 0, tiltBack);
+  fit(box(SCOPE.w + 0.056, 0.016, 0.076), mat.rib, 0, shown.y + 0.084, shown.z, 0, tiltBack);
   for (let k = 0; k < 4; k += 1) {
     fit(new THREE.BoxGeometry(0.112, 0.008, 0.008).translate(-0.023, -0.043 + k * 0.02, -0.039),
       mat.rail, 0, shown.y, shown.z, 0, tiltBack);
@@ -1253,7 +1336,7 @@ function buildPod(zone, mat, which) {
   reticle.visible = false;
   zone.add(reticle);
 
-  const lamp = new THREE.PointLight('#F0E6D6', 4.65, 4.5, 1.55);
+  const lamp = new THREE.PointLight('#F0E6D6', 5.6, 4.5, 1.55);
   const [fx, fz] = at(1.06, -side * 0.32);
   lamp.position.set(fx, deck + 1.60, fz);
   zone.add(lamp);
@@ -1291,43 +1374,59 @@ export function build({ zones }) {
   const padMap = tile(192, padding, 1);
   // Everything of metal and cloth is worn as the rest of the ship behind the cockpit is (wear.js),
   // its glow from no lamp turned down so the well and the pods are lit by their own lamps.
-  const worn = (m, o = {}) => wear(m, { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0.035, relief: 0.45, bare: '#9C978F', contrast: 1.4, mirror: 0.35, fill: 1, ...o });
+  const worn = (m, o = {}) => wear(m, { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0.01, relief: 0.45, bare: '#9C978F', contrast: 1.4, mirror: 0.35, fill: 1.4, ...o });
+  // The pods' skin and the passage's grating, drawn twice as fine as their layouts are given, and
+  // the relief of what is drawn.
+  const skin = tile(512, (pen, w, h) => {
+    pen.scale(2, 2);
+    works(pen, w / 2, h / 2);
+  });
+  const tread = tile(512, (pen, w, h) => {
+    pen.scale(2, 2);
+    grating(pen, w / 2, h / 2);
+  }, 1.5);
+  const raisedAs = (map, strength) => {
+    const bumps = relief(map.image, { strength, wrap: true });
+    if (!bumps) return {};
+    bumps.wrapS = bumps.wrapT = THREE.RepeatWrapping;
+    bumps.repeat.copy(map.repeat);
+    return { normalMap: bumps };
+  };
+  const raised = raisedAs(skin, 3);
   const mat = {
-    works: new THREE.MeshStandardMaterial({ map: tile(256, works, 1.1), roughness: 0.8, side: both }),
-    grating: new THREE.MeshStandardMaterial({ map: tile(256, grating, 1.5), roughness: 0.8, side: both }),
-    padding: new THREE.MeshStandardMaterial({ map: padMap, roughness: 0.86, metalness: 0.02, side: both }),
-    hatchPadding: new THREE.MeshStandardMaterial({ map: padMap, roughness: 0.86, emissiveMap: padMap,
-      emissive: '#B6A38C', emissiveIntensity: 0.26, side: both }),
+    works: new THREE.MeshStandardMaterial({ map: skin, ...raised, roughness: 0.8, side: both }),
+    grating: new THREE.MeshStandardMaterial({ map: tread, ...raisedAs(tread, 2.5), roughness: 0.8, side: both }),
+    hatchPadding: new THREE.MeshStandardMaterial({ map: padMap, roughness: 0.86, side: both }),
     seam: basic('#6E6860', { side: both }),
-    bore: new THREE.MeshStandardMaterial({ map: enamelMap, color: '#8E877E', roughness: 0.42, metalness: 0.45, emissive: '#2E2A26', emissiveIntensity: 0.08, side: both }),
-    boreRib: std('#8E8880', { rough: 0.32, metal: 0.6, flat: false, emissive: '#2E2A26', ei: 0.06, side: both }),
-    rung: std('#4E4A45', { rough: 0.4, metal: 0.55, flat: false, emissive: '#2A2622', ei: 0.08 }),
-    deck: std('#3A3631', { rough: 0.55, metal: 0.4, side: both }),
-    ceiling: std('#2A2724', { rough: 0.7, metal: 0.3, side: both }),
-    bulkhead: new THREE.MeshStandardMaterial({ map: tile(256, works, 1.1), color: '#8E8A84', roughness: 0.6, metalness: 0.35, side: both }),
-    frame: std('#2E2B28', { rough: 0.5, metal: 0.5, side: both }),
-    rib: std('#55514C', { rough: 0.55, metal: 0.45, side: both }),
-    dark: std('#24211E', { rough: 0.6, metal: 0.35, side: both }),
-    control: new THREE.MeshStandardMaterial({ map: canvasTex(160, 192, (pen, w, h) => stencilPlate(pen, w, h, '#4A4640')), roughness: 0.5, metalness: 0.3, emissive: '#2A2622', emissiveIntensity: 0.1 }),
-    instruments: new THREE.MeshStandardMaterial({ map: canvasTex(192, 96, instrumentPlate), roughness: 0.58, emissive: '#45484E', emissiveIntensity: 0.22 }),
-    bus: std('#506487', { rough: 0.54, metal: 0.23 }),
-    grey: std('#6E6A64', { rough: 0.55, metal: 0.4, side: both }),
+    bore: new THREE.MeshStandardMaterial({ map: enamelMap, color: '#8E877E', roughness: 0.42, metalness: 0.45, side: both }),
+    boreRib: std('#8E8880', { rough: 0.32, metal: 0.6, flat: false, side: both }),
+    rung: std('#4E4A45', { rough: 0.4, metal: 0.55, flat: false }),
+    deck: std('#3A3631', { flat: false, rough: 0.55, metal: 0.4, side: both }),
+    ceiling: std('#2A2724', { flat: false, rough: 0.7, metal: 0.3, side: both }),
+    bulkhead: new THREE.MeshStandardMaterial({ map: skin, ...raised, color: '#8E8A84', roughness: 0.6, metalness: 0.35, side: both }),
+    frame: std('#2E2B28', { flat: false, rough: 0.5, metal: 0.5, side: both }),
+    rib: std('#55514C', { flat: false, rough: 0.55, metal: 0.45, side: both }),
+    dark: std('#24211E', { flat: false, rough: 0.6, metal: 0.35, side: both }),
+    control: new THREE.MeshStandardMaterial({ map: canvasTex(160, 192, (pen, w, h) => stencilPlate(pen, w, h, '#4A4640')), roughness: 0.5, metalness: 0.3 }),
+    instruments: new THREE.MeshStandardMaterial({ map: canvasTex(192, 96, instrumentPlate), roughness: 0.58 }),
+    bus: std('#506487', { flat: false, rough: 0.54, metal: 0.23 }),
+    grey: std('#6E6A64', { flat: false, rough: 0.55, metal: 0.4, side: both }),
     gun: std('#4A4744', { rough: 0.4, metal: 0.6, flat: false }),
-    rail: std('#5A554F', { rough: 0.38, metal: 0.55, emissive: '#2A2622', ei: 0.06, side: both }),
-    pipe: std('#8A857D', { rough: 0.45, metal: 0.5, side: both }),
-    rust: std('#6E3C2C', { rough: 0.7, side: both }),
-    enamel: new THREE.MeshStandardMaterial({ map: enamelMap, color: '#B8B2A8', roughness: 0.39, metalness: 0.3, emissive: '#3A3632', emissiveIntensity: 0.06, side: both }),
-    casting: std('#A39D93', { rough: 0.4, metal: 0.45, emissive: '#3A3632', ei: 0.08, side: both, flat: false }),
-    redSkin: new THREE.MeshStandardMaterial({ map: canvasTex(160, 192, (pen, w, h) => stencilPlate(pen, w, h, '#853937')), roughness: 0.69, metalness: 0.10, emissive: '#391922', emissiveIntensity: 0.24, side: both }),
+    rail: std('#5A554F', { flat: false, rough: 0.38, metal: 0.55, side: both }),
+    pipe: std('#8A857D', { flat: false, rough: 0.45, metal: 0.5, side: both }),
+    rust: std('#6E3C2C', { flat: false, rough: 0.7, side: both }),
+    enamel: new THREE.MeshStandardMaterial({ map: enamelMap, color: '#B8B2A8', roughness: 0.39, metalness: 0.3, side: both }),
+    casting: std('#A39D93', { rough: 0.4, metal: 0.45, side: both, flat: false }),
+    redSkin: new THREE.MeshStandardMaterial({ map: canvasTex(160, 192, (pen, w, h) => stencilPlate(pen, w, h, '#853937')), roughness: 0.69, metalness: 0.10, side: both }),
     panel: new THREE.MeshStandardMaterial({ map: canvasTex(160, 192, (pen, w, h) => stencilPlate(pen, w, h, '#47433E')), roughness: 0.6, metalness: 0.3, side: both }),
-    hatchSkin: new THREE.MeshStandardMaterial({ map: canvasTex(192, 192, hatchPlate), roughness: 0.74, metalness: 0.12, emissive: '#1E232B', emissiveIntensity: 0.4 }),
-    brass: std('#C5A76B', { rough: 0.43, metal: 0.38, flat: false, emissive: '#69533D', ei: 0.20 }),
+    hatchSkin: new THREE.MeshStandardMaterial({ map: canvasTex(192, 192, hatchPlate), roughness: 0.74, metalness: 0.12 }),
+    brass: std('#C5A76B', { rough: 0.43, metal: 0.38, flat: false }),
     cushion: std('#8A8278', { rough: 0.6, flat: false }),
     slit: basic('#B9C6D4'),
     tubeLamp: basic('#FFD49C'),
     column: std('#6A6660', { rough: 0.4, metal: 0.6, flat: false }),
-    grip: std('#1E1F21', { rough: 0.6 }),
-    hose: wear(std('#4E4A45', { rough: 0.55, metal: 0.2, flat: false }), { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0, relief: 0.3, contrast: 1.4, mirror: 0.3 }),
+    grip: std('#1E1F21', { flat: false, rough: 0.6 }),
+    hose: wear(std('#4E4A45', { rough: 0.55, metal: 0.2, flat: false }), { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.85, chips: 0, relief: 0.3, contrast: 1.4, mirror: 0.3, set: 'canvas', setScale: 0.2, setStrength: [0.6, 1.2, 0.8] }),
     lamp: basic('#FFE6BE'),
     red: basic('#FF3A26'),
     amber: basic('#FFC04A'),
@@ -1344,30 +1443,38 @@ export function build({ zones }) {
     canopy: basic('#5A1410', { fog: false }),
     boltLight: basic('#FF4A2A', { additive: true, opacity: 1, fog: false }),
     reticle: new THREE.MeshBasicMaterial({ color: '#FFC870', transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, toneMapped: false, side: both }),
-    barrel: new THREE.CylinderGeometry(0.026, 0.032, 0.72, 10).rotateX(Math.PI / 2),
-    muzzle: new THREE.CylinderGeometry(0.04, 0.036, 0.09, 10).rotateX(Math.PI / 2),
-    sleeve: new THREE.CylinderGeometry(0.05, 0.05, 0.2, 10).rotateX(Math.PI / 2),
+    barrel: new THREE.CylinderGeometry(0.026, 0.032, 0.72, 16).rotateX(Math.PI / 2),
+    muzzle: new THREE.CylinderGeometry(0.04, 0.036, 0.09, 16).rotateX(Math.PI / 2),
+    sleeve: new THREE.CylinderGeometry(0.05, 0.05, 0.2, 16).rotateX(Math.PI / 2),
     bolt: new THREE.BoxGeometry(0.012, 0.012, 0.3),
     fighter: fighter(),
   };
-  for (const name of ['works', 'grating', 'bulkhead', 'frame', 'rib', 'dark', 'grey', 'rust', 'panel', 'redSkin', 'control', 'hatchSkin', 'ceiling']) worn(mat[name], { chips: 0.012 });
-  for (const name of ['bore', 'enamel']) worn(mat[name], { scale: 1.6, grime: 0.9, chips: 0.04, relief: 0.5, mirror: 0.45 });
-  for (const name of ['boreRib', 'gun', 'casting', 'brass']) worn(mat[name], { chips: 0.05, mirror: 0.7, bare: '#A8A39A' });
-  worn(mat.pipe, { scale: 3, chips: 0, mirror: 0.7 });
-  worn(mat.column, { scale: 3, grime: 0.5, chips: 0, relief: 0.2, mirror: 0.6 });
-  for (const name of ['rung', 'rail', 'grip']) worn(mat[name], { chips: 0.015, mirror: 0.6, bare: '#7E7972' });
-  mat.hatchPadding.emissiveIntensity = 0.08;
-  worn(mat.hatchPadding, { scale: 1.6, grime: 0.6, chips: 0, relief: 0.15, spread: 0.2 });
-  worn(mat.deck, { scale: 1.2, grime: 0.9, chips: 0.04, mirror: 0.8 });
-  worn(mat.instruments, { chips: 0.01, relief: 0.3 });
-  for (const name of ['cushion', 'padding']) worn(mat[name], { scale: 1.6, grime: 0.6, chips: 0, relief: 0.15, spread: 0.2, low: 0.3 });
+  // The photographed sets (storyboard/wear/wear.js), each over the paint its part already has.
+  const steel = { set: 'steel', setScale: 0.7, setStrength: [0.55, 1, 1] };
+  const brushed = { set: 'metal', setScale: 0.4, setStrength: [0.9, 1.6, 1] };
+  const enamelled = { set: 'plastic', setScale: 0.5, setStrength: [0.8, 2.4, 1] };
+  const plated = { set: 'steel', setScale: 0.9, setStrength: [0.4, 1.3, 1] };
+  const hide = { set: 'leather', setScale: 0.45, setStrength: [0.35, 1.3, 0.9] };
+  for (const name of ['works', 'grating', 'bulkhead', 'frame', 'rib', 'dark', 'grey', 'rust', 'ceiling']) worn(mat[name], { chips: 0.004, ...steel });
+  for (const name of ['panel', 'redSkin', 'control', 'hatchSkin']) worn(mat[name], { chips: 0.004, ...plated });
+  worn(mat.bore, { scale: 1.6, grime: 0.9, chips: 0.012, relief: 0.5, mirror: 0.45, ...steel });
+  worn(mat.enamel, { scale: 1.6, grime: 0.8, chips: 0.012, relief: 0.35, mirror: 0.45, ...enamelled });
+  for (const name of ['boreRib', 'gun', 'casting', 'brass']) worn(mat[name], { chips: 0.015, mirror: 0.7, bare: '#A8A39A', ...brushed });
+  worn(mat.pipe, { scale: 3, chips: 0, mirror: 0.7, ...brushed });
+  worn(mat.column, { scale: 3, grime: 0.5, chips: 0, relief: 0.2, mirror: 0.6, ...brushed });
+  for (const name of ['rung', 'rail']) worn(mat[name], { chips: 0.008, mirror: 0.6, bare: '#7E7972', ...brushed });
+  worn(mat.grip, { chips: 0, mirror: 0.3, set: 'rubber', setScale: 0.3, setStrength: [0.6, 1.2, 1] });
+  worn(mat.hatchPadding, { scale: 1.6, grime: 0.6, chips: 0, relief: 0.15, spread: 0.2, ...hide });
+  worn(mat.deck, { scale: 1.2, grime: 0.9, chips: 0.01, mirror: 0.8, set: 'plate', setScale: 0.7, setStrength: [0.8, 1.6, 1] });
+  worn(mat.instruments, { chips: 0.004, relief: 0.3, ...steel });
+  worn(mat.cushion, { scale: 1.6, grime: 0.6, chips: 0, relief: 0.15, spread: 0.2, low: 0.3, ...hide });
   buildWell(zones.well, mat);
   // The pods' own steel, a shade darker and dirtier than the well's: worn dark steel round the gunner.
   const podMat = { ...mat };
   for (const [name, colour] of [['bulkhead', '#66625D'], ['grey', '#4E4B47'], ['rib', '#403D39']]) {
     podMat[name] = mat[name].clone();
     podMat[name].color.set(colour);
-    worn(podMat[name], { chips: 0.012, grime: 0.95 });
+    worn(podMat[name], { chips: 0.004, grime: 0.95, ...steel });
   }
   const pods = { top: buildPod(zones.turretTop, podMat, 'top'), bottom: buildPod(zones.turretBottom, podMat, 'bottom') };
   // The well's and each pod's own shade (shade.js): the seats swing, the yokes and barrels turn.

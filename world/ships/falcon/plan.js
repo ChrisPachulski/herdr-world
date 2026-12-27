@@ -743,7 +743,7 @@ const TURRET_AREAS = [
     name: 'Gun well',
     zone: 'well',
     origin: [OX, 0, OZ],
-    budget: 7000,
+    budget: 21000,
     lights: 2,
     spawn: { at: LANDING, facing: lookOut },
     shapes: [{ kind: 'path', points: [ring(WIN, RING.r0 + 0.55), ring(WIN, TURRETS.hatch + TURRETS.pass.half - TURRETS.gap)].map(([x, , z]) => [x, z]), half: TURRETS.pass.half - TURRETS.gap - 0.07, y: 0, holes: [{ kind: 'circle', at: [OX, OZ], r: TURRETS.hatch }] }],
@@ -755,7 +755,7 @@ const TURRET_AREAS = [
       name: which === 'top' ? 'Upper gun turret' : 'Lower gun turret',
       zone: which === 'top' ? 'turretTop' : 'turretBottom',
       origin: [OX, deck, OZ],
-      budget: 11800,
+      budget: 35400,
       lights: 1,
       spawn: { at: STEP_OFF(deck), facing: lookOut },
       shapes: [{ kind: 'circle', at: wellAt(TURRETS.pod.at), r: TURRETS.pod.r - TURRETS.gap, y: deck, holes: which === 'top' ? [{ kind: 'circle', at: [OX, OZ], r: TURRETS.hatch }] : [] }],
@@ -1049,7 +1049,7 @@ export const BUDGET = {
   ramp: 51900,                                          // the ramp, the way in and the whole ring corridor with its arches
   cockpit: 125000,                                      // the tube and the cockpit
   hold: 112000,                                         // with the angled corner at the starboard door and the bay behind the port one
-  turrets: 27300,                                       // the well, its padded shaft and the two pods
+  turrets: 81900,                                       // the well, its padded shaft and the two pods
   smuggling: 14400,
   quarters: 90000,                                      // the bunks, the engine room and the access bay
   entry: 3000,                                          // what is built round the hull outside while boarding
