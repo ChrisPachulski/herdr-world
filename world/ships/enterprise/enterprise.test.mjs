@@ -8,6 +8,7 @@ import { BRIDGE, ENGINEERING, SHUTTLEBAY, SICKBAY, toShip } from './plan.js';
 import { idle as bridgeIdle } from './bridge.js';
 import { slideDoors } from './turbolift.js';
 import { standAt, within } from '../../floorplan.js';
+import { roundedBox, smoothed } from './kit.js';
 
 // The panels are drawn on canvases. Here a canvas that draws nothing stands in.
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (kept, key) => (key === 'measureText' ? (words) => ({ width: String(words).length * 10 }) : key in kept ? kept[key] : () => ({ addColorStop() {} })), set: (kept, key, value) => { kept[key] = value; return true; } }) }) };
@@ -125,6 +126,28 @@ test('Enterprise forward viewer uses the same aspect in every flight phase and g
   bridgeIdle(2, bridge, {});
   assert.equal(screen.visible, true);
   assert.equal(bridge.hail.visible, false);
+});
+
+test('Enterprise rounded edges keep a part its size and turn the light round its corners', () => {
+  const box = roundedBox(0.4, 0.2, 0.1, 0.02);
+  box.computeBoundingBox();
+  box.boundingBox.getSize(new THREE.Vector3()).toArray().forEach((size, i) => assert.ok(Math.abs(size - [0.4, 0.2, 0.1][i]) < 1e-6));
+  const { position, normal } = box.attributes;
+  const [a, b, c, n] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  let between = 0;
+  for (let i = 0; i < position.count; i += 3) {
+    [a, b, c].forEach((p, k) => p.fromBufferAttribute(position, i + k));
+    const out = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    for (let k = 0; k < 3; k += 1) {
+      n.fromBufferAttribute(normal, i + k);
+      assert.ok(Math.abs(n.length() - 1) < 1e-6 && n.dot(out) > 0.7, 'a corner faces the way its triangle does');
+      if (Math.max(...n.toArray().map(Math.abs)) < 0.99) between += 1;
+    }
+  }
+  assert.ok(between > 0, 'some corners face between two sides');
+  // A plain box turns too sharply to be smoothed: its six sides stay flat.
+  const plain = smoothed(new THREE.BoxGeometry(1, 1, 1)).attributes.normal;
+  for (let i = 0; i < plain.count; i += 1) assert.ok(Math.abs(Math.max(...n.fromBufferAttribute(plain, i).toArray().map(Math.abs)) - 1) < 1e-6);
 });
 
 test('Enterprise captain and forward seats can use the keyboard flight control', () => {
