@@ -98,7 +98,7 @@ export const BUDGET = {
   bridge: 150000,                                   // its chairs, rails and consoles are rounded, not boxed
   turbolift: 40000,                                 // the lift and the corridors of every deck
   quarters: 25000,                                  // the captain's quarters and the briefing room
-  engineering: 35000,
+  engineering: 122000,                              // its pipes, rails, cabinets and wall panels are rounded too
   sickbay: 25000,
   shuttlebay: 20000,
   entry: 3000,                                      // what is built round the hull outside
@@ -721,7 +721,7 @@ export const ENGINEERING = (() => {
       name: 'Engineering',
       zone: 'engineering',
       origin: [X, Y, Z],
-      budget: 31000,
+      budget: 108000,
       lights: 4,
       spawn: { at: [X, Y, FORE - 0.9], facing: 0 },
       shapes: [
@@ -765,7 +765,7 @@ export const ENGINEERING = (() => {
       name: 'Jefferies tube',
       zone: 'engineering',
       origin: LANDING.at,
-      budget: 4000,
+      budget: 14000,
       lights: 1,
       spawn: { at: UP, facing: -Math.PI / 2 },
       shapes: [{ kind: 'rect', at: [LANDING.at[0], LANDING.at[2]], half: LANDING.half, y: LANDING.at[1] }],
@@ -777,7 +777,7 @@ export const ENGINEERING = (() => {
       name: 'Engineering gallery',
       zone: 'engineering',
       origin: [GALLERY.x, GALLERY.y, (GALLERY.z[0] + GALLERY.z[1]) / 2],
-      budget: 1500,
+      budget: 5000,
       lights: 0,
       spawn: { at: [GALLERY.x, GALLERY.y, LADDER.z], facing: -Math.PI / 2 },
       shapes: [
