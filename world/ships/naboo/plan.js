@@ -170,10 +170,10 @@ export const BUDGET = {
   ramp: 6000,                                       // the ramp's tread, tunnel and well, the arch, the ramp control
   hold: 32000,                                      // the hold and the hyperdrive bay
   corridor: 27500,                                  // the passage, the curved corridor and the storage bay
-  throne: 26000,
+  throne: 60000,
   cockpit: 71000,                                   // the cockpit, and the lift car in the hold
   entry: 3000,                                      // the opening's lining and the rams round the hull outside
-  seen: 100000,
+  seen: 130000,
 };
 
 // The rework's shared measurements. The live parts still use the dimensions above until their
@@ -262,7 +262,7 @@ export const TARGET_AREAS = {
     ], { anchors: { helm: { at: TARGET_HELM.stand, facing: Math.PI } } }),
   ],
   throne: [
-    area('throne', 'Throne room', 26000, 3, [0, 0, -7.2], [
+    area('throne', 'Throne room', 60000, 3, [0, 0, -7.2], [
       { ...ellipse(THRONE_CENTER, THRONE_HALF), holes: [circle(TARGET_FITTINGS.throne.dais.at, 1.3), shaftFootprint] },
       rect([0, THRONE_JOIN], [0.93, 0.4]),
       circle(TARGET_FITTINGS.throne.dais.at, 1.3, 0.18),
