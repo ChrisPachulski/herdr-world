@@ -563,7 +563,7 @@ export const BUDGET = {
   cockpit: 96000,  // ops and the rest of the cockpit
   service: 97000, // the crate store, cargo chamber, shop and engineering
   entry: 1500,       // what is hung round the hull outside while boarding
-  seen: 167500,
+  seen: 186000,
 };
 
 // Rebuild geometry. Each owner wires its target areas into AREAS and DOORWAYS when the matching
