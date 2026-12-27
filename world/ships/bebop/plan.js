@@ -561,7 +561,7 @@ export const AREAS = {
       id: 'pathway',
       name: 'The pathway',
       zone: 'pathway',
-      budget: 5000,
+      budget: 11000,
       lights: 1,
       spawn: { at: [P.x, PLATFORM, -24.0], facing: 0 },
       shapes: [{ ...box(P.x - P.span / 2 + JAMB, P.x + P.span / 2 - JAMB, FLOOR + 0.01, LV.fore - OFF - 0.01), y: PLATFORM }],
@@ -571,7 +571,7 @@ export const AREAS = {
       id: 'kitchen',
       name: 'The kitchen',
       zone: 'kitchen',
-      budget: 10000,
+      budget: 19000,
       lights: 2,
       spawn: { at: [3.4, PLATFORM, -27.4], facing: -PI_ / 2 },
       shapes: [
@@ -590,7 +590,7 @@ export const AREAS = {
       id: 'living',
       name: 'The living room',
       zone: 'living',
-      budget: 22000,
+      budget: 52000,
       lights: 3,
       spawn: { at: [P.x, PLATFORM, -30.9], facing: 0 },
       shapes: [
@@ -619,7 +619,7 @@ export const AREAS = {
       id: 'gallery',
       name: 'The gallery',
       zone: 'living',
-      budget: 5100,
+      budget: 11000,
       lights: 0,
       spawn: { at: [2.7, GALLERY, -40.3], facing: 0 },
       shapes: [
@@ -740,7 +740,7 @@ export const LIVING_DOORWAYS = [DOORWAYS.living[0], {
 export const BUDGET = {
   hangar: 98500,  // the hangar, the catwalk and the airlock
   bridge: 40000,
-  living: 40000,  // the pathway, the kitchen, the living room and the gallery
+  living: 90000,  // the pathway, the kitchen, the living room and the gallery
   entry: 2500,
   seen: 144500,
 };
