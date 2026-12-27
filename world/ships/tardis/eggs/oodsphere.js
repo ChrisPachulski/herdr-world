@@ -21,7 +21,8 @@ function milk() {
     cloud(pen, w, h, 26, 'rgba(0,225,0,', 0.3, 5);
     for (let k = 0; k < 46; k += 1) scratch(pen, w, h, k, 'rgba(0,240,0,0.4)');
   }));
-  const m = mat('#A8A198', { rough: 0.3, shine: 0.55, glow: '#000000' });
+  const m = mat('#353956', { rough: 0.52, shine: 0.12, glow: '#E6EAFF' });
+  m.toneMapped = false;
   if (LOW) return { m, u: null };
   m.roughnessMap = gloss;
   const u = {
@@ -55,6 +56,7 @@ float nearTo(vec3 lamp, vec3 ray) { float d = length(cross(lamp, ray)) / ${R.toF
   float facing = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
   vec3 inner = uInk[0] * uGlow.x * nearTo(vLampA, ray) + uInk[1] * uGlow.y * nearTo(vLampB, ray) + uInk[2] * uGlow.z * nearTo(vLampC, ray);
   inner += (uInk[0] * uGlow.x + uInk[1] * uGlow.y + uInk[2] * uGlow.z) * 0.12;
+  totalEmissiveRadiance *= mix(0.96, 1.0, facing);
   totalEmissiveRadiance += inner * veil * mix(0.55, 1.0, facing);`);
   };
   m.customProgramCacheKey = () => 'milk-glass';
@@ -175,11 +177,26 @@ export default {
     lay(black, new THREE.CylinderGeometry(0.00212, 0.00212, 0.0009, 24).translate(0, 0.0232, 0));
     lay(brass, lathe([[0, 0.0236], [0.0021, 0.0236, 1], [0.0021, 0.0246], [0.0014, 0.0258], [0.0021, 0.0272], [0.0017, 0.0288], [0.0007, 0.0299], [0, 0.03]], 16, 2));
     pile.done();
-    // The sphere, and the brass collar its cord goes in by.
+    // The seam between the milk-glass halves runs at a slant in the nest.
     const ball = group(g, [0, UP, 0]);
     const { m: glassy, u: inside } = milk();
     put(ball, new THREE.SphereGeometry(R, 44, 26), glassy);
-    const fitting = put(ball, lathe([[0.007, -0.0014], [0.0074, 0], [0.007, 0.001], [0.0054, 0.002], [0.0043, 0.0026, 1], [0.0043, 0.0056], [0.0038, 0.0062], [0.0025, 0.0062]], 32, 1), brass, collar.clone().multiplyScalar(R - 0.0004).toArray());
+    const seam = group(ball, [0, 0, 0], [-0.91, 1.96, 0.2, 'YXZ']);
+    const nickel = mat('#687182', { metal: 0.78, rough: 0.39 });
+    put(seam, lathe([[R - 0.0004, -0.0015], [R + 0.0006, -0.0015, 1], [R + 0.0011, -0.0011],
+      [R + 0.0011, 0.0011], [R + 0.0006, 0.0015, 1], [R - 0.0004, 0.0015]], 64, 1), nickel);
+    // Folded ears just above the seam, each with a recessed slotted screw.
+    const ears = crew(seam);
+    for (const a of [0.26, 1.34, -1.35, Math.PI]) {
+      const place = (m, geo, y, distance) => ears.put(m, geo, [Math.sin(a) * distance, y, Math.cos(a) * distance], [0, a, 0]);
+      place(nickel, new THREE.BoxGeometry(0.0054, 0.0046, 0.0016), 0.0031, R - 0.0003);
+      place(nickel, new THREE.CylinderGeometry(0.0027, 0.0027, 0.0016, 16).rotateX(Math.PI / 2), 0.0053, R - 0.0003);
+      place(metals.iron(), new THREE.CylinderGeometry(0.0019, 0.0019, 0.0004, 16).rotateX(Math.PI / 2), 0.005, R + 0.0006);
+      place(metals.steel(), new THREE.CylinderGeometry(0.00135, 0.0016, 0.0007, 16).rotateX(Math.PI / 2), 0.005, R + 0.001);
+      place(metals.iron(), new THREE.BoxGeometry(0.0026, 0.00042, 0.00014).rotateZ(0.72), 0.005, R + 0.0014);
+    }
+    ears.done();
+    const fitting = put(ball, lathe([[0.007, -0.0014], [0.0074, 0], [0.007, 0.001], [0.0054, 0.002], [0.0043, 0.0026, 1], [0.0043, 0.0056], [0.0038, 0.0062], [0.0025, 0.0062]], 32, 1), nickel, collar.clone().multiplyScalar(R - 0.0004).toArray());
     fitting.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), collar);
 
     const state = { count: 0, voice: [0, 0, 0], warm: 0, breath: 0, red: 0, ask: null, lean: 0, mutter: 0 };
@@ -288,18 +305,21 @@ export default {
         want.forEach((w, k) => { show[k] += (w - show[k]) * follow(11); });
         const all = show[0] + show[1] + show[2];
         const sung = Math.min(1, show[1] + show[2]);
+        // A steady cold diffuser gives way to the individual voices and the red alarm.
+        const awake = clamp(Math.max(state.breath, state.lean, sung, state.voice[0], state.red));
         if (inside) {
+          glassy.emissive.set('#E0E1FF').multiplyScalar(1.02 * (1 - awake));
           const [A, B, C] = inside.uLamp.value;
           // The low voice keeps to the bottom; the other two go round it.
           A.set(0.003 * Math.sin(t * 0.5), -0.004 - 0.011 * sung, 0.003 * Math.cos(t * 0.43)).addScaledVector(near, 0.017 * state.lean);
           B.set(Math.sin(t * 0.8) * 0.018, 0.004 + 0.004 * Math.sin(t * 1.1), Math.cos(t * 0.8) * 0.018);
           C.set(-Math.sin(t * 0.8) * 0.018, 0.012 + 0.004 * Math.cos(t * 0.9), -Math.cos(t * 0.8) * 0.018);
-          inside.uGlow.value.set(show[0] * 1.5, show[1] * 1.6, show[2] * 1.6, 0);
+          inside.uGlow.value.set(show[0] * mix(0.34, 1.5, awake), show[1] * 1.6, show[2] * 1.6, 0);
           inside.uTime.value = t % 3600;
-          inside.uInk.value[0].set('#FFB765').lerp(RED, state.red);
-        } else glassy.emissive.set('#F2E4D0').lerp(WARM, clamp(all - 0.4)).lerp(COOL, 0.8 * show[2] / (all + 0.01)).lerp(RED, state.red).multiplyScalar(0.22 + 0.6 * Math.min(1.2, all));
+          inside.uInk.value[0].set('#DBE6FF').lerp(WARM, awake).lerp(RED, state.red);
+        } else glassy.emissive.set('#E6EAFF').lerp(WARM, awake).lerp(COOL, 0.8 * show[2] / (all + 0.01)).lerp(RED, state.red).multiplyScalar(mix(0.96 + 0.16 * all, 0.22 + 0.6 * Math.min(1.2, all), awake));
         pool.u.uPool.value = (0.44 - 0.22 * state.red) * Math.min(1.5, all);
-        pool.u.uTint.value.set('#FFB765').lerp(COOL, clamp(show[2] / (all + 0.01)) * 0.5).lerp(RED, state.red);
+        pool.u.uTint.value.set('#B5C7FF').lerp(WARM, awake).lerp(COOL, clamp(show[2] / (all + 0.01)) * 0.5).lerp(RED, state.red);
         let any = false;
         rings.forEach((r, k) => { any ||= r.power > 0; wave.u.uRing.value[k].set(0.045 + (REACH - 0.09) * out(r.p) * 0.95, r.power); });
         wave.mesh.scale.setScalar(any ? 1 : 0.05);
