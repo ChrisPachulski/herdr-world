@@ -1,9 +1,9 @@
-// The stuff detector: a thing built out of what was to hand on a workbench, a tape recorder, an
+// The stuff detector: a thing built out of what was to hand on a workbench, a belt-driven reel, an
 // earpiece, a kitchen funnel, a bicycle bell, a bulb and a school compass, with sticking plaster where it
 // matters. The first click winds it up, and it looks everywhere at once. The second, and it goes still,
 // points at the nearest thing not yet found, dings (the nearer the faster) and prints where that lies.
 // The third, and it gets too hot and boils the egg that stands in its funnel. The next round has a new egg.
-import { THREE, mat, metals, stuffs, glass, lathe as turnedOn, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, hash, mix, ease, out, bump, clamp, crew, block, TAU, lit, cut, shape, roundRect, circle, gear } from './craft.js';
+import { THREE, mat, metals, stuffs, glass, lathe as turnedOn, put, group, shade, halo, motes, clockwork, spring, sounds, canvasTex, hash, mix, ease, out, bump, clamp, crew, block, TAU, lit, cut, shape, roundRect, gear } from './craft.js';
 
 const BASE = 0.018;                                 // the top of its board
 const LONG = 0.178;                                 // the paper strip, all out
@@ -41,94 +41,169 @@ export default {
     shade(g, 0.13, 0.085, 0.75);
     const still = crew(g);
 
-    // The board, on four rubber feet, with a brass screw at each corner.
-    still.put(stuffs.oak(), block(0.236, 0.013, 0.152, 0.0022), [0, 0.0115, 0]);
+    // A folded enamel tray with a bare printed board screwed into the returns.
+    const enamel = mat('#A70919', { rough: 0.38, metal: 0.64, glow: '#490008', power: 0.45 });
+    const alloy = mat('#96AABB', { rough: 0.38, metal: 0.78 });
+    still.put(enamel, block(0.236, 0.013, 0.152, 0.0022), [0, 0.0115, 0]);
+    const board = mat('#7D959D', { rough: 0.59, shine: 0.28, map: canvasTex(512, 320, (pen, w, h) => {
+      pen.fillStyle = '#0C503A'; pen.fillRect(0, 0, w, h);
+      pen.lineWidth = 2;
+      for (let j = 0; j < 11; j += 1) for (let i = 0; i < 8; i += 1) {
+        const x = i * 64 + 8 + 7 * Math.sin(j);
+        const y = j * 29 + 7 + 6 * Math.cos(i * j);
+        pen.strokeStyle = j % 3 ? '#348C65' : '#A49E55';
+        pen.beginPath(); pen.moveTo(x, y); pen.lineTo(x + 32, y); pen.lineTo(x + 44, y + 12); pen.lineTo(x + 55, y + 12); pen.stroke();
+        pen.fillStyle = '#ABD0BA'; pen.beginPath(); pen.arc(x, y, 3.2, 0, TAU); pen.fill();
+        pen.fillStyle = '#142326'; pen.fillRect(x - 2, y - 2, 4, 4);
+        if (hash(i + j * 8) > 0.7) pen.fillRect(x + 8, y - 5, 21, 10);
+      }
+    }) });
+    const panel = (w, h) => new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2);
+    still.put(board, panel(0.212, 0.129), [0, BASE + 0.00015, 0]);
     for (const x of [-1, 1]) for (const z of [-1, 1]) {
-      still.put(bakelite, new THREE.CylinderGeometry(0.007, 0.008, 0.006, 24), [x * 0.1, 0.003, z * 0.06]);
-      still.put(brass, lathe([[0.0034, 0, 1], [0.0032, 0.0008], [0.0016, 0.0015], [0, 0.0016]], 20), [x * 0.111, BASE, z * 0.069]);
+      still.put(bakelite, new THREE.CylinderGeometry(0.007, 0.008, 0.006, 16), [x * 0.1, 0.003, z * 0.06]);
+      still.put(alloy, lathe([[0.0034, 0, 1], [0.0032, 0.0008], [0.0016, 0.0015], [0, 0.0016]], 20), [x * 0.111, BASE, z * 0.069]);
       still.put(iron, new THREE.BoxGeometry(0.005, 0.0003, 0.0007), [x * 0.111, BASE + 0.0016, z * 0.069], [0, hash(x + z * 3) * 3, 0]);
     }
 
-    // The tape recorder: a two-tone case leant back so that its reels are seen, five keys, a grille.
-    const deck = group(g, [-0.056, BASE + 0.0012, -0.034], [0.42, 0, 0]);
-    const tape = crew(deck);
-    const cream = mat('#D9CBA6', { rough: 0.42 });
-    tape.put(mat('#4F7473', { rough: 0.45 }), block(0.096, 0.024, 0.064, 0.004), [0, 0.018, 0]);
-    tape.put(cream, block(0.09, 0.003, 0.058, 0.0013), [0, 0.0308, 0]);
-    for (let k = 0; k < 5; k += 1) tape.put(k === 4 ? red : bakelite, block(0.0092, 0.005, 0.009, 0.0012), [-0.022 + k * 0.011, 0.0335, 0.022]);
-    tape.put(steel, block(0.016, 0.005, 0.0085, 0.0012), [0, 0.034, 0.0085]);
-    for (const k of [-1, 1]) {
-      tape.put(steel, new THREE.CylinderGeometry(0.0015, 0.0015, 0.006, 16), [k * 0.013, 0.0345, 0.0105]);
-      tape.put(steel, new THREE.CylinderGeometry(0.0195, 0.0195, 0.0008, 48), [k * 0.0225, 0.0326, -0.0065]);
+    // The reel leans on a salvaged chassis. The postcard is trapped behind its spindle.
+    const deck = group(g, [-0.058, 0.115, -0.046], [1.01, -0.54, 0, 'YXZ']);
+    const frame = crew(deck);
+    frame.put(iron, block(0.146, 0.008, 0.149, 0.002), [0.01, -0.019, 0.013]);
+    frame.put(board, panel(0.145, 0.148), [0.01, -0.0147, 0.013]);
+    for (const x of [-0.064, 0.084]) {
+      frame.put(enamel, block(0.009, 0.02, 0.165, 0.002), [x, -0.014, 0.016]);
+      for (const z of [-0.055, 0.085]) frame.put(steel, new THREE.CylinderGeometry(0.0028, 0.0028, 0.002, 10), [x, -0.003, z]);
     }
-    tape.put(mat('#4A2C18', { rough: 0.3 }), wire([[-0.037, 0.0348, 0.004], [-0.013, 0.0348, 0.0125], [0, 0.0348, 0.0125], [0.013, 0.0348, 0.0125], [0.037, 0.0348, 0.004]], 0.0006, 12));
-    tape.done();
-    // It leans on a block of wood somebody sawed for it.
-    still.put(stuffs.walnut(), block(0.07, 0.026, 0.014, 0.0015), [-0.056, BASE + 0.013, -0.057]);
-    const spool = cut(shape(new THREE.Shape().absarc(0, 0, 0.0188, 0, TAU, false), [circle(0.0022), ...[0, 1, 2].map((k) => circle(0.0052, Math.cos((k / 3) * TAU) * 0.0108, Math.sin((k / 3) * TAU) * 0.0108))]), 0.0011, 0, 10).rotateX(-Math.PI / 2);
-    const reels = [-1, 1].map((k) => {
-      const r = group(deck, [k * 0.0225, 0.0332, -0.0065]);
-      const c = crew(r);
-      c.put(mat('#4A2C18', { rough: 0.3 }), new THREE.CylinderGeometry(k < 0 ? 0.0165 : 0.0125, k < 0 ? 0.0165 : 0.0125, 0.0026, 30), [0, 0.0014, 0]);
-      c.put(cream, new THREE.CylinderGeometry(0.0068, 0.0068, 0.0032, 32), [0, 0.0016, 0]);
-      c.put(silver, spool, [0, 0.003, 0]);
-      c.put(brass, lathe([[0.003, 0, 1], [0.003, 0.002], [0.0018, 0.003], [0, 0.0031]], 20), [0, 0.0038, 0]);
-      c.done();
-      return r;
+    frame.put(enamel, block(0.15, 0.02, 0.009, 0.002), [0.01, -0.014, 0.095]);
+    // A few raised components and leads emerge from under the clear flanges.
+    for (const [x, z] of [[0.061, -0.048], [-0.048, 0.043], [-0.042, -0.046]]) {
+      frame.put(iron, block(0.015, 0.008, 0.009, 0.0007), [x, -0.0105, z]);
+      for (const side of [-1, 1]) for (let i = -2; i <= 2; i += 1) {
+        frame.put(steel, new THREE.BoxGeometry(0.001, 0.0038, 0.003), [x + i * 0.0028, -0.0125, z + side * 0.005]);
+      }
+    }
+    frame.put(bakelite, wire([[0.058, -0.009, -0.046], [0.058, -0.006, -0.023], [0.067, -0.003, -0.009], [0.075, -0.005, 0.015]], 0.0014));
+    frame.put(red, wire([[-0.049, -0.01, 0], [-0.054, -0.008, 0.019], [-0.045, -0.008, 0.035]], 0.001));
+    // A faded blue print with gulls above the headland.
+    const view = canvasTex(576, 384, (pen, w, h) => {
+      pen.fillStyle = '#E8EDF8'; pen.fillRect(0, 0, w, h);
+      const sky = pen.createLinearGradient(0, 0, 0, h);
+      for (const [t, c] of [[0, '#16223B'], [0.53, '#9FB7DC'], [0.54, '#374D74'], [1, '#8C9DC2']]) sky.addColorStop(t, c);
+      pen.fillStyle = sky; pen.fillRect(12, 12, w - 24, h - 24);
+      for (let k = 0; k < 4600; k += 1) {
+        const y = 14 + hash(k * 3.71) * (h - 30);
+        pen.fillStyle = k % 3 ? 'rgba(218,229,248,0.18)' : 'rgba(13,20,52,0.22)';
+        pen.fillRect(14 + hash(k * 7.41) * (w - 42), y, y > 208 ? 12 : 2, 1.7);
+      }
+      for (let k = 0; k < 3; k += 1) {
+        pen.fillStyle = ['#657A9C', '#394E72', '#192E4E'][k];
+        pen.beginPath(); pen.moveTo(564, 219 + 42 * k);
+        for (let x = 175 + 82 * k; x < 565; x += 3) pen.lineTo(x, 218 + 42 * k - (x - 175 - 82 * k) * (0.2 + k * 0.19) + 6 * Math.sin(x / 20) + 6 * hash(x));
+        pen.fill();
+      }
+      pen.lineWidth = 3; pen.strokeStyle = '#253353';
+      for (const [x, y] of [[98, 161], [175, 113], [222, 142]]) {
+        pen.beginPath(); pen.moveTo(x - 18, y - 6); pen.quadraticCurveTo(x, y - 3, x, y + 8); pen.quadraticCurveTo(x, y - 1, x + 20, y - 4); pen.stroke();
+      }
+      pen.fillStyle = '#F5FAFF'; pen.font = 'bold 46px Georgia, serif'; pen.textAlign = 'center';
+      pen.fillText('WISH YOU WERE HERE', w / 2, 64, w - 45);
     });
+    frame.put(mat('#A2B4C8', { map: view, rough: 0.8, shine: 0.3 }), panel(0.122, 0.094), [0.009, -0.014, 0.023], [0, Math.PI / 2, 0]);
 
-    // The picture postcard, in a bulldog clip on a bent wire.
-    const view = canvasTex(384, 256, (pen, w, h) => {
-      const sky = pen.createLinearGradient(0, 0, 0, h * 0.6);
-      sky.addColorStop(0, '#5FA3BE'); sky.addColorStop(1, '#F6DDAE');
-      pen.fillStyle = '#F4EBD6'; pen.fillRect(0, 0, w, h);
-      pen.fillStyle = sky; pen.fillRect(14, 14, w - 28, h * 0.55);
-      pen.fillStyle = '#2F7F8C'; pen.fillRect(14, h * 0.52, w - 28, h * 0.2);
-      pen.strokeStyle = '#D8EDE6'; pen.lineWidth = 2;
-      for (let k = 0; k < 16; k += 1) { const [x, y] = [20 + hash(k) * (w - 70), h * (0.54 + 0.16 * hash(k * 3))]; pen.beginPath(); pen.moveTo(x, y); pen.quadraticCurveTo(x + 12, y - 5, x + 26, y); pen.stroke(); }
-      pen.fillStyle = '#E2BE7C'; pen.beginPath(); pen.moveTo(14, h * 0.7); pen.quadraticCurveTo(w * 0.5, h * 0.62, w - 14, h * 0.78); pen.lineTo(w - 14, h - 14); pen.lineTo(14, h - 14); pen.fill();
-      // A pier with a dome on it, and three deck chairs.
-      pen.fillStyle = '#7A4A38'; pen.fillRect(w * 0.52, h * 0.48, w * 0.44, 6);
-      for (let k = 0; k < 9; k += 1) pen.fillRect(w * 0.53 + k * 19, h * 0.48, 4, 38);
-      pen.fillStyle = '#F2E4C8'; pen.fillRect(w * 0.74, h * 0.38, 58, 26);
-      pen.fillStyle = '#B8402E'; pen.beginPath(); pen.arc(w * 0.74 + 29, h * 0.38, 25, Math.PI, 0); pen.fill();
-      ['#C8402E', '#2E6A8A', '#D8A030'].forEach((c, k) => { pen.fillStyle = c; pen.beginPath(); pen.moveTo(50 + k * 52, h * 0.76); pen.lineTo(72 + k * 52, h * 0.76); pen.lineTo(84 + k * 52, h * 0.88); pen.lineTo(62 + k * 52, h * 0.88); pen.fill(); });
-      pen.fillStyle = '#B8301E'; pen.font = 'italic 700 34px Georgia, serif'; pen.textAlign = 'left'; pen.fillText('Wish you were then', 34, 58, w - 70);
+    // A bent strip of aluminium carries the motor past the edge of the reel.
+    const [mx, mz] = [0.053, 0.067];
+    frame.put(alloy, block(0.012, 0.005, 0.103, 0.001), [0.074, -0.006, -0.002]);
+    frame.put(alloy, block(0.012, 0.005, 0.058, 0.001), [0.057, -0.006, 0.064], [0, -0.78, 0]);
+    for (const [x, z] of [[0.074, -0.045], [0.074, 0.042], [0.041, 0.079]]) {
+      frame.put(steel, new THREE.CylinderGeometry(0.0036, 0.0036, 0.004, 12), [x, -0.002, z]);
+      frame.put(iron, new THREE.BoxGeometry(0.0054, 0.0006, 0.001), [x, 0, z], [0, x * 25, 0]);
+    }
+    frame.put(steel, new THREE.CylinderGeometry(0.015, 0.016, 0.016, 32), [0, -0.006, 0]);
+    frame.put(iron, new THREE.CylinderGeometry(0.008, 0.009, 0.02, 20), [mx, 0.004, mz]);
+    frame.done();
+
+    // Clear flanges, moulded beads and a wound core. The faint circular scuffs turn with the reel.
+    const reel = group(deck);
+    const spool = crew(reel);
+    const perspex = glass('#849DB1', { body: 0.082, edge: 0.75, shine: 1.2 });
+    const lip = mat('#B6D0E4', { rough: 0.2, metal: 0.62, opacity: 0.63 });
+    lip.depthWrite = false;
+    const radius = 0.073;
+    for (const y of [0, 0.011]) {
+      spool.put(perspex, new THREE.CylinderGeometry(radius, radius, 0.0013, 72), [0, y, 0]);
+      spool.put(lip, new THREE.TorusGeometry(radius, 0.001, 6, 72).rotateX(Math.PI / 2), [0, y, 0]);
+    }
+    const scuffs = canvasTex(512, 512, (pen, w) => {
+      pen.translate(w / 2, w / 2);
+      for (let k = 0; k < 260; k += 1) {
+        const a = hash(k * 3.63) * TAU;
+        pen.strokeStyle = k % 4 ? 'rgba(197,226,255,0.14)' : 'rgba(16,27,45,0.35)';
+        pen.lineWidth = 0.5 + 4 * hash(k * 7.14);
+        pen.beginPath(); pen.arc(0, 0, 64 + hash(k * 5.29) * 184, a, a + hash(k * 4.51) * 1.6); pen.stroke();
+      }
+      for (let j = 0; j < 5; j += 1) {
+        pen.rotate(TAU / 5);
+        const wedge = pen.createLinearGradient(0, -25, 0, 25);
+        wedge.addColorStop(0, 'rgba(206,234,255,0)');
+        wedge.addColorStop(0.55, 'rgba(206,234,255,0.38)');
+        wedge.addColorStop(1, 'rgba(206,234,255,0)');
+        pen.fillStyle = wedge; pen.beginPath(); pen.moveTo(55, 0); pen.lineTo(202, 25); pen.lineTo(202, -25); pen.fill();
+      }
     });
-    const card = group(g, [-0.062, BASE + 0.05, -0.068], [-0.16, 0.1, 0.03]);
-    put(card, block(0.081, 0.054, 0.0007, 0.0002), mat('#EFE4CC', { rough: 0.8 }), [0, 0.027, 0]);
-    put(card, new THREE.PlaneGeometry(0.08, 0.053), mat('#FFFFFF', { map: view, rough: 0.5 }), [0, 0.027, 0.0006]);
-    still.put(steel, wire([[-0.062, BASE - 0.002, -0.07], [-0.062, 0.05, -0.0715], [-0.062, BASE + 0.054, -0.069]], 0.0013));
-    put(card, block(0.017, 0.009, 0.005, 0.0012), bakelite, [0, 0.0015, 0.0005]);
+    put(reel, panel(radius * 2, radius * 2), lit('#FFFFFF', 1, { map: scuffs, transparent: true, depthWrite: false }), [0, 0.0118, 0]).renderOrder = 3;
+    spool.put(lip, new THREE.TorusGeometry(0.054, 0.00085, 5, 64).rotateX(Math.PI / 2), [0, 0.012, 0]);
+    spool.put(mat('#17212A', { rough: 0.32, metal: 0.6 }), new THREE.CylinderGeometry(0.051, 0.051, 0.009, 60, 1, true), [0, 0.0055, 0]);
+    spool.put(perspex, new THREE.CylinderGeometry(0.046, 0.046, 0.008, 60), [0, 0.0055, 0]);
+    const hubR = 0.022;
+    const driveR = 0.0055;
+    const beltY = 0.017;
+    spool.put(mat('#526572', { metal: 0.9, rough: 0.38, shine: 0.6 }), lathe([[0.025, 0.012], [0.024, 0.014, 1], [hubR, 0.015], [hubR, 0.019],
+      [0.024, 0.02, 1], [0.021, 0.021], [0.019, 0.019], [0.005, 0.019], [0.004, 0.022]], 64));
+    spool.put(steel, new THREE.CylinderGeometry(0.0038, 0.0045, 0.02, 24), [0, 0.014, 0]);
+    spool.put(iron, new THREE.CylinderGeometry(0.0024, 0.0024, 0.001, 12), [0, 0.024, 0]);
+    for (const r of [0.007, 0.017, 0.022]) spool.put(lip, new THREE.TorusGeometry(r, 0.00068, 5, 48).rotateX(Math.PI / 2), [0, r > 0.02 ? 0.021 : 0.019, 0]);
+    spool.put(steel, new THREE.SphereGeometry(0.0016, 8, 6), [0.012, 0.0194, 0]);
+    spool.done();
+    const motor = group(deck, [mx, beltY, mz]);
+    put(motor, new THREE.CylinderGeometry(driveR, driveR, 0.007, 24), silver);
+    put(motor, new THREE.BoxGeometry(0.007, 0.001, 0.0015), iron, [0, 0.0036, 0]);
+    // Common external tangents keep the two runs taut and the pulley speeds matched.
+    const belt = crew(deck);
+    const rubber = mat('#110F18', { rough: 0.7 });
+    const direction = Math.atan2(mz, mx);
+    const tangent = Math.acos((hubR - driveR) / Math.hypot(mx, mz));
+    for (const a of [direction - tangent, direction + tangent]) {
+      const end = (x, z, r) => [x + Math.cos(a) * r, beltY, z + Math.sin(a) * r];
+      belt.put(rubber, wire([end(0, 0, hubR), end(mx, mz, driveR)], 0.0011, 4));
+    }
+    for (const [x, z, r, start, arc] of [[0, 0, hubR, direction + tangent, TAU - 2 * tangent], [mx, mz, driveR, direction - tangent, 2 * tangent]]) {
+      belt.put(rubber, new THREE.TorusGeometry(r, 0.0011, 6, 32, arc).rotateZ(start).rotateX(Math.PI / 2), [x, beltY, z]);
+    }
+    belt.done();
 
-    // The bulb, on a bent stalk with sticking plaster round its joint.
-    still.put(brass, lathe([[0.012, 0, 1], [0.012, 0.0015], [0.009, 0.0035], [0.0035, 0.0055], [0.0028, 0.01], [0, 0.01]], 36), [0.012, BASE, -0.058]);
-    still.put(copper, wire([[0.012, BASE + 0.006, -0.058], [0.012, 0.055, -0.058], [0.0075, 0.075, -0.058], [0.011, 0.098, -0.055], [0.012, 0.105, -0.054]], 0.002, 36));
-    const plaster = mat('#E2AC88', { rough: 0.85 });
-    still.put(plaster, lathe([[0.0024, -0.007, 1], [0.0034, -0.0068], [0.0038, 0], [0.0033, 0.0068], [0.0024, 0.007, 1]], 24), [0.0084, 0.073, -0.058], [0, 0, 0.1]);
-    still.put(plaster, block(0.009, 0.0075, 0.0009, 0.0004), [0.0105, 0.0735, -0.0546], [0.05, 0.1, 0.42]);
-    still.put(brass, lathe([[0.0044, 0, 1], [0.0062, 0.0008], [0.0062, 0.004], [0.0056, 0.0045], [0.0062, 0.005], [0.0062, 0.0088], [0.0056, 0.0095], [0, 0.0095]], 36), [0.012, 0.103, -0.054]);
-    const lamp = group(g, [0.012, 0.112, -0.054]);
-    const hot = lit('#FFB050', 0.35);
-    put(lamp, wire([[-0.003, 0.002, 0], [-0.0045, 0.013, 0], [-0.0026, 0.0165, 0], [-0.0012, 0.013, 0], [0, 0.0168, 0], [0.0012, 0.013, 0], [0.0026, 0.0165, 0], [0.0045, 0.013, 0], [0.003, 0.002, 0]], 0.00035, 48), hot);
-    const bulb = put(lamp, lathe([[0.0055, 0], [0.006, 0.004], [0.0105, 0.011], [0.0128, 0.0185], [0.0105, 0.0265], [0.005, 0.0305], [0, 0.0313]], 40, 2), glass('#FFF0D8', { body: 0.06, edge: 0.7 }));
-    bulb.renderOrder = 3;
-    const glow = halo(lamp, '#FFB45A', 0.1, [0, 0.016, 0], 0.1);
+    // Blue pilot lamp behind the clear rim.
+    const lamp = group(deck, [-0.049, -0.014, -0.012]);
+    put(lamp, new THREE.CylinderGeometry(0.011, 0.012, 0.006, 24), steel, [0, 0.003, 0]);
+    const hot = lit('#0014FF');
+    put(lamp, new THREE.SphereGeometry(0.009, 24, 12), hot, [0, 0.005, 0], [0, 0, 0], [1, 0.6, 1]);
+    const glow = halo(lamp, '#0018FF', 0.07, [0, 0.012, 0], 0.6);
+    glow.renderOrder = 4;
 
     // The bakelite earpiece, hung in a fork at the left.
-    still.put(brass, lathe([[0.009, 0, 1], [0.009, 0.0015], [0.004, 0.004], [0.0022, 0.007], [0.0022, 0.058], [0, 0.058]], 32), [-0.1, BASE, 0.022]);
-    still.put(brass, new THREE.TorusGeometry(0.0082, 0.0014, 6, 20, Math.PI * 1.5).rotateX(Math.PI / 2), [-0.1, BASE + 0.0585, 0.0302], [0, 0.8, 0]);
-    const ear = group(group(g, [-0.1, BASE + 0.0585, 0.0302], [0.5, 0.35, 0]), [0, -0.0325, 0]);
+    still.put(brass, lathe([[0.009, 0, 1], [0.009, 0.0015], [0.004, 0.004], [0.0022, 0.007], [0.0022, 0.058], [0, 0.058]], 32), [-0.104, BASE, 0.044]);
+    still.put(brass, new THREE.TorusGeometry(0.0082, 0.0014, 6, 20, Math.PI * 1.5).rotateX(Math.PI / 2), [-0.104, BASE + 0.0585, 0.0522], [0, 0.8, 0]);
+    const ear = group(group(g, [-0.104, BASE + 0.0585, 0.0522], [0.5, 0.35, 0]), [0, -0.0325, 0]);
     const holes = canvasTex(128, 128, (pen, w) => { pen.fillStyle = '#2A1A12'; pen.fillRect(0, 0, w, w); for (let k = 0; k < 19; k += 1) { const ringed = k === 0 ? 0 : k < 7 ? 1 : 2; const a = ((k - 1) / (ringed === 1 ? 6 : 12)) * TAU; pen.fillStyle = '#7A5A40'; pen.beginPath(); pen.arc(w / 2 + Math.cos(a) * ringed * 21, w / 2 + Math.sin(a) * ringed * 21 + 1.6, 6.6, 0, TAU); pen.fill(); pen.fillStyle = '#050201'; pen.beginPath(); pen.arc(w / 2 + Math.cos(a) * ringed * 21, w / 2 + Math.sin(a) * ringed * 21, 6, 0, TAU); pen.fill(); } });
     put(ear, new THREE.CircleGeometry(0.0105, 36).rotateX(-Math.PI / 2), mat('#FFFFFF', { map: holes, rough: 0.35 }), [0, 0.0514, 0]);
     put(ear, lathe([[0, -0.004], [0.004, -0.0035], [0.0058, 0.001], [0.0062, 0.01], [0.007, 0.028], [0.0085, 0.036], [0.0145, 0.041], [0.0172, 0.0445], [0.0172, 0.0495], [0.0155, 0.0525], [0.0135, 0.0525, 1], [0.006, 0.0505], [0, 0.0505]], 48), bakelite);
     put(ear, new THREE.TorusGeometry(0.0169, 0.0007, 4, 36).rotateX(Math.PI / 2), brass, [0, 0.0447, 0]);
 
     // The bicycle bell, its lever and its little hammer.
-    still.put(iron, new THREE.CylinderGeometry(0.004, 0.007, 0.009, 28), [-0.058, BASE + 0.0045, 0.028]);
-    const bell = group(g, [-0.058, BASE + 0.008, 0.028]);
+    still.put(iron, new THREE.CylinderGeometry(0.004, 0.007, 0.009, 28), [-0.063, BASE + 0.0045, 0.033]);
+    const bell = group(g, [-0.063, BASE + 0.008, 0.033]);
     put(bell, lathe([[0.0205, 0.0015, 1], [0.0212, 0.0008], [0.0216, 0.002], [0.0208, 0.0065], [0.0165, 0.0135], [0.0085, 0.0172], [0.0035, 0.0178, 1], [0.0034, 0.0195], [0, 0.0202]], 56), silver);
-    const lever = group(g, [-0.036, BASE + 0.007, 0.034]);
+    const lever = group(g, [-0.041, BASE + 0.007, 0.039]);
     put(lever, block(0.019, 0.0022, 0.0055, 0.0009), steel, [0.004, 0, 0.001]);
     put(lever, new THREE.SphereGeometry(0.0034, 16, 10), steel, [0.0135, 0.0008, 0.001]);
 
@@ -143,7 +218,7 @@ export default {
       ['STUFF', 'more stuff', 'egg', 'not stuff'].forEach((word, k) => { pen.save(); pen.translate(c, c); pen.rotate((k / 4) * TAU); pen.font = (k ? 'italic 25px' : '700 34px') + ' Georgia, serif'; pen.fillStyle = k ? '#3A2A1C' : '#A8281C'; pen.fillText(word, 0, -c * 0.6); pen.restore(); });
       pen.strokeStyle = 'rgba(120,70,20,0.35)'; pen.lineWidth = 7; pen.beginPath(); pen.arc(c * 1.35, c * 1.4, 46, 0.3, 5.2); pen.stroke();
     });
-    const dial = [0.012, BASE, 0.026];
+    const dial = [0.024, BASE, 0.026];
     still.put(brass, lathe([[0, 0], [0.0235, 0, 1], [0.0245, 0.001], [0.0245, 0.0075], [0.0238, 0.0092], [0.0224, 0.0092], [0.0215, 0.008, 1], [0.0215, 0.0052, 1], [0, 0.005]], 56), dial);
     put(g, new THREE.CircleGeometry(0.0215, 52).rotateX(-Math.PI / 2), mat('#E6DCC4', { map: dialCard, rough: 0.9, shine: 0.75 }), [dial[0], BASE + 0.0054, dial[2]]);
     const needle = group(g, [dial[0], BASE + 0.0068, dial[2]]);
@@ -155,7 +230,7 @@ export default {
     pane.renderOrder = 3;
 
     // The funnel on its turntable, with an arrow cut out of sheet brass, and the egg that stands in it.
-    const POST = [0.07, BASE, -0.026];
+    const POST = [0.079, BASE, -0.026];
     still.put(iron, lathe([[0.02, 0, 1], [0.02, 0.002], [0.0185, 0.003, 1], [0.006, 0.0032], [0.005, 0.006], [0, 0.006]], 44), POST);
     const mast = group(g, POST);
     const arm = crew(mast);
@@ -200,10 +275,13 @@ export default {
     handle.put(stuffs.walnut(), lathe([[0, 0], [0.0032, 0, 1], [0.0046, 0.003], [0.005, 0.009], [0.0038, 0.0155], [0.002, 0.0175], [0, 0.018]], 28).rotateZ(-Math.PI / 2), [0.0078, 0.0246, 0]);
     handle.done();
 
-    // Wires: a coil from the bulb to the recorder, one to the ear, one to the funnel's foot.
+    // The back brace ends just behind the pivot and leaves the compass clear.
+    still.put(steel, wire([[-0.06, BASE, -0.058], [-0.06, 0.026, -0.058], [-0.05, 0.102, -0.063]], 0.0038, 8));
+    // Leads from the back of the chassis to the coil, earpiece and funnel.
+    still.put(iron, wire([[-0.027, 0.094, -0.05], [0, 0.07, -0.05], [0.01, 0.03, -0.061], [0.022, BASE + 0.006, -0.056]], 0.0018));
     still.put(red, coil([0.022, BASE + 0.006, -0.056], [0.054, BASE + 0.006, -0.044], 0.0036, 8));
     still.put(copper, coil([0.036, BASE + 0.0045, 0.011], [0.1, BASE + 0.0045, 0.014], 0.003, 13, 0.0006));
-    still.put(mat('#7A5A34', { rough: 0.9 }), wire([[-0.1, BASE + 0.024, 0.031], [-0.1, BASE + 0.003, 0.043], [-0.083, BASE + 0.001, 0.046], [-0.08, BASE + 0.001, 0.02], [-0.09, BASE + 0.001, 0.0], [-0.1, BASE + 0.004, -0.02]], 0.0012, 36));
+    still.put(mat('#7A5A34', { rough: 0.9 }), wire([[-0.104, BASE + 0.024, 0.052], [-0.1, BASE + 0.003, 0.043], [-0.083, BASE + 0.001, 0.046], [-0.08, BASE + 0.001, 0.02], [-0.09, BASE + 0.001, 0.0], [-0.1, BASE + 0.004, -0.02]], 0.0012, 36));
     still.done();
 
     // The strip: it comes off the drum to the left along the front of the board, its words first, its
@@ -346,8 +424,8 @@ export default {
         play.tick(t);
         const h = Math.min(dt, 0.1);
         state.run += (state.wantRun - state.run) * (1 - Math.exp(-h * 3.2));
-        reels[0].rotation.y += h * state.run * 5.2;
-        reels[1].rotation.y += h * state.run * 6.8;
+        reel.rotation.y += h * state.run * 5.2;
+        motor.rotation.y = reel.rotation.y * hubR / driveR;
         crank.rotation.x = state.turn;
         // Looking everywhere at once: the needle goes round and round, the funnel here and there.
         if (state.wild) {
@@ -377,9 +455,9 @@ export default {
         bell.rotation.z = hit * 0.05;
         state.light += (state.wantLight - state.light) * (1 - Math.exp(-h * 16));
         const k = state.light * (0.95 + 0.05 * Math.sin(t * 23) * Math.sin(t * 7));
-        hot.color.set('#FFB050').multiplyScalar(0.35 + 1.6 * k);
-        glow.material.opacity = 0.75 * Math.min(1.3, k);
-        glow.scale.setScalar(0.07 + 0.05 * k);
+        hot.color.set('#0014FF').multiplyScalar(0.62 + 4.5 * k);
+        glow.material.opacity = 0.98 + 0.7 * Math.min(1.3, k);
+        glow.scale.setScalar(0.084 + 0.05 * k);
         // Steam: one good puff, and a wisp off the boiled egg after it.
         if (state.steam >= 0) {
           state.steam += h;
