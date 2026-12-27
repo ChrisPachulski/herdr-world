@@ -269,7 +269,7 @@ export const AREAS = {
       id: 'airlock',
       name: 'The airlock and the suit lockers',
       zone: 'airlock',
-      budget: 34000,
+      budget: 45200,
       lights: 4,
       spawn: { at: [-1.6, DECKS.airlock, 0], facing: -PI / 2 },
       shapes: [
@@ -558,7 +558,7 @@ export const BUDGET = {
   spine: 29500,    // every deck's shell and its dressing, floor, coffered ceiling, ladder, lift and lamps
   hatch: 6900,     // the airlock chamber and its doors
   helm: 12500,     // the cockpit's display wall, the dash and Alex's couch
-  lower: 14300,    // the locker room
+  lower: 30600,    // the locker room
   mid: 48600,      // the galley, the crew deck and the medical bay
   cockpit: 96000,  // ops and the rest of the cockpit
   service: 32400, // the crate store, cargo chamber, shop and engineering
