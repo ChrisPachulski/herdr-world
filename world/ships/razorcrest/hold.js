@@ -5,7 +5,7 @@
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
 import { between } from '../stock.js';
 import { HOLD, FRAME, FIT, ALCOVE, STERN, AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, alcoveWall } from './plan.js';
-import { wear, occlude, reflect } from '../../../storyboard/shipkit.js';
+import { wear, occlude, reflect, roundedBox, smoothed } from '../../../storyboard/shipkit.js';
 import { LAMPS, bin, block, cube, rod, quad, mesh, hitBox, portal, painted, surfaces, stencil, blink, hash, unit } from './kit.js';
 
 const X = [1, 0, 0];
@@ -123,14 +123,76 @@ const hexagon = (m, along, across, long, wide) => [
 // An inset panel on a face whose normal is n: its dark middle a hair off the face, a raised lip
 // round it, and the lip's outer wall down to the face. `make(grow)` gives the loop grown by `grow`.
 function inset(of, make, n, dark = 'recess', lip = 'frame') {
-  const inner = make(0).map((p) => add(p, n, 0.006));
-  const outer = make(0.035).map((p) => add(p, n, 0.014));
-  const foot = make(0.035).map((p) => add(p, n, 0.001));
-  fan(of(dark), inner, n);
-  band(of(lip), outer, inner, n);
-  const c = mid(...foot);
-  band(of(lip), foot, outer, (p) => unit(sub(p, c)));
+  const inner = make(0);
+  const away = make(0.035).map((p, i) => unit(sub(p, inner[i])));
+  fan(of(dark), inner.map((p) => add(p, n, 0.006)), n);
+  // The lip's section, from the dark middle over and down to the face: [grown, off the face, how far it leans out].
+  const lipped = [[0, 0.006, -0.8], [0.009, 0.0135, -0.35], [0.024, 0.0145, 0.35], [0.032, 0.0095, 1.2], [0.035, 0.001, 3]]
+    .map(([grow, off, lean]) => ({ at: make(grow).map((p) => add(p, n, off)), n: away.map((out) => unit(add(n, out, lean))) }));
+  rolled(of(lip), lipped);
 }
+
+// The strips between loops of as many points each, each { at, n } with the normals its points share,
+// so the light rolls over them.
+function rolled(into, loops) {
+  for (let r = 1; r < loops.length; r += 1) {
+    const [a, b] = [loops[r - 1], loops[r]];
+    a.at.forEach((p, i) => {
+      const j = (i + 1) % a.at.length;
+      quad(into, [p, a.at[j], b.at[j], b.at[i]], mid(a.n[i], a.n[j], b.n[i], b.n[j]), undefined, [a.n[i], a.n[j], b.n[j], b.n[i]]);
+    });
+  }
+}
+
+// A solid of the convex outline `points` ([u, v] about `origin` along the axes U and V), standing from
+// w0 to w1 along W, its corners rounded to `corner` and the edges of its two ends to `roll`, all inside
+// its size. `heaps` are the heaps' names: `side` (or a function of the edge after each point), `edge`
+// for the rolled edges, `front` (at w1) and `back`; an end left out of `heaps` is left open.
+function solid(of, points, [origin, U, V, W], [w0, w1], corner, roll, heaps, segs = 3) {
+  const n = points.length;
+  const area = points.reduce((sum, [u, v], i) => sum + u * points[(i + 1) % n][1] - points[(i + 1) % n][0] * v, 0);
+  const turned = area < 0 ? [...points].reverse() : points;
+  const out = turned.map(([u, v], i) => {
+    const [a, b] = turned[(i + 1) % n];
+    const long = Math.hypot(a - u, b - v);
+    return [(b - v) / long, -(a - u) / long];
+  });
+  const ring = turned.flatMap(([u, v], i) => {
+    const [before, after] = [out[(i + n - 1) % n], out[i]];
+    const share = 1 + before[0] * after[0] + before[1] * after[1];
+    const c = [u - corner * (before[0] + after[0]) / share, v - corner * (before[1] + after[1]) / share];
+    const turn = Math.acos(Math.min(1, Math.max(-1, share - 1)));
+    return Array.from({ length: segs + 1 }, (_, k) => {
+      const [p, q] = [Math.sin(turn * (1 - k / segs)), Math.sin(turn * (k / segs))];
+      const long = Math.sin(turn) || 1;
+      return { c, d: [(before[0] * p + after[0] * q) / long, (before[1] * p + after[1] * q) / long], edge: i };
+    });
+  });
+  const place = (u, v, w) => add(add(add(origin, U, u), V, v), W, w);
+  const loop = (inward, w, lean) => ({
+    at: ring.map(({ c, d }) => place(c[0] + d[0] * (corner - inward), c[1] + d[1] * (corner - inward), w)),
+    n: ring.map(({ d }) => unit(add(add(add([0, 0, 0], U, d[0]), V, d[1]), W, lean))),
+  });
+  const ends = [[heaps.back, w0, 1, -1], [heaps.front, w1, -1, 1]];
+  const [low, high] = ends.map(([name, w, into]) => loop(0, name ? w + into * roll : w, 0));
+  const sideOf = typeof heaps.side === 'function' ? heaps.side : () => heaps.side;
+  ring.forEach(({ edge }, i) => {
+    const j = (i + 1) % ring.length;
+    quad(of(sideOf(area < 0 ? (n - 2 - edge + n) % n : edge)), [low.at[i], low.at[j], high.at[j], high.at[i]], mid(low.n[i], low.n[j]), undefined, [low.n[i], low.n[j], high.n[j], high.n[i]]);
+  });
+  for (const [name, w, into, facing] of ends) {
+    if (!name) continue;
+    const loops = [0, 1, 2].map((k) => {
+      const t = (k / 2) * (Math.PI / 2);
+      return loop(roll * (1 - Math.cos(t)), w + into * roll * (1 - Math.sin(t)), facing * Math.min(1e3, Math.tan(t)));
+    });
+    rolled(of(heaps.edge ?? heaps.side), loops);
+    fan(of(name), loops[2].at, add([0, 0, 0], W, facing));
+  }
+}
+
+// A box square to the room with its edges rolled to `radius`, wider than a cube's.
+const eased = (into, w, h, d, x, y, z, radius) => put(into, roundedBox(w, h, d, radius), [x, y, z]);
 
 // A three.js shape put into a heap, moved, turned and sized.
 function put(into, geometry, at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1]) {
@@ -148,11 +210,24 @@ function put(into, geometry, at = [0, 0, 0], turn = [0, 0, 0], size = [1, 1, 1])
 }
 
 // A rounded lump about c, stretched `size` along the three axes given: a sphere, or a capsule.
-const BALL = new THREE.SphereGeometry(1, 9, 6);
+// The bags are cloth: pulled in at folds that run from the neck, and fuller at the foot.
+const BALL = (() => {
+  const ball = new THREE.SphereGeometry(1, 20, 13);
+  const at = ball.attributes.position;
+  for (let i = 0; i < at.count; i += 1) {
+    const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
+    const round = Math.atan2(z, x);
+    const girth = Math.hypot(x, z);
+    const fold = 0.045 * girth * Math.sin(round * 5 + 2.2 * y) + 0.03 * girth * Math.sin(round * 9 - 4 * y);
+    const full = 1 - 0.05 * y + fold;
+    at.setXYZ(i, x * full, y * (1 + 0.4 * fold), z * full);
+  }
+  return smoothed(ball, 1.4);
+})();
 function lump(into, c, axes, size, shape = BALL) {
   const [u, v, w] = axes.map((a) => new THREE.Vector3(...unit(a)));
   const matrix = new THREE.Matrix4().makeBasis(u, v, w).scale(new THREE.Vector3(...size)).setPosition(...c);
-  const flat = shape.toNonIndexed().applyMatrix4(matrix);
+  const flat = shape.clone().applyMatrix4(matrix);
   const { position, normal } = flat.attributes;
   for (let i = 0; i < position.count; i += 1) {
     into.position.push(position.getX(i), position.getY(i), position.getZ(i));
@@ -162,61 +237,52 @@ function lump(into, c, axes, size, shape = BALL) {
   flat.dispose();
 }
 
-// A chamfered sheet in the y-z plane, with its own visible bevel and capped edges.
+// A sheet in the y-z plane, its corners round and its edge rolled over to its face.
 function bevel(of, center, [depth, high, wide], corner, body, edge, face = body) {
-  const [x, y, z] = center;
-  const outline = (xx, h, w, c) => [
-    [-h + c, -w], [h - c, -w], [h, -w + c], [h, w - c],
-    [h - c, w], [-h + c, w], [-h, w - c], [-h, -w + c],
-  ].map(([v, u]) => [x + xx, y + v, z + u]);
-  const h = high / 2;
-  const w = wide / 2;
-  const inset = Math.min(depth / 3, corner * 0.55);
-  const back = outline(-depth / 2, h, w, corner);
-  const lip = outline(depth / 2 - inset, h, w, corner);
-  const front = outline(depth / 2, h - inset, w - inset, corner);
-  const side = (p) => [0, Math.sign(p[1] - y), Math.sign(p[2] - z)];
-  band(of(body), back, lip, side);
-  band(of(edge), lip, front, (p) => [1, ...side(p).slice(1)]);
-  fan(of(face), front, X);
-  fan(of(body), back, [-1, 0, 0]);
+  const [h, w] = [high / 2, wide / 2];
+  solid(of, [[-h, -w], [h, -w], [h, w], [-h, w]], [center, Y, Z, X], [-depth / 2, depth / 2], corner, Math.min(depth / 3, corner * 0.55),
+    { side: body, edge, front: face });
 }
 
-function cable(into, points, radius, segments = 10, sides = 5) {
+function cable(into, points, radius, segments = 10, asked = 5) {
+  const sides = Math.max(asked, radius >= 0.012 ? 9 : 6);
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  put(into, new THREE.TubeGeometry(curve, segments, radius, sides, false));
+  put(into, new THREE.TubeGeometry(curve, Math.round(segments * 1.6), radius, sides, false));
 }
 
 function bezel(of, at, facing, r, cage = true) {
   const n = unit(facing);
   const u = unit(cross(n, Math.abs(n[1]) > 0.9 ? X : Y));
   const v = cross(n, u);
-  const circle = (radius, depth) => Array.from({ length: 12 }, (_, i) => {
-    const angle = i * Math.PI / 6;
-    return add(add(add(at, n, depth), u, radius * Math.cos(angle)), v, radius * Math.sin(angle));
-  });
-  const gasket = circle(r * 1.13, 0);
-  const hip = circle(r * 1.04, 0.026);
-  const opening = circle(r * 0.87, 0.042);
-  band(of('recess'), gasket, hip, n);
-  band(of('edge'), hip, opening, n);
+  const TURNS = 28;
+  const spoke = (i, count) => {
+    const angle = (i * Math.PI * 2) / count;
+    return add(add([0, 0, 0], u, Math.cos(angle)), v, Math.sin(angle));
+  };
+  const circle = (radius, depth, count = TURNS) => Array.from({ length: count }, (_, i) => add(add(at, n, depth), spoke(i, count), radius));
+  const loop = ([radius, depth, lean]) => ({ at: circle(r * radius, depth), n: Array.from({ length: TURNS }, (_, i) => unit(add(n, spoke(i, TURNS), lean))) });
+  // A rubber foot against the wall, a rolled rim over it, and the lens sunk a little inside the rim.
+  rolled(of('recess'), [[1.13, 0, 3], [1.12, 0.014, 1.2], [1.06, 0.021, 0.2]].map(loop));
+  rolled(of('edge'), [[1.07, 0.018, 3], [1.045, 0.034, 1.1], [0.985, 0.043, 0.2], [0.92, 0.043, -0.3], [0.87, 0.034, -1.5]].map(loop));
   fan(of('lens'), circle(r * 0.87, 0.035), n);
   if (!cage) return;
-  const guard = circle(r * 0.87, 0.046);
-  const ring = circle(r * 0.34, 0.051);
-  for (let i = 0; i < 12; i += 1) rod(of('cage'), ring[i], ring[(i + 1) % 12], 0.003, 3);
-  for (const i of [1, 5, 9]) rod(of('cage'), ring[i], guard[i], 0.003, 3);
+  const guard = circle(r * 0.89, 0.044, 12);
+  const ring = circle(r * 0.34, 0.051, 18);
+  for (let i = 0; i < 18; i += 1) rod(of('cage'), ring[i], ring[(i + 1) % 18], 0.003, 4);
+  for (const i of [1, 5, 9]) rod(of('cage'), circle(r * 0.34, 0.051, 12)[i], guard[i], 0.003, 4);
 }
 
 function bolt(into, from, direction, radius = 0.012) {
   const to = add(from, direction, 0.009);
   const side = unit(cross(direction, Math.abs(direction[1]) > 0.9 ? X : Y));
   const up = cross(direction, side);
-  const cap = Array.from({ length: 6 }, (_, i) => {
-    const angle = i * Math.PI / 3;
-    return add(add(to, side, radius * Math.cos(angle)), up, radius * Math.sin(angle));
-  });
-  fan(into, cap, direction);
+  const loop = (grown, back, lean) => {
+    const spokes = Array.from({ length: 10 }, (_, i) => add(add([0, 0, 0], side, Math.cos(i * Math.PI / 5)), up, Math.sin(i * Math.PI / 5)));
+    return { at: spokes.map((s) => add(add(to, direction, -back), s, radius * grown)), n: spokes.map((s) => unit(add(direction, s, lean))) };
+  };
+  const dome = [loop(1, 0.009, 3), loop(0.93, 0.003, 1), loop(0.6, 0, 0.3)];
+  rolled(into, dome);
+  fan(into, dome[2].at, direction);
 }
 
 // Flat rectangles square to the room: across x at z, along z at x, level at y.
@@ -312,14 +378,19 @@ function wall(of, side, z0, z1, row) {
     const tail = x - side * 0.012;
     const lip = x - side * (i % 3 === 0 ? 0.062 : 0.051);
     quad(of('slat'), [[tail, y + step * (service ? 0.72 : 0.55), a], [tail, y + step * (service ? 0.72 : 0.55), b], [lip, y, b], [lip, y, a]], [-side, 0.75, 0]);
-    quad(of('edge'), [[lip, y, a], [lip, y, b], [lip, y - 0.011, b], [lip, y - 0.011, a]], inside);
+    const nose = [[0, 0, [-side * 0.8, 0.6, 0]], [0.003, -0.0035, [-side, 0.15, 0]], [0.003, -0.0075, [-side, -0.15, 0]], [0, -0.011, [-side * 0.8, -0.6, 0]]]
+      .map(([over, down, n]) => ({ at: (z) => [lip - side * over, y + down, z], n: unit(n) }));
+    for (let k = 1; k < nose.length; k += 1) {
+      const [p, q] = [nose[k - 1], nose[k]];
+      quad(of('edge'), [p.at(a), p.at(b), q.at(b), q.at(a)], inside, undefined, [p.n, p.n, q.n, q.n]);
+    }
     quad(of('rubRail'), [[lip, y - 0.011, a], [lip, y - 0.011, b], [tail, y - 0.031, b], [tail, y - 0.031, a]], [-side, -1, 0]);
     if ((row === 7 || row === 8) && (i === 2 || i === 6)) atX(of('warmSlot'), tail - side * 0.002, a + 0.07, b - 0.07, y + 0.022, y + 0.033, -side);
   }
   if (service) {
     for (const [u, y, w] of [[0.42, 0.83, 0.46], [0.66, 1.37, 0.31]]) {
       const z = a + (b - a) * u;
-      cube(of('rubRail'), 0.068, 0.25, Math.min(w, (b - a) * 0.55), x - side * 0.06, y, z);
+      eased(of('rubRail'), 0.068, 0.25, Math.min(w, (b - a) * 0.55), x - side * 0.06, y, z, 0.022);
       cube(of('edge'), 0.02, 0.018, Math.min(w - 0.03, (b - a) * 0.5), x - side * 0.104, y + 0.076, z);
     }
   }
@@ -344,8 +415,12 @@ function ceiling(of, z0, z1, row) {
   const span = z1 - z0;
   const c = [0, HOLD.roof - 0.035, (z0 + z1) / 2];
   const loop = hexagon(c, X, Z, 1.65, span * 0.58);
-  fan(of('ribFace'), loop, [0, -1, 0]);
-  band(of('rubRail'), loop, loop.map((p) => [p[0], HOLD.roof, p[2]]), (p) => unit([p[0] - c[0], -0.1, p[2] - c[2]]));
+  const down = [0, -1, 0];
+  const away = loop.map((p) => unit([p[0] - c[0], 0, p[2] - c[2]]));
+  const lipped = [[0, 0, 0.15], [0.009, 0.003, 0.7], [0.014, 0.011, 2], [0.014, 0.035, 9]]
+    .map(([grow, up, lean]) => ({ at: loop.map((p, i) => add(add(p, away[i], grow - 0.014), Y, up)), n: away.map((out) => unit(add(down, out, lean))) }));
+  fan(of('ribFace'), lipped[0].at, down);
+  rolled(of('rubRail'), lipped);
   for (const x of [-0.59, 0.59]) cube(of('rubRail'), 0.023, 0.017, span * 0.52, x, c[1] - 0.009, c[2]);
   if (row === 1 || row === 4 || row === 8) bezel(of, [0.19, c[1], c[2]], [0, -1, 0], 0.087);
   const top = HOLD.roof - 0.075;
@@ -771,8 +846,8 @@ function locker(of) {
   for (let k = 0; k < 3; k += 1) {
     const z = z1 - 0.13 - k * 0.102;
     const x = at + 0.056;
-    put(of('gunSteel'), new THREE.SphereGeometry(0.037, 8, 5), [x, 0.467, z]);
-    put(of('gunEdge'), new THREE.CylinderGeometry(0.039, 0.039, 0.009, 9), [x, 0.469, z]);
+    put(of('gunSteel'), new THREE.SphereGeometry(0.037, 16, 10), [x, 0.467, z]);
+    put(of('gunEdge'), new THREE.CylinderGeometry(0.039, 0.039, 0.009, 20), [x, 0.469, z]);
     cube(of('gunGrip'), 0.014, 0.014, 0.025, x + 0.033, 0.472, z);
     cube(of('statusAmber'), 0.008, 0.005, 0.009, x + 0.043, 0.474, z);
   }
@@ -791,7 +866,7 @@ function door({ plate, rim, pipe, detail, stencil: markings }) {
   const high = LK_HIGH - LK_LOW;
   cube(plate, 0.035, high - 0.01, wide - 0.01, 0.0175, high / 2, wide / 2);
   for (const [y, h] of [[0.18, 0.62], [0.9, 0.78]]) {
-    cube(plate, 0.016, h, wide - 0.18, 0.043, y + h / 2, wide / 2);
+    solid(() => plate, [[y, 0.09], [y + h, 0.09], [y + h, wide - 0.09], [y, wide - 0.09]], [[0, 0, 0], Y, Z, X], [0.035, 0.051], 0.024, 0.014, { side: 'plate', front: 'plate' });
     cube(rim, 0.006, h - 0.08, wide - 0.26, 0.052, y + h / 2, wide / 2);
     for (const z of [0.131, wide - 0.131]) {
       cube(detail, 0.006, h - 0.08, 0.012, 0.056, y + h / 2, z);
@@ -822,9 +897,9 @@ function door({ plate, rim, pipe, detail, stencil: markings }) {
 function crate(of, [x0, x1, z0, z1, top, light], base, seed) {
   const [w, d, h] = [x1 - x0, z1 - z0, top - base];
   const [cx, cy, cz] = [(x0 + x1) / 2, (base + top) / 2, (z0 + z1) / 2];
-  cube(of(light ? 'cargoLight' : 'cargoDark'), w, h, d, cx, cy, cz, ['-v']);
-  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) cube(of('rib'), 0.05, h, 0.05, cx + sx * (w / 2 - 0.02), cy, cz + sz * (d / 2 - 0.02), ['-v']);
-  for (const sz of [-1, 1]) cube(of('rib'), w, 0.045, 0.05, cx, top - 0.02, cz + sz * (d / 2 - 0.02), ['-v']);
+  eased(of(light ? 'cargoLight' : 'cargoDark'), w, h, d, cx, cy, cz, 0.02);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) eased(of('rib'), 0.05, h, 0.05, cx + sx * (w / 2 - 0.02), cy, cz + sz * (d / 2 - 0.02), 0.016);
+  for (const sz of [-1, 1]) eased(of('rib'), w, 0.045, 0.05, cx, top - 0.02, cz + sz * (d / 2 - 0.02), 0.016);
   const face = cx < 0 ? x1 + 0.003 : x0 - 0.003;
   const toward = cx < 0 ? 1 : -1;
   const row = seed % 4;
@@ -833,7 +908,7 @@ function crate(of, [x0, x1, z0, z1, top, light], base, seed) {
   quad(of('stencil'), [[face, cy - sh / 2, cz + toward * sw / 2], [face, cy - sh / 2, cz - toward * sw / 2], [face, cy + sh / 2, cz - toward * sw / 2], [face, cy + sh / 2, cz + toward * sw / 2]], [toward, 0, 0], uv);
   const handle = Math.min(0.2, d * 0.4);
   cube(of('rubRail'), 0.016, 0.06, handle + 0.025, face + toward * 0.008, cy + h * 0.25, cz);
-  cube(of('edge'), 0.021, 0.015, handle, face + toward * 0.023, cy + h * 0.26, cz);
+  eased(of('edge'), 0.021, 0.015, handle, face + toward * 0.023, cy + h * 0.26, cz, 0.0075);
   for (const side of [-1, 1]) {
     cube(of('rubRail'), 0.024, 0.053, 0.041, face + toward * 0.012, cy + h * 0.29, cz + side * d * 0.37);
     cube(of('edge'), 0.018, 0.012, 0.034, face + toward * 0.024, cy + h * 0.29, cz + side * d * 0.37);
@@ -855,7 +930,9 @@ function ribbon(into, a, b, across, width, toward) {
   const e = add(b, across, width / 2);
   const f = add(b, across, -width / 2);
   const g = add(a, across, -width / 2);
-  quad(into, [d, e, f, g], toward);
+  // Its edges lean away from the middle, so the webbing takes the light as a round cord does.
+  const [near, far] = [unit(add(toward, across, 0.8)), unit(add(toward, across, -0.8))];
+  quad(into, [d, e, f, g], toward, undefined, [near, near, far, far]);
 }
 
 function net(into, knots, at, nu, nv, toward, wide) {
@@ -962,13 +1039,11 @@ function shelves(of) {
   const x1 = HOLD.half;
   // The low cabinet, aft.
   const [c0, c1] = [a, split - 0.15];
-  cube(of('cabinetSteel'), x1 - x0, 0.7, c1 - c0, (x0 + x1) / 2, 0.35, (c0 + c1) / 2, ['-v']);
-  quad(of('cabinetSteel'), [[x0, 0.7, c0], [x0, 0.7, c1], [x0 + 0.18, 0.92, c1], [x0 + 0.18, 0.92, c0]], [-1, 1, 0]);
-  atY(of('cabinetSteel'), 0.92, x0 + 0.18, x1, c0, c1, 1);
-  for (const z of [c0, c1]) quad(of('cabinetSteel'), [[x0, 0.7, z], [x0 + 0.18, 0.92, z], [x1, 0.92, z], [x1, 0.7, z]], [0, 0, z === c0 ? -1 : 1]);
+  solid(of, [[x0, 0], [x1, 0], [x1, 0.92], [x0 + 0.18, 0.92], [x0, 0.7]], [[0, 0, 0], X, Y, Z], [c0, c1], 0.018, 0.016, { side: 'cabinetSteel', front: 'cabinetSteel', back: 'cabinetSteel' });
   // Its slanted face: a panel of keys and lamps, and a seam along it.
   const slant = (d, h, z) => [x0 + 0.18 * d, 0.7 + 0.22 * d, z + h];
-  quad(of('grille'), [slant(0.2, 0, c0 + 0.12), slant(0.2, 0, c0 + 0.46), slant(0.8, 0, c0 + 0.46), slant(0.8, 0, c0 + 0.12)], [-1, 1, 0]);
+  const lifted = (d, z) => add(slant(d, 0, z), unit([-0.22, 0.18, 0]), 0.003);
+  quad(of('grille'), [lifted(0.2, c0 + 0.12), lifted(0.2, c0 + 0.46), lifted(0.8, c0 + 0.46), lifted(0.8, c0 + 0.12)], [-1, 1, 0]);
   for (let k = 0; k < 4; k += 1) block(of(k % 3 ? 'amberLamp' : 'red'), add(slant(0.5, 0, c0 + 0.17 + k * 0.08), [-0.6, 0.6, 0], 0.006), [[0, 0, 1], unit([0.18, 0.22, 0]), unit([-0.22, 0.18, 0])], [0.018, 0.012, 0.004]);
   const rampUp = unit([0.18, 0.22, 0]);
   const normal = unit([-0.22, 0.18, 0]);
@@ -1001,7 +1076,7 @@ function shelves(of) {
     ], 0.016 - i * 0.002, 10, 5);
   }
   // The amber lamp box over it, and the kit hung either side.
-  cube(of('slabBox'), 0.12, 0.34, 0.32, x1 - 0.06, 1.52, (c0 + c1) / 2 + 0.12, ['+u']);
+  eased(of('slabBox'), 0.12, 0.34, 0.32, x1 - 0.06, 1.52, (c0 + c1) / 2 + 0.12, 0.022);
   for (let i = 0; i < 3; i += 1) for (let j = 0; j < 2; j += 1) cube(of('amberLamp'), 0.008, 0.02, 0.02, x1 - 0.124, 1.58 - i * 0.06, (c0 + c1) / 2 + 0.06 + j * 0.06);
   for (let k = 0; k < 4; k += 1) cube(of('rim'), 0.008, 0.012, 0.22, x1 - 0.124, 1.42 - k * 0.03, (c0 + c1) / 2 + 0.12);
   const hang = (at, size, cloth) => {
@@ -1011,33 +1086,37 @@ function shelves(of) {
     lump(of(cloth), at, [X, unit([0, 1, 0.19]), unit([0, -0.19, 1])], size);
     lump(of('wad'), [x - size[0] * 0.73, y + size[1] * 0.2, z], [X, Y, Z], [size[0] * 0.35, size[1] * 0.48, size[2] * 0.75]);
     for (const side of [-1, 1]) {
-      const a = [x - size[0] * 0.24, y + size[1] * 0.83, z + side * size[2] * 0.58];
-      const b = [x - size[0] * 0.94, y, z + side * size[2] * 0.59];
-      const c = [x - size[0] * 0.4, y - size[1] * 0.77, z + side * size[2] * 0.48];
-      ribbon(of('webStitch'), a, b, Z, 0.017, [-1, 0, 0]);
-      ribbon(of('webStitch'), b, c, Z, 0.017, [-1, 0, 0]);
+      // The strap lies round the bag's front, from over its neck to under its foot.
+      const strap = Array.from({ length: 11 }, (_, k) => {
+        const t = Math.PI * (0.5 - k / 10);
+        return [x - size[0] * 0.89 * Math.cos(t), y + size[1] * (0.85 * Math.sin(t) + 0.11 * side * size[2] / size[1]), z + side * size[2] * 0.58 - 0.17 * size[1] * Math.sin(t)];
+      });
+      for (let k = 1; k < strap.length; k += 1) {
+        const t = Math.PI * (0.5 - (k - 0.5) / 10);
+        ribbon(of('webStitch'), strap[k - 1], strap[k], Z, 0.017, unit([-Math.cos(t) / size[0], Math.sin(t) / size[1], 0]));
+      }
     }
   };
   hang([x1 - 0.12, 1.62, c0 + 0.12], [0.08, 0.2, 0.12], 'cloth');
   hang([x1 - 0.1, 1.5, c1 - 0.08], [0.07, 0.15, 0.1], 'wad');
-  put(of('pipe'), new THREE.CylinderGeometry(0.15, 0.15, 0.025, 14), [x1 - 0.05, 1.95, (c0 + c1) / 2 - 0.15], [0, 0, Math.PI / 2]);
-  put(of('gunSteel'), new THREE.CylinderGeometry(0.117, 0.13, 0.033, 14), [x1 - 0.068, 1.95, station - 0.15], [0, 0, Math.PI / 2]);
-  put(of('edge'), new THREE.TorusGeometry(0.135, 0.008, 4, 14), [x1 - 0.071, 1.95, station - 0.15], [0, Math.PI / 2, 0]);
+  put(of('pipe'), new THREE.CylinderGeometry(0.15, 0.15, 0.025, 36), [x1 - 0.05, 1.95, (c0 + c1) / 2 - 0.15], [0, 0, Math.PI / 2]);
+  put(of('gunSteel'), new THREE.CylinderGeometry(0.117, 0.13, 0.033, 36), [x1 - 0.068, 1.95, station - 0.15], [0, 0, Math.PI / 2]);
+  put(of('edge'), new THREE.TorusGeometry(0.135, 0.008, 8, 36), [x1 - 0.071, 1.95, station - 0.15], [0, Math.PI / 2, 0]);
   rod(of('pipe'), [x1 - 0.08, 1.82, station - 0.15], [x1 - 0.08, 1.62, station - 0.17], 0.017, 6);
   // The open shelves, forward.
   const [s0, s1] = [split + 0.15, b];
   for (const z of [s0, s1]) cube(of('frame'), x1 - x0, 1.75, 0.04, (x0 + x1) / 2, 0.875, z);
   for (const y of [0.42, 1.02, 1.58]) {
     cube(of('cargoDark'), x1 - x0, 0.032, s1 - s0, (x0 + x1) / 2, y, (s0 + s1) / 2);
-    cube(of('edge'), 0.02, 0.024, s1 - s0, x0 + 0.01, y + 0.005, (s0 + s1) / 2);
+    cube(of('edge'), 0.026, 0.024, s1 - s0, x0 + 0.01, y + 0.005, (s0 + s1) / 2);
     cube(of('rubRail'), 0.025, 0.078, s1 - s0, x0 + 0.014, y - 0.039, (s0 + s1) / 2);
   }
   const boxes = [[0.435, 0.04, 0.34, 0.25, 'crate'], [0.435, 0.42, 0.2, 0.18, 'crateLight'], [1.035, 0.12, 0.24, 0.28, 'redCase'], [1.035, 0.7, 0.14, 0.3, 'crateLight'], [1.595, 0.5, 0.18, 0.4, 'crate']];
   for (const [y, z, h, w, look] of boxes) {
     const center = s0 + z + w / 2;
     const top = y + h;
-    cube(of(look), 0.24, h, w, x0 + 0.15, y + h / 2, center, ['-v']);
-    cube(of('edge'), 0.246, 0.012, w + 0.005, x0 + 0.15, top - 0.015, center);
+    eased(of(look), 0.24, h, w, x0 + 0.15, y + h / 2, center, 0.016);
+    eased(of('edge'), 0.246, 0.012, w + 0.005, x0 + 0.15, top - 0.022, center, 0.006);
     cube(of('rubRail'), 0.024, 0.027, w * 0.51, x0 + 0.023, y + h * 0.64, center);
     cube(of('edge'), 0.011, 0.013, w * 0.34, x0 + 0.008, y + h * 0.65, center);
   }
@@ -1047,12 +1126,12 @@ function shelves(of) {
     const height = 0.16 + k * 0.028;
     const radii = [0.048, 0.035, 0.043];
     const r = radii[k];
-    put(of(k === 1 ? 'copper' : 'pipe'), new THREE.CylinderGeometry(r * 0.87, r, height, 9), [x, 0.437 + height / 2, z]);
-    put(of('edge'), new THREE.CylinderGeometry(r * 0.84, r * 0.79, 0.017, 9), [x, 0.44 + height, z]);
+    put(of(k === 1 ? 'copper' : 'pipe'), new THREE.CylinderGeometry(r * 0.87, r, height, 20), [x, 0.437 + height / 2, z]);
+    put(of('edge'), new THREE.CylinderGeometry(r * 0.84, r * 0.79, 0.017, 20), [x, 0.44 + height, z]);
     rod(of('rubRail'), [x, 0.47, z], [x, 0.492, z], r + 0.001, 7);
   }
-  put(of('rope'), new THREE.TorusGeometry(0.11, 0.035, 6, 14), [x0 + 0.16, 1.07, s0 + 0.24], [Math.PI / 2, 0, 0], [1, 1, 0.7]);
-  put(of('rope'), new THREE.TorusGeometry(0.08, 0.03, 6, 14), [x0 + 0.16, 1.13, s0 + 0.24], [Math.PI / 2, 0, 0], [1, 1, 0.7]);
+  put(of('rope'), new THREE.TorusGeometry(0.11, 0.035, 10, 28), [x0 + 0.16, 1.07, s0 + 0.24], [Math.PI / 2, 0, 0], [1, 1, 0.7]);
+  put(of('rope'), new THREE.TorusGeometry(0.08, 0.03, 10, 28), [x0 + 0.16, 1.13, s0 + 0.24], [Math.PI / 2, 0, 0], [1, 1, 0.7]);
   lump(of('cloth'), [x0 + 0.15, 1.66, s0 + 0.25], [X, Y, Z], [0.12, 0.06, 0.16]);
   lump(of('wad'), [x0 + 0.15, 1.71, s0 + 0.28], [X, Y, Z], [0.1, 0.05, 0.13]);
   hang([x1 - 0.12, 1.89, s1 - 0.25], [0.092, 0.124, 0.13], 'cloth');
@@ -1069,16 +1148,8 @@ function redCase(of) {
   const shoulder = 0.275;
   const base = [[x - w / 2, 0.02], [x + w / 2, 0.02], [x + w / 2, shoulder],
     [x + w * 0.4, h], [x - w * 0.4, h], [x - w / 2, shoulder]];
-  const loop = (zz) => base.map(([u, v]) => [u, v, zz]);
-  const front = loop(face);
-  const rear = loop(z + d / 2);
-  fan(of('caseRed'), front, [0, 0, -1]);
-  fan(of('cargoDark'), rear, Z);
-  for (let i = 0; i < base.length; i += 1) {
-    const k = (i + 1) % base.length;
-    const n = unit([front[k][1] - front[i][1], front[i][0] - front[k][0], 0]);
-    quad(of(i === 3 ? 'cabinetSteel' : 'cargoDark'), [front[i], front[k], rear[k], rear[i]], n);
-  }
+  solid(of, base, [[0, 0, 0], X, Y, Z], [face, z + d / 2], 0.02, 0.014,
+    { side: (i) => (i === 3 ? 'cabinetSteel' : 'cargoDark'), edge: 'cargoDark', back: 'caseRed', front: 'cargoDark' });
   atZ(of('recess'), face - 0.002, x - 0.203, x + 0.203, 0.052, 0.263, -1);
   for (let i = 0; i < 10; i += 1) cube(of('caseRed'), 0.41, 0.009, 0.012, x, 0.059 + i * 0.022, face - 0.007, ['+w']);
   for (const off of [-0.139, -0.053, 0.048, 0.137]) cube(of('caseRed'), 0.012, 0.21, 0.015, x + off, 0.158, face - 0.011);
@@ -1136,12 +1207,12 @@ function portAft(of) {
   const [z0, z1] = BAYS[1];
   const mz = (z0 + z1) / 2;
   cube(of('frame'), 0.14, 0.05, 0.3, 1.52, 1.55, mz);
-  put(of('rope'), new THREE.TorusGeometry(0.17, 0.028, 6, 16), [1.47, 1.35, mz], [0, Math.PI / 2, 0]);
-  put(of('rope'), new THREE.TorusGeometry(0.15, 0.028, 6, 16), [1.43, 1.33, mz + 0.02], [0, Math.PI / 2, 0]);
+  put(of('rope'), new THREE.TorusGeometry(0.17, 0.028, 12, 36), [1.47, 1.35, mz], [0, Math.PI / 2, 0]);
+  put(of('rope'), new THREE.TorusGeometry(0.15, 0.028, 12, 36), [1.43, 1.33, mz + 0.02], [0, Math.PI / 2, 0]);
   crate(of, [1.12, 1.5, z0 + 0.05, z1 - 0.1, 0.45, false], 0, 21);
   for (const dz of [-0.218, 0.22]) {
     const z = mz + dz;
-    put(of('cargoDark'), new THREE.CylinderGeometry(0.051, 0.06, 0.36, 8), [1.457, 0.66, z]);
+    put(of('cargoDark'), new THREE.CylinderGeometry(0.051, 0.06, 0.36, 20), [1.457, 0.66, z]);
     rod(of('pipe'), [1.457, 0.835, z], [1.457, 0.875, z], 0.034, 7);
     cube(of('rubRail'), 0.105, 0.038, 0.115, 1.45, 0.55, z);
   }
@@ -1157,7 +1228,7 @@ function scratchedPlate(pen, w, h, base, seed, scale = 1) {
   for (let i = 0; i < 680; i += 1) {
     const x = w * hash(seed + i * 3.73);
     const y = h * hash(seed + i * 7.29);
-    pen.fillStyle = i % 3 ? 'rgba(21, 19, 16, 0.12)' : 'rgba(210, 196, 165, 0.14)';
+    pen.fillStyle = i % 3 ? 'rgba(21, 19, 16, 0.06)' : 'rgba(210, 196, 165, 0.05)';
     pen.fillRect(x, y, scale * (0.9 + 13 * hash(seed + i * 4.9)), 0.7 + hash(i + seed) * 1.4);
   }
   for (let i = 0; i < 18; i += 1) {
@@ -1253,8 +1324,6 @@ export function build({ zones }) {
   const zone = zones.hold;
   const s = surfaces();
   const lit = painted((pen, w, h) => scratchedPlate(pen, w, h, '#5B5D56', 801), [192, 192], { rough: 0.74, metal: 0.35, bump: 0.008, metre: true });
-  lit.emissive.set('#817D6D');
-  lit.emissiveIntensity = 0;
   const own = {
     lens: s.lens.clone(),
     red: s.lampRed.clone(),
@@ -1289,40 +1358,56 @@ export function build({ zones }) {
     cabinetSteel: steel('#646965', 313, 0.32),
     caseRed: steel('#822E23', 181, 0.31),
     softWhite: basic('#C8D1C8'),
-    rubRail: std('#42423A', { rough: 0.74, metal: 0.32 }),
-    edge: std('#878173', { rough: 0.61, metal: 0.4 }),
-    cage: std('#554E40', { rough: 0.75, metal: 0.16, emissive: '#2F281A', flat: false }),
+    rubRail: std('#42423A', { rough: 0.74, metal: 0.32, flat: false }),
+    edge: std('#878173', { rough: 0.61, metal: 0.4, flat: false }),
+    cage: std('#554E40', { rough: 0.75, metal: 0.16, flat: false }),
     hatchGlow: basic('#6C7B73'),
     warmSlot: basic('#827255'),
     warmLens: basic('#E1CAA2'),
     cast: painted(castPlate, [256, 384], { rough: 0.79, metal: 0.36, bump: 0.003 }),
-    castRim: std('#53524E', { rough: 0.58, metal: 0.57 }),
-    lockerMount: std('#53544D', { rough: 0.7, metal: 0.43, emissive: '#1A1B18' }),
+    castRim: std('#53524E', { rough: 0.58, metal: 0.57, flat: false }),
+    lockerMount: std('#53544D', { rough: 0.7, metal: 0.43, flat: false }),
     gunSteel: std('#525554', { rough: 0.51, metal: 0.45, flat: false }),
     gunEdge: std('#888477', { rough: 0.59, metal: 0.44, flat: false }),
-    gunGrip: std('#373632', { rough: 0.77, metal: 0.18 }),
+    gunGrip: std('#373632', { rough: 0.77, metal: 0.18, flat: false }),
     statusAmber: basic('#D59441'),
     stencil: stencils(),
   };
   // The hold's metal is worn (wear.js): olive-grey plate grimed brown, darkest low down, paint
   // chipped through to bare steel on the frames, the deck and what hands reach. The shared
   // surfaces are worn as copies, so the other rooms keep their own; lamps and glow are left alone.
-  const hold = { room: 'room', ahead: 0, tint: '#FFF0DC', dirt: '#3A2C1E', scale: 1.8, grime: 0.85, chips: 0.03, relief: 0.5, bare: '#A39E92', contrast: 1.5, mirror: 0.7, fill: 3.2 };
-  const worn = (material, o = {}) => wear(material, { ...hold, ...o });
-  for (const name of ['wall', 'panel', 'rib', 'worn', 'pipe', 'copper', 'crate']) if (s[name]) materials[name] = worn(s[name].clone(), name === 'pipe' || name === 'copper' ? { chips: 0.015, mirror: 0.6 } : {});
+  // Each takes a photographed set too, for the grain, dents and scratches of the thing it is.
+  const hold = { ship: 'razorcrest', room: 'room', ahead: 0, tint: '#FFF0DC', dirt: '#3A2C1E', scale: 1.8, grime: 0.72, chips: 0.012, relief: 0.4, bare: '#A39E92', contrast: 1.4, mirror: 0.6, fill: 5.4 };
+  const SETS = {
+    plate: { set: 'steel', setScale: 1.3, setStrength: [0.8, 1.2, 0.8] },
+    riveted: { set: 'panels', setScale: 1.6, setStrength: [0.4, 1, 0.7] },
+    brushed: { set: 'metal', setScale: 0.45, setStrength: [1.1, 1.6, 0.9] },
+    tread: { set: 'plate', setScale: 0.8, setStrength: [0.6, 0.8, 0.6] },
+    paint: { set: 'painted', setScale: 1.3, setStrength: [0.07, 1, 0.7] },
+    casting: { set: 'steel', setScale: 0.7, setStrength: [0.6, 0.7, 1] },
+    moulded: { set: 'plastic', setScale: 0.3, setStrength: [1.2, 2.5, 1.2] },
+    woven: { set: 'canvas', setScale: 0.3, setStrength: [0.9, 2, 1] },
+  };
+  const worn = (material, set, o = {}) => wear(material, { ...hold, ...SETS[set], ...o });
+  const FINISHES = { wall: 'plate', panel: 'plate', rib: 'brushed', worn: 'tread', pipe: 'brushed', copper: 'brushed', crate: 'paint' };
+  for (const [name, set] of Object.entries(FINISHES)) if (s[name]) materials[name] = worn(s[name].clone(), set);
   if (s.deck) {
     materials.deck = s.deck.clone();
     materials.deck.roughness = 0.35;
-    worn(materials.deck, { scale: 1.4, grime: 0.9, chips: 0.04, low: 0.3, mirror: 0.45, spread: 0.25 });
+    worn(materials.deck, 'tread', { scale: 1.4, grime: 0.8, chips: 0.02, low: 0.3, mirror: 0.45, spread: 0.25 });
   }
-  for (const name of ['wallSteel', 'ceilingSteel', 'slat', 'cargoDark', 'cargoLight', 'cabinetSteel', 'cast', 'lockerMount']) worn(materials[name]);
-  worn(materials.ribFace, { grime: 0.95, chips: 0.05, relief: 0.7, contrast: 1.8 });
+  for (const name of ['wallSteel', 'slat', 'cabinetSteel']) worn(materials[name], 'plate');
+  worn(materials.ceilingSteel, 'riveted');
+  for (const name of ['cargoDark', 'cargoLight']) worn(materials[name], 'paint', { chips: 0.02 });
+  worn(materials.cast, 'casting', { grime: 0.6, chips: 0.004 });
+  worn(materials.ribFace, 'plate', { grime: 0.8, chips: 0.02, relief: 0.5, contrast: 1.6 });
   // The deck is wet-dark steel: smoother, so the lamps' pools shine on it.
   materials.deckSteel.roughness = 0.32;
-  worn(materials.deckSteel, { scale: 1.4, grime: 0.85, chips: 0.045, relief: 0.6, low: 0.3, mirror: 0.45, spread: 0.25 });
-  worn(materials.caseRed, { chips: 0.05, bare: '#9A8E80' });
-  for (const name of ['rubRail', 'edge', 'castRim', 'gunSteel', 'gunEdge', 'gunGrip']) worn(materials[name], { chips: 0.04, mirror: 0.5 });
-  for (const name of ['cloth', 'wad']) worn(materials[name], { grime: 0.5, chips: 0, relief: 0.15, spread: 0.15 });
+  worn(materials.deckSteel, 'tread', { scale: 1.4, grime: 0.8, chips: 0.02, relief: 0.4, low: 0.3, mirror: 0.45, spread: 0.25 });
+  worn(materials.caseRed, 'paint', { chips: 0.03, bare: '#9A8E80' });
+  for (const name of ['rubRail', 'edge', 'castRim', 'gunSteel', 'gunEdge', 'lockerMount', 'cage']) worn(materials[name], 'brushed', { chips: 0.02, mirror: 0.5 });
+  worn(materials.gunGrip, 'moulded', { chips: 0.01 });
+  for (const name of ['cloth', 'wad']) worn(materials[name], 'woven', { grime: 0.45, chips: 0, relief: 0.15, spread: 0.15, mirror: 0 });
 
   const { all, of } = heaps();
   // The frames, the walls, ceiling and deck between them, and the forward bulkhead.
@@ -1446,6 +1531,7 @@ const GREEN_DIM = new THREE.Color('#1F6A3A');
 const RED = new THREE.Color('#FF5A36');
 const RED_DARK = new THREE.Color('#3A0E0A');
 const RACK_GREEN = new THREE.Color('#6DFFA8');
+const LINING = 5;
 const INSIDE_OFF = new THREE.Color('#3A3428');
 const INSIDE_ON = new THREE.Color('#A39276');
 const LENS = new THREE.Color(LAMPS.ceiling);
@@ -1455,7 +1541,9 @@ const LENS_OFF = new THREE.Color('#2A2620');
 function poseLocker(own, p) {
   own.hinge.rotation.y = 1.75 * between(p, 0, 1);
   const on = between(p, 0.05, 0.6);
-  own.own.lit.emissiveIntensity = 0.06 * on;
+  // Its lining gives off no light of its own: the lamp along its top lifts the dim fill on it.
+  const { wearFinish } = own.own.lit.userData.wear ?? {};
+  if (wearFinish) wearFinish.value.w = LINING * (1 + 1.4 * on);
   own.own.inside.color.copy(INSIDE_OFF).lerp(INSIDE_ON, on);
 }
 
