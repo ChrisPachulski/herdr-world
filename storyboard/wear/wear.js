@@ -9,6 +9,9 @@
 // A ship names itself (`ship`) to keep a fill of its own (palette, fill) and programs of its own;
 // unnamed, a material is the Falcon's, as it always was.
 //
+// A material may also take a photographed set (`set`, SETS below): the colour, relief and roughness
+// of real leather, brushed metal and the like, laid on by the same projection at a size of its own.
+//
 // Where there is no page to load maps in (Node, for the tests and the checks, even with a stand-in
 // window or document), wear() leaves the material as it is; at the lowest graphics level
 // (graphics.js) it leaves the wear off and only works the lamps out the cheaper way (cheaperLamps),
@@ -26,6 +29,17 @@ export const LEVEL = (() => {
 
 // wear.webp's alpha holds only the top of the wear, 0.85 to 1, as 0 to 1 (maps/wear.py).
 const MAPS = { wear: 'wear.webp', relief: 'wear-normal.webp' };
+
+// The photographed sets (sets/, listed with their sources in sets/SOURCES.md), each with the mean of
+// its colour, in linear light, and of its roughness: a set is laid on as how far it strays from its
+// mean, so the paint a material was given holds and the set adds only its grain.
+const SETS = {
+  leather: { mean: [0.125, 0.0399, 0.0217], rough: 0.397 },
+  plastic: { mean: [0.8543, 0.8206, 0.813], rough: 0.401 },
+  metal: { mean: [0.2888, 0.2995, 0.3154], rough: 0.47 },
+  veneer: { mean: [0.7705, 0.6602, 0.4809], rough: 0.768 },
+};
+const SET_FILES = { wearSetColor: 'color.webp', wearSetNormal: 'normal.webp', wearSetRough: 'rough.webp' };
 
 // The fill's three lights, in linear colour and strength, and what idle sets them to: the Falcon's,
 // and any other ship's as it gives them (palette).
@@ -84,6 +98,29 @@ function maps() {
     wearNormalMap: map(MAPS.relief),
   };
   return shared;
+}
+
+// A set's maps, loaded once however many materials take it, and only when one does.
+const laid = {};
+function setMaps(name) {
+  if (laid[name]) return laid[name];
+  if (!SETS[name]) throw new Error(`wear: no set called ${name}`);
+  const { mean, rough } = SETS[name];
+  const set = { wearSetOn: { value: 0 }, wearSetMean: { value: new THREE.Vector4(...mean, rough) } };
+  const loader = new THREE.TextureLoader();
+  let left = Object.keys(SET_FILES).length;
+  for (const [uniform, file] of Object.entries(SET_FILES)) {
+    const texture = loader.load(new URL(`./sets/${name}/${file}`, import.meta.url).href, () => {
+      left -= 1;
+      if (!left) set.wearSetOn.value = 1;
+    });
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.colorSpace = uniform === 'wearSetColor' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    texture.anisotropy = 8;
+    set[uniform] = { value: texture };
+  }
+  laid[name] = set;
+  return set;
 }
 
 // The fill as it is now: `power` 0 to 1 (a thump puts it out), `sky` the jump's light and
@@ -221,6 +258,28 @@ const RELIEF = `
 vec3 wearD = texture2D( wearNormalMap, wearUv ).xyz * 2.0 - 1.0;
 normal = normalize( normal + ( wearU * wearD.x + wearV * wearD.y ) * wearTune.w * wearOn );
 #endif`;
+
+// What a material with a set adds to the lines above, and no other material's shader holds.
+// wearSetTune: what takes the wear's own tiling to the set's, and the strength of its colour, relief
+// and roughness. Its colour goes on under the chips, its roughness under the grime's.
+const SET_PARS = `
+uniform sampler2D wearSetColor;
+uniform sampler2D wearSetNormal;
+uniform sampler2D wearSetRough;
+uniform vec4 wearSetMean;
+uniform vec4 wearSetTune;
+uniform float wearSetOn;`;
+
+const SET_COLOUR = `
+vec2 wearSetUv = wearUv * wearSetTune.x;
+diffuseColor.rgb *= mix( vec3( 1.0 ), pow( texture2D( wearSetColor, wearSetUv ).rgb / wearSetMean.rgb, vec3( wearSetTune.y ) ), wearSetOn );`;
+
+const SET_ROUGH = `
+roughnessFactor *= mix( 1.0, pow( texture2D( wearSetRough, wearSetUv ).g / wearSetMean.a, wearSetTune.w ), wearSetOn );`;
+
+const SET_RELIEF = `
+vec3 wearSetD = texture2D( wearSetNormal, wearSetUv ).xyz * 2.0 - 1.0;
+normal = normalize( normal + ( wearU * wearSetD.x + wearV * wearSetD.y ) * wearSetTune.z * wearSetOn );`;
 
 const FILL_LIGHT = `
 vec3 wearUp = viewMatrix[ 1 ].xyz;
@@ -494,11 +553,13 @@ export function relief(canvas, { strength = 2.2, wrap = false } = {}) {
 // 'room' for the rooms behind it, or one a ship has given, surroundings), `ship` whose fill it
 // takes and whose programs it is drawn with (the Falcon's when not given), `tint` the fill's colour on it and `ahead` how much of the
 // canopy's glow it takes (none away from the cockpit); `low` how much darker it grimes toward the
-// floor, up to `under` metres over it (in the part's own metres). Grime and chips are laid over the colour
+// floor, up to `under` metres over it (in the part's own metres); `set` a photographed set (SETS) laid
+// over it, `setScale` the metres one repeat of it covers and `setStrength` how strongly its colour,
+// relief and roughness show, as three numbers (1 as photographed). Grime and chips are laid over the colour
 // the vertices carry too, so parts merged into one mesh wear alike. Returns the material; a copy
 // of it is worn the same way with wear(copy, material.userData.wearWith).
 export function wear(material, how = {}) {
-  const { scale = 1, grime = 0.7, chips = 0.02, relief: bumps = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1, dirt = '#3A2C20', contrast = 1, mirror = 0, room = 'cockpit', tint = '#FFFFFF', ahead = 1, low = 0, under = 1.2, ship = 'falcon' } = how;
+  const { scale = 1, grime = 0.7, chips = 0.02, relief: bumps = 0.35, bare = '#8E8F8F', spread = 0.35, bareRough = 0.32, bareMetal = 0.8, fill: share = 1, dirt = '#3A2C20', contrast = 1, mirror = 0, room = 'cockpit', tint = '#FFFFFF', ahead = 1, low = 0, under = 1.2, ship = 'falcon', set = null, setScale = 1, setStrength = [1, 1, 1] } = how;
   if (typeof globalThis.document?.createElementNS !== 'function') return material;
   // At the lowest graphics level the wear is left off: the plain colours cost far less a pixel.
   // Its lamps are still worked out the cheaper way (cheaperLamps), which draws the same light.
@@ -512,6 +573,7 @@ export function wear(material, how = {}) {
     wearFillTint: { value: new THREE.Vector4(...new THREE.Color(tint).toArray(), ahead) },
     wearLow: { value: new THREE.Vector2(low, under) },
   };
+  if (set) Object.assign(own, setMaps(set), { wearSetTune: { value: new THREE.Vector4(1 / (setScale * scale), ...setStrength) } });
   if (mirror > 0) {
     material.envMap = surround(room);
     material.envMapIntensity = mirror;
@@ -519,10 +581,12 @@ export function wear(material, how = {}) {
   // What a material does not take is left out of its shader, not passed over in it: a part of the
   // shader that is never run still cost every pixel a few percent.
   const defines = { ...material.defines };
-  for (const name of ['WEAR_CHIPS', 'WEAR_LOW', 'WEAR_RELIEF']) delete defines[name];
+  for (const name of ['WEAR_CHIPS', 'WEAR_LOW', 'WEAR_RELIEF', 'WEAR_SET']) delete defines[name];
   if (chips > 0) defines.WEAR_CHIPS = '';
   if (low > 0) defines.WEAR_LOW = '';
   if (bumps > 0) defines.WEAR_RELIEF = '';
+  // Named among the defines, a set gives its material a program apart from the ones without.
+  if (set) defines.WEAR_SET = '';
   material.defines = defines;
   // A material worn again keeps the room's shade it was given (shade.js), as it keeps its defines.
   for (const [name, uniform] of Object.entries(material.userData.wear ?? {})) if (name.startsWith('wearAo')) own[name] = uniform;
@@ -534,12 +598,12 @@ export function wear(material, how = {}) {
     v = after(v, 'common', VERTEX_PARS);
     v = after(v, 'project_vertex', VERTEX);
     let f = shader.fragmentShader;
-    f = after(f, 'common', FRAGMENT_PARS);
+    f = after(f, 'common', set ? FRAGMENT_PARS + SET_PARS : FRAGMENT_PARS);
     f = f.replace('#include <envmap_physical_pars_fragment>', PROBE);
-    f = after(f, 'color_fragment', COLOUR);
-    f = after(f, 'roughnessmap_fragment', ROUGH);
+    f = after(f, 'color_fragment', set ? COLOUR.replace('#ifdef WEAR_CHIPS', `${SET_COLOUR}\n#ifdef WEAR_CHIPS`) : COLOUR);
+    f = after(f, 'roughnessmap_fragment', set ? SET_ROUGH + ROUGH : ROUGH);
     f = after(f, 'metalnessmap_fragment', METAL);
-    f = after(f, 'normal_fragment_maps', RELIEF);
+    f = after(f, 'normal_fragment_maps', set ? RELIEF + SET_RELIEF : RELIEF);
     f = before(f, 'lights_fragment_end', FILL_LIGHT);
     f = after(f, 'aomap_fragment', SHADE);
     f = after(f, 'dithering_fragment', SHADE_SHOW);
