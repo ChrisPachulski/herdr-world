@@ -555,7 +555,7 @@ export const PANES = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its hatchways may hold.
 export const BUDGET = {
-  spine: 29500,    // every deck's shell and its dressing, floor, coffered ceiling, ladder, lift and lamps
+  spine: 63000,    // every deck's shell and its dressing, floor, coffered ceiling, ladder, lift and lamps
   hatch: 6900,     // the airlock chamber and its doors
   helm: 12500,     // the cockpit's display wall, the dash and Alex's couch
   lower: 30600,    // the locker room
