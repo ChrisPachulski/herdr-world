@@ -2,12 +2,11 @@
 // bites; put down, there is another one, as there always is. A sonic will take its age back or forward.
 import { THREE, canvasTex } from '../../../../storyboard/rig.js';
 import { AREAS } from '../plan.js';
-import { FACE } from '../kit.js';
 import { MM, TAU, bend, clamp, hash, lerp, sheet, smooth, turned } from './kit.js';
 
 const table = AREAS.find((area) => area.id === 'library').anchors.journal.at;
-const LONG = 178 * MM, FAT = 17.5 * MM;
-const ARC = 1.35;                                   // how far round it bends, in radians
+const LONG = 178 * MM, FAT = 14.5 * MM;
+const ARC = 1.76;                                   // how far round it bends, in radians
 const FROM = 0.3;                                   // where a strip stops coming away, along it from the tip
 const NU = 10, NV = 26;
 
@@ -15,9 +14,11 @@ const NU = 10, NV = 26;
 const line = (s) => {
   const a = (s - 0.5) * ARC;
   const r = LONG / ARC;
-  return { at: [Math.sin(a) * r, FAT * 0.98 + 0.0016 * (2 * s - 1) ** 2, r * (1 - Math.cos(a)) - 0.012], along: [Math.cos(a), 0, Math.sin(a)], out: [Math.sin(a), 0, -Math.cos(a)] };
+  return { at: [Math.sin(a) * r, FAT * 1.07 - 0.006 * (2 * s - 1) ** 4, r * (1 - Math.cos(a)) - 0.012], along: [Math.cos(a), 0, Math.sin(a)], out: [Math.sin(a), 0, -Math.cos(a)] };
 };
-const fat = (s) => FAT * Math.min(1, 0.32 + 1.5 * s ** 0.5) * (s < 0.86 ? 1 : lerp(1, 0.3, smooth((s - 0.86) / 0.14))) * (1 - 0.06 * Math.cos(s * 6));
+// The shoulders narrow gradually into a green neck, still part of the first peel.
+const fat = (s) => FAT * Math.min(1, 0.36 + 1.55 * Math.sqrt(s))
+  * lerp(1, 0.26, smooth(clamp((s - 0.735) / 0.265))) * (1 - 0.06 * Math.cos(s * 6));
 const round = (s, a, shrink = 1, five = 0.045) => {
   const c = line(s);
   const r = fat(s) * shrink * (1 + five * Math.cos(a * 5));
@@ -59,8 +60,8 @@ const flesh = (e) => (u, v) => {
 };
 
 const AGES = [
-  { ink: '#A8C24A', spots: 0, says: 'Last Tuesday\'s. Still green' },
-  { ink: '#F4D040', spots: 0.25, says: 'Tonight\'s. Just right' },
+  { ink: '#84AF43', spots: 0, says: 'Last Tuesday\'s. Still green' },
+  { ink: '#A7BC40', spots: 0.035, says: 'Tonight\'s. Just right' },
   { ink: '#E0B030', spots: 1, says: 'Next week\'s. Banana bread' },
 ];
 function skin(pen, w, h, spots) {
@@ -71,14 +72,21 @@ function skin(pen, w, h, spots) {
   ends.addColorStop(0, 'rgba(60,40,20,0.95)');
   ends.addColorStop(0.035, 'rgba(120,120,40,0.45)');
   ends.addColorStop(0.16, 'rgba(255,255,255,0)');
-  ends.addColorStop(0.8, 'rgba(170,190,60,0)');
+  ends.addColorStop(0.7, 'rgba(170,190,60,0)');
   ends.addColorStop(1, 'rgba(120,150,40,0.75)');
   pen.fillStyle = ends;
   pen.fillRect(0, 0, w, h);
-  pen.strokeStyle = 'rgba(120,84,20,0.28)';
+  // Fine fibres run lengthwise, paler on the ridges.
+  for (let i = 0; i < 80; i += 1) {
+    const x = w * hash(i * 2.7);
+    const y = h * hash(i * 5.1);
+    pen.fillStyle = i % 3 ? 'rgba(103,128,38,0.055)' : 'rgba(255,255,200,0.16)';
+    pen.fillRect(x, y, 0.5 + hash(i), -h * (0.1 + 0.35 * hash(i * 4.1)));
+  }
+  pen.strokeStyle = 'rgba(90,105,26,0.18)';
   pen.lineWidth = 3;
   for (const x of [0.2, 0.62]) { pen.beginPath(); for (let y = 0; y <= h; y += 16) pen.lineTo(w * x + 3 * Math.sin(y * 0.05), y); pen.stroke(); }
-  for (let k = 0; k < 40 + 420 * spots; k += 1) {
+  for (let k = 0; k < 3 + 420 * spots; k += 1) {
     const r = 1 + 5 * hash(k * 1.7) ** 3 * (0.4 + spots);
     pen.fillStyle = 'rgba(70,40,14,' + (0.25 + 0.5 * hash(k * 2.3)).toFixed(2) + ')';
     pen.beginPath();
@@ -87,13 +95,10 @@ function skin(pen, w, h, spots) {
   }
 }
 
-// The grower's sticker, on the first strip and going with it, its words along the fruit.
-const patch = (q) => (u, v) => strip(0, q, 1.014)((1.42 - (v - 0.5) * 0.92 - 0.4) / (TAU / 4), 0.53 + (u - 0.5) * 0.12);
 const from = new THREE.Vector3(), to = new THREE.Vector3();
 function show(f) {
   const o = f.own;
-  bend(o.label.geometry, patch(o.peeled[0]), 8, 8);
-  // The stalk stays on the end of it too.
+  // The stalk goes with the first strip.
   const near = lerp(0.12, 0.8, smooth(clamp(o.peeled[0] * 3)));
   from.set(...strip(0, o.peeled[0], near)(0.5, 0.94));
   to.set(...strip(0, o.peeled[0], near)(0.5, 0.995));
@@ -139,28 +144,16 @@ export default {
   make(f) {
     const o = f.own;
     o.skins = AGES.map(({ spots }) => canvasTex(256, 1024, (pen, w, h) => skin(pen, w, h, spots)));
-    o.outer = f.finish({ ink: AGES[1].ink, map: o.skins[1], rough: 0.48, coat: 0.18, worn: 0.12, dirt: '#5A3A10', soft: 0.45, side: THREE.DoubleSide });
+    o.outer = f.finish({ ink: AGES[1].ink, map: o.skins[1], rough: 0.54, coat: 0.14, worn: 0.23, dirt: '#5A3A10', soft: 0.45, side: THREE.DoubleSide });
     const pith = f.finish({ ink: '#F2E6B8', rough: 0.85, worn: 0.25, dirt: '#C8A860', soft: 0.6, side: THREE.DoubleSide });
     const cream = f.finish({ ink: '#DCC284', rough: 0.6, worn: 0.18, dirt: '#D8BC7C', soft: 0.7, side: THREE.DoubleSide });
     o.strips = [0, 1, 2, 3].map((k) => ({ outer: f.put(sheet(strip(k, 0), NU, NV), o.outer), inner: f.put(sheet(strip(k, 0, 0.955), NU, NV), pith) }));
     o.meat = f.put(sheet(flesh(0.97), 24, 30), cream);
     // The stalk goes with the first strip, the dark tip stays.
     const top = line(1);
-    o.stalk = f.put(turned([[4.6, 0], [4.0, 5], [3.6, 11], [4.4, 16], [4.8, 18, 1], [3.6, 18.6], [0, 18.2]].map(([r, y, h]) => [r * MM, y * MM, h]), { sides: 10, wave: (a) => 1 + 0.08 * Math.cos(a * 5) }), f.finish({ ink: '#8A8A34', rough: 0.7, worn: 0.6, dirt: '#3A2810' }), top.at);
+    o.stalk = f.put(turned([[3.8, -1], [3.4, 5], [2.9, 18], [3.6, 23], [3.8, 24, 1], [2.9, 24.5], [0, 24.1]].map(([r, y, h]) => [r * MM, y * MM, h]), { sides: 10, wave: (a) => 1 + 0.08 * Math.cos(a * 5) }), f.finish({ ink: '#899936', rough: 0.7, worn: 0.6, dirt: '#3A2810' }), top.at);
     const tip = line(0);
-    f.put(new THREE.SphereGeometry(5.2 * MM, 12, 8).scale(0.6, 1, 1), f.finish({ ink: '#2A1C10', rough: 0.9, worn: 0.4 }), tip.at);
-    // A grower's sticker, on the side that shows.
-    const label = canvasTex(256, 256, (pen, w) => {
-      pen.clearRect(0, 0, w, w);
-      pen.fillStyle = '#1E4A9C';
-      pen.beginPath(); pen.ellipse(w / 2, w / 2, w * 0.48, w * 0.36, 0, 0, TAU); pen.fill();
-      pen.strokeStyle = '#F6E27A'; pen.lineWidth = 8;
-      pen.beginPath(); pen.ellipse(w / 2, w / 2, w * 0.42, w * 0.3, 0, 0, TAU); pen.stroke();
-      pen.fillStyle = '#FFFFFF'; pen.textAlign = 'center';
-      pen.font = '800 36px ' + FACE; pen.fillText('VILLENGARD', w / 2, w * 0.5, w * 0.74);
-      pen.font = '600 22px ' + FACE; pen.fillText('formerly weapons', w / 2, w * 0.62, w * 0.62);
-    });
-    o.label = f.put(sheet(patch(0), 8, 8), f.finish({ map: label, cut: true, rough: 0.35, coat: 0.5, worn: 0.2, side: THREE.DoubleSide }));
+    f.put(new THREE.SphereGeometry(4.9 * MM, 12, 8).scale(0.6, 1, 1), f.finish({ ink: '#2A1C10', rough: 0.9, worn: 0.4 }), tip.at);
     o.age = 1;
     fresh(f);
   },
