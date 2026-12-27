@@ -1,4 +1,4 @@
-// A clockwork tin toy of 1964: a pepper pot of a tyrant, 11 cm tall, pot bellied, printed in red and gold
+// A clockwork tin toy of 1964: a pepper pot of a tyrant, 11 cm tall, in worn bronze
 // with a scowl over its eye and two medals it gave itself, its key in its back. First click: the key winds,
 // it wakes, trundles off and barks. Second: a pencil bars its way; it looks at the pencil, at the owner, and
 // floats over with its wheels hanging and its eye half shut, horribly smug. Third: it goes home the long way
@@ -17,46 +17,55 @@ const chips = (pen, w, h, count, seed) => {
   for (let k = 0; k < count; k += 1) {
     const r = (n) => hash(k * n + seed);
     const [x, y, size] = [r(1.7) * w, r(3.3) < 0.75 ? (r(5.1) < 0.5 ? r(7.3) * 9 : h - r(7.3) * 9) : r(5.9) * h, 2 + 8 * r(9.1) ** 2];
-    for (const [ink, grow] of [['#4A1410', 1.6], ['#C9C6BC', 0]]) {
+    for (const [ink, grow] of [['#35281B', 1.6], ['#99876D', 0]]) {
       pen.fillStyle = ink; pen.beginPath();
       for (let j = 0; j < 7; j += 1) { const a = (j / 7) * TAU; const d = (size + grow) * (0.55 + 0.6 * hash(k * 13 + j + seed)); pen[j ? 'lineTo' : 'moveTo'](x + Math.cos(a) * d * 1.5, y + Math.sin(a) * d * 0.8); }
       pen.fill();
     }
   }
 };
-// The print on its skirt: twelve panels, red and dark red by turns, each lined in gold with a ring for its studs.
+// The skirt is pressed flat between folds. Shade the sockets into the metal.
+const SIDES = 12;
+const HEM = 0.011;
+const WAIST = 0.055;
+const ROWS = [0.017, 0.0275, 0.038, 0.0485];
 const skirtPrint = () => canvasTex(1024, 256, (pen, w, h) => {
-  const wide = w / 12;
-  for (let k = 0; k < 12; k += 1) {
+  const wide = w / SIDES;
+  for (let k = 0; k < SIDES; k += 1) {
     const x = k * wide;
-    pen.fillStyle = k % 2 ? '#B4231A' : '#6A1013'; pen.fillRect(x, 0, wide, h);
     const g = pen.createLinearGradient(x, 0, x + wide, 0);
-    for (const [at, a] of [[0, 'rgba(30,0,0,0.5)'], [0.3, 'rgba(255,190,150,0.2)'], [0.55, 'rgba(255,190,150,0)'], [1, 'rgba(30,0,0,0.5)']]) g.addColorStop(at, a);
-    pen.fillStyle = g; pen.fillRect(x, 0, wide, h);
-    pen.strokeStyle = '#E3B04B'; pen.lineWidth = 3.5; pen.strokeRect(x + 7, 20, wide - 14, h - 44);
-    pen.strokeStyle = '#F0DDB4'; pen.lineWidth = 1.2; pen.strokeRect(x + 13, 27, wide - 26, h - 58);
+    g.addColorStop(0, '#372F25');
+    g.addColorStop(0.045, '#786553');
+    g.addColorStop(0.14, '#635344');
+    g.addColorStop(0.89, '#56483B');
+    g.addColorStop(1, '#362B22');
+    pen.fillStyle = g;
+    pen.fillRect(x, 0, wide + 1, h);
+    for (const y of ROWS) {
+      const cx = x + wide / 2;
+      const cy = h * (WAIST - y) / (WAIST - HEM);
+      const shade = pen.createRadialGradient(cx, cy, 12, cx, cy, 33);
+      shade.addColorStop(0, 'rgba(19,14,10,0.92)');
+      shade.addColorStop(1, 'rgba(19,14,10,0)');
+      pen.fillStyle = shade;
+      pen.fillRect(cx - 33, cy - 33, 66, 66);
+    }
   }
-  pen.fillStyle = '#E3B04B'; pen.fillRect(0, 0, w, 9); pen.fillRect(0, h - 12, w, 12);
   chips(pen, w, h, 46, 3);
 });
-// The print on its dome: gold rays from the crown, a riveted band, and a scowl.
+// A spun dome with a riveted band and the toy's painted scowl.
 const domePrint = () => canvasTex(1024, 256, (pen, w, h) => {
-  pen.fillStyle = '#B4231A'; pen.fillRect(0, 0, w, h);
-  for (let k = 0; k < 16; k += 1) {
-    const x = ((k + 0.5) / 16) * w;
-    pen.fillStyle = k % 2 ? '#E3B04B' : '#7A1414';
-    pen.beginPath(); pen.moveTo(x - 22, 0); pen.lineTo(x + 22, 0); const long = k > 1 && k < 14 ? 178 : 100; pen.lineTo(x + 7, long - 26); pen.lineTo(x, long); pen.lineTo(x - 7, long - 26); pen.fill();
-  }
-  pen.fillStyle = '#6A1013'; pen.fillRect(0, h - 44, w, 44);
-  pen.fillStyle = '#E3B04B'; pen.fillRect(0, h - 48, w, 4); pen.fillRect(0, h - 7, w, 7);
+  pen.fillStyle = '#6D5B48'; pen.fillRect(0, 0, w, h);
+  pen.fillStyle = '#382E26'; pen.fillRect(0, h - 44, w, 44);
+  pen.fillStyle = '#99805A';
   for (let k = 0; k < 32; k += 1) { pen.beginPath(); pen.arc(((k + 0.5) / 32) * w, h - 25, 5.5, 0, TAU); pen.fill(); }
   chips(pen, w, h, 26, 11);
-  for (const [x, way] of [[0, 1], [w, -1]]) for (const [ink, thick] of [['#F0DDB4', 21], ['#1D1010', 13]]) {
+  for (const [x, way] of [[0, 1], [w, -1]]) for (const [ink, thick] of [['#A49172', 19], ['#1D1915', 13]]) {
     pen.strokeStyle = ink; pen.lineWidth = thick; pen.lineCap = 'round';
     pen.beginPath(); pen.moveTo(x + way * 30, 146); pen.quadraticCurveTo(x + way * 70, 112, x + way * 112, 120); pen.stroke();
   }
 });
-const collarPrint = () => canvasTex(512, 64, (pen, w, h) => { pen.fillStyle = '#8E1916'; pen.fillRect(0, 0, w, h); chips(pen, w, h, 24, 29); });
+const collarPrint = () => canvasTex(512, 64, (pen, w, h) => { pen.fillStyle = '#42372E'; pen.fillRect(0, 0, w, h); chips(pen, w, h, 24, 29); });
 // The pencil: its paint with a maker's stamp and tooth marks, and the scallops a sharpener leaves.
 const pencilPrint = () => canvasTex(256, 384, (pen, w, h) => {
   pen.fillStyle = '#C27E14'; pen.fillRect(0, 0, w, h);
@@ -74,10 +83,14 @@ const pointPrint = () => canvasTex(256, 64, (pen, w, h) => {
   pen.fillStyle = '#C27E14'; for (let k = 0; k < 6; k += 1) { pen.beginPath(); pen.ellipse(((k + 0.5) / 6) * w, h, w / 12, 22, 0, 0, TAU); pen.fill(); }
 });
 
-// Its belly from hem to waist, and how wide it is at a height.
-const BELLY = [[0.0325, 0.0105], [0.0348, 0.018], [0.0338, 0.030], [0.0292, 0.043], [0.0235, 0.055]];
-const girth = (y) => { const k = clamp(BELLY.findIndex((p) => p[1] > y), 1, 4); const [a, b] = [BELLY[k - 1], BELLY[k]]; return mix(a[0], b[0], clamp((y - a[1]) / (b[1] - a[1]))); };
-const lean = (y) => Math.atan2(girth(y - 0.003) - girth(y + 0.003), 0.006);
+const BELLY = [[0.033, HEM], [0.024, WAIST]];
+const girth = (y) => mix(BELLY[0][0], BELLY[1][0], (y - HEM) / (WAIST - HEM));
+const lean = Math.atan2(girth(HEM) - girth(WAIST), WAIST - HEM);
+const pressed = (profile) => {
+  const g = lathe(profile, SIDES, 1).toNonIndexed();
+  g.computeVertexNormals();
+  return g;
+};
 
 export default {
   id: 'tinpot',
@@ -85,10 +98,11 @@ export default {
   build() {
     const g = new THREE.Group();
     const play = clockwork();
-    const [brass, gold, steel] = [metals.brass(), metals.gold(), metals.steel()];
-    const red = mat('#FFFFFF', { rough: 0.34, metal: 0.4, map: skirtPrint() });
-    const plain = mat('#FFFFFF', { rough: 0.34, metal: 0.4, map: collarPrint() });
-    const crown = mat('#FFFFFF', { rough: 0.32, metal: 0.4, map: domePrint() });
+    const [brass, steel] = [metals.oldBrass(), metals.steel()];
+    const bronze = mat('#89784D', { rough: 0.4, metal: 0.83, shine: 0.62 });
+    const skirt = mat('#FFFFFF', { rough: 0.54, metal: 0.66, shine: 0.65, map: skirtPrint() });
+    const plain = mat('#FFFFFF', { rough: 0.54, metal: 0.66, shine: 0.65, map: collarPrint() });
+    const crown = mat('#FFFFFF', { rough: 0.46, metal: 0.68, shine: 0.72, map: domePrint() });
     const black = mat('#2A2220', { rough: 0.45, metal: 0.3 });
 
     // The pencil: six sided, sharpened, chewed at its other end.
@@ -98,7 +112,7 @@ export default {
     put(pencil, along(six, 0), mat('#FFFFFF', { rough: 0.35, map: pencilPrint() }));
     put(pencil, along(new THREE.CylinderGeometry(0.0011, 0.0039, 0.0125, 24), 0.03725), mat('#FFFFFF', { rough: 0.75, map: pointPrint() }));
     put(pencil, along(new THREE.CylinderGeometry(0.0002, 0.0011, 0.004, 16), 0.0455), black);
-    put(pencil, along(new THREE.CylinderGeometry(0.004, 0.004, 0.009, 32), -0.0345), brass);
+    put(pencil, along(new THREE.CylinderGeometry(0.004, 0.004, 0.009, 32), -0.0345), metals.brass());
     put(pencil, along(new THREE.SphereGeometry(0.0037, 20, 8).scale(1, 1.4, 1), -0.039), mat('#C7776C', { rough: 0.9 }));
     shade(g, 0.006, 0.042, 0.55, [0.088, -0.004]);
 
@@ -106,29 +120,31 @@ export default {
     const toy = group(g);
     const body = group(toy);
     // Bumper, belly, waist, slatted collar.
-    put(body, lathe([[0, 0.004], [0.034, 0.003, 1], [0.0362, 0.0036], [0.0366, 0.0066], [0.0352, 0.0094], [0.0326, 0.0112]], 40, 1), black);
-    put(body, lathe(BELLY.map((p, k) => (k % 4 ? p : [...p, 1])), 44, 2), red);
+    put(body, pressed([[0, 0.003], [0.0405, 0.003], [0.0415, 0.004], [0.0415, 0.009], [0.038, 0.011], [0.032, 0.011]]), black);
+    put(body, pressed([[0.039, 0.0105], [0.038, 0.0113], [0.033, 0.0118]]), plain);
+    put(body, pressed(BELLY), skirt);
     put(body, lathe([[0.0235, 0.0545, 1], [0.0252, 0.0556], [0.0252, 0.0578], [0.0228, 0.0588, 1], [0.0228, 0.0705, 1], [0.0244, 0.0714], [0.0238, 0.0738], [0.0185, 0.0748, 1]], 40, 2), plain);
     const studs = [];
-    for (let k = 0; k < 12; k += 1) for (const [y, r] of [[0.0185, 0.0043], [0.0305, 0.0038], [0.0415, 0.0032]]) {
-      studs.push(new THREE.SphereGeometry(r, 14, 3, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2 - lean(y)).translate(0, y, girth(y) - 0.0002).rotateY(((k + 0.5) / 12) * TAU));
+    const face = Math.cos(Math.PI / SIDES);
+    for (let k = 0; k < SIDES; k += 1) for (const y of ROWS) {
+      studs.push(new THREE.SphereGeometry(0.00395, 14, 4, 0, TAU, 0, Math.PI / 2).rotateX(Math.PI / 2 - lean).translate(0, y, girth(y) * face - 0.0002).rotateY(((k + 0.5) / SIDES) * TAU));
     }
     for (const y of [0.0567, 0.0726]) studs.push(new THREE.TorusGeometry(y < 0.06 ? 0.0252 : 0.0242, 0.0006, 4, 36).rotateX(Math.PI / 2).translate(0, y, 0));
     // The grille it barks through, between its arms.
     for (const y of [0.0612, 0.0637, 0.0662, 0.0687]) studs.push(new THREE.TorusGeometry(0.0229, 0.0006, 4, 7, 0.5).rotateZ(Math.PI / 2 - 0.25).rotateX(Math.PI / 2).translate(0, y, 0));
     for (let k = 0; k < 18; k += 1) { const a = (k / 18) * TAU; if (Math.abs(Math.sin(a / 2)) > 0.45) studs.push(new THREE.CapsuleGeometry(0.0014, 0.0088, 2, 6).translate(0, 0.0646, 0.0228).rotateY(a)); }
-    put(body, weld(studs), gold);
+    put(body, weld(studs), bronze);
     // Two halves of tin meet at its sides, tabs of one folded through the other.
     const seams = [];
     for (const side of [-1, 1]) {
       seams.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(BELLY.map(([r, y]) => new THREE.Vector3(side * (r + 0.0001), y, 0))), 12, 0.0006, 5));
-      for (const y of [0.0245, 0.036, 0.047]) seams.push(new THREE.CapsuleGeometry(0.0011, 0.0036, 2, 6).rotateX(Math.PI / 2).rotateZ(side * lean(y)).translate(side * (girth(y) + 0.0004), y, 0.0012));
+      for (const y of [0.0245, 0.036, 0.047]) seams.push(new THREE.CapsuleGeometry(0.0011, 0.0036, 2, 6).rotateX(Math.PI / 2).rotateZ(side * lean).translate(side * (girth(y) + 0.0004), y, 0.0012));
     }
-    put(body, weld(seams), steel);
+    put(body, weld(seams), brass);
     // The medals it gave itself.
-    const pin = (geometry, a) => geometry.scale(1.3, 1.3, 1).rotateX(-lean(0.049)).translate(0, 0.0478, girth(0.0478) + 0.0012).rotateY(a);
-    put(body, weld([-0.11, 0.11].map((a) => pin(new THREE.CylinderGeometry(0.0023, 0.0023, 0.0008, 24).rotateX(Math.PI / 2).translate(0, -0.0012, 0), a))), brass);
-    put(body, weld([-0.11, 0.11].map((a) => pin(new THREE.CapsuleGeometry(0.0013, 0.0016, 2, 8).scale(1, 1, 0.4).translate(0, 0.0026, 0), a))), mat('#2E5A7C', { rough: 0.7 }));
+    const pin = (geometry, a) => geometry.scale(0.62, 0.62, 1).rotateX(-lean).translate(0, 0.0478, girth(0.0478) - 0.00015).rotateY(a);
+    put(body, weld([-0.065, 0.065].map((a) => pin(new THREE.CylinderGeometry(0.0023, 0.0023, 0.0008, 24).rotateX(Math.PI / 2).translate(0, -0.0012, 0), a))), brass);
+    put(body, weld([-0.065, 0.065].map((a) => pin(new THREE.CapsuleGeometry(0.0013, 0.0016, 2, 8).scale(1, 1, 0.4).translate(0, 0.0026, 0), a))), mat('#2E5A7C', { rough: 0.7 }));
     // Two wheels under the hem, that hang when there is nothing under them.
     const wheels = [-1, 1].map((x) => { const w = group(body, [x * 0.019, 0.0062, 0]); put(w, new THREE.CylinderGeometry(0.0062, 0.0062, 0.0036, 28).rotateZ(Math.PI / 2), mat('#3A3230', { rough: 0.8 })); put(w, weld([0, 1, 2, 3].map((k) => new THREE.CylinderGeometry(0.0009, 0.0009, 0.0042, 8).rotateZ(Math.PI / 2).translate(0, 0.0036 * Math.sin(k * TAU / 4), 0.0036 * Math.cos(k * TAU / 4)))), brass); return w; });
     // Arms: a whisk and a plunger, each in a ball.
@@ -136,13 +152,13 @@ export default {
     const [whisk, plunger] = [arm(-0.0115), arm(0.0115)];
     [whisk.rotation.y, plunger.rotation.y] = [-0.22, 0.22];
     put(whisk, weld([0, 1, 2].map((k) => new THREE.TorusGeometry(0.0042, 0.00045, 4, 18).scale(1, 1.8, 1).rotateX(Math.PI / 2).rotateZ((k / 3) * Math.PI).translate(0, 0, 0.0305))), steel);
-    put(plunger, lathe([[0, 0], [0.0018, 0, 1], [0.0024, 0.002], [0.0064, 0.006], [0.0069, 0.0076], [0.0058, 0.0072], [0.001, 0.003]], 32, 2).rotateX(Math.PI / 2).translate(0, 0, 0.0235), mat('#7A2E22', { rough: 0.7, side: THREE.DoubleSide }));
+    put(plunger, lathe([[0, 0], [0.0018, 0, 1], [0.0024, 0.002], [0.0064, 0.006], [0.0069, 0.0076], [0.0058, 0.0072], [0.001, 0.003]], 32, 2).rotateX(Math.PI / 2).translate(0, 0, 0.0235), mat('#282422', { rough: 0.7, side: THREE.DoubleSide }));
     // The head turns on its collar; the eye nods on its stalk.
     const head = group(body, [0, 0.0744, 0]);
     put(head, lathe([[0.0175, 0, 1], [0.0175, 0.003, 1], [0.0232, 0.0038], [0.0236, 0.0052], [0.0228, 0.0064, 1]], 44, 2), black);
     const dome = Array.from({ length: 9 }, (_, k) => { const a = (k / 8) * Math.PI / 2; return [0.0226 * Math.cos(a) ** 0.86, 0.0064 + 0.0265 * Math.sin(a)]; });
     put(head, lathe(dome, 44, 1), crown);
-    put(head, new THREE.TorusGeometry(0.0232, 0.0008, 5, 40).rotateX(Math.PI / 2).translate(0, 0.0064, 0), gold);
+    put(head, new THREE.TorusGeometry(0.0232, 0.0008, 5, 40).rotateX(Math.PI / 2).translate(0, 0.0064, 0), bronze);
     const lamp = mat('#F0A040', { rough: 0.12, glow: '#FF9A30', power: 0.35 });
     const ears = (geometry, up) => weld([-1, 1].map((x) => geometry().translate(0, up, 0).rotateZ(-x * 0.62).translate(x * 0.0135, 0.0262, 0)));
     put(head, ears(() => lathe([[0.0022, 0, 1], [0.0026, 0.002], [0.004, 0.0034], [0.0041, 0.0042], [0.003, 0.0043, 1]], 24, 1), 0), brass);
@@ -157,16 +173,25 @@ export default {
     put(ball, weld([new THREE.SphereGeometry(0.006, 24, 12), cap(0.00625, 0.11, 0.2, 0.22)]), mat('#F4EBD6', { rough: 0.18 }));
     put(ball, cap(0.00607, 0.66), mat('#C4801E', { rough: 0.2 }));
     put(ball, cap(0.00614, 0.38), mat('#120C0A', { rough: 0.12 }));
-    const lid = put(ball, new THREE.SphereGeometry(0.0067, 28, 8, 0, TAU, 0, Math.PI / 2), mat('#A8201A', { rough: 0.3, metal: 0.4, side: THREE.DoubleSide }));
-    put(lid, new THREE.TorusGeometry(0.0067, 0.0004, 4, 24).rotateX(Math.PI / 2), gold);
+    const lid = put(ball, new THREE.SphereGeometry(0.0067, 28, 8, 0, TAU, 0, Math.PI / 2), mat('#705F4A', { rough: 0.42, metal: 0.65, side: THREE.DoubleSide }));
+    put(lid, new THREE.TorusGeometry(0.0067, 0.0004, 4, 24).rotateX(Math.PI / 2), bronze);
     // The key in its back.
     const key = group(body, [0, 0.036, -0.0312]);
-    put(key, new THREE.CylinderGeometry(0.0016, 0.0016, 0.013, 20).rotateX(Math.PI / 2).translate(0, 0, -0.005), brass);
+    put(key, new THREE.CylinderGeometry(0.0016, 0.0016, 0.018, 20).rotateX(Math.PI / 2).translate(0, 0, -0.003), brass);
     const bow = new THREE.Shape(); for (let k = 0; k <= 32; k += 1) { const a = (k / 32) * TAU; const r = 0.0052 + 0.0098 * Math.abs(Math.cos(a)) ** 1.6; bow[k ? 'lineTo' : 'moveTo'](r * Math.cos(a), r * Math.sin(a)); };
     put(key, cut(shape(bow, [circle(0.0029, 0.0088), circle(0.0029, -0.0088)]), 0.0026, 0.0005, 9), brass, [0, 0, -0.0135]);
 
-    // The warm patch it throws on the desk as it floats.
-    const lift = put(g, new THREE.PlaneGeometry(0.12, 0.12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#FFA548', map: glow.material.map, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), [0, 0.0012, 0]);
+    // The underside lights only while airborne. The glow follows the wheels
+    // across the desk while the blue rim and the white ports tilt with the toy.
+    const engine = group(body);
+    const rim = pressed([[0.036, 0.0028], [0.0395, 0.0028], [0.0395, 0.0032]]);
+    put(engine, rim, lit('#565CFF', 1.6));
+    const ports = [new THREE.CylinderGeometry(0.013, 0.013, 0.001, 24).translate(0, 0.0023, 0)];
+    for (let k = 0; k < 8; k += 1) ports.push(new THREE.CylinderGeometry(0.0036, 0.0036, 0.001, 12).translate(0, 0.0023, 0.029).rotateY(k * TAU / 8));
+    put(engine, weld(ports), lit('#DAEDFF', 1.5));
+    const flare = halo(engine, '#595BFF', 0.16, [0, -0.004, 0]);
+    engine.visible = false;
+    const lift = put(g, new THREE.PlaneGeometry(0.12, 0.12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#536BFF', map: glow.material.map, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }), [0, 0.0012, 0]);
     const hidden = hide(5, toy, [0, 0.05, 0.03]);
     const state = { n: 0, x: HOME[0], z: HOME[1], yaw: HOME[2], y: 0, run: 0, bark: 0, droop: 0.7, look: 0, down: 0, smug: 0, roll: 0 };
     const [nod, sway, turn, blink] = [spring(0, 14, 0.3), spring(0, 17, 0.22), spring(0, 9, 0.6), spring(0.35, 16, 0.6)];
@@ -237,7 +262,10 @@ export default {
         state.roll += step * (state.run * 9 * (1 - 0.85 * state.down) + clamp(state.y * 40) * 3);
         for (const w of wheels) { w.rotation.x = state.roll; w.position.y = 0.0062 - 0.0055 * clamp(state.y * 60); }
         lift.position.x = state.x; lift.position.z = state.z;
-        lift.material.opacity = 0.75 * clamp(state.y * 34);
+        const flying = clamp(state.y * 34);
+        engine.visible = flying > 0.02;
+        flare.material.opacity = 0.85 * flying;
+        lift.material.opacity = flying;
         // Its lid: shut when run down, half shut when pleased with itself, wide when it barks.
         // Run down, it still opens the eye a crack now and then to see who is there.
         const peek = !play.busy && state.droop > 0.5 && t % 8 > 6.6 ? 1 : 0;
