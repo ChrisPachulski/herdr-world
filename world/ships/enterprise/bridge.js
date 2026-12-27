@@ -45,19 +45,19 @@ function colors(kelvin) {
   return {
     ...kelvin,
     stationWash,
-    shell: lit('#BBC1BB', 0.39, 0.09, '#85968E', 0.10),
-    helmShell: lit('#E1E2D8', 0.31, 0.12, '#CCD2C5', 0.20),
-    wall: lit('#87979A', 0.52, 0.09, '#586C72', 0.15),
-    ceiling: lit('#A5AFAB', 0.48, 0.08, '#748E8B', 0.10),
-    trim: lit('#7F929A', 0.35, 0.29, '#647E87', 0.22),
-    chrome: lit('#C6D5DB', 0.22, 0.46, '#8DA8B4', 0.36),
-    black: lit('#263037', 0.31, 0.13, '#192B32', 0.37),
-    edge: lit('#41525A', 0.42, 0.08, '#334750', 0.31),
-    leather: lit('#713630', 0.48, 0, '#4B241F', 0.27),
-    cushion: lit('#242C32', 0.5, 0, '#263745', 0.17),
-    seam: lit('#6D7377', 0.52, 0, '#4C5860', 0.21),
-    floor: lit('#633932', 0.46, 0.07, '#48241C', 0.23),
-    wood: lit('#623A32', 0.27, 0.07, '#48271E', 0.25),
+    shell: lit('#BBC1BB', 0.39, 0.09),
+    helmShell: lit('#E1E2D8', 0.31, 0.12),
+    wall: lit('#87979A', 0.52, 0.09),
+    ceiling: lit('#A5AFAB', 0.48, 0.08),
+    trim: lit('#7F929A', 0.35, 0.29),
+    chrome: lit('#C6D5DB', 0.22, 0.46),
+    black: lit('#263037', 0.31, 0.13),
+    edge: lit('#41525A', 0.42, 0.08),
+    leather: lit('#713630', 0.48),
+    cushion: lit('#242C32', 0.5),
+    seam: lit('#6D7377', 0.52),
+    floor: lit('#633932', 0.46, 0.07),
+    wood: lit('#623A32', 0.27, 0.07),
     dome: lit('#578A90', 0.27, 0.12, '#266777', 0.65),
     deckLens: lit('#DCE5D9', 0.38, 0.04, '#E6F0E2', 0.72),
     throttleRed: lit('#A32B20', 0.25, 0.03, '#91180E', 0.43),
@@ -1240,7 +1240,7 @@ function bridgeLights(g) {
     g.add(light);
     return { light, white: light.color.clone(), power };
   });
-  const fill = new THREE.HemisphereLight('#DEEAEA', '#5D626C', 0.63);
+  const fill = new THREE.HemisphereLight('#DEEAEA', '#5D626C', 0.7);
   g.add(fill);
   return { lamps, fill, fillColor: fill.color.clone() };
 }
@@ -1295,13 +1295,15 @@ export function build({ zones, mats }) {
 function worn(room, m, moving) {
   const ship = 'enterprise-bridge';
   palette(ship, {
-    sky: new THREE.Color('#34414A').multiplyScalar(0.5),
-    ground: new THREE.Color('#3A2420').multiplyScalar(0.35),
+    sky: new THREE.Color('#34414A').multiplyScalar(1.1),
+    ground: new THREE.Color('#3A2A28').multiplyScalar(0.8),
     ahead: new THREE.Color('#9FC8D0').multiplyScalar(0.45),
   });
   m.ceiling.color.multiplyScalar(0.5);
   m.ceiling.emissiveIntensity *= 0.5;
-  // The deck polished, so the lamps stand in it; the walls glow less from within, so creases read.
+  // Nothing but the lamps and the lit deck glows from within: what the lamps do not reach is lit by
+  // the fill (palette, above) and the room's soft light (bridgeLights), and the chrome and trim
+  // mirror the room. The deck is polished, so the lamps stand in it.
   for (const name of ['floor', 'wood', 'floorFinish', 'deck']) if (m[name]) m[name].roughness = 0.1;
   for (const name of ['shell', 'helmShell', 'wall', 'trim', 'edge']) m[name].emissiveIntensity *= 0.6;
   // What its polished deck and chrome mirror: a near-black ceiling crossed by warm light bars,
@@ -1316,9 +1318,9 @@ function worn(room, m, moving) {
     floorFinish: { grime: 0.2, chips: 0, relief: 0.1, mirror: 3.6, spread: 0.12, dirt: '#2A1614', bare: '#8A5A50' },
     wood: { grime: 0.25, chips: 0, relief: 0.1, mirror: 0.8, spread: 0.12, dirt: '#2A1614' },
     deck: { grime: 0.2, chips: 0, relief: 0.1, mirror: 4, spread: 0.12 },
-    chrome: { grime: 0.3, chips: 0, relief: 0.1, mirror: 0.7 },
+    chrome: { grime: 0.3, chips: 0, relief: 0.1, mirror: 1.5 },
     alloy: { grime: 0.35, chips: 0, relief: 0.15, mirror: 0.55 },
-    trim: { grime: 0.45, mirror: 0.35 },
+    trim: { grime: 0.45, mirror: 0.8 },
     leather: { grime: 0.35, chips: 0, relief: 0.2, spread: 0.2, dirt: '#2A1210' },
     cushion: { grime: 0.35, chips: 0, relief: 0.2 },
     deckLens: { grime: 0.05, chips: 0, relief: 0, spread: 0, mirror: 3, fill: 0.6 },
@@ -1524,7 +1526,7 @@ function lightBridge(own, phase, sky, alert, t) {
     light.intensity = power * flightDim * (alert ? 0.44 + pulse * 0.43 : own.level);
   }
   own.fill.color.copy(own.fillColor).lerp(alert ? alertColor : tint, alert ? 0.36 : sky ? 0.2 : 0);
-  own.fill.intensity = 0.52 * flightDim * (alert ? 0.61 + pulse * 0.24 : own.level);
+  own.fill.intensity = 0.7 * flightDim * (alert ? 0.61 + pulse * 0.24 : own.level);
   own.alarm.color.set(alert && pulse > 0.74 ? '#FC634E' : '#643D3E');
 }
 
