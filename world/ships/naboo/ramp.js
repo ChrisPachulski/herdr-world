@@ -17,9 +17,10 @@
 //
 // Everything in the room is in the room's coordinates (plan.js): the main deck at y = 0.
 import { THREE, std, basic, canvasTex, sign, text } from '../../../storyboard/rig.js';
-import { HOLE, HINGE_Y, DOWN, RAMP, RAMP_HALF, RAMP_LAMPS, FLUSH, HOUSING_HALF, treadMaterial, rampTurn, over, under } from './hull.js';
+import { roundedBox, smoothed, wear } from '../../../storyboard/shipkit.js';
+import { HOLE, HINGE_Y, DOWN, RAMP, RAMP_HALF, RAMP_LAMPS, FLUSH, HOUSING_HALF, rampPaint, rampTurn, over, under } from './hull.js';
 import { THRESHOLD, RAMP_ROOM, RAMP_WAY, GROW, rampY, toRoom } from './plan.js';
-import { bin, block, cube, quad, rod, mesh, hitBox, blink, roundel, openWall, fabric, TONE, GLOWS } from './kit.js';
+import { bin, block, cube, quad, rod, mesh, hitBox, blink, roundel, fabric, TONE, GLOWS } from './kit.js';
 
 const HEAD = RAMP_WAY.head;                         // z where the tread meets the main deck
 const OUTER = RAMP_ROOM.outer;                      // how far past the doorway the tread is kept
@@ -47,7 +48,7 @@ export const AREAS = [
     id: 'ramp',
     name: 'The ramp',
     zone: 'hold',
-    budget: 6000,
+    budget: 17500,
     lights: 1,
     spawn: { at: [0, rampY(5.4), 5.4], facing: 0 },
     shapes: [
@@ -108,43 +109,125 @@ function grille(pen, w, h) {
 
 // The well's sides, a metre and a half of them across the canvas: dark machinery panels in pale
 // grey frames, a ribbed band along their foot and a row of small round lamps over it, as the bay
-// over the ramp shows its lamps in rows (frame 15). The material lights it faintly by itself, so the
-// bay reads dark but shaped from beside the ship, not as a black box.
+// over the ramp shows its lamps in rows (frame 15). The frames, the panels in them and the lamps are
+// moulded over the picture (panels, bead), each coloured by a spot of it (SPOT); the lamps' own spot
+// lies behind a moulded panel, where it is never seen.
+const BAY = 1.5;                                    // metres one picture covers, each way
+const PANELS = [[0.04, 0.46], [0.54, 0.96]];        // the two panels across it, and their top and foot down it
+const PANEL = [0.18, 0.78];
+const BEADS = { across: [0.25, 0.75], down: 0.81, r: 0.027 };   // the lamps' places in it, and how big each is in metres
+const SPOT = { frame: [0.04, 0.5], panel: [0.25, 0.5], bead: [0.25, 0.7] };
+
+function lit(pen, w, h) {
+  pen.fillStyle = '#F2F4F6';
+  pen.fillRect((SPOT.bead[0] - 0.03) * w, (0.97 - SPOT.bead[1]) * h, 0.06 * w, 0.06 * h);
+}
+
 function tunnelPaint(pen, w, h) {
   pen.fillStyle = '#4D4B54';
   pen.fillRect(0, 0, w, h);
   pen.strokeStyle = '#797680';
-  pen.lineWidth = 4;
-  for (const [x0, x1] of [[0.04, 0.46], [0.54, 0.96]]) pen.strokeRect(x0 * w, 0.18 * h, (x1 - x0) * w, 0.6 * h);
+  pen.lineWidth = w / 64;
+  for (const [x0, x1] of PANELS) pen.strokeRect(x0 * w, PANEL[0] * h, (x1 - x0) * w, (PANEL[1] - PANEL[0]) * h);
   pen.fillStyle = '#3C4147';
   pen.fillRect(0, 0.84 * h, w, 0.16 * h);
   pen.fillStyle = '#23262A';
   for (let x = 0; x < w; x += w / 12) pen.fillRect(x, 0.86 * h, w / 30, 0.12 * h);
-  pen.fillStyle = '#F2F4F6';
-  for (const x of [0.25, 0.75]) {
-    pen.beginPath();
-    pen.arc(x * w, 0.81 * h, 0.018 * h, 0, Math.PI * 2);
-    pen.fill();
-  }
+  lit(pen, w, h);
   pen.fillStyle = '#4A5057';
   pen.fillRect(0, 0, w, 0.05 * h);
 }
 
-function tunnelMaterial() {
-  const picture = canvasTex(256, 256, tunnelPaint);
-  picture.wrapS = THREE.RepeatWrapping;
-  picture.wrapT = THREE.RepeatWrapping;
-  const made = std('#FFFFFF', { rough: 0.7, metal: 0.35, flat: false });
-  made.map = picture;
-  made.emissive.set('#FFFFFF');
-  made.emissiveMap = picture;
-  made.emissiveIntensity = 0.22;
-  return made;
+// The lamps' spot alone, on black: all of the well's sides that shines by itself.
+function beadGlow(pen, w, h) {
+  pen.fillStyle = '#000000';
+  pen.fillRect(0, 0, w, h);
+  lit(pen, w, h);
+}
+
+///////////////
+// Materials
+///////////////
+
+// The Queen's ship is polished daily: brushed metal and the tread's non-slip coat, photographed
+// (storyboard/wear), with next to no grime. What the paint used to give off by itself comes from the
+// ship's own fill, so the bay still reads dark but shaped. Each mirrors a little of the room, which
+// also keeps it out of the plain finishes the room's heaps are joined into (../naboo.js).
+const WORN = { ship: 'naboo', room: 'room', ahead: 0, dirt: '#5A5450', scale: 1.4, grime: 0.03, chips: 0, relief: 0, spread: 0.04, mirror: 0.25 };
+const BRUSHED = { ...WORN, set: 'metal', setScale: 0.4, setStrength: [0.6, 1.4, 0.8] };
+const ENAMEL = { ...WORN, set: 'plastic', setScale: 0.6, setStrength: [0.35, 1.2, 0.8] };
+
+function tunnelMaterials() {
+  const [picture, glow] = [tunnelPaint, beadGlow].map((paint) => {
+    const made = canvasTex(512, 512, paint);
+    made.wrapS = THREE.RepeatWrapping;
+    made.wrapT = THREE.RepeatWrapping;
+    return made;
+  });
+  // One for the well's sides, which are left out of the picture from the hangar, and one for the rest.
+  return [0, 1].map(() => {
+    const made = std('#FFFFFF', { rough: 0.6, metal: 0.35, flat: false });
+    made.map = picture;
+    made.emissive.set('#FFFFFF');
+    made.emissiveMap = glow;
+    made.emissiveIntensity = 0.7;
+    return wear(made, { ...BRUSHED, setStrength: [0.4, 1.2, 0.8], fill: 3.4, mirror: 0.4 });
+  });
+}
+
+// The hull ramp's own face (hull.js), drawn twice as fine for feet that stand on it.
+function treadMaterial() {
+  const made = std('#FFFFFF', { rough: 0.6, metal: 0.2, flat: false });
+  made.map = canvasTex(512, 1536, (pen, w, h) => {
+    pen.scale(2, 2);
+    rampPaint(pen, w / 2, h / 2);
+  });
+  return wear(made, { ...WORN, set: 'grit', setScale: 0.45, setStrength: [0.3, 1, 0.8], fill: 2.6, mirror: 0.15 });
 }
 
 ///////////////
 // Build
 ///////////////
+
+// A made geometry into a heap, its own [x, y, z] along `axes` from `at`; every corner takes the one
+// spot `uv` of the heap's picture. `shown` says, of the way a face looks (three times over, along those
+// axes), whether it is drawn: a part that lies against a wall leaves its back out.
+function pour(into, geometry, at, axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], uv = [0, 0], shown = null) {
+  const { position, normal } = (geometry.index ? geometry.toNonIndexed() : geometry).attributes;
+  const turn = (a) => [0, 1, 2].map((d) => a[0] * axes[0][d] + a[1] * axes[1][d] + a[2] * axes[2][d]);
+  const [a, b, c] = axes;
+  const mirrored = (a[1] * b[2] - a[2] * b[1]) * c[0] + (a[2] * b[0] - a[0] * b[2]) * c[1] + (a[0] * b[1] - a[1] * b[0]) * c[2] < 0;
+  for (let i = 0; i < position.count; i += 3) {
+    if (shown && !shown(...['getX', 'getY', 'getZ'].map((get) => normal[get](i) + normal[get](i + 1) + normal[get](i + 2)))) continue;
+    for (const k of mirrored ? [i, i + 2, i + 1] : [i, i + 1, i + 2]) {
+      into.position.push(...turn([position.getX(k), position.getY(k), position.getZ(k)]).map((v, d) => v + at[d]));
+      into.normal.push(...turn([normal.getX(k), normal.getY(k), normal.getZ(k)]));
+      into.uv.push(...uv);
+    }
+  }
+}
+
+const offWall = (x, y, z) => z > -0.01;
+
+// A flat outline drawn out to `depth`, its edges rolled to `r` inside those sizes.
+const rolled = (shape, depth, r, steps, curveSegments = 4) => smoothed(new THREE.ExtrudeGeometry(shape, {
+  depth: depth - 2 * r, curveSegments, bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelOffset: -r, bevelSegments: steps,
+}).translate(0, 0, r));
+
+// A rectangle about the middle with round corners, as an outline or as the hole in one.
+function rounded(path, w, h, r) {
+  const [x, y] = [w / 2, h / 2];
+  path.moveTo(r - x, -y);
+  path.lineTo(x - r, -y);
+  path.absarc(x - r, r - y, r, -Math.PI / 2, 0);
+  path.lineTo(x, y - r);
+  path.absarc(x - r, y - r, r, 0, Math.PI / 2);
+  path.lineTo(r - x, y);
+  path.absarc(r - x, y - r, r, Math.PI / 2, Math.PI);
+  path.lineTo(-x, r - y);
+  path.absarc(r - x, r - y, r, Math.PI, Math.PI * 1.5);
+  return path;
+}
 
 // The tread: the hull ramp's own face carried on up into the hold, one sloped run from the head
 // down past the doorway, as wide as the tunnel, its round lamps lit along both side bands; a grey
@@ -159,7 +242,12 @@ function treadway(into) {
     for (const d of RAMP_LAMPS.along) {
       const z = HEAD + d * GROW * Math.cos(DOWN);
       if (z > OUTER - 0.1) continue;
-      roundel(into.lamp, [s * RAMP_LAMPS.across * GROW, rampY(z) + 0.008, z], up, RAMP_LAMPS.r * GROW, 12);
+      const at = [s * RAMP_LAMPS.across * GROW, rampY(z) + 0.008, z];
+      const r = RAMP_LAMPS.r * GROW;
+      roundel(into.lamp, at, up, r, 32);
+      // The metal ring each lamp is set in, rolled down to the tread.
+      const ring = new THREE.LatheGeometry([[r + 0.014, -0.008], [r + 0.011, 0], [r + 0.004, 0.003], [r - 0.002, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 24);
+      pour(into.rib, ring, at, [[1, 0, 0], up, [0, -up[2], up[1]]]);
     }
   }
   cube(into.trim, 2 * WELL, 0.03, 0.08, 0, 0.0, HEAD + 0.04, ['-v']);
@@ -178,16 +266,50 @@ function well(into) {
 // plank has open air on both sides, seen from outside.
 const liningBottom = (x, z) => toRoom([x / GROW, under(x / GROW, z / GROW), z / GROW])[1] + 0.015;
 
+// One of the round lamps on the well's sides or the kerb, standing a little off the face.
+function bead(into, x, y, z, s) {
+  const from = into.uv.length;
+  roundel(into, [x - s * 0.004, y, z], [-s, 0, 0], BEADS.r, 20);
+  for (let i = from; i < into.uv.length; i += 2) [into.uv[i], into.uv[i + 1]] = SPOT.bead;
+}
+
+// The panels of the well's sides, wherever they show over the tread: each a rolled frame standing
+// off the wall and in it a panel eased at its edges; and the lamps under them.
+function panels(into, s, x, door) {
+  const axes = [[0, 0, 1], [0, 1, 0], [-s, 0, 0]];
+  for (let bay = 0; AFT + bay * BAY < door; bay += 1) {
+    for (let row = 0; row < 2; row += 1) {
+      const [top, foot] = PANEL.map((v) => -(row + v) * BAY);
+      for (const [u0, u1] of PANELS) {
+        const z0 = AFT + (bay + u0) * BAY;
+        const z1 = Math.min(AFT + (bay + u1) * BAY, door - 0.03);
+        if (z1 - z0 < 0.15 || top < rampY(z1)) continue;
+        const [w, h] = [z1 - z0, top - foot];
+        const at = [x, (top + foot) / 2, (z0 + z1) / 2];
+        const frame = rounded(new THREE.Shape(), w + 0.03, h + 0.03, 0.035);
+        frame.holes.push(rounded(new THREE.Path(), w - 0.03, h - 0.03, 0.02));
+        pour(into, rolled(frame, 0.018, 0.007, 2, 2), at, axes, SPOT.frame, offWall);
+        pour(into, roundedBox(w - 0.07, h - 0.07, 0.022, 0.009, 1), at, axes, SPOT.panel, offWall);
+      }
+      for (const u of BEADS.across) {
+        const [y, z] = [-(row + BEADS.down) * BAY, AFT + (bay + u) * BAY];
+        if (z < door - 0.05 && y > rampY(z) + 0.03) bead(into, x, y, z, s);
+      }
+    }
+  }
+}
+
 // The well's sides from the deck down to the tread, and across its fore end the strip over the
 // doorway's top: all that is seen of the inside from the hold, and all the eye on the ramp sees up
 // to the deck, so it never looks out behind the deck's own edge. They are not drawn in the
 // doorway's picture from the hangar: from outside the plank's sides stay open (openOutside).
 function sides(into) {
   const door = RAMP_ROOM.door + 0.03;
-  const long = (z) => (z - AFT) / 1.5;
+  const long = (z) => (z - AFT) / BAY;
   for (const s of [-1, 1]) {
     const x = s * (WELL + 0.01);
     quad(into.side, [[x, rampY(AFT) - 0.1, AFT], [x, rampY(door) - 0.1, door], [x, 0, door], [x, 0, AFT]], [-s, 0, 0], [[0, 1 + (rampY(AFT) - 0.1) / 1.5], [long(door), 1 + (rampY(door) - 0.1) / 1.5], [long(door), 1], [0, 1]]);
+    panels(into.side, s, x, door);
   }
   quad(into.trim, [[-WELL - 0.01, -0.03, door], [WELL + 0.01, -0.03, door], [WELL + 0.01, 0, door], [-WELL - 0.01, 0, door]], [0, 0, -1]);
 }
@@ -207,27 +329,42 @@ function openOutside(made) {
 function rail(into) {
   const { half, end, high, kerb } = GUARD;
   const from = ARCH_FORE;
+  const ease = 0.012;                               // how far the kerb's edges are rolled
+  const tall = 0.165;                               // how much of the picture the kerb's inner face shows: its ribbed band, up to the lamps
   const inner = (x, z0, z1, s) => {
+    const lip = kerb - ease;
     quad(into.trim, [[x, 0, z0], [x, 0, z1], [x, liningBottom(x, z1), z1], [x, liningBottom(x, z0), z0]], [-s, 0, 0]);
-    quad(into.dark, [[x, liningBottom(x, z0), z0], [x, liningBottom(x, z1), z1], [x, kerb, z1], [x, kerb, z0]], [-s, 0, 0], [[z0 / 1.5, 0], [z1 / 1.5, 0], [z1 / 1.5, 0.2], [z0 / 1.5, 0.2]]);
+    quad(into.dark, [[x, liningBottom(x, z0), z0], [x, liningBottom(x, z1), z1], [x, lip, z1], [x, lip, z0]], [-s, 0, 0], [[z0 / BAY, 0], [z1 / BAY, 0], [z1 / BAY, tall], [z0 / BAY, tall]]);
+    for (let k = Math.floor(z0 / BAY); k * BAY < z1; k += 1) {
+      for (const u of BEADS.across) {
+        const z = (k + u) * BAY;
+        if (z > z0 + 0.04 && z < z1 - 0.04) bead(into.dark, x, lip - 0.035, z, s);
+      }
+    }
   };
-  for (const s of [-1, 1]) {
-    inner(s * WELL, from, end, s);
-    quad(into.rib, [[s * half, 0, from], [s * half, 0, end + 0.04], [s * half, kerb, end + 0.04], [s * half, kerb, from]], [s, 0, 0]);
-    quad(into.rib, [[s * WELL, kerb, from], [s * half, kerb, from], [s * half, kerb, end + 0.04], [s * WELL, kerb, end + 0.04]], [0, 1, 0]);
-  }
-  quad(into.rib, [[-half, 0, end + 0.04], [half, 0, end + 0.04], [half, kerb, end + 0.04], [-half, kerb, end + 0.04]], [0, 0, 1]);
-  quad(into.rib, [[-WELL, kerb, end], [WELL, kerb, end], [WELL, kerb, end + 0.04], [-WELL, kerb, end + 0.04]], [0, 1, 0]);
-  quad(into.rib, [[-WELL, 0, end], [WELL, 0, end], [WELL, kerb, end], [-WELL, kerb, end]], [0, 0, -1]);
   const x = (WELL + half) / 2;
   const z = end + 0.02;
-  for (const [y, thick] of [[high - 0.02, 0.04], [(high + kerb) / 2, 0.02]]) {
-    for (const s of [-1, 1]) cube(into.rib, thick, thick, z - from, s * x, y, (z + from) / 2);
-    cube(into.rib, 2 * x + thick, thick, thick, 0, y, z);
+  for (const s of [-1, 1]) {
+    inner(s * WELL, from, end, s);
+    // Its flat face over the well is the lit one above.
+    pour(into.rib, roundedBox(half - WELL, kerb, z - from, ease, 2), [s * x, kerb / 2, (z + from) / 2], undefined, undefined, (nx) => -s * nx < 2.99);
   }
+  pour(into.rib, roundedBox(2 * half, kerb, 0.04, ease, 2), [0, kerb / 2, z]);
+  // Two round bars, a ball where each turns its corner, on round posts.
+  for (const [y, r] of [[high - 0.02, 0.02], [(high + kerb) / 2, 0.01]]) {
+    for (const s of [-1, 1]) {
+      rod(into.rib, [s * x, y, from], [s * x, y, z], r, 16);
+      pour(into.rib, new THREE.SphereGeometry(r, 16, 6), [s * x, y, z]);
+    }
+    rod(into.rib, [-x, y, z], [x, y, z], r, 16);
+  }
+  const post = (px, pz) => {
+    rod(into.rib, [px, kerb - 0.005, pz], [px, high - 0.03, pz], 0.0175, 16);
+    pour(into.rib, new THREE.LatheGeometry([[0.0174, 0.014], [0.021, 0.004], [0.027, 0]].map(([r, h]) => new THREE.Vector2(r, h)).reverse(), 16), [px, kerb, pz]);
+  };
   const posts = 3;
-  for (const s of [-1, 1]) for (let k = 0; k <= posts; k += 1) cube(into.rib, 0.035, high - kerb - 0.03, 0.035, s * x, (high + kerb) / 2 - 0.015, from + 0.05 + ((z - from - 0.05) * k) / posts);
-  for (const at of [-1, 1]) cube(into.rib, 0.035, high - kerb - 0.03, 0.035, (at * x) / 3, (high + kerb) / 2 - 0.015, z);
+  for (const s of [-1, 1]) for (let k = 0; k <= posts; k += 1) post(s * x, from + 0.05 + ((z - from - 0.05) * k) / posts);
+  for (const at of [-1, 1]) post((at * x) / 3, z);
 }
 
 // The exterior portal must stop at the opening's sides and tread. These faces write depth in
@@ -256,25 +393,53 @@ function maskPortal(zone) {
 // finished on every side: the same face and moulding forward, and capped over the top, down the
 // sides and under its jambs.
 function forward(into) {
-  openWall(into.bulkhead, { at: [0, 0, FORE], along: [1, 0, 0], facing: [0, 0, -1], half: ARCH.half, high: TOP, from: -WELL, to: WELL, top: TOP + 0.11, depth: 0.23, sides: 28 });
-  openWall(into.bulkhead, { at: [0, 0, ARCH_FORE], along: [1, 0, 0], facing: [0, 0, 1], half: ARCH.half, high: TOP, from: -WELL, to: WELL, top: TOP + 0.11, sides: 28 });
   const crown = TOP + 0.11;
-  quad(into.bulkhead, [[-WELL, crown, FORE], [WELL, crown, FORE], [WELL, crown, ARCH_FORE], [-WELL, crown, ARCH_FORE]], [0, 1, 0]);
-  for (const s of [-1, 1]) {
-    quad(into.bulkhead, [[s * WELL, 0, FORE], [s * WELL, 0, ARCH_FORE], [s * WELL, crown, ARCH_FORE], [s * WELL, crown, FORE]], [s, 0, 0]);
-    quad(into.bulkhead, [[s * ARCH.half, 0, FORE], [s * WELL, 0, FORE], [s * WELL, 0, ARCH_FORE], [s * ARCH.half, 0, ARCH_FORE]], [0, -1, 0]);
+  const turn = 0.02;
+  const gate = new THREE.Shape();
+  gate.moveTo(-ARCH.half, 0);
+  gate.lineTo(-WELL, 0);
+  gate.lineTo(-WELL, crown - turn);
+  gate.absarc(turn - WELL, crown - turn, turn, Math.PI, Math.PI / 2, true);
+  gate.lineTo(WELL - turn, crown);
+  gate.absarc(WELL - turn, crown - turn, turn, Math.PI / 2, 0, true);
+  gate.lineTo(WELL, 0);
+  gate.lineTo(ARCH.half, 0);
+  for (let k = 0; k <= ROUND; k += 1) {
+    const a = (Math.PI * k) / ROUND;
+    gate.lineTo(Math.cos(a) * ARCH.half, ARCH.spring + Math.sin(a) * ARCH.half);
   }
-  for (const [f, way] of [[FORE - 0.025, -1], [ARCH_FORE + 0.025, 1]]) moulding(into, f, way);
+  pour(into.bulkhead, rolled(gate, ARCH_FORE - FORE, EDGE, 2), [0, 0, FORE]);
+  for (const [f, way] of [[FORE, -1], [ARCH_FORE, 1]]) moulding(into, f, way);
 }
+
+const ROUND = 56;                                   // the pieces the arch's half circle is drawn in
+const EDGE = 0.015;                                 // how far the gate's own edges are rolled, the moulding tucked back over them
+
+// The moulding round the arch: a band with rolled edges standing off the face, swept up one jamb,
+// over the head and down the other.
 function moulding(into, f, way) {
-  const band = 0.07;
-  const n = 28;
-  for (let k = 0; k < n; k += 1) {
-    const [a, b] = [k, k + 1].map((i) => (Math.PI * i) / n);
-    const p = (t, r) => [Math.cos(t) * r, ARCH.spring + Math.sin(t) * r, f];
-    quad(into.white, [p(a, ARCH.half), p(b, ARCH.half), p(b, ARCH.half + band), p(a, ARCH.half + band)], [0, 0, way]);
+  const [band, proud, r] = [0.07, 0.025, 0.011];
+  const roll = (at, from) => [0, 1, 2, 3].map((k) => {
+    const a = from - (k * Math.PI) / 6;
+    return { out: at + r * Math.cos(a), off: proud - r + r * Math.sin(a), n: [Math.cos(a), Math.sin(a)] };
+  });
+  const profile = [{ out: 0, off: -EDGE, n: [-1, 0] }, ...roll(r, Math.PI), ...roll(band - r, Math.PI / 2), { out: band, off: 0, n: [1, 0] }, { out: band, off: 0, n: [0, -1] }, { out: band / 2, off: 0, n: [0, -1] }];
+  const path = [{ at: [ARCH.half, 0], d: [1, 0] }];
+  for (let k = 0; k <= ROUND; k += 1) {
+    const d = [Math.cos((Math.PI * k) / ROUND), Math.sin((Math.PI * k) / ROUND)];
+    path.push({ at: [d[0] * ARCH.half, ARCH.spring + d[1] * ARCH.half], d });
   }
-  for (const s of [-1, 1]) quad(into.white, [[s * ARCH.half, 0, f], [s * (ARCH.half + band), 0, f], [s * (ARCH.half + band), ARCH.spring, f], [s * ARCH.half, ARCH.spring, f]], [0, 0, way]);
+  path.push({ at: [-ARCH.half, 0], d: [-1, 0] });
+  const point = ({ at, d }, { out, off }) => [at[0] + d[0] * out, at[1] + d[1] * out, f + way * off];
+  const normal = ({ d }, { n }) => [d[0] * n[0], d[1] * n[0], way * n[1]];
+  for (let i = 1; i < path.length; i += 1) {
+    for (let j = 1; j < profile.length; j += 1) {
+      if (profile[j].out === profile[j - 1].out && profile[j].off === profile[j - 1].off) continue;
+      const ends = [[path[i - 1], profile[j - 1]], [path[i], profile[j - 1]], [path[i], profile[j]], [path[i - 1], profile[j]]];
+      const normals = ends.map((end) => normal(...end));
+      quad(into.white, ends.map((end) => point(...end)), [0, 1, 2].map((d) => normals[0][d] + normals[2][d]), undefined, normals);
+    }
+  }
 }
 
 // The ramp control at the port side of the ramp's head: a slim white post on the hold's deck and on
@@ -283,8 +448,8 @@ function moulding(into, f, way) {
 function control(zone, film) {
   const [x, y, z] = CONTROL;
   const heap = { white: bin(), grey: bin() };
-  rod(heap.white, [x, 0, z], [x, y - 0.16, z], 0.03, 8);
-  cube(heap.grey, 0.12, 0.02, 0.12, x, 0.01, z);
+  rod(heap.white, [x, 0, z], [x, y - 0.16, z], 0.03, 32);
+  pour(heap.grey, roundedBox(0.12, 0.02, 0.12, 0.008, 2), [x, 0.01, z]);
   mesh(zone, heap.white, film.white, 'naboo-ramp-post');
   mesh(zone, heap.grey, film.machinery, 'naboo-ramp-post-foot');
   const group = new THREE.Group();
@@ -293,14 +458,18 @@ function control(zone, film) {
   group.rotation.y = Math.PI + Math.PI / 6;
   zone.add(group);
   const body = bin();
-  cube(body, 0.22, 0.34, 0.07, 0, 0, 0);
+  pour(body, roundedBox(0.22, 0.34, 0.07, 0.018, 3), [0, 0, 0]);
   mesh(group, body, film.white, 'naboo-ramp-panel');
-  sign(group, 0.17, 0.26, controlFace, { y: -0.02, z: 0.0355, ppm: 400 });
+  // The face is a printed plate, lit by the room like the box it is on, not a screen.
+  const face = sign(group, 0.17, 0.26, controlFace, { y: -0.02, z: 0.0355, ppm: 800 });
+  const print = std('#FFFFFF', { rough: 0.5, metal: 0.1, flat: false });
+  print.map = face.material.map;
+  face.material = wear(print, { ...ENAMEL, fill: 1.6 });
   const lamp = new THREE.MeshBasicMaterial({ color: '#FFB23A', toneMapped: false });
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.02), lamp);
+  const pad = new THREE.Mesh(roundedBox(0.12, 0.03, 0.02, 0.007, 2), lamp);
   pad.position.set(0, 0.135, 0.035);
   group.add(pad);
-  const key = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.045, 0.02), std('#5E6268', { rough: 0.5, metal: 0.3 }));
+  const key = new THREE.Mesh(roundedBox(0.1, 0.045, 0.02, 0.007, 2), wear(std('#5E6268', { rough: 0.5, metal: 0.3, flat: false }), ENAMEL));
   key.position.set(0, -0.145, 0.035);
   group.add(key);
   hitBox(group, 'naboo-ramp-reach', 0.3, 0.45, 0.2, 0, 0, 0.02);
@@ -322,10 +491,10 @@ export function build({ zones }) {
   mesh(zone, kinds.lamp, film.lampWhite, 'naboo-ramp-lamps');
   mesh(zone, kinds.trim, film.machinery, 'naboo-ramp-trim');
   mesh(zone, kinds.wall, film.bulkheadPlain, 'naboo-ramp-well');
-  const lining = tunnelMaterial();
-  openOutside(mesh(zone, kinds.side, lining.clone(), 'naboo-ramp-well-sides'));
+  const [lining, wall] = tunnelMaterials();
+  openOutside(mesh(zone, kinds.side, wall, 'naboo-ramp-well-sides'));
   mesh(zone, kinds.dark, lining, 'naboo-ramp-tunnel');
-  mesh(zone, kinds.rib, std('#777478', { rough: 0.6, metal: 0.22 }), 'naboo-ramp-ribs');
+  mesh(zone, kinds.rib, wear(std('#777478', { rough: 0.5, metal: 0.22, flat: false }), { ...BRUSHED, fill: 0.8, mirror: 0.5 }), 'naboo-ramp-ribs');
   mesh(zone, kinds.bulkhead, film.bulkhead, 'naboo-ramp-arch-wall');
   mesh(zone, kinds.white, film.white, 'naboo-ramp-arch');
   maskPortal(zone);
@@ -456,17 +625,17 @@ export function cockpit(g, m, parts = {}) {
   const hingeBox = bin();
   const hingePins = bin();
   cube(hingeBox, 2.16, 0.19, 0.41, 0, HINGE_Y + 0.04, HOLE[0] + 0.06);
-  rod(hingePins, [-0.91, HINGE_Y + 0.014, HOLE[0]], [0.91, HINGE_Y + 0.014, HOLE[0]], 0.059, 12);
-  for (const s of [-1, 1]) rod(hingePins, [s * 0.83, HINGE_Y + 0.014, HOLE[0]], [s * 1.08, HINGE_Y + 0.014, HOLE[0]], 0.084, 12);
+  rod(hingePins, [-0.91, HINGE_Y + 0.014, HOLE[0]], [0.91, HINGE_Y + 0.014, HOLE[0]], 0.059, 24);
+  for (const s of [-1, 1]) rod(hingePins, [s * 0.83, HINGE_Y + 0.014, HOLE[0]], [s * 1.08, HINGE_Y + 0.014, HOLE[0]], 0.084, 24);
   mesh(g, hingeBox, rib, 'naboo-ramp-hinge-box');
   mesh(g, hingePins, steel, 'naboo-ramp-hinge-pins');
   const rams = [];
   for (const s of [-1, 1]) {
     const top = new THREE.Vector3(s * RAM.side, under(RAM.side, RAM.mount) + 0.035, RAM.mount);
-    const rodMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1, 10, 1, true), steel);
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.049, 1, 12), steel);
-    const clevis = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.10, 0.08), steel);
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.082, 0.075, 12), steel);
+    const rodMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1, 20, 1, true), steel);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.049, 1, 24), steel);
+    const clevis = new THREE.Mesh(roundedBox(0.11, 0.10, 0.08, 0.012, 2), steel);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.082, 0.075, 32), steel);
     collar.position.copy(top);
     g.add(rodMesh, sleeve, clevis, collar);
     rams.push({ side: s, top, rod: rodMesh, sleeve, clevis });
