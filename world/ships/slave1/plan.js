@@ -355,7 +355,7 @@ const HOLD_AREAS = [
     id: 'ramp',
     name: 'The doorway',
     zone: 'ramp',
-    budget: 3000,
+    budget: 3900,
     lights: 1,
     spawn: { at: [0, HOLD_Y, DOOR.z + 0.9], facing: Math.PI },
     shapes: [
@@ -371,7 +371,7 @@ const HOLD_AREAS = [
     id: 'passage',
     name: 'The passage',
     zone: 'passage',
-    budget: 5000,
+    budget: 7400,
     lights: 1,
     spawn: { at: [0, HOLD_Y, 1.0], facing: Math.PI },
     shapes: [{ kind: 'rect', at: [0, passMid], half: [LAYOUT.passage.half - 0.45, passHalf], floor: flat(HOLD_Y) }],
@@ -380,7 +380,7 @@ const HOLD_AREAS = [
     id: 'hold',
     name: 'The hold',
     zone: 'hold',
-    budget: 18000,
+    budget: 20500,
     lights: 3,
     spawn: { at: [-0.3, HOLD_Y, 4.6], facing: Math.PI },
     shapes: [
@@ -463,7 +463,7 @@ export const DOORWAYS = {
 // zones through its doorways may hold. The hull itself (hull.js and gear.js together) is held to
 // the contract's 12,000.
 export const BUDGET = {
-  hold: 26000,                                      // inside the doorway, the passage, the hold and the ladder
+  hold: 31800,                                      // inside the doorway, the passage, the hold and the ladder
   cockpit: 24000,
   entry: 2500,                                      // what is built round the hull outside while boarding
   seen: 50000,
