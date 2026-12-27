@@ -94,7 +94,7 @@ export const SCREEN = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  transporter: 15000,
+  transporter: 52500,
   bridge: 150000,                                   // its chairs, rails and consoles are rounded, not boxed
   turbolift: 40000,                                 // the lift and the corridors of every deck
   quarters: 25000,                                  // the captain's quarters and the briefing room
@@ -332,7 +332,7 @@ export const TRANSPORTER = (() => {
       name: 'Transporter room',
       zone: 'transporter',
       origin: T.at,
-      budget: 15000,
+      budget: 52500,
       lights: 3,
       spawn: { at: [PAD.at[0], PAD.at[1], PAD.at[2]], facing: PAD.facing },
       shapes: [
