@@ -1053,7 +1053,7 @@ export const BUDGET = {
   smuggling: 4800,
   quarters: 31300,                                      // the bunks, the engine room and the access bay
   entry: 3000,                                          // what is built round the hull outside while boarding
-  seen: 222000,
+  seen: 245000,
 };
 
 // Lower the eye on the way down before the opening gives way to the under-deck ceiling.
