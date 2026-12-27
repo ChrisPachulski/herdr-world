@@ -14,10 +14,12 @@
 // colours are chosen to sit with the bridge's.
 //
 // The rebuild's colours (SOURCE below) are read off the reference frames in the ship's board
-// (refs/planetexpress/board.md); design.md gives each frame. `cel` and `ink` are the show's look:
-// flat bands of light and shade with an emissive floor, so a face turned from every lamp is still
-// its colour, and a dark outline round the shape.
+// (refs/planetexpress/board.md); design.md gives each frame. `cel` is the show's colours: outside,
+// flat bands of light and shade with an emissive floor, so a face turned from every lamp is still its
+// colour; aboard, the same colour in the grain of a real surface, lit by the room's lamps and fill.
+// `ink` is a dark outline round a shape.
 import { THREE, std, basic, place, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
+import { palette, wear } from '../../../storyboard/shipkit.js';
 
 export const PAL = {
   mucus: '#58D68A',                                 // the hull, a saturated mint (frames of the opening titles)
@@ -145,8 +147,103 @@ export function lit(color) {
 // Building
 ///////////////
 
+// How a plain box's 36 loose corners give its middle and three half axes: the corners at +++, -++,
+// +-+ and ++-, the one opposite the first, and the three others that tell a true box from a tapered one.
+const BOX = { all: 0, x: 8, y: 1, z: 2, none: 7, checks: [[4, 1, -1, -1], [6, -1, 1, -1], [10, -1, -1, 1]] };
+
+// A plain box, already placed, with its twelve edges and eight corners cut back inside its size. Each
+// bevel carries the normals of the faces it joins, so the light rolls round the edge and the faces
+// stay flat. With `joined`, only the four edges along its depth are eased and its two ends stay square,
+// for a length that runs on into the next. A sliver, a stud or a box somebody has reshaped is returned as it was.
+function eased(box, joined) {
+  const at = box.attributes.position;
+  if (at.count !== 36) return box;
+  const point = (i) => new THREE.Vector3().fromBufferAttribute(at, i);
+  const first = point(BOX.all);
+  const middle = first.clone().add(point(BOX.none)).multiplyScalar(0.5);
+  const axes = [BOX.x, BOX.y, BOX.z].map((i) => first.clone().sub(point(i)).multiplyScalar(0.5));
+  const spot = (signs) => axes.reduce((sum, axis, k) => sum.addScaledVector(axis, signs[k]), middle.clone());
+  if (BOX.checks.some(([i, ...signs]) => spot(signs).distanceTo(point(i)) > 1e-4)) return box;
+  const half = axes.map((axis) => axis.length());
+  const thin = Math.min(...half);
+  if (thin < 0.007 || Math.max(...half) < 0.035) return box;
+  const out = axes.map((axis, k) => axis.clone().divideScalar(half[k]));
+  if (Math.abs(out[0].dot(out[1])) + Math.abs(out[1].dot(out[2])) + Math.abs(out[2].dot(out[0])) > 1e-3) return box;
+  const ease = Math.min(0.022, thin * 0.36);
+  const position = [];
+  const normal = [];
+  // The corner of face d nearest the box's corner `signs`, drawn in from the edges round the face.
+  const corner = (d, signs) => spot(signs.map((s, k) => (k === d || (joined && k === 2) ? s : s * (1 - ease / half[k]))));
+  const face = (d, s) => out[d].clone().multiplyScalar(s);
+  const triangle = (points, normals) => {
+    const turn = points[1].clone().sub(points[0]).cross(points[2].clone().sub(points[0]));
+    const order = turn.dot(normals[0].clone().add(normals[1]).add(normals[2])) >= 0 ? [0, 1, 2] : [0, 2, 1];
+    for (const i of order) {
+      position.push(...points[i].toArray());
+      normal.push(...normals[i].toArray());
+    }
+  };
+  const quad = (points, normals) => {
+    triangle([points[0], points[1], points[2]], [normals[0], normals[1], normals[2]]);
+    triangle([points[0], points[2], points[3]], [normals[0], normals[2], normals[3]]);
+  };
+  for (const [d, e, f] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
+    const signs = (a, b, c) => [0, 1, 2].map((k) => (k === d ? a : k === e ? b : c));
+    for (const s of [-1, 1]) {
+      const n = face(d, s);
+      quad([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([b, c]) => corner(d, signs(s, b, c))), [n, n, n, n]);
+      if (!joined || f === 2) for (const r of [-1, 1]) {
+        const m = face(e, r);
+        quad([corner(d, signs(s, r, -1)), corner(d, signs(s, r, 1)), corner(e, signs(s, r, 1)), corner(e, signs(s, r, -1))], [n, n, m, m]);
+      }
+    }
+  }
+  for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) {
+    triangle([0, 1, 2].map((d) => corner(d, [i, j, k])), joined ? [face(2, k), face(2, k), face(2, k)] : [face(0, i), face(1, j), face(2, k)]);
+  }
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(position, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+}
+
+// A cylinder with more faces round it, laid where the given one lies, however that was turned or
+// moved since it was made; a part turn, or one somebody has reshaped, is returned as it was. Few sides on
+// a stout one are meant (a hexagon), and stay.
+function rounder(given) {
+  const { radiusTop, radiusBottom, height, radialSegments: sides, heightSegments, openEnded, thetaStart, thetaLength } = given.parameters;
+  const r = Math.max(radiusTop, radiusBottom);
+  const count = r >= 0.08 ? 20 : r >= 0.03 ? 14 : 10;
+  if (sides >= count || sides < (r < 0.05 ? 5 : 8) || r < 0.008 || thetaLength < Math.PI * 2 - 1e-6) return given;
+  const make = (n) => new THREE.CylinderGeometry(radiusTop, radiusBottom, height, n, heightSegments, openEnded, thetaStart, thetaLength);
+  const plain = make(sides).attributes.position;
+  const now = given.attributes.position;
+  if (plain.count !== now.count) return given;
+  // The move from the plain cylinder to the given one, read off its foot and top rings.
+  const ends = (at) => {
+    const point = (i) => new THREE.Vector3().fromBufferAttribute(at, i);
+    const mean = (from) => Array.from({ length: sides }, (_, i) => point(from + i)).reduce((sum, p) => sum.add(p)).divideScalar(sides);
+    const wide = radiusTop >= radiusBottom ? 0 : (sides + 1) * heightSegments;
+    const [top, foot] = [mean(0), mean((sides + 1) * heightSegments)];
+    const hub = wide ? foot : top;
+    const quarter = Math.max(1, Math.round(sides / 4));
+    const [a, b] = [point(wide).sub(hub), point(wide + quarter).sub(hub)];
+    return new THREE.Matrix4().makeBasis(a, top.clone().sub(foot), b).setPosition(top);
+  };
+  const move = ends(now).multiply(ends(plain).invert());
+  const probe = new THREE.Vector3();
+  const seen = new THREE.Vector3();
+  for (let i = 0; i < plain.count; i += 1) {
+    if (probe.fromBufferAttribute(plain, i).applyMatrix4(move).distanceTo(seen.fromBufferAttribute(now, i)) > 1e-4) return given;
+  }
+  return make(count).applyMatrix4(move);
+}
+
+// Whether a part in this material is seen as a solid the light rolls round: not a lamp, not a face
+// with a drawing on it, and not the hull outside, which keeps the show's flat bands.
+const solid = (material) => material.isMeshStandardMaterial && !material.flatShading && !material.map;
+
 // Static parts, gathered by material and merged into one mesh each when done: a room with many
-// small parts stays at a few draw calls.
+// small parts stays at a few draw calls. Boxes and bars come out with eased edges, and cylinders round.
 export function batch() {
   const lots = new Map();
   const matrix = new THREE.Matrix4();
@@ -156,18 +253,20 @@ export function batch() {
   const one = new THREE.Vector3(1, 1, 1);
   // Add a geometry, placed at x, y, z and turned (yaw ry, then pitch rx, then roll rz).
   function add(geometry, material, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry;
     euler.set(rx, ry, rz, 'YXZ');
-    g.applyMatrix4(matrix.compose(spot.set(x, y, z), turn.setFromEuler(euler), one));
-    if (!g.attributes.normal) g.computeVertexNormals();
-    if (!lots.has(material)) lots.set(material, []);
-    lots.get(material).push(g);
-    return g;
+    return lay(geometry, material, matrix.compose(spot.set(x, y, z), turn.setFromEuler(euler), one));
   }
-  // Add a geometry already placed by a matrix.
+  // Add a geometry already placed by a matrix. A box laid so is a length of a rib, a rail or a frame,
+  // and keeps its ends square to meet the next.
   function put(geometry, material, placed) {
-    const g = geometry.index ? geometry.toNonIndexed() : geometry;
+    return lay(geometry, material, placed, true);
+  }
+  function lay(geometry, material, placed, joined = false) {
+    const round = solid(material);
+    const from = round && geometry.type === 'CylinderGeometry' ? rounder(geometry) : geometry;
+    let g = from.index ? from.toNonIndexed() : from;
     g.applyMatrix4(placed);
+    if (round && geometry.type === 'BoxGeometry') g = eased(g, joined);
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!lots.has(material)) lots.set(material, []);
     lots.get(material).push(g);
@@ -241,7 +340,7 @@ export function cushion(w, h, d, r = 0.06, pad = Math.min(0.04, d / 3)) {
   shape.quadraticCurveTo(-hw, hh, -hw, hh - c);
   shape.lineTo(-hw, -hh + c);
   shape.quadraticCurveTo(-hw, -hh, -hw + c, -hh);
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.001, d - 2 * pad), bevelEnabled: true, bevelThickness: pad, bevelSize: pad, bevelSegments: 2, curveSegments: 3 });
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.001, d - 2 * pad), bevelEnabled: true, bevelThickness: pad, bevelSize: pad, bevelSegments: 3, curveSegments: 4 });
   geometry.translate(0, 0, -(d - 2 * pad) / 2);
   return smoothNormals(geometry);
 }
@@ -664,9 +763,64 @@ function ramp(steps) {
   return texture;
 }
 
-// A cel-shaded material: `color` in `steps` bands of light, with an emissive floor of `floor` of
-// its own colour so no face goes black. `side` as std's.
+// The colours of what stands outside, on the hull and the launch cradle (hull.js, flight.js): these
+// keep the flat bands. A colour not listed is a surface aboard.
+const OUTSIDE = new Set([
+  ...Object.values(LANDING), SOURCE.cream, PAL.mucus,
+  '#7B8F86', '#BE242D', '#821C2A', '#116C54', '#218761', '#195B51', '#BBB58A', '#BCC28F', '#ADB28D', '#295C48', '#21695F', '#223730',
+  '#495951', '#514D38', '#393931', '#736754', '#343545', '#7FB495', '#8E9894', '#667573', '#C7A942', '#343336',
+]);
+
+// The light that fills the rooms between their lamps, in place of the glow the surfaces once had.
+palette('planetexpress', {
+  sky: new THREE.Color('#F3F6EC').multiplyScalar(1.3),
+  ground: new THREE.Color('#D9DCCB').multiplyScalar(0.8),
+  ahead: new THREE.Color('#000000'),
+});
+
+// The photographed sets aboard: how each is laid, and the colours of the room files that wear it. A
+// delivery ship in daily use, bright but handled: a little grime, hardly a chip. The rest is enamel.
+const WORN = { ship: 'planetexpress', room: 'room', ahead: 0, dirt: '#3B3A2C', scale: 1.4, grime: 0.08, chips: 0.002, relief: 0.12, spread: 0.2, mirror: 0 };
+const GRAINS = {
+  enamel: { rough: 0.62, set: 'plastic', setScale: 0.6, setStrength: [0.6, 2.6, 1.4] },
+  plating: { rough: 0.72, set: 'steel', setScale: 1.5, setStrength: [0.4, 1.2, 0.7] },
+  metal: { rough: 0.42, set: 'metal', setScale: 0.4, setStrength: [1.4, 2, 1.2], mirror: 0.35 },
+  tread: { rough: 0.6, set: 'plate', setScale: 0.6, setStrength: [0.7, 1.4, 0.8], grime: 0.2 },
+  tiles: { rough: 0.75, set: 'rubber', setScale: 1.8, setStrength: [0.8, 1.4, 0.8], grime: 0.18 },
+  hide: { rough: 0.6, set: 'leather', setScale: 0.5, setStrength: [0.8, 5, 2], chips: 0 },
+  cloth: { rough: 0.9, set: 'canvas', setScale: 0.3, setStrength: [0.7, 1.6, 0.6], chips: 0, relief: 0 },
+  pile: { rough: 0.95, set: 'carpet', setScale: 0.6, setStrength: [0.6, 1.6, 0.6], chips: 0, relief: 0 },
+  wood: { rough: 0.7, set: 'veneer', setScale: 0.8, setStrength: [4, 1.4, 1.4], chips: 0 },
+};
+const GRAIN_OF = new Map(Object.entries({
+  plating: '#FFFFFF #466955 #52745E #425C4E #4C6959 #447561 #4A4566 #49464C #6D6A86 #54526A #70847F #4F635E #6A7B74 #395B58 #3D6451 #84795C #625B49 #63392F #403C31 #827465 #4C6477 #86846A #354352 #485A65',
+  metal: '#68797B #555D5B #2F7F7A #708391 #A8B6B5 #9AA2A6 #717E77 #7F9489 #849496 #75888D #425960 #C8CEC4 #6E7072 #5E6168 #717E8C #53616A #657482 #7FA6B4',
+  tread: '#8E959A #5A5F62',
+  tiles: '#4E6159 #37292E',
+  hide: '#6A4A28 #3C515A #729278 #594C3A #3E2A16',
+  cloth: '#B98D5A #7A5C3A #C9A271 #887253 #786248 #997F52 #8C3E50 #B05C6C',
+  pile: '#656765',
+  wood: '#6E4C2A #96795D #715D4E #877455',
+}).flatMap(([grain, colours]) => colours.split(' ').map((colour) => [colour, grain])));
+
+// What a surface throws back between the walls of a room is steeped in its own colour: the fill's tint on
+// it goes this far from white toward that colour at full brightness, so the show's blues and greens stay deep.
+const STEEP = 0.6;
+const steeped = (color) => {
+  const own = new THREE.Color(color);
+  own.multiplyScalar(1 / Math.max(own.r, own.g, own.b, 1e-3));
+  return new THREE.Color(1, 1, 1).lerp(own, STEEP);
+};
+
+// A material in one of the show's colours. Outside, it is cel-shaded: `color` in `steps` bands of
+// light, with an emissive floor of `floor` of its own colour so no face goes black. Aboard, it wears
+// its grain and gives no light: `floor` is how much of the room's fill it takes; one of floor 0 is a
+// drawing its room lights by itself, and takes little. `side` as std's.
 export function cel(color, { steps = 3, floor = 0.22, side = THREE.FrontSide } = {}) {
+  if (!OUTSIDE.has(color)) {
+    const { rough, ...grain } = GRAINS[GRAIN_OF.get(color) ?? 'enamel'];
+    return wear(std(color, { rough, flat: false, side }), { ...WORN, ...grain, tint: steeped(color), fill: floor ? 0.4 + floor * 2 : 0.2 });
+  }
   const base = new THREE.Color(color);
   return new THREE.MeshToonMaterial({
     color: base,
@@ -740,8 +894,8 @@ export function roundPort(kit, at, turn, r, rim, glass) {
   return mesh;
 }
 
-// A door leaf with rounded corners, `w` by `h`, `d` thick, its foot at y = 0 and its face toward
-// +z: the single leaves of the main deck (16, 18, 19, 30).
+// A door leaf with rounded corners and eased edges, `w` by `h`, `d` thick, its foot at y = 0 and its
+// face toward +z: the single leaves of the main deck (16, 18, 19, 30).
 export function roundLeaf(w, h, d = 0.06, r = 0.18) {
   const shape = new THREE.Shape();
   shape.moveTo(-w / 2 + r, 0);
@@ -753,15 +907,16 @@ export function roundLeaf(w, h, d = 0.06, r = 0.18) {
   shape.quadraticCurveTo(-w / 2, h, -w / 2, h - r);
   shape.lineTo(-w / 2, r);
   shape.quadraticCurveTo(-w / 2, 0, -w / 2 + r, 0);
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false, curveSegments: 3 });
-  geometry.translate(0, 0, -d / 2);
-  return geometry;
+  const ease = Math.min(0.014, d * 0.3);
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: d - 2 * ease, bevelEnabled: true, bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: 2, curveSegments: 5 });
+  geometry.translate(0, 0, ease - d / 2);
+  return smoothNormals(geometry);
 }
 
 // A fluorescent tube light along x, `long` metres: its glowing tube and the two end caps.
 export function tube(kit, at, long, color = SOURCE.tube, cap = null) {
   const where = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)), new THREE.Vector3(1, 1, 1));
-  kit.put(new THREE.CylinderGeometry(0.03, 0.03, long, 6, 1, true), lit(color), where);
+  kit.put(new THREE.CylinderGeometry(0.03, 0.03, long, 12, 1, true), lit(color), where);
   if (!cap) return;
   for (const side of [-1, 1]) kit.add(new THREE.BoxGeometry(0.05, 0.07, 0.07), cap, at[0] + (side * long) / 2, at[1], at[2]);
 }
@@ -777,9 +932,9 @@ export function crate(kit, at, size, wood, batten) {
 
 // A dome lamp hung from a ceiling at `at`: its shade and the lit bowl under it (36).
 export function domeLamp(kit, at, r, shade, color = '#FFF0C8') {
-  const dome = new THREE.SphereGeometry(r, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+  const dome = new THREE.SphereGeometry(r, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2);
   kit.add(dome, shade, at[0], at[1] - r * 0.2, at[2]);
-  const bowl = new THREE.CircleGeometry(r * 0.8, 10);
+  const bowl = new THREE.CircleGeometry(r * 0.8, 24);
   bowl.rotateX(Math.PI / 2);
   kit.add(bowl, lit(color), at[0], at[1] - r * 0.21, at[2]);
 }
