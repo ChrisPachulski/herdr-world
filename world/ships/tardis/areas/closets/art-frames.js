@@ -2,6 +2,7 @@
 // or dyed corner by corner, and the leaves carved over a great frame's corners and middles.
 import { THREE } from './kit.js';
 import { TAU } from '../../kit.js';
+import { dice, ink } from './art-paintings.js';
 
 // A sheet of small faces with a tint at every corner: what the gilding and the carving are made of.
 export function sheet() {
@@ -37,12 +38,92 @@ export function sheet() {
 export const strip = (row, f) => 1 - (row + 0.03 + 0.94 * f) / 4;      // the gilt's sheet, one of its four strips (art-surfaces.js gilding)
 export const PER = 0.44;                              // metres of moulding to one length of the gilt's sheet
 
+// One mitred length of rosewood per row. The flat carries fine gilt scrolls, the
+// rolled outer edge alternate blocks of dark veneer and rubbed brass.
+export function bandedWood(pen, W, H) {
+  const roll = dice(50);
+  for (let row = 0; row < 2; row += 1) {
+    const length = row ? 1190 : 1860;
+    pen.save();
+    pen.translate(0, row * H / 2);
+    pen.scale(W / length, H / 256);
+    const grain = pen.createLinearGradient(0, 0, 0, 128);
+    for (const [pos, color] of [
+      [0, '#341f24'], [6, '#94605a'], [11, '#321e20'], [22, '#905951'], [27, '#46242b'],
+      [33, '#331c20'], [39, '#8f5552'], [46, '#4c292d'], [52, '#71403d'], [82, '#834e46'],
+      [89, '#391e22'], [96, '#492630'], [108, '#764445'], [123, '#3f252b'], [128, '#29191d'],
+    ]) grain.addColorStop(pos / 128, color);
+    pen.fillStyle = grain;
+    pen.fillRect(0, 0, length, 128);
+    for (const [y, width, color] of [[3, 5, '#f3ce97'], [26, 2, '#c58565'], [34, 6, '#dbac78'], [35, 2, '#ffe3ad'], [48, 2, '#e3b280'], [89, 2, '#b27c59']]) {
+      pen.fillStyle = color;
+      pen.fillRect(0, y, length, width);
+    }
+    const count = row ? 19 : 30;
+    const pitch = length / count;
+    for (let i = 0; i < count; i += 1) {
+      const x = pitch * (i + 0.25);
+      pen.fillStyle = ink([213, 181, 157], 0.31 + roll() * 0.24);
+      pen.fillRect(x, 93, pitch * 0.49, 31);
+      pen.fillStyle = '#ffedc944';
+      pen.fillRect(x + 1, 96, 2, 22);
+    }
+    pen.lineCap = 'round';
+    for (let i = 0; i < 2100; i += 1) {
+      const x = roll() * length, y = roll() * 128;
+      pen.strokeStyle = roll() > 0.5 ? '#31182132' : '#ffc49321';
+      pen.lineWidth = 0.4 + roll();
+      pen.beginPath();
+      pen.moveTo(x, y);
+      pen.quadraticCurveTo(x + 17, y + roll() * 3, x + roll() * 102, y);
+      pen.stroke();
+    }
+    const scroll = (x, sign) => {
+      pen.save();
+      pen.translate(x, 68);
+      pen.scale(sign, 1);
+      pen.beginPath();
+      pen.moveTo(0, -14);
+      pen.lineTo(8, 0);
+      pen.lineTo(0, 15);
+      pen.lineTo(-8, 0);
+      pen.closePath();
+      pen.moveTo(0, 11);
+      pen.bezierCurveTo(25, -29, 56, 17, 29, 12);
+      pen.bezierCurveTo(15, 8, 29, -2, 30, 5);
+      pen.moveTo(8, 5);
+      pen.bezierCurveTo(25, 28, 54, -14, 74, -5);
+      pen.bezierCurveTo(92, 5, 60, 15, 71, 1);
+      pen.moveTo(38, -5);
+      pen.bezierCurveTo(49, -26, 66, 2, 49, -6);
+      for (const [color, width] of [['#462329', 5], ['#d7b88b', 2.6]]) {
+        pen.lineWidth = width;
+        pen.strokeStyle = color;
+        pen.stroke();
+      }
+      pen.restore();
+    };
+    scroll(66, 1);
+    scroll(length - 66, -1);
+    for (const f of row ? [0.5] : [0.33, 0.67]) {
+      scroll(length * f, 1);
+      scroll(length * f, -1);
+    }
+    pen.restore();
+  }
+}
+
 // A frame is a run of bands from its inner edge out: a strip, then points [out, proud] across it.
-// tone is the band's colour on the gilt; grand and swept frames swell at their corners and middles
-// and carry leaves there.
+// The grand and swept frames swell at their corners and middles and carry leaves there.
 const bead = (o, p) => ({ row: 1, at: [[o, p], [o + 0.006, p + 0.009], [o + 0.017, p + 0.009], [o + 0.024, p]] });
 export const FRAMES = {
   grand: { swell: 0.075, step: 0.36, grow: 2.1, bands: [bead(0, 0.022), { row: 3, at: [[0.024, 0.022], [0.034, 0.016], [0.056, 0.022], [0.072, 0.046]] }, { row: 0, at: [[0.072, 0.046], [0.10, 0.074], [0.145, 0.084], [0.185, 0.066]] }, { row: 2, at: [[0.185, 0.066], [0.198, 0.072], [0.220, 0.058], [0.228, 0.0]] }] },
+  banded: { swell: 0, step: 9, bands: [{ at: [
+    [0, 0.018], [0.009, 0.043], [0.022, 0.044], [0.036, 0.026], [0.081, 0.051],
+    [0.099, 0.042], [0.111, 0.077], [0.124, 0.079], [0.138, 0.058],
+    [0.16, 0.068], [0.273, 0.068], [0.285, 0.054], [0.30, 0.085],
+    [0.323, 0.106], [0.352, 0.109], [0.375, 0.093], [0.392, 0.06], [0.392, 0],
+  ] }] },
   swept: { swell: 0.060, step: 0.30, grow: 1.5, bands: [{ row: 3, at: [[0, 0.018], [0.012, 0.026], [0.022, 0.018]] }, { row: 3, at: [[0.022, 0.018], [0.05, 0.026], [0.072, 0.052]] }, { row: 0, at: [[0.072, 0.052], [0.105, 0.080], [0.142, 0.064], [0.158, 0.0]] }], tone: '#FFF0D0' },
   leaf: { swell: 0, step: 9, grow: 1.5, bands: [bead(0, 0.02), { row: 0, at: [[0.024, 0.02], [0.05, 0.036], [0.09, 0.076], [0.115, 0.082]] }, { row: 3, at: [[0.115, 0.082], [0.128, 0.078], [0.136, 0.060]] }, { row: 1, at: [[0.136, 0.060], [0.155, 0.056], [0.165, 0.0]] }], tone: '#FFE0B0' },
   plain: { swell: 0, step: 9, grow: 1.35, bands: [{ row: 3, at: [[0, 0.016], [0.01, 0.024], [0.018, 0.018]] }, { row: 2, at: [[0.018, 0.018], [0.045, 0.036], [0.066, 0.058]] }, { row: 3, at: [[0.066, 0.058], [0.082, 0.064], [0.096, 0.050], [0.10, 0.0]] }] },
@@ -110,6 +191,11 @@ export function frame(w, h, kind, leafy = true) {
         const x = t * (long + o + (Math.abs(t) > 0.999 ? lift : 0));
         const y = deep + o + lift;
         const up = p === 0 ? 0 : p + lift * 0.35;
+        if (kind === 'banded') {
+          const u = 0.5 + x / (2 * (long + far));
+          const v = 1 - (side % 2 + 0.01 + 0.98 * o / far) / 2;
+          return [x * c + y * s, y * c - x * s, up, u, v, p ? 1 : 0.36];
+        }
         return [x * c + y * s, y * c - x * s, up, (t * long) / per, strip(band.row, j / last), shade(j)];
       }, tint, true);
     }
