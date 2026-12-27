@@ -470,9 +470,9 @@ export const BUDGET = {
   ramp: 4000,                                       // the inside of the stern doorway
   hold: 48500,
   bunk: 15750,                                      // the alcove, the corridor and the ladder
-  cockpit: 30000,                                   // the cockpit, the ladder's head and the crawlspace
+  cockpit: 86000,                                   // the cockpit, the ladder's head and the crawlspace
   entry: 3000,                                      // what is hung round the hull outside while boarding
-  seen: 92800,
+  seen: 153000,
 };
 
 // How long the jump to hyperspace plays, seconds.
@@ -540,7 +540,7 @@ export const AREAS = {
       id: 'cockpit',
       name: 'Cockpit',
       zone: 'cockpit',
-      budget: 30000,
+      budget: 86000,
       lights: 2,
       spawn: { at: LADDER.head, facing: Math.PI },
       shapes: [
