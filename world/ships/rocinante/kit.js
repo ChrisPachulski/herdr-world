@@ -14,6 +14,7 @@
 //
 // Everything is in the room's coordinates (plan.js).
 import { THREE, std, basic, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
+import { palette, roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { RINGS } from './hull.js';
 import { GROW, ORIGIN, LAYOUT, wall, octagon } from './plan.js';
 
@@ -99,50 +100,170 @@ export function quad(into, corners, facing, uvs = [[0, 0], [1, 0], [1, 1], [0, 1
   }
 }
 
+// One triangle with a normal to each corner, turned to face `facing`.
+function facet(into, points, normals, uvs, facing) {
+  const out = dot(cross(sub(points[1], points[0]), sub(points[2], points[0])), facing) >= 0;
+  for (const k of out ? [0, 1, 2] : [0, 2, 1]) {
+    into.position.push(...points[k]);
+    into.normal.push(...normals[k]);
+    into.uv.push(...uvs[k]);
+  }
+}
+
+// The same through four corners, in order round it.
+function patch(into, points, normals, uvs, facing) {
+  for (const three of [[0, 1, 2], [0, 2, 3]]) facet(into, three.map((k) => points[k]), three.map((k) => normals[k]), three.map((k) => uvs[k]), facing);
+}
+
+// A box's six faces: the name each is left off by, the axis it looks along, its corners by their
+// signs on the three axes, and its map a metre to a metre from the box's half sizes.
+const BOX = [
+  ['+u', 0, [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]], ([, v, w]) => [[0, 0], [0, v * 2], [w * 2, v * 2], [w * 2, 0]]],
+  ['-u', 0, [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]], ([, v, w]) => [[0, 0], [w * 2, 0], [w * 2, v * 2], [0, v * 2]]],
+  ['+v', 1, [[-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, 1, -1]], ([u, , w]) => [[0, 0], [0, w * 2], [u * 2, w * 2], [u * 2, 0]]],
+  ['-v', 1, [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]], ([u, , w]) => [[0, 0], [u * 2, 0], [u * 2, w * 2], [0, w * 2]]],
+  ['+w', 2, [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], ([u, v]) => [[0, 0], [u * 2, 0], [u * 2, v * 2], [0, v * 2]]],
+  ['-w', 2, [[-1, -1, -1], [-1, 1, -1], [1, 1, -1], [1, -1, -1]], ([u, v]) => [[0, 0], [0, v * 2], [u * 2, v * 2], [u * 2, 0]]],
+];
+const WHOLE = [[0, 0], [1, 0], [1, 1], [0, 1]];
+
+// How far a box's edges are eased: a quarter of its thinnest side, 14 mm at the most; a sheet too
+// thin for the eye to find an edge on keeps its own.
+const EASE = { share: 0.25, most: 0.014, least: 0.007 };
+
 // A box about `c` with its three axes, half sizes along them, and which faces to leave off ('+u',
 // '-u', '+v', '-v', '+w', '-w'). With `metres`, each face is mapped a texture metre to a metre.
+// Its edges are eased wherever the faces on both sides are drawn, their normals running from the one
+// face's to the other's, so a lamp rolls round the edge; its faces stay where they are.
 export function block(into, c, axes, half, skip = [], metres = false) {
-  const [u, v, w] = axes.map(unit);
-  const corner = (i, j, k) => [0, 1, 2].map((d) => c[d] + i * half[0] * u[d] + j * half[1] * v[d] + k * half[2] * w[d]);
-  const span = (a, b) => (metres ? [[0, 0], [a * 2, 0], [a * 2, b * 2], [0, b * 2]] : undefined);
-  const [hu, hv, hw] = half;
-  const faces = [
-    ['+u', u, [corner(1, -1, -1), corner(1, 1, -1), corner(1, 1, 1), corner(1, -1, 1)], metres ? [[0, 0], [0, hv * 2], [hw * 2, hv * 2], [hw * 2, 0]] : undefined],
-    ['-u', u.map((x) => -x), [corner(-1, -1, -1), corner(-1, -1, 1), corner(-1, 1, 1), corner(-1, 1, -1)], metres ? [[0, 0], [hw * 2, 0], [hw * 2, hv * 2], [0, hv * 2]] : undefined],
-    ['+v', v, [corner(-1, 1, -1), corner(-1, 1, 1), corner(1, 1, 1), corner(1, 1, -1)], metres ? [[0, 0], [0, hw * 2], [hu * 2, hw * 2], [hu * 2, 0]] : undefined],
-    ['-v', v.map((x) => -x), [corner(-1, -1, -1), corner(1, -1, -1), corner(1, -1, 1), corner(-1, -1, 1)], span(hu, hw)],
-    ['+w', w, [corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)], span(hu, hv)],
-    ['-w', w.map((x) => -x), [corner(-1, -1, -1), corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1)], metres ? [[0, 0], [0, hv * 2], [hu * 2, hv * 2], [hu * 2, 0]] : undefined],
-  ];
-  for (const [name, facing, corners, uvs] of faces) if (!skip.includes(name)) quad(into, corners, facing, uvs);
+  const ways = axes.map(unit);
+  const thin = 2 * Math.min(...half);
+  const r = thin < EASE.least ? 0 : Math.min(EASE.most, thin * EASE.share);
+  const faces = new Map();
+  for (const [name, axis, signs, map] of BOX) if (!skip.includes(name)) faces.set(name, { axis, signs, uvs: metres ? map(half) : WHOLE });
+  const named = (axis, sign) => `${sign > 0 ? '+' : '-'}${'uvw'[axis]}`;
+  const normal = (axis, sign) => ways[axis].map((x) => x * sign);
+  // The corner of a face nearest the box's corner `signs`, and where it falls on the face's map.
+  const corner = (name, signs) => {
+    const { axis, signs: [first, second, , last], uvs } = faces.get(name);
+    const at = signs.map((sign, d) => sign * (half[d] - (d !== axis && faces.has(named(d, sign)) ? r : 0)));
+    const along = (to) => {
+      const d = [0, 1, 2].find((k) => first[k] !== to[k]);
+      return (at[d] - first[d] * half[d]) / ((to[d] - first[d]) * half[d]);
+    };
+    const [s, t] = [along(second), along(last)];
+    return {
+      p: [0, 1, 2].map((d) => c[d] + at[0] * ways[0][d] + at[1] * ways[1][d] + at[2] * ways[2][d]),
+      uv: [0, 1].map((d) => uvs[0][d] + s * (uvs[1][d] - uvs[0][d]) + t * (uvs[3][d] - uvs[0][d])),
+    };
+  };
+  for (const [name, { axis, signs }] of faces) {
+    const made = signs.map((at) => corner(name, at));
+    quad(into, made.map(({ p }) => p), normal(axis, signs[0][axis]), made.map(({ uv }) => uv));
+  }
+  if (!r) return;
+  const join = (names, ends, facing) => {
+    const made = ends.map(([k, signs]) => ({ ...corner(names[k][0], signs), n: names[k][1] }));
+    (ends.length === 4 ? patch : facet)(into, made.map(({ p }) => p), made.map(({ n }) => n), made.map(({ uv }) => uv), facing);
+  };
+  const add = (...ns) => [0, 1, 2].map((d) => ns.reduce((sum, n) => sum + n[d], 0));
+  for (const [a, b, along] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
+    for (const sa of [-1, 1]) {
+      for (const sb of [-1, 1]) {
+        const names = [[named(a, sa), normal(a, sa)], [named(b, sb), normal(b, sb)]];
+        if (!names.every(([name]) => faces.has(name))) continue;
+        const end = (sign) => {
+          const signs = [0, 0, 0];
+          [signs[a], signs[b], signs[along]] = [sa, sb, sign];
+          return signs;
+        };
+        join(names, [[0, end(-1)], [0, end(1)], [1, end(1)], [1, end(-1)]], add(names[0][1], names[1][1]));
+      }
+    }
+  }
+  for (let k = 0; k < 8; k += 1) {
+    const signs = [k & 1, k & 2, k & 4].map((bit) => (bit ? 1 : -1));
+    const names = signs.map((sign, axis) => [named(axis, sign), normal(axis, sign)]);
+    if (names.every(([name]) => faces.has(name))) join(names, [[0, signs], [1, signs], [2, signs]], add(...names.map(([, n]) => n)));
+  }
 }
 
 // The same, square to the room: a box `w` by `h` by `d` about [x, y, z].
 export const cube = (into, w, h, d, x, y, z, skip = [], metres = false) => block(into, [x, y, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [w / 2, h / 2, d / 2], skip, metres);
 
-// A round rod from a to b, with `sides` faces: a pipe, a rail, a rung.
-export function rod(into, a, b, radius, sides = 6) {
-  const axis = unit(sub(b, a));
-  const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
-  const up = cross(side, axis);
-  for (let k = 0; k < sides; k += 1) {
-    const ring = [k, k + 1].map((i) => {
-      const t = (i / sides) * TAU;
-      return [0, 1, 2].map((d) => Math.cos(t) * side[d] + Math.sin(t) * up[d]);
+// A cushion or a moulded shell: a box `w` by `h` by `d` about [x, y, z], turned by `yaw`, its edges
+// rounded to `radius`. Each face is mapped whole, as a box's is.
+function soft(into, w, h, d, x, y, z, radius, { yaw = 0, steps = 1 } = {}) {
+  const geometry = roundedBox(w, h, d, radius, steps);
+  const at = geometry.attributes.position.array;
+  const n = geometry.attributes.normal.array;
+  const size = [w, h, d];
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  const turned = (v) => [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c];
+  for (let i = 0; i < at.length; i += 9) {
+    const lean = [0, 1, 2].map((k) => Math.abs(n[i + k] + n[i + 3 + k] + n[i + 6 + k]));
+    const axis = lean.indexOf(Math.max(...lean));
+    const [across, up] = [[2, 1], [0, 2], [0, 1]][axis];
+    for (let k = i; k < i + 9; k += 3) {
+      const p = [at[k], at[k + 1], at[k + 2]];
+      const [px, py, pz] = turned(p);
+      into.position.push(x + px, y + py, z + pz);
+      into.normal.push(...turned([n[k], n[k + 1], n[k + 2]]));
+      into.uv.push(p[across] / size[across] + 0.5, p[up] / size[up] + 0.5);
+    }
+  }
+  geometry.dispose();
+}
+
+// How many faces a round thing is given: what was asked for a square one, more the thicker it is.
+const roundness = (radius, sides) => (sides <= 4 ? sides : Math.max(sides, radius < 0.022 ? 8 : radius < 0.05 ? 10 : 14));
+
+// A round tube through `points`, its rings square to the run at each of them.
+function tube(into, points, radius, sides) {
+  const ways = points.slice(1).map((p, i) => unit(sub(p, points[i])));
+  let side = unit(Math.abs(ways[0][1]) > 0.9 ? cross(ways[0], [1, 0, 0]) : cross(ways[0], [0, 1, 0]));
+  const rings = points.map((p, i) => {
+    const [before, after] = [ways[Math.max(0, i - 1)], ways[Math.min(ways.length - 1, i)]];
+    const way = unit([0, 1, 2].map((d) => before[d] + after[d]));
+    side = unit([0, 1, 2].map((d) => side[d] - way[d] * dot(side, way)));
+    const up = cross(side, way);
+    return Array.from({ length: sides + 1 }, (_, k) => {
+      const t = (k / sides) * TAU;
+      const n = [0, 1, 2].map((d) => Math.cos(t) * side[d] + Math.sin(t) * up[d]);
+      return { p: [0, 1, 2].map((d) => p[d] + n[d] * radius), n };
     });
-    const corners = [
-      [0, 1, 2].map((d) => a[d] + ring[0][d] * radius),
-      [0, 1, 2].map((d) => b[d] + ring[0][d] * radius),
-      [0, 1, 2].map((d) => b[d] + ring[1][d] * radius),
-      [0, 1, 2].map((d) => a[d] + ring[1][d] * radius),
-    ];
-    quad(into, corners, unit([0, 1, 2].map((d) => ring[0][d] + ring[1][d])));
+  });
+  for (let i = 0; i < rings.length - 1; i += 1) {
+    for (let k = 0; k < sides; k += 1) {
+      const four = [rings[i][k], rings[i + 1][k], rings[i + 1][k + 1], rings[i][k + 1]];
+      patch(into, four.map(({ p }) => p), four.map(({ n }) => n), WHOLE, four[0].n.map((v, d) => v + four[3].n[d]));
+    }
   }
 }
 
-// A rod along a run of points.
+// A round rod from a to b, with at least `sides` faces shaded as one: a pipe, a rail, a rung.
+export function rod(into, a, b, radius, sides = 6) {
+  tube(into, [a, b], radius, roundness(radius, sides));
+}
+
+// A rod along a run of points, bent round at each sharp turn as a tube is, not cut and butted.
 export function pipe(into, points, radius, sides = 6) {
-  for (let i = 0; i < points.length - 1; i += 1) rod(into, points[i], points[i + 1], radius, sides);
+  const run = [points[0]];
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const [a, p, b] = [points[i - 1], points[i], points[i + 1]];
+    const [back, on] = [sub(a, p), sub(b, p)];
+    const [la, lb] = [Math.hypot(...back), Math.hypot(...on)];
+    if (la < 1e-6 || lb < 1e-6) continue;
+    if (-dot(back, on) / (la * lb) > 0.93) {
+      run.push(p);
+      continue;
+    }
+    const t = Math.min(radius * 2.5, la * 0.4, lb * 0.4);
+    const [from, to] = [[back, la], [on, lb]].map(([way, long]) => [0, 1, 2].map((d) => p[d] + (way[d] / long) * t));
+    run.push(from, [0, 1, 2].map((d) => (from[d] + to[d]) / 4 + p[d] / 2), to);
+  }
+  run.push(points[points.length - 1]);
+  tube(into, run, radius, roundness(radius, sides));
 }
 
 // A flat floor (or ceiling) from a list of [x, z] corners at height y, facing `up` (1) or down (-1),
@@ -181,6 +302,10 @@ export function mesh(parent, into, material, name = '') {
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(into.normal, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(into.uv, 2));
   geometry.computeBoundingSphere();
+  if (material?.flatShading) {
+    material.flatShading = false;  // a heap's normals are its own: flat on its faces, turning round its edges
+    material.needsUpdate = true;
+  }
   const made = new THREE.Mesh(geometry, material);
   made.name = name;
   parent.add(made);
@@ -394,6 +519,48 @@ function stencilSheet() {
   return material;
 }
 
+// What each kind of surface is made of close to: a photographed set (storyboard/wear/sets) laid over
+// the colour it has, under the grime of a warship that has seen use, and the dim cool light that
+// stands in for what the walls throw back.
+palette('rocinante', {
+  sky: new THREE.Color('#B4C4D4').multiplyScalar(0.09),
+  ground: new THREE.Color('#8A9098').multiplyScalar(0.06),
+  ahead: new THREE.Color('#000000'),
+});
+const WORN = { ship: 'rocinante', room: 'room', ahead: 0, dirt: '#2A2622', bare: '#8C949A', scale: 1.3, grime: 0.26, chips: 0, relief: 0.2, spread: 0.2, contrast: 1, mirror: 0.25 };
+const FINISH = {
+  paint: { set: 'plastic', setScale: 0.6, setStrength: [1.5, 3, 1.6], chips: 0.001 },        // enamel on the walls and shells
+  frame: { set: 'steel', setScale: 1.1, setStrength: [0.45, 1.1, 0.8], chips: 0.003, mirror: 0.35 },  // painted steel: ribs, frames, consoles
+  metal: { set: 'metal', setScale: 0.4, setStrength: [1.4, 2, 1.2], grime: 0.25, mirror: 0.6 },   // brushed: galley, rungs, pins
+  cloth: { set: 'canvas', setScale: 0.25, setStrength: [0.8, 1.8, 0.8], grime: 0.3, mirror: 0 },
+  gel: { set: 'leather', setScale: 0.45, setStrength: [0.5, 3.5, 2], grime: 0.25, mirror: 0.2 },
+  trim: { set: 'plastic', setScale: 0.5, setStrength: [1.2, 2.5, 1.5], chips: 0.006, mirror: 0.3 },   // rails, handholds, stripes
+  panel: { set: 'plastic', setScale: 0.7, setStrength: [1.5, 2.5, 1.6] },      // the quilted lining
+  deck: { set: 'steel', setScale: 1.2, setStrength: [0.6, 1.1, 0.9], grime: 0.45, chips: 0.004, mirror: 0.3 },
+};
+// A material finished so. A copy of it (a room that tints its own) is finished the same way.
+function finished(material, finish) {
+  const plain = material.clone.bind(material);
+  material.flatShading = false;  // every heap carries its own normals, eased edges among them
+  wear(material, { ...WORN, ...FINISH[finish] });
+  const { wear: own } = material.userData;
+  // Kept out of what a copy takes along, which would write the maps out as text.
+  if (own) Object.defineProperty(material.userData, 'wear', { value: own, enumerable: false, writable: true, configurable: true });
+  material.clone = () => finished(plain(), finish);
+  return material;
+}
+// The finish of each of the ship's materials.
+const FINISHES = {
+  paint: ['bulkhead', 'pad', 'white', 'shell', 'pressureShell', 'servicePanel'],
+  frame: ['rib', 'deck', 'dark', 'black', 'paintedFrame'],
+  metal: ['steel', 'bareMetal'],
+  cloth: ['canvas', 'harness'],
+  gel: ['gel'],
+  trim: ['trim', 'orange', 'yellow', 'wornRed'],
+  panel: ['lining', 'ceiling'],
+  deck: ['plating', 'grate'],
+};
+
 // Made once and shared by every file. Those that never change are joined, zone by zone, into a few
 // meshes (merge, below), so a file builds in them freely; one that a file changes as it runs (a lamp
 // that blinks, a screen that is redrawn) is made by that file for itself, or taken from lamps().
@@ -429,6 +596,7 @@ export function surfaces() {
     bareMetal: std(REBUILD_COLOURS.bareMetal, { rough: 0.46, metal: 0.54 }),
     wornRed: std(REBUILD_COLOURS.wornRed, { rough: 0.76, metal: 0.24 }),
   };
+  for (const [finish, names] of Object.entries(FINISHES)) for (const name of names) finished(shared[name], finish);
   return shared;
 }
 
@@ -495,13 +663,13 @@ const KINDS = new Map();
 function kindOf(material) {
   if (material.isMeshBasicMaterial) return { key: `lamp|${material.side}`, make: () => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: material.side }) };
   const { roughness: rough, metalness: metal } = material;
-  let [name, r, k] = ['matte', 0.7, 0.3];
-  if (rough < 0.4 && metal >= 0.6) [name, r, k] = ['chrome', 0.35, 0.7];
-  else if (metal >= 0.4) [name, r, k] = ['metal', 0.65, 0.45];
-  else if (metal < 0.15 && rough >= 0.85) [name, r, k] = ['cloth', 0.95, 0];
-  else if (metal < 0.15) [name, r, k] = ['soft', 0.65, 0.05];
-  const key = `${name}|${material.flatShading}|${material.side}`;
-  return { key, make: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: k, flatShading: material.flatShading, side: material.side }) };
+  let [name, r, k, finish] = ['matte', 0.7, 0.3, 'paint'];
+  if (rough < 0.4 && metal >= 0.6) [name, r, k, finish] = ['chrome', 0.35, 0.7, 'metal'];
+  else if (metal >= 0.4) [name, r, k, finish] = ['metal', 0.65, 0.45, 'frame'];
+  else if (metal < 0.15 && rough >= 0.85) [name, r, k, finish] = ['cloth', 0.95, 0, 'cloth'];
+  else if (metal < 0.15) [name, r, k, finish] = ['soft', 0.65, 0.05, 'trim'];
+  const key = `${name}|${material.side}`;
+  return { key, make: () => finished(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: k, side: material.side }), finish) };
 }
 export function merge(zone, statics) {
   const groups = new Map();
@@ -591,9 +759,20 @@ export function rib(into, y, { inset = 0.12, deep = 0.1, wide = 0.12, skip = [] 
   for (let k = 0; k < 8; k += 1) {
     if (skip.includes(k)) continue;
     const j = (k + 1) % 8;
-    for (const dy of [-wide / 2, wide / 2]) quad(into, [[outer[k][0], y + dy, outer[k][1]], [outer[j][0], y + dy, outer[j][1]], [inner[j][0], y + dy, inner[j][1]], [inner[k][0], y + dy, inner[k][1]]], [0, Math.sign(dy), 0]);
+    // Its two edges toward the room are eased, as a box's are.
+    const e = Math.min(0.02, wide / 4, deep / 3);
+    const s = 1 - e / deep;
+    const at = (i, part, up) => [outer[i][0] + (inner[i][0] - outer[i][0]) * part, y + up, outer[i][1] + (inner[i][1] - outer[i][1]) * part];
+    const along = unit(sub(at(j, 1, 0), at(k, 1, 0)));
     const mid = [(inner[k][0] + inner[j][0]) / 2, 0, (inner[k][1] + inner[j][1]) / 2];
-    quad(into, [[inner[k][0], y - wide / 2, inner[k][1]], [inner[j][0], y - wide / 2, inner[j][1]], [inner[j][0], y + wide / 2, inner[j][1]], [inner[k][0], y + wide / 2, inner[k][1]]], unit([-mid[0], 0, -mid[2]]));
+    const n = dot([-along[2], 0, along[0]], mid) < 0 ? [-along[2], 0, along[0]] : [along[2], 0, -along[0]];
+    for (const way of [-1, 1]) {
+      const dy = (way * wide) / 2;
+      const flat = [0, way, 0];
+      quad(into, [at(k, 0, dy), at(j, 0, dy), at(j, s, dy), at(k, s, dy)], flat);
+      patch(into, [at(k, s, dy), at(j, s, dy), at(j, 1, dy - way * e), at(k, 1, dy - way * e)], [flat, flat, n, n], WHOLE, [n[0], way, n[2]]);
+    }
+    quad(into, [at(k, 1, e - wide / 2), at(j, 1, e - wide / 2), at(j, 1, wide / 2 - e), at(k, 1, wide / 2 - e)], n);
   }
 }
 
@@ -612,8 +791,14 @@ export function upright(into, y0, y1, k, { t = 0, wide = 0.12, deep = 0.08, inse
     });
     const corner = (e, s, d) => [0, 1, 2].map((c) => e.p[c] + e.side[c] * s * wide / 2 + e.n[c] * d);
     const [a, b] = ends;
-    quad(into, [corner(a, -1, deep), corner(a, 1, deep), corner(b, 1, deep), corner(b, -1, deep)], a.n);
-    for (const s of [-1, 1]) quad(into, [corner(a, s, 0), corner(a, s, deep), corner(b, s, deep), corner(b, s, 0)], a.side.map((v) => v * s));
+    const e = Math.min(0.016, wide / 4, deep / 3);
+    const flat = 1 - (2 * e) / wide;
+    quad(into, [corner(a, -flat, deep), corner(a, flat, deep), corner(b, flat, deep), corner(b, -flat, deep)], a.n);
+    for (const s of [-1, 1]) {
+      const out = a.side.map((v) => v * s);
+      quad(into, [corner(a, s, 0), corner(a, s, deep - e), corner(b, s, deep - e), corner(b, s, 0)], out);
+      patch(into, [corner(a, s, deep - e), corner(b, s, deep - e), corner(b, flat * s, deep), corner(a, flat * s, deep)], [out, out, a.n, a.n], WHOLE, out.map((v, d) => v + a.n[d]));
+    }
   }
 }
 
@@ -789,9 +974,15 @@ export function liftShaft(bins, parent, mats, y, high, name) {
     const leaf = new THREE.Group();
     leaf.position.set(d + side * 0.23, y + 1.12, z1 + 0.03);
     parent.add(leaf);
-    const face = new THREE.Mesh(new THREE.BoxGeometry(0.46, 2.22, 0.04), mats.bulkhead);
+    const face = new THREE.Mesh(roundedBox(0.46, 2.22, 0.04, 0.01), mats.bulkhead);
     leaf.add(face);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.05), mats.orange);
+    // Two pressed panels stand a little proud of it, over and under the stripe.
+    for (const [high, up] of [[0.72, 0.66], [1.1, -0.46]]) {
+      const panel = new THREE.Mesh(roundedBox(0.34, high, 0.056, 0.012), mats.bulkhead);
+      panel.position.y = up;
+      leaf.add(panel);
+    }
+    const stripe = new THREE.Mesh(roundedBox(0.46, 0.06, 0.05, 0.01), mats.orange);
     stripe.position.y = 0.2;
     leaf.add(stripe);
     leaf.userData.rest = leaf.position.x;
@@ -846,14 +1037,22 @@ export function crashCouch(parent, mats, { at, turn = 0, recline = 0.6, scale = 
   const place = fixed ? world : (p) => p;
   const heap = (name) => (fixed ? fixed[name] : into(own, name));
   const cylinder = (name, r0, r1, y0, y1, sides) => {
+    const foot = place([0, 0, 0]);
+    const point = (a, r, y) => place([Math.cos(a) * r, y, Math.sin(a) * r]);
+    const lean = (a) => unit(sub(point(a, 1, 0), foot));
+    // Its rim is eased, and the light rolls round its side.
+    const e = Math.min(0.01, (y1 - y0) * 0.4);
     for (let k = 0; k < sides; k += 1) {
       const [a0, a1] = [(k / sides) * TAU, ((k + 1) / sides) * TAU];
-      quad(heap(name), [place([Math.cos(a0) * r0, y0, Math.sin(a0) * r0]), place([Math.cos(a1) * r0, y0, Math.sin(a1) * r0]), place([Math.cos(a1) * r1, y1, Math.sin(a1) * r1]), place([Math.cos(a0) * r1, y1, Math.sin(a0) * r1])], unit(place([Math.cos((a0 + a1) / 2), 0, Math.sin((a0 + a1) / 2)]).map((v, d) => v - place([0, 0, 0])[d])));
-      quad(heap(name), [place([0, y1, 0]), place([Math.cos(a1) * r1, y1, Math.sin(a1) * r1]), place([Math.cos(a0) * r1, y1, Math.sin(a0) * r1]), place([0, y1, 0])], [0, 1, 0]);
+      const [n0, n1, top] = [lean(a0), lean(a1), [0, 1, 0]];
+      const out = [0, 1, 2].map((d) => n0[d] + n1[d]);
+      patch(heap(name), [point(a0, r0, y0), point(a1, r0, y0), point(a1, r1, y1 - e), point(a0, r1, y1 - e)], [n0, n1, n1, n0], WHOLE, out);
+      patch(heap(name), [point(a0, r1, y1 - e), point(a1, r1, y1 - e), point(a1, r1 - e, y1), point(a0, r1 - e, y1)], [n0, n1, top, top], WHOLE, [out[0], out[1] + 1, out[2]]);
+      facet(heap(name), [place([0, y1, 0]), point(a1, r1 - e, y1), point(a0, r1 - e, y1)], [top, top, top], WHOLE, top);
     }
   };
-  cylinder('rib', 0.32, 0.3, 0, 0.04, 10);
-  cylinder('rib', 0.15, 0.11, 0.04, PIVOT - R + 0.02, 8);
+  cylinder('rib', 0.32, 0.3, 0, 0.04, 24);
+  cylinder('rib', 0.15, 0.11, 0.04, PIVOT - R + 0.02, 16);
   const arc = [];
   for (let k = 0; k <= 10; k += 1) {
     const a = Math.PI + (k / 10) * Math.PI;
@@ -873,10 +1072,10 @@ export function crashCouch(parent, mats, { at, turn = 0, recline = 0.6, scale = 
   const seat = new THREE.Group();
   cradle.add(seat);
   const seatHeaps = heapsOf();
-  cube(into(seatHeaps, 'shell'), 0.68, 0.08, 0.62, 0, -0.08, 0.1);
+  soft(into(seatHeaps, 'shell'), 0.68, 0.08, 0.62, 0, -0.08, 0.1, 0.03);
   for (const side of [-1, 1]) {
-    cube(into(seatHeaps, 'rib'), 0.08, 0.1, 0.52, side * 0.38, 0.08, 0.1);
-    cube(into(seatHeaps, 'dark'), 0.1, 0.05, 0.14, side * 0.38, 0.15, 0.36);
+    soft(into(seatHeaps, 'rib'), 0.08, 0.1, 0.52, side * 0.38, 0.08, 0.1, 0.028);
+    soft(into(seatHeaps, 'dark'), 0.1, 0.05, 0.14, side * 0.38, 0.15, 0.36, 0.02);
     cube(into(seatHeaps, 'rib'), 0.04, 0.12, 0.04, side * (R - 0.08), 0, 0);
   }
   // The harness's lap halves and crotch strap lying on the cushions, and the buckle.
@@ -887,7 +1086,7 @@ export function crashCouch(parent, mats, { at, turn = 0, recline = 0.6, scale = 
   const pad = new THREE.Group();
   seat.add(pad);
   const padHeaps = heapsOf();
-  for (const side of [-1, 1]) cube(into(padHeaps, 'gel'), 0.28, 0.09, 0.52, side * 0.15, 0.0, 0.12);
+  for (const side of [-1, 1]) soft(into(padHeaps, 'gel'), 0.28, 0.09, 0.52, side * 0.15, 0.0, 0.12, 0.035, { steps: 2 });
   finish(pad, padHeaps);
 
   // The back and the winged headrest lean back from the seat's rear edge.
@@ -896,21 +1095,21 @@ export function crashCouch(parent, mats, { at, turn = 0, recline = 0.6, scale = 
   back.rotation.x = -recline;
   seat.add(back);
   const backHeaps = heapsOf();
-  cube(into(backHeaps, 'shell'), 0.68, 0.78, 0.08, 0, 0.39, -0.07);
-  for (let i = 0; i < 3; i += 1) cube(into(backHeaps, 'gel'), 0.5, 0.21, 0.1, 0, 0.14 + i * 0.235, 0.0);
-  for (const side of [-1, 1]) cube(into(backHeaps, 'gel'), 0.08, 0.66, 0.14, side * 0.3, 0.37, 0.01);
-  cube(into(backHeaps, 'shell'), 0.5, 0.26, 0.07, 0, 0.88, -0.06);
-  cube(into(backHeaps, 'gel'), 0.26, 0.2, 0.11, 0, 0.88, 0.01);
+  soft(into(backHeaps, 'shell'), 0.68, 0.78, 0.08, 0, 0.39, -0.07, 0.034);
+  for (let i = 0; i < 3; i += 1) soft(into(backHeaps, 'gel'), 0.5, 0.21, 0.1, 0, 0.14 + i * 0.235, 0.0, 0.036, { steps: 2 });
+  for (const side of [-1, 1]) soft(into(backHeaps, 'gel'), 0.08, 0.66, 0.14, side * 0.3, 0.37, 0.01, 0.032, { steps: 2 });
+  soft(into(backHeaps, 'shell'), 0.5, 0.26, 0.07, 0, 0.88, -0.06, 0.03);
+  soft(into(backHeaps, 'gel'), 0.26, 0.2, 0.11, 0, 0.88, 0.01, 0.036, { steps: 2 });
   for (const side of [-1, 1]) {
     const yaw = -side * 0.55;
-    block(into(backHeaps, 'gel'), [side * 0.2, 0.88, 0.05], [[Math.cos(yaw), 0, -Math.sin(yaw)], [0, 1, 0], [Math.sin(yaw), 0, Math.cos(yaw)]], [0.06, 0.11, 0.06]);
+    soft(into(backHeaps, 'gel'), 0.12, 0.22, 0.12, side * 0.2, 0.88, 0.05, 0.036, { yaw, steps: 2 });
     // The shell's lit edge, a thin lamp down each side of the back.
     cube(into(backHeaps, 'lamp'), 0.012, 0.62, 0.012, side * 0.345, 0.39, -0.025);
   }
   // The juice line from the injector by the headrest.
   pipe(into(backHeaps, 'harness'), [[0.33, 0.66, -0.05], [0.36, 0.44, -0.09], [0.34, 0.18, -0.1]], 0.012, 5);
   finish(back, backHeaps);
-  const juice = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.03), basic(LAMPS.green, { fog: false }));
+  const juice = new THREE.Mesh(roundedBox(0.05, 0.05, 0.03, 0.01), basic(LAMPS.green, { fog: false }));
   juice.position.set(0.3, 0.72, 0.07);
   back.add(juice);
 
@@ -920,8 +1119,8 @@ export function crashCouch(parent, mats, { at, turn = 0, recline = 0.6, scale = 
   legs.rotation.x = 0.35;
   seat.add(legs);
   const legHeaps = heapsOf();
-  cube(into(legHeaps, 'shell'), 0.58, 0.06, 0.6, 0, -0.06, 0.28);
-  for (const z of [0.13, 0.43]) cube(into(legHeaps, 'gel'), 0.5, 0.08, 0.27, 0, 0.01, z);
+  soft(into(legHeaps, 'shell'), 0.58, 0.06, 0.6, 0, -0.06, 0.28, 0.026);
+  for (const z of [0.13, 0.43]) soft(into(legHeaps, 'gel'), 0.5, 0.08, 0.27, 0, 0.01, z, 0.034, { steps: 2 });
   finish(legs, legHeaps);
 
   // The shoulder straps: each lies open over its bolster from its hinge on the back, and comes
@@ -950,7 +1149,7 @@ export function crashCouch(parent, mats, { at, turn = 0, recline = 0.6, scale = 
       arm.rotation.set(-Math.atan2(to[1], Math.hypot(to[0], to[2])), Math.atan2(to[0], to[2]), 0, 'YXZ');
       cradle.add(arm);
       const frame = bin();
-      cube(frame, 0.36, 0.25, 0.04, 0, 0, -0.025);
+      soft(frame, 0.36, 0.25, 0.04, 0, 0, -0.025, 0.014);
       mesh(arm, frame, mats.dark);
       const post = bin();
       rod(post, [0, -0.1, -0.05], [0, -0.4, -0.16], 0.022, 6);
