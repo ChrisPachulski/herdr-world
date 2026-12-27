@@ -909,7 +909,7 @@ const QUARTERS_AREAS = [
     name: 'Crew bunks',
     zone: 'bunks',
     origin: roomPoint(QB, 0, 0, QUARTERS.bunks.deep / 2),
-    budget: 13000,
+    budget: 39000,
     lights: 2,
     spawn: { at: roomPoint(QB, 0, 0, 0.8), facing: roomYaw(QB, 0, 1) },
     shapes: [
@@ -926,7 +926,7 @@ const QUARTERS_AREAS = [
     name: 'Engine room',
     zone: 'engine',
     origin: roomPoint(QE, 0, 0, QUARTERS.engine.deep / 2),
-    budget: 14400,
+    budget: 43200,
     lights: 3,
     spawn: { at: roomPoint(QE, 0, 0, 0.8), facing: roomYaw(QE, 0, 1) },
     shapes: [
@@ -946,7 +946,7 @@ const QUARTERS_AREAS = [
     name: 'Hyperdrive access bay',
     zone: 'engine',
     origin: roomPoint(QE, (BAYQ.x0 + BAYQ.x1) / 2, 0, (BAYQ.z0 + BAYQ.z1) / 2),
-    budget: 4000,
+    budget: 12000,
     lights: 1,
     spawn: { at: roomPoint(QE, -2.95, 0, 1.7), facing: roomYaw(QE, -1, 0) },
     shapes: [roomRect(QE, BAYQ.x1 + 0.35, BAYQ.x0 + 0.5, BAYQ.z0 + 0.3, BAYQ.z1 - 0.3)],
@@ -1051,7 +1051,7 @@ export const BUDGET = {
   hold: 112000,                                         // with the angled corner at the starboard door and the bay behind the port one
   turrets: 27300,                                       // the well, its padded shaft and the two pods
   smuggling: 4800,
-  quarters: 31300,                                      // the bunks, the engine room and the access bay
+  quarters: 90000,                                      // the bunks, the engine room and the access bay
   entry: 3000,                                          // what is built round the hull outside while boarding
   seen: 245000,
 };
