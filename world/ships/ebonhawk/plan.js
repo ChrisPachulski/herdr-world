@@ -372,7 +372,7 @@ export const AREAS = {
       id: 'corridor',
       name: 'Forward corridor',
       zone: 'cockpit',
-      budget: 3000,
+      budget: 5000,
       lights: 1,
       spawn: { at: [1.0, 0, 4.2], facing: P },
       // Its full width between the two round doorways' faces, and through each doorway only as wide
@@ -392,7 +392,7 @@ export const AREAS = {
       id: 'comms',
       name: 'Communications room',
       zone: 'comms',
-      budget: 7000,
+      budget: 16000,
       lights: 1,
       spawn: { at: [-1.25, 0, 4.6], facing: P / 2 },
       shapes: [
@@ -406,7 +406,7 @@ export const AREAS = {
       id: 'cockpit',
       name: 'Cockpit',
       zone: 'cockpit',
-      budget: 22000,
+      budget: 41000,
       lights: 2,
       spawn: { at: [0, 0, 8.0], facing: P },
       shapes: [
@@ -603,11 +603,11 @@ export const LADDER = {
 // zones through its doorways may hold.
 export const BUDGET = {
   hold: 26900,                                      // the ramp passage, the main hold, the arms and the storage compartment
-  cockpit: 32000,                                   // the forward corridor, the communications room and the cockpit
+  cockpit: 62000,                                   // the forward corridor, the communications room and the cockpit
   quarters: 22000,                                  // both crew quarters and the med bay
   aft: 44100,                                       // the aft corridor, the turret, the cargo hold, the garage and the engine room
   entry: 3000,                                      // what is built round the hull outside while boarding
-  seen: 90000,
+  seen: 96000,
 };
 
 export const ROOM_PLAN = { climb: CLIMB, eye: EYE, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
