@@ -42,6 +42,19 @@ const SETS = {
   plate: { mean: [0.1483, 0.1533, 0.1659], rough: 0.469 },
   suede: { mean: [0.0063, 0.1151, 0.1495], rough: 0.715 },
   rubber: { mean: [0.014, 0.0155, 0.0188], rough: 0.75 },
+  painted: { mean: [0.056, 0.1599, 0.0899], rough: 0.451 },
+  rust: { mean: [0.2417, 0.0698, 0.02], rough: 0.803 },
+  steel: { mean: [0.1161, 0.1219, 0.1204], rough: 0.366 },
+  panels: { mean: [0.106, 0.0902, 0.0849], rough: 0.565 },
+  ribbed: { mean: [0.322, 0.3312, 0.3421], rough: 0.407 },
+  canvas: { mean: [0.1118, 0.1116, 0.1118], rough: 0.729 },
+  planks: { mean: [0.1369, 0.0648, 0.0198], rough: 0.284 },
+  concrete: { mean: [0.4824, 0.4824, 0.4824], rough: 0.516 },
+  tile: { mean: [0.9483, 0.9452, 0.9446], rough: 0.053 },
+  marble: { mean: [0.4203, 0.4269, 0.4736], rough: 0.066 },
+  foil: { mean: [0.855, 0.6927, 0.3006], rough: 0.05 },
+  walkway: { mean: [0.2216, 0.1046, 0.0569], rough: 0.551 },
+  grit: { mean: [0.1954, 0.1954, 0.1954], rough: 0.525 },
 };
 const SET_FILES = { wearSetColor: 'color.webp', wearSetNormal: 'normal.webp', wearSetRough: 'rough.webp' };
 
