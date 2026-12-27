@@ -576,7 +576,7 @@ export const AREAS = {
       id: 'bridge',
       name: 'The bridge',
       zone: 'bridge',
-      budget: 28000,
+      budget: 46000,
       lights: 2,
       spawn: { at: [0, BRIDGE, 11.4], facing: PI },
       shapes: [
@@ -880,7 +880,7 @@ export const BUDGET = {
   cargo: 73700,
   galley: 40900,
   infirmary: 48500,
-  bridge: 29500,
+  bridge: 47500,
   entry: 3000,       // what is hung round the hull outside while boarding
   seen: 105700,
 };
