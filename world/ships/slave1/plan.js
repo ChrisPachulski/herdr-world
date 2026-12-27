@@ -424,7 +424,7 @@ const COCKPIT_AREAS = [
     id: 'cockpit',
     name: 'The cockpit',
     zone: 'cockpit',
-    budget: 24000,
+    budget: 58000,
     lights: 2,
     spawn: { at: LADDER.up.at, facing: Math.PI },
     shapes: [{
@@ -464,9 +464,9 @@ export const DOORWAYS = {
 // the contract's 12,000.
 export const BUDGET = {
   hold: 31800,                                      // inside the doorway, the passage, the hold and the ladder
-  cockpit: 24000,
+  cockpit: 58000,
   entry: 2500,                                      // what is built round the hull outside while boarding
-  seen: 50000,
+  seen: 88000,
 };
 export const HULL_BUDGET = { hull: 5900, gear: 6100 };   // hull skin, then the mechanisms and magazine
 export const ROOM_PLAN = { climb: 0.45, eye: 1.7, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
