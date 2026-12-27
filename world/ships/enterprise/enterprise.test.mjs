@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { THREE } from '../../../storyboard/rig.js';
 import { missedJoins } from '../testkit.mjs';
 import enterprise from '../enterprise.js';
@@ -7,7 +8,9 @@ import { circuitBeams, roomBeams } from './boarding.js';
 import { BRIDGE, ENGINEERING, SHUTTLEBAY, SICKBAY, toShip } from './plan.js';
 import { idle as bridgeIdle } from './bridge.js';
 import { slideDoors } from './turbolift.js';
+import { wear } from '../../../storyboard/shipkit.js';
 import { standAt, within } from '../../floorplan.js';
+import { roundedBox, smoothed } from './kit.js';
 
 // The panels are drawn on canvases. Here a canvas that draws nothing stands in.
 globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (kept, key) => (key === 'measureText' ? (words) => ({ width: String(words).length * 10 }) : key in kept ? kept[key] : () => ({ addColorStop() {} })), set: (kept, key, value) => { kept[key] = value; return true; } }) }) };
@@ -125,6 +128,28 @@ test('Enterprise forward viewer uses the same aspect in every flight phase and g
   bridgeIdle(2, bridge, {});
   assert.equal(screen.visible, true);
   assert.equal(bridge.hail.visible, false);
+});
+
+test('Enterprise rounded edges keep a part its size and turn the light round its corners', () => {
+  const box = roundedBox(0.4, 0.2, 0.1, 0.02);
+  box.computeBoundingBox();
+  box.boundingBox.getSize(new THREE.Vector3()).toArray().forEach((size, i) => assert.ok(Math.abs(size - [0.4, 0.2, 0.1][i]) < 1e-6));
+  const { position, normal } = box.attributes;
+  const [a, b, c, n] = Array.from({ length: 4 }, () => new THREE.Vector3());
+  let between = 0;
+  for (let i = 0; i < position.count; i += 3) {
+    [a, b, c].forEach((p, k) => p.fromBufferAttribute(position, i + k));
+    const out = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+    for (let k = 0; k < 3; k += 1) {
+      n.fromBufferAttribute(normal, i + k);
+      assert.ok(Math.abs(n.length() - 1) < 1e-6 && n.dot(out) > 0.7, 'a corner faces the way its triangle does');
+      if (Math.max(...n.toArray().map(Math.abs)) < 0.99) between += 1;
+    }
+  }
+  assert.ok(between > 0, 'some corners face between two sides');
+  // A plain box turns too sharply to be smoothed: its six sides stay flat.
+  const plain = smoothed(new THREE.BoxGeometry(1, 1, 1)).attributes.normal;
+  for (let i = 0; i < plain.count; i += 1) assert.ok(Math.abs(Math.max(...n.fromBufferAttribute(plain, i).toArray().map(Math.abs)) - 1) < 1e-6);
 });
 
 test('Enterprise captain and forward seats can use the keyboard flight control', () => {
@@ -281,4 +306,41 @@ test('Enterprise floors are drawn wherever the plan lets the feet stand', async 
   if (process.env.PROBE_DUMP) await (await import('node:fs/promises')).writeFile(process.env.PROBE_DUMP, JSON.stringify(gaps));
   assert.ok(stood > 1000, 'the grid found ' + stood + ' places to stand');
   assert.deepEqual(gaps.slice(0, 20), [], gaps.length + ' of ' + stood + ' standing points have no drawn floor within 5 cm');
+});
+
+// A photographed set (storyboard/wear/wear.js) is only for the materials given one: every other worn
+// material, in any ship, keeps the shader it had before there were sets. The print is of that
+// shader; a change meant for every ship's wear takes a new one.
+test('A worn material with no photographed set keeps its shader, and one with a set has its own', () => {
+  const was = globalThis.document;
+  globalThis.document = { createElementNS: () => ({ addEventListener() {}, removeEventListener() {} }) };
+  const chunks = (...names) => names.map((name) => `#include <${name}>`).join('\n');
+  const made = (how) => {
+    const material = wear(new THREE.MeshStandardMaterial(), { low: 0.2, ship: 'enterprise-bridge', ...how });
+    const shader = {
+      uniforms: {}, numPointLights: 0, numPointLightShadows: 0,
+      vertexShader: chunks('common', 'project_vertex'),
+      fragmentShader: chunks('common', 'color_fragment', 'roughnessmap_fragment', 'metalnessmap_fragment', 'normal_fragment_maps', 'lights_fragment_end', 'aomap_fragment', 'dithering_fragment'),
+    };
+    material.onBeforeCompile(shader);
+    return { material, shader, key: material.customProgramCacheKey(), text: shader.vertexShader + shader.fragmentShader };
+  };
+  try {
+    const plain = made({});
+    assert.equal(createHash('sha256').update(plain.text).digest('hex'), '291a3350b1f3f60302a28b78f1a12167d9381ec136cd7531d363c8667e83745f');
+    assert.equal(plain.key, 'enterprise-bridge-wear');
+    assert.deepEqual(Object.keys(plain.material.defines).sort(), ['STANDARD', 'WEAR_CHIPS', 'WEAR_LOW', 'WEAR_RELIEF']);
+    assert.deepEqual(Object.keys(plain.shader.uniforms).filter((name) => name.startsWith('wearSet')), []);
+    const hide = made({ set: 'leather', setScale: 0.4, setStrength: [1, 6, 3] });
+    assert.ok('WEAR_SET' in hide.material.defines, 'a set is named in the program');
+    for (const name of ['wearSetColor', 'wearSetNormal', 'wearSetRough']) {
+      assert.ok(hide.shader.uniforms[name]?.value?.isTexture, name);
+      assert.ok(hide.text.includes(`texture2D( ${name}, wearSetUv )`), name + ' is read');
+    }
+    wear(hide.material, {});
+    assert.ok(!('WEAR_SET' in hide.material.defines), 'worn again without a set, it is let go');
+    assert.throws(() => made({ set: 'velvet' }), /no set called velvet/);
+  } finally {
+    globalThis.document = was;
+  }
 });
