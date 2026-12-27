@@ -7,6 +7,7 @@
 // a display shows the sessions of a space, and the blink of a tell-tale while a session waits on
 // the owner.
 import { THREE, std, basic, canvasTex, text } from '../../../storyboard/rig.js';
+import { palette, smoothed, wear } from '../../../storyboard/shipkit.js';
 
 const TAU = Math.PI * 2;
 
@@ -370,27 +371,75 @@ export function quad(into, corners, facing, uvs = [[0, 0], [1, 0], [1, 1], [0, 1
   }
 }
 
+// How far a box of half sizes `half` is eased at its edges: a slim part by a third of its half
+// thickness, a stout one by two centimetres at most; a sliver or a stud stays a plain box.
+function easeOf(half) {
+  const thin = Math.min(...half);
+  return thin < 0.006 || Math.max(...half) < 0.03 ? 0 : Math.min(0.02, thin * 0.36);
+}
+
 // A box about `c` with its three axes, half sizes along them, and which faces to leave off
-// ('+u', '-u', '+v', '-v', '+w', '-w').
+// ('+u', '-u', '+v', '-v', '+w', '-w'). Its edges are eased inside those sizes and carry the normals
+// of the faces they join, so the light rolls round them; an edge of a face left off stays square,
+// since the box stands against something there.
 export function block(into, c, axes, half, skip = []) {
-  const [u, v, w] = axes.map(unit);
-  const corner = (i, j, k) => [0, 1, 2].map((d) => c[d] + i * half[0] * u[d] + j * half[1] * v[d] + k * half[2] * w[d]);
+  const dirs = axes.map(unit);
+  const ease = easeOf(half);
+  const off = (d, s) => skip.includes(`${s > 0 ? '+' : '-'}${'uvw'[d]}`);
+  const normal = (d, s) => dirs[d].map((x) => x * s);
+  // The corner of face `d` nearest the box's corner `signs`, drawn in from the eased edges round it.
+  const corner = (d, signs) => {
+    const along = signs.map((s, k) => s * (half[k] - (k === d || off(k, s) ? 0 : ease)));
+    return [0, 1, 2].map((k) => c[k] + along[0] * dirs[0][k] + along[1] * dirs[1][k] + along[2] * dirs[2][k]);
+  };
   const faces = [
-    ['+u', u, [corner(1, -1, -1), corner(1, 1, -1), corner(1, 1, 1), corner(1, -1, 1)]],
-    ['-u', u.map((x) => -x), [corner(-1, -1, -1), corner(-1, -1, 1), corner(-1, 1, 1), corner(-1, 1, -1)]],
-    ['+v', v, [corner(-1, 1, -1), corner(-1, 1, 1), corner(1, 1, 1), corner(1, 1, -1)]],
-    ['-v', v.map((x) => -x), [corner(-1, -1, -1), corner(1, -1, -1), corner(1, -1, 1), corner(-1, -1, 1)]],
-    ['+w', w, [corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)]],
-    ['-w', w.map((x) => -x), [corner(-1, -1, -1), corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1)]],
+    [0, 1, [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]]],
+    [0, -1, [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]]],
+    [1, 1, [[-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, 1, -1]]],
+    [1, -1, [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]]],
+    [2, 1, [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]],
+    [2, -1, [[-1, -1, -1], [-1, 1, -1], [1, 1, -1], [1, -1, -1]]],
   ];
-  for (const [name, facing, corners] of faces) if (!skip.includes(name)) quad(into, corners, facing);
+  for (const [d, s, corners] of faces) if (!off(d, s)) quad(into, corners.map((signs) => corner(d, signs)), normal(d, s));
+  if (!ease) return;
+  // The twelve edges, then the eight corners.
+  const sum = (a, b) => a.map((x, k) => x + b[k]);
+  for (const [d, e] of [[0, 1], [1, 2], [2, 0]]) {
+    for (const s of [-1, 1]) {
+      for (const r of [-1, 1]) {
+        if (off(d, s) || off(e, r)) continue;
+        const end = (g) => [0, 1, 2].map((k) => (k === d ? s : k === e ? r : g));
+        const [a, b] = [normal(d, s), normal(e, r)];
+        quad(into, [corner(d, end(-1)), corner(d, end(1)), corner(e, end(1)), corner(e, end(-1))], sum(a, b), undefined, [a, a, b, b]);
+      }
+    }
+  }
+  for (const i of [-1, 1]) {
+    for (const j of [-1, 1]) {
+      for (const k of [-1, 1]) {
+        const signs = [i, j, k];
+        if (signs.some((s, d) => off(d, s))) continue;
+        const points = signs.map((_, d) => corner(d, signs));
+        const normals = signs.map((s, d) => normal(d, s));
+        const out = sum(sum(normals[0], normals[1]), normals[2]);
+        const order = dot(cross(sub(points[1], points[0]), sub(points[2], points[0])), out) >= 0 ? [0, 1, 2] : [0, 2, 1];
+        for (const d of order) {
+          into.position.push(...points[d]);
+          into.normal.push(...normals[d]);
+          into.uv.push(0, 0);
+        }
+      }
+    }
+  }
 }
 
 // The same, square to the room: a box `w` by `h` by `d` about [x, y, z].
 export const cube = (into, w, h, d, x, y, z, skip = []) => block(into, [x, y, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [w / 2, h / 2, d / 2], skip);
 
-// A round rod from a to b, with `sides` faces.
-export function rod(into, a, b, radius, sides = 6) {
+// A round rod from a to b, with `asked` faces, or more where it is thick enough for them to show; one
+// of four or fewer is a wire or a bar, and stays so.
+export function rod(into, a, b, radius, asked = 6) {
+  const sides = asked <= 4 ? asked : Math.max(asked, radius >= 0.08 ? 24 : radius >= 0.03 ? 16 : radius >= 0.012 ? 12 : 8);
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
@@ -444,8 +493,26 @@ export function soften(geometry, crease = 50) {
   return geometry;
 }
 
-// One mesh of everything put in `into`, or null when nothing was. A material marked metrePlate
-// has its flat faces mapped in room metres, so a panel texture keeps one scale on every part.
+// The normals of a heap where flat pieces run on into each other at less than `crease` radians, as
+// round a lining, an arch or a lathed foot: shared, so the curve is lit as a curve. A piece that was
+// given normals of its own keeps them, and so does a corner sharper than that.
+function flowing(geometry, crease = 0.6) {
+  const at = geometry.attributes.position.array;
+  const given = geometry.attributes.normal.array;
+  const shared = smoothed(new THREE.BufferGeometry().setAttribute('position', geometry.attributes.position), crease).attributes.normal.array;
+  for (let i = 0; i < at.length; i += 9) {
+    const point = (k) => [at[i + k], at[i + k + 1], at[i + k + 2]];
+    const face = unit(cross(sub(point(3), point(0)), sub(point(6), point(0))));
+    for (let k = i; k < i + 9; k += 3) {
+      if (face[0] * given[k] + face[1] * given[k + 1] + face[2] * given[k + 2] < 0.9999) continue;
+      for (let d = 0; d < 3; d += 1) given[k + d] = shared[k + d];
+    }
+  }
+}
+
+// One mesh of everything put in `into`, or null when nothing was, drawn by the normals its parts
+// carry. A material marked metrePlate has its flat faces mapped in room metres, so a panel texture
+// keeps one scale on every part.
 export function mesh(parent, into, material, name = '') {
   if (!into.position.length) return null;
   const geometry = new THREE.BufferGeometry();
@@ -455,7 +522,9 @@ export function mesh(parent, into, material, name = '') {
     const uvs = into.uv;
     for (let i = 0; i < into.position.length / 3; i += 1) {
       const j = i * 3;
-      const [nx, ny, nz] = into.normal.slice(j, j + 3).map(Math.abs);
+      // Each triangle whole from the one side, so none is stretched between two round an eased edge.
+      const first = j - (j % 9);
+      const [nx, ny, nz] = [0, 1, 2].map((d) => Math.abs(into.normal[first + d] + into.normal[first + 3 + d] + into.normal[first + 6 + d]));
       const flat = ny > Math.max(nx, nz);
       uvs[i * 2] = into.position[j + (nx > nz && !flat ? 2 : 0)];
       uvs[i * 2 + 1] = into.position[j + (flat ? 2 : 1)];
@@ -463,6 +532,10 @@ export function mesh(parent, into, material, name = '') {
   }
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(into.uv, 2));
   geometry.computeBoundingSphere();
+  if (material.isMeshStandardMaterial) {
+    flowing(geometry);
+    material.flatShading = false;
+  }
   const made = new THREE.Mesh(geometry, material);
   made.name = name;
   parent.add(made);
@@ -820,22 +893,6 @@ export function beam(pen, w, h) {
 // The materials of the inside, made once and shared by every file
 ///////////////
 
-// A pale wall that gives back a little of the room's light of its own, its own picture in what it
-// gives back, so the hold's walls land on ivory where the lamps overhead only graze them.
-const lit = (material, k) => {
-  material.emissive.set('#FFFFFF');
-  material.emissiveMap = material.map;
-  material.emissiveIntensity = k;
-  return material;
-};
-
-// A plain material that glows a little in its own colour, as a pale face holds the light round it.
-const aglow = (material, k) => {
-  material.emissive.copy(material.color);
-  material.emissiveIntensity = k;
-  return material;
-};
-
 // The deck's plates are two metres square: the painted plate spread over two of the room's metres.
 const plates = (material) => {
   material.map.repeat.set(0.5, 0.5);
@@ -847,17 +904,16 @@ export function surfaces() {
   if (shared) return shared;
   shared = {
     // The ramp's well and the main hold: pale, cool, polished.
-    wall: lit(painted(smoothPanel, [128, 128], { rough: 0.5, metal: 0.05, metre: true }), 0.3),
-    well: lit(painted(wellPanel, [128, 128], { rough: 0.55, metal: 0.05, metre: true }), 0.3),
+    wall: painted(smoothPanel, [128, 128], { rough: 0.5, metal: 0.05, metre: true }),
+    well: painted(wellPanel, [128, 128], { rough: 0.55, metal: 0.05, metre: true }),
     cove: std('#EEE9DF', { rough: 0.6, metal: 0.05 }),
-    // The hold's coves and ceiling: the same ivory, glowing a little as its walls do, so the roof
-    // over the largest room stays ivory under its lamps rather than falling to grey.
-    holdCove: aglow(std('#EEE9DF', { rough: 0.6, metal: 0.05 }), 0.3),
+    // The hold's coves and ceiling: the same ivory.
+    holdCove: std('#EEE9DF', { rough: 0.6, metal: 0.05 }),
     seam: std('#D2C9B8', { rough: 0.6, metal: 0.05 }),
     deck: plates(painted(brushedDeck, [256, 256], { rough: 0.3, metal: 0.2, metre: true })),
     runner: plates(painted((pen, w, h) => brushedDeck(pen, w, h, '#B6BBC1'), [256, 256], { rough: 0.3, metal: 0.2, metre: true })),
     // The hold's wall panels, standing proud of the wall, each one bowed toward the room.
-    wallPanel: lit(painted((pen, w, h) => smoothPanel(pen, w, h, '#E9E4D9', 'rgba(0, 0, 0, 0)'), [128, 128], { rough: 0.5, metal: 0.05 }), 0.3),
+    wallPanel: painted((pen, w, h) => smoothPanel(pen, w, h, '#E9E4D9', 'rgba(0, 0, 0, 0)'), [128, 128], { rough: 0.5, metal: 0.05 }),
     tread: std('#CFCCC5', { rough: 0.6, metal: 0.1 }),
     gold: std('#C9A55A', { rough: 0.35, metal: 0.7 }),
     rail: std('#B6BCC4', { rough: 0.3, metal: 0.5 }),
@@ -986,6 +1042,38 @@ const tiles = (material) => {
   return material;
 };
 
+// The light that fills the rooms between their lamps: cool and pale from above, as the skylights
+// throw it, and a softer grey off the polished floors.
+palette('naboo', {
+  sky: new THREE.Color('#DCE2EE').multiplyScalar(0.2),
+  ground: new THREE.Color('#B4B0AE').multiplyScalar(0.14),
+  ahead: new THREE.Color('#000000'),
+});
+
+// What each shared material is made of close to: a photographed set (storyboard/wear/sets) laid over
+// the colour it has. The Queen's own ship, polished daily: hardly any grime and no paint chipped.
+// Each mirrors a little of the room, which also keeps it out of the plain finishes the rooms' heaps
+// are joined into (../naboo.js).
+const WORN = { ship: 'naboo', room: 'room', ahead: 0, dirt: '#5A5450', scale: 1.4, grime: 0.03, chips: 0, relief: 0, spread: 0.04, mirror: 0.25 };
+const ENAMEL = { set: 'plastic', setScale: 0.6, setStrength: [0.35, 1.2, 0.8] };
+const BRUSHED = { set: 'metal', setScale: 0.4, setStrength: [1.4, 2, 1.2] };
+const POLISHED = { set: 'marble', setScale: 2.4, setStrength: [0.1, 0.3, 0.12], mirror: 0.35, fill: 0.5 };
+const GRAINS = {
+  cream: ENAMEL,
+  creamPlain: ENAMEL,
+  bulkhead: ENAMEL,
+  bulkheadPlain: ENAMEL,
+  white: ENAMEL,
+  machinery: { ...BRUSHED, grime: 0.2, mirror: 0.4 },
+  slate: POLISHED,
+  stone: POLISHED,
+  black: { set: 'leather', setScale: 0.5, setStrength: [0.8, 4, 2] },
+  maroon: { set: 'canvas', setScale: 0.3, setStrength: [0.8, 1.6, 0.8], mirror: 0.05 },
+  silver: { set: 'metal', setScale: 0.4, setStrength: [0.5, 0.6, 0.8], mirror: 0 },   // it keeps the hall it mirrors
+  plank: { set: 'grit', setScale: 0.6, setStrength: [0.6, 1.2, 0.8], grime: 0.2 },
+  stripe: ENAMEL,
+};
+
 let film = null;
 export function fabric() {
   if (film) return film;
@@ -1014,6 +1102,7 @@ export function fabric() {
     lampBlue: basic(GLOWS.blue),
     lampStrip: basic(GLOWS.strip),
   };
+  for (const [name, grain] of Object.entries(GRAINS)) wear(film[name], { ...WORN, ...grain });
   return film;
 }
 
@@ -1024,7 +1113,7 @@ export function fabric() {
 // The outline of a round-headed opening, as [u, v] across the wall and up it from the middle of its
 // sill: up one jamb, over the half circle of the head, down the other. Every doorway, arch and
 // shaft mouth aboard is this shape (frames 18, 27, 31, 32, 38, 39).
-export function roundHead(half, high, sides = 14) {
+export function roundHead(half, high, sides = 64) {
   const spring = Math.max(0, high - half);
   const points = [[half, 0], [half, spring]];
   for (let k = 1; k < sides; k += 1) {
@@ -1040,7 +1129,7 @@ export function roundHead(half, high, sides = 14) {
 // the ship); `facing` the side it is seen from. The wall runs `from` to `to` along it (measured from
 // the opening's middle, `from` < -half, `to` > half) and from the sill up to `top`. `depth` adds the
 // opening's reveal, that deep behind the face: its jambs and the underside of its head.
-export function openWall(into, { at, along, facing, half, high, from, to, top, depth = 0, sides = 14 }) {
+export function openWall(into, { at, along, facing, half, high, from, to, top, depth = 0, sides = 64 }) {
   const up = [0, 1, 0];
   const place = ([u, v], back = 0) => [0, 1, 2].map((d) => at[d] + u * along[d] + v * up[d] - back * facing[d]);
   const outline = roundHead(half, high, sides);
@@ -1063,12 +1152,19 @@ export function openWall(into, { at, along, facing, half, high, from, to, top, d
     const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     const inward = mid[1] > spring + 1e-6 ? [-mid[0], spring - mid[1]] : [-Math.sign(mid[0]), 0];
     const toward = unit([0, 1, 2].map((d) => inward[0] * along[d] + inward[1] * up[d]));
-    quad(into, [place(p), place(q), place(q, depth), place(p, depth)], toward);
+    // Round the head each corner looks to the middle of the arch; down a jamb, straight across. A
+    // painted wall shows the middle of its panel here, not the panel over again on every piece.
+    const look = ([u, v]) => {
+      const [x, y] = mid[1] > spring + 1e-6 ? [-u, spring - v] : inward;
+      return unit([0, 1, 2].map((d) => x * along[d] + y * up[d]));
+    };
+    quad(into, [place(p), place(q), place(q, depth), place(p, depth)], toward, [[0.5, i / 8], [0.5, (i + 1) / 8], [0.5 + depth, (i + 1) / 8], [0.5 + depth, i / 8]], [look(p), look(q), look(q), look(p)]);
   }
 }
 
 // A flat round face, `r` across, about `c`, looking along `normal`: a lamp disc, a pad, a gauge.
-export function roundel(into, c, normal, r, sides = 20) {
+export function roundel(into, c, normal, r, asked = 20) {
+  const sides = Math.max(asked, r >= 0.09 ? 32 : r >= 0.03 ? 20 : asked);
   const n = unit(normal);
   const side = unit(Math.abs(n[1]) > 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0]));
   const up = cross(n, side);
