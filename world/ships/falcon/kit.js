@@ -1,5 +1,6 @@
 // Shared interior surfaces and fittings. Distances and the UVs supplied to the quilt are in metres.
 import { THREE, std, canvasTex } from '../../../storyboard/rig.js';
+import { wear } from '../../../storyboard/shipkit.js';
 
 const TAU = Math.PI * 2;
 
@@ -64,8 +65,34 @@ export const unit = (a) => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
+// Loose triangles for one mesh. `finer` notes the plain boxes and rods among them and how each is
+// drawn with eased edges and more faces, which mesh() takes for what is seen from inside a room.
 export function bin() {
-  return { position: [], normal: [], uv: [] };
+  return { position: [], normal: [], uv: [], finer: [] };
+}
+
+function plainOrFiner(into, plain, finer) {
+  const from = into.position.length / 3;
+  plain(into);
+  into.finer?.push({ from, to: into.position.length / 3, finer });
+}
+
+// A bin's triangles with every noted box and rod drawn the finer way.
+function refined(into) {
+  const out = bin();
+  let k = 0;
+  const keep = (to) => {
+    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2]]) {
+      for (let i = k * size; i < to * size; i += 1) out[name].push(into[name][i]);
+    }
+  };
+  for (const { from, to, finer } of into.finer) {
+    keep(from);
+    finer(out);
+    k = to;
+  }
+  keep(into.position.length / 3);
+  return out;
 }
 
 // One flat piece through four corners, turned to face `facing`; normals per corner if given, for a
@@ -80,23 +107,89 @@ export function quad(into, corners, facing, uvs = [[0, 0], [1, 0], [1, 1], [0, 1
   }
 }
 
-// A box about `c` with its three axes, half sizes along them, and which faces to leave off.
+// Each face's corners in turn, by the box's own three axes.
+const FACES = [
+  ['+u', 0, 1, [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]]],
+  ['-u', 0, -1, [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]]],
+  ['+v', 1, 1, [[-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, 1, -1]]],
+  ['-v', 1, -1, [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]]],
+  ['+w', 2, 1, [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]],
+  ['-w', 2, -1, [[-1, -1, -1], [-1, 1, -1], [1, 1, -1], [1, -1, -1]]],
+];
+
+// A box about `c` with its three axes, half sizes along them, and which faces to leave off. Its
+// finer form has its edges eased by up to EASE: a narrow face whose normals turn from one side's to
+// the other's, so the light rolls round it. An edge to a face left off stays full, tight against
+// what hides it.
+const EASE = 0.012;
 export function block(into, c, axes, half, skip = []) {
-  const [u, v, w] = axes.map(unit);
-  const corner = (i, j, k) => [0, 1, 2].map((d) => c[d] + i * half[0] * u[d] + j * half[1] * v[d] + k * half[2] * w[d]);
-  const faces = [
-    ['+u', u, [corner(1, -1, -1), corner(1, 1, -1), corner(1, 1, 1), corner(1, -1, 1)]],
-    ['-u', u.map((x) => -x), [corner(-1, -1, -1), corner(-1, -1, 1), corner(-1, 1, 1), corner(-1, 1, -1)]],
-    ['+v', v, [corner(-1, 1, -1), corner(-1, 1, 1), corner(1, 1, 1), corner(1, 1, -1)]],
-    ['-v', v.map((x) => -x), [corner(-1, -1, -1), corner(1, -1, -1), corner(1, -1, 1), corner(-1, -1, 1)]],
-    ['+w', w, [corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)]],
-    ['-w', w.map((x) => -x), [corner(-1, -1, -1), corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1)]],
-  ];
-  for (const [name, facing, corners] of faces) if (!skip.includes(name)) quad(into, corners, facing);
+  const least = Math.min(...half) * 0.4;
+  plainOrFiner(into, (to) => box(to, c, axes, half, skip, 0), (to) => box(to, c, axes, half, skip, least < 0.002 ? 0 : Math.min(EASE, least)));
 }
 
-// A round rod from a to b, with `sides` faces.
+function box(into, c, axes, half, skip, ease) {
+  const way = axes.map(unit);
+  const there = (axis, side) => !skip.includes((side > 0 ? '+' : '-') + 'uvw'[axis]);
+  const inset = (axis, side) => side * (half[axis] - (there(axis, side) ? ease : 0));
+  const out = (axis, side) => way[axis].map((x) => x * side);
+  // The corner of the face on `axis` nearest the box's corner `at`.
+  const corner = (axis, at) => {
+    const along = at.map((side, k) => (k === axis ? side * half[k] : inset(k, side)));
+    return [0, 1, 2].map((d) => c[d] + along[0] * way[0][d] + along[1] * way[1][d] + along[2] * way[2][d]);
+  };
+  for (const [, axis, side, corners] of FACES) {
+    if (there(axis, side)) quad(into, corners.map((at) => corner(axis, at)), out(axis, side));
+  }
+  if (!ease) return;
+  for (const [a, b, along] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
+    for (const s of [-1, 1]) {
+      for (const t of [-1, 1]) {
+        if (!there(a, s) || !there(b, t)) continue;
+        const ends = [-1, 1].map((end) => {
+          const at = [0, 0, 0];
+          at[a] = s;
+          at[b] = t;
+          at[along] = end;
+          return at;
+        });
+        const [na, nb] = [out(a, s), out(b, t)];
+        quad(into, [corner(a, ends[0]), corner(a, ends[1]), corner(b, ends[1]), corner(b, ends[0])],
+          na.map((x, d) => x + nb[d]), [[0, 0], [1, 0], [1, 0.02], [0, 0.02]], [na, na, nb, nb]);
+      }
+    }
+  }
+  for (const i of [-1, 1]) {
+    for (const j of [-1, 1]) {
+      for (const k of [-1, 1]) {
+        const at = [i, j, k];
+        if (!at.every((side, axis) => there(axis, side))) continue;
+        const points = at.map((side, axis) => corner(axis, at));
+        const normals = at.map((side, axis) => out(axis, side));
+        const n = cross(sub(points[1], points[0]), sub(points[2], points[0]));
+        const order = dot(n, normals[0]) + dot(n, normals[1]) + dot(n, normals[2]) >= 0 ? [0, 1, 2] : [0, 2, 1];
+        for (const p of order) {
+          into.position.push(...points[p]);
+          into.normal.push(...normals[p]);
+          into.uv.push(0, 0);
+        }
+      }
+    }
+  }
+}
+
+// How many faces a rod or a hose is drawn with: what was asked, and never so few that its outline
+// shows them.
+const roundness = (radius, sides) => Math.max(sides, radius < 0.02 ? 6 : radius < 0.04 ? 8 : 10);
+
+// A round rod from a to b, with `sides` faces, and never too few in its finer form.
+// One already round enough is not noted, so what a room does to its uvs afterwards holds.
 export function rod(into, a, b, radius, sides = 6) {
+  const enough = roundness(radius, sides);
+  if (enough === sides) tube(into, a, b, radius, sides);
+  else plainOrFiner(into, (to) => tube(to, a, b, radius, sides), (to) => tube(to, a, b, radius, enough));
+}
+
+function tube(into, a, b, radius, sides) {
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
@@ -115,8 +208,12 @@ export function rod(into, a, b, radius, sides = 6) {
   }
 }
 
-export function mesh(parent, into, material, name = '') {
-  if (!into.position.length) return null;
+// A bin as a mesh. The rooms name theirs, and a named mesh whose material takes the normals it is
+// given is drawn with its boxes and rods in their finer form. The hull's are unnamed or flat-shaded:
+// it is seen from metres off, within a triangle limit of its own.
+export function mesh(parent, plain, material, name = '') {
+  if (!plain.position.length) return null;
+  const into = name && !material.flatShading && plain.finer?.length ? refined(plain) : plain;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(into.position, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(into.normal, 3));
@@ -124,9 +221,11 @@ export function mesh(parent, into, material, name = '') {
   // smallest socket flanges alike. Project its flat faces in room metres.
   if (material.userData.metrePlate) {
     const uvs = into.uv;
+    // A triangle is projected whole, by its three normals together: an eased edge turns between them.
     for (let i = 0; i < into.position.length / 3; i++) {
       const j = i * 3;
-      const [nx, ny, nz] = into.normal.slice(j, j + 3).map(Math.abs);
+      const t = (i - (i % 3)) * 3;
+      const [nx, ny, nz] = [0, 1, 2].map((d) => Math.abs(into.normal[t + d] + into.normal[t + 3 + d] + into.normal[t + 6 + d]));
       const horizontal = ny > Math.max(nx, nz);
       uvs[i * 2] = into.position[j + (nx > nz && !horizontal ? 2 : 0)];
       uvs[i * 2 + 1] = into.position[j + (horizontal ? 2 : 1)];
@@ -281,12 +380,22 @@ export const DOOR_LAMP = '#7DFFA4';
 
 export const HULL_PAINT = { hull: '#C3C3BC', plate: '#9C9F9D', dark: '#383C41', rough: 0.64 };
 
+// The wear of the kit's own materials, as the rooms wear theirs, with a photographed set over it.
+// A room that wears its copy again gives that copy a wear of its own. What the shader is given
+// holds pictures, so a copy's userData, which goes through JSON, leaves it out.
+function worn(material, how) {
+  wear(material, { room: 'room', ahead: 0, tint: '#FFF0E0', dirt: '#3A2C20', scale: 2, grime: 0.8, chips: 0.02, relief: 0.4, bare: '#9C978F', contrast: 1.4, fill: 1, ...how });
+  if (material.userData.wear) Object.defineProperty(material.userData, 'wear', { enumerable: false });
+  return material;
+}
+
 export function ramMaterials() {
+  const steel = { set: 'steel', setScale: 0.6, setStrength: [0.5, 1, 1], mirror: 0.4, fill: 1.3 };
   return {
-    piston: std('#BCC6CB', { rough: 0.29, metal: 0.48, emissive: '#25292C', ei: 0.3, flat: false }),
-    sleeve: std('#777D81', { rough: 0.53, metal: 0.38, emissive: '#25292F', ei: 0.32, flat: false }),
-    flange: std('#555B60', { rough: 0.61, metal: 0.35, flat: false }),
-    bushing: std('#8E7544', { rough: 0.43, metal: 0.55, flat: false }),
+    piston: worn(std('#BCC6CB', { rough: 0.29, metal: 0.48, flat: false }), { set: 'metal', setScale: 0.4, setStrength: [1, 1.5, 1], grime: 0.4, chips: 0, relief: 0.15, mirror: 0.8, fill: 1.4 }),
+    sleeve: worn(std('#777D81', { rough: 0.53, metal: 0.38, flat: false }), steel),
+    flange: worn(std('#555B60', { rough: 0.61, metal: 0.35, flat: false }), steel),
+    bushing: worn(std('#8E7544', { rough: 0.43, metal: 0.55, flat: false }), { ...steel, setStrength: [0.35, 1, 1] }),
   };
 }
 
@@ -299,14 +408,14 @@ export function surfaces() {
     quilt: wallPads(),
     shaft: shaftPads(),
     cushion: std('#D6D2C4', { rough: 0.88, flat: false }),
-    lampPanel: std('#141516', { rough: 0.6, metal: 0.3, flat: false }),
+    lampPanel: worn(std('#141516', { rough: 0.6, metal: 0.3, flat: false }), { set: 'metal', setScale: 0.4, setStrength: [1, 1.5, 1.2], grime: 0.5, mirror: 0.3 }),
     doorLamp: std('#1C3324', { emissive: DOOR_LAMP, ei: 1.1, rough: 0.5 }),
     statusOn: std('#311A0C', { emissive: '#EC973E', ei: 0.9 }),
     statusOff: std('#311A0C', { emissive: '#EC973E', ei: 0.035 }),
     frame,
     grating: painted(deck, [384, 576], { metal: 0.28, rough: 0.82, bump: 0.017 }),
-    hazard: painted(scuffedPaint, [256, 32], { metal: 0.25, rough: 0.83 }),
-    pipe: std('#899199', { metal: 0.38, rough: 0.5, flat: false }),
+    hazard: worn(painted(scuffedPaint, [256, 32], { metal: 0.25, rough: 0.83 }), { set: 'grit', setScale: 0.5, setStrength: [0.6, 1, 1], grime: 0.7 }),
+    pipe: worn(std('#899199', { metal: 0.38, rough: 0.5, flat: false }), { set: 'steel', setScale: 0.6, setStrength: [0.5, 1, 1], mirror: 0.4 }),
     conduit: std('#535C65', { metal: 0.20, rough: 0.74, flat: false }),
     grip: std('#ADB6BD', { metal: 0.32, rough: 0.35, flat: false }),
     iron: std('#48494B', { metal: 0.32, rough: 0.78, flat: false }),
@@ -379,39 +488,39 @@ const octagon = [
 const cap = [[0, 1, 2, 7], [7, 2, 3, 6], [6, 3, 4, 5]];
 const offset = (centre, axes, [x, y, z]) => centre.map((p, d) => p + x * axes[0][d] + y * axes[1][d] + z * axes[2][d]);
 
-// A moulded cushion with a rounded profile, batched with the rest of its arch or wall.
+// A cushion's outline, three points to a corner, and its rings from back to front: how far along
+// the depth (0 the round's end, 1 the face), how far in from the edge, and the normal's lean.
+const CORNERS = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([x, y], q) => [0, 1, 2].map((i) => {
+  const t = (q + i / 2) * (Math.PI / 2);
+  return { x, y, turn: [Math.cos(t), Math.sin(t)] };
+}));
+const ROLL = [0, 0.5, 1].map((s) => ({ rise: Math.sin(s * Math.PI / 2), inset: 1 - Math.cos(s * Math.PI / 2), lean: Math.sin(s * Math.PI / 2) }));
+const RINGS = [...ROLL.map((r) => ({ ...r, side: -1 })).reverse(), ...ROLL.map((r) => ({ ...r, side: 1 }))];
+
+// A moulded cushion with a rounded profile, batched with the rest of its arch or wall. The normals
+// roll round its edge from the sides to the face, so no facet shows.
 export function cushion(into, centre, axes, [wide, high, deep], soft = false, place = null) {
-  const round = Math.min(wide, high, deep) * (soft ? 0.73 : 0.5);
-  const outline = [
-    [-deep, round], [-deep + round, 0], [deep - round, 0], [deep, round],
-  ].map(([z, inset]) => octagon.map(([u, v]) => {
-    const x = Math.sign(u) * (wide - inset - (Math.abs(u) < 1 ? round : 0));
-    const y = Math.sign(v) * (high - inset - (Math.abs(v) < 1 ? round : 0));
-    return place ? place(x, y, z) : offset(centre, axes, [x, y, z]);
+  const round = Math.min(Math.min(wide, high, deep) * (soft ? 0.73 : 0.5), Math.min(wide, high) / 2);
+  const at = (x, y, z) => (place ? place(x, y, z) : offset(centre, axes, [x, y, z]));
+  const rings = RINGS.map(({ rise, inset, lean, side }) => CORNERS.map(({ x, y, turn }) => {
+    const flat = round * (1 + inset);
+    const level = Math.sqrt(1 - lean * lean);
+    return {
+      p: at(x * (wide - flat) + turn[0] * round, y * (high - flat) + turn[1] * round, side * (deep - round + round * rise)),
+      n: unit([0, 1, 2].map((d) => axes[2][d] * side * lean + (axes[0][d] * turn[0] + axes[1][d] * turn[1]) * level)),
+    };
   }));
-  const normal = (i, ring) => {
-    const [u, v] = octagon[i];
-    const pitch = [-0.94, -0.33, 0.33, 0.94][ring];
-    const side = Math.sqrt(1 - pitch * pitch);
-    return unit(axes[2].map((z, d) => z * pitch + (axes[0][d] * u + axes[1][d] * v) * side));
-  };
-  for (let ring = 1; ring < outline.length; ring += 1) {
-    const back = outline[ring - 1];
-    const front = outline[ring];
-    for (let i = 0; i < octagon.length; i += 1) {
-      const j = (i + 1) % octagon.length;
-      const face = [back[i], back[j], front[j], front[i]];
-      const facing = centre.map((p, d) => face.reduce((sum, corner) => sum + corner[d] / 4, -p));
-      const normals = soft ? [normal(i, ring - 1), normal(j, ring - 1), normal(j, ring), normal(i, ring)] : null;
-      quad(into, face, facing, undefined, normals);
+  const face = (points) => quad(into, points.map(({ p }) => p), unit([0, 1, 2].map((d) => points.reduce((sum, { n }) => sum + n[d], 0))),
+    undefined, points.map(({ n }) => n));
+  const count = CORNERS.length;
+  for (let ring = 1; ring < rings.length; ring += 1) {
+    for (let i = 0; i < count; i += 1) {
+      const j = (i + 1) % count;
+      face([rings[ring - 1][i], rings[ring - 1][j], rings[ring][j], rings[ring][i]]);
     }
   }
-  for (const ring of [0, 3]) {
-    const side = ring === 0 ? -1 : 1;
-    for (const face of cap) {
-      quad(into, face.map((i) => outline[ring][i]), axes[2].map((v) => v * side),
-        undefined, soft ? face.map((i) => normal(i, ring)) : null);
-    }
+  for (const ring of [rings[0], rings.at(-1)]) {
+    for (let i = 0; i < count / 2 - 1; i += 1) face([ring[i], ring[i + 1], ring[count - 2 - i], ring[count - 1 - i]]);
   }
 }
 
@@ -468,13 +577,14 @@ export function padHoop(into, centre, along, out, { half, high, deep = 0.3, coun
 
 // A ribbed hose along the points given (each [x, y, z]): a plain run with a raised rib every
 // `pitch` metres, as the corridors' hoses are (18, 20).
-export function ribbedHose(into, points, radius, pitch = 0.12, sides = 6, { rolled = false, even = false } = {}) {
+export function ribbedHose(into, points, radius, pitch = 0.12, least = 6, { rolled = false, even = false } = {}) {
   // `even` spaces the ribs by `pitch` along the whole run, rather than starting afresh at each
   // point, so a run of many short pieces is not ribbed more closely than a straight one.
+  const sides = roundness(radius, least);
   let next = pitch / 2;
   for (let i = 1; i < points.length; i += 1) {
     const [a, b] = [points[i - 1], points[i]];
-    rod(into, a, b, radius, sides);
+    tube(into, a, b, radius, sides);
     const length = Math.hypot(...sub(b, a));
     const way = unit(sub(b, a));
     if (!even) next = pitch / 2;
@@ -482,9 +592,28 @@ export function ribbedHose(into, points, radius, pitch = 0.12, sides = 6, { roll
     for (; s < length; s += pitch) {
       const c = a.map((p, d) => p + s * way[d]);
       if (rolled) bead(into, c, way, radius, radius * 0.24, sides, 5);
-      else rod(into, c.map((p, d) => p - 0.015 * way[d]), c.map((p, d) => p + 0.015 * way[d]), radius * 1.22, sides);
+      else ridge(into, c, way, radius, sides);
     }
     next = s - length;
+  }
+}
+
+// A moulded rib round a hose at `c`: 3 cm long, rising from the hose's own surface to 1.22 of its
+// radius and back, its normals leaning with it.
+function ridge(into, c, way, radius, sides) {
+  const side = unit(Math.abs(way[1]) > 0.9 ? cross(way, [1, 0, 0]) : cross(way, [0, 1, 0]));
+  const up = cross(side, way);
+  const at = (i, end) => {
+    const t = (i / sides) * TAU;
+    const out = [0, 1, 2].map((d) => Math.cos(t) * side[d] + Math.sin(t) * up[d]);
+    const r = radius * (end ? 1 : 1.22);
+    return { p: c.map((p, d) => p + out[d] * r + 0.015 * end * way[d]), n: unit(out.map((x, d) => x + 0.8 * end * way[d])) };
+  };
+  for (let i = 0; i < sides; i += 1) {
+    for (const end of [-1, 1]) {
+      const q = [at(i, end), at(i + 1, end), at(i + 1, 0), at(i, 0)];
+      quad(into, q.map((v) => v.p), unit([0, 1, 2].map((d) => q.reduce((sum, v) => sum + v.n[d], 0))), undefined, q.map((v) => v.n));
+    }
   }
 }
 
