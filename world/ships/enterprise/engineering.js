@@ -1,7 +1,7 @@
 // Kelvin engineering plant and the service crawlway. Static machinery is batched by finish.
 import { THREE, std, basic, box, cyl, glow, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
 import { ENGINEERING, SHUTTLEBAY } from './plan.js';
-import { alarm, alertPanel, flash, found, findable, hitBox, mirrorRoom } from './kit.js';
+import { alarm, alertPanel, flash, found, findable, hitBox, mirrorRoom, roundedBox, smoothed } from './kit.js';
 import { occlude, palette, reflect, surroundings, wear } from '../../../storyboard/shipkit.js';
 import { join, made, markOf } from '../fixed.js';
 
@@ -23,13 +23,41 @@ export function hash(n) {
 
 const dummy = new THREE.Object3D();
 
+// What takes a soft edge: a worn surface, painted all over (a picture keeps the plain part's
+// texture coordinates) and not a sliver, on which nothing would show.
+const softens = (material, thin) => material.isMeshStandardMaterial && !material.map && thin >= 0.018;
+
+// A box with its edges rounded to `r`, less where it is thin.
+const softBox = (w, h, d, r = Math.min(w, h, d) > 0.3 ? 0.02 : 0.012) => roundedBox(w, h, d, Math.min(r, Math.min(w, h, d) * 0.34));
+
+// A turned part with its two rims eased.
+function softDrum(top, base, h, sides) {
+  const r = Math.min(0.014, h * 0.3, top * 0.4, base * 0.4);
+  const profile = [[0, -h / 2], [base - r, -h / 2], [base, r - h / 2], [top, h / 2 - r], [top - r, h / 2], [0, h / 2]];
+  const point = (i, [out, y]) => [out * Math.sin((TAU * i) / sides), y, out * Math.cos((TAU * i) / sides)];
+  const positions = [];
+  for (let i = 0; i < sides; i += 1) {
+    for (let j = 1; j < profile.length; j += 1) {
+      const [a, b, c, d] = [point(i, profile[j - 1]), point(i + 1, profile[j - 1]), point(i + 1, profile[j]), point(i, profile[j])];
+      if (j > 1) positions.push(...a, ...b, ...c);
+      if (j < profile.length - 1) positions.push(...a, ...c, ...d);
+    }
+  }
+  return smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)), 0.9);
+}
+
 // Static parts put one at a time and joined into one mesh for each material when done, so a
-// room of many boxes is drawn in a few calls. `turn` is [x, y, z] in radians.
-export function pile(parent) {
+// room of many boxes is drawn in a few calls. `turn` is [x, y, z] in radians. With `soft`, boxes
+// and drums have eased edges and round parts more sides, and the sizes count in the join's mark.
+export function pile(parent, { soft = false } = {}) {
   const piles = new Map();
-  const put = (material, geometry, at = [0, 0, 0], turn = [0, 0, 0]) => {
+  const put = (material, geometry, at = [0, 0, 0], turn = [0, 0, 0], size = []) => {
     if (!piles.has(material)) piles.set(material, []);
-    piles.get(material).push({ geometry, at, turn });
+    piles.get(material).push({ geometry, at, turn, size: soft ? size : [] });
+  };
+  const round = (material, r, sides) => {
+    if (!soft || !material.isMeshStandardMaterial || sides === 6) return sides;
+    return Math.max(sides, r > 1 ? 60 : r > 0.3 ? 40 : r > 0.1 ? 28 : 12);
   };
   const placed = ({ geometry: given, at, turn }) => {
     const geometry = made(given);
@@ -65,22 +93,26 @@ export function pile(parent) {
   };
   return {
     put,
-    box: (material, w, h, d, at, turn) => put(material, () => new THREE.BoxGeometry(w, h, d), at, turn),
-    cyl: (material, r0, r1, h, at, turn, sides = 10) => put(material, () => new THREE.CylinderGeometry(r0, r1, h, sides), at, turn),
+    box: (material, w, h, d, at, turn) => put(material, () => (soft && softens(material, Math.min(w, h, d)) ? softBox(w, h, d) : new THREE.BoxGeometry(w, h, d)), at, turn, [w, h, d]),
+    cyl(material, r0, r1, h, at, turn, sides = 10) {
+      const n = round(material, Math.max(r0, r1), sides);
+      const eased = soft && Math.min(r0, r1) > 0.1 && softens(material, h);
+      put(material, () => (eased ? softDrum(r0, r1, h, n) : new THREE.CylinderGeometry(r0, r1, h, n)), at, turn, [r0, r1, h]);
+    },
     // A round bar from a to b.
     rod(material, a, b, r, sides = 8) {
       const from = new THREE.Vector3(...a);
       const to = new THREE.Vector3(...b);
       put(material, () => {
-        const geometry = new THREE.CylinderGeometry(r, r, from.distanceTo(to), sides).toNonIndexed();
+        const geometry = new THREE.CylinderGeometry(r, r, from.distanceTo(to), soft && material.isMeshStandardMaterial ? Math.max(sides, 12) : sides).toNonIndexed();
         const turn = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize()));
         return geometry.applyMatrix4(turn);
-      }, from.clone().lerp(to, 0.5).toArray());
+      }, from.clone().lerp(to, 0.5).toArray(), [0, 0, 0], [r, from.distanceTo(to)]);
     },
     done() {
       const lists = [...piles.values()];
       const pieces = lists.flat();
-      const mark = pieces.reduce((sum, { at, turn }) => markOf(turn, markOf(at, sum)), 0);
+      const mark = pieces.reduce((sum, { at, turn, size }) => markOf(size, markOf(turn, markOf(at, sum))), 0);
       const geometries = join({ finishes: lists.length, pieces: pieces.length, mark }, () => lists.map(joined));
       const meshes = [...piles.keys()].map((material, i) => new THREE.Mesh(geometries[i], material));
       if (meshes.length) parent.add(...meshes);
@@ -215,9 +247,10 @@ function gauges(seed, painted = true) {
   };
 }
 
-// The Jefferies tube's walls: circuit cards in rows, each with its lit parts.
-function circuits(pen, w, h) {
-  pen.fillStyle = '#1C2026';
+// The Jefferies tube's walls: circuit cards in rows, each with its lit parts; `lampsOnly` draws
+// those alone on black, which is what glows.
+function circuits(pen, w, h, lampsOnly = false) {
+  pen.fillStyle = lampsOnly ? '#000000' : '#1C2026';
   pen.fillRect(0, 0, w, h);
   const hues = ['#C93A2B', '#E8A62A', '#3E9C5A', '#3576C2', '#D9D2BE'];
   for (let r = 0; r < 2; r += 1) {
@@ -226,7 +259,7 @@ function circuits(pen, w, h) {
       const y = r * (h / 2) + 5;
       const cw = w / 3 - 10;
       const ch = h / 2 - 10;
-      pen.fillStyle = '#2D333B';
+      pen.fillStyle = lampsOnly ? '#000000' : '#3A424B';
       pen.fillRect(x, y, cw, ch);
       pen.fillStyle = hues[Math.floor(hash(r * 11 + c) * hues.length)];
       pen.globalAlpha = 0.85;
@@ -289,16 +322,24 @@ function engineBoard(phase) {
   };
 }
 
+// A part on its own, not in a pile: a box with soft edges where they would show.
+function fitting(parent, w, h, d, material, x, y, z) {
+  const mesh = new THREE.Mesh(softens(material, Math.min(w, h, d)) ? softBox(w, h, d) : new THREE.BoxGeometry(w, h, d), material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+
 const ceiling = Y + PLANT.height;
 const span = FORE - PLANT.aft;
 const middle = (PLANT.aft + FORE) / 2;
-const steel = std('#465459', { rough: 0.4, metal: 0.28, emissive: '#1D2A30', ei: 0.23 });
-const edgeSteel = std('#758786', { rough: 0.34, metal: 0.38, emissive: '#2F4241', ei: 0.28, flat: false });
-const blackSteel = std('#1B262B', { rough: 0.55, metal: 0.22, emissive: '#28363A', ei: 0.23 });
-const tealPipe = std('#286C74', { rough: 0.31, metal: 0.32, emissive: '#214D50', ei: 0.24, flat: false });
-const paleTank = std('#93A49C', { rough: 0.43, metal: 0.25, emissive: '#334B46', ei: 0.29, flat: false });
-const yellow = std('#C59D41', { rough: 0.49, metal: 0.17, emissive: '#7C5422', ei: 0.27 });
-const flange = std('#A8462D', { rough: 0.47, metal: 0.24, emissive: '#67261A', ei: 0.25 });
+const steel = std('#526267', { rough: 0.4, metal: 0.28 });
+const edgeSteel = std('#6B7C7B', { rough: 0.34, metal: 0.38 });
+const blackSteel = std('#243136', { rough: 0.55, metal: 0.22 });
+const tealPipe = std('#286C74', { rough: 0.31, metal: 0.32 });
+const paleTank = std('#93A49C', { rough: 0.43, metal: 0.25 });
+const yellow = std('#C59D41', { rough: 0.49, metal: 0.17 });
+const flange = std('#A8462D', { rough: 0.47, metal: 0.24 });
 const amber = basic('#F8C381');
 const white = basic('#C2DEDB');
 const red = basic('#E43C2D');
@@ -363,7 +404,7 @@ function seamSkin(pen, w, h) {
 
 function pipe(heap, material, points, radius, turns = 18, sides = 10) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
-  heap.put(material, () => new THREE.TubeGeometry(curve, turns, radius, sides, false));
+  heap.put(material, () => new THREE.TubeGeometry(curve, Math.round(turns * 1.25), radius, Math.max(sides, 16), false));
 }
 
 function rail(heap, from, to, material = yellow, posts = 3) {
@@ -372,7 +413,7 @@ function rail(heap, from, to, material = yellow, posts = 3) {
     const start = new THREE.Vector3(...a);
     const end = new THREE.Vector3(...b);
     const direction = end.clone().sub(start);
-    const section = new THREE.CylinderGeometry(radius, radius, direction.length(), 4, 1, true);
+    const section = new THREE.CylinderGeometry(radius, radius, direction.length(), 12, 1, true);
     section.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize()));
     heap.put(material, section, start.lerp(end, 0.5).toArray());
   };
@@ -386,12 +427,33 @@ function rail(heap, from, to, material = yellow, posts = 3) {
   }
 }
 
+// The walls' enamelled panels, four high in every bay between the ribs, 20 mm proud of the wall and
+// a hand's breadth clear of the doors and the Jefferies tube.
+const enamel = std('#26353A', { rough: 0.45, metal: 0.12 });
+function panelling(heap, tube) {
+  const tall = (PLANT.height - 0.3) / 4;
+  const bay = (from, to, place) => {
+    const count = Math.max(1, Math.round((to - from) / 1.6));
+    const wide = (to - from) / count;
+    for (let i = 0; i < count; i += 1) for (let k = 0; k < 4; k += 1) place(from + (i + 0.5) * wide, Y + 0.16 + (k + 0.5) * tall, wide - 0.03);
+  };
+  const high = tall - 0.03;
+  bay(-PLANT.half + 0.3, PLANT.half - 0.3, (x, y, w) => heap.box(enamel, w, high, 0.05, [x, y, PLANT.aft + 0.075]));
+  for (const s of [-1, 1]) {
+    bay(0.92, PLANT.half - 0.12, (x, y, w) => heap.box(enamel, w, high, 0.05, [s * x, y, FORE - 0.11]));
+    const ribs = [PLANT.aft + 1.4, Z - 3.4, Z, FORE - 1.3];
+    const bays = [[PLANT.aft + 0.12, ribs[0] - 0.27], [ribs[0] + 0.27, s > 0 ? tube[0] - 0.05 : ribs[1] - 0.27],
+      [s > 0 ? tube[1] + 0.05 : ribs[1] + 0.27, ribs[2] - 0.27], [ribs[2] + 0.27, ribs[3] - 0.27], [ribs[3] + 0.27, FORE - 0.14]];
+    for (const [a, b] of bays) bay(a, b, (z, y, w) => heap.box(enamel, 0.05, high, w, [s * (PLANT.half - 0.075), y, z]));
+  }
+}
+
 function shell(zone) {
-  const heap = pile(zone);
+  const heap = pile(zone, { soft: true });
   const deck = painted('#A7B1AD', plates, 7, 6, { rough: 0.55, metal: 0.18 });
   deck.userData.finish = 'deck';
-  const liner = painted('#718588', plates, 3, 1.3, { rough: 0.6, emissive: '#263B3C', ei: 0.28 });
-  const tray = painted('#606966', grate, 1, 8, { rough: 0.49, metal: 0.26, emissive: '#2D3430', ei: 0.17 });
+  const liner = painted('#718588', plates, 3, 1.3, { rough: 0.6 });
+  const tray = painted('#606966', grate, 1, 8, { rough: 0.49, metal: 0.26 });
   heap.box(deck, PLANT.half * 2, 0.18, span + 0.04, [0, Y - 0.09, middle]);
   heap.box(deck, DOOR.wide, 0.08, 0.9, [X, Y - 0.04, FORE + 0.28]);
   heap.box(blackSteel, PLANT.half * 2, 0.15, span, [0, ceiling + 0.04, middle]);
@@ -477,20 +539,21 @@ function shell(zone) {
     heap.box(blackSteel, 0.19, 0.012, 4.35, [x + Math.sign(x) * 0.2, Y + 0.004, FORE - 3.15]);
   }
   rail(heap, [-3.65, Y, RAIL - 0.1], [3.65, Y, RAIL - 0.1], edgeSteel, 6);
+  panelling(heap, tubeSides);
   heap.done();
 }
 
 function pressureVessels(zone) {
-  const heap = pile(zone);
-  const skin = painted('#D3E0D3', seamSkin, 10, 2, { rough: 0.39, metal: 0.24, flat: false, emissive: '#374C46', ei: 0.26 });
-  const filterSkin = painted('#C5DCDF', perforations, 5, 1, { rough: 0.42, metal: 0.28, flat: false, emissive: '#416775', ei: 0.22 });
+  const heap = pile(zone, { soft: true });
+  const skin = painted('#D3E0D3', seamSkin, 10, 2, { rough: 0.39, metal: 0.24 });
+  const filterSkin = painted('#C5DCDF', perforations, 5, 1, { rough: 0.42, metal: 0.28 });
   for (const [i, { at: [x, z], r }] of PLANT.tanks.entries()) {
     const rimY = Y + (i === 0 ? 1.63 : 2.04);
     heap.cyl(blackSteel, r - 0.1, r + 0.02, 0.18, [x, Y + 0.1, z], [0, 0, 0], 32);
     heap.cyl(skin, r, r, rimY - Y - 0.18, [x, (rimY + Y + 0.18) / 2, z], [0, 0, 0], 36);
     const profile = [[0, 0.64], [0.18, 0.63], [0.44, 0.58], [0.66, 0.48], [0.84, 0.31], [0.95, 0.14], [1, 0]]
       .reverse().map(([u, v]) => new THREE.Vector2(u * r, v));
-    heap.put(paleTank, () => new THREE.LatheGeometry(profile, 36), [x, rimY, z]);
+    heap.put(paleTank, () => new THREE.LatheGeometry(new THREE.SplineCurve(profile).getPoints(14), 60), [x, rimY, z]);
     heap.cyl(edgeSteel, r + 0.035, r + 0.035, 0.08, [x, rimY + 0.02, z], [0, 0, 0], 36);
     heap.cyl(edgeSteel, 0.57, 0.67, 0.12, [x, rimY + 0.63, z], [0, 0, 0], 20);
     heap.cyl(blackSteel, 0.42, 0.51, 0.08, [x, rimY + 0.72, z], [0, 0, 0], 18);
@@ -499,7 +562,7 @@ function pressureVessels(zone) {
       heap.cyl(blackSteel, 0.033, 0.033, 0.028, [x + 0.52 * Math.cos(a), rimY + 0.697, z + 0.52 * Math.sin(a)], [0, 0, 0], 6);
     }
     const sx = Math.sign(x);
-    pipe(heap, edgeSteel, [[x, rimY + 0.8, z], [x, rimY + 1.1, z], [x + sx * 0.4, rimY + 1.5, z], [x + sx * 2.2, rimY + 1.5, z], [x + sx * 2.65, rimY + 1.22, z], [x + sx * 2.65, Y + 0.2, z]], 0.16, 22);
+    pipe(heap, edgeSteel, [[x, rimY + 0.8, z], [x, rimY + 1.1, z], [x + sx * 0.4, rimY + 1.5, z], [x + sx * 2.2, rimY + 1.5, z], [x + sx * 2.65, rimY + 1.22, z], [x + sx * 2.65, Y + 0.2, z]], 0.155, 22);
     sign(zone, 0.61, 0.16, placard(i === 0 ? 'RESERVOIR 01' : 'RESERVOIR 02', '#26271F', '#AD9464'), { x, y: rimY - 0.32, z: z + r + 0.015, ppm: 240 });
   }
   const { at: [x, z], r, height } = PLANT.filter;
@@ -522,7 +585,7 @@ function pressureVessels(zone) {
 
 function valve(heap, x, y, z, turn, material) {
   const radius = 0.2;
-  heap.put(material, () => new THREE.TorusGeometry(radius, 0.021, 6, 16), [x, y, z], [0, turn, 0]);
+  heap.put(material, () => new THREE.TorusGeometry(radius, 0.021, 10, 32), [x, y, z], [0, turn, 0]);
   for (let i = 0; i < 3; i += 1) {
     const a = TAU * i / 3;
     const h = radius * Math.cos(a);
@@ -573,7 +636,7 @@ function flowTexture(pen, w, h) {
 }
 
 function coolant(zone, own) {
-  const heap = pile(zone);
+  const heap = pile(zone, { soft: true });
   const { at: [x, z], diameter, span: length } = PLANT.coolant;
   const r = diameter / 2;
   const y = Y + 0.83;
@@ -583,12 +646,12 @@ function coolant(zone, own) {
   water.map = flow;
   own.flow = flow;
   const glass = basic('#96C9D0', { opacity: 0.13, depthWrite: false });
-  const outer = new THREE.Mesh(new THREE.CylinderGeometry(r, r, length, 32, 1, true), glass);
+  const outer = new THREE.Mesh(new THREE.CylinderGeometry(r, r, length, 56, 1, true), glass);
   outer.position.set(x, y, z);
   outer.rotation.z = Math.PI / 2;
   outer.renderOrder = 4;
   zone.add(outer);
-  const liquid = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.91, r * 0.91, length - 0.04, 28, 1, true), water);
+  const liquid = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.91, r * 0.91, length - 0.04, 48, 1, true), water);
   liquid.position.set(x, y - 0.014, z);
   liquid.rotation.z = Math.PI / 2;
   liquid.renderOrder = 3;
@@ -637,7 +700,7 @@ function coolant(zone, own) {
 }
 
 function machinery(zone) {
-  const heap = pile(zone);
+  const heap = pile(zone, { soft: true });
   const z = PLANT.coolant.at[1] - 0.73;
   pipe(heap, tealPipe, [[-4.13, Y + 2.37, z], [-2.3, Y + 2.37, z], [-1.95, Y + 2.79, z], [-1.95, Y + 4.22, z], [-1.55, Y + 4.73, z], [0.85, Y + 4.73, z]], 0.17, 26);
   pipe(heap, tealPipe, [[-0.26, Y + 0.18, z], [-0.26, Y + 3.93, z], [0.23, Y + 4.3, z], [2.75, Y + 4.3, z], [3.11, Y + 4.78, z], [3.11, Y + 4.78, z - 2.5]], 0.19, 28);
@@ -697,7 +760,7 @@ function needles(zone, swung, at, turn, w, h) {
 // board of dials and gauges on the wall over each.
 function consoles(zone, own) {
   own.swung = [];
-  const heap = pile(zone);
+  const heap = pile(zone, { soft: true });
   const body = std('#6E7881', { rough: 0.7 });
   const trim = std('#2C3238', { rough: 0.6 });
   const slope = 0.5;
@@ -716,6 +779,13 @@ function consoles(zone, own) {
     heap.box(trim, 0.06, 0.32, 2.2, [PORT - 0.25, Y + 1.04, z], [0, 0, 0.35]);
     sign(zone, 2.0, 1.1, gauges(20 + i, false), { x: PORT - 0.069, y: Y + 1.85, z, ry: -Math.PI / 2, ppm: 220 });
     needles(zone, own.swung, [PORT - 0.069, Y + 1.85, z], -Math.PI / 2, 2.0, 1.1);
+    // A brushed bezel round the board, cheeks at the ends of the keys, and a pull on every door.
+    for (const s of [-1, 1]) {
+      heap.box(edgeSteel, 0.05, 0.045, 2.09, [PORT - 0.078, Y + 1.85 + s * 0.572, z]);
+      heap.box(edgeSteel, 0.05, 1.1, 0.045, [PORT - 0.078, Y + 1.85, z + s * 1.022]);
+      heap.box(edgeSteel, 0.5, 0.045, 0.04, [PORT - 0.48, Y + 0.975, z + s * 1.075], [0, 0, slope]);
+    }
+    for (const dz of [-0.75, 0, 0.75]) heap.rod(edgeSteel, [PORT - 0.81, Y + 0.62, z + dz - 0.12], [PORT - 0.81, Y + 0.62, z + dz + 0.12], 0.012);
   }
   heap.done();
 }
@@ -723,7 +793,7 @@ function consoles(zone, own) {
 // The chief engineer's station on the starboard side: a desk of keys with the intermix lever on
 // it, and over it the board that says what the engines are doing.
 function station(zone, own) {
-  const heap = pile(zone);
+  const heap = pile(zone, { soft: true });
   const body = std('#66707A', { rough: 0.7 });
   const trim = std('#2C3238', { rough: 0.6 });
   const x = STARBOARD + 0.55;
@@ -732,6 +802,11 @@ function station(zone, own) {
   heap.box(trim, 0.06, 0.14, 2.6, [x + 0.41, Y + 0.07, Z]);
   for (const dz of [-0.9, 0, 0.9]) heap.box(trim, 0.02, 0.5, 0.7, [x + 0.405, Y + 0.47, Z + dz]);
   heap.box(body, 0.5, 1.6, 2.8, [STARBOARD + 0.25, Y + 1.7, Z]);
+  for (const s of [-1, 1]) {
+    heap.box(edgeSteel, 0.05, 0.045, 2.69, [STARBOARD + 0.515, Y + 1.95 + s * 0.672, Z]);
+    heap.box(edgeSteel, 0.05, 1.3, 0.045, [STARBOARD + 0.515, Y + 1.95, Z + s * 1.322]);
+  }
+  for (const dz of [-0.9, 0, 0.9]) heap.rod(edgeSteel, [x + 0.43, Y + 0.64, Z + dz - 0.14], [x + 0.43, Y + 0.64, Z + dz + 0.14], 0.012);
   heap.done();
   const face = sign(zone, 2.4, 0.56, keys(55, 3, 16), { ppm: 260 });
   face.position.set(x + 0.08, Y + 1.0, Z);
@@ -743,10 +818,10 @@ function station(zone, own) {
   pivot.name = 'engineering-lever';
   pivot.position.set(x + 0.3, Y + 1.0, Z + 0.85);
   zone.add(pivot);
-  cyl(pivot, 0.03, 0.03, 0.42, std('#C9CED3', { rough: 0.3, metal: 0.8, flat: false }), 0, 0.21, 0, 8, false);
-  const knob = cyl(pivot, 0.06, 0.06, 0.12, std('#C8352B', { rough: 0.4, flat: false }), 0, 0.44, 0, 10, false);
+  cyl(pivot, 0.03, 0.03, 0.42, std('#C9CED3', { rough: 0.3, metal: 0.8, flat: false }), 0, 0.21, 0, 20, false);
+  const knob = cyl(pivot, 0.06, 0.06, 0.12, std('#C8352B', { rough: 0.4, flat: false }), 0, 0.44, 0, 24, false);
   knob.rotation.z = Math.PI / 2;
-  box(zone, 0.18, 0.06, 0.22, trim, x + 0.3, Y + 0.99, Z + 0.85, false);
+  fitting(zone, 0.18, 0.06, 0.22, trim, x + 0.3, Y + 0.99, Z + 0.85);
   own.lever = pivot;
   own.status = status;
 }
@@ -759,11 +834,11 @@ function jefferies(zone, own) {
   const hinge = new THREE.Group();
   hinge.position.set(PORT - 0.03, Y + HATCH.sill, HATCH.z - HATCH.wide / 2);
   zone.add(hinge);
-  const leaf = box(hinge, 0.06, HATCH.high, HATCH.wide, panel, 0, HATCH.high / 2, HATCH.wide / 2, false);
+  const leaf = fitting(hinge, 0.06, HATCH.high, HATCH.wide, panel, 0, HATCH.high / 2, HATCH.wide / 2);
   leaf.name = 'engineering-hatch';
-  box(hinge, 0.07, 0.1, HATCH.wide - 0.1, edge, 0, HATCH.high - 0.12, HATCH.wide / 2, false);
-  box(hinge, 0.07, 0.1, HATCH.wide - 0.1, edge, 0, 0.12, HATCH.wide / 2, false);
-  box(hinge, 0.09, 0.08, 0.3, std('#B9BEC3', { rough: 0.3, metal: 0.8 }), -0.04, HATCH.high * 0.5, HATCH.wide - 0.18, false);
+  fitting(hinge, 0.07, 0.1, HATCH.wide - 0.1, edge, 0, HATCH.high - 0.12, HATCH.wide / 2);
+  fitting(hinge, 0.07, 0.1, HATCH.wide - 0.1, edge, 0, 0.12, HATCH.wide / 2);
+  fitting(hinge, 0.09, 0.08, 0.3, std('#B9BEC3', { rough: 0.3, metal: 0.8 }), -0.04, HATCH.high * 0.5, HATCH.wide - 0.18);
   sign(zone, 1.3, 0.2, placard('JEFFERIES TUBE'), { x: PORT - 0.109, y: Y + HATCH.sill + HATCH.high + 0.32, z: HATCH.z, ry: -Math.PI / 2, ppm: 300 });
   own.hatch = hinge;
   // The tube: a floor rising at its slope, and two walls leaning in to meet over it, so it is a
@@ -773,15 +848,18 @@ function jefferies(zone, own) {
   const w = TUBE.wide / 2;
   const top = TUBE.high;
   const along = Math.hypot(tx - fx, ty - fy);
-  const heap = pile(zone);
+  const heap = pile(zone, { soft: true });
   const cards = std('#FFFFFF', { rough: 0.6, side: THREE.DoubleSide });
   cards.map = tiled(256, circuits, 1, 1);
   cards.emissive.set('#FFFFFF');
-  cards.emissiveMap = cards.map;
-  cards.emissiveIntensity = 0.5;
+  const lampsOnly = (pen, w, h) => circuits(pen, w, h, true);
+  cards.emissiveMap = tiled(256, lampsOnly, 1, 1);
+  cards.emissiveIntensity = 0.45;
+  cards.userData.finish = 'cards';
   const panels = cards.clone();
   panels.map = tiled(256, circuits, 2.4, 2);
-  panels.emissiveMap = panels.map;
+  panels.emissiveMap = tiled(256, lampsOnly, 2.4, 2);
+  panels.userData.finish = 'cards';
   const floor = std('#30363D', { rough: 0.8, side: THREE.DoubleSide });
   const z = HATCH.z;
   const run = along / 1.2;
@@ -813,6 +891,11 @@ function jefferies(zone, own) {
       for (let c = 0; c < 3; c += 1) heap.box(cardLook[(k + c) % cardLook.length], 0.006, 0.14, 0.14, [x - 0.12 + c * 0.12, y + 0.08, zz], [0, 0, slope]);
     }
   }
+  // Ribs up both walls to the ridge, which carry the cards.
+  for (let k = 1; k < 7; k += 1) {
+    const [x, y] = at((along * k) / 7, 0);
+    for (const side of [-1, 1]) heap.rod(edgeSteel, [x, y, z + side * (w - 0.02)], [x, y + top - 0.03, z], 0.022);
+  }
   // The warm lamp under the tube's ridge, halfway up.
   const [mx, my] = at(along * 0.55, 0);
   heap.box(basic('#FFC27A'), 0.5, 0.04, 0.08, [mx, my + top - 0.12, z], [0, 0, slope]);
@@ -824,7 +907,7 @@ function jefferies(zone, own) {
   const [bx, by] = at(0.3);
   foot.position.set(bx, by, z);
   zone.add(foot);
-  const rungs = pile(foot);
+  const rungs = pile(foot, { soft: true });
   for (let i = 0; i < 4; i += 1) {
     const [x, y] = at(0.3 + i * 0.32);
     rungs.rod(steel, [x - bx, y - by, -w * 0.55], [x - bx, y - by, w * 0.55], 0.022, 6);
@@ -835,7 +918,7 @@ function jefferies(zone, own) {
   const [lx, ly, lz] = LANDING.at;
   const [hx, hz] = LANDING.half;
   const tall = LANDING.tall;
-  const room = pile(zone);
+  const room = pile(zone, { soft: true });
   room.box(floor, hx * 2 + 0.3, 0.08, hz * 2 + 0.3, [lx, ly - 0.04, lz]);
   room.box(floor, hx * 2 + 0.3, 0.08, hz * 2 + 0.3, [lx, ly + tall, lz]);
   room.box(panels, 0.08, tall, hz * 2 + 0.3, [lx + hx + 0.15, ly + tall / 2, lz]);
@@ -845,6 +928,26 @@ function jefferies(zone, own) {
   const edge0 = hz + 0.15;
   room.put(cards, () => quad([wx, ly, lz - edge0], [wx, ly, lz - w], [wx, ly + top, lz], [wx, ly + tall, lz - edge0]));
   room.put(cards, () => quad([wx, ly, lz + w], [wx, ly, lz + edge0], [wx, ly + tall, lz + edge0], [wx, ly + top, lz]));
+  // The racks the cards sit in: a steel bar along every gap between them, and a frame round the
+  // tube's head.
+  const inset = 0.045;
+  for (let k = 0; k <= 7; k += 1) {
+    const across = 1 - (2 * k) / 7.2;
+    // In two lengths where the board of gauges or the placard hangs.
+    const lengths = (off, half, low, high) => (Math.abs(off) < half ? [[0, low], [high, tall]] : [[0, tall]]);
+    for (const s of [-1, 1]) {
+      const x = s * (hx + 0.15) * across;
+      for (const [a, b] of lengths(x, s < 0 ? 0.52 : 0, 1.8, 2)) room.box(blackSteel, 0.032, b - a, 0.03, [lx + x, ly + (a + b) / 2, lz + s * (hz + 0.15 - inset)]);
+    }
+    const z = -(hz + 0.15) * across;
+    for (const [a, b] of lengths(z, 0.62, 1.15, 1.66)) room.box(blackSteel, 0.03, b - a, 0.032, [lx + hx + 0.15 - inset, ly + (a + b) / 2, lz + z]);
+  }
+  for (let k = 0; k <= 4; k += 1) {
+    const y = ly + (tall * k) / 4;
+    for (const s of [-1, 1]) room.box(blackSteel, hx * 2 + 0.2, 0.036, 0.034, [lx, y, lz + s * (hz + 0.15 - inset)]);
+    room.box(blackSteel, 0.034, 0.036, hz * 2 + 0.2, [lx + hx + 0.15 - inset, y, lz]);
+  }
+  for (const s of [-1, 1]) room.rod(edgeSteel, [wx, ly, lz + s * w], [wx, ly + top, lz], 0.032);
   const benchX = lx + 0.04;
   const benchZ = lz + 0.9;
   room.box(blackSteel, 1.03, 0.82, 0.36, [benchX, ly + 0.42, benchZ]);
@@ -863,8 +966,8 @@ function jefferies(zone, own) {
   head.name = 'engineering-ladder-top';
   head.position.set(wx + 0.12, ly + 0.9, lz);
   zone.add(head);
-  for (const s of [-1, 1]) cyl(head, 0.025, 0.025, 1.1, steel, 0, 0, s * 0.45, 6, false);
-  cyl(head, 0.022, 0.022, 0.9, steel, 0, 0.5, 0, 6, false).rotation.x = Math.PI / 2;
+  for (const s of [-1, 1]) cyl(head, 0.025, 0.025, 1.1, steel, 0, 0, s * 0.45, 14, false);
+  cyl(head, 0.022, 0.022, 0.9, steel, 0, 0.5, 0, 14, false).rotation.x = Math.PI / 2;
   sign(zone, 1.2, 0.5, gauges(77), { x: lx + hx + 0.1, y: ly + 1.4, z: lz, ry: -Math.PI / 2, ppm: 200 });
   sign(zone, 1.0, 0.18, placard('JUNCTION 7'), { x: lx, y: ly + 1.9, z: lz - hz - 0.1, ppm: 300 });
   // A tray of cards in the far wall that pulls out.
@@ -872,27 +975,27 @@ function jefferies(zone, own) {
   drawer.name = 'engineering-junction-tray';
   drawer.position.set(lx + hx + 0.05, ly + 0.85, lz + 0.55);
   zone.add(drawer);
-  box(drawer, 0.5, 0.04, 0.42, std('#3A4048', { rough: 0.5, metal: 0.3 }), -0.25, 0, 0, false);
-  box(drawer, 0.03, 0.12, 0.42, std('#C8352B', { rough: 0.5 }), -0.5, 0.04, 0, false);
-  for (let c = 0; c < 5; c += 1) box(drawer, 0.3, 0.12, 0.008, cardLook[c % cardLook.length], -0.25, 0.08, -0.16 + c * 0.08, false);
+  fitting(drawer, 0.5, 0.04, 0.42, std('#3A4048', { rough: 0.5, metal: 0.3 }), -0.25, 0, 0);
+  fitting(drawer, 0.03, 0.12, 0.42, std('#C8352B', { rough: 0.5 }), -0.5, 0.04, 0);
+  for (let c = 0; c < 5; c += 1) fitting(drawer, 0.3, 0.12, 0.008, cardLook[c % cardLook.length], -0.25, 0.08, -0.16 + c * 0.08);
   hitBox(drawer, '', 0.6, 0.22, 0.5, -0.25, 0.06, 0);
   own.drawer = drawer;
   // Scotty's tool, left on the junction's floor in the corner.
   const tool = findable(zone, 'find:engineering-scotty-tool', [lx + 0.7, ly, lz - 0.6], [0.4, 0.12, 0.3], 0.5);
-  box(tool, 0.34, 0.025, 0.05, std('#B9BEC3', { rough: 0.3, metal: 0.8 }), 0, 0.02, 0, false);
-  box(tool, 0.08, 0.03, 0.09, std('#2C3238', { rough: 0.6 }), -0.17, 0.02, 0, false);
-  own.toolTip = box(tool, 0.03, 0.03, 0.03, basic('#3A2410'), 0.18, 0.02, 0, false);
+  fitting(tool, 0.34, 0.025, 0.05, std('#B9BEC3', { rough: 0.3, metal: 0.8 }), 0, 0.02, 0);
+  fitting(tool, 0.08, 0.03, 0.09, std('#2C3238', { rough: 0.6 }), -0.17, 0.02, 0);
+  own.toolTip = fitting(tool, 0.03, 0.03, 0.03, basic('#3A2410'), 0.18, 0.02, 0);
 }
 
 // The faces of circuit cards in the trays.
-const cardLook = ['#2E6B3C', '#7A5A1E', '#2E4E7A', '#6A2E2A'].map((color) => std(color, { rough: 0.6, emissive: color, ei: 0.4 }));
+const cardLook = ['#2E6B3C', '#7A5A1E', '#2E4E7A', '#6A2E2A'].map((color) => std(color, { rough: 0.6 }));
 
 // The dilithium unit in the middle of the floor: a grey cabinet with two covers that open up on
 // the crystals glowing in their cradle.
 function dilithium(zone, own) {
   const [ux, uz] = UNIT.at;
   const [hx, hz] = UNIT.half;
-  const heap = pile(zone);
+  const heap = pile(zone, { soft: true });
   const body = std('#6E7881', { rough: 0.7 });
   const trim = std('#2C3238', { rough: 0.6 });
   const base = UNIT.high - 0.31;
@@ -921,8 +1024,8 @@ function dilithium(zone, own) {
     const hinge = new THREE.Group();
     hinge.position.set(ux, Y + UNIT.high, uz + s * hz);
     zone.add(hinge);
-    box(hinge, hx * 2 - 0.04, 0.03, hz - 0.02, std('#8E98A2', { rough: 0.45, metal: 0.4 }), 0, 0.015, -s * (hz / 2), false);
-    box(hinge, 0.3, 0.035, 0.04, trim, 0, 0.035, -s * (hz - 0.08), false);
+    fitting(hinge, hx * 2 - 0.04, 0.03, hz - 0.02, std('#8E98A2', { rough: 0.45, metal: 0.4 }), 0, 0.015, -s * (hz / 2));
+    fitting(hinge, 0.3, 0.035, 0.04, trim, 0, 0.035, -s * (hz - 0.08));
     hinge.userData.side = s;
     return hinge;
   });
@@ -930,10 +1033,10 @@ function dilithium(zone, own) {
 }
 
 function gallery(zone) {
-  const heap = pile(zone);
+  const heap = pile(zone, { soft: true });
   const { stair } = PLANT;
-  const material = painted('#C9D0C7', grate, 3, 1.25, { rough: 0.57, metal: 0.21, emissive: '#303C3B', ei: 0.26 });
-  const iron = painted('#A7B3AE', grate, 1, 1, { rough: 0.57, metal: 0.21, emissive: '#293938', ei: 0.25 });
+  const material = std('#4E5958', { rough: 0.5, metal: 0.3 });
+  const iron = std('#4E5958', { rough: 0.5, metal: 0.3 });
   material.userData.finish = 'gallery';
   iron.userData.finish = 'gallery';
   const y = GALLERY.y;
@@ -987,7 +1090,7 @@ function gallery(zone) {
     heap.rod(edgeSteel, [LADDER.x, Y + h, LADDER.z - 0.24], [LADDER.x, Y + h, LADDER.z + 0.24], 0.021, 5);
   }
   heap.done();
-  box(zone, 0.07, 0.22, 1.28, steel, west - 0.07, y + 1.54, mid, false);
+  fitting(zone, 0.07, 0.22, 1.28, steel, west - 0.07, y + 1.54, mid);
   sign(zone, 1.2, 0.18, placard('GALLERY / DECK 18'), { x: west - 0.026, y: y + 1.54, z: mid, ry: Math.PI / 2, ppm: 240 });
   hitBox(zone, 'engineering-gallery-ladder', 0.3, 1.8, 0.6, LADDER.x, Y + 1.1, LADDER.z);
   hitBox(zone, 'engineering-gallery-ladder-top', 0.3, 0.9, 0.6, LADDER.x - 0.05, y + 0.5, LADDER.z);
@@ -998,7 +1101,7 @@ function gallery(zone) {
 function doors(zone, own) {
   const red = std('#A8322C', { rough: 0.5 });
   own.leaves = [-1, 1].map((s) => {
-    const leaf = box(zone, DOOR.wide / 2, DOOR.high, 0.06, red, X + s * (DOOR.wide / 4), Y + DOOR.high / 2, FORE, false);
+    const leaf = fitting(zone, DOOR.wide / 2, DOOR.high, 0.06, red, X + s * (DOOR.wide / 4), Y + DOOR.high / 2, FORE);
     leaf.userData.side = s;
     return leaf;
   });
@@ -1037,11 +1140,11 @@ function transferPanel(zone) {
   const post = new THREE.Group();
   zone.add(post);
   post.position.set(x + 1.27, y, z - 0.95);
-  box(post, 0.46, 0.08, 0.34, blackSteel, 0, 0.04, 0, false);
-  box(post, 0.16, 1.02, 0.19, edgeSteel, 0, 0.55, 0, false);
-  box(post, 0.38, 0.38, 0.19, steel, 0, 1.19, 0, false).name = 'engineering-shuttle-transfer';
+  fitting(post, 0.46, 0.08, 0.34, blackSteel, 0, 0.04, 0);
+  fitting(post, 0.16, 1.02, 0.19, edgeSteel, 0, 0.55, 0);
+  fitting(post, 0.38, 0.38, 0.19, steel, 0, 1.19, 0).name = 'engineering-shuttle-transfer';
   sign(post, 0.33, 0.29, placard('SHUTTLE', '#D1DFDB', '#253438'), { y: 1.2, z: 0.099, ppm: 265 });
-  box(post, 0.22, 0.025, 0.016, amber, 0, 1.07, 0.104, false);
+  fitting(post, 0.22, 0.025, 0.016, amber, 0, 1.07, 0.104);
 }
 
 export function build({ zones }) {
@@ -1071,22 +1174,23 @@ export function build({ zones }) {
   ];
   own.alert = alarm(lamps);
   alertPanel(plant, own.alert, 1.2, 0.1, X, Y + DOOR.high + 0.85, FORE - 0.17, Math.PI);
-  lamp(service, '#F5BC82', 9, 5.8, [LANDING.at[0] - 0.8, LANDING.at[1] + LANDING.tall - 0.28, LANDING.at[2]]);
-  zone.add(new THREE.HemisphereLight('#A2B7B4', '#455451', 0.7));
-  worn(zone, own);
+  lamp(service, '#F5BC82', 10.5, 5.8, [LANDING.at[0] - 0.8, LANDING.at[1] + LANDING.tall - 0.28, LANDING.at[2]]);
+  zone.add(new THREE.HemisphereLight('#A2B7B4', '#455451', 0.55));
+  worn(zone, own, [plant, service, walkways]);
   return own;
 }
 
 // The plant's metal is worn as the Falcon's rooms are (wear.js): grime gone dark and green-grey in
-// the seams of the plates, paint chipped through on the rails and flanges, the deck and the walls
-// left nearly black where nothing lights them. Then the room's own shade (shade.js), leaving out
-// what moves: the hatch, the lift's doors, the crystals' covers, the drawer, the lever, the needles.
-// Glass, screens, lamps and anything lit from within are left as they are.
-function worn(zone, own) {
+// the seams of the plates, paint chipped through on the rails and flanges, and over it the grain of
+// photographed sets: brushed steel, moulded enamel, diamond plate underfoot. Nothing here glows from
+// within but the lamps, the screens, the crystals and the lit parts of the circuit cards. Then the
+// room's own shade (shade.js), leaving out what moves: the hatch, the lift's doors, the crystals'
+// covers, the drawer, the lever, the needles.
+function worn(zone, own, groups) {
   const ship = 'enterprise-engineering';
   palette(ship, {
-    sky: new THREE.Color('#2C4448').multiplyScalar(0.5),
-    ground: new THREE.Color('#1A2224').multiplyScalar(0.35),
+    sky: new THREE.Color('#3A5357').multiplyScalar(0.5),
+    ground: new THREE.Color('#2A3436').multiplyScalar(0.45),
     ahead: new THREE.Color('#7FB4BA').multiplyScalar(0.4),
   });
   // What its wet deck and steel mirror: a dark teal hall, cold white panels overhead, red warning
@@ -1096,32 +1200,48 @@ function worn(zone, own) {
     lamps: [[[5, 5.6, 6], 1.0, 4, 0.01], [[5, 0.4, 0.25], 0.5, 9, 0.004], [[6, 3.6, 1.5], 0.1, 11, 0.004], [[1.2, 4, 4.2], 0.2, 5, 0.03]],
   }));
   const base = { ship, room: ship, ahead: 0, tint: '#E6F2F0', dirt: '#1C2422', scale: 2, grime: 0.9, chips: 0.025, relief: 0.5, bare: '#9AA6A8', contrast: 1.5, mirror: 0.25, fill: 1 };
+  // The sets (wear.js SETS), each laid a little larger than life and stronger than photographed, so
+  // that its grain shows from across the hall.
+  const moulded = { set: 'plastic', setScale: 0.6, setStrength: [2.5, 3.5, 3.5] };
+  const brushed = { set: 'metal', setScale: 0.45, setStrength: [2.2, 2, 2.5] };
+  const diamond = { set: 'plate', setScale: 0.9, setStrength: [1.6, 1.6, 1.5] };
   const tuned = new Map([
-    [steel, { grime: 1, chips: 0.045, relief: 0.75, contrast: 1.8, mirror: 0.35 }],
-    [blackSteel, { grime: 0.95, chips: 0.02, relief: 0.6, bare: '#6E7A7C', mirror: 0.3 }],
-    [edgeSteel, { grime: 1, chips: 0.07, relief: 0.6, contrast: 1.7, mirror: 0.45, bare: '#B4BEC0' }],
-    [tealPipe, { grime: 0.75, chips: 0.03, relief: 0.35, bare: '#A8B4B2', mirror: 0.4 }],
-    [paleTank, { grime: 0.85, chips: 0.02, relief: 0.4, mirror: 0.35 }],
-    [yellow, { grime: 0.95, chips: 0.07, bare: '#8E8A80', dirt: '#2A2418' }],
-    [flange, { grime: 0.9, chips: 0.06, bare: '#9A8E80', dirt: '#3A2418' }],
+    [steel, { ...brushed, grime: 0.7, chips: 0.02, relief: 0.4, contrast: 1.6, mirror: 0.5 }],
+    [blackSteel, { ...brushed, grime: 0.6, chips: 0.01, relief: 0.4, bare: '#6E7A7C', mirror: 0.45 }],
+    [edgeSteel, { ...brushed, setScale: 0.3, grime: 0.6, chips: 0.015, relief: 0.3, contrast: 1.6, mirror: 0.8, bare: '#B4BEC0' }],
+    [tealPipe, { ...moulded, grime: 0.45, chips: 0.01, relief: 0.25, bare: '#A8B4B2', mirror: 0.6 }],
+    [paleTank, { ...moulded, setScale: 0.9, grime: 0.6, chips: 0.01, relief: 0.3, mirror: 0.45 }],
+    [yellow, { ...moulded, grime: 0.6, chips: 0.03, bare: '#8E8A80', dirt: '#2A2418' }],
+    [flange, { ...moulded, grime: 0.5, chips: 0.03, bare: '#9A8E80', dirt: '#3A2418', mirror: 0.4 }],
+    [enamel, { ...moulded, setScale: 1, setStrength: [1, 4, 1.2], grime: 0.3, chips: 0.004, relief: 0.12, contrast: 1.2, mirror: 0.35 }],
   ]);
-  // The deck wet, mirroring the teal and red lamps; the gallery's grating and its iron the grimiest.
+  // The deck wet, mirroring the teal and red lamps; the galleries' and stair's plate the grimiest;
+  // the circuit cards clean, on brushed backs.
   const finishes = {
-    deck: { scale: 1.4, grime: 0.5, chips: 0.01, relief: 0.3, mirror: 0.3, spread: 0.08, contrast: 1.6, fill: 0.5 },
-    gallery: { grime: 1, chips: 0.06, relief: 0.8, contrast: 1.9, bare: '#B0B8B8', mirror: 0.5 },
+    deck: { ...diamond, setStrength: [1.6, 0.4, 1], scale: 1.4, grime: 0.5, chips: 0.01, relief: 0.3, mirror: 0.3, spread: 0.08, contrast: 1.6, fill: 0.5 },
+    gallery: { ...diamond, grime: 0.7, chips: 0.02, relief: 0.4, contrast: 1.6, bare: '#B0B8B8', mirror: 0.6 },
+    cards: { ...brushed, grime: 0.25, chips: 0, relief: 0.15, mirror: 0.2 },
+  };
+  const finish = (m) => {
+    m.flatShading = false;
+    if (m === steel || m === blackSteel) m.roughness = 0.3;
+    if (m.userData.finish === 'deck') Object.assign(m, { roughness: 0.08, metalness: 0.55 });
+    const cabinet = { ...(m.metalness > 0.35 ? brushed : moulded), grime: 0.4, chips: 0.006, relief: 0.2, mirror: 0.45 };
+    wear(m, { ...base, ...(tuned.get(m) ?? finishes[m.userData.finish] ?? cabinet) });
   };
   const done = new Set();
-  zone.traverse((mesh) => {
+  const each = (root, take) => root.traverse((mesh) => {
     const m = mesh.material;
     if (!mesh.isMesh || !m?.isMeshStandardMaterial || done.has(m)) return;
     done.add(m);
-    // The deck is worn whatever its glow reads (a black glow at full strength is none).
-    if (m.transparent || m.emissiveMap || m.userData.wear || (m.emissiveIntensity >= 0.35 && m.userData.finish !== 'deck')) return;
-    // Less of the glow from within, so the lamps and the grime model the metal; the deck wet and glossy.
+    if (!m.transparent && !m.userData.wear) take(m);
+  });
+  for (const part of groups) each(part, (m) => { if (m !== own.crystals) finish(m); });
+  // What other files have put in this zone and not worn themselves, the lift's car among it.
+  each(zone, (m) => {
+    if (m.emissiveMap || m.emissiveIntensity >= 0.35) return;
     m.emissiveIntensity *= 0.75;
-    if (m === steel || m === blackSteel) m.roughness = 0.24;
-    if (m.userData.finish === 'deck') Object.assign(m, { roughness: 0.08, metalness: 0.55 });
-    wear(m, { ...base, ...tuned.get(m), ...finishes[m.userData.finish] });
+    wear(m, base);
   });
   const skip = [own.hatch, own.drawer, own.lever, ...(own.leaves ?? []), ...(own.covers ?? []), ...(own.swung ?? []).map(({ needle }) => needle)].filter(Boolean);
   occlude(zone, { skip });
