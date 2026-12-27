@@ -432,7 +432,7 @@ export const AREAS = {
       id: 'portdorm',
       name: 'Port crew quarters',
       zone: 'portdorm',
-      budget: 7000,
+      budget: 21000,
       lights: 1,
       spawn: { at: [7.2, 0, 1.4], facing: P },
       ...dorm(1),
@@ -442,7 +442,7 @@ export const AREAS = {
       id: 'stbddorm',
       name: 'Starboard crew quarters',
       zone: 'stbddorm',
-      budget: 7000,
+      budget: 21000,
       lights: 1,
       spawn: { at: [-7.2, 0, 1.4], facing: P },
       ...dorm(-1),
@@ -452,7 +452,7 @@ export const AREAS = {
       id: 'medbay',
       name: 'Med bay',
       zone: 'medbay',
-      budget: 8000,
+      budget: 18000,
       lights: 2,
       spawn: { at: on(polar(medbay.at, 136 * D, 4.45)), facing: P / 2 },
       shapes: [
@@ -604,10 +604,10 @@ export const LADDER = {
 export const BUDGET = {
   hold: 26900,                                      // the ramp passage, the main hold, the arms and the storage compartment
   cockpit: 32000,                                   // the forward corridor, the communications room and the cockpit
-  quarters: 22000,                                  // both crew quarters and the med bay
+  quarters: 60000,                                  // both crew quarters and the med bay
   aft: 44100,                                       // the aft corridor, the turret, the cargo hold, the garage and the engine room
   entry: 3000,                                      // what is built round the hull outside while boarding
-  seen: 90000,
+  seen: 98000,
 };
 
 export const ROOM_PLAN = { climb: CLIMB, eye: EYE, threshold: THRESHOLD, porch: PORCH, budget: BUDGET };
