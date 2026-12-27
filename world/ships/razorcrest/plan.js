@@ -472,7 +472,7 @@ export const BUDGET = {
   bunk: 43900,                                      // the alcove, the corridor and the ladder
   cockpit: 86000,                                   // the cockpit, the ladder's head and the crawlspace
   entry: 3000,                                      // what is hung round the hull outside while boarding
-  seen: 153000,
+  seen: 185000,
 };
 
 // How long the jump to hyperspace plays, seconds.
