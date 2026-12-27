@@ -742,7 +742,7 @@ export const BUDGET = {
   bridge: 40000,
   living: 40000,  // the pathway, the kitchen, the living room and the gallery
   entry: 2500,
-  seen: 125000,
+  seen: 144500,
 };
 // The hull, ground equipment included: contract.md allows 12,000.
 export const HULL_BUDGET = 11500;
