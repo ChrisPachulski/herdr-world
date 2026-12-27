@@ -12,6 +12,7 @@
 //
 // Everything is in the room's coordinates (plan.js).
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
+import { palette, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { BODY, NECK, HEAD, REAR, rim, ringAt, halfAt, loftsAt, hullSpan, stairSteps } from './lines.js';
 import { toRoom, toShip, GROW, BAND } from './plan.js';
 
@@ -27,7 +28,7 @@ export function hash(i) {
 
 // Every file builds its rooms in the shared materials of kit.js, each into heaps of plain triangles
 // that sit straight in a zone. Those of the materials that never change are joined, zone by zone,
-// into one mesh for each kind of surface (bare metal, matte paint, cloth, chrome, lamps), the colour
+// into one mesh for each kind of surface and finish (bare metal, matte paint, cloth, chrome, lamps), the colour
 // of each material carried on its triangles' corners, so each room is drawn in a few calls.
 const KINDS = new Map();
 function kindOf(material) {
@@ -38,8 +39,9 @@ function kindOf(material) {
   else if (metal >= 0.5) [name, r, k] = ['metal', 0.45, 0.35];
   else if (metal < 0.15 && rough >= 0.85) [name, r, k] = ['cloth', 0.95, 0];
   else if (metal < 0.15) [name, r, k] = ['soft', 0.75, 0.05];
-  const key = `${name}|${material.flatShading}|${material.side}`;
-  return { key, make: () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: k, flatShading: material.flatShading, side: material.side }) };
+  const { finish } = material.userData;
+  const key = `${name}|${finish}|${material.flatShading}|${material.side}`;
+  return { key, make: () => finished(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: r, metalness: k, flatShading: material.flatShading, side: material.side }), finish) };
 }
 function mergeZone(zone, statics) {
   const groups = new Map();
@@ -167,48 +169,132 @@ export function quad(into, corners, facing, uvs = [[0, 0], [1, 0], [1, 1], [0, 1
   }
 }
 
+// How far a box's edges are eased: with its thinnest side, up to a finger's width; a sliver not at all.
+function eased(half) {
+  const thin = Math.min(...half);
+  return thin < 0.006 || Math.max(...half) < 0.03 ? 0 : Math.min(0.026, thin * 0.4);
+}
+
+// A box's faces: name, axis, side, and its corners as signs along the three axes.
+const FACES = [
+  ['+u', 0, 1, [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]]],
+  ['-u', 0, -1, [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]]],
+  ['+v', 1, 1, [[-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, 1, -1]]],
+  ['-v', 1, -1, [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]]],
+  ['+w', 2, 1, [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]],
+  ['-w', 2, -1, [[-1, -1, -1], [-1, 1, -1], [1, 1, -1], [1, -1, -1]]],
+];
+
 // A box about `c` with its three axes, half sizes along them, and which faces to leave off ('+u',
-// '-u', '+v', '-v', '+w', '-w').
+// '-u', '+v', '-v', '+w', '-w'). Its edges are eased: a narrow face runs along each edge and across
+// each corner, its normals turned from one side to the next, so the light rolls round it. An edge
+// beside a face left off stays square, so it still meets what stands against it.
 export function block(into, c, axes, half, skip = []) {
-  const [u, v, w] = axes.map(unit);
-  const corner = (i, j, k) => [0, 1, 2].map((d) => c[d] + i * half[0] * u[d] + j * half[1] * v[d] + k * half[2] * w[d]);
-  const faces = [
-    ['+u', u, [corner(1, -1, -1), corner(1, 1, -1), corner(1, 1, 1), corner(1, -1, 1)]],
-    ['-u', u.map((x) => -x), [corner(-1, -1, -1), corner(-1, -1, 1), corner(-1, 1, 1), corner(-1, 1, -1)]],
-    ['+v', v, [corner(-1, 1, -1), corner(-1, 1, 1), corner(1, 1, 1), corner(1, 1, -1)]],
-    ['-v', v.map((x) => -x), [corner(-1, -1, -1), corner(1, -1, -1), corner(1, -1, 1), corner(-1, -1, 1)]],
-    ['+w', w, [corner(-1, -1, 1), corner(1, -1, 1), corner(1, 1, 1), corner(-1, 1, 1)]],
-    ['-w', w.map((x) => -x), [corner(-1, -1, -1), corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1)]],
-  ];
-  for (const [name, facing, corners] of faces) if (!skip.includes(name)) quad(into, corners, facing);
+  const frame = axes.map(unit);
+  const r = eased(half);
+  const there = (axis, side) => !skip.includes((side > 0 ? '+' : '-') + 'uvw'[axis]);
+  const place = (p) => [0, 1, 2].map((d) => c[d] + p[0] * frame[0][d] + p[1] * frame[1][d] + p[2] * frame[2][d]);
+  const way = (axis, side) => frame[axis].map((x) => x * side);
+  // The corner `signs` of the box as the face across `axis` has it, drawn in from the eased edges.
+  const corner = (axis, signs) => place(signs.map((side, d) => side * (half[d] - (d !== axis && there(d, side) ? r : 0))));
+  for (const [, axis, side, corners] of FACES) {
+    if (!there(axis, side)) continue;
+    // What the easing takes off each side of the face comes off its picture too, so nothing shrinks.
+    const across = [0, 1, 2].find((d) => corners[0][d] !== corners[1][d]);
+    const along = 3 - axis - across;
+    const uvs = corners.map((signs, k) => {
+      const [u, v] = [k === 1 || k === 2 ? 1 : 0, k > 1 ? 1 : 0];
+      const [du, dv] = [across, along].map((d) => (there(d, signs[d]) ? r / (2 * half[d] || 1) : 0));
+      return [u ? 1 - du : du, v ? 1 - dv : dv];
+    });
+    quad(into, corners.map((signs) => corner(axis, signs)), way(axis, side), uvs);
+  }
+  if (!r) return;
+  for (const [a, b, d] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) {
+    for (const sa of [-1, 1]) {
+      for (const sb of [-1, 1]) {
+        if (!there(a, sa) || !there(b, sb)) continue;
+        const signs = [-1, 1].map((end) => {
+          const at = [0, 0, 0];
+          [at[a], at[b], at[d]] = [sa, sb, end];
+          return at;
+        });
+        const [na, nb] = [way(a, sa), way(b, sb)];
+        quad(into, [corner(a, signs[0]), corner(a, signs[1]), corner(b, signs[1]), corner(b, signs[0])], na.map((x, k) => x + nb[k]), undefined, [na, na, nb, nb]);
+      }
+    }
+  }
+  for (const su of [-1, 1]) {
+    for (const sv of [-1, 1]) {
+      for (const sw of [-1, 1]) {
+        const signs = [su, sv, sw];
+        if (!signs.every((side, axis) => there(axis, side))) continue;
+        const [p, q, s] = [0, 1, 2].map((axis) => corner(axis, signs));
+        const normals = signs.map((side, axis) => way(axis, side));
+        const out = normals[0].map((x, k) => x + normals[1][k] + normals[2][k]);
+        for (const k of dot(cross(sub(q, p), sub(s, p)), out) >= 0 ? [0, 1, 2] : [0, 2, 1]) {
+          into.position.push(...[p, q, s][k]);
+          into.normal.push(...normals[k]);
+          into.uv.push(0.5, 0.5);
+        }
+      }
+    }
+  }
+}
+
+// The triangles of a heap from its `from`th number on given smooth normals: faces that turn less
+// than `crease` from one to the next share theirs, so a curve in flat pieces is lit as a curve.
+function soften(into, from, crease) {
+  const part = new THREE.BufferGeometry();
+  part.setAttribute('position', new THREE.Float32BufferAttribute(into.position.slice(from), 3));
+  const normals = smoothed(part, crease).attributes.normal.array;
+  for (let i = 0; i < normals.length; i += 1) into.normal[from + i] = normals[i];
+  part.dispose();
 }
 
 // The same, square to the room: a box `w` by `h` by `d` about [x, y, z].
 export const cube = (into, w, h, d, x, y, z, skip = []) => block(into, [x, y, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [w / 2, h / 2, d / 2], skip);
 
-// A round rod from a to b, with `sides` faces: a pipe, a rail, a rung.
-export function rod(into, a, b, radius, sides = 6) {
+// The sides a rod of a radius needs to read as round where the owner walks.
+const roundness = (radius) => (radius < 0.009 ? 5 : radius < 0.018 ? 6 : radius < 0.05 ? 8 : radius < 0.1 ? 12 : 16);
+
+// A round rod from a to b, with `sides` faces or as many as its radius needs: a pipe, a rail, a
+// rung. `cuts` are the planes its ends are cut on, square across it when not given.
+function tube(into, a, b, radius, asked, cuts = []) {
+  const sides = Math.max(asked, roundness(radius));
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
+  const end = (p, ring, cut) => {
+    const slide = cut ? -dot(ring, cut) * radius / dot(axis, cut) : 0;
+    return [0, 1, 2].map((d) => p[d] + ring[d] * radius + axis[d] * slide);
+  };
   for (let k = 0; k < sides; k += 1) {
     const ring = [k, k + 1].map((i) => {
       const t = (i / sides) * TAU;
       return [0, 1, 2].map((d) => Math.cos(t) * side[d] + Math.sin(t) * up[d]);
     });
-    const corners = [
-      [0, 1, 2].map((d) => a[d] + ring[0][d] * radius),
-      [0, 1, 2].map((d) => b[d] + ring[0][d] * radius),
-      [0, 1, 2].map((d) => b[d] + ring[1][d] * radius),
-      [0, 1, 2].map((d) => a[d] + ring[1][d] * radius),
-    ];
+    const corners = [end(a, ring[0], cuts[0]), end(b, ring[0], cuts[1]), end(b, ring[1], cuts[1]), end(a, ring[1], cuts[0])];
     quad(into, corners, unit([0, 1, 2].map((d) => ring[0][d] + ring[1][d])), undefined, [ring[0], ring[0], ring[1], ring[1]]);
   }
 }
+export function rod(into, a, b, radius, sides = 6) {
+  tube(into, a, b, radius, sides);
+}
 
-// A rod along a run of points.
+// A rod along a run of points, mitred where it bends, so no notch opens on the outside of an elbow.
 export function pipe(into, points, radius, sides = 6) {
-  for (let i = 0; i < points.length - 1; i += 1) rod(into, points[i], points[i + 1], radius, sides);
+  const ways = points.slice(1).map((p, i) => unit(sub(p, points[i])));
+  const long = points.slice(1).map((p, i) => Math.hypot(...sub(p, points[i])));
+  const cuts = points.map((_, i) => {
+    if (i === 0 || i === points.length - 1) return null;
+    const [before, next] = [ways[i - 1], ways[i]];
+    const middle = unit(before.map((x, d) => x + next[d]));
+    const lean = dot(before, middle);
+    const slide = (radius * Math.sqrt(Math.max(0, 1 - lean * lean))) / lean;
+    return lean > 0.55 && slide < Math.min(long[i - 1], long[i]) * 0.5 ? middle : null;
+  });
+  for (let i = 0; i < points.length - 1; i += 1) tube(into, points[i], points[i + 1], radius, sides, [cuts[i], cuts[i + 1]]);
 }
 
 // One mesh of everything put in `into`, or null when nothing was. A material marked metrePlate has
@@ -222,7 +308,8 @@ export function mesh(parent, into, material, name = '') {
     const uvs = into.uv;
     for (let i = 0; i < into.position.length / 3; i += 1) {
       const j = i * 3;
-      const [nx, ny, nz] = into.normal.slice(j, j + 3).map(Math.abs);
+      const t = (i - (i % 3)) * 3;  // a triangle is mapped whole, by the way it faces as one
+      const [nx, ny, nz] = [0, 1, 2].map((d) => Math.abs(into.normal[t + d] + into.normal[t + 3 + d] + into.normal[t + 6 + d]));
       const flat = ny > Math.max(nx, nz);
       uvs[i * 2] = into.position[j + (nx > nz && !flat ? 2 : 0)];
       uvs[i * 2 + 1] = into.position[j + (flat ? 2 : 1)];
@@ -313,6 +400,7 @@ export function lining(into, z0, z1, { inset = 0.12, low = -Infinity, high = Inf
     const z = z0 + ((z1 - z0) * i) / stations;
     rings.push({ z, ...section(z, { inset, low, high, count, which }) });
   }
+  const from = into.position.length;
   for (let i = 0; i < stations; i += 1) {
     const [a, b] = [rings[i], rings[i + 1]];
     const n = Math.min(a.points.length, b.points.length);
@@ -322,6 +410,7 @@ export function lining(into, z0, z1, { inset = 0.12, low = -Infinity, high = Inf
       quad(into, corners, unit([-mx, a.middle - my, 0]), corners.map(([, y, z]) => [z, y]));
     }
   }
+  soften(into, from, 0.6);
 }
 
 // A rib round the inside of the hull at room z: a flat band `deep` in from the skin and `wide` along
@@ -330,12 +419,22 @@ export function rib(into, z, { deep = 0.12, wide = 0.16, low = -Infinity, high =
   const outer = section(z, { inset, low, high, count, which });
   const inner = section(z, { inset: inset + deep / GROW, low, high, count, which });
   const n = Math.min(outer.points.length, inner.points.length);
+  const from = into.position.length;
+  const r = Math.min(0.022, deep * 0.3, wide * 0.3);  // its two edges eased
+  const w = wide / 2;
+  const back = (o, i) => i.map((v, d) => v + ((o[d] - v) * r) / deep);
   for (let k = 0; k < n - 1; k += 1) {
     const [o0, o1, i0, i1] = [outer.points[k], outer.points[k + 1], inner.points[k], inner.points[k + 1]];
-    for (const dz of [-wide / 2, wide / 2]) quad(into, [[...o0, z + dz], [...o1, z + dz], [...i1, z + dz], [...i0, z + dz]], [0, 0, Math.sign(dz)]);
+    const [e0, e1] = [back(o0, i0), back(o1, i1)];
     const [mx, my] = [(i0[0] + i1[0]) / 2, (i0[1] + i1[1]) / 2];
-    quad(into, [[...i0, z - wide / 2], [...i1, z - wide / 2], [...i1, z + wide / 2], [...i0, z + wide / 2]], unit([-mx, inner.middle - my, 0]));
+    const inward = unit([-mx, inner.middle - my, 0]);
+    for (const s of [-1, 1]) {
+      quad(into, [[...o0, z + s * w], [...o1, z + s * w], [...e1, z + s * w], [...e0, z + s * w]], [0, 0, s]);
+      quad(into, [[...e0, z + s * w], [...e1, z + s * w], [...i1, z + s * (w - r)], [...i0, z + s * (w - r)]], [inward[0], inward[1], s]);
+    }
+    quad(into, [[...i0, z - w + r], [...i1, z - w + r], [...i1, z + w - r], [...i0, z + w - r]], inward);
   }
+  soften(into, from, 1);
 }
 
 // A flat floor (or ceiling) from a list of [x, z] corners at height y, facing `up` (1) or down (-1),
@@ -579,12 +678,44 @@ export function stencil(pen, x, y, words, size, ink = '#2A241C', han = '') {
 }
 
 ///////////////
+// Finishes
+///////////////
+
+// What each kind of surface is made of close to: a photographed set (storyboard/wear/sets) laid over
+// the colour it has, under the grime of a hard-used freighter, and the fill of warm grey light that
+// stands in for what the walls throw back.
+palette('serenity', {
+  sky: new THREE.Color('#D9D3C8').multiplyScalar(0.3),
+  ground: new THREE.Color('#A89C8C').multiplyScalar(0.22),
+  ahead: new THREE.Color('#000000'),
+});
+const WORN = { ship: 'serenity', room: 'room', ahead: 0, dirt: '#4A3E32', scale: 1.3, grime: 0.3, chips: 0, relief: 0.15, spread: 0.2, contrast: 1.2, mirror: 0.25, bare: '#9A968E' };
+const FINISH = {
+  paint: { set: 'steel', setScale: 1.5, setStrength: [0.4, 0.9, 0.7], chips: 0.004 },  // plate under old paint
+  steel: { set: 'steel', setScale: 0.7, setStrength: [0.7, 1.2, 1], mirror: 0.5, chips: 0.006 },
+  bright: { set: 'metal', setScale: 0.35, setStrength: [1.2, 1.6, 1], mirror: 0.8, grime: 0.25 },  // brass, copper, tube rail
+  enamel: { set: 'plastic', setScale: 0.6, setStrength: [1.2, 2.2, 1.5], mirror: 0.3, grime: 0.25 },
+  cloth: { set: 'canvas', setScale: 0.3, setStrength: [0.7, 1.6, 0.6], mirror: 0, grime: 0.25 },
+  wood: { set: 'veneer', setScale: 0.8, setStrength: [4, 1.2, 1.5], mirror: 0.2 },
+  leather: { set: 'leather', setScale: 0.5, setStrength: [0.8, 3, 1.5], mirror: 0.35 },
+};
+function finished(material, finish) {
+  material.userData.finish = finish;
+  return wear(material, { ...WORN, ...FINISH[finish] });
+}
+
+///////////////
 // Painters
 ///////////////
 
 // A material drawn on a canvas and repeated; `metre` maps it in room metres (see mesh above).
 export function painted(draw, size, o = {}) {
-  const map = canvasTex(size[0], size[1], draw);
+  // Drawn at twice the size asked for where that is small, so its lines stay sharp up close.
+  const k = Math.max(...size) <= 256 ? 2 : 1;
+  const map = canvasTex(size[0] * k, size[1] * k, (pen) => {
+    pen.scale(k, k);
+    draw(pen, size[0], size[1]);
+  });
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   const material = std(o.color ?? '#FFFFFF', { rough: o.rough ?? 0.75, metal: o.metal ?? 0.2, flat: false });
   material.map = map;
@@ -597,7 +728,8 @@ export function painted(draw, size, o = {}) {
     material.side = THREE.DoubleSide;
   }
   if (o.metre) material.userData.metrePlate = true;
-  return material;
+  if (o.worn === false) return material;
+  return finished(material, o.finish ?? (material.metalness >= 0.1 ? 'paint' : material.roughness >= 0.9 ? 'cloth' : 'enamel'));
 }
 
 // Grime: smudges and runs over the lower part of a surface, from `from` of the way down.
@@ -682,7 +814,7 @@ export function rampGrating() {
       }
     }
     grime(pen, w, h, 0, 14, 29);
-  }, [96, 96], { rough: 0.66, metal: 0.32, bump: 0.007 });
+  }, [96, 96], { rough: 0.66, metal: 0.32, bump: 0.007, worn: false });  // the hull's ramp has it too, out in the hangar
 }
 
 // One metre of wall plate in `base`: its seams, a row of rivets along them, scuffs, grime low.
@@ -690,7 +822,7 @@ export function wallPlate(pen, w, h, base = COLOURS.bayWall) {
   pen.fillStyle = base;
   pen.fillRect(0, 0, w, h);
   for (let i = 0; i < 90; i += 1) {
-    pen.fillStyle = i % 3 ? 'rgba(30, 28, 24, 0.16)' : 'rgba(220, 210, 190, 0.1)';
+    pen.fillStyle = i % 3 ? 'rgba(30, 28, 24, 0.05)' : 'rgba(220, 210, 190, 0.05)';
     pen.fillRect(w * hash(i + 31), h * hash(i + 77), 2 + 18 * hash(i + 5), 1.2);
   }
   pen.fillStyle = 'rgba(20, 18, 16, 0.45)';
@@ -849,6 +981,15 @@ export function tiles(pen, w, h) {
 // meshes (serenity.js), so a file builds in them freely; one that a file changes as it runs (a lamp
 // that blinks, a screen that is redrawn) is made by that file for itself.
 let shared = null;
+const PLAIN = {
+  steel: ['rib', 'rust', 'edge', 'stringer', 'pipe', 'cable', 'rim', 'shade', 'cage'],
+  paint: ['crate', 'crateGreen', 'mule', 'panel', 'dark'],
+  bright: ['rail', 'tin', 'copper', 'brass'],
+  cloth: ['blanket', 'couch', 'canvas'],
+  wood: ['wood'],
+  enamel: ['white', 'blue'],
+  leather: ['leather'],
+};
 export function surfaces() {
   if (shared) return shared;
   shared = {
@@ -918,6 +1059,13 @@ export function surfaces() {
     shade: std('#2E2C28', { rough: 0.6, metal: 0.4 }),
     cage: std('#2A2824', { rough: 0.6, metal: 0.3 }),
   };
+  // The plain ones worn as what they are, and lit smooth: every heap here carries its own normals.
+  for (const [finish, names] of Object.entries(PLAIN)) {
+    for (const name of names) {
+      shared[name].flatShading = false;
+      finished(shared[name], finish);
+    }
+  }
   return shared;
 }
 
@@ -938,29 +1086,45 @@ function pressurePoint(angle, wide, high, round, foot, grow = 0) {
     high / 2 + (high / 2 + grow) * Math.sign(s) * Math.abs(s) ** exponent];
 }
 
+// The points round a contour asked for in `steps`, grown by `grow`: a doorway's upper half has one
+// more between every two, so its arch reads as a curve, and its jambs stay straight from point to
+// point. One asked for in under 20 stays as asked: its opening is as wide as the feet need.
+function contour({ wide, high, round, foot, steps }, grow = 0) {
+  const points = Array.from({ length: steps }, (_, k) => pressurePoint((TAU * k) / steps, wide, high, round, foot, grow));
+  if (steps < 20) return points;
+  return points.flatMap((p, k) => {
+    const q = points[(k + 1) % steps];
+    const arch = p[1] >= high / 2 - 1e-6 && q[1] >= high / 2 - 1e-6;
+    return arch ? [p, pressurePoint((TAU * (k + 0.5)) / steps, wide, high, round, foot, grow)] : [p];
+  });
+}
+
 // The same inner contour as oval(), in wall-local coordinates from the middle of the sill.
 export function pressureOutline({ wide = 1.2, high = 2.1, round = 3.2, foot = 8, steps = 28 } = {}) {
-  return Array.from({ length: steps }, (_, k) => pressurePoint((TAU * k) / steps, wide, high, round, foot));
+  return contour({ wide, high, round, foot, steps });
 }
 
 export function oval(into, [x, y, z], facing, { wide = 1.2, high = 2.1, rim = 0.16, deep = 0.3, round = 3.2, foot = 8, steps = 28 } = {}) {
   const n = [-Math.sin(facing), 0, -Math.cos(facing)];
   const across = [Math.cos(facing), 0, -Math.sin(facing)];
-  const at = (a, grow, off) => {
-    const [u, v] = pressurePoint(a, wide, high, round, foot, grow);
-    return [x + across[0] * u + n[0] * off, y + v, z + across[2] * u + n[2] * off];
-  };
-  for (let k = 0; k < steps; k += 1) {
-    const [a0, a1] = [(TAU * k) / steps, (TAU * (k + 1)) / steps];
-    const mid = (a0 + a1) / 2;
-    const out = [Math.cos(mid) * across[0], Math.sin(mid), Math.cos(mid) * across[2]];
-    const into0 = out.map((v) => -v);
+  const from = into.position.length;
+  const r = Math.min(0.022, rim * 0.3, deep * 0.3);  // the edge round the opening, eased
+  const [inner, lip, outer] = [0, r, rim].map((grow) => contour({ wide, high, round, foot, steps }, grow));
+  const at = ([u, v], off) => [x + across[0] * u + n[0] * off, y + v, z + across[2] * u + n[2] * off];
+  for (let k = 0; k < inner.length; k += 1) {
+    const next = (k + 1) % inner.length;
+    const [p, q] = [inner[k], inner[next]];
+    const [u, v] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 - high / 2];
+    const inward = unit([-u * across[0], -v, -u * across[2]]);
     for (const side of [-1, 1]) {
-      const face = n.map((v) => v * side);
-      quad(into, [at(a0, 0, side * deep / 2), at(a1, 0, side * deep / 2), at(a1, rim, side * deep / 2), at(a0, rim, side * deep / 2)], face);
+      const face = n.map((d) => d * side);
+      const [front, back] = [side * deep / 2, side * (deep / 2 - r)];
+      quad(into, [at(lip[k], front), at(lip[next], front), at(outer[next], front), at(outer[k], front)], face);
+      quad(into, [at(p, back), at(q, back), at(lip[next], front), at(lip[k], front)], face.map((d, i) => d + inward[i]));
     }
-    quad(into, [at(a0, 0, -deep / 2), at(a1, 0, -deep / 2), at(a1, 0, deep / 2), at(a0, 0, deep / 2)], into0);
+    quad(into, [at(p, r - deep / 2), at(q, r - deep / 2), at(q, deep / 2 - r), at(p, deep / 2 - r)], inward);
   }
+  soften(into, from, 1);
 }
 
 // A run of the bay's X-and-diamond lattice: flat bars between two posts a and b ([x, y, z] at their
