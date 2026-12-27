@@ -37,17 +37,31 @@ jobs:
             exit 1
           fi
 
-  # The steps of .github/workflows/ci.yml, on the same machines; keep the two alike.
+  # The test job of .github/workflows/ci.yml, on the same machines and dealt out the same way:
+  # one machine for all of it would not finish inside the forty minutes. tests/workflows.test.mjs
+  # holds the two alike.
   test:
-    name: ${{ matrix.os }}, Node ${{ matrix.node }}
+    name: ${{ matrix.part.os }}, Node ${{ matrix.node }}, tests ${{ matrix.part.shard }}
     needs: tag
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.part.os }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
         node: [22, 26]
+        # The test files are dealt out over several machines (node --test --test-shard). Linux runs
+        # every file on each Node, on four machines apiece. macOS runs every file on the newer Node
+        # alone, on three machines: an account gets five of them at once and they are the slower
+        # ones, and with two for each Node a part took 38.5 of its 40 minutes (run 52005684449).
+        part:
+          - { os: ubuntu-latest, shard: 1/4 }
+          - { os: ubuntu-latest, shard: 2/4 }
+          - { os: ubuntu-latest, shard: 3/4 }
+          - { os: ubuntu-latest, shard: 4/4 }
+        include:
+          - { node: 26, part: { os: macos-latest, shard: 1/3 } }
+          - { node: 26, part: { os: macos-latest, shard: 2/3 } }
+          - { node: 26, part: { os: macos-latest, shard: 3/3 } }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -59,10 +73,13 @@ jobs:
         # allows itself on the 7 GB macOS machines. On Linux node already allows 4 GB.
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-        run: node tests/run.mjs all
+        run: node tests/run.mjs all --test-shard=${{ matrix.part.shard }}
+      # These two run once on each system and each Node, beside the first part of the tests.
       - name: Every ship against the ship contract
+        if: startsWith(matrix.part.shard, '1/')
         run: node world/ships/check.mjs
       - name: The package holds what it runs on
+        if: startsWith(matrix.part.shard, '1/')
         run: node tests/package.mjs
 
   release:
