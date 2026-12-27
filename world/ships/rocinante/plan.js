@@ -300,7 +300,7 @@ export const AREAS = {
       id: 'galley',
       name: 'The galley',
       zone: 'galley',
-      budget: 20100,
+      budget: 34000,
       lights: 4,
       spawn: { at: [-0.1, DECKS.galley, -0.4], facing: PI },
       shapes: [deckFloor('galley')],
@@ -326,7 +326,7 @@ export const AREAS = {
       id: 'cabins',
       name: 'The crew deck',
       zone: 'cabins',
-      budget: 23400,
+      budget: 44500,
       lights: 4,
       spawn: { at: [-0.1, DECKS.cabins, -0.5], facing: PI },
       // The hall across the deck and Holden's cabin through its open door; the other cabins and the
@@ -359,7 +359,7 @@ export const AREAS = {
       id: 'medbay',
       name: 'The medical bay',
       zone: 'medbay',
-      budget: 22200,
+      budget: 35500,
       lights: 4,
       spawn: { at: [-0.1, DECKS.medbay, -0.5], facing: PI },
       shapes: [deckFloor('medbay')],
@@ -559,7 +559,7 @@ export const BUDGET = {
   hatch: 6900,     // the airlock chamber and its doors
   helm: 12500,     // the cockpit's display wall, the dash and Alex's couch
   lower: 30600,    // the locker room
-  mid: 48600,      // the galley, the crew deck and the medical bay
+  mid: 95000,      // the galley, the crew deck and the medical bay
   cockpit: 96000,  // ops and the rest of the cockpit
   service: 97000, // the crate store, cargo chamber, shop and engineering
   entry: 1500,       // what is hung round the hull outside while boarding
