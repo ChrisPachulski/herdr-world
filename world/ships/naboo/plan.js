@@ -247,7 +247,7 @@ export const TARGET_AREAS = {
     rampDeck(RAMP_ROOM.door, RAMP_ROOM.outer, true),
   ])],
   hold: [
-    area('hold', 'Main hold', 59000, 2, [-2.15, 0, 5.9], [holdDeck], {
+    area('hold', 'Main hold', 62000, 2, [-2.15, 0, 5.9], [holdDeck], {
       blocks: [{ at: TARGET_FITTINGS.hold.table.at, r: 0.98 }],
       anchors: { table: { at: [-2.05, 0, 5.9], facing: -Math.PI / 2 } },
     }),
