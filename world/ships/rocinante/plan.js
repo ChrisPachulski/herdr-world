@@ -384,7 +384,7 @@ export const AREAS = {
       id: 'ops',
       name: 'Ops',
       zone: 'ops',
-      budget: 37700,
+      budget: 72000,
       lights: 4,
       spawn: { at: [-0.1, DECKS.ops, -0.5], facing: PI },
       shapes: [deckFloor('ops')],
@@ -412,7 +412,7 @@ export const AREAS = {
       id: 'cockpit',
       name: 'The cockpit',
       zone: 'cockpit',
-      budget: 26800,
+      budget: 54000,
       lights: 4,
       spawn: { at: HELM.stand, facing: PI },
       // The deck, and the top of the co-pilot's plinth, a step too high to climb, that the co-pilot's
@@ -560,10 +560,10 @@ export const BUDGET = {
   helm: 12200,     // the cockpit's display wall, the dash and Alex's couch
   lower: 14300,    // the locker room
   mid: 48600,      // the galley, the crew deck and the medical bay
-  cockpit: 44300,  // ops and the rest of the cockpit
+  cockpit: 96000,  // ops and the rest of the cockpit
   service: 32400, // the crate store, cargo chamber, shop and engineering
   entry: 1500,       // what is hung round the hull outside while boarding
-  seen: 90000,
+  seen: 145000,
 };
 
 // Rebuild geometry. Each owner wires its target areas into AREAS and DOORWAYS when the matching
