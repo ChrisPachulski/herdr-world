@@ -1,9 +1,25 @@
 // The TARDIS's own tests: the way in through the one door that opens, and the open stair at the
 // left wall up to the gallery over the doors' end.
 //
-//   node --test world/ships/tardis/tardis.test.mjs
-import test from 'node:test';
+// They run as five test files, tardis-1-wardrobe.test.mjs to tardis-5-panels.test.mjs, each its own share of
+// them (PARTS below), so the long ones run side by side and on separate machines in CI. All of them at once:
+//
+//   node --test world/ships/tardis/tardis.parts.mjs
+import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
+
+// Which file runs a test, by how its name begins; every other test is in 'rest'. The two longest shares come
+// first, so they go to different machines however CI deals the files out (node --test-shard, in name order).
+const PARTS = [
+  ['wardrobe', "nothing behind the wardrobe's shut doors is drawn"],
+  ['clearance', 'nowhere in the TARDIS does a drawn face come within'],
+  ['walk', 'walking at every wall, rail and doorway jamb'],
+  ['panels', "the way into the corridors reads as the room's own wall across panel"],
+];
+const SHARE = globalThis.TARDIS_PART ?? null;
+assert.ok(SHARE === null || SHARE === 'rest' || PARTS.some(([part]) => part === SHARE), `no share of the tests is called ${SHARE}`);
+const partOf = (name) => PARTS.find(([, begins]) => name.startsWith(begins))?.[0] ?? 'rest';
+const test = (name, ...rest) => (SHARE === null || partOf(name) === SHARE ? nodeTest(name, ...rest) : undefined);
 
 // The box's lettering is drawn on a canvas; here one that draws nothing.
 const pen = new Proxy({}, {
