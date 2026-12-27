@@ -548,7 +548,7 @@ export const BUDGET = {
   quarters: 32500,
   cockpit: 79000,
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 114000,
+  seen: 129000,
 };
 
 ///////////////
