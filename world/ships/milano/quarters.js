@@ -28,6 +28,7 @@
 //   controls               the tape's play / stop and next, the troll doll and berth curtain
 //   idle(t, own, drive)    the tape, reels and meters, the troll, the stereo's lamp and the curtain
 import { THREE, std, basic, canvasTex, fitFont, text } from '../../../storyboard/rig.js';
+import { wear, palette, relief, occlude, smoothed } from '../../../storyboard/shipkit.js';
 import { AREAS as ALL_AREAS, DOORWAYS as ALL_DOORWAYS, DECK, ROOF, WAIST, WALL, FORE, QUARTERS_END, LAYOUT, TRACKS, wallAt } from './plan.js';
 import { LAMP, FACE, lit, materials, hash, unit, bin, quad, cube, rod, pipe, mesh, ringFrame, rolls, squareLamp, dot } from './kit.js';
 
@@ -111,30 +112,55 @@ function put(into, geometry, at, turn = [0, 0, 0]) {
   into.uv.push(...g.attributes.uv.array);
 }
 
-// A turned fitting with a stepped or rounded profile, gathered into one material.
-function turned(into, a, b, profile, sides = 12) {
+// A turned fitting with a stepped or rounded profile, gathered into one material. The light runs
+// smoothly from one step of the profile to the next where it turns less than CREASE.
+const CREASE = 0.8;
+function turned(into, a, b, profile, sides = 20) {
   const d = sub(b, a);
   const axis = unit(d);
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
   const around = (k) => add(scale(side, Math.cos(k * TAU / sides)), scale(up, Math.sin(k * TAU / sides)));
+  // How each step of the profile faces, as an angle from straight out toward the far end.
+  const long = Math.hypot(...d);
+  const lean = profile.slice(1).map(([h, r], i) => Math.atan2(profile[i][1] - r, (h - profile[i][0]) * long));
+  const between = (i, j) => (lean[j] === undefined || Math.abs(lean[i] - lean[j]) > CREASE ? lean[i] : (lean[i] + lean[j]) / 2);
+  const at = (r, h, n) => add(add(a, scale(d, h)), scale(n, r));
+  const facing = (n, t) => add(scale(n, Math.cos(t)), scale(axis, Math.sin(t)));
   for (let i = 1; i < profile.length; i += 1) {
     const [[h0, r0], [h1, r1]] = [profile[i - 1], profile[i]];
-    const at = (r, h, n) => add(add(a, scale(d, h)), scale(n, r));
-    const normal = (n) => unit(sub(scale(n, (h1 - h0) * Math.hypot(...d)), scale(axis, r1 - r0)));
+    const [t0, t1] = [between(i - 1, i - 2), between(i - 1, i)];
     for (let k = 0; k < sides; k += 1) {
       const [u, v] = [around(k), around(k + 1)];
-      const [nu, nv] = [normal(u), normal(v)];
-      quad(into, [at(r0, h0, u), at(r0, h0, v), at(r1, h1, v), at(r1, h1, u)], add(nu, nv), undefined, [nu, nv, nv, nu]);
+      quad(into, [at(r0, h0, u), at(r0, h0, v), at(r1, h1, v), at(r1, h1, u)], facing(add(u, v), lean[i - 1]), undefined, [facing(u, t0), facing(v, t0), facing(v, t1), facing(u, t1)]);
     }
   }
 }
 
-// A flat outline in the x-y plane as a slab `deep` thick across z, its aft face at `z`.
-function slab(parent, outline, z, deep, material, name = '') {
+// A round knuckle where two round bars meet, so neither shows its open end.
+const knuckle = (into, at, r) => put(into, new THREE.SphereGeometry(r, 12, 6), at);
+
+// Strips of loose faces, each gathered for a material of its own, with the light running smoothly
+// over all of them together: `strips` is [bin, where it goes] pairs.
+function flowing(strips, crease = 0.9) {
+  const all = strips.flatMap(([from]) => from.position);
+  const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(all, 3));
+  const normals = smoothed(geometry, crease).attributes.normal.array;
+  let start = 0;
+  for (const [from, into] of strips) {
+    into.position.push(...from.position);
+    into.normal.push(...normals.slice(start, start + from.position.length));
+    into.uv.push(...from.uv);
+    start += from.position.length;
+  }
+}
+
+// A flat outline in the x-y plane as a slab `deep` thick across z, its aft face at `z`; its edges
+// eased by `ease`, inside the outline.
+function slab(parent, outline, z, deep, material, name = '', ease = 0) {
   const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
-  const made = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: deep, bevelEnabled: false, curveSegments: 1 }), material);
-  made.position.z = z;
+  const made = new THREE.Mesh(smoothed(new THREE.ExtrudeGeometry(shape, { depth: deep - 2 * ease, bevelEnabled: ease > 0, bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: 2, curveSegments: 1 }), CREASE), material);
+  made.position.z = z + ease;
   made.name = name;
   parent.add(made);
   return made;
@@ -148,14 +174,32 @@ function decal(into, [x, y, z], w, h, [u0, v0, u1, v1], tilt = 0) {
   quad(into, [at(-w / 2, -h / 2), at(w / 2, -h / 2), at(w / 2, h / 2), at(-w / 2, h / 2)], [0, 0, -1], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]);
 }
 
-// A lit material showing a canvas: shaded by the room's lamps, and a little lit of its own so it
-// reads in the dark.
-function painted(texture, { rough = 0.7, self = 0.2, cut = false } = {}) {
-  const made = std('#FFFFFF', { rough, emissive: '#FFFFFF', ei: self });
+// How everything in the room is worn (wear.js): soiled and rubbed by hard use, lit by no glow of
+// its own but by the lamps and the room's fill. The photographed surfaces are laid over it.
+const ROOM = 'milano-quarters';
+const WORN = { ship: ROOM, room: 'room', ahead: 0, tint: '#FFF0DE', dirt: '#3A2C20', scale: 2, grime: 0.42, chips: 0.015, relief: 0.3, contrast: 1.4 };
+const SOFT = { chips: 0, relief: 0.15, grime: 0.35, spread: 0.15 };
+const PLATES = { set: 'panels', setScale: 1.3, setStrength: [0.3, 1.5, 0.9], mirror: 0.25, relief: 0.2 };
+const STEEL = { set: 'steel', setScale: 0.9, setStrength: [0.5, 1, 0.9], mirror: 0.25 };
+const BRUSHED = { set: 'metal', setScale: 0.4, setStrength: [1.4, 2, 1.2], mirror: 0.4 };
+const ENAMEL = { set: 'plastic', setScale: 0.6, setStrength: [0.9, 3, 1.4], mirror: 0.2 };
+const HIDE = { ...SOFT, set: 'leather', setScale: 0.5, setStrength: [1, 3, 1.4], fill: 1.2 };
+const CLOTH = { ...SOFT, set: 'canvas', setScale: 0.3, setStrength: [0.8, 1.8, 0.8], fill: 1.2 };
+const BOARDS = { ...SOFT, set: 'veneer', setScale: 0.5, setStrength: [1.2, 1, 1.2], mirror: 0.15 };
+const PRINT = { ...SOFT, grime: 0.25 };
+// The set each of the room's own materials takes, and the kit's as they are used here.
+const SURFACES = {
+  metal: STEEL, lining: PLATES, plates: PLATES, dark: ENAMEL, machinery: BRUSHED, pale: ENAMEL, recess: ENAMEL, hub: ENAMEL,
+  roll: HIDE, darkRoll: HIDE, leather: HIDE, pad: { ...HIDE, setScale: 0.35 }, linen: CLOTH, curtain: { ...CLOTH, setScale: 0.4 },
+  suit: { ...CLOTH, setScale: 0.08 }, skin: PRINT, hair: PRINT,
+};
+
+// A material showing a canvas, shaded by the room's lamps and fill; `surface` how it is worn.
+function painted(texture, { rough = 0.7, cut = false, surface = PRINT } = {}) {
+  const made = std('#FFFFFF', { rough, flat: false });
   made.map = texture;
-  made.emissiveMap = texture;
   if (cut) made.alphaTest = 0.5;
-  return made;
+  return wear(made, { ...WORN, ...surface });
 }
 
 function servicePlate(title, code) {
@@ -570,8 +614,14 @@ function quilt(pen, w, h) {
       pen.stroke();
     }
   }
-  pen.fillStyle = 'rgba(200,90,70,0.18)';
-  for (const [x, y] of [[0.5, 0.25], [0, 0.75], [1, 0.75], [0.5, 0.75], [0, 0.25], [1, 0.25]]) dot(pen, x * w, y * h, w * 0.12);
+  // Each diamond stands up softly at its middle.
+  for (const [x, y] of [[0.5, 0], [0.5, 1], [0, 0.5], [1, 0.5]]) {
+    const swell = pen.createRadialGradient(x * w, y * h, 0, x * w, y * h, w * 0.34);
+    swell.addColorStop(0, 'rgba(200,90,70,0.24)');
+    swell.addColorStop(1, 'rgba(200,90,70,0)');
+    pen.fillStyle = swell;
+    pen.fillRect(0, 0, w, h);
+  }
 }
 
 ///////////////
@@ -580,7 +630,7 @@ function quilt(pen, w, h) {
 
 // The arch's edge at radius r round its middle as [x, y] points, from the floor inboard over the
 // crown to the floor outboard: cut at the floor, kept outboard of `low` and inside the lining.
-function archEdge(r, low, steps = 30) {
+function archEdge(r, low, steps = 64) {
   const drop = Math.asin(Math.min(1, (AY - DECK) / r));
   const [a0, a1] = [Math.PI + drop, -drop];
   const points = [];
@@ -596,12 +646,14 @@ function archEdge(r, low, steps = 30) {
 // the opening meets the wall's middle), and the arch's frame round the opening: a band, and a raised
 // lip round the opening standing deeper; bolts and small lamps round the band, the switch panel.
 function arch(zone, M, into) {
-  const opening = archEdge(ARCH.r, JAMB);
+  // The wall is cut a little wider than the throat, which lines the cut and must not lie in it; nor
+  // in the end of the wall's middle, inboard (ways.js).
+  const opening = archEdge(ARCH.r + 0.012, JAMB);
   const flat = opening.map(([x], i) => (x <= JAMB + 1e-6 ? i : -1)).filter((i) => i >= 0);
   const [i0, i1] = [flat[0], flat[flat.length - 1]];
   const lining = [[wallAt(FORE, DECK), DECK], [wallAt(FORE, WAIST), WAIST], [wallAt(FORE, ROOF), ROOF]];
-  slab(zone, [[JAMB, DECK], ...opening.slice(0, i0 + 1)], FORE - WALL / 2, WALL, M.metal);
-  slab(zone, [...opening.slice(i1), ...lining, [JAMB, ROOF]], FORE - WALL / 2, WALL, M.metal, 'milano-quarters-wall');
+  slab(zone, [[JAMB, DECK], ...opening.slice(0, i0 + 1)], FORE - WALL / 2, WALL, M.wall);
+  slab(zone, [...opening.slice(i1), ...lining, [JAMB, ROOF]], FORE - WALL / 2, WALL, M.wall, 'milano-quarters-wall');
   // Broad pressed cheeks frame a stepped, bevelled lip and a continuous steel throat.
   const edge = (r, low, dz) => archEdge(ARCH.r + r, low).map(([x, y]) => [x, y, FORE + dz]);
   const throat = (inside, outside, bin, normal) => {
@@ -609,20 +661,29 @@ function arch(zone, M, into) {
   };
   for (const s of [-1, 1]) {
     const front = () => [0, 0, s];
+    const strips = [];
+    const face = (inside, outside, into) => {
+      const strip = bin();
+      throat(inside, outside, strip, front);
+      strips.push([strip, into]);
+    };
     const outer = edge(RIM, CLEAR, s * 0.094);
     const shoulder = edge(RIM - 0.034, CLEAR + 0.012, s * 0.13);
     const cheek = edge(LIP, JAMB - 0.05, s * 0.138);
     const edgeLip = edge(LIP - 0.018, JAMB - 0.032, s * 0.162);
     const trim = edge(0.018, JAMB - 0.01, s * 0.162);
-    const bore = edge(0, JAMB, s * 0.138);
-    throat(outer, shoulder, into.machinery, front);
-    throat(shoulder, cheek, into.metal, front);
-    throat(cheek, edgeLip, into.dark, front);
-    throat(edgeLip, trim, into.pale, front);
-    throat(trim, bore, into.machinery, front);
+    const bore = edge(0, JAMB + 0.004, s * 0.138);
+    face(outer, shoulder, into.machinery);
+    face(shoulder, cheek, into.metal);
+    face(cheek, edgeLip, into.dark);
+    face(edgeLip, trim, into.pale);
+    face(trim, bore, into.machinery);
+    flowing(strips);
   }
-  const bore = edge(0, JAMB, -0.138);
-  throat(bore, edge(0, JAMB, 0.138), into.machinery, (i) => [ARCH.x - bore[i][0], AY - bore[i][1], 0]);
+  const bore = edge(0, JAMB + 0.004, -0.138);
+  const lined = bin();
+  throat(bore, edge(0, JAMB + 0.004, 0.138), lined, (i) => [ARCH.x - bore[i][0], AY - bore[i][1], 0]);
+  flowing([[lined, into.machinery]]);
   const round = (r, a) => [ARCH.x + r * Math.cos(a), AY + r * Math.sin(a)];
   for (const a of [-0.45, -0.12, 0.68, 1.1, 1.48, 1.77, 2.08, 2.45]) {
     const [x, y] = round(ARCH.r + RIM * 0.58, a);
@@ -649,7 +710,7 @@ function arch(zone, M, into) {
   mesh(switches, back, M.machinery);
   mesh(switches, face, M.dark);
   mesh(switches, toggles, M.chrome);
-  mesh(switches, labels, painted(canvasTex(112, 70, servicePlate('ACCESS', 'AUX / MAIN')), { self: 0.35 }));
+  mesh(switches, labels, painted(canvasTex(112, 70, servicePlate('ACCESS', 'AUX / MAIN'))));
   const bulbs = bin();
   for (const [x, y] of [[0.032, 0.108], [-0.034, -0.105]]) cube(bulbs, [x, y, -0.038], [0.013, 0.02, 0.012]);
   mesh(switches, bulbs, lit(LAMP.amber));
@@ -680,7 +741,7 @@ function shell(zone, M, into) {
     const [z0, z1] = [stations[i], stations[i + 1]];
     quad(into.deck, [[INBOARD, DECK, z0], [wallAt(z0, DECK), DECK, z0], [wallAt(z1, DECK), DECK, z1], [INBOARD, DECK, z1]], [0, 1, 0]);
     quad(into.dark, [[INBOARD, ROOF, z0], [wallAt(z0, ROOF), ROOF, z0], [wallAt(z1, ROOF), ROOF, z1], [INBOARD, ROOF, z1]], [0, -1, 0]);
-    lining(into.metal, z0, z1);
+    lining(into.lining, z0, z1);
   }
   quad(into.pale, [[0.8, DECK + 0.004, FORE - 0.17], [2.2, DECK + 0.004, FORE - 0.17], [2.2, DECK + 0.004, AFT + 0.02], [0.8, DECK + 0.004, AFT + 0.02]], [0, 1, 0]);
   for (const z of [5.6, 6.8, 7.9]) quad(into.dark, [[INBOARD, DECK + 0.002, z - 0.012], [wallAt(z, DECK), DECK + 0.002, z - 0.012], [wallAt(z, DECK), DECK + 0.002, z + 0.012], [INBOARD, DECK + 0.002, z + 0.012]], [0, 1, 0]);
@@ -692,7 +753,7 @@ function shell(zone, M, into) {
     rod(into.machinery, [INBOARD + 0.02, ROOF - 0.04, z], [wallAt(z, ROOF) - 0.02, ROOF - 0.04, z], 0.07);
   }
   // The inboard wall: grey plates either side of the red wall, and its seams.
-  const plate = (z0, z1) => quad(into.machinery, [[INBOARD + 0.004, DECK, z0], [INBOARD + 0.004, DECK, z1], [INBOARD + 0.004, ROOF, z1], [INBOARD + 0.004, ROOF, z0]], [1, 0, 0]);
+  const plate = (z0, z1) => quad(into.plates, [[INBOARD + 0.004, DECK, z0], [INBOARD + 0.004, DECK, z1], [INBOARD + 0.004, ROOF, z1], [INBOARD + 0.004, ROOF, z0]], [1, 0, 0]);
   plate(AFT, RED_WALL.z[0]);
   plate(RED_WALL.z[1], FRONT);
   for (const y of [DECK + 0.4, WAIST + 0.45]) {
@@ -700,7 +761,7 @@ function shell(zone, M, into) {
     rod(into.dark, [INBOARD + 0.01, y, RED_WALL.z[1]], [INBOARD + 0.01, y, FRONT], 0.02);
   }
   // The stereo wall itself behind its rolls, and its dark kick plate under them.
-  slab(zone, [[INBOARD, DECK], [wallAt(FRONT, DECK), DECK], [wallAt(FRONT, WAIST), WAIST], [wallAt(FRONT, ROOF), ROOF], [INBOARD, ROOF]], FRONT, WALL, M.metal);
+  slab(zone, [[INBOARD, DECK], [wallAt(FRONT, DECK), DECK], [wallAt(FRONT, WAIST), WAIST], [wallAt(FRONT, ROOF), ROOF], [INBOARD, ROOF]], FRONT, WALL, M.wall);
   cube(into.dark, [(INBOARD + wallAt(FRONT, DECK)) / 2, (DECK + BANDS.low[0]) / 2, FRONT - 0.03], [wallAt(FRONT, DECK) - INBOARD, BANDS.low[0] - DECK, 0.06]);
 }
 
@@ -738,7 +799,7 @@ function stereo(zone, M, into, own, mats) {
   // with the slotted tab over the middle of its top.
   const [hw, hh] = [WOOD.w / 2, WOOD.h / 2];
   cube(into.dark, [SX, SY, (SZ + FRONT) / 2 + 0.001], [WOOD.w + 2 * RAIL.w, WOOD.h + 2 * RAIL.w, FRONT - SZ - 0.002]);
-  const wood = new THREE.Mesh(new THREE.PlaneGeometry(WOOD.w, WOOD.h), painted(canvasTex(Math.round(WOOD.w * 1500), Math.round(WOOD.h * 1500), woodFace), { rough: 0.59, self: 0.2 }));
+  const wood = new THREE.Mesh(new THREE.PlaneGeometry(WOOD.w, WOOD.h), painted(canvasTex(Math.round(WOOD.w * 1500), Math.round(WOOD.h * 1500), woodFace), { rough: 0.59, surface: BOARDS }));
   wood.position.set(SX, SY, SZ);
   wood.rotation.y = Math.PI;
   wood.name = 'milano-stereo-wood';
@@ -749,10 +810,10 @@ function stereo(zone, M, into, own, mats) {
     cube(into.machinery, [SX, SY + s * (hh + RAIL.w / 2), railZ + 0.005], [WOOD.w + 2 * RAIL.w, RAIL.w + 0.005, railD]);
     cube(into.chrome, [SX, SY + s * (hh + RAIL.w / 2), railZ], [WOOD.w + 2 * RAIL.w, RAIL.w * 0.77, railD]);
     const rail = [[hw + 0.018, -hh], [hw - 0.006, -hh], [hw - 0.006, -0.064], [hw - 0.012, -0.055], [hw - 0.012, 0.052], [hw - 0.006, 0.064], [hw - 0.006, hh], [hw + 0.018, hh]];
-    slab(zone, rail.map(([x, y]) => [SX + s * x, SY + y]), railZ - railD / 2, railD, M.chrome);
+    slab(zone, rail.map(([x, y]) => [SX + s * x, SY + y]), railZ - railD / 2, railD, M.chrome, '', 0.003);
   }
   const tab = [[-0.16, 0.007], [-0.137, -0.017], [0.137, -0.017], [0.16, 0.007]];
-  slab(zone, tab.map(([x, y]) => [SX + x, SY + hh + y]), railZ - railD / 2 - 0.002, railD, M.chrome);
+  slab(zone, tab.map(([x, y]) => [SX + x, SY + hh + y]), railZ - railD / 2 - 0.002, railD, M.chrome, '', 0.003);
   for (const [x0, n] of [[-0.115, 5], [-0.039, 9], [0.078, 5]]) for (let k = 0; k < n; k += 1) cube(into.dark, [SX + x0 + 0.009 * k, SY + hh - 0.002, railZ - 0.022], [0.0028, 0.01, 0.004]);
 
   // The silver window, the cassette in it with its reels, and the keys under it: the window and the
@@ -777,7 +838,7 @@ function stereo(zone, M, into, own, mats) {
   }
   cube(mounts, [0, -0.015, -0.005], [0.058, 0.005, 0.012]);
   mesh(win, mounts, M.machinery);
-  const cassette = new THREE.Mesh(new THREE.PlaneGeometry(CASSETTE.w, CASSETTE.h), painted(canvasTex(448, 280, cassetteFace), { rough: 0.5, self: 0.18, cut: true }));
+  const cassette = new THREE.Mesh(new THREE.PlaneGeometry(CASSETTE.w, CASSETTE.h), painted(canvasTex(448, 280, cassetteFace), { rough: 0.5, cut: true }));
   cassette.position.set(0, CASSETTE.y, 0);
   cassette.rotation.y = Math.PI;
   win.add(cassette);
@@ -785,7 +846,7 @@ function stereo(zone, M, into, own, mats) {
     const hub = new THREE.Group();
     hub.position.set(s * HUBS.apart, CASSETTE.y + HUBS.y, 0.0035);
     win.add(hub);
-    const wound = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.002, 18).rotateX(Math.PI / 2), mats.tapeBrown);
+    const wound = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.002, 32).rotateX(Math.PI / 2), mats.tapeBrown);
     const radius = s > 0 ? HUBS.empty : HUBS.full;
     wound.scale.set(radius, radius, 1);
     wound.position.z = 0.0025;
@@ -807,6 +868,7 @@ function stereo(zone, M, into, own, mats) {
   own.keys = {};
   const keyMaterial = mats.pale.clone();
   keyMaterial.map = canvasTex(128, 128, keyFinish);
+  wear(keyMaterial, { ...WORN, ...ENAMEL, setScale: 0.2 });
   const first = mesh(keys, pianoKey(), keyMaterial);
   KEYS.forEach((name, i) => {
     const key = i === 0 ? first : first.clone();
@@ -843,11 +905,11 @@ function stereo(zone, M, into, own, mats) {
     own.needles.push(pivot);
     const [kx, ky] = [SX + s * KNOB.x, SY + KNOB.y];
     const k = KNOB.r;
-    turned(into.chrome, [kx, ky, SZ], [kx, ky, SZ - 0.047], [[0, k], [0.18, k], [0.29, k * 0.86], [0.36, k * 0.76], [0.87, k * 0.67], [1, k * 0.59]], 18);
+    turned(into.chrome, [kx, ky, SZ], [kx, ky, SZ - 0.047], [[0, k], [0.18, k], [0.29, k * 0.86], [0.36, k * 0.76], [0.87, k * 0.67], [0.95, k * 0.645], [1, k * 0.59]], 32);
     decal(caps, [kx, ky, SZ - 0.047], k * 1.2, k * 1.2, [0, 0, 1, 1]);
     for (const dx of SMALL.x) {
       const [x, y, r] = [SX + s * dx, SY + SMALL.y, SMALL.r];
-      turned(into.chrome, [x, y, SZ], [x, y, SZ - 0.022], [[0, r * 1.05], [0.8, r], [1, r * 0.85]], 12);
+      turned(into.chrome, [x, y, SZ], [x, y, SZ - 0.022], [[0, r * 1.05], [0.8, r], [0.94, r * 0.95], [1, r * 0.85]], 24);
       decal(caps, [x, y, SZ - 0.022], r * 1.72, r * 1.72, [0, 0, 1, 1]);
       cube(into.dark, [x + r * 0.6, y, SZ - 0.0225], [r * 0.44, 0.0017, 0.002]);
     }
@@ -860,13 +922,13 @@ function stereo(zone, M, into, own, mats) {
       const at = ([z, y]) => [hx, SY + y, SZ - z];
       pipe(i >= 3 && i <= 5 ? into.chrome : into.machinery, at(path[i - 1]), at(path[i]), 0.0068, 8);
     }
-    for (const y of HANDLE.y) put(into.chrome, new THREE.CylinderGeometry(0.011, 0.012, 0.009, 8), [hx, SY + y, SZ - 0.0035], [Math.PI / 2, 0, 0]);
+    for (const y of HANDLE.y) put(into.chrome, new THREE.CylinderGeometry(0.011, 0.012, 0.009, 16), [hx, SY + y, SZ - 0.0035], [Math.PI / 2, 0, 0]);
     cube(into.dark, [hx, SY + 0.07, SZ - 0.003], [0.012, 0.026, 0.006]);
     cube(into.chrome, [hx, SY + 0.074, SZ - 0.009], [0.006, 0.01, 0.008]);
   }
   own.faces = mesh(zone, faces, new THREE.MeshBasicMaterial({ map: meterTex, color: '#FFFFFF', fog: false, toneMapped: false }));
   mesh(zone, covers, mats.meterGlass);
-  mesh(zone, caps, painted(canvasTex(160, 160, brushedFace), { rough: 0.41, self: 0.28, cut: true }));
+  mesh(zone, caps, painted(canvasTex(160, 160, brushedFace), { rough: 0.41, cut: true }));
   put(into.dark, new THREE.CylinderGeometry(0.006, 0.006, 0.1, 8), [SX - 0.06, LEDGE.y + 0.006, LEDGE.z + 0.05], [0, 0, Math.PI / 2]);
   put(into.chrome, new THREE.CylinderGeometry(0.0055, 0.002, 0.04, 8), [SX - 0.13, LEDGE.y + 0.006, LEDGE.z + 0.05], [0, 0, Math.PI / 2]);
 
@@ -889,7 +951,7 @@ function stereo(zone, M, into, own, mats) {
   cube(into.machinery, [vx, vent.y[1] - 0.025, FRONT - 0.063], [0.13, 0.03, 0.006]);
   const ventLabel = bin();
   decal(ventLabel, [vx, vent.y[1] - 0.025, FRONT - 0.067], 0.105, 0.021, [0, 0, 1, 1]);
-  mesh(zone, ventLabel, painted(canvasTex(160, 32, servicePlate('RECIRC', 'AIR')), { self: 0.34 }));
+  mesh(zone, ventLabel, painted(canvasTex(160, 32, servicePlate('RECIRC', 'AIR'))));
   for (const x0 of [1.7, 0.3]) {
     const [x1, y0, y1] = [x0 + 0.18, BANDS.low[1] - 0.29, BANDS.low[1] - 0.02];
     cube(into.pale, [(x0 + x1) / 2, (y0 + y1) / 2, FRONT - 0.035], [x1 - x0, y1 - y0, 0.07]);
@@ -907,22 +969,22 @@ function stereo(zone, M, into, own, mats) {
   for (const cy of CUBBY.y) {
     const [[x0, x1], r, z] = [CUBBY.x, CUBBY.r, FRONT - 0.002];
     cube(into.dark, [(x0 + x1) / 2, cy, FRONT - 0.021], [x1 - x0, 2 * r, 0.04]);
-    const sides = 8;
+    const sides = 20;
     for (let k = 0; k < sides; k += 1) {
       const [a, b] = [(k / sides) * Math.PI, ((k + 1) / sides) * Math.PI];
       const at = (x, t) => [x, cy + r * Math.cos(t), z - r * Math.sin(t)];
       const m = (a + b) / 2;
       quad(glass, [at(x0, a), at(x1, a), at(x1, b), at(x0, b)], [0, Math.cos(m), -Math.sin(m)], [[1, 1 - k / sides], [0, 1 - k / sides], [0, 1 - (k + 1) / sides], [1, 1 - (k + 1) / sides]]);
     }
-    for (const x of [x0, x1]) put(into.chrome, new THREE.CylinderGeometry(r + 0.008, r + 0.008, 0.017, 12, 1, false, Math.PI / 2, Math.PI), [x, cy, z], [0, 0, Math.PI / 2]);
+    for (const x of [x0, x1]) put(into.chrome, new THREE.CylinderGeometry(r + 0.008, r + 0.008, 0.017, 24, 1, false, Math.PI / 2, Math.PI), [x, cy, z], [0, 0, Math.PI / 2]);
     cube(into.pale, [(x0 + x1) / 2, cy + r, z - 0.018], [x1 - x0, 0.009, 0.031]);
     cube(into.chrome, [(x0 + x1) / 2, cy - r - 0.004, z - 0.04], [x1 - x0, 0.008, 0.08]);
     const itemX = cy > SY ? [0.53, 0.62] : [0.49, 0.65];
     for (const [i, x] of itemX.entries()) {
       const y = cy - 0.033 + 0.004 * i;
       const itemZ = z - 0.054;
-      put(into.machinery, new THREE.CylinderGeometry(0.021, 0.027, 0.05, 9), [x, y, itemZ]);
-      put(into.chrome, new THREE.CylinderGeometry(0.019, 0.021, 0.007, 9), [x, y + 0.026, itemZ]);
+      put(into.machinery, new THREE.CylinderGeometry(0.021, 0.027, 0.05, 18), [x, y, itemZ]);
+      put(into.chrome, new THREE.CylinderGeometry(0.019, 0.021, 0.007, 18), [x, y + 0.026, itemZ]);
     }
   }
   mesh(zone, glass, mats.meterGlass, 'milano-cubbies');
@@ -951,7 +1013,7 @@ function stereo(zone, M, into, own, mats) {
   decal(stuck, [0.8, 3.5, z], 0.09, 0.056, pictures.uv.card4, 0.05);
   decal(stuck, [0.8, 3.37, z], 0.055, 0.085, pictures.uv.card5, -0.04);
   CUBBY.y.forEach((cy, i) => decal(stuck, [(CUBBY.x[0] + CUBBY.x[1]) / 2, cy, FRONT - 0.043], CUBBY.x[1] - CUBBY.x[0] - 0.02, 2 * CUBBY.r - 0.02, pictures.uv[`chart${i}`]));
-  mesh(zone, stuck, painted(pictures.texture, { rough: 0.75, self: 0.3, cut: true }), 'milano-stereo-stickers');
+  mesh(zone, stuck, painted(pictures.texture, { rough: 0.75, cut: true }), 'milano-stereo-stickers');
 
   // The troll doll on the ledge, its orange hair standing up, in its checked pyjamas (37).
   own.troll = part(zone, 'milano-troll', TROLL);
@@ -964,28 +1026,32 @@ function stereo(zone, M, into, own, mats) {
 // and fanning out wide.
 function troll(parent, mats) {
   const [skin, suit, locks, features] = [bin(), bin(), bin(), bin()];
-  const blob = (into, c, r, sides = 8) => {
+  const blob = (into, c, r, sides = 12) => {
+    const levels = Array.from({ length: 7 }, (_, i) => -Math.cos((i / 6) * Math.PI));
+    const way = (a, b) => [Math.cos(a) * Math.sqrt(1 - b * b), b, Math.sin(a) * Math.sqrt(1 - b * b)];
+    const at = (a, b) => way(a, b).map((v, d) => c[d] + r[d] * v);
+    const normal = (a, b) => unit(way(a, b).map((v, d) => v / r[d]));
     for (let k = 0; k < sides; k += 1) {
       const [a0, a1] = [(k / sides) * TAU, ((k + 1) / sides) * TAU];
-      for (const [b0, b1] of [[-1, -0.6], [-0.6, 0], [0, 0.6], [0.6, 1]]) {
-        const at = (a, b) => [c[0] + r[0] * Math.cos(a) * Math.sqrt(1 - b * b), c[1] + r[1] * b, c[2] + r[2] * Math.sin(a) * Math.sqrt(1 - b * b)];
-        quad(into, [at(a0, b0), at(a1, b0), at(a1, b1), at(a0, b1)], [Math.cos((a0 + a1) / 2), (b0 + b1) / 2, Math.sin((a0 + a1) / 2)]);
+      for (let i = 1; i < levels.length; i += 1) {
+        const spots = [[a0, levels[i - 1]], [a1, levels[i - 1]], [a1, levels[i]], [a0, levels[i]]];
+        quad(into, spots.map((s) => at(...s)), way((a0 + a1) / 2, (levels[i - 1] + levels[i]) / 2), undefined, spots.map((s) => normal(...s)));
       }
     }
   };
   blob(suit, [0, 0.045, 0], [0.036, 0.045, 0.03]);
   blob(skin, [0, 0.112, 0.002], [0.033, 0.031, 0.031]);
   for (const s of [-1, 1]) {
-    blob(skin, [s * 0.036, 0.118, -0.002], [0.012, 0.018, 0.006], 6);
-    blob(skin, [s * 0.017, 0.008, 0.03], [0.014, 0.009, 0.022], 6);
-    blob(suit, [s * 0.038, 0.05, 0.006], [0.012, 0.03, 0.012], 6);
-    blob(skin, [s * 0.04, 0.022, 0.014], [0.009, 0.009, 0.009], 5);
+    blob(skin, [s * 0.036, 0.118, -0.002], [0.012, 0.018, 0.006], 10);
+    blob(skin, [s * 0.017, 0.008, 0.03], [0.014, 0.009, 0.022], 10);
+    blob(suit, [s * 0.038, 0.05, 0.006], [0.012, 0.03, 0.012], 10);
+    blob(skin, [s * 0.04, 0.022, 0.014], [0.009, 0.009, 0.009], 8);
     cube(features, [s * 0.012, 0.122, 0.031], [0.007, 0.008, 0.004]);
   }
-  blob(skin, [0, 0.106, 0.033], [0.008, 0.007, 0.006], 6);
+  blob(skin, [0, 0.106, 0.033], [0.008, 0.007, 0.006], 8);
   cube(features, [0, 0.094, 0.031], [0.02, 0.003, 0.004]);
   for (const y of [0.025, 0.05, 0.075]) cube(features, [0, y, 0.031], [0.05, 0.003, 0.002]);
-  blob(locks, [0, 0.151, -0.008], [0.039, 0.023, 0.032], 8);
+  blob(locks, [0, 0.151, -0.008], [0.039, 0.023, 0.032], 12);
   for (let k = 0; k < 15; k += 1) {
     const a = (k / 15) * TAU;
     const [c, n] = [Math.cos(a), Math.sin(a)];
@@ -1009,11 +1075,18 @@ function troll(parent, mats) {
 
 // One quilted pad on the red wall, puffed out at its middle, between z0 and z1, y0 and y1.
 function pillow(into, [z0, z1], [y0, y1], puff) {
-  const [zm, ym] = [(z0 + z1) / 2, (y0 + y1) / 2];
-  const grid = [[z0, y0, 0], [zm, y0, 0.4], [z1, y0, 0], [z0, ym, 0.4], [zm, ym, 1], [z1, ym, 0.4], [z0, y1, 0], [zm, y1, 0.4], [z1, y1, 0]];
-  const at = (i) => [PAD_X + puff * grid[i][2], grid[i][1], grid[i][0]];
-  const uv = (i) => [grid[i][0] * 3, grid[i][1] * 3];
-  for (const corners of [[0, 1, 4, 3], [1, 2, 5, 4], [3, 4, 7, 6], [4, 5, 8, 7]]) quad(into, corners.map(at), [1, 0, 0], corners.map(uv));
+  // Finer toward its edges, where it turns in to the frame.
+  const steps = [0, 0.03, 0.1, 0.25, 0.5, 0.75, 0.9, 0.97, 1];
+  const swell = (k) => Math.sin(Math.PI * k) ** 0.45;
+  const at = ([i, j]) => [PAD_X + puff * swell(i) * swell(j), lerp(y0, y1, j), lerp(z0, z1, i)];
+  const strip = bin();
+  for (let i = 1; i < steps.length; i += 1) {
+    for (let j = 1; j < steps.length; j += 1) {
+      const spots = [[steps[i - 1], steps[j - 1]], [steps[i], steps[j - 1]], [steps[i], steps[j]], [steps[i - 1], steps[j]]];
+      quad(strip, spots.map(at), [1, 0, 0], spots.map(([u, v]) => [lerp(z0, z1, u) * 3, lerp(y0, y1, v) * 3]));
+    }
+  }
+  flowing([[strip, into]], 1.2);
 }
 
 function inboard(zone, M, into, mats) {
@@ -1054,25 +1127,26 @@ function inboard(zone, M, into, mats) {
   const plate = bin(), seal = bin(), lens = bin();
   cube(plate, [0, -0.32, -0.067], [0.34, 0.66, 0.1]);
   cube(plate, [0, 0.57, -0.067], [0.34, 0.69, 0.1]);
-  put(plate, new THREE.CylinderGeometry(0.222, 0.255, 0.055, 8), [0, 0, 0], [Math.PI / 2, 0, Math.PI / 8]);
-  ringFrame(seal, [0, 0, 0.036], 0.139, 0.174, 0.036, -Infinity, { sides: 16 });
-  turned(lens, [0, 0, 0.047], [0, 0, 0.078], [[0, 0.138], [0.6, 0.112], [1, 0]], 16);
+  const rim = [[0.255, -0.0275], [0.232, 0.012], [0.226, 0.022], [0.214, 0.0275], [0, 0.0275]].map(([r, h]) => new THREE.Vector2(r, h));
+  put(plate, smoothed(new THREE.LatheGeometry(rim, 8), 0.7), [0, 0, 0], [Math.PI / 2, 0, Math.PI / 8]);
+  ringFrame(seal, [0, 0, 0.036], 0.139, 0.174, 0.036, -Infinity, { sides: 20 });
+  turned(lens, [0, 0, 0.047], [0, 0, 0.078], [[0, 0.138], [0.3, 0.128], [0.6, 0.108], [0.82, 0.076], [0.95, 0.038], [1, 0]], 32);
   const plateFace = bin();
   quad(plateFace, [[-0.108, 0.38, -0.014], [0.108, 0.38, -0.014], [0.108, 0.54, -0.014], [-0.108, 0.54, -0.014]], [0, 0, 1]);
   for (const s of [-1, 1]) for (const y of [-0.112, 0.112]) cube(seal, [s * 0.146, y, 0.026], [0.013, 0.013, 0.006]);
   mesh(lamp, plate, M.pale);
   mesh(lamp, seal, M.dark);
   mesh(lamp, lens, mats.lens);
-  mesh(lamp, plateFace, painted(canvasTex(140, 104, servicePlate('SERVICE', 'LAMP / 04')), { self: 0.35 }));
+  mesh(lamp, plateFace, painted(canvasTex(140, 104, servicePlate('SERVICE', 'LAMP / 04'))));
 }
 
 // Stepped hydraulic sleeves with a projecting collar at each end and a narrow exposed rod.
-function hydraulic(into, a, b, r, sides = 8) {
+function hydraulic(into, a, b, r, sides = 12) {
   const at = (f) => add(a, scale(sub(b, a), f));
   pipe(into.pale, a, b, r * 0.57, sides);
   for (const [f0, f1, width] of [[0.06, 0.24, 1.31], [0.24, 0.47, 0.98], [0.47, 0.51, 1.2], [0.67, 0.72, 1.15], [0.77, 0.86, 1.28]]) {
     const radius = r * width;
-    turned(into.machinery, at(f0), at(f1), [[0, r * 0.55], [0.24, radius], [0.76, radius], [1, r * 0.55]], sides);
+    turned(into.machinery, at(f0), at(f1), [[0, r * 0.55], [0.1, radius * 0.86], [0.24, radius], [0.76, radius], [0.9, radius * 0.86], [1, r * 0.55]], sides);
   }
 }
 
@@ -1097,13 +1171,13 @@ function equipment(zone, M, into) {
     const offset = y > 4 ? 0.055 : 0.083;
     const start = add(at(z0 + 0.09), [-offset, -0.007, 0]);
     const end = add(at(z1 - 0.07), [-offset, -0.007, 0]);
-    hydraulic(into, start, end, 0.037, 6);
+    hydraulic(into, start, end, 0.037);
     pipe(into.dark, add(start, [-0.04, -0.075, 0]), add(end, [-0.04, -0.075, 0]), 0.023, 6);
   }
-  const [labelX, labelY, labelZ] = [railX(6.05, 3.75) - 0.105, 3.69, 6.05];
+  const [labelX, labelY, labelZ] = [railX(6.05, 3.75) - 0.125, 3.69, 6.05];
   quad(labels, [[labelX, labelY - 0.032, labelZ - 0.088], [labelX, labelY - 0.032, labelZ + 0.088], [labelX, labelY + 0.032, labelZ + 0.088], [labelX, labelY + 0.032, labelZ - 0.088]], [-1, 0, 0]);
   mesh(zone, skin, M.dark);
-  mesh(zone, labels, painted(canvasTex(160, 60, servicePlate('PRESSURE', 'PORT MANIFOLD')), { self: 0.32 }));
+  mesh(zone, labels, painted(canvasTex(160, 60, servicePlate('PRESSURE', 'PORT MANIFOLD'))));
   // Bundled conduit leaves the rack and bends up across the head of the recess.
   for (const [i, x] of [0.68, 0.81, 1.6].entries()) {
     const route = [[x, ROOF - 0.08, AFT + 0.05], [x - 0.045 * i, ROOF - 0.11, 5.45], [x + 0.05, ROOF - 0.12, 6.9], [x + 0.04, ROOF - 0.08, 7.9]];
@@ -1111,7 +1185,7 @@ function equipment(zone, M, into) {
     for (const z of [5.22, 6.35, 7.65]) cube(into.pale, [x, ROOF - 0.105, z], [0.085, 0.055, 0.036]);
   }
   for (const [x, r] of [[1.08, 0.025], [1.21, 0.029]]) {
-    hydraulic(into, [x, ROOF - 0.43, 5.79], [x, ROOF - 0.04, 5.82], r, 6);
+    hydraulic(into, [x, ROOF - 0.43, 5.79], [x, ROOF - 0.04, 5.82], r);
   }
 }
 
@@ -1125,12 +1199,13 @@ function chair(zone, M, mats) {
   seat.rotation.y = 0.58;
   const into = fittings();
   const [CX, y, CZ, w] = [0, 0, 0, 0.245];
-  put(into.dark, new THREE.CylinderGeometry(0.24, 0.27, 0.04, 14), [CX, y + 0.02, CZ]);
-  turned(into.machinery, [CX, y + 0.02, CZ], [CX, y + 0.45, CZ], [[0, 0.101], [0.19, 0.057], [0.78, 0.041], [1, 0.081]], 10);
+  turned(into.dark, [CX, y, CZ], [CX, y + 0.04, CZ], [[0, 0.27], [0.4, 0.264], [0.75, 0.253], [0.94, 0.24], [1, 0.225], [1, 0]], 36);
+  turned(into.machinery, [CX, y + 0.02, CZ], [CX, y + 0.45, CZ], [[0, 0.101], [0.06, 0.081], [0.12, 0.067], [0.19, 0.057], [0.45, 0.046], [0.78, 0.041], [0.88, 0.05], [0.95, 0.064], [1, 0.081]], 24);
   cube(into.machinery, [CX, y + 0.45, CZ + 0.02], [0.49, 0.03, 0.42]);
-  const cushion = (half, yy, zz, r) => {
-    turned(into.leather, [-half, yy, zz], [half, yy, zz], [[0, 0], [0.045, 0.82 * r], [0.11, r], [0.89, r], [0.955, 0.82 * r], [1, 0]], 8);
-  };
+  // A cushion roll: domed ends and a slack middle.
+  const dome = [0, 0.35, 0.7, 1.1, Math.PI / 2].map((a) => [0.11 * (1 - Math.cos(a)), Math.sin(a)]);
+  const outline = [...dome, [0.5, 0.985], ...dome.map(([h, r]) => [1 - h, r]).reverse()];
+  const cushion = (half, yy, zz, r) => turned(into.leather, [-half, yy, zz], [half, yy, zz], outline.map(([h, k]) => [h, k * r]), 18);
   for (const z of [CZ - 0.12, CZ + 0.013, CZ + 0.146]) cushion(w, y + 0.52, z, 0.066);
   const back = (k) => [y + 0.66 + 0.15 * k, CZ - 0.2 - 0.025 * k];
   for (let k = 0; k < 5; k += 1) {
@@ -1147,6 +1222,7 @@ function chair(zone, M, mats) {
     pipe(into.pale, [x, y + 0.75, CZ - 0.2], [x, y + 0.73, CZ + 0.105], 0.016, 6);
     pipe(into.pale, [x, y + 0.73, CZ + 0.105], [x, y + 0.47, CZ + 0.105], 0.016, 6);
     cube(into.dark, [x, y + 0.767, CZ - 0.04], [0.045, 0.021, 0.25]);
+    for (const at of [[x, y + 0.45, CZ + 0.24], [x, y + 0.5, CZ - 0.2], [x, ty, tz], [x, y + 0.73, CZ + 0.105]]) knuckle(into.pale, at, 0.0185);
   }
   pipe(into.pale, [CX - w - 0.02, hy - 0.08, hz + 0.02], [CX + w + 0.02, hy - 0.08, hz + 0.02], 0.016, 6);
   finish(seat, into, M, mats);
@@ -1178,21 +1254,33 @@ function beddingFace(pen, w, h) {
 
 // A padded slab with tapered edges and a top that lies just proud of the stitched seam.
 function bedding(into, [cx, cy, cz], [wide, high, long]) {
-  const shapes = [[0, 0.79], [0.28, 1], [0.69, 1], [1, 0.83]];
-  const ring = (height, spread) => [[-0.5, -0.4], [-0.42, -0.5], [0.42, -0.5], [0.5, -0.4], [0.5, 0.4], [0.42, 0.5], [-0.42, 0.5], [-0.5, 0.4]].map(([x, z]) => [cx + x * wide * spread, cy + high * (height - 0.5), cz + z * long * spread]);
-  const rings = shapes.map(([height, spread]) => ring(height, spread));
+  // Each ring's height and how far in from the full outline it stands, as a share of the height.
+  const shapes = [[0, 0.45], [0.1, 0.16], [0.28, 0], [0.62, 0], [0.82, 0.12], [0.93, 0.32], [0.98, 0.62], [1, 1.1]];
+  const corner = Math.min(wide, long) * 0.13;
+  const ring = (height, inset) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sx, sz], q) => [0, 1, 2, 3, 4].map((k) => {
+    const a = (q + k / 4) * (Math.PI / 2);
+    const off = inset * high * 0.55;
+    const r = Math.max(corner - off, 0.01);
+    const [x, z] = [wide / 2 - off - r, long / 2 - off - r];
+    return [cx + sx * x + r * Math.cos(a), cy + high * (height - 0.5), cz + sz * z + r * Math.sin(a)];
+  }));
+  const rings = shapes.map(([height, inset]) => ring(height, inset));
+  const strip = bin();
+  const over = (corners) => corners.map(([x, , z]) => [(z - cz) / long + 0.5, (x - cx) / wide + 0.5]);
   for (let i = 1; i < rings.length; i += 1) {
     const [a, b] = [rings[i - 1], rings[i]];
     for (let k = 0; k < a.length; k += 1) {
       const next = (k + 1) % a.length;
-      quad(into, [a[k], a[next], b[next], b[k]], [a[k][0] + a[next][0] - 2 * cx, 0, a[k][2] + a[next][2] - 2 * cz]);
+      const corners = [a[k], a[next], b[next], b[k]];
+      quad(strip, corners, [a[k][0] + a[next][0] - 2 * cx, i > 3 ? high * 4 : 0, a[k][2] + a[next][2] - 2 * cz], over(corners));
     }
   }
   const top = rings[rings.length - 1];
-  for (const [a, b, c, d] of [[0, 1, 2, 3], [0, 3, 4, 7], [4, 5, 6, 7]]) {
-    const corners = [top[a], top[b], top[c], top[d]];
-    quad(into, corners, [0, 1, 0], corners.map(([x, , z]) => [(z - cz) / long + 0.5, (x - cx) / wide + 0.5]));
+  for (let k = 0; k < top.length; k += 1) {
+    const corners = [top[k], top[(k + 1) % top.length], [cx, top[k][1], cz], [cx, top[k][1], cz]];
+    quad(strip, corners, [0, 1, 0], over(corners));
   }
+  flowing([[strip, into]], 1);
 }
 
 function berth(zone, M, into, own, mats) {
@@ -1212,7 +1300,7 @@ function berth(zone, M, into, own, mats) {
   bedding(blanket, [-0.009, 0.482, -0.19], [0.672, 0.067, 1.37]);
   bedding(cushion, [0.023, 0.54, 0.64], [0.49, 0.12, 0.31]);
   mesh(bed, mattress, mats.linen);
-  mesh(bed, blanket, painted(canvasTex(512, 256, beddingFace), { rough: 0.94, self: 0.29 }));
+  mesh(bed, blanket, painted(canvasTex(512, 256, beddingFace), { rough: 0.94, surface: CLOTH }));
   mesh(bed, cushion, mats.linen);
   const edge = -wide + 0.015;
   for (const dz of [-long, long]) {
@@ -1228,17 +1316,23 @@ function berth(zone, M, into, own, mats) {
   const width = long * 2 - 0.05;
   const strip = (u, v) => {
     const fold = Math.cos(u * TAU * 7);
-    return [0.015 + (0.016 + v * 0.006) * fold, 1.89 - 1.51 * v + Math.sin(u * TAU * 2) * 0.012 * v, u * width];
+    const out = 0.05 * Math.min(1, v / 0.94);         // it hangs clear of the mattress's edge
+    return [0.015 - out + (0.016 + v * 0.006) * fold, 1.89 - 1.51 * v + Math.sin(u * TAU * 2) * 0.012 * v, u * width];
   };
-  for (let k = 0; k < 28; k += 1) {
-    const [u0, u1] = [k / 28, (k + 1) / 28];
-    for (const [v0, v1] of [[0, 0.07], [0.07, 0.94], [0.94, 1]]) quad(drape, [strip(u0, v0), strip(u1, v0), strip(u1, v1), strip(u0, v1)], [-1, 0, 0], [[u0, 1 - v0], [u1, 1 - v0], [u1, 1 - v1], [u0, 1 - v1]]);
+  const folds = bin();
+  for (let k = 0; k < 84; k += 1) {
+    const [u0, u1] = [k / 84, (k + 1) / 84];
+    for (const [v0, v1] of [[0, 0.07], [0.07, 0.94], [0.94, 1]]) quad(folds, [strip(u0, v0), strip(u1, v0), strip(u1, v1), strip(u0, v1)], [-1, 0, 0], [[u0, 1 - v0], [u1, 1 - v0], [u1, 1 - v1], [u0, 1 - v1]]);
   }
+  flowing([[folds, drape]], 1.2);
   const cloth = mesh(grip, drape, mats.curtain, 'milano-berth-drape');
   cloth.scale.z = CURTAIN_OPEN;
   const pull = part(grip, 'milano-berth-curtain-pull', [0, 0, width * CURTAIN_OPEN]);
   pipe(lead, [-0.032, 1.24, 0], [-0.032, 1.43, 0], 0.014, 8);
-  for (const y of [1.24, 1.43]) pipe(lead, [-0.035, y, 0], [0.012, y, 0], 0.011, 6);
+  for (const y of [1.24, 1.43]) {
+    pipe(lead, [-0.035, y, 0], [0.012, y, 0], 0.011, 6);
+    knuckle(lead, [-0.032, y, 0], 0.0145);
+  }
   mesh(pull, lead, M.chrome);
   own.curtain = { cloth, pull, width, start: 0, from: CURTAIN_OPEN, to: CURTAIN_OPEN };
 
@@ -1252,7 +1346,7 @@ function berth(zone, M, into, own, mats) {
 // Building it
 ///////////////
 
-const fittingNames = ['metal', 'dark', 'pale', 'chrome', 'machinery', 'deck', 'roll', 'darkRoll', 'leather', 'white', 'warm', 'red', 'green', 'amber'];
+const fittingNames = ['metal', 'lining', 'plates', 'dark', 'pale', 'chrome', 'machinery', 'deck', 'roll', 'darkRoll', 'leather', 'white', 'warm', 'red', 'green', 'amber'];
 const fittings = () => Object.fromEntries(fittingNames.map((name) => [name, bin()]));
 
 function finish(group, into, M, mats) {
@@ -1264,6 +1358,13 @@ export function build({ zones }) {
   const M = materials();
   M.chrome.color.set('#A5A39A');
   M.chrome.roughness = 0.43;
+  // The room's fill: what the lamps' light throws back off the walls and the deck.
+  palette(ROOM, {
+    sky: new THREE.Color('#C6D0DC').multiplyScalar(1.1),
+    ground: new THREE.Color('#A08A74').multiplyScalar(0.8),
+  });
+  for (const made of Object.values(M)) if (made.userData.wearWith) wear(made, { ...made.userData.wearWith, ship: ROOM, tint: WORN.tint, fill: 1 });
+  M.wall = wear(std('#555C63', { rough: 0.65, metal: 0.35, flat: false }), { ...WORN, ...PLATES });
   const zone = zones.quarters;
   const own = { seen: { tape: 0, next: 0, curtain: 0 }, now: 0, poke: 0, lamps: {} };
   own.tape = tape();
@@ -1271,27 +1372,30 @@ export function build({ zones }) {
   padTex.wrapS = THREE.RepeatWrapping;
   padTex.wrapT = THREE.RepeatWrapping;
   const mats = {
-    metal: std('#59636C', { rough: 0.64, metal: 0.22, emissive: '#364553', ei: 0.23 }),
-    dark: std('#262D34', { rough: 0.73, emissive: '#333A42', ei: 0.23 }),
-    machinery: std('#747D87', { rough: 0.52, metal: 0.24, emissive: '#465864', ei: 0.25, flat: false }),
-    pale: std('#989E9F', { rough: 0.58, metal: 0.26, emissive: '#52606B', ei: 0.16 }),
-    roll: std('#78513A', { rough: 0.77, emissive: '#4A301F', ei: 0.24, flat: false }),
-    darkRoll: std('#3B352C', { rough: 0.78, emissive: '#332C28', ei: 0.24, flat: false }),
-    leather: std('#81543D', { rough: 0.67, emissive: '#5B3D2D', ei: 0.18, flat: false }),
-    pad: Object.assign(std('#FFFFFF', { rough: 0.8, emissive: '#4A211D', ei: 0.25 }), { map: padTex }),
-    recess: std('#31302C', { rough: 0.8, emissive: '#26292B', ei: 0.25 }),
+    metal: std('#59636C', { rough: 0.64, metal: 0.22 }),
+    lining: std('#59636C', { rough: 0.64, metal: 0.22 }),
+    plates: std('#747D87', { rough: 0.56, metal: 0.24 }),
+    dark: std('#262D34', { rough: 0.73 }),
+    machinery: std('#747D87', { rough: 0.52, metal: 0.24 }),
+    pale: std('#989E9F', { rough: 0.58, metal: 0.26 }),
+    roll: std('#78513A', { rough: 0.7 }),
+    darkRoll: std('#3B352C', { rough: 0.72 }),
+    leather: std('#81543D', { rough: 0.62 }),
+    pad: Object.assign(std('#FFFFFF', { rough: 0.72 }), { map: padTex, normalMap: relief(padTex.image, { strength: 1.6, wrap: true }) }),
+    recess: std('#31302C', { rough: 0.8 }),
     tapeBrown: std('#3A2418', { rough: 0.4 }),
-    hub: std('#B8AD91', { rough: 0.5, emissive: '#776D58', ei: 0.32 }),
+    hub: std('#B8AD91', { rough: 0.5 }),
     needle: basic('#1E1A16'),
     meterGlass: Object.assign(basic('#E6ECED', { opacity: 0.72, depthWrite: false }), { map: canvasTex(128, 88, glassFace) }),
     lens: std('#D4D1C5', { rough: 0.7, emissive: '#D1D7D9', ei: 0.67, flat: false }),
-    linen: std('#9B8D7A', { rough: 0.96, emissive: '#807667', ei: 0.28 }),
-    curtain: std('#774B3D', { rough: 0.94, emissive: '#5A463E', ei: 0.28, side: THREE.DoubleSide }),
+    linen: std('#9B8D7A', { rough: 0.96 }),
+    curtain: std('#774B3D', { rough: 0.94, side: THREE.DoubleSide }),
     skin: std('#D9A58A', { rough: 0.8 }),
     suit: std('#BDB29A', { rough: 0.9 }),
-    hair: std('#BE733C', { rough: 1, emissive: '#854627', ei: 0.33, side: THREE.DoubleSide }),
+    hair: std('#BE733C', { rough: 1, side: THREE.DoubleSide }),
     ink: std('#2A1A14', { rough: 0.6 }),
   };
+  for (const [name, surface] of Object.entries(SURFACES)) wear(mats[name], { ...WORN, ...surface });
 
   const threshold = part(zone, 'milano-round-threshold', [0, 0, 0]);
   const shellBins = fittings();
@@ -1311,6 +1415,11 @@ export function build({ zones }) {
   chair(recess, M, mats);
   squareLamp(recessBins.white, [1.25, ROOF - 0.012, MID], 0.2);
   cube(recessBins.dark, [1.25, ROOF - 0.006, MID], [0.3, 0.012, 0.3]);
+  // Its moulded frame, standing round the glass.
+  for (const s of [-1, 1]) {
+    cube(recessBins.pale, [1.25 + s * 0.118, ROOF - 0.015, MID], [0.04, 0.03, 0.276]);
+    cube(recessBins.pale, [1.25, ROOF - 0.015, MID + s * 0.118], [0.2, 0.03, 0.04]);
+  }
   finish(recess, recessBins, M, mats);
 
   const sleeping = part(zone, 'milano-berth-recess', [0, 0, 0]);
@@ -1324,8 +1433,11 @@ export function build({ zones }) {
     zone.add(lamp);
     return { light: lamp, power };
   };
-  own.lamps.room = light('#D5E5FF', 3.1, 6, [1.34, ROOF - 0.39, 5.55]);
-  own.lamps.stereo = light('#FFE2BC', 1.45, 3.4, [SX + 0.22, SY + 0.51, FRONT - 0.66]);
+  own.lamps.room = light('#D5E5FF', 4.1, 6, [1.34, ROOF - 0.39, 5.55]);
+  own.lamps.stereo = light('#FFE2BC', 1.9, 3.4, [SX + 0.22, SY + 0.51, FRONT - 0.66]);
+  // The room's own shade (shade.js), less what moves: the curtain, the troll and the tape's parts.
+  const moving = [own.curtain.cloth, own.curtain.pull, own.troll, ...own.reels.map(({ hub }) => hub), ...own.needles, ...Object.values(own.keys)];
+  occlude(zone, { skip: moving, wide: 0.18, strength: 0.58 });
   return own;
 }
 
