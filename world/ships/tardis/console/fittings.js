@@ -57,10 +57,10 @@ export const beds = {
   button(f) { f.turned([[0.0182, 0, M.dull, 0.5], [0.0182, 0.0016, M.edge], [0.0168, 0.0042, M.chrome], [0.0146, 0.0052, M.chrome], [0.0128, 0.0042, M.chrome], [0.0124, 0.0004, M.deep, 0.3]], M.chrome, 28); },
   rocker(f) { f.plate(rounded([[-0.0116, -0.0192], [0.0116, -0.0192], [0.0116, 0.0192], [-0.0116, 0.0192]], 0.0025), 0, 0.0034, M.black, { bevel: 0.001 }); f.sheet(rect(0.0182, 0.0312, 0.001, 1), 0.0036, M.deep, 0.2); },
   dial(f, g, shown, r = 0.038) {
-    f.turned([[r + 0.0115, 0, M.dull, 0.45], [r + 0.0115, 0.0035, M.edge], [r + 0.0085, 0.0055, M.bronze], [r + 0.0072, 0.0068, M.edge], [r + 0.0072, 0.0168, ribbed(M.brass, 0)], [r + 0.0056, 0.0198, M.gilt], [r + 0.0024, 0.0208, M.brass], [r + 0.0004, 0.0192, M.brass], [r, 0.0115, M.dull, 0.5]], M.brass, 48);
-    f.disc(r + 0.0006, 0.0105, shown, { glow: 0.55, gloss: 0.4, sides: 40 });
+    f.turned([[r + 0.0115, 0, M.dull, 0.45], [r + 0.0115, 0.0035, M.iron], [r + 0.0085, 0.0055, M.black], [r + 0.0072, 0.0068, M.steel], [r + 0.0072, 0.0168, M.black], [r + 0.0056, 0.0198, M.iron], [r + 0.0024, 0.0208, M.black], [r + 0.0004, 0.0192, M.steel], [r, 0.0115, M.black, 0.5]], M.black, 48);
+    f.disc(r + 0.0006, 0.0105, shown, { glow: 0.18, gloss: 0.4, sides: 40 });
     for (let k = 0; k < 4; k += 1) { const a = 0.785 + (k * TAU) / 4; f.screw((r + 0.0097) * Math.sin(a), (r + 0.0097) * Math.cos(a), 0.0046, 0.0022); }
-    g.turned([[r, 0.0186, clear('#E8F4F0', 0.02, 0.1)], [r * 0.7, 0.0212, clear('#E8F4F0', 0.02, 0.06)], [r * 0.35, 0.0226, clear('#E8F4F0', 0.02, 0.05)], [0, 0.023, clear('#E8F4F0', 0.02, 0.05)]], null, 32, { soft: 3 });
+    g.at(0, 0.0186, 0, null, 1, () => g.ball(r, clear('#91D3CF', 0.26, 0.07), 32, { low: 0, tall: 0.44 }));
   },
   knob(f, shown) { f.disc(0.0335, 0.0011, shown, { gloss: 0.62, sides: 36 }); f.turned([[0.0352, 0, M.dull, 0.5], [0.0352, 0.0012, M.brass], [0.0342, 0.0019, M.gilt], [0.0333, 0.0012, M.brass]], M.brass, 36); },
 };
@@ -91,7 +91,70 @@ const cradle = (f, r) => { f.turned([[r + 0.0075, 0, M.dull, 0.45], [r + 0.0078,
 // Paperweights: a dome of solid glass in a clawed brass cup.
 const weight = (color, pattern) => ({ r: 0.036, draw(f, g, seed, book, r = 0.031) { cradle(f, r); f.at(0, 0.001, 0, null, 1, () => f.ball(r, solid(color, pattern, seed, r * FIT), 30, { low: 0, steps: 8 })); } });
 const wires = [M.red, M.yellow, M.blue, M.green, M.cloth, M.thread];
+// Blackened bell covers with a rolled lip and a single slotted stud.
+const cover = (r) => ({ r, draw(f) {
+  const cap = look('#505150', 0.32, 0.72);
+  f.turned([[r, 0, M.black], [r, 0.005, M.black], [r - 0.002, 0.007, M.steel],
+    [r - 0.003, 0.01, cap], [r - 0.005, 0.011, M.iron]], cap, 32);
+  f.at(0, 0.011, 0, null, 1, () => f.ball(r - 0.005, cap, 32, { low: 0, tall: 0.82 }));
+  const top = 0.011 + (r - 0.005) * 0.82;
+  f.cyl(0.012, 0.01, top - 0.002, top + 0.003, M.black, 16, 0.001);
+  f.screw(0, 0, top + 0.003, 0.007, M.steel);
+} });
+
+// Two sockets close together on the glass with the slack looping over the panel.
+const flex = (side) => ({ r: 0.043, draw(f, g, seed) {
+  const height = 0.109 + 0.046 * seed;
+  for (const s of [-1, 1]) f.at(0, 0, s * 0.02, null, 1, () => {
+    f.turned([[0.02, 0], [0.019, 0.007], [0.016, 0.01, M.steel], [0.016, 0.023],
+      [0.014, 0.025, M.iron], [0.012, 0.032], [0.012, 0.044, ribbed(M.rubber, 300)]], M.black, 18);
+  });
+  // The right-hand run bows toward the rim clear of the globe. The other
+  // doubles back toward the hub, leaving room to turn the knob below it.
+  const reach = 0.081 + 0.021 * seed;
+  const loop = side < 0 ? [
+    [0, 0.034, -0.02], [0, 0.084, -0.024], [0.033, height, -0.072],
+    [reach * 0.8, height - 0.014, -0.056], [reach, 0.113, 0.034], [reach, 0.066, 0.132],
+    [0.076, 0.035, 0.149], [0.024, 0.044, 0.126], [0, 0.063, 0.065], [0, 0.034, 0.02],
+  ] : [
+    [0, 0.034, -0.02], [-0.023, height, -0.046], [0.044, height + 0.03, -0.155],
+    [0.167, height, -0.132], [0.182, 0.078, -0.061], [0.124, 0.07, 0.012],
+    [0.04, 0.068, 0.044], [0, 0.052, 0.032], [0, 0.034, 0.02],
+  ];
+  f.pipe(loop.map(([x, y, z]) => [side * x, y, z]), 0.011, look('#1B1E1F', 0.05, 0.53), { sides: 10, segs: 54 });
+  // Thinner insulated leads sag beneath the heavy loop.
+  for (const s of [-1, 1]) {
+    const bow = 0.065 + hash(seed + s) * 0.061;
+    f.pipe([[0, 0.029, -0.02], [-side * 0.026, 0.055, -0.056],
+      [side * 0.016, 0.088, -bow], [side * reach * 0.74, 0.085, -bow * 0.9],
+      [side * (reach + 0.009 * s), 0.095, -0.041], [side * reach * 0.59, 0.088, 0.024 + s * 0.03],
+      [side * 0.036, 0.061, 0.02], [0, 0.02, 0.02]], 0.0034, M.rubber, { sides: 6, segs: 40 });
+  }
+} });
+
 export const SALVAGE = {
+  bell: cover(0.069), cap: cover(0.056),
+  leftFlex: flex(-1), rightFlex: flex(1),
+  globe: { r: 0.05, draw(f, g, seed) {
+    f.turned([[0.038, 0], [0.039, 0.005], [0.036, 0.01, M.iron], [0.034, 0.013, M.steel],
+      [0.032, 0.014], [0.029, 0.008]], M.black, 28);
+    f.at(0, 0.048, 0, null, 1, () => f.ball(0.048, solid('#D6FF39', 6, seed, 0.048 * FIT), 32));
+  } },
+  cord: { r: 0.081, draw(f) {
+    const wire = look('#FFF9DB', 0.04, 0.62);
+    const half = 0.098;
+    for (const s of [-1, 1]) f.at(s * half, 0, 0, null, 1, () => {
+      f.turned([[0.023, 0], [0.024, 0.009, M.iron], [0.022, 0.012], [0.02, 0.025],
+        [0.019, 0.028, M.steel], [0.009, 0.029], [0.007, 0.038, M.iron]], M.black, 18);
+    });
+    // The turns bunch up at the ends of the stretched lead.
+    const turns = Array.from({ length: 145 }, (_, i) => {
+      const u = i / 144, a = u * 9 * TAU, arch = Math.sin(u * Math.PI);
+      const r = 0.031 * Math.min(1, arch * 5);
+      return [-half * Math.cos(u * Math.PI), 0.036 + 0.039 * arch + r * Math.sin(a), r * Math.cos(a) + 0.009 * arch];
+    });
+    f.pipe(turns, 0.0039, wire, { sides: 7, segs: 160 });
+  } },
   flowers: weight('#1E6A50', 1), bubbles: weight('#4FD890', 0), threads: weight('#274B9A', 2), stars: weight('#101830', 3), petal: weight('#1C5A44', 4), smoke: weight('#C87A2C', 5), sea: weight('#2C8FA8', 0),
   // A brass tap off some other plumbing, with its crossed handle.
   tap: { r: 0.034, draw(f) {
@@ -256,14 +319,13 @@ export const SALVAGE = {
     for (let k = 0; k < 3; k += 1) { const a = 0.3 + (k * TAU) / 3; f.pipe([[0.0142 * Math.sin(a), 0.012, 0.0142 * Math.cos(a)], [0.0142 * Math.sin(a), 0.052, 0.0142 * Math.cos(a)]], 0.0014, M.brass, { sides: 6 }); }
   } },
 };
-// The small stuff that fills what is left: a lens let into the glass and lit from under it, a capped
-// boss, a wound spring lying down, a bead, a plugged socket.
-const LENSES = ['#7CF0C0', '#7CF0C0', '#FFC060', '#9AD8FF', '#FF7A50'];
+// Leave an open pool of light around each recessed socket.
 export const SMALLS = [
-  { r: 0.0155, draw(f, g, s) { f.turned([[0.0145, 0, M.dull, 0.5], [0.0148, 0.0022, M.edge], [0.0125, 0.0042, M.brass], [0.0112, 0.0036, M.gilt]], M.brass, 20); f.at(0, 0.0016, 0, null, 1, () => f.ball(0.0114, solid(LENSES[Math.floor(s * 5)], 0, s, 0.0114 * FIT), 18, { low: 0, steps: 5, tall: 0.75 })); } },
-  { r: 0.013, draw(f, g, s) { f.turned([[0.0118, 0, M.dull, 0.5], [0.0118, 0.002, M.edge], [0.0088, 0.0042, M.brass], [0.0088, 0.0105 + 0.006 * s, M.brass], [0.0098, 0.012 + 0.006 * s, M.gilt], [0.0092, 0.0155 + 0.006 * s, M.brass], [0.004, 0.018 + 0.006 * s, M.gilt], [0, 0.0182 + 0.006 * s, M.gilt]], s > 0.6 ? M.copper : M.brass, 18); } },
-  { r: 0.017, draw(f, g, s) { f.coil([-0.0135, 0.0056, 0], [0.0135, 0.0056, 0.001], 6, 0.0048, 0.0011, s > 0.5 ? M.copper : M.chrome, { sides: 5, per: 10 }); } },
-  { r: 0.0105, draw(f, g, s) { f.at(0, 0.0085, 0, null, 1, () => f.ball(0.0085, s > 0.5 ? M.chrome : solid(LENSES[Math.floor(s * 9) % 5], 5, s, 0.0085 * FIT), 16)); f.turned([[0.0092, 0, M.dull], [0.0092, 0.0024, M.gilt], [0.007, 0.0036, M.brass]], M.brass, 14); } },
-  { r: 0.0135, draw(f, g, s) { f.turned([[0.0125, 0, M.dull, 0.5], [0.0125, 0.0035, M.black], [0.0105, 0.005, M.black], [0.0062, 0.0052, M.gilt], [0.0058, 0.0018, M.deep, 0.3]], M.black, 18); f.at(0.0112, 0.0025, 0, null, 1, () => f.ball(0.0024, jewel(s > 0.5 ? '#FF6A3A' : '#5CFFB0'), 8, { low: 0 })); } },
+  { r: 0.054, draw(f, g, seed) {
+    f.turned([[0.021, 0], [0.021, 0.004], [0.019, 0.006, M.steel], [0.013, 0.007],
+      [0.011, 0.006, M.iron], [0.01, 0.001, M.deep], [0, 0.001, M.deep]], M.black, 18);
+    for (const s of [-1, 1]) f.screw(0.016 * s, 0, 0.006, 0.0028, M.steel);
+    if (seed < 0.5) f.ball(0.01, solid('#7CF0C0', 0, seed, 0.01 * FIT), 14, { low: 0 });
+  } },
 ];
 export { inset };
