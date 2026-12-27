@@ -1,8 +1,9 @@
 // Deck 5 cabins and briefing room. The captain's cabin keeps its divided bunk alcove
-// and desk arrangement, with moulded warm liners, brushed hardware and a dark deck.
+// and desk arrangement, with cloth walls, padded liners, brushed hardware and a dark carpet.
 import { THREE, std, basic, box, ball, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
 import { QUARTERS } from './plan.js';
-import { EMPTY, WORD, ranked, alarm, alertPanel, flash, found, findable, recall, keep, hitBox } from './kit.js';
+import { EMPTY, WORD, ranked, alarm, alertPanel, flash, found, findable, recall, keep, hitBox, mirrorRoom, roundedBox, smoothed } from './kit.js';
+import { occlude, palette, surroundings, wear } from '../../../storyboard/shipkit.js';
 import { port } from './turbolift.js';
 import { join, made, markOf } from '../fixed.js';
 
@@ -13,32 +14,59 @@ export const { AREAS, DOORWAYS } = QUARTERS;
 // Building
 ///////////////
 
+const BOX = new THREE.BoxGeometry(1, 1, 1);
+const SLAB = new THREE.BoxGeometry(1, 1, 1);         // a box whose edges stay sharp: the shell, where a bevel would open its joints
+const ROD = new THREE.CylinderGeometry(1, 1, 1, 14);
+const DISC = new THREE.CylinderGeometry(1, 1, 1, 24);
+
+// A drum of its real size with its rims eased, its sides as many as its width needs.
+function turned(r, h) {
+  const sides = r > 0.1 ? 36 : r > 0.03 ? 22 : 14;
+  const ease = h < 0.02 || r < 0.023 ? 0 : Math.min(0.01, h * 0.3, r * 0.3);
+  if (!ease) return new THREE.CylinderGeometry(r, r, h, sides);
+  const [y, k] = [h / 2, ease * 0.3];
+  const profile = [[0, -y], [r - ease, -y], [r - k, k - y], [r, ease - y], [r, y - ease], [r - k, y - k], [r - ease, y], [0, y]];
+  return smoothed(new THREE.LatheGeometry(profile.map((p) => new THREE.Vector2(...p)), sides), 0.9);
+}
+
+// A unit box or drum is made at its real size with its edges eased, so they catch the light;
+// slivers, lamps and the shell's slabs stay sharp. Null for any other shape.
+function eased(geometry, [w, h, d], material) {
+  if (geometry === ROD || geometry === DISC) return turned(w, h);
+  if (geometry.type !== 'BoxGeometry' || geometry === SLAB || !material.isMeshStandardMaterial) return null;
+  const thin = Math.min(w, h, d);
+  if (thin < 0.018 || (thin < 0.03 && Math.max(w, h, d) < 0.3)) return null;
+  return roundedBox(w, h, d, Math.min(0.012, thin * 0.34));
+}
+
 // Shapes of one material gathered and drawn as one mesh each.
 const dummy = new THREE.Object3D();
 function pile() {
   const by = new Map();
-  const placed = ({ geometry: given, at, turn, size }) => {
-    const geometry = made(given);
+  const placed = (material) => ({ geometry: given, at, turn, size }) => {
+    const unit = made(given);
+    const soft = eased(unit, size, material);
+    const geometry = soft ?? unit;
     dummy.position.set(...at);
     dummy.rotation.set(...turn);
-    dummy.scale.set(...size);
+    dummy.scale.set(...(soft ? [1, 1, 1] : size));
     dummy.updateMatrix();
     const piece = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     piece.applyMatrix4(dummy.matrix);
-    piece.dispose();
-    return piece.attributes.position.array;
+    return (soft ? piece : smoothed(piece)).attributes;
   };
-  const joined = (pieces) => {
-    const arrays = pieces.map(placed);
-    const position = new Float32Array(arrays.reduce((sum, array) => sum + array.length, 0));
-    let at = 0;
-    for (const array of arrays) {
-      position.set(array, at);
-      at += array.length;
-    }
+  const joined = ([material, pieces]) => {
+    const parts = pieces.map(placed(material));
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    geometry.computeVertexNormals();
+    for (const name of ['position', 'normal']) {
+      const all = new Float32Array(parts.reduce((sum, part) => sum + part[name].array.length, 0));
+      let at = 0;
+      for (const part of parts) {
+        all.set(part[name].array, at);
+        at += part[name].array.length;
+      }
+      geometry.setAttribute(name, new THREE.BufferAttribute(all, 3));
+    }
     return geometry;
   };
   return {
@@ -50,16 +78,12 @@ function pile() {
       const lists = [...by.values()];
       const pieces = lists.flat();
       const mark = pieces.reduce((sum, { at, turn, size }) => markOf(size, markOf(turn, markOf(at, sum))), 0);
-      const geometries = join({ finishes: by.size, pieces: pieces.length, mark }, () => lists.map(joined));
+      const geometries = join({ finishes: by.size, pieces: pieces.length, mark }, () => [...by].map(joined));
       [...by.keys()].forEach((material, i) => parent.add(new THREE.Mesh(geometries[i], material)));
       by.clear();
     },
   };
 }
-
-const BOX = new THREE.BoxGeometry(1, 1, 1);
-const ROD = new THREE.CylinderGeometry(1, 1, 1, 14);
-const DISC = new THREE.CylinderGeometry(1, 1, 1, 24);
 
 function roundEdge(edge, width, height, radius) {
   const x = width / 2;
@@ -77,51 +101,80 @@ function roundEdge(edge, width, height, radius) {
   return edge;
 }
 
-function rounded(w, h, depth, radius, rim = 0) {
+// A rounded panel, or a rounded frame `rim` wide, its edges turned to `edge` inside its size.
+function rounded(w, h, depth, radius, rim = 0, edge = 0.014) {
   const face = roundEdge(new THREE.Shape(), w, h, radius);
   if (rim) face.holes.push(roundEdge(new THREE.Path(), w - rim * 2, h - rim * 2, radius - rim));
+  const r = Math.min(edge, depth * 0.36, radius * 0.8, rim ? rim * 0.3 : edge);
   return new THREE.ExtrudeGeometry(face, {
-    depth, bevelEnabled: false, curveSegments: 4,
-  }).translate(0, 0, -depth / 2);
+    depth: depth - r * 2, curveSegments: radius > 0.12 ? 8 : 5, bevelThickness: r, bevelSize: r, bevelOffset: -r, bevelSegments: r > 0.025 ? 3 : 2,
+  }).translate(0, 0, r - depth / 2);
 }
 
-// A small amount of local bounce keeps the darker trim readable.
-const lit = (color, o = {}) => std(color, { rough: o.rough ?? 0.75, metal: o.metal ?? 0, emissive: color, ei: o.ei ?? 0.18, side: THREE.DoubleSide });
+// Upholstery: a rounded pad whose edges roll over by `edge` and whose +z face swells by `puff`.
+function pad(w, h, depth, radius, edge = 0.03, puff = 0.014) {
+  const r = Math.min(edge, depth * 0.48);
+  const half = Math.min(w, h) / 2;
+  const loop = (inset, z) => {
+    const line = roundEdge(new THREE.Shape(), w - inset * 2, h - inset * 2, Math.max(radius - inset, (half - inset) * 0.3)).getPoints(4);
+    return line.map((p) => [p.x, p.y, z]);
+  };
+  const roll = [0, 1, 2, 3].map((i) => [r * (1 - Math.sin((i * Math.PI) / 6)), depth / 2 - r * (1 - Math.cos((i * Math.PI) / 6))]);
+  const loops = [
+    loop(half * 0.998, -depth / 2), ...roll.map(([inset, z]) => loop(inset, -z)), ...roll.toReversed().map(([inset, z]) => loop(inset, z)),
+    ...[0.2, 0.5, 0.997].map((t) => loop(r + (half - r) * t, depth / 2 + puff * (1 - (1 - t) ** 2))),
+  ];
+  const at = [];
+  for (let i = 1; i < loops.length; i += 1) {
+    for (let j = 1; j < loops[i].length; j += 1) {
+      const [a, b, c, d] = [loops[i - 1][j - 1], loops[i - 1][j], loops[i][j], loops[i][j - 1]];
+      at.push(...a, ...b, ...c, ...a, ...c, ...d);
+    }
+  }
+  return smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3)), 1);
+}
+
+// Nothing here glows but the lamps and the screens: what the lamps do not reach is lit by the
+// room's fill (worn, below).
+const lit = (color, o = {}) => std(color, { rough: o.rough ?? 0.75, metal: o.metal ?? 0, flat: false, side: THREE.DoubleSide });
 
 function materials() {
   return {
-    frame: lit('#465058', { ei: 0.1 }),
-    trim: lit('#774338', { rough: 0.38, ei: 0.22 }),
+    frame: lit('#465058'),
+    trim: lit('#774338', { rough: 0.38 }),
     grey: lit('#8D9198'),
-    red: lit('#DCF0F0', { rough: 0.42, ei: 0.14 }),
-    seam: lit('#141416', { ei: 0 }),
-    steel: lit('#ABB5B4', { metal: 0.32, rough: 0.31, ei: 0.17 }),
-    black: lit('#1B1C20', { ei: 0.05 }),
+    red: lit('#DCF0F0', { rough: 0.42 }),
+    seam: lit('#141416'),
+    steel: lit('#ABB5B4', { metal: 0.32, rough: 0.31 }),
+    black: lit('#1B1C20'),
     // The quarters.
-    qWall: lit('#CCC2B5'),
+    qCloth: lit('#CCC2B5', { rough: 0.95 }),
+    qWall: lit('#CCC2B5', { rough: 0.5 }),
     qDark: lit('#B5AB9C'),
-    qFloor: lit('#303332', { rough: 0.34, ei: 0.16 }),
+    qFloor: lit('#4C5054', { rough: 0.95 }),
+    liner: lit('#B5AB9C', { rough: 0.9 }),
+    lattice: lit('#747E7B', { rough: 0.45, metal: 0.3 }),
     qCeil: lit('#D7CBBE'),
-    alcove: lit('#9E9384', { rough: 0.88, ei: 0.2 }),
-    pad: lit('#82594B', { rough: 0.63, ei: 0.16 }),
-    fur: lit('#C9A46A', { rough: 1, ei: 0.3 }),
+    alcove: lit('#9E9384', { rough: 0.88 }),
+    pad: lit('#82594B', { rough: 0.63 }),
+    fur: lit('#C9A46A', { rough: 1 }),
     brandy: std('#3FA0C8', { rough: 0.15, metal: 0.1, emissive: '#1C6A90', ei: 0.6, transparent: true, opacity: 0.85 }),
-    pale: lit('#D8D4CC', { ei: 0.2 }),
+    pale: lit('#D8D4CC'),
     chessGlass: std('#9EC7E8', { rough: 0.2, emissive: '#3C6E9A', ei: 0.3, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
     key: basic('#FFE7A8'),
-    cover: lit('#536B7C', { rough: 0.91, ei: 0.18 }),
+    cover: lit('#536B7C', { rough: 0.91 }),
     sheet: lit('#D9D1C2'),
-    wood: lit('#765348', { rough: 0.42, ei: 0.17 }),
-    top: lit('#353E40', { rough: 0.35, ei: 0.13 }),
+    wood: lit('#765348', { rough: 0.42 }),
+    top: lit('#353E40', { rough: 0.35 }),
     globe: std('#F07A28', { rough: 0.35, emissive: '#C04A10', ei: 0.5 }),
     books: [lit('#7A2620'), lit('#2E4A6E'), lit('#B08A3C'), lit('#3E5A3A'), lit('#5A2E58')],
     // The briefing room.
     bWall: lit('#CFD5D1'),
-    bRib: lit('#758992', { rough: 0.45, ei: 0.16 }),
-    bFloor: lit('#593936', { rough: 0.38, ei: 0.18 }),
+    bRib: lit('#758992', { rough: 0.45 }),
+    bFloor: lit('#70443E', { rough: 0.95 }),
     bCeil: lit('#CCD7D7'),
-    table: lit('#303941', { rough: 0.33, ei: 0.13 }),
-    seat: lit('#41464B', { ei: 0.14 }),
+    table: lit('#5A3828', { rough: 0.24 }),
+    seat: lit('#41464B', { rough: 0.5 }),
     glow: basic('#FFF3DC', { side: THREE.DoubleSide }),
     cool: basic('#DFF5FD'),
   };
@@ -135,28 +188,28 @@ function shell(p, m, room, wall, floor, ceil, rule = true) {
   const far = room.far;
   const mid = (near + far) / 2;
   const x = room.x;
-  p.put(floor, BOX, [x(mid), Y - 0.02, room.z], [0, 0, 0], [far - near, 0.04, dz * 2]);
-  p.put(ceil, BOX, [x(mid), Y + TALL + 0.02, room.z], [0, 0, 0], [far - near, 0.04, dz * 2]);
+  p.put(floor, SLAB, [x(mid), Y - 0.02, room.z], [0, 0, 0], [far - near, 0.04, dz * 2]);
+  p.put(ceil, SLAB, [x(mid), Y + TALL + 0.02, room.z], [0, 0, 0], [far - near, 0.04, dz * 2]);
   for (const k of [-1, 1]) {
-    p.put(wall, BOX, [x(mid), Y + TALL / 2, room.z + k * (dz + 0.03)], [0, 0, 0], [far - near + 0.12, TALL, 0.06]);
+    p.put(wall, SLAB, [x(mid), Y + TALL / 2, room.z + k * (dz + 0.03)], [0, 0, 0], [far - near + 0.12, TALL, 0.06]);
     p.put(m.black, BOX, [x(mid), Y + 0.07, room.z + k * (dz - 0.01)], [0, 0, 0], [far - near, 0.14, 0.03]);
     if (rule) p.put(m.trim, BOX, [x(mid), Y + 2.15, room.z + k * (dz - 0.01)], [0, 0, 0], [far - near, 0.07, 0.03]);
   }
-  p.put(wall, BOX, [x(far + 0.03), Y + TALL / 2, room.z], [0, 0, 0], [0.06, TALL, dz * 2]);
+  p.put(wall, SLAB, [x(far + 0.03), Y + TALL / 2, room.z], [0, 0, 0], [0.06, TALL, dz * 2]);
   p.put(m.black, BOX, [x(far - 0.01), Y + 0.07, room.z], [0, 0, 0], [0.03, 0.14, dz * 2]);
   if (rule) p.put(m.trim, BOX, [x(far - 0.01), Y + 2.15, room.z], [0, 0, 0], [0.03, 0.07, dz * 2]);
   // The doorway wall, either side of the doorway and over it, and the doorway's depth through to
   // the corridor: its jambs, its head and the floor between.
   const piece = (dz - DOOR / 2) / 2;
   for (const k of [-1, 1]) {
-    p.put(wall, BOX, [x(near - 0.03), Y + TALL / 2, room.z + k * (DOOR / 2 + piece)], [0, 0, 0], [0.06, TALL, piece * 2]);
+    p.put(wall, SLAB, [x(near - 0.03), Y + TALL / 2, room.z + k * (DOOR / 2 + piece)], [0, 0, 0], [0.06, TALL, piece * 2]);
     p.put(m.black, BOX, [x(near + 0.01), Y + 0.07, room.z + k * (DOOR / 2 + piece)], [0, 0, 0], [0.03, 0.14, piece * 2]);
     if (rule) p.put(m.trim, BOX, [x(near + 0.01), Y + 2.15, room.z + k * (DOOR / 2 + piece)], [0, 0, 0], [0.03, 0.07, piece * 2]);
-    p.put(m.frame, BOX, [x((FRONT + WALL) / 2), Y + HEAD / 2, room.z + k * (DOOR / 2 + 0.02)], [0, 0, 0], [WALL - FRONT, HEAD, 0.04]);
+    p.put(m.frame, SLAB, [x((FRONT + WALL) / 2), Y + HEAD / 2, room.z + k * (DOOR / 2 + 0.02)], [0, 0, 0], [WALL - FRONT, HEAD, 0.04]);
   }
-  p.put(wall, BOX, [x(near - 0.03), Y + (HEAD + TALL) / 2, room.z], [0, 0, 0], [0.06, TALL - HEAD, DOOR]);
-  p.put(m.frame, BOX, [x((FRONT + WALL) / 2), Y + HEAD + 0.02, room.z], [0, 0, 0], [WALL - FRONT, 0.04, DOOR]);
-  p.put(m.black, BOX, [x((FRONT + WALL) / 2), Y - 0.015, room.z], [0, 0, 0], [WALL - FRONT + 0.1, 0.03, DOOR]);
+  p.put(wall, SLAB, [x(near - 0.03), Y + (HEAD + TALL) / 2, room.z], [0, 0, 0], [0.06, TALL - HEAD, DOOR]);
+  p.put(m.frame, SLAB, [x((FRONT + WALL) / 2), Y + HEAD + 0.02, room.z], [0, 0, 0], [WALL - FRONT, 0.04, DOOR]);
+  p.put(m.black, SLAB, [x((FRONT + WALL) / 2), Y - 0.015, room.z], [0, 0, 0], [WALL - FRONT + 0.1, 0.03, DOOR]);
   // Round the doorway inside, a dark frame edged in red.
   for (const k of [-1, 1]) {
     p.put(m.frame, BOX, [x(near + 0.04), Y + HEAD / 2, room.z + k * (DOOR / 2 + 0.07)], [0, 0, 0], [0.08, HEAD, 0.14]);
@@ -190,38 +243,26 @@ function plate(zone, words, at, facing, w, h) {
   return mesh;
 }
 
-// The grille that parts the quarters: an open lattice of squares and diamonds, drawn once.
-let latticeMaterial = null;
-function lattice() {
-  if (latticeMaterial) return latticeMaterial;
-  const texture = canvasTex(512, 512, (pen, w, h) => {
-    pen.clearRect(0, 0, w, h);
-    pen.strokeStyle = '#747E7B';
-    pen.lineCap = 'square';
-    const cell = w / 4;
-    for (let i = 0; i < 4; i += 1) {
-      for (let j = 0; j < 4; j += 1) {
-        const x = i * cell;
-        const y = j * cell;
-        pen.lineWidth = cell * 0.07;
-        pen.strokeRect(x + cell * 0.04, y + cell * 0.04, cell * 0.92, cell * 0.92);
-        pen.lineWidth = cell * 0.05;
-        pen.beginPath();
-        pen.moveTo(x + cell / 2, y + cell * 0.1);
-        pen.lineTo(x + cell * 0.9, y + cell / 2);
-        pen.lineTo(x + cell / 2, y + cell * 0.9);
-        pen.lineTo(x + cell * 0.1, y + cell / 2);
-        pen.closePath();
-        pen.stroke();
-        pen.fillStyle = '#747E7B';
-        pen.fillRect(x + cell * 0.44, y + cell * 0.44, cell * 0.12, cell * 0.12);
-      }
+// The grille that parts the quarters: an open lattice of squares, a diamond and a stud in each,
+// `x` the plane it stands in, from z0 and y0 for `length` and `height`.
+function lattice(p, material, x, [z0, y0], length, height) {
+  const [across, up] = [Math.round(length / 0.2), Math.round(height / 0.21)];
+  const [dz, dy] = [length / across, height / up];
+  for (let i = 0; i <= across; i += 1) p.put(material, SLAB, [x, y0 + height / 2, z0 + i * dz], [0, 0, 0], [0.03, height, 0.016]);
+  for (let j = 0; j <= up; j += 1) p.put(material, SLAB, [x, y0 + j * dy, z0 + length / 2], [0, 0, 0], [0.026, 0.016, length]);
+  // The diamonds' sides run on from square to square, so each is one long bar, both ways.
+  for (let k = -up; k < across; k += 1) {
+    const [from, to] = [Math.max(0, k + 0.5), Math.min(across, up + k + 0.5)];
+    const long = Math.hypot((to - from) * dz, (to - from) * dy);
+    const mid = (from + to) / 2;
+    for (const way of [1, -1]) {
+      const z = way > 0 ? mid : across - mid;
+      p.put(material, SLAB, [x, y0 + (mid - k - 0.5) * dy, z0 + z * dz], [-way * Math.atan2(dy, dz), 0, 0], [0.016, 0.01, long]);
     }
-  });
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  latticeMaterial = new THREE.MeshStandardMaterial({ map: texture, alphaTest: 0.5, transparent: false, side: THREE.DoubleSide, roughness: 0.6, emissive: '#6E7166', emissiveIntensity: 0.21 });
-  return latticeMaterial;
+  }
+  for (let i = 0; i < across; i += 1) {
+    for (let j = 0; j < up; j += 1) p.put(material, SLAB, [x, y0 + (j + 0.5) * dy, z0 + (i + 0.5) * dz], [0, 0, 0], [0.02, 0.026, 0.026]);
+  }
 }
 
 // A swivel chair: a dark seat and back on a steel post and a round foot, turned by `turn` so that
@@ -232,12 +273,15 @@ function chair(p, m, at, turn, seat = m.seat, foot = m.steel) {
   const off = (dx, dz) => [at[0] + dx * c + dz * s, at[2] - dx * s + dz * c];
   p.put(foot, DISC, [at[0], Y + 0.02, at[2]], [0, 0, 0], [0.26, 0.04, 0.26]);
   p.put(foot, ROD, [at[0], Y + 0.24, at[2]], [0, 0, 0], [foot === m.steel ? 0.035 : 0.09, 0.42, foot === m.steel ? 0.035 : 0.09]);
-  p.put(foot === m.pale ? m.pale : seat, () => rounded(0.53, 0.51, 0.10, 0.11), [at[0], Y + 0.46, at[2]], [-Math.PI / 2, 0, turn]);
-  p.put(seat, () => rounded(0.47, 0.46, 0.085, 0.10), [at[0], Y + 0.505, at[2]], [-Math.PI / 2, 0, turn]);
+  p.put(foot, () => new THREE.CylinderGeometry(0.05, 0.14, 0.03, 32), [at[0], Y + 0.055, at[2]]);
+  const shell = foot === m.pale ? m.pale : seat;
+  p.put(shell, () => rounded(0.53, 0.51, 0.10, 0.11, 0, 0.03), [at[0], Y + 0.46, at[2]], [-Math.PI / 2, 0, turn]);
+  p.put(seat, () => pad(0.47, 0.46, 0.085, 0.10, 0.035), [at[0], Y + 0.505, at[2]], [-Math.PI / 2, 0, turn]);
+  // The back leans the way the sitter does, whichever way the chair is turned.
   const [bx, bz] = off(0, -0.24);
-  p.put(foot === m.pale ? m.pale : seat, () => rounded(0.49, 0.57, 0.095, 0.1), [bx, Y + 0.78, bz], [-0.12, turn, 0]);
+  p.put(shell, () => rounded(0.49, 0.57, 0.095, 0.1, 0, 0.03).rotateX(-0.12), [bx, Y + 0.78, bz], [0, turn, 0]);
   const [px, pz] = off(0, -0.18);
-  p.put(seat, () => rounded(0.42, 0.48, 0.050, 0.09), [px, Y + 0.79, pz], [-0.12, turn, 0]);
+  p.put(seat, () => pad(0.42, 0.48, 0.05, 0.09, 0.022).rotateX(-0.12), [px, Y + 0.79, pz], [0, turn, 0]);
 }
 
 // The sessions on a viewer: one row for each of up to five, the one that needs the owner first,
@@ -336,7 +380,7 @@ function quarters(zone, m) {
   const R = QR;
   const x = R.x;
   const p = pile();
-  shell(p, m, R, m.qWall, m.qFloor, m.qCeil, false);
+  shell(p, m, R, m.qCloth, m.qFloor, m.qCeil, false);
   const [, dz] = R.half;
   const back = R.z - dz;
   const fore = R.z + dz;
@@ -353,22 +397,16 @@ function quarters(zone, m) {
   for (const z of [back + 0.04, mid, GAP - 0.04]) p.put(m.qDark, BOX, [x(DIVIDE), Y + lowTop / 2, z], [0, 0, 0], [0.24, lowTop, 0.05]);
   p.put(m.wood, BOX, [x(DIVIDE), Y + lowTop + 0.02, mid], [0, 0, 0], [0.3, 0.04, length + 0.04]);
   m.books.forEach((book, i) => p.put(book, BOX, [x(DIVIDE - 0.02), Y + 0.12 + 0.14, back + 0.3 + i * 0.065], [0, 0, i === 4 ? 0.25 : 0], [0.17, 0.25 + 0.025 * (i % 3), 0.055]));
-  p.put(m.globe, () => new THREE.SphereGeometry(1, 14, 10), [x(DIVIDE - 0.02), Y + 0.57, back + 0.55], [0, 0, 0], [0.07, 0.07, 0.07]);
+  p.put(m.globe, () => new THREE.SphereGeometry(1, 28, 20), [x(DIVIDE - 0.02), Y + 0.57, back + 0.55], [0, 0, 0], [0.07, 0.07, 0.07]);
   p.put(m.steel, ROD, [x(DIVIDE - 0.02), Y + 0.6, mid + 0.35], [0, 0, 0], [0.04, 0.24, 0.04]);
   p.put(m.pale, ROD, [x(DIVIDE - 0.02), Y + 0.55, mid + 0.6], [0, 0, 0], [0.06, 0.13, 0.06]);
   p.put(m.pad, BOX, [x(DIVIDE - 0.02), Y + 0.2, mid + 0.55], [0, 0.5, 0], [0.14, 0.14, 0.14]);
-  p.put(m.pale, () => new THREE.SphereGeometry(1, 14, 8, 0, TAU, Math.PI / 2, Math.PI / 2), [x(DIVIDE - 0.02), Y + 0.21, GAP - 0.4], [Math.PI, 0, 0], [0.09, 0.07, 0.09]);
+  p.put(m.pale, () => new THREE.SphereGeometry(1, 28, 12, 0, TAU, Math.PI / 2, Math.PI / 2), [x(DIVIDE - 0.02), Y + 0.21, GAP - 0.4], [Math.PI, 0, 0], [0.09, 0.07, 0.09]);
   p.put(m.wood, BOX, [x(DIVIDE), Y + rail, (back + GAP) / 2], [0, 0, 0], [0.12, 0.08, length]);
   p.put(m.wood, BOX, [x(DIVIDE), Y + rail / 2, GAP], [0, 0, 0], [0.12, rail, 0.1]);
-  const grille = new THREE.Mesh(new THREE.PlaneGeometry(length - 0.06, rail - lowTop - 0.06), lattice());
-  grille.geometry.attributes.uv.array.forEach((v, i, uv) => {
-    uv[i] = i % 2 ? v * ((rail - lowTop) / 0.8) : v * (length / 0.8);
-  });
-  grille.position.set(x(DIVIDE), Y + (rail + lowTop) / 2, (back + GAP) / 2);
-  grille.rotation.y = Math.PI / 2;
-  zone.add(grille);
+  lattice(p, m.lattice, x(DIVIDE), [back, Y + lowTop + 0.04], length - 0.05, rail - lowTop - 0.08);
   // The orange globe on the low wall's cap, at the head of the bed.
-  ball(zone, 0.13, m.globe, x(DIVIDE), Y + lowTop + 0.17, BED.z1 - 0.2, 20, 14, false);
+  ball(zone, 0.13, m.globe, x(DIVIDE), Y + lowTop + 0.17, BED.z1 - 0.2, 36, 24, false);
   p.put(m.wood, DISC, [x(DIVIDE), Y + lowTop + 0.06, BED.z1 - 0.2], [0, 0, 0], [0.09, 0.05, 0.09]);
   // Brushed surround, padded wall liners, drawers and a reading lamp in the existing bunk recess.
   const bedU = (BED.u0 + BED.u1) / 2;
@@ -377,19 +415,18 @@ function quarters(zone, m) {
   const bedDepth = BED.z1 - BED.z0;
   p.put(m.alcove, BOX, [x(bedU), Y + 1.23, back + 0.029], [0, 0, 0], [bedWidth + 0.02, 1.65, 0.05]);
   for (let i = 0; i < 4; i += 1) {
-    p.put(m.qDark, () => rounded(bedWidth - 0.10, 0.282, 0.075, 0.06), [x(bedU), Y + 0.73 + i * 0.298, back + 0.06]);
+    p.put(m.liner, () => pad(bedWidth - 0.10, 0.282, 0.075, 0.06), [x(bedU), Y + 0.73 + i * 0.298, back + 0.06]);
   }
-  p.put(m.qWall, () => rounded(bedWidth + 0.13, 0.55, bedDepth + 0.035, 0.08), [x(bedU), Y + 0.27, bedZ]);
+  p.put(m.qWall, () => rounded(bedWidth + 0.13, 0.55, bedDepth + 0.035, 0.08, 0, 0.022), [x(bedU), Y + 0.27, bedZ]);
   p.put(m.steel, () => rounded(bedWidth + 0.12, 1.61, 0.062, 0.16, 0.055), [x(bedU), Y + 1.27, BED.z1 - 0.016]);
   p.put(m.qWall, () => rounded(bedWidth + 0.24, 1.73, 0.075, 0.21, 0.07), [x(bedU), Y + 1.27, BED.z1 - 0.043]);
   p.put(m.qWall, () => rounded(bedWidth + 0.12, bedDepth + 0.035, 0.09, 0.13), [x(bedU), Y + 2.0, bedZ], [-Math.PI / 2, 0, 0]);
   p.put(m.glow, BOX, [x(bedU), Y + 1.952, bedZ + 0.14], [0, 0, 0], [bedWidth - 0.34, 0.014, 0.062]);
-  p.put(m.sheet, () => rounded(bedWidth - 0.07, bedDepth - 0.095, 0.12, 0.15), [x(bedU), Y + 0.498, bedZ], [-Math.PI / 2, 0, 0]);
-  p.put(m.cover, () => rounded(bedWidth - 0.51, bedDepth - 0.063, 0.075, 0.095), [x(bedU + 0.22), Y + 0.566, bedZ], [-Math.PI / 2, 0, 0]);
+  p.put(m.sheet, () => pad(bedWidth - 0.07, bedDepth - 0.095, 0.12, 0.15, 0.05), [x(bedU), Y + 0.498, bedZ], [-Math.PI / 2, 0, 0]);
+  p.put(m.cover, () => pad(bedWidth - 0.51, bedDepth - 0.063, 0.075, 0.095, 0.034, 0.02), [x(bedU + 0.22), Y + 0.566, bedZ], [-Math.PI / 2, 0, 0]);
   p.put(m.cover, () => rounded(bedWidth - 0.51, 0.15, 0.025, 0.051), [x(bedU + 0.22), Y + 0.53, BED.z1 - 0.036]);
-  const pillow = new THREE.SphereGeometry(1, 16, 10);
-  p.put(m.sheet, pillow, [x(BED.u0 + 0.31), Y + 0.63, bedZ], [0, 0, -R.side * 0.13], [0.23, 0.105, 0.39]);
-  p.put(m.pad, () => rounded(0.95, 0.38, 0.075, 0.11), [x(BED.u0 + 0.10), Y + 0.67, bedZ], [0, Math.PI / 2, 0]);
+  p.put(m.sheet, () => pad(0.45, 0.77, 0.14, 0.12, 0.068, 0.045), [x(BED.u0 + 0.31), Y + 0.625, bedZ], [-Math.PI / 2, R.side * 0.13, 0]);
+  p.put(m.pad, () => pad(0.95, 0.38, 0.075, 0.11, 0.034, 0.02), [x(BED.u0 + 0.10), Y + 0.67, bedZ], [0, Math.PI / 2, 0]);
   for (const du of [-0.70, 0, 0.70]) {
     p.put(m.qDark, () => rounded(0.65, 0.26, 0.035, 0.046), [x(bedU + du), Y + 0.24, BED.z1 + 0.035]);
     p.put(m.frame, BOX, [x(bedU + du), Y + 0.29, BED.z1 + 0.057], [0, 0, 0], [0.16, 0.027, 0.026]);
@@ -404,12 +441,12 @@ function quarters(zone, m) {
   p.put(m.steel, DISC, [x(cab.u), Y + 0.82, cab.z1 - 0.45], [0, 0, 0], [0.12, 0.04, 0.12]);
   p.put(m.qDark, ROD, [x(cab.u), Y + 0.95, cab.z1 - 0.45], [0, 0, 0], [0.025, 0.24, 0.025]);
   // Things kept on the cabinet: a bowl, a small bronze figure on a plinth.
-  p.put(m.pale, () => new THREE.SphereGeometry(1, 16, 8, 0, TAU, Math.PI / 2, Math.PI / 2), [x(cab.u), Y + 0.92, cab.z0 + 1.2], [0, 0, 0], [0.16, 0.1, 0.16]);
+  p.put(m.pale, () => new THREE.SphereGeometry(1, 32, 12, 0, TAU, Math.PI / 2, Math.PI / 2), [x(cab.u), Y + 0.92, cab.z0 + 1.2], [0, 0, 0], [0.16, 0.1, 0.16]);
   p.put(m.black, BOX, [x(cab.u), Y + 0.84, cab.z0 + 1.65], [0, 0, 0], [0.14, 0.08, 0.14]);
   p.put(m.wood, ROD, [x(cab.u), Y + 1.0, cab.z0 + 1.65], [0, 0, 0.2], [0.03, 0.26, 0.03]);
   // The Saurian brandy: a tall blue bottle and a glass.
   const brandy = findable(zone, 'find:quarters-brandy', [x(cab.u), Y + 0.8, cab.z1 - 0.05], [0.2, 0.36, 0.24]);
-  const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.05, 0.3, 12), m.brandy);
+  const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.05, 0.3, 28), m.brandy);
   bottle.position.y = 0.15;
   brandy.add(bottle);
   box(brandy, 0.02, 0.04, 0.02, m.black, 0, 0.32, 0, false);
@@ -433,7 +470,7 @@ function quarters(zone, m) {
   const lamp = [x(DESK.u + 0.61), Y, DESK.z + 0.12];
   p.put(m.steel, DISC, [lamp[0], Y + 0.79, lamp[2]], [0, 0, 0], [0.081, 0.037, 0.081]);
   p.put(m.steel, ROD, [lamp[0], Y + 0.93, lamp[2]], [0, 0, 0], [0.018, 0.25, 0.018]);
-  p.put(m.steel, () => new THREE.CylinderGeometry(0.048, 0.13, 0.054, 22), [lamp[0], Y + 1.055, lamp[2]]);
+  p.put(m.steel, () => new THREE.CylinderGeometry(0.048, 0.13, 0.054, 44), [lamp[0], Y + 1.055, lamp[2]]);
   p.put(m.glow, DISC, [lamp[0], Y + 1.024, lamp[2]], [0, 0, 0], [0.104, 0.013, 0.104]);
   const view = viewer(512, 304, "CAPTAIN'S DESK");
   const holder = new THREE.Group();
@@ -463,7 +500,7 @@ function quarters(zone, m) {
   zone.add(seat);
   const cp = pile();
   chair(cp, m, [x(CHAIR.u), Y, CHAIR.z], 0, m.pad);
-  for (const k of [-1, 1]) cp.put(m.pad, () => rounded(0.09, 0.15, 0.32, 0.035), [x(CHAIR.u) + k * 0.264, Y + 0.61, CHAIR.z - 0.03]);
+  for (const k of [-1, 1]) cp.put(m.pad, () => rounded(0.09, 0.15, 0.32, 0.035, 0, 0.026), [x(CHAIR.u) + k * 0.264, Y + 0.61, CHAIR.z - 0.03]);
   cp.done(seat);
   // A table and a chair by the door, and on the table the three-level chess set: three glass
   // boards one over another on a post, the pieces on them.
@@ -549,8 +586,8 @@ function quarters(zone, m) {
     p.put(m.qDark, BOX, [x(u + 0.55), Y + TALL - 0.021, R.z], [0, 0, 0], [0.022, 0.04, 6.72]);
   }
   // The windows in the outer walls: one over the cabinet in the far wall, one beside the desk.
-  port(p, m, zone, [x(R.far - 0.03), Y + 1.62, R.z + 1.0], -R.side * Math.PI / 2, 'quarters-window-1', 1.0, 0.55);
-  port(p, m, zone, [x(16.3), Y + 1.62, fore - 0.03], Math.PI, 'quarters-window-2', 0.9, 0.55);
+  port(p, { ...m, black: m.seam }, zone, [x(R.far - 0.03), Y + 1.62, R.z + 1.0], -R.side * Math.PI / 2, 'quarters-window-1', 1.0, 0.55);
+  port(p, { ...m, black: m.seam }, zone, [x(16.3), Y + 1.62, fore - 0.03], Math.PI, 'quarters-window-2', 0.9, 0.55);
   p.done(zone);
   // The plate outside the doorway is the corridor's; this one is over the doorway inside.
   plate(zone, "CAPTAIN'S QUARTERS", [x(WALL + 0.02), Y + HEAD + 0.36, R.z], R.side * Math.PI / 2, 1.32, 0.16);
@@ -558,13 +595,15 @@ function quarters(zone, m) {
   const lamps = [];
   for (const [u, dzz, color, power] of [[14.4, 1.6, '#FFF1DC', 9], [15.2, -1.4, '#F2EEFF', 8], [19.0, -2.4, '#FFC79A', 6]]) {
     const lamp = new THREE.PointLight(color, power, 9, 1.2);
-    lamp.position.set(x(u), Y + TALL - 0.5, R.z + dzz);
+    lamp.position.set(x(u), Y + TALL - 0.8, R.z + dzz);
     zone.add(lamp);
     lamps.push(lamp);
   }
   const alert = alarm(lamps);
   alertPanel(zone, alert, 0.05, 0.08, x(WALL + 0.03), Y + HEAD + 0.6, R.z, Math.PI / 2).scale.set(1, 1, 12);
-  return { screen: view, leaves: leaves(zone, m, R, m.qDark), alert, logLamp, pour, pieces, brood, bunk };
+  const doors = leaves(zone, m, R, m.qDark);
+  worn(zone, m, 'enterprise-quarters', [recorder, chess, brandy, herd, ...doors.map(({ leaf }) => leaf)]);
+  return { screen: view, leaves: doors, alert, logLamp, pour, pieces, brood, bunk };
 }
 
 // The briefing room.
@@ -686,26 +725,62 @@ function briefing(zone, m) {
   p.put(m.cool, BOX, [x(R.far - 0.105), Y + 2.32, R.z], [0, 0, 0], [0.016, 0.023, 2.28]);
   // The windows in the outer walls: one in the far wall beside the viewer, and two in the long wall
   // away from the ship's middle, between its ribs.
-  port(p, m, zone, [x(R.far - 0.03), Y + 1.62, R.z + 2.4], -R.side * Math.PI / 2, 'briefing-window-1', 0.9, 0.55);
-  for (const [i, u] of [15.725, 18.225].entries()) port(p, m, zone, [x(u), Y + 1.62, R.z - dz + 0.03], 0, `briefing-window-${i + 2}`, 0.8, 0.55);
+  port(p, { ...m, black: m.seam }, zone, [x(R.far - 0.03), Y + 1.62, R.z + 2.4], -R.side * Math.PI / 2, 'briefing-window-1', 0.9, 0.55);
+  for (const [i, u] of [15.725, 18.225].entries()) port(p, { ...m, black: m.seam }, zone, [x(u), Y + 1.62, R.z - dz + 0.03], 0, `briefing-window-${i + 2}`, 0.8, 0.55);
   p.done(zone);
   plate(zone, 'BRIEFING ROOM', [x(WALL + 0.02), Y + HEAD + 0.36, R.z], R.side * Math.PI / 2, 0.9, 0.16);
   const lamps = [];
   for (const [u, dzz, power] of [[13.8, 0, 4], [16.5, 1.6, 5], [18.6, -1.2, 4]]) {
     const lamp = new THREE.PointLight('#F4F0FF', power, 8, 1.3);
-    lamp.position.set(x(u), Y + TALL - 0.45, R.z + dzz);
+    lamp.position.set(x(u), Y + TALL - 0.7, R.z + dzz);
     zone.add(lamp);
     lamps.push(lamp);
   }
   const alert = alarm(lamps);
   alertPanel(zone, alert, 0.05, 0.08, x(WALL + 0.03), Y + HEAD + 0.6, R.z, Math.PI / 2).scale.set(1, 1, 12);
-  return { screen: view, wall, keys, leaves: leaves(zone, m, R, m.red), alert };
+  const doors = leaves(zone, m, R, m.red);
+  worn(zone, m, 'enterprise-briefing', [...keys, ...doors.map(({ leaf }) => leaf)]);
+  return { screen: view, wall, keys, leaves: doors, alert };
+}
+
+// The rooms' surfaces wear photographed sets (wear.js SETS), each at about its real size and a
+// little stronger than photographed, so that it shows from across the room, and take the room's
+// own shade (shade.js), leaving out what moves. The fill stands in for the light the walls throw
+// back; `ship` names the room, for its fill and what its polished parts mirror.
+const FILLS = {
+  'enterprise-quarters': { sky: ['#FFF4E6', 0.76], ground: ['#D8CCC0', 0.54], walls: [0.32, 0.26, 0.2], lamp: [5, 4.4, 3.6] },
+  'enterprise-briefing': { sky: ['#EEF4FA', 0.66], ground: ['#C8C4C4', 0.46], walls: [0.24, 0.26, 0.28], lamp: [4.4, 5, 5.4] },
+};
+function worn(zone, m, ship, moving) {
+  const { sky, ground, walls, lamp } = FILLS[ship];
+  const light = ([color, power]) => new THREE.Color(color).multiplyScalar(power);
+  palette(ship, { sky: light(sky), ground: light(ground), ahead: new THREE.Color(0, 0, 0) });
+  surroundings(ship, mirrorRoom({ ceiling: [0.12, 0.11, 0.1], floor: [0.02, 0.018, 0.018], walls, bays: 6, lamps: [[lamp, 0.9, 6, 0.006], [lamp, 0.35, 8, 0.003]] }));
+  const base = { ship, room: ship, ahead: 0, tint: '#FBFAF6', dirt: '#4A4038', scale: 2, grime: 0.12, chips: 0, relief: 0.08, contrast: 1, mirror: 0.2, fill: 1 };
+  const enamel = { set: 'plastic', setScale: 0.6, setStrength: [2.5, 3.5, 3.5], mirror: 0.5 };
+  const ceiling = { ...enamel, setScale: 1.2, setStrength: [1.5, 1.2, 1], mirror: 0 };
+  const brushed = { set: 'metal', setScale: 0.3, setStrength: [2, 2, 2.5], spread: 0.15, mirror: 1 };
+  const hide = { set: 'leather', setScale: 0.5, setStrength: [1, 6, 3], grime: 0.25, mirror: 0.4 };
+  const boards = { set: 'veneer', setScale: 0.7, setStrength: [5, 1.2, 2], mirror: 0.6 };
+  const cloth = { set: 'suede', setScale: 0.6, setStrength: [0.4, 2.4, 1], mirror: 0 };
+  const pile = { set: 'carpet', setScale: 0.9, setStrength: [1.2, 4, 1], mirror: 0 };
+  const sets = {
+    qCloth: { ...cloth, setScale: 1.2 }, liner: cloth, alcove: cloth, cover: { ...cloth, setStrength: [0.4, 4, 1] }, sheet: { ...cloth, setScale: 0.4, setStrength: [0.12, 2, 1] },
+    qFloor: pile, bFloor: pile, fur: { ...pile, setScale: 0.3 },
+    pad: hide, seat: hide, top: { ...hide, setScale: 0.7 },
+    wood: boards, trim: boards, table: { ...boards, setScale: 1.2, mirror: 0.8 },
+    steel: brushed, bRib: brushed, lattice: brushed, frame: { ...enamel, mirror: 0.3 },
+    qWall: enamel, qDark: enamel, qCeil: ceiling, pale: enamel, grey: enamel, red: enamel, black: { ...enamel, mirror: 0.3 },
+    bWall: { ...enamel, setScale: 1.2, mirror: 0.2 }, bCeil: ceiling,
+  };
+  for (const [name, set] of Object.entries(sets)) wear(m[name], { ...base, ...set });
+  for (const book of m.books) wear(book, { ...base, ...hide, setScale: 0.25, mirror: 0.2 });
+  occlude(zone, { strength: 0.55, spread: 0.45, floor: 0.35, direct: 1, skip: moving });
 }
 
 export function build({ zones }) {
-  const m = materials();
-  const q = quarters(zones.quarters, m);
-  const b = briefing(zones.briefing, m);
+  const q = quarters(zones.quarters, materials());
+  const b = briefing(zones.briefing, materials());
   return {
     screens: [q.screen, b.screen, b.wall],
     keys: b.keys,
