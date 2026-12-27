@@ -186,168 +186,275 @@ function age(pen, W, H, { glaze = 0.12, cracks = 0, weave = 0.035, edge = 0.35, 
 // The great landscape: three canvases, one behind another
 ///////////////
 
-// Behind: an orange sky with two suns, and mountains under snow.
+// The three paintings use the same 1000 by 570 drawing, with room to look past its edges.
+// The nearest sheet only needs the lower part, from the broken chimneys down.
+function layer(pen, W, H, width, height, top) {
+  pen.clearRect(0, 0, W, H);
+  pen.scale(W / width, H / height);
+  pen.translate((width - 1000) / 2, -top);
+}
+
+function wash(pen, x, y, w, h, colors, across = false) {
+  const g = pen.createLinearGradient(x, y, across ? x + w : x, across ? y : y + h);
+  colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color));
+  pen.fillStyle = g;
+  pen.fillRect(x, y, w, h);
+}
+
+// Scumble across the masonry without carrying any new paint into the gaps.
+function scuff(pen, x, y, w, h, seed, angle, strength) {
+  const roll = dice(seed);
+  pen.save();
+  pen.globalCompositeOperation = 'source-atop';
+  pen.globalAlpha = strength;
+  pen.lineCap = 'round';
+  for (let i = 0; i < 2600; i += 1) {
+    const u = x + roll() * w, v = y + roll() * h;
+    const dry = noise(u / 43, v / 33) + roll() * 0.5;
+    const paint = dry > 0.91 ? [210, 159, 98] : [42, 29, 30];
+    dab(pen, u, v, angle + roll() - 0.5, 5 + roll() * 32, 1 + roll() * 9, paint, 0.13, 0.04 + roll() * 0.11);
+  }
+  pen.restore();
+}
+
+// The first flash under the smoke on the left, the second breaking out of it on the right.
 export function farSky(pen, W, H) {
-  const sky = ramp([[0, '#5A1A12'], [0.22, '#A33A14'], [0.45, '#DC6A1A'], [0.66, '#F59A34'], [0.82, '#FFCE7A'], [1, '#FFE2A8']]);
-  const suns = [[0.27, 0.34, 0.052], [0.39, 0.455, 0.024]];
-  const ridge = (u, k) => (k ? 0.77 : 0.74) - (k ? 0.09 : 0.21) * (0.35 + 0.65 * abs(sin(u * (k ? 9 : 5.2) + (k ? 1 : 0.55)))) * (0.6 + 0.5 * noise(u * 9 + k * 7, 3)) - 0.05 * cloud(u * 22 + k * 5, 1, 3);
-  const at = (u, v) => {
-    for (const k of [1, 0]) {
-      const top = ridge(u, k);
-      if (v > top) {
-        const slope = ridge(u + 0.006, k) - ridge(u - 0.006, k);
-        const fold = cloud(u * 34 + v * 9, v * 20 - u * 14, 3);
-        const sunny = clamp(0.5 - slope * 26 + (fold - 0.5) * 1.8);
-        const snow = smooth(0.17, 0.02, v - top + (fold - 0.5) * 0.12) * (k ? 0.45 : 1);
-        const rock = blend(rgb(k ? '#4A1C22' : '#5A2A38'), rgb(k ? '#9A4426' : '#B8604A'), sunny);
-        const white = blend(rgb('#9A6A7A'), rgb('#FFF0D8'), sunny);
-        return blend(blend(rock, white, snow), rgb('#E88A44'), smooth(top + 0.06, 0.95, v) * (k ? 0.35 : 0.6));
+  layer(pen, W, H, 1440, 800, -115);
+  pen.fillStyle = '#673e35';
+  pen.fillRect(-220, -115, 1440, 800);
+  const roll = dice(2013);
+  const fire = ramp([[0, '#39272b'], [0.28, '#663e37'], [0.50, '#b26742'], [0.70, '#e6a85d'], [0.88, '#ffdc86'], [1, '#fffbd5']]);
+  const soot = rgb('#37252a');
+  const bank = (x, y) => exp(-x * x - y * y);
+  const sky = (u, v) => {
+    const x = u * 1440 - 220, y = v * 800 - 115;
+    const haze = cloud(x / 90, y / 70);
+    const ash = cloud(x / 36 + haze * 2, y / 34 + haze * 2);
+    const blast = bank((x - 785 + 0.37 * (y - 100)) / 72, (y - 122) / 114);
+    const flare = bank((x - 190) / 106, (y - 41) / 71);
+    const light = bank((x - 425) / 520, (y - 205) / 270);
+    const glow = 0.10 + light * 0.50 + flare * 0.33 + blast * (0.39 + ash * 0.53);
+    const c = fire(glow + (haze - 0.5) * 0.37 + (ash - 0.5) * 0.24);
+    // A bent column rises behind the ruins and spreads into an anvil.
+    const smoke = max(bank((x - 95) / 222, (y - 120 - 0.23 * (x - 100)) / 49),
+      bank((x - 207) / 92, (y - 122) / 69), bank((x - 164 - 0.36 * (y - 260)) / 16, (y - 260) / 88) * 0.53,
+      bank((x - 983) / 147, (y - 88) / 144), bank((x - 395) / 67, y / 151) * 0.75);
+    return blend(c, lit(soot, 0.85 + haze * 0.78), smooth(0.16, 0.58, smoke + (ash + haze - 1) * 0.34) * 0.77);
+  };
+  pen.save();
+  pen.translate(-220, -115);
+  const way = (u, v) => 0.4 - 1.15 * smooth(0.42, 0.66, u) + noise(u * 11, v * 10) - 0.5;
+  for (const [n, l, w] of [[2200, 66, 32], [6200, 29, 14], [5100, 14, 6]]) {
+    cover(pen, 1440, 800, sky, { n, l, w, way, seed: n, sway: 0.9, tone: 0.045, bristle: 0, box: [0, 0, 1, 0.78] });
+  }
+  pen.restore();
+  bloom(pen, 123, 264, 290, [233, 158, 90], 0.48, 0.5);
+  for (let i = 0; i < 62; i += 1) {
+    const f = i / 61;
+    const x = 183 - f * f * 96 + 7 * noise(f * 18, 4);
+    bloom(pen, x, 344 - f * 185, 8 + f * 19, soot, 0.13 + 0.09 * f);
+    bloom(pen, x - 48, 360 - f * 106, 6 + f * 10, soot, 0.05);
+  }
+  bloom(pen, 755, 135, 115, [255, 126, 61], 0.39, 1.3);
+  for (let i = 0; i < 194; i += 1) {
+    const t = roll();
+    const x = 689 + t * 150 + (roll() - 0.5) * 110, y = 183 - t * 174 + (roll() - 0.5) * 62;
+    bloom(pen, x, y, 4 + roll() ** 2 * 32, roll() > 0.60 ? [255, 226, 149] : [150, 55, 34], 0.24 + roll() * 0.61);
+  }
+  for (const [x, y, r] of [[790, 102, 31], [771, 131, 29], [759, 152, 22], [786, 75, 11], [409, 138, 12], [232, 61, 5], [259, 77, 8], [178, 52, 6], [-8, 154, 7]]) {
+    bloom(pen, x, y, r * 1.9, [255, 201, 78], 0.6);
+    bloom(pen, x, y, r, [255, 255, 197], 1);
+    dab(pen, x, y, 0.49, r * 0.85, r * 0.37, [255, 255, 197], 0, 0.98);
+  }
+  bloom(pen, 788, 119, 40, [255, 255, 181], 0.94, 1.4);
+  for (let i = 0; i < 46; i += 1) {
+    const x = 748 + roll() * 71, y = 104 + (779 - x) * 1.5 + (roll() - 0.5) * 65;
+    bloom(pen, x, y, 4 + roll() * 14, i % 3 ? [255, 255, 174] : [216, 92, 44], 0.76);
+  }
+  bloom(pen, 891, 259, 19, [255, 180, 110], 0.67, 1.2);
+  wash(pen, -220, 305, 1440, 380, ['#713d3200', '#573332', '#321f25', '#332327']);
+}
+
+// The drum of the Citadel. The high storeys disappear into the smoke above the frame.
+export function city(pen, W, H) {
+  layer(pen, W, H, 1280, 708, -69);
+  const roll = dice(21);
+  const rect = (x, y, w, h, color) => {
+    pen.fillStyle = color;
+    pen.fillRect(x, y, w, h);
+  };
+  const gold = [255, 194, 94], white = [255, 251, 183];
+  const center = 547;
+  // Distant blocks, just visible through the dust.
+  for (let i = 0; i < 90; i += 1) {
+    const x = roll() * 1280 - 140;
+    const y = 316 + roll() * 106;
+    const w = roll() * 30 + 4;
+    rect(x, y, w, 510 - y, ink([58, 37, 40], 0.18 + roll() * 0.28));
+    rect(x, y, 2, 460 - y, '#f7ba7435');
+  }
+  wash(pen, -140, 382, 1280, 257, ['#623d3900', '#4b3030', '#30252a']);
+  // The great belts bow down very slightly between their ends.
+  const belt = (radius, y, h, light) => {
+    const bow = (t) => 10 * (1 - t * t);
+    for (let i = 0; i < 80; i += 1) {
+      const t = i / 40 - 1;
+      const x = center + radius * t;
+      const shine = 0.55 + 0.22 * cos(t * 5 + 2) + roll() * 0.20;
+      const top = y + bow(t);
+      rect(x, top, radius / 40 + 1, h, ink(lit([132, 75, 54], shine)));
+      rect(x, top, radius / 40 + 1, 2, ink(gold, shine * light));
+      rect(x, top + h - 3, radius / 40 + 1, 5, '#311f25aa');
+    }
+  };
+  const tier = (r, top, bottom, bright) => {
+    wash(pen, center - r, top, r * 2, bottom - top, ['#6c433b', '#3b2729', '#603832', '#4d3031', '#261f24', '#96523b'], true);
+    for (let i = -10; i < 10; i += 1) {
+      const t = sin(i * PI / 20);
+      const x = center + t * r;
+      const w = r * (sin((i + 1) * PI / 20) - t);
+      const y = top + roll() * 13;
+      rect(x, y, w * 0.75, bottom - y, ink([30, 21, 27], roll() * 0.52));
+      rect(x, y, 1 + w * 0.12, bottom - y, ink(gold, 0.08 + roll() * 0.23));
+      if (bright) {
+        const hot = i === 4 || i === 5 || i === -7;
+        for (let j = 0; j < 3; j += 1) {
+          const height = (bottom - top) / 4;
+          rect(x + 2, y + height * (j + 0.52), w * 0.80, height * 0.82, ink(hot ? white : gold, hot ? 0.24 + roll() * 0.38 : roll() * 0.16));
+        }
       }
     }
-    let c = sky(v * 1.15 + (cloud(u * 3 + v * 2, v * 9, 4) - 0.5) * 0.3);
-    const wisp = cloud(u * 4 - v * 3, v * 15 + sin(u * 6) * 0.8, 4);
-    c = blend(c, rgb(v < 0.35 ? '#7A2A1E' : '#C8501E'), smooth(0.54, 0.72, wisp) * 0.75);
-    c = blend(c, rgb('#FFDF9A'), smooth(0.63, 0.8, cloud(u * 5 + 3, v * 19 + sin(u * 5), 4)) * 0.7 * smooth(0.1, 0.5, v));
-    for (const [x, y, r] of suns) {
-      const d = hypot((u - x) * W / H, v - y);
-      c = blend(c, rgb('#FFE9B0'), exp(-d / (r * 3.2)) * 0.85);
-      if (d < r) c = rgb('#FFFBEA');
-    }
-    return c;
   };
-  const way = (u, v) => (v > ridge(u, 0) ? 0.9 * Math.sign(ridge(u + 0.01, 0) - ridge(u - 0.01, 0)) : sin(u * 6 + v * 5) * 0.35);
-  cover(pen, W, H, at, { n: 700, l: 90, w: 26, way, seed: 3 });
-  cover(pen, W, H, at, { n: 2600, l: 40, w: 9, way, seed: 4 });
-  cover(pen, W, H, at, { n: 2600, l: 18, w: 5, way, seed: 5, box: [0, 0.35, 1, 0.86] });
-  for (const [x, y, r] of suns) {
-    bloom(pen, x * W, y * H, r * H * 5, [255, 214, 130], 0.5);
-    pen.fillStyle = '#FFFDF2';
-    pen.beginPath();
-    pen.arc(x * W, y * H, r * H, 0, TAU);
-    pen.fill();
+  tier(90, -69, 102, false);
+  for (const [x, y, w] of [[451, 23, 13], [477, -27, 12], [577, 17, 33], [634, 34, 9]]) {
+    wash(pen, x, y, w, 95 - y, ['#452728', '#723d34', '#39242a'], true);
   }
+  belt(90, 68, 12, 0.33);
+  tier(106, 86, 164, false);
+  belt(113, 131, 15, 0.49);
+  tier(110, 152, 304, true);
+  belt(125, 144, 20, 0.72);
+  for (const [x, y, r] of [[409, 237, 95], [658, 218, 89], [532, 250, 43]]) {
+    bloom(pen, x, y, r, gold, 0.64, 1.06);
+    bloom(pen, x, y, r * 0.47, white, 0.71, 1.1);
+  }
+  // A palisade of uneven fins, some in silhouette and some catching the fire edge-on.
+  for (let i = 0; i < 65; i += 1) {
+    const x = 298 + roll() * 489;
+    if (x > 467 && x < 654 && roll() < 0.7) continue;
+    const y = 131 + roll() * 129 - (i % 6 === 0 ? 55 : 0);
+    const w = 2 + roll() * 9;
+    const foot = 312 + roll() * 19;
+    const shade = roll();
+    poly(pen, [[x, foot], [x + w * 0.25, y], [x + w * 0.55, y - 6], [x + w, foot]], ink([54, 32, 33], 0.38 + shade * 0.59));
+    rect(x + w * 0.23, y, 0.8 + roll() * 1.7, foot - y, ink(gold, 0.17 + roll() * 0.54));
+    if (shade < 0.27) {
+      rect(x + w * 0.5, y + 9, 2, (foot - y) * 0.73, ink(white));
+      bloom(pen, x + w * 0.5, y + (foot - y) * 0.54, 10, white, 0.78, 5.5);
+    }
+  }
+  // Windows blazing through the struts, each carrying a narrow reflection.
+  for (const [x, y, w, h] of [[371, 200, 6, 63], [397, 217, 12, 51], [420, 204, 8, 44], [513, 228, 4, 36], [600, 207, 31, 25], [634, 219, 5, 56], [666, 211, 9, 55]]) {
+    bloom(pen, x + w / 2, y + h / 2, 16 + w, gold, 0.64, 1.6);
+    wash(pen, x, y, w, h, ['#ffe9a888', '#fffbc5', '#fff2ae95']);
+    rect(x - 3, y - 27, 1.7, h + 44, '#ffe69cc9');
+  }
+  for (const [x, y, w] of [[318, 161, 23], [353, 172, 7], [386, 191, 5], [407, 161, 4], [436, 207, 8], [466, 174, 15], [533, 113, 5], [568, 148, 6], [582, 84, 3], [631, 130, 7], [682, 176, 5], [731, 215, 9]]) {
+    poly(pen, [[x - 3, 302], [x, y], [x + w, y - 4], [x + w + 3, 302]], '#462925bd');
+    rect(x + w, y, 1.5, 277 - y, '#ffdf88a1');
+  }
+  // The low terraces are lost in shadow, with only the broken edges lit.
+  tier(222, 288, 375, false);
+  belt(227, 280, 17, 0.32);
+  tier(255, 337, 435, false);
+  belt(260, 327, 10, 0.35);
+  for (let i = 0; i < 19; i += 1) {
+    const x = 282 + i * 29;
+    const y = 318 + roll() * 42;
+    const s = (x - center) * 0.11;
+    poly(pen, [[x + s, 423], [x, y], [x + 13, y], [x + s + 23, 423]], '#40282a');
+    trail(pen, [[x, y + 34], [x, y], [x + 13, y], [x + s + 21, 408]], 2.5, '#d5936b30');
+  }
+  belt(290, 400, 46, 0.32);
+  for (let i = 0; i < 65; i += 1) {
+    const x = 254 + roll() * 570, y = 387 + roll() * 87;
+    rect(x, y, 6 + roll() * 60, 2 + roll() * 20, ink([40, 29, 33], roll() * 0.54));
+  }
+  // The fractured west ramp and the recessed gate beneath the drum.
+  poly(pen, [[239, 403], [283, 324], [368, 326], [306, 402]], '#633834');
+  poly(pen, [[281, 392], [324, 353], [356, 353], [307, 392]], '#ffd08b70');
+  poly(pen, [[467, 402], [468, 344], [501, 315], [544, 315], [544, 406]], '#42292a');
+  trail(pen, [[481, 384], [481, 345], [504, 319], [532, 319]], 5, '#dda76f50');
+  rect(511, 343, 19, 77, '#301e22');
+  bloom(pen, 533, 21, 218, [74, 49, 44], 0.88, 0.78);
+  for (const [x, y, w] of [[450, 16, 13], [479, 53, 24], [523, 84, 12], [607, -12, 19], [631, 35, 8]]) {
+    wash(pen, x, y, w, 136 - y, ['#291e248c', '#a8634373', '#3d2729ad'], true);
+  }
+  bloom(pen, 695, 80, 115, [199, 91, 54], 0.27, 1.4);
+  bloom(pen, 386, 240, 65, white, 0.34, 0.8);
+  bloom(pen, 644, 210, 73, gold, 0.51, 1.2);
+  bloom(pen, 540, 177, 141, [235, 121, 54], 0.28, 0.87);
+  bloom(pen, 704, 230, 57, white, 0.33, 1.3);
+  bloom(pen, 357, 392, 275, [173, 124, 84], 0.41, 0.43);
+  bloom(pen, 721, 373, 220, [147, 116, 92], 0.49, 0.47);
+  scuff(pen, 254, 0, 568, 455, 67, PI / 2, 0.28);
 }
 
-// In the middle: the city under its dome, on its rock, over a red plain. Clear where nothing is.
-export function city(pen, W, H) {
-  pen.clearRect(0, 0, W, H);
-  const X = 0.56 * W;
-  const ground = 0.80 * H;
-  const R = 0.62 * H;
-  const roll = dice(21);
-  pen.lineCap = 'round';
-  // The plain, running off to a haze, and the rock the city stands on.
-  const plain = (u, v) => {
-    const edge = 0.80 + 0.03 * sin(u * 8) + 0.02 * noise(u * 12, 2);
-    const mound = exp(-(((u - 0.56) / 0.24) ** 2)) * 0.10;
-    if (v < edge - mound) return null;
-    const f = clamp((v - edge + mound) / 0.25);
-    const n = cloud(u * 26, v * 40, 3);
-    return blend(blend(rgb('#C8602C'), rgb('#6A1A14'), f), rgb(n > 0.55 ? '#E88A3A' : '#3E0E10'), abs(n - 0.5) * 1.6);
-  };
-  cover(pen, W, H, plain, { n: 1500, l: 30, w: 8, way: (u) => 0.12 * sin(u * 9), seed: 6, box: [0, 0.64, 1, 1.02] });
-  // Behind the towers the air inside the dome, gold at the foot.
-  pen.save();
-  pen.beginPath();
-  pen.arc(X, ground, R, PI, TAU);
-  pen.closePath();
-  pen.clip();
-  const air = pen.createLinearGradient(0, ground - R, 0, ground);
-  air.addColorStop(0, 'rgba(120,60,50,0.55)');
-  air.addColorStop(0.6, 'rgba(236,140,60,0.65)');
-  air.addColorStop(1, 'rgba(255,220,140,0.9)');
-  pen.fillStyle = air;
-  pen.fillRect(X - R, ground - R, R * 2, R);
-  // The towers, the far ones first: tapering, round shouldered, needles on their heads, lit from the left.
-  const towers = [];
-  for (let k = 0; k < 46; k += 1) {
-    const far = 1 - k / 46;
-    const off = (roll() - 0.5) * 1.7;
-    towers.push([off, (0.28 + 0.62 * (1 - abs(off)) ** 1.1) * (0.62 + roll() * 0.4) * (far > 0.4 ? 1 : 0.72), 0.018 + roll() * 0.03, far]);
-  }
-  towers.push([0.02, 0.93, 0.06, 0.25], [-0.17, 0.74, 0.045, 0.2], [0.21, 0.70, 0.045, 0.2], [-0.4, 0.5, 0.05, 0.1], [0.45, 0.46, 0.05, 0.1]);
-  for (const [off, high, wide, far] of towers) {
-    const x = X + off * R * 0.92;
-    const tall = high * R * 0.97;
-    const w = wide * R;
-    const dim = blend(rgb('#4A1E22'), rgb('#C07040'), far);
-    const hot = blend(rgb('#FFE6A8'), rgb('#F0A860'), far);
-    for (let s = -4; s <= 4; s += 1) {
-      const t = s / 4;
-      const c = blend(hot, dim, smooth(-1.0, 0.35, t));
-      const top = ground - tall * (1 - 0.16 * t * t);
-      trail(pen, [[x + t * w * 1.5, ground], [x + t * w * 1.05, ground - tall * 0.45], [x + t * w * 0.62, top + tall * 0.12], [x + t * w * 0.2, top]], w * 0.36, ink(c, 0.95));
-    }
-    trail(pen, [[x, ground - tall], [x, ground - tall * 1.12]], max(1, w * 0.13), ink(hot, 0.9));
-    if (far < 0.75) for (let j = 0; j < 9; j += 1) {
-      const y = ground - tall * (0.1 + 0.75 * roll());
-      pen.fillStyle = ink([255, 238, 180], 0.75);
-      pen.fillRect(x + (roll() - 0.3) * w * 0.9, y, max(1, w * 0.12), max(1.4, w * 0.3));
-    }
-    if (far < 0.5) for (const b of [0.3, 0.55, 0.72]) trail(pen, [[x - w * 1.2, ground - tall * b], [x, ground - tall * b + w * 0.3], [x + w * 1.2, ground - tall * b]], w * 0.16, ink(blend(hot, dim, 0.35), 0.9));
-  }
-  bloom(pen, X, ground, R * 0.9, [255, 214, 130], 0.55, 0.35);
-  pen.restore();
-  // The dome: ribs, bands, and the light it catches, white hot on the suns' side.
-  for (let k = 1; k < 12; k += 1) {
-    const a = PI + (k / 12) * PI;
-    trail(pen, Array.from({ length: 14 }, (_, i) => { const b = (i / 13) * (PI / 2); return [X + cos(a) * R * cos(b), ground - sin(b) * R]; }), 1.3, 'rgba(255,226,170,0.30)');
-  }
-  for (const b of [0.3, 0.62, 0.95, 1.22]) trail(pen, Array.from({ length: 24 }, (_, i) => { const a = PI + (i / 23) * PI; return [X + cos(a) * R * cos(b), ground - sin(b) * R - sin(a) * R * 0.05]; }), 1.2, 'rgba(255,226,170,0.26)');
-  for (let k = 0; k < 90; k += 1) {
-    const a = PI + (k / 90) * PI;
-    const s = clamp(cos(a + 0.75 - TAU) * -1);
-    const c = blend(rgb('#D87A34'), rgb('#FFF6DC'), s ** 2);
-    dab(pen, X + cos(a) * R, ground + sin(a) * R, a + PI / 2, R * 0.06, 2.2 + 5 * s ** 3, c, 0, 0.55 + 0.45 * s);
-  }
-  for (let k = 0; k < 26; k += 1) {
-    const a = PI * 1.16 + (k / 26) * 0.75;
-    dab(pen, X + cos(a) * R * 0.91, ground + sin(a) * R * 0.91, a + PI / 2, R * 0.07, 5 * sin((k / 26) * PI) + 1, [255, 246, 220], 0, 0.28);
-  }
-  // Its foot: the ring wall and the road that comes down from the gate.
-  for (let k = 0; k < 120; k += 1) {
-    const t = roll() * 2 - 1;
-    dab(pen, X + t * R * 1.06, ground + 3 + roll() * H * 0.035, 0, 16, 6, blend(rgb('#F0A050'), rgb('#4A1814'), smooth(-0.9, 0.6, t + roll() * 0.5)), 0, 1, 0.15);
-  }
-  for (let k = 0; k < 90; k += 1) {
-    const t = k / 90;
-    const x = X - 0.05 * W + sin(t * 4.4) * W * 0.07 * (0.3 + t) - t * W * 0.10;
-    dab(pen, x + (roll() - 0.5) * 30 * t, ground + H * 0.03 + t * H * 0.18, 0, 8 + 60 * t, 2 + 6 * t, blend(rgb('#FFD890'), rgb('#C87038'), roll()), 0, 0.9, 0.1);
-  }
-}
-
-// In front: deep red grass on a rise, and two silver-leaved trees. Clear where nothing is.
-export function nearGrass(pen, W, H) {
-  pen.clearRect(0, 0, W, H);
+// Broken piers and fallen plates in front of the ring wall.
+export function wreckage(pen, W, H) {
+  layer(pen, W, H, 1104, 420, 180);
   const roll = dice(31);
-  const rise = (u) => 0.80 - 0.16 * smooth(0.45, 0, u) - 0.10 * smooth(0.72, 1, u) + 0.02 * sin(u * 14);
-  pen.lineCap = 'round';
-  cover(pen, W, H, (u, v) => (v < rise(u) + 0.085 ? null : blend(rgb('#7A1A14'), rgb('#1E0508'), clamp((v - rise(u)) * 4))), { n: 700, l: 26, w: 16, way: () => -1.3, seed: 7, box: [0, 0.68, 1, 1.05] });
-  for (let k = 0; k < 3400; k += 1) {
-    const u = roll();
-    const deep = roll() ** 1.1;
-    const y = (rise(u) + deep * 0.36) * H;
-    const c = blend(rgb(roll() > 0.75 ? '#FF9A50' : '#D8401E'), rgb('#3A0A0C'), clamp(deep * 1.1 + roll() * 0.4 - 0.15));
-    dab(pen, u * W, y, -PI / 2 + (roll() - 0.5) * 0.7 + 0.2 * sin(u * 20), 14 + 26 * deep, 1.4 + 1.6 * deep, c, (roll() - 0.5) * 0.3, 0.95);
-  }
-  // The trees: pale limbs that fork, and leaves like small coins of silver, warm where the suns strike.
-  const leaves = [];
-  const grow = (x, y, a, l, w, n) => {
-    const tx = x + cos(a) * l;
-    const ty = y + sin(a) * l;
-    dab(pen, (x + tx) / 2, (y + ty) / 2, a, l * 1.05, w, rgb('#3A1A1C'), 0.05, 1);
-    dab(pen, (x + tx) / 2 - w * 0.22, (y + ty) / 2, a, l * 1.0, w * 0.35, rgb('#F0B888'), 0.05, 0.9);
-    if (n < 3) for (let j = 0; j < 26; j += 1) leaves.push([tx + (roll() - 0.5) * l * 2.6, ty + (roll() - 0.5) * l * 2.0]);
-    if (!n) return;
-    const forks = n > 3 ? 2 : 3;
-    for (let j = 0; j < forks; j += 1) grow(tx, ty, a + (j - (forks - 1) / 2) * (0.62 + roll() * 0.2) + (roll() - 0.5) * 0.3, l * (0.7 + roll() * 0.12), w * 0.62, n - 1);
+  const stone = rgb('#432f31');
+  const glint = rgb('#dda874');
+  const ruin = (x, y, w, base) => {
+    const h = base - y;
+    const side = w * 0.29;
+    wash(pen, x, y, w, h, ['#301f26', '#412a2c', '#372429', '#533737'], true);
+    poly(pen, [[x + w, y], [x + w + side, y + 4], [x + w + side, base], [x + w, base]], '#291f26');
+    for (let i = 0; i < 6; i += 1) {
+      const d = roll() * w;
+      const top = y - roll() ** 3 * w * 0.74;
+      pen.fillStyle = ink(stone, 0.85);
+      pen.fillRect(x + d, top, w * 0.13, base - top);
+      pen.fillStyle = ink(glint, roll() * 0.24);
+      pen.fillRect(x + d, top, 1.4, h * 0.81);
+    }
+    trail(pen, [[x, base], [x, y], [x + w, y]], 1.4, '#d5a07432');
   };
-  grow(W * 0.085, H * 0.74, -PI / 2 + 0.12, H * 0.17, 13, 4);
-  grow(W * 0.945, H * 0.80, -PI / 2 - 0.16, H * 0.12, 9, 3);
-  for (const [x, y] of leaves) {
-    const t = roll();
-    dab(pen, x, y, roll() * PI, 5 + roll() * 6, 3 + roll() * 2, blend(rgb(t > 0.6 ? '#FFF2D8' : t > 0.25 ? '#C8B8B4' : '#6A5058'), rgb('#FFB060'), roll() * 0.4), 0, 0.95);
+  for (const [x, y, w] of [[-31, 356, 36], [22, 287, 24], [47, 372, 28], [79, 311, 13], [98, 309, 42], [148, 397, 21], [207, 346, 32], [413, 350, 21], [600, 345, 25], [776, 367, 18], [815, 388, 19], [889, 301, 23], [912, 207, 12], [931, 267, 11], [969, 337, 31]]) {
+    ruin(x, y, w, 498);
   }
+  pen.fillStyle = '#372327';
+  pen.fillRect(904, 200, 36, 14);
+  wash(pen, -52, 403, 1104, 197, ['#422b2d00', '#3b292b', '#2a2027']);
+  for (let i = 0; i < 57; i += 1) {
+    const x = roll() * 1104 - 52;
+    const y = 430 + roll() * 79;
+    ruin(x, y - roll() * 43, 5 + roll() * 32, y + 13);
+  }
+  const slab = (x, y, w, rise, bright) => {
+    const h = w * (0.06 + roll() * 0.13);
+    const edge = [[x, y], [x + w, y + rise]];
+    poly(pen, [...edge, [x + w - 9, y + rise + h], [x - 15, y + h * 0.7]], ink(blend(stone, glint, bright)));
+    poly(pen, [[x - 15, y + h * 0.7], [x + w - 9, y + rise + h], [x + w - 9, y + rise + h + 4], [x - 15, y + h + 3]], '#211c22a8');
+    trail(pen, edge, 0.8 + roll() * 2.2, ink(glint, bright + 0.15));
+  };
+  for (let i = 0; i < 190; i += 1) {
+    const x = roll() * 1104 - 52, y = 443 + roll() * 157;
+    const w = 8 + roll() * 91;
+    slab(x, y, w, (roll() - 0.5) * w * 0.48, roll() ** 4 * 0.39);
+  }
+  slab(393, 473, 74, 18, 0.57);
+  slab(461, 493, 83, -24, 0.45);
+  slab(514, 509, 66, -31, 0.98);
+  slab(589, 482, 96, 5, 0.34);
+  slab(769, 463, 21, 7, 0.83);
+  dab(pen, 537, 501, -0.46, 51, 8, [255, 230, 183], 0.03, 0.72);
+  bloom(pen, 529, 503, 81, [236, 192, 124], 0.24, 0.48);
+  bloom(pen, 131, 438, 232, [143, 77, 56], 0.40, 0.69);
+  bloom(pen, 868, 452, 160, [157, 92, 55], 0.32, 0.9);
+  wash(pen, -52, 516, 1104, 84, ['#24192000', '#291921bf']);
+  scuff(pen, 0, 382, 1000, 198, 124, 0, 0.55);
 }
 
 ///////////////
