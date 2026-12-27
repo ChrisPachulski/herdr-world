@@ -467,12 +467,12 @@ export const FIT = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  ramp: 4000,                                       // the inside of the stern doorway
+  ramp: 9600,                                       // the inside of the stern doorway
   hold: 48500,
   bunk: 15750,                                      // the alcove, the corridor and the ladder
   cockpit: 30000,                                   // the cockpit, the ladder's head and the crawlspace
   entry: 3000,                                      // what is hung round the hull outside while boarding
-  seen: 92800,
+  seen: 99700,
 };
 
 // How long the jump to hyperspace plays, seconds.
@@ -521,7 +521,7 @@ export const AREAS = {
       id: 'ramp',
       name: 'The ramp',
       zone: 'hold',
-      budget: 4000,
+      budget: 10800,
       lights: 0,
       spawn: { at: [0, 0, STERN.z + 0.3], facing: Math.PI },
       shapes: [
