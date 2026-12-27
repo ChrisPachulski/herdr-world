@@ -95,14 +95,14 @@ export const SCREEN = {
 // zones through its doorways may hold.
 export const BUDGET = {
   transporter: 15000,
-  bridge: 45000,
+  bridge: 150000,                                   // its chairs, rails and consoles are rounded, not boxed
   turbolift: 40000,                                 // the lift and the corridors of every deck
   quarters: 25000,                                  // the captain's quarters and the briefing room
   engineering: 35000,
   sickbay: 25000,
   shuttlebay: 20000,
   entry: 3000,                                      // what is built round the hull outside
-  seen: 110000,
+  seen: 215000,
 };
 
 // The live decks and the dimensions their builders share.
@@ -442,7 +442,7 @@ export const BRIDGE = (() => {
       name: 'Bridge',
       zone: 'bridge',
       origin: LAYOUT.bridge.at,
-      budget: 45000,
+      budget: 150000,
       lights: 5,
       spawn: { at: [CX, CY, CZ - 5.0], facing: Math.PI },
       shapes: [

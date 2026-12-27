@@ -4,7 +4,7 @@ import { THREE, basic, canvasTex, fitFont, glow, place, sign, std, text } from '
 import { BRIDGE, TURBOLIFT } from './plan.js';
 import { factor, SECONDS as WARP_SECONDS } from './warp.js';
 import { warpTelemetry } from './flight.js';
-import { EMPTY, FACE, STATE, WORD, findable, found, keep, kelvinMaterials, ranked, recall, sessionKey, mirrorRoom } from './kit.js';
+import { EMPTY, FACE, STATE, WORD, findable, found, keep, kelvinMaterials, ranked, recall, roundedBox, sessionKey, smoothed, mirrorRoom } from './kit.js';
 import { occlude, palette, reflect, surroundings, wear } from '../../../storyboard/shipkit.js';
 import { join, markOf, pending } from '../fixed.js';
 
@@ -84,8 +84,31 @@ function mesh(parent, geometry, material) {
   return object;
 }
 
-const block = (g, m, w, h, d, x, y, z) => place(g, pending(() => new THREE.BoxGeometry(w, h, d), m), x, y, z, false);
-const drum = (g, m, top, base, h, x, y, z, n = 20) => place(g, pending(() => new THREE.CylinderGeometry(top, base, h, n), m), x, y, z, false);
+// A box with its edges eased, so they catch the light. Slivers, glass and lamps keep plain edges:
+// nothing would show on them.
+const block = (g, m, w, h, d, x, y, z, r = 0.012) => place(g, pending(() => {
+  const thin = Math.min(w, h, d);
+  const sliver = thin < 0.018 || (thin < 0.03 && Math.max(w, h, d) < 0.3);
+  return sliver || !m.isMeshStandardMaterial ? new THREE.BoxGeometry(w, h, d) : roundedBox(w, h, d, Math.min(r, thin * 0.34));
+}, m), x, y, z, false);
+
+// A turned part, its rims eased the same way.
+const drum = (g, m, top, base, h, x, y, z, n = 20) => place(g, pending(() => {
+  const wide = Math.max(top, base);
+  const sides = Math.max(n, wide > 0.1 ? 32 : wide > 0.036 ? 24 : 14);
+  if (h < 0.02 || wide > 0.5 || wide < 0.023 || !m.isMeshStandardMaterial) return new THREE.CylinderGeometry(top, base, h, sides);
+  const r = Math.min(0.009, h * 0.3, top * 0.4, base * 0.4);
+  const ease = (radius, end) => [0, 1].map((i) => {
+    const a = (Math.PI / 2) * (end < 0 ? i : 1 - i);
+    return [radius - r + r * Math.sin(a), end * (h / 2 - r + r * Math.cos(a))];
+  });
+  return turned([[0, -h / 2], ...ease(base, -1), ...ease(top, 1), [0, h / 2]], sides, 0.9);
+}, m), x, y, z, false);
+const turned = (profile, sides, crease) => skinOf(Array.from({ length: sides + 1 }, (_, i) => {
+  const a = (i / sides) * TAU;
+  return profile.map(([r, y]) => [r * Math.sin(a), y, r * Math.cos(a)]);
+}), crease);
+const lathe = (g, m, profile, sides = 24) => mesh(g, () => turned(profile, sides), m);
 
 function roundShape(w, h, r) {
   const x = w / 2;
@@ -103,33 +126,123 @@ function roundShape(w, h, r) {
   return s;
 }
 
-function solid(g, m, shape, depth, bevel = 0) {
-  return mesh(g, () => new THREE.ExtrudeGeometry(shape, {
-    depth, curveSegments: 4, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1,
-  }), m);
+// An outline given depth, `bevel` outside its line and past both its faces, with its edges turned
+// to a radius of `r` inside that size.
+function solid(g, m, shape, depth, bevel = 0, r = bevel) {
+  return mesh(g, () => smoothed(new THREE.ExtrudeGeometry(shape, {
+    depth: depth + 2 * (bevel - r), curveSegments: 5, bevelEnabled: r > 0, bevelThickness: r, bevelSize: r, bevelOffset: bevel - r, bevelSegments: r < 0.01 ? 2 : 3,
+  }).translate(0, 0, r - bevel)), m);
 }
 
-function cushion(g, m, w, h, d, x, y, z, tilt = 0) {
-  const shape = solid(g, m, roundShape(w, h, Math.min(w, h) * 0.14), d, 0.012);
+// A panel or a pad, 12 mm larger all round than its numbers: its edges turn to a radius of `r`,
+// and its two faces swell by `puff` where it is upholstery.
+function cushion(g, m, w, h, d, x, y, z, tilt = 0, { r = 0.016, puff = 0, corner = Math.min(w, h) * 0.14 + 0.012 } = {}) {
+  const [wide, tall, deep] = [w + 0.024, h + 0.024, d + 0.024];
+  const edge = Math.min(r, deep * 0.46, wide * 0.4, tall * 0.4);
+  const shape = padded(g, m, () => roundShape(wide, tall, Math.min(Math.max(corner, edge * 1.1), wide * 0.48, tall * 0.48)), deep, edge, puff);
   shape.position.set(x, y, z);
   shape.rotation.x = tilt;
   return shape;
 }
 
-function polygon(points) {
-  return new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+// The pad itself, from -12 mm: loops of the outline drawn in from the back's middle over the
+// rounded edge to the front's.
+function padded(g, m, outline, deep, r, puff = 0) {
+  return mesh(g, () => {
+    const line = [];
+    const corners = outline().getPoints(puff ? 5 : Math.min(deep, r * 4) < 0.05 ? 3 : 4);
+    corners.forEach((p, i) => {
+      const next = corners[(i + 1) % corners.length];
+      const long = p.distanceTo(next);
+      if (long < 1e-5) return;
+      const cuts = puff ? Math.ceil(long / 0.15) : 1;
+      for (let k = 0; k < cuts; k += 1) line.push(p.clone().lerp(next, k / cuts));
+    });
+    const count = line.length;
+    const inward = line.map((p, i) => {
+      const a = p.clone().sub(line[(i + count - 1) % count]).normalize();
+      const b = line[(i + 1) % count].clone().sub(p).normalize();
+      return new THREE.Vector2(-a.y - b.y, a.x + b.x).divideScalar(1 + a.dot(b));
+    });
+    const flat = line.map((p, i) => p.clone().addScaledVector(inward[i], r));
+    const box = new THREE.Box2().setFromPoints(flat);
+    const middle = box.getCenter(new THREE.Vector2());
+    const half = box.getSize(new THREE.Vector2()).multiplyScalar(0.5);
+    const rings = puff ? [0, 0.42, 0.78] : [0];
+    const turns = puff ? 4 : deep < 0.06 ? 2 : 3;
+    const rows = [];
+    for (let j = 0; j <= count; j += 1) {
+      const i = j % count;
+      const over = (k, z, out) => {
+        const p = middle.clone().lerp(flat[i], k);
+        const [u, v] = [(p.x - middle.x) / half.x, (p.y - middle.y) / half.y];
+        return [p.x, p.y, z + out * puff * (1 - u * u) * (1 - v * v) * (1 - k ** 8)];
+      };
+      const round = (k, front) => {
+        const a = (Math.PI / 2) * (k / turns);
+        const p = line[i].clone().addScaledVector(inward[i], r * (1 - Math.sin(a)));
+        return [p.x, p.y, front ? deep - 0.012 - r * (1 - Math.cos(a)) : r * (1 - Math.cos(a)) - 0.012];
+      };
+      const edge = Array.from({ length: turns + 1 }, (_, k) => k);
+      rows.push([
+        ...rings.map((k) => over(k, -0.012, -1)), ...edge.map((k) => round(k, false)),
+        ...edge.reverse().map((k) => round(k, true)), ...rings.toReversed().map((k) => over(k, deep - 0.012, 1)),
+      ]);
+    }
+    return skinOf(rows, puff ? 1 : 0.7);
+  }, m);
+}
+
+// An outline through these points, its corners cut round by up to `r`.
+function polygon(points, r = 0) {
+  const at = points.map(([x, y]) => new THREE.Vector2(x, y));
+  if (!r) return new THREE.Shape(at);
+  const shape = new THREE.Shape();
+  at.forEach((p, i) => {
+    const toward = (q) => p.clone().lerp(q, Math.min(0.49, r / p.distanceTo(q)));
+    const a = toward(at[(i + at.length - 1) % at.length]);
+    const b = toward(at[(i + 1) % at.length]);
+    if (i) shape.lineTo(a.x, a.y);
+    else shape.moveTo(a.x, a.y);
+    shape.quadraticCurveTo(p.x, p.y, b.x, b.y);
+  });
+  shape.closePath();
+  return shape;
+}
+
+// A rounded post through levels [y, half its width, half its depth, how far forward], eased from
+// one to the next.
+function pillar(g, m, levels, r, steps = 8) {
+  const slope = (i, c) => {
+    const [a, b] = [levels[Math.max(0, i - 1)], levels[Math.min(levels.length - 1, i + 1)]];
+    return (b[c] - a[c]) / (b[0] - a[0]);
+  };
+  const rows = [];
+  for (let i = 1; i < levels.length; i += 1) {
+    const [low, high] = [levels[i - 1], levels[i]];
+    const rise = high[0] - low[0];
+    for (let k = i > 1 ? 1 : 0; k <= steps; k += 1) {
+      const t = k / steps;
+      rows.push([low[0] + rise * t, ...[1, 2, 3].map((c) => (2 * t ** 3 - 3 * t * t + 1) * low[c] + (t ** 3 - 2 * t * t + t) * rise * slope(i - 1, c)
+        + (3 * t * t - 2 * t ** 3) * high[c] + (t ** 3 - t * t) * rise * slope(i, c))]);
+    }
+  }
+  return surface(g, m, rows.map(([y, wide, deep, ahead]) => {
+    const loop = roundShape(wide * 2, deep * 2, r).getPoints(6).map((p) => [p.x, y, ahead - p.y]);
+    return [...loop, loop[0]];
+  }));
 }
 
 function rim(g, m, w, h, thick, radius, x, y, z, depth = 0.025) {
   const shape = roundShape(w, h, radius);
   shape.holes.push(new THREE.Path(roundShape(w - thick * 2, h - thick * 2, Math.max(0.014, radius - thick)).getPoints(4)));
-  const part = solid(g, m, shape, depth);
+  const part = solid(g, m, shape, depth, 0, Math.min(0.007, thick * 0.3));
   part.position.set(x, y, z);
   return part;
 }
 
 const surface = (g, m, rows) => mesh(g, () => skinOf(rows), m);
-function skinOf(rows) {
+function skinOf(rows, crease = 0.6) {
   const positions = [];
   const columns = rows[0].length;
   for (let i = 1; i < rows.length; i += 1) {
@@ -138,13 +251,13 @@ function skinOf(rows) {
       const b = rows[i][j - 1];
       const c = rows[i][j];
       const d = rows[i - 1][j];
-      positions.push(...a, ...b, ...c, ...a, ...c, ...d);
+      if (!same(a, b) && !same(b, c)) positions.push(...a, ...b, ...c);
+      if (!same(c, d) && !same(a, d)) positions.push(...a, ...c, ...d);
     }
   }
-  const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.computeVertexNormals();
-  return geometry;
+  return smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)), crease);
 }
+const same = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 1e-7;
 
 function sweep(g, m, profile, a0 = 0, a1 = TAU, n = 56, [x, z] = [0, 0]) {
   const rows = Array.from({ length: n + 1 }, (_, i) => {
@@ -155,7 +268,7 @@ function sweep(g, m, profile, a0 = 0, a1 = TAU, n = 56, [x, z] = [0, 0]) {
 }
 
 function rod(g, m, points, radius, segments = 14, sides = 6) {
-  return mesh(g, () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), segments, radius, sides, false), m);
+  return mesh(g, () => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), segments * 2, radius, Math.max(sides, 12), false), m);
 }
 
 // Bake fixed, untextured fittings by finish. Named and moving fittings keep their own meshes.
@@ -677,6 +790,22 @@ function bridgeDeck(g, m) {
   }
 }
 
+// A rail round the well, oval in section (half its width, half its height), its ends closed round.
+function handrail(g, m, r, y, wide, tall, a, b) {
+  const [x, z] = LOCAL_PLATFORM;
+  const reach = Math.min(wide, 0.034) / r;
+  const stops = [];
+  for (let i = 0; i <= 5; i += 1) stops.push([a - reach * Math.cos(i * Math.PI / 10), Math.sin(i * Math.PI / 10)]);
+  for (let i = 1; i < 28; i += 1) stops.push([a + (b - a) * i / 28, 1]);
+  for (let i = 5; i >= 0; i -= 1) stops.push([b + reach * Math.cos(i * Math.PI / 10), Math.sin(i * Math.PI / 10)]);
+  return surface(g, m, stops.map(([turn, full]) => Array.from({ length: 21 }, (_, i) => {
+    const c = Math.cos(i * TAU / 20);
+    const s = Math.sin(i * TAU / 20);
+    const out = r + full * wide * Math.sign(c) * Math.abs(c) ** 0.7;
+    return [x + out * Math.sin(turn), y + full * tall * Math.sign(s) * Math.abs(s) ** 0.8, z + out * Math.cos(turn)];
+  })));
+}
+
 function command(g, m) {
   const [x, z] = LOCAL_PLATFORM;
   const y = platform.at[1] - CY;
@@ -698,34 +827,36 @@ function command(g, m) {
     }
   }
   for (const [a, b] of platform.rail) {
-    sweep(g, m.wood, [[r - 0.15, y + 0.84], [r - 0.15, y + 0.88], [r - 0.017, y + 0.88], [r - 0.006, y + 0.84], [r - 0.15, y + 0.84]], a, b, 16, LOCAL_PLATFORM);
-    sweep(g, m.chrome, [[r - 0.074, y + 0.47], [r - 0.074, y + 0.517]], a, b, 16, LOCAL_PLATFORM);
+    handrail(g, m.wood, r - 0.078, y + 0.86, 0.072, 0.027, a, b);
+    handrail(g, m.chrome, r - 0.066, y + 0.494, 0.011, 0.0235, a, b);
     for (const turn of [a, (a + b) / 2, b]) {
       const stand = group(g, '', x + (r - 0.095) * Math.sin(turn), y, z + (r - 0.095) * Math.cos(turn), turn);
       block(stand, m.chrome, 0.095, 0.03, 0.18, 0, 0.015, 0);
-      block(stand, m.shell, 0.045, 0.82, 0.052, 0, 0.425, 0).rotation.x = -0.035;
+      const post = lathe(stand, m.shell, [[0.044, -0.405], [0.044, -0.391], [0.038, -0.381], [0.029, -0.369], [0.025, -0.345], [0.025, 0.345], [0.029, 0.375], [0.038, 0.397], [0.045, 0.417]]);
+      post.position.y = 0.425;
+      post.rotation.x = -0.035;
     }
   }
   // A swept pedestal and open shell wrap the seat, leaving the black back and headrest exposed.
   const chair = group(g, 'enterprise-bridge-chair', x, y, z);
-  const foot = polygon([[-0.28, 0], [0.31, 0], [0.11, 0.1], [-0.05, 0.37], [-0.25, 0.42], [-0.31, 0.26]]);
-  const base = solid(chair, m.shell, foot, 0.37, 0.028);
+  const foot = polygon([[-0.28, 0], [0.31, 0], [0.11, 0.1], [-0.05, 0.37], [-0.25, 0.42], [-0.31, 0.26]], 0.13);
+  const base = solid(chair, m.shell, foot, 0.37, 0.028, 0.045);
   base.rotation.y = -Math.PI / 2;
   base.position.x = 0.185;
   block(chair, m.trim, 0.43, 0.033, 0.59, 0, 0.016, 0);
-  cushion(chair, m.shell, 0.68, 0.77, 0.062, 0, 0.79, -0.33, -0.10);
-  cushion(chair, m.porcelain, 0.44, 0.42, 0.018, 0, 0.72, -0.359, -0.10);
-  cushion(chair, m.cushion, 0.576, 0.64, 0.085, 0, 0.86, -0.256, -0.10);
-  cushion(chair, m.cushion, 0.56, 0.21, 0.09, 0, 1.215, -0.291, -0.10);
-  cushion(chair, m.cushion, 0.565, 0.57, 0.075, 0, 0.43, 0.004, -Math.PI / 2 + 0.055);
+  cushion(chair, m.shell, 0.68, 0.77, 0.062, 0, 0.79, -0.33, -0.10, { r: 0.038, corner: 0.15, puff: 0.006 });
+  cushion(chair, m.porcelain, 0.44, 0.42, 0.018, 0, 0.72, -0.359, -0.10, { r: 0.016, corner: 0.09, puff: 0.008 });
+  cushion(chair, m.cushion, 0.576, 0.64, 0.085, 0, 0.86, -0.256, -0.10, { r: 0.046, puff: 0.018 });
+  cushion(chair, m.cushion, 0.56, 0.21, 0.09, 0, 1.215, -0.291, -0.10, { r: 0.05, corner: 0.085, puff: 0.012 });
+  cushion(chair, m.cushion, 0.565, 0.57, 0.075, 0, 0.43, 0.004, -Math.PI / 2 + 0.055, { r: 0.044, puff: 0.014 });
   cushion(chair, m.seam, 0.54, 0.028, 0.011, 0, 0.485, 0.286);
   const side = polygon([
-    [-0.34, 0.88], [0.39, 0.88], [0.4, 0.8], [0.34, 0.77], [0.26, 0.61], [0.16, 0.48], [0.04, 0.397],
+    [-0.34, 0.873], [0.39, 0.873], [0.4, 0.8], [0.34, 0.77], [0.26, 0.61], [0.16, 0.48], [0.04, 0.397],
     [-0.17, 0.4], [-0.32, 0.49], [-0.36, 0.57], [-0.23, 0.52], [-0.03, 0.49], [0.087, 0.53], [0.192, 0.65],
     [0.251, 0.777], [-0.34, 0.783],
-  ]);
+  ], 0.05);
   for (const s of [-1, 1]) {
-    const arm = solid(chair, m.shell, side, 0.074, 0.015);
+    const arm = solid(chair, m.shell, side, 0.074, 0.015, 0.026);
     arm.rotation.y = -Math.PI / 2;
     arm.position.x = s * 0.34 + 0.037;
     block(chair, m.trim, 0.109, 0.019, 0.26, s * 0.34, 0.883, 0.18);
@@ -739,23 +870,32 @@ function command(g, m) {
 
 function chairSwivel(g, m, x, y, z, turn, color, name = '') {
   const chair = group(g, name, x, y, z, turn);
-  drum(chair, m.trim, 0.06, 0.085, 0.054, 0, 0.07, 0, 12);
-  drum(chair, m.chrome, 0.04, 0.048, 0.39, 0, 0.253, 0, 12);
-  for (let i = 0; i < 4; i += 1) {
-    const spoke = group(chair, '', 0, 0, 0, i * Math.PI / 2 + Math.PI / 4);
-    block(spoke, m.chrome, 0.041, 0.039, 0.29, 0, 0.047, 0.143).rotation.x = 0.13;
-    block(spoke, m.black, 0.043, 0.025, 0.059, 0, 0.014, 0.27);
+  lathe(chair, m.trim, [[0, 0.036], [0.07, 0.036], [0.083, 0.043], [0.086, 0.054], [0.082, 0.066], [0.066, 0.084], [0.056, 0.1], [0.052, 0.12], [0, 0.12]], 18);
+  lathe(chair, m.chrome, [[0.046, 0.11], [0.048, 0.118], [0.048, 0.236], [0.044, 0.243], [0.034, 0.246], [0.034, 0.36], [0.037, 0.385], [0.05, 0.408], [0.085, 0.422], [0.12, 0.428]], 18);
+  // Five tapered feet on casters.
+  for (let i = 0; i < 5; i += 1) {
+    const spoke = group(chair, '', 0, 0, 0, i * TAU / 5 + Math.PI / 5);
+    const foot = mesh(spoke, () => {
+      const arm = roundedBox(0.056, 0.036, 0.29, 0.013);
+      const at = arm.attributes.position;
+      for (let k = 0; k < at.count; k += 1) at.setX(k, at.getX(k) * (0.82 - at.getZ(k) * 1.2));
+      return arm;
+    }, m.chrome);
+    foot.rotation.x = 0.11;
+    foot.position.set(0, 0.058, 0.146);
+    drum(spoke, m.black, 0.021, 0.021, 0.046, 0, 0.021, 0.268, 14).rotation.z = Math.PI / 2;
   }
-  cushion(chair, m.chrome, 0.49, 0.46, 0.028, 0, 0.429, 0, -Math.PI / 2);
-  cushion(chair, color, 0.49, 0.47, 0.064, 0, 0.466, 0.02, -Math.PI / 2 + 0.045);
+  cushion(chair, m.chrome, 0.49, 0.46, 0.028, 0, 0.429, 0, -Math.PI / 2, { r: 0.022, corner: 0.11 });
+  cushion(chair, color, 0.49, 0.47, 0.064, 0, 0.466, 0.02, -Math.PI / 2 + 0.045, { r: 0.04, corner: 0.11, puff: 0.014 });
   const top = name ? 1.12 : 0.987;
-  const back = polygon([[-0.21, 0.48], [0.21, 0.48], [0.253, 0.65], [0.225, top], [-0.225, top], [-0.253, 0.65]]);
-  const shell = solid(chair, color, back, 0.068, 0.038);
-  shell.position.z = -0.25;
+  const back = [[-0.248, 0.442], [0.248, 0.442], [0.291, 0.65], [0.263, top + 0.038], [-0.263, top + 0.038], [-0.291, 0.65]];
+  const shell = padded(chair, color, () => polygon(back, 0.12), 0.144, 0.056, 0.012);
+  shell.position.z = -0.276;
   shell.rotation.x = -0.11;
-  cushion(chair, m.trim, 0.31, 0.043, 0.018, 0, 0.565, -0.329);
-  cushion(chair, color, 0.43, 0.42, 0.032, 0, 0.735, -0.27, -0.11);
-  const seam = block(chair, m.seam, 0.31, 0.009, 0.01, 0, 0.898, -0.333);
+  // The lumbar bar and the seam stand on the rear of the padded back.
+  cushion(chair, m.trim, 0.31, 0.043, 0.018, 0, 0.565, -0.362, -0.11);
+  cushion(chair, color, 0.43, 0.42, 0.032, 0, 0.735, -0.27, -0.11, { r: 0.026, puff: 0.01 });
+  const seam = block(chair, m.seam, 0.31, 0.009, 0.01, 0, 0.898, -0.397);
   seam.rotation.x = -0.11;
   if (name) bake(chair);
 }
@@ -764,8 +904,8 @@ function chairSwivel(g, m, x, y, z, turn, color, name = '') {
 // depth at the outer roll so the end hoods and black worktop close over the white moulding.
 const bow = (x) => HELM_Z - 0.112 * x * x;
 function benchLoft(g, m, profile, half = helm.width / 2) {
-  const rows = Array.from({ length: 27 }, (_, i) => {
-    const x = half * (2 * i / 26 - 1);
+  const rows = Array.from({ length: 49 }, (_, i) => {
+    const x = half * (2 * i / 48 - 1);
     const end = Math.abs(x) / half;
     return profile.map(([z, y]) => [x, y - 0.045 * end ** 3, bow(x) + z * (1 - 0.21 * end ** 6)]);
   });
@@ -805,13 +945,9 @@ function helmConsole(g, m) {
   }
   cushion(g, m.helmShell, 0.34, 0.046, 0.081, 0, 0.921, HELM_Z + 0.464);
   const pedestal = group(g, '', 0, 0, HELM_Z + 0.15);
-  const foot = solid(pedestal, m.trim, roundShape(0.68, 0.52, 0.16), 0.075, 0.014);
+  const foot = solid(pedestal, m.trim, roundShape(0.68, 0.52, 0.16), 0.075, 0.014, 0.032);
   foot.rotation.x = -Math.PI / 2;
-  const profile = (half, low, shift) => [
-    [-half, low, -0.2 + shift], [half, low, -0.2 + shift], [half * 0.94, low, 0.24 + shift],
-    [-half * 0.94, low, 0.24 + shift], [-half, low, -0.2 + shift],
-  ];
-  surface(pedestal, m.helmShell, [profile(0.32, 0.07, 0), profile(0.24, 0.29, 0.025), profile(0.34, 0.853, 0.06)]);
+  pillar(pedestal, m.helmShell, [[0.07, 0.31, 0.22, 0.02], [0.29, 0.234, 0.21, 0.045], [0.853, 0.33, 0.22, 0.08]], 0.075, 10);
   drum(pedestal, m.chrome, 0.18, 0.19, 0.032, 0, 0.084, 0, 20);
 
   const throttles = [];
@@ -821,7 +957,7 @@ function helmConsole(g, m) {
     const x = s * 0.89;
     const tabletBase = group(g, '', x, 0.94, bow(x) - 0.015, FACING_AFT);
     const wedge = polygon([[-0.235, 0], [0.22, 0], [0.22, 0.193], [-0.235, 0.018]]);
-    const mount = solid(tabletBase, m.edge, wedge, 0.62, 0.013);
+    const mount = solid(tabletBase, m.edge, wedge, 0.62, 0.013, 0.018);
     mount.position.x = -0.31;
     mount.rotation.y = Math.PI / 2;
     for (let vent = 0; vent < 4; vent += 1) {
@@ -848,7 +984,7 @@ function helmConsole(g, m) {
     cushion(stalk, m.porcelain, 0.082, 0.112, 0.057, 0, 0.176, -0.022, 0.12);
     const collar = drum(stalk, m.trim, 0.036, 0.043, 0.022, 0, 0.182, 0.044, 14);
     collar.rotation.x = Math.PI / 2;
-    const cap = mesh(stalk, new THREE.SphereGeometry(0.035, 14, 8, 0, TAU, 0, Math.PI / 2), m.throttleRed);
+    const cap = mesh(stalk, new THREE.SphereGeometry(0.035, 24, 12, 0, TAU, 0, Math.PI / 2), m.throttleRed);
     cap.rotation.x = Math.PI / 2;
     cap.position.set(0, 0.182, 0.055);
     drum(stalk, m.trim, 0.026, 0.025, 0.015, 0, 0.186, -0.047, 12).rotation.x = Math.PI / 2;
@@ -859,11 +995,11 @@ function helmConsole(g, m) {
   const scanner = group(g, 'enterprise-bridge-round-scanner', 0, 1.028, HELM_Z - 0.006, FACING_AFT);
   scanner.rotation.order = 'YXZ';
   scanner.rotation.x = -1.18;
-  const scan = drum(scanner, m.chrome, 0.208, 0.22, 0.048, 0, 0, 0, 32);
+  const scan = drum(scanner, m.chrome, 0.208, 0.22, 0.048, 0, 0, 0, 56);
   scan.rotation.x = Math.PI / 2;
   const scanMaterial = basic('#FFFFFF');
   scanMaterial.map = canvasTex(256, 256, (p, w, h) => scannerFace(p, w, h, 'COURSE SCANNER', 0, true));
-  const circle = mesh(scanner, new THREE.CircleGeometry(0.187, 32), scanMaterial);
+  const circle = mesh(scanner, new THREE.CircleGeometry(0.187, 56), scanMaterial);
   circle.position.z = 0.028;
 
   const keys = [];
@@ -985,7 +1121,7 @@ function consoleColumn(g, m, x, z, turn, floor) {
   const c = group(g, '', x, floor, z, turn);
   const shape = polygon([[-0.22, 0.08], [0.22, 0.08], [0.20, 0.82], [0.168, 1.24], [0.090, 2.45],
     [-0.09, 2.45], [-0.168, 1.24], [-0.20, 0.82]]);
-  solid(c, m.shell, shape, 0.17, 0.014);
+  solid(c, m.shell, shape, 0.17, 0.014, 0.024);
   drum(c, m.trim, 0.212, 0.258, 0.12, 0, 0.075, 0.075, 16);
   const base = drum(c, m.wall, 0.218, 0.222, 0.72, 0, 0.491, 0.081, 12);
   base.scale.z = 0.62;
@@ -1056,7 +1192,7 @@ function wallStation(g, m, station, seed, ready) {
       const lx = (i / (lamps - 1) - 0.5) * (w - 0.2);
       const zz = level > 2 ? 0.125 : 0.256;
       drum(stand, m.trim, 0.033, 0.026, 0.018, lx, level, zz, 6).rotation.x = Math.PI / 2;
-      const lens = mesh(stand, new THREE.CircleGeometry(0.022, 8), i % 6 === 4 ? m.amber : m.lens);
+      const lens = mesh(stand, new THREE.CircleGeometry(0.022, 16), i % 6 === 4 ? m.amber : m.lens);
       lens.position.set(lx, level, zz + 0.01);
     }
   }
@@ -1081,7 +1217,7 @@ function wallStation(g, m, station, seed, ready) {
   }
   const desk = group(stand, '', 0, 0.86, 0.39);
   desk.rotation.x = -1.36;
-  cushion(desk, m.shell, w - 0.008, 0.594, 0.11, 0, 0, 0);
+  cushion(desk, m.shell, w - 0.008, 0.594, 0.11, 0, 0, 0, 0, { r: 0.03, corner: 0.05 });
   block(desk, m.black, w - 0.073, 0.53, 0.02, 0, 0, 0.123);
   const action = station.hood || name === 'Communications'
     ? '' : `enterprise-bridge-station-${slug}`;
@@ -1107,15 +1243,12 @@ function wallStation(g, m, station, seed, ready) {
 function standingConsole(g, m, side) {
   const [x, z] = localRound(side * 2.34, 3.42);
   const pedestal = group(g, '', x, 0, z, side * 0.69);
-  const body = [
-    [-0.26, 0.03, -0.21], [0.26, 0.03, -0.21], [0.26, 0.03, 0.21], [-0.26, 0.03, 0.21], [-0.26, 0.03, -0.21],
-  ];
-  const tapered = (scale, y, dz) => body.map(([u, , v]) => [u * scale, y, v * scale + dz]);
-  surface(pedestal, m.shell, [body, tapered(0.79, 0.24, -0.038), tapered(0.55, 0.66, 0.04), tapered(0.92, 1.02, 0.14)]);
+  const tapered = (scale, y, dz) => [y, 0.26 * scale, 0.21 * scale, dz];
+  pillar(pedestal, m.shell, [tapered(1, 0.03, 0), tapered(0.79, 0.24, -0.038), tapered(0.55, 0.66, 0.04), tapered(0.92, 1.02, 0.14)], 0.055);
   const table = group(pedestal, '', 0, 1.055, 0.163);
   table.rotation.x = -1.21;
-  cushion(table, m.shell, 0.91, 0.52, 0.07, 0, 0, 0);
-  cushion(table, m.black, 0.835, 0.441, 0.027, 0, 0, 0.079);
+  cushion(table, m.shell, 0.91, 0.52, 0.07, 0, 0, 0, 0, { r: 0.034, corner: 0.09 });
+  cushion(table, m.black, 0.835, 0.441, 0.025, 0, 0, 0.079, 0, { r: 0.01 });
   face(table, 0.524, 0.369, (p, w, h) => scannerFace(p, w, h, side > 0 ? 'MISSION OPS' : 'TACTICAL', side),
     -0.129, 0, 0.118, 0, 370);
   face(table, 0.23, 0.369, (p, w, h) => instrumentFace(p, w, h, 'DATA', side + 3), 0.257, 0, 0.118, 0, 370);
