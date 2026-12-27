@@ -497,7 +497,8 @@ function cushion(into, piping, c, u, v, w, h, r, depth) {
   const ring = (inset, height) => rounded(add(c, n, depth * height), u, v, w - 2 * inset, h - 2 * inset, Math.max(0.005, r - inset), 5);
   const middle = add(c, n, depth * 0.6);
   const shoulder = Math.min(0.036, half * 0.5);
-  loft(into, [ring(0.015, -0.46), ring(0.006, -0.34), ring(0.004, 0.02), ring(0.009, 0.1)]);
+  const behind = add(c, n, depth * -0.46);
+  loft(into, [ring(0, 0).map(() => behind), ring(0.015, -0.46), ring(0.006, -0.34), ring(0.004, 0.02), ring(0.009, 0.1)]);
   loft(piping, [ring(0.009, 0.1), ring(0.002, 0.12), ring(0, 0.17), ring(0.002, 0.22), ring(0.009, 0.24)], 1.2);
   loft(into, [ring(0.009, 0.24), ring(0.006, 0.31), ring(shoulder * 0.42, 0.42), ring(shoulder, 0.51), ring(lerp(shoulder, half, 0.45), 0.575), ring(0, 0).map(() => middle)]);
 }
