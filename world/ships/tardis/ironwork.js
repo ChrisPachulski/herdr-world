@@ -21,15 +21,25 @@ export const look = (color, metal, gloss, glass = 0) => {
   const c = new THREE.Color(color);
   return { ink: [c.r, c.g, c.b], metal, gloss, glass };
 };
-// The corridors' metals, and this room's own: the rails' red-brown pipe, hide, enamel, wood.
+// The corridors' metals, and this room's own: the rails' red-brown pipe, foam, enamel, wood.
 export const M = {
   ...CAST,
   rail: look('#94795A', 0.8, 0.74),
   post: look('#76695A', 0.7, 0.52),
   pipe: look('#96654A', 0.7, 0.55),
   gun: look('#777166', 0.8, 0.62),                  // the frames, kerbs and stringers: gunmetal, not to be taken for timber in this light
+  web: look('#313341', 0.75, 0.45),
+  nickel: look('#787E90', 0.77, 0.7),
+  mesh: look('#323746', 0.72, 0.54, 1),              // fine wire on the platform and walkway
+  white: look('#FFF8F9', 0, 0, 3),
+  diffuser: look('#FFF8F9', 0, 0, 4),
   slat: look('#6C675C', 0.6, 0.45),
-  hide: look('#B08050', 0, 0.36),
+  foam: look('#FFF2AE', 0, 0.1),
+  string: look('#655033', 0, 0.12),
+  lagging: look('#758CBD', 0, 0.18),
+  tape: look('#C8D4E7', 0.7, 0.82),
+  hand: look('#777D9C', 0.79, 0.74, -3),
+  oxide: look('#674D4B', 0.64, 0.45),
   strap: look('#4A2C18', 0, 0.36),
   red: look('#8E2A16', 0.25, 0.5),
   cream: look('#C8B78E', 0, 0.4),
@@ -240,7 +250,7 @@ vec3 lightOn(vec3 p, vec3 N, vec3 G, vec3 V, vec3 base, float metal, float gloss
 vec3 under(float warm) { return warm < 0.0 ? mix(vec3(0.3, 0.74, 0.56), GREEN, airWash) * -warm : AMBER * mix(1.0, 1.8, airWash) * warm; }
 `;
 
-// Metal, tread plate, hide, print, and what burns.
+// Metal, tread plate, foam, print, and what burns.
 const FRAGMENT = ROOM + `
 uniform sampler2D print;
 void main() {
@@ -259,7 +269,12 @@ void main() {
   B *= inversesqrt(max(size, 1e-20));
   float glass = vTrait.z;
   vec3 got;
-  if (glass > 2.5) {
+  if (glass > 3.5) {
+    // Frosted covers over the lamps. Falloff toward the frame, green in flight.
+    vec2 uv = abs(vLaid);
+    float core = (1.0 - smoothstep(0.3, 1.1, uv.y)) * (1.0 - smoothstep(0.72, 1.06, uv.x));
+    got = vInk.rgb * mix(vec3(1.0), GREEN, 0.65 * airWash) * (0.4 + 3.2 * core) * airShine;
+  } else if (glass > 2.5) {
     got = mix(vInk.rgb * vInk.rgb, vInk.rgb * GREEN, 0.7 * airWash) * 1.5 * mix(1.0, airShine, 0.7);
   } else if (glass > 0.5) {
     // Glass pressed in rings over a light set behind it.
@@ -278,7 +293,11 @@ void main() {
       vec3 marks = mix(vec3(0.0, 0.25, 0.1), texture2D(wear, vLaid / 1.6).rgb, worn);
       vec3 lean = mix(vec3(0.0, 0.0, 1.0), texture2D(slope, vLaid / 1.6).xyz * 2.0 - 1.0, leant);
       float trod = G.y > 0.8 ? trodden(vAt) * (0.75 + 0.5 * marks.b) : 0.0;
-      if (glass < -1.5) {
+      if (glass < -2.5) {
+        // The tops of the handrails have been rubbed smooth.
+        lean.xy *= 0.25;
+        trod = 0.0;
+      } else if (glass < -1.5) {
         base = texture2D(print, vLaid).rgb;
         lean = vec3(0.0, 0.0, 1.0);
         trod = 0.0;
@@ -317,6 +336,11 @@ void main() {
     N = normalize(T * lean.x + B * lean.y + N * max(lean.z, 0.2));
     open *= stood(vAt, G.y);
     got = lightOn(vAt, N, G, V, base, metal, gloss, open, under(vInk.a), dirt);
+    if (glass < -2.5) {
+      // Long reflection from the white lamps along the pipe.
+      float streak = reflect(-V, N).y + 0.74;
+      got += vec3(0.061, 0.071, 0.102) * (0.11 + exp(-streak * streak * 26.0)) * airShine;
+    }
   }
   gl_FragColor = vec4(max(got, vec3(0.0)), 1.0);
   #include <tonemapping_fragment>
@@ -326,7 +350,6 @@ void main() {
 
 // A grating: bearing bars standing on edge along v, thinner bars across them.
 const GRATE = ROOM + `
-const float PU = 0.046, WU = 0.0095, HU = 0.036, PV = 0.138, WV = 0.0105, HV = 0.014;
 // One set of bars along the look: x how much of the pixel is the bars' tops, y their sides, z how deep the side is met.
 vec3 barred(float at, float slant, float pitch, float wide, float deep) {
   float x = at / pitch;
@@ -356,11 +379,15 @@ void main() {
   vec3 B = normalize(r1 * ux.y + r2 * uy.y);
   float steep = max(abs(dot(V, N)), 0.02);
   vec2 slant = -vec2(dot(V, T), dot(V, B)) / steep;
-  vec3 u = barred(vLaid.x, slant.x, PU, WU, HU);
-  vec3 v = barred(vLaid.y, slant.y, PV, WV, HV);
+  // Shallow welded wire stays open at an angle where deep stair grating closes up.
+  bool fine = vTrait.z > 0.5;
+  vec3 along = fine ? vec3(0.022, 0.0036, 0.005) : vec3(0.046, 0.0095, 0.036);
+  vec3 across = fine ? vec3(0.068, 0.004, 0.003) : vec3(0.138, 0.0105, 0.014);
+  vec3 u = barred(vLaid.x, slant.x, along.x, along.y, along.z);
+  vec3 v = barred(vLaid.y, slant.y, across.x, across.y, across.z);
   float top = max(u.x, v.x);
   float side = max(u.y, v.y);
-  float deep = u.y > v.y ? u.z : v.z * HV / HU;
+  float deep = u.y > v.y ? u.z : v.z * across.z / along.z;
   float cover = top + (1.0 - top) * side;
   if (cover < 0.01) discard;
   vec3 marks = mix(vec3(0.0, 0.25, 0.1), texture2D(wear, vLaid / 1.6).rgb, worn);
@@ -370,11 +397,17 @@ void main() {
   vec3 base = mix(vInk.rgb, vec3(0.03, 0.021, 0.014), dirt * 0.6);
   base = mix(base, base * 1.6 + 0.03, clamp(trod * 0.6 + marks.b * 0.4, 0.0, 1.0));
   float open = vTrait.w * stood(vAt, below ? 0.0 : N.y);
-  vec3 glow = under(vInk.a);
+  vec3 glow = fine ? vec3(0.0) : under(vInk.a);
   vec3 lip = lightOn(vAt, face, face, V, base, vTrait.x, clamp(vTrait.y + 0.2 * trod - 0.3 * dirt, 0.05, 0.95), open, below ? glow * 0.5 : vec3(0.0), dirt);
   float low = below ? 1.0 - deep : deep;
   vec3 wall = base * (fromWall(vAt, normalize(T * -sign(slant.x) + face * 0.5)) * (1.0 - low) * 0.9 * open + glow * (0.2 + 1.3 * low * low)) ;
   vec3 got = (lip * top + wall * (1.0 - top) * side) / cover;
+  if (fine) {
+    // Light scattered off the edges of the wires over the white boxes.
+    float bloom = 1.0 - smoothstep(0.04, 0.37, abs(length(vAt.xz) - 2.50));
+    got += vec3(0.66, 0.6, 0.63) * bloom * bloom * vInk.a * airShine;
+    got += vec3(0.018, 0.02, 0.03) * top * open * airShine;
+  }
   gl_FragColor = vec4(max(got, vec3(0.0)), cover);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
