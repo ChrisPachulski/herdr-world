@@ -27,7 +27,7 @@ import { THREE, std, basic, canvasTex, text, fitFont } from '../../../storyboard
 import { AREAS as PLAN_AREAS, DOORWAYS as PLAN_DOORWAYS, LAYOUT, HANGAR, BRIDGE, SWORDFISH_SEAT, GATE, FACE_Z, DECK } from './plan.js';
 import {
   bin, quad, block, cube, rod, pipe, mesh, meshes, hitBox, plate, wall, ring, rail, stair, lamp, fill, painted,
-  spokes, deckPlate, wallPlate, gate as gateFills, surfaces, unit, hash, grime, gauge, toggles, COLOURS, LAMPS, FACE,
+  spokes, wallPlate, gate as gateFills, surfaces, unit, hash, grime, gauge, toggles, COLOURS, LAMPS, FACE,
 } from './kit.js';
 import { wear, occlude, reflect } from '../../../storyboard/shipkit.js';
 
@@ -36,7 +36,16 @@ import { wear, occlude, reflect } from '../../../storyboard/shipkit.js';
 // rooms share stay as they are elsewhere. Nothing is done where there is no page (Node, the tests).
 // A material's `rough` and `metal` set its copy's roughness and metalness (the decks take the
 // lamps' gloss), and `warm` multiplies its copy's colour.
-const BEBOP_WEAR = { room: 'room', ahead: 0, tint: '#FFE0BC', dirt: '#4A2C16', scale: 2, grime: 0.8, chips: 0.025, relief: 0.45, bare: '#9A948C', contrast: 1.4, mirror: 0.3, fill: 0.8 };
+const BEBOP_WEAR = { ship: 'bebop', room: 'room', ahead: 0, tint: '#FFE0BC', dirt: '#4A2C16', scale: 2, grime: 0.8, chips: 0.025, relief: 0.45, bare: '#9A948C', contrast: 1.4, mirror: 0.3, fill: 0.5 };
+// The photographed sets the hangar's surfaces take, each over its own colour.
+const PAINTED = { set: 'painted', setScale: 1.3, setStrength: [0.06, 0.7, 0.3] };
+// The craft and the gate are kept paint: the same grain, but no patches of bare gloss in it.
+const SPRAYED = { set: 'painted', setScale: 1.3, setStrength: [0.04, 0.35, 0.15] };
+const PLATED = { set: 'steel', setScale: 1.8, setStrength: [0.6, 1.5, 0.9] };
+const BRUSHED = { set: 'metal', setScale: 0.45, setStrength: [1.3, 2, 1.2] };
+const CHEQUER = { set: 'plate', setScale: 1.3, setStrength: [0.7, 0.9, 0.5] };
+const RUBBER = { set: 'rubber', setScale: 0.6, setStrength: [0.7, 1, 0.8] };
+const FUR = { set: 'carpet', setScale: 0.22, setStrength: [0.5, 1.4, 0.5] };
 // Returns each material's worn copy.
 function wearZone(zone, how) {
   if (typeof globalThis.document?.createElementNS !== 'function') return;
@@ -168,25 +177,74 @@ function tri(into, a, b, c, n) {
   }
 }
 
-// A round disc of `sides` about c, facing along `axis`: a lid, a wheel's face, a lens.
+// How many faces go round a turned part of this radius: `sides` or more.
+const sidesOf = (r, sides) => Math.max(sides, r >= 0.3 ? 40 : r >= 0.15 ? 28 : r >= 0.06 ? 20 : r >= 0.025 ? 14 : r >= 0.012 ? 10 : sides);
+
+// A round disc of `sides` or more about c, facing along `axis`: a lid, a wheel's face, a lens.
 function disc(into, c, axis, r, sides = 12) {
   const n = unit(axis);
   const side = unit(Math.abs(n[1]) > 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0]));
   const up = cross(side, n);
+  const count = sidesOf(r, sides);
   const at = (t) => [0, 1, 2].map((d) => c[d] + r * (Math.cos(t) * side[d] + Math.sin(t) * up[d]));
-  for (let k = 0; k < sides; k += 1) tri(into, c, at((k / sides) * TAU), at(((k + 1) / sides) * TAU), n);
+  for (let k = 0; k < count; k += 1) tri(into, c, at((k / count) * TAU), at(((k + 1) / count) * TAU), n);
 }
 
-// A drum from a to b: its side and both its ends.
-function drum(into, a, b, r, sides = 12) {
-  rod(into, a, b, r, sides);
-  disc(into, b, sub(b, a), r, sides);
-  disc(into, a, sub(a, b), r, sides);
+// A part turned on a lathe: `profile` a run of [along, radius] from `a` along `axis`, its outside
+// facing off that line's left. Neighbouring faces that turn less than `crease` share their normals,
+// the longer face counting for more, so a rim rolls the light and a flat stays flat.
+function turned(into, a, axis, profile, sides, crease = 1) {
+  const along = unit(axis);
+  const side = unit(Math.abs(along[1]) > 0.9 ? cross(along, [1, 0, 0]) : cross(along, [0, 1, 0]));
+  const up = cross(side, along);
+  const faces = profile.slice(1).map(([h1, r1], i) => {
+    const [h0, r0] = profile[i];
+    const long = Math.hypot(h1 - h0, r1 - r0) || 1;
+    return { n: [(h1 - h0) / long, -(r1 - r0) / long], long };
+  });
+  const shared = (i, j) => {
+    const [own, other] = [faces[i], faces[j]];
+    if (!other || own.n[0] * other.n[0] + own.n[1] * other.n[1] < Math.cos(crease)) return own.n;
+    const sum = [0, 1].map((d) => own.n[d] * own.long + other.n[d] * other.long);
+    const long = Math.hypot(...sum) || 1;
+    return sum.map((v) => v / long);
+  };
+  for (let k = 0; k < sides; k += 1) {
+    const ways = [k, k + 1].map((i) => [0, 1, 2].map((d) => Math.cos((i / sides) * TAU) * side[d] + Math.sin((i / sides) * TAU) * up[d]));
+    const point = ([h, r], way) => [0, 1, 2].map((d) => a[d] + along[d] * h + way[d] * r);
+    const tilt = ([out, on], way) => [0, 1, 2].map((d) => way[d] * out + along[d] * on);
+    faces.forEach(({ n }, i) => {
+      const [from, to] = [profile[i], profile[i + 1]];
+      const [n0, n1] = [shared(i, i - 1), shared(i, i + 1)];
+      const corners = [[from, 0, n0], [to, 0, n1], [to, 1, n1], [from, 1, n0]].filter(([p], c) => p[1] > 1e-4 || c < 2);
+      const facing = tilt(n, unit(add(ways[0], ways[1])));
+      const [ps, ns] = [corners.map(([p, w]) => point(p, ways[w])), corners.map(([, w, m]) => tilt(m, ways[w]))];
+      if (corners.length === 4) quad(into, ps, facing, undefined, ns);
+      else {
+        const order = dot(cross(sub(ps[1], ps[0]), sub(ps[2], ps[0])), facing) >= 0 ? [0, 1, 2] : [0, 2, 1];
+        for (const c of order) {
+          into.position.push(...ps[c]);
+          into.normal.push(...ns[c]);
+          into.uv.push(0, 0);
+        }
+      }
+    });
+  }
+}
+
+// A drum from a to b: its side, both its ends, and the rims between them rolled over by `ease`.
+function drum(into, a, b, r, sides = 12, ease = Math.min(0.014, r * 0.16)) {
+  const long = Math.hypot(...sub(b, a));
+  const e = Math.min(ease, long * 0.3);
+  const near = r >= 0.15 ? [[0, r - e], [e * 0.29, r - e * 0.29], [e, r]] : [[0, r - e], [e, r]];
+  const far = near.map(([h, radius]) => [long - h, radius]).reverse();
+  turned(into, a, sub(b, a), [[0, 0], ...near, ...far, [long, 0]], sidesOf(r, sides));
 }
 
 // A cone's side from a ring of radius ra about a to one of rb about b, shaded round; `both` adds
 // its inside: a lamp's shade, a nozzle's bell.
-function frustum(into, a, b, ra, rb, sides = 12, both = false) {
+function frustum(into, a, b, ra, rb, least = 12, both = false) {
+  const sides = sidesOf(Math.max(ra, rb), least);
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
@@ -207,7 +265,8 @@ function frustum(into, a, b, ra, rb, sides = 12, both = false) {
 }
 
 // The inside of a round tube from a to b, radius r, shaded round and facing in: a hatch's collar.
-function bore(into, a, b, r, sides = 16) {
+function bore(into, a, b, r, least = 16) {
+  const sides = sidesOf(r, least);
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
@@ -218,13 +277,59 @@ function bore(into, a, b, r, sides = 16) {
   }
 }
 
+// The rings of a loft, more of them: a monotone curve along z through each of their measures, and at
+// an end that `caps` closes, the rim drawn in over its last few centimetres. Rings that do not run
+// one way along z are handed back as they are. `rolled` says which ends were drawn in.
+function faired(given, caps) {
+  const run = given.slice(1).map((r, i) => r.z - given[i].z);
+  if (given.length > 9 || run.some((d) => d * run[0] <= 0)) return { rings: given, rolled: [false, false] };
+  const names = ['x', 'y', 'w', 'h', 'p'];
+  const value = (r, name) => r[name] ?? (name === 'p' ? 2 : 0);
+  const last = given.length - 1;
+  const slopes = Object.fromEntries(names.map((name) => {
+    const d = run.map((dz, i) => (value(given[i + 1], name) - value(given[i], name)) / dz);
+    // At a ring the curve's slope is the harmonic mean of the slopes either side, or nought where they turn.
+    return [name, given.map((_, i) => (i === 0 ? d[0] : i === last ? d[last - 1] : d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i])))];
+  }));
+  const at = (i, t) => {
+    const made = { z: given[i].z + run[i] * t };
+    for (const name of names) {
+      const [a, b, ma, mb] = [value(given[i], name), value(given[i + 1], name), slopes[name][i] * run[i], slopes[name][i + 1] * run[i]];
+      made[name] = a * (2 * t ** 3 - 3 * t ** 2 + 1) + ma * (t ** 3 - 2 * t ** 2 + t) + b * (3 * t ** 2 - 2 * t ** 3) + mb * (t ** 3 - t ** 2);
+    }
+    return made;
+  };
+  const rings = [];
+  run.forEach((dz, i) => {
+    const n = Math.min(3, Math.max(1, Math.round(Math.abs(dz) / 0.2)));
+    for (let k = 0; k < n; k += 1) rings.push(at(i, k / n));
+  });
+  rings.push({ ...given[last] });
+  const rolled = [false, false];
+  const roll = (end, i, near) => {
+    const e = Math.min(0.07, 0.3 * Math.min(end.w, end.h), 0.6 * Math.abs(near.z - end.z));
+    if (!caps[i] || Math.min(end.w, end.h) < 0.05 || e < 0.004) return [end];
+    rolled[i] = true;
+    const way = Math.sign(near.z - end.z);
+    const t = e / Math.abs(near.z - end.z);
+    const drawn = (deep, into_) => ({ ...end, z: end.z + way * deep, w: end.w + (near.w - end.w) * t * (deep / e) - into_, h: end.h + (near.h - end.h) * t * (deep / e) - into_ });
+    return [drawn(0, e), drawn(e * 0.13, e * 0.5), drawn(e * 0.5, e * 0.13), drawn(e, 0)];
+  };
+  const [head, tail] = [roll(rings[0], 0, rings[1]), roll(rings.at(-1), 1, rings.at(-2))];
+  return { rings: [...head, ...rings.slice(1, -1), ...tail.reverse()], rolled };
+}
+
 // A body lofted through `rings` in order along it, each { x, y, z, w, h, p }: a superellipse of half
 // width w and half height h about [x, y] at z, p its squareness (2 round, 4 and up boxy, under 2 a
 // diamond). `arc` [a0, a1] in radians keeps only that part of each ring, for a shell open below (a
 // canopy, a panel over a body). Normals come from the grid, so the body shades round; its ends are
 // closed while `caps` says.
-function loft(into, rings, { sides = 24, arc = null, caps = [true, true] } = {}) {
+// The rings given are run through by a smooth curve (`curved`) that never swells past them, and a
+// capped end is rolled over at its rim, so a hull has neither facets nor a sawn-off end.
+function loft(into, given, { sides: least = 24, arc = null, caps = [true, true], curved = true } = {}) {
   const closed = !arc;
+  const sides = Math.max(least, Math.max(...given.map((r) => Math.max(r.w, r.h))) > 0.4 ? 36 : 24);
+  const { rings, rolled } = curved ? faired(given, closed ? caps : [false, false]) : { rings: given, rolled: [false, false] };
   const [a0, a1] = arc ?? [0, TAU];
   const around = closed ? sides : sides + 1;
   const grid = rings.map((r) => Array.from({ length: around }, (_, k) => {
@@ -241,6 +346,8 @@ function loft(into, rings, { sides = 24, arc = null, caps = [true, true] } = {})
     const n = unit(cross(sub(next, prev), sub(fore, back)));
     return dot(n, sub(point, centre(i))) < 0 ? mul(n, -1) : n;
   }));
+  if (rolled[0]) normals[0] = normals[0].map(() => [0, 0, Math.sign(rings[0].z - rings[1].z)]);
+  if (rolled[1]) normals[grid.length - 1] = normals[grid.length - 1].map(() => [0, 0, Math.sign(rings.at(-1).z - rings.at(-2).z)]);
   for (let i = 0; i < grid.length - 1; i += 1) {
     for (let k = 0; k < (closed ? around : around - 1); k += 1) {
       const k1 = (k + 1) % around;
@@ -257,7 +364,7 @@ function loft(into, rings, { sides = 24, arc = null, caps = [true, true] } = {})
 }
 
 // A ball lofted along z: `rings` rings round c, r across, `long` along z.
-function ball(into, c, r, { long = r, sides = 18, rings = 10 } = {}) {
+function ball(into, c, r, { long = r, sides = 24, rings = 16 } = {}) {
   loft(into, Array.from({ length: rings + 1 }, (_, i) => {
     const t = (i / rings) * PI;
     const w = Math.max(0.004, Math.sin(t) * r);
@@ -267,19 +374,37 @@ function ball(into, c, r, { long = r, sides = 18, rings = 10 } = {}) {
 
 // A tapered slab between a root edge and a tip edge (each a leading and a trailing point), `thick`
 // at the root and `thin` at the tip, its faces either side of the plane they span: a wing, a fin.
+// Its edges are rolled over from each face, but the edges `omit` leaves open (0 the root, 1 the
+// trailing edge, 2 the tip, 3 the leading edge), where the next slab carries on.
 function slab(into, [rl, rt], [tl, tt], thick, thin, omit = []) {
   const n = unit(cross(sub(tl, rl), sub(rt, rl)));
-  const off = (p, d) => add(p, mul(n, d / 2));
-  const top = [off(rl, thick), off(rt, thick), off(tt, thin), off(tl, thin)];
-  const bot = [off(rl, -thick), off(rt, -thick), off(tt, -thin), off(tl, -thin)];
-  const middle = mul([0, 1, 2].map((d) => [...top, ...bot].reduce((s, p) => s + p[d], 0)), 1 / 8);
-  quad(into, top, n);
-  quad(into, bot, mul(n, -1));
+  const outline = [rl, rt, tt, tl];
+  const deep = [thick, thick, thin, thin];
+  const middle = mul(outline.reduce(add, [0, 0, 0]), 1 / 4);
+  const long = outline.map((p, i) => Math.hypot(...sub(outline[(i + 1) % 4], p)));
+  const ease = outline.map((_, i) => (omit.includes(i) ? 0 : Math.min(0.07, Math.max(thick, thin) * 0.45)));
+  // Each corner of a face, drawn in from the rolled edges either side of it.
+  const inner = outline.map((p, i) => {
+    const [j, k] = [(i + 1) % 4, (i + 3) % 4];
+    return add(p, add(mul(unit(sub(outline[j], p)), Math.min(ease[k], long[i] * 0.3)), mul(unit(sub(outline[k], p)), Math.min(ease[i], long[k] * 0.3))));
+  });
+  const half = (p, t, s, k) => add(p, mul(n, (s * t * k) / 2));
+  for (const s of [-1, 1]) quad(into, inner.map((p, i) => half(p, deep[i], s, 1)), mul(n, s));
   for (let i = 0; i < 4; i += 1) {
     if (omit.includes(i)) continue;
     const j = (i + 1) % 4;
-    const mid = mul(add(add(top[i], top[j]), add(bot[i], bot[j])), 0.25);
-    quad(into, [top[i], top[j], bot[j], bot[i]], unit(sub(mid, middle)));
+    const out = unit(sub(mul(add(outline[i], outline[j]), 0.5), middle));
+    const edge = unit(sub(outline[j], outline[i]));
+    const across = unit(cross(edge, n));
+    const away = dot(across, out) >= 0 ? across : mul(across, -1);
+    for (const s of [-1, 1]) {
+      const lean = unit(add(mul(n, s * 0.8), mul(away, 0.6)));
+      const [mi, mj] = [i, j].map((c) => mul(add(mul(inner[c], 0.35), mul(outline[c], 0.65)), 1));
+      quad(into, [half(inner[i], deep[i], s, 1), half(inner[j], deep[j], s, 1), half(mj, deep[j], s, 0.8), half(mi, deep[i], s, 0.8)], lean, undefined, [mul(n, s), mul(n, s), lean, lean]);
+      const tip = unit(add(mul(n, s * 0.25), away));
+      quad(into, [half(mi, deep[i], s, 0.8), half(mj, deep[j], s, 0.8), half(outline[j], deep[j], s, 0.35), half(outline[i], deep[i], s, 0.35)], lean, undefined, [lean, lean, tip, tip]);
+    }
+    quad(into, [half(outline[i], deep[i], 1, 0.35), half(outline[j], deep[j], 1, 0.35), half(outline[j], deep[j], -1, 0.35), half(outline[i], deep[i], -1, 0.35)], away, undefined, [unit(add(mul(n, 0.25), away)), unit(add(mul(n, 0.25), away)), unit(add(mul(n, -0.25), away)), unit(add(mul(n, -0.25), away))]);
   }
 }
 
@@ -308,7 +433,10 @@ function put(into, geometry, at, turn = [0, 0, 0], scale = [1, 1, 1]) {
   geometry.dispose();
   if (flat !== geometry) flat.dispose();
 }
-const ovoid = (into, c, r, turn, [w, h]) => put(into, new THREE.SphereGeometry(1, w, h), c, turn, r);
+const ovoid = (into, c, r, turn, [w, h]) => {
+  const [around, over] = Math.max(...r) >= 0.5 ? [40, 26] : Math.max(...r) >= 0.12 ? [20, 13] : Math.max(...r) >= 0.05 ? [14, 9] : [10, 6];
+  put(into, new THREE.SphereGeometry(1, Math.max(w, around), Math.max(h, over)), c, turn, r);
+};
 
 // A flat face in a plane across z (or across x, `across` 'x') at `at`, facing `facing` along it: the
 // `outline` [[a, y], ...] with `holes` cut out, `a` the x (or the z) along it. Its uv is in metres
@@ -342,7 +470,7 @@ const round = (a, c, r, t0, t1, n) => Array.from({ length: n + 1 }, (_, k) => {
 });
 // The notch a round doorway of radius r about [a, c] cuts in the foot of a wall, from its floor on
 // the -a side over the top to its floor on the +a side.
-function notch(a, c, r, n = 18) {
+function notch(a, c, r, n = 40) {
   const t = Math.asin(clamp(-c / r, -1, 1));
   return round(a, c, r, PI - t, t, n);
 }
@@ -525,10 +653,19 @@ function sheet(pen) {
   });
   // Splashes of water on the deck where the Swordfish was washed (frame 19).
   cell('tyre', (w, h) => {
-    pen.fillStyle = 'rgba(214, 222, 226, 0.75)';
     for (let i = 0; i < 26; i += 1) {
-      const [x, y] = [w * hash(i * 4.3 + 2), h * hash(i * 2.9 + 5)];
-      pen.fillRect(x, y, 6 + 40 * hash(i * 1.3), 2 + 4 * hash(i * 3.7));
+      const [rx, ry] = [5 + 18 * hash(i * 1.3), 2 + 4 * hash(i * 3.7)];
+      const [x, y] = [rx + (w - 2 * rx) * hash(i * 4.3 + 2), ry + (h - 2 * ry) * hash(i * 2.9 + 5)];
+      pen.save();
+      pen.translate(x, y);
+      pen.scale(1, ry / rx);
+      const wet = pen.createRadialGradient(0, 0, 0, 0, 0, rx);
+      wet.addColorStop(0, 'rgba(206, 214, 218, 0.34)');
+      wet.addColorStop(0.7, 'rgba(206, 214, 218, 0.22)');
+      wet.addColorStop(1, 'rgba(206, 214, 218, 0)');
+      pen.fillStyle = wet;
+      pen.fillRect(-rx, -rx, rx * 2, rx * 2);
+      pen.restore();
     }
   });
 }
@@ -544,7 +681,7 @@ function decal(into, name, c, right, up, w, h) {
 const FLOOR = [[1, 0, 0], [0, 0, -1]];  // a decal on the floor, read walking aft from the gate
 
 // A continuous beveled collar strip, with u running around the circumference.
-function collar(into, [x, y], [z0, r0], [z1, r1], { sides = 40, toward = 1, tiles = 1, floor = 0.025 } = {}) {
+function collar(into, [x, y], [z0, r0], [z1, r1], { sides = 64, toward = 1, tiles = 1, floor = 0.025 } = {}) {
   const slope = unit([Math.abs(z1 - z0), Math.abs(r1 - r0), 0]);
   const radial = z1 === z0 ? 0 : -toward * Math.sign((z1 - z0) * (r1 - r0) || z1 - z0);
   const point = (radius, z, t) => [x + Math.cos(t) * radius, y + Math.sin(t) * radius, z];
@@ -566,46 +703,50 @@ function collar(into, [x, y], [z0, r0], [z1, r1], { sides = 40, toward = 1, tile
 
 // The colours the shared materials do not hold: the three craft, the bench, the drum, the crate,
 // the lockers, the ladder. Each is a heap; at the end every heap of a kind is joined into one mesh
-// with the colour on its corners, so they cost two draw calls. [colour, shaded round].
+// with the colour on its corners, so they cost two draw calls. [colour, kind (KINDS)].
 const PAINT = {
-  pink: ['#C94A64', true],         // the Swordfish II (frames 19, 20)
-  pinkFlat: ['#BA4058', false],    // its flat blades
-  gunmetal: ['#5D646D', true],     // its cannon, its engine
-  dark: ['#1E2124', true],         // mouths, nozzles, wells
-  strut: ['#C7C6BE', true],        // gear struts
-  olive: ['#6F6C38', false],       // the oleos
-  tyre: ['#1A1A1A', true],
-  lavender: ['#B2B5D1', true],     // the Hammerhead (frame 21)
-  lavenderFlat: ['#A3A9C7', false],
-  lilacDark: ['#62687F', true],    // its keel, joints and legs
-  hhPink: ['#C4497B', true],       // its pink panels
-  rtRed: ['#B0262E', true],        // the Redtail
-  rtWhite: ['#D8D4CA', true],
-  rusty: ['#795142', true],        // the drum (frame 19)
-  bench: ['#6F7478', false],       // the workbench (frame 19)
-  drawer: ['#A7ABAE', false],
-  crate: ['#655665', false],       // the crate (frame 22)
-  strap: ['#8A2A22', false],
-  locker: ['#6E7376', false],      // the lockers (frame 20)
-  ladder: ['#586571', true],       // the ladder (frame 22)
-  latch: ['#B8392C', false],       // its red latch
+  pink: ['#C94A64', 'paint'],         // the Swordfish II (frames 19, 20)
+  pinkFlat: ['#BA4058', 'paint'],    // its flat blades
+  gunmetal: ['#5D646D', 'metal'],     // its cannon, its engine
+  dark: ['#1E2124', 'paint'],         // mouths, nozzles, wells
+  strut: ['#C7C6BE', 'paint'],        // gear struts
+  olive: ['#6F6C38', 'paint'],       // the oleos
+  tyre: ['#1A1A1A', 'paint'],
+  lavender: ['#B2B5D1', 'paint'],     // the Hammerhead (frame 21)
+  lavenderFlat: ['#A3A9C7', 'paint'],
+  lilacDark: ['#62687F', 'paint'],    // its keel, joints and legs
+  hhPink: ['#C4497B', 'paint'],       // its pink panels
+  rtRed: ['#B0262E', 'paint'],        // the Redtail
+  rtWhite: ['#D8D4CA', 'paint'],
+  rusty: ['#795142', 'paint'],        // the drum (frame 19)
+  bench: ['#6F7478', 'paint'],       // the workbench (frame 19)
+  drawer: ['#A7ABAE', 'metal'],
+  crate: ['#655665', 'paint'],       // the crate (frame 22)
+  strap: ['#8A2A22', 'paint'],
+  locker: ['#6E7376', 'paint'],      // the lockers (frame 20)
+  ladder: ['#586571', 'metal'],       // the ladder (frame 22)
+  latch: ['#B8392C', 'paint'],       // its red latch
 };
+// Paint, bare metal, and the dog's coat: [roughness, metalness].
+const FINISH = { paint: [0.55, 0.18], metal: [0.48, 0.3], fur: [0.95, 0] };
 const KINDS = new Map();
-function paintKind(smooth_) {
-  if (!KINDS.has(smooth_)) KINDS.set(smooth_, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.18, flatShading: !smooth_ }));
-  return KINDS.get(smooth_);
+function paintKind(kind) {
+  const [roughness, metalness] = FINISH[kind];
+  if (!KINDS.has(kind)) KINDS.set(kind, new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness }));
+  return KINDS.get(kind);
 }
-// Every heap of `heaps` ({ paint: bin }) joined into one mesh per kind in `parent`, named `name`.
-function paintMeshes(parent, heaps, name) {
+// Every heap of `heaps` ({ paint: bin }) joined into one mesh per kind in `parent`, named `name`;
+// a heap named by a colour of its own is of kind `plain`.
+function paintMeshes(parent, heaps, name, plain = 'paint') {
   const made = [];
-  for (const smooth_ of [true, false]) {
+  for (const kind of Object.keys(FINISH)) {
     const position = [];
     const normal = [];
     const color = [];
     const c = new THREE.Color();
     for (const [paint, into] of Object.entries(heaps)) {
-      const [hex, round_] = PAINT[paint] ?? [paint, true];
-      if (round_ !== smooth_ || !into.position.length) continue;
+      const [hex, own] = PAINT[paint] ?? [paint, plain];
+      if (own !== kind || !into.position.length) continue;
       c.set(hex);
       position.push(...into.position);
       normal.push(...into.normal);
@@ -617,8 +758,8 @@ function paintMeshes(parent, heaps, name) {
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
     geometry.computeBoundingSphere();
-    const made_ = new THREE.Mesh(geometry, paintKind(smooth_));
-    made_.name = `${name}-${smooth_ ? 'round' : 'flat'}`;
+    const made_ = new THREE.Mesh(geometry, paintKind(kind));
+    made_.name = `${name}-${kind}`;
     parent.add(made_);
     made.push(made_);
   }
@@ -701,6 +842,24 @@ function chainLink(pen, w, h) {
   pen.stroke();
 }
 
+// One metre of the hangar's floor in `base`: the seams of its plates, scuffs and oil. Its raised
+// chequer is photographed (CHEQUER), not drawn.
+function floorPlate(pen, w, h, base) {
+  pen.fillStyle = base;
+  pen.fillRect(0, 0, w, h);
+  pen.fillStyle = 'rgba(16, 16, 15, 0.6)';
+  pen.fillRect(0, 0, w, 2);
+  pen.fillRect(0, 0, 2, h);
+  pen.fillStyle = 'rgba(190, 186, 176, 0.14)';
+  pen.fillRect(0, 2, w, 1);
+  pen.fillRect(2, 0, 1, h);
+  for (let i = 0; i < 90; i += 1) {
+    pen.fillStyle = i % 5 ? 'rgba(24, 24, 20, 0.14)' : 'rgba(170, 168, 160, 0.12)';
+    pen.fillRect(w * hash(i + 3), h * hash(i + 401), 1 + 12 * hash(i + 77), 1);
+  }
+  grime(pen, w, h, 0, 4, 17);
+}
+
 function hatchStripes(pen, w, h) {
   pen.fillStyle = '#4A4B55';
   pen.fillRect(0, 0, w, h);
@@ -726,12 +885,12 @@ function frost(pen, w, h) {
 let ownMaterials = null;
 function materials() {
   ownMaterials ??= {
-    plating: painted(plating, [256, 128], { rough: 0.8, metal: 0.2, bump: 0.012 }),
-    bulkhead: painted(bulkhead, [256, 256], { rough: 0.7, metal: 0.2, bump: 0.01 }),
+    plating: painted(plating, [512, 256], { rough: 0.8, metal: 0.2, bump: 0.012 }),
+    bulkhead: painted(bulkhead, [512, 512], { rough: 0.7, metal: 0.2, bump: 0.01 }),
     aircraft: aircraftPaint(),
     hatchStripe: painted(hatchStripes, [128, 96], { rough: 0.77, metal: 0.18, bump: 0.006 }),
     frostGlass: painted(frost, [128, 128], { rough: 0.62, metal: 0.08 }),
-    hatchFace: painted((pen, w, h) => wallPlate(pen, w, h, '#686B77'), [128, 128], { rough: 0.62, metal: 0.30, bump: 0.008 }),
+    hatchFace: painted((pen, w, h) => wallPlate(pen, w, h, '#686B77'), [256, 256], { rough: 0.62, metal: 0.30, bump: 0.008 }),
     amber: std('#8B5A31', { rough: 0.21, metal: 0.13, flat: false }),
     redtailGlass: std('#394759', { rough: 0.28, metal: 0.18, flat: false }),
     canopy: std('#79684F', { rough: 0.25, metal: 0.15, opacity: 0.78, side: THREE.DoubleSide, flat: false }),
@@ -745,6 +904,9 @@ function materials() {
 // The vault, its walls and the bridge's housing
 ///////////////
 
+// The way into the hangar off the skin at [x, y].
+const inward = ([x, y]) => unit([-Math.sign(x) * Math.abs(x / HALF) ** (H.power - 1) / HALF, -((y / RISE) ** (H.power - 1)) / RISE, 0]);
+
 // The skin: each facet of the section the length of the hangar, those over the bridge's housing only
 // aft of it; its uv round the arch and along it in metres of the plating.
 function vaultSkin(into) {
@@ -752,26 +914,35 @@ function vaultSkin(into) {
     const [a, b] = [LINE[i], LINE[i + 1]];
     const n = unit([b[1] - a[1], -(b[0] - a[0]), 0]);
     const facing = dot(n, [-(a[0] + b[0]), RISE - (a[1] + b[1]), 0]) >= 0 ? n : mul(n, -1);
-    const normal = ([x, y]) => unit([-Math.sign(x) * Math.abs(x / HALF) ** (H.power - 1) / HALF, -((y / RISE) ** (H.power - 1)) / RISE, 0]);
+    const normal = inward;
     const fore = overBridge(i) ? U.z[1] : H.fore;
     const uv = (s, z) => [s / TILE[0], z / TILE[1]];
     quad(into, [[a[0], a[1], fore], [b[0], b[1], fore], [b[0], b[1], H.aft], [a[0], a[1], H.aft]], facing, [uv(ALONG[i], fore), uv(ALONG[i + 1], fore), uv(ALONG[i + 1], H.aft), uv(ALONG[i], H.aft)], [normal(a), normal(b), normal(b), normal(a)]);
   }
 }
 
-// The heavy ribs round the vault about every metre, 0.18 proud and 0.2 wide; only their inner face
-// and their two sides are drawn. Left out where they would stand inside the bridge's housing.
+// The heavy ribs round the vault about every metre, 0.18 proud and 0.2 wide, each swept whole round
+// the arch with its two edges rolled over; only the inner face and the two sides are drawn. Left out
+// where they would stand inside the bridge's housing.
 function vaultRibs(into) {
-  const [deep, wide] = [0.18, 0.2];
+  const [deep, half, ease] = [0.18, 0.1, 0.03];
+  const lean = Math.SQRT1_2;
+  // The section from the skin round to the skin: [off the skin, along z, normal off the skin, normal along z].
+  const section = [
+    [0, -half, 0, -1], [deep - ease, -half, 0, -1], [deep - ease * 0.29, -half + ease * 0.29, lean, -lean], [deep, -half + ease, 1, 0],
+    [deep, half - ease, 1, 0], [deep - ease * 0.29, half - ease * 0.29, lean, lean], [deep - ease, half, 0, 1], [0, half, 0, 1],
+  ];
   for (const z of RIBS) {
     for (let i = 0; i < LINE.length - 1; i += 1) {
       if (overBridge(i) && z > U.z[1] - 0.15) continue;
-      const [a, b] = [LINE[i], LINE[i + 1]];
-      const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      const along = unit([b[0] - a[0], b[1] - a[1], 0]);
-      const toward = unit([-mid[0], RISE * 0.4 - mid[1], 0]);
-      const out = dot(toward, [-along[1], along[0], 0]) >= 0 ? [-along[1], along[0], 0] : [along[1], -along[0], 0];
-      block(into, [mid[0] + (out[0] * deep) / 2, mid[1] + (out[1] * deep) / 2, z], [along, out, [0, 0, 1]], [Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + 0.012, deep / 2, wide / 2], ['-v', '+u', '-u']);
+      const [a, b] = [LINE[i], LINE[i + 1]].map((p) => {
+        const n = inward(p);
+        return section.map(([off, along, no, nz]) => [[p[0] + n[0] * off, p[1] + n[1] * off, z + along], [n[0] * no, n[1] * no, nz]]);
+      });
+      for (let k = 0; k < section.length - 1; k += 1) {
+        const four = [a[k], a[k + 1], b[k + 1], b[k]];
+        quad(into, four.map(([p]) => p), unit(four.reduce((s, [, m]) => add(s, m), [0, 0, 0])), undefined, four.map(([, m]) => m));
+      }
     }
   }
 }
@@ -1014,7 +1185,7 @@ function aircraftPaint() {
       pen.fillStyle = i % 3 ? '#823447' : '#DFA0A3';
       pen.fillRect(x, y, length, 1 + (i % 5 === 0));
     }
-  }, [512, 256], { rough: 0.67, metal: 0.12, bump: 0.003 });
+  }, [1024, 512], { rough: 0.67, metal: 0.12, bump: 0.003 });
 }
 
 // Map the seams along the body and from hinge to tip, keeping them continuous across faces.
@@ -1055,7 +1226,7 @@ function foldingWing(into, p, side) {
     drum(p.pinkFlat, add(cap, mul(n, 0.048)), add(cap, mul(n, 0.078)), 0.16, 14);
     rod(p.dark, add(cap, mul(n, 0.08)), add(add(cap, mul(n, 0.08)), [0, 0, 0.18]), 0.019, 5);
     const seam = add(mix(root, tip, 0.45), mul(n, 0.104));
-    rod(p.dark, add(seam, [0, 0, -0.51]), add(seam, [0, 0, 0.68]), 0.009, 4);
+    rod(p.dark, add(seam, [0, 0, -0.51]), add(seam, [0, 0, 0.68]), 0.009, 8);
   }
   drum(p.dark, add(root, [0, 0, -0.63]), add(root, [0, 0, 0.73]), 0.16, 14);
   for (const dz of [-0.61, 0.59]) drum(p.gunmetal, add(root, [0, 0, dz]), add(root, [0, 0, dz + 0.09]), 0.185, 14);
@@ -1153,12 +1324,12 @@ function swordfish(parent, sheetMaterial, { parked = true } = {}) {
     const side = Math.sign(x);
     const foot = [x + side * 0.14, r, z + 0.15];
     const knee = add(foot, [-side * 0.09, 0.50, -0.16]);
-    rod(gear.strut, [x * 0.72, top, z - 0.14], knee, 0.066, 10);
-    rod(gear.strut, [x * 0.72, top - 0.15, z + 0.4], knee, 0.055, 8);
-    rod(gear.olive, knee, add(foot, [0, 0.08, -0.06]), 0.085, 8);
-    rod(gear.strut, add(knee, [0.02, -0.09, 0.04]), add(foot, [0.02, 0.06, 0.03]), 0.033, 8);
+    drum(gear.strut, [x * 0.72, top, z - 0.14], knee, 0.066, 10);
+    drum(gear.strut, [x * 0.72, top - 0.15, z + 0.4], knee, 0.055, 8);
+    drum(gear.olive, knee, add(foot, [0, 0.08, -0.06]), 0.085, 8);
+    drum(gear.strut, add(knee, [0.02, -0.09, 0.04]), add(foot, [0.02, 0.06, 0.03]), 0.033, 8);
     drum(gear.gunmetal, add(knee, [-0.105, 0, 0]), add(knee, [0.105, 0, 0]), 0.089, 10);
-    drum(gear.tyre, add(foot, [-0.1, 0, 0]), add(foot, [0.1, 0, 0]), r, 16);
+    drum(gear.tyre, add(foot, [-0.1, 0, 0]), add(foot, [0.1, 0, 0]), r, 32, 0.05);
     for (const s of [-1, 1]) {
       drum(gear.strut, add(foot, [s * 0.103, 0, 0]), add(foot, [s * 0.125, 0, 0]), r * 0.64, 14);
       disc(gear.gunmetal, add(foot, [s * 0.129, 0, 0]), [s, 0, 0], r * 0.27, 10);
@@ -1195,7 +1366,7 @@ function canopy(parent, parked) {
   const shape = [[CANOPY.front, 0.02, 0.012], [2.96, 0.32, 0.27], [2.65, 0.48, 0.46], [2.35, 0.52, 0.49], [2.05, 0.45, 0.38], [CANOPY.back, 0.08, 0.02]];
   const glass = bin();
   const frame = paints();
-  loft(glass, shape.map(([z, w, h]) => ({ z: z - CANOPY.back, y: 0, w, h })), { sides: 20, arc: [0, PI] });
+  loft(glass, shape.map(([z, w, h]) => ({ z: z - CANOPY.back, y: 0, w, h })), { sides: 20, arc: [0, PI], curved: false });
   for (const s of [-1, 1]) pipe(frame.gunmetal, shape.map(([z, w]) => [s * w, 0.01, z - CANOPY.back]), 0.022, 6);
   pipe(frame.strut, Array.from({ length: 13 }, (_, k) => {
     const t = (k / 12) * PI;
@@ -1299,8 +1470,8 @@ function hammerhead(p, b) {
     }
     block(p.lilacDark, hh([s * 0.98, 1.3, 0.2]), AXES, [0.12, 0.2, 1.4]);
     for (const z of [1.6, -2.4]) {
-      rod(p.strut, hh([x, 0.74, z]), hh([x + s * 0.15, 0.1, z + 0.15]), 0.074, 8);
-      rod(p.lilacDark, hh([x - s * 0.23, 0.81, z - 0.34]), hh([x + s * 0.15, 0.33, z + 0.10]), 0.064, 8);
+      drum(p.strut, hh([x, 0.74, z]), hh([x + s * 0.15, 0.1, z + 0.15]), 0.074, 8);
+      drum(p.lilacDark, hh([x - s * 0.23, 0.81, z - 0.34]), hh([x + s * 0.15, 0.33, z + 0.10]), 0.064, 8);
       drum(p.lilacDark, hh([x + s * 0.15, 0.0, z + 0.15]), hh([x + s * 0.15, 0.08, z + 0.15]), 0.17, 10);
     }
     frustum(p.gunmetal, hh([x, 1.13, -3.12]), hh([x, 1.13, -3.45]), 0.30, 0.26, 16);
@@ -1442,7 +1613,7 @@ function redtail(p, b) {
     { z: 1.0, y: 1.6, w: 0.3, h: 0.3 },
     { z: 0.2, y: 1.62, w: 0.32, h: 0.36 },
     { z: -0.35, y: 1.62, w: 0.12, h: 0.12 },
-  ]), { sides: 16, arc: [0, PI], caps: [false, false] });
+  ]), { sides: 16, arc: [0, PI], caps: [false, false], curved: false });
   for (const s of [-1, 1]) {
     const x = s * 0.98;
     pipe(p.gunmetal, [[1.30, 0.071], [1.0, 0.30], [0.20, 0.32], [-0.34, 0.12]].map(([z, wx]) => rt([s * wx, 1.615, z])), 0.019, 6);
@@ -1470,7 +1641,7 @@ function redtail(p, b) {
   for (const s of [-1, 1]) slab(p.rtWhite, [rt([0, 2.3, -2.0]), rt([0, 2.35, -2.32])], [rt([s * 0.55, 2.25, -2.15]), rt([s * 0.55, 2.28, -2.3])], 0.04, 0.03);
   // The legs.
   for (const [x, z] of [[0, 1.4], [-0.98, -1.2], [0.98, -1.2]]) {
-    rod(p.strut, rt([x, x ? 0.8 : 1.0, z]), rt([x * 1.05, 0.08, z]), 0.04, 6);
+    drum(p.strut, rt([x, x ? 0.8 : 1.0, z]), rt([x * 1.05, 0.08, z]), 0.04, 6);
     drum(p.lilacDark, rt([x * 1.05, 0.0, z]), rt([x * 1.05, 0.07, z]), 0.12, 10);
   }
 }
@@ -1526,7 +1697,7 @@ function workbench(p, b) {
 function rustyDrum(p) {
   const [x, z] = DRUM.at;
   const r = DRUM.r;
-  rod(p.rusty, [x, 0, z], [x, 1.45, z], r, 18);
+  rod(p.rusty, [x, 0, z], [x, 1.45, z], r, 40);
   for (const [y, wide] of [[0.065, 0.044], [1.22, 0.028], [1.44, 0.036]]) {
     frustum(p.gunmetal, [x, y - wide, z], [x, y, z], r, r + 0.018, 24);
     frustum(p.rusty, [x, y, z], [x, y + wide, z], r + 0.018, r, 24);
@@ -1539,15 +1710,10 @@ function rustyDrum(p) {
   }
 }
 
-// The drum's domed top, as a stack of rings shrinking up to its crown.
+// The drum's domed top, turned in one piece up to its crown.
 function drumTop(p) {
   const [x, z] = DRUM.at;
-  const r = DRUM.r;
-  const cut = 5;
-  for (let k = 0; k < cut; k += 1) {
-    const [a0, a1] = [(k / cut) * (PI / 2), ((k + 1) / cut) * (PI / 2)];
-    frustum(p.rusty, [x, 1.45 + 0.24 * Math.sin(a0), z], [x, 1.45 + 0.24 * Math.sin(a1), z], r * Math.cos(a0), Math.max(0.002, r * Math.cos(a1)), 18);
-  }
+  turned(p.rusty, [x, 1.45, z], [0, 1, 0], Array.from({ length: 11 }, (_, k) => [0.24 * Math.sin((k / 10) * (PI / 2)), k === 10 ? 0 : DRUM.r * Math.cos((k / 10) * (PI / 2))]), 40);
 }
 
 // The ship's dog, a corgi, lying on the bench with his head up (frame 19): a long low body on short
@@ -1565,7 +1731,7 @@ function shipDog(zone) {
   const dress = (group, draw, name) => {
     const h = Object.fromEntries(Object.keys(dog).map((k) => [dog[k][0], bin()]));
     draw({ tan: h[dog.tan[0]], white: h[dog.white[0]], black: h[dog.black[0]], ear: h[dog.ear[0]] });
-    paintMeshes(group, h, name);
+    paintMeshes(group, h, name, 'fur');
   };
   const body = new THREE.Group();
   root.add(body);
@@ -1606,8 +1772,8 @@ function shipDog(zone) {
     ear.rotation.z = -s * 0.28;
     head.add(ear);
     dress(ear, (h) => {
-      put(h.tan, new THREE.ConeGeometry(0.045, 0.12, 8), [0, 0.06, 0], [0, 0, 0], [1, 1, 0.5]);
-      put(h.white, new THREE.ConeGeometry(0.026, 0.07, 6), [0, 0.04, 0.012], [0, 0, 0], [1, 1, 0.3]);
+      put(h.tan, new THREE.ConeGeometry(0.045, 0.12, 18), [0, 0.06, 0], [0, 0, 0], [1, 1, 0.5]);
+      put(h.white, new THREE.ConeGeometry(0.026, 0.07, 14), [0, 0.04, 0.012], [0, 0, 0], [1, 1, 0.3]);
     }, 'bebop-dog-ear');
     return ear;
   });
@@ -1745,7 +1911,7 @@ function hangingLamp(zone) {
   drum(p.ladder, [0, y - arm + 0.2, 0], [0, y - arm + 0.12, 0], 0.05, 8);
   paintMeshes(pivot, p, 'bebop-hangar-hanging-lamp-cord');
   const glowing = bin();
-  ball(glowing, [0, y - arm, 0], 0.13, { sides: 12, rings: 8 });
+  ball(glowing, [0, y - arm, 0], 0.13);
   mesh(pivot, glowing, basic('#B4C7CD'), 'bebop-hangar-hanging-lamp-ball');
   lamp(pivot, [0, y - arm - 0.1, 0], LAMPS.cool, { power: 4.4, reach: 7, decay: 1.3 });
   return pivot;
@@ -1761,11 +1927,12 @@ function lockers(p, b) {
   const [x0, x1] = LOCKERS.x;
   const [z0, z1] = [Math.max(...LOCKERS.z), Math.min(...LOCKERS.z)];
   const tall = 2.1;
-  cube(p.locker, x1 - x0, tall, z0 - z1, (x0 + x1) / 2, tall / 2, (z0 + z1) / 2);
+  cube(p.locker, x1 - x0 - 0.016, tall, z0 - z1, (x0 + x1) / 2 + 0.008, tall / 2, (z0 + z1) / 2);
   const n = Math.round((z0 - z1) / 0.7);
   for (let k = 0; k < n; k += 1) {
     const z = z0 - ((z0 - z1) * (k + 0.5)) / n;
-    decal(b.label, 'locker', [x0 - 0.004, 1.05, z], [0, 0, 1], [0, 1, 0], (z0 - z1) / n - 0.04, 1.85);
+    block(p.locker, [x0 + 0.02, 1.05, z], AXES, [0.02, 0.955, (z0 - z1) / n / 2 - 0.008], ['+u']);
+    decal(b.label, 'locker', [x0 - 0.004, 1.05, z], [0, 0, 1], [0, 1, 0], (z0 - z1) / n - 0.05, 1.85);
     block(p.strut, [x0 - 0.02, 1.05, z + ((z0 - z1) / n) * 0.3], AXES, [0.02, 0.09, 0.012]);
   }
   cube(p.dark, 0.04, 0.1, z0 - z1, x0 - 0.02, 0.05, (z0 + z1) / 2);
@@ -1808,6 +1975,13 @@ function catwalk(c) {
   const [ri, ro] = [S.x[0] + 0.02, S.x[1] - 0.02];
   rail(c.rail, [[ri, za], [ri, lza + 0.03], [lx + 0.08, lza + 0.03]], BRIDGE, { high: 1.0, every: 1.2 });
   rail(c.rail, [[ro, za], [ro, zf - 0.03], [lx + 0.08, zf - 0.03]], BRIDGE, { high: 1.0, every: 1.2 });
+  // The rails' ends and turns closed with round knuckles, and the stair rails' feet.
+  for (const x of [ri, ro]) {
+    const z = x === ri ? lza + 0.03 : zf - 0.03;
+    for (const [at, y] of [[za, BRIDGE], [z, BRIDGE]]) for (const up of [0.5, 1.0]) ovoid(c.rail, [x, y + up, at], [0.0285, 0.0285, 0.0285], [0, 0, 0], [12, 8]);
+    for (const up of [0.5, 1.0]) ovoid(c.rail, [lx + 0.08, BRIDGE + up, z], [0.0285, 0.0285, 0.0285], [0, 0, 0], [12, 8]);
+    ovoid(c.rail, [x, HANGAR + 1.0, S.foot], [0.0285, 0.0285, 0.0285], [0, 0, 0], [12, 8]);
+  }
   // The brackets, on the ribs under the deck, clear of the Hammerhead.
   for (const z of RIBS.filter((r) => r < zf - 0.3 && r > za + 0.3)) {
     const y = BRIDGE - 0.2;
@@ -1828,7 +2002,7 @@ function endDoors(b) {
     collar(b.clamp, at, [z + 0.005, r + 0.18], [z + 0.19, r + 0.15]);
     collar(b.hatchGrey, at, [z + 0.19, r + 0.15], [z + 0.213, r + 0.045]);
     collar(b.jamb, at, [z + 0.213, r + 0.045], [z + 0.185, r + 0.012]);
-    bore(b.rib, [x, at[1], z + 0.185], [x, at[1], z - 0.01], r + 0.012, 40);
+    bore(b.rib, [x, at[1], z + 0.185], [x, at[1], z - 0.01], r + 0.012, 64);
     for (let k = 0; k < 10; k += 1) {
       const t = (k + 0.35) * TAU / 10;
       const y = at[1] + Math.sin(t) * (r + 0.096);
@@ -1863,10 +2037,10 @@ function pressureLeaf(zone) {
   const windows = bin();
   const r = 1.09;
   const [x] = centre;
-  ring(p.gunmetal, centre, [[1, 0, 0], [0, 1, 0]], r - 0.065, { thick: 0.13, deep: 0.083, sides: 40 });
+  ring(p.gunmetal, centre, [[1, 0, 0], [0, 1, 0]], r - 0.065, { thick: 0.13, deep: 0.083, sides: 48 });
   for (const side of [-1, 1]) {
-    collar(p.strut, [x, 0], [side * 0.043, r - 0.072], [side * 0.055, r - 0.115], { toward: side, sides: 40, floor: -Infinity });
-    const outline = round(x, 0, r - 0.103, 0, TAU, 40).slice(0, -1);
+    collar(p.strut, [x, 0], [side * 0.043, r - 0.072], [side * 0.055, r - 0.115], { toward: side, sides: 72, floor: -Infinity });
+    const outline = round(x, 0, r - 0.103, 0, TAU, 72).slice(0, -1);
     face(windows, { at: side * 0.048, facing: side, outline, uv: (a, y) => [0.5 + (a - x) / (2 * r), 0.5 + y / (2 * r)] });
     cube(p.latch, 0.12, 0.16, 0.043, x - r + 0.12, -0.09, side * 0.065);
     cube(p.dark, 0.035, 0.073, 0.022, x - r + 0.12, -0.083, side * 0.088);
@@ -1900,14 +2074,14 @@ function airlock(a, zone) {
   const r = AL.r;
   const at = [hx, hy];
   const relief = hz - 0.164;
-  const ringAt = (radius) => round(hx, hy, radius, 0, TAU, 40).slice(0, -1);
+  const ringAt = (radius) => round(hx, hy, radius, 0, TAU, 64).slice(0, -1);
   face(a.bulkhead, { at: z1, facing: 1, outline: [[x0, 0], [x1, 0], [x1, top], [x0, top]], holes: [ringAt(r + 0.16)], uv: (x, y) => [(x - x0) / (x1 - x0), y / top] });
-  bore(a.rib, [hx, hy, hz], [hx, hy, relief + 0.14], r + 0.16, 40);
+  bore(a.rib, [hx, hy, hz], [hx, hy, relief + 0.14], r + 0.16, 64);
   collar(a.hatchStripe, at, [relief + 0.14, r + 0.16], [relief + 0.28, r + 0.055], { tiles: 20 });
   collar(a.steel, at, [relief + 0.28, r + 0.055], [relief + 0.293, r + 0.014]);
   collar(a.hatchGrey, at, [relief + 0.293, r + 0.014], [relief + 0.236, r - 0.006]);
   const door = [hx, hy, relief + 0.232];
-  const slot = [...round(hx, hy, 0.235, 0.52, TAU - 0.52, 22), [hx + 0.63, hy - 0.13], [hx + 0.63, hy + 0.16]];
+  const slot = [...round(hx, hy, 0.235, 0.52, TAU - 0.52, 40), [hx + 0.63, hy - 0.13], [hx + 0.63, hy + 0.16]];
   const uv = (x, y) => [0.5 + (x - hx) * 0.55, 0.5 + (y - hy) * 0.55];
   face(a.hatchFace, { at: door[2], facing: 1, outline: ringAt(r - 0.008), holes: [slot], uv });
   face(a.dark, { at: door[2] - 0.073, facing: 1, outline: slot });
@@ -1935,7 +2109,7 @@ function airlock(a, zone) {
   // its standoffs, and a valve wheel on the starboard pipe.
   for (const z of [z0 - 0.45, z1 + 0.45, (z0 + z1) / 2 - 0.45]) cube(a.rib, 0.06, top, 0.14, x0 + 0.03, top / 2, z, ['-u']);
   for (const z of [z0 - 0.55, (z0 + z1) / 2 - 0.55, z1 + 0.55]) ibeam(a.rib, [x0 + 0.02, top - 0.08, z], [x1 - 0.02, top - 0.08, z], 0.16, 0.1);  // clear of the lamp
-  pipe(a.rail, [[x0 + 0.1, 1.0, z0 - 0.3], [x0 + 0.1, 1.0, z1 + 0.3]], 0.025, 8);
+  drum(a.rail, [x0 + 0.1, 1.0, z0 - 0.3], [x0 + 0.1, 1.0, z1 + 0.3], 0.025, 14);
   for (const z of [z0 - 0.4, (z0 + z1) / 2, z1 + 0.4]) rod(a.rail, [x0, 1.0, z], [x0 + 0.1, 1.0, z], 0.018, 5);
   const valve = [x0 + 0.24, top - 0.2, z0 - 0.75];
   rod(a.steel, [x0 + 0.1, top - 0.2, valve[2]], valve, 0.02, 6);
@@ -2035,8 +2209,10 @@ export function build({ zones }) {
 
   // The catwalk's dark grey plate and teal-grey pipe rails (frame 21), and the hangar's floor, a
   // darker grey plate than the shared one, as the floor reads under the bank (frames 19, 20).
-  const CATWALK = { rail: std('#68808D', { rough: 0.45, metal: 0.21, flat: false }), deck: painted((pen, w, h) => deckPlate(pen, w, h, '#5C5863'), [128, 128], { rough: 0.8, metal: 0.25, bump: 0.008, metre: true }) };
-  const FLOORING = { plate: painted((pen, w, h) => deckPlate(pen, w, h, '#514C50'), [192, 192], { rough: 0.82, metal: 0.25, bump: 0.01, metre: true }) };
+  const CATWALK = { rail: std('#68808D', { rough: 0.45, metal: 0.21, flat: false }), deck: painted((pen, w, h) => floorPlate(pen, w, h, '#5C5863'), [256, 256], { rough: 0.8, metal: 0.25, bump: 0.008, metre: true }) };
+  const FLOORING = { plate: painted((pen, w, h) => floorPlate(pen, w, h, '#514C50'), [256, 256], { rough: 0.82, metal: 0.25, bump: 0.01, metre: true }) };
+  // The airlock's walls, their seams and rivets drawn at half the shared plate's size.
+  const LINING = { ...FLOORING, hangarWall: painted((pen, w, h) => wallPlate(pen, w, h), [256, 256], { rough: 0.8, metal: 0.2, bump: 0.008, metre: true }) };
   const join = (group, bins, prefix, own = {}) => {
     meshes(group, Object.fromEntries(STATIC.filter((name) => bins[name].position.length).map((name) => [name, bins[name]])), { ...shared, ...own }, prefix);
     paintMeshes(group, { dark: bins.dark }, `bebop-${prefix}-dark`);
@@ -2049,7 +2225,7 @@ export function build({ zones }) {
   mesh(zone, b.redtailGlass, shared.redtailGlass, 'bebop-redtail-canopy');
   join(zone, c, 'catwalk', CATWALK);
   paintMeshes(zone, p, 'bebop-hangar-paint');
-  join(lock, a, 'airlock', FLOORING);
+  join(lock, a, 'airlock', LINING);
 
   // The moving parts: the gate's slats, the control box's button and lamp, the canopy, the claw arm,
   // the dog, the hanging lamp.
@@ -2074,22 +2250,27 @@ export function build({ zones }) {
 
   // The hangar's metal and the craft's paint worn (wear.js): grime over the vault, deck and walls,
   // paint chipped on the craft, ribs, rails and stair; glass, lamps, labels and the net left as
-  // they are. The airlock keeps its plain metal. Then the room's shade (shade.js), cast by all but
+  // they are. Then the room's shade (shade.js), cast by all but
   // what moves: the gate's slats, its box, the canopy, the claw, the dog and the hanging lamp.
-  const craft = { grime: 0.6, chips: 0.03, relief: 0.3, scale: 2.4, mirror: 0.35, bare: '#A8A49C' };
+  const craft = { ...SPRAYED, grime: 0.6, chips: 0.03, relief: 0.3, scale: 2.4, mirror: 0.35, bare: '#A8A49C' };
+  const fittings = { ...BRUSHED, grime: 0.5, chips: 0, relief: 0.2, mirror: 0.55 };
+  const floor = { ...CHEQUER, scale: 1.4, grime: 1, chips: 0.035, relief: 0.4, low: 0.4, tint: '#FFD8B0', rough: 0.2, metal: 0.5, warm: '#F0DCC4' };
   const worn = wearZone(zone, new Map([
-    [shared.plating, { scale: 1.6, grime: 0.9, relief: 0.5, tint: '#FFDDB0', contrast: 1.6 }],
-    [shared.underside, { grime: 0.7, chips: 0, relief: 0, mirror: 0 }], [shared.bulkhead, { grime: 0.9 }], [shared.hangarWall, { grime: 0.9 }],
-    [FLOORING.plate, { scale: 1.4, grime: 1, chips: 0.035, relief: 0.4, mirror: 1.2, low: 0.4, tint: '#FFD8B0', rough: 0.2, metal: 0.5, warm: '#F0DCC4' }], [shared.deck, { scale: 1.4, grime: 1, mirror: 0.5 }],
-    [CATWALK.deck, { grime: 0.9, chips: 0.04 }], [CATWALK.rail, { chips: 0.05, mirror: 0.4 }],
-    [shared.rib, { chips: 0.03 }], [shared.vaultRib ?? null, { chips: 0.03 }], [shared.steel, { chips: 0.03, mirror: 0.5 }], [shared.pipe, { mirror: 0.5 }],
-    [shared.clamp, { chips: 0.04 }], [shared.panel, {}], [shared.jamb, { chips: 0.05 }], [shared.tread, { grime: 0.9, chips: 0.05 }],
-    [shared.stringer, {}], [shared.rail, { chips: 0.05, mirror: 0.4 }], [shared.hazard, { grime: 0.95, chips: 0.04 }], [shared.nosing, { chips: 0.05 }],
-    [shared.hatchGrey ?? null, {}], [shared.hatchFace, {}], [shared.hatchStripe, { chips: 0.04 }], [shared.hose, { chips: 0, relief: 0.25 }],
+    [shared.plating, { ...PLATED, scale: 1.6, grime: 0.9, relief: 0.5, tint: '#FFDDB0', contrast: 1.6 }],
+    [shared.underside, { ...PLATED, setStrength: [0.5, 0, 0.6], grime: 0.7, chips: 0, relief: 0, mirror: 0 }], [shared.bulkhead, { ...PAINTED, grime: 0.9 }], [shared.hangarWall, { ...PLATED, grime: 0.9 }],
+    [FLOORING.plate, { ...floor, mirror: 1.2 }], [shared.deck, { ...CHEQUER, scale: 1.4, grime: 1, mirror: 0.5 }],
+    [CATWALK.deck, { ...CHEQUER, grime: 0.9, chips: 0.04 }], [CATWALK.rail, { ...PAINTED, chips: 0.05, mirror: 0.4 }],
+    [shared.rib, { ...PAINTED, chips: 0.03 }], [shared.vaultRib ?? null, { ...PAINTED, chips: 0.03 }], [shared.steel, { ...BRUSHED, chips: 0.03, mirror: 0.5 }], [shared.pipe, { ...PAINTED, mirror: 0.5 }],
+    [shared.clamp, { ...BRUSHED, chips: 0.04 }], [shared.panel, PAINTED], [shared.jamb, { ...PAINTED, chips: 0.05 }], [shared.tread, { ...CHEQUER, grime: 0.9, chips: 0.05 }],
+    [shared.stringer, PAINTED], [shared.rail, { ...PAINTED, chips: 0.05, mirror: 0.4 }], [shared.hazard, { ...PAINTED, grime: 0.95, chips: 0.04 }], [shared.nosing, { ...PAINTED, chips: 0.05 }],
+    [shared.hatchGrey ?? null, BRUSHED], [shared.hatchFace, PLATED], [shared.hatchStripe, { ...PAINTED, chips: 0.04 }], [shared.hose, { ...RUBBER, chips: 0, relief: 0.25 }],
+    [sheetMaterial, { ...SPRAYED, grime: 0.3, chips: 0, relief: 0.15, mirror: 0 }], [shared.shade, { ...PAINTED, chips: 0.03 }], [gateSlats.material, { ...SPRAYED, setScale: 1.7, grime: 0.35, chips: 0.015, relief: 0.3 }],
     [shared.swordfish, craft], [shared.cream, craft], [shared.khaki, craft], [shared.grey, craft], [shared.hhBody, craft], [shared.hhYellow, craft],
-    [shared.hhUnder, craft], [shared.engine, { ...craft, mirror: 0.5 }], [shared.aircraft, craft], [shared.drum, { grime: 0.9, chips: 0.05 }],
-    [paintKind(true), craft], [paintKind(false), craft],
+    [shared.hhUnder, craft], [shared.engine, { ...fittings, mirror: 0.5 }], [shared.aircraft, craft], [shared.drum, { ...PAINTED, grime: 0.9, chips: 0.05 }],
+    [paintKind('paint'), craft], [paintKind('metal'), fittings], [paintKind('fur'), { ...FUR, grime: 0.2, chips: 0, relief: 0, mirror: 0 }],
   ].filter(([m]) => m)));
+  // The airlock's floor and its door take the same; its walls and hatch are worn as the kit wears them.
+  wearZone(lock, new Map([[FLOORING.plate, { ...floor, warm: undefined, mirror: 0.4 }], [paintKind('paint'), craft], [paintKind('metal'), fittings], [shared.frostGlass, { set: 'plastic', setScale: 0.5, setStrength: [0.8, 1.6, 1], grime: 0.45, chips: 0, relief: 0.1 }]]));
   const moving = [gateSlats, box, fighter.lid, arm, dog, hanging].flat().map((x) => (x?.isObject3D ? x : x?.root ?? x?.turret ?? x?.pivot ?? x?.group)).filter((x) => x?.isObject3D);
   occlude(zone, { skip: moving });
   // The deck mirrors the hangar itself (probe.js): its lamp bank, the craft and the open gate.
