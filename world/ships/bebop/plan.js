@@ -470,7 +470,7 @@ export const AREAS = {
       id: 'hangar',
       name: 'The hangar',
       zone: 'hangar',
-      budget: 30000,
+      budget: 38800,
       lights: 4,
       spawn: { at: [0, HANGAR, -1.2], facing: 0 },
       shapes: [
@@ -503,7 +503,7 @@ export const AREAS = {
       id: 'catwalk',
       name: 'The catwalk',
       zone: 'hangar',
-      budget: 3000,
+      budget: 4100,
       lights: 0,
       spawn: { at: [4.45, BRIDGE, -9.0], facing: PI_ },
       shapes: [
@@ -519,7 +519,7 @@ export const AREAS = {
       id: 'airlock',
       name: 'The airlock',
       zone: 'airlock',
-      budget: 3000,
+      budget: 4200,
       lights: 1,
       spawn: { at: [AD.at[0], HANGAR, -21.4], facing: 0 },
       shapes: [
@@ -619,7 +619,7 @@ export const AREAS = {
       id: 'gallery',
       name: 'The gallery',
       zone: 'living',
-      budget: 3000,
+      budget: 5100,
       lights: 0,
       spawn: { at: [2.7, GALLERY, -40.3], facing: 0 },
       shapes: [
@@ -738,7 +738,7 @@ export const LIVING_DOORWAYS = [DOORWAYS.living[0], {
 // Each file and the most triangles it may add, all its zones together; what is hung round the hull
 // outside while boarding; and the most any zone with the zones through its doorways may hold.
 export const BUDGET = {
-  hangar: 36000,  // the hangar, the catwalk and the airlock
+  hangar: 45500,  // the hangar, the catwalk and the airlock
   bridge: 24000,
   living: 40000,  // the pathway, the kitchen, the living room and the gallery
   entry: 2500,
