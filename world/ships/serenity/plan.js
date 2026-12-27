@@ -882,7 +882,7 @@ export const BUDGET = {
   infirmary: 112000,
   bridge: 47500,
   entry: 3000,       // what is hung round the hull outside while boarding
-  seen: 165000,
+  seen: 191000,
 };
 
 // The aft monitor's camera, on a mast over the port shoulder looking back at the drive, in the hull:
