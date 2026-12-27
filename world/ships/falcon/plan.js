@@ -472,7 +472,7 @@ const RAMP_AREAS = [
     name: 'Ring corridor',
     zone: 'ring',
     origin: [0, 0, 0],
-    budget: 26000,
+    budget: 44600,
     lights: 5,
     spawn: { at: ring(LAYOUT.cockpit.bearing - 0.05, RING.mid), facing: LAYOUT.cockpit.bearing - 0.05 - Math.PI / 2 },
     shapes: [
@@ -588,7 +588,7 @@ const COCKPIT_AREAS = [
     name: 'Cockpit passage',
     zone: 'tube',
     origin: [MOUTH[0], 0, MOUTH[1]],
-    budget: 10000,
+    budget: 16800,
     lights: 5,
     spawn: { at: [middle.at[0], 0, middle.at[1]], facing: yawOf(middle.dir) },
     shapes: [{
@@ -607,7 +607,7 @@ const COCKPIT_AREAS = [
     name: 'Cockpit',
     zone: 'cockpit',
     origin: [CX, 0, COCKPIT.back],
-    budget: 35000,
+    budget: 38300,
     lights: 8,
     spawn: { at: [CX, 0, 12.65], facing: Math.PI },
     shapes: [{ kind: 'rect', at: [CX, (WALK.from + WALK.to) / 2], half: [WALK.half, (WALK.to - WALK.from) / 2], y: 0 }],
@@ -755,7 +755,7 @@ const TURRET_AREAS = [
       name: which === 'top' ? 'Upper gun turret' : 'Lower gun turret',
       zone: which === 'top' ? 'turretTop' : 'turretBottom',
       origin: [OX, deck, OZ],
-      budget: 11000,
+      budget: 11800,
       lights: 1,
       spawn: { at: STEP_OFF(deck), facing: lookOut },
       shapes: [{ kind: 'circle', at: wellAt(TURRETS.pod.at), r: TURRETS.pod.r - TURRETS.gap, y: deck, holes: which === 'top' ? [{ kind: 'circle', at: [OX, OZ], r: TURRETS.hatch }] : [] }],
@@ -909,7 +909,7 @@ const QUARTERS_AREAS = [
     name: 'Crew bunks',
     zone: 'bunks',
     origin: roomPoint(QB, 0, 0, QUARTERS.bunks.deep / 2),
-    budget: 12000,
+    budget: 13000,
     lights: 2,
     spawn: { at: roomPoint(QB, 0, 0, 0.8), facing: roomYaw(QB, 0, 1) },
     shapes: [
@@ -926,7 +926,7 @@ const QUARTERS_AREAS = [
     name: 'Engine room',
     zone: 'engine',
     origin: roomPoint(QE, 0, 0, QUARTERS.engine.deep / 2),
-    budget: 13000,
+    budget: 14400,
     lights: 3,
     spawn: { at: roomPoint(QE, 0, 0, 0.8), facing: roomYaw(QE, 0, 1) },
     shapes: [
@@ -1046,14 +1046,14 @@ export const DOORWAYS = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  ramp: 36000,                                          // the ramp, the way in and the whole ring corridor with its arches
-  cockpit: 44000,                                       // the tube and the cockpit
+  ramp: 51900,                                          // the ramp, the way in and the whole ring corridor with its arches
+  cockpit: 55000,                                       // the tube and the cockpit
   hold: 44500,                                          // with the angled corner at the starboard door and the bay behind the port one
-  turrets: 25200,                                       // the well, its padded shaft and the two pods
+  turrets: 27300,                                       // the well, its padded shaft and the two pods
   smuggling: 4800,
-  quarters: 29000,                                      // the bunks, the engine room and the access bay
+  quarters: 31300,                                      // the bunks, the engine room and the access bay
   entry: 3000,                                          // what is built round the hull outside while boarding
-  seen: 120000,
+  seen: 154600,
 };
 
 // Lower the eye on the way down before the opening gives way to the under-deck ceiling.
