@@ -412,7 +412,7 @@ export const AREAS = {
       id: 'cockpit',
       name: 'The cockpit',
       zone: 'cockpit',
-      budget: 26800,
+      budget: 27100,
       lights: 4,
       spawn: { at: HELM.stand, facing: PI },
       // The deck, and the top of the co-pilot's plinth, a step too high to climb, that the co-pilot's
@@ -557,7 +557,7 @@ export const PANES = {
 export const BUDGET = {
   spine: 29500,    // every deck's shell and its dressing, floor, coffered ceiling, ladder, lift and lamps
   hatch: 2300,     // the airlock chamber and its doors
-  helm: 12200,     // the cockpit's display wall, the dash and Alex's couch
+  helm: 12500,     // the cockpit's display wall, the dash and Alex's couch
   lower: 14300,    // the locker room
   mid: 48600,      // the galley, the crew deck and the medical bay
   cockpit: 44300,  // ops and the rest of the cockpit
