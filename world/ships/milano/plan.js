@@ -378,7 +378,7 @@ const WAYS_AREAS = [
     id: 'bay',
     name: 'The hatch bay',
     zone: 'hatch',
-    budget: 6000,
+    budget: 18000,
     lights: 1,
     spawn: { at: [-0.45, DECK, 5.17], facing: 2.01 },
     shapes: [{
@@ -401,7 +401,7 @@ const WAYS_AREAS = [
     id: 'tube',
     name: 'The belly hatch',
     zone: 'hatch',
-    budget: 1500,
+    budget: 4500,
     lights: 1,
     spawn: { at: [HATCH.at[0], tread(6.4), 6.4], facing: 0 },
     // The ladder's bottom rungs, only while the hatch is open: shut, its door closes the tube.
@@ -543,12 +543,12 @@ export const ROOM_PLAN = { climb: MAX_STEP, eye: EYE, threshold: THRESHOLD, porc
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  ways: 10800,                                      // the tube, the hatch bay, the hex door, the ladder and its hatch
+  ways: 27000,                                      // the tube, the hatch bay, the hex door, the ladder and its hatch
   deck: 33800,                                      // the lounge
   quarters: 19000,
   cockpit: 38400,
   entry: 1500,                                      // what is built round the hull outside while boarding
-  seen: 63200,
+  seen: 80000,
 };
 
 ///////////////
