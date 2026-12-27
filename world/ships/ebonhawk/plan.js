@@ -492,7 +492,7 @@ export const AREAS = {
       id: 'turret',
       name: 'Gun turret',
       zone: 'turret',
-      budget: 6400,
+      budget: 14000,
       lights: 1,
       spawn: { at: [turret.at[0], turret.floor, turret.at[1]], facing: P },
       shapes: [{ kind: 'circle', at: turret.at, r: turret.r, y: turret.floor, holes: [{ kind: 'rect', at: [turret.ladder[0] + 0.1, turret.ladder[1]], half: [0.4, 0.38] }] }],
@@ -502,7 +502,7 @@ export const AREAS = {
       id: 'cargo',
       name: 'Cargo hold',
       zone: 'cargo',
-      budget: 9700,
+      budget: 11000,
       lights: 1,
       spawn: { at: on(polar(cargo.at, 130 * D, 7.2)), facing: -P / 2 },
       shapes: [ringFloor(cargo)],
@@ -512,7 +512,7 @@ export const AREAS = {
       id: 'garage',
       name: 'Garage',
       zone: 'garage',
-      budget: 12000,
+      budget: 21500,
       lights: 2,
       spawn: { at: on(polar(garage.at, -125 * D, 6.4)), facing: P / 2 },
       shapes: [ringFloor(garage)],
@@ -522,7 +522,7 @@ export const AREAS = {
       id: 'engine',
       name: 'Engine room',
       zone: 'engine',
-      budget: 10000,
+      budget: 14500,
       lights: 2,
       spawn: { at: [0, 0, -8.4], facing: 0 },
       shapes: [
@@ -605,7 +605,7 @@ export const BUDGET = {
   hold: 26900,                                      // the ramp passage, the main hold, the arms and the storage compartment
   cockpit: 32000,                                   // the forward corridor, the communications room and the cockpit
   quarters: 22000,                                  // both crew quarters and the med bay
-  aft: 44100,                                       // the aft corridor, the turret, the cargo hold, the garage and the engine room
+  aft: 67000,                                       // the aft corridor, the turret, the cargo hold, the garage and the engine room
   entry: 3000,                                      // what is built round the hull outside while boarding
   seen: 90000,
 };
