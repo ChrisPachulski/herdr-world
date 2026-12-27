@@ -534,7 +534,7 @@ export const AREAS = {
       id: 'bridge',
       name: 'The bridge',
       zone: 'bridge',
-      budget: 24000,
+      budget: 40000,
       lights: 3,
       spawn: { at: [1.0, BRIDGE, -4.6], facing: PI_ },
       shapes: [
@@ -739,7 +739,7 @@ export const LIVING_DOORWAYS = [DOORWAYS.living[0], {
 // outside while boarding; and the most any zone with the zones through its doorways may hold.
 export const BUDGET = {
   hangar: 45500,  // the hangar, the catwalk and the airlock
-  bridge: 24000,
+  bridge: 40000,
   living: 40000,  // the pathway, the kitchen, the living room and the gallery
   entry: 2500,
   seen: 90000,
