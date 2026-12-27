@@ -452,7 +452,7 @@ const RAMP_AREAS = [
     name: 'The ramp',
     zone: 'ring',
     origin: THRESHOLD.room,
-    budget: 8000,
+    budget: 22500,
     lights: 1,
     spawn: { at: (() => { const [x, z] = rampSpot(RAMP.door - 0.45, 0); return [x, rampFloor(x, z), z]; })(), facing: RAMP_HEADING },
     shapes: [
@@ -472,7 +472,7 @@ const RAMP_AREAS = [
     name: 'Ring corridor',
     zone: 'ring',
     origin: [0, 0, 0],
-    budget: 44600,
+    budget: 133000,
     lights: 5,
     spawn: { at: ring(LAYOUT.cockpit.bearing - 0.05, RING.mid), facing: LAYOUT.cockpit.bearing - 0.05 - Math.PI / 2 },
     shapes: [
@@ -1046,14 +1046,14 @@ export const DOORWAYS = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  ramp: 51900,                                          // the ramp, the way in and the whole ring corridor with its arches
+  ramp: 151000,                                         // the ramp, the way in and the whole ring corridor with its arches
   cockpit: 125000,                                      // the tube and the cockpit
   hold: 112000,                                         // with the angled corner at the starboard door and the bay behind the port one
   turrets: 81900,                                       // the well, its padded shaft and the two pods
   smuggling: 14400,
   quarters: 90000,                                      // the bunks, the engine room and the access bay
   entry: 3000,                                          // what is built round the hull outside while boarding
-  seen: 315000,
+  seen: 391000,
 };
 
 // Lower the eye on the way down before the opening gives way to the under-deck ceiling.
