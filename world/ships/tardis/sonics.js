@@ -14,7 +14,7 @@
 //   eighth  the frock coat, waistcoat and cravat. His of the 1996 film: flat base, brass band, cherry
 //           bullet in a silver ring, a neck that telescopes.
 //   ninth   the leather jacket. His from Rose, closed up, its glaze still pale.
-//   tenth   the pinstripes and long coat on the rail. The same model, yellowed, its neck run out.
+//   tenth   the pinstripes and long coat on the rail. Pale ivory with its neck run out.
 //   burnt   the coat on the dress form, also the Tenth's: the one he burnt out on an X-ray machine in
 //           Smith and Jones, forgotten in a deep pocket. It splutters, and still opens doors.
 //   river   the blue suit, also the Tenth's, which he wore in the Library: his own screwdriver from later
@@ -44,8 +44,8 @@ const F = {
   dark: fin('#1C1D1F', 0.5, 0.6),
   knurl: fin('#C4C7CA', 0.3, 1, KNURL, 46),
   brass: fin('#D9A94E', 0.24, 1),
-  oldBrass: fin('#A9803F', 0.34, 1, AGED),
-  oldKnurl: fin('#A27A3C', 0.36, 1, KNURL, 40),
+  gunmetal: fin('#536871', 0.32, 0.88, AGED),
+  oldKnurl: fin('#526469', 0.41, 0.9, KNURL, 40),
   copper: fin('#C67A4A', 0.28, 1),
   black: fin('#0C0D0E', 0.28, 0),
   rubber: fin('#0E0F10', 0.42, 0, RUBBER),
@@ -63,7 +63,8 @@ const F = {
   tape: fin('#0B0B0B', 0.34, 0),
   glaze: fin('#C9C9BC', 0.2, 0, CRACKLE, 15),
   oldGlaze: fin('#BCAE84', 0.24, 0, CRACKLE, 13),
-  darkGlaze: fin('#6E5E46', 0.28, 0, CRACKLE, 14),
+  darkGrip: fin('#2B363D', 0.47, 0.38),
+  enamel: fin('#BEBDB8', 0.42, 0),
   glass: fin('#FFFFFF', 0.1, 0),
   bronze: fin('#8E5C38', 0.3, 1, PLAIN, 1),
   redCopper: fin('#C8764A', 0.24, 1),
@@ -255,7 +256,7 @@ function modern(f) {
     [53.8, 6.6, f.metal], [54.1, 8.8, f.metal], [56.8, 8.8, f.glaze], [57.4, 9, f.glaze], [103.8, 9, F.dark], [104.4, 8.4, f.metal],
     [105, 9.8, f.metal], [109.6, 9.8, F.dark], [110.8, 8.2, f.metal], [112, 9.2, f.metal], [115, 9, F.dark], [115, 5.6, null],
   ]);
-  block(body, [5.6, 1.6, 34], 0.5, F.black, beside(80, 9.1));
+  block(body, [5.6, 1.6, 34], 0.5, f.track ?? F.black, beside(80, 9.1));
   block(body, [4.4, 2.6, 8.4], 0.7, f.metal, beside(f.slid ? 92 : 72, 10.3));
   const head = pile();
   turned(head, [
@@ -280,10 +281,10 @@ function modern(f) {
   return { body, head, lens: glass, neck, tube, long: 159, tip: 154, run: 29 };
 }
 
-// The Doctor's own from later on: the same bones in old brass, its glaze gone brown, two red
+// The Doctor's own from later on: the same bones in worn gunmetal, two red
 // switches, dampers and prongs about the head, and the neural relay's lights in its tail.
 function later() {
-  const f = { metal: F.oldBrass, glaze: F.darkGlaze };
+  const f = { metal: F.gunmetal, glaze: F.darkGrip };
   const body = pile();
   turned(body, [
     [0, 0, F.rubber, true], [0.8, 5.2, F.rubber, true], [4, 7.6, F.rubber, true], [16, 7.8, f.metal], [16.4, 8.6, f.metal],
@@ -300,17 +301,17 @@ function later() {
   for (let k = 0; k < 6; k += 1) add(body, new THREE.BoxGeometry(1.5, 0.9, 1.5), F.relay, beside(7.4 + (k % 3) * 2.6, 8.3, k < 3 ? -0.16 : 0.16));
   const head = pile();
   turned(head, [
-    [119.2, 5.6, F.dark], [119.2, 9.4, f.metal], [124.4, 9.6, f.metal], [124.4, 3.6, F.copper], [152, 3.6, f.metal],
-    [152, 8.8, f.metal], [156.6, 10.2, f.metal], [160.6, 10.2, f.metal], [161.4, 9.2, F.dark], [161.4, 7.2, null],
+    [119.2, 5.6, F.dark], [119.2, 9.4, f.metal], [124.4, 10.6, f.metal], [124.4, 4.7, F.dark], [152, 4.7, f.metal],
+    [152, 10.6, f.metal], [156.6, 12, f.metal], [160.6, 12, f.metal], [161.4, 10.8, F.dark], [161.4, 7.2, null],
   ]);
   for (let k = 0; k < 4; k += 1) {
-    block(head, [4.6, 1.8, 28], 0.5, f.metal, beside(138.4, 8, (k * TAU) / 4 + TAU / 8));
-    add(head, new THREE.BoxGeometry(2.4, 3.2, 9), F.rubber, beside(138, 9.8, (k * TAU) / 4 + TAU / 8));       // the dampers
-    block(head, [2.2, 1.5, 15], 0.4, F.brass, beside(166, 9.6, (k * TAU) / 4, 0.12));                  // the prongs past the lens
+    block(head, [6.2, 3.4, 28], 0.8, f.metal, beside(138.4, 10, (k * TAU) / 4 + TAU / 8));
+    add(head, new THREE.BoxGeometry(3.2, 2.4, 10), F.rubber, beside(138, 11.6, (k * TAU) / 4 + TAU / 8));       // the dampers
+    block(head, [3.8, 2.6, 12], 0.7, f.metal, beside(161, 11.4, (k * TAU) / 4, 0.16));                  // the prongs past the lens
   }
   const glass = pile();
-  lens(glass, 160.8, 1.8, 7.3, 7.6, 2, 5);
-  return { body, head, lens: glass, long: 174, tip: 165 };
+  lens(glass, 160.8, 3.6, 8.2, 9.6, 2, 5);
+  return { body, head, lens: glass, long: 174, tip: 167 };
 }
 
 // The one of 2010: a bronze barrel with a strip of black hide let into it, a grip of ivory ribs between copper
@@ -374,9 +375,9 @@ const closed = { pommel: F.rubber, metal: F.alu, glaze: F.glaze, core: F.steel, 
 // voice: how loud (evened out between them, as measured), the wave, where its pitch starts and ends (Hz), its warble and its chatter [a second, how
 // deep], and the band it sings in.
 export const SONICS = [
-  { id: 'tenth', of: 'The Tenth Doctor', make: () => modern({ ...closed, glaze: F.oldGlaze, metal: F.worn, cage: F.worn, slid: true }), light: '#3F9BFF', glass: '#1E5FB8', out: [16, 29],
+  { id: 'tenth', of: 'The Tenth Doctor', make: () => modern({ ...closed, glaze: F.enamel, track: F.enamel, metal: F.worn, cage: F.worn, slid: true }), light: '#3F9BFF', glass: '#1B103D', standby: 0.015, out: [16, 29],
     voice: { loud: 0.54, wave: 'sawtooth', from: 1180, to: 1420, warble: [31, 160], chatter: [62, 0.75], band: [2600, 2.2] } },
-  { id: 'river', of: 'The Tenth Doctor', name: 'River Song\'s sonic, the Tenth Doctor\'s own from later on', make: later, light: '#FF3A2A', idle: '#6E8CFF', glass: '#4A2A6A', out: [0, 0],
+  { id: 'river', of: 'The Tenth Doctor', name: 'River Song\'s sonic, the Tenth Doctor\'s own from later on', make: later, light: '#FF3A2A', idle: '#005DFF', glass: '#001767', standby: 2.6, out: [0, 0],
     voice: { loud: 0.49, wave: 'sawtooth', from: 860, to: 1290, warble: [22, 210], chatter: [44, 0.7], band: [2100, 2.6], twin: 1.5 } },
   { id: 'ninth', of: 'The Ninth Doctor', make: () => modern(closed), light: '#7FC8FF', glass: '#3E8FD0', out: [0, 29],
     voice: { loud: 0.56, wave: 'sawtooth', from: 1320, to: 1320, warble: [27, 120], chatter: [54, 0.8], band: [3000, 2] } },
@@ -535,7 +536,7 @@ const SURFACE = `#include <color_fragment>
     sRough = mix(sRough, 0.38, black);
     sMetal = mix(sMetal, 0.0, black);
   } else if (sKind == 8.0) {
-    // Old brass: browned all over, darker where it is not handled, green only down in its corners.
+    // Gunmetal darkened by handling, with traces of green in its corners.
     float brown = sFbm(sAt * 2.2 + 2.0);
     float green = clamp(sCave * 1.2 + smoothstep(0.66, 0.9, brown) * 0.35, 0.0, 1.0);
     sInk = mix(sInk * mix(0.42, 1.0, smoothstep(0.25, 0.75, 1.0 - brown)), vec3(0.09, 0.14, 0.1), green * 0.6);
@@ -648,13 +649,20 @@ function lensOf(uniforms, glass) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uTip;\nuniform float uChar;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uTip;\nuniform float uChar;\nuniform float uCyan;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   {
     float straight = pow(clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.2);
     float power = max(uTip.r, max(uTip.g, uTip.b));
     totalEmissiveRadiance += uTip * (0.1 + 0.36 * straight) + vec3(power) * 0.16 * pow(straight, 4.0) * smoothstep(0.8, 3.0, power);
     totalEmissiveRadiance *= 1.0 - 0.55 * uChar;
+  }`)
+      .replace('#include <tonemapping_fragment>', `#include <tonemapping_fragment>
+  // Keep River's cobalt rim and cyan core saturated through the filmic highlight roll-off.
+  if (uCyan > 0.0) {
+    float facing = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+    vec3 blue = vec3(0.002, 0.025 + 0.84 * smoothstep(0.28, 0.9, facing), 1.0);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, blue * gl_FragColor.b, uCyan);
   }`);
   };
   material.customProgramCacheKey = () => 'tardis-sonic-lens';
@@ -679,7 +687,7 @@ const offsetBy = new THREE.Vector3();
 export function make(sonic) {
   const made = sonic.make();
   const group = new THREE.Group();
-  const uniforms = { uTip: { value: new THREE.Color(0) }, uKey: { value: new THREE.Color('#FFE2B8') }, uKeyTo: { value: new THREE.Vector3(0.5, 0.8, 0.3).normalize() }, uChar: { value: sonic.char ?? 0 }, uWarm: { value: 0 }, uTipZ: { value: made.tip * MM } };
+  const uniforms = { uTip: { value: new THREE.Color(0) }, uKey: { value: new THREE.Color('#FFE2B8') }, uKeyTo: { value: new THREE.Vector3(0.5, 0.8, 0.3).normalize() }, uChar: { value: sonic.char ?? 0 }, uCyan: { value: 0 }, uWarm: { value: 0 }, uTipZ: { value: made.tip * MM } };
   const parts = {};
   const still = { value: 0 };
   const mesh = (name, material) => {
@@ -730,10 +738,14 @@ export function make(sonic) {
     group, parts: all, uniforms, halo, long: made.long, tip: made.tip,
     // How lit its tip is, 0 to 1 and over, how far through its work it is, and the small lamp on it.
     light(level, work, key) {
-      color.copy(cool).lerp(hot, sonic.idle ? Math.min(1, work * 3) : 1);
+      const active = Math.min(1, work * 3);
+      color.copy(cool).lerp(hot, sonic.idle ? active : 1);
+      // The Tenth's glass goes dark between uses. River's stays blue until the red setting takes over.
+      uniforms.uCyan.value = sonic.idle ? 1 - active : 0;
+      if (sonic.standby !== undefined) level += (Math.min(1, level * sonic.standby) - level) * (1 - active);
       uniforms.uTip.value.copy(color).multiplyScalar(level * 3.4);
       halo.material.color.copy(color);
-      halo.material.opacity = Math.min(1, 0.12 + level * 0.5);
+      halo.material.opacity = Math.min(1, 0.12 + level * 0.5, level * 1.5);
       halo.scale.setScalar(0.045 + 0.05 * level);
       uniforms.uKey.value.set('#FFE2B8').multiplyScalar(key);
       return color;

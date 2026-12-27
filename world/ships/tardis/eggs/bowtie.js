@@ -13,21 +13,22 @@ const BACK = 0.04;                                  // how far the bow stands be
 
 // The silk. Each key of a pose: place, which way the width runs, width, pleats, belly, which way it swells.
 // Keys run from the middle of the band to the end of one side; the other side is its mirror.
-const WIDE = [0.018, 0.018, 0.018, 0.017, 0.013, 0.035, 0.05, 0.052, 0.046, 0.013, 0.036, 0.055];
+const WIDE = [0.018, 0.018, 0.018, 0.017, 0.014, 0.036, 0.055, 0.056, 0.049, 0.013, 0.027, 0.039];
 const collar = [[0, 0.0105, -0.1], [0.04, 0.0105, -0.089], [0.056, 0.0115, -0.052], [0.036, 0.021, -0.016]];
 const tied = (side, size = 1) => {
   const c = 0.0295;
   const x = (v) => v * size;
   return [
     ...collar.map((p) => ({ p, a: [0, 1, 0], d: [0, 0, 1], pleat: 0, belly: 0 })),
-    { p: [0.003, c, -0.001], a: [0, 1, 0], pleat: 0.0013, belly: 0.001 },
-    { p: [x(0.027), c + 0.0003, 0.0085], a: [0.03, 1, 0], pleat: 0.0017, belly: 0.0035 },
-    { p: [x(0.05), c + 0.0006, 0.0075], a: [0.05, 1, 0], pleat: 0.0006, belly: 0.0025 },
-    { p: [x(0.0575), c + 0.0006, 0.0005], a: [0.05, 1, 0], pleat: 0.0002, belly: 0 },
-    { p: [x(0.049), c, -0.0055], a: [0.02, 1, 0], pleat: 0.0004, belly: -0.001 },
-    { p: [0.004, c, -0.0035], a: [0, 1, 0], pleat: 0.001, belly: 0 },
-    { p: [x(0.034), c + side * 0.0012, -0.0085], a: [-0.08 * side, 1, 0], pleat: 0.0012, belly: 0.001 },
-    { p: [x(0.0635), c + 0.0012 + side * 0.0012, -0.0125], a: [-0.13 * side, 1, -0.05], pleat: 0.0007, belly: 0.0015 },
+    // A shallow pinch at the knot opens into a broad face. The return lies inside its straight edge.
+    { p: [0.003, c, -0.001], a: [0, 1, 0], pleat: 0.00065, belly: 0.001 },
+    { p: [x(0.026), c, 0.005], a: [0.02, 1, 0], pleat: 0.0004, belly: 0.0024 },
+    { p: [x(0.053), c + 0.0006, 0.004], a: [0.015, 1, 0], pleat: 0, belly: 0.0016 },
+    { p: [x(0.065), c + 0.0008, 0.001], a: [0.015, 1, 0], pleat: 0, belly: 0.0004 },
+    { p: [x(0.052), c, -0.0025], a: [0.01, 1, 0], pleat: 0, belly: -0.001 },
+    { p: [0.004, c, -0.0035], a: [0, 1, 0], pleat: 0.0006, belly: 0 },
+    { p: [x(0.034), c - 0.002, -0.006], a: [0, 1, 0], pleat: 0.0004, belly: 0 },
+    { p: [x(0.061), c - 0.003 + side * 0.0006, -0.007], a: [0, 1, 0], pleat: 0, belly: 0.0006 },
   ].map((k, i) => ({ d: [0, 0, 1], ...k, w: WIDE[i] * (i > 4 && i !== 9 ? mix(0.55, 1, (size - 0.5) * 2) : 1) }));
 };
 const loose = (side) => {
@@ -99,7 +100,7 @@ const ground = (pen, w, h, ink) => {
   for (let x = 0; x < w; x += 2) { pen.fillStyle = 'rgba(0,0,0,' + 0.1 * hash(x * 1.7) + ')'; pen.fillRect(x, 0, 1, h); }
 };
 const PATTERNS = [
-  (pen, w, h) => ground(pen, w, h, '#500918'),
+  (pen, w, h) => ground(pen, w, h, '#301326'),
   (pen, w, h) => {
     ground(pen, w, h, '#101A42');
     const s = w / 6;
@@ -143,12 +144,12 @@ export default {
     // One material for all the silk: it holds two patterns, the new one spreading out from the knot.
     const wrap = (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
     const prints = PATTERNS.map((draw) => wrap(canvasTex(N, N, draw)));
-    const silk = new THREE.MeshPhysicalMaterial({ color: '#FFFFFF', map: prints[0], roughness: 0.34, specularIntensity: 0.5 });
+    const silk = new THREE.MeshPhysicalMaterial({ color: '#FFFFFF', map: prints[0], roughness: 0.84, specularIntensity: 0.11 });
     if (!LOW) {
       silk.normalMap = wrap(dataTex(64, 256, (pen, w, h) => { for (let y = 0; y < h; y += 1) { const s = Math.sin((y / 4) * TAU); pen.fillStyle = 'rgb(128,' + Math.round(128 + 70 * s) + ',235)'; pen.fillRect(0, y, w, 1); } }));
-      silk.normalScale.set(0.22, 0.22);
+      silk.normalScale.set(0.11, 0.11);
     }
-    carry(silk, 0.85);
+    carry(silk, 0.38);
     let lying = 0;                                  // flat on its back it faces the lamps, so it mirrors less of them
     const next = { value: prints[0] };
     const wipe = { value: 0 };
@@ -228,11 +229,11 @@ export default {
       for (let i = 0; i < KR; i += 1) for (let j = 0; j < KC; j += 1) {
         const a = (i / (KR - 1) - 0.5) * TAU * k;
         const e = (j / (KC - 1)) * 2 - 1;
-        const r = (1 - 0.34 * Math.abs(e) ** 5 + 0.032 * Math.cos(e * Math.PI * 2.5 + 0.6 + 0.5 * Math.sin(a))) / k;
+        const r = (1 - 0.12 * Math.abs(e) ** 5 + 0.009 * Math.cos(e * Math.PI * 2.5 + 0.6 + 0.5 * Math.sin(a))) / k;
         const q = (i * KC + j) * 3;
-        kgrid[q] = -e * 0.0083 * size * (1 + 0.14 * Math.abs(Math.sin(a)) ** 2) + Math.sin(a) * 0.0006;
-        kgrid[q + 1] = 0.0295 + Math.sin(a) * 0.0118 * size * r - (1 - k) * 0.006;
-        kgrid[q + 2] = BACK + 0.003 + (Math.cos(a) * r - 1 / k + 1) * 0.0095 * size;
+        kgrid[q] = -e * 0.0069 * size * (1 + 0.05 * Math.abs(Math.sin(a)) ** 2) + Math.sin(a) * 0.0006;
+        kgrid[q + 1] = 0.0295 + Math.sin(a) * 0.0098 * size * r - (1 - k) * 0.006;
+        kgrid[q + 2] = BACK + 0.0005 + (Math.cos(a) * r - 1 / k + 1) * 0.007 * size;
       }
       knot.write(kgrid, 0.0006);
     };
@@ -370,7 +371,7 @@ export default {
       frame(t, dt, ctx) {
         play.tick(t);
         lying += ((state.loose && state.curl < 0.5 && !state.standing ? 1 : 0) - lying) * (1 - Math.exp(-Math.min(dt, 0.1) * 4));
-        silk.envMapIntensity = mix(0.85, 0.2, lying);
+        silk.envMapIntensity = mix(0.38, 0.16, lying);
         const flying = ctx.phase && ctx.phase !== 'docked' ? 1 : 0;
         state.air += (flying - state.air) * (1 - Math.exp(-Math.min(dt, 0.1) * 2));
         const lean = tilt.tick(dt);
