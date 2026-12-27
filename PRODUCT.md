@@ -501,7 +501,9 @@ Its layout is a binding commitment (see Brand Commitments). Beyond that:
 
 ## Evidence on Hand
 
-- Live Herdr state is the only content about agents; the world is drawn in code. The
+- Live Herdr state is the only content about agents; the world is drawn in code. Where a
+  surface wants real grain (leather, wood, brushed metal, moulded enamel) it wears a
+  photographed public-domain material set (`storyboard/wear/sets`, sources listed there). The
   product has no logo of its own and shows no company's; a guest ship carries the markings
   its original carries (the Planet Express roundel, the Ranger's NASA lettering) as part
   of the likeness.
