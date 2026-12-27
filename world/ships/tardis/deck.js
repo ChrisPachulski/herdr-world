@@ -328,7 +328,7 @@ function pit(iron, bilge) {
       if (k === FEEDS) {
         bilge.metal(frame, (c) => {
           c.slab(bay, -0.18, -0.15, M.web, 0.006, M.iron);
-          for (const x of [-0.32, 0.24]) strip(c, x - 0.18, x + 0.18, 4.8, 6.02, -0.12, M.white);
+          for (const x of [-0.29, 0.29]) strip(c, x - 0.25, x + 0.25, 4.77, 6.12, -0.06, M.white);
         });
       } else crossing(bilge, k, frame, h);
     } else {
@@ -396,7 +396,21 @@ function looseCable(iron) {
         [1.2 + 0.08 * i, 3.98, radius], [1.05 + 0.07 * i, 3.02, radius]];
       c.pipe(path, radius, leads[i], plain ? 5 : 8, (plain ? 16 : 30) * turns + 36);
     }
-  }, [[-0.42, 4.8, -0.02, -0.42, 5.9, -0.02, -2], [0.35, 4.8, -0.02, 0.35, 5.9, -0.02, -2]]);
+    // Keep the coils low underfoot and tuck the tails into the strut's
+    // roots before they reach the open stairwell.
+    for (const [i, m] of [M.black, M.web, M.rubber, M.oxide, M.black, M.tape].entries()) {
+      const r = i === 5 ? 0.019 : 0.031 + 0.009 * Math.cos(i);
+      const high = r + 0.012 + 0.022 * (i % 3);
+      const loop = Array.from({ length: 18 }, (_, j) => {
+        const t = TAU * j / 17;
+        return [1.3 + 0.44 * Math.cos(t + i * 0.38) + 0.23 * Math.sin(i * 3.6),
+          4.52 + 0.26 * i + 0.64 * Math.sin(t) + 0.1 * Math.sin(3 * t + i), high + 0.016 * Math.sin(t + i)];
+      });
+      c.pipe([[-0.96, 3.12 + 0.04 * i, r], [0.27, 3.81 + 0.13 * i, high], [0.5, 4.21 + 0.22 * i, r],
+        ...loop, [2.14, 4.62 + 0.23 * i, high], [2.62, 4.42 + 0.18 * i, r], [2.21, 3.4, r]],
+        r, m, plain ? 5 : 8, plain ? 30 : 54);
+    }
+  }, [[-0.42, 4.8, -0.02, -0.42, 5.9, -0.02, -2], [0.35, 4.8, -0.02, 0.35, 5.9, -0.02, -2], [1.05, 4.67, -0.06, 1.05, 5.95, -0.06, -1.8]]);
 }
 
 // A stretch of the channel under its bars: its bed and sides, the lit strip down its middle, and in
@@ -648,12 +662,13 @@ function rail(iron, line, posts, { r = RAIL.pipe, curved = false, drop = RAIL.to
 // The cut end shows a narrow ring of bright metal and the bore in shadow.
 function handrail(iron, a, b) {
   const r = 0.042;
+  const steel = look('#5C5065', 0.71, 0.8, -3);
   const sides = plain ? 10 : 20;
-  iron.metal(FLAT, (c) => c.pipe([flat(a), flat(b)], r, M.hand, sides, 1, { open: 1.35 }));
+  iron.metal(FLAT, (c) => c.pipe([flat(a), flat(b)], r, steel, sides, 1, { open: 1.35 }));
   for (const [end, other] of [[a, b], [b, a]]) {
     const out = end.map((v, i) => v - other[i]);
     iron.metal(facing(end, out), (c) => {
-      c.turned(0, 0, [[r, -0.001, M.hand], [r, 0, M.hand], [r - 0.004, 0.001, M.tape],
+      c.turned(0, 0, [[r, -0.001, steel], [r, 0, steel], [r - 0.004, 0.001, M.nickel],
         [r - 0.004, -0.12, M.black, 0.24], [0, -0.12, M.black, 0.08]], sides, 0);
     });
   }
@@ -673,8 +688,9 @@ function walkwayRails(iron, side) {
   iron.metal(FLAT, (c) => {
     for (const z of posts) boxPost(c, x(z), -z, rampY(z), top(z), 0.041);
     const landing = [end + 0.29, FACE_Z - 0.15];
-    const lower = posts.map((z) => [x(z), -z, 0.75 + 0.03 * (z - FOOT)]);
+    const lower = posts.map((z) => [x(z), -z, 0.805 - 0.018 * (z - FOOT)]);
     c.pipe(lower, 0.016, M.hand, 9);
+    c.pipe(posts.map((z) => [x(z), -z, 0.514 - 0.108 * (z - FOOT)]), 0.012, M.oxide, 8);
     c.pipe([lower[1], [out, -landing[0], LANDING + RAIL.mid]], 0.016, M.hand, 9);
     for (const z of landing) boxPost(c, out, -z, LANDING, LANDING + GUARD, 0.033);
     c.pipe(landing.map((z) => [out, -z, LANDING + RAIL.mid]), 0.016, M.hand, 9);
@@ -897,33 +913,66 @@ function pad(c, long, k, seed) {
 // The stair and the gallery
 ///////////////
 
-// The open steel stair round the wall (frames 15, 44): from the small landing over the ladder's head, deep
-// in on the left, it climbs back toward the doors to the gallery over the doors' end. Framed treads of
-// grating with lit brass nosings between two curved channel stringers; the landing and the gallery in
-// panels of grating and plate; girders and gussets under them from the wall, a caged lamp under every
-// other one; a rail and a toe board along their inner edges and across their ends, and the hatch the
-// ladder comes up through.
+const BLACK_IRON = look('#211F27', 0.32, 0.38);
+const RUBBED = look('#46404A', 0.55, 0.56);
+
+// Open flight around the wall. The bearing bars carry a skin of fine wire,
+// light enough to see straight through from the pit.
 function stairAndGallery(iron) {
   const run = (CLIMB.head - CLIMB.foot) / TREADS;
   const slope = (a) => climbY(Math.sin(a), Math.cos(a));
+  const span = (u, v, n) => Array.from({ length: n }, (_, i) => u + ((v - u) * i) / (n - 1));
+  const flight = span(CLIMB.foot, CLIMB.head, TREADS + 1);
+  const wire = look('#1B1A22', 0.25, 0.33, 1);
   for (let k = 0; k < TREADS; k += 1) {
-    const h = run / 2 + run * 0.02;
-    const y = PERCH.y + ((GALLERY.y - PERCH.y) * (k + 0.5)) / TREADS;
-    // The bearing grows as it climbs, and x runs the other way: the edge at +x meets who climbs.
-    tread(iron, sector(CLIMB.foot + (k + 0.5) * run, 0, y), slice(h, CLIMB.r0, CLIMB.r1), 1, { glow: 0.5, slots: 34 });
-  }
-  // The stringers: channels bent to the slope, bolted to every tread.
-  const along = 12;
-  for (const r of [CLIMB.r0 - 0.03, CLIMB.r1 + 0.03]) for (let i = 0; i < along; i += 1) {
-    const [u, v] = [0, 1].map((e) => CLIMB.foot + ((CLIMB.head - CLIMB.foot) * (i + e)) / along);
-    girder(iron, at(u, r, slope(u) - 0.17), at(v, r, slope(v) - 0.17), 0.05, 0.24, M.gun);
-    if (r > CLIMB.r1) continue;
-    const [a, y] = [(u + v) / 2, slope((u + v) / 2) - 0.17];
-    iron.metal(facing(at(a, r - 0.007, y), at(a, -1, 0)), (c) => {      // a boss at each tread's end, and a cleat over the joint
-      c.turned(0, 0, [[0.062, 0, M.bronze, 0.6], [0.06, 0.012, M.edge, 1], [0.047, 0.014, M.bronze, 1], [0.04, 0.006, M.deep, 0.5], [0.026, 0.006, M.dull, 0.7], [0.022, 0.02, M.brass, 1], [0, 0.023, M.brass, 1]], plain ? 9 : 18);
-      if (!plain) for (const s of [-1, 1]) for (const z of [-0.07, 0.07]) c.bolt(s * 0.105, z, 0.0, 0.011);
+    const a = flight[k] + run / 2;
+    const frame = sector(a, 0, slope(a));
+    // Leave the ends of each rung bare outside the walking line.
+    iron.grate(frame, slice(run / 2, CLIMB.r0 + 0.28, CLIMB.r1 - 0.15), { m: wire, glow: 0, open: 0.6 });
+    iron.metal(frame, (c) => {
+      const [u, v] = [CLIMB.r0 - 0.018, CLIMB.r1 + 0.018];
+      c.plate(-0.033, 0.033, u, v, -0.044, 0.003, BLACK_IRON, 0.004, RUBBED);
+      c.quad([-0.033, u, -0.044], [-0.033, v, -0.044], [0.033, v, -0.044], [0.033, u, -0.044], BLACK_IRON);
     });
   }
+  iron.metal(FLAT, (c) => {
+    for (const r of [CLIMB.r0 - 0.018, CLIMB.r1 + 0.018]) {
+      c.pipe(flight.map((a) => P(a, r, slope(a) - 0.04)), 0.033, BLACK_IRON, 10, 24);
+    }
+    // Loose tails of the lamp wiring, slung from one rung to another.
+    for (const [start, end, r, sag] of [[0, 2, 5.13, 0.31], [2, 6, 6.86, 0.28], [5, 8, 4.82, 0.32], [5, 8, 4.91, 0.27]]) {
+      const lead = span(0, 1, 9).map((t) => {
+        const a = CLIMB.foot + (0.5 + start + t * (end - start)) * run;
+        return P(a, r + 0.11 * Math.sin(5 * t), slope(a) - 0.028 - sag * 4 * t * (1 - t));
+      });
+      c.pipe(lead, 0.011, M.black, plain ? 5 : 7, 16);
+    }
+  });
+  // An inspection lamp hung from adjacent rungs, with a guard in the middle.
+  const light = flight[4];
+  const reach = 5.88;
+  const half = reach * Math.sin(run / 2);
+  iron.metal(sector(light, reach, slope(light)), (c) => {
+    for (const s of [-1, 1]) {
+      const x = s * half;
+      const y = -s * 0.05;
+      c.pipe([[x, 0, y - 0.03], [x, 0, y - 0.173]], 0.013, BLACK_IRON, 7);
+      c.pipe([[x - 0.023, 0, y - 0.173], [x + 0.023, 0, y - 0.173]], 0.059, BLACK_IRON, 10);
+    }
+    c.pipe([[-half, 0, -0.123], [half, 0, -0.223]], 0.047, M.strip, 12);
+    c.pipe([[-0.012, 0, -0.17], [0.012, 0, -0.176]], 0.051, BLACK_IRON, 10);
+  });
+  lamp(...at(light, reach, slope(light) - 0.19), 0.52);
+  // A narrow service ladder hangs from a crosspiece at the foot.
+  iron.metal(facing(at(CLIMB.foot, WALL - 0.22, 0), at(CLIMB.foot, -1, 0)), (c) => {
+    c.plate(-0.22, 0.22, PERCH.y - 0.14, PERCH.y - 0.08, 0.11, 0.16, BLACK_IRON, 0.004, RUBBED);
+    for (const x of [-0.19, 0.19]) {
+      c.bolt(x, PERCH.y - 0.11, 0.16, 0.012, RUBBED);
+      c.pipe([[x, PIT, 0], [x, PERCH.y - 0.32, 0], [x, PERCH.y - 0.14, 0.015], [x, PERCH.y - 0.11, 0.13]], 0.021, BLACK_IRON, 8, 24);
+      c.plate(x - 0.044, x + 0.044, PIT, PIT + 0.04, -0.05, 0.05, RUBBED, 0.003, BLACK_IRON);
+    }
+    for (let y = PIT + 0.27; y < PERCH.y - 0.17; y += 0.27) c.pipe([[-0.19, y, 0], [0.19, y, 0]], 0.018, BLACK_IRON, 8);
+  });
   // The landing and the gallery in panels, the hatch cut out of the one over the ladder.
   const hatch = [[LADDER.a - HATCH.half, HATCH.r0], [LADDER.a + HATCH.half, HATCH.r0], [LADDER.a + HATCH.half, HATCH.r1 + 0.2], [LADDER.a - HATCH.half, HATCH.r1 + 0.2]].map(([a, r]) => [r * Math.sin(a), r * Math.cos(a)]);
   for (const [from, to, y, r0, r1, n, holes] of [[PERCH.end, CLIMB.foot, PERCH.y, PERCH.r0, PERCH.r1, 3, [hatch]], [CLIMB.head, GALLERY.end, GALLERY.y, GALLERY.r0, GALLERY.r1, 3, []]]) {
@@ -961,12 +1010,14 @@ function stairAndGallery(iron) {
   // Round the hatch, rubbed bright by hands.
   for (const s of [-1, 1]) girder(iron, at(LADDER.a + s * HATCH.half, HATCH.r0, PERCH.y - 0.04), at(LADDER.a + s * HATCH.half, PERCH.r1, PERCH.y - 0.04), 0.045, 0.09, M.brass);
   girder(iron, at(LADDER.a - HATCH.half, HATCH.r0, PERCH.y - 0.04), at(LADDER.a + HATCH.half, HATCH.r0, PERCH.y - 0.04), 0.045, 0.09, M.brass);
-  // From the wall: an arm under the deck or the stringers, a strut below it, a gusset in the corner, and
-  // the plate they are bolted to the wall by.
+  // Only the landings need the deep brackets. The flight spans between them.
   const NOTICE = -6 * STEP;                          // the bell's notice hangs in the middle of this one: its bracket goes to the rib beside
   const brackets = [];
   // One to each of the wall's panels, up its middle, so none stands before a roundel.
-  for (let a = -8 * STEP; a < GALLERY.end; a += STEP) if (a > PERCH.end + 0.03 && Math.abs(a - LADDER.a) > HATCH.half + 0.04) brackets.push(Math.abs(a - NOTICE) < 0.01 ? [a + STEP / 2, PERCH.y - 0.23, true] : [a, slope(a) - (a > CLIMB.foot && a < CLIMB.head ? 0.34 : 0.23)]);
+  for (let a = -8 * STEP; a < GALLERY.end; a += STEP) {
+    if (a <= PERCH.end + 0.03 || (a >= CLIMB.foot && a <= CLIMB.head) || Math.abs(a - LADDER.a) <= HATCH.half + 0.04) continue;
+    brackets.push(Math.abs(a - NOTICE) < 0.01 ? [a + STEP / 2, PERCH.y - 0.23, true] : [a, slope(a) - 0.23]);
+  }
   brackets.forEach(([a, y, ribbed], k) => {
     girder(iron, at(a, WALL_FOOT, y), at(a, PERCH.r0 - 0.04, y), 0.07, 0.1, M.gun);
     girder(iron, at(a, WALL_FOOT - 0.03, y - 0.62), at(a, PERCH.r0 + 0.75, y - 0.07), 0.05, 0.06, M.iron);
@@ -980,7 +1031,6 @@ function stairAndGallery(iron) {
   // the gallery and across its end to the wall. Off the walk by as much as feet stopped at its edge need.
   const r = PERCH.r0 - 0.06;
   const top = (a) => at(a, r, slope(a) + RAIL.top);
-  const span = (u, v, n) => Array.from({ length: n }, (_, i) => u + ((v - u) * i) / (n - 1));
   const foot = (p) => climbY(p[0], p[2]);
   const pipe = 0.021;
   const low = at(PERCH.end + 0.04, PERCH.r1 + 0.28, PERCH.y + RAIL.top);
@@ -990,7 +1040,10 @@ function stairAndGallery(iron) {
   const between2 = (p, q, u) => p.map((v, i) => v + (q[i] - v) * u);
   rail(iron, [low, corner], posted([between2(low, corner, 0.1), between2(low, corner, 0.55)]), { r: pipe, second: 0.7 });
   rail(iron, span(PERCH.end + 0.04, CLIMB.foot, 7).map(top), posted([top(PERCH.end + 0.04), top(-1.68), top(CLIMB.foot)]), { r: pipe, curved: true, second: 0.7 });
-  rail(iron, span(CLIMB.foot, CLIMB.head, 9).map(top), posted([top(-1.21), top(-1.0)]), { r: pipe, curved: true, ends: false, second: 0.7 });
+  iron.metal(FLAT, (c) => {
+    for (const h of [RAIL.top, RAIL.mid]) c.pipe(flight.map((a) => P(a, r, slope(a) + h)), h === RAIL.top ? pipe : 0.012, BLACK_IRON, 8, 18);
+    for (const a of [flight[3], flight[6]]) c.pipe([P(a, r, slope(a) - 0.04), flat(top(a))], 0.015, BLACK_IRON, 7);
+  });
   rail(iron, span(CLIMB.head, GALLERY.end - 0.04, 7).map(top), posted([top(CLIMB.head), top(-0.55), top(GALLERY.end - 0.04)]), { r: pipe, curved: true, second: 0.7 });
   rail(iron, [last, high], posted([between2(last, high, 0.45), between2(last, high, 0.9)]), { r: pipe, second: 0.7 });
 }
@@ -999,10 +1052,8 @@ function stairAndGallery(iron) {
 // The ladder
 ///////////////
 
-// The iron ladder on the wall left of the console (frames 21, 30): two channel stiles 0.45 apart stood
-// off the wall on brackets, rungs worn bright in their middles every 0.3 m, from the pit floor up through
-// the landing's hatch to a metre above it. Its foot and its head are each a group of their own, by which
-// the ladder is worked. Returns them.
+// Flat iron stiles and treads through the hatch. Keep the head and foot
+// in separate groups so each end can be worked from its own floor.
 function ladder(room, iron) {
   const a = LADDER.a;
   const r = LADDER.wall - 0.02;
@@ -1029,19 +1080,30 @@ function ladder(room, iron) {
       to = facing([0, -mid, 0], at(a, -1, 0));
     }
     own.metal(to, (c) => {                            // x across, y up, z into the room
-      for (const s of [-1, 1]) {
-        c.plate(s * 0.225 - 0.02, s * 0.225 + 0.02, y0, y1, -0.03, 0.028, M.iron, 0.006);
-        for (const y of rungs) if (y >= y0 && y < y1) { c.turned(s * 0.225, y, [[0.024, 0.028, M.steel, 0.8], [0.02, 0.036, M.steel, 1], [0, 0.038, M.steel, 1]], 8); }
-        for (const y of [PIT + 0.4, 0.6, PERCH.y + 0.7]) if (y >= y0 && y < y1) { c.plate(s * 0.225 - 0.03, s * 0.225 + 0.03, y - 0.03, y + 0.03, -(WALL_FOOT + 0.04 - r), -0.03, M.bronze, 0.005); }
-        if (y1 === top) ball(c, s * 0.225, y1 + 0.02, 0, 0.036, M.brass, 12);
+      const half = 0.325;
+      for (const x of [-half, half]) {
+        c.plate(x - 0.026, x + 0.026, y0, y1, -0.058, 0.028, BLACK_IRON, 0.003, RUBBED);
+        for (const y of [PIT + 0.4, 0.6, PERCH.y + 0.7]) if (y >= y0 && y < y1) {
+          c.plate(x - 0.033, x + 0.033, y - 0.035, y + 0.035, -(WALL_FOOT + 0.04 - r), -0.058, BLACK_IRON, 0.004, RUBBED);
+          c.bolt(x, y, 0.028, 0.016, RUBBED);
+        }
       }
       for (const y of rungs) if (y >= y0 && y < y1) {
-        c.pipe([[-0.205, y, 0], [-0.09, y, 0]], 0.019, M.iron, 10, 1, { open: 1.4 });
-        c.pipe([[-0.09, y, 0], [0.09, y, 0]], 0.0185, M.steel, 10, 1, { open: 1.4 });
-        c.pipe([[0.09, y, 0], [0.205, y, 0]], 0.019, M.iron, 10, 1, { open: 1.4 });
+        c.plate(-half + 0.025, half - 0.025, y - 0.022, y + 0.022, -0.052, 0.022, BLACK_IRON, 0.003, RUBBED);
+        for (const x of [-half, half]) c.bolt(x, y, 0.028, 0.012, BLACK_IRON);
       }
     });
     if (name) own.done();
+  });
+  // Slack power leads beside the hatch, clamped to the underside.
+  iron.metal(facing(at(a, r, 0), at(a, -1, 0)), (c) => {
+    for (const x of [0.41, 1.02]) c.plate(x - 0.04, x + 0.04, PERCH.y - 0.092, PERCH.y, 0.3, 0.43, BLACK_IRON, 0.005, RUBBED);
+    for (const [i, radius] of [0.026, 0.018, 0.012].entries()) {
+      const z = 0.13 + i * 0.035;
+      c.pipe([[0.41, PERCH.y - 0.05, z + 0.2], [0.445, 1.35, z], [0.51, 1.17 + i * 0.03, z],
+        [0.67, 1.093 + i * 0.04, z], [0.82, 1.16 + i * 0.04, z], [0.94, 1.38, z], [1.02, PERCH.y - 0.08, z + 0.2]],
+        radius, i === 1 ? M.oxide : M.rubber, 7, 24);
+    }
   });
   bulkhead(iron, facing(at(a + 0.07, WALL - 0.03, 0.75), at(a, -1, 0)), 0.045, 0.9);
   return groups;
@@ -1206,90 +1268,137 @@ function doorMat(room) {
 // The jump seat
 ///////////////
 
-// The jump seat (frames 21, 22, 23, 24, 26, 27, 33): the one seat in every frame is a salvaged
-// two-place bench on one pedestal by the console, turned toward the helm. Two fat rounded squabs
-// and two tall rounded backs side by side in worn, cracked cream-tan vinyl, on a steel frame; a
-// bent-tube foot rest at the front; a turned pedestal bolted down on a round foot plate.
+// Salvaged two-place bench on one swivel. The vinyl catches the cool
+// light off the console, particularly along its rolled shoulders.
+const VINYL = look('#CEDECF', 0.03, 0.71);
+const CHROME = look('#829FD4', 0.96, 0.94, -3);
+const rounded = (v, power = 0.37) => Math.sign(v) * Math.abs(v) ** power;
+const wrinkle = (x, z, seed) => 1 + 0.015 * Math.sin(x * 3 + seed * 2.1) * Math.cos(z * 2.4 + seed);
+
 // A cushion: a rounded box w by h by d, a sphere pushed out toward its box, soft at every edge.
 function cushion(w, h, d, sag = 0, seed = 0, segs = [16, 10]) {
   const geometry = new THREE.SphereGeometry(1, ...segs).rotateZ(Math.PI / 2);   // its poles on the pad's ends, so no seam gathers to a point on its face (19, 22, 26)
   const p = geometry.attributes.position;
-  const push = (v) => Math.sign(v) * Math.abs(v) ** 0.22;     // squared off, its corners and edges soft (the target)
   for (let i = 0; i < p.count; i += 1) {
-    const x = push(p.getX(i));
-    const y = push(p.getY(i));
-    const z = push(p.getZ(i));
+    const x = rounded(p.getX(i));
+    const y = rounded(p.getY(i));
+    const z = rounded(p.getZ(i));
     // A little sunk in the middle of its face where it is sat on, its sides near true.
     const dent = sag * Math.max(0, 1 - x * x) * Math.max(0, 1 - z * z) * (y > 0 ? 1 : 0.3);
-    const slump = 1 + 0.015 * Math.sin(x * 3 + seed * 2.1) * Math.cos(z * 2.4 + seed);
+    const slump = wrinkle(x, z, seed);
     p.setXYZ(i, (x * w * slump) / 2, (y * h) / 2 - dent * h, (z * d * slump) / 2);
   }
   geometry.computeVertexNormals();
   return geometry;
 }
 
-// The piping round a cushion's face: a thin round welt along the rounded rectangle where its face
-// meets its sides, the face across `axis` ('y' a squab's top, 'z' a back's front).
-function piping(w, h, d, axis) {
-  const [a, b, off] = axis === 'y' ? [w / 2, d / 2, h * 0.43] : [w / 2, h / 2, d * 0.43];
-  const c = Math.min(a, b) * 0.3;
-  const points = [];
-  for (const [cx, cy, a0] of [[a - c, b - c, 0], [-(a - c), b - c, Math.PI / 2], [-(a - c), -(b - c), Math.PI], [a - c, -(b - c), Math.PI * 1.5]]) {
-    for (let k = 0; k <= 4; k += 1) {
-      const t = a0 + (k / 4) * (Math.PI / 2);
-      const [u, v] = [cx + Math.cos(t) * c, cy + Math.sin(t) * c];
-      points.push(axis === 'y' ? new THREE.Vector3(u, off, v) : new THREE.Vector3(u, v, off));
+// Carry the cover in a continuous loop from the outside of the pad,
+// over the front, through the handhold and back round the rear face.
+// Each row gives half width, half height, rise, depth and corner shape.
+function headrest(c, vinyl) {
+  const front = [
+    [0.232, 0.128, 0, 0, 0.43],
+    [0.228, 0.124, 0, 0.031, 0.43],
+    [0.216, 0.112, 0, 0.053, 0.45],
+    [0.196, 0.09, 0.009, 0.058, 0.58],
+    [0.174, 0.059, 0.017, 0.048, 0.75],
+    [0.159, 0.043, 0.018, 0.028, 0.83],
+    [0.154, 0.039, 0.018, 0, 0.88],
+  ];
+  const profile = [...front, ...front.slice(1, -1).reverse().map(([w, h, y, z, e]) => [w, h, y, -z * 0.83, e])];
+  const n = plain ? 20 : 40;
+  const rings = profile.map(([w, h, y, z, e]) => Array.from({ length: n }, (_, i) => {
+    const t = i * TAU / n;
+    const up = rounded(Math.sin(t), e);
+    return new THREE.Vector3(w * rounded(Math.cos(t), e) * (1 - 0.08 * up), y + h * up, z);
+  }));
+  const ids = rings.map((row, j) => row.map((v, i) => {
+    const around = row[(i + 1) % n].clone().sub(row[(i + n - 1) % n]);
+    const over = rings[(j + 1) % rings.length][i].clone().sub(rings[(j + rings.length - 1) % rings.length][i]);
+    const normal = around.cross(over).normalize();
+    const light = j === 6 ? 0.24 : Math.abs(j - 6) === 1 ? 0.61 : 1;
+    return c.vertex(v.toArray(), normal.toArray(), [v.x * 0.3, v.y * 0.3], vinyl, light);
+  }));
+  ids.forEach((row, j) => {
+    const next = ids[(j + 1) % ids.length];
+    for (let i = 0; i < n; i += 1) {
+      const k = (i + 1) % n;
+      c.tri(row[i], row[k], next[i]);
+      c.tri(row[k], next[k], next[i]);
     }
-  }
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, true), 16, 0.009, 3, true);
+  });
+  const welt = rings[0].map((v) => v.toArray());
+  c.pipe([...welt, welt[0]], 0.004, shade(vinyl, 0.68), 5, n);
 }
 
-const TAN = look('#8C7257', 0, 0.42);
 function jumpSeat(room) {
   const seat = new THREE.Group();
   seat.position.set(BENCH[0], 0, BENCH[1]);
-  seat.rotation.y = Math.atan2(HELM[0] - BENCH[0], HELM[1] - BENCH[1]);
+  // Swivel slightly out from the helm, still over the same pair of floor stops.
+  seat.rotation.y = Math.atan2(HELM[0] - BENCH[0], HELM[1] - BENCH[1]) + 0.32;
   room.add(seat);
   const iron = yard(seat, 'tardis-seat', { keep: true });
-  // Two fat squabs side by side and behind them two tall back pads touching, their tops a little
-  // over the console's (26); chunky bolsters at the ends. Tan hide, piped a shade darker, a button in
-  // each back and squab where it is drawn down.
-  const lay = (geometry, m, at, turn = [0, 0, 0]) => iron.metal(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn)).setPosition(...at), (c) => {
+  const cover = (frame, build) => iron.put('metal', frame, build, [[-0.23, 0.17, 0.092, 0.23, 0.17, 0.092, -1.4]], -0.085);
+  const lay = (geometry, m, frame) => cover(frame, (c) => {
     const { position: p, normal: n, uv } = geometry.attributes;
-    const ids = Array.from({ length: p.count }, (_, i) => c.vertex([p.getX(i), p.getY(i), p.getZ(i)], [n.getX(i), n.getY(i), n.getZ(i)], [uv.getX(i) * 1.4, uv.getY(i) * 0.7], m, 0.95));
+    const ids = Array.from({ length: p.count }, (_, i) => c.vertex([p.getX(i), p.getY(i), p.getZ(i)], [n.getX(i), n.getY(i), n.getZ(i)], [uv.getX(i) * 0.18, uv.getY(i) * 0.11], m, 0.98));
     for (let i = 0; i < geometry.index.count; i += 3) c.tri(...[0, 1, 2].map((e) => ids[geometry.index.getX(i + e)]));
   });
-  const fine = plain ? [16, 10] : [30, 20];
-  for (const sx of [-0.27, 0.27]) {
-    const k = sx > 0 ? 1 : 0;
-    const [squab, back] = [[[sx, 0.57 - 0.015 * k, 0.04], [0.05 * k, 0, 0.04 - 0.08 * k]], [[sx, 0.97, -0.28], [-0.16, 0, 0.03 - 0.06 * k]]];
-    lay(cushion(0.46, 0.17, 0.48, 0.15, k, fine), shade(TAN, 1.02 - 0.1 * k), ...squab);
-    lay(piping(0.46, 0.17, 0.48, 'y'), M.strap, ...squab);
-    lay(cushion(0.52, 0.66, 0.15, 0.1, k + 2, fine), shade(TAN, 0.94 + 0.09 * k), ...back);
-    lay(piping(0.52, 0.66, 0.15, 'z'), M.strap, ...back);
+  const fine = plain ? [16, 10] : [32, 20];
+  for (const s of [-1, 1]) {
+    const x = s * 0.251;
+    const vinyl = shade(VINYL, s > 0 ? 1 : 0.86);
+    const squab = new THREE.Matrix4().makeRotationX(-0.055).setPosition(x, 0.566, 0.036);
+    lay(cushion(0.492, 0.126, 0.53, 0.12, s, fine), vinyl, squab);
+    cover(squab, (c) => {
+      const hem = Array.from({ length: 33 }, (_, i) => {
+        const a = TAU * i / 32;
+        const u = rounded(Math.cos(a));
+        const v = rounded(Math.sin(a));
+        const slump = wrinkle(u, v, s);
+        return [0.246 * u * slump, 0, 0.265 * v * slump];
+      });
+      c.pipe(hem, 0.005, shade(vinyl, 0.57), 5, 56);
+    });
+    const back = (y) => new THREE.Matrix4().makeRotationX(-0.25).setPosition(x, y, -0.175 - (y - 0.6) * 0.255);
+    lay(cushion(0.485, 0.218, 0.166, 0, 2 + s, fine), vinyl, back(0.711));
+    cover(back(0.95), (c) => headrest(c, vinyl));
+    // Two short metal stays behind each pad. Leave the slot clear on both faces.
+    iron.metal(back(0.711), (c) => {
+      for (const u of [-0.173, 0.173]) {
+        c.pipe([[u, -0.195, -0.014], [u, -0.14, -0.081], [u, 0.12, -0.079], [u, 0.18, -0.018]], 0.013, CHROME, 8, 14);
+        c.pipe([[u, -0.08, -0.08], [u, 0.052, -0.08]], 0.018, BLACK_IRON, 9);
+      }
+    });
+    lay(cushion(0.08, 0.093, 0.35, 0.08, s, plain ? [12, 8] : [20, 12]), vinyl, new THREE.Matrix4().makeRotationX(0.1).setPosition(s * 0.497, 0.61, 0.01));
   }
-  for (const sx of [-0.54, 0.54]) lay(cushion(0.1, 0.18, 0.5, 0.2, sx * 9, plain ? [10, 6] : [20, 12]), shade(TAN, 0.88), [sx, 0.65, 0.02]);
-  // The pedestal, turned: a foot plate and its ring of bolts, a flared column with a greased ram out of
-  // it, and the head the frame turns on, a gas strut and a lever beside it.
+  // A slim telescoping ram, dark seals and a pressed steel pan.
   iron.metal(FLAT, (c) => {
-    c.turned(0, 0, [[0.31, 0.002, M.iron, 0.4], [0.31, 0.018, M.iron, 0.8], [0.3, 0.028, M.edge, 1], [0.17, 0.034, M.iron, 0.9], [0.15, 0.05, M.edge, 1], [0.1, 0.075, M.bronze, 0.9], [0.085, 0.12, M.bronze, 1], [0.082, 0.24, M.bronze, 1], [0.092, 0.25, M.brass, 1], [0.092, 0.275, M.brass, 1], [0.06, 0.285, M.brass, 0.9], [0.052, 0.29, M.steel, 0.8], [0.052, 0.39, M.steel, 0.7], [0.12, 0.4, M.iron, 0.5], [0.12, 0.43, M.iron, 0.6]], plain ? 14 : 36);
-    for (let k = 0; k < 8; k += 1) c.bolt(Math.cos((k / 8) * TAU) * 0.245, Math.sin((k / 8) * TAU) * 0.245, 0.03, 0.019);
-    c.pipe([[0.1, 0.1, 0.06], [0.16, 0.13, 0.42]], 0.014, M.iron, 9);
-    c.pipe([[0.128, 0.114, 0.23], [0.16, 0.13, 0.42]], 0.008, M.steel, 8);
-    c.pipe([[0.1, -0.06, 0.405], [0.36, -0.14, 0.41], [0.4, -0.155, 0.43]], 0.009, M.steel, 7, 8);
+    c.turned(0, 0, [
+      [0.25, 0.002, BLACK_IRON], [0.25, 0.015, BLACK_IRON], [0.239, 0.023, RUBBED],
+      [0.096, 0.028, BLACK_IRON], [0.055, 0.055, RUBBED], [0.046, 0.09, CHROME],
+      [0.046, 0.18, CHROME], [0.05, 0.184, BLACK_IRON], [0.05, 0.205, BLACK_IRON],
+      [0.035, 0.21, CHROME], [0.035, 0.345, CHROME], [0.041, 0.348, BLACK_IRON],
+      [0.041, 0.37, BLACK_IRON], [0.075, 0.389, CHROME], [0.155, 0.404, CHROME],
+      [0.155, 0.421, BLACK_IRON],
+    ], plain ? 16 : 36);
+  }, [[0.033, -0.021, 0.205, 0.033, -0.021, 0.36, -1.65], [-0.03, -0.044, 0.1, -0.03, -0.044, 0.2, -0.23]]);
+  iron.metal(FLAT, (c) => {
+    for (let k = 0; k < 6; k += 1) c.bolt(Math.cos(k * TAU / 6) * 0.209, Math.sin(k * TAU / 6) * 0.209, 0.024, 0.011, M.nickel);
+    c.pipe([[0.1, -0.06, 0.405], [0.36, -0.14, 0.41], [0.4, -0.155, 0.43]], 0.009, CHROME, 7, 8);
     ball(c, 0.405, -0.157, 0.438, 0.02, M.black, 12);
-    c.plate(-0.2, 0.2, -0.17, 0.17, 0.43, 0.46, M.iron, 0.01);
-    c.plate(-0.51, 0.51, -0.24, 0.2, 0.46, 0.505, M.bronze, 0.012);
-    // The rest: one bent tube from the column out in front and back, its bar worn bright.
-    const rest = [[-0.08, -0.06, 0.14], [-0.3, -0.24, 0.15], [-0.38, -0.42, 0.19], [-0.2, -0.5, 0.22], [0.2, -0.5, 0.22], [0.38, -0.42, 0.19], [0.3, -0.24, 0.15], [0.08, -0.06, 0.14]];
-    c.pipe(rest, 0.017, M.steel, plain ? 7 : 11, plain ? 18 : 36);
-    for (let k = 0; k < 5; k += 1) c.pipe([[-0.17 + k * 0.075, -0.5, 0.22], [-0.13 + k * 0.075, -0.5, 0.22]], 0.0205, M.rubber, 11);
-  });
-  iron.metal(facing([0, 0.86, -0.375], [0, 0, -1]), (c) => {      // the back's frame, and its plate
-    for (const x of [-0.4, 0.4]) c.plate(x - 0.024, x + 0.024, -0.38, 0.36, -0.02, 0.012, M.bronze, 0.006);
-    for (const y of [-0.2, 0.2]) c.plate(-0.5, 0.5, y - 0.022, y + 0.022, 0.0, 0.026, M.bronze, 0.006);
-    for (const x of [-0.4, 0.4]) for (const y of [-0.2, 0.2]) c.bolt(x, y, 0.026, 0.015);
-  });
+    c.plate(-0.22, 0.22, -0.17, 0.17, 0.419, 0.455, BLACK_IRON, 0.01, RUBBED);
+    c.plate(-0.49, 0.49, -0.21, 0.22, 0.451, 0.508, M.web, 0.012, RUBBED);
+    soffit(c, [[-0.49, -0.21], [0.49, -0.21], [0.49, 0.22], [-0.49, 0.22]], 0.451, 0, BLACK_IRON);
+    // A single bent chrome footrest, clamped to the lower sleeve.
+    const rest = [[-0.03, 0, 0.127], [-0.28, -0.17, 0.13], [-0.32, -0.4, 0.148], [-0.23, -0.46, 0.162], [0.23, -0.46, 0.162], [0.32, -0.4, 0.148], [0.28, -0.17, 0.13], [0.03, 0, 0.127]];
+    c.pipe(rest, 0.017, CHROME, plain ? 7 : 11, plain ? 18 : 36);
+    c.plate(-0.23, 0.23, -0.489, -0.411, 0.141, 0.183, M.nickel, 0.005, CHROME);
+    for (let k = -7; k <= 7; k += 1) {
+      const x = k * 0.029;
+      c.plate(x - 0.005, x + 0.005, -0.486, -0.416, 0.18, 0.19, BLACK_IRON, 0.002, RUBBED);
+    }
+  }, [[-0.32, -0.48, 0.21, 0.32, -0.48, 0.21, -0.75]]);
   iron.done();
 }
 
