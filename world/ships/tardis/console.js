@@ -3,9 +3,9 @@
 // all round and its paint cracked; six round coral legs lying on it from the floor up outside the
 // collar and over the top to the rotor's foot; between them six panels glowing green under dark
 // glass and heaped with salvage, the helm's engraved block among them; a cream bolster along the
-// rim by the seat; the monitor on its jointed arm; and the rotor, a fat glass column of five tubes
+// rim by the seat; the monitor on its jointed arm; and the rotor, a fat glass column of six tubes
 // whose pistons rise and fall, standing on two cracked discs and reaching up into the ringed
-// housing in the ceiling, black cables hung round it. Every lever, wheel, switch, button, knob
+// housing in the ceiling, grey cables hung round it. Every lever, wheel, switch, button, knob
 // and dial can be worked and has a name; a dozen of them do something to the room. The monitor
 // rests on blue Gallifreyan and lists the space's sessions once it is worked or the owner is at
 // the console, each row a thing to touch; in flight it shows the vortex. The rotor answers
@@ -18,7 +18,7 @@ import { THREE, std as rigStd, basic, sign, text, fitFont, wrap, glow, canvasTex
 import { FACE, gallifreyan } from './kit.js';
 import { CROWN } from './plan.js';
 import { plain } from './worn.js';
-import { M, TAU, look, lit, jewel, ribbed, solid, forge, made, rect, circle, rounded, inset, mix as mixed } from './console/forge.js';
+import { M, KIND, TAU, look, lit, jewel, ribbed, solid, forge, made, rect, circle, rounded, inset, mix as mixed } from './console/forge.js';
 import { finishes } from './console/light.js';
 import * as faces from './console/faces.js';
 import { FIT, CENTRE, SLOPE, FOOT, field, within, onPanel, PLATES, WORDS, OVER, KNOBS, LEVERTAGS, LOADS } from './console/layout.js';
@@ -35,7 +35,7 @@ const GLASS_R = 0.33;                               // the glass's radius at its
 const HOUSING = CROWN - 0.75;                       // the glass's head and the foot of the short flared collar into the ceiling (about 2.8 m of glass)
 const TRACK = 1.21;                                 // the groove round the drum the monitor's arm rides in
 const PARK = -0.78;                                 // where the monitor rests, round the console from the helm
-const FACING = 0.5;                                 // how far it is turned toward the helm while it rests
+const FACING = 0.11;                                 // how far it is turned toward the helm while it rests
 // The monitor's glass as it is drawn, in metres, and where its rows of sessions lie on it, as shares of its height:
 // below the header, as many rows as there are sessions to list, up to five, none taller than `most`.
 const SCREEN = { wide: 0.32, tall: 0.24, top: 0.145, room: 0.76, most: 0.38, rows: 5 };
@@ -127,7 +127,7 @@ function drawResting(pen, w, h, view) {
   const cx = w * 0.4;
   const cy = h * 0.5;
   const R = h * 0.4;
-  pen.strokeStyle = '#8CC8FF';
+  pen.strokeStyle = '#4877BA';
   pen.lineWidth = Math.max(1.5, h * 0.006);
   pen.beginPath();
   pen.arc(cx, cy, R, 0, TAU);
@@ -175,7 +175,7 @@ function drawResting(pen, w, h, view) {
     pen.save();
     pen.translate(w * x, h * y);
     pen.rotate(view.spin * turn);
-    gallifreyan(pen, 0, 0, h * r, '#7CC4FF', seed);
+    gallifreyan(pen, 0, 0, h * r, '#5988D2', seed);
     pen.restore();
   }
 }
@@ -662,7 +662,7 @@ const PROPS = [
   [[-0.173, 0.037, 0.115], [0.216, -0.074, 0.045], [-0.086, -0.167, 0.045], [0.086, -0.167, 0.045]],
   [[0.13, -0.074, 0.085]],
   [[0.036, -0.031, 0.075], [-0.2, -0.031, 0.08], [-0.216, 0.136, 0.05], [0.216, 0.136, 0.05]],
-  [[-0.1, 0.02, 0.15], [0.3, 0.34, 0.09]],
+  [[-0.108, 0.214, 0.122], [0.065, 0.214, 0.122], [0.235, 0.18, 0.084], [0.3, 0.34, 0.09]],
 ];
 const REACH = { toggle: 0.026, button: 0.022, rocker: 0.024, knob: 0.037, dial: 0.052, slider: 0.05 };
 const Y = 0.0105;                                   // the top of the plates the controls are set in
@@ -837,57 +837,79 @@ function consoleUnit(root) {
   // The helm (28): a cast grey block engraved with circular Gallifreyan, open toward the rotor, two red
   // lamps on its sloping bed, a dial in a square bezel at its front, coiled wires, and on its side the
   // lever with the black ball that takes the ship off.
-  const cast = look('#8E9290', 0.8, 0.62);
-  const pale = look('#D2D4CE', 0.88, 0.76);
-  const [side, bed, brow] = [
-    faces.engraved(book, 'flight-side', 0.2, 0.08, [[0.24, 0.5, 0.42, 4], [0.56, 0.42, 0.3, 9], [0.82, 0.58, 0.34, 15]]),
-    faces.engraved(book, 'flight-bed', 0.084, 0.15, [[0.5, 0.29, 0.25, 7], [0.32, 0.68, 0.12, 12], [0.7, 0.74, 0.09, 3]], '#96988E', (pen, w, h, color) => { pen.strokeStyle = color; pen.lineWidth = 3; pen.beginPath(); pen.moveTo(w * 0.5, h * 0.54); pen.lineTo(w * 0.36, h * 0.58); pen.moveTo(w * 0.6, h * 0.53); pen.lineTo(w * 0.68, h * 0.65); pen.stroke(); }, 2600),
-    faces.engraved(book, 'flight-brow', 0.034, 0.19, [[0.5, 0.12, 0.075, 5], [0.5, 0.34, 0.085, 8], [0.5, 0.58, 0.07, 13], [0.5, 0.82, 0.085, 2]], '#A2A498', null, 2600),
-  ];
+  const cast = look('#829E9B', 0.14, 0.57, 0, 0.11);
+  const pale = look('#C0CECA', 0.4, 0.74);
+  const engraving = faces.flightSide(book);
   const block = part(decks[0], 'tardis-flight', -0.02, Y, 0.02);
+  block.rotation.y = 0.24;
   const readyLamp = (k, x, z) => { lay(k, () => spot(x, Y, z, null, (f) => f.turned([[0.0145, 0, M.dull, 0.5], [0.0145, 0.002, M.edge], [0.012, 0.005, M.chrome], [0.009, 0.0062, M.chrome], [0.0084, 0.002, M.deep, 0.4]], M.chrome, 24))); return fits.put(F.jewel, works, decks[k], [x, Y + 0.0032, z], [0, 0, 0], '#1E2A22', [1.15, 1.15, 1.15]); };
-  const ready = { flight: readyLamp(0, 0.098, 0.033), handbrake: readyLamp(0, -0.098, 0.186), keyboard: readyLamp(5, 0.032, 0.083) };
+  const ready = { flight: readyLamp(0, 0.098, 0.033), handbrake: readyLamp(0, -0.098, 0.186), keyboard: readyLamp(5, 0.032, 0.077) };
+  const pivot = [0.1, 0.036, 0.039];
   made(block, works, (f) => {
-    f.plate(rect(0.152, 0.246, 0.008), 0, 0.01, cast, { bevel: 0.0025, edge: pale });
-    for (const [x, z] of [[-0.067, 0.112], [0.067, 0.112]]) f.screw(x, z, 0.01, 0.005, M.steel);
+    // A continuous ramp between the thin raised edges. The meter follows
+    // the steeper front of the casting, below the two jewel lamps.
+    const bed = [[0, -0.113], [0, 0.115], [0.014, 0.115], [0.056, 0.022], [0.066, -0.113]];
+    f.at(0, 0, 0, [0, 0, Math.PI / 2], 1,
+      () => f.plate(rounded(bed, 0.004), -0.063, 0.063, cast, { bevel: 0.001 }));
+    f.at(0, 0.056, -0.108, null, 1,
+      () => f.block(0.13, 0.022, 0.01, cast, { bevel: 0.0015, edge: pale }));
+    const outline = rounded([[0, -0.114], [0, 0.115], [0.022, 0.115], [0.056, 0.068],
+      [0.073, 0.018], [0.083, -0.099], [0.079, -0.114]], 0.009, 5);
+    const enamel = look('#FFFFFF', 0.14, 0.57, KIND.face, 0.36);
     for (const s of [-1, 1]) {
-      // A wall of the casting, highest toward its back, its brow and its outer face engraved.
-      const line = [[-0.112, 0], [0.094, 0], [0.098, 0.03], [0.07, 0.062], [0.0, 0.082], [-0.07, 0.092], [-0.1, 0.086], [-0.112, 0.066]];
-      f.at(s * 0.056, 0.01, 0, [0, 0, Math.PI / 2], 1, () => { f.plate(rounded(line.map(([z, y]) => [y, z]), 0.008), -0.016, 0.016, cast, { bevel: 0.0028, edge: pale }); f.at(0, -0.016, 0, [Math.PI, 0, 0], 1, () => f.sheet(rounded(line.map(([z, y]) => [y, -z]), 0.008), 0, cast, 0.6)); });
-      f.at(s * 0.0724, 0.049, -0.006, [0, s * Math.PI / 2, 0], 1, () => f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => f.picture(0.186, 0.066, 0, side, { metal: 0.72, gloss: 0.66 })));
-      f.at(s * 0.056, 0.0975, -0.036, [0.138, 0, 0], 1, () => f.picture(0.026, 0.074, 0.0002, { ...brow, v0: mixed(brow.v0, brow.v1, 0.5) }, { metal: 0.72, gloss: 0.7 }));
-      f.at(s * 0.056, 0.083, 0.036, [0.295, 0, 0], 1, () => f.picture(0.026, 0.064, 0.0004, { ...brow, v1: mixed(brow.v0, brow.v1, 0.45) }, { metal: 0.72, gloss: 0.7 }));
+      f.at(s * 0.062, 0, 0, [0, 0, -s * Math.PI / 2], 1, () => {
+        const wall = outline.map(([y, z]) => [-s * y, z]);
+        f.plate(wall, 0, 0.01, cast, { bevel: 0.0016, edge: pale, top: false });
+        f.at(0, 0, 0, [Math.PI, 0, 0], 1, () => f.sheet(wall.map(([x, z]) => [x, -z]), 0, cast, 0.72));
+        // Match the engraved face to the bevel, including the round nose.
+        const ids = inset(wall, 0.0016).map(([x, z]) => f.vertex([x, 0.01, z], [0, 1, 0],
+          [mixed(engraving.u0, engraving.u1, (z + 0.115) / 0.23), mixed(engraving.v0, engraving.v1, -s * x / 0.084)], enamel));
+        for (let i = 2; i < ids.length; i += 1) f.tri(ids[0], ids[i - 1], ids[i]);
+      });
+      f.at(s * 0.019, 0.06, -0.028, [0.074, 0, 0], 1, () => {
+        f.turned([[0.013, -0.002], [0.013, 0.002], [0.011, 0.004, M.chrome],
+          [0.011, 0.008], [0.01, 0.009, M.chrome], [0.008, 0.009]], M.black, 24);
+        f.at(0, 0.009, 0, null, 1, () => f.ball(0.008, jewel('#EB100B'), 18, { low: 0, tall: 0.54 }));
+      });
     }
-    // The bed between, its picture cut deep, and a low sill behind so the switches beyond can be seen and reached.
-    f.at(0, 0.034, -0.012, [0.17, 0, 0], 1, () => { f.plate(rect(0.084, 0.196, 0.003), -0.022, 0, cast, { bevel: 0.0015, edge: pale }); f.at(0, 0, -0.018, null, 1, () => f.picture(0.078, 0.139, 0.0004, bed, { metal: 0.72, gloss: 0.66 })); });
-    f.at(0, 0.01, -0.114, null, 1, () => f.block(0.142, 0.046, 0.016, cast, { r: 0.004, bevel: 0.0025, edge: pale }));
-    for (const s of [-1, 1]) f.at(s * 0.026, 0.0215, 0.066, [0.17, 0, 0], 1, () => { f.turned([[0.0135, 0, M.dull], [0.0135, 0.003, M.edge], [0.0112, 0.0062, M.chrome], [0.0092, 0.0062, M.chrome], [0.009, 0.003, M.deep, 0.4]], M.chrome, 24); f.at(0, 0.0035, 0, null, 1, () => f.ball(0.0088, { ...jewel('#FF3418'), ink: jewel('#FF3418').ink.map((v) => v * 0.85) }, 18, { low: 0 })); });
-    // The square bezel at its front, its little dial.
-    f.at(0, 0.036, 0.107, [1.12, 0, 0], 1, () => {
-      f.plate(rect(0.064, 0.056, 0.006), -0.026, 0.004, M.steel, { bevel: 0.003, edge: M.chrome });
-      for (const u of [-1, 1]) for (const v of [-1, 1]) f.screw(u * 0.025, v * 0.021, 0.004, 0.0034, M.brass);
-      f.turned([[0.0232, 0.004, M.dull, 0.5], [0.0225, 0.0085, M.brass], [0.0205, 0.0098, M.gilt], [0.0188, 0.0085, M.brass], [0.0186, 0.0055, M.deep, 0.5]], M.brass, 32);
-      f.disc(0.0188, 0.0058, faces.watch(book), { glow: 0.6 });
+    f.at(0, 0.035, 0.069, [0.424, 0, 0], 1, () => {
+      f.plate(rect(0.086, 0.081, 0.006), -0.003, 0.006, M.black, { bevel: 0.002, edge: M.iron });
+      for (const u of [-1, 1]) for (const v of [-1, 1]) f.screw(u * 0.037, v * 0.034, 0.006, 0.002, M.iron);
+      f.turned([[0.038, 0.006], [0.037, 0.011], [0.035, 0.013], [0.033, 0.012], [0.032, 0.009]], M.black, 44);
+      f.disc(0.0321, 0.0092, faces.flightMeter(book), { glow: 0.22, gloss: 0.48 });
+      f.turned([[0.008, 0.009], [0.007, 0.018, ribbed(M.black, 0)],
+        [0.006, 0.019], [0, 0.019]], M.black, 20);
+      f.screw(0, 0, 0.019, 0.003, M.plate);
     });
-    // Coiled wires from the sill into the plate, and a lead to the lever's boss.
+    // Coiled wires from the sill into the plate and the meter's return lead.
     f.coil([-0.05, 0.05, -0.116], [-0.088, 0.004, -0.178], 9, 0.0085, 0.002, M.copper, { per: 11 });
     f.coil([0.04, 0.054, -0.116], [0.062, 0.004, -0.176], 8, 0.0075, 0.0017, M.steel, { per: 11 });
-    f.pipe([[-0.076, 0.03, 0.04], [-0.094, 0.034, 0.03], [-0.098, 0.018, -0.02], [-0.092, 0.002, -0.05]], 0.0036, M.cloth, { sides: 8, segs: 18 });
-    f.at(0.0745, 0.056, 0, [0, 0, -Math.PI / 2], 1, () => f.turned([[0.03, 0, M.dull, 0.5], [0.03, 0.004, M.edge], [0.0235, 0.0065, M.brass], [0.0235, 0.012, ribbed(M.brass, 0)], [0.0125, 0.0135, M.gilt], [0.0125, 0.022, M.steel]], M.brass, 32));
-    f.at(0.0745, 0.056, 0, [0, 0, -Math.PI / 2], 1, () => { for (let i = 0; i < 6; i += 1) f.nut(0.0265 * Math.sin(i * 1.047), 0.0265 * Math.cos(i * 1.047), 0.0045, 0.0034, M.brass, false); });
+    f.at(-0.072, 0.013, 0.081, [0, 0, Math.PI / 2], 1, () => {
+      f.cyl(0.009, 0.008, -0.001, 0.007, M.iron, 18, 0.001);
+      f.ring(0.007, 0.0016, M.steel, 16, 6);
+    });
+    f.pipe([[-0.076, 0.013, 0.081], [-0.091, 0.013, 0.084], [-0.101, 0.012, 0.101],
+      [-0.106, -0.003, 0.115]], 0.0036, M.rubber, { sides: 8, segs: 14 });
+    f.at(0.0715, pivot[1], pivot[2], [0, 0, -Math.PI / 2], 1, () => {
+      f.turned([[0.027, 0, M.iron], [0.027, 0.004, pale], [0.021, 0.0065, M.iron],
+        [0.021, 0.012, ribbed(M.iron, 0)], [0.0125, 0.0135, M.steel], [0.0125, 0.022, M.steel]], M.iron, 32);
+      for (let i = 0; i < 6; i += 1) f.nut(0.024 * Math.sin(i * TAU / 6), 0.024 * Math.cos(i * TAU / 6), 0.0045, 0.0027, M.iron, false);
+    });
   });
   const flight = new THREE.Group();
-  flight.position.set(0.1, 0.056, 0);
+  flight.position.set(...pivot);
   flight.rotation.x = -0.55;
   block.add(flight);
   made(flight, works, (f) => {
     f.at(0, 0, 0, [0, 0, -Math.PI / 2], 1, () => f.cyl(0.0185, 0.0185, -0.008, 0.012, M.steel, 28, 0.0022));
-    f.at(0.012, 0, 0, [0, 0, -Math.PI / 2], 1, () => f.nut(0, 0, 0, 0.0095, M.brass));
-    // A flat bar, waisted and drilled, to the black ball.
-    f.at(0.003, 0, 0, [0, 0, Math.PI / 2], 1, () => { const l = [[0.012, 0.014], [0.05, 0.0085], [0.16, 0.0068], [0.2, 0.0062]]; f.plate([...l, ...[...l].reverse().map(([y, z]) => [y, -z])], -0.0045, 0.0045, M.chrome, { bevel: 0.0016 }); f.at(0, -0.0045, 0, [Math.PI, 0, 0], 1, () => f.sheet([...l, ...[...l].reverse().map(([y, z]) => [y, -z])], 0, M.chrome, 0.8)); });
-    f.at(0.003, 0.196, 0, null, 1, () => f.turned([[0.0092, 0, M.brass], [0.0098, 0.004, M.gilt], [0.0092, 0.0078, M.brass], [0.0105, 0.009, M.black], [0.021, 0.0155, M.black], [0.0288, 0.028, M.black], [0.0302, 0.0385, M.black], [0.0272, 0.0515, M.black], [0.018, 0.062, M.black], [0.007, 0.0668, M.black], [0.0055, 0.0672, M.brass], [0, 0.0676, M.brass]], M.black, 32, { soft: 1 }));
+    f.at(0.012, 0, 0, [0, 0, -Math.PI / 2], 1, () => f.nut(0, 0, 0, 0.0095, M.iron));
+    // The bar cranks out of the casting to clear the two upright levers.
+    const grip = [0.071, 0.058, 0.037];
+    f.pipe([[0.003, 0, 0], [0.012, 0.012, 0.009], [0.054, 0.044, 0.028], grip],
+      (u) => 0.009 - 0.004 * u, look('#6F888C', 0.24, 0.68), { segs: 12, sides: 12 });
+    f.at(...grip, null, 1, () => f.ball(0.019, look('#1B2437', 0.04, 0.9, 0, 0.1), 28));
   });
-  tag(0, 'DEMATERIALISE', 0.086, 0.062, 0.05, 0.0112, 'red');
+  tag(0, 'DEMATERIALISE', 0.098, 0.062, 0.05, 0.0112, 'red');
 
   // The handbrake beside it: a chromed bar with a ribbed grip on a toothed quadrant, its red catch at the top.
   const brake = part(decks[0], 'tardis-handbrake', -0.17, Y, 0.1);
@@ -1150,46 +1172,103 @@ function consoleUnit(root) {
   made(lid, glazing, (g) => g.turned(Array.from({ length: 15 }, (_, i) => { const a = (i / 14) * (Math.PI / 2); return [0.0605 * Math.cos(a) ** 0.72, 0.028 + 0.066 * Math.sin(a), pane]; }).reduce((all, each) => [...all, each], [[0.0605, 0.001, pane]]), pane, 44, { soft: 3 })).renderOrder = 4;
   made(lid, works, (f) => { f.turned([[0.0628, 0, M.brass], [0.0636, 0.0028, M.gilt], [0.0628, 0.0056, M.brass], [0.0606, 0.006, M.brass]], M.brass, 44); f.at(0, 0.0935, 0, null, 1, () => f.turned([[0.0092, 0, M.brass], [0.0098, 0.002, M.gilt], [0.0048, 0.0042, M.brass], [0.0042, 0.007, M.brass], [0.0082, 0.0115, M.gilt], [0.0072, 0.0165, M.gilt], [0, 0.0192, M.gilt]], M.brass, 20, { soft: 1 })); });
 
-  // The keypad in the typewriter's place (29): round glass-topped keys on their stems over a sloping bank,
-  // each its own letter; sliders in their tracks behind it.
-  const keys = part(decks[5], 'tardis-keyboard', -0.1, Y, 0.02);
-  keys.rotation.y = 0.08;
+  // A sloped moulding at the rim, with four banks of small square keys and
+  // a row of wider function keys behind. The switches travel in their wells.
+  const keys = part(decks[5], 'tardis-keyboard', -0.02, Y, 0.214);
   const keyBed = new THREE.Group();
-  keyBed.position.y = 0.014;
-  keyBed.rotation.x = 0.13;
+  keyBed.position.y = 0.031;
+  keyBed.rotation.x = 0.134;
   keys.add(keyBed);
+  const plastic = look('#92BDCA', 0.02, 0.52, 0, 0.19);
+  const edge = look('#BCD5D8', 0.06, 0.62, 0, 0.18);
   made(keys, works, (f) => {
-    f.plate(rounded([[-0.124, -0.079], [0.124, -0.079], [0.124, 0.079], [-0.124, 0.079]], 0.012), 0, 0.009, M.black, { bevel: 0.003 });
-    for (const x of [-0.112, 0.112]) for (const z of [-0.067, 0.067]) f.screw(x, z, 0.009, 0.0046);
+    f.plate(rect(0.35, 0.154, 0.009), -Y, 0.015, look('#63737C', 0, 0.48), { bevel: 0.003 });
   });
   made(keyBed, works, (f) => {
-    const O = (d) => rounded([[-0.116 + d, -0.072 + d], [0.116 - d, -0.072 + d], [0.116 - d, 0.07 - d], [-0.116 + d, 0.07 - d]], 0.01 - d * 0.5, 5);
-    f.loft([[O(0), -0.02, M.black, 0.5], [O(0), 0.016, M.black], [O(0.0025), 0.0188, M.black], [O(0.0075), 0.0188, M.black], [O(0.0085), 0.0175, M.gilt], [O(0.0098), 0.0175, M.gilt], [O(0.0115), 0.012, M.deep, 0.4]]);
-    f.sheet(O(0.0115), 0.012, M.deep, 0.35);
-    // The bars the keys ride on, stepped up toward the rotor.
-    for (let row = 0; row < 5; row += 1) f.at(0, 0.012, -0.054 + row * 0.027, null, 1, () => f.block(0.2, 0.0022, 0.006, M.steel, { r: 0.0015, bevel: 0.0008 }));
+    f.plate(rect(0.354, 0.16, 0.009), -0.03, -0.007, plastic, { bevel: 0.002 });
+    f.plate(rect(0.356, 0.162, 0.01), -0.007, 0, plastic, { bevel: 0.003, edge });
+    for (const x of [-0.163, 0.163]) for (const z of [-0.066, 0.066]) f.screw(x, z, 0, 0.003, M.steel);
+    for (const x of [-0.08, 0, 0.08]) f.at(x, 0, 0.012, null, 1,
+      () => f.sheet(rect(0.0012, 0.103, 0.0004), 0.0002, edge));
   });
-  ghost(keys, 0.26, 0.125, 0.17, 0, 0.05, 0);
+  ghost(keys, 0.356, 0.07, 0.162, 0, 0.026, 0);
   const typed = [];
   const LETTERS = ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', 'L', 'O', 'P', ',', '.', '?', '!', '&', '£'];
-  const letterDisc = (() => { const f = forge(); f.disc(0.0093, 0, { u0: 0, u1: 1, v0: 0, v1: 1 }, { glow: -1, gloss: 0.86, sides: 20 }); return f.geometry(); })();
+  const button = forge();
+  button.plate(rect(0.0135, 0.0135, 0.002, 2), -0.003, 0.0104, look('#1D2631', 0, 0.57), { bevel: 0.0016 });
+  const keyShape = button.geometry();
+  const lettering = forge();
+  lettering.picture(0.0102, 0.0102, 0, { u0: 0, u1: 1, v0: 0, v1: 1 }, { glow: -1, gloss: 0.42 });
+  const legend = lettering.geometry();
   const letters = [];
-  const key = (x, y, z, words, dark, scale = [1, 1, 1]) => {
-    const cap = fits.put(F.key, works, keyBed, [x, y, z], [0, 0, 0], null, scale);
-    const place = faces.cap(book, words, dark);
-    const face = fits.put(letterDisc, works, keyBed, [x, y + 0.0106, z], [0, 0, 0], new THREE.Color(place.u0, place.v0, place.u1 - place.u0), scale);
+  const wells = forge();
+  const key = (x, z, words, scale = [1, 1, 1]) => {
+    const y = -0.0032;
+    wells.at(x, 0, z, null, scale, () => {
+      wells.plate(rect(0.0165, 0.0165, 0.002, 2), 0, 0.001, M.iron, { bevel: 0.0005, edge: M.plate });
+    });
+    const cap = fits.put(keyShape, works, keyBed, [x, y, z], [0, 0, 0], null, scale);
+    const place = faces.cap(book, words, true);
+    const face = fits.put(legend, works, keyBed, [x, y + 0.0106, z], [0, 0, 0], new THREE.Color(place.u0, place.v0, place.u1 - place.u0), scale);
     letters.push([face, place]);
-    return { cap, face };
+    return { x, y, z, down: 0, cap, face };
   };
   for (let row = 0; row < 4; row += 1) {
     for (let col = 0; col < 8; col += 1) {
-      const x = -0.0925 + col * 0.0262 + (row % 2 ? 0.0032 : -0.0032);
-      const z = -0.027 + row * 0.0262;
-      const y = 0.0218 + (3 - row) * 0.0022;
-      typed.push({ x, y, z, down: 0, ...key(x, y, z, LETTERS[row * 8 + col], (row * 8 + col) % 13 !== 6) });
+      typed.push(key((col - 3.5) * 0.04, -0.023 + row * 0.026, LETTERS[row * 8 + col]));
     }
   }
-  [['SHIFT', -0.078], ['BACK', -0.026], ['TAB', 0.026], ['SEND', 0.078]].forEach(([words, x]) => key(x, 0.031, -0.0545, words, false, [1.18, 1, 1.05]));
+  ['SHIFT', 'BACK', 'TAB', 'SEND'].forEach((words, i) => key((i - 1.5) * 0.08, -0.056, words, [2, 1, 1.24]));
+  wells.into(keyBed, works);
+
+  // The terminal plate carries the leads under the back of the moulding.
+  lay(5, () => spot(-0.11, Y, 0.017, null, (f) => {
+    f.block(0.147, 0.009, 0.048, M.iron, { r: 0.005, bevel: 0.002 });
+    for (const s of [-1, 1]) f.screw(s * 0.064, 0, 0.009, 0.004, M.steel);
+    for (let i = -2; i <= 2; i += 1) {
+      const x = i * 0.023;
+      f.at(x, 0.009, 0, null, 1, () => {
+        f.cyl(0.009, 0.008, 0, 0.009, M.black, 16, 0.001);
+        f.ring(0.007, 0.0013, M.steel, 14, 5);
+      });
+      const bow = 0.04 + 0.024 * hash(i);
+      f.pipe([[x, 0.017, 0], [x, bow, 0.02], [x + i * 0.014, bow, 0.064],
+        [x + i * 0.007 + 0.033, 0.021, 0.123]], 0.0034, i === 1 ? M.steel : M.rubber,
+        { sides: 7, segs: 16 });
+    }
+  }));
+
+  // A broad black lens in a stepped barrel to the right of the keypad.
+  lay(5, () => spot(0.235, 0, 0.18, null, (f) => {
+    const glass = look('#236065', 0.08, 0.77, 0, 0.45);
+    f.turned([[0.065, 0], [0.067, 0.009], [0.064, 0.012], [0.063, 0.044, M.iron],
+      [0.069, 0.049], [0.069, 0.061, ribbed(M.black, 0)], [0.066, 0.065],
+      [0.058, 0.065], [0.056, 0.059], [0.054, 0.059, M.plate], [0.053, 0.055],
+      [0.049, 0.055], [0.048, 0.05], [0.036, 0.056, glass], [0.019, 0.06, glass],
+      [0, 0.061, glass]], M.black, 48);
+    f.pipe([[0, 0.025, -0.06], [-0.016, 0.038, -0.116], [-0.08, 0.032, -0.143],
+      [-0.113, 0.004, -0.136]], 0.005, M.rubber, { sides: 9, segs: 20 });
+  }));
+
+  // A small valve wheel on the strap beside the keypad, just in front of the junction box.
+  S.as('console-strap-4', () => S.at(0, 0, 0, [0, -Math.PI / 2, 0], 1, () => {
+    // A weathered mounting plate and four slotted fasteners under the valve.
+    S.at(0, 0.998, 0.988, [0.49, 0, 0], 1, () => {
+      S.plate(rect(0.155, 0.068, 0.008), -0.012, 0.007, look('#73665D', 0.38, 0.42), { bevel: 0.002 });
+      for (const x of [-0.065, 0.065]) for (const z of [-0.023, 0.023]) S.screw(x, z, 0.007, 0.005, M.iron);
+    });
+    S.at(0.032, 1.006, 0.992, [0.49, 0, 0], 1, () => {
+      const worn = look('#76837D', 0.49, 0.44, 0, 0.08);
+      S.cyl(0.022, 0.018, -0.013, 0.009, M.iron, 20, 0.002);
+      S.cyl(0.009, 0.009, 0.009, 0.046, M.steel, 14);
+      S.at(0, 0.039, 0, null, 1, () => {
+        S.ring(0.035, 0.005, worn, 32, 8);
+        for (let i = 0; i < 3; i += 1) S.at(0, 0, 0, [0, i * Math.PI / 3, 0], 1,
+          () => S.pipe([[-0.035, 0, 0], [0.035, 0, 0]], 0.0035, worn, { sides: 8 }));
+        S.nut(0, 0, 0.003, 0.009, M.steel);
+      });
+    });
+  }));
 
   // The salvage: each piece as near as it can lie to where it is wished, clear of everything else and off the plates.
   const flat = PLATES.map((list) => [...list]);
@@ -1275,7 +1354,7 @@ function consoleUnit(root) {
   fits.done();
   for (const [face, place] of letters) face.kind.mesh.setColorAt(face.index, new THREE.Color(place.u0, place.v0, place.u1 - place.u0));
 
-  // The monitor on its jointed arm (18, 27, 29, 31): a small screen in a chunky pale casing, its
+  // The monitor on its jointed arm (18, 27, 29, 31): a slim silver screen, its
   // arm riding a groove round the drum. It rests over the keypad, turned toward the helm, and
   // swings round to whoever touches it. Its glass is blue Gallifreyan at rest and the list of
   // sessions when worked; a row of the list is touched to open that session.
@@ -1301,59 +1380,44 @@ function consoleUnit(root) {
     for (const s of [-1, 1]) f.pipe([[s * 0.0105, TRACK + 0.045, 0.488], [s * 0.0105, 1.4, 0.624]], 0.0068, M.steel, { sides: 12 });
     f.coil([0, TRACK + 0.075, 0.503], [0, 1.372, 0.604], 17, 0.0072, 0.0018, M.chrome, { per: 12 });
     joint(0, 1.4, 0.624, 0.022);
-    f.pipe([[0, 1.4, 0.624], [0, 1.446, 0.655]], 0.0125, M.bronze, { sides: 14 });
-    f.at(0, 1.45, 0.66, null, 1, () => f.ball(0.021, M.steel, 22));
-    f.pipe([[0.026, TRACK - 0.01, 0.47], [0.05, 1.27, 0.52], [0.036, 1.36, 0.6], [0.05, 1.41, 0.618], [0.03, 1.44, 0.65]], 0.0055, ribbed(M.rubber, 260), { sides: 9, segs: 44 });
+    f.pipe([[0, 1.4, 0.624], [0, 1.416, 0.665]], 0.0125, M.bronze, { sides: 14 });
+    f.at(0, 1.416, 0.665, null, 1, () => f.ball(0.021, M.steel, 22));
+    f.pipe([[0.026, TRACK - 0.01, 0.47], [0.05, 1.27, 0.52], [0.036, 1.36, 0.6], [0.05, 1.41, 0.618], [0.03, 1.416, 0.681]], 0.0055, ribbed(M.rubber, 260), { sides: 9, segs: 44 });
   });
   const [W, H] = [SCREEN.wide * FIT, SCREEN.tall];
   const holder = new THREE.Group();
-  holder.position.set(0, 1.46, 0.704);
-  holder.rotation.set(-0.16, FACING, 0);
+  holder.position.set(0, 1.416, 0.704);
+  holder.rotation.set(-0.16, FACING, 0.075);
   swivel.add(holder);
   const screen = part(holder, 'tardis-monitor');
-  const casing = look('#B9BCB4', 0.12, 0.5);
+  const casing = look('#EBF3FE', 0.09, 0.72, 0, 0.48);
+  const silver = look('#F1F7FF', 0.29, 0.81, 0, 0.46);
   made(screen, works, (f) => {
-    const O = (d, r = 0.022) => rounded([[-W / 2 - d, -H / 2 - d], [W / 2 + d, -H / 2 - d], [W / 2 + d, H / 2 + d], [-W / 2 - d, H / 2 + d]], Math.max(0.004, r), 6);
+    const outline = (d) => rect(W + 2 * d, H + 2 * d, 0.003 + d * 0.26, 5);
     f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => {
-      // The front: a deep cast frame, its lip rubbed, sloped in to a black bezel round the glass.
-      f.loft([[O(0.034, 0.03), -0.082, casing, 0.5], [O(0.046, 0.034), -0.07, casing, 0.8], [O(0.048, 0.034), -0.012, casing], [O(0.045, 0.032), -0.002, casing], [O(0.042, 0.03), 0.0025, look('#D8DAD2', 0.3, 0.6)], [O(0.027, 0.022), 0.0025, casing], [O(0.024, 0.02), 0.0045, M.brass], [O(0.018, 0.016), 0.0045, M.gilt], [O(0.016, 0.015), 0.001, M.black], [O(0.0, 0.01), -0.002, M.black, 0.6]]);
-      f.loft([[O(-0.035, 0.03), -0.172, M.iron, 0.5], [O(-0.02, 0.034), -0.162, casing, 0.7], [O(0.012, 0.034), -0.1, casing, 0.8], [O(0.034, 0.03), -0.082, casing, 0.6]]);
-      for (const x of [-1, 1]) for (const z of [-1, 1]) f.screw(x * (W / 2 + 0.034), z * (H / 2 + 0.034), 0.0025, 0.0062, M.brass);
+      // A fine seam between the back cover and the rolled edge of the frame.
+      f.loft([
+        [outline(0.013), -0.026, casing], [outline(0.018), -0.022, silver],
+        [outline(0.018), -0.013, casing], [outline(0.017), -0.012, M.iron],
+        [outline(0.018), -0.011, M.iron], [outline(0.018), 0.002, silver],
+        [outline(0.016), 0.004, silver], [outline(0.004), 0.004, casing],
+        [outline(0.003), 0.003, silver], [outline(0), 0.001, M.black],
+      ]);
     });
-    // Its back: a plate of cooling slots, and the socket its cable goes into.
-    f.at(0, 0, -0.172, [-Math.PI / 2, 0, 0], 1, () => {
-      f.plate(rounded([[-W / 2 + 0.035, -H / 2 + 0.035], [W / 2 - 0.035, -H / 2 + 0.035], [W / 2 - 0.035, H / 2 - 0.035], [-W / 2 + 0.035, H / 2 - 0.035]], 0.02), -0.002, 0.004, M.iron, { bevel: 0.002, edge: M.dull });
-      for (let i = 0; i < 9; i += 1) f.at((i - 4) * 0.0165, 0.0036, -0.018, null, 1, () => f.plate(rect(0.0072, 0.085, 0.003), 0, 0.0036, M.dull, { bevel: 0.0014 }));
-      f.at(0.045, 0.004, 0.055, null, 1, () => f.turned([[0.019, 0, M.dull], [0.019, 0.007, ribbed(M.brass, 0)], [0.0145, 0.0095, M.gilt], [0.009, 0.0125, M.rubber], [0.0075, 0.026, M.rubber]], M.brass, 24));
-      f.at(-0.03, 0.004, 0.056, null, 1, () => { const t = faces.tag(book, 'TYPE 40|MARK III', 0.05, 0.02, 'brass'); f.picture(0.05, 0.02, 0.0006, t.shown, t); });
+    f.at(0, 0, -0.026, [-Math.PI / 2, 0, 0], 1, () => {
+      f.sheet(outline(0.013), 0, casing);
+      f.plate(rect(0.064, 0.062, 0.009), 0, 0.008, M.iron, { bevel: 0.003 });
+      for (let i = -8; i <= 8; i += 1) f.at(i * 0.011, 0, 0.096, null, 1,
+        () => f.sheet(rect(0.003, 0.018, 0.001), 0.0004, M.iron));
     });
-    f.at(0, -0.004, -0.044, [0, 0, 0], 1, () => {
-      // A handle down each side, its middle bound with leather.
-      for (const s of [-1, 1]) {
-        const x = s * (W / 2 + 0.048);
-        f.pipe([[x - s * 0.004, 0.082, 0], [x + s * 0.018, 0.078, 0], [x + s * 0.026, 0.055, 0], [x + s * 0.026, -0.055, 0], [x + s * 0.018, -0.078, 0], [x - s * 0.004, -0.082, 0]], 0.0058, M.brass, { sides: 11, segs: 44 });
-        f.at(x + s * 0.026, 0, 0, null, 1, () => f.turned([[0.0062, -0.042, M.dark], [0.0082, -0.04, M.dark], [0.0082, 0.04, ribbed(M.dark, 230)], [0.0062, 0.042, M.dark]], M.dark, 16));
-        for (const y of [-0.082, 0.082]) f.at(x - s * 0.001, y, 0, [0, 0, -s * Math.PI / 2], 1, () => f.turned([[0.0125, 0, M.dull], [0.0125, 0.003, M.edge], [0.0075, 0.0055, M.brass]], M.brass, 18));
-      }
-    });
-    // Three knobs and a maker's plate along the sill, a jack hanging from its lead.
-    for (let i = 0; i < 3; i += 1) f.at(0.032 + i * 0.024, -H / 2 - 0.0335, 0.0025, [Math.PI / 2, 0, 0], 1, () => { f.turned([[0.0085, 0, M.black], [0.0082, 0.0085, ribbed(M.black, 0)], [0.0068, 0.0102, M.black], [0.0035, 0.0105, M.brass], [0, 0.0108, M.brass]], M.black, 20); f.at(0, 0.0104, -0.0044, [0, 0, 0], 1, () => f.plate(rect(0.0012, 0.0052, 0.0003, 1), 0, 0.0005, M.ivory, { bevel: 0.0001 })); });
-    f.at(-0.045, -H / 2 - 0.0335, 0.0028, [Math.PI / 2, 0, 0], 1, () => { const t = faces.tag(book, 'SCANNER', 0.064, 0.0125, 'brass'); f.picture(0.064, 0.0125, 0.0004, t.shown, t); });
-    f.coil([W / 2 + 0.036, -0.105, -0.06], [W / 2 + 0.05, -0.215, -0.085], 13, 0.0075, 0.0018, M.rubber, { per: 11 });
-    f.at(W / 2 + 0.051, -0.226, -0.088, [0.15, 0, -0.1], 1, () => f.turned([[0.0009, -0.03, M.chrome], [0.0024, -0.026, M.chrome], [0.0024, -0.014, M.gilt], [0.0065, -0.012, M.brass], [0.0065, 0.0, M.black], [0.0048, 0.01, M.black], [0.002, 0.012, M.black]], M.black, 14));
   });
-  const monitorLamp = small(screen, W / 2 - 0.012, -H / 2 - 0.0335, 0.004, 0.0062);
+  const monitorLamp = small(screen, W / 2 - 0.012, -H / 2 - 0.011, 0.004, 0.0032);
   const shown = { phase: 'docked', screen: 'idle', sessions: [], cloister: false, flight: 0, spin: 0, blink: true, flash: { row: -1, level: 0 }, call: null, draft: null, noise: 0, resting: true };
   const display = sign(screen, SCREEN.wide, SCREEN.tall, (pen, w, h) => drawMonitor(pen, w, h, shown), { z: 0.0012, ppm: 2600, fog: false });
   display.scale.x = FIT;
-  // The tube's glass over it, a little domed, so the room lies on it.
-  made(screen, glazing, (g) => {
-    const N = 10;
-    const k = clear('#9CC8E8', 0.0, 0.0);
-    const ids = [];
-    for (let j = 0; j <= N; j += 1) for (let i = 0; i <= N; i += 1) { const [u, v] = [(i / N) * 2 - 1, (j / N) * 2 - 1]; ids.push(g.vertex([u * W / 2, v * H / 2, 0.003 + 0.0075 * (1 - u * u) * (1 - v * v * 0.8)], [u * 0.13, v * 0.11, 1], [u, v], k)); }
-    for (let j = 0; j < N; j += 1) for (let i = 0; i < N; i += 1) { const a = j * (N + 1) + i; g.tri(ids[a], ids[a + 1], ids[a + N + 1]); g.tri(ids[a + 1], ids[a + N + 2], ids[a + N + 1]); }
-  }).renderOrder = 4;
+  // Flat cover glass over the live display.
+  made(screen, glazing, (g) => g.at(0, 0, 0.002, [Math.PI / 2, 0, 0], 1,
+    () => g.sheet(rect(W, H, 0.002), 0, clear('#9CC8E8', 0, 0)))).renderOrder = 4;
   // A row of glass for each session it can list, each a thing to touch.
   const rows = [];
   for (let i = 0; i < SCREEN.rows; i += 1) {
@@ -1372,7 +1436,7 @@ function consoleUnit(root) {
   leaf.computeVertexNormals();
   const notes = new THREE.InstancedMesh(leaf, noteMaterial, SCREEN.rows);
   const pin = new THREE.Object3D();
-  [[W / 2 + 0.024, H / 2 + 0.03, -0.12], [-W / 2 - 0.018, H / 2 - 0.02, -0.2], [W / 2 + 0.02, -H / 2 + 0.03, 0.12], [-W / 2 - 0.02, -0.06, 0.16], [-0.09, H / 2 + 0.032, 0.05]].forEach(([x, y, turn], i) => {
+  [[W / 2 - 0.008, H / 2 - 0.007, -0.12], [-W / 2 - 0.01, H / 2 - 0.02, -0.2], [W / 2 + 0.012, -H / 2 + 0.03, 0.12], [-W / 2 - 0.01, -0.06, 0.16], [-0.09, H / 2 + 0.012, 0.05]].forEach(([x, y, turn], i) => {
     pin.position.set(x, y, 0.006 + 0.0006 * i);
     pin.rotation.set(0, 0, turn);
     pin.updateMatrix();
@@ -1382,76 +1446,74 @@ function consoleUnit(root) {
   notes.count = 1;
   holder.add(notes);
 
-  // Heavy round hoses hung slack from the housing down round the rotor to the plates at its foot
-  // (17, 20, 21, 23, 31, 40), one over each coral leg but the monitor's, so that none crosses a panel; a
-  // lighter line is strapped to each and sags between its clamps. Each swings on the line between its two ends.
+  // Paired PVC lines swing together about their end points. One branch bows
+  // across the other before the tie, then follows it into the lower socket.
   const slung = [];
   const hanging = new THREE.Group();
   root.add(hanging);
   const upright = new THREE.Vector3(0, 1, 0);
-  // Something turned, set on the line at 'at' along 'way'.
-  const seated = (f, at, way, draw) => f.under(new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromUnitVectors(upright, way), new THREE.Vector3(1, 1, 1)), draw);
-  const gland = (r) => [[r * 1.02, -r * 2.4, M.deep, 0.5], [r * 1.36, -r * 2.2, M.gilt], [r * 1.36, -r * 0.9, ribbed(M.brass, 0)], [r * 1.7, -r * 0.7, M.edge], [r * 1.95, -r * 0.4, M.bronze], [r * 1.95, r * 0.5, M.bronze, 0.7], [r * 1.5, r * 0.9, M.deep, 0.5]];
-  const hang = (a, from, to, slack, sway, girth, metal, mate, wound = null) => {
-    const spot = ([r, y], turn = 0) => new THREE.Vector3(r * Math.sin(a + turn), y, r * Math.cos(a + turn));
-    const top = spot(from);
-    // One curve from end to end: down out of the housing, slack outward, and in to its socket.
-    const line = new THREE.CubicBezierCurve3(new THREE.Vector3(), spot(slack[0], sway).sub(top), spot(slack[1], -sway).sub(top), spot(to).sub(top));
+  const hose = look('#656E83', 0.03, 0.6, 0, 0.24);
+  const conduit = ribbed(look('#95A9CE', 0.02, 0.48), 108);
+  const sleeve = look('#323B44', 0.09, 0.61, 0, 0.17);
+  const hang = (degrees, index, paired) => {
+    const a = degrees * Math.PI / 180;
+    const radial = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+    const across = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a));
+    const spot = (r, y, shift = 0) => radial.clone().multiplyScalar(r).addScaledVector(across, shift).setY(y);
+    const top = paired ? spot(0.715, HOUSING + 0.5) : spot(0.535, HOUSING + 0.295);
+    const end = paired ? spot(0.462, 1.316) : spot(0.352, 1.462);
+    const sway = degrees === 164 ? -0.32 : (hash(index * 3.1 + 0.4) - 0.5) * 0.32;
+    const line = new THREE.CubicBezierCurve3(new THREE.Vector3(),
+      spot(paired ? 0.86 : 0.6, 3, sway).sub(top),
+      spot(paired ? 1.04 : 0.72, 1.8, -sway).sub(top), end.sub(top));
     const group = new THREE.Group();
     group.position.copy(top);
     hanging.add(group);
     made(group, works, (f) => {
-      const [sides, segs] = plain ? [9, 28] : [13, 46];
-      const along = (n, off = null) => Array.from({ length: n + 1 }, (_, i) => { const p = line.getPoint(i / n); return (off ? off(i / n, p) : p).toArray(); });
-      f.pipe(along(24), girth, metal, { sides, segs, ends: false });
-      // Copper wire wound round it, or a braid of two threads crossing, from gland to gland.
-      if (wound && !plain) {
-        const [turns, thick, ways] = wound;
-        for (const [way, paint] of ways) {
-          const n = turns * 7;
-          const side = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a));
-          f.pipe(Array.from({ length: n + 1 }, (_, i) => {
-            const u = 0.012 + 0.976 * (i / n);
-            const [p, t] = [line.getPoint(u), line.getTangent(u)];
-            const across = side.clone().addScaledVector(t, -side.dot(t)).normalize();
-            const up = t.clone().cross(across);
-            const w = way * (i / 7) * TAU;
-            return p.addScaledVector(across, Math.cos(w) * (girth + thick * 0.3)).addScaledVector(up, Math.sin(w) * (girth + thick * 0.3)).toArray();
-          }), thick, paint, { sides: 3, segs: n, ends: false });
-        }
+      const radius = 0.0135;
+      const tie = 0.738 + 0.046 * hash(index);
+      // Spread the pair above the tie. Offset the crossing in depth so
+      // the two lines pass each other without cutting through one another.
+      const point = (t, side) => {
+        const p = line.getPoint(t);
+        if (!paired) return p;
+        const above = Math.max(tie - t, 0);
+        const spread = Math.sin(Math.PI * above / tie);
+        const loose = Math.sin(Math.PI * Math.max(0, t - tie) / (1 - tie));
+        const twist = Math.PI * Math.min(1, Math.max(0, (above - 0.17) / 0.32));
+        const gap = radius * 1.04 + (0.16 + 0.044 * hash(index)) * spread + 0.011 * loose;
+        return p.addScaledVector(across, side * Math.cos(twist) * gap + 0.053 * spread * spread)
+          .addScaledVector(radial, side * Math.sin(twist) * 0.065);
+      };
+      for (const side of paired ? [-1, 1] : [0]) {
+        const path = Array.from({ length: 41 }, (_, i) => point(i / 40, side).toArray());
+        f.pipe(path, radius, degrees === 44 ? conduit : hose,
+          { sides: plain ? 8 : 12, segs: plain ? 28 : 56, ends: false });
       }
-      const ends = [[0, 1], [1, -1]].map(([t, s]) => [line.getPoint(t), line.getTangent(t).multiplyScalar(s)]);
-      for (const [at, way] of ends) seated(f, at, way.clone().negate(), () => f.turned(gland(girth), M.brass, 22, { soft: 0.4 }));
-      if (!mate) return;
-      const [thin, paint] = mate;
-      const side = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a));
-      const CLAMPS = [0.1, 0.42, 0.74, 0.93];
-      // How far the lighter line has sagged from the hose at t: not at all at a clamp.
-      const sag = (t) => { const k = CLAMPS.findIndex((c) => t < c); if (k < 1) return 0; const u = (t - CLAMPS[k - 1]) / (CLAMPS[k] - CLAMPS[k - 1]); return Math.sin(u * Math.PI) ** 2 * (0.016 + 0.014 * hash(k * 3.1 + a)); };
-      f.pipe(along(48, (t, p) => p.addScaledVector(side, girth + thin + 0.001 + sag(t)).add(new THREE.Vector3(0, -0.6 * sag(t), 0))), thin, paint, { sides: plain ? 6 : 9, segs: plain ? 36 : 60 });
-      for (const t of CLAMPS) seated(f, line.getPoint(t), line.getTangent(t), () => {
-        const w = 0.011;
-        f.turned([[girth * 1.01, -w, M.deep, 0.5], [girth + 0.0035, -w, M.edge], [girth + 0.0045, -w * 0.7, M.bronze], [girth + 0.0045, w * 0.7, M.bronze], [girth + 0.0035, w, M.edge], [girth * 1.01, w, M.deep, 0.5]], M.bronze, 22);
-        // The smaller loop that holds the line, and the bolt that draws both shut.
-        const q = side.clone().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(upright, line.getTangent(t)).invert()).multiplyScalar(girth + thin + 0.001);
-        f.at(q.x, 0, q.z, null, 1, () => f.turned([[thin * 1.01, -w * 0.9, M.deep, 0.5], [thin + 0.0032, -w * 0.9, M.edge], [thin + 0.0032, w * 0.9, M.bronze], [thin * 1.01, w * 0.9, M.deep, 0.5]], M.bronze, 14));
-        f.at(-q.x * 1.03, 0, -q.z * 1.03, [0, Math.atan2(-q.x, -q.z), 0], 1, () => f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => f.nut(0, 0, 0, 0.0062, M.steel)));
-      });
+      const band = (t, size, width) => {
+        const turn = new THREE.Quaternion().setFromUnitVectors(upright, line.getTangent(t));
+        const frame = new THREE.Matrix4().compose(line.getPoint(t), turn, new THREE.Vector3(1, 1, 1));
+        f.under(frame, () => {
+          const along = across.clone().applyQuaternion(turn.clone().invert());
+          f.at(0, 0, 0, [0, -Math.atan2(along.z, along.x), 0], 1, () => {
+            if (!paired) return f.cyl(size, size, -width, width, sleeve, 18, 0.001);
+            // A flattened loop follows the two pipes without cutting through either.
+            const loop = rect(2 * (radius + size), 2 * size, size * 0.98, 5);
+            f.plate(loop, -width, width, sleeve, { bevel: 0.0007 });
+            f.at(0, -width, 0, [Math.PI, 0, 0], 1, () => f.sheet(loop, 0, sleeve));
+          });
+        });
+      };
+      for (const t of [0, 1]) band(t, radius * 1.32, 0.023);
+      if (paired) {
+        band(tie, radius * 1.29, 0.006);
+        band(tie + 0.008, radius * 1.21, 0.0025);
+      }
     });
     slung.push({ cable: group, axis: line.v3.clone().normalize(), seed: slung.length * 1.7 });
   };
-  const hose = look('#4A4139', 0.05, 0.66);
-  const conduit = ribbed(look('#7C6F5E', 0.7, 0.62), 78);
-  const FOOTED = [0.462, 1.316];                    // on the lower plate, within its studs
-  const braid = look('#5A2E22', 0, 0.3);
-  const COPPERED = [150, 0.0021, [[1, M.copper]]];
-  const BRAIDED = [54, 0.0017, [[1, look('#B08A5A', 0, 0.3)], [-1, look('#8A5A38', 0, 0.3)]]];
-  [[30, conduit, 0.021], [90, hose, 0.026], [150, braid, 0.0185, BRAIDED], [210, conduit, 0.024], [270, hose, 0.0165, COPPERED]].forEach(([deg, metal, girth, wound], i) => {
-    const h = hash(i * 3.1 + 0.4);
-    hang((deg * Math.PI) / 180, [0.715, HOUSING + 0.5], FOOTED, [[0.86 + 0.08 * h, 3.0], [0.96 + 0.1 * hash(i * 5.7), 1.74 + 0.08 * h]], (h - 0.5) * 0.36, girth, metal, [0.0085 + 0.002 * (i % 2), [M.oxblood, M.copper, hose, M.oxblood, M.dull][i]], wound);
-  });
-  // And three lighter ones, closer in, to the upper plate.
-  [44, 164, 284].forEach((deg, i) => hang((deg * Math.PI) / 180, [0.535, HOUSING + 0.295], [0.352, 1.462], [[0.6, 2.95], [0.72 + 0.05 * i, 1.95]], 0.16 - 0.13 * i, [0.0125, 0.0105, 0.009][i], [hose, conduit, braid][i], null));
+  [30, 90, 178, 210, 270].forEach((angle, i) => hang(angle, i, true));
+  [44, 164, 284].forEach((angle, i) => hang(angle, i, false));
 
   // The Doctor's hand in its bubbling jar on the floor at the console's foot, lit blue-violet (20, 21).
   const jar = part(root, 'tardis-hand-jar', 1.2 * Math.sin(-1.0), 0, 1.2 * Math.cos(-1.0));
@@ -1518,88 +1580,102 @@ function handJar(jar, works, glazing, book) {
   return bubbles;
 }
 
-// The time rotor (19, 20, 21, 31, 32): the clear pale-green glass flaring at its foot with six tubes and
-// their tiers plainly inside it, the pistons rising and falling in them, hooped in brass at each tier;
-// the plates it stands on and the housing it goes up into are case.js's. At rest the glass is pale; in
-// flight it burns cyan. Returns the moving parts and its green light.
-function rotorColumn(root, fit, works) {
-  const shell = std('#8AE8D4', { rough: 0.05, metal: 0, opacity: 0.08, flat: false, emissive: '#1C8468', ei: 0.3 });  // clear green-cyan, never a pale mint sleeve (31, 12)
+// Plain glass flared into the gasket. The six liquid columns turn with the pistons.
+function rotorColumn(fit) {
+  const shell = std('#CAFFF0', { rough: 0.09, metal: 0, opacity: 0.09, emissive: '#86DABE', ei: 0.3 });
   shell.depthWrite = false;
   shell.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));\n  totalEmissiveRadiance *= 0.3 + 1.6 * rim * rim * rim + 2.6 * pow(rim, 14.0);\n  diffuseColor.a = min(1.0, diffuseColor.a + 0.5 * rim * rim * rim + 0.35 * pow(rim, 14.0));');
   };
   shell.customProgramCacheKey = () => 'tardis-rotor-glass-clear';
-  const flare = [[0.375, BASE], [0.365, BASE + 0.03], [0.352, BASE + 0.06], [0.341, BASE + 0.1], [0.334, BASE + 0.14], [GLASS_R, BASE + 0.18], [GLASS_R, HOUSING + 0.02]];
+  const flare = [[0.396, BASE - 0.016], [0.389, BASE + 0.016], [0.369, BASE + 0.078],
+    [0.347, BASE + 0.18], [0.335, BASE + 0.28], [GLASS_R, BASE + 0.39], [GLASS_R, HOUSING + 0.02]];
   const glass = new THREE.Mesh(new THREE.LatheGeometry(flare.map(([r, y]) => new THREE.Vector2(r, y)), plain ? 40 : 96), shell);
   glass.renderOrder = 3;
   fit.add(glass);
-  // The tiers: thin clear trays across the glass, each hooped outside in brass with six small clamps and
-  // a bright cut edge within.
-  const tray = basic('#CFFFF0', { opacity: 0.12, fog: false, depthWrite: false, side: THREE.DoubleSide });  // faint, so from above they never read as pale dots in the glass (23, 24)
-  const brim = basic('#DFFFF4', { opacity: 0.7, fog: false, depthWrite: false });
-  const R = GLASS_R * FIT;
-  const tiers = [0.42, 0.9, 1.4];
-  for (const h of tiers) {
-    const plate = new THREE.Mesh(new THREE.CircleGeometry(GLASS_R - 0.01, 64).rotateX(-Math.PI / 2), tray);
-    plate.position.y = BASE + h;
-    plate.renderOrder = 2;
-    fit.add(plate);
-    const lip = new THREE.Mesh(new THREE.TorusGeometry(GLASS_R - 0.012, 0.0035, 6, 72).rotateX(Math.PI / 2), brim);
-    lip.position.y = BASE + h;
-    lip.renderOrder = 2;
-    fit.add(lip);
-  }
-  made(root, works, (f) => {
-    for (const h of [...tiers, 1.88]) f.at(0, BASE + h, 0, null, 1, () => {
-      f.turned([[R + 0.0012, -0.0075, M.dull, 0.7], [R + 0.0048, -0.0068, M.gilt], [R + 0.0062, -0.002, M.brass], [R + 0.0062, 0.002, M.brass], [R + 0.0048, 0.0068, M.gilt], [R + 0.0012, 0.0075, M.brass]], M.brass, 96);
-      for (let i = 0; i < 6; i += 1) { const a = ((i + 0.5) / 6) * TAU; f.at(Math.sin(a) * (R + 0.006), 0, Math.cos(a) * (R + 0.006), [0, a, 0], 1, () => { f.at(0, 0, 0, [Math.PI / 2, 0, 0], 1, () => { f.plate(rect(0.022, 0.024, 0.004), -0.003, 0.0045, M.bronze, { bevel: 0.0015, edge: M.edge }); f.nut(0, 0, 0.0045, 0.0058, M.brass); }); }); }
-    });
-  });
-  // Inside: six glass tubes round a bright core, each with its pistons, all turning slowly; the
-  // lower pistons fall as the upper ones rise.
+  // The lower pistons fall as the upper ones rise.
   const VIEW = 'varying vec3 vNormal; varying vec3 vView; varying vec3 vOwn; void main() { vOwn = position; vec4 q = vec4(position, 1.0);\n#ifdef USE_INSTANCING\nq = instanceMatrix * q;\n#endif\nvec4 p = modelViewMatrix * q; vNormal = normalMatrix * normal; vView = -p.xyz; gl_Position = projectionMatrix * p; }';
   const time = { value: 0 };
   // The discs: cut crystal, clear in the middle and bright at the bevel, ringed as a lens is.
-  const crystalTint = { value: new THREE.Color('#43F2BE') };
+  const crystalTint = { value: new THREE.Color('#B0FFDE') };
   const crystal = new THREE.ShaderMaterial({
     uniforms: { tint: crystalTint }, vertexShader: VIEW,
-    fragmentShader: 'uniform vec3 tint; varying vec3 vNormal; varying vec3 vView; varying vec3 vOwn; void main() { float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vView))); float r = length(vOwn.xz) / 0.085; float ring = 0.5 + 0.5 * cos(r * 38.0); float spoke = pow(0.5 + 0.5 * cos(atan(vOwn.x, vOwn.z) * 12.0), 12.0) * step(0.34, r) * step(r, 0.8); float edge = smoothstep(0.8, 1.0, r); vec3 c = tint * (0.55 + 0.3 * ring * (1.0 - edge) + 0.4 * spoke + 0.95 * edge) + vec3(0.7, 0.9, 0.8) * pow(rim, 3.0) * 0.5; gl_FragColor = vec4(c, 0.5 + 0.4 * edge + 0.25 * rim); }',
+    fragmentShader: 'uniform vec3 tint; varying vec3 vNormal; varying vec3 vView; varying vec3 vOwn; void main() { float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vView))); float r = length(vOwn.xz) / 0.085; float ring = 0.5 + 0.5 * cos(r * 38.0); float spoke = pow(0.5 + 0.5 * cos(atan(vOwn.x, vOwn.z) * 12.0), 12.0) * step(0.34, r) * step(r, 0.8); float edge = smoothstep(0.8, 1.0, r); vec3 c = tint * (0.55 + 0.3 * ring * (1.0 - edge) + 0.4 * spoke + 0.95 * edge) + vec3(0.7, 0.9, 0.8) * pow(rim, 3.0) * 0.5; gl_FragColor = vec4(c, 0.26 + 0.32 * edge + 0.25 * rim); }',
     transparent: true, depthWrite: false,
   });
-  // The tubes green-cyan glass lit from within, unlit by the room so the amber never pales them:
-  // glowing face on and brighter and denser at their edges, so each of the six reads as its own
-  // tube and the column still burns cyan, never one solid block (20, 31, 32).
+  // Narrow reflections on both walls of the tubes show through the outer glass.
   const tubeGlass = new THREE.ShaderMaterial({
-    uniforms: { tint: { value: new THREE.Color('#25C096') } }, vertexShader: VIEW,
-    fragmentShader: 'uniform vec3 tint; varying vec3 vNormal; varying vec3 vView; void main() { float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vView))); float edge = rim * rim * rim; float line = pow(rim, 22.0); gl_FragColor = vec4(tint * (0.7 + 3.2 * edge) + vec3(0.5, 0.8, 0.7) * line, 0.24 + 0.6 * edge); }',
+    vertexShader: VIEW,
+    fragmentShader: `
+      varying vec3 vNormal, vView, vOwn;
+      void main() {
+        vec3 n = normalize(vNormal), v = normalize(vView);
+        float edge = pow(1.0 - min(abs(dot(n, v)), 1.0), 2.0);
+        float x = cross(n, v).y + 0.006 * sin(vOwn.y * 57.0 + n.x * 23.0);
+        float streak = 0.76 * exp(-720.0 * (x - 0.83) * (x - 0.83))
+                     + 0.42 * exp(-360.0 * (x + 0.68) * (x + 0.68))
+                     + 0.2 * exp(-1500.0 * (x + 0.39) * (x + 0.39));
+        float haze = 0.5 + 0.5 * sin(n.x * 8.0 + n.z * 3.0 + vOwn.y * 1.8);
+        vec3 mint = mix(vec3(0.49, 1.0, 0.81) + 0.14 * haze, vec3(0.09, 0.36, 0.29), edge);
+        mint += vec3(0.78, 0.48, 0.69) * streak;
+        gl_FragColor = vec4(mint, 0.19 + 0.42 * edge + streak * 0.74);
+      }`,
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
   });
-  const frost = basic('#4FD8B0', { opacity: 0.12, fog: false, depthWrite: false });
-  const tubeEdge = basic('#E8FFF8', { opacity: 0.8, fog: false, depthWrite: false });
+  // Local y ends at zero in both sizes of vessel. Let the froth break up at the
+  // waterline and carry smaller bubbles up through the cloud below it.
+  const liquid = new THREE.ShaderMaterial({
+    uniforms: { time }, vertexShader: VIEW,
+    fragmentShader: `
+      uniform float time;
+      varying vec3 vOwn, vNormal, vView;
+      float grain(vec2 p) {
+        vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+        q += dot(q, q.yzx + 33.33);
+        return fract((q.x + q.y) * q.z);
+      }
+      void main() {
+        float a = atan(vOwn.x, vOwn.z + 0.00001);
+        float y = vOwn.y;
+        float facing = max(dot(normalize(vNormal), normalize(vView)), 0.0);
+        float mist = sin(9.0 * a + 36.0 * y) * sin(16.0 * a - 24.0 * y + time * 0.18);
+        mist += 0.5 * sin(22.0 * a + 3.2 * sin(20.0 * y + a)) * sin(32.0 * a + 32.0 * y);
+        float wave = 0.0016 * sin(a * 9.0 + time) + 0.001 * sin(a * 27.0 - time);
+        vec2 cell = vec2(a * 15.0, 135.0 * y - time * 1.6);
+        float seed = grain(floor(cell));
+        vec2 offset = vec2(seed, grain(floor(cell) + 9.0)) * 0.54 + 0.23;
+        float bubble = 1.0 - smoothstep(0.04, 0.14 + 0.19 * seed, length(fract(cell) - offset));
+        float head = smoothstep(-0.053, 0.0, y + wave);
+        float foam = smoothstep(-0.021, -0.003, y + wave + 0.009 * seed);
+        vec3 milk = vec3(0.47, 0.73, 0.61) * (0.42 + 0.48 * facing + 0.075 * mist);
+        milk += vec3(0.14, 0.38, 0.28) * head;
+        milk *= 0.74 + 0.25 * smoothstep(-0.18, -0.14, y);
+        milk += bubble * step(0.92 - 0.73 * head, seed) * (0.11 + 0.32 * head);
+        vec3 froth = vec3(0.61, 1.22, 1.02) + 0.46 * bubble + 0.18 * mist;
+        gl_FragColor = vec4(mix(milk, froth, foam), 0.92 + 0.08 * foam);
+      }`,
+    transparent: true,
+  });
   const spin = new THREE.Group();
+  spin.rotation.y = -Math.PI / 3;
   const low = new THREE.Group();
   const high = new THREE.Group();
   fit.add(spin);
   spin.add(low, high);
   const tall = HOUSING - BASE;
-  // The core and its bloom: a soft column of light brightest through its middle, with slow knots of it going up (the target).
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, tall, 14, 1, true), basic('#E8FFF8', { opacity: 0.6, fog: false, depthWrite: false }));
-  core.position.y = BASE + tall / 2;
-  core.renderOrder = 1;
-  spin.add(core);
-  const helix = made(spin, basic('#B4FFE6', { opacity: 0.8, fog: false, depthWrite: false }), (f) => { for (const s of [0, 1]) f.at(0, 0, 0, [0, s * Math.PI, 0], 1, () => f.coil([0, BASE + 0.03, 0], [0, HOUSING - 0.02, 0], 11, 0.045, 0.0028, M.ivory, { sides: 5, per: plain ? 10 : 20 })); });
-  helix.renderOrder = 1;
-  const bloom = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, tall, 24, 1, true), new THREE.ShaderMaterial({
-    uniforms: { time }, vertexShader: VIEW,
-    fragmentShader: 'uniform float time; varying vec3 vNormal; varying vec3 vView; varying vec3 vOwn; void main() { vec2 n = normalize(normalize(vNormal).xz); vec2 v = normalize(vView.xz); float f = max(dot(n, v), 0.0); float knot = 0.82 + 0.3 * pow(0.5 + 0.5 * sin(vOwn.y * 7.0 - time * 1.3), 6.0) + 0.18 * pow(0.5 + 0.5 * sin(vOwn.y * 17.0 - time * 2.1), 8.0); gl_FragColor = vec4(vec3(0.25, 1.0, 0.74) * (0.24 * f * f + 0.75 * pow(f, 24.0)) * knot, 1.0); }',
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  }));
-  bloom.position.y = BASE + tall / 2;
-  bloom.renderOrder = 3;
-  spin.add(bloom);
-  // A thin bright rod down the middle of each tube, which its discs ride on (the target).
-  const rods = made(spin, basic('#8CFFDC', { opacity: 0.9, fog: false, depthWrite: false }), (f) => { for (let i = 0; i < 6; i += 1) { const a = (i / 6) * TAU; const [x, z] = [0.2 * Math.sin(a), 0.2 * Math.cos(a)]; f.pipe([[x, BASE + 0.04, z], [x, HOUSING - 0.04, z]], 0.0075, M.ivory, { sides: 8 }); for (const y of [BASE + 0.04, HOUSING - 0.052]) f.at(x, y, z, null, 1, () => f.cyl(0.02, 0.02, 0, 0.012, M.ivory, 16)); } });
-  rods.renderOrder = 1;
+  const sides = plain ? 18 : 48;
+  const tube = new THREE.CylinderGeometry(0.0999, 0.0999, tall, sides, 1, true);
+  const levels = [0.18, 0.348];
+  const fills = levels.map((height) => new THREE.LatheGeometry([
+    new THREE.Vector2(0.091, -height), new THREE.Vector2(0.097, -height + 0.012),
+    new THREE.Vector2(0.097, 0), new THREE.Vector2(0.093, -0.002), new THREE.Vector2(0, -0.002),
+  ], sides));
+  // The central return has the same cloudy liquid as the tall tubes. It
+  // closes the gap between them without a luminous shaft through the glass.
+  const reservoir = new THREE.Mesh(fills[1], liquid);
+  reservoir.position.y = BASE + levels[1];
+  reservoir.renderOrder = 1;
+  spin.add(reservoir);
   const piston = new THREE.LatheGeometry([[0, -0.013], [0.074, -0.013], [0.085, -0.006], [0.085, 0.006], [0.074, 0.013], [0.028, 0.013], [0.024, 0.026], [0.012, 0.03], [0, 0.03]].map(([r, y]) => new THREE.Vector2(r, y)), plain ? 16 : 32);
   const spare = new THREE.LatheGeometry([[0, -0.013], [0.085, -0.008], [0.085, 0.008], [0, 0.016]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
   spare.computeBoundingSphere();
@@ -1610,27 +1686,20 @@ function rotorColumn(root, fit, works) {
   for (let i = 0; i < 6; i += 1) {
     const a = (i / 6) * TAU;
     const [x, z] = [0.2 * Math.sin(a), 0.2 * Math.cos(a)];
-    // Fat tubes packed shoulder to shoulder round the core, filling the glass (31).
-    const tubeMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, tall - 0.08, plain ? 18 : 40, 1, true), tubeGlass);
+    const tubeMesh = new THREE.Mesh(tube, tubeGlass);
     tubeMesh.renderOrder = 2;
     tubeMesh.position.set(x, BASE + tall / 2, z);
     spin.add(tubeMesh);
-    // Each tube's cut ends are bright rims and its foot is frosted white, as the pack stands in the glass (31).
-    for (const end of [0.04, 0.062, tall - 0.04]) {
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.105, end === 0.062 ? 0.002 : 0.004, 6, plain ? 18 : 40).rotateX(Math.PI / 2), tubeEdge);
-      rim.position.set(x, BASE + end, z);
-      rim.renderOrder = 2;
-      spin.add(rim);
-    }
-    const fill = new THREE.Mesh(new THREE.CylinderGeometry(0.099, 0.099, 0.3, 24, 1, true), frost);
-    fill.position.set(x, BASE + 0.19, z);
-    fill.renderOrder = 2;
+    const level = i % 3 === 0 ? 1 : 0;
+    const fill = new THREE.Mesh(fills[level], liquid);
+    fill.position.set(x, BASE + levels[level], z);
+    fill.renderOrder = 1;
     spin.add(fill);
     [[0, BASE + 0.45], [0, BASE + 0.9], [1, BASE + 1.15], [1, BASE + 1.4]].forEach(([half, h], j) => discs[half].setMatrixAt(i * 2 + (j % 2), at.makeTranslation(x, h + 0.03 * i, z)));
   }
   low.add(discs[0]);
   high.add(discs[1]);
-  const glows = [glow(fit, '#58FFD0', 1.5, 0, BASE + 0.6, 0, 0.16), glow(fit, '#58FFD0', 1.3, 0, BASE + 1.3, 0, 0.12), glow(fit, '#9CFFE6', 1.6, 0, HOUSING - 0.1, 0, 0.4)];
+  const glows = [glow(fit, '#BFFFE9', 0.85, 0, BASE + 0.31, 0, 0.29), glow(fit, '#58FFD0', 1.3, 0, BASE + 1.3, 0, 0.12), glow(fit, '#9CFFE6', 1.6, 0, HOUSING - 0.1, 0, 0.4)];
   const light = new THREE.PointLight('#86EECC', 2, REACH_REST, 1);
   light.position.set(0, 2.2, 0);
   fit.add(light);
@@ -1650,7 +1719,7 @@ export function build({ zones }) {
   fit.name = 'console-fit';
   fit.scale.set(FIT, 1, FIT);
   root.add(fit);
-  const rotor = rotorColumn(root, fit, root.getObjectByName('console-cast').material);
+  const rotor = rotorColumn(fit);
   return {
     ...rotor, ...unit, casts: castsOf(root),
     twirl: 0, whirl: 0, nudge: 0.6, feet: null, last: null, beat: 0, now: 0, tick: null, woke: -99,
@@ -2031,9 +2100,9 @@ export function idle(t, parts, drive = {}, all = {}) {
   const lit = Math.min(1, flight + touched);
   parts.crystal.color.setRGB(0.5 + 0.12 * lit, 0.94 + 0.06 * lit, 0.78 + 0.08 * lit);  // pale discs that catch the light in the dark glass
   parts.shell.color.setRGB(0.75 - 0.55 * lit, 0.95, 0.88 + 0.1 * lit);              // pale green at rest, cyan in flight
-  parts.shell.emissive.setRGB(0.08 + 0.02 * lit, 0.42 + 0.56 * lit, 0.32 + 0.63 * lit);
+  parts.shell.emissive.setRGB(0.32 - 0.22 * lit, 0.79 + 0.19 * lit, 0.64 + 0.31 * lit);
   parts.shell.emissiveIntensity = 0.3 + 0.9 * lit;
-  parts.shell.opacity = 0.07 + 0.42 * lit;
+  parts.shell.opacity = 0.09 + 0.4 * lit;
   for (const { sprite, rest } of parts.glows) sprite.material.opacity = Math.min(1, rest * (0.85 + 0.15 * s + 0.8 * flight + 0.7 * touched));
 
   // Every loose part answers the shaking: the gyroscope tumbles, the bell and the spring swing, the

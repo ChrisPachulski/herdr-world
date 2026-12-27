@@ -215,6 +215,38 @@ export function engraved(book, key, wide, tall, circles, ground = '#8E9088', ext
   }, fine);
 }
 
+// A single diagram scribed along each sloping side of the flight control.
+export const flightSide = (book) => engraved(book, 'flight-side', 0.23, 0.084,
+  [[0.185, 0.51, 0.39, 4], [0.557, 0.565, 0.265, 9], [0.811, 0.73, 0.18, 15]],
+  '#95ABA5', (pen, w, h, color, off) => {
+    pen.strokeStyle = color;
+    pen.lineWidth = 1.8;
+    for (const points of [
+      [[0.12, 0.25], [0.77, 0.81], [0.88, 0.64]],
+      [[0.18, 0.73], [0.51, 0.33], [0.29, 0.67], [0.19, 0.52]],
+      [[0.14, 0.45], [0.84, 0.75]], [[0.19, 0.6], [0.62, 0.44], [0.75, 0.81]],
+    ]) {
+      pen.beginPath();
+      for (const [x, y] of points) pen.lineTo(x * w + off, y * h + off);
+      pen.stroke();
+    }
+  }, 2600);
+
+// Unnumbered grey scale under the central black adjuster.
+export const flightMeter = (book) => book.ask('flight-meter', 0.065, 0.065, (pen, w) => {
+  const c = w / 2;
+  const shade = pen.createRadialGradient(c, c, 0, c, c, c);
+  shade.addColorStop(0, '#667583');
+  shade.addColorStop(0.72, '#91A4B5');
+  shade.addColorStop(1, '#475767');
+  pen.fillStyle = shade;
+  pen.fillRect(-1, -1, w + 2, w + 2);
+  pen.strokeStyle = '#465055';
+  for (let i = -25; i <= 25; i += 1) mark(pen, c, i * 0.086, c * (i % 5 ? 0.79 : 0.69), c * 0.91, i % 5 ? 1 : 1.6);
+  mark(pen, c, -0.29, c * 0.17, c * 0.76, 1.3);
+  aged(pen, w, w, 8, 0.42);
+});
+
 // A compass card, a watch's face, the telephone's dial and its number, a printed circuit, a ruler's edge.
 export const compass = (book) => book.ask('compass', 0.06, 0.06, (pen, w) => {
   const c = w / 2;
