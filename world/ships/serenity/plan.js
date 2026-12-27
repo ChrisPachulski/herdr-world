@@ -461,7 +461,7 @@ export const AREAS = {
       id: 'afthall',
       name: 'The aft hall',
       zone: 'aft',
-      budget: 5100,
+      budget: 9000,
       lights: 0,
       spawn: { at: [0.1, UP, -11.0], facing: 0 },
       shapes: [
@@ -492,7 +492,7 @@ export const AREAS = {
       id: 'lower',
       name: 'The common area',
       zone: 'lower',
-      budget: 10200,
+      budget: 30000,
       lights: 1,
       spawn: { at: [0.6, BAY, -10.0], facing: 0 },
       shapes: [
@@ -520,7 +520,7 @@ export const AREAS = {
       id: 'infirmary',
       name: 'The infirmary',
       zone: 'lower',
-      budget: 4000,
+      budget: 12000,
       lights: 1,
       spawn: { at: [-1.7, BAY, -10.6], facing: PI / 2 },
       shapes: [
@@ -537,7 +537,7 @@ export const AREAS = {
       id: 'dorms',
       name: 'The passenger dorms',
       zone: 'lower',
-      budget: 2000,
+      budget: 6000,
       lights: 0,
       spawn: { at: [0.3, BAY, -13.6], facing: 0 },
       shapes: [
@@ -554,7 +554,7 @@ export const AREAS = {
       id: 'engine',
       name: 'The engine room',
       zone: 'engine',
-      budget: 15000,
+      budget: 33000,
       lights: 2,
       spawn: { at: [0, UP, -15.4], facing: 0 },
       shapes: [
@@ -753,7 +753,7 @@ const crew = CREW_CABINS.map(({ id, name, hatch, x, z, y }) => {
 });
 const { center: passageX, x: [passageLeft, passageRight], sill: upperSill, fore: passageFore, hall: behind,
   landing, foot: upperFoot, stairFoot, turn: upperTurn, turnFore, serviceWall, serviceChair } = AFT_PASSAGE;
-const upperPassage = room('aft-upper', 'Aft passage from the galley', 3100, 1, [passageX, GALLEY, -9.45], 0, [
+const upperPassage = room('aft-upper', 'Aft passage from the galley', 9000, 1, [passageX, GALLEY, -9.45], 0, [
   { ...box(passageX - upperSill.half, passageX + upperSill.half, passageFore + 0.003, upperSill.aft - 0.001), y: GALLEY + upperSill.rise },
   { ...box(passageLeft + 0.13, passageRight - 0.2, upperSill.aft + 0.001, landing), y: GALLEY },
   { ...box(passageX - 0.45, passageX + 0.45, landing, stairFoot + 0.001), floor: (_, z) => treadAt(z, stairFoot, landing, UP, GALLEY) },
@@ -774,7 +774,7 @@ const passengerCabins = BERTH_ROWS.flatMap((z, row) => [1, -1].flatMap((side) =>
   const id = `passenger-${row + 1}-${side > 0 ? 'port' : 'starboard'}`;
   const edge = side > 0 ? 1.35 : -0.65;
   const bulkhead = edge + side * 1.95;
-  return [room(id, 'Passenger dorm', 1100, 0, [edge + side * 0.63, BAY, z], -side * PI / 2, [
+  return [room(id, 'Passenger dorm', 1700, 0, [edge + side * 0.63, BAY, z], -side * PI / 2, [
     { ...box(edge - side * 0.06, edge + side * 0.42, z - 0.42, z + 0.42), y: BAY },
     { ...box(edge + side * 0.36, bulkhead, z - 0.68, z + 0.68), y: BAY },
   ], [box(bulkhead, bulkhead - side * 0.72, z - 0.76, z + 0.76)])];
@@ -879,10 +879,10 @@ export function fittedPlan(name, fitted) {
 export const BUDGET = {
   cargo: 73700,
   galley: 40900,
-  infirmary: 48500,
+  infirmary: 112000,
   bridge: 47500,
   entry: 3000,       // what is hung round the hull outside while boarding
-  seen: 105700,
+  seen: 165000,
 };
 
 // The aft monitor's camera, on a mast over the port shoulder looking back at the drive, in the hull:
