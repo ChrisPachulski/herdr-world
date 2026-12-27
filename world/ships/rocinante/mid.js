@@ -2,6 +2,7 @@
 // owns the pressure shell, deck plates, ladder and lift. Here the room fittings, their
 // lighting and the controls are built into the corresponding zones from plan.js.
 import { THREE, basic, std, sign, text, fitFont, canvasTex } from '../../../storyboard/rig.js';
+import { wear, roundedBox } from '../../../storyboard/shipkit.js';
 import { surfaces, lamps, bin, cube, rod, pipe, quad, plate, mesh, meshes, hitBox, handhold, grating, screenFrame, placard, FACE, SCREEN as INK, LAMPS, hash } from './kit.js';
 import { AREAS as ALL, DOORWAYS as WAYS, DECKS, HEADROOM, LAYOUT, REBUILD_LAYOUT, TABLE, BUNK, MEDBED, wall } from './plan.js';
 import { SECONDS as BURN, stage } from './burn.js';
@@ -29,11 +30,14 @@ const SLIDE = 0.8;                                  // how far a cabin door slid
 const WALL = 0.1;                                   // a cabin wall's thickness
 const CUP = 0.1;                                    // a cup's height
 
+// How this file's own surfaces are worn: in the ship's fill, with the ship's grime.
+const ROOM = { ship: 'rocinante', room: 'room', ahead: 0, dirt: '#2A2622', bare: '#8C949A', scale: 1.3, chips: 0, relief: 0.15, spread: 0.2, contrast: 1 };
+
 // The heaps a part of a deck is built in, one for each material it uses.
 const heaps = () => ({
   bulkhead: bin(), rib: bin(), pad: bin(), gel: bin(), canvas: bin(), steel: bin(), trim: bin(), white: bin(),
   dark: bin(), black: bin(), pressureShell: bin(), paintedFrame: bin(), servicePanel: bin(), bareMetal: bin(), wornRed: bin(),
-  strip: bin(), caution: bin(), cyan: bin(), grate: bin(), table: bin(), cushion: bin(), leaf: bin(), paleLeaf: bin(),
+  strip: bin(), caution: bin(), cyan: bin(), grate: bin(), table: bin(), tabletop: bin(), cushion: bin(), leaf: bin(), paleLeaf: bin(),
 });
 
 // A group at [x, y, z] that moves, and the heaps its shapes are built in, made into its meshes by
@@ -107,8 +111,55 @@ function place(bins, at, turn, draw, pitch = 0) {
   }
 }
 
+// Three corners with a normal to each, wound to face the way the normals do.
+function facet(into, points, normals, uvs) {
+  const [a, b, c] = points;
+  const [e, f] = [b, c].map((p) => p.map((v, k) => v - a[k]));
+  const n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+  if (Math.hypot(...n) < 1e-10) return;
+  const lean = n.reduce((sum, v, k) => sum + v * (normals[0][k] + normals[1][k] + normals[2][k]), 0);
+  for (const k of lean >= 0 ? [0, 1, 2] : [0, 2, 1]) {
+    into.position.push(...points[k]);
+    into.normal.push(...normals[k]);
+    into.uv.push(...uvs[k]);
+  }
+}
+
+// A skin over rows of { p, n } points, one shade running into the next: each row is a ring that
+// closes on itself, left open where `skip` says so.
+function loft(into, rows, skip = () => false) {
+  for (let row = 1; row < rows.length; row += 1) {
+    const [low, high] = [rows[row - 1], rows[row]];
+    for (let i = 0; i < low.length; i += 1) {
+      const j = (i + 1) % low.length;
+      if (skip(i, j)) continue;
+      const four = [low[i], high[i], high[j], low[j]];
+      for (const three of [[0, 1, 2], [0, 2, 3]]) {
+        facet(into, three.map((k) => four[k].p), three.map((k) => four[k].n), three.map((k) => [four[k].p[0], four[k].p[2]]));
+      }
+    }
+  }
+}
+
+// A box with its edges rounded to `radius`: a cushion, a moulded case, a toolbox.
+function soft(into, w, h, d, x, y, z, radius, steps = 1) {
+  const geometry = roundedBox(w, h, d, radius, steps);
+  const at = geometry.attributes.position.array;
+  const n = geometry.attributes.normal.array;
+  for (let i = 0; i < at.length; i += 9) {
+    const lean = [0, 1, 2].map((k) => Math.abs(n[i + k] + n[i + 3 + k] + n[i + 6 + k]));
+    const [across, up] = [[2, 1], [0, 2], [0, 1]][lean.indexOf(Math.max(...lean))];
+    for (let k = i; k < i + 9; k += 3) {
+      into.position.push(x + at[k], y + at[k + 1], z + at[k + 2]);
+      into.normal.push(n[k], n[k + 1], n[k + 2]);
+      into.uv.push(at[k + across], at[k + up]);
+    }
+  }
+  geometry.dispose();
+}
+
 // The same rounded profile serves the galley table, mattresses, cushions and punched steel rims.
-function roundRect(w, d, r, steps = 2) {
+function roundRect(w, d, r, steps = 4) {
   const points = [];
   for (let corner = 0; corner < 4; corner += 1) {
     const centre = [[w / 2 - r, d / 2 - r], [-w / 2 + r, d / 2 - r], [-w / 2 + r, -d / 2 + r], [w / 2 - r, -d / 2 + r]][corner];
@@ -120,48 +171,64 @@ function roundRect(w, d, r, steps = 2) {
   return points;
 }
 
-function roundedSlab(into, w, d, r, height, x, y, z, bevel = 0.015, bottom = false) {
-  const layers = [
-    [y - height / 2, 0], [y + height / 2 - bevel, 0], [y + height / 2, bevel],
-  ].map(([level, inset]) => roundRect(w - 2 * inset, d - 2 * inset, r - inset, r < 0.072 ? 1 : 3)
-    .map(([u, v]) => [u + x, level, v + z]));
-  for (let row = 0; row < layers.length - 1; row += 1) {
-    const lower = layers[row];
-    const upper = layers[row + 1];
-    for (let i = 0; i < lower.length; i += 1) {
-      const j = (i + 1) % lower.length;
-      quad(into, [lower[i], upper[i], upper[j], lower[j]], [lower[i][0] - x, 0, lower[i][2] - z]);
+// A slab with rounded corners, its top edge rolled over `bevel` high and `plush` times as far in (a
+// cushion's crown); with `bottom`, closed below and rolled there too.
+function roundedSlab(into, w, d, r, height, x, y, z, bevel = 0.015, bottom = false, plush = 1) {
+  const steps = r < 0.05 ? 3 : 4;
+  const turns = bevel < 0.012 ? 2 : 3;
+  const inward = Math.min(bevel * plush, r * 0.9);
+  const row = (level, inset, out, up) => {
+    const long = Math.hypot(out, up);
+    return roundRect(w - 2 * inset, d - 2 * inset, r - inset, steps).map(([u, v], i) => {
+      const angle = (Math.floor(i / (steps + 1)) + (i % (steps + 1)) / steps) * PI / 2;
+      return { p: [u + x, level, v + z], n: [Math.cos(angle) * out / long, up / long, Math.sin(angle) * out / long] };
+    });
+  };
+  const rows = [];
+  const under = bottom ? Math.min(bevel, height - bevel) * 0.8 : 0;
+  if (under > 0) {
+    const far = Math.min(under, r * 0.9);
+    for (let i = 2; i > 0; i -= 1) {
+      const t = (i / 2) * PI / 2;
+      rows.push(row(y - height / 2 + under * (1 - Math.sin(t)), far * (1 - Math.cos(t)), Math.cos(t) / far, -Math.sin(t) / under));
     }
   }
-  if (bottom) plate(into, layers[0].map(([u, , v]) => [u, v]), layers[0][0][1], -1);
-  const top = layers.at(-1);
-  plate(into, top.map(([u, , v]) => [u, v]), top[0][1]);
+  rows.push(row(y - height / 2 + under, 0, 1, 0));
+  for (let i = 0; i <= turns; i += 1) {
+    const t = (i / turns) * PI / 2;
+    rows.push(row(y + height / 2 - bevel * (1 - Math.sin(t)), inward * (1 - Math.cos(t)), Math.cos(t) / inward, Math.sin(t) / bevel));
+  }
+  loft(into, rows);
+  const face = (ring, up) => plate(into, ring.map(({ p }) => [p[0], p[2]]), ring[0].p[1], up);
+  if (bottom) face(rows[0], -1);
+  face(rows.at(-1), 1);
 }
 
-// A frame in the XY plane. The inner reveal catches the light from deeper in the passage.
-function rim(into, outer, inner, z, depth, { openFloor = false, outerEdge = true, backFace = false } = {}) {
+// A frame in the XY plane, its front edges rolled over so a lamp runs round them. The inner reveal
+// catches the light from deeper in the passage.
+function rim(into, outer, inner, z, depth, { openFloor = false, backFace = false } = {}) {
   const floor = Math.min(...inner.map(([, height]) => height));
-  const point = ([x, y], d) => [x, y, d];
-  for (let i = 0; i < outer.length; i += 1) {
-    const j = (i + 1) % outer.length;
-    if (openFloor && inner[i][1] === inner[j][1] && inner[i][1] === floor) continue;
-    const a = point(outer[i], z);
-    const b = point(outer[j], z);
-    const c = point(inner[j], z);
-    const d = point(inner[i], z);
-    const back = z - depth;
-    const aim = [inner[i][1] - inner[j][1], inner[j][0] - inner[i][0], 0];
-    quad(into, [a, b, c, d], [0, 0, 1]);
-    if (backFace) quad(into, [point(outer[i], back), point(inner[i], back), point(inner[j], back), point(outer[j], back)], [0, 0, -1]);
-    if (depth && outerEdge) quad(into, [a, point(outer[i], back), point(outer[j], back), b], aim.map((v) => -v));
-    if (depth) quad(into, [c, point(inner[j], back), point(inner[i], back), d], aim);
-  }
+  const wide = Math.min(...outer.map(([x, y], i) => Math.hypot(x - inner[i][0], y - inner[i][1])));
+  const e = Math.min(0.014, wide * 0.3, depth * 0.5);
+  const back = z - depth;
+  const row = (inset, level, out, front) => outer.map(([x, y], i) => {
+    const [u, v] = [x - inner[i][0], y - inner[i][1]];
+    const long = Math.hypot(u, v);
+    const [nx, ny] = [u / long, v / long];
+    const at = inset > wide / 2 ? long - wide + inset : inset;
+    return { p: [x - nx * at, y - ny * at, level], n: [nx * out, ny * out, front] };
+  });
+  const rows = [row(0, back, 1, 0), row(0, z - e, 1, 0), row(e, z, 0, 1),
+    row(wide - e, z, 0, 1), row(wide, z - e, -1, 0), row(wide, back, -1, 0)];
+  const skip = (i, j) => openFloor && inner[i][1] === inner[j][1] && inner[i][1] === floor;
+  loft(into, rows, skip);
+  if (backFace) loft(into, [row(0, back, 0, -1), row(wide, back, 0, -1)], skip);
 }
 
 function insetFrame(into, w, h, r, width, z, depth, openFloor = false, backFace = false) {
   const profile = (inset) => roundRect(w - 2 * inset, h - 2 * inset, r - inset)
     .map(([x, y]) => [x, y + h / 2 - (openFloor ? width : 0)]);
-  rim(into, profile(0), profile(width), z, depth, { openFloor, outerEdge: backFace, backFace });
+  rim(into, profile(0), profile(width), z, depth, { openFloor, backFace });
 }
 
 function ceilingStrip(bins, x, y, z, w, d) {
@@ -532,29 +599,32 @@ function drugFace(pen, w, h) {
 // The galley
 ///////////////
 
-// A formed bowl or cup, with a dark interior and a separate foot.
+// A thrown bowl or cup, its lip rolled over, with a dark interior and a separate foot.
 function vessel(outer, inside, x, y, z, r, h, base = 0.82) {
-  const angles = Array.from({ length: 12 }, (_, i) => i * PI / 6);
-  const profile = (radius, level) => angles.map((a) => [x + radius * Math.cos(a), y + level, z + radius * Math.sin(a)]);
-  const low = profile(r * base, 0);
-  const lip = profile(r, h);
-  const inner = profile(r - 0.007, h - 0.003);
-  const bottom = profile(r * (base - 0.04), 0.008);
-  for (let i = 0; i < angles.length; i += 1) {
-    const j = (i + 1) % angles.length;
-    const east = [lip[i][0] + lip[j][0] - 2 * x, 0, lip[i][2] + lip[j][2] - 2 * z];
-    quad(outer, [low[i], lip[i], lip[j], low[j]], east);
-    quad(outer, [lip[i], inner[i], inner[j], lip[j]], [0, 1, 0]);
-    quad(inside, [bottom[i], bottom[j], inner[j], inner[i]], east.map((v) => -v));
-  }
-  plate(inside, bottom.map(([u, , v]) => [u, v]), y + 0.008);
+  const foot = r * base;
+  const side = (t) => foot + (r - foot) * Math.sin(t * PI / 2);
+  const wall = 0.006;
+  const outline = [[foot * 0.9, 0], [foot, h * 0.09], [side(0.3), h * 0.3], [side(0.65), h * 0.65], [r, h - 0.003], [r - wall / 2, h],
+    [r - wall, h - 0.003], [side(0.6) - wall, h * 0.6], [side(0.2) - wall, h * 0.24], [foot * 0.8, 0.011], [foot * 0.45, 0.008], [0.0005, 0.008]];
+  const sides = r > 0.06 ? 28 : 20;
+  const rows = outline.map(([radius, level], i) => {
+    const [a, b] = [outline[Math.max(0, i - 1)], outline[Math.min(outline.length - 1, i + 1)]];
+    const [out, up] = [b[1] - a[1], a[0] - b[0]];
+    const long = Math.hypot(out, up);
+    return Array.from({ length: sides }, (_, k) => {
+      const [c, s] = [Math.cos(2 * PI * k / sides), Math.sin(2 * PI * k / sides)];
+      return { p: [x + radius * c, y + level, z + radius * s], n: [c * out / long, up / long, s * out / long] };
+    });
+  });
+  loft(outer, rows.slice(0, 7));
+  loft(inside, rows.slice(6));
 }
 
 function diningTable(bins, y) {
   const { at: [x, z], size: [w, d] } = REBUILD_LAYOUT.galley.table;
   const top = y + T.top;
   roundedSlab(bins.paintedFrame, w, d, 0.15, 0.12, x, top - 0.066, z, 0.018, true);
-  roundedSlab(bins.table, w - 0.032, d - 0.032, 0.134, 0.014, x, top - 0.005, z, 0.003);
+  roundedSlab(bins.tabletop, w - 0.032, d - 0.032, 0.134, 0.014, x, top - 0.005, z, 0.006);
   roundedSlab(bins.pressureShell, 0.62, 0.34, 0.055, 0.06, x, y + 0.03, z);
   roundedSlab(bins.paintedFrame, 0.28, 0.20, 0.055, 0.56, x, y + 0.32, z);
   for (const side of [-1, 1]) {
@@ -567,7 +637,7 @@ function diningTable(bins, y) {
     }
   }
   for (const bench of T.benches) {
-    roundedSlab(bins.pad, w - 0.23, 0.32, 0.08, 0.07, x, y + 0.42, bench);
+    roundedSlab(bins.cushion, w - 0.23, 0.32, 0.08, 0.07, x, y + 0.42, bench, 0.026, false, 1.8);
     roundedSlab(bins.pressureShell, w - 0.19, 0.33, 0.065, 0.065, x, y + 0.354, bench);
     for (const offset of [-0.68, 0.68]) {
       cube(bins.bareMetal, 0.10, 0.33, 0.11, x + offset, y + 0.17, bench);
@@ -579,7 +649,7 @@ function diningTable(bins, y) {
     place(bins, [x + dx, top + 0.003, z + dz], side * 0.14, (b) => {
       vessel(b('paintedFrame'), b('pressureShell'), 0, 0, 0, 0.111, 0.043);
       vessel(b(i === 2 ? 'wornRed' : 'bareMetal'), b('pressureShell'), 0.11, 0, -side * 0.18, 0.04, 0.086);
-      roundedSlab(b('pad'), 0.14, 0.13, 0.023, 0.018, -0.20, 0.009, side * 0.015, 0.003);
+      roundedSlab(b('pad'), 0.14, 0.13, 0.023, 0.018, -0.20, 0.009, side * 0.015, 0.007);
       for (let fold = 0; fold < 3; fold += 1) {
         rod(b('canvas'), [-0.257, 0.019, -0.02 + fold * 0.021], [-0.143, 0.019, -0.02 + fold * 0.021], 0.002, 4);
       }
@@ -615,24 +685,31 @@ function scatterLeaves(b, cx, cy, z, rx, ry, count, key, ring = false) {
     const v = cy + ry * Math.sin(angle) * radial;
     const forward = z + 0.085 * hash(k + 3);
     const long = 0.018 + 0.041 * hash(k + 4);
-    const wide = long * (0.16 + 0.22 * hash(k + 5));
+    const wide = long * (0.19 + 0.2 * hash(k + 5));
     const tilt = angle + 1.8 * (hash(k + 6) - 0.5);
-    const ax = Math.cos(tilt) * long;
-    const ay = Math.sin(tilt) * long;
-    const bx = Math.sin(tilt) * wide;
-    const by = -Math.cos(tilt) * wide;
-    const from = [u - ax * 0.45, v - ay * 0.45, forward - 0.012];
-    const to = [u + ax, v + ay, forward + 0.01];
-    const a = [u + bx, v + by, forward];
-    const c = [u - bx, v - by, forward];
-    quad(b(i % 4 ? 'leaf' : 'paleLeaf'), [from, a, to, c], [0, 0, 1]);
+    const [dx, dy] = [Math.cos(tilt), Math.sin(tilt)];
+    // A blade in two halves about its midrib, widest a third of the way along, its tip drooping.
+    const at = (along, across, lift) => ({
+      p: [u + dx * long * along + dy * wide * across, v + dy * long * along - dx * wide * across, forward + lift],
+      n: [dy * across * 0.55 + dx * 0.2, 0.3 - dx * across * 0.55 + dy * 0.2, 0.75],
+    });
+    const [stem, tip] = [at(-0.45, 0, -0.012), at(1.05, 0, -0.004)];
+    const into = b(i % 4 ? 'leaf' : 'paleLeaf');
+    for (const s of [-1, 1]) {
+      const [low, rib, high, fold] = [at(0.0, s, 0.004), at(0.0, 0, 0), at(0.55, s * 0.72, 0.012), at(0.55, 0, 0.007)];
+      for (const three of [[stem, low, rib], [low, high, fold], [low, fold, rib], [high, tip, fold]]) {
+        facet(into, three.map(({ p }) => p), three.map(({ n }) => n), three.map(() => [0, 0]));
+      }
+    }
   }
 }
 
-function roundFace(into, [x, y, z], rx, ry, sides = 12) {
-  const point = (i) => [x + rx * Math.cos(2 * PI * i / sides), y + ry * Math.sin(2 * PI * i / sides), z];
-  for (let i = 0; i < sides; i += 2) {
-    quad(into, [[x, y, z], point(i), point(i + 1), point(i + 2)], [0, 0, 1]);
+function roundFace(into, [x, y, z], rx, ry, sides = 24) {
+  const spoke = (i) => [Math.cos(2 * PI * i / sides), Math.sin(2 * PI * i / sides)];
+  for (let i = 0; i < sides; i += 1) {
+    const [a, b] = [spoke(i), spoke(i + 1)];
+    facet(into, [[x, y, z], ...[a, b].map(([c, s]) => [x + rx * c, y + ry * s, z])], [[0, 0, 1], [0, 0, 1], [0, 0, 1]],
+      [[0.5, 0.5], ...[a, b].map(([c, s]) => [0.5 + c / 2, 0.5 + s / 2])]);
   }
 }
 
@@ -649,7 +726,7 @@ function planterWindow(b, y, rx, ry, key) {
     rod(b('leaf'), [Math.cos(a) * rx * 0.96, y + Math.sin(a) * ry * 0.96, 0.075],
       [Math.cos(a + 0.2) * rx * 0.48, y + Math.sin(a + 0.2) * ry * 0.48, 0.10], 0.004, 4);
   }
-  scatterLeaves(b, 0, y, 0.04, rx, ry, 445, key, true);
+  scatterLeaves(b, 0, y, 0.04, rx, ry, 430, key, true);
   for (const s of [-1, 1]) handhold(b('bareMetal'), [s * (rx + 0.085), y - 0.20, 0.034], [s * (rx + 0.085), y + 0.20, 0.034], [0, 0, 1], 0.04);
 }
 
@@ -817,7 +894,7 @@ function galleyComms(zone, bins, y) {
     cube(b('white'), 1.39, 0.25, 0.028, 0, 1.02, 0.092);
     cube(b('paintedFrame'), 1.44, 0.074, 0.20, 0, 0.905, 0.145);
     cube(b('strip'), 1.38, 0.024, 0.04, 0, 1.165, 0.145);
-    for (let i = 0; i < 6; i += 1) scatterLeaves(b, (i - 2.5) * 0.215, 1.015, 0.121, 0.11, 0.085, 52, 189 + i * 100);
+    for (let i = 0; i < 6; i += 1) scatterLeaves(b, (i - 2.5) * 0.215, 1.015, 0.121, 0.11, 0.085, 44, 189 + i * 100);
   });
   const display = sign(zone, 1.30, 0.69, commsFace, { x, y: y + 1.79, z: z - 0.127, ry: PI, ppm: 440, fog: false });
   display.userData.relayAt = 0;
@@ -860,7 +937,7 @@ function coffeeMachine(zone, bins, y) {
   for (const side of [-1, 1]) cube(bins.paintedFrame, 0.02, ch - 0.2, 0.033, front - 0.01, cy + (ch - 0.2) / 2, cz + side * (cw / 2 - 0.016));
   cube(bins.black, 0.02, ch - 0.2, cw - 0.07, front - 0.14, cy + (ch - 0.2) / 2, cz);
   cube(bins.dark, 0.14, 0.02, cw - 0.07, front - 0.07, cy + ch - 0.21, cz);
-  cube(bins.dark, cd + 0.02, 0.04, cw + 0.02, cx, cy + ch + 0.02, cz);
+  soft(bins.dark, cd + 0.02, 0.04, cw + 0.02, cx, cy + ch + 0.02, cz, 0.016);
   const spoutY = cy + 0.24;
   cube(bins.paintedFrame, cd, ch, cw, cx, cy + ch / 2, port, ['+u']);
   cube(bins.paintedFrame, 0.36, 0.18, cw, cx, cy + ch - 0.09, port);
@@ -879,7 +956,7 @@ function coffeeMachine(zone, bins, y) {
   const ready = basic(LAMPS.green, { fog: false });
   const brewing = basic('#3A2A14', { fog: false });
   const lamp = (material, z) => {
-    const made = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.025, 0.025), material);
+    const made = new THREE.Mesh(roundedBox(0.012, 0.025, 0.025, 0.005, 2), material);
     made.position.set(front + 0.006, cy + ch - 0.1, z);
     zone.add(made);
     return made;
@@ -887,29 +964,29 @@ function coffeeMachine(zone, bins, y) {
   lamp(ready, cz - 0.10);
   lamp(brewing, cz + 0.10);
   // The cup, the stream of coffee, the coffee rising in the cup, and the steam off it.
-  const cupMat = std('#E9EEF0', { rough: 0.45, side: THREE.DoubleSide });
+  const cupMat = wear(std('#E9EEF0', { rough: 0.45, side: THREE.DoubleSide, flat: false }), { ...ROOM, grime: 0.1, set: 'plastic', setScale: 0.25 });
   const cup = new THREE.Group();
   cup.position.set(front - 0.07, cy + 0.016, cz);
   zone.add(cup);
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.03, CUP, 10, 1, true), cupMat);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.03, CUP, 28, 1, true), cupMat);
   body.position.y = CUP / 2;
   cup.add(body);
-  const base = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), cupMat);
+  const base = new THREE.Mesh(new THREE.CircleGeometry(0.03, 28), cupMat);
   base.rotation.x = -PI / 2;
   base.position.y = 0.004;
   cup.add(base);
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.006, 4, 8, PI), cupMat);
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.006, 8, 16, PI), cupMat);
   handle.rotation.z = -PI / 2;
   handle.position.set(0, CUP / 2, 0.036);
   handle.rotation.y = PI / 2;
   cup.add(handle);
   const brown = std('#3B2416', { rough: 0.3 });
-  const surface = new THREE.Mesh(new THREE.CircleGeometry(0.033, 10), brown);
+  const surface = new THREE.Mesh(new THREE.CircleGeometry(0.033, 28), brown);
   surface.rotation.x = -PI / 2;
   surface.visible = false;
   cup.add(surface);
   cup.visible = false;
-  const stream = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 1, 5, 1, true), brown);
+  const stream = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 1, 10, 1, true), brown);
   stream.position.set(front - 0.07, spoutY, cz);
   stream.visible = false;
   zone.add(stream);
@@ -945,7 +1022,12 @@ function doorPanel(b, width, height) {
   insetFrame(b('paintedFrame'), width - 0.14, height - 0.04, 0.145, 0.035, 0.039, 0.012);
   const recess = roundRect(width - 0.25, height - 0.13, 0.105).map(([x, y]) => [x, y + height / 2]);
   const line = recess.map(([x, y]) => [x * 0.946, (y - height / 2) * 0.965 + height / 2]);
-  rim(b('wornRed'), recess, line, 0.041, 0);
+  rim(b('wornRed'), recess, line, 0.044, 0.010);
+  // Two pressed panels fill the leaf inside the red line.
+  const split = height * 0.47;
+  for (const [from, to] of [[0.15, split - 0.03], [split + 0.03, height - 0.15]]) {
+    soft(b('servicePanel'), width - 0.37, to - from, 0.044, 0, (from + to) / 2, 0.028, 0.018);
+  }
   handhold(b('bareMetal'), [width * 0.31, 0.94, 0.04], [width * 0.31, 1.24, 0.04], [0, 0, 1], 0.035);
 }
 
@@ -1035,7 +1117,7 @@ function crewCorridor(zone, bins, y) {
     const j = (i + 1) % outside.length;
     quad(bins.pressureShell, [[outside[i][0], y + 2.77, outside[i][1]], [outside[j][0], y + 2.77, outside[j][1]],
       [outside[j][0], y + 2.93, outside[j][1]], [outside[i][0], y + 2.93, outside[i][1]]],
-    [outside[i][0] - wx, 0, outside[i][1] - wz]);
+    [outside[i][0] + outside[j][0] - 2 * wx, 0, outside[i][1] + outside[j][1] - 2 * wz]);
   }
   cube(bins.strip, 0.76, 0.015, 0.041, wx, y + 2.758, well.z[1] + 0.077);
   const keel = wall(y + 1.5).zb + 0.026;
@@ -1058,24 +1140,9 @@ function crewCorridor(zone, bins, y) {
   });
 }
 
-function seatPad(into, width, height, radius, x, y, z, depth) {
-  const profile = (inset) => roundRect(width - inset * 2, height - inset * 2, radius - inset, 3)
-    .map(([u, v]) => [x + u, y + v]);
-  const outside = profile(0);
-  const inner = profile(0.018);
-  const front = z + depth;
-  for (let i = 0; i < outside.length; i += 1) {
-    const j = (i + 1) % outside.length;
-    quad(into, [[...outside[i], z - depth], [...outside[j], z - depth], [...outside[j], z], [...outside[i], z]],
-      [outside[i][0] - x, outside[i][1] - y, 0]);
-  }
-  for (let i = 0; i < inner.length; i += 1) {
-    const j = (i + 1) % inner.length;
-    quad(into, [[...outside[i], z], [...outside[j], z], [...inner[j], front], [...inner[i], front]], [0, 0, 1]);
-  }
-  for (let i = 0; i < inner.length; i += 2) {
-    quad(into, [[x, y, front], [...inner[i], front], [...inner[i + 1], front], [...inner[(i + 2) % inner.length], front]], [0, 0, 1]);
-  }
+// A stuffed pad facing +z, `depth` either side of z.
+function seatPad(into, width, height, x, y, z, depth) {
+  soft(into, width, height, depth * 2, x, y, z, depth * 0.9, 3);
 }
 
 function foldedSeat(b) {
@@ -1086,9 +1153,9 @@ function foldedSeat(b) {
       [x + 0.036, 1.17, 0.077], [x - 0.036, 1.17, 0.077]], [0, 0, 1], [[0, 0], [0, 1], [5.5, 1], [5.5, 0]]);
   }
   cube(b('bareMetal'), 0.46, 0.057, 0.12, 0, 0.11, 0.075);
-  seatPad(b('cushion'), 0.37, 0.68, 0.061, 0, 0.68, 0.116, 0.035);
-  seatPad(b('gel'), 0.25, 0.23, 0.050, 0, 1.045, 0.118, 0.04);
-  seatPad(b('cushion'), 0.39, 0.14, 0.039, 0, 0.91, 0.15, 0.045);
+  seatPad(b('cushion'), 0.37, 0.68, 0, 0.68, 0.116, 0.035);
+  seatPad(b('gel'), 0.25, 0.23, 0, 1.045, 0.118, 0.04);
+  seatPad(b('cushion'), 0.39, 0.14, 0, 0.91, 0.15, 0.045);
   for (const x of [-0.092, 0.092]) {
     cube(b('canvas'), 0.053, 0.54, 0.018, x, 0.68, 0.171);
     cube(b('bareMetal'), 0.062, 0.055, 0.025, x, 0.61, 0.193);
@@ -1150,14 +1217,14 @@ function bunkStack(zone, bins, mats, y) {
   }
   const mattress = (surface, height, origin) => {
     const [u, v] = origin;
-    roundedSlab(surface('pad'), w, d - 0.08, 0.103, 0.108, u, height, v, 0.037);
+    roundedSlab(surface('pad'), w, d - 0.08, 0.103, 0.108, u, height, v, 0.037, true, 1.3);
     roundedSlab(surface('gel'), w - 0.07, d - 0.18, 0.067, 0.026, u, height + 0.052, v, 0.010);
-    roundedSlab(surface('pad'), w - 0.11, 0.31, 0.125, 0.12, u, height + 0.096, v + 0.57, 0.054);
+    roundedSlab(surface('pad'), w - 0.11, 0.31, 0.125, 0.12, u, height + 0.096, v + 0.57, 0.062, true, 1.7);
     for (const offset of [-0.04, 0.04]) {
       rod(surface('canvas'), [u - w * 0.29, height + 0.157, v + 0.57 + offset],
         [u + w * 0.29, height + 0.157, v + 0.57 + offset], 0.003, 4);
     }
-    roundedSlab(surface('canvas'), w, 0.34, 0.057, 0.08, u, height + 0.057, v - 0.52, 0.017);
+    roundedSlab(surface('canvas'), w, 0.34, 0.057, 0.08, u, height + 0.057, v - 0.52, 0.026, true, 1.5);
     for (const offset of [-0.06, 0.10]) cube(surface('pressureShell'), w + 0.007, 0.008, 0.043, u, height + 0.101, v - 0.52 + offset);
   };
   const pad = moving(zone, x, y + 0.43, z, mats);
@@ -1174,7 +1241,7 @@ function bunkStack(zone, bins, mats, y) {
   });
   const juiceMat = basic(LAMPS.green, { fog: false });
   cube(bins.pressureShell, 0.03, 0.135, 0.13, bx0 + 0.08, y + 0.88, 0.62);
-  const juice = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.025, 0.053), juiceMat);
+  const juice = new THREE.Mesh(roundedBox(0.012, 0.025, 0.053, 0.005, 2), juiceMat);
   juice.position.set(bx0 + 0.105, y + 0.903, 0.62);
   zone.add(juice);
   pipe(bins.canvas, [[bx0 + 0.11, y + 0.82, 0.62], [bx0 + 0.15, y + 0.67, 0.62], [bx0 + 0.16, y + 0.54, 0.73]], 0.010, 5);
@@ -1253,7 +1320,7 @@ function cabins(zone, mats, lit) {
     const group = new THREE.Group();
     group.position.set((span[0] + span[1]) / 2, y + (DOOR_HIGH - 0.02) / 2, z);
     zone.add(group);
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(w, DOOR_HIGH - 0.02, 0.04), mats.servicePanel);
+    const leaf = new THREE.Mesh(roundedBox(w, DOOR_HIGH - 0.02, 0.04, 0.012, 2), mats.servicePanel);
     group.add(leaf);
     const turn = facing > 0 ? 0 : PI;
     const leafBins = heaps();
@@ -1261,7 +1328,7 @@ function cabins(zone, mats, lit) {
     meshes(group, leafBins, lit, 'crew-door-leaf');
     place(bins, [group.position.x, y, z + facing * 0.07], turn, (b) => crewDoorFrame(b, w));
     sign(group, w * 0.65, 0.23, (pen, pw, ph) => cabinDoorFace(pen, pw, ph, name),
-      { y: 0.56, z: facing * 0.069, ry: turn, ppm: 410, fog: false });
+      { y: 0.56, z: facing * 0.078, ry: turn, ppm: 410, fog: false });
     group.userData = { rest: group.position.x, dir };
     hitBox(zone, `roci-door-${name.toLowerCase()}`, w, DOOR_HIGH, 0.3, (span[0] + span[1]) / 2, y + DOOR_HIGH / 2, z + facing * 0.1);
     return group;
@@ -1285,8 +1352,8 @@ function cabins(zone, mats, lit) {
   // it, and his locker by the door.
   const kz = wall(y + 0.5).zf;
   bunkTray(bins, y, [0.2, 2.15], [kz - 0.72, kz - 0.02], 0.52, 'x');
-  cube(bins.gel, 1.87, 0.1, 0.64, 1.175, y + 0.47, kz - 0.37);
-  cube(bins.gel, 0.3, 0.1, 0.56, 1.95, y + 0.57, kz - 0.37);
+  soft(bins.gel, 1.87, 0.1, 0.64, 1.175, y + 0.47, kz - 0.37, 0.04, 3);
+  soft(bins.gel, 0.3, 0.1, 0.56, 1.95, y + 0.57, kz - 0.37, 0.046, 3);
   for (const x of [0.75, 1.25]) cube(bins.canvas, 0.07, 0.012, 0.66, x, y + 0.525, kz - 0.37);
   sign(zone, 0.3, 0.21, marsPhoto, { x: 1.05, y: y + 1.35, z: wall(y + 1.35).zf - 0.005, ry: PI, ppm: 500, fog: false });
   cube(bins.rib, 0.5, 2.0, 0.26, KA.x[0] + 0.33, y + 1.0, front + 0.2 + 0.13);
@@ -1295,21 +1362,21 @@ function cabins(zone, mats, lit) {
   // Alex's MCRN flight jacket on a hook on the wall by his door, its orange patch on the shoulder.
   const jx = KA.x[0] + WALL / 2 + 0.05;
   rod(bins.steel, [jx - 0.05, y + 1.82, 1.6], [jx + 0.01, y + 1.84, 1.6], 0.01, 4);
-  cube(bins.dark, 0.08, 0.62, 0.4, jx, y + 1.47, 1.6);
-  for (const dz of [-0.24, 0.24]) cube(bins.dark, 0.07, 0.52, 0.09, jx - 0.005, y + 1.5, 1.6 + dz);
+  soft(bins.dark, 0.08, 0.62, 0.4, jx, y + 1.47, 1.6, 0.036, 3);
+  for (const dz of [-0.24, 0.24]) soft(bins.dark, 0.07, 0.52, 0.09, jx - 0.005, y + 1.5, 1.6 + dz, 0.032, 3);
   cube(bins.wornRed, 0.006, 0.08, 0.08, jx + 0.043, y + 1.62, 1.72);
 
   // Amos's cabin, through his door: his bunk along the keel wall, his locker on the port wall, and
   // his red toolbox on the deck.
   const az = wall(y + 0.5).zb;
   bunkTray(bins, y, [-2.25, -0.85], [az + 0.02, az + 0.72], 0.52, 'x');
-  cube(bins.gel, 1.32, 0.1, 0.64, -1.55, y + 0.47, az + 0.37);
-  cube(bins.gel, 0.3, 0.1, 0.56, -2.0, y + 0.57, az + 0.37);
+  soft(bins.gel, 1.32, 0.1, 0.64, -1.55, y + 0.47, az + 0.37, 0.04, 3);
+  soft(bins.gel, 0.3, 0.1, 0.56, -2.0, y + 0.57, az + 0.37, 0.046, 3);
   cube(bins.canvas, 1.3, 0.012, 0.6, -1.5, y + 0.53, az + 0.4);
   const port = -wall(y + 1).hw;
   cube(bins.rib, 0.26, 2.0, 0.42, port + 0.13, y + 1.0, back - 0.35);
   cube(bins.bulkhead, 0.02, 1.94, 0.38, port + 0.27, y + 1.0, back - 0.35);
-  cube(bins.trim, 0.5, 0.24, 0.24, -1.75, y + 0.12, back - 0.4);
+  soft(bins.trim, 0.5, 0.24, 0.24, -1.75, y + 0.12, back - 0.4, 0.022);
   cube(bins.dark, 0.5, 0.02, 0.24, -1.75, y + 0.245, back - 0.4);
   rod(bins.black, [-1.9, y + 0.3, back - 0.4], [-1.6, y + 0.3, back - 0.4], 0.012, 5);
   for (const x of [-1.9, -1.6]) cube(bins.black, 0.02, 0.06, 0.02, x, y + 0.27, back - 0.4);
@@ -1329,12 +1396,12 @@ function cabins(zone, mats, lit) {
   // and mirror on the starboard wall, and a grab rail.
   const hz = wall(y + 0.4).zb;
   const [px, pz] = [HD.x[0] + 0.42, hz + 0.42];
-  cube(bins.steel, 0.36, 0.38, 0.42, px, y + 0.19, pz);
-  cube(bins.white, 0.42, 0.04, 0.46, px, y + 0.4, pz);
-  cube(bins.white, 0.4, 0.44, 0.03, px, y + 0.64, pz - 0.22);
+  soft(bins.steel, 0.36, 0.38, 0.42, px, y + 0.19, pz, 0.06, 3);
+  roundedSlab(bins.white, 0.42, 0.46, 0.14, 0.04, px, y + 0.4, pz, 0.016, true);
+  soft(bins.white, 0.4, 0.44, 0.03, px, y + 0.64, pz - 0.22, 0.013);
   pipe(bins.steel, [[px + 0.18, y + 0.1, pz - 0.1], [px + 0.35, y + 0.1, pz - 0.2], [px + 0.35, y + 0.6, pz - 0.3]], 0.03, 6);
   const sx = wall(y + 0.9).hw;
-  cube(bins.steel, 0.38, 0.1, 0.42, sx - 0.19, y + 0.88, back - 0.5);
+  soft(bins.steel, 0.38, 0.1, 0.42, sx - 0.19, y + 0.88, back - 0.5, 0.03, 3);
   cube(bins.black, 0.3, 0.005, 0.32, sx - 0.2, y + 0.932, back - 0.5);
   pipe(bins.steel, [[sx - 0.02, y + 1.06, back - 0.5], [sx - 0.14, y + 1.06, back - 0.5], [sx - 0.17, y + 1.0, back - 0.5]], 0.012, 5);
   cube(bins.steel, 0.02, 0.5, 0.42, sx - 0.01, y + 1.5, back - 0.5);
@@ -1359,7 +1426,7 @@ function chairCushion(bins, at, size, angle) {
   const [w, depth] = size;
   place(bins, at, 0, (b) => {
     roundedSlab(b('white'), w, depth, 0.106, 0.075, 0, 0, 0, 0.017, true);
-    roundedSlab(b('cushion'), w - 0.044, depth - 0.045, 0.09, 0.11, 0, 0.078, 0, 0.031);
+    roundedSlab(b('cushion'), w - 0.044, depth - 0.045, 0.09, 0.11, 0, 0.078, 0, 0.038, false, 2);
     for (const s of [-1, 1]) rod(b('canvas'), [s * (w / 2 - 0.084), 0.142, -depth * 0.30],
       [s * (w / 2 - 0.084), 0.142, depth * 0.30], 0.002, 5);
   }, angle);
@@ -1372,8 +1439,8 @@ function treatmentChair(zone, bins, x, y, z, index) {
     rod(bins.bareMetal, [x + s * 0.135, y + 0.16, z + 0.18], [x + s * 0.22, y + 0.62, z - 0.098], 0.037, 8);
     rod(bins.pressureShell, [x + s * 0.18, y + 0.17, z - 0.16], [x + s * 0.24, y + 0.51, z + 0.14], 0.050, 8);
     rod(bins.bareMetal, [x + s * 0.196, y + 0.49, z + 0.12], [x + s * 0.303, y + 0.86, z + 0.068], 0.026, 8);
-    roundedSlab(bins.white, 0.128, 0.45, 0.059, 0.050, x + s * 0.30, y + 0.83, z - 0.085);
-    roundedSlab(bins.cushion, 0.118, 0.41, 0.047, 0.055, x + s * 0.30, y + 0.872, z - 0.085);
+    roundedSlab(bins.white, 0.128, 0.45, 0.059, 0.050, x + s * 0.30, y + 0.83, z - 0.085, 0.015, true);
+    roundedSlab(bins.cushion, 0.118, 0.41, 0.047, 0.055, x + s * 0.30, y + 0.872, z - 0.085, 0.022, false, 1.6);
   }
   chairCushion(bins, [x, y + 0.598, z - 0.034], [0.63, 0.48], 0.15);
   chairCushion(bins, [x, y + 0.91, z + 0.308], [0.61, 0.67], -0.91);
@@ -1385,19 +1452,17 @@ function treatmentChair(zone, bins, x, y, z, index) {
   const cy = y + 0.985;
   const cz = z - 0.09;
   // The cuff is open through the middle. Its lip and lining are visible from the aisle.
-  const outline = [[0.121, 0.113], [0.095, 0.087], [0.082, 0.075], [0.115, 0.106]];
-  const rings = outline.map(([rx, ry], j) => Array.from({ length: 12 }, (_, i) => {
-    const a = i * PI / 6;
-    return [cx + rx * Math.cos(a), cy + ry * Math.sin(a), cz + [-0.106, -0.111, 0.09, 0.10][j]];
-  }));
-  for (let i = 0; i < 12; i += 1) {
-    const j = (i + 1) % 12;
-    quad(bins.white, [rings[0][i], rings[0][j], rings[3][j], rings[3][i]], [rings[0][i][0] - cx, rings[0][i][1] - cy, 0]);
-    quad(bins.bareMetal, [rings[0][i], rings[0][j], rings[1][j], rings[1][i]], [0, 0, -1]);
-    quad(bins.paintedFrame, [rings[1][i], rings[1][j], rings[2][j], rings[2][i]], [cx - rings[1][i][0], cy - rings[1][i][1], 0]);
-    quad(bins.white, [rings[2][i], rings[2][j], rings[3][j], rings[3][i]], [0, 0, 1]);
-  }
-  cube(bins.white, 0.192, 0.074, 0.12, cx, cy + 0.094, cz + 0.006);
+  const sides = 32;
+  const ring = (rx, ry, level, out, front) => Array.from({ length: sides }, (_, i) => {
+    const [c, s] = [Math.cos(2 * PI * i / sides), Math.sin(2 * PI * i / sides)];
+    return { p: [cx + rx * c, cy + ry * s, cz + level], n: [c * out, s * out, front] };
+  });
+  const h = Math.SQRT1_2;
+  loft(bins.white, [ring(0.116, 0.108, -0.111, h, -h), ring(0.121, 0.113, -0.104, 1, 0), ring(0.115, 0.106, 0.092, 1, 0),
+    ring(0.109, 0.100, 0.10, 0, 1), ring(0.088, 0.081, 0.10, 0, 1), ring(0.082, 0.075, 0.09, -h, h)]);
+  loft(bins.bareMetal, [ring(0.116, 0.108, -0.111, 0, -1), ring(0.099, 0.091, -0.111, 0, -1), ring(0.095, 0.087, -0.107, -h, -h)]);
+  loft(bins.paintedFrame, [ring(0.095, 0.087, -0.107, -1, 0), ring(0.082, 0.075, 0.09, -1, 0)]);
+  soft(bins.white, 0.192, 0.074, 0.12, cx, cy + 0.094, cz + 0.006, 0.024, 3);
   cube(bins.pressureShell, 0.148, 0.006, 0.083, cx, cy + 0.134, cz + 0.006);
   for (let i = 0; i < 5; i += 1) cube(bins.cyan, 0.014, 0.003, 0.021 + 0.006 * (i % 3), cx - 0.051 + 0.025 * i, cy + 0.139, cz + 0.008);
   for (const [w, h] of [[0.063, 0.014], [0.014, 0.063]]) cube(bins.wornRed, w, h, 0.008, cx, cy + 0.092, cz - 0.074);
@@ -1561,10 +1626,10 @@ function autodoc(zone, bins, mats, y, x, z) {
   rail.add(head);
   const bandMat = basic('#284550', { fog: false });
   const scanHead = heaps();
-  cube(scanHead.white, 0.19, 0.10, 0.13, 0, 1.29, 0.037);
-  cube(scanHead.paintedFrame, 0.21, 0.07, 0.136, 0, 1.23, 0.075);
-  cube(scanHead.bareMetal, 0.16, 0.057, 0.33, 0, 1.248, 0.200);
-  cube(scanHead.servicePanel, 0.19, 0.108, 0.12, 0, 1.22, 0.371);
+  soft(scanHead.white, 0.19, 0.10, 0.13, 0, 1.29, 0.037, 0.03, 3);
+  soft(scanHead.paintedFrame, 0.21, 0.07, 0.136, 0, 1.23, 0.075, 0.022);
+  soft(scanHead.bareMetal, 0.16, 0.057, 0.33, 0, 1.248, 0.200, 0.018);
+  soft(scanHead.servicePanel, 0.19, 0.108, 0.12, 0, 1.22, 0.371, 0.03, 3);
   cube(scanHead.bareMetal, 0.13, 0.024, 0.092, 0, 1.158, 0.371);
   mesh(head, scanHead.white, mats.white);
   mesh(head, scanHead.paintedFrame, mats.paintedFrame);
@@ -1584,7 +1649,7 @@ function autodoc(zone, bins, mats, y, x, z) {
   const armZ = uz + 0.12;
   pipe(bins.bareMetal, [[ux - 0.12, y + 0.50, armZ + 0.26], [ux - 0.13, y + 1.21, armZ + 0.10],
     [ux, y + 1.36, armZ]], 0.025, 9);
-  cube(bins.paintedFrame, uw + 0.045, uh + 0.045, 0.067, ux, uy, uz + 0.035);
+  soft(bins.paintedFrame, uw + 0.045, uh + 0.045, 0.067, ux, uy, uz + 0.035, 0.02);
   const display = sign(zone, uw, uh, (pen, w, h) => autodocFace(pen, w, h),
     { x: ux, y: uy, z: uz - 0.001, ry: PI, ppm: 520, fog: false });
   const seatDisplay = new THREE.Mesh(display.geometry, display.material);
@@ -1630,18 +1695,51 @@ function medbay(zone, mats, lit) {
 // Building, working and idling
 ///////////////
 
-const interiorPaint = {
-  table: basic('#D0E8ED', { fog: false }),
-  cushion: std('#3C5159', { rough: 0.76, flat: false }),
-  leaf: std('#304C2A', { rough: 0.88, side: THREE.DoubleSide, emissive: '#142217', ei: 0.34 }),
-  paleLeaf: std('#738746', { rough: 0.88, side: THREE.DoubleSide, emissive: '#25361D', ei: 0.42 }),
-};
+// Light through a moulded diffuser: brightest over its tubes, falling off to its edges.
+function diffuser(pen, w, h) {
+  const glow = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.72);
+  glow.addColorStop(0, '#F4FBF8');
+  glow.addColorStop(0.45, '#CFE2E2');
+  glow.addColorStop(1, '#7F9FA8');
+  pen.fillStyle = glow;
+  pen.fillRect(0, 0, w, h);
+  pen.fillStyle = 'rgba(40,66,76,0.06)';
+  for (let i = 0; i < w; i += 8) {
+    pen.fillRect(i, 0, 2, h);
+    pen.fillRect(0, i, w, 2);
+  }
+}
+
+// The rooms' own surfaces: the lit panels, the moulded table (dimly lit from within, as the ship's
+// is), the leather of the chairs and benches, and the plants.
+let painted = null;
+function interiorPaint() {
+  if (painted) return painted;
+  const table = basic('#D0E8ED', { fog: false });
+  table.map = canvasTex(256, 256, diffuser);
+  painted = {
+    table,
+    tabletop: wear(std('#7E98A2', { rough: 0.42, metal: 0, flat: false, emissive: '#7FA6B2', ei: 0.3 }), { ...ROOM, grime: 0.22, mirror: 0.35, set: 'plastic', setScale: 0.7, setStrength: [1.5, 2.5, 1.6] }),
+    cushion: wear(std('#3C5159', { rough: 0.7, metal: 0, flat: false }), { ...ROOM, grime: 0.2, mirror: 0.25, set: 'leather', setScale: 0.4, setStrength: [0.5, 3, 2] }),
+    leaf: wear(std('#28401F', { rough: 0.7, metal: 0, flat: false, side: THREE.DoubleSide }), { ...ROOM, grime: 0 }),
+    paleLeaf: wear(std('#566B34', { rough: 0.7, metal: 0, flat: false, side: THREE.DoubleSide }), { ...ROOM, grime: 0 }),
+  };
+  return painted;
+}
+
+// The big plain walls of these rooms take the enamel set more lightly and at a wider repeat: at the
+// ship's strength its few dark spots come round again and again as blots.
+function cleaner(material) {
+  const copy = material.clone();
+  return wear(copy, { ...copy.userData.wearWith, setScale: 0.95, setStrength: [0.5, 1.5, 1.2] });
+}
 
 export function build({ zones, parts }) {
   if (!zones?.galley) return {};
-  const mats = surfaces();
+  const ship = surfaces();
+  const mats = { ...ship, pressureShell: cleaner(ship.pressureShell), servicePanel: cleaner(ship.servicePanel) };
   const shared = lamps();
-  const lit = { ...mats, ...interiorPaint, strip: shared.strip, caution: shared.caution, cyan: shared.cyan };
+  const lit = { ...mats, ...interiorPaint(), strip: shared.strip, caution: shared.caution, cyan: shared.cyan };
   const casts = {
     galley: { color: '#B5D7EB', power: 5.8 },
     cabins: { color: '#86BEE7', power: 4.7 },
@@ -1659,14 +1757,14 @@ export function build({ zones, parts }) {
   for (const [i, light] of (parts?.spine?.lights?.medbay ?? []).entries()) {
     const x = [-1.59, -0.32, 0.94, 0.63][i];
     light.position.set(x, MED + (i === 3 ? 2.31 : 2.11), i === 3 ? -0.89 : LAYOUT.medRecliners.z + 0.1);
-    light.distance = i === 3 ? 3.6 : 2.7;
+    light.distance = i === 3 ? 4.6 : 3.8;
     light.decay = 2;
   }
   const hatchLight = parts?.spine?.lights?.medbay?.[3];
   if (hatchLight) {
-    hatchLight.position.set(0.29, MED + 1.94, -0.41);
+    hatchLight.position.set(0.75, MED + 1.94, -0.35);
     hatchLight.userData.rest.set('#D7F3F4');
-    hatchLight.userData.power = 5.2;
+    hatchLight.userData.power = 7;
   }
   const made = { galley: galley(zones.galley, lit), cabins: cabins(zones.cabins, mats, lit), medbay: medbay(zones.medbay, mats, lit) };
   return {
