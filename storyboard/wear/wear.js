@@ -38,6 +38,10 @@ const SETS = {
   plastic: { mean: [0.8543, 0.8206, 0.813], rough: 0.401 },
   metal: { mean: [0.2888, 0.2995, 0.3154], rough: 0.47 },
   veneer: { mean: [0.7705, 0.6602, 0.4809], rough: 0.768 },
+  carpet: { mean: [0.0455, 0.0552, 0.0778], rough: 0.88 },
+  plate: { mean: [0.1483, 0.1533, 0.1659], rough: 0.469 },
+  suede: { mean: [0.0063, 0.1151, 0.1495], rough: 0.715 },
+  rubber: { mean: [0.014, 0.0155, 0.0188], rough: 0.75 },
 };
 const SET_FILES = { wearSetColor: 'color.webp', wearSetNormal: 'normal.webp', wearSetRough: 'rough.webp' };
 
