@@ -20,7 +20,8 @@
 import { THREE, std, basic, canvasTex, text, fitFont } from '../../../storyboard/rig.js';
 import { HEAD, GLASS, GLASS_ANGLES, GLASS_STATIONS, windscreenAt, ringAt, topAt } from './lines.js';
 import { ADDITIONS, AREAS as ALL, DOORWAYS as WAYS, LAYOUT, HELM, COPILOT, BRIDGE, GROW, toRoom, toShip, wall } from './plan.js';
-import { LAMPS, FACE, HAN, STATE, WORD, EMPTY, ranked, sessionKey, blink, hash, unit, surfaces, bin, quad, block, cube, rod, pipe, mesh, hitBox, section, plate, oval, pressureOutline, painted, fill as fillLight, gate } from './kit.js';
+import { COLOURS, LAMPS, FACE, HAN, STATE, WORD, EMPTY, ranked, sessionKey, blink, hash, unit, surfaces, bin, quad, block, cube, rod, pipe, mesh, hitBox, section, plate, oval, pressureOutline, painted, fill as fillLight, gate } from './kit.js';
+import { relief, smoothed, wear } from '../../../storyboard/shipkit.js';
 import { SECONDS as BURN, shine } from './burn.js';
 
 export const AREAS = ALL.bridge;
@@ -212,11 +213,42 @@ function tri(into, a, b, c, facing) {
   }
 }
 
-function beam(into, a, b, across, width, depth) {
+// `skip` leaves its ends off where one beam runs on into the next, so no notch opens at the joint.
+const RUN_ON = ['+v', '-v'];
+function beam(into, a, b, across, width, depth, skip = []) {
   const along = unit(sub(b, a));
   const normal = unit(cross(across, along));
   block(into, add(a, along, Math.hypot(...sub(b, a)) / 2), [across, along, normal],
-    [width / 2, Math.hypot(...sub(b, a)) / 2 + 0.004, depth / 2]);
+    [width / 2, Math.hypot(...sub(b, a)) / 2 + 0.004, depth / 2], skip);
+}
+
+// A run of points with every corner turned on a curve that starts `r` metres before it.
+function bend(points, r, steps = 5) {
+  return points.flatMap((p, i) => {
+    if (i === 0 || i === points.length - 1) return [p];
+    const [from, to] = [points[i - 1], points[i + 1]].map((q) => {
+      const way = sub(q, p);
+      const long = Math.hypot(...way);
+      return add(p, way, Math.min(r, long * 0.48) / long);
+    });
+    return Array.from({ length: steps + 1 }, (_, k) => {
+      const t = k / steps;
+      return [0, 1, 2].map((d) => (1 - t) ** 2 * from[d] + 2 * t * (1 - t) * p[d] + t * t * to[d]);
+    });
+  });
+}
+
+// A smooth curve through a run of points, `per` pieces between every two: a hose, a hung cable.
+function curve(points, per = 4) {
+  const line = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+  return line.getPoints((points.length - 1) * per).map((p) => p.toArray());
+}
+
+// Smooth normals over a heap of flat patches, so a curved skin is lit as one.
+function soften(into, crease) {
+  const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(into.position, 3));
+  into.normal = Array.from(smoothed(geometry, crease).attributes.normal.array);
+  geometry.dispose();
 }
 
 // A display drawn on a canvas of its own, painted again only when what it shows changes.
@@ -682,6 +714,23 @@ const PAINT = {
   },
 };
 
+// What shines on the panels: the atlas with all but its lit lamps, keys, dials and screens blacked
+// out, so the painted plate between them is lit by the room alone. Null where it cannot be read.
+function litOnly(canvas) {
+  const pixels = canvas?.getContext?.('2d')?.getImageData?.(0, 0, AW, AH);
+  if (!pixels?.data) return null;
+  return canvasTex(AW, AH, (pen) => {
+    const { data } = pixels;
+    for (let i = 0; i < data.length; i += 4) {
+      const most = Math.max(data[i], data[i + 1], data[i + 2]);
+      const least = Math.min(data[i], data[i + 1], data[i + 2]);
+      const k = smooth((most - 90) / 60) * smooth(((most - least) / (most || 1) - 0.3) / 0.2);
+      for (let c = 0; c < 3; c += 1) data[i + c] *= k;
+    }
+    pen.putImageData(pixels, 0, 0);
+  });
+}
+
 function atlas() {
   return canvasTex(AW, AH, (pen) => {
     pen.fillStyle = '#2A2C28';
@@ -788,7 +837,7 @@ function drawSweep(pen, w, h) {
   pen.stroke();
 }
 
-// Worn leather: brown, darker at the seams, rubbed pale where backs and arms wear it.
+// Worn leather: brown, rubbed pale where backs and arms wear it; its grain and creases are the photographed set's (WEAR).
 function leather(pen, w, h) {
   pen.fillStyle = '#484743';
   pen.fillRect(0, 0, w, h);
@@ -797,18 +846,6 @@ function leather(pen, w, h) {
   rub.addColorStop(1, 'rgba(133, 122, 101, 0)');
   pen.fillStyle = rub;
   pen.fillRect(0, 0, w, h);
-  for (let i = 0; i < 70; i += 1) {
-    pen.strokeStyle = i % 2 ? 'rgba(30, 18, 10, 0.35)' : 'rgba(190, 150, 110, 0.18)';
-    pen.lineWidth = 1;
-    const [x, y] = [w * hash(i * 2.1), h * hash(i * 3.7 + 1)];
-    pen.beginPath();
-    pen.moveTo(x, y);
-    pen.lineTo(x + 10 * (hash(i * 5.3) - 0.5), y + 6 * (hash(i * 7.1) - 0.5));
-    pen.stroke();
-  }
-  pen.strokeStyle = 'rgba(25, 15, 8, 0.6)';
-  pen.lineWidth = 2;
-  pen.strokeRect(3, 3, w - 6, h - 6);
 }
 
 // A sheepskin thrown over a seat's back (frames 41, 42): grey-beige wool in small curled tufts,
@@ -856,8 +893,11 @@ function bridgeTread(pen, w, h) {
 ///////////////
 
 // A smooth moulded shell. Softer powers square the outline for the upholstered pads.
-function egg(into, c, axes, half, lat = 6, lon = 9, roundness = 1) {
+function egg(into, c, axes, half, rows = 6, cols = 9, roundness = 1) {
   const [u, v, w] = axes.map(unit);
+  // The bodies and the pads are drawn finer than asked, so their outlines read as curves; the
+  // small joints stay as they are.
+  const [lat, lon] = rows > 4 ? [Math.ceil(rows * 1.5), Math.ceil(cols * 1.6)] : [rows, cols];
   const at = (i, j) => {
     const th = (i / lat) * Math.PI;
     const ph = (j / lon) * TAU;
@@ -1097,7 +1137,10 @@ function chair(b, [x, z]) {
   egg(b.seat, at(0.35), [X, back, along], [0.26, 0.39, 0.078], 9, 14, shape);
   for (const sx of [-1, 1]) {
     const edge = [0.04, 0.24, 0.49, 0.65].map((h, i) => add(at(h, 0.031), X, sx * [0.17, 0.235, 0.23, 0.165][i]));
-    pipe(b.seat, edge, 0.029, 7);
+    // The piping takes one shade of the leather along its whole length.
+    const from = b.seat.uv.length;
+    pipe(b.seat, curve(edge), 0.029, 10);
+    b.seat.uv.fill(0.3, from);
     rod(b.frame, add(at(0.63, -0.045), X, sx * 0.066), add(at(0.77, -0.045), X, sx * 0.066), 0.01, 5);
   }
   egg(b.seat, at(0.79, -0.035), [X, back, along], [0.115, 0.071, 0.052], 7, 12, 0.75);
@@ -1121,7 +1164,7 @@ function chair(b, [x, z]) {
   for (const sx of [-1, 1]) {
     rod(b.frame, [x + sx * 0.3, pan, z - 0.1], [x + sx * 0.3, pan + 0.2, z - 0.1], 0.012, 4);
     rod(b.frame, [x + sx * 0.3, pan, z + 0.16], [x + sx * 0.3, pan + 0.2, z + 0.16], 0.012, 4);
-    egg(b.seat, [x + sx * 0.3, pan + 0.225, z + 0.03], [X, Y, Z], [0.039, 0.026, 0.18], 5, 8);
+    egg(b.seat, [x + sx * 0.3, pan + 0.225, z + 0.03], [X, Y, Z], [0.039, 0.026, 0.18], 6, 10, 0.85);
   }
 }
 
@@ -1177,15 +1220,38 @@ function aperture(into, outline, opening, at, normal) {
 // The overhead lamp's warm white (frame 40).
 const WARM = '#F4DCB8';
 
+// How strongly the lit lamps and screens of the panels shine.
+const PANEL_GLOW = 0.5;
+
+// What each surface made here is close to, in kit.js's terms: a photographed set over its colour,
+// under the grime of a hard-used freighter.
+const BASE = { ship: 'serenity', room: 'room', ahead: 0, dirt: '#4A3E32', scale: 1.3, grime: 0.3, chips: 0, relief: 0.15, spread: 0.2, contrast: 1.2, mirror: 0.25, bare: '#9A968E' };
+const TOY = { set: 'plastic', setScale: 0.1, setStrength: [0.8, 0.8, 1], grime: 0.15, mirror: 0.35 };
+const HIDE = { set: 'leather', setScale: 0.45, setStrength: [0.8, 3.5, 1.6], mirror: 0.35 };
+const WEAR = {
+  panel: { set: 'steel', setScale: 0.9, setStrength: [0.5, 0.7, 0.8], fill: 2.6, tint: '#C2DAEC' },
+  dark: { set: 'steel', setScale: 0.7, setStrength: [0.8, 1.2, 1], mirror: 0.6, fill: 2, chips: 0.006 },
+  bumper: { set: 'leather', setScale: 0.3, setStrength: [0.5, 2, 1.2], mirror: 0.3 },
+  strut: { set: 'steel', setScale: 0.7, setStrength: [0.6, 1, 1], mirror: 0.5, chips: 0.006 },
+  rail: { set: 'metal', setScale: 0.35, setStrength: [1.2, 1.6, 1], mirror: 0.8, grime: 0.25 },
+  knob: { set: 'metal', setScale: 0.2, setStrength: [1.2, 1.2, 1], mirror: 0.8, grime: 0.2 },
+  grip: { set: 'rubber', setScale: 0.4, setStrength: [0.6, 0.8, 0.8] },
+  leather: HIDE,
+  mug: { set: 'plastic', setScale: 0.4, setStrength: [1, 1.6, 1.4], mirror: 0.5 },
+  rex: TOY, teeth: TOY, stego: TOY, plates: TOY, allo: TOY, trunk: TOY, frond: TOY,
+};
+
 let looks = null;
 function materials() {
   if (looks) return looks;
   looks = {
-    panel: std('#FFFFFF', { rough: 0.62, metal: 0.15 }),
+    panel: std('#FFFFFF', { rough: 0.62, metal: 0.15, flat: false }),
     glass: basic('#BFD8E6', { opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }),
     bumper: std('#657786', { rough: 0.54, metal: 0.22, flat: false }),
-    strut: std('#475963', { rough: 0.54, metal: 0.23 }),
-    rail: std('#788A91', { rough: 0.46, metal: 0.28 }),
+    strut: std('#475963', { rough: 0.54, metal: 0.23, flat: false }),
+    rail: std('#788A91', { rough: 0.46, metal: 0.28, flat: false }),
+    dark: std(COLOURS.dark, { rough: 0.55, metal: 0.45, flat: false }),
+    knob: std('#B8962E', { rough: 0.35, metal: 0.6, flat: false }),
     tread: painted(bridgeTread, [256, 256], { rough: 0.7, metal: 0.27, bump: 0.006, metre: true }),
     grip: std('#383B39', { rough: 0.63, metal: 0.09, flat: false }),
     strip: basic('#CFDDE5'),
@@ -1198,12 +1264,15 @@ function materials() {
     allo: std('#AD8B29', { rough: 0.67, flat: false }),
     trunk: std('#6B5230', { rough: 0.7, flat: false }),
     frond: std('#4E8A3A', { rough: 0.6, side: THREE.DoubleSide }),
-    mug: std('#B8AE98', { rough: 0.5 }),
+    mug: std('#B8AE98', { rough: 0.5, flat: false }),
   };
   looks.panel.map = atlas();
-  looks.panel.emissiveMap = looks.panel.map;
+  looks.panel.emissiveMap = litOnly(looks.panel.map.image) ?? looks.panel.map;
   looks.panel.emissive = new THREE.Color('#FFFFFF');
-  looks.panel.emissiveIntensity = 0.24;
+  looks.panel.emissiveIntensity = PANEL_GLOW;
+  // Its keys, bats and bolts stand off the plate and its seams are cut into it.
+  looks.panel.normalMap = relief(looks.panel.map.image, { strength: 1.2 });
+  for (const [name, how] of Object.entries(WEAR)) wear(looks[name], { ...BASE, ...how });
   return looks;
 }
 
@@ -1316,7 +1385,7 @@ function serviceLanding(zones, s, look) {
   face(instruments, 'front', [2.019, y + 0.58, z - 0.35], Z, Y, 0.51, 0.98);
   face(instruments, 'back', [1.72, y + 1.35, zmin + 0.04], X, Y, 0.26, 0.29);
   for (const z0 of [z - 0.56, z - 0.42]) {
-    pipe(housings, [[2.25, y + 1.2, z0], [2.25, y + 1.8, z0], [2.12, y + 1.99, z0], [1.72, y + 2.04, z0]], 0.023, 6);
+    pipe(housings, bend([[2.25, y + 1.2, z0], [2.25, y + 1.8, z0], [2.12, y + 1.99, z0], [1.72, y + 2.04, z0]], 0.1, 4), 0.023, 6);
   }
   cube(housings, 0.62, 0.075, 0.17, 1.87, y + 2.13, z);
   cube(lamp, 0.52, 0.03, 0.1, 1.87, y + 2.077, z);
@@ -1341,13 +1410,14 @@ export function build({ zones }) {
 
   // ---- The shell: the head's skin, the bulkhead and its doorway, ribs, the floor ----
   shell(b.wall);
+  soften(b.wall, 0.6);
   bulkhead(b.wall);
   oval(b.rim, [0, FLOOR, AFT], Math.PI, DOOR);
   oval(b.rail, [0, FLOOR, AFT + 0.102], Math.PI, { ...DOOR, rim: 0.026, deep: 0.022 });
   for (const z of [10.84, 11.44]) {
     const hz = toShip([0, 0, z])[2];
-    const points = [0, 0.53, 1.08, MID, 2.06, 2.61, Math.PI].map((a) => skin(a, hz, INSET + 0.03));
-    for (let i = 1; i < points.length; i += 1) beam(b.strut, points[i - 1], points[i], [0, 0, 1], 0.072, 0.052);
+    const points = bend([0, 0.53, 1.08, MID, 2.06, 2.61, Math.PI].map((a) => skin(a, hz, INSET + 0.03)), 0.16, 4);
+    for (let i = 1; i < points.length; i += 1) beam(b.strut, points[i - 1], points[i], [0, 0, 1], 0.072, 0.052, RUN_ON);
   }
   const edge = [];
   for (let z = AFT; z < 15.9; z += 0.25) {
@@ -1365,7 +1435,7 @@ export function build({ zones }) {
     const x = side * 0.145;
     const handrail = [[x, FLOOR + 0.1, 12.99], [x, FLOOR + 0.86, 13.12], [x, FLOOR + 0.93, 13.19],
       [x, FLOOR + 0.91, 13.26], [x, FLOOR + 0.83, 13.33], [x, FLOOR + 0.09, 13.46]];
-    pipe(b.rail, handrail, 0.023, 8);
+    pipe(b.rail, bend(handrail, 0.05, 3), 0.023, 10);
     for (const point of [handrail[0], handrail.at(-1)]) cube(b.frame, 0.055, 0.035, 0.074, point[0], FLOOR + 0.0175, point[2]);
   }
 
@@ -1398,7 +1468,7 @@ export function build({ zones }) {
       const inward = unit(sub(middleAt(toShip(mid)[2]), mid));
       const across = unit(cross(inward, sub(run[i], run[i - 1])));
       const transverse = a0 !== a1;
-      beam(b.strut, run[i - 1], run[i], across, transverse ? 0.021 : 0.032, transverse ? 0.016 : 0.022);
+      beam(b.strut, run[i - 1], run[i], across, transverse ? 0.021 : 0.032, transverse ? 0.016 : 0.022, RUN_ON);
     }
   };
   for (const p of GLASS.panes) {
@@ -1416,7 +1486,7 @@ export function build({ zones }) {
     const along = unit(sub(q, p));
     const down = unit(cross(X, along));
     const long = Math.hypot(...sub(q, p));
-    block(b.strut, add(p, sub(q, p), 0.5), [X, neg(down), along], [0.092, 0.03, long / 2 + 0.008]);
+    block(b.strut, add(p, sub(q, p), 0.5), [X, neg(down), along], [0.092, 0.03, long / 2 + 0.008], ['+w', '-w']);
     const cells = Math.max(1, Math.round(long / 0.12));
     const centres = Array.from({ length: cells }, (_, cell) => add(p, sub(q, p), (cell + 0.5) / cells));
     for (const m of centres) {
@@ -1442,8 +1512,9 @@ export function build({ zones }) {
   // extinguisher on its bracket on the other side.
   face(b.atlas, 'back', [-1.55, FLOOR + 1.3, AFT + 0.02], X, Y, 0.5, 0.5);
   cube(b.strut, 0.54, 0.54, 0.036, -1.55, FLOOR + 1.3, AFT + 0.001);
-  pipe(b.pipe, [[-2.2, FLOOR + 2.35, AFT + 0.08], [-1.2, FLOOR + 2.35, AFT + 0.08], [-1.2, FLOOR + 1.75, AFT + 0.08], [-1.55, FLOOR + 1.75, AFT + 0.08], [-1.55, FLOOR + 1.58, AFT + 0.08]], 0.025);
-  rod(b.rust, [1.5, FLOOR + 0.5, AFT + 0.12], [1.5, FLOOR + 1.05, AFT + 0.12], 0.07, 8);
+  pipe(b.pipe, bend([[-2.2, FLOOR + 2.35, AFT + 0.08], [-1.2, FLOOR + 2.35, AFT + 0.08], [-1.2, FLOOR + 1.75, AFT + 0.08], [-1.55, FLOOR + 1.75, AFT + 0.08], [-1.55, FLOOR + 1.58, AFT + 0.08]], 0.08), 0.025, 10);
+  rod(b.rust, [1.5, FLOOR + 0.5, AFT + 0.12], [1.5, FLOOR + 1.05, AFT + 0.12], 0.07, 18);
+  for (const up of [0.5, 1.05]) egg(b.rust, [1.5, FLOOR + up, AFT + 0.12], [X, Y, Z], [0.07, 0.045, 0.07], 5, 11);
   rod(b.frame, [1.5, FLOOR + 1.05, AFT + 0.12], [1.5, FLOOR + 1.16, AFT + 0.12], 0.025, 5);
   cube(b.frame, 0.2, 0.05, 0.08, 1.5, FLOOR + 0.8, AFT + 0.04);
 
@@ -1451,7 +1522,7 @@ export function build({ zones }) {
   for (const [which, cell, dashCell] of [['pilot', 'top', 'dash'], ['copilot', 'topCo', 'dashCo']]) {
     const { cx, from, to, dash } = ARC[which];
     const set = new Set([from, to, ...dash]);
-    for (let k = 0; k <= 30; k += 1) set.add(lerp(from, to, k / 30));
+    for (let k = 0; k <= 44; k += 1) set.add(lerp(from, to, k / 44));
     const phis = [...set].sort((p, q) => p - q);
     const P = (phi, r, y) => onArc(cx, phi, r, y);
     const inDash = (phi) => phi >= dash[0] - 1e-6 && phi <= dash[1] + 1e-6;
@@ -1491,15 +1562,22 @@ export function build({ zones }) {
         [uvOf('front', 0, 0), uvOf('front', 0.25, 0), uvOf('front', 0.25, 1), uvOf('front', 0, 1)]);
       quad(b.strut, [P(phi, RD, FLOOR), P(phi, RE, FLOOR), P(phi, RE, DASH), P(phi, RD, DASH)], t);
     }
+    // Every edge of the console is a turned bead, not a cut corner: the top's outer edge either side
+    // of the dash, the dash's far edge and its ends, and the ends of the arms.
+    for (const run of [phis.filter((phi) => phi <= dash[0] + 1e-6), phis.filter((phi) => phi >= dash[1] - 1e-6)]) pipe(b.strut, run.map((phi) => P(phi, R1, TOP1)), 0.012, 8);
+    pipe(b.strut, phis.filter(inDash).map((phi) => P(phi, RE, DASH)), 0.012, 8);
+    for (const phi of dash) pipe(b.strut, bend([P(phi, R1, TOP1), P(phi, RD, DASH), P(phi, RE, DASH), P(phi, RE, FLOOR)], 0.02, 3), 0.012, 8);
+    for (const phi of [from, to]) pipe(b.strut, bend([P(phi, R0, FLOOR), P(phi, R0, TOP0), P(phi, R1, TOP1), P(phi, R1, FLOOR)], 0.02, 3), 0.012, 8);
     // The bumper round the inside edge, in segments with dark joints (frame 41), and a lip along the
     // dash's top.
-    pipe(b.bumper, phis.map((phi) => P(phi, R0 + 0.015, TOP0 + 0.011)), 0.044, 8);
+    pipe(b.bumper, phis.map((phi) => P(phi, R0 + 0.015, TOP0 + 0.011)), 0.044, 14);
+    for (const phi of [from, to]) egg(b.bumper, P(phi, R0 + 0.015, TOP0 + 0.011), [X, Y, Z], [0.044, 0.044, 0.044], 5, 9);
     for (const [r, height] of [[R0 - 0.02, TOP0 + 0.018], [R0 + 0.016, TOP0 + 0.052]]) {
       pipe(b.rail, phis.map((phi) => P(phi, r, height)), 0.005, 4);
     }
     for (let k = 1; k < 6; k += 1) {
       const phi = lerp(from, to, k / 6);
-      rod(b.dark, P(phi - 0.005, R0 + 0.015, TOP0 + 0.011), P(phi + 0.005, R0 + 0.015, TOP0 + 0.011), 0.045, 8);
+      rod(b.dark, P(phi - 0.005, R0 + 0.015, TOP0 + 0.011), P(phi + 0.005, R0 + 0.015, TOP0 + 0.011), 0.045, 14);
     }
     pipe(b.frame, phis.filter(inDash).map((phi) => P(phi, RD, DASH + 0.008)), 0.014, 4);
     const bank = which === 'pilot' ? [-75, -56] : [55, 75];
@@ -1516,14 +1594,14 @@ export function build({ zones }) {
     }
     const p = P((which === 'pilot' ? -56 : 58) * DEG, 0.7, topY(0.7));
     const mic = [p, add(p, [0, 0.11, -0.015]), add(p, [0, 0.18, -0.055]), add(p, [0, 0.2, -0.1])];
-    pipe(b.cable, mic, 0.008, 6);
+    pipe(b.cable, curve(mic), 0.008, 6);
     const last = mic.at(-1);
     rod(b.grip, last, add(last, Z, -0.041), 0.012, 7);
     if (which === 'pilot') {
       const start = P(-71 * DEG, 0.82, topY(0.82) + 0.02);
       const end = P(-54 * DEG, 0.63, topY(0.63) + 0.02);
-      pipe(b.cable, [start, P(-70 * DEG, 0.74, topY(0.74) + 0.07),
-        P(-63 * DEG, 0.68, topY(0.68) + 0.028), P(-57 * DEG, 0.68, topY(0.68) + 0.023), end], 0.007, 6);
+      pipe(b.cable, curve([start, P(-70 * DEG, 0.74, topY(0.74) + 0.07),
+        P(-63 * DEG, 0.68, topY(0.68) + 0.028), P(-57 * DEG, 0.68, topY(0.68) + 0.023), end]), 0.007, 6);
       const lamp = P(-72 * DEG, 0.83, topY(0.83) + 0.025);
       block(b.dark, lamp, [tangent(-72 * DEG), Y, radial(-72 * DEG)], [0.063, 0.02, 0.025]);
       block(b.tell, add(lamp, [0, 0.011, 0]), [tangent(-72 * DEG), Y, radial(-72 * DEG)], [0.047, 0.008, 0.021]);
@@ -1576,7 +1654,7 @@ export function build({ zones }) {
   }
   rod(lv, [THROTTLE.x[0], THROTTLE.long - 0.02, 0], [THROTTLE.x[1], THROTTLE.long - 0.02, 0], 0.008, 5);
   mesh(levers, lv, s.pipe, '');
-  mesh(levers, kn, std('#B8962E', { rough: 0.35, metal: 0.6 }), '');
+  mesh(levers, kn, look.knob, '');
   levers.rotation.x = THROTTLE.rest;
   hitBox(throttles, '', 0.3, 0.3, 0.5, 0, 0.15, 0);
 
@@ -1669,8 +1747,9 @@ export function build({ zones }) {
   cube(b.grip, 0.1, 0.008, 0.07, caution[0], caution[1] - 0.012, caution[2]);
   // A tin mug on the co-pilot's console end.
   const mug = onArc(ARC.copilot.cx, 62 * DEG, 0.64, topY(0.64));
-  rod(b.mug, mug, add(mug, Y, 0.1), 0.04, 10);
-  block(b.mug, [mug[0] + 0.05, mug[1] + 0.05, mug[2]], [X, Y, Z], [0.008, 0.03, 0.012]);
+  rod(b.mug, mug, add(mug, Y, 0.1), 0.04, 18);
+  pipe(b.mug, Array.from({ length: 19 }, (_, k) => add(mug, [0.038 * Math.cos((k / 18) * TAU), 0.1, 0.038 * Math.sin((k / 18) * TAU)])), 0.003, 6);
+  pipe(b.mug, curve([add(mug, [0.038, 0.08, 0]), add(mug, [0.06, 0.07, 0]), add(mug, [0.062, 0.04, 0]), add(mug, [0.038, 0.025, 0])], 3), 0.006, 6);
 
   // ---- The seats ----
   const chairs = { frame: b.frame, seat: b.seat, fleece: b.fleece };
@@ -1700,6 +1779,13 @@ export function build({ zones }) {
   face(b.atlas, 'overhead', add(add(aftFace[0], sub(aftFace[2], aftFace[0]), 0.5), aftOut, 0.004), [-1, 0, 0], aftUp, 2 * oh - 0.06, Math.hypot(top0 - ol0, oz0 - back0) - 0.06, 0, [0, 1], [0.5, 1]);
   quad(b.dark, [[-oh, ol1, oz1], [oh, ol1, oz1], [oh, top1, oz1], [-oh, top1, oz1]], Z);
   for (const sx of [-1, 1]) quad(b.dark, [[sx * oh, ol0, oz0], [sx * oh, ol1, oz1], [sx * oh, top1, oz1], [sx * oh, top0, back0]], [sx, 0, 0]);
+  // Its corners turned on beads.
+  pipe(b.strut, [...under, under[0]], 0.014, 8);
+  for (const corner of under) egg(b.strut, corner, [X, Y, Z], [0.0145, 0.0145, 0.0145], 5, 7);
+  for (const sx of [-1, 1]) {
+    pipe(b.strut, [[sx * oh, ol0, oz0], [sx * oh, top0, back0]], 0.014, 8);
+    pipe(b.strut, [[sx * oh, ol1, oz1], [sx * oh, top1, oz1]], 0.014, 8);
+  }
   hitBox(zone, 'serenity-overhead', 2 * oh, 0.25, oz1 - oz0, 0, (ol0 + ol1) / 2 + 0.08, (oz0 + oz1) / 2);
   // The lamp: a long housing on a rod from the top, its bulb glowing under it.
   rod(b.frame, [0, LAMP[1] + 0.1, LAMP[2]], [0, ol0, LAMP[2]], 0.015, 4);
@@ -1720,19 +1806,19 @@ export function build({ zones }) {
   // The flexible ducts across the top, ribbed hoses from the back wall forward and down to the racks
   // (frame 41).
   for (const side of [-1, 1]) {
-    const run = [[side * 0.85, roofAt(0.85, AFT + 0.1) - 0.12, AFT + 0.1], [side * 1.05, roofAt(1.05, 11.0) - 0.13, 11.0], [side * 1.45, roofAt(1.45, 11.7) - 0.14, 11.7], [side * 1.85, roofAt(1.85, 12.2) - 0.16, 12.2], [side * 2.05, RACK.high + 0.1, 12.45]];
-    pipe(b.strut, run, 0.088, 10);
+    const run = curve([[side * 0.85, roofAt(0.85, AFT + 0.1) - 0.12, AFT + 0.1], [side * 1.05, roofAt(1.05, 11.0) - 0.13, 11.0], [side * 1.45, roofAt(1.45, 11.7) - 0.14, 11.7], [side * 1.85, roofAt(1.85, 12.2) - 0.16, 12.2], [side * 2.05, RACK.high + 0.1, 12.45]], 3);
+    pipe(b.strut, run, 0.088, 14);
     for (let i = 0; i < run.length - 1; i += 1) {
       const along = unit(sub(run[i + 1], run[i]));
       const rings = Math.ceil(Math.hypot(...sub(run[i + 1], run[i])) / 0.043);
       for (let k = 1; k < rings; k += 1) {
         const m = add(run[i], sub(run[i + 1], run[i]), k / rings);
-        rod(k % 5 === 0 ? b.rail : b.pipe, add(m, along, -0.008), add(m, along, 0.008), 0.094, 8);
+        rod(k % 5 === 0 ? b.rail : b.pipe, add(m, along, -0.008), add(m, along, 0.008), 0.094, 14);
       }
     }
   }
   // A bundle of cable hung in a loop off the starboard struts (frame 40).
-  pipe(b.cable, [skin(MID + 0.9, toShip([0, 0, 12.7])[2], INSET + 0.06), [-1.35, 10.25, 12.35], [-1.1, 10.15, 12.0], [-0.9, 10.35, 11.7], skin(MID + 0.55, toShip([0, 0, 11.6])[2], INSET + 0.06)], 0.022, 5);
+  pipe(b.cable, curve([skin(MID + 0.9, toShip([0, 0, 12.7])[2], INSET + 0.06), [-1.35, 10.25, 12.35], [-1.1, 10.15, 12.0], [-0.9, 10.35, 11.7], skin(MID + 0.55, toShip([0, 0, 11.6])[2], INSET + 0.06)]), 0.022, 8);
 
   // ---- The racks along the walls, and the side stations ----
   for (const side of [-1, 1]) {
@@ -1747,6 +1833,8 @@ export function build({ zones }) {
     quad(b.atlas, [[f0, RACK.low, z0], [f1, RACK.low, z1], [b1, RACK.high, z1], [b0, RACK.high, z0]], unit(add(inward, Y, 0.5)), [uvOf('rack', ua, 0.45), uvOf('rack', ub, 0.45), uvOf('rack', ub, 1), uvOf('rack', ua, 1)]);
     quad(b.dark, [[f0, FLOOR, z0], [b0, FLOOR, z0], [b0, RACK.high, z0], [f0, RACK.low, z0]], [0, 0, -1]);
     quad(b.dark, [[f1, FLOOR, z1], [b1, FLOOR, z1], [b1, RACK.high, z1], [f1, RACK.low, z1]], Z);
+    rod(b.strut, [f0, RACK.low, z0], [f1, RACK.low, z1], 0.007, 6);
+    rod(b.strut, [b0, RACK.high, z0], [b1, RACK.high, z1], 0.014, 8);
     for (const [f, rear, z] of [[f0, b0, z0], [f1, b1, z1]]) {
       beam(b.strut, [f, FLOOR, z], [f, RACK.low, z], Z, 0.048, 0.045);
       beam(b.rail, [f, RACK.low, z], [rear, RACK.high, z], Z, 0.036, 0.031);
@@ -1759,7 +1847,7 @@ export function build({ zones }) {
     if (side < 0) {
       for (const dz of [-0.06, 0.02, 0.11]) {
         const start = [f0 + 0.14, 9.66, z0 + 0.21 + dz];
-        pipe(b.cable, [start, add(start, [0.02, -0.18, -0.12]), add(start, [0.01, -0.18, -0.23]), add(start, [-0.05, -0.02, -0.32])], 0.007, 5);
+        pipe(b.cable, curve([start, add(start, [0.02, -0.18, -0.12]), add(start, [0.01, -0.18, -0.23]), add(start, [-0.05, -0.02, -0.32])]), 0.007, 5);
       }
     }
     // The station: a desk against the wall, its sloping top facing in; a display panel on the wall
@@ -1811,7 +1899,7 @@ export function build({ zones }) {
   // ---- Into meshes, one for each material ----
   const lamps = { tell: basic('#E8A33A'), blinkA: basic('#FF5A36'), blinkB: basic('#38D65A'), caution: basic('#4A0E0A') };
   for (const [into, material, name] of [
-    [b.wall, s.bridgeGrey, 'wall'], [b.deck, look.tread, 'deck'], [b.under, s.dark, 'under'], [b.dark, s.dark, 'dark'], [b.atlas, look.panel, 'atlas'],
+    [b.wall, s.bridgeGrey, 'wall'], [b.deck, look.tread, 'deck'], [b.under, s.dark, 'under'], [b.dark, look.dark, 'dark'], [b.atlas, look.panel, 'atlas'],
     [b.bumper, look.bumper, 'bumper'], [b.strut, look.strut, 'strut'], [b.rail, look.rail, 'rail'], [b.rim, s.rim, 'rim'], [b.pipe, s.pipe, 'pipe'],
     [b.cable, s.cable, 'cable'], [b.mesh, s.mesh, 'mesh'], [b.rust, s.rust, 'rust'], [b.seat, look.leather, 'seat'], [b.fleece, look.fleece, 'fleece'],
     [b.frame, s.shade, 'frame'], [b.grip, look.grip, 'grip'], [b.strip, look.strip, 'strip'], [b.bulb, s.bulb, 'bulb'], [b.shade, s.shade, 'shade'],
@@ -1822,13 +1910,13 @@ export function build({ zones }) {
   // ---- Light ----
   // The warm lamp under the overhead panel, and the warm low glow off the consoles; a little air so
   // the corners read.
-  const overhead = new THREE.PointLight(WARM, 2.15, 7, 1.55);
+  const overhead = new THREE.PointLight(WARM, 2.6, 7, 1.55);
   overhead.position.set(...LAMP);
   zone.add(overhead);
   const glow = new THREE.PointLight(LAMPS.console, 1.55, 3.8, 1.45);
   glow.position.set(-0.74, 9.89, 13.83);
   zone.add(glow);
-  const fills = { bridge: fillLight(zone, 1.05, '#B6CCD9', '#4C514E') };
+  const fills = { bridge: fillLight(zone, 1.35, '#B6CCD9', '#4C514E') };
 
   return {
     yokes, throttles: levers, screen, navScreen, sweep, lamps, dinos, panel: look.panel, panes,
@@ -2013,5 +2101,5 @@ export function idle(t, own, drive = {}) {
   overhead.lamp.intensity = overhead.power * (1 + 0.8 * sky.amount);
   glow.lamp.color.copy(glow.colour).lerp(BURN_TINT, sky.amount * 0.5);
   glow.lamp.intensity = glow.power * (1 + 0.5 * flight + 1.0 * sky.amount);
-  own.panel.emissiveIntensity = 0.24 + 0.2 * sky.amount;
+  own.panel.emissiveIntensity = PANEL_GLOW + 0.4 * sky.amount;
 }
