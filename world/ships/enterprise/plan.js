@@ -97,7 +97,7 @@ export const BUDGET = {
   transporter: 15000,
   bridge: 150000,                                   // its chairs, rails and consoles are rounded, not boxed
   turbolift: 40000,                                 // the lift and the corridors of every deck
-  quarters: 25000,                                  // the captain's quarters and the briefing room
+  quarters: 82000,                                  // the captain's quarters and the briefing room, their furniture padded and rounded
   engineering: 35000,
   sickbay: 25000,
   shuttlebay: 20000,
@@ -620,7 +620,7 @@ export const QUARTERS = (() => {
       name,
       zone: id,
       origin: [mid, Y, room.z],
-      budget: 12500,
+      budget: 43750,
       lights,
       spawn: { at: [room.x(WALL + 1.2), Y, room.z], facing: spawnFacing },
       shapes: [
