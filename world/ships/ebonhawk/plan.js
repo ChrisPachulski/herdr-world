@@ -306,7 +306,7 @@ export const AREAS = {
       id: 'ramp',
       name: 'The ramp',
       zone: 'hold',
-      budget: 3000,
+      budget: 3200,
       lights: 1,
       spawn: { at: [ramp.x, rampY(1.2), 1.2], facing: 0 },
       shapes: [
@@ -357,7 +357,7 @@ export const AREAS = {
       id: 'storage',
       name: 'Storage compartment',
       zone: 'hold',
-      budget: 1500,
+      budget: 2200,
       lights: 0,
       spawn: { at: [(storage.x[0] + storage.x[1]) / 2, 0, (storage.z[0] + storage.z[1]) / 2], facing: P / 2 },
       shapes: [
@@ -492,7 +492,7 @@ export const AREAS = {
       id: 'turret',
       name: 'Gun turret',
       zone: 'turret',
-      budget: 4000,
+      budget: 6400,
       lights: 1,
       spawn: { at: [turret.at[0], turret.floor, turret.at[1]], facing: P },
       shapes: [{ kind: 'circle', at: turret.at, r: turret.r, y: turret.floor, holes: [{ kind: 'rect', at: [turret.ladder[0] + 0.1, turret.ladder[1]], half: [0.4, 0.38] }] }],
@@ -502,7 +502,7 @@ export const AREAS = {
       id: 'cargo',
       name: 'Cargo hold',
       zone: 'cargo',
-      budget: 7000,
+      budget: 9700,
       lights: 1,
       spawn: { at: on(polar(cargo.at, 130 * D, 7.2)), facing: -P / 2 },
       shapes: [ringFloor(cargo)],
@@ -602,10 +602,10 @@ export const LADDER = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  hold: 26000,                                      // the ramp passage, the main hold, the arms and the storage compartment
+  hold: 26900,                                      // the ramp passage, the main hold, the arms and the storage compartment
   cockpit: 32000,                                   // the forward corridor, the communications room and the cockpit
   quarters: 22000,                                  // both crew quarters and the med bay
-  aft: 39000,                                       // the aft corridor, the turret, the cargo hold, the garage and the engine room
+  aft: 44100,                                       // the aft corridor, the turret, the cargo hold, the garage and the engine room
   entry: 3000,                                      // what is built round the hull outside while boarding
   seen: 90000,
 };
