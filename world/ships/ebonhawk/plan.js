@@ -306,7 +306,7 @@ export const AREAS = {
       id: 'ramp',
       name: 'The ramp',
       zone: 'hold',
-      budget: 3200,
+      budget: 4200,
       lights: 1,
       spawn: { at: [ramp.x, rampY(1.2), 1.2], facing: 0 },
       shapes: [
@@ -325,7 +325,7 @@ export const AREAS = {
       id: 'hold',
       name: 'Main hold',
       zone: 'hold',
-      budget: 17000,
+      budget: 34000,
       lights: 2,
       spawn: { at: [hx - 2.2, 0, hz + 0.6], facing: -P / 2 },
       shapes: [{ kind: 'circle', at: hold.at, r: inner, y: 0 }],
@@ -343,7 +343,7 @@ export const AREAS = {
       id: 'arms',
       name: 'Transverse corridor',
       zone: 'hold',
-      budget: 4500,
+      budget: 5400,
       lights: 1,
       spawn: { at: [-3.9, 0, arms.z], facing: P / 2 },
       // Each arm from inside the hold's round wall to near its far end.
@@ -357,7 +357,7 @@ export const AREAS = {
       id: 'storage',
       name: 'Storage compartment',
       zone: 'hold',
-      budget: 2200,
+      budget: 4000,
       lights: 0,
       spawn: { at: [(storage.x[0] + storage.x[1]) / 2, 0, (storage.z[0] + storage.z[1]) / 2], facing: P / 2 },
       shapes: [
@@ -602,7 +602,7 @@ export const LADDER = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  hold: 26900,                                      // the ramp passage, the main hold, the arms and the storage compartment
+  hold: 47600,                                      // the ramp passage, the main hold, the arms and the storage compartment
   cockpit: 32000,                                   // the forward corridor, the communications room and the cockpit
   quarters: 22000,                                  // both crew quarters and the med bay
   aft: 44100,                                       // the aft corridor, the turret, the cargo hold, the garage and the engine room
