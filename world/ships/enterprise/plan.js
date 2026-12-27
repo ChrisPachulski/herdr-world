@@ -94,13 +94,13 @@ export const SCREEN = {
 // Each file and the most triangles it may add, all zones together; and the most any zone with the
 // zones through its doorways may hold.
 export const BUDGET = {
-  transporter: 15000,
+  transporter: 52500,
   bridge: 150000,                                   // its chairs, rails and consoles are rounded, not boxed
-  turbolift: 40000,                                 // the lift and the corridors of every deck
-  quarters: 25000,                                  // the captain's quarters and the briefing room
-  engineering: 35000,
-  sickbay: 25000,
-  shuttlebay: 20000,
+  turbolift: 140000,                                // the lift and the corridors of every deck
+  quarters: 82000,                                  // the captain's quarters and the briefing room, their furniture padded and rounded
+  engineering: 122000,                              // its pipes, rails, cabinets and wall panels are rounded too
+  sickbay: 87500,                                   // its beds, cabinets and fittings are rounded, not boxed
+  shuttlebay: 70000,                                // its ribs, columns, pipes and shuttles are rounded
   entry: 3000,                                      // what is built round the hull outside
   seen: 215000,
 };
@@ -226,7 +226,7 @@ export const TURBOLIFT = (() => {
       name: `Deck ${deck} corridor`,
       zone,
       origin: [0, y, MIDDLE],
-      budget: 13000,
+      budget: 45500,
       lights: 8,
       spawn: { at: [0, y, MIDDLE - R], facing: Math.PI / 2 },
       shapes,
@@ -247,7 +247,7 @@ export const TURBOLIFT = (() => {
       name: `Turbolift, ${stop.name.toLowerCase() === 'bridge' ? 'the bridge' : stop.name}`,
       zone: stop.zone,
       origin: stop.at,
-      budget: 2600,
+      budget: 9100,
       lights: stop.apron ? 0 : 1,
       spawn: { at: stop.at, facing: stop.turn },
       shapes,
@@ -332,7 +332,7 @@ export const TRANSPORTER = (() => {
       name: 'Transporter room',
       zone: 'transporter',
       origin: T.at,
-      budget: 15000,
+      budget: 52500,
       lights: 3,
       spawn: { at: [PAD.at[0], PAD.at[1], PAD.at[2]], facing: PAD.facing },
       shapes: [
@@ -620,7 +620,7 @@ export const QUARTERS = (() => {
       name,
       zone: id,
       origin: [mid, Y, room.z],
-      budget: 12500,
+      budget: 43750,
       lights,
       spawn: { at: [room.x(WALL + 1.2), Y, room.z], facing: spawnFacing },
       shapes: [
@@ -721,7 +721,7 @@ export const ENGINEERING = (() => {
       name: 'Engineering',
       zone: 'engineering',
       origin: [X, Y, Z],
-      budget: 31000,
+      budget: 108000,
       lights: 4,
       spawn: { at: [X, Y, FORE - 0.9], facing: 0 },
       shapes: [
@@ -765,7 +765,7 @@ export const ENGINEERING = (() => {
       name: 'Jefferies tube',
       zone: 'engineering',
       origin: LANDING.at,
-      budget: 4000,
+      budget: 14000,
       lights: 1,
       spawn: { at: UP, facing: -Math.PI / 2 },
       shapes: [{ kind: 'rect', at: [LANDING.at[0], LANDING.at[2]], half: LANDING.half, y: LANDING.at[1] }],
@@ -777,7 +777,7 @@ export const ENGINEERING = (() => {
       name: 'Engineering gallery',
       zone: 'engineering',
       origin: [GALLERY.x, GALLERY.y, (GALLERY.z[0] + GALLERY.z[1]) / 2],
-      budget: 1500,
+      budget: 5000,
       lights: 0,
       spawn: { at: [GALLERY.x, GALLERY.y, LADDER.z], facing: -Math.PI / 2 },
       shapes: [
@@ -854,7 +854,7 @@ export const SICKBAY = (() => {
       name: 'Sickbay',
       zone: 'sickbay',
       origin: point(0, Y, 0),
-      budget: 11000,
+      budget: 38500,
       lights: 1,
       spawn: { at: SPAWN, facing: IN },
       shapes: [
@@ -876,7 +876,7 @@ export const SICKBAY = (() => {
       name: 'Sickbay ward',
       zone: 'sickbay',
       origin: point((WARD[0] + WARD[1]) / 2, Y, 0),
-      budget: 9000,
+      budget: 31500,
       lights: 1,
       spawn: { at: point(WARD[1] - 1.4, Y, INNER.v), facing: BEARING + Math.PI / 2 },
       shapes: [
@@ -898,7 +898,7 @@ export const SICKBAY = (() => {
       name: "Doctor's office",
       zone: 'sickbay',
       origin: point((OFFICE[0] + OFFICE[1]) / 2, Y, 0),
-      budget: 5000,
+      budget: 17500,
       lights: 1,
       spawn: { at: point(OFFICE[0] + 1.1, Y, INNER.v), facing: BEARING - Math.PI / 2 },
       shapes: [
@@ -979,7 +979,7 @@ export const SHUTTLEBAY = {
   berth: { at: [0, 0, -10.6], radius: 1.25 },
   AREAS: [
     {
-      id: 'shuttlebay', name: 'Aft shuttlebay', zone: 'shuttlebay', budget: 12000, lights: 3,
+      id: 'shuttlebay', name: 'Aft shuttlebay', zone: 'shuttlebay', budget: 42000, lights: 3,
       origin: [0, bayY, -210.5],
       spawn: { at: [0, bayY, -226.2], facing: Math.PI },
       shapes: [{
@@ -992,7 +992,7 @@ export const SHUTTLEBAY = {
       ],
     },
     {
-      id: 'shuttle-hall', name: 'Shuttle arrival hall', zone: 'shuttle-hall', budget: 8000, lights: 2,
+      id: 'shuttle-hall', name: 'Shuttle arrival hall', zone: 'shuttle-hall', budget: 28000, lights: 2,
       origin: [0, bayY, -190],
       spawn: { at: [0, bayY, -196.8], facing: Math.PI },
       shapes: [bayFloor([4.15, 8.65], -190), bayFloor([1.65, 0.6], -199)],
