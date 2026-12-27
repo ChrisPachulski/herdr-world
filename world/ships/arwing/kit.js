@@ -10,6 +10,7 @@
 // plain text. No emblem, logo, lettering or character from the games is drawn anywhere; the
 // markings are plain discs, dashes and plates in the source's places and colours.
 import { THREE, std, basic, place, text } from '../../../storyboard/rig.js';
+import { palette, roundedBox, wear } from '../../../storyboard/shipkit.js';
 import { OPEN, BUBBLE, HINGE, STAND, DECK, LANDING, SKIN, SPINE, BLADE, TAILFIN, wingAt, WALKER_RISE } from './plan.js';
 
 // The colours. Outside (frames 01-08): the white airframe with grey panel lines and inset plates,
@@ -100,6 +101,22 @@ export function hash(i) {
 // Materials
 ///////////////
 
+// The light that fills the cockpit between its lamps: the cool sky over the glass, the tub's grey below.
+palette('arwing', {
+  sky: new THREE.Color('#B7C1D2').multiplyScalar(0.5),
+  ground: new THREE.Color('#65717D').multiplyScalar(0.35),
+  ahead: new THREE.Color('#000000'),
+});
+
+// How the photographed sets are laid aboard: a military fighter kept in good order, so little grime
+// and hardly a chip. The sets move the relief and the shine; each surface keeps its own colour.
+const KEPT = { ship: 'arwing', ahead: 0, dirt: '#1B1F26', scale: 1.4, grime: 0.12, chips: 0.002, relief: 0.12, spread: 0.12 };
+const ENAMEL = { ...KEPT, set: 'plastic', setScale: 0.4, setStrength: [0.8, 3, 1.4] };
+const BRUSHED = { ...KEPT, set: 'metal', setScale: 0.3, setStrength: [1.5, 2, 1.4], mirror: 0.5 };
+const HIDE = { ...KEPT, set: 'leather', setScale: 0.35, setStrength: [0.9, 5, 2], chips: 0 };
+const STEEL = { ...KEPT, set: 'steel', setScale: 0.8, setStrength: [0.5, 1.4, 1] };
+const fitted = (color, look, how) => wear(std(color, { flat: false, ...look }), how);
+
 let shared = null;
 // The surfaces the cockpit is lined and fitted with (frames 25, 26): charcoal walls and tub, a
 // slightly lighter grey for the console faces, near-black frames, the dark seat cushions, the
@@ -108,15 +125,15 @@ let shared = null;
 export function surfaces() {
   if (shared) return shared;
   shared = {
-    tub: std(PAL.charcoal, { rough: 0.8, side: THREE.BackSide }),
-    lining: std(PAL.wall, { rough: 0.8 }),
-    panel: std(PAL.trim, { rough: 0.6, metal: 0.15 }),
-    dark: std('#24272C', { rough: 0.6, metal: 0.2 }),
-    frame: std('#1A1D21', { rough: 0.5, metal: 0.4 }),
-    silver: std(PAL.silver, { rough: 0.35, metal: 0.6 }),
-    cushion: std(PAL.seat, { rough: 0.85 }),
-    stand: std(PAL.stand, { rough: 0.7, metal: 0.25 }),
-    hazard: std(PAL.hazard, { rough: 0.6 }),
+    tub: fitted(PAL.charcoal, { rough: 0.8, side: THREE.BackSide }, ENAMEL),
+    lining: fitted(PAL.wall, { rough: 0.8 }, ENAMEL),
+    panel: fitted(PAL.trim, { rough: 0.6, metal: 0.15 }, ENAMEL),
+    dark: fitted('#24272C', { rough: 0.6, metal: 0.2 }, ENAMEL),
+    frame: fitted('#1A1D21', { rough: 0.5, metal: 0.4 }, BRUSHED),
+    silver: fitted(PAL.silver, { rough: 0.35, metal: 0.6 }, BRUSHED),
+    cushion: fitted(PAL.seat, { rough: 0.85 }, HIDE),
+    stand: fitted(PAL.stand, { rough: 0.7, metal: 0.25 }, STEEL),
+    hazard: fitted(PAL.hazard, { rough: 0.6 }, ENAMEL),
     pane: basic(PAL.pane, { opacity: 0.18, side: THREE.BackSide, fog: false }),
   };
   return shared;
@@ -133,10 +150,65 @@ export function lit(color) {
 // Building
 ///////////////
 
+// Whether `parent` is part of the room (stock.js zones), not of the hull or of what stands beside it.
+function aboard(parent) {
+  for (let at = parent; at; at = at.parent) if (at.userData.zone) return true;
+  return false;
+}
+
+// A placed box (BoxGeometry's corners, un-indexed) with its edges eased, the same size in the same
+// place. One that `runs` on along its depth into the next length keeps its two ends square, so no
+// notch opens at the joint. Slivers, and the heavy scenery far outside the glass, are returned as
+// they were.
+function eased(box, runs) {
+  const at = box.attributes.position;
+  const [all, low, back, across, over] = [0, 1, 2, 4, 8].map((i) => new THREE.Vector3().fromBufferAttribute(at, i));
+  const sides = [over, low, back].map((other) => all.clone().sub(other));
+  const size = sides.map((side) => side.length());
+  const thin = Math.min(...size);
+  if (thin < 0.01 || thin > 0.1 || Math.max(...size) > 3) return box;
+  const middle = across.add(over).multiplyScalar(0.5);
+  const placed = new THREE.Matrix4().makeBasis(...sides.map((side) => side.normalize())).setPosition(middle);
+  const radius = Math.min(0.012, thin * 0.3);
+  return (runs ? easedLength(...size, radius) : roundedBox(...size, radius)).applyMatrix4(placed);
+}
+
+// A length of w by h along z, d long: its four long edges rounded, its ends square.
+function easedLength(w, h, d, r) {
+  const corners = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+  const round = corners.flatMap(([sx, sy], quarter) => [0, 1, 2].map((step) => {
+    const angle = (quarter + step / 2) * (Math.PI / 2);
+    const n = [Math.cos(angle), Math.sin(angle), 0];
+    return { n, p: [sx * (w / 2 - r) + r * n[0], sy * (h / 2 - r) + r * n[1]] };
+  }));
+  const positions = [];
+  const normals = [];
+  const face = (...ends) => {
+    for (const [p, z, n] of ends) {
+      positions.push(...p, z);
+      normals.push(...n);
+    }
+  };
+  const z = d / 2;
+  round.forEach((a, i) => {
+    const b = round[(i + 1) % round.length];
+    face([a.p, -z, a.n], [b.p, -z, b.n], [b.p, z, b.n], [a.p, -z, a.n], [b.p, z, b.n], [a.p, z, a.n]);
+    if (i < 1 || i > round.length - 2) return;
+    face([round[0].p, z, [0, 0, 1]], [a.p, z, [0, 0, 1]], [b.p, z, [0, 0, 1]]);
+    face([round[0].p, -z, [0, 0, -1]], [b.p, -z, [0, 0, -1]], [a.p, -z, [0, 0, -1]]);
+  });
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+}
+
 // Static parts, gathered by material and merged into one mesh each when done: a cockpit with many
-// small parts stays at a few draw calls.
+// small parts stays at a few draw calls. Boxes and bars laid aboard come out with eased edges;
+// the hull's and the hangar deck's, seen from metres off, stay square, and so does a box that takes
+// no light or carries a picture.
 export function batch() {
   const lots = new Map();
+  const boxes = new Map();                          // each box laid, and whether it runs on into the next
   const matrix = new THREE.Matrix4();
   const turn = new THREE.Quaternion();
   const euler = new THREE.Euler();
@@ -148,6 +220,7 @@ export function batch() {
     euler.set(rx, ry, rz, 'YXZ');
     g.applyMatrix4(matrix.compose(spot.set(x, y, z), turn.setFromEuler(euler), one));
     if (!g.attributes.normal) g.computeVertexNormals();
+    if (geometry.type === 'BoxGeometry') boxes.set(g, false);
     if (!lots.has(material)) lots.set(material, []);
     lots.get(material).push(g);
     return g;
@@ -157,18 +230,22 @@ export function batch() {
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
     g.applyMatrix4(placed);
     if (!g.attributes.normal) g.computeVertexNormals();
+    if (geometry.type === 'BoxGeometry') boxes.set(g, false);
     if (!lots.has(material)) lots.set(material, []);
     lots.get(material).push(g);
     return g;
   }
   // A box of w by h running from a to b, longer by `grow` so that corners close.
   function bar(a, b, w, h, material, grow = 0) {
-    put(new THREE.BoxGeometry(w, h, 1), material, barMatrix(a, b, grow));
+    boxes.set(put(new THREE.BoxGeometry(w, h, 1), material, barMatrix(a, b, grow)), grow < 0.024);
   }
   // Merge everything added into `parent`, one mesh for each material. Returns the meshes.
   function done(parent, shadow = true) {
     const made = [];
-    for (const [material, list] of lots) {
+    const near = aboard(parent);
+    for (const [material, laid] of lots) {
+      const ease = near && material.isMeshStandardMaterial && !material.map;
+      const list = laid.map((g) => (ease && boxes.has(g) ? eased(g, boxes.get(g)) : g));
       const count = list.reduce((sum, g) => sum + g.attributes.position.count, 0);
       const position = new Float32Array(count * 3);
       const normal = new Float32Array(count * 3);
@@ -189,6 +266,7 @@ export function batch() {
       made.push(place(parent, new THREE.Mesh(merged, material), 0, 0, 0, shadow));
     }
     lots.clear();
+    boxes.clear();
     return made;
   }
   return { add, put, bar, done };
