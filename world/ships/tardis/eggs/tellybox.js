@@ -1,14 +1,14 @@
-// A portable television of 1953 in walnut and cream bakelite, left among the spares with its flex coiled
-// beside it and its plug in nothing. Click it: a dot, a line, a picture that rolls, and the test card,
+// A portable television of 1953 in walnut and dark bakelite, left among the spares with its flex coiled
+// beside it and its plug in nothing. She is there even before switch-on. Click it: a dot, a line, a picture that rolls, and the test card,
 // with a mark for everyone at work (after six it is the night programme). Click again: the announcer,
-// very prim, leans in, and static feels its way out of the glass towards you. Click again: she objects,
+// open mouthed, leans in, and static feels its way out of the glass towards you. Click again: she objects,
 // and goes to a line, a dot and a tut. The lower knob changes the channel: fog, a rocket, a weather
 // map with two suns. Once she is on, she is on all of them.
-import { THREE, canvasTex, clamp, mix, ease, bump, out, clockwork, spring, sounds, mat, metals, stuffs, glass, lathe, cut, shape, roundRect, put, group, shade, halo, crew, weld, bar, sheet, block, tiled, cloud, hash, gallifreyan, ring, disc, FACE, TAU } from './craft.js';
+import { THREE, canvasTex, clamp, mix, ease, bump, out, clockwork, spring, sounds, mat, metals, stuffs, glass, lathe, cut, shape, roundRect, put, group, shade, halo, crew, bar, sheet, block, tiled, cloud, hash, gallifreyan, ring, disc, FACE, TAU } from './craft.js';
 
 const [W, H, D] = [0.22, 0.185, 0.15];
 const FOOT = 0.009;
-const [SX, SY, SW, SH] = [-0.026, 0.014, 0.142, 0.112];      // the screen: its middle on the face, its size
+const [SX, SY, SW, SH] = [-0.023, 0.014, 0.149, 0.127];      // the screen: its middle on the face, its size
 const [PW, PH] = [128, 102];                                  // the picture
 
 ///////////////
@@ -116,43 +116,110 @@ function weather(pen, t) {
   pen.fillText('41', 60, 50); pen.fillText('-6', 62, 78);
 }
 
-// The announcer, in a few strokes. near 0..1 how far she has leaned in; mouth 0..1 open; cross 0..1.
+// The picture flares blue-white. The key light burns out half her face and leaves the other
+// half in blue shadow. Draw at the tube's scale so the lips and eyes can still move.
 function announcer(pen, t, near, mouth, cross, look) {
-  const k = mix(0.86, 1.62, near);
+  const navy = '#020C25';
+  const ink = '#002557';
+  const blue = '#0065BC';
+  const ice = '#66F6FF';
+  const white = '#FCFFFF';
+  const ramp = (x, y, u, v, stops) => {
+    const g = pen.createLinearGradient(x, y, u, v);
+    for (const [p, c] of stops) g.addColorStop(p, c);
+    return g;
+  };
+  const fill = (color, x, y, ...curves) => {
+    pen.fillStyle = color;
+    pen.beginPath();
+    pen.moveTo(x, y);
+    for (const c of curves) {
+      if (c.length === 2) pen.lineTo(...c);
+      else pen.quadraticCurveTo(...c);
+    }
+    pen.fill();
+  };
+  const oval = (color, x, y, w, h, tilt = 0) => {
+    pen.fillStyle = color;
+    pen.beginPath(); pen.ellipse(x, y, w, h, tilt, 0, TAU); pen.fill();
+  };
   pen.save();
-  pen.translate(64 + Math.sin(t * 0.9) * 1.5, mix(50, 53, near));
-  pen.rotate(Math.sin(t * 0.7) * 0.05 * (1 - cross));
-  pen.scale(k, k);
-  const fillOf = (v, path) => { pen.fillStyle = grey(v); pen.beginPath(); path(); pen.fill(); };
-  // Frock, neck and pearls.
-  fillOf(48, () => { pen.moveTo(-46, 66); pen.quadraticCurveTo(-42, 38, -13, 33); pen.lineTo(0, 46); pen.lineTo(13, 33); pen.quadraticCurveTo(42, 38, 46, 66); });
-  fillOf(196, () => { pen.moveTo(-8, 16); pen.lineTo(8, 16); pen.lineTo(14, 34); pen.lineTo(0, 47); pen.lineTo(-14, 34); });
-  pen.fillStyle = grey(255);
-  for (let i = -5; i <= 5; i += 1) disc(pen, i * 2.4, 35.5 - i * i * 0.24, 1.35);
-  // Hair, set that morning and not to be touched.
-  pen.fillStyle = grey(58);
-  for (const [x, y, r] of [[0, -20, 15], [-13, -14, 10], [13, -14, 10], [-18, -2, 8], [18, -2, 8], [-17, 10, 7.5], [17, 10, 7.5]]) disc(pen, x, y, r);
-  pen.strokeStyle = grey(136); pen.lineWidth = 1.3;
-  for (const s of [-1, 1]) for (const [x, y, r] of [[8, -22, 9], [18, -3, 5], [17, 10, 4.5]]) { pen.beginPath(); pen.arc(x * s, y, r, Math.PI * 1.1, Math.PI * 1.8); pen.stroke(); }
-  fillOf(226, () => pen.ellipse(0, 0, 14, 18.5, 0, 0, TAU));
-  // The wave over her brow.
-  fillOf(58, () => { pen.moveTo(-15, -4); pen.quadraticCurveTo(-13, -20, 4, -20); pen.quadraticCurveTo(15, -18, 15, -4); pen.quadraticCurveTo(10, -14, 1, -13); pen.quadraticCurveTo(-10, -12, -15, -4); });
-  const blink = Math.sin(t * 1.9) > 0.985 ? 0.15 : 1;
-  for (const s of [-1, 1]) {
-    fillOf(255, () => pen.ellipse(s * 6, -2, 3.7, 2.5 * blink + near * 0.6, 0, 0, TAU));
-    pen.fillStyle = grey(14); disc(pen, s * 6 + look * 1.5, -1.9, 1.75 * blink);
-    pen.strokeStyle = grey(24); pen.lineWidth = 1.2;
-    pen.beginPath(); pen.moveTo(s * 2.4, -2.8); pen.quadraticCurveTo(s * 6, -6.2, s * 10.4, -4); pen.stroke();
-    pen.lineWidth = 1.1;
-    pen.beginPath(); pen.moveTo(s * 2.6, mix(-7.6, -5.4, cross)); pen.quadraticCurveTo(s * 6.6, mix(-11.4, -8.6, cross), s * 10.8, mix(-7.6, -9.6, cross)); pen.stroke();
+  pen.translate(64 + 1.2 * Math.sin(t * 0.9), 42 + 6 * near);
+  pen.scale(1 + near * 0.52, 1 + near * 0.57);
+  pen.rotate(0.025 + 0.045 * Math.sin(t * 0.7) * (1 - cross));
+  pen.translate(-64, -42);
+
+  // Shoulders and wide, turned-back collar. The neck catches the same light as the jaw.
+  fill(ink, -7, 106, [6, 83, 29, 80], [48, 69], [77, 67], [125, 87], [139, 110]);
+  fill(white, 0, 99, [11, 82, 28, 81], [44, 74], [23, 86], [8, 91]);
+  fill(ice, 82, 72, [111, 78, 130, 101], [109, 87], [93, 84]);
+  fill(ramp(31, 85, 62, 92, [[0, blue], [0.65, ice], [1, white]]),
+    18, 106, [35, 84, 47, 76], [51, 54], [77, 51], [77, 70, 83, 75], [90, 92, 101, 106]);
+  fill(navy, 11, 106, [19, 90, 45, 70], [45, 83], [32, 90, 28, 106]);
+  fill(navy, 76, 106, [82, 80, 78, 65], [94, 78], [87, 79], [99, 106]);
+  fill(ice, 85, 78, [88, 87], [90, 104], [86, 97]);
+
+  // A lacquered wave swept off the forehead, lit along the crown.
+  fill(navy, 43, 56, [31, 48, 34, 28], [31, 9, 48, 3], [65, -7, 84, 5],
+    [101, 7, 99, 26], [100, 39, 82, 51], [79, 42]);
+  fill(blue, 35, 26, [36, 8, 52, 3], [70, -4, 83, 6], [55, -1, 43, 15]);
+  fill(ice, 45, 8, [59, -1, 74, 4], [60, 2, 57, 6]);
+  fill(blue, 82, 8, [106, 12, 94, 34], [93, 19, 82, 16]);
+  fill(ice, 85, 10, [95, 13, 96, 22], [93, 16, 88, 15]);
+  for (let i = 0; i < 13; i += 1) {
+    const x = 51 + 2.4 * i;
+    const y = 7 + 0.032 * (x - 64) ** 2;
+    fill(i % 3 ? ink : blue, x, y, [x + 8, y + 3, x + 10, y + 8], [x + 6, y + 3]);
   }
-  pen.strokeStyle = grey(150); pen.lineWidth = 0.9;
-  pen.beginPath(); pen.moveTo(0.8, -1); pen.lineTo(1.6, 4.6); pen.lineTo(-1.2, 5); pen.stroke();
-  // The smile, which does not reach.
-  const wide = mix(6, 7.6, near) * (1 - 0.5 * cross);
-  fillOf(26, () => { pen.moveTo(-wide, 9 + cross); pen.quadraticCurveTo(-2, 7.6, 0, 8.8); pen.quadraticCurveTo(2, 7.6, wide, 9 + cross); pen.quadraticCurveTo(0, 13.5 + mouth * 6, -wide, 9 + cross); });
-  if (cross < 0.5) fillOf(250, () => { pen.moveTo(-wide * 0.74, 9.4); pen.lineTo(wide * 0.74, 9.4); pen.quadraticCurveTo(0, 11.4 + mouth, -wide * 0.74, 9.4); });
+  const skin = ramp(42, 32, 75, 41, [[0, ink], [0.23, blue], [0.47, ice], [0.68, white], [1, white]]);
+  oval(white, 82, 41, 4.4, 7.5, 0.3);
+  fill(skin, 44, 32, [47, 14, 61, 15], [74, 22, 81, 21], [88, 32, 79, 49],
+    [75, 58, 66, 64 + mouth * 2], [59, 68 + mouth, 53, 61], [40, 47, 44, 32]);
+  fill(ink, 41, 39, [41, 13, 54, 11], [66, 10, 82, 18], [70, 23, 57, 16], [50, 21, 41, 39]);
+  fill(ice, 46, 43, [50, 36, 59, 34], [50, 49], [51, 58]);
+  fill(ramp(54, 35, 63, 38, [[0, ice], [0.65, blue], [1, ink]]),
+    54, 47, [60, 39, 60, 31], [63, 32], [61, 40, 64, 44], [60, 44, 54, 47]);
+  fill(ink, 56, 45, [57, 42, 62, 45], [60, 47]);
+  fill(ice, 65, 43, [67, 46], [70, 43], [65, 46]);
+
+  const blink = Math.sin(t * 1.9) > 0.985 ? 0.12 : 1;
+  for (const s of [-1, 1]) {
+    pen.save();
+    pen.translate(63 + 9 * s, 31);
+    const brow = -5 + cross * 3;
+    fill(s < 0 ? navy : blue, -6 * s, brow, [0, -11, 7 * s, -6], [3 * s, -7, -5 * s, brow + 2]);
+    pen.scale(1, blink);
+    fill(s < 0 ? ink : '#34C9F9', -6, 1, [-2, -5, 6, -1], [2, 4, -6, 1]);
+    fill(white, -4, 1, [0, -2, 4, 0], [0, 3, -4, 1]);
+    oval(ink, look, 0, 2.35, 2.2);
+    oval(ice, look - 0.6, -0.6, 0.6, 0.5);
+    fill(ink, -6, 0, [-2, -5, 6, -1], [2, -2, -6, 1]);
+    pen.restore();
+  }
+  // An open vowel, teeth picked out against a nearly black throat.
+  const drop = 3 + 5.5 * mouth;
+  pen.save();
+  pen.translate(61, 50);
+  pen.scale(1 - 0.23 * cross, 1);
+  fill(blue, -8, 1, [-4, -4, 0, -2], [6, -4, 8, 1], [6, drop + 4, 0, drop + 2], [-7, drop + 2, -8, 1]);
+  fill(navy, -6.8, 1, [-1, -1.6, 6.7, 1], [6, drop + 1, 0, drop], [-6, drop, -6.8, 1]);
+  fill(white, -5, 0, [0, -1.5, 5, 0], [4, 2.1], [-3, 2.3]);
+  oval(ice, 1, drop + 1, 3.5, 0.9);
+  oval(white, 2, drop + 2.2, 2.4, 0.4);
   pen.restore();
+  pen.restore();
+}
+
+// The curtains are almost lost in the blacks, except for two bright vertical folds.
+function studio(pen) {
+  pen.fillStyle = '#010E29';
+  pen.fillRect(0, 0, PW, PH);
+  for (const x of [9, 36, 100, 117]) {
+    const lit = pen.createLinearGradient(x - 6, 0, x + 4, 0);
+    lit.addColorStop(0, '#01112F'); lit.addColorStop(0.58, x < 40 ? '#074B8F' : '#032453'); lit.addColorStop(1, '#010D28');
+    pen.fillStyle = lit;
+    pen.fillRect(x - 6, 0, 10, PH);
+  }
 }
 
 ///////////////
@@ -165,11 +232,12 @@ const creamMap = () => { const m = tiled(canvasTex(256, 256, (pen, w, h) => {
   for (let k = 0; k < 60; k += 1) { pen.fillStyle = 'rgba(110,72,34,' + 0.22 * hash(k) + ')'; disc(pen, hash(k * 3) * w, hash(k * 7) * h, 0.5 + hash(k * 5)); }
 })); m.repeat.set(5, 5); return m; };
 
+const unplugged = 'Not plugged in. It has never minded';
 export default {
-  id: 'tellybox', line: 'Not plugged in. It has never minded',
+  id: 'tellybox', line: unplugged,
   build() {
     const g = new THREE.Group();
-    shade(g, W * 0.56, D * 0.62, 0.7);
+    const shadow = shade(g, W * 0.56, D * 0.62, 0.7);
     const play = clockwork();
     const set = group(g, [0, 0, 0]);
     const body = group(set);
@@ -179,9 +247,9 @@ export default {
     const brass = metals.brass();
     // Its own walnut and hide, darker than the ship's: it has stood in a shop window.
     const [walnut, hide] = [stuffs.walnut().clone(), stuffs.hide().clone()];
-    walnut.color.set('#A06A40'); walnut.envMapIntensity = 0.4;
+    walnut.color.set('#725039'); walnut.envMapIntensity = 0.4;
     hide.color.set('#8A5636'); hide.envMapIntensity = 0.8;
-    const cream = mat('#FFFFFF', { rough: 0.3, map: creamMap() });
+    const surround = mat('#332A2A', { rough: 0.32, map: creamMap(), shine: 0.48 });
     const brown = mat('#4A2A1A', { rough: 0.24, shine: 1.3 });
     const dark = mat('#14100D', { rough: 0.7 });
     still.put(walnut, cut(roundRect(W - 0.01, H - 0.01, 0.026), D, 0.005, 7), [0, mid, -D / 2]);
@@ -189,7 +257,7 @@ export default {
     const slits = [];
     for (let k = 0; k < 6; k += 1) { const s = new THREE.Path(); const y = 0.065 - k * 0.0092; s.moveTo(0.06, y - 0.0031); s.lineTo(0.09, y - 0.0031); s.absarc(0.09, y, 0.0031, -Math.PI / 2, Math.PI / 2, false); s.lineTo(0.06, y + 0.0031); s.absarc(0.06, y, 0.0031, Math.PI / 2, Math.PI * 1.5, false); slits.push(s); }
     const hole = new THREE.Path(roundRect(SW, SH, 0.026).getPoints(7).map((p) => new THREE.Vector2(p.x + SX, p.y + SY)));
-    still.put(cream, cut(shape(roundRect(W - 0.018, H - 0.018, 0.021), [hole, ...slits]), 0.011, 0.0014, 5), [0, mid, face - 0.001]);
+    still.put(surround, cut(shape(roundRect(W - 0.018, H - 0.018, 0.021), [hole, ...slits]), 0.011, 0.0014, 5), [0, mid, face - 0.001]);
     still.put(dark, new THREE.PlaneGeometry(0.044, 0.06), [0.075, mid + 0.042, face + 0.0072]);
     // Brass round the tube and round the front.
     const trim = (w, h, r, x, y, z, thick) => {
@@ -211,10 +279,14 @@ export default {
     const top = FOOT + H;
     still.put(hide, sheet(20, 12, (u, v) => { const a = v * TAU; return [(u - 0.5) * 0.112, top + 0.004 + 0.017 * Math.sin(u * Math.PI) ** 0.6 + Math.sin(a) * 0.0024, 0.03 + Math.cos(a) * 0.009]; }, (u, v) => [u * 0.11, v * 0.03], false));
     for (const x of [-1, 1]) still.put(brass, block(0.013, 0.008, 0.021, 0.0016), [x * 0.057, top + 0.0025, 0.03]);
-    // The flex, coiled beside it, and its plug in nothing at all.
-    const flex = [[0.058, mid - 0.048, -D / 2 - 0.012], [0.072, 0.03, -D / 2 - 0.02], [0.09, 0.0035, -0.078]];
-    for (let k = 0; k <= 22; k += 1) { const a = -1.2 - (k / 22) * TAU * 1.9; flex.push([0.143 + Math.cos(a) * (0.024 + 0.003 * Math.sin(k)), 0.003 + k * 0.0002, 0.0 - Math.sin(a) * -0.03 - 0.005]); }
-    flex.push([0.137, 0.0035, 0.045], [0.127, 0.006, 0.066], [0.118, 0.0095, 0.082]);
+    // The flex leaves the underside and coils by the front foot, clear of the
+    // roundels behind the set. Its plug is in nothing at all.
+    const flex = [[0.097, FOOT + 0.001, 0.008], [0.109, 0.004, 0.009], [0.12, 0.0035, 0.006]];
+    for (let k = 0; k <= 24; k += 1) {
+      const a = -2.1 + (k / 24) * TAU * 1.79;
+      flex.push([0.141 + Math.cos(a) * (0.022 + 0.002 * Math.sin(k)), 0.003 + k * 0.0002, 0.03 + Math.sin(a) * 0.026]);
+    }
+    flex.push([0.115, 0.006, 0.056], [0.122, 0.0075, 0.071], [0.115, 0.0125, 0.088]);
     still.put(mat('#5A3A24', { rough: 0.8 }), bar(flex, 0.0024, 88, 5));
     const plug = group(body, [0.106, 0.0125, 0.103], [0, -0.52, 0]);
     const pins = crew(plug);
@@ -237,7 +309,7 @@ export default {
       disc(pen, 95, 38, 4);
     }) });
     still.put(brass, cut(roundRect(0.066, 0.0185, 0.003), 0.0022, 0.0006, 5), [SX, mid - 0.0645, face + 0.0095]);
-    const name = put(body, new THREE.PlaneGeometry(0.0625, 0.0156), plate, [SX, mid - 0.0645, face + 0.01185]);
+    put(body, new THREE.PlaneGeometry(0.0625, 0.0156), plate, [SX, mid - 0.0645, face + 0.01185]);
     still.done();
     // The notice on its back.
     put(body, new THREE.PlaneGeometry(0.066, 0.0248), mat('#FFFFFF', { rough: 0.9, map: canvasTex(320, 120, (pen, w, h) => {
@@ -282,12 +354,12 @@ export default {
       const [a, b] = [x * Math.sqrt(1 - 0.17 * y * y), y * Math.sqrt(1 - 0.17 * x * x)];
       return [a * (SW / 2) * 1.045, b * (SH / 2) * 1.045, lift + 0.0125 * (1 - (a * a + b * b) / 1.7)];
     }, uv);
-    const picture = canvasTex(PW, PH, (pen) => blank(pen, 40));
+    const picture = canvasTex(PW * 2, PH * 2, (pen) => { pen.scale(2, 2); blank(pen, 40); });
     const pen = picture.image.getContext('2d');
     const tube = put(body, bulge(0, (u, v) => [u, v]), new THREE.MeshBasicMaterial({ map: picture, toneMapped: false, fog: false }), [SX, mid + SY, face + 0.0045]);
     const pane = put(body, bulge(0.0012, (u, v) => [u, v]), glass('#DCE8E4', { body: 0.03, edge: 0.45, rough: 0.05, shine: 1 }), [SX, mid + SY, face + 0.0045]);
     pane.renderOrder = 2;
-    const shine = halo(body, '#A8C8E8', 0.23, [SX, mid + SY, face + 0.03], 0);
+    const shine = halo(body, '#43CDFF', 0.23, [SX, mid + SY, face + 0.03], 0);
 
     // The static that feels its way out: five fingers, each a ribbon turned to the eye.
     const [FINGERS, STEPS] = [5, 14];
@@ -308,8 +380,8 @@ export default {
     bolts.frustumCulled = false; bolts.visible = false; bolts.renderOrder = 4; bolts.raycast = () => {};
     const tips = Array.from({ length: FINGERS }, () => halo(body, '#FF9AD8', 0.022, [0, 0, 0], 0));
 
-    // mode: off, warm, card, she, going. since: when it began.
-    const state = { mode: 'off', since: 0, count: 0, chan: 0, turn: 0, flip: -9, drawn: -1, near: 0, reach: 0, cross: 0, now: 0 };
+    // mode: still, warm, card, she, going, off. since: when it began.
+    const state = { mode: 'still', since: 0, count: 0, chan: 0, turn: 0, flip: -9, drawn: -1, near: 0, reach: 0, cross: 0, now: 0 };
     const jolt = spring(0, 17, 0.16);
     const wag = spring(0, 9, 0.1);
     const nob = spring(0, 24, 0.5);
@@ -324,20 +396,29 @@ export default {
       pen.globalAlpha = 1;
       if (mode === 'off') { blank(pen, 40); const s = pen.createRadialGradient(52, 38, 4, 64, 50, 76); s.addColorStop(0, 'rgba(122,134,124,0.85)'); s.addColorStop(1, 'rgba(24,30,27,0.95)'); pen.fillStyle = s; pen.fillRect(0, 0, PW, PH); return; }
       const scene = () => {
-        const list = ctx.sessions ?? null;
-        const working = list ? list.filter((s) => /work|busy|run/i.test(s.status ?? '')).length : null;
-        [() => card(pen, t, working, ctx.hour >= 18 || ctx.hour < 5), () => fog(pen, t), () => rocket(pen, t), () => weather(pen, t)][state.chan]();
-        // Every other time she cannot wait, and looks in while it rolls.
+        if (mode === 'still') {
+          // An impossible still on the unplugged set. The first press starts the warm-up
+          // as usual, and switching her off deliberately leaves the tube completely dark.
+          studio(pen);
+          announcer(pen, 0, 0.08, 1, 0, 0);
+          return;
+        }
+        const broadcast = mode === 'she' || mode === 'going';
+        if (!broadcast || state.chan !== 0) {
+          const list = ctx.sessions ?? null;
+          const working = list ? list.filter((s) => /work|busy|run/i.test(s.status ?? '')).length : null;
+          [() => card(pen, t, working, ctx.hour >= 18 || ctx.hour < 5), () => fog(pen, t), () => rocket(pen, t), () => weather(pen, t)][state.chan]();
+        }
         if (mode === 'warm' && state.count % 2 === 0 && age > 2 && age < 2.8) announcer(pen, t, 1, 0.1, 0, 0);
-        if (mode === 'she' || mode === 'going') {
-          if (state.chan === 0) for (let k = 0; k < 16; k += 1) { const s = pen.createLinearGradient(k * 8, 0, k * 8 + 8, 0); s.addColorStop(0, grey(74)); s.addColorStop(0.55, grey(142)); s.addColorStop(1, grey(74)); pen.fillStyle = s; pen.fillRect(k * 8, 0, 8.5, PH); }
-          else { pen.fillStyle = grey(110, 0.3); pen.fillRect(0, 0, PW, PH); }
+        if (broadcast) {
+          if (state.chan === 0) studio(pen);
+          else { pen.fillStyle = 'rgba(0,25,68,0.66)'; pen.fillRect(0, 0, PW, PH); }
           const talk = mode === 'going' ? 1 : clamp(age / 0.5) * (0.3 + 0.7 * Math.abs(Math.sin(t * 8.5) * Math.sin(t * 3.1))) * (age < 5.6 ? 1 : 0.12);
           announcer(pen, t, state.near, talk, state.cross, clamp((ctx.eye?.x ?? 0) * 3, -1, 1));
           if (state.reach > 0.02) { pen.fillStyle = 'rgba(255,60,170,' + 0.2 * state.reach + ')'; pen.fillRect(0, 0, PW, PH); }
         }
       };
-      const squeeze = (w, h) => { const c = picture.image; pen.save(); pen.globalCompositeOperation = 'copy'; pen.drawImage(c, 0, 0, PW, PH, (PW - w) / 2, (PH - h) / 2, w, h); pen.restore(); };
+      const squeeze = (w, h) => { const c = picture.image; pen.save(); pen.globalCompositeOperation = 'copy'; pen.drawImage(c, 0, 0, c.width, c.height, (PW - w) / 2, (PH - h) / 2, w, h); pen.restore(); };
       const beam = (w, h, a) => { const s = pen.createRadialGradient(64, 51, 0, 64, 51, 1); s.addColorStop(0, grey(255, a)); s.addColorStop(0.35, grey(245, a * 0.8)); s.addColorStop(1, grey(200, 0)); pen.save(); pen.translate(64, 51); pen.scale(w, h); pen.translate(-64, -51); pen.fillStyle = s; pen.fillRect(63, 50, 2, 2); pen.restore(); };
       // Reception is poor in flight, and worse near a sonic.
       const poor = (ctx.phase && ctx.phase !== 'docked' ? 0.2 : 0.06) + 0.5 * (ctx.buzz ?? 0);
@@ -357,13 +438,33 @@ export default {
         // The picture rolls, slower and slower, until it holds.
         const p = clamp((age - 1.5) / 2);
         const roll = Math.round((((1 - out(p)) * 3.0) % 1) * PH);
-        if (roll > 0) { const c = picture.image; pen.save(); pen.globalCompositeOperation = 'copy'; pen.drawImage(c, 0, roll); pen.restore(); pen.fillStyle = grey(8); pen.fillRect(0, roll - 7, PW, 7); pen.globalCompositeOperation = 'destination-over'; blank(pen, 118); pen.globalCompositeOperation = 'source-over'; }
+        if (roll > 0) { const c = picture.image; pen.save(); pen.globalCompositeOperation = 'copy'; pen.drawImage(c, 0, roll, PW, PH); pen.restore(); pen.fillStyle = grey(8); pen.fillRect(0, roll - 7, PW, 7); pen.globalCompositeOperation = 'destination-over'; blank(pen, 118); pen.globalCompositeOperation = 'source-over'; }
         snow = 0.5 * (1 - p) + poor;
       }
       snow = Math.max(snow, 0.95 * (1 - clamp((t - state.flip) / 0.55)), mode === 'she' ? 0.6 * (1 - clamp(age / 0.5)) : 0);
       for (let k = 0; k < 60 + 420 * snow; k += 1) { const n = k + (t % 97) * 31; pen.fillStyle = grey(hash(n) > 0.5 ? 250 : 10, 0.2 + 0.7 * snow); pen.fillRect(hash(n * 1.7) * PW, hash(n * 2.3) * PH, 1 + 4 * snow * hash(n * 3.1), 1); }
-      pen.fillStyle = 'rgba(0,0,0,0.13)';
-      for (let y = 0; y < PH; y += 2) pen.fillRect(0, y, PW, 1);
+      const wire = mode === 'still' || mode === 'she' || mode === 'going';
+      if (wire) {
+        // Halation on the glass and a weak copy of the picture delayed along each line.
+        pen.save();
+        pen.filter = 'blur(1.6px)';
+        pen.globalAlpha = 0.64;
+        pen.drawImage(picture.image, 0, 0, PW, PH);
+        pen.globalCompositeOperation = 'screen';
+        pen.globalAlpha = 0.48;
+        pen.filter = 'blur(4px)';
+        pen.drawImage(picture.image, 1.3, 0, PW, PH);
+        pen.restore();
+      }
+      for (let y = 0; y < PH; y += 2) {
+        pen.fillStyle = 'rgba(0,14,48,' + (0.14 + 0.18 * hash(y * 4.1)) + ')';
+        pen.fillRect(0, y, PW, 0.65);
+        if (!wire) continue;
+        pen.fillStyle = 'rgba(104,240,255,0.42)';
+        pen.fillRect(41 + 13 * hash(y), y + 1, 3 + 9 * hash(y * 7), 0.5);
+        pen.fillStyle = 'rgba(0,55,144,0.27)';
+        pen.fillRect(45 + 14 * hash(y * 4.3), y, 2 + 10 * hash(y * 8.4), 0.5);
+      }
       const bandY = ((t * 26) % (PH + 40)) - 20;
       pen.fillStyle = grey(255, 0.06); pen.fillRect(0, bandY, PW, 14);
       const edge = pen.createRadialGradient(64, 51, 38, 64, 51, 82);
@@ -374,7 +475,7 @@ export default {
     return {
       group: g,
       parts: { set: body, channel },
-      line: () => ({ off: 'Not plugged in. It has never minded', warm: 'Give it a moment. It is 1953', card: 'Normal service. Tap it, she comes on', she: 'She would like you to lean in', going: 'Well! Really' })[state.mode],
+      line: () => ({ still: unplugged, off: unplugged, warm: 'Give it a moment. It is 1953', card: 'Normal service. Tap it, she comes on', she: 'She would like you to lean in', going: 'Well! Really' })[state.mode],
       click(part, ctx) {
         if (part === 'channel') {
           state.turn += 1;
@@ -392,7 +493,7 @@ export default {
         if (play.busy) return;
         jolt.push(0.7); wag.push(1.6);
         sounds.click(0, 0.08, 1300); sounds.struck(170, { of: 'wood', level: 0.09, len: 1 });
-        if (state.mode === 'off') {
+        if (state.mode === 'off' || state.mode === 'still') {
           state.count += 1; nob.to = -1.9; state.chan = 0;
           enter('warm');
           sounds.tone(50, { at: 0.1, len: 3.4, level: 0.05, wave: 'triangle', attack: 1 });
@@ -422,21 +523,25 @@ export default {
         }
       },
       frame(t, dt, ctx) {
-        if (state.mode !== 'off' && dt > 2) state.since += dt - 0.05;
+        const idle = state.mode === 'off' || state.mode === 'still';
+        if (!idle && dt > 2) state.since += dt - 0.05;
         state.now = t;
         play.tick(t);
         body.rotation.z = channel.parent.rotation.z = 0;
         const j = jolt.tick(dt);
+        const shelf = 1 - (ctx.k ?? 0);
+        set.rotation.y = shadow.rotation.y = shelf * 0.83;
+        set.position.z = shadow.position.z = shelf * 0.014;
         set.rotation.z = clamp(j, -0.2, 0.2) * 0.12;
         set.position.y = Math.abs(set.rotation.z) * W * 0.42;
         aerial.rotation.z = wag.tick(dt) * 0.35;
         aerial.rotation.y = 0.42 + wag.value * 0.5;
         power.rotation.z = 0.6 + nob.tick(dt);
         channel.rotation.z = twist.tick(dt);
-        // Twelve pictures a second, and none once it is off.
-        if (state.mode === 'off' ? state.drawn < 0 : Math.abs(t - state.drawn) >= 1 / 12) { draw(t, ctx); picture.needsUpdate = true; state.drawn = Math.max(0, t); }
-        const on = { off: 0, warm: clamp((t - state.since - 0.6) / 2.4), card: 1, she: 1, going: 1 - clamp((t - state.since - 0.8) / 0.4) }[state.mode];
-        shine.material.opacity = 0.13 * on * (0.95 + 0.05 * Math.sin(t * 21) * Math.sin(t * 13));
+        // Twelve pictures a second during a broadcast. Paint a still only once.
+        if (idle ? state.drawn < 0 : Math.abs(t - state.drawn) >= 1 / 12) { draw(t, ctx); picture.needsUpdate = true; state.drawn = Math.max(0, t); }
+        const on = { still: 1, off: 0, warm: clamp((t - state.since - 0.6) / 2.4), card: 1, she: 1, going: 1 - clamp((t - state.since - 0.8) / 0.4) }[state.mode];
+        shine.material.opacity = 0.21 * on * (0.95 + 0.05 * Math.sin(t * 21) * Math.sin(t * 13));
         // The fingers grope towards the eye, bending, never quite there.
         const r = state.reach;
         bolts.visible = r > 0.01;
