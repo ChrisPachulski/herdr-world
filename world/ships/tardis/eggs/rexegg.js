@@ -1,16 +1,16 @@
-// The egg under the console, kept in the warm by the roots of the heart: scaly, pale blue-grey, 13 cm
-// tall, little fleshy fronds at its crown, on a nest of copper wire and a tea towel. A second chance.
+// The egg under the console, kept in the warm by the roots of the heart: leathery, olive brown, 13 cm
+// tall, curling feelers at its crown, on a nest of copper wire and a tea towel. A second chance.
 // Click 1: it warms from inside, a shape turns over in it, and it rocks. Click 2: a crack runs round, a
 // piece of shell is pushed out, and one round dark eye looks at the owner, follows them and blinks.
 // Click 3: a small green claw feels round the edge, holds itself out, is offered nothing, draws the piece
 // of shell back and shuts the door. It fits exactly. A hiccup. In flight it hums.
 import {
-  THREE, canvasTex, dataTex, sheet, bar, weld, crew, hash, TAU,
+  THREE, canvasTex, reliefOf, sheet, bar, weld, crew, hash, TAU,
   clamp, mix, ease, bump, out, back, mat, metals, put, group, shade, halo, motes, clockwork, spring, sounds,
 } from './craft.js';
 
 const TALL = 0.065;                                 // half its height
-const WIDE = 0.0465;                                // half its width
+const WIDE = 0.054;                                 // half its width
 const LAT = 0.36;                                   // how far up the door is
 const COLS = 64;
 const D = new THREE.Vector3(0, Math.sin(LAT), Math.cos(LAT));
@@ -23,9 +23,12 @@ function shellAt(dir, deep = 0) {
   const c = Math.sqrt(Math.max(0, 1 - s * s));
   const round = Math.hypot(dir.x, dir.z) || 1;
   const [ox, oz] = [dir.x / round, dir.z / round];
-  const slope = WIDE * (-s - 0.17 * (c * c - s * s));
+  // The shoulders swell towards the crown. Use the same slope for the lid and its socket.
+  const shoulder = Math.max(0, s);
+  const width = 1 - 0.045 * s + 0.23 * shoulder ** 2;
+  const slope = WIDE * (-s * width + c * c * (0.46 * shoulder - 0.045));
   const n = V(ox * TALL * c, -slope, oz * TALL * c).normalize();
-  const r = WIDE * c * (1 - 0.17 * s);
+  const r = WIDE * c * width;
   return { p: V(ox * r, TALL + TALL * s, oz * r).addScaledVector(n, -deep), n };
 }
 // The broken edge of the door: how far from the door's middle it runs, all the way round.
@@ -34,65 +37,59 @@ const way = (k, rho) => { const a = (k / COLS) * TAU; return D.clone().multiplyS
 
 // A piece of the shell, laid out in rings round the door: the door itself or all the rest, its outer or inner face.
 function piece(door, rows, deep) {
-  const halves = [[0, COLS / 2, 1], [COLS / 2, COLS, -1]].map(([from, to, side]) => {
-    const [position, normal, uv, index] = [[], [], [], []];
-    const n = to - from + 1;
-    for (let j = 0; j <= rows; j += 1) for (let k = from; k <= to; k += 1) {
-      const t = j / rows;
-      const dir = way(k, door ? jag(k) * t : mix(jag(k), Math.PI, t ** 1.1));
-      const at = shellAt(dir, deep);
-      if (deep) at.n.negate();
-      position.push(at.p.x, at.p.y, at.p.z);
-      normal.push(at.n.x, at.n.y, at.n.z);
-      const lon = Math.abs(dir.x) < 1e-7 ? (dir.z < 0 ? Math.PI * side : 0) : Math.atan2(dir.x, dir.z);
-      uv.push(lon / TAU + 0.5, Math.asin(clamp(dir.y, -1, 1)) / Math.PI + 0.5);
-      if (j < rows && k < to) {
-        const a = j * n + k - from;
-        const [b, c, d] = [a + n, a + n + 1, a + 1];
-        if (deep) index.push(a, b, c, a, c, d); else index.push(a, c, b, a, d, c);
-      }
+  const [position, normal, uv, index] = [[], [], [], []];
+  const n = COLS + 1;
+  for (let j = 0; j <= rows; j += 1) for (let k = 0; k <= COLS; k += 1) {
+    const t = j / rows;
+    const rho = door ? jag(k) * t : mix(jag(k), Math.PI, t ** 1.1);
+    const at = shellAt(way(k, rho), deep);
+    if (deep) at.n.negate();
+    position.push(at.p.x, at.p.y, at.p.z);
+    normal.push(at.n.x, at.n.y, at.n.z);
+    // Project from the centre of the hatch so no grain pinches at the crown.
+    const angle = TAU * k / COLS;
+    uv.push(0.5 + Math.sin(angle) * rho / TAU, 0.5 + Math.cos(angle) * rho / TAU);
+    if (j < rows && k < COLS) {
+      const a = j * n + k;
+      const [b, c, d] = [a + n, a + n + 1, a + 1];
+      if (deep) index.push(a, b, c, a, c, d); else index.push(a, c, b, a, d, c);
     }
-    const g = new THREE.BufferGeometry();
-    for (const [name, list, size] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2]]) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(list), size));
-    g.setIndex(index);
-    return g;
-  });
-  return weld(halves);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, list, size] of [['position', position, 3], ['normal', normal, 3], ['uv', uv, 2]]) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(list), size));
+  g.setIndex(index);
+  return g;
 }
 // The thickness of the shell, seen along the break. Drawn from both sides.
 const edge = (deep) => sheet(COLS, 1, (u, v) => { const k = Math.round(u * COLS); return shellAt(way(k, jag(k)), v * deep).p.toArray(); });
 
-// Rows of overlapping scales, each darker at its root, some with a fleck in them.
-const ACROSS = 24;
-const DOWN = 21;
-function scales(pen, w, h, height) {
-  pen.fillStyle = height ? '#000000' : '#5E7480';
+// Irregular patches of horn, raised grains and pits, matched in colour and relief.
+function leather(pen, w, h, height) {
+  pen.fillStyle = height ? '#696969' : '#352D20';
   pen.fillRect(0, 0, w, h);
-  const [sw, sh] = [w / ACROSS, h / DOWN];
-  for (let j = DOWN + 1; j >= 0; j -= 1) for (let i = -1; i <= ACROSS; i += 1) {
-    const x = (i + (j % 2 ? 0.5 : 0) + 0.5) * sw;
-    const y = h - j * sh;
-    const seed = ((i + ACROSS) % ACROSS) * 7.3 + j * 3.1;
-    pen.beginPath();
-    pen.moveTo(x - sw * 0.52, y + sh * 0.75);
-    pen.bezierCurveTo(x - sw * 0.55, y - sh * 0.35, x - sw * 0.2, y - sh * 0.72, x, y - sh * 0.95);
-    pen.bezierCurveTo(x + sw * 0.2, y - sh * 0.72, x + sw * 0.55, y - sh * 0.35, x + sw * 0.52, y + sh * 0.75);
-    pen.closePath();
-    const g = pen.createLinearGradient(0, y - sh * 0.95, 0, y + sh * 0.75);
-    if (height) { g.addColorStop(0, '#8A8A8A'); g.addColorStop(0.14, '#FFFFFF'); g.addColorStop(1, '#303030'); } else {
-      const [hue, light] = [198 + 16 * hash(seed), 66 + 11 * hash(seed + 2)];
-      g.addColorStop(0, 'hsl(' + (hue - 150) + ',26%,' + (light + 12) + '%)');
-      g.addColorStop(0.16, 'hsl(' + hue + ',21%,' + (light + 5) + '%)');
-      g.addColorStop(0.6, 'hsl(' + hue + ',24%,' + (light - 9) + '%)');
-      g.addColorStop(1, 'hsl(' + (hue + 8) + ',28%,' + (light - 30) + '%)');
+  const layer = (count, size, light, dark, depth) => {
+    for (let i = 1; i <= count; i += 1) {
+      const x = hash(i * 17.3 + size) * w;
+      const y = hash(i * 4.9 + size) * h;
+      const r = size * (0.35 + hash(i * 2.91) ** 2);
+      const raised = hash(i * 3.6) > 0.38;
+      const ink = height ? (raised ? '255,255,255' : '0,0,0') : raised ? light : dark;
+      const fade = clamp(10 - 21 * Math.hypot(x / w - 0.5, y / h - 0.5));
+      if (!fade) continue;
+      const opacity = fade * depth * (0.32 + 0.68 * hash(i * 7.8));
+      const g = pen.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(' + ink + ',' + opacity + ')');
+      g.addColorStop(0.55, 'rgba(' + ink + ',' + opacity * 0.67 + ')');
+      g.addColorStop(1, 'rgba(' + ink + ',0)');
+      pen.fillStyle = g;
+      pen.beginPath();
+      pen.ellipse(x, y, r, r * (0.55 + 0.44 * hash(i * 1.77)), TAU * hash(i), 0, TAU);
+      pen.fill();
     }
-    pen.fillStyle = g;
-    pen.fill();
-    pen.strokeStyle = height ? 'rgba(0,0,0,0.9)' : 'rgba(44,60,70,0.55)';
-    pen.lineWidth = height ? 3 : 1.6;
-    pen.stroke();
-    if (!height) for (let f = 0; f < 2; f += 1) { pen.fillStyle = 'rgba(92,84,74,' + 0.4 * hash(seed + f) + ')'; pen.beginPath(); pen.arc(x + (hash(seed + f * 5) - 0.5) * sw * 0.6, y - sh * 0.5 * hash(seed + f * 9), 0.8 + 1.8 * hash(seed + f * 3), 0, TAU); pen.fill(); }
-  }
+  };
+  layer(205, 45, '88,84,55', '20,14,11', 0.51);
+  layer(3900, 7, '119,97,76', '24,16,12', 0.43);
+  layer(6400, 2.2, '166,145,124', '15,10,5', 0.56);
 }
 
 export default {
@@ -141,9 +138,11 @@ export default {
     // The egg, rocking on its foot.
     const egg = group(g, [0, 0.0038, 0], [-0.05, 0, 0.045]);
     const uniforms = { uWarm: { value: 0 }, uTurn: { value: 0 }, uFace: { value: 0 }, uShape: { value: 0 } };
-    const skinMat = mat('#FFFFFF', { map: canvasTex(1024, 512, (pen, w, h) => scales(pen, w, h, false)), rough: 0.42, shine: 0.85 });
-    skinMat.bumpMap = dataTex(512, 256, (pen, w, h) => scales(pen, w, h, true));
-    skinMat.bumpScale = 2.2;
+    const skinMat = mat('#FFFFFF', {
+      map: canvasTex(640, 640, (pen, w, h) => leather(pen, w, h, false)),
+      relief: reliefOf(640, 640, (pen, w, h) => leather(pen, w, h, true), 3.4),
+      rough: 0.48, shine: 0.4,
+    });
     // Light from inside it, and against the light the one who lives there, curled up.
     skinMat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms);
@@ -177,28 +176,36 @@ export default {
     put(lid, piece(true, 4, 0), skinMat);
     put(lid, piece(true, 2, 0.0019), lining);
     put(lid, edge(0.0019), lining);
-    const lie = { p: V(0.005, 0.0435, 0.0595), r: [0.06, 0.12, -0.32] };
+    const lie = { p: V(0.005, 0.0435, 0.0675), r: [0.06, 0.12, -0.32] };
 
     // The crack, which runs round the door before it gives.
     const crack = put(egg, sheet(COLS, 1, (u, v) => { const k = Math.round(u * COLS); return shellAt(way(k + 9, jag(k + 9) + (v - 0.5) * 0.02), -0.00025).p.toArray(); }), mat('#1C1410', { rough: 1, side: THREE.DoubleSide, shine: 0.1 }));
     crack.visible = false;
 
-    // The fronds at its crown, moved as weed is in slow water.
-    const flesh = mat('#C9A3A0', { rough: 0.38, shine: 1.1, glow: '#5A2420', power: 0.35 });
+    // Feelers arch away from separate roots. The tips trail behind the
+    // bends, so sway is weighted by distance along the stem, not by height.
+    const flesh = mat('#482D26', { rough: 0.37, shine: 0.46 });
     const tufts = [];
     const roots = [];
-    const FR = 15;
-    for (let k = 0; k < FR; k += 1) {
-      const inner = k >= 10;
-      const a = (k / (inner ? 5 : 10)) * TAU + hash(k) * 0.4;
-      const from = shellAt(V(Math.sin(a) * (inner ? 0.12 : 0.3), 1, Math.cos(a) * (inner ? 0.12 : 0.3)).normalize(), 0.001).p;
-      const long = (inner ? 0.0185 : 0.0145) * (0.8 + 0.4 * hash(k * 3));
-      const lean = inner ? 0.25 : 0.85;
-      const line = [0, 0.33, 0.66, 1].map((p) => [from.x + Math.sin(a) * long * lean * p ** 1.4, from.y + long * p * (1 - 0.2 * lean * p), from.z + Math.cos(a) * long * lean * p ** 1.4]);
-      const stem = bar(line, (v) => 0.0024 - 0.0013 * v, 6, 6);
-      const tip = new THREE.SphereGeometry(0.00135, 7, 5).translate(...line[3]);
-      for (const part of [stem, tip]) { tufts.push(part); for (let i = 0; i < part.attributes.position.count; i += 1) roots.push([a, from.y, long, k]); }
-    }
+    const curls = [
+      [-0.46, -0.1, [-9, 15, -4], [-8, 24, -8], [9, 25, -10], [26, 20, -6], [31, 16, -2]],
+      [0.18, -0.35, [12, 15, -7], [31, 19, -11], [54, 10, -9], [63, 7, -3], [62, 4, 1]],
+      [0.58, 0.24, [8, 12, 5], [20, 13, 8], [32, 7, 7]],
+      [-0.15, 0.42, [-6, 12, 4], [-5, 18, 12], [2, 16, 22], [6, 13, 25]],
+    ];
+    curls.forEach(([x, z, ...bends], k) => {
+      const from = shellAt(V(x, 1, z).normalize(), 0.0015).p;
+      const line = [from.toArray(), ...bends.map(([dx, dy, dz]) => [from.x + dx / 1000, from.y + dy / 1000, from.z + dz / 1000])];
+      const stem = bar(line, (v) => 0.00095 + 0.0016 * (1 - v) ** 1.6 + 0.0014 * (1 - v) ** 12 + 0.00019 * Math.sin(16 * v), 22, 7);
+      const tip = new THREE.SphereGeometry(0.00105, 8, 5).translate(...line.at(-1));
+      for (const part of [stem, tip]) {
+        tufts.push(part);
+        for (let i = 0; i < part.attributes.position.count; i += 1) {
+          const weight = part === tip ? 1 : Math.floor(i / 8) / 22;
+          roots.push([Math.atan2(x, z), weight ** 1.5, k]);
+        }
+      }
+    });
     const weed = put(egg, weld(tufts), flesh);
     const sea = weed.geometry.attributes.position;
     sea.setUsage(THREE.DynamicDrawUsage);
@@ -307,11 +314,11 @@ export default {
     const shutUp = (eye) => {
       const again = state.n > 3;
       const rim = (a, r = 0.98, off = 0.0045) => { const k = (a / TAU) * COLS; return shellAt(way(k, jag(Math.round(k)) * r), -off).p; };
-      const ask = V(0.009 + 0.05 * Math.tan(eye ? clamp(Math.atan2(eye.x, eye.z), -0.5, 0.4) : 0), 0.079, 0.069);   // out to the owner
+      const ask = V(0.009 + 0.05 * Math.tan(eye ? clamp(Math.atan2(eye.x, eye.z), -0.5, 0.4) : 0), 0.079, 0.077);   // out to the owner
       const stops = [
         [0, den.clone().addScaledVector(D, 0.012), 0, 0.2], [0.1, rim(1.75), 0.5, 0.9], [0.17, rim(2.05), 0.4, 0.4], [0.24, rim(2.4), 0.3, 0.95],
         [0.33, ask, Math.PI, -0.1], [0.4, ask.clone().add(V(0, 0.002, 0.003)), Math.PI, 0.35], [0.46, ask, Math.PI, -0.15], [0.55, ask.clone().add(V(0, -0.003, 0)), Math.PI, 0.5],
-        [0.66, V(0.004, 0.0695, 0.062), 0.1, -0.1], [0.72, V(0.004, 0.0695, 0.0615), 0.1, 0.85], [1, C.clone().addScaledVector(D, 0.012).add(V(0.003, 0.004, 0)), 0.1, 0.85],
+        [0.66, V(0.004, 0.0695, lie.p.z + 0.0025), 0.1, -0.1], [0.72, V(0.004, 0.0695, lie.p.z + 0.002), 0.1, 0.85], [1, C.clone().addScaledVector(D, 0.012).add(V(0.003, 0.004, 0)), 0.1, 0.85],
       ];
       hand.visible = true;
       play.go(5.2, (p) => { act(stops, p); });
@@ -373,8 +380,7 @@ export default {
         // The fronds stir, and more when it does.
         const pace = 1 + state.warm * 0.35;
         for (let i = 0; i < roots.length; i += 1) {
-          const [a, y, long, k] = roots[i];
-          const h = clamp((dry[i * 3 + 1] - y) / long, 0, 1.15) ** 1.5;
+          const [a, h, k] = roots[i];
           const [sx, sz] = [Math.sin(t * 1.1 + a * 1.4 + h * 1.3) + 0.4 * Math.sin(t * 2.3 + k), Math.cos(t * 0.9 + a * 1.1 + h) + 0.4 * Math.sin(t * 1.9 + k * 2)];
           sea.array[i * 3] = dry[i * 3] + sx * h * 0.0026 * pace;
           sea.array[i * 3 + 1] = dry[i * 3 + 1] - h * 0.0006 * (sx * sx + sz * sz);

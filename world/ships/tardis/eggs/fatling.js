@@ -2,20 +2,31 @@
 // there. It breathes, blinks and turns to whoever looks. First click: it squeaks and waves. Second: it
 // wobbles, strains and, plop, there are two, both surprised. Third: a third; they march round in a ring
 // saluting, then the small ones hop back into the first, which gulps.
-import { THREE, mat, lathe, put, group, shade, clockwork, spring, sounds, clamp, mix, ease, bump, out, TAU } from './craft.js';
+import { THREE, mat, lathe, sheet, put, group, shade, clockwork, spring, sounds, clamp, mix, ease, bump, out, TAU } from './craft.js';
 
-const PROFILE = [[0, 0.007], [0.026, 0.006], [0.0405, 0.015], [0.0455, 0.032], [0.0425, 0.052], [0.0372, 0.072], [0.031, 0.089], [0.0205, 0.1025], [0.0095, 0.1083], [0, 0.1095]];
-const DEEP = 0.86;                                  // front to back it is a little flatter than round
-const curve = new THREE.SplineCurve(PROFILE.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(120);
-// How far forward its skin is at a height y and x to the side.
+// Round the corners of a squat, almost square trunk. The front of the same
+// cross-section carries the smile and eyes, even where it curves into the brow.
+const PROFILE = [[0, 0.028], [0.027, 0.028], [0.038, 0.030], [0.043, 0.037], [0.044, 0.050], [0.042, 0.074], [0.040, 0.092], [0.036, 0.102], [0.028, 0.109], [0.015, 0.112], [0, 0.113]];
+const DEEP = 0.73;
+const POWER = 3.25;
+const curve = new THREE.SplineCurve(PROFILE.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(30);
 function front(x, y) {
-  let near = curve[60];
-  for (const p of curve) if (p.x > 0.004 && Math.abs(p.y - y) < Math.abs(near.y - y)) near = p;
-  return DEEP * Math.sqrt(Math.max(0, near.x ** 2 - x * x));
+  const i = curve.findIndex((p) => p.y >= y);
+  const [a, b] = [curve[i - 1], curve[i]];
+  const r = mix(a.x, b.x, (y - a.y) / (b.y - a.y));
+  return DEEP * (r ** POWER - Math.abs(x) ** POWER) ** (1 / POWER);
+}
+function trunk() {
+  return sheet(40, curve.length - 1, (u, v) => {
+    const p = curve[Math.round(v * (curve.length - 1))];
+    const [x, z] = [Math.sin(u * TAU), Math.cos(u * TAU)];
+    const r = p.x / (Math.abs(x) ** POWER + Math.abs(z) ** POWER) ** (1 / POWER);
+    return [r * x, p.y, DEEP * r * z];
+  }, undefined, true);
 }
 // Fat with a lamp behind it: warm where the skin turns away from the eye.
 function lard() {
-  const m = mat('#F1E2D0', { rough: 0.3, shine: 0.5 });
+  const m = mat('#CFD2DE', { rough: 0.45, shine: 0.31 });
   // Blushing cheeks, a crease under the chins and a navel, all soft, so they are in the skin and not on it.
   m.onBeforeCompile = (shader) => {
     shader.vertexShader = `varying vec3 vFat;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFat = position;');
@@ -24,10 +35,13 @@ function lard() {
       float cheek = exp( - dot( vec2( abs( vFat.x ) - 0.0185, vFat.y - 0.0755 ), vec2( abs( vFat.x ) - 0.0185, vFat.y - 0.0755 ) ) / 0.000022 );
       float fold = ( vFat.y - 0.0555 - 9.0 * vFat.x * vFat.x ) / 0.0011;
       float crease = exp( - fold * fold ) * ( 1.0 - smoothstep( 0.012, 0.024, abs( vFat.x ) ) );
-      float navel = exp( - dot( vFat.xy - vec2( 0.0, 0.034 ), vFat.xy - vec2( 0.0, 0.034 ) ) / 0.0000035 );
+      float navel = exp( - dot( vFat.xy - vec2( 0.0, 0.045 ), vFat.xy - vec2( 0.0, 0.045 ) ) / 0.0000035 );
       diffuseColor.rgb *= 1.0 - ahead * ( cheek * vec3( 0.0, 0.42, 0.4 ) + crease * vec3( 0.12, 0.34, 0.4 ) + navel * vec3( 0.3, 0.6, 0.65 ) );
+      // Contact shade where each leg disappears into the belly.
+      float joint = smoothstep( 0.002, 0.021, vFat.y ) * ( 1.0 - smoothstep( 0.021, 0.038, vFat.y ) );
+      diffuseColor.rgb *= 1.0 - 0.46 * joint;
       float thin = 1.0 - abs( dot( normalize( normal ), normalize( vViewPosition ) ) );
-      totalEmissiveRadiance += vec3( 0.04, 0.025, 0.02 ) + vec3( 0.75, 0.27, 0.12 ) * pow( thin, 1.8 );`);
+      totalEmissiveRadiance += vec3( 0.04, 0.025, 0.02 ) + vec3( 0.19, 0.12, 0.10 ) * pow( thin, 1.8 );`);
   };
   m.customProgramCacheKey = () => 'find-lard';
   return m;
@@ -41,9 +55,9 @@ export default {
     const all = new THREE.Group();
     const play = clockwork();
     const [skin, dark, ivory, pink] = [lard(), mat('#17100E', { rough: 0.12, shine: 1.6 }), mat('#FFFDF4', { rough: 0.2 }), mat('#5A1F22', { rough: 0.35 })];
-    const body = lathe(PROFILE, 44, 3).scale(1, 1, DEEP);
-    const arm = new THREE.CapsuleGeometry(0.0092, 0.014, 5, 14).translate(0, -0.01, 0);
-    const foot = new THREE.SphereGeometry(0.0135, 18, 10).scale(1, 0.72, 1.25);
+    const body = trunk();
+    const arm = lathe([[0, -0.036], [0.004, -0.033], [0.009, -0.024], [0.012, -0.011], [0.011, 0], [0.007, 0.006], [0, 0.008]], 16, 3);
+    const foot = lathe([[0, -0.009], [0.008, -0.009], [0.0127, -0.005], [0.012, 0.006], [0.0138, 0.022], [0.010, 0.028], [0, 0.03]], 20, 2).scale(1, 1, 1.18);
     const dot = new THREE.SphereGeometry(0.0032, 14, 10).scale(1, 1.2, 0.55);
     const glint = new THREE.SphereGeometry(0.0008, 8, 6);
     const smile = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 11 }, (_, k) => {
@@ -59,10 +73,10 @@ export default {
       const under = shade(root, 0.034, 0.03, 0.55);
       const soft = group(root);
       put(soft, body, skin);
-      const feet = [-1, 1].map((s) => put(soft, foot, skin, [s * 0.0165, 0.009, 0.01], [0, s * 0.25, 0]));
-      const arms = [-1, 1].map((s) => { const g = group(soft, [s * 0.0345, 0.058, 0.004]); put(g, arm, skin); return g; });
+      const feet = [-1, 1].map((s) => put(soft, foot, skin, [s * 0.019, 0.009, 0.011], [0, s * 0.25, 0]));
+      const arms = [-1, 1].map((s) => { const g = group(soft, [s * 0.039, 0.077, 0.005]); put(g, arm, skin); return g; });
       const eyes = [-1, 1].map((s) => {
-        const g = group(soft, [s * 0.0092, 0.0855, front(0.0092, 0.0855)], [-0.2, s * 0.35, 0]);
+        const g = group(soft, [s * 0.0092, 0.0855, front(0.0092, 0.0855)], [-0.08, s * 0.06, 0]);
         put(g, dot, dark);
         put(g, glint, ivory, [-0.0009, 0.0014, 0.0015]);
         return g;
@@ -179,7 +193,7 @@ export default {
           f.arms.forEach((g, n) => {
             const side = n ? 1 : -1;
             const waving = n || f.both ? f.wave : 0;
-            let a = 0.55 + 0.05 * Math.sin(t * 2.3 + f.seed) + strain * 0.5;
+            let a = 0.86 + 0.05 * Math.sin(t * 2.3 + f.seed) + strain * 0.5;
             a = mix(a, 2.3 + 0.42 * Math.sin(t * 15 + n), waving);
             a = mix(a, 1.75, f.shock);
             a = mix(a, n ? 2.75 : 0.6 + 0.3 * Math.sin(f.step), f.salute);
