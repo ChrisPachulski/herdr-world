@@ -383,7 +383,7 @@ const SWATCH = Object.fromEntries(Object.entries({
   grey: '#5E676E', carcase: '#7F888C', frameDark: '#2A2E31', drawer: '#353A3E', rubber: '#1B1D1F', cable: '#2E3236',
   red: '#C8261C', yellow: '#E8C21E', helmet: '#E8EBEA', dark: '#14191D', link: '#D8DCDA', web: '#B3291F',
   velcro: TONE.velcro, leather: TONE.bunk, mirror: '#C4D2D8', port: '#24343C', visor: '#C9A24A', seal: TONE.hatchRing,
-  hatch: TONE.hatch, khaki: '#8A7F5A', orange: '#D9772B', navy: '#2C3E55', sand: '#CDBF9E', brass: '#B89B52', linen: '#E8ECEF', denim: '#2F5D8C', selvedge: '#7A1D16',
+  hatch: TONE.hatch, khaki: '#8A7F5A', orange: '#D9772B', navy: '#2C3E55', sand: '#CDBF9E', brass: '#B89B52', linen: '#E8ECEF', denim: '#2F5D8C', selvedge: '#7A1D16', tagGrey: '#B2BBC2',
 }).map(([name, color], i) => [name, { color, at: [i * 20 + 4, 1004] }]));
 // What each swatch is made of, where it is not the plates' enamel: each finish is a material of its
 // own on the same atlas (surfaces).
@@ -1412,10 +1412,11 @@ function net(h, w, [u0, u1], [y0, y1], cols, rows, seed, cord = 'cable') {
       const [ya, yb] = [y0 + r * ch + 0.01, y0 + (r + 1) * ch - 0.012 - 0.03 * hash(k + 40)];
       const span = w.dir > 0 ? [w.at, w.at + depth] : [w.at - depth, w.at];
       const box = w.axis === 'x' ? [span, [ya, yb], [ua, ub]] : [[ua, ub], [ya, yb], span];
-      sack(h.of(BAGS[k % BAGS.length]), ...box, (w.dir > 0 ? '-' : '+') + w.axis);
-      // A tag on it.
+      const cloth = BAGS[k % BAGS.length];
+      sack(h.of(cloth), ...box, (w.dir > 0 ? '-' : '+') + w.axis);
+      // A tag on it, white, or pale grey where the bag itself is white.
       const mid = [(ua + ub) / 2, (ya + yb) / 2];
-      tag(h.of('tape'), w, [mid[0], mid[1] - 0.02], 0.07, 0.04, depth, mid, [(ub - ua) / 2, (yb - ya) / 2]);
+      tag(h.of(cloth === 'linen' ? 'tagGrey' : 'tape'), w, [mid[0], mid[1] - 0.02], 0.07, 0.04, depth, mid, [(ub - ua) / 2, (yb - ya) / 2]);
       top = Math.max(top, depth);
     }
   }
