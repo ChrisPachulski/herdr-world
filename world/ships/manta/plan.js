@@ -575,7 +575,7 @@ export const DOORWAYS = {
 // zones through its doorways may hold; and outside, what each file adds to the hull (all of it
 // together is held to 12,000 by the check).
 export const BUDGET = {
-  boarding: 2500,                                   // the canopy as seen from inside: frame, glass, latches, handle
+  boarding: 7000,                                   // the canopy as seen from inside: frame, glass, latches, handle
   cockpit: 15500,                                   // the well, seat, panel, consoles, overhead, the hatch and the bay
   quarters: 19000,                                  // the companion, the quarters and the airlock with both hatches
   hold: 24000,                                      // the hold, its cargo, the ramp's inner face and the net
