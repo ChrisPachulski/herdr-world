@@ -107,7 +107,7 @@ const LIGHTS = [[0, ROOF - 0.08, -6.45], [0, 5.95, -3.6]];
 // As the kit wears its own surfaces (kit.js), for the materials only this deck has.
 const CARE = { ship: 'trident', room: 'room', ahead: 0, scale: 1.3, grime: 0.16, chips: 0, relief: 0.06, spread: 0.08, dirt: '#2C2B2A', mirror: 0.03 };
 const OF = {
-  hide: { set: 'leather', setScale: 0.2, setStrength: [0.6, 1.8, 1.2], mirror: 0.08, fill: 1.3 },
+  hide: { set: 'leather', setScale: 0.2, setStrength: [0.6, 1.1, 1.2], mirror: 0.08, fill: 1.3 },
   cloth: { set: 'canvas', setScale: 0.2, setStrength: [0.8, 1.8, 0.8] },
   enamel: { set: 'plastic', setScale: 0.6, setStrength: [1.2, 2.6, 1.4], mirror: 0.2 },
   brushed: { set: 'metal', setScale: 0.3, setStrength: [1.4, 1.8, 1.4], mirror: 0.45 },
@@ -788,7 +788,7 @@ export function build({ zones }) {
     const deep = HOUSING.half - IN;
     const [wz, wy, ww, wh] = [SIDEPANE.z, SIDEPANE.y, SIDEPANE.w, SIDEPANE.h];
     stand(frame(loose(), ww - 0.02, wh - 0.02, SIDEPANE.r - 0.01, 0.012, deep, mats.liner), at(s * HOUSING.half, wy, wz, [-s, 0, 0]));
-    stand(frame(loose(), ww, wh, SIDEPANE.r, 0.06, 0.031, mats.frame), at(s * IN, wy, wz, [-s, 0, 0]));
+    stand(frame(loose(), ww, wh, SIDEPANE.r, 0.06, 0.031, mats.frame, 0, 0, 0, 8), at(s * IN, wy, wz, [-s, 0, 0]));
     for (const z of [-3.9, -4.52]) box(still, 0.006, RISE - 0.1, 0.014, mats.seam, s * (IN - 0.003), F + RISE / 2, z);
     box(still, 0.006, 0.014, -3.6 - AFT, mats.seam, s * (IN - 0.003), F + 1.62, (AFT - 3.6) / 2);
     rail(still, [[s * (IN - 0.07), F + 1.35, -4.75], [s * (IN - 0.07), F + 1.35, AFT + 0.3]], 0.017, mats.hatch);
@@ -818,7 +818,7 @@ export function build({ zones }) {
   for (const [u0, u1] of PANES) {
     const o = { w: u1 - u0, h: HEAD - SILL, u: (u0 + u1) / 2, v: (SILL + HEAD) / 2 };
     face.holes.push(moved(rounded(o.w, o.h, 0.07), o.u, o.v));
-    stand(frame(loose(), o.w, o.h, 0.07, 0.08, 0.06, mats.frame, o.u, o.v, 0), FRONT);
+    stand(frame(loose(), o.w, o.h, 0.07, 0.08, 0.06, mats.frame, o.u, o.v, 0, 9), FRONT);
     bolts(still, moved(rounded(o.w + 0.08, o.h + 0.08, 0.11), o.u, o.v), 0.13, 0.065, FRONT, own.bolt);
     const glass = new THREE.Mesh(new THREE.ShapeGeometry(rounded(o.w + 0.02, o.h + 0.02, 0.08)), mats.glass);
     glass.position.set(o.u, o.v, -0.015);

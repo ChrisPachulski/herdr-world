@@ -209,8 +209,8 @@ const ringOf = (points, out, z, lean, up) => points.map(({ at, way }) => ({ p: [
 // A frame round a rounded opening w by h (corner r), `band` wide and `deep` thick, facing +z with
 // its back on z = 0: a hatch's surround, a window's bolted frame. The edges of its face are rolled
 // over, and those of its back as well where it is thick enough to go through a wall. Returns the mesh.
-export function frame(parent, w, h, r, band, deep, material, x = 0, y = 0, z = 0) {
-  const fine = r > 0.119 ? 8 : 4;  // the hatches' and ports' wide corners in more faces
+// `fine` is how many faces turn each corner: the hatches' and ports' wide ones in more.
+export function frame(parent, w, h, r, band, deep, material, x = 0, y = 0, z = 0, fine = r > 0.119 ? 8 : 4) {
   const inner = outline(w, h, r, fine);
   const outer = outline(w + band * 2, h + band * 2, r + band, fine);
   const thin = deep <= 0.03;

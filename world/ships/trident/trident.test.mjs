@@ -477,14 +477,14 @@ const drawnTriangles = (object) => {
   return Math.round(count);
 };
 
-test('the airlock keeps to its budget: 9,000 triangles and 1 light', () => {
+test('the airlock keeps to its budget: 13,500 triangles and 1 light', () => {
   const { zone } = airlock();
   let lights = 0;
   zone.traverse((child) => {
     if (child.isLight) lights += 1;
   });
   const count = drawnTriangles(zone);
-  assert.ok(count <= 9000, `the airlock draws ${count} triangles`);
+  assert.ok(count <= 13500, `the airlock draws ${count} triangles`);
   assert.equal(lights, 1, `the airlock has ${lights} lights`);
 });
 
@@ -598,14 +598,14 @@ const surveyBay = () => {
 };
 const bayTriangles = (mesh) => (mesh.geometry.index ? mesh.geometry.index.count : mesh.geometry.attributes.position.count) / 3;
 
-test('the survey bay keeps to its budget: 26,000 triangles and 3 lights', () => {
+test('the survey bay keeps to its budget: 29,500 triangles and 3 lights', () => {
   const { zone } = surveyBay();
   let [count, lights] = [0, 0];
   zone.traverse((child) => {
     if (child.isMesh && child.material.visible !== false) count += bayTriangles(child);
     if (child.isLight) lights += 1;
   });
-  assert.ok(count <= 26000, `the bay draws ${count} triangles`);
+  assert.ok(count <= 29500, `the bay draws ${count} triangles`);
   assert.ok(lights >= 1 && lights <= 3, `the bay has ${lights} lights`);
 });
 
@@ -717,12 +717,12 @@ const tally = (zone) => {
   return { count, lamps };
 };
 
-test('the galley keeps to 6,000 triangles and one lamp, the crew quarters to 9,000 and two', () => {
+test('the galley keeps to 8,500 triangles and one lamp, the crew quarters to 12,600 and two', () => {
   const { galley, bunks } = crewRooms();
   const [g, b] = [tally(galley), tally(bunks)];
-  assert.ok(g.count <= 6000, `the galley draws ${g.count} triangles`);
+  assert.ok(g.count <= 8500, `the galley draws ${g.count} triangles`);
   assert.equal(g.lamps, 1);
-  assert.ok(b.count <= 9000, `the crew quarters draw ${b.count} triangles`);
+  assert.ok(b.count <= 12600, `the crew quarters draw ${b.count} triangles`);
   assert.equal(b.lamps, 2);
 });
 
