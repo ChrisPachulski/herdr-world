@@ -17,6 +17,7 @@
 //   idle(t, own, drive)    the throttle's follow-through and its dial, the guard, the lamps and the
 //                          home button
 import { THREE, basic, sign, text } from '../../../storyboard/rig.js';
+import { roundedBox, smoothed } from '../../../storyboard/shipkit.js';
 import { between } from '../stock.js';
 import { PAL, FACE, lit, batch, cushion, cel } from './kit.js';
 import { WIN, HELM, LAYOUT, toRoom, winAt } from './plan.js';
@@ -37,12 +38,14 @@ const CHAIR = { at: ROOM.chair, wide: 0.76, tall: 1.12, lean: 0.14 };
 // The column (22, 27): its place, its width across, and the yoke's hub: its height, and where it
 // stands along the room from the column's middle (toward the chair is -z).
 const COLUMN = { at: ROOM.pedestal, wide: 0.34, hub: [0.94, -0.2] };
-// The throttle stand (29): its place, its width and depth, and its panel's height at front and back.
-const STAND = { at: ROOM.throttle, wide: 0.26, deep: 0.36, front: 0.78, back: 0.86 };
+// The throttle stand (29): its place, its width and depth, its panel's height at front and back, how
+// far its edges are rolled over, and how far it stands proud of that width and depth.
+const STAND = { at: ROOM.throttle, wide: 0.26, deep: 0.36, front: 0.78, back: 0.86, roll: 0.034, proud: 0.012 };
 // The paddles: their turn about x at rest (leaning back toward the captain), given by a push, and
 // at full throw.
 const THROTTLE = { rest: -0.35, give: 0.35, full: 0.45 };
 const GUARD = { shut: 0, open: -1.9 };                   // the flip guard over the course-home button: its turn about x
+const PLATE = { wide: 0.12, high: 0.14, corner: 0.02, rim: 0.011 }; // the course-home button's plate, and the raised rim round it
 const BUTTON = 0.012;                                    // the course-home button's rise off its plate
 const HOME_DIM = '#5A1A14';                              // the course-home button, unlit
 const HOME_LIT = new THREE.Color('#FF5A3E');             // and glowing while the ship is set for home
@@ -127,6 +130,46 @@ function homePlate(pen, w, h) {
   pen.lineWidth = h * 0.06;
   pen.strokeRect(h * 0.05, h * 0.05, w - h * 0.1, h - h * 0.1);
   text(pen, 'HOME', w * 0.5, h * 0.88, { font: `800 ${Math.round(h * 0.16)}px ${FACE}`, color: '#FFE2B8', align: 'center', track: '2px' });
+}
+
+///////////////
+// Rounded shapes
+///////////////
+
+// A closed outline through `points`, each of its corners turned on a curve that starts `r` short of it.
+function rounded(points, r, path = new THREE.Shape()) {
+  const corners = points.map(([x, y]) => new THREE.Vector2(x, y));
+  const short = (from, to) => from.clone().add(to.clone().sub(from).setLength(r));
+  corners.forEach((corner, i) => {
+    const into = short(corner, corners.at(i - 1));
+    const out = short(corner, corners[(i + 1) % corners.length]);
+    if (i) path.lineTo(into.x, into.y);
+    else path.moveTo(into.x, into.y);
+    path.quadraticCurveTo(corner.x, corner.y, out.x, out.y);
+  });
+  path.closePath();
+  return path;
+}
+
+// The corners of a rectangle w by h round the origin.
+const rectangle = (w, h) => [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]];
+
+// A drawing's flat card cut to rounded corners: the plane's own drawing, at the plane's own size.
+function roundCard(w, h, r) {
+  const card = new THREE.ShapeGeometry(rounded(rectangle(w, h), r), 3);
+  const at = card.attributes.position;
+  for (let i = 0; i < at.count; i += 1) card.attributes.uv.setXY(i, at.getX(i) / w + 0.5, at.getY(i) / h + 0.5);
+  return card;
+}
+
+// A push button facing +z, `r` across its middle and `deep` through, its face rolled over at the edge.
+function pushButton(r, deep) {
+  const roll = deep * 0.4;
+  const edge = Array.from({ length: 3 }, (_, i) => {
+    const a = (Math.PI / 2) * (i / 2);
+    return new THREE.Vector2(r - roll + roll * Math.cos(a), deep / 2 - roll + roll * Math.sin(a));
+  });
+  return new THREE.LatheGeometry([new THREE.Vector2(r, -deep / 2), ...edge, new THREE.Vector2(0, deep / 2)], 20).rotateX(Math.PI / 2);
 }
 
 ///////////////
@@ -270,7 +313,7 @@ function column(zone, m) {
   fittings.done(face);
   sign(face, 0.09, 0.09, gauge, { x: 0.01, y: 0.025, z: -0.014, ry: Math.PI, ppm: 900 });
   const lamps = [-0.13, -0.1, -0.07].map((dx, k) => {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.014, 0.01), lit([PAL.green, PAL.yellow, PAL.red][k]));
+    const lamp = new THREE.Mesh(roundedBox(0.02, 0.014, 0.01, 0.005), lit([PAL.green, PAL.yellow, PAL.red][k]));
     lamp.position.set(dx, 0.045, -0.014);
     face.add(lamp);
     return lamp;
@@ -292,14 +335,23 @@ function column(zone, m) {
   home.position.set(-COLUMN.wide / 2 - 0.03, 0.62, -0.02);
   home.rotation.y = -Math.PI / 2;
   group.add(home);
-  sign(home, 0.12, 0.14, homePlate, { z: 0.002, ppm: 700 });
-  const button = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.02, 14).rotateX(Math.PI / 2), basic(HOME_DIM, { fog: false }));
+  const { wide, high, corner, rim } = PLATE;
+  const plate = sign(home, wide, high, homePlate, { z: 0.002, ppm: 700 });
+  plate.geometry.dispose();
+  plate.geometry = roundCard(wide, high, corner);
+  const roll = 0.003;
+  const raised = rounded(rectangle(wide - roll * 2, high - roll * 2), corner - roll);
+  raised.holes.push(rounded(rectangle(wide - (rim - roll) * 2, high - (rim - roll) * 2), corner - rim + roll, new THREE.Path()));
+  const frame = new THREE.ExtrudeGeometry(raised, { depth: 0.002, bevelEnabled: true, bevelSize: roll, bevelThickness: roll, bevelSegments: 1, curveSegments: 3 });
+  home.add(new THREE.Mesh(smoothed(frame, 0.9), m.rim));
+  const button = new THREE.Mesh(pushButton(0.025, 0.02), basic(HOME_DIM, { fog: false }));
   button.position.set(0, 0.012, BUTTON);
   home.add(button);
   const guard = new THREE.Group();
   guard.position.set(0, 0.052, 0.03);
   home.add(guard);
-  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.03), basic('#E0B030', { opacity: 0.55, fog: false }));
+  const cover = new THREE.ExtrudeGeometry(rounded(rectangle(0.07, 0.07), 0.014), { depth: 0.02, bevelEnabled: true, bevelSize: 0.005, bevelThickness: 0.005, bevelSegments: 1, curveSegments: 4 });
+  const lid = new THREE.Mesh(cover.translate(0, 0, -0.01), basic('#E0B030', { opacity: 0.55, fog: false }));
   lid.position.set(0, -0.04, 0);
   guard.add(lid);
   return { lamps, button, guard };
@@ -315,10 +367,14 @@ function throttle(zone, m) {
   zone.add(group);
   const kit = batch();
   const { wide, deep, front, back } = STAND;
-  const side = new THREE.Shape([new THREE.Vector2(-deep / 2, 0), new THREE.Vector2(deep / 2, 0), new THREE.Vector2(deep / 2, back), new THREE.Vector2(-deep / 2, front)]);
-  const body = new THREE.ExtrudeGeometry(side, { depth: wide, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1 });
-  body.translate(0, 0, -wide / 2).rotateY(-Math.PI / 2);
-  kit.add(body, m.columnDark);
+  // the post's outline seen from the side, drawn in by the roll of its edges less the 0.012 it stands
+  // proud of its width and depth; its foot runs on under the deck, so the roll there is out of sight
+  const { roll, proud } = STAND;
+  const inset = roll - proud;
+  const side = rounded([[-deep / 2 + inset, -inset], [deep / 2 - inset, -inset], [deep / 2 - inset, back - inset], [-deep / 2 + inset, front - inset]], 0.02);
+  const body = new THREE.ExtrudeGeometry(side, { depth: wide - inset * 2, bevelEnabled: true, bevelSize: roll, bevelThickness: roll, bevelSegments: 3, curveSegments: 3 });
+  body.translate(0, 0, inset - wide / 2).rotateY(-Math.PI / 2);
+  kit.add(smoothed(body, 0.9), m.columnDark);
   kit.done(group);
   const top = new THREE.Group();
   top.position.set(0, (front + back) / 2 + 0.013, 0);
@@ -350,7 +406,7 @@ function throttle(zone, m) {
   paddles.add(new THREE.CylinderGeometry(0.012, 0.012, 0.15, 8).rotateZ(Math.PI / 2), m.steel, 0, 0, 0);
   paddles.done(pivot);
   const lamps = [-0.1, -0.075].map((dx, k) => {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.01, 0.016), lit([PAL.green, PAL.red][k]));
+    const lamp = new THREE.Mesh(roundedBox(0.016, 0.01, 0.016, 0.005), lit([PAL.green, PAL.red][k]));
     lamp.position.set(dx, 0.005, -0.14);
     top.add(lamp);
     return lamp;
@@ -374,6 +430,7 @@ export function build({ zones }) {
     columnDark: cel(TONE.columnDark, { floor: 0.35 }),
     yoke: cel(TONE.yoke),
     grip: cel(TONE.grip),
+    rim: cel(PAL.hazard),
     red: lit('#E03A30'),
     steel: cel('#9AA2A6'),
     panel: cel(TONE.panel),
