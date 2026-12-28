@@ -2,6 +2,7 @@
 // arc, with shallower wings under the aft windows. The starburst opens the outside view.
 import { THREE, canvasTex, fitFont } from '../../../storyboard/rig.js';
 import { BRIDGE, CONTROL } from './plan.js';
+import { roundedBox, smoothed } from '../../../storyboard/shipkit.js';
 import { HAND, PAL, TAU, cel, lit, mats, smooth, clamp, hash, polar } from './kit.js';
 
 export const AREAS = [];
@@ -99,26 +100,145 @@ function batch() {
 }
 
 const plane = (w, h) => new THREE.PlaneGeometry(w, h);
-const block = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const drum = (top, base, h, sides = 16) => new THREE.CylinderGeometry(top, base, h, sides);
-const cap = (r, rise, sides = 10, rows = 3) => new THREE.SphereGeometry(r, sides, rows, 0, TAU, 0, Math.PI / 2).scale(1, rise, 1);
+const bar = (w, h, d) => roundedBox(w, h, d, Math.min(w, h, d) * 0.4);
 
-function prism(points, depth) {
+///////////////
+// Eased shapes
+///////////////
+
+// A closed skin over rings of points, each [x, y, z, nx, ny, nz], listed from the foot up. A ring
+// of one point closes an end.
+function skin(rings) {
+  const positions = [];
+  const normals = [];
+  const put = (...corners) => corners.forEach((v) => {
+    positions.push(v[0], v[1], v[2]);
+    normals.push(v[3], v[4], v[5]);
+  });
+  for (let i = 1; i < rings.length; i += 1) {
+    const [low, high] = [rings[i - 1], rings[i]];
+    const count = Math.max(low.length, high.length);
+    for (let j = 0; j < count; j += 1) {
+      const k = (j + 1) % count;
+      if (low.length > 1) put(low[j], low[k], high[high.length > 1 ? k : 0]);
+      if (high.length > 1) put(low[low.length > 1 ? j : 0], high[k], high[j]);
+    }
+  }
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+}
+
+// Enough sides for a round part of this radius to keep a round outline at arm's length.
+const around = (r) => (r < 0.015 ? 8 : r < 0.03 ? 12 : r < 0.08 ? 20 : r < 0.15 ? 24 : 32);
+
+// A profile of [radius, height, outward, upward] turned about y.
+function turned(profile, sides) {
+  return skin(profile.map(([r, y, out, up]) => {
+    const long = Math.hypot(out, up);
+    return Array.from({ length: r > 0 ? sides : 1 }, (_, i) => {
+      const a = i / sides * TAU;
+      return [r * Math.sin(a), y, r * Math.cos(a), out / long * Math.sin(a), up / long, out / long * Math.cos(a)];
+    });
+  }));
+}
+
+// A drum about the origin, its upper rim rolled over; the foot stands on something and stays open.
+// A roll of 0 leaves the top open too, for a cap of the same radius.
+function drum(top, base, h, roll = Math.min(0.008, h * 0.4, top * 0.3)) {
+  const lean = (base - top) / h;
+  const steps = roll < 0.007 ? 1 : 2;
+  const rim = roll ? Array.from({ length: steps + 1 }, (_, i) => {
+    const a = i / steps * Math.PI / 2;
+    return [top - roll + roll * Math.cos(a), h / 2 - roll + roll * Math.sin(a), Math.cos(a), Math.sin(a)];
+  }) : [[top, h / 2, 1, lean]];
+  return turned([[base, -h / 2, 1, lean], ...rim, ...(roll ? [[0, h / 2, 0, 1]] : [])], around(base));
+}
+
+// A bar of round stock along y, both rims rolled.
+function roller(r, h) {
+  const roll = Math.min(0.006, h * 0.3, r * 0.3);
+  const rim = [0, Math.PI / 2];
+  const end = (a, side) => [r - roll + roll * Math.cos(a), side * (h / 2 - roll + roll * Math.sin(a)), Math.cos(a), side * Math.sin(a)];
+  return turned([[0, -h / 2, 0, -1], ...rim.toReversed().map((a) => end(a, -1)), ...rim.map((a) => end(a, 1)), [0, h / 2, 0, 1]], around(r));
+}
+
+function cap(r, rise, rows = r < 0.03 ? 2 : r < 0.08 ? 4 : 6) {
+  return new THREE.SphereGeometry(r, around(r), rows, 0, TAU, 0, Math.PI / 2).scale(1, rise, 1);
+}
+
+// A moulded block standing on y = 0: rounded corners and a rolled upper edge. Its top is `taper`
+// of its foot and slopes from h at the back to `low` at the front. The hidden foot stays open.
+function moulded(w, h, d, { taper = 1, low = h, corner = Math.min(0.026, Math.min(w, d) * 0.22), roll = Math.min(0.01, h * 0.45, Math.min(w, d) * 0.2) } = {}) {
+  const radius = Math.max(corner, roll);
+  const arc = radius < 0.004 ? 1 : radius > 0.05 ? 6 : radius > 0.025 ? 3 : 2;
+  const steps = roll < 0.0095 ? 1 : 2;
+  const slope = (h - low) / d;
+  const height = (z) => low + slope * (d / 2 - z);
+  const top = [0, 1, slope].map((value) => value / Math.hypot(1, slope));
+  const outline = [[1, 1], [1, -1], [-1, -1], [-1, 1]].flatMap(([x, z], quarter) => Array.from({ length: arc + 1 }, (_, i) => {
+    const a = (quarter + i / arc) * Math.PI / 2;
+    return { x, z, out: [Math.sin(a), Math.cos(a)] };
+  }));
+  const spot = ({ x, z, out }, scale, inset) => [
+    x * (w / 2 * scale - radius) + out[0] * (radius - inset),
+    z * (d / 2 * scale - radius) + out[1] * (radius - inset),
+  ];
+  const rings = [outline.map((point) => {
+    const [x, z] = spot(point, 1, 0);
+    return [x, 0, z, point.out[0], 0, point.out[1]];
+  })];
+  for (let i = 0; i <= steps; i += 1) {
+    const [cos, sin] = [Math.cos(i / steps * Math.PI / 2), Math.sin(i / steps * Math.PI / 2)];
+    rings.push(outline.map((point) => {
+      const r = Math.min(roll, height(spot(point, taper, 0)[1]) * 0.6);
+      const [x, z] = spot(point, taper, r * (1 - cos));
+      const n = [point.out[0] * cos + top[0] * sin, top[1] * sin, point.out[1] * cos + top[2] * sin];
+      const long = Math.hypot(...n);
+      return [x, height(z) - r * (1 - sin), z, ...n.map((value) => value / long)];
+    }));
+  }
+  rings.push([[0, height(0), 0, ...top]]);
+  return skin(rings);
+}
+
+const block = (w, h, d, ease) => moulded(w, h, d, ease).translate(0, -h / 2, 0);
+const slab = (w, h, d, taper = 0.9) => moulded(w, h, d, { taper });
+const wedge = (w, d, low, high) => moulded(w, high, d, { low });
+// The same moulding lying against a face: w across, h up it, its eased side toward the viewer.
+const panel = (w, h, d, ease) => moulded(w, d, h, ease).translate(0, -d / 2, 0).rotateX(Math.PI / 2);
+
+// The raised lip round a picture w by h, standing on the picture's own plane.
+function lip(w, h) {
+  const corner = 0.014;
+  const profile = [[0.0165, -0.004, 1, 0], [0.0135, 0.0035, 0.7, 0.7], [0.007, 0.006, 0, 1], [0.001, 0.0035, -0.7, 0.7], [-0.003, 0.0005, -1, 0]];
+  return skin(profile.map(([past, rise, out, up]) => [[1, 1], [1, -1], [-1, -1], [-1, 1]].flatMap(([x, z], quarter) => [0, 1, 2].map((i) => {
+    const a = (quarter + i / 2) * Math.PI / 2;
+    const [sin, cos] = [Math.sin(a), Math.cos(a)];
+    return [x * (w / 2 - corner) + sin * (corner + past), rise, z * (h / 2 - corner) + cos * (corner + past), sin * out, up, cos * out];
+  })))).rotateX(Math.PI / 2);
+}
+
+// The domed head of a fastener.
+const screw = (r) => turned([[r, 0, 0.6, 1], [0, r * 0.35, 0, 1]], 8);
+
+// A small lens in its collar, the painted lens laid over it from above.
+function lens(width) {
+  const geometry = turned([[0.465, 0, 1, 0.2], [0.4, 0.08, 0.5, 1], [0, 0.16, 0, 1]]
+    .map(([r, y, out, up]) => [r * width, y * width, out, up]), 12);
+  const at = geometry.attributes.position;
+  const uv = Array.from({ length: at.count }, (_, i) => [0.5 + at.getX(i) / width, 0.5 - at.getZ(i) / width]).flat();
+  return geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+}
+
+// An upright outline `depth` thick, its edges eased within its own size.
+function prism(points, depth, ease) {
   const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
-  return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, steps: 1 });
+  const bevel = { bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: 2 };
+  return smoothed(new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * ease, ...bevel }), 0.9).translate(0, 0, ease);
 }
 
-function wedge(w, d, low, high) {
-  // Profile extruded across the width. The taller end sits farther from the viewer.
-  return prism([[-d / 2, 0], [d / 2, 0], [d / 2, high], [-d / 2, low]], w)
-    .rotateY(Math.PI / 2).translate(-w / 2, 0, 0);
-}
-
-function slab(w, h, d, taper = 0.9) {
-  return drum(Math.SQRT1_2 * taper, Math.SQRT1_2, h, 4).rotateY(Math.PI / 4).scale(w, 1, d).translate(0, h / 2, 0);
-}
-
-function rod(from, to, radius, sides = 6) {
+function rod(from, to, radius, sides = 10) {
   const a = new THREE.Vector3(...from);
   const b = new THREE.Vector3(...to);
   const axis = b.clone().sub(a);
@@ -281,7 +401,7 @@ function paints() {
   const shaded = (color, emissive, side) => cel(color, { emissive, side });
   const behind = THREE.BackSide;
   const dim = new THREE.Color('#172734');
-  const lens = canvasTex(64, 64, (pen, w, h) => {
+  const face = canvasTex(64, 64, (pen, w, h) => {
     const radius = w * 0.475;
     const shade = pen.createRadialGradient(w * 0.39, h * 0.35, 0, w / 2, h / 2, radius);
     shade.addColorStop(0, '#FFFFFF');
@@ -323,7 +443,7 @@ function paints() {
       const key = `${color}|${phase}|${inset}`;
       if (!blinking.has(key)) {
         const on = new THREE.Color(color);
-        const material = inset ? new THREE.MeshBasicMaterial({ map: lens, color, alphaTest: 0.47, fog: false, toneMapped: false }) : lit(color);
+        const material = inset ? new THREE.MeshBasicMaterial({ map: face, color, alphaTest: 0.47, fog: false, toneMapped: false }) : lit(color);
         blinking.set(key, { material, on, off: on.clone().lerp(dim, 0.52), phase, seed: hash(blinking.size + 1) });
       }
       return blinking.get(key).material;
@@ -338,13 +458,12 @@ function lamp(k, base, radius, color, phase = 0) {
   const { B, M } = k;
   if (radius < 0.031) {
     const width = radius * 2.71;
-    B.add(plane(width, width).rotateX(FLAT), M.lamp(color, phase, true), at(base, 0, 0.006, 0));
+    B.add(lens(width), M.lamp(color, phase, true), base);
     return;
   }
-  const sides = 10;
-  B.add(new THREE.CylinderGeometry(radius * 0.98, radius * 1.31, 0.012, sides, 1, true), M.dark, at(base, 0, 0.006, 0));
-  B.add(cap(radius, 0.58, sides), M.lamp(color, phase), at(base, 0, 0.012, 0));
-  const fleck = new THREE.CircleGeometry(radius * 0.29, 3).rotateX(FLAT + 0.39);
+  B.add(turned([[radius * 1.31, 0, 1, 0.3], [radius * 1.2, 0.011, 0.7, 0.7], [radius * 0.97, 0.014, 0, 1]], 20), M.dark, base);
+  B.add(cap(radius, 0.58, 3), M.lamp(color, phase), at(base, 0, 0.012, 0));
+  const fleck = new THREE.CircleGeometry(radius * 0.29, 10).rotateX(FLAT + 0.39);
   B.add(fleck, M.lamp(color === PAL.magenta ? '#FFC0EF' : '#FFF0C9', phase),
     at(base, -radius * 0.24, radius * 0.54 + 0.012, radius * 0.06));
 }
@@ -357,8 +476,8 @@ function tiles(k, base, colors, step, width = 0.058) {
   colors.forEach((color, i) => {
     const x = (i - (colors.length - 1) / 2) * step;
     k.B.add(block(width + 0.016, 0.02, 0.064), k.M.dark, at(base, x, 0.007, 0));
-    k.B.add(block(width, 0.013, 0.046), k.M.lamp(color, i % 3), at(base, x, 0.021, 0));
-    k.B.add(block(width * 0.68, 0.003, 0.008), k.M.chrome, at(base, x, 0.029, -0.011));
+    k.B.add(block(width, 0.013, 0.046, { corner: 0.008, roll: 0.004 }), k.M.lamp(color, i % 3), at(base, x, 0.021, 0));
+    k.B.add(new THREE.BoxGeometry(width * 0.68, 0.003, 0.008), k.M.chrome, at(base, x, 0.029, -0.011));
   });
 }
 
@@ -367,13 +486,14 @@ function strip(k, base, w, h, lift = 0) {
   const slope = Math.atan2(lift, h + 0.075);
   const face = at(base, 0, 0.027 + lift / 2, 0, FLAT + slope);
   B.add(wedge(w + 0.09, h + 0.075, 0.023, 0.023 + lift), M.lightEdge, base);
-  B.add(block(w + 0.05, h + 0.045, 0.012), M.dark, face);
+  B.add(panel(w + 0.05, h + 0.045, 0.012), M.dark, face);
+  B.add(lip(w, h), M.dark, at(face, 0, 0, 0.007));
   mesh(zone, plane(w, h), screens.strip, at(face, 0, 0, 0.007));
 }
 
 // The paint follows the curve of the glass with its face toward the viewer.
 function domeRib(radius, offset) {
-  const segments = 12;
+  const segments = 20;
   const points = [];
   const indices = [];
   for (let i = 0; i <= segments; i += 1) {
@@ -398,14 +518,15 @@ function dome(k, base, r, colors, wing = false) {
   const { B, M, zone } = k;
   const rim = r * 1.16;
   const height = r * 0.1 + 0.056;
-  B.add(drum(rim, r * 1.25, height, 20), M.dark, at(base, 0, height / 2, 0));
-  B.add(drum(r * 1.035, rim, 0.024, 20), M.lightEdge, at(base, 0, height, 0));
-  B.add(cap(r * 0.97, 0.56, 12, 3), M.lime, at(base, 0, height, 0));
-  B.add(cap(r, 0.68, 18, 4), M.glass, at(base, 0, height + 0.01, 0));
+  B.add(drum(rim, r * 1.25, height, 0.005), M.dark, at(base, 0, height / 2, 0));
+  B.add(drum(r * 1.035, rim, 0.024), M.lightEdge, at(base, 0, height, 0));
+  B.add(cap(r * 0.97, 0.56, 4), M.lime, at(base, 0, height, 0));
+  B.add(cap(r, 0.68), M.glass, at(base, 0, height + 0.01, 0));
   for (const offset of [-0.42, 0, 0.42]) B.add(domeRib(r, offset), M.rib, at(base, 0, height + 0.01, 0));
   colors.forEach((color, i) => {
     const a = -1.12 + i * 2.24 / (colors.length - 1);
-    lamp(k, at(base, rim * Math.sin(a), height * 0.47, rim * Math.cos(a), Math.PI / 2, a), r * 0.077, color, i % 3);
+    const out = r * 1.206;                                 // on the collar's sloping side
+    lamp(k, at(base, out * Math.sin(a), height * 0.47, out * Math.cos(a), Math.PI / 2 - Math.atan2(r * 0.09, height), a), r * 0.077, color, i % 3);
   });
   const marker = place(zone, new THREE.Object3D(), at(base, 0, height, 0), 'dodgers-dome');
   marker.userData.wing = wing;
@@ -414,11 +535,11 @@ function dome(k, base, r, colors, wing = false) {
 function crossDome(k, base, r) {
   const { B, M } = k;
   const lean = at(base, 0, 0.041, 0, 0.39);
-  B.add(drum(r * 1.16, r * 1.27, 0.063), M.dark, lean);
+  B.add(drum(r * 1.16, r * 1.27, 0.063, 0.005), M.dark, lean);
   B.add(drum(r * 1.08, r * 1.18, 0.022), M.lightEdge, at(lean, 0, 0.038, 0));
-  B.add(cap(r, 0.53, 18, 5), M.orange, at(lean, 0, 0.047, 0));
+  B.add(cap(r, 0.53), M.orange, at(lean, 0, 0.047, 0));
   for (const a of [0, Math.PI / 2]) {
-    const seam = new THREE.TorusGeometry(r * 1.01, r * 0.047, 4, 12, Math.PI).scale(1, 0.53, 1).rotateY(a);
+    const seam = new THREE.TorusGeometry(r * 1.01, r * 0.047, 5, 18, Math.PI).scale(1, 0.53, 1).rotateY(a);
     B.add(seam, M.line, at(lean, 0, 0.047, 0));
   }
 }
@@ -429,14 +550,14 @@ function scope(k, base, r) {
   B.add(drum(r * 1.18, r * 1.26, 0.041).rotateX(Math.PI / 2), M.teal, at(face, 0, 0, -0.023));
   B.add(drum(r * 1.04, r * 1.1, 0.015).rotateX(Math.PI / 2), M.dark, at(face, 0, 0, -0.003));
   const dial = holder(zone, at(face, 0, 0, 0.006), 'dodgers-crosshair').userData.inner;
-  dial.add(new THREE.Mesh(new THREE.CircleGeometry(r, 24), screens.cross));
+  dial.add(new THREE.Mesh(new THREE.CircleGeometry(r, 48), screens.cross));
   dial.userData = { rest: () => 0, way: -1 };
   parts.dials.push(dial);
 }
 
 function redDome(k, base, r) {
   k.B.add(drum(r * 1.12, r * 1.22, 0.03), k.M.dark, at(base, 0, 0.015, 0));
-  k.B.add(cap(r, 0.78, 14, 4), k.M.red, at(base, 0, 0.03, 0));
+  k.B.add(cap(r, 0.78), k.M.red, at(base, 0, 0.03, 0));
   k.B.add(cap(r * 0.4, 0.3), k.M.lamp('#FF9472'), at(base, -r * 0.29, r * 0.66 + 0.03, r * 0.07));
 }
 
@@ -458,7 +579,7 @@ function lever(k, base, name) {
   mesh(zone, plane(0.20, 0.063), screens[name], at(base, 0, 0.056, 0.156, FLAT));
   const knob = holder(zone, at(base, 0, 0.061, -0.04), `dodgers-lever-${name}`);
   const handle = batch();
-  handle.add(drum(0.021, 0.028, 0.27, 10), M.metal, at(IDENTITY, 0, 0.135, 0));
+  handle.add(drum(0.021, 0.028, 0.27, 0), M.metal, at(IDENTITY, 0, 0.135, 0));
   const grip = new THREE.Shape();
   grip.moveTo(-0.133, -0.04);
   grip.lineTo(0.133, -0.04);
@@ -474,8 +595,9 @@ function lever(k, base, name) {
   hole.lineTo(0.109, -0.017);
   hole.closePath();
   grip.holes.push(hole);
-  handle.add(new THREE.ExtrudeGeometry(grip, { depth: 0.027, bevelEnabled: false, curveSegments: 4 }), M.black, at(IDENTITY, 0, 0.287, -0.01));
-  handle.add(block(0.25, 0.009, 0.018), M.metal, at(IDENTITY, 0, 0.323, 0.003));
+  const ease = { bevelThickness: 0.007, bevelSize: 0.007, bevelOffset: -0.007, bevelSegments: 2 };
+  handle.add(smoothed(new THREE.ExtrudeGeometry(grip, { depth: 0.013, curveSegments: 5, ...ease }), 0.9), M.black, at(IDENTITY, 0, 0.287, -0.003));
+  handle.add(bar(0.25, 0.009, 0.018), M.metal, at(IDENTITY, 0, 0.323, 0.003));
   handle.into(knob.userData.inner);
   knob.userData.inner.rotation.x = REST;
   target(knob, 0.37, 0.37, 0.38);
@@ -486,11 +608,12 @@ function dial(k, base) {
   const { B, M, zone, screens, parts } = k;
   B.add(wedge(0.56, 0.36, 0.047, 0.26), M.lightEdge, base);
   const face = at(base, 0, 0.161, 0, FLAT + Math.atan2(0.213, 0.36));
-  B.add(block(0.53, 0.382, 0.019), M.dark, face);
+  B.add(panel(0.53, 0.382, 0.019), M.dark, face);
+  B.add(lip(0.474, 0.33), M.dark, at(face, 0, 0, 0.011));
   mesh(zone, plane(0.474, 0.33), screens.dial, at(face, 0, 0, 0.011), 'dodgers-dial-face');
   const needle = holder(zone, at(face, -0.0664, 0, 0.016), 'dodgers-dial-needle').userData.inner;
-  needle.add(new THREE.Mesh(block(0.011, 0.105, 0.004).translate(0, 0.048, 0), M.line));
-  needle.add(new THREE.Mesh(new THREE.CircleGeometry(0.017, 10), M.line));
+  needle.add(new THREE.Mesh(panel(0.011, 0.105, 0.004).translate(0, 0.048, 0), M.line));
+  needle.add(new THREE.Mesh(new THREE.CircleGeometry(0.017, 20), M.line));
   needle.userData = { rest: (t) => 0.6 + 0.35 * Math.sin(t * 0.7), way: 1 };
   parts.dials.push(needle);
   const meter = holder(zone, at(face, 0.157, -0.115, 0.015)).userData.inner;
@@ -501,19 +624,20 @@ function dial(k, base) {
 
 function stick(k, base, height, lean) {
   const { B, M } = k;
-  B.add(drum(0.045, 0.071, 0.027, 12), M.dark, at(base, 0, 0.014, 0));
-  B.add(drum(0.04, 0.052, 0.013, 12), M.metal, at(base, 0, 0.028, 0));
+  B.add(drum(0.045, 0.071, 0.027), M.dark, at(base, 0, 0.014, 0));
+  B.add(drum(0.04, 0.052, 0.013), M.metal, at(base, 0, 0.028, 0));
   const grip = at(base, 0, 0.033, 0, lean);
-  B.add(drum(0.027, 0.031, height, 10), M.black, at(grip, 0, height / 2, 0));
+  B.add(drum(0.027, 0.031, height, 0), M.black, at(grip, 0, height / 2, 0));
   B.add(cap(0.027, 0.8), M.black, at(grip, 0, height, 0));
-  B.add(block(0.014, height * 0.65, 0.005), M.metal, at(grip, -0.013, height * 0.54, 0.024));
+  B.add(panel(0.014, height * 0.65, 0.005), M.metal, at(grip, -0.013, height * 0.54, 0.024));
 }
 
 function grid(k, base, w = 0.76, h = 0.30) {
   const { B, M, zone, screens } = k;
   const face = at(base, 0, 0.042, 0.119, FLAT + 0.17);
   B.add(wedge(w + 0.095, h + 0.064, 0.012, 0.06), M.lightEdge, at(base, 0, 0, 0.119));
-  B.add(block(w + 0.044, h + 0.037, 0.016), M.dark, face);
+  B.add(panel(w + 0.044, h + 0.037, 0.016), M.dark, face);
+  B.add(lip(w, h), M.dark, at(face, 0, 0, 0.01));
   mesh(zone, plane(w, h), screens.grid, at(face, 0, 0, 0.01), 'dodgers-console-grid');
   const housing = at(base, 0, 0, -0.14);
   B.add(wedge(w * 0.64, 0.29, 0.061, 0.15), M.deckPlate, housing);
@@ -524,12 +648,12 @@ function grid(k, base, w = 0.76, h = 0.30) {
 function cylinders(k, base) {
   const { B, M } = k;
   B.add(slab(0.38, 0.035, 0.22), M.dark, base);
-  B.add(drum(0.065, 0.065, 0.34, 14).rotateZ(Math.PI / 2), M.teal, at(base, 0, 0.082, 0));
-  for (const x of [-0.145, 0.145]) B.add(drum(0.072, 0.072, 0.022, 12).rotateZ(Math.PI / 2), M.metal, at(base, x, 0.082, 0));
+  B.add(roller(0.065, 0.34).rotateZ(Math.PI / 2), M.teal, at(base, 0, 0.082, 0));
+  for (const x of [-0.145, 0.145]) B.add(roller(0.072, 0.022).rotateZ(Math.PI / 2), M.metal, at(base, x, 0.082, 0));
   for (const x of [-0.104, 0, 0.104]) {
-    B.add(drum(0.009, 0.012, 0.065, 6), M.chrome, at(base, x, 0.158, 0));
-    B.add(drum(0.024, 0.026, 0.04, 8), M.black, at(base, x, 0.196, 0));
-    B.add(drum(0.018, 0.022, 0.009, 8), M.metal, at(base, x, 0.219, 0));
+    B.add(drum(0.009, 0.012, 0.065), M.chrome, at(base, x, 0.158, 0));
+    B.add(drum(0.024, 0.026, 0.04), M.black, at(base, x, 0.196, 0));
+    B.add(drum(0.018, 0.022, 0.009), M.metal, at(base, x, 0.219, 0));
   }
 }
 
@@ -541,8 +665,8 @@ function tPosts(k, base) {
     B.add(block(0.065, 0.012, 0.156), M.lightEdge, foot);
     B.add(block(0.026, 0.008, 0.128), M.line, at(foot, 0, 0.008, 0));
     B.add(rod([0, 0.007, 0], [0, 0.112, -0.026], 0.018), M.chrome, foot);
-    B.add(drum(0.024, 0.024, 0.135, 10).rotateZ(Math.PI / 2), M.metal, at(foot, 0, 0.123, -0.026));
-    B.add(block(0.086, 0.009, 0.009), M.chrome, at(foot, 0, 0.144, -0.024));
+    B.add(roller(0.024, 0.135).rotateZ(Math.PI / 2), M.metal, at(foot, 0, 0.123, -0.026));
+    B.add(bar(0.086, 0.009, 0.009), M.chrome, at(foot, 0, 0.144, -0.024));
   }
 }
 
@@ -603,24 +727,24 @@ function drawPennant(pen, w, h, reverse = false) {
 function redButton(k, base) {
   const { B, M, zone, parts } = k;
   B.add(slab(0.185, 0.035, 0.185), M.dark, base);
-  B.add(drum(0.068, 0.075, 0.018, 12), M.metal, at(base, 0, 0.038, 0));
+  B.add(drum(0.068, 0.075, 0.018), M.metal, at(base, 0, 0.038, 0));
   const button = holder(zone, at(base, 0, 0.048, 0), 'dodgers-red-button');
   const capMesh = batch();
-  capMesh.add(drum(0.058, 0.062, 0.024, 16), M.red, at(IDENTITY, 0, 0.013, 0));
-  capMesh.add(cap(0.058, 0.6, 16, 4), M.red, at(IDENTITY, 0, 0.025, 0));
+  capMesh.add(drum(0.058, 0.062, 0.024, 0), M.red, at(IDENTITY, 0, 0.013, 0));
+  capMesh.add(cap(0.058, 0.6), M.red, at(IDENTITY, 0, 0.025, 0));
   capMesh.add(cap(0.022, 0.21), M.lamp('#FFD497'), at(IDENTITY, -0.017, 0.057, 0.006));
   capMesh.into(button.userData.inner);
   target(button, 0.18, 0.15, 0.19, 0, 0.04);
   parts.button = button.userData.inner;
 
   const socket = at(base, 0.22, 0, -0.073);
-  B.add(drum(0.048, 0.071, 0.035, 12), M.teal, at(socket, 0, 0.018, 0));
-  B.add(drum(0.021, 0.027, 0.008, 12), M.line, at(socket, 0, 0.037, 0));
+  B.add(drum(0.048, 0.071, 0.035), M.teal, at(socket, 0, 0.018, 0));
+  B.add(drum(0.021, 0.027, 0.008), M.line, at(socket, 0, 0.037, 0));
   const flag = place(zone, new THREE.Group(), at(socket, 0, 0.039, 0, -LEAN), 'dodgers-earth-pennant');
   flag.visible = false;
   const mast = batch();
-  mast.add(drum(0.012, 0.019, 0.45, 10), M.chrome, at(IDENTITY, 0, 0.225, 0));
-  mast.add(new THREE.SphereGeometry(0.025, 10, 6), M.orange, at(IDENTITY, 0, 0.452, 0));
+  mast.add(drum(0.012, 0.019, 0.45, 0), M.chrome, at(IDENTITY, 0, 0.225, 0));
+  mast.add(new THREE.SphereGeometry(0.025, 16, 10), M.orange, at(IDENTITY, 0, 0.452, 0));
   mast.into(flag);
   const art = picture(drawPennant, 0.49, 0.24, { alphaTest: 0.45 });
   mesh(flag, plane(0.49, 0.24), art, at(IDENTITY, 0.252, 0.315, 0.002));
@@ -638,27 +762,47 @@ function band(k, start, end, segments, r0, y0, r1, y1, material) {
   k.B.add(face.translate(0, (y0 + y1) / 2, 0), material);
 }
 
+// The desk's inner edge, rolled over from the desk's slope to the upright face below it.
+function nose(k, front, back, low, high) {
+  const steps = 4;
+  for (let i = 0; i < steps; i += 1) {
+    const [under, over] = [i, i + 1].map((step) => step / steps * (Math.PI / 2 - LEAN));
+    const row = (a) => [back - (back - front) * (Math.cos(a) - Math.sin(LEAN)) / (1 - Math.sin(LEAN)), low + (high - low) * Math.sin(a) / Math.cos(LEAN)];
+    const [[r0, y0], [r1, y1]] = [row(under), row(over)];
+    const face = new THREE.CylinderGeometry(r1, r0, y1 - y0, 96, 1, true, -ARC, 2 * ARC).translate(0, (y0 + y1) / 2, 0);
+    // Drawn from inside the ring, so its normals point away from the room.
+    const { position, normal } = face.attributes;
+    for (let j = 0; j < position.count; j += 1) {
+      const a = position.getY(j) > (y0 + y1) / 2 ? over : under;
+      const [x, z] = [position.getX(j), position.getZ(j)];
+      const long = Math.hypot(x, z);
+      normal.setXYZ(j, x / long * Math.cos(a), -Math.sin(a), z / long * Math.cos(a));
+    }
+    k.B.add(face, k.M.rim);
+  }
+}
+
 function shell(k) {
   const { B, M } = k;
   const rim = INNER - 0.036;
   const toe = INNER + 0.18;
-  band(k, -ARC, ARC, 72, INNER, LIP, OUTER, TOP, M.desk);
-  band(k, -ARC, ARC, 72, rim, LIP - 0.041, INNER, LIP, M.rim);
-  band(k, -ARC, ARC, 72, rim, TRIM_TOP, rim, LIP - 0.041, M.fascia);
-  band(k, -ARC, ARC, 72, rim, KICK - 0.018, rim, TRIM_TOP, M.rim);
-  band(k, -ARC, ARC, 72, toe, 0, toe, KICK, M.kick);
-  const soffit = new THREE.RingGeometry(rim, toe, 72, 1, Math.PI / 2 - ARC, 2 * ARC).rotateX(Math.PI / 2);
+  band(k, -ARC, ARC, 96, INNER, LIP, OUTER, TOP, M.desk);
+  nose(k, rim, INNER, LIP - 0.041, LIP);
+  band(k, -ARC, ARC, 96, rim, TRIM_TOP, rim, LIP - 0.041, M.fascia);
+  band(k, -ARC, ARC, 96, rim, KICK - 0.018, rim, TRIM_TOP, M.rim);
+  band(k, -ARC, ARC, 96, toe, 0, toe, KICK, M.kick);
+  const soffit = new THREE.RingGeometry(rim, toe, 96, 1, Math.PI / 2 - ARC, 2 * ARC).rotateX(Math.PI / 2);
   B.add(soffit.translate(0, KICK, 0), M.dark);
   for (const side of [-1, 1]) {
-    const end = prism([[0, 0], [DEPTH, 0], [DEPTH, TOP], [0, LIP]], 0.04).rotateY(Math.PI / 2);
+    const end = prism([[0, 0], [DEPTH, 0], [DEPTH, TOP], [0, LIP]], 0.04, 0.008).rotateY(Math.PI / 2);
     B.add(end, M.body, frame(side * ARC, INNER, 0));
   }
 
   for (let i = 0; i <= 16; i += 1) {
     const bearing = -ARC + 2 * ARC * i / 16;
     B.add(block(0.016, 0.011, DEPTH * 0.96), M.line, onDesk(bearing));
-    B.add(block(0.013, LIP - TRIM_TOP - 0.045, 0.014), M.line, frame(bearing, rim - 0.008, (LIP + TRIM_TOP - 0.041) / 2));
-    B.add(block(0.105, KICK, 0.045), M.deckPlate, frame(bearing, toe - 0.023, KICK / 2));
+    B.add(panel(0.013, LIP - TRIM_TOP - 0.045, 0.014), M.line, frame(bearing, rim - 0.008, (LIP + TRIM_TOP - 0.041) / 2));
+    B.add(panel(0.105, KICK, 0.045, { roll: 0.008 }), M.deckPlate, frame(bearing, toe - 0.023, KICK / 2));
   }
 }
 
@@ -678,11 +822,11 @@ function fascia(k) {
   ];
   for (const [bearing, colors] of banks) {
     const face = frame(bearing, INNER - 0.093, LIP - 0.146);
-    B.add(slab(0.94, 0.047, 0.17), M.dark, at(face, 0, 0, 0, Math.PI / 2));
-    B.add(block(0.83, 0.014, 0.019), M.lightEdge, at(face, 0, 0.068, 0.043));
+    B.add(moulded(0.94, 0.047, 0.17, { taper: 0.9, corner: 0.014, roll: 0.005 }), M.dark, at(face, 0, 0, 0, Math.PI / 2));
+    B.add(panel(0.83, 0.014, 0.019, { corner: 0.0069 }), M.lightEdge, at(face, 0, 0.068, 0.043));
     dots(k, at(face, 0, 0, 0.048, Math.PI / 2), colors, 0.149, Math.abs(bearing) >= 1.4 ? 0.047 : 0.028);
     for (const side of [-1, 1]) {
-      B.add(new THREE.CircleGeometry(0.013, 6), M.metal, at(face, side * 0.386, -0.007, 0.049));
+      B.add(screw(0.013), M.metal, at(face, side * 0.386, -0.007, 0.047, Math.PI / 2));
     }
   }
 }
@@ -694,7 +838,7 @@ function bank(k, bearing, width, depth = 0.75, offset = 0.43) {
   B.add(block(width * 0.96 - 0.025, 0.008, depth * 0.96 - 0.025), M.plate, at(surface, 0, 0.049, 0));
   for (const x of [-1, 1]) {
     for (const z of [-1, 1]) {
-      B.add(new THREE.CircleGeometry(0.01, 5).rotateX(FLAT), M.metal, at(surface, x * (width / 2 - 0.037), 0.054, z * (depth / 2 - 0.035)));
+      B.add(screw(0.01), M.metal, at(surface, x * (width / 2 - 0.037), 0.053, z * (depth / 2 - 0.035)));
     }
   }
   return at(surface, 0, 0.055, 0);
@@ -791,7 +935,7 @@ function wing(k, side) {
   B.add(block(1.19, 0.011, 0.569), M.plate, at(mid, 0, 0.152, 0));
   B.add(slab(0.83, sill - 0.108, 0.37, 0.71), M.dark, at(mid, 0, -sill + 0.089, -0.035));
   B.add(block(0.76, 0.07, 0.414), M.body, at(mid, 0, -sill + 0.128, -0.035));
-  B.add(block(1.229, 0.037, 0.047), M.lightEdge, at(base, 0, -0.042, 0.027));
+  B.add(bar(1.229, 0.037, 0.047), M.lightEdge, at(base, 0, -0.042, 0.027));
   const desk = at(mid, 0, 0.159, 0);
   const dot = side > 0 ? PAL.pinkLight : PAL.green;
   dome(k, at(desk, side * 0.267, 0, -0.072), 0.17, [dot, PAL.orange, dot, PAL.red], true);
@@ -799,7 +943,7 @@ function wing(k, side) {
   crossDome(k, switchBase, 0.101);
   strip(k, at(desk, side * -0.03, 0, 0.177), 0.275, 0.067);
   tiles(k, at(desk, side * 0.415, 0, 0.168), [PAL.red, PAL.orange], 0.064, 0.044);
-  for (const x of [-1, 1]) B.add(block(0.038, 0.68, 0.029), M.deckPlate, at(mid, x * 0.244, -0.48, 0.161));
+  for (const x of [-1, 1]) B.add(panel(0.038, 0.68, 0.029), M.deckPlate, at(mid, x * 0.244, -0.48, 0.161));
   dots(k, at(base, 0, -0.091, 0.028, Math.PI / 2), [dot, dot, dot, PAL.red, PAL.orange], 0.156, 0.034);
 }
 
@@ -815,33 +959,32 @@ function radarDome(k, base) {
   const { B, M, zone, parts } = k;
   const r = 0.264;
   B.add(slab(0.59, 0.076, 0.49, 0.95), M.dark, base);
-  B.add(drum(r * 1.02, r * 1.11, 0.042, 22), M.teal, at(base, 0, 0.093, 0));
-  B.add(drum(r * 0.94, r * 1.006, 0.013, 22), M.rib, at(base, 0, 0.116, 0));
-  B.add(drum(0.057, 0.092, 0.054, 12), M.dark, at(base, 0, 0.141, 0));
-  B.add(drum(0.057, 0.068, 0.018, 12), M.lightEdge, at(base, 0, 0.174, 0));
+  B.add(drum(r * 1.02, r * 1.11, 0.042), M.teal, at(base, 0, 0.093, 0));
+  B.add(drum(r * 0.94, r * 1.006, 0.013), M.rib, at(base, 0, 0.116, 0));
+  B.add(drum(0.057, 0.092, 0.054), M.dark, at(base, 0, 0.141, 0));
+  B.add(drum(0.057, 0.068, 0.018), M.lightEdge, at(base, 0, 0.174, 0));
   B.add(rod([0, 0.18, 0], [0, 0.225, 0], 0.008), M.burst, base);
-  const lens = cap(r, 0.85, 24, 6);
-  B.add(lens, M.radarGlass, at(base, 0, 0.119, 0));
-  const rim = new THREE.TorusGeometry(r * 0.998, 0.007, 4, 24).rotateX(FLAT);
+  B.add(cap(r, 0.85), M.radarGlass, at(base, 0, 0.119, 0));
+  const rim = new THREE.TorusGeometry(r * 0.998, 0.007, 6, 40).rotateX(FLAT);
   B.add(rim, M.lamp('#97D965'), at(base, 0, 0.126, 0));
 
   const stripFace = at(base, 0, 0.034, 0.251, -0.25);
-  B.add(block(0.412, 0.113, 0.026), M.black, stripFace);
+  B.add(panel(0.412, 0.113, 0.026), M.black, stripFace);
   for (const side of [-1, 1]) {
     const indicator = new THREE.ShapeGeometry(triangle(0.064)).rotateZ(side * Math.PI / 2);
     B.add(indicator, M.lamp('#F542B8'), at(stripFace, side * 0.144, 0.001, 0.014));
   }
-  B.add(block(0.072, 0.034, 0.007), M.square, at(stripFace, 0, 0.002, 0.016));
+  B.add(panel(0.072, 0.034, 0.007), M.square, at(stripFace, 0, 0.002, 0.016));
 
   const spinner = holder(zone, at(base, 0, 0.224, 0), 'dodgers-starburst').userData.inner;
   const star = batch();
-  star.add(new THREE.SphereGeometry(0.031, 12, 8), M.burst);
+  star.add(new THREE.SphereGeometry(0.031, 16, 10), M.burst);
   for (const [x, y, z] of [
     [-0.17, 0.009, 0.001], [0.17, 0.009, 0.001], [-0.142, -0.073, 0.027],
     [0.142, -0.073, 0.027], [-0.095, 0.069, -0.01], [0.095, 0.069, -0.01],
   ]) {
     star.add(rod([0, 0, 0], [x, y, z], 0.005), M.burst);
-    star.add(new THREE.SphereGeometry(0.014, 8, 5), M.burst, at(IDENTITY, x, y, z));
+    star.add(new THREE.SphereGeometry(0.014, 10, 6), M.burst, at(IDENTITY, x, y, z));
   }
   star.into(spinner);
   parts.burst = spinner;
@@ -854,12 +997,12 @@ function grille(k, base) {
   const { B, M } = k;
   B.add(wedge(0.208, 0.389, 0.035, 0.164), M.teal, base);
   const face = at(base, 0, 0.112, 0, FLAT + Math.atan2(0.129, 0.389));
-  B.add(block(0.16, 0.166, 0.021), M.dark, at(face, 0, 0.069, 0.006));
+  B.add(panel(0.16, 0.166, 0.021), M.dark, at(face, 0, 0.069, 0.006));
   for (let i = 0; i < 5; i += 1) {
-    B.add(block(0.13, 0.009, 0.009), M.metal, at(face, 0, 0.02 + i * 0.023, 0.019));
+    B.add(panel(0.13, 0.009, 0.009), M.metal, at(face, 0, 0.02 + i * 0.023, 0.019));
   }
-  B.add(block(0.147, 0.06, 0.011), M.lamp(PAL.red), at(face, 0, -0.09, 0.013));
-  B.add(block(0.116, 0.012, 0.004), M.lamp('#FF946A'), at(face, 0, -0.072, 0.02));
+  B.add(panel(0.147, 0.06, 0.011), M.lamp(PAL.red), at(face, 0, -0.09, 0.013));
+  B.add(panel(0.116, 0.012, 0.004), M.lamp('#FF946A'), at(face, 0, -0.072, 0.02));
 }
 
 function rounded(w, h, r) {
@@ -880,10 +1023,9 @@ function rounded(w, h, r) {
 
 function bezel(k, face, w, h) {
   const { B, zone } = k;
-  const housing = rounded(w + 0.12, h + 0.103, 0.083);
-  B.add(new THREE.ExtrudeGeometry(housing, { depth: 0.026, bevelEnabled: false, curveSegments: 5 }), k.M.teal, at(face, 0, 0, -0.037));
-  B.add(new THREE.ShapeGeometry(rounded(w + 0.066, h + 0.066, 0.062), 6), lit('#315F61'), at(face, 0, 0, -0.008));
-  B.add(new THREE.ShapeGeometry(rounded(w + 0.028, h + 0.027, 0.052), 6), lit('#2D765F'), at(face, 0, 0, -0.005));
+  B.add(panel(w + 0.12, h + 0.103, 0.026, { corner: 0.062, roll: 0.012 }), k.M.teal, at(face, 0, 0, -0.024));
+  B.add(new THREE.ShapeGeometry(rounded(w + 0.066, h + 0.066, 0.062), 10), lit('#315F61'), at(face, 0, 0, -0.008));
+  B.add(new THREE.ShapeGeometry(rounded(w + 0.028, h + 0.027, 0.052), 10), lit('#2D765F'), at(face, 0, 0, -0.005));
   const glow = picture((pen, cw, ch) => {
     pen.strokeStyle = '#39EFAC';
     pen.shadowColor = '#2CFFAD';
@@ -906,24 +1048,24 @@ function radarScreen(k, base) {
   const scan = holder(zone, at(face, 0, -h * 0.02, 0.002), 'dodgers-radar-sweep').userData.inner;
   const range = h * 0.405;
   scan.add(new THREE.Mesh(plane(range, 0.006).translate(range / 2, 0, 0), M.sweep));
-  scan.add(new THREE.Mesh(new THREE.CircleGeometry(range, 10, -0.34, 0.34), lit('#BDFF8D', { opacity: 0.16 })));
+  scan.add(new THREE.Mesh(new THREE.CircleGeometry(range, 20, -0.34, 0.34), lit('#BDFF8D', { opacity: 0.16 })));
   scan.add(new THREE.Mesh(new THREE.CircleGeometry(0.012, 10), M.burst));
   scan.userData = { rest: (t) => -t * 1.8, way: 1 };
   parts.dials.push(scan);
 
   const tube = at(face, -0.437, -0.006, -0.013);
-  B.add(drum(0.047, 0.047, 0.48, 12), M.teal, tube);
-  for (const y of [-0.158, 0.003, 0.161]) B.add(drum(0.05, 0.05, 0.011, 12), M.dark, at(tube, 0, y, 0));
+  B.add(roller(0.047, 0.48), M.teal, tube);
+  for (const y of [-0.158, 0.003, 0.161]) B.add(roller(0.05, 0.011), M.dark, at(tube, 0, y, 0));
   for (let i = 0; i < 6; i += 1) {
     lamp(k, at(face, -0.439, -0.174 + i * 0.068, 0.034, Math.PI / 2), 0.013, PAL.pinkLight, i % 3);
   }
-  B.add(block(0.075, 0.439, 0.031), M.dark, at(face, 0.413, -0.009, -0.008));
+  B.add(panel(0.075, 0.439, 0.031), M.dark, at(face, 0.413, -0.009, -0.008));
   for (let i = 0; i < 9; i += 1) {
-    B.add(block(0.026, 0.023, 0.007), M.lamp(i % 2 ? PAL.pinkLight : PAL.magenta, i % 3), at(face, 0.413, -0.172 + i * 0.041, 0.013));
+    B.add(panel(0.026, 0.023, 0.007), M.lamp(i % 2 ? PAL.pinkLight : PAL.magenta, i % 3), at(face, 0.413, -0.172 + i * 0.041, 0.013));
   }
   for (const y of [-0.117, 0.103]) {
-    B.add(block(0.074, 0.013, 0.007), M.line, at(face, -0.364, y, -0.014));
-    B.add(block(0.04, 0.013, 0.007), M.line, at(face, 0.376, y, -0.014));
+    B.add(panel(0.074, 0.013, 0.007), M.line, at(face, -0.364, y, -0.014));
+    B.add(panel(0.04, 0.013, 0.007), M.line, at(face, 0.376, y, -0.014));
   }
 
   // Both controls share the sloping hood. Its lip overlaps the far edge of the glass.
@@ -936,7 +1078,7 @@ function radarScreen(k, base) {
   B.add(new THREE.ShapeGeometry(outline), lit('#F572C4'), badge);
   for (const x of [-0.092, 0.092]) {
     stick(k, at(hood, x, 0.088, -0.062, faceTilt), 0.092, -0.15);
-    B.add(block(0.008, 0.157, 0.006), M.dark, at(badge, x, 0.007, -0.001));
+    B.add(panel(0.008, 0.157, 0.006), M.dark, at(badge, x, 0.007, -0.001));
   }
 }
 
