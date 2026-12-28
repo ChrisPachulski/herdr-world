@@ -397,7 +397,7 @@ export const SPINE_HALL = {
   id: 'spine',
   name: 'Spine passage',
   zone: 'spine',
-  budget: 12000,
+  budget: 34400,
   lights: 3,
   spawn: { at: [0, FLOOR.spine, 3.5], facing: 0 },
   shapes: [
@@ -419,7 +419,7 @@ export const POD_HOLD = {
   id: 'pod',
   name: 'Pod P1',
   zone: 'pod',
-  budget: 12000,
+  budget: 13200,
   lights: 2,
   spawn: { at: [1.4, FLOOR.pod, 2.0], facing: 0 },
   shapes: [
@@ -440,7 +440,7 @@ export const ENGINE = {
   id: 'engine',
   name: 'Engine bay',
   zone: 'engine',
-  budget: 7000,
+  budget: 8700,
   lights: 1,
   spawn: { at: [0, FLOOR.spine, -8.4], facing: 0 },
   shapes: [
@@ -539,7 +539,7 @@ export const BUDGET = {
   stair: 4000,                                      // stair.js: the landing, the shaft's room side, the cubbies
   cab: 26000,                                       // cab.js: the flight deck
   crew: 24000,                                      // crew.js: the crew room (10,000) and the lower bay (14,000)
-  hold: 31000,                                      // hold.js: the spine passage (12,000), P1 (12,000), the engine bay (7,000)
+  hold: 56200,                                      // hold.js: the spine passage (34,400), P1 (13,200), the engine bay (8,700)
   entry: 2500,                                      // what is built round the hull outside while boarding
-  seen: 80000,
+  seen: 81100,
 };
