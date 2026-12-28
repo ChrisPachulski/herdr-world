@@ -428,7 +428,7 @@ export const AREAS = {
       id: 'ramp',
       name: 'The ramp',
       zone: 'bay',
-      budget: 9000,
+      budget: 26000,
       lights: 1,
       spawn: { at: [0, FLOOR, SILL_Z + 0.5], facing: PI },
       shapes: [
@@ -555,7 +555,7 @@ export const DOORWAYS = {
 // the hull outside while boarding; and the most any zone with the zones through its doorways may
 // hold.
 export const BUDGET = {
-  ramp: 9000,  // the sill, the doorway's frame, the shut ramp, the crew chief's station
+  ramp: 26000,  // the sill, the doorway's frame, the shut ramp, the crew chief's station
   bay: 114000,  // the bay, its doors, the stair and the bulkhead
   deck: 104000,
   entry: 3000,
