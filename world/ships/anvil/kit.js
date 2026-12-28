@@ -10,6 +10,7 @@
 //
 // Everything is in the room's coordinates (plan.js): the bay's floor at y = 0.
 import { THREE, std, basic, canvasTex } from '../../../storyboard/rig.js';
+import { palette, wear } from '../../../storyboard/shipkit.js';
 import { DECK, GLAZING, INSET, sectionAt, corners, paneCorners, toRoom } from './plan.js';
 
 const TAU = Math.PI * 2;
@@ -83,27 +84,66 @@ export function quad(into, points, facing, uvs = [[0, 0], [1, 0], [1, 1], [0, 1]
   }
 }
 
+// How far a box's edges are eased: a sixth of its thinnest side, 12 mm at most; none under 2 mm,
+// where nobody would see it. Held small: the window frames hide the hull's own edge behind theirs.
+const easing = (half) => {
+  const r = Math.min(Math.min(...half) * 0.33, 0.012);
+  return r < 0.002 ? 0 : r;
+};
+
 // A box about `c` with its three axes, half sizes along them, and which faces to leave off ('+u',
-// '-u', '+v', '-v', '+w', '-w').
+// '-u', '+v', '-v', '+w', '-w'). Its edges and corners are eased: a narrow face along each, its
+// normals running from one side's to the next, so a lamp rolls round it. The edges of a face left
+// off stay square, so the box still meets what it was cut to stand against.
 export function block(into, c, axes, half, skip = []) {
-  const [u, v, w] = axes.map(unit);
-  const at = (i, j, k) => [0, 1, 2].map((d) => c[d] + i * half[0] * u[d] + j * half[1] * v[d] + k * half[2] * w[d]);
-  const faces = [
-    ['+u', u, [at(1, -1, -1), at(1, 1, -1), at(1, 1, 1), at(1, -1, 1)]],
-    ['-u', u.map((x) => -x), [at(-1, -1, -1), at(-1, -1, 1), at(-1, 1, 1), at(-1, 1, -1)]],
-    ['+v', v, [at(-1, 1, -1), at(-1, 1, 1), at(1, 1, 1), at(1, 1, -1)]],
-    ['-v', v.map((x) => -x), [at(-1, -1, -1), at(1, -1, -1), at(1, -1, 1), at(-1, -1, 1)]],
-    ['+w', w, [at(-1, -1, 1), at(1, -1, 1), at(1, 1, 1), at(-1, 1, 1)]],
-    ['-w', w.map((x) => -x), [at(-1, -1, -1), at(-1, 1, -1), at(1, 1, -1), at(1, -1, -1)]],
-  ];
-  for (const [name, facing, points] of faces) if (!skip.includes(name)) quad(into, points, facing);
+  const dirs = axes.map(unit);
+  const r = easing(half);
+  const gone = (a, s) => skip.includes(`${s > 0 ? '+' : '-'}${'uvw'[a]}`);
+  const inset = (a, s) => s * (half[a] - (gone(a, s) ? 0 : r));
+  const place = (k) => [0, 1, 2].map((d) => c[d] + k[0] * dirs[0][d] + k[1] * dirs[1][d] + k[2] * dirs[2][d]);
+  const facing = (a, s) => dirs[a].map((x) => x * s);
+  // The corner of the face across axis `a` nearest the box's own corner `s` (three signs).
+  const corner = (a, s) => place([0, 1, 2].map((b) => (b === a ? s[a] * half[a] : inset(b, s[b]))));
+  for (let a = 0; a < 3; a += 1) {
+    const [b, e] = [(a + 1) % 3, (a + 2) % 3];
+    const signs = (sa, sb, se) => {
+      const s = [];
+      [s[a], s[b], s[e]] = [sa, sb, se];
+      return s;
+    };
+    for (const sa of [-1, 1]) {
+      if (gone(a, sa)) continue;
+      const n = facing(a, sa);
+      quad(into, [[-1, -1], [1, -1], [1, 1], [-1, 1]].map((s) => corner(a, signs(sa, ...s))), n);
+      if (!r) continue;
+      for (const sb of [-1, 1]) {
+        if (gone(b, sb)) continue;
+        const m = facing(b, sb);
+        const [low, high] = [signs(sa, sb, -1), signs(sa, sb, 1)];
+        quad(into, [corner(a, low), corner(a, high), corner(b, high), corner(b, low)], n.map((x, d) => x + m[d]), undefined, [n, n, m, m]);
+      }
+    }
+  }
+  if (!r) return;
+  const hand = dot(cross(dirs[0], dirs[1]), dirs[2]);
+  for (let i = 0; i < 8; i += 1) {
+    const s = [i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1];
+    if (s.some((sign, a) => gone(a, sign))) continue;
+    for (const a of s[0] * s[1] * s[2] * hand > 0 ? [0, 1, 2] : [0, 2, 1]) {
+      into.position.push(...corner(a, s));
+      into.normal.push(...facing(a, s[a]));
+      into.uv.push(0.5, 0.5);
+    }
+  }
 }
 
 // The same, square to the room: a box `w` by `h` by `d` about [x, y, z].
 export const cube = (into, w, h, d, x, y, z, skip = []) => block(into, [x, y, z], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [w / 2, h / 2, d / 2], skip);
 
-// A round rod from a to b, with `sides` faces: a tube, a rail, a rung.
-export function rod(into, a, b, radius, sides = 6) {
+// A round rod from a to b, of `least` faces or as many more as its thickness needs to read round: a
+// tube, a rail, a rung.
+export function rod(into, a, b, radius, least = 6) {
+  const sides = Math.max(least, radius >= 0.045 ? 18 : radius >= 0.018 ? 12 : radius >= 0.009 ? 10 : 6);
   const axis = unit(sub(b, a));
   const side = unit(Math.abs(axis[1]) > 0.9 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]));
   const up = cross(side, axis);
@@ -128,23 +168,28 @@ export function pipe(into, points, radius, sides = 6) {
 }
 
 // One mesh of everything put in `into`, or null when nothing was. A material marked metrePlate has
-// its flat faces mapped in room metres, so a plate texture keeps one scale on every part.
+// its faces mapped in room metres, so a plate texture keeps one scale on every part. A worn material
+// with no picture of its own takes no uvs: its grain is laid on by projection, and a heap without
+// uvs is left out of the joining anvil.js does, which would draw it in a plain material.
 export function mesh(parent, into, material, name = '') {
   if (!into.position.length) return null;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(into.position, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(into.normal, 3));
   if (material.userData.metrePlate) {
-    const uvs = into.uv;
-    for (let i = 0; i < into.position.length / 3; i += 1) {
-      const j = i * 3;
-      const [nx, ny, nz] = into.normal.slice(j, j + 3).map(Math.abs);
+    // Each triangle by the way it lies, not by its corners' normals, which an eased edge turns.
+    const { uv: uvs, position: at } = into;
+    for (let i = 0; i < at.length; i += 9) {
+      const [p, q, o] = [0, 3, 6].map((from) => at.slice(i + from, i + from + 3));
+      const [nx, ny, nz] = cross(sub(q, p), sub(o, p)).map(Math.abs);
       const flat = ny > Math.max(nx, nz);
-      uvs[i * 2] = into.position[j + (nx > nz && !flat ? 2 : 0)];
-      uvs[i * 2 + 1] = into.position[j + (flat ? 2 : 1)];
+      for (let j = i; j < i + 9; j += 3) {
+        uvs[(j / 3) * 2] = at[j + (nx > nz && !flat ? 2 : 0)];
+        uvs[(j / 3) * 2 + 1] = at[j + (flat ? 2 : 1)];
+      }
     }
   }
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(into.uv, 2));
+  if (material.map || !material.userData.grained) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(into.uv, 2));
   geometry.computeBoundingSphere();
   const made = new THREE.Mesh(geometry, material);
   made.name = name;
@@ -216,16 +261,27 @@ export function lining(into, z0, z1, { inset = 0.3, low = -Infinity, high = Infi
 }
 
 // A rib round the inside of the hull at room z: a flat band `deep` in from the lining and `wide`
-// along the room, between heights `low` and `high`.
+// along the room, between heights `low` and `high`, its two inner edges eased.
 export function rib(into, z, { deep = 0.1, wide = 0.12, low = -Infinity, high = Infinity, inset = 0.3 } = {}) {
   const outer = section(z, { inset, low, high, split: 1 });
   const inner = section(z, { inset: inset + deep, low, high, split: 1 });
-  const n = Math.min(outer.points.length, inner.points.length);
+  const r = Math.min(0.014, wide / 4, Math.abs(deep) / 3);
+  const shoulder = section(z, { inset: inset + deep - Math.sign(deep) * r, low, high, split: 1 });
+  const n = Math.min(outer.points.length, inner.points.length, shoulder.points.length);
   for (let k = 0; k < n - 1; k += 1) {
+    const [s0, s1] = [shoulder.points[k], shoulder.points[k + 1]];
     const [o0, o1, i0, i1] = [outer.points[k], outer.points[k + 1], inner.points[k], inner.points[k + 1]];
-    for (const dz of [-wide / 2, wide / 2]) quad(into, [[...o0, z + dz], [...o1, z + dz], [...i1, z + dz], [...i0, z + dz]], [0, 0, Math.sign(dz)]);
+    for (const dz of [-wide / 2, wide / 2]) quad(into, [[...o0, z + dz], [...o1, z + dz], [...s1, z + dz], [...s0, z + dz]], [0, 0, Math.sign(dz)]);
     const [mx, my] = [(i0[0] + i1[0]) / 2, (i0[1] + i1[1]) / 2];
-    quad(into, [[...i0, z - wide / 2], [...i1, z - wide / 2], [...i1, z + wide / 2], [...i0, z + wide / 2]], unit([-mx, inner.middle - my, 0]));
+    const inward = unit([-mx, inner.middle - my, 0]);
+    const half = wide / 2 - r;
+    quad(into, [[...i0, z - half], [...i1, z - half], [...i1, z + half], [...i0, z + half]], inward);
+    const across = unit([-(i1[1] - i0[1]), i1[0] - i0[0], 0]);
+    const face = dot(across, inward) >= 0 ? across : across.map((v) => -v);
+    for (const side of [-1, 1]) {
+      const along = [0, 0, side];
+      quad(into, [[...s0, z + (side * wide) / 2], [...s1, z + (side * wide) / 2], [...i1, z + side * half], [...i0, z + side * half]], [inward[0], inward[1], side], undefined, [along, along, face, face]);
+    }
   }
 }
 
@@ -472,6 +528,22 @@ export function quilt(pen, w, h) {
   }
 }
 
+// The blanket's stuffing, as a normal map of one metre: a pad between every four stitches, standing
+// `proud` metres in its middle and falling off roundly into the seams.
+export function stuffing(pen, w, h, proud = 0.026) {
+  const n = 4;
+  const high = (u, v) => proud * Math.abs(Math.sin(Math.PI * n * (u - v)) * Math.sin(Math.PI * n * (u + v))) ** 0.6;
+  const e = 0.5 / w;
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const [u, v] = [(x + 0.5) / w, 1 - (y + 0.5) / h];
+      const facing = unit([(high(u - e, v) - high(u + e, v)) / (2 * e), (high(u, v - e) - high(u, v + e)) / (2 * e), 1]);
+      pen.fillStyle = `rgb(${facing.map((c) => Math.round(127.5 + 127.5 * c)).join(', ')})`;
+      pen.fillRect(x, y, 1, 1);
+    }
+  }
+}
+
 // Seat webbing: olive straps woven both ways over nothing, cut out by alphaTest.
 export function webbing(pen, w, h) {
   pen.clearRect(0, 0, w, h);
@@ -516,8 +588,68 @@ export function grating(pen, w, h) {
 // The inside's materials
 ///////////////
 
-// Made once and shared by every file. Those that never change are joined zone by zone into a few
-// meshes (anvil.js), so a file builds in them freely; one that a file changes as it runs (a lamp
+// The dim light between the lamps, on what is worn: off the pale roof blankets, little off the deck.
+palette('anvil', {
+  sky: new THREE.Color('#C8CCC2').multiplyScalar(0.16),
+  ground: new THREE.Color('#4A4A42').multiplyScalar(0.12),
+  ahead: new THREE.Color('#000000'),
+});
+
+// The photographed grain each material wears (wear.js) over the colour it has. A dropship worked hard
+// and kept running: primer and lockers chipped at the edges, bare fittings brushed, cloth and grip
+// scuffed, and grime low on all of it.
+const WORN = { ship: 'anvil', room: 'room', ahead: 0, scale: 1.2, grime: 0.4, chips: 0.004, relief: 0.25, spread: 0.2, dirt: '#24231C', bare: '#8E938C' };
+const SOFT = { chips: 0, relief: 0.1, grime: 0.35 };
+const PAINTED = { set: 'painted', setScale: 1.1, setStrength: [0.035, 0.5, 0.15], chips: 0.008 };
+const BRUSHED = { set: 'metal', setScale: 0.4, setStrength: [1.3, 1.8, 1], mirror: 0.45, grime: 0.3 };
+const ENAMEL = { set: 'plastic', setScale: 0.5, setStrength: [1, 3, 1.4], mirror: 0.15 };
+const WOVEN = { set: 'canvas', setScale: 0.25, setStrength: [0.8, 2, 0.8], ...SOFT };
+const GRAIN = {
+  floor: { set: 'grit', setScale: 0.6, setStrength: [0.7, 1.3, 0.8], chips: 0.015 },
+  roller: BRUSHED,
+  wall: { set: 'steel', setScale: 1.2, setStrength: [0.45, 1, 0.8], low: 0.25 },
+  quilt: { set: 'foil', setScale: 0.9, setStrength: [0.08, 0.14, 0.3], chips: 0, relief: 0.06, mirror: 0.2 },
+  rib: PAINTED,
+  tube: BRUSHED,
+  webbing: WOVEN,
+  strap: WOVEN,
+  locker: PAINTED,
+  hazard: { ...PAINTED, chips: 0.02 },
+  red: ENAMEL,
+  yellow: ENAMEL,
+  duct: { ...BRUSHED, setScale: 0.6 },
+  tread: { ...BRUSHED, mirror: 0.2 },
+  stringer: BRUSHED,
+  rail: { ...ENAMEL, chips: 0.012 },
+  deckWall: { set: 'steel', setScale: 1.2, setStrength: [0.4, 0.9, 0.8] },
+  panel: ENAMEL,
+  shield: { set: 'suede', setScale: 0.35, setStrength: [0.12, 1.4, 0.6], ...SOFT },
+  cushion: { set: 'leather', setScale: 0.4, setStrength: [0.7, 4, 1.4], ...SOFT },
+  frame: BRUSHED,
+  shade: ENAMEL,
+};
+
+// A material worn as `how` says, lit by the normals its parts carry and not faceted, or no eased
+// edge would show. A copy of it is worn the same way: the wear is in its shader, which a plain copy
+// leaves behind.
+function worn(material, how) {
+  material.flatShading = false;
+  material.userData.grained = true;
+  const plain = material.userData;
+  material.userData = { ...plain };
+  wear(material, how);
+  material.clone = () => {
+    const kept = material.userData;
+    material.userData = plain;
+    const copy = new material.constructor().copy(material);
+    material.userData = kept;
+    return worn(copy, how);
+  };
+  return material;
+}
+
+// Made once and shared by every file. The lamps are joined zone by zone into a few meshes
+// (anvil.js), so a file builds in them freely; one that a file changes as it runs (a lamp
 // that blinks, a screen that is redrawn) is made by that file for itself.
 let shared = null;
 export function surfaces() {
@@ -527,7 +659,7 @@ export function surfaces() {
     floor: painted(floorPlate, [192, 192], { rough: 0.8, metal: 0.25, bump: 0.008, metre: true }),
     roller: std(COLOURS.roller, { rough: 0.55, metal: 0.55 }),
     wall: painted((pen, w, h) => wallPlate(pen, w, h, COLOURS.primer), [128, 128], { rough: 0.78, metal: 0.15, bump: 0.006, metre: true }),
-    quilt: painted(quilt, [128, 128], { rough: 0.6, metal: 0.3, bump: 0.01, metre: true }),
+    quilt: painted(quilt, [128, 128], { rough: 0.6, metal: 0.3, metre: true }),
     rib: std(COLOURS.rib, { rough: 0.7, metal: 0.35 }),
     tube: std(COLOURS.tube, { rough: 0.35, metal: 0.6, flat: false }),
     webbing: painted(webbing, [128, 128], { rough: 0.95, metal: 0, alpha: true }),
@@ -550,6 +682,12 @@ export function surfaces() {
     bulb: basic('#F4F6EC'),
     shade: std('#2C2F2C', { rough: 0.6, metal: 0.4 }),
   };
+  // The blankets' relief is their stuffing, not their picture: a pad between every four stitches.
+  const pads = canvasTex(128, 128, (pen, w, h) => stuffing(pen, w, h));
+  pads.wrapS = pads.wrapT = THREE.RepeatWrapping;
+  pads.colorSpace = THREE.NoColorSpace;
+  shared.quilt.normalMap = pads;
+  for (const [name, grain] of Object.entries(GRAIN)) worn(shared[name], { ...WORN, ...grain });
   return shared;
 }
 
