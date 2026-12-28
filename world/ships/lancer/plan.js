@@ -435,7 +435,7 @@ export const BUDGET = {
   cockpit: 66500,                                  // the tub, the panel, the consoles, the controls, the canopy and windscreen inside, the HUD
   seat: 18200,                                     // the ejection seat, its harness and handles, the pilot's own things
   entry: 600,                                      // what is built round the hull outside while boarding
-  seen: 73500,
+  seen: 87500,
 };
 // The hull's 12,000 triangles (check.mjs), shared out between the files that build on it.
 export const HULL_BUDGET = {
