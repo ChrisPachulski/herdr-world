@@ -262,6 +262,23 @@ function band(into, at, [a, za, na], [b, zb, nb]) {
     quad(into, [at(a[i], za), at(a[j], za), at(b[j], zb), at(b[i], zb)], unit([0, 1, 2].map((k) => normals.reduce((sum, n) => sum + n[k], 0))), undefined, normals);
   }
 }
+// Woven webbing through a line of places, each [point, the way its face looks], `wide` across `up` and
+// `thick`: a flat middle between two raised selvedges, rolled over at its edges, its back never seen;
+// the furrow inside each selvedge is woven in a darker thread, `thread`.
+const WEAVE = [[-1, -0.5, [-1, 0]], [-0.94, 0.3, [-0.7, 0.7]], [-0.8, 0.5, [0.1, 1]], [-0.62, 0.15, [0.35, 0.94]], [0.62, 0.15, [-0.35, 0.94]], [0.8, 0.5, [-0.1, 1]], [0.94, 0.3, [0.7, 0.7]], [1, -0.5, [1, 0]]];
+function webbing(into, thread, line, up, wide, thick) {
+  const mix = (a, b, s, t) => a.map((value, k) => value * s + b[k] * t);
+  for (let i = 1; i < line.length; i += 1) {
+    for (let j = 1; j < WEAVE.length; j += 1) {
+      const four = [[i - 1, j - 1], [i, j - 1], [i, j], [i - 1, j]].map(([at, k]) => {
+        const [p, out] = line[at];
+        const [s, t, [ns, nt]] = WEAVE[k];
+        return [mix(p, mix(up, out, (s * wide) / 2, t * thick), 1, 1), unit(mix(up, out, ns, nt))];
+      });
+      quad(j === 3 || j === 5 ? thread : into, four.map(([p]) => p), unit(four.reduce((sum, [, n]) => mix(sum, n, 1, 1), [0, 0, 0])), undefined, four.map(([, n]) => n));
+    }
+  }
+}
 // A flat moulding laid round a stadium, from radius r0 to r1 and `lift` proud of the face at z on
 // the side `s`, its two edges sloped.
 function moulding(into, at, [r0, r1], h, z, s, lift) {
@@ -348,12 +365,12 @@ const SWATCH = Object.fromEntries(Object.entries({
   grey: '#5E676E', carcase: '#7F888C', frameDark: '#2A2E31', drawer: '#353A3E', rubber: '#1B1D1F', cable: '#2E3236',
   red: '#C8261C', yellow: '#E8C21E', helmet: '#E8EBEA', dark: '#14191D', link: '#D8DCDA', web: '#B3291F',
   velcro: TONE.velcro, leather: TONE.bunk, mirror: '#C4D2D8', port: '#24343C', visor: '#C9A24A', seal: TONE.hatchRing,
-  hatch: TONE.hatch, khaki: '#8A7F5A', orange: '#D9772B', navy: '#2C3E55', sand: '#CDBF9E', brass: '#B89B52', linen: '#E8ECEF', denim: '#2F5D8C',
+  hatch: TONE.hatch, khaki: '#8A7F5A', orange: '#D9772B', navy: '#2C3E55', sand: '#CDBF9E', brass: '#B89B52', linen: '#E8ECEF', denim: '#2F5D8C', selvedge: '#7A1D16',
 }).map(([name, color], i) => [name, { color, at: [i * 20 + 4, 1004] }]));
 // What each swatch is made of, where it is not the plates' enamel: each finish is a material of its
 // own on the same atlas (surfaces).
 const FINISH = {
-  pillow: 'cloth', blanket: 'cloth', olive: 'cloth', khaki: 'cloth', navy: 'cloth', orange: 'cloth', sand: 'cloth', linen: 'cloth', denim: 'cloth', web: 'cloth', cardboard: 'cloth',
+  pillow: 'cloth', blanket: 'cloth', olive: 'cloth', khaki: 'cloth', navy: 'cloth', orange: 'cloth', sand: 'cloth', linen: 'cloth', denim: 'cloth', web: 'cloth', selvedge: 'cloth', cardboard: 'cloth',
   leather: 'hide', link: 'metal', brass: 'metal', rubber: 'gum', cable: 'gum', mirror: 'gloss', port: 'gloss', visor: 'gloss',
 };
 const swatchUV = (name) => [SWATCH[name].at[0] / 1024, 1 - SWATCH[name].at[1] / 1024];
@@ -1017,8 +1034,13 @@ function shellOfQuarters(parent, h, m) {
   // The pocket: its back and its forward side, dark.
   quad(h.of('dark'), [[POCKET, DECK, z0], [POCKET, DECK, z0 + 0.1], [POCKET, 3.05, z0 + 0.1], [POCKET, 3.05, z0]], [1, 0, 0]);
   quad(h.of('dark'), [[POCKET, DECK, z0 + 0.1], [x0, DECK, z0 + 0.1], [x0, 3.05, z0 + 0.1], [POCKET, 3.05, z0 + 0.1]], [0, 0, -1]);
-  quad(h.of('dark'), [[POCKET, 3.05, z0], [x0, 3.05, z0], [x0, 3.05, z0 + 0.1], [POCKET, 3.05, z0 + 0.1]], [0, -1, 0]);
-  quad(h.of('lining'), [[x0, 3.05, z0], [x0, 3.05, z0 + 0.1], [x0, TOP, z0 + 0.1], [x0, TOP, z0]], [1, 0, 0]);   // the wall on over the pocket's head
+  quad(h.of('lining'), [[POCKET, 3.05, z0], [x0, 3.05, z0], [x0, 3.05, z0 + 0.1], [POCKET, 3.05, z0 + 0.1]], [0, -1, 0]);
+  // The wall on over the pocket's head, a moulded panel as its neighbours are, and a round steel edging
+  // up the pocket's mouth and across its head.
+  quad(h.of('grey'), [[x0 - 0.02, 3.05, z0], [x0 - 0.02, 3.05, z0 + 0.1], [x0 - 0.02, TOP + 0.03, z0 + 0.1], [x0 - 0.02, TOP + 0.03, z0]], [1, 0, 0]);
+  soft(h.of('lining'), [0.024, TOP - 3.055, 0.085], [x0 - 0.012, (TOP + 3.055) / 2, z0 + 0.0425], 0.011, '-x', 1, true);
+  rod(h.of('steel'), [x0, DECK, z0 + 0.1], [x0, 3.05, z0 + 0.1], 0.011, 10);
+  rod(h.of('steel'), [x0, 3.05, z0 + 0.1], [x0, 3.05, z0], 0.011, 10);
   // The aft bulkhead, the inner hatch's frame cut through it.
   bulkhead(parent, m.lining, [POCKET, x1], [DECK - 0.15, TOP], z0);
   // The extinguisher on its bracket by the companion's foot, port side.
@@ -1464,7 +1486,19 @@ function chamber(parent, h, m, own) {
   quad(h.of('lining'), [[nb, ny0, zb], [-x, ny0, zb], [-x, ny1, zb], [nb, ny1, zb]], [0, 0, -1]);
   cube(h.of('steel'), 0.03, 0.045, zb - za, -x + 0.0, ny0 + 0.0225, zm);
   plate(h.of('plates'), [-x + 0.0155, ny0 + 0.0225, zm], ...FACES['+x'], zb - za - 0.06, 0.038, uvOf(CELLS.helmets));
-  soft(h.of('web'), [0.008, 0.045, zb - za], [-x - 0.012, ny0 + 0.2, zm], 0.0035);
+  // The strap: webbing drawn round the front of both helmets between two anchors on the niche's ends,
+  // through a buckle between them, its loose end hanging.
+  const sy = ny0 + 0.2;
+  const mid = nb + 0.15;                            // the helmets' middles, and how far out from them it lies
+  const lie = 0.1425;
+  const half = [[[-0.83, sy, za + 0.012], unit([0.2, 0, -0.1])], ...[-0.24, -0.12, 0].map((a) => [[mid + lie * Math.cos(a), sy, za + 0.2 + lie * Math.sin(a)], [Math.cos(a), 0, Math.sin(a)]])];
+  const other = half.map(([[px, py, pz], [nx, ny, nz]]) => [[px, py, za + zb - pz], [nx, ny, -nz]]).reverse();
+  webbing(h.of('web'), h.of('selvedge'), [...half, ...other], [0, 1, 0], 0.045, 0.007);
+  for (const [z, s] of [[za, 1], [zb, -1]]) cube(h.of('steel'), 0.03, 0.066, 0.022, -0.836, sy, z + s * 0.01);
+  const front = mid + lie;
+  cube(h.of('steel'), 0.02, 0.064, 0.05, front + 0.003, sy, zm);
+  rod(h.of('frameDark'), [front + 0.012, sy - 0.024, zm - 0.008], [front + 0.012, sy + 0.024, zm - 0.008], 0.006, 8, true);
+  webbing(h.of('web'), h.of('selvedge'), [[[front + 0.009, sy - 0.02, zm + 0.012], [1, 0, 0]], [[front + 0.01, sy - 0.05, zm + 0.014], [0.98, 0.2, 0]], [[front + 0.002, sy - 0.12, zm + 0.02], [0.99, -0.1, 0]]], [0, 0, 1], 0.036, 0.006);
   for (const z of [za + 0.2, zb - 0.2]) {
     const at = [nb + 0.15, ny0 + 0.165, z];
     copyInto(h.of('helmet'), new THREE.SphereGeometry(0.135, 28, 18), at);
