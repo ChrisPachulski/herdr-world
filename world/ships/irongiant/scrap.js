@@ -13,7 +13,8 @@
 // undrawn disc on the line from the owner's eye, sitting or standing, to the heap's top (kit.js,
 // aimAt). He is posed by pose.js alone: this file only works out which piece and how far into
 // eating it he is, and adds that to the state the carry (giant.js) hands to pose.
-import { THREE, box, cyl } from '../../../storyboard/rig.js';
+import { THREE } from '../../../storyboard/rig.js';
+import { smoothed, roundedBox } from '../../../storyboard/shipkit.js';
 import { ground } from '../stock.js';
 import { SEAT, PIECES, TIMING, HEAP, PALM_TOP, EAT } from './plan.js';
 import { aimAt, aim, hash, merge } from './kit.js';
@@ -110,6 +111,74 @@ export function cockpit() {
   return {};
 }
 
+// A box with its edges and corners eased by `r`, in 44 triangles: the six faces stay flat in the
+// light and the narrow strips between them roll it round from one face to the next.
+function eased(w, h, d, r) {
+  const half = [w / 2, h / 2, d / 2];
+  const ease = Math.min(r, ...half.map((v) => v * 0.8));
+  const positions = [];
+  const normals = [];
+  // The corner of the face across `axis` at the box corner `s`, signs of x, y and z.
+  const corner = (axis, s) => [s.map((sign, i) => sign * (half[i] - (i === axis ? 0 : ease))), s.map((sign, i) => (i === axis ? sign : 0))];
+  const face = (...ends) => {
+    const [a, b, c] = ends.map(([p]) => new THREE.Vector3(...p));
+    const out = b.clone().sub(a).cross(c.clone().sub(a)).dot(a.clone().add(b).add(c)) > 0;
+    for (const [p, n] of out ? ends : ends.reverse()) {
+      positions.push(...p);
+      normals.push(...n);
+    }
+  };
+  const quad = (a, b, c, e) => {
+    face(a, b, c);
+    face(a, c, e);
+  };
+  for (let axis = 0; axis < 3; axis += 1) {
+    const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
+    const at = (along, su, sv) => {
+      const s = [0, 0, 0];
+      s[axis] = along;
+      s[u] = su;
+      s[v] = sv;
+      return s;
+    };
+    for (const side of [-1, 1]) quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([su, sv]) => corner(axis, at(side, su, sv))));
+    for (const su of [-1, 1]) for (const sv of [-1, 1]) quad(corner(u, at(-1, su, sv)), corner(u, at(1, su, sv)), corner(v, at(1, su, sv)), corner(v, at(-1, su, sv)));
+  }
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) face(...[0, 1, 2].map((axis) => corner(axis, [x, y, z])));
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+}
+
+// A round shape turned about y from its outline, [radius, height] from the foot up, its flats flat
+// and its narrow bands rolling the light round the rim. Triangles of no area are left out.
+function turned(outline, sides) {
+  const loose = new THREE.LatheGeometry(outline.map(([r, y]) => new THREE.Vector2(r, y)), sides).toNonIndexed();
+  return smoothed(whole(loose.attributes.position.array), 0.9);
+}
+
+// Loose triangles as a geometry, without those that have no area.
+function whole(at) {
+  const kept = [];
+  for (let i = 0; i < at.length; i += 9) {
+    const [a, b, c] = [0, 3, 6].map((k) => new THREE.Vector3(at[i + k], at[i + k + 1], at[i + k + 2]));
+    if (b.clone().sub(a).cross(c.clone().sub(a)).length() > 1e-7) kept.push(...a, ...b, ...c);
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(kept, 3));
+}
+
+// A solid round bar of radius r, its ends eased by `e`.
+const bar = (r, h, sides, e) => turned([[0, -h / 2], [r - e, -h / 2], [r, e - h / 2], [r, h / 2 - e], [r - e, h / 2], [0, h / 2]], sides);
+
+// An eased box or any shape as a mesh in its parent.
+function add(parent, shape, material, x, y, z, shadow = true) {
+  const mesh = new THREE.Mesh(shape, material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = shadow;
+  parent.add(mesh);
+  return mesh;
+}
+
 // One piece of scrap he can eat, made in metres round its own middle, as one mesh.
 function piece(id, own) {
   const shapes = [];
@@ -118,32 +187,32 @@ function piece(id, own) {
   if (id === 'aerial') {
     // The rooftop TV aerial: the mast, and the bent crossbars of the array along it.
     material = own.alu;
-    put(new THREE.CylinderGeometry(0.07, 0.07, 2.1, 6), 0, 0, 0, 0, 0, 0.12);
-    for (const [y, long, bent] of [[0.65, 1.4, 0.15], [0.28, 1.15, -0.1], [-0.1, 0.95, 0.3], [-0.45, 0.75, 0.05]]) put(new THREE.CylinderGeometry(0.045, 0.045, long, 5, 1, true), 0.04, y, 0, Math.PI / 2, bent, 0);
-    put(new THREE.CylinderGeometry(0.035, 0.035, 1.1, 5), 0.3, 0.25, 0, 0, 0, 1.0);
+    put(bar(0.07, 2.1, 8, 0.02), 0, 0, 0, 0, 0, 0.12);
+    for (const [y, long, bent] of [[0.65, 1.4, 0.15], [0.28, 1.15, -0.1], [-0.1, 0.95, 0.3], [-0.45, 0.75, 0.05]]) put(new THREE.CylinderGeometry(0.045, 0.045, long, 6), 0.04, y, 0, Math.PI / 2, bent, 0);
+    put(new THREE.CylinderGeometry(0.035, 0.035, 1.1, 6), 0.3, 0.25, 0, 0, 0, 1.0);
   } else if (id === 'hubcap') {
     material = own.chrome;
-    put(new THREE.CylinderGeometry(0.31, 0.34, 0.05, 10), 0, 0, 0);
-    put(new THREE.SphereGeometry(0.16, 6, 2, 0, Math.PI * 2, 0, Math.PI / 2), 0, 0.02, 0);
+    // Pressed from one sheet: a rolled rim, a shallow dish and the dome in its middle.
+    put(turned([[0, -0.025], [0.325, -0.025], [0.34, -0.012], [0.31, 0.025], [0.17, 0.02], [0.14, 0.1], [0.08, 0.16], [0, 0.18]], 14), 0, 0, 0);
   } else if (id === 'rail') {
     material = own.steel;
-    put(new THREE.BoxGeometry(1.6, 0.05, 0.16), 0, -0.07, 0);
+    put(eased(1.6, 0.05, 0.16, 0.014), 0, -0.07, 0);
     put(new THREE.BoxGeometry(1.6, 0.1, 0.03), 0, 0, 0);
-    put(new THREE.BoxGeometry(1.6, 0.05, 0.08), 0, 0.07, 0);
+    put(eased(1.6, 0.05, 0.08, 0.016), 0, 0.07, 0);
   } else if (id === 'door') {
     material = own.turq;
-    put(new THREE.BoxGeometry(1.05, 0.55, 0.07), 0, -0.15, 0);
-    put(new THREE.BoxGeometry(0.08, 0.42, 0.05), -0.45, 0.33, 0);
-    put(new THREE.BoxGeometry(0.85, 0.06, 0.05), 0.0, 0.52, 0, 0, 0, -0.06);
-    put(new THREE.BoxGeometry(0.06, 0.4, 0.05), 0.42, 0.3, 0, 0, 0, 0.12);
+    put(eased(1.05, 0.55, 0.07, 0.025), 0, -0.15, 0);
+    put(eased(0.08, 0.42, 0.05, 0.015), -0.45, 0.33, 0);
+    put(eased(0.85, 0.06, 0.05, 0.015), 0.0, 0.52, 0, 0, 0, -0.06);
+    put(eased(0.06, 0.4, 0.05, 0.015), 0.42, 0.3, 0, 0, 0, 0.12);
   } else if (id === 'elbow') {
-    put(new THREE.TorusGeometry(0.3, 0.11, 5, 6, Math.PI / 2), 0, 0, 0);
-    put(new THREE.CylinderGeometry(0.11, 0.11, 0.3, 8, 1, true), 0.3, -0.15, 0);
+    put(new THREE.TorusGeometry(0.3, 0.11, 10, 6, Math.PI / 2), 0, 0, 0);
+    put(new THREE.CylinderGeometry(0.11, 0.11, 0.3, 10, 1, true), 0.3, -0.15, 0);
     material = own.rust2;
   } else {
     material = own.drum;
-    put(new THREE.CylinderGeometry(0.29, 0.29, 0.86, 8), 0, 0, 0);
-    for (const y of [-0.2, 0.2]) put(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 8, 1, true), 0, y, 0);
+    // Its two rolled hoops stand proud of it, the drum he holds up close.
+    put(turned([[0, -0.43], [0.265, -0.43], [0.29, -0.405], [0.29, -0.235], [0.302, -0.2], [0.29, -0.165], [0.29, 0.165], [0.302, 0.2], [0.29, 0.235], [0.29, 0.405], [0.265, 0.43], [0, 0.43]], 10), 0, 0, 0);
   }
   const mesh = new THREE.Mesh(merge(shapes), material);
   mesh.castShadow = true;
@@ -188,7 +257,7 @@ const TYRES = [[5.9, 0.6, 0.9], [7.9, -1.7, 2.0]];
 const BEAMS = [[5.2, -3.0, 3.6, 2.8, 0.5], [6.4, -0.3, 2.9, 0.9, 0.6], [8.0, 0.2, 3.3, 2.1, 0.4], [9.2, 1.9, 2.6, 0.6, 0.5], [9.9, -1.6, 2.2, 2.4, 0.4]];
 
 // The heap: a corner of Dean's scrapyard on his left, ground equipment that stays on the berth
-// when he flies. A wide, low mound of dark tangled rust, ragged and faceted, rising to 8.0 m at
+// when he flies. A wide, low mound of dark tangled rust, ragged and rounded, rising to 8.0 m at
 // the crest beside his left hip; whole car bodies, oil drums, tyres and bent beams thrown into
 // it; and, beside it, the scrap-art mobile on its tall pole (frame 22). On top lie the six
 // pieces he eats, each on a lump of junk cut to its lowest point.
@@ -222,20 +291,28 @@ export function heap(g, b, own) {
     return lo * (1 - w) + hi * w;
   };
 
-  // The mound itself: one mesh, flat shaded so every ragged facet shows in the light.
+  // The mound itself: one mesh, a curved surface through the ragged heights with a spot between
+  // every two of them, so it swells and sags as a heap does. Where it lies flat on the deck it is
+  // left out.
+  const finer = (row, blend) => row.flatMap((value, i) => (i === row.length - 1 ? [value] : [value, blend(row[Math.max(0, i - 1)], value, row[i + 1], row[Math.min(row.length - 1, i + 2)])]));
+  const half = (row) => finer(row, (before, a, b) => (a + b) / 2);
+  const curve = (row) => finer(row, (before, a, b, after) => (a + b > 0 ? Math.max(0, (9 * (a + b) - before - after) / 16) : 0));
+  const near = GRID_X.length + 1;                   // the far, low side keeps the plain grid: only the near side and the crest are seen close
+  const thin = (row) => row.filter((value, i) => i <= near || i % 2 === 0);
+  const xs = thin(half(GRID_X));
+  const zs = half(GRID_Z);
+  const along = nodes.map(curve);
+  const across = zs.map((z, j) => thin(curve(along.map((row) => row[j]))));
   const positions = [];
-  for (let i = 0; i < GRID_X.length - 1; i += 1) {
-    for (let j = 0; j < GRID_Z.length - 1; j += 1) {
-      const at = (a, c) => [GRID_X[i + a] - HEAP.at[0], nodes[i + a][j + c], GRID_Z[j + c] - HEAP.at[1]];
-      const flip = (i + j) % 2;
+  for (let i = 0; i < xs.length - 1; i += 1) {
+    for (let j = 0; j < zs.length - 1; j += 1) {
+      const at = (a, c) => [xs[i + a] - HEAP.at[0], across[j + c][i + a], zs[j + c] - HEAP.at[1]];
       const [a, c, d, e] = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)];
-      positions.push(...(flip ? [...a, ...e, ...c, ...c, ...e, ...d] : [...a, ...e, ...d, ...a, ...d, ...c]));
+      const flip = Math.abs(a[1] - d[1]) > Math.abs(c[1] - e[1]);   // cut along the leveler way, for a more even foot
+      for (const facet of flip ? [[a, e, c], [c, e, d]] : [[a, e, d], [a, d, c]]) if (facet.some((point) => point[1] > 0)) positions.push(...facet.flat());
     }
   }
-  const ground3 = new THREE.BufferGeometry();
-  ground3.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  ground3.computeVertexNormals();
-  const lump = new THREE.Mesh(ground3, own.rust2);
+  const lump = new THREE.Mesh(smoothed(whole(positions), 1.2), own.rust2);
   lump.name = 'ig-mound';
   set(lump, [0, 0, 0]);
 
@@ -272,31 +349,31 @@ export function heap(g, b, own) {
     const low = rests[id][0];
     const foot = Math.max(skin(low.x + HEAP.at[0], low.z + HEAP.at[1]) - 0.6, 0);
     const high = Math.max(low.y - foot, 0.2);
-    box(yard, 0.95, high, 0.8, own[metal], low.x, foot + high / 2, low.z, true).rotation.y = 0.3 + hash(id.length) * 2;
+    add(yard, eased(0.95, high, 0.8, 0.07), own[metal], low.x, foot + high / 2, low.z).rotation.y = 0.3 + hash(id.length) * 2;
   }
 
   // Whole car bodies, half in the mound: a body, its cabin and the dark line of its windows.
   for (const [x, z, turn, rx, rz, paint] of CARS) {
     const car = new THREE.Group();
-    box(car, 1.8, 0.55, 3.6, own[paint], 0, 0, 0, true);
-    box(car, 1.5, 0.45, 1.6, own[paint], 0, 0.48, -0.2, true);
-    box(car, 1.54, 0.18, 1.2, own.nozzle, 0, 0.5, -0.2, false);
+    add(car, roundedBox(1.8, 0.55, 3.6, 0.2), own[paint], 0, 0, 0);
+    add(car, eased(1.5, 0.45, 1.6, 0.1), own[paint], 0, 0.48, -0.2);
+    add(car, new THREE.BoxGeometry(1.54, 0.18, 1.2), own.nozzle, 0, 0.5, -0.2, false);
     lay(car, x, z, 0.45, 0.35, rx, turn, rz);
   }
 
   // Oil drums, standing and lying, and tyres.
   for (const [x, z, turn, lie] of DRUMS) {
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.86, 6), own.drum);
+    const drum = new THREE.Mesh(bar(0.29, 0.86, 10, 0.025), own.drum);
     lay(drum, x, z, 0.25, 0.35, lie, turn, lie > 1 ? 0.3 : 0.1);
   }
   for (const [x, z, turn] of TYRES) {
-    const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.2, 5, 6), own.tyre);
+    const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.2, 6, 11), own.tyre);
     lay(tyre, x, z, 0.1, 0.5, 0.9 + turn * 0.3, turn, 0.4);
   }
 
   // Bent beams, girders and sheets of steel thrown across it.
   for (const [x, z, long, turn, lean] of BEAMS) {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, long), own.rust);
+    const beam = new THREE.Mesh(eased(0.18, 0.22, long, 0.035), own.rust);
     lay(beam, x, z, 0.1, 0.3, lean, turn, 0.3);
   }
 
@@ -306,21 +383,21 @@ export function heap(g, b, own) {
   const [mx, mz] = HEAP.mobile.at;
   const top = HEAP.mobile.high;
   const mobile = new THREE.Group();
-  cyl(mobile, 0.1, 0.13, top, own.rust, 0, top / 2, 0, 6, true);
-  box(mobile, 3.4, 0.09, 0.09, own.nozzle, -1.1, top - 0.15, 0, true).rotation.z = 0.05;
-  box(mobile, 0.09, 0.45, 0.09, own.nozzle, 0.55, top + 0.1, 0, false);
-  box(mobile, 2.2, 0.07, 0.07, own.nozzle, -2.4, top - 0.95, 0, true).rotation.z = -0.08;
-  box(mobile, 0.04, 1.1, 0.04, own.nozzle, -0.9, top - 0.8, 0, false);
-  box(mobile, 0.04, 0.85, 0.04, own.nozzle, -3.3, top - 1.4, 0, false);
+  add(mobile, new THREE.CylinderGeometry(0.1, 0.13, top, 10), own.rust, 0, top / 2, 0);
+  add(mobile, eased(3.4, 0.09, 0.09, 0.025), own.nozzle, -1.1, top - 0.15, 0).rotation.z = 0.05;
+  add(mobile, new THREE.BoxGeometry(0.09, 0.45, 0.09), own.nozzle, 0.55, top + 0.1, 0, false);
+  add(mobile, eased(2.2, 0.07, 0.07, 0.025), own.nozzle, -2.4, top - 0.95, 0).rotation.z = -0.08;
+  add(mobile, new THREE.BoxGeometry(0.04, 1.1, 0.04), own.nozzle, -0.9, top - 0.8, 0, false);
+  add(mobile, new THREE.BoxGeometry(0.04, 0.85, 0.04), own.nozzle, -3.3, top - 1.4, 0, false);
   const wagon = new THREE.Group();
   wagon.position.set(-3.3, top - 2.2, 0);
   wagon.rotation.set(0.2, 0.4, 2.9);
   mobile.add(wagon);
-  box(wagon, 0.8, 0.4, 1.7, own.faded, 0, 0, 0, true);
-  box(wagon, 0.7, 0.3, 0.8, own.faded, 0, 0.3, 0, true);
-  cyl(mobile, 0.17, 0.17, 0.7, own.rust2, -2.0, top - 1.7, 0, 8, true).rotation.z = Math.PI / 2;
-  box(mobile, 0.22, 0.9, 0.07, own.rust2, -1.9, top - 0.45, 0, true);
-  box(mobile, 0.7, 0.07, 0.07, own.rust, -0.6, top - 0.55, 0, false);
+  add(wagon, eased(0.8, 0.4, 1.7, 0.1), own.faded, 0, 0, 0);
+  add(wagon, eased(0.7, 0.3, 0.8, 0.1), own.faded, 0, 0.3, 0);
+  add(mobile, new THREE.CylinderGeometry(0.17, 0.17, 0.7, 12), own.rust2, -2.0, top - 1.7, 0).rotation.z = Math.PI / 2;
+  add(mobile, eased(0.22, 0.9, 0.07, 0.025), own.rust2, -1.9, top - 0.45, 0);
+  add(mobile, new THREE.BoxGeometry(0.7, 0.07, 0.07), own.rust, -0.6, top - 0.55, 0, false);
   lay(mobile, mx, mz, 0.2, 0, 0, 0, 0);
   weld(yard, new Set([...b.pieces.heap, lump]), true);
   return yard;
