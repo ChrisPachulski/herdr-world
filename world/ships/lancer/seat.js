@@ -19,6 +19,7 @@
 //   idle(t, own, drive)             every frame aboard: the helmet and the pins are on the berth only
 //   outside(g, m)                   the headbox seen through the shut canopy from the deck
 import { THREE, std, canvasTex, text } from '../../../storyboard/rig.js';
+import { smoothed, wear } from '../../../storyboard/shipkit.js';
 import { HELM, SEAT, LANDING } from './plan.js';
 import { PAL, STENCIL, FACE, CODE, batch, hazard } from './kit.js';
 
@@ -70,87 +71,100 @@ const TONE = {
 // Shapes
 ///////////////
 
+// How the seat's surfaces wear (wear.js), in a fighter kept in good order: a little grime, and the
+// photographed grain of what each is made of over the colour it has. The cockpit has one lamp, in
+// front of the headbox; what faces away from it is lit by the wear's own dim fill.
+const KEPT = { ship: 'lancer', room: 'room', ahead: 0, scale: 1.2, grime: 0.18, chips: 0, relief: 0.12, spread: 0.12, dirt: '#1B1F26' };
+const ENAMEL = { set: 'plastic', setScale: 0.35, setStrength: [1, 2.5, 1.4], fill: 1.5 };
+const BRUSHED = { set: 'metal', setScale: 0.25, setStrength: [1.4, 1.6, 1.2], mirror: 0.6, fill: 1.2 };
+const CLOTH = { set: 'canvas', setScale: 0.1, setStrength: [0.9, 1.2, 1], fill: 1.4 };
+const WEBBING = { set: 'canvas', setScale: 0.09, setStrength: [1, 1.8, 1], fill: 1.3 };
+const HIDE = { set: 'leather', setScale: 0.22, setStrength: [0.8, 4, 1.4], fill: 1.4 };
+const GRAIN = {
+  frame: { ...ENAMEL, fill: 2 },
+  beam: { ...ENAMEL, fill: 2 },
+  headbox: { ...ENAMEL, fill: 2, grime: 0.3 },
+  cushion: CLOTH,
+  pack: { ...CLOTH, grime: 0.3 },
+  pad: HIDE,
+  harness: WEBBING,
+  metal: BRUSHED,
+  yellow: { ...ENAMEL, fill: 1 },
+  black: { ...ENAMEL, fill: 1 },
+  cord: WEBBING,
+  board: BRUSHED,
+  helmet: { ...ENAMEL, setStrength: [0.8, 1.2, 1.2], fill: 1, mirror: 0.25, grime: 0.12 },
+  stripe: { ...ENAMEL, setStrength: [0.8, 1.2, 1.2], fill: 1 },
+  visor: { grime: 0.05, relief: 0, spread: 0.05, mirror: 1.2 },
+  mask: { set: 'leather', setScale: 0.12, setStrength: [0.6, 2, 1], fill: 1.3 },
+};
+
 // Shared between every Lancer built: the materials, made once.
 let made = null;
 function materials() {
   if (made) return made;
   made = {
-    frame: std(TONE.frame, { rough: 0.45, metal: 0.35 }),
+    frame: std(TONE.frame, { rough: 0.45, metal: 0.35, flat: false }),
     beam: new THREE.MeshStandardMaterial({ map: beamFace(), roughness: 0.55, metalness: 0.3 }),
-    headbox: std(TONE.headbox, { rough: 0.45, metal: 0.3 }),
-    cushion: woven(std(PAL.cushion, { rough: 0.95, flat: false })),
+    headbox: std(TONE.headbox, { rough: 0.5, metal: 0.3, flat: false }),
+    cushion: std(new THREE.Color(PAL.cushion).multiplyScalar(0.68), { rough: 0.95, flat: false }),   // a close weave holds shade between its threads
     pack: new THREE.MeshStandardMaterial({ map: packFace(), roughness: 0.95 }),
-    pad: woven(std(TONE.pad, { rough: 0.9, flat: false })),
-    harness: std(PAL.harness, { rough: 0.9 }),
-    metal: std(PAL.metal, { rough: 0.3, metal: 0.75 }),
-    yellow: std(PAL.hazard, { rough: 0.45 }),
-    black: std('#141518', { rough: 0.5 }),
+    pad: std(TONE.pad, { rough: 0.8, flat: false }),
+    harness: std(PAL.harness, { rough: 0.9, flat: false }),
+    metal: std(PAL.metal, { rough: 0.3, metal: 0.75, flat: false }),
+    yellow: std(PAL.hazard, { rough: 0.45, flat: false }),
+    black: std('#141518', { rough: 0.5, flat: false }),
     cord: std(TONE.cord, { rough: 0.85, flat: false }),
-    board: std(TONE.board, { rough: 0.4, metal: 0.6 }),
+    board: std(TONE.board, { rough: 0.4, metal: 0.6, flat: false }),
     helmet: std(TONE.helmet, { rough: 0.4, flat: false }),
     stripe: std(PAL.accent, { rough: 0.4, flat: false }),
     visor: std(TONE.visor, { rough: 0.12, metal: 0.6, flat: false }),
     mask: std(TONE.mask, { rough: 0.8, flat: false }),
   };
-  // The cockpit has one lamp, in front of the headbox; what faces away from it is lit a little by
-  // its own colour, as the cockpit's plates are, so the seat never reads as a black shape.
-  const FILL = { frame: 0.30, beam: 0.30, headbox: 0.30, cushion: 0.16, pack: 0.14, pad: 0.22, harness: 0.16, metal: 0.18, cord: 0.15, board: 0.12, mask: 0.15 };
-  for (const [name, k] of Object.entries(FILL)) fill(made[name], k);
+  for (const [name, grain] of Object.entries(GRAIN)) wear(made[name], { ...KEPT, ...grain });
   return made;
 }
 
-// A material lit a little by its own colour and its own picture, `k` of full.
-function fill(material, k) {
-  material.emissive.copy(material.color);
-  if (material.map) material.emissiveMap = material.map;
-  material.emissiveIntensity = k;
-  return material;
-}
-
-// Normals averaged where faces meet, so a cushion's bevels and faces shade as one soft surface.
-function soften(geometry) {
-  const position = geometry.attributes.position;
-  const sums = new Map();
-  const key = (i) => `${Math.round(position.getX(i) * 1e4)},${Math.round(position.getY(i) * 1e4)},${Math.round(position.getZ(i) * 1e4)}`;
-  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
-  for (let i = 0; i < position.count; i += 3) {
-    a.fromBufferAttribute(position, i);
-    b.fromBufferAttribute(position, i + 1);
-    c.fromBufferAttribute(position, i + 2);
-    const n = b.clone().sub(a).cross(c.clone().sub(a));
-    for (let k = 0; k < 3; k += 1) {
-      const id = key(i + k);
-      sums.set(id, (sums.get(id) ?? new THREE.Vector3()).add(n));
+// A stuffed or a moulded part: w across, h along, d thick, centred on its middle, its thickness
+// along z and its face to +z. Its corners are rounded r and its edges roll over by `edge`; its face
+// stands `crown` higher in the middle than at its edge, and `seam` sews a groove round it. Its
+// picture, if it wears one, is laid by [x, y].
+const TURNS = 5;   // the faces round one corner
+function pillow(w, h, d, r = 0.05, edge = 0.015, { crown = 0, seam = false } = {}) {
+  const outline = (inset, z) => {
+    const [x, y] = [w / 2 - inset, h / 2 - inset];
+    const c = Math.min(Math.max(0.002, r - inset), x, y);
+    return [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sx, sy], quarter) => Array.from({ length: TURNS + 1 }, (_, i) => {
+      const angle = (quarter + i / TURNS) * (Math.PI / 2);
+      return [sx * (x - c) + c * Math.cos(angle), sy * (y - c) + c * Math.sin(angle), z];
+    }));
+  };
+  const face = d / 2 - crown;
+  const roll = (turn, z) => outline(edge * (1 - Math.cos(turn)), z + edge * Math.sin(turn));
+  const rings = [-1, -0.5, 0].map((k) => roll((k * Math.PI) / 2, edge - d / 2));
+  for (const k of [0, 0.25, 0.5, 0.75, 1]) rings.push(roll((k * Math.PI) / 2, face - edge));
+  if (seam) for (const [inset, down] of [[0.005, 0], [0.008, 0.003], [0.011, 0]]) rings.push(outline(edge + inset, face - down));
+  const rim = rings[rings.length - 1];
+  if (crown) for (const t of [0.25, 0.55]) rings.push(rim.map(([x, y]) => [x * (1 - t), y * (1 - t), face + crown * (1 - (1 - t) ** 2)]));
+  const points = [];
+  const n = rim.length;
+  const last = rings[rings.length - 1];
+  for (let i = 0; i < n; i += 1) {
+    const j = (i + 1) % n;
+    points.push([0, 0, -d / 2], rings[0][j], rings[0][i], [0, 0, d / 2], last[i], last[j]);
+    for (let k = 0; k + 1 < rings.length; k += 1) {
+      const [a, b, c, e] = [rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]];
+      points.push(a, b, c, a, c, e);
     }
   }
-  const normal = new Float32Array(position.count * 3);
-  for (let i = 0; i < position.count; i += 1) {
-    const n = sums.get(key(i)).clone().normalize();
-    normal.set([n.x, n.y, n.z], i * 3);
-  }
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
-  return geometry;
+  return smoothed(loose(points), 1);
 }
 
-// A cushion or a box with rounded corners: w across, h along, d thick, its corners rounded r and
-// its edges bevelled; centred on its middle, its thickness along z.
-function pillow(w, h, d, r = 0.03, edge = 0.012, soft = true) {
-  const [x, y] = [w / 2 - edge, h / 2 - edge];
-  const c = Math.min(r, x, y);
-  const shape = new THREE.Shape();
-  shape.moveTo(-x + c, -y);
-  shape.lineTo(x - c, -y);
-  shape.quadraticCurveTo(x, -y, x, -y + c);
-  shape.lineTo(x, y - c);
-  shape.quadraticCurveTo(x, y, x - c, y);
-  shape.lineTo(-x + c, y);
-  shape.quadraticCurveTo(-x, y, -x, y - c);
-  shape.lineTo(-x, -y + c);
-  shape.quadraticCurveTo(-x, -y, -x + c, -y);
-  const g = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.001, d - 2 * edge), bevelEnabled: true, bevelThickness: edge, bevelSize: edge, bevelSegments: 2, curveSegments: 3 });
-  g.translate(0, 0, -(d - 2 * edge) / 2);
-  const flat = g.index ? g.toNonIndexed() : g;
-  return soft ? soften(flat) : flat;
+// Loose triangles, three points each, their picture laid by [x, y].
+function loose(points) {
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(points.flat(), 3))
+    .setAttribute('uv', new THREE.Float32BufferAttribute(points.flatMap(([x, y]) => [x, y]), 2));
 }
 
 // A matrix that places a shape on the back: at [x, along, out], leaning with the back, and turned
@@ -160,21 +174,84 @@ function onBack(x, along, out, tilt = 0) {
   return new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromEuler(new THREE.Euler(-R + tilt, 0, 0)), new THREE.Vector3(1, 1, 1));
 }
 
-// A strap or a cord through points, as bars into a batch: w wide, h thick; or round, r.
-function strap(b, points, w, h, material) {
-  for (let i = 0; i + 1 < points.length; i += 1) b.bar(points[i], points[i + 1], w, h, material, h);
-}
-function cord(b, points, r, material) {
-  for (let i = 0; i + 1 < points.length; i += 1) b.tube(points[i], points[i + 1], r, material, 6);
+// A path through points, each corner between them turned in `steps` over `ease` metres either side.
+function eased(points, ease, steps) {
+  const at = points.map((p) => new THREE.Vector3(...p));
+  const path = [at[0]];
+  for (let i = 1; i + 1 < at.length; i += 1) {
+    const [before, after] = [at[i - 1], at[i + 1]].map((other) => at[i].clone().lerp(other, Math.min(0.45, ease / at[i].distanceTo(other))));
+    const bend = new THREE.QuadraticBezierCurve3(before, at[i], after);
+    path.push(...bend.getPoints(steps));
+  }
+  path.push(at[at.length - 1]);
+  return path;
 }
 
+// A strap of webbing through points into a batch, in one length: w wide, h thick, its width lying
+// toward `side` and its edges rounded.
+function strap(b, points, w, h, material, side = [1, 0, 0]) {
+  const path = eased(points, 0.022, 3);
+  const [x, y, c] = [w / 2, h / 2, h * 0.3];
+  const outline = [[x, y - c], [x - c, y], [c - x, y], [-x, y - c], [-x, c - y], [c - x, -y], [x - c, -y], [x, c - y]];
+  const rings = path.map((p, i) => {
+    const along = path[Math.min(path.length - 1, i + 1)].clone().sub(path[Math.max(0, i - 1)]).normalize();
+    const u = new THREE.Vector3(...side).addScaledVector(along, -along.dot(new THREE.Vector3(...side))).normalize();
+    const v = along.clone().cross(u);
+    return outline.map(([k, l]) => p.clone().addScaledVector(u, k).addScaledVector(v, l).toArray());
+  });
+  const tris = [];
+  for (let i = 0; i + 1 < rings.length; i += 1) {
+    outline.forEach((_, k) => {
+      const next = (k + 1) % outline.length;
+      const [a, e, f, g] = [rings[i][k], rings[i][next], rings[i + 1][next], rings[i + 1][k]];
+      tris.push(a, e, f, a, f, g);
+    });
+  }
+  const [head, foot] = [rings[0], rings[rings.length - 1]];
+  for (let k = 1; k + 1 < outline.length; k += 1) tris.push(head[0], head[k + 1], head[k], foot[0], foot[k], foot[k + 1]);
+  b.add(smoothed(loose(tris), 1), material);
+}
+
+// A harness adjuster: a rounded plate with two slots, the webbing seen through them; its width across
+// the strap in x, its thickness along z.
+function buckle() {
+  const [w, h, d, e] = [0.055, 0.035, 0.012, 0.0015];
+  const slab = (path, x, y, half, high, r) => {
+    path.moveTo(x - half + r, y - high);
+    path.lineTo(x + half - r, y - high);
+    path.quadraticCurveTo(x + half, y - high, x + half, y - high + r);
+    path.lineTo(x + half, y + high - r);
+    path.quadraticCurveTo(x + half, y + high, x + half - r, y + high);
+    path.lineTo(x - half + r, y + high);
+    path.quadraticCurveTo(x - half, y + high, x - half, y + high - r);
+    path.lineTo(x - half, y - high + r);
+    path.quadraticCurveTo(x - half, y - high, x - half + r, y - high);
+    return path;
+  };
+  const plate = slab(new THREE.Shape(), 0, 0, w / 2, h / 2, 0.007);
+  for (const y of [-0.0075, 0.0075]) plate.holes.push(slab(new THREE.Path(), 0, y, 0.0205, 0.004, 0.002));
+  const g = new THREE.ExtrudeGeometry(plate, { depth: d - 2 * e, bevelEnabled: true, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 1, curveSegments: 3 });
+  return smoothed(g.translate(0, 0, e - d / 2), 0.9);
+}
+
+// A cord or a hose through points into a batch, in one smooth length of radius r.
+function cord(b, points, r, material, along = 10) {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+  b.add(new THREE.TubeGeometry(curve, along, r, 10), material);
+}
+
+// A turned part into the batch's hands: its outline as [radius, height] from its foot to its head.
+const turned = (outline, sides = 24) => new THREE.LatheGeometry(outline.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+// A cylinder r by h with its two rims eased by e.
+const drum = (r, h, e = 0.003, sides = 20) => turned([[0, -h / 2], [r - e, -h / 2], [r - e * 0.3, e * 0.3 - h / 2], [r, e - h / 2], [r, h / 2 - e], [r - e * 0.3, h / 2 - e * 0.3], [r - e, h / 2], [0, h / 2]], sides);
+
 // A canvas laid on a part and lit with it: w by h metres, drawn by `draw`, at `at`, turned by
-// [rx, ry, rz] in `order`. `clear` leaves what is not drawn see-through. Lit a little by itself, as
-// the seat is, and pushed toward the eye in depth so it never fights the face under it.
-function decal(parent, w, h, draw, { at, turn = [0, 0, 0], order = 'XYZ', ppm = 700, clear = false, double = false, rough = 0.75 }) {
+// [rx, ry, rz] in `order`. `clear` leaves what is not drawn see-through. Worn as the seat is (`grain`)
+// and pushed toward the eye in depth so it never fights the face under it.
+function decal(parent, w, h, draw, { at, turn = [0, 0, 0], order = 'XYZ', ppm = 700, clear = false, double = false, rough = 0.75, grain = { ...ENAMEL, setStrength: [0.6, 1.4, 1] } }) {
   const map = canvasTex(Math.max(8, Math.round(w * ppm)), Math.max(8, Math.round(h * ppm)), draw);
   const material = new THREE.MeshStandardMaterial({ map, roughness: rough, metalness: 0, transparent: clear, alphaTest: clear ? 0.4 : 0, side: double ? THREE.DoubleSide : THREE.FrontSide });
-  fill(material, 0.2);
+  wear(material, { ...KEPT, ...grain });
   material.polygonOffset = true;
   material.polygonOffsetFactor = -2;
   material.polygonOffsetUnits = -2;
@@ -386,29 +463,6 @@ function drawPanFront(pen, w, h) {
   hazard(pen, w * 0.08, h * 0.80, w * 0.84, h * 0.09, 10);
 }
 
-// A cushion's cloth: a close weave, light on dark, tiled every 8 cm across whatever it covers (a
-// cushion's faces are mapped in metres), tinted by the material's own colour.
-let weave = null;
-function woven(material) {
-  if (!weave) {
-    weave = canvasTex(64, 64, (pen, w, h) => {
-      pen.fillStyle = '#D8D8D8';
-      pen.fillRect(0, 0, w, h);
-      for (let k = 0; k < w; k += 4) {
-        pen.fillStyle = k % 8 ? '#C2C2C2' : '#EDEDED';
-        pen.fillRect(k, 0, 2, h);
-        pen.fillStyle = k % 8 ? '#EDEDED' : '#BABABA';
-        pen.fillRect(0, k, w, 1);
-      }
-    });
-    weave.wrapS = THREE.RepeatWrapping;
-    weave.wrapT = THREE.RepeatWrapping;
-    weave.repeat.set(12, 12);
-  }
-  material.map = weave;
-  return material;
-}
-
 // The parachute pack's face: khaki canvas, its seams stitched, two webbing bands across it, the
 // pack's stencil in ink. Mapped by the pack's own size, its middle at the face's middle.
 const PACK_FACE = { w: 0.40, h: PACK[1] - PACK[0], ppm: 500 };
@@ -440,6 +494,53 @@ function packFace() {
 }
 
 ///////////////
+// The helmet's own shapes
+///////////////
+
+// A point r from the helmet's middle: `across` radians round from its front, `down` from its crown.
+const onHelmet = (r, across, down) => [r * Math.sin(down) * Math.sin(across), r * Math.cos(down), r * Math.sin(down) * Math.cos(across)];
+
+// The visor, one moulded lens with rounded corners, standing 6 mm off the shell of radius r and
+// turned in to it all round its edge.
+function lens(r) {
+  const sides = 40;
+  const [wide, high, middle] = [1.15, Math.PI * 0.1, Math.PI * 0.44];
+  const rings = [[1, -0.001], [0.992, 0.003], [0.965, 0.0055], [0.92, 0.006], [0.65, 0.006], [0.33, 0.006]].map(([size, out]) => Array.from({ length: sides }, (_, i) => {
+    const t = (i / sides) * Math.PI * 2;
+    const [c, d] = [Math.cos(t), Math.sin(t)].map((v) => Math.sign(v) * Math.abs(v) ** 0.45);
+    return onHelmet(r + out, c * size * wide, middle - d * size * high);
+  }));
+  const tris = [];
+  for (let i = 0; i < sides; i += 1) {
+    const j = (i + 1) % sides;
+    for (let k = 0; k + 1 < rings.length; k += 1) {
+      const [a, b, c, e] = [rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]];
+      tris.push(a, b, c, a, c, e);
+    }
+    const last = rings[rings.length - 1];
+    tris.push(onHelmet(r + 0.006, 0, middle), last[i], last[j]);
+  }
+  return loose(tris);
+}
+
+// The stripe over the crown from the visor's top to the nape, one width all the way: `half` either side.
+function crownStripe(r, half) {
+  const [from, to, steps] = [Math.PI * 0.345, -Math.PI * 0.6, 24];
+  const edge = (i, side) => {
+    const down = from + ((to - from) * i) / steps;
+    const x = side * half;
+    const flat = Math.sqrt(r * r - x * x);
+    return [x, flat * Math.cos(down), flat * Math.sin(down)];
+  };
+  const tris = [];
+  for (let i = 0; i < steps; i += 1) {
+    const [a, b, c, e] = [edge(i, -1), edge(i, 1), edge(i + 1, 1), edge(i + 1, -1)];
+    tris.push(a, b, c, a, c, e);
+  }
+  return loose(tris);
+}
+
+///////////////
 // The seat
 ///////////////
 
@@ -450,10 +551,12 @@ export function build({ zones }) {
 
   // The bucket under the pan, and the side beams either side of it, their faces riveted.
   b.add(new THREE.BoxGeometry(PAN.half * 2, PAN.top - 0.07 - PAN.under, PAN.front - PAN.back), M.frame, 0, (PAN.under + PAN.top - 0.07) / 2, (PAN.front + PAN.back) / 2);
-  const outline = new THREE.Shape(BEAM_PATH.map(([z, y]) => new THREE.Vector2(z, y)));
+  const round = eased([...BEAM_PATH, ...BEAM_PATH.slice(0, 2)].map(([z, y]) => [z, y, 0]), 0.022, 3).slice(1, -1);
+  const outline = new THREE.Shape(round.map(({ x, y }) => new THREE.Vector2(x, y)));
+  const ease = 0.004;
   for (const side of [-1, 1]) {
-    const plate = new THREE.ExtrudeGeometry(outline, { depth: BEAM.outer - BEAM.inner, bevelEnabled: false });
-    b.add(plate, M.beam, side > 0 ? BEAM.outer : -BEAM.inner, 0, 0, -Math.PI / 2);
+    const plate = new THREE.ExtrudeGeometry(outline, { depth: BEAM.outer - BEAM.inner - 2 * ease, bevelEnabled: true, bevelThickness: ease, bevelSize: ease, bevelOffset: -ease, bevelSegments: 2 });
+    b.add(smoothed(plate, 0.9), M.beam, side > 0 ? BEAM.outer - ease : -BEAM.inner - ease, 0, 0, -Math.PI / 2);
   }
   // The back plate behind the cushions, and the cross member low between the beams, behind the
   // bucket's foot: it and the gun's foot on it stay over the headroom of the pad in the well (PIT).
@@ -467,25 +570,22 @@ export function build({ zones }) {
     for (const along of [0.05, 0.75]) b.put(new THREE.BoxGeometry(0.04, 0.07, 0.05), M.frame, onBack(side * RAIL.x, along, RAIL.out + 0.01));
   }
   b.put(new THREE.BoxGeometry(RAIL.x * 2, 0.04, 0.03), M.frame, onBack(0, 1.10, RAIL.out));
-  b.put(new THREE.CylinderGeometry(GUN.r, GUN.r, GUN.to - GUN.from, 10, 1), M.metal, onBack(0, (GUN.from + GUN.to) / 2, GUN.out));
-  for (const along of [-0.20, 0.20, 0.60]) b.put(new THREE.CylinderGeometry(GUN.r + 0.008, GUN.r + 0.008, 0.035, 10, 1), M.frame, onBack(0, along, GUN.out));
-  b.put(new THREE.CylinderGeometry(0.05, 0.05, 0.08, 10, 1), M.yellow, onBack(0, GUN.to - 0.02, GUN.out));
+  b.put(drum(GUN.r, GUN.to - GUN.from), M.metal, onBack(0, (GUN.from + GUN.to) / 2, GUN.out));
+  for (const along of [-0.20, 0.20, 0.60]) b.put(drum(GUN.r + 0.008, 0.035), M.frame, onBack(0, along, GUN.out));
+  b.put(drum(0.05, 0.08, 0.008), M.yellow, onBack(0, GUN.to - 0.02, GUN.out));
 
-  // The headbox: its body, its head pad, the parachute risers over its top and down its face; the
+  // The headbox: its body, its head pad; the
   // drogue gun up its port side, yellow-capped with a black band; the face-blind loop folded back
   // over its top.
   const boxLong = TOP - BOX.from;
   const boxMid = [BOX.from + boxLong / 2, -0.03 - (BOX.deep - 0.03) / 2];
-  b.put(pillow(BOX.half * 2, boxLong, BOX.deep - 0.03, 0.05, 0.015, false), M.headbox, onBack(0, ...boxMid));
-  b.put(pillow(0.22, 0.20, 0.035, 0.05, 0.012), M.pad, onBack(0, 1.06, -0.0175));
-  for (const side of [-1, 1]) {
-    strap(b, [back(side * 0.13, TOP + 0.006, -0.24), back(side * 0.13, TOP + 0.006, -0.035), back(side * 0.13, TOP - 0.03, -0.024), back(side * 0.125, PACK[1] + 0.01, -0.024), back(side * 0.11, PACK[1] - 0.02, 0.008)], 0.045, 0.006, M.harness);
-  }
-  b.tube(back(DROGUE.x, DROGUE.from, DROGUE.out), back(DROGUE.x, DROGUE.to, DROGUE.out), 0.018, M.metal, 8);
-  b.tube(back(DROGUE.x, DROGUE.from - 0.02, DROGUE.out), back(DROGUE.x, DROGUE.from + 0.05, DROGUE.out), 0.021, M.yellow, 8);
-  b.tube(back(DROGUE.x, 0.76, DROGUE.out), back(DROGUE.x, 0.80, DROGUE.out), 0.0205, M.black, 8);
+  b.put(pillow(BOX.half * 2, boxLong, BOX.deep - 0.03, 0.05, 0.02), M.headbox, onBack(0, ...boxMid));
+  b.put(pillow(0.22, 0.20, 0.035, 0.05, 0.014, { crown: 0.006, seam: true }), M.pad, onBack(0, 1.06, -0.0175));
+  b.tube(back(DROGUE.x, DROGUE.from, DROGUE.out), back(DROGUE.x, DROGUE.to, DROGUE.out), 0.018, M.metal, 18);
+  b.tube(back(DROGUE.x, DROGUE.from - 0.02, DROGUE.out), back(DROGUE.x, DROGUE.from + 0.05, DROGUE.out), 0.021, M.yellow, 18);
+  b.tube(back(DROGUE.x, 0.76, DROGUE.out), back(DROGUE.x, 0.80, DROGUE.out), 0.0205, M.black, 18);
   for (let k = 0; k < 6; k += 1) {
-    const g = new THREE.TorusGeometry(0.07, 0.008, 5, 3, Math.PI / 6);
+    const g = new THREE.TorusGeometry(0.07, 0.008, 10, 4, Math.PI / 6);
     g.rotateZ((k * Math.PI) / 6);
     g.rotateX(-Math.PI / 2 + 0.35);
     b.put(g, k % 2 ? M.black : M.yellow, onBack(0, TOP + 0.01, -0.07));
@@ -495,25 +595,26 @@ export function build({ zones }) {
   // face; the pan's cushion: a seat across the back and two thigh bolsters either side of the handle,
   // rising a little to the front. The cushions are the part pointed at to sit.
   const soft = batch();
-  soft.put(pillow(0.40, CUSHION[1] - CUSHION[0], 0.05, 0.05, 0.015), M.cushion, onBack(0, (CUSHION[0] + CUSHION[1]) / 2, -0.025));
-  soft.add(pillow(PAN.half * 2 + 0.004, 0.20, 0.06, 0.04, 0.015), M.cushion, 0, PAN.top - 0.03, PAN.back + 0.10, 0, -Math.PI / 2);
-  for (const side of [-1, 1]) soft.add(pillow(0.19, 0.31, 0.07, 0.05, 0.02), M.cushion, side * 0.125, PAN.top - 0.035, PAN.front - 0.155, 0, -Math.PI / 2 - 0.05);
+  soft.put(pillow(0.40, CUSHION[1] - CUSHION[0], 0.05, 0.05, 0.02, { crown: 0.01, seam: true }), M.cushion, onBack(0, (CUSHION[0] + CUSHION[1]) / 2, -0.025));
+  soft.add(pillow(PAN.half * 2 + 0.004, 0.20, 0.06, 0.04, 0.02, { crown: 0.008, seam: true }), M.cushion, 0, PAN.top - 0.03, PAN.back + 0.10, 0, -Math.PI / 2);
+  for (const side of [-1, 1]) soft.add(pillow(0.19, 0.31, 0.07, 0.05, 0.026, { crown: 0.012, seam: true }), M.cushion, side * 0.125, PAN.top - 0.035, PAN.front - 0.155, 0, -Math.PI / 2 - 0.05);
   const [cushion] = soft.done(zone, false);
   cushion.name = 'lancer-seat';
-  b.put(pillow(0.40, PACK[1] - PACK[0], 0.08, 0.05, 0.02), M.pack, onBack(0, (PACK[0] + PACK[1]) / 2, -0.04));
+  b.put(pillow(0.40, PACK[1] - PACK[0], 0.08, 0.05, 0.022, { crown: 0.01 }), M.pack, onBack(0, (PACK[0] + PACK[1]) / 2, -0.04));
 
-  // The harness lying slack: the shoulder straps down the pack and the cushion and over the pan,
+  // The harness lying slack: the shoulder straps, in one length from over the headbox's top down
+  // its face, the pack and the cushion and over the pan,
   // their adjusters; the lap straps from the beams; the negative-g strap up between the bolsters;
   // all to the round release box.
   const release = [0, PAN.top + 0.027, 2.31];
   for (const side of [-1, 1]) {
-    strap(b, [back(side * 0.11, PACK[1] - 0.02, 0.008), back(side * 0.095, PACK[0], 0.010), back(side * 0.08, 0.30, 0.008), back(side * 0.07, 0.07, 0.012), [side * 0.06, PAN.top + 0.010, 2.16], [side * 0.035, PAN.top + 0.018, 2.27]], 0.045, 0.006, M.harness);
-    b.put(new THREE.BoxGeometry(0.055, 0.035, 0.012), M.metal, onBack(side * 0.088, 0.46, 0.016));
-    strap(b, [[side * (BEAM.inner - 0.005), PAN.top - 0.045, 2.11], [side * 0.18, PAN.top + 0.010, 2.17], [side * 0.05, PAN.top + 0.018, 2.29]], 0.045, 0.006, M.harness);
-    b.add(new THREE.BoxGeometry(0.04, 0.012, 0.05), M.metal, side * 0.17, PAN.top + 0.016, 2.19, side * 0.6);
+    strap(b, [back(side * 0.13, TOP + 0.006, -0.24), back(side * 0.13, TOP + 0.006, -0.035), back(side * 0.13, TOP - 0.03, -0.024), back(side * 0.125, PACK[1] + 0.01, -0.024), back(side * 0.11, PACK[1] - 0.02, 0.008), back(side * 0.095, PACK[0], 0.010), back(side * 0.08, 0.30, 0.008), back(side * 0.07, 0.07, 0.012), [side * 0.06, PAN.top + 0.010, 2.16], [side * 0.035, PAN.top + 0.018, 2.27]], 0.045, 0.006, M.harness);
+    b.put(buckle(), M.metal, onBack(side * 0.088, 0.46, 0.016));
+    strap(b, [[side * (BEAM.inner - 0.005), PAN.top - 0.045, 2.11], [side * 0.18, PAN.top + 0.010, 2.17], [side * 0.05, PAN.top + 0.018, 2.29]], 0.045, 0.006, M.harness, [0, 0, 1]);
+    b.add(buckle().rotateZ(Math.PI / 2).rotateX(-Math.PI / 2), M.metal, side * 0.17, PAN.top + 0.016, 2.19, side * 0.6);
   }
   strap(b, [[0, PAN.top - 0.07, PAN.front - 0.03], [0, PAN.top - 0.01, 2.43], [0, PAN.top + 0.016, 2.35]], 0.04, 0.006, M.harness);
-  b.add(new THREE.CylinderGeometry(0.048, 0.048, 0.022, 16, 1), M.black, ...release);
+  b.add(drum(0.0485, 0.022, 0.0025, 32), M.black, ...release);
   decal(zone, 0.092, 0.092, drawRelease, { at: [release[0], release[1] + 0.0115, release[2]], turn: [-Math.PI / 2, Math.PI, 0], order: 'YXZ', ppm: 900, clear: true, rough: 0.5 });
 
   // The firing handle between the knees: a loop striped yellow and black, leaning toward the pilot,
@@ -521,7 +622,7 @@ export function build({ zones }) {
   const [hx, hy, hz] = SEAT.handle;
   b.add(new THREE.BoxGeometry(0.13, 0.035, 0.05), M.frame, hx, hy - 0.055, hz - 0.015);
   for (let k = 0; k < 8; k += 1) {
-    const g = new THREE.TorusGeometry(0.047, 0.0095, 5, 3, Math.PI / 8);
+    const g = new THREE.TorusGeometry(0.047, 0.0095, 10, 4, Math.PI / 8);
     g.rotateZ((k * Math.PI) / 8);
     b.add(g, k % 2 ? M.black : M.yellow, hx, hy - 0.04, hz, 0, -0.45);
   }
@@ -535,7 +636,7 @@ export function build({ zones }) {
     b.add(new THREE.BoxGeometry(0.04, 0.012, 0.04), M.metal, side * 0.14, 1.866, 2.86);
     cord(b, [[side * 0.14, 1.87, 2.86], [side * 0.145, 1.92, 2.70], [snub[0], snub[1] - 0.01, snub[2] + 0.02]], 0.006, M.cord);
     cord(b, [[snub[0], snub[1] + 0.01, snub[2] + 0.02], [garter[0], garter[1] - 0.028, garter[2]]], 0.006, M.cord);
-    b.add(new THREE.TorusGeometry(0.028, 0.006, 5, 12), M.cord, ...garter);
+    b.add(new THREE.TorusGeometry(0.028, 0.006, 10, 20), M.cord, ...garter);
   }
 
   // The kneeboard on the right thigh: its plate and clip, the page on it facing the pilot.
@@ -544,7 +645,7 @@ export function build({ zones }) {
   kb.rotation.y = KNEE.yaw;
   zone.add(kb);
   const k = batch();
-  k.add(new THREE.BoxGeometry(KNEE.w, 0.006, KNEE.long), M.board);
+  k.add(pillow(KNEE.w, KNEE.long, 0.006, 0.012, 0.002), M.board, 0, 0, 0, 0, -Math.PI / 2);
   k.add(new THREE.BoxGeometry(KNEE.w * 0.66, 0.014, 0.03), M.black, 0, 0.007, KNEE.long / 2 - 0.02);
   k.add(new THREE.BoxGeometry(0.03, 0.008, 0.012), M.metal, 0, 0.016, KNEE.long / 2 - 0.02);
   k.done(kb, false);
@@ -567,14 +668,14 @@ export function build({ zones }) {
   const drogue = back(DROGUE.x + 0.04, 0.88, DROGUE.out);
   for (const [at, from] of [[handlePin, [hx - 0.05, handlePin[1], handlePin[2]]], [drogue, back(0.19, 0.88, DROGUE.out)]]) {
     p.tube(from, at, 0.0045, M.metal, 6);
-    const ring = new THREE.TorusGeometry(0.012, 0.0028, 5, 10);
+    const ring = new THREE.TorusGeometry(0.012, 0.0028, 8, 18);
     ring.rotateY(Math.PI / 2);
     p.add(ring, M.metal, at[0] + 0.004, at[1] - 0.012, at[2]);
     hang.push([at[0] + 0.004, at[1] - 0.024, at[2]]);
   }
   p.done(pins, false);
-  decal(pins, 0.032, 0.15, drawTag, { at: [hang[0][0], hang[0][1] - 0.075, hang[0][2] + 0.01], turn: [0.06, 0, 0.04], ppm: 900, double: true, rough: 0.9 });
-  decal(pins, 0.032, 0.15, drawTag, { at: [hang[1][0] + 0.004, hang[1][1] - 0.075, hang[1][2]], turn: [0, Math.PI / 2, 0.05], ppm: 900, double: true, rough: 0.9 });
+  decal(pins, 0.032, 0.15, drawTag, { at: [hang[0][0], hang[0][1] - 0.075, hang[0][2] + 0.01], turn: [0.06, 0, 0.04], ppm: 900, double: true, rough: 0.9, grain: WEBBING });
+  decal(pins, 0.032, 0.15, drawTag, { at: [hang[1][0] + 0.004, hang[1][1] - 0.075, hang[1][2]], turn: [0, Math.PI / 2, 0.05], ppm: 900, double: true, rough: 0.9, grain: WEBBING });
 
   // The helmet on the left sill, its visor to the panel: the shell, the smoked visor, the Lancer's
   // red stripe over the crown, the mask hanging from it and the hose draped over the sill.
@@ -585,15 +686,18 @@ export function build({ zones }) {
   zone.add(helmet);
   const h = batch();
   const shape = (g) => g.scale(0.92, 1, 1.12);
-  h.add(shape(new THREE.SphereGeometry(HELMET.r, 18, 9, 0, Math.PI * 2, 0, Math.PI * 0.62)), M.helmet);
-  h.add(shape(new THREE.SphereGeometry(HELMET.r + 0.006, 12, 4, Math.PI / 2 - 1.15, 2.3, Math.PI * 0.34, Math.PI * 0.2)), M.visor);
-  h.add(shape(new THREE.SphereGeometry(HELMET.r + 0.003, 2, 7, Math.PI / 2 - 0.12, 0.24, 0, Math.PI * 0.32)), M.stripe);
-  h.add(shape(new THREE.SphereGeometry(HELMET.r + 0.003, 2, 8, -Math.PI / 2 - 0.12, 0.24, 0, Math.PI * 0.6)), M.stripe);
-  const mask = new THREE.CylinderGeometry(0.024, 0.044, 0.075, 10, 1);
+  h.add(shape(new THREE.SphereGeometry(HELMET.r, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.62)), M.helmet);
+  h.add(shape(smoothed(lens(HELMET.r), 1)), M.visor);
+  h.add(shape(smoothed(crownStripe(HELMET.r + 0.002, 0.015), 1)), M.stripe);
+  // The rubber roll round the shell's open edge.
+  const edge = new THREE.TorusGeometry(HELMET.r * Math.sin(Math.PI * 0.62), 0.006, 8, 32);
+  edge.rotateX(Math.PI / 2);
+  h.add(shape(edge.translate(0, HELMET.r * Math.cos(Math.PI * 0.62), 0)), M.mask);
+  const mask = turned([[0, -0.0375], [0.037, -0.0375], [0.042, -0.035], [0.044, -0.030], [0.041, -0.010], [0.032, 0.016], [0.027, 0.032], [0.022, 0.0375], [0, 0.0375]]);
   mask.rotateX(Math.PI - 0.5);
   mask.rotateZ(-0.35);
   h.add(mask, M.mask, -0.07, -0.075, 0.10);
-  cord(h, [[-0.085, -0.11, 0.115], [-0.07, -0.17, 0.19], [-0.02, -0.26, 0.25], [0.03, -0.33, 0.27], [0.05, -0.385, 0.27]], 0.011, M.mask);
+  cord(h, [[-0.085, -0.11, 0.115], [-0.07, -0.17, 0.19], [-0.02, -0.26, 0.25], [0.03, -0.33, 0.27], [0.05, -0.385, 0.27]], 0.011, M.mask, 28);
   h.done(helmet, false);
 
   return { pan: cushion, pins, helmet };
@@ -629,8 +733,8 @@ export function outside(g) {
   const pack = std(TONE.pack, { rough: 0.95 });
   const boxLong = TOP - BOX.from;
   b.put(new THREE.BoxGeometry(BOX.half * 2 - 0.04, boxLong - 0.04, BOX.deep - 0.07), head, onBack(0, BOX.from + boxLong / 2, -0.03 - (BOX.deep - 0.03) / 2));
-  b.put(new THREE.BoxGeometry(0.18, 0.16, 0.02), pad, onBack(0, 1.06, -0.0175));
-  b.put(new THREE.BoxGeometry(0.36, PACK[1] - PACK[0] - 0.04, 0.05), pack, onBack(0, (PACK[0] + PACK[1]) / 2, -0.04));
+  b.put(new THREE.BoxGeometry(0.17, 0.15, 0.014), pad, onBack(0, 1.06, -0.0175));
+  b.put(new THREE.BoxGeometry(0.34, PACK[1] - PACK[0] - 0.06, 0.04), pack, onBack(0, (PACK[0] + PACK[1]) / 2, -0.04));
   b.done(g, false);
   return {};
 }
