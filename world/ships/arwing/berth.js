@@ -140,8 +140,6 @@ function hoop(r0, r1, deep, ease) {
   return smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)), 0.9);
 }
 
-const box = (kit, material, w, h, d, x, y, z, yaw = 0, pitch = 0) =>
-  kit.add(new THREE.BoxGeometry(w, h, d), material, x, y, z, yaw, pitch);
 // A caster under a chassis whose underside is at `roof`: the wheel below that, and a steel fork
 // whose legs come down either side of it to the axle, narrowing. The `bolt` side (1 or -1 along the axle)
 // faces out: only its leg has a flat side and a bolt head.
@@ -168,6 +166,22 @@ function caster(kit, m, [x, y, z], { r, deep, roof, bolt }, yaw = 0) {
   kit.add(disc(0.26 * r, 6), m.dark, ...aside(bolt * (deep / 2 + 0.0235)), yaw + bolt * Math.PI / 2);
 }
 const mid = (a, b) => (a + b) / 2;
+
+// A part turned about the line from a toward b, its outline [radius, metres along] from a on.
+const UP = new THREE.Vector3(0, 1, 0);
+function turned(kit, material, a, b, outline, sides, crease) {
+  const from = new THREE.Vector3(...a);
+  const way = new THREE.Vector3(...b).sub(from).normalize();
+  const lathe = new THREE.LatheGeometry(outline.map(([r, along]) => new THREE.Vector2(r, along)), sides);
+  const placed = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, way)).setPosition(from);
+  return kit.put(smoothed(lathe, crease), material, placed);
+}
+// Where a hose is let into a part's side at a: a collar against the side, then a sleeve that closes on
+// the hose at b.
+const coupling = (kit, material, a, b) => {
+  const long = Math.hypot(...a.map((v, i) => b[i] - v));
+  turned(kit, material, a, b, [[0.064, 0], [0.064, long * 0.42], [0.05, long * 0.56], [0.038, long]], 8, 0.9);
+};
 
 export function podY(x, z) {
   const end = SKIN.length - 1;
@@ -508,30 +522,42 @@ function leads(kit, m, second) {
   const [px, , pz] = onCart(PORT.to);
   // The pale line stays on the outboard apron, curving around the fighter's nose and
   // the front of the stair. The diagnostic lead loops back on the carts' side.
-  // The length after each point is drawn in that many `steps`, so the tight bends, where the points
-  // are close, are as round as the long runs.
+  // A lead is drawn in `steps` lengths, each turning about as much as the next, so the tight bends
+  // are as round as the long runs.
   const tube = (points, radius, steps, sides, mat) => {
     const path = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), false, 'centripetal');
-    const along = [0, ...steps.flatMap((n, i) => Array.from({ length: n }, (_, k) => (i + (k + 1) / n) / steps.length))];
+    const fine = 400;
+    const turns = [0];
+    for (let i = 1; i <= fine; i += 1) {
+      const [a, b] = [i - 1, i].map((k) => path.getPoint(k / fine));
+      const bend = path.getTangent((i - 1) / fine).angleTo(path.getTangent(i / fine));
+      turns.push(turns[i - 1] + bend + 0.12 * a.distanceTo(b));
+    }
+    const along = Array.from({ length: steps + 1 }, (_, k) => turns.findIndex((turn) => turn >= (turns[fine] * k) / steps - 1e-9) / fine);
     path.getUtoTmapping = (u) => along[Math.round(u * (along.length - 1))];
     const hose = new THREE.TubeGeometry(path, along.length - 1, radius, sides);
     const p = hose.attributes.position;
     for (let i = 0; i < p.count; i += 1) p.setY(i, Math.max(p.getY(i), 0.014));
     kit.add(hose, mat);
   };
-  kit.bar(onCart(PORT.from), onCart(PORT.to), 0.071, 0.072, m.silver);
-  tube([onCart(PORT.to), [px + 0.14, 0.085, pz - 0.21], [-3.0, 0.058, 8.1], [-0.65, 0.056, 8.64],
-    [2.25, 0.058, 7.78], [2.82, 0.056, 5.1], [ex - 0.20, 0.057, ez + 0.46], [ex, 0.25, ez]], 0.040, [4, 4, 4, 3, 3, 4, 3], 5, m.ivory);
-  box(kit, m.silver, 0.11, 0.10, 0.10, ex, 0.25, ez - 0.022);
+  // At each end the hose runs straight out of its coupling before it bends down to the deck.
+  const out = ([x, y, z], along) => [x, y, z + along];
+  const plug = [ex, 0.25, ez - 0.03];
+  coupling(kit, m.silver, onCart(PORT.from), onCart(PORT.to));
+  coupling(kit, m.silver, plug, out(plug, 0.12));
+  tube([onCart([PORT.to[0] - 0.03, PORT.to[1], PORT.to[2]]), onCart([PORT.to[0] + 0.07, PORT.to[1] - 0.02, PORT.to[2]]), [px + 0.14, 0.085, pz - 0.21], [-3.0, 0.058, 8.1], [-0.65, 0.056, 8.64],
+    [2.25, 0.058, 7.78], [2.82, 0.056, 5.1], [ex - 0.16, 0.06, ez + 0.66], out([ex - 0.01, 0.2, ez], 0.22), out(plug, 0.09)], 0.040, 32, 7, m.ivory);
   const [x, z] = second.at;
   tube([[x - 0.03, 0.24, z + 0.40], [x + 0.18, 0.047, z + 0.67], [x + 0.20, 0.043, z + 1.06],
-    [x - 0.23, 0.042, z + 1.32], [px - 0.22, 0.044, pz + 0.8], [px - 0.07, 0.17, pz + 0.32]], 0.025, [3, 4, 4, 4, 3], 5, m.dark);
+    [x - 0.23, 0.042, z + 1.32], [px - 0.22, 0.044, pz + 0.8], [px - 0.07, 0.17, pz + 0.32]], 0.025, 17, 6, m.dark);
 }
 
 function workStands(kit, m) {
   for (const [x, z, top] of [[-3.65, -2.85, 0.58], [3.88, 1.46, 1.25]]) {
     const lift = { x0: x - 0.53, x1: x + 0.53, z0: z - 0.36, z1: z + 0.36, chassis: 0.16, under: top - 0.08, stages: 1 };
     scissors(kit, m, lift, false);
+    // Two rubber skids, from the deck up into the chassis.
+    for (const side of [-1, 1]) block(kit, m.rubber, [0.12, 0.108, 0.68], [x + side * 0.42, 0.054, z], { r: 0.022, open: 'top bottom' });
     block(kit, m.green, [1.14, 0.10, 0.80], [x, top - 0.05, z], { r: 0.02, open: 'bottom' });
     block(kit, m.tread, [0.94, 0.013, 0.58], [x, top + 0.006, z], { r: 0, open: 'bottom' });
     for (const sx of [-1, 1]) block(kit, m.green, [0.044, 0.28, 0.043], [x + sx * 0.48, top + 0.14, z - 0.33], { r: 0.012, open: 'top bottom' });
@@ -542,11 +568,15 @@ function workStands(kit, m) {
     block(kit, m.grey, [0.31, 0.19, 0.17], [x, 0.17, z], { r: 0.026, open: 'bottom', yaw: turn, pitch: -0.45 });
     kit.add(new THREE.PlaneGeometry(0.26, 0.09), m.lens, x + Math.sin(turn) * 0.079, 0.208, z + Math.cos(turn) * 0.079, turn, -0.45);
   }
-  // Portable hose reel with a pale end plate and a darker recessed hub.
+  // Portable hose reel: two turns of the pale hose between steel flanges with eased rims, a darker
+  // recessed hub in the near one, on a plate.
   const [x, y, z] = [-4.08, 0.225, 8.29];
-  block(kit, m.grey, [0.42, 0.045, 0.34], [x, 0.025, z], { r: 0, open: 'bottom' });
-  kit.add(new THREE.CylinderGeometry(0.20, 0.20, 0.24, 12, 1, true), m.silver, x, y, z, 0, 0, Math.PI / 2);
-  for (const side of [-1, 1]) kit.add(disc(0.20, 12), m.silver, x + side * 0.12, y, z, side * Math.PI / 2);
+  block(kit, m.grey, [0.42, 0.045, 0.34], [x, 0.025, z], { r: 0.014, open: 'bottom' });
+  turned(kit, m.ivory, [x - 0.096, y, z], [x, y, z], [[0.145, 0], [0.178, 0.048], [0.145, 0.096], [0.178, 0.144], [0.145, 0.192]], 16, Math.PI);
+  for (const side of [-1, 1]) {
+    turned(kit, m.grey, [x + side * 0.094, y, z], [x + side, y, z], [[0.14, 0], [0.2, 0.006], [0.184, 0.026]], 16);
+    kit.add(disc(0.184, 16), m.grey, x + side * 0.12, y, z, side * Math.PI / 2);
+  }
   kit.add(disc(0.123, 10), m.dark, x + 0.122, y, z, Math.PI / 2);
   kit.add(disc(0.073, 8), m.bronze, x + 0.124, y, z, Math.PI / 2);
 }
