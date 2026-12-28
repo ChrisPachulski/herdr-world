@@ -156,8 +156,9 @@ function fixings(into, F, u0, u1, v0, v1, d, inset = 0.014, r = 0.0042) {
 }
 
 // A stuffed cushion about `c`: `axes` across, along and out of its face, half sizes along them; its
-// edges rolled over, its face crowned, a sewn seam sunk across it at each of `seams` (metres along).
-function cushion(into, c, axes, half, seams = [], welts = []) {
+// edges rolled over, its face crowned, a sewn seam sunk across it at each of `seams` (metres along); its
+// four corners cut round to `corner` metres, where it is given.
+function cushion(into, c, axes, half, seams = [], welts = [], corner = 0) {
   const [a, b, d] = half;
   const cuts = (long, at) => {
     // Close together where the edge rolls over and in the seams, far apart on the flat.
@@ -172,7 +173,9 @@ function cushion(into, c, axes, half, seams = [], welts = []) {
     const [x, y] = [u / a, v / b];
     const crown = 0.84 + 0.16 * (1 - x * x) * (1 - y ** 4);
     const w = 2 * d * edge(x) * edge(y) * crown - 0.013 * Math.min(1, sunk(v, seams) + sunk(u, welts)) * edge(x) * edge(y);
-    return [u * (1 - 0.05 * y ** 8), v * (1 - 0.05 * x ** 8), Math.max(0, w) - d];
+    if (!corner) return [u * (1 - 0.05 * y ** 8), v * (1 - 0.05 * x ** 8), Math.max(0, w) - d];
+    const past = Math.max(0, Math.abs(v) - (b - corner));
+    return [x * (a - corner + Math.sqrt(Math.max(0, corner ** 2 - past ** 2))), v, Math.max(0, w) - d];
   };
   const points = [];
   for (let i = 1; i < us.length; i += 1) {
@@ -185,6 +188,32 @@ function cushion(into, c, axes, half, seams = [], welts = []) {
   if (dot(cross(e[0], e[1]), e[2]) < 0) e[0] = mul(e[0], -1);
   const turn = (p) => [0, 1, 2].map((k) => p[0] * e[0][k] + p[1] * e[1][k] + p[2] * e[2][k]);
   lay(into, smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)), 1.3), (p) => add(c, turn(p)), turn);
+}
+
+// A plate about `c`, as soft's, its four corners cut round to `corner` as seen from the front and the edge all
+// round it rolled to `round`.
+function shell(into, c, axes, [a, b, d], corner, round) {
+  const [x, y, z] = axes.map(unit);
+  const turn = (p) => [0, 1, 2].map((k) => p[0] * x[k] + p[1] * y[k] + p[2] * z[k]);
+  const outline = Array.from({ length: 32 }, (_, i) => {
+    const q = (Math.floor(i / 8) + (i % 8) / 7) * (PI / 2);
+    const s = [[1, 1], [-1, 1], [-1, -1], [1, -1]][Math.floor(i / 8)];
+    return { centre: [s[0] * (a - corner), s[1] * (b - corner)], out: [Math.cos(q), Math.sin(q)] };
+  });
+  const rows = [-90, -67.5, -45, -22.5, 0, 0, 22.5, 45, 67.5, 90].map((deg, i) => {
+    const [flat, deep] = [Math.cos((deg * PI) / 180), Math.sin((deg * PI) / 180)];
+    return outline.map(({ centre, out }) => ({
+      at: add(c, turn([...[0, 1].map((k) => centre[k] + out[k] * (corner - round + round * flat)), (i < 5 ? -1 : 1) * (d - round) + round * deep])),
+      n: turn([out[0] * flat, out[1] * flat, deep]),
+    }));
+  });
+  for (let i = 1; i < rows.length; i += 1) {
+    for (let k = 0; k < 32; k += 1) {
+      const four = [rows[i - 1][k], rows[i - 1][(k + 1) % 32], rows[i][(k + 1) % 32], rows[i][k]];
+      quad(into, four.map((p) => p.at), add(four[0].n, four[2].n), undefined, four.map((p) => p.n));
+    }
+  }
+  for (const [row, s] of [[rows[0], -1], [rows[9], 1]]) for (let k = 2; k < 32; k += 1) tri(into, row[0].at, row[k - 1].at, row[k].at, mul(z, s));
 }
 
 // A solid made by sweeping a side profile [[z, y], ...] across from x0 to x1, its corners rounded to
@@ -255,6 +284,10 @@ function deckSurfaces() {
     floor: finish('#434845', 0.75, 0.3, { set: 'plate', setScale: 0.6, setStrength: [0.7, 1.5, 0.9], mirror: 0.15, chips: 0.01 }),
     cushion: finish('#6B6B64', 0.95, 0, { set: 'canvas', setScale: 0.24, setStrength: [0.9, 2.2, 0.8], chips: 0, relief: 0.1, grime: 0.35 }),
     panel: finish(COLOURS.panel, 0.55, 0.3, { set: 'plastic', setScale: 0.5, setStrength: [1, 1.8, 1.4], mirror: 0.2, chips: 0.008 }),
+    // The glare shield: the shared shield's black a step lighter and moulded, so its rolled lip catches the lamps.
+    hood: finish('#1F2322', 0.58, 0, { set: 'suede', setScale: 0.35, setStrength: [0.12, 0.9, 0.5], mirror: 0.3, fill: 1.5, chips: 0, relief: 0.1, grime: 0.3 }),
+    // The gear handle's knob, moulded in white.
+    knob: finish('#B2B4A9', 0.42, 0, { set: 'plastic', setScale: 0.2, setStrength: [0.6, 1, 1], mirror: 0.15, chips: 0, relief: 0.1, grime: 0.3 }),
     seal: finish('#17191A', 0.85, 0, { set: 'rubber', setScale: 0.8, setStrength: [0.4, 0.4, 0.6], chips: 0, grime: 0.3 }),
   };
   return kept;
@@ -999,9 +1032,9 @@ function panel(bins, S, own, zone) {
   own.camera = camera;
   // The glare shield: its top running back to the panel, the lip at its front edge, the cheeks
   // wrapping down at its ends.
-  softSlab(bins.shield, HOOD, -half - 0.04, half + 0.04, 0, HOOD_LONG + 0.02, -0.025, 0, 0.01);
-  softSlab(bins.shield, P, -half - 0.045, half + 0.045, PANEL.lip - 0.004, PANEL.lip + 0.031, HOOD_DEEP - 0.026, HOOD_DEEP + 0.009, 0.016, 2);
-  for (const s of [-1, 1]) softSlab(bins.shield, P, s * (half + 0.005), s * (half + 0.045), 0.38, TOP + 0.03, 0, HOOD_DEEP, 0.018, 2);
+  softSlab(bins.hood, HOOD, -half - 0.04, half + 0.04, 0, HOOD_LONG + 0.02, -0.025, 0, 0.01);
+  softSlab(bins.hood, P, -half - 0.045, half + 0.045, PANEL.lip - 0.004, PANEL.lip + 0.031, HOOD_DEEP - 0.026, HOOD_DEEP + 0.009, 0.016, 2);
+  for (const s of [-1, 1]) softSlab(bins.hood, P, s * (half + 0.005), s * (half + 0.045), 0.38, TOP + 0.03, 0, HOOD_DEEP, 0.018, 2);
   // The strips along its top before each pilot, their knobs and buttons; the master caution lamps.
   const caution = cautionLamp();
   for (const s of [-1, 1]) {
@@ -1222,11 +1255,14 @@ function pedestal(bins, S, own, zone) {
   const base = pedTop(PED_AT.thrust.at[0], 4.66);
   softCube(bins.frame, 0.022, 0.12, 0.03, base[0], base[1] + 0.06, base[2] + 0.01, 0.008);
   thrustGrip(bins, add(base, [0, 0.13, 0.03]), -1);
-  // The gear handle: its lever and its wheel-shaped knob.
+  // The gear handle: its lever, the collar at its head and its wheel-shaped knob, a groove moulded round
+  // the tread and a dished hub either side.
   const gb = pedTop(PED_AT.gear.at[0], PED_AT.gear.at[1] + 0.02);
   softCube(bins.frame, 0.06, 0.012, 0.06, gb[0], gb[1] + 0.006, gb[2], 0.005);
   rod(bins.frame, [gb[0], gb[1] + 0.01, gb[2]], [gb[0], gb[1] + 0.08, gb[2]], 0.007, 12);
-  turned(bins.bulb, [gb[0] - 0.018, gb[1] + 0.09, gb[2]], [gb[0] + 0.018, gb[1] + 0.09, gb[2]], [[0, 0], [0, 0.014], [0.003, 0.019], [0.009, 0.022], [0.027, 0.022], [0.033, 0.019], [0.036, 0.014], [0.036, 0]], 24);
+  turned(bins.frame, [gb[0], gb[1] + 0.054, gb[2]], [gb[0], gb[1] + 0.08, gb[2]], [[0, 0.007], [0.003, 0.0105], [0.013, 0.0115], [0.02, 0.0115]], 16);
+  const wheel = [[0.004, 0], [0.004, 0.008], [0.001, 0.0115], [0, 0.0145], [0.002, 0.018], [0.0065, 0.0208], [0.0145, 0.022], [0.0165, 0.0212]];
+  turned(bins.knob, [gb[0] - 0.018, gb[1] + 0.09, gb[2]], [gb[0] + 0.018, gb[1] + 0.09, gb[2]], [...wheel, ...wheel.map(([t, r]) => [0.036 - t, r]).reverse()], 24, 0.9);
   // The home key: a lit push button the owner presses to take her home.
   const key = new THREE.Group();
   key.name = 'anvil-home-key';
@@ -1320,9 +1356,9 @@ function seat(bins, [x, z]) {
   softCube(bins.panel, 0.52, 0.06, 0.52, ...at(0, 0.36, 0.1), 0.024, 2);
   cushion(bins.cushion, at(0, 0.43, 0.12), [[1, 0, 0], [0, 0, 1], [0, 1, 0]], [0.22, 0.23, 0.04], [-0.08, 0.07]);
   const base = at(0, 0.38, -0.15);
-  soft(bins.panel, add(base, mul(up, 0.55)), axes, [0.26, 0.55, 0.035], 0.032, 3);
-  cushion(bins.cushion, add(add(base, mul(up, 0.47)), mul(fwd, 0.06)), axes, [0.205, 0.4, 0.03], [-0.2, 0, 0.2]);
-  cushion(bins.cushion, add(add(base, mul(up, 0.98)), mul(fwd, 0.065)), axes, [0.15, 0.085, 0.035]);
+  shell(bins.panel, add(base, mul(up, 0.55)), axes, [0.26, 0.55, 0.035], 0.085, 0.032);
+  cushion(bins.cushion, add(add(base, mul(up, 0.47)), mul(fwd, 0.06)), axes, [0.205, 0.4, 0.03], [-0.2, 0, 0.2], [], 0.05);
+  cushion(bins.cushion, add(add(base, mul(up, 0.98)), mul(fwd, 0.065)), axes, [0.15, 0.085, 0.035], [], [], 0.045);
   // The bucket's high sides, rising toward the back; an arm each side.
   for (const side of [-1, 1]) {
     prism(bins.panel, [[zb - 0.24, UP + 0.33], [zb + 0.36, UP + 0.33], [zb + 0.36, UP + 0.5], [zb - 0.12, UP + 0.86], [zb - 0.27, UP + 0.86]], Math.min(x + side * 0.26, x + side * 0.3), Math.max(x + side * 0.26, x + side * 0.3), 0.045, 0.014);
@@ -1524,13 +1560,39 @@ function overheadFace(pen, w, h) {
 // The bulkhead's side, the streamer and the lamps
 ///////////////
 
+// A grab handle on a wall at `z`, upright from y0 to y1 and `out` from it: one tube, bent back to the wall at
+// either end into the socket bolted there.
+function grab(bins, x, y0, y1, z, out) {
+  const [r, bend] = [0.014, 0.035];
+  const path = [{ at: [y0, 0.008], way: 0 }];
+  for (const [y, from] of [[y0 + bend, 0], [y1 - bend, 1]]) {
+    for (let k = 0; k <= 6; k += 1) {
+      const way = (from + k / 6) * (PI / 2);
+      path.push({ at: [y - bend * Math.cos(way), out - bend + bend * Math.sin(way)], way });
+    }
+  }
+  path.push({ at: [y1, 0.008], way: PI });
+  // `way` turns from straight out of the wall, through up, to straight back in.
+  const rings = path.map(({ at, way }) => Array.from({ length: 17 }, (_, k) => {
+    const [c, s] = [Math.cos((k / 16) * TAU), Math.sin((k / 16) * TAU)];
+    const n = [c, -s * Math.cos(way), s * Math.sin(way)];
+    return { at: [x + n[0] * r, at[0] + n[1] * r, z + at[1] + n[2] * r], n };
+  }));
+  for (let i = 1; i < rings.length; i += 1) {
+    for (let k = 0; k < 16; k += 1) {
+      const four = [rings[i - 1][k], rings[i][k], rings[i][k + 1], rings[i - 1][k + 1]];
+      quad(bins.yellow, four.map((p) => p.at), add(four[0].n, four[2].n), undefined, four.map((p) => p.n));
+    }
+  }
+  for (const y of [y0, y1]) turned(bins.frame, [x, y, z - 0.004], [x, y, 9], [[0, 0.028], [0.007, 0.028], [0.01, 0.025], [0.012, 0.0205], [0.022, 0.0185], [0.025, 0.0165], [0.0255, 0.013]], 18, 0.9);
+}
+
 function bulkheadKit(bins, S) {
   const z = BULKHEAD + 0.02;
   // The hatch's frame on this side, and a grab handle beside each post.
   for (const s of [-1, 1]) {
     cube(bins.frame, 0.06, HATCH.top - UP, 0.06, s * (HATCH.half + 0.03), (UP + HATCH.top) / 2, z + 0.03);
-    rod(bins.yellow, [s * (HATCH.half + 0.1), UP + 0.95, z + 0.07], [s * (HATCH.half + 0.1), UP + 1.45, z + 0.07], 0.014, 6);
-    for (const y of [UP + 0.95, UP + 1.45]) rod(bins.frame, [s * (HATCH.half + 0.1), y, z], [s * (HATCH.half + 0.1), y, z + 0.075], 0.01, 5);
+    grab(bins, s * (HATCH.half + 0.1), UP + 0.95, UP + 1.45, z, 0.07);
   }
   cube(bins.frame, HATCH.half * 2 + 0.12, 0.06, 0.06, 0, HATCH.top + 0.03, z + 0.03);
   // The code over the hatch.
@@ -1631,14 +1693,14 @@ export function build({ zones }) {
   const shared = surfaces();
   const S = sheet();
   const own = { shown: '', night: false, nudge: 0 };
-  const bins = Object.fromEntries(['deckWall', 'panel', 'shield', 'frame', 'cushion', 'bulb', 'shade', 'red', 'yellow', 'stringer', 'strap', 'locker', 'hazard', 'tube', 'seal', 'key'].map((name) => [name, bin()]));
+  const bins = Object.fromEntries(['deckWall', 'panel', 'shield', 'frame', 'cushion', 'bulb', 'shade', 'red', 'yellow', 'stringer', 'strap', 'locker', 'hazard', 'tube', 'seal', 'key', 'hood', 'knob'].map((name) => [name, bin()]));
   bins.bolt = bins.shield;
   const ground = bin();
   lining(bins.deckWall);
   straps(bins.deckWall);
   bulkhead(bins.deckWall);
   floor(ground);
-  coaming(bins.shield);
+  coaming(bins.hood);
   hazardEdge(bins.hazard, [-HATCH.half, BULKHEAD + 0.09], [HATCH.half, BULKHEAD + 0.09], UP + 0.002, 0.12);
   own.panes = glazing(zone);
   frames(bins, S);
