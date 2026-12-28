@@ -17,7 +17,8 @@
 //   idle(t, own, drive)    the lamp beside the doors
 //   doors(ajar, own)       the leaves, as the doors open (planetexpress.js calls it)
 //   cockpit(g, m, parts)   what it adds round the hull outside while boarding
-import { THREE, basic, box, cyl, glow, canvasTex } from '../../../storyboard/rig.js';
+import { THREE, basic, place, glow, canvasTex } from '../../../storyboard/rig.js';
+import { roundedBox, smoothed } from '../../../storyboard/shipkit.js';
 import { between } from '../stock.js';
 import { PAL, SOURCE, lit, cel, rivets } from './kit.js';
 import { GROW, HOLD_Y, LAYOUT, DOOR, LOW, SHAFT, MAIN, within } from './plan.js';
@@ -44,6 +45,38 @@ const TONE = {
   leafDark: '#2C7A55',                                   // their kick plates and meeting edges
   pull: '#C8CEC4',                                       // the pulls
 };
+
+// A part of this file's, placed: its geometry in a material, at x, y, z.
+const part = (parent, geometry, material, x, y, z) => place(parent, new THREE.Mesh(geometry, material), x, y, z, false);
+
+// The outline of a card w by h, centred on the origin, its corners square or of radius r.
+function card(w, h, r = 0) {
+  const [x, y] = [w / 2 - r, h / 2 - r];
+  const path = new THREE.Shape();
+  if (!r) return path.moveTo(-x, -y).lineTo(x, -y).lineTo(x, y).lineTo(-x, y).closePath();
+  [[x, y], [-x, y], [-x, -y], [x, -y]].forEach(([cx, cy], k) => path.absarc(cx, cy, r, (k * Math.PI) / 2, ((k + 1) * Math.PI) / 2));
+  return path.closePath();
+}
+
+// An outline made `deep` metres thick about z = 0, the edges of its face toward -z rolled over by
+// `pad` in `rolls` steps (0 leaves them square). Its back is left open: it stands against a wall or
+// a leaf, where nobody sees it, and the hold's triangles go on what shows.
+function moulded(shape, deep, pad = 0, rolls = pad ? 2 : 0, curveSegments = 1) {
+  const solid = new THREE.ExtrudeGeometry(shape, { depth: deep - pad, bevelEnabled: rolls > 0, bevelThickness: pad, bevelSize: pad, bevelOffset: -pad, bevelSegments: rolls, curveSegments });
+  const at = solid.translate(0, 0, pad - deep / 2).attributes.position.array;
+  const shown = [];
+  for (let i = 0; i < at.length; i += 9) if (Math.min(at[i + 2], at[i + 5], at[i + 8]) < deep / 2 - 1e-5) shown.push(...at.slice(i, i + 9));
+  return smoothed(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(shown, 3)), 0.9);
+}
+
+// Half a ring of radius r and tube `tube` lying on a face, toward -z, its feet sunk in the face.
+function rimmed(r, tube, around, over) {
+  const profile = Array.from({ length: over + 1 }, (_, k) => {
+    const turn = -0.35 + ((Math.PI + 0.7) * k) / over;
+    return new THREE.Vector2(r + tube * Math.cos(turn), tube * Math.sin(turn));
+  });
+  return new THREE.LatheGeometry(profile, around).rotateX(-Math.PI / 2);
+}
 
 // How far out from the middle the hold's lining stands at room height y and room z: the hull's
 // inside, `margin` in from its skin.
@@ -74,13 +107,17 @@ function bulkhead(zone) {
   plate.map = map;
   plate.emissiveMap = map;
   plate.emissive.setScalar(0.3);
-  const n = 10;
-  const ys = Array.from({ length: n + 1 }, (_, k) => HOLD_Y + ((TOP - HOLD_Y) * k) / n);
+  // Its edge has the lining's own corners (holdLining in hold.js), so the two meet with no slit.
+  const n = 12;
+  const foot = HOLD_Y - 0.02;
+  const ys = Array.from({ length: n + 1 }, (_, k) => foot + ((TOP + 0.02 - foot) * k) / n);
   const edge = ys.map((y) => wallX(FORE, y));
-  // The outline round the doorway: up the doorway's one jamb, across its head, down the other, out
-  // along the floor and up the lining, across under the deck and down the lining on the far side.
+  // The outline round the doorway, its cut edge hidden in the frame's thickness: up the doorway's
+  // one jamb, across its head, down the other, out along the floor and up the lining, across under
+  // the deck and down the lining on the far side.
+  const hole = HALF + 0.03;
   const points = [
-    [-HALF, HOLD_Y], [-HALF, HOLD_Y + HIGH], [HALF, HOLD_Y + HIGH], [HALF, HOLD_Y],
+    [-hole, foot], [-hole, HOLD_Y + HIGH + 0.03], [hole, HOLD_Y + HIGH + 0.03], [hole, foot],
     ...ys.map((y, k) => [edge[k], y]),
     ...ys.slice().reverse().map((y, k) => [-edge[n - k], y]),
   ];
@@ -89,15 +126,25 @@ function bulkhead(zone) {
   wall.position.set(0, 0, FORE);
   wall.rotation.y = Math.PI;
   zone.add(wall);
-  const frame = cel(TONE.frame);
-  // The doorway's frame: jambs and a header, standing off the bulkhead.
-  for (const side of [-1, 1]) box(zone, 0.1, HIGH + 0.05, 0.12, frame, side * (HALF + 0.05), HOLD_Y + HIGH / 2 + 0.025, FORE - 0.05, false);
-  box(zone, 2 * HALF + 0.2, 0.08, 0.12, frame, 0, HOLD_Y + HIGH + 0.04, FORE - 0.05, false);
-  box(zone, 2 * HALF, 0.02, 0.12, cel(TONE.sill), 0, HOLD_Y + 0.01, FORE, false);
+  // The doorway's frame: jambs and a header in one moulding, standing off the bulkhead, its feet
+  // sunk in the floor.
+  const [out, head, round] = [HALF + 0.1, HIGH + 0.08, 0.05];
+  const arch = new THREE.Shape();
+  arch.moveTo(-out, -0.02);
+  arch.lineTo(-HALF, -0.02);
+  arch.lineTo(-HALF, HIGH);
+  arch.lineTo(HALF, HIGH);
+  arch.lineTo(HALF, -0.02);
+  arch.lineTo(out, -0.02);
+  arch.absarc(out - round, head - round, round, 0, Math.PI / 2);
+  arch.absarc(round - out, head - round, round, Math.PI / 2, Math.PI);
+  arch.closePath();
+  part(zone, moulded(arch, 0.12, 0.024, 2), cel(TONE.frame), 0, HOLD_Y, FORE - 0.05);
+  part(zone, new THREE.BoxGeometry(2 * HALF, 0.02, 0.12), cel(TONE.sill), 0, HOLD_Y + 0.01, FORE);
   // The purple band along the foot, from the frame out to the lining each side.
   const reach = wallX(FORE, HOLD_Y + BAND / 2) - 0.02;
   const long = reach - HALF - 0.1;
-  for (const side of [-1, 1]) box(zone, long, BAND, 0.02, cel(TONE.band), side * (HALF + 0.1 + long / 2), HOLD_Y + BAND / 2, FORE - 0.012, false);
+  for (const side of [-1, 1]) part(zone, moulded(card(long, BAND), 0.02, 0.012, 1), cel(TONE.band), side * (HALF + 0.1 + long / 2), HOLD_Y + BAND / 2, FORE - 0.012);
   return wall;
 }
 
@@ -113,22 +160,22 @@ function leaves(zone) {
     const leaf = new THREE.Group();
     leaf.position.set(side * (HALF / 2), HOLD_Y, FORE - 0.04);
     zone.add(leaf);
-    box(leaf, HALF - 0.006, HIGH - 0.01, 0.05, green, 0, HIGH / 2, 0, false);
-    box(leaf, HALF - 0.04, 0.24, 0.056, dark, 0, 0.14, 0, false);
-    box(leaf, 0.05, HIGH - 0.06, 0.056, dark, -side * (HALF / 2 - 0.03), HIGH / 2, 0, false);
+    part(leaf, moulded(card(HALF - 0.006, HIGH - 0.01), 0.05, 0.02), green, 0, HIGH / 2, 0);
+    part(leaf, moulded(card(HALF - 0.04, 0.24), 0.056, 0.008, 1), dark, 0, 0.14, 0);
+    part(leaf, moulded(card(0.05, HIGH - 0.06), 0.056, 0.008, 1), dark, -side * (HALF / 2 - 0.03), HIGH / 2, 0);
     const x = -side * 0.06;
-    const pane = new THREE.Mesh(new THREE.CircleGeometry(0.17, 20), glass);
+    const pane = new THREE.Mesh(new THREE.CircleGeometry(0.17, 12), glass);
     pane.position.set(x, HIGH * 0.68, -0.027);
     pane.rotation.y = Math.PI;
     leaf.add(pane);
-    const shine = new THREE.Mesh(new THREE.PlaneGeometry(0.035, 0.2), lit('#7C93A8'));
+    const shine = new THREE.Mesh(new THREE.ShapeGeometry(card(0.035, 0.2, 0.0174), 1), lit('#7C93A8'));
     shine.position.set(x - 0.05, HIGH * 0.68 + 0.02, -0.028);
     shine.rotation.set(0, Math.PI, -0.6);
     leaf.add(shine);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.03, 6, 20), rim);
+    const ring = new THREE.Mesh(rimmed(0.19, 0.03, 28, 3), rim);
     ring.position.set(x, HIGH * 0.68, -0.03);
     leaf.add(ring);
-    box(leaf, 0.045, 0.3, 0.04, pull, -side * (HALF / 2 - 0.12), HIGH * 0.46, -0.045, false);
+    part(leaf, moulded(card(0.045, 0.3), 0.04, 0.02, 3), pull, -side * (HALF / 2 - 0.12), HIGH * 0.46, -0.045);
     leaf.userData.side = side;
     return leaf;
   });
@@ -141,10 +188,10 @@ function button(zone) {
   panel.name = 'pe-stair-button';
   panel.position.set(-(HALF + 0.38), HOLD_Y + 1.2, FORE - 0.02);
   zone.add(panel);
-  box(panel, 0.2, 0.3, 0.04, cel(TONE.sill), 0, 0, 0, false);
-  const push = cyl(panel, 0.05, 0.05, 0.04, lit(PAL.green), 0, 0.03, -0.03, 14, false);
-  push.rotation.x = Math.PI / 2;
-  box(panel, 0.14, 0.03, 0.02, lit(PAL.yellow), 0, -0.1, -0.025, false);
+  const plate = cel(TONE.sill);
+  part(panel, moulded(card(0.2, 0.3), 0.04, 0.014, 1), plate, 0, 0, 0);
+  const push = part(panel, moulded(new THREE.Shape().absarc(0, 0, 0.05, 0, Math.PI * 2), 0.04, 0, 0, 8), lit(PAL.green), 0, 0.03, -0.03);
+  part(panel, moulded(card(0.14, 0.03, 0.0149), 0.02), lit(PAL.yellow), 0, -0.1, -0.025);
   return { panel, push };
 }
 
@@ -153,8 +200,9 @@ export function build({ zones }) {
   const wall = bulkhead(zone);
   const door = leaves(zone);
   const { panel, push } = button(zone);
-  box(zone, 0.18, 0.18, 0.03, cel(TONE.sill), LAMP[0], LAMP[1], LAMP[2] + 0.005, false);
-  const lamp = box(zone, 0.12, 0.12, 0.04, basic(PAL.red, { fog: false }), LAMP[0], LAMP[1], LAMP[2] - 0.02, false);
+  const plate = cel(TONE.sill);
+  part(zone, moulded(card(0.18, 0.18), 0.03, 0.012, 1), plate, LAMP[0], LAMP[1], LAMP[2] + 0.005);
+  const lamp = part(zone, moulded(card(0.12, 0.12, 0.024), 0.04), basic(PAL.red, { fog: false }), LAMP[0], LAMP[1], LAMP[2] - 0.02);
   const halo = glow(zone, PAL.red, 0.4, LAMP[0], LAMP[1], LAMP[2] - 0.07, 0.6);
   return { wall, door, panel, push, lamp, halo, ajar: null, until: -1 };
 }
@@ -226,7 +274,7 @@ export function cockpit(g, m, parts = {}) {
   sheet.position.set(0, LOW - drop / 2 + 0.02, DOOR.z + run / 2);
   g.add(sheet);
   const haze = glow(g, '#FFE6C0', 1.6, 0, LOW + 1.0, DOOR.z + 0.15, 0);
-  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 0.08), basic(PAL.red, { fog: false }));
+  const lamp = new THREE.Mesh(roundedBox(0.16, 0.03, 0.08, 0.012), basic(PAL.red, { fog: false }));
   lamp.position.set(0, SHAFT.top - 0.02, DOOR.z + 0.2);
   g.add(lamp);
   const halo = glow(g, PAL.red, 0.45, 0, SHAFT.top - 0.08, DOOR.z + 0.2, 0.6);
